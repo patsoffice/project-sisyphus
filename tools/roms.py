@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Stage Marble Madness ROMs for analysis, de-banked.
+
+Reads MAME's marble.zip in place (dumps never enter the repo),
+CRC-checks every chip against the driver values, and writes
+analysis-ready big-endian images to atari-assets/ (gitignored):
+program.bin (128KB flat program) and slapstic.bin (32KB with all
+four chip-103 banks laid out flat). Everything this script produces
+is regenerable; only this script is committed.
+
+Usage:
+    python3 tools/roms.py [--mame-roms DIR] [--out DIR]
+"""
+import argparse
+import os
+import struct
+import sys
+import zipfile
+import zlib
+
+# (chip, crc32) in bus order: even chip holds the high byte of each
+# word, odd chip the low byte. Pairs map to $10000, $18000, $20000,
+# $28000, per the MAME marble driver (ROM_START(marble)).
+PAIRS = [
+    (("136033.623", 0x284ED2E9), ("136033.624", 0xD541B021)),
+    (("136033.625", 0x563755C7), ("136033.626", 0x860FEEB3)),
+    (("136033.627", 0xD1DBD439), ("136033.628", 0x957D6801)),
+    (("136033.229", 0xC81D5C14), ("136033.630", 0x687A09F7)),
+]
+CHIP_SIZE = 0x4000
+BASE = 0x10000
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Slapstic-banked ROM: one 32KB image, four 8KB banks. Chip 103 boots
+# to bank 3, and the $080000-$081FFF window mirrors each bank across
+# $080000-$087FFF (MAME atarisy1.cpp, slapstic.cpp).
+SLAP_EVEN = ("136033.107", 0xF3B8745B)
+SLAP_ODD = ("136033.108", 0xE51EECAA)
+SLAP_BANK_SIZE = 0x2000
+SLAP_START_BANK = 3
+
+
+def load_chip(archive, name, want_crc):
+    try:
+        with archive.open(name) as f:
+            data = f.read()
+    except KeyError:
+        sys.exit(f"roms: FAIL: marble.zip has no {name}")
+    if len(data) != CHIP_SIZE:
+        sys.exit(f"roms: FAIL: {name} is {len(data)} bytes, want {CHIP_SIZE}")
+    got = zlib.crc32(data) & 0xFFFFFFFF
+    if got != want_crc:
+        sys.exit(f"roms: FAIL: {name} CRC {got:08X} != {want_crc:08X}")
+    print(f"roms: ok {name} ({len(data)} bytes, CRC {got:08X})")
+    return data
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mame-roms",
+                        default=os.path.expanduser("~/ws/mame-runtime/roms"))
+    parser.add_argument("--out", default=os.path.join(REPO, "atari-assets"))
+    args = parser.parse_args()
+
+    zip_path = os.path.join(args.mame_roms, "marble.zip")
+    try:
+        archive = zipfile.ZipFile(zip_path)
+    except (OSError, zipfile.BadZipFile) as e:
+        sys.exit(f"roms: FAIL: cannot open {zip_path}: {e}")
+
+    image = bytearray()
+    for (even, odd) in PAIRS:
+        hi = load_chip(archive, even[0], even[1])
+        lo = load_chip(archive, odd[0], odd[1])
+        for i in range(CHIP_SIZE):
+            image.append(hi[i])
+            image.append(lo[i])
+    assert len(image) == 0x20000
+
+    os.makedirs(args.out, exist_ok=True)
+    out_path = os.path.join(args.out, "program.bin")
+    with open(out_path, "wb") as f:
+        f.write(image)
+    print(f"roms: wrote {out_path} ({len(image)} bytes)")
+
+    entry = struct.unpack_from(">6B", image, 0)
+    print("roms: bytes at $10000: " + " ".join(f"{b:02X}" for b in entry))
+    if bytes(entry) != bytes((0x4E, 0xF9, 0x00, 0x01, 0x00, 0xA8)):
+        sys.exit("roms: FAIL: expected JMP $100A8 at $10000, check interleave")
+
+    start, end, pairs, flags = struct.unpack_from(">IIII", image, 0x80)
+    print(f"roms: checksum dir: ${start:05X}-${end:05X} "
+          f"pairs ${pairs:04X} flags {flags}")
+    if (start, end, pairs, flags) != (0x10000, 0x2FFFE, 0x4000, 1):
+        sys.exit("roms: FAIL: unexpected checksum directory")
+    print("roms: image sane, ready for disassembly")
+
+    hi = load_chip(archive, SLAP_EVEN[0], SLAP_EVEN[1])
+    lo = load_chip(archive, SLAP_ODD[0], SLAP_ODD[1])
+    slap = bytearray()
+    for i in range(CHIP_SIZE):
+        slap.append(hi[i])
+        slap.append(lo[i])
+    assert len(slap) == 0x8000
+
+    slap_path = os.path.join(args.out, "slapstic.bin")
+    with open(slap_path, "wb") as f:
+        f.write(slap)
+    print(f"roms: wrote {slap_path} ({len(slap)} bytes)")
+    for bank in range(4):
+        off = bank * SLAP_BANK_SIZE
+        first = struct.unpack_from(">H", slap, off)[0]
+        tag = " (reset bank)" if bank == SLAP_START_BANK else ""
+        print(f"roms: bank {bank}: image offset ${off:05X}, "
+              f"first word ${first:04X}{tag}")
+
+
+if __name__ == "__main__":
+    main()
