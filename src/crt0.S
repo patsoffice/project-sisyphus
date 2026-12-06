@@ -69,18 +69,22 @@ halt:
     move.b #0,0x880001
     bra halt
 
-    | VBLANK handler owns the frame: count it, ack the latch, RTE.
+    | VBLANK handler owns the frame: count it, set the tick the
+    | frame pacer spins on, ack the latch, RTE.
     .global _vblank
 _vblank:
     addq.w #1,vblank_count
+    move.b #1,tick_flag
     clr.w 0x8A0000             | ack VBLANK: any access clears the latch
     rte
 
-    | Stray exception: record $DEAD at $400004, then park with the
-    | dog fed so the harness sees the trap word instead of a reboot.
+    | Stray exception: record $DEAD in trap_marker, then park with
+    | the dog fed so the harness sees the trap word instead of a
+    | reboot. trap_marker lives in .bss and floats with the link, so
+    | reference it by name, never by address.
     .global _trap
 _trap:
-    move.w #0xDEAD,0x400004
+    move.w #0xDEAD,trap_marker
 trap_loop:
     move.b #0,0x880001
     bra trap_loop

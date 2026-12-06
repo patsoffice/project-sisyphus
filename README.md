@@ -111,10 +111,13 @@ contains `use flake`).
 Cartridge skeleton boots in Phosphor via flat-poke: real BIOS
 POST passes our checksums, hands off to `$10000`, and VBLANK counts
 frames with the watchdog fed and no traps. Boot path is now three
-MCP calls (`open`, `load_image`, `run_frames`). First ported module
-is the bounded PRNG (`src/rand.c`, `make check` runs the host
-parity test, `last_rand` shows it live). Next: the remaining leaf
-helpers, then the display pipeline once the table formats decode.
+MCP calls (`open`, `load_image`, `run_frames`). Ported so far:
+the bounded PRNG plus the frame pacer, interruptible delay, extent
+overlap and writer, interpolated table lookup, and slot stamper
+(all under `src/`, all with host parity tests under `make check`).
+The main loop paces on VBLANK now, with `frame_count` tracking
+`vblank_count` and `last_rand` live in Phosphor. Next: the display
+pipeline once the table formats decode.
 
 ## License
 
