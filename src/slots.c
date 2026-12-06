@@ -152,6 +152,128 @@ void sis_retarget(uint8_t *slot, const uint8_t *mem)
     setup_put32(slot, 0x68, 0x70000u);
 }
 
+int sis_paircmp(const uint8_t *a, const uint8_t *b)
+{
+    int16_t ax = (int16_t)((int32_t)setup_u32(a, 0x0C) >> 19);
+    int16_t ay = (int16_t)((int32_t)setup_u32(a, 0x10) >> 19);
+    int16_t bx = (int16_t)((int32_t)setup_u32(b, 0x0C) >> 19);
+    int16_t by = (int16_t)((int32_t)setup_u32(b, 0x10) >> 19);
+    int out = 0;
+
+    if (a[0x18] == 1 && b[0x18] == 1) {
+        if (b[0x1B] == a[0x1B]) {
+            if ((int16_t)(bx + by) < (int16_t)(ax + ay))
+                out = 1;
+        } else if ((int8_t)b[0x1B] < (int8_t)a[0x1B]) {
+            out = 1;
+        }
+    }
+    return out;
+}
+
+void sis_accum(uint8_t *slot, uint8_t *mem, uint32_t flag,
+               int32_t delta)
+{
+    setup_put32(slot, 0xBC, setup_u32(slot, 0xBC) + (uint32_t)delta);
+    mem[flag] = (uint8_t)((1u << (slot[0x19] & 0x3Fu)) | mem[flag]);
+}
+
+void sis_rescale(uint8_t *slot, uint8_t *mem, uint32_t eef8,
+                 int primary, uint32_t thresh, uint32_t flag)
+{
+    uint32_t v0 = setup_u32(slot, 0x00);
+    uint32_t v1 = setup_u32(slot, 0x04);
+    uint32_t u2 = (int32_t)v0 < 0 ? -v0 : v0;
+    uint32_t u3 = (int32_t)v1 < 0 ? -v1 : v1;
+
+    if (u3 < u2)
+        u2 = u2 + ((u3 >> 3) & 0xFFFFu) * 3u;
+    else
+        u2 = u3 + ((u2 >> 3) & 0xFFFFu) * 3u;
+    if (primary) {
+        uint16_t k = (uint16_t)((u2 >> 15) & 0xFu);
+        int16_t cur = (int16_t)setup_u16(slot, 0xC4);
+        int16_t t0 = (int16_t)setup_u16(mem, eef8 + (uint32_t)k * 2u);
+        int16_t t1 = (int16_t)setup_u16(mem, eef8 + (uint32_t)k * 2u + 2u);
+        int16_t fr = (int16_t)((u2 >> 12) & 7u);
+
+        cur = (int16_t)(((int32_t)t0 + (((int32_t)t1 - (int32_t)t0) * (int32_t)fr >> 3)) >> 9) + cur;
+        setup_put16(slot, 0xC4, (uint16_t)cur);
+        if (cur > 0xA0) {
+            setup_put16(slot, 0xC4, (uint16_t)(cur - 0xA0));
+            sis_accum(slot, mem, flag, 10);
+        }
+    }
+    if (thresh < u2) {
+        int16_t s = (int16_t)((thresh << 6) / ((u2 >> 8) & 0xFFFFu));
+        int32_t w0 = (int32_t)setup_u32(slot, 0x00);
+        int32_t w1 = (int32_t)setup_u32(slot, 0x04);
+
+        setup_put32(slot, 0x00, (uint32_t)(((int32_t)(int16_t)(w0 >> 8) * (int32_t)s) >> 6));
+        setup_put32(slot, 0x04, (uint32_t)(((int32_t)(int16_t)(w1 >> 8) * (int32_t)s) >> 6));
+    }
+}
+
+void sis_dampen(uint8_t *slot, uint8_t *mem, uint32_t eef8,
+                int primary, uint32_t flag)
+{
+    uint32_t thresh = slot[0x1A] == 0 ? 0x40000u : 0x50000u;
+
+    sis_rescale(slot, mem, eef8, primary, thresh, flag);
+}
+
+int sis_waypick(const uint8_t *slot, const uint8_t *mem,
+                uint32_t eff6)
+{
+    uint32_t base = setup_u32(slot, 0x72);
+    uint32_t rec = setup_u32(slot, 0x6E);
+    uint32_t eptr = setup_u32(mem, eff6 + (uint32_t)(int16_t)setup_u16(slot, 0x7A) * 4u);
+    int16_t x = (int16_t)((int32_t)setup_u32(mem, eptr + 0x0Cu) >> 19);
+    int16_t y = (int16_t)((int32_t)setup_u32(mem, eptr + 0x10u) >> 19);
+    uint16_t best = 0x800u;
+    int pick = 0;
+    int s;
+
+    for (s = 0; s < 4; s++) {
+        uint32_t r = base + (uint32_t)(uint16_t)(int16_t)(int8_t)mem[rec + 2u + (uint32_t)s] * 6u;
+        uint16_t d1 = absdiff(x, (int16_t)(int8_t)mem[r]);
+        uint16_t d2 = absdiff(y, (int16_t)(int8_t)mem[r + 1u]);
+        uint16_t d;
+
+        if ((uint16_t)(d2 * 0x10u) < (uint16_t)(d1 * 0x10u))
+            d = (uint16_t)(d1 * 0x10u + (d2 & 0xFFFu) * 6u);
+        else
+            d = (uint16_t)(d2 * 0x10u + (d1 & 0xFFFu) * 6u);
+        if (d < best) {
+            best = d;
+            pick = s;
+        }
+    }
+    return pick;
+}
+
+void sis_recadv(uint8_t *slot, const uint8_t *mem, uint16_t idx)
+{
+    uint32_t base = setup_u32(slot, 0x72);
+    uint32_t cur = setup_u32(slot, 0x6E);
+    uint16_t step = (uint16_t)(int16_t)(int8_t)mem[cur + 2u + idx];
+
+    setup_put32(slot, 0x6E, base + (uint32_t)step * 6u);
+}
+
+void sis_modeset(uint8_t *slot, const uint8_t *mem, uint32_t eff6)
+{
+    int8_t mode = (int8_t)slot[0x1A];
+
+    if (0x1F < mode) {
+        if (mode < 0x21) {
+            sis_recadv(slot, mem, 0);
+        } else if (mode == 0x22) {
+            sis_recadv(slot, mem, (uint16_t)sis_waypick(slot, mem, eff6));
+        }
+    }
+}
+
 void sis_stamp_slots(const struct sis_slot_bank *banks, size_t n)
 {
     for (; n != 0; --n, ++banks) {

@@ -1079,6 +1079,26 @@ tie-keeps-earliest, signed record bytes, guarded and
 unguarded sync). The status-2 single-arg `$1B9CC` flag and
 the `$121B8` call chain stay open.
 
+### 7u8 mover leaves port (second slice, live-checked)
+
+Seven more slot workers in `src/slots.c`, closing the
+`$182BA` dependency cone except the `$15E24` chase and the
+`$121B8` tail call: pair comparison (`$15FE6`, signed
+`+0x1B` order and tile-sum tie-break), flag accumulation
+(`$28608`, +`$BC` sum plus a bit from slot+`$19`), the
+`$1EEF8` rescale with the 0xA0 wrap and threshold clamp
+(`$261BC`, primary-gated), its mode-selected entry
+(`$26196`, 0x40000 vs 0x50000), the indexed waypoint pick
+(`$15C46`, pointer table confirmed by disassembly to
+scale X by four), record stepping (`$160AE`), and the
+mode dispatcher (`$1605C`). The disassembly check mattered:
+`(&DAT_0001eff6)[X]` scales X by four (long-pointer
+table), where the decompiler text alone suggests bytes.
+`$25FC2`, `$15E24`, `$15DB6`, `$182BA` proper, and
+`$158F6` itself wait on the sound trigger and the marble
+worker; the `$261BC` threshold divisor is another trap
+class (zero only when the shifted speed aliases to 0).
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.

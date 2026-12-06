@@ -39,6 +39,41 @@ void sis_nearest(uint8_t *slot, const uint8_t *mem);
  * the +0x68 long set to 0x70000 (FUN_000160d4). */
 void sis_retarget(uint8_t *slot, const uint8_t *mem);
 
+/* Slot-pair comparison for target selection: both live with
+ * matching +0x1B and a smaller tile sum on the second, or a
+ * smaller +0x1B outright (FUN_00015fe6). */
+int sis_paircmp(const uint8_t *a, const uint8_t *b);
+
+/* Accumulate into the +0xBC long and set the flag byte bit
+ * selected by slot+0x19 (FUN_00028608). */
+void sis_accum(uint8_t *slot, uint8_t *mem, uint32_t flag,
+               int32_t delta);
+
+/* Velocity rescale: weighted speed through the 1EEF8 two-word
+ * window onto +0xC4 (primary slots only, minus 0xA0 past it
+ * with an accum(10)), then clamp toward thresh
+ * (FUN_000261bc). Table address and flag are mem offsets. */
+void sis_rescale(uint8_t *slot, uint8_t *mem, uint32_t eef8,
+                 int primary, uint32_t thresh, uint32_t flag);
+
+/* Threshold damp: 0x40000 in mode 0, 0x50000 otherwise, then
+ * rescale (FUN_00026196). */
+void sis_dampen(uint8_t *slot, uint8_t *mem, uint32_t eef8,
+                int primary, uint32_t flag);
+
+/* Waypoint pick: best of four byte-indexed records against
+ * the 1EFF6 pointer-table position (FUN_00015c46). */
+int sis_waypick(const uint8_t *slot, const uint8_t *mem,
+                uint32_t eff6);
+
+/* Advance the +0x6E record pointer by the indexed byte times
+ * six (FUN_000160ae). */
+void sis_recadv(uint8_t *slot, const uint8_t *mem, uint16_t idx);
+
+/* Mode dispatcher: space steps the record, quote picks the
+ * best waypoint first (FUN_0001605c). */
+void sis_modeset(uint8_t *slot, const uint8_t *mem, uint32_t eff6);
+
 /* Level-entry slot setup (FUN_000259b4): for every live slot,
  * derive the position from the level table, publish, ground,
  * clear the work fields, rebuild the windrose, scroll, orient,
