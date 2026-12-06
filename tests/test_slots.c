@@ -1088,6 +1088,142 @@ int main(void)
         sis_support(slot, &sp);
         check(get32(slot, 0x14) == 0x100000u, "sup far kept");
     }
+    {
+        /* Presupport flags and heights from the extents. */
+        static uint8_t mem[0x500];
+        static const struct {
+            const char *tag;
+            uint16_t ext[16];
+            uint8_t flags[5];
+            uint16_t hs[8];
+        } rows[7] = {
+            { "pre n1",
+              { 5, 10, 10, 20, 50, 50, 50, 50,
+                50, 50, 50, 50, 30, 40, 40, 5 },
+              { 0, 1, 0, 0, 0 },
+              { 18, 93, 93, 93, 93, 93, 93, 93 } },
+            { "pre n2",
+              { 5, 10, 10, 20, 50, 50, 50, 50,
+                50, 50, 50, 50, 20, 40, 40, 5 },
+              { 0, 2, 0, 0, 0 },
+              { 13, 93, 93, 93, 93, 93, 93, 93 } },
+            { "pre n3",
+              { 5, 30, 30, 20, 50, 50, 50, 50,
+                50, 50, 50, 50, 40, 50, 50, 50 },
+              { 0, 3, 0, 0, 0 },
+              { 33, 93, 93, 93, 93, 93, 93, 93 } },
+            { "pre eq",
+              { 50, 50, 50, 50, 50, 50, 50, 50,
+                50, 50, 50, 50, 50, 50, 50, 50 },
+              { 0, 0, 0, 0, 0 },
+              { 93, 93, 93, 93, 93, 93, 93, 93 } },
+            { "pre d0",
+              { 20, 10, 10, 10, 50, 50, 50, 50,
+                50, 50, 50, 50, 50, 50, 50, 50 },
+              { 1, 0, 0, 0, 0 },
+              { 93, 93, 93, 93, 13, 93, 93, 93 } },
+            { "pre d4",
+              { 10, 20, 30, 20, 50, 50, 50, 50,
+                50, 50, 50, 50, 50, 50, 50, 50 },
+              { 0x10, 3, 3, 0, 0 },
+              { 33, 23, 93, 93, 23, 93, 93, 93 } },
+            { "pre d01",
+              { 20, 10, 10, 10, 10, 20, 10, 10,
+                50, 50, 50, 50, 50, 50, 50, 50 },
+              { 3, 0, 0, 0, 0 },
+              { 93, 93, 93, 93, 13, 13, 93, 93 } },
+        };
+        unsigned int i;
+        unsigned int k;
+
+        for (i = 0; i < 7; i++) {
+            memset(mem, 0, sizeof mem);
+            for (k = 0; k < 8; k++)
+                put16(mem, 0x100 + 0x0A + k * 2, 100);
+            put16(mem, 0x100 + 0x2A, 7);
+            put16(mem, 0x100 + 0x34, 0);
+            put16(mem, 0x100 + 0x36, 4);
+            for (k = 0; k < 16; k++)
+                put16(mem, 0x200 + k * 2, rows[i].ext[k]);
+            sis_supflags(mem, 0x100, 0x200);
+            check(mem[0x100] == rows[i].flags[0], rows[i].tag);
+            check(mem[0x102] == rows[i].flags[1], rows[i].tag);
+            check(mem[0x104] == rows[i].flags[2], rows[i].tag);
+            check(mem[0x106] == rows[i].flags[3], rows[i].tag);
+            check(mem[0x108] == rows[i].flags[4], rows[i].tag);
+            for (k = 0; k < 8; k++)
+                check(get16(mem, 0x100 + 0x0A + k * 2) ==
+                      rows[i].hs[k], rows[i].tag);
+        }
+    }
+    {
+        /* Velocity swap exchanges the first two longs. */
+        static uint8_t slot[0x10];
+
+        memset(slot, 0, sizeof slot);
+        put32(slot, 0, 0x11111111u);
+        put32(slot, 4, 0x22222222u);
+        sis_swapvel(slot);
+        check(get32(slot, 0) == 0x22222222u, "swapvel first");
+        check(get32(slot, 4) == 0x11111111u, "swapvel second");
+    }
+    {
+        /* Presupport output feeds the support anchor. */
+        static uint8_t mem[0x600];
+        static uint8_t slot[0x100];
+        static const uint8_t order[8] = { 0, 0, 1, 2, 4, 0, 0x60, 0 };
+        struct sis_support sp;
+        unsigned int k;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        for (k = 0; k < 8; k++)
+            put16(mem, 0x100 + 0x0A + k * 2, 100);
+        put16(mem, 0x100 + 0x2C, 100);
+        put16(mem, 0x100 + 0x2E, 200);
+        put16(mem, 0x100 + 0x30, 100);
+        put16(mem, 0x100 + 0x32, 200);
+        put16(mem, 0x100 + 0x34, 2);
+        put16(mem, 0x100 + 0x36, 4);
+        put16(mem, 0x100 + 0x2A, 24);
+        put16(mem, 0x200, 5);
+        put16(mem, 0x202, 10);
+        put16(mem, 0x204, 10);
+        put16(mem, 0x206, 20);
+        put16(mem, 0x208, 50);
+        put16(mem, 0x20A, 50);
+        put16(mem, 0x20C, 50);
+        put16(mem, 0x20E, 50);
+        put16(mem, 0x210, 50);
+        put16(mem, 0x212, 50);
+        put16(mem, 0x214, 50);
+        put16(mem, 0x216, 50);
+        put16(mem, 0x218, 30);
+        put16(mem, 0x21A, 40);
+        put16(mem, 0x21C, 40);
+        put16(mem, 0x21E, 5);
+        sis_supflags(mem, 0x100, 0x200);
+        check(mem[0x102] == 1, "integ flag");
+        check(get16(mem, 0x10A) == 1, "integ height");
+        for (k = 0; k < 8; k++)
+            mem[0x400 + k] = order[k];
+        slot[0x58] = 0x12;
+        put32(slot, 0x14, 0x100000u);
+        sp.mem = mem;
+        sp.disp = 0x100;
+        sp.dis = 0x10;
+        sp.latch = 0x11;
+        sp.t0 = 0x400;
+        sp.ground = 0x100000;
+        sis_support(slot, &sp);
+        check(slot[0x37] == 1, "integ mask");
+        check(slot[0x36] == 1, "integ state");
+        check(get16(slot, 0x2E) == 100, "integ anchor x");
+        check(get16(slot, 0x30) == 200, "integ anchor y");
+        check(get32(slot, 0x14) == 0x100000u, "integ height kept");
+        check(get32(slot, 0x08) == 0xFFFFA000u, "integ addr");
+        check(mem[0x11] == 0, "integ quiet");
+    }
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);

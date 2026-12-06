@@ -172,6 +172,16 @@ struct sis_support {
  * (FUN_000160f6). */
 void sis_support(uint8_t *slot, const struct sis_support *t);
 
+/* Presupport scan: derive the directional support flags and
+ * heights from the extent table into the display block, with
+ * per-direction interpolation and a final normalization
+ * against the height at disp+0x2A (FUN_0001c676). */
+void sis_supflags(uint8_t *mem, uint32_t disp, uint32_t ext);
+
+/* Velocity swap: exchange the first two longs of a slot
+ * (FUN_00012886). */
+void sis_swapvel(uint8_t *slot);
+
 /* Level-entry slot setup (FUN_000259b4): for every live slot,
  * derive the position from the level table, publish, ground,
  * clear the work fields, rebuild the windrose, scroll, orient,

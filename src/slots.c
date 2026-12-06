@@ -716,3 +716,164 @@ void sis_support(uint8_t *slot, const struct sis_support *t)
         }
     }
 }
+
+static int16_t sup_interp(int16_t dx, int16_t sub)
+{
+    return (int16_t)(((int32_t)dx * (int32_t)sub + 4) >> 3);
+}
+
+void sis_supflags(uint8_t *mem, uint32_t disp, uint32_t ext)
+{
+    int16_t e28 = (int16_t)setup_u16(mem, ext);
+    int16_t e2a = (int16_t)setup_u16(mem, ext + 0x02u);
+    int16_t e2c = (int16_t)setup_u16(mem, ext + 0x04u);
+    int16_t e2e = (int16_t)setup_u16(mem, ext + 0x06u);
+    int16_t e30 = (int16_t)setup_u16(mem, ext + 0x08u);
+    int16_t e32 = (int16_t)setup_u16(mem, ext + 0x0Au);
+    int16_t e34 = (int16_t)setup_u16(mem, ext + 0x0Cu);
+    int16_t e36 = (int16_t)setup_u16(mem, ext + 0x0Eu);
+    int16_t e38 = (int16_t)setup_u16(mem, ext + 0x10u);
+    int16_t e3a = (int16_t)setup_u16(mem, ext + 0x12u);
+    int16_t e3c = (int16_t)setup_u16(mem, ext + 0x14u);
+    int16_t e3e = (int16_t)setup_u16(mem, ext + 0x16u);
+    int16_t e40 = (int16_t)setup_u16(mem, ext + 0x18u);
+    int16_t e42 = (int16_t)setup_u16(mem, ext + 0x1Au);
+    int16_t e44 = (int16_t)setup_u16(mem, ext + 0x1Cu);
+    int16_t e46 = (int16_t)setup_u16(mem, ext + 0x1Eu);
+    int16_t sub9e = (int16_t)setup_u16(mem, disp + 0x34u);
+    int16_t suba0 = (int16_t)setup_u16(mem, disp + 0x36u);
+    int16_t p94 = (int16_t)setup_u16(mem, disp + 0x2Au);
+    uint32_t o;
+    int b = 0;
+
+    mem[disp] = 0;
+    mem[disp + 0x02u] = 0;
+    mem[disp + 0x04u] = 0;
+    mem[disp + 0x06u] = 0;
+    mem[disp + 0x08u] = 0;
+    if (e2c != e2e || e42 != e40) {
+        int f;
+        int16_t h;
+
+        if (e2c < e2e || e42 < e40) {
+            f = 1;
+            h = e40;
+        } else {
+            f = 3;
+            h = e42;
+        }
+        if (e40 == e2e)
+            f++;
+        if (f == 1)
+            h = (int16_t)(h + sup_interp((int16_t)(e2e - e40), suba0));
+        else if (f == 3)
+            h = (int16_t)(h + sup_interp((int16_t)(e2c - e42), suba0));
+        mem[disp + 0x02u] = (uint8_t)f;
+        setup_put16(mem, disp + 0x0Au, (uint16_t)h);
+    }
+    if (e2c != e2a || e36 != e30) {
+        int f;
+        int16_t h;
+
+        if (e2c < e2a || e36 < e30) {
+            f = 1;
+            h = e2a;
+        } else {
+            f = 3;
+            h = e2c;
+        }
+        if (e30 == e2a)
+            f++;
+        if (f == 1)
+            h = (int16_t)(h + sup_interp((int16_t)(e30 - e2a), sub9e));
+        else if (f == 3)
+            h = (int16_t)(h + sup_interp((int16_t)(e36 - e2c), sub9e));
+        mem[disp + 0x04u] = (uint8_t)f;
+        setup_put16(mem, disp + 0x0Cu, (uint16_t)h);
+    }
+    if (e38 != e3a || e36 != e34) {
+        int f;
+        int16_t h;
+
+        if (e38 < e3a || e36 < e34) {
+            f = 1;
+            h = e34;
+        } else {
+            f = 3;
+            h = e36;
+        }
+        if (e34 == e3a)
+            f++;
+        if (f == 1)
+            h = (int16_t)(h + sup_interp((int16_t)(e34 - e3a), suba0));
+        else if (f == 3)
+            h = (int16_t)(h + sup_interp((int16_t)(e36 - e38), suba0));
+        mem[disp + 0x06u] = (uint8_t)f;
+        setup_put16(mem, disp + 0x0Eu, (uint16_t)h);
+    }
+    if (e38 != e3e || e42 != e44) {
+        int f;
+        int16_t h;
+
+        if (e38 < e3e || e42 < e44) {
+            f = 1;
+            h = e3e;
+        } else {
+            f = 3;
+            h = e38;
+        }
+        if (e44 == e3e)
+            f++;
+        if (f == 1)
+            h = (int16_t)(h + sup_interp((int16_t)(e3e - e44), sub9e));
+        else if (f == 3)
+            h = (int16_t)(h + sup_interp((int16_t)(e38 - e42), sub9e));
+        mem[disp + 0x08u] = (uint8_t)f;
+        setup_put16(mem, disp + 0x10u, (uint16_t)h);
+    }
+    if (e2c < e28 && e2e < e28 && e2a < e28) {
+        b |= 1;
+        setup_put16(mem, disp + 0x12u, (uint16_t)e28);
+    }
+    if (e36 < e32 && e30 < e32 && e34 < e32) {
+        b |= 2;
+        setup_put16(mem, disp + 0x14u, (uint16_t)e32);
+    }
+    if (e38 < e3c && e3a < e3c && e3e < e3c) {
+        b |= 4;
+        setup_put16(mem, disp + 0x16u, (uint16_t)e3c);
+    }
+    if (e42 < e46 && e44 < e46 && e40 < e46) {
+        b |= 8;
+        setup_put16(mem, disp + 0x18u, (uint16_t)e46);
+    }
+    if (e28 < e2c && e2e < e2c && e2a < e2c) {
+        b |= 0x10;
+        setup_put16(mem, disp + 0x12u, (uint16_t)e2c);
+    }
+    if (e30 < e36 && e32 < e36 && e34 < e36) {
+        b |= 0x20;
+        setup_put16(mem, disp + 0x14u, (uint16_t)e36);
+    }
+    if (e3c < e38 && e3a < e38 && e3e < e38) {
+        b |= 0x40;
+        setup_put16(mem, disp + 0x16u, (uint16_t)e38);
+    }
+    if (e44 < e42 && e46 < e42 && e40 < e42) {
+        b |= 0x80;
+        setup_put16(mem, disp + 0x18u, (uint16_t)e42);
+    }
+    mem[disp] = (uint8_t)b;
+    for (o = 0x0Au; o <= 0x18u; o += 2u)
+        setup_put16(mem, disp + o,
+                    (uint16_t)(int16_t)((int16_t)setup_u16(mem, disp + o) - p94));
+}
+
+void sis_swapvel(uint8_t *slot)
+{
+    uint32_t v0 = setup_u32(slot, 0);
+    uint32_t v1 = setup_u32(slot, 4);
+
+    setup_put32(slot, 0, v1);
+    setup_put32(slot, 4, v0);
+}
