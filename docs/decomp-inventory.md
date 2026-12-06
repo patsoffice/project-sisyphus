@@ -1063,6 +1063,22 @@ odd-address word reads (all bases even, every index
 integral). New classes get a skip entry plus a note here,
 never a silent guard in `src/`.
 
+### 7u8 slot workers port (first slice, live-checked)
+
+`src/slots.c` ports three leaves of the `$158F6` dispatch:
+the position snapshot (`$253BC`: tile coords from the
+position longs, ground from +`$14`, mode from +`$1B` when
++`$36` is clear), the nearest-record search (`$15D10`:
+6-byte stride, either leading byte `-1` ends the scan,
+weighted pick into +`$6E`), and the re-target (`$160D4`:
+mode `$23`, refresh, +`$68` to `$70000`). The `$15D10`
+table address rides as a mem offset like the other table
+bases; an empty table stays 0 where the ROM leaves stack
+garbage. Vectors are hand-computed (both lerp branches,
+tie-keeps-earliest, signed record bytes, guarded and
+unguarded sync). The status-2 single-arg `$1B9CC` flag and
+the `$121B8` call chain stay open.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.

@@ -24,6 +24,21 @@ struct sis_slot_bank {
 
 void sis_stamp_slots(const struct sis_slot_bank *banks, size_t n);
 
+/* Snapshot position-derived work fields when +0x36 is clear:
+ * tile coords from the position longs, ground from +0x14,
+ * mode from +0x1B (FUN_000253bc). */
+void sis_syncpos(uint8_t *slot);
+
+/* Nearest-record search over the +0x72 table (6-byte stride,
+ * ends when either of the first two bytes is -1): weighted
+ * distance picks the record whose address lands in +0x6E
+ * (FUN_00015d10). The table address is a mem offset. */
+void sis_nearest(uint8_t *slot, const uint8_t *mem);
+
+/* Re-target a slot: mode 0x23, nearest-record refresh, and
+ * the +0x68 long set to 0x70000 (FUN_000160d4). */
+void sis_retarget(uint8_t *slot, const uint8_t *mem);
+
 /* Level-entry slot setup (FUN_000259b4): for every live slot,
  * derive the position from the level table, publish, ground,
  * clear the work fields, rebuild the windrose, scroll, orient,

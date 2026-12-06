@@ -8,6 +8,21 @@ static uint16_t setup_u16(const uint8_t *mem, uint32_t off)
     return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1]);
 }
 
+static uint32_t setup_u32(const uint8_t *mem, uint32_t off)
+{
+    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1] << 16) |
+           ((uint32_t)mem[off + 2] << 8) | mem[off + 3];
+}
+
+static uint16_t absdiff(int16_t a, int16_t b)
+{
+    uint16_t d = (uint16_t)(a - b);
+
+    if ((int16_t)d < 0)
+        d = (uint16_t)(-(int32_t)(int16_t)d);
+    return d;
+}
+
 static void setup_put16(uint8_t *mem, uint32_t off, uint16_t v)
 {
     mem[off] = (uint8_t)(v >> 8);
@@ -81,6 +96,60 @@ void sis_setup(struct sis_setup *t)
         }
         pu += 0xE2;
     }
+}
+
+void sis_syncpos(uint8_t *slot)
+{
+    uint16_t tx;
+    uint16_t ty;
+
+    if (slot[0x36] != 0)
+        return;
+    tx = (uint16_t)((int32_t)setup_u32(slot, 0x0C) >> 19);
+    ty = (uint16_t)((int32_t)setup_u32(slot, 0x10) >> 19);
+    setup_put16(slot, 0x32, tx);
+    setup_put16(slot, 0x34, ty);
+    setup_put32(slot, 0x2A, setup_u32(slot, 0x14));
+    slot[0x1D] = slot[0x1B];
+}
+
+void sis_nearest(uint8_t *slot, const uint8_t *mem)
+{
+    uint32_t p = setup_u32(slot, 0x72);
+    int16_t x = (int16_t)((int32_t)setup_u32(slot, 0x0C) >> 19);
+    int16_t y = (int16_t)((int32_t)setup_u32(slot, 0x10) >> 19);
+    uint16_t best = 0x400u;
+    uint32_t at = 0; /* empty table: the ROM leaves stack garbage here */
+
+    for (;;) {
+        int16_t rx = (int16_t)(int8_t)mem[p];
+        int16_t ry = (int16_t)(int8_t)mem[p + 1u];
+        uint16_t d1;
+        uint16_t d2;
+        uint16_t d;
+
+        if (rx == -1 || ry == -1)
+            break;
+        d1 = absdiff(x, rx);
+        d2 = absdiff(y, ry);
+        if ((uint16_t)(d2 * 0x10u) < (uint16_t)(d1 * 0x10u))
+            d = (uint16_t)(d1 * 0x10u + (d2 & 0xFFFu) * 6u);
+        else
+            d = (uint16_t)(d2 * 0x10u + (d1 & 0xFFFu) * 6u);
+        if (d < best) {
+            best = d;
+            at = p;
+        }
+        p += 6u;
+    }
+    setup_put32(slot, 0x6E, at);
+}
+
+void sis_retarget(uint8_t *slot, const uint8_t *mem)
+{
+    slot[0x1A] = 0x23;
+    sis_nearest(slot, mem);
+    setup_put32(slot, 0x68, 0x70000u);
 }
 
 void sis_stamp_slots(const struct sis_slot_bank *banks, size_t n)
