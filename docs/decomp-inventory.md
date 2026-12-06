@@ -1282,6 +1282,40 @@ the established signature. What remains is the
 display-builder chain behind `$1BAB2`, and the long
 `$121B8` worker.
 
+### 7u8 foe engine (tenth slice, live-checked)
+
+`src/slots.c` gains the enemy facing and capture cluster
+(`$1953E` animation choice by subtype and velocity sign;
+`$193D8` 12-unit record overlap skipping dead, caught,
+and self records; `$19460` 16 by 16 bitmap solid test
+with out-of-range reading solid; `$1937C` combined block
+test; `$19976` table step with quarter speed for subtype
+7; `$19692` twelve-try and `$198BC` nine-try placement
+searches with restore and facing rotation, giving up at
+facing `$10`; `$1960E` mode 0 wander with the subtype 7
+narrow turn and the subtype 9 full-stop roll; `$1973C`
+nearest-slot chase with the subtype 7 quadrant ladder;
+`$194BA` mode dispatch; `$1924E` level 4 marble capture
+awarding index `$E` plus 500). The record overlap is
+named `sis_foe_overlap` because `sis_overlap` already
+means the extent box test. Vectors come from the
+independent `/tmp/foe_model.py`: 13 animation picks, 6
+overlap cases, 4 bitmap cells, 3 block tests, 3 steps, 3
+plus 3 search outcomes including the revisit skip, 4
+wander walks with pinned RNG seeds, 3 chases, 7
+dispatches, and 6 captures including the second-record
+catch. The model caught one hand slip: the subtype 4
+capture writes `$21EFE` through the mode 2 dispatch path,
+not through the subtype branches. The RNG reuses
+`sis_rand` for `$13A98` after the live proof that the
+high half reads zero. No new trap classes: no division,
+and all table indices stay in range by construction or
+by the give-up. Live boot of the rebuilt image runs 600
+frames with 0 faults, trap marker zero, and the
+`vblank_count` high word `$01D3`. What remains is the
+`$14E92` scan, the `$25FC2` chain, the display-builder
+chain behind `$1BAB2`, and the long `$121B8` worker.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.

@@ -99,6 +99,55 @@ static void bnc_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
     put32(slot, 4, (uint32_t)vy);
 }
 
+/* Foe-engine fixture: live display bitmap, step, and
+ * award tables at fixed offsets. Layout: disp 0x100,
+ * bitmap 0x200, step X 0x220, step Y 0x240, award shorts
+ * 0x260, award longs 0x280. */
+static void foe_tables(uint8_t *mem)
+{
+    static const uint8_t t0[32] = {
+        0xFF, 0xFF, 0xC7, 0x39, 0xC3, 0x99, 0xC3, 0x89,
+        0xC0, 0x8F, 0xC0, 0x0F, 0xC7, 0x0F, 0xC3, 0x01,
+        0xC1, 0x71, 0xC0, 0x31, 0xC7, 0xF1, 0xC3, 0xF1,
+        0xC0, 0x11, 0xC0, 0x01, 0xFF, 0xFF, 0xFF, 0xFF,
+    };
+    static const uint8_t t1[32] = {
+        0x04, 0x00, 0x03, 0xB3, 0x02, 0xCD, 0x01, 0x88,
+        0x00, 0x00, 0xFE, 0x78, 0xFD, 0x33, 0xFC, 0x4D,
+        0xFC, 0x00, 0xFC, 0x4D, 0xFD, 0x33, 0xFE, 0x78,
+        0x00, 0x00, 0x01, 0x88, 0x02, 0xCD, 0x03, 0xB3,
+    };
+    static const uint8_t t2[32] = {
+        0x00, 0x00, 0x01, 0x88, 0x02, 0xCD, 0x03, 0xB3,
+        0x04, 0x00, 0x03, 0xB3, 0x02, 0xCD, 0x01, 0x88,
+        0x00, 0x00, 0xFE, 0x78, 0xFD, 0x33, 0xFC, 0x4D,
+        0xFC, 0x00, 0xFC, 0x4D, 0xFD, 0x33, 0xFE, 0x78,
+    };
+    static const uint8_t aw2[32] = {
+        0x00, 0xFA, 0x01, 0xF4, 0x02, 0xEE, 0x03, 0xE8,
+        0x05, 0xDC, 0x07, 0xD0, 0x09, 0xC4, 0x0B, 0xB8,
+        0x0D, 0xAC, 0x0F, 0xA0, 0x11, 0x94, 0x13, 0x88,
+        0x15, 0x7C, 0x17, 0x70, 0x00, 0x00, 0x00, 0x00,
+    };
+    static const uint32_t aw3[16] = {
+        0x00022386u, 0x00022392u, 0x0002239Eu, 0x000223AAu,
+        0x000223B6u, 0x000223C2u, 0x000223CEu, 0x000223DAu,
+        0x000223E6u, 0x000223F2u, 0x000223FEu, 0x0002240Au,
+        0x00022416u, 0x00022422u, 0x0002242Eu, 0x0002243Au,
+    };
+    unsigned int i;
+
+    for (i = 0; i < 32; i++)
+        mem[0x200 + i] = t0[i];
+    for (i = 0; i < 32; i++) {
+        mem[0x220 + i] = t1[i];
+        mem[0x240 + i] = t2[i];
+        mem[0x260 + i] = aw2[i];
+    }
+    for (i = 0; i < 16; i++)
+        put32(mem, 0x280 + i * 4, aw3[i]);
+}
+
 /* Tilt fixture: zeroed display block with heights 5,
  * sub-tiles 0, and a slot carrying the given velocities. */
 static void tlt_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
@@ -1595,6 +1644,523 @@ int main(void)
             check(mem[0x20] == rows[i].f66, rows[i].tag);
             check(mem[0x21] == rows[i].f68, rows[i].tag);
             check(mem[0x11] == rows[i].latch, rows[i].tag);
+        }
+    }
+
+    {
+        /* Animation choice: subtype 7 is fixed, 8 and 9 read
+         * the velocity signs, anything else keeps +0x1C. */
+        static uint8_t slot[0x100];
+        static const struct {
+            const char *tag;
+            int c;
+            int vx;
+            int vy;
+            uint32_t exp;
+        } rows[] = {
+            { "pick s7", 7, 0, 0, 0x00021F72u },
+            { "pick s8a", 8, 0, -5, 0x00021A32u },
+            { "pick s8b", 8, -2, 0, 0x000219EAu },
+            { "pick s8c", 8, 0, 0, 0x0002194Eu },
+            { "pick s8d", 8, 5, 0, 0x0002197Au },
+            { "pick s8e", 8, 0, 5, 0x000219B2u },
+            { "pick s9a", 9, 0, -5, 0x00021EB6u },
+            { "pick s9b", 9, -2, 0, 0x00021DC6u },
+            { "pick s9c", 9, 0, 0, 0x00021F06u },
+            { "pick s9d", 9, 5, 0, 0x00021D4Eu },
+            { "pick s9e", 9, 0, 5, 0x00021E3Eu },
+            { "pick s6", 6, 0, 0, 0x00001234u },
+            { "pick s10", 10, 0, 0, 0x00001234u },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 13; i++) {
+            memset(slot, 0, sizeof slot);
+            slot[0x25] = (uint8_t)rows[i].c;
+            put16(slot, 0, (uint16_t)(int16_t)rows[i].vx);
+            put16(slot, 4, (uint16_t)(int16_t)rows[i].vy);
+            put32(slot, 0x1C, 0x1234u);
+            sis_seqpick(slot);
+            check(get32(slot, 0x1C) == rows[i].exp, rows[i].tag);
+        }
+    }
+    {
+        /* Close-enemy test: live neighbors within 12 hit;
+         * dead, caught, missing, and self records do not. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            uint8_t live;
+            uint8_t mode;
+            uint16_t x;
+            uint16_t y;
+            int self;
+            int second;
+            int exp;
+        } rows[] = {
+            { "over hit", 1, 0, 100, 200, 0, 0, 1 },
+            { "over miss", 1, 0, 100, 200, 0, 0, 0 },
+            { "over mode", 1, 2, 100, 200, 0, 0, 0 },
+            { "over dead", 0, 0, 100, 200, 0, 0, 0 },
+            { "over self", 1, 0, 100, 200, 1, 0, 0 },
+            { "over second", 0, 0, 0, 0, 0, 1, 1 },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 6; i++) {
+            uint8_t *slot = mem + 0x400;
+            int16_t px = (i == 1) ? 200 : 105;
+            int16_t py = (i == 1) ? 200 : 203;
+            int got;
+
+            memset(mem, 0, sizeof mem);
+            mem[0x800 + 0x18] = rows[i].live;
+            mem[0x800 + 0x1A] = rows[i].mode;
+            put16(mem, 0x800 + 0x0C, rows[i].x);
+            put16(mem, 0x800 + 0x10, rows[i].y);
+            if (rows[i].second) {
+                mem[0x828 + 0x18] = 1;
+                put16(mem, 0x828 + 0x0C, 50);
+                put16(mem, 0x828 + 0x10, 60);
+                px = 55;
+                py = 62;
+            }
+            if (rows[i].self)
+                slot = mem + 0x800;
+            got = sis_foe_overlap(slot, mem, 0x800, px, py);
+            check(got == rows[i].exp, rows[i].tag);
+        }
+    }
+    {
+        /* Solid-map test: open cells pass, wall bits and
+         * out-of-range points read solid. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            int16_t x;
+            int16_t y;
+            int exp;
+        } rows[] = {
+            { "map open", 0x2D0, 0x2D8, 0 },
+            { "map solid", 0x300, 0x2D0, 1 },
+            { "map oorx", 0, 0x300, 1 },
+            { "map oory", 0x300, 0, 1 },
+        };
+        unsigned int i;
+
+        memset(mem, 0, sizeof mem);
+        foe_tables(mem);
+        for (i = 0; i < 4; i++)
+            check(sis_bitmap(mem, 0x200, rows[i].x, rows[i].y) ==
+                  rows[i].exp, rows[i].tag);
+    }
+    {
+        /* Blocked test: a record or a wall blocks, an open
+         * cell with no neighbor is clear. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            uint8_t live;
+            uint16_t rx;
+            uint16_t ry;
+            uint16_t px;
+            uint16_t py;
+            int exp;
+        } rows[] = {
+            { "hit rec", 1, 100, 200, 102, 203, 1 },
+            { "hit wall", 0, 0, 0, 0x300, 0x2D0, 1 },
+            { "hit clear", 0, 0, 0, 0x2D0, 0x2D8, 0 },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 3; i++) {
+            uint8_t *slot = mem + 0x400;
+
+            memset(mem, 0, sizeof mem);
+            foe_tables(mem);
+            mem[0x800 + 0x18] = rows[i].live;
+            put16(mem, 0x800 + 0x0C, rows[i].rx);
+            put16(mem, 0x800 + 0x10, rows[i].ry);
+            put16(slot, 0x0C, rows[i].px);
+            put16(slot, 0x10, rows[i].py);
+            check(sis_collide(slot, mem, 0x800, 0x200) ==
+                  rows[i].exp, rows[i].tag);
+        }
+    }
+    {
+        /* One step: the table displacement moves the position
+         * and becomes the velocity, quartered for subtype 7. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            uint8_t idx;
+            uint8_t sub;
+            uint32_t evx;
+            uint32_t evy;
+            uint32_t epx;
+            uint32_t epy;
+        } rows[] = {
+            { "step idx0", 0, 0, 0x00040000u, 0x00000000u,
+              0x00140000u, 0x00200000u },
+            { "step idx5", 5, 0, 0xFFFE7800u, 0x0003B300u,
+              0x000E7800u, 0x0023B300u },
+            { "step idx3m7", 3, 7, 0x00006200u, 0x0000ECC0u,
+              0x00118800u, 0x0023B300u },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 3; i++) {
+            uint8_t *slot = mem + 0x400;
+
+            memset(mem, 0, sizeof mem);
+            foe_tables(mem);
+            slot[0x26] = rows[i].idx;
+            slot[0x25] = rows[i].sub;
+            put32(slot, 0x0C, 0x100000u);
+            put32(slot, 0x10, 0x200000u);
+            sis_stepvel(slot, mem, 0x220, 0x240);
+            check(get32(slot, 0) == rows[i].evx, rows[i].tag);
+            check(get32(slot, 4) == rows[i].evy, rows[i].tag);
+            check(get32(slot, 0x0C) == rows[i].epx, rows[i].tag);
+            check(get32(slot, 0x10) == rows[i].epy, rows[i].tag);
+        }
+    }
+
+    {
+        /* Placement search, twelve tries: a clear first step
+         * keeps its facing, a boxed enemy stops at 0x10, and a
+         * blocked start turns until a free cell is found. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            uint8_t idx;
+            uint32_t px;
+            uint32_t py;
+            uint8_t eidx;
+            uint32_t evx;
+            uint32_t evy;
+            uint32_t epx;
+            uint32_t epy;
+        } rows[] = {
+            { "try12 third", 4, 0x02D40000u, 0x02D80000u,
+              4, 0x00000000u, 0x00040000u,
+              0x02D40000u, 0x02D80000u },
+            { "try12 give", 5, 0u, 0u,
+              0x10, 0u, 0u, 0u, 0u },
+            { "try12 retry", 4, 0x02E00000u, 0x02D80000u,
+              8, 0xFFFC0000u, 0u,
+              0x02E00000u, 0x02D80000u },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 3; i++) {
+            uint8_t *slot = mem + 0x400;
+            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+                                 0x800, 0x200, 0x220, 0x240 };
+
+            memset(mem, 0, sizeof mem);
+            foe_tables(mem);
+            slot[0x26] = rows[i].idx;
+            slot[0x25] = 0;
+            put32(slot, 0x0C, rows[i].px);
+            put32(slot, 0x10, rows[i].py);
+            sis_retry12(slot, &f);
+            check(slot[0x26] == rows[i].eidx, rows[i].tag);
+            check(get32(slot, 0) == rows[i].evx, rows[i].tag);
+            check(get32(slot, 4) == rows[i].evy, rows[i].tag);
+            check(get32(slot, 0x0C) == rows[i].epx, rows[i].tag);
+            check(get32(slot, 0x10) == rows[i].epy, rows[i].tag);
+        }
+    }
+    {
+        /* Placement search, nine tries: same outcomes with a
+         * smaller budget, plus the revisit skip when the
+         * facing index cycles back to its start. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            uint8_t idx;
+            uint32_t px;
+            uint32_t py;
+            uint8_t eidx;
+            uint32_t evx;
+            uint32_t evy;
+            uint32_t epx;
+            uint32_t epy;
+        } rows[] = {
+            { "try9 third", 4, 0x02D40000u, 0x02D80000u,
+              4, 0x00000000u, 0x00040000u,
+              0x02D40000u, 0x02D80000u },
+            { "try9 skip", 12, 0x02D00000u, 0x02D80000u,
+              0, 0x00040000u, 0u,
+              0x02D00000u, 0x02D80000u },
+            { "try9 give", 5, 0u, 0u,
+              0x10, 0u, 0u, 0u, 0u },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 3; i++) {
+            uint8_t *slot = mem + 0x400;
+            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+                                 0x800, 0x200, 0x220, 0x240 };
+
+            memset(mem, 0, sizeof mem);
+            foe_tables(mem);
+            slot[0x26] = rows[i].idx;
+            slot[0x25] = 0;
+            put32(slot, 0x0C, rows[i].px);
+            put32(slot, 0x10, rows[i].py);
+            sis_retry9(slot, &f);
+            check(slot[0x26] == rows[i].eidx, rows[i].tag);
+            check(get32(slot, 0) == rows[i].evx, rows[i].tag);
+            check(get32(slot, 4) == rows[i].evy, rows[i].tag);
+            check(get32(slot, 0x0C) == rows[i].epx, rows[i].tag);
+            check(get32(slot, 0x10) == rows[i].epy, rows[i].tag);
+        }
+    }
+
+    {
+        /* Wander: subtype 7 turns narrowly, other subtypes pick
+         * a facing pair by motion, and subtype 9 can roll a
+         * full stop. The seed walks are pinned too. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            uint8_t sub;
+            uint32_t vx;
+            uint16_t seed;
+            uint8_t eidx;
+            uint32_t evx;
+            uint32_t evy;
+            uint16_t eseed;
+        } rows[] = {
+            { "jit sub7", 7, 0u, 0x1234u,
+              0, 0x00010000u, 0u, 0x8D13u },
+            { "jit else0", 0, 0u, 0x1234u,
+              0, 0x00040000u, 0u, 0x4689u },
+            { "jit elsepos", 0, 0x00010000u, 0x1234u,
+              0, 0x00040000u, 0u, 0x4689u },
+            { "jit zero", 9, 0u, 1u,
+              0x10, 0u, 0u, 0x0020u },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 4; i++) {
+            uint8_t *slot = mem + 0x400;
+            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+                                 0x800, 0x200, 0x220, 0x240 };
+
+            memset(mem, 0, sizeof mem);
+            foe_tables(mem);
+            put16(mem, 0x600, rows[i].seed);
+            slot[0x1A] = 0;
+            slot[0x25] = rows[i].sub;
+            put32(slot, 0, rows[i].vx);
+            put32(slot, 0x0C, 0x02D00000u);
+            put32(slot, 0x10, 0x02D80000u);
+            sis_jitter(slot, &f);
+            check(slot[0x26] == rows[i].eidx, rows[i].tag);
+            check(get32(slot, 0) == rows[i].evx, rows[i].tag);
+            check(get32(slot, 4) == rows[i].evy, rows[i].tag);
+            check(get32(slot, 0x0C) == 0x02D00000u,
+                  rows[i].tag);
+            check(get32(slot, 0x10) == 0x02D80000u,
+                  rows[i].tag);
+            check(get16(mem, 0x600) == rows[i].eseed,
+                  rows[i].tag);
+        }
+    }
+    {
+        /* Chase: the closest live slot sets the facing ladder,
+         * then the nine-try search probes the move. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            uint8_t sub;
+            uint32_t s0x;
+            uint32_t s0y;
+            uint8_t eidx;
+            uint32_t evx;
+        } rows[] = {
+            { "seek pick", 0, 0x02D50000u, 0x02DA0000u,
+              0, 0x00040000u },
+            { "seek lad7", 7, 0x02D00000u, 0x02D80000u,
+              0, 0x00010000u },
+            { "seek lad7q", 7, 0x02D20000u, 0x02DC0000u,
+              0x10, 0u },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 3; i++) {
+            uint8_t *slot = mem + 0x400;
+            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+                                 0x800, 0x200, 0x220, 0x240 };
+
+            memset(mem, 0, sizeof mem);
+            foe_tables(mem);
+            mem[0x60F] = 3;
+            mem[0x700 + 0x18] = 1;
+            put32(mem, 0x700 + 0x0C, rows[i].s0x);
+            put32(mem, 0x700 + 0x10, rows[i].s0y);
+            mem[0x700 + 0xE2 + 0x18] = 1;
+            put32(mem, 0x700 + 0xE2 + 0x0C, 0x02E00000u);
+            put32(mem, 0x700 + 0xE2 + 0x10, 0x02E00000u);
+            slot[0x25] = rows[i].sub;
+            put32(slot, 0x0C, 0x02D00000u);
+            put32(slot, 0x10, 0x02D80000u);
+            sis_seek(slot, &f);
+            check(slot[0x26] == rows[i].eidx, rows[i].tag);
+            check(get32(slot, 0) == rows[i].evx, rows[i].tag);
+            check(get32(slot, 4) == 0u, rows[i].tag);
+            check(get32(slot, 0x0C) == 0x02D00000u,
+                  rows[i].tag);
+            check(get32(slot, 0x10) == 0x02D80000u,
+                  rows[i].tag);
+        }
+    }
+
+    {
+        /* Behavior switch: negative modes rest, mode 0
+         * wanders, mode 1 chases, and mode 2 writes the
+         * subtype sequence directly. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            int mode;
+            uint8_t sub;
+            uint32_t vx;
+            uint16_t seed;
+            int chase;
+            uint8_t eidx;
+            uint32_t eseq;
+            uint32_t evx;
+        } rows[] = {
+            { "face neg", -1, 0, 0u, 0x1234u, 0,
+              0, 0x00001234u, 0u },
+            { "face jit", 0, 0, 0u, 0x1234u, 0,
+              0, 0x00001234u, 0x00040000u },
+            { "face seek", 1, 8, 0x00020000u, 0x1234u, 1,
+              0, 0x0002197Au, 0x00040000u },
+            { "face sub7", 2, 7, 0u, 0u, 0,
+              0, 0x00021F8Au, 0u },
+            { "face sub8", 2, 8, 0u, 0u, 0,
+              0, 0x00021A62u, 0u },
+            { "face subx", 2, 4, 0u, 0u, 0,
+              0, 0x00021EFEu, 0u },
+            { "face idle", 7, 0, 0u, 0u, 0,
+              0, 0x00001234u, 0u },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 7; i++) {
+            uint8_t *slot = mem + 0x400;
+            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+                                 0x800, 0x200, 0x220, 0x240 };
+
+            memset(mem, 0, sizeof mem);
+            foe_tables(mem);
+            put16(mem, 0x600, rows[i].seed);
+            slot[0x1A] = (uint8_t)rows[i].mode;
+            slot[0x25] = rows[i].sub;
+            put32(slot, 0, rows[i].vx);
+            put32(slot, 0x0C, 0x02D00000u);
+            put32(slot, 0x10, 0x02D80000u);
+            put32(slot, 0x1C, 0x1234u);
+            if (rows[i].chase) {
+                mem[0x60F] = 1;
+                mem[0x700 + 0x18] = 1;
+                put32(mem, 0x700 + 0x0C, 0x02D50000u);
+                put32(mem, 0x700 + 0x10, 0x02DA0000u);
+            }
+            sis_facing(slot, &f);
+            check(slot[0x26] == rows[i].eidx, rows[i].tag);
+            check(get32(slot, 0x1C) == rows[i].eseq,
+                  rows[i].tag);
+            check(get32(slot, 0) == rows[i].evx, rows[i].tag);
+        }
+    }
+    {
+        /* Marble capture: on level 4 a catcher takes the first
+         * live record in reach, stamps it mode 2, sounds the
+         * catch, and scores index 0xE plus 500. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            uint8_t lvl;
+            uint8_t live;
+            uint8_t mode;
+            uint8_t sub;
+            uint16_t p90;
+            uint16_t p92;
+            int second;
+            uint8_t emode;
+            uint32_t eseq;
+            uint32_t ebc;
+            uint32_t ed4;
+            uint8_t eflag;
+            uint8_t elatch;
+        } rows[] = {
+            { "take hit", 4, 1, 0, 9, 102, 203, 0,
+              2, 0x00021EFEu, 0x1F4u, 0x0002242Eu,
+              0x08, 0x5C },
+            { "take sub7", 4, 1, 0, 7, 102, 201, 0,
+              2, 0x00021F7Au, 0x1F4u, 0x0002242Eu,
+              0x08, 0x5B },
+            { "take sub4", 4, 1, 0, 4, 102, 203, 0,
+              2, 0x00021EFEu, 0x1F4u, 0x0002242Eu,
+              0x08, 0x5A },
+            { "take miss", 4, 1, 0, 9, 200, 203, 0,
+              0, 0u, 0u, 0u, 0, 0 },
+            { "take lvl", 3, 1, 0, 9, 102, 203, 0,
+              0, 0u, 0u, 0u, 0, 0 },
+            { "take second", 4, 0, 0, 9, 102, 203, 1,
+              0, 0u, 0x1F4u, 0x0002242Eu, 0x08, 0x5C },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 6; i++) {
+            uint8_t *slot = mem + 0x400;
+            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+                                 0x800, 0x200, 0x220, 0x240 };
+            struct sis_snatch s = { mem, 0x100, 0x500, 0x800,
+                                    0x10, 0x11, 0x300,
+                                    0x260, 0x280 };
+
+            memset(mem, 0, sizeof mem);
+            foe_tables(mem);
+            mem[0x500] = rows[i].lvl;
+            slot[0x1B] = 1;
+            slot[0x19] = 3;
+            put16(slot, 0x6A, 0);
+            put32(slot, 0xBC, 0);
+            mem[0x300] = 0;
+            put16(mem, 0x100 + 0x26, rows[i].p90);
+            put16(mem, 0x100 + 0x28, rows[i].p92);
+            mem[0x800 + 0x18] = rows[i].live;
+            mem[0x800 + 0x1A] = rows[i].mode;
+            mem[0x800 + 0x25] = rows[i].sub;
+            put16(mem, 0x800 + 0x0C, 100);
+            put16(mem, 0x800 + 0x10, 200);
+            mem[0x800 + 0x19] = 0x20;
+            if (rows[i].second) {
+                mem[0x828 + 0x18] = 1;
+                mem[0x828 + 0x1A] = 0;
+                mem[0x828 + 0x25] = 9;
+                put16(mem, 0x828 + 0x0C, 100);
+                put16(mem, 0x828 + 0x10, 200);
+                mem[0x828 + 0x19] = 0x20;
+            }
+            sis_snatch(slot, &s, &f);
+            check(mem[0x800 + 0x1A] == rows[i].emode,
+                  rows[i].tag);
+            check(get32(mem, 0x800 + 0x1C) == rows[i].eseq,
+                  rows[i].tag);
+            check(get32(slot, 0xBC) == rows[i].ebc,
+                  rows[i].tag);
+            check(get32(slot, 0xD4) == rows[i].ed4,
+                  rows[i].tag);
+            check(mem[0x300] == rows[i].eflag, rows[i].tag);
+            check(mem[0x11] == rows[i].elatch, rows[i].tag);
         }
     }
 
