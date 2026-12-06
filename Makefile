@@ -24,7 +24,8 @@ LDLIBS  = -lgcc
 
 OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/frame.o $(BUILD)/delay.o $(BUILD)/overlap.o \
-       $(BUILD)/extents.o $(BUILD)/interp.o $(BUILD)/slots.o
+       $(BUILD)/extents.o $(BUILD)/interp.o $(BUILD)/slots.o \
+       $(BUILD)/olist.o $(BUILD)/display.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
@@ -48,7 +49,7 @@ $(BIN): $(ELF)
 # Host-side parity tests for portable sources. Needs a host C
 # compiler, which the dev shell provides. The frame and delay tests
 # set the tick from a helper thread, hence -pthread.
-check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_overlap $(BUILD)/test_extents $(BUILD)/test_interp $(BUILD)/test_slots
+check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_overlap $(BUILD)/test_extents $(BUILD)/test_interp $(BUILD)/test_slots $(BUILD)/test_olist $(BUILD)/test_display
 	$(BUILD)/test_rand
 	$(BUILD)/test_frame
 	$(BUILD)/test_delay
@@ -56,6 +57,8 @@ check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_
 	$(BUILD)/test_extents
 	$(BUILD)/test_interp
 	$(BUILD)/test_slots
+	$(BUILD)/test_olist
+	$(BUILD)/test_display
 
 $(BUILD)/test_rand: tests/test_rand.c src/rand.c src/rand.h | $(BUILD)
 	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_rand.c src/rand.c
@@ -77,6 +80,12 @@ $(BUILD)/test_interp: tests/test_interp.c src/interp.c src/interp.h | $(BUILD)
 
 $(BUILD)/test_slots: tests/test_slots.c src/slots.c src/slots.h | $(BUILD)
 	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_slots.c src/slots.c
+
+$(BUILD)/test_olist: tests/test_olist.c src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_olist.c src/olist.c src/extents.c src/overlap.c
+
+$(BUILD)/test_display: tests/test_display.c src/display.c src/display.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_display.c src/display.c
 
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)

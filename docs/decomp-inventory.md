@@ -929,6 +929,25 @@ letters feed `$28EB2`; the `$22E16`-`$22E82` continue strings
 were mapped under the loader note above. Live backing: the same
 `marblemadness` session at frame 600, 0 faults, PC `$25FC`.
 
+### yce list and emitter port (live-checked)
+
+`src/olist.c` ports the pure list core: 28CA6 reset (type-0
+extents plus 0xFF fill), 28C7E clear (`[param<<6, 0x780)`),
+18E6C sorted spawn (entry 31 never written, full-list insert
+drops entry 30), and the 1A7A8 pass. `src/display.c` ports the
+1A8D2 emitter over a flat byte array with explicit big-endian
+reads; sprite `0xFFFFFFFF` skips. Host tests pin both against
+an independent Python model (`/tmp/emit_model.py`), which
+caught one stale script pointer in the counted-form vectors
+before they were pinned. `make check` passes all nine suites
+and the m68k cartridge build links clean with the checksum
+patched. Live on `marblemadness` at frame 900 with 0 faults:
+the ROM builder sits on page 1 with count 7 at `$400406`,
+all three word cursors plus the index cursor exactly 7 words
+past their page bases, last indexed triplet FA `$0007`, FE
+`$0DC0`, F6 `$0B00`. Builder, uploader, painter, and decoder
+ports remain open under yce.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
