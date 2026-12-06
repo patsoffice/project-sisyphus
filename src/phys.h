@@ -55,4 +55,62 @@ void sis_windrose(uint8_t *slot, const int8_t *d4,
 void sis_scroll(uint8_t *slot, int flag, struct sis_pstate *st,
                 int16_t ref, const struct sis_wtables *t);
 
+struct sis_sight {
+    const uint8_t *mem;
+    uint32_t ea2a;
+    uint32_t ea6a;
+    uint32_t eaca;
+    uint32_t ead2;
+    uint32_t eaf4;
+    uint32_t eaba;
+    uint32_t eabf;
+    uint32_t eac4;
+    uint32_t lvl;
+    uint32_t var45c;
+    uint32_t hed0a;
+    uint32_t heb3a;
+    uint32_t hed36;
+    uint32_t hed62;
+    uint32_t h417e;
+    uint32_t h4182;
+    uint32_t h4176;
+    uint32_t tiles;
+    uint32_t terrain;
+    uint32_t chain;
+    uint32_t wbase;
+    int16_t scroll;
+    int lvlscroll;
+    int opt394;
+    int16_t bound;
+    int16_t s98a;
+    const int16_t *sums;
+};
+
+struct sis_sstate {
+    uint16_t *cur;
+    int parity;
+};
+
+int16_t sis_height(const struct sis_sight *t, uint16_t x,
+                   int16_t row, int flag, int parity);
+void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
+               struct sis_sstate *st, const struct sis_sight *t);
+void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
+              const struct sis_sight *t);
+
+struct sis_orient {
+    const uint8_t *mem;
+    uint32_t eda2;
+    uint32_t ade;
+    uint32_t b2c;
+    const uint8_t *etable;
+    int state;
+};
+
+/* Rebuild a slot's orientation basis from its velocity, then
+ * rewrite its eight direction descriptors and four triplets.
+ * Tables are big-endian words (eda2, ade) and bytes (b2c);
+ * etable is the shared interpolation table. */
+void sis_orient(uint8_t *slot, const struct sis_orient *t);
+
 #endif

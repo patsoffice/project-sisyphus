@@ -983,8 +983,63 @@ cartridge links clean with the checksum patched. Live on
 `marblemadness` at frame 1500 with 0 faults: tile indices
 `$400696`/`$400698` read `$49`/`$42` (demo well into the
 level), the `$401C28` cache head holds live heights (`$3FD6`
-repeated), and player-0 status reads 1. Sight scan, visibility
-gate, and slot setup stay open under y2u.
+repeated), and player-0 status reads 1. The follow-up ports
+sis_height, sis_sight (kinds 0 through 2), and sis_gate into
+the same module, with kind-0 normal, fallback, and slope
+triplets, the kind-1 count-3 cut, the kind-2 referenced
+record, both gate polarities plus the full-record and mode-4
+early-outs, and direct height pair and chain/ed62 vectors, all
+cross-checked against `/tmp/sight_model.py` (which caught a
+double-deref in the kind-2 fixture and a byte-address slip in
+the pair test). Live on `marblemadness` at frame 1800 with 0
+faults: slot triplets present at the sight cursor, parity 0,
+player-0 status 1.
+
+`sis_orient` ports 1C014 over the same layout. Velocity comes
+from the longs at +`$0`/`+$4` shifted right 4 (not the words
+at +`$2`/`+$4` an early draft used), with a zero-velocity
+fast path through a `$58` mode-`$0A` gate. One zero axis
+takes fixed 0x4000 sines; two nonzero axes normalize through
+1C61E on the squared ratio plus 0x4000, with the reciprocal
+split by which axis is smaller. Tilt indexes 1EDA2 at
+`(u14/7)>>6` and `(0x1922-u14/7)>>6` with signed two-word
+lerps; 1EDA2 descends from 0x4000, so the signed diff is
+load-bearing and the shared 1C61E lookup stays unsigned.
+The 3x3-style basis folds sines, tilt, and the cross terms,
+normalizes the `$CA`-selected pair through 1C61E when its
+length leaves [`$1F80000`, `$2080000`], mirrors all three
+pairs, and bumps the byte at +`$CA` with wrap at 8. Eight
+descriptors pack two screen-space values per 32-bit word
+and selection-sort ascending by the signed high word; the
+best four become triplets at +`$A4` (stride 6) with the pen
+from 24ADE indexed by slope class, the `$8000` bit and
+x/y shifts on negative slope, and the 24B2C byte on y.
+The zero-velocity skip leaves the ROM's basis words as
+uninitialized stack garbage, so the port zeroes them and
+stays deterministic; primary for the gate is the first two
+slots (`$400018`/`$4000FA`). Vectors come from
+`/tmp/orient_model.py` over live 1EDA2/1EE6E/24ADE/24B2C
+bytes: single axis, dual axis, the CA normalize pass,
+zero skip, state-4 fill, and both z-scale flavors.
+
+`sis_setup` in `src/slots.c` ports 259B4: per live slot the
+level word at `$400474`+`$14`+2s seeds the position longs,
+`$400696`/`$400698` go `$FFFF`, then publish, ground into
++`$14`, field clearing, windrose from the 1D3F4/1D3FC bytes,
+scroll, orient, gate, spawn of (1, +`$19`), the under-2
+timer clear, mode 9 plus `$6E` `$FF`, and the state-3
++`$58` flavor (`$17` when +`$19` is 0, else `$18`) with
++`$59` `$FF`. Only +`$18` == 3 enters; anything else is
+cleared to 0 and skipped. `tests/test_setup.c` pins two
+states against `/tmp/setup_model.py`. Two readings stay
+open: the committed scroll port takes its mode char from
+slot+`$16` while the 1B9CC decompile reads the int at
++`$16` (byte +`$58`), and the spawn index truncates the
+ROM's negative int to a byte; the setup fixtures keep both
+mode offsets zero and use nonnegative indices, so neither
+reading is pinned. Live on `marblemadness` at frame 600
+with 0 faults: PC `$01019A`, 467 interrupts, watchdog
+count 1 with 0 fires. That completes the y2u port.
 
 ## Next
 

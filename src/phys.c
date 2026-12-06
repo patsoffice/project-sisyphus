@@ -6,6 +6,7 @@
  * ROM: step rows of three shorts, word-granular scroll sums,
  * and byte-granular cache strides. */
 #include "phys.h"
+#include "interp.h"
 
 static uint16_t p_be16(const uint8_t *p)
 {
@@ -26,6 +27,12 @@ static uint32_t p_be32(const uint8_t *p)
 static int32_t slot_s32(const uint8_t *slot, unsigned off)
 {
     return (int32_t)p_be32(slot + off);
+}
+
+static void slot_put16(uint8_t *slot, unsigned off, uint16_t v)
+{
+    slot[off] = (uint8_t)(v >> 8);
+    slot[off + 1] = (uint8_t)v;
 }
 
 void sis_quantize(struct sis_pstate *st)
@@ -221,5 +228,629 @@ void sis_scroll(uint8_t *slot, int flag, struct sis_pstate *st,
         slot[0x1F] = (uint8_t)(sv >> 16);
         slot[0x20] = (uint8_t)(sv >> 8);
         slot[0x21] = (uint8_t)sv;
+    }
+}
+
+/* Sight-image readers (same big-endian layout as the p_ set). */
+static uint16_t sight_u16(const uint8_t *p)
+{
+    return p_be16(p);
+}
+
+static uint32_t sight_u32(const uint8_t *p)
+{
+    return p_be32(p);
+}
+
+static void emit3(uint8_t **cur, uint16_t a, uint16_t b, uint16_t c)
+{
+    uint8_t *p = *cur;
+
+    p[0] = (uint8_t)(a >> 8);
+    p[1] = (uint8_t)a;
+    p[2] = (uint8_t)(b >> 8);
+    p[3] = (uint8_t)b;
+    p[4] = (uint8_t)(c >> 8);
+    p[5] = (uint8_t)c;
+    *cur = p + 6;
+}
+
+int16_t sis_height(const struct sis_sight *t, uint16_t x,
+                   int16_t row, int flag, int parity)
+{
+    const uint8_t *mem = t->mem;
+    int s5;
+    int s3;
+    uint8_t b0;
+    int16_t w1;
+    uint32_t addr;
+    unsigned sh;
+    uint16_t v;
+
+    if ((int16_t)x >= t->bound) {
+        return 0;
+    }
+    s5 = (t->s98a + row) >> 1;
+    s3 = s5 + 2 + ((x & 1u) ? 0x16 : 0);
+    b0 = mem[t->hed0a + (unsigned)s3];
+    w1 = p_s16(mem + t->heb3a + (x & 0xFEu));
+    addr = t->wbase + (uint32_t)b0 + (uint32_t)(int32_t)w1;
+    sh = mem[t->hed36 + (unsigned)s3] & 0x3Fu;
+    v = p_be16(mem + t->tiles + ((p_be32(mem + addr) >> sh) & 0x7FEu));
+    for (;;) {
+        if (v & 0xF000u) {
+            break;
+        }
+        if ((v & 0x0FFFu) == 0) {
+            return 0;
+        }
+        if (!(v & 0x0800u)) {
+            unsigned i = (unsigned)(parity + flag) * 8u;
+            uint8_t b1 = mem[sight_u32(mem + t->h417e + i) + v + t->terrain];
+            uint8_t b2 = mem[sight_u32(mem + t->h4182 + i) + v + t->terrain];
+
+            if (b1 < b2) {
+                b1 = b2;
+            }
+            if (b1 == 0) {
+                return 0;
+            }
+            return (int16_t)(t->sums[x] + (int16_t)b1 - 0x80);
+        }
+        v = p_be16(mem + t->chain + (v & 0x7FEu));
+    }
+    if ((p_be16(mem + t->h4176 + (unsigned)(parity + flag) * 2u) & v &
+         0xF000u) != 0) {
+        return (int16_t)(t->sums[x] + (int16_t)(v & 0xFF7Fu) - 0x40);
+    }
+    {
+        int16_t bs = p_s16(mem + t->hed62 + ((v & 0xF80u) >> 6));
+
+        if (bs != 0x1000) {
+            return (int16_t)(t->sums[x] +
+                             (((int16_t)(v & 0xFF7Fu)) - 0x40) - bs);
+        }
+    }
+    return 0;
+}
+
+void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
+               struct sis_sstate *st, const struct sis_sight *t)
+{
+    const uint8_t *mem = t->mem;
+    uint8_t *cur;
+    int count;
+    int s7base;
+    int16_t s8;
+    int16_t local_c;
+    int32_t sx;
+    int32_t sy;
+    uint16_t u4;
+    uint16_t u5;
+    uint16_t u13;
+    const int8_t *rowtbl;
+    int r;
+    uint16_t l1e = 0;
+
+    if (kind < 2) {
+        cur = slot + 0x38;
+    } else if (kind == 2) {
+        cur = slot + 0x2C;
+    } else {
+        cur = (uint8_t *)rec + 0x26;
+    }
+    count = kind > 2 ? 3 : 5;
+    for (r = 0; r < count; ++r) {
+        emit3(&cur, 0, 0, 0);
+    }
+    if (kind == 0) {
+        uint8_t mode = slot[0x1A];
+
+        if (slot[0x58] != 0 && slot[0x59] != 0xFF &&
+            slot[0x58] != 0x0A && mode != 9 && mode != 0x0B &&
+            mode != 0x0A) {
+            slot[0x1C] = 0;
+            return;
+        }
+        if (mode == 4 || mode == 6 || mode == 0x0A) {
+            return;
+        }
+    }
+    if (kind < 2) {
+        uint8_t mode = slot[0x1A];
+
+        local_c = (int16_t)(slot_s32(slot, 0x1E) & 0xFFFFu);
+        s8 = (int16_t)(slot_s32(slot, 0x1E) >> 16);
+        count = 3;
+        s7base = 0x0E;
+        if (kind == 0 &&
+            (mode == 1 || mode == 2 || mode == 5 || mode == 9)) {
+            count = 5;
+            s7base = 0x20;
+        }
+    } else if (kind == 2) {
+        uint32_t ref = sight_u32(slot + 0x58);
+        const uint8_t *pc = mem + sight_u32(mem + ref);
+
+        count = 3;
+        if (pc[2] > 2) {
+            count = 5;
+        }
+        s7base = (int16_t)((int8_t)pc[3] << 3);
+        s8 = (int16_t)(p_s16(slot + 0x28) + (int16_t)(int8_t)*pc);
+        local_c = (int16_t)(p_s16(slot + 0x2A) + (int16_t)(int8_t)pc[1]);
+    } else {
+        count = 3;
+        s7base = 0x10;
+        s8 = (int16_t)(p_s16(rec + 0x20) + 3);
+        local_c = (int16_t)(p_s16(rec + 0x22) - 8);
+    }
+    sx = slot_s32(slot, 0x0C);
+    sy = slot_s32(slot, 0x10);
+    {
+        int s7 = (int)local_c + s7base;
+        int32_t x19 = sx >> 19;
+        int32_t y19 = sy >> 19;
+        int32_t xysum =
+            (int32_t)((uint32_t)sx + (uint32_t)sy) >> 19;
+
+        u4 = (uint16_t)((int16_t)x19 + (int16_t)y19 - 0x15);
+        u5 = (uint16_t)((int16_t)xysum - 0x15);
+        u13 = (uint16_t)((uint16_t)s8 >> 3);
+        if (kind == 2) {
+            u13 = (uint16_t)(u13 + (count == 3 ? 1 : 2));
+        }
+        if (u4 == u5) {
+            rowtbl = (const int8_t *)(mem + t->eaba);
+            if (((u4 ^ u13) & 1u) != 0) {
+                rowtbl = (const int8_t *)(mem + t->eabf);
+            }
+        } else {
+            rowtbl = (const int8_t *)(mem + t->eac4);
+        }
+        if (count == 3) {
+            ++rowtbl;
+            u13 = (uint16_t)(u13 - 1);
+        } else {
+            u13 = (uint16_t)(u13 - 2);
+        }
+        if ((int16_t)u13 < 0) {
+            count += (int16_t)u13;
+            rowtbl += -(int16_t)u13;
+            u13 = 0;
+        } else if ((int16_t)u13 + count > 0x24) {
+            count = 0x24 - (int16_t)u13;
+        }
+        {
+            const uint8_t *mrow =
+                mem + t->lvl + t->var45c + 0x2Au +
+                (uint16_t)(u13 << 2);
+            int16_t s19 = (int16_t)(t->scroll - t->lvlscroll);
+
+            r = (int16_t)u13;
+            for (;;) {
+                uint16_t l6;
+                uint32_t mlong;
+
+                if ((int16_t)(u13 + (uint16_t)count) <= (int16_t)r) {
+                    if (kind < 2) {
+                        if (l1e == (uint16_t)((1u << count) - 1u)) {
+                            slot[0x1C] = 0;
+                        } else if (kind == 0 && count == 5 &&
+                                   (l1e & 0x0Eu) == 0x0Eu) {
+                            slot[0x1C] = 0;
+                        }
+                    }
+                    return;
+                }
+                l6 = (uint16_t)(u4 + (int16_t)*rowtbl);
+                mrow += 4;
+                if ((int16_t)l6 < 0) {
+                    l6 = 0;
+                }
+                if (kind < 2) {
+                    const uint8_t *rows =
+                        mem + sight_u32(mem + t->ea2a +
+                                        (uint32_t)r * 4u);
+                    int16_t tidx =
+                        p_s16(rows + (uint32_t)t->opt394 * 2u);
+
+                    if (tidx != 0) {
+                        const uint8_t *p =
+                            rows + (uint16_t)tidx * 2u;
+
+                        for (;;) {
+                            uint16_t u11 = sight_u16(p);
+                            int16_t y9;
+                            uint16_t u16;
+                            int i15;
+
+                            if (u11 == 0xFFFFu) {
+                                break;
+                            }
+                            if (l6 > u11) {
+                                p += 10;
+                                continue;
+                            }
+                            y9 = sight_u16(p + 2);
+                            if (l6 < (uint16_t)(u11 - y9)) {
+                                break;
+                            }
+                            u16 = sight_u16(p + 4);
+                            i15 = (int)s8 +
+                                (int)sight_u16(p + 6);
+                            if ((int16_t)u16 < 0 ||
+                                (int16_t)u16 > 7) {
+                                if (u16 == 8) {
+                                    if (s7 <= i15) {
+                                        goto next;
+                                    }
+                                } else if ((int16_t)u16 < 1) {
+                                    if (u16 == 0xFFFEu) {
+                                        if ((int32_t)sight_u16(p + 8) <=
+                                            (slot_s32(slot, 0x14) >> 16)) {
+                                            goto next;
+                                        }
+                                        goto fallback;
+                                    }
+                                    if (l6 == u11 && u5 == u11) {
+                                        goto next;
+                                    }
+                                }
+                            } else if ((int)local_c - (int)(int16_t)u16 <=
+                                       i15) {
+                                goto fallback;
+                            } else {
+                                emit3(&cur, sight_u16(p + 8),
+                                      (uint16_t)((uint16_t)r << 3),
+                                      (uint16_t)i15);
+                                goto next;
+                            }
+                            p += 10;
+                        }
+                    }
+                }
+                mlong = sight_u32(mrow);
+                {
+                    uint16_t u11 = (uint16_t)(l6 & 7u);
+                    const uint8_t *pb =
+                        mem + mlong + (l6 >> 3);
+                    const uint8_t *pb3 = pb;
+                    uint16_t u16;
+
+                    l6 = (uint16_t)(l6 & 0xFFF8u);
+                    u11 = (uint16_t)(*pb &
+                                     mem[t->eaca + u11]);
+                    if (u11 == 0) {
+                        do {
+                            ++pb;
+                        } while (*pb == 0);
+                        u11 = *pb;
+                        l6 = (uint16_t)(l6 +
+                                                 (uint16_t)(pb - pb3) *
+                                                 8u);
+                    }
+                    for (u16 = 1; !(u16 & u11); u16 <<= 1) {
+                        l6 = (uint16_t)(l6 + 1u);
+                    }
+                    st->parity = (int)((l6 ^ (uint16_t)r) & 1u);
+                    s19 = (int16_t)((int16_t)l6 * 4 - t->scroll);
+                }
+                {
+                    int16_t h = sis_height(t, l6, (int16_t)r, 0,
+                                           st->parity) - s19;
+
+                    if (s7 + 0x10 < (int)h) {
+                        goto fallback;
+                    }
+                    if ((int)local_c - 0x10 <= (int)h) {
+                        int16_t h2 = sis_height(t, (uint16_t)(l6 + 1u),
+                                                (int16_t)r, 2,
+                                                st->parity);
+                        int i15 = (int)h2 - ((int)s19 + 4);
+
+                        if ((int)local_c < i15 ||
+                            (int)local_c < (int)h) {
+                            if (s7 <= i15 && s7 <= (int)h) {
+                                goto fallback;
+                            }
+                            {
+                                int16_t le = h;
+                                int16_t se = (int16_t)i15;
+
+                                st->parity ^= 1;
+                                if (st->parity == 0) {
+                                    le = (int16_t)i15;
+                                    se = h;
+                                }
+                                if (se < le) {
+                                    uint16_t d =
+                                        (uint16_t)(le - se);
+
+                                    emit3(&cur,
+                                          (uint16_t)(sight_u16(mem + t->ead2 +
+                                                                        d * 2u) +
+                                                     0x8000u),
+                                          (uint16_t)((uint16_t)r << 3),
+                                          (uint16_t)((int)se +
+                                                     sight_u16(mem + t->eaf4 +
+                                                                         d * 2u)));
+                                } else {
+                                    uint16_t d =
+                                        (uint16_t)(se - le);
+
+                                    emit3(&cur,
+                                          sight_u16(mem + t->ead2 +
+                                                              d * 2u),
+                                          (uint16_t)((uint16_t)r << 3),
+                                          (uint16_t)((int)le +
+                                                     sight_u16(mem + t->eaf4 +
+                                                                         d * 2u)));
+                                }
+                            }
+                        }
+                    }
+                    goto next;
+                fallback:
+                    l1e = (uint16_t)(l1e |
+                                     (uint16_t)(1u << (((uint16_t)r -
+                                                        u13) &
+                                                       0x3Fu)));
+                    emit3(&cur, 0x6CE0u,
+                          (uint16_t)((uint16_t)r << 3),
+                          (uint16_t)(s7 - 0x2F));
+                next:
+                    ++r;
+                    ++rowtbl;
+                }
+            }
+        }
+    }
+}
+
+void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
+              const struct sis_sight *t)
+{
+    int16_t y;
+
+    slot[0x1C] = 0;
+    y = p_s16(slot + 0x20);
+    if (-0x10 < y && y < 0x100) {
+        slot[0x1C] = 1;
+        sis_sight(slot, primary ? 0 : 1, NULL, st, t);
+    }
+}
+
+/* 1EDA2 tilt lerp: signed two-word window lookup. */
+static int16_t orient_tilt(const uint8_t *mem, uint32_t base,
+                           int32_t idx, int32_t frac)
+{
+    int16_t lo = (int16_t)p_be16(mem + (uint32_t)((int32_t)base + idx * 2));
+    int16_t hi = (int16_t)p_be16(mem + (uint32_t)((int32_t)base + (idx + 1) * 2));
+    int32_t d = (int32_t)hi - (int32_t)lo;
+
+    return (int16_t)((int32_t)lo + ((frac * d) >> 6));
+}
+
+void sis_orient(uint8_t *slot, const struct sis_orient *t)
+{
+    uint16_t u1;
+    uint16_t u6;
+    uint16_t u2;
+    uint16_t u3;
+    uint32_t u14 = 0;
+    int16_t s7 = 0;
+    int16_t s8 = 0;
+    int16_t s11 = 0;
+    int i;
+    int j;
+
+    if (slot[0x58] == 0x0A) {
+        u1 = 0;
+        u6 = 0;
+    } else {
+        u1 = (uint16_t)(slot_s32(slot, 0x00) >> 4);
+        u6 = (uint16_t)(slot_s32(slot, 0x04) >> 4);
+    }
+    u2 = (uint16_t)((int16_t)u1 < 0 ? -(int32_t)(int16_t)u1 : (int32_t)(int16_t)u1);
+    u3 = (uint16_t)((int16_t)u6 < 0 ? -(int32_t)(int16_t)u6 : (int32_t)(int16_t)u6);
+    if (u2 == 0 || u3 == 0) {
+        if (u2 == 0 && u3 == 0) {
+            if (t->state != 4)
+                goto descs;
+            u1 = 0x10;
+            u6 = 0x10;
+            u2 = 0x10;
+            u3 = 0x10;
+        } else if (u2 == 0) {
+            s7 = 0;
+            s8 = 0x4000;
+        } else {
+            s7 = 0x4000;
+            s8 = 0;
+            u3 = u2;
+        }
+        u14 = u3;
+        if ((int16_t)u1 >= 0)
+            s7 = (int16_t)(-(int32_t)s7);
+        if ((int16_t)u6 < 0)
+            s8 = (int16_t)(-(int32_t)s8);
+    } else {
+        uint16_t e;
+        uint32_t q;
+
+        if (u3 < u2)
+            e = (uint16_t)(((uint32_t)u3 << 14) / (uint32_t)u2);
+        else
+            e = (uint16_t)(((uint32_t)u2 << 14) / (uint32_t)u3);
+        q = (uint32_t)e * (uint32_t)e;
+        u14 = sis_table_lookup((uint16_t)(((q >> 14) + 0x4000u) & 0xFFFFu), t->etable);
+        {
+            uint16_t inv = (uint16_t)((0x10000000u / u14) & 0xFFFFu);
+
+            if (u3 < u2) {
+                s7 = (int16_t)(0x10000000u / u14);
+                s8 = (int16_t)(((uint32_t)e * inv >> 14) & 0xFFFFu);
+            } else {
+                s8 = (int16_t)(0x10000000u / u14);
+                s7 = (int16_t)(((uint32_t)e * inv >> 14) & 0xFFFFu);
+            }
+        }
+        if ((int16_t)u1 >= 0)
+            s7 = (int16_t)(-(int32_t)s7);
+        if ((int16_t)u6 < 0)
+            s8 = (int16_t)(-(int32_t)s8);
+        if (u3 < u2)
+            u14 = (u2 * u14 >> 14) & 0xFFFFu;
+        else
+            u14 = (u3 * u14 >> 14) & 0xFFFFu;
+    }
+    {
+        uint16_t w = (uint16_t)(u14 / 7u);
+        int16_t s9;
+        int16_t s5;
+        int16_t s12;
+        int16_t local_12;
+        int16_t local_14;
+        int16_t local_16;
+        int16_t local_18;
+        int16_t local_1a;
+        int16_t local_1c;
+        int16_t s18;
+
+        if (t->state == 4) {
+            w = (uint16_t)(0x600u - w);
+            if ((int16_t)w < 0)
+                w = 0;
+        }
+        {
+            int32_t w2 = 0x1922 - (int32_t)w;
+
+            s18 = orient_tilt(t->mem, t->eda2, (int32_t)(int16_t)w >> 6, (int32_t)(w & 0x3Fu));
+            s11 = orient_tilt(t->mem, t->eda2, (int32_t)(int16_t)w2 >> 6, w2 & 0x3F);
+        }
+        s9 = (int16_t)((int32_t)s8 * (int32_t)s8 >> 14);
+        s5 = (int16_t)((int32_t)s7 * (int32_t)s7 >> 14);
+        s12 = (int16_t)((int32_t)s7 * (int32_t)(int16_t)((int32_t)s8 * (int32_t)(0x4000 - s18) >> 14) >> 14);
+        local_12 = (int16_t)(-((int32_t)s11 * (int32_t)s7) >> 14);
+        local_1c = s12;
+        local_14 = (int16_t)((int32_t)s11 * (int32_t)s8 >> 14);
+        local_1a = (int16_t)(-(int32_t)local_12);
+        local_18 = (int16_t)(-(int32_t)local_14);
+        local_16 = s18;
+        for (i = 0; i < 2; i++) {
+            int16_t v0 = (int16_t)p_be16(slot + (uint32_t)(0x74 + i * 2));
+            int16_t v1 = (int16_t)p_be16(slot + (uint32_t)(0x84 + i * 2));
+            int16_t v2 = (int16_t)p_be16(slot + (uint32_t)(0x94 + i * 2));
+            int16_t n0 = (int16_t)(((int32_t)(int16_t)(s9 + (int16_t)((int32_t)s18 * (int32_t)s5 >> 14)) * (int32_t)v0 +
+                                    (int32_t)s12 * (int32_t)v1 + (int32_t)local_12 * (int32_t)v2) >> 14);
+            int16_t n1 = (int16_t)(((int32_t)local_1c * (int32_t)v0 +
+                                    (int32_t)(int16_t)(s5 + (int16_t)((int32_t)s18 * (int32_t)s9 >> 14)) * (int32_t)v1 +
+                                    (int32_t)local_14 * (int32_t)v2) >> 14);
+            int16_t n2 = (int16_t)(((int32_t)local_1a * (int32_t)v0 + (int32_t)local_18 * (int32_t)v1 +
+                                    (int32_t)local_16 * (int32_t)v2) >> 14);
+
+            if (slot[0xCA] == (uint8_t)i) {
+                uint32_t len = (uint32_t)((int32_t)n0 * (int32_t)n0 +
+                                          (int32_t)n1 * (int32_t)n1 + (int32_t)n2 * (int32_t)n2);
+                uint16_t g;
+
+                if (len < 0x1F80000u || len > 0x2080000u) {
+                    g = sis_table_lookup((uint16_t)((0x2000000u / ((len >> 14) & 0xFFFFu)) & 0xFFFFu),
+                                         t->etable);
+                    n0 = (int16_t)((int32_t)(int16_t)g * (int32_t)n0 >> 14);
+                    n1 = (int16_t)((int32_t)(int16_t)g * (int32_t)n1 >> 14);
+                    n2 = (int16_t)((int32_t)(int16_t)g * (int32_t)n2 >> 14);
+                }
+            }
+            slot_put16(slot, (uint32_t)(0x74 + i * 2), (uint16_t)n0);
+            slot_put16(slot, (uint32_t)(0x84 + i * 2), (uint16_t)n1);
+            slot_put16(slot, (uint32_t)(0x94 + i * 2), (uint16_t)n2);
+        }
+        for (i = 0; i < 3; i++) {
+            uint32_t b = (uint32_t)(0x74 + i * 16);
+            int16_t a = (int16_t)p_be16(slot + b);
+            int16_t c = (int16_t)p_be16(slot + b + 2u);
+
+            slot_put16(slot, b + 4u, (uint16_t)(-(int32_t)a));
+            slot_put16(slot, b + 6u, (uint16_t)(-(int32_t)c));
+            slot_put16(slot, b + 8u, (uint16_t)((int32_t)a + (int32_t)c));
+            slot_put16(slot, b + 10u, (uint16_t)(-(int32_t)c - (int32_t)a));
+            slot_put16(slot, b + 12u, (uint16_t)((int32_t)a - (int32_t)c));
+            slot_put16(slot, b + 14u, (uint16_t)((int32_t)c - (int32_t)a));
+        }
+        slot[0xCA] = (uint8_t)(slot[0xCA] + 1u);
+        if (slot[0xCA] == 8)
+            slot[0xCA] = 0;
+    }
+descs:
+    {
+        uint32_t dd[8];
+        int16_t local_1e = (int16_t)p_be16(slot + 0x1E);
+        int16_t s7b = (int16_t)p_be16(slot + 0x20);
+        int c10 = 0;
+        uint32_t pi = 0xA4u;
+
+        if (slot[0x1A] == 0x08) {
+            uint32_t p = (uint32_t)slot_s32(slot, 0xCC);
+            uint32_t v = ((uint32_t)p_be16(t->mem + p) << 16) |
+                         (uint32_t)p_be16(t->mem + p + 2u);
+
+            if (v == 0x215C6u)
+                c10 = 1;
+            else if (v == 0x215EAu)
+                c10 = 2;
+        }
+        for (j = 0; j < 8; j++) {
+            int16_t a = (int16_t)p_be16(slot + (uint32_t)(0x74 + j * 2));
+            int16_t b = (int16_t)p_be16(slot + (uint32_t)(0x84 + j * 2));
+            int16_t c = (int16_t)p_be16(slot + (uint32_t)(0x94 + j * 2));
+            int16_t hi;
+            int16_t lo;
+
+            if (c10 == 1)
+                c = (int16_t)((int32_t)c - ((int32_t)c >> 2));
+            else if (c10 == 2)
+                c = (int16_t)(((int32_t)c >> 1) + (int32_t)c);
+            hi = (int16_t)(((((int32_t)b - (int32_t)a) >> 10) + (int32_t)local_1e * 2) >> 1);
+            lo = (int16_t)(((((int32_t)c - (((int32_t)a + (int32_t)b) >> 1)) >> 10) +
+                            (int32_t)(s7b + 7) * 2) >> 1);
+            dd[j] = ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo;
+        }
+        for (j = 0; j < 7; j++) {
+            for (i = j + 1; i < 8; i++)
+                if ((int16_t)(dd[i] >> 16) < (int16_t)(dd[j] >> 16)) {
+                    uint32_t t2 = dd[j];
+
+                    dd[j] = dd[i];
+                    dd[i] = t2;
+                }
+        }
+        for (j = 0; j < 4; j++) {
+            int16_t s8b = (int16_t)(dd[j] >> 16);
+            int16_t s11b = (int16_t)(dd[j] & 0xFFFFu);
+            int16_t s9 = (int16_t)((int16_t)(dd[j + 1u] >> 16) - s8b);
+            int16_t s12 = (int16_t)((int16_t)(dd[j + 1u] & 0xFFFFu) - s11b);
+            int16_t s5;
+            int16_t s18;
+
+            if (s9 > 2)
+                s9 = 2;
+            s5 = (int16_t)(s12 < 0 ? -(int32_t)s12 : (int32_t)s12);
+            if (s5 > 0x0C)
+                s5 = 0x0C;
+            s18 = (int16_t)p_be16(t->mem + (uint32_t)((int32_t)t->ade + (s9 + s5 * 3) * 2));
+            if (s12 < 0) {
+                s18 = (int16_t)((int32_t)s18 - 0x8000);
+                s8b = (int16_t)(s9 - 6 + s8b);
+                s11b = (int16_t)(s12 + s11b);
+            }
+            slot_put16(slot, pi, (uint16_t)s18);
+            slot_put16(slot, pi + 2u,
+                       (uint16_t)s8b);
+            slot_put16(slot, pi + 4u,
+                       (uint16_t)((int32_t)s11b + (int32_t)(int8_t)t->mem[t->b2c + (uint32_t)s5]));
+            pi += 6u;
+        }
     }
 }
