@@ -1261,6 +1261,27 @@ runs 600 frames with 0 faults and the established
 signature. What remains closable is the display-builder
 chain behind `$1BAB2` and the long `$121B8` worker.
 
+### 7u8 holes and tilt (ninth slice, live-checked)
+
+`src/slots.c` gains the hole trigger (`$19D94`: level 4
+scan of ten `$38`-stride records, capturing the marble
+in the first live untriggered record whose box holds
+the fine position) and the tilt adder (`$1706C`: slope
+velocity from the support flags through the `$23D40`
+order table keyed by the `$69F`/`$6A1` sub-tiles). Both
+are closed: the trigger needs only the ported sound,
+and the tilt reads tables and globals only. Vectors
+come from the independent `/tmp/hole_model.py`: all
+eight tilt directions plus the quiet floor and the flat
+height gate, and the capture plus its four misses. No
+new trap classes: no division, and the order-table
+indices stay 0..7 from the sub-tile bytes. Live boot of
+the rebuilt image runs 600 frames with 0 faults and
+the established signature. What remains is the
+`$194BA` dispatcher and its three callees, the
+display-builder chain behind `$1BAB2`, and the long
+`$121B8` worker.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
