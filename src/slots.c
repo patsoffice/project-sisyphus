@@ -463,3 +463,87 @@ void sis_stamp_slots(const struct sis_slot_bank *banks, size_t n)
         }
     }
 }
+
+int sis_sound(uint8_t *mem, uint32_t dis, uint32_t latch, uint8_t id)
+{
+    if (mem[dis] != 0)
+        return 0;
+    mem[latch] = id;
+    return 1;
+}
+
+void sis_diesound(uint8_t *mem, uint32_t dis, uint32_t latch,
+                  uint32_t lvl)
+{
+    sis_sound(mem, dis, latch, 0x3A);
+    if (mem[lvl] != 2)
+        sis_sound(mem, dis, latch, 0x3B);
+}
+
+int sis_unqueue(uint8_t *mem, uint32_t q, uint32_t t1, int bank,
+                int iden)
+{
+    uint32_t e = q;
+    uint32_t entry;
+    uint32_t p1;
+    uint32_t p2;
+    uint32_t p3;
+
+    for (;;) {
+        int qb = (int)(int8_t)mem[e];
+
+        if (qb == -1 || e >= q + 0x1Fu)
+            return 0;
+        entry = setup_u32(mem, t1 + (uint32_t)((int32_t)qb * 4));
+        if (bank == (int)(int8_t)mem[entry] &&
+            iden == (int)(int8_t)mem[entry + 1])
+            break;
+        e++;
+    }
+    mem[entry] = 0;
+    p3 = e;
+    for (;;) {
+        p1 = p3;
+        p3 = p1 + 1;
+        if ((int8_t)mem[p3] == -1)
+            break;
+        if (!(p3 < q + 0x1Fu))
+            break;
+    }
+    for (p2 = e; p2 < p1; p2++)
+        mem[p2] = mem[p2 + 1];
+    mem[p2] = 0xFF;
+    return 1;
+}
+
+void sis_award(uint8_t *slot, uint8_t *mem, uint32_t accflag,
+               uint32_t t2, uint32_t t3, unsigned int idx)
+{
+    int16_t delta = (int16_t)setup_u16(mem, t2 + (uint32_t)idx * 2u);
+
+    sis_accum(slot, mem, accflag, (int32_t)delta);
+    setup_put32(slot, 0xD4, setup_u32(mem, t3 + (uint32_t)idx * 4u));
+    slot[0x70] = 0;
+    slot[0x68] = 0;
+    slot[0x69] = 0xFF;
+    slot[0xD8] = 1;
+}
+
+void sis_killslot(uint8_t *slot, uint8_t *mem, const struct sis_kill *k)
+{
+    if (k->clear) {
+        slot[0x18] = 0;
+        sis_unqueue(mem, k->q, k->t1, 2, (int)(int8_t)slot[0x19]);
+    }
+    if (k->grant) {
+        uint8_t n = mem[k->cnt];
+        uint8_t i;
+
+        for (i = 0; i < n; i++) {
+            uint8_t *s = mem + k->base + (uint32_t)i * 0xE2u;
+
+            if (s[0x18] != 2 && s[0x18] != 0)
+                sis_award(s, mem, k->accflag, k->t2, k->t3, 3);
+        }
+    }
+}

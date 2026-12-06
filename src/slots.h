@@ -107,6 +107,52 @@ void sis_recadv(uint8_t *slot, const uint8_t *mem, uint16_t idx);
  * best waypoint first (FUN_0001605c). */
 void sis_modeset(uint8_t *slot, const uint8_t *mem, uint32_t eff6);
 
+/* Sound trigger: unless the disable byte is set, stage the id
+ * at latch and report 1, else report 0 with no write. The ROM
+ * hands the id to the sound driver here; the latch address is
+ * the caller's staging point (FUN_000158ac). */
+int sis_sound(uint8_t *mem, uint32_t dis, uint32_t latch, uint8_t id);
+
+/* Death jingle: request 0x3A, then 0x3B unless the level byte
+ * holds 2 (FUN_00015884). */
+void sis_diesound(uint8_t *mem, uint32_t dis, uint32_t latch,
+                  uint32_t lvl);
+
+/* Queue delete: drop the (bank, id) entry addressed through
+ * the ROM long table from the -1-terminated byte queue,
+ * zeroing the entry head and shifting the tail left. Queue
+ * bytes are table indices or -1; reports 1 when removed
+ * (FUN_00018f46). */
+int sis_unqueue(uint8_t *mem, uint32_t q, uint32_t t1, int bank,
+                int iden);
+
+/* Award: accumulate the indexed table short, set the +0xD4
+ * long from the indexed table long, and set the status bytes
+ * (FUN_000285b0). The index is caller-clamped to the tables. */
+void sis_award(uint8_t *slot, uint8_t *mem, uint32_t accflag,
+               uint32_t t2, uint32_t t3, unsigned int idx);
+
+/* Slot-kill context: queue, entry table, slot count, accum
+ * flag, award tables, slot base, and the two behavior flags
+ * (FUN_00015bd0). */
+struct sis_kill {
+    uint32_t q;
+    uint32_t t1;
+    uint32_t cnt;
+    uint32_t accflag;
+    uint32_t t2;
+    uint32_t t3;
+    uint32_t base;
+    int clear;
+    int grant;
+};
+
+/* Slot kill: with clear, zero the mode and unqueue the (2, id)
+ * entry; with grant, award index 3 to every live non-mode-2
+ * slot in the count (FUN_00015bd0). */
+void sis_killslot(uint8_t *slot, uint8_t *mem,
+                  const struct sis_kill *k);
+
 /* Level-entry slot setup (FUN_000259b4): for every live slot,
  * derive the position from the level table, publish, ground,
  * clear the work fields, rebuild the windrose, scroll, orient,

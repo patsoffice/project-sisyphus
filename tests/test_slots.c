@@ -685,6 +685,147 @@ int main(void)
         check(get32(slot, 0x6E) == 0x224, "chase far record");
         check(get16(slot, 0x7A) == 4, "chase far index");
     }
+    {
+        /* Sound trigger: enabled stages the id and reports
+         * 1; disabled leaves the latch and reports 0. */
+        static uint8_t mem[0x20];
+
+        memset(mem, 0, sizeof mem);
+        check(sis_sound(mem, 0x10, 0x11, 0x45) == 1, "sound on ret");
+        check(mem[0x11] == 0x45, "sound on latch");
+        mem[0x11] = 0;
+        mem[0x10] = 1;
+        check(sis_sound(mem, 0x10, 0x11, 0x45) == 0,
+              "sound off ret");
+        check(mem[0x11] == 0, "sound off latch");
+    }
+    {
+        /* Death jingle: 0x3A then 0x3B, or 0x3A alone on
+         * level 2; nothing when disabled. */
+        static uint8_t mem[0x20];
+
+        memset(mem, 0, sizeof mem);
+        sis_diesound(mem, 0x10, 0x11, 0x12);
+        check(mem[0x11] == 0x3B, "diesound lvl0");
+        mem[0x12] = 2;
+        sis_diesound(mem, 0x10, 0x11, 0x12);
+        check(mem[0x11] == 0x3A, "diesound lvl2");
+        mem[0x11] = 0;
+        mem[0x10] = 1;
+        mem[0x12] = 0;
+        sis_diesound(mem, 0x10, 0x11, 0x12);
+        check(mem[0x11] == 0, "diesound disabled");
+    }
+    {
+        /* Queue delete: hit zeroes the entry and shifts
+         * the tail; miss and full-queue edges included. */
+        static uint8_t mem[0x800];
+        unsigned int i;
+
+        memset(mem, 0, sizeof mem);
+        put32(mem, 0x40, 0x100);
+        put32(mem, 0x44, 0x110);
+        put32(mem, 0x40 + 5 * 4, 0x120);
+        mem[0x100] = 2;
+        mem[0x101] = 7;
+        mem[0x110] = 1;
+        mem[0x111] = 3;
+        mem[0x120] = 2;
+        mem[0x121] = 5;
+        mem[0x20] = 0;
+        mem[0x21] = 1;
+        mem[0x22] = 0xFF;
+        check(sis_unqueue(mem, 0x20, 0x40, 2, 7) == 1,
+              "unqueue hit");
+        check(mem[0x100] == 0, "unqueue entry zero");
+        check(mem[0x20] == 1 && mem[0x21] == 0xFF,
+              "unqueue shift");
+        check(sis_unqueue(mem, 0x20, 0x40, 9, 9) == 0,
+              "unqueue miss");
+        check(mem[0x20] == 1 && mem[0x21] == 0xFF,
+              "unqueue miss kept");
+        for (i = 0; i < 31; i++)
+            mem[0x20 + i] = (uint8_t)(i % 16);
+        check(sis_unqueue(mem, 0x20, 0x40, 2, 5) == 1,
+              "unqueue full");
+        check(mem[0x25] == 6 && mem[0x3D] == 0x0E &&
+              mem[0x3E] == 0xFF, "unqueue full shift");
+    }
+    {
+        /* Award: table delta into +0xBC with the flag bit,
+         * table long into +0xD4, status bytes set. */
+        static uint8_t mem[0x800];
+        static uint8_t slot[0x100];
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        put16(mem, 0x310 + 3 * 2, 0x03E8);
+        put16(mem, 0x310 + 10 * 2, 0x0DAC);
+        put32(mem, 0x340 + 3 * 4, 0x223AAu);
+        put32(mem, 0x340 + 10 * 4, 0x223FEu);
+        slot[0x19] = 5;
+        sis_award(slot, mem, 0x300, 0x310, 0x340, 3);
+        check(get32(slot, 0xBC) == 0x3E8u, "award accum");
+        check(mem[0x300] == 0x20, "award flag");
+        check(get32(slot, 0xD4) == 0x223AAu, "award addr");
+        check(slot[0x68] == 0 && slot[0x69] == 0xFF &&
+              slot[0x70] == 0 && slot[0xD8] == 1,
+              "award status");
+        memset(slot, 0, sizeof slot);
+        slot[0x19] = 2;
+        sis_award(slot, mem, 0x300, 0x310, 0x340, 10);
+        check(get32(slot, 0xBC) == 0xDACu, "award accum10");
+        check(get32(slot, 0xD4) == 0x223FEu, "award addr10");
+    }
+    {
+        /* Slot kill: clear zeroes the mode and unqueues
+         * (2, id); grant awards index 3 to live non-mode-2
+         * slots only; an empty count is a no-op. */
+        static uint8_t mem[0x800];
+        struct sis_kill k;
+
+        memset(mem, 0, sizeof mem);
+        memset(&k, 0, sizeof k);
+        put32(mem, 0x40, 0x100);
+        mem[0x100] = 2;
+        mem[0x101] = 7;
+        mem[0x20] = 0;
+        mem[0x21] = 0xFF;
+        mem[0x700] = 3;
+        mem[0x400 + 0x18] = 1;
+        mem[0x400 + 0x19] = 7;
+        mem[0x400 + 0xE2 + 0x18] = 2;
+        mem[0x400 + 0xE2 + 0x19] = 2;
+        mem[0x400 + 2 * 0xE2 + 0x18] = 1;
+        mem[0x400 + 2 * 0xE2 + 0x19] = 3;
+        put16(mem, 0x310 + 3 * 2, 0x03E8);
+        put32(mem, 0x340 + 3 * 4, 0x223AAu);
+        k.q = 0x20;
+        k.t1 = 0x40;
+        k.cnt = 0x700;
+        k.accflag = 0x300;
+        k.t2 = 0x310;
+        k.t3 = 0x340;
+        k.base = 0x400;
+        k.clear = 1;
+        k.grant = 1;
+        sis_killslot(mem + 0x400, mem, &k);
+        check(mem[0x400 + 0x18] == 0, "killslot clear");
+        check(mem[0x100] == 0, "killslot unqueue");
+        check(mem[0x20] == 0xFF, "killslot queue");
+        check(mem[0x300] == 0x08, "killslot flag");
+        check(get32(mem, 0x400 + 0xE2 + 0xBC) == 0,
+              "killslot skip");
+        check(get32(mem, 0x400 + 2 * 0xE2 + 0xBC) == 0x3E8u,
+              "killslot grant");
+        mem[0x700] = 0;
+        mem[0x400 + 2 * 0xE2 + 0x18] = 1;
+        put32(mem, 0x400 + 2 * 0xE2 + 0xBC, 0);
+        k.clear = 0;
+        sis_killslot(mem + 0x400, mem, &k);
+        check(get32(mem, 0x400 + 2 * 0xE2 + 0xBC) == 0,
+              "killslot empty");
+    }
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
