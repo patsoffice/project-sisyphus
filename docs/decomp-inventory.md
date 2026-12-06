@@ -722,11 +722,131 @@ post-handoff frames; the handler bumps the high word with
 exactly. The run needs the nix shell for a host `cc`, which the
 sandbox blocks without escalation.
 
+### The level pointer table and the six headers (`$2BE00`, `$2BEE2`-`$2E790`)
+
+The six-entry pointer table at `$2BE00` holds `$02BEE2`,
+`$02C54C`, `$02CD9E`, `$02D648`, `$02DE1E`, `$02E790`, identical
+in Ghidra and live. That matches the marble-love constants for
+`LEVEL_POINTER_TABLE_OFFSET` (`$2BE00`), `LEVEL_COUNT` (6), and
+`LEVEL_HEADER_SIZE` (`$2E`). All six headers parse against the
+marble-love field map (level 1 read live byte-identical to the
+Ghidra bytes):
+
+| Offset | Level 1 value | Shape |
+|---|---|---|
+| `+0x00` | `$0819B4` | Terrain record base, Slapstic-banked ROM |
+| `+0x04` | `$08079C` | Tile-word table, Slapstic-banked ROM |
+| `+0x08` | `$02C1EA` | Row-build bit-list source |
+| `+0x0C` | `$02C26E` | RLE scroll-row source |
+| `+0x10` | `$C0F0` | Y scroll base (level 3: `$C0D0`, level 4: `$C0E8`, level 5: `$C114`, level 6: `$C0D8`, level 2: `$C0E8`) |
+| `+0x12` | `$0168` | Y scroll range (level 2: `$0398`, level 6: `$0270`) |
+| `+0x14`/`+0x16` | `$1111`/`$1012` | Player initial packed positions |
+| `+0x18` | `$00A0` | Max tile bound |
+| `+0x1A` | `$0042` | Row-build entry count |
+| `+0x1C` | `$02BFD2` | Tile-line descriptor table |
+| `+0x20` | `$02BFA2` | Sub-pattern pointer table |
+| `+0x24` | `$00A0` | Binary-search end index |
+| `+0x26` | `$081874` | Binary-search base, Slapstic-banked ROM |
+| `+0x2A` | `$080832` | Extra-byte table, Slapstic-banked ROM |
+
+The `$08xxxx` fields live in Slapstic ROM and are reachable only
+through the bank window (`$2FFB8`/`$2FF40`/`$2FF28` sites mapped
+above); flat reads there show the boot bank and prove nothing, so
+no flat claim is made about them. `FUN_0001a236` binds the table
+entry for the current level at `$400474` (`PTR_PTR_0002be00`),
+and live `$400474` reads `$0002BEE2` after 600 attract frames.
+Consumers read through that binding: `$1344C` takes the scroll
+base from `($400474+$10)` and the row window from the `$400970`
+request record (`+$1E` gate, `+$1F` path select, `+$26`/`+$28`
+column/row offsets) against the `$40097C` scroll word, while
+`$16F6C` paints from
+the `$400474+4` tile/pen streams and `$1A668` decodes them. One
+caveat stays open: the `$1344C` `$19` path reads its tile and pen
+tables through the level-6 header pointer stored at `$2BE14`
+(offsets `+4`/`+$2A`, pen base `+$2BE18`) instead of the bound
+`$400474`, exactly as decompiled; the instruction form behind
+that absolute address still wants a GUI check before the port
+relies on it.
+
+### The loader blob map (`$11654` sources and `$10504` siblings)
+
+Both upload helpers take 12-byte records of (kind byte, sub
+byte, source long at +2, link-condition byte at +6, next long at
++8). `$2572` streams the source bytes to motion-object RAM
+(`$A03000` region, XOR masks from `$7294`); `$2A24` runs `$2572`
+and files the record in a 4-deep register at `$401F04`
+(pointer, length, tag `$1E`, flags), returning 0 when full.
+
+`$11654` names, with `sVar1` = `$2000` when `$400392` is 2 else
+0:
+
+- `$2572(&22A26, $1800)`: kind `$0C` sub `$1C`, source `$22EF0`
+  (`_` fill plus `@ 1984 ATARI`, live confirmed).
+- `$2572(&22A32, $3000-sVar1)`: kind `$0C` sub `$1D`, source
+  `$22F04` (`@ 1984 ATARI GAMES` plus `6502 NOT RES...`, live
+  confirmed).
+- Flavor A (`$4003EA` -1 or above `$17`): `$2A24` of
+  `$22A7A`/`$22A86`/`$22A92` with lengths
+  `$3800`/`$3000`/`$3C00` minus `sVar1`, tag `$1E`, then
+  `$4003EE` = 2. Kind `$09` records pointing at `$23040`,
+  `$2305A`, `$23074` (`PUSH 1 OR 2 PLAYER START`, live
+  confirmed).
+- Flavor B (`$0B < $4003EA < $18`): `$2A24` of
+  `$22A56`/`$22A62`/`$22A6E` with the same lengths, then
+  `$4003EE` = 1. Kind `$0B` records pointing at `$23004`,
+  `$23018`, `$2302C` (`PUSH 1 PLAYER START`, live confirmed).
+
+Live after 600 attract frames `$4003EA` reads 0 and `$4003EE`
+reads 0, so neither flavor branch runs in attract mode; the
+unconditional `$22A26`/`$22A32` pair owns the title text there.
+The `$10504` level loads use the same record shape: `$22B16`
+(kind `$03` to `$2314C`, `_____SCORE...`) and `$22B22` (kind
+`$03` to `$23152`) for player 1, plus `$22B2E`/`$22B3A` (kind
+`$20` to `$23158`/`$2315E`) for player 2, with `$2572` lengths
+`$1C00`/`$2000`/`$1C00`/`$2400`. Chained variants link through
++8 (for example `$22B46` kind `$03` to `$23366`, `WON LAST ...
+RACE`, chaining to `$22B52`; `$2291E` kind `$08` to `$2317C`,
+chaining to `$2292A`). Per-level text and code pointers come
+from the `$1F15E`/`$1F176` tables indexed by `$400394`, the
+`$22DF2` plus `$22E16`-`$22E82` continue strings, the `$1D362`
+level-select letters, the `$1EFF6` slot records, and the
+`$1EF7A` jingle table.
+
+### Gap table boundaries (refined)
+
+- `$1D360`: 8-byte-stride rows through about `$1D3F3`; the
+  `$1D3F4`/`$1D3FC` direction byte pairs already recorded sit at
+  its tail.
+- `$1D8A8`: `$1C`-stride records, head long to the shared
+  `$20000` table (live confirmed), verified at `$1D8A8` and
+  `$1D8C4`.
+- `$20000`: `$ABCD` sentinel fill, then the numeric table (live
+  confirmed).
+- `$22A00`: `$2572` 12-byte records in the chained variant
+  (for example `$22A3E` kind `$0C` to `$238D0` chaining to
+  `$22A4A` to `$238E0`).
+- `$24000`: numeric records with ASCII pairs (`JG`, `IG`,
+  `IF`, `CF`, `CE`, ...).
+- `$2BE14` is the sixth entry of the level pointer table
+  (level-6 header `$02E790`), not a separate table; the bytes
+  after it at `$2BE18` are byte data, which the `$1344C` pen
+  argument uses as a constant base.
+- Live session backing all of this: `marblemadness` open on
+  `marble.zip`, 600 frames, 0 faults, 726 interrupts. Live
+  reads confirming Ghidra bytes: `$2BE00` table, level-1
+  header, `$23004`, `$23040`, `$22EF0`, `$22F04`, `$1D8A8`
+  head, `$20000` fill, `$400474` = `$02BEE2`, `$400970` = 0,
+  `$4003EA`/`$4003EE` = 0.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
-- Draw the exact boundaries of the gap tables (`$1D360-$251DD`)
-  in the GUI, starting from the `$1D8A8` record array.
+- GUI-verify the `$1344C` `$19`-path absolute addressing through
+  `$2BE14`, then draw the `$1D360` row fields and the `$1D8A8`
+  `$1C`-record fields in the GUI.
+- The MCP connected program reports 344 functions against this
+  file's 348; find which pass differs before citing counts.
+- Feed the window PCs above into the open FSM trace tool spec.
 - The MCP connected program reports 344 functions against this
   file's 348; find which pass differs before citing counts.
 - Feed the window PCs above into the open FSM trace tool spec.
