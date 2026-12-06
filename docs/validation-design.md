@@ -145,16 +145,26 @@ silently discarded, which reads exactly like a broken
 machine). Marblemadness uses `input_relative` for the
 trackball; `input_axis` is ignored by trackball games.
 
-### 4.3 Boot stanza (spike first)
+### 4.3 Boot stanza (spiked under mlm)
 
-The flat test image is not a ROM set, so the first task is
-a spike: boot `marblemadness --bare` and load the image,
-either through a poke loop or a bulk-load path if one
-exists in the script API. The winning stanza becomes the
-shared header every script reuses. The spike also settles
-how faults surface to scripts (watchpoints versus event
-trace), since the MCP `exceptions` view has no direct
-script equivalent surveyed yet.
+The flat test image is not a ROM set. The spike ruled out
+the alternatives with evidence: a poke loop cannot source
+the bytes (no file-read API, and 557k single-byte pokes),
+the script runner has no `--bare` (only the MCP server
+does), and `open()` enforces manifest CRCs with no lenient
+flag, so a fixture ROM dir carrying our cartridge is
+rejected at boot. The sibling API already has
+`load_skip_checksums` "for modified/hacked ROMs or
+development builds"; the ask is to expose it (flag or
+binding), optionally plus `--bare` and a bulk load.
+`tests/phosphor/boot_600f.rhai` is the shared header every
+script reuses: open, run a fixed frame budget, assert on
+PC, `throw` on mismatch. Proven green against the real ROM
+set; our-build coverage starts when the upstream
+affordance lands. Faults have no direct script accessor
+(the full binding list was surveyed), so assertions use
+watchpoints, hang detection, and PC checks until one
+exists.
 
 ### 4.4 Dependency story
 
@@ -175,8 +185,8 @@ Tracked under the validation epic; mapping:
   the pilot sweep stay open until the frozen harness can
   judge each fix.
 - 3.4 (trap classes): inventory notes per class.
-- 4.3 (boot stanza spike), then 4.1 (first suite plus
-  `check-phosphor`).
+- 4.3 is spiked (stanza checked in, upstream ask scoped);
+  4.1 (first suite plus `check-phosphor`) builds on it.
 - 4.4 (dependency story): decided while building the
   first suite.
 
