@@ -1209,6 +1209,31 @@ established signature. Next closable pieces are the
 `$15460`/`$14E92` enemy pair; `$25FC2` and `$1BC88`
 still wait on the `$2591A` chain behind `$25BAE`.
 
+### 7u8 bounce response (seventh slice, live-checked)
+
+`src/slots.c` gains the bounce cluster: the abs helper
+(`$1B5A6`, two's-complement wrap matching `NEG`), the
+negative-abs helper (`$1B5B4`), and the bounce itself
+(`$1B5C2`: eight directional folds of the two velocity
+longs, publishing changed components with the `$684`
+and `$688` snapshots and requesting `$34` when anything
+changed). The disassembly confirms the decompile's
+second-disjunct shape: `cmpi.b #2` with a signed branch,
+so flag values above 2 take the alternate path, and the
+diagonal pairs test the tile deltas for nonzero rather
+than comparing coarse against fine. Vectors come from
+the independent `/tmp/bnc_model.py`: all sixteen
+direction halves, the quiet floor, and the sign noop
+that sets no flags. The model caught one hand slip: the
+negative-abs of an already-negative `vx` is identity,
+so the `$66A` bit-7 case sets only the `$668` flag. No
+new trap classes: no division, and the helpers wrap
+exactly like the hardware negate. Live boot of the
+rebuilt image runs 600 frames with 0 faults and the
+established signature. Next is the `$15460`/`$14E92`
+enemy pair; `$25FC2` and `$1BC88` still wait on the
+`$2591A` chain behind `$25BAE`.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
