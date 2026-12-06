@@ -827,10 +827,10 @@ descs:
                 }
         }
         for (j = 0; j < 4; j++) {
-            int16_t s8b = (int16_t)(dd[j] >> 16);
-            int16_t s11b = (int16_t)(dd[j] & 0xFFFFu);
-            int16_t s9 = (int16_t)((int16_t)(dd[j + 1u] >> 16) - s8b);
-            int16_t s12 = (int16_t)((int16_t)(dd[j + 1u] & 0xFFFFu) - s11b);
+            int16_t s8b = (int16_t)(dd[2 * j] >> 16);
+            int16_t s11b = (int16_t)(dd[2 * j] & 0xFFFFu);
+            int16_t s9 = (int16_t)((int16_t)(dd[2 * j + 1] >> 16) - s8b);
+            int16_t s12 = (int16_t)((int16_t)(dd[2 * j + 1] & 0xFFFFu) - s11b);
             int16_t s5;
             int16_t s18;
 

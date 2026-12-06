@@ -10,11 +10,11 @@ static uint16_t rd_be16(const uint8_t *p)
 
 uint16_t sis_table_lookup(uint16_t x, const uint8_t *table)
 {
-    unsigned int i = (unsigned int)(x >> 10) - 12u;
-    uint16_t lo = rd_be16(table + i * 2u);
-    uint16_t hi = rd_be16(table + i * 2u + 2u);
-    uint16_t frac = (uint16_t)(x & 0x3FFu);
-    uint16_t diff = (uint16_t)(hi - lo);
+    int i = (int)(x >> 10) - 12;
+    int16_t lo = (int16_t)rd_be16(table + i * 2);
+    int16_t hi = (int16_t)rd_be16(table + i * 2 + 2);
+    int frac = (int)(x & 0x3FFu);
+    int d = (int)hi - (int)lo;
 
-    return (uint16_t)(lo + (uint16_t)(((unsigned int)frac * diff) >> 10));
+    return (uint16_t)((int)lo + ((frac * d) >> 10));
 }

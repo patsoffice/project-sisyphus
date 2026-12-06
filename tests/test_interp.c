@@ -42,6 +42,16 @@ int main(void)
     check("flat-hi", 0x37FFu, flat, 0x1388u);
     /* Row 1 exactly: (0x3400 >> 10) - 12 = 1, low 0. */
     check("ramp-row1", 0x3400u, ramp, 100u);
+    /* Descending table: the blend uses the signed diff, and an
+     * index below row 0 reads the words before the base. */
+    {
+        static const uint8_t desc[8] = {
+            0x40, 0x00, 0x3F, 0x00, 0x3E, 0x00, 0x3D, 0x00
+        };
+
+        check("desc-neg", 0x2800u, desc + 4, 0x4000u);
+        check("desc-neg-frac", 0x29FFu, desc + 4, 0x3F80u);
+    }
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
