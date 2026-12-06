@@ -119,6 +119,159 @@ picked by a time computation, and a wait loop on the `$4003AC`
 flags. Tail resets `$4003A4` and stores `$13A98($100)` at
 `$400444`.
 
+### The bounded random helper (`FUN_00013a98`, LFSR at `$4003A6`)
+
+Leaf with no callees and 30 call sites: 20 direct from the main
+loop `$117B2`, the setup pair `$10504`, the setup machine `$11452`,
+dispatcher members `$1844A` and `$19BAA`, plus `$12DFA`, `$17346`,
+`$18FFA`, `$186AC`, `$1881C`, `$26CFA`, `$29CCE` and others, with 10
+more computed through the `$1960E` and `$18CD2` tables. Each call
+steps the 16-bit LFSR at `$4003A6` once per bit of the argument
+(feedback from the XOR of its two bytes, forced through `$40` when
+that is zero), masks the stepped state with a rotated `$FFFF0000`
+pattern, and reduces mod the argument by repeated subtraction when
+the argument is nonzero. So `$13A98(n)` is `rand() % n` with the
+generator state in one work-RAM word. Live on the real set,
+`$4003A6` reads zero through about frame 300 of attract mode, then a
+fresh value every 100-frame window, so early attract states never
+call it and later ones do.
+
+### The display-list builder (`FUN_00026f3e`)
+
+Per-frame display-list compiler into the double-buffered playfield
+list at `$A02xxx`. It walks the object list at `$4003BC-$4003DA`
+(entries index the `$1F0E2` pointer table with a `$1B12A` pre-pass
+per entry, plus `$1A7A8(1,2,3)` when `$4003E2` is zero), derives the
+page from `$4003AE` bit 3 into `$4003B0`, zeroes 56 index words at
+`$A02180` plus the page offset (`$200` on the second page), and arms
+the three word cursors `$4003F6`, `$4003FA`, `$4003FE` with the
+index base at `$400402` and the entry count at `$400406`. The main
+loop caps at 60 entries, dispatching on the record type word through
+the `$270D2` switch (cases pull object records from `$1EFF6`,
+`$1EFFE`, `$1F016`, `$1F096`, `$1F07A`, `$1F0BA`, while types `$29`,
+`$2A`/`$2B`, `$2C` read timer, text, HUD, and marble records from
+work RAM), culls off-screen records with range tests, calls the
+sprite emitter `$1A8D2` for realized entries, and appends packed
+display words through the cursors (`$7FF` pen masks, `<< 5` position
+packing, `$8000` flag bits). Callers are the main loop `$117B2`, the
+setup pair `$10504` twice, the VBLANK path `$28788`, and the
+dispatcher member `$28CA6` twice. Live, the count reads 0 on most
+attract frames with bursts in between (7 seen), and the sampled
+cursor sat exactly 7 words past the page base, wordwise advance
+matching the append loop. The page byte reads 0 throughout.
+
+### The frame pacer (`FUN_00028dea`)
+
+Five instructions that the decompiler misreads as an infinite loop
+(it drops the `$28DF8` tail as unreachable): clear the VBLANK tick
+byte at `$400016`, spin on it until the VBLANK handler sets it,
+bump the `$4003F0` counter, return. So `$28DEA` is wait for next
+VBLANK, the frame pacer the whole game blocks on, with 17 call
+sites: the main loop `$117B2` twice, the setup pair `$10504` six
+times, the dispatchers `$11428` and `$28CA6`, the state machines
+`$1101E` twice, `$11452`, `$11B18`, `$1464A` twice, and `$28DB8`.
+Live, `$4003F0` reads 0 through frame 150, then 55, 106, 223 per
+150-frame window, about one paced wake per one to three frames in
+attract mode, while `$400016` reads 0 at every sample. The game
+idles inside the spin with the flag cleared between VBLANKs, which
+is also why the skeleton's free-running watchdog loop will one day
+want this shape instead.
+
+### The sound trigger (`FUN_000158ac`, BIOS `$4C6E`, mute flag `$4003B8`)
+
+Global one-shot sound trigger with 100 call sites: if `$4003B8` is
+nonzero return 0 (muted), else tail-jump to BIOS `$4C6E` and return
+its result. `$4C6E` masks to `$2500`, tests the sound busy bit
+(`$F60001` bit 7), returns -1 when busy, else writes the command
+word to `$FE0000` (the `$FE0001` latch) and returns 1. Live on the
+real set, the 380 attract-mode `$FE0000` writes never touch `$4C6E`.
+All but one come from PC `$4C54`, the store in the sibling BIOS
+routine `$4C3E` (an A1 channel-context variant reached through
+`$4CA0` from the BIOS `$15A` vector, which the VBLANK second half
+`$28788` calls): command 3 reissued 379 times, the attract jingle.
+The remaining write is command 0 from `$4DAC` during early init. The
+mute flag reads 0, and a full 600-frame capture resolves the rest:
+the `$158AC` path completes 24 writes through `$4C8A` (97 once, the
+`$1464A` boot call, plus 1, 8, 69, 52, and 7 as one-shot accents
+over the bed). The per-frame jingle bed itself (command 3, 355
+writes) still bypasses the mute gate through `$28788`, the `$15A`
+vector, `$4CA0`, and `$4C3E`, while the 100 `$158AC` sites serve
+game-event sounds.
+
+### The cold-boot init (`FUN_0001464a`, single caller `$117B2`)
+
+One-shot startup, called once from the main entry. It clears the
+work-RAM words at `$400000`/`$400002`, writes 0 to the window mirrors
+`$800000`/`$820000` and the watchdog `$880000`, resets both player
+slots (`$400018` stride `$E2`: status 0, `$6E`/`$70`/`$71` to `$FF`,
+`$C0`-`$C2` to `$41`) and the `$4009BC` table, then sets the boot
+flags (`$400396` to 1, `$4003A2`/`$4003A8`/`$4003AA`/`$400460` to
+`$FF`, page pointer `$400408` to `$40040C`, the rest 0), unmasks
+through `$1010A`, bumps `$4003F0`, and runs `$10392`. When the option
+byte at `$40000E` is non-negative it takes the state-0 path:
+`$400390` to 0, `$26B2A(0)`, a BIOS `$2A24` block copy from `$22A1A`
+(length `$3400`) when the byte is 0, a `$28DEA`-paced wait on
+`$4003AC`/`$40039E`, a BIOS `$2678` call, and the palette clear
+`$121A6`. Then `$28580`, `$28DB8($3C)`, and a second paced block
+that drains `$4003B8` through `$28DEA` (re-running the `$100E0`
+counter init when it hits 0) around the `$228E2` copies. Coin and
+credit state come from BIOS `$40D8($B)` into `$4003DE` (masked to 3
+when under `$E0`, else `$4003EA` set) and `$40D8($C)` into `$4003DC`
+(with `$4420`/`$428E` display updates on the high bit), trackball
+presence from BIOS `$41C8(0)`/`(4)` into `$11AD8`, and the routine
+ends bumping `$4003F0` and firing `$158AC($61)`. Live: command 97
+appears exactly once in the 600-frame capture, through `$4C8A`,
+matching the one-shot boot call.
+
+### The counter/timer re-init (`FUN_000100e0`, BIOS `$4D98`)
+
+Ten instructions with four entry points: the main loop `$117B2`
+twice (the `$4003B2`/`$4003B4` countdown pair past 8), the cold init
+`$1464A` (the mute-drain timeout), the fault gate `$100D8`, and the
+main entry `$100A8` fall-through. It calls BIOS `$4D98` (thunk
+`$254`) with (`$4003AE`, 0), bumps the word counter `$4003B6`,
+clears the byte flag `$4003B2`, and stores the word 300 (`$12C`) to
+`$4003B8`. `$4D98` clears the sound latch (`$FE0000` to 0), programs
+the audio/video latch at `$860000` from `$4003AE` with the sound-run
+bit forced (bit 7 runs the sound CPU, bit 2 picks the playfield
+bank, bits 5-3 the motion-object bank, per Phosphor's
+`bankselect_w`), mirrors it to `$401F44`/`$401F45`, and parks the
+response pump in ring mode (`$401F5A` to 0). Disassembly fixed the
+word sizes the decompiler blurred: `$4003B6` is a word, `$4003B2` a
+byte, `$4003B8` a word (the `move.w #300` is definitive).
+
+The same bytes closed the boot-wait question from the `$1464A`
+note. `$4003B8` drains one SUBQ per `$28DEA`-paced pass in both the
+boot wait and the main-loop pair, re-arming through `$100E0` at
+zero, while VBLANK-side `$10146` (via `$28788`) drains pump
+responses through BIOS `$4D68` beside it. One arm in `$10146` is
+dead: it clears `$4003B8` when `$4D68` returns exactly `$00FF`, but
+`$4D68` returns only -1 (empty) or a sign-extended response byte,
+never `$00FF`, so the word in practice drains through the
+game-thread loops. The fault gate `$100D8` records D0 to `$40000E`
+and rejoins the entry at `$100B0`: watermark the stack to `$400440`,
+ack `$840000`, `$4003B6` to -1, `$4003AE` to `$80`, re-init, jump to
+the main loop. The main entry seeds `$40000E` to -1 (so `$1464A`
+skips its state-0 path at cold boot) and `$4003B6` to -1 (so the
+`$100E0` bump lands on 0). Live: count, flag, and mute all read 0
+through frame 600 of attract mode, so neither the main-loop
+countdown nor any timeout re-arms there.
+
+### The object-list reset (`FUN_00028580`, BIOS `$31D0`)
+
+Four callers (`$1464A` twice, `$11428`, `$1101E`). It calls BIOS
+`$31D0` through vector `$14E`, then points four work-RAM table
+pointers at fixed 36-byte blocks: `$400412` to `$4006AC`,
+`$40041E` to `$4006D0`, `$40042A` to `$4006E2`, `$400436` to
+`$4006F4`. `$31D0` sets the cart-present word `$401F42` from the
+cart header byte `$10072` (forced to 0 when `$10000` is not a `JMP`,
+i.e. no valid cart), zeroes the object-list state words
+(`$401F00`, `$401F3A`, `$401F02`, `$401F3C`, `$401F3E`, four words
+at `$401F1C`, four longs at `$401F04`), and clears the
+motion-object RAM `$A03000`-`$A03EFF` word by word. Live on the real
+set, `$10072` reads 0 so `$401F42` reads 0, and all four pointers
+hold exactly the four constants after 600 frames.
+
 ## Function census
 
 348 functions total: 120 in the BIOS region, 228 in the cart. The
@@ -175,8 +328,109 @@ like). The cluster from `$251DE` on sits in the second cart half.
   `$40000E`, then `JSR`s (one marked non-returning) and a tight
   store-and-branch loop.
 
+## The `$1001E` slot chain (closed)
+
+Cart `$1001E` holds `JMP $00017E` (bytes `4E F9 00 00 01 7E`), and
+BIOS `$17E` holds `JMP $00004D1A`. `FUN_00004d1a` is the BIOS sound
+response pump: it reads the byte at `$FC0001` and files it into work
+RAM, either the ring at `$401F46` indexed by `$401F57` (wraps past
+14) when the latch at `$401F5A` is zero, or the latched pointer at
+`($401F5A)+1` with the countdown at `$401F58`. `$FC0001` is the sound
+response read: marble-love's hardware map says so, and Phosphor's
+`atari_system1.rs` maps `$FC0000-$FC0001` reads to
+`sound.read_response`.
+
+The CPU vector table confirms the slot's role. IRQ1 lands at `$314`
+and chains `$1000C`, IRQ2 at `$326` chains `$10018`, IRQ3 at `$338`
+chains `$10012`, IRQ4 at `$34A` chains `$10006` unless `$401F40` is
+nonzero (then it branches into the BIOS body), IRQ5 and IRQ7 land at
+`$300` which chains `$10024`, and IRQ6 lands at `$36C`: `BTST #6`
+on `$F60001`, chain `$1001E` when the sound bit is set, else ack the
+latch with `TST ($FC0000)` and `RTE`. Each stub is `TST` the slot,
+`BEQ` past the chain, `JMP` the slot, then ack and `RTE`. The `$17E`
+thunk is the only xref to `$4D1A` anywhere in the program.
+
+Live check on the real set (phosphor-script, 600 attract frames):
+the `$401F57` index reads 15, ring byte 0 reads `0xFF` with the rest
+zero, latch and countdown read zero. The pump fires rarely in attract
+mode and the latch path stays unused there. So `$1001E` is the IRQ6
+sound response slot, and the game reuses the BIOS default pump
+instead of installing its own handler.
+
+## The `$1D242-$251DE` gap (data, structure confirmed)
+
+`$1D242` is code: a comparator that writes `±8` direction bytes and
+references the `$20EA4-$20F24` tables and the `$400018` player slots
+(stride `$E2`, matching the `$10456` setup pair). Its body ends at
+`$1D35F`. `$251DE` is code: a player slot loop with the same `$E2`
+stride, calling `$1BBAA`, `$253EC`, `$17934`, `$1BAB2`, `$1CC62`,
+`$1B9CC`, `$285B0` plus sound `$158AC($3C)`.
+
+Between them is data. `$1D8A8` opens a record array with stride `$1C`
+(28 bytes): the first long of each record points at `$20000`,
+verified at `$1D8A8` and `$1D8C4`. `$20000` carries 24 DATA xrefs
+from the `$1D8xx` records, from `$2418C`, from second half code
+(`$2C27C`, `$2C330`, `$2D36C`), and from the `$1006A` header pointer.
+The `$ABCD` words are sentinel fill inside these tables: a solid run
+runs `$1FFF0-$201E0`, with scattered pairs elsewhere (for example
+`$1FF96`, `$2042x`). `$22A00` holds structured table data with no
+direct xrefs, which fits the loader `$11654` reaching its `$22Axx`
+sources through the tables. `$24000` holds numeric records with ASCII
+pairs. So the gap is data tables from about `$1D360` to `$251DD`
+with a shared table at `$20000`. Exact table boundaries stay GUI
+work.
+
+## Slapstic window call sites (closed statically, confirmed live)
+
+Two readers and two switchers touch the `$080000-$087FFF` window,
+and every one fires in attract mode:
+
+- `$2FFB8`: self guarded window reader. Saves SR, masks to `$2700`,
+  reads `($80000)` and discards it (pure FSM feed), reads the indexed
+  word at `($80080+(param<<5))`, restores SR. Ten call sites across
+  `$1344C`, `$16F6C`, `$16EC6`, `$1A444`, `$13EE6`, `$1ACE0`.
+- `$2BC5C`: guarded multi access. Masks through `$10110`
+  (`MOVE #$2700,SR`), reads `($80000)` at `$2BC68`, `($86984)` at
+  `$2BC74` when bit 0 is set, `($80000)` at `$2BC80` when bit 1 is
+  set, bank switches through `$2FF40` with bank `(param>>2)&3` when
+  bit 4 is set, reads `($80000)` at `$2BCA6` when bit 7 is set, reads
+  `($80080+(param&$60))` at `$2BCBC`, unmasks through `$1010A`
+  (`MOVE #$2000,SR`). One caller: `$1AD54`. The mask pair keeps IRQs
+  from interleaving stray accesses mid sequence, which is the same
+  hazard the prefetch side channel finding describes.
+- `$2FF40`: banked switch, `($87A48+bank*2) = ($87A28)` with
+  `A2` saved and restored. Callers `$16F6C` and `$2BC5C`.
+- `$2FF28`: fixed switch, `($87A48) = ($87A28)`. One caller:
+  `$16EC6`.
+- Address constants also appear in `$15E24` and in the tables at
+  `$2C538` and `$2D5A8`.
+
+Live run (phosphor-script watch on `$80000`, `$80080`, `$86984`,
+`$87A28`, `$87A48` over 600 attract frames): 1411 hits, zero
+dropped, all on CPU 0. Every static site fired: `$2BC68`,
+`$2BC80`, `$2BCA6` reading `$80000`; `$2BC74` reading `$86984` with
+nonzero values; `$2BCBC` reading `$80080` plus index; `$2FF58` with
+the `$87A28` read and `$87A48` banked write; `$2FF3A` with the fixed
+pair; `$2FFBE` reading `$80000`; `$2FFD0` with the indexed `$80080`
+read. These PCs are the starting set for the open FSM trace tool,
+which needs the bank and FSM state around each one.
+
+## Boot verification (reproduced in this session)
+
+A scratch harness in `/tmp` (`MarbleSystem::new`,
+`load_program(build/sisyphus-test.bin)`, `reset`, 600 `run_frame`)
+reports: reset PC `$466`, PC after 600 frames `$1012A`,
+`vblank_count` long `0x01D30000` (high word `0x01D3` is 467
+post-handoff frames; the handler bumps the high word with
+`addq.w`), trap marker `0x0000`. This matches the committed numbers
+exactly. The run needs the nix shell for a host `cc`, which the
+sandbox blocks without escalation.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
-- Remaining unknowns: what the `$1001E` slot chains into in the BIOS
-  past `$0017E`, and confirming the `$1D242-$251DE` gap is data.
+- Draw the exact boundaries of the gap tables (`$1D360-$251DD`)
+  in the GUI, starting from the `$1D8A8` record array.
+- The MCP connected program reports 344 functions against this
+  file's 348; find which pass differs before citing counts.
+- Feed the window PCs above into the open FSM trace tool spec.
