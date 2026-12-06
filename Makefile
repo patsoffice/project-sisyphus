@@ -51,4 +51,7 @@ test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
 $(BUILD):
 	mkdir -p $(BUILD)
 
-.PHONY: all test-image
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all test-image clean

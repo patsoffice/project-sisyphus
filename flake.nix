@@ -45,6 +45,10 @@
               toolchain.gcc
               toolchain.binutils
               pkgs.gnumake
+              # Rust toolchain for running Phosphor harnesses
+              # (flat-poke boot checks) from this shell.
+              pkgs.cargo
+              pkgs.rustc
               (pkgs.python3.withPackages (ps: [ ps.pillow ]))
               # Disassembler/decompiler for the 68010 analysis work.
               # ROM dumps analyzed with it stay out of the repo (see
