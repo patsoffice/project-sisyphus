@@ -967,6 +967,25 @@ words present in playfield RAM (`$2173` runs at `$A00006`),
 and all three builder cursors exactly 11 words past their
 page-1 bases. That completes the yce display pipeline port.
 
+### y2u physics core port (live-checked)
+
+`src/phys.c` ports the publish (1BAB2), quantize (1BB50),
+ground query (1CC62), height walker (1CABA), direction init
+(25B40), and scroll tracker (1B9CC) over explicit big-endian
+slot bytes. The walker threads step rows, scroll sums, and the
+byte-granular cache exactly like the ROM, with the chain walk,
+the 1ED62 select, and the flat fill all covered; vectors come
+from `/tmp/walk_model.py` over a fixture hitting flat-fill,
+tile-record, out-of-bounds, and ed62 paths. The port caught no
+model disagreements once the tile-table offsets were read as
+bytes. `make check` passes all twelve suites and the m68k
+cartridge links clean with the checksum patched. Live on
+`marblemadness` at frame 1500 with 0 faults: tile indices
+`$400696`/`$400698` read `$49`/`$42` (demo well into the
+level), the `$401C28` cache head holds live heights (`$3FD6`
+repeated), and player-0 status reads 1. Sight scan, visibility
+gate, and slot setup stay open under y2u.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.

@@ -25,7 +25,8 @@ LDLIBS  = -lgcc
 OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/frame.o $(BUILD)/delay.o $(BUILD)/overlap.o \
        $(BUILD)/extents.o $(BUILD)/interp.o $(BUILD)/slots.o \
-       $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o
+       $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
+       $(BUILD)/phys.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
@@ -49,7 +50,7 @@ $(BIN): $(ELF)
 # Host-side parity tests for portable sources. Needs a host C
 # compiler, which the dev shell provides. The frame and delay tests
 # set the tick from a helper thread, hence -pthread.
-check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_overlap $(BUILD)/test_extents $(BUILD)/test_interp $(BUILD)/test_slots $(BUILD)/test_olist $(BUILD)/test_display $(BUILD)/test_build $(BUILD)/test_tile
+check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_overlap $(BUILD)/test_extents $(BUILD)/test_interp $(BUILD)/test_slots $(BUILD)/test_olist $(BUILD)/test_display $(BUILD)/test_build $(BUILD)/test_tile $(BUILD)/test_phys
 	$(BUILD)/test_rand
 	$(BUILD)/test_frame
 	$(BUILD)/test_delay
@@ -61,6 +62,7 @@ check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_
 	$(BUILD)/test_display
 	$(BUILD)/test_build
 	$(BUILD)/test_tile
+	$(BUILD)/test_phys
 
 $(BUILD)/test_rand: tests/test_rand.c src/rand.c src/rand.h | $(BUILD)
 	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_rand.c src/rand.c
@@ -94,6 +96,9 @@ $(BUILD)/test_build: tests/test_build.c src/display.c src/display.h src/olist.c 
 
 $(BUILD)/test_tile: tests/test_tile.c src/tile.c src/tile.h | $(BUILD)
 	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_tile.c src/tile.c
+
+$(BUILD)/test_phys: tests/test_phys.c src/phys.c src/phys.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_phys.c src/phys.c
 
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
