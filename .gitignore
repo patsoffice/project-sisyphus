@@ -8,6 +8,9 @@ atari-assets/
 # Ghidra projects and other derived analysis data, never commit.
 derived-data/
 
+# Agent-local memory and lockfiles: machine-specific, never commit.
+.agents/
+
 # Local MCP server lockfiles (machine-specific, never commit).
 .mcp.json.lock
 ..mcp.json.lock
