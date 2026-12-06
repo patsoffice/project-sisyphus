@@ -1060,3 +1060,84 @@ void sis_seqstep(uint8_t *slot, const uint8_t *mem)
     slot[0x24] = 0;
     slot[0x25] = (uint8_t)(mode == 0 || mode == 4 ? 2 : 1);
 }
+
+void sis_tilt(uint8_t *slot, const uint8_t *mem, uint32_t disp,
+              uint32_t t0)
+{
+    int f66c = (int)mem[disp + 0x02u];
+    int f66e = (int)mem[disp + 0x04u];
+    int f670 = (int)mem[disp + 0x06u];
+    int f672 = (int)mem[disp + 0x08u];
+    int b6a = (int)mem[disp];
+    int f9f = (int)mem[disp + 0x35u];
+    int fa1 = (int)mem[disp + 0x37u];
+    int c3 = 7 - fa1;
+    int c4 = 7 - f9f;
+    int16_t h74 = (int16_t)setup_u16(mem, disp + 0x0Au);
+    int16_t h76 = (int16_t)setup_u16(mem, disp + 0x0Cu);
+    int16_t h78 = (int16_t)setup_u16(mem, disp + 0x0Eu);
+    int16_t h7a = (int16_t)setup_u16(mem, disp + 0x10u);
+    int16_t s1 = (int16_t)setup_u16(mem, t0 + (uint32_t)f9f * 2u);
+    int16_t s5 =
+        (int16_t)(-(int32_t)(int16_t)setup_u16(mem, t0 + (uint32_t)c3 * 2u));
+    int16_t s6 =
+        (int16_t)(-(int32_t)(int16_t)setup_u16(mem, t0 + (uint32_t)c4 * 2u));
+    int16_t s2 = (int16_t)setup_u16(mem, t0 + (uint32_t)fa1 * 2u);
+    int32_t vx = (int32_t)setup_u32(slot, 0);
+    int32_t vy = (int32_t)setup_u32(slot, 4);
+
+    if (f66c != 0 && f66c < 3 && f9f < 4 && 0 < h74)
+        vx += s1;
+    if (f66e != 0 && f66e < 3 && c3 < 4 && 0 < h76)
+        vy += s5;
+    if (f670 != 0 && f670 < 3 && c4 < 4 && 0 < h78)
+        vx += s6;
+    if (f672 != 0 && f672 < 3 && fa1 < 4 && 0 < h7a)
+        vy += s2;
+    if ((b6a & 1) != 0 && f9f < 4 && c3 < 4 && 0 < h74) {
+        vx += s1;
+        vy += s5;
+    }
+    if ((b6a & 2) != 0 && c3 < 4 && c4 < 4 && 0 < h76) {
+        vy += s5;
+        vx += s6;
+    }
+    if ((b6a & 4) != 0 && c4 < 4 && fa1 < 4 && 0 < h78) {
+        vx += s6;
+        vy += s2;
+    }
+    if ((b6a & 8) != 0 && fa1 < 4 && f9f < 4 && 0 < h7a) {
+        vy += s2;
+        vx += s1;
+    }
+    setup_put32(slot, 0, (uint32_t)vx);
+    setup_put32(slot, 4, (uint32_t)vy);
+}
+
+void sis_holes(uint8_t *slot, const struct sis_holes *t)
+{
+    uint8_t *mem = t->mem;
+    int16_t px = (int16_t)setup_u16(mem, t->disp + 0x26u);
+    int16_t py = (int16_t)setup_u16(mem, t->disp + 0x28u);
+    uint8_t i;
+
+    if (mem[t->lvl] != 4)
+        return;
+    for (i = 0; i < 10; i++) {
+        uint32_t r = t->rec + (uint32_t)i * 0x38u;
+        int16_t x0 = (int16_t)setup_u16(mem, r + 0x0Cu);
+        int16_t y0 = (int16_t)setup_u16(mem, r + 0x10u);
+
+        if (mem[r + 0x18u] != 0 && mem[r + 0x1Au] == 0 &&
+            x0 - 6 <= px && px < x0 + 6 && y0 - 4 <= py && py < y0 + 8) {
+            mem[r + 0x1Au] = 2;
+            setup_put32(mem, r + 0x1Cu, 0x00022546u);
+            mem[r + 0x25u] = 4;
+            mem[r + 0x24u] = 0;
+            slot[0x1A] = 0x0B;
+            slot[0x57] = 0x66;
+            sis_sound(mem, t->dis, t->latch, 0x3E);
+            return;
+        }
+    }
+}

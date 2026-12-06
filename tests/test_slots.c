@@ -99,6 +99,27 @@ static void bnc_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
     put32(slot, 4, (uint32_t)vy);
 }
 
+/* Tilt fixture: zeroed display block with heights 5,
+ * sub-tiles 0, and a slot carrying the given velocities. */
+static void tlt_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
+                     int32_t vx, int32_t vy)
+{
+    static const uint8_t t0bytes[16] = {
+        0x30, 0x00, 0x2C, 0x00, 0x28, 0x00, 0x24, 0x00,
+        0x20, 0x00, 0x00, 0x02, 0x3D, 0x9A, 0x00, 0x02,
+    };
+    unsigned int i;
+
+    memset(mem + disp, 0, 0x40);
+    for (i = 0; i < 8; i++)
+        put16(mem, disp + 0x0A + i * 2, 5);
+    for (i = 0; i < 16; i++)
+        mem[0x300 + i] = t0bytes[i];
+    memset(slot, 0, 0x20);
+    put32(slot, 0, (uint32_t)vx);
+    put32(slot, 4, (uint32_t)vy);
+}
+
 static void check_bank(const char *label, const uint8_t *base,
                        unsigned int count, unsigned int stride, int marble)
 {
@@ -1364,6 +1385,110 @@ int main(void)
             check(slot[0x27] == rows[i].e27, rows[i].tag);
             check(slot[0x24] == 0, rows[i].tag);
             check(get32(slot, 0x58) == rows[i].e58, rows[i].tag);
+        }
+    }
+    {
+        /* Tilt adds slope velocity per support flag. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x20];
+        static const struct {
+            const char *tag;
+            uint8_t foff;
+            uint8_t fval;
+            uint8_t f9f;
+            uint8_t fa1;
+            uint16_t h0a;
+            uint32_t ex;
+            uint32_t ey;
+        } rows[10] = {
+            { "tlt t1", 0x02, 1, 2, 0, 5, 0x2BE8u, 0x7D0u },
+            { "tlt t2", 0x04, 1, 0, 5, 5, 0x3E8u, 0xFFFFDFD0u },
+            { "tlt t3", 0x06, 1, 5, 0, 5, 0xFFFFDBE8u, 0x7D0u },
+            { "tlt t4", 0x08, 1, 0, 2, 5, 0x3E8u, 0x2FD0u },
+            { "tlt t5", 0x00, 1, 2, 5, 5, 0x2BE8u, 0xFFFFDFD0u },
+            { "tlt t6", 0x00, 2, 5, 6, 5, 0xFFFFDBE8u, 0xFFFFDBD0u },
+            { "tlt t7", 0x00, 4, 6, 2, 5, 0xFFFFD7E8u, 0x2FD0u },
+            { "tlt t8", 0x00, 8, 2, 3, 5, 0x2BE8u, 0x2BD0u },
+            { "tlt t0", 0x00, 0, 0, 0, 5, 0x3E8u, 0x7D0u },
+            { "tlt tflat", 0x02, 1, 2, 0, 0, 0x3E8u, 0x7D0u },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 10; i++) {
+            memset(mem, 0, sizeof mem);
+            tlt_base(mem, 0x100, slot, 1000, 2000);
+            mem[0x100 + rows[i].foff] = rows[i].fval;
+            mem[0x100 + 0x35] = rows[i].f9f;
+            mem[0x100 + 0x37] = rows[i].fa1;
+            put16(mem, 0x100 + 0x0A, rows[i].h0a);
+            sis_tilt(slot, mem, 0x100, 0x300);
+            check(get32(slot, 0) == rows[i].ex, rows[i].tag);
+            check(get32(slot, 4) == rows[i].ey, rows[i].tag);
+        }
+    }
+    {
+        /* Hole trigger captures the marble in the box. */
+        static uint8_t mem[0x700];
+        static uint8_t slot[0x100];
+        static const struct {
+            const char *tag;
+            uint8_t lvl;
+            uint8_t r18;
+            uint8_t r1a;
+            uint16_t rx;
+            uint16_t ry;
+            int16_t p90;
+            int16_t p92;
+            uint8_t e1a;
+            uint32_t e1c;
+            uint8_t e25;
+            uint8_t e24;
+            uint8_t m1a;
+            uint8_t m57;
+            uint8_t latch;
+        } rows[5] = {
+            { "hol hit", 4, 1, 0, 100, 200, 102, 203,
+              2, 0x22546u, 4, 0, 0x0B, 0x66, 0x3E },
+            { "hol miss", 4, 1, 0, 100, 200, 200, 203,
+              0, 0u, 0, 0, 0, 0, 0 },
+            { "hol dead", 4, 0, 0, 100, 200, 102, 203,
+              0, 0u, 0, 0, 0, 0, 0 },
+            { "hol mode", 4, 1, 1, 100, 200, 102, 203,
+              1, 0u, 0, 0, 0, 0, 0 },
+            { "hol lvl", 3, 1, 0, 100, 200, 102, 203,
+              0, 0u, 0, 0, 0, 0, 0 },
+        };
+        struct sis_holes hh;
+        unsigned int i;
+        unsigned int k;
+
+        for (i = 0; i < 5; i++) {
+            memset(mem, 0, sizeof mem);
+            memset(slot, 0, sizeof slot);
+            mem[0x500] = rows[i].lvl;
+            put16(mem, 0x100 + 0x26, (uint16_t)rows[i].p90);
+            put16(mem, 0x100 + 0x28, (uint16_t)rows[i].p92);
+            for (k = 0; k < 10; k++)
+                mem[0x400 + k * 0x38 + 0x18] = 0;
+            mem[0x400 + 0x18] = rows[i].r18;
+            mem[0x400 + 0x1A] = rows[i].r1a;
+            put16(mem, 0x400 + 0x0C, rows[i].rx);
+            put16(mem, 0x400 + 0x10, rows[i].ry);
+            hh.mem = mem;
+            hh.disp = 0x100;
+            hh.lvl = 0x500;
+            hh.rec = 0x400;
+            hh.dis = 0x10;
+            hh.latch = 0x11;
+            sis_holes(slot, &hh);
+            check(mem[0x400 + 0x1A] == rows[i].e1a, rows[i].tag);
+            check(get32(mem, 0x400 + 0x1C) == rows[i].e1c,
+                  rows[i].tag);
+            check(mem[0x400 + 0x25] == rows[i].e25, rows[i].tag);
+            check(mem[0x400 + 0x24] == rows[i].e24, rows[i].tag);
+            check(slot[0x1A] == rows[i].m1a, rows[i].tag);
+            check(slot[0x57] == rows[i].m57, rows[i].tag);
+            check(mem[0x11] == rows[i].latch, rows[i].tag);
         }
     }
     {

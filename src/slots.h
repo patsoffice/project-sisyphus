@@ -217,6 +217,31 @@ void sis_bounce(uint8_t *slot, const struct sis_bounce *t);
  * waypoint bytes are read through mem (FUN_00015460). */
 void sis_seqstep(uint8_t *slot, const uint8_t *mem);
 
+/* Tilt: add slope velocity from the support flags through
+ * the order table at t0, keyed by the 0x69F/0x6A1 sub-tiles
+ * (FUN_0001706c). The display block carries the flags,
+ * sub-tiles, and heights at 0x66A-relative offsets. */
+void sis_tilt(uint8_t *slot, const uint8_t *mem, uint32_t disp,
+              uint32_t t0);
+
+/* Hole-trigger context: display-global block base, level
+ * byte, hole-record table base, and the sound disable and
+ * latch (FUN_00019d94). Records have stride 0x38. */
+struct sis_holes {
+    uint8_t *mem;
+    uint32_t disp;
+    uint32_t lvl;
+    uint32_t rec;
+    uint32_t dis;
+    uint32_t latch;
+};
+
+/* Hole trigger: on level 4, capture the marble in the first
+ * live untriggered record whose box holds the fine position,
+ * stamping the record and reclassing the marble with the
+ * capture sound (FUN_00019d94). */
+void sis_holes(uint8_t *slot, const struct sis_holes *t);
+
 /* Level-entry slot setup (FUN_000259b4): for every live slot,
  * derive the position from the level table, publish, ground,
  * clear the work fields, rebuild the windrose, scroll, orient,
