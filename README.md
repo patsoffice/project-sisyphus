@@ -65,6 +65,24 @@ repo builds the cartridge images, Phosphor runs them. No TypeScript
 anywhere in this project; host-side tooling is Python (already in the
 shell) and C.
 
+Repeatable headless checks live in `tests/phosphor/*.rhai` and run
+under `make check-phosphor`. They drive the real Marble Madness ROMs
+through `phosphor-script`, assert on memory and registers, and fail
+on any nonzero script exit. No network is needed at test time.
+
+Two make variables control the run, both overridable:
+
+- `PHOSPHOR_SCRIPT`: the script runner, default `phosphor-script`
+  on `PATH`. Build it once from the sibling checkout with
+  `cargo install --path tools/script`.
+- `MAME_ROMS`: the directory holding the `marblemadness` set,
+  default `$(HOME)/ws/mame-runtime/roms`.
+
+The runner stays out of this flake on purpose: the sibling repo
+owns the emulator, its lockfile, and its binary, so this repo
+takes only a path variable. A flake input stays an option for
+later, if CI ever needs a pinned binary rather than a local one.
+
 ## References
 
 Linked, not copied: these stay in their own repos and we cite them.

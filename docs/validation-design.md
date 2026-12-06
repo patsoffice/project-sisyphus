@@ -173,7 +173,14 @@ exists.
 no emulator packages enter this flake; the existing rule
 stands. The Makefile takes `PHOSPHOR_SCRIPT ?= <path>`
 with a documented prerequisite, and a flake input is a
-later option only if the binary proves stable. Nothing
+later option only if the binary proves stable.
+Decision (v5q, 2026-12-06): path variable. `make
+check-phosphor` takes `PHOSPHOR_SCRIPT ?=
+phosphor-script` and `MAME_ROMS ?=
+$(HOME)/ws/mame-runtime/roms`, both overridable and
+documented in the README. No network at test time; no
+flake input while a local build serves. Revisit if CI
+needs a pinned binary. Nothing
 about the RHAI tests may require network at run time.
 
 ## 5. Work breakdown
