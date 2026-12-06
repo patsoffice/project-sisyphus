@@ -389,6 +389,182 @@ three cursors (pen and caller flags at `$4003FA`, y pack at
 words past the page base already confirmed this emitter running in
 attract mode.
 
+### The slot index stamper (`FUN_00010392`)
+
+Leaf with two callers, the setup pair `$10504` and the cold init
+`$1464A`. It stamps six work-RAM object tables, writing the slot
+index at offset `$19` and zeroing the status byte at `$18` (plus a
+few long and byte fields in the marble table): 10 entries at
+`$4019F8` stride `$38`, 9 at `$401890` stride `$28`, 7 at `$401482`
+stride `$42`, 4 at `$401302` stride `$60`, 2 at `$4009A4` stride
+`$7C`, and 25 marble records at `$400A9C` stride `$56`. The
+sampled index bytes still read 0 after 600 attract frames,
+consistent with write-once stamps, while the status bytes go live
+as objects activate: table-0 status reads 0 (idle) and marble
+status reads 1 (demo marble active).
+
+### The playfield tile uploader (`FUN_0001344c`)
+
+Two callers: the setup pair `$10504` and the dispatcher member
+`$13EE6`. It runs only when the request pointer `$400970` is
+nonzero, bracketed by two Slapstic window reads through `$2FFB8`
+(bank in from `$400664`, bank back out to `$400662`): this is one of
+the static window call sites confirmed live earlier. When the
+record flag at `$400974+$1E` is 1, it clips a row window from the
+scroll positions (start row plus up to `$21` rows), aims a
+destination pointer into playfield RAM from `$A00006` with the
+`$400000>>3` page offset (wrapping up `$1000` below `$A00000`), then
+takes one of two paths by the flag at `$400974+$1F`: the `$19` path
+walks tile and pen tables through the `$2BE14` pointer table and
+emits via `$1A668` from `$800E4`, while the other path raw-blits
+words with a `$40`-word row stride. The tail copies a shorts list
+into `$40076E`, clears the request to 0, and restores the bank. Live
+after 600 attract frames, the request reads 0 and both bank words
+read 0: uploads set and clear synchronously inside a frame, leaving
+no boundary residue.
+
+### The row painter and the tile decoder (`FUN_00016f6c`, `FUN_0001a668`)
+
+Two callers for the painter: the setup pair `$10504` and `$1A236`.
+`$16F6C` paints 32 playfield rows (`$20` count) from `$A00006`, or 33
+(`$21`) from `$A01F86` with a scroll offset when `$400394` is 4,
+reading tile and pen streams at `$400474+4` and `$400474+$2A`. The
+whole pass sits inside a Slapstic bank switch: `$2FFB8` in from
+`$400664`, `$2FF40` to the `$400662` bank, `$2FFB8` back out to
+`$400662`. Each row emits through `$1A668` and steps the destination
+`$80` bytes with a wrap back of `$1F80` past `$A01FFF`.
+
+`$1A668(dest, bits, pen)` is the shared bitstream tile-row decoder
+both upload paths use (fourth caller: the dispatcher member `$13EE6`
+twice). It walks a bitstream in an 18-bit window, 13-bit codes plus
+flags per step, and always writes `$24` words: literal pens, runs
+from the pen stream, singles and runs through the `$2499A` and
+`$249DA` tables, or the alternating `$4D`/`$4E` dither pair, with the
+pen stream carried as count and pen-high byte pairs. The pen base
+comes from the caller (`$800E4` tile data, pen plus `$2BE18`). No
+live boundary signature: it only ever writes transient playfield
+words inside a frame.
+
+### The player-slot initializer (`FUN_000259b4`)
+
+Two callers, both in the setup pair `$10504`. It walks the player
+slots at `$400018` (stride `$E2`, count `$400396`): a slot whose
+status is not 3 is zeroed and skipped, while a status-3 slot gets
+the full init and lands at status 1. The block zeroes a long field
+list, builds the fixed-point positions from the option bytes at
+`$400474+$14` (byte times `$80000` plus `$40000`), sets
+`$400696`/`$400698` to `$FFFF`, runs `$1BAB2`, stores `$1CC62(0)`,
+runs `$25B40`, `$1B9CC`, `$1C014`, and `$1281C`, spawns the marble
+through `$18E6C(1, slot-index)`, then sets mode flags from
+`$400394` (under 2 zeroes the `$6A` timer; exactly 3 picks the
+`$16`/`$59` continue-screen flavors). Those seven callees are the
+next threads; each is currently known only by address. Live after
+600 attract frames, player 0 status reads 76 with a nonzero
+fixed-point x, player 1 status reads 0: the demo drives player 0
+while player 1 never joins.
+
+### The position sync and height walker (`FUN_0001bab2`, `FUN_0001bb50`, `FUN_0001caba`)
+
+`$1BAB2(slot)` publishes a slot's coordinates to the shared words
+`$400690`/`$400692`/`$400694` (from slot offsets `$C`/`$10`/`$14`),
+runs `$1BB50`, and when the tile indices `$400696`/`$400698`
+moved, rebuilds through `$1CABA`. Nineteen call sites (10 direct
+including `$259B4`, `$251DE`, and five in `$29CCE`; 9 computed
+through `$121B8`). `$1BB50` quantizes: sub-tile fractions to
+`$40069E`/`$4006A0` (low 3 bits), tile indices to `$400696`/`$400698`
+(shift right 3), and a slope flag `$4006A2` comparing the
+fractions. `$1CABA` walks four height samples around that tile into
+the `$401C28` cache: scroll sums pick the `$24B3A`/`$24B4C` table by
+parity, a linked chain under `$1000` resolves tile bytes with
+`$1ED62` height lookups (flat fill past `$F000`), and each sample
+lands as four words. Live, the tile index and cache head read zero
+at frame 300 and nonzero at frame 600 (index low byte 40, heights
+63 and 220): the sync runs as the demo marble starts moving, and
+the walker fills heights behind it.
+
+### The ground-height query (`FUN_0001cc62`)
+
+Twenty callers, no callees except a conditional `$1CABA`. With a
+nonzero argument it rebuilds the height cache first, then
+interpolates over the `$401C28` samples using the sub-tile
+fractions (`$40069E`, `$4006A0`) and the slope flag (`$4006A2`):
+height differences along one diagonal or the other, weighted by
+the fractions, scaled by `$2000`, plus the base height at
+`$401C42` shifted to the high halfword. The result is a 16.16
+fixed-point ground height under the marble, and the `$259B4` slot
+init stores it at slot offset `$14` (slot word 5). The inputs were
+already confirmed live (tile index and cache fill as the demo
+moves); the query itself is pure arithmetic over that cache.
+
+### The direction tables and the scroll tracker (`FUN_00025b40`, `FUN_0001b9cc`)
+
+`$25B40(slot)` zeroes slot offset `$CA`, then copies eight
+direction pairs from the ROM tables at `$1D3F4`/`$1D3FC` (deep in
+the data gap, more evidence the gap holds physics tables):
+slot+`$74` gets each `$1D3F4` byte shifted left 11, slot+`$84`
+each `$1D3FC` byte the same way, slot+`$94` gets zeroes. The ROM
+bytes read `02 02 00 FE FC FE 00 04` and `02 FE FC FE 00 02 04 00`,
+an 8-way sine/cosine-ish set scaled to `<<11` fixed point. Two
+callers: `$259B4` and `$2591A`. Live, slot 0 shows nonzero vectors
+where the copy landed, already steered by play.
+
+`$1B9CC(slot, flag)` tracks scrolling. A nonzero flag invalidates
+the cached tiles (`$400696`/`$400698` to `$FFFF`), then `$1BAB2`
+re-syncs the position, with a speed bonus of 2 when the mode byte
+at slot+`$16` is `/`, `0`, or `1`, the shared x is odd, and
+`|slot[0]|` tops `$4000`. It folds the shared coords, the slot
+speed, and `$40097E` into one scroll value and keeps a two-deep
+history at slot+`$1E`/`$22`: shift on change, skip when both match.
+Thirteen callers (6 direct including `$259B4`, `$251DE`,
+`$121B8`, `$158F6`; 7 computed through `$253EC`); its only callee
+is `$1BAB2`. Live, the slot-0 history longs read all zero at frame
+300 and nonzero second bytes (77, 75) at frame 600: the tracker
+fills them as the demo starts scrolling.
+
+### The marble orientation and frames (`FUN_0001c014`, `FUN_0001c61e`)
+
+Six callers: `$259B4`, `$121B8`, and four computed sites in
+`$253EC`; its only callees are two `$1C61E` calls. `$1C014(slot)`
+builds the marble's orientation basis and picks its animation
+frames. Velocity from slot words 0/1 (shifted right 4, with a
+zero-velocity and mode-4 `$400394` fast path) is normalized through
+`$1C61E`, then crossed with the `$1EDA2` height lookups into a
+rotation basis. The slot direction vectors rotate into the marble
+frame with length normalization on the rotating `$CA`-selected
+pair (index wraps at 8), all three pairs get mirrored, and eight
+screen-space descriptors go through a 7-pass bubble sort by high
+word. The best four become frame triplets (pen, x, y) at slot
+`+$A4`, stride 6, picked from the `$24ADE` table with `$24B2C`
+offsets by slope class, with a negative-slope `$8000` pen bit and
+per-flavor z scaling when slot+`$1A` is `$0B` (magic `$215C6`
+scales z by 0.75, `$215EA` by 1.5). `$1C61E(x)` is the normalization
+primitive and nothing else: an interpolated table lookup in
+`$1EE6E`, index `(x>>10)-12`, linear blend on the low 10 bits,
+called only from the two `$1C014` sites. Live, slot-0 frame bytes
+read 0 at frame 300 and nonzero at frame 600 (24; 136, 40): the
+emitter starts filling triplets once the demo marble rolls.
+
+### The visibility gate and the sight scan (`FUN_0001281c`, `FUN_000264aa`)
+
+`$1281C(slot)` clears slot+`$1C`, then sets it to 1 when the
+slot's y at +`$20` falls in [-`$10`, `$100`): the on-screen gate.
+Only a visible slot reaches `$264AA(slot, not-primary)`, where the
+flag is 0 for the player slots at `$400018`/`$4000FA` and 1
+otherwise. Seven callers (`$259B4`, `$121B8`, `$158F6`, four `$253EC`
+sites). `$264AA(slot, kind)` walks the rows
+the slot can see and emits triplets (pen, row-shifted, height)
+through the shared `$40074E` cursor, with a `$6CE0` fallback entry
+when the row-table scan finds no blocking run. Kind 0 (primary)
+skips special modes outright; kind 2 reads from a referenced
+record instead of the slot; any other kind uses the passed
+registers. The scan itself consults the `$1EA2A` row tables and
+`$EA6A` mask bitmap per row, heights from `$177F8`, and slope
+shaping from `$1EAD2`/`$1EAF4`, recording one parity bit to
+`$400988`. Three callers: `$150D0`, `$1281C`, `$19E42`. Live,
+slot-0 visibility reads 0 at frame 600 with the triplet cursor
+parked at `$400060`: a genuine off-frame state, not a stall, and
+the cursor moves with the scan.
+
 ## Function census
 
 348 functions total: 120 in the BIOS region, 228 in the cart. The
