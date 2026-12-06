@@ -945,8 +945,27 @@ patched. Live on `marblemadness` at frame 900 with 0 faults:
 the ROM builder sits on page 1 with count 7 at `$400406`,
 all three word cursors plus the index cursor exactly 7 words
 past their page bases, last indexed triplet FA `$0007`, FE
-`$0DC0`, F6 `$0B00`. Builder, uploader, painter, and decoder
-ports remain open under yce.
+`$0DC0`, F6 `$0B00`. The full 26F3E builder switch follows the
+same pattern in `src/display.c` with vectors from
+`/tmp/build_model.py`, which caught a swapped timer field and
+a misordered list before pinning.
+
+`src/tile.c` ports the 1A668 decoder, the 16F6C painter, and
+the 1344C uploader. The decoder reads the flag bit above the
+13-bit window (the decompile's `uVar2 & 0x2000` on the shifted
+word, not on the masked code) with a flag-prefixed bitstream,
+threading the low-pen accumulator across calls exactly like
+the ROM data register; the host pins 0 at start. The painter
+wraps to current minus `0xFC0` words and the uploader wraps
+back a full `0x1000`, both mirrored from the decompile after
+a first draft got them wrong; tile offsets are byte valued
+and pen bytes are stream offsets, also caught by the vectors
+(`/tmp/tile_model.py`, DFS-built chain covering every path
+with pen reloads). Live on `marblemadness` at frame 1200 with
+0 faults: upload request `$400970` idle at 0, decoded pen
+words present in playfield RAM (`$2173` runs at `$A00006`),
+and all three builder cursors exactly 11 words past their
+page-1 bases. That completes the yce display pipeline port.
 
 ## Next
 

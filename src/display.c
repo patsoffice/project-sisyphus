@@ -6,6 +6,7 @@
  * running index word and bump the entry count.
  */
 #include "display.h"
+#include "olist.h"
 
 static uint16_t rd_be16(const uint8_t *p)
 {
@@ -96,4 +97,501 @@ void sis_emit_sprite(const uint8_t *mem, uint32_t spr, int16_t dx,
             }
         }
     }
+}
+
+/* Display-list builder: one frame of triplets plus the running
+ * index and the entry count. Masks are the ROM packing: 0x3FE0
+ * keeps bits 5..13, 0x1FF keeps the low 9, 0x7FF the low 11.
+ * Shifts on signed shorts round toward negative infinity on the
+ * 68010; the host builds with gcc, which matches. The tile,
+ * HUD, and marble tables live in the same image at the offsets
+ * the tables struct names. */
+
+#define SIS_MASK 0x3FE0u
+
+static uint32_t b_rec(const struct sis_btables *t, uint32_t tab,
+                      unsigned idx)
+{
+    return rd_be32(t->mem + tab + (uint32_t)idx * 4u);
+}
+
+static int16_t b_s16(const struct sis_btables *t, uint32_t rec,
+                     uint32_t off)
+{
+    return (int16_t)rd_be16(t->mem + rec + off);
+}
+
+static void counted(struct sis_emit *e, int *status)
+{
+    *status = 0x4000 | *e->count;
+}
+
+static void triple_loop(struct sis_emit *e, int *status,
+                        const uint8_t *p, unsigned cap, uint16_t pen,
+                        int plain)
+{
+    unsigned n;
+
+    for (n = 0; rd_be16(p) != 0 && n < cap; ++n, p += 6) {
+        uint16_t raw = rd_be16(p);
+        uint16_t fa = raw & 0x7FFu;
+        uint16_t fe = (uint16_t)(((rd_be16(p + 2) + 0x18) * 0x20) &
+                                 SIS_MASK);
+
+        if (plain) {
+            fe |= 0x8000u;
+        } else if ((raw & 0x4000u) == 0) {
+            fa |= pen;
+        } else {
+            fe |= 0x8000u;
+        }
+        append(e, fa, fe,
+               (uint16_t)(((raw >> 11) & 7u) | (raw & 0x8000u) |
+                           (((rd_be16(p + 4) + 0x10) * 0x20) &
+                            SIS_MASK)));
+        counted(e, status);
+    }
+}
+
+int sis_build(const struct sis_btables *t, uint8_t *list,
+              unsigned opt_ae, int nosort,
+              const struct sis_ext_tables *xt, struct sis_bpage *pg,
+              uint16_t *count)
+{
+    uint8_t *mem = t->mem;
+    struct sis_bpage *p = &pg[(((opt_ae ^ 8u) & 8u) != 0)];
+    struct sis_emit e;
+    unsigned n = 0;
+    unsigned i;
+    int status = 0x3C;
+
+    while (n < SIS_OLIST_NSLOTS && list[n] != SIS_OLIST_END) {
+        uint8_t id = list[n];
+
+        if (id >= SIS_BUILD_IDS) {
+            break;
+        }
+        sis_extents((struct sis_extent_head *)(mem + b_rec(t, t->idmap, id)),
+                    xt);
+        ++n;
+    }
+    if (!nosort) {
+        const int16_t *vv[SIS_BUILD_IDS];
+
+        for (i = 0; i < SIS_BUILD_IDS; ++i) {
+            vv[i] = (const int16_t *)(mem + b_rec(t, t->idmap, i) + 2);
+        }
+        sis_sort_by(list, 1, vv, SIS_BUILD_IDS);
+        sis_sort_by(list, 2, vv, SIS_BUILD_IDS);
+        sis_sort_by(list, 3, vv, SIS_BUILD_IDS);
+    }
+    for (i = 0; i < SIS_BUILD_INDEX_WORDS; ++i) {
+        p->ix[i] = (int16_t)i;
+    }
+    e.fa = p->fa;
+    e.fe = p->fe;
+    e.f6 = p->f6;
+    e.ib = p->ib;
+    e.count = count;
+    *count = 0;
+    n = 0;
+    for (;;) {
+        uint8_t id;
+        uint32_t r;
+        unsigned type;
+        unsigned idx;
+
+        if (n > SIS_OLIST_NSLOTS - 1) {
+            break;
+        }
+        id = list[n];
+        if (id == SIS_OLIST_END || id >= SIS_BUILD_IDS) {
+            break;
+        }
+        status = 0x3C;
+        if (*count > SIS_BUILD_MAX - 1) {
+            break;
+        }
+        r = b_rec(t, t->idmap, id);
+        type = mem[r];
+        idx = mem[r + 1];
+        if (type > 0 && type < 0x10) {
+            uint32_t rr;
+
+            switch (type) {
+            case 1: {
+                int c = mem[r + 0x1A];
+                int16_t y14 = b_s16(t, r, 0x1E);
+                int y15 = y14 + 0x18;
+                int16_t x3 = b_s16(t, r, 0x20);
+                int y17 = x3 + 0x10;
+                uint16_t pen = (uint16_t)((int8_t)mem[r + 0x19] << 11);
+                int local = 0;
+
+                rr = b_rec(t, t->eff6, idx);
+                if (mem[rr + 0x1C] == 0) {
+                    break;
+                }
+                if (c != 4 && c != 0x0A && c != 0x0B && c != 9 &&
+                    c != 2 && c != 1 && c != 5) {
+                    unsigned u2 = 5;
+                    int y11 = y17;
+                    int y20 = y15;
+
+                    if (c == 8) {
+                        uint32_t slot = rd_be32(mem + r + 0xCC);
+                        uint32_t pointed = rd_be32(mem + slot);
+
+                        if (pointed == 0x215C6u) {
+                            u2 = 0x104;
+                            local = 1;
+                            y11 = x3 + 0x0B;
+                        } else if (pointed == 0x215EAu) {
+                            u2 = 0x108;
+                            y20 = y14 + 0x1A;
+                            local = 2;
+                        }
+                    }
+                    append(&e, (uint16_t)(pen | u2),
+                           (uint16_t)(((y20 - 8) * 0x20) & SIS_MASK),
+                           (uint16_t)(((y11 & 0x1FF) << 5) | 1));
+                    if (c == 8 && local != 0) {
+                        u2 = ((unsigned)pen | u2) + 2u;
+                    } else {
+                        u2 = (unsigned)pen | 3u;
+                    }
+                    append(&e, (uint16_t)u2,
+                           (uint16_t)(((y20 & 0x1FF) << 5)),
+                           (uint16_t)(((y11 & 0x1FF) << 5) | 1));
+                }
+                if (c != 2 && c != 9 && c != 1 && c != 5) {
+                    const uint8_t *q = mem + rr + 0xA4;
+                    unsigned k;
+
+                    for (k = 0; rd_be16(q) != 0 && k < 4;
+                         ++k, q += 6) {
+                        uint16_t w0 = rd_be16(q);
+
+                        append(&e, (uint16_t)(pen | (w0 & 0x7FFu)),
+                               (uint16_t)(((rd_be16(q + 2) + 0x18) *
+                                           0x20) & SIS_MASK),
+                               (uint16_t)(((w0 >> 11) & 7u) |
+                                           (pen & 0x8000u) |
+                                           (((rd_be16(q + 4) + 0x10) *
+                                             0x20) & SIS_MASK)));
+                        counted(&e, &status);
+                    }
+                }
+                if (c != 4 && c != 0x0A && c != 0x0B && c != 9 &&
+                    c != 2 && c != 1 && c != 5 &&
+                    (c != 8 || local == 0)) {
+                    append(&e, (uint16_t)(pen | 7u),
+                           (uint16_t)(((y14 + 0x10) * 0x20) & SIS_MASK),
+                           (uint16_t)(((pen >> 15) & 1u) |
+                                       (((x3 + 0x15) * 0x20) & SIS_MASK)));
+                }
+                if (c == 2 || c == 9 || c == 1 || c == 5) {
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x5A), y15,
+                                    y17, pen, &e);
+                }
+                triple_loop(&e, &status, mem + rr + 0x38, 5, pen, 0);
+                if (mem[rr + 0x67] != 0) {
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x62), y15,
+                                    y17, 0x1000, &e);
+                }
+                if (mem[rr + 0xD1] != 0) {
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0xCC), y15,
+                                    y17, 0x1000, &e);
+                }
+                if (mem[rr + 0xD8] != 0 && c != 4 && c != 0x0A &&
+                    c != 0x0B && c != 7 && c != 2) {
+                    int yy = y17;
+
+                    if (c == 6) {
+                        yy = x3 + 0x20;
+                    }
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0xD4),
+                                    y15 + (int8_t)mem[rr + 0x68],
+                                    yy + 0x10, pen, &e);
+                }
+                break;
+            }
+            case 2: {
+                int y;
+                int x;
+
+                rr = b_rec(t, t->effe, idx);
+                status = -64;
+                if (mem[rr + 0x1C] == 0) {
+                    break;
+                }
+                y = b_s16(t, rr, 0x1E) + 0x18;
+                x = b_s16(t, rr, 0x20) + 0x10;
+                if (y > -0x40 && y < 0x100) {
+                    uint32_t spr = mem[rr + 0x18] == 2
+                        ? rd_be32(mem + rr + 0x5A) : 0x21F36u;
+
+                    sis_emit_sprite(mem, spr, y, x, 0x2800, &e);
+                    triple_loop(&e, &status, mem + rr + 0x38, 5, 0, 1);
+                    if (mem[rr + 0x67] != 0) {
+                        sis_emit_sprite(mem, rd_be32(mem + rr + 0x62),
+                                        y, x, 0x1000, &e);
+                    }
+                }
+                break;
+            }
+            case 3:
+            case 5:
+            case 0x0A:
+            case 0x0C: {
+                int y;
+                int x;
+
+                rr = b_rec(t, t->f016, idx);
+                status = type == 3 ? -64 : type == 5 ? -64 : -32;
+                if (type == 3) {
+                    y = b_s16(t, rr, 0x4E) + 0x18;
+                    x = b_s16(t, rr, 0x50) + 0x10;
+                    if (x > -0x40 && x < 0x160) {
+                        sis_emit_sprite(mem, t->r444a, y, x, 0x3800,
+                                        &e);
+                        sis_emit_sprite(mem, t->r444e, y, x, 0x3800,
+                                        &e);
+                        sis_emit_sprite(mem, t->r4452, y, x, 0x3800,
+                                        &e);
+                        sis_emit_sprite(mem, b_rec(t, rr, 0x42), y,
+                                        x, 0x3000, &e);
+                    }
+                } else if (type == 5) {
+                    y = b_s16(t, rr, 0x50) + 0x10;
+                    if (y > -0x40 && y < 0x100) {
+                        sis_emit_sprite(mem, b_rec(t, rr, 0x42),
+                                        b_s16(t, rr, 0x4E) + 0x17,
+                                        y, 0x1800, &e);
+                    }
+                } else if (type == 0x0A) {
+                    y = b_s16(t, rr, 0x50) + 0x10;
+                    if (y > -0x40 && y < 0x120) {
+                        sis_emit_sprite(mem, b_rec(t, rr, 0x42),
+                                        b_s16(t, rr, 0x4E) + 0x18,
+                                        y, 0x3000, &e);
+                    }
+                } else {
+                    y = b_s16(t, rr, 0x50) + 0x10;
+                    if (y > -0x40 && y < 0x100) {
+                        sis_emit_sprite(mem, b_rec(t, rr, 0x42),
+                                        b_s16(t, rr, 0x4E) + 0x18,
+                                        y, 0x3800, &e);
+                    }
+                }
+                break;
+            }
+            case 4: {
+                int y;
+
+                rr = b_rec(t, t->f006, idx);
+                status = -32;
+                y = b_s16(t, rr, 0x2A) + 0x10;
+                if (y > -0x20 && y < 0x100) {
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x58),
+                                    b_s16(t, rr, 0x28) + 0x18, y,
+                                    0x2000, &e);
+                    triple_loop(&e, &status, mem + rr + 0x2C, 5, 0,
+                                1);
+                }
+                break;
+            }
+            case 6: {
+                int x14;
+                int y3;
+                int y4;
+                int32_t diff;
+                int s9;
+
+                rr = b_rec(t, t->f016, idx);
+                status = -64;
+                x14 = b_s16(t, rr, 0x4E);
+                y3 = b_s16(t, rr, 0x50);
+                y4 = y3 + 0x10;
+                diff = (int32_t)rd_be32(mem + rr + 0x42) -
+                    (int32_t)rd_be32(mem + rr + 0x46);
+                s9 = (int16_t)(diff >> 2);
+                if (y4 > -0x40 && y4 < 0x140) {
+                    uint32_t spr = rd_be32(mem + rr + 0x42);
+                    uint16_t fl = rd_be32(mem + spr) < 0x220EEu
+                        ? 0x2800u : 0x3800u;
+
+                    sis_emit_sprite(mem, spr, x14 + 0x18, y4, fl,
+                                    &e);
+                    if ((int32_t)rd_be32(mem + rr + 0x46) ==
+                        0x2227Au) {
+                        uint16_t u = rd_be16(mem + 0x20F64u +
+                                             (uint32_t)s9 * 2u);
+
+                        if (u != 0xFFFFu) {
+                            int yy = x14 + 0x20;
+                            int xx = (int8_t)mem[0x20F92u +
+                                                  (uint32_t)s9] +
+                                y3 - 0x30;
+                            int k;
+
+                            for (k = 0; k < 4; ++k) {
+                                append(&e, (uint16_t)(u & 0x7FFu),
+                                       (uint16_t)(((yy & 0x1FF) << 5) |
+                                                   0x8000u),
+                                       (uint16_t)(((u >> 11) & 7u) |
+                                                   ((xx & 0x1FF)
+                                                    << 5)));
+                                counted(&e, &status);
+                                yy += 8;
+                                xx += 4;
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+            case 7:
+            case 8:
+            case 9: {
+                int y;
+
+                rr = rd_be32(mem + t->f096 + (uint32_t)idx * 4u);
+                status = -16;
+                y = b_s16(t, rr, 0x22) + 0x10;
+                if (y > -0x10 && y < 0x100) {
+                    uint16_t fl = type == 7 ? 0x2800u
+                        : type == 8 ? 0x3000u : 0x2000u;
+
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x1C),
+                                    b_s16(t, rr, 0x20) + 0x18, y,
+                                    fl, &e);
+                }
+                break;
+            }
+            case 0x0E: {
+                int y;
+
+                rr = rd_be32(mem + t->f07a + (uint32_t)idx * 4u);
+                status = -48;
+                y = b_s16(t, rr, 0x2A) + 0x10;
+                if (y > -0x30 && y < 0x120) {
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x3A),
+                                    b_s16(t, rr, 0x28) + 0x18, y,
+                                    0x3000, &e);
+                }
+                break;
+            }
+            case 0x0F: {
+                int y;
+
+                rr = rd_be32(mem + t->f0ba + (uint32_t)idx * 4u);
+                status = -16;
+                y = b_s16(t, rr, 0x22) + 0x10;
+                if (y > -0x10 && y < 0x100) {
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x1C),
+                                    b_s16(t, rr, 0x20) + 0x18, y,
+                                    0x3800, &e);
+                    triple_loop(&e, &status, mem + rr + 0x26, 3,
+                                0, 1);
+                }
+                break;
+            }
+            default: {
+                int x14;
+                int y3;
+                int y4;
+
+                rr = b_rec(t, t->f016, idx);
+                status = -32;
+                x14 = b_s16(t, rr, 0x4E);
+                y3 = b_s16(t, rr, 0x50);
+                y4 = y3 + 0x10;
+                if (y4 > -0x20 && y4 < 0x100) {
+                    int y15 = y3 - 0x30;
+                    int od = mem[rr + 0x1F] == 0x0D;
+
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x42),
+                                    x14 + 0x18, y4, 0x1800, &e);
+                    if (od) {
+                        y15 = y3 - 0x2C;
+                    }
+                    append(&e, 0x500u,
+                           (uint16_t)(((x14 + 0x10) * 0x20 & SIS_MASK) |
+                                       0x8000u),
+                           (uint16_t)(((y15 & 0x1FF) << 5) | 6u |
+                                       (od ? 0x8000u : 0u)));
+                    counted(&e, &status);
+                    y15 += od ? -4 : 4;
+                    append(&e, 0x500u,
+                           (uint16_t)(((x14 + 0x18) * 0x20 & SIS_MASK) |
+                                       0x8000u),
+                           (uint16_t)(((y15 & 0x1FF) << 5) | 6u |
+                                       (od ? 0x8000u : 0u)));
+                    counted(&e, &status);
+                }
+                break;
+            }
+            }
+        } else if (type == 0x29) {
+            uint32_t r = t->t1658 + (uint32_t)idx * 0x10u;
+            int y = (int16_t)rd_be16(mem + r + 6) + 0x10;
+
+            status = -64;
+            if (y > -0x40 && y < 0x100) {
+                sis_emit_sprite(mem, rd_be32(mem + r),
+                                (int16_t)rd_be16(mem + r + 4) + 0x18,
+                                y, 0x2000, &e);
+            }
+        } else if (type == 0x2A) {
+            uint32_t h = t->t098c + (uint32_t)idx * 12u;
+            int y = (int16_t)rd_be16(mem + h + 8) + 0x10;
+
+            status = -64;
+            if (y > -0x40 && y < 0x100) {
+                uint16_t u15;
+                int y17;
+                int y14 = (int16_t)rd_be16(mem + h + 8) + 0x0B;
+
+                if (mem[t->t0996 + (uint32_t)idx * 12u] == 0) {
+                    u15 = 0x100u;
+                    y17 = (int16_t)rd_be16(mem + h + 6) + 0x0C;
+                } else {
+                    u15 = 0x102u;
+                    y17 = (int16_t)rd_be16(mem + h + 6) + 0x17;
+                }
+                u15 |= (uint16_t)((unsigned)idx << 11);
+                append(&e, u15, (uint16_t)((y17 & 0x1FF) << 5),
+                       (uint16_t)((y14 * 0x20) & SIS_MASK));
+                counted(&e, &status);
+                append(&e, (uint16_t)(u15 + 1u),
+                       (uint16_t)(((y17 + 8) * 0x20) & SIS_MASK),
+                       (uint16_t)((y14 * 0x20) & SIS_MASK));
+                counted(&e, &status);
+            }
+        } else if (type == 0x2C) {
+            uint32_t m = t->ta09c +
+                (uint32_t)(uint16_t)(int16_t)(int8_t)idx * 10u;
+            int x3 = (int16_t)rd_be16(mem + m);
+            int y4 = ((int16_t)rd_be16(mem + m + 2) >> 4) + 0x10;
+            int z14 = (int16_t)rd_be16(mem + m + 8);
+            uint32_t u5 = (uint32_t)(uint16_t)z14 | 0x10001u;
+
+            append(&e, (uint16_t)(u5 & 0xFFFFu),
+                   (uint16_t)(((uint32_t)(x3 >> 4) - 8u) * 0x20u &
+                               SIS_MASK),
+                   (uint16_t)((u5 >> 16) | ((y4 * 0x20) & SIS_MASK)));
+            counted(&e, &status);
+            u5 = (uint32_t)(uint16_t)z14 | 0x10003u;
+            append(&e, (uint16_t)(u5 & 0xFFFFu),
+                   (uint16_t)(((uint32_t)((x3 >> 4) & 0x1FF) << 5)),
+                   (uint16_t)((u5 >> 16) | ((y4 * 0x20) & SIS_MASK)));
+            counted(&e, &status);
+        }
+        ++n;
+    }
+    if (*count == 0) {
+        *e.fa = 0;
+    }
+    return status;
 }

@@ -1,0 +1,230 @@
+/* Host parity tests for src/tile.c. Decoder vectors come from
+ * the independent Python model in /tmp/tile_model.py, which
+ * implements the same flag-prefixed bitstream from the
+ * decompile: flag, class-0 run, table A and B, dither, with pen
+ * reloads mid-stream. Painter and uploader tests reuse that
+ * stream; every row starts with a flag-setting code, so rows
+ * reproduce identically under the threaded accumulator. */
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "tile.h"
+
+static int failures = 0;
+
+static void put32m(uint8_t *mem, uint32_t off, uint32_t v)
+{
+    mem[off] = (uint8_t)(v >> 24);
+    mem[off + 1] = (uint8_t)(v >> 16);
+    mem[off + 2] = (uint8_t)(v >> 8);
+    mem[off + 3] = (uint8_t)v;
+}
+
+static void check(int cond, const char *label)
+{
+    if (cond) {
+        printf("ok %s\n", label);
+    } else {
+        printf("FAIL %s\n", label);
+        failures++;
+    }
+}
+
+/* Model byte stream and pen pairs. */
+static const uint8_t tbits[] = {
+    0x80, 0x04, 0x3B, 0x8C, 0x7A, 0xF8, 0x00, 0x43,
+    0x39, 0x60, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+static const uint8_t tpens[] = {
+    5, 0x02, 10, 0x03, 25, 0x04, 40, 0x05
+};
+static const uint8_t tAbytes[] = {
+    0x00, 0x10, 0x00, 0x20, 0x00, 0x30, 0x00, 0x40,
+    0x00, 0x50, 0x00, 0x60, 0x00, 0x70, 0x00, 0x80,
+    0x00, 0x90, 0x00, 0xA0, 0x00, 0xB0, 0x00, 0xC0,
+    0x00, 0xD0, 0x00, 0xE0, 0x00, 0xF0, 0x01, 0x00
+};
+static const uint8_t tBbytes[] = {
+    0x01, 0x00, 0x01, 0x10, 0x01, 0x20, 0x01, 0x30,
+    0x01, 0x40, 0x01, 0x50, 0x01, 0x60, 0x01, 0x70
+};
+static const uint16_t twant[] = {
+    0x0200, 0x0201, 0x0202, 0x0203, 0x0204, 0x0305,
+    0x0306, 0x0307, 0x0308, 0x0340, 0x0410, 0x0410,
+    0x0410, 0x0410, 0x0410, 0x0510, 0x0510, 0x0510,
+    0x044D, 0x044E, 0x044D, 0x044E, 0x044D, 0x044E,
+    0x044D, 0x044E, 0x0400, 0x0401, 0x0402, 0x0403,
+    0x0404, 0x0405, 0x0406, 0x0407, 0x0460, 0x0400
+};
+static const uint16_t twant4[] = {
+    0x0400, 0x0401, 0x0402, 0x0403, 0x0404, 0x0405,
+    0x0406, 0x0407, 0x0408, 0x0440, 0x0510, 0x0510,
+    0x0510, 0x0510, 0x0510, 0x0510, 0x0510, 0x0510,
+    0x044D, 0x044E, 0x044D, 0x044E, 0x044D, 0x044E,
+    0x044D, 0x054E, 0x0500, 0x0501, 0x0502, 0x0503,
+    0x0504, 0x0505, 0x0506, 0x0507, 0x0560, 0x0500
+};
+
+int main(void)
+{
+    static uint16_t dest[64];
+    static uint16_t play[SIS_PLAY_WORDS];
+    struct sis_tilemem m;
+    static uint8_t mem[2048];
+    int d6 = 0;
+    int i;
+
+    /* Decoder: exact 36-word stream, all six paths. */
+    memset(dest, 0, sizeof dest);
+    sis_decode_tile(dest, tbits, tpens, tAbytes, tBbytes, &d6);
+    for (i = 0; i < 36; ++i) {
+        if (dest[i] != twant[i]) {
+            printf("FAIL word %d: got %04x want %04x\n", i,
+                   dest[i], twant[i]);
+            failures++;
+        }
+    }
+    if (failures == 0) {
+        printf("ok decoder 36 words\n");
+    }
+
+    /* Painter: tile offsets are byte valued and pen bytes are
+     * stream offsets, so rows at tile 0 and 18 with pen byte 4
+     * share the offset-4 vectors. */
+    memset(&m, 0, sizeof m);
+    m.mem = mem;
+    m.tilebit = 0x100;
+    m.penbase = 0x200;
+    m.tA = tAbytes;
+    m.tB = tBbytes;
+    memcpy(mem + 0x100, tbits, sizeof tbits);
+    memcpy(mem + 0x100 + 18, tbits, sizeof tbits);
+    memcpy(mem + 0x200, tpens, sizeof tpens);
+    {
+        static const int16_t tiles[2] = { 0, 18 };
+        static const uint8_t pens[2] = { 4, 4 };
+
+        memset(play, 0, sizeof play);
+        d6 = 0;
+        sis_paint_rows(play, 3, tiles, pens, 2, 0, &m, &d6);
+        for (i = 0; i < 36; ++i) {
+            if (play[3 + i] != twant4[i] ||
+                play[67 + i] != twant4[i]) {
+                printf("FAIL paint row word %d\n", i);
+                failures++;
+                break;
+            }
+        }
+        if (failures == 0) {
+            printf("ok painter two rows\n");
+        }
+    }
+    {
+        static const int16_t tiles[2] = { 0, 0 };
+        static const uint8_t pens[2] = { 0, 0 };
+
+        memset(play, 0xAA, sizeof play);
+        d6 = 0;
+        sis_paint_rows(play, SIS_PLAY_WORDS - 64, tiles, pens, 2,
+                       0, &m, &d6);
+        for (i = 0; i < 36; ++i) {
+            if (play[SIS_PLAY_WORDS - 64 + i] != twant[i] ||
+                play[i] != twant[i]) {
+                printf("FAIL paint wrap word %d\n", i);
+                failures++;
+                break;
+            }
+        }
+        if (failures == 0) {
+            printf("ok painter wrap\n");
+        }
+    }
+
+    /* Uploader raw path: window math, copy, tail copy. */
+    {
+        static uint16_t rec[72];
+        static const uint16_t tail[] = { 5, 3, 0x11, 0x22, 0x33 };
+        static uint16_t copyp[16];
+        struct sis_upreq q;
+        int rows;
+
+        memset(rec, 0, sizeof rec);
+        memset(play, 0, sizeof play);
+        memset(copyp, 0, sizeof copyp);
+        rec[0] = 2;
+        rec[1] = 0x21;
+        for (i = 0; i < 36; ++i) {
+            rec[2 + 30 + i] = (uint16_t)(0x100 + i);
+        }
+        memset(&q, 0, sizeof q);
+        q.rec = rec;
+        q.tail = tail;
+        q.gate = 1;
+        q.path = 0;
+        q.col = 1;
+        q.rowoff = 0;
+        q.scroll = 0x100;
+        q.lvlscroll = 0x80;
+        q.page = 0;
+        q.copyp = copyp;
+        d6 = 0;
+        rows = sis_upload(play, &m, 0, &q, &d6);
+        check(rows == 18, "upload raw rows");
+        check(play[0xFC4] == 0x100 && play[0xFC5] == 0x101,
+              "upload raw first row");
+        check(play[0x4] == 0x102 && play[0x5] == 0x103,
+              "upload raw wrapped row");
+        check(play[0x404] == 0x100 + 34 &&
+              play[0x404 + 1] == 0x100 + 35,
+              "upload raw last row");
+        check(copyp[5] == 0x11 && copyp[6] == 0x22 &&
+              copyp[7] == 0x33, "upload tail copy");
+    }
+
+    /* Uploader $19 path: one shared stream across 30 rows. */
+    {
+        static uint16_t rec[4] = { 0, 0, 0, 0 };
+        struct sis_upreq q;
+        int rows;
+        int r;
+
+        memset(play, 0, sizeof play);
+        memset(mem + 0x600 + 0x4E, 4, 30);
+        put32m(mem, 0x400, 0x500);
+        put32m(mem, 0x400 + 0x2A, 0x600);
+        memset(&q, 0, sizeof q);
+        q.rec = rec;
+        q.tail = NULL;
+        q.gate = 1;
+        q.path = 0x19;
+        q.col = 0;
+        q.rowoff = 0;
+        q.scroll = 0;
+        q.lvlscroll = 0;
+        q.page = 0;
+        q.copyp = NULL;
+        d6 = 0;
+        rows = sis_upload(play, &m, 0x400, &q, &d6);
+        check(rows == 30, "upload tile rows");
+        for (r = 0; r < 30; r += 7) {
+            for (i = 0; i < 36; ++i) {
+                if (play[3 + r * 64 + i] != twant4[i]) {
+                    printf("FAIL tile row %d word %d\n", r, i);
+                    failures++;
+                    break;
+                }
+            }
+        }
+        if (failures == 0) {
+            printf("ok upload tile rows\n");
+        }
+    }
+
+    if (failures != 0) {
+        printf("%d failure(s)\n", failures);
+        return 1;
+    }
+    printf("all tile tests pass\n");
+    return 0;
+}

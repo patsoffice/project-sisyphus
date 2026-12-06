@@ -66,11 +66,12 @@ int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
     return (int)slot;
 }
 
-/* One bubble pass: walk p from the head and q from head + k,
- * swapping byte pairs the overlap test rejects, stopping at the
- * terminator on either pointer or at the list end. */
-void sis_sort_pass(uint8_t *list, unsigned k,
-                   const struct sis_extent_head *slots)
+/* One bubble pass over extent blocks resolved by list value.
+ * Values at or past nv stop the scan like a terminator; the ROM
+ * reads its pointer table out of range there instead, so inputs
+ * must keep values inside the table. */
+void sis_sort_by(uint8_t *list, unsigned k, const int16_t **v,
+                 unsigned nv)
 {
     unsigned int p = 0;
     unsigned int q = k;
@@ -79,10 +80,12 @@ void sis_sort_pass(uint8_t *list, unsigned k,
         uint8_t a;
         uint8_t b;
 
-        if (list[p] == SIS_OLIST_END || list[q] == SIS_OLIST_END) {
+        if (p >= SIS_OLIST_LISTLEN || q >= SIS_OLIST_LISTLEN ||
+            list[p] == SIS_OLIST_END || list[q] == SIS_OLIST_END ||
+            list[p] >= nv || list[q] >= nv) {
             return;
         }
-        if (sis_overlap(slots[list[p]].v, slots[list[q]].v) == 0) {
+        if (sis_overlap(v[list[p]], v[list[q]]) == 0) {
             a = list[p];
             b = list[q];
             list[p] = b;
@@ -97,4 +100,19 @@ void sis_sort_pass(uint8_t *list, unsigned k,
             return;
         }
     }
+}
+
+/* One bubble pass: walk p from the head and q from head + k,
+ * swapping byte pairs the overlap test rejects, stopping at the
+ * terminator on either pointer or at the list end. */
+void sis_sort_pass(uint8_t *list, unsigned k,
+                   const struct sis_extent_head *slots)
+{
+    const int16_t *v[SIS_OLIST_NSLOTS];
+    unsigned int i;
+
+    for (i = 0; i < SIS_OLIST_NSLOTS; ++i) {
+        v[i] = slots[i].v;
+    }
+    sis_sort_by(list, k, v, SIS_OLIST_NSLOTS);
 }

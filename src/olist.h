@@ -28,6 +28,8 @@ void sis_mo_clear(uint16_t *mo, unsigned param);
 int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
               uint8_t type, uint8_t index,
               const struct sis_ext_tables *t);
+void sis_sort_by(uint8_t *list, unsigned k, const int16_t **v,
+                 unsigned nv);
 void sis_sort_pass(uint8_t *list, unsigned k,
                    const struct sis_extent_head *slots);
 

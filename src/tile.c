@@ -1,0 +1,217 @@
+/* Tile uploader, row painter, and bitstream decoder. Wrap and
+ * packing constants mirror the ROM byte arithmetic in word
+ * units: rows are 64 words, the painter wraps back 0xFC0 words
+ * past word 0x1000, and the uploader wraps back 0x800 words
+ * past the same line while pulling low starts up 0x1000 words.
+ */
+#include "tile.h"
+
+#include <stddef.h>
+
+static uint16_t tile_be16(const uint8_t *p)
+{
+    return (uint16_t)((uint16_t)((uint16_t)p[0] << 8) | p[1]);
+}
+
+static uint32_t tile_be32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8) | p[3];
+}
+
+void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
+                     const uint8_t *pen, const uint8_t *tA,
+                     const uint8_t *tB, int *d6)
+{
+    unsigned b = 0;
+    unsigned o = 0;
+    int count = 0;
+    uint16_t hi = 0;
+    const uint8_t *pp = pen;
+    unsigned i = 0;
+
+    while (i < SIS_TILE_WORDS) {
+        uint32_t w = tile_be32(bits + o);
+        unsigned s = (0x12u - b) & 0x3Fu;
+        unsigned v = s >= 32 ? 0u : (w >> s);
+        unsigned code = v & 0x1FFFu;
+        unsigned cls = code & 0x1C00u;
+        unsigned k;
+        unsigned j;
+
+        if (v & 0x2000u) {
+            if (count == 0) {
+                count = (int8_t)*pp++;
+                hi = (uint16_t)((uint16_t)*pp++ << 8);
+            }
+            --count;
+            if (code & 1u) {
+                *d6 = (int)(code >> 1);
+            }
+            dest[i++] = (uint16_t)(hi + (code >> 1));
+            b += 14;
+        } else if (cls == 0) {
+            k = ((code >> 7) & 7u) + 1u;
+            for (j = 0; j < k; ++j) {
+                if (count == 0) {
+                    count = (int8_t)*pp++;
+                    hi = (uint16_t)((uint16_t)*pp++ << 8);
+                }
+                --count;
+                *d6 += 1;
+                dest[i++] = (uint16_t)(hi + (unsigned)*d6);
+            }
+            b += 7;
+        } else if (cls == 0x1C00u) {
+            if (count == 0) {
+                count = (int8_t)*pp++;
+                hi = (uint16_t)((uint16_t)*pp++ << 8);
+            }
+            --count;
+            dest[i++] = (uint16_t)(hi + tile_be16(tA + ((code >> 4) & 0x3Eu)));
+            b += 9;
+        } else if (cls < 0x1001u) {
+            uint16_t sv = tile_be16(tB + ((code >> 9) & 0x0Eu));
+
+            k = ((code >> 7) & 7u) + 1u;
+            for (j = 0; j < k; ++j) {
+                if (count == 0) {
+                    count = (int8_t)*pp++;
+                    hi = (uint16_t)((uint16_t)*pp++ << 8);
+                }
+                --count;
+                dest[i++] = (uint16_t)(hi + sv);
+            }
+            b += 7;
+        } else {
+            unsigned u = (code & 0x400u) == 0 ? 0x4Eu : 0x4Du;
+
+            k = ((code >> 7) & 7u) + 1u;
+            for (j = 0; j < k; ++j) {
+                if (count == 0) {
+                    count = (int8_t)*pp++;
+                    hi = (uint16_t)((uint16_t)*pp++ << 8);
+                }
+                --count;
+                dest[i++] = (uint16_t)(hi + u);
+                u ^= 3u;
+            }
+            b += 7;
+        }
+        if (b & 0x10u) {
+            o += 2;
+        }
+        b &= 0xEFu;
+    }
+}
+
+void sis_paint_rows(uint16_t *play, unsigned base,
+                    const int16_t *tiles, const uint8_t *pens,
+                    unsigned nrows, unsigned start,
+                    const struct sis_tilemem *m, int *d6)
+{
+    unsigned w = base;
+    unsigned n;
+
+    for (n = 0; n < nrows; ++n) {
+        unsigned nxt;
+
+        sis_decode_tile(play + w, m->mem + m->tilebit +
+                        (uint32_t)(int32_t)tiles[start + n],
+                        m->mem + m->penbase + pens[start + n],
+                        m->tA, m->tB, d6);
+        nxt = w + 64;
+        if (nxt >= SIS_PLAY_WORDS) {
+            nxt = w - 0xFC0u;
+        }
+        w = nxt;
+    }
+}
+
+int sis_upload(uint16_t *play, const struct sis_tilemem *m,
+               uint32_t lvl6, const struct sis_upreq *q, int *d6)
+{
+    unsigned rows = 0;
+
+    if (q->rec != NULL) {
+        if (q->gate == 1) {
+            unsigned width;
+            unsigned span;
+            int s1;
+            int s8;
+            int s2;
+            unsigned dest;
+            unsigned n;
+
+            if (q->path == 0x19) {
+                width = 0x24;
+                span = 0x1E;
+            } else {
+                width = q->rec[0];
+                span = q->rec[1];
+            }
+            s1 = ((q->scroll - q->lvlscroll) >> 3) - q->rowoff - 1;
+            s8 = s1 < 0 ? 0 : s1;
+            s2 = s1 < 0 ? -s1 : 0;
+            if ((unsigned)s8 < span && s2 < 0x21) {
+                int d = 3 + (s2 - 1 + q->page) * 64 + q->col;
+
+                if (d < 0) {
+                    d += SIS_PLAY_WORDS;
+                }
+                dest = (unsigned)d;
+                s2 = (int)span - s1;
+                if (s2 > 0x21) {
+                    s2 = 0x21;
+                }
+                rows = (unsigned)(s1 + s2 - s8);
+                if (q->path == 0x19) {
+                    uint32_t penrow = tile_be32(m->mem + lvl6 + 0x2A) +
+                        0x4Eu + (unsigned)s8;
+                    uint32_t tilerow = tile_be32(m->mem + lvl6 + 4) +
+                        ((unsigned)s8 + q->rec[0]) * 2u;
+
+                    for (n = 0; n < rows; ++n) {
+                        if (dest >= SIS_PLAY_WORDS) {
+                            dest -= SIS_PLAY_WORDS;
+                        }
+                        sis_decode_tile(play + dest,
+                                        m->mem + m->tilebit +
+                                        tile_be16(m->mem + tilerow),
+                                        m->mem + m->penbase +
+                                        m->mem[penrow], m->tA, m->tB,
+                                        d6);
+                        dest += 64;
+                        penrow += 1;
+                        tilerow += 2;
+                    }
+                } else {
+                    const uint16_t *src = q->rec + 2 +
+                        (unsigned)width * (unsigned)s8;
+
+                    for (n = 0; n < rows; ++n) {
+                        unsigned k;
+
+                        if (dest >= SIS_PLAY_WORDS) {
+                            dest -= SIS_PLAY_WORDS;
+                        }
+                        for (k = 0; k < width; ++k) {
+                            play[dest++] = *src++;
+                        }
+                        dest += 64 - width;
+                    }
+                }
+            }
+        }
+        if (q->tail != NULL) {
+            unsigned n = q->tail[1];
+            unsigned at = q->tail[0];
+            unsigned i;
+
+            for (i = 0; i < n; ++i) {
+                q->copyp[at + i] = q->tail[2 + i];
+            }
+        }
+    }
+    return (int)rows;
+}
