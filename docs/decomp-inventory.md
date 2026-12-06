@@ -1181,6 +1181,34 @@ frames with 0 faults and the established signature.
 `$25FC2` still waits on the `$2591A` chain; `$121B8`
 keeps the remaining marble behaviors.
 
+### 7u8 presupport scan (sixth slice, live-checked)
+
+`src/slots.c` gains the presupport scan (`$1C676`: the
+four directional flag blocks with per-direction
+interpolation off the extent table, the eight diagonal
+comparisons, and the unconditional height normalization
+against `$694`), plus the velocity swap (`$12886`:
+exchange the first two slot longs). The display block
+and the `$401C28` extent table enter as two bases. Two
+readings from the port: unfired blocks still lose `$694`
+every call, and the diagonal strict inequalities force
+the neighboring cardinal blocks along, so bit 4 never
+stands alone. Vectors come from the independent
+`/tmp/pre_model.py`: flag 1/2/3 with interpolation, the
+all-equal normalization, three diagonal shapes, and an
+end-to-end check running presupport into the support
+scan (`/tmp/integ_check.py`), which anchors exactly as
+predicted. No new trap classes: one signed shift with
+a static divisor of 8, and table indices stay in range
+from the extent words. The slice grew `.text` past the
+`$17FFE` checksum fixup, so `sys1.ld` now chunks code
+around all four fixup pairs (see its header); the
+rebuilt image boots 600 frames with 0 faults and the
+established signature. Next closable pieces are the
+`$1B5A6`/`$1B5B4`/`$1B5C2` bounce cluster and the
+`$15460`/`$14E92` enemy pair; `$25FC2` and `$1BC88`
+still wait on the `$2591A` chain behind `$25BAE`.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
