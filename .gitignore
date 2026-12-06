@@ -31,3 +31,4 @@ result-*
 *.bin
 *.rom
 !test/**/*.bin
+!tests/oracle/*.bin

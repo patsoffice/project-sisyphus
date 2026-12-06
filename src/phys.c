@@ -654,15 +654,16 @@ void sis_orient(uint8_t *slot, const struct sis_orient *t)
     }
     u2 = (uint16_t)((int16_t)u1 < 0 ? -(int32_t)(int16_t)u1 : (int32_t)(int16_t)u1);
     u3 = (uint16_t)((int16_t)u6 < 0 ? -(int32_t)(int16_t)u6 : (int32_t)(int16_t)u6);
+    if (u2 == 0 && u3 == 0 && t->state != 4)
+        goto descs;
+    if (u2 == 0 && u3 == 0) {
+        u1 = 0x10;
+        u6 = 0x10;
+        u2 = 0x10;
+        u3 = 0x10;
+    }
     if (u2 == 0 || u3 == 0) {
-        if (u2 == 0 && u3 == 0) {
-            if (t->state != 4)
-                goto descs;
-            u1 = 0x10;
-            u6 = 0x10;
-            u2 = 0x10;
-            u3 = 0x10;
-        } else if (u2 == 0) {
+        if (u2 == 0) {
             s7 = 0;
             s8 = 0x4000;
         } else {

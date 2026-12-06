@@ -112,6 +112,24 @@ $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/phys.h src/interp.c src
 $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h | $(BUILD)
 	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_setup.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c
 
+# Differential oracle: replay pinned inputs through the C port
+# and diff against the Marble Love golden outputs, dropping
+# the trap-input records in the skip file. Needs the ROM blob
+# (ignored by git); point MARBLE_ROM at it when absent.
+MARBLE_ROM ?= atari-assets/marble_program.bin
+ORACLE_DIR = tests/oracle
+
+$(BUILD)/dump_c: $(ORACLE_DIR)/dump_c.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ $(ORACLE_DIR)/dump_c.c src/phys.c src/interp.c
+
+$(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ $(ORACLE_DIR)/vcmp.c
+
+check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp
+	[ -f $(MARBLE_ROM) ] || (echo "missing ROM blob: set MARBLE_ROM" >&2; exit 1)
+	$(BUILD)/dump_c $(MARBLE_ROM) $(ORACLE_DIR)/inputs_1c014.bin $(BUILD)/out_c.bin
+	$(BUILD)/vcmp 73 $(ORACLE_DIR)/skip_1c014.txt $(ORACLE_DIR)/vectors_1c014.bin $(BUILD)/out_c.bin
+
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
 	dd if=/dev/zero of=$(TEST) bs=1024 count=544 status=none
@@ -124,4 +142,4 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all check test-image clean
+.PHONY: all check check-oracle test-image clean

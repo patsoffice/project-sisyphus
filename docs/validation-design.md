@@ -58,6 +58,10 @@ what the other two legs are for.
 - `make check-oracle`: rebuild the C outputs from the pinned
   inputs, drop skipped records, byte-diff against golden.
   No node, no network, no submodule needed at test time.
+  The replayer installs a SIGFPE landing pad so trap-input
+  records log and emit a canary instead of aborting the
+  sweep; the port itself stays trap-faithful and those
+  records are never compared.
 
 ### 3.2 What stays out (manual regeneration)
 
