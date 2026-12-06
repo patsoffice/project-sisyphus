@@ -22,10 +22,11 @@ CFLAGS  = -m68010 -ffreestanding -O2 -Wall -Wextra
 LDFLAGS = -T sys1.ld -nostdlib -nostartfiles
 LDLIBS  = -lgcc
 
-OBJS = $(BUILD)/crt0.o $(BUILD)/main.o
+OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
+HOST_CC = cc
 
 all: $(ELF) $(BIN)
 
@@ -42,6 +43,12 @@ $(BIN): $(ELF)
 	$(OBJCOPY) -O binary $< $@
 	python3 tools/checksum.py $@
 
+# Host-side parity tests for portable sources. Needs a host C
+# compiler, which the dev shell provides.
+check: tests/test_rand.c src/rand.c src/rand.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $(BUILD)/test_rand tests/test_rand.c src/rand.c
+	$(BUILD)/test_rand
+
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
 	dd if=/dev/zero of=$(TEST) bs=1024 count=544 status=none
@@ -54,4 +61,4 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test-image clean
+.PHONY: all check test-image clean
