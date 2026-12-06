@@ -1249,6 +1249,124 @@ int main(void)
         check(mem[0x11] == 0, "integ quiet");
     }
     {
+        /* Sequence stepper across all modes. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        static const struct {
+            const char *tag;
+            int mode;
+            int32_t vx;
+            uint32_t px;
+            uint32_t py;
+            uint32_t tgt;
+            uint8_t t0;
+            uint8_t t1;
+            uint32_t s58;
+            uint32_t s5c;
+            int32_t i1;
+            int32_t i2;
+            uint8_t pre26;
+            uint32_t ex;
+            uint32_t evx;
+            uint32_t evy;
+            uint8_t e26;
+            uint8_t e25;
+            uint8_t e27;
+            uint32_t e58;
+        } rows[19] = {
+            { "seq m0-left", 0, 0, 0x480000u, 0x480000u, 0x100,
+              5, 9, 0u, 0u, 0, 0, 0,
+              0x20CB4u, 0xFFF80000u, 0u, 1, 2, 0xAA, 0x20CB4u },
+            { "seq m0-right", 0, 0, 0x480000u, 0x480000u, 0x100,
+              15, 9, 0u, 0u, 0, 0, 0,
+              0x20C48u, 0x80000u, 0u, 1, 2, 0xAA, 0x20C48u },
+            { "seq m0-up", 0, 0, 0x480000u, 0x480000u, 0x100,
+              9, 5, 0u, 0u, 0, 0, 0,
+              0x20C90u, 0u, 0xFFF80000u, 1, 2, 0xAA, 0x20C90u },
+            { "seq m0-down", 0, 0, 0x480000u, 0x480000u, 0x100,
+              9, 15, 0u, 0u, 0, 0, 0,
+              0x20C6Cu, 0u, 0x80000u, 1, 2, 0xAA, 0x20C6Cu },
+            { "seq m0-still", 0, 0, 0x480000u, 0x480000u, 0x100,
+              9, 9, 0u, 0u, 0, 0, 0,
+              0x20C18u, 0u, 0u, 1, 2, 0xAA, 0x20C18u },
+            { "seq m0-moving", 0, 0x10000, 0x480000u, 0x480000u,
+              0x100, 9, 5, 0u, 0u, 0, 0, 0,
+              0x20C90u, 0u, 0xFFF80000u, 1, 2, 0xAA, 0x20C90u },
+            { "seq m3-left", 3, 0, 0x480000u, 0x480000u, 0x100,
+              5, 9, 0u, 0u, 0, 0, 0,
+              0x20CB4u, 0xFFF80000u, 0u, 1, 1, 0xAA, 0x20CB4u },
+            { "seq m1", 1, 0x11111111, 0u, 0u, 0x100,
+              0, 0, 0u, 0u, 0, 0, 0,
+              0x20CD8u, 0x11111111u, 0x22222222u, 1, 1, 0,
+              0x20CD8u },
+            { "seq m2-catch", 2, 0, 0u, 0u, 0x100,
+              0, 0, 0x1234u, 0x1234u, 0, 0, 0,
+              0x20D64u, 0u, 0u, 1, 1, 0xAA, 0x20D64u },
+            { "seq m2-near", 2, 0, 0u, 0u, 0x100,
+              0, 0, 0x1000u, 0x1008u, 0, 0, 0,
+              0x1008u, 0u, 0u, 0xFF, 1, 0xAA, 0x1008u },
+            { "seq m2-far", 2, 0, 0u, 0u, 0x100,
+              0, 0, 0x1020u, 0x1000u, 0, 0, 0,
+              0x1000u, 0u, 0u, 1, 1, 0xAA, 0x1000u },
+            { "seq m2-done", 2, 0, 0u, 0u, 0x100,
+              0, 0, 0x20D64u, 0x20D64u, 0, 0, 0,
+              0x20D64u, 0u, 0u, 0, 1, 0xAA, 0x20D64u },
+            { "seq m4-cw-neg", 4, 0, 0u, 0u, 0x100,
+              0, 0, 0u, 0u, -5, 3, 0,
+              0x20E14u, 0u, 0u, 1, 2, 0xAA, 0x20E14u },
+            { "seq m4-cw-pos", 4, 0, 0u, 0u, 0x100,
+              0, 0, 0u, 0u, 5, 3, 0,
+              0x20DD8u, 0u, 0u, 1, 2, 0xAA, 0x20DD8u },
+            { "seq m4-ccw-neg", 4, 0, 0u, 0u, 0x100,
+              0, 0, 0u, 0u, 3, -5, 0,
+              0x20E00u, 0u, 0u, 1, 2, 0xAA, 0x20E00u },
+            { "seq m4-ccw-pos", 4, 0, 0u, 0u, 0x100,
+              0, 0, 0u, 0u, 3, 5, 0,
+              0x20DECu, 0u, 0u, 1, 2, 0xAA, 0x20DECu },
+            { "seq m5", 5, 0, 0u, 0u, 0x100,
+              0, 0, 0u, 0x1234u, 0, 0, 0xAA,
+              0x20E28u, 0u, 0u, 0xAA, 1, 0xAA, 0x20E28u },
+            { "seq m6", 6, 0, 0u, 0u, 0x100,
+              0, 0, 0u, 0x1234u, 0, 0, 0xAA,
+              0x20D6Cu, 0u, 0u, 0xAA, 1, 0xAA, 0x20D6Cu },
+            { "seq m7", 7, 0, 0u, 0u, 0x100,
+              0, 0, 0u, 0x1234u, 0, 0, 0xAA,
+              0x1234u, 0u, 0u, 0xAA, 1, 0xAA, 0x1234u },
+        };
+        unsigned int i;
+
+        for (i = 0; i < 19; i++) {
+            memset(mem, 0, sizeof mem);
+            memset(slot, 0, sizeof slot);
+            slot[0x1A] = (uint8_t)rows[i].mode;
+            put32(slot, 0, (uint32_t)rows[i].vx);
+            /* vy starts at its expectation: every path but
+             * mode 0/3, which set it, must keep it. */
+            put32(slot, 4, rows[i].evy);
+            put32(slot, 0x0C, rows[i].px);
+            put32(slot, 0x10, rows[i].py);
+            put32(slot, 0x4A, rows[i].tgt);
+            mem[rows[i].tgt] = rows[i].t0;
+            mem[rows[i].tgt + 1] = rows[i].t1;
+            put32(slot, 0x58, rows[i].s58);
+            put32(slot, 0x5C, rows[i].s5c);
+            put32(slot, 0x1C, (uint32_t)rows[i].i1);
+            put32(slot, 0x20, (uint32_t)rows[i].i2);
+            slot[0x26] = rows[i].pre26;
+            slot[0x27] = 0xAA;
+            slot[0x24] = 0xBB;
+            sis_seqstep(slot, mem);
+            check(get32(slot, 0x5C) == rows[i].ex, rows[i].tag);
+            check(get32(slot, 0) == rows[i].evx, rows[i].tag);
+            check(get32(slot, 4) == rows[i].evy, rows[i].tag);
+            check(slot[0x26] == rows[i].e26, rows[i].tag);
+            check(slot[0x25] == rows[i].e25, rows[i].tag);
+            check(slot[0x27] == rows[i].e27, rows[i].tag);
+            check(slot[0x24] == 0, rows[i].tag);
+            check(get32(slot, 0x58) == rows[i].e58, rows[i].tag);
+        }
+    }
+    {
         /* Absolute helpers on both signs and zero. */
         check(sis_abs32(-5) == 5, "abs32 neg");
         check(sis_abs32(5) == 5, "abs32 pos");

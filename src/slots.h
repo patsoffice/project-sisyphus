@@ -210,6 +210,13 @@ struct sis_bounce {
  * sound when anything changed (FUN_0001b5c2). */
 void sis_bounce(uint8_t *slot, const struct sis_bounce *t);
 
+/* Sequence stepper: pick the sprite sequence pointer from the
+ * slot mode, movement direction, and nearby waypoint target,
+ * then mirror it to +0x58 and set the step flags. The ROM
+ * addresses land in +0x58/+0x5C as table pointers; the
+ * waypoint bytes are read through mem (FUN_00015460). */
+void sis_seqstep(uint8_t *slot, const uint8_t *mem);
+
 /* Level-entry slot setup (FUN_000259b4): for every live slot,
  * derive the position from the level table, publish, ground,
  * clear the work fields, rebuild the windrose, scroll, orient,

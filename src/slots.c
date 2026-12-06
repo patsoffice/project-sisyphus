@@ -969,3 +969,94 @@ void sis_bounce(uint8_t *slot, const struct sis_bounce *t)
     if (mem[t->f66] != 0 || mem[t->f68] != 0)
         sis_sound(mem, t->dis, t->latch, 0x34);
 }
+
+void sis_seqstep(uint8_t *slot, const uint8_t *mem)
+{
+    int mode = (int)(int8_t)slot[0x1A];
+
+    if (mode == 0 || mode == 3) {
+        int s3 = (int16_t)((int32_t)setup_u32(slot, 0x0C) >> 19);
+        int s4 = (int16_t)((int32_t)setup_u32(slot, 0x10) >> 19);
+        uint32_t tgt = setup_u32(slot, 0x4A);
+        int s7 = (int)(int8_t)mem[tgt];
+        int s5 = (int)(int8_t)mem[tgt + 1];
+        int c11 = 0;
+        int c9 = 0;
+
+        if ((int32_t)setup_u32(slot, 0) == 0) {
+            if (s7 < s3)
+                c11 = -8;
+            else if (s3 < s7)
+                c11 = 8;
+            else if (s5 < s4)
+                c9 = -8;
+            else if (s4 < s5)
+                c9 = 8;
+        } else if (s5 < s4) {
+            c9 = -8;
+        } else if (s4 < s5) {
+            c9 = 8;
+        } else if (s7 < s3) {
+            c11 = -8;
+        } else if (s3 < s7) {
+            c11 = 8;
+        }
+        if (c9 < 1) {
+            if (c9 < 0)
+                setup_put32(slot, 0x5C, 0x00020C90u);
+            else if (c11 < 1) {
+                if (c11 < 0)
+                    setup_put32(slot, 0x5C, 0x00020CB4u);
+                else
+                    setup_put32(slot, 0x5C, 0x00020C18u);
+            } else {
+                setup_put32(slot, 0x5C, 0x00020C48u);
+            }
+        } else {
+            setup_put32(slot, 0x5C, 0x00020C6Cu);
+        }
+        setup_put32(slot, 0, (uint32_t)((int32_t)c11 << 16));
+        setup_put32(slot, 4, (uint32_t)((int32_t)c9 << 16));
+        slot[0x26] = 1;
+    } else if (mode == 1) {
+        setup_put32(slot, 0x5C, 0x00020CD8u);
+        slot[0x27] = 0;
+        slot[0x26] = 1;
+    } else if (mode == 2) {
+        if (setup_u32(slot, 0x5C) != 0x00020D64u) {
+            if (setup_u32(slot, 0x58) == setup_u32(slot, 0x5C)) {
+                setup_put32(slot, 0x5C, 0x00020D64u);
+                slot[0x26] = 1;
+            } else {
+                int16_t d = (int16_t)(((int32_t)setup_u32(slot, 0x58) -
+                                       (int32_t)setup_u32(slot, 0x5C)) >> 2);
+
+                slot[0x26] = (uint8_t)(d < 4 ? 0xFF : 1);
+            }
+        }
+    } else if (mode == 4) {
+        int32_t i1 = (int32_t)setup_u32(slot, 0x1C);
+        int32_t i2 = (int32_t)setup_u32(slot, 0x20);
+        int32_t a10 = i1 < 0 ? -i1 : i1;
+        int32_t a8 = i2 < 0 ? -i2 : i2;
+
+        if (a8 < a10) {
+            if (i1 < 1)
+                setup_put32(slot, 0x5C, 0x00020E14u);
+            else
+                setup_put32(slot, 0x5C, 0x00020DD8u);
+        } else if (i2 < 1) {
+            setup_put32(slot, 0x5C, 0x00020E00u);
+        } else {
+            setup_put32(slot, 0x5C, 0x00020DECu);
+        }
+        slot[0x26] = 1;
+    } else if (mode == 5) {
+        setup_put32(slot, 0x5C, 0x00020E28u);
+    } else if (mode == 6) {
+        setup_put32(slot, 0x5C, 0x00020D6Cu);
+    }
+    setup_put32(slot, 0x58, setup_u32(slot, 0x5C));
+    slot[0x24] = 0;
+    slot[0x25] = (uint8_t)(mode == 0 || mode == 4 ? 2 : 1);
+}
