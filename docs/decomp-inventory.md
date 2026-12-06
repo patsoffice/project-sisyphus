@@ -272,6 +272,123 @@ motion-object RAM `$A03000`-`$A03EFF` word by word. Live on the real
 set, `$10072` reads 0 so `$401F42` reads 0, and all four pointers
 hold exactly the four constants after 600 frames.
 
+### The list rebuild and the motion-object clear (`FUN_00028ca6`, `FUN_00028c7e`)
+
+`$28CA6` has two callers (the dispatcher `$11428` and state `$1101E`
+near its tail). It zeroes 31 fourteen-byte records at `$4001DC`
+with a `$1B12A` pre-pass per entry (the same pre-pass the display
+builder uses), fills the whole 32-byte `$4003BC` object list with
+`$FF` terminators, runs the display builder `$26F3E` twice with a
+`$4003F0` bump each time (one per page), sets the `$40039A` handoff
+to 1, and paces one frame through `$28DEA`. `$40039A` is a per-frame
+producer/consumer bit: `$28CA6` sets it, the main loop `$117B2`,
+the state machine `$1101E` twice, and the setup pair `$10504` four
+times write it, and the VBLANK second half `$28788` reads and
+rewrites it every frame. `$28C7E(param)` loops `p` from `param<<6`
+to `$77F` calling BIOS `$383A(p, 0)`, a one-word store to
+`$A03000+p*2`; with the dispatcher's 0 it re-clears exactly the
+`$A03000`-`$A03EFF` motion-object RAM the BIOS `$31D0` clear in
+`$28580` already zeroed, one word store per entry instead of a block
+clear. Its other callers are `$18A88`, `$1A236`, `$1A286`, and state
+`$1101E`. Live after 600 attract frames, `$40039A` and `$4003BC[0]`
+both read 0: the `$28CA6` path does not own the frame in attract
+mode (the flag is consumed, the list holds live objects), which
+fits its callers sitting on the setup and gameplay states.
+
+### The interruptible frame delay (`FUN_00028db8`)
+
+Nineteen call sites (15 direct, 4 computed through the `$11654`
+loader table), heaviest in the setup pair `$10504` with six. It
+snapshots the sub-state byte `$400391`, then paces up to `n` frames
+through `$28DEA`, aborting the moment the master state `$400390`
+differs from the entry snapshot. So `$28DB8(n)` is wait-n-frames
+unless the master state machine moves on, which is how setup and
+transition paths sleep without overshooting a coin or timer driven
+change. The `$1464A` boot call uses 60. Live, the master state reads
+a constant 0 through 600 attract frames while the sub-state walks 0
+to 1, so attract-mode delays run their full count and the abort arm
+only matters on real transitions.
+
+### The extent pre-pass (`FUN_0001b12a`)
+
+Leaf with three callers: the display builder `$26F3E`, the list
+rebuild `$28CA6`, and `$18E6C`. It takes an object record and writes
+six shorts at offsets 2 through 12: the minimum corner, then the
+maximum corner as minimum plus size. The type byte dispatches
+through the same tables the display builder uses: 0 means infinite
+bounds (`$7FFF` throughout, always visible), 1 and 2 pull `$1EFF6`
+and `$1EFFE`, 4 and `$E` pull `$1F006` and `$1F07A`, `$29` pulls the
+timer table near `$401658`, `$2A` the HUD table at `$40098C`, `$2C`
+zeroes everything (the marble), 7 through 9 pull `$1F096`, `$F`
+pulls `$1F0BA`, and the rest default through `$1F016` with per-type
+cases for 3, 5, 6, `$A`, `$B`, `$C`, and `$D`, adding the
+`+$C`/`+$10`/`+$14` base offsets in every path. The records it
+fills are transient work-RAM, so there is no stable live signature
+beyond the builder already confirmed consuming them.
+
+### Gap edges and the function count (closed)
+
+Sampling both ends shows the data gap runs exactly `$1D360`
+through `$251DD`: `$1D242` code ends at `$1D35F`, structured tables
+open at `$1D360` (an eight-byte-stride pattern distinct from the
+`$1D8A8` records, so at least two table layouts live in the gap),
+and the RLE-textured byte tables run through `$251DD` with code
+resuming at `$251DE`. The 348-versus-344 function count is most
+likely the three blocked cart slots (`$1000C`, `$10012`, `$10018`,
+all `JMP $1018E`) plus their common `$1018E` target: `$1018E` is in
+the census but has no function in the MCP-connected program, and
+the slot thunks are absent there too. One caveat favors a recount
+over certainty: the MCP program imported as `68000:BE:32:CPU32`
+while the headless recipe says `68000:BE:32:default`, so the two
+counts come from different analyzer passes and the GUI project may
+already hold all four.
+
+### The object spawner and the extent test (`FUN_00018e6c`, `FUN_0001a80a`)
+
+`$18E6C(type, index)` spawns one object, with 13 callers across
+`$14C46`, `$15A12`, `$17346`, `$18FFA`, `$259B4`, `$18CD2`,
+`$121B8`, `$1844A`, `$19A40`, and `$12896`. It builds a stack
+record, runs the `$1B12A` extents on it, scans the `$4003BC` list
+with the `$1A80A` test to the first record that is not strictly
+before it, claims a free 14-byte slot in the `$4001DC` region
+(first zero byte before `$40038E`), writes type and index there,
+then splices the list by shifting entries right and storing the new
+position. `$1A80A(a, b)` compares the six `$1B12A` extent shorts: a
+coarse summed-axis reject, then per-axis tests on y, x, and z that
+return 0 only when `a` is strictly before `b` and 1 otherwise, so
+the spawner splices in sorted order for painter's algorithm. Its
+only other caller is `$1A7A8`. Live, three spawner slots read
+populated after 600 attract frames (type 1 at slot 0, `$7F` marks at
+slots 4 and 8) with record 0 at the list head, so the demo spawns
+through exactly this path; the scan itself leaves no stable RAM
+signature beyond the slots it fills.
+
+### The list sort and the sprite emitter (`FUN_0001a7a8`, `FUN_0001a8d2`)
+
+`$1A7A8(k)` is a single bubble pass over the `$4003BC` object
+list, called only from `$26F3E` with 1, 2, and 3 when `$4003E2` is
+0. Two pointers walk from the head and from head+`k`; while neither
+hits the `$FF` terminator or `$4003DC`, records that fail the
+`$1A80A` test swap bytes, so three passes with widening offsets
+restore painter's order each frame as objects move. The spawner
+splices in sorted order on insert; this re-sorts after motion.
+
+`$1A8D2(sprite, dx, dy, flags)` is the display-list sprite blitter
+every `$26F3E` object path funnels through (about 20 computed call
+sites, no direct callers elsewhere). A -1 pointer skips. The low bit
+of the word at sprite+8 picks the direction: no-flip emits
+left-to-right stepping the packed x word by `+$100` (8 pixels) per
+row with flag 0, flipped emits right-to-left stepping `-$100` with
+`$8000`. Two script formats follow the count byte: the `$FF` form
+packs y from byte 2 and x from byte 3 plus the base and `dx`, the
+plain form packs x from bytes 1 and 4 plus the base with y from
+bytes 3 and 5 plus `dy`. Each row appends one triplet through the
+three cursors (pen and caller flags at `$4003FA`, y pack at
+`$4003FE`, x pack at `$4003F6`) plus the `$400402` index and the
+`$400406` count. The live count burst of 7 with the cursor exactly 7
+words past the page base already confirmed this emitter running in
+attract mode.
+
 ## Function census
 
 348 functions total: 120 in the BIOS region, 228 in the cart. The
