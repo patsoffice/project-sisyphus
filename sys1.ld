@@ -11,6 +11,16 @@
  * .data and .bss. Nothing is placed in the Slapstic window
  * $080000-$087FFF: any access there arms the bank switcher.
  * Stack top $401F00 matches the sibling System 1 homebrew layout.
+ *
+ * Checksum fixups: the directory checks the region in 32KB passes,
+ * and the checksum tool solves the last even/odd byte of every
+ * pass, which must read zero in the fresh image. Code is therefore
+ * chunked around the four fixup pairs at $17FFE, $1FFFE, $27FFE,
+ * and $2FFFE, each reserved by an explicit zero section. A chunk
+ * that overflows its pass fails the link with an overlap error,
+ * and the checksum tool refuses to overwrite a fixup that holds
+ * code; a new object file lands in .text_c through the catch-all
+ * until it is dealt a chunk of its own.
  */
 ENTRY(_cart_entry)
 
@@ -34,8 +44,39 @@ SECTIONS
     KEEP(*(.cartdir))
   } > CART
 
-  .text 0x100A0 :
+  .text_a 0x100A0 :
   {
+    *crt0.o(.text .text.*)
+    *main.o(.text .text.*)
+    *rand.o(.text .text.*)
+    *frame.o(.text .text.*)
+    *delay.o(.text .text.*)
+    *overlap.o(.text .text.*)
+    *interp.o(.text .text.*)
+    *olist.o(.text .text.*)
+    *tile.o(.text .text.*)
+  } > CART
+
+  .fixup0 0x17FFE :
+  {
+    SHORT(0)
+  } > CART
+
+  .text_b 0x18000 :
+  {
+    *extents.o(.text .text.*)
+    *slots.o(.text .text.*)
+  } > CART
+
+  .fixup1 0x1FFFE :
+  {
+    SHORT(0)
+  } > CART
+
+  .text_c 0x20000 :
+  {
+    *display.o(.text .text.*)
+    *phys.o(.text .text.*)
     *(.text)
     *(.text.*)
   } > CART
@@ -61,6 +102,16 @@ SECTIONS
   } > RAM AT > CART
 
   _data_load = LOADADDR(.data);
+
+  .fixup2 0x27FFE :
+  {
+    SHORT(0)
+  } > CART
+
+  .fixup3 0x2FFFE :
+  {
+    SHORT(0)
+  } > CART
 
   .bss :
   {
