@@ -1041,6 +1041,18 @@ reading is pinned. Live on `marblemadness` at frame 600
 with 0 faults: PC `$01019A`, 467 interrupts, watchdog
 count 1 with 0 fires. That completes the y2u port.
 
+ROM-trap input classes stay out of every comparison. The
+normalize divisor `(len>>14)&0xFFFF` reaches 0 on near-zero
+vectors with a CA match (Suite D edges), which is a DIVU
+zero-divide trap on hardware and SIGFPE on the host; three
+such records (163, 170, 194) are excluded by skip list and
+the port keeps the trap rather than guarding it. Two more
+classes were surveyed and never observed in 200 records:
+ade indices outside the blob (all fell in `[0, 38]`) and
+odd-address word reads (all bases even, every index
+integral). New classes get a skip entry plus a note here,
+never a silent guard in `src/`.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
