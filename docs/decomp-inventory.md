@@ -1099,6 +1099,24 @@ table), where the decompiler text alone suggests bytes.
 worker; the `$261BC` threshold divisor is another trap
 class (zero only when the shifted speed aliases to 0).
 
+### 7u8 mover core port (third slice, live-checked)
+
+`src/slots.c` gains the chase (`$15E24`: work-RAM scan
+with the two-player tiebreak, weighted pick, 0x21/0x22
+mode folding with the s5 slot write), the match
+dispatcher (`$15DB6`: position match clears 0x23, then
+nearest or chase), and the mover itself (`$182BA`: fall
+clamp, two record paths, divide-by-speed steering, and
+dampen). The single-arg `$1B9CC`/`$26196` calls in
+`$158F6`/`$182BA` carry the caller's leftover stack slot,
+which always holds the nonzero slot address here, so the
+port passes an explicit nonzero flag. The `$24` mode
+branch in the mover is unreachable through match and
+stays for fidelity. Vectors come from the independent
+`/tmp/mover_model.py`: 2-player pick, mode-0x21 and
+0x22 paths, fall clamp, both record paths, and the
+full mover pipeline.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
