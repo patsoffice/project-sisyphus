@@ -1,8 +1,13 @@
 # Marble Madness ROM map (MAME `marble` set)
 
 Findings only. Nothing ROM-derived is committed. Regenerate the
-working image any time with `python3 tools/roms.py`, which
-CRC-checks the chips before interleaving them into `atari-assets/`.
+working images any time with `python3 tools/roms.py`, which
+CRC-checks the chips before interleaving them into `atari-assets/`:
+`program.bin` and `slapstic.bin` slices, plus the unified
+`marble_program.bin` (`0x88000` bytes: BIOS at `0x00000`, cart at
+`0x10000`, Slapstic ROM at `0x80000`, gaps zero-filled, same layout
+as marble-love's prep script). Import the unified image in Ghidra
+as raw binary, `68000:BE:32:default`, base address `0x0`.
 
 ## 68010 program: `$10000-$2FFFF` (128KB)
 

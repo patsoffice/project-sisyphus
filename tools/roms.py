@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Stage Marble Madness ROMs for analysis, de-banked.
 
-Reads MAME's marble.zip in place (dumps never enter the repo),
-CRC-checks every chip against the driver values, and writes
+Reads MAME's marble.zip and atarisy1.zip in place (dumps never enter
+the repo), CRC-checks every chip against the driver values, and writes
 analysis-ready big-endian images to atari-assets/ (gitignored):
-program.bin (128KB flat program) and slapstic.bin (32KB with all
-four chip-103 banks laid out flat). Everything this script produces
-is regenerable; only this script is committed.
+program.bin (128KB flat program), slapstic.bin (32KB with all four
+chip-103 banks laid out flat), and marble_program.bin (the unified
+0x88000 Ghidra image: BIOS at 0x00000, cart at 0x10000, Slapstic at
+0x80000, gaps zero-filled). Everything this script produces is
+regenerable; only this script is committed.
 
 Usage:
     python3 tools/roms.py [--mame-roms DIR] [--out DIR]
@@ -39,6 +41,15 @@ SLAP_ODD = ("136033.108", 0xE51EECAA)
 SLAP_BANK_SIZE = 0x2000
 SLAP_START_BANK = 3
 
+# Motherboard BIOS (TTL rev 2) from the parent atarisy1 set, for the
+# unified image only. The cartridge never carries these.
+BIOS_EVEN = ("136032.205.l13", 0x88D0BE26)
+BIOS_ODD = ("136032.206.l12", 0x3C79EF05)
+
+# Unified Ghidra image: 0x88000 bytes, zero-filled gaps.
+FULL_SIZE = 0x88000
+FULL_NAME = "marble_program.bin"
+
 
 def load_chip(archive, name, want_crc):
     try:
@@ -60,6 +71,8 @@ def main():
     parser.add_argument("--mame-roms",
                         default=os.path.expanduser("~/ws/mame-runtime/roms"))
     parser.add_argument("--out", default=os.path.join(REPO, "atari-assets"))
+    parser.add_argument("--bios-zip", default=None,
+                        help="atarisy1.zip path (defaults to <mame-roms>/atarisy1.zip)")
     args = parser.parse_args()
 
     zip_path = os.path.join(args.mame_roms, "marble.zip")
@@ -113,6 +126,28 @@ def main():
         tag = " (reset bank)" if bank == SLAP_START_BANK else ""
         print(f"roms: bank {bank}: image offset ${off:05X}, "
               f"first word ${first:04X}{tag}")
+
+    bios_zip = args.bios_zip or os.path.join(args.mame_roms, "atarisy1.zip")
+    try:
+        bios_archive = zipfile.ZipFile(bios_zip)
+    except (OSError, zipfile.BadZipFile) as e:
+        sys.exit(f"roms: FAIL: cannot open {bios_zip}: {e}")
+    bios_hi = load_chip(bios_archive, BIOS_EVEN[0], BIOS_EVEN[1])
+    bios_lo = load_chip(bios_archive, BIOS_ODD[0], BIOS_ODD[1])
+
+    full = bytearray(FULL_SIZE)
+    for i in range(CHIP_SIZE):
+        full[2 * i] = bios_hi[i]
+        full[2 * i + 1] = bios_lo[i]
+    full[BASE:BASE + len(image)] = image
+    full[0x80000:0x80000 + len(slap)] = slap
+    assert full[BASE:BASE + len(image)] == image
+    assert full[0x80000:0x80000 + len(slap)] == slap
+
+    full_path = os.path.join(args.out, FULL_NAME)
+    with open(full_path, "wb") as f:
+        f.write(full)
+    print(f"roms: wrote {full_path} ({len(full)} bytes), unified image sane")
 
 
 if __name__ == "__main__":
