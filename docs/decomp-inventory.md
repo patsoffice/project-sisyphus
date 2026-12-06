@@ -9,15 +9,15 @@ recipe; what follows is read off that analyzed program.
 
 | Address | Contents | Ghidra state |
 |---|---|---|
-| `$10000` | `JMP $100A8` (main entry) | Bytes verified `4EF9000100A8`; decode blocked |
+| `$10000` | `JMP $100A8` (main entry) | Decoded in GUI; `FUN_000100a8` exists |
 | `$10006` | `JMP $10116` (VBLANK) | Confirmed, thunk created |
-| `$1000C`, `$10012` | `JMP $1018E` (bytes verified, same target as `$10018`) | Decode blocked; units hold stray data bytes |
+| `$1000C`, `$10012` | `JMP $1018E` | Decoded in GUI after per-slot clear |
 | `$10018` | `JMP $1018E` | Confirmed, thunk created |
-| `$1001E` | `JMP $0017E`, resolving to `FUN_00004d1a` in the BIOS | Confirmed; chained handler, open question |
+| `$1001E` | `JMP $0017E`, resolving to `FUN_00004d1a` in the BIOS | Decoded in GUI; chained handler, open question |
 | `$10024` | `JMP $100D8` | Confirmed, thunk created |
 | `$10080` | Checksum directory | Data, as expected |
 | `$100A8` | Main entry target, `move.b` opcode | Decodes, `FUN_000100a8` created |
-| `$10116` | VBLANK target, `movem.l` opcode | Decodes, function exists |
+| `$10116` | VBLANK target, `movem.l` opcode | Decodes, function exists; see behavior note below |
 
 The three blocked slots resist even clear-then-decode, while their
 neighbors decode fine. The script now prints the occupying unit and
@@ -26,6 +26,98 @@ script's `disassemble()` does not overwrite defined data, and the
 analyzer left stray bytes over the three slots. The slot bytes
 themselves are verified correct, so this is a project-hygiene fix
 (select six bytes, press D), not a data problem.
+
+### What the VBLANK handler does (`FUN_00010116`)
+
+Save registers, write 0 to `$8A0000` (the interrupt ack), bump the
+byte counters at `$400014` and `$400016`, call `FUN_00028788` up in
+the second cart half, then maintain a stack watermark at `$400440`
+(keeps the lowest address SP has reached). Restore registers, `RTE`.
+
+### What the main entry does (`FUN_000100a8`)
+
+Seed work RAM (`$40000E` to `$FF`, `$4003B6` to `$FFFF`,
+`$4003AE` to `$80`, word at `$840000` to 0, stack watermark to the
+entry SP), then run `FUN_000100e0` (counter and timer init) and
+`FUN_000117b2`. It never comes back: the second call is the main
+loop.
+
+### What the main loop does (`FUN_000117b2`)
+
+Zero the `$4003F0-$4003F4` block, set the `$400390`/`$400394`
+flags through `FUN_0001464a` and `FUN_00011452`, then loop
+forever. Each pass resets the frame counters the VBLANK handler
+bumps, runs `FUN_0001101e`, ticks down the `$400768` timer (firing
+`FUN_000158ac` on expiry), works the `$4003B2`/`$4003B4` countdown
+pair (which re-runs the `$100E0` init past 8), calls
+`FUN_00013a98`, `FUN_00026f3e`, and `FUN_00028dea`, and sets the
+`$40039A` flag. New threads, in call order: `$1464A`, `$11452`,
+`$1101E`, `$13A98`, `$26F3E`, `$28DEA`, `$158AC`.
+
+### The master state machine (`FUN_0001101e`, state at `$400390`)
+
+Seven states. 0 runs `FUN_00010FCE`. 1 is attract/demo: `$4003EA`
+threshold checks, BIOS thunk `$2678` calls, and a `$400392`
+0-1-2 rotation through `$11654`, `$28232`, and `$11452`. 2 is
+gameplay: trackball reads at `$4000D4` and `$4001B6` (the smaller is
+zeroed), a `$4790` BIOS call with the player coordinates,
+`$11B18` checks, then state 1 with the `$40075A` timer at `$96`. 3
+is transition and cleanup into 0 or 6. 4 runs `$28DEA` and
+`$16A20`. 5 plays `$158AC` sound sequences into 0. 6 runs
+`$12174` and `$18A88` into 2.
+
+### The setup machine (`FUN_00011452`, state at `$400392`)
+
+State 2 does the full clear plus `$28DEA`, `$18CD2`, `$11FF8`,
+and `$17044` with the timer at 300. State 3 runs `$26B2A` and
+`$2572` block copies (`$22D26` length `$3000`, `$22D32` length
+`$3400`), timer at 200. Nearly every path ends at `$11654`. The
+under-8 loop toggles `$400394`, pulls a pointer table, and after 8
+passes fills text RAM with `$41` and forces state 3.
+
+### The loader (`FUN_00011654`)
+
+BIOS-thunk block copies from `$22Axx` ROM data with lengths
+shifted by `$2000` when `$400392` is 2, then sets `$4003EE` to 1
+or 2 by `$4003EA` range. It is the common tail of the setup
+paths. New threads, in call order: `$10FCE`, `$11428`, `$10456`,
+`$10504`, `$28232`, `$28DEA`, `$17044`, `$11FF8`, `$18CD2`.
+
+### The dispatchers (`FUN_00010FCE`, `FUN_00011428`)
+
+Both are pure fan-out with no logic of their own: run this list of
+subsystems, in order, then return. `$10FCE` runs `$13EE6`,
+`$251DE`, `$189E2`, `$158CC`, `$1493C`, `$17230`, `$1912C`,
+`$19BAA`, `$1844A`, `$12FD0`, `$28624`, bumping `$4003F0` twice
+along the way. `$11428` runs `$28DEA`, `$121A6`, `$12174`,
+`$28580`, `$28C7E(0)`, `$28CA6`. Second-half addresses dominate
+both lists, and `$121A6`/`$12174` also appear in the state
+machine, so they come before the rest.
+
+### The clearers (`FUN_000121a6`, `FUN_00012174`)
+
+Straight loops writing zero word-by-word. `$121A6` clears `$200`
+longs at `$B00000` (palette RAM). `$12174` clears `$800` longs at
+`$A00000` (playfield RAM base). Both run every frame through the
+dispatchers and the state machine.
+
+### The setup pair (`FUN_00010456`, `FUN_00010504`)
+
+`$10456` resets the two player slots at `$400018` (stride `$E2`):
+clears, writes `$4003A4`, zeroes the coordinate words, and stores
+the option bits `$4003DC & $30` into `$400398`.
+
+`$10504` is round setup plus the continue screen. It clears,
+replays the palette clear, runs `$10392`, `$1344c`, `$16f6c`,
+`$259b4`, and double `$26f3e`, then DMA-loads level data (`$22B16`,
+`$22B22`, plus `$22B2E`/`$22B3A` for two players). The marble
+select menu and the `$400394`-indexed level loads follow, with
+`$28EB2` text rendering and `$28DB8` pacing delays. The two-player
+branch is unmistakable: rom strings reading TO, CONTINUE RACE,
+WITH, and sec, a score capped at 99, `$158ac($65/$67)` jingles
+picked by a time computation, and a wait loop on the `$4003AC`
+flags. Tail resets `$4003A4` and stores `$13A98($100)` at
+`$400444`.
 
 ## Function census
 
@@ -71,10 +163,20 @@ there, which marks it as the prime data suspect (level blobs live
 somewhere, and marble-love's level-header doc says what they look
 like). The cluster from `$251DE` on sits in the second cart half.
 
+## Data regions spotted (GUI confirmed)
+
+- `$10070-$1007F`: pointer table into string/data space
+  (`s_PLAYER_1_START`, `s_PLAYER_2_START`, `s_TRAMBALL_*`,
+  `DAT_0002ffe` reference).
+- `$10080-$1008F`: checksum directory bytes, matching the
+  documented entry covering `$10000-$2FFFE`.
+- `$10090-$1009F`: zero fill between the directory and the entry code.
+- `$100A0` onward: main entry code, opening with a byte write to
+  `$40000E`, then `JSR`s (one marked non-returning) and a tight
+  store-and-branch loop.
+
 ## Next
 
-- GUI fix for the three blocked slots: select six bytes at each,
-  press D. Then re-run the script without `-deleteProject` so the
-  project persists; the script only touches empty slots now.
+- Delete the stale `LAB_0001000c+4` label if it is still there.
 - Remaining unknowns: what the `$1001E` slot chains into in the BIOS
   past `$0017E`, and confirming the `$1D242-$251DE` gap is data.
