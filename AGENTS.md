@@ -149,3 +149,13 @@ The block above is `br`-managed; keep repo rules outside it so
 - Close reasons cite the commit subject that finished the work.
 - Commits follow Commit Style above. Only the user commits or
   pushes; stage named files and hand off.
+
+### External references
+
+`reference/marble-love` is a pinned submodule, reference only. Read
+its docs and parity vectors as the question, never the answer: verify
+every behavior in Ghidra and Phosphor first, write all C from that
+verification, and never port its TypeScript or paste from it. The
+same rule covers everything else that may land under `reference/`.
+Bump the pin with `git submodule update --remote` only when a vector
+changes under us, and say so in the commit.
