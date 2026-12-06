@@ -862,9 +862,13 @@ level-3 flavor gate). Landing on a scored tile spawns HUD text
 through the `$40098C` records plus `$18A1E` and
 `$18E6C($2A)`, masked per player by the `$4003BA` bits for
 slot+`$1B` values 1, 2, and 3, then arms `$285B0`. The tail runs
-`$1B9CC(slot,0)`, `$1C014` (except modes 1 and 5), `$1281C`,
-`$1706C`, and the mode-character `$25E7C` plus `$25DF6` outside
-demo state. The six `$158AC` sites are `$45`, three `$46`
+`$1B9CC(slot,0)`, `$1C014` (primary slots only, except modes
+1 and 5), `$1281C`, `$1706C`, and the mode-character
+`$25E7C` plus `$25DF6` outside demo state. Despite the
+issue shorthand, this routine is the per-frame marble
+worker, not a text engine; where the text overlay itself
+renders is still open (candidates `$1365C` and the
+`$18A1E`-record path, or a real low `$21B8`). The six `$158AC` sites are `$45`, three `$46`
 variants, `$5D`, and `$10`. Live at attract frame 600, player-0
 status reads 1 (slot live) while the HUD table at `$40098C`
 reads idle zeros.
@@ -876,8 +880,14 @@ reads idle zeros.
 `$158F6` has no other caller. `$158F6(slot)` skips status-0
 slots; counts down type `!`/`"` slots at +`$6C` and type `$`
 slots at +`$56` into `$160D4`; runs status-2 slots through
-`$25FC2`, `$1B9CC`, and `$1281C`; and sends every other live
-slot through `$253BC`, `$182BA`, and `$121B8`.
+`$25FC2`, `$1B9CC`, and `$1281C` and returns (skipping the
+trio below); and sends every other live slot through
+`$253BC`, `$182BA`, and `$121B8`. Both `$1B9CC` and `$1281C`
+are called with the slot alone: the gate derives primary
+from the slot address (same reading as the `$259B4` port),
+but the scroll flag arrives in whatever the caller left in
+the register, so the intended flag value for the status-2
+path is still open.
 
 ### The marble scatter (`FUN_00018cd2`)
 
