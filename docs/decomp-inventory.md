@@ -1117,6 +1117,42 @@ stays for fidelity. Vectors come from the independent
 0x22 paths, fall clamp, both record paths, and the
 full mover pipeline.
 
+### 7u8 sound and death cluster (fourth slice, live-checked)
+
+`src/slots.c` gains the sound trigger (`$158AC`: flag at
+`$4003B8` suppresses, else the id is staged at a caller
+latch and 1 is reported; the ROM hands the id to the
+driver through the `$4C6E` thunk, which polls `$F60001`
+and writes `$FE....`, unobservable in the test image, so
+the latch is the codebase seam idiom and no caller reads
+the return), the death jingle (`$15884`: `$3A` then `$3B`
+unless the level byte holds 2), the queue delete
+(`$18F46`: drop the (bank, id) entry addressed through
+the `$1F0E2` long table from the `$4003BC` `-1`
+terminated queue, zeroing the entry head), the award
+(`$285B0`: accum delta from the `$23CD4` shorts with the
+flag bit in `$40039C`, `$D4` from the `$23CF6` longs, and
+the status bytes), and the slot kill (`$15BD0`: clear the
+mode with a (2, id) unqueue, then award index 3 to every
+live non-mode-2 slot). Vectors come from the independent
+`/tmp/snd_model.py`: on/off staging, both levels, queue
+hit/miss/full, two award indices, and clear plus grant.
+`$121B8` calls `$1B9CC` with an explicit 0 while `$158F6`
+relies on the leftover stack slot, confirming the flag
+is a real parameter with 0/1 values. `$15BD0` compares
+its byte counter against the word count, so counts of
+128 or more hang the ROM; the port iterates the byte
+count and terminates instead. No new trap classes: no
+division in this cluster, and queue bytes stay table
+indices or `-1` by construction. Live boot of the
+rebuilt image runs 600 frames with 0 faults and the
+established signature (trap marker zero,
+`vblank_count` `0x01D3`); the sound region reads zeroed
+because the game never runs in the test image, so full
+behavior proof waits on game integration. Next closable
+piece is `$160F6` (needs only the trigger); `$25FC2`
+still waits on the `$2591A` chain behind `$25BAE`.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
