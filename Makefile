@@ -22,7 +22,9 @@ CFLAGS  = -m68010 -ffreestanding -O2 -Wall -Wextra
 LDFLAGS = -T sys1.ld -nostdlib -nostartfiles
 LDLIBS  = -lgcc
 
-OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o
+OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
+       $(BUILD)/frame.o $(BUILD)/delay.o $(BUILD)/overlap.o \
+       $(BUILD)/extents.o $(BUILD)/interp.o $(BUILD)/slots.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
@@ -44,10 +46,37 @@ $(BIN): $(ELF)
 	python3 tools/checksum.py $@
 
 # Host-side parity tests for portable sources. Needs a host C
-# compiler, which the dev shell provides.
-check: tests/test_rand.c src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $(BUILD)/test_rand tests/test_rand.c src/rand.c
+# compiler, which the dev shell provides. The frame and delay tests
+# set the tick from a helper thread, hence -pthread.
+check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_overlap $(BUILD)/test_extents $(BUILD)/test_interp $(BUILD)/test_slots
 	$(BUILD)/test_rand
+	$(BUILD)/test_frame
+	$(BUILD)/test_delay
+	$(BUILD)/test_overlap
+	$(BUILD)/test_extents
+	$(BUILD)/test_interp
+	$(BUILD)/test_slots
+
+$(BUILD)/test_rand: tests/test_rand.c src/rand.c src/rand.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_rand.c src/rand.c
+
+$(BUILD)/test_frame: tests/test_frame.c src/frame.c src/frame.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -pthread -Isrc -o $@ tests/test_frame.c src/frame.c
+
+$(BUILD)/test_delay: tests/test_delay.c src/delay.c src/delay.h src/frame.c src/frame.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -pthread -Isrc -o $@ tests/test_delay.c src/delay.c src/frame.c
+
+$(BUILD)/test_overlap: tests/test_overlap.c src/overlap.c src/overlap.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_overlap.c src/overlap.c
+
+$(BUILD)/test_extents: tests/test_extents.c src/extents.c src/extents.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_extents.c src/extents.c
+
+$(BUILD)/test_interp: tests/test_interp.c src/interp.c src/interp.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_interp.c src/interp.c
+
+$(BUILD)/test_slots: tests/test_slots.c src/slots.c src/slots.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_slots.c src/slots.c
 
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
