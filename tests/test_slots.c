@@ -148,6 +148,46 @@ static void foe_tables(uint8_t *mem)
         put32(mem, 0x280 + i * 4, aw3[i]);
 }
 
+/* Catch-scan fixture: display longs, published marble point,
+ * level byte, and one live record with a box table. */
+static void snr_base(uint8_t *mem, uint8_t lvl)
+{
+    memset(mem, 0, 0x1000);
+    put32(mem, 0x100, 0x11111111u);
+    put32(mem, 0x104, 0x22222222u);
+    put16(mem, 0x10C, 403);
+    put16(mem, 0x10E, 403);
+    put16(mem, 0x110, 505);
+    mem[0x10] = lvl;
+}
+
+static void snr_marble(uint8_t *mem, uint8_t mode, uint8_t idx)
+{
+    uint8_t *slot = mem + 0x800;
+
+    slot[0x1A] = mode;
+    slot[0x19] = idx;
+    put32(slot, 0, 0x10000u);
+    put32(slot, 4, 0x20000u);
+    put32(slot, 0x0C, 0xAAAu);
+    put32(slot, 0x10, 0xBBBu);
+}
+
+static void snr_rec(uint8_t *mem, unsigned int i, uint8_t live,
+                    uint8_t mode, uint16_t px, uint16_t py,
+                    uint16_t pz, uint32_t box, uint16_t l56)
+{
+    uint32_t r = 0x500u + (uint32_t)i * 0x60u;
+
+    mem[r + 0x18u] = live;
+    mem[r + 0x1Au] = mode;
+    put16(mem, r + 0x0Cu, px);
+    put16(mem, r + 0x10u, py);
+    put16(mem, r + 0x14u, pz);
+    put32(mem, r + 0x58u, box);
+    put16(mem, r + 0x56u, l56);
+}
+
 /* Tilt fixture: zeroed display block with heights 5,
  * sub-tiles 0, and a slot carrying the given velocities. */
 static void tlt_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
@@ -2162,6 +2202,164 @@ int main(void)
             check(mem[0x300] == rows[i].eflag, rows[i].tag);
             check(mem[0x11] == rows[i].elatch, rows[i].tag);
         }
+    }
+
+    {
+        /* Caught-by-enemy scan: levels outside 1, 2, and 5
+         * return 5; a dead table returns 0; a z miss returns
+         * the low z byte. */
+        static uint8_t mem[0x1000];
+        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
+                                0x100, 0x10 };
+        uint8_t *slot = mem + 0x800;
+
+        snr_base(mem, 0);
+        check(sis_caught(slot, &t) == 5, "catch level");
+        snr_base(mem, 1);
+        check(sis_caught(slot, &t) == 0, "catch dead");
+        snr_base(mem, 1);
+        snr_marble(mem, 1, 3);
+        mem[0x304] = 0;
+        mem[0x305] = 0;
+        mem[0x306] = 8;
+        mem[0x307] = 8;
+        snr_rec(mem, 0, 1, 0, 400, 400, 0x1234, 0x300, 7);
+        check(sis_caught(slot, &t) == 52, "catch miss");
+    }
+    {
+        /* Catch on a mode-0 record: the record takes mode 2
+         * and the marble velocity, and the marble parks with
+         * the sequence pointer and mode 5. */
+        static uint8_t mem[0x1000];
+        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
+                                0x100, 0x10 };
+        uint8_t *slot = mem + 0x800;
+
+        snr_base(mem, 1);
+        snr_marble(mem, 1, 3);
+        mem[0x304] = 0;
+        mem[0x305] = 0;
+        mem[0x306] = 8;
+        mem[0x307] = 8;
+        snr_rec(mem, 0, 1, 0, 400, 400, 500, 0x300, 7);
+        check(sis_caught(slot, &t) == 1, "catch hit");
+        check(mem[0x500 + 0x1A] == 2, "catch mode");
+        check(get32(mem, 0x500) == 0x10000u, "catch vx0");
+        check(get32(mem, 0x51C) == 0x10000u, "catch vx1c");
+        check(get32(mem, 0x504) == 0x20000u, "catch vy4");
+        check(get32(mem, 0x520) == 0x20000u, "catch vy20");
+        check(get16(mem, 0x556) == 3, "catch idx");
+        check(get32(slot, 0) == 0u, "catch stopx");
+        check(get32(slot, 4) == 0u, "catch stopy");
+        check(get32(slot, 0x0C) == 0x11111111u, "catch posx");
+        check(get32(slot, 0x10) == 0x22222222u, "catch posy");
+        check(slot[0x1A] == 5, "catch smode");
+        check(slot[0x5F] == 0, "catch s5f");
+        check(slot[0x60] == 2, "catch s60");
+        check(get32(slot, 0x5A) == 0x20FB6u, "catch seq");
+        check(slot[0x56] == 0x32, "catch s56");
+        check(mem[0x21] == 0, "catch quiet");
+    }
+    {
+        /* A mode-1 record already carrying this marble only
+         * copies the velocity and reports the catch. */
+        static uint8_t mem[0x1000];
+        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
+                                0x100, 0x10 };
+        uint8_t *slot = mem + 0x800;
+
+        snr_base(mem, 1);
+        snr_marble(mem, 1, 3);
+        mem[0x304] = 0;
+        mem[0x305] = 0;
+        mem[0x306] = 8;
+        mem[0x307] = 8;
+        snr_rec(mem, 0, 1, 1, 400, 400, 500, 0x300, 3);
+        check(sis_caught(slot, &t) == 1, "catch riding");
+        check(mem[0x500 + 0x1A] == 1, "catch kept");
+        check(get32(slot, 0) == 0x10000u, "catch keptvx");
+        check(slot[0x1A] == 1, "catch keptmode");
+        check(get16(mem, 0x556) == 3, "catch keptidx");
+        check(mem[0x21] == 0, "catch keptquiet");
+    }
+    {
+        /* A mode-1 record carrying another marble captures
+         * this one through the sequence-pointer branch. */
+        static uint8_t mem[0x1000];
+        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
+                                0x100, 0x10 };
+        uint8_t *slot = mem + 0x800;
+
+        snr_base(mem, 1);
+        snr_marble(mem, 1, 3);
+        mem[0x304] = 0;
+        mem[0x305] = 0;
+        mem[0x306] = 8;
+        mem[0x307] = 8;
+        snr_rec(mem, 0, 1, 1, 400, 400, 500, 0x300, 9);
+        check(sis_caught(slot, &t) == 1, "catch steal");
+        check(get32(slot, 0) == 0u, "catch stealvx");
+        check(slot[0x1A] == 5, "catch stealmode");
+        check(get32(slot, 0x5A) == 0x20FB6u, "catch stealseq");
+        check(get16(mem, 0x556) == 3, "catch stealidx");
+        check(mem[0x21] == 0, "catch stealquiet");
+    }
+    {
+        /* A non-sequence marble mode takes the sound branch:
+         * the catch stages 0x39 and plants the other pointer. */
+        static uint8_t mem[0x1000];
+        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
+                                0x100, 0x10 };
+        uint8_t *slot = mem + 0x800;
+
+        snr_base(mem, 1);
+        snr_marble(mem, 4, 3);
+        mem[0x304] = 0;
+        mem[0x305] = 0;
+        mem[0x306] = 8;
+        mem[0x307] = 8;
+        snr_rec(mem, 0, 1, 0, 400, 400, 500, 0x300, 7);
+        check(sis_caught(slot, &t) == 1, "catch sound");
+        check(mem[0x21] == 0x39, "catch staged");
+        check(get32(slot, 0x5A) == 0x20FAAu, "catch altseq");
+        check(slot[0x1A] == 5, "catch sndmode");
+    }
+    {
+        /* A mode-5 marble keeps its state: the record still
+         * takes the velocity, but no pointer or mode moves. */
+        static uint8_t mem[0x1000];
+        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
+                                0x100, 0x10 };
+        uint8_t *slot = mem + 0x800;
+
+        snr_base(mem, 1);
+        snr_marble(mem, 5, 3);
+        mem[0x304] = 0;
+        mem[0x305] = 0;
+        mem[0x306] = 8;
+        mem[0x307] = 8;
+        snr_rec(mem, 0, 1, 0, 400, 400, 500, 0x300, 9);
+        check(sis_caught(slot, &t) == 1, "catch parked");
+        check(slot[0x1A] == 5, "catch staymode");
+        check(get16(mem, 0x556) == 9, "catch stayidx");
+        check(mem[0x21] == 0, "catch stayquiet");
+        check(slot[0x56] == 0, "catch stay56");
+        check(get32(slot, 0) == 0u, "catch stayvx");
+    }
+    {
+        /* A -1 box pointer means the default 8x8 box at -4. */
+        static uint8_t mem[0x1000];
+        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
+                                0x100, 0x10 };
+        uint8_t *slot = mem + 0x800;
+
+        snr_base(mem, 1);
+        snr_marble(mem, 1, 3);
+        snr_rec(mem, 0, 1, 1, 400, 400, 500, 0xFFFFFFFFu, 3);
+        check(sis_caught(slot, &t) == 1, "catch defbox");
+        check(mem[0x500 + 0x1A] == 1, "catch defkept");
+        check(get32(slot, 0) == 0x10000u, "catch defvx");
+        check(slot[0x1A] == 1, "catch defmode");
     }
 
     if (failures != 0) {

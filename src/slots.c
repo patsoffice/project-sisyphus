@@ -1361,6 +1361,114 @@ void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
     }
 }
 
+/* Marble-catch scan: on levels 1, 2, and 5, test the marble
+ * against four stride-0x60 enemy records. A catch copies the
+ * marble velocity into the record and parks the marble with
+ * zeroed velocity. A fully dead table returns 0; the ROM
+ * instead returns whatever the stack holds, which no caller
+ * can use deterministically. */
+int sis_caught(uint8_t *slot, const struct sis_caught *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t rec = t->rec;
+    uint32_t disp = t->disp;
+    int16_t x0;
+    int16_t y0;
+    int16_t x1;
+    int16_t y1;
+    int16_t z0;
+    int16_t z;
+    uint8_t i;
+
+    if (mem[t->lvl] != 1 && mem[t->lvl] != 2 && mem[t->lvl] != 5)
+        return 5;
+    x0 = (int16_t)((int16_t)setup_u16(mem, disp + 12u) - 3);
+    y0 = (int16_t)((int16_t)setup_u16(mem, disp + 14u) - 3);
+    x1 = (int16_t)(x0 + 6);
+    y1 = (int16_t)(y0 + 6);
+    z0 = (int16_t)setup_u16(mem, disp + 16u);
+    z = 0;
+    for (i = 0; i < 4; i++) {
+        uint32_t r = rec + (uint32_t)i * 0x60u;
+
+        if (mem[r + 0x18u] != 0) {
+            int32_t idx = (int32_t)setup_u32(mem, r + 0x58u);
+            int16_t bx;
+            int16_t by;
+            int16_t bw;
+            int16_t bh;
+            int16_t qx;
+            int16_t qy;
+            int16_t qz;
+
+            if (idx == -1) {
+                bx = -4;
+                by = -4;
+                bw = 8;
+                bh = 8;
+            } else {
+                bx = (int16_t)(int8_t)mem[(uint32_t)idx + 4u];
+                by = (int16_t)(int8_t)mem[(uint32_t)idx + 5u];
+                bw = (int16_t)(int8_t)mem[(uint32_t)idx + 6u];
+                bh = (int16_t)(int8_t)mem[(uint32_t)idx + 7u];
+            }
+            qx = (int16_t)((int16_t)setup_u16(mem, r + 0x0Cu) + bx);
+            qy = (int16_t)((int16_t)setup_u16(mem, r + 0x10u) + by);
+            qz = (int16_t)setup_u16(mem, r + 0x14u);
+            z = qz;
+            if (((qx <= x0 && x0 <= (int16_t)(qx + bw)) ||
+                 (qx <= x1 && x1 <= (int16_t)(qx + bw))) &&
+                ((qy <= y0 && y0 <= (int16_t)(qy + bh)) ||
+                 (qy <= y1 && y1 <= (int16_t)(qy + bh))) &&
+                ((qz <= z0 && z0 <= (int16_t)(qz + 0x10)) ||
+                 (qz <= (int16_t)(z0 + 0x0E) &&
+                  (int16_t)(z0 + 0x0E) <= (int16_t)(qz + 0x10)))) {
+                uint8_t rmode = mem[r + 0x1Au];
+                int smode = (int)(int8_t)slot[0x1A];
+                int16_t sidx = (int16_t)(int8_t)slot[0x19];
+
+                if (rmode == 0 || rmode == 3) {
+                    mem[r + 0x1Au] = 2;
+                    sis_seqstep(mem + r, mem);
+                }
+                setup_put32(mem, r, setup_u32(slot, 0));
+                setup_put32(mem, r + 0x1Cu, setup_u32(slot, 0));
+                setup_put32(mem, r + 4u, setup_u32(slot, 4));
+                setup_put32(mem, r + 0x20u, setup_u32(slot, 4));
+                if (((rmode == 1 || rmode == 5 || rmode == 6) &&
+                     sidx != (int16_t)setup_u16(mem, r + 0x56u)) ||
+                    (rmode != 1 && rmode != 6)) {
+                    if (smode != 5 && rmode != 5)
+                        setup_put16(mem, r + 0x56u,
+                                    (uint16_t)sidx);
+                    setup_put32(slot, 0x0C,
+                                setup_u32(mem, disp));
+                    setup_put32(slot, 0x10,
+                                setup_u32(mem, disp + 4u));
+                    setup_put32(slot, 4, 0);
+                    setup_put32(slot, 0, 0);
+                    if (smode == 1) {
+                        slot[0x5F] = 0;
+                        slot[0x60] = 2;
+                        setup_put32(slot, 0x5A, 0x00020FB6u);
+                    } else if (smode != 5) {
+                        sis_sound(mem, t->dis, t->latch, 0x39);
+                        slot[0x5F] = 0;
+                        slot[0x60] = 2;
+                        setup_put32(slot, 0x5A, 0x00020FAAu);
+                    }
+                    if (smode != 5 && smode != 7) {
+                        slot[0x1A] = 5;
+                        slot[0x56] = 0x32;
+                    }
+                }
+                return 1;
+            }
+        }
+    }
+    return (int)(int16_t)(int8_t)z;
+}
+
 void sis_seqstep(uint8_t *slot, const uint8_t *mem)
 {
     int mode = (int)(int8_t)slot[0x1A];

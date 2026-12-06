@@ -324,6 +324,24 @@ struct sis_snatch {
 void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
                 const struct sis_foe *f);
 
+/* Marble-catch tables: sound control bytes, enemy record
+ * table, display-global block, and level byte. */
+struct sis_caught {
+    uint8_t *mem;
+    uint32_t dis;
+    uint32_t latch;
+    uint32_t rec;
+    uint32_t disp;
+    uint32_t lvl;
+};
+
+/* Caught-by-enemy scan: on levels 1, 2, and 5, test the marble
+ * against four stride-0x60 records (FUN_00014e92). A catch
+ * copies the marble velocity into the record and parks the
+ * marble with zeroed velocity; other levels return 5 and a
+ * fully dead table returns 0. */
+int sis_caught(uint8_t *slot, const struct sis_caught *t);
+
 /* Tilt: add slope velocity from the support flags through
  * the order table at t0, keyed by the 0x69F/0x6A1 sub-tiles
  * (FUN_0001706c). The display block carries the flags,

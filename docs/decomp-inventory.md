@@ -1316,6 +1316,29 @@ frames with 0 faults, trap marker zero, and the
 `$14E92` scan, the `$25FC2` chain, the display-builder
 chain behind `$1BAB2`, and the long `$121B8` worker.
 
+### 7u8 catch scan (eleventh slice, live-checked)
+
+`src/slots.c` gains the caught-by-enemy scan (`$14E92`: on
+levels 1, 2, and 5, test the marble against four
+stride-`$60` records with the box pointer or the default
+8x8 box, copying the marble velocity into the record and
+parking the marble on a catch). Other levels return 5. A
+fully dead table returns 0 in the port; the ROM returns
+whatever the stack holds there, which no caller can use
+deterministically, so the port zeroes the accumulator and
+notes it here. The `$39` catch sound stages through the
+same caller-latch seam as the other engine sounds.
+Vectors come from the independent `/tmp/snare_model.py`:
+level guard, dead table, z miss, mode-0 catch with the
+full marble park, mode-1 ride-through, mode-1 steal,
+sound branch, mode-5 keep, and default box. No new trap
+classes: no division, and all reads stay inside the
+record and box tables. Live boot of the rebuilt image
+runs 600 frames with 0 faults, trap marker zero, and the
+`vblank_count` high word `$01D3`. What remains is the
+`$121B8` worker (blocked on this slice and `$25FC2`),
+the display-builder chain, and the `$25FC2` chain.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
