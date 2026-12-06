@@ -5,6 +5,9 @@
 # Regenerate with `python3 tools/roms.py`.
 atari-assets/
 
+# Ghidra projects and other derived analysis data, never commit.
+derived-data/
+
 # Build outputs
 build/
 result
