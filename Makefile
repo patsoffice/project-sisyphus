@@ -140,6 +140,7 @@ MAME_ROMS ?= $(HOME)/ws/mame-runtime/roms
 check-phosphor:
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/boot_600f.rhai --machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/level_vectors.rhai --machine marblemadness $(MAME_ROMS)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/sight_1800f.rhai --machine marblemadness $(MAME_ROMS)
 
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
