@@ -130,6 +130,17 @@ check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp
 	$(BUILD)/dump_c $(MARBLE_ROM) $(ORACLE_DIR)/inputs_1c014.bin $(BUILD)/out_c.bin
 	$(BUILD)/vcmp 73 $(ORACLE_DIR)/skip_1c014.txt $(ORACLE_DIR)/vectors_1c014.bin $(BUILD)/out_c.bin
 
+# Phosphor RHAI checks: drive the real ROM set headless and
+# assert on memory, failing on any nonzero script exit.
+# Needs phosphor-script plus the mame-runtime ROMs; override
+# both when they live elsewhere.
+PHOSPHOR_SCRIPT ?= phosphor-script
+MAME_ROMS ?= $(HOME)/ws/mame-runtime/roms
+
+check-phosphor:
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/boot_600f.rhai --machine marblemadness $(MAME_ROMS)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/level_vectors.rhai --machine marblemadness $(MAME_ROMS)
+
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
 	dd if=/dev/zero of=$(TEST) bs=1024 count=544 status=none
@@ -142,4 +153,4 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all check check-oracle test-image clean
+.PHONY: all check check-oracle check-phosphor test-image clean

@@ -12,10 +12,11 @@
 // ROM set it is given (e.g. the real marble set) because
 // the script runner enforces manifest CRCs on open and has
 // no --bare, no bulk load, and no file read for a poke
-// loop; booting OUR cartridge needs the upstream
-// load_skip_checksums affordance exposed (see the design
-// doc). The stanza itself - open, run, assert, throw - is
-// final and proven.
+// loop; modified sets now pass --no-verify, which landed
+// upstream after the spike. Booting our flat test image
+// still has no script path, so our cartridge coverage
+// waits on the fixture ROM dir. The stanza itself - open,
+// run, assert, throw - is final and proven.
 
 let reset_pc = m.pc(0);
 m.run_frames(600);
