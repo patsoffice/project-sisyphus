@@ -108,10 +108,11 @@ contains `use flake`).
 
 ## Status
 
-Scaffolding only: README, GPLv2 license, and the System 1 cross
-toolchain. No game sources yet. Next: cartridge skeleton (`crt0`,
-linker script, checksum tooling) and a build layout for the decompiled
-sources and level data.
+Cartridge skeleton builds: `crt0`, linker script, checksum
+tooling, and a `main` that pets the watchdog while VBLANK counts
+frames. No game logic yet. Next: boot it in Phosphor, then translate
+the decompiled sources function by function starting with the
+anchored handlers, plus a build layout for level data.
 
 ## License
 
