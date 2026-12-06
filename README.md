@@ -108,11 +108,11 @@ contains `use flake`).
 
 ## Status
 
-Cartridge skeleton builds: `crt0`, linker script, checksum
-tooling, and a `main` that pets the watchdog while VBLANK counts
-frames. No game logic yet. Next: boot it in Phosphor, then translate
-the decompiled sources function by function starting with the
-anchored handlers, plus a build layout for level data.
+Cartridge skeleton boots in Phosphor via flat-poke: real BIOS
+POST passes our checksums, hands off to `$10000`, and VBLANK counts
+frames with the watchdog fed and no traps. No game logic yet. Next:
+translate the decompiled sources function by function starting with
+the anchored handlers, plus a build layout for level data.
 
 ## License
 
