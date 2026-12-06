@@ -50,6 +50,12 @@
               pkgs.cargo
               pkgs.rustc
               (pkgs.python3.withPackages (ps: [ ps.pillow ]))
+              # Node for running marble-love's differential parity
+              # harness as a third-signal oracle (its engines need
+              # node >= 22). npm installs its deps into the ignored
+              # node_modules/ dir inside the submodule; nothing TS
+              # ships in this repo.
+              pkgs.nodejs
               # Disassembler/decompiler for the 68010 analysis work.
               # ROM dumps analyzed with it stay out of the repo (see
               # README.md); only our own clean-room sources get committed.
