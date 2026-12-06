@@ -1234,6 +1234,33 @@ established signature. Next is the `$15460`/`$14E92`
 enemy pair; `$25FC2` and `$1BC88` still wait on the
 `$2591A` chain behind `$25BAE`.
 
+### 7u8 sequence stepper (eighth slice, live-checked)
+
+`src/slots.c` gains the sequence stepper (`$15460`: the
+mode 0/3 direction pick from the movement direction and
+waypoint target, the mode 1/5/6 pointer plants, the mode
+2 chase latch, the mode 4 spin-direction pick, and the
+shared mirror-to-`$58` epilogue with the step flags). It
+is a shared helper, not enemy-only: callers are the
+`$14E92` enemy scan, the `$15670` helper, and seven
+computed calls from the `$15148` dispatch. Vectors come
+from the independent `/tmp/seq_model.py`: all six mode
+0/3 directions plus the moving case, mode 1, all four
+mode 2 outcomes, all four mode 4 spins, and modes 5, 6,
+and the unhandled 7. The model caught two hand slips: a
+tile-versus-sub-tile position scale, and a mode 2
+fixture that missed the catch path. The `$14E92` scan
+itself stays unported: it fans out to eleven unported
+callees (`$2648C`, `$13A98`, `$12896`, `$1CD00`,
+`$17CB8`, `$1BAB2`, `$1CC62`, `$15884`, `$25BAE`,
+`$25C74`, `$15BD0`, plus the ported trigger), so it
+waits with `$25FC2` and `$1BC88` on the `$2591A` chain.
+No new trap classes: arithmetic shifts only, in the
+established pattern. Live boot of the rebuilt image
+runs 600 frames with 0 faults and the established
+signature. What remains closable is the display-builder
+chain behind `$1BAB2` and the long `$121B8` worker.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
