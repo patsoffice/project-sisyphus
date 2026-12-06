@@ -349,15 +349,18 @@ already hold all four.
 `$14C46`, `$15A12`, `$17346`, `$18FFA`, `$259B4`, `$18CD2`,
 `$121B8`, `$1844A`, `$19A40`, and `$12896`. It builds a stack
 record, runs the `$1B12A` extents on it, scans the `$4003BC` list
-with the `$1A80A` test to the first record that is not strictly
+with the `$1A80A` test to the first record that does not sort
 before it, claims a free 14-byte slot in the `$4001DC` region
 (first zero byte before `$40038E`), writes type and index there,
 then splices the list by shifting entries right and storing the new
 position. `$1A80A(a, b)` compares the six `$1B12A` extent shorts: a
-coarse summed-axis reject, then per-axis tests on y, x, and z that
-return 0 only when `a` is strictly before `b` and 1 otherwise, so
-the spawner splices in sorted order for painter's algorithm. Its
-only other caller is `$1A7A8`. Live, three spawner slots read
+summed corner reject first (`a.max <= b.min` yields 0, then
+`b.max <= a.min` yields 1), then per-axis tests on y, x, and z
+that yield 0 on each b-side separation and 1 on each a-side one
+or on full containment, so the spawner splices in sorted order
+for painter's algorithm. The hand-decoded branch order caught one
+transcription with the sum arms swapped; the disjab/disjba host
+vectors now pin them. Its only other caller is `$1A7A8`. Live, three spawner slots read
 populated after 600 attract frames (type 1 at slot 0, `$7F` marks at
 slots 4 and 8) with record 0 at the list head, so the demo spawns
 through exactly this path; the scan itself leaves no stable RAM
