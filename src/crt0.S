@@ -35,7 +35,7 @@ _cart_dir:
     .align 2
     .global _reset
 _reset:
-    move.w #0x2700,%sr         | supervisor, mask all interrupt levels
+    move.w #0x2700,%sr         | supervisor, mask everything during init
     move.l #_stack_top,%a7    | explicit stack, as a program would
     move.b #0,0x880001        | pet the watchdog: any write clears it
 
@@ -60,6 +60,8 @@ zero_bss:
     bra zero_bss
 zero_done:
 
+    move.w #0x2000,%sr         | supervisor, unmask everything: VBLANK
+                               | and later IRQs must fire from here on
     jsr main                   | ELF target: no leading underscore
 
     | main() returned (it never should): park here, dog fed.
