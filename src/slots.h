@@ -15,6 +15,39 @@
 #include "olist.h"
 #include "phys.h"
 
+/* Mover work context: work-RAM slot base and count, the live
+ * count seed, the waypoint table, the rescale table, the
+ * accum flag byte, and the player-slot gate. All addresses
+ * are mem offsets (FUN_00015e24, FUN_00015db6, FUN_000182ba). */
+struct sis_mover {
+    uint8_t *mem;
+    uint32_t wbase;
+    uint16_t nslots;
+    uint8_t cslots;
+    uint32_t eff6;
+    uint32_t eef8;
+    uint32_t flag;
+    int primary;
+};
+
+/* Player-slot chase: scan work RAM for a live same-class
+ * slot, pick the nearest by the weighted gap, update +0x7A,
+ * and fold the mode through 0x21/0x22/0x20 with the s5 slot
+ * write and mode dispatch on a changed mode
+ * (FUN_00015e24). */
+void sis_chase(uint8_t *slot, int flag, const struct sis_mover *t);
+
+/* Match dispatcher: on a position match clear a 0x23 mode to
+ * 0x20, then run the nearest search or the chase
+ * (FUN_00015db6). */
+void sis_match(uint8_t *slot, const struct sis_mover *t);
+
+/* Velocity mover: match, fall clamp or record/offset
+ * steering, then dampen (FUN_000182ba). The +0x24 mode
+ * branch is unreachable through match and stays for
+ * fidelity. */
+void sis_mover(uint8_t *slot, const struct sis_mover *t);
+
 struct sis_slot_bank {
     uint8_t *base;
     unsigned int count;

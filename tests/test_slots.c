@@ -379,6 +379,312 @@ int main(void)
         sis_modeset(slot, mem, 0x100);
         check(get32(slot, 0x6E) == 0x400, "modeset other");
     }
+    {
+        /* Chase: single live slot sets 0x21, the s5 slot,
+         * and +0x7A from the match. Vectors from the
+         * independent model in /tmp/mover_model.py. */
+        static uint8_t mem[0x2000];
+        static uint8_t slot[0x100];
+        struct sis_mover mv;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        memset(&mv, 0, sizeof mv);
+        put32(mem, 0x100 + 0x0C, 0x00180000u);
+        mem[0x100 + 0x18] = 1;
+        mem[0x100 + 0x19] = 7;
+        mem[0x100 + 0x1A] = 0;
+        mem[0x100 + 0x1B] = 5;
+        put32(slot, 0x0C, 0x00100000u);
+        slot[0x1B] = 5;
+        slot[0x1A] = 0x20;
+        put16(slot, 0x6C, 1);
+        mv.mem = mem;
+        mv.wbase = 0x100;
+        mv.nslots = 2;
+        mv.cslots = 2;
+        mv.eff6 = 0x600;
+        sis_chase(slot, 0, &mv);
+        check(slot[0x1A] == 0x21, "chase mode");
+        check(get16(slot, 0x7A) == 7, "chase index");
+        check(get32(slot, 0x68) == 0x000C0000u, "chase scale");
+    }
+    {
+        /* No match falls through to 0x20 with the flag
+         * path (+0x68) and the record advance. */
+        static uint8_t mem[0x2000];
+        static uint8_t slot[0x100];
+        struct sis_mover mv;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        memset(&mv, 0, sizeof mv);
+        put32(slot, 0x0C, 0x00100000u);
+        slot[0x1B] = 6;
+        slot[0x1A] = 0x04;
+        put32(slot, 0x72, 0x500);
+        put32(slot, 0x6E, 0x400);
+        mem[0x402] = 3;
+        mv.mem = mem;
+        mv.wbase = 0x100;
+        mv.nslots = 2;
+        mv.cslots = 2;
+        mv.eff6 = 0x600;
+        sis_chase(slot, 0, &mv);
+        check(slot[0x1A] == 0x20, "chase nomatch mode");
+        check(get32(slot, 0x68) == 0x00070000u, "chase nomatch s5");
+        check(get32(slot, 0x6E) == 0x512u, "chase nomatch rec");
+    }
+    {
+        /* Entry 0x23 with no match keeps the mode; with the
+         * flag set it still writes +0x68. */
+        static uint8_t mem[0x2000];
+        static uint8_t slot[0x100];
+        static uint8_t slot2[0x100];
+        struct sis_mover mv;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        memset(slot2, 0, sizeof slot2);
+        memset(&mv, 0, sizeof mv);
+        slot[0x1A] = 0x23;
+        put32(slot, 0x68, 0x00AA5500u);
+        slot2[0x1A] = 0x23;
+        mv.mem = mem;
+        mv.wbase = 0x100;
+        mv.nslots = 2;
+        mv.cslots = 2;
+        mv.eff6 = 0x600;
+        sis_chase(slot, 0, &mv);
+        check(slot[0x1A] == 0x23, "chase keep mode");
+        check(get32(slot, 0x68) == 0x00AA5500u, "chase keep word");
+        sis_chase(slot2, 1, &mv);
+        check(slot2[0x1A] == 0x23, "chase keep mode2");
+        check(get32(slot2, 0x68) == 0x00070000u, "chase flag word");
+    }
+    {
+        /* Two-player pick: the 2x2 slot wins over the
+         * origin slot; reversed positions pick slot 0. */
+        static uint8_t mem[0x2000];
+        static uint8_t slot[0x100];
+        struct sis_mover mv;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        memset(&mv, 0, sizeof mv);
+        mem[0x100 + 0x18] = 1;
+        mem[0x100 + 0x19] = 4;
+        mem[0x100 + 0x1A] = 0;
+        mem[0x100 + 0x1B] = 5;
+        mem[0x100 + 0x36] = 0;
+        put32(mem, 0x1E2 + 0x0C, 0x00100000u);
+        mem[0x1E2 + 0x18] = 1;
+        mem[0x1E2 + 0x19] = 9;
+        mem[0x1E2 + 0x1A] = 0;
+        mem[0x1E2 + 0x1B] = 5;
+        mem[0x1E2 + 0x36] = 0;
+        slot[0x1B] = 5;
+        slot[0x1A] = 0x20;
+        mv.mem = mem;
+        mv.wbase = 0x100;
+        mv.nslots = 2;
+        mv.cslots = 2;
+        mv.eff6 = 0x600;
+        sis_chase(slot, 0, &mv);
+        check(get16(slot, 0x7A) == 9, "chase pair pick1");
+        check(slot[0x1A] == 0x20, "chase pair mode1");
+        put32(mem, 0x100 + 0x0C, 0x00280000u);
+        sis_chase(slot, 0, &mv);
+        check(get16(slot, 0x7A) == 4, "chase pair pick0");
+    }
+    {
+        /* Match on a position record drops a 0x23 mode to
+         * 0x20 and advances through the flag path. */
+        static uint8_t mem[0x2000];
+        static uint8_t slot[0x100];
+        struct sis_mover mv;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        memset(&mv, 0, sizeof mv);
+        mem[0x400] = 3;
+        mem[0x401] = 3;
+        mem[0x402] = 5;
+        put32(slot, 0x0C, 0x00180000u);
+        put32(slot, 0x10, 0x00180000u);
+        slot[0x1B] = 5;
+        slot[0x1A] = 0x23;
+        put32(slot, 0x6E, 0x400);
+        put32(slot, 0x72, 0x200);
+        mv.mem = mem;
+        mv.wbase = 0x100;
+        mv.nslots = 1;
+        mv.cslots = 1;
+        mv.eff6 = 0x600;
+        sis_match(slot, &mv);
+        check(slot[0x1A] == 0x20, "match mode");
+        check(get32(slot, 0x68) == 0x00070000u, "match scale");
+        check(get32(slot, 0x6E) == 0x21Eu, "match record");
+    }
+    {
+        /* No match with mode 0x23 takes the nearest path
+         * and leaves the mode alone. */
+        static uint8_t mem[0x2000];
+        static uint8_t slot[0x100];
+        static const uint8_t recs[4][6] = {
+            { 3, 3, 0, 0, 0, 0 },
+            { 1, 1, 0, 0, 0, 0 },
+            { 2, 2, 0, 0, 0, 0 },
+            { 0, 5, 0, 0, 0, 0 },
+        };
+        struct sis_mover mv;
+        unsigned int i;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        memset(&mv, 0, sizeof mv);
+        for (i = 0; i < 4; i++)
+            memcpy(mem + 0x200 + i * 6, recs[i], 6);
+        mem[0x200 + 24] = 0xFF;
+        mem[0x400] = 9;
+        mem[0x401] = 9;
+        put32(slot, 0x6E, 0x400);
+        put32(slot, 0x72, 0x200);
+        slot[0x1A] = 0x23;
+        mv.mem = mem;
+        mv.wbase = 0x100;
+        mv.nslots = 0;
+        mv.cslots = 0;
+        mv.eff6 = 0x600;
+        sis_match(slot, &mv);
+        check(slot[0x1A] == 0x23, "match keep mode");
+        check(get32(slot, 0x6E) == 0x206, "match nearest");
+    }
+    {
+        /* Fall clamp: the 0x08 long steps down and pins at
+         * -0x50000 while the quiet tail changes nothing else. */
+        static uint8_t mem[0x2000];
+        static uint8_t slot[0x100];
+        struct sis_mover mv;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        memset(&mv, 0, sizeof mv);
+        mem[0x400] = 0xFF;
+        put32(slot, 0x00, 0x00010000u);
+        put32(slot, 0x08, 0xFFA40000u);
+        slot[0x1B] = 5;
+        slot[0x1A] = 0x20;
+        slot[0x36] = 2;
+        put32(slot, 0x6E, 0x400);
+        put32(slot, 0x68, 0x12345678u);
+        mv.mem = mem;
+        mv.wbase = 0x100;
+        mv.nslots = 2;
+        mv.cslots = 2;
+        mv.eff6 = 0x600;
+        mv.eef8 = 0x500;
+        mv.flag = 0x700;
+        mv.primary = 0;
+        sis_mover(slot, &mv);
+        check(get32(slot, 0x08) == 0xFFFB0000u, "mover clamp");
+        check(slot[0x1A] == 0x20, "mover quiet mode");
+        check(get32(slot, 0x68) == 0x12345678u, "mover keeps word");
+        check(get32(slot, 0x00) == 0x00010000u, "mover keeps vel");
+    }
+    {
+        /* Record-path adjust: entry 0x20 becomes 0x21 on a
+         * close match, then the anchor steers the velocity. */
+        static uint8_t mem[0x2000];
+        static uint8_t slot[0x100];
+        struct sis_mover mv;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        memset(&mv, 0, sizeof mv);
+        put32(mem, 0x600 + 8, 0x410);
+        put32(mem, 0x410 + 0x0C, 0x00030000u);
+        put32(mem, 0x410 + 0x10, 0x00010000u);
+        mem[0x410 + 0x18] = 1;
+        mem[0x410 + 0x19] = 7;
+        mem[0x410 + 0x1A] = 1;
+        mem[0x410 + 0x1B] = 5;
+        put32(mem, 0x100 + 0x0C, 0x00030000u);
+        put32(mem, 0x100 + 0x10, 0x00010000u);
+        mem[0x100 + 0x18] = 1;
+        mem[0x100 + 0x19] = 2;
+        mem[0x100 + 0x1A] = 0;
+        mem[0x100 + 0x1B] = 5;
+        put32(slot, 0x0C, 0x00010000u);
+        put32(slot, 0x10, 0);
+        slot[0x1B] = 5;
+        slot[0x1A] = 0x20;
+        put16(slot, 0x6C, 1);
+        put32(slot, 0x68, 0);
+        put32(slot, 0x7A, 0);
+        mv.mem = mem;
+        mv.wbase = 0x100;
+        mv.nslots = 1;
+        mv.cslots = 1;
+        mv.eff6 = 0x600;
+        mv.eef8 = 0x500;
+        mv.flag = 0x700;
+        mv.primary = 0;
+        sis_mover(slot, &mv);
+        check(slot[0x1A] == 0x21, "mover rec mode");
+        check(get32(slot, 0x68) == 0x00010000u, "mover rec scale");
+        check(get16(slot, 0x7A) == 2, "mover rec index");
+        check(get32(slot, 0x00) == 0x6BCu, "mover rec vx");
+        check(get32(slot, 0x04) == 0x35Eu, "mover rec vy");
+    }
+    {
+        /* Far record: 0x22 chase, waypoint-driven record
+         * advance, u3 below 0x40. */
+        static uint8_t mem[0x2000];
+        static uint8_t slot[0x100];
+        static const uint8_t recs[4][6] = {
+            { 3, 3, 0, 0, 0, 0 },
+            { 1, 1, 0, 0, 0, 0 },
+            { 2, 2, 0, 0, 0, 0 },
+            { 0, 5, 0, 0, 0, 0 },
+        };
+        struct sis_mover mv;
+        unsigned int i;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        memset(&mv, 0, sizeof mv);
+        put32(mem, 0x100 + 0x10, 0x00280000u);
+        mem[0x100 + 0x18] = 1;
+        mem[0x100 + 0x19] = 4;
+        mem[0x100 + 0x1A] = 0;
+        mem[0x100 + 0x1B] = 5;
+        for (i = 0; i < 4; i++)
+            memcpy(mem + 0x200 + i * 6, recs[i], 6);
+        put32(slot, 0x7A, 0);
+        put32(slot, 0x72, 0x200);
+        put32(slot, 0x6E, 0x400);
+        mem[0x402] = 0;
+        mem[0x403] = 6;
+        mem[0x404] = 12;
+        mem[0x405] = 18;
+        slot[0x1B] = 5;
+        slot[0x1A] = 0x20;
+        put16(slot, 0x6C, 1);
+        mv.mem = mem;
+        mv.wbase = 0x100;
+        mv.nslots = 1;
+        mv.cslots = 1;
+        mv.eff6 = 0x600;
+        mv.eef8 = 0x500;
+        mv.flag = 0x700;
+        mv.primary = 0;
+        sis_chase(slot, 0, &mv);
+        check(slot[0x1A] == 0x22, "chase far mode");
+        check(get32(slot, 0x68) == 0x00080000u, "chase far scale");
+        check(get32(slot, 0x6E) == 0x224, "chase far record");
+        check(get16(slot, 0x7A) == 4, "chase far index");
+    }
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
