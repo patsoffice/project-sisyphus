@@ -547,3 +547,172 @@ void sis_killslot(uint8_t *slot, uint8_t *mem, const struct sis_kill *k)
         }
     }
 }
+
+static int support_marble_class(int c)
+{
+    return c == 0 || c == 0x12 || c == 0x20 || c == 0x10 ||
+           c == 0x17 || c == 0x18 || c == 0x3B || c == 0x32 ||
+           c == 0x33 || c == 0x34 || c == 0x35 || c == 0x36 ||
+           c == 0x37 || c == 0x2D || c == 0x2E || c == 0x38 ||
+           c == 0x39 || c == 0x3A || c == 0x2F || c == 0x30 ||
+           c == 0x31;
+}
+
+void sis_support(uint8_t *slot, const struct sis_support *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t disp = t->disp;
+    int16_t g9a = (int16_t)setup_u16(mem, disp + 0x30u);
+    int16_t g9c = (int16_t)setup_u16(mem, disp + 0x32u);
+    int16_t g96 = (int16_t)setup_u16(mem, disp + 0x2Cu);
+    int16_t g98 = (int16_t)setup_u16(mem, disp + 0x2Eu);
+    int16_t g9e = (int16_t)setup_u16(mem, disp + 0x34u);
+    int16_t ga0 = (int16_t)setup_u16(mem, disp + 0x36u);
+    int16_t h74 = (int16_t)setup_u16(mem, disp + 0x0Au);
+    int16_t h76 = (int16_t)setup_u16(mem, disp + 0x0Cu);
+    int16_t h78 = (int16_t)setup_u16(mem, disp + 0x0Eu);
+    int16_t h7a = (int16_t)setup_u16(mem, disp + 0x10u);
+    int16_t h7c = (int16_t)setup_u16(mem, disp + 0x12u);
+    int16_t h7e = (int16_t)setup_u16(mem, disp + 0x14u);
+    int16_t h80 = (int16_t)setup_u16(mem, disp + 0x16u);
+    int16_t h82 = (int16_t)setup_u16(mem, disp + 0x18u);
+    int b6a = (int)mem[disp];
+    int c = (int)(int8_t)slot[0x58];
+    int16_t s2 = (int16_t)(g9a - g96);
+    int16_t s3 = (int16_t)(g9c - g98);
+    int u5 = 0;
+
+    if (mem[disp + 0x02u] != 0 && mem[disp + 0x02u] < 3 &&
+        g9e < 4 && s2 != 1 && h74 < 4 && -1 < h74)
+        u5 |= 1;
+    if (mem[disp + 0x04u] != 0 && mem[disp + 0x04u] < 3 &&
+        4 < ga0 && s3 != -1 && h76 < 4 && -1 < h76)
+        u5 |= 2;
+    if (mem[disp + 0x06u] != 0 && mem[disp + 0x06u] < 3 &&
+        4 < g9e && s2 != -1 && h78 < 4 && -1 < h78)
+        u5 |= 4;
+    if (mem[disp + 0x08u] != 0 && mem[disp + 0x08u] < 3 &&
+        ga0 < 4 && s3 != 1 && h7a < 4 && -1 < h7a)
+        u5 |= 8;
+    if ((b6a & 1) != 0 && g9e < 4 && 4 < ga0 && s2 == -1 &&
+        s3 == 1 && h7c < 4)
+        u5 |= 0x10;
+    if ((b6a & 2) != 0 && 4 < g9e && 4 < ga0 && s2 == 1 &&
+        s3 == 1 && h7e < 4)
+        u5 |= 0x20;
+    if ((b6a & 4) != 0 && 4 < g9e && ga0 < 4 && s2 == 1 &&
+        s3 == -1 && h80 < 4)
+        u5 |= 0x40;
+    if ((b6a & 8) != 0 && g9e < 4 && ga0 < 4 && s2 == -1 &&
+        s3 == -1 && h82 < 4)
+        u5 |= 0x80;
+    if (u5 == 0 || !support_marble_class(c)) {
+        if (u5 == 0 && (int)(int8_t)slot[0x36] != 2) {
+            slot[0x36] = 0;
+            setup_put32(slot, 8, 0);
+            if (0x60000 < (int32_t)setup_u32(slot, 0x14) - t->ground) {
+                slot[0x36] = 2;
+                setup_put16(slot, 0x2E, (uint16_t)g96);
+                setup_put16(slot, 0x30, (uint16_t)g98);
+                setup_put32(slot, 8, 0xFFFFA000u);
+                if (c != 0x12 && c != 0x20)
+                    sis_sound(mem, t->dis, t->latch, 0x45);
+            }
+        }
+    } else {
+        if ((int)(int8_t)slot[0x36] == 0)
+            slot[0x37] = 0;
+        if ((int)(int8_t)slot[0x37] != u5 &&
+            (int)(int8_t)slot[0x36] != 2) {
+            slot[0x36] = 1;
+            setup_put16(slot, 0x2E, (uint16_t)g96);
+            setup_put16(slot, 0x30, (uint16_t)g98);
+            slot[0x37] = (uint8_t)u5;
+            setup_put32(slot, 8, 0xFFFFA000u);
+        }
+    }
+    if ((int)(int8_t)slot[0x36] == 1) {
+        int16_t d2 = (int16_t)(g96 - (int16_t)setup_u16(slot, 0x2E));
+        int16_t d3 = (int16_t)(g98 - (int16_t)setup_u16(slot, 0x30));
+        int16_t best = -1;
+        int16_t besth = 0;
+        int b;
+
+        if (d2 < 0)
+            d2 = (int16_t)(-(int32_t)d2);
+        if (d3 < 0)
+            d3 = (int16_t)(-(int32_t)d3);
+        if (d2 < 2 && d3 < 2) {
+            for (b = 0; b != 8; b++) {
+                int u = (1 << b) & (int)(int8_t)slot[0x37];
+                int16_t h = 0;
+                int s4 = 5;
+                int s6 = 5;
+
+                if (u == 1) {
+                    h = h74;
+                    if (d2 == 0)
+                        s4 = (int)g9e;
+                } else if (u == 2) {
+                    h = h76;
+                    if (d3 == 0)
+                        s4 = 7 - (int)ga0;
+                } else if (u == 4) {
+                    h = h78;
+                    if (d2 == 0)
+                        s4 = 7 - (int)g9e;
+                } else if (u == 8) {
+                    h = h7a;
+                    if (d3 == 0)
+                        s4 = (int)ga0;
+                } else if (u == 0x10) {
+                    h = h7c;
+                    if (d2 != -1 && d3 != 1) {
+                        s4 = (int)g9e;
+                        s6 = 7 - (int)ga0;
+                    }
+                } else if (u == 0x20) {
+                    h = h7e;
+                    if (d2 != 1 && d3 != 1) {
+                        s4 = 7 - (int)g9e;
+                        s6 = 7 - (int)ga0;
+                    }
+                } else if (u == 0x40) {
+                    h = h80;
+                    if (d2 != 1 && d3 != -1) {
+                        s4 = 7 - (int)g9e;
+                        s6 = (int)ga0;
+                    }
+                } else if (u == 0x80) {
+                    h = h82;
+                    if (d2 != -1 && d3 != -1) {
+                        s4 = (int)g9e;
+                        s6 = (int)ga0;
+                    }
+                }
+                if (s4 < 5 || s6 < 5) {
+                    int cv;
+
+                    if ((s6 < s4 && s4 < 5) || 4 < s6)
+                        cv = (int)(int8_t)mem[t->t0 + (uint32_t)s4];
+                    else
+                        cv = (int)(int8_t)mem[t->t0 + (uint32_t)s6];
+                    if (best == -1 || cv < best) {
+                        besth = h;
+                        best = (int16_t)cv;
+                    }
+                }
+            }
+        }
+        if (best == -1) {
+            slot[0x36] = 2;
+            setup_put32(slot, 8, 0xFFFFA000u);
+            if (c != 0x12 && c != 0x20)
+                sis_sound(mem, t->dis, t->latch, 0x45);
+        } else if (0 < (int)besth - (int)best) {
+            setup_put32(slot, 0x14,
+                        (uint32_t)((int32_t)(besth - best) * 0x10000 +
+                                   (int32_t)setup_u32(slot, 0x14)));
+        }
+    }
+}

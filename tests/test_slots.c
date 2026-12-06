@@ -44,6 +44,37 @@ static uint16_t get16(const uint8_t *p, uint32_t off)
     return (uint16_t)((uint16_t)((uint16_t)p[off] << 8) | p[off + 1]);
 }
 
+/* Support-scan fixture: zeroed display block with heights 3,
+ * positions 100/200, sub-tiles 7, a zeroed marble-class slot
+ * at height 0x100000, and the live order-table bytes. */
+static void sup_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
+                     uint32_t t0)
+{
+    static const uint8_t order[8] = { 0, 0, 1, 2, 4, 0, 0x60, 0 };
+    unsigned int i;
+
+    memset(mem + disp, 0, 0x40);
+    put16(mem, disp + 0x0A, 3);
+    put16(mem, disp + 0x0C, 3);
+    put16(mem, disp + 0x0E, 3);
+    put16(mem, disp + 0x10, 3);
+    put16(mem, disp + 0x12, 3);
+    put16(mem, disp + 0x14, 3);
+    put16(mem, disp + 0x16, 3);
+    put16(mem, disp + 0x18, 3);
+    put16(mem, disp + 0x2C, 100);
+    put16(mem, disp + 0x2E, 200);
+    put16(mem, disp + 0x30, 100);
+    put16(mem, disp + 0x32, 200);
+    put16(mem, disp + 0x34, 7);
+    put16(mem, disp + 0x36, 7);
+    memset(slot, 0, 0x100);
+    slot[0x58] = 0x12;
+    put32(slot, 0x14, 0x100000u);
+    for (i = 0; i < 8; i++)
+        mem[t0 + i] = order[i];
+}
+
 static void check_bank(const char *label, const uint8_t *base,
                        unsigned int count, unsigned int stride, int marble)
 {
@@ -825,6 +856,237 @@ int main(void)
         sis_killslot(mem + 0x400, mem, &k);
         check(get32(mem, 0x400 + 2 * 0xE2 + 0xBC) == 0,
               "killslot empty");
+    }
+    {
+        /* Each support bit through anchor and ride. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        static const struct {
+            const char *tag;
+            uint8_t foff;
+            uint8_t fval;
+            uint16_t g9e;
+            uint16_t ga0;
+            int16_t d69a;
+            int16_t d69c;
+            uint8_t mask;
+            uint32_t h14;
+        } bits[8] = {
+            { "sup b0", 0x02, 1, 2, 0, 0, 0, 0x01, 0x120000u },
+            { "sup b1", 0x04, 1, 0, 5, 0, 0, 0x02, 0x120000u },
+            { "sup b2", 0x06, 1, 5, 0, 0, 0, 0x04, 0x120000u },
+            { "sup b3", 0x08, 1, 0, 2, 0, 0, 0x08, 0x120000u },
+            { "sup b4", 0x00, 1, 2, 5, -1, 1, 0x10, 0x120000u },
+            { "sup b5", 0x00, 2, 5, 6, 1, 1, 0x20, 0x120000u },
+            { "sup b6", 0x00, 4, 5, 2, 1, -1, 0x40, 0x120000u },
+            { "sup b7", 0x00, 8, 2, 3, -1, -1, 0x80, 0x110000u },
+        };
+        struct sis_support sp;
+        unsigned int i;
+
+        for (i = 0; i < 8; i++) {
+            sup_base(mem, 0x100, slot, 0x300);
+            mem[0x100 + bits[i].foff] = bits[i].fval;
+            put16(mem, 0x100 + 0x34, bits[i].g9e);
+            put16(mem, 0x100 + 0x36, bits[i].ga0);
+            put16(mem, 0x100 + 0x30,
+                  (uint16_t)(100 + bits[i].d69a));
+            put16(mem, 0x100 + 0x32,
+                  (uint16_t)(200 + bits[i].d69c));
+            sp.mem = mem;
+            sp.disp = 0x100;
+            sp.dis = 0x10;
+            sp.latch = 0x11;
+            sp.t0 = 0x300;
+            sp.ground = 0x100000;
+            sis_support(slot, &sp);
+            check(slot[0x37] == bits[i].mask, bits[i].tag);
+            check(slot[0x36] == 1, bits[i].tag);
+            check(get32(slot, 0x08) == 0xFFFFA000u, bits[i].tag);
+            check(get32(slot, 0x14) == bits[i].h14, bits[i].tag);
+        }
+    }
+    {
+        /* Bits 0 and 1 together pick the lower ride cost. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        struct sis_support sp;
+
+        sup_base(mem, 0x100, slot, 0x300);
+        mem[0x102] = 1;
+        mem[0x104] = 1;
+        put16(mem, 0x134, 2);
+        put16(mem, 0x136, 5);
+        put16(mem, 0x10A, 3);
+        put16(mem, 0x10C, 2);
+        sp.mem = mem;
+        sp.disp = 0x100;
+        sp.dis = 0x10;
+        sp.latch = 0x11;
+        sp.t0 = 0x300;
+        sp.ground = 0x100000;
+        sis_support(slot, &sp);
+        check(slot[0x37] == 3, "sup b01 mask");
+        check(slot[0x36] == 1, "sup b01 state");
+        check(get32(slot, 0x14) == 0x120000u, "sup b01 ride");
+    }
+    {
+        /* Class 0x00 takes the marble branch. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        struct sis_support sp;
+
+        sup_base(mem, 0x100, slot, 0x300);
+        mem[0x102] = 1;
+        put16(mem, 0x134, 2);
+        put16(mem, 0x136, 0);
+        slot[0x58] = 0;
+        sp.mem = mem;
+        sp.disp = 0x100;
+        sp.dis = 0x10;
+        sp.latch = 0x11;
+        sp.t0 = 0x300;
+        sp.ground = 0x100000;
+        sis_support(slot, &sp);
+        check(slot[0x37] == 1, "sup cls0 mask");
+        check(slot[0x36] == 1, "sup cls0 state");
+    }
+    {
+        /* A non-marble class with support is a no-op. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        struct sis_support sp;
+
+        sup_base(mem, 0x100, slot, 0x300);
+        mem[0x102] = 1;
+        put16(mem, 0x134, 2);
+        put16(mem, 0x136, 0);
+        slot[0x58] = 0x41;
+        slot[0x37] = 0xFF;
+        sp.mem = mem;
+        sp.disp = 0x100;
+        sp.dis = 0x10;
+        sp.latch = 0x11;
+        sp.t0 = 0x300;
+        sp.ground = 0x100000;
+        sis_support(slot, &sp);
+        check(slot[0x37] == 0xFF, "sup nmar mask");
+        check(slot[0x36] == 0, "sup nmar state");
+    }
+    {
+        /* Empty sky with a tall fall lifts to 2 with sound. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        struct sis_support sp;
+
+        sup_base(mem, 0x100, slot, 0x300);
+        slot[0x58] = 0x41;
+        put32(slot, 0x14, 0x170000u);
+        put32(slot, 0x08, 0xDEAD0000u);
+        sp.mem = mem;
+        sp.disp = 0x100;
+        sp.dis = 0x10;
+        sp.latch = 0x11;
+        sp.t0 = 0x300;
+        sp.ground = 0x100000;
+        sis_support(slot, &sp);
+        check(slot[0x36] == 2, "sup fall state");
+        check(get32(slot, 0x08) == 0xFFFFA000u, "sup fall addr");
+        check(get16(slot, 0x2E) == 100, "sup fall anchor x");
+        check(get16(slot, 0x30) == 200, "sup fall anchor y");
+        check(mem[0x11] == 0x45, "sup fall sound");
+    }
+    {
+        /* A short fall stays grounded with no sound. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        struct sis_support sp;
+
+        sup_base(mem, 0x100, slot, 0x300);
+        slot[0x58] = 0x41;
+        put32(slot, 0x14, 0x110000u);
+        put32(slot, 0x08, 0xDEAD0000u);
+        sp.mem = mem;
+        sp.disp = 0x100;
+        sp.dis = 0x10;
+        sp.latch = 0x11;
+        sp.t0 = 0x300;
+        sp.ground = 0x100000;
+        sis_support(slot, &sp);
+        check(slot[0x36] == 0, "sup short state");
+        check(get32(slot, 0x08) == 0, "sup short addr");
+        check(mem[0x11] == 0, "sup short quiet");
+    }
+    {
+        /* State 2 under empty sky is untouched. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        struct sis_support sp;
+
+        sup_base(mem, 0x100, slot, 0x300);
+        slot[0x58] = 0x41;
+        slot[0x36] = 2;
+        put32(slot, 0x08, 0x12340000u);
+        put32(slot, 0x14, 0x170000u);
+        sp.mem = mem;
+        sp.disp = 0x100;
+        sp.dis = 0x10;
+        sp.latch = 0x11;
+        sp.t0 = 0x300;
+        sp.ground = 0x100000;
+        sis_support(slot, &sp);
+        check(slot[0x36] == 2, "sup st2 state");
+        check(get32(slot, 0x08) == 0x12340000u, "sup st2 addr");
+        check(mem[0x11] == 0, "sup st2 quiet");
+    }
+    {
+        /* Anchored near support rides without re-anchoring. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        struct sis_support sp;
+
+        sup_base(mem, 0x100, slot, 0x300);
+        mem[0x102] = 1;
+        put16(mem, 0x134, 2);
+        put16(mem, 0x136, 0);
+        slot[0x36] = 1;
+        slot[0x37] = 1;
+        put16(slot, 0x2E, 100);
+        put16(slot, 0x30, 200);
+        put32(slot, 0x08, 0x12345678u);
+        sp.mem = mem;
+        sp.disp = 0x100;
+        sp.dis = 0x10;
+        sp.latch = 0x11;
+        sp.t0 = 0x300;
+        sp.ground = 0x100000;
+        sis_support(slot, &sp);
+        check(get32(slot, 0x14) == 0x120000u, "sup near ride");
+        check(get32(slot, 0x08) == 0x12345678u, "sup near kept");
+    }
+    {
+        /* An anchor two or more off skips the ride. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        struct sis_support sp;
+
+        sup_base(mem, 0x100, slot, 0x300);
+        mem[0x102] = 1;
+        put16(mem, 0x134, 2);
+        put16(mem, 0x136, 0);
+        slot[0x36] = 1;
+        slot[0x37] = 1;
+        put16(slot, 0x2E, 100);
+        put16(slot, 0x30, 195);
+        put32(slot, 0x14, 0x100000u);
+        sp.mem = mem;
+        sp.disp = 0x100;
+        sp.dis = 0x10;
+        sp.latch = 0x11;
+        sp.t0 = 0x300;
+        sp.ground = 0x100000;
+        sis_support(slot, &sp);
+        check(get32(slot, 0x14) == 0x100000u, "sup far kept");
     }
 
     if (failures != 0) {

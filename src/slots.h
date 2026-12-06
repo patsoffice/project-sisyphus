@@ -153,6 +153,25 @@ struct sis_kill {
 void sis_killslot(uint8_t *slot, uint8_t *mem,
                   const struct sis_kill *k);
 
+/* Support-scan context: display-global block base, sound
+ * disable and latch, order table, and the 1CC62(0) height
+ * (FUN_000160f6). The block holds the support flags, tile
+ * positions, and heights at 0x66A-relative offsets. */
+struct sis_support {
+    uint8_t *mem;
+    uint32_t disp;
+    uint32_t dis;
+    uint32_t latch;
+    uint32_t t0;
+    int32_t ground;
+};
+
+/* Support scan: build the 8-bit support mask from the
+ * display globals, settle or lift the +0x36 state, and ride
+ * the mask toward the support height, falling back to 2
+ * (FUN_000160f6). */
+void sis_support(uint8_t *slot, const struct sis_support *t);
+
 /* Level-entry slot setup (FUN_000259b4): for every live slot,
  * derive the position from the level table, publish, ground,
  * clear the work fields, rebuild the windrose, scroll, orient,
