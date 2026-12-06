@@ -110,9 +110,11 @@ contains `use flake`).
 
 Cartridge skeleton boots in Phosphor via flat-poke: real BIOS
 POST passes our checksums, hands off to `$10000`, and VBLANK counts
-frames with the watchdog fed and no traps. No game logic yet. Next:
-translate the decompiled sources function by function starting with
-the anchored handlers, plus a build layout for level data.
+frames with the watchdog fed and no traps. Boot path is now three
+MCP calls (`open`, `load_image`, `run_frames`). First ported module
+is the bounded PRNG (`src/rand.c`, `make check` runs the host
+parity test, `last_rand` shows it live). Next: the remaining leaf
+helpers, then the display pipeline once the table formats decode.
 
 ## License
 
