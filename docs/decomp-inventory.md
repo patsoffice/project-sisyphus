@@ -838,6 +838,97 @@ level-select letters, the `$1EFF6` slot records, and the
   head, `$20000` fill, `$400474` = `$02BEE2`, `$400970` = 0,
   `$4003EA`/`$4003EE` = 0.
 
+### The slot update (`FUN_000121b8`, six sound sites, HUD spawn)
+
+Per-slot physics and state, called directly from `$158F6` and
+from four computed `$253EC` switch sites (cases 0, 1, 5, 6).
+It snapshots velocity to `$400684`/`$400688`/`$40068C`, syncs
+through `$1BAB2`, and reads ground with `$1CC62(0)`. Inside
+`$100001` of ground it integrates position by velocity,
+re-syncs, runs `$1C676`, and takes the `$12886` anti-tunnel path
+when the averaged crossing test trips. It clears the `$400666`
+and `$400668` collision flags around `$29CCE`, skips the rest
+when slot+`$16` is `$0A` or slot+`$1A` is 4, and otherwise runs
+`$1BC88` plus, for the two player slots only, `$14E92`,
+`$175C8`, `$1881C`, `$1924E`, `$19D94`, and `$1365C` (mode
+`$0B` returns before `$1365C`). A second `$1CC62(0)` query feeds
+`$160F6`; a fall past `$80000` with mode 0 and downward velocity
+latches slot+`$36` to 2, stores the tile indices, forces
+velocity to -$6000, and fires `$158AC($45)`. The latched path
+either destroys (off the fall: `$15884`, `$158AC($46)`,
+`$25BAE(4)`) or lands (snap to ground, `$25C74`,
+`$158AC($46)` plus `$158AC($5D)`, with `$158AC($10)` on the
+level-3 flavor gate). Landing on a scored tile spawns HUD text
+through the `$40098C` records plus `$18A1E` and
+`$18E6C($2A)`, masked per player by the `$4003BA` bits for
+slot+`$1B` values 1, 2, and 3, then arms `$285B0`. The tail runs
+`$1B9CC(slot,0)`, `$1C014` (except modes 1 and 5), `$1281C`,
+`$1706C`, and the mode-character `$25E7C` plus `$25DF6` outside
+demo state. The six `$158AC` sites are `$45`, three `$46`
+variants, `$5D`, and `$10`. Live at attract frame 600, player-0
+status reads 1 (slot live) while the HUD table at `$40098C`
+reads idle zeros.
+
+### The slot dispatcher (`FUN_000158f6`) and its walker (`FUN_000158cc`)
+
+`$158CC` walks exactly the 2-entry marble table at `$4009A4`
+(stride `$7C`, matching the slots note) through `$158F6`, and
+`$158F6` has no other caller. `$158F6(slot)` skips status-0
+slots; counts down type `!`/`"` slots at +`$6C` and type `$`
+slots at +`$56` into `$160D4`; runs status-2 slots through
+`$25FC2`, `$1B9CC`, and `$1281C`; and sends every other live
+slot through `$253BC`, `$182BA`, and `$121B8`.
+
+### The marble scatter (`FUN_00018cd2`)
+
+`$18CD2(n, flavor)` fills `n` records at `$400A9C` (stride 10
+bytes) with PRNG-scattered spawns: x from `$13A98($100)` scaled
+by `$10` off `$24`, y from `$13A98($80)` off `$30`, two more
+from `$13A98($60)` off -$30 with sign-side `$10` nudges, and the
+direction word from the flavor (negative picks
+`$13A98(8)` for -1 or `$13A98(2)` otherwise, else the flavor
+itself) shifted left 11. Each record spawns through
+`$18E6C($2C, i)`, and the count lands in `$4003E2`. A -1 flavor
+first rebuilds through `$26CFA`. Direct callers are `$11B18`,
+`$18A88`, and `$11452`. Live at attract frame 600, `$4003E2`
+reads 0: no scatter runs in this window.
+
+### The mode switch (`FUN_000253ec`, four computed `$121B8` sites)
+
+Per-slot mode machine on slot+`$1A` (0 through `$0B`), with a
+pre-step for modes outside {2, 4, `$0A`, `$0B`, 7} that advances
+the mode by slot+`$69` (clamping below -$16 to `$EA` and at or
+above 3 to 2) and counts odd-mode `$1C` past `(` into `$FF`
+with slot+`$36` cleared. Cases: 0 runs `$253BC`, `$17F66`,
+`$121B8`, or arms mode 8 through the `$216AA` stream with
+`$158AC($53)`; 1 and 5 add `$25FC2` and countdowns around the
+same trio; 2 runs `$25FC2`, `$1B9CC(1)`, `$1281C`; 3 runs
+`$1B9CC(1)`, `$1C014`, `$1281C` with timed `$285B0` or
+`$158AC($45)` exits; 4 aims through `$13ADE`/`$17CB8`; 6 runs
+`$121B8` (plus `$1815A` in state 1) down to zero velocity; 7
+runs `$253BC` only; 8 counts down through `$1B9CC(1)`,
+`$1C014`, `$1281C`; 9 runs `$176D2`, `$25FC2`, `$1B9CC(1)`,
+`$1281C`; `$0A` files a `$1F016`-indexed record with `$1D752`
+or `$1D798` by its +`$1F` byte, plays the `$1EF5A` jingle and
+`$158AC($3C)`, and drops to mode 4; `$0B` destroys through
+`$13ADE` and `$25BAE(4)`. The four `COMPUTED_CALL` xrefs into
+`$121B8` from cases 0, 1, 5, and 6 are the switch dispatch this
+issue names. `$1960E` beside it is only a PRNG stagger (two or
+three `$13A98` draws into slot+`$26`, then `$19692`), with a
+single caller in `$194BA`.
+
+### Gap-record consumers without direct xrefs (GUI-pass head start)
+
+`$1D8A8` carries no DATA xrefs: it is reached by computed
+address math, so the GUI pass still owns drawing its fields.
+Consumers found statically: `$253EC` case `$0A` files the gap
+templates `$1D752`/`$1D798` into `$1F016` records, and `$1D752`
+holds upload-style 12-byte records (kind 0, sub `$0C`,
+sources `$21FE6` and `$20C14`); the `$1D362` level-select
+letters feed `$28EB2`; the `$22E16`-`$22E82` continue strings
+were mapped under the loader note above. Live backing: the same
+`marblemadness` session at frame 600, 0 faults, PC `$25FC`.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
