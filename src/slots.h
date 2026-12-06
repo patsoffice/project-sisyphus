@@ -217,6 +217,113 @@ void sis_bounce(uint8_t *slot, const struct sis_bounce *t);
  * waypoint bytes are read through mem (FUN_00015460). */
 void sis_seqstep(uint8_t *slot, const uint8_t *mem);
 
+/* Enemy movement, in plain terms: these functions choose an
+ * enemy facing direction, test whether the next cell is free,
+ * and select the matching animation. A move is probed while the
+ * stored position stays put; the accepted step is kept as
+ * velocity. ROM names stay in parentheses for traceability. */
+
+/* Animation choice: write the enemy animation pointer at +0x1C
+ * from the enemy subtype at +0x25 and the sign of the current
+ * velocity (FUN_0001953e). Subtype 7 uses one fixed animation;
+ * subtypes 8 and 9 choose by movement direction; other subtypes
+ * keep the existing pointer. */
+void sis_seqpick(uint8_t *slot);
+
+/* Close-enemy test: tell whether another live enemy record is
+ * near a map point. This scans nine fixed-size records, skips
+ * empty records, caught mode 2 records, and the caller itself,
+ * then reports true when another record is within 12 units on
+ * both axes (FUN_000193d8). */
+int sis_foe_overlap(const uint8_t *slot, const uint8_t *mem, uint32_t rec,
+                    int16_t x, int16_t y);
+
+/* Solid-map test: tell whether a map point is inside a wall. The
+ * point selects one bit from a 16 by 16 collision grid; points
+ * outside that grid count as solid (FUN_00019460). */
+int sis_bitmap(const uint8_t *mem, uint32_t t0, int16_t x, int16_t y);
+
+/* Blocked test: true when the enemy would overlap another record
+ * or enter a solid map cell (FUN_0001937c). */
+int sis_collide(const uint8_t *slot, const uint8_t *mem, uint32_t rec,
+                uint32_t t0);
+
+/* One enemy step: add the table displacement for facing index
+ * +0x26 to the position, and store that same displacement as
+ * velocity. Subtype 7 moves in quarter steps (FUN_00019976).
+ * Callers keep the facing index in the range 0..15. */
+void sis_stepvel(uint8_t *slot, const uint8_t *mem, uint32_t t1,
+                 uint32_t t2);
+
+/* Shared enemy-movement tables: RAM, RNG seed cell, slot table
+ * base and count, enemy record table, collision bitmap, and step
+ * tables. */
+struct sis_foe {
+    uint8_t *mem;
+    uint32_t rng;
+    uint32_t base;
+    uint32_t cnt;
+    uint32_t rec;
+    uint32_t t0;
+    uint32_t t1;
+    uint32_t t2;
+};
+
+/* Placement search, twelve tries: probe the faced step; when the
+ * cell is blocked, return to the start, turn the facing index,
+ * and try again. The stored position is restored after probing.
+ * After twelve misses, set facing to 0x10 and stop the enemy
+ * (FUN_00019692). */
+void sis_retry12(uint8_t *slot, const struct sis_foe *t);
+
+/* Placement search, nine tries: the same idea with a smaller
+ * budget. When the facing index wraps back to its starting
+ * value, skip retesting that direction (FUN_000198bc). */
+void sis_retry9(uint8_t *slot, const struct sis_foe *t);
+
+/* Wander: for mode 0 enemies, pick a nearby facing direction at
+ * random. Subtype 7 uses a narrow random turn; other subtypes use
+ * one of two facing pairs depending on whether the enemy is
+ * stopped. A subtype 9 enemy can roll a full stop, then probe for
+ * room with the twelve-try search (FUN_0001960e). */
+void sis_jitter(uint8_t *slot, const struct sis_foe *t);
+
+/* Chase: for mode 1 enemies, find the closest live slot in the
+ * slot table, face toward it with the direction ladder, then
+ * probe the move with the nine-try search (FUN_0001973c). The
+ * count byte limits how many slots are scanned, and subtype 7
+ * uses the finer quadrant ladder. */
+void sis_seek(uint8_t *slot, const struct sis_foe *t);
+
+/* Behavior switch: run wander plus animation for mode 0, chase
+ * plus animation for mode 1, or a fixed animation for mode 2;
+ * negative modes do nothing (FUN_000194ba). */
+void sis_facing(uint8_t *slot, const struct sis_foe *t);
+
+/* Marble-capture tables: display block, level byte, enemy record
+ * table, sound control bytes, accumulator flag, and the two
+ * award tables (FUN_0001924e). */
+struct sis_snatch {
+    uint8_t *mem;
+    uint32_t disp;
+    uint32_t lvl;
+    uint32_t rec;
+    uint32_t dis;
+    uint32_t latch;
+    uint32_t accflag;
+    uint32_t t2;
+    uint32_t t3;
+};
+
+/* Marble capture: on level 4, let a catching marble take the
+ * first live enemy record in reach. Mark that record caught,
+ * refresh its animation, play the capture sound, count the catch
+ * on the marble, and award score index 0xE plus 500 points
+ * (FUN_0001924e). The enemy context is needed because the caught
+ * record gets fresh facing behavior. */
+void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
+                const struct sis_foe *f);
+
 /* Tilt: add slope velocity from the support flags through
  * the order table at t0, keyed by the 0x69F/0x6A1 sub-tiles
  * (FUN_0001706c). The display block carries the flags,
