@@ -1153,6 +1153,34 @@ behavior proof waits on game integration. Next closable
 piece is `$160F6` (needs only the trigger); `$25FC2`
 still waits on the `$2591A` chain behind `$25BAE`.
 
+### 7u8 support scan (fifth slice, live-checked)
+
+`src/slots.c` gains the support scan (`$160F6`: the 8-bit
+support mask from the display globals, the +0x36 state
+settle with the tile anchor, and the mask ride toward the
+support height with a fall back to 2). The display block
+enters as one base address with `$66A`-relative offsets,
+matching the mem-offset idiom; the class gate, the order
+table at `$2398C` (`00 00 01 02 04 00 60 00`), and the
+`$1CC62(0)` height enter as data. Two readings from the
+port: the marble branch re-anchors at the current tile,
+so the ride always starts at zero delta, and the
+`+0x37` byte compare is signed, so mask `$80` re-anchors
+every frame exactly like the ROM. Vectors come from the
+independent `/tmp/sup_model.py`: all eight bits through
+anchor and ride, the two-bit minimum, the `$00` class
+edge, the non-marble no-op, tall and short falls, the
+untouched state 2, and the near and far anchors. The
+model corrected two hand predictions: diagonal bits
+qualify after the anchor reset (no fall), and `$2398C`
+index 3 holds 2, so bit 7 rides for `$10000`, not
+`$20000`. No new trap classes: no division, and the
+order-table indices stay 0..7 from the `$69E`/`$6A0`
+sub-tiles. Live boot of the rebuilt image runs 600
+frames with 0 faults and the established signature.
+`$25FC2` still waits on the `$2591A` chain; `$121B8`
+keeps the remaining marble behaviors.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
