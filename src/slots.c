@@ -877,3 +877,95 @@ void sis_swapvel(uint8_t *slot)
     setup_put32(slot, 0, v1);
     setup_put32(slot, 4, v0);
 }
+
+int32_t sis_abs32(int32_t v)
+{
+    if (v < 0)
+        return (int32_t)(0u - (uint32_t)v);
+    return v;
+}
+
+int32_t sis_negabs32(int32_t v)
+{
+    if (v > 0)
+        return -v;
+    return v;
+}
+
+void sis_bounce(uint8_t *slot, const struct sis_bounce *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t disp = t->disp;
+    int16_t g9a = (int16_t)setup_u16(mem, disp + 0x30u);
+    int16_t g9c = (int16_t)setup_u16(mem, disp + 0x32u);
+    int16_t g96 = (int16_t)setup_u16(mem, disp + 0x2Cu);
+    int16_t g98 = (int16_t)setup_u16(mem, disp + 0x2Eu);
+    int16_t g9e = (int16_t)setup_u16(mem, disp + 0x34u);
+    int16_t ga0 = (int16_t)setup_u16(mem, disp + 0x36u);
+    int16_t h74 = (int16_t)setup_u16(mem, disp + 0x0Au);
+    int16_t h76 = (int16_t)setup_u16(mem, disp + 0x0Cu);
+    int16_t h78 = (int16_t)setup_u16(mem, disp + 0x0Eu);
+    int16_t h7a = (int16_t)setup_u16(mem, disp + 0x10u);
+    int16_t h7c = (int16_t)setup_u16(mem, disp + 0x12u);
+    int16_t h7e = (int16_t)setup_u16(mem, disp + 0x14u);
+    int16_t h80 = (int16_t)setup_u16(mem, disp + 0x16u);
+    int16_t h82 = (int16_t)setup_u16(mem, disp + 0x18u);
+    int b6a = (int)mem[disp];
+    int16_t s1 = (int16_t)(g9a - g96);
+    int16_t s2 = (int16_t)(g9c - g98);
+    int32_t vx = (int32_t)setup_u32(slot, 0);
+    int32_t vy = (int32_t)setup_u32(slot, 4);
+
+    if ((mem[disp + 0x02u] != 0 && mem[disp + 0x02u] < 3 &&
+         g9e < 4 && 3 < h74) ||
+        (2 < (int)mem[disp + 0x06u] && s1 == 1 && 3 < h78))
+        vx = sis_abs32(vx);
+    if ((mem[disp + 0x04u] != 0 && mem[disp + 0x04u] < 3 &&
+         4 < ga0 && 3 < h76) ||
+        (2 < (int)mem[disp + 0x08u] && s2 == -1 && 3 < h7a))
+        vy = sis_negabs32(vy);
+    if ((mem[disp + 0x06u] != 0 && mem[disp + 0x06u] < 3 &&
+         4 < g9e && 3 < h78) ||
+        (2 < (int)mem[disp + 0x02u] && s1 == -1 && 3 < h74))
+        vx = sis_negabs32(vx);
+    if ((mem[disp + 0x08u] != 0 && mem[disp + 0x08u] < 3 &&
+         ga0 < 4 && 3 < h7a) ||
+        (2 < (int)mem[disp + 0x04u] && s2 == 1 && 3 < h76))
+        vy = sis_abs32(vy);
+    if (((b6a & 1) != 0 && s1 != -1 && s2 != 1 && g9e < 4 &&
+         4 < ga0 && 3 < h7c) ||
+        (((b6a & 0x40) != 0 && s1 != 0 && s2 != 0) && 3 < h80)) {
+        vy = sis_negabs32(vy);
+        vx = sis_abs32(vx);
+    }
+    if (((b6a & 2) != 0 && s1 != 1 && s2 != 1 && 4 < g9e &&
+         4 < ga0 && 3 < h7e) ||
+        (((b6a & 0x80) != 0 && s1 != 0 && s2 != 0) && 3 < h82)) {
+        vy = sis_negabs32(vy);
+        vx = sis_negabs32(vx);
+    }
+    if (((b6a & 4) != 0 && s1 != 1 && s2 != -1 && 4 < g9e &&
+         ga0 < 4 && 3 < h80) ||
+        (((b6a & 0x10) != 0 && s1 != 0 && s2 != 0) && 3 < h7c)) {
+        vy = sis_abs32(vy);
+        vx = sis_negabs32(vx);
+    }
+    if (((b6a & 8) != 0 && s1 != -1 && s2 != -1 && g9e < 4 &&
+         ga0 < 4 && 3 < h82) ||
+        (((b6a & 0x20) != 0 && s1 != 0 && s2 != 0) && 3 < h7e)) {
+        vy = sis_abs32(vy);
+        vx = sis_abs32(vx);
+    }
+    if (vx != (int32_t)setup_u32(slot, 0)) {
+        mem[t->f66] = 1;
+        setup_put32(slot, 0x0C, setup_u32(mem, disp + 0x1Au));
+        setup_put32(slot, 0, (uint32_t)vx);
+    }
+    if (vy != (int32_t)setup_u32(slot, 4)) {
+        mem[t->f68] = 1;
+        setup_put32(slot, 0x10, setup_u32(mem, disp + 0x1Eu));
+        setup_put32(slot, 4, (uint32_t)vy);
+    }
+    if (mem[t->f66] != 0 || mem[t->f68] != 0)
+        sis_sound(mem, t->dis, t->latch, 0x34);
+}

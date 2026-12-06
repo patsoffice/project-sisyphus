@@ -75,6 +75,30 @@ static void sup_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
         mem[t0 + i] = order[i];
 }
 
+/* Bounce fixture: zeroed display block with heights 5,
+ * positions 100/200, sub-tiles 7, snapshot sentinels, and
+ * a slot carrying the given velocities. */
+static void bnc_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
+                     int32_t vx, int32_t vy)
+{
+    unsigned int i;
+
+    memset(mem + disp, 0, 0x40);
+    for (i = 0; i < 8; i++)
+        put16(mem, disp + 0x0A + i * 2, 5);
+    put16(mem, disp + 0x2C, 100);
+    put16(mem, disp + 0x2E, 200);
+    put16(mem, disp + 0x30, 100);
+    put16(mem, disp + 0x32, 200);
+    put16(mem, disp + 0x34, 7);
+    put16(mem, disp + 0x36, 7);
+    put32(mem, disp + 0x1A, 0xAAAAAAAAu);
+    put32(mem, disp + 0x1E, 0xBBBBBBBBu);
+    memset(slot, 0, 0x20);
+    put32(slot, 0, (uint32_t)vx);
+    put32(slot, 4, (uint32_t)vy);
+}
+
 static void check_bank(const char *label, const uint8_t *base,
                        unsigned int count, unsigned int stride, int marble)
 {
@@ -1223,6 +1247,112 @@ int main(void)
         check(get32(slot, 0x14) == 0x100000u, "integ height kept");
         check(get32(slot, 0x08) == 0xFFFFA000u, "integ addr");
         check(mem[0x11] == 0, "integ quiet");
+    }
+    {
+        /* Absolute helpers on both signs and zero. */
+        check(sis_abs32(-5) == 5, "abs32 neg");
+        check(sis_abs32(5) == 5, "abs32 pos");
+        check(sis_abs32(0) == 0, "abs32 zero");
+        check(sis_negabs32(5) == -5, "nabs32 pos");
+        check(sis_negabs32(-5) == -5, "nabs32 neg");
+        check(sis_negabs32(0) == 0, "nabs32 zero");
+    }
+    {
+        /* Each bounce direction, the quiet floor, and the
+         * sign noop that sets no flags. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x20];
+        static const struct {
+            const char *tag;
+            uint8_t foff;
+            uint8_t fval;
+            uint16_t g9e;
+            uint16_t ga0;
+            int16_t d69a;
+            int16_t d69c;
+            int32_t vx;
+            int32_t vy;
+            uint32_t ex;
+            uint32_t ey;
+            uint32_t ec;
+            uint32_t ed;
+            uint8_t f66;
+            uint8_t f68;
+            uint8_t latch;
+        } rows[18] = {
+            { "bnc b1a", 0x02, 1, 2, 7, 0, 0, -100, 50,
+              100u, 50u, 0xAAAAAAAAu, 0u, 1, 0, 0x34 },
+            { "bnc b1b", 0x06, 3, 7, 7, 1, 0, -100, 50,
+              100u, 50u, 0xAAAAAAAAu, 0u, 1, 0, 0x34 },
+            { "bnc b2a", 0x04, 1, 7, 5, 0, 0, 50, 100,
+              50u, 0xFFFFFF9Cu, 0u, 0xBBBBBBBBu, 0, 1, 0x34 },
+            { "bnc b2b", 0x08, 3, 7, 7, 0, -1, 50, 100,
+              50u, 0xFFFFFF9Cu, 0u, 0xBBBBBBBBu, 0, 1, 0x34 },
+            { "bnc b3a", 0x06, 1, 5, 7, 0, 0, 100, 50,
+              0xFFFFFF9Cu, 50u, 0xAAAAAAAAu, 0u, 1, 0, 0x34 },
+            { "bnc b3b", 0x02, 3, 7, 7, -1, 0, 100, 50,
+              0xFFFFFF9Cu, 50u, 0xAAAAAAAAu, 0u, 1, 0, 0x34 },
+            { "bnc b4a", 0x08, 1, 7, 2, 0, 0, 50, -100,
+              50u, 100u, 0u, 0xBBBBBBBBu, 0, 1, 0x34 },
+            { "bnc b4b", 0x04, 3, 7, 7, 0, 1, 50, -100,
+              50u, 100u, 0u, 0xBBBBBBBBu, 0, 1, 0x34 },
+            { "bnc b5a", 0x00, 1, 2, 5, 0, 0, -100, 100,
+              100u, 0xFFFFFF9Cu, 0xAAAAAAAAu, 0xBBBBBBBBu,
+              1, 1, 0x34 },
+            { "bnc b5b", 0x00, 0x40, 7, 7, 5, 3, -100, 100,
+              100u, 0xFFFFFF9Cu, 0xAAAAAAAAu, 0xBBBBBBBBu,
+              1, 1, 0x34 },
+            { "bnc b6a", 0x00, 2, 5, 6, 0, 0, -100, 100,
+              0xFFFFFF9Cu, 0xFFFFFF9Cu, 0u, 0xBBBBBBBBu,
+              0, 1, 0x34 },
+            { "bnc b6b", 0x00, 0x80, 7, 7, 2, 3, -100, 100,
+              0xFFFFFF9Cu, 0xFFFFFF9Cu, 0u, 0xBBBBBBBBu,
+              0, 1, 0x34 },
+            { "bnc b7a", 0x00, 4, 5, 2, 0, 0, 100, -100,
+              0xFFFFFF9Cu, 100u, 0xAAAAAAAAu, 0xBBBBBBBBu,
+              1, 1, 0x34 },
+            { "bnc b7b", 0x00, 0x10, 7, 7, 2, 3, 100, -100,
+              0xFFFFFF9Cu, 100u, 0xAAAAAAAAu, 0xBBBBBBBBu,
+              1, 1, 0x34 },
+            { "bnc b8a", 0x00, 8, 2, 3, 0, 0, -100, -100,
+              100u, 100u, 0xAAAAAAAAu, 0xBBBBBBBBu,
+              1, 1, 0x34 },
+            { "bnc b8b", 0x00, 0x20, 7, 7, 2, 3, -100, -100,
+              100u, 100u, 0xAAAAAAAAu, 0xBBBBBBBBu,
+              1, 1, 0x34 },
+            { "bnc none", 0x00, 0, 7, 7, 0, 0, -100, 100,
+              0xFFFFFF9Cu, 100u, 0u, 0u, 0, 0, 0 },
+            { "bnc noop", 0x02, 1, 2, 7, 0, 0, 100, 50,
+              100u, 50u, 0u, 0u, 0, 0, 0 },
+        };
+        struct sis_bounce sp;
+        unsigned int i;
+
+        for (i = 0; i < 18; i++) {
+            memset(mem, 0, sizeof mem);
+            bnc_base(mem, 0x100, slot, rows[i].vx, rows[i].vy);
+            mem[0x100 + rows[i].foff] = rows[i].fval;
+            put16(mem, 0x100 + 0x34, rows[i].g9e);
+            put16(mem, 0x100 + 0x36, rows[i].ga0);
+            put16(mem, 0x100 + 0x30,
+                  (uint16_t)(100 + rows[i].d69a));
+            put16(mem, 0x100 + 0x32,
+                  (uint16_t)(200 + rows[i].d69c));
+            sp.mem = mem;
+            sp.disp = 0x100;
+            sp.dis = 0x10;
+            sp.latch = 0x11;
+            sp.f66 = 0x20;
+            sp.f68 = 0x21;
+            sis_bounce(slot, &sp);
+            check(get32(slot, 0) == rows[i].ex, rows[i].tag);
+            check(get32(slot, 4) == rows[i].ey, rows[i].tag);
+            check(get32(slot, 0x0C) == rows[i].ec, rows[i].tag);
+            check(get32(slot, 0x10) == rows[i].ed, rows[i].tag);
+            check(mem[0x20] == rows[i].f66, rows[i].tag);
+            check(mem[0x21] == rows[i].f68, rows[i].tag);
+            check(mem[0x11] == rows[i].latch, rows[i].tag);
+        }
     }
 
     if (failures != 0) {

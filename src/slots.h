@@ -182,6 +182,34 @@ void sis_supflags(uint8_t *mem, uint32_t disp, uint32_t ext);
  * (FUN_00012886). */
 void sis_swapvel(uint8_t *slot);
 
+/* Absolute value with two's-complement wrap on the most
+ * negative input, matching the 68010 NEG (FUN_0001b5a6). */
+int32_t sis_abs32(int32_t v);
+
+/* Negative absolute value: negate positives, keep the rest
+ * (FUN_0001b5b4). */
+int32_t sis_negabs32(int32_t v);
+
+/* Bounce context: display-global block base, sound disable
+ * and latch, and the two velocity-changed flags. The block
+ * carries the support flags, tile positions, sub-tiles,
+ * heights, and position snapshots at 0x66A-relative offsets
+ * (FUN_0001b5c2). */
+struct sis_bounce {
+    uint8_t *mem;
+    uint32_t disp;
+    uint32_t dis;
+    uint32_t latch;
+    uint32_t f66;
+    uint32_t f68;
+};
+
+/* Velocity bounce: fold each velocity component through abs
+ * or negative abs per the support flags, publish changed
+ * components with position snapshots, and request the bounce
+ * sound when anything changed (FUN_0001b5c2). */
+void sis_bounce(uint8_t *slot, const struct sis_bounce *t);
+
 /* Level-entry slot setup (FUN_000259b4): for every live slot,
  * derive the position from the level table, publish, ground,
  * clear the work fields, rebuild the windrose, scroll, orient,
