@@ -62,6 +62,10 @@
               # Emulation lives next door in phosphor-emulator (its own
               # repo and flake), so no emulator packages belong here.
               pkgs.ghidra
+              # Host GDB for debugging the host-side test
+              # binaries (make check). The m68k target itself
+              # is debugged through Phosphor, not here.
+              pkgs.gdb
             ];
 
             # -m68010 stays explicit on every invocation even though the
