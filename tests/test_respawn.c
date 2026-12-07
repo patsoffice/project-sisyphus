@@ -1,5 +1,5 @@
 /* Host tests for src/respawn.c: the $25FC2 respawn chain.
- * Fixture layout matches /tmp/respawn_model.py, and every
+ * Fixture layout matches tests/models/respawn_model.py, and every
  * expected value below is a model vector from that file.
  * Sound ids are observed through the latch byte, reset to
  * $FF before each run. */

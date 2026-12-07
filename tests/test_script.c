@@ -1,6 +1,6 @@
 /* Host tests for src/script.c: the $12896 slot script
  * interpreter (opcodes $00-$12) and the $13966 requester.
- * Fixture layout matches /tmp/script_model.py, and every
+ * Fixture layout matches tests/models/script_model.py, and every
  * expected value below is a model vector from that file,
  * including the real $1D766 script head bytes read out of the
  * ROM (live Phosphor bytes match Ghidra there). Sound ids are
