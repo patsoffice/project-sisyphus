@@ -1,0 +1,410 @@
+/* Host tests for src/text.c: the $1365C class transition
+ * engine and the $18A1E text position packer. Fixture layout
+ * matches /tmp/text_model.py, and every expected value below
+ * is a model vector from that file. Sound ids are observed
+ * through the latch byte, reset to $FF before each run. */
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "text.h"
+
+#define SLOT 0x100u
+#define TAB 0x1000u
+#define RECB 0x1100u
+#define S696 0x1200u
+#define S698 0x1202u
+#define S69A 0x1204u
+#define S69C 0x1206u
+#define ATTR 0x1208u
+#define VEL0 0x1300u
+#define VEL1 0x1310u
+#define SNDT 0x1320u
+#define QCUR 0x1340u
+#define QBUF 0x1350u
+#define QCAPV 0x136Fu
+#define ACC 0x1370u
+#define AWT 0x1380u
+#define AWL 0x13B0u
+#define TPREC 0x1400u
+#define G690 0x1420u
+#define G692 0x1422u
+#define H97E 0x1424u
+#define STAB2 0x1500u
+#define SCRB2 0x1520u
+#define SCRD2 0x1540u
+#define LVL 0x1560u
+#define NSL 0x1562u
+#define DIS 0x70u
+#define LATCH 0x71u
+#define ROM0 0x600u
+#define TREQ 0x900u
+#define TRECC 0x980u
+#define TRECT 0x940u
+#define RSTATE 0xA00u
+#define RFLAGS 0xA02u
+#define RTIMER 0xA04u
+#define RREC 0xB00u
+#define RSTAB 0xE00u
+
+#define MEMSZ 0x2000u
+
+static uint8_t mem[MEMSZ];
+static int failures = 0;
+
+static void check(int cond, const char *label)
+{
+    if (cond) {
+        printf("ok %s\n", label);
+    } else {
+        printf("FAIL %s\n", label);
+        failures++;
+    }
+}
+
+static void put16(uint8_t *p, uint32_t off, uint16_t v)
+{
+    p[off] = (uint8_t)(v >> 8);
+    p[off + 1] = (uint8_t)v;
+}
+
+static uint16_t get16(const uint8_t *p, uint32_t off)
+{
+    return (uint16_t)((uint16_t)((uint16_t)p[off] << 8) | p[off + 1]);
+}
+
+static void put32(uint8_t *p, uint32_t off, uint32_t v)
+{
+    p[off] = (uint8_t)(v >> 24);
+    p[off + 1] = (uint8_t)(v >> 16);
+    p[off + 2] = (uint8_t)(v >> 8);
+    p[off + 3] = (uint8_t)v;
+}
+
+static uint32_t get32(const uint8_t *p, uint32_t off)
+{
+    return ((uint32_t)p[off] << 24) | ((uint32_t)p[off + 1] << 16) |
+           ((uint32_t)p[off + 2] << 8) | p[off + 3];
+}
+
+static void wrec(uint32_t addr, uint8_t b0, uint8_t b1, uint8_t lim,
+                 uint8_t ca, uint8_t cb)
+{
+    mem[addr] = b0;
+    mem[addr + 1] = b1;
+    mem[addr + 2] = lim;
+    mem[addr + 3] = ca;
+    mem[addr + 4] = cb;
+    mem[addr + 5] = 0;
+}
+
+static void base_loop(struct sis_script *l)
+{
+    memset(l, 0, sizeof *l);
+    l->dis = DIS;
+    l->latch = LATCH;
+    l->rom0 = ROM0;
+    l->base = RECB;
+    l->nslots = NSL;
+    l->stab = STAB2;
+    l->rec.req = TREQ;
+    l->rec.cnt = TRECC;
+    l->rec.q = TREQ;
+    l->rec.t1 = TRECT;
+}
+
+static void base_text(struct sis_text *t)
+{
+    memset(t, 0, sizeof *t);
+    t->state = RSTATE;
+    t->s696 = S696;
+    t->s698 = S698;
+    t->s69a = S69A;
+    t->s69c = S69C;
+    t->attr = ATTR;
+    t->tab = TAB;
+    t->vel0 = VEL0;
+    t->vel1 = VEL1;
+    t->sndtab = SNDT;
+    t->qcur = QCUR;
+    t->qcapv = QCAPV;
+    t->acc = ACC;
+    t->awt = AWT;
+    t->awl = AWL;
+    t->rec = RREC;
+    t->stab2 = STAB2;
+    t->scr0b2 = SCRB2;
+    t->scr0d2 = SCRD2;
+    base_loop(&t->loop);
+    t->req.state = RSTATE;
+    t->req.flags = RFLAGS;
+    t->req.timer = RTIMER;
+    t->req.rec = RREC;
+    t->req.rstab = RSTAB;
+    t->req.scr0b = SCRB2;
+    t->req.scr0d = SCRD2;
+    base_loop(&t->req.script);
+    t->req.sp3.lvl = LVL;
+}
+
+static void fresh(void)
+{
+    memset(mem, 0, sizeof mem);
+    mem[LATCH] = 0xFF;
+}
+
+/* Text position packer and its guard. */
+static void v_pos(void)
+{
+    struct sis_textpos t;
+
+    memset(&t, 0, sizeof t);
+    t.g690 = G690;
+    t.g692 = G692;
+    t.h97e = H97E;
+    fresh();
+    put16(mem, TPREC, 0x0100);
+    put16(mem, TPREC + 2, 0x0200);
+    put16(mem, TPREC + 4, 0x0030);
+    mem[TPREC + 10] = 0;
+    put16(mem, H97E, 0x0040);
+    sis_textpos(mem, TPREC, &t);
+    check(get16(mem, G690) == 0x0100u, "e0 g0");
+    check(get16(mem, G692) == 0x0200u, "e0 g2");
+    check(get32(mem, TPREC + 6) == 0x0188FF44u, "e0 pack");
+
+    fresh();
+    put16(mem, TPREC, 0x0100);
+    mem[TPREC + 10] = 0xFF;
+    sis_textpos(mem, TPREC, &t);
+    check(get16(mem, G690) == 0 && get32(mem, TPREC + 6) == 0,
+          "e1 skip");
+}
+
+/* Scroll pairs unchanged: early return. */
+static void v_nochange(void)
+{
+    struct sis_text t;
+
+    fresh();
+    base_text(&t);
+    put16(mem, S696, 5);
+    put16(mem, S698, 7);
+    put16(mem, S69A, 5);
+    put16(mem, S69C, 7);
+    mem[SLOT + 0x1B] = 3;
+    sis_text(mem, SLOT, &t);
+    check(mem[SLOT + 0x1B] == 3, "t0 cls");
+    check(mem[LATCH] == 0xFF, "t0 quiet");
+}
+
+/* Transition to -1 with the attrition path. */
+static void v_attr(void)
+{
+    struct sis_text t;
+
+    fresh();
+    base_text(&t);
+    put16(mem, RSTATE, 3);
+    put16(mem, S696, 1);
+    put16(mem, S698, 2);
+    put16(mem, S69A, 5);
+    put16(mem, S69C, 9);
+    mem[ATTR] = 0xFF;
+    mem[SLOT + 0x1B] = 5;
+    mem[SLOT + 0x19] = 7;
+    mem[SLOT + 0x18] = 0;
+    put32(mem, TAB + 12, RECB);
+    wrec(RECB, 5, 7, 10, 0xFF, 9);
+    wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
+    mem[VEL0 + 3] = 0x00;
+    mem[VEL1 + 3] = 0x02;
+    put32(mem, SNDT + 7 * 4u, 0x18);
+    put32(mem, QCUR, QBUF);
+    put16(mem, AWT + 18, 0x0044);
+    put32(mem, AWL + 36, 0xABCD1234u);
+    sis_text(mem, SLOT, &t);
+    check(mem[SLOT + 0x1B] == 0xFF, "t1 cls");
+    check(mem[ATTR] == 7, "t1 attr");
+    check(mem[QBUF] == 13 && get32(mem, QCUR) == QBUF + 1u, "t1 q");
+    check(get32(mem, SLOT + 0xBC) == 0x44u, "t1 acc");
+    check(mem[ACC] == 0x80, "t1 accf");
+    check(get32(mem, SLOT + 0xD4) == 0xABCD1234u, "t1 awl");
+    check(mem[SLOT + 0x6D] == 0 && mem[SLOT + 0x6E] == 0xFF,
+          "t1 6d");
+    check(mem[SLOT + 0x1A] == 6, "t1 mode");
+    check(get32(mem, SLOT + 0x00) == 0x00000000u, "t1 v0");
+    check(get32(mem, SLOT + 0x04) == 0x00020000u, "t1 v4");
+    check(mem[SLOT + 0x57] == 0x1E, "t1 s57");
+    check(mem[LATCH] == 0x18, "t1 last");
+}
+
+/* State-0 attrition parks zero velocity for saved 3. */
+static void v_attr0(void)
+{
+    struct sis_text t;
+
+    fresh();
+    base_text(&t);
+    put16(mem, RSTATE, 0);
+    put16(mem, S696, 1);
+    put16(mem, S698, 2);
+    put16(mem, S69A, 5);
+    put16(mem, S69C, 9);
+    mem[ATTR] = 0xFF;
+    mem[SLOT + 0x1B] = 3;
+    mem[SLOT + 0x19] = 7;
+    mem[SLOT + 0x18] = 0;
+    put32(mem, TAB, RECB);
+    wrec(RECB, 5, 7, 10, 0xFF, 9);
+    wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
+    put32(mem, SNDT + 7 * 4u, 0x18);
+    put32(mem, QCUR, QBUF);
+    put16(mem, AWT + 6, 0x0011);
+    put32(mem, AWL + 12, 0x12340000u);
+    sis_text(mem, SLOT, &t);
+    check(get32(mem, SLOT + 0x00) == 0, "t7 v0");
+    check(get32(mem, SLOT + 0x04) == 0, "t7 v4");
+    check(mem[QBUF] == 11, "t7 q");
+    check(get32(mem, SLOT + 0xD4) == 0x12340000u, "t7 awl");
+    check(mem[LATCH] == 0x18, "t7 last");
+}
+
+/* Class-4 loop with record control and a script run. */
+static void v_loop4(void)
+{
+    struct sis_text t;
+
+    fresh();
+    base_text(&t);
+    put16(mem, RSTATE, 3);
+    put16(mem, S696, 1);
+    put16(mem, S698, 2);
+    put16(mem, S69A, 5);
+    put16(mem, S69C, 9);
+    mem[SLOT + 0x1B] = 9;
+    put32(mem, TAB + 12, RECB);
+    wrec(RECB, 5, 7, 10, 4, 9);
+    wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
+    mem[RREC + 0x18] = 1;
+    mem[RREC + 0x1A] = 4;
+    mem[RREC + 0x1B] = 0x20;
+    put32(mem, TREQ, RREC);
+    mem[RREC + 0x56 + 0x18] = 1;
+    mem[RREC + 0x56 + 0x1A] = 2;
+    mem[RREC + 0x56 + 0x1B] = 0x20;
+    mem[RREC + 0x56 + 0x1F] = 0x0B;
+    put16(mem, SCRB2, 0x03);
+    put16(mem, SCRB2 + 2, 0xC0DE);
+    put32(mem, STAB2 + 8, 0x55);
+    sis_text(mem, SLOT, &t);
+    check(mem[SLOT + 0x1B] == 4, "t2 cls");
+    check(get32(mem, TREQ) == 0 && get32(mem, TREQ + 4) == 0,
+          "t2 reqz");
+    check(get32(mem, RREC + 0x56 + 0x36) == SCRB2 + 4u,
+          "t2 recend");
+    check(get16(mem, RREC + 0x56 + 0x1C) == 0xC0DEu, "t2 rec1c");
+    check(mem[LATCH] == 0x55, "t2 last");
+}
+
+/* Transition to the saved class: no requester. */
+static void v_same(void)
+{
+    struct sis_text t;
+
+    fresh();
+    base_text(&t);
+    put16(mem, RSTATE, 3);
+    put16(mem, S696, 1);
+    put16(mem, S698, 2);
+    put16(mem, S69A, 5);
+    put16(mem, S69C, 9);
+    mem[SLOT + 0x1B] = 5;
+    put32(mem, TAB + 12, RECB);
+    wrec(RECB, 5, 7, 10, 5, 9);
+    wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
+    sis_text(mem, SLOT, &t);
+    check(mem[SLOT + 0x1B] == 5, "t3 cls");
+    check(mem[LATCH] == 0xFF && mem[RFLAGS] == 0, "t3 quiet");
+}
+
+/* No transition walks off the end. */
+static void v_walkoff(void)
+{
+    struct sis_text t;
+
+    fresh();
+    base_text(&t);
+    put16(mem, RSTATE, 3);
+    put16(mem, S696, 1);
+    put16(mem, S698, 2);
+    put16(mem, S69A, 3);
+    put16(mem, S69C, 4);
+    mem[SLOT + 0x1B] = 5;
+    put32(mem, TAB + 12, RECB);
+    wrec(RECB, 5, 7, 10, 5, 9);
+    wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
+    sis_text(mem, SLOT, &t);
+    check(mem[SLOT + 0x1B] == 5, "t4 cls");
+    check(mem[LATCH] == 0xFF, "t4 quiet");
+}
+
+/* Negative first byte with real table bytes. */
+static void v_neg(void)
+{
+    struct sis_text t;
+
+    fresh();
+    base_text(&t);
+    put16(mem, RSTATE, 3);
+    put16(mem, S696, 0);
+    put16(mem, S698, 60);
+    put16(mem, S69A, 1);
+    put16(mem, S69C, 61);
+    mem[SLOT + 0x1B] = 5;
+    put32(mem, TAB + 12, RECB);
+    wrec(RECB, 0xD5, 0x3C, 0x36, 0, 1);
+    wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
+    sis_text(mem, SLOT, &t);
+    check(mem[SLOT + 0x1B] == 5, "t5 cls");
+    check(mem[LATCH] == 0xFF, "t5 quiet");
+}
+
+/* Negative first byte takes class [3], tail sounds $12. */
+static void v_neg3(void)
+{
+    struct sis_text t;
+
+    fresh();
+    base_text(&t);
+    put16(mem, RSTATE, 3);
+    put16(mem, S696, 1);
+    put16(mem, S698, 2);
+    put16(mem, S69A, 7);
+    put16(mem, S69C, 9);
+    mem[SLOT + 0x1B] = 5;
+    put32(mem, TAB + 12, RECB);
+    wrec(RECB, 0xFB, 9, 10, 6, 9);
+    wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
+    sis_text(mem, SLOT, &t);
+    check(mem[SLOT + 0x1B] == 6, "t6 cls");
+    check(mem[LATCH] == 0x12, "t6 last");
+    check(mem[RFLAGS] == 2, "t6 flag");
+    check(get16(mem, RTIMER) == 0x003Cu, "t6 timer");
+}
+
+int main(void)
+{
+    v_pos();
+    v_nochange();
+    v_attr();
+    v_attr0();
+    v_loop4();
+    v_same();
+    v_walkoff();
+    v_neg();
+    v_neg3();
+    if (failures == 0)
+        printf("all text checks passed\n");
+    return failures != 0;
+}

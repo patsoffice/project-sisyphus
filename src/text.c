@@ -1,0 +1,204 @@
+/* Cartridge text path: class transition engine.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Each table record is six bytes: two scroll bytes, a loop
+ * limit byte, and two class bytes. The sign of the first
+ * byte picks which scroll pair the record watches; the inner
+ * loop walks from the watched value to the limit, and the
+ * record fires when its range covers the new pair but not
+ * the current one.
+ */
+#include "text.h"
+
+static uint16_t text_u16(const uint8_t *mem, uint32_t off)
+{
+    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1]);
+}
+
+static uint32_t text_u32(const uint8_t *mem, uint32_t off)
+{
+    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1] << 16) |
+           ((uint32_t)mem[off + 2] << 8) | mem[off + 3];
+}
+
+static void text_put16(uint8_t *mem, uint32_t off, uint16_t v)
+{
+    mem[off] = (uint8_t)(v >> 8);
+    mem[off + 1] = (uint8_t)v;
+}
+
+static void text_put32(uint8_t *mem, uint32_t off, uint32_t v)
+{
+    mem[off] = (uint8_t)(v >> 24);
+    mem[off + 1] = (uint8_t)(v >> 16);
+    mem[off + 2] = (uint8_t)(v >> 8);
+    mem[off + 3] = (uint8_t)v;
+}
+
+void sis_textpos(uint8_t *mem, uint32_t rec,
+                 const struct sis_textpos *t)
+{
+    uint16_t a;
+    uint16_t b;
+    uint16_t hi;
+    int32_t avg;
+    uint16_t lo;
+
+    if ((int8_t)mem[rec + 10] == -1)
+        return;
+    text_put16(mem, t->g690, text_u16(mem, rec));
+    text_put16(mem, t->g692, text_u16(mem, rec + 2));
+    a = text_u16(mem, t->g690);
+    b = text_u16(mem, t->g692);
+    hi = (uint16_t)((uint16_t)(b - a) + 0x88u);
+    avg = ((int32_t)(int16_t)a + (int32_t)(int16_t)b) >> 1;
+    lo = (uint16_t)(text_u16(mem, rec + 4) + text_u16(mem, t->h97e) +
+                    0x54u - (uint16_t)avg);
+    text_put32(mem, rec + 6, ((uint32_t)hi << 16) | lo);
+}
+
+/* Attrition path: queue the respawn request, stage the award,
+ * park the engine fields, and ring the class sound. */
+static void text_attrish(uint8_t *mem, uint32_t slot,
+                         const struct sis_text *t, int state,
+                         uint8_t saved)
+{
+    uint8_t id = mem[slot + 0x19];
+    uint32_t v = (uint32_t)id + (state > 0 ? 2u : 0u) + 4u;
+
+    if (mem[t->attr] == 0xFF && mem[slot + 0x18] != 2) {
+        mem[t->attr] = id;
+        sis_qpush(mem, t->qcur, t->qcapv, (uint8_t)v);
+        sis_award(mem + slot, mem, t->acc, t->awt, t->awl,
+                  (unsigned int)(uint8_t)(state * 2 + 3));
+    }
+    mem[slot + 0x6D] = mem[slot + 0x6E];
+    mem[slot + 0x6E] = 0xFF;
+    sis_diesound(mem, t->loop.dis, t->loop.latch, t->state);
+    mem[slot + 0x1A] = 6;
+    if (state == 0 && (saved == 3 || saved == 4)) {
+        text_put32(mem, slot, 0);
+        text_put32(mem, slot + 4, 0);
+    } else {
+        text_put32(mem, slot,
+                   (uint32_t)((int32_t)(int8_t)mem[t->vel0 +
+                                                   (uint32_t)state] << 16));
+        text_put32(mem, slot + 4,
+                   (uint32_t)((int32_t)(int8_t)mem[t->vel1 +
+                                                   (uint32_t)state] << 16));
+    }
+    mem[slot + 0x57] = 0x1E;
+    sis_sound(mem, t->loop.dis, t->loop.latch,
+              (uint8_t)text_u32(mem, t->sndtab +
+                                     (uint32_t)mem[slot + 0x19] * 4u));
+}
+
+/* Class-4 record loop in state 3: record control for mode 4,
+ * flavor script plants with a class sound for mode 2. */
+static void text_loop4(uint8_t *mem, const struct sis_text *t)
+{
+    unsigned int i;
+
+    for (i = 0; i < 25; i++) {
+        uint32_t r = t->rec + i * 0x56u;
+
+        if (mem[r + 0x18] != 1)
+            continue;
+        if (mem[r + 0x1A] == 4) {
+            sis_recctl(mem, r, 1, 0, &t->loop.rec);
+        } else if (mem[r + 0x1A] == 2) {
+            uint32_t cls;
+
+            if (mem[r + 0x1F] == 0x0B)
+                text_put32(mem, r + 0x36, t->scr0b2);
+            else if (mem[r + 0x1F] == 0x0D)
+                text_put32(mem, r + 0x36, t->scr0d2);
+            else
+                continue;
+            cls = mem[r + 0x1B];
+            sis_sound(mem, t->loop.dis, t->loop.latch,
+                      (uint8_t)text_u32(mem, t->stab2 +
+                                             (cls - 0x1E) * 4u));
+            sis_script(mem, r, &t->loop);
+        }
+    }
+}
+
+void sis_text(uint8_t *mem, uint32_t slot,
+              const struct sis_text *t)
+{
+    int state = (int)(int16_t)text_u16(mem, t->state);
+    int16_t a1 = (int16_t)text_u16(mem, t->s696);
+    int16_t a4 = (int16_t)text_u16(mem, t->s698);
+    int16_t c0 = (int16_t)text_u16(mem, t->s69a);
+    int16_t c1 = (int16_t)text_u16(mem, t->s69c);
+    uint8_t saved;
+    uint32_t base;
+    uint32_t a0;
+
+    if (a1 == c0 && a4 == c1)
+        return;
+    saved = mem[slot + 0x1B];
+    base = text_u32(mem, t->tab + (uint32_t)(uint16_t)(state * 4));
+    a0 = base - 6u;
+    for (;;) {
+        int d5;
+        int d6;
+        int lim;
+        int d3;
+        int local;
+        int hit;
+
+        a0 += 6u;
+        d5 = (int)(int8_t)mem[a0];
+        d6 = (int)(int8_t)mem[a0 + 1];
+        lim = (int)(int8_t)mem[a0 + 2];
+        d6 = d6 < 0 ? -d6 : d6;
+        if (d5 < 0) {
+            d3 = 1;
+            local = -d5;
+            hit = d6 == a4 || d6 == c1;
+        } else {
+            d3 = 0;
+            local = d6;
+            hit = d5 == a1 || d5 == c0;
+        }
+        if (hit) {
+            int found_cur = 0;
+            int found_new = 0;
+            int a;
+
+            for (a = local; a <= lim; a++) {
+                int l6 = a;
+                int l8 = a;
+
+                if (d3)
+                    l8 = d6;
+                else
+                    l6 = d5;
+                if (l6 == a1 && l8 == a4)
+                    found_cur = 1;
+                if (l6 == c0 && l8 == c1)
+                    found_new = 1;
+            }
+            if (found_new && !found_cur) {
+                int take3 = d3 ? a4 <= d6 : a1 <= d5;
+                uint8_t cls = take3 ? mem[a0 + 3] : mem[a0 + 4];
+
+                mem[slot + 0x1B] = cls;
+                if (cls == 0xFF) {
+                    text_attrish(mem, slot, t, state, saved);
+                } else if (cls == 4 && state == 3) {
+                    text_loop4(mem, t);
+                }
+                if (mem[slot + 0x1B] == saved)
+                    return;
+                sis_scriptereq(mem, slot, &t->req);
+                return;
+            }
+        }
+        if (mem[a0 + 3] == 0xFF && mem[a0 + 4] == 0xFF)
+            return;
+    }
+}

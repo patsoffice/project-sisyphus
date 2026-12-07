@@ -1395,6 +1395,34 @@ exactly the modeled layout. Live boot runs past 676 frames
 with 0 faults. What remains is the text path, the respawn
 chain, the `$29CCE` worker, and the `$121B8` worker.
 
+### k74 cartridge text path (fourteenth slice, live-checked)
+
+New `src/text.c` gains the `$1365C` class transition
+engine and the `$18A1E` text position packer. The engine
+walks the state-indexed table at `$1EB16` when the scroll
+pair moves, firing only when a record range covers the new
+pair but not the current one; a `-1` class runs the
+attrition path (queue push at `$400408`, award index
+`state*2+3` from `$23CD4`/`$23CF6`, death jingle, table
+velocities or a zero park, class sound from `$1EF72`), and
+class 4 in state 3 runs the 25-record loop (record control
+for mode 4, flavor `$1D752`/`$1D798` script plants with a
+`$1EF5A` class sound for mode 2). A changed class then runs
+the `$13966` requester. The packer folds a triplet record
+into the display word unless its guard byte holds -1. The
+new object lands in chunk C through the catch-all at
+`$260C8` (1,946 bytes; chunk C holds about 26.9KB of 32KB).
+Vectors come from the independent `/tmp/text_model.py`:
+the packer, the early return, the attrition path with the
+state-0 zero park, the class-4 loop, the same-class return,
+the walk-off, both negative-byte branches with real table
+bytes, and the take-[3] tail that sounds `$12`. Live
+Phosphor bytes match Ghidra at `$1EB16` and `$239B8`, and
+the live game reaches `$1365C` at frame 700. Live boot runs
+600 frames with 0 faults. What remains is the `$25FC2`
+chain, the `$29CCE` worker, the display-builder chain, and
+the `$121B8` worker.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
