@@ -26,11 +26,26 @@ already ran once ad hoc (200 shared inputs, 197 valid,
   no network, no eyeballed output. Anything needing node, the
   network, or a human stays a documented manual procedure
   outside the checked-in path.
+- The derivation flow runs one way. Ghidra disassembly is
+  ground truth; the decompile is read against it and trusted
+  only where the disassembly agrees. The Python model under
+  `tests/models/` is an independent second reading of the
+  disassembly plus live Phosphor reads, and it prints the
+  vectors as C checks. The C port implements the same
+  behavior, and the host unit tests pin it to the model
+  vectors. The RHAI differentials close the loop by
+  executing the ROM itself (poke a fixture, `set_reg`
+  pc/a7, `run_until` a trap return, assert registers and
+  memory) against the same expectations. A disagreement at
+  any step means one transcription is wrong; the ROM, read
+  through Ghidra text or Phosphor execution, breaks the
+  tie. Nothing flows backward: expected values never move
+  from C to model or from C to script.
 
 ## 2. Leg 1: host unit tests (no change)
 
 `make check` stays the first gate: C sources plus table
-vectors from the independent Python models in `/tmp`. This
+vectors from the independent Python models in `tests/models/`. This
 leg pins the port against a line-by-line second reading of
 the decompile. It cannot catch a shared misreading, which is
 what the other two legs are for.
@@ -176,9 +191,9 @@ with a documented prerequisite, and a flake input is a
 later option only if the binary proves stable.
 Decision (v5q, 2026-12-06): path variable. `make
 check-phosphor` takes `PHOSPHOR_SCRIPT ?=
-phosphor-script` and `MAME_ROMS ?=
-$(HOME)/ws/mame-runtime/roms`, both overridable and
-documented in the README. No network at test time; no
+phosphor-script` and a user-supplied `MAME_ROMS` with no
+baked-in default, both overridable and documented in the
+README. No network at test time; no
 flake input while a local build serves. Revisit if CI
 needs a pinned binary. Nothing
 about the RHAI tests may require network at run time.
