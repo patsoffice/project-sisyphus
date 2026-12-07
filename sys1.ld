@@ -20,7 +20,9 @@
  * that overflows its pass fails the link with an overlap error,
  * and the checksum tool refuses to overwrite a fixup that holds
  * code; a new object file lands in .text_c through the catch-all
- * until it is dealt a chunk of its own.
+ * until it is dealt a chunk of its own. Chunk D at $28000 holds
+ * respawn.o, the first such dealing; later slices follow the
+ * same pattern when .text_c fills again.
  */
 ENTRY(_cart_entry)
 
@@ -77,8 +79,13 @@ SECTIONS
     *display.o(.text .text.*)
     *phys.o(.text .text.*)
     *extents.o(.text .text.*)
-    *(.text)
-    *(.text.*)
+    *(EXCLUDE_FILE (*respawn.o) .text)
+    *(EXCLUDE_FILE (*respawn.o) .text.*)
+  } > CART
+
+  .text_d 0x28000 :
+  {
+    *respawn.o(.text .text.*)
   } > CART
 
   .rodata :

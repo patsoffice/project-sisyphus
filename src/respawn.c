@@ -1,0 +1,610 @@
+/* Respawn chain: the $25FC2 link-closed set.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later.
+ *
+ * Word arithmetic wraps the low 16 bits and signed compares
+ * use the sign-extended word, matching the 68010 exactly.
+ */
+#include "respawn.h"
+
+#include "phys.h"
+#include "slots.h"
+
+static uint16_t rsp_u16(const uint8_t *mem, uint32_t off)
+{
+    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1]);
+}
+
+static int16_t rsp_s16(const uint8_t *mem, uint32_t off)
+{
+    return (int16_t)rsp_u16(mem, off);
+}
+
+static uint32_t rsp_u32(const uint8_t *mem, uint32_t off)
+{
+    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1] << 16) |
+           ((uint32_t)mem[off + 2] << 8) | mem[off + 3];
+}
+
+static void rsp_put16(uint8_t *mem, uint32_t off, uint16_t v)
+{
+    mem[off] = (uint8_t)(v >> 8);
+    mem[off + 1] = (uint8_t)v;
+}
+
+static void rsp_put32(uint8_t *mem, uint32_t off, uint32_t v)
+{
+    mem[off] = (uint8_t)(v >> 24);
+    mem[off + 1] = (uint8_t)(v >> 16);
+    mem[off + 2] = (uint8_t)(v >> 8);
+    mem[off + 3] = (uint8_t)v;
+}
+
+/* Wrap a computed value to a signed word, as add.w/sub.w do. */
+static int16_t rsp_wrap(int v)
+{
+    return (int16_t)(uint16_t)v;
+}
+
+/* Proximity metric: max + 3 * (min >> 3) on the word-wrapped
+ * scaled gaps, compared unsigned against the radius. */
+static int rsp_hit(const uint8_t *mem, uint32_t q, int x, int y,
+                   uint32_t r)
+{
+    int16_t dx = (int16_t)(uint16_t)(rsp_u16(mem, q + 0x0C) - (uint16_t)x);
+    int16_t dy;
+    uint16_t ax;
+    uint16_t ay;
+    uint32_t m;
+
+    if (dx < 0)
+        dx = (int16_t)(-(int32_t)dx);
+    if ((uint16_t)dx >> 3 > 3)
+        return 0;
+    dy = (int16_t)(uint16_t)(rsp_u16(mem, q + 0x10) - (uint16_t)y);
+    if (dy < 0)
+        dy = (int16_t)(-(int32_t)dy);
+    if ((uint16_t)dy >> 3 > 3)
+        return 0;
+    ax = (uint16_t)((uint16_t)dx * 16u);
+    ay = (uint16_t)((uint16_t)dy * 16u);
+    if (ax <= ay)
+        m = (uint32_t)ay + 3u * (uint32_t)(ax >> 3);
+    else
+        m = (uint32_t)ax + 3u * (uint32_t)(ay >> 3);
+    return m < r;
+}
+
+int sis_rprox(uint8_t *mem, uint32_t slot, int x, int y,
+              int r, const struct sis_respawn *t)
+{
+    unsigned int n = rsp_u16(mem, t->nslots);
+    unsigned int i;
+    uint32_t q;
+
+    for (i = 0; i < n; i++) {
+        q = t->base0 + i * 0xE2u;
+        if (q == slot || mem[q + 0x18] == 0)
+            continue;
+        if (rsp_hit(mem, q, x, y, (uint32_t)r)) {
+            rsp_put32(mem, t->idx, i);
+            return 1;
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        q = t->r2b + i * 0x7Cu;
+        if (mem[q + 0x18] == 0)
+            continue;
+        if (rsp_hit(mem, q, x, y, (uint32_t)r)) {
+            rsp_put32(mem, t->idx, i);
+            return 2;
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        q = t->r3b + i * 0x60u;
+        if (mem[q + 0x18] == 0)
+            continue;
+        if (rsp_hit(mem, q, x, y, (uint32_t)r)) {
+            rsp_put32(mem, t->idx, i);
+            return 4;
+        }
+    }
+    return 0;
+}
+
+/* Publish the slot point into the display block (1BB50). */
+static void rsp_publish(uint8_t *mem, uint32_t slot, uint32_t disp)
+{
+    rsp_put16(mem, disp + 0x10u, rsp_u16(mem, slot + 0x0Cu));
+    rsp_put16(mem, disp + 0x12u, rsp_u16(mem, slot + 0x10u));
+    {
+        int16_t x = rsp_s16(mem, disp + 0x10u);
+        int16_t y = rsp_s16(mem, disp + 0x12u);
+
+        rsp_put16(mem, disp + 0x1Eu, (uint16_t)(x & 7));
+        rsp_put16(mem, disp + 0x20u, (uint16_t)(y & 7));
+        rsp_put16(mem, disp + 0x16u, (uint16_t)(x >> 3));
+        rsp_put16(mem, disp + 0x18u, (uint16_t)(y >> 3));
+        rsp_put16(mem, disp + 0x22u,
+                  (uint16_t)((x & 7) <= (y & 7) ? 1 : 0));
+    }
+}
+
+void sis_rbab2(uint8_t *mem, uint32_t slot,
+               const struct sis_respawn *t)
+{
+    int16_t a1 = rsp_s16(mem, t->g696);
+    int16_t a4 = rsp_s16(mem, t->g698);
+
+    rsp_put16(mem, t->g690, rsp_u16(mem, slot + 0x0C));
+    rsp_put16(mem, t->g692, rsp_u16(mem, slot + 0x10));
+    rsp_put16(mem, t->g694, rsp_u16(mem, slot + 0x14));
+    rsp_publish(mem, slot, t->disp);
+    if (a1 != rsp_s16(mem, t->g696) || a4 != rsp_s16(mem, t->g698))
+        sis_rcaba(mem, t);
+}
+
+/* One extent word: follow links at $800 and up until the
+ * value drops below $1000. */
+static uint16_t rcaba_word(const uint8_t *mem,
+                           const struct sis_respawn *t, uint16_t w)
+{
+    for (;;) {
+        if (w >= 0x1000)
+            break;
+        if (w < 0x800)
+            break;
+        w = rsp_u16(mem, t->t76e + (uint32_t)(w & 0x7FEu));
+    }
+    return w;
+}
+
+void sis_rcaba(uint8_t *mem, const struct sis_respawn *t)
+{
+    int16_t s = rsp_wrap((int)rsp_s16(mem, t->g698) + 1 +
+                         (int)rsp_s16(mem, t->g696) - 0x15);
+    int16_t s9 = rsp_wrap(((int)s >> 1) +
+                          (0x15 - (int)rsp_s16(mem, t->g696)));
+    uint32_t u = (uint32_t)(int32_t)s;
+    uint32_t steps = (u & 1u) ? t->stp1 : t->stp0;
+    uint32_t a4 = (t->extb + (uint32_t)((int32_t)s * 2)) & 0xFFFFFFFFu;
+    uint32_t pi = rsp_u32(mem, t->pib);
+    int16_t smax = rsp_s16(mem, pi + 0x18);
+    uint32_t out = t->outb;
+    int d3;
+
+    for (d3 = 0; d3 < 4; d3++) {
+        if (s < 0 || smax <= s) {
+            unsigned int k;
+
+            for (k = 0; k < 4; k++)
+                rsp_put16(mem, out + k * 2u, 0);
+        } else {
+            uint16_t u8 = (uint16_t)u & 0xFFu;
+            int16_t s3 = s9;
+            uint32_t a3;
+            uint32_t v;
+            uint16_t w;
+            uint8_t d0;
+
+            if (u8 & 1u)
+                s3 = rsp_wrap((int)s3 + 0x16);
+            a3 = (t->win + rsp_u16(mem, t->eb3a + (uint32_t)(u8 & 0xFEu))) &
+                 0xFFFFFFFFu;
+            d0 = mem[(t->ed0a + (uint32_t)(int32_t)s3) & 0xFFFFFFFFu];
+            a3 = (a3 + (uint32_t)d0 - 2u) & 0xFFFFFFFFu;
+            v = rsp_u32(mem, a3);
+            d0 = mem[(t->ed0a + 0x2Cu + (uint32_t)(int32_t)s3) &
+                     0xFFFFFFFFu];
+            v = (v >> (d0 & 63u)) & 0x7FEu;
+            w = rsp_u16(mem, t->t65a + v);
+            w = rcaba_word(mem, t, w);
+            if (w >= 0x1000 && w < 0xF000) {
+                int16_t d0 = rsp_wrap((int)(w & 0x7Fu) - 0x40 +
+                                      (int)rsp_s16(mem, a4));
+                int16_t d1 = (int16_t)(((int16_t)w >> 6) & 0x3E);
+                uint16_t tv = rsp_u16(mem, t->ed62 + (uint32_t)(uint16_t)d1);
+                unsigned int k;
+
+                if (tv == 0x1000)
+                    d1 = 0;
+                else
+                    d1 = rsp_wrap((int)d0 - (int)(int16_t)tv);
+                for (k = 0; k < 4; k++) {
+                    if (w & (uint16_t)(0x1000u << k))
+                        rsp_put16(mem, out + k * 2u, (uint16_t)d0);
+                    else
+                        rsp_put16(mem, out + k * 2u, (uint16_t)d1);
+                }
+            } else if (w >= 0xF000) {
+                int16_t d = rsp_wrap((int)(w & 0x7Fu) - 0x40 +
+                                     (int)rsp_s16(mem, a4));
+                unsigned int k;
+
+                for (k = 0; k < 4; k++)
+                    rsp_put16(mem, out + k * 2u, (uint16_t)d);
+            } else if (w == 0) {
+                unsigned int k;
+
+                for (k = 0; k < 4; k++)
+                    rsp_put16(mem, out + k * 2u, 0);
+            } else {
+                uint32_t a0 = (rsp_u32(mem, pi) + w) & 0xFFFFFFFFu;
+                int16_t sv = rsp_wrap((int)rsp_s16(mem, a4) - 0x80);
+                unsigned int k;
+
+                for (k = 0; k < 4; k++) {
+                    uint8_t b = mem[(a0 + k) & 0xFFFFFFFFu];
+
+                    if (b == 0)
+                        rsp_put16(mem, out + k * 2u, 0);
+                    else
+                        rsp_put16(mem, out + k * 2u,
+                                  (uint16_t)rsp_wrap((int)sv + b));
+                }
+            }
+        }
+        {
+            int16_t step0 = rsp_s16(mem, steps);
+            int16_t step1;
+            int16_t step2;
+
+            steps += 2u;
+            s9 = rsp_wrap((int)s9 + (int)step0);
+            step1 = rsp_s16(mem, steps);
+            steps += 2u;
+            s = rsp_wrap((int)s + (int)step1);
+            u = (uint32_t)(int32_t)s;
+            a4 = (a4 + (uint32_t)(int32_t)rsp_wrap((int)step1 +
+                                                  (int)step1)) &
+                 0xFFFFFFFFu;
+            step2 = rsp_s16(mem, steps);
+            steps += 2u;
+            out = (out + (uint32_t)(int32_t)step2 + 8u) & 0xFFFFFFFFu;
+        }
+    }
+}
+
+int32_t sis_rground(uint8_t *mem, int rebuild,
+                    const struct sis_respawn *t)
+{
+    int16_t g4;
+    int16_t g6;
+    int32_t c13;
+
+    if (rebuild)
+        sis_rcaba(mem, t);
+    if (rsp_s16(mem, t->g6a2) == 0) {
+        g4 = rsp_wrap((int)rsp_s16(mem, t->c38) -
+                      (int)rsp_s16(mem, t->c42));
+        g6 = rsp_wrap((int)rsp_s16(mem, t->c36) -
+                      (int)rsp_s16(mem, t->c38));
+    } else {
+        g4 = rsp_wrap((int)rsp_s16(mem, t->c36) -
+                      (int)rsp_s16(mem, t->c2c));
+        g6 = rsp_wrap((int)rsp_s16(mem, t->c2c) -
+                      (int)rsp_s16(mem, t->c42));
+    }
+    rsp_put16(mem, t->g6a4, (uint16_t)g4);
+    rsp_put16(mem, t->g6a6, (uint16_t)g6);
+    c13 = (int32_t)rsp_s16(mem, t->c42) << 16;
+    return (int32_t)(((int32_t)g4 * (int32_t)rsp_s16(mem, t->m69e) +
+                      (int32_t)g6 *
+                      (int32_t)rsp_s16(mem, t->m69e + 2u)) * 0x2000 +
+                     c13);
+}
+
+void sis_rscroll(uint8_t *mem, uint32_t slot, int flag,
+                 const struct sis_respawn *t)
+{
+    int16_t s2;
+    int16_t d4;
+    int32_t avg;
+    int16_t d2;
+    uint32_t i;
+
+    if (flag) {
+        rsp_put16(mem, t->g698, 0xFFFFu);
+        rsp_put16(mem, t->g696, 0xFFFFu);
+    }
+    sis_rbab2(mem, slot, t);
+    s2 = rsp_s16(mem, slot + 0x14);
+    if ((mem[slot + 0x58] == 0x2F || mem[slot + 0x58] == 0x30 ||
+         mem[slot + 0x58] == 0x31) &&
+        (rsp_s16(mem, t->g690) & 1)) {
+        int32_t d0 = (int32_t)rsp_u32(mem, slot);
+
+        if (d0 < 0)
+            d0 = -d0;
+        if (d0 > 0x4000)
+            s2 = rsp_wrap((int)s2 + 2);
+    }
+    d4 = rsp_wrap((int)rsp_s16(mem, t->g692) -
+                  (int)rsp_s16(mem, t->g690) + 0x88);
+    avg = ((int32_t)rsp_s16(mem, t->g690) +
+           (int32_t)rsp_s16(mem, t->g692)) >> 1;
+    d2 = rsp_wrap((int)rsp_s16(mem, t->h97e) + (int)s2 + 0x54 -
+                  (int)(uint16_t)avg);
+    i = ((uint32_t)(uint16_t)d4 << 16) | (uint32_t)(uint16_t)d2;
+    if (i != rsp_u32(mem, slot + 0x1E) && i != rsp_u32(mem, slot + 0x22)) {
+        rsp_put32(mem, slot + 0x26, rsp_u32(mem, slot + 0x22));
+        rsp_put32(mem, slot + 0x22, rsp_u32(mem, slot + 0x1E));
+        rsp_put32(mem, slot + 0x1E, i);
+    }
+}
+
+void sis_rnear(uint8_t *mem, uint32_t slot,
+               const struct sis_respawn *t)
+{
+    int16_t s = rsp_s16(mem, t->state);
+    uint32_t tab = rsp_u32(mem, t->tab1e + ((uint32_t)(uint16_t)(s * 4)));
+    int16_t c1 = (int8_t)mem[slot + 0x1D];
+    int32_t best = 0x300;
+    uint32_t a3 = tab;
+
+    while (mem[a3] != 0xFF) {
+        if ((int16_t)mem[a3 + 2] == c1) {
+            int16_t u5 = rsp_wrap((int)rsp_s16(mem, slot + 0x32) -
+                                  (int)mem[a3]);
+            int16_t u6 = rsp_wrap((int)rsp_s16(mem, slot + 0x34) -
+                                  (int)mem[a3 + 1]);
+            int32_t m;
+            uint16_t up = (uint16_t)(u5 < 0 ? -(int32_t)u5 : u5);
+            uint16_t uq = (uint16_t)(u6 < 0 ? -(int32_t)u6 : u6);
+            uint16_t xp = (uint16_t)(up * 16u);
+            uint16_t xq = (uint16_t)(uq * 16u);
+
+            if (xp <= xq)
+                m = (int32_t)xq + 3 * (int32_t)(uint16_t)(xp >> 3);
+            else
+                m = (int32_t)xp + 3 * (int32_t)(uint16_t)(xq >> 3);
+            if (sis_rprox(mem, slot, (int)(mem[a3] * 8u + 4u),
+                          (int)(mem[a3 + 1] * 8u + 4u), 0x180, t) == 0 &&
+                m < best) {
+                rsp_put32(mem, t->g462, (uint32_t)(mem[a3] * 8u + 4u));
+                rsp_put32(mem, t->g466, (uint32_t)(mem[a3 + 1] * 8u + 4u));
+                mem[t->g472] = mem[a3 + 2];
+                best = m;
+            }
+        }
+        a3 += 4u;
+    }
+}
+
+void sis_rfind(uint8_t *mem, uint32_t slot,
+               const struct sis_respawn *t)
+{
+    int16_t s = rsp_s16(mem, t->state);
+    uint32_t tab = rsp_u32(mem, t->tab1e + ((uint32_t)(uint16_t)(s * 4)));
+    uint32_t pb = tab;
+    uint8_t u5;
+
+    rsp_put32(mem, t->g462, 0);
+    rsp_put32(mem, t->g466, 0);
+    mem[t->g472] = 0xFF;
+    sis_rnear(mem, slot, t);
+    if (mem[t->g472] != 0xFF)
+        return;
+    while (mem[pb] != 0xFF)
+        pb += 4u;
+    u5 = mem[slot + 0x1D];
+    if (u5 != 0)
+        u5 = (uint8_t)(u5 - 1u);
+    while (pb != tab - 4u) {
+        if (sis_rprox(mem, slot, (int)(mem[pb] * 8u + 4u),
+                      (int)(mem[pb + 1] * 8u + 4u), 0x180, t) == 0 &&
+            mem[pb + 2] == u5) {
+            rsp_put32(mem, t->g462, (uint32_t)(mem[pb] * 8u + 4u));
+            rsp_put32(mem, t->g466, (uint32_t)(mem[pb + 1] * 8u + 4u));
+            mem[t->g472] = mem[pb + 2];
+            return;
+        }
+        pb -= 4u;
+    }
+}
+
+void sis_rsetup(uint8_t *mem, uint32_t slot,
+                const struct sis_respawn *t)
+{
+    sis_rfind(mem, slot, t);
+    rsp_put32(mem, slot + 0x0C, rsp_u32(mem, t->g462) << 16);
+    rsp_put32(mem, slot + 0x10, rsp_u32(mem, t->g466) << 16);
+    rsp_put16(mem, t->g698, 0xFFFFu);
+    rsp_put16(mem, t->g696, 0xFFFFu);
+    sis_rbab2(mem, slot, t);
+    rsp_put32(mem, slot + 0x14,
+              (uint32_t)sis_rground(mem, 0, t));
+    mem[slot + 0x1B] = mem[t->g472];
+    rsp_put32(mem, slot + 0x08, 0);
+    rsp_put32(mem, slot + 0x04, 0);
+    rsp_put32(mem, slot + 0x00, 0);
+    mem[slot + 0x56] = 0;
+    mem[slot + 0x36] = 0;
+    mem[slot + 0x58] = 0;
+    rsp_put32(mem, slot + 0x26, 0);
+    rsp_put32(mem, slot + 0x22, 0);
+    sis_windrose(mem + slot, (const int8_t *)(mem + t->d3f4),
+                 (const int8_t *)(mem + t->d3fc));
+    sis_rscroll(mem, slot, 0, t);
+    sis_scriptereq(mem, slot, &t->req);
+}
+
+void sis_rspawn(uint8_t *mem, uint32_t slot, int sub,
+                const struct sis_respawn *t)
+{
+    rsp_put32(mem, slot + 0x04, 0);
+    rsp_put32(mem, slot + 0x00, 0);
+    if ((int8_t)mem[slot + 0x1A] == 6)
+        mem[slot + 0x18] = 3;
+    if (sub == 2) {
+        sis_sound(mem, t->dis, t->latch, 0x38);
+        mem[slot + 0x5F] = 0;
+        mem[slot + 0x60] = 2;
+        rsp_put32(mem, slot + 0x5A, t->anim0);
+        mem[slot + 0x56] = 2;
+        mem[slot + 0x1A] = 2;
+    } else if (sub == 9) {
+        mem[slot + 0x5F] = 0;
+        mem[slot + 0x60] = 4;
+        rsp_put32(mem, slot + 0x5A, t->scr062);
+        mem[slot + 0x1A] = 9;
+    } else if (sub == 4) {
+        sis_rsetup(mem, slot, t);
+        if (mem[slot + 0x57] == 0x65)
+            sis_sound(mem, t->dis, t->latch, 0x3C);
+        else
+            sis_sound(mem, t->dis, t->latch, 0x3D);
+        rsp_put32(mem, slot + 0x5A, 0);
+        mem[slot + 0x1A] = 4;
+        rsp_put16(mem, slot + 0xD2,
+                  (uint16_t)(rsp_u16(mem, slot + 0xD2) + 1u));
+    }
+}
+
+void sis_ranim(uint8_t *mem, uint32_t slot, int d,
+               const struct sis_respawn *t)
+{
+    int saved = (int)(int8_t)mem[slot + 0x1A];
+    int player = slot == t->base0 || slot == t->base0 + 0xE2u;
+    int16_t sv;
+
+    if (player) {
+        if ((int8_t)mem[slot + 0x1A] == 6)
+            mem[slot + 0x18] = 3;
+        mem[slot + 0x1A] = 1;
+    } else {
+        mem[slot + 0x1A] = 0x24;
+    }
+    sv = rsp_wrap((int)(int8_t)mem[slot + 0x57] + (int)(int16_t)(uint16_t)d);
+    if (sv > 0x7F)
+        sv = 0x7F;
+    mem[slot + 0x57] = (uint8_t)sv;
+    if (player) {
+        int32_t mid = (int32_t)(int8_t)mem[slot + 0x56] +
+                      (((int32_t)(int8_t)mem[slot + 0x57] -
+                        (int32_t)(int8_t)mem[slot + 0x56]) >> 1);
+
+        if (mid > 0x1F) {
+            int16_t w = rsp_s16(mem, slot + 0x20);
+
+            if (saved == 1 || saved == 5) {
+                sis_diesound(mem, t->dis, t->latch, t->state);
+                mem[slot + 0x5F] = 0;
+                mem[slot + 0x56] = 1;
+                mem[slot + 0x60] = 2;
+                rsp_put32(mem, slot + 0x5A, t->scr_fd2);
+                if (w > -0x10 && w < 0xF0)
+                    sis_rspawn(mem, slot, 2, t);
+                else {
+                    mem[slot + 0x57] = 100;
+                    sis_rspawn(mem, slot, 4, t);
+                }
+            } else if (w > -0x10 && w < 0xF0) {
+                sis_rspawn(mem, slot, 2, t);
+            } else {
+                mem[slot + 0x57] = 100;
+                sis_rspawn(mem, slot, 4, t);
+            }
+        } else {
+            if (saved == 1)
+                return;
+            mem[slot + 0x5F] = 0;
+            mem[slot + 0x60] = 2;
+            rsp_put32(mem, slot + 0x5A, t->scr_faa);
+            sis_sound(mem, t->dis, t->latch, 0x39);
+        }
+    } else {
+        mem[slot + 0x56] =
+            (uint8_t)((uint32_t)mem[slot + 0x56] + (uint32_t)(uint8_t)d);
+        if ((int8_t)mem[slot + 0x56] > 0x50 ||
+            (int16_t)(uint16_t)d > 0x1F) {
+            struct sis_kill k = t->kill;
+
+            k.clear = 1;
+            k.grant = 0;
+            sis_killslot(mem + slot, mem, &k);
+            mem[slot + 0x18] = 2;
+            sis_rspawn(mem, slot, 2, t);
+        }
+    }
+}
+
+void sis_rstep(uint8_t *mem, uint32_t slot,
+               const struct sis_respawn *t)
+{
+    if ((int8_t)mem[slot + 0x1A] == 2) {
+        uint32_t sc = rsp_u32(mem, slot + 0x5A);
+
+        if (t->anim0 < sc && sc < t->anim0 + 0x80u) {
+            int16_t idx = (int16_t)(uint16_t)((sc - t->anim0) >> 2);
+
+            if (idx > 9) {
+                mem[slot + 0x66] = (uint8_t)(mem[slot + 0x66] + 1u);
+                if (mem[slot + 0x66] == 1) {
+                    mem[slot + 0x66] = 0;
+                    rsp_put32(mem, slot + 0x62,
+                              rsp_u32(mem, slot + 0x62) + 4u);
+                }
+            }
+        }
+    }
+    mem[slot + 0x5F] = (uint8_t)(mem[slot + 0x5F] + 1u);
+    if ((int8_t)mem[slot + 0x60] > (int8_t)mem[slot + 0x5F])
+        return;
+    mem[slot + 0x5F] = 0;
+    rsp_put32(mem, slot + 0x5A, rsp_u32(mem, slot + 0x5A) + 4u);
+    if ((int8_t)mem[slot + 0x1A] == 2) {
+        int16_t idx = (int16_t)(uint16_t)(((rsp_u32(mem, slot + 0x5A) -
+                                            t->anim0) & 0xFFFFFFFFu) >> 2);
+
+        if (idx == 9) {
+            rsp_put32(mem, slot + 0x62, t->scr_15f);
+            mem[slot + 0x66] = 0;
+            mem[slot + 0x67] = 1;
+            sis_sound(mem, t->dis, t->latch, 0x5F);
+        }
+    }
+    if ((int32_t)rsp_u32(mem, rsp_u32(mem, slot + 0x5A)) == -1) {
+        int mode = (int)(int8_t)mem[slot + 0x1A];
+
+        if (mode == 1 || mode == 5) {
+            mem[slot + 0x5F] = 0;
+            mem[slot + 0x60] = 2;
+            if ((int8_t)mem[slot + 0x56] <= 6)
+                rsp_put32(mem, slot + 0x5A, t->scr_fb6);
+            else
+                rsp_put32(mem, slot + 0x5A, t->scr_fd2);
+        } else if (mode == 2) {
+            int f = (int)(int8_t)mem[slot + 0x56];
+
+            if (f == 0) {
+                mem[slot + 0x5F] = 0;
+                mem[slot + 0x60] = 2;
+                rsp_put32(mem, slot + 0x5A, t->scr_fd2);
+                mem[slot + 0x56] = 1;
+            } else if (f == 1) {
+                sis_diesound(mem, t->dis, t->latch, t->state);
+                sis_rspawn(mem, slot, 2, t);
+            } else {
+                int is_player = slot == t->base0 ||
+                                slot == t->base0 + 0xE2u;
+
+                mem[slot + 0x67] = 0;
+                if (is_player)
+                    rsp_put16(mem, slot + 0xA4, 0);
+                if ((int8_t)mem[slot + 0x18] == 2) {
+                    mem[slot + 0x18] = 0;
+                    sis_unqueue(mem, t->q3bc, t->t1e2,
+                                is_player ? 1 : 2,
+                                (int)(int8_t)mem[slot + 0x19]);
+                } else {
+                    mem[slot + 0x57] = 0x65;
+                    sis_rspawn(mem, slot, 4, t);
+                }
+            }
+        } else {
+            mem[slot + 0x57] = 0x65;
+            sis_rspawn(mem, slot, 4, t);
+        }
+    }
+}

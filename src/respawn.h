@@ -1,0 +1,143 @@
+/* Sisyphus respawn chain: the $25FC2 link-closed set.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later.
+ *
+ * The $25FC2 stepper advances the slot animation script and,
+ * at its -1 end, runs the respawn state machine: mode 1/5
+ * replant, mode 2 flavor handling with the player-slot
+ * unqueue, anything else through the $65 respawn. $25BAE
+ * plants the sub-2, sub-9, and sub-4 states; sub-4 runs the
+ * $2591A level entry, which finds a spawn point, publishes,
+ * grounds, clears, winds the rose, scrolls, and runs the
+ * $13966 requester. $25C74 steps the animation with the
+ * player/normal split and the kill path. The shared leaves
+ * are the $17CB8 proximity scan, the $1CABA extent rebuild,
+ * the $1CC62 ground query, the $1B9CC scroll tracker, and the
+ * $1BAB2 publish entry; $25B40 is the existing windrose.
+ * Absolute ROM addresses stay literal and read as mem
+ * offsets in tests, matching the sibling ports.
+ */
+#ifndef SISYPHUS_RESPAWN_H
+#define SISYPHUS_RESPAWN_H
+
+#include <stdint.h>
+
+#include "script.h"
+
+/* Respawn chain tables: the animation script base, the
+ * script plants, the player slot base, the unqueue queue
+ * and entry table, the sound seam, the spawn-point state
+ * table, the direction byte tables, the publish display
+ * block, the scroll and position cells, the extent and
+ * step tables with the terrain window, the ground cells,
+ * the proximity tables, the kill tables, and the requester
+ * (FUN_00025FC2 and callees). */
+struct sis_respawn {
+    uint32_t anim0;
+    uint32_t scr062;
+    uint32_t scr_fd2;
+    uint32_t scr_faa;
+    uint32_t scr_fb6;
+    uint32_t scr_15f;
+    uint32_t base0;
+    uint32_t q3bc;
+    uint32_t t1e2;
+    uint32_t dis;
+    uint32_t latch;
+    uint32_t g462;
+    uint32_t g466;
+    uint32_t g472;
+    uint32_t tab1e;
+    uint32_t d3f4;
+    uint32_t d3fc;
+    uint32_t disp;
+    uint32_t g690;
+    uint32_t g692;
+    uint32_t g694;
+    uint32_t g696;
+    uint32_t g698;
+    uint32_t h97e;
+    uint32_t state;
+    uint32_t win;
+    uint32_t extb;
+    uint32_t t65a;
+    uint32_t ed0a;
+    uint32_t eb3a;
+    uint32_t ed36;
+    uint32_t ed62;
+    uint32_t t76e;
+    uint32_t stp0;
+    uint32_t stp1;
+    uint32_t outb;
+    uint32_t pib;
+    uint32_t g6a2;
+    uint32_t g6a4;
+    uint32_t g6a6;
+    uint32_t c38;
+    uint32_t c42;
+    uint32_t c36;
+    uint32_t c2c;
+    uint32_t m69e;
+    uint32_t idx;
+    uint32_t r2b;
+    uint32_t r3b;
+    uint32_t nslots;
+    struct sis_kill kill;
+    struct sis_scriptereq req;
+};
+
+/* Animation stepper: advance the script, plant the $15F
+ * frame, and run the end-of-script state machine
+ * (FUN_00025FC2). */
+void sis_rstep(uint8_t *mem, uint32_t slot,
+               const struct sis_respawn *t);
+
+/* Spawn planter: sub-op 2, 9, or the full setup 4
+ * (FUN_00025BAE). */
+void sis_rspawn(uint8_t *mem, uint32_t slot, int sub,
+                const struct sis_respawn *t);
+
+/* Animation worker: bump the frame counter, run the player
+ * or stranger path (FUN_00025C74). */
+void sis_ranim(uint8_t *mem, uint32_t slot, int d,
+               const struct sis_respawn *t);
+
+/* Level entry: find a spawn point, publish, ground, clear,
+ * wind, scroll, and request (FUN_0002591A). */
+void sis_rsetup(uint8_t *mem, uint32_t slot,
+                const struct sis_respawn *t);
+
+/* Spawn-point search, reverse table walk (FUN_000262B2). */
+void sis_rfind(uint8_t *mem, uint32_t slot,
+               const struct sis_respawn *t);
+
+/* Nearest same-class entry search (FUN_0002637A). */
+void sis_rnear(uint8_t *mem, uint32_t slot,
+               const struct sis_respawn *t);
+
+/* Scroll tracker: invalidate, publish, pack, and shift the
+ * history (FUN_0001B9CC). */
+void sis_rscroll(uint8_t *mem, uint32_t slot, int flag,
+                 const struct sis_respawn *t);
+
+/* Ground query: rebuild when asked, fold the extent words
+ * (FUN_0001CC62). */
+int32_t sis_rground(uint8_t *mem, int rebuild,
+                    const struct sis_respawn *t);
+
+/* Extent rebuild over the terrain tables
+ * (FUN_0001CABA). */
+void sis_rcaba(uint8_t *mem, const struct sis_respawn *t);
+
+/* Proximity scan over the three record tables, reporting
+ * 1, 2, 4, or 0 (FUN_00017CB8). */
+int sis_rprox(uint8_t *mem, uint32_t slot, int x, int y,
+              int r, const struct sis_respawn *t);
+
+/* Publish entry: snapshot the scroll pair into the display
+ * block and rebuild the extents when it moves
+ * (FUN_0001BAB2). */
+void sis_rbab2(uint8_t *mem, uint32_t slot,
+               const struct sis_respawn *t);
+
+#endif

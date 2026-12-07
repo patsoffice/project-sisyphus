@@ -1423,6 +1423,41 @@ the live game reaches `$1365C` at frame 700. Live boot runs
 chain, the `$29CCE` worker, the display-builder chain, and
 the `$121B8` worker.
 
+### ghw respawn chain (fifteenth slice, live-checked)
+
+New `src/respawn.c` gains the `$25FC2` stepper, the
+`$25BAE` spawn planter, the `$25C74` animation worker, the
+`$2591A` level entry, the `$262B2` reverse spawn search,
+the `$2637A` nearest-entry search, the `$1B9CC` scroll
+tracker, the `$1CC62` ground query, the `$1CABA` extent
+rebuild, the `$17CB8` proximity scan, and the `$1BAB2`
+publish entry; `$25B40` is the existing windrose with the
+`$1D3F4`/`$1D3FC` tables. The publish entry lands here
+rather than in the display-builder slice because its whole
+tree (the T1a publish split plus the in-slice rebuild) is
+available, keeping the slice link-closed; the builder chain
+behind it stays with `cxh`. Two disassembly passes
+corrected the decompile: the proximity metric is max + 3
+times the shifted min, and `$1B9CC` reads the record at
+`+0x14`/`+0x58`, not scaled `int` offsets. respawn.o filled
+chunk C past `$27FFE`, so the link now deals chunks as the
+script always planned: `.text_d` at `$28000` holds the new
+object (6,740 bytes) with an `EXCLUDE_FILE` guard keeping
+it out of `.text_c`. Vectors come from the independent
+`/tmp/respawn_model.py`: all three proximity tables and
+the miss, the sub-op plants, the full level entry, the
+player and kill anim paths, the step counter and frame-9
+plant, every end-of-script branch, the backward search
+plant, both extent fills, the publish with and without the
+scroll move, the scroll pack and bump, the windrose, and
+the ground query both ways plus through a rebuild. Live
+Phosphor bytes match Ghidra at `$1EF1A`, `$1D3F4`, and
+`$20FDE`; `$25FC2` does not fire in attract or after a
+coin plus start within the budgets tried, so its live path
+waits on integration play. Live boot runs 600 frames with
+0 faults. What remains is the `$29CCE` worker, the
+display-builder chain, and the `$121B8` worker.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
