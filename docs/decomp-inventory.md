@@ -1458,6 +1458,25 @@ waits on integration play. Live boot runs 600 frames with
 0 faults. What remains is the `$29CCE` worker, the
 display-builder chain, and the `$121B8` worker.
 
+### st0 ROM-vs-C differentials (Phosphor suite)
+
+`tests/phosphor/diff_prox.rhai` calls `$17CB8`
+directly (stack frame plus trap return, `set_reg` pc/a7,
+`run_until` the trap) and asserts D0 plus the `$40046A`
+plant across table-1 exact and offset hits, table-2 and
+table-3 hits, and a miss. `diff_caba.rhai` covers the
+`$1CABA` zero, constant-fill, mid, and struct paths over
+the live globals with ROM step tables. `diff_scroll.rhai`
+covers the `$1B9CC` plain pack and the velocity bump,
+asserting the pack and history shift through
+write-watch hits. All three are wired into
+`check-phosphor`. Two runner facts are load-bearing for
+every future differential: CPU writes land only below
+`$40200`, so stack, trap, and slot fixtures sit there;
+and CPU reads observe pre-run state, so pushed returns
+and republished globals are pre-poked exactly while
+post-run `m.read` and `hits()` observe the results.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
