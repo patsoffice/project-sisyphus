@@ -1469,6 +1469,489 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
     return (int)(int16_t)(int8_t)z;
 }
 
+void sis_hitbox(uint8_t *mem, uint32_t rec,
+                const struct sis_hitbox *t)
+{
+    int16_t x = 0;
+    int16_t y = 0;
+    int16_t z = 0;
+    int16_t w = 0;
+    int16_t h = 0;
+    int16_t d = 0;
+    int type = (int)(int8_t)mem[rec];
+    int idx = (int)(int8_t)mem[rec + 1u];
+    uint32_t r;
+
+    if (type == 0) {
+        x = 0x7FFF;
+        y = 0x7FFF;
+        z = 0x7FFF;
+    } else if (type == 1 || type == 2) {
+        r = setup_u32(mem, (type == 1 ? t->m6 : t->m8) +
+                      (uint32_t)idx * 4u);
+        x = (int16_t)((int16_t)setup_u16(mem, r + 0x0Cu) - 3);
+        y = (int16_t)((int16_t)setup_u16(mem, r + 0x10u) - 3);
+        z = (int16_t)((int16_t)setup_u16(mem, r + 0x14u) + 1);
+        w = 6;
+        h = 6;
+        d = 6;
+    } else if (type == 4 || type == 0x0E) {
+        uint32_t bp;
+
+        if (type == 4) {
+            r = setup_u32(mem, t->m10 + (uint32_t)idx * 4u);
+            bp = setup_u32(mem, setup_u32(mem, r + 0x58u));
+            z = 0;
+            d = 0x10;
+        } else {
+            r = setup_u32(mem, t->m12 + (uint32_t)idx * 4u);
+            bp = setup_u32(mem, setup_u32(mem, r + 0x3Au));
+            z = -8;
+            d = 0;
+        }
+        if (bp == 0xFFFFFFFFu) {
+            x = -4;
+            y = -4;
+            w = 8;
+            h = 8;
+        } else {
+            x = (int16_t)(int8_t)mem[bp + 4u];
+            y = (int16_t)(int8_t)mem[bp + 5u];
+            w = (int16_t)(int8_t)mem[bp + 6u];
+            h = (int16_t)(int8_t)mem[bp + 7u];
+        }
+        x = (int16_t)(x + (int16_t)setup_u16(mem, r + 0x0Cu));
+        y = (int16_t)(y + (int16_t)setup_u16(mem, r + 0x10u));
+        z = (int16_t)(z + (int16_t)setup_u16(mem, r + 0x14u));
+    } else if (type == 0x29) {
+        uint32_t q = (uint32_t)idx * 0x10u;
+
+        w = 4;
+        h = 4;
+        d = 0x14;
+        x = (int16_t)((int16_t)(int8_t)mem[t->r14 + q] * 8 + 2);
+        y = (int16_t)((int16_t)(int8_t)mem[t->r14 + q + 1u] * 8 + 2);
+        z = (int16_t)setup_u16(mem, t->r16 + q);
+    } else if (type == 0x2A) {
+        uint32_t q = (uint32_t)idx * 0x0Cu;
+
+        x = (int16_t)setup_u16(mem, t->rhud + q);
+        y = (int16_t)setup_u16(mem, t->rhud + q + 2u);
+        z = (int16_t)((int16_t)setup_u16(mem, t->rhud + q + 4u) - 8);
+    } else if (type == 0x2C) {
+        x = 0;
+        y = 0;
+        z = 0;
+    } else if (type == 7 || type == 8 || type == 9) {
+        uint32_t bp;
+
+        r = setup_u32(mem, t->m14 + (uint32_t)idx * 4u);
+        bp = setup_u32(mem, setup_u32(mem, r + 0x1Cu));
+        w = (int16_t)(int8_t)mem[bp + 6u];
+        h = (int16_t)(int8_t)mem[bp + 7u];
+        if (mem[r + 0x1Au] == 2) {
+            z = -8;
+            d = 0;
+        } else {
+            z = 0;
+            d = 6;
+        }
+        x = (int16_t)((int16_t)(int8_t)mem[bp + 4u] +
+                      (int16_t)setup_u16(mem, r + 0x0Cu));
+        y = (int16_t)((int16_t)(int8_t)mem[bp + 5u] +
+                      (int16_t)setup_u16(mem, r + 0x10u));
+        z = (int16_t)(z + (int16_t)setup_u16(mem, r + 0x14u));
+    } else if (type == 0x0F) {
+        r = setup_u32(mem, t->m16 + (uint32_t)idx * 4u);
+        if (mem[r + 0x1Au] == 2) {
+            w = 0;
+            h = 0;
+        } else {
+            x = -4;
+            y = -4;
+            w = 8;
+            h = 8;
+        }
+        z = (int16_t)setup_u16(mem, r + 0x14u);
+        d = 0;
+    } else {
+        uint32_t bp;
+
+        r = setup_u32(mem, t->m18 + (uint32_t)idx * 4u);
+        bp = setup_u32(mem, setup_u32(mem, r + 0x3Eu));
+        w = (int16_t)(idx * 4);
+        if (type == 3 || type == 0x0A) {
+            x = (int16_t)(int8_t)mem[bp + 4u];
+            w = (int16_t)(int8_t)mem[bp + 6u];
+            y = (int16_t)(int8_t)mem[bp + 5u];
+            h = (int16_t)(int8_t)mem[bp + 7u];
+            z = (type == 3) ? (int16_t)-0x10 : (int16_t)-8;
+            d = (type == 3) ? (int16_t)0x10 : (int16_t)0;
+        } else if (type == 5) {
+            x = (int16_t)(int8_t)mem[bp + 4u];
+            w = (int16_t)(int8_t)mem[bp + 6u];
+            y = (int16_t)(int8_t)mem[bp + 5u];
+            h = (int16_t)(int8_t)mem[bp + 7u];
+            z = 0;
+            d = 0x18;
+        } else if (type == 6) {
+            y = (int16_t)(int8_t)mem[bp + 4u];
+            h = (int16_t)(int8_t)mem[bp + 6u];
+            w = 0x20;
+            z = 0;
+            d = 0x28;
+        } else if (type == 0x0B || type == 0x0C || type == 0x0D) {
+            if (bp == 0xFFFFFFFFu) {
+                w = 8;
+                h = 8;
+                z = -8;
+                d = 0;
+            } else {
+                x = (int16_t)(int8_t)mem[bp + 4u];
+                w = (int16_t)(int8_t)mem[bp + 6u];
+                y = (int16_t)(int8_t)mem[bp + 5u];
+                h = (int16_t)(int8_t)mem[bp + 7u];
+                z = 0;
+                d = (type == 0x0D) ? (int16_t)0 : (int16_t)0x10;
+            }
+        }
+        x = (int16_t)(x + (int16_t)setup_u16(mem, r + 0x0Cu));
+        y = (int16_t)(y + (int16_t)setup_u16(mem, r + 0x10u));
+        z = (int16_t)(z + (int16_t)setup_u16(mem, r + 0x14u));
+    }
+    setup_put16(mem, rec + 2u, (uint16_t)x);
+    setup_put16(mem, rec + 4u, (uint16_t)y);
+    setup_put16(mem, rec + 6u, (uint16_t)z);
+    setup_put16(mem, rec + 8u, (uint16_t)(int16_t)(x + w));
+    setup_put16(mem, rec + 10u, (uint16_t)(int16_t)(y + h));
+    setup_put16(mem, rec + 12u, (uint16_t)(int16_t)(z + d));
+}
+
+int sis_boxover(const uint8_t *mem, uint32_t a, uint32_t b)
+{
+    int16_t x1 = (int16_t)setup_u16(mem, a);
+    int16_t y1 = (int16_t)setup_u16(mem, a + 2u);
+    int16_t z1 = (int16_t)setup_u16(mem, a + 4u);
+    int16_t xw1 = (int16_t)setup_u16(mem, a + 6u);
+    int16_t yh1 = (int16_t)setup_u16(mem, a + 8u);
+    int16_t zd1 = (int16_t)setup_u16(mem, a + 10u);
+    int16_t x2 = (int16_t)setup_u16(mem, b);
+    int16_t y2 = (int16_t)setup_u16(mem, b + 2u);
+    int16_t z2 = (int16_t)setup_u16(mem, b + 4u);
+    int16_t xw2 = (int16_t)setup_u16(mem, b + 6u);
+    int16_t yh2 = (int16_t)setup_u16(mem, b + 8u);
+    int16_t zd2 = (int16_t)setup_u16(mem, b + 10u);
+
+    if (x2 + y2 + z2 < xw1 + yh1 + zd1) {
+        if (x1 + y1 + z1 < xw2 + yh2 + zd2) {
+            if (y2 < yh1) {
+                if (y1 < yh2) {
+                    if (x2 < xw1) {
+                        if (x1 < xw2) {
+                            if (z2 < zd1)
+                                return 1;
+                            return 0;
+                        }
+                        return 1;
+                    }
+                    return 0;
+                }
+                return 1;
+            }
+            return 0;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+void sis_recctl(uint8_t *mem, uint32_t rec, int sub, uint32_t ptr,
+                const struct sis_recctl *t)
+{
+    if (sub < 0)
+        return;
+    if (sub == 0) {
+        setup_put32(mem, rec + 0x3Au, ptr);
+        mem[rec + 0x1Au] = 3;
+        mem[rec + 0x18u] = 1;
+    } else if (sub == 1) {
+        if (rec == setup_u32(mem, t->req)) {
+            setup_put32(mem, t->req + 4u, 0);
+            setup_put32(mem, t->req, 0);
+        }
+        mem[rec + 0x18u] = 0;
+        mem[rec + 0x1Au] = 0;
+        if ((int8_t)mem[rec + 0x1Fu] == 6)
+            mem[t->cnt] = (uint8_t)(mem[t->cnt] - 1u);
+        if ((int8_t)mem[rec + 0x1Eu] != 1)
+            sis_unqueue(mem, t->q, t->t1,
+                        (int)(int8_t)mem[rec + 0x1Fu],
+                        (int)(int8_t)mem[rec + 0x19u]);
+    }
+}
+
+void sis_emitpen(uint8_t *mem, int pen,
+                 const struct sis_emitpen *t)
+{
+    uint32_t col;
+    uint32_t rowtab;
+    uint32_t out;
+    int n;
+
+    if (pen < 0x0D)
+        pen = (int)(int8_t)mem[t->map + (uint32_t)pen];
+    else
+        pen -= 6;
+    col = (uint32_t)(int8_t)mem[t->col +
+                               (uint32_t)(((pen - 7) & 3) + 7) * 4u];
+    rowtab = t->row + (uint32_t)(pen >> 2);
+    out = t->buf;
+    n = 0;
+    for (;;) {
+        int row = (int)(int8_t)mem[rowtab];
+
+        if (row < 0)
+            return;
+        if (row == 0) {
+            setup_put16(mem, out, setup_u16(mem, t->w0 + col * 2u));
+            setup_put16(mem, out + 2u,
+                        setup_u16(mem, t->w1 + col * 2u));
+            setup_put16(mem, out + 4u,
+                        setup_u16(mem, t->w2 + col * 2u));
+        } else if (row == 1) {
+            setup_put16(mem, out, setup_u16(mem, t->w0 + col * 2u));
+            setup_put16(mem, out + 2u,
+                        setup_u16(mem, t->w1 + col * 2u));
+            setup_put16(mem, out + 4u,
+                        setup_u16(mem, t->w3a + col * 2u));
+        } else if (row == 2) {
+            setup_put16(mem, out, setup_u16(mem, t->w0 + col * 2u));
+            setup_put16(mem, out + 2u,
+                        setup_u16(mem, t->w1 + col * 2u));
+            setup_put16(mem, out + 4u,
+                        setup_u16(mem, t->w3b + col * 2u));
+        } else if (row == 3) {
+            setup_put16(mem, out, setup_u16(mem, t->w0 + col * 2u));
+            setup_put16(mem, out + 2u,
+                        setup_u16(mem, t->w1 + col * 2u));
+            setup_put16(mem, out + 4u,
+                        setup_u16(mem, t->w3c + col * 2u));
+        } else {
+            if (row != 3) {
+                setup_put16(mem, out,
+                            setup_u16(mem, t->welse + col * 2u));
+                setup_put16(mem, out + 2u,
+                            setup_u16(mem, t->w3e + col * 2u));
+                setup_put16(mem, out + 4u,
+                            setup_u16(mem, t->w3f + col * 2u));
+                return;
+            }
+            setup_put16(mem, out, setup_u16(mem, t->w0 + col * 2u));
+            setup_put16(mem, out + 2u,
+                        setup_u16(mem, t->w1 + col * 2u));
+            setup_put16(mem, out + 4u,
+                        setup_u16(mem, t->w3c + col * 2u));
+        }
+        out += 6u;
+        col += 1u;
+        rowtab += 1u;
+        n++;
+        if (n >= 4)
+            return;
+    }
+}
+
+void sis_qpush(uint8_t *mem, uint32_t qc, uint32_t cap, uint8_t v)
+{
+    uint32_t cur = setup_u32(mem, qc);
+
+    mem[cur] = v;
+    cur += 1u;
+    if (cur > cap)
+        cur = cap;
+    setup_put32(mem, qc, cur);
+}
+
+void sis_pubsplit(uint8_t *mem, uint32_t disp)
+{
+    int16_t x = (int16_t)setup_u16(mem, disp + 0x10u);
+    int16_t y = (int16_t)setup_u16(mem, disp + 0x12u);
+
+    setup_put16(mem, disp + 0x1Eu, (uint16_t)(x & 7));
+    setup_put16(mem, disp + 0x20u, (uint16_t)(y & 7));
+    setup_put16(mem, disp + 0x16u, (uint16_t)(int16_t)(x >> 3));
+    setup_put16(mem, disp + 0x18u, (uint16_t)(int16_t)(y >> 3));
+    setup_put16(mem, disp + 0x22u,
+                (uint16_t)((x & 7) <= (y & 7) ? 1 : 0));
+}
+
+void sis_pubrec(uint8_t *mem, uint32_t rec, uint32_t disp)
+{
+    setup_put16(mem, disp + 0x10u,
+                (uint16_t)(int16_t)((int16_t)(int8_t)mem[rec + 4u]
+                                    << 3));
+    setup_put16(mem, disp + 0x12u,
+                (uint16_t)(int16_t)((int16_t)(int8_t)mem[rec + 5u]
+                                    << 3));
+    sis_pubsplit(mem, disp);
+}
+
+void sis_pubreq(uint8_t *mem, uint32_t slot,
+                const struct sis_pubreq *t)
+{
+    uint32_t disp = t->disp;
+    int req = (int)(int8_t)mem[slot + 0x1Eu];
+
+    if (req == 1 || req == 2) {
+        if ((int32_t)setup_u32(mem, slot + 0x3Eu) == -1)
+            return;
+        if (req != 2 ||
+            (int)(int8_t)mem[slot + 0x1Au] == 2 ||
+            (int)(int8_t)mem[slot + 0x1Au] == 1) {
+            setup_put32(mem, t->req970, setup_u32(mem, slot + 0x3Eu));
+            setup_put32(mem, t->req974, slot);
+            if (req != 2)
+                return;
+        }
+    }
+    setup_put16(mem, disp + 0x10u, setup_u16(mem, slot + 0x0Cu));
+    setup_put16(mem, disp + 0x12u, setup_u16(mem, slot + 0x10u));
+    {
+        int16_t dx = (int16_t)setup_u16(mem, disp + 0x10u);
+        int16_t dy = (int16_t)setup_u16(mem, disp + 0x12u);
+        int half = ((int)dx + (int)dy) >> 1;
+        int16_t hi = (int16_t)(dy - dx + 0x88);
+        int16_t lo = (int16_t)((int16_t)setup_u16(mem, slot + 0x14u) +
+                               (int16_t)setup_u16(mem, t->h97e) +
+                               0x54 - half);
+
+        setup_put32(mem, slot + 0x4Eu,
+                    ((uint32_t)(uint16_t)hi << 16) |
+                    (uint16_t)lo);
+    }
+    if ((int)(int8_t)mem[slot + 0x1Fu] == 6)
+        sis_emitpen(mem, (int)(int8_t)mem[slot + 0x25u], &t->emit);
+    if ((int)(int8_t)mem[slot + 0x1Fu] == 3) {
+        int32_t sv = (int32_t)setup_u32(mem, slot + 0x3Eu) -
+                     (int32_t)setup_u32(mem, slot + 0x46u);
+
+        sv >>= 3;
+        if (setup_u32(mem, slot + 0x46u) == t->p92)
+            sv += 7;
+        sis_qpush(mem, t->q, t->qcap,
+                  mem[t->aw + (uint32_t)sv]);
+    }
+    setup_put32(mem, slot + 0x42u, setup_u32(mem, slot + 0x3Eu));
+}
+
+void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
+{
+    unsigned int i;
+
+    if (mem[t->lvl] != 3)
+        return;
+    {
+        int found = 0;
+
+        for (i = 0; i < (unsigned int)setup_u16(mem, t->nslots); i++) {
+            uint32_t s = t->slots + i * 0xE2u;
+
+            if (mem[s + 0x18u] == 1 &&
+                (mem[s + 0x1Bu] == 4 || mem[s + 0x1Bu] == 5)) {
+                found = 1;
+                break;
+            }
+        }
+        if (mem[t->go] == 0 && found) {
+            int r = (int)foe_rand(mem, t->rng, 4);
+
+            setup_put32(mem, t->go64,
+                        setup_u32(mem, t->t6 + (uint32_t)r * 4u));
+            for (i = 0; i < 0x24u; i++) {
+                uint32_t rec = t->rec + i * 0x10u;
+
+                mem[rec] = (uint8_t)i;
+                if (i < 0x18u) {
+                    setup_put16(mem, rec + 2u,
+                                setup_u16(mem, t->t7 + i * 2u));
+                } else {
+                    setup_put16(mem, rec + 2u,
+                                setup_u16(mem, setup_u32(mem,
+                                                        t->go64) +
+                                                (i - 0x18u) * 2u));
+                }
+                mem[rec + 4u] = mem[t->t8 + i];
+                mem[rec + 5u] = mem[t->t9 + i];
+                sis_pubrec(mem, rec, t->disp);
+                setup_put16(mem, rec + 6u,
+                            setup_u16(mem, t->t11 + i * 2u));
+            }
+            setup_put32(mem, t->go64,
+                        setup_u32(mem, t->t9b + (uint32_t)r * 4u));
+            mem[t->go] = 1;
+        } else if (!found && mem[t->go] != 0) {
+            for (i = 0; i < 0x24u; i++) {
+                uint32_t rec = t->rec + i * 0x10u;
+                unsigned int k;
+
+                if ((int16_t)setup_u16(mem, rec + 2u) == -1)
+                    sis_unqueue(mem, t->q, t->t1, 0x29,
+                                (int)(int8_t)mem[rec]);
+                for (k = 2u; k < 8u; k++)
+                    mem[rec + k] = 0;
+            }
+            mem[t->go] = 0;
+        }
+    }
+}
+
+void sis_spawnrec(uint8_t *mem, int a, int b,
+                  const struct sis_spawn *t)
+{
+    uint8_t *box = mem + t->scratch;
+    uint32_t q = t->q;
+
+    box[0] = (uint8_t)a;
+    box[1] = (uint8_t)b;
+    sis_hitbox(mem, t->scratch, &t->box);
+    while (q < t->qend && (int8_t)mem[q] != -1 &&
+           sis_boxover(mem,
+                       setup_u32(mem, t->btab +
+                                 (uint32_t)(int8_t)mem[q] * 4u),
+                       t->scratch + 2u) == 0)
+        q++;
+    if (q >= t->qend)
+        return;
+    {
+        uint32_t s = t->spawn;
+        uint32_t n = 0;
+
+        while (s < t->send && mem[s] != 0) {
+            s += 0x0Eu;
+            n++;
+        }
+        if (s >= t->send)
+            return;
+        mem[s] = (uint8_t)a;
+        mem[s + 1u] = (uint8_t)b;
+        if ((int8_t)mem[q] != -1) {
+            uint32_t p = q;
+
+            while (p < t->qend && (int8_t)mem[p] != -1)
+                p++;
+            p--;
+            while (p >= q) {
+                if (p < t->qend - 1u)
+                    mem[p + 1u] = mem[p];
+                if (p == q)
+                    break;
+                p--;
+            }
+        }
+        mem[q] = (uint8_t)n;
+    }
+}
+
 void sis_seqstep(uint8_t *slot, const uint8_t *mem)
 {
     int mode = (int)(int8_t)slot[0x1A];

@@ -64,7 +64,6 @@ SECTIONS
 
   .text_b 0x18000 :
   {
-    *extents.o(.text .text.*)
     *slots.o(.text .text.*)
   } > CART
 
@@ -77,6 +76,7 @@ SECTIONS
   {
     *display.o(.text .text.*)
     *phys.o(.text .text.*)
+    *extents.o(.text .text.*)
     *(.text)
     *(.text.*)
   } > CART

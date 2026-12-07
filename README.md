@@ -126,16 +126,39 @@ contains `use flake`).
 
 ## Status
 
-Cartridge skeleton boots in Phosphor via flat-poke: real BIOS
-POST passes our checksums, hands off to `$10000`, and VBLANK counts
-frames with the watchdog fed and no traps. Boot path is now three
-MCP calls (`open`, `load_image`, `run_frames`). Ported so far:
-the bounded PRNG plus the frame pacer, interruptible delay, extent
-overlap and writer, interpolated table lookup, and slot stamper
-(all under `src/`, all with host parity tests under `make check`).
-The main loop paces on VBLANK now, with `frame_count` tracking
-`vblank_count` and `last_rand` live in Phosphor. Next: the display
-pipeline once the table formats decode.
+Roughly one-third of the way to a working game. The tree
+boots in Phosphor, and about 40 of the 344 ROM routines
+Ghidra lists are ported to C, with a host-test harness of
+about 1,070 checks under `make check`.
+
+| Area | State | Next |
+| Boot and cartridge | Done | Keep green |
+| Slot update path | Mostly ported | 29CCE, T1 layers, text, 121B8 |
+| Display pipeline | Started | Builder chain, list builder |
+| Sound | Triggers ported | Real driver delivery |
+| Validation | Done | Keep green |
+| Machines, levels, hardware | Open | Setup machines, new levels, board run |
+
+Why one-third and not the tenth the function count suggests:
+the finished work is the load-bearing kind (bootable image,
+checksum pipeline, host-test harness, the whole slot update
+path), and reusing existing assets removes the asset side
+entirely (level data, graphics, and sound ROMs all come from
+the originals). What inflates the remainder is integration
+risk, not bulk: the display-list builder and sound driver
+touch real hardware behavior the emulator barely exercises,
+the master and setup machines are unmapped, and nothing has
+run on a physical board, where Slapstic banking, the 6502
+sound board, and interrupt timing can each hide a week of
+work.
+
+The critical path from here is the 121B8 subtree (unlocking
+the per-frame game), then the 158F6/101E/1452
+orchestration, then the display and sound seams, then a
+full-game boot, then hardware. The T1a bottom layer is in
+progress now; after that the work gets less predictable, so
+treat the one-third as a midpoint with wide error bars
+rather than a schedule.
 
 ## License
 

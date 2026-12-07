@@ -1339,6 +1339,32 @@ runs 600 frames with 0 faults, trap marker zero, and the
 `$121B8` worker (blocked on this slice and `$25FC2`),
 the display-builder chain, and the `$25FC2` chain.
 
+### 7u8 T1a bottom layer (twelfth slice, live-checked)
+
+`src/slots.c` gains ten bottom-layer functions: `$1B12A`
+record-box computer, `$1A80A` box overlap, `$12F44` record
+control, `$1D06A` pen triplet emitter, `$26B66` queue push,
+`$1BB50` publish quantize, `$1BB28` publish record,
+`$13334` publish request, `$186AC` level-3 spawner, and
+`$18E6C` spawn insert. The box pointer is doubly indirect
+(the record holds a cell address and the cell holds the box
+address), confirmed twice against the decompile; the flat
+reading would chase garbage. A `-1` intermediate address
+would trap on hardware and stays out of the vectors. The
+level-3 tables, pen tables, and award bytes are live ROM
+bytes; the pointer tables are remapped to fixture cells
+(the ROM holds absolute pointers). Edge cases pinned: the unknown box type keeps the
+index-times-4 width, the `$0F` type and fully dead scan
+return zero where the ROM reads stack garbage, and the
+negative award index reads below the table from live bytes.
+Slots.o outgrew chunk B, so `extents.o` moves to chunk C
+in `sys1.ld`; about 440 bytes remain in B, so the T1b
+interpreter will likely force the slots.o split. Live boot of the rebuilt image runs 600
+frames with 0 faults, trap marker zero, and the
+`vblank_count` high word `$01D3`. What remains is the T1b
+interpreter, the text path, the respawn chain, the `$29CCE`
+worker, and the `$121B8` worker.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.

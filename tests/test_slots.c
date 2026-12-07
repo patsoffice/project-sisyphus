@@ -2362,6 +2362,734 @@ int main(void)
         check(slot[0x1A] == 1, "catch defmode");
     }
 
+    {
+        /* Record boxes: every type branch resolves its long
+         * table to a record, then to an optional box. */
+        static uint8_t mem[0x1000];
+        static const struct sis_hitbox tb = {
+            0x100, 0x120, 0x140, 0x160, 0x180, 0x1A0, 0x1C0,
+            0x200, 0x220, 0x240,
+        };
+        static const struct {
+            const char *tag;
+            uint16_t exp[6];
+        } rows[] = {
+            { "box t0", { 0x7FFF, 0x7FFF, 0x7FFF,
+                          0x7FFF, 0x7FFF, 0x7FFF } },
+            { "box t1", { 0x018D, 0x01F1, 0x003D,
+                          0x0193, 0x01F7, 0x0043 } },
+            { "box t4", { 0x006E, 0x00DC, 0x012C,
+                          0x008C, 0x0104, 0x013C } },
+            { "box t4def", { 0x0060, 0x00C4, 0x012C,
+                             0x0068, 0x00CC, 0x013C } },
+            { "box t0e", { 0x0033, 0x003E, 0x003E,
+                           0x0036, 0x0042, 0x003E } },
+            { "box t29", { 0x002A, 0x0032, 0x1234,
+                           0x002E, 0x0036, 0x1248 } },
+            { "box t2a", { 0x1111, 0x2222, 0x332B,
+                           0x1111, 0x2222, 0x332B } },
+            { "box t2c", { 0, 0, 0, 0, 0, 0 } },
+            { "box t7", { 0x006B, 0x00D0, 0x012C,
+                          0x0074, 0x00DA, 0x0132 } },
+            { "box t7m2", { 0x006B, 0x00D0, 0x0124,
+                            0x0074, 0x00DA, 0x0124 } },
+            { "box t0fz", { 0, 0, 0x001E, 0, 0, 0x001E } },
+            { "box t0fn", { 0xFFFC, 0xFFFC, 0x001E,
+                            0x0004, 0x0004, 0x001E } },
+            { "box t3", { 0x0066, 0x00CC, 0x011C,
+                          0x006C, 0x00D4, 0x012C } },
+            { "box t6", { 0x0064, 0x00CA, 0x012C,
+                          0x0084, 0x00D0, 0x0154 } },
+            { "box tdef", { 0x0064, 0x00C8, 0x012C,
+                            0x0070, 0x00C8, 0x012C } },
+            { "box t0b", { 0x0064, 0x00C8, 0x0124,
+                           0x006C, 0x00D0, 0x0124 } },
+            { "box t0c", { 0x0066, 0x00CC, 0x012C,
+                           0x006C, 0x00D4, 0x013C } },
+        };
+        unsigned int i;
+        unsigned int k;
+
+        for (i = 0; i < 17; i++) {
+            uint8_t typ = (uint8_t)(i == 2 || i == 3 ? 4 :
+                          i == 4 ? 0x0E :
+                          i == 5 ? 0x29 :
+                          i == 6 ? 0x2A :
+                          i == 7 ? 0x2C :
+                          i == 8 || i == 9 ? 7 :
+                          i == 10 || i == 11 ? 0x0F :
+                          i == 12 ? 3 : i == 13 ? 6 :
+                          i == 14 ? 0x20 :
+                          i == 15 ? 0x0B :
+                          i == 16 ? 0x0C : i == 1 ? 1 : 0);
+            uint8_t idx = (uint8_t)(i == 14 ? 3 :
+                          i == 2 || i == 3 || i == 6 ? 1 :
+                          i == 5 || i == 12 || i == 13 ||
+                          i == 15 || i == 16 ? 2 : 0);
+
+            memset(mem, 0, sizeof mem);
+            mem[0x400] = typ;
+            mem[0x401] = idx;
+            /* Per-vector tables, records, and boxes. */
+            put32(mem, 0x100, 0x500);
+            put16(mem, 0x50C, 400);
+            put16(mem, 0x510, 500);
+            put16(mem, 0x514, 60);
+            put32(mem, 0x144, 0x520);
+            put32(mem, 0x578, 0x5C0);
+            put32(mem, 0x5C0, 0x300);
+            put32(mem, 0x160, 0x5E0);
+            put32(mem, 0x61A, 0x5C4);
+            put32(mem, 0x5C4, 0x310);
+            put32(mem, 0x180, 0x560);
+            put32(mem, 0x57C, 0x5C8);
+            put32(mem, 0x5C8, 0x320);
+            put32(mem, 0x1A0, 0x580);
+            put32(mem, 0x1C0 + (uint32_t)idx * 4u, 0x5A0);
+            put32(mem, 0x5DE, 0x5CC);
+            put32(mem, 0x5CC, 0x340);
+            put16(mem, 0x52C, 100);
+            put16(mem, 0x530, 200);
+            put16(mem, 0x534, 300);
+            put16(mem, 0x5EC, 50);
+            put16(mem, 0x5F0, 60);
+            put16(mem, 0x5F4, 70);
+            put16(mem, 0x56C, 100);
+            put16(mem, 0x570, 200);
+            put16(mem, 0x574, 300);
+            put16(mem, 0x58C, 10);
+            put16(mem, 0x590, 20);
+            put16(mem, 0x594, 30);
+            put16(mem, 0x5AC, 100);
+            put16(mem, 0x5B0, 200);
+            put16(mem, 0x5B4, 300);
+            if (i == 9)
+                mem[0x57A] = 2;
+            if (i == 10)
+                mem[0x59A] = 2;
+            mem[0x220] = 5;
+            mem[0x221] = 6;
+            put16(mem, 0x260, 0x1234);
+            put16(mem, 0x22C, 0x1111);
+            put16(mem, 0x22E, 0x2222);
+            put16(mem, 0x230, 0x3333);
+            for (k = 0; k < 4; k++) {
+                mem[0x304 + k] =
+                    (uint8_t)(k == 0 ? 10 : k == 1 ? 20 :
+                              k == 2 ? 30 : 40);
+                mem[0x314 + k] =
+                    (uint8_t)(k == 0 ? 1 : k == 1 ? 2 :
+                              k == 2 ? 3 : 4);
+                mem[0x324 + k] =
+                    (uint8_t)(k == 0 ? 7 : k == 1 ? 8 :
+                              k == 2 ? 9 : 10);
+                mem[0x344 + k] =
+                    (uint8_t)(k == 0 ? 2 : k == 1 ? 4 :
+                              k == 2 ? 6 : 8);
+            }
+            if (i == 3)
+                put32(mem, 0x5C0, 0xFFFFFFFFu);
+            if (i == 15)
+                put32(mem, 0x5CC, 0xFFFFFFFFu);
+            sis_hitbox(mem, 0x400, &tb);
+            for (k = 0; k < 6; k++)
+                check(get16(mem, 0x402 + k * 2) ==
+                      rows[i].exp[k], rows[i].tag);
+        }
+    }
+    {
+        /* Box overlap: identical and contained boxes hit;
+         * below and x-separated boxes miss. */
+        static uint8_t mem[0x1000];
+        static const struct {
+            const char *tag;
+            uint16_t a[6];
+            uint16_t b[6];
+            int exp;
+        } rows[] = {
+            { "over ident", { 0, 0, 0, 10, 10, 10 },
+              { 0, 0, 0, 10, 10, 10 }, 1 },
+            { "over in", { 0, 0, 0, 100, 100, 100 },
+              { 10, 10, 10, 20, 20, 20 }, 1 },
+            { "over above", { 0, 0, 100, 10, 10, 110 },
+              { 0, 0, 0, 10, 10, 10 }, 1 },
+            { "over below", { 0, 0, 0, 10, 10, 10 },
+              { 0, 0, 100, 10, 10, 110 }, 0 },
+            { "over xsep", { 0, 0, 0, 10, 10, 10 },
+              { 50, 0, 0, 60, 10, 10 }, 0 },
+            { "over hit", { 0, 0, 0, 10, 10, 10 },
+              { 5, 5, 5, 15, 15, 15 }, 1 },
+        };
+        unsigned int i;
+        unsigned int k;
+
+        for (i = 0; i < 6; i++) {
+            memset(mem, 0, sizeof mem);
+            for (k = 0; k < 6; k++) {
+                put16(mem, 0x500 + k * 2, rows[i].a[k]);
+                put16(mem, 0x520 + k * 2, rows[i].b[k]);
+            }
+            check(sis_boxover(mem, 0x500, 0x520) ==
+                  rows[i].exp, rows[i].tag);
+        }
+    }
+    {
+        /* Record control: plant wakes, the named request
+         * clears and unqueues, exemptions skip the queue. */
+        static uint8_t mem[0x1000];
+        static const struct sis_recctl tc = {
+            0x100, 0x110, 0x200, 0x300,
+        };
+
+        memset(mem, 0, sizeof mem);
+        sis_recctl(mem, 0x400, -1, 0, &tc);
+        check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl neg");
+        memset(mem, 0, sizeof mem);
+        sis_recctl(mem, 0x400, 0, 0x1234u, &tc);
+        check(get32(mem, 0x43A) == 0x1234u, "ctl plant");
+        check(mem[0x41A] == 3 && mem[0x418] == 1, "ctl wake");
+        memset(mem, 0, sizeof mem);
+        put32(mem, 0x100, 0x400u);
+        mem[0x418] = 1;
+        mem[0x41A] = 1;
+        mem[0x41F] = 6;
+        mem[0x41E] = 0;
+        mem[0x419] = 7;
+        mem[0x110] = 5;
+        mem[0x200] = 3;
+        mem[0x201] = 0xFF;
+        put32(mem, 0x30C, 0x500u);
+        mem[0x500] = 6;
+        mem[0x501] = 7;
+        sis_recctl(mem, 0x400, 1, 0, &tc);
+        check(get32(mem, 0x100) == 0u, "ctl req");
+        check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl idle");
+        check(mem[0x110] == 4, "ctl count");
+        check(mem[0x200] == 0xFF && mem[0x500] == 0,
+              "ctl unqueue");
+        memset(mem, 0, sizeof mem);
+        put32(mem, 0x100, 0x999u);
+        mem[0x418] = 1;
+        mem[0x41A] = 1;
+        mem[0x41F] = 6;
+        mem[0x41E] = 1;
+        mem[0x110] = 5;
+        sis_recctl(mem, 0x400, 1, 0, &tc);
+        check(mem[0x110] == 4, "ctl exempt");
+        memset(mem, 0, sizeof mem);
+        put32(mem, 0x100, 0x999u);
+        mem[0x418] = 1;
+        mem[0x41A] = 1;
+        mem[0x41F] = 6;
+        mem[0x41E] = 0;
+        mem[0x419] = 7;
+        mem[0x110] = 5;
+        mem[0x200] = 9;
+        mem[0x201] = 0xFF;
+        put32(mem, 0x324, 0x500u);
+        mem[0x500] = 3;
+        mem[0x501] = 7;
+        sis_recctl(mem, 0x400, 1, 0, &tc);
+        check(get32(mem, 0x100) == 0x999u, "ctl kept");
+        check(mem[0x110] == 4, "ctl keptcount");
+        check(mem[0x200] == 9 && mem[0x500] == 3,
+              "ctl keptqueue");
+        memset(mem, 0, sizeof mem);
+        sis_recctl(mem, 0x400, 5, 0, &tc);
+        check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl sub5");
+    }
+    {
+        /* Queue push: stage at the cursor and advance, with
+         * the cap clamp. */
+        static uint8_t mem[0x1000];
+
+        memset(mem, 0, sizeof mem);
+        put32(mem, 0x100, 0x200u);
+        sis_qpush(mem, 0x100, 0x205, 0xAB);
+        check(get32(mem, 0x100) == 0x201u, "q at");
+        check(mem[0x200] == 0xAB, "q staged");
+        sis_qpush(mem, 0x100, 0x205, 0xCD);
+        check(get32(mem, 0x100) == 0x202u, "q at2");
+        check(mem[0x201] == 0xCD, "q staged2");
+        put32(mem, 0x100, 0x205u);
+        sis_qpush(mem, 0x100, 0x205, 0xEF);
+        check(get32(mem, 0x100) == 0x205u, "q cap");
+        check(mem[0x205] == 0xEF, "q capstaged");
+    }
+    {
+        /* Publish and quantize: split the point into tile
+         * indices, sub-tiles, and the compare bit. */
+        static uint8_t mem[0x1000];
+
+        memset(mem, 0, sizeof mem);
+        put16(mem, 0x110, 0x123);
+        put16(mem, 0x112, 0x456);
+        sis_pubsplit(mem, 0x100);
+        check(get16(mem, 0x11E) == 3, "pub quo");
+        check(get16(mem, 0x120) == 6, "pub quo2");
+        check(get16(mem, 0x116) == 0x24, "pub tile");
+        check(get16(mem, 0x118) == 0x8A, "pub tile2");
+        check(get16(mem, 0x122) == 1, "pub cmp");
+        memset(mem, 0, sizeof mem);
+        put16(mem, 0x110, 0xFFF8);
+        put16(mem, 0x112, 0xFFF1);
+        sis_pubsplit(mem, 0x100);
+        check(get16(mem, 0x11E) == 0, "pub negquo");
+        check(get16(mem, 0x120) == 1, "pub negquo2");
+        check(get16(mem, 0x116) == 0xFFFF, "pub negtile");
+        check(get16(mem, 0x118) == 0xFFFE, "pub negtile2");
+        check(get16(mem, 0x122) == 1, "pub negcmp");
+        memset(mem, 0, sizeof mem);
+        mem[0x404] = 10;
+        mem[0x405] = 20;
+        sis_pubrec(mem, 0x400, 0x100);
+        check(get16(mem, 0x110) == 0x50, "pub recx");
+        check(get16(mem, 0x112) == 0xA0, "pub recy");
+        check(get16(mem, 0x116) == 0x0A, "pub rectile");
+    }
+    {
+        /* Triplet emitter: the pen maps through live ROM
+         * bytes to column, row, and word tables. */
+        static uint8_t mem[0x1000];
+        static const struct sis_emitpen et = {
+            0x100, 0x120, 0x200, 0x300, 0x340, 0x380,
+            0x3C0, 0x3E0, 0x400, 0x420, 0x440, 0x460,
+            0x480,
+        };
+        static const uint8_t map[16] = {
+            0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 6, 0, 220, 144,
+        };
+        static const uint8_t col[21] = {
+            2, 13, 18, 12, 12, 18, 13, 2, 10, 17, 15, 6, 6,
+            15, 17, 10, 240, 4, 240, 5, 240,
+        };
+        static const uint8_t row[9] = { 0, 0, 0, 0, 1, 2, 3, 0, 0 };
+        static const uint8_t rowx[33] = {
+            0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 4, 255, 255,
+            255, 255, 255, 255, 255, 255, 1, 2, 1, 0, 2, 5, 3,
+            0, 2, 6, 8, 4,
+        };
+        static const uint16_t w0[12] = {
+            0x9ABA, 0x9ABB, 0x9ABC, 0x9ABD, 0x9ABE, 0x9ABF,
+            0x9AC2, 0x9AC6, 0x9AC7, 0x9ACA, 0x9ACB, 0x9ACE,
+        };
+        static const uint16_t w1[12] = {
+            0xF00A, 0xF00B, 0xF00C, 0xF00D, 0xF00E, 0xF00F,
+            0xF012, 0xF016, 0xF017, 0xF01A, 0xF01B, 0xF01E,
+        };
+        static const uint16_t w2[12] = {
+            0x9F8A, 0x9F8B, 0x9F8C, 0x9F8D, 0x9F8E, 0x9F8F,
+            0x9F92, 0x9F96, 0x9F97, 0x9F9A, 0x9F9B, 0x9F9E,
+        };
+        static const uint16_t e3[12] = {
+            0x9ABA, 0xF00A, 0x9F8A, 0x9ABB, 0xF00B, 0x9F8B,
+            0x9ABC, 0xF00C, 0x9F8C, 0x9ABD, 0xF00D, 0x9F8D,
+        };
+        static const uint16_t edir[12] = {
+            0x9AC2, 0xF012, 0x9F92, 0x9AC6, 0xF016, 0x9F96,
+            0x9AC7, 0xF017, 0x9F97, 0x9ACA, 0xF01A, 0x9F9A,
+        };
+        static const uint16_t ec[12] = {
+            0x9AC2, 0xF012, 0x0138, 0x9AC6, 0xF016, 0x9616,
+            0x9AC7, 0xF017, 0xDF84, 0x9ACA, 0xF01A, 0x9F9A,
+        };
+        unsigned int i;
+        unsigned int k;
+
+        for (i = 0; i < 16; i++)
+            mem[et.map + i] = map[i];
+        for (i = 0; i < 21; i++)
+            mem[et.col + 28 + i] = col[i];
+        for (i = 0; i < 9; i++)
+            mem[et.row + i] = row[i];
+        for (i = 0; i < 33; i++)
+            mem[et.row + 9 + i] = rowx[i];
+        for (i = 0; i < 12; i++) {
+            put16(mem, et.w0 + (6 + i) * 2, w0[i]);
+            put16(mem, et.w1 + (6 + i) * 2, w1[i]);
+            put16(mem, et.w2 + (6 + i) * 2, w2[i]);
+        }
+        put16(mem, et.w3a + 12 * 2, 0x0138);
+        put16(mem, et.w3b + 13 * 2, 0x9616);
+        put16(mem, et.w3c + 14 * 2, 0xDF84);
+        put16(mem, et.welse + 12 * 2, 0x010C);
+        put16(mem, et.w3e + 12 * 2, 0xCF92);
+        put16(mem, et.w3f + 12 * 2, 0x8F92);
+        memset(mem + et.buf, 0, 24);
+        sis_emitpen(mem, 5, &et);
+        for (k = 0; k < 12; k++)
+            check(get16(mem, et.buf + k * 2) == e3[k],
+                  "emit map");
+        memset(mem + et.buf, 0, 24);
+        sis_emitpen(mem, 34, &et);
+        for (k = 0; k < 12; k++)
+            check(get16(mem, et.buf + k * 2) == edir[k],
+                  "emit dir");
+        memset(mem + et.buf, 0, 24);
+        sis_emitpen(mem, 22, &et);
+        for (k = 0; k < 12; k++)
+            check(get16(mem, et.buf + k * 2) == ec[k],
+                  "emit codes");
+        memset(mem + et.buf, 0, 24);
+        sis_emitpen(mem, 90, &et);
+        check(get16(mem, et.buf) == 0x010C, "emit else0");
+        check(get16(mem, et.buf + 2) == 0xCF92, "emit else1");
+        check(get16(mem, et.buf + 4) == 0x8F92, "emit else2");
+        check(get16(mem, et.buf + 6) == 0, "emit elsend");
+        memset(mem + et.buf, 0xAA, 24);
+        sis_emitpen(mem, 94, &et);
+        for (k = 0; k < 12; k++)
+            check(mem[et.buf + k] == 0xAA, "emit neg");
+    }
+    {
+        /* Publish request: the request gate, the publish
+         * math, the pen flavor, and the award flavor. */
+        static uint8_t mem[0x1000];
+        static const struct sis_pubreq pt = {
+            0x100, 0x120, 0x124, 0x128, 0x130, 0x310,
+            0x140, 0x21192,
+            { 0x600, 0x620, 0x680, 0x700, 0x740, 0x780,
+              0x7C0, 0x7E0, 0x800, 0x820, 0x840, 0x860,
+              0x880 },
+        };
+        uint8_t *slot = mem + 0x400;
+        unsigned int k;
+
+        for (k = 0; k < 16; k++)
+            mem[0x140 + k] =
+                (uint8_t)(k == 0 || k == 13 || k == 14 ? 0 :
+                          k == 1 || k == 2 || k == 10 ||
+                          k == 11 ? 1 :
+                          k == 3 || k == 4 || k == 8 ||
+                          k == 9 ? 2 :
+                          k == 5 || k == 6 || k == 7 ? 3 : 13);
+        put32(mem, 0x130, 0x300u);
+        {
+            static const uint8_t map[16] = {
+                0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 6, 0, 220, 144,
+            };
+            static const uint8_t col[21] = {
+                2, 13, 18, 12, 12, 18, 13, 2, 10, 17, 15, 6, 6,
+                15, 17, 10, 240, 4, 240, 5, 240,
+            };
+            static const uint8_t row[9] = {
+                0, 0, 0, 0, 1, 2, 3, 0, 0,
+            };
+            static const uint8_t rowx[33] = {
+                0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 4, 255, 255,
+                255, 255, 255, 255, 255, 255, 1, 2, 1, 0, 2, 5, 3,
+                0, 2, 6, 8, 4,
+            };
+            static const uint16_t w0[12] = {
+                0x9ABA, 0x9ABB, 0x9ABC, 0x9ABD, 0x9ABE, 0x9ABF,
+                0x9AC2, 0x9AC6, 0x9AC7, 0x9ACA, 0x9ACB, 0x9ACE,
+            };
+            static const uint16_t w1[12] = {
+                0xF00A, 0xF00B, 0xF00C, 0xF00D, 0xF00E, 0xF00F,
+                0xF012, 0xF016, 0xF017, 0xF01A, 0xF01B, 0xF01E,
+            };
+            static const uint16_t w2[12] = {
+                0x9F8A, 0x9F8B, 0x9F8C, 0x9F8D, 0x9F8E, 0x9F8F,
+                0x9F92, 0x9F96, 0x9F97, 0x9F9A, 0x9F9B, 0x9F9E,
+            };
+            unsigned int j;
+
+            for (j = 0; j < 16; j++)
+                mem[0x600 + j] = map[j];
+            for (j = 0; j < 21; j++)
+                mem[0x620 + 28 + j] = col[j];
+            for (j = 0; j < 9; j++)
+                mem[0x680 + j] = row[j];
+            for (j = 0; j < 33; j++)
+                mem[0x680 + 9 + j] = rowx[j];
+            for (j = 0; j < 12; j++) {
+                put16(mem, 0x700 + (6 + j) * 2, w0[j]);
+                put16(mem, 0x740 + (6 + j) * 2, w1[j]);
+                put16(mem, 0x780 + (6 + j) * 2, w2[j]);
+            }
+            put16(mem, 0x7C0 + 12 * 2, 0x0138);
+            put16(mem, 0x7E0 + 13 * 2, 0x9616);
+            put16(mem, 0x800 + 14 * 2, 0xDF84);
+            put16(mem, 0x820 + 12 * 2, 0x010C);
+            put16(mem, 0x840 + 12 * 2, 0xCF92);
+            put16(mem, 0x860 + 12 * 2, 0x8F92);
+        }
+        /* Request recorded, publish skipped. */
+        memset(slot, 0, 0x100);
+        mem[0x400 + 0x1E] = 1;
+        put32(slot, 0x3E, 0x5000u);
+        put16(slot, 0x0C, 100);
+        put16(slot, 0x10, 200);
+        sis_pubreq(mem, 0x400, &pt);
+        check(get32(mem, 0x120) == 0x5000u, "req plant");
+        check(get32(mem, 0x124) == 0x400u, "req self");
+        check(get16(mem, 0x110) == 0, "req nopub");
+        check(get32(slot, 0x4E) == 0u, "req noorder");
+        /* A -1 sequence bails before anything. */
+        memset(slot, 0, 0x100);
+        mem[0x400 + 0x1E] = 1;
+        put32(slot, 0x3E, 0xFFFFFFFFu);
+        put16(slot, 0x0C, 100);
+        sis_pubreq(mem, 0x400, &pt);
+        check(get32(mem, 0x120) == 0x5000u, "req kept");
+        check(get16(mem, 0x110) == 0, "req keptpub");
+        /* Sequence mode falls through to publish. */
+        memset(slot, 0, 0x100);
+        mem[0x400 + 0x1E] = 2;
+        mem[0x400 + 0x1A] = 1;
+        put32(slot, 0x3E, 0x5000u);
+        put16(slot, 0x0C, 100);
+        put16(slot, 0x10, 200);
+        put16(slot, 0x14, 300);
+        put16(mem, 0x128, 400);
+        mem[0x400 + 0x1F] = 0;
+        sis_pubreq(mem, 0x400, &pt);
+        check(get32(mem, 0x120) == 0x5000u, "req replant");
+        check(get32(slot, 0x4E) == 0x000EC027Au, "req order");
+        check(get32(slot, 0x42) == 0x5000u, "req addr");
+        /* Other modes skip the request. */
+        memset(slot, 0, 0x100);
+        mem[0x400 + 0x1E] = 2;
+        mem[0x400 + 0x1A] = 0;
+        put32(slot, 0x3E, 0x5000u);
+        put16(slot, 0x0C, 100);
+        put16(slot, 0x10, 200);
+        put16(slot, 0x14, 300);
+        put16(mem, 0x128, 400);
+        mem[0x400 + 0x1F] = 0;
+        sis_pubreq(mem, 0x400, &pt);
+        check(get32(mem, 0x120) == 0x5000u, "req skip");
+        check(get32(slot, 0x4E) == 0x000EC027Au, "req skiporder");
+        /* Pen flavor with an empty row: the buffer stays. */
+        memset(slot, 0, 0x100);
+        for (k = 0; k < 6; k++)
+            put16(mem, 0x880 + k * 2, 0xBBBB);
+        mem[0x400 + 0x1E] = 0;
+        mem[0x400 + 0x1F] = 6;
+        mem[0x400 + 0x25] = 94;
+        put16(slot, 0x0C, 100);
+        put16(slot, 0x10, 200);
+        put16(slot, 0x14, 300);
+        put16(mem, 0x128, 400);
+        sis_pubreq(mem, 0x400, &pt);
+        for (k = 0; k < 6; k++)
+            check(get16(mem, 0x880 + k * 2) == 0xBBBB, "req pen");
+        /* Award flavor: plain, p92, and below-table reads. */
+        memset(slot, 0, 0x100);
+        mem[0x400 + 0x1E] = 0;
+        mem[0x400 + 0x1F] = 3;
+        put32(slot, 0x3E, 0x1008u);
+        put32(slot, 0x46, 0x1000u);
+        put32(mem, 0x130, 0x300u);
+        put16(slot, 0x0C, 100);
+        put16(slot, 0x10, 200);
+        put16(slot, 0x14, 300);
+        put16(mem, 0x128, 400);
+        sis_pubreq(mem, 0x400, &pt);
+        check(get32(mem, 0x130) == 0x301u, "req award");
+        check(mem[0x300] == 1, "req awardbyte");
+        check(get32(slot, 0x42) == 0x1008u, "req awardaddr");
+        memset(slot, 0, 0x100);
+        mem[0x400 + 0x1E] = 0;
+        mem[0x400 + 0x1F] = 3;
+        put32(slot, 0x3E, 0x2119Au);
+        put32(slot, 0x46, 0x21192u);
+        put32(mem, 0x130, 0x300u);
+        put16(slot, 0x0C, 100);
+        put16(slot, 0x10, 200);
+        put16(slot, 0x14, 300);
+        put16(mem, 0x128, 400);
+        sis_pubreq(mem, 0x400, &pt);
+        check(get32(mem, 0x130) == 0x301u, "req award92");
+        check(mem[0x300] == 2, "req award92byte");
+        memset(slot, 0, 0x100);
+        mem[0x400 + 0x1E] = 0;
+        mem[0x400 + 0x1F] = 3;
+        put32(slot, 0x3E, 0x1000u);
+        put32(slot, 0x46, 0x1010u);
+        put32(mem, 0x130, 0x300u);
+        mem[0x138] = 0;
+        mem[0x139] = 1;
+        mem[0x13A] = 214;
+        mem[0x13B] = 216;
+        mem[0x13C] = 0;
+        mem[0x13D] = 1;
+        mem[0x13E] = 215;
+        mem[0x13F] = 14;
+        put16(slot, 0x0C, 100);
+        put16(slot, 0x10, 200);
+        put16(slot, 0x14, 300);
+        put16(mem, 0x128, 400);
+        sis_pubreq(mem, 0x400, &pt);
+        check(get32(mem, 0x130) == 0x301u, "req awardneg");
+        check(mem[0x300] == 0xD7, "req awardnegbyte");
+        check(get32(slot, 0x42) == 0x1000u, "req awardnegaddr");
+    }
+    {
+        /* Level-3 spawner: builds records on a live marble,
+         * tears them down when none, idles otherwise. */
+        static uint8_t mem[0x1000];
+        static const struct sis_spawn3 st = {
+            0x348, 0x800, 0x80, 0x120, 0x140, 0x180, 0x1C0,
+            0x200, 0x130, 0x500, 0x2C0, 0x2D0, 0x280,
+            0x340, 0x344, 0x100,
+        };
+        static const uint16_t t7[24] = {
+            0, 40, 80, 120, 160, 200, 40, 80, 0, 160, 120, 200,
+            20, 60, 100, 140, 180, 220, 60, 100, 20, 180, 140, 220,
+        };
+        static const uint8_t t8[36] = {
+            69, 70, 71, 69, 70, 71, 69, 70, 71, 69, 70, 71,
+            69, 70, 71, 69, 70, 71, 69, 70, 71, 69, 70, 71,
+            76, 77, 78, 76, 77, 78, 76, 77, 78, 76, 77, 78,
+        };
+        static const uint8_t t9[36] = {
+            55, 55, 55, 56, 56, 56, 57, 57, 57, 58, 58, 58,
+            63, 63, 63, 64, 64, 64, 65, 65, 65, 66, 66, 66,
+            74, 74, 74, 75, 75, 75, 76, 76, 76, 77, 77, 77,
+        };
+        static const uint16_t t11[36] = {
+            0x3FAC, 0x3FAC, 0x3FAC, 0x3FAC, 0x3FAC, 0x3FAC,
+            0x3FAC, 0x3FAC, 0x3FAC, 0x3FAC, 0x3FAC, 0x3FAC,
+            0x3F98, 0x3F98, 0x3F98, 0x3F98, 0x3F98, 0x3F98,
+            0x3F98, 0x3F98, 0x3F98, 0x3F98, 0x3F98, 0x3F98,
+            0x3F98, 0x3F98, 0x3F98, 0x3F98, 0x3F98, 0x3F98,
+            0x3F98, 0x3F98, 0x3F98, 0x3F98, 0x3F98, 0x3F98,
+        };
+        unsigned int i;
+
+        memset(mem + 0x500, 0, 0x240);
+        memset(mem + 0x800, 0, 0x1E2);
+        for (i = 0; i < 4; i++) {
+            put32(mem, 0x120 + i * 4, 0x900u + i * 0x20u);
+            put32(mem, 0x130 + i * 4, 0x980u + i * 0x20u);
+        }
+        for (i = 0; i < 12; i++)
+            put16(mem, 0x940 + i * 2, 0xFFFFu);
+        for (i = 0; i < 24; i++)
+            put16(mem, 0x140 + i * 2, t7[i]);
+        for (i = 0; i < 36; i++) {
+            mem[0x180 + i] = t8[i];
+            mem[0x1C0 + i] = t9[i];
+        }
+        for (i = 0; i < 36; i++)
+            put16(mem, 0x200 + i * 2, t11[i]);
+        /* Other levels do nothing. */
+        mem[0x348] = 2;
+        mem[0x500] = 5;
+        sis_spawn3(mem, &st);
+        check(mem[0x340] == 0, "sw off");
+        check(mem[0x500] == 5, "sw untouched");
+        /* A live marble-4 slot builds all records. */
+        mem[0x348] = 3;
+        put16(mem, 0x80, 2);
+        mem[0x800 + 0x18] = 1;
+        mem[0x800 + 0x1B] = 4;
+        mem[0x800 + 0xE2 + 0x18] = 1;
+        mem[0x800 + 0xE2 + 0x1B] = 2;
+        put16(mem, 0x100, 0x1234);
+        sis_spawn3(mem, &st);
+        check(mem[0x340] == 1, "sw go");
+        check(get32(mem, 0x344) == 0x9C0u, "sw go64");
+        check(mem[0x500] == 0, "sw idx");
+        check(get16(mem, 0x502) == 0, "sw w0");
+        check(mem[0x504] == 69, "sw b0");
+        check(mem[0x505] == 55, "sw b1");
+        check(get16(mem, 0x290) == 0x270, "sw pubx");
+        check(get16(mem, 0x292) == 0x268, "sw puby");
+        check(get16(mem, 0x500 + 7 * 0x10 + 2) == 0x50,
+              "sw w7");
+        check(get16(mem, 0x100) == 0x91A2, "sw seed");
+        check(get16(mem, 0x500 + 24 * 0x10 + 2) == 0xFFFFu,
+              "sw ovf");
+        /* With no live marble the table tears down. */
+        memset(mem + 0x500, 0, 0x240);
+        mem[0x348] = 3;
+        put16(mem, 0x80, 0);
+        put16(mem, 0x500 + 2, 0xFFFFu);
+        put16(mem, 0x500 + 5 * 0x10 + 2, 0x1234u);
+        put16(mem, 0x500 + 2 * 0x10 + 2, 7);
+        mem[0x500] = 0x29;
+        mem[0x2C0] = 7;
+        mem[0x2C1] = 0xFF;
+        put32(mem, 0x2D0 + 7 * 4, 0x600u);
+        mem[0x600] = 0x29;
+        mem[0x601] = 0x29;
+        sis_spawn3(mem, &st);
+        check(mem[0x340] == 0, "sw stop");
+        check(mem[0x2C0] == 0xFF, "sw unqueued");
+        check(mem[0x600] == 0, "sw entryhead");
+        check(get16(mem, 0x502) == 0, "sw zeroed");
+        check(get16(mem, 0x552) == 0, "sw zeroed2");
+    }
+    {
+        /* Spawn insert: the box scan picks the queue slot
+         * and the splice makes room. */
+        static uint8_t mem[0x1000];
+        static const struct sis_spawn sp = {
+            0x100, { 0x200, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+            0x510, 0x52F, 0x600, 0x62A, 0x500,
+        };
+        unsigned int k;
+
+        for (k = 0; k < 6; k++) {
+            put16(mem, 0x400 + k * 2,
+                  (uint16_t)(k == 0 ? 397 : k == 1 ? 497 :
+                             k == 2 ? 61 : k == 3 ? 403 :
+                             k == 4 ? 503 : 67));
+            put16(mem, 0x410 + k * 2,
+                  (uint16_t)(k < 3 ? 0 : 10));
+        }
+        put32(mem, 0x200, 0x300u);
+        put16(mem, 0x30C, 400);
+        put16(mem, 0x310, 500);
+        put16(mem, 0x314, 60);
+        put32(mem, 0x500, 0x400u);
+        put32(mem, 0x504, 0x410u);
+        put32(mem, 0x508, 0x420u);
+        put16(mem, 0x420, 900);
+        put16(mem, 0x422, 900);
+        put16(mem, 0x424, 900);
+        put16(mem, 0x426, 910);
+        put16(mem, 0x428, 910);
+        put16(mem, 0x42A, 910);
+        memset(mem + 0x510, 0, 0x20);
+        memset(mem + 0x600, 0, 0x30);
+        mem[0x510] = 0xFF;
+        sis_spawnrec(mem, 1, 0, &sp);
+        check(mem[0x510] == 0, "sp empty");
+        check(mem[0x600] == 1 && mem[0x601] == 0, "sp wrote");
+        memset(mem + 0x510, 0, 0x20);
+        memset(mem + 0x600, 0, 0x30);
+        mem[0x510] = 1;
+        mem[0x511] = 0xFF;
+        sis_spawnrec(mem, 1, 0, &sp);
+        check(mem[0x510] == 1 && mem[0x511] == 0, "sp adv");
+        check(mem[0x600] == 1 && mem[0x601] == 0, "sp advw");
+        memset(mem + 0x510, 0, 0x20);
+        memset(mem + 0x600, 0, 0x30);
+        mem[0x510] = 0;
+        mem[0x511] = 2;
+        mem[0x512] = 0xFF;
+        mem[0x600] = 9;
+        mem[0x601] = 8;
+        sis_spawnrec(mem, 1, 0, &sp);
+        check(mem[0x510] == 1, "sp ins0");
+        check(mem[0x511] == 0, "sp ins1");
+        check(mem[0x512] == 2, "sp ins2");
+        check(mem[0x60E] == 1 && mem[0x60F] == 0, "sp insrec");
+        memset(mem + 0x510, 0, 0x20);
+        memset(mem + 0x600, 0, 0x30);
+        mem[0x510] = 0;
+        mem[0x511] = 0xFF;
+        for (k = 0; k < 0x2A; k++)
+            mem[0x600 + k] = 7;
+        sis_spawnrec(mem, 1, 0, &sp);
+        check(mem[0x510] == 0, "sp fullq");
+        check(mem[0x511] == 0xFF, "sp fullq2");
+        check(mem[0x600] == 7, "sp fullrec");
+    }
+
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         return 1;

@@ -342,6 +342,156 @@ struct sis_caught {
  * fully dead table returns 0. */
 int sis_caught(uint8_t *slot, const struct sis_caught *t);
 
+/* Record-box tables: long tables of record bases by type,
+ * the row record base, the HUD record base, and the
+ * fallback record base (FUN_0001b12a). Box pointers are
+ * doubly indirect: the record holds a cell address, and
+ * the cell holds the box address. Short ids stay
+ * non-negative; the ROM would read before the table. */
+struct sis_hitbox {
+    uint32_t m6;
+    uint32_t m8;
+    uint32_t m10;
+    uint32_t m12;
+    uint32_t m14;
+    uint32_t m16;
+    uint32_t m18;
+    uint32_t r14;
+    uint32_t rhud;
+    uint32_t r16;
+};
+
+/* Box computer: write the six collision words for a record
+ * from its type byte (FUN_0001b12a). Unknown types keep the
+ * facing width from the index byte and zero the rest; the
+ * ROM leaves stack garbage there instead. */
+void sis_hitbox(uint8_t *mem, uint32_t rec,
+                const struct sis_hitbox *t);
+
+/* Box overlap: report whether box a overlaps box b. The z
+ * gate is one-sided by construction in the ROM (FUN_0001a80a). */
+int sis_boxover(const uint8_t *mem, uint32_t a, uint32_t b);
+
+/* Record control tables: request long, counter byte, byte
+ * queue, and the queue long table (FUN_00012f44). */
+struct sis_recctl {
+    uint32_t req;
+    uint32_t cnt;
+    uint32_t q;
+    uint32_t t1;
+};
+
+/* Record control: sub-op 0 plants the pointer and wakes the
+ * record; sub-op 1 clears a request that names this record,
+ * drops the counter, and unqueues unless exempt (FUN_00012f44).
+ * Other sub-ops do nothing. */
+void sis_recctl(uint8_t *mem, uint32_t rec, int sub, uint32_t ptr,
+                const struct sis_recctl *t);
+
+/* Pen triplet tables: map, column, row, word pairs, variant
+ * words, and the output buffer (FUN_0001d06a). */
+struct sis_emitpen {
+    uint32_t map;
+    uint32_t col;
+    uint32_t row;
+    uint32_t w0;
+    uint32_t w1;
+    uint32_t w2;
+    uint32_t w3a;
+    uint32_t w3b;
+    uint32_t w3c;
+    uint32_t welse;
+    uint32_t w3e;
+    uint32_t w3f;
+    uint32_t buf;
+};
+
+/* Triplet emitter: expand a pen id into up to four pen
+ * triplets through the code table (FUN_0001d06a). */
+void sis_emitpen(uint8_t *mem, int pen,
+                 const struct sis_emitpen *t);
+
+/* Queue push: stage a byte at the cursor and advance it,
+ * clamped at the cap (FUN_00026b66). */
+void sis_qpush(uint8_t *mem, uint32_t qc, uint32_t cap, uint8_t v);
+
+/* Publish quantize: split the published point into tile
+ * indices and sub-tiles (FUN_0001bb50). */
+void sis_pubsplit(uint8_t *mem, uint32_t disp);
+
+/* Publish record: publish a record position, then quantize
+ * (FUN_0001bb28). */
+void sis_pubrec(uint8_t *mem, uint32_t rec, uint32_t disp);
+
+/* Publish request tables: display block, request longs,
+ * height word, queue and award table, the p92 identity,
+ * and the emitter tables (FUN_00013334). */
+struct sis_pubreq {
+    uint32_t disp;
+    uint32_t req970;
+    uint32_t req974;
+    uint32_t h97e;
+    uint32_t q;
+    uint32_t qcap;
+    uint32_t aw;
+    uint32_t p92;
+    struct sis_emitpen emit;
+};
+
+/* Publish request: stage the upload request for sequence
+ * records, publish the point and order pair, then run the
+ * pen emitter or the award push by flavor (FUN_00013334). */
+void sis_pubreq(uint8_t *mem, uint32_t slot,
+                const struct sis_pubreq *t);
+
+/* Level-3 spawn tables: slot table, level tables, record
+ * table, queue, display block, go flag, and RNG seed
+ * (FUN_000186ac). Table longs are fixture-relative in
+ * tests; the ROM holds absolute pointers. */
+struct sis_spawn3 {
+    uint32_t lvl;
+    uint32_t slots;
+    uint32_t nslots;
+    uint32_t t6;
+    uint32_t t7;
+    uint32_t t8;
+    uint32_t t9;
+    uint32_t t11;
+    uint32_t t9b;
+    uint32_t rec;
+    uint32_t q;
+    uint32_t t1;
+    uint32_t disp;
+    uint32_t go;
+    uint32_t go64;
+    uint32_t rng;
+};
+
+/* Level-3 spawner: with a live marble-4/5 slot, build the
+ * spawn records from the level tables; with none, tear
+ * them down and unqueue (FUN_000186ac). Other levels do
+ * nothing. */
+void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t);
+
+/* Spawn-record tables: scratch box, box tables, byte queue,
+ * spawn records, and the box pointer table (FUN_00018e6c). */
+struct sis_spawn {
+    uint32_t scratch;
+    struct sis_hitbox box;
+    uint32_t q;
+    uint32_t qend;
+    uint32_t spawn;
+    uint32_t send;
+    uint32_t btab;
+};
+
+/* Spawn-record insert: build the box for a flavor and index,
+ * then queue the spawn slot at the first overlapping or empty
+ * entry (FUN_00018e6c). A full scan or a full table does
+ * nothing. */
+void sis_spawnrec(uint8_t *mem, int a, int b,
+                  const struct sis_spawn *t);
+
 /* Tilt: add slope velocity from the support flags through
  * the order table at t0, keyed by the 0x69F/0x6A1 sub-tiles
  * (FUN_0001706c). The display block carries the flags,
