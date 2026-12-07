@@ -127,9 +127,9 @@ contains `use flake`).
 ## Status
 
 Roughly one-third of the way to a working game. The tree
-boots in Phosphor, and about 40 of the 344 ROM routines
+boots in Phosphor, and about 42 of the 344 ROM routines
 Ghidra lists are ported to C, with a host-test harness of
-about 1,070 checks under `make check`.
+about 1,305 checks under `make check`.
 
 | Area | State | Next |
 | Boot and cartridge | Done | Keep green |
@@ -155,10 +155,10 @@ work.
 The critical path from here is the 121B8 subtree (unlocking
 the per-frame game), then the 158F6/101E/1452
 orchestration, then the display and sound seams, then a
-full-game boot, then hardware. The T1a bottom layer is in
-progress now; after that the work gets less predictable, so
-treat the one-third as a midpoint with wide error bars
-rather than a schedule.
+full-game boot, then hardware. The T1a bottom layer and
+the T1b script interpreter are done; after that the work
+gets less predictable, so treat the one-third as a midpoint
+with wide error bars rather than a schedule.
 
 ## License
 

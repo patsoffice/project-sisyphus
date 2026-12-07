@@ -1365,6 +1365,36 @@ frames with 0 faults, trap marker zero, and the
 interpreter, the text path, the respawn chain, the `$29CCE`
 worker, and the `$121B8` worker.
 
+### fsk T1b script interpreter (thirteenth slice, live-checked)
+
+New `src/script.c` gains the `$12896` slot script
+interpreter (opcodes `$00` through `$12`, looping while the
+opcode says continue) and the `$13966` requester (state-gated
+entry sounds, the `$186AC` level-3 spawn, then the
+25-record `$400A9C` loop planting `$1D766` or `$1D7AC` by
+flavor with a class sound from `$1EF42` before each run).
+Opcodes `$00`, `$01`, `$02`, `$03`, `$0F`, and `$11` stop;
+the rest continue. The `$08` and `$12` slot scans range-check
+the tile gap at 0..2 and match on class; a missed `$08`
+skips two bytes into the jump target, whose low word
+decodes above `$12` and ends the run, which is what the ROM
+does. The D0 the ROM returns is not consumed by any caller
+in the linked set, so both entry points return void. The
+new object lands in chunk C through the catch-all at
+`$24B20` (5,544 bytes; chunk C holds about 24.8KB of 32KB
+and chunk B is untouched), so the feared slots.o split is
+not needed. Vectors come from the independent
+`/tmp/script_model.py`: all 19 opcode paths, the counter
+loops, the jump and bookmark pair, both scans hit and
+missed, the requester gating in states 4, 3, and other, and
+the real `$1D766` head bytes. Live Phosphor bytes match
+Ghidra at the entry, `$1D766`, and `$1EF42`; the live game
+reaches `$12896` at frame 676 on record `$400A9C` with
+opcode `$08`, script `$1DEB6`, and jump target `$1DE7C`,
+exactly the modeled layout. Live boot runs past 676 frames
+with 0 faults. What remains is the text path, the respawn
+chain, the `$29CCE` worker, and the `$121B8` worker.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.

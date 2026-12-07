@@ -26,7 +26,7 @@ OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/frame.o $(BUILD)/delay.o $(BUILD)/overlap.o \
        $(BUILD)/extents.o $(BUILD)/interp.o $(BUILD)/slots.o \
        $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
-       $(BUILD)/phys.o
+       $(BUILD)/phys.o $(BUILD)/script.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
@@ -50,7 +50,7 @@ $(BIN): $(ELF)
 # Host-side parity tests for portable sources. Needs a host C
 # compiler, which the dev shell provides. The frame and delay tests
 # set the tick from a helper thread, hence -pthread.
-check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_overlap $(BUILD)/test_extents $(BUILD)/test_interp $(BUILD)/test_slots $(BUILD)/test_olist $(BUILD)/test_display $(BUILD)/test_build $(BUILD)/test_tile $(BUILD)/test_phys $(BUILD)/test_sight $(BUILD)/test_orient $(BUILD)/test_setup
+check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_overlap $(BUILD)/test_extents $(BUILD)/test_interp $(BUILD)/test_slots $(BUILD)/test_olist $(BUILD)/test_display $(BUILD)/test_build $(BUILD)/test_tile $(BUILD)/test_phys $(BUILD)/test_sight $(BUILD)/test_orient $(BUILD)/test_setup $(BUILD)/test_script
 	$(BUILD)/test_rand
 	$(BUILD)/test_frame
 	$(BUILD)/test_delay
@@ -66,6 +66,7 @@ check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_
 	$(BUILD)/test_sight
 	$(BUILD)/test_orient
 	$(BUILD)/test_setup
+	$(BUILD)/test_script
 
 $(BUILD)/test_rand: tests/test_rand.c src/rand.c src/rand.h | $(BUILD)
 	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_rand.c src/rand.c
@@ -111,6 +112,9 @@ $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/phys.h src/interp.c src
 
 $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
 	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_setup.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+
+$(BUILD)/test_script: tests/test_script.c src/script.c src/script.h src/slots.c src/slots.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
+	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_script.c src/script.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
 
 # Differential oracle: replay pinned inputs through the C port
 # and diff against the Marble Love golden outputs, dropping
