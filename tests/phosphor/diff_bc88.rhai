@@ -155,6 +155,57 @@ if rd32(m, BASE0 + 0x68) != 0 || m.read(0, BASE0 + 0x1A) != 0 {
 }
 print("player hit ok");
 
+// B2: retarget hit. The scratch slot hits the live
+// $400018 record with the slot class set, so the slot
+// takes the negated quadrupled impulse and the retarget
+// plants the nearest table. Latch effects stay
+// host-tested.
+hit_setup(m);
+poke16(m, 0x400394, 1);
+m.poke(0, 0x4000FA + 0x18, 0);
+poke32(m, SLOT, 5);
+poke32(m, SLOT + 4, 6);
+m.poke(0, SLOT + 0x58, 0);
+m.poke(0, SLOT + 0x36, 0);
+m.poke(0, SLOT + 0x6C, 0xFF);
+m.poke(0, SLOT + 0x6C + 1, 0xFF);
+poke32(m, SLOT + 0x72, TAB);
+m.poke(0, TAB, 0);
+m.poke(0, TAB + 1, 0);
+m.poke(0, TAB + 6, 20);
+m.poke(0, TAB + 7, 20);
+m.poke(0, TAB + 12, 0xFF);
+m.poke(0, BASE0 + 0x18, 1);
+poke32(m, BASE0 + 0x0C, 0x00100000);
+poke32(m, BASE0 + 0x10, 0x00200000);
+poke32(m, BASE0 + 0x14, 0x00300000);
+m.poke(0, BASE0 + 0x1A, 0);
+poke32(m, BASE0, 7);
+poke32(m, BASE0 + 4, 8);
+if call_bc88(m, SLOT) != 1 {
+    throw "b2: want D0 1";
+}
+let mag4b = (tab0 << 12) * 4;
+if rd32(m, SLOT) != ((7 + mag4b) & 0xFFFFFFFF) ||
+   rd32(m, SLOT + 4) != ((8 + mag4b) & 0xFFFFFFFF) {
+    throw "b2: slot vel wrong";
+}
+if rd32(m, SLOT + 0x6E) != TAB || rd32(m, SLOT + 0x68) != 0x70000 {
+    throw "b2: slot retarget wrong";
+}
+if m.read(0, SLOT + 0x1A) != 0x23 || rd16(m, SLOT + 0x6C) != 0x96 {
+    throw "b2: slot retarget plant wrong";
+}
+if m.read(0, SLOT + 0x56) != 0x14 {
+    throw "b2: slot plant bump wrong";
+}
+if rd32(m, SLOT + 0x0C) != 0x00300000 ||
+   rd32(m, SLOT + 0x10) != 0x00400000 ||
+   rd32(m, SLOT + 0x14) != 0x00500000 {
+    throw "b2: publish wrong";
+}
+print("retarget hit ok");
+
 // B5: keep-velocity. Same shape, but the published slot
 // velocity sits below the candidate longs, so both halves
 // take the plain table impulse instead of the negated one

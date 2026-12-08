@@ -22,14 +22,14 @@
 // registers and RAM only, and the C sound latch stays
 // host-tested.
 //
-// NOTE (coverage): only the flag -1 exit is covered here;
-// the longer projection, kill, and grant-award paths stay
-// host-tested against the Python cross-model. An earlier
-// revision blamed a nested $15BD0 clear call wandering off
-// its return on the runner, but diff_bc88 b3 runs that same
-// nested call with a work-RAM stack and it returns: the
-// wander was the five digit ROM stack dropping the nested
-// pushes, not the tool.
+// NOTE (coverage): the flag -1 exit, bounds miss,
+// negate, project, gate-negate, kill clear, and empty
+// queue cases are covered here. The queue splice (f5b)
+// and grant award (f5c) paths stay host-tested: they
+// need the $18F46 splice protocol ($1F0E2 table plus a
+// live queue) and the $285B0 record-loop award mapping
+// (CNT396 bound, mode-2 records, T1TAB), which no case
+// here sets up yet.
 
 const TRAP = 0x400160;
 const STK = 0x400190;
@@ -84,3 +84,169 @@ if rd32(m, SLOT) != 0x12345678 {
     throw "f0: slot touched";
 }
 print("flag -1 ok");
+
+// F1: bounds miss on both checks, returns 0 with no
+// writes. Flag 0 indexes one $24C5E box (s9 in -8..8,
+// s10 in -4..36, s21 in -16..32); the sVars sit at
+// 208/200, above every bound. G68x are word reads, so
+// the long pokes carry the -200 in the high word.
+poke32(m, SLOT, 0);
+poke32(m, SLOT + 4, 0);
+poke32(m, SLOT + 8, 0);
+poke32(m, RECL + 0x0C, 0);
+poke32(m, RECL + 0x10, 0);
+poke32(m, RECL + 0x14, 0);
+poke16(m, 0x400690, 0xFF38);
+poke16(m, 0x400692, 0xFF38);
+poke16(m, 0x400694, 0xFF38);
+poke32(m, 0x400684, 0xFF380000);
+poke32(m, 0x400688, 0xFF380000);
+poke32(m, 0x40068C, 0xFF380000);
+if call_cd00(m, SLOT, RECL, 0) != 0 {
+    throw "f1: want D0 0";
+}
+if rd32(m, SLOT) != 0 || rd32(m, SLOT + 4) != 0 || rd32(m, SLOT + 8) != 0 {
+    throw "f1: slot written on miss";
+}
+print("bounds miss ok");
+
+// F2: match, negate and publish, returns 0. The sVars
+// hit the flag-0 box with s11 = 3, so the dots are 0
+// and 768, both under the 0x400 fold. G68x are word
+// reads, so the longs carry the words in the high half
+// and the publish reads back whole.
+poke32(m, SLOT, 5);
+poke32(m, SLOT + 4, 6);
+poke32(m, SLOT + 8, 7);
+poke16(m, 0x400690, 8);
+poke16(m, 0x400692, 8);
+poke16(m, 0x400694, 0);
+poke32(m, 0x400684, 0x00050000);
+poke32(m, 0x400688, 0x00080000);
+poke32(m, 0x40068C, 0x00000000);
+if call_cd00(m, SLOT, RECL, 0) != 0 {
+    throw "f2: want D0 0";
+}
+if rd32(m, SLOT) != 0xFFFFFFFB || rd32(m, SLOT + 4) != 0xFFFFFFFA ||
+   rd32(m, SLOT + 8) != 0xFFFFFFF9 {
+    throw "f2: slot not negated";
+}
+if rd32(m, SLOT + 0x0C) != 0x00050000 || rd32(m, SLOT + 0x10) != 0x00080000 ||
+   rd32(m, SLOT + 0x14) != 0x00000000 {
+    throw "f2: publish wrong";
+}
+print("negate ok");
+
+// F3: match, project, loop ends on the single entry. The
+// sVars hit the flag-0 box (local_6 256 after the
+// terminator adjust, other words zero) with s11 = s12 =
+// 4, so the dots are 0 and exactly 1024: the fold is
+// strict, taking the project arm with factor 32.
+poke32(m, SLOT, 0x1000);
+poke32(m, SLOT + 4, 0x2000);
+poke32(m, SLOT + 8, 0x3000);
+poke16(m, 0x400690, 8);
+poke16(m, 0x400692, 8);
+poke16(m, 0x400694, 0);
+poke32(m, 0x400684, 0x00040000);
+poke32(m, 0x400688, 0x00040000);
+poke32(m, 0x40068C, 0x00000000);
+if call_cd00(m, SLOT, RECL, 0) != 0 {
+    throw "f3: want D0 0";
+}
+if rd32(m, SLOT + 0x0C) != 0x00040000 || rd32(m, SLOT + 0x10) != 0x00040000 ||
+   rd32(m, SLOT + 0x14) != 0x00000000 {
+    throw "f3: publish wrong";
+}
+if rd32(m, SLOT) != 0xFFFFF000 || rd32(m, SLOT + 4) != 0x00002000 ||
+   rd32(m, SLOT + 8) != 0x00003000 {
+    throw "f3: project wrong";
+}
+print("project ok");
+
+// F4: match, small delta folds to negate. Same match as
+// f2 with the slot +0x36 class set, so the kill gate
+// takes its first arm (+0x36 == 2) without reading the
+// delta. Negates and publishes, returns 0.
+poke32(m, SLOT, 5);
+poke32(m, SLOT + 4, 6);
+poke32(m, SLOT + 8, 7);
+poke16(m, 0x400690, 0);
+poke16(m, 0x400692, 0);
+poke16(m, 0x400694, 0);
+poke32(m, 0x400684, 0x00080000);
+poke32(m, 0x400688, 0x00080000);
+poke32(m, 0x40068C, 0x00000000);
+poke32(m, SLOT + 0x14, 0x100);
+poke32(m, SLOT + 0x2A, 0x100);
+m.poke(0, SLOT + 0x36, 2);
+if call_cd00(m, SLOT, RECL, 0) != 0 {
+    throw "f4: want D0 0";
+}
+if rd32(m, SLOT) != 0xFFFFFFFB {
+    throw "f4: slot not negated";
+}
+if rd32(m, SLOT + 0x0C) != 0x00080000 {
+    throw "f4: publish wrong";
+}
+print("gate-negate ok");
+
+// F4b: kill gate takes the clear arm. The single box
+// matches with s11 = 0, so both dots are 0 and the gate
+// skips the negate: the death sound plays, the nested
+// $15BD0 clear runs with the queue pre-marked empty and
+// the record loop bound at zero. Latch effects stay
+// host-tested.
+poke32(m, SLOT, 5);
+poke32(m, SLOT + 4, 6);
+poke32(m, SLOT + 8, 7);
+poke32(m, SLOT + 0x14, 0x00300000);
+poke32(m, SLOT + 0x2A, 0);
+m.poke(0, SLOT + 0x36, 2);
+m.poke(0, SLOT + 0x19, 0);
+poke16(m, 0x400690, 8);
+poke16(m, 0x400692, 8);
+poke16(m, 0x400694, 0);
+poke32(m, 0x400684, 0x00080000);
+poke32(m, 0x400688, 0x00080000);
+poke32(m, 0x40068C, 0x00000000);
+poke16(m, 0x400394, 5);
+poke16(m, 0x400396, 0);
+m.poke(0, 0x4003BC, 0xFF);
+if call_cd00(m, SLOT, RECL, 0) != 1 {
+    throw "f4b: want D0 1";
+}
+if m.read(0, SLOT + 0x18) != 0 {
+    throw "f4b: slot mode not cleared";
+}
+print("kill clear ok");
+
+// F5: same kill with the queue pre-marked empty. The
+// $18F46 scan exits on the marker without splicing,
+// so the queue byte survives the call.
+poke32(m, SLOT, 5);
+poke32(m, SLOT + 4, 6);
+poke32(m, SLOT + 8, 7);
+poke32(m, SLOT + 0x14, 0x00300000);
+poke32(m, SLOT + 0x2A, 0);
+m.poke(0, SLOT + 0x36, 2);
+m.poke(0, SLOT + 0x19, 0);
+poke16(m, 0x400690, 8);
+poke16(m, 0x400692, 8);
+poke16(m, 0x400694, 0);
+poke32(m, 0x400684, 0x00080000);
+poke32(m, 0x400688, 0x00080000);
+poke32(m, 0x40068C, 0x00000000);
+poke16(m, 0x400394, 5);
+poke16(m, 0x400396, 0);
+m.poke(0, 0x4003BC, 0xFF);
+if call_cd00(m, SLOT, RECL, 0) != 1 {
+    throw "f5: want D0 1";
+}
+if m.read(0, SLOT + 0x18) != 0 {
+    throw "f5: slot mode not cleared";
+}
+if m.read(0, 0x4003BC) != 0xFF {
+    throw "f5: queue spliced on empty mark";
+}
+print("kill empty-queue ok");
