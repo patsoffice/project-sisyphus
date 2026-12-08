@@ -17,31 +17,25 @@
 // second case sets +0x0C bit 0 with a fast +0x58 class
 // to take the +2 velocity bump.
 //
-// Two runner facts shape this script. CPU reads observe
-// pre-run state, so every value the nested calls pop or
-// re-read (slot arg, both jsr returns, published
-// globals) is pre-poked exactly. And the history stores
-// land in a region the read path does not reflect, so
-// the pack and shift are asserted through write-watch
-// hits, which record every word transfer with its
-// address, value, and writing pc in cycle order. A
-// fault mid-call throws out of run_until, and the
-// exceptions assert below follows sight_1800f.rhai.
+// The stack image the nested calls consume is pre-poked
+// exactly: trap cell, slot argument, both nested return
+// addresses, and the published globals the inline publish
+// recomputes to zero. The pack and shift are asserted
+// through write-watch hits, which record every word
+// transfer with its address, value, and writing pc in
+// cycle order. A fault mid-call throws out of run_until,
+// and the exceptions assert below follows sight_1800f.rhai.
 
-const SLOT = 0x40080;
-const TRAP = 0x40160;
-const STK = 0x40190;
+const SLOT = 0x400800;
+const TRAP = 0x400160;
+const STK = 0x400190;
 
 fn poke16(m, addr, v) {
-    m.poke(0, addr, (v >> 8) & 0xFF);
-    m.poke(0, addr + 1, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn poke32(m, addr, v) {
-    m.poke(0, addr, (v >> 24) & 0xFF);
-    m.poke(0, addr + 1, (v >> 16) & 0xFF);
-    m.poke(0, addr + 2, (v >> 8) & 0xFF);
-    m.poke(0, addr + 3, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn rd32(m, addr) {
@@ -60,32 +54,33 @@ fn check_clean(m) {
 // and the published globals. Literals repeat the top
 // consts: fn bodies cannot see script-level consts.
 fn setup(m, x0c, x14, x58, base) {
-    m.poke(0, 0x40160, 0x4A);
-    m.poke(0, 0x40160 + 1, 0xFC);
-    poke32(m, 0x40190, 0x40160);
-    poke32(m, 0x40190 + 4, 0x40080);
-    poke32(m, 0x40190 + 8, 0);
-    poke32(m, 0x40178, 0x40080);
-    poke32(m, 0x40174, 0x1B9F8);
-    poke32(m, 0x40168, 0x1BAEA);
+    m.poke(0, 0x400160, 0x4A);
+    m.poke(0, 0x400160 + 1, 0xFC);
+    poke32(m, 0x400190, 0x400160);
+    poke32(m, 0x400190 + 4, 0x400800);
+    poke32(m, 0x400190 + 8, 0);
+    poke32(m, 0x400178, 0x400800);
+    poke32(m, 0x400174, 0x1B9F8);
+    poke32(m, 0x400168, 0x1BAEA);
     poke16(m, 0x400690, x0c);
     poke16(m, 0x400692, 0);
     poke16(m, 0x400694, x14);
-    poke16(m, 0x40080 + 0x0C, x0c);
-    poke16(m, 0x40080 + 0x10, 0);
-    poke16(m, 0x40080 + 0x14, x14);
-    m.poke(0, 0x40080 + 0x58, x58);
-    poke32(m, 0x40080, base);
-    poke32(m, 0x40080 + 0x1E, 0x11111111);
-    poke32(m, 0x40080 + 0x22, 0x22222222);
-    poke32(m, 0x40080 + 0x26, 0x33333333);
+    poke16(m, 0x400800 + 0x0C, x0c);
+    poke16(m, 0x400800 + 0x10, 0);
+    poke16(m, 0x400800 + 0x14, x14);
+    m.poke(0, 0x400800 + 0x58, x58);
+    poke32(m, 0x400800, base);
+    poke32(m, 0x400800 + 0x1E, 0x11111111);
+    poke32(m, 0x400800 + 0x22, 0x22222222);
+    poke32(m, 0x400800 + 0x26, 0x33333333);
     poke16(m, 0x40097E, 0x40);
 }
 
 fn call_scroll(m) {
-    m.set_reg(0, "a7", 0x40190);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x400190);
     m.set_reg(0, "pc", 0x1B9CC);
-    m.run_until(0, 0x40160, 5);
+    m.run_until(0, 0x400160, 5);
     check_clean(m);
 }
 
@@ -98,27 +93,27 @@ fn check_hits(m, base, e_hi, e_lo, label) {
     if h.len() != n + 6 {
         throw label + ": want 6 hits, got " + h.len();
     }
-    if h[n]["addr"] != 0x40080 + 0x26 || h[n]["value"] != 0x2222 ||
+    if h[n]["addr"] != 0x400800 + 0x26 || h[n]["value"] != 0x2222 ||
         h[n]["pc"] != 0x1BA9C {
         throw label + ": +26 shift wrong";
     }
-    if h[n + 1]["addr"] != 0x40080 + 0x28 ||
+    if h[n + 1]["addr"] != 0x400800 + 0x28 ||
         h[n + 1]["value"] != 0x2222 || h[n + 1]["pc"] != 0x1BA9C {
         throw label + ": +28 shift wrong";
     }
-    if h[n + 2]["addr"] != 0x40080 + 0x22 ||
+    if h[n + 2]["addr"] != 0x400800 + 0x22 ||
         h[n + 2]["value"] != 0x1111 || h[n + 2]["pc"] != 0x1BA9C {
         throw label + ": +22 shift wrong";
     }
-    if h[n + 3]["addr"] != 0x40080 + 0x24 ||
+    if h[n + 3]["addr"] != 0x400800 + 0x24 ||
         h[n + 3]["value"] != 0x1111 || h[n + 3]["pc"] != 0x1BA9C {
         throw label + ": +24 shift wrong";
     }
-    if h[n + 4]["addr"] != 0x40080 + 0x1E ||
+    if h[n + 4]["addr"] != 0x400800 + 0x1E ||
         h[n + 4]["value"] != e_hi || h[n + 4]["pc"] != 0x1BAA8 {
         throw label + ": +1E pack high wrong";
     }
-    if h[n + 5]["addr"] != 0x40080 + 0x20 ||
+    if h[n + 5]["addr"] != 0x400800 + 0x20 ||
         h[n + 5]["value"] != e_lo || h[n + 5]["pc"] != 0x1BAA8 {
         throw label + ": +1E pack low wrong";
     }
@@ -132,12 +127,12 @@ fn check_calm(m, label) {
 
 // Plain pack: no bump, d4=0x88, d2=0xA4.
 m.clear_watchpoints();
-m.watch(0x40080 + 0x1E, "write");
-m.watch(0x40080 + 0x20, "write");
-m.watch(0x40080 + 0x22, "write");
-m.watch(0x40080 + 0x24, "write");
-m.watch(0x40080 + 0x26, "write");
-m.watch(0x40080 + 0x28, "write");
+m.watch(0x400800 + 0x1E, "write");
+m.watch(0x400800 + 0x20, "write");
+m.watch(0x400800 + 0x22, "write");
+m.watch(0x400800 + 0x24, "write");
+m.watch(0x400800 + 0x26, "write");
+m.watch(0x400800 + 0x28, "write");
 setup(m, 0, 0x10, 0, 0);
 call_scroll(m);
 check_hits(m, 0, 0x88, 0xA4, "plain");

@@ -22,32 +22,26 @@
 // registers and RAM only, and the C sound latch stays
 // host-tested.
 //
-// NOTE (watchdog wall): the runner gives a hijacked call
-// about eight frames before the watchdog fires, and this
-// engine steps roughly a dozen instructions per frame, so
-// only short calls fit. The flag -1 exit is covered here;
+// NOTE (coverage): only the flag -1 exit is covered here;
 // the longer projection, kill, and grant-award paths stay
-// host-tested against the Python cross-model until the
-// runner grows a watchdog feed for long calls. A nested
-// $15BD0 clear call also wanders off its return in this
-// runner (balanced frames on both sides), so it stays out
-// until the tool side is investigated.
+// host-tested against the Python cross-model. An earlier
+// revision blamed a nested $15BD0 clear call wandering off
+// its return on the runner, but diff_bc88 b3 runs that same
+// nested call with a work-RAM stack and it returns: the
+// wander was the five digit ROM stack dropping the nested
+// pushes, not the tool.
 
-const TRAP = 0x40160;
-const STK = 0x40190;
+const TRAP = 0x400160;
+const STK = 0x400190;
 const SLOT = 0x400800;
 const RECL = 0x400900;
 
 fn poke16(m, addr, v) {
-    m.poke(0, addr, (v >> 8) & 0xFF);
-    m.poke(0, addr + 1, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn poke32(m, addr, v) {
-    m.poke(0, addr, (v >> 24) & 0xFF);
-    m.poke(0, addr + 1, (v >> 16) & 0xFF);
-    m.poke(0, addr + 2, (v >> 8) & 0xFF);
-    m.poke(0, addr + 3, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn rd32(m, addr) {
@@ -65,13 +59,14 @@ fn check_clean(m, label) {
 // Literals repeat the top consts: fn bodies cannot see
 // script-level consts.
 fn call_cd00(m, slot, rec, flag) {
-    poke32(m, 0x40190, 0x40160);
-    poke32(m, 0x40190 + 4, slot);
-    poke32(m, 0x40190 + 8, rec);
-    m.poke(0, 0x40190 + 15, flag);
-    m.set_reg(0, "a7", 0x40190);
+    poke32(m, 0x400190, 0x400160);
+    poke32(m, 0x400190 + 4, slot);
+    poke32(m, 0x400190 + 8, rec);
+    m.poke(0, 0x400190 + 15, flag);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x400190);
     m.set_reg(0, "pc", 0x1CD00);
-    m.run_until(0, 0x40160, 7);
+    m.run_until(0, 0x400160, 7);
     check_clean(m, "cd00");
     m.regs(0)["D0"]
 }

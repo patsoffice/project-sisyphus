@@ -163,6 +163,7 @@ check-phosphor:
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_scroll.rhai --machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_t6g_leaves.rhai --machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_cd00.rhai --machine marblemadness $(MAME_ROMS)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_bc88.rhai --machine marblemadness $(MAME_ROMS)
 
 # Python lint: black-compatible formatting plus the
 # bug-finding, modernization, and mechanical rules

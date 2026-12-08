@@ -11,9 +11,10 @@
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate and the
 // routine touches only its tables, the stack, and $40046A.
-// Scratch lives below $40200: the CPU drops writes past
-// the end of work RAM, so the stack and trap must sit
-// where pushes and pops round-trip.
+// Scratch lives in work RAM at six digit $400xxx addresses:
+// five digit $040xxx is program ROM, which the debugger
+// patches silently while the CPU drops writes to it, so the
+// stack and trap must sit where pushes and pops round-trip.
 // Calling convention from the disassembly (stack longs:
 // slot.l, x.l, y.l, radius.l; low words used): the trap
 // cell holds $4AFC and run_until stops before executing
@@ -26,20 +27,16 @@ const CNT = 0x400396;
 const T2 = 0x4009A4;
 const T3 = 0x401302;
 const IDX = 0x40046A;
-const TRAP = 0x40160;
-const STK = 0x40190;
+const TRAP = 0x400160;
+const STK = 0x400190;
 const SENT = 0xFFFFFFFF;
 
 fn poke16(m, addr, v) {
-    m.poke(0, addr, (v >> 8) & 0xFF);
-    m.poke(0, addr + 1, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn poke32(m, addr, v) {
-    m.poke(0, addr, (v >> 24) & 0xFF);
-    m.poke(0, addr + 1, (v >> 16) & 0xFF);
-    m.poke(0, addr + 2, (v >> 8) & 0xFF);
-    m.poke(0, addr + 3, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn rd32(m, addr) {
@@ -64,14 +61,15 @@ fn live_rec(m, base, x, y) {
 // Literals repeat the top consts: fn bodies cannot see
 // script-level consts, so STK/TRAP/ENTRY/IDX are inlined.
 fn call_prox(m, slot, x, y, r) {
-    poke32(m, 0x40190, 0x40160);
-    poke32(m, 0x40190 + 4, slot);
-    poke32(m, 0x40190 + 8, x);
-    poke32(m, 0x40190 + 12, y);
-    poke32(m, 0x40190 + 16, r);
-    m.set_reg(0, "a7", 0x40190);
+    poke32(m, 0x400190, 0x400160);
+    poke32(m, 0x400190 + 4, slot);
+    poke32(m, 0x400190 + 8, x);
+    poke32(m, 0x400190 + 12, y);
+    poke32(m, 0x400190 + 16, r);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x400190);
     m.set_reg(0, "pc", 0x17CB8);
-    m.run_until(0, 0x40160, 5);
+    m.run_until(0, 0x400160, 5);
     check_clean(m);
     m.regs(0)["D0"]
 }

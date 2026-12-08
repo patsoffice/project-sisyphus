@@ -21,20 +21,16 @@
 // these scripts assert registers and RAM only, and the
 // C sound latch stays host-tested.
 
-const TRAP = 0x40160;
-const STK = 0x40190;
+const TRAP = 0x400160;
+const STK = 0x400190;
 const SLOT = 0x400800;
 
 fn poke16(m, addr, v) {
-    m.poke(0, addr, (v >> 8) & 0xFF);
-    m.poke(0, addr + 1, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn poke32(m, addr, v) {
-    m.poke(0, addr, (v >> 24) & 0xFF);
-    m.poke(0, addr + 1, (v >> 16) & 0xFF);
-    m.poke(0, addr + 2, (v >> 8) & 0xFF);
-    m.poke(0, addr + 3, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn rd16(m, addr) {
@@ -64,6 +60,7 @@ poke32(m, 0x400688, 0x22222222);
 poke32(m, 0x40068C, 0x33333333);
 poke32(m, STK, TRAP);
 poke32(m, STK + 4, SLOT);
+m.set_reg(0, "sr", 0x2700);
 m.set_reg(0, "a7", STK);
 m.set_reg(0, "pc", 0x2648C);
 m.run_until(0, TRAP, 5);
@@ -86,11 +83,12 @@ print("publish ok");
 // returns it in D0. The INT32_MIN wrap stays
 // host-tested; the ROM agrees by construction (neg.l).
 fn call_abs(m, v) {
-    poke32(m, 0x40190, 0x40160);
-    poke32(m, 0x40190 + 4, v & 0xFFFFFFFF);
-    m.set_reg(0, "a7", 0x40190);
+    poke32(m, 0x400190, 0x400160);
+    poke32(m, 0x400190 + 4, v & 0xFFFFFFFF);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x400190);
     m.set_reg(0, "pc", 0x1216A);
-    m.run_until(0, 0x40160, 5);
+    m.run_until(0, 0x400160, 5);
     check_clean(m, "1216a");
     m.regs(0)["D0"]
 }
@@ -114,12 +112,13 @@ print("abs ok");
 // the host R0 vectors, plus a high-word passthrough.
 fn call_rand(m, bound, seed, d0hi) {
     poke16(m, 0x4003A6, seed);
-    poke32(m, 0x40190, 0x40160);
-    poke32(m, 0x40190 + 4, bound);
-    m.set_reg(0, "a7", 0x40190);
+    poke32(m, 0x400190, 0x400160);
+    poke32(m, 0x400190 + 4, bound);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x400190);
     m.set_reg(0, "D0", d0hi * 65536 + seed);
     m.set_reg(0, "pc", 0x13A98);
-    m.run_until(0, 0x40160, 5);
+    m.run_until(0, 0x400160, 5);
     check_clean(m, "13a98");
     [m.regs(0)["D0"], rd16(m, 0x4003A6)]
 }

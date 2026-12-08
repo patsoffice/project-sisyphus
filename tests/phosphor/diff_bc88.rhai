@@ -6,14 +6,16 @@
 // velocity, retarget, and kill-tail writes. Throws on
 // mismatch.
 //
-// BLOCKED: not wired into check-phosphor. The runner
-// gives a hijacked call about eight frames before the
-// watchdog fires, and $1BC88 needs more than that here,
-// so every case times out mid-loop. Kept for the day the
-// runner grows a watchdog feed for long calls; the host
-// tests plus the Python cross-model carry the proof
-// until then.
-//
+// Wired into check-phosphor. An earlier revision planted
+// the trap and stack at five digit $0401xx addresses,
+// which land in program ROM ($000000-$07FFFF). Debugger
+// writes patch ROM so the fixture read back fine, but the
+// routine's own CPU writes to a ROM stack are dropped:
+// the loop counter never advanced and every case timed
+// out mid-loop. All scratch now lives in work RAM at six
+// digit $400xxx addresses, where pushes round-trip.
+
+
 // Usage:
 //   phosphor-script run tests/phosphor/diff_bc88.rhai \
 //     --machine marblemadness <roms>
@@ -23,9 +25,9 @@
 // $24AC6 pointer table is ROM so the pointed-to slots
 // are poked in place, and the $24AD6 velocity bytes are
 // ROM so the one byte the fixtures index is read live.
-// The stack sits below $40200 where CPU pushes
-// round-trip; the trap cell holds $4AFC and run_until
-// stops before executing it. $1BC88 takes the slot long
+// The stack and trap sit in work RAM at $4001xx where
+// CPU pushes round-trip; the trap cell holds $4AFC and
+// run_until stops before executing it. $1BC88 takes the slot long
 // at (A6+8), so the frame is trap, pad, slot. A fault
 // mid-call throws out of run_until, and the exceptions
 // assert below follows sight_1800f.rhai. Sound delivery
@@ -33,23 +35,19 @@
 // these scripts assert registers and RAM only, and the
 // C sound latch stays host-tested.
 
-const TRAP = 0x40160;
-const STK = 0x40190;
+const TRAP = 0x400160;
+const STK = 0x400190;
 const SLOT = 0x400800;
 const BASE0 = 0x400018;
 const BASE1 = 0x4000FA;
-const TAB = 0x40100;
+const TAB = 0x400100;
 
 fn poke16(m, addr, v) {
-    m.poke(0, addr, (v >> 8) & 0xFF);
-    m.poke(0, addr + 1, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn poke32(m, addr, v) {
-    m.poke(0, addr, (v >> 24) & 0xFF);
-    m.poke(0, addr + 1, (v >> 16) & 0xFF);
-    m.poke(0, addr + 2, (v >> 8) & 0xFF);
-    m.poke(0, addr + 3, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn rd16(m, addr) {
@@ -74,11 +72,12 @@ fn check_clean(m, label) {
 // below the entry SP: the slot long lives at (A6+8),
 // the trap return at the entry SP for the final rts.
 fn call_bc88(m, slot) {
-    poke32(m, 0x40190, 0x40160);
-    poke32(m, 0x40190 + 4, slot);
-    m.set_reg(0, "a7", 0x40190);
+    poke32(m, 0x400190, 0x400160);
+    poke32(m, 0x400190 + 4, slot);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x400190);
     m.set_reg(0, "pc", 0x1BC88);
-    m.run_until(0, 0x40160, 600);
+    m.run_until(0, 0x400160, 5);
     check_clean(m, "bc88");
     m.regs(0)["D0"]
 }
@@ -157,9 +156,10 @@ if rd32(m, BASE0 + 0x68) != 0 || m.read(0, BASE0 + 0x1A) != 0 {
 print("player hit ok");
 
 // B5: keep-velocity. Same shape, but the published slot
-// velocity sits below the candidate longs, so both
-// halves keep the slot velocity instead of the impulse.
-// The table byte is still read but discarded.
+// velocity sits below the candidate longs, so both halves
+// take the plain table impulse instead of the negated one
+// (the keep branch subtracts the impulse, it does not keep
+// the published velocity).
 hit_setup(m);
 poke32(m, 0x400684, 5);
 poke32(m, 0x400688, 6);
@@ -171,10 +171,10 @@ m.poke(0, BASE0 + 0x36, 0);
 if call_bc88(m, BASE0) != 1 {
     throw "b5: want D0 1";
 }
-if rd32(m, BASE0) != 2 || rd32(m, BASE0 + 4) != 2 {
+if rd32(m, BASE0) != 0xFFFF8007 || rd32(m, BASE0 + 4) != 0xFFFF8008 {
     throw "b5: slot keep wrong";
 }
-if rd32(m, BASE0 + 0xE2) != 10 || rd32(m, BASE0 + 0xE2 + 4) != 12 {
+if rd32(m, BASE0 + 0xE2) != 0x8005 || rd32(m, BASE0 + 0xE2 + 4) != 0x8006 {
     throw "b5: cand keep wrong";
 }
 print("keep-velocity ok");
@@ -199,6 +199,12 @@ m.poke(0, TAB + 6, 20);
 m.poke(0, TAB + 7, 20);
 m.poke(0, TAB + 12, 0xFF);
 m.poke(0, BASE0 + 0x18, 1);
+poke32(m, BASE0 + 0x0C, 0x00100000);
+poke32(m, BASE0 + 0x10, 0x00200000);
+poke32(m, BASE0 + 0x14, 0x00300000);
+m.poke(0, BASE0 + 0x1A, 0);
+poke32(m, BASE0, 7);
+poke32(m, BASE0 + 4, 8);
 if call_bc88(m, SLOT) != 1 {
     throw "b3: want D0 1";
 }
@@ -271,7 +277,7 @@ let t3v = rd32(m, 0x23CF6 + 12);
 if rd32(m, BASE0 + 0xBC) != t2v {
     throw "b4: grant score wrong";
 }
-if rd32(m, 0x40039C) != 0x20 {
+if m.read(0, 0x40039C) != 0x20 {
     throw "b4: grant flag wrong";
 }
 if rd32(m, BASE0 + 0xD4) != t3v {

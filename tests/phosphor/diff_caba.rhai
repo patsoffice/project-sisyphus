@@ -9,9 +9,10 @@
 //     --machine marblemadness <roms>
 //
 // The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted. The stack and trap sit below $40200,
-// where CPU pushes round-trip; the pi record and T65A
-// scratch are read-only to the CPU and stay high.
+// needed or wanted. The stack and trap sit in work RAM at
+// six digit $400xxx addresses (five digit $040xxx is program
+// ROM): the pi record and T65A scratch are read-only to the
+// CPU and stay in work RAM with the rest of the fixture.
 // $1CABA takes no arguments: it reads
 // $400696/$400698, the pi pointer at $400474, the T65A
 // pointer at $40065A, and the ROM tables, then writes
@@ -23,26 +24,22 @@
 // mid-call throws out of run_until, and the exceptions
 // assert below follows sight_1800f.rhai.
 
-const TRAP = 0x40160;
-const STK = 0x40190;
-const PI = 0x44C00;
-const TSCR = 0x44B00;
-const DAT = 0x44D00;
+const TRAP = 0x400160;
+const STK = 0x400190;
+const PI = 0x400C00;
+const TSCR = 0x400B00;
+const DAT = 0x400D00;
 const O0 = 0x401C28;
 const O1 = 0x401C38;
 const O2 = 0x401C30;
 const O3 = 0x401C40;
 
 fn poke16(m, addr, v) {
-    m.poke(0, addr, (v >> 8) & 0xFF);
-    m.poke(0, addr + 1, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn poke32(m, addr, v) {
-    m.poke(0, addr, (v >> 24) & 0xFF);
-    m.poke(0, addr + 1, (v >> 16) & 0xFF);
-    m.poke(0, addr + 2, (v >> 8) & 0xFF);
-    m.poke(0, addr + 3, v & 0xFF);
+    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
 }
 
 fn rd16(m, addr) {
@@ -60,24 +57,25 @@ fn check_clean(m) {
 // video chain word fixed. Literals repeat the top
 // consts: fn bodies cannot see script-level consts.
 fn setup(m, smax, w0) {
-    m.poke(0, 0x40160, 0x4A);
-    m.poke(0, 0x40160 + 1, 0xFC);
-    poke32(m, 0x40190, 0x40160);
+    m.poke(0, 0x400160, 0x4A);
+    m.poke(0, 0x400160 + 1, 0xFC);
+    poke32(m, 0x400190, 0x400160);
     poke16(m, 0x400696, 0);
     poke16(m, 0x400698, 0x14);
     poke16(m, 0x400478, 0x100);
-    poke32(m, 0x400474, 0x44C00);
-    poke32(m, 0x44C00, 0x44D00);
-    poke16(m, 0x44C00 + 0x18, smax);
-    poke32(m, 0x40065A, 0x44B00);
+    poke32(m, 0x400474, 0x400C00);
+    poke32(m, 0x400C00, 0x400D00);
+    poke16(m, 0x400C00 + 0x18, smax);
+    poke32(m, 0x40065A, 0x400B00);
     poke32(m, 0xA00066, 0x12345678);
-    poke16(m, 0x44B00 + 0x2CE, w0);
+    poke16(m, 0x400B00 + 0x2CE, w0);
 }
 
 fn call_caba(m) {
-    m.set_reg(0, "a7", 0x40190);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x400190);
     m.set_reg(0, "pc", 0x1CABA);
-    m.run_until(0, 0x40160, 5);
+    m.run_until(0, 0x400160, 5);
     check_clean(m);
 }
 
@@ -128,10 +126,10 @@ check_out(m, 0x401C40, 0, 0, 0, 0, "mid o3");
 // Struct path: w=0x10 reads four bytes at base+0x10,
 // where base is the pointer at the pi record head.
 // Zero bytes stay zero, live bytes add sv=0x80.
-m.poke(0, 0x44D10, 0);
-m.poke(0, 0x44D10 + 1, 5);
-m.poke(0, 0x44D10 + 2, 0);
-m.poke(0, 0x44D10 + 3, 7);
+m.poke(0, 0x400D10, 0);
+m.poke(0, 0x400D10 + 1, 5);
+m.poke(0, 0x400D10 + 2, 0);
+m.poke(0, 0x400D10 + 3, 7);
 setup(m, 1, 0x10);
 call_caba(m);
 check_out(m, 0x401C28, 0, 0x85, 0, 0x87, "struct o0");
