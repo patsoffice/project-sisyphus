@@ -476,8 +476,9 @@ int sis_sound(uint8_t *mem, uint32_t dis, uint32_t latch, uint8_t id)
 void sis_diesound(uint8_t *mem, uint32_t dis, uint32_t latch,
                   uint32_t lvl)
 {
+    /* $15884 compares the $400394 word, not its high byte. */
     sis_sound(mem, dis, latch, 0x3A);
-    if (mem[lvl] != 2)
+    if (setup_u16(mem, lvl) != 2u)
         sis_sound(mem, dis, latch, 0x3B);
 }
 
@@ -537,8 +538,11 @@ void sis_killslot(uint8_t *slot, uint8_t *mem, const struct sis_kill *k)
         sis_unqueue(mem, k->q, k->t1, 2, (int)(int8_t)slot[0x19]);
     }
     if (k->grant) {
-        uint8_t n = mem[k->cnt];
-        uint8_t i;
+        /* $15BD0 exits when its wrapping byte counter hits
+         * the count word, so every reachable word value is
+         * just a trip count. */
+        int n = (int)(int16_t)setup_u16(mem, k->cnt);
+        int i;
 
         for (i = 0; i < n; i++) {
             uint8_t *s = mem + k->base + (uint32_t)i * 0xE2u;

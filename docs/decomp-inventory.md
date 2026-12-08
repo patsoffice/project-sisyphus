@@ -1477,6 +1477,61 @@ and CPU reads observe pre-run state, so pushed returns
 and republished globals are pre-poked exactly while
 post-run `m.read` and `hits()` observe the results.
 
+### t6g worker leaves (sixteenth slice, live-checked)
+
+New `src/t6g.c` ports the `$2648C` publish, the `$13A98`
+bounded RNG, the `$1BC88` proximity slot swap, and the
+`$1CD00` plane projection. The RNG steps the `$4003A6`
+word, reduces with a signed greater-than compare,
+returns the stepped state on a zero bound, and leaves
+the D0 high word untouched (zero at every in-tree call
+site). `$1BC88` publishes, swaps the position longs,
+exchanges velocity through the `$24AD6` table (a slot
+velocity at or below the candidate keeps the slot
+velocity, above takes the negated impulse, both halves
+comparing slot against candidate), then runs the
+retarget, sound, and kill-tail calls. `$1CD00` covers
+flag -1, the bounds miss, negate with publish, the
+project fold with 16-bit multiply factors, and the kill
+branch (death jingle, sound `$46`, award or the
+player-slot `$25BAE` sub-4 plant). The spawn-4 plant
+stays with the dispatcher slice.
+
+Three disassembly passes corrected the decompile again:
+`$15BD0` is a three-argument (slot, grant, clear)
+function with the grant loop inside, not a bare grant
+call; its count is a word compare against a wrapping
+byte counter, so counts are words; and `$160D4` is a
+one-argument slot function (`0x1A` to `0x23`, nearest
+scan, `0x68` to `0x70000`), which is exactly the
+committed `sis_retarget`. The `$1BC88`/`$1CD00` award
+sites push longs (`pea` pushes the address), so both
+calls are 12-byte frames. Two shipped leaves had the
+same word-width bug and are fixed here: `sis_killslot`
+reads the count word and `sis_diesound` compares the
+level word, with their fixtures converted to `put16`.
+
+Vectors come from `tests/models/t6g_model.py` (66 host
+checks: publish, abs, six RNG cases, nearest, the miss,
+both player hits, the keep-velocity case, both kill-tail
+plants, flag -1, the miss, negate, project, the fold,
+and the quiet, splice, and award killspawns). Live ROM
+reads confirm the model tables: `$24AD6` bytes match,
+`$23CD4`[3] is 1000, `$23CF6`[3] is 140202. Live boot
+runs 600 frames with 0 faults. `tests/phosphor`
+gains `diff_t6g_leaves.rhai` (publish, abs, RNG with a
+high-word passthrough case) and the `diff_cd00.rhai`
+flag -1 exit, both wired into `check-phosphor`;
+`diff_bc88.rhai` is written but blocked and unwired
+(the runner gives a hijacked call about eight frames
+before the watchdog fires, and `$1BC88` needs more).
+`t6g.o` fills chunk C past `$27FFE`, so the link deals
+chunk E at `$29C00` with a combined `EXCLUDE_FILE`
+guard (separate lines re-catch each other's files).
+What remains is the `$29CCE` dispatcher itself with
+its arms, the spawn-4 sub-branch, the display-builder
+chain, and the `$121B8` worker.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.

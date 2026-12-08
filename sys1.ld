@@ -21,8 +21,9 @@
  * and the checksum tool refuses to overwrite a fixup that holds
  * code; a new object file lands in .text_c through the catch-all
  * until it is dealt a chunk of its own. Chunk D at $28000 holds
- * respawn.o, the first such dealing; later slices follow the
- * same pattern when .text_c fills again.
+ * respawn.o, the first such dealing; chunk E at $29C00 holds
+ * t6g.o, and later slices follow the same pattern when .text_c
+ * fills again.
  */
 ENTRY(_cart_entry)
 
@@ -79,13 +80,18 @@ SECTIONS
     *display.o(.text .text.*)
     *phys.o(.text .text.*)
     *extents.o(.text .text.*)
-    *(EXCLUDE_FILE (*respawn.o) .text)
-    *(EXCLUDE_FILE (*respawn.o) .text.*)
+    *(EXCLUDE_FILE (*respawn.o *t6g.o) .text)
+    *(EXCLUDE_FILE (*respawn.o *t6g.o) .text.*)
   } > CART
 
   .text_d 0x28000 :
   {
     *respawn.o(.text .text.*)
+  } > CART
+
+  .text_e 0x29c00 :
+  {
+    *t6g.o(.text .text.*)
   } > CART
 
   .rodata :

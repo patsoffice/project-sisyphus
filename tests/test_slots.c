@@ -872,7 +872,7 @@ int main(void)
         memset(mem, 0, sizeof mem);
         sis_diesound(mem, 0x10, 0x11, 0x12);
         check(mem[0x11] == 0x3B, "diesound lvl0");
-        mem[0x12] = 2;
+        put16(mem, 0x12, 2);
         sis_diesound(mem, 0x10, 0x11, 0x12);
         check(mem[0x11] == 0x3A, "diesound lvl2");
         mem[0x11] = 0;
@@ -956,7 +956,7 @@ int main(void)
         mem[0x101] = 7;
         mem[0x20] = 0;
         mem[0x21] = 0xFF;
-        mem[0x700] = 3;
+        put16(mem, 0x700, 3);
         mem[0x400 + 0x18] = 1;
         mem[0x400 + 0x19] = 7;
         mem[0x400 + 0xE2 + 0x18] = 2;
@@ -983,7 +983,7 @@ int main(void)
               "killslot skip");
         check(get32(mem, 0x400 + 2 * 0xE2 + 0xBC) == 0x3E8u,
               "killslot grant");
-        mem[0x700] = 0;
+        put16(mem, 0x700, 0);
         mem[0x400 + 2 * 0xE2 + 0x18] = 1;
         put32(mem, 0x400 + 2 * 0xE2 + 0xBC, 0);
         k.clear = 0;
