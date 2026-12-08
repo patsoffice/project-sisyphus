@@ -164,6 +164,21 @@ check-phosphor:
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_t6g_leaves.rhai --machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_cd00.rhai --machine marblemadness $(MAME_ROMS)
 
+# Python lint: black-compatible formatting plus the
+# bug-finding, modernization, and mechanical rules
+# (pyflakes, shebang/executable mismatch, unused
+# unpacks, needless if-else, min/max, extra parens,
+# unclosed files, printf-style and format() calls,
+# magic values, branch/argument/statement caps,
+# collapsible and return-if simplifications) over the
+# owned scripts. reference/ is a read-only submodule and
+# stays out. The models name every ROM immediate and stay
+# under the complexity caps, so the full set holds.
+# Needs ruff on PATH.
+lint:
+	ruff format --check tests/models tools
+	ruff check --select F,EXE001,RUF059,SIM108,PLR1730,UP034,SIM115,UP031,UP032,PLR2004,PLR0912,PLR0913,PLR0915,PLR0917,SIM102,SIM103,SIM109,SIM113 tests/models tools
+
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
 	dd if=/dev/zero of=$(TEST) bs=1024 count=544 status=none
@@ -176,4 +191,4 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all check check-oracle check-phosphor test-image clean
+.PHONY: all check check-oracle check-phosphor test-image clean lint

@@ -13,6 +13,7 @@ regenerable; only this script is committed.
 Usage:
     python3 tools/roms.py [--mame-roms DIR] [--out DIR]
 """
+
 import argparse
 import os
 import struct
@@ -50,6 +51,11 @@ BIOS_ODD = ("136032.206.l12", 0x3C79EF05)
 FULL_SIZE = 0x88000
 FULL_NAME = "marble_program.bin"
 
+# Interleaved program image: four pairs of 0x4000 chips.
+PROGRAM_SIZE = 0x20000
+# Interleaved Slapstic image: two 0x4000 chips.
+SLAP_SIZE = 0x8000
+
 
 def load_chip(archive, name, want_crc):
     try:
@@ -66,88 +72,113 @@ def load_chip(archive, name, want_crc):
     return data
 
 
-def main():
+def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mame-roms",
-                        default=os.path.expanduser("~/ws/mame-runtime/roms"))
+    parser.add_argument(
+        "--mame-roms", default=os.path.expanduser("~/ws/mame-runtime/roms")
+    )
     parser.add_argument("--out", default=os.path.join(REPO, "atari-assets"))
-    parser.add_argument("--bios-zip", default=None,
-                        help="atarisy1.zip path (defaults to <mame-roms>/atarisy1.zip)")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--bios-zip",
+        default=None,
+        help="atarisy1.zip path (defaults to <mame-roms>/atarisy1.zip)",
+    )
+    return parser.parse_args()
 
-    zip_path = os.path.join(args.mame_roms, "marble.zip")
+
+def open_archive(path, what):
     try:
-        archive = zipfile.ZipFile(zip_path)
+        return zipfile.ZipFile(path)
     except (OSError, zipfile.BadZipFile) as e:
-        sys.exit(f"roms: FAIL: cannot open {zip_path}: {e}")
+        sys.exit(f"roms: FAIL: cannot open {path} ({what}): {e}")
 
+
+def load_program(archive):
     image = bytearray()
-    for (even, odd) in PAIRS:
+    for even, odd in PAIRS:
         hi = load_chip(archive, even[0], even[1])
         lo = load_chip(archive, odd[0], odd[1])
         for i in range(CHIP_SIZE):
             image.append(hi[i])
             image.append(lo[i])
-    assert len(image) == 0x20000
+    assert len(image) == PROGRAM_SIZE
+    return image
 
-    os.makedirs(args.out, exist_ok=True)
-    out_path = os.path.join(args.out, "program.bin")
+
+def write_blob(out_dir, name, blob):
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, name)
     with open(out_path, "wb") as f:
-        f.write(image)
-    print(f"roms: wrote {out_path} ({len(image)} bytes)")
+        f.write(blob)
+    print(f"roms: wrote {out_path} ({len(blob)} bytes)")
+    return out_path
 
+
+def check_program(image):
     entry = struct.unpack_from(">6B", image, 0)
     print("roms: bytes at $10000: " + " ".join(f"{b:02X}" for b in entry))
     if bytes(entry) != bytes((0x4E, 0xF9, 0x00, 0x01, 0x00, 0xA8)):
         sys.exit("roms: FAIL: expected JMP $100A8 at $10000, check interleave")
 
     start, end, pairs, flags = struct.unpack_from(">IIII", image, 0x80)
-    print(f"roms: checksum dir: ${start:05X}-${end:05X} "
-          f"pairs ${pairs:04X} flags {flags}")
+    print(
+        f"roms: checksum dir: ${start:05X}-${end:05X} pairs ${pairs:04X} flags {flags}"
+    )
     if (start, end, pairs, flags) != (0x10000, 0x2FFFE, 0x4000, 1):
         sys.exit("roms: FAIL: unexpected checksum directory")
     print("roms: image sane, ready for disassembly")
 
+
+def load_slap(archive):
     hi = load_chip(archive, SLAP_EVEN[0], SLAP_EVEN[1])
     lo = load_chip(archive, SLAP_ODD[0], SLAP_ODD[1])
     slap = bytearray()
     for i in range(CHIP_SIZE):
         slap.append(hi[i])
         slap.append(lo[i])
-    assert len(slap) == 0x8000
+    assert len(slap) == SLAP_SIZE
+    return slap
 
-    slap_path = os.path.join(args.out, "slapstic.bin")
-    with open(slap_path, "wb") as f:
-        f.write(slap)
-    print(f"roms: wrote {slap_path} ({len(slap)} bytes)")
+
+def print_banks(slap):
     for bank in range(4):
         off = bank * SLAP_BANK_SIZE
         first = struct.unpack_from(">H", slap, off)[0]
         tag = " (reset bank)" if bank == SLAP_START_BANK else ""
-        print(f"roms: bank {bank}: image offset ${off:05X}, "
-              f"first word ${first:04X}{tag}")
+        print(
+            f"roms: bank {bank}: image offset ${off:05X}, first word ${first:04X}{tag}"
+        )
 
-    bios_zip = args.bios_zip or os.path.join(args.mame_roms, "atarisy1.zip")
-    try:
-        bios_archive = zipfile.ZipFile(bios_zip)
-    except (OSError, zipfile.BadZipFile) as e:
-        sys.exit(f"roms: FAIL: cannot open {bios_zip}: {e}")
-    bios_hi = load_chip(bios_archive, BIOS_EVEN[0], BIOS_EVEN[1])
-    bios_lo = load_chip(bios_archive, BIOS_ODD[0], BIOS_ODD[1])
 
+def assemble_full(image, slap, bios_hi, bios_lo, out_dir):
     full = bytearray(FULL_SIZE)
     for i in range(CHIP_SIZE):
         full[2 * i] = bios_hi[i]
         full[2 * i + 1] = bios_lo[i]
-    full[BASE:BASE + len(image)] = image
-    full[0x80000:0x80000 + len(slap)] = slap
-    assert full[BASE:BASE + len(image)] == image
-    assert full[0x80000:0x80000 + len(slap)] == slap
+    full[BASE : BASE + len(image)] = image
+    full[0x80000 : 0x80000 + len(slap)] = slap
+    assert full[BASE : BASE + len(image)] == image
+    assert full[0x80000 : 0x80000 + len(slap)] == slap
+    write_blob(out_dir, FULL_NAME, full)
+    print(f"roms: unified image sane ({len(full)} bytes)")
 
-    full_path = os.path.join(args.out, FULL_NAME)
-    with open(full_path, "wb") as f:
-        f.write(full)
-    print(f"roms: wrote {full_path} ({len(full)} bytes), unified image sane")
+
+def main():
+    args = parse_args()
+    zip_path = os.path.join(args.mame_roms, "marble.zip")
+    archive = open_archive(zip_path, "marble.zip")
+    image = load_program(archive)
+    write_blob(args.out, "program.bin", image)
+    check_program(image)
+    slap = load_slap(archive)
+    write_blob(args.out, "slapstic.bin", slap)
+    print_banks(slap)
+
+    bios_zip = args.bios_zip or os.path.join(args.mame_roms, "atarisy1.zip")
+    bios_archive = open_archive(bios_zip, "atarisy1.zip")
+    bios_hi = load_chip(bios_archive, BIOS_EVEN[0], BIOS_EVEN[1])
+    bios_lo = load_chip(bios_archive, BIOS_ODD[0], BIOS_ODD[1])
+    assemble_full(image, slap, bios_hi, bios_lo, args.out)
 
 
 if __name__ == "__main__":

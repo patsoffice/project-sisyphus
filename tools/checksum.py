@@ -16,11 +16,13 @@ Must run on a fresh objcopy image: every fixup byte has to read zero,
 otherwise it fails instead of silently overwriting code. The Makefile
 always runs objcopy first, so a normal build satisfies this.
 """
+
 import struct
 import sys
 
 REGION_BASE = 0x10000
 REGION_SIZE = 0x20000  # $10000-$2FFFF
+EXPECTED_ARGC = 2
 
 
 def fail(msg):
@@ -34,7 +36,7 @@ def read_entries(img):
     while True:
         if off + 16 > len(img):
             fail("no table terminator in image")
-        start, end, count, flags = struct.unpack(">IIII", img[off:off + 16])
+        start, end, count, flags = struct.unpack(">IIII", img[off : off + 16])
         if end == 0:
             break
         if not flags:
@@ -46,17 +48,7 @@ def read_entries(img):
     return entries
 
 
-def main():
-    if len(sys.argv) != 2:
-        print(__doc__.strip().splitlines()[-2])
-        sys.exit(2)
-    path = sys.argv[1]
-    with open(path, "rb") as f:
-        img = bytearray(f.read())
-    if len(img) > REGION_SIZE:
-        fail(f"image {len(img)} bytes exceeds 128KB cartridge region")
-    img.extend(b"\x00" * (REGION_SIZE - len(img)))
-
+def solve_passes(img):
     for start, end, count in read_entries(img):
         addr = start
         while addr <= end:
@@ -79,6 +71,8 @@ def main():
             img[fo - REGION_BASE] = (0xFF - odd) & 0xFF
             addr += count * 2
 
+
+def verify_passes(img):
     # independent verification: the exact BIOS loop
     bad = 0
     for start, end, count in read_entries(img):
@@ -101,6 +95,21 @@ def main():
                 break
     if bad:
         fail(f"{bad} passes do not verify")
+
+
+def main():
+    if len(sys.argv) != EXPECTED_ARGC:
+        print(__doc__.strip().splitlines()[-2])
+        sys.exit(2)
+    path = sys.argv[1]
+    with open(path, "rb") as f:
+        img = bytearray(f.read())
+    if len(img) > REGION_SIZE:
+        fail(f"image {len(img)} bytes exceeds 128KB cartridge region")
+    img.extend(b"\x00" * (REGION_SIZE - len(img)))
+
+    solve_passes(img)
+    verify_passes(img)
     with open(path, "wb") as f:
         f.write(img)
     print(f"checksum: patched {path} ({len(img)} bytes), all passes verify")
