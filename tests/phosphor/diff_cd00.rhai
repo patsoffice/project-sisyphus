@@ -23,13 +23,14 @@
 // host-tested.
 //
 // NOTE (coverage): the flag -1 exit, bounds miss,
-// negate, project, gate-negate, kill clear, and empty
-// queue cases are covered here. The queue splice (f5b)
-// and grant award (f5c) paths stay host-tested: they
-// need the $18F46 splice protocol ($1F0E2 table plus a
-// live queue) and the $285B0 record-loop award mapping
-// (CNT396 bound, mode-2 records, T1TAB), which no case
-// here sets up yet.
+// negate, project, gate-negate, kill clear, empty
+// queue, queue splice (f5b), and grant award (f5c)
+// cases are covered here. The splice goes through the
+// $18F46 scan against the $1F0E2 ROM table ($400222
+// for queue byte 5, read live); the award runs the
+// $15BD0 grant loop over the live $400018 record with
+// the t2/t3 ROM tables read live at $23CD4/$23CF6.
+// Sound latch effects stay host-tested.
 
 const TRAP = 0x400160;
 const STK = 0x400190;
@@ -47,6 +48,10 @@ fn poke32(m, addr, v) {
 fn rd32(m, addr) {
     (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
     (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
+}
+
+fn rd16(m, addr) {
+    (m.read(0, addr) << 8) | m.read(0, addr + 1)
 }
 
 fn check_clean(m, label) {
@@ -250,3 +255,95 @@ if m.read(0, 0x4003BC) != 0xFF {
     throw "f5: queue spliced on empty mark";
 }
 print("kill empty-queue ok");
+
+// F5b: kill with a live queue entry. The $18F46 scan
+// indexes the $1F0E2 ROM table with the queue byte:
+// entry 5 is the RAM record at $400222 (read live), so
+// poking its head to (2, 20) with slot id 20 splices
+// it out and zeroes the head. CNT396 stays 0, so no
+// grant awards fire.
+poke32(m, SLOT, 5);
+poke32(m, SLOT + 4, 6);
+poke32(m, SLOT + 8, 7);
+poke32(m, SLOT + 0x14, 0x00300000);
+poke32(m, SLOT + 0x2A, 0);
+m.poke(0, SLOT + 0x36, 2);
+m.poke(0, SLOT + 0x19, 20);
+poke32(m, RECL + 0x0C, 0);
+poke32(m, RECL + 0x10, 0);
+poke32(m, RECL + 0x14, 0);
+poke16(m, 0x400690, 8);
+poke16(m, 0x400692, 8);
+poke16(m, 0x400694, 0);
+poke32(m, 0x400684, 0x00080000);
+poke32(m, 0x400688, 0x00080000);
+poke32(m, 0x40068C, 0x00000000);
+poke16(m, 0x400394, 5);
+poke16(m, 0x400396, 0);
+m.poke(0, 0x4003BC, 5);
+m.poke(0, 0x4003BC + 1, 0xFF);
+m.poke(0, 0x400222, 2);
+m.poke(0, 0x400222 + 1, 20);
+if call_cd00(m, SLOT, RECL, 0) != 1 {
+    throw "f5b: want D0 1";
+}
+if m.read(0, SLOT + 0x18) != 0 {
+    throw "f5b: slot mode not cleared";
+}
+if m.read(0, 0x4003BC) != 0xFF {
+    throw "f5b: queue not spliced";
+}
+if m.read(0, 0x400222) != 0 {
+    throw "f5b: entry head not zeroed";
+}
+print("kill splice ok");
+
+// F5c: kill with one grant award. CNT396 at $400396 is
+// 1, so the $15BD0 grant loop visits the live base
+// record at $400018: mode 1 is live (not 0 or 2), so
+// index 3 is awarded. The t2/t3 tables are ROM: their
+// idx-3 entries are read live, as in bc88 b4. The
+// queue stays empty, so no splice fires.
+poke32(m, SLOT, 5);
+poke32(m, SLOT + 4, 6);
+poke32(m, SLOT + 8, 7);
+poke32(m, SLOT + 0x14, 0x00300000);
+poke32(m, SLOT + 0x2A, 0);
+m.poke(0, SLOT + 0x36, 2);
+m.poke(0, SLOT + 0x19, 0);
+poke32(m, RECL + 0x0C, 0);
+poke32(m, RECL + 0x10, 0);
+poke32(m, RECL + 0x14, 0);
+poke16(m, 0x400690, 8);
+poke16(m, 0x400692, 8);
+poke16(m, 0x400694, 0);
+poke32(m, 0x400684, 0x00080000);
+poke32(m, 0x400688, 0x00080000);
+poke32(m, 0x40068C, 0x00000000);
+poke16(m, 0x400394, 5);
+poke16(m, 0x400396, 1);
+poke32(m, 0x40039C, 0);
+m.poke(0, 0x4003BC, 0xFF);
+m.poke(0, 0x400018 + 0x18, 1);
+m.poke(0, 0x400018 + 0x19, 5);
+poke32(m, 0x400018 + 0xBC, 0);
+if call_cd00(m, SLOT, RECL, 0) != 1 {
+    throw "f5c: want D0 1";
+}
+if m.read(0, SLOT + 0x18) != 0 {
+    throw "f5c: slot mode not cleared";
+}
+if rd32(m, 0x400018 + 0xBC) != rd16(m, 0x23CD4 + 6) {
+    throw "f5c: grant score wrong";
+}
+if m.read(0, 0x40039C) != 0x20 {
+    throw "f5c: grant flag wrong";
+}
+if rd32(m, 0x400018 + 0xD4) != rd32(m, 0x23CF6 + 12) {
+    throw "f5c: grant addr wrong";
+}
+if m.read(0, 0x400018 + 0x70) != 0 || m.read(0, 0x400018 + 0x68) != 0 ||
+   m.read(0, 0x400018 + 0x69) != 0xFF || m.read(0, 0x400018 + 0xD8) != 1 {
+    throw "f5c: grant status wrong";
+}
+print("kill award ok");
