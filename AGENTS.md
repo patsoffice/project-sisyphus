@@ -61,7 +61,9 @@ Three notes on the pattern, so it is maintained rather than replaced:
 
 ### Commit Style
 
-- Prefix: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`
+- Prefix: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `planning:`
+- `planning:` is for commits that only change the tracker (`.beads/`),
+  such as filing or re-scoping issues with no source change
 - Summary line under 80 chars with counts where relevant
 - Write the summary in the imperative mood and keep it near 50 chars, so `git log --oneline` shows it whole
 - Wrap the body at 72 columns
