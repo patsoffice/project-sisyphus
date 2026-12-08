@@ -148,14 +148,14 @@ static void check_trips(const char *label, const uint8_t *slot,
     int i;
 
     for (i = 0; i < n; ++i) {
-        if (get16(slot, base + i * 6) != want[i][0] ||
-            get16(slot, base + i * 6 + 2) != want[i][1] ||
-            get16(slot, base + i * 6 + 4) != want[i][2]) {
+        if (get16(slot, base + (uint32_t)(i * 6)) != want[i][0] ||
+            get16(slot, base + (uint32_t)(i * 6 + 2)) != want[i][1] ||
+            get16(slot, base + (uint32_t)(i * 6 + 4)) != want[i][2]) {
             printf("FAIL %s row %d: got %04x %04x %04x want %04x %04x %04x\n",
-                   label, i, get16(slot, base + i * 6),
-                   get16(slot, base + i * 6 + 2),
-                   get16(slot, base + i * 6 + 4), want[i][0],
-                   want[i][1], want[i][2]);
+                   label, i, get16(slot, base + (uint32_t)(i * 6)),
+                   get16(slot, base + (uint32_t)(i * 6 + 2)),
+                   get16(slot, base + (uint32_t)(i * 6 + 4)),
+                   want[i][0], want[i][1], want[i][2]);
             failures++;
         }
     }

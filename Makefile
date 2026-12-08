@@ -17,8 +17,13 @@ ATARI_ASSETS = atari-assets
 
 # -m68010 stays explicit on every invocation even though the toolchain
 # defaults to it: belt and braces, and it documents the one CPU this
-# game runs on.
-CFLAGS  = -m68010 -ffreestanding -O2 -Wall -Wextra
+# game runs on. WARNFLAGS rides on both the cross build and every
+# host test line below, so the code that ships and the code under
+# test are checked the same way.
+WARNFLAGS = -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow \
+	-Wstrict-prototypes -Wmissing-prototypes -Wundef -Wcast-align \
+	-Wpedantic -Werror
+CFLAGS  = -m68010 -ffreestanding -O2 $(WARNFLAGS)
 LDFLAGS = -T sys1.ld -nostdlib -nostartfiles
 LDLIBS  = -lgcc
 
@@ -32,6 +37,20 @@ ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
 HOST_CC = cc
+# Sanitizers run on the host tests: UBSan catches signed
+# overflow, oversized shifts, and misaligned access, which
+# is where 68000-arithmetic reproductions go wrong; ASan
+# catches the memory errors. -fno-sanitize-recover makes
+# any finding fatal.
+HOSTCFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=undefined,address \
+	-fno-sanitize-recover=all -Isrc
+# The oracle tools run trap-input records that divide by zero
+# on purpose: the 68010 traps, the harness catches SIGFPE and
+# excludes those records, and the port stays trap-faithful.
+# UBSan would abort before SIGFPE fires, so these two build
+# with ASan only; the same sources stay under UBSan in the
+# unit tests above.
+ORACLECFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=address -Isrc
 
 all: $(ELF) $(BIN)
 
@@ -73,61 +92,61 @@ check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_
 	$(BUILD)/test_t6g
 
 $(BUILD)/test_rand: tests/test_rand.c src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_rand.c src/rand.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_rand.c src/rand.c
 
 $(BUILD)/test_frame: tests/test_frame.c src/frame.c src/frame.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -pthread -Isrc -o $@ tests/test_frame.c src/frame.c
+	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_frame.c src/frame.c
 
 $(BUILD)/test_delay: tests/test_delay.c src/delay.c src/delay.h src/frame.c src/frame.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -pthread -Isrc -o $@ tests/test_delay.c src/delay.c src/frame.c
+	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_delay.c src/delay.c src/frame.c
 
 $(BUILD)/test_overlap: tests/test_overlap.c src/overlap.c src/overlap.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_overlap.c src/overlap.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_overlap.c src/overlap.c
 
 $(BUILD)/test_extents: tests/test_extents.c src/extents.c src/extents.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_extents.c src/extents.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_extents.c src/extents.c
 
 $(BUILD)/test_interp: tests/test_interp.c src/interp.c src/interp.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_interp.c src/interp.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_interp.c src/interp.c
 
 $(BUILD)/test_slots: tests/test_slots.c src/slots.c src/slots.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_slots.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_slots.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
 
 $(BUILD)/test_olist: tests/test_olist.c src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_olist.c src/olist.c src/extents.c src/overlap.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_olist.c src/olist.c src/extents.c src/overlap.c
 
 $(BUILD)/test_display: tests/test_display.c src/display.c src/display.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_display.c src/display.c src/olist.c src/extents.c src/overlap.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_display.c src/display.c src/olist.c src/extents.c src/overlap.c
 
 $(BUILD)/test_build: tests/test_build.c src/display.c src/display.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_build.c src/display.c src/olist.c src/extents.c src/overlap.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_build.c src/display.c src/olist.c src/extents.c src/overlap.c
 
 $(BUILD)/test_tile: tests/test_tile.c src/tile.c src/tile.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_tile.c src/tile.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_tile.c src/tile.c
 
 $(BUILD)/test_phys: tests/test_phys.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_phys.c src/phys.c src/interp.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_phys.c src/phys.c src/interp.c
 
 $(BUILD)/test_sight: tests/test_sight.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_sight.c src/phys.c src/interp.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_sight.c src/phys.c src/interp.c
 
 $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_orient.c src/phys.c src/interp.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_orient.c src/phys.c src/interp.c
 
 $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_setup.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_setup.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/script.h src/slots.c src/slots.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_script.c src/script.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_script.c src/script.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
 
 $(BUILD)/test_text: tests/test_text.c src/text.c src/text.h src/script.c src/script.h src/slots.c src/slots.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_text.c src/text.c src/script.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_text.c src/text.c src/script.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
 
 $(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_respawn.c src/respawn.c src/script.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_respawn.c src/respawn.c src/script.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
 
 $(BUILD)/test_t6g: tests/test_t6g.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ tests/test_t6g.c src/t6g.c src/respawn.c src/script.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_t6g.c src/t6g.c src/respawn.c src/script.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
 
 # Differential oracle: replay pinned inputs through the C port
 # and diff against the Marble Love golden outputs, dropping
@@ -137,10 +156,10 @@ MARBLE_ROM ?= atari-assets/marble_program.bin
 ORACLE_DIR = tests/oracle
 
 $(BUILD)/dump_c: $(ORACLE_DIR)/dump_c.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ $(ORACLE_DIR)/dump_c.c src/phys.c src/interp.c
+	$(HOST_CC) $(ORACLECFLAGS) -o $@ $(ORACLE_DIR)/dump_c.c src/phys.c src/interp.c
 
 $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
-	$(HOST_CC) -std=c99 -Wall -Wextra -Isrc -o $@ $(ORACLE_DIR)/vcmp.c
+	$(HOST_CC) $(ORACLECFLAGS) -o $@ $(ORACLE_DIR)/vcmp.c
 
 check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp
 	[ -f $(MARBLE_ROM) ] || (echo "missing ROM blob: set MARBLE_ROM" >&2; exit 1)
@@ -164,6 +183,14 @@ check-phosphor:
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_t6g_leaves.rhai --machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_cd00.rhai --machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_bc88.rhai --machine marblemadness $(MAME_ROMS)
+
+# GCC static analyzer over the game sources with the
+# cross compiler: path-sensitive null, uninitialized,
+# and out-of-bounds checks on the target build itself.
+# Slower than a normal build, so it runs on demand
+# rather than on every build.
+analyze:
+	$(CC) $(CFLAGS) -fanalyzer -fsyntax-only src/*.c
 
 # Python lint: black-compatible formatting plus the
 # bug-finding, modernization, and mechanical rules
@@ -192,4 +219,4 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all check check-oracle check-phosphor test-image clean lint
+.PHONY: all check check-oracle check-phosphor test-image clean lint analyze

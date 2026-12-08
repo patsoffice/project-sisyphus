@@ -496,7 +496,7 @@ int main(void)
     }
     {
         /* Record advance by the indexed byte times six. */
-        static uint8_t mem[0x100];
+        static uint8_t mem[0x500];
         static uint8_t slot[0x100];
 
         memset(mem, 0, sizeof mem);

@@ -13,7 +13,10 @@
 #include "frame.h"
 #include "rand.h"
 
-volatile unsigned long vblank_count = 0;
+/* uint32_t, not long: long is 32 bits on the 68010 but
+ * 64 on an x86-64 host, and the counter must wrap the
+ * same way everywhere it is observed. */
+volatile uint32_t vblank_count = 0;
 volatile unsigned char tick_flag = 0;
 volatile unsigned char frame_count = 0;
 volatile unsigned short last_rand = 0;

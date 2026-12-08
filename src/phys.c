@@ -67,8 +67,7 @@ void sis_walk(struct sis_pstate *st, const struct sis_wtables *t)
             int s3 = sel + ((u7 & 1u) ? 0x16 : 0);
             uint8_t b0 = mem[t->ed0a + (unsigned)s3];
             int16_t w1 = p_s16(mem + t->eb3a + (u8 & 0xFEu));
-            uint32_t addr = t->wbase + (uint32_t)b0 +
-                (uint32_t)(int32_t)w1;
+            uint32_t addr = t->wbase + (uint32_t)(b0 + w1);
             unsigned sh = mem[t->ed36 + (unsigned)s3] & 0x3Fu;
             uint16_t u4 =
                 p_be16(mem + t->tiles + ((p_be32(mem + addr) >> sh) &
@@ -122,7 +121,13 @@ void sis_walk(struct sis_pstate *st, const struct sis_wtables *t)
         sel += p_s16(stp);
         u7 = (uint16_t)((uint16_t)p_s16(stp + 2) + u8);
         psum += p_s16(stp + 2);
+        /* Step offsets are even: script words are 2-byte
+         * aligned and 8 is even, so the cursor stays
+         * aligned (an odd step would fault the 68010). */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-align"
         pc = (int16_t *)((uint8_t *)pc + p_s16(stp + 4) + 8);
+#pragma GCC diagnostic pop
         stp += 6;
     }
 }
@@ -274,7 +279,7 @@ int16_t sis_height(const struct sis_sight *t, uint16_t x,
     s3 = s5 + 2 + ((x & 1u) ? 0x16 : 0);
     b0 = mem[t->hed0a + (unsigned)s3];
     w1 = p_s16(mem + t->heb3a + (x & 0xFEu));
-    addr = t->wbase + (uint32_t)b0 + (uint32_t)(int32_t)w1;
+    addr = t->wbase + (uint32_t)(b0 + w1);
     sh = mem[t->hed36 + (unsigned)s3] & 0x3Fu;
     v = p_be16(mem + t->tiles + ((p_be32(mem + addr) >> sh) & 0x7FEu));
     for (;;) {
@@ -359,7 +364,8 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
     if (kind < 2) {
         uint8_t mode = slot[0x1A];
 
-        local_c = (int16_t)(slot_s32(slot, 0x1E) & 0xFFFFu);
+        local_c = (int16_t)((uint32_t)slot_s32(slot, 0x1E) &
+                            0xFFFFu);
         s8 = (int16_t)(slot_s32(slot, 0x1E) >> 16);
         count = 3;
         s7base = 0x0E;
@@ -472,7 +478,7 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                                 p += 10;
                                 continue;
                             }
-                            y9 = sight_u16(p + 2);
+                            y9 = (int16_t)sight_u16(p + 2);
                             if (l6 < (uint16_t)(u11 - y9)) {
                                 break;
                             }
@@ -530,7 +536,8 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                                                  (uint16_t)(pb - pb3) *
                                                  8u);
                     }
-                    for (u16 = 1; !(u16 & u11); u16 <<= 1) {
+                    for (u16 = 1; !(u16 & u11);
+                         u16 = (uint16_t)(u16 << 1)) {
                         l6 = (uint16_t)(l6 + 1u);
                     }
                     st->parity = (int)((l6 ^ (uint16_t)r) & 1u);
@@ -850,7 +857,9 @@ descs:
             slot_put16(slot, pi + 2u,
                        (uint16_t)s8b);
             slot_put16(slot, pi + 4u,
-                       (uint16_t)((int32_t)s11b + (int32_t)(int8_t)t->mem[t->b2c + (uint32_t)s5]));
+                       (uint16_t)((int32_t)s11b +
+                                  (int32_t)(int8_t)t->mem[(uint32_t)((int32_t)t->b2c +
+                                                                     s5)]));
             pi += 6u;
         }
     }

@@ -185,18 +185,19 @@ void sis_rcaba(uint8_t *mem, const struct sis_respawn *t)
             uint32_t a3;
             uint32_t v;
             uint16_t w;
-            uint8_t d0;
+            uint8_t db;
 
             if (u8 & 1u)
                 s3 = rsp_wrap((int)s3 + 0x16);
             a3 = (t->win + rsp_u16(mem, t->eb3a + (uint32_t)(u8 & 0xFEu))) &
                  0xFFFFFFFFu;
-            d0 = mem[(t->ed0a + (uint32_t)(int32_t)s3) & 0xFFFFFFFFu];
-            a3 = (a3 + (uint32_t)d0 - 2u) & 0xFFFFFFFFu;
-            v = rsp_u32(mem, a3);
-            d0 = mem[(t->ed0a + 0x2Cu + (uint32_t)(int32_t)s3) &
+            db = mem[(uint32_t)((int32_t)t->ed0a + (int32_t)s3) &
                      0xFFFFFFFFu];
-            v = (v >> (d0 & 63u)) & 0x7FEu;
+            a3 = (a3 + (uint32_t)db - 2u) & 0xFFFFFFFFu;
+            v = rsp_u32(mem, a3);
+            db = mem[(uint32_t)((int32_t)t->ed0a + 0x2C + (int32_t)s3) &
+                     0xFFFFFFFFu];
+            v = (v >> (db & 63u)) & 0x7FEu;
             w = rsp_u16(mem, t->t65a + v);
             w = rcaba_word(mem, t, w);
             if (w >= 0x1000 && w < 0xF000) {
@@ -247,7 +248,8 @@ void sis_rcaba(uint8_t *mem, const struct sis_respawn *t)
         {
             int16_t step0 = rsp_s16(mem, steps);
             int16_t step1;
-            int16_t step2;
+            int32_t step2;
+            int32_t dw;
 
             steps += 2u;
             s9 = rsp_wrap((int)s9 + (int)step0);
@@ -255,12 +257,11 @@ void sis_rcaba(uint8_t *mem, const struct sis_respawn *t)
             steps += 2u;
             s = rsp_wrap((int)s + (int)step1);
             u = (uint32_t)(int32_t)s;
-            a4 = (a4 + (uint32_t)(int32_t)rsp_wrap((int)step1 +
-                                                  (int)step1)) &
-                 0xFFFFFFFFu;
+            dw = rsp_wrap((int)step1 + (int)step1);
+            a4 = (a4 + (uint32_t)dw) & 0xFFFFFFFFu;
             step2 = rsp_s16(mem, steps);
             steps += 2u;
-            out = (out + (uint32_t)(int32_t)step2 + 8u) & 0xFFFFFFFFu;
+            out = (out + (uint32_t)step2 + 8u) & 0xFFFFFFFFu;
         }
     }
 }

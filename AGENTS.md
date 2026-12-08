@@ -150,6 +150,17 @@ The block above is `br`-managed; keep repo rules outside it so
 - Commits follow Commit Style above. Only the user commits or
   pushes; stage named files and hand off.
 
+### Tests (this repo)
+
+Run every gate and watch it pass before staging or
+committing: `make` (cross build, warnings are errors),
+`make check` (host tests under UBSan+ASan), `make
+check-oracle`, `make lint`, `make analyze`, and `make
+check-phosphor MAME_ROMS=...` (needs a ROM dir passed
+explicitly). A green run you did not watch yourself in
+this session is not evidence: re-run the suite after the
+last edit.
+
 ### External references
 
 `reference/marble-love` is a pinned submodule, reference only. Read

@@ -135,7 +135,8 @@ static void triple_loop(struct sis_emit *e, int *status,
     for (n = 0; rd_be16(p) != 0 && n < cap; ++n, p += 6) {
         uint16_t raw = rd_be16(p);
         uint16_t fa = raw & 0x7FFu;
-        uint16_t fe = (uint16_t)(((rd_be16(p + 2) + 0x18) * 0x20) &
+        uint16_t fe = (uint16_t)(((uint32_t)(rd_be16(p + 2) + 0x18) *
+                                          0x20u) &
                                  SIS_MASK);
 
         if (plain) {
@@ -147,7 +148,8 @@ static void triple_loop(struct sis_emit *e, int *status,
         }
         append(e, fa, fe,
                (uint16_t)(((raw >> 11) & 7u) | (raw & 0x8000u) |
-                           (((rd_be16(p + 4) + 0x10) * 0x20) &
+                           (((uint32_t)(rd_be16(p + 4) + 0x10) *
+                             0x20u) &
                             SIS_MASK)));
         counted(e, status);
     }
@@ -171,15 +173,24 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
         if (id >= SIS_BUILD_IDS) {
             break;
         }
+        /* Records are even-aligned in work RAM (an odd address
+         * would fault the 68010), so this cast stays aligned. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-align"
         sis_extents((struct sis_extent_head *)(mem + b_rec(t, t->idmap, id)),
                     xt);
+#pragma GCC diagnostic pop
         ++n;
     }
     if (!nosort) {
         const int16_t *vv[SIS_BUILD_IDS];
 
         for (i = 0; i < SIS_BUILD_IDS; ++i) {
+            /* Same even-alignment invariant as above. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-align"
             vv[i] = (const int16_t *)(mem + b_rec(t, t->idmap, i) + 2);
+#pragma GCC diagnostic pop
         }
         sis_sort_by(list, 1, vv, SIS_BUILD_IDS);
         sis_sort_by(list, 2, vv, SIS_BUILD_IDS);
@@ -253,7 +264,8 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                         }
                     }
                     append(&e, (uint16_t)(pen | u2),
-                           (uint16_t)(((y20 - 8) * 0x20) & SIS_MASK),
+                           (uint16_t)(((uint32_t)(y20 - 8) * 0x20u) &
+                                      SIS_MASK),
                            (uint16_t)(((y11 & 0x1FF) << 5) | 1));
                     if (c == 8 && local != 0) {
                         u2 = ((unsigned)pen | u2) + 2u;
@@ -273,12 +285,14 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                         uint16_t w0 = rd_be16(q);
 
                         append(&e, (uint16_t)(pen | (w0 & 0x7FFu)),
-                               (uint16_t)(((rd_be16(q + 2) + 0x18) *
-                                           0x20) & SIS_MASK),
+                               (uint16_t)(((uint32_t)(rd_be16(q + 2) +
+                                                      0x18) *
+                                           0x20u) & SIS_MASK),
                                (uint16_t)(((w0 >> 11) & 7u) |
                                            (pen & 0x8000u) |
-                                           (((rd_be16(q + 4) + 0x10) *
-                                             0x20) & SIS_MASK)));
+                                           (((uint32_t)(rd_be16(q + 4) +
+                                                        0x10) *
+                                             0x20u) & SIS_MASK)));
                         counted(&e, &status);
                     }
                 }
@@ -286,22 +300,27 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     c != 2 && c != 1 && c != 5 &&
                     (c != 8 || local == 0)) {
                     append(&e, (uint16_t)(pen | 7u),
-                           (uint16_t)(((y14 + 0x10) * 0x20) & SIS_MASK),
+                           (uint16_t)(((uint32_t)(y14 + 0x10) * 0x20u) &
+                                      SIS_MASK),
                            (uint16_t)(((pen >> 15) & 1u) |
-                                       (((x3 + 0x15) * 0x20) & SIS_MASK)));
+                                       (((uint32_t)(x3 + 0x15) * 0x20u) &
+                                        SIS_MASK)));
                 }
                 if (c == 2 || c == 9 || c == 1 || c == 5) {
-                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x5A), y15,
-                                    y17, pen, &e);
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x5A),
+                                    (int16_t)y15, (int16_t)y17, pen,
+                                    &e);
                 }
                 triple_loop(&e, &status, mem + rr + 0x38, 5, pen, 0);
                 if (mem[rr + 0x67] != 0) {
-                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x62), y15,
-                                    y17, 0x1000, &e);
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0x62),
+                                    (int16_t)y15, (int16_t)y17, 0x1000,
+                                    &e);
                 }
                 if (mem[rr + 0xD1] != 0) {
-                    sis_emit_sprite(mem, rd_be32(mem + rr + 0xCC), y15,
-                                    y17, 0x1000, &e);
+                    sis_emit_sprite(mem, rd_be32(mem + rr + 0xCC),
+                                    (int16_t)y15, (int16_t)y17, 0x1000,
+                                    &e);
                 }
                 if (mem[rr + 0xD8] != 0 && c != 4 && c != 0x0A &&
                     c != 0x0B && c != 7 && c != 2) {
@@ -311,8 +330,8 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                         yy = x3 + 0x20;
                     }
                     sis_emit_sprite(mem, rd_be32(mem + rr + 0xD4),
-                                    y15 + (int8_t)mem[rr + 0x68],
-                                    yy + 0x10, pen, &e);
+                                    (int16_t)(y15 + (int8_t)mem[rr + 0x68]),
+                                    (int16_t)(yy + 0x10), pen, &e);
                 }
                 break;
             }
@@ -331,11 +350,13 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     uint32_t spr = mem[rr + 0x18] == 2
                         ? rd_be32(mem + rr + 0x5A) : 0x21F36u;
 
-                    sis_emit_sprite(mem, spr, y, x, 0x2800, &e);
+                    sis_emit_sprite(mem, spr, (int16_t)y, (int16_t)x,
+                                        0x2800, &e);
                     triple_loop(&e, &status, mem + rr + 0x38, 5, 0, 1);
                     if (mem[rr + 0x67] != 0) {
                         sis_emit_sprite(mem, rd_be32(mem + rr + 0x62),
-                                        y, x, 0x1000, &e);
+                                        (int16_t)y, (int16_t)x, 0x1000,
+                                        &e);
                     }
                 }
                 break;
@@ -353,35 +374,39 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     y = b_s16(t, rr, 0x4E) + 0x18;
                     x = b_s16(t, rr, 0x50) + 0x10;
                     if (x > -0x40 && x < 0x160) {
-                        sis_emit_sprite(mem, t->r444a, y, x, 0x3800,
+                        sis_emit_sprite(mem, t->r444a, (int16_t)y,
+                                        (int16_t)x, 0x3800, &e);
+                        sis_emit_sprite(mem, t->r444e, (int16_t)y,
+                                        (int16_t)x, 0x3800, &e);
+                        sis_emit_sprite(mem, t->r4452, (int16_t)y,
+                                        (int16_t)x, 0x3800, &e);
+                        sis_emit_sprite(mem, b_rec(t, rr, 0x42),
+                                        (int16_t)y, (int16_t)x, 0x3000,
                                         &e);
-                        sis_emit_sprite(mem, t->r444e, y, x, 0x3800,
-                                        &e);
-                        sis_emit_sprite(mem, t->r4452, y, x, 0x3800,
-                                        &e);
-                        sis_emit_sprite(mem, b_rec(t, rr, 0x42), y,
-                                        x, 0x3000, &e);
                     }
                 } else if (type == 5) {
                     y = b_s16(t, rr, 0x50) + 0x10;
                     if (y > -0x40 && y < 0x100) {
                         sis_emit_sprite(mem, b_rec(t, rr, 0x42),
-                                        b_s16(t, rr, 0x4E) + 0x17,
-                                        y, 0x1800, &e);
+                                        (int16_t)(b_s16(t, rr, 0x4E) +
+                                                  0x17),
+                                        (int16_t)y, 0x1800, &e);
                     }
                 } else if (type == 0x0A) {
                     y = b_s16(t, rr, 0x50) + 0x10;
                     if (y > -0x40 && y < 0x120) {
                         sis_emit_sprite(mem, b_rec(t, rr, 0x42),
-                                        b_s16(t, rr, 0x4E) + 0x18,
-                                        y, 0x3000, &e);
+                                        (int16_t)(b_s16(t, rr, 0x4E) +
+                                                  0x18),
+                                        (int16_t)y, 0x3000, &e);
                     }
                 } else {
                     y = b_s16(t, rr, 0x50) + 0x10;
                     if (y > -0x40 && y < 0x100) {
                         sis_emit_sprite(mem, b_rec(t, rr, 0x42),
-                                        b_s16(t, rr, 0x4E) + 0x18,
-                                        y, 0x3800, &e);
+                                        (int16_t)(b_s16(t, rr, 0x4E) +
+                                                  0x18),
+                                        (int16_t)y, 0x3800, &e);
                     }
                 }
                 break;
@@ -394,8 +419,9 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 y = b_s16(t, rr, 0x2A) + 0x10;
                 if (y > -0x20 && y < 0x100) {
                     sis_emit_sprite(mem, rd_be32(mem + rr + 0x58),
-                                    b_s16(t, rr, 0x28) + 0x18, y,
-                                    0x2000, &e);
+                                    (int16_t)(b_s16(t, rr, 0x28) +
+                                              0x18),
+                                    (int16_t)y, 0x2000, &e);
                     triple_loop(&e, &status, mem + rr + 0x2C, 5, 0,
                                 1);
                 }
@@ -421,8 +447,8 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     uint16_t fl = rd_be32(mem + spr) < 0x220EEu
                         ? 0x2800u : 0x3800u;
 
-                    sis_emit_sprite(mem, spr, x14 + 0x18, y4, fl,
-                                    &e);
+                    sis_emit_sprite(mem, spr, (int16_t)(x14 + 0x18),
+                                    (int16_t)y4, fl, &e);
                     if ((int32_t)rd_be32(mem + rr + 0x46) ==
                         0x2227Au) {
                         uint16_t u = rd_be16(mem + 0x20F64u +
@@ -437,11 +463,12 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
 
                             for (k = 0; k < 4; ++k) {
                                 append(&e, (uint16_t)(u & 0x7FFu),
-                                       (uint16_t)(((yy & 0x1FF) << 5) |
-                                                   0x8000u),
+                                       (uint16_t)(((uint32_t)(yy & 0x1FF) <<
+                                                  5u) |
+                                                  0x8000u),
                                        (uint16_t)(((u >> 11) & 7u) |
-                                                   ((xx & 0x1FF)
-                                                    << 5)));
+                                                  ((uint32_t)(xx & 0x1FF) <<
+                                                   5u)));
                                 counted(&e, &status);
                                 yy += 8;
                                 xx += 4;
@@ -464,8 +491,8 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                         : type == 8 ? 0x3000u : 0x2000u;
 
                     sis_emit_sprite(mem, rd_be32(mem + rr + 0x1C),
-                                    b_s16(t, rr, 0x20) + 0x18, y,
-                                    fl, &e);
+                                    (int16_t)(b_s16(t, rr, 0x20) + 0x18),
+                                    (int16_t)y, fl, &e);
                 }
                 break;
             }
@@ -477,8 +504,8 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 y = b_s16(t, rr, 0x2A) + 0x10;
                 if (y > -0x30 && y < 0x120) {
                     sis_emit_sprite(mem, rd_be32(mem + rr + 0x3A),
-                                    b_s16(t, rr, 0x28) + 0x18, y,
-                                    0x3000, &e);
+                                    (int16_t)(b_s16(t, rr, 0x28) + 0x18),
+                                    (int16_t)y, 0x3000, &e);
                 }
                 break;
             }
@@ -490,8 +517,8 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 y = b_s16(t, rr, 0x22) + 0x10;
                 if (y > -0x10 && y < 0x100) {
                     sis_emit_sprite(mem, rd_be32(mem + rr + 0x1C),
-                                    b_s16(t, rr, 0x20) + 0x18, y,
-                                    0x3800, &e);
+                                    (int16_t)(b_s16(t, rr, 0x20) + 0x18),
+                                    (int16_t)y, 0x3800, &e);
                     triple_loop(&e, &status, mem + rr + 0x26, 3,
                                 0, 1);
                 }
@@ -512,36 +539,40 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     int od = mem[rr + 0x1F] == 0x0D;
 
                     sis_emit_sprite(mem, rd_be32(mem + rr + 0x42),
-                                    x14 + 0x18, y4, 0x1800, &e);
+                                    (int16_t)(x14 + 0x18), (int16_t)y4,
+                                    0x1800, &e);
                     if (od) {
                         y15 = y3 - 0x2C;
                     }
                     append(&e, 0x500u,
-                           (uint16_t)(((x14 + 0x10) * 0x20 & SIS_MASK) |
+                           (uint16_t)(((uint32_t)(x14 + 0x10) * 0x20u &
+                                       SIS_MASK) |
                                        0x8000u),
-                           (uint16_t)(((y15 & 0x1FF) << 5) | 6u |
-                                       (od ? 0x8000u : 0u)));
+                           (uint16_t)(((uint32_t)(y15 & 0x1FF) << 5u) |
+                                       6u | (od ? 0x8000u : 0u)));
                     counted(&e, &status);
                     y15 += od ? -4 : 4;
                     append(&e, 0x500u,
-                           (uint16_t)(((x14 + 0x18) * 0x20 & SIS_MASK) |
+                           (uint16_t)(((uint32_t)(x14 + 0x18) * 0x20u &
+                                       SIS_MASK) |
                                        0x8000u),
-                           (uint16_t)(((y15 & 0x1FF) << 5) | 6u |
-                                       (od ? 0x8000u : 0u)));
+                           (uint16_t)(((uint32_t)(y15 & 0x1FF) << 5u) |
+                                       6u | (od ? 0x8000u : 0u)));
                     counted(&e, &status);
                 }
                 break;
             }
             }
         } else if (type == 0x29) {
-            uint32_t r = t->t1658 + (uint32_t)idx * 0x10u;
-            int y = (int16_t)rd_be16(mem + r + 6) + 0x10;
+            uint32_t row = t->t1658 + (uint32_t)idx * 0x10u;
+            int y = (int16_t)rd_be16(mem + row + 6) + 0x10;
 
             status = -64;
             if (y > -0x40 && y < 0x100) {
-                sis_emit_sprite(mem, rd_be32(mem + r),
-                                (int16_t)rd_be16(mem + r + 4) + 0x18,
-                                y, 0x2000, &e);
+                sis_emit_sprite(mem, rd_be32(mem + row),
+                                (int16_t)((int16_t)rd_be16(mem + row + 4) +
+                                          0x18),
+                                (int16_t)y, 0x2000, &e);
             }
         } else if (type == 0x2A) {
             uint32_t h = t->t098c + (uint32_t)idx * 12u;
@@ -562,11 +593,12 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 }
                 u15 |= (uint16_t)((unsigned)idx << 11);
                 append(&e, u15, (uint16_t)((y17 & 0x1FF) << 5),
-                       (uint16_t)((y14 * 0x20) & SIS_MASK));
+                       (uint16_t)(((uint32_t)y14 * 0x20u) & SIS_MASK));
                 counted(&e, &status);
                 append(&e, (uint16_t)(u15 + 1u),
-                       (uint16_t)(((y17 + 8) * 0x20) & SIS_MASK),
-                       (uint16_t)((y14 * 0x20) & SIS_MASK));
+                       (uint16_t)(((uint32_t)(y17 + 8) * 0x20u) &
+                                  SIS_MASK),
+                       (uint16_t)(((uint32_t)y14 * 0x20u) & SIS_MASK));
                 counted(&e, &status);
             }
         } else if (type == 0x2C) {
@@ -580,12 +612,14 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             append(&e, (uint16_t)(u5 & 0xFFFFu),
                    (uint16_t)(((uint32_t)(x3 >> 4) - 8u) * 0x20u &
                                SIS_MASK),
-                   (uint16_t)((u5 >> 16) | ((y4 * 0x20) & SIS_MASK)));
+                   (uint16_t)((u5 >> 16) |
+                              (((uint32_t)y4 * 0x20u) & SIS_MASK)));
             counted(&e, &status);
             u5 = (uint32_t)(uint16_t)z14 | 0x10003u;
             append(&e, (uint16_t)(u5 & 0xFFFFu),
                    (uint16_t)(((uint32_t)((x3 >> 4) & 0x1FF) << 5)),
-                   (uint16_t)((u5 >> 16) | ((y4 * 0x20) & SIS_MASK)));
+                   (uint16_t)((u5 >> 16) |
+                              (((uint32_t)y4 * 0x20u) & SIS_MASK)));
             counted(&e, &status);
         }
         ++n;
