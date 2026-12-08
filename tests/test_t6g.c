@@ -415,7 +415,7 @@ static void v_b4(void)
 }
 
 /* B5: hit where the slot velocity sits below the
- * candidate, so both halves keep the slot velocity. */
+ * candidate, so both halves take the plain impulse. */
 static void v_b5(void)
 {
     struct sis_t6g t;
@@ -446,10 +446,10 @@ static void v_b5(void)
     mem[LATCH] = 0xFF;
     check(sis_bc88(mem, BASE0, &t) == 1, "b5 ret");
     check(mem[LATCH] == 0x37, "b5 latch");
-    check(get32(mem, BASE0) == 2u &&
-          get32(mem, BASE0 + 4) == 2u &&
-          get32(mem, BASE0 + 0xE2u) == 10u &&
-          get32(mem, BASE0 + 0xE2u + 4) == 12u, "b5 keep");
+    check(get32(mem, BASE0) == 0xFFFF8007u &&
+          get32(mem, BASE0 + 4) == 0xFFFF8008u &&
+          get32(mem, BASE0 + 0xE2u) == 0x8005u &&
+          get32(mem, BASE0 + 0xE2u + 4) == 0x8006u, "b5 keep");
 }
 
 /* N0: nearest pick. */

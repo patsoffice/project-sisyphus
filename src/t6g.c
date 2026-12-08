@@ -116,7 +116,7 @@ static uint16_t t6g_metric(uint16_t ax, uint16_t ay)
 /* Velocity step through the $24AD6 byte table. Both
  * halves compare the slot +0x0C/+0x10 against the
  * candidate: above means the negated table impulse,
- * otherwise the slot keeps its own published velocity. */
+ * otherwise the plain table impulse. */
 static int32_t t6g_step(const uint8_t *mem, uint32_t base,
                         uint32_t slot, uint32_t cand,
                         uint32_t coff, uint32_t ad6t, int differ)
@@ -130,7 +130,7 @@ static int32_t t6g_step(const uint8_t *mem, uint32_t base,
         mag *= 4;
     if (t6g_s32(mem, slot + coff) > t6g_s32(mem, cand + coff))
         return -mag;
-    return t6g_s32(mem, slot + coff);
+    return mag;
 }
 
 int sis_bc88(uint8_t *mem, uint32_t slot, const struct sis_t6g *t)

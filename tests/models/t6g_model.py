@@ -497,21 +497,21 @@ def bc88(mem, slot, e):
         put32(mem, a3, t0)
         put32(mem, a3 + 0x04, t4)
         # Both halves compare slot against candidate: above
-        # takes the negated impulse, otherwise the slot keeps
-        # its own published velocity.
+        # takes the negated impulse, otherwise the plain
+        # table impulse.
         for woff, coff in ((0, 0x0C), (4, 0x10)):
             mag = step_mag(mem, e, slot + woff, d3, d2)
             if wrap(u32(mem, slot + coff)) > wrap(u32(mem, a3 + coff)):
                 d = wrap(0 - mag)
             else:
-                d = u32(mem, slot + coff)
+                d = mag
             put32(mem, slot + woff, (u32(mem, slot + woff) - d) & 0xFFFFFFFF)
         for woff, coff in ((0, 0x0C), (4, 0x10)):
             mag = step_mag(mem, e, a3 + woff, d3, d2)
             if wrap(u32(mem, slot + coff)) > wrap(u32(mem, a3 + coff)):
                 d = wrap(0 - mag)
             else:
-                d = u32(mem, slot + coff)
+                d = mag
             put32(mem, a3 + woff, (u32(mem, a3 + woff) + d) & 0xFFFFFFFF)
         if d3 == 0:
             retarget_slot(mem, slot, e)
@@ -803,7 +803,7 @@ def b4():
 
 def b5():
     # B5: hit where the slot velocity is below the
-    # candidate, so both halves keep the slot velocity.
+    # candidate, so both halves take the plain impulse.
     print("    /* B5: bc88 keep-velocity */")
     mem, e = fresh()
     poke_ad6(mem, e)
@@ -836,10 +836,10 @@ def b5():
     ck("b5 latch", "mem[LATCH] == 0x37")
     ck(
         "b5 keep",
-        "get32(mem, BASE0) == 2u && "
-        + "get32(mem, BASE0 + 4) == 2u && "
-        + "get32(mem, BASE0 + 0xE2) == 10u && "
-        + "get32(mem, BASE0 + 0xE2 + 4) == 12u",
+        "get32(mem, BASE0) == 0xFFFF8007u && "
+        + "get32(mem, BASE0 + 4) == 0xFFFF8008u && "
+        + "get32(mem, BASE0 + 0xE2) == 0x8005u && "
+        + "get32(mem, BASE0 + 0xE2 + 4) == 0x8006u",
     )
 
 
