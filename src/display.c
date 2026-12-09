@@ -344,6 +344,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 }
                 y = b_s16(t, rr, 0x1E) + 0x18;
                 x = b_s16(t, rr, 0x20) + 0x10;
+                /* b_s16 spans the full int16 range, so this lower
+                 * bound is live; cppcheck's unsigned rd_be16
+                 * model says otherwise. */
+                // cppcheck-suppress knownConditionTrueFalse
                 if (y > -0x40 && y < 0x100) {
                     uint32_t spr = mem[rr + 0x18] == 2
                         ? rd_be32(mem + rr + 0x5A) : 0x21F36u;
@@ -371,6 +375,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     int x;
                     y = b_s16(t, rr, 0x4E) + 0x18;
                     x = b_s16(t, rr, 0x50) + 0x10;
+                    /* b_s16 spans the full int16 range, so this
+                     * lower bound is live; cppcheck's unsigned
+                     * rd_be16 model says otherwise. */
+                    // cppcheck-suppress knownConditionTrueFalse
                     if (x > -0x40 && x < 0x160) {
                         sis_emit_sprite(mem, t->r444a, (int16_t)y,
                                         (int16_t)x, 0x3800, &e);
@@ -384,6 +392,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     }
                 } else if (type == 5) {
                     y = b_s16(t, rr, 0x50) + 0x10;
+                    /* b_s16 spans the full int16 range, so this
+                     * lower bound is live; cppcheck's unsigned
+                     * rd_be16 model says otherwise. */
+                    // cppcheck-suppress knownConditionTrueFalse
                     if (y > -0x40 && y < 0x100) {
                         sis_emit_sprite(mem, b_rec(t, rr, 0x42),
                                         (int16_t)(b_s16(t, rr, 0x4E) +
@@ -392,6 +404,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     }
                 } else if (type == 0x0A) {
                     y = b_s16(t, rr, 0x50) + 0x10;
+                    /* b_s16 spans the full int16 range, so this
+                     * lower bound is live; cppcheck's unsigned
+                     * rd_be16 model says otherwise. */
+                    // cppcheck-suppress knownConditionTrueFalse
                     if (y > -0x40 && y < 0x120) {
                         sis_emit_sprite(mem, b_rec(t, rr, 0x42),
                                         (int16_t)(b_s16(t, rr, 0x4E) +
@@ -400,6 +416,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     }
                 } else {
                     y = b_s16(t, rr, 0x50) + 0x10;
+                    /* b_s16 spans the full int16 range, so this
+                     * lower bound is live; cppcheck's unsigned
+                     * rd_be16 model says otherwise. */
+                    // cppcheck-suppress knownConditionTrueFalse
                     if (y > -0x40 && y < 0x100) {
                         sis_emit_sprite(mem, b_rec(t, rr, 0x42),
                                         (int16_t)(b_s16(t, rr, 0x4E) +
@@ -415,6 +435,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 rr = b_rec(t, t->f006, idx);
                 status = -32;
                 y = b_s16(t, rr, 0x2A) + 0x10;
+                /* b_s16 spans the full int16 range, so this lower
+                 * bound is live; cppcheck's unsigned rd_be16
+                 * model says otherwise. */
+                // cppcheck-suppress knownConditionTrueFalse
                 if (y > -0x20 && y < 0x100) {
                     sis_emit_sprite(mem, rd_be32(mem + rr + 0x58),
                                     (int16_t)(b_s16(t, rr, 0x28) +
@@ -440,6 +464,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 diff = (int32_t)rd_be32(mem + rr + 0x42) -
                     (int32_t)rd_be32(mem + rr + 0x46);
                 s9 = (int16_t)(diff >> 2);
+                /* y3 spans the full int16 range from b_s16, so this
+                 * lower bound is live; cppcheck's unsigned
+                 * rd_be16 model says otherwise. */
+                // cppcheck-suppress knownConditionTrueFalse
                 if (y4 > -0x40 && y4 < 0x140) {
                     uint32_t spr = rd_be32(mem + rr + 0x42);
                     uint16_t fl = rd_be32(mem + spr) < 0x220EEu
@@ -484,6 +512,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 rr = rd_be32(mem + t->f096 + (size_t)((uint32_t)idx * 4u));
                 status = -16;
                 y = b_s16(t, rr, 0x22) + 0x10;
+                /* b_s16 spans the full int16 range, so this lower
+                 * bound is live; cppcheck's unsigned rd_be16
+                 * model says otherwise. */
+                // cppcheck-suppress knownConditionTrueFalse
                 if (y > -0x10 && y < 0x100) {
                     uint16_t fl = type == 7 ? 0x2800u
                         : type == 8 ? 0x3000u : 0x2000u;
@@ -500,6 +532,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 rr = rd_be32(mem + t->f07a + (size_t)((uint32_t)idx * 4u));
                 status = -48;
                 y = b_s16(t, rr, 0x2A) + 0x10;
+                /* b_s16 spans the full int16 range, so this lower
+                 * bound is live; cppcheck's unsigned rd_be16
+                 * model says otherwise. */
+                // cppcheck-suppress knownConditionTrueFalse
                 if (y > -0x30 && y < 0x120) {
                     sis_emit_sprite(mem, rd_be32(mem + rr + 0x3A),
                                     (int16_t)(b_s16(t, rr, 0x28) + 0x18),
@@ -513,6 +549,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 rr = rd_be32(mem + t->f0ba + (size_t)((uint32_t)idx * 4u));
                 status = -16;
                 y = b_s16(t, rr, 0x22) + 0x10;
+                /* b_s16 spans the full int16 range, so this lower
+                 * bound is live; cppcheck's unsigned rd_be16
+                 * model says otherwise. */
+                // cppcheck-suppress knownConditionTrueFalse
                 if (y > -0x10 && y < 0x100) {
                     sis_emit_sprite(mem, rd_be32(mem + rr + 0x1C),
                                     (int16_t)(b_s16(t, rr, 0x20) + 0x18),
@@ -532,6 +572,10 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 x14 = b_s16(t, rr, 0x4E);
                 y3 = b_s16(t, rr, 0x50);
                 y4 = y3 + 0x10;
+                /* y3 spans the full int16 range from b_s16, so this
+                 * lower bound is live; cppcheck's unsigned
+                 * rd_be16 model says otherwise. */
+                // cppcheck-suppress knownConditionTrueFalse
                 if (y4 > -0x20 && y4 < 0x100) {
                     int y15 = y3 - 0x30;
                     int od = mem[rr + 0x1F] == 0x0D;
