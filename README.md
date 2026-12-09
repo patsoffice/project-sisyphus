@@ -109,9 +109,8 @@ make check-oracle       # ROM differential oracle
 make lint-python        # ruff
 make audit              # provenance tripwires
 make analyze            # GCC static analyzer
+make lint-c             # cppcheck + clang-tidy, fail on new findings
 make check-phosphor MAME_ROMS=/path/to/roms
-
-make lint-c             # cppcheck + clang-tidy, non-failing backlog
 ```
 
 ## References

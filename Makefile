@@ -228,16 +228,18 @@ audit:
 # gates: the backlog it found (8qc, qqk, kxv, m2j) is fixed or
 # NOLINT'd with a cited reason, so --warnings-as-errors=* turns any
 # new finding into a build failure, catching regressions before
-# they land. cppcheck stays a non-failing backlog (leading `-`,
-# and cppcheck does not fail on findings by default) until its own
-# findings are triaged per 2al. Needs cppcheck and clang-tidy on
-# PATH. The two tools are independent passes over the same
-# sources, split into their own targets so `make -j` runs them
-# side by side.
+# they land. The cppcheck leg gates the same way: its backlog
+# (0ek, it6, z5r, 2al) is fixed or suppressed inline with a cited
+# reason, so --error-exitcode=1 fails the build on any new
+# finding. --inline-suppr honors those per-site suppressions.
+# Needs cppcheck and clang-tidy on PATH. The two tools are
+# independent passes over the same sources, split into their own
+# targets so `make -j` runs them side by side.
 lint-c: lint-cppcheck lint-tidy
 
 lint-cppcheck:
-	-cppcheck --enable=warning,style,performance,portability \
+	cppcheck --enable=warning,style,performance,portability \
+		--inline-suppr --error-exitcode=1 \
 		--std=c99 -Isrc -q src/*.c tests/*.c tests/oracle/*.c
 
 lint-tidy:
