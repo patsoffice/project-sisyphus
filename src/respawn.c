@@ -339,7 +339,9 @@ void sis_rnear(uint8_t *mem, uint32_t slot,
 {
     int16_t s = rsp_s16(mem, t->state);
     uint32_t tab = rsp_u32(mem, t->tab1e + ((uint32_t)(uint16_t)(s * 4)));
-    int16_t c1 = (int8_t)mem[slot + 0x1D];
+    /* The ROM byte is a deliberately signed group id, matching the
+     * 68010's move.b/ext.w read of the same field. */
+    int16_t c1 = (int8_t)mem[slot + 0x1D]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
     int32_t best = 0x300;
     uint32_t a3 = tab;
 

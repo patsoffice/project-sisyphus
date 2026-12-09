@@ -27,7 +27,7 @@ int main(int argc, char **argv)
         printf("usage: vcmp <recsize> <skipfile> <golden> <actual>\n");
         return 1;
     }
-    recsize = atol(argv[1]);
+    recsize = strtol(argv[1], NULL, 10);
     if (recsize <= 0 || recsize > (long)sizeof want) {
         printf("bad recsize\n");
         return 1;
@@ -40,12 +40,16 @@ int main(int argc, char **argv)
     while (fgets(line, sizeof line, fs) && nskip < MAX_SKIP) {
         if (line[0] == '#' || line[0] == '\n')
             continue;
-        skip[nskip++] = atol(line);
+        skip[nskip++] = strtol(line, NULL, 10);
     }
-    fclose(fs);
+    (void)fclose(fs);
     fg = fopen(argv[3], "rb");
     fa = fopen(argv[4], "rb");
     if (!fg || !fa) {
+        if (fg)
+            (void)fclose(fg);
+        if (fa)
+            (void)fclose(fa);
         printf("no records\n");
         return 1;
     }
@@ -67,8 +71,8 @@ int main(int argc, char **argv)
                 if (want[k] != got[k]) {
                     printf("record %ld offset %lu: golden %02x actual %02x\n",
                            i, (unsigned long)k, want[k], got[k]);
-                    fclose(fg);
-                    fclose(fa);
+                    (void)fclose(fg);
+                    (void)fclose(fa);
                     return 1;
                 }
             }
@@ -76,8 +80,8 @@ int main(int argc, char **argv)
         kept++;
 skipped:;
     }
-    fclose(fg);
-    fclose(fa);
+    (void)fclose(fg);
+    (void)fclose(fa);
     printf("identical %ld records\n", kept);
     return 0;
 }

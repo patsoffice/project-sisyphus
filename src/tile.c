@@ -19,6 +19,10 @@ static uint32_t tile_be32(const uint8_t *p)
            ((uint32_t)p[2] << 8) | p[3];
 }
 
+/* Each run byte below is read as signed on purpose: the encoder
+ * packs the run count as an int8_t, matching the 68010's
+ * move.b/ext.w read of the same stream, so the (int8_t) cast is
+ * the deliberate sign-extension and not a misuse. */
 void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
                      const uint8_t *pen, const uint8_t *tA,
                      const uint8_t *tB, int *d6)
@@ -41,7 +45,7 @@ void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
 
         if (v & 0x2000u) {
             if (count == 0) {
-                count = (int8_t)*pp++;
+                count = (int8_t)*pp++; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
                 hi = (uint16_t)((uint16_t)*pp++ << 8);
             }
             --count;
@@ -54,7 +58,7 @@ void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
             k = ((code >> 7) & 7u) + 1u;
             for (j = 0; j < k; ++j) {
                 if (count == 0) {
-                    count = (int8_t)*pp++;
+                    count = (int8_t)*pp++; // NOLINT(bugprone-signed-char-misuse,cert-str34-c) // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
                     hi = (uint16_t)((uint16_t)*pp++ << 8);
                 }
                 --count;
@@ -64,7 +68,7 @@ void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
             b += 7;
         } else if (cls == 0x1C00u) {
             if (count == 0) {
-                count = (int8_t)*pp++;
+                count = (int8_t)*pp++; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
                 hi = (uint16_t)((uint16_t)*pp++ << 8);
             }
             --count;
@@ -76,7 +80,7 @@ void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
             k = ((code >> 7) & 7u) + 1u;
             for (j = 0; j < k; ++j) {
                 if (count == 0) {
-                    count = (int8_t)*pp++;
+                    count = (int8_t)*pp++; // NOLINT(bugprone-signed-char-misuse,cert-str34-c) // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
                     hi = (uint16_t)((uint16_t)*pp++ << 8);
                 }
                 --count;
@@ -89,7 +93,7 @@ void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
             k = ((code >> 7) & 7u) + 1u;
             for (j = 0; j < k; ++j) {
                 if (count == 0) {
-                    count = (int8_t)*pp++;
+                    count = (int8_t)*pp++; // NOLINT(bugprone-signed-char-misuse,cert-str34-c) // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
                     hi = (uint16_t)((uint16_t)*pp++ << 8);
                 }
                 --count;

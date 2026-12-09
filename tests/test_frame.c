@@ -3,6 +3,7 @@
  * Without the thread the waiter would spin forever, which is also
  * the point: the test proves clear-then-wait-then-bump, not just
  * the bump. */
+// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
 #define _POSIX_C_SOURCE 199309L
 #include <pthread.h>
 #include <stdint.h>

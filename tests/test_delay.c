@@ -1,6 +1,7 @@
 /* Host tests for src/delay.c. Same feeder trick as the frame test:
  * the waiter needs a tick source. One run shows the full count,
  * one shows the master-mismatch abort after a single wait. */
+// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
 #define _POSIX_C_SOURCE 199309L
 #include <pthread.h>
 #include <stdint.h>

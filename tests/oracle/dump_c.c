@@ -2,6 +2,7 @@
  * full-address-space image (ROM blob at 0, slot at workRam
  * offset) and dump 73 output bytes per record. Usage:
  * dump_c <rom> <inputs> <outputs>. */
+// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
 #define _POSIX_C_SOURCE 200809L
 
 #include <setjmp.h>
@@ -56,7 +57,7 @@ int main(int argc, char **argv)
         return 1;
     }
     n = (long)fread(image, 1, IMG_SIZE, from);
-    fclose(from);
+    (void)fclose(from);
     if (n <= 0x24ADE) {
         printf("rom too small: %ld\n", n);
         return 1;
@@ -64,6 +65,10 @@ int main(int argc, char **argv)
     fin = fopen(argv[2], "rb");
     fout = fopen(argv[3], "wb");
     if (!fin || !fout) {
+        if (fin)
+            (void)fclose(fin);
+        if (fout)
+            (void)fclose(fout);
         printf("no records\n");
         return 1;
     }
@@ -86,9 +91,9 @@ int main(int argc, char **argv)
         if (fread(rec, 1, REC_IN, fin) != REC_IN)
             break;
         if (sigsetjmp(trapbuf, 1)) {
-            fprintf(stderr, "trap at record %ld (excluded)\n", i);
+            (void)fprintf(stderr, "trap at record %ld (excluded)\n", i);
             memset(out, 0xFF, REC_OUT);
-            fwrite(out, 1, REC_OUT, fout);
+            (void)fwrite(out, 1, REC_OUT, fout);
             continue;
         }
         memcpy(image + SLOT_OFF, rec, 0xD4);
@@ -108,10 +113,10 @@ int main(int argc, char **argv)
         for (k = 0; k < 24; k++)
             out[48 + k] = slot[0xA4 + k];
         out[72] = slot[0xCA];
-        fwrite(out, 1, REC_OUT, fout);
+        (void)fwrite(out, 1, REC_OUT, fout);
     }
-    fclose(fin);
-    fclose(fout);
+    (void)fclose(fin);
+    (void)fclose(fout);
     printf("cases: %ld\n", i);
     return 0;
 }
