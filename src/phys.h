@@ -46,7 +46,7 @@ struct sis_wtables {
 
 void sis_quantize(struct sis_pstate *st);
 void sis_walk(struct sis_pstate *st, const struct sis_wtables *t);
-int sis_publish(uint8_t *slot, struct sis_pstate *st,
+int sis_publish(const uint8_t *slot, struct sis_pstate *st,
                 const struct sis_wtables *t);
 int32_t sis_ground(struct sis_pstate *st, int rebuild,
                    const struct sis_wtables *t);

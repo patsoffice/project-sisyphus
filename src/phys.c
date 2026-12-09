@@ -134,7 +134,7 @@ void sis_walk(struct sis_pstate *st, const struct sis_wtables *t)
     }
 }
 
-int sis_publish(uint8_t *slot, struct sis_pstate *st,
+int sis_publish(const uint8_t *slot, struct sis_pstate *st,
                 const struct sis_wtables *t)
 {
     int16_t otx = st->tx;
@@ -154,7 +154,7 @@ int sis_publish(uint8_t *slot, struct sis_pstate *st,
 int32_t sis_ground(struct sis_pstate *st, int rebuild,
                    const struct sis_wtables *t)
 {
-    int16_t *c = st->cache;
+    const int16_t *c = st->cache;
 
     if (rebuild) {
         sis_walk(st, t);
