@@ -46,7 +46,6 @@ int main(void)
     static int16_t sums[128];
     struct sis_wtables t;
     struct sis_pstate st;
-    int i;
 
     memset(mem, 0, sizeof mem);
     memset(sums, 0, sizeof sums);
@@ -148,7 +147,7 @@ int main(void)
         check(rebuilt == 1, "publish rebuilds on tile change");
         check(st.x == 0xA0 && st.tx == 20, "publish x");
         check(st.y == 0x60 && st.ty == 12, "publish y");
-        for (i = 0; i < 16; ++i) {
+        for (int i = 0; i < 16; ++i) {
             if (st.cache[i] != want[i]) {
                 printf("FAIL cache %d: got %04x want %04x\n", i,
                        (unsigned)(uint16_t)st.cache[i],

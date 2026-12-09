@@ -216,7 +216,6 @@ static void check_bank(const char *label, const uint8_t *base,
 
     for (i = 0; i < count; ++i) {
         const uint8_t *p = base + (size_t)(i * stride);
-        unsigned int k;
 
         if (p[0x19] != (uint8_t)i) {
             printf("FAIL %s slot %u: index %u\n", label, i, p[0x19]);
@@ -227,7 +226,7 @@ static void check_bank(const char *label, const uint8_t *base,
             failures++;
         }
         if (marble) {
-            for (k = 0; k < 4; ++k) {
+            for (unsigned int k = 0; k < 4; ++k) {
                 if (p[0x0C + k] != 0 || p[0x10 + k] != 0) {
                     printf("FAIL %s slot %u: long not zero\n",
                            label, i);
