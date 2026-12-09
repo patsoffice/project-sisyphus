@@ -462,6 +462,108 @@ def d19a40(mem, e):
                 mem[e["latch"]] = u32(mem, e["snd"] + pair * 4) & 0xFF
 
 
+def rand2(mem, e):
+    st = u16(mem, e["randcell"])
+    mask = 0xFFFF0000
+    work = RAND_N
+    while True:
+        mixed = ((st & 0xFF) ^ ((st >> 8) & 0xFF)) & 0xFF
+        if mixed == 0:
+            mixed = RAND_SEED
+        st = (((st << 1) & 0xFFFF) | ((mixed >> 6) & 1)) & 0xFFFF
+        mask = ((mask << 1) | (mask >> 31)) & 0xFFFFFFFF
+        shifted = work >> 1
+        work = shifted
+        if shifted == 0:
+            break
+    put16(mem, e["randcell"], st)
+    result = (mask & 0xFFFF) & st
+    while result >= RAND_N:
+        result -= RAND_N
+    return result
+
+
+def rground0(mem, e):
+    return 0
+
+
+NEG1 = -1
+NEG131072 = -0x20000
+LINK_D6 = 0x224D6
+LINK_E2 = 0x224E2
+VEL_FC = 0xFFFC0000
+VEL_FE = 0xFFFE0000
+GATE_FLAG = 4
+MODE_KILL = 2
+RAND_N = 2
+REARM_A = 4
+REARM_B = 1
+RAND_SEED = 0x40
+LO_MASK = 7
+
+
+def d19baa_reset(mem, e, r):
+    q = e["rec"]
+    found = True
+    for _ in range(10):
+        if (
+            q != r
+            and mem[q + 0x18] == 1
+            and s16(mem, q + 0x0C) == s16(mem, r + 0x0C)
+            and s16(mem, q + 0x10) < s16(mem, r + 0x10)
+        ):
+            found = False
+            break
+        q += 0x38
+    put32(mem, r + 0x1C, LINK_D6)
+    mem[r + 0x1A] = 0
+    if mem[r + 0x1B] != 0:
+        mem[r + 0x1B] = (mem[r + 0x1B] - 1) & 0xFF
+    if mem[r + 0x1B] == 0:
+        if s32(mem, r + 0x04) == NEG131072 and found:
+            mem[r + 0x25] = 1
+            put32(mem, r + 0x04, VEL_FC)
+            mem[r + 0x1B] = (rand2(mem, e) + REARM_A) & 0xFF
+        else:
+            mem[r + 0x25] = 4
+            put32(mem, r + 0x04, VEL_FE)
+            mem[r + 0x1B] = (rand2(mem, e) + REARM_B) & 0xFF
+
+
+def d19baa(mem, e):
+    if u16(mem, e["flag394"]) != GATE_FLAG:
+        return
+    if mem[e["gate762"]] != 0 and (u32(mem, e["lo10"]) & LO_MASK) == 0:
+        d19a40(mem, e)
+    r = e["rec"]
+    for _ in range(10):
+        b3 = False
+        if mem[r + 0x18] != 0:
+            mem[r + 0x24] = (mem[r + 0x24] + 1) & 0xFF
+            if mem[r + 0x25] <= mem[r + 0x24]:
+                mem[r + 0x24] = 0
+                link = (u32(mem, r + 0x1C) + 4) & 0xFFFFFFFF
+                put32(mem, r + 0x1C, link)
+                if s32(mem, link) == NEG1 and mem[r + 0x1A] != MODE_KILL:
+                    d19baa_reset(mem, e, r)
+                elif s32(mem, link) == NEG1 and mem[r + 0x1A] == MODE_KILL:
+                    mem[r + 0x18] = 0
+            if mem[r + 0x1A] == 0:
+                y = u32(mem, r + 0x10)
+                put32(mem, r + 0x10, (u32(mem, r + 0x04) + y) & 0xFFFFFFFF)
+                pubxy(mem, r, e)
+                g = rground0(mem, e)
+                if s32(mem, r + 0x14) < g:
+                    put32(mem, r + 0x10, y & 0xFFFC0000)
+                    put32(mem, r + 0x1C, LINK_E2)
+                    mem[r + 0x24] = 0
+                    mem[r + 0x25] = 1
+                    mem[r + 0x1A] = 2
+                    b3 = True
+            d19e42(mem, r, e)
+        r += 0x38
+
+
 def swalk(mem, slot, kind, rec, e, st):
     if kind == 2:
         cur = slot + 0x2C
@@ -1605,6 +1707,15 @@ def eenv():
     e["m16"] = 0x0EA0
     e["q"] = 0x0EC0
     e["qend"] = 0x0EC0
+    e["flag394"] = 0x0F00
+    e["gate762"] = 0x0F02
+    e["lo10"] = 0x0F04
+    e["randcell"] = 0x0F08
+    e["g69e"] = 0x0F10
+    e["g6a0"] = 0x0F12
+    e["g696"] = 0x0F14
+    e["g698"] = 0x0F16
+    e["g6a2"] = 0x0F18
     return mem, sums, e
 
 
@@ -1746,4 +1857,61 @@ print(
     c16(u16(mem, slot + 0x26)),
     c8(mem[e["latch"]]),
     c8(mem[e["rec"] + 0x38 + 0x18]),
+)
+
+# F1: countdown tick only, gate shut, mode held.
+mem, sums, e = eenv()
+ebase(mem, sums, e)
+put16(mem, e["flag394"], 4)
+mem[e["gate762"]] = 0
+put32(mem, e["lo10"], 0)
+r = e["rec"]
+mem[r + 0x18] = 1
+mem[r + 0x1A] = 1
+mem[r + 0x24] = 0
+mem[r + 0x25] = 5
+put32(mem, r + 0x0C, 0x00800000)
+put32(mem, r + 0x10, 0x00800000)
+put32(mem, r + 0x14, 0x00400000)
+d19baa(mem, e)
+print(
+    "F1",
+    c8(mem[r + 0x18]),
+    c8(mem[r + 0x24]),
+    c8(mem[r + 0x1A]),
+    c32(u32(mem, r + 0x20)),
+    c16(u16(mem, r + 0x26)),
+)
+
+# F2: reset past -1 with re-arm, sight on the plant.
+mem, sums, e = eenv()
+ebase(mem, sums, e)
+put16(mem, e["flag394"], 4)
+mem[e["gate762"]] = 0
+put32(mem, e["lo10"], 0)
+put16(mem, e["randcell"], 0)
+r = e["rec"]
+mem[r + 0x18] = 1
+mem[r + 0x1A] = 1
+mem[r + 0x1B] = 2
+mem[r + 0x24] = 0
+mem[r + 0x25] = 1
+put32(mem, r + 0x1C, 0x0D70)
+put32(mem, 0x0D70, 0x11223344)
+put32(mem, 0x0D74, 0xFFFFFFFF)
+put32(mem, r + 0x04, 0)
+put32(mem, r + 0x0C, 0x00800000)
+put32(mem, r + 0x10, 0x00800000)
+put32(mem, r + 0x14, 0x7FFFFFFF)
+d19baa(mem, e)
+print(
+    "F2",
+    c8(mem[r + 0x18]),
+    c8(mem[r + 0x24]),
+    c8(mem[r + 0x1A]),
+    c8(mem[r + 0x1B]),
+    c8(mem[r + 0x25]),
+    c32(u32(mem, r + 0x04)),
+    c32(u32(mem, r + 0x1C)),
+    c32(u32(mem, r + 0x20)),
 )

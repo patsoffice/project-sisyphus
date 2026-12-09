@@ -1720,8 +1720,26 @@ with fixed pairs), all wired into `check-phosphor`.
 The fresh-machine harness stages the live ROM bytes
 the walk reads, and the differentials redirect the
 level binding at `$400474` to a scratch row table so
-the walk stays on controlled bits. Next is slice F
-(`$19BAA`).
+the walk stays on controlled bits.
+
+### cxh display chain (slice F, live-checked)
+
+`src/dchain.c` gains the per-frame record worker
+(`$19BAA`: when the flag word is 4, optionally run the
+planter, then walk the ten records ticking the
+countdown, advancing the link past -1 entries with
+reset and rand re-arm, and running the publish, ground,
+and sight calls on mode-0 records). The gate-fail path
+was already correct; the worker reuses the proven
+`$19A40`, `$19E42`, `$1BB08`, `$1CC62`, `$18F46`, and
+`$13A98` leaves, omitting only the `$158AC` sound call
+which writes sound hardware rather than work RAM.
+Vectors come from the extended
+`tests/models/dchain_model.py` (countdown tick and
+reset past -1 with re-arm). `tests/phosphor` gains
+`diff_19baa.rhai` (tick plus reset shapes), wired into
+`check-phosphor`. The chain behind `$1BAB2` is now
+fully ported with the Slapstic discipline intact.
 
 ## Next
 

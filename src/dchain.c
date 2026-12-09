@@ -1,5 +1,6 @@
 #include "dchain.h"
 
+#include "rand.h"
 #include "script.h"
 #include "slots.h"
 
@@ -541,5 +542,106 @@ void sis_19a40(uint8_t *mem, const struct sis_19a40 *t)
                       (uint8_t)dchain_u32(mem, t->snd +
                                          (uint32_t)pair * 4u));
         }
+    }
+}
+
+void sis_19baa(uint8_t *mem, const struct sis_19baa *t)
+{
+    uint32_t r;
+    uint8_t k;
+
+    if (dchain_u16(mem, t->flag394) != 4)
+        return;
+    if (mem[t->gate762] != 0 && (dchain_u32(mem, t->lo10) & 7u) == 0)
+        sis_19a40(mem, &t->a40);
+    r = t->rec;
+    for (k = 0; k < 10; k++) {
+        int bVar3 = 0;
+
+        if (mem[r + 0x18u] != 0) {
+            mem[r + 0x24u]++;
+            if (mem[r + 0x25u] <= mem[r + 0x24u]) {
+                uint32_t link;
+
+                mem[r + 0x24u] = 0;
+                link = dchain_u32(mem, r + 0x1Cu) + 4u;
+                dchain_put32(mem, r + 0x1Cu, link);
+                if ((int32_t)dchain_u32(mem, link) == -1 &&
+                    mem[r + 0x1Au] != 2) {
+                    uint32_t q = t->rec;
+                    int found = 1;
+                    uint8_t j;
+
+                    for (j = 0; j < 10; j++) {
+                        if (q != r && mem[q + 0x18u] == 1 &&
+                            (int16_t)dchain_u16(mem, q + 0x0Cu) ==
+                                (int16_t)dchain_u16(mem, r + 0x0Cu) &&
+                            (int16_t)dchain_u16(mem, q + 0x10u) <
+                                (int16_t)dchain_u16(mem, r + 0x10u)) {
+                            found = 0;
+                            break;
+                        }
+                        q += 0x38u;
+                    }
+                    dchain_put32(mem, r + 0x1Cu, 0x224D6u);
+                    mem[r + 0x1Au] = 0;
+                    if (mem[r + 0x1Bu] != 0)
+                        mem[r + 0x1Bu]--;
+                    if (mem[r + 0x1Bu] == 0) {
+                        if ((int32_t)dchain_u32(mem, r + 0x04u) ==
+                                -0x20000 &&
+                            found) {
+                            uint16_t st =
+                                dchain_u16(mem, t->randcell);
+
+                            mem[r + 0x25u] = 1;
+                            dchain_put32(mem, r + 0x04u, 0xFFFC0000u);
+                            mem[r + 0x1Bu] =
+                                (uint8_t)(sis_rand(&st, 2u) + 4u);
+                            dchain_put16(mem, t->randcell, st);
+                        } else {
+                            uint16_t st =
+                                dchain_u16(mem, t->randcell);
+
+                            mem[r + 0x25u] = 4;
+                            dchain_put32(mem, r + 0x04u, 0xFFFE0000u);
+                            mem[r + 0x1Bu] =
+                                (uint8_t)(sis_rand(&st, 2u) + 1u);
+                            dchain_put16(mem, t->randcell, st);
+                        }
+                    }
+                } else if ((int32_t)dchain_u32(mem, link) == -1 &&
+                           mem[r + 0x1Au] == 2) {
+                    mem[r + 0x18u] = 0;
+                    sis_unqueue(mem, t->unq, t->unt1, 0x0F,
+                                (int)(int8_t)mem[r + 0x19u]);
+                }
+            }
+            if (mem[r + 0x1Au] == 0) {
+                uint32_t y = dchain_u32(mem, r + 0x10u);
+                int32_t g;
+
+                dchain_put32(mem, r + 0x10u,
+                             dchain_u32(mem, r + 0x04u) + y);
+                sis_1bb08(mem, r, &t->pub);
+                g = sis_rground(mem, 1, &t->ground);
+                if ((int32_t)dchain_u32(mem, r + 0x14u) < g) {
+                    dchain_put32(mem, r + 0x10u, y & 0xFFFC0000u);
+                    dchain_put32(mem, r + 0x1Cu, 0x224E2u);
+                    mem[r + 0x24u] = 0;
+                    mem[r + 0x25u] = 1;
+                    mem[r + 0x1Au] = 2;
+                    bVar3 = 1;
+                }
+            }
+            sis_19e42(mem, r, &t->e42);
+            if (bVar3 && ((int16_t)dchain_u16(mem, r + 0x0Cu) >> 3) < 0x35 &&
+                -1 < (int16_t)dchain_u16(mem, r + 0x22u) &&
+                (int16_t)dchain_u16(mem, r + 0x22u) < 0xF0) {
+                /* $158AC rings the sound hardware; no work-RAM
+                 * effect to port. */
+            }
+        }
+        r += 0x38u;
     }
 }

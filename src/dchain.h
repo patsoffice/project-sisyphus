@@ -160,4 +160,33 @@ struct sis_19a40 {
  * for the first unclaimed pair. */
 void sis_19a40(uint8_t *mem, const struct sis_19a40 *t);
 
+/* $19BAA context: the entry flag word, the 19a40 gate
+ * byte and low-bits long, the ten stride-$38 records,
+ * the 19a40 planter, the 1bb08 publish block, the ground
+ * query tables, the 19e42 sight tables, the unqueue
+ * tables, and the rand state cell. */
+struct sis_19baa {
+    uint32_t flag394;
+    uint32_t gate762;
+    uint32_t lo10;
+    uint32_t rec;
+    struct sis_19a40 a40;
+    struct sis_1bb08 pub;
+    struct sis_respawn ground;
+    struct sis_19e42 e42;
+    uint32_t unq;
+    uint32_t unt1;
+    uint32_t randcell;
+};
+
+/* $19BAA: per-frame record worker. When the flag word is
+ * 4, optionally run the planter, then walk the ten
+ * records: tick the countdown, advance the link past -1
+ * entries with reset and rand re-arm, run the publish,
+ * ground, and sight calls on mode-0 records, and ring
+ * the class sound on the height gate. The sound call
+ * writes the sound hardware, not work RAM, so the port
+ * omits it. */
+void sis_19baa(uint8_t *mem, const struct sis_19baa *t);
+
 #endif

@@ -1158,6 +1158,79 @@ int main(void)
         check(mem[EREC + 0x38u + 0x18u] == 1, "S1 busy kept");
     }
 
+    {
+        struct sis_19baa t;
+        unsigned int i;
+
+        for (i = 0; i < (unsigned int)sizeof(t); i++)
+            ((uint8_t *)&t)[i] = 0;
+        t.e42 = make_19e42();
+        t.flag394 = 0x0F00u;
+        t.gate762 = 0x0F02u;
+        t.lo10 = 0x0F04u;
+        t.rec = EREC;
+        t.randcell = 0x0F08u;
+        sbase();
+        ebase();
+        put16(0x0F00u, 4);
+        mem[0x0F02u] = 0;
+        put32(0x0F04u, 0);
+        mem[EREC + 0x18u] = 1;
+        mem[EREC + 0x1Au] = 1;
+        mem[EREC + 0x24u] = 0;
+        mem[EREC + 0x25u] = 5;
+        put32(EREC + 0x0Cu, 0x00800000ul);
+        put32(EREC + 0x10u, 0x00800000ul);
+        put32(EREC + 0x14u, 0x00400000ul);
+        sis_19baa(mem, &t);
+        check(mem[EREC + 0x18u] == 1, "F1 status");
+        check(mem[EREC + 0x24u] == 1, "F1 tick");
+        check(mem[EREC + 0x1Au] == 1, "F1 mode");
+        check(get32(EREC + 0x20u) == 0x00880054ul, "F1 pack");
+        check(get16(EREC + 0x26u) == 0, "F1 head");
+    }
+
+    {
+        struct sis_19baa t;
+        unsigned int i;
+
+        for (i = 0; i < (unsigned int)sizeof(t); i++)
+            ((uint8_t *)&t)[i] = 0;
+        t.e42 = make_19e42();
+        t.flag394 = 0x0F00u;
+        t.gate762 = 0x0F02u;
+        t.lo10 = 0x0F04u;
+        t.rec = EREC;
+        t.randcell = 0x0F08u;
+        sbase();
+        ebase();
+        put16(0x0F00u, 4);
+        mem[0x0F02u] = 0;
+        put32(0x0F04u, 0);
+        put16(0x0F08u, 0);
+        mem[EREC + 0x18u] = 1;
+        mem[EREC + 0x1Au] = 1;
+        mem[EREC + 0x1Bu] = 2;
+        mem[EREC + 0x24u] = 0;
+        mem[EREC + 0x25u] = 1;
+        put32(EREC + 0x1Cu, 0x0D70u);
+        put32(0x0D70u, 0x11223344ul);
+        put32(0x0D74u, 0xFFFFFFFFul);
+        put32(EREC + 0x04u, 0);
+        put32(EREC + 0x0Cu, 0x00800000ul);
+        put32(EREC + 0x10u, 0x00800000ul);
+        put32(EREC + 0x14u, 0x7FFFFFFFul);
+        sis_19baa(mem, &t);
+        check(mem[EREC + 0x18u] == 1, "F2 status");
+        check(mem[EREC + 0x24u] == 0, "F2 reset");
+        check(mem[EREC + 0x1Au] == 0, "F2 mode");
+        check(mem[EREC + 0x1Bu] == 1, "F2 rearm");
+        check(mem[EREC + 0x25u] == 1, "F2 rate");
+        check(get32(EREC + 0x04u) == 0, "F2 vel kept");
+        check(get32(EREC + 0x1Cu) == 0x000224D6ul, "F2 link");
+        check(get32(EREC + 0x20u) == 0x00888013ul, "F2 pack");
+    }
+
     if (failures == 0)
         printf("dchain A/B/C/D/E-part ok\n");
     return failures != 0;
