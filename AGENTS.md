@@ -157,11 +157,16 @@ The block above is `br`-managed; keep repo rules outside it so
 Run every gate and watch it pass before staging or
 committing: `make` (cross build, warnings are errors),
 `make check` (host tests under UBSan+ASan), `make
-check-oracle`, `make lint`, `make analyze`, and `make
-check-phosphor MAME_ROMS=...` (needs a ROM dir passed
-explicitly). A green run you did not watch yourself in
-this session is not evidence: re-run the suite after the
-last edit.
+check-oracle`, `make lint-python`, `make analyze`, and
+`make check-phosphor MAME_ROMS=...` (needs a ROM dir
+passed explicitly). A green run you did not watch
+yourself in this session is not evidence: re-run the
+suite after the last edit.
+
+`make lint-c` (cppcheck plus clang-tidy) is not part of
+that gate list: it is deliberately non-failing, a backlog
+of findings to work from rather than something a commit
+has to pass.
 
 ### External references
 

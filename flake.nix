@@ -66,6 +66,14 @@
               # binaries (make check). The m68k target itself
               # is debugged through Phosphor, not here.
               pkgs.gdb
+              # Static analysis for `make lint-c`: cppcheck and
+              # clang-tidy, both host-only (this nixpkgs clang has
+              # no M68k LLVM backend, so clang-tidy cannot be
+              # pointed at the real cross target; it is a secondary
+              # signal alongside `make analyze`'s cross -fanalyzer
+              # pass, not a replacement for it).
+              pkgs.cppcheck
+              pkgs.clang-tools
             ];
 
             # -m68010 stays explicit on every invocation even though the

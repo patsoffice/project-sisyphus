@@ -208,9 +208,33 @@ analyze:
 # stays out. The models name every ROM immediate and stay
 # under the complexity caps, so the full set holds.
 # Needs ruff on PATH.
-lint:
+lint-python:
 	ruff format --check tests/models tools
 	ruff check --select F,EXE001,RUF059,SIM108,PLR1730,UP034,SIM115,UP031,UP032,PLR2004,PLR0912,PLR0913,PLR0915,PLR0917,SIM102,SIM103,SIM109,SIM113 tests/models tools
+
+# C static analysis: cppcheck plus clang-tidy over the game
+# sources and the host-side C tests (both already host-only,
+# so clang-tidy's lack of an M68k backend costs nothing here).
+# Second opinions alongside -Wconversion/-Wshadow and `make
+# analyze`'s cross -fanalyzer pass, not a replacement for either:
+# shiftNegativeLHS, knownConditionTrueFalse, implicit-widening-
+# of-multiplication-result and narrowing-conversions are the
+# classes this catches statically that the others don't.
+# bugprone-easily-swappable-parameters, performance-no-int-to-ptr,
+# and clang-analyzer-core.FixedAddressDereference are excluded:
+# they fire on this project's normal positional-parameter and
+# fixed-address MMIO style, not on real bugs. Deliberately
+# non-failing (a backlog to work from, not a gate): cppcheck does
+# not fail on findings by default, and the leading `-` keeps
+# clang-tidy from failing the build either. Needs cppcheck and
+# clang-tidy on PATH.
+lint-c:
+	-cppcheck --enable=warning,style,performance,portability \
+		--std=c99 -Isrc -q src/*.c tests/*.c tests/oracle/*.c
+	-clang-tidy --checks="-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,\
+-bugprone-easily-swappable-parameters,-performance-no-int-to-ptr,\
+-clang-analyzer-core.FixedAddressDereference" \
+		src/*.c tests/*.c tests/oracle/*.c -- -std=c99 -Isrc
 
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
@@ -224,4 +248,4 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all check check-oracle check-phosphor test-image clean lint analyze
+.PHONY: all check check-oracle check-phosphor test-image clean lint-python lint-c analyze

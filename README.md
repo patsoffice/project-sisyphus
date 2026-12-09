@@ -90,9 +90,11 @@ Run the full gates with a ROM dir and watch them pass:
 make                    # cross build, warnings are errors
 make check              # host unit tests, UBSan+ASan
 make check-oracle       # ROM differential oracle
-make lint               # ruff
+make lint-python        # ruff
 make analyze            # GCC static analyzer
 make check-phosphor MAME_ROMS=/path/to/roms
+
+make lint-c             # cppcheck + clang-tidy, non-failing backlog
 ```
 
 ## References
