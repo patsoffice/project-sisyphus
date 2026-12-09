@@ -182,7 +182,6 @@ static void base_29cce(struct sis_29cce *d)
     d->t.rsp.m69e = M69E;
     d->t.rsp.d3f4 = D3F4;
     d->t.rsp.d3fc = D3FC;
-    d->t.rsp.state = RSTATE;
     d->t.rsp.req.state = RSTATE;
     d->rec = RCT;
     d->nrec = 1;

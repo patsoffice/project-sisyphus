@@ -1732,12 +1732,6 @@ void sis_emitpen(uint8_t *mem, int pen,
                         setup_u16(mem, t->w1 + col * 2u));
             setup_put16(mem, out + 4u,
                         setup_u16(mem, t->w3b + col * 2u));
-        } else if (row == 3) {
-            setup_put16(mem, out, setup_u16(mem, t->w0 + col * 2u));
-            setup_put16(mem, out + 2u,
-                        setup_u16(mem, t->w1 + col * 2u));
-            setup_put16(mem, out + 4u,
-                        setup_u16(mem, t->w3c + col * 2u));
         } else {
             if (row != 3) {
                 setup_put16(mem, out,
@@ -1999,8 +1993,8 @@ void sis_seqstep(uint8_t *slot, const uint8_t *mem)
         } else {
             setup_put32(slot, 0x5C, 0x00020C6Cu);
         }
-        setup_put32(slot, 0, (uint32_t)((int32_t)c11 << 16));
-        setup_put32(slot, 4, (uint32_t)((int32_t)c9 << 16));
+        setup_put32(slot, 0, (uint32_t)c11 << 16);
+        setup_put32(slot, 4, (uint32_t)c9 << 16);
         slot[0x26] = 1;
     } else if (mode == 1) {
         setup_put32(slot, 0x5C, 0x00020CD8u);
