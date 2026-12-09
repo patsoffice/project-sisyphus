@@ -22,8 +22,9 @@
  * code; a new object file lands in .text_c through the catch-all
  * until it is dealt a chunk of its own. Chunk D at $28000 holds
  * respawn.o, the first such dealing; chunk E at $29C00 holds
- * t6g.o, and later slices follow the same pattern when .text_c
- * fills again.
+ * t6g.o; chunk F at $12000 holds dchain.o, carved from the first
+ * pass slack when the display chain overflowed chunk C, and
+ * later slices follow the same pattern when a chunk fills again.
  */
 ENTRY(_cart_entry)
 
@@ -60,6 +61,11 @@ SECTIONS
     *tile.o(.text .text.*)
   } > CART
 
+  .text_f 0x12000 :
+  {
+    *dchain.o(.text .text.*)
+  } > CART
+
   .fixup0 0x17FFE :
   {
     SHORT(0)
@@ -80,8 +86,8 @@ SECTIONS
     *display.o(.text .text.*)
     *phys.o(.text .text.*)
     *extents.o(.text .text.*)
-    *(EXCLUDE_FILE (*respawn.o *t6g.o) .text)
-    *(EXCLUDE_FILE (*respawn.o *t6g.o) .text.*)
+    *(EXCLUDE_FILE (*respawn.o *t6g.o *dchain.o) .text)
+    *(EXCLUDE_FILE (*respawn.o *t6g.o *dchain.o) .text.*)
   } > CART
 
   .text_d 0x28000 :

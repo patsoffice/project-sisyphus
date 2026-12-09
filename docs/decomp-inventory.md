@@ -1656,8 +1656,38 @@ so the usual `$400190` stack lands inside the live
 player slot and clobbers the record class mid-walk;
 the script plants its stack at `$401280` instead, and
 later differentials with deep frames follow it. Next
-are slices D through F (`$13068`/`$132E0`,
-`$150D0`/`$19E42`/`$19A40`, `$19BAA`).
+are slices E and F (`$150D0`/`$19E42`/`$19A40`,
+`$19BAA`).
+
+### cxh display chain (slice D, live-checked)
+
+`src/dchain.c` gains the cursor leaf (`$132E0`: +4
+advance doubled by a nonzero flag, reload from +0x46
+or +0x4A at a -1 entry, countdown to zero) and the
+publish-request driver (`$13068`: flavor-3 countdown
+trio, the case 0 through 4 switch with the request,
+cursor, and script calls, the mode-1 re-loop, and the
+tail request). The driver reuses the existing
+`sis_pubreq` and `sis_script`; the emit and award arms
+stay covered by the T1a suite, and the request ids,
+script ops 1 and 3, and countdown tables in the
+fixtures keep every callee on its deterministic path.
+Vectors come from the extended
+`tests/models/dchain_model.py` (five cursor shapes and
+ten driver shapes: countdown trio, both request arms,
+cursor hit with script, case-2 fold and flag arms,
+case 4 with tail, re-loop, and the dead record).
+`tests/phosphor` gains `diff_132e0.rhai` (five cursor
+shapes) and `diff_13068.rhai` (nine driver shapes over
+the live countdown tables), both wired into
+`check-phosphor`. The model caught one transcription
+slip (script op 1 consumes its operand and two low
+bytes, not just the opcode) and one fixture slip
+(word pokes into byte countdown cells). Slice D grew
+`dchain.o` past the `$27FFE` fixup, so the link deals
+chunk F at `$12000` for it in `sys1.ld`, the same
+pattern as chunks D and E. Next are slices E and F
+(`$150D0`/`$19E42`/`$19A40`, `$19BAA`).
 
 ## Next
 

@@ -80,4 +80,34 @@ struct sis_17934 {
 void sis_17934(uint8_t *mem, uint32_t slot,
                const struct sis_17934 *t);
 
+/* $13068 context: the three countdown bytes and pointer
+ * cells, the $40075E flag byte, the $40045C word, and
+ * the publish-request and script tables. */
+struct sis_13068 {
+    uint32_t c456;
+    uint32_t p44a;
+    uint32_t c458;
+    uint32_t p44e;
+    uint32_t c45a;
+    uint32_t p452;
+    uint32_t f75e;
+    uint32_t w45c;
+    struct sis_pubreq pub;
+    struct sis_script scr;
+};
+
+/* $132E0: request cursor leaf. Advance the +0x3E cursor
+ * past the flag word, reload it from +0x46 or +0x4A at
+ * a -1 entry, and count the +0x1C word down, reporting
+ * 1 only when the count reaches zero on a -1 entry. */
+int sis_132e0(uint8_t *mem, uint32_t slot);
+
+/* $13068: publish-request driver. Run the flavor-3
+ * countdown trio, dispatch the slot mode through the
+ * request, cursor, and script calls with the mode-1
+ * re-loop, then run the trailing request on a set tail
+ * unless the record flag holds 1. */
+void sis_13068(uint8_t *mem, uint32_t slot,
+               const struct sis_13068 *t);
+
 #endif

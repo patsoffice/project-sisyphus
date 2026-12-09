@@ -50,6 +50,7 @@ OFF_CB = 0xCB  # planted mark byte
 NONE_B = 0xFF  # ROM -1 list terminator
 WIN_LO = 2  # guard word clears this signed bound
 WIN_HI = 7  # guard word sits under this signed bound
+SIGN8 = 0x80  # byte reads at/above this are negative
 
 
 def u16(mem, a):
@@ -59,6 +60,15 @@ def u16(mem, a):
 def s16(mem, a):
     v = u16(mem, a)
     return v - 0x10000 if v >= SIGN16 else v
+
+
+def wrap16(v):
+    v &= 0xFFFF
+    return v - 0x10000 if v >= SIGN16 else v
+
+
+def s8(v):
+    return v - 0x100 if v >= SIGN8 else v
 
 
 def put16(mem, a, v):
@@ -221,18 +231,517 @@ SMAX_OFF = 0x18
 R_LOW = 8  # anchor low window edge
 R_HIGH = 0xE8  # anchor high window edge
 PROX_R = 0x180  # $17CB8 radius argument
-SIGN8 = 0x80  # byte reads at/above this are negative
 STATE_4 = 4  # ground-proximity full window state
 STATE_1 = 1  # ground-proximity class-0C window state
 STATE_2 = 2  # ground-proximity wide-class window state
 CLS_C = 0x0C  # state-1 window class
 CLS_HI = 8  # state-2 window class bound
 PROX_SHIFT = 3  # proximity tile-halfwidth cutoff
+SIGN32 = 0x80000000  # longs at/above this are negative
+MODE_2 = 2  # request driver cursor-select mode
+MODE_3 = 3  # request driver replant mode
+MODE_4 = 4  # request driver cursor-plant mode
+PEN_EMIT = 0x0D  # pen ids below this read the map
+EMIT_DONE = 0x1E  # emitter count arming the flag
+REQ_1 = 1  # request id planting without packing
+REQ_2 = 2  # request id planting through the pack
 
 
-def wrap16(v):
-    v &= 0xFFFF
-    return v - 0x10000 if v >= SIGN16 else v
+# Fixture addresses shared with test_dchain.c for $13068.
+C456 = 0x0E00
+P44A = 0x0E04
+C458 = 0x0E20
+P44E = 0x0E24
+C45A = 0x0E40
+P452 = 0x0E44
+F75E = 0x0E60
+W45C = 0x0E62
+REQ970 = 0x0E64
+REQ974 = 0x0E68
+PDISP = 0x0D00
+SCRX = 0x0F00
+CUR = 0x0F10
+C46X = 0x0F20
+C4AX = 0x0F30
+EMAP = 0x0F40
+ECOL = 0x0F50
+EROW = 0x0F60
+EW0 = 0x0F70
+EW1 = 0x0F78
+EW2 = 0x0F80
+EW3A = 0x0F88
+EW3B = 0x0F90
+EW3C = 0x0F98
+EWE = 0x0FA0
+EW3E = 0x0FA8
+EW3F = 0x0FB0
+EBUF = 0x0FC0
+S43 = 0x20C14  # $20C14 script/cursor plant
+W211F2 = 0x211F2  # countdown flavor marker
+W2121E = 0x2121E  # countdown wrap target
+W211FE = 0x211FE  # countdown fallthrough target
+W2126E = 0x2126E  # countdown wrap target
+W212B2 = 0x212B2  # countdown wrap target
+FL_REQ = 3  # flavor running the countdown trio
+FL_EMIT = 6  # flavor running the pen emitter
+FL_PACK = 0x19  # flavor running the $40045C fold
+
+
+def s32(mem, a):
+    v = u32(mem, a)
+    return v - 0x100000000 if v >= SIGN32 else v
+
+
+# $132E0: request cursor leaf.
+def cursor(mem, slot):
+    cur = (u32(mem, slot + 0x3E) + 4) & 0xFFFFFFFF
+    if mem[slot + 0x1E] != 0:
+        cur = (cur + 4) & 0xFFFFFFFF
+    put32(mem, slot + 0x3E, cur)
+    hit = 0
+    if s32(mem, cur) == -1:
+        hit = 1
+        if mem[slot + 0x1A] == MODE_2:
+            put32(mem, slot + 0x3E, u32(mem, slot + 0x46))
+        else:
+            put32(mem, slot + 0x3E, u32(mem, slot + 0x4A))
+        if u16(mem, slot + 0x1C) == 0:
+            hit = 0
+        else:
+            put16(mem, slot + 0x1C, (u16(mem, slot + 0x1C) - 1) & 0xFFFF)
+            if u16(mem, slot + 0x1C) != 0:
+                hit = 0
+    return hit
+
+
+# $13334 publish request, fixture regime: request ids
+# other than 1/2 skip the plants, flavors other than 6
+# and 3 skip the emitter and the award push (both stay
+# covered by the T1a suite), and the 6 arm with a
+# negative row byte is a no-op.
+def pubpack(mem, slot, e):
+    dx = s16(mem, slot + 0x0C)
+    dy = s16(mem, slot + 0x10)
+    half = (dx + dy) >> 1
+    hi = wrap16(dy - dx + 0x88)
+    lo = wrap16(s16(mem, slot + 0x14) + s16(mem, e["h97e"]) + 0x54 - half)
+    put32(mem, slot + 0x4E, ((hi & 0xFFFF) << 16) | (lo & 0xFFFF))
+
+
+def pubreq(mem, slot, e):
+    req = s8(mem[slot + 0x1E])
+    if req in (REQ_1, REQ_2):
+        if s32(mem, slot + 0x3E) == -1:
+            return
+        if req != REQ_2 or s8(mem[slot + 0x1A]) in (REQ_1, REQ_2):
+            put32(mem, e["req970"], u32(mem, slot + 0x3E))
+            put32(mem, e["req974"], slot)
+            if req != REQ_2:
+                return
+    put16(mem, e["disp"] + 0x10, u16(mem, slot + 0x0C))
+    put16(mem, e["disp"] + 0x12, u16(mem, slot + 0x10))
+    pubpack(mem, slot, e)
+    if s8(mem[slot + 0x1F]) == FL_EMIT:
+        pen = s8(mem[slot + 0x25])
+        if pen >= PEN_EMIT:
+            pen -= 6
+        _col = s8(mem[e["ecol"] + (((pen - 7) & 3) + 7) * 4])
+        rowtab = e["erow"] + (pen >> 2)
+        if s8(mem[rowtab]) >= 0:
+            raise AssertionError("emit row leaves the no-op regime")
+    if s8(mem[slot + 0x1F]) == FL_REQ:
+        raise AssertionError("award arm leaves the fixture regime")
+    put32(mem, slot + 0x42, u32(mem, slot + 0x3E))
+
+
+# Script ops 1 and 3, the only ones the $13068 vectors
+# run; both are contained to the slot and the scratch
+# script.
+OP_1 = 1  # script op planting mode 1
+OP_3 = 3  # script op planting mode 0
+
+
+def scriptop(mem, slot, op, pc):
+    if op == OP_1:
+        put16(mem, slot + 0x1C, u16(mem, pc + 2))
+        put32(mem, slot + 0x36, pc + 4)
+        mem[slot + 0x21] = mem[pc + 5]
+        put32(mem, slot + 0x3E, u32(mem, slot + 0x4A))
+        mem[slot + 0x20] = 0
+        mem[slot + 0x1A] = 1
+        put32(mem, slot + 0x36, pc + 6)
+    elif op == OP_3:
+        put16(mem, slot + 0x1C, u16(mem, pc + 2))
+        put32(mem, slot + 0x36, pc + 4)
+        mem[slot + 0x1A] = 0
+    else:
+        raise AssertionError("script op leaves the fixture regime")
+
+
+def runscript(mem, slot):
+    pc = u32(mem, slot + 0x36)
+    op = s16(mem, pc)
+    put32(mem, slot + 0x36, pc + 2)
+    scriptop(mem, slot, op, pc)
+
+
+def countcell(mem, cnt, ptr, cfg):
+    rearm, wrap, pick = cfg
+    mem[cnt] = (mem[cnt] - 1) & 0xFF
+    if mem[cnt] != 0:
+        return
+    mem[cnt] = rearm
+    put32(mem, ptr, (u32(mem, ptr) + 4) & 0xFFFFFFFF)
+    p = u32(mem, ptr)
+    if s32(mem, p) != -1:
+        return
+    if pick and s32(mem, p - 4) == W211F2:
+        put32(mem, ptr, W2121E)
+        mem[cnt] = 0x11
+        return
+    put32(mem, ptr, wrap)
+    if pick:
+        mem[cnt] = 0x20
+
+
+def denv():
+    return {
+        "c456": C456,
+        "p44a": P44A,
+        "c458": C458,
+        "p44e": P44E,
+        "c45a": C45A,
+        "p452": P452,
+        "f75e": F75E,
+        "w45c": W45C,
+        "disp": PDISP,
+        "h97e": H97E,
+        "req970": REQ970,
+        "req974": REQ974,
+        "ecol": ECOL,
+        "erow": EROW,
+    }
+
+
+def dcase0(mem, slot, e):
+    if u16(mem, slot + 0x1C) != 0:
+        put16(mem, slot + 0x1C, (u16(mem, slot + 0x1C) - 1) & 0xFFFF)
+        if u16(mem, slot + 0x1C) == 0 and mem[slot + 0x18] == 1:
+            runscript(mem, slot)
+    return 1
+
+
+def dcase1(mem, slot, e):
+    if mem[slot + 0x21] != 0:
+        mem[slot + 0x20] = (mem[slot + 0x20] + 1) & 0xFF
+    if mem[slot + 0x21] != mem[slot + 0x20]:
+        return 1
+    mem[slot + 0x20] = 0
+    put32(mem, slot + 0x0C, (u32(mem, slot + 0x0C) + u32(mem, slot)) & 0xFFFFFFFF)
+    put32(mem, slot + 0x10, (u32(mem, slot + 0x10) + u32(mem, slot + 4)) & 0xFFFFFFFF)
+    pubreq(mem, slot, e)
+    if cursor(mem, slot) != 0:
+        runscript(mem, slot)
+    return 0
+
+
+def dcase2(mem, slot, e):
+    if mem[slot + 0x23] != 0:
+        mem[slot + 0x22] = (mem[slot + 0x22] + 1) & 0xFF
+    if mem[slot + 0x23] != mem[slot + 0x22]:
+        return 1
+    mem[slot + 0x22] = 0
+    if mem[slot + 0x1F] == FL_EMIT:
+        mem[slot + 0x25] = (mem[slot + 0x25] + 1) & 0xFF
+        if mem[slot + 0x25] == EMIT_DONE:
+            mem[e["f75e"]] = 1
+    if mem[slot + 0x1F] == FL_PACK:
+        d = (u32(mem, slot + 0x3E) - u32(mem, slot + 0x46)) & 0xFFFFFFFF
+        w = (d >> 3) & 0xFFFF
+        w = ((w - 0x10000 if w >= SIGN16 else w) * 0x90) & 0xFFFF
+        put16(mem, e["w45c"], w)
+    pubreq(mem, slot, e)
+    if cursor(mem, slot) != 0:
+        runscript(mem, slot)
+    return 0
+
+
+def driver(mem, slot, e):
+    if mem[slot + 0x18] == 0:
+        return
+    entry = s8(mem[slot + 0x1A])
+    tail = 0
+    if mem[slot + 0x1F] == FL_REQ:
+        countcell(mem, e["c456"], e["p44a"], (2, W211FE, True))
+        countcell(mem, e["c458"], e["p44e"], (3, W2126E, False))
+        countcell(mem, e["c45a"], e["p452"], (3, W212B2, False))
+    while True:
+        mode = s8(mem[slot + 0x1A])
+        if mode == 0:
+            tail |= dcase0(mem, slot, e)
+        elif mode == 1:
+            tail |= dcase1(mem, slot, e)
+        elif mode == MODE_2:
+            tail |= dcase2(mem, slot, e)
+        elif mode == MODE_3:
+            put32(mem, slot + 0x36, u32(mem, slot + 0x3A))
+            put32(mem, slot + 0x4A, S43)
+            put32(mem, slot + 0x46, S43)
+            put32(mem, slot + 0x3E, S43)
+            runscript(mem, slot)
+        elif mode == MODE_4:
+            put32(mem, slot + 0x3E, S43)
+            tail = 1
+        if entry == s8(mem[slot + 0x1A]):
+            break
+        if s8(mem[slot + 0x1A]) != 1 or mem[slot + 0x21] != 0:
+            break
+        entry = s8(mem[slot + 0x1A])
+    if mem[slot + 0x1E] == 1:
+        return
+    if tail != 0:
+        pubreq(mem, slot, e)
+
+
+def dslot(mem, mode, req, flavor):
+    mem[SLOT + 0x18] = 1
+    mem[SLOT + 0x1A] = mode
+    mem[SLOT + 0x1E] = req
+    mem[SLOT + 0x1F] = flavor
+
+
+# E1: plain advance, no -1.
+m = fresh()
+put32(m, CUR, 5)
+put32(m, SLOT + 0x3E, CUR)
+m[SLOT + 0x1E] = 0
+print("E1", cursor(m, SLOT), c32(u32(m, SLOT + 0x3E)))
+
+# E2: -1 with a nonzero count that stays nonzero.
+m = fresh()
+put32(m, CUR, 0x11)
+put32(m, CUR + 4, 0xFFFFFFFF)
+put32(m, SLOT + 0x3E, CUR)
+put32(m, C4AX, 0x77)
+put32(m, SLOT + 0x4A, C4AX)
+m[SLOT + 0x1A] = 1
+put16(m, SLOT + 0x1C, 2)
+print("E2", cursor(m, SLOT), c32(u32(m, SLOT + 0x3E)), c16(u16(m, SLOT + 0x1C)))
+
+# E3: -1 with mode 2 reload and count to zero.
+m = fresh()
+put32(m, CUR, 0x12)
+put32(m, CUR + 4, 0xFFFFFFFF)
+put32(m, SLOT + 0x3E, CUR)
+put32(m, C46X, 0x78)
+put32(m, SLOT + 0x46, C46X)
+m[SLOT + 0x1A] = 2
+put16(m, SLOT + 0x1C, 1)
+print("E3", cursor(m, SLOT), c32(u32(m, SLOT + 0x3E)), c16(u16(m, SLOT + 0x1C)))
+
+# E4: -1 with mode 1 reload and count to zero.
+m = fresh()
+put32(m, CUR, 0x13)
+put32(m, CUR + 4, 0xFFFFFFFF)
+put32(m, SLOT + 0x3E, CUR)
+put32(m, C4AX, 0x79)
+put32(m, SLOT + 0x4A, C4AX)
+m[SLOT + 0x1A] = 1
+put16(m, SLOT + 0x1C, 1)
+print("E4", cursor(m, SLOT), c32(u32(m, SLOT + 0x3E)), c16(u16(m, SLOT + 0x1C)))
+
+# E5: flag word doubles the advance.
+m = fresh()
+put32(m, CUR, 7)
+put32(m, CUR + 4, 8)
+put32(m, SLOT + 0x3E, CUR)
+m[SLOT + 0x1E] = 1
+print("E5", cursor(m, SLOT), c32(u32(m, SLOT + 0x3E)))
+
+
+def dbase(mem):
+    put32(mem, REQ970, 0)
+    put32(mem, REQ974, 0)
+    mem[F75E] = 0
+    put16(mem, W45C, 0)
+    put16(mem, H97E, 0x40)
+
+
+# R1: req 1 plants and returns before the pack.
+m = fresh()
+dbase(m)
+dslot(m, 1, 1, 0)
+put32(m, SLOT, 1)
+put32(m, SLOT + 4, 2)
+put32(m, SLOT + 0x0C, 10)
+put32(m, SLOT + 0x10, 20)
+m[SLOT + 0x21] = 5
+put32(m, CUR, 0x77)
+put32(m, SLOT + 0x3E, CUR)
+put32(m, SLOT + 0x4E, 0xA5A5A5A5)
+put32(m, SLOT + 0x42, 0x5A5A5A5A)
+m[SLOT + 0x20] = 4
+driver(m, SLOT, denv())
+print(
+    "R1",
+    c32(u32(m, REQ970)),
+    c32(u32(m, REQ974)),
+    c32(u32(m, SLOT + 0x0C)),
+    c32(u32(m, SLOT + 0x4E)),
+    c32(u32(m, SLOT + 0x42)),
+    c32(u32(m, SLOT + 0x3E)),
+)
+
+# R2: req 2 with mode 2 falls through to the pack.
+m = fresh()
+dbase(m)
+dslot(m, 2, 2, 0)
+m[SLOT + 0x23] = 1
+m[SLOT + 0x22] = 0
+put32(m, CUR, 3)
+put32(m, SLOT + 0x3E, CUR)
+driver(m, SLOT, denv())
+print(
+    "R2",
+    c32(u32(m, REQ970)),
+    c32(u32(m, SLOT + 0x4E)),
+    c32(u32(m, SLOT + 0x42)),
+    c32(u32(m, SLOT + 0x3E)),
+)
+
+# R3: cursor hit runs the op-3 script.
+m = fresh()
+dbase(m)
+dslot(m, 1, 0, FL_PACK)
+m[SLOT + 0x21] = 7
+m[SLOT + 0x20] = 6
+put32(m, CUR, 0x11111111)
+put32(m, CUR + 4, 0xFFFFFFFF)
+put32(m, SLOT + 0x3E, CUR)
+put32(m, C4AX, 0x22222222)
+put32(m, SLOT + 0x4A, C4AX)
+put16(m, SLOT + 0x1C, 1)
+put16(m, SCRX, 3)
+put16(m, SCRX + 2, 7)
+put32(m, SLOT + 0x36, SCRX)
+driver(m, SLOT, denv())
+print(
+    "R3",
+    c32(u32(m, SLOT + 0x3E)),
+    c16(u16(m, SLOT + 0x1C)),
+    c8(m[SLOT + 0x1A]),
+    c32(u32(m, SLOT + 0x36)),
+    c32(u32(m, SLOT + 0x4E)),
+)
+
+# R4: countdown trio plus case 3 with an op-3 script.
+m = fresh()
+dbase(m)
+dslot(m, 3, 0, FL_REQ)
+m[C456] = 1
+put32(m, C4AX, W211F2)
+put32(m, C4AX + 4, 0xFFFFFFFF)
+put32(m, P44A, C4AX)
+m[C458] = 1
+put32(m, 0x0E30, 7)
+put32(m, 0x0E34, 0xFFFFFFFF)
+put32(m, P44E, 0x0E30)
+m[C45A] = 1
+put32(m, 0x0E50, 9)
+put32(m, 0x0E54, 0xFFFFFFFF)
+put32(m, P452, 0x0E50)
+put16(m, SCRX, 3)
+put16(m, SCRX + 2, 9)
+put32(m, SLOT + 0x3A, SCRX)
+driver(m, SLOT, denv())
+print(
+    "R4",
+    c8(m[C456]),
+    c32(u32(m, P44A)),
+    c8(m[C458]),
+    c32(u32(m, P44E)),
+    c8(m[C45A]),
+    c32(u32(m, P452)),
+    c8(m[SLOT + 0x1A]),
+    c16(u16(m, SLOT + 0x1C)),
+    c32(u32(m, SLOT + 0x36)),
+)
+
+# R5: case-2 $40045C fold.
+m = fresh()
+dbase(m)
+dslot(m, 2, 0, FL_PACK)
+m[SLOT + 0x23] = 1
+m[SLOT + 0x22] = 0
+put32(m, 0x0F10, 0x100)
+put32(m, 0x0F20, 0xE8)
+put32(m, SLOT + 0x3E, 0x0F10)
+put32(m, SLOT + 0x46, 0x0F20)
+driver(m, SLOT, denv())
+print("R5", c16(u16(m, W45C)), c32(u32(m, SLOT + 0x42)), c32(u32(m, SLOT + 0x3E)))
+
+# R6: case-2 flag plant with a no-op emitter row.
+m = fresh()
+dbase(m)
+dslot(m, 2, 0, FL_EMIT)
+m[SLOT + 0x23] = 1
+m[SLOT + 0x22] = 0
+m[SLOT + 0x25] = 0x1D
+m[EROW + 6] = 0xFF
+put32(m, CUR, 5)
+put32(m, SLOT + 0x3E, CUR)
+driver(m, SLOT, denv())
+print(
+    "R6",
+    c8(m[SLOT + 0x25]),
+    c8(m[F75E]),
+    c32(u32(m, EBUF)),
+    c32(u32(m, EBUF + 4)),
+    c32(u32(m, EBUF + 8)),
+)
+
+# R7: case 4 with the tail request.
+m = fresh()
+dbase(m)
+dslot(m, 4, 0, FL_PACK)
+put16(m, SLOT + 0x0C, 0x30)
+put16(m, SLOT + 0x10, 0x40)
+put16(m, SLOT + 0x14, 0x50)
+driver(m, SLOT, denv())
+print(
+    "R7", c32(u32(m, SLOT + 0x3E)), c32(u32(m, SLOT + 0x42)), c32(u32(m, SLOT + 0x4E))
+)
+
+# R8: mode-0 script plants mode 1 for the re-loop.
+m = fresh()
+dbase(m)
+dslot(m, 0, 0, FL_PACK)
+put16(m, SLOT + 0x1C, 1)
+put16(m, SCRX, 1)
+put16(m, SCRX + 2, 0)
+put32(m, SLOT + 0x36, SCRX)
+put32(m, C4AX, 5)
+put32(m, SLOT + 0x4A, C4AX)
+driver(m, SLOT, denv())
+print(
+    "R8",
+    c8(m[SLOT + 0x1A]),
+    c32(u32(m, SLOT + 0x3E)),
+    c32(u32(m, SLOT + 0x42)),
+    c32(u32(m, SLOT + 0x36)),
+    c8(m[SLOT + 0x20]),
+    c16(u16(m, SLOT + 0x1C)),
+    c8(m[SLOT + 0x21]),
+)
+
+# R10: cleared record returns untouched.
+m = fresh()
+dbase(m)
+dslot(m, 1, 0, 0)
+m[SLOT + 0x18] = 0
+put32(m, SLOT + 0x20, 0x12345678)
+driver(m, SLOT, denv())
+print("R10", c32(u32(m, SLOT + 0x20)), c8(m[SLOT + 0x1A]))
 
 
 def qsplit(mem, dx, gx, gy):
@@ -336,10 +845,6 @@ def publish_pair(mem, e, b0, b1):
 # respawn suite, so this model pins the record select,
 # the clamp, the state windows, the list scans, and the
 # plant/fallback decisions.
-def s8(v):
-    return v - 0x100 if v >= SIGN8 else v
-
-
 def gwindows(upper, state, cls, hi, lo):
     upper = hi if upper > hi else upper
     upper = lo if upper < lo else upper

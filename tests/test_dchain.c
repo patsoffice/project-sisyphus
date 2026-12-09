@@ -70,6 +70,64 @@ static const struct sis_1bbaa GUARD = {
     STATE, FLAG, THRESH, CLASSES, COUNT, CMP, SBASE,
 };
 
+#define H97E 0x082Au
+
+#define C456 0x0E00u
+#define P44A 0x0E04u
+#define C458 0x0E20u
+#define P44E 0x0E24u
+#define C45A 0x0E40u
+#define P452 0x0E44u
+#define F75E 0x0E60u
+#define W45C 0x0E62u
+#define REQ970 0x0E64u
+#define REQ974 0x0E68u
+#define PDISP 0x0D00u
+#define SCRX 0x0F00u
+#define DCUR 0x0F10u
+#define C46X 0x0F20u
+#define C4AX 0x0F30u
+#define EROW 0x0F60u
+#define EBUF 0x0FC0u
+#define S43 0x20C14u
+#define FL_REQ 3u
+#define FL_EMIT 6u
+#define FL_PACK 0x19u
+
+static struct sis_13068 make_driver(void)
+{
+    struct sis_13068 t;
+    unsigned int i;
+
+    for (i = 0; i < (unsigned int)sizeof(t); i++)
+        ((uint8_t *)&t)[i] = 0;
+    t.c456 = C456;
+    t.p44a = P44A;
+    t.c458 = C458;
+    t.p44e = P44E;
+    t.c45a = C45A;
+    t.p452 = P452;
+    t.f75e = F75E;
+    t.w45c = W45C;
+    t.pub.disp = PDISP;
+    t.pub.req970 = REQ970;
+    t.pub.req974 = REQ974;
+    t.pub.h97e = H97E;
+    t.pub.emit.col = EROW - 0x10u;
+    t.pub.emit.row = EROW;
+    t.pub.emit.buf = EBUF;
+    return t;
+}
+
+static void dbase(void)
+{
+    put32(REQ970, 0);
+    put32(REQ974, 0);
+    mem[F75E] = 0;
+    put16(W45C, 0);
+    put16(H97E, 0x0040u);
+}
+
 #define EFF6 0x0900u
 #define REC 0x0920u
 #define REC2 0x0940u
@@ -84,7 +142,6 @@ static const struct sis_1bbaa GUARD = {
 #define G462 0x0820u
 #define G466 0x0824u
 #define G472 0x0828u
-#define H97E 0x082Au
 #define STW 0x082Cu
 #define G6A4 0x082Eu
 #define G6A6 0x0830u
@@ -424,7 +481,273 @@ int main(void)
         check(mem[G472] == 0x09u, "C6 g472");
     }
 
+    memset(mem, 0, sizeof(mem));
+    put32(DCUR, 5);
+    put32(SLOT + 0x3Eu, DCUR);
+    mem[SLOT + 0x1Eu] = 0;
+    check(sis_132e0(mem, SLOT) == 0, "E1 hit");
+    check(get32(SLOT + 0x3Eu) == 0x00000F14ul, "E1 cursor");
+
+    memset(mem, 0, sizeof(mem));
+    put32(DCUR, 0x11ul);
+    put32(DCUR + 4u, 0xFFFFFFFFul);
+    put32(SLOT + 0x3Eu, DCUR);
+    put32(C4AX, 0x77ul);
+    put32(SLOT + 0x4Au, C4AX);
+    mem[SLOT + 0x1Au] = 1;
+    put16(SLOT + 0x1Cu, 2);
+    check(sis_132e0(mem, SLOT) == 0, "E2 hit");
+    check(get32(SLOT + 0x3Eu) == 0x00000F30ul, "E2 reload");
+    check(get16(SLOT + 0x1Cu) == 1, "E2 count");
+
+    memset(mem, 0, sizeof(mem));
+    put32(DCUR, 0x12ul);
+    put32(DCUR + 4u, 0xFFFFFFFFul);
+    put32(SLOT + 0x3Eu, DCUR);
+    put32(C46X, 0x78ul);
+    put32(SLOT + 0x46u, C46X);
+    mem[SLOT + 0x1Au] = 2;
+    put16(SLOT + 0x1Cu, 1);
+    check(sis_132e0(mem, SLOT) == 1, "E3 hit");
+    check(get32(SLOT + 0x3Eu) == 0x00000F20ul, "E3 reload");
+    check(get16(SLOT + 0x1Cu) == 0, "E3 count");
+
+    memset(mem, 0, sizeof(mem));
+    put32(DCUR, 0x13ul);
+    put32(DCUR + 4u, 0xFFFFFFFFul);
+    put32(SLOT + 0x3Eu, DCUR);
+    put32(C4AX, 0x79ul);
+    put32(SLOT + 0x4Au, C4AX);
+    mem[SLOT + 0x1Au] = 1;
+    put16(SLOT + 0x1Cu, 1);
+    check(sis_132e0(mem, SLOT) == 1, "E4 hit");
+    check(get32(SLOT + 0x3Eu) == 0x00000F30ul, "E4 reload");
+    check(get16(SLOT + 0x1Cu) == 0, "E4 count");
+
+    memset(mem, 0, sizeof(mem));
+    put32(DCUR, 7);
+    put32(DCUR + 4u, 8);
+    put32(SLOT + 0x3Eu, DCUR);
+    mem[SLOT + 0x1Eu] = 1;
+    check(sis_132e0(mem, SLOT) == 0, "E5 hit");
+    check(get32(SLOT + 0x3Eu) == 0x00000F18ul, "E5 double");
+
+    {
+        struct sis_13068 t = make_driver();
+
+        memset(mem, 0, sizeof(mem));
+        dbase();
+        mem[SLOT + 0x18u] = 1;
+        mem[SLOT + 0x1Au] = 1;
+        mem[SLOT + 0x1Eu] = 1;
+        mem[SLOT + 0x1Fu] = 0;
+        put32(SLOT, 1);
+        put32(SLOT + 4u, 2);
+        put32(SLOT + 0x0Cu, 10);
+        put32(SLOT + 0x10u, 20);
+        mem[SLOT + 0x21u] = 5;
+        mem[SLOT + 0x20u] = 4;
+        put32(DCUR, 0x77ul);
+        put32(SLOT + 0x3Eu, DCUR);
+        put32(SLOT + 0x4Eu, 0xA5A5A5A5ul);
+        put32(SLOT + 0x42u, 0x5A5A5A5Aul);
+        sis_13068(mem, SLOT, &t);
+        check(get32(REQ970) == 0x00000F10ul, "R1 plant970");
+        check(get32(REQ974) == 0x00000100ul, "R1 plant974");
+        check(get32(SLOT + 0x0Cu) == 11, "R1 accum");
+        check(get32(SLOT + 0x4Eu) == 0xA5A5A5A5ul, "R1 no pack");
+        check(get32(SLOT + 0x42u) == 0x5A5A5A5Aul, "R1 no cur");
+        check(get32(SLOT + 0x3Eu) == 0x00000F18ul, "R1 cursor");
+    }
+
+    {
+        struct sis_13068 t = make_driver();
+
+        memset(mem, 0, sizeof(mem));
+        dbase();
+        mem[SLOT + 0x18u] = 1;
+        mem[SLOT + 0x1Au] = 2;
+        mem[SLOT + 0x1Eu] = 2;
+        mem[SLOT + 0x1Fu] = 0;
+        mem[SLOT + 0x23u] = 1;
+        mem[SLOT + 0x22u] = 0;
+        put32(DCUR, 3);
+        put32(SLOT + 0x3Eu, DCUR);
+        sis_13068(mem, SLOT, &t);
+        check(get32(REQ970) == 0x00000F10ul, "R2 plant970");
+        check(get32(SLOT + 0x4Eu) == 0x00880094ul, "R2 pack");
+        check(get32(SLOT + 0x42u) == 0x00000F10ul, "R2 cur");
+        check(get32(SLOT + 0x3Eu) == 0x00000F18ul, "R2 cursor");
+    }
+
+    {
+        struct sis_13068 t = make_driver();
+
+        memset(mem, 0, sizeof(mem));
+        dbase();
+        mem[SLOT + 0x18u] = 1;
+        mem[SLOT + 0x1Au] = 1;
+        mem[SLOT + 0x1Eu] = 0;
+        mem[SLOT + 0x1Fu] = FL_PACK;
+        mem[SLOT + 0x21u] = 7;
+        mem[SLOT + 0x20u] = 6;
+        put32(DCUR, 0x11111111ul);
+        put32(DCUR + 4u, 0xFFFFFFFFul);
+        put32(SLOT + 0x3Eu, DCUR);
+        put32(C4AX, 0x22222222ul);
+        put32(SLOT + 0x4Au, C4AX);
+        put16(SLOT + 0x1Cu, 1);
+        put16(SCRX, 3);
+        put16(SCRX + 2u, 7);
+        put32(SLOT + 0x36u, SCRX);
+        sis_13068(mem, SLOT, &t);
+        check(get32(SLOT + 0x3Eu) == 0x00000F30ul, "R3 cursor");
+        check(get16(SLOT + 0x1Cu) == 7, "R3 count");
+        check(mem[SLOT + 0x1Au] == 0, "R3 mode");
+        check(get32(SLOT + 0x36u) == 0x00000F04ul, "R3 script");
+        check(get32(SLOT + 0x4Eu) == 0x00880094ul, "R3 pack");
+    }
+
+    {
+        struct sis_13068 t = make_driver();
+
+        memset(mem, 0, sizeof(mem));
+        dbase();
+        mem[SLOT + 0x18u] = 1;
+        mem[SLOT + 0x1Au] = 3;
+        mem[SLOT + 0x1Eu] = 0;
+        mem[SLOT + 0x1Fu] = FL_REQ;
+        mem[C456] = 1;
+        put32(C4AX, 0x211F2ul);
+        put32(C4AX + 4u, 0xFFFFFFFFul);
+        put32(P44A, C4AX);
+        mem[C458] = 1;
+        put32(0x0E30u, 7);
+        put32(0x0E34u, 0xFFFFFFFFul);
+        put32(P44E, 0x0E30u);
+        mem[C45A] = 1;
+        put32(0x0E50u, 9);
+        put32(0x0E54u, 0xFFFFFFFFul);
+        put32(P452, 0x0E50u);
+        put16(SCRX, 3);
+        put16(SCRX + 2u, 9);
+        put32(SLOT + 0x3Au, SCRX);
+        sis_13068(mem, SLOT, &t);
+        check(mem[C456] == 0x11u, "R4 c456");
+        check(get32(P44A) == 0x0002121Eul, "R4 p44a");
+        check(mem[C458] == 3, "R4 c458");
+        check(get32(P44E) == 0x0002126Eul, "R4 p44e");
+        check(mem[C45A] == 3, "R4 c45a");
+        check(get32(P452) == 0x000212B2ul, "R4 p452");
+        check(mem[SLOT + 0x1Au] == 0, "R4 mode");
+        check(get16(SLOT + 0x1Cu) == 9, "R4 count");
+        check(get32(SLOT + 0x36u) == 0x00000F04ul, "R4 script");
+    }
+
+    {
+        struct sis_13068 t = make_driver();
+
+        memset(mem, 0, sizeof(mem));
+        dbase();
+        mem[SLOT + 0x18u] = 1;
+        mem[SLOT + 0x1Au] = 2;
+        mem[SLOT + 0x1Eu] = 0;
+        mem[SLOT + 0x1Fu] = FL_PACK;
+        mem[SLOT + 0x23u] = 1;
+        mem[SLOT + 0x22u] = 0;
+        put32(0x0F10u, 0x100ul);
+        put32(0x0F20u, 0xE8ul);
+        put32(SLOT + 0x3Eu, 0x0F10u);
+        put32(SLOT + 0x46u, 0x0F20u);
+        sis_13068(mem, SLOT, &t);
+        check(get16(W45C) == 0xFEE0u, "R5 fold");
+        check(get32(SLOT + 0x42u) == 0x00000F10ul, "R5 cur");
+        check(get32(SLOT + 0x3Eu) == 0x00000F14ul, "R5 cursor");
+    }
+
+    {
+        struct sis_13068 t = make_driver();
+
+        memset(mem, 0, sizeof(mem));
+        dbase();
+        mem[SLOT + 0x18u] = 1;
+        mem[SLOT + 0x1Au] = 2;
+        mem[SLOT + 0x1Eu] = 0;
+        mem[SLOT + 0x1Fu] = FL_EMIT;
+        mem[SLOT + 0x23u] = 1;
+        mem[SLOT + 0x22u] = 0;
+        mem[SLOT + 0x25u] = 0x1D;
+        mem[EROW + 6u] = 0xFFu;
+        put32(DCUR, 5);
+        put32(SLOT + 0x3Eu, DCUR);
+        sis_13068(mem, SLOT, &t);
+        check(mem[SLOT + 0x25u] == 0x1E, "R6 count");
+        check(mem[F75E] == 1, "R6 flag");
+        check(get32(EBUF) == 0, "R6 buf0");
+        check(get32(EBUF + 4u) == 0, "R6 buf1");
+        check(get32(EBUF + 8u) == 0, "R6 buf2");
+    }
+
+    {
+        struct sis_13068 t = make_driver();
+
+        memset(mem, 0, sizeof(mem));
+        dbase();
+        mem[SLOT + 0x18u] = 1;
+        mem[SLOT + 0x1Au] = 4;
+        mem[SLOT + 0x1Eu] = 0;
+        mem[SLOT + 0x1Fu] = FL_PACK;
+        put16(SLOT + 0x0Cu, 0x30u);
+        put16(SLOT + 0x10u, 0x40u);
+        put16(SLOT + 0x14u, 0x50u);
+        sis_13068(mem, SLOT, &t);
+        check(get32(SLOT + 0x3Eu) == 0x00020C14ul, "R7 cursor");
+        check(get32(SLOT + 0x42u) == 0x00020C14ul, "R7 cur");
+        check(get32(SLOT + 0x4Eu) == 0x009800ACul, "R7 pack");
+    }
+
+    {
+        struct sis_13068 t = make_driver();
+
+        memset(mem, 0, sizeof(mem));
+        dbase();
+        mem[SLOT + 0x18u] = 1;
+        mem[SLOT + 0x1Au] = 0;
+        mem[SLOT + 0x1Eu] = 0;
+        mem[SLOT + 0x1Fu] = FL_PACK;
+        put16(SLOT + 0x1Cu, 1);
+        put16(SCRX, 1);
+        put16(SCRX + 2u, 0);
+        put32(SLOT + 0x36u, SCRX);
+        put32(C4AX, 5);
+        put32(SLOT + 0x4Au, C4AX);
+        sis_13068(mem, SLOT, &t);
+        check(mem[SLOT + 0x1Au] == 1, "R8 mode");
+        check(get32(SLOT + 0x3Eu) == 0x00000F34ul, "R8 cursor");
+        check(get32(SLOT + 0x42u) == 0x00000F34ul, "R8 cur");
+        check(get32(SLOT + 0x36u) == 0x00000F06ul, "R8 script");
+        check(mem[SLOT + 0x20u] == 0, "R8 cnt20");
+        check(get16(SLOT + 0x1Cu) == 0, "R8 cnt1c");
+        check(mem[SLOT + 0x21u] == 0, "R8 cnt21");
+    }
+
+    {
+        struct sis_13068 t = make_driver();
+
+        memset(mem, 0, sizeof(mem));
+        dbase();
+        mem[SLOT + 0x18u] = 1;
+        mem[SLOT + 0x1Au] = 1;
+        mem[SLOT + 0x1Eu] = 0;
+        mem[SLOT + 0x1Fu] = 0;
+        mem[SLOT + 0x18u] = 0;
+        put32(SLOT + 0x20u, 0x12345678ul);
+        sis_13068(mem, SLOT, &t);
+        check(get32(SLOT + 0x20u) == 0x12345678ul, "R10 calm");
+        check(mem[SLOT + 0x1Au] == 1, "R10 mode");
+    }
+
     if (failures == 0)
-        printf("dchain A/B/C ok\n");
+        printf("dchain A/B/C/D ok\n");
     return failures != 0;
 }
