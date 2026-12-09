@@ -110,4 +110,54 @@ int sis_132e0(uint8_t *mem, uint32_t slot);
 void sis_13068(uint8_t *mem, uint32_t slot,
                const struct sis_13068 *t);
 
+/* $150D0 context: the shared publish words, the
+ * scroll reference word, and the $264AA sight tables. */
+struct sis_150d0 {
+    uint32_t g690;
+    uint32_t g692;
+    uint32_t h97e;
+    struct sis_sight sight;
+};
+
+/* $150D0: publish the slot point, pack the kind-2
+ * scroll long, and run the sight scan. */
+void sis_150d0(uint8_t *mem, uint32_t slot,
+               const struct sis_150d0 *t);
+
+/* $19E42 context: the shared publish words, the
+ * scroll reference word, and the $264AA sight tables. */
+struct sis_19e42 {
+    uint32_t g690;
+    uint32_t g692;
+    uint32_t h97e;
+    struct sis_sight sight;
+};
+
+/* $19E42: publish the slot point, pack the kind-3
+ * scroll long, and run the sight scan for the matching
+ * class pair, else zero the three kind-3 triplets. */
+void sis_19e42(uint8_t *mem, uint32_t slot,
+               const struct sis_19e42 *t);
+
+/* $19A40 context: the sight tables for the $19E42 call,
+ * the spawn tables for the $18E6C call, the sound seam,
+ * the pair, box, and sound tables, and the ten
+ * stride-$38 spawn records. */
+struct sis_19a40 {
+    struct sis_19e42 e42;
+    struct sis_spawn spawn;
+    uint32_t dis;
+    uint32_t latch;
+    uint32_t pairs;
+    uint32_t box;
+    uint32_t snd;
+    uint32_t rec;
+};
+
+/* $19A40: spawner-sight worker. Run the pair table twice
+ * against the live records, planting a fresh record
+ * with a sight scan, a spawn insert, and a class sound
+ * for the first unclaimed pair. */
+void sis_19a40(uint8_t *mem, const struct sis_19a40 *t);
+
 #endif

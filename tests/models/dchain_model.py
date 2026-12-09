@@ -192,6 +192,398 @@ def c32(v):
     return f"0x{v & 0xFFFFFFFF:08X}"
 
 
+# Table ids shared with test_dchain.c for $150D0.
+SEA2A = 0x0700
+SEACA = 0x0620
+SEAD2 = 0x0630
+SEAF4 = 0x0670
+SEABA = 0x0600
+SEABF = 0x0608
+SEAC4 = 0x0610
+SROWS = 0x0800
+SHED0A = 0x0200
+SHEB3A = 0x0210
+SHED36 = 0x0230
+SHED62 = 0x0240
+STILES = 0x0400
+STERR = 0x0600
+SCHAIN = 0x0300
+SWBASE = 0x1000
+SH417E = 0x0740
+SH4182 = 0x0744
+SH4176 = 0x0748
+ST76E = 0x0760
+SVAR = 0x08D6
+SREC2 = 0x0940
+SPC = 0x0A30
+
+
+def be16(mem, a):
+    return (mem[a] << 8) | mem[a + 1]
+
+
+def be32(mem, a):
+    return (mem[a] << 24) | (mem[a + 1] << 16) | (mem[a + 2] << 8) | mem[a + 3]
+
+
+def sbase(mem, sums):
+    mem[0x200 + 7] = 0x10
+    mem[0x200 + 8] = 0x10
+    mem[0x200 + 10] = 0x10
+    put16(mem, 0x210 + 12, 0x20)
+    put16(mem, 0x210 + 14, 0x30)
+    mem[0x230 + 7] = 3
+    mem[0x230 + 8] = 4
+    mem[0x230 + 10] = 5
+    put16(mem, 0x240 + 0x24, 0x50)
+    put16(mem, 0x400 + 0x2CE, 0xF07F)
+    put16(mem, 0x400 + 0x2C0, 0xF07F)
+    put32(mem, 0x1000, 0x2C0)
+    put32(mem, 0x1030, 0x12345678)
+    put32(mem, 0x1040, 0xABCDEF01)
+    put32(mem, 0x700, 0x800)
+    put32(mem, 0x704, 0x800)
+    put32(mem, 0x708, 0x800)
+    put16(mem, 0x800, 1)
+    put16(mem, 0x802, 0)
+    put16(mem, 0x804, 0)
+    put16(mem, 0x806, 3)
+    put16(mem, 0x808, 0)
+    put16(mem, 0x80A, 0x77)
+    put16(mem, 0x80C, 0xFFFF)
+    put16(mem, 0x810, 0)
+    mem[0x600 + 2] = 0x15
+    mem[0x600 + 3] = 0x15
+    mem[0x600 + 4] = 0x15
+    mem[0x620] = 1
+    put32(mem, 0x904, 0xA00)
+    put32(mem, 0x908, 0xA10)
+    put32(mem, 0x90C, 0xA20)
+    mem[0xA00] = 0x01
+    mem[0xA10] = 0x01
+    mem[0xA20] = 0x01
+    put32(mem, 0x740, 0x760)
+    put32(mem, 0x744, 0x760)
+    mem[0x760] = 7
+    put16(mem, 0x748, 0xF000)
+    put16(mem, 0x74A, 0xF000)
+    sums[12] = 0x100
+    sums[14] = 0x120
+
+
+def senv(mem, sums):
+    return {
+        "mem": mem,
+        "ea2a": SEA2A,
+        "eaca": SEACA,
+        "ead2": SEAD2,
+        "eaf4": SEAF4,
+        "eaba": SEABA,
+        "eabf": SEABF,
+        "eac4": SEAC4,
+        "lvl": 0,
+        "var45c": SVAR,
+        "hed0a": SHED0A,
+        "heb3a": SHEB3A,
+        "hed36": SHED36,
+        "hed62": SHED62,
+        "tiles": STILES,
+        "terrain": STERR,
+        "chain": SCHAIN,
+        "wbase": SWBASE,
+        "sums": sums,
+        "scroll": 0,
+        "lvlscroll": 0,
+        "opt394": 0,
+        "bound": 0x40,
+        "s98a": 0,
+        "h417e": SH417E,
+        "h4182": SH4182,
+        "h4176": SH4176,
+        "g690": DISP + 0x10,
+        "g692": DISP + 0x12,
+        "h97e": H97E,
+    }
+
+
+def s16v(v):
+    v &= 0xFFFF
+    return v - 0x10000 if v >= 0x8000 else v
+
+
+def sheight(mem, e, x, row, flag, parity):
+    if s16v(x) >= e["bound"]:
+        return 0
+    s5 = (e["s98a"] + row) >> 1
+    s3 = s5 + 2 + (0x16 if x & 1 else 0)
+    b0 = mem[e["hed0a"] + s3]
+    w1 = s16v(be16(mem, e["heb3a"] + (x & 0xFE)))
+    addr = (e["wbase"] + b0 + w1) & 0xFFFFFFFF
+    sh = mem[e["hed36"] + s3] & 0x3F
+    v = be16(mem, e["tiles"] + ((be32(mem, addr) >> sh) & 0x7FE))
+    while True:
+        if v & 0xF000:
+            break
+        if (v & 0x0FFF) == 0:
+            return 0
+        if not (v & 0x0800):
+            i = (parity + flag) * 8
+            b1 = mem[u32(mem, e["h417e"] + i) + v + e["terrain"]]
+            b2 = mem[u32(mem, e["h4182"] + i) + v + e["terrain"]]
+            if b1 < b2:
+                b1 = b2
+            if b1 == 0:
+                return 0
+            return wrap16(e["sums"][x] + b1 - 0x80)
+        v = be16(mem, e["chain"] + (v & 0x7FE))
+    if (be16(mem, e["h4176"] + (parity + flag) * 2) & v & 0xF000) != 0:
+        return wrap16(e["sums"][x] + (v & 0xFF7F) - 0x40)
+    bs = s16v(be16(mem, e["hed62"] + ((v & 0xF80) >> 6)))
+    if bs != 0x1000:
+        return wrap16(e["sums"][x] + ((v & 0xFF7F) - 0x40) - bs)
+    return 0
+
+
+def semit(mem, cur, a, b, c):
+    put16(mem, cur, a)
+    put16(mem, cur + 2, b)
+    put16(mem, cur + 4, c)
+    return cur + 6
+
+
+def spack(mem, slot, dst, e):
+    gx = u16(mem, slot + 0x0C)
+    gy = u16(mem, slot + 0x10)
+    put16(mem, e["g690"], gx)
+    put16(mem, e["g692"], gy)
+    x = s16(mem, slot + 0x0C)
+    y = s16(mem, slot + 0x10)
+    hi = wrap16(y - x + 0x88)
+    avg = (x + y) >> 1
+    lo = wrap16(s16(mem, slot + 0x14) + s16(mem, e["h97e"]) + 0x54 - avg)
+    put32(mem, dst, ((hi & 0xFFFF) << 16) | (lo & 0xFFFF))
+
+
+def d150d(mem, slot, e):
+    spack(mem, slot, slot + 0x28, e)
+    st = {"parity": 0}
+    swalk(mem, slot, 2, None, e, st)
+    return st["parity"]
+
+
+def d19e42(mem, slot, e):
+    spack(mem, slot, slot + 0x20, e)
+    cx = s8((s16(mem, slot + 0x0C) >> 3) & 0xFF)
+    cy = s8((s16(mem, slot + 0x10) >> 3) & 0xFF)
+    if cx in (0x39, 0x31, 0x29) and cy >= 0x34:
+        st = {"parity": 0}
+        swalk(mem, slot, 3, slot, e, st)
+        return st["parity"]
+    for i in range(3):
+        put16(mem, slot + 0x26 + i * 6, 0)
+    return None
+
+
+def spawn_noop(mem, slot, e):
+    b = s8(mem[slot + 0x19])
+    mem[e["scratch"]] = 0x0F
+    mem[e["scratch"] + 1] = b & 0xFF
+    r = u32(mem, (e["m16"] + (b & 0xFFFFFFFF) * 4) & 0xFFFFFFFF)
+    if mem[r + 0x1A] == 2:
+        x = 0
+        y = 0
+        w = 0
+        h = 0
+    else:
+        x = -4
+        y = -4
+        w = 8
+        h = 8
+    z = s16(mem, r + 0x14)
+    put16(mem, e["scratch"] + 2, x & 0xFFFF)
+    put16(mem, e["scratch"] + 4, y & 0xFFFF)
+    put16(mem, e["scratch"] + 6, z & 0xFFFF)
+    put16(mem, e["scratch"] + 8, (x + w) & 0xFFFF)
+    put16(mem, e["scratch"] + 10, (y + h) & 0xFFFF)
+    put16(mem, e["scratch"] + 12, z & 0xFFFF)
+
+
+def d19a40(mem, e):
+    for pas in range(2):
+        for pair in range(5):
+            b0 = s8(mem[e["pairs"] + pair * 2])
+            b1 = s8(mem[e["pairs"] + pair * 2 + 1])
+            n = 0
+            local = 0
+            for k in range(10):
+                q = e["rec"] + k * 0x38
+                if mem[q + 0x18] == 1 and b0 == (s16(mem, q + 0x0C) >> 3):
+                    n += 1
+                    if n < 2:
+                        local = k
+            if n > pas:
+                continue
+            if n != 1:
+                free = None
+                for k in range(10):
+                    q = e["rec"] + k * 0x38
+                    if mem[q + 0x18] != 1:
+                        free = q
+                        break
+                if free is None:
+                    return
+                slot = free
+            else:
+                btab = u32(mem, e["box"] + (local * 4 & 0xFFFFFFFF))
+                if 4 > s16(mem, btab + 0x10) >> 3:
+                    continue
+                free = None
+                for k in range(10):
+                    q = e["rec"] + k * 0x38
+                    if mem[q + 0x18] != 1:
+                        free = q
+                        break
+                if free is None:
+                    return
+                slot = free
+            mem[slot + 0x18] = 1
+            mem[slot + 0x1A] = 1
+            put32(mem, slot + 0x0C, ((b0 << 19) + 0x40000) & 0xFFFFFFFF)
+            put32(mem, slot + 0x10, ((b1 << 19) + 0x40000) & 0xFFFFFFFF)
+            put32(mem, slot + 0x14, 0x3FD80000)
+            mem[slot + 0x24] = 0
+            mem[slot + 0x1B] = 0
+            mem[slot + 0x25] = 8
+            put32(mem, slot + 0x1C, 0x224CA)
+            put32(mem, slot + 0x04, 0xFFFC0000)
+            d19e42(mem, slot, e)
+            spawn_noop(mem, slot, e)
+            if mem[e["dis"]] == 0:
+                mem[e["latch"]] = u32(mem, e["snd"] + pair * 4) & 0xFF
+
+
+def swalk(mem, slot, kind, rec, e, st):
+    if kind == 2:
+        cur = slot + 0x2C
+        zeros = 5
+    else:
+        cur = rec + 0x26
+        zeros = 3
+    for _ in range(zeros):
+        cur = semit(mem, cur, 0, 0, 0)
+    if kind == 2:
+        ref = u32(mem, slot + 0x58)
+        pc = u32(mem, ref)
+        count = 3
+        if mem[pc + 2] > 2:
+            count = 5
+        s7base = wrap16(s8(mem[pc + 3]) << 3)
+        s8v = wrap16(s16(mem, slot + 0x28) + s8(mem[pc]))
+        local = wrap16(s16(mem, slot + 0x2A) + s8(mem[pc + 1]))
+    else:
+        count = 3
+        s7base = 0x10
+        s8v = wrap16(s16(mem, rec + 0x20) + 3)
+        local = wrap16(s16(mem, rec + 0x22) - 8)
+    sx = s32(mem, slot + 0x0C)
+    sy = s32(mem, slot + 0x10)
+    s7 = s16v(local) + s7base
+    x19 = sx >> 19
+    y19 = sy >> 19
+    xysum = ((sx & 0xFFFFFFFF) + (sy & 0xFFFFFFFF)) & 0xFFFFFFFF
+    xysum = xysum - 0x100000000 if xysum >= 0x80000000 else xysum
+    u4 = wrap16(x19 + y19 - 0x15)
+    u5 = wrap16((xysum >> 19) - 0x15)
+    u13 = (s8v & 0xFFFF) >> 3
+    if kind == 2:
+        u13 = (u13 + (1 if count == 3 else 2)) & 0xFFFF
+    if u4 == u5:
+        rowtbl = e["eaba"]
+        if ((u4 ^ u13) & 1) != 0:
+            rowtbl = e["eabf"]
+    else:
+        rowtbl = e["eac4"]
+    if count == 3:
+        rowtbl += 1
+        u13 = (u13 - 1) & 0xFFFF
+    else:
+        u13 = (u13 - 2) & 0xFFFF
+    if s16v(u13) < 0:
+        count += s16v(u13)
+        rowtbl += -s16v(u13)
+        u13 = 0
+    elif s16v(u13) + count > 0x24:
+        count = 0x24 - s16v(u13)
+    mrow = e["lvl"] + e["var45c"] + 0x2A + ((u13 << 2) & 0xFFFF)
+    r = s16v(u13)
+    localsv = s16v(local)
+    while True:
+        if s16v(u13 + count) <= r:
+            return
+        l6 = (u4 + s8(mem[rowtbl])) & 0xFFFF
+        mrow += 4
+        if s16v(l6) < 0:
+            l6 = 0
+        mlong = u32(mem, mrow)
+        u11 = l6 & 7
+        pb = mlong + (l6 >> 3)
+        pb3 = pb
+        l6 = l6 & 0xFFF8
+        u11 = mem[pb] & mem[e["eaca"] + u11]
+        if u11 == 0:
+            while True:
+                pb += 1
+                if mem[pb] != 0:
+                    break
+            u11 = mem[pb]
+            l6 = (l6 + (pb - pb3) * 8) & 0xFFFF
+        u16v = 1
+        while not (u16v & u11):
+            l6 = (l6 + 1) & 0xFFFF
+            u16v = (u16v << 1) & 0xFFFF
+        st["parity"] = (l6 ^ (r & 0xFFFF)) & 1
+        s19 = s16v(wrap16(l6 * 4 - e["scroll"]))
+        h = s16v(wrap16(sheight(mem, e, l6, r, 0, st["parity"]) - s19))
+        if s7 + 0x10 < h:
+            cur = semit(mem, cur, 0x6CE0, (r << 3) & 0xFFFF, (s7 - 0x2F) & 0xFFFF)
+        elif localsv - 0x10 <= h:
+            h2 = s16v(sheight(mem, e, (l6 + 1) & 0xFFFF, r, 2, st["parity"]))
+            i15 = h2 - (s19 + 4)
+            if localsv < i15 or localsv < h:
+                if s7 <= i15 and s7 <= h:
+                    cur = semit(
+                        mem, cur, 0x6CE0, (r << 3) & 0xFFFF, (s7 - 0x2F) & 0xFFFF
+                    )
+                else:
+                    le = h
+                    se = i15
+                    st["parity"] ^= 1
+                    if st["parity"] == 0:
+                        le = i15
+                        se = h
+                    if se < le:
+                        d = (le - se) & 0xFFFF
+                        cur = semit(
+                            mem,
+                            cur,
+                            (u16(mem, e["ead2"] + d * 2) + 0x8000) & 0xFFFF,
+                            (r << 3) & 0xFFFF,
+                            (se + u16(mem, e["eaf4"] + d * 2)) & 0xFFFF,
+                        )
+                    else:
+                        d = (se - le) & 0xFFFF
+                        cur = semit(
+                            mem,
+                            cur,
+                            u16(mem, e["ead2"] + d * 2),
+                            (r << 3) & 0xFFFF,
+                            (se + u16(mem, e["eaf4"] + d * 2)) & 0xFFFF,
+                        )
+        r += 1
+        rowtbl += 1
+        continue
+
+
 # Fixture addresses shared with test_dchain.c for $17934.
 EFF6 = 0x0900
 REC = 0x0920
@@ -1196,3 +1588,162 @@ put16(m, COUNT, 1)
 poke_slots(m, [(1, 0, 0x0B, 5), (1, 0, 0x09, 5)])
 guard(m, tab())
 print("A7", c8(m[FLAG]), c8(m[SBASE + OFF_CB]), c8(m[SBASE + STRIDE + OFF_CB]))
+
+
+def eenv():
+    mem = bytearray(0x2000)
+    sums = [0] * 128
+    sbase(mem, sums)
+    e = senv(mem, sums)
+    e["pairs"] = 0x0D00
+    e["box"] = 0x0D20
+    e["snd"] = 0x0D40
+    e["rec"] = 0x0E00
+    e["dis"] = 0x0E80
+    e["latch"] = 0x0E82
+    e["scratch"] = 0x0E90
+    e["m16"] = 0x0EA0
+    e["q"] = 0x0EC0
+    e["qend"] = 0x0EC0
+    return mem, sums, e
+
+
+def ebase(mem, sums, e):
+    put16(mem, H97E, 0x40)
+    mem[SREC2] = 0xAA
+    put32(mem, SREC2, SPC)
+    mem[SPC] = 0
+    mem[SPC + 1] = 0
+    mem[SPC + 2] = 0
+    mem[SPC + 3] = 0
+
+
+# P1: kind-2 count-3 walk over the mirrored tables.
+mem, sums, e = eenv()
+ebase(mem, sums, e)
+put32(mem, SLOT + 0x0C, 0x00800000)
+put32(mem, SLOT + 0x10, 0x00800000)
+put32(mem, SLOT + 0x14, 0x00400000)
+put32(mem, SLOT + 0x58, SREC2)
+d150d(mem, SLOT, e)
+print(
+    "P1",
+    c16(u16(mem, SLOT + 0x4A)),
+    c16(u16(mem, SLOT + 0x4C)),
+    c16(u16(mem, SLOT + 0x4E)),
+    c16(u16(mem, SLOT + 0x50)),
+    c16(u16(mem, SLOT + 0x52)),
+    c16(u16(mem, SLOT + 0x54)),
+    c16(u16(mem, SLOT + 0x56)),
+    c16(u16(mem, SLOT + 0x58)),
+    c16(u16(mem, SLOT + 0x5A)),
+)
+
+# P2: kind-2 count-5 walk.
+mem, sums, e = eenv()
+ebase(mem, sums, e)
+mem[SPC + 2] = 3
+put32(mem, SLOT + 0x0C, 0x00800000)
+put32(mem, SLOT + 0x10, 0x00800000)
+put32(mem, SLOT + 0x14, 0x00400000)
+put32(mem, SLOT + 0x58, SREC2)
+d150d(mem, SLOT, e)
+print(
+    "P2",
+    c16(u16(mem, SLOT + 0x62)),
+    c16(u16(mem, SLOT + 0x64)),
+    c16(u16(mem, SLOT + 0x66)),
+)
+
+# P4: kind-2 local pin with a high class byte.
+mem, sums, e = eenv()
+ebase(mem, sums, e)
+mem[SPC + 1] = 0x90
+put32(mem, SLOT + 0x0C, 0x00800000)
+put32(mem, SLOT + 0x10, 0x00800000)
+put32(mem, SLOT + 0x14, 0x00400000)
+put32(mem, SLOT + 0x58, SREC2)
+d150d(mem, SLOT, e)
+print(
+    "P4",
+    c16(u16(mem, SLOT + 0x4A)),
+    c16(u16(mem, SLOT + 0x4C)),
+    c16(u16(mem, SLOT + 0x4E)),
+)
+
+# Q1: class gate fails, triplets zeroed.
+mem, sums, e = eenv()
+ebase(mem, sums, e)
+put32(mem, SLOT + 0x0C, 0x00800000)
+put32(mem, SLOT + 0x10, 0x00800000)
+put32(mem, SLOT + 0x14, 0x00400000)
+put16(mem, SLOT + 0x26, 0xBEEF)
+put16(mem, SLOT + 0x28, 0xBEEF)
+put16(mem, SLOT + 0x2A, 0xBEEF)
+put16(mem, SLOT + 0x2C, 0xBEEF)
+put16(mem, SLOT + 0x32, 0xBEEF)
+d19e42(mem, SLOT, e)
+print(
+    "Q1",
+    c32(u32(mem, SLOT + 0x20)),
+    c16(u16(mem, SLOT + 0x26)),
+    c16(u16(mem, SLOT + 0x28)),
+    c16(u16(mem, SLOT + 0x2A)),
+    c16(u16(mem, SLOT + 0x2C)),
+    c16(u16(mem, SLOT + 0x32)),
+)
+
+# Q2: class gate passes, kind-3 walk.
+mem, sums, e = eenv()
+ebase(mem, sums, e)
+put16(mem, H97E, 0x100)
+put32(mem, SLOT + 0x0C, 0x01C80000)
+put32(mem, SLOT + 0x10, 0x01A00000)
+put32(mem, SLOT + 0x14, 0x00500000)
+d19e42(mem, SLOT, e)
+print(
+    "Q2",
+    c16(u16(mem, SLOT + 0x38)),
+    c16(u16(mem, SLOT + 0x3A)),
+    c16(u16(mem, SLOT + 0x3C)),
+    c16(u16(mem, SLOT + 0x3E)),
+    c16(u16(mem, SLOT + 0x40)),
+    c16(u16(mem, SLOT + 0x42)),
+    c16(u16(mem, SLOT + 0x44)),
+    c16(u16(mem, SLOT + 0x46)),
+    c16(u16(mem, SLOT + 0x48)),
+)
+
+# S1: one plant, spawn shut, sound shut.
+mem, sums, e = eenv()
+ebase(mem, sums, e)
+for k in range(10):
+    if k == 0:
+        mem[e["rec"] + k * 0x38 + 0x18] = 0
+    else:
+        mem[e["rec"] + k * 0x38 + 0x18] = 1
+        put32(mem, e["rec"] + k * 0x38 + 0x0C, 0x00080000)
+for k in range(10):
+    mem[e["pairs"] + k] = 0
+put32(mem, e["box"], 0x0D60)
+put16(mem, 0x0D60 + 0x10, 0xFFFF)
+for k in range(20):
+    mem[e["snd"] + k] = 0
+mem[e["dis"]] = 1
+mem[e["latch"]] = 0
+d19a40(mem, e)
+slot = e["rec"]
+print(
+    "S1",
+    c8(mem[slot + 0x18]),
+    c8(mem[slot + 0x1A]),
+    c32(u32(mem, slot + 0x0C)),
+    c32(u32(mem, slot + 0x10)),
+    c32(u32(mem, slot + 0x14)),
+    c32(u32(mem, slot + 0x1C)),
+    c32(u32(mem, slot + 0x04)),
+    c32(u32(mem, slot + 0x20)),
+    c16(u16(mem, slot + 0x26)),
+    c8(mem[e["latch"]]),
+    c8(mem[e["rec"] + 0x38 + 0x18]),
+)

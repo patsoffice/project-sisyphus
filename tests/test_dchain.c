@@ -18,6 +18,7 @@
 #define G6A0 0x0210u
 #define G6A2 0x0212u
 #define DISP 0x01F0u
+#define H97E 0x082Au
 #define THRESH 0x0300u
 #define CLASSES 0x0310u
 #define LIST 0x0320u
@@ -70,7 +71,160 @@ static const struct sis_1bbaa GUARD = {
     STATE, FLAG, THRESH, CLASSES, COUNT, CMP, SBASE,
 };
 
-#define H97E 0x082Au
+#define SEA2A 0x0700u
+#define SEACA 0x0620u
+#define SEAD2 0x0630u
+#define SEAF4 0x0670u
+#define SEABA 0x0600u
+#define SEABF 0x0608u
+#define SEAC4 0x0610u
+#define SHED0A 0x0200u
+#define SHEB3A 0x0210u
+#define SHED36 0x0230u
+#define SHED62 0x0240u
+#define STILES 0x0400u
+#define STERR 0x0600u
+#define SCHAIN 0x0300u
+#define SWBASE 0x1000u
+#define SH417E 0x0740u
+#define SH4182 0x0744u
+#define SH4176 0x0748u
+#define EPAIRS 0x0D00u
+#define EBOX 0x0D20u
+#define ESND 0x0D40u
+#define EREC 0x0E00u
+#define EDIS 0x0E80u
+#define ELATCH 0x0E82u
+#define ESPX 0x0E90u
+#define EM16 0x0EA0u
+#define EQ 0x0EC0u
+#define EQEND 0x0EC0u
+#define EPC 0x0A30u
+#define ESREC 0x0940u
+
+static int16_t esums[128];
+
+static void sbase(void)
+{
+    memset(mem, 0, sizeof(mem));
+    memset(esums, 0, sizeof(esums));
+    mem[0x200 + 7] = 0x10;
+    mem[0x200 + 8] = 0x10;
+    mem[0x200 + 10] = 0x10;
+    put16(0x210 + 12, 0x20);
+    put16(0x210 + 14, 0x30);
+    mem[0x230 + 7] = 3;
+    mem[0x230 + 8] = 4;
+    mem[0x230 + 10] = 5;
+    put16(0x240 + 0x24, 0x50);
+    put16(0x400 + 0x2CE, 0xF07F);
+    put16(0x400 + 0x2C0, 0xF07F);
+    put32(0x1000, 0x2C0);
+    put32(0x1030, 0x12345678);
+    put32(0x1040, 0xABCDEF01);
+    put32(0x700, 0x800);
+    put32(0x704, 0x800);
+    put32(0x708, 0x800);
+    put16(0x800, 1);
+    put16(0x802, 0);
+    put16(0x804, 0);
+    put16(0x806, 3);
+    put16(0x808, 0);
+    put16(0x80A, 0x77);
+    put16(0x80C, 0xFFFF);
+    put16(0x810, 0);
+    mem[0x600 + 2] = 0x15;
+    mem[0x600 + 3] = 0x15;
+    mem[0x600 + 4] = 0x15;
+    mem[0x620] = 1;
+    put32(0x904, 0xA00);
+    put32(0x908, 0xA10);
+    put32(0x90C, 0xA20);
+    mem[0xA00] = 0x01;
+    mem[0xA10] = 0x01;
+    mem[0xA20] = 0x01;
+    put32(0x740, 0x760);
+    put32(0x744, 0x760);
+    mem[0x760] = 7;
+    put16(0x748, 0xF000);
+    put16(0x74A, 0xF000);
+    esums[12] = 0x100;
+    esums[14] = 0x120;
+}
+
+static void fill_sight(struct sis_sight *s)
+{
+    unsigned int i;
+
+    for (i = 0; i < (unsigned int)sizeof(*s); i++)
+        ((uint8_t *)s)[i] = 0;
+    s->mem = mem;
+    s->ea2a = SEA2A;
+    s->eaca = SEACA;
+    s->ead2 = SEAD2;
+    s->eaf4 = SEAF4;
+    s->eaba = SEABA;
+    s->eabf = SEABF;
+    s->eac4 = SEAC4;
+    s->lvl = 0;
+    s->var45c = 0x08D6u;
+    s->hed0a = SHED0A;
+    s->heb3a = SHEB3A;
+    s->hed36 = SHED36;
+    s->hed62 = SHED62;
+    s->tiles = STILES;
+    s->terrain = STERR;
+    s->chain = SCHAIN;
+    s->wbase = SWBASE;
+    s->sums = esums;
+    s->scroll = 0;
+    s->lvlscroll = 0;
+    s->opt394 = 0;
+    s->bound = 0x40;
+    s->s98a = 0;
+    s->h417e = SH417E;
+    s->h4182 = SH4182;
+    s->h4176 = SH4176;
+}
+
+static struct sis_150d0 make_150d0(void)
+{
+    struct sis_150d0 t;
+    unsigned int i;
+
+    for (i = 0; i < (unsigned int)sizeof(t); i++)
+        ((uint8_t *)&t)[i] = 0;
+    t.g690 = DISP + 0x10u;
+    t.g692 = DISP + 0x12u;
+    t.h97e = H97E;
+    fill_sight(&t.sight);
+    return t;
+}
+
+static struct sis_19e42 make_19e42(void)
+{
+    struct sis_19e42 t;
+    unsigned int i;
+
+    for (i = 0; i < (unsigned int)sizeof(t); i++)
+        ((uint8_t *)&t)[i] = 0;
+    t.g690 = DISP + 0x10u;
+    t.g692 = DISP + 0x12u;
+    t.h97e = H97E;
+    fill_sight(&t.sight);
+    return t;
+}
+
+static void ebase(void)
+{
+    put16(H97E, 0x0040u);
+    mem[ESREC] = 0xAA;
+    put32(ESREC, EPC);
+    mem[EPC] = 0;
+    mem[EPC + 1u] = 0;
+    mem[EPC + 2u] = 0;
+    mem[EPC + 3u] = 0;
+}
 
 #define C456 0x0E00u
 #define P44A 0x0E04u
@@ -143,6 +297,8 @@ static void dbase(void)
 #define G466 0x0824u
 #define G472 0x0828u
 #define STW 0x082Cu
+/* H97E lives with the E fixtures above: the scroll
+ * reference is shared by the C and E tests. */
 #define G6A4 0x082Eu
 #define G6A6 0x0830u
 #define PIB 0x0838u
@@ -747,7 +903,262 @@ int main(void)
         check(mem[SLOT + 0x1Au] == 1, "R10 mode");
     }
 
+    {
+        struct sis_150d0 t;
+
+        sbase();
+        ebase();
+        for (unsigned int i = 0; i < (unsigned int)sizeof(t); i++)
+            ((uint8_t *)&t)[i] = 0;
+        fill_sight(&t.sight);
+        put32(SLOT + 0x0C, 0x00800000ul);
+        put32(SLOT + 0x10, 0x00800000ul);
+        put32(SLOT + 0x14, 0x00400000ul);
+        put32(SLOT + 0x58, ESREC);
+        sis_150d0(mem, SLOT, &t);
+        check(get16(SLOT + 0x4A) == 0, "P1 t0a");
+        check(get16(SLOT + 0x4C) == 0, "P1 t0b");
+        check(get16(SLOT + 0x4E) == 0, "P1 t0c");
+        check(get16(SLOT + 0x50) == 0, "P1 t1a");
+        check(get16(SLOT + 0x52) == 0, "P1 t1b");
+        check(get16(SLOT + 0x54) == 0, "P1 t1c");
+        check(get16(SLOT + 0x56) == 0, "P1 t2a");
+        check(get16(SLOT + 0x58) == 0, "P1 t2b");
+        check(get16(SLOT + 0x5A) == 0x0940u, "P1 t2c");
+    }
+
+    {
+        struct sis_150d0 t;
+
+        sbase();
+        ebase();
+        for (unsigned int i = 0; i < (unsigned int)sizeof(t); i++)
+            ((uint8_t *)&t)[i] = 0;
+        fill_sight(&t.sight);
+        mem[EPC + 2u] = 3;
+        put32(SLOT + 0x0C, 0x00800000ul);
+        put32(SLOT + 0x10, 0x00800000ul);
+        put32(SLOT + 0x14, 0x00400000ul);
+        put32(SLOT + 0x58, ESREC);
+        sis_150d0(mem, SLOT, &t);
+        check(get16(SLOT + 0x62) == 0, "P2 t4a");
+        check(get16(SLOT + 0x64) == 0, "P2 t4b");
+        check(get16(SLOT + 0x66) == 0, "P2 t4c");
+    }
+
+    {
+        struct sis_150d0 t;
+
+        sbase();
+        ebase();
+        for (unsigned int i = 0; i < (unsigned int)sizeof(t); i++)
+            ((uint8_t *)&t)[i] = 0;
+        fill_sight(&t.sight);
+        mem[EPC + 1u] = 0x90u;
+        put32(SLOT + 0x0C, 0x00800000ul);
+        put32(SLOT + 0x10, 0x00800000ul);
+        put32(SLOT + 0x14, 0x00400000ul);
+        put32(SLOT + 0x58, ESREC);
+        sis_150d0(mem, SLOT, &t);
+        check(get16(SLOT + 0x4A) == 0, "P4 t0a");
+        check(get16(SLOT + 0x4C) == 0, "P4 t0b");
+        check(get16(SLOT + 0x4E) == 0, "P4 t0c");
+    }
+
+    {
+        struct sis_19e42 t;
+
+        sbase();
+        ebase();
+        for (unsigned int i = 0; i < (unsigned int)sizeof(t); i++)
+            ((uint8_t *)&t)[i] = 0;
+        fill_sight(&t.sight);
+        put32(SLOT + 0x0C, 0x00800000ul);
+        put32(SLOT + 0x10, 0x00800000ul);
+        put32(SLOT + 0x14, 0x00400000ul);
+        put16(SLOT + 0x26, 0xBEEFu);
+        put16(SLOT + 0x28, 0xBEEFu);
+        put16(SLOT + 0x2A, 0xBEEFu);
+        put16(SLOT + 0x2C, 0xBEEFu);
+        put16(SLOT + 0x32, 0xBEEFu);
+        sis_19e42(mem, SLOT, &t);
+        check(get32(SLOT + 0x20) == 0x00880094ul, "Q1 pack");
+        check(get16(SLOT + 0x26) == 0, "Q1 z0");
+        check(get16(SLOT + 0x28) == 0xBEEFu, "Q1 keep1");
+        check(get16(SLOT + 0x2A) == 0xBEEFu, "Q1 keep2");
+        check(get16(SLOT + 0x2C) == 0, "Q1 z1");
+        check(get16(SLOT + 0x32) == 0, "Q1 z2");
+    }
+
+    {
+        struct sis_19e42 t;
+
+        sbase();
+        ebase();
+        for (unsigned int i = 0; i < (unsigned int)sizeof(t); i++)
+            ((uint8_t *)&t)[i] = 0;
+        fill_sight(&t.sight);
+        put16(H97E, 0x0100u);
+        put32(SLOT + 0x0C, 0x01C80000ul);
+        put32(SLOT + 0x10, 0x01A00000ul);
+        put32(SLOT + 0x14, 0x00500000ul);
+        sis_19e42(mem, SLOT, &t);
+        check(get16(SLOT + 0x38) == 0, "Q2 t0a");
+        check(get16(SLOT + 0x3A) == 0, "Q2 t0b");
+        check(get16(SLOT + 0x3C) == 0, "Q2 t0c");
+        check(get16(SLOT + 0x3E) == 0, "Q2 t1a");
+        check(get16(SLOT + 0x40) == 0, "Q2 t1b");
+        check(get16(SLOT + 0x42) == 0, "Q2 t1c");
+        check(get16(SLOT + 0x44) == 0, "Q2 t2a");
+        check(get16(SLOT + 0x46) == 0, "Q2 t2b");
+        check(get16(SLOT + 0x48) == 0, "Q2 t2c");
+    }
+
+    {
+        struct sis_150d0 t = make_150d0();
+
+        sbase();
+        ebase();
+        put32(SLOT + 0x0C, 0x00800000ul);
+        put32(SLOT + 0x10, 0x00800000ul);
+        put32(SLOT + 0x14, 0x00400000ul);
+        put32(SLOT + 0x58, ESREC);
+        sis_150d0(mem, SLOT, &t);
+        check(get16(SLOT + 0x4A) == 0, "P1 t0a");
+        check(get16(SLOT + 0x4C) == 0, "P1 t0b");
+        check(get16(SLOT + 0x4E) == 0, "P1 t0c");
+        check(get16(SLOT + 0x50) == 0, "P1 t1a");
+        check(get16(SLOT + 0x52) == 0, "P1 t1b");
+        check(get16(SLOT + 0x54) == 0, "P1 t1c");
+        check(get16(SLOT + 0x56) == 0, "P1 t2a");
+        check(get16(SLOT + 0x58) == 0, "P1 t2b");
+        check(get16(SLOT + 0x5A) == 0x0940u, "P1 t2c");
+    }
+
+    {
+        struct sis_150d0 t = make_150d0();
+
+        sbase();
+        ebase();
+        mem[EPC + 2u] = 3;
+        put32(SLOT + 0x0C, 0x00800000ul);
+        put32(SLOT + 0x10, 0x00800000ul);
+        put32(SLOT + 0x14, 0x00400000ul);
+        put32(SLOT + 0x58, ESREC);
+        sis_150d0(mem, SLOT, &t);
+        check(get16(SLOT + 0x62) == 0, "P2 t4a");
+        check(get16(SLOT + 0x64) == 0, "P2 t4b");
+        check(get16(SLOT + 0x66) == 0, "P2 t4c");
+    }
+
+    {
+        struct sis_150d0 t = make_150d0();
+
+        sbase();
+        ebase();
+        mem[EPC + 1u] = 0x90u;
+        put32(SLOT + 0x0C, 0x00800000ul);
+        put32(SLOT + 0x10, 0x00800000ul);
+        put32(SLOT + 0x14, 0x00400000ul);
+        put32(SLOT + 0x58, ESREC);
+        sis_150d0(mem, SLOT, &t);
+        check(get16(SLOT + 0x4A) == 0, "P4 t0a");
+        check(get16(SLOT + 0x4C) == 0, "P4 t0b");
+        check(get16(SLOT + 0x4E) == 0, "P4 t0c");
+    }
+
+    {
+        struct sis_19e42 t = make_19e42();
+
+        sbase();
+        ebase();
+        put32(SLOT + 0x0C, 0x00800000ul);
+        put32(SLOT + 0x10, 0x00800000ul);
+        put32(SLOT + 0x14, 0x00400000ul);
+        put16(SLOT + 0x26, 0xBEEFu);
+        put16(SLOT + 0x28, 0xBEEFu);
+        put16(SLOT + 0x2A, 0xBEEFu);
+        put16(SLOT + 0x2C, 0xBEEFu);
+        put16(SLOT + 0x32, 0xBEEFu);
+        sis_19e42(mem, SLOT, &t);
+        check(get32(SLOT + 0x20) == 0x00880054ul, "Q1 pack");
+        check(get16(SLOT + 0x26) == 0, "Q1 z0");
+        check(get16(SLOT + 0x28) == 0xBEEFu, "Q1 keep1");
+        check(get16(SLOT + 0x2A) == 0xBEEFu, "Q1 keep2");
+        check(get16(SLOT + 0x2C) == 0, "Q1 z1");
+        check(get16(SLOT + 0x32) == 0, "Q1 z2");
+    }
+
+    {
+        struct sis_19e42 t = make_19e42();
+
+        sbase();
+        ebase();
+        put16(H97E, 0x0100u);
+        put32(SLOT + 0x0C, 0x01C80000ul);
+        put32(SLOT + 0x10, 0x01A00000ul);
+        put32(SLOT + 0x14, 0x00500000ul);
+        sis_19e42(mem, SLOT, &t);
+        check(get16(SLOT + 0x38) == 0, "Q2 t0a");
+        check(get16(SLOT + 0x3A) == 0, "Q2 t0b");
+        check(get16(SLOT + 0x3C) == 0, "Q2 t0c");
+        check(get16(SLOT + 0x3E) == 0, "Q2 t1a");
+        check(get16(SLOT + 0x40) == 0, "Q2 t1b");
+        check(get16(SLOT + 0x42) == 0, "Q2 t1c");
+        check(get16(SLOT + 0x44) == 0, "Q2 t2a");
+        check(get16(SLOT + 0x46) == 0, "Q2 t2b");
+        check(get16(SLOT + 0x48) == 0, "Q2 t2c");
+    }
+
+    {
+        struct sis_19a40 t;
+        unsigned int i;
+
+        for (i = 0; i < (unsigned int)sizeof(t); i++)
+            ((uint8_t *)&t)[i] = 0;
+        t.e42 = make_19e42();
+        t.spawn.scratch = ESPX;
+        t.spawn.q = EQ;
+        t.spawn.qend = EQEND;
+        t.dis = EDIS;
+        t.latch = ELATCH;
+        t.pairs = EPAIRS;
+        t.box = EBOX;
+        t.snd = ESND;
+        t.rec = EREC;
+        sbase();
+        ebase();
+        for (i = 0; i < 10; i++) {
+            if (i == 0) {
+                mem[EREC + i * 0x38u + 0x18u] = 0;
+            } else {
+                mem[EREC + i * 0x38u + 0x18u] = 1;
+                put32(EREC + i * 0x38u + 0x0Cu, 0x00080000ul);
+            }
+        }
+        for (i = 0; i < 10; i++)
+            mem[EPAIRS + i] = 0;
+        put32(EBOX, 0x0D60u);
+        put16(0x0D60u + 0x10u, 0xFFFFu);
+        for (i = 0; i < 20; i++)
+            mem[ESND + i] = 0;
+        mem[EDIS] = 1;
+        mem[ELATCH] = 0;
+        sis_19a40(mem, &t);
+        check(mem[EREC + 0x18u] == 1, "S1 status");
+        check(mem[EREC + 0x1Au] == 1, "S1 mode");
+        check(get32(EREC + 0x0Cu) == 0x00040000ul, "S1 x");
+        check(get32(EREC + 0x10u) == 0x00040000ul, "S1 y");
+        check(get32(EREC + 0x14u) == 0x3FD80000ul, "S1 z");
+        check(get32(EREC + 0x1Cu) == 0x000224CAul, "S1 link");
+        check(get32(EREC + 0x04u) == 0xFFFC0000ul, "S1 vel");
+        check(get32(EREC + 0x20u) == 0x00884068ul, "S1 pack");
+        check(get16(EREC + 0x26u) == 0, "S1 head");
+        check(mem[ELATCH] == 0, "S1 latch shut");
+        check(mem[EREC + 0x38u + 0x18u] == 1, "S1 busy kept");
+    }
+
     if (failures == 0)
-        printf("dchain A/B/C/D ok\n");
+        printf("dchain A/B/C/D/E-part ok\n");
     return failures != 0;
 }

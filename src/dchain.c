@@ -390,3 +390,156 @@ void sis_13068(uint8_t *mem, uint32_t slot,
     if (tail != 0)
         sis_pubreq(mem, slot, &t->pub);
 }
+
+static int8_t dchain_class(uint16_t w)
+{
+    return (int8_t)(int16_t)((int16_t)w >> 3);
+}
+
+/* One $150D0/$19E42 publish pack: copy the slot words
+ * into the shared cells and fold the row, scroll, and
+ * point average into the scroll long. */
+static uint32_t dchain_pkpack(uint8_t *mem, uint32_t slot, uint32_t dst,
+                              uint32_t g690, uint32_t g692, uint32_t h97e)
+{
+    uint16_t gx = dchain_u16(mem, slot + 0x0Cu);
+    uint16_t gy = dchain_u16(mem, slot + 0x10u);
+    int16_t hi;
+    int16_t avg;
+    int16_t lo;
+    uint32_t v;
+
+    dchain_put16(mem, g690, gx);
+    dchain_put16(mem, g692, gy);
+    hi = dchain_wrap((int)(int16_t)gy - (int)(int16_t)gx + 0x88);
+    avg = (int16_t)(((int32_t)(int16_t)gx + (int32_t)(int16_t)gy) >> 1);
+    lo = dchain_wrap((int)dchain_u16(mem, slot + 0x14u) +
+                     (int)dchain_u16(mem, h97e) + 0x54 - avg);
+    v = ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo;
+    dchain_put32(mem, dst, v);
+    return v;
+}
+
+void sis_150d0(uint8_t *mem, uint32_t slot,
+               const struct sis_150d0 *t)
+{
+    struct sis_sstate st;
+
+    dchain_pkpack(mem, slot, slot + 0x28u, t->g690, t->g692, t->h97e);
+    st.cur = NULL;
+    st.parity = 0;
+    sis_sight(mem + slot, 2, NULL, &st, &t->sight);
+}
+
+void sis_19e42(uint8_t *mem, uint32_t slot,
+               const struct sis_19e42 *t)
+{
+    struct sis_sstate st;
+    int8_t cx = dchain_class(dchain_u16(mem, slot + 0x0Cu));
+    int8_t cy = dchain_class(dchain_u16(mem, slot + 0x10u));
+
+    dchain_pkpack(mem, slot, slot + 0x20u, t->g690, t->g692, t->h97e);
+    if ((cx == 0x39 || cx == 0x31 || cx == 0x29) && cy >= 0x34) {
+        st.cur = NULL;
+        st.parity = 0;
+        sis_sight(mem + slot, 3, mem + slot, &st, &t->sight);
+        return;
+    }
+    {
+        unsigned int i;
+
+        for (i = 0; i < 3; i++)
+            dchain_put16(mem, slot + 0x26u + i * 6u, 0);
+    }
+}
+
+void sis_19a40(uint8_t *mem, const struct sis_19a40 *t)
+{
+    uint8_t pass;
+
+    for (pass = 0; pass < 2; pass++) {
+        uint8_t pair;
+
+        for (pair = 0; pair < 5; pair++) {
+            uint32_t tab = t->pairs + (uint32_t)pair * 2u;
+            int8_t b0 = (int8_t)mem[tab];
+            int8_t b1 = (int8_t)mem[tab + 1u];
+            uint32_t r = t->rec;
+            uint8_t d = 0;
+            uint8_t n = 0;
+            uint8_t local = 0;
+            uint8_t k;
+
+            for (k = 0; k < 10; k++) {
+                if (mem[r + 0x18u] == 1 &&
+                    (int16_t)b0 ==
+                        (int16_t)((int16_t)dchain_u16(mem, r + 0x0Cu) >>
+                                  3)) {
+                    n++;
+                    if (n < 2)
+                        local = d;
+                }
+                r += 0x38u;
+                d++;
+                if (d == 10)
+                    break;
+            }
+            if (n > pass)
+                continue;
+            if (n != 1) {
+                r = t->rec;
+                d = 0;
+                for (;;) {
+                    if (mem[r + 0x18u] != 1)
+                        break;
+                    r += 0x38u;
+                    d++;
+                    if (d == 10)
+                        break;
+                }
+                if (d == 10)
+                    return;
+            } else {
+                uint32_t btab = dchain_u32(mem, t->box +
+                                          (uint32_t)local * 4u);
+                int32_t dy =
+                    (int32_t)b1 -
+                    ((int32_t)(int16_t)dchain_u16(mem, btab + 0x10u) >>
+                     3);
+
+                if (4 > dy)
+                    continue;
+                r = t->rec;
+                d = 0;
+                for (;;) {
+                    if (mem[r + 0x18u] != 1)
+                        break;
+                    r += 0x38u;
+                    d++;
+                    if (d == 10)
+                        break;
+                }
+                if (d == 10)
+                    return;
+            }
+            mem[r + 0x18u] = 1;
+            mem[r + 0x1Au] = 1;
+            dchain_put32(mem, r + 0x0Cu,
+                         ((uint32_t)(int32_t)b0 << 19) + 0x40000u);
+            dchain_put32(mem, r + 0x10u,
+                         ((uint32_t)(int32_t)b1 << 19) + 0x40000u);
+            dchain_put32(mem, r + 0x14u, 0x3FD80000u);
+            mem[r + 0x24u] = 0;
+            mem[r + 0x1Bu] = 0;
+            mem[r + 0x25u] = 8;
+            dchain_put32(mem, r + 0x1Cu, 0x224CAu);
+            dchain_put32(mem, r + 0x04u, 0xFFFC0000u);
+            sis_19e42(mem, r, &t->e42);
+            sis_spawnrec(mem, 0x0F, (int)(int8_t)mem[r + 0x19u],
+                         &t->spawn);
+            sis_sound(mem, t->dis, t->latch,
+                      (uint8_t)dchain_u32(mem, t->snd +
+                                         (uint32_t)pair * 4u));
+        }
+    }
+}

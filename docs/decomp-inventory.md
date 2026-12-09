@@ -1689,6 +1689,40 @@ chunk F at `$12000` for it in `sys1.ld`, the same
 pattern as chunks D and E. Next are slices E and F
 (`$150D0`/`$19E42`/`$19A40`, `$19BAA`).
 
+### cxh display chain (slice E, live-checked)
+
+`src/dchain.c` gains the sight publish pack plus
+kind-2 walk (`$150D0`: pack the slot words into the
+shared cells and fold the scroll long, then run the
+`$264AA` walk with the record script), the row gate
+plus kind-3 walk (`$19E42`: pack to the slot, check
+the class pair, run the walk on the slot or clear the
+three triplet heads), and the spawner planter
+(`$19A40`: two passes over five pairs against ten
+records, planting the first unclaimed match with a
+sight scan, a spawn insert, and a class sound). The
+pack writes the shared words before reading the
+scroll cell, matching the ROM order exactly. The
+gate-fail path clears the heads at `+0x26`, `+0x2C`,
+`+0x32` (stride 6), not three contiguous words:
+the differential caught the port zeroing the wrong
+cells. The walk shares the proven `$264AA` core;
+the model had its two branch targets swapped (small-h
+default and the s7-both case), and the disassembly
+arbitrated for the port on both. Vectors come from
+the extended `tests/models/dchain_model.py` (kind-2
+count 3 and 5, the local pin, the gate shapes, and
+one plant with spawn and sound shut). `tests/phosphor`
+gains `diff_150d0.rhai` (pack plus three next-path
+rows over live ROM tables), `diff_19e42.rhai` (walk
+plus gate shapes), and `diff_19a40.rhai` (one plant
+with fixed pairs), all wired into `check-phosphor`.
+The fresh-machine harness stages the live ROM bytes
+the walk reads, and the differentials redirect the
+level binding at `$400474` to a scratch row table so
+the walk stays on controlled bits. Next is slice F
+(`$19BAA`).
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
