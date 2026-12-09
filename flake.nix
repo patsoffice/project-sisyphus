@@ -29,6 +29,11 @@
           pkgs = import nixpkgs { inherit system; };
         };
 
+      beadsFor = system:
+        import ./nix/beads.nix {
+          pkgs = import nixpkgs { inherit system; };
+        };
+
       forEachSystem = f:
         nixpkgs.lib.genAttrs systems (system: f system);
 
@@ -69,6 +74,17 @@
               # Python lint and format gate (make lint-python)
               # over the owned scripts and cross-models.
               pkgs.ruff
+              # Issue tracker CLI (`br`/`bd`), pinned in
+              # nix/beads.nix instead of inherited from the
+              # workstation environment.
+              (beadsFor system)
+              # Git for the audit tripwire (`make audit` shells
+              # out to `git ls-files`).
+              pkgs.git
+              # phosphor-script stays external on purpose: it is
+              # built from the sibling phosphor-emulator checkout
+              # (a private repo, so neither nixpkgs nor a portable
+              # flake input can carry it).
               # Static analysis for `make lint-c`: cppcheck and
               # clang-tidy, both host-only (this nixpkgs clang has
               # no M68k LLVM backend, so clang-tidy cannot be
@@ -97,11 +113,13 @@
       packages = forEachSystem (system:
         let
           toolchain = toolchainFor system;
+          beads = beadsFor system;
         in
         {
           default = toolchain.gcc;
           gcc = toolchain.gcc;
           binutils = toolchain.binutils;
+          beads-rust = beads;
         });
     };
 }
