@@ -70,26 +70,17 @@ $(BIN): $(ELF)
 # Host-side parity tests for portable sources. Needs a host C
 # compiler, which the dev shell provides. The frame and delay tests
 # set the tick from a helper thread, hence -pthread.
-check: $(BUILD)/test_rand $(BUILD)/test_frame $(BUILD)/test_delay $(BUILD)/test_overlap $(BUILD)/test_extents $(BUILD)/test_interp $(BUILD)/test_slots $(BUILD)/test_olist $(BUILD)/test_display $(BUILD)/test_build $(BUILD)/test_tile $(BUILD)/test_phys $(BUILD)/test_sight $(BUILD)/test_orient $(BUILD)/test_setup $(BUILD)/test_script $(BUILD)/test_text $(BUILD)/test_respawn $(BUILD)/test_t6g
-	$(BUILD)/test_rand
-	$(BUILD)/test_frame
-	$(BUILD)/test_delay
-	$(BUILD)/test_overlap
-	$(BUILD)/test_extents
-	$(BUILD)/test_interp
-	$(BUILD)/test_slots
-	$(BUILD)/test_olist
-	$(BUILD)/test_display
-	$(BUILD)/test_build
-	$(BUILD)/test_tile
-	$(BUILD)/test_phys
-	$(BUILD)/test_sight
-	$(BUILD)/test_orient
-	$(BUILD)/test_setup
-	$(BUILD)/test_script
-	$(BUILD)/test_text
-	$(BUILD)/test_respawn
-	$(BUILD)/test_t6g
+# Each test is its own run-% target so `make -j` can build and run
+# them concurrently instead of serializing the recipe.
+TESTS = test_rand test_frame test_delay test_overlap test_extents \
+	test_interp test_slots test_olist test_display test_build \
+	test_tile test_phys test_sight test_orient test_setup \
+	test_script test_text test_respawn test_t6g
+
+check: $(addprefix run-,$(TESTS))
+
+run-%: $(BUILD)/%
+	$(BUILD)/$*
 
 $(BUILD)/test_rand: tests/test_rand.c src/rand.c src/rand.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_rand.c src/rand.c
@@ -170,30 +161,20 @@ check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp
 # assert on memory, failing on any nonzero script exit.
 # Needs phosphor-script plus a ROM dir passed as MAME_ROMS;
 # both are user-supplied, with no host paths baked in.
+# Each check is its own check-phosphor-% target so `make -j` can
+# run them concurrently instead of serializing the recipe.
 PHOSPHOR_SCRIPT ?= phosphor-script
 MAME_ROMS ?=
 
-check-phosphor:
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/boot_600f.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/level_vectors.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/sight_1800f.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_prox.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_caba.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_scroll.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_t6g_leaves.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_cd00.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_bc88.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/s2n_attract.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/s2n_coined.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/s2n_movement.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_15bd0.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/boot_ram.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_29cce.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_1881c.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_175c8.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_25e7c.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_25df6.rhai --machine marblemadness $(MAME_ROMS)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_121b8.rhai --machine marblemadness $(MAME_ROMS)
+PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
+	diff_caba diff_scroll diff_t6g_leaves diff_cd00 diff_bc88 \
+	s2n_attract s2n_coined s2n_movement diff_15bd0 boot_ram \
+	diff_29cce diff_1881c diff_175c8 diff_25e7c diff_25df6 diff_121b8
+
+check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
+
+check-phosphor-%:
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/$*.rhai --machine marblemadness $(MAME_ROMS)
 
 # GCC static analyzer over the game sources with the
 # cross compiler: path-sensitive null, uninitialized,
@@ -244,10 +225,16 @@ audit:
 # they land. cppcheck stays a non-failing backlog (leading `-`,
 # and cppcheck does not fail on findings by default) until its own
 # findings are triaged per 2al. Needs cppcheck and clang-tidy on
-# PATH.
-lint-c:
+# PATH. The two tools are independent passes over the same
+# sources, split into their own targets so `make -j` runs them
+# side by side.
+lint-c: lint-cppcheck lint-tidy
+
+lint-cppcheck:
 	-cppcheck --enable=warning,style,performance,portability \
 		--std=c99 -Isrc -q src/*.c tests/*.c tests/oracle/*.c
+
+lint-tidy:
 	clang-tidy --warnings-as-errors="*" \
 		--checks="-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,\
 -bugprone-easily-swappable-parameters,-performance-no-int-to-ptr,\
@@ -266,4 +253,17 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all check check-oracle check-phosphor test-image clean lint-python lint-c analyze audit
+# Everything: build plus every check/lint/analysis target, including
+# the ones that need ROM assets on hand (check-oracle, check-phosphor).
+# `all` stays build-only so a bare `make` keeps working in a fresh
+# checkout; run `make -jN world` for the full set in parallel.
+world: all check check-oracle check-phosphor lint-c lint-python analyze audit
+
+# run-% and check-phosphor-% stay out of this list: GNU Make
+# resolves a .PHONY name against its own empty stub before trying
+# pattern rules, which would shadow run-%/check-phosphor-% and
+# silently no-op every test and phosphor check. Both already lack
+# a matching file, so make treats them as always out of date
+# without the .PHONY marking.
+.PHONY: all check check-oracle check-phosphor test-image clean lint-python \
+	lint-c lint-cppcheck lint-tidy analyze audit world
