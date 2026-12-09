@@ -761,11 +761,10 @@ void sis_orient(uint8_t *slot, const struct sis_orient *t)
             if (slot[0xCA] == (uint8_t)i) {
                 uint32_t len = (uint32_t)((int32_t)n0 * (int32_t)n0 +
                                           (int32_t)n1 * (int32_t)n1 + (int32_t)n2 * (int32_t)n2);
-                uint16_t g;
 
                 if (len < 0x1F80000u || len > 0x2080000u) {
-                    g = sis_table_lookup((uint16_t)((0x2000000u / ((len >> 14) & 0xFFFFu)) & 0xFFFFu),
-                                         t->etable);
+                    uint16_t g = sis_table_lookup((uint16_t)((0x2000000u / ((len >> 14) & 0xFFFFu)) & 0xFFFFu),
+                                                  t->etable);
                     n0 = (int16_t)((int32_t)(int16_t)g * (int32_t)n0 >> 14);
                     n1 = (int16_t)((int32_t)(int16_t)g * (int32_t)n1 >> 14);
                     n2 = (int16_t)((int32_t)(int16_t)g * (int32_t)n2 >> 14);

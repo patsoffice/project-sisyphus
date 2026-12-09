@@ -77,17 +77,14 @@ void sis_sort_by(uint8_t *list, unsigned k, const int16_t **v,
     unsigned int q = k;
 
     for (;;) {
-        uint8_t a;
-        uint8_t b;
-
         if (p >= SIS_OLIST_LISTLEN || q >= SIS_OLIST_LISTLEN ||
             list[p] == SIS_OLIST_END || list[q] == SIS_OLIST_END ||
             list[p] >= nv || list[q] >= nv) {
             return;
         }
         if (sis_overlap(v[list[p]], v[list[q]]) == 0) {
-            a = list[p];
-            b = list[q];
+            uint8_t a = list[p];
+            uint8_t b = list[q];
             list[p] = b;
             list[q] = a;
         }

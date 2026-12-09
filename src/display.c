@@ -364,11 +364,11 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             case 0x0A:
             case 0x0C: {
                 int y;
-                int x;
 
                 rr = b_rec(t, t->f016, idx);
                 status = type == 3 ? -64 : type == 5 ? -64 : -32;
                 if (type == 3) {
+                    int x;
                     y = b_s16(t, rr, 0x4E) + 0x18;
                     x = b_s16(t, rr, 0x50) + 0x10;
                     if (x > -0x40 && x < 0x160) {

@@ -144,8 +144,6 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
             int s1;
             int s8;
             int s2;
-            unsigned dest;
-            unsigned n;
 
             if (q->path == 0x19) {
                 width = 0x24;
@@ -163,7 +161,7 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                 if (d < 0) {
                     d += SIS_PLAY_WORDS;
                 }
-                dest = (unsigned)d;
+                unsigned dest = (unsigned)d;
                 s2 = (int)span - s1;
                 if (s2 > 0x21) {
                     s2 = 0x21;
@@ -175,7 +173,7 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                     uint32_t tilerow = tile_be32(m->mem + lvl6 + 4) +
                         ((unsigned)s8 + q->rec[0]) * 2u;
 
-                    for (n = 0; n < rows; ++n) {
+                    for (unsigned n = 0; n < rows; ++n) {
                         if (dest >= SIS_PLAY_WORDS) {
                             dest -= SIS_PLAY_WORDS;
                         }
@@ -193,7 +191,7 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                     const uint16_t *src = q->rec + 2 +
                         (size_t)((unsigned)width * (unsigned)s8);
 
-                    for (n = 0; n < rows; ++n) {
+                    for (unsigned n = 0; n < rows; ++n) {
                         unsigned k;
 
                         if (dest >= SIS_PLAY_WORDS) {

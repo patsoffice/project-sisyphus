@@ -332,8 +332,6 @@ void sis_script(uint8_t *mem, uint32_t slot,
 void sis_scriptereq(uint8_t *mem, uint32_t slot,
                     const struct sis_scriptereq *t)
 {
-    unsigned int i;
-
     if (scr_u16(mem, t->state) == 4) {
         if (mem[slot + 0x1B] == 5 && !(mem[t->flags] & 1)) {
             sis_sound(mem, t->script.dis, t->script.latch, 0x15);
@@ -354,7 +352,7 @@ void sis_scriptereq(uint8_t *mem, uint32_t slot,
             scr_put16(mem, t->timer, 0x3C);
         }
         sis_spawn3(mem, &t->sp3);
-        for (i = 0; i < 25; i++) {
+        for (unsigned int i = 0; i < 25; i++) {
             uint32_t r = t->rec + i * 0x56u;
 
             if (mem[r + 0x18] == 1 && mem[r + 0x1A] == 4 &&
