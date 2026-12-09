@@ -253,10 +253,8 @@ void sis_mover(uint8_t *slot, const struct sis_mover *t)
 
     sis_match(slot, t);
     if (slot[0x36] == 0x02) {
-        int32_t v;
-
         if (slot[0x36] != 0) {
-            v = (int32_t)setup_u32(slot, 0x08) - 0x6000;
+            int32_t v = (int32_t)setup_u32(slot, 0x08) - 0x6000;
             setup_put32(slot, 0x08, (uint32_t)v);
             if (v < -0x50000)
                 setup_put32(slot, 0x08, (uint32_t)-0x50000);
@@ -447,11 +445,9 @@ void sis_stamp_slots(const struct sis_slot_bank *banks, size_t n)
         unsigned int i;
 
         for (i = 0; i < banks->count; ++i) {
-            unsigned int k;
-
             p[0x18] = 0;
             if (banks->marble) {
-                for (k = 0; k < 4; ++k) {
+                for (unsigned int k = 0; k < 4; ++k) {
                     p[0x0C + k] = 0;
                     p[0x10 + k] = 0;
                 }
@@ -639,14 +635,13 @@ void sis_support(uint8_t *slot, const struct sis_support *t)
         int16_t d3 = (int16_t)(g98 - (int16_t)setup_u16(slot, 0x30));
         int16_t best = -1;
         int16_t besth = 0;
-        int b;
 
         if (d2 < 0)
             d2 = (int16_t)(-(int32_t)d2);
         if (d3 < 0)
             d3 = (int16_t)(-(int32_t)d3);
         if (d2 < 2 && d3 < 2) {
-            for (b = 0; b != 8; b++) {
+            for (int b = 0; b != 8; b++) {
                 int u = (1 << b) & (int)(int8_t)slot[0x37];
                 int16_t h = 0;
                 int s4 = 5;
@@ -1144,17 +1139,15 @@ void sis_retry9(uint8_t *slot, const struct sis_foe *t)
     uint32_t u1 = setup_u32(slot, 0x0C);
     uint32_t u2 = setup_u32(slot, 0x10);
     int c6;
-    int8_t c3;
-    unsigned int b;
 
     if (slot[0x26] == 0x10)
         return;
     c6 = slot[0x25] == 7 ? 1 : 4;
     sis_stepvel(slot, mem, t->t1, t->t2);
     if (sis_collide(slot, mem, t->rec, t->t0) != 0) {
-        c3 = (int8_t)slot[0x26];
+        int8_t c3 = (int8_t)slot[0x26];
+        unsigned int b = 0;
         slot[0x26] = (uint8_t)((int8_t)slot[0x26] - 4);
-        b = 0;
         for (;;) {
             if (slot[0x25] == 7 || (b & 3u) == 0) {
                 setup_put32(slot, 0x0C, u1);
@@ -1183,9 +1176,9 @@ void sis_jitter(uint8_t *slot, const struct sis_foe *t)
 {
     uint8_t *mem = t->mem;
     int mode = (int)(int8_t)slot[0x1A];
-    uint16_t r;
 
     if (mode == 0) {
+        uint16_t r;
         if (slot[0x25] == 7) {
             r = foe_rand(mem, t->rng, 5);
             slot[0x26] = (uint8_t)((slot[0x26] + r - 2) & 0xF);
@@ -1842,14 +1835,12 @@ void sis_pubreq(uint8_t *mem, uint32_t slot,
 
 void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
 {
-    unsigned int i;
-
     if (mem[t->lvl] != 3)
         return;
     {
         int found = 0;
 
-        for (i = 0; i < (unsigned int)setup_u16(mem, t->nslots); i++) {
+        for (unsigned int i = 0; i < (unsigned int)setup_u16(mem, t->nslots); i++) {
             uint32_t s = t->slots + i * 0xE2u;
 
             if (mem[s + 0x18u] == 1 &&
@@ -1863,7 +1854,7 @@ void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
 
             setup_put32(mem, t->go64,
                         setup_u32(mem, t->t6 + (uint32_t)r * 4u));
-            for (i = 0; i < 0x24u; i++) {
+            for (unsigned int i = 0; i < 0x24u; i++) {
                 uint32_t rec = t->rec + i * 0x10u;
 
                 mem[rec] = (uint8_t)i;
@@ -1886,7 +1877,7 @@ void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
                         setup_u32(mem, t->t9b + (uint32_t)r * 4u));
             mem[t->go] = 1;
         } else if (!found && mem[t->go] != 0) {
-            for (i = 0; i < 0x24u; i++) {
+            for (unsigned int i = 0; i < 0x24u; i++) {
                 uint32_t rec = t->rec + i * 0x10u;
                 unsigned int k;
 
