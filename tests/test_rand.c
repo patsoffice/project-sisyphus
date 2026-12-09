@@ -41,7 +41,7 @@ int main(void)
 
     /* Bound 1 always yields 0 while still stepping the state. */
     {
-        uint16_t seeds[] = {1, 0x1234, 0xFFFF, 0x8000};
+        const uint16_t seeds[] = {1, 0x1234, 0xFFFF, 0x8000};
         unsigned int i;
 
         for (i = 0; i < 4; i++) {

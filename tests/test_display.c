@@ -10,8 +10,9 @@
 
 static int failures = 0;
 
-static void check_row(const char *label, int row, uint16_t got[3],
-                      uint16_t want[3])
+static void check_row(const char *label, int row,
+                      const uint16_t got[3],
+                      const uint16_t want[3])
 {
     if (got[0] == want[0] && got[1] == want[1] && got[2] == want[2]) {
         printf("ok %s row %d -> %04x %04x %04x\n", label, row,

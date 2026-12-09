@@ -184,7 +184,7 @@ int main(void)
 
     /* Uploader $19 path: one shared stream across 30 rows. */
     {
-        static uint16_t rec[4] = { 0, 0, 0, 0 };
+        static const uint16_t rec[4] = { 0, 0, 0, 0 };
         struct sis_upreq q;
         int rows;
         int r;
