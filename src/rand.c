@@ -9,10 +9,10 @@ uint16_t sis_rand(uint16_t *state, uint16_t n)
     uint32_t mask = 0xFFFF0000u;
     uint16_t work = n;
     uint16_t shifted;
-    uint16_t mixed;
     uint16_t result;
 
     do {
+        uint16_t mixed;
         /* Feedback is the XOR of the two state bytes, forced through
          * 0x40 when both are zero so a zero state still advances. */
         mixed = (uint16_t)(((uint16_t)(*state & 0xFFu) ^

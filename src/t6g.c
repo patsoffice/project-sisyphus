@@ -72,10 +72,10 @@ uint16_t sis_randb(uint16_t *state, uint16_t n)
 {
     uint32_t mask = 0xFFFF0000u;
     uint16_t work = n;
-    uint16_t mixed;
-    uint16_t shifted;
 
     for (;;) {
+        uint16_t mixed;
+        uint16_t shifted;
         mixed = (uint16_t)(((uint16_t)(*state & 0xFFu) ^
                             (uint16_t)((*state >> 8) & 0xFFu)) &
                            0xFFu);
@@ -643,9 +643,6 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             break;
         }
         case 0x0B: {
-            int l16;
-            int l18;
-
             if (mem[rec + 0x1Au] == 0)
                 break;
             if (t6g_u32(mem, rec + 0x46u) != 0x22016u)
@@ -655,10 +652,10 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 if (d6 < -12 || 27 < d6 || a0y < -8 ||
                     15 < a0y || 0x3FC4 <= s10)
                     break;
-                l16 = (int)t6g_wrap((int)rc -
-                                    (int)t6g_s16(mem, d->t.g684));
-                l18 = (int)t6g_wrap((int)r10 -
-                                    (int)t6g_s16(mem, d->t.g688));
+                int l16 = (int)t6g_wrap((int)rc -
+                                        (int)t6g_s16(mem, d->t.g684));
+                int l18 = (int)t6g_wrap((int)r10 -
+                                        (int)t6g_s16(mem, d->t.g688));
                 if (l16 < -12 || 27 < l16 || l18 < -8 ||
                     15 < l18 || 0x3FC3 < g68c) {
                     mem[d->f666] = 1;
@@ -753,9 +750,6 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             break;
         }
         case 0x0D: {
-            int l16;
-            int l18;
-
             if (mem[rec + 0x1Au] == 0)
                 break;
             if (t6g_u32(mem, rec + 0x46u) != 0x220A6u)
@@ -765,10 +759,10 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 if (d6 < -8 || 15 < d6 || a0y < -12 ||
                     27 < a0y || 0x3FC4 <= s10)
                     break;
-                l16 = (int)t6g_wrap((int)rc -
-                                    (int)t6g_s16(mem, d->t.g684));
-                l18 = (int)t6g_wrap((int)r10 -
-                                    (int)t6g_s16(mem, d->t.g688));
+                int l16 = (int)t6g_wrap((int)rc -
+                                        (int)t6g_s16(mem, d->t.g684));
+                int l18 = (int)t6g_wrap((int)r10 -
+                                        (int)t6g_s16(mem, d->t.g688));
                 if (l16 < -12 || 27 < l16 || l18 < -8 ||
                     15 < l18 || 0x3FC3 < g68c) {
                     mem[d->f666] = 1;
