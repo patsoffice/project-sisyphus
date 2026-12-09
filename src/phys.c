@@ -89,10 +89,10 @@ void sis_walk(struct sis_pstate *st, const struct sis_wtables *t)
                         const uint8_t *pb = mem + t->terrain + u4;
                         int16_t sc = (int16_t)(*psum - 0x80);
 
-                        pc[0] = pb[0] ? (int16_t)(sc + pb[0]) : 0;
-                        pc[1] = pb[1] ? (int16_t)(sc + pb[1]) : 0;
-                        pc[2] = pb[2] ? (int16_t)(sc + pb[2]) : 0;
-                        pc[3] = pb[3] ? (int16_t)(sc + pb[3]) : 0;
+                        pc[0] = (int16_t)(pb[0] ? (int16_t)(sc + pb[0]) : 0);
+                        pc[1] = (int16_t)(pb[1] ? (int16_t)(sc + pb[1]) : 0);
+                        pc[2] = (int16_t)(pb[2] ? (int16_t)(sc + pb[2]) : 0);
+                        pc[3] = (int16_t)(pb[3] ? (int16_t)(sc + pb[3]) : 0);
                     }
                     goto next;
                 }
@@ -103,12 +103,12 @@ void sis_walk(struct sis_pstate *st, const struct sis_wtables *t)
                     (int16_t)(*psum + ((int)(u4 & 0x7Fu) - 0x40));
                 int16_t bs =
                     p_s16(mem + t->ed62 + ((u4 >> 6) & 0x3Eu));
-                int16_t s5 = bs == 0x1000 ? 0 : (int16_t)(sc - bs);
+                int16_t s5 = (int16_t)(bs == 0x1000 ? 0 : (int16_t)(sc - bs));
 
-                pc[0] = (u4 & 0x1000u) ? sc : s5;
-                pc[1] = (u4 & 0x2000u) ? sc : s5;
-                pc[2] = (u4 & 0x4000u) ? sc : s5;
-                pc[3] = (u4 & 0x8000u) ? sc : s5;
+                pc[0] = (int16_t)((u4 & 0x1000u) ? sc : s5);
+                pc[1] = (int16_t)((u4 & 0x2000u) ? sc : s5);
+                pc[2] = (int16_t)((u4 & 0x4000u) ? sc : s5);
+                pc[3] = (int16_t)((u4 & 0x8000u) ? sc : s5);
             } else {
                 int16_t sc =
                     (int16_t)(*psum + ((int)(u4 & 0x7Fu) - 0x40));
@@ -546,8 +546,8 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                     s19 = (int16_t)((int16_t)l6 * 4 - t->scroll);
                 }
                 {
-                    int16_t h = sis_height(t, l6, (int16_t)r, 0,
-                                           st->parity) - s19;
+                    int16_t h = (int16_t)(sis_height(t, l6, (int16_t)r, 0,
+                                                      st->parity) - s19);
 
                     if (s7 + 0x10 < (int)h) {
                         goto fallback;

@@ -365,7 +365,7 @@ void sis_rescale(uint8_t *slot, uint8_t *mem, uint32_t eef8,
         int16_t t1 = (int16_t)setup_u16(mem, eef8 + (uint32_t)k * 2u + 2u);
         int16_t fr = (int16_t)((u2 >> 12) & 7u);
 
-        cur = (int16_t)(((int32_t)t0 + (((int32_t)t1 - (int32_t)t0) * (int32_t)fr >> 3)) >> 9) + cur;
+        cur = (int16_t)((((int32_t)t0 + (((int32_t)t1 - (int32_t)t0) * (int32_t)fr >> 3)) >> 9) + cur);
         setup_put16(slot, 0xC4, (uint16_t)cur);
         if (cur > 0xA0) {
             setup_put16(slot, 0xC4, (uint16_t)(cur - 0xA0));
