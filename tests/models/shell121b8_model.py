@@ -116,17 +116,17 @@ HUD = 0x1D50
 TEXTAB = 0x1D60
 EXTC = 0x1D70
 TILT0 = 0x1D90
-CATREC = 0x1DA0
-SNTREC = 0x1DB0
-HOLREC = 0x1DC0
-LVLCELL = 0x1DD0
-ATTRC = 0x1DD2
-SUPT0 = 0x1DE0
+CATREC = 0x1D94
+SNTREC = 0x1D9C
+HOLREC = 0x1DA4
+ATTRC = 0x1DAC
+SUPT0 = 0x1DB0
 IDX = 0x0E24
 NSL = 0x0E20
 
 SIGN16 = 0x8000
 SIGN32 = 0x80000000
+SIGN8 = 0x80
 NEAR_LIM = 0x100000
 FAR_LATCH = 0x80000
 SUP_LATCH = 0x60000
@@ -154,12 +154,15 @@ SFX_LATCH = 0x45
 SFX_43 = 0x43
 SFX_46 = 0x46
 SFX_5D = 0x5D
+SFX_LVL3 = 0x10
 SETUP_JINGLE = 0x3C
 SUB_SETUP = 0x65
 SUB_DESTROY = 0x64
 KILL_GAP = 0x800000
 CLASS_2 = 2
 CLASS_3 = 3
+CLASS_4 = 4
+LVL_3 = 3
 MODE_SPAWN4 = 4
 RANIM_MAXC = 0x50
 RANIM_MAXD = 0x1F
@@ -171,6 +174,11 @@ REC_10 = 0x10
 def s16(v):
     v &= 0xFFFF
     return v - 0x10000 if v >= SIGN16 else v
+
+
+def s8v(v):
+    v &= 0xFF
+    return v - 0x100 if v >= SIGN8 else v
 
 
 def sar19(v):
@@ -484,16 +492,22 @@ def fall(mem, slot, e, st, cal):
         return True
     if T.wrap(ground2) < T.wrap(T.s32(mem, slot + 0x14)):
         dd = T.wrap(T.u32(mem, slot + 0x2A) - T.u32(mem, slot + 0x14))
-        if dd > KILL_GAP:
-            if is_primary(slot, e):
-                T.diesfx(mem, e)
-                T.sfx(mem, e, SFX_46)
-                mem[slot + 0x57] = SUB_DESTROY
-                R.spawn4(mem, slot, e, st, cal)
-            else:
-                killslot(mem, slot, e)
-            return False
-        raise AssertionError("land arm needs the ranim fixtures")
+        if dd <= KILL_GAP:
+            return True
+        if is_primary(slot, e):
+            T.diesfx(mem, e)
+            T.sfx(mem, e, SFX_46)
+            mem[slot + 0x57] = SUB_DESTROY
+            R.spawn4(mem, slot, e, st, cal)
+        else:
+            killslot(mem, slot, e)
+        return False
+    land(mem, slot, e, st, cal)
+    return True
+
+
+def land(mem, slot, e, st, cal):
+    ground2 = R.ground(mem, 0, e)
     mem[slot + 0x36] = 0
     T.put32(mem, slot + 8, 0)
     dd = (T.u32(mem, slot + 0x2A) - ground2) & 0xFFFFFFFF
@@ -502,8 +516,9 @@ def fall(mem, slot, e, st, cal):
     ranim_noop(mem, slot, e, (dd >> 15) & 0xFFFFFFFF)
     T.sfx(mem, e, SFX_46)
     T.sfx(mem, e, SFX_5D)
+    if T.u16(mem, e["cnt"]) == LVL_3 and mem[slot + 0x1B] == CLASS_4:
+        T.sfx(mem, e, SFX_LVL3)
     land_hud(mem, slot, e, st, cal)
-    return True
 
 
 def tail(mem, slot, e):
@@ -548,15 +563,16 @@ def swap_trip(mem, slot, e):
 
 
 def land_hud(mem, slot, e, st, cal):
-    if T.u16(mem, e["state"]) != 0:
+    if T.u16(mem, e["cnt"]) != 0:
         return
     if mem[slot + 0x1B] not in (1, 2, 3):
         return
-    idx = (mem[slot + 0x19] + 1) & 0xFF
-    if mem[e["ba3ba"]] & idx:
+    iden = S.s8(mem, slot + 0x19)
+    idx = (iden + 1) & 0xFF
+    if s8v(mem[e["ba3ba"]]) & s8v(idx):
         return
-    mem[e["ba3ba"]] = mem[e["ba3ba"]] | idx
-    rec = e["hud"] + (mem[slot + 0x19] & 0xFF) * 12
+    mem[e["ba3ba"]] = (mem[e["ba3ba"]] | idx) & 0xFF
+    rec = (e["hud"] + iden * 12) & 0xFFFFFFFF
     if mem[slot + 0x1B] == 1:
         svar = s16(T.u16(mem, e["g692"]) - 0x1E8)
     elif mem[slot + 0x1B] == CLASS_2:

@@ -1,7 +1,8 @@
 /* Sisyphus $29CCE worker: the marble proximity worker
  * and its $1BC88 slot swap, $1CD00 plane projection,
  * $2648C publish, and $13A98 bounded RNG leaves, plus
- * the $29CCE dispatcher entry over the record table.
+ * the $29CCE dispatcher entry over the record table
+ * and the $121B8 per-frame marble worker shell.
  *
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later.
@@ -10,36 +11,36 @@
 
 #include "slots.h"
 
-static uint16_t t6g_u16(const uint8_t *mem, uint32_t off)
+uint16_t t6g_u16(const uint8_t *mem, uint32_t off)
 {
     return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) |
                       mem[off + 1]);
 }
 
-static int16_t t6g_s16(const uint8_t *mem, uint32_t off)
+int16_t t6g_s16(const uint8_t *mem, uint32_t off)
 {
     return (int16_t)t6g_u16(mem, off);
 }
 
-static uint32_t t6g_u32(const uint8_t *mem, uint32_t off)
+uint32_t t6g_u32(const uint8_t *mem, uint32_t off)
 {
     return ((uint32_t)mem[off] << 24) |
            ((uint32_t)mem[off + 1] << 16) |
            ((uint32_t)mem[off + 2] << 8) | mem[off + 3];
 }
 
-static int32_t t6g_s32(const uint8_t *mem, uint32_t off)
+int32_t t6g_s32(const uint8_t *mem, uint32_t off)
 {
     return (int32_t)t6g_u32(mem, off);
 }
 
-static void t6g_put16(uint8_t *mem, uint32_t off, uint16_t v)
+void t6g_put16(uint8_t *mem, uint32_t off, uint16_t v)
 {
     mem[off] = (uint8_t)(v >> 8);
     mem[off + 1] = (uint8_t)v;
 }
 
-static void t6g_put32(uint8_t *mem, uint32_t off, uint32_t v)
+void t6g_put32(uint8_t *mem, uint32_t off, uint32_t v)
 {
     mem[off] = (uint8_t)(v >> 24);
     mem[off + 1] = (uint8_t)(v >> 16);
@@ -48,13 +49,13 @@ static void t6g_put32(uint8_t *mem, uint32_t off, uint32_t v)
 }
 
 /* Wrap a computed value to a signed word, as add.w/sub.w do. */
-static int16_t t6g_wrap(int v)
+int16_t t6g_wrap(int v)
 {
     return (int16_t)(uint16_t)v;
 }
 
 /* Wrap a computed value to a signed long. */
-static int32_t t6g_wrap32(int64_t v)
+int32_t t6g_wrap32(int64_t v)
 {
     return (int32_t)(uint32_t)v;
 }

@@ -18,6 +18,21 @@
 
 #include "respawn.h"
 #include "script.h"
+#include "slots.h"
+#include "text.h"
+
+/* Shared worker accessors: explicit big-endian reads
+ * and writes plus the 68010 wrap helpers. The $121B8
+ * shell lives in its own object but threads the same
+ * cells, so these stay visible across the family. */
+uint16_t t6g_u16(const uint8_t *mem, uint32_t off);
+int16_t t6g_s16(const uint8_t *mem, uint32_t off);
+uint32_t t6g_u32(const uint8_t *mem, uint32_t off);
+int32_t t6g_s32(const uint8_t *mem, uint32_t off);
+void t6g_put16(uint8_t *mem, uint32_t off, uint16_t v);
+void t6g_put32(uint8_t *mem, uint32_t off, uint32_t v);
+int16_t t6g_wrap(int v);
+int32_t t6g_wrap32(int64_t v);
 
 /* $29CCE context: the full respawn table set plus the
  * publish longs, the $24AC6 pointer table, the $24AD6
@@ -98,6 +113,42 @@ struct sis_121b8 {
     uint32_t eef8;
     uint32_t g6a4;
     uint32_t g6a6;
+    /* $121B8 shell: the $29CCE record walk as its own
+     * struct. Its leaf core mirrors the t6g core above;
+     * tests set both to the same cells. The flag cells
+     * ride in the bounce struct below. */
+    struct sis_29cce w29;
+    /* $121B8 shell cells: the $40069A/$40069C snapshot
+     * words, the $400390 state word, the $4003BA mask
+     * byte, the $40098C HUD base, the $1706C order
+     * table, and the $1C676 extent table. */
+    uint32_t g69a;
+    uint32_t g69c;
+    uint32_t state390;
+    uint32_t ba3ba;
+    uint32_t hud98c;
+    uint32_t t0tilt;
+    uint32_t extc;
+    /* $121B8 shell tables, matching the sibling ports.
+     * The caught/snatch/holes level cells name the
+     * $400394 word (all three gates read it in the
+     * ROM); tests point them at cnt394. The gate
+     * scroll state copies by value: the ROM keeps no
+     * cross-call state beyond the RAM the scan itself
+     * threads. */
+    struct sis_support sup;
+    struct sis_bounce bnc;
+    struct sis_caught cat;
+    struct sis_snatch snt;
+    struct sis_foe foe;
+    struct sis_holes hol;
+    struct sis_text txt;
+    struct sis_textpos tpos;
+    struct sis_kill kil;
+    struct sis_spawn spn;
+    struct sis_orient ori;
+    struct sis_sight sgt;
+    struct sis_sstate sst;
 };
 
 /* $1881C: marble gate leaf over the $401650 records.
@@ -131,6 +182,16 @@ void sis_25df6(uint8_t *mem, uint32_t slot,
  * live behavior. */
 int sis_175c8(uint8_t *mem, uint32_t slot,
               const struct sis_121b8 *d);
+
+/* $121B8: the per-frame marble worker shell over the
+ * ported leaves. Snapshots velocity, integrates near
+ * ground, runs the support/bounce/$29CCE/$1BC88
+ * sequence, the primary-leaf block, the fall/land
+ * section, and the scroll/gate/tilt/fold tail. Leaf
+ * behavior stays covered by the leaf tests; the RHAI
+ * differential pins the live dispatch. */
+void sis_121b8(uint8_t *mem, uint32_t slot,
+               const struct sis_121b8 *d);
 
 /* $1CD00: plane projection over the entry table.
  * Returns 0 or 1. The killspawn/spawn-4 sub-branch

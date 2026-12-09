@@ -77,6 +77,30 @@
 #define GA4 0x1D36u
 #define GA6 0x1D38u
 #define SCR062 0x1D34u
+#define W69A 0x1D44u
+#define W69C 0x1D46u
+#define STATE390 0x1D48u
+#define BA3BA 0x1D4Au
+#define HUD 0x1D50u
+#define TEXTAB 0x1D60u
+#define EXTC 0x1D70u
+#define TILT0 0x1D90u
+#define CATREC 0x1D94u
+#define SNTREC 0x1D9Cu
+#define HOLREC 0x1DA4u
+#define ATTRC 0x1DACu
+#define SUPT0 0x1DB0u
+#define W666 0x1E90u
+#define W668 0x1E92u
+#define SCRQ 0x1E10u
+#define SSCR 0x1E20u
+#define SSPN 0x1E30u
+#define SSEND 0x1E40u
+#define SBTB 0x1E50u
+#define SFLAG 0x1E60u
+#define STIMER 0x1E62u
+#define SLVL 0x1E64u
+#define SRSTAB 0x1E70u
 
 #define MEMSZ 0x2000u
 
@@ -241,6 +265,178 @@ static void base_121b8(struct sis_121b8 *d)
     d->g6a4 = GA4;
     d->g6a6 = GA6;
     d->t.rsp.scr062 = SCR062;
+}
+
+/* Mirror the leaf core into the shell record walk:
+ * the dispatcher reads the same cells through w29. */
+static void poke_29core(struct sis_121b8 *d)
+{
+    d->w29.t.rsp.base0 = BASE0;
+    d->w29.t.rsp.dis = DISQ;
+    d->w29.t.rsp.latch = LATCH;
+    d->w29.t.rsp.g462 = G462;
+    d->w29.t.rsp.g466 = G466;
+    d->w29.t.rsp.g472 = G472;
+    d->w29.t.rsp.tab1e = TABE;
+    d->w29.t.rsp.d3f4 = D3F4;
+    d->w29.t.rsp.d3fc = D3FC;
+    d->w29.t.rsp.disp = DISP;
+    d->w29.t.rsp.g690 = G690;
+    d->w29.t.rsp.g692 = G692;
+    d->w29.t.rsp.g694 = G694;
+    d->w29.t.rsp.g696 = G698;
+    d->w29.t.rsp.g698 = G698;
+    d->w29.t.rsp.h97e = H97E;
+    d->w29.t.rsp.state = RSTATE;
+    d->w29.t.rsp.idx = IDX;
+    d->w29.t.rsp.r2b = R2B;
+    d->w29.t.rsp.r3b = R3B;
+    d->w29.t.rsp.nslots = NSL;
+    d->w29.t.rsp.g6a2 = G6A2;
+    d->w29.t.rsp.g6a4 = GA4;
+    d->w29.t.rsp.g6a6 = GA6;
+    d->w29.t.rsp.c38 = C38;
+    d->w29.t.rsp.c42 = C42;
+    d->w29.t.rsp.c36 = C36;
+    d->w29.t.rsp.c2c = C2C;
+    d->w29.t.rsp.m69e = M69E;
+    d->w29.t.rsp.scr062 = SCR062;
+    d->w29.t.rsp.kill.q = QTAB;
+    d->w29.t.rsp.kill.t1 = T1TAB;
+    d->w29.t.rsp.kill.cnt = CNT396;
+    d->w29.t.rsp.kill.accflag = CNT39C;
+    d->w29.t.rsp.kill.t2 = T2TAB;
+    d->w29.t.rsp.kill.t3 = T3TAB;
+    d->w29.t.rsp.kill.base = BASE0;
+    d->w29.t.rsp.kill.clear = 1;
+    d->w29.t.rsp.kill.grant = 1;
+    d->w29.t.rsp.req.state = RSTATE;
+    d->w29.t.rsp.req.flags = SFLAG;
+    d->w29.t.rsp.req.timer = STIMER;
+    d->w29.t.rsp.req.rec = RCT;
+    d->w29.t.rsp.req.rstab = SRSTAB;
+    d->w29.t.g684 = G684;
+    d->w29.t.g688 = G688;
+    d->w29.t.g68C = G68C;
+    d->w29.t.ac6t = AC6T;
+    d->w29.t.ad6t = AD6T;
+    d->w29.t.cnt394 = CNT394;
+    d->w29.t.c5et = C5ET;
+    memset(&d->w29.script, 0, sizeof d->w29.script);
+    d->w29.rec = RCT;
+    d->w29.nrec = 0;
+    d->w29.f666 = W666;
+    d->w29.f668 = W668;
+    d->w29.eff6 = T1TAB;
+    d->w29.scr0a = SCR062;
+    d->w29.scr0c = SCR062;
+    d->w29.randst = RSTATE;
+    d->randst = RSTATE;
+}
+
+/* $121B8 shell fixture: the leaf tables above plus the
+ * 29CCE walk, the shell cells, and the sibling tables.
+ * Counts stay short while the live game passes the ROM
+ * counts. The scan tables stay unread: every vector
+ * holds the 394 gate shut. */
+static void base_121b8w(struct sis_121b8 *d)
+{
+    base_121b8(d);
+    /* The shell threads ground output into the slope
+     * push: both ride the leaf g6a4/g6a6 cells. */
+    d->t.rsp.g6a4 = GA4;
+    d->t.rsp.g6a6 = GA6;
+    poke_29core(d);
+    d->n1881 = 0;
+    d->n175c = 0;
+    d->g69a = W69A;
+    d->g69c = W69C;
+    d->state390 = STATE390;
+    d->ba3ba = BA3BA;
+    d->hud98c = HUD;
+    d->t0tilt = TILT0;
+    d->extc = EXTC;
+    memset(&d->sup, 0, sizeof d->sup);
+    d->sup.mem = mem;
+    d->sup.disp = DISP;
+    d->sup.dis = DISQ;
+    d->sup.latch = LATCH;
+    d->sup.t0 = SUPT0;
+    memset(&d->bnc, 0, sizeof d->bnc);
+    d->bnc.mem = mem;
+    d->bnc.disp = DISP;
+    d->bnc.dis = DISQ;
+    d->bnc.latch = LATCH;
+    d->bnc.f66 = W666;
+    d->bnc.f68 = W668;
+    memset(&d->cat, 0, sizeof d->cat);
+    d->cat.mem = mem;
+    d->cat.dis = DISQ;
+    d->cat.latch = LATCH;
+    d->cat.rec = CATREC;
+    d->cat.disp = DISP;
+    d->cat.lvl = CNT394;
+    memset(&d->snt, 0, sizeof d->snt);
+    d->snt.mem = mem;
+    d->snt.lvl = CNT394;
+    d->snt.disp = DISP;
+    d->snt.rec = SNTREC;
+    d->snt.dis = DISQ;
+    d->snt.latch = LATCH;
+    d->snt.accflag = CNT39C;
+    d->snt.t2 = T2TAB;
+    d->snt.t3 = T3TAB;
+    memset(&d->foe, 0, sizeof d->foe);
+    d->foe.mem = mem;
+    memset(&d->hol, 0, sizeof d->hol);
+    d->hol.mem = mem;
+    d->hol.lvl = CNT394;
+    d->hol.disp = DISP;
+    d->hol.rec = HOLREC;
+    d->hol.dis = DISQ;
+    d->hol.latch = LATCH;
+    memset(&d->txt, 0, sizeof d->txt);
+    d->txt.state = RSTATE;
+    d->txt.s696 = G698;
+    d->txt.s698 = G698;
+    d->txt.s69a = W69A;
+    d->txt.s69c = W69C;
+    d->txt.attr = ATTRC;
+    d->txt.tab = TEXTAB;
+    d->txt.req.state = RSTATE;
+    memset(&d->tpos, 0, sizeof d->tpos);
+    d->tpos.g690 = G690;
+    d->tpos.g692 = G692;
+    d->tpos.h97e = H97E;
+    memset(&d->kil, 0, sizeof d->kil);
+    d->kil.q = QTAB;
+    d->kil.t1 = T1TAB;
+    d->kil.cnt = CNT396;
+    d->kil.accflag = CNT39C;
+    d->kil.t2 = T2TAB;
+    d->kil.t3 = T3TAB;
+    d->kil.base = BASE0;
+    d->kil.clear = 1;
+    d->kil.grant = 1;
+    memset(&d->spn, 0, sizeof d->spn);
+    d->spn.scratch = SSCR;
+    d->spn.q = SCRQ;
+    d->spn.qend = SCRQ + 0x10u;
+    d->spn.spawn = SSPN;
+    d->spn.send = SSEND;
+    d->spn.btab = SBTB;
+    d->spn.box.rhud = HUD;
+    memset(&d->ori, 0, sizeof d->ori);
+    d->ori.mem = mem;
+    memset(&d->sgt, 0, sizeof d->sgt);
+    d->sgt.mem = mem;
+    memset(&d->sst, 0, sizeof d->sst);
+    memset(&d->t.rsp.req, 0, sizeof d->t.rsp.req);
+    d->t.rsp.req.state = RSTATE;
+    d->t.rsp.req.flags = SFLAG;
+    d->t.rsp.req.timer = STIMER;
+    d->t.rsp.req.rec = RCT;
+    d->t.rsp.req.rstab = SRSTAB;
 }
 
 /* Miss-table poke for the gated $1CD00 calls: one live
@@ -1749,6 +1945,319 @@ static void v_d27(void)
     check(mem[SLOT + 0x58] == 0x32 && mem[SLOT + 0x59] == 0xFF, "d27 mark");
 }
 
+/* S0: far primary destroy into setup. */
+static void v_s0(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    mem[BASE0 + 0x18] = 1;
+    mem[BASE0 + 0x19] = 3;
+    put32(mem, BASE0 + 0x14, 0xFFE00000u);
+    put16(mem, RSTATE, 0);
+    put32(mem, TABE, 0x1700u);
+    mem[BASE0 + 0x1D] = 7;
+    put16(mem, BASE0 + 0x32, 2);
+    put16(mem, BASE0 + 0x34, 3);
+    mem[0x1700] = 2;
+    mem[0x1701] = 3;
+    mem[0x1702] = 7;
+    mem[0x1703] = 0;
+    mem[0x1704] = 0xFF;
+    put16(mem, C38, 0x0010u);
+    put16(mem, C42, 0x0004u);
+    put16(mem, C36, 0x0020u);
+    put16(mem, M69E, 0x0002u);
+    put16(mem, M69E + 2, 0x0003u);
+    put32(mem, 0x1C00, 0);
+    put16(mem, 0x1C00 + 0x18, 5);
+    mem[D3F4] = 0x02;
+    sis_121b8(mem, BASE0, &d);
+    check(mem[LATCH] == 0x3C, "s0 latch");
+    check(mem[BASE0 + 0x57] == 0x65, "s0 plant");
+    check(mem[BASE0 + 0x1A] == 0x04, "s0 mode");
+    check(get32(mem, BASE0 + 0x0C) == 0x00140000u, "s0 x");
+    check(get32(mem, BASE0 + 0x10) == 0x001C0000u, "s0 y");
+    check(get32(mem, BASE0 + 0x14) == 0x000D0000u, "s0 z");
+    check(get16(mem, BASE0 + 0x74) == 0x1000u, "s0 w74");
+    check(get32(mem, BASE0 + 0x1E) == 0x00900049u, "s0 hist");
+    check(get32(mem, BASE0 + 0x5A) == 0x00000000u, "s0 script");
+}
+
+/* S1: far stranger kill. */
+static void v_s1(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    mem[SLOT + 0x18] = 1;
+    mem[SLOT + 0x19] = 3;
+    put32(mem, SLOT + 0x14, 0xFFE00000u);
+    mem[QTAB] = 0xFF;
+    sis_121b8(mem, SLOT, &d);
+    check(mem[SLOT + 0x18] == 0, "s1 clear");
+    check(mem[LATCH] == 0xFF, "s1 quiet");
+    check(mem[QTAB] == 0xFF, "s1 queue");
+}
+
+/* S1b: the kill grant awards index 3. */
+static void v_s1b(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    mem[SLOT + 0x18] = 1;
+    mem[SLOT + 0x19] = 3;
+    put32(mem, SLOT + 0x14, 0xFFE00000u);
+    mem[QTAB] = 0xFF;
+    put16(mem, CNT396, 1);
+    mem[BASE0 + 0x18] = 1;
+    mem[BASE0 + 0x19] = 5;
+    mem[BASE0 + 0x1A] = 0;
+    sis_121b8(mem, SLOT, &d);
+    check(mem[BASE0 + 0xD8] == 1, "s1b award");
+    check(mem[BASE0 + 0x69] == 0xFF, "s1b flag");
+    check(get32(mem, BASE0 + 0xD4) == 0x00000000u, "s1b score");
+    check(mem[SLOT + 0x18] == 0, "s1b clear");
+}
+
+/* Near-path fixtures: parked negative positions with a
+ * matching ground, the scroll reference pushed out of
+ * the gate window, and the display mirror of the
+ * shell-written tile indices. */
+static void poke_near(uint32_t slot)
+{
+    put32(mem, slot + 0x0C, 0xFFF80000u);
+    put32(mem, slot + 0x10, 0xFFF80000u);
+    put32(mem, slot + 0x14, 0xFFF80000u);
+    put16(mem, C42, 0xFFF8u);
+    put16(mem, H97E, 0x0300u);
+    put16(mem, RSTATE, 0);
+    put16(mem, STATE390, 0);
+    put16(mem, DISP + 0x2C, 0xFFFFu);
+    put16(mem, DISP + 0x2E, 0xFFFFu);
+}
+
+/* S2: near stranger skip. */
+static void v_s2(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    mem[SLOT + 0x18] = 1;
+    mem[SLOT + 0x1A] = 4;
+    poke_near(SLOT);
+    put32(mem, SLOT, 0x00010000u);
+    sis_121b8(mem, SLOT, &d);
+    check(get32(mem, SLOT + 0x0C) == 0xFFF90000u, "s2 x");
+    check(get32(mem, G684) == 0xFFF80000u, "s2 snap");
+    check(get16(mem, W69A) == 0xFFFFu, "s2 g69a");
+    check(get16(mem, G698) == 0xFFFFu, "s2 g696");
+    check(mem[SLOT + 0x58] == 0 && mem[SLOT + 0x59] == 0, "s2 mark");
+    check(mem[LATCH] == 0xFF, "s2 quiet");
+    check(get32(mem, SLOT + 0x1E) == 0x00000000u, "s2 hist");
+}
+
+/* S2b: the anti-tunnel trip swaps the velocities. */
+static void v_s2b(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    mem[SLOT + 0x18] = 1;
+    mem[SLOT + 0x1A] = 1;
+    put32(mem, SLOT + 0x0C, 0x02000000u);
+    put32(mem, SLOT + 0x10, 0xFFF80000u);
+    put32(mem, SLOT + 0x14, 0xFFF80000u);
+    put32(mem, SLOT, 0x00010000u);
+    put16(mem, C42, 0xFFF8u);
+    put16(mem, H97E, 0x0300u);
+    put16(mem, RSTATE, 0);
+    put16(mem, STATE390, 0);
+    put16(mem, DISP + 0x2C, 0xFFFFu);
+    put16(mem, DISP + 0x2E, 0xFFFFu);
+    sis_121b8(mem, SLOT, &d);
+    check(get32(mem, SLOT) == 0 && get32(mem, SLOT + 4) == 0x10000u,
+          "s2b swap");
+    check(get32(mem, SLOT + 0x0C) == 0x02008000u, "s2b x");
+    check(get32(mem, SLOT + 0x10) == 0xFFF88000u, "s2b y");
+    check(mem[SLOT + 0x1C] == 0, "s2b gate");
+    check(get32(mem, SLOT) == 0x00000000u &&
+          get32(mem, SLOT + 4) == 0x00010000u, "s2b fold");
+}
+
+/* S3: near primary dispatch and tail. */
+static void v_s3(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    mem[BASE0 + 0x18] = 1;
+    mem[BASE0 + 0x1A] = 1;
+    poke_near(BASE0);
+    put32(mem, BASE0, 0x00010000u);
+    sis_121b8(mem, BASE0, &d);
+    check(get32(mem, BASE0 + 0x0C) == 0xFFF90000u, "s3 repub");
+    check(get32(mem, BASE0 + 0x14) == 0xFFF80000u, "s3 snapz");
+    check(get32(mem, BASE0 + 0x1E) == 0x00870354u, "s3 scrl");
+    check(mem[BASE0 + 0x1C] == 0, "s3 gate");
+    check(mem[BASE0 + 0x58] == 0 && mem[BASE0 + 0x59] == 0, "s3 mark");
+    check(mem[LATCH] == 0xFF, "s3 quiet");
+    check(get32(mem, BASE0) == 0x0000C000u &&
+          get32(mem, BASE0 + 4) == 0x00000000u, "s3 fold");
+}
+
+/* Mark-table poke for the 29CCE dispatch: one live
+ * record with centered windows and a matching height. */
+static void poke_mark(uint32_t slot, uint8_t ty)
+{
+    mem[RCT + 0x18] = 1;
+    mem[RCT + 0x1F] = ty;
+    put16(mem, RCT + 0x0C, 0);
+    put16(mem, RCT + 0x10, 0);
+    put32(mem, RCT + 0x14, get32(mem, slot + 0x14));
+}
+
+/* S4: 3B mark with mode-2 fold. */
+static void v_s4(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    d.w29.nrec = 1;
+    mem[BASE0 + 0x18] = 1;
+    mem[BASE0 + 0x1A] = 1;
+    poke_near(BASE0);
+    put32(mem, BASE0, 0x00010000u);
+    poke_mark(BASE0, 0x3B);
+    sis_121b8(mem, BASE0, &d);
+    check(mem[BASE0 + 0x58] == 0x3B && mem[BASE0 + 0x59] == 0xFF,
+          "s4 mark");
+    check(mem[LATCH] == 0xFF, "s4 quiet");
+    check(get32(mem, BASE0) == 0x0000C000u &&
+          get32(mem, BASE0 + 4) == 0x00000000u, "s4 fold");
+}
+
+/* S4b: 10 mark with fold skip. */
+static void v_s4b(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    d.w29.nrec = 1;
+    mem[BASE0 + 0x18] = 1;
+    mem[BASE0 + 0x1A] = 1;
+    poke_near(BASE0);
+    put32(mem, BASE0, 0x00010000u);
+    poke_mark(BASE0, 0x10);
+    sis_121b8(mem, BASE0, &d);
+    check(mem[BASE0 + 0x58] == 0x10 && mem[BASE0 + 0x59] == 0xFF,
+          "s4b mark");
+    check(mem[LATCH] == 0x43, "s4b sound");
+    check(get32(mem, BASE0) == 0x0000C000u &&
+          get32(mem, BASE0 + 4) == 0x00000000u, "s4b calm");
+}
+
+/* Drop fixtures: parked level positions with a falling
+ * z velocity and a zeroed ground. */
+static void poke_drop(uint32_t slot, uint32_t zpos, uint32_t zvel)
+{
+    put32(mem, slot + 0x0C, 0);
+    put32(mem, slot + 0x10, 0);
+    put32(mem, slot + 0x14, zpos);
+    put32(mem, slot + 8, zvel);
+    put16(mem, C42, 0);
+    put16(mem, H97E, 0x0300u);
+    put16(mem, RSTATE, 0);
+    put16(mem, STATE390, 0);
+    put32(mem, slot + 0x2A, 0);
+    put16(mem, DISP + 0x2C, 0xFFFFu);
+    put16(mem, DISP + 0x2E, 0xFFFFu);
+}
+
+/* S5: latch into destroy. */
+static void v_s5(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    mem[SLOT + 0x18] = 1;
+    mem[SLOT + 0x19] = 3;
+    mem[SLOT + 0x1A] = 1;
+    poke_drop(SLOT, 0x00200000u, 0xFFF70000u);
+    mem[QTAB] = 0xFF;
+    put32(mem, SLOT + 0x2A, 0x7FFFFFFFu);
+    sis_121b8(mem, SLOT, &d);
+    check(mem[SLOT + 0x36] == 2, "s5 latch");
+    check(mem[LATCH] == 0x45, "s5 sound");
+    check(get32(mem, SLOT + 8) == 0xFFFFA000u, "s5 vel");
+    check(get16(mem, SLOT + 0x2E) == 0xFFFFu, "s5 tile");
+    check(mem[SLOT + 0x18] == 0, "s5 clear");
+}
+
+/* S5b: latch into landing. */
+static void v_s5b(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    mem[SLOT + 0x18] = 1;
+    mem[SLOT + 0x1A] = 1;
+    poke_drop(SLOT, 0, 0xFFF70000u);
+    sis_121b8(mem, SLOT, &d);
+    check(get32(mem, SLOT + 0x14) == 0, "s5b snap");
+    check(mem[SLOT + 0x36] == 0 && mem[SLOT + 0x56] == 0, "s5b calm");
+    check(mem[LATCH] == 0x5D, "s5b sound");
+    check(mem[SLOT + 0x1C] == 0, "s5b gate");
+}
+
+/* S6p: landing HUD and award. */
+static void v_s6p(void)
+{
+    struct sis_121b8 d;
+
+    fresh();
+    base_121b8w(&d);
+    mem[SLOT + 0x18] = 1;
+    mem[SLOT + 0x1A] = 1;
+    mem[SLOT + 0x1B] = 1;
+    put32(mem, SLOT + 0x0C, 0x02000000u);
+    put32(mem, SLOT + 0x10, 0x02000000u);
+    put32(mem, SLOT + 0x14, 0x02000000u);
+    put32(mem, SLOT + 8, 0xFFF70000u);
+    put16(mem, C42, 0x0200u);
+    put16(mem, H97E, 0x0300u);
+    put16(mem, RSTATE, 0);
+    put16(mem, STATE390, 0);
+    put16(mem, DISP + 0x2C, 0xFFFFu);
+    put16(mem, DISP + 0x2E, 0xFFFFu);
+    put32(mem, SLOT + 0x2A, 0x02000000u);
+    put32(mem, TEXTAB, TEXTAB + 8u);
+    mem[TEXTAB + 8] = 0xFF;
+    mem[TEXTAB + 9] = 0xFF;
+    mem[TEXTAB + 10] = 0;
+    mem[TEXTAB + 11] = 0xFF;
+    mem[TEXTAB + 12] = 0xFF;
+    mem[SCRQ] = 0xFF;
+    sis_121b8(mem, SLOT, &d);
+    check(mem[BA3BA] == 1, "s6p mask");
+    check(mem[SLOT + 0xD8] == 1, "s6p award");
+    check(get32(mem, HUD + 6) == 0x0088034Bu, "s6p pack");
+    check(mem[SSPN] == 0x2A, "s6p spawn");
+    check(mem[LATCH] == 0x5D, "s6p sound");
+    check(get32(mem, SLOT + 0x14) == 0x02000000u, "s6p snap");
+}
+
 int main(void)
 {
     v_c0();
@@ -1815,6 +2324,17 @@ int main(void)
     v_j1();
     v_j2();
     v_j3();
+    v_s0();
+    v_s1();
+    v_s1b();
+    v_s2();
+    v_s2b();
+    v_s3();
+    v_s4();
+    v_s4b();
+    v_s5();
+    v_s5b();
+    v_s6p();
     if (failures != 0) {
         printf("%d t6g checks failed\n", failures);
         return 1;
