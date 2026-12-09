@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Independent cross-model for k74: the $1365C text/class
+"""Cross-model for k74: the $1365C text/class
 transition engine plus the $18A1E text position packer.
 
 Written from the Ghidra disassembly and live Phosphor reads,
 reusing the validated T1b interpreter (tests/models/script_model.py)
-for the script runs. Big-endian 68000 semantics throughout.
+for the script runs: a second transcription by the same author
+that catches slips, not shared misreadings. Big-endian 68000
+semantics throughout.
 
 Usage: python3 text_model.py  (prints vectors as C checks)
 """

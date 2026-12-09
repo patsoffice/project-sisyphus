@@ -157,8 +157,8 @@ The block above is `br`-managed; keep repo rules outside it so
 Run every gate and watch it pass before staging or
 committing: `make` (cross build, warnings are errors),
 `make check` (host tests under UBSan+ASan), `make
-check-oracle`, `make lint-python`, `make analyze`, and
-`make check-phosphor MAME_ROMS=...` (needs a ROM dir
+check-oracle`, `make lint-python`, `make audit`, `make analyze`,
+and `make check-phosphor MAME_ROMS=...` (needs a ROM dir
 passed explicitly). A green run you did not watch
 yourself in this session is not evidence: re-run the
 suite after the last edit.
@@ -173,7 +173,9 @@ has to pass.
 `reference/marble-love` is a pinned submodule, reference only. Read
 its docs and parity vectors as the question, never the answer: verify
 every behavior in Ghidra and Phosphor first, write all C from that
-verification, and never port its TypeScript or paste from it. The
-same rule covers everything else that may land under `reference/`.
+verification, and never port its TypeScript, quote its comments, or
+paste from it. Reference outputs may prompt a ROM check; they never
+supply implementation. The same rule covers everything else that may
+land under `reference/`.
 Bump the pin with `git submodule update --remote` only when a vector
 changes under us, and say so in the commit.

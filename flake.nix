@@ -66,6 +66,9 @@
               # binaries (make check). The m68k target itself
               # is debugged through Phosphor, not here.
               pkgs.gdb
+              # Python lint and format gate (make lint-python)
+              # over the owned scripts and cross-models.
+              pkgs.ruff
               # Static analysis for `make lint-c`: cppcheck and
               # clang-tidy, both host-only (this nixpkgs clang has
               # no M68k LLVM backend, so clang-tidy cannot be

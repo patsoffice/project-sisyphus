@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Independent cross-model for t6g: the $29CCE worker.
+"""Cross-model for t6g: the $29CCE worker.
 
 Covers $2648C (slot publish), $1216A (absolute value),
 $13A98 (bounded RNG with fixed $4003A6 state), $1BC88
 (proximity slot swap), $1CD00 (plane projection), and
 the $29CCE dispatch arms. Written from the Ghidra
 disassembly (trust the disassembly over the decompile)
-plus live Phosphor reads of the ROM tables.
+plus live Phosphor reads of the ROM tables: a second
+transcription by the same author that catches slips, not
+shared misreadings.
 
 Usage: python3 t6g_model.py  (prints vectors as C checks)
 """

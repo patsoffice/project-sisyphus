@@ -207,10 +207,18 @@ analyze:
 # owned scripts. reference/ is a read-only submodule and
 # stays out. The models name every ROM immediate and stay
 # under the complexity caps, so the full set holds.
-# Needs ruff on PATH.
+# Needs ruff on PATH (the dev shell provides it).
 lint-python:
 	ruff format --check tests/models tools
 	ruff check --select F,EXE001,RUF059,SIM108,PLR1730,UP034,SIM115,UP031,UP032,PLR2004,PLR0912,PLR0913,PLR0915,PLR0917,SIM102,SIM103,SIM109,SIM113 tests/models tools
+
+# Provenance audit: tripwires for the reimplementation policy
+# stated in the README. Fails on pasted decompiler output in
+# shipped sources and models, on tracked binaries outside the
+# oracle allowlist, and on tracked files under reference/
+# beyond the submodule pointer. Needs python3 and git on PATH.
+audit:
+	python3 tools/audit.py
 
 # C static analysis: cppcheck plus clang-tidy over the game
 # sources and the host-side C tests (both already host-only,
@@ -248,4 +256,4 @@ $(BUILD):
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all check check-oracle check-phosphor test-image clean lint-python lint-c analyze
+.PHONY: all check check-oracle check-phosphor test-image clean lint-python lint-c analyze audit

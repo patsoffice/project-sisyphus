@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Independent cross-model for T1b: the $12896 slot script
+"""Cross-model for T1b: the $12896 slot script
 interpreter (opcodes $00-$12) plus the $13966 requester.
 
 Written from the Ghidra disassembly and live Phosphor reads,
-not from the C port. Big-endian 68000 semantics throughout:
+not from the C port: a second transcription by the same author
+that catches slips, not shared misreadings. Big-endian 68000
+semantics throughout:
 script words are signed-extended, byte operands are the LOW
 byte of the fetched word, and the script pointer advances
 past every fetched word.

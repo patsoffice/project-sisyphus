@@ -30,5 +30,4 @@ result-*
 # behavioral comparison must never be committed. See README.md.
 *.bin
 *.rom
-!test/**/*.bin
 !tests/oracle/*.bin

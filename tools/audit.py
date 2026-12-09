@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Provenance tripwires for the reimplementation policy.
+
+Fails on pasted decompiler output in shipped sources and models,
+on tracked binaries outside the oracle allowlist, and on tracked
+files under reference/ beyond the submodule pointer. Run it with
+`make audit`; the README policy section states the rules it guards.
+"""
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# Markers that only arrive via pasted Ghidra output. FUN_ addresses
+# stay allowed: header comments cite them as provenance pointers.
+DECOMPILER_MARKERS = ("uVar", "iVar", "DAT_000", "PTR_", "LAB_000")
+
+# A run of raw hex bytes this long in a shipped text file looks like
+# a ROM table excerpt rather than a hand-built value, so it trips.
+MIN_HEX_RUN = 8
+HEX_RUN = rf"0x[0-9A-Fa-f]{{2}}(?:, *0x[0-9A-Fa-f]{{2}}){{{MIN_HEX_RUN - 1},}}"
+
+TEXT_SCAN_GLOBS = ("src/*.c", "src/*.h", "tests/models/*.py")
+
+# The only binaries the tree may track, relative to the root.
+BINARY_ALLOWLIST = (
+    "tests/oracle/inputs_1c014.bin",
+    "tests/oracle/vectors_1c014.bin",
+)
+
+SUBMODULE_LINK = "reference/marble-love"
+
+
+def tracked(pattern):
+    """List tracked files matching a git pathspec, relative to root."""
+    done = subprocess.run(
+        ["git", "ls-files", pattern],
+        capture_output=True,
+        check=True,
+        cwd=ROOT,
+        text=True,
+    )
+    return done.stdout.split()
+
+
+def scan_text(errors):
+    """Flag decompiler markers and long hex runs in shipped text."""
+    for pattern in TEXT_SCAN_GLOBS:
+        for path in sorted(ROOT.glob(pattern)):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for lineno, line in enumerate(lines, start=1):
+                for marker in DECOMPILER_MARKERS:
+                    if marker in line:
+                        errors.append(f"{path}:{lineno}: pasted {marker}")
+                if re.search(HEX_RUN, line):
+                    errors.append(f"{path}:{lineno}: hex run")
+    return errors
+
+
+def scan_binaries(errors):
+    """Flag tracked binaries outside the oracle allowlist."""
+    for path in tracked("*.bin"):
+        if path not in BINARY_ALLOWLIST:
+            errors.append(f"{path}: unlisted binary")
+    return errors
+
+
+def scan_reference(errors):
+    """Flag tracked files under reference/ beyond the submodule link."""
+    for path in tracked("reference"):
+        if path != SUBMODULE_LINK:
+            errors.append(f"{path}: reference copy")
+    return errors
+
+
+def main():
+    """Run every tripwire and report."""
+    errors = []
+    scan_text(errors)
+    scan_binaries(errors)
+    scan_reference(errors)
+    for error in errors:
+        print(error)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

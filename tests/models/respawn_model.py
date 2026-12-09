@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Independent cross-model for ghw: the $25FC2 respawn chain.
+"""Cross-model for ghw: the $25FC2 respawn chain.
 
 Covers $25FC2, $25BAE, $25C74, $2591A, $262B2, $2637A,
 $25B40 (via the windrose shape), $1B9CC, $1CC62, $1CABA,
 $17CB8, and the $1BAB2 entry. Written from the Ghidra
 disassembly (which corrected the decompiler twice: the
 proximity metric is max + 3*(min>>3), and $1B9CC reads
-bytes $14/$58) plus live Phosphor table reads.
+bytes $14/$58) plus live Phosphor table reads. A second
+transcription by the same author: it catches slips, not shared
+misreadings.
 
 Usage: python3 respawn_model.py  (prints vectors as C checks)
 """

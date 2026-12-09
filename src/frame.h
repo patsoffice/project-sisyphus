@@ -1,4 +1,4 @@
-/* Sisyphus frame pacer: clean-room port of the wait-for-VBLANK helper.
+/* Sisyphus frame pacer: port of the wait-for-VBLANK helper.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *

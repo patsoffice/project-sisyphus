@@ -15,9 +15,13 @@ already ran once ad hoc (200 shared inputs, 197 valid,
 
 - The decompile text plus Phosphor behavior adjudicate every
   disagreement. A C-vs-TS mismatch is evidence, never a
-  verdict: the Python model is the second independent reading,
-  and the ROM (via Ghidra text or Phosphor execution) breaks
-  ties. TS bugs stay TS bugs; C bugs get a regression test.
+  verdict: the Python model is a second transcription of the
+  same disassembly, and the ROM (via Ghidra text or Phosphor
+  execution) breaks ties. TS bugs stay TS bugs; C bugs get a
+  regression test. Reference outputs may prompt a ROM check,
+  but reference code and comments are never read for
+  implementation guidance, and any C change prompted by a
+  mismatch cites its ROM evidence in the inventory note.
 - Trap-class inputs (ROM would trap) are out of domain. They
   are excluded from comparison by a checked-in skip list, and
   the C port preserves the trap rather than guarding it into
@@ -29,8 +33,9 @@ already ran once ad hoc (200 shared inputs, 197 valid,
 - The derivation flow runs one way. Ghidra disassembly is
   ground truth; the decompile is read against it and trusted
   only where the disassembly agrees. The Python model under
-  `tests/models/` is an independent second reading of the
-  disassembly plus live Phosphor reads, and it prints the
+  `tests/models/` is a second transcription of the
+  disassembly plus live Phosphor reads, written by the same
+  author, and it prints the
   vectors as C checks. The C port implements the same
   behavior, and the host unit tests pin it to the model
   vectors. The RHAI differentials close the loop by
@@ -40,15 +45,17 @@ already ran once ad hoc (200 shared inputs, 197 valid,
   any step means one transcription is wrong; the ROM, read
   through Ghidra text or Phosphor execution, breaks the
   tie. Nothing flows backward: expected values never move
-  from C to model or from C to script.
+  from C to model or from C to script. When legs disagree,
+  ROM execution outranks the oracle, which outranks
+  re-transcription.
 
 ## 2. Leg 1: host unit tests (no change)
 
 `make check` stays the first gate: C sources plus table
-vectors from the independent Python models in `tests/models/`. This
-leg pins the port against a line-by-line second reading of
-the decompile. It cannot catch a shared misreading, which is
-what the other two legs are for.
+vectors from the Python cross-models in `tests/models/`. This
+leg pins the port against a line-by-line second transcription
+of the disassembly. It catches transcription slips, not shared
+misreadings, which is what the other two legs are for.
 
 ## 3. Leg 2: differential oracle (Marble Love as golden file)
 
@@ -84,12 +91,15 @@ what the other two legs are for.
 outside the repo or in ignored dirs. Regeneration, only
 needed when inputs or the oracle change:
 
-1. `npm install` in `reference/marble-love` (deps land in
+1. Initialize the submodule (`git submodule update --init
+   reference/marble-love`); the steps below fail on an empty
+   checkout.
+2. `npm install` in `reference/marble-love` (deps land in
    its ignored `node_modules`; needs network).
-2. Stage a ROM copy at `/tmp/mlrun/ghidra_project/
+3. Stage a ROM copy at `/tmp/mlrun/ghidra_project/
    marble_program.bin` (the 1C014 runner hardcodes that
    relative path; do not copy it into `reference/`).
-3. Run the TS dump driver over the suite spec in 3.1 and
+4. Run the TS dump driver over the suite spec in 3.1 and
    write `vectors_1c014.bin`. The driver is a documented
    throwaway: replicate the four suites, feed each record
    to the oracle, dump the 73 bytes.
@@ -100,9 +110,9 @@ needed when inputs or the oracle change:
 2. Run the Python model on the exact bytes with full-ROM
    backing at true offsets.
 3. Majority of ROM behavior (Phosphor or decompile text)
-   wins. Concrete precedent: the pilot's case 0 showed
-   model == C but != TS; the decompile's `ps += 4` and the
-   TS author's own comments agreed triplets use
+   wins, and the fix cites that ROM evidence. Concrete
+   precedent: the pilot's case 0 showed model == C but !=
+   TS; the decompile's `ps += 4` showed triplets use
    non-overlapping pairs, so the C port and the model were
    fixed (overlapping `dd[j], dd[j+1]` became pairs) and
    the next sweep matched on 52 further cases.

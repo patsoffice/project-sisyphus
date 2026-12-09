@@ -1,31 +1,47 @@
 # Sisyphus
 
-A clean-room decompilation and recompilation of Atari's Marble Madness
-(1984) for its original Atari System 1 hardware.
+A decompilation-derived reimplementation of Atari's Marble Madness
+(1984) for its original Atari System 1 hardware, written from
+disassembly analysis and live emulator observation in our own code.
 
 The end goals are a relocatable, buildable source tree that produces a
 working Marble Madness cartridge, runnable on real System 1 boards, with
 support for adding new levels.
 
-## Clean-room policy
+## Reimplementation policy
 
 No copyrighted code or data lives in this repo. That means no ROM dumps,
-no byte-exact reproductions of Atari's binaries, and no pasted
-disassembly presented as source. Everything here is written from
-observed behavior (gameplay, hardware docs, our own analysis) in our own
-words and code. If you own an original board or MAME set, any dumps you
-use for private comparison stay on your machine and out of version
-control.
+no bulk reproductions of Atari's binaries, and no pasted disassembly or
+decompiler output presented as source. Everything here is our own code
+and prose, written from disassembly analysis, hardware docs, and live
+emulator observation. The same contributors read the disassembly and
+write the port, so the project claims no clean-room separation in the
+legal sense of that term.
+
+Short factual excerpts are findings, not reproductions: ROM addresses,
+isolated byte values quoted for identification, and behavior
+descriptions in our own words. Bulk table data, ROM text strings, and
+verbatim code or data sequences stay out. If you own an original board
+or MAME set, any dumps you use for private comparison stay on your
+machine and out of version control.
+
+The working theory is the standard one for such projects, stated as
+intent rather than legal advice: behavior, facts, and hardware
+interfaces are not protectable expression, and studying lawfully held
+copies to write an interoperating reimplementation is fair use. The
+`make audit` tripwire enforces the mechanical half: no pasted tool
+output, no unlisted binaries, no reference code.
 
 ## Relationship to marble-love
 
 [marble-love](https://github.com/magno73/marble-love) is an MIT-licensed
 TypeScript reimplementation of Marble Madness built from ROM
 disassembly, Ghidra analysis, and differential testing against MAME. We
-treat it as a behavioral reference: where its structure or findings help
-us write our own clean-room C/assembly, we borrow the ideas (never ROM
-bytes), with credit. MIT terms are compatible with this repo's GPLv2,
-and any adapted code keeps its attribution.
+treat it as a behavioral reference: its outputs check our work, while
+its code and comments are never ported, quoted, or pasted here. No
+reference code has been adapted into this tree; if that ever changes,
+the adapted code keeps its MIT attribution. MIT terms are compatible
+with this repo's GPLv2.
 
 ## Target hardware
 
@@ -52,7 +68,7 @@ to 68020 code, and 68020-only instructions trap on the 68010.
 The shell also provides [Ghidra](https://ghidra-sre.org) for the 68010
 disassembly and decompilation work. Anything you load into it (ROM dumps
 and the like) stays on your machine and out of version control; only the
-clean-room sources you write from its findings get committed.
+sources you write from its findings get committed.
 
 ## Emulation and testing
 
@@ -91,6 +107,7 @@ make                    # cross build, warnings are errors
 make check              # host unit tests, UBSan+ASan
 make check-oracle       # ROM differential oracle
 make lint-python        # ruff
+make audit              # provenance tripwires
 make analyze            # GCC static analyzer
 make check-phosphor MAME_ROMS=/path/to/roms
 
