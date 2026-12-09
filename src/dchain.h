@@ -1,0 +1,58 @@
+/* Sisyphus display-builder chain behind $1BAB2: the X/Y
+ * publish leaf, the slot-loop guard, the ground-proximity
+ * worker, the publish-request driver, the sight drivers,
+ * the spawner-sight worker, and the per-frame display
+ * worker.
+ *
+ * Table addresses ride in the structs as mem offsets,
+ * matching the sibling ports: tests use fixture offsets
+ * while the live game passes absolute addresses. Nothing
+ * in this chain touches the Slapstic window or playfield
+ * RAM: every read hits flat ROM tables or work RAM, and
+ * every write lands in work RAM.
+ *
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later.
+ */
+#ifndef SISYPHUS_DCHAIN_H
+#define SISYPHUS_DCHAIN_H
+
+#include <stdint.h>
+
+/* $1BB08 context: the two shared publish words and the
+ * $400680 quantize block (+0x10/+0x12 publish words,
+ * +0x16/+0x18 tile indices, +0x1E/+0x20 sub-tiles,
+ * +0x22 slope flag). */
+struct sis_1bb08 {
+    uint32_t g690;
+    uint32_t g692;
+    uint32_t disp;
+};
+
+/* $1BB08: publish the slot X/Y words to the shared cells,
+ * then quantize (no Z publish, no extent rebuild). */
+void sis_1bb08(uint8_t *mem, uint32_t slot,
+               const struct sis_1bb08 *t);
+
+/* $1BBAA context: the state word, the armed flag byte, the
+ * threshold byte table, the class-list long table, the
+ * slot count word, the compare byte, and the slot base
+ * (stride $E2). */
+struct sis_1bbaa {
+    uint32_t state;
+    uint32_t flag;
+    uint32_t thresh;
+    uint32_t classes;
+    uint32_t count;
+    uint32_t cmp;
+    uint32_t base;
+};
+
+/* $1BBAA: slot-loop guard leaf. When the flag is armed,
+ * the state threshold clears the compare byte, and a
+ * live mode-0 slot in the 2 < word < 7 window names a
+ * listed class, disarm the flag and mark every live slot
+ * at +0xCB. */
+void sis_1bbaa(uint8_t *mem, const struct sis_1bbaa *t);
+
+#endif

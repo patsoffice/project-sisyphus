@@ -1601,6 +1601,39 @@ chain, and the `$121B8` worker.
   indices; `+0x58` stays 0 on the mark-free stretch
   (marks pinned by the planted call).
 
+### cxh display chain (slices A+B, live-checked)
+
+New `src/dchain.c` ports the first two unported feeders
+from `docs/display-chain-tnb.md`: the X/Y publish leaf
+(`$1BB08`: slot `+0x0C`/`+0x10` into `$400690`/`$400692`,
+then `$1BB50` through the existing `sis_pubsplit`; no Z
+publish, no `$1CABA` rebuild) and the slot-loop guard
+(`$1BBAA`: armed flag, unsigned threshold gate, empty
+list exit, signed 2 < word < 7 window with a class scan
+to the `-1` terminator, then disarm plus a +0xCB sweep
+over every live slot). The ROM walks a wrapping byte
+counter against the count word, so counts past a byte
+wrap hang it the way the `$15BD0` count does; the port
+iterates the count and terminates instead. Nothing in
+this chain touches the Slapstic window or playfield RAM:
+every read hits flat ROM tables or work RAM, and every
+write lands in work RAM. Vectors come from the
+independent `tests/models/dchain_model.py`: three
+publish shapes and seven guard cases. The model input
+caught one fixture slip (the quantize cells sit at
+`disp+0x1E` and friends, not beside the publish words).
+The planted-call scripts tripped on the state indexing:
+state 4 reads the fifth long (`$24AA8`, list `14`), and
+every fixture byte was re-verified live before
+theorizing. `tests/phosphor` gains `diff_1bb08.rhai`
+(three publish shapes) and `diff_1bbaa.rhai` (fire over
+the live state-4 list, class miss, window-edge miss),
+both wired into `check-phosphor`. Live boot of the
+rebuilt image runs 600 frames with 0 faults and 467
+interrupts. Next are slices C through F (`$17934`,
+`$13068`/`$132E0`, `$150D0`/`$19E42`/`$19A40`,
+`$19BAA`).
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.

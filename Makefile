@@ -32,7 +32,8 @@ OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/extents.o $(BUILD)/interp.o $(BUILD)/slots.o \
        $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
        $(BUILD)/phys.o $(BUILD)/script.o $(BUILD)/text.o \
-       $(BUILD)/respawn.o $(BUILD)/t6g.o $(BUILD)/w121b8.o
+       $(BUILD)/respawn.o $(BUILD)/t6g.o $(BUILD)/w121b8.o \
+       $(BUILD)/dchain.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
@@ -75,7 +76,7 @@ $(BIN): $(ELF)
 TESTS = test_rand test_frame test_delay test_overlap test_extents \
 	test_interp test_slots test_olist test_display test_build \
 	test_tile test_phys test_sight test_orient test_setup \
-	test_script test_text test_respawn test_t6g
+	test_script test_text test_respawn test_t6g test_dchain
 
 check: $(addprefix run-,$(TESTS))
 
@@ -139,6 +140,9 @@ $(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c src/respawn.h src/scri
 $(BUILD)/test_t6g: tests/test_t6g.c src/t6g.c src/t6g.h src/w121b8.c src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_t6g.c src/t6g.c src/w121b8.c src/respawn.c src/script.c src/slots.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
 
+$(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/dchain.h src/slots.c src/slots.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_dchain.c src/dchain.c src/slots.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+
 # Differential oracle: replay pinned inputs through the C port
 # and diff against the Marble Love golden outputs, dropping
 # the trap-input records in the skip file. Needs the ROM blob
@@ -169,7 +173,8 @@ MAME_ROMS ?=
 PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_caba diff_scroll diff_t6g_leaves diff_cd00 diff_bc88 \
 	s2n_attract s2n_coined s2n_movement diff_15bd0 boot_ram \
-	diff_29cce diff_1881c diff_175c8 diff_25e7c diff_25df6 diff_121b8
+	diff_29cce diff_1881c diff_175c8 diff_25e7c diff_25df6 diff_121b8 \
+	diff_1bb08 diff_1bbaa
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 
