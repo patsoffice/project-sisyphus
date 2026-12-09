@@ -112,7 +112,7 @@ void sis_emit_sprite(const uint8_t *mem, uint32_t spr, int16_t dx,
 static uint32_t b_rec(const struct sis_btables *t, uint32_t tab,
                       unsigned idx)
 {
-    return rd_be32(t->mem + tab + (uint32_t)idx * 4u);
+    return rd_be32(t->mem + tab + (size_t)((uint32_t)idx * 4u));
 }
 
 static int16_t b_s16(const struct sis_btables *t, uint32_t rec,
@@ -139,12 +139,10 @@ static void triple_loop(struct sis_emit *e, int *status,
                                           0x20u) &
                                  SIS_MASK);
 
-        if (plain) {
+        if (plain || (raw & 0x4000u) != 0) {
             fe |= 0x8000u;
-        } else if ((raw & 0x4000u) == 0) {
-            fa |= pen;
         } else {
-            fe |= 0x8000u;
+            fa |= pen;
         }
         append(e, fa, fe,
                (uint16_t)(((raw >> 11) & 7u) | (raw & 0x8000u) |
@@ -452,7 +450,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     if ((int32_t)rd_be32(mem + rr + 0x46) ==
                         0x2227Au) {
                         uint16_t u = rd_be16(mem + 0x20F64u +
-                                             (uint32_t)s9 * 2u);
+                                             (size_t)((uint32_t)s9 * 2u));
 
                         if (u != 0xFFFFu) {
                             int yy = x14 + 0x20;
@@ -483,7 +481,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             case 9: {
                 int y;
 
-                rr = rd_be32(mem + t->f096 + (uint32_t)idx * 4u);
+                rr = rd_be32(mem + t->f096 + (size_t)((uint32_t)idx * 4u));
                 status = -16;
                 y = b_s16(t, rr, 0x22) + 0x10;
                 if (y > -0x10 && y < 0x100) {
@@ -499,7 +497,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             case 0x0E: {
                 int y;
 
-                rr = rd_be32(mem + t->f07a + (uint32_t)idx * 4u);
+                rr = rd_be32(mem + t->f07a + (size_t)((uint32_t)idx * 4u));
                 status = -48;
                 y = b_s16(t, rr, 0x2A) + 0x10;
                 if (y > -0x30 && y < 0x120) {
@@ -512,7 +510,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             case 0x0F: {
                 int y;
 
-                rr = rd_be32(mem + t->f0ba + (uint32_t)idx * 4u);
+                rr = rd_be32(mem + t->f0ba + (size_t)((uint32_t)idx * 4u));
                 status = -16;
                 y = b_s16(t, rr, 0x22) + 0x10;
                 if (y > -0x10 && y < 0x100) {

@@ -187,7 +187,7 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                     }
                 } else {
                     const uint16_t *src = q->rec + 2 +
-                        (unsigned)width * (unsigned)s8;
+                        (size_t)((unsigned)width * (unsigned)s8);
 
                     for (n = 0; n < rows; ++n) {
                         unsigned k;

@@ -5,6 +5,8 @@
  * gcc matches. The walker threads table state exactly like the
  * ROM: step rows of three shorts, word-granular scroll sums,
  * and byte-granular cache strides. */
+#include <stddef.h>
+
 #include "phys.h"
 #include "interp.h"
 
@@ -304,7 +306,7 @@ int16_t sis_height(const struct sis_sight *t, uint16_t x,
         }
         v = p_be16(mem + t->chain + (v & 0x7FEu));
     }
-    if ((p_be16(mem + t->h4176 + (unsigned)(parity + flag) * 2u) & v &
+    if ((p_be16(mem + t->h4176 + (size_t)((unsigned)(parity + flag) * 2u)) & v &
          0xF000u) != 0) {
         return (int16_t)(t->sums[x] + (int16_t)(v & 0xFF7Fu) - 0x40);
     }
@@ -457,13 +459,13 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                 if (kind < 2) {
                     const uint8_t *rows =
                         mem + sight_u32(mem + t->ea2a +
-                                        (uint32_t)r * 4u);
+                                        (size_t)((uint32_t)r * 4u));
                     int16_t tidx =
-                        p_s16(rows + (uint32_t)t->opt394 * 2u);
+                        p_s16(rows + (size_t)((uint32_t)t->opt394 * 2u));
 
                     if (tidx != 0) {
                         const uint8_t *p =
-                            rows + (uint16_t)tidx * 2u;
+                            rows + (size_t)((uint16_t)tidx * 2u);
 
                         for (;;) {
                             uint16_t u11 = sight_u16(p);
@@ -576,23 +578,23 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
 
                                     emit3(&cur,
                                           (uint16_t)(sight_u16(mem + t->ead2 +
-                                                                        d * 2u) +
+                                                                        (size_t)(d * 2u)) +
                                                      0x8000u),
                                           (uint16_t)((uint16_t)r << 3),
                                           (uint16_t)((int)se +
                                                      sight_u16(mem + t->eaf4 +
-                                                                         d * 2u)));
+                                                                         (size_t)(d * 2u))));
                                 } else {
                                     uint16_t d =
                                         (uint16_t)(se - le);
 
                                     emit3(&cur,
                                           sight_u16(mem + t->ead2 +
-                                                              d * 2u),
+                                                              (size_t)(d * 2u)),
                                           (uint16_t)((uint16_t)r << 3),
                                           (uint16_t)((int)le +
                                                      sight_u16(mem + t->eaf4 +
-                                                                         d * 2u)));
+                                                                         (size_t)(d * 2u))));
                                 }
                             }
                         }
@@ -835,8 +837,8 @@ descs:
                 }
         }
         for (j = 0; j < 4; j++) {
-            int16_t s8b = (int16_t)(dd[2 * j] >> 16);
-            int16_t s11b = (int16_t)(dd[2 * j] & 0xFFFFu);
+            int16_t s8b = (int16_t)(dd[(ptrdiff_t)(2 * j)] >> 16);
+            int16_t s11b = (int16_t)(dd[(ptrdiff_t)(2 * j)] & 0xFFFFu);
             int16_t s9 = (int16_t)((int16_t)(dd[2 * j + 1] >> 16) - s8b);
             int16_t s12 = (int16_t)((int16_t)(dd[2 * j + 1] & 0xFFFFu) - s11b);
             int16_t s5;

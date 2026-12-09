@@ -174,7 +174,7 @@ int main(void)
                  "\x00\x04\x00\x00", 4) == 0, "A s0 position");
     check(memcmp(mem_image + SLOT_BASE + 0xE2 + 0x0C,
                  "\x00\x0C\x00\x00", 4) == 0, "A s1 position");
-    check(memcmp(mem_image + SLOT_BASE + 2u * 0xE2 + 0x0C,
+    check(memcmp(mem_image + SLOT_BASE + (size_t)(2u * 0xE2) + 0x0C,
                  "\x00\x14\x00\x00", 4) == 0, "A s2 position");
     check_region("A s0 basis-triplets", SLOT_BASE,
                  "100010000000f000e000f00000002000"

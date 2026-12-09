@@ -215,7 +215,7 @@ static void check_bank(const char *label, const uint8_t *base,
     unsigned int i;
 
     for (i = 0; i < count; ++i) {
-        const uint8_t *p = base + i * stride;
+        const uint8_t *p = base + (size_t)(i * stride);
         unsigned int k;
 
         if (p[0x19] != (uint8_t)i) {
@@ -307,7 +307,7 @@ int main(void)
         memset(mem, 0, sizeof mem);
         memset(slot, 0, sizeof slot);
         for (i = 0; i < 6; i++)
-            memcpy(mem + 0x40 + i * 6, rec[i], 6);
+            memcpy(mem + 0x40 + (size_t)(i * 6), rec[i], 6);
         put32(slot, 0x72, 0x40);
         sis_nearest(slot, mem);
         check(get32(slot, 0x6E) == 0x4C, "nearest picks third");
@@ -491,7 +491,7 @@ int main(void)
         mem[0x404] = 12;
         mem[0x405] = 18;
         for (i = 0; i < 4; i++)
-            memcpy(mem + 0x200 + (0 + i * 6) * 1u, recs[i], 6);
+            memcpy(mem + 0x200 + (size_t)((0 + i * 6) * 1u), recs[i], 6);
         check(sis_waypick(slot, mem, 0x100) == 1, "waypick best");
     }
     {
@@ -531,7 +531,7 @@ int main(void)
         mem[0x404] = 12;
         mem[0x405] = 18;
         for (i = 0; i < 4; i++)
-            memcpy(mem + 0x200 + (0 + i * 6) * 1u, recs[i], 6);
+            memcpy(mem + 0x200 + (size_t)((0 + i * 6) * 1u), recs[i], 6);
         slot[0x1A] = 0x20;
         sis_modeset(slot, mem, 0x100);
         check(get32(slot, 0x6E) == 0x200, "modeset space");
@@ -709,7 +709,7 @@ int main(void)
         memset(slot, 0, sizeof slot);
         memset(&mv, 0, sizeof mv);
         for (i = 0; i < 4; i++)
-            memcpy(mem + 0x200 + i * 6, recs[i], 6);
+            memcpy(mem + 0x200 + (size_t)(i * 6), recs[i], 6);
         mem[0x200 + 24] = 0xFF;
         mem[0x400] = 9;
         mem[0x401] = 9;
@@ -825,7 +825,7 @@ int main(void)
         mem[0x100 + 0x1A] = 0;
         mem[0x100 + 0x1B] = 5;
         for (i = 0; i < 4; i++)
-            memcpy(mem + 0x200 + i * 6, recs[i], 6);
+            memcpy(mem + 0x200 + (size_t)(i * 6), recs[i], 6);
         put32(slot, 0x7A, 0);
         put32(slot, 0x72, 0x200);
         put32(slot, 0x6E, 0x400);

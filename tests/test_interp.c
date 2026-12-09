@@ -28,10 +28,10 @@ int main(void)
     unsigned int i;
 
     for (i = 0; i < 40; i++) {
-        ramp[2 * i] = (uint8_t)((100u * i) >> 8);
-        ramp[2 * i + 1] = (uint8_t)((100u * i) & 0xFFu);
-        flat[2 * i] = 0x13u;
-        flat[2 * i + 1] = 0x88u;
+        ramp[(size_t)(2 * i)] = (uint8_t)((100u * i) >> 8);
+        ramp[(size_t)(2 * i) + 1] = (uint8_t)((100u * i) & 0xFFu);
+        flat[(size_t)(2 * i)] = 0x13u;
+        flat[(size_t)(2 * i) + 1] = 0x88u;
     }
 
     /* Index (x >> 10) - 12: x=0x3200 -> row 0, low 0x200. */

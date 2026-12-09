@@ -545,7 +545,7 @@ void sis_killslot(uint8_t *slot, uint8_t *mem, const struct sis_kill *k)
         int i;
 
         for (i = 0; i < n; i++) {
-            uint8_t *s = mem + k->base + (uint32_t)i * 0xE2u;
+            uint8_t *s = mem + k->base + (size_t)((uint32_t)i * 0xE2u);
 
             if (s[0x18] != 2 && s[0x18] != 0)
                 sis_award(s, mem, k->accflag, k->t2, k->t3, 3);
@@ -1219,7 +1219,7 @@ void sis_seek(uint8_t *slot, const struct sis_foe *t)
     int16_t sdy;
 
     for (i = 0; i < n; i++) {
-        uint8_t *s = mem + t->base + (uint32_t)i * 0xE2u;
+        uint8_t *s = mem + t->base + (size_t)((uint32_t)i * 0xE2u);
         uint16_t ux;
         uint16_t uy;
         uint16_t ax;
@@ -1248,7 +1248,7 @@ void sis_seek(uint8_t *slot, const struct sis_foe *t)
         }
     }
     {
-        uint8_t *bs = mem + t->base + (uint32_t)bi * 0xE2u;
+        uint8_t *bs = mem + t->base + (size_t)((uint32_t)bi * 0xE2u);
 
         sdx = (int16_t)((int16_t)setup_u16(slot, 0x0C) -
                         (int16_t)setup_u16(bs, 0x0C));
