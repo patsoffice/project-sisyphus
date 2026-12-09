@@ -208,6 +208,10 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
         case 0x0D: {
             int32_t inner = rd_inner(r, 0x3E);
 
+            /* rd_inner spans the full int32 range, so -1 is
+             * reachable; cppcheck's unsigned rd_be32 model
+             * rules it out. */
+            // cppcheck-suppress knownConditionTrueFalse
             if (inner == -1) {
                 mn0 = 0;
                 mn1 = 0;

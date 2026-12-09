@@ -48,6 +48,10 @@ void sis_quantize(struct sis_pstate *st)
 
 void sis_walk(struct sis_pstate *st, const struct sis_wtables *t)
 {
+    /* False positive: sis_ground only calls here when rebuild is
+     * set, so the NULL-table call never reaches this line
+     * (2al verdict). */
+    // cppcheck-suppress ctunullpointer
     const uint8_t *mem = t->mem;
     int srow = (int)st->tx + (int)st->ty - 0x14;
     unsigned u7 = (unsigned)srow;
@@ -211,6 +215,10 @@ void sis_scroll(uint8_t *slot, int flag, struct sis_pstate *st,
         (st->x & 1) != 0) {
         int32_t v0 = slot_s32(slot, 0);
 
+        /* slot_s32 spans the full int32 range, so negatives
+         * reach here; cppcheck's unsigned p_be32 model
+         * rules them out. */
+        // cppcheck-suppress knownConditionTrueFalse
         if (v0 < 0) {
             v0 = -v0;
         }

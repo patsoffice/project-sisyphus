@@ -225,6 +225,9 @@ tail:
             s5 = 0x70;
         setup_put32(slot, 0x68, (uint32_t)s5 << 12);
     }
+    /* Intentional: two unrelated actions share the flag, not
+     * one duplicated condition (2al verdict). */
+    // cppcheck-suppress duplicateCondition
     if (flag)
         sis_modeset(slot, mem, t->eff6);
 }
@@ -253,6 +256,10 @@ void sis_mover(uint8_t *slot, const struct sis_mover *t)
 
     sis_match(slot, t);
     if (slot[0x36] == 0x02) {
+        /* Faithful-dead: the ROM re-tests here (TST at $1841a,
+         * skip-if-zero at $1841e, verified by disassembly),
+         * so the port keeps the redundant check. */
+        // cppcheck-suppress knownConditionTrueFalse
         if (slot[0x36] != 0) {
             int32_t v = (int32_t)setup_u32(slot, 0x08) - 0x6000;
             setup_put32(slot, 0x08, (uint32_t)v);

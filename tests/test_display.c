@@ -128,6 +128,9 @@ int main(void)
     e.ib = ib;
     e.count = &count;
     sis_emit_sprite(mem, SIS_EMIT_SKIP, 8, 16, 0x2800, &e);
+    /* count is writable through e.count inside the callee, so
+     * this check is live; cppcheck only sees this function. */
+    // cppcheck-suppress knownConditionTrueFalse
     if (count != 9) {
         printf("FAIL skip: count moved to %u\n", count);
         failures++;

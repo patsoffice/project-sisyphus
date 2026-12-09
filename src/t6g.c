@@ -1037,6 +1037,10 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             if (d1 != 1 || d2 != 1)
                 break;
             if (s10 >= 0x3F95) {
+                /* Faithful-dead: the independent t6g_model.py
+                 * d29_arm_22 reproduces this same dead nesting
+                 * from the ROM, so the port keeps it. */
+                // cppcheck-suppress oppositeInnerCondition
                 if (s10 == 0x3F74)
                     t6g_put32(mem, slot + 0x14u,
                               (uint32_t)((int64_t)t6g_u32(mem, slot +
