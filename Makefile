@@ -236,15 +236,19 @@ audit:
 # bugprone-easily-swappable-parameters, performance-no-int-to-ptr,
 # and clang-analyzer-core.FixedAddressDereference are excluded:
 # they fire on this project's normal positional-parameter and
-# fixed-address MMIO style, not on real bugs. Deliberately
-# non-failing (a backlog to work from, not a gate): cppcheck does
-# not fail on findings by default, and the leading `-` keeps
-# clang-tidy from failing the build either. Needs cppcheck and
-# clang-tidy on PATH.
+# fixed-address MMIO style, not on real bugs. The clang-tidy leg
+# gates: the backlog it found (8qc, qqk, kxv, m2j) is fixed or
+# NOLINT'd with a cited reason, so --warnings-as-errors=* turns any
+# new finding into a build failure, catching regressions before
+# they land. cppcheck stays a non-failing backlog (leading `-`,
+# and cppcheck does not fail on findings by default) until its own
+# findings are triaged per 2al. Needs cppcheck and clang-tidy on
+# PATH.
 lint-c:
 	-cppcheck --enable=warning,style,performance,portability \
 		--std=c99 -Isrc -q src/*.c tests/*.c tests/oracle/*.c
-	-clang-tidy --checks="-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,\
+	clang-tidy --warnings-as-errors="*" \
+		--checks="-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,\
 -bugprone-easily-swappable-parameters,-performance-no-int-to-ptr,\
 -clang-analyzer-core.FixedAddressDereference" \
 		src/*.c tests/*.c tests/oracle/*.c -- -std=c99 -Isrc
