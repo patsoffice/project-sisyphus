@@ -433,7 +433,7 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
             const uint8_t *mrow =
                 mem + t->lvl + t->var45c + 0x2Au +
                 (uint16_t)(u13 << 2);
-            int16_t s19 = (int16_t)(t->scroll - t->lvlscroll);
+            int16_t s19;
 
             r = (int16_t)u13;
             for (;;) {
@@ -441,13 +441,11 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                 uint32_t mlong;
 
                 if ((int16_t)(u13 + (uint16_t)count) <= (int16_t)r) {
-                    if (kind < 2) {
-                        if (l1e == (uint16_t)((1u << count) - 1u)) {
-                            slot[0x1C] = 0;
-                        } else if (kind == 0 && count == 5 &&
-                                   (l1e & 0x0Eu) == 0x0Eu) {
-                            slot[0x1C] = 0;
-                        }
+                    if (kind < 2 &&
+                        (l1e == (uint16_t)((1u << count) - 1u) ||
+                         (kind == 0 && count == 5 &&
+                          (l1e & 0x0Eu) == 0x0Eu))) {
+                        slot[0x1C] = 0;
                     }
                     return;
                 }

@@ -221,9 +221,7 @@ tail:
             s5 = 0xC0;
         else if (slot[0x1A] == 0x22)
             s5 = 0x80;
-        else if (slot[0x1A] == 0x20)
-            s5 = 0x70;
-        else if (slot[0x1A] == 0x23)
+        else if (slot[0x1A] == 0x20 || slot[0x1A] == 0x23)
             s5 = 0x70;
         setup_put32(slot, 0x68, (uint32_t)s5 << 12);
     }

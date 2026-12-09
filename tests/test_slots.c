@@ -1519,6 +1519,10 @@ int main(void)
         /* Hole trigger captures the marble in the box. */
         static uint8_t mem[0x700];
         static uint8_t slot[0x100];
+        /* Field order follows the ROM offsets each column reads, not
+         * packed layout; this struct is local test data, never
+         * memcpy'd or put on a hot path, so the extra padding costs
+         * nothing. NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) */
         static const struct {
             const char *tag;
             uint8_t lvl;
@@ -2064,6 +2068,10 @@ int main(void)
          * wanders, mode 1 chases, and mode 2 writes the
          * subtype sequence directly. */
         static uint8_t mem[0x1000];
+        /* Field order follows the prose comment above, not packed
+         * layout; this struct is local test data, never memcpy'd or
+         * put on a hot path, so the extra padding costs nothing.
+         * NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) */
         static const struct {
             const char *tag;
             int mode;

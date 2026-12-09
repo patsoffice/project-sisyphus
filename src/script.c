@@ -300,9 +300,7 @@ void sis_script(uint8_t *mem, uint32_t slot,
                         if (mem[r + 0x18] != 1)
                             continue;
                         o = mem[r + 0x1B];
-                        if (o == me)
-                            alive = 0;
-                        else if (o == me + 1 && o >= 0x1E)
+                        if (o == me || (o == me + 1 && o >= 0x1E))
                             alive = 0;
                     }
                     if (alive) {
@@ -321,6 +319,8 @@ void sis_script(uint8_t *mem, uint32_t slot,
                     }
                 }
                 cont = 1;
+                break;
+            default:
                 break;
             }
         }
