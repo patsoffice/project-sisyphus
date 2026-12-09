@@ -163,6 +163,7 @@ Ghidra lists are ported to C, with a host-test harness of
 about 1,475 checks under `make check`.
 
 | Area | State | Next |
+|---|---|---|
 | Boot and cartridge | Done | Keep green |
 | Slot update path | Mostly ported | 29CCE dispatcher, 121B8 |
 | Display pipeline | Started | Builder chain, list builder |
