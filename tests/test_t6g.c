@@ -1061,7 +1061,7 @@ static void v_f5b(void)
 static void v_f6(void)
 {
     struct sis_29cce d;
-    struct sis_t6g *t;
+    const struct sis_t6g *t;
 
     fresh();
     base_29cce(&d);

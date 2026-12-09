@@ -158,7 +158,7 @@ static void check_region(const char *label, uint32_t base,
                          const char *want_hex, size_t n)
 {
     static uint8_t want[0x48];
-    uint8_t *slot = mem_image + base;
+    const uint8_t *slot = mem_image + base;
 
     unpack(want, want_hex, n);
     check(memcmp(slot + 0x74, want, n) == 0, label);

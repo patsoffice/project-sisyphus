@@ -1751,7 +1751,7 @@ int main(void)
         unsigned int i;
 
         for (i = 0; i < 6; i++) {
-            uint8_t *slot = mem + 0x400;
+            const uint8_t *slot = mem + 0x400;
             int16_t px = (i == 1) ? 200 : 105;
             int16_t py = (i == 1) ? 200 : 203;
             int got;
