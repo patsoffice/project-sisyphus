@@ -17,6 +17,7 @@
 #include <stdint.h>
 
 #include "respawn.h"
+#include "script.h"
 
 /* $29CCE context: the full respawn table set plus the
  * publish longs, the $24AC6 pointer table, the $24AD6
@@ -52,6 +53,84 @@ uint16_t sis_randb(uint16_t *state, uint16_t n);
  * the retarget, sound, and killspawn tails. */
 int sis_bc88(uint8_t *mem, uint32_t slot,
              const struct sis_t6g *t);
+
+/* $29CCE context: the t6g leaf context plus the record
+ * table, the $400666/$400668 flag cells, the $1EFF6
+ * pointer table, the two planted script longs, the
+ * $4003A6 RNG state cell, and the $12896 tables. The
+ * record count rides along so tests can use short
+ * tables while the live game passes 0x19. */
+struct sis_29cce {
+    struct sis_t6g t;
+    struct sis_script script;
+    uint32_t rec;
+    uint32_t nrec;
+    uint32_t f666;
+    uint32_t f668;
+    uint32_t eff6;
+    uint32_t scr0a;
+    uint32_t scr0c;
+    uint32_t randst;
+};
+
+/* $29CCE: the marble proximity worker dispatcher. Walks
+ * nrec records at rec (stride 0x56, skipping cleared
+ * +0x18 cells) and runs the type switch at +0x1F,
+ * breaking to the sound tail and flag fold when the
+ * slot +0x58 byte leaves the continue set. */
+void sis_29cce(uint8_t *mem, uint32_t slot,
+               const struct sis_29cce *d);
+
+/* $121B8 context: the t6g leaf context plus the record
+ * tables, switch cells, and table longs the marble
+ * leaves read. Counts ride along so tests can use short
+ * tables while the live game passes the ROM counts. */
+struct sis_121b8 {
+    struct sis_t6g t;
+    uint32_t randst;
+    uint32_t en760;
+    uint32_t g697;
+    uint32_t g699;
+    uint32_t tab1881;
+    uint32_t n1881;
+    uint32_t tab175c;
+    uint32_t n175c;
+    uint32_t eef8;
+    uint32_t g6a4;
+    uint32_t g6a6;
+};
+
+/* $1881C: marble gate leaf over the $401650 records.
+ * Returns the matched flag: on a full match it plants
+ * the response velocities and sound $45, otherwise it
+ * folds the velocities when the height word is close. */
+int sis_1881c(uint8_t *mem, uint32_t slot,
+              const struct sis_121b8 *d);
+
+/* $25E7C: velocity fold over the slot pair through the
+ * $1EEF8 curve table. Mode 2/3/4 pick the response
+ * blend, anything else takes the plain difference. */
+void sis_25e7c(uint8_t *mem, uint32_t slot, int mode,
+               const struct sis_121b8 *d);
+
+/* $25DF6: slope push over the $4006A4/$4006A6
+ * words. Quadruples a word past 11, then adds the words
+ * scaled by $800 to the slot pair, or subtracts them
+ * when the $400394 word is not 4. */
+void sis_25df6(uint8_t *mem, uint32_t slot,
+               const struct sis_121b8 *d);
+
+/* $175C8: ghost-home leaf over the $401482 records.
+ * Returns 1 when a live record overlaps the marble
+ * window, planting the sub-9 respawn and sound $5E.
+ * NOTE ($175C8 return): on the no-hit path the ROM
+ * falls out with the D2 scratch byte still set, so it
+ * returns the last live record's window low byte (or
+ * the entry scratch when no record is live, which the
+ * port reports as 0). The RHAI differential pins the
+ * live behavior. */
+int sis_175c8(uint8_t *mem, uint32_t slot,
+              const struct sis_121b8 *d);
 
 /* $1CD00: plane projection over the entry table.
  * Returns 0 or 1. The killspawn/spawn-4 sub-branch
