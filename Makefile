@@ -193,6 +193,7 @@ check-phosphor:
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_175c8.rhai --machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_25e7c.rhai --machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_25df6.rhai --machine marblemadness $(MAME_ROMS)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_121b8.rhai --machine marblemadness $(MAME_ROMS)
 
 # GCC static analyzer over the game sources with the
 # cross compiler: path-sensitive null, uninitialized,

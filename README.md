@@ -158,14 +158,14 @@ contains `use flake`).
 ## Status
 
 Roughly one-third of the way to a working game. The tree
-boots in Phosphor, and about 60 of the 344 ROM routines
+boots in Phosphor, and about 61 of the 344 ROM routines
 Ghidra lists are ported to C, with a host-test harness of
-about 1,475 checks under `make check`.
+about 1,627 checks under `make check`.
 
 | Area | State | Next |
 |---|---|---|
 | Boot and cartridge | Done | Keep green |
-| Slot update path | Mostly ported | 29CCE dispatcher, 121B8 |
+| Slot update path | Mostly ported | Gameplay integration |
 | Display pipeline | Started | Builder chain, list builder |
 | Sound | Triggers ported | Real driver delivery |
 | Validation | Done | Keep green |

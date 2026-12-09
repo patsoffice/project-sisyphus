@@ -1582,6 +1582,24 @@ chain, and the `$121B8` worker.
 - `$25DF6`: slope push; cells past 11 quadruple (word
   shift), level word 4 adds `cell*$800` else subtracts; C
   `sis_25df6`, RHAI `diff_25df6.rhai`.
+- `$121B8`: per-frame marble worker shell over the
+  `$29CCE` dispatcher and the `$1881C`/`$25E7C`/`$25DF6`/
+  `$175C8`/`$1B9CC` leaves. Scope is the shell and its
+  dispatch; leaf behavior stays covered by the leaf
+  tests. C `sis_121b8` in `src/w121b8.c` (split out of
+  `t6g.o`: the shell outgrew chunk E, so it lands in
+  `.text_c` through the catch-all), RHAI
+  `diff_121b8.rhai` (skip/kill/mark/destroy/land). Model
+  `tests/models/shell121b8_model.py` with eleven vectors.
+  Tile mapping note: the live `$1BAB2` overwrites the
+  `$400696`/`$400698` shell init with tile indices, while
+  the host fixtures keep the split cells the C port
+  reads; every vector that reads the tile words parks
+  negative-high x/y so both read `$FFFF`. Live boot:
+  1800-frame attract run, no faults; player-0 positions
+  integrate while live and `$400696` tracks tile
+  indices; `+0x58` stays 0 on the mark-free stretch
+  (marks pinned by the planted call).
 
 ## Next
 

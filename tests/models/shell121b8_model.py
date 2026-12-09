@@ -11,7 +11,13 @@ instead of re-deriving them.
 
 Large callees run only on their disassembly-verified
 fixture arms, and anything outside those arms raises
-instead of guessing:
+instead of guessing. NOTE (tile mapping): the live
+publish overwrites the $400696/$400698 shell init with
+tile indices, while these fixtures keep the split cells
+the C port reads. Every vector that reads the tile words
+parks negative-high x/y, so both read $FFFF and all
+three agree; the drop vectors read them only through the
+mirrored display block:
 
 - $1C676 (supflags): the extent block, the sub-tile
   cells, and the $400694 word read zero, so every
