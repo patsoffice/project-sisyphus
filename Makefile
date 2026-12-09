@@ -183,6 +183,11 @@ check-phosphor:
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_t6g_leaves.rhai --machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_cd00.rhai --machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_bc88.rhai --machine marblemadness $(MAME_ROMS)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/s2n_attract.rhai --machine marblemadness $(MAME_ROMS)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/s2n_coined.rhai --machine marblemadness $(MAME_ROMS)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/s2n_movement.rhai --machine marblemadness $(MAME_ROMS)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/diff_15bd0.rhai --machine marblemadness $(MAME_ROMS)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/boot_ram.rhai --machine marblemadness $(MAME_ROMS)
 
 # GCC static analyzer over the game sources with the
 # cross compiler: path-sensitive null, uninitialized,

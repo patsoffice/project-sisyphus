@@ -1532,6 +1532,31 @@ What remains is the `$29CCE` dispatcher itself with
 its arms, the spawn-4 sub-branch, the display-builder
 chain, and the `$121B8` worker.
 
+## Lane 2 notes (surveys, all verified live in Phosphor)
+
+- `$1344C` `$19` path: disassembly confirms absolute
+  addressing (`movea.l $2BE14` at `$1353E`; tile table +4,
+  extra table +$2A, pen base +$2BE18), exactly as
+  decompiled; the tile.c port stands. Remaining GUI work is
+  field drawing only (`$1D360` rows, `$1D8A8` records).
+- Function count: `$1000C`/`$10012`/`$10018` verified
+  `JMP $1018E`, and `$1018E` is a bare `RTE`. The
+  344-vs-348 delta is the three thunks plus this target;
+  the CPU32-vs-default recount caveat stands.
+- `LAB_0001000c+4` sits at thunk+4 (jump-target operand
+  bytes), safe to delete in the GUI pass.
+- POS_X writers: all 455 attract writes to `$400690` come
+  from `$1BACA` (inside `$1BAB2`); `$1BB08` never fires in
+  attract, so its live coverage waits on gameplay or a
+  planted call.
+- Survey docs: `docs/display-chain-tnb.md` (the `$1BAB2`
+  chain enumerated against disassembly with six port
+  slices), `docs/marble-tap-map-36r.md` (every reference
+  oracle tap mapped to a covering test or a gap),
+  `docs/hw-seam-audits.md` (checksum, Slapstic window, and
+  watchdog audits over ported modules), and
+  `docs/s2n-baseline.md` (the s2n parity pins).
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
