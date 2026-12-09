@@ -347,3 +347,44 @@ if m.read(0, 0x400018 + 0x70) != 0 || m.read(0, 0x400018 + 0x68) != 0 ||
     throw "f5c: grant status wrong";
 }
 print("kill award ok");
+
+// F6: kill gate takes the player spawn-4 plant. Same
+// fixture as f4b on the live player-0 record at
+// $400018: the dots are 0, the delta clears the
+// $100000 bar, and the player slot plants $64 plus the
+// sub-4 setup instead of the killslot clear. Only the
+// dispatch is asserted: the setup internals stay
+// host-tested in the C suite.
+poke32(m, 0x400018, 5);
+poke32(m, 0x400018 + 4, 6);
+poke32(m, 0x400018 + 8, 7);
+poke32(m, 0x400018 + 0x14, 0x00300000);
+poke32(m, 0x400018 + 0x2A, 0);
+m.poke(0, 0x400018 + 0x36, 2);
+m.poke(0, 0x400018 + 0x19, 0);
+m.poke(0, 0x400018 + 0x18, 1);
+m.poke(0, 0x400018 + 0x1A, 0);
+m.poke(0, 0x400018 + 0x57, 0);
+m.poke(0, 0x400018 + 0x1D, 0);
+poke32(m, RECL + 0x0C, 0);
+poke32(m, RECL + 0x10, 0);
+poke32(m, RECL + 0x14, 0);
+poke16(m, 0x400690, 8);
+poke16(m, 0x400692, 8);
+poke16(m, 0x400694, 0);
+poke32(m, 0x400684, 0x00080000);
+poke32(m, 0x400688, 0x00080000);
+poke32(m, 0x40068C, 0x00000000);
+poke16(m, 0x400394, 5);
+m.poke(0, 0x4003B8, 0);
+m.poke(0, 0x4003BA, 0);
+if call_cd00(m, 0x400018, RECL, 0) != 1 {
+    throw "f6: want D0 1";
+}
+if m.read(0, 0x400018 + 0x57) != 0x64 {
+    throw "f6: want +0x57 64";
+}
+if m.read(0, 0x400018 + 0x1A) != 4 {
+    throw "f6: want +0x1A 4";
+}
+print("player spawn ok");

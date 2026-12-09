@@ -1557,6 +1557,32 @@ chain, and the `$121B8` worker.
   watchdog audits over ported modules), and
   `docs/s2n-baseline.md` (the s2n parity pins).
 
+## Lane 1 notes (ports, all verified live in Phosphor)
+
+- `$29CCE`: marble proximity worker dispatcher, 0x19
+  records at `$400A9C` stride `$56`, `+0x1F` 40-arm switch;
+  C `sis_29cce`, RHAI `diff_29cce.rhai`
+  (project/player/break).
+- `$1CD00`: plane projection with killspawn/spawn-4
+  sub-branch; C `sis_cd00` plus f6 player-spawn case in
+  the wired `diff_cd00.rhai`.
+- `$1881C`: marble gate leaf over `$401650`, match plants
+  response plus sound `$45`, near-miss folds; C
+  `sis_1881c`, RHAI `diff_1881c.rhai` (miss/fold/plant).
+- `$175C8`: ghost-home leaf over `$401482`; no-hit path
+  returns scratch low byte (all-dead returns entry byte,
+  live-miss returns window byte, port reports 0 when none
+  live); C `sis_175c8`, RHAI `diff_175c8.rhai` with
+  D2-marker leak pins.
+- `$25E7C`: velocity fold through `$1EEF8` (live words
+  pinned, index 17 is an unread 1); `mulu.w` keeps the
+  full blend product; divu overflow keeps the dividend low
+  word; mode byte from slot `+0x58` (2/4/3/else, -1
+  skips); C `sis_25e7c`, RHAI `diff_25e7c.rhai`.
+- `$25DF6`: slope push; cells past 11 quadruple (word
+  shift), level word 4 adds `cell*$800` else subtracts; C
+  `sis_25df6`, RHAI `diff_25df6.rhai`.
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
