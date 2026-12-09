@@ -1096,7 +1096,7 @@ static uint16_t foe_rand(uint8_t *mem, uint32_t rng, uint16_t n)
 
 void sis_retry12(uint8_t *slot, const struct sis_foe *t)
 {
-    uint8_t *mem = t->mem;
+    const uint8_t *mem = t->mem;
     uint32_t u1 = setup_u32(slot, 0x0C);
     uint32_t u2 = setup_u32(slot, 0x10);
     int c;
@@ -1135,7 +1135,7 @@ void sis_retry12(uint8_t *slot, const struct sis_foe *t)
 
 void sis_retry9(uint8_t *slot, const struct sis_foe *t)
 {
-    uint8_t *mem = t->mem;
+    const uint8_t *mem = t->mem;
     uint32_t u1 = setup_u32(slot, 0x0C);
     uint32_t u2 = setup_u32(slot, 0x10);
     int c6;
@@ -1210,7 +1210,7 @@ void sis_seek(uint8_t *slot, const struct sis_foe *t)
     int16_t sdy;
 
     for (i = 0; i < n; i++) {
-        uint8_t *s = mem + t->base + (size_t)((uint32_t)i * 0xE2u);
+        const uint8_t *s = mem + t->base + (size_t)((uint32_t)i * 0xE2u);
         uint16_t ux;
         uint16_t uy;
         uint16_t ax;
@@ -1239,7 +1239,7 @@ void sis_seek(uint8_t *slot, const struct sis_foe *t)
         }
     }
     {
-        uint8_t *bs = mem + t->base + (size_t)((uint32_t)bi * 0xE2u);
+        const uint8_t *bs = mem + t->base + (size_t)((uint32_t)bi * 0xE2u);
 
         sdx = (int16_t)((int16_t)setup_u16(slot, 0x0C) -
                         (int16_t)setup_u16(bs, 0x0C));
