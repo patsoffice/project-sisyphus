@@ -19,6 +19,8 @@
 
 #include <stdint.h>
 
+#include "respawn.h"
+
 /* $1BB08 context: the two shared publish words and the
  * $400680 quantize block (+0x10/+0x12 publish words,
  * +0x16/+0x18 tile indices, +0x1E/+0x20 sub-tiles,
@@ -54,5 +56,28 @@ struct sis_1bbaa {
  * listed class, disarm the flag and mark every live slot
  * at +0xCB. */
 void sis_1bbaa(uint8_t *mem, const struct sis_1bbaa *t);
+
+/* $17934 context: the respawn tables for the extent
+ * rebuild, the ground fold, and the proximity scan,
+ * plus the quantize block, the record pointer table,
+ * the two class-list tables, the clamp words, and the
+ * entry table. */
+struct sis_17934 {
+    struct sis_respawn rsp;
+    uint32_t disp;
+    uint32_t eff6;
+    uint32_t d62;
+    uint32_t d92;
+    uint32_t lo;
+    uint32_t hi;
+    uint32_t e1a;
+};
+
+/* $17934: publish-ground-proximity worker. Publish the
+ * entry point, quantize, fold the rebuilt ground, and
+ * keep the closest window hit in the display globals,
+ * with the anchor fallback when nothing plants. */
+void sis_17934(uint8_t *mem, uint32_t slot,
+               const struct sis_17934 *t);
 
 #endif

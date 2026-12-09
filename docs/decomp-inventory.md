@@ -1630,9 +1630,34 @@ theorizing. `tests/phosphor` gains `diff_1bb08.rhai`
 the live state-4 list, class miss, window-edge miss),
 both wired into `check-phosphor`. Live boot of the
 rebuilt image runs 600 frames with 0 faults and 467
-interrupts. Next are slices C through F (`$17934`,
-`$13068`/`$132E0`, `$150D0`/`$19E42`/`$19A40`,
-`$19BAA`).
+interrupts.
+
+### cxh display chain (slice C, live-checked)
+
+`src/dchain.c` gains the ground-proximity worker
+(`$17934`: record select off `$1EFF6`, clamp, three
+state windows, class-list scan, then loop-1 plant and
+loop-2 anchor plus plant with the zero fallback). The
+quantize, the extent fold over the zeroed block, and
+the proximity miss are fixture properties covered by
+the respawn suite; the port pins the record select,
+the clamp, every window arm, and the plant decisions.
+Vectors come from the extended
+`tests/models/dchain_model.py` (six workers: loop-1
+double plant, anchor plus fallback, loop-2 table plant,
+and the state-1, state-0, and state-2 arms).
+`tests/phosphor/diff_17934.rhai` plants the same shapes
+over the live tables with expectations from a
+fresh-machine harness running the C port, which the ROM
+run confirms. Debugging that differential caught a
+real planted-call hazard: the nested `$1CABA`
+register save reaches about `$80` below the call SP,
+so the usual `$400190` stack lands inside the live
+player slot and clobbers the record class mid-walk;
+the script plants its stack at `$401280` instead, and
+later differentials with deep frames follow it. Next
+are slices D through F (`$13068`/`$132E0`,
+`$150D0`/`$19E42`/`$19A40`, `$19BAA`).
 
 ## Next
 
