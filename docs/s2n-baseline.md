@@ -42,20 +42,21 @@ trap word (no exceptions).
 | sound log (post-start window) | 596 writes, hash 857050229 |
 | exceptions | 0 |
 
-## Scripted movement (`s2n_movement.rhai`, coin, start, +X/-Y drive over frames 900-1020, release to 1477)
+## Scripted movement (`s2n_movement.rhai`, coin at 700, start at 823, oracle-pattern drive over frames 1200-1380, release to 1699)
 
 | Check | Value |
 |---|---|
-| frames | 1477 |
+| frames | 1699 |
 | `$400014` / `$400016` | 0 / 0 (pair agrees) |
-| `$4003F0` | 57 |
+| `$4003F0` | 100 |
 | cursor | `$400050`, 4 live triplets |
 | parity `$400988` | 0 |
 | player 0 status | 1 |
-| marble x | 141 (one pixel off spawn) |
-| marble velocity long | 44891 |
-| trackball mirror `$4000D4` | 0 (game never polls in this state) |
-| sound log (release window) | 479 writes, hash 49441095 |
+| marble position longs | x 5505024, y 11796480 (driven far from the 9175040 spawn) |
+| marble velocity longs | x 0, y 0 (at rest in live play) |
+| state `$400390` / sub-state `$400391` | 0 / 0 (live level-1 play) |
+| trackball mirror `$4000D4` | 0 (quiet on the 1-player path; the game samples hardware into slot deltas every frame instead) |
+| sound log (release window) | 339 writes, hash 418341693 |
 | exceptions | 0 |
 
 ## Notes
@@ -65,7 +66,9 @@ trap word (no exceptions).
   Each script boots its own machine instead.
 - The attract sound log at 600 frames is 380 writes with hash
   678103577; the 1800-frame pin above supersedes it.
-- Gameplay entry stays an open question: the coin plus start arc
-  parks the marble at spawn and rejoins attract, and scripted
-  trackball input never reaches the marble. The movement pins
-  record that behavior; they do not bless it.
+- Gameplay entry is resolved: coin plus start (both past the
+  ~320-frame self-test) opens the state-5 setup arc, which lands
+  in state 0 with a live mode-1 marble at spawn. State 0 IS
+  level-1 play: the vblank sampler reads trackball hardware
+  every frame into slot deltas and the live drive branch turns
+  them into velocity. The movement pins record driven play.
