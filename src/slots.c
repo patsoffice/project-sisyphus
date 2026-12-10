@@ -350,6 +350,28 @@ void sis_recclr(struct sis_recclr *t)
     }
 }
 
+/* Pointer matcher: report whether a live drive record
+ * holds the caller pointer. Lands in .text.setup with
+ * the other setup leaves. */
+__attribute__((section(".text.setup")))
+int32_t sis_ptrmatch(const struct sis_ptrmatch *t)
+{
+    const uint8_t *mem = t->mem;
+    uint32_t want = setup_u32(mem, t->rec_addr + 2u);
+    uint32_t base = t->tab_addr;
+    unsigned int i;
+
+    for (i = 0; i < 25u; i++) {
+        uint32_t s = base + i * 0x56u;
+
+        if (mem[s + 0x18u] == 1 &&
+            (setup_u32(mem, s + 0x3Au) == want ||
+             (want == 0 && mem[s + 0x1Fu] == 0x0Cu)))
+            return 1;
+    }
+    return 0;
+}
+
 /* Space-scan terminator: byte counter against the signed
  * long limit, stopping at the first space, then NUL it
  * when it still fits. Lands in .text.setup with the other

@@ -250,6 +250,19 @@ struct sis_recclr {
 
 void sis_recclr(struct sis_recclr *t);
 
+/* Pointer matcher (FUN_00012DAE): scan the 25 stride-$56
+ * drive records for a live record holding the caller
+ * pointer, or a null caller pointer with +0x1F holding
+ * $0C. Reports 1 on a hit, 0 on a miss. All addresses
+ * are mem offsets. */
+struct sis_ptrmatch {
+    const uint8_t *mem;
+    uint32_t rec_addr;
+    uint32_t tab_addr;
+};
+
+int32_t sis_ptrmatch(const struct sis_ptrmatch *t);
+
 /* Space-scan terminator (FUN_00028F28): scan up to n
  * bytes for the first space and replace it with NUL,
  * leaving the string alone when none fits. The counter

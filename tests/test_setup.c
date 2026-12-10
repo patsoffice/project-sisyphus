@@ -207,6 +207,7 @@ static void run_setup(void)
 #define H_F75C 0x23C5u
 #define H_BASE 0x1A40u
 #define H_N 25u
+#define H_STRIDE 0x56u
 #define H_COPY_DST 0x22A0u
 #define H_COPY_SRC 0x2330u
 
@@ -292,6 +293,12 @@ static int32_t run_scan(void)
 #define N_Q 0x3300u
 #define N_T1 0x3310u
 #define N_ENTRY 0x3320u
+
+/* $12DAE fixture map, mirroring tests/models/setup_model.py:
+ * caller record plus the shared drive table (same ROM
+ * table as the H fixtures, re-poked per case). */
+#define O_REC 0x9F4u
+#define O_WANT 0x1D000u
 
 /* $12D46 fixture: the pointer value planted through sub 0. */
 #define G_PTR 0x1D854u
@@ -448,6 +455,35 @@ static void run_recclr(void)
     t.q_addr = N_Q;
     t.t1_addr = N_T1;
     sis_recclr(&t);
+}
+
+static void base_ptr(uint32_t want)
+{
+    unsigned int k;
+
+    base_mem(1);
+    put32(mem_image, O_REC + 2u, want);
+    for (k = 0; k < H_N; k++) {
+        mem_image[H_BASE + k * H_STRIDE + 0x1Fu] = 0;
+        put32(mem_image, H_BASE + k * H_STRIDE + 0x3Au, 0);
+    }
+}
+
+static void live_ptr(unsigned int k, uint32_t ptr)
+{
+    mem_image[H_BASE + k * H_STRIDE + 0x18u] = 1;
+    put32(mem_image, H_BASE + k * H_STRIDE + 0x3Au, ptr);
+}
+
+static int32_t run_ptr(void)
+{
+    struct sis_ptrmatch t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.rec_addr = O_REC;
+    t.tab_addr = H_BASE;
+    return sis_ptrmatch(&t);
 }
 
 static void run_helper(void)
@@ -1129,6 +1165,42 @@ int main(void)
         check((mem[N_Q] == 0xFF), "n1 queue");
         check((mem[N_REC + 0x18u] == 0), "n1 status");
     }
+
+    /* O0: late match at entry 20 reports 1 */
+    base_ptr(O_WANT);
+    live_ptr(7, O_WANT + 1u);
+    live_ptr(20, O_WANT);
+    check((run_ptr() == 1), "o0 hit");
+
+    /* O1: null pointer with the flag byte reports 1 */
+    base_ptr(0);
+    live_ptr(2, O_WANT + 2u);
+    live_ptr(5, O_WANT + 3u);
+    mem_image[H_BASE + 5u * H_STRIDE + 0x1Fu] = 0x0C;
+    check((run_ptr() == 1), "o1 hit");
+
+    /* O2: full miss reports 0 */
+    {
+        unsigned int k;
+
+        base_ptr(O_WANT);
+        for (k = 0; k < H_N; k += 2) {
+            mem_image[H_BASE + k * H_STRIDE + 0x18u] = 1;
+            put32(mem_image, H_BASE + k * H_STRIDE + 0x3Au,
+                  O_WANT + k + 1u);
+        }
+        check((run_ptr() == 0), "o2 miss");
+    }
+
+    /* O3: matching but dead record reports 0 */
+    base_ptr(O_WANT);
+    put32(mem_image, H_BASE + 20u * H_STRIDE + 0x3Au, O_WANT);
+    check((run_ptr() == 0), "o3 dead");
+
+    /* O4: null pointer without the flag reports 0 */
+    base_ptr(0);
+    live_ptr(5, O_WANT + 3u);
+    check((run_ptr() == 0), "o4 noflag");
 
     {
         const uint8_t *mem = mem_image;

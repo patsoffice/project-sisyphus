@@ -117,6 +117,12 @@ NENTRY = 0x3320
 NQTERM = 0xFF  # queue terminator proving the shift
 NBANK0 = 0x20  # record-0 bank staged into the entry
 
+# $12DAE fixture map. Caller record plus the shared drive
+# table (same ROM table as the H fixtures, re-poked).
+OREC = 0x9F4
+OWANT = 0x1D000  # staged caller pointer
+OFLAG = 0x0C  # null-pointer flag byte
+
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
 # per-index table, and the tail cells.
@@ -995,6 +1001,96 @@ def v_recclr():
     v_n1()
 
 
+def ptrmatch12dae(mem, e):
+    """Run $12DAE."""
+    want = S.u32(mem, e["rec"] + 2)
+    for k in range(HN):
+        s = e["tab"] + k * HSTRIDE
+        if mem[s + 0x18] == 1 and (
+            S.u32(mem, s + 0x3A) == want or (want == 0 and mem[s + 0x1F] == OFLAG)
+        ):
+            return 1
+    return 0
+
+
+def stage_ptrmatch(mem, want):
+    S.put32(mem, OREC + 2, want)
+    for k in range(HN):
+        mem[HBASE + k * HSTRIDE + 0x3A] = 0
+        mem[HBASE + k * HSTRIDE + 0x1F] = 0
+
+
+def live_match(mem, k, ptr):
+    mem[HBASE + k * HSTRIDE + 0x18] = 1
+    S.put32(mem, HBASE + k * HSTRIDE + 0x3A, ptr)
+
+
+def v_o0():
+    # O0: late match at entry 20 reports 1.
+    mem = fresh()
+    stage_ptrmatch(mem, OWANT)
+    live_match(mem, 7, OWANT + 1)
+    live_match(mem, 20, OWANT)
+    assert ptrmatch12dae(mem, {"rec": OREC, "tab": HBASE}) == 1
+    print("    /* O0: late match reports 1 */")
+    ck("o0 hit", "run_ptr() == 1")
+
+
+def v_o1():
+    # O1: null pointer with the flag byte reports 1.
+    mem = fresh()
+    stage_ptrmatch(mem, 0)
+    mem[HBASE + 2 * HSTRIDE + 0x18] = 1
+    S.put32(mem, HBASE + 2 * HSTRIDE + 0x3A, OWANT + 2)
+    mem[HBASE + 5 * HSTRIDE + 0x18] = 1
+    S.put32(mem, HBASE + 5 * HSTRIDE + 0x3A, OWANT + 3)
+    mem[HBASE + 5 * HSTRIDE + 0x1F] = OFLAG
+    assert ptrmatch12dae(mem, {"rec": OREC, "tab": HBASE}) == 1
+    print("    /* O1: null pointer with flag reports 1 */")
+    ck("o1 hit", "run_ptr() == 1")
+
+
+def v_o2():
+    # O2: full miss reports 0.
+    mem = fresh()
+    stage_ptrmatch(mem, OWANT)
+    for k in range(0, HN, 2):
+        mem[HBASE + k * HSTRIDE + 0x18] = 1
+        S.put32(mem, HBASE + k * HSTRIDE + 0x3A, OWANT + k + 1)
+    assert ptrmatch12dae(mem, {"rec": OREC, "tab": HBASE}) == 0
+    print("    /* O2: full miss reports 0 */")
+    ck("o2 miss", "run_ptr() == 0")
+
+
+def v_o3():
+    # O3: matching but dead record reports 0.
+    mem = fresh()
+    stage_ptrmatch(mem, OWANT)
+    S.put32(mem, HBASE + 20 * HSTRIDE + 0x3A, OWANT)
+    assert ptrmatch12dae(mem, {"rec": OREC, "tab": HBASE}) == 0
+    print("    /* O3: dead record reports 0 */")
+    ck("o3 dead", "run_ptr() == 0")
+
+
+def v_o4():
+    # O4: null pointer without the flag reports 0.
+    mem = fresh()
+    stage_ptrmatch(mem, 0)
+    mem[HBASE + 5 * HSTRIDE + 0x18] = 1
+    S.put32(mem, HBASE + 5 * HSTRIDE + 0x3A, OWANT + 3)
+    assert ptrmatch12dae(mem, {"rec": OREC, "tab": HBASE}) == 0
+    print("    /* O4: null pointer without flag reports 0 */")
+    ck("o4 noflag", "run_ptr() == 0")
+
+
+def v_ptrmatch():
+    v_o0()
+    v_o1()
+    v_o2()
+    v_o3()
+    v_o4()
+
+
 def v_plantrec():
     # G0: free record plants through sub 0.
     mem = fresh()
@@ -1052,6 +1148,7 @@ def run_vectors():
     v_spcterm()
     v_mtable()
     v_recclr()
+    v_ptrmatch()
 
 
 if __name__ == "__main__":
