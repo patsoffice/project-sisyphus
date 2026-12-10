@@ -154,10 +154,7 @@ static void sbase(void)
 
 static void fill_sight(struct sis_sight *s)
 {
-    unsigned int i;
-
-    for (i = 0; i < (unsigned int)sizeof(*s); i++)
-        ((uint8_t *)s)[i] = 0;
+    memset(s, 0, sizeof(*s));
     s->mem = mem;
     s->ea2a = SEA2A;
     s->eaca = SEACA;
@@ -346,10 +343,8 @@ static struct sis_17934 make_gprox(void)
 {
     struct sis_17934 t;
     struct sis_respawn *r = &t.rsp;
-    unsigned int i;
 
-    for (i = 0; i < (unsigned int)sizeof(*r); i++)
-        ((uint8_t *)r)[i] = 0;
+    memset(&t, 0, sizeof(t));
     r->g462 = G462;
     r->g466 = G466;
     r->g472 = G472;

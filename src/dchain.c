@@ -188,13 +188,11 @@ void sis_17934(uint8_t *mem, uint32_t slot,
         uint16_t la = 0;
         uint16_t l10 = 0;
         uint8_t cl = 0;
-        uint32_t q;
 
         a3 = dchain_u32(mem, t->e1a + (uint32_t)state * 4u);
         while (mem[a3] != 0xFFu) {
             int hit = 0;
-
-            q = head;
+            uint32_t q = head;
             while (mem[q] != 0xFFu) {
                 if (mem[a3 + 2u] == mem[q]) {
                     hit = 1;
@@ -341,8 +339,6 @@ void sis_13068(uint8_t *mem, uint32_t slot,
             if (mem[slot + 0x23u] != 0)
                 mem[slot + 0x22u]++;
             if (mem[slot + 0x23u] == mem[slot + 0x22u]) {
-                uint16_t w;
-
                 mem[slot + 0x22u] = 0;
                 if (mem[slot + 0x1Fu] == 6) {
                     mem[slot + 0x25u]++;
@@ -352,8 +348,7 @@ void sis_13068(uint8_t *mem, uint32_t slot,
                 if (mem[slot + 0x1Fu] == 0x19) {
                     uint32_t d = dchain_u32(mem, slot + 0x3Eu) -
                                  dchain_u32(mem, slot + 0x46u);
-
-                    w = (uint16_t)(d >> 3);
+                    uint16_t w = (uint16_t)(d >> 3);
                     w = (uint16_t)((int32_t)(int16_t)w * 0x90);
                     dchain_put16(mem, t->w45c, w);
                 }
@@ -556,9 +551,9 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t)
         sis_19a40(mem, &t->a40);
     r = t->rec;
     for (k = 0; k < 10; k++) {
-        int bVar3 = 0;
-
         if (mem[r + 0x18u] != 0) {
+            int bVar3 = 0;
+
             mem[r + 0x24u]++;
             if (mem[r + 0x25u] <= mem[r + 0x24u]) {
                 uint32_t link;
