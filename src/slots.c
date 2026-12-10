@@ -306,6 +306,29 @@ void sis_lvltable(struct sis_lvltable *t)
     sis_tabtail(&t->tail);
 }
 
+/* Space-scan terminator: byte counter against the signed
+ * long limit, stopping at the first space, then NUL it
+ * when it still fits. Lands in .text.setup with the other
+ * setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_spcterm(struct sis_spcterm *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t p = t->str_addr;
+    int8_t c = 0;
+
+    for (;;) {
+        if (mem[p] == 0x20u)
+            break;
+        if ((int32_t)c >= t->n)
+            break;
+        p++;
+        c = (int8_t)(c + 1);
+    }
+    if ((int32_t)c < t->n && mem[p] == 0x20u)
+        mem[p] = 0;
+}
+
 void sis_syncpos(uint8_t *slot)
 {
     uint16_t tx;

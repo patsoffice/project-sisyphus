@@ -270,6 +270,11 @@ static int32_t run_scan(void)
 #define L_N 0xC3u
 #define L_ST 0x186u
 
+/* $28F28 fixture map, mirroring tests/models/setup_model.py:
+ * scratch string with a sentinel past the end. */
+#define ST_STR 0x80u
+#define ST_LEN 12u
+
 /* $12D46 fixture: the pointer value planted through sub 0. */
 #define G_PTR 0x1D854u
 
@@ -346,6 +351,27 @@ static void run_lvl(uint16_t level)
     t.tail.dst_addr = TB_DST;
     t.tail.src_addr = TB_SRC;
     sis_lvltable(&t);
+}
+
+static void base_str(const uint8_t *text)
+{
+    unsigned int k;
+
+    base_mem(1);
+    for (k = 0; k < ST_LEN; k++)
+        mem_image[ST_STR + k] = text[k];
+    mem_image[ST_STR + ST_LEN] = 0x5A;
+}
+
+static void run_spcterm(int32_t n)
+{
+    struct sis_spcterm t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.str_addr = ST_STR;
+    t.n = n;
+    sis_spcterm(&t);
 }
 
 static void run_helper(void)
@@ -908,6 +934,67 @@ int main(void)
         check((get16(mem, TB_DST - 2u) == 0x5A5Au), "l1 tail-lo");
         check((get16(mem, TB_DST + 32u * 2u) == 0x5A5Au),
               "l1 tail-hi");
+    }
+
+    /* S0: space at 2 terminates with n=8 */
+    {
+        static const uint8_t text[ST_LEN] = {
+            0x41, 0x42, 0x20, 0x43, 0x44, 0x45,
+            0x41, 0x41, 0x41, 0x41, 0x41, 0x41
+        };
+        const uint8_t *mem = mem_image;
+
+        base_str(text);
+        run_spcterm(8);
+        check((mem[ST_STR + 2u] == 0), "s0 term");
+        check((mem[ST_STR] == 0x41), "s0 head");
+        check((mem[ST_STR + 3u] == 0x43), "s0 tail");
+        check((mem[ST_STR + ST_LEN] == 0x5A), "s0 sent");
+    }
+
+    /* S1: no space in the window leaves the string alone */
+    {
+        static const uint8_t text[ST_LEN] = {
+            0x41, 0x42, 0x43, 0x44, 0x45, 0x46,
+            0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C
+        };
+        const uint8_t *mem = mem_image;
+
+        base_str(text);
+        run_spcterm(8);
+        check((mem[ST_STR] == 0x41), "s1 head");
+        check((mem[ST_STR + 7u] == 0x48), "s1 edge");
+        check((mem[ST_STR + ST_LEN] == 0x5A), "s1 sent");
+    }
+
+    /* S2: n=0 keeps even a leading space */
+    {
+        static const uint8_t text[ST_LEN] = {
+            0x20, 0x42, 0x43, 0x41, 0x41, 0x41,
+            0x41, 0x41, 0x41, 0x41, 0x41, 0x41
+        };
+        const uint8_t *mem = mem_image;
+
+        base_str(text);
+        run_spcterm(0);
+        check((mem[ST_STR] == 0x20), "s2 space");
+        check((mem[ST_STR + 1u] == 0x42), "s2 next");
+        check((mem[ST_STR + ST_LEN] == 0x5A), "s2 sent");
+    }
+
+    /* S3: space exactly at n stays */
+    {
+        static const uint8_t text[ST_LEN] = {
+            0x41, 0x42, 0x43, 0x20, 0x41, 0x41,
+            0x41, 0x41, 0x41, 0x41, 0x41, 0x41
+        };
+        const uint8_t *mem = mem_image;
+
+        base_str(text);
+        run_spcterm(3);
+        check((mem[ST_STR + 3u] == 0x20), "s3 space");
+        check((mem[ST_STR + 2u] == 0x43), "s3 prev");
+        check((mem[ST_STR + ST_LEN] == 0x5A), "s3 sent");
     }
 
     {

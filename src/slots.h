@@ -224,6 +224,19 @@ struct sis_lvltable {
 
 void sis_lvltable(struct sis_lvltable *t);
 
+/* Space-scan terminator (FUN_00028F28): scan up to n
+ * bytes for the first space and replace it with NUL,
+ * leaving the string alone when none fits. The counter
+ * is a byte compared as a signed long; the string
+ * address is a mem offset. */
+struct sis_spcterm {
+    uint8_t *mem;
+    uint32_t str_addr;
+    int32_t n;
+};
+
+void sis_spcterm(struct sis_spcterm *t);
+
 /* Snapshot position-derived work fields when +0x36 is clear:
  * tile coords from the position longs, ground from +0x14,
  * mode from +0x1B (FUN_000253bc). */

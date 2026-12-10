@@ -90,6 +90,15 @@ LDST = 0x2A20
 LN = 0xC3
 LST = 0x186
 
+# $28F28 fixture map. Scratch string with a sentinel past
+# the end.
+STSTR = 0x80
+STLEN = 12
+STSENT = 0x5A
+STSPACE = 0x20  # byte the terminator hunts
+STWRAP = 256  # byte-counter modulus
+STNEG = 127  # largest positive counter byte
+
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
 # per-index table, and the tail cells.
@@ -740,6 +749,98 @@ def v_lvltable():
     v_lvl1()
 
 
+def spcterm28f28(mem, s, n):
+    """Run $28F28."""
+    c = 0
+    while True:
+        if mem[s] == STSPACE:
+            break
+        cs = c - STWRAP if c > STNEG else c
+        if cs >= n:
+            break
+        s += 1
+        # Wraps like the ROM's ADDQ.B counter.
+        c = (c + 1) % STWRAP
+    cs = c - STWRAP if c > STNEG else c
+    if cs < n and mem[s] == STSPACE:
+        mem[s] = 0
+
+
+def stage_spcterm(mem, text):
+    for k in range(STLEN):
+        mem[STSTR + k] = text[k]
+    mem[STSTR + STLEN] = STSENT
+
+
+def v_s0():
+    # S0: space at 2 terminates with n=8.
+    mem = fresh()
+    text = [0x41, 0x42, STSPACE, 0x43, 0x44, 0x45] + [0x41] * 6
+    stage_spcterm(mem, text)
+    spcterm28f28(mem, STSTR, 8)
+    assert mem[STSTR + 2] == 0
+    assert mem[STSTR] == text[0]
+    assert mem[STSTR + 3] == text[3]
+    assert mem[STSTR + STLEN] == STSENT
+    print("    /* S0: space at 2 terminates */")
+    ck("s0 term", "mem[S_STR + 2u] == 0")
+    ck("s0 head", "mem[S_STR] == 0x41")
+    ck("s0 tail", "mem[S_STR + 3u] == 0x43")
+    ck("s0 sent", "mem[S_STR + S_LEN] == 0x5A")
+
+
+def v_s1():
+    # S1: no space in the window leaves the string alone.
+    mem = fresh()
+    text = [0x41 + k for k in range(STLEN)]
+    stage_spcterm(mem, text)
+    spcterm28f28(mem, STSTR, 8)
+    for k in range(STLEN):
+        assert mem[STSTR + k] == text[k]
+    assert mem[STSTR + STLEN] == STSENT
+    print("    /* S1: no space, untouched */")
+    ck("s1 head", "mem[S_STR] == 0x41")
+    ck("s1 edge", "mem[S_STR + 7u] == 0x48")
+    ck("s1 sent", "mem[S_STR + S_LEN] == 0x5A")
+
+
+def v_s2():
+    # S2: n=0 keeps even a leading space.
+    mem = fresh()
+    text = [STSPACE, 0x42, 0x43] + [0x41] * 9
+    stage_spcterm(mem, text)
+    spcterm28f28(mem, STSTR, 0)
+    assert mem[STSTR] == text[0]
+    assert mem[STSTR + 1] == text[1]
+    assert mem[STSTR + STLEN] == STSENT
+    print("    /* S2: n=0 keeps the space */")
+    ck("s2 space", "mem[S_STR] == 0x20")
+    ck("s2 next", "mem[S_STR + 1u] == 0x42")
+    ck("s2 sent", "mem[S_STR + S_LEN] == 0x5A")
+
+
+def v_s3():
+    # S3: space exactly at n stays.
+    mem = fresh()
+    text = [0x41, 0x42, 0x43, STSPACE] + [0x41] * 8
+    stage_spcterm(mem, text)
+    spcterm28f28(mem, STSTR, 3)
+    assert mem[STSTR + 3] == text[3]
+    assert mem[STSTR + 2] == text[2]
+    assert mem[STSTR + STLEN] == STSENT
+    print("    /* S3: space at n stays */")
+    ck("s3 space", "mem[S_STR + 3u] == 0x20")
+    ck("s3 prev", "mem[S_STR + 2u] == 0x43")
+    ck("s3 sent", "mem[S_STR + S_LEN] == 0x5A")
+
+
+def v_spcterm():
+    v_s0()
+    v_s1()
+    v_s2()
+    v_s3()
+
+
 def v_plantrec():
     # G0: free record plants through sub 0.
     mem = fresh()
@@ -794,6 +895,7 @@ def run_vectors():
     v_helper()
     v_tabcopy()
     v_lvltable()
+    v_spcterm()
 
 
 if __name__ == "__main__":
