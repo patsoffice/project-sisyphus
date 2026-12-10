@@ -256,6 +256,31 @@ static int32_t run_scan(void)
     return sis_freescan(&t);
 }
 
+/* $1599A fixture map, mirroring tests/models/setup_model.py:
+ * two-long pointer table plus two marble records a $7C
+ * stride apart. */
+#define V_TAB 0x3620u
+#define V_BASE 0x3630u
+#define V_STRIDE 0x7Cu
+
+static void base_marb(uint8_t s0, uint8_t s1)
+{
+    put32(mem_image, V_TAB, V_BASE);
+    put32(mem_image, V_TAB + 4u, V_BASE + V_STRIDE);
+    mem_image[V_BASE + 0x18u] = s0;
+    mem_image[V_BASE + V_STRIDE + 0x18u] = s1;
+}
+
+static int32_t run_marb(void)
+{
+    struct sis_marbfree t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.tab_addr = V_TAB;
+    return sis_marbfree(&t);
+}
+
 /* $26B10 fixture map, mirroring tests/models/setup_model.py:
  * fixed 32-word copy with guard words. */
 #define TB_SRC 0xA00u
@@ -998,6 +1023,26 @@ int main(void)
     check((get32(mem_image, F_REC + 0x3Au) == 0), "g1 ptr");
     check((mem_image[F_REC + 0x1A] == 0), "g1 mode");
     check((mem_image[F_REC + 0x18] == 1), "g1 status");
+
+    /* V0: both clear, the later entry wins */
+    base_mem(1);
+    base_marb(0, 0);
+    check((run_marb() == (int32_t)(V_BASE + V_STRIDE)), "v0 second");
+
+    /* V1: first clear only */
+    base_mem(1);
+    base_marb(0, 1);
+    check((run_marb() == (int32_t)V_BASE), "v1 first");
+
+    /* V2: second clear only */
+    base_mem(1);
+    base_marb(1, 0);
+    check((run_marb() == (int32_t)(V_BASE + V_STRIDE)), "v2 second");
+
+    /* V3: none clear */
+    base_mem(1);
+    base_marb(1, 2);
+    check((run_marb() == -1), "v3 miss");
 
     /* H0: state 0 skips the scan; drives still run */
     {

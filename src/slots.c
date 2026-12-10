@@ -210,6 +210,26 @@ int32_t sis_freescan(const struct sis_freescan *t)
     return -1;
 }
 
+/* Marble free-slot scan: 2 table longs, last clear +0x18
+ * byte wins, -1 when none does. The BNE counter makes 2
+ * the exact trip total. Lands in .text.setup with the
+ * other setup leaves. */
+__attribute__((section(".text.setup")))
+int32_t sis_marbfree(const struct sis_marbfree *t)
+{
+    const uint8_t *mem = t->mem;
+    int32_t found = -1;
+    unsigned int c;
+
+    for (c = 0; c < 2u; c++) {
+        uint32_t rec = setup_u32(mem, t->tab_addr + c * 4u);
+
+        if (mem[rec + 0x18u] == 0)
+            found = (int32_t)rec;
+    }
+    return found;
+}
+
 /* Record planter: scan for the first free record, then run
  * sub 0 with the caller pointer; a full table skips the
  * call. Lands in .text.setup with the other setup leaves. */

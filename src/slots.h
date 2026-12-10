@@ -170,6 +170,18 @@ struct sis_freescan {
 
 int32_t sis_freescan(const struct sis_freescan *t);
 
+/* Marble free-slot scan (FUN_0001599A): return the last of
+ * 2 table longs whose +0x18 byte is clear, or -1 when none
+ * is. The ROM table holds the two stride-$7C marble slots,
+ * and a later clear entry overwrites an earlier one. All
+ * addresses are mem offsets. */
+struct sis_marbfree {
+    const uint8_t *mem;
+    uint32_t tab_addr;
+};
+
+int32_t sis_marbfree(const struct sis_marbfree *t);
+
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is

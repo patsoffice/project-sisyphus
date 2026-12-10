@@ -52,6 +52,15 @@ FREC2 = 0x19D0
 FN = 25
 FMISS = 0xFFFFFFFF
 
+# $1599A fixture map. Two-long pointer table plus two
+# marble records a $7C stride apart (the $159D8 holder
+# check walks the same pair); the scan only reads +0x18.
+V_TAB = 0x3620
+V_BASE = 0x3630
+V_STRIDE = 0x7C
+V_N = 2
+VMISS = 0xFFFFFFFF
+
 # $12D46 planter pointer, staged as a plain value.
 GPTR = 0x1D854
 GMODE = 3
@@ -525,6 +534,25 @@ def stage_scan(mem, statuses):
     mem[FREC + 0x18] = statuses[0]
     mem[FREC + 0x10 + 0x18] = statuses[1]
     mem[FREC + 0x20 + 0x18] = statuses[2]
+
+
+def marbfree1599a(mem, tab):
+    """Run $1599A."""
+    found = VMISS
+    for c in range(V_N):
+        rec = S.u32(mem, tab + c * 4)
+        if mem[rec + 0x18] == 0:
+            found = rec
+    return found
+
+
+def stage_marb(mem, statuses):
+    """Stage the two-long table over the stride-$7C pair
+    with the given +0x18 status bytes."""
+    S.put32(mem, V_TAB, V_BASE)
+    S.put32(mem, V_TAB + 4, V_BASE + V_STRIDE)
+    mem[V_BASE + 0x18] = statuses[0]
+    mem[V_BASE + V_STRIDE + 0x18] = statuses[1]
 
 
 def plantrec12d46(mem, e):
@@ -1698,6 +1726,33 @@ def v_freescan():
     ck("f1 miss", "run_scan() == -1")
 
 
+def v_marbfree():
+    # V0: both clear, the later entry wins.
+    mem = fresh()
+    stage_marb(mem, (0, 0))
+    assert marbfree1599a(mem, V_TAB) == V_BASE + V_STRIDE
+    print("    /* V0: both clear, later wins */")
+    ck("v0 second", "run_marb() == V_BASE + V_STRIDE")
+    # V1: first clear only.
+    mem = fresh()
+    stage_marb(mem, (0, 1))
+    assert marbfree1599a(mem, V_TAB) == V_BASE
+    print("    /* V1: first clear only */")
+    ck("v1 first", "run_marb() == V_BASE")
+    # V2: second clear only.
+    mem = fresh()
+    stage_marb(mem, (1, 0))
+    assert marbfree1599a(mem, V_TAB) == V_BASE + V_STRIDE
+    print("    /* V2: second clear only */")
+    ck("v2 second", "run_marb() == V_BASE + V_STRIDE")
+    # V3: none clear returns -1.
+    mem = fresh()
+    stage_marb(mem, (1, 2))
+    assert marbfree1599a(mem, V_TAB) == VMISS
+    print("    /* V3: none clear */")
+    ck("v3 miss", "run_marb() == -1")
+
+
 def run_vectors():
     v_clear()
     v_full()
@@ -1707,6 +1762,7 @@ def run_vectors():
     v_palclear()
     v_curseed()
     v_freescan()
+    v_marbfree()
     v_plantrec()
     v_helper()
     v_tabcopy()
