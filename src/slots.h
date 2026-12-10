@@ -100,6 +100,33 @@ struct sis_slot_bank {
 
 void sis_stamp_slots(const struct sis_slot_bank *banks, size_t n);
 
+/* Player-slot reset (FUN_00010456): over the two stride-0xE2
+ * slots at slot_base, clear the +0xBC long and +0xD2 word,
+ * stamp the index byte, and take status 3 / mode 6 when the
+ * index runs under the signed count word or clear status
+ * otherwise, then flag the per-index table byte and write
+ * the tail cells (a4 to 0xFF, ba/e0 to 0, the w10 long to
+ * 0, e8 to 1, the opt & 0x30 bits into mode, c54/c56/c58
+ * to 0). All addresses are mem offsets. */
+struct sis_slotreset {
+    uint8_t *mem;
+    uint32_t slot_base;
+    uint32_t count_addr;
+    uint32_t tab_base;
+    uint32_t w10_addr;
+    uint32_t mode_addr;
+    uint32_t opt_addr;
+    uint32_t a4_addr;
+    uint32_t ba_addr;
+    uint32_t e0_addr;
+    uint32_t e8_addr;
+    uint32_t c54_addr;
+    uint32_t c56_addr;
+    uint32_t c58_addr;
+};
+
+void sis_slotreset(struct sis_slotreset *t);
+
 /* Snapshot position-derived work fields when +0x36 is clear:
  * tile coords from the position longs, ground from +0x14,
  * mode from +0x1B (FUN_000253bc). */

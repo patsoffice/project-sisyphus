@@ -101,6 +101,44 @@ void sis_setup(struct sis_setup *t)
     }
 }
 
+/* Player-slot reset: two stride-0xE2 slots, then the tail
+ * cells. The count word compares signed, matching the
+ * 68010 CMP.W; the dead arm leaves +0x1A alone. Lands in
+ * .text.atl: chunk B holds the rest of slots.o and is
+ * nearly full, so sys1.ld deals this routine a slice of
+ * the chunk G slack. */
+__attribute__((section(".text.atl")))
+void sis_slotreset(struct sis_slotreset *t)
+{
+    uint8_t *mem = t->mem;
+    int16_t n = (int16_t)setup_u16(mem, t->count_addr);
+    unsigned int c;
+
+    for (c = 0; c < 2; c++) {
+        uint8_t *s = mem + t->slot_base + (size_t)(c * 0xE2u);
+
+        setup_put32(s, 0xBC, 0);
+        setup_put16(s, 0xD2, 0);
+        s[0x19] = (uint8_t)c;
+        if ((int16_t)c < n) {
+            s[0x18] = 3;
+            s[0x1A] = 6;
+        } else {
+            s[0x18] = 0;
+        }
+        mem[t->tab_base + (size_t)(c * 12u)] = 0xFF;
+    }
+    mem[t->a4_addr] = 0xFF;
+    mem[t->ba_addr] = 0;
+    mem[t->e0_addr] = 0;
+    setup_put32(mem, t->w10_addr, 0);
+    mem[t->e8_addr] = 1;
+    mem[t->mode_addr] = (uint8_t)(mem[t->opt_addr] & 0x30u);
+    mem[t->c54_addr] = 0;
+    mem[t->c56_addr] = 0;
+    mem[t->c58_addr] = 0;
+}
+
 void sis_syncpos(uint8_t *slot)
 {
     uint16_t tx;
