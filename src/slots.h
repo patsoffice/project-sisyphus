@@ -235,6 +235,18 @@ struct sis_ghostheld {
 
 int32_t sis_ghostheld(const struct sis_ghostheld *t);
 
+/* Ghost free-slot scan (FUN_000172C2): return the last of
+ * the 7 stride-$42 ghost records at base whose +0x18 byte
+ * is clear, or -1 when none is. The ROM walks the records
+ * directly with a byte BNE counter. All addresses are mem
+ * offsets. */
+struct sis_ghostfree {
+    const uint8_t *mem;
+    uint32_t base_addr;
+};
+
+int32_t sis_ghostfree(const struct sis_ghostfree *t);
+
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is

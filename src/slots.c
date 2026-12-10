@@ -292,6 +292,26 @@ int32_t sis_ghostheld(const struct sis_ghostheld *t)
     return 0;
 }
 
+/* Ghost free-slot scan: 7 stride-$42 records, last
+ * clear +0x18 byte wins, -1 when none does. The byte BNE
+ * counter makes 7 the exact trip total. Lands in
+ * .text.setup with the other setup leaves. */
+__attribute__((section(".text.setup")))
+int32_t sis_ghostfree(const struct sis_ghostfree *t)
+{
+    const uint8_t *mem = t->mem;
+    int32_t found = -1;
+    unsigned int c;
+
+    for (c = 0; c < 7u; c++) {
+        uint32_t rec = t->base_addr + c * 0x42u;
+
+        if (mem[rec + 0x18u] == 0)
+            found = (int32_t)rec;
+    }
+    return found;
+}
+
 /* Marble placer: level-table straddle planting plus the
  * stale-record kill sweep. A spent free-slot scan ends
  * planting early; the BNE trip totals stay exact on both

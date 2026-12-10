@@ -2841,6 +2841,64 @@ def v_ghostheld():
     v_l3()
 
 
+def ghostfree172c2(mem, base):
+    """Run $172C2."""
+    found = JMISS
+    for c in range(Y_N):
+        rec = base + c * Y_STRIDE
+        if mem[rec + 0x18] == 0:
+            found = rec
+    return found
+
+
+def stage_ghostfree(mem, statuses):
+    for k, st in enumerate(statuses):
+        mem[Y_BASE + k * Y_STRIDE + 0x18] = st
+
+
+def v_x0():
+    # X0: all clear, the later entry wins.
+    mem = fresh()
+    stage_ghostfree(mem, (0, 0, 0, 0, 0, 0, 0))
+    assert ghostfree172c2(mem, Y_BASE) == Y_BASE + 6 * Y_STRIDE
+    print("    /* X0: all clear, later wins */")
+    ck("x0 last", "run_ghostfree() == Y_BASE + 6 * Y_STRIDE")
+
+
+def v_x1():
+    # X1: first clear only.
+    mem = fresh()
+    stage_ghostfree(mem, (0, 1, 2, 3, 4, 5, 6))
+    assert ghostfree172c2(mem, Y_BASE) == Y_BASE
+    print("    /* X1: first clear only */")
+    ck("x1 first", "run_ghostfree() == Y_BASE")
+
+
+def v_x2():
+    # X2: none clear returns -1.
+    mem = fresh()
+    stage_ghostfree(mem, (1, 2, 3, 4, 5, 6, 7))
+    assert ghostfree172c2(mem, Y_BASE) == JMISS
+    print("    /* X2: none clear */")
+    ck("x2 miss", "run_ghostfree() == -1")
+
+
+def v_x3():
+    # X3: scattered clears, the last one wins.
+    mem = fresh()
+    stage_ghostfree(mem, (1, 0, 1, 0, 1, 0, 1))
+    assert ghostfree172c2(mem, Y_BASE) == Y_BASE + 5 * Y_STRIDE
+    print("    /* X3: scattered clears, last wins */")
+    ck("x3 last", "run_ghostfree() == Y_BASE + 5 * Y_STRIDE")
+
+
+def v_ghostfree():
+    v_x0()
+    v_x1()
+    v_x2()
+    v_x3()
+
+
 def put_foe_entry(mem, e, *spec):
     b0, b1, ptr, b6 = spec
     mem[e] = b0 & 0xFF
@@ -3100,6 +3158,7 @@ def run_vectors():
     v_foeheld()
     v_foeplace()
     v_ghostheld()
+    v_ghostfree()
     v_plantrec()
     v_helper()
     v_tabcopy()

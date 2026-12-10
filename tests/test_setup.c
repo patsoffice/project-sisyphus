@@ -577,6 +577,36 @@ static int32_t run_ghostheld(void)
     return sis_ghostheld(&t);
 }
 
+static void base_ghostfree(uint8_t s0, uint8_t s1, uint8_t s2, uint8_t s3,
+                          uint8_t s4, uint8_t s5, uint8_t s6)
+{
+    uint8_t s[7];
+    unsigned int c;
+
+    s[0] = s0;
+    s[1] = s1;
+    s[2] = s2;
+    s[3] = s3;
+    s[4] = s4;
+    s[5] = s5;
+    s[6] = s6;
+    for (c = 0; c < Y_N; c++) {
+        uint32_t rec = Y_BASE + c * Y_STRIDE;
+
+        mem_image[rec + 0x18u] = s[c];
+    }
+}
+
+static int32_t run_ghostfree(void)
+{
+    struct sis_ghostfree t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.base_addr = Y_BASE;
+    return sis_ghostfree(&t);
+}
+
 /* $15A12 fixture map, mirroring tests/models/setup_model.py:
  * level table plus entry lists, the pointer records, the
  * publish/ground/scroll cells, the rcaba zero-fill tables,
@@ -1743,6 +1773,26 @@ int main(void)
     put32(mem_image, Y_BASE + 0x30u, Y_WANT);
     live_ghost(3, Y_WANT + 1u);
     check((run_ghostheld() == 0), "l3 dead");
+
+    /* X0: all clear, the later entry wins */
+    base_mem(1);
+    base_ghostfree(0, 0, 0, 0, 0, 0, 0);
+    check((run_ghostfree() == (int32_t)(Y_BASE + 6u * Y_STRIDE)), "x0 last");
+
+    /* X1: first clear only */
+    base_mem(1);
+    base_ghostfree(0, 1, 2, 3, 4, 5, 6);
+    check((run_ghostfree() == (int32_t)Y_BASE), "x1 first");
+
+    /* X2: none clear */
+    base_mem(1);
+    base_ghostfree(1, 2, 3, 4, 5, 6, 7);
+    check((run_ghostfree() == -1), "x2 miss");
+
+    /* X3: scattered clears, the last one wins */
+    base_mem(1);
+    base_ghostfree(1, 0, 1, 0, 1, 0, 1);
+    check((run_ghostfree() == (int32_t)(Y_BASE + 5u * Y_STRIDE)), "x3 last");
 
     /* Z0: plant and insert */
     base_foeplace();
