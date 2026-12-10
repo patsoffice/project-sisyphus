@@ -139,6 +139,17 @@ struct sis_wordcopy {
 
 void sis_wordcopy(struct sis_wordcopy *t);
 
+/* Palette clear (FUN_000121A6): zero longs over base,
+ * ascending (CLR.L post-increment with DBF). The base is a
+ * mem offset. */
+struct sis_palclear {
+    uint8_t *mem;
+    uint32_t base_addr;
+    unsigned int longs;
+};
+
+void sis_palclear(struct sis_palclear *t);
+
 /* Snapshot position-derived work fields when +0x36 is clear:
  * tile coords from the position longs, ground from +0x14,
  * mode from +0x1B (FUN_000253bc). */

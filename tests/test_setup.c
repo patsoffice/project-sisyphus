@@ -93,7 +93,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x1000];
+static uint8_t mem_image[0x1800];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -192,6 +192,34 @@ static void run_setup(void)
 #define W_SRC 0xB00u
 #define W_DST 0xC00u
 #define W_N 66u
+
+/* $121A6 fixture map, mirroring tests/models/setup_model.py:
+ * the $200-long clear with guard longs. */
+#define P_BASE 0xD00u
+#define P_N 0x200u
+
+static void base_pal(void)
+{
+    unsigned int i;
+
+    base_mem(1);
+    for (i = 0; i < P_N * 2u; i++)
+        put16(mem_image, P_BASE + i * 2u,
+              (uint16_t)((0x33u + i * 0x101u) & 0xFFFFu));
+    put32(mem_image, P_BASE - 4u, 0x5A5A5A5Au);
+    put32(mem_image, P_BASE + P_N * 4u, 0x5A5A5A5Au);
+}
+
+static void run_pal(void)
+{
+    struct sis_palclear t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.base_addr = P_BASE;
+    t.longs = P_N;
+    sis_palclear(&t);
+}
 
 static void base_copy(void)
 {
@@ -459,6 +487,27 @@ int main(void)
         check((get16(mem, W_DST - 2u) == 0x5A5Au), "w0 lo-guard");
         check((get16(mem, W_DST + 66u * 2u) == 0x5A5Au),
               "w0 hi-guard");
+    }
+
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int i;
+        unsigned int bad = 0;
+
+        /* P0: $200-long palette clear */
+        base_pal();
+        run_pal();
+        check((get32(mem, P_BASE) == 0), "p0 first");
+        check((get32(mem, P_BASE + 256u * 4u) == 0), "p0 mid");
+        check((get32(mem, P_BASE + 511u * 4u) == 0), "p0 last");
+        for (i = 0; i < P_N; i++)
+            if (get32(mem, P_BASE + i * 4u) != 0)
+                bad++;
+        check((bad == 0), "p0 longs");
+        check((get32(mem, P_BASE - 4u) == 0x5A5A5A5Au),
+              "p0 lo-guard");
+        check((get32(mem, P_BASE + 512u * 4u) == 0x5A5A5A5Au),
+              "p0 hi-guard");
     }
 
     if (failures != 0) {

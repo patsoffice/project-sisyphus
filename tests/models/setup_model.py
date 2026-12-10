@@ -14,7 +14,7 @@ Usage: python3 setup_model.py  (prints vectors as C checks)
 
 import script_model as S
 
-MEMSZ = 0x1000
+MEMSZ = 0x1800
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -22,6 +22,10 @@ WSRC = 0xB00
 WDST = 0xC00
 WWORDS = 66
 WGUARD = 0x5A5A
+
+# $121A6 fixture map. The clear spans $200 longs.
+PBASE = 0xD00
+PLONGS = 0x200
 
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
@@ -237,12 +241,39 @@ def v_wordcopy():
     ck("w0 hi-guard", "get16(mem, W_DST + 66 * 2u) == 0x5A5Au")
 
 
+def palclear121a6(mem, base, n):
+    """Run $121A6."""
+    for i in range(n):
+        S.put32(mem, base + i * 4, 0)
+
+
+def v_palclear():
+    # P0: $200-long clear, guards on both sides untouched.
+    mem = fresh()
+    for i in range(PLONGS * 2):
+        S.put16(mem, PBASE + i * 2, (0x33 + i * 0x101) & 0xFFFF)
+    S.put32(mem, PBASE - 4, WGUARD)
+    S.put32(mem, PBASE + PLONGS * 4, WGUARD)
+    palclear121a6(mem, PBASE, PLONGS)
+    for i in range(PLONGS):
+        assert S.u32(mem, PBASE + i * 4) == 0
+    assert S.u32(mem, PBASE - 4) == WGUARD
+    assert S.u32(mem, PBASE + PLONGS * 4) == WGUARD
+    print("    /* P0: $200-long palette clear */")
+    ck("p0 first", "get32(mem, P_BASE) == 0")
+    ck("p0 mid", "get32(mem, P_BASE + 256 * 4u) == 0")
+    ck("p0 last", "get32(mem, P_BASE + 511 * 4u) == 0")
+    ck("p0 lo-guard", "get32(mem, P_BASE - 4u) == 0x5A5A5A5Au")
+    ck("p0 hi-guard", "get32(mem, P_BASE + 512 * 4u) == 0x5A5A5A5Au")
+
+
 def run_vectors():
     v_clear()
     v_full()
     v_split()
     v_negative()
     v_wordcopy()
+    v_palclear()
 
 
 if __name__ == "__main__":

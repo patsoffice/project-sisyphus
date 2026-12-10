@@ -157,6 +157,22 @@ void sis_wordcopy(struct sis_wordcopy *t)
     }
 }
 
+/* Palette clear: ascending long clear, the DBF tail making
+ * longs the exact long total. Lands in .text.atl with the
+ * other setup-pair ports. */
+__attribute__((section(".text.atl")))
+void sis_palclear(struct sis_palclear *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t base = t->base_addr;
+    unsigned int i;
+
+    for (i = 0; i < t->longs; i++) {
+        setup_put32(mem, base, 0);
+        base += 4u;
+    }
+}
+
 void sis_syncpos(uint8_t *slot)
 {
     uint16_t tx;
