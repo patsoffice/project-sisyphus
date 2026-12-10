@@ -44,6 +44,13 @@ ESTRS = (0x00, 0x80, 0x100, 0x180)
 EPAGE = 0x200
 EMAX = 60
 
+# $12D6E fixture map. Pointer table plus three records.
+FTAB = 0x1940
+FREC = 0x19B0
+FREC2 = 0x19D0
+FN = 25
+FMISS = 0xFFFFFFFF
+
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
 # per-index table, and the tail cells.
@@ -397,6 +404,40 @@ def v_curseed():
     ck("e2 cf6", "get32(mem, E_CF6) == E_PLAY + 2u")
 
 
+def freescan12d6e(mem, tab, n):
+    """Run $12D6E."""
+    for c in range(n):
+        rec = S.u32(mem, tab + c * 4)
+        if S.s8(mem, rec + 0x18) == 0:
+            return rec
+    return FMISS
+
+
+def stage_scan(mem, statuses):
+    """Stage the pointer table cycling three records with the
+    given +0x18 status bytes."""
+    for c in range(FN):
+        S.put32(mem, FTAB + c * 4, FREC + (c % 3) * 0x10)
+    mem[FREC + 0x18] = statuses[0]
+    mem[FREC + 0x10 + 0x18] = statuses[1]
+    mem[FREC + 0x20 + 0x18] = statuses[2]
+
+
+def v_freescan():
+    # F0: first free record wins.
+    mem = fresh()
+    stage_scan(mem, (1, 2, 0))
+    assert freescan12d6e(mem, FTAB, FN) == FREC2
+    print("    /* F0: first free record */")
+    ck("f0 rec", "run_scan() == F_REC2")
+    # F1: none free returns -1.
+    mem = fresh()
+    stage_scan(mem, (1, 2, 3))
+    assert freescan12d6e(mem, FTAB, FN) == FMISS
+    print("    /* F1: none free */")
+    ck("f1 miss", "run_scan() == -1")
+
+
 def run_vectors():
     v_clear()
     v_full()
@@ -405,6 +446,7 @@ def run_vectors():
     v_wordcopy()
     v_palclear()
     v_curseed()
+    v_freescan()
 
 
 if __name__ == "__main__":

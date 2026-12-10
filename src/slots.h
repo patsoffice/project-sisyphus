@@ -160,6 +160,16 @@ struct sis_curseed {
 
 void sis_curseed(struct sis_curseed *t);
 
+/* First-free record scan (FUN_00012D6E): return the first of
+ * 25 table longs whose +0x18 byte is clear, or -1 when none
+ * is. All addresses are mem offsets. */
+struct sis_freescan {
+    const uint8_t *mem;
+    uint32_t tab_addr;
+};
+
+int32_t sis_freescan(const struct sis_freescan *t);
+
 /* Palette clear (FUN_000121A6): zero longs over base,
  * ascending (CLR.L post-increment with DBF). The base is a
  * mem offset. */

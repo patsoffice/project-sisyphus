@@ -187,6 +187,29 @@ void sis_curseed(struct sis_curseed *t)
     setup_put32(mem, t->cfa_addr, wbase + 0x80u + (uint32_t)n * 2u);
 }
 
+/* First-free record scan: 25 table longs, first clear +0x18
+ * byte wins, -1 when none does. The do-once tail matches the
+ * ROM's CMPI.B loop, which also runs the body once for a zero
+ * trip count. Lands in .text.setup with the other setup
+ * leaves. */
+__attribute__((section(".text.setup")))
+int32_t sis_freescan(const struct sis_freescan *t)
+{
+    const uint8_t *mem = t->mem;
+    unsigned int c = 0;
+
+    for (;;) {
+        uint32_t rec = setup_u32(mem, t->tab_addr + c * 4u);
+
+        if (mem[rec + 0x18u] == 0)
+            return (int32_t)rec;
+        c++;
+        if (c == 25u)
+            break;
+    }
+    return -1;
+}
+
 /* Word-table copy: ascending word copy, the DBF tail making
  * count the exact word total. Lands in .text.atl with the
  * other setup-pair ports. */

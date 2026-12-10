@@ -198,6 +198,35 @@ static void run_setup(void)
 #define P_BASE 0xD00u
 #define P_N 0x200u
 
+/* $12D6E fixture map, mirroring tests/models/setup_model.py:
+ * pointer table plus three records. */
+#define F_TAB 0x1940u
+#define F_REC 0x19B0u
+#define F_REC2 0x19D0
+#define F_N 25u
+
+static void base_scan(uint8_t s0, uint8_t s1, uint8_t s2)
+{
+    unsigned int c;
+
+    base_mem(1);
+    for (c = 0; c < F_N; c++)
+        put32(mem_image, F_TAB + c * 4u, F_REC + (c % 3u) * 0x10u);
+    mem_image[F_REC + 0x18u] = s0;
+    mem_image[F_REC + 0x10u + 0x18u] = s1;
+    mem_image[F_REC + 0x20u + 0x18u] = s2;
+}
+
+static int32_t run_scan(void)
+{
+    struct sis_freescan t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.tab_addr = F_TAB;
+    return sis_freescan(&t);
+}
+
 /* $26E14 fixture map, mirroring tests/models/setup_model.py:
  * cursor cells plus two display pages of stride-$80 streams. */
 #define E_B0 0x1500u
@@ -546,6 +575,14 @@ int main(void)
         check((get32(mem, P_BASE + 512u * 4u) == 0x5A5A5A5Au),
               "p0 hi-guard");
     }
+
+    /* F0: first free record */
+    base_scan(1, 2, 0);
+    check((run_scan() == F_REC2), "f0 rec");
+
+    /* F1: none free */
+    base_scan(1, 2, 3);
+    check((run_scan() == -1), "f1 miss");
 
     {
         const uint8_t *mem = mem_image;
