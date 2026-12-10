@@ -16,7 +16,7 @@ import rand_model as R
 import respawn_model as P
 import script_model as S
 
-MEMSZ = 0x3900
+MEMSZ = 0x3B00
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -116,6 +116,16 @@ P_X0 = 0x240000  # +0x0C position long for x byte 4
 P_Y0 = 0x2C0000  # +0x10 position long for y byte 5
 P_X1 = 0x340000  # +0x0C position long for x byte 6
 P_Y1 = 0x3C0000  # +0x10 position long for y byte 7
+# $14BCE fixture map. Four-long pointer table plus four
+# stride-$60 foe records (the $14C0C holder check walks the
+# same records); the scan only reads +0x18. The tail past
+# 0x3900 grows the image to 0x3B00 here.
+J_TAB = 0x3860
+J_BASE = 0x3870
+J_STRIDE = 0x60
+J_N = 4
+JMISS = 0xFFFFFFFF
+
 P_MODE = 0x20  # planted slot mode
 P_TIMER = 0xFFFF  # planted +0x6C timer word
 P_PACK = 0x90002C  # scroll pack over zeroed ground cells
@@ -788,6 +798,25 @@ def marbplace_env(c1, c2):
         "spawn": spawn,
         "kill": {"q": P_KQ, "t1": P_KT1},
     }
+
+
+def foefree14bce(mem, tab):
+    """Run $14BCE."""
+    found = JMISS
+    for c in range(J_N):
+        rec = S.u32(mem, tab + c * 4)
+        if mem[rec + 0x18] == 0:
+            found = rec
+    return found
+
+
+def stage_foe(mem, statuses):
+    """Stage the four-long table over the stride-$60 records
+    with the given +0x18 status bytes."""
+    for c in range(J_N):
+        S.put32(mem, J_TAB + c * 4, J_BASE + c * J_STRIDE)
+    for k, st in enumerate(statuses):
+        mem[J_BASE + k * J_STRIDE + 0x18] = st
 
 
 def marbsweep15a12(mem, e, c1, c2):
@@ -2388,6 +2417,49 @@ def v_marbplace():
     v_p8()
 
 
+def v_j0():
+    # J0: all clear, the later entry wins.
+    mem = fresh()
+    stage_foe(mem, (0, 0, 0, 0))
+    assert foefree14bce(mem, J_TAB) == J_BASE + 3 * J_STRIDE
+    print("    /* J0: all clear, later wins */")
+    ck("j0 last", "run_foefree() == J_BASE + 3 * J_STRIDE")
+
+
+def v_j1():
+    # J1: first clear only.
+    mem = fresh()
+    stage_foe(mem, (0, 1, 2, 3))
+    assert foefree14bce(mem, J_TAB) == J_BASE
+    print("    /* J1: first clear only */")
+    ck("j1 first", "run_foefree() == J_BASE")
+
+
+def v_j2():
+    # J2: none clear returns -1.
+    mem = fresh()
+    stage_foe(mem, (1, 2, 3, 4))
+    assert foefree14bce(mem, J_TAB) == JMISS
+    print("    /* J2: none clear */")
+    ck("j2 miss", "run_foefree() == -1")
+
+
+def v_j3():
+    # J3: scattered clears, the last one wins.
+    mem = fresh()
+    stage_foe(mem, (1, 0, 1, 0))
+    assert foefree14bce(mem, J_TAB) == J_BASE + 3 * J_STRIDE
+    print("    /* J3: scattered clears, last wins */")
+    ck("j3 last", "run_foefree() == J_BASE + 3 * J_STRIDE")
+
+
+def v_foefree():
+    v_j0()
+    v_j1()
+    v_j2()
+    v_j3()
+
+
 def v_marbfree():
     # V0: both clear, the later entry wins.
     mem = fresh()
@@ -2427,6 +2499,7 @@ def run_vectors():
     v_marbfree()
     v_marbmatch()
     v_marbplace()
+    v_foefree()
     v_plantrec()
     v_helper()
     v_tabcopy()

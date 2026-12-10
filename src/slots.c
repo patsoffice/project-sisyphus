@@ -230,6 +230,26 @@ int32_t sis_marbfree(const struct sis_marbfree *t)
     return found;
 }
 
+/* Foe free-slot scan: 4 table longs, last clear +0x18
+ * byte wins, -1 when none does. The BNE counter makes 4
+ * the exact trip total. Lands in .text.setup with the
+ * other setup leaves. */
+__attribute__((section(".text.setup")))
+int32_t sis_foefree(const struct sis_foefree *t)
+{
+    const uint8_t *mem = t->mem;
+    int32_t found = -1;
+    unsigned int c;
+
+    for (c = 0; c < 4u; c++) {
+        uint32_t rec = setup_u32(mem, t->tab_addr + c * 4u);
+
+        if (mem[rec + 0x18u] == 0)
+            found = (int32_t)rec;
+    }
+    return found;
+}
+
 /* Marble placer: level-table straddle planting plus the
  * stale-record kill sweep. A spent free-slot scan ends
  * planting early; the BNE trip totals stay exact on both

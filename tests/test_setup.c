@@ -95,7 +95,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x3900];
+static uint8_t mem_image[0x3B00];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -316,6 +316,41 @@ static int32_t run_mmatch(void)
     t.rec_addr = M_REC;
     t.base_addr = V_BASE;
     return sis_marbmatch(&t);
+}
+
+/* $14BCE fixture map, mirroring tests/models/setup_model.py:
+ * four-long pointer table plus four stride-$60 foe
+ * records. */
+#define J_TAB 0x3860u
+#define J_BASE 0x3870u
+#define J_STRIDE 0x60u
+#define J_N 4u
+
+static void base_foe(uint8_t s0, uint8_t s1, uint8_t s2, uint8_t s3)
+{
+    uint8_t s[4];
+    unsigned int c;
+
+    s[0] = s0;
+    s[1] = s1;
+    s[2] = s2;
+    s[3] = s3;
+    for (c = 0; c < J_N; c++) {
+        uint32_t rec = J_BASE + c * J_STRIDE;
+
+        put32(mem_image, J_TAB + c * 4u, rec);
+        mem_image[rec + 0x18u] = s[c];
+    }
+}
+
+static int32_t run_foefree(void)
+{
+    struct sis_foefree t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.tab_addr = J_TAB;
+    return sis_foefree(&t);
 }
 
 /* $15A12 fixture map, mirroring tests/models/setup_model.py:
@@ -1405,6 +1440,26 @@ int main(void)
     check((mem_image[P_SQ + 1u] == 1), "p8 q1");
     check((mem_image[P_SSP] == 0), "p8 spawn");
     check((mem_image[V_BASE + V_STRIDE + 0x18u] == 1), "p8 live");
+
+    /* J0: all clear, the later entry wins */
+    base_mem(1);
+    base_foe(0, 0, 0, 0);
+    check((run_foefree() == (int32_t)(J_BASE + 3u * J_STRIDE)), "j0 last");
+
+    /* J1: first clear only */
+    base_mem(1);
+    base_foe(0, 1, 2, 3);
+    check((run_foefree() == (int32_t)J_BASE), "j1 first");
+
+    /* J2: none clear */
+    base_mem(1);
+    base_foe(1, 2, 3, 4);
+    check((run_foefree() == -1), "j2 miss");
+
+    /* J3: scattered clears, the last one wins */
+    base_mem(1);
+    base_foe(1, 0, 1, 0);
+    check((run_foefree() == (int32_t)(J_BASE + 3u * J_STRIDE)), "j3 last");
 
     /* H0: state 0 skips the scan; drives still run */
     {

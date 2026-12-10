@@ -196,6 +196,18 @@ struct sis_marbmatch {
 
 int32_t sis_marbmatch(const struct sis_marbmatch *t);
 
+/* Foe free-slot scan (FUN_00014BCE): return the last of
+ * 4 table longs whose +0x18 byte is clear, or -1 when none
+ * is. The ROM table holds the four stride-$60 foe slots at
+ * $401302, and a later clear entry overwrites an earlier
+ * one. All addresses are mem offsets. */
+struct sis_foefree {
+    const uint8_t *mem;
+    uint32_t tab_addr;
+};
+
+int32_t sis_foefree(const struct sis_foefree *t);
+
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is
