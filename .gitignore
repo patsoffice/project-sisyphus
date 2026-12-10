@@ -31,3 +31,7 @@ result-*
 *.bin
 *.rom
 !tests/oracle/*.bin
+
+# Python bytecode caches from running the models directly.
+__pycache__/
+*.py[cod]
