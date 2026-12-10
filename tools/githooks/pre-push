@@ -1,0 +1,27 @@
+#!/bin/sh
+# Pre-push gate: the full suite must pass before a push leaves
+# the machine. Installed as .git/hooks/pre-push (a symlink
+# into this directory); see README "Before committing".
+# MAME_ROMS overrides the default ROM dir; a missing ROM dir
+# skips only the phosphor leg with a warning.
+top="$(git rev-parse --show-toplevel)" || exit 1
+cd "$top" || exit 1
+if ! command -v make >/dev/null 2>&1; then
+  echo "pre-push: make not on PATH; skipping gates" >&2
+  exit 0
+fi
+fail=0
+make || fail=1
+LSAN_OPTIONS=detect_leaks=0 make check || fail=1
+LSAN_OPTIONS=detect_leaks=0 make check-oracle || fail=1
+roms="${MAME_ROMS:-$HOME/ws/mame-runtime/roms}"
+if [ -d "$roms" ]; then
+  make check-phosphor MAME_ROMS="$roms" || fail=1
+else
+  echo "pre-push: ROM dir $roms missing;" \
+    "skipping check-phosphor" >&2
+fi
+if [ "$fail" != 0 ]; then
+  echo "pre-push: full gates failed; push blocked" >&2
+  exit 1
+fi

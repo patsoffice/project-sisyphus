@@ -100,6 +100,22 @@ later, if CI ever needs a pinned binary rather than a local one.
 
 ### Before committing
 
+Two hooks keep the gates blocking; install both once per
+checkout with
+
+```sh
+ln -s ../../tools/githooks/pre-commit .git/hooks/pre-commit
+ln -s ../../tools/githooks/pre-push .git/hooks/pre-push
+```
+
+The pre-commit hook runs the fast hermetic gates
+(`lint-python`, `audit`, `analyze`), so a commit with ruff
+findings cannot land. The pre-push hook runs the full suite
+(cross build, `check`, `check-oracle`, `check-phosphor` with
+`MAME_ROMS` or the default ROM dir), so a red suite cannot
+leave the machine. A leg whose tooling or ROMs are missing
+skips itself with a warning.
+
 Run the full gates with a ROM dir and watch them pass:
 
 ```sh
