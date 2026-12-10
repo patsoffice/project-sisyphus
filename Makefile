@@ -167,6 +167,8 @@ check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp $(BUILD)/dump_oracle
 	$(BUILD)/vcmp 8192 $(ORACLE_DIR)/skip_15bd0.txt $(ORACLE_DIR)/vectors_15bd0.bin $(BUILD)/out_15bd0.bin
 	$(BUILD)/dump_oracle 28608 $(ORACLE_DIR)/inputs_28608.bin $(BUILD)/out_28608.bin
 	$(BUILD)/vcmp 8192 $(ORACLE_DIR)/skip_28608.txt $(ORACLE_DIR)/vectors_28608.bin $(BUILD)/out_28608.bin
+	$(BUILD)/dump_oracle 262b2 $(ORACLE_DIR)/inputs_262b2.bin $(BUILD)/out_262b2.bin
+	$(BUILD)/vcmp 8192 $(ORACLE_DIR)/skip_262b2.txt $(ORACLE_DIR)/vectors_262b2.bin $(BUILD)/out_262b2.bin
 
 # Phosphor RHAI checks: drive the real ROM set headless and
 # assert on memory, failing on any nonzero script exit.

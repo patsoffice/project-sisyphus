@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "slots.h"
+#include "respawn.h"
 
 #define WORK_BASE 0x400000u
 #define WORK_SIZE 0x2000u
@@ -57,6 +58,26 @@ static void run_28608(void)
     sis_accum(slot, image, 0x40039Cu, delta);
 }
 
+static void run_262b2(void)
+{
+    struct sis_respawn t;
+
+    memset(&t, 0, sizeof t);
+    t.state = 0x400394u;
+    /* RAM dispatch copy staged by the generator from the
+     * live ROM tables; the TS reads the ROM directly. */
+    t.tab1e = 0x400A50u;
+    t.g462 = 0x400462u;
+    t.g466 = 0x400466u;
+    t.g472 = 0x400472u;
+    t.nslots = 0x400396u;
+    t.base0 = 0x400018u;
+    t.idx = 0x40046Au;
+    t.r2b = 0x4009A4u;
+    t.r3b = 0x401302u;
+    sis_rfind(image, 0x400018u, &t);
+}
+
 int main(int argc, char **argv)
 {
     static uint8_t rec[WORK_SIZE];
@@ -92,6 +113,8 @@ int main(int argc, char **argv)
             run_15bd0();
         else if (strcmp(argv[1], "28608") == 0)
             run_28608();
+        else if (strcmp(argv[1], "262b2") == 0)
+            run_262b2();
         else {
             printf("unknown routine: %s\n", argv[1]);
             (void)fclose(fin);

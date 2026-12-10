@@ -1,0 +1,4 @@
+# Skip list for the $262B2 oracle comparison. One record
+# index per line, '#' comments and blanks allowed. Empty:
+# every input is in-domain (modes resolve to real target
+# tables, counts keep every scanned slot defined).

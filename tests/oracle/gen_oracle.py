@@ -161,7 +161,68 @@ def gen_28608(rom):
     return bytes(out)
 
 
-GEMS = {"15bd0": gen_15bd0, "28608": gen_28608}
+def gen_262b2(rom):
+    # $262B2 spawn-point search: 64 full-RAM records.
+    # Constraints are ROM-contract only: the level mode
+    # word $394 stays 0..5 so the $1EF1A dispatch long
+    # resolves to a real target table (other modes walk
+    # unmapped addresses the C image cannot represent),
+    # and the pool count $400396 stays 0..127 so every
+    # scanned slot is defined on both sides. Slot $400018
+    # +0x1D is the filter byte; the count bands below
+    # cover empty, partial, and over-staged scans. The C
+    # port reads target tables through mem, so the
+    # generator copies the six ROM tables into RAM at
+    # $400A68 with a RAM dispatch at $400A50 holding the
+    # copy addresses; the TS reads the live ROM. Both
+    # walk byte-identical records. The copy block sits
+    # past the slot file and the V records and past every
+    # cell this path writes ($400462/66/72 and the
+    # $40046A index), so no sentinel write can clobber a
+    # record; it overlaps the J records deterministically
+    # on both sides.
+    nrec = 64
+    out = bytearray()
+    state = [0x262B2]
+    tables = []
+    for m in range(6):
+        base = (rom[0x1EF1A + m * 4] << 24) | (rom[0x1EF1A + m * 4 + 1] << 16) | \
+            (rom[0x1EF1A + m * 4 + 2] << 8) | rom[0x1EF1A + m * 4 + 3]
+        recs = bytearray()
+        for _ in range(256):
+            cell = bytes(rom[base + len(recs):base + len(recs) + 4])
+            recs.extend(cell)
+            if cell[0] == 0xFF:
+                break
+        assert recs[-4] == 0xFF, "target table has no terminator"
+        tables.append(bytes(recs))
+    for i in range(nrec):
+        cls = i % 8
+        img = bytearray(draw(state, 256) for _ in range(WORK))
+        put16(img, 0x400394, draw(state, 6))
+        cursor = 0x400A68
+        for m in range(6):
+            put32(img, 0x400A50 + m * 4, cursor)
+            img[cursor - BASE:cursor - BASE + len(tables[m])] = tables[m]
+            cursor += len(tables[m])
+        assert cursor <= 0x401482, "tables overflow into the ghost records"
+        if cls == 0:
+            put16(img, 0x400396, 0)
+        elif cls == 1:
+            put16(img, 0x400396, 1)
+        elif cls == 2:
+            put16(img, 0x400396, 2 + draw(state, 7))
+        elif cls == 3:
+            put16(img, 0x400396, 9 + draw(state, 24))
+        elif cls == 4:
+            put16(img, 0x400396, 33 + draw(state, 95))
+        else:
+            put16(img, 0x400396, draw(state, 128))
+        out.extend(img)
+    return bytes(out)
+
+
+GEMS = {"15bd0": gen_15bd0, "28608": gen_28608, "262b2": gen_262b2}
 
 
 def main():
