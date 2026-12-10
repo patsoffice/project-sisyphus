@@ -12,9 +12,10 @@ slips, not shared misreadings.
 Usage: python3 setup_model.py  (prints vectors as C checks)
 """
 
+import rand_model as R
 import script_model as S
 
-MEMSZ = 0x3400
+MEMSZ = 0x3700
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -134,6 +135,25 @@ QMODE = 3  # mode byte the plant writes
 QTICK = 6  # +0x1F value ticking the counter
 QTICKED = 4  # counter after one tick from 5
 QNOMATCH = 0x999  # request value matching nothing
+
+# $12DFA fixture map. Pointer table, four plant records,
+# two-level table, two entry tables, and the rand-indexed
+# sub-table; sweep and control cells reuse the H/N/Q maps.
+# Four stride-$56 records span $158 past D_REC.
+D_PTAB = 0x3400
+D_REC = 0x3464
+D_STRIDE = 0x56
+D_N = 4
+D_LVL = 0x35BC
+D_LV0 = 0x35C4
+D_LV1 = 0x35D0
+D_SUB = 0x35D2
+D_RCELL = 0x3612
+D_E0 = (0x10, 0x15, 0x1E000)  # level-0 plant entry
+D_E1 = (0x20, 0x25, 0)  # level-0 null-pointer entry
+D_C0 = (0x16, 0x10)  # classes straddling E0 only
+D_C1 = (0x26, 0x20)  # classes straddling E1 only
+DSEED = 0x1234  # rand seed for the zero-pointer path
 
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
@@ -1301,6 +1321,237 @@ def v_recctl():
     v_q5()
 
 
+def transplant12dfa(mem, e):
+    """Run $12DFA."""
+    tab = S.u32(mem, e["lvl"] + e["level"] * 4)
+    pc = tab
+    done = False
+    while S.s8(mem, pc) != -1 and not done:
+        b0 = S.s8(mem, pc)
+        b1 = S.s8(mem, pc + 1)
+        if (
+            ptrmatch12dae(mem, {"rec": pc, "tab": e["base9c"]}) == 0
+            and (e["c2"] == b0 or e["c2"] == b1)
+            and (e["c1"] < b0 or b1 < e["c1"])
+        ):
+            ptr = S.u32(mem, pc + 2)
+            if ptr == 0:
+                st = S.u16(mem, e["rand"])
+                slot, st = R.rand13a98(st, 4)
+                S.put16(mem, e["rand"], st)
+                for j in range(4):
+                    rec = freescan12d6e(mem, e["ptab"], HN)
+                    if rec == FMISS:
+                        done = True
+                        break
+                    S.put16(mem, rec + 0x52, b0 & 0xFFFF)
+                    S.put16(mem, rec + 0x54, b1 & 0xFFFF)
+                    recctl12f44(
+                        mem,
+                        {
+                            "rec": rec,
+                            "sub": 0,
+                            "ptr": S.u32(mem, e["sub"] + slot * 16 + j * 4),
+                            "req": e["req"],
+                            "cnt": e["cnt"],
+                            "q": e["q"],
+                            "t1": e["t1"],
+                        },
+                    )
+            else:
+                rec = freescan12d6e(mem, e["ptab"], HN)
+                if rec == FMISS:
+                    done = True
+                else:
+                    S.put16(mem, rec + 0x52, b0 & 0xFFFF)
+                    S.put16(mem, rec + 0x54, b1 & 0xFFFF)
+                    recctl12f44(
+                        mem,
+                        {
+                            "rec": rec,
+                            "sub": 0,
+                            "ptr": ptr,
+                            "req": e["req"],
+                            "cnt": e["cnt"],
+                            "q": e["q"],
+                            "t1": e["t1"],
+                        },
+                    )
+        pc += 6
+    for k in range(HN):
+        s = e["base9c"] + k * HSTRIDE
+        if mem[s + 0x18] == 1 and (
+            (e["c1"] == S.s16(mem, s + 0x52) and e["c2"] < S.s16(mem, s + 0x52))
+            or (e["c1"] == S.s16(mem, s + 0x54) and S.s16(mem, s + 0x54) < e["c2"])
+        ):
+            recctl12f44(
+                mem,
+                {
+                    "rec": s,
+                    "sub": 1,
+                    "ptr": 0,
+                    "req": e["req"],
+                    "cnt": e["cnt"],
+                    "q": e["q"],
+                    "t1": e["t1"],
+                },
+            )
+
+
+def stage_transplant(mem):
+    for k in range(HN):
+        S.put32(mem, D_PTAB + k * 4, D_REC + (k % D_N) * D_STRIDE)
+    S.put32(mem, D_LVL, D_LV0)
+    S.put32(mem, D_LVL + 4, D_LV1)
+    mem[D_LV0] = D_E0[0]
+    mem[D_LV0 + 1] = D_E0[1]
+    S.put32(mem, D_LV0 + 2, D_E0[2])
+    mem[D_LV0 + 6] = D_E1[0]
+    mem[D_LV0 + 7] = D_E1[1]
+    S.put32(mem, D_LV0 + 8, D_E1[2])
+    # The terminator doubles as level 1's empty table.
+    mem[D_LV0 + 12] = 0xFF
+    for s in range(4):
+        for j in range(4):
+            S.put32(mem, D_SUB + s * 16 + j * 4, 0x6000 + s * 0x100 + j)
+
+
+def transplant_env(level, c1, c2):
+    return {
+        "lvl": D_LVL,
+        "level": level,
+        "sub": D_SUB,
+        "c1": c1,
+        "c2": c2,
+        "base9c": HBASE,
+        "ptab": D_PTAB,
+        "rand": D_RCELL,
+        "req": Q_REQ,
+        "cnt": Q_CNT,
+        "q": NQ,
+        "t1": NT1,
+    }
+
+
+def v_d0():
+    # D0: entry E0 plants one record, sweep hits.
+    mem = fresh()
+    stage_transplant(mem)
+    e = transplant_env(0, *D_C0)
+    S.put32(mem, Q_REQ, 0x999)
+    mem[Q_CNT] = 5
+    mem[NQ] = 0
+    mem[NQ + 1] = 0xFF
+    S.put32(mem, NT1, NENTRY)
+    mem[NENTRY] = 6
+    mem[NENTRY + 1] = 0
+    mem[HBASE + 3 * HSTRIDE + 0x18] = 1
+    S.put16(mem, HBASE + 3 * HSTRIDE + 0x52, D_C0[0])
+    S.put16(mem, HBASE + 3 * HSTRIDE + 0x54, D_E0[0])
+    mem[HBASE + 3 * HSTRIDE + 0x1E] = 0
+    mem[HBASE + 3 * HSTRIDE + 0x19] = 0
+    mem[HBASE + 3 * HSTRIDE + 0x1F] = 6
+    transplant12dfa(mem, e)
+    assert S.u32(mem, D_REC + 0x3A) == D_E0[2]
+    assert S.u16(mem, D_REC + 0x52) == D_E0[0]
+    assert S.u16(mem, D_REC + 0x54) == D_E0[1]
+    assert mem[D_REC + 0x1A] == QMODE
+    assert mem[D_REC + 0x18] == 1
+    assert mem[HBASE + 3 * HSTRIDE + 0x18] == 0
+    assert mem[Q_CNT] == QTICKED
+    assert mem[NQ] == NQTERM
+    print("    /* D0: one plant, sweep hits */")
+    ck("d0 ptr", "get32(mem, D_REC + 0x3Au) == 0x1E000u")
+    ck("d0 pos", "get16(mem, D_REC + 0x52u) == 0x10u")
+    ck("d0 wake", "mem[D_REC + 0x1Au] == 3")
+    ck("d0 swept", "mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0")
+    ck("d0 count", "mem[Q_CNT] == 4")
+
+
+def v_d1():
+    # D1: null entry plants four through the rand slot.
+    mem = fresh()
+    stage_transplant(mem)
+    e = transplant_env(0, *D_C1)
+    S.put16(mem, D_RCELL, DSEED)
+    slot, _ = R.rand13a98(DSEED, 4)
+    transplant12dfa(mem, e)
+    for j in range(4):
+        assert S.u32(mem, D_REC + j * D_STRIDE + 0x3A) == S.u32(
+            mem, D_SUB + slot * 16 + j * 4
+        )
+        assert S.u16(mem, D_REC + j * D_STRIDE + 0x52) == D_E1[0]
+        assert mem[D_REC + j * D_STRIDE + 0x18] == 1
+    print(f"    /* D1: rand slot {slot}, four plants */")
+    for j in range(4):
+        ck(
+            f"d1 plant{j}",
+            f"get32(mem, D_REC + {j}u * D_STRIDE + 0x3Au) == "
+            f"get32(mem, D_SUB + {slot * 16 + j * 4}u)",
+        )
+    ck("d1 wake", "mem[D_REC + 0x1Au] == 3")
+
+
+def v_d2():
+    # D2: live pointer skips the plant.
+    mem = fresh()
+    stage_transplant(mem)
+    e = transplant_env(0, *D_C0)
+    mem[HBASE + 5 * HSTRIDE + 0x18] = 1
+    S.put32(mem, HBASE + 5 * HSTRIDE + 0x3A, D_E0[2])
+    S.put16(mem, HBASE + 5 * HSTRIDE + 0x52, 0x30)
+    S.put16(mem, HBASE + 5 * HSTRIDE + 0x54, 0x40)
+    transplant12dfa(mem, e)
+    for k in range(D_N):
+        assert mem[D_REC + k * D_STRIDE + 0x18] == 0
+    assert mem[HBASE + 5 * HSTRIDE + 0x18] == 1
+    print("    /* D2: held pointer skips, sweep misses */")
+    ck("d2 noplant", "mem[D_REC + 0x18] == 0")
+    ck("d2 kept", "mem[H_BASE + 5u * H_STRIDE + 0x18u] == 1")
+
+
+def v_d3():
+    # D3: classes missing every entry plant nothing.
+    mem = fresh()
+    stage_transplant(mem)
+    e = transplant_env(0, -1, -2)
+    mem[HBASE + 7 * HSTRIDE + 0x18] = 1
+    S.put16(mem, HBASE + 7 * HSTRIDE + 0x52, 0x30)
+    S.put16(mem, HBASE + 7 * HSTRIDE + 0x54, 0x40)
+    transplant12dfa(mem, e)
+    for k in range(D_N):
+        assert mem[D_REC + k * D_STRIDE + 0x18] == 0
+    assert mem[HBASE + 7 * HSTRIDE + 0x18] == 1
+    print("    /* D3: class miss plants nothing */")
+    ck("d3 noplant", "mem[D_REC + 0x18] == 0")
+    ck("d3 kept", "mem[H_BASE + 7u * H_STRIDE + 0x18u] == 1")
+
+
+def v_d4():
+    # D4: level 1 holds no table.
+    mem = fresh()
+    stage_transplant(mem)
+    e = transplant_env(1, *D_C0)
+    mem[HBASE + 7 * HSTRIDE + 0x18] = 1
+    S.put16(mem, HBASE + 7 * HSTRIDE + 0x52, 0x30)
+    S.put16(mem, HBASE + 7 * HSTRIDE + 0x54, 0x40)
+    transplant12dfa(mem, e)
+    for k in range(D_N):
+        assert mem[D_REC + k * D_STRIDE + 0x18] == 0
+    assert mem[HBASE + 7 * HSTRIDE + 0x18] == 1
+    print("    /* D4: empty level plants nothing */")
+    ck("d4 noplant", "mem[D_REC + 0x18] == 0")
+    ck("d4 kept", "mem[H_BASE + 7u * H_STRIDE + 0x18u] == 1")
+
+
+def v_transplant():
+    v_d0()
+    v_d1()
+    v_d2()
+    v_d3()
+    v_d4()
+
+
 def v_plantrec():
     # G0: free record plants through sub 0.
     mem = fresh()
@@ -1360,6 +1611,7 @@ def run_vectors():
     v_recclr()
     v_ptrmatch()
     v_recctl()
+    v_transplant()
 
 
 if __name__ == "__main__":

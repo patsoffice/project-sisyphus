@@ -94,7 +94,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x3400];
+static uint8_t mem_image[0x3700];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -293,12 +293,44 @@ static int32_t run_scan(void)
 #define N_Q 0x3300u
 #define N_T1 0x3310u
 #define N_ENTRY 0x3320u
+#define Q_REQ 0x3330u
+#define Q_CNT 0x3338u
 
 /* $12DAE fixture map, mirroring tests/models/setup_model.py:
  * caller record plus the shared drive table (same ROM
  * table as the H fixtures, re-poked per case). */
 #define O_REC 0x9F4u
 #define O_WANT 0x1D000u
+
+/* $12DFA fixture map, mirroring tests/models/setup_model.py:
+ * pointer table, four plant records, two-level table,
+ * two entry tables, and the rand-indexed sub-table. */
+#define D_PTAB 0x3400u
+#define D_REC 0x3464u
+#define D_STRIDE 0x56u
+#define D_N 4u
+#define D_LVL 0x35BCu
+#define D_LV0 0x35C4u
+#define D_LV1 0x35D0u
+#define D_SUB 0x35D2u
+#define D_RCELL 0x3612u
+#define D_SEED 0x1234u
+#define D_E0PTR 0x1E000u
+
+/* $12DFA fixture map, mirroring tests/models/setup_model.py:
+ * pointer table, four plant records, two-level table,
+ * two entry tables, and the rand-indexed sub-table. */
+#define D_PTAB 0x3400u
+#define D_REC 0x3464u
+#define D_STRIDE 0x56u
+#define D_N 4u
+#define D_LVL 0x35BCu
+#define D_LV0 0x35C4u
+#define D_LV1 0x35D0u
+#define D_SUB 0x35D2u
+#define D_RCELL 0x3612u
+#define D_SEED 0x1234u
+#define D_E0PTR 0x1E000u
 
 /* $12D46 fixture: the pointer value planted through sub 0. */
 #define G_PTR 0x1D854u
@@ -484,6 +516,54 @@ static int32_t run_ptr(void)
     t.rec_addr = O_REC;
     t.tab_addr = H_BASE;
     return sis_ptrmatch(&t);
+}
+
+static void base_dfa(void)
+{
+    unsigned int k;
+    unsigned int s;
+    unsigned int j;
+
+    base_mem(1);
+    for (k = 0; k < H_N; k++)
+        put32(mem_image, D_PTAB + k * 4u,
+              D_REC + (k % D_N) * D_STRIDE);
+    put32(mem_image, D_LVL, D_LV0);
+    put32(mem_image, D_LVL + 4u, D_LV1);
+    mem_image[D_LV0] = 0x10;
+    mem_image[D_LV0 + 1u] = 0x15;
+    put32(mem_image, D_LV0 + 2u, D_E0PTR);
+    mem_image[D_LV0 + 6u] = 0x20;
+    mem_image[D_LV0 + 7u] = 0x25;
+    put32(mem_image, D_LV0 + 8u, 0);
+    mem_image[D_LV0 + 12u] = 0xFF;
+    mem_image[D_LV1] = 0xFF;
+    for (s = 0; s < 4u; s++)
+        for (j = 0; j < 4u; j++)
+            put32(mem_image, D_SUB + s * 16u + j * 4u,
+                  0x6000u + s * 0x100u + j);
+    put16(mem_image, D_RCELL, 0);
+}
+
+static void run_dfa(unsigned int level, int c1, int c2)
+{
+    struct sis_transplant t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.lvl_tab = D_LVL;
+    t.level = (uint16_t)level;
+    t.sub_tab = D_SUB;
+    t.c1 = c1;
+    t.c2 = c2;
+    t.base9c = H_BASE;
+    t.ptab_addr = D_PTAB;
+    t.randcell = D_RCELL;
+    t.ctl.req = Q_REQ;
+    t.ctl.cnt = Q_CNT;
+    t.ctl.q = N_Q;
+    t.ctl.t1 = N_T1;
+    sis_transplant(&t);
 }
 
 static void run_helper(void)
@@ -1201,6 +1281,238 @@ int main(void)
     base_ptr(0);
     live_ptr(5, O_WANT + 3u);
     check((run_ptr() == 0), "o4 noflag");
+
+    /* D0: entry E0 plants one record, sweep hits */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+        unsigned int bad = 0;
+
+        base_dfa();
+        put32(mem_image, Q_REQ, 0x999u);
+        mem_image[Q_CNT] = 5;
+        mem_image[N_Q] = 0;
+        mem_image[N_Q + 1u] = 0xFF;
+        put32(mem_image, N_T1, N_ENTRY);
+        mem_image[N_ENTRY] = 6;
+        mem_image[N_ENTRY + 1u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x18u] = 1;
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x52u, 0x16u);
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x54u, 0x10u);
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Eu] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x19u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Fu] = 6;
+        run_dfa(0, 0x16, 0x10);
+        check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "d0 ptr");
+        check((get16(mem, D_REC + 0x52u) == 0x10u), "d0 pos");
+        check((mem[D_REC + 0x1Au] == 3), "d0 wake");
+        check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0),
+              "d0 swept");
+        check((mem[Q_CNT] == 4), "d0 count");
+        for (k = 1; k < D_N; k++)
+            if (mem[D_REC + k * D_STRIDE + 0x18u] != 0)
+                bad++;
+        check((bad == 0), "d0 one");
+    }
+
+    /* D1: null entry plants four through rand slot 2 */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+        unsigned int bad = 0;
+
+        base_dfa();
+        put16(mem_image, D_RCELL, D_SEED);
+        run_dfa(0, 0x26, 0x20);
+        check((get32(mem, D_REC + 0u * D_STRIDE + 0x3Au) ==
+               get32(mem, D_SUB + 32u)),
+              "d1 plant0");
+        check((get32(mem, D_REC + 1u * D_STRIDE + 0x3Au) ==
+               get32(mem, D_SUB + 36u)),
+              "d1 plant1");
+        check((get32(mem, D_REC + 2u * D_STRIDE + 0x3Au) ==
+               get32(mem, D_SUB + 40u)),
+              "d1 plant2");
+        check((get32(mem, D_REC + 3u * D_STRIDE + 0x3Au) ==
+               get32(mem, D_SUB + 44u)),
+              "d1 plant3");
+        check((mem[D_REC + 0x1Au] == 3), "d1 wake");
+        for (k = 0; k < D_N; k++)
+            if (mem[D_REC + k * D_STRIDE + 0x18u] != 1)
+                bad++;
+        check((bad == 0), "d1 four");
+    }
+
+    /* D2: held pointer skips the plant, sweep misses */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int bad = 0;
+        unsigned int k;
+
+        base_dfa();
+        mem_image[H_BASE + 5u * H_STRIDE + 0x18u] = 1;
+        put32(mem_image, H_BASE + 5u * H_STRIDE + 0x3Au, D_E0PTR);
+        put16(mem_image, H_BASE + 5u * H_STRIDE + 0x52u, 0x30u);
+        put16(mem_image, H_BASE + 5u * H_STRIDE + 0x54u, 0x40u);
+        run_dfa(0, 0x16, 0x10);
+        for (k = 0; k < D_N; k++)
+            if (mem[D_REC + k * D_STRIDE + 0x18u] != 0)
+                bad++;
+        check((bad == 0), "d2 noplant");
+        check((mem[H_BASE + 5u * H_STRIDE + 0x18u] == 1), "d2 kept");
+    }
+
+    /* D3: class miss plants nothing */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int bad = 0;
+        unsigned int k;
+
+        base_dfa();
+        mem_image[H_BASE + 7u * H_STRIDE + 0x18u] = 1;
+        put16(mem_image, H_BASE + 7u * H_STRIDE + 0x52u, 0x30u);
+        put16(mem_image, H_BASE + 7u * H_STRIDE + 0x54u, 0x40u);
+        run_dfa(0, -1, -2);
+        for (k = 0; k < D_N; k++)
+            if (mem[D_REC + k * D_STRIDE + 0x18u] != 0)
+                bad++;
+        check((bad == 0), "d3 noplant");
+        check((mem[H_BASE + 7u * H_STRIDE + 0x18u] == 1), "d3 kept");
+    }
+
+    /* D4: empty level plants nothing */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int bad = 0;
+        unsigned int k;
+
+        base_dfa();
+        mem_image[H_BASE + 7u * H_STRIDE + 0x18u] = 1;
+        put16(mem_image, H_BASE + 7u * H_STRIDE + 0x52u, 0x30u);
+        put16(mem_image, H_BASE + 7u * H_STRIDE + 0x54u, 0x40u);
+        run_dfa(1, 0x16, 0x10);
+        for (k = 0; k < D_N; k++)
+            if (mem[D_REC + k * D_STRIDE + 0x18u] != 0)
+                bad++;
+        check((bad == 0), "d4 noplant");
+        check((mem[H_BASE + 7u * H_STRIDE + 0x18u] == 1), "d4 kept");
+    }
+
+    /* D0: entry E0 plants one record, sweep hits */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int bad = 0;
+        unsigned int k;
+
+        base_dfa();
+        put32(mem_image, Q_REQ, 0x999u);
+        mem_image[Q_CNT] = 5;
+        mem_image[N_Q] = 0;
+        mem_image[N_Q + 1u] = 0xFF;
+        put32(mem_image, N_T1, N_ENTRY);
+        mem_image[N_ENTRY] = 6;
+        mem_image[N_ENTRY + 1u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x18u] = 1;
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x52u, 0x16u);
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x54u, 0x10u);
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Eu] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x19u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Fu] = 6;
+        run_dfa(0, 0x16, 0x10);
+        check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "d0 ptr");
+        check((get16(mem, D_REC + 0x52u) == 0x10u), "d0 pos");
+        check((mem[D_REC + 0x1Au] == 3), "d0 wake");
+        check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0),
+              "d0 swept");
+        check((mem[Q_CNT] == 4), "d0 count");
+        for (k = 0; k < D_N; k++)
+            if (k != 0 && mem[D_REC + k * D_STRIDE + 0x18u] != 0)
+                bad++;
+        check((bad == 0), "d0 one");
+    }
+
+    /* D1: null entry plants four through rand slot 2 */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int bad = 0;
+        unsigned int k;
+
+        base_dfa();
+        put16(mem_image, D_RCELL, D_SEED);
+        run_dfa(0, 0x26, 0x20);
+        check((get32(mem, D_REC + 0u * D_STRIDE + 0x3Au) ==
+               get32(mem, D_SUB + 32u)),
+              "d1 plant0");
+        check((get32(mem, D_REC + 1u * D_STRIDE + 0x3Au) ==
+               get32(mem, D_SUB + 36u)),
+              "d1 plant1");
+        check((get32(mem, D_REC + 2u * D_STRIDE + 0x3Au) ==
+               get32(mem, D_SUB + 40u)),
+              "d1 plant2");
+        check((get32(mem, D_REC + 3u * D_STRIDE + 0x3Au) ==
+               get32(mem, D_SUB + 44u)),
+              "d1 plant3");
+        check((mem[D_REC + 0x1Au] == 3), "d1 wake");
+        for (k = 0; k < D_N; k++)
+            if (mem[D_REC + k * D_STRIDE + 0x18u] != 1)
+                bad++;
+        check((bad == 0), "d1 four");
+    }
+
+    /* D2: held pointer skips the plant, sweep misses */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int bad = 0;
+        unsigned int k;
+
+        base_dfa();
+        mem_image[H_BASE + 5u * H_STRIDE + 0x18u] = 1;
+        put32(mem_image, H_BASE + 5u * H_STRIDE + 0x3Au, D_E0PTR);
+        put16(mem_image, H_BASE + 5u * H_STRIDE + 0x52u, 0x30u);
+        put16(mem_image, H_BASE + 5u * H_STRIDE + 0x54u, 0x40u);
+        run_dfa(0, 0x16, 0x10);
+        for (k = 0; k < D_N; k++)
+            if (mem[D_REC + k * D_STRIDE + 0x18u] != 0)
+                bad++;
+        check((bad == 0), "d2 noplant");
+        check((mem[H_BASE + 5u * H_STRIDE + 0x18u] == 1), "d2 kept");
+    }
+
+    /* D3: class miss plants nothing */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int bad = 0;
+        unsigned int k;
+
+        base_dfa();
+        mem_image[H_BASE + 7u * H_STRIDE + 0x18u] = 1;
+        put16(mem_image, H_BASE + 7u * H_STRIDE + 0x52u, 0x30u);
+        put16(mem_image, H_BASE + 7u * H_STRIDE + 0x54u, 0x40u);
+        run_dfa(0, -1, -2);
+        for (k = 0; k < D_N; k++)
+            if (mem[D_REC + k * D_STRIDE + 0x18u] != 0)
+                bad++;
+        check((bad == 0), "d3 noplant");
+        check((mem[H_BASE + 7u * H_STRIDE + 0x18u] == 1), "d3 kept");
+    }
+
+    /* D4: empty level plants nothing */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int bad = 0;
+        unsigned int k;
+
+        base_dfa();
+        mem_image[H_BASE + 7u * H_STRIDE + 0x18u] = 1;
+        put16(mem_image, H_BASE + 7u * H_STRIDE + 0x52u, 0x30u);
+        put16(mem_image, H_BASE + 7u * H_STRIDE + 0x54u, 0x40u);
+        run_dfa(1, 0x16, 0x10);
+        for (k = 0; k < D_N; k++)
+            if (mem[D_REC + k * D_STRIDE + 0x18u] != 0)
+                bad++;
+        check((bad == 0), "d4 noplant");
+        check((mem[H_BASE + 7u * H_STRIDE + 0x18u] == 1), "d4 kept");
+    }
 
     {
         const uint8_t *mem = mem_image;

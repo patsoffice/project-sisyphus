@@ -607,6 +607,27 @@ struct sis_recctl {
 void sis_recctl(uint8_t *mem, uint32_t rec, int sub, uint32_t ptr,
                 const struct sis_recctl *t);
 
+/* Transition planter (FUN_00012DFA): for each level-table
+ * entry straddling the class pair with no live record
+ * holding its pointer, plant it through sub 0 (four
+ * records through the rand-indexed sub-table when its
+ * pointer is null), then unplant stale drive records
+ * through sub 1. All addresses are mem offsets. */
+struct sis_transplant {
+    uint8_t *mem;
+    uint32_t lvl_tab;
+    uint16_t level;
+    uint32_t sub_tab;
+    int c1;
+    int c2;
+    uint32_t base9c;
+    uint32_t ptab_addr;
+    uint32_t randcell;
+    struct sis_recctl ctl;
+};
+
+void sis_transplant(struct sis_transplant *t);
+
 /* Pen triplet tables: map, column, row, word pairs, variant
  * words, and the output buffer (FUN_0001d06a). */
 struct sis_emitpen {

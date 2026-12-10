@@ -372,6 +372,86 @@ int32_t sis_ptrmatch(const struct sis_ptrmatch *t)
     return 0;
 }
 
+/* Transition planter: plant every unheld straddling
+ * entry, then sweep the stale drive records. A missed
+ * free scan ends planting early; the BNE counter makes
+ * 25 the exact sweep trip total. Lands in .text.setup
+ * with the other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_transplant(struct sis_transplant *t)
+{
+    uint8_t *mem = t->mem;
+    uint16_t lvoff = (uint16_t)((unsigned int)t->level * 4u);
+    uint32_t e = setup_u32(mem, t->lvl_tab + lvoff);
+    int done = 0;
+    uint32_t k;
+
+    while ((int8_t)mem[e] != -1 && !done) {
+        struct sis_ptrmatch find;
+        struct sis_freescan scan;
+        int8_t b0 = (int8_t)mem[e];
+        int8_t b1 = (int8_t)mem[e + 1u];
+
+        find.mem = mem;
+        find.rec_addr = e;
+        find.tab_addr = t->base9c;
+        scan.mem = mem;
+        scan.tab_addr = t->ptab_addr;
+        if (sis_ptrmatch(&find) == 0 &&
+            (t->c2 == (int)b0 || t->c2 == (int)b1) &&
+            (t->c1 < (int)b0 || (int)b1 < t->c1)) {
+            uint32_t ptr = setup_u32(mem, e + 2u);
+
+            if (ptr == 0) {
+                uint16_t st = setup_u16(mem, t->randcell);
+                uint32_t sub =
+                    t->sub_tab + (uint32_t)sis_rand(&st, 4u) * 16u;
+                unsigned int j;
+
+                setup_put16(mem, t->randcell, st);
+                for (j = 0; j < 4u; j++) {
+                    int32_t rec = sis_freescan(&scan);
+
+                    if (rec == -1) {
+                        done = 1;
+                        break;
+                    }
+                    setup_put16(mem, (uint32_t)rec + 0x52u,
+                                (uint16_t)(int16_t)b0);
+                    setup_put16(mem, (uint32_t)rec + 0x54u,
+                                (uint16_t)(int16_t)b1);
+                    sis_recctl(mem, (uint32_t)rec, 0,
+                               setup_u32(mem, sub + (uint32_t)j * 4u),
+                               &t->ctl);
+                }
+            } else {
+                int32_t rec = sis_freescan(&scan);
+
+                if (rec == -1) {
+                    done = 1;
+                } else {
+                    setup_put16(mem, (uint32_t)rec + 0x52u,
+                                (uint16_t)(int16_t)b0);
+                    setup_put16(mem, (uint32_t)rec + 0x54u,
+                                (uint16_t)(int16_t)b1);
+                    sis_recctl(mem, (uint32_t)rec, 0, ptr, &t->ctl);
+                }
+            }
+        }
+        e += 6u;
+    }
+    for (k = 0; k < 25u; k++) {
+        uint32_t s = t->base9c + k * 0x56u;
+
+        if (mem[s + 0x18u] == 1 &&
+            ((t->c1 == (int)(int16_t)setup_u16(mem, s + 0x52u) &&
+              t->c2 < (int)(int16_t)setup_u16(mem, s + 0x52u)) ||
+             (t->c1 == (int)(int16_t)setup_u16(mem, s + 0x54u) &&
+              (int)(int16_t)setup_u16(mem, s + 0x54u) < t->c2)))
+            sis_recctl(mem, s, 1, 0, &t->ctl);
+    }
+}
+
 /* Space-scan terminator: byte counter against the signed
  * long limit, stopping at the first space, then NUL it
  * when it still fits. Lands in .text.setup with the other
