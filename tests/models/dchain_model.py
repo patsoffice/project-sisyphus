@@ -51,6 +51,15 @@ NONE_B = 0xFF  # ROM -1 list terminator
 WIN_LO = 2  # guard word clears this signed bound
 WIN_HI = 7  # guard word sits under this signed bound
 SIGN8 = 0x80  # byte reads at/above this are negative
+S32_SIGN = 0x80000000  # long reads at/above this are negative
+ED62_EMPTY = 0x1000  # height-table empty marker
+GATE_ROW_MIN = 0x34  # sight gate needs this tile row or more
+BOX_MIN_TILES = 4  # spawn box needs this height in tiles
+KIND_REF = 2  # record-referenced sight walk
+WIDE_CLASS = 2  # record class above this walks five rows
+SEL_SECOND = 2  # second-sample height-table pair base
+STD_ROWS = 3  # standard three-row walk
+ROW_MAX = 0x24  # widest row window the walk scans
 
 
 def u16(mem, a):
@@ -308,10 +317,13 @@ def senv(mem, sums):
 
 def s16v(v):
     v &= 0xFFFF
-    return v - 0x10000 if v >= 0x8000 else v
+    return v - 0x10000 if v >= SIGN16 else v
 
 
-def sheight(mem, e, x, row, flag, parity):
+# Height lookup: sel picks the table pair (second-sample
+# calls add SEL_SECOND), folding the old flag/parity pair
+# which the body only ever used as a sum.
+def sheight(mem, e, x, row, sel):
     if s16v(x) >= e["bound"]:
         return 0
     s5 = (e["s98a"] + row) >> 1
@@ -327,19 +339,18 @@ def sheight(mem, e, x, row, flag, parity):
         if (v & 0x0FFF) == 0:
             return 0
         if not (v & 0x0800):
-            i = (parity + flag) * 8
+            i = sel * 8
             b1 = mem[u32(mem, e["h417e"] + i) + v + e["terrain"]]
             b2 = mem[u32(mem, e["h4182"] + i) + v + e["terrain"]]
-            if b1 < b2:
-                b1 = b2
+            b1 = max(b1, b2)
             if b1 == 0:
                 return 0
             return wrap16(e["sums"][x] + b1 - 0x80)
         v = be16(mem, e["chain"] + (v & 0x7FE))
-    if (be16(mem, e["h4176"] + (parity + flag) * 2) & v & 0xF000) != 0:
+    if (be16(mem, e["h4176"] + sel * 2) & v & 0xF000) != 0:
         return wrap16(e["sums"][x] + (v & 0xFF7F) - 0x40)
     bs = s16v(be16(mem, e["hed62"] + ((v & 0xF80) >> 6)))
-    if bs != 0x1000:
+    if bs != ED62_EMPTY:
         return wrap16(e["sums"][x] + ((v & 0xFF7F) - 0x40) - bs)
     return 0
 
@@ -366,19 +377,15 @@ def spack(mem, slot, dst, e):
 
 def d150d(mem, slot, e):
     spack(mem, slot, slot + 0x28, e)
-    st = {"parity": 0}
-    swalk(mem, slot, 2, None, e, st)
-    return st["parity"]
+    return swalk(mem, slot, KIND_REF, None, e)
 
 
 def d19e42(mem, slot, e):
     spack(mem, slot, slot + 0x20, e)
     cx = s8((s16(mem, slot + 0x0C) >> 3) & 0xFF)
     cy = s8((s16(mem, slot + 0x10) >> 3) & 0xFF)
-    if cx in (0x39, 0x31, 0x29) and cy >= 0x34:
-        st = {"parity": 0}
-        swalk(mem, slot, 3, slot, e, st)
-        return st["parity"]
+    if cx in (0x39, 0x31, 0x29) and cy >= GATE_ROW_MIN:
+        return swalk(mem, slot, 3, slot, e)
     for i in range(3):
         put16(mem, slot + 0x26 + i * 6, 0)
     return None
@@ -389,7 +396,7 @@ def spawn_noop(mem, slot, e):
     mem[e["scratch"]] = 0x0F
     mem[e["scratch"] + 1] = b & 0xFF
     r = u32(mem, (e["m16"] + (b & 0xFFFFFFFF) * 4) & 0xFFFFFFFF)
-    if mem[r + 0x1A] == 2:
+    if mem[r + 0x1A] == MODE_KILL:
         x = 0
         y = 0
         w = 0
@@ -408,6 +415,14 @@ def spawn_noop(mem, slot, e):
     put16(mem, e["scratch"] + 12, z & 0xFFFF)
 
 
+def d19a40_free(mem, e):
+    for k in range(10):
+        q = e["rec"] + k * 0x38
+        if mem[q + 0x18] != 1:
+            return q
+    return None
+
+
 def d19a40(mem, e):
     for pas in range(2):
         for pair in range(5):
@@ -419,30 +434,20 @@ def d19a40(mem, e):
                 q = e["rec"] + k * 0x38
                 if mem[q + 0x18] == 1 and b0 == (s16(mem, q + 0x0C) >> 3):
                     n += 1
-                    if n < 2:
+                    if n == 1:
                         local = k
             if n > pas:
                 continue
             if n != 1:
-                free = None
-                for k in range(10):
-                    q = e["rec"] + k * 0x38
-                    if mem[q + 0x18] != 1:
-                        free = q
-                        break
+                free = d19a40_free(mem, e)
                 if free is None:
                     return
                 slot = free
             else:
                 btab = u32(mem, e["box"] + (local * 4 & 0xFFFFFFFF))
-                if 4 > s16(mem, btab + 0x10) >> 3:
+                if BOX_MIN_TILES > s16(mem, btab + 0x10) >> 3:
                     continue
-                free = None
-                for k in range(10):
-                    q = e["rec"] + k * 0x38
-                    if mem[q + 0x18] != 1:
-                        free = q
-                        break
+                free = d19a40_free(mem, e)
                 if free is None:
                     return
                 slot = free
@@ -537,7 +542,6 @@ def d19baa(mem, e):
         d19a40(mem, e)
     r = e["rec"]
     for _ in range(10):
-        b3 = False
         if mem[r + 0x18] != 0:
             mem[r + 0x24] = (mem[r + 0x24] + 1) & 0xFF
             if mem[r + 0x25] <= mem[r + 0x24]:
@@ -559,13 +563,12 @@ def d19baa(mem, e):
                     mem[r + 0x24] = 0
                     mem[r + 0x25] = 1
                     mem[r + 0x1A] = 2
-                    b3 = True
             d19e42(mem, r, e)
         r += 0x38
 
 
-def swalk(mem, slot, kind, rec, e, st):
-    if kind == 2:
+def swalk_zero(mem, slot, kind, rec):
+    if kind == KIND_REF:
         cur = slot + 0x2C
         zeros = 5
     else:
@@ -573,11 +576,16 @@ def swalk(mem, slot, kind, rec, e, st):
         zeros = 3
     for _ in range(zeros):
         cur = semit(mem, cur, 0, 0, 0)
-    if kind == 2:
+    return cur
+
+
+def swalk_head(mem, slot, kind, rec, e):
+    cur = swalk_zero(mem, slot, kind, rec)
+    if kind == KIND_REF:
         ref = u32(mem, slot + 0x58)
         pc = u32(mem, ref)
         count = 3
-        if mem[pc + 2] > 2:
+        if mem[pc + 2] > WIDE_CLASS:
             count = 5
         s7base = wrap16(s8(mem[pc + 3]) << 3)
         s8v = wrap16(s16(mem, slot + 0x28) + s8(mem[pc]))
@@ -593,19 +601,19 @@ def swalk(mem, slot, kind, rec, e, st):
     x19 = sx >> 19
     y19 = sy >> 19
     xysum = ((sx & 0xFFFFFFFF) + (sy & 0xFFFFFFFF)) & 0xFFFFFFFF
-    xysum = xysum - 0x100000000 if xysum >= 0x80000000 else xysum
+    xysum = xysum - 0x100000000 if xysum >= S32_SIGN else xysum
     u4 = wrap16(x19 + y19 - 0x15)
     u5 = wrap16((xysum >> 19) - 0x15)
     u13 = (s8v & 0xFFFF) >> 3
-    if kind == 2:
-        u13 = (u13 + (1 if count == 3 else 2)) & 0xFFFF
+    if kind == KIND_REF:
+        u13 = (u13 + (1 if count == STD_ROWS else 2)) & 0xFFFF
     if u4 == u5:
         rowtbl = e["eaba"]
         if ((u4 ^ u13) & 1) != 0:
             rowtbl = e["eabf"]
     else:
         rowtbl = e["eac4"]
-    if count == 3:
+    if count == STD_ROWS:
         rowtbl += 1
         u13 = (u13 - 1) & 0xFFFF
     else:
@@ -614,76 +622,109 @@ def swalk(mem, slot, kind, rec, e, st):
         count += s16v(u13)
         rowtbl += -s16v(u13)
         u13 = 0
-    elif s16v(u13) + count > 0x24:
-        count = 0x24 - s16v(u13)
-    mrow = e["lvl"] + e["var45c"] + 0x2A + ((u13 << 2) & 0xFFFF)
-    r = s16v(u13)
-    localsv = s16v(local)
-    while True:
-        if s16v(u13 + count) <= r:
-            return
-        l6 = (u4 + s8(mem[rowtbl])) & 0xFFFF
-        mrow += 4
-        if s16v(l6) < 0:
-            l6 = 0
-        mlong = u32(mem, mrow)
-        u11 = l6 & 7
-        pb = mlong + (l6 >> 3)
+    elif s16v(u13) + count > ROW_MAX:
+        count = ROW_MAX - s16v(u13)
+    return {
+        "cur": cur,
+        "count": count,
+        "s7": s7,
+        "rowtbl": rowtbl,
+        "u13": u13,
+        "r": s16v(u13),
+        "localsv": s16v(local),
+        "mrow": e["lvl"] + e["var45c"] + 0x2A + ((u13 << 2) & 0xFFFF),
+        "u4": u4,
+        "parity": 0,
+        "slot": slot,
+        "rec": rec,
+    }
+
+
+def swalk_bits(mem, e, w, l6, pb):
+    u11 = mem[pb] & mem[e["eaca"] + (l6 & 7)]
+    l6 = l6 & 0xFFF8
+    if u11 == 0:
         pb3 = pb
-        l6 = l6 & 0xFFF8
-        u11 = mem[pb] & mem[e["eaca"] + u11]
-        if u11 == 0:
-            while True:
-                pb += 1
-                if mem[pb] != 0:
-                    break
-            u11 = mem[pb]
-            l6 = (l6 + (pb - pb3) * 8) & 0xFFFF
-        u16v = 1
-        while not (u16v & u11):
-            l6 = (l6 + 1) & 0xFFFF
-            u16v = (u16v << 1) & 0xFFFF
-        st["parity"] = (l6 ^ (r & 0xFFFF)) & 1
-        s19 = s16v(wrap16(l6 * 4 - e["scroll"]))
-        h = s16v(wrap16(sheight(mem, e, l6, r, 0, st["parity"]) - s19))
-        if s7 + 0x10 < h:
-            cur = semit(mem, cur, 0x6CE0, (r << 3) & 0xFFFF, (s7 - 0x2F) & 0xFFFF)
-        elif localsv - 0x10 <= h:
-            h2 = s16v(sheight(mem, e, (l6 + 1) & 0xFFFF, r, 2, st["parity"]))
-            i15 = h2 - (s19 + 4)
-            if localsv < i15 or localsv < h:
-                if s7 <= i15 and s7 <= h:
-                    cur = semit(
-                        mem, cur, 0x6CE0, (r << 3) & 0xFFFF, (s7 - 0x2F) & 0xFFFF
+        while True:
+            pb += 1
+            if mem[pb] != 0:
+                break
+        u11 = mem[pb]
+        l6 = (l6 + (pb - pb3) * 8) & 0xFFFF
+    u16v = 1
+    while not (u16v & u11):
+        l6 = (l6 + 1) & 0xFFFF
+        u16v = (u16v << 1) & 0xFFFF
+    w["parity"] = (l6 ^ (w["r"] & 0xFFFF)) & 1
+    return l6
+
+
+def swalk_step(mem, e, w):
+    if s16v(w["u13"] + w["count"]) <= w["r"]:
+        return True
+    l6 = (w["u4"] + s8(mem[w["rowtbl"]])) & 0xFFFF
+    w["mrow"] += 4
+    if s16v(l6) < 0:
+        l6 = 0
+    pb = u32(mem, w["mrow"]) + (l6 >> 3)
+    l6 = swalk_bits(mem, e, w, l6, pb)
+    s19 = s16v(wrap16(l6 * 4 - e["scroll"]))
+    h = s16v(wrap16(sheight(mem, e, l6, w["r"], w["parity"]) - s19))
+    if w["s7"] + 0x10 < h:
+        w["cur"] = semit(
+            mem,
+            w["cur"],
+            0x6CE0,
+            (w["r"] << 3) & 0xFFFF,
+            (w["s7"] - 0x2F) & 0xFFFF,
+        )
+    elif w["localsv"] - 0x10 <= h:
+        h2 = s16v(sheight(mem, e, (l6 + 1) & 0xFFFF, w["r"], SEL_SECOND + w["parity"]))
+        i15 = h2 - (s19 + 4)
+        if w["localsv"] < i15 or w["localsv"] < h:
+            if w["s7"] <= i15 and w["s7"] <= h:
+                w["cur"] = semit(
+                    mem,
+                    w["cur"],
+                    0x6CE0,
+                    (w["r"] << 3) & 0xFFFF,
+                    (w["s7"] - 0x2F) & 0xFFFF,
+                )
+            else:
+                le = h
+                se = i15
+                w["parity"] ^= 1
+                if w["parity"] == 0:
+                    le = i15
+                    se = h
+                if se < le:
+                    d = (le - se) & 0xFFFF
+                    w["cur"] = semit(
+                        mem,
+                        w["cur"],
+                        (u16(mem, e["ead2"] + d * 2) + 0x8000) & 0xFFFF,
+                        (w["r"] << 3) & 0xFFFF,
+                        (se + u16(mem, e["eaf4"] + d * 2)) & 0xFFFF,
                     )
                 else:
-                    le = h
-                    se = i15
-                    st["parity"] ^= 1
-                    if st["parity"] == 0:
-                        le = i15
-                        se = h
-                    if se < le:
-                        d = (le - se) & 0xFFFF
-                        cur = semit(
-                            mem,
-                            cur,
-                            (u16(mem, e["ead2"] + d * 2) + 0x8000) & 0xFFFF,
-                            (r << 3) & 0xFFFF,
-                            (se + u16(mem, e["eaf4"] + d * 2)) & 0xFFFF,
-                        )
-                    else:
-                        d = (se - le) & 0xFFFF
-                        cur = semit(
-                            mem,
-                            cur,
-                            u16(mem, e["ead2"] + d * 2),
-                            (r << 3) & 0xFFFF,
-                            (se + u16(mem, e["eaf4"] + d * 2)) & 0xFFFF,
-                        )
-        r += 1
-        rowtbl += 1
-        continue
+                    d = (se - le) & 0xFFFF
+                    w["cur"] = semit(
+                        mem,
+                        w["cur"],
+                        u16(mem, e["ead2"] + d * 2),
+                        (w["r"] << 3) & 0xFFFF,
+                        (se + u16(mem, e["eaf4"] + d * 2)) & 0xFFFF,
+                    )
+    w["r"] += 1
+    w["rowtbl"] += 1
+    return False
+
+
+def swalk(mem, slot, kind, rec, e):
+    w = swalk_head(mem, slot, kind, rec, e)
+    while True:
+        if swalk_step(mem, e, w):
+            return w["parity"]
 
 
 # Fixture addresses shared with test_dchain.c for $17934.
