@@ -85,6 +85,7 @@ SECTIONS
   .text_i 0x14400 :
   {
     *slots.o(.text.setup)
+    *dchain.o(.text.setup)
   } > CART
 
   .fixup0 0x17FFE :

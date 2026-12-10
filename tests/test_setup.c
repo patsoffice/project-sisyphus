@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "dchain.h"
 #include "slots.h"
 
 #define SLOT_BASE 0x100u
@@ -93,7 +94,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x1A40];
+static uint8_t mem_image[0x2400];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -198,6 +199,34 @@ static void run_setup(void)
 #define P_BASE 0xD00u
 #define P_N 0x200u
 
+/* $12FD0 fixture map, mirroring tests/models/setup_model.py:
+ * scan cells, copy areas, and the 25 drive slots. */
+#define H_STATE 0x23C0u
+#define H_COUNT 0x23C2u
+#define H_F75E 0x23C4u
+#define H_F75C 0x23C5u
+#define H_BASE 0x1A40u
+#define H_N 25u
+#define H_COPY_DST 0x22A0u
+#define H_COPY_SRC 0x2330u
+
+static void base_drive(int live)
+{
+    unsigned int k;
+
+    for (k = 0; k < H_N; k++)
+        mem_image[H_BASE + k * 0x56u + 0x18u] = 0;
+    if (live >= 0) {
+        uint32_t s = H_BASE + (unsigned int)live * 0x56u;
+
+        mem_image[s + 0x18u] = 1;
+        mem_image[s + 0x1Fu] = 0;
+        mem_image[s + 0x1Au] = 0;
+        put16(mem_image, s + 0x1Cu, 5);
+        mem_image[s + 0x1Eu] = 1;
+    }
+}
+
 /* $12D6E fixture map, mirroring tests/models/setup_model.py:
  * pointer table plus three records. */
 #define F_TAB 0x1940u
@@ -209,7 +238,6 @@ static void base_scan(uint8_t s0, uint8_t s1, uint8_t s2)
 {
     unsigned int c;
 
-    base_mem(1);
     for (c = 0; c < F_N; c++)
         put32(mem_image, F_TAB + c * 4u, F_REC + (c % 3u) * 0x10u);
     mem_image[F_REC + 0x18u] = s0;
@@ -243,6 +271,35 @@ static void run_plant(uint32_t ptr)
     t.q_addr = 0x1A28u;
     t.t1_addr = 0x1A30u;
     sis_plantrec(&t);
+}
+
+static void run_helper(void)
+{
+    struct sis_12fd0 t;
+    struct sis_13068 drive;
+
+    memset(&t, 0, sizeof t);
+    memset(&drive, 0, sizeof drive);
+    t.mem = mem_image;
+    t.state_addr = H_STATE;
+    t.slot_base = SLOT_BASE;
+    t.count_addr = H_COUNT;
+    t.f75e_addr = H_F75E;
+    t.f75c_addr = H_F75C;
+    t.base9c = H_BASE;
+    t.plant.mem = mem_image;
+    t.plant.ptr_addr = G_PTR;
+    t.plant.ftab_addr = F_TAB;
+    t.plant.req_addr = 0x1A20u;
+    t.plant.cnt_addr = 0x1A24u;
+    t.plant.q_addr = 0x1A28u;
+    t.plant.t1_addr = 0x1A30u;
+    t.copy.mem = mem_image;
+    t.copy.dst_addr = H_COPY_DST;
+    t.copy.src_addr = H_COPY_SRC;
+    t.copy.count = 66u;
+    t.drive = &drive;
+    sis_12fd0(&t);
 }
 
 /* $26E14 fixture map, mirroring tests/models/setup_model.py:
@@ -595,14 +652,17 @@ int main(void)
     }
 
     /* F0: first free record */
+    base_mem(1);
     base_scan(1, 2, 0);
     check((run_scan() == F_REC2), "f0 rec");
 
     /* F1: none free */
+    base_mem(1);
     base_scan(1, 2, 3);
     check((run_scan() == -1), "f1 miss");
 
     /* G0: free record plants through sub 0 */
+    base_mem(1);
     base_scan(1, 2, 0);
     run_plant(G_PTR);
     check((get32(mem_image, F_REC2 + 0x3Au) == G_PTR), "g0 ptr");
@@ -610,11 +670,79 @@ int main(void)
     check((mem_image[F_REC2 + 0x18] == 1), "g0 status");
 
     /* G1: none free leaves the records alone */
+    base_mem(1);
     base_scan(1, 2, 3);
     run_plant(G_PTR);
     check((get32(mem_image, F_REC + 0x3Au) == 0), "g1 ptr");
     check((mem_image[F_REC + 0x1A] == 0), "g1 mode");
     check((mem_image[F_REC + 0x18] == 1), "g1 status");
+
+    /* H0: state 0 skips the scan; drives still run */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+
+        base_mem(1);
+        base_drive(24);
+        put16(mem_image, H_STATE, 0);
+        put16(mem_image, H_COUNT, 2);
+        mem_image[H_F75C] = 0;
+        for (k = 0; k < 66u; k++)
+            put16(mem_image, H_COPY_DST + k * 2u, 0xBBBB);
+        run_helper();
+        check((get16(mem, H_BASE + 24u * 0x56u + 0x1C) == 4),
+              "h0 drive");
+        check((mem[H_BASE + 0x18] == 0), "h0 dead");
+        check((get32(mem, F_REC2 + 0x3Au) == 0), "h0 noplant");
+        check((get16(mem, H_COPY_DST) == 0xBBBBu), "h0 nocopy");
+    }
+
+    /* H1: qualifying slot plants, copy runs, drives run */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+
+        base_mem(1);
+        base_drive(24);
+        put16(mem_image, H_STATE, 2);
+        put16(mem_image, H_COUNT, 2);
+        mem_image[SLOT_BASE + 0x18] = 1;
+        mem_image[SLOT_BASE + 0x1B] = 10;
+        mem_image[H_F75E] = 1;
+        mem_image[H_F75C] = 1;
+        base_scan(1, 2, 0);
+        for (k = 0; k < 66u; k++)
+            put16(mem_image, H_COPY_SRC + k * 2u,
+                  (uint16_t)(0x1000u + k));
+        run_helper();
+        check((get32(mem, F_REC2 + 0x3Au) == 0x1D854u), "h1 plant");
+        check((get16(mem, H_COPY_DST) == 0x1000u), "h1 copy");
+        check((get16(mem, H_BASE + 24u * 0x56u + 0x1C) == 4),
+              "h1 drive");
+    }
+
+    /* H2: wrong class skips the plant, flag clear skips copy */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+
+        base_mem(1);
+        base_drive(24);
+        put16(mem_image, H_STATE, 2);
+        put16(mem_image, H_COUNT, 2);
+        mem_image[SLOT_BASE + 0x18] = 1;
+        mem_image[SLOT_BASE + 0x1B] = 5;
+        mem_image[H_F75E] = 1;
+        mem_image[H_F75C] = 0;
+        base_scan(1, 2, 0);
+        for (k = 0; k < 66u; k++)
+            put16(mem_image, H_COPY_DST + k * 2u, 0xBBBB);
+        run_helper();
+        check((get32(mem, F_REC2 + 0x3Au) == 0), "h2 noplant");
+        check((get16(mem, H_COPY_DST) == 0xBBBBu), "h2 nocopy");
+        check((get16(mem, H_BASE + 24u * 0x56u + 0x1C) == 4),
+              "h2 drive");
+    }
 
     {
         const uint8_t *mem = mem_image;

@@ -14,7 +14,7 @@ Usage: python3 setup_model.py  (prints vectors as C checks)
 
 import script_model as S
 
-MEMSZ = 0x1A40
+MEMSZ = 0x2400
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -54,6 +54,26 @@ FMISS = 0xFFFFFFFF
 # $12D46 planter pointer, staged as a plain value.
 GPTR = 0x1D854
 GMODE = 3
+
+# $12FD0 fixture map. Scan cells, copy areas, and the 25
+# drive slots at stride $56.
+HSTATE = 0x23C0
+HCOUNT = 0x23C2
+HF75E = 0x23C4
+HF75C = 0x23C5
+HBASE = 0x1A40
+HN = 25
+HSTRIDE = 0x56
+HCOPY_DST = 0x22A0
+HCOPY_SRC = 0x2330
+HCOPY_N = 66
+
+# $12FD0 expected post-state names.
+HSCAN = 2  # state running the plant scan
+HFLAVOR3 = 3  # flavor running the countdown trio
+HDEC = 4  # countdown word after one tick
+HGARB = 0xBBBB  # staged garbage proving no copy
+HCOPY0 = 0x1000  # first staged copy source word
 
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
@@ -436,6 +456,141 @@ def plantrec12d46(mem, e):
         mem[rec + 0x18] = 1
 
 
+def drive_quiet(mem, slot):
+    """$13068 early-out plus mode-0 countdown only. Other
+    dispatch paths stay out of the $12FD0 fixture; the call
+    fails loudly on them (verified in Ghidra)."""
+    if mem[slot + 0x18] == 0:
+        return
+    if mem[slot + 0x1F] == HFLAVOR3:
+        raise AssertionError("trio outside $12FD0 fixture")
+    if mem[slot + 0x1A] != 0 or mem[slot + 0x1E] != 1:
+        raise AssertionError("dispatch outside $12FD0 fixture")
+    if S.u16(mem, slot + 0x1C) != 0:
+        S.put16(mem, slot + 0x1C, (S.u16(mem, slot + 0x1C) - 1) & 0xFFFF)
+
+
+def helper12fd0(mem, e):
+    """Run $12FD0."""
+    if S.u16(mem, e["state"]) == HSCAN:
+        n = S.u16(mem, e["count"])
+        i = 0
+        while i != n:
+            s = e["slot"] + i * 0xE2
+            if mem[s + 0x18] == 1 and mem[e["f75e"]] != 0 and mem[s + 0x1B] in (10, 9):
+                plantrec12d46(mem, e["plant"])
+                break
+            i += 1
+    if mem[e["f75c"]] != 0:
+        wordcopy11ac2(mem, e["copy_dst"], e["copy_src"], HCOPY_N)
+    for k in range(HN):
+        drive_quiet(mem, e["base9c"] + k * HSTRIDE)
+
+
+def stage_drives(mem, e, live):
+    """Stage the 25 drive slots dead, with the live index
+    taking the mode-0 countdown shape."""
+    for k in range(HN):
+        mem[e["base9c"] + k * HSTRIDE + 0x18] = 0
+    if live >= 0:
+        s = e["base9c"] + live * HSTRIDE
+        mem[s + 0x18] = 1
+        mem[s + 0x1F] = 0
+        mem[s + 0x1A] = 0
+        S.put16(mem, s + 0x1C, 5)
+        mem[s + 0x1E] = 1
+
+
+def helper_env():
+    return {
+        "state": HSTATE,
+        "slot": SLOT,
+        "count": HCOUNT,
+        "f75e": HF75E,
+        "f75c": HF75C,
+        "plant": {"ftab": FTAB, "ptr": GPTR},
+        "copy_dst": HCOPY_DST,
+        "copy_src": HCOPY_SRC,
+        "base9c": HBASE,
+    }
+
+
+def v_h0():
+    # H0: state 0 skips the scan; drives still run.
+    mem = fresh()
+    e = helper_env()
+    S.put16(mem, HSTATE, 0)
+    S.put16(mem, HCOUNT, 2)
+    mem[HF75C] = 0
+    stage_drives(mem, e, 24)
+    for k in range(HCOPY_N):
+        S.put16(mem, HCOPY_DST + k * 2, 0xBBBB)
+    helper12fd0(mem, e)
+    assert S.u16(mem, HBASE + 24 * HSTRIDE + 0x1C) == HDEC
+    assert mem[HBASE + 0x18] == 0
+    assert S.u32(mem, FREC2 + 0x3A) == 0
+    assert S.u16(mem, HCOPY_DST) == HGARB
+    print("    /* H0: state 0, drives run, no plant, no copy */")
+    ck("h0 drive", "get16(mem, H_BASE + 24u * 0x56u + 0x1C) == 4")
+    ck("h0 dead", "mem[H_BASE + 0x18] == 0")
+    ck("h0 noplant", "get32(mem, F_REC2 + 0x3Au) == 0")
+    ck("h0 nocopy", "get16(mem, H_COPY_DST) == 0xBBBBu")
+
+
+def v_h1():
+    # H1: qualifying slot plants, copy runs, drives run.
+    mem = fresh()
+    e = helper_env()
+    S.put16(mem, HSTATE, 2)
+    S.put16(mem, HCOUNT, 2)
+    mem[SLOT + 0x18] = 1
+    mem[SLOT + 0x1B] = 10
+    mem[HF75E] = 1
+    mem[HF75C] = 1
+    stage_scan(mem, (1, 2, 0))
+    for k in range(HCOPY_N):
+        S.put16(mem, HCOPY_SRC + k * 2, (0x1000 + k) & 0xFFFF)
+    stage_drives(mem, e, 24)
+    helper12fd0(mem, e)
+    assert S.u32(mem, FREC2 + 0x3A) == GPTR
+    assert S.u16(mem, HCOPY_DST) == HCOPY0
+    assert S.u16(mem, HBASE + 24 * HSTRIDE + 0x1C) == HDEC
+    print("    /* H1: plant, copy, drives */")
+    ck("h1 plant", "get32(mem, F_REC2 + 0x3Au) == 0x1D854u")
+    ck("h1 copy", "get16(mem, H_COPY_DST) == 0x1000u")
+    ck("h1 drive", "get16(mem, H_BASE + 24u * 0x56u + 0x1C) == 4")
+
+
+def v_h2():
+    # H2: wrong class skips the plant; flag clear skips copy.
+    mem = fresh()
+    e = helper_env()
+    S.put16(mem, HSTATE, 2)
+    S.put16(mem, HCOUNT, 2)
+    mem[SLOT + 0x18] = 1
+    mem[SLOT + 0x1B] = 5
+    mem[HF75E] = 1
+    mem[HF75C] = 0
+    stage_scan(mem, (1, 2, 0))
+    for k in range(HCOPY_N):
+        S.put16(mem, HCOPY_DST + k * 2, 0xBBBB)
+    stage_drives(mem, e, 24)
+    helper12fd0(mem, e)
+    assert S.u32(mem, FREC2 + 0x3A) == 0
+    assert S.u16(mem, HCOPY_DST) == HGARB
+    assert S.u16(mem, HBASE + 24 * HSTRIDE + 0x1C) == HDEC
+    print("    /* H2: no plant, no copy, drives run */")
+    ck("h2 noplant", "get32(mem, F_REC2 + 0x3Au) == 0")
+    ck("h2 nocopy", "get16(mem, H_COPY_DST) == 0xBBBBu")
+    ck("h2 drive", "get16(mem, H_BASE + 24u * 0x56u + 0x1C) == 4")
+
+
+def v_helper():
+    v_h0()
+    v_h1()
+    v_h2()
+
+
 def v_plantrec():
     # G0: free record plants through sub 0.
     mem = fresh()
@@ -487,6 +642,7 @@ def run_vectors():
     v_curseed()
     v_freescan()
     v_plantrec()
+    v_helper()
 
 
 if __name__ == "__main__":

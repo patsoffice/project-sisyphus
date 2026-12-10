@@ -125,8 +125,8 @@ $(BUILD)/test_sight: tests/test_sight.c src/phys.c src/phys.h src/interp.c src/i
 $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_orient.c src/phys.c src/interp.c
 
-$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_setup.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/dchain.c src/dchain.h | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_setup.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_script.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
@@ -176,7 +176,7 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_29cce diff_1881c diff_175c8 diff_25e7c diff_25df6 diff_121b8 \
 	diff_1bb08 diff_1bbaa diff_17934 diff_132e0 diff_13068 \
 	diff_150d0 diff_19e42 diff_19a40 diff_19baa diff_bab2 diff_160f6 \
-	diff_10456 diff_11ac2 diff_121a6 diff_26e14 diff_12d6e diff_12d46
+	diff_10456 diff_11ac2 diff_121a6 diff_26e14 diff_12d6e diff_12d46 diff_12fd0
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 

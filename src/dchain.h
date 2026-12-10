@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include "respawn.h"
+#include "slots.h"
 
 /* $1BB08 context: the two shared publish words and the
  * $400680 quantize block (+0x10/+0x12 publish words,
@@ -109,6 +110,28 @@ int sis_132e0(uint8_t *mem, uint32_t slot);
  * unless the record flag holds 1. */
 void sis_13068(uint8_t *mem, uint32_t slot,
                const struct sis_13068 *t);
+
+/* Setup helper (FUN_00012FD0): in state 2 scan the player
+ * slots for a live class-10 or class-9 slot with the flag
+ * set and plant it once, then run the word copy when its
+ * flag is set, then run the 25-entry drive table. The
+ * struct lives here so the linker keeps one object for
+ * the driver and its only setup caller. All addresses are
+ * mem offsets. */
+struct sis_12fd0 {
+    uint8_t *mem;
+    uint32_t state_addr;
+    uint32_t slot_base;
+    uint32_t count_addr;
+    uint32_t f75e_addr;
+    uint32_t f75c_addr;
+    uint32_t base9c;
+    struct sis_plantrec plant;
+    struct sis_wordcopy copy;
+    const struct sis_13068 *drive;
+};
+
+void sis_12fd0(struct sis_12fd0 *t);
 
 /* $150D0 context: the shared publish words, the
  * scroll reference word, and the $264AA sight tables. */

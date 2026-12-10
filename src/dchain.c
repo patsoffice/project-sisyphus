@@ -1,5 +1,7 @@
 #include "dchain.h"
 
+#include <stddef.h>
+
 #include "rand.h"
 #include "script.h"
 #include "slots.h"
@@ -385,6 +387,36 @@ void sis_13068(uint8_t *mem, uint32_t slot,
         return;
     if (tail != 0)
         sis_pubreq(mem, slot, &t->pub);
+}
+
+/* Setup helper: state-2 plant scan, flagged word copy, and
+ * the 25-entry drive walk. The scan loop exits on the count
+ * like the ROM's BNE, and the drive walk always runs all 25.
+ * Lands in .text.setup with the other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_12fd0(struct sis_12fd0 *t)
+{
+    uint8_t *mem = t->mem;
+    int k;
+
+    if (dchain_u16(mem, t->state_addr) == 2) {
+        uint16_t n = dchain_u16(mem, t->count_addr);
+        uint16_t i;
+
+        for (i = 0; i != n; i++) {
+            const uint8_t *s = mem + t->slot_base + (size_t)i * 0xE2u;
+
+            if (s[0x18] == 1 && mem[t->f75e_addr] != 0 &&
+                (s[0x1B] == 10 || s[0x1B] == 9)) {
+                sis_plantrec(&t->plant);
+                break;
+            }
+        }
+    }
+    if (mem[t->f75c_addr] != 0)
+        sis_wordcopy(&t->copy);
+    for (k = 0; k < 25; k++)
+        sis_13068(mem, t->base9c + (uint32_t)k * 0x56u, t->drive);
 }
 
 static int8_t dchain_class(uint16_t w)
