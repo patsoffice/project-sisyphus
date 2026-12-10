@@ -94,7 +94,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x2400];
+static uint8_t mem_image[0x2C00];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -261,6 +261,15 @@ static int32_t run_scan(void)
 #define TB_DST 0xA80u
 #define TB_N 32u
 
+/* $26B2A fixture map, mirroring tests/models/setup_model.py:
+ * pointer table, two level slices a $186 stride apart,
+ * and a distinct destination block. */
+#define L_TAB 0x2400u
+#define L_BASE 0x2710u
+#define L_DST 0x2A20u
+#define L_N 0xC3u
+#define L_ST 0x186u
+
 /* $12D46 fixture: the pointer value planted through sub 0. */
 #define G_PTR 0x1D854u
 
@@ -308,6 +317,35 @@ static void run_tabcopy(void)
     t.dst_addr = TB_DST;
     t.src_addr = TB_SRC;
     sis_tabtail(&t);
+}
+
+static void base_lvl(unsigned int level)
+{
+    unsigned int k;
+
+    base_tabcopy(level != 0);
+    for (k = 0; k < L_N; k++) {
+        put32(mem_image, L_TAB + k * 4u, L_DST + k * 2u);
+        put16(mem_image, L_BASE + k * 2u,
+              (uint16_t)(0x1000u + k * 0x101u));
+        put16(mem_image, L_BASE + L_ST + k * 2u,
+              (uint16_t)(0x2000u + (L_N - 1u - k) * 0x101u));
+    }
+}
+
+static void run_lvl(uint16_t level)
+{
+    struct sis_lvltable t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.tab_addr = L_TAB;
+    t.lvl_base = L_BASE;
+    t.level = level;
+    t.tail.mem = mem_image;
+    t.tail.dst_addr = TB_DST;
+    t.tail.src_addr = TB_SRC;
+    sis_lvltable(&t);
 }
 
 static void run_helper(void)
@@ -823,6 +861,53 @@ int main(void)
         check((get16(mem, TB_DST - 2u) == 0x5A5Au), "t1 lo-guard");
         check((get16(mem, TB_DST + 32u * 2u) == 0x5A5Au),
               "t1 hi-guard");
+    }
+
+    /* L0: level 0 slice copies through the table, tail runs */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+        unsigned int bad = 0;
+
+        base_lvl(0);
+        run_lvl(0);
+        for (k = 0; k < L_N; k++)
+            if (get16(mem, L_DST + k * 2u) !=
+                get16(mem, L_BASE + k * 2u))
+                bad++;
+        check((bad == 0), "l0 words");
+        check((get16(mem, L_DST) == get16(mem, L_BASE)), "l0 first");
+        check((get16(mem, L_DST + 194u * 2u) ==
+               get16(mem, L_BASE + 194u * 2u)),
+              "l0 last");
+        check((get16(mem, TB_DST) == get16(mem, TB_SRC)), "l0 tail");
+        check((get16(mem, TB_DST - 2u) == 0x5A5Au), "l0 tail-lo");
+        check((get16(mem, TB_DST + 32u * 2u) == 0x5A5Au),
+              "l0 tail-hi");
+    }
+
+    /* L1: level 1 slice copies through the table, tail runs */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+        unsigned int bad = 0;
+
+        base_lvl(1);
+        run_lvl(1);
+        for (k = 0; k < L_N; k++)
+            if (get16(mem, L_DST + k * 2u) !=
+                get16(mem, L_BASE + L_ST + k * 2u))
+                bad++;
+        check((bad == 0), "l1 words");
+        check((get16(mem, L_DST) == get16(mem, L_BASE + L_ST)),
+              "l1 first");
+        check((get16(mem, L_DST + 194u * 2u) ==
+               get16(mem, L_BASE + L_ST + 194u * 2u)),
+              "l1 last");
+        check((get16(mem, TB_DST) == get16(mem, TB_SRC)), "l1 tail");
+        check((get16(mem, TB_DST - 2u) == 0x5A5Au), "l1 tail-lo");
+        check((get16(mem, TB_DST + 32u * 2u) == 0x5A5Au),
+              "l1 tail-hi");
     }
 
     {

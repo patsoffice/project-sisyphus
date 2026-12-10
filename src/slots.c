@@ -284,6 +284,28 @@ void sis_tabtail(struct sis_tabtail *t)
     }
 }
 
+/* Level-table copy: $C3-word ascending copy from the level
+ * slice through the pointer table, then the fixed table
+ * tail. The slice doubles the unsigned word multiply,
+ * matching the ROM's MULU plus ADD pair; the word counter
+ * makes $C3 the exact trip total. Lands in .text.setup
+ * with the other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_lvltable(struct sis_lvltable *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t p = t->tab_addr;
+    uint32_t s = t->lvl_base + (uint32_t)t->level * 0xC3u * 2u;
+    unsigned int i;
+
+    for (i = 0; i < 0xC3u; i++) {
+        setup_put16(mem, setup_u32(mem, p), setup_u16(mem, s));
+        p += 4u;
+        s += 2u;
+    }
+    sis_tabtail(&t->tail);
+}
+
 void sis_syncpos(uint8_t *slot)
 {
     uint16_t tx;

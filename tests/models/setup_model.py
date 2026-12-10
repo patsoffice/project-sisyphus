@@ -14,7 +14,7 @@ Usage: python3 setup_model.py  (prints vectors as C checks)
 
 import script_model as S
 
-MEMSZ = 0x2400
+MEMSZ = 0x2C00
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -80,6 +80,15 @@ HCOPY0 = 0x1000  # first staged copy source word
 TBSRC = 0xA00
 TBDST = 0xA80
 TBN = 32
+
+# $26B2A fixture map. Pointer table, two level slices a
+# $186 stride apart, and a distinct destination block;
+# the tail reuses the TB pair.
+LTAB = 0x2400
+LBASE = 0x2710
+LDST = 0x2A20
+LN = 0xC3
+LST = 0x186
 
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
@@ -655,6 +664,82 @@ def v_tabcopy():
     v_tab1()
 
 
+def lvltable26b2a(mem, e):
+    """Run $26B2A."""
+    p = e["tab"]
+    # Low-word multiply, matching the ROM's MULU.W.
+    s = e["base"] + (e["level"] & 0xFFFF) * 0xC3 * 2
+    for k in range(LN):
+        S.put16(mem, S.u32(mem, p), S.u16(mem, s))
+        p += 4
+        s += 2
+    tabcopy26b10(mem, e["tail_dst"], e["tail_src"])
+
+
+def stage_lvltable(mem, level):
+    for k in range(LN):
+        S.put32(mem, LTAB + k * 4, LDST + k * 2)
+        S.put16(mem, LBASE + k * 2, (0x1000 + k * 0x101) & 0xFFFF)
+        S.put16(mem, LBASE + LST + k * 2, (0x2000 + (LN - 1 - k) * 0x101) & 0xFFFF)
+    stage_tabcopy(mem, level != 0)
+
+
+def lvl_env(level):
+    return {
+        "tab": LTAB,
+        "base": LBASE,
+        "level": level,
+        "tail_dst": TBDST,
+        "tail_src": TBSRC,
+    }
+
+
+def v_lvl0():
+    # L0: level 0 slice copies through the table, tail runs.
+    mem = fresh()
+    e = lvl_env(0)
+    stage_lvltable(mem, 0)
+    lvltable26b2a(mem, e)
+    for k in range(LN):
+        assert S.u16(mem, LDST + k * 2) == S.u16(mem, LBASE + k * 2)
+    assert S.u16(mem, TBDST) == S.u16(mem, TBSRC)
+    assert S.u16(mem, TBDST - 2) == WGUARD
+    assert S.u16(mem, TBDST + TBN * 2) == WGUARD
+    print("    /* L0: level 0 slice, tail runs */")
+    ck("l0 first", "get16(mem, L_DST) == get16(mem, L_BASE)")
+    ck("l0 last", "get16(mem, L_DST + 194 * 2u) == get16(mem, L_BASE + 194 * 2u)")
+    ck("l0 tail", "get16(mem, T_DST) == get16(mem, T_SRC)")
+    ck("l0 tail-lo", "get16(mem, T_DST - 2u) == 0x5A5Au")
+    ck("l0 tail-hi", "get16(mem, T_DST + 32 * 2u) == 0x5A5Au")
+
+
+def v_lvl1():
+    # L1: level 1 slice copies through the table, tail runs.
+    mem = fresh()
+    e = lvl_env(1)
+    stage_lvltable(mem, 1)
+    lvltable26b2a(mem, e)
+    for k in range(LN):
+        assert S.u16(mem, LDST + k * 2) == S.u16(mem, LBASE + LST + k * 2)
+    assert S.u16(mem, TBDST) == S.u16(mem, TBSRC)
+    assert S.u16(mem, TBDST - 2) == WGUARD
+    assert S.u16(mem, TBDST + TBN * 2) == WGUARD
+    print("    /* L1: level 1 slice, tail runs */")
+    ck("l1 first", "get16(mem, L_DST) == get16(mem, L_BASE + L_ST)")
+    ck(
+        "l1 last",
+        "get16(mem, L_DST + 194 * 2u) == get16(mem, L_BASE + L_ST + 194 * 2u)",
+    )
+    ck("l1 tail", "get16(mem, T_DST) == get16(mem, T_SRC)")
+    ck("l1 tail-lo", "get16(mem, T_DST - 2u) == 0x5A5Au")
+    ck("l1 tail-hi", "get16(mem, T_DST + 32 * 2u) == 0x5A5Au")
+
+
+def v_lvltable():
+    v_lvl0()
+    v_lvl1()
+
+
 def v_plantrec():
     # G0: free record plants through sub 0.
     mem = fresh()
@@ -708,6 +793,7 @@ def run_vectors():
     v_plantrec()
     v_helper()
     v_tabcopy()
+    v_lvltable()
 
 
 if __name__ == "__main__":

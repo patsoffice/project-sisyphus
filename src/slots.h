@@ -210,6 +210,20 @@ struct sis_tabtail {
 
 void sis_tabtail(struct sis_tabtail *t);
 
+/* Level-table copy (FUN_00026B2A): copy $C3 words from the
+ * level slice through the pointer table, ascending, then
+ * run the fixed table tail. The slice is the base plus
+ * level * $186; both addresses are mem offsets. */
+struct sis_lvltable {
+    uint8_t *mem;
+    uint32_t tab_addr;
+    uint32_t lvl_base;
+    uint16_t level;
+    struct sis_tabtail tail;
+};
+
+void sis_lvltable(struct sis_lvltable *t);
+
 /* Snapshot position-derived work fields when +0x36 is clear:
  * tile coords from the position longs, ground from +0x14,
  * mode from +0x1B (FUN_000253bc). */
