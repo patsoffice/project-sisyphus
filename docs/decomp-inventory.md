@@ -1181,6 +1181,17 @@ frames with 0 faults and the established signature.
 `$25FC2` still waits on the `$2591A` chain; `$121B8`
 keeps the remaining marble behaviors.
 
+`tests/phosphor/diff_160f6.rhai` plants the support
+scan entry over a scratch slot plus staged display
+globals (silent `$12` class throughout, so neither
+`$158AC` arm fires): a mask plant settling to state 1
+with the tile anchor, a tall fall to state 2, a short
+settle to state 0, a grounded fall proving the ground
+long is read, a ride lifting z by `$20000`, and an
+untouched state-2 shape, all wired into
+`check-phosphor`. Live boot stays green
+(`boot_600f` unchanged).
+
 ### 7u8 presupport scan (sixth slice, live-checked)
 
 `src/slots.c` gains the presupport scan (`$1C676`: the
