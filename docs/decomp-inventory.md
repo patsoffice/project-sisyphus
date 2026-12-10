@@ -1617,7 +1617,9 @@ wrap hang it the way the `$15BD0` count does; the port
 iterates the count and terminates instead. Nothing in
 this chain touches the Slapstic window or playfield RAM:
 every read hits flat ROM tables or work RAM, and every
-write lands in work RAM. Vectors come from the
+write lands in work RAM. Trap classes: `$1BB08` needs
+none (slot words plus shifts and compares; no division,
+no table reads). Vectors come from the
 independent `tests/models/dchain_model.py`: three
 publish shapes and seven guard cases. The model input
 caught one fixture slip (the quantize cells sit at
@@ -1720,7 +1722,11 @@ with fixed pairs), all wired into `check-phosphor`.
 The fresh-machine harness stages the live ROM bytes
 the walk reads, and the differentials redirect the
 level binding at `$400474` to a scratch row table so
-the walk stays on controlled bits.
+the walk stays on controlled bits. The unlisted tail
+past `$19F02` is table words read through that same
+core. A live read at `$19F04` returns ascending
+halfwords (`0F84`, `0F85`, and onward), so no unported
+code hides there.
 
 ### cxh display chain (slice F, live-checked)
 
