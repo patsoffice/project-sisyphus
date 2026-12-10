@@ -69,7 +69,7 @@ SECTIONS
 
   .text_f 0x12000 :
   {
-    *dchain.o(.text .text.*)
+    *dchain.o(.text)
   } > CART
 
   .text_g 0x13C00 :

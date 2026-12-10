@@ -419,6 +419,94 @@ void sis_12fd0(struct sis_12fd0 *t)
         sis_13068(mem, t->base9c + (uint32_t)k * 0x56u, t->drive);
 }
 
+/* Foe placer: level-table straddle planting plus the
+ * stale-record sweep. A spent free-slot scan ends planting
+ * early; the BNE trip totals stay exact on both the free
+ * scan and the sweep. Lands in .text.setup with the other
+ * setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_foeplace(struct sis_foeplace *t)
+{
+    uint8_t *mem = t->mem;
+    uint16_t idx = dchain_u16(mem, t->lvl_idx);
+    uint32_t e = dchain_u32(mem, t->lvl_tab + (uint32_t)idx * 4u);
+    int8_t c1 = (int8_t)t->c1;
+    int8_t c2 = (int8_t)t->c2;
+    struct sis_foefree find;
+    struct sis_foeheld held;
+    unsigned int k;
+
+    find.mem = mem;
+    find.tab_addr = t->free_tab;
+    held.mem = mem;
+    held.base_addr = t->foe_base;
+    while ((int8_t)mem[e] != -1) {
+        int32_t rec = sis_foefree(&find);
+
+        if (rec == -1)
+            break;
+        held.rec_addr = e;
+        if (sis_foeheld(&held) == 0) {
+            int8_t b0 = (int8_t)mem[e];
+            int8_t b1 = (int8_t)mem[e + 1u];
+
+            if ((c2 == b0 || c2 == b1) && (c1 < b0 || b1 < c1)) {
+                uint32_t s = (uint32_t)rec;
+                uint32_t ptr = dchain_u32(mem, e + 2u);
+                int8_t px = (int8_t)mem[ptr];
+                int8_t py = (int8_t)mem[ptr + 1u];
+                int32_t g;
+                unsigned int j;
+
+                dchain_put32(mem, s + 0x4Au, ptr);
+                dchain_put32(mem, s + 0x4Eu, ptr);
+                mem[s + 0x1Bu] = mem[e + 6u];
+                dchain_put16(mem, s + 0x52u, (uint16_t)(int16_t)b0);
+                dchain_put16(mem, s + 0x54u, (uint16_t)(int16_t)b1);
+                dchain_put32(mem, s + 0x0Cu,
+                             (uint32_t)((int32_t)px * 0x80000 + 0x40000));
+                dchain_put32(mem, s + 0x10u,
+                             (uint32_t)((int32_t)py * 0x80000 + 0x40000));
+                sis_1bb08(mem, s, t->pub);
+                g = sis_rground(mem, 1, t->rsp);
+                dchain_put32(mem, s + 0x14u, (uint32_t)g);
+                dchain_put32(mem, s + 0x04u, 0);
+                dchain_put32(mem, s + 0x00u, 0);
+                mem[s + 0x18u] = 1;
+                mem[s + 0x1Au] = 0;
+                dchain_put32(mem, s + 0x28u, 0);
+                for (j = 0; j < 5u; j++)
+                    dchain_put16(mem, s + 0x2Cu + j * 6u, 0);
+                dchain_put32(mem, s + 0x5Cu, t->seq_addr);
+                dchain_put32(mem, s + 0x58u, t->seq_addr);
+                mem[s + 0x26u] = 1;
+                mem[s + 0x24u] = 0;
+                mem[s + 0x25u] = 2;
+                sis_150d0(mem, s, t->pack);
+                sis_spawnrec(mem, 4, (int)(int8_t)mem[s + 0x19u],
+                             t->spawn);
+            }
+        }
+        e += 8u;
+    }
+    for (k = 0; k < 4u; k++) {
+        uint32_t s = t->foe_base + k * 0x60u;
+
+        if (mem[s + 0x18u] != 0) {
+            int16_t w52 = (int16_t)dchain_u16(mem, s + 0x52u);
+            int16_t w54 = (int16_t)dchain_u16(mem, s + 0x54u);
+            int16_t q1 = (int16_t)c1;
+            int16_t q2 = (int16_t)c2;
+
+            if ((q1 == w52 && q2 < w52) || (q1 == w54 && w54 < q2)) {
+                mem[s + 0x18u] = 0;
+                sis_unqueue(mem, t->unq, t->unt1, 4,
+                            (int)(int8_t)mem[s + 0x19u]);
+            }
+        }
+    }
+}
+
 static int8_t dchain_class(uint16_t w)
 {
     return (int8_t)(int16_t)((int16_t)w >> 3);

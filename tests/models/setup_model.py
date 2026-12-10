@@ -12,11 +12,12 @@ slips, not shared misreadings.
 Usage: python3 setup_model.py  (prints vectors as C checks)
 """
 
+import dchain_model as D
 import rand_model as R
 import respawn_model as P
 import script_model as S
 
-MEMSZ = 0x3B00
+MEMSZ = 0x3C00
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -132,6 +133,68 @@ JMISS = 0xFFFFFFFF
 # inside the 0x3B00 image.
 J_REC = 0x39F0
 JWANT = 0x1F000
+
+# $14C46 fixture map. Level table plus an entry list with
+# room for two entries, the caller pointer record, the
+# publish/ground/pack cells, the
+# rcaba zero-fill tables, the flavor-4 spawn insert tables,
+# the kill queue pair, the sight sequence record, and the
+# sight address cells. The quiet sight walk only reads the
+# sequence record, so the sight tables stay unpointed. The
+# tail past 0x3B00 grows the image to 0x3C00 here. The foe
+# slots reuse the J records.
+Z_LVL = 0x39F8
+Z_LV0 = 0x3A00
+Z_LIDX = 0x3A18
+Z_PTR = 0x3A1A
+Z_DISP = 0x3A1E
+Z_C38 = 0x3A46
+Z_C42 = 0x3A48
+Z_C36 = 0x3A4A
+Z_C2C = 0x3A4C
+Z_M69E = 0x3A4E
+Z_H97E = 0x3A52
+Z_PIB = 0x3A54
+Z_PI = 0x3A58
+Z_STP = 0x3A72
+Z_OUT = 0x3A8A
+Z_SPX = 0x3AA6
+Z_M10 = 0x3AB4
+Z_M10R = 0x3ABC
+Z_M10C = 0x3B18
+Z_SQ = 0x3B1C
+Z_SSP = 0x3B1E
+Z_BT = 0x3B2A
+Z_KQ = 0x3B2E
+Z_KT1 = 0x3B31
+Z_KE = 0x3B39
+Z_SEQ = 0x3B3B
+Z_SEQREC = 0x3B3F
+Z_EABA = 0x3B43
+Z_EABF = 0x3B45
+Z_EAC4 = 0x3B47
+Z_SLVL = 0x3B49
+Z_VAR = 0x3B4D
+Z_PTR2 = 0x3B51  # second pointer record, past the sight cells
+Z_NULLBOX = 0xFFFFFFFF  # null box pointer taking the flat arm
+Z_B0 = 0x10  # first entry class byte
+Z_B1 = 0x15  # second entry class byte
+Z_B6 = 0x07  # entry flavor byte planted at +0x1B
+Z_PX = 0x11  # pointer-record x byte staging hi=0
+Z_PY = 0x00  # pointer-record y byte
+Z_C1 = 0x16  # straddling class below the pair
+Z_C2 = 0x10  # straddling class matching b0
+Z_X0 = 0x8C0000  # +0x0C position long for the staged bytes
+Z_Y0 = 0x040000  # +0x10 position long for the staged bytes
+Z_PACK = 0x000C  # pack long over zeroed ground cells
+Z_TILEX = 17  # published tile x for the staged bytes
+Z_TILEY = 0  # published tile y for the staged bytes
+Z_SPAWN_A = 4  # flavor $14C46 passes to $18E6C
+Z_MODE = 0  # planted slot mode
+Z_SET2 = 2  # planted +0x25 cell
+Z_BOXX = 0x1C  # hitbox x for the staged m10 record
+Z_BOXY = 0x2C  # hitbox y for the staged m10 record
+Z_BOXZ = 0x40  # hitbox z for the staged m10 record
 
 P_MODE = 0x20  # planted slot mode
 P_TIMER = 0xFFFF  # planted +0x6C timer word
@@ -700,7 +763,7 @@ def boxover15a12(mem, a, b):
 
 def hitbox15a12(mem, e, rec):
     """Run the $1B12A type-2 arm. Other types fall outside
-    the $15A12 fixtures and fail loudly."""
+    the marble fixtures and fail loudly."""
     if S.s8(mem, rec) != P_SPAWN_A:
         raise AssertionError("unstaged hitbox type")
     idx = S.s8(mem, rec + 1)
@@ -716,12 +779,34 @@ def hitbox15a12(mem, e, rec):
     S.put16(mem, rec + 12, (z + 6) & 0xFFFF)
 
 
-def spawnrec15a12(mem, e, a, b):
-    """Run $18E6C."""
+def hitboxfoe15a12(mem, e, rec):
+    """Run the $1B12A type-4 arm. Other types and a live
+    box pointer fall outside the foe fixtures and fail
+    loudly."""
+    if S.s8(mem, rec) != Z_SPAWN_A:
+        raise AssertionError("unstaged hitbox type")
+    idx = S.s8(mem, rec + 1)
+    r = S.u32(mem, e["m10"] + idx * 4)
+    bp = S.u32(mem, S.u32(mem, r + 0x58))
+    if bp != Z_NULLBOX:
+        raise AssertionError("unstaged box pointer")
+    x = -4 + S.s16(mem, r + 0x0C)
+    y = -4 + S.s16(mem, r + 0x10)
+    z = S.s16(mem, r + 0x14)
+    S.put16(mem, rec + 2, x & 0xFFFF)
+    S.put16(mem, rec + 4, y & 0xFFFF)
+    S.put16(mem, rec + 6, z & 0xFFFF)
+    S.put16(mem, rec + 8, (x + 8) & 0xFFFF)
+    S.put16(mem, rec + 10, (y + 8) & 0xFFFF)
+    S.put16(mem, rec + 12, z & 0xFFFF)
+
+
+def spawnrec15a12(mem, e, a, b, hitbox):
+    """Run $18E6C with the given hitbox arm."""
     box = e["scratch"]
     mem[box] = a & 0xFF
     mem[box + 1] = b & 0xFF
-    hitbox15a12(mem, e, box)
+    hitbox(mem, e, box)
     q = e["q"]
     while (
         q < e["qend"]
@@ -860,6 +945,137 @@ def marbsweep15a12(mem, e, c1, c2):
                 killclear15a12(mem, e["kill"], s)
 
 
+def foeplace_env(c1, c2):
+    rsp = {
+        "disp": Z_DISP,
+        "g690": Z_DISP + 0x10,
+        "g692": Z_DISP + 0x12,
+        "g694": Z_DISP + 0x14,
+        "g696": Z_DISP + 0x16,
+        "g698": Z_DISP + 0x18,
+        "h97e": Z_H97E,
+        "g6a2": Z_DISP + 0x22,
+        "g6a4": Z_DISP + 0x24,
+        "g6a6": Z_DISP + 0x26,
+        "m69e": Z_M69E,
+        "c38": Z_C38,
+        "c42": Z_C42,
+        "c36": Z_C36,
+        "c2c": Z_C2C,
+        "pib": Z_PIB,
+        "e1c28": Z_OUT,
+        "stp0": Z_STP,
+        "stp1": Z_STP,
+        "extb": Z_OUT,
+    }
+    pub = {
+        "g690": Z_DISP + 0x10,
+        "g692": Z_DISP + 0x12,
+        "g69e": Z_DISP + 0x1E,
+        "g6a0": Z_DISP + 0x20,
+        "g696": Z_DISP + 0x16,
+        "g698": Z_DISP + 0x18,
+        "g6a2": Z_DISP + 0x22,
+    }
+    sight = {
+        "eaba": Z_EABA,
+        "eabf": Z_EABF,
+        "eac4": Z_EAC4,
+        "lvl": Z_SLVL,
+        "var45c": Z_VAR,
+    }
+    pack = {
+        "g690": Z_DISP + 0x10,
+        "g692": Z_DISP + 0x12,
+        "h97e": Z_H97E,
+        "sight": sight,
+    }
+    spawn = {
+        "scratch": Z_SPX,
+        "m10": Z_M10,
+        "q": Z_SQ,
+        "qend": Z_SQ + 3,
+        "spawn": Z_SSP,
+        "send": Z_SSP + 0x0E,
+        "btab": Z_BT,
+    }
+    return {
+        "lvl_tab": Z_LVL,
+        "lvl_idx": Z_LIDX,
+        "free_tab": J_TAB,
+        "foe_base": J_BASE,
+        "seq": Z_SEQ,
+        "c1": c1,
+        "c2": c2,
+        "rsp": rsp,
+        "pub": pub,
+        "pack": pack,
+        "spawn": spawn,
+        "unq": Z_KQ,
+        "unt1": Z_KT1,
+    }
+
+
+def foesweep14c46(mem, e, c1, c2):
+    """Run the $14C46 stale-record sweep."""
+    for k in range(J_N):
+        s = e["foe_base"] + k * J_STRIDE
+        if mem[s + 0x18] != 0:
+            w52 = S.s16(mem, s + 0x52)
+            w54 = S.s16(mem, s + 0x54)
+            if (c1 == w52 and c2 < w52) or (c1 == w54 and w54 < c2):
+                mem[s + 0x18] = 0
+                unqueue18f46(mem, e["unq"], e["unt1"], 4, S.s8(mem, s + 0x19))
+
+
+def foeplace14c46(mem, e):
+    """Run $14C46."""
+    idx = S.u16(mem, e["lvl_idx"])
+    el = S.u32(mem, e["lvl_tab"] + idx * 4)
+    c1 = s8v(e["c1"])
+    c2 = s8v(e["c2"])
+    while S.s8(mem, el) != -1:
+        rec = foefree14bce(mem, e["free_tab"])
+        if rec == JMISS:
+            break
+        if foeheld14c0c(mem, {"rec": el, "base": e["foe_base"]}) == 0:
+            b0 = S.s8(mem, el)
+            b1 = S.s8(mem, el + 1)
+            if c2 in (b0, b1) and (c1 < b0 or b1 < c1):
+                ptr = S.u32(mem, el + 2)
+                S.put32(mem, rec + 0x4A, ptr)
+                S.put32(mem, rec + 0x4E, ptr)
+                mem[rec + 0x1B] = mem[el + 6]
+                S.put16(mem, rec + 0x52, b0 & 0xFFFF)
+                S.put16(mem, rec + 0x54, b1 & 0xFFFF)
+                px = S.s8(mem, ptr)
+                py = S.s8(mem, ptr + 1)
+                S.put32(mem, rec + 0x0C, (px * 0x80000 + 0x40000) & 0xFFFFFFFF)
+                S.put32(mem, rec + 0x10, (py * 0x80000 + 0x40000) & 0xFFFFFFFF)
+                D.pubxy(mem, rec, e["pub"])
+                g = P.ground(mem, 1, e["rsp"])
+                S.put32(mem, rec + 0x14, g & 0xFFFFFFFF)
+                S.put32(mem, rec + 0x04, 0)
+                S.put32(mem, rec + 0x00, 0)
+                mem[rec + 0x18] = 1
+                mem[rec + 0x1A] = 0
+                S.put32(mem, rec + 0x28, 0)
+                for j in range(5):
+                    S.put16(mem, rec + 0x2C + j * 6, 0)
+                S.put32(mem, rec + 0x5C, e["seq"])
+                S.put32(mem, rec + 0x58, e["seq"])
+                mem[rec + 0x26] = 1
+                mem[rec + 0x24] = 0
+                mem[rec + 0x25] = 2
+                D.spack(mem, rec, rec + 0x28, e["pack"])
+                D.swalk(mem, rec, D.KIND_REF, None, e["pack"]["sight"])
+                spawnrec15a12(
+                    mem, e["spawn"], Z_SPAWN_A, S.s8(mem, rec + 0x19), hitboxfoe15a12
+                )
+        el += 8
+    foesweep14c46(mem, e, c1, c2)
+
+
 def marbplace15a12(mem, e):
     """Run $15A12."""
     idx = S.u16(mem, e["lvl_idx"])
@@ -905,7 +1121,9 @@ def marbplace15a12(mem, e):
                 for j in range(5):
                     S.put16(mem, rec + 0x38 + j * 6, 0)
                 P.scroll(mem, rec, 0, e["rsp"])
-                spawnrec15a12(mem, e["spawn"], P_SPAWN_A, S.s8(mem, rec + 0x19))
+                spawnrec15a12(
+                    mem, e["spawn"], P_SPAWN_A, S.s8(mem, rec + 0x19), hitbox15a12
+                )
         el += 8
     marbsweep15a12(mem, e, c1, c2)
 
@@ -2541,6 +2759,222 @@ def v_foeheld():
     v_k3()
 
 
+def put_foe_entry(mem, e, *spec):
+    b0, b1, ptr, b6 = spec
+    mem[e] = b0 & 0xFF
+    mem[e + 1] = b1 & 0xFF
+    S.put32(mem, e + 2, ptr)
+    mem[e + 6] = b6 & 0xFF
+    mem[e + 8] = 0xFF
+
+
+def stage_foeplace_common(mem):
+    S.put32(mem, Z_LVL, Z_LV0)
+    mem[Z_PTR] = Z_PX
+    mem[Z_PTR + 1] = Z_PY
+    S.put32(mem, Z_PIB, Z_PI)
+    S.put32(mem, Z_SEQ, Z_SEQREC)
+    mem[Z_SEQREC] = 0xFF
+    mem[Z_SEQREC + 1] = 0
+    mem[Z_SEQREC + 2] = 0
+    mem[Z_SEQREC + 3] = 0
+    S.put32(mem, Z_M10, Z_M10R)
+    S.put32(mem, Z_M10 + 4, Z_M10R)
+    S.put16(mem, Z_M10R + 0x0C, 0x20)
+    S.put16(mem, Z_M10R + 0x10, 0x30)
+    S.put16(mem, Z_M10R + 0x14, 0x40)
+    S.put32(mem, Z_M10R + 0x58, Z_M10C)
+    S.put32(mem, Z_M10C, 0xFFFFFFFF)
+    mem[Z_SQ] = NQTERM
+    mem[Z_KQ] = NQTERM
+
+
+def v_z0():
+    # Z0: straddling entry plants the free foe slot.
+    mem = fresh()
+    e = foeplace_env(Z_C1, Z_C2)
+    stage_foeplace_common(mem)
+    S.put16(mem, Z_LIDX, 0)
+    put_foe_entry(mem, Z_LV0, Z_B0, Z_B1, Z_PTR, Z_B6)
+    stage_foe(mem, (0, 0, 0, 0))
+    mem[J_BASE + 3 * J_STRIDE + 0x19] = 1
+    foeplace14c46(mem, e)
+    s = J_BASE + 3 * J_STRIDE
+    assert S.u32(mem, s + 0x4A) == Z_PTR
+    assert S.u32(mem, s + 0x4E) == Z_PTR
+    assert mem[s + 0x1B] == Z_B6
+    assert S.u16(mem, s + 0x52) == Z_B0
+    assert S.u16(mem, s + 0x54) == Z_B1
+    assert S.u32(mem, s + 0x0C) == Z_X0
+    assert S.u32(mem, s + 0x10) == Z_Y0
+    assert mem[s + 0x18] == 1
+    assert mem[s + 0x1A] == Z_MODE
+    assert mem[s + 0x26] == 1
+    assert mem[s + 0x24] == 0
+    assert mem[s + 0x25] == Z_SET2
+    assert S.u32(mem, s + 0x58) == Z_SEQ
+    assert S.u32(mem, s + 0x5C) == Z_SEQ
+    assert S.u32(mem, s + 0x04) == 0
+    assert S.u32(mem, s + 0x00) == 0
+    assert S.u32(mem, s + 0x14) == 0
+    assert S.u16(mem, Z_DISP + 0x16) == Z_TILEX
+    assert S.u16(mem, Z_DISP + 0x18) == Z_TILEY
+    assert S.u32(mem, s + 0x28) == Z_PACK
+    assert S.u16(mem, Z_SPX + 2) == Z_BOXX
+    assert S.u16(mem, Z_SPX + 4) == Z_BOXY
+    assert S.u16(mem, Z_SPX + 6) == Z_BOXZ
+    assert mem[Z_SSP] == Z_SPAWN_A
+    assert mem[Z_SSP + 1] == 1
+    assert mem[Z_SQ] == 0
+    assert mem[J_BASE + 0x18] == 0
+    print("    /* Z0: plant and insert */")
+    ck("z0 hold", "get32(mem, J_BASE + 3u * J_STRIDE + 0x4Eu) == Z_PTR")
+    ck("z0 class", "get16(mem, J_BASE + 3u * J_STRIDE + 0x52u) == 0x10")
+    ck("z0 pos", "get32(mem, J_BASE + 3u * J_STRIDE + 0x0Cu) == 0x8C0000ul")
+    ck("z0 bound", "get16(mem, J_BASE + 3u * J_STRIDE + 0x54u) == 0x15")
+    ck("z0 live", "mem[J_BASE + 3u * J_STRIDE + 0x18u] == 1")
+    ck("z0 cell", "mem[J_BASE + 3u * J_STRIDE + 0x26u] == 1")
+    ck("z0 seq", "get32(mem, J_BASE + 3u * J_STRIDE + 0x58u) == Z_SEQ")
+    ck("z0 pack", "get32(mem, J_BASE + 3u * J_STRIDE + 0x28u) == 0xCul")
+    ck("z0 box", "get16(mem, Z_SPX + 2u) == 0x1C")
+    ck("z0 spawn", "mem[Z_SSP] == 4")
+    ck("z0 queue", "mem[Z_SQ] == 0")
+    ck("z0 kept", "mem[J_BASE + 0x18] == 0")
+    ck("z0 tiles", "get16(mem, Z_DISP + 0x16u) == 17")
+
+
+def v_z1():
+    # Z1: empty list plants nothing.
+    mem = fresh()
+    e = foeplace_env(Z_C1, Z_C2)
+    stage_foeplace_common(mem)
+    S.put16(mem, Z_LIDX, 0)
+    mem[Z_LV0] = 0xFF
+    stage_foe(mem, (0, 0, 0, 0))
+    foeplace14c46(mem, e)
+    assert mem[J_BASE + 0x18] == 0
+    assert mem[J_BASE + 3 * J_STRIDE + 0x18] == 0
+    assert mem[Z_SSP] == 0
+    assert mem[Z_SQ] == NQTERM
+    print("    /* Z1: empty list, nothing planted */")
+    ck("z1 dead0", "mem[J_BASE + 0x18] == 0")
+    ck("z1 dead1", "mem[J_BASE + 3u * J_STRIDE + 0x18u] == 0")
+    ck("z1 spawn", "mem[Z_SSP] == 0")
+    ck("z1 queue", "mem[Z_SQ] == NQTERM")
+
+
+def v_z2():
+    # Z2: full table breaks to a sweep kill.
+    mem = fresh()
+    e = foeplace_env(Z_C1, Z_C2)
+    stage_foeplace_common(mem)
+    S.put16(mem, Z_LIDX, 0)
+    put_foe_entry(mem, Z_LV0, Z_B0, Z_B1, Z_PTR, Z_B6)
+    stage_foe(mem, (1, 1, 1, 1))
+    S.put16(mem, J_BASE + 0x52, Z_C1)
+    mem[J_BASE + 0x19] = 5
+    S.put16(mem, J_BASE + 3 * J_STRIDE + 0x52, 0x77)
+    mem[Z_KQ] = 0
+    mem[Z_KQ + 1] = NQTERM
+    S.put32(mem, Z_KT1, Z_KE)
+    mem[Z_KE] = 4
+    mem[Z_KE + 1] = 5
+    foeplace14c46(mem, e)
+    assert mem[J_BASE + 0x18] == 0
+    assert mem[Z_KE] == 0
+    assert mem[Z_KQ] == NQTERM
+    assert mem[J_BASE + 3 * J_STRIDE + 0x18] == 1
+    assert mem[Z_SSP] == 0
+    print("    /* Z2: full table, sweep kills */")
+    ck("z2 cleared", "mem[J_BASE + 0x18] == 0")
+    ck("z2 entry", "mem[Z_KE] == 0")
+    ck("z2 queue", "mem[Z_KQ] == NQTERM")
+    ck("z2 kept", "mem[J_BASE + 3u * J_STRIDE + 0x18u] == 1")
+    ck("z2 noplant", "mem[Z_SSP] == 0")
+
+
+def v_z3():
+    # Z3: held pointer skips planting.
+    mem = fresh()
+    e = foeplace_env(Z_C1, Z_C2)
+    stage_foeplace_common(mem)
+    S.put16(mem, Z_LIDX, 0)
+    put_foe_entry(mem, Z_LV0, Z_B0, Z_B1, Z_PTR, Z_B6)
+    stage_foe(mem, (1, 0, 0, 0))
+    S.put32(mem, J_BASE + 0x4E, Z_PTR)
+    S.put16(mem, J_BASE + 0x52, 0x77)
+    foeplace14c46(mem, e)
+    assert mem[J_BASE + 0x18] == 1
+    assert mem[J_BASE + 3 * J_STRIDE + 0x18] == 0
+    assert mem[Z_SSP] == 0
+    print("    /* Z3: held pointer, no plant */")
+    ck("z3 kept", "mem[J_BASE + 0x18] == 1")
+    ck("z3 free", "mem[J_BASE + 3u * J_STRIDE + 0x18u] == 0")
+    ck("z3 noplant", "mem[Z_SSP] == 0")
+
+
+def v_z4():
+    # Z4: missing classes plant nothing.
+    mem = fresh()
+    e = foeplace_env(0x7F, 0x7E)
+    stage_foeplace_common(mem)
+    S.put16(mem, Z_LIDX, 0)
+    put_foe_entry(mem, Z_LV0, Z_B0, Z_B1, Z_PTR, Z_B6)
+    stage_foe(mem, (0, 0, 0, 0))
+    foeplace14c46(mem, e)
+    assert mem[J_BASE + 0x18] == 0
+    assert mem[J_BASE + 3 * J_STRIDE + 0x18] == 0
+    assert mem[Z_SSP] == 0
+    print("    /* Z4: class miss, no plant */")
+    ck("z4 dead0", "mem[J_BASE + 0x18] == 0")
+    ck("z4 dead1", "mem[J_BASE + 3u * J_STRIDE + 0x18u] == 0")
+    ck("z4 noplant", "mem[Z_SSP] == 0")
+
+
+def v_z5():
+    # Z5: held entry skipped, later entry plants.
+    mem = fresh()
+    e = foeplace_env(Z_C1, Z_C2)
+    stage_foeplace_common(mem)
+    S.put16(mem, Z_LIDX, 0)
+    put_foe_entry(mem, Z_LV0, 0x30, 0x31, Z_PTR, Z_B6)
+    put_foe_entry(mem, Z_LV0 + 8, Z_B0, Z_B1, Z_PTR2, Z_B6)
+    mem[Z_PTR2] = Z_PX
+    mem[Z_PTR2 + 1] = Z_PY
+    stage_foe(mem, (1, 0, 0, 0))
+    S.put32(mem, J_BASE + 0x4E, Z_PTR)
+    S.put16(mem, J_BASE + 0x52, 0x77)
+    mem[J_BASE + 3 * J_STRIDE + 0x19] = 1
+    foeplace14c46(mem, e)
+    s = J_BASE + 3 * J_STRIDE
+    assert S.u32(mem, s + 0x4A) == Z_PTR2
+    assert S.u32(mem, s + 0x4E) == Z_PTR2
+    assert S.u16(mem, s + 0x52) == Z_B0
+    assert S.u16(mem, s + 0x54) == Z_B1
+    assert S.u32(mem, s + 0x0C) == Z_X0
+    assert S.u32(mem, s + 0x10) == Z_Y0
+    assert mem[s + 0x18] == 1
+    assert mem[J_BASE + 0x18] == 1
+    assert S.u32(mem, J_BASE + 0x4A) == 0
+    print("    /* Z5: held entry skipped, later plants */")
+    ck("z5 hold", "get32(mem, J_BASE + 3u * J_STRIDE + 0x4Eu) == Z_PTR2")
+    ck("z5 pos", "get32(mem, J_BASE + 3u * J_STRIDE + 0x0Cu) == 0x8C0000ul")
+    ck("z5 low", "get16(mem, J_BASE + 3u * J_STRIDE + 0x52u) == 0x10")
+    ck("z5 bound", "get16(mem, J_BASE + 3u * J_STRIDE + 0x54u) == 0x15")
+    ck("z5 live", "mem[J_BASE + 3u * J_STRIDE + 0x18u] == 1")
+    ck("z5 kept", "mem[J_BASE + 0x18] == 1")
+    ck("z5 noplant", "get32(mem, J_BASE + 0x4Au) == 0")
+
+
+def v_foeplace():
+    v_z0()
+    v_z1()
+    v_z2()
+    v_z3()
+    v_z4()
+    v_z5()
+
+
 def v_marbfree():
     # V0: both clear, the later entry wins.
     mem = fresh()
@@ -2582,6 +3016,7 @@ def run_vectors():
     v_marbplace()
     v_foefree()
     v_foeheld()
+    v_foeplace()
     v_plantrec()
     v_helper()
     v_tabcopy()

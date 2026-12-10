@@ -95,7 +95,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x3B00];
+static uint8_t mem_image[0x3C00];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -353,6 +353,160 @@ static int32_t run_foefree(void)
     t.mem = mem_image;
     t.tab_addr = J_TAB;
     return sis_foefree(&t);
+}
+
+/* $14C46 fixture map, mirroring tests/models/setup_model.py:
+ * level table plus an entry list with room for two
+ * entries, the pointer record, the publish/ground/pack
+ * cells, the rcaba zero-fill tables, the flavor-4 spawn
+ * insert tables, the kill queue pair, the sight sequence
+ * record, and the sight address cells. The quiet sight
+ * walk only reads the sequence record, so the sight tables
+ * stay unpointed. The foe slots reuse the J records. */
+#define Z_LVL 0x39F8u
+#define Z_LV0 0x3A00u
+#define Z_LIDX 0x3A18u
+#define Z_PTR 0x3A1Au
+#define Z_DISP 0x3A1Eu
+#define Z_C38 0x3A46u
+#define Z_C42 0x3A48u
+#define Z_C36 0x3A4Au
+#define Z_C2C 0x3A4Cu
+#define Z_M69E 0x3A4Eu
+#define Z_H97E 0x3A52u
+#define Z_PIB 0x3A54u
+#define Z_PI 0x3A58u
+#define Z_STP 0x3A72u
+#define Z_OUT 0x3A8Au
+#define Z_SPX 0x3AA6u
+#define Z_M10 0x3AB4u
+#define Z_M10R 0x3ABCu
+#define Z_M10C 0x3B18u
+#define Z_SQ 0x3B1Cu
+#define Z_SSP 0x3B1Eu
+#define Z_BT 0x3B2Au
+#define Z_KQ 0x3B2Eu
+#define Z_KT1 0x3B31u
+#define Z_KE 0x3B39u
+#define Z_SEQ 0x3B3Bu
+#define Z_SEQREC 0x3B3Fu
+#define Z_EABA 0x3B43u
+#define Z_EABF 0x3B45u
+#define Z_EAC4 0x3B47u
+#define Z_SLVL 0x3B49u
+#define Z_VAR 0x3B4Du
+#define Z_PTR2 0x3B51u
+
+static struct sis_1bb08 pub1bb;
+static struct sis_150d0 pack150;
+static struct sis_sight sight;
+static struct sis_respawn rsp;
+static struct sis_spawn spawn;
+static struct sis_hitbox hbox;
+static struct sis_kill kill;
+
+static void base_foeplace(void)
+{
+    base_mem(1);
+    memset(&rsp, 0, sizeof rsp);
+    memset(&spawn, 0, sizeof spawn);
+    memset(&hbox, 0, sizeof hbox);
+    memset(&kill, 0, sizeof kill);
+    memset(&pub1bb, 0, sizeof pub1bb);
+    memset(&pack150, 0, sizeof pack150);
+    memset(&sight, 0, sizeof sight);
+    rsp.disp = Z_DISP;
+    rsp.g690 = Z_DISP + 0x10u;
+    rsp.g692 = Z_DISP + 0x12u;
+    rsp.g694 = Z_DISP + 0x14u;
+    rsp.g696 = Z_DISP + 0x16u;
+    rsp.g698 = Z_DISP + 0x18u;
+    rsp.h97e = Z_H97E;
+    rsp.g6a2 = Z_DISP + 0x22u;
+    rsp.g6a4 = Z_DISP + 0x24u;
+    rsp.g6a6 = Z_DISP + 0x26u;
+    rsp.m69e = Z_M69E;
+    rsp.c38 = Z_C38;
+    rsp.c42 = Z_C42;
+    rsp.c36 = Z_C36;
+    rsp.c2c = Z_C2C;
+    rsp.pib = Z_PIB;
+    rsp.outb = Z_OUT;
+    rsp.stp0 = Z_STP;
+    rsp.stp1 = Z_STP;
+    rsp.extb = Z_OUT;
+    pub1bb.g690 = Z_DISP + 0x10u;
+    pub1bb.g692 = Z_DISP + 0x12u;
+    pub1bb.disp = Z_DISP;
+    sight.mem = mem_image;
+    sight.eaba = Z_EABA;
+    sight.eabf = Z_EABF;
+    sight.eac4 = Z_EAC4;
+    sight.lvl = Z_SLVL;
+    sight.var45c = Z_VAR;
+    sight.sums = sums;
+    pack150.g690 = Z_DISP + 0x10u;
+    pack150.g692 = Z_DISP + 0x12u;
+    pack150.h97e = Z_H97E;
+    pack150.sight = sight;
+    hbox.m10 = Z_M10;
+    spawn.scratch = Z_SPX;
+    spawn.box = hbox;
+    spawn.q = Z_SQ;
+    spawn.qend = Z_SQ + 3u;
+    spawn.spawn = Z_SSP;
+    spawn.send = Z_SSP + 0x0Eu;
+    spawn.btab = Z_BT;
+    put32(mem_image, Z_LVL, Z_LV0);
+    mem_image[Z_PTR] = 0x11;
+    mem_image[Z_PTR + 1u] = 0x00;
+    put32(mem_image, Z_PIB, Z_PI);
+    put32(mem_image, Z_SEQ, Z_SEQREC);
+    mem_image[Z_SEQREC] = 0xFF;
+    mem_image[Z_SEQREC + 1u] = 0;
+    mem_image[Z_SEQREC + 2u] = 0;
+    mem_image[Z_SEQREC + 3u] = 0;
+    put32(mem_image, Z_M10, Z_M10R);
+    put32(mem_image, Z_M10 + 4u, Z_M10R);
+    put16(mem_image, Z_M10R + 0x0Cu, 0x20);
+    put16(mem_image, Z_M10R + 0x10u, 0x30);
+    put16(mem_image, Z_M10R + 0x14u, 0x40);
+    put32(mem_image, Z_M10R + 0x58u, Z_M10C);
+    put32(mem_image, Z_M10C, 0xFFFFFFFFul);
+    mem_image[Z_SQ] = 0xFF;
+    mem_image[Z_KQ] = 0xFF;
+}
+
+static void put_foe_entry(uint32_t e, unsigned int b0, unsigned int b1,
+                          uint32_t ptr, unsigned int b6)
+{
+    mem_image[e] = (uint8_t)b0;
+    mem_image[e + 1u] = (uint8_t)b1;
+    put32(mem_image, e + 2u, ptr);
+    mem_image[e + 6u] = (uint8_t)b6;
+    mem_image[e + 8u] = 0xFF;
+}
+
+static void run_foeplace(int c1, int c2)
+{
+    struct sis_foeplace t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.lvl_tab = Z_LVL;
+    t.lvl_idx = Z_LIDX;
+    t.free_tab = J_TAB;
+    t.foe_base = J_BASE;
+    t.seq_addr = Z_SEQ;
+    t.c1 = c1;
+    t.c2 = c2;
+    t.pub = &pub1bb;
+    t.rsp = &rsp;
+    t.pack = &pack150;
+    t.spawn = &spawn;
+    t.unq = Z_KQ;
+    t.unt1 = Z_KT1;
+    sis_foeplace(&t);
 }
 
 static void base_fheld(uint32_t want)
@@ -1520,6 +1674,100 @@ int main(void)
     put32(mem_image, J_BASE + 0x4Eu, J_WANT);
     live_fheld(2, J_WANT + 1u);
     check((run_fheld() == 0), "k3 dead");
+
+    /* Z0: plant and insert */
+    base_foeplace();
+    put16(mem_image, Z_LIDX, 0);
+    put_foe_entry(Z_LV0, 0x10, 0x15, Z_PTR, 0x07);
+    base_foe(0, 0, 0, 0);
+    mem_image[J_BASE + 3u * J_STRIDE + 0x19u] = 1;
+    run_foeplace(0x16, 0x10);
+    check((get32(mem_image, J_BASE + 3u * J_STRIDE + 0x4Au) == Z_PTR), "z0 hold");
+    check((get16(mem_image, J_BASE + 3u * J_STRIDE + 0x52u) == 0x10), "z0 class");
+    check((get32(mem_image, J_BASE + 3u * J_STRIDE + 0x0Cu) == 0x8C0000ul), "z0 pos");
+    check((get16(mem_image, J_BASE + 3u * J_STRIDE + 0x54u) == 0x15), "z0 bound");
+    check((mem_image[J_BASE + 3u * J_STRIDE + 0x18u] == 1), "z0 live");
+    check((mem_image[J_BASE + 3u * J_STRIDE + 0x26u] == 1), "z0 cell");
+    check((get32(mem_image, J_BASE + 3u * J_STRIDE + 0x58u) == Z_SEQ), "z0 seq");
+    check((get32(mem_image, J_BASE + 3u * J_STRIDE + 0x28u) == 0xC), "z0 pack");
+    check((get16(mem_image, Z_SPX + 2u) == 0x1C), "z0 box");
+    check((mem_image[Z_SSP] == 4), "z0 spawn");
+    check((mem_image[Z_SQ] == 0), "z0 queue");
+    check((mem_image[J_BASE + 0x18] == 0), "z0 kept");
+    check((get16(mem_image, Z_DISP + 0x16u) == 17), "z0 tiles");
+
+    /* Z1: empty list, nothing planted */
+    base_foeplace();
+    put16(mem_image, Z_LIDX, 0);
+    mem_image[Z_LV0] = 0xFF;
+    base_foe(0, 0, 0, 0);
+    run_foeplace(0x16, 0x10);
+    check((mem_image[J_BASE + 0x18] == 0), "z1 dead0");
+    check((mem_image[J_BASE + 3u * J_STRIDE + 0x18u] == 0), "z1 dead1");
+    check((mem_image[Z_SSP] == 0), "z1 spawn");
+    check((mem_image[Z_SQ] == 0xFF), "z1 queue");
+
+    /* Z2: full table, sweep kills */
+    base_foeplace();
+    put16(mem_image, Z_LIDX, 0);
+    put_foe_entry(Z_LV0, 0x10, 0x15, Z_PTR, 0x07);
+    base_foe(1, 1, 1, 1);
+    put16(mem_image, J_BASE + 0x52u, 0x16);
+    mem_image[J_BASE + 0x19u] = 5;
+    put16(mem_image, J_BASE + 3u * J_STRIDE + 0x52u, 0x77);
+    mem_image[Z_KQ] = 0;
+    mem_image[Z_KQ + 1u] = 0xFF;
+    put32(mem_image, Z_KT1, Z_KE);
+    mem_image[Z_KE] = 4;
+    mem_image[Z_KE + 1u] = 5;
+    run_foeplace(0x16, 0x10);
+    check((mem_image[J_BASE + 0x18] == 0), "z2 cleared");
+    check((mem_image[Z_KE] == 0), "z2 entry");
+    check((mem_image[Z_KQ] == 0xFF), "z2 queue");
+    check((mem_image[J_BASE + 3u * J_STRIDE + 0x18u] == 1), "z2 kept");
+    check((mem_image[Z_SSP] == 0), "z2 noplant");
+
+    /* Z3: held pointer, no plant */
+    base_foeplace();
+    put16(mem_image, Z_LIDX, 0);
+    put_foe_entry(Z_LV0, 0x10, 0x15, Z_PTR, 0x07);
+    base_foe(1, 0, 0, 0);
+    put32(mem_image, J_BASE + 0x4Eu, Z_PTR);
+    put16(mem_image, J_BASE + 0x52u, 0x77);
+    run_foeplace(0x16, 0x10);
+    check((mem_image[J_BASE + 0x18] == 1), "z3 kept");
+    check((mem_image[J_BASE + 3u * J_STRIDE + 0x18u] == 0), "z3 free");
+    check((mem_image[Z_SSP] == 0), "z3 noplant");
+
+    /* Z4: class miss, no plant */
+    base_foeplace();
+    put16(mem_image, Z_LIDX, 0);
+    put_foe_entry(Z_LV0, 0x10, 0x15, Z_PTR, 0x07);
+    base_foe(0, 0, 0, 0);
+    run_foeplace(0x7F, 0x7E);
+    check((mem_image[J_BASE + 0x18] == 0), "z4 dead0");
+    check((mem_image[J_BASE + 3u * J_STRIDE + 0x18u] == 0), "z4 dead1");
+    check((mem_image[Z_SSP] == 0), "z4 noplant");
+
+    /* Z5: held entry skipped, later plants */
+    base_foeplace();
+    put16(mem_image, Z_LIDX, 0);
+    put_foe_entry(Z_LV0, 0x30, 0x31, Z_PTR, 0x07);
+    put_foe_entry(Z_LV0 + 8u, 0x10, 0x15, Z_PTR2, 0x07);
+    mem_image[Z_PTR2] = 0x11;
+    mem_image[Z_PTR2 + 1u] = 0x00;
+    base_foe(1, 0, 0, 0);
+    put32(mem_image, J_BASE + 0x4Eu, Z_PTR);
+    put16(mem_image, J_BASE + 0x52u, 0x77);
+    mem_image[J_BASE + 3u * J_STRIDE + 0x19u] = 1;
+    run_foeplace(0x16, 0x10);
+    check((get32(mem_image, J_BASE + 3u * J_STRIDE + 0x4Eu) == Z_PTR2), "z5 hold");
+    check((get32(mem_image, J_BASE + 3u * J_STRIDE + 0x0Cu) == 0x8C0000ul), "z5 pos");
+    check((get16(mem_image, J_BASE + 3u * J_STRIDE + 0x52u) == 0x10), "z5 low");
+    check((get16(mem_image, J_BASE + 3u * J_STRIDE + 0x54u) == 0x15), "z5 bound");
+    check((mem_image[J_BASE + 3u * J_STRIDE + 0x18u] == 1), "z5 live");
+    check((mem_image[J_BASE + 0x18] == 1), "z5 kept");
+    check((get32(mem_image, J_BASE + 0x4Au) == 0), "z5 noplant");
 
     /* H0: state 0 skips the scan; drives still run */
     {

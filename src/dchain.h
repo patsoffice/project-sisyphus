@@ -147,6 +147,34 @@ struct sis_150d0 {
 void sis_150d0(uint8_t *mem, uint32_t slot,
                const struct sis_150d0 *t);
 
+/* Foe placer (FUN_00014C46): walk the level pointer
+ * table at the level index; for each entry straddling the
+ * class pair with no live holder, plant the free foe slot
+ * (position, publish, ground with rebuild, pack, spawn),
+ * then sweep-clear stale foe records through a direct
+ * bank-4 unqueue. The sequence cell holds the $20C18
+ * record pointer the sight walk dereferences, so it rides
+ * in the struct like the other absolute addresses. All
+ * addresses are mem offsets. */
+struct sis_foeplace {
+    uint8_t *mem;
+    uint32_t lvl_tab;
+    uint32_t lvl_idx;
+    uint32_t free_tab;
+    uint32_t foe_base;
+    uint32_t seq_addr;
+    int c1;
+    int c2;
+    const struct sis_1bb08 *pub;
+    const struct sis_respawn *rsp;
+    const struct sis_150d0 *pack;
+    const struct sis_spawn *spawn;
+    uint32_t unq;
+    uint32_t unt1;
+};
+
+void sis_foeplace(struct sis_foeplace *t);
+
 /* $19E42 context: the shared publish words, the
  * scroll reference word, and the $264AA sight tables. */
 struct sis_19e42 {
