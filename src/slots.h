@@ -247,6 +247,20 @@ struct sis_ghostfree {
 
 int32_t sis_ghostfree(const struct sis_ghostfree *t);
 
+/* Ghost stepper (FUN_0001D242): step the slot velocity
+ * toward its target record, stamp the direction frame,
+ * link the follow cell, and flag a player-slot index
+ * match. The axis priority flips on a nonzero x velocity.
+ * All addresses are mem offsets. */
+struct sis_ghoststep {
+    uint8_t *mem;
+    uint32_t slot;
+    uint32_t base;
+    uint32_t cnt_addr;
+};
+
+void sis_ghoststep(const struct sis_ghoststep *t);
+
 /* Scroll packer (FUN_0001778E): publish the slot X/Y
  * words to the shared cells, then pack the same scroll
  * long the $150D0 packer emits into the slot, without the

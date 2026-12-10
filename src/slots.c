@@ -333,6 +333,70 @@ void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t)
     setup_put32(mem, slot + 0x28u, v);
 }
 
+/* Ghost stepper: velocity step toward the target
+ * record, direction frame stamp, follow-cell link, and
+ * player-slot index flag. The byte BNE counter makes the
+ * scan length exact. Lands in .text.setup with the other
+ * setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_ghoststep(const struct sis_ghoststep *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t slot = t->slot;
+    int16_t x = (int16_t)((int32_t)setup_u32(mem, slot + 0x0Cu) >> 19);
+    int16_t y = (int16_t)((int32_t)setup_u32(mem, slot + 0x10u) >> 19);
+    uint32_t rec = setup_u32(mem, slot + 0x2Cu);
+    int16_t tx = (int16_t)(int8_t)mem[rec];
+    int16_t ty = (int16_t)(int8_t)mem[rec + 1u];
+    int8_t dx = 0;
+    int8_t dy = 0;
+    uint16_t n = setup_u16(mem, t->cnt_addr);
+    uint8_t c = 0;
+
+    if (setup_u32(mem, slot) == 0) {
+        if (x > tx)
+            dx = -8;
+        else if (x < tx)
+            dx = 8;
+        else if (y > ty)
+            dy = -8;
+        else if (y < ty)
+            dy = 8;
+    } else {
+        if (y > ty)
+            dy = -8;
+        else if (y < ty)
+            dy = 8;
+        else if (x > tx)
+            dx = -8;
+        else if (x < tx)
+            dx = 8;
+    }
+    if (dy > 0)
+        setup_put32(mem, slot + 0x3Eu, 0x20EC4u);
+    else if (dy < 0)
+        setup_put32(mem, slot + 0x3Eu, 0x20EE4u);
+    else if (dx > 0)
+        setup_put32(mem, slot + 0x3Eu, 0x20EA4u);
+    else
+        setup_put32(mem, slot + 0x3Eu, 0x20F24u);
+    setup_put32(mem, slot, (uint32_t)(int32_t)dx << 16);
+    setup_put32(mem, slot + 0x04u, (uint32_t)(int32_t)dy << 16);
+    setup_put32(mem, slot + 0x3Au, setup_u32(mem, slot + 0x3Eu));
+    mem[slot + 0x24u] = 0;
+    mem[slot + 0x25u] = 2;
+    while ((uint16_t)c != n) {
+        uint32_t s = t->base + (uint32_t)c * 0xE2u;
+
+        if (mem[s + 0x18u] == 1 && mem[s + 0x1Bu] == mem[slot + 0x1Bu] &&
+            mem[s + 0x1Bu] == 6) {
+            mem[slot + 0x25u] = 1;
+            break;
+        }
+        c++;
+    }
+}
+
 /* Marble placer: level-table straddle planting plus the
  * stale-record kill sweep. A spent free-slot scan ends
  * planting early; the BNE trip totals stay exact on both

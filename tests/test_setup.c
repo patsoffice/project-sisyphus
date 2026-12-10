@@ -607,6 +607,35 @@ static int32_t run_ghostfree(void)
     return sis_ghostfree(&t);
 }
 
+/* $1D242 fixture map, mirroring tests/models/setup_model.py:
+ * stepper slot plus target record; the player scan reuses
+ * the R slots with the R count cell, which every vector
+ * re-stages. */
+#define A_SLOT 0x3D60u
+#define A_REC 0x3DA8u
+#define A_V8 0x00080000ul
+#define A_VN8 0xFFF80000ul
+#define A_FEA4 0x20EA4u
+#define A_FEC4 0x20EC4u
+#define A_FEE4 0x20EE4u
+#define A_FF24 0x20F24u
+
+static struct sis_ghoststep gstep;
+
+static void base_gstep(void)
+{
+    memset(&gstep, 0, sizeof gstep);
+    gstep.mem = mem_image;
+    gstep.slot = A_SLOT;
+    gstep.base = R_SLOT;
+    gstep.cnt_addr = R_COUNT;
+}
+
+static void run_gstep(void)
+{
+    sis_ghoststep(&gstep);
+}
+
 /* $1778E fixture map, mirroring tests/models/setup_model.py:
  * scratch slot plus the shared publish cells. */
 #define Q_SLOT 0x3D2Au
@@ -1817,6 +1846,66 @@ int main(void)
     base_mem(1);
     base_ghostfree(1, 0, 1, 0, 1, 0, 1);
     check((run_ghostfree() == (int32_t)(Y_BASE + 5u * Y_STRIDE)), "x3 last");
+
+    /* A0: x-first step toward +x */
+    base_mem(1);
+    base_gstep();
+    put32(mem_image, A_SLOT + 0x2Cu, A_REC);
+    mem_image[A_REC] = 5;
+    mem_image[A_REC + 1u] = 7;
+    put16(mem_image, R_COUNT, 2);
+    run_gstep();
+    check((get32(mem_image, A_SLOT) == A_V8), "a0 vel");
+    check((get32(mem_image, A_SLOT + 0x04u) == 0), "a0 still");
+    check((get32(mem_image, A_SLOT + 0x3Eu) == A_FEA4), "a0 frame");
+    check((get32(mem_image, A_SLOT + 0x3Au) == A_FEA4), "a0 link");
+    check((mem_image[A_SLOT + 0x25u] == 2), "a0 kept");
+
+    /* A1: y-first step toward +y with a player match */
+    base_mem(1);
+    base_gstep();
+    put32(mem_image, A_SLOT, 1);
+    put32(mem_image, A_SLOT + 0x2Cu, A_REC);
+    mem_image[A_REC] = 3;
+    mem_image[A_REC + 1u] = 9;
+    mem_image[A_SLOT + 0x1Bu] = 6;
+    put16(mem_image, R_COUNT, 2);
+    mem_image[R_SLOT + 0x18u] = 1;
+    mem_image[R_SLOT + 0x1Bu] = 6;
+    run_gstep();
+    check((get32(mem_image, A_SLOT) == 0), "a1 still");
+    check((get32(mem_image, A_SLOT + 0x04u) == A_V8), "a1 vel");
+    check((get32(mem_image, A_SLOT + 0x3Eu) == A_FEC4), "a1 frame");
+    check((mem_image[A_SLOT + 0x25u] == 1), "a1 flag");
+
+    /* A2: y-first step toward -y */
+    base_mem(1);
+    base_gstep();
+    put32(mem_image, A_SLOT, 1);
+    put32(mem_image, A_SLOT + 0x10u, 0x00480000ul);
+    put32(mem_image, A_SLOT + 0x2Cu, A_REC);
+    mem_image[A_REC] = 0;
+    mem_image[A_REC + 1u] = 3;
+    put16(mem_image, R_COUNT, 0);
+    run_gstep();
+    check((get32(mem_image, A_SLOT) == 0), "a2 still");
+    check((get32(mem_image, A_SLOT + 0x04u) == A_VN8), "a2 vel");
+    check((get32(mem_image, A_SLOT + 0x3Eu) == A_FEE4), "a2 frame");
+    check((mem_image[A_SLOT + 0x25u] == 2), "a2 kept");
+
+    /* A3: arrival steps nothing */
+    base_mem(1);
+    base_gstep();
+    put32(mem_image, A_SLOT + 0x2Cu, A_REC);
+    mem_image[A_SLOT + 0x1Bu] = 7;
+    put16(mem_image, R_COUNT, 2);
+    mem_image[R_SLOT + 0x18u] = 1;
+    mem_image[R_SLOT + 0x1Bu] = 6;
+    run_gstep();
+    check((get32(mem_image, A_SLOT) == 0), "a3 zero");
+    check((get32(mem_image, A_SLOT + 0x04u) == 0), "a3 still");
+    check((get32(mem_image, A_SLOT + 0x3Eu) == A_FF24), "a3 frame");
+    check((mem_image[A_SLOT + 0x25u] == 2), "a3 kept");
 
     /* W0: zero-ground pack */
     base_mem(1);

@@ -188,6 +188,20 @@ Y_N = 7
 Y_REC = 0x3D24
 Y_WANT = 0x1E000
 
+# $1D242 fixture map. Stepper slot plus target record;
+# the player scan reuses the R slots with the R count
+# cell, which every vector re-stages.
+A_SLOT = 0x3D60
+A_REC = 0x3DA8
+A_V8 = 0x00080000  # +8 velocity long
+A_VN8 = 0xFFF80000  # -8 velocity long
+A_FEA4 = 0x20EA4  # +x frame pointer
+A_FEC4 = 0x20EC4  # +y frame pointer
+A_FEE4 = 0x20EE4  # -y frame pointer
+A_FF24 = 0x20F24  # zeroed frame pointer
+A_IDX6 = 6  # player index that arms the flag
+A_SET2 = 2  # untouched +0x25 flag value
+
 # $1778E fixture map. Scratch slot plus the shared publish
 # cells; the pack reads the slot words and the height cell.
 Q_SLOT = 0x3D2A
@@ -2852,6 +2866,169 @@ def v_ghostheld():
     v_l3()
 
 
+def ghoststepx1d242(tx, ty, x, y):
+    """X-first step pair."""
+    if x > tx:
+        return (-8, 0)
+    if x < tx:
+        return (8, 0)
+    if y > ty:
+        return (0, -8)
+    if y < ty:
+        return (0, 8)
+    return (0, 0)
+
+
+def ghoststepy1d242(tx, ty, x, y):
+    """Y-first step pair."""
+    if y > ty:
+        return (0, -8)
+    if y < ty:
+        return (0, 8)
+    if x > tx:
+        return (-8, 0)
+    if x < tx:
+        return (8, 0)
+    return (0, 0)
+
+
+def ghoststep1d242(mem, e):
+    """Run $1D242."""
+    slot = e["slot"]
+    x = s16v((S.s32(mem, slot + 0x0C) >> 19) & 0xFFFF)
+    y = s16v((S.s32(mem, slot + 0x10) >> 19) & 0xFFFF)
+    rec = S.u32(mem, slot + 0x2C)
+    tx = S.s8(mem, rec)
+    ty = S.s8(mem, rec + 1)
+    if S.u32(mem, slot) == 0:
+        dx, dy = ghoststepx1d242(tx, ty, x, y)
+    else:
+        dx, dy = ghoststepy1d242(tx, ty, x, y)
+    if dy > 0:
+        S.put32(mem, slot + 0x3E, 0x20EC4)
+    elif dy < 0:
+        S.put32(mem, slot + 0x3E, 0x20EE4)
+    elif dx > 0:
+        S.put32(mem, slot + 0x3E, 0x20EA4)
+    else:
+        S.put32(mem, slot + 0x3E, 0x20F24)
+    S.put32(mem, slot, (dx << 16) & 0xFFFFFFFF)
+    S.put32(mem, slot + 4, (dy << 16) & 0xFFFFFFFF)
+    S.put32(mem, slot + 0x3A, S.u32(mem, slot + 0x3E))
+    mem[slot + 0x24] = 0
+    mem[slot + 0x25] = 2
+    ghostscan1d242(mem, e)
+
+
+def ghostscan1d242(mem, e):
+    """Run the $1D242 player-slot scan."""
+    slot = e["slot"]
+    n = S.u16(mem, e["cnt"])
+    c = 0
+    while c != n:
+        s = e["base"] + c * 0xE2
+        if (
+            mem[s + 0x18] == 1
+            and mem[s + 0x1B] == mem[slot + 0x1B]
+            and mem[s + 0x1B] == A_IDX6
+        ):
+            mem[slot + 0x25] = 1
+            break
+        c = (c + 1) & 0xFF
+
+
+def v_a0():
+    # A0: x-first step toward +x.
+    mem = fresh()
+    e = {"slot": A_SLOT, "base": SLOT, "cnt": COUNT}
+    S.put32(mem, A_SLOT + 0x2C, A_REC)
+    mem[A_REC] = 5
+    mem[A_REC + 1] = 7
+    S.put16(mem, COUNT, 2)
+    ghoststep1d242(mem, e)
+    assert S.u32(mem, A_SLOT) == A_V8
+    assert S.u32(mem, A_SLOT + 4) == 0
+    assert S.u32(mem, A_SLOT + 0x3E) == A_FEA4
+    assert S.u32(mem, A_SLOT + 0x3A) == A_FEA4
+    assert mem[A_SLOT + 0x24] == 0
+    assert mem[A_SLOT + 0x25] == A_SET2
+    print("    /* A0: x-first step toward +x */")
+    ck("a0 vel", "get32(mem, A_SLOT) == 0x80000")
+    ck("a0 frame", "get32(mem, A_SLOT + 0x3Eu) == 0x20EA4")
+    ck("a0 kept", "mem[A_SLOT + 0x25] == 2")
+
+
+def v_a1():
+    # A1: y-first step toward +y with a player match.
+    mem = fresh()
+    e = {"slot": A_SLOT, "base": SLOT, "cnt": COUNT}
+    S.put32(mem, A_SLOT, 1)
+    S.put32(mem, A_SLOT + 0x2C, A_REC)
+    mem[A_REC] = 3
+    mem[A_REC + 1] = 9
+    mem[A_SLOT + 0x1B] = 6
+    S.put16(mem, COUNT, 2)
+    mem[SLOT + 0x18] = 1
+    mem[SLOT + 0x1B] = 6
+    ghoststep1d242(mem, e)
+    assert S.u32(mem, A_SLOT + 4) == A_V8
+    assert S.u32(mem, A_SLOT) == 0
+    assert S.u32(mem, A_SLOT + 0x3E) == A_FEC4
+    assert mem[A_SLOT + 0x25] == 1
+    print("    /* A1: y-first step toward +y */")
+    ck("a1 vel", "get32(mem, A_SLOT + 4u) == 0x80000")
+    ck("a1 frame", "get32(mem, A_SLOT + 0x3Eu) == 0x20EC4")
+    ck("a1 flag", "mem[A_SLOT + 0x25] == 1")
+
+
+def v_a2():
+    # A2: y-first step toward -y.
+    mem = fresh()
+    e = {"slot": A_SLOT, "base": SLOT, "cnt": COUNT}
+    S.put32(mem, A_SLOT, 1)
+    S.put32(mem, A_SLOT + 0x10, 0x480000)
+    S.put32(mem, A_SLOT + 0x2C, A_REC)
+    mem[A_REC] = 0
+    mem[A_REC + 1] = 3
+    S.put16(mem, COUNT, 0)
+    ghoststep1d242(mem, e)
+    assert S.u32(mem, A_SLOT + 4) == A_VN8
+    assert S.u32(mem, A_SLOT) == 0
+    assert S.u32(mem, A_SLOT + 0x3E) == A_FEE4
+    assert mem[A_SLOT + 0x25] == A_SET2
+    print("    /* A2: y-first step toward -y */")
+    ck("a2 vel", "get32(mem, A_SLOT + 4u) == 0xFFF80000")
+    ck("a2 frame", "get32(mem, A_SLOT + 0x3Eu) == 0x20EE4")
+    ck("a2 kept", "mem[A_SLOT + 0x25] == 2")
+
+
+def v_a3():
+    # A3: arrival steps nothing.
+    mem = fresh()
+    e = {"slot": A_SLOT, "base": SLOT, "cnt": COUNT}
+    S.put32(mem, A_SLOT + 0x2C, A_REC)
+    mem[A_SLOT + 0x1B] = 7
+    S.put16(mem, COUNT, 2)
+    mem[SLOT + 0x18] = 1
+    mem[SLOT + 0x1B] = 6
+    ghoststep1d242(mem, e)
+    assert S.u32(mem, A_SLOT) == 0
+    assert S.u32(mem, A_SLOT + 4) == 0
+    assert S.u32(mem, A_SLOT + 0x3E) == A_FF24
+    assert mem[A_SLOT + 0x25] == A_SET2
+    print("    /* A3: arrival steps nothing */")
+    ck("a3 zero", "get32(mem, A_SLOT) == 0")
+    ck("a3 frame", "get32(mem, A_SLOT + 0x3Eu) == 0x20F24")
+    ck("a3 kept", "mem[A_SLOT + 0x25] == 2")
+
+
+def v_ghoststep():
+    v_a0()
+    v_a1()
+    v_a2()
+    v_a3()
+
+
 def ghostfree172c2(mem, base):
     """Run $172C2."""
     found = JMISS
@@ -3228,6 +3405,7 @@ def run_vectors():
     v_ghostheld()
     v_ghostfree()
     v_1778e()
+    v_ghoststep()
     v_plantrec()
     v_helper()
     v_tabcopy()
