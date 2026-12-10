@@ -187,6 +187,17 @@ Y_STRIDE = 0x42
 Y_N = 7
 Y_REC = 0x3D24
 Y_WANT = 0x1E000
+
+# $1778E fixture map. Scratch slot plus the shared publish
+# cells; the pack reads the slot words and the height cell.
+Q_SLOT = 0x3D2A
+Q_X0 = 0x24  # slot high words staging hi=0x90
+Q_Y0 = 0x2C
+Q_PACK0 = 0x0090002C  # pack long over zeroed ground cells
+Q_X1 = 0x03FC  # slot high words staging a wrapped hi
+Q_Y1 = 0x0004
+Q_PACK1 = 0xFC90FE54  # pack long with wrapped hi
+Q_PACK2 = 0x0090003D  # pack long with ground and height
 Z_B0 = 0x10  # first entry class byte
 Z_B1 = 0x15  # second entry class byte
 Z_B6 = 0x07  # entry flavor byte planted at +0x1B
@@ -2899,6 +2910,63 @@ def v_ghostfree():
     v_x3()
 
 
+def pack1778e_env():
+    return {
+        "g690": Z_DISP + 0x10,
+        "g692": Z_DISP + 0x12,
+        "h97e": Z_H97E,
+    }
+
+
+def v_w0():
+    # W0: pack over zeroed ground cells.
+    mem = fresh()
+    e = pack1778e_env()
+    S.put16(mem, Q_SLOT + 0x0C, Q_X0)
+    S.put16(mem, Q_SLOT + 0x10, Q_Y0)
+    D.spack(mem, Q_SLOT, Q_SLOT + 0x28, e)
+    assert S.u32(mem, Q_SLOT + 0x28) == Q_PACK0
+    assert S.u16(mem, Z_DISP + 0x10) == Q_X0
+    assert S.u16(mem, Z_DISP + 0x12) == Q_Y0
+    print("    /* W0: zero-ground pack */")
+    ck("w0 pack", "get32(mem, Q_SLOT + 0x28u) == 0x90002Cul")
+    ck("w0 pub", "get16(mem, Z_DISP + 0x10u) == 0x24")
+
+
+def v_w1():
+    # W1: wrapped hi word.
+    mem = fresh()
+    e = pack1778e_env()
+    S.put16(mem, Q_SLOT + 0x0C, Q_X1)
+    S.put16(mem, Q_SLOT + 0x10, Q_Y1)
+    D.spack(mem, Q_SLOT, Q_SLOT + 0x28, e)
+    assert S.u32(mem, Q_SLOT + 0x28) == Q_PACK1
+    assert S.u16(mem, Z_DISP + 0x10) == Q_X1
+    print("    /* W1: wrapped hi pack */")
+    ck("w1 pack", "get32(mem, Q_SLOT + 0x28u) == 0xFC90FE54ul")
+    ck("w1 pub", "get16(mem, Z_DISP + 0x10u) == 0x3FC")
+
+
+def v_w2():
+    # W2: ground and height feed the lo word.
+    mem = fresh()
+    e = pack1778e_env()
+    S.put16(mem, Q_SLOT + 0x0C, Q_X0)
+    S.put16(mem, Q_SLOT + 0x10, Q_Y0)
+    S.put32(mem, Q_SLOT + 0x14, 0x00010000)
+    S.put16(mem, Z_H97E, 0x10)
+    D.spack(mem, Q_SLOT, Q_SLOT + 0x28, e)
+    assert S.u32(mem, Q_SLOT + 0x28) == Q_PACK2
+    print("    /* W2: ground-fed pack */")
+    ck("w2 pack", "get32(mem, Q_SLOT + 0x28u) == 0x90003Dul")
+
+
+def v_1778e():
+    v_w0()
+    v_w1()
+    v_w2()
+
+
 def put_foe_entry(mem, e, *spec):
     b0, b1, ptr, b6 = spec
     mem[e] = b0 & 0xFF
@@ -3159,6 +3227,7 @@ def run_vectors():
     v_foeplace()
     v_ghostheld()
     v_ghostfree()
+    v_1778e()
     v_plantrec()
     v_helper()
     v_tabcopy()

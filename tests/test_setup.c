@@ -607,6 +607,30 @@ static int32_t run_ghostfree(void)
     return sis_ghostfree(&t);
 }
 
+/* $1778E fixture map, mirroring tests/models/setup_model.py:
+ * scratch slot plus the shared publish cells. */
+#define Q_SLOT 0x3D2Au
+
+static struct sis_1778e pack1778;
+
+static void base_1778(unsigned int gx, unsigned int gy, uint32_t ground,
+                      unsigned int h)
+{
+    memset(&pack1778, 0, sizeof pack1778);
+    pack1778.g690 = Z_DISP + 0x10u;
+    pack1778.g692 = Z_DISP + 0x12u;
+    pack1778.h97e = Z_H97E;
+    put16(mem_image, Q_SLOT + 0x0Cu, (uint16_t)gx);
+    put16(mem_image, Q_SLOT + 0x10u, (uint16_t)gy);
+    put32(mem_image, Q_SLOT + 0x14u, ground);
+    put16(mem_image, Z_H97E, (uint16_t)h);
+}
+
+static void run_1778(void)
+{
+    sis_1778e(mem_image, Q_SLOT, &pack1778);
+}
+
 /* $15A12 fixture map, mirroring tests/models/setup_model.py:
  * level table plus entry lists, the pointer records, the
  * publish/ground/scroll cells, the rcaba zero-fill tables,
@@ -1793,6 +1817,26 @@ int main(void)
     base_mem(1);
     base_ghostfree(1, 0, 1, 0, 1, 0, 1);
     check((run_ghostfree() == (int32_t)(Y_BASE + 5u * Y_STRIDE)), "x3 last");
+
+    /* W0: zero-ground pack */
+    base_mem(1);
+    base_1778(0x24, 0x2C, 0, 0);
+    run_1778();
+    check((get32(mem_image, Q_SLOT + 0x28u) == 0x90002Cul), "w0 pack");
+    check((get16(mem_image, Z_DISP + 0x10u) == 0x24), "w0 pub");
+
+    /* W1: wrapped hi pack */
+    base_mem(1);
+    base_1778(0x3FC, 0x04, 0, 0);
+    run_1778();
+    check((get32(mem_image, Q_SLOT + 0x28u) == 0xFC90FE54ul), "w1 pack");
+    check((get16(mem_image, Z_DISP + 0x10u) == 0x3FC), "w1 pub");
+
+    /* W2: ground-fed pack */
+    base_mem(1);
+    base_1778(0x24, 0x2C, 0x00010000ul, 0x10);
+    run_1778();
+    check((get32(mem_image, Q_SLOT + 0x28u) == 0x90003Dul), "w2 pack");
 
     /* Z0: plant and insert */
     base_foeplace();

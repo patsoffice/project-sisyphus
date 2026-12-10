@@ -312,6 +312,27 @@ int32_t sis_ghostfree(const struct sis_ghostfree *t)
     return found;
 }
 
+/* Scroll packer: publish the slot point, then pack the
+ * kind-2 scroll long the $150D0 packer emits. The word
+ * arithmetic matches the ROM exactly; the sight walk is
+ * the caller's job. Lands in .text.setup with the other
+ * setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t)
+{
+    uint16_t gx = setup_u16(mem, slot + 0x0Cu);
+    uint16_t gy = setup_u16(mem, slot + 0x10u);
+    int16_t hi = (int16_t)(uint16_t)((int)(int16_t)gy - (int)(int16_t)gx + 0x88);
+    int16_t avg = (int16_t)(((int32_t)(int16_t)gx + (int32_t)(int16_t)gy) >> 1);
+    int16_t lo = (int16_t)(uint16_t)((int)setup_u16(mem, slot + 0x14u) +
+                                     (int)setup_u16(mem, t->h97e) + 0x54 - avg);
+    uint32_t v = ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo;
+
+    setup_put16(mem, t->g690, gx);
+    setup_put16(mem, t->g692, gy);
+    setup_put32(mem, slot + 0x28u, v);
+}
+
 /* Marble placer: level-table straddle planting plus the
  * stale-record kill sweep. A spent free-slot scan ends
  * planting early; the BNE trip totals stay exact on both

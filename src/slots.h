@@ -247,6 +247,18 @@ struct sis_ghostfree {
 
 int32_t sis_ghostfree(const struct sis_ghostfree *t);
 
+/* Scroll packer (FUN_0001778E): publish the slot X/Y
+ * words to the shared cells, then pack the same scroll
+ * long the $150D0 packer emits into the slot, without the
+ * sight walk. All addresses are mem offsets. */
+struct sis_1778e {
+    uint32_t g690;
+    uint32_t g692;
+    uint32_t h97e;
+};
+
+void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t);
+
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is
