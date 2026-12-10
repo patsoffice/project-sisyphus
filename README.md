@@ -173,9 +173,9 @@ contains `use flake`).
 ## Status
 
 More than a quarter of the way to a working game. The tree
-boots in Phosphor, and about 89 of the 340 ROM routines
-Ghidra lists are ported to C, 26 of them ROM-verified,
-with a host-test harness of about 1,877 checks under
+boots in Phosphor, and about 105 of the 340 ROM routines
+Ghidra lists are ported to C, 42 of them ROM-verified,
+with a host-test harness of about 2,109 checks under
 `make check`.
 
 | Area | State | Next |
