@@ -827,6 +827,28 @@ def s32(mem, a):
     return v - 0x100000000 if v >= SIGN32 else v
 
 
+# $199D6: publish the record point words, then pack the
+# scroll long. Transcribed from the disassembly: the
+# high word is the word difference plus $88, the low
+# word is the +$14 word plus h97e plus $54 minus the
+# averaged point (ASR.L floor), and the sign-extended
+# halves pack big-endian.
+P0_WANT = 0x0188FEE4  # packed scroll, small positive point
+P1_WANT = 0x00A0FF68  # packed scroll, negative point
+P2_WANT = 0xF088F854  # packed scroll, wrapped low word
+
+
+def pack199d6(mem, rec, e):
+    gx = u16(mem, rec + 0x0C)
+    gy = u16(mem, rec + 0x10)
+    put16(mem, e["g690"], gx)
+    put16(mem, e["g692"], gy)
+    hi = (gy - gx + 0x88) & 0xFFFF
+    half = (s16(mem, rec + 0x0C) + s16(mem, rec + 0x10)) >> 1
+    lo = (s16(mem, rec + 0x14) + s16(mem, e["h97e"]) + 0x54 - half) & 0xFFFF
+    put32(mem, rec + 0x20, (hi << 16) | lo)
+
+
 # $132E0: request cursor leaf.
 def cursor(mem, slot):
     cur = (u32(mem, slot + 0x3E) + 4) & 0xFFFFFFFF
@@ -1956,3 +1978,38 @@ print(
     c32(u32(mem, r + 0x1C)),
     c32(u32(mem, r + 0x20)),
 )
+
+
+def packenv():
+    return {"g690": G690, "g692": G692, "h97e": H97E}
+
+
+# P0: small positive point packs through.
+m = fresh()
+put16(m, SLOT + 0x0C, 0x0100)
+put16(m, SLOT + 0x10, 0x0200)
+put16(m, SLOT + 0x14, 0x0010)
+put16(m, H97E, 0x0000)
+pack199d6(m, SLOT, packenv())
+assert u32(m, SLOT + 0x20) == P0_WANT
+print("P0", c32(u32(m, SLOT + 0x20)), c16(u16(m, G690)), c16(u16(m, G692)))
+
+# P1: negative point exercises the sign extension.
+m = fresh()
+put16(m, SLOT + 0x0C, 0xFFF0)
+put16(m, SLOT + 0x10, 0x0008)
+put16(m, SLOT + 0x14, 0xFF00)
+put16(m, H97E, 0x0010)
+pack199d6(m, SLOT, packenv())
+assert u32(m, SLOT + 0x20) == P1_WANT
+print("P1", c32(u32(m, SLOT + 0x20)), c16(u16(m, G690)), c16(u16(m, G692)))
+
+# P2: large point wraps the low word.
+m = fresh()
+put16(m, SLOT + 0x0C, 0x1000)
+put16(m, SLOT + 0x10, 0x0000)
+put16(m, SLOT + 0x14, 0x0000)
+put16(m, H97E, 0x0000)
+pack199d6(m, SLOT, packenv())
+assert u32(m, SLOT + 0x20) == P2_WANT
+print("P2", c32(u32(m, SLOT + 0x20)), c16(u16(m, G690)), c16(u16(m, G692)))

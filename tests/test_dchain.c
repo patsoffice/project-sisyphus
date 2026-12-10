@@ -1293,6 +1293,51 @@ int main(void)
         check(get32(EREC + 0x20u) == 0x00888013ul, "F2 pack");
     }
 
+    {
+        static const struct sis_199d6 t = {G690, G692, H97E};
+
+        /* P0: small positive point packs through. */
+        memset(mem, 0, sizeof mem);
+        put16(SLOT + 0x0Cu, 0x0100u);
+        put16(SLOT + 0x10u, 0x0200u);
+        put16(SLOT + 0x14u, 0x0010u);
+        put16(H97E, 0x0000u);
+        sis_199d6(mem, SLOT, &t);
+        check(get32(SLOT + 0x20u) == 0x0188FEE4ul, "P0 pack");
+        check(get16(G690) == 0x0100u, "P0 gx");
+        check(get16(G692) == 0x0200u, "P0 gy");
+    }
+
+    {
+        static const struct sis_199d6 t = {G690, G692, H97E};
+
+        /* P1: negative point exercises the sign extension. */
+        memset(mem, 0, sizeof mem);
+        put16(SLOT + 0x0Cu, 0xFFF0u);
+        put16(SLOT + 0x10u, 0x0008u);
+        put16(SLOT + 0x14u, 0xFF00u);
+        put16(H97E, 0x0010u);
+        sis_199d6(mem, SLOT, &t);
+        check(get32(SLOT + 0x20u) == 0x00A0FF68ul, "P1 pack");
+        check(get16(G690) == 0xFFF0u, "P1 gx");
+        check(get16(G692) == 0x0008u, "P1 gy");
+    }
+
+    {
+        static const struct sis_199d6 t = {G690, G692, H97E};
+
+        /* P2: large point wraps the low word. */
+        memset(mem, 0, sizeof mem);
+        put16(SLOT + 0x0Cu, 0x1000u);
+        put16(SLOT + 0x10u, 0x0000u);
+        put16(SLOT + 0x14u, 0x0000u);
+        put16(H97E, 0x0000u);
+        sis_199d6(mem, SLOT, &t);
+        check(get32(SLOT + 0x20u) == 0xF088F854ul, "P2 pack");
+        check(get16(G690) == 0x1000u, "P2 gx");
+        check(get16(G692) == 0x0000u, "P2 gy");
+    }
+
     if (failures == 0)
         printf("dchain A/B/C/D/E-part ok\n");
     return failures != 0;

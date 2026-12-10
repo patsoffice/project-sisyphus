@@ -672,3 +672,24 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t)
         r += 0x38u;
     }
 }
+
+/* Publish pack: write the record point through the
+ * shared cells, then pack the scroll long from the
+ * word difference and the averaged point. Lands in
+ * .text with the other display-chain ports. */
+void sis_199d6(uint8_t *mem, uint32_t rec, const struct sis_199d6 *t)
+{
+    uint16_t gx = dchain_u16(mem, rec + 0x0Cu);
+    uint16_t gy = dchain_u16(mem, rec + 0x10u);
+    uint16_t hi = (uint16_t)((uint16_t)(gy - gx) + 0x88u);
+    int16_t lo = dchain_wrap((int)(int16_t)dchain_u16(mem, rec + 0x14u) +
+                             (int)(int16_t)dchain_u16(mem, t->h97e) + 0x54);
+    int32_t avg =
+        ((int32_t)(int16_t)gy + (int32_t)(int16_t)gx) >> 1;
+
+    dchain_put16(mem, t->g690, gx);
+    dchain_put16(mem, t->g692, gy);
+    lo = dchain_wrap((int)lo - (int)(int16_t)avg);
+    dchain_put32(mem, rec + 0x20u,
+                 ((uint32_t)hi << 16) | (uint16_t)lo);
+}

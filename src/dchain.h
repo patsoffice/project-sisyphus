@@ -212,4 +212,18 @@ struct sis_19baa {
  * omits it. */
 void sis_19baa(uint8_t *mem, const struct sis_19baa *t);
 
+/* $199D6 context: the two shared publish words and the
+ * h97e word the scroll pack folds in. */
+struct sis_199d6 {
+    uint32_t g690;
+    uint32_t g692;
+    uint32_t h97e;
+};
+
+/* $199D6: publish the record point words to the shared
+ * cells, then pack the scroll long: the high word is the
+ * point difference plus $88, the low word is the +$14
+ * word plus h97e plus $54 minus the averaged point. */
+void sis_199d6(uint8_t *mem, uint32_t rec, const struct sis_199d6 *t);
+
 #endif
