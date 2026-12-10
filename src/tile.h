@@ -16,10 +16,11 @@
 #define SIS_TILE_WORDS 36
 #define SIS_PLAY_WORDS 0x1000
 
-/* The decoder's low-pen accumulator threads across calls inside
- * one row run exactly like the ROM data register: the caller
- * owns it and inits it once. Zero matches a freshly primed
- * stream; every covered stream reprimes through its flag path. */
+/* The decoder's (FUN_0001A668) low-pen accumulator threads
+ * across calls inside one row run exactly like the ROM data
+ * register: the caller owns it and inits it once. Zero
+ * matches a freshly primed stream; every covered stream
+ * reprimes through its flag path. */
 void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
                      const uint8_t *pen, const uint8_t *tA,
                      const uint8_t *tB, int *d6);
