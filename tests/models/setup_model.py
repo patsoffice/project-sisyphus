@@ -13,9 +13,10 @@ Usage: python3 setup_model.py  (prints vectors as C checks)
 """
 
 import rand_model as R
+import respawn_model as P
 import script_model as S
 
-MEMSZ = 0x3800
+MEMSZ = 0x3900
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -67,6 +68,64 @@ VMISS = 0xFFFFFFFF
 # 0x3700, so the image grows to 0x3800 here.
 MREC = 0x9F4
 MWANT = 0x1E000
+
+# $15A12 fixture map. Level table plus two entry lists, the
+# caller pointer record, the publish/ground/scroll cells,
+# the rcaba zero-fill tables, the spawn insert tables, the
+# kill queue pair, and the 0x2276E adjust pointer. The tail
+# past 0x3800 grows the image to 0x3900 here.
+P_LVL = 0x3728
+P_LV0 = 0x3730
+P_LV1 = 0x3748
+P_LIDX = 0x3758
+P_PTR = 0x375A
+P_PTR2 = 0x375E
+P_DISP = 0x3762
+P_C38 = 0x378A
+P_C42 = 0x378C
+P_C36 = 0x378E
+P_C2C = 0x3790
+P_M69E = 0x3792
+P_H97E = 0x3796
+P_PIB = 0x3798
+P_PI = 0x379C
+P_STP = 0x37B6
+P_OUT = 0x37CE
+P_SPX = 0x37EE
+P_M8 = 0x37FC
+P_M8R = 0x3800
+P_SQ = 0x381A
+P_SSP = 0x381E
+P_SEND = 0x383A
+P_BT = 0x383A
+P_BX = 0x3846
+P_KQ = 0x3852
+P_KT1 = 0x3855
+P_KE = 0x385D
+ROMPTR = 0x2276E  # record pointer the +0x72 compare names
+P_B0 = 0x10  # first entry class byte
+P_B1 = 0x15  # second entry class byte
+P_B6 = 0x07  # entry flavor byte planted at +0x1B
+P_PX = 0x04  # pointer-record x byte
+P_PY = 0x05  # pointer-record y byte
+P_C1 = 0x16  # straddling class below the pair
+P_C2 = 0x10  # straddling class matching b0
+P_IDX0 = 0  # first marble slot index
+P_IDX1 = 1  # second marble slot index
+P_X0 = 0x240000  # +0x0C position long for x byte 4
+P_Y0 = 0x2C0000  # +0x10 position long for y byte 5
+P_X1 = 0x340000  # +0x0C position long for x byte 6
+P_Y1 = 0x3C0000  # +0x10 position long for y byte 7
+P_MODE = 0x20  # planted slot mode
+P_TIMER = 0xFFFF  # planted +0x6C timer word
+P_PACK = 0x90002C  # scroll pack over zeroed ground cells
+P_TILEX = 4  # published tile x for the P0 pointer bytes
+P_TILEY = 5  # published tile y for the P0 pointer bytes
+P_SPAWN_A = 2  # flavor $15A12 passes to $18E6C
+P_OCC = 9  # occupied spawn mark
+P_BOXX = 0x1D  # hitbox x for the staged m8 record
+P_BOXY = 0x2D  # hitbox y for the staged m8 record
+P_BOXZ = 0x41  # hitbox z for the staged m8 record
 
 # $12D46 planter pointer, staged as a plain value.
 GPTR = 0x1D854
@@ -191,6 +250,7 @@ C58 = 0x9EC
 W10 = 0x9F0
 
 SIGN16 = 0x8000
+SIGN8 = 0x80
 
 # Expected post-state names for the asserts below.
 ST_LIVE = 3  # live player slot status
@@ -202,6 +262,11 @@ GARBAGE = 0x5A  # staged garbage the dead arm must preserve
 def s16v(v):
     v &= 0xFFFF
     return v - 65536 if v >= SIGN16 else v
+
+
+def s8v(v):
+    v &= 0xFF
+    return v - 256 if v >= SIGN8 else v
 
 
 def reset10456(mem, slot=SLOT):
@@ -583,6 +648,207 @@ def stage_mmatch(mem, want):
 def live_mheld(mem, k, ptr):
     mem[V_BASE + k * V_STRIDE + 0x18] = 1
     S.put32(mem, V_BASE + k * V_STRIDE + 0x72, ptr)
+
+
+def boxover15a12(mem, a, b):
+    """Run $1A80A."""
+    x1 = S.s16(mem, a)
+    y1 = S.s16(mem, a + 2)
+    z1 = S.s16(mem, a + 4)
+    xw1 = S.s16(mem, a + 6)
+    yh1 = S.s16(mem, a + 8)
+    zd1 = S.s16(mem, a + 10)
+    x2 = S.s16(mem, b)
+    y2 = S.s16(mem, b + 2)
+    z2 = S.s16(mem, b + 4)
+    xw2 = S.s16(mem, b + 6)
+    yh2 = S.s16(mem, b + 8)
+    zd2 = S.s16(mem, b + 10)
+    if x2 + y2 + z2 < xw1 + yh1 + zd1:
+        if x1 + y1 + z1 < xw2 + yh2 + zd2:
+            if y2 < yh1:
+                if y1 < yh2:
+                    if x2 < xw1:
+                        if x1 < xw2:
+                            if z2 < zd1:
+                                return 1
+                            return 0
+                        return 1
+                    return 0
+                return 1
+            return 0
+        return 1
+    return 0
+
+
+def hitbox15a12(mem, e, rec):
+    """Run the $1B12A type-2 arm. Other types fall outside
+    the $15A12 fixtures and fail loudly."""
+    if S.s8(mem, rec) != P_SPAWN_A:
+        raise AssertionError("unstaged hitbox type")
+    idx = S.s8(mem, rec + 1)
+    r = S.u32(mem, e["m8"] + idx * 4)
+    x = S.s16(mem, r + 0x0C) - 3
+    y = S.s16(mem, r + 0x10) - 3
+    z = S.s16(mem, r + 0x14) + 1
+    S.put16(mem, rec + 2, x & 0xFFFF)
+    S.put16(mem, rec + 4, y & 0xFFFF)
+    S.put16(mem, rec + 6, z & 0xFFFF)
+    S.put16(mem, rec + 8, (x + 6) & 0xFFFF)
+    S.put16(mem, rec + 10, (y + 6) & 0xFFFF)
+    S.put16(mem, rec + 12, (z + 6) & 0xFFFF)
+
+
+def spawnrec15a12(mem, e, a, b):
+    """Run $18E6C."""
+    box = e["scratch"]
+    mem[box] = a & 0xFF
+    mem[box + 1] = b & 0xFF
+    hitbox15a12(mem, e, box)
+    q = e["q"]
+    while (
+        q < e["qend"]
+        and S.s8(mem, q) != -1
+        and boxover15a12(mem, S.u32(mem, e["btab"] + S.s8(mem, q) * 4), box + 2) == 0
+    ):
+        q += 1
+    if q >= e["qend"]:
+        return
+    s = e["spawn"]
+    n = 0
+    while s < e["send"] and mem[s] != 0:
+        s += 0x0E
+        n += 1
+    if s >= e["send"]:
+        return
+    mem[s] = a & 0xFF
+    mem[s + 1] = b & 0xFF
+    if S.s8(mem, q) != -1:
+        p = q
+        while p < e["qend"] and S.s8(mem, p) != -1:
+            p += 1
+        p -= 1
+        while True:
+            if p < e["qend"] - 1:
+                mem[p + 1] = mem[p]
+            if p == q:
+                break
+            p -= 1
+    mem[q] = n & 0xFF
+
+
+def killclear15a12(mem, e, s):
+    """Run the $15BD0 clear arm."""
+    mem[s + 0x18] = 0
+    unqueue18f46(mem, e["q"], e["t1"], 2, S.s8(mem, s + 0x19))
+
+
+def marbplace_env(c1, c2):
+    rsp = {
+        "disp": P_DISP,
+        "g690": P_DISP + 0x10,
+        "g692": P_DISP + 0x12,
+        "g694": P_DISP + 0x14,
+        "g696": P_DISP + 0x16,
+        "g698": P_DISP + 0x18,
+        "h97e": P_H97E,
+        "g6a2": P_DISP + 0x22,
+        "g6a4": P_DISP + 0x24,
+        "g6a6": P_DISP + 0x26,
+        "m69e": P_M69E,
+        "c38": P_C38,
+        "c42": P_C42,
+        "c36": P_C36,
+        "c2c": P_C2C,
+        "pib": P_PIB,
+        "e1c28": P_OUT,
+        "stp0": P_STP,
+        "stp1": P_STP,
+        "extb": P_OUT,
+    }
+    spawn = {
+        "scratch": P_SPX,
+        "m8": P_M8,
+        "q": P_SQ,
+        "qend": P_SQ + 3,
+        "spawn": P_SSP,
+        "send": P_SSP + 2 * 0x0E,
+        "btab": P_BT,
+    }
+    return {
+        "lvl_tab": P_LVL,
+        "lvl_idx": P_LIDX,
+        "free_tab": V_TAB,
+        "marb_base": V_BASE,
+        "hi": P_DISP + 0x16,
+        "lo": P_DISP + 0x18,
+        "c1": c1,
+        "c2": c2,
+        "rsp": rsp,
+        "spawn": spawn,
+        "kill": {"q": P_KQ, "t1": P_KT1},
+    }
+
+
+def marbsweep15a12(mem, e, c1, c2):
+    """Run the $15A12 stale-record sweep."""
+    for k in range(V_N):
+        s = e["marb_base"] + k * V_STRIDE
+        if mem[s + 0x18] != 0:
+            w76 = S.s16(mem, s + 0x76)
+            w78 = S.s16(mem, s + 0x78)
+            if (c1 == w76 and c2 < w76) or (c1 == w78 and w78 < c2):
+                killclear15a12(mem, e["kill"], s)
+
+
+def marbplace15a12(mem, e):
+    """Run $15A12."""
+    idx = S.u16(mem, e["lvl_idx"])
+    el = S.u32(mem, e["lvl_tab"] + idx * 4)
+    c1 = s8v(e["c1"])
+    c2 = s8v(e["c2"])
+    while S.s8(mem, el) != -1:
+        rec = marbfree1599a(mem, e["free_tab"])
+        if rec == VMISS:
+            break
+        if marbmatch159d8(mem, {"rec": el, "base": e["marb_base"]}) == 0:
+            b0 = S.s8(mem, el)
+            b1 = S.s8(mem, el + 1)
+            if c2 in (b0, b1) and (c1 < b0 or b1 < c1):
+                ptr = S.u32(mem, el + 2)
+                S.put32(mem, rec + 0x6E, ptr)
+                S.put32(mem, rec + 0x72, ptr)
+                mem[rec + 0x1B] = mem[el + 6]
+                S.put16(mem, rec + 0x76, b0 & 0xFFFF)
+                S.put16(mem, rec + 0x78, b1 & 0xFFFF)
+                if S.u32(mem, rec + 0x72) == ROMPTR:
+                    S.put16(mem, rec + 0x78, (S.u16(mem, rec + 0x78) - 0x10) & 0xFFFF)
+                px = S.s8(mem, ptr)
+                py = S.s8(mem, ptr + 1)
+                S.put32(mem, rec + 0x0C, (px * 0x80000 + 0x40000) & 0xFFFFFFFF)
+                S.put32(mem, rec + 0x10, (py * 0x80000 + 0x40000) & 0xFFFFFFFF)
+                S.put16(mem, e["hi"], 0xFFFF)
+                S.put16(mem, e["lo"], 0xFFFF)
+                P.bab2(mem, rec, e["rsp"])
+                g = P.ground(mem, 0, e["rsp"])
+                S.put32(mem, rec + 0x14, g & 0xFFFFFFFF)
+                S.put16(mem, rec + 0x6C, 0xFFFF)
+                S.put32(mem, rec + 0x04, 0)
+                S.put32(mem, rec + 0x00, 0)
+                mem[rec + 0x18] = 1
+                mem[rec + 0x36] = 0
+                mem[rec + 0x1A] = 0x20
+                S.put32(mem, rec + 0x22, 0)
+                S.put32(mem, rec + 0x1E, 0)
+                mem[rec + 0x67] = 0
+                mem[rec + 0x56] = 0
+                mem[rec + 0x58] = 0
+                for j in range(5):
+                    S.put16(mem, rec + 0x38 + j * 6, 0)
+                P.scroll(mem, rec, 0, e["rsp"])
+                spawnrec15a12(mem, e["spawn"], P_SPAWN_A, S.s8(mem, rec + 0x19))
+        el += 8
+    marbsweep15a12(mem, e, c1, c2)
 
 
 def plantrec12d46(mem, e):
@@ -1804,6 +2070,324 @@ def v_marbmatch():
     v_m3()
 
 
+def put_place_entry(mem, e, *spec):
+    b0, b1, ptr, b6 = spec
+    mem[e] = b0 & 0xFF
+    mem[e + 1] = b1 & 0xFF
+    S.put32(mem, e + 2, ptr)
+    mem[e + 6] = b6 & 0xFF
+    mem[e + 8] = 0xFF
+
+
+def stage_place_common(mem):
+    S.put32(mem, P_LVL, P_LV0)
+    S.put32(mem, P_LVL + 4, P_LV1)
+    S.put32(mem, P_PIB, P_PI)
+    S.put32(mem, P_M8, P_M8R)
+    S.put32(mem, P_M8 + 4, P_M8R)
+    S.put16(mem, P_M8R + 0x0C, 0x20)
+    S.put16(mem, P_M8R + 0x10, 0x30)
+    S.put16(mem, P_M8R + 0x14, 0x40)
+
+
+def v_p0():
+    # P0: straddling entry plants the free slot and inserts.
+    mem = fresh()
+    e = marbplace_env(P_C1, P_C2)
+    stage_place_common(mem)
+    S.put16(mem, P_LIDX, 0)
+    put_place_entry(mem, P_LV0, P_B0, P_B1, P_PTR, P_B6)
+    mem[P_PTR] = P_PX
+    mem[P_PTR + 1] = P_PY
+    stage_marb(mem, (0, 0))
+    mem[V_BASE + 0x19] = P_IDX0
+    mem[V_BASE + V_STRIDE + 0x19] = P_IDX1
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0xFF
+    marbplace15a12(mem, e)
+    s = V_BASE + V_STRIDE
+    assert S.u32(mem, s + 0x6E) == P_PTR
+    assert S.u32(mem, s + 0x72) == P_PTR
+    assert mem[s + 0x1B] == P_B6
+    assert S.u16(mem, s + 0x76) == P_B0
+    assert S.u16(mem, s + 0x78) == P_B1
+    assert S.u32(mem, s + 0x0C) == P_X0
+    assert S.u32(mem, s + 0x10) == P_Y0
+    assert mem[s + 0x18] == 1
+    assert mem[s + 0x1A] == P_MODE
+    assert S.u16(mem, s + 0x6C) == P_TIMER
+    assert mem[s + 0x36] == 0
+    assert S.u32(mem, s + 0x22) == 0
+    assert S.u32(mem, s + 0x26) == 0
+    assert S.u32(mem, s + 0x1E) == P_PACK
+    assert S.u16(mem, P_DISP + 0x16) == P_TILEX
+    assert S.u16(mem, P_DISP + 0x18) == P_TILEY
+    assert mem[V_BASE + 0x18] == 0
+    assert mem[P_SSP] == P_SPAWN_A
+    assert mem[P_SSP + 1] == P_IDX1
+    assert mem[P_SQ] == 0
+    assert S.u16(mem, P_SPX + 2) == P_BOXX
+    assert S.u16(mem, P_SPX + 4) == P_BOXY
+    assert S.u16(mem, P_SPX + 6) == P_BOXZ
+    print("    /* P0: plant and insert */")
+    ck("p0 hold", "get32(mem, V_BASE + V_STRIDE + 0x6Eu) == P_PTR")
+    ck("p0 class", "get16(mem, V_BASE + V_STRIDE + 0x76u) == 0x10")
+    ck("p0 pos", "get32(mem, V_BASE + V_STRIDE + 0x0Cu) == 0x240000ul")
+    ck("p0 live", "mem[V_BASE + V_STRIDE + 0x18u] == 1")
+    ck("p0 mode", "mem[V_BASE + V_STRIDE + 0x1Au] == 0x20")
+    ck("p0 timer", "get16(mem, V_BASE + V_STRIDE + 0x6Cu) == 0xFFFF")
+    ck("p0 pack", "get32(mem, V_BASE + V_STRIDE + 0x1Eu) == 0x90002Cul")
+    ck("p0 box", "get16(mem, P_SPX + 2u) == 0x1D")
+    ck("p0 spawn", "mem[P_SSP] == 2")
+    ck("p0 queue", "mem[P_SQ] == 0")
+    ck("p0 kept", "mem[V_BASE + 0x18] == 0")
+    ck("p0 tiles", "get16(mem, P_DISP + 0x16u) == 4")
+
+
+def v_p1():
+    # P1: empty list plants nothing.
+    mem = fresh()
+    e = marbplace_env(P_C1, P_C2)
+    stage_place_common(mem)
+    S.put16(mem, P_LIDX, 0)
+    mem[P_LV0] = 0xFF
+    stage_marb(mem, (0, 0))
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0xFF
+    marbplace15a12(mem, e)
+    assert mem[V_BASE + 0x18] == 0
+    assert mem[V_BASE + V_STRIDE + 0x18] == 0
+    assert mem[P_SSP] == 0
+    assert mem[P_SQ] == NQTERM
+    print("    /* P1: empty list, nothing planted */")
+    ck("p1 dead0", "mem[V_BASE + 0x18] == 0")
+    ck("p1 dead1", "mem[V_BASE + V_STRIDE + 0x18u] == 0")
+    ck("p1 spawn", "mem[P_SSP] == 0")
+    ck("p1 queue", "mem[P_SQ] == 0xFF")
+
+
+def v_p2():
+    # P2: full table breaks to a sweep kill.
+    mem = fresh()
+    e = marbplace_env(P_C1, P_C2)
+    stage_place_common(mem)
+    S.put16(mem, P_LIDX, 0)
+    put_place_entry(mem, P_LV0, P_B0, P_B1, P_PTR, P_B6)
+    stage_marb(mem, (1, 1))
+    S.put16(mem, V_BASE + 0x76, P_C1)
+    mem[V_BASE + 0x19] = 5
+    S.put16(mem, V_BASE + V_STRIDE + 0x76, 0x77)
+    mem[V_BASE + V_STRIDE + 0x19] = 6
+    mem[P_KQ] = 0
+    mem[P_KQ + 1] = 0xFF
+    S.put32(mem, P_KT1, P_KE)
+    mem[P_KE] = 2
+    mem[P_KE + 1] = 5
+    marbplace15a12(mem, e)
+    assert mem[V_BASE + 0x18] == 0
+    assert mem[P_KE] == 0
+    assert mem[P_KQ] == NQTERM
+    assert mem[V_BASE + V_STRIDE + 0x18] == 1
+    assert mem[P_SSP] == 0
+    print("    /* P2: full table, sweep kills */")
+    ck("p2 cleared", "mem[V_BASE + 0x18] == 0")
+    ck("p2 entry", "mem[P_KE] == 0")
+    ck("p2 queue", "mem[P_KQ] == 0xFF")
+    ck("p2 kept", "mem[V_BASE + V_STRIDE + 0x18u] == 1")
+    ck("p2 noplant", "mem[P_SSP] == 0")
+
+
+def v_p3():
+    # P3: held pointer skips planting.
+    mem = fresh()
+    e = marbplace_env(P_C1, P_C2)
+    stage_place_common(mem)
+    S.put16(mem, P_LIDX, 0)
+    put_place_entry(mem, P_LV0, P_B0, P_B1, P_PTR, P_B6)
+    stage_marb(mem, (1, 0))
+    S.put32(mem, V_BASE + 0x72, P_PTR)
+    S.put16(mem, V_BASE + 0x76, 0x77)
+    S.put16(mem, V_BASE + V_STRIDE + 0x76, 0x77)
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0xFF
+    marbplace15a12(mem, e)
+    assert mem[V_BASE + 0x18] == 1
+    assert mem[V_BASE + V_STRIDE + 0x18] == 0
+    assert mem[P_SSP] == 0
+    print("    /* P3: held pointer, no plant */")
+    ck("p3 kept", "mem[V_BASE + 0x18] == 1")
+    ck("p3 free", "mem[V_BASE + V_STRIDE + 0x18u] == 0")
+    ck("p3 noplant", "mem[P_SSP] == 0")
+
+
+def v_p4():
+    # P4: missing classes plant nothing.
+    mem = fresh()
+    e = marbplace_env(0x7F, 0x7E)
+    stage_place_common(mem)
+    S.put16(mem, P_LIDX, 0)
+    put_place_entry(mem, P_LV0, P_B0, P_B1, P_PTR, P_B6)
+    stage_marb(mem, (0, 0))
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0xFF
+    marbplace15a12(mem, e)
+    assert mem[V_BASE + 0x18] == 0
+    assert mem[V_BASE + V_STRIDE + 0x18] == 0
+    assert mem[P_SSP] == 0
+    print("    /* P4: class miss, no plant */")
+    ck("p4 dead0", "mem[V_BASE + 0x18] == 0")
+    ck("p4 dead1", "mem[V_BASE + V_STRIDE + 0x18u] == 0")
+    ck("p4 noplant", "mem[P_SSP] == 0")
+
+
+def v_p5():
+    # P5: held entry skipped, later entry plants.
+    mem = fresh()
+    e = marbplace_env(P_C1, P_C2)
+    stage_place_common(mem)
+    S.put16(mem, P_LIDX, 0)
+    put_place_entry(mem, P_LV0, 0x30, 0x31, P_PTR, P_B6)
+    put_place_entry(mem, P_LV0 + 8, P_B0, P_B1, P_PTR2, P_B6)
+    mem[P_PTR2] = 0x06
+    mem[P_PTR2 + 1] = 0x07
+    stage_marb(mem, (1, 0))
+    S.put32(mem, V_BASE + 0x72, P_PTR)
+    S.put16(mem, V_BASE + 0x76, 0x77)
+    S.put16(mem, V_BASE + V_STRIDE + 0x76, 0x77)
+    mem[V_BASE + V_STRIDE + 0x19] = P_IDX1
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0xFF
+    marbplace15a12(mem, e)
+    s = V_BASE + V_STRIDE
+    assert S.u32(mem, s + 0x6E) == P_PTR2
+    assert S.u32(mem, s + 0x72) == P_PTR2
+    assert S.u16(mem, s + 0x76) == P_B0
+    assert S.u16(mem, s + 0x78) == P_B1
+    assert S.u32(mem, s + 0x0C) == P_X1
+    assert S.u32(mem, s + 0x10) == P_Y1
+    assert mem[s + 0x18] == 1
+    assert mem[V_BASE + 0x18] == 1
+    assert S.u32(mem, V_BASE + 0x6E) == 0
+    print("    /* P5: held entry skipped, later plants */")
+    ck("p5 hold", "get32(mem, V_BASE + V_STRIDE + 0x6Eu) == P_PTR2")
+    ck("p5 pos", "get32(mem, V_BASE + V_STRIDE + 0x0Cu) == 0x340000ul")
+    ck("p5 bound", "get16(mem, V_BASE + V_STRIDE + 0x78u) == 0x15")
+    ck("p5 live", "mem[V_BASE + V_STRIDE + 0x18u] == 1")
+    ck("p5 kept", "mem[V_BASE + 0x18] == 1")
+    ck("p5 noplant", "get32(mem, V_BASE + 0x6Eu) == 0")
+
+
+def v_p6():
+    # P6: full spawn table skips the insert.
+    mem = fresh()
+    e = marbplace_env(P_C1, P_C2)
+    e["spawn"]["send"] = P_SSP
+    stage_place_common(mem)
+    S.put16(mem, P_LIDX, 0)
+    put_place_entry(mem, P_LV0, P_B0, P_B1, P_PTR, P_B6)
+    mem[P_PTR] = P_PX
+    mem[P_PTR + 1] = P_PY
+    stage_marb(mem, (0, 0))
+    mem[V_BASE + 0x19] = P_IDX0
+    mem[V_BASE + V_STRIDE + 0x19] = P_IDX1
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0xFF
+    marbplace15a12(mem, e)
+    s = V_BASE + V_STRIDE
+    assert mem[s + 0x18] == 1
+    assert mem[P_SSP] == 0
+    assert mem[P_SQ] == NQTERM
+    print("    /* P6: spawn full, plant stands */")
+    ck("p6 live", "mem[V_BASE + V_STRIDE + 0x18u] == 1")
+    ck("p6 spawn", "mem[P_SSP] == 0")
+    ck("p6 queue", "mem[P_SQ] == 0xFF")
+
+
+def stage_place_overlap(mem):
+    S.put32(mem, P_BT, P_BX)
+    S.put32(mem, P_BT + 4, P_BX)
+    S.put16(mem, P_BX, 0x1D)
+    S.put16(mem, P_BX + 2, 0x2D)
+    S.put16(mem, P_BX + 4, 0x41)
+    S.put16(mem, P_BX + 6, 0x23)
+    S.put16(mem, P_BX + 8, 0x33)
+    S.put16(mem, P_BX + 10, 0x47)
+
+
+def v_p7():
+    # P7: overlapping entry advances, insert lands past it.
+    mem = fresh()
+    e = marbplace_env(P_C1, P_C2)
+    stage_place_common(mem)
+    S.put16(mem, P_LIDX, 0)
+    put_place_entry(mem, P_LV0, P_B0, P_B1, P_PTR, P_B6)
+    mem[P_PTR] = P_PX
+    mem[P_PTR + 1] = P_PY
+    stage_marb(mem, (0, 0))
+    mem[V_BASE + 0x19] = P_IDX0
+    mem[V_BASE + V_STRIDE + 0x19] = P_IDX1
+    mem[P_SQ] = 0
+    mem[P_SQ + 1] = 0xFF
+    stage_place_overlap(mem)
+    mem[P_SSP] = 9
+    mem[P_KQ] = 0xFF
+    marbplace15a12(mem, e)
+    assert mem[P_SQ] == 1
+    assert mem[P_SQ + 1] == 0
+    assert mem[P_SSP] == P_OCC
+    assert mem[P_SSP + 0x0E] == P_SPAWN_A
+    assert mem[P_SSP + 0x0E + 1] == P_IDX1
+    assert mem[V_BASE + V_STRIDE + 0x18] == 1
+    print("    /* P7: overlap stops, insert shifts */")
+    ck("p7 slot", "mem[P_SQ] == 1")
+    ck("p7 kept", "mem[P_SQ + 1u] == 0")
+    ck("p7 held", "mem[P_SSP] == 9")
+    ck("p7 spawn", "mem[P_SSP + 0x0Eu] == 2")
+    ck("p7 live", "mem[V_BASE + V_STRIDE + 0x18u] == 1")
+
+
+def v_p8():
+    # P8: no overlap anywhere skips the insert.
+    mem = fresh()
+    e = marbplace_env(P_C1, P_C2)
+    e["spawn"]["qend"] = P_SQ + 2
+    stage_place_common(mem)
+    S.put16(mem, P_LIDX, 0)
+    put_place_entry(mem, P_LV0, P_B0, P_B1, P_PTR, P_B6)
+    mem[P_PTR] = P_PX
+    mem[P_PTR + 1] = P_PY
+    stage_marb(mem, (0, 0))
+    mem[V_BASE + 0x19] = P_IDX0
+    mem[V_BASE + V_STRIDE + 0x19] = P_IDX1
+    mem[P_SQ] = 0
+    mem[P_SQ + 1] = 1
+    S.put32(mem, P_BT, P_M8R)
+    S.put32(mem, P_BT + 4, P_M8R)
+    mem[P_KQ] = 0xFF
+    marbplace15a12(mem, e)
+    assert mem[P_SQ] == 0
+    assert mem[P_SQ + 1] == 1
+    assert mem[P_SSP] == 0
+    assert mem[V_BASE + V_STRIDE + 0x18] == 1
+    print("    /* P8: no overlap, no insert */")
+    ck("p8 q0", "mem[P_SQ] == 0")
+    ck("p8 q1", "mem[P_SQ + 1u] == 1")
+    ck("p8 spawn", "mem[P_SSP] == 0")
+    ck("p8 live", "mem[V_BASE + V_STRIDE + 0x18u] == 1")
+
+
+def v_marbplace():
+    v_p0()
+    v_p1()
+    v_p2()
+    v_p3()
+    v_p4()
+    v_p5()
+    v_p6()
+    v_p7()
+    v_p8()
+
+
 def v_marbfree():
     # V0: both clear, the later entry wins.
     mem = fresh()
@@ -1842,6 +2426,7 @@ def run_vectors():
     v_freescan()
     v_marbfree()
     v_marbmatch()
+    v_marbplace()
     v_plantrec()
     v_helper()
     v_tabcopy()

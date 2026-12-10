@@ -773,6 +773,30 @@ struct sis_spawn {
 void sis_spawnrec(uint8_t *mem, int a, int b,
                   const struct sis_spawn *t);
 
+/* Marble placer (FUN_00015a12): walk the level pointer
+ * table at the level index; for each entry straddling the
+ * class pair with no live holder, plant the free marble
+ * slot (position, mode, publish, ground, scroll, spawn),
+ * then kill-sweep the stale marble records. The publish
+ * cells hi/lo alias rsp g696/g698: stage them at the same
+ * addresses. All addresses are mem offsets. */
+struct sis_marbplace {
+    uint8_t *mem;
+    uint32_t lvl_tab;
+    uint32_t lvl_idx;
+    uint32_t free_tab;
+    uint32_t marb_base;
+    uint32_t hi_addr;
+    uint32_t lo_addr;
+    int c1;
+    int c2;
+    const struct sis_respawn *rsp;
+    const struct sis_spawn *spawn;
+    const struct sis_kill *kill;
+};
+
+void sis_marbplace(struct sis_marbplace *t);
+
 /* Tilt: add slope velocity from the support flags through
  * the order table at t0, keyed by the 0x69F/0x6A1 sub-tiles
  * (FUN_0001706c). The display block carries the flags,

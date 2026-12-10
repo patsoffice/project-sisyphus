@@ -230,6 +230,100 @@ int32_t sis_marbfree(const struct sis_marbfree *t)
     return found;
 }
 
+/* Marble placer: level-table straddle planting plus the
+ * stale-record kill sweep. A spent free-slot scan ends
+ * planting early; the BNE trip totals stay exact on both
+ * the free scan and the sweep. Lands in .text.setup with
+ * the other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_marbplace(struct sis_marbplace *t)
+{
+    uint8_t *mem = t->mem;
+    uint16_t idx = setup_u16(mem, t->lvl_idx);
+    uint32_t e = setup_u32(mem, t->lvl_tab + (uint32_t)idx * 4u);
+    int8_t c1 = (int8_t)t->c1;
+    int8_t c2 = (int8_t)t->c2;
+    struct sis_marbfree find;
+    struct sis_marbmatch held;
+    unsigned int k;
+
+    find.mem = mem;
+    find.tab_addr = t->free_tab;
+    held.mem = mem;
+    held.base_addr = t->marb_base;
+    while ((int8_t)mem[e] != -1) {
+        int32_t rec = sis_marbfree(&find);
+
+        if (rec == -1)
+            break;
+        held.rec_addr = e;
+        if (sis_marbmatch(&held) == 0) {
+            int8_t b0 = (int8_t)mem[e];
+            int8_t b1 = (int8_t)mem[e + 1u];
+
+            if ((c2 == b0 || c2 == b1) && (c1 < b0 || b1 < c1)) {
+                uint32_t s = (uint32_t)rec;
+                uint32_t ptr = setup_u32(mem, e + 2u);
+                int8_t px = (int8_t)mem[ptr];
+                int8_t py = (int8_t)mem[ptr + 1u];
+                int32_t g;
+                unsigned int j;
+
+                setup_put32(mem, s + 0x6Eu, ptr);
+                setup_put32(mem, s + 0x72u, ptr);
+                mem[s + 0x1Bu] = mem[e + 6u];
+                setup_put16(mem, s + 0x76u, (uint16_t)(int16_t)b0);
+                setup_put16(mem, s + 0x78u, (uint16_t)(int16_t)b1);
+                if (setup_u32(mem, s + 0x72u) == 0x2276Eu) {
+                    int16_t w78 = (int16_t)((int)setup_u16(mem, s + 0x78u) -
+                                            0x10);
+
+                    setup_put16(mem, s + 0x78u, (uint16_t)w78);
+                }
+                setup_put32(mem, s + 0x0Cu,
+                            (uint32_t)((int32_t)px * 0x80000 + 0x40000));
+                setup_put32(mem, s + 0x10u,
+                            (uint32_t)((int32_t)py * 0x80000 + 0x40000));
+                setup_put16(mem, t->hi_addr, 0xFFFFu);
+                setup_put16(mem, t->lo_addr, 0xFFFFu);
+                sis_rbab2(mem, s, t->rsp);
+                g = sis_rground(mem, 0, t->rsp);
+                setup_put32(mem, s + 0x14u, (uint32_t)g);
+                setup_put16(mem, s + 0x6Cu, 0xFFFFu);
+                setup_put32(mem, s + 0x04u, 0);
+                setup_put32(mem, s + 0x00u, 0);
+                mem[s + 0x18u] = 1;
+                mem[s + 0x36u] = 0;
+                mem[s + 0x1Au] = 0x20;
+                setup_put32(mem, s + 0x22u, 0);
+                setup_put32(mem, s + 0x1Eu, 0);
+                mem[s + 0x67u] = 0;
+                mem[s + 0x56u] = 0;
+                mem[s + 0x58u] = 0;
+                for (j = 0; j < 5u; j++)
+                    setup_put16(mem, s + 0x38u + j * 6u, 0);
+                sis_rscroll(mem, s, 0, t->rsp);
+                sis_spawnrec(mem, 2, (int)(int8_t)mem[s + 0x19u],
+                             t->spawn);
+            }
+        }
+        e += 8u;
+    }
+    for (k = 0; k < 2u; k++) {
+        uint32_t s = t->marb_base + k * 0x7Cu;
+
+        if (mem[s + 0x18u] != 0) {
+            int16_t w76 = (int16_t)setup_u16(mem, s + 0x76u);
+            int16_t w78 = (int16_t)setup_u16(mem, s + 0x78u);
+            int16_t q1 = (int16_t)c1;
+            int16_t q2 = (int16_t)c2;
+
+            if ((q1 == w76 && q2 < w76) || (q1 == w78 && w78 < q2))
+                sis_killslot(mem + s, mem, t->kill);
+        }
+    }
+}
+
 /* Marble holder check: 2 stride-$7C records, a live
  * record holding the caller long reports 1, else 0. The
  * BNE counter makes 2 the exact trip total, with an early

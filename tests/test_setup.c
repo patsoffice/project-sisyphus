@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "dchain.h"
+#include "respawn.h"
 #include "slots.h"
 
 #define SLOT_BASE 0x100u
@@ -94,7 +95,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x3800];
+static uint8_t mem_image[0x3900];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -315,6 +316,140 @@ static int32_t run_mmatch(void)
     t.rec_addr = M_REC;
     t.base_addr = V_BASE;
     return sis_marbmatch(&t);
+}
+
+/* $15A12 fixture map, mirroring tests/models/setup_model.py:
+ * level table plus entry lists, the pointer records, the
+ * publish/ground/scroll cells, the rcaba zero-fill tables,
+ * the spawn insert tables, and the kill queue pair. The
+ * marble pair above ends at 0x3724, so the block starts
+ * at 0x3728; the tail past 0x3800 grows the image to
+ * 0x3900. */
+#define P_LVL 0x3728u
+#define P_LV0 0x3730u
+#define P_LIDX 0x3758u
+#define P_PTR 0x375Au
+#define P_PTR2 0x375Eu
+#define P_DISP 0x3762u
+#define P_C38 0x378Au
+#define P_C42 0x378Cu
+#define P_C36 0x378Eu
+#define P_C2C 0x3790u
+#define P_M69E 0x3792u
+#define P_H97E 0x3796u
+#define P_PIB 0x3798u
+#define P_PI 0x379Cu
+#define P_STP 0x37B6u
+#define P_OUT 0x37CEu
+#define P_SPX 0x37EEu
+#define P_M8 0x37FCu
+#define P_M8R 0x3800u
+#define P_SQ 0x381Au
+#define P_SSP 0x381Eu
+#define P_BT 0x383Au
+#define P_BX 0x3846u
+#define P_KQ 0x3852u
+#define P_KT1 0x3855u
+#define P_KE 0x385Du
+
+static struct sis_respawn rsp;
+static struct sis_spawn spawn;
+static struct sis_hitbox hbox;
+static struct sis_kill kill;
+
+static void base_place(void)
+{
+    base_mem(1);
+    memset(&rsp, 0, sizeof rsp);
+    memset(&spawn, 0, sizeof spawn);
+    memset(&hbox, 0, sizeof hbox);
+    memset(&kill, 0, sizeof kill);
+    rsp.disp = P_DISP;
+    rsp.g690 = P_DISP + 0x10u;
+    rsp.g692 = P_DISP + 0x12u;
+    rsp.g694 = P_DISP + 0x14u;
+    rsp.g696 = P_DISP + 0x16u;
+    rsp.g698 = P_DISP + 0x18u;
+    rsp.h97e = P_H97E;
+    rsp.g6a2 = P_DISP + 0x22u;
+    rsp.g6a4 = P_DISP + 0x24u;
+    rsp.g6a6 = P_DISP + 0x26u;
+    rsp.m69e = P_M69E;
+    rsp.c38 = P_C38;
+    rsp.c42 = P_C42;
+    rsp.c36 = P_C36;
+    rsp.c2c = P_C2C;
+    rsp.pib = P_PIB;
+    rsp.outb = P_OUT;
+    rsp.stp0 = P_STP;
+    rsp.stp1 = P_STP;
+    rsp.extb = P_OUT;
+    hbox.m8 = P_M8;
+    spawn.scratch = P_SPX;
+    spawn.box = hbox;
+    spawn.q = P_SQ;
+    spawn.qend = P_SQ + 3u;
+    spawn.spawn = P_SSP;
+    spawn.send = P_SSP + 2u * 0x0Eu;
+    spawn.btab = P_BT;
+    kill.q = P_KQ;
+    kill.t1 = P_KT1;
+    kill.clear = 1;
+    kill.grant = 0;
+    put32(mem_image, P_LVL, P_LV0);
+    put32(mem_image, P_LVL + 4u, P_LV0);
+    put32(mem_image, P_PIB, P_PI);
+    put32(mem_image, P_M8, P_M8R);
+    put32(mem_image, P_M8 + 4u, P_M8R);
+    put16(mem_image, P_M8R + 0x0Cu, 0x20);
+    put16(mem_image, P_M8R + 0x10u, 0x30);
+    put16(mem_image, P_M8R + 0x14u, 0x40);
+}
+
+static void put_place(uint32_t e, unsigned int b0, unsigned int b1,
+                      uint32_t ptr, unsigned int b6)
+{
+    mem_image[e] = (uint8_t)b0;
+    mem_image[e + 1u] = (uint8_t)b1;
+    put32(mem_image, e + 2u, ptr);
+    mem_image[e + 6u] = (uint8_t)b6;
+    mem_image[e + 8u] = 0xFF;
+}
+
+static void base_overlap(void)
+{
+    put32(mem_image, P_BT, P_BX);
+    put32(mem_image, P_BT + 4u, P_BX);
+    put16(mem_image, P_BX, 0x1D);
+    put16(mem_image, P_BX + 2u, 0x2D);
+    put16(mem_image, P_BX + 4u, 0x41);
+    put16(mem_image, P_BX + 6u, 0x23);
+    put16(mem_image, P_BX + 8u, 0x33);
+    put16(mem_image, P_BX + 10u, 0x47);
+}
+
+static void run_place(int c1, int c2, int full)
+{
+    struct sis_marbplace t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.lvl_tab = P_LVL;
+    t.lvl_idx = P_LIDX;
+    t.free_tab = V_TAB;
+    t.marb_base = V_BASE;
+    t.hi_addr = P_DISP + 0x16u;
+    t.lo_addr = P_DISP + 0x18u;
+    t.c1 = c1;
+    t.c2 = c2;
+    t.rsp = &rsp;
+    t.spawn = &spawn;
+    t.kill = &kill;
+    if (full)
+        spawn.send = P_SSP;
+    else
+        spawn.send = P_SSP + 2u * 0x0Eu;
+    sis_marbplace(&t);
 }
 
 /* $26B10 fixture map, mirroring tests/models/setup_model.py:
@@ -1104,6 +1239,172 @@ int main(void)
     base_mmatch(M_WANT);
     put32(mem_image, V_BASE + 0x72u, M_WANT);
     check((run_mmatch() == 0), "m3 dead");
+
+    /* P0: plant and insert */
+    base_place();
+    put16(mem_image, P_LIDX, 0);
+    put_place(P_LV0, 0x10, 0x15, P_PTR, 0x07);
+    mem_image[P_PTR] = 0x04;
+    mem_image[P_PTR + 1u] = 0x05;
+    base_marb(0, 0);
+    mem_image[V_BASE + 0x19u] = 0;
+    mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
+    mem_image[P_SQ] = 0xFF;
+    mem_image[P_KQ] = 0xFF;
+    run_place(0x16, 0x10, 0);
+    check((get32(mem_image, V_BASE + V_STRIDE + 0x6Eu) == P_PTR), "p0 hold");
+    check((get16(mem_image, V_BASE + V_STRIDE + 0x76u) == 0x10), "p0 class");
+    check((get32(mem_image, V_BASE + V_STRIDE + 0x0Cu) == 0x240000ul), "p0 pos");
+    check((mem_image[V_BASE + V_STRIDE + 0x18u] == 1), "p0 live");
+    check((mem_image[V_BASE + V_STRIDE + 0x1Au] == 0x20), "p0 mode");
+    check((get16(mem_image, V_BASE + V_STRIDE + 0x6Cu) == 0xFFFF), "p0 timer");
+    check((get32(mem_image, V_BASE + V_STRIDE + 0x1Eu) == 0x90002Cul), "p0 pack");
+    check((get16(mem_image, P_SPX + 2u) == 0x1D), "p0 box");
+    check((mem_image[P_SSP] == 2), "p0 spawn");
+    check((mem_image[P_SQ] == 0), "p0 queue");
+    check((mem_image[V_BASE + 0x18] == 0), "p0 kept");
+    check((get16(mem_image, P_DISP + 0x16u) == 4), "p0 tiles");
+
+    /* P1: empty list, nothing planted */
+    base_place();
+    put16(mem_image, P_LIDX, 0);
+    mem_image[P_LV0] = 0xFF;
+    base_marb(0, 0);
+    mem_image[P_SQ] = 0xFF;
+    mem_image[P_KQ] = 0xFF;
+    run_place(0x16, 0x10, 0);
+    check((mem_image[V_BASE + 0x18] == 0), "p1 dead0");
+    check((mem_image[V_BASE + V_STRIDE + 0x18u] == 0), "p1 dead1");
+    check((mem_image[P_SSP] == 0), "p1 spawn");
+    check((mem_image[P_SQ] == 0xFF), "p1 queue");
+
+    /* P2: full table, sweep kills */
+    base_place();
+    put16(mem_image, P_LIDX, 0);
+    put_place(P_LV0, 0x10, 0x15, P_PTR, 0x07);
+    base_marb(1, 1);
+    put16(mem_image, V_BASE + 0x76u, 0x16);
+    mem_image[V_BASE + 0x19u] = 5;
+    put16(mem_image, V_BASE + V_STRIDE + 0x76u, 0x77);
+    mem_image[V_BASE + V_STRIDE + 0x19u] = 6;
+    mem_image[P_KQ] = 0;
+    mem_image[P_KQ + 1u] = 0xFF;
+    put32(mem_image, P_KT1, P_KE);
+    mem_image[P_KE] = 2;
+    mem_image[P_KE + 1u] = 5;
+    run_place(0x16, 0x10, 0);
+    check((mem_image[V_BASE + 0x18] == 0), "p2 cleared");
+    check((mem_image[P_KE] == 0), "p2 entry");
+    check((mem_image[P_KQ] == 0xFF), "p2 queue");
+    check((mem_image[V_BASE + V_STRIDE + 0x18u] == 1), "p2 kept");
+    check((mem_image[P_SSP] == 0), "p2 noplant");
+
+    /* P3: held pointer, no plant */
+    base_place();
+    put16(mem_image, P_LIDX, 0);
+    put_place(P_LV0, 0x10, 0x15, P_PTR, 0x07);
+    base_marb(1, 0);
+    put32(mem_image, V_BASE + 0x72u, P_PTR);
+    put16(mem_image, V_BASE + 0x76u, 0x77);
+    put16(mem_image, V_BASE + V_STRIDE + 0x76u, 0x77);
+    mem_image[P_SQ] = 0xFF;
+    mem_image[P_KQ] = 0xFF;
+    run_place(0x16, 0x10, 0);
+    check((mem_image[V_BASE + 0x18] == 1), "p3 kept");
+    check((mem_image[V_BASE + V_STRIDE + 0x18u] == 0), "p3 free");
+    check((mem_image[P_SSP] == 0), "p3 noplant");
+
+    /* P4: class miss, no plant */
+    base_place();
+    put16(mem_image, P_LIDX, 0);
+    put_place(P_LV0, 0x10, 0x15, P_PTR, 0x07);
+    base_marb(0, 0);
+    mem_image[P_SQ] = 0xFF;
+    mem_image[P_KQ] = 0xFF;
+    run_place(0x7F, 0x7E, 0);
+    check((mem_image[V_BASE + 0x18] == 0), "p4 dead0");
+    check((mem_image[V_BASE + V_STRIDE + 0x18u] == 0), "p4 dead1");
+    check((mem_image[P_SSP] == 0), "p4 noplant");
+
+    /* P5: held entry skipped, later plants */
+    base_place();
+    put16(mem_image, P_LIDX, 0);
+    put_place(P_LV0, 0x30, 0x31, P_PTR, 0x07);
+    put_place(P_LV0 + 8u, 0x10, 0x15, P_PTR2, 0x07);
+    mem_image[P_PTR2] = 0x06;
+    mem_image[P_PTR2 + 1u] = 0x07;
+    base_marb(1, 0);
+    put32(mem_image, V_BASE + 0x72u, P_PTR);
+    put16(mem_image, V_BASE + 0x76u, 0x77);
+    put16(mem_image, V_BASE + V_STRIDE + 0x76u, 0x77);
+    mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
+    mem_image[P_SQ] = 0xFF;
+    mem_image[P_KQ] = 0xFF;
+    run_place(0x16, 0x10, 0);
+    check((get32(mem_image, V_BASE + V_STRIDE + 0x6Eu) == P_PTR2), "p5 hold");
+    check((get32(mem_image, V_BASE + V_STRIDE + 0x0Cu) == 0x340000ul), "p5 pos");
+    check((get16(mem_image, V_BASE + V_STRIDE + 0x78u) == 0x15), "p5 bound");
+    check((mem_image[V_BASE + V_STRIDE + 0x18u] == 1), "p5 live");
+    check((mem_image[V_BASE + 0x18] == 1), "p5 kept");
+    check((get32(mem_image, V_BASE + 0x6Eu) == 0), "p5 noplant");
+
+    /* P6: spawn full, plant stands */
+    base_place();
+    put16(mem_image, P_LIDX, 0);
+    put_place(P_LV0, 0x10, 0x15, P_PTR, 0x07);
+    mem_image[P_PTR] = 0x04;
+    mem_image[P_PTR + 1u] = 0x05;
+    base_marb(0, 0);
+    mem_image[V_BASE + 0x19u] = 0;
+    mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
+    mem_image[P_SQ] = 0xFF;
+    mem_image[P_KQ] = 0xFF;
+    run_place(0x16, 0x10, 1);
+    check((mem_image[V_BASE + V_STRIDE + 0x18u] == 1), "p6 live");
+    check((mem_image[P_SSP] == 0), "p6 spawn");
+    check((mem_image[P_SQ] == 0xFF), "p6 queue");
+
+    /* P7: overlap stops, insert shifts */
+    base_place();
+    put16(mem_image, P_LIDX, 0);
+    put_place(P_LV0, 0x10, 0x15, P_PTR, 0x07);
+    mem_image[P_PTR] = 0x04;
+    mem_image[P_PTR + 1u] = 0x05;
+    base_marb(0, 0);
+    mem_image[V_BASE + 0x19u] = 0;
+    mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
+    mem_image[P_SQ] = 0;
+    mem_image[P_SQ + 1u] = 0xFF;
+    base_overlap();
+    mem_image[P_SSP] = 9;
+    mem_image[P_KQ] = 0xFF;
+    run_place(0x16, 0x10, 0);
+    check((mem_image[P_SQ] == 1), "p7 slot");
+    check((mem_image[P_SQ + 1u] == 0), "p7 kept");
+    check((mem_image[P_SSP] == 9), "p7 held");
+    check((mem_image[P_SSP + 0x0Eu] == 2), "p7 spawn");
+    check((mem_image[V_BASE + V_STRIDE + 0x18u] == 1), "p7 live");
+
+    /* P8: no overlap, no insert */
+    base_place();
+    put16(mem_image, P_LIDX, 0);
+    put_place(P_LV0, 0x10, 0x15, P_PTR, 0x07);
+    mem_image[P_PTR] = 0x04;
+    mem_image[P_PTR + 1u] = 0x05;
+    base_marb(0, 0);
+    mem_image[V_BASE + 0x19u] = 0;
+    mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
+    mem_image[P_SQ] = 0;
+    mem_image[P_SQ + 1u] = 1;
+    put32(mem_image, P_BT, P_M8R);
+    put32(mem_image, P_BT + 4u, P_M8R);
+    spawn.qend = P_SQ + 2u;
+    mem_image[P_KQ] = 0xFF;
+    run_place(0x16, 0x10, 0);
+    check((mem_image[P_SQ] == 0), "p8 q0");
+    check((mem_image[P_SQ + 1u] == 1), "p8 q1");
+    check((mem_image[P_SSP] == 0), "p8 spawn");
+    check((mem_image[V_BASE + V_STRIDE + 0x18u] == 1), "p8 live");
 
     /* H0: state 0 skips the scan; drives still run */
     {
