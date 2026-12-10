@@ -254,6 +254,44 @@ struct sis_199d6 {
  * word plus h97e plus $54 minus the averaged point. */
 void sis_199d6(uint8_t *mem, uint32_t rec, const struct sis_199d6 *t);
 
+/* $17346 context: the seven stride-$42 ghost records,
+ * the level table and level word, the RNG state word,
+ * the four fixed spawn tables, the $1BB08 publish
+ * triple, the $1CC62 ground context, the $1D1EC mover
+ * context (slot set per record), the $1778E pack cells,
+ * the $18E6C spawn tables, and the $18F46 queue plus
+ * order table. The +$19 id byte is staged input: the
+ * ROM reads its stale value into the spawn slot. */
+struct sis_17346 {
+    uint32_t rec;
+    uint32_t lvl_tab;
+    uint32_t lvl_idx;
+    uint32_t randcell;
+    uint32_t t62;
+    uint32_t t66;
+    uint32_t t6a;
+    uint32_t t82;
+    struct sis_1bb08 pub;
+    struct sis_respawn ground;
+    struct sis_ghostmove move;
+    struct sis_1778e pack;
+    struct sis_spawn spawn;
+    uint32_t unq;
+    uint32_t unt1;
+};
+
+/* $17346: ghost transition spawner. For each level-table
+ * entry whose window straddles the class pair with no
+ * live holder, plant through the random arm (one or six
+ * free-slot copies from the fixed tables) or the fixed
+ * arm (one copy of the entry pointer), publishing each
+ * through the ground, mover, packer, and spawn calls;
+ * then sweep the seven records clearing stale holders.
+ * Ports FUN_00017346; lands in .text.setup with the
+ * other setup leaves. */
+void sis_17346(uint8_t *mem, int c1, int c2,
+               const struct sis_17346 *t);
+
 /* $18FFA context: the nine stride-$28 seed records, the
  * RNG state word, the foe context for the collide and
  * facing calls, the $199D6 publish cells, and the $18E6C

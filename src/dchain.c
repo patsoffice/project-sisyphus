@@ -829,3 +829,116 @@ void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t)
                      (int)(int8_t)mem[r + 0x19u], &t->spawn);
     }
 }
+
+/* One planted ghost record: position from the table
+ * long, publish, ground, mover, packer, spawn. Lives in
+ * .text.setup with its caller: the default .text home
+ * would overflow chunk F into chunk G. */
+__attribute__((section(".text.setup")))
+static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
+                       uint32_t ptr, const struct sis_17346 *t)
+{
+    int8_t px = (int8_t)mem[ptr];
+    int8_t py = (int8_t)mem[ptr + 1u];
+    struct sis_ghostmove mv = t->move;
+
+    dchain_put32(mem, rec + 0x2Cu, ptr);
+    dchain_put32(mem, rec + 0x30u, ptr);
+    mem[rec + 0x1Bu] = mem[el + 6u];
+    dchain_put16(mem, rec + 0x34u, (uint16_t)(int8_t)mem[el]);
+    dchain_put16(mem, rec + 0x36u, (uint16_t)(int8_t)mem[el + 1u]);
+    dchain_put32(mem, rec + 0x0Cu, (uint32_t)(int32_t)px << 19);
+    dchain_put32(mem, rec + 0x10u, (uint32_t)(int32_t)py << 19);
+    sis_1bb08(mem, rec, &t->pub);
+    dchain_put32(mem, rec + 0x14u,
+                 (uint32_t)sis_rground(mem, 1, &t->ground));
+    dchain_put32(mem, rec + 0x04u, 0);
+    dchain_put32(mem, rec, 0);
+    mem[rec + 0x18u] = 1;
+    mem[rec + 0x1Au] = 0;
+    dchain_put32(mem, rec + 0x28u, 0);
+    mv.slot = rec;
+    sis_ghostmove(&mv);
+    sis_1778e(mem, rec, &t->pack);
+    sis_spawnrec(mem, 0x0E, (int)(int8_t)mem[rec + 0x19u],
+                 &t->spawn);
+}
+
+/* Ghost transition spawner: level-table walk, random or
+ * fixed planting per entry, then the stale-holder sweep.
+ * A refused free slot abandons planting for the sweep,
+ * exactly like the ROM goto. Lands in .text.setup with
+ * the other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_17346(uint8_t *mem, int c1, int c2,
+               const struct sis_17346 *t)
+{
+    int8_t b1 = (int8_t)c1;
+    int8_t b2 = (int8_t)c2;
+    uint32_t el = dchain_u32(mem, t->lvl_tab +
+                             (uint32_t)dchain_u16(mem, t->lvl_idx) * 4u);
+
+entry:
+    if ((int8_t)mem[el] == -1)
+        goto sweep;
+    {
+        struct sis_ghostheld held = {mem, el, t->rec};
+
+        if (sis_ghostheld(&held) == 0 &&
+            (b2 == (int8_t)mem[el] || b2 == (int8_t)mem[el + 1u]) &&
+            (b1 < (int8_t)mem[el] || (int8_t)mem[el + 1u] < b1)) {
+            if (dchain_u32(mem, el + 2u) == 0) {
+                uint16_t st = dchain_u16(mem, t->randcell);
+                uint16_t r = sis_rand(&st, 2u);
+                uint32_t tab;
+                uint8_t n;
+                uint8_t j;
+
+                dchain_put16(mem, t->randcell, st);
+                if (r == 0)
+                    tab = (int8_t)mem[el + 6u] == 5 ? t->t62 : t->t6a;
+                else
+                    tab = (int8_t)mem[el + 6u] == 5 ? t->t66 : t->t82;
+                n = (int8_t)mem[el + 6u] == 5 ? 1 : 6;
+                for (j = 0; j < n; j++) {
+                    struct sis_ghostfree fr = {mem, t->rec};
+                    int32_t rec = sis_ghostfree(&fr);
+
+                    if (rec < 0)
+                        goto sweep;
+                    plant17346(mem, el, (uint32_t)rec,
+                               dchain_u32(mem, tab + (uint32_t)j * 4u),
+                               t);
+                }
+            } else {
+                struct sis_ghostfree fr = {mem, t->rec};
+                int32_t rec = sis_ghostfree(&fr);
+
+                if (rec < 0)
+                    goto sweep;
+                plant17346(mem, el, (uint32_t)rec,
+                           dchain_u32(mem, el + 2u), t);
+            }
+        }
+    }
+    el += 8u;
+    goto entry;
+sweep:
+    {
+        uint8_t k;
+
+        for (k = 0; k < 7; k++) {
+            uint32_t r = t->rec + (uint32_t)k * 0x42u;
+            int16_t w34 = (int16_t)dchain_u16(mem, r + 0x34u);
+            int16_t w36 = (int16_t)dchain_u16(mem, r + 0x36u);
+
+            if (mem[r + 0x18u] != 0 &&
+                (((int16_t)b1 == w34 && (int16_t)b2 < w34) ||
+                 ((int16_t)b1 == w36 && w36 < (int16_t)b2))) {
+                mem[r + 0x18u] = 0;
+                sis_unqueue(mem, t->unq, t->unt1, 0x0E,
+                            (int)(int8_t)mem[r + 0x19u]);
+            }
+        }
+    }
+}

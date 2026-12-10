@@ -3255,6 +3255,458 @@ def v_1778e():
     v_w2()
 
 
+# $17346 ghost transition spawner. Fixture addresses match
+# tests/test_respawn.c; the terrain cells reuse the h0c
+# ground layout, but the height-table cap word is 0, so
+# every rcaba pass takes the zero arm and the rebuild
+# needs no ROM table values. The ROM tables below are
+# live reads off marblemadness ($23D4A level table,
+# $23D66 fixed table, $240E6/$2410A/$23FFE position
+# chains). No stubs:
+# every helper mirrors one ROM routine ($1730C, $172C2,
+# $1BB08 fold, $1CC62 via P.ground, $1D1EC, $1778E via
+# D.spack, $1B12A type-0x0E arm, $1A80A, $18E6C, $18F46,
+# $17346).
+H_GHOST = 0x2ED0  # seven stride-$42 ghost records
+H_GSTRIDE = 0x42
+H_LVLTAB = 0x2D00  # level table, 8 longs
+H_LV0 = 0x2D20  # fixed-arm entries mirroring L5[0:2]
+H_LV2 = 0x2D38  # random-arm entries mirroring L2
+H_TERM = 0x2D70  # empty entry list
+H_T62 = 0x2D78  # fixed tables, 6 longs each
+H_T66 = 0x2D90
+H_T6A = 0x2DA8
+H_T82 = 0x2DB8
+H_C0 = 0x2DD0  # H_LV0 entry chains
+H_C1 = 0x2DD8
+H_CR = 0x2DE0  # random-arm chain
+H_RAND = 0x2DE8  # RNG state word
+H_LVIDX = 0x2DEA  # level index word
+H_PI = 0x2DEC  # height-table pointer target
+H_PUB = 0x2E0C  # publish block, g690 at +0x10
+H_M12 = 0x2E30  # hitbox m12 table, 8 longs
+H_M12R = 0x2E50  # hitbox record
+H_BP = 0x2E90  # hitbox base pointer bytes
+H_BOX = 0x2E98  # giant box every scan overlaps
+H_BTAB = 0x2EA4  # queue index table, 9 longs
+H_KIND5 = 5  # one-copy kind
+H_COPIES6 = 6  # six-copy kind
+H_BANK = 0x0E  # spawn and unqueue bank
+H_ID = 7  # staged record id byte
+H_VID0 = 0x41  # sweep victim ids, never a spawn id
+H_VID1 = 0x42
+H_SEED = 0x1234  # staged RNG seed
+H_SEED_RAND = 0x48D1  # seed after the single rand(2) draw
+
+
+def hitbox0e17346(mem, e, rec):
+    """Run the $1B12A type-0x0E arm. Other types fall outside
+    the ghost fixtures and fail loudly. Width and height
+    stay zero in this arm, exactly like the ROM."""
+    if S.s8(mem, rec) != H_BANK:
+        raise AssertionError("unstaged hitbox type")
+    idx = S.s8(mem, rec + 1)
+    r = S.u32(mem, e["m12"] + idx * 4)
+    bp = S.u32(mem, S.u32(mem, r + 0x3A))
+    z = -8
+    x = S.s8(mem, bp + 4) + S.s16(mem, r + 0x0C)
+    y = S.s8(mem, bp + 5) + S.s16(mem, r + 0x10)
+    z = z + S.s16(mem, r + 0x14)
+    S.put16(mem, rec + 2, x & 0xFFFF)
+    S.put16(mem, rec + 4, y & 0xFFFF)
+    S.put16(mem, rec + 6, z & 0xFFFF)
+    S.put16(mem, rec + 8, x & 0xFFFF)
+    S.put16(mem, rec + 10, y & 0xFFFF)
+    S.put16(mem, rec + 12, z & 0xFFFF)
+
+
+def unqueue17346(mem, e, bank, ident):
+    """Run $18F46 over the e queue."""
+    q = e["q"]
+    p = q
+    while True:
+        qb = S.s8(mem, p)
+        if qb == -1 or p >= q + 0x1F:
+            return 0
+        entry = S.u32(mem, e["t1"] + qb * 4)
+        if bank == S.s8(mem, entry) and ident == S.s8(mem, entry + 1):
+            break
+        p += 1
+    mem[entry] = 0
+    p1 = p
+    p3 = p + 1
+    while True:
+        if S.s8(mem, p3) == -1 or p3 >= q + 0x1F:
+            break
+        p1 = p3
+        p3 = p1 + 1
+    while p < p1:
+        mem[p] = mem[p + 1]
+        p += 1
+    mem[p] = NQTERM
+    return 1
+
+
+def plant17346(mem, e, el, rec, pj):
+    """Plant one ghost record: the shared random/fixed
+    body ($1BB08, $1CC62, $1D1EC, $1778E, $18E6C)."""
+    S.put32(mem, rec + 0x2C, pj)
+    S.put32(mem, rec + 0x30, pj)
+    mem[rec + 0x1B] = mem[el + 6]
+    S.put16(mem, rec + 0x34, S.s8(mem, el) & 0xFFFF)
+    S.put16(mem, rec + 0x36, S.s8(mem, el + 1) & 0xFFFF)
+    px = S.s8(mem, pj)
+    py = S.s8(mem, pj + 1)
+    S.put32(mem, rec + 0x0C, ((px << 19) & 0xFFFFFFFF))
+    S.put32(mem, rec + 0x10, ((py << 19) & 0xFFFFFFFF))
+    S.put16(mem, e["g690"], S.u16(mem, rec + 0x0C))
+    S.put16(mem, e["g692"], S.u16(mem, rec + 0x10))
+    P.pubsplit(mem, e["pub"])
+    S.put32(mem, rec + 0x14, P.ground(mem, 1, e["ground"]))
+    S.put32(mem, rec + 0x04, 0)
+    S.put32(mem, rec, 0)
+    mem[rec + 0x18] = 1
+    mem[rec + 0x1A] = 0
+    S.put32(mem, rec + 0x28, 0)
+    e["move"]["slot"] = rec
+    ghostmove1d1ec(mem, e["move"])
+    D.spack(mem, rec, rec + 0x28, e["pack"])
+    spawnrec15a12(mem, e, H_BANK, S.s8(mem, rec + 0x19), hitbox0e17346)
+
+
+def ghostsweep17346(mem, e, c1, c2):
+    """Run the $17346 stale-holder sweep. Returns the clear
+    count so the vectors prove the sweep arm ran."""
+    clears = 0
+    for k in range(Y_N):
+        r = e["rec"] + k * Y_STRIDE
+        if mem[r + 0x18] == 0:
+            continue
+        w34 = S.s16(mem, r + 0x34)
+        w36 = S.s16(mem, r + 0x36)
+        if (c1 == w34 and c2 < w34) or (c1 == w36 and w36 < c2):
+            mem[r + 0x18] = 0
+            unqueue17346(mem, e, H_BANK, S.s8(mem, r + 0x19))
+            clears += 1
+    return clears
+
+
+def ghostplace17346(mem, e, c1, c2):
+    """Run $17346. Entries whose window straddles the class
+    pair plant through the random or fixed arm; anything
+    the free scan refuses ends planting and runs the
+    sweep, exactly like the ROM goto."""
+    idx = S.u16(mem, e["lvl_idx"])
+    el = S.u32(mem, e["lvl_tab"] + idx * 4)
+    while S.s8(mem, el) != -1:
+        if (
+            ghostheld1730c(mem, {"rec": el, "base": e["rec"]}) == 0
+            and (c2 == S.s8(mem, el) or c2 == S.s8(mem, el + 1))
+            and (c1 < S.s8(mem, el) or S.s8(mem, el + 1) < c1)
+        ):
+            ptr = S.u32(mem, el + 2)
+            if ptr == 0:
+                st = S.u16(mem, e["rand"])
+                slot, st = R.rand13a98(st, 2)
+                S.put16(mem, e["rand"], st)
+                if slot == 0:
+                    tab = e["t62"] if S.s8(mem, el + 6) == H_KIND5 else e["t6a"]
+                else:
+                    tab = e["t66"] if S.s8(mem, el + 6) == H_KIND5 else e["t82"]
+                n = 1 if S.s8(mem, el + 6) == H_KIND5 else H_COPIES6
+                for j in range(n):
+                    pj = S.u32(mem, tab + j * 4)
+                    rec = ghostfree172c2(mem, e["rec"])
+                    if rec == JMISS:
+                        return ghostsweep17346(mem, e, c1, c2)
+                    plant17346(mem, e, el, rec, pj)
+            else:
+                rec = ghostfree172c2(mem, e["rec"])
+                if rec == JMISS:
+                    return ghostsweep17346(mem, e, c1, c2)
+                plant17346(mem, e, el, rec, ptr)
+        el += 8
+    return ghostsweep17346(mem, e, c1, c2)
+
+
+def genv17346():
+    return {
+        "g6a2": 0x1AB0,
+        "c38": 0x1510,
+        "c42": 0x151A,
+        "c36": 0x150E,
+        "c2c": 0x1504,
+        "g6a4": 0x1AC2,
+        "g6a6": 0x1AC4,
+        "m69e": 0x1AC6,
+        "g696": 0x1356,
+        "g698": 0x1358,
+        "stp1": 0x16AC,
+        "stp0": 0x16A0,
+        "extb": 0x1400,
+        "pib": 0x16C0,
+        "e1c28": 0x1500,
+        "win": 0x1700,
+        "eb3a": 0x1620,
+        "ed0a": 0x1600,
+        "t65a": 0x1560,
+        "ed62": 0x1660,
+        "t76e": 0x1680,
+        "ed36": 0x1640,
+    }
+
+
+def env17346():
+    mem = fresh()
+    e = {
+        "rec": H_GHOST,
+        "lvl_tab": H_LVLTAB,
+        "lvl_idx": H_LVIDX,
+        "rand": H_RAND,
+        "t62": H_T62,
+        "t66": H_T66,
+        "t6a": H_T6A,
+        "t82": H_T82,
+        "g690": H_PUB + 0x10,
+        "g692": H_PUB + 0x12,
+        "pub": H_PUB,
+        "pack": {"g690": H_PUB + 0x10, "g692": H_PUB + 0x12, "h97e": 0x135A},
+        "ground": genv17346(),
+        "move": {"slot": 0, "base": 0x0800, "cnt": 0x1A40},
+        "scratch": 0x2600,
+        "m12": H_M12,
+        "q": 0x2420,
+        "qend": 0x243C,
+        "spawn": 0x2480,
+        "send": 0x2580,
+        "btab": H_BTAB,
+        "t1": 0x1320,
+    }
+    return mem, e
+
+
+def base17346(mem, e):
+    for k in range(8):
+        S.put32(mem, H_LVLTAB + k * 4, H_TERM)
+    mem[H_TERM] = 0xFF
+    S.put32(mem, H_LVLTAB + 2 * 4, H_LV2)
+    S.put32(mem, H_LVLTAB + 5 * 4, H_LV0)
+    S.put16(mem, H_LVIDX, 0)
+    S.put16(mem, H_RAND, H_SEED)
+    for k in range(7):
+        r = H_GHOST + k * H_GSTRIDE
+        mem[r + 0x19] = H_ID
+    for k in range(0x20):
+        mem[0x1300 + k] = NQTERM
+    for k in range(0x1C):
+        mem[0x2420 + k] = NQTERM
+    S.put16(mem, 0x1356, 0)
+    S.put16(mem, 0x1358, 0)
+    S.put16(mem, 0x135A, 0x40)
+    S.put16(mem, 0x1620, 0x0020)
+    mem[0x1600 + 0x15] = 2
+    mem[0x1600 + 0x41] = 0
+    S.put32(mem, 0x1700, 0)
+    S.put16(mem, 0x1560, 0)
+    S.put32(mem, 0x16C0, H_PI)
+    S.put16(mem, H_PI + 0x18, 0)
+    S.put16(mem, 0x1AB0, 0)
+    S.put16(mem, 0x1510, 0x0010)
+    S.put16(mem, 0x151A, 0x0004)
+    S.put16(mem, 0x150E, 0x0020)
+    S.put16(mem, 0x1AC6, 0x0002)
+    S.put16(mem, 0x1AC6 + 2, 0x0003)
+    for k in range(8):
+        S.put32(mem, H_M12 + k * 4, H_M12R)
+    S.put16(mem, H_M12R + 0x0C, 0x0010)
+    S.put16(mem, H_M12R + 0x10, 0x0020)
+    S.put16(mem, H_M12R + 0x14, 0x0030)
+    S.put32(mem, H_M12R + 0x3A, H_BP)
+    S.put32(mem, H_BP, H_BP)
+    mem[H_BP + 4] = 2
+    mem[H_BP + 5] = 3
+    mem[H_BP + 6] = 4
+    mem[H_BP + 7] = 5
+    for k in range(9):
+        S.put32(mem, H_BTAB + k * 4, H_BOX)
+    S.put16(mem, H_BOX, 0xFC18)
+    S.put16(mem, H_BOX + 2, 0xFC18)
+    S.put16(mem, H_BOX + 4, 0xFC18)
+    S.put16(mem, H_BOX + 6, 0x03E8)
+    S.put16(mem, H_BOX + 8, 0x03E8)
+    S.put16(mem, H_BOX + 10, 0x03E8)
+    S.put16(mem, 0x1A40, 0)
+    return e
+
+
+def stage17346fixed(mem, e):
+    put_foe_entry(mem, H_LV0, 0, 0x19, H_C0, 3)
+    put_foe_entry(mem, H_LV0 + 8, 0, 0x19, H_C1, 3)
+    mem[H_C0] = 0x30
+    mem[H_C0 + 1] = 0x28
+    mem[H_C0 + 2] = 1
+    mem[H_C0 + 3] = 0
+    mem[H_C0 + 4] = 0x2F
+    mem[H_C0 + 5] = 0x27
+    mem[H_C0 + 6] = 2
+    mem[H_C0 + 7] = 0
+    mem[H_C1] = 0x32
+    mem[H_C1 + 1] = 0x2B
+    mem[H_C1 + 2] = 1
+    mem[H_C1 + 3] = 0
+    mem[H_C1 + 4] = 0x33
+    mem[H_C1 + 5] = 0x2A
+    mem[H_C1 + 6] = 2
+    mem[H_C1 + 7] = 0
+    S.put16(mem, H_LVIDX, 5)
+    r0 = H_GHOST
+    mem[r0 + 0x18] = 1
+    S.put16(mem, r0 + 0x34, 0x1A)
+    mem[r0 + 0x19] = H_VID0
+    S.put32(mem, r0 + 0x30, 0x00FF0000)
+    r1 = H_GHOST + H_GSTRIDE
+    mem[r1 + 0x18] = 1
+    S.put16(mem, r1 + 0x34, 0x05)
+    S.put16(mem, r1 + 0x36, 0x20)
+    mem[r1 + 0x19] = H_VID1
+    S.put32(mem, r1 + 0x30, 0x00FF0000)
+
+
+def stage17346random(mem, e):
+    put_foe_entry(mem, H_LV2, 0x0E, 0x24, 0, H_KIND5)
+    for j in range(1, 6):
+        put_foe_entry(mem, H_LV2 + j * 8, 0x11, 0x2A, 0, H_COPIES6)
+    S.put32(mem, H_T66, H_CR)
+    S.put32(mem, H_T62, H_CR)
+    mem[H_CR] = 0x3D
+    mem[H_CR + 1] = 0x3B
+    mem[H_CR + 2] = 1
+    mem[H_CR + 3] = 0
+    mem[H_CR + 4] = 0x3B
+    mem[H_CR + 5] = 0x3B
+    mem[H_CR + 6] = 2
+    mem[H_CR + 7] = 0
+    S.put16(mem, H_LVIDX, 2)
+    r0 = H_GHOST
+    mem[r0 + 0x18] = 1
+    S.put16(mem, r0 + 0x34, 0x25)
+    mem[r0 + 0x19] = H_VID0
+    S.put32(mem, r0 + 0x30, 0x00FF0000)
+    r1 = H_GHOST + H_GSTRIDE
+    mem[r1 + 0x18] = 1
+    S.put16(mem, r1 + 0x34, 0x20)
+    mem[r1 + 0x19] = H_VID1
+    S.put32(mem, r1 + 0x30, 0x00FF0000)
+
+
+def vec17346(tag, mem, e, c1, c2):
+    clears = ghostplace17346(mem, e, c1, c2)
+    assert clears == 1
+    print(f"    /* {tag}: {clears} sweep clear */")
+    for k in range(7):
+        r = H_GHOST + k * H_GSTRIDE
+        ck(
+            f"{tag} live{k}",
+            f"mem[H_GHOST + {k}u * H_GSTRIDE + 0x18u] == {mem[r + 0x18]}",
+        )
+        ck(
+            f"{tag} kind{k}",
+            f"mem[H_GHOST + {k}u * H_GSTRIDE + 0x1Bu] == {mem[r + 0x1B]}",
+        )
+        ck(
+            f"{tag} x{k}",
+            f"get16(mem, H_GHOST + {k}u * H_GSTRIDE + 0x0Cu) == {S.u16(mem, r + 0x0C):#06x}",
+        )
+        ck(
+            f"{tag} y{k}",
+            f"get16(mem, H_GHOST + {k}u * H_GSTRIDE + 0x10u) == {S.u16(mem, r + 0x10):#06x}",
+        )
+        ck(
+            f"{tag} v0_{k}",
+            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE) == {S.u32(mem, r):#010x}",
+        )
+        ck(
+            f"{tag} v1_{k}",
+            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE + 4u) == {S.u32(mem, r + 4):#010x}",
+        )
+        ck(
+            f"{tag} gnd{k}",
+            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x14u) == {S.u32(mem, r + 0x14):#010x}",
+        )
+        ck(
+            f"{tag} pk{k}",
+            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x28u) == {S.u32(mem, r + 0x28):#010x}",
+        )
+        ck(
+            f"{tag} m{k}",
+            f"mem[H_GHOST + {k}u * H_GSTRIDE + 0x24u] == {mem[r + 0x24]} && mem[H_GHOST + {k}u * H_GSTRIDE + 0x25u] == {mem[r + 0x25]}",
+        )
+        ck(
+            f"{tag} fr{k}",
+            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x3Eu) == {S.u32(mem, r + 0x3E):#010x} && get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x3Au) == {S.u32(mem, r + 0x3A):#010x}",
+        )
+        ck(
+            f"{tag} bd{k}",
+            f"get16(mem, H_GHOST + {k}u * H_GSTRIDE + 0x34u) == {S.u16(mem, r + 0x34):#06x} && get16(mem, H_GHOST + {k}u * H_GSTRIDE + 0x36u) == {S.u16(mem, r + 0x36):#06x}",
+        )
+        ck(
+            f"{tag} id{k}",
+            f"mem[H_GHOST + {k}u * H_GSTRIDE + 0x19u] == {mem[r + 0x19]}",
+        )
+        ck(
+            f"{tag} t{k}",
+            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x2Cu) == {S.u32(mem, r + 0x2C):#010x} && get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x30u) == {S.u32(mem, r + 0x30):#010x}",
+        )
+    ck(
+        f"{tag} g690",
+        f"get16(mem, H_PUB + 0x10u) == {S.u16(mem, H_PUB + 0x10):#06x} && get16(mem, H_PUB + 0x12u) == {S.u16(mem, H_PUB + 0x12):#06x}",
+    )
+    ck(
+        f"{tag} fold",
+        f"get16(mem, H_PUB + 0x16u) == {S.u16(mem, H_PUB + 0x16):#06x} && get16(mem, H_PUB + 0x18u) == {S.u16(mem, H_PUB + 0x18):#06x} && get16(mem, H_PUB + 0x1Eu) == {S.u16(mem, H_PUB + 0x1E):#06x} && get16(mem, H_PUB + 0x20u) == {S.u16(mem, H_PUB + 0x20):#06x} && get16(mem, H_PUB + 0x22u) == {S.u16(mem, H_PUB + 0x22):#06x}",
+    )
+    return S.u16(mem, e["rand"])
+
+
+def v_gh0():
+    # GH0: two fixed spawns plus one sweep clear.
+    mem, e = env17346()
+    base17346(mem, e)
+    stage17346fixed(mem, e)
+    st = vec17346("gh0", mem, e, 0x1A, 0)
+    assert st == H_SEED
+    ck("gh0 seed", "get16(mem, H_RAND) == 0x1234u")
+    ck("gh0 sp0", "mem[A_SPAWN] == 0x0E && mem[A_SPAWN + 1u] == 7")
+    ck("gh0 sp1", "mem[A_SPAWN + 0x0Eu] == 0x0E && mem[A_SPAWN + 0x0Eu + 1u] == 7")
+    ck(
+        "gh0 queue",
+        f"mem[A_QTAB] == {mem[0x2420]} && mem[A_QTAB + 1u] == {mem[0x2421]}",
+    )
+    ck("gh0 out", "get16(mem, E1C28) == 0 && get16(mem, E1C28 + 0x10u) == 0")
+
+
+def v_gh1():
+    # GH1: one random spawn plus one sweep clear.
+    mem, e = env17346()
+    base17346(mem, e)
+    stage17346random(mem, e)
+    st = vec17346("gh1", mem, e, 0x25, 0x24)
+    assert st == H_SEED_RAND
+    ck("gh1 seed", "get16(mem, H_RAND) == 0x48D1u")
+    ck("gh1 sp0", "mem[A_SPAWN] == 0x0E && mem[A_SPAWN + 1u] == 7")
+    ck("gh1 sp1", "mem[A_SPAWN + 0x0Eu] == 0 && mem[A_SPAWN + 0x0Eu + 1u] == 0")
+    ck(
+        "gh1 queue",
+        f"mem[A_QTAB] == {mem[0x2420]} && mem[A_QTAB + 1u] == {mem[0x2421]}",
+    )
+    ck("gh1 out", "get16(mem, E1C28) == 0 && get16(mem, E1C28 + 0x10u) == 0")
+
+
+def v_17346():
+    v_gh0()
+    v_gh1()
+
+
 def put_foe_entry(mem, e, *spec):
     b0, b1, ptr, b6 = spec
     mem[e] = b0 & 0xFF
@@ -3515,6 +3967,7 @@ def run_vectors():
     v_foeplace()
     v_ghostheld()
     v_ghostfree()
+    v_17346()
     v_1778e()
     v_ghoststep()
     v_ghostmove()
