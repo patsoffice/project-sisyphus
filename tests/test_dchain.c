@@ -315,6 +315,26 @@ static void dbase(void)
 #define C38 0x08C6u
 #define C42 0x08CAu
 #define C2C 0x08CEu
+/* F scratch: the 19baa publish display block, the
+ * ground proximity cells, and the zero-fill walk
+ * tables (smax 0, so the rebuild leaves the OUT
+ * block zeroed and the query returns 0). */
+#define FDISP 0x0B00u
+#define FG462 0x0B30u
+#define FG466 0x0B34u
+#define FG472 0x0B38u
+#define FSTW 0x0B3Au
+#define FPIB 0x0B3Cu
+#define FPI 0x0B40u
+#define FOUT 0x0B60u
+#define FSTP0 0x0B80u
+#define FSTP1 0x0B98u
+#define FC36 0x0BB0u
+#define FC38 0x0BB4u
+#define FC42 0x0BB8u
+#define FC2C 0x0BBCu
+#define FG6A4 0x0BC0u
+#define FG6A6 0x0BC4u
 
 static uint32_t get32(uint32_t off)
 {
@@ -403,6 +423,49 @@ static void gent(uint32_t base, uint32_t off, const uint8_t *es,
     for (i = 0; i < n * 4u; i++)
         mem[ENT + i] = es[i];
     mem[ENT + n * 4u] = 0xFFu;
+}
+
+/* Wire the 19baa publish block and ground query
+ * tables at the F scratch cells, mirroring make_gprox:
+ * the publish words alias the display block, the tile
+ * and fraction cells alias its quantize block, and the
+ * cache cells point into the zeroed OUT block. */
+static void make_ground(struct sis_respawn *r, struct sis_1bb08 *pub)
+{
+    pub->g690 = FDISP + 0x10u;
+    pub->g692 = FDISP + 0x12u;
+    pub->disp = FDISP;
+    r->g690 = FDISP + 0x10u;
+    r->g692 = FDISP + 0x12u;
+    r->g696 = FDISP + 0x16u;
+    r->g698 = FDISP + 0x18u;
+    r->g462 = FG462;
+    r->g466 = FG466;
+    r->g472 = FG472;
+    r->state = FSTW;
+    r->pib = FPIB;
+    r->outb = FOUT;
+    r->stp0 = FSTP0;
+    r->stp1 = FSTP1;
+    r->g6a2 = FDISP + 0x22u;
+    r->g6a4 = FG6A4;
+    r->g6a6 = FG6A6;
+    r->c38 = FC38;
+    r->c42 = FC42;
+    r->c36 = FC36;
+    r->c2c = FC2C;
+    r->m69e = FDISP + 0x1Eu;
+}
+
+static void fbase(void)
+{
+    put16(FSTW, 4);
+    put32(FPIB, FPI);
+    put16(FPI + 0x18u, 0);
+    put32(FC36, FOUT);
+    put32(FC38, FOUT);
+    put32(FC42, FOUT);
+    put32(FC2C, FOUT);
 }
 
 static void poke_slot(unsigned int i, uint8_t st, uint8_t mode,
@@ -1170,8 +1233,10 @@ int main(void)
         t.lo10 = 0x0F04u;
         t.rec = EREC;
         t.randcell = 0x0F08u;
+        make_ground(&t.ground, &t.pub);
         sbase();
         ebase();
+        fbase();
         put16(0x0F00u, 4);
         mem[0x0F02u] = 0;
         put32(0x0F04u, 0);
@@ -1202,8 +1267,10 @@ int main(void)
         t.lo10 = 0x0F04u;
         t.rec = EREC;
         t.randcell = 0x0F08u;
+        make_ground(&t.ground, &t.pub);
         sbase();
         ebase();
+        fbase();
         put16(0x0F00u, 4);
         mem[0x0F02u] = 0;
         put32(0x0F04u, 0);
