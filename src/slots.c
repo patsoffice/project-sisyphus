@@ -350,6 +350,30 @@ void sis_recclr(struct sis_recclr *t)
     }
 }
 
+/* Neighbor scan: report whether a live record sits near
+ * the given point. Lands in .text.setup with the other
+ * setup leaves. */
+__attribute__((section(".text.setup")))
+int32_t sis_nearscan(const struct sis_nearscan *t)
+{
+    const uint8_t *mem = t->mem;
+    unsigned int i;
+
+    for (i = 0; i < 9u; i++) {
+        uint32_t s = t->tab_addr + i * 0x28u;
+
+        if (s == t->rec_addr || mem[s + 0x18u] == 0 ||
+            mem[s + 0x1Au] == 2)
+            continue;
+        if (absdiff((int16_t)setup_u16(mem, s + 0x0Cu),
+                    (int16_t)t->x) < 0x0Cu &&
+            absdiff((int16_t)setup_u16(mem, s + 0x10u),
+                    (int16_t)t->y) < 0x0Cu)
+            return 1;
+    }
+    return 0;
+}
+
 /* Pointer matcher: report whether a live drive record
  * holds the caller pointer. Lands in .text.setup with
  * the other setup leaves. */

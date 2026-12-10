@@ -1321,6 +1321,111 @@ def v_recctl():
     v_q5()
 
 
+# $193D8 absolute difference. Wraps mod 2^16 like the
+# ROM word subtract, then signs the result.
+ADSIGN = 0x8000  # sign bit splitting the wrapped difference
+UNEARD = 0x0C  # neighbor window half-width
+UEXEMPT = 2  # exempt record mode skipped by the scan
+
+
+def adiff(a, b):
+    d = (a - b) & 0xFFFF
+    return d - 0x10000 if d >= ADSIGN else d
+
+
+def nearscan193d8(mem, e):
+    """Run $193D8."""
+    for k in range(NN):
+        s = e["tab"] + k * NSTRIDE
+        if s == e["rec"] or mem[s + 0x18] == 0 or mem[s + 0x1A] == UEXEMPT:
+            continue
+        if (
+            abs(adiff(S.u16(mem, s + 0x0C), e["x"])) < UNEARD
+            and abs(adiff(S.u16(mem, s + 0x10), e["y"])) < UNEARD
+        ):
+            return 1
+    return 0
+
+
+def stage_near(mem):
+    for k in range(NN):
+        mem[NREC + k * NSTRIDE + 0x18] = 0
+
+
+def v_u0():
+    # U0: live record within 12 reports 1.
+    mem = fresh()
+    stage_near(mem)
+    e = {"rec": NREC + 5 * NSTRIDE, "tab": NREC, "x": 0x100, "y": 0x200}
+    mem[NREC + 3 * NSTRIDE + 0x18] = 1
+    S.put16(mem, NREC + 3 * NSTRIDE + 0x0C, 0x105)
+    S.put16(mem, NREC + 3 * NSTRIDE + 0x10, 0x1FA)
+    assert nearscan193d8(mem, e) == 1
+    print("    /* U0: neighbor reports 1 */")
+    ck("u0 hit", "run_near(N_REC + 5u * N_STRIDE, 0x100, 0x200) == 1")
+
+
+def v_u1():
+    # U1: no live record nearby reports 0.
+    mem = fresh()
+    stage_near(mem)
+    e = {"rec": NREC + 5 * NSTRIDE, "tab": NREC, "x": 0x100, "y": 0x200}
+    assert nearscan193d8(mem, e) == 0
+    print("    /* U1: empty table reports 0 */")
+    ck("u1 miss", "run_near(N_REC + 5u * N_STRIDE, 0x100, 0x200) == 0")
+
+
+def v_u2():
+    # U2: self and mode-2 records do not count.
+    mem = fresh()
+    stage_near(mem)
+    e = {"rec": NREC + 5 * NSTRIDE, "tab": NREC, "x": 0x100, "y": 0x200}
+    mem[NREC + 5 * NSTRIDE + 0x18] = 1
+    S.put16(mem, NREC + 5 * NSTRIDE + 0x0C, 0x100)
+    S.put16(mem, NREC + 5 * NSTRIDE + 0x10, 0x200)
+    mem[NREC + 2 * NSTRIDE + 0x18] = 1
+    mem[NREC + 2 * NSTRIDE + 0x1A] = 2
+    S.put16(mem, NREC + 2 * NSTRIDE + 0x0C, 0x100)
+    S.put16(mem, NREC + 2 * NSTRIDE + 0x10, 0x200)
+    assert nearscan193d8(mem, e) == 0
+    print("    /* U2: self and exempt records report 0 */")
+    ck("u2 skip", "run_near(N_REC + 5u * N_STRIDE, 0x100, 0x200) == 0")
+
+
+def v_u3():
+    # U3: exactly 12 away is not near.
+    mem = fresh()
+    stage_near(mem)
+    e = {"rec": NREC + 5 * NSTRIDE, "tab": NREC, "x": 0x100, "y": 0x200}
+    mem[NREC + 3 * NSTRIDE + 0x18] = 1
+    S.put16(mem, NREC + 3 * NSTRIDE + 0x0C, 0x10C)
+    S.put16(mem, NREC + 3 * NSTRIDE + 0x10, 0x200)
+    assert nearscan193d8(mem, e) == 0
+    print("    /* U3: twelve away reports 0 */")
+    ck("u3 edge", "run_near(N_REC + 5u * N_STRIDE, 0x100, 0x200) == 0")
+
+
+def v_u4():
+    # U4: eleven away on the far axis reports 1.
+    mem = fresh()
+    stage_near(mem)
+    e = {"rec": NREC + 5 * NSTRIDE, "tab": NREC, "x": 0x100, "y": 0x200}
+    mem[NREC + 3 * NSTRIDE + 0x18] = 1
+    S.put16(mem, NREC + 3 * NSTRIDE + 0x0C, 0x10B)
+    S.put16(mem, NREC + 3 * NSTRIDE + 0x10, 0x200)
+    assert nearscan193d8(mem, e) == 1
+    print("    /* U4: eleven away reports 1 */")
+    ck("u4 edge", "run_near(N_REC + 5u * N_STRIDE, 0x100, 0x200) == 1")
+
+
+def v_nearscan():
+    v_u0()
+    v_u1()
+    v_u2()
+    v_u3()
+    v_u4()
+
+
 def transplant12dfa(mem, e):
     """Run $12DFA."""
     tab = S.u32(mem, e["lvl"] + e["level"] * 4)
@@ -1611,6 +1716,7 @@ def run_vectors():
     v_recclr()
     v_ptrmatch()
     v_recctl()
+    v_nearscan()
     v_transplant()
 
 

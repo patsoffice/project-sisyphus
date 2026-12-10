@@ -628,6 +628,21 @@ struct sis_transplant {
 
 void sis_transplant(struct sis_transplant *t);
 
+/* Neighbor scan (FUN_000193D8): scan the 9 stride-$28
+ * records for a live non-mode-2 record other than the
+ * caller whose +0x0C/+0x10 point falls within 12 of the
+ * given point, reporting 1 on a hit and 0 on a miss.
+ * All addresses are mem offsets. */
+struct sis_nearscan {
+    const uint8_t *mem;
+    uint32_t rec_addr;
+    uint32_t tab_addr;
+    int x;
+    int y;
+};
+
+int32_t sis_nearscan(const struct sis_nearscan *t);
+
 /* Pen triplet tables: map, column, row, word pairs, variant
  * words, and the output buffer (FUN_0001d06a). */
 struct sis_emitpen {

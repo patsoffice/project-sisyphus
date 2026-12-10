@@ -518,6 +518,35 @@ static int32_t run_ptr(void)
     return sis_ptrmatch(&t);
 }
 
+static void base_near(void)
+{
+    unsigned int k;
+
+    base_mem(1);
+    for (k = 0; k < N_N; k++)
+        mem_image[N_REC + k * N_STRIDE + 0x18u] = 0;
+}
+
+static void live_near(unsigned int k, uint16_t x, uint16_t y)
+{
+    mem_image[N_REC + k * N_STRIDE + 0x18u] = 1;
+    put16(mem_image, N_REC + k * N_STRIDE + 0x0Cu, x);
+    put16(mem_image, N_REC + k * N_STRIDE + 0x10u, y);
+}
+
+static int32_t run_near(uint32_t rec, int x, int y)
+{
+    struct sis_nearscan t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.rec_addr = rec;
+    t.tab_addr = N_REC;
+    t.x = x;
+    t.y = y;
+    return sis_nearscan(&t);
+}
+
 static void base_dfa(void)
 {
     unsigned int k;
@@ -1281,6 +1310,37 @@ int main(void)
     base_ptr(0);
     live_ptr(5, O_WANT + 3u);
     check((run_ptr() == 0), "o4 noflag");
+
+    /* U0: neighbor within 12 reports 1 */
+    base_near();
+    live_near(3, 0x105u, 0x1FAu);
+    check((run_near(N_REC + 5u * N_STRIDE, 0x100, 0x200) == 1),
+          "u0 hit");
+
+    /* U1: empty table reports 0 */
+    base_near();
+    check((run_near(N_REC + 5u * N_STRIDE, 0x100, 0x200) == 0),
+          "u1 miss");
+
+    /* U2: self and mode-2 records do not count */
+    base_near();
+    live_near(5, 0x100u, 0x200u);
+    live_near(2, 0x100u, 0x200u);
+    mem_image[N_REC + 2u * N_STRIDE + 0x1Au] = 2;
+    check((run_near(N_REC + 5u * N_STRIDE, 0x100, 0x200) == 0),
+          "u2 skip");
+
+    /* U3: exactly 12 away is not near */
+    base_near();
+    live_near(3, 0x10Cu, 0x200u);
+    check((run_near(N_REC + 5u * N_STRIDE, 0x100, 0x200) == 0),
+          "u3 edge");
+
+    /* U4: eleven away on the far axis reports 1 */
+    base_near();
+    live_near(3, 0x10Bu, 0x200u);
+    check((run_near(N_REC + 5u * N_STRIDE, 0x100, 0x200) == 1),
+          "u4 edge");
 
     /* D0: entry E0 plants one record, sweep hits */
     {
