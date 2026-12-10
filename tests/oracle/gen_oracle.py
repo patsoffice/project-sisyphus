@@ -147,7 +147,21 @@ def gen_15bd0(rom):
     return bytes(out)
 
 
-GEMS = {"15bd0": gen_15bd0}
+def gen_28608(rom):
+    # $28608 object accum flag: 64 full-RAM records, no
+    # constraints at all (every byte range behaves
+    # identically on both sides). Value long at $400400.
+    del rom
+    nrec = 64
+    out = bytearray()
+    state = [0x28608]
+    for _ in range(nrec):
+        img = bytearray(draw(state, 256) for _ in range(WORK))
+        out.extend(img)
+    return bytes(out)
+
+
+GEMS = {"15bd0": gen_15bd0, "28608": gen_28608}
 
 
 def main():

@@ -46,6 +46,17 @@ static void run_15bd0(void)
     (void)get16;
 }
 
+static void run_28608(void)
+{
+    uint8_t *slot = image + 0x400018u;
+    int32_t delta = (int32_t)(((uint32_t)image[0x400400u] << 24) |
+                              ((uint32_t)image[0x400401u] << 16) |
+                              ((uint32_t)image[0x400402u] << 8) |
+                              (uint32_t)image[0x400403u]);
+
+    sis_accum(slot, image, 0x40039Cu, delta);
+}
+
 int main(int argc, char **argv)
 {
     static uint8_t rec[WORK_SIZE];
@@ -79,6 +90,8 @@ int main(int argc, char **argv)
         memcpy(image + WORK_BASE, rec, WORK_SIZE);
         if (strcmp(argv[1], "15bd0") == 0)
             run_15bd0();
+        else if (strcmp(argv[1], "28608") == 0)
+            run_28608();
         else {
             printf("unknown routine: %s\n", argv[1]);
             (void)fclose(fin);

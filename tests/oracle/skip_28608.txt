@@ -1,0 +1,4 @@
+# Skip list for the $28608 oracle comparison. One record
+# index per line, '#' comments and blanks allowed. Empty:
+# every input is in-domain (the routine reads and writes
+# only work RAM with full-range arithmetic on both sides).
