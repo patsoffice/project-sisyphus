@@ -5,7 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "respawn.h"
 #include "slots.h"
+#include "t6g.h"
 
 static int failures = 0;
 
@@ -240,6 +242,384 @@ static void check_bank(const char *label, const uint8_t *base,
         }
     }
     printf("ok %s\n", label);
+}
+
+/* Marble dispatch fixtures: a 0x4000 work image (marble
+ * slots live at 0x2000+), the R stepper map copied from
+ * tests/test_respawn.c, the H shell map from
+ * tests/models/shell121b8_model.py, and the atl scratch
+ * cells from tests/models/atl_model.py. Every expected
+ * value below is a model vector from that file. */
+#define R_BASE0 0x0800u
+#define R_Q3BC 0x1300u
+#define R_T1E2 0x1320u
+#define R_G462 0x1340u
+#define R_G466 0x1344u
+#define R_G472 0x1348u
+#define R_G690 0x1350u
+#define R_G692 0x1352u
+#define R_G694 0x1354u
+#define R_G696 0x1356u
+#define R_G698 0x1358u
+#define R_H97E 0x135Au
+#define R_IDX 0x135Eu
+#define R_TABE 0x1360u
+#define R_C38 0x1510u
+#define R_C42 0x151Au
+#define R_C36 0x150Eu
+#define R_C2C 0x1504u
+#define R_WIN 0x1700u
+#define R_DISP 0x13A0u
+#define R_EXTB 0x1400u
+#define R_E1C28 0x1500u
+#define R_T65A 0x1560u
+#define R_ED0A 0x1600u
+#define R_EB3A 0x1620u
+#define R_ED36 0x1640u
+#define R_ED62 0x1660u
+#define R_T76E 0x1680u
+#define R_STP0 0x16A0u
+#define R_STP1 0x16ACu
+#define R_PIB 0x16C0u
+#define R_R2B 0x1800u
+#define R_R3B 0x1900u
+#define R_KQ 0x1A00u
+#define R_KT1 0x1A20u
+#define R_KCNT 0x1A40u
+#define R_KACC 0x1A42u
+#define R_KT2 0x1A44u
+#define R_KT3 0x1A60u
+#define R_KBASE 0x1A80u
+#define R_LVL 0x1AA0u
+#define R_NSL 0x1AA2u
+#define R_G6A2 0x1AB0u
+#define R_G6A4 0x1AC2u
+#define R_G6A6 0x1AC4u
+#define R_M69E 0x1AC6u
+#define R_DIS 0x70u
+#define R_LATCH 0x71u
+#define R_ROM0 0x600u
+#define R_TREQ 0x900u
+#define R_TRECC 0x980u
+#define R_TRECT 0x940u
+#define R_RSTATE 0x0A00u
+#define R_RFLAGS 0x0A02u
+#define R_RTIMER 0x0A04u
+#define R_RREC 0x0B00u
+#define R_RSTAB 0x0E00u
+#define R_ANIM0 0x1100u
+
+#define H_BASE0 0x0800u
+#define H_AC6T 0x1300u
+#define H_AD6T 0x1340u
+#define H_C5ET 0x1400u
+#define H_G684 0x1500u
+#define H_G688 0x1504u
+#define H_G68C 0x1508u
+#define H_G690 0x150Cu
+#define H_G692 0x150Eu
+#define H_G694 0x1510u
+#define H_G696 0x1512u
+#define H_DISQ 0x151Cu
+#define H_LATCH 0x151Au
+#define H_CNT394 0x1514u
+#define H_CNT396 0x151Eu
+#define H_QTAB 0x1520u
+#define H_T1TAB 0x1540u
+#define H_T2TAB 0x1560u
+#define H_T3TAB 0x1580u
+#define H_CNT39C 0x15A0u
+#define H_TABE 0x10C8u
+#define H_DISP 0x1000u
+#define H_RSTATE 0x10C0u
+#define H_H97E 0x10C4u
+#define H_G462 0x10CCu
+#define H_G466 0x10D0u
+#define H_G472 0x10D4u
+#define H_G6A2 0x10D6u
+#define H_G6A4 0x1D36u
+#define H_G6A6 0x1D38u
+#define H_C38 0x10DCu
+#define H_C42 0x10DEu
+#define H_C36 0x10E0u
+#define H_C2C 0x10E2u
+#define H_M69E 0x10E4u
+#define H_D3F4 0x10E8u
+#define H_D3FC 0x10F0u
+#define H_EEF8 0x1D10u
+#define H_W69A 0x1D44u
+#define H_W69C 0x1D46u
+#define H_STATE390 0x1D48u
+#define H_BA3BA 0x1D4Au
+#define H_HUD 0x1D50u
+#define H_EXTC 0x1D70u
+#define H_TILT0 0x1D90u
+#define H_IDX 0x0E24u
+#define H_NSL 0x0E20u
+#define H_SUPT0 0x1DB0u
+#define H_F666 0x1E90u
+#define H_F668 0x1E92u
+
+#define A_MARB0 0x2000u
+#define A_MARB1 0x207Cu
+#define A_WBASE 0x2700u
+#define A_MEFF6 0x2B00u
+#define A_MEEF8 0x2B20u
+#define A_ACCFLAG 0x2B42u
+#define A_COUNT 0x2B43u
+#define A_RECLIST 0x2400u
+#define A_MOVEREC 0x3000u
+#define A_MOVETAB 0x3100u
+#define A_PIBREC 0x2B50u
+#define A_SIGHTB 0x3D00u
+#define ATL_MEMSZ 0x4000u
+
+static void atl_rsp_init(struct sis_respawn *t)
+{
+    memset(t, 0, sizeof *t);
+    t->anim0 = R_ANIM0;
+    t->scr062 = 0x1B00u;
+    t->scr_fd2 = 0x1B10u;
+    t->scr_faa = 0x1B20u;
+    t->scr_fb6 = 0x1B30u;
+    t->scr_15f = 0x1B40u;
+    t->base0 = R_BASE0;
+    t->q3bc = R_Q3BC;
+    t->t1e2 = R_T1E2;
+    t->dis = R_DIS;
+    t->latch = R_LATCH;
+    t->g462 = R_G462;
+    t->g466 = R_G466;
+    t->g472 = R_G472;
+    t->tab1e = R_TABE;
+    t->d3f4 = 0x1380u;
+    t->d3fc = 0x1390u;
+    t->disp = R_DISP;
+    t->g690 = R_G690;
+    t->g692 = R_G692;
+    t->g694 = R_G694;
+    t->g696 = R_G696;
+    t->g698 = R_G698;
+    t->h97e = R_H97E;
+    t->state = R_RSTATE;
+    t->win = R_WIN;
+    t->extb = R_EXTB;
+    t->t65a = R_T65A;
+    t->ed0a = R_ED0A;
+    t->eb3a = R_EB3A;
+    t->ed36 = R_ED36;
+    t->ed62 = R_ED62;
+    t->t76e = R_T76E;
+    t->stp0 = R_STP0;
+    t->stp1 = R_STP1;
+    t->outb = R_E1C28;
+    t->pib = R_PIB;
+    t->g6a2 = R_G6A2;
+    t->g6a4 = R_G6A4;
+    t->g6a6 = R_G6A6;
+    t->c38 = R_C38;
+    t->c42 = R_C42;
+    t->c36 = R_C36;
+    t->c2c = R_C2C;
+    t->m69e = R_M69E;
+    t->idx = R_IDX;
+    t->r2b = R_R2B;
+    t->r3b = R_R3B;
+    t->nslots = R_NSL;
+    t->kill.q = R_KQ;
+    t->kill.t1 = R_KT1;
+    t->kill.cnt = R_KCNT;
+    t->kill.accflag = R_KACC;
+    t->kill.t2 = R_KT2;
+    t->kill.t3 = R_KT3;
+    t->kill.base = R_KBASE;
+    t->req.state = R_RSTATE;
+    t->req.flags = R_RFLAGS;
+    t->req.timer = R_RTIMER;
+    t->req.rec = R_RREC;
+    t->req.rstab = R_RSTAB;
+    t->req.scr0b = 0x1D766u;
+    t->req.scr0d = 0x1D7ACu;
+    t->req.script.dis = R_DIS;
+    t->req.script.latch = R_LATCH;
+    t->req.script.rom0 = R_ROM0;
+    t->req.script.base = R_BASE0;
+    t->req.script.nslots = R_NSL;
+    t->req.script.stab = 0x1500u;
+    t->req.script.rec.req = R_TREQ;
+    t->req.script.rec.cnt = R_TRECC;
+    t->req.script.rec.q = R_TREQ;
+    t->req.script.rec.t1 = R_TRECT;
+    t->req.sp3.lvl = R_LVL;
+}
+
+/* H shell core: the same cells under the H map. The
+ * caba tables stay zero; the fixtures never reach a
+ * rebuild, matching the H world where those keys do not
+ * exist. */
+static void atl_hrsp_init(struct sis_respawn *t)
+{
+    memset(t, 0, sizeof *t);
+    t->base0 = H_BASE0;
+    t->q3bc = H_QTAB;
+    t->t1e2 = H_T1TAB;
+    t->dis = H_DISQ;
+    t->latch = H_LATCH;
+    t->g462 = H_G462;
+    t->g466 = H_G466;
+    t->g472 = H_G472;
+    t->tab1e = H_TABE;
+    t->d3f4 = H_D3F4;
+    t->d3fc = H_D3FC;
+    t->disp = H_DISP;
+    t->g690 = H_G690;
+    t->g692 = H_G692;
+    t->g694 = H_G694;
+    t->g696 = H_G696;
+    /* The shell aliases both tile words to one cell. */
+    t->g698 = H_G696;
+    t->h97e = H_H97E;
+    t->state = H_RSTATE;
+    t->pib = 0x1C00u;
+    t->g6a2 = H_G6A2;
+    t->g6a4 = H_G6A4;
+    t->g6a6 = H_G6A6;
+    t->c38 = H_C38;
+    t->c42 = H_C42;
+    t->c36 = H_C36;
+    t->c2c = H_C2C;
+    t->m69e = H_M69E;
+    t->idx = H_IDX;
+    t->r2b = 0x1800u;
+    t->r3b = 0x1C10u;
+    t->nslots = H_NSL;
+    t->kill.q = H_QTAB;
+    t->kill.t1 = H_T1TAB;
+    t->kill.cnt = H_CNT396;
+    t->kill.accflag = H_CNT39C;
+    t->kill.t2 = H_T2TAB;
+    t->kill.t3 = H_T3TAB;
+    t->kill.base = H_BASE0;
+}
+
+static void atl_shell_init(struct sis_121b8 *d, uint8_t *mem)
+{
+    memset(d, 0, sizeof *d);
+    d->t.g684 = H_G684;
+    d->t.g688 = H_G688;
+    d->t.g68C = H_G68C;
+    d->t.ac6t = H_AC6T;
+    d->t.ad6t = H_AD6T;
+    d->t.cnt394 = H_CNT394;
+    d->t.c5et = H_C5ET;
+    atl_hrsp_init(&d->t.rsp);
+    d->g69a = H_W69A;
+    d->g69c = H_W69C;
+    d->state390 = H_STATE390;
+    d->ba3ba = H_BA3BA;
+    d->hud98c = H_HUD;
+    d->t0tilt = H_TILT0;
+    d->extc = H_EXTC;
+    d->eef8 = H_EEF8;
+    d->w29 = (struct sis_29cce){ 0 };
+    d->w29.t = d->t;
+    d->w29.rec = 0x0A00u;
+    d->w29.nrec = 0;
+    d->w29.f666 = H_F666;
+    d->w29.f668 = H_F668;
+    d->sup.mem = mem;
+    d->sup.disp = H_DISP;
+    d->sup.dis = H_DISQ;
+    d->sup.latch = H_LATCH;
+    d->sup.t0 = H_SUPT0;
+    d->bnc.mem = mem;
+    d->bnc.disp = H_DISP;
+    d->bnc.dis = H_DISQ;
+    d->bnc.latch = H_LATCH;
+    d->bnc.f66 = H_F666;
+    d->bnc.f68 = H_F668;
+}
+
+/* Mover tables: the slots stay non-primary on every path
+ * (marble slots never equal the player bases), so
+ * primary is 0 with the derivation in the port comment. */
+static void atl_mv_init(struct sis_mover *t, uint8_t *mem)
+{
+    memset(t, 0, sizeof *t);
+    t->mem = mem;
+    t->wbase = A_WBASE;
+    t->nslots = 2;
+    t->cslots = 2;
+    t->eff6 = A_MEFF6;
+    t->eef8 = A_MEEF8;
+    t->flag = A_ACCFLAG;
+    t->primary = 0;
+}
+
+/* Trio fixture: countdown-armed marble, dead wbase table,
+ * fixed +0x72 record list, zeroed extents, and an
+ * out-of-range y for the gate arm. The +0x20 word shares
+ * storage with the +0x1E history long, so the y stage
+ * also plants the low history half the scroll shifts. */
+static void atl_trio_stage(uint8_t *mem)
+{
+    uint32_t slot = A_MARB0;
+
+    mem[slot + 0x18] = 1;
+    mem[slot + 0x1A] = 0x21;
+    put16(mem, slot + 0x6C, 1);
+    put32(mem, slot + 0x0C, 0x00000080u);
+    put32(mem, slot + 0x10, 0x00000080u);
+    put32(mem, slot + 0x14, 0x00000000u);
+    put32(mem, slot + 0x00, 0);
+    put32(mem, slot + 0x04, 0);
+    put32(mem, slot + 0x08, 0);
+    put16(mem, slot + 0x20, 0x0200);
+    mem[slot + 0x1B] = 7;
+    mem[slot + 0x58] = 0x17;
+    mem[slot + 0x59] = 3;
+    put32(mem, slot + 0x72, A_RECLIST);
+    mem[A_RECLIST] = 2;
+    mem[A_RECLIST + 1] = 3;
+    mem[A_RECLIST + 2] = 0;
+    mem[A_RECLIST + 3] = 0;
+    mem[A_RECLIST + 4] = 0;
+    mem[A_RECLIST + 5] = 0;
+    mem[A_RECLIST + 6] = 0xFF;
+    put16(mem, H_G696, 16);
+    put16(mem, H_H97E, 0xFEAC);
+    mem[A_MARB1 + 0x18] = 0;
+}
+
+/* Scroll fixture: the quantize block with the slot high
+ * words, mismatched tile indices, and an empty pi record. */
+static void atl_scroll_stage(uint8_t *mem)
+{
+    put16(mem, R_H97E, 0x40);
+    put16(mem, R_DISP + 0x10, 0x0080);
+    put16(mem, R_DISP + 0x12, 0x0080);
+    put16(mem, R_G696, 0);
+    put16(mem, R_G698, 0);
+    put32(mem, R_PIB, A_PIBREC);
+    put16(mem, A_PIBREC + 0x18, 0);
+}
+
+/* Mover fixture: live same-class wbase slot, meff6
+ * record, and the flat meef8 ramp. */
+static void atl_mover_stage(uint8_t *mem)
+{
+    unsigned int i;
+
+    mem[A_WBASE + 0x18] = 1;
+    mem[A_WBASE + 0x1B] = 7;
+    mem[A_WBASE + 0x1A] = 1;
+    put16(mem, A_WBASE + 0x0C, 0x0080);
+    put16(mem, A_WBASE + 0x10, 0x0080);
+    put32(mem, A_MEFF6, A_MOVEREC);
+    put16(mem, A_MOVEREC + 0x0C, 0x0083);
+    put16(mem, A_MOVEREC + 0x10, 0x0083);
+    for (i = 0; i < 17; i++)
+        put16(mem, A_MEEF8 + i * 2, (uint16_t)(0x100 * (i + 1)));
 }
 
 int main(void)
@@ -3095,6 +3475,260 @@ int main(void)
         check(mem[0x510] == 0, "sp fullq");
         check(mem[0x511] == 0xFF, "sp fullq2");
         check(mem[0x600] == 7, "sp fullrec");
+    }
+    {
+        /* D0: walk skips dead slots under both flag
+         * values; the flag only reaches the scroll. */
+        static uint8_t atl_mem[ATL_MEMSZ];
+        struct sis_158cc at;
+        int pass;
+
+        for (pass = 0; pass < 2; pass++) {
+            memset(atl_mem, 0, sizeof atl_mem);
+            memset(&at, 0, sizeof at);
+            at.marb = A_MARB0;
+            atl_mem[A_MARB0 + 0x1A] = 0x21;
+            atl_mem[A_MARB1 + 0x18] = 0;
+            sis_158cc(atl_mem, pass, &at);
+            check(atl_mem[A_MARB0] == 0, "d0 skip");
+            check(atl_mem[A_MARB0 + 0x1A] == 0x21, "d0 mode");
+        }
+    }
+    {
+        /* D1: countdown '!' arm retargets then runs the
+         * trio. Marble slots stay off the player bases,
+         * so every primary gate stays shut. */
+        static uint8_t atl_mem[ATL_MEMSZ];
+        struct sis_158cc at;
+        struct sis_121b8 shell;
+        struct sis_mover mv;
+
+        memset(atl_mem, 0, sizeof atl_mem);
+        atl_mem[R_DIS] = 1;
+        atl_shell_init(&shell, atl_mem);
+        atl_mv_init(&mv, atl_mem);
+        memset(&at, 0, sizeof at);
+        at.marb = A_MARB0;
+        at.mv = mv;
+        at.shell = &shell;
+        atl_trio_stage(atl_mem);
+        sis_158cc(atl_mem, 1, &at);
+        check(atl_mem[0x201A] == 0x23, "d1 mode");
+        check(get32(atl_mem, 0x2000) == 0x00001F35u, "d1 vel");
+        check(get32(atl_mem, 0x2004) == 0x00002C4Bu, "d1 vely");
+        check(get32(atl_mem, 0x206E) == 0x00002400u, "d1 rec");
+        check(get16(atl_mem, 0x2020) == 0xFF00u, "d1 y");
+        check(get32(atl_mem, 0x201E) == 0x0088FF00u, "d1 hist");
+        check(get32(atl_mem, 0x2022) == 0x00000200u, "d1 hist2");
+        check(atl_mem[0x201C] == 0, "d1 gate");
+        check(get32(atl_mem, 0x2068) == 0x00070000u, "d1 push");
+        check(atl_mem[0x201D] == 7, "d1 dir");
+    }
+    {
+        /* D3: '$' countdown ticks without firing, then
+         * the trio folds the mode to 0x20. */
+        static uint8_t atl_mem[ATL_MEMSZ];
+        struct sis_158cc at;
+        struct sis_121b8 shell;
+        struct sis_mover mv;
+
+        memset(atl_mem, 0, sizeof atl_mem);
+        atl_mem[R_DIS] = 1;
+        atl_shell_init(&shell, atl_mem);
+        atl_mv_init(&mv, atl_mem);
+        memset(&at, 0, sizeof at);
+        at.marb = A_MARB0;
+        at.mv = mv;
+        at.shell = &shell;
+        atl_trio_stage(atl_mem);
+        atl_mem[A_MARB0 + 0x1A] = 0x24;
+        atl_mem[A_MARB0 + 0x56] = 2;
+        sis_158cc(atl_mem, 1, &at);
+        check(atl_mem[0x201A] == 0x20, "d3 mode");
+        check(atl_mem[0x2056] == 1, "d3 count");
+        check(get32(atl_mem, 0x2068) == 0x00070000u, "d3 push");
+    }
+    {
+        /* D2: status-2 stepper ticks, the scroll
+         * publishes and shifts the history over y, and
+         * the gate keeps the in-range slot. The flag
+         * invalidates the tile words first. */
+        static uint8_t atl_mem[ATL_MEMSZ];
+        struct sis_158cc at;
+        struct sis_respawn rsp;
+        struct sis_sstate sst;
+        struct sis_sight sight;
+        unsigned int a;
+        uint32_t slot = A_MARB0;
+
+        memset(atl_mem, 0, sizeof atl_mem);
+        atl_mem[R_DIS] = 1;
+        atl_rsp_init(&rsp);
+        memset(&sst, 0, sizeof sst);
+        memset(&sight, 0, sizeof sight);
+        sight.mem = atl_mem;
+        sight.eaca = A_SIGHTB;
+        memset(&at, 0, sizeof at);
+        at.marb = A_MARB0;
+        at.rsp = &rsp;
+        at.sst = &sst;
+        at.sight = &sight;
+        atl_scroll_stage(atl_mem);
+        atl_mem[slot + 0x18] = 2;
+        atl_mem[slot + 0x1A] = 0x20;
+        atl_mem[slot + 0x1B] = 7;
+        put32(atl_mem, slot + 0x00, 0);
+        put32(atl_mem, slot + 0x04, 0);
+        put32(atl_mem, slot + 0x08, 0);
+        put32(atl_mem, slot + 0x0C, 0x00800000u);
+        put32(atl_mem, slot + 0x10, 0x00800000u);
+        put32(atl_mem, slot + 0x14, 0x00400000u);
+        put16(atl_mem, slot + 0x20, 0x0200);
+        atl_mem[slot + 0x24] = 0;
+        atl_mem[slot + 0x25] = 0;
+        atl_mem[slot + 0x58] = 0x12;
+        atl_mem[slot + 0x59] = 0;
+        put32(atl_mem, slot + 0x1E, 0);
+        put32(atl_mem, slot + 0x22, 0);
+        atl_mem[slot + 0x5F] = 0;
+        atl_mem[slot + 0x60] = 5;
+        atl_mem[A_MARB1 + 0x18] = 0;
+        for (a = 0; a < 32; a++)
+            atl_mem[R_E1C28 + a] = 0xFF;
+        /* Gate-scan staging: the mask byte and the two
+         * terminators keep the bitmap walk in bounds and
+         * the heights small, so the scan keeps the slot.
+         * Nothing else on this path reads these cells. */
+        atl_mem[A_SIGHTB + 3] = 0xFF;
+        atl_mem[0x0101] = 1;
+        atl_mem[0x0002] = 1;
+        sis_158cc(atl_mem, 1, &at);
+        check(atl_mem[0x205F] == 0x01, "d2 tick");
+        check(get16(atl_mem, 0x1350) == 0x0080u, "d2 pub");
+        check(get16(atl_mem, 0x1352) == 0x0080u, "d2 puby");
+        check(get16(atl_mem, 0x13B6) == 16, "d2 quant");
+        check(get16(atl_mem, 0x13B8) == 16, "d2 quanty");
+        /* The fill survives: the published tiles match
+         * the staged cells, so no extent rebuild fires.
+         * Running the model leaves 0xFFFFFFFF here; the
+         * model output prints == 0 for this line. */
+        check(get32(atl_mem, 0x1500) == 0xFFFFFFFFu, "d2 out");
+        check(get32(atl_mem, 0x1520) == 0, "d2 out tail");
+        check(get32(atl_mem, 0x201E) == 0x00880054u, "d2 hist");
+        check(get16(atl_mem, 0x2020) == 0x0054u, "d2 y");
+        check(atl_mem[0x201C] == 1, "d2 gate");
+        check(get32(atl_mem, 0x2008) == 0, "d2 vel");
+        check(get32(atl_mem, 0x2014) == 0x00400000u, "d2 z");
+        check(atl_mem[0x201A] == 0x20, "d2 mode");
+    }
+    {
+        /* D2 flag-clear arm: without the invalidate the
+         * tile words keep the staged zeroes. */
+        static uint8_t atl_mem[ATL_MEMSZ];
+        struct sis_158cc at;
+        struct sis_respawn rsp;
+        struct sis_sstate sst;
+        struct sis_sight sight;
+        unsigned int a;
+        uint32_t slot = A_MARB0;
+
+        memset(atl_mem, 0, sizeof atl_mem);
+        atl_mem[R_DIS] = 1;
+        atl_rsp_init(&rsp);
+        memset(&sst, 0, sizeof sst);
+        memset(&sight, 0, sizeof sight);
+        sight.mem = atl_mem;
+        sight.eaca = A_SIGHTB;
+        memset(&at, 0, sizeof at);
+        at.marb = A_MARB0;
+        at.rsp = &rsp;
+        at.sst = &sst;
+        at.sight = &sight;
+        atl_scroll_stage(atl_mem);
+        atl_mem[slot + 0x18] = 2;
+        atl_mem[slot + 0x1A] = 0x20;
+        atl_mem[slot + 0x1B] = 7;
+        put32(atl_mem, slot + 0x00, 0);
+        put32(atl_mem, slot + 0x04, 0);
+        put32(atl_mem, slot + 0x08, 0);
+        put32(atl_mem, slot + 0x0C, 0x00800000u);
+        put32(atl_mem, slot + 0x10, 0x00800000u);
+        put32(atl_mem, slot + 0x14, 0x00400000u);
+        put16(atl_mem, slot + 0x20, 0x0200);
+        atl_mem[slot + 0x24] = 0;
+        atl_mem[slot + 0x25] = 0;
+        atl_mem[slot + 0x58] = 0x12;
+        atl_mem[slot + 0x59] = 0;
+        put32(atl_mem, slot + 0x1E, 0);
+        put32(atl_mem, slot + 0x22, 0);
+        atl_mem[slot + 0x5F] = 0;
+        atl_mem[slot + 0x60] = 5;
+        atl_mem[A_MARB1 + 0x18] = 0;
+        for (a = 0; a < 32; a++)
+            atl_mem[R_E1C28 + a] = 0xFF;
+        atl_mem[A_SIGHTB + 3] = 0xFF;
+        atl_mem[0x0101] = 1;
+        atl_mem[0x0002] = 1;
+        sis_158cc(atl_mem, 0, &at);
+        check(atl_mem[0x205F] == 0x01, "d2f tick");
+        check(get16(atl_mem, 0x1356) == 0, "d2f tile");
+        check(get16(atl_mem, 0x1358) == 0, "d2f tile2");
+        check(get32(atl_mem, 0x201E) == 0x00880054u, "d2f hist");
+        check(get16(atl_mem, 0x2020) == 0x0054u, "d2f y");
+        check(atl_mem[0x201C] == 1, "d2f gate");
+    }
+    {
+        /* M0: unmatched chase keeps the mode, the mover
+         * steers zero velocity, dampen leaves it alone. */
+        static uint8_t atl_mem[ATL_MEMSZ];
+        struct sis_mover mv;
+        uint32_t slot = A_MARB0;
+
+        memset(atl_mem, 0, sizeof atl_mem);
+        atl_mem[R_DIS] = 1;
+        atl_mv_init(&mv, atl_mem);
+        atl_mover_stage(atl_mem);
+        atl_mem[slot + 0x18] = 1;
+        atl_mem[slot + 0x1B] = 9;
+        atl_mem[slot + 0x1A] = 0x20;
+        put16(atl_mem, slot + 0x0C, 0x0080);
+        put16(atl_mem, slot + 0x10, 0x0080);
+        put32(atl_mem, slot + 0x68, 0);
+        put32(atl_mem, slot + 0x00, 0);
+        put32(atl_mem, slot + 0x04, 0);
+        put32(atl_mem, slot + 0x72, A_MOVETAB);
+        atl_mem[A_MOVETAB] = 0;
+        atl_mem[A_MOVETAB + 1] = 0;
+        atl_mem[A_MOVETAB + 2] = 0xFF;
+        sis_mover(atl_mem + slot, &mv);
+        check(atl_mem[0x201A] == 0x20, "m0 mode");
+        check(get32(atl_mem, 0x2000) == 0, "m0 vx");
+        check(get32(atl_mem, 0x2004) == 0, "m0 vy");
+        check(get32(atl_mem, 0x206E) == 0, "m0 rec");
+    }
+    {
+        /* M1: dampen clamps a hot velocity toward the
+         * threshold. */
+        static uint8_t atl_mem[ATL_MEMSZ];
+        uint32_t slot = A_MARB0;
+
+        memset(atl_mem, 0, sizeof atl_mem);
+        atl_mem[R_DIS] = 1;
+        atl_mover_stage(atl_mem);
+        atl_mem[slot + 0x18] = 1;
+        atl_mem[slot + 0x1A] = 0x20;
+        atl_mem[slot + 0x1B] = 9;
+        put32(atl_mem, slot + 0x00, 0x00400000u);
+        put32(atl_mem, slot + 0x04, 0xFFC00000u);
+        put32(atl_mem, slot + 0x68, 0);
+        put32(atl_mem, slot + 0x72, A_MOVETAB);
+        atl_mem[A_MOVETAB] = 0;
+        atl_mem[A_MOVETAB + 1] = 0;
+        atl_mem[A_MOVETAB + 2] = 0xFF;
+        sis_dampen(atl_mem + slot, atl_mem, A_MEEF8, 0,
+                   A_ACCFLAG);
+        check(get32(atl_mem, 0x2000) == 0x00050000u, "m1 vx");
+        check(get32(atl_mem, 0x2004) == 0xFFFB0000u, "m1 vy");
     }
 
     if (failures != 0) {

@@ -15,6 +15,15 @@
 #include "olist.h"
 #include "phys.h"
 
+/* Marble dispatch context structs owned elsewhere: the
+ * stepper tables and the per-frame shell. Declared here
+ * so the $158CC context can thread them by pointer
+ * without pulling their headers into the graph that
+ * already includes this one; the gate state comes from
+ * phys.h. */
+struct sis_respawn;
+struct sis_121b8;
+
 /* Mover work context: work-RAM slot base and count, the live
  * count seed, the waypoint table, the rescale table, the
  * accum flag byte, and the player-slot gate. All addresses
@@ -47,6 +56,40 @@ void sis_match(uint8_t *slot, const struct sis_mover *t);
  * branch is unreachable through match and stays for
  * fidelity. */
 void sis_mover(uint8_t *slot, const struct sis_mover *t);
+
+/* Marble dispatch context: the marble table base, the
+ * mover tables, and the stepper, shell, and gate tables.
+ * Respawn, shell, and gate ride by pointer because the
+ * header graph will not carry their structs by value
+ * here; tests own those structs the way the setup port
+ * owns its sight state. The live table base is $4009A4;
+ * tests stage their own base in marb. */
+struct sis_158cc {
+    uint32_t marb;
+    struct sis_mover mv;
+    const struct sis_respawn *rsp;
+    const struct sis_121b8 *shell;
+    struct sis_sstate *sst;
+    const struct sis_sight *sight;
+};
+
+/* Slot dispatcher: status-0 slots skip, a positive +0x6C
+ * counts down into a retarget on mode 0x21/0x22, mode
+ * 0x24 counts +0x56 down into a retarget, status-2 slots
+ * run the stepper, the scroll, and the gate and return,
+ * and every other live slot runs syncpos, the mover, and
+ * the $121B8 shell (FUN_000158f6). The flag reaches the
+ * scroll as the caller's leftover stack word: the ROM
+ * pushes only the slot, so $1B9CC reads the residue,
+ * which is the pushed slot low byte on the marble path
+ * (0xA4/0x20 for the two slots), always nonzero. */
+void sis_158f6(uint8_t *mem, uint32_t slot, int flag,
+               const struct sis_158cc *t);
+
+/* Marble table walk: run the dispatcher over the two
+ * stride-0x7C entries at marb (FUN_000158cc). */
+void sis_158cc(uint8_t *mem, int flag,
+               const struct sis_158cc *t);
 
 struct sis_slot_bank {
     uint8_t *base;

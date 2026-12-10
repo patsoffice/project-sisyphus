@@ -3,6 +3,8 @@
  * and the flag byte the orientation code fills in. */
 #include "slots.h"
 #include "rand.h"
+#include "respawn.h"
+#include "t6g.h"
 
 static uint16_t setup_u16(const uint8_t *mem, uint32_t off)
 {
@@ -2115,5 +2117,60 @@ void sis_holes(uint8_t *slot, const struct sis_holes *t)
             sis_sound(mem, t->dis, t->latch, 0x3E);
             return;
         }
+    }
+}
+
+/* Marble-slot dispatcher and table walk: $158F6 over one
+ * slot and the $158CC two-entry walk. Signed compares
+ * match the 68010 exactly; the status-2 test reads the
+ * status byte sign-extended. Both land in .text.atl: chunk
+ * B holds the rest of slots.o and has no room left, so
+ * sys1.ld deals these two a slice of the first-pass
+ * slack. */
+__attribute__((section(".text.atl")))
+void sis_158f6(uint8_t *mem, uint32_t slot, int flag,
+               const struct sis_158cc *t)
+{
+    uint8_t *s = mem + slot;
+
+    if (s[0x18] == 0)
+        return;
+    if ((int16_t)setup_u16(s, 0x6C) > 0) {
+        uint16_t left =
+            (uint16_t)((int16_t)setup_u16(s, 0x6C) - 1);
+
+        setup_put16(s, 0x6C, left);
+        if (left == 0 && (s[0x1A] == 0x21 || s[0x1A] == 0x22))
+            sis_retarget(s, mem);
+    }
+    if (s[0x1A] == 0x24) {
+        if (s[0x56] != 0)
+            s[0x56]--;
+        if (s[0x56] == 0)
+            sis_retarget(s, mem);
+    } else if ((int8_t)s[0x18] == 2) {
+        sis_rstep(mem, slot, t->rsp);
+        sis_rscroll(mem, slot, flag, t->rsp);
+        /* Primary stays 0: marble slots never equal the
+         * player bases, so the ROM slot-identity test
+         * never fires on this path. */
+        sis_gate(s, 0, t->sst, t->sight);
+        return;
+    }
+    sis_syncpos(s);
+    sis_mover(s, &t->mv);
+    sis_121b8(mem, slot, t->shell);
+}
+
+__attribute__((section(".text.atl")))
+void sis_158cc(uint8_t *mem, int flag,
+               const struct sis_158cc *t)
+{
+    uint32_t slot = t->marb;
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        sis_158f6(mem, slot, flag, t);
+        slot += 0x7Cu;
     }
 }
