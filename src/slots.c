@@ -230,6 +230,27 @@ int32_t sis_marbfree(const struct sis_marbfree *t)
     return found;
 }
 
+/* Marble holder check: 2 stride-$7C records, a live
+ * record holding the caller long reports 1, else 0. The
+ * BNE counter makes 2 the exact trip total, with an early
+ * return on a hit. Lands in .text.setup with the other
+ * setup leaves. */
+__attribute__((section(".text.setup")))
+int32_t sis_marbmatch(const struct sis_marbmatch *t)
+{
+    const uint8_t *mem = t->mem;
+    uint32_t want = setup_u32(mem, t->rec_addr + 2u);
+    unsigned int i;
+
+    for (i = 0; i < 2u; i++) {
+        uint32_t s = t->base_addr + i * 0x7Cu;
+
+        if (mem[s + 0x18u] != 0 && setup_u32(mem, s + 0x72u) == want)
+            return 1;
+    }
+    return 0;
+}
+
 /* Record planter: scan for the first free record, then run
  * sub 0 with the caller pointer; a full table skips the
  * call. Lands in .text.setup with the other setup leaves. */

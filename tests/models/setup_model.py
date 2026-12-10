@@ -15,7 +15,7 @@ Usage: python3 setup_model.py  (prints vectors as C checks)
 import rand_model as R
 import script_model as S
 
-MEMSZ = 0x3700
+MEMSZ = 0x3800
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -60,6 +60,13 @@ V_BASE = 0x3630
 V_STRIDE = 0x7C
 V_N = 2
 VMISS = 0xFFFFFFFF
+
+# $159D8 fixture map. Caller entry plus the V marble pair;
+# the check compares the caller +0x2 long against each live
+# record +0x72 long. The second record +0x72 read lands past
+# 0x3700, so the image grows to 0x3800 here.
+MREC = 0x9F4
+MWANT = 0x1E000
 
 # $12D46 planter pointer, staged as a plain value.
 GPTR = 0x1D854
@@ -553,6 +560,29 @@ def stage_marb(mem, statuses):
     S.put32(mem, V_TAB + 4, V_BASE + V_STRIDE)
     mem[V_BASE + 0x18] = statuses[0]
     mem[V_BASE + V_STRIDE + 0x18] = statuses[1]
+
+
+def marbmatch159d8(mem, e):
+    """Run $159D8."""
+    want = S.u32(mem, e["rec"] + 2)
+    for k in range(V_N):
+        s = e["base"] + k * V_STRIDE
+        if mem[s + 0x18] != 0 and S.u32(mem, s + 0x72) == want:
+            return 1
+    return 0
+
+
+def stage_mmatch(mem, want):
+    S.put32(mem, MREC + 2, want)
+    for k in range(V_N):
+        s = V_BASE + k * V_STRIDE
+        mem[s + 0x18] = 0
+        S.put32(mem, s + 0x72, 0)
+
+
+def live_mheld(mem, k, ptr):
+    mem[V_BASE + k * V_STRIDE + 0x18] = 1
+    S.put32(mem, V_BASE + k * V_STRIDE + 0x72, ptr)
 
 
 def plantrec12d46(mem, e):
@@ -1726,6 +1756,54 @@ def v_freescan():
     ck("f1 miss", "run_scan() == -1")
 
 
+def v_m0():
+    # M0: first-slot holder reports 1.
+    mem = fresh()
+    stage_mmatch(mem, MWANT)
+    live_mheld(mem, 0, MWANT)
+    assert marbmatch159d8(mem, {"rec": MREC, "base": V_BASE}) == 1
+    print("    /* M0: first holder reports 1 */")
+    ck("m0 hit", "run_mmatch() == 1")
+
+
+def v_m1():
+    # M1: second-slot holder reports 1.
+    mem = fresh()
+    stage_mmatch(mem, MWANT)
+    live_mheld(mem, 1, MWANT)
+    assert marbmatch159d8(mem, {"rec": MREC, "base": V_BASE}) == 1
+    print("    /* M1: second holder reports 1 */")
+    ck("m1 hit", "run_mmatch() == 1")
+
+
+def v_m2():
+    # M2: live records holding other pointers report 0.
+    mem = fresh()
+    stage_mmatch(mem, MWANT)
+    live_mheld(mem, 0, MWANT + 1)
+    live_mheld(mem, 1, MWANT + 2)
+    assert marbmatch159d8(mem, {"rec": MREC, "base": V_BASE}) == 0
+    print("    /* M2: live miss reports 0 */")
+    ck("m2 miss", "run_mmatch() == 0")
+
+
+def v_m3():
+    # M3: matching but dead records report 0.
+    mem = fresh()
+    stage_mmatch(mem, MWANT)
+    S.put32(mem, V_BASE + 0x72, MWANT)
+    assert marbmatch159d8(mem, {"rec": MREC, "base": V_BASE}) == 0
+    print("    /* M3: dead match reports 0 */")
+    ck("m3 dead", "run_mmatch() == 0")
+
+
+def v_marbmatch():
+    v_m0()
+    v_m1()
+    v_m2()
+    v_m3()
+
+
 def v_marbfree():
     # V0: both clear, the later entry wins.
     mem = fresh()
@@ -1763,6 +1841,7 @@ def run_vectors():
     v_curseed()
     v_freescan()
     v_marbfree()
+    v_marbmatch()
     v_plantrec()
     v_helper()
     v_tabcopy()

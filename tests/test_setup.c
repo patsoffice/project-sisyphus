@@ -94,7 +94,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x3700];
+static uint8_t mem_image[0x3800];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -262,6 +262,12 @@ static int32_t run_scan(void)
 #define V_TAB 0x3620u
 #define V_BASE 0x3630u
 #define V_STRIDE 0x7Cu
+#define V_N 2u
+
+/* $159D8 fixture map, mirroring tests/models/setup_model.py:
+ * caller entry plus the V marble pair. */
+#define M_REC 0x9F4u
+#define M_WANT 0x1E000u
 
 static void base_marb(uint8_t s0, uint8_t s1)
 {
@@ -279,6 +285,36 @@ static int32_t run_marb(void)
     t.mem = mem_image;
     t.tab_addr = V_TAB;
     return sis_marbfree(&t);
+}
+
+static void base_mmatch(uint32_t want)
+{
+    unsigned int k;
+
+    put32(mem_image, M_REC + 2u, want);
+    for (k = 0; k < V_N; k++) {
+        uint32_t s = V_BASE + k * V_STRIDE;
+
+        mem_image[s + 0x18u] = 0;
+        put32(mem_image, s + 0x72u, 0);
+    }
+}
+
+static void live_mheld(unsigned int k, uint32_t ptr)
+{
+    mem_image[V_BASE + k * V_STRIDE + 0x18u] = 1;
+    put32(mem_image, V_BASE + k * V_STRIDE + 0x72u, ptr);
+}
+
+static int32_t run_mmatch(void)
+{
+    struct sis_marbmatch t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.rec_addr = M_REC;
+    t.base_addr = V_BASE;
+    return sis_marbmatch(&t);
 }
 
 /* $26B10 fixture map, mirroring tests/models/setup_model.py:
@@ -1043,6 +1079,31 @@ int main(void)
     base_mem(1);
     base_marb(1, 2);
     check((run_marb() == -1), "v3 miss");
+
+    /* M0: first holder reports 1 */
+    base_mem(1);
+    base_mmatch(M_WANT);
+    live_mheld(0, M_WANT);
+    check((run_mmatch() == 1), "m0 hit");
+
+    /* M1: second holder reports 1 */
+    base_mem(1);
+    base_mmatch(M_WANT);
+    live_mheld(1, M_WANT);
+    check((run_mmatch() == 1), "m1 hit");
+
+    /* M2: live miss reports 0 */
+    base_mem(1);
+    base_mmatch(M_WANT);
+    live_mheld(0, M_WANT + 1u);
+    live_mheld(1, M_WANT + 2u);
+    check((run_mmatch() == 0), "m2 miss");
+
+    /* M3: dead match reports 0 */
+    base_mem(1);
+    base_mmatch(M_WANT);
+    put32(mem_image, V_BASE + 0x72u, M_WANT);
+    check((run_mmatch() == 0), "m3 dead");
 
     /* H0: state 0 skips the scan; drives still run */
     {

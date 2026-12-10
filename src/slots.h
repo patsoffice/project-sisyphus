@@ -182,6 +182,20 @@ struct sis_marbfree {
 
 int32_t sis_marbfree(const struct sis_marbfree *t);
 
+/* Marble holder check (FUN_000159D8): scan the 2
+ * stride-$7C records at base, reporting 1 when a live
+ * (+0x18 nonzero) record holds the caller +0x2 long at
+ * +0x72, else 0. The ROM walks the pair with a BNE
+ * counter, returning early on a hit. All addresses are
+ * mem offsets. */
+struct sis_marbmatch {
+    const uint8_t *mem;
+    uint32_t rec_addr;
+    uint32_t base_addr;
+};
+
+int32_t sis_marbmatch(const struct sis_marbmatch *t);
+
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is
