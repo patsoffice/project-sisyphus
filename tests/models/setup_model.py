@@ -123,6 +123,18 @@ OREC = 0x9F4
 OWANT = 0x1D000  # staged caller pointer
 OFLAG = 0x0C  # null-pointer flag byte
 
+# $12F44 fixture map. Control record reusing N_REC, request
+# cells, and counter byte; queue and table reuse the N
+# fixtures outright.
+Q_REC = 0x3200
+Q_REQ = 0x3330
+Q_CNT = 0x3338
+Q_PTR = 0x1234  # staged plant pointer
+QMODE = 3  # mode byte the plant writes
+QTICK = 6  # +0x1F value ticking the counter
+QTICKED = 4  # counter after one tick from 5
+QNOMATCH = 0x999  # request value matching nothing
+
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
 # per-index table, and the tail cells.
@@ -1091,6 +1103,204 @@ def v_ptrmatch():
     v_o4()
 
 
+def recctl12f44(mem, e):
+    """Run $12F44."""
+    rec = e["rec"]
+    sub = e["sub"]
+    if sub < 0:
+        return
+    if sub == 0:
+        S.put32(mem, rec + 0x3A, e["ptr"])
+        mem[rec + 0x1A] = 3
+        mem[rec + 0x18] = 1
+    elif sub == 1:
+        if S.u32(mem, e["req"]) == rec:
+            S.put32(mem, e["req"] + 4, 0)
+            S.put32(mem, e["req"], 0)
+        mem[rec + 0x18] = 0
+        mem[rec + 0x1A] = 0
+        if S.s8(mem, rec + 0x1F) == QTICK:
+            mem[e["cnt"]] = (mem[e["cnt"]] - 1) & 0xFF
+        if S.s8(mem, rec + 0x1E) != 1:
+            unqueue18f46(
+                mem, e["q"], e["t1"], S.s8(mem, rec + 0x1F), S.s8(mem, rec + 0x19)
+            )
+
+
+def stage_recctl(mem):
+    S.put32(mem, Q_REQ, Q_REC)
+    mem[Q_CNT] = 5
+    mem[NQ] = 3
+    mem[NQ + 1] = 0xFF
+    S.put32(mem, NT1 + 3 * 4, NENTRY)
+    mem[NENTRY] = 6
+    mem[NENTRY + 1] = 7
+
+
+def v_q0():
+    # Q0: negative sub does nothing.
+    mem = fresh()
+    stage_recctl(mem)
+    recctl12f44(
+        mem,
+        {
+            "rec": Q_REC,
+            "sub": -1,
+            "ptr": 0,
+            "req": Q_REQ,
+            "cnt": Q_CNT,
+            "q": NQ,
+            "t1": NT1,
+        },
+    )
+    assert mem[Q_REC + 0x18] == 0
+    assert mem[Q_REC + 0x1A] == 0
+    print("q0 neg ignored")
+
+
+def v_q1():
+    # Q1: sub 0 plants the pointer and wakes the record.
+    mem = fresh()
+    stage_recctl(mem)
+    recctl12f44(
+        mem,
+        {
+            "rec": Q_REC,
+            "sub": 0,
+            "ptr": Q_PTR,
+            "req": Q_REQ,
+            "cnt": Q_CNT,
+            "q": NQ,
+            "t1": NT1,
+        },
+    )
+    assert S.u32(mem, Q_REC + 0x3A) == Q_PTR
+    assert mem[Q_REC + 0x1A] == QMODE
+    assert mem[Q_REC + 0x18] == 1
+    print("q1 plant ok")
+
+
+def v_q2():
+    # Q2: sub 1 clears the named request and unqueues.
+    mem = fresh()
+    stage_recctl(mem)
+    mem[Q_REC + 0x18] = 1
+    mem[Q_REC + 0x1A] = 1
+    mem[Q_REC + 0x1F] = 6
+    mem[Q_REC + 0x1E] = 0
+    mem[Q_REC + 0x19] = 7
+    recctl12f44(
+        mem,
+        {
+            "rec": Q_REC,
+            "sub": 1,
+            "ptr": 0,
+            "req": Q_REQ,
+            "cnt": Q_CNT,
+            "q": NQ,
+            "t1": NT1,
+        },
+    )
+    assert S.u32(mem, Q_REQ) == 0
+    assert S.u32(mem, Q_REQ + 4) == 0
+    assert mem[Q_REC + 0x18] == 0
+    assert mem[Q_REC + 0x1A] == 0
+    assert mem[Q_CNT] == QTICKED
+    assert mem[NQ] == NQTERM
+    assert mem[NENTRY] == 0
+    print("q2 unplant ok")
+
+
+def v_q3():
+    # Q3: the exempt record skips the queue.
+    mem = fresh()
+    stage_recctl(mem)
+    S.put32(mem, Q_REQ, QNOMATCH)
+    mem[Q_REC + 0x18] = 1
+    mem[Q_REC + 0x1A] = 1
+    mem[Q_REC + 0x1F] = QTICK
+    mem[Q_REC + 0x1E] = 1
+    recctl12f44(
+        mem,
+        {
+            "rec": Q_REC,
+            "sub": 1,
+            "ptr": 0,
+            "req": Q_REQ,
+            "cnt": Q_CNT,
+            "q": NQ,
+            "t1": NT1,
+        },
+    )
+    assert S.u32(mem, Q_REQ) == QNOMATCH
+    assert mem[Q_CNT] == QTICKED
+    print("q3 exempt ok")
+
+
+def v_q4():
+    # Q4: request and queue mismatch keeps everything.
+    mem = fresh()
+    stage_recctl(mem)
+    S.put32(mem, Q_REQ, QNOMATCH)
+    mem[Q_REC + 0x18] = 1
+    mem[Q_REC + 0x1A] = 1
+    mem[Q_REC + 0x1F] = QTICK
+    mem[Q_REC + 0x1E] = 0
+    mem[Q_REC + 0x19] = 7
+    qi = 9
+    keep = 3
+    mem[NQ] = qi
+    S.put32(mem, NT1 + qi * 4, NENTRY + 4)
+    mem[NENTRY + 4] = keep
+    recctl12f44(
+        mem,
+        {
+            "rec": Q_REC,
+            "sub": 1,
+            "ptr": 0,
+            "req": Q_REQ,
+            "cnt": Q_CNT,
+            "q": NQ,
+            "t1": NT1,
+        },
+    )
+    assert S.u32(mem, Q_REQ) == QNOMATCH
+    assert mem[Q_CNT] == QTICKED
+    assert mem[NQ] == qi
+    assert mem[NENTRY + 4] == keep
+    print("q4 kept ok")
+
+
+def v_q5():
+    # Q5: sub 5 does nothing.
+    mem = fresh()
+    stage_recctl(mem)
+    recctl12f44(
+        mem,
+        {
+            "rec": Q_REC,
+            "sub": 5,
+            "ptr": 0,
+            "req": Q_REQ,
+            "cnt": Q_CNT,
+            "q": NQ,
+            "t1": NT1,
+        },
+    )
+    assert mem[Q_REC + 0x18] == 0
+    assert mem[Q_REC + 0x1A] == 0
+    print("q5 other ignored")
+
+
+def v_recctl():
+    v_q0()
+    v_q1()
+    v_q2()
+    v_q3()
+    v_q4()
+    v_q5()
+
+
 def v_plantrec():
     # G0: free record plants through sub 0.
     mem = fresh()
@@ -1149,6 +1359,7 @@ def run_vectors():
     v_mtable()
     v_recclr()
     v_ptrmatch()
+    v_recctl()
 
 
 if __name__ == "__main__":
