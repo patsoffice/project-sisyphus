@@ -127,6 +127,18 @@ struct sis_slotreset {
 
 void sis_slotreset(struct sis_slotreset *t);
 
+/* Word-table copy (FUN_00011AC2): copy count words from src
+ * to dst, ascending (MOVE.W post-increment pair with DBF).
+ * All addresses are mem offsets. */
+struct sis_wordcopy {
+    uint8_t *mem;
+    uint32_t dst_addr;
+    uint32_t src_addr;
+    unsigned int count;
+};
+
+void sis_wordcopy(struct sis_wordcopy *t);
+
 /* Snapshot position-derived work fields when +0x36 is clear:
  * tile coords from the position longs, ground from +0x14,
  * mode from +0x1B (FUN_000253bc). */

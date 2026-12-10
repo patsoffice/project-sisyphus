@@ -187,6 +187,38 @@ static void run_setup(void)
 #define R_C58 0x9ECu
 #define R_W10 0x9F0u
 
+/* $11AC2 fixture map, mirroring tests/models/setup_model.py:
+ * source and destination in free space with guard words. */
+#define W_SRC 0xB00u
+#define W_DST 0xC00u
+#define W_N 66u
+
+static void base_copy(void)
+{
+    unsigned int i;
+
+    base_mem(1);
+    for (i = 0; i < W_N; i++)
+        put16(mem_image, W_SRC + i * 2u,
+              (uint16_t)((0x100u + i * 0x101u) & 0xFFFFu));
+    put16(mem_image, W_DST - 2u, 0x5A5Au);
+    put16(mem_image, W_DST + W_N * 2u, 0x5A5Au);
+    for (i = 0; i < W_N * 2u; i++)
+        mem_image[W_DST + i] = (uint8_t)i;
+}
+
+static void run_copy(void)
+{
+    struct sis_wordcopy t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.dst_addr = W_DST;
+    t.src_addr = W_SRC;
+    t.count = W_N;
+    sis_wordcopy(&t);
+}
+
 static void base_reset(uint16_t count, uint8_t opt)
 {
     unsigned int c;
@@ -406,6 +438,27 @@ int main(void)
         check((mem[R_C58] == 0), "r3 c58");
         check((mem[R_TAB] == 0xFF), "r3 tab0");
         check((mem[R_TAB + 12] == 0xFF), "r3 tab1");
+    }
+
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int i;
+        unsigned int bad = 0;
+
+        /* W0: 66-word copy */
+        base_copy();
+        run_copy();
+        check((get16(mem, W_DST) == get16(mem, W_SRC)), "w0 first");
+        check((get16(mem, W_DST + 65u * 2u) ==
+               get16(mem, W_SRC + 65u * 2u)), "w0 last");
+        for (i = 0; i < W_N; i++)
+            if (get16(mem, W_DST + i * 2u) !=
+                get16(mem, W_SRC + i * 2u))
+                bad++;
+        check((bad == 0), "w0 words");
+        check((get16(mem, W_DST - 2u) == 0x5A5Au), "w0 lo-guard");
+        check((get16(mem, W_DST + 66u * 2u) == 0x5A5Au),
+              "w0 hi-guard");
     }
 
     if (failures != 0) {

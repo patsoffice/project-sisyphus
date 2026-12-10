@@ -139,6 +139,24 @@ void sis_slotreset(struct sis_slotreset *t)
     mem[t->c58_addr] = 0;
 }
 
+/* Word-table copy: ascending word copy, the DBF tail making
+ * count the exact word total. Lands in .text.atl with the
+ * other setup-pair ports. */
+__attribute__((section(".text.atl")))
+void sis_wordcopy(struct sis_wordcopy *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t d = t->dst_addr;
+    uint32_t s = t->src_addr;
+    unsigned int i;
+
+    for (i = 0; i < t->count; i++) {
+        setup_put16(mem, d, setup_u16(mem, s));
+        d += 2u;
+        s += 2u;
+    }
+}
+
 void sis_syncpos(uint8_t *slot)
 {
     uint16_t tx;

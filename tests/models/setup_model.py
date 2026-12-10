@@ -16,6 +16,13 @@ import script_model as S
 
 MEMSZ = 0x1000
 
+# $11AC2 fixture map. Source and destination live in free
+# scratch with guard words on both sides of the target.
+WSRC = 0xB00
+WDST = 0xC00
+WWORDS = 66
+WGUARD = 0x5A5A
+
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
 # per-index table, and the tail cells.
@@ -203,11 +210,39 @@ def v_negative():
     tail_checks("r3")
 
 
+def wordcopy11ac2(mem, dst, src, n):
+    """Run $11AC2."""
+    for i in range(n):
+        S.put16(mem, dst + i * 2, S.u16(mem, src + i * 2))
+
+
+def v_wordcopy():
+    # W0: 66-word copy, guards on both sides untouched.
+    mem = fresh()
+    for i in range(WWORDS):
+        S.put16(mem, WSRC + i * 2, (0x100 + i * 0x101) & 0xFFFF)
+    S.put16(mem, WDST - 2, WGUARD)
+    S.put16(mem, WDST + WWORDS * 2, WGUARD)
+    for i in range(WDST, WDST + WWORDS * 2):
+        mem[i] = i & 0xFF
+    wordcopy11ac2(mem, WDST, WSRC, WWORDS)
+    for i in range(WWORDS):
+        assert S.u16(mem, WDST + i * 2) == S.u16(mem, WSRC + i * 2)
+    assert S.u16(mem, WDST - 2) == WGUARD
+    assert S.u16(mem, WDST + WWORDS * 2) == WGUARD
+    print("    /* W0: 66-word copy */")
+    ck("w0 first", "get16(mem, W_DST) == get16(mem, W_SRC)")
+    ck("w0 last", "get16(mem, W_DST + 65 * 2u) == get16(mem, W_SRC + 65 * 2u)")
+    ck("w0 lo-guard", "get16(mem, W_DST - 2u) == 0x5A5Au")
+    ck("w0 hi-guard", "get16(mem, W_DST + 66 * 2u) == 0x5A5Au")
+
+
 def run_vectors():
     v_clear()
     v_full()
     v_split()
     v_negative()
+    v_wordcopy()
 
 
 if __name__ == "__main__":
