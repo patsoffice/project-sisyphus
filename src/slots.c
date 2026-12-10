@@ -266,6 +266,24 @@ void sis_palclear(struct sis_palclear *t)
     }
 }
 
+/* Table tail: 32-word ascending copy, the ROM's byte
+ * counter making 32 the exact trip total. Lands in
+ * .text.setup with the other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_tabtail(struct sis_tabtail *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t d = t->dst_addr;
+    uint32_t s = t->src_addr;
+    unsigned int i;
+
+    for (i = 0; i < 32u; i++) {
+        setup_put16(mem, d, setup_u16(mem, s));
+        d += 2u;
+        s += 2u;
+    }
+}
+
 void sis_syncpos(uint8_t *slot)
 {
     uint16_t tx;

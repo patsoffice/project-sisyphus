@@ -75,6 +75,12 @@ HDEC = 4  # countdown word after one tick
 HGARB = 0xBBBB  # staged garbage proving no copy
 HCOPY0 = 0x1000  # first staged copy source word
 
+# $26B10 fixture map. Fixed 32-word copy with guard words
+# on both sides of the destination.
+TBSRC = 0xA00
+TBDST = 0xA80
+TBN = 32
+
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
 # per-index table, and the tail cells.
@@ -591,6 +597,64 @@ def v_helper():
     v_h2()
 
 
+def tabcopy26b10(mem, dst, src):
+    """Run $26B10."""
+    for k in range(TBN):
+        S.put16(mem, dst + k * 2, S.u16(mem, src + k * 2))
+
+
+def stage_tabcopy(mem, down):
+    if down:
+        base = 0x2000
+        step = -0x101
+    else:
+        base = 0x1000
+        step = 0x101
+    for k in range(TBN):
+        S.put16(mem, TBSRC + k * 2, (base + k * step) & 0xFFFF)
+    S.put16(mem, TBDST - 2, WGUARD)
+    S.put16(mem, TBDST + TBN * 2, WGUARD)
+    for k in range(TBDST, TBDST + TBN * 2):
+        mem[k] = k & 0xFF
+
+
+def v_tab0():
+    # T0: ascending pattern copies all 32 words, guards kept.
+    mem = fresh()
+    stage_tabcopy(mem, False)
+    tabcopy26b10(mem, TBDST, TBSRC)
+    for k in range(TBN):
+        assert S.u16(mem, TBDST + k * 2) == S.u16(mem, TBSRC + k * 2)
+    assert S.u16(mem, TBDST - 2) == WGUARD
+    assert S.u16(mem, TBDST + TBN * 2) == WGUARD
+    print("    /* T0: ascending pattern, 32 words */")
+    ck("t0 first", "get16(mem, T_DST) == get16(mem, T_SRC)")
+    ck("t0 last", "get16(mem, T_DST + 31 * 2u) == get16(mem, T_SRC + 31 * 2u)")
+    ck("t0 lo-guard", "get16(mem, T_DST - 2u) == 0x5A5Au")
+    ck("t0 hi-guard", "get16(mem, T_DST + 32 * 2u) == 0x5A5Au")
+
+
+def v_tab1():
+    # T1: descending pattern catches a reversed copy.
+    mem = fresh()
+    stage_tabcopy(mem, True)
+    tabcopy26b10(mem, TBDST, TBSRC)
+    for k in range(TBN):
+        assert S.u16(mem, TBDST + k * 2) == S.u16(mem, TBSRC + k * 2)
+    assert S.u16(mem, TBDST - 2) == WGUARD
+    assert S.u16(mem, TBDST + TBN * 2) == WGUARD
+    print("    /* T1: descending pattern, 32 words */")
+    ck("t1 first", "get16(mem, T_DST) == get16(mem, T_SRC)")
+    ck("t1 last", "get16(mem, T_DST + 31 * 2u) == get16(mem, T_SRC + 31 * 2u)")
+    ck("t1 lo-guard", "get16(mem, T_DST - 2u) == 0x5A5Au")
+    ck("t1 hi-guard", "get16(mem, T_DST + 32 * 2u) == 0x5A5Au")
+
+
+def v_tabcopy():
+    v_tab0()
+    v_tab1()
+
+
 def v_plantrec():
     # G0: free record plants through sub 0.
     mem = fresh()
@@ -643,6 +707,7 @@ def run_vectors():
     v_freescan()
     v_plantrec()
     v_helper()
+    v_tabcopy()
 
 
 if __name__ == "__main__":

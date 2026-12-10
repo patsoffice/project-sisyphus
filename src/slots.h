@@ -198,6 +198,18 @@ struct sis_palclear {
 
 void sis_palclear(struct sis_palclear *t);
 
+/* Table tail (FUN_00026B10): copy 32 words from src to
+ * dst, ascending (MOVE.W post-increment pair with a
+ * byte-counter BNE). The trip count is fixed in the ROM;
+ * both addresses are mem offsets. */
+struct sis_tabtail {
+    uint8_t *mem;
+    uint32_t dst_addr;
+    uint32_t src_addr;
+};
+
+void sis_tabtail(struct sis_tabtail *t);
+
 /* Snapshot position-derived work fields when +0x36 is clear:
  * tile coords from the position longs, ground from +0x14,
  * mode from +0x1B (FUN_000253bc). */

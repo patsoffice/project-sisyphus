@@ -255,6 +255,12 @@ static int32_t run_scan(void)
     return sis_freescan(&t);
 }
 
+/* $26B10 fixture map, mirroring tests/models/setup_model.py:
+ * fixed 32-word copy with guard words. */
+#define TB_SRC 0xA00u
+#define TB_DST 0xA80u
+#define TB_N 32u
+
 /* $12D46 fixture: the pointer value planted through sub 0. */
 #define G_PTR 0x1D854u
 
@@ -271,6 +277,37 @@ static void run_plant(uint32_t ptr)
     t.q_addr = 0x1A28u;
     t.t1_addr = 0x1A30u;
     sis_plantrec(&t);
+}
+
+static void base_tabcopy(int down)
+{
+    unsigned int k;
+
+    base_mem(1);
+    for (k = 0; k < TB_N; k++) {
+        uint16_t v;
+
+        if (down)
+            v = (uint16_t)(0x2000u + (TB_N - 1u - k) * 0x101u);
+        else
+            v = (uint16_t)(0x1000u + k * 0x101u);
+        put16(mem_image, TB_SRC + k * 2u, v);
+    }
+    put16(mem_image, TB_DST - 2u, 0x5A5Au);
+    put16(mem_image, TB_DST + TB_N * 2u, 0x5A5Au);
+    for (k = 0; k < TB_N * 2u; k++)
+        mem_image[TB_DST + k] = (uint8_t)k;
+}
+
+static void run_tabcopy(void)
+{
+    struct sis_tabtail t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.dst_addr = TB_DST;
+    t.src_addr = TB_SRC;
+    sis_tabtail(&t);
 }
 
 static void run_helper(void)
@@ -742,6 +779,50 @@ int main(void)
         check((get16(mem, H_COPY_DST) == 0xBBBBu), "h2 nocopy");
         check((get16(mem, H_BASE + 24u * 0x56u + 0x1C) == 4),
               "h2 drive");
+    }
+
+    /* T0: ascending pattern copies all 32 words */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+        unsigned int bad = 0;
+
+        base_tabcopy(0);
+        run_tabcopy();
+        for (k = 0; k < TB_N; k++)
+            if (get16(mem, TB_DST + k * 2u) !=
+                get16(mem, TB_SRC + k * 2u))
+                bad++;
+        check((bad == 0), "t0 words");
+        check((get16(mem, TB_DST) == get16(mem, TB_SRC)), "t0 first");
+        check((get16(mem, TB_DST + 31u * 2u) ==
+               get16(mem, TB_SRC + 31u * 2u)),
+              "t0 last");
+        check((get16(mem, TB_DST - 2u) == 0x5A5Au), "t0 lo-guard");
+        check((get16(mem, TB_DST + 32u * 2u) == 0x5A5Au),
+              "t0 hi-guard");
+    }
+
+    /* T1: descending pattern catches a reversed copy */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+        unsigned int bad = 0;
+
+        base_tabcopy(1);
+        run_tabcopy();
+        for (k = 0; k < TB_N; k++)
+            if (get16(mem, TB_DST + k * 2u) !=
+                get16(mem, TB_SRC + k * 2u))
+                bad++;
+        check((bad == 0), "t1 words");
+        check((get16(mem, TB_DST) == get16(mem, TB_SRC)), "t1 first");
+        check((get16(mem, TB_DST + 31u * 2u) ==
+               get16(mem, TB_SRC + 31u * 2u)),
+              "t1 last");
+        check((get16(mem, TB_DST - 2u) == 0x5A5Au), "t1 lo-guard");
+        check((get16(mem, TB_DST + 32u * 2u) == 0x5A5Au),
+              "t1 hi-guard");
     }
 
     {
