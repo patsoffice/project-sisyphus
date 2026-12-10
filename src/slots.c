@@ -271,6 +271,27 @@ int32_t sis_foeheld(const struct sis_foeheld *t)
     return 0;
 }
 
+/* Ghost holder check: 7 stride-$42 records, a live
+ * record holding the caller long reports 1, else 0. The
+ * BNE counter makes 7 the exact trip total, with an early
+ * return on a hit. Lands in .text.setup with the other
+ * setup leaves. */
+__attribute__((section(".text.setup")))
+int32_t sis_ghostheld(const struct sis_ghostheld *t)
+{
+    const uint8_t *mem = t->mem;
+    uint32_t want = setup_u32(mem, t->rec_addr + 2u);
+    unsigned int i;
+
+    for (i = 0; i < 7u; i++) {
+        uint32_t s = t->base_addr + i * 0x42u;
+
+        if (mem[s + 0x18u] != 0 && setup_u32(mem, s + 0x30u) == want)
+            return 1;
+    }
+    return 0;
+}
+
 /* Marble placer: level-table straddle planting plus the
  * stale-record kill sweep. A spent free-slot scan ends
  * planting early; the BNE trip totals stay exact on both

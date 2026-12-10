@@ -17,7 +17,7 @@ import rand_model as R
 import respawn_model as P
 import script_model as S
 
-MEMSZ = 0x3C00
+MEMSZ = 0x3E00
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -177,6 +177,16 @@ Z_SLVL = 0x3B49
 Z_VAR = 0x3B4D
 Z_PTR2 = 0x3B51  # second pointer record, past the sight cells
 Z_NULLBOX = 0xFFFFFFFF  # null box pointer taking the flat arm
+
+# $1730C fixture map. Caller entry plus seven stride-$42
+# ghost records; the check compares the caller +0x2 long
+# against each live record +0x30 long. The tail past
+# 0x3C00 grows the image to 0x3E00 here.
+Y_BASE = 0x3B5C
+Y_STRIDE = 0x42
+Y_N = 7
+Y_REC = 0x3D24
+Y_WANT = 0x1E000
 Z_B0 = 0x10  # first entry class byte
 Z_B1 = 0x15  # second entry class byte
 Z_B6 = 0x07  # entry flavor byte planted at +0x1B
@@ -2759,6 +2769,78 @@ def v_foeheld():
     v_k3()
 
 
+def ghostheld1730c(mem, e):
+    """Run $1730C."""
+    want = S.u32(mem, e["rec"] + 2)
+    for k in range(Y_N):
+        s = e["base"] + k * Y_STRIDE
+        if mem[s + 0x18] != 0 and S.u32(mem, s + 0x30) == want:
+            return 1
+    return 0
+
+
+def stage_ghost(mem, want):
+    S.put32(mem, Y_REC + 2, want)
+    for k in range(Y_N):
+        s = Y_BASE + k * Y_STRIDE
+        mem[s + 0x18] = 0
+        S.put32(mem, s + 0x30, 0)
+
+
+def live_ghost(mem, k, ptr):
+    mem[Y_BASE + k * Y_STRIDE + 0x18] = 1
+    S.put32(mem, Y_BASE + k * Y_STRIDE + 0x30, ptr)
+
+
+def v_l0():
+    # L0: first holder reports 1.
+    mem = fresh()
+    stage_ghost(mem, Y_WANT)
+    live_ghost(mem, 0, Y_WANT)
+    assert ghostheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 1
+    print("    /* L0: first holder reports 1 */")
+    ck("l0 hit", "run_ghostheld() == 1")
+
+
+def v_l1():
+    # L1: last holder reports 1.
+    mem = fresh()
+    stage_ghost(mem, Y_WANT)
+    live_ghost(mem, 6, Y_WANT)
+    assert ghostheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 1
+    print("    /* L1: last holder reports 1 */")
+    ck("l1 hit", "run_ghostheld() == 1")
+
+
+def v_l2():
+    # L2: live records holding other pointers report 0.
+    mem = fresh()
+    stage_ghost(mem, Y_WANT)
+    for k in range(Y_N):
+        live_ghost(mem, k, Y_WANT + k + 1)
+    assert ghostheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 0
+    print("    /* L2: live miss reports 0 */")
+    ck("l2 miss", "run_ghostheld() == 0")
+
+
+def v_l3():
+    # L3: matching but dead records report 0.
+    mem = fresh()
+    stage_ghost(mem, Y_WANT)
+    S.put32(mem, Y_BASE + 0x30, Y_WANT)
+    live_ghost(mem, 3, Y_WANT + 1)
+    assert ghostheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 0
+    print("    /* L3: dead match reports 0 */")
+    ck("l3 dead", "run_ghostheld() == 0")
+
+
+def v_ghostheld():
+    v_l0()
+    v_l1()
+    v_l2()
+    v_l3()
+
+
 def put_foe_entry(mem, e, *spec):
     b0, b1, ptr, b6 = spec
     mem[e] = b0 & 0xFF
@@ -3017,6 +3099,7 @@ def run_vectors():
     v_foefree()
     v_foeheld()
     v_foeplace()
+    v_ghostheld()
     v_plantrec()
     v_helper()
     v_tabcopy()

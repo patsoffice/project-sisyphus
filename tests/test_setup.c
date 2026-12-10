@@ -95,7 +95,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x3C00];
+static uint8_t mem_image[0x3E00];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -537,6 +537,44 @@ static int32_t run_fheld(void)
     t.rec_addr = J_REC;
     t.base_addr = J_BASE;
     return sis_foeheld(&t);
+}
+
+/* $1730C fixture map, mirroring tests/models/setup_model.py:
+ * caller entry plus seven stride-$42 ghost records. */
+#define Y_BASE 0x3B5Cu
+#define Y_STRIDE 0x42u
+#define Y_N 7u
+#define Y_REC 0x3D24u
+#define Y_WANT 0x1F000u
+
+static void base_ghost(uint32_t want)
+{
+    unsigned int k;
+
+    put32(mem_image, Y_REC + 2u, want);
+    for (k = 0; k < Y_N; k++) {
+        uint32_t s = Y_BASE + k * Y_STRIDE;
+
+        mem_image[s + 0x18u] = 0;
+        put32(mem_image, s + 0x30u, 0);
+    }
+}
+
+static void live_ghost(unsigned int k, uint32_t ptr)
+{
+    mem_image[Y_BASE + k * Y_STRIDE + 0x18u] = 1;
+    put32(mem_image, Y_BASE + k * Y_STRIDE + 0x30u, ptr);
+}
+
+static int32_t run_ghostheld(void)
+{
+    struct sis_ghostheld t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.rec_addr = Y_REC;
+    t.base_addr = Y_BASE;
+    return sis_ghostheld(&t);
 }
 
 /* $15A12 fixture map, mirroring tests/models/setup_model.py:
@@ -1674,6 +1712,37 @@ int main(void)
     put32(mem_image, J_BASE + 0x4Eu, J_WANT);
     live_fheld(2, J_WANT + 1u);
     check((run_fheld() == 0), "k3 dead");
+
+    /* L0: first holder reports 1 */
+    base_mem(1);
+    base_ghost(Y_WANT);
+    live_ghost(0, Y_WANT);
+    check((run_ghostheld() == 1), "l0 hit");
+
+    /* L1: last holder reports 1 */
+    base_mem(1);
+    base_ghost(Y_WANT);
+    live_ghost(6, Y_WANT);
+    check((run_ghostheld() == 1), "l1 hit");
+
+    /* L2: live miss reports 0 */
+    base_mem(1);
+    base_ghost(Y_WANT);
+    live_ghost(0, Y_WANT + 1u);
+    live_ghost(1, Y_WANT + 2u);
+    live_ghost(2, Y_WANT + 3u);
+    live_ghost(3, Y_WANT + 4u);
+    live_ghost(4, Y_WANT + 5u);
+    live_ghost(5, Y_WANT + 6u);
+    live_ghost(6, Y_WANT + 7u);
+    check((run_ghostheld() == 0), "l2 miss");
+
+    /* L3: dead match reports 0 */
+    base_mem(1);
+    base_ghost(Y_WANT);
+    put32(mem_image, Y_BASE + 0x30u, Y_WANT);
+    live_ghost(3, Y_WANT + 1u);
+    check((run_ghostheld() == 0), "l3 dead");
 
     /* Z0: plant and insert */
     base_foeplace();

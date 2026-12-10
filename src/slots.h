@@ -221,6 +221,20 @@ struct sis_foeheld {
 
 int32_t sis_foeheld(const struct sis_foeheld *t);
 
+/* Ghost holder check (FUN_0001730C): scan the 7
+ * stride-$42 ghost records at base, reporting 1 when a
+ * live (+0x18 nonzero) record holds the caller +0x2 long
+ * at +0x30, else 0. The ROM walks the records with a BNE
+ * counter, returning early on a hit. All addresses are
+ * mem offsets. */
+struct sis_ghostheld {
+    const uint8_t *mem;
+    uint32_t rec_addr;
+    uint32_t base_addr;
+};
+
+int32_t sis_ghostheld(const struct sis_ghostheld *t);
+
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is
