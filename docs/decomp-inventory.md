@@ -1741,6 +1741,20 @@ reset past -1 with re-arm). `tests/phosphor` gains
 `check-phosphor`. The chain behind `$1BAB2` is now
 fully ported with the Slapstic discipline intact.
 
+### $1BAB2 planted-call differential (live-checked)
+
+`tests/phosphor/diff_bab2.rhai` plants the position sync
+entry over a scratch slot plus scratch walk tables: a
+no-motion shape (slot `$80`/`$80` quantizes to the seeded
+16/16, so the call publishes plus quantizes and leaves
+the `$401C28` cache zeroed) and two motion shapes (slot
+4/`$A4` quantizes to 0/`$14` against re-seeded 16/16, so
+the call rebuilds: const fill `$E3` x4, then mid fill
+`$C0`/`$BF` x3), all wired into `check-phosphor`. The
+stack sits at `$401280` for the nested `$1CABA` frame,
+matching `diff_17934.rhai`. Live boot stays green
+(`boot_600f` unchanged).
+
 ## Next
 
 - Delete the stale `LAB_0001000c+4` label if it is still there.
