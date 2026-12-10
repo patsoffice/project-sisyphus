@@ -8,12 +8,13 @@
 #include <string.h>
 
 #define MAX_SKIP 64
+#define MAX_REC 16384
 
 int main(int argc, char **argv)
 {
     static long skip[MAX_SKIP];
-    static uint8_t want[4096];
-    static uint8_t got[4096];
+    static uint8_t want[MAX_REC];
+    static uint8_t got[MAX_REC];
     long recsize;
     long nskip = 0;
     long i = 0;

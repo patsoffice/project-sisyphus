@@ -1,0 +1,7 @@
+# Skip list for the $15BD0 oracle comparison. One record
+# index per line, '#' comments and blanks allowed. Empty:
+# every input record is in-domain (queue bytes are slot
+# indices 0..30 or the 0xFF sentinel, counts are 0..127
+# where the ROM byte counter, the C port, and the TS all
+# agree). Records excluded later for trap-class or
+# out-of-domain behavior land here with a one-line reason.

@@ -156,10 +156,15 @@ $(BUILD)/dump_c: $(ORACLE_DIR)/dump_c.c src/phys.c src/phys.h src/interp.c src/i
 $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
 	$(HOST_CC) $(ORACLECFLAGS) -o $@ $(ORACLE_DIR)/vcmp.c
 
-check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp
+$(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c | $(BUILD)
+	$(HOST_CC) $(ORACLECFLAGS) -o $@ $(ORACLE_DIR)/dump_oracle.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c
+
+check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp $(BUILD)/dump_oracle
 	[ -f $(MARBLE_ROM) ] || (echo "missing ROM blob: set MARBLE_ROM" >&2; exit 1)
 	$(BUILD)/dump_c $(MARBLE_ROM) $(ORACLE_DIR)/inputs_1c014.bin $(BUILD)/out_c.bin
 	$(BUILD)/vcmp 73 $(ORACLE_DIR)/skip_1c014.txt $(ORACLE_DIR)/vectors_1c014.bin $(BUILD)/out_c.bin
+	$(BUILD)/dump_oracle 15bd0 $(ORACLE_DIR)/inputs_15bd0.bin $(BUILD)/out_15bd0.bin
+	$(BUILD)/vcmp 8192 $(ORACLE_DIR)/skip_15bd0.txt $(ORACLE_DIR)/vectors_15bd0.bin $(BUILD)/out_15bd0.bin
 
 # Phosphor RHAI checks: drive the real ROM set headless and
 # assert on memory, failing on any nonzero script exit.
