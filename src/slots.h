@@ -139,6 +139,27 @@ struct sis_wordcopy {
 
 void sis_wordcopy(struct sis_wordcopy *t);
 
+/* Display cursor seeder (FUN_00026E14): arm the $400402,
+ * $4003F6, $4003FE, and $4003FA cursors at the play base
+ * plus the $4003AE bit-3 page offset, then replay up to 60
+ * display words from the other page with pen packing
+ * (param * $20 low bits, $C000 bits kept), stopping when
+ * the index matches the $A02180 word. Cursors advance past
+ * every entry written. All addresses are mem offsets. */
+struct sis_curseed {
+    uint8_t *mem;
+    uint32_t b0_addr;
+    uint32_t ae_addr;
+    uint32_t c402_addr;
+    uint32_t cf6_addr;
+    uint32_t cfe_addr;
+    uint32_t cfa_addr;
+    uint32_t play_addr;
+    int32_t param;
+};
+
+void sis_curseed(struct sis_curseed *t);
+
 /* Palette clear (FUN_000121A6): zero longs over base,
  * ascending (CLR.L post-increment with DBF). The base is a
  * mem offset. */

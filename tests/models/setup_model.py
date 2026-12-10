@@ -14,7 +14,7 @@ Usage: python3 setup_model.py  (prints vectors as C checks)
 
 import script_model as S
 
-MEMSZ = 0x1800
+MEMSZ = 0x1A00
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -26,6 +26,23 @@ WGUARD = 0x5A5A
 # $121A6 fixture map. The clear spans $200 longs.
 PBASE = 0xD00
 PLONGS = 0x200
+
+# $26E14 fixture map. Cursor cells plus two display pages
+# of four stride-$80 streams. E0 stops at the k=3 match
+# with the ae bit clear; E1 plants a high-pen word at k=5.
+EB0 = 0x1500
+E0_N = 4
+E0_B0 = 8
+E1_HI = 5
+EAE = 0x1502
+EC402 = 0x1504
+ECF6 = 0x1508
+ECFE = 0x150C
+ECFA = 0x1510
+EPLAY = 0x1520
+ESTRS = (0x00, 0x80, 0x100, 0x180)
+EPAGE = 0x200
+EMAX = 60
 
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
@@ -267,6 +284,119 @@ def v_palclear():
     ck("p0 hi-guard", "get32(mem, P_BASE + 512 * 4u) == 0x5A5A5A5Au")
 
 
+def curseed26e14(mem, e, param):
+    """Run $26E14. Returns entries written."""
+    b0 = S.u16(mem, e["ae"]) ^ 8
+    S.put16(mem, e["b0"], b0 & 0xFFFF)
+    wpg = ((b0 & 8) << 5) * 2
+    rpg = EPAGE - wpg
+    S.put32(mem, e["c402"], e["play"] + wpg + 0x180)
+    S.put32(mem, e["cf6"], e["play"] + wpg)
+    S.put32(mem, e["cfe"], e["play"] + wpg + 0x100)
+    S.put32(mem, e["cfa"], e["play"] + wpg + 0x80)
+    sh = (param << 5) & 0xFFFF
+    n = 0
+    for k in range(EMAX):
+        w0 = S.u16(mem, e["play"] + rpg + k * 2)
+        packed = ((w0 + sh) & 0xFFFF) & 0x3FFF | (w0 & 0xC000)
+        S.put16(mem, e["play"] + wpg + k * 2, packed & 0xFFFF)
+        for st in ESTRS[1:]:
+            S.put16(
+                mem,
+                e["play"] + wpg + st + k * 2,
+                S.u16(mem, e["play"] + rpg + st + k * 2),
+            )
+        n = k + 1
+        if k == S.s16(mem, e["play"] + rpg + 0x180 + k * 2):
+            break
+    S.put32(mem, e["c402"], e["play"] + wpg + 0x180 + n * 2)
+    S.put32(mem, e["cf6"], e["play"] + wpg + n * 2)
+    S.put32(mem, e["cfe"], e["play"] + wpg + 0x100 + n * 2)
+    S.put32(mem, e["cfa"], e["play"] + wpg + 0x80 + n * 2)
+    return n
+
+
+def engine_e():
+    return {
+        "b0": EB0,
+        "ae": EAE,
+        "c402": EC402,
+        "cf6": ECF6,
+        "cfe": ECFE,
+        "cfa": ECFA,
+        "play": EPLAY,
+    }
+
+
+def stage_streams(mem, e, pages, w0fn, r3fn):
+    """Stage the read page: stream0 from w0fn, stream3 matches
+    from r3fn, streams 1 and 2 as index-tagged words. Dirties
+    the write page with garbage. pages is the (read, write)
+    page pair."""
+    rpg, wpg = pages
+    for k in range(EMAX):
+        S.put16(mem, e["play"] + rpg + k * 2, w0fn(k) & 0xFFFF)
+        S.put16(mem, e["play"] + rpg + 0x80 + k * 2, (0x3000 + k) & 0xFFFF)
+        S.put16(mem, e["play"] + rpg + 0x100 + k * 2, (0x4000 + k) & 0xFFFF)
+        S.put16(mem, e["play"] + rpg + 0x180 + k * 2, r3fn(k) & 0xFFFF)
+    for k in range(EMAX):
+        for st in ESTRS:
+            S.put16(mem, e["play"] + wpg + k * 2 + st, 0xAAAA)
+
+
+def v_curseed():
+    # E0: bit3-clear ae reads low, writes high, stops at k=3.
+    mem = fresh()
+    e = engine_e()
+    S.put16(mem, EAE, 0)
+    stage_streams(mem, e, (0, EPAGE), lambda k: 0x2000 + k, lambda k: 3)
+    n = curseed26e14(mem, e, 0)
+    assert n == E0_N
+    assert S.u16(mem, EB0) == E0_B0
+    assert S.u32(mem, EC402) == EPLAY + EPAGE + 0x180 + n * 2
+    assert S.u32(mem, ECF6) == EPLAY + EPAGE + n * 2
+    print("    /* E0: ae 0, param 0, match at k=3 */")
+    ck("e0 b0", "get16(mem, E_B0) == 8")
+    ck("e0 c402", "get32(mem, E_C402) == E_PLAY + 0x200u + 0x180u + 8u")
+    ck("e0 cf6", "get32(mem, E_CF6) == E_PLAY + 0x200u + 8u")
+    ck("e0 first", "get16(mem, E_PLAY + 0x200u) == 0x2000u")
+    ck("e0 third", "get16(mem, E_PLAY + 0x200u + 3u * 2u) == 0x2003u")
+    ck("e0 s3", "get16(mem, E_PLAY + 0x200u + 0x180u + 3u * 2u) == 3")
+
+    # E1: bit3-set ae reads high, writes low, full 60.
+    mem = fresh()
+    e = engine_e()
+    S.put16(mem, EAE, 8)
+    stage_streams(
+        mem,
+        e,
+        (EPAGE, 0),
+        lambda k: 0xC123 if k == E1_HI else 0x1000 + k,
+        lambda k: 0x7FFF,
+    )
+    n = curseed26e14(mem, e, 2)
+    assert n == EMAX
+    assert S.u16(mem, EB0) == 0
+    assert S.u32(mem, ECF6) == EPLAY + n * 2
+    print("    /* E1: ae 8, param 2, full 60 */")
+    ck("e1 b0", "get16(mem, E_B0) == 0")
+    ck("e1 cf6", "get32(mem, E_CF6) == E_PLAY + 120u")
+    ck("e1 first", "get16(mem, E_PLAY) == 0x1040u")
+    ck("e1 hipen", "get16(mem, E_PLAY + 5u * 2u) == 0xC163u")
+    ck("e1 last", "get16(mem, E_PLAY + 59u * 2u) == 0x107Bu")
+
+    # E2: negative param shifts through the word wrap.
+    mem = fresh()
+    e = engine_e()
+    S.put16(mem, EAE, 8)
+    stage_streams(mem, e, (EPAGE, 0), lambda k: 0x1000, lambda k: 0)
+    n = curseed26e14(mem, e, -4)
+    assert n == 1
+    print("    /* E2: ae 8, param -4, match at k=0 */")
+    ck("e2 first", "get16(mem, E_PLAY) == 0x0F80u")
+    ck("e2 cf6", "get32(mem, E_CF6) == E_PLAY + 2u")
+
+
 def run_vectors():
     v_clear()
     v_full()
@@ -274,6 +404,7 @@ def run_vectors():
     v_negative()
     v_wordcopy()
     v_palclear()
+    v_curseed()
 
 
 if __name__ == "__main__":

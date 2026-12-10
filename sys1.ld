@@ -27,7 +27,9 @@
  * at $13C00 holds the slots.o dispatch pair, sectioned out when
  * the marble dispatch overflowed chunk B; chunk H at $14000
  * holds the respawn.o scatter pair, sectioned out when the
- * scatter overflowed chunk D. Later slices follow the same
+ * scatter overflowed chunk D; chunk I at $14400 holds the
+ * slots.o setup-leaf slice, sectioned out when the cursor
+ * seeder overflowed chunk B. Later slices follow the same
  * pattern when a chunk fills again.
  */
 ENTRY(_cart_entry)
@@ -78,6 +80,11 @@ SECTIONS
   .text_h 0x14000 :
   {
     *respawn.o(.text.atl)
+  } > CART
+
+  .text_i 0x14400 :
+  {
+    *slots.o(.text.setup)
   } > CART
 
   .fixup0 0x17FFE :

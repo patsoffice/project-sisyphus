@@ -93,7 +93,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x1800];
+static uint8_t mem_image[0x1A00];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -197,6 +197,43 @@ static void run_setup(void)
  * the $200-long clear with guard longs. */
 #define P_BASE 0xD00u
 #define P_N 0x200u
+
+/* $26E14 fixture map, mirroring tests/models/setup_model.py:
+ * cursor cells plus two display pages of stride-$80 streams. */
+#define E_B0 0x1500u
+#define E_AE 0x1502u
+#define E_C402 0x1504u
+#define E_CF6 0x1508u
+#define E_CFE 0x150Cu
+#define E_CFA 0x1510u
+#define E_PLAY 0x1520u
+#define E_N 60u
+
+static void dirty_cursors(void)
+{
+    put16(mem_image, E_B0, 0x5A5A);
+    put32(mem_image, E_C402, 0xA5A5A5A5u);
+    put32(mem_image, E_CF6, 0xA5A5A5A5u);
+    put32(mem_image, E_CFE, 0xA5A5A5A5u);
+    put32(mem_image, E_CFA, 0xA5A5A5A5u);
+}
+
+static void run_seed(int32_t param)
+{
+    struct sis_curseed t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.b0_addr = E_B0;
+    t.ae_addr = E_AE;
+    t.c402_addr = E_C402;
+    t.cf6_addr = E_CF6;
+    t.cfe_addr = E_CFE;
+    t.cfa_addr = E_CFA;
+    t.play_addr = E_PLAY;
+    t.param = param;
+    sis_curseed(&t);
+}
 
 static void base_pal(void)
 {
@@ -508,6 +545,95 @@ int main(void)
               "p0 lo-guard");
         check((get32(mem, P_BASE + 512u * 4u) == 0x5A5A5A5Au),
               "p0 hi-guard");
+    }
+
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+
+        /* E0: ae 0, param 0, match at k=3 */
+        base_mem(1);
+        dirty_cursors();
+        put16(mem_image, E_AE, 0);
+        for (k = 0; k < E_N; k++) {
+            put16(mem_image, E_PLAY + k * 2u, (uint16_t)(0x2000u + k));
+            put16(mem_image, E_PLAY + 0x80u + k * 2u,
+                  (uint16_t)(0x3000u + k));
+            put16(mem_image, E_PLAY + 0x100u + k * 2u,
+                  (uint16_t)(0x4000u + k));
+            put16(mem_image, E_PLAY + 0x180u + k * 2u, 3);
+            put16(mem_image, E_PLAY + 0x200u + k * 2u, 0xAAAA);
+            put16(mem_image, E_PLAY + 0x200u + 0x80u + k * 2u, 0xAAAA);
+            put16(mem_image, E_PLAY + 0x200u + 0x100u + k * 2u, 0xAAAA);
+            put16(mem_image, E_PLAY + 0x200u + 0x180u + k * 2u, 0xAAAA);
+        }
+        run_seed(0);
+        check((get16(mem, E_B0) == 8), "e0 b0");
+        check((get32(mem, E_C402) == E_PLAY + 0x200u + 0x180u + 8u),
+              "e0 c402");
+        check((get32(mem, E_CF6) == E_PLAY + 0x200u + 8u), "e0 cf6");
+        check((get16(mem, E_PLAY + 0x200u) == 0x2000u), "e0 first");
+        check((get16(mem, E_PLAY + 0x200u + 3u * 2u) == 0x2003u),
+              "e0 third");
+        check((get16(mem, E_PLAY + 0x200u + 0x180u + 3u * 2u) == 3),
+              "e0 s3");
+    }
+
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+
+        /* E1: ae 8, param 2, full 60 */
+        base_mem(1);
+        dirty_cursors();
+        put16(mem_image, E_AE, 8);
+        for (k = 0; k < E_N; k++) {
+            put16(mem_image, E_PLAY + k * 2u, 0xAAAA);
+            put16(mem_image, E_PLAY + 0x80u + k * 2u, 0xAAAA);
+            put16(mem_image, E_PLAY + 0x100u + k * 2u, 0xAAAA);
+            put16(mem_image, E_PLAY + 0x180u + k * 2u, 0xAAAA);
+            if (k == 5)
+                put16(mem_image, E_PLAY + 0x200u + k * 2u, 0xC123);
+            else
+                put16(mem_image, E_PLAY + 0x200u + k * 2u,
+                      (uint16_t)(0x1000u + k));
+            put16(mem_image, E_PLAY + 0x200u + 0x80u + k * 2u,
+                  (uint16_t)(0x3000u + k));
+            put16(mem_image, E_PLAY + 0x200u + 0x100u + k * 2u,
+                  (uint16_t)(0x4000u + k));
+            put16(mem_image, E_PLAY + 0x200u + 0x180u + k * 2u, 0x7FFF);
+        }
+        run_seed(2);
+        check((get16(mem, E_B0) == 0), "e1 b0");
+        check((get32(mem, E_CF6) == E_PLAY + 120u), "e1 cf6");
+        check((get16(mem, E_PLAY) == 0x1040u), "e1 first");
+        check((get16(mem, E_PLAY + 5u * 2u) == 0xC163u), "e1 hipen");
+        check((get16(mem, E_PLAY + 59u * 2u) == 0x107Bu), "e1 last");
+    }
+
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+
+        /* E2: ae 8, param -4, match at k=0 */
+        base_mem(1);
+        dirty_cursors();
+        put16(mem_image, E_AE, 8);
+        for (k = 0; k < E_N; k++) {
+            put16(mem_image, E_PLAY + k * 2u, 0xAAAA);
+            put16(mem_image, E_PLAY + 0x80u + k * 2u, 0xAAAA);
+            put16(mem_image, E_PLAY + 0x100u + k * 2u, 0xAAAA);
+            put16(mem_image, E_PLAY + 0x180u + k * 2u, 0xAAAA);
+            put16(mem_image, E_PLAY + 0x200u + k * 2u, 0x1000);
+            put16(mem_image, E_PLAY + 0x200u + 0x80u + k * 2u,
+                  (uint16_t)(0x3000u + k));
+            put16(mem_image, E_PLAY + 0x200u + 0x100u + k * 2u,
+                  (uint16_t)(0x4000u + k));
+            put16(mem_image, E_PLAY + 0x200u + 0x180u + k * 2u, 0);
+        }
+        run_seed(-4);
+        check((get16(mem, E_PLAY) == 0x0F80u), "e2 first");
+        check((get32(mem, E_CF6) == E_PLAY + 2u), "e2 cf6");
     }
 
     if (failures != 0) {

@@ -139,6 +139,54 @@ void sis_slotreset(struct sis_slotreset *t)
     mem[t->c58_addr] = 0;
 }
 
+/* Display cursor seeder: page-select the cursors, replay the
+ * display words with pen packing, and write the cursors back
+ * past every entry written. The shift truncates to a word
+ * first, matching the 68010 ASL.L plus MOVE.W pair. Lands in
+ * .text.setup: chunk B is full, so sys1.ld deals the setup
+ * leaves a slice of their own. */
+__attribute__((section(".text.setup")))
+void sis_curseed(struct sis_curseed *t)
+{
+    uint8_t *mem = t->mem;
+    uint16_t b0 = (uint16_t)(setup_u16(mem, t->ae_addr) ^ 8u);
+    uint32_t wpg = ((uint32_t)(b0 & 8u) << 5) * 2u;
+    uint32_t rpg = 0x200u - wpg;
+    uint32_t wbase = t->play_addr + wpg;
+    uint32_t rbase = t->play_addr + rpg;
+    uint32_t sh = ((uint32_t)t->param << 5) & 0xFFFFu;
+    int k;
+    int n = 0;
+
+    setup_put16(mem, t->b0_addr, b0);
+    setup_put32(mem, t->c402_addr, wbase + 0x180u);
+    setup_put32(mem, t->cf6_addr, wbase);
+    setup_put32(mem, t->cfe_addr, wbase + 0x100u);
+    setup_put32(mem, t->cfa_addr, wbase + 0x80u);
+    for (k = 0; k < 60; k++) {
+        uint16_t w0 = setup_u16(mem, rbase + (uint32_t)k * 2u);
+        uint16_t sum = (uint16_t)(w0 + sh);
+        int16_t r3;
+
+        setup_put16(mem, wbase + (uint32_t)k * 2u,
+                    (uint16_t)((sum & 0x3FFFu) | (w0 & 0xC000u)));
+        setup_put16(mem, wbase + 0x80u + (uint32_t)k * 2u,
+                    setup_u16(mem, rbase + 0x80u + (uint32_t)k * 2u));
+        setup_put16(mem, wbase + 0x100u + (uint32_t)k * 2u,
+                    setup_u16(mem, rbase + 0x100u + (uint32_t)k * 2u));
+        setup_put16(mem, wbase + 0x180u + (uint32_t)k * 2u,
+                    setup_u16(mem, rbase + 0x180u + (uint32_t)k * 2u));
+        n = k + 1;
+        r3 = (int16_t)setup_u16(mem, rbase + 0x180u + (uint32_t)k * 2u);
+        if (k == r3)
+            break;
+    }
+    setup_put32(mem, t->c402_addr, wbase + 0x180u + (uint32_t)n * 2u);
+    setup_put32(mem, t->cf6_addr, wbase + (uint32_t)n * 2u);
+    setup_put32(mem, t->cfe_addr, wbase + 0x100u + (uint32_t)n * 2u);
+    setup_put32(mem, t->cfa_addr, wbase + 0x80u + (uint32_t)n * 2u);
+}
+
 /* Word-table copy: ascending word copy, the DBF tail making
  * count the exact word total. Lands in .text.atl with the
  * other setup-pair ports. */
