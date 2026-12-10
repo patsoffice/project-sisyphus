@@ -306,6 +306,27 @@ void sis_lvltable(struct sis_lvltable *t)
     sis_tabtail(&t->tail);
 }
 
+/* Fixed-table copy: $C0-word ascending copy from the
+ * fixed base through the pointer table, then the fixed
+ * table tail. The word counter makes $C0 the exact trip
+ * total. Lands in .text.setup with the other setup
+ * leaves. */
+__attribute__((section(".text.setup")))
+void sis_tablecopy(struct sis_tablecopy *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t p = t->tab_addr;
+    uint32_t s = t->base_addr;
+    unsigned int i;
+
+    for (i = 0; i < 0xC0u; i++) {
+        setup_put16(mem, setup_u32(mem, p), setup_u16(mem, s));
+        p += 4u;
+        s += 2u;
+    }
+    sis_tabtail(&t->tail);
+}
+
 /* Space-scan terminator: byte counter against the signed
  * long limit, stopping at the first space, then NUL it
  * when it still fits. Lands in .text.setup with the other

@@ -94,7 +94,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x2C00];
+static uint8_t mem_image[0x3200];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -275,6 +275,14 @@ static int32_t run_scan(void)
 #define ST_STR 0x80u
 #define ST_LEN 12u
 
+/* $1A41E fixture map, mirroring tests/models/setup_model.py:
+ * pointer table, fixed source block, and a distinct
+ * destination block. */
+#define M_TAB 0x2C00u
+#define M_SRC 0x2F00u
+#define M_DST 0x3080u
+#define M_N 0xC0u
+
 /* $12D46 fixture: the pointer value planted through sub 0. */
 #define G_PTR 0x1D854u
 
@@ -372,6 +380,32 @@ static void run_spcterm(int32_t n)
     t.str_addr = ST_STR;
     t.n = n;
     sis_spcterm(&t);
+}
+
+static void base_mtbl(void)
+{
+    unsigned int k;
+
+    base_tabcopy(0);
+    for (k = 0; k < M_N; k++) {
+        put32(mem_image, M_TAB + k * 4u, M_DST + k * 2u);
+        put16(mem_image, M_SRC + k * 2u,
+              (uint16_t)(0x3000u + k * 0x101u));
+    }
+}
+
+static void run_mtbl(void)
+{
+    struct sis_tablecopy t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.tab_addr = M_TAB;
+    t.base_addr = M_SRC;
+    t.tail.mem = mem_image;
+    t.tail.dst_addr = TB_DST;
+    t.tail.src_addr = TB_SRC;
+    sis_tablecopy(&t);
 }
 
 static void run_helper(void)
@@ -995,6 +1029,29 @@ int main(void)
         check((mem[ST_STR + 3u] == 0x20), "s3 space");
         check((mem[ST_STR + 2u] == 0x43), "s3 prev");
         check((mem[ST_STR + ST_LEN] == 0x5A), "s3 sent");
+    }
+
+    /* M0: fixed block copies through the table, tail runs */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+        unsigned int bad = 0;
+
+        base_mtbl();
+        run_mtbl();
+        for (k = 0; k < M_N; k++)
+            if (get16(mem, M_DST + k * 2u) !=
+                get16(mem, M_SRC + k * 2u))
+                bad++;
+        check((bad == 0), "m0 words");
+        check((get16(mem, M_DST) == get16(mem, M_SRC)), "m0 first");
+        check((get16(mem, M_DST + 191u * 2u) ==
+               get16(mem, M_SRC + 191u * 2u)),
+              "m0 last");
+        check((get16(mem, TB_DST) == get16(mem, TB_SRC)), "m0 tail");
+        check((get16(mem, TB_DST - 2u) == 0x5A5Au), "m0 tail-lo");
+        check((get16(mem, TB_DST + 32u * 2u) == 0x5A5Au),
+              "m0 tail-hi");
     }
 
     {

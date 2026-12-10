@@ -14,7 +14,7 @@ Usage: python3 setup_model.py  (prints vectors as C checks)
 
 import script_model as S
 
-MEMSZ = 0x2C00
+MEMSZ = 0x3200
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -98,6 +98,13 @@ STSENT = 0x5A
 STSPACE = 0x20  # byte the terminator hunts
 STWRAP = 256  # byte-counter modulus
 STNEG = 127  # largest positive counter byte
+
+# $1A41E fixture map. Pointer table, fixed source block,
+# and a distinct destination block; the tail reuses TB.
+MTAB = 0x2C00
+MSRC = 0x2F00
+MDST = 0x3080
+MN = 0xC0
 
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
@@ -841,6 +848,52 @@ def v_spcterm():
     v_s3()
 
 
+def tablecopy1a41e(mem, e):
+    """Run $1A41E."""
+    p = e["tab"]
+    s = e["base"]
+    for k in range(MN):
+        S.put16(mem, S.u32(mem, p), S.u16(mem, s))
+        p += 4
+        s += 2
+    tabcopy26b10(mem, e["tail_dst"], e["tail_src"])
+
+
+def stage_mtable(mem):
+    for k in range(MN):
+        S.put32(mem, MTAB + k * 4, MDST + k * 2)
+        S.put16(mem, MSRC + k * 2, (0x3000 + k * 0x101) & 0xFFFF)
+    stage_tabcopy(mem, False)
+
+
+def mtable_env():
+    return {
+        "tab": MTAB,
+        "base": MSRC,
+        "tail_dst": TBDST,
+        "tail_src": TBSRC,
+    }
+
+
+def v_mtable():
+    # M0: fixed block copies through the table, tail runs.
+    mem = fresh()
+    e = mtable_env()
+    stage_mtable(mem)
+    tablecopy1a41e(mem, e)
+    for k in range(MN):
+        assert S.u16(mem, MDST + k * 2) == S.u16(mem, MSRC + k * 2)
+    assert S.u16(mem, TBDST) == S.u16(mem, TBSRC)
+    assert S.u16(mem, TBDST - 2) == WGUARD
+    assert S.u16(mem, TBDST + TBN * 2) == WGUARD
+    print("    /* M0: fixed block, tail runs */")
+    ck("m0 first", "get16(mem, M_DST) == get16(mem, M_SRC)")
+    ck("m0 last", "get16(mem, M_DST + 191 * 2u) == get16(mem, M_SRC + 191 * 2u)")
+    ck("m0 tail", "get16(mem, T_DST) == get16(mem, T_SRC)")
+    ck("m0 tail-lo", "get16(mem, T_DST - 2u) == 0x5A5Au")
+    ck("m0 tail-hi", "get16(mem, T_DST + 32 * 2u) == 0x5A5Au")
+
+
 def v_plantrec():
     # G0: free record plants through sub 0.
     mem = fresh()
@@ -896,6 +949,7 @@ def run_vectors():
     v_tabcopy()
     v_lvltable()
     v_spcterm()
+    v_mtable()
 
 
 if __name__ == "__main__":

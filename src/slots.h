@@ -224,6 +224,19 @@ struct sis_lvltable {
 
 void sis_lvltable(struct sis_lvltable *t);
 
+/* Fixed-table copy (FUN_0001A41E): copy $C0 words from
+ * the fixed base through the pointer table, ascending,
+ * then run the fixed table tail. Both addresses are mem
+ * offsets. */
+struct sis_tablecopy {
+    uint8_t *mem;
+    uint32_t tab_addr;
+    uint32_t base_addr;
+    struct sis_tabtail tail;
+};
+
+void sis_tablecopy(struct sis_tablecopy *t);
+
 /* Space-scan terminator (FUN_00028F28): scan up to n
  * bytes for the first space and replace it with NUL,
  * leaving the string alone when none fits. The counter
