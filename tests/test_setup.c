@@ -325,6 +325,8 @@ static int32_t run_mmatch(void)
 #define J_BASE 0x3870u
 #define J_STRIDE 0x60u
 #define J_N 4u
+#define J_REC 0x39F0u
+#define J_WANT 0x1F000u
 
 static void base_foe(uint8_t s0, uint8_t s1, uint8_t s2, uint8_t s3)
 {
@@ -351,6 +353,36 @@ static int32_t run_foefree(void)
     t.mem = mem_image;
     t.tab_addr = J_TAB;
     return sis_foefree(&t);
+}
+
+static void base_fheld(uint32_t want)
+{
+    unsigned int k;
+
+    put32(mem_image, J_REC + 2u, want);
+    for (k = 0; k < J_N; k++) {
+        uint32_t s = J_BASE + k * J_STRIDE;
+
+        mem_image[s + 0x18u] = 0;
+        put32(mem_image, s + 0x4Eu, 0);
+    }
+}
+
+static void live_fheld(unsigned int k, uint32_t ptr)
+{
+    mem_image[J_BASE + k * J_STRIDE + 0x18u] = 1;
+    put32(mem_image, J_BASE + k * J_STRIDE + 0x4Eu, ptr);
+}
+
+static int32_t run_fheld(void)
+{
+    struct sis_foeheld t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.rec_addr = J_REC;
+    t.base_addr = J_BASE;
+    return sis_foeheld(&t);
 }
 
 /* $15A12 fixture map, mirroring tests/models/setup_model.py:
@@ -1460,6 +1492,34 @@ int main(void)
     base_mem(1);
     base_foe(1, 0, 1, 0);
     check((run_foefree() == (int32_t)(J_BASE + 3u * J_STRIDE)), "j3 last");
+
+    /* K0: first holder reports 1 */
+    base_mem(1);
+    base_fheld(J_WANT);
+    live_fheld(0, J_WANT);
+    check((run_fheld() == 1), "k0 hit");
+
+    /* K1: last holder reports 1 */
+    base_mem(1);
+    base_fheld(J_WANT);
+    live_fheld(3, J_WANT);
+    check((run_fheld() == 1), "k1 hit");
+
+    /* K2: live miss reports 0 */
+    base_mem(1);
+    base_fheld(J_WANT);
+    live_fheld(0, J_WANT + 1u);
+    live_fheld(1, J_WANT + 2u);
+    live_fheld(2, J_WANT + 3u);
+    live_fheld(3, J_WANT + 4u);
+    check((run_fheld() == 0), "k2 miss");
+
+    /* K3: dead match reports 0 */
+    base_mem(1);
+    base_fheld(J_WANT);
+    put32(mem_image, J_BASE + 0x4Eu, J_WANT);
+    live_fheld(2, J_WANT + 1u);
+    check((run_fheld() == 0), "k3 dead");
 
     /* H0: state 0 skips the scan; drives still run */
     {

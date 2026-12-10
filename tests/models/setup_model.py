@@ -126,6 +126,13 @@ J_STRIDE = 0x60
 J_N = 4
 JMISS = 0xFFFFFFFF
 
+# $14C0C fixture map. Caller entry plus the J foe records;
+# the check compares the caller +0x2 long against each live
+# record +0x4E long. The caller cell sits past the records,
+# inside the 0x3B00 image.
+J_REC = 0x39F0
+JWANT = 0x1F000
+
 P_MODE = 0x20  # planted slot mode
 P_TIMER = 0xFFFF  # planted +0x6C timer word
 P_PACK = 0x90002C  # scroll pack over zeroed ground cells
@@ -817,6 +824,29 @@ def stage_foe(mem, statuses):
         S.put32(mem, J_TAB + c * 4, J_BASE + c * J_STRIDE)
     for k, st in enumerate(statuses):
         mem[J_BASE + k * J_STRIDE + 0x18] = st
+
+
+def foeheld14c0c(mem, e):
+    """Run $14C0C."""
+    want = S.u32(mem, e["rec"] + 2)
+    for k in range(J_N):
+        s = e["base"] + k * J_STRIDE
+        if mem[s + 0x18] != 0 and S.u32(mem, s + 0x4E) == want:
+            return 1
+    return 0
+
+
+def stage_fheld(mem, want):
+    S.put32(mem, J_REC + 2, want)
+    for k in range(J_N):
+        s = J_BASE + k * J_STRIDE
+        mem[s + 0x18] = 0
+        S.put32(mem, s + 0x4E, 0)
+
+
+def live_fheld(mem, k, ptr):
+    mem[J_BASE + k * J_STRIDE + 0x18] = 1
+    S.put32(mem, J_BASE + k * J_STRIDE + 0x4E, ptr)
 
 
 def marbsweep15a12(mem, e, c1, c2):
@@ -2460,6 +2490,57 @@ def v_foefree():
     v_j3()
 
 
+def v_k0():
+    # K0: first-slot holder reports 1.
+    mem = fresh()
+    stage_fheld(mem, JWANT)
+    live_fheld(mem, 0, JWANT)
+    assert foeheld14c0c(mem, {"rec": J_REC, "base": J_BASE}) == 1
+    print("    /* K0: first holder reports 1 */")
+    ck("k0 hit", "run_fheld() == 1")
+
+
+def v_k1():
+    # K1: last-slot holder reports 1.
+    mem = fresh()
+    stage_fheld(mem, JWANT)
+    live_fheld(mem, 3, JWANT)
+    assert foeheld14c0c(mem, {"rec": J_REC, "base": J_BASE}) == 1
+    print("    /* K1: last holder reports 1 */")
+    ck("k1 hit", "run_fheld() == 1")
+
+
+def v_k2():
+    # K2: live records holding other pointers report 0.
+    mem = fresh()
+    stage_fheld(mem, JWANT)
+    live_fheld(mem, 0, JWANT + 1)
+    live_fheld(mem, 1, JWANT + 2)
+    live_fheld(mem, 2, JWANT + 3)
+    live_fheld(mem, 3, JWANT + 4)
+    assert foeheld14c0c(mem, {"rec": J_REC, "base": J_BASE}) == 0
+    print("    /* K2: live miss reports 0 */")
+    ck("k2 miss", "run_fheld() == 0")
+
+
+def v_k3():
+    # K3: matching but dead records report 0.
+    mem = fresh()
+    stage_fheld(mem, JWANT)
+    S.put32(mem, J_BASE + 0x4E, JWANT)
+    live_fheld(mem, 2, JWANT + 1)
+    assert foeheld14c0c(mem, {"rec": J_REC, "base": J_BASE}) == 0
+    print("    /* K3: dead match reports 0 */")
+    ck("k3 dead", "run_fheld() == 0")
+
+
+def v_foeheld():
+    v_k0()
+    v_k1()
+    v_k2()
+    v_k3()
+
+
 def v_marbfree():
     # V0: both clear, the later entry wins.
     mem = fresh()
@@ -2500,6 +2581,7 @@ def run_vectors():
     v_marbmatch()
     v_marbplace()
     v_foefree()
+    v_foeheld()
     v_plantrec()
     v_helper()
     v_tabcopy()

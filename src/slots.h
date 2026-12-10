@@ -208,6 +208,19 @@ struct sis_foefree {
 
 int32_t sis_foefree(const struct sis_foefree *t);
 
+/* Foe holder check (FUN_00014C0C): scan the 4 stride-$60
+ * records at base, reporting 1 when a live (+0x18 nonzero)
+ * record holds the caller +0x2 long at +0x4E, else 0. The
+ * ROM walks the records with a BNE counter, returning
+ * early on a hit. All addresses are mem offsets. */
+struct sis_foeheld {
+    const uint8_t *mem;
+    uint32_t rec_addr;
+    uint32_t base_addr;
+};
+
+int32_t sis_foeheld(const struct sis_foeheld *t);
+
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is
