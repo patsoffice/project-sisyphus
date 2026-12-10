@@ -93,7 +93,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x1A00];
+static uint8_t mem_image[0x1A40];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -225,6 +225,24 @@ static int32_t run_scan(void)
     t.mem = mem_image;
     t.tab_addr = F_TAB;
     return sis_freescan(&t);
+}
+
+/* $12D46 fixture: the pointer value planted through sub 0. */
+#define G_PTR 0x1D854u
+
+static void run_plant(uint32_t ptr)
+{
+    struct sis_plantrec t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.ptr_addr = ptr;
+    t.ftab_addr = F_TAB;
+    t.req_addr = 0x1A20u;
+    t.cnt_addr = 0x1A24u;
+    t.q_addr = 0x1A28u;
+    t.t1_addr = 0x1A30u;
+    sis_plantrec(&t);
 }
 
 /* $26E14 fixture map, mirroring tests/models/setup_model.py:
@@ -583,6 +601,20 @@ int main(void)
     /* F1: none free */
     base_scan(1, 2, 3);
     check((run_scan() == -1), "f1 miss");
+
+    /* G0: free record plants through sub 0 */
+    base_scan(1, 2, 0);
+    run_plant(G_PTR);
+    check((get32(mem_image, F_REC2 + 0x3Au) == G_PTR), "g0 ptr");
+    check((mem_image[F_REC2 + 0x1A] == 3), "g0 mode");
+    check((mem_image[F_REC2 + 0x18] == 1), "g0 status");
+
+    /* G1: none free leaves the records alone */
+    base_scan(1, 2, 3);
+    run_plant(G_PTR);
+    check((get32(mem_image, F_REC + 0x3Au) == 0), "g1 ptr");
+    check((mem_image[F_REC + 0x1A] == 0), "g1 mode");
+    check((mem_image[F_REC + 0x18] == 1), "g1 status");
 
     {
         const uint8_t *mem = mem_image;

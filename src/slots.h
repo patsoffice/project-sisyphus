@@ -170,6 +170,23 @@ struct sis_freescan {
 
 int32_t sis_freescan(const struct sis_freescan *t);
 
+/* Record planter (FUN_00012D46): take the first free record
+ * from the table, or do nothing when none is clear; plant it
+ * through sub 0 with the caller pointer. The D0 residue is
+ * dead at the only caller, so like sis_recctl this is void.
+ * All addresses are mem offsets. */
+struct sis_plantrec {
+    uint8_t *mem;
+    uint32_t ptr_addr;
+    uint32_t ftab_addr;
+    uint32_t req_addr;
+    uint32_t cnt_addr;
+    uint32_t q_addr;
+    uint32_t t1_addr;
+};
+
+void sis_plantrec(struct sis_plantrec *t);
+
 /* Palette clear (FUN_000121A6): zero longs over base,
  * ascending (CLR.L post-increment with DBF). The base is a
  * mem offset. */

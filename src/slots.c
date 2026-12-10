@@ -210,6 +210,28 @@ int32_t sis_freescan(const struct sis_freescan *t)
     return -1;
 }
 
+/* Record planter: scan for the first free record, then run
+ * sub 0 with the caller pointer; a full table skips the
+ * call. Lands in .text.setup with the other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_plantrec(struct sis_plantrec *t)
+{
+    struct sis_freescan find;
+    struct sis_recctl ctl;
+    int32_t rec;
+
+    find.mem = t->mem;
+    find.tab_addr = t->ftab_addr;
+    rec = sis_freescan(&find);
+    if (rec != -1) {
+        ctl.req = t->req_addr;
+        ctl.cnt = t->cnt_addr;
+        ctl.q = t->q_addr;
+        ctl.t1 = t->t1_addr;
+        sis_recctl(t->mem, (uint32_t)rec, 0, t->ptr_addr, &ctl);
+    }
+}
+
 /* Word-table copy: ascending word copy, the DBF tail making
  * count the exact word total. Lands in .text.atl with the
  * other setup-pair ports. */

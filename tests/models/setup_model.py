@@ -14,7 +14,7 @@ Usage: python3 setup_model.py  (prints vectors as C checks)
 
 import script_model as S
 
-MEMSZ = 0x1A00
+MEMSZ = 0x1A40
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -50,6 +50,10 @@ FREC = 0x19B0
 FREC2 = 0x19D0
 FN = 25
 FMISS = 0xFFFFFFFF
+
+# $12D46 planter pointer, staged as a plain value.
+GPTR = 0x1D854
+GMODE = 3
 
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
@@ -423,6 +427,41 @@ def stage_scan(mem, statuses):
     mem[FREC + 0x20 + 0x18] = statuses[2]
 
 
+def plantrec12d46(mem, e):
+    """Run $12D46."""
+    rec = freescan12d6e(mem, e["ftab"], FN)
+    if rec != FMISS:
+        S.put32(mem, rec + 0x3A, e["ptr"])
+        mem[rec + 0x1A] = 3
+        mem[rec + 0x18] = 1
+
+
+def v_plantrec():
+    # G0: free record plants through sub 0.
+    mem = fresh()
+    e = {"ftab": FTAB, "ptr": GPTR}
+    stage_scan(mem, (1, 2, 0))
+    plantrec12d46(mem, e)
+    assert S.u32(mem, FREC2 + 0x3A) == GPTR
+    assert mem[FREC2 + 0x1A] == GMODE
+    assert mem[FREC2 + 0x18] == 1
+    print("    /* G0: free record plants */")
+    ck("g0 ptr", "get32(mem, F_REC2 + 0x3Au) == 0x1D854u")
+    ck("g0 mode", "mem[F_REC2 + 0x1A] == 3")
+    ck("g0 status", "mem[F_REC2 + 0x18] == 1")
+    # G1: none free leaves the records alone.
+    mem = fresh()
+    stage_scan(mem, (1, 2, 3))
+    plantrec12d46(mem, e)
+    assert S.u32(mem, FREC + 0x3A) == 0
+    assert mem[FREC + 0x1A] == 0
+    assert mem[FREC + 0x18] == 1
+    print("    /* G1: none free, no write */")
+    ck("g1 ptr", "get32(mem, F_REC + 0x3Au) == 0")
+    ck("g1 mode", "mem[F_REC + 0x1A] == 0")
+    ck("g1 status", "mem[F_REC + 0x18] == 1")
+
+
 def v_freescan():
     # F0: first free record wins.
     mem = fresh()
@@ -447,6 +486,7 @@ def run_vectors():
     v_palclear()
     v_curseed()
     v_freescan()
+    v_plantrec()
 
 
 if __name__ == "__main__":
