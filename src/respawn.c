@@ -8,6 +8,7 @@
 #include "respawn.h"
 
 #include "phys.h"
+#include "rand.h"
 #include "slots.h"
 
 static uint16_t rsp_u16(const uint8_t *mem, uint32_t off)
@@ -610,4 +611,83 @@ void sis_rstep(uint8_t *mem, uint32_t slot,
             sis_rspawn(mem, slot, 4, t);
         }
     }
+}
+
+/* Palette rebuild: 8 records of 32 bytes at the palette
+ * base, each headed 0xAFFF/0xCFC0 with three words from
+ * the even or odd table selected by rand(2). Group i of
+ * each table sits 12 bytes past group 0 (FUN_00026CFA).
+ * Both this and the scatter below land in .text.atl:
+ * chunk D holds the rest of respawn.o and has no room
+ * left, so sys1.ld deals these two a slice of the
+ * first-pass slack. */
+__attribute__((section(".text.atl")))
+static void rsp_palfire(uint8_t *mem, const struct sis_18cd2 *t,
+                        uint16_t *state)
+{
+    uint32_t out = t->pal;
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        uint32_t tab = (sis_rand(state, 2u) != 0) ? t->ptab1 :
+                                                     t->ptab0;
+        uint32_t src = tab + (uint32_t)i * 12u;
+
+        rsp_put16(mem, out, 0xAFFFu);
+        rsp_put16(mem, out + 2u, 0xCFC0u);
+        rsp_put16(mem, out + 4u, rsp_u16(mem, src));
+        rsp_put16(mem, out + 6u, rsp_u16(mem, src + 2u));
+        rsp_put16(mem, out + 8u, rsp_u16(mem, src + 4u));
+        out += 0x20u;
+    }
+}
+
+__attribute__((section(".text.atl")))
+void sis_18cd2(uint8_t *mem, int count, int flavor,
+               const struct sis_18cd2 *t)
+{
+    uint16_t state = rsp_u16(mem, t->randst);
+    uint32_t rec = t->arec;
+    int i;
+
+    if (flavor == -1)
+        rsp_palfire(mem, t, &state);
+    for (i = 0; i < count; i++) {
+        int16_t v;
+
+        rsp_put16(mem, rec,
+                  (uint16_t)(((uint16_t)sis_rand(&state, 0x100u) +
+                               0x24u) *
+                              0x10u));
+        rsp_put16(mem, rec + 2u,
+                  (uint16_t)(((uint16_t)sis_rand(&state, 0x80u) +
+                               0x30u) *
+                              0x10u));
+        v = (int16_t)((int16_t)sis_rand(&state, 0x60u) - 0x30);
+        if (v < 0)
+            v = (int16_t)(v - 0x10);
+        else
+            v = (int16_t)(v + 0x10);
+        rsp_put16(mem, rec + 4u, (uint16_t)v);
+        v = (int16_t)((int16_t)sis_rand(&state, 0x60u) - 0x30);
+        if (v < 0)
+            v = (int16_t)(v - 0x10);
+        else
+            v = (int16_t)(v + 0x10);
+        rsp_put16(mem, rec + 6u, (uint16_t)v);
+        if (flavor < 0) {
+            uint16_t bound = (flavor == -1) ? 8u : 2u;
+
+            rsp_put16(mem, rec + 8u,
+                      (uint16_t)((uint16_t)sis_rand(&state, bound)
+                                 << 11));
+        } else {
+            rsp_put16(mem, rec + 8u,
+                      (uint16_t)((uint16_t)flavor << 11));
+        }
+        sis_spawnrec(mem, 0x2C, i, &t->spawn);
+        rec += 10u;
+    }
+    rsp_put16(mem, t->randst, state);
+    mem[t->count] = (uint8_t)count;
 }

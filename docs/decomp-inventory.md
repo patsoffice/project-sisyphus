@@ -903,6 +903,24 @@ first rebuilds through `$26CFA`. Direct callers are `$11B18`,
 `$18A88`, and `$11452`. Live at attract frame 600, `$4003E2`
 reads 0: no scatter runs in this window.
 
+Ported (atl, host-checked): `$158F6` lands as `sis_158f6`
+plus the `$158CC` walker `sis_158cc` in `src/slots.c`,
+threading the ported retarget, stepper, scroll, gate,
+mover, and `$121B8` leaves through one context struct;
+`$18CD2` lands as `sis_18cd2` in `src/respawn.c` with a
+file-static `$26CFA` palette fill. The census left the
+scroll flag open: the residue is the pushed slot low byte
+(`$A4`/`$20` on the marble path), always nonzero, so the
+port takes the flag as an argument and the walker passes
+nonzero. Host vectors come from
+`tests/models/atl_model.py`: the skip, countdown trio,
+status-2 stepper, dollar countdown, and mover arms, plus
+the explicit, -1, negative, and zero scatters with both
+drop arms. The dispatch pair fills chunk B, so `sys1.ld`
+sections it into chunk G from the first-pass slack. Live
+boot still runs 600 frames with 0 faults and the
+established signature.
+
 ### The mode switch (`FUN_000253ec`, four computed `$121B8` sites)
 
 Per-slot mode machine on slot+`$1A` (0 through `$0B`), with a

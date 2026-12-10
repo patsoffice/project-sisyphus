@@ -75,7 +75,7 @@
 #define RREC 0x0B00u
 #define RSTAB 0x0E00u
 
-#define MEMSZ 0x2000u
+#define MEMSZ 0x4000u
 
 static uint8_t mem[MEMSZ];
 static int failures = 0;
@@ -702,6 +702,112 @@ static void v_wind_ground(void)
     check(get16(mem, E1C28) == 0, "h0c out");
 }
 
+/* Scatter fixtures: the atl scratch cells from
+ * tests/models/atl_model.py. The palette and queue live
+ * in RAM, so the tests stage them in the work image like
+ * any table. Every expected value below is a model vector
+ * from that file. */
+#define A_AREC 0x2100u
+#define A_PAL 0x2200u
+#define A_PTAB0 0x2300u
+#define A_PTAB1 0x2360u
+#define A_RANDST 0x2400u
+#define A_QTAB 0x2420u
+#define A_QEND 0x243Cu
+#define A_BTAB 0x2440u
+#define A_SPAWN 0x2480u
+#define A_SEND 0x2580u
+#define A_SCR 0x2600u
+#define A_COUNT 0x2B43u
+
+static void atl_scat_init(struct sis_18cd2 *t)
+{
+    memset(t, 0, sizeof *t);
+    t->randst = A_RANDST;
+    t->arec = A_AREC;
+    t->pal = A_PAL;
+    t->ptab0 = A_PTAB0;
+    t->ptab1 = A_PTAB1;
+    t->count = A_COUNT;
+    t->spawn.scratch = A_SCR;
+    t->spawn.q = A_QTAB;
+    t->spawn.qend = A_QEND;
+    t->spawn.spawn = A_SPAWN;
+    t->spawn.send = A_SEND;
+    t->spawn.btab = A_BTAB;
+}
+
+/* PRNG scatter plus the queue/table drop arms. */
+static void v_scatter(void)
+{
+    struct sis_18cd2 t;
+    unsigned int i;
+
+    /* S0: count-2 explicit-flavor scatter. */
+    fresh();
+    atl_scat_init(&t);
+    put16(mem, A_RANDST, 0x1234);
+    sis_18cd2(mem, 2, 5, &t);
+    check(mem[A_COUNT] == 2, "s0 count");
+    check(get16(mem, 0x2100) == 0x0BD0u, "s0 rec0 x");
+    check(get16(mem, 0x2102) == 0x0920u, "s0 rec0 y");
+    check(get16(mem, 0x2108) == 0x2800u, "s0 rec0 dir");
+    check(get16(mem, 0x210A) == 0x1030u, "s0 rec1 x");
+    check(get16(mem, 0x210C) == 0x0460u, "s0 rec1 y");
+    check(get16(mem, 0x2112) == 0x2800u, "s0 rec1 dir");
+
+    /* S1: flavor -1 rebuilds the palette and rolls
+     * rand(8) directions. */
+    fresh();
+    atl_scat_init(&t);
+    put16(mem, A_RANDST, 0x1234);
+    put16(mem, A_PTAB0, 0x1111);
+    put16(mem, A_PTAB0 + 2, 0x2222);
+    put16(mem, A_PTAB0 + 4, 0x3333);
+    put16(mem, A_PTAB1, 0x4444);
+    put16(mem, A_PTAB1 + 2, 0x5555);
+    put16(mem, A_PTAB1 + 4, 0x6666);
+    sis_18cd2(mem, 1, -1, &t);
+    check(mem[A_COUNT] == 1, "s1 count");
+    check(get16(mem, 0x2200) == 0xAFFFu &&
+          get16(mem, 0x2202) == 0xCFC0u, "s1 pal0");
+
+    /* S2: negative flavor other than -1 rolls rand(2)
+     * directions and leaves the palette alone. */
+    fresh();
+    atl_scat_init(&t);
+    put16(mem, A_RANDST, 0x1234);
+    sis_18cd2(mem, 1, -2, &t);
+    check(get16(mem, A_PAL) == 0, "s2 pal");
+    check(mem[A_COUNT] == 1, "s2 count");
+
+    /* S3: zero count plants nothing. */
+    fresh();
+    atl_scat_init(&t);
+    put16(mem, A_RANDST, 0x1234);
+    sis_18cd2(mem, 0, 5, &t);
+    check(mem[A_COUNT] == 0, "s3 count");
+    check(get32(mem, 0x2100) == 0, "s3 untouched");
+
+    /* E1: full queue drops the spawn. */
+    fresh();
+    atl_scat_init(&t);
+    for (i = 0; i < 0x1C; i++)
+        mem[A_QTAB + i] = 1;
+    sis_spawnrec(mem, 0x2C, 7, &t.spawn);
+    check(mem[A_SPAWN] == 0, "e1 kept");
+
+    /* E2: full table drops the spawn; the stride leaves
+     * a tail past the last record. */
+    fresh();
+    atl_scat_init(&t);
+    mem[A_QTAB] = 0xFF;
+    for (i = 0; i < 0x100; i++)
+        mem[A_SPAWN + i] = 1;
+    sis_spawnrec(mem, 0x2C, 7, &t.spawn);
+    check(mem[A_QTAB] == 0xFF, "e2 kept");
+}
+
 int main(void)
 {
     v_prox();
@@ -720,6 +826,7 @@ int main(void)
     v_publish();
     v_scroll();
     v_wind_ground();
+    v_scatter();
     if (failures == 0)
         printf("all respawn checks passed\n");
     return failures != 0;

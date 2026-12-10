@@ -25,8 +25,10 @@
  * t6g.o; chunk F at $12000 holds dchain.o, carved from the first
  * pass slack when the display chain overflowed chunk C; chunk G
  * at $13C00 holds the slots.o dispatch pair, sectioned out when
- * the marble dispatch overflowed chunk B. Later slices follow
- * the same pattern when a chunk fills again.
+ * the marble dispatch overflowed chunk B; chunk H at $14000
+ * holds the respawn.o scatter pair, sectioned out when the
+ * scatter overflowed chunk D. Later slices follow the same
+ * pattern when a chunk fills again.
  */
 ENTRY(_cart_entry)
 
@@ -71,6 +73,11 @@ SECTIONS
   .text_g 0x13C00 :
   {
     *slots.o(.text.atl)
+  } > CART
+
+  .text_h 0x14000 :
+  {
+    *respawn.o(.text.atl)
   } > CART
 
   .fixup0 0x17FFE :

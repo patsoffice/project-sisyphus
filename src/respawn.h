@@ -140,4 +140,29 @@ int sis_rprox(uint8_t *mem, uint32_t slot, int x, int y,
 void sis_rbab2(uint8_t *mem, uint32_t slot,
                const struct sis_respawn *t);
 
+/* $18CD2 scatter context: the RNG state word, the
+ * scatter record base (stride 10), the palette block
+ * rebuilt on flavor -1 with its two alternating tables,
+ * the count cell, and the $18E6C insert tables. The
+ * palette lives in RAM, so tests stage it in work-RAM
+ * fixtures like any table. */
+struct sis_18cd2 {
+    uint32_t randst;
+    uint32_t arec;
+    uint32_t pal;
+    uint32_t ptab0;
+    uint32_t ptab1;
+    uint32_t count;
+    struct sis_spawn spawn;
+};
+
+/* PRNG scatter: fill count records at the scatter base,
+ * spawn each through the insert, and record the count.
+ * Flavor -1 rebuilds the palette first; a negative
+ * flavor takes the direction word from rand(8) (-1) or
+ * rand(2), and any other flavor is stored directly,
+ * shifted up 11 (FUN_00018CD2). */
+void sis_18cd2(uint8_t *mem, int count, int flavor,
+               const struct sis_18cd2 *t);
+
 #endif
