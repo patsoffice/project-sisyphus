@@ -397,6 +397,32 @@ void sis_ghoststep(const struct sis_ghoststep *t)
     }
 }
 
+/* Ghost mover: advance the target record on arrival,
+ * then step toward it. The advance compares the slot tile
+ * against the record head bytes, indexing the record table
+ * by the record index byte. Lands in .text.setup with the
+ * other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_ghostmove(const struct sis_ghostmove *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t slot = t->slot;
+    uint32_t rec = setup_u32(mem, slot + 0x2Cu);
+    int16_t x = (int16_t)((int32_t)setup_u32(mem, slot + 0x0Cu) >> 19);
+    int16_t y = (int16_t)((int32_t)setup_u32(mem, slot + 0x10u) >> 19);
+    struct sis_ghoststep step;
+
+    if ((int16_t)(int8_t)mem[rec] == x && (int16_t)(int8_t)mem[rec + 1u] == y)
+        setup_put32(mem, slot + 0x2Cu,
+                    setup_u32(mem, slot + 0x30u) +
+                    (uint32_t)((int32_t)(int8_t)mem[rec + 2u] * 4));
+    step.mem = mem;
+    step.slot = slot;
+    step.base = t->base;
+    step.cnt_addr = t->cnt_addr;
+    sis_ghoststep(&step);
+}
+
 /* Marble placer: level-table straddle planting plus the
  * stale-record kill sweep. A spent free-slot scan ends
  * planting early; the BNE trip totals stay exact on both

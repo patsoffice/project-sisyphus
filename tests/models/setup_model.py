@@ -200,6 +200,15 @@ A_FEC4 = 0x20EC4  # +y frame pointer
 A_FEE4 = 0x20EE4  # -y frame pointer
 A_FF24 = 0x20F24  # zeroed frame pointer
 A_IDX6 = 6  # player index that arms the flag
+A_TBL = 0x3DB0  # record pointer table for the advance
+A_REC2 = 0x3DC8  # post-advance target record
+A_MX = 24  # matching x word and record byte
+A_MY = 0xAC  # matching y record byte (-84)
+A_TX2 = 3  # post-advance target x byte
+A_TY2 = 4  # post-advance target y byte
+A_NEXT = 6  # advance index: A_TBL + 6 * 4 == A_REC2
+A_TBL2 = 0x3DD8  # second table base for the negative stride
+A_REC3 = 0x3DD0  # A_TBL2 - 8, negative-stride target record
 A_SET2 = 2  # untouched +0x25 flag value
 
 # $1778E fixture map. Scratch slot plus the shared publish
@@ -3029,6 +3038,108 @@ def v_ghoststep():
     v_a3()
 
 
+def ghostmove1d1ec(mem, e):
+    """Run $1D1EC."""
+    slot = e["slot"]
+    rec = S.u32(mem, slot + 0x2C)
+    x = s16v((S.s32(mem, slot + 0x0C) >> 19) & 0xFFFF)
+    y = s16v((S.s32(mem, slot + 0x10) >> 19) & 0xFFFF)
+    if S.s8(mem, rec) == x and S.s8(mem, rec + 1) == y:
+        S.put32(
+            mem,
+            slot + 0x2C,
+            (S.u32(mem, slot + 0x30) + S.s8(mem, rec + 2) * 4) & 0xFFFFFFFF,
+        )
+    ghoststep1d242(mem, e)
+
+
+def v_gm0():
+    # GM0: arrival matches, advance fires, x-first step.
+    mem = fresh()
+    e = {"slot": A_SLOT, "base": SLOT, "cnt": COUNT}
+    S.put32(mem, A_SLOT + 0x0C, (A_MX << 19) & 0xFFFFFFFF)
+    S.put32(mem, A_SLOT + 0x10, (-84 << 19) & 0xFFFFFFFF)
+    S.put32(mem, A_SLOT + 0x2C, A_REC)
+    S.put32(mem, A_SLOT + 0x30, A_TBL)
+    mem[A_REC] = A_MX
+    mem[A_REC + 1] = A_MY
+    mem[A_REC + 2] = A_NEXT
+    mem[A_REC2] = A_TX2
+    mem[A_REC2 + 1] = A_TY2
+    S.put16(mem, COUNT, 0)
+    ghostmove1d1ec(mem, e)
+    assert S.u32(mem, A_SLOT + 0x2C) == A_REC2
+    assert S.u32(mem, A_SLOT) == A_VN8
+    assert S.u32(mem, A_SLOT + 4) == 0
+    assert S.u32(mem, A_SLOT + 0x3E) == A_FF24
+    assert S.u32(mem, A_SLOT + 0x3A) == A_FF24
+    assert mem[A_SLOT + 0x24] == 0
+    assert mem[A_SLOT + 0x25] == A_SET2
+    print("    /* GM0: arrival matches, advance fires */")
+    ck("gm0 next", "get32(mem, A_SLOT + 0x2Cu) == A_REC2")
+    ck("gm0 vel", "get32(mem, A_SLOT) == 0xFFF80000ul")
+    ck("gm0 still", "get32(mem, A_SLOT + 0x04u) == 0")
+    ck("gm0 frame", "get32(mem, A_SLOT + 0x3Eu) == 0x20F24u")
+    ck("gm0 link", "get32(mem, A_SLOT + 0x3Au) == 0x20F24u")
+
+
+def v_gm1():
+    # GM1: x mismatch, no advance, x-first step at same record.
+    mem = fresh()
+    e = {"slot": A_SLOT, "base": SLOT, "cnt": COUNT}
+    S.put32(mem, A_SLOT + 0x0C, (A_MX << 19) & 0xFFFFFFFF)
+    S.put32(mem, A_SLOT + 0x10, (-84 << 19) & 0xFFFFFFFF)
+    S.put32(mem, A_SLOT + 0x2C, A_REC)
+    S.put32(mem, A_SLOT + 0x30, A_TBL)
+    mem[A_REC] = A_MX + 1
+    mem[A_REC + 1] = A_MY
+    mem[A_REC + 2] = A_NEXT
+    S.put16(mem, COUNT, 0)
+    ghostmove1d1ec(mem, e)
+    assert S.u32(mem, A_SLOT + 0x2C) == A_REC
+    assert S.u32(mem, A_SLOT) == A_V8
+    assert S.u32(mem, A_SLOT + 4) == 0
+    assert S.u32(mem, A_SLOT + 0x3E) == A_FEA4
+    print("    /* GM1: x mismatch, no advance */")
+    ck("gm1 kept", "get32(mem, A_SLOT + 0x2Cu) == A_REC")
+    ck("gm1 vel", "get32(mem, A_SLOT) == 0x80000")
+    ck("gm1 still", "get32(mem, A_SLOT + 0x04u) == 0")
+    ck("gm1 frame", "get32(mem, A_SLOT + 0x3Eu) == 0x20EA4u")
+
+
+def v_gm2():
+    # GM2: arrival matches with negative stride, y-first step.
+    mem = fresh()
+    e = {"slot": A_SLOT, "base": SLOT, "cnt": COUNT}
+    S.put32(mem, A_SLOT, 1)
+    S.put32(mem, A_SLOT + 0x0C, (10 << 19) & 0xFFFFFFFF)
+    S.put32(mem, A_SLOT + 0x10, (20 << 19) & 0xFFFFFFFF)
+    S.put32(mem, A_SLOT + 0x2C, A_REC)
+    mem[A_REC] = 10
+    mem[A_REC + 1] = 20
+    mem[A_REC + 2] = 0xFE  # -2: A_TBL2 - 8 == A_REC3
+    S.put32(mem, A_SLOT + 0x30, A_TBL2)
+    mem[A_REC3] = 10
+    mem[A_REC3 + 1] = 30
+    S.put16(mem, COUNT, 0)
+    ghostmove1d1ec(mem, e)
+    assert S.u32(mem, A_SLOT + 0x2C) == A_REC3
+    assert S.u32(mem, A_SLOT) == 0
+    assert S.u32(mem, A_SLOT + 4) == A_V8
+    assert S.u32(mem, A_SLOT + 0x3E) == A_FEC4
+    print("    /* GM2: negative stride, y-first step */")
+    ck("gm2 next", "get32(mem, A_SLOT + 0x2Cu) == A_REC3")
+    ck("gm2 still", "get32(mem, A_SLOT) == 0")
+    ck("gm2 vel", "get32(mem, A_SLOT + 0x04u) == 0x80000")
+    ck("gm2 frame", "get32(mem, A_SLOT + 0x3Eu) == 0x20EC4u")
+
+
+def v_ghostmove():
+    v_gm0()
+    v_gm1()
+    v_gm2()
+
+
 def ghostfree172c2(mem, base):
     """Run $172C2."""
     found = JMISS
@@ -3406,6 +3517,7 @@ def run_vectors():
     v_ghostfree()
     v_1778e()
     v_ghoststep()
+    v_ghostmove()
     v_plantrec()
     v_helper()
     v_tabcopy()

@@ -235,6 +235,18 @@ struct sis_ghostheld {
 
 int32_t sis_ghostheld(const struct sis_ghostheld *t);
 
+/* Ghost mover (FUN_0001D1EC): advance the slot target
+ * record when the slot tile matches its head bytes, then
+ * run the ghost stepper. All addresses are mem offsets. */
+struct sis_ghostmove {
+    uint8_t *mem;
+    uint32_t slot;
+    uint32_t base;
+    uint32_t cnt_addr;
+};
+
+void sis_ghostmove(const struct sis_ghostmove *t);
+
 /* Ghost free-slot scan (FUN_000172C2): return the last of
  * the 7 stride-$42 ghost records at base whose +0x18 byte
  * is clear, or -1 when none is. The ROM walks the records

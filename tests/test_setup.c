@@ -619,6 +619,10 @@ static int32_t run_ghostfree(void)
 #define A_FEC4 0x20EC4u
 #define A_FEE4 0x20EE4u
 #define A_FF24 0x20F24u
+#define A_TBL 0x3DB0u
+#define A_REC2 0x3DC8u
+#define A_TBL2 0x3DD8u
+#define A_REC3 0x3DD0u
 
 static struct sis_ghoststep gstep;
 
@@ -634,6 +638,22 @@ static void base_gstep(void)
 static void run_gstep(void)
 {
     sis_ghoststep(&gstep);
+}
+
+static struct sis_ghostmove gmove;
+
+static void base_gmove(void)
+{
+    memset(&gmove, 0, sizeof gmove);
+    gmove.mem = mem_image;
+    gmove.slot = A_SLOT;
+    gmove.base = R_SLOT;
+    gmove.cnt_addr = R_COUNT;
+}
+
+static void run_gmove(void)
+{
+    sis_ghostmove(&gmove);
 }
 
 /* $1778E fixture map, mirroring tests/models/setup_model.py:
@@ -1906,6 +1926,63 @@ int main(void)
     check((get32(mem_image, A_SLOT + 0x04u) == 0), "a3 still");
     check((get32(mem_image, A_SLOT + 0x3Eu) == A_FF24), "a3 frame");
     check((mem_image[A_SLOT + 0x25u] == 2), "a3 kept");
+
+    /* GM0: arrival matches, advance fires, x-first step */
+    base_mem(1);
+    base_gmove();
+    put32(mem_image, A_SLOT + 0x0Cu, 0x00C00000ul);
+    put32(mem_image, A_SLOT + 0x10u, 0xFD600000ul);
+    put32(mem_image, A_SLOT + 0x2Cu, A_REC);
+    put32(mem_image, A_SLOT + 0x30u, A_TBL);
+    mem_image[A_REC] = 24;
+    mem_image[A_REC + 1u] = 0xAC;
+    mem_image[A_REC + 2u] = 6;
+    mem_image[A_REC2] = 3;
+    mem_image[A_REC2 + 1u] = 4;
+    put16(mem_image, R_COUNT, 0);
+    run_gmove();
+    check((get32(mem_image, A_SLOT + 0x2Cu) == A_REC2), "gm0 next");
+    check((get32(mem_image, A_SLOT) == 0xFFF80000ul), "gm0 vel");
+    check((get32(mem_image, A_SLOT + 0x04u) == 0), "gm0 still");
+    check((get32(mem_image, A_SLOT + 0x3Eu) == 0x20F24u), "gm0 frame");
+    check((get32(mem_image, A_SLOT + 0x3Au) == 0x20F24u), "gm0 link");
+
+    /* GM1: x mismatch, no advance, x-first step at same record */
+    base_mem(1);
+    base_gmove();
+    put32(mem_image, A_SLOT + 0x0Cu, 0x00C00000ul);
+    put32(mem_image, A_SLOT + 0x10u, 0xFD600000ul);
+    put32(mem_image, A_SLOT + 0x2Cu, A_REC);
+    put32(mem_image, A_SLOT + 0x30u, A_TBL);
+    mem_image[A_REC] = 25;
+    mem_image[A_REC + 1u] = 0xAC;
+    mem_image[A_REC + 2u] = 6;
+    put16(mem_image, R_COUNT, 0);
+    run_gmove();
+    check((get32(mem_image, A_SLOT + 0x2Cu) == A_REC), "gm1 kept");
+    check((get32(mem_image, A_SLOT) == 0x80000), "gm1 vel");
+    check((get32(mem_image, A_SLOT + 0x04u) == 0), "gm1 still");
+    check((get32(mem_image, A_SLOT + 0x3Eu) == 0x20EA4u), "gm1 frame");
+
+    /* GM2: arrival matches with negative stride, y-first step */
+    base_mem(1);
+    base_gmove();
+    put32(mem_image, A_SLOT, 1);
+    put32(mem_image, A_SLOT + 0x0Cu, 0x00500000ul);
+    put32(mem_image, A_SLOT + 0x10u, 0x00A00000ul);
+    put32(mem_image, A_SLOT + 0x2Cu, A_REC);
+    put32(mem_image, A_SLOT + 0x30u, A_TBL2);
+    mem_image[A_REC] = 10;
+    mem_image[A_REC + 1u] = 20;
+    mem_image[A_REC + 2u] = 0xFE;
+    mem_image[A_REC3] = 10;
+    mem_image[A_REC3 + 1u] = 30;
+    put16(mem_image, R_COUNT, 0);
+    run_gmove();
+    check((get32(mem_image, A_SLOT + 0x2Cu) == A_REC3), "gm2 next");
+    check((get32(mem_image, A_SLOT) == 0), "gm2 still");
+    check((get32(mem_image, A_SLOT + 0x04u) == 0x80000), "gm2 vel");
+    check((get32(mem_image, A_SLOT + 0x3Eu) == 0x20EC4u), "gm2 frame");
 
     /* W0: zero-ground pack */
     base_mem(1);
