@@ -1917,18 +1917,20 @@ void sis_jitter(uint8_t *slot, const struct sis_foe *t)
         if (slot[0x25] == 7) {
             r = foe_rand(mem, t->rng, 5);
             slot[0x26] = (uint8_t)((slot[0x26] + r - 2) & 0xF);
-        } else if ((int32_t)setup_u32(slot, 0) == 0) {
-            r = foe_rand(mem, t->rng, 2);
-            slot[0x26] = (uint8_t)((r << 3) & 0xFF);
         } else {
-            r = foe_rand(mem, t->rng, 2);
-            slot[0x26] = (uint8_t)(r * 8u + 4u);
-        }
-        r = foe_rand(mem, t->rng, 4);
-        if (r == 0 && slot[0x25] == 9) {
-            slot[0x26] = 0x10;
-            setup_put32(slot, 4, 0);
-            setup_put32(slot, 0, 0);
+            if ((int32_t)setup_u32(slot, 0) == 0) {
+                r = foe_rand(mem, t->rng, 2);
+                slot[0x26] = (uint8_t)((r << 3) & 0xFF);
+            } else {
+                r = foe_rand(mem, t->rng, 2);
+                slot[0x26] = (uint8_t)(r * 8u + 4u);
+            }
+            r = foe_rand(mem, t->rng, 4);
+            if (r == 0 && slot[0x25] == 9) {
+                slot[0x26] = 0x10;
+                setup_put32(slot, 4, 0);
+                setup_put32(slot, 0, 0);
+            }
         }
     }
     sis_retry12(slot, t);

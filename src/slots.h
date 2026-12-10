@@ -616,10 +616,11 @@ void sis_retry12(uint8_t *slot, const struct sis_foe *t);
 void sis_retry9(uint8_t *slot, const struct sis_foe *t);
 
 /* Wander: for mode 0 enemies, pick a nearby facing direction at
- * random. Subtype 7 uses a narrow random turn; other subtypes use
- * one of two facing pairs depending on whether the enemy is
- * stopped. A subtype 9 enemy can roll a full stop, then probe for
- * room with the twelve-try search (FUN_0001960e). */
+ * random. Subtype 7 draws once for a narrow random turn; other
+ * subtypes draw twice, one of two facing pairs depending on
+ * whether the enemy is stopped plus a stop roll. A subtype 9
+ * enemy can roll a full stop, then probe for room with the
+ * twelve-try search (FUN_0001960e). */
 void sis_jitter(uint8_t *slot, const struct sis_foe *t);
 
 /* Chase: for mode 1 enemies, find the closest live slot in the

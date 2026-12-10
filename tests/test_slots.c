@@ -2358,7 +2358,7 @@ int main(void)
             uint16_t eseed;
         } rows[] = {
             { "jit sub7", 7, 0u, 0x1234u,
-              0, 0x00010000u, 0u, 0x8D13u },
+              0, 0x00010000u, 0u, 0x91A2u },
             { "jit else0", 0, 0u, 0x1234u,
               0, 0x00040000u, 0u, 0x4689u },
             { "jit elsepos", 0, 0x00010000u, 0x1234u,
