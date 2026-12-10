@@ -332,6 +332,26 @@ static void dbase(void)
 #define FC2C 0x0BBCu
 #define FG6A4 0x0BC0u
 #define FG6A6 0x0BC4u
+/* W fixtures: the 18FFA seed records plus the collide,
+ * step, hitbox, queue, and spawn tables. The grid and
+ * step words copy ROM $24496/$244B6/$244D6, same as the
+ * tests/models/dchain_model.py vectors. */
+#define NREC18 0x1200u
+#define NSTR18 0x28u
+#define NT018 0x1370u
+#define NT118 0x1390u
+#define NT218 0x13B0u
+#define NRAND18 0x13D0u
+#define NSCR18 0x13D2u
+#define NM1418 0x13E0u
+#define NHREC18 0x1408u
+#define NBP18 0x1428u
+#define NQ18 0x1430u
+#define NQEND18 0x1440u
+#define NBTAB18 0x1448u
+#define NBOX18 0x1470u
+#define NSPAWN18 0x1480u
+#define NSEND18 0x1500u
 
 static uint32_t get32(uint32_t off)
 {
@@ -486,6 +506,85 @@ static void base_fixture(void)
     mem[LIST + 2u] = 0xFFu;
     mem[LIST2] = 0xFFu;
     put16(COUNT, 2);
+}
+
+static void base18ffa(struct sis_18ffa *t)
+{
+    static const uint16_t grid[16] = {0xFFFFu, 0xC739u, 0xC399u, 0xC389u,
+                                      0xC08Fu, 0xC00Fu, 0xC70Fu, 0xC301u,
+                                      0xC171u, 0xC031u, 0xC7F1u, 0xC3F1u,
+                                      0xC011u, 0xC001u, 0xFFFFu, 0xFFFFu};
+    static const uint16_t st1[16] = {0x0400u, 0x03B3u, 0x02CDu, 0x0188u,
+                                     0x0000u, 0xFE78u, 0xFD33u, 0xFC4Du,
+                                     0xFC00u, 0xFC4Du, 0xFD33u, 0xFE78u,
+                                     0x0000u, 0x0188u, 0x02CDu, 0x03B3u};
+    static const uint16_t st2[16] = {0x0000u, 0x0188u, 0x02CDu, 0x03B3u,
+                                     0x0400u, 0x03B3u, 0x02CDu, 0x0188u,
+                                     0x0000u, 0xFE78u, 0xFD33u, 0xFC4Du,
+                                     0xFC00u, 0xFC4Du, 0xFD33u, 0xFE78u};
+    unsigned int i;
+    uint8_t k;
+
+    memset(mem, 0, sizeof(mem));
+    for (i = 0; i < 16; i++) {
+        put16(NT018 + i * 2u, grid[i]);
+        put16(NT118 + i * 2u, st1[i]);
+        put16(NT218 + i * 2u, st2[i]);
+    }
+    for (k = 0; k < 9; k++) {
+        uint32_t r = NREC18 + (uint32_t)k * NSTR18;
+
+        mem[r + 0x19u] = 7;
+        put32(NM1418 + (uint32_t)k * 4u, NHREC18);
+        put32(NBTAB18 + (uint32_t)k * 4u, NBOX18);
+    }
+    put16(NHREC18 + 0x0Cu, 0x0010u);
+    put16(NHREC18 + 0x10u, 0x0020u);
+    put16(NHREC18 + 0x14u, 0x0030u);
+    put32(NHREC18 + 0x1Cu, NBP18);
+    mem[NBP18 + 4u] = 2;
+    mem[NBP18 + 5u] = 3;
+    mem[NBP18 + 6u] = 4;
+    mem[NBP18 + 7u] = 5;
+    put16(NBOX18, 0xFC18u);
+    put16(NBOX18 + 2u, 0xFC18u);
+    put16(NBOX18 + 4u, 0xFC18u);
+    put16(NBOX18 + 6u, 0x03E8u);
+    put16(NBOX18 + 8u, 0x03E8u);
+    put16(NBOX18 + 10u, 0x03E8u);
+    for (i = 0; i < 0x10u; i++)
+        mem[NQ18 + i] = 0xFFu;
+    put16(H97E, 0x0040u);
+    put16(NRAND18, 0x1234u);
+    t->rec = NREC18;
+    t->randcell = NRAND18;
+    t->foe.mem = mem;
+    t->foe.rng = NRAND18;
+    t->foe.base = 0;
+    t->foe.cnt = 0;
+    t->foe.rec = NREC18;
+    t->foe.t0 = NT018;
+    t->foe.t1 = NT118;
+    t->foe.t2 = NT218;
+    t->pub.g690 = G690;
+    t->pub.g692 = G692;
+    t->pub.h97e = H97E;
+    t->spawn.scratch = NSCR18;
+    t->spawn.box.m6 = 0;
+    t->spawn.box.m8 = 0;
+    t->spawn.box.m10 = 0;
+    t->spawn.box.m12 = 0;
+    t->spawn.box.m14 = NM1418;
+    t->spawn.box.m16 = 0;
+    t->spawn.box.m18 = 0;
+    t->spawn.box.r14 = 0;
+    t->spawn.box.rhud = 0;
+    t->spawn.box.r16 = 0;
+    t->spawn.q = NQ18;
+    t->spawn.qend = NQEND18;
+    t->spawn.spawn = NSPAWN18;
+    t->spawn.send = NSEND18;
+    t->spawn.btab = NBTAB18;
 }
 
 int main(void)
@@ -1336,6 +1435,81 @@ int main(void)
         check(get32(SLOT + 0x20u) == 0xF088F854ul, "P2 pack");
         check(get16(G690) == 0x1000u, "P2 gx");
         check(get16(G692) == 0x0000u, "P2 gy");
+    }
+
+    {
+        /* W0: a live record returns before any write or RNG step. */
+        struct sis_18ffa t;
+
+        memset(&t, 0, sizeof t);
+        base18ffa(&t);
+        mem[NREC18 + 2u * NSTR18 + 0x18u] = 1;
+        mem[NREC18 + 2u * NSTR18 + 0x25u] = 0x99u;
+        put32(NREC18 + 0x0Cu, 0x00BC0000ul);
+        sis_18ffa(mem, &t);
+        check(get16(NRAND18) == 0x1234u, "W0 seed kept");
+        check(mem[NREC18 + 2u * NSTR18 + 0x25u] == 0x99u, "W0 kind kept");
+        check(get32(NREC18 + 0x0Cu) == 0x00BC0000ul, "W0 pos kept");
+        check(mem[NSPAWN18] == 0, "W0 spawn kept");
+    }
+
+    {
+        /* W1: the full seed from 0x1234 with id 7. Every
+         * value below is a tests/models/dchain_model.py
+         * vector; the 17 retries prove the search arm ran. */
+        struct sis_18ffa t;
+        static const uint16_t wx[9] = {0x02DEu, 0x02EEu, 0x0322u,
+                                       0x02DAu, 0x02E6u, 0x02F2u,
+                                       0x0332u, 0x031Au, 0x0336u};
+        static const uint16_t wy[9] = {0x033Eu, 0x030Eu, 0x02E2u,
+                                       0x02EAu, 0x032Au, 0x02F6u,
+                                       0x02FAu, 0x02FEu, 0x02EEu};
+        static const uint8_t wkind[9] = {7, 7, 7, 8, 8, 8, 9, 9, 9};
+        static const uint8_t wface[9] = {0x0Eu, 0x0Fu, 0x02u, 0x08u, 0x08u,
+                                         0x08u, 0x00u, 0x00u, 0x10u};
+        static const uint32_t wvel0[9] = {
+            0x0000B340ul, 0x0000ECC0ul, 0x0000B340ul, 0xFFFC0000ul,
+            0xFFFC0000ul, 0xFFFC0000ul, 0x00040000ul, 0x00040000ul, 0ul};
+        static const uint32_t wvel1[9] = {
+            0xFFFF4CC0ul, 0xFFFF9E00ul, 0x0000B340ul, 0ul, 0ul, 0ul, 0ul,
+            0ul, 0ul};
+        static const uint32_t wanim[9] = {
+            0x00021F72ul, 0x00021F72ul, 0x00021F72ul, 0x000219EAul,
+            0x000219EAul, 0x000219EAul, 0x00021D4Eul, 0x00021D4Eul,
+            0x00021F06ul};
+        static const uint32_t wpack[9] = {
+            0x00E83CF4ul, 0x00A83D04ul, 0x00483D00ul, 0x00983D20ul,
+            0x00CC3CFAul, 0x008C3D0Eul, 0x00503CECul, 0x006C3CF6ul,
+            0x00403CF0ul};
+        uint8_t k;
+
+        memset(&t, 0, sizeof t);
+        base18ffa(&t);
+        sis_18ffa(mem, &t);
+        check(get16(NRAND18) == 0xDCE4u, "W1 rand stepped");
+        for (k = 0; k < 9; k++) {
+            uint32_t r = NREC18 + (uint32_t)k * NSTR18;
+
+            check(get16(r + 0x0Cu) == wx[k], "W1 x");
+            check(get16(r + 0x10u) == wy[k], "W1 y");
+            check(mem[r + 0x25u] == wkind[k], "W1 kind");
+            check(mem[r + 0x18u] == 1, "W1 status");
+            check(mem[r + 0x1Au] == 0, "W1 mode");
+            check(mem[r + 0x26u] == wface[k], "W1 facing");
+            check(get32(r) == wvel0[k], "W1 vel0");
+            check(get32(r + 4u) == wvel1[k], "W1 vel1");
+            check(get32(r + 0x14u) == 0x3F6E0000ul, "W1 fixed");
+            check(get32(r + 0x1Cu) == wanim[k], "W1 anim");
+            check(get32(r + 0x20u) == wpack[k], "W1 pack");
+            check(mem[NSPAWN18 + (uint32_t)k * 0x0Eu] == wkind[k],
+                  "W1 spawn kind");
+            check(mem[NSPAWN18 + (uint32_t)k * 0x0Eu + 1u] == 7,
+                  "W1 spawn id");
+        }
+        check(mem[NQ18] == 8, "W1 queue head");
+        check(mem[NQ18 + 1u] == 7, "W1 queue next");
+        check(get16(G690) == 0x0336u, "W1 g690");
+        check(get16(G692) == 0x02EEu, "W1 g692");
     }
 
     if (failures == 0)

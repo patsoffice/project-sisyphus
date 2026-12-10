@@ -781,3 +781,51 @@ void sis_199d6(uint8_t *mem, uint32_t rec, const struct sis_199d6 *t)
     dchain_put32(mem, rec + 0x20u,
                  ((uint32_t)hi << 16) | (uint16_t)lo);
 }
+
+/* Level-4 record seeder: early out when any of the nine
+ * records is live, else plant kinds 7/8/9 by thirds with
+ * collide-checked random positions, then face, publish,
+ * and spawn each record. The +0x19 id passes through to
+ * the spawn slot untouched. Lands in .text.setup with
+ * the other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t)
+{
+    uint8_t k;
+    uint32_t r;
+
+    for (k = 0, r = t->rec; k < 9; k++, r += 0x28u) {
+        if (mem[r + 0x18u] == 1)
+            return;
+    }
+    for (k = 0, r = t->rec; k < 9; k++, r += 0x28u) {
+        uint16_t st = dchain_u16(mem, t->randcell);
+
+        mem[r + 0x25u] = k < 3 ? (uint8_t)7 : (k < 6 ? (uint8_t)8 : (uint8_t)9);
+        mem[r + 0x18u] = 1;
+        mem[r + 0x1Au] = 0;
+        for (;;) {
+            uint16_t rx;
+            uint16_t ry;
+
+            rx = sis_rand(&st, 0x20u);
+            rx = (uint16_t)((uint32_t)rx * 4u + 0x2CAu);
+            ry = sis_rand(&st, 0x20u);
+            ry = (uint16_t)((uint32_t)ry * 4u + 0x2D2u);
+            dchain_put32(mem, r + 0x0Cu, (uint32_t)rx << 16);
+            dchain_put32(mem, r + 0x10u, (uint32_t)ry << 16);
+            if (sis_collide(mem + r, mem, t->foe.rec, t->foe.t0) == 0)
+                break;
+        }
+        dchain_put16(mem, t->randcell, st);
+        dchain_put32(mem, r + 0x14u, 0x3F6E0000u);
+        dchain_put32(mem, r + 0x08u, 0);
+        dchain_put32(mem, r + 0x04u, 0);
+        dchain_put32(mem, r, 0);
+        mem[r + 0x1Bu] = 0;
+        sis_facing(mem + r, &t->foe);
+        sis_199d6(mem, r, &t->pub);
+        sis_spawnrec(mem, (int)(int8_t)mem[r + 0x25u],
+                     (int)(int8_t)mem[r + 0x19u], &t->spawn);
+    }
+}

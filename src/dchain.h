@@ -254,4 +254,28 @@ struct sis_199d6 {
  * word plus h97e plus $54 minus the averaged point. */
 void sis_199d6(uint8_t *mem, uint32_t rec, const struct sis_199d6 *t);
 
+/* $18FFA context: the nine stride-$28 seed records, the
+ * RNG state word, the foe context for the collide and
+ * facing calls, the $199D6 publish cells, and the $18E6C
+ * spawn tables. The +$19 id byte is staged input: the
+ * ROM reads its stale value into the spawn slot. The
+ * foe base and count ride along unused; mode 0 never
+ * runs the chase arm. */
+struct sis_18ffa {
+    uint32_t rec;
+    uint32_t randcell;
+    struct sis_foe foe;
+    struct sis_199d6 pub;
+    struct sis_spawn spawn;
+};
+
+/* $18FFA: level-4 record seeder. With any seed record
+ * live, return at once; else seed all nine with kinds
+ * 7/8/9 by thirds, random positions validated by the
+ * collide call, zeroed motion, mode 0, then the facing,
+ * publish, and spawn calls per record. Ports
+ * FUN_00018ffa; lands in .text.setup with the other
+ * setup leaves. */
+void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t);
+
 #endif

@@ -20,7 +20,12 @@ cross-checked against atari-assets/marble_program.bin:
   $13176 jump words: 002E 0060 00AE 000A 0052
 
 Usage: python3 dchain_model.py  (prints vectors as C checks)
+
+The $18FFA section needs the bounded RNG transcription,
+which lives in rand_model.
 """
+
+import rand_model as R
 
 MEMSZ = 0x2000
 
@@ -2013,3 +2018,476 @@ put16(m, H97E, 0x0000)
 pack199d6(m, SLOT, packenv())
 assert u32(m, SLOT + 0x20) == P2_WANT
 print("P2", c32(u32(m, SLOT + 0x20)), c16(u16(m, G690)), c16(u16(m, G692)))
+
+
+# $18FFA level-4 record seeder. The grid and step words
+# below are live reads off marblemadness: the $24496
+# collision grid and the $244B6/$244D6 step tables. The
+# host test stages the same words at the fixture cells;
+# the differential uses the live tables. No stubs: every
+# helper below mirrors one ROM routine ($193D8, $19460,
+# $19976, $19692, $1960E, $1953E, $194BA, $1B12A type
+# 7/8/9 arm, $1A80A, $18E6C, $18FFA).
+GRID18 = (
+    0xFFFF,
+    0xC739,
+    0xC399,
+    0xC389,
+    0xC08F,
+    0xC00F,
+    0xC70F,
+    0xC301,
+    0xC171,
+    0xC031,
+    0xC7F1,
+    0xC3F1,
+    0xC011,
+    0xC001,
+    0xFFFF,
+    0xFFFF,
+)
+T118 = (
+    0x0400,
+    0x03B3,
+    0x02CD,
+    0x0188,
+    0x0000,
+    0xFE78,
+    0xFD33,
+    0xFC4D,
+    0xFC00,
+    0xFC4D,
+    0xFD33,
+    0xFE78,
+    0x0000,
+    0x0188,
+    0x02CD,
+    0x03B3,
+)
+T218 = (
+    0x0000,
+    0x0188,
+    0x02CD,
+    0x03B3,
+    0x0400,
+    0x03B3,
+    0x02CD,
+    0x0188,
+    0x0000,
+    0xFE78,
+    0xFD33,
+    0xFC4D,
+    0xFC00,
+    0xFC4D,
+    0xFD33,
+    0xFE78,
+)
+
+NREC18 = 0x1200  # nine stride-0x28 records
+NSTR18 = 0x28
+NT018 = 0x1370  # 16 grid words
+NT118 = 0x1390  # 16 step words
+NT218 = 0x13B0  # 16 step words
+NRAND18 = 0x13D0  # RNG state word
+NSCR18 = 0x13D2  # spawn scratch box, 14 bytes
+NM1418 = 0x13E0  # hitbox m14 table, 9 longs
+NHREC18 = 0x1408  # hitbox record
+NBP18 = 0x1428  # hitbox base pointer bytes
+NQ18 = 0x1430  # spawn queue, -1 filled
+NQEND18 = 0x1440
+NBTAB18 = 0x1448  # queue index table, 9 longs
+NBOX18 = 0x1470  # one giant box every scan overlaps
+NSPAWN18 = 0x1480  # spawn slots
+NSEND18 = 0x1500
+NEAR18 = 12  # overlap window, both axes
+GRID_MAX18 = 0x0F  # grid is 16 by 16
+SUB7 = 7  # narrow-turn subtype
+SUB8 = 8  # quadrant-ladder subtype
+SUB9 = 9  # stop-rolling subtype
+FACESTOP = 0x10  # facing index meaning stopped
+TRIES18 = 12  # placement search budget
+KINDS18 = (SUB7, SUB7, SUB7, SUB8, SUB8, SUB8, SUB9, SUB9, SUB9)
+ANIM7 = 0x00021F72
+ANIM8 = (0x00021A32, 0x000219EA, 0x0002194E, 0x0002197A, 0x000219B2)
+ANIM9 = (0x00021EB6, 0x00021DC6, 0x00021F06, 0x00021D4E, 0x00021E3E)
+
+
+def near18ffa(mem, tab, skip, x, y):
+    """Run $193D8 over the nine seed records."""
+    for k in range(9):
+        s = tab + k * NSTR18
+        if s == skip or mem[s + 0x18] == 0 or mem[s + 0x1A] == MODE_KILL:
+            continue
+        if (
+            abs(s16(mem, s + 0x0C) - x) < NEAR18
+            and abs(s16(mem, s + 0x10) - y) < NEAR18
+        ):
+            return 1
+    return 0
+
+
+def bitmap18ffa(mem, t0, x, y):
+    """Run $19460 against the staged grid copy."""
+    bx = (((x >> 3) & 0xFF) + 0xA7) & 0xFF
+    by = (((y >> 3) & 0xFF) - 0x5A) & 0xFF
+    sbx = s8(bx)
+    sby = s8(by)
+    if sbx < 0 or sbx > GRID_MAX18 or sby < 0 or sby > GRID_MAX18:
+        return 1
+    if ((1 << sbx) & u16(mem, t0 + sby * 2)) == 0:
+        return 0
+    return 1
+
+
+def collide18ffa(mem, e, r):
+    """Run $1937C on record r."""
+    x = s16(mem, r + 0x0C)
+    y = s16(mem, r + 0x10)
+    if near18ffa(mem, e["rec"], r, x, y) != 0:
+        return 1
+    return bitmap18ffa(mem, e["t0"], x, y)
+
+
+def stepvel18ffa(mem, slot, e):
+    """Run $19976 with the staged step tables."""
+    idx = s8(mem[slot + 0x26])
+    i2 = s16(mem, e["t1"] + idx * 2) * 0x100
+    i1 = s16(mem, e["t2"] + idx * 2) * 0x100
+    put32(mem, slot + 0x0C, (u32(mem, slot + 0x0C) + i2) & 0xFFFFFFFF)
+    put32(mem, slot + 0x10, (u32(mem, slot + 0x10) + i1) & 0xFFFFFFFF)
+    if s8(mem[slot + 0x25]) == SUB7:
+        i2 >>= 2
+        i1 >>= 2
+    put32(mem, slot, i2 & 0xFFFFFFFF)
+    put32(mem, slot + 4, i1 & 0xFFFFFFFF)
+
+
+def retry18ffa(mem, slot, e):
+    """Run $19692."""
+    u1 = u32(mem, slot + 0x0C)
+    u2 = u32(mem, slot + 0x10)
+    if mem[slot + 0x26] == FACESTOP:
+        return
+    c = 1 if mem[slot + 0x25] == SUB7 else 4
+    stepvel18ffa(mem, slot, e)
+    if collide18ffa(mem, e, slot) == 0:
+        put32(mem, slot + 0x0C, u1)
+        put32(mem, slot + 0x10, u2)
+        return
+    b = 0
+    while True:
+        if mem[slot + 0x25] == SUB7 or (b & 3) == 0:
+            put32(mem, slot + 0x0C, u1)
+            put32(mem, slot + 0x10, u2)
+            mem[slot + 0x26] = (c + mem[slot + 0x26]) & 0x0F
+            stepvel18ffa(mem, slot, e)
+            if collide18ffa(mem, e, slot) == 0:
+                break
+        b += 1
+        if b == TRIES18:
+            mem[slot + 0x26] = FACESTOP
+            put32(mem, slot + 4, 0)
+            put32(mem, slot, 0)
+            break
+    put32(mem, slot + 0x0C, u1)
+    put32(mem, slot + 0x10, u2)
+
+
+def jitter18ffa(mem, slot, e):
+    """Run $1960E. Only mode 0 reaches here from $18FFA.
+    Subtype 7 draws rand(5) alone and jumps straight to
+    the retry search; other subtypes add the rand(4)
+    stop roll (bra 0x19682 in the ROM skips it)."""
+    assert s8(mem[slot + 0x1A]) == 0
+    st = u16(mem, e["rand"])
+    if mem[slot + 0x25] == SUB7:
+        r, st = R.rand13a98(st, 5)
+        mem[slot + 0x26] = (mem[slot + 0x26] + r - 2) & 0x0F
+    else:
+        if u32(mem, slot) == 0:
+            r, st = R.rand13a98(st, 2)
+            mem[slot + 0x26] = (r << 3) & 0xFF
+        else:
+            r, st = R.rand13a98(st, 2)
+            mem[slot + 0x26] = (r * 8 + 4) & 0xFF
+        r, st = R.rand13a98(st, 4)
+        if r == 0 and mem[slot + 0x25] == SUB9:
+            mem[slot + 0x26] = FACESTOP
+            put32(mem, slot + 4, 0)
+            put32(mem, slot, 0)
+    put16(mem, e["rand"], st)
+    retry18ffa(mem, slot, e)
+
+
+def seqpick8(mem, slot, s1, s2):
+    """Run the $1953E subtype-8 arm."""
+    if s2 < 1:
+        if s2 < 0:
+            put32(mem, slot + 0x1C, ANIM8[0])
+        elif s1 < 1:
+            put32(mem, slot + 0x1C, ANIM8[1] if s1 < 0 else ANIM8[2])
+        else:
+            put32(mem, slot + 0x1C, ANIM8[3])
+    else:
+        put32(mem, slot + 0x1C, ANIM8[4])
+
+
+def seqpick9(mem, slot, s1, s2):
+    """Run the $1953E subtype-9 arm."""
+    if s2 < 1:
+        if s2 < 0:
+            put32(mem, slot + 0x1C, ANIM9[0])
+        elif s1 < 1:
+            put32(mem, slot + 0x1C, ANIM9[1] if s1 < 0 else ANIM9[2])
+        else:
+            put32(mem, slot + 0x1C, ANIM9[3])
+    else:
+        put32(mem, slot + 0x1C, ANIM9[4])
+
+
+def seqpick18ffa(mem, slot):
+    """Run $1953E."""
+    s1 = s16(mem, slot)
+    s2 = s16(mem, slot + 4)
+    c = s8(mem[slot + 0x25])
+    if c < SUB7:
+        return
+    if c < SUB8:
+        put32(mem, slot + 0x1C, ANIM7)
+    elif c == SUB8:
+        seqpick8(mem, slot, s1, s2)
+    elif c == SUB9:
+        seqpick9(mem, slot, s1, s2)
+
+
+def facing18ffa(mem, slot, e):
+    """Run $194BA. $18FFA always plants mode 0."""
+    mode = s8(mem[slot + 0x1A])
+    if mode < 0:
+        return
+    assert mode == 0
+    jitter18ffa(mem, slot, e)
+    seqpick18ffa(mem, slot)
+
+
+def spawnbox18ffa(mem, e, a, b):
+    """$1B12A type-7/8/9 arm for the $18E6C box."""
+    box = e["scratch"]
+    mem[box] = a & 0xFF
+    mem[box + 1] = b & 0xFF
+    r = u32(mem, e["m14"] + b * 4)
+    bp = u32(mem, u32(mem, r + 0x1C))
+    w = s8(mem[bp + 6])
+    h = s8(mem[bp + 7])
+    if mem[r + 0x1A] == MODE_KILL:
+        z = -8
+        d = 0
+    else:
+        z = 0
+        d = 6
+    x = s8(mem[bp + 4]) + s16(mem, r + 0x0C)
+    y = s8(mem[bp + 5]) + s16(mem, r + 0x10)
+    z = z + s16(mem, r + 0x14)
+    put16(mem, box + 2, x & 0xFFFF)
+    put16(mem, box + 4, y & 0xFFFF)
+    put16(mem, box + 6, z & 0xFFFF)
+    put16(mem, box + 8, (x + w) & 0xFFFF)
+    put16(mem, box + 10, (y + h) & 0xFFFF)
+    put16(mem, box + 12, (z + d) & 0xFFFF)
+
+
+def boxover18ffa(mem, a, b):
+    """Run $1A80A."""
+    x1 = s16(mem, a)
+    y1 = s16(mem, a + 2)
+    z1 = s16(mem, a + 4)
+    xw1 = s16(mem, a + 6)
+    yh1 = s16(mem, a + 8)
+    zd1 = s16(mem, a + 10)
+    x2 = s16(mem, b)
+    y2 = s16(mem, b + 2)
+    z2 = s16(mem, b + 4)
+    xw2 = s16(mem, b + 6)
+    yh2 = s16(mem, b + 8)
+    zd2 = s16(mem, b + 10)
+    if x2 + y2 + z2 < xw1 + yh1 + zd1:
+        if x1 + y1 + z1 < xw2 + yh2 + zd2:
+            if y2 < yh1:
+                if y1 < yh2:
+                    if x2 < xw1:
+                        if x1 < xw2:
+                            return 1 if z2 < zd1 else 0
+                        return 1
+                    return 0
+                return 1
+            return 0
+        return 1
+    return 0
+
+
+def spawn18ffa(mem, e, a, b):
+    """Run $18E6C."""
+    spawnbox18ffa(mem, e, a, b)
+    q = e["q"]
+    while (
+        q < e["qend"]
+        and s8(mem[q]) != -1
+        and boxover18ffa(mem, u32(mem, e["btab"] + s8(mem[q]) * 4), e["scratch"] + 2)
+        == 0
+    ):
+        q += 1
+    if q >= e["qend"]:
+        return
+    s = e["spawn"]
+    n = 0
+    while s < e["send"] and mem[s] != 0:
+        s += 0x0E
+        n += 1
+    if s >= e["send"]:
+        return
+    mem[s] = a & 0xFF
+    mem[s + 1] = b & 0xFF
+    if s8(mem[q]) != -1:
+        p = q
+        while p < e["qend"] and s8(mem[p]) != -1:
+            p += 1
+        p -= 1
+        while True:
+            if p < e["qend"] - 1:
+                mem[p + 1] = mem[p]
+            if p == q:
+                break
+            p -= 1
+    mem[q] = n & 0xFF
+
+
+def seed18ffa(mem, e):
+    """Run $18FFA. Returns the retry count past the first
+    try, so the vectors can prove the search arm ran."""
+    for k in range(9):
+        if mem[e["rec"] + k * NSTR18 + 0x18] == 1:
+            return -1
+    retries = 0
+    for k in range(9):
+        r = e["rec"] + k * NSTR18
+        mem[r + 0x25] = KINDS18[k]
+        mem[r + 0x18] = 1
+        mem[r + 0x1A] = 0
+        st = u16(mem, e["rand"])
+        while True:
+            rx, st = R.rand13a98(st, 0x20)
+            rx = (rx * 4 + 0x2CA) & 0xFFFF
+            ry, st = R.rand13a98(st, 0x20)
+            ry = (ry * 4 + 0x2D2) & 0xFFFF
+            put32(mem, r + 0x0C, (rx << 16) & 0xFFFFFFFF)
+            put32(mem, r + 0x10, (ry << 16) & 0xFFFFFFFF)
+            if collide18ffa(mem, e, r) == 0:
+                break
+            retries += 1
+        put16(mem, e["rand"], st)
+        put32(mem, r + 0x14, 0x3F6E0000)
+        put32(mem, r + 0x08, 0)
+        put32(mem, r + 0x04, 0)
+        put32(mem, r, 0)
+        mem[r + 0x1B] = 0
+        facing18ffa(mem, r, e)
+        pack199d6(mem, r, e)
+        spawn18ffa(mem, e, s8(mem[r + 0x25]), s8(mem[r + 0x19]))
+    return retries
+
+
+def env18ffa():
+    mem = fresh()
+    for k, w in enumerate(GRID18):
+        put16(mem, NT018 + k * 2, w)
+    for k, w in enumerate(T118):
+        put16(mem, NT118 + k * 2, w)
+    for k, w in enumerate(T218):
+        put16(mem, NT218 + k * 2, w)
+    for k in range(9):
+        put32(mem, NM1418 + k * 4, NHREC18)
+    put16(mem, NHREC18 + 0x0C, 0x0010)
+    put16(mem, NHREC18 + 0x10, 0x0020)
+    put16(mem, NHREC18 + 0x14, 0x0030)
+    put32(mem, NHREC18 + 0x1C, NBP18)
+    mem[NBP18 + 4] = 2
+    mem[NBP18 + 5] = 3
+    mem[NBP18 + 6] = 4
+    mem[NBP18 + 7] = 5
+    for k in range(9):
+        put32(mem, NBTAB18 + k * 4, NBOX18)
+    put16(mem, NBOX18, 0xFC18)
+    put16(mem, NBOX18 + 2, 0xFC18)
+    put16(mem, NBOX18 + 4, 0xFC18)
+    put16(mem, NBOX18 + 6, 0x03E8)
+    put16(mem, NBOX18 + 8, 0x03E8)
+    put16(mem, NBOX18 + 10, 0x03E8)
+    for k in range(0x10):
+        mem[NQ18 + k] = 0xFF
+    put16(mem, H97E, 0x0040)
+    e = {
+        "rec": NREC18,
+        "rand": NRAND18,
+        "t0": NT018,
+        "t1": NT118,
+        "t2": NT218,
+        "g690": G690,
+        "g692": G692,
+        "h97e": H97E,
+        "scratch": NSCR18,
+        "m14": NM1418,
+        "q": NQ18,
+        "qend": NQEND18,
+        "btab": NBTAB18,
+        "spawn": NSPAWN18,
+        "send": NSEND18,
+    }
+    return mem, e
+
+
+def base18ffa(mem, e, seed, ident):
+    for k in range(9):
+        r = e["rec"] + k * NSTR18
+        mem[r + 0x19] = ident & 0xFF
+    put16(mem, e["rand"], seed)
+
+
+# W0: a live record returns before any write or RNG step.
+mem, e = env18ffa()
+base18ffa(mem, e, 0x1234, 0)
+mem[NREC18 + 2 * NSTR18 + 0x18] = 1
+mem[NREC18 + 2 * NSTR18 + 0x25] = 0x99
+put32(mem, NREC18 + 0x0C, 0x00BC0000)
+s0 = u16(mem, e["rand"])
+k0 = mem[NREC18 + 2 * NSTR18 + 0x25]
+p0 = u32(mem, NREC18 + 0x0C)
+assert seed18ffa(mem, e) == -1
+assert u16(mem, e["rand"]) == s0
+assert mem[NREC18 + 2 * NSTR18 + 0x25] == k0
+assert u32(mem, NREC18 + 0x0C) == p0
+print("W0 early out keeps the seed and the records")
+
+# W1: the full seed from 0x1234 with id 7.
+mem, e = env18ffa()
+base18ffa(mem, e, 0x1234, 7)
+retries = seed18ffa(mem, e)
+print("W1 retries", retries, "rand", c16(u16(mem, e["rand"])))
+for k in range(9):
+    r = NREC18 + k * NSTR18
+    print(
+        "W1",
+        k,
+        c16(u16(mem, r + 0x0C)),
+        c16(u16(mem, r + 0x10)),
+        c8(mem[r + 0x25]),
+        c8(mem[r + 0x26]),
+        c32(u32(mem, r)),
+        c32(u32(mem, r + 4)),
+        c32(u32(mem, r + 0x14)),
+        c32(u32(mem, r + 0x1C)),
+        c32(u32(mem, r + 0x20)),
+        c8(mem[NSPAWN18 + k * 0x0E]),
+        c8(mem[NSPAWN18 + k * 0x0E + 1]),
+    )
+print("W1 queue", c8(mem[NQ18]), c8(mem[NQ18 + 1]))
+print("W1 shared", c16(u16(mem, G690)), c16(u16(mem, G692)))
