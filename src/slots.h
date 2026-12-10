@@ -237,6 +237,19 @@ struct sis_tablecopy {
 
 void sis_tablecopy(struct sis_tablecopy *t);
 
+/* Record clearer (FUN_000190EE): over the 9 stride-$28
+ * records at base, clear +0x18 and unqueue the (+0x25,
+ * +0x19) entry through the queue and entry tables. All
+ * addresses are mem offsets. */
+struct sis_recclr {
+    uint8_t *mem;
+    uint32_t base_addr;
+    uint32_t q_addr;
+    uint32_t t1_addr;
+};
+
+void sis_recclr(struct sis_recclr *t);
+
 /* Space-scan terminator (FUN_00028F28): scan up to n
  * bytes for the first space and replace it with NUL,
  * leaving the string alone when none fits. The counter

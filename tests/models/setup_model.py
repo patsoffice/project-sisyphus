@@ -14,7 +14,7 @@ Usage: python3 setup_model.py  (prints vectors as C checks)
 
 import script_model as S
 
-MEMSZ = 0x3200
+MEMSZ = 0x3400
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -105,6 +105,17 @@ MTAB = 0x2C00
 MSRC = 0x2F00
 MDST = 0x3080
 MN = 0xC0
+
+# $190EE fixture map. Nine stride-$28 records, a one-entry
+# queue, and a one-long entry table.
+NREC = 0x3200
+NSTRIDE = 0x28
+NN = 9
+NQ = 0x3300
+NT1 = 0x3310
+NENTRY = 0x3320
+NQTERM = 0xFF  # queue terminator proving the shift
+NBANK0 = 0x20  # record-0 bank staged into the entry
 
 # $10456 fixture map. The C fixtures mirror these addresses
 # one to one: two slots at stride $E2, the count word, the
@@ -894,6 +905,96 @@ def v_mtable():
     ck("m0 tail-hi", "get16(mem, T_DST + 32 * 2u) == 0x5A5Au")
 
 
+def unqueue18f46(mem, q, t1, bank, iden):
+    """Run $18F46."""
+    e = q
+    while True:
+        qb = S.s8(mem, e)
+        if qb == -1 or e >= q + 0x1F:
+            return 0
+        entry = S.u32(mem, t1 + qb * 4)
+        if bank == S.s8(mem, entry) and iden == S.s8(mem, entry + 1):
+            break
+        e += 1
+    mem[entry] = 0
+    p3 = e
+    while True:
+        p1 = p3
+        p3 = p1 + 1
+        if S.s8(mem, p3) == -1:
+            break
+        if not p3 < q + 0x1F:
+            break
+    p2 = e
+    while p2 < p1:
+        mem[p2] = mem[p2 + 1]
+        p2 += 1
+    mem[p2] = 0xFF
+    return 1
+
+
+def stage_recclr(mem, hit):
+    for k in range(NN):
+        mem[NREC + k * NSTRIDE + 0x18] = 1
+        mem[NREC + k * NSTRIDE + 0x19] = 0x10 + k
+        mem[NREC + k * NSTRIDE + 0x25] = NBANK0 + k
+    mem[NQ] = 0 if hit else NQTERM
+    mem[NQ + 1] = NQTERM
+    S.put32(mem, NT1, NENTRY)
+    mem[NENTRY] = NBANK0
+    mem[NENTRY + 1] = 0x10
+
+
+def recclr_env():
+    return {"base": NREC, "q": NQ, "t1": NT1}
+
+
+def recclr190ee(mem, e):
+    """Run $190EE."""
+    s = e["base"]
+    for _ in range(NN):
+        mem[s + 0x18] = 0
+        unqueue18f46(mem, e["q"], e["t1"], S.s8(mem, s + 0x25), S.s8(mem, s + 0x19))
+        s += NSTRIDE
+
+
+def v_n0():
+    # N0: record 0 unqueues, every status clears.
+    mem = fresh()
+    e = recclr_env()
+    stage_recclr(mem, True)
+    recclr190ee(mem, e)
+    for k in range(NN):
+        assert mem[NREC + k * NSTRIDE + 0x18] == 0
+    assert mem[NENTRY] == 0
+    assert mem[NQ] == NQTERM
+    print("    /* N0: hit unqueues, statuses clear */")
+    ck("n0 entry", "mem[N_ENTRY] == 0")
+    ck("n0 queue", "mem[N_Q] == 0xFF")
+    ck("n0 status", "mem[N_REC + 0x18] == 0")
+
+
+def v_n1():
+    # N1: empty queue leaves entries alone, statuses clear.
+    mem = fresh()
+    e = recclr_env()
+    stage_recclr(mem, False)
+    recclr190ee(mem, e)
+    for k in range(NN):
+        assert mem[NREC + k * NSTRIDE + 0x18] == 0
+    assert mem[NENTRY] == NBANK0
+    assert mem[NQ] == NQTERM
+    print("    /* N1: miss keeps the entry, statuses clear */")
+    ck("n1 entry", "mem[N_ENTRY] == 0x20")
+    ck("n1 queue", "mem[N_Q] == 0xFF")
+    ck("n1 status", "mem[N_REC + 0x18] == 0")
+
+
+def v_recclr():
+    v_n0()
+    v_n1()
+
+
 def v_plantrec():
     # G0: free record plants through sub 0.
     mem = fresh()
@@ -950,6 +1051,7 @@ def run_vectors():
     v_lvltable()
     v_spcterm()
     v_mtable()
+    v_recclr()
 
 
 if __name__ == "__main__":

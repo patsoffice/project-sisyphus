@@ -94,7 +94,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x3200];
+static uint8_t mem_image[0x3400];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -283,6 +283,16 @@ static int32_t run_scan(void)
 #define M_DST 0x3080u
 #define M_N 0xC0u
 
+/* $190EE fixture map, mirroring tests/models/setup_model.py:
+ * nine stride-$28 records, a one-entry queue, and a
+ * one-long entry table. */
+#define N_REC 0x3200u
+#define N_STRIDE 0x28u
+#define N_N 9u
+#define N_Q 0x3300u
+#define N_T1 0x3310u
+#define N_ENTRY 0x3320u
+
 /* $12D46 fixture: the pointer value planted through sub 0. */
 #define G_PTR 0x1D854u
 
@@ -406,6 +416,38 @@ static void run_mtbl(void)
     t.tail.dst_addr = TB_DST;
     t.tail.src_addr = TB_SRC;
     sis_tablecopy(&t);
+}
+
+static void base_recclr(int hit)
+{
+    unsigned int k;
+
+    base_mem(1);
+    for (k = 0; k < N_N; k++) {
+        mem_image[N_REC + k * N_STRIDE + 0x18u] = 1;
+        mem_image[N_REC + k * N_STRIDE + 0x19u] = (uint8_t)(0x10u + k);
+        mem_image[N_REC + k * N_STRIDE + 0x25u] = (uint8_t)(0x20u + k);
+    }
+    if (hit)
+        mem_image[N_Q] = 0;
+    else
+        mem_image[N_Q] = 0xFF;
+    mem_image[N_Q + 1u] = 0xFF;
+    put32(mem_image, N_T1, N_ENTRY);
+    mem_image[N_ENTRY] = 0x20;
+    mem_image[N_ENTRY + 1u] = 0x10;
+}
+
+static void run_recclr(void)
+{
+    struct sis_recclr t;
+
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.base_addr = N_REC;
+    t.q_addr = N_Q;
+    t.t1_addr = N_T1;
+    sis_recclr(&t);
 }
 
 static void run_helper(void)
@@ -1052,6 +1094,40 @@ int main(void)
         check((get16(mem, TB_DST - 2u) == 0x5A5Au), "m0 tail-lo");
         check((get16(mem, TB_DST + 32u * 2u) == 0x5A5Au),
               "m0 tail-hi");
+    }
+
+    /* N0: record 0 unqueues, every status clears */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+        unsigned int bad = 0;
+
+        base_recclr(1);
+        run_recclr();
+        for (k = 0; k < N_N; k++)
+            if (mem[N_REC + k * N_STRIDE + 0x18u] != 0)
+                bad++;
+        check((bad == 0), "n0 cleared");
+        check((mem[N_ENTRY] == 0), "n0 entry");
+        check((mem[N_Q] == 0xFF), "n0 queue");
+        check((mem[N_REC + 0x18u] == 0), "n0 status");
+    }
+
+    /* N1: empty queue leaves entries alone, statuses clear */
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+        unsigned int bad = 0;
+
+        base_recclr(0);
+        run_recclr();
+        for (k = 0; k < N_N; k++)
+            if (mem[N_REC + k * N_STRIDE + 0x18u] != 0)
+                bad++;
+        check((bad == 0), "n1 cleared");
+        check((mem[N_ENTRY] == 0x20), "n1 entry");
+        check((mem[N_Q] == 0xFF), "n1 queue");
+        check((mem[N_REC + 0x18u] == 0), "n1 status");
     }
 
     {

@@ -327,6 +327,29 @@ void sis_tablecopy(struct sis_tablecopy *t)
     sis_tabtail(&t->tail);
 }
 
+/* Record clearer: clear +0x18 over the 9 records, then
+ * unqueue each record's entry. The BNE counter makes 9
+ * the exact trip total. Lands in .text.setup with the
+ * other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_recclr(struct sis_recclr *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t s = t->base_addr;
+    unsigned int i;
+
+    for (i = 0; i < 9u; i++) {
+        int bank;
+        int iden;
+
+        mem[s + 0x18u] = 0;
+        bank = (int)(int8_t)mem[s + 0x25u];
+        iden = (int)(int8_t)mem[s + 0x19u];
+        sis_unqueue(mem, t->q_addr, t->t1_addr, bank, iden);
+        s += 0x28u;
+    }
+}
+
 /* Space-scan terminator: byte counter against the signed
  * long limit, stopping at the first space, then NUL it
  * when it still fits. Lands in .text.setup with the other
