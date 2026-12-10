@@ -182,6 +182,13 @@ check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 check-phosphor-%:
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/$*.rhai --machine marblemadness $(MAME_ROMS)
 
+# ROM port coverage: live Ghidra inventory as the denominator,
+# ported-% from the FUN_ citations in src/, ROM-verified-%
+# from the differential tests. Report-only: prints numbers
+# for the README, never fails the build.
+coverage:
+	python3 tools/coverage.py
+
 # GCC static analyzer over the game sources with the
 # cross compiler: path-sensitive null, uninitialized,
 # and out-of-bounds checks on the target build itself.

@@ -172,10 +172,11 @@ contains `use flake`).
 
 ## Status
 
-Roughly one-third of the way to a working game. The tree
-boots in Phosphor, and about 61 of the 344 ROM routines
-Ghidra lists are ported to C, with a host-test harness of
-about 1,627 checks under `make check`.
+More than a quarter of the way to a working game. The tree
+boots in Phosphor, and about 89 of the 340 ROM routines
+Ghidra lists are ported to C, 26 of them ROM-verified,
+with a host-test harness of about 1,877 checks under
+`make check`.
 
 | Area | State | Next |
 |---|---|---|
@@ -186,8 +187,9 @@ about 1,627 checks under `make check`.
 | Validation | Done | Keep green |
 | Machines, levels, hardware | Open | Setup machines, new levels, board run |
 
-Why one-third and not the tenth the function count suggests:
-the finished work is the load-bearing kind (bootable image,
+Why more than a quarter and not the tenth the function
+count suggests:
+the finished work covers the foundations (bootable image,
 checksum pipeline, host-test harness, the whole slot update
 path), and reusing existing assets removes the asset side
 entirely (level data, graphics, and sound ROMs all come from

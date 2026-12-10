@@ -23,9 +23,7 @@ public class DumpInventory extends GhidraScript {
         int n = 0;
         while (it.hasNext()) {
             Function f = it.next();
-            if (n < 120) {
-                println("FUNC " + f.getEntryPoint() + " " + f.getName());
-            }
+            println("FUNC " + f.getEntryPoint() + " " + f.getName());
             n++;
         }
         println("FUNCCOUNT=" + n);
