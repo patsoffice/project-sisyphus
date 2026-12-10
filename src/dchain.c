@@ -830,6 +830,55 @@ void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t)
     }
 }
 
+/* Transition dispatcher: derive the class pair from the
+ * two shorts and the holder word, then run the entry
+ * arms and the level-gated arms. The compares are
+ * signed bytes, matching the ROM cmpi.b branches; the
+ * shift is arithmetic, matching asr.l. Lands in
+ * .text.setup with the other setup leaves. */
+__attribute__((section(".text.setup")))
+void sis_144e4(uint8_t *mem, int p1, int p2,
+               const struct sis_144e4 *t)
+{
+    int16_t w = (int16_t)dchain_u16(mem, dchain_u32(mem, t->ptr474) + 0x10u);
+    int8_t c1 = (int8_t)(((p1 - (int)w) >> 4) & 0xFF);
+    int8_t c2 = (int8_t)(((p2 - (int)w) >> 4) & 0xFF);
+
+    if (c1 == c2)
+        return;
+    {
+        struct sis_marbplace marb = t->marb;
+        struct sis_foeplace foe = t->foe;
+        struct sis_transplant drive = t->drive;
+        uint16_t lvl;
+
+        sis_marbplace(&marb);
+        sis_foeplace(&foe);
+        sis_17346(mem, (int)c1, (int)c2, &t->ghost);
+        sis_transplant(&drive);
+        lvl = dchain_u16(mem, t->lvl);
+        if (lvl == 3) {
+            if (c1 < 0x29 && 0x28 < c2)
+                sis_qpush(mem, t->qpush_qc, t->qpush_cap, 9);
+            if (0x28 < c1 && c2 < 0x29)
+                sis_qpush(mem, t->qpush_qc, t->qpush_cap, 8);
+        }
+        if (lvl == 4) {
+            if ((c1 < 0x1D || 0x38 < c1) && 0x1C < c2 && c2 < 0x39)
+                sis_18ffa(mem, &t->seed);
+            if (0x1C < c1 && c1 < 0x39 && (c2 < 0x1D || 0x38 < c2)) {
+                struct sis_recclr clear = t->clear;
+
+                sis_recclr(&clear);
+            }
+            if ((c1 < 0x03 || 0x1B < c1) && 0x02 < c2 && c2 < 0x1C)
+                mem[t->flag762] = 1;
+            if (0x02 < c1 && c1 < 0x1C && (c2 < 0x03 || 0x1B < c2))
+                mem[t->flag762] = 0;
+        }
+    }
+}
+
 /* One planted ghost record: position from the table
  * long, publish, ground, mover, packer, spawn. Lives in
  * .text.setup with its caller: the default .text home

@@ -95,7 +95,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x3E00];
+static uint8_t mem_image[0x4500];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -1326,6 +1326,396 @@ static void check_region(const char *label, uint32_t base,
 
     unpack(want, want_hex, n);
     check(memcmp(slot + 0x74, want, n) == 0, label);
+}
+
+/* $144E4 fixture map, mirroring tests/models/setup_model.py:
+ * ghost tables, $18FFA records, shared queue and spawn,
+ * $26B66 cells, level/pointer/flag cells, and the vector
+ * entry blocks clear of the per-arm tables. The image
+ * grows to 0x4500 for the Q_ block ending at 0x41D3. */
+#define Q_GTAB 0x3E00u
+#define Q_GTERM 0x3E20u
+#define Q_GRAND 0x3E22u
+#define Q_18R 0x3E24u
+#define Q_18STRIDE 0x28u
+#define Q_18T0 0x3F8Cu
+#define Q_18T1 0x3FACu
+#define Q_18T2 0x3FCCu
+#define Q_18M 0x3FECu
+#define Q_18H 0x4010u
+#define Q_18BP 0x4050u
+#define Q_18BOX 0x4058u
+#define Q_18BT 0x4064u
+#define Q_SPAWN 0x4088u
+#define Q_SEND 0x4168u
+#define Q_Q 0x4176u
+#define Q_QPUSH 0x4186u
+#define Q_QPUSHQ 0x418Au
+#define Q_PTR474 0x4192u
+#define Q_PIB 0x4196u
+#define Q_LVL 0x41B6u
+#define Q_FLAG 0x41B8u
+#define Q_GQ 0x41B9u
+#define Q_GT1 0x41BCu
+#define Q_GE 0x41C0u
+#define Q_MLV 0x41C2u
+#define Q_DLV 0x41CCu
+#define Q_SEED 0x1234u
+#define Q_BANK 0x0Eu
+#define Q_ID 7u
+
+static struct sis_respawn q_rsp_m;
+static struct sis_spawn q_spn_m;
+static struct sis_hitbox q_hbox_m;
+static struct sis_kill q_kill_m;
+static struct sis_1bb08 q_pub_f;
+static struct sis_respawn q_rsp_f;
+static struct sis_sight q_sight_f;
+static struct sis_150d0 q_pk_f;
+static struct sis_spawn q_spn_f;
+static struct sis_hitbox q_hbox_f;
+static struct sis_1bb08 q_pub_g;
+static struct sis_respawn q_rsp_g;
+static struct sis_1778e q_pk_g;
+static struct sis_ghostmove q_mv_g;
+static struct sis_spawn q_spn_g;
+static struct sis_hitbox q_hbox_g;
+static struct sis_foe q_foe_s;
+static struct sis_199d6 q_pub_s;
+static struct sis_spawn q_spn_s;
+static struct sis_hitbox q_hbox_s;
+
+static void base_qcy(void)
+{
+    static const uint16_t grid[16] = {0xFFFFu, 0xC739u, 0xC399u,
+                                      0xC389u, 0xC08Fu, 0xC00Fu, 0xC70Fu, 0xC301u,
+                                      0xC171u, 0xC031u, 0xC7F1u, 0xC3F1u,
+                                      0xC011u, 0xC001u, 0xFFFFu, 0xFFFFu};
+    static const uint16_t st1[16] = {0x0400u, 0x03B3u, 0x02CDu, 0x0188u,
+                                     0x0000u, 0xFE78u, 0xFD33u, 0xFC4Du,
+                                     0xFC00u, 0xFC4Du, 0xFD33u, 0xFE78u,
+                                     0x0000u, 0x0188u, 0x02CDu, 0x03B3u};
+    static const uint16_t st2[16] = {0x0000u, 0x0188u, 0x02CDu, 0x03B3u,
+                                     0x0400u, 0x03B3u, 0x02CDu, 0x0188u,
+                                     0x0000u, 0xFE78u, 0xFD33u, 0xFC4Du,
+                                     0xFC00u, 0xFC4Du, 0xFD33u, 0xFE78u};
+    unsigned int i;
+    unsigned int k;
+    unsigned int s;
+    unsigned int j;
+
+    base_mem(1);
+    memset(&q_rsp_m, 0, sizeof q_rsp_m);
+    memset(&q_spn_m, 0, sizeof q_spn_m);
+    memset(&q_hbox_m, 0, sizeof q_hbox_m);
+    memset(&q_kill_m, 0, sizeof q_kill_m);
+    memset(&q_pub_f, 0, sizeof q_pub_f);
+    memset(&q_rsp_f, 0, sizeof q_rsp_f);
+    memset(&q_sight_f, 0, sizeof q_sight_f);
+    memset(&q_pk_f, 0, sizeof q_pk_f);
+    memset(&q_spn_f, 0, sizeof q_spn_f);
+    memset(&q_hbox_f, 0, sizeof q_hbox_f);
+    memset(&q_pub_g, 0, sizeof q_pub_g);
+    memset(&q_rsp_g, 0, sizeof q_rsp_g);
+    memset(&q_pk_g, 0, sizeof q_pk_g);
+    memset(&q_mv_g, 0, sizeof q_mv_g);
+    memset(&q_spn_g, 0, sizeof q_spn_g);
+    memset(&q_hbox_g, 0, sizeof q_hbox_g);
+    memset(&q_foe_s, 0, sizeof q_foe_s);
+    memset(&q_pub_s, 0, sizeof q_pub_s);
+    memset(&q_spn_s, 0, sizeof q_spn_s);
+    memset(&q_hbox_s, 0, sizeof q_hbox_s);
+    q_rsp_m.disp = P_DISP;
+    q_rsp_m.g690 = P_DISP + 0x10u;
+    q_rsp_m.g692 = P_DISP + 0x12u;
+    q_rsp_m.g694 = P_DISP + 0x14u;
+    q_rsp_m.g696 = P_DISP + 0x16u;
+    q_rsp_m.g698 = P_DISP + 0x18u;
+    q_rsp_m.h97e = P_H97E;
+    q_rsp_m.g6a2 = P_DISP + 0x22u;
+    q_rsp_m.g6a4 = P_DISP + 0x24u;
+    q_rsp_m.g6a6 = P_DISP + 0x26u;
+    q_rsp_m.m69e = P_M69E;
+    q_rsp_m.c38 = P_C38;
+    q_rsp_m.c42 = P_C42;
+    q_rsp_m.c36 = P_C36;
+    q_rsp_m.c2c = P_C2C;
+    q_rsp_m.pib = P_PIB;
+    q_rsp_m.outb = P_OUT;
+    q_rsp_m.stp0 = P_STP;
+    q_rsp_m.stp1 = P_STP;
+    q_rsp_m.extb = P_OUT;
+    q_hbox_m.m8 = P_M8;
+    q_spn_m.scratch = P_SPX;
+    q_spn_m.box = q_hbox_m;
+    q_spn_m.q = P_SQ;
+    q_spn_m.qend = P_SQ + 3u;
+    q_spn_m.spawn = P_SSP;
+    q_spn_m.send = P_SSP + 2u * 0x0Eu;
+    q_spn_m.btab = P_BT;
+    q_kill_m.q = P_KQ;
+    q_kill_m.t1 = P_KT1;
+    q_kill_m.clear = 1;
+    q_kill_m.grant = 0;
+    q_rsp_f.disp = Z_DISP;
+    q_rsp_f.g690 = Z_DISP + 0x10u;
+    q_rsp_f.g692 = Z_DISP + 0x12u;
+    q_rsp_f.g694 = Z_DISP + 0x14u;
+    q_rsp_f.g696 = Z_DISP + 0x16u;
+    q_rsp_f.g698 = Z_DISP + 0x18u;
+    q_rsp_f.h97e = Z_H97E;
+    q_rsp_f.g6a2 = Z_DISP + 0x22u;
+    q_rsp_f.g6a4 = Z_DISP + 0x24u;
+    q_rsp_f.g6a6 = Z_DISP + 0x26u;
+    q_rsp_f.m69e = Z_M69E;
+    q_rsp_f.c38 = Z_C38;
+    q_rsp_f.c42 = Z_C42;
+    q_rsp_f.c36 = Z_C36;
+    q_rsp_f.c2c = Z_C2C;
+    q_rsp_f.pib = Z_PIB;
+    q_rsp_f.outb = Z_OUT;
+    q_rsp_f.stp0 = Z_STP;
+    q_rsp_f.stp1 = Z_STP;
+    q_rsp_f.extb = Z_OUT;
+    q_pub_f.g690 = Z_DISP + 0x10u;
+    q_pub_f.g692 = Z_DISP + 0x12u;
+    q_pub_f.disp = Z_DISP;
+    q_sight_f.mem = mem_image;
+    q_sight_f.eaba = Z_EABA;
+    q_sight_f.eabf = Z_EABF;
+    q_sight_f.eac4 = Z_EAC4;
+    q_sight_f.lvl = Z_SLVL;
+    q_sight_f.var45c = Z_VAR;
+    q_sight_f.sums = sums;
+    q_pk_f.g690 = Z_DISP + 0x10u;
+    q_pk_f.g692 = Z_DISP + 0x12u;
+    q_pk_f.h97e = Z_H97E;
+    q_pk_f.sight = q_sight_f;
+    q_hbox_f.m10 = Z_M10;
+    q_spn_f.scratch = Z_SPX;
+    q_spn_f.box = q_hbox_f;
+    q_spn_f.q = Z_SQ;
+    q_spn_f.qend = Z_SQ + 3u;
+    q_spn_f.spawn = Z_SSP;
+    q_spn_f.send = Z_SSP + 0x0Eu;
+    q_spn_f.btab = Z_BT;
+    q_pub_g.g690 = Z_DISP + 0x10u;
+    q_pub_g.g692 = Z_DISP + 0x12u;
+    q_pub_g.disp = Z_DISP;
+    q_rsp_g = q_rsp_f;
+    q_pk_g.g690 = Z_DISP + 0x10u;
+    q_pk_g.g692 = Z_DISP + 0x12u;
+    q_pk_g.h97e = Z_H97E;
+    q_mv_g.mem = mem_image;
+    q_mv_g.slot = Y_BASE;
+    q_mv_g.base = Q_18T0;
+    q_mv_g.cnt_addr = Q_LVL;
+    q_hbox_g.m12 = Q_18M;
+    q_spn_g.scratch = Q_SEND;
+    q_spn_g.box = q_hbox_g;
+    q_spn_g.q = Q_Q;
+    q_spn_g.qend = Q_QPUSH;
+    q_spn_g.spawn = Q_SPAWN;
+    q_spn_g.send = Q_SEND;
+    q_spn_g.btab = Q_18BT;
+    q_foe_s.mem = mem_image;
+    q_foe_s.rng = Q_GRAND;
+    q_foe_s.base = 0;
+    q_foe_s.cnt = 0;
+    q_foe_s.rec = Q_18R;
+    q_foe_s.t0 = Q_18T0;
+    q_foe_s.t1 = Q_18T1;
+    q_foe_s.t2 = Q_18T2;
+    q_pub_s.g690 = Z_DISP + 0x10u;
+    q_pub_s.g692 = Z_DISP + 0x12u;
+    q_pub_s.h97e = Z_H97E;
+    q_hbox_s.m14 = Q_18M;
+    q_spn_s.scratch = Q_SEND;
+    q_spn_s.box = q_hbox_s;
+    q_spn_s.q = Q_Q;
+    q_spn_s.qend = Q_QPUSH;
+    q_spn_s.spawn = Q_SPAWN;
+    q_spn_s.send = Q_SEND;
+    q_spn_s.btab = Q_18BT;
+    put32(mem_image, P_LVL, P_LV0);
+    put32(mem_image, P_LVL + 4u, P_LV0);
+    put32(mem_image, P_PIB, P_PI);
+    put32(mem_image, P_M8, P_M8R);
+    put32(mem_image, P_M8 + 4u, P_M8R);
+    put16(mem_image, P_M8R + 0x0Cu, 0x20);
+    put16(mem_image, P_M8R + 0x10u, 0x30);
+    put16(mem_image, P_M8R + 0x14u, 0x40);
+    put32(mem_image, Z_LVL, Z_LV0);
+    mem_image[Z_PTR] = 0x11;
+    mem_image[Z_PTR + 1u] = 0x00;
+    put32(mem_image, Z_PIB, Z_PI);
+    put32(mem_image, Z_SEQ, Z_SEQREC);
+    mem_image[Z_SEQREC] = 0xFF;
+    mem_image[Z_SEQREC + 1u] = 0;
+    mem_image[Z_SEQREC + 2u] = 0;
+    mem_image[Z_SEQREC + 3u] = 0;
+    put32(mem_image, Z_M10, Z_M10R);
+    put32(mem_image, Z_M10 + 4u, Z_M10R);
+    put16(mem_image, Z_M10R + 0x0Cu, 0x20);
+    put16(mem_image, Z_M10R + 0x10u, 0x30);
+    put16(mem_image, Z_M10R + 0x14u, 0x40);
+    put32(mem_image, Z_M10R + 0x58u, Z_M10C);
+    put32(mem_image, Z_M10C, 0xFFFFFFFFul);
+    mem_image[Z_SQ] = 0xFF;
+    mem_image[Z_KQ] = 0xFF;
+    for (k = 0; k < H_N; k++)
+        put32(mem_image,
+              D_PTAB + (uint32_t)k * 4u,
+              D_REC + (uint32_t)(k % D_N) * D_STRIDE);
+    put32(mem_image, D_LVL, D_LV0);
+    put32(mem_image, D_LVL + 4u, D_LV1);
+    mem_image[D_LV0] = 0x10;
+    mem_image[D_LV0 + 1u] = 0x15;
+    put32(mem_image, D_LV0 + 2u, 0x1E000u);
+    mem_image[D_LV0 + 6u] = 0x20;
+    mem_image[D_LV0 + 7u] = 0x25;
+    put32(mem_image, D_LV0 + 8u, 0);
+    mem_image[D_LV0 + 12u] = 0xFF;
+    for (s = 0; s < 4u; s++)
+        for (j = 0; j < 4u; j++)
+            put32(mem_image, D_SUB + s * 16u + j * 4u,
+                  0x6000u + s * 0x100u + j);
+    for (i = 0; i < 16; i++) {
+        put16(mem_image, Q_18T0 + i * 2u, grid[i]);
+        put16(mem_image, Q_18T1 + i * 2u, st1[i]);
+        put16(mem_image, Q_18T2 + i * 2u, st2[i]);
+    }
+    for (k = 0; k < 9; k++) {
+        uint32_t r = Q_18R + (uint32_t)k * Q_18STRIDE;
+
+        mem_image[r + 0x19u] = Q_ID;
+        put32(mem_image, Q_18M + (uint32_t)k * 4u, Q_18H);
+        put32(mem_image, Q_18BT + (uint32_t)k * 4u, Q_18BOX);
+    }
+    put16(mem_image, Q_18H + 0x0Cu, 0x0010u);
+    put16(mem_image, Q_18H + 0x10u, 0x0020u);
+    put16(mem_image, Q_18H + 0x14u, 0x0030u);
+    put32(mem_image, Q_18H + 0x3Au, Q_18BP);
+    put32(mem_image, Q_18BP, Q_18BP);
+    mem_image[Q_18BP + 4u] = 2;
+    mem_image[Q_18BP + 5u] = 3;
+    mem_image[Q_18BP + 6u] = 4;
+    mem_image[Q_18BP + 7u] = 5;
+    put16(mem_image, Q_18BOX, 0xFC18u);
+    put16(mem_image, Q_18BOX + 2u, 0xFC18u);
+    put16(mem_image, Q_18BOX + 4u, 0xFC18u);
+    put16(mem_image, Q_18BOX + 6u, 0x03E8u);
+    put16(mem_image, Q_18BOX + 8u, 0x03E8u);
+    put16(mem_image, Q_18BOX + 10u, 0x03E8u);
+    for (i = 0; i < 0x10u; i++)
+        mem_image[Q_Q + i] = 0xFFu;
+    for (i = 0; i < 0xE0u; i++)
+        mem_image[Q_SPAWN + i] = 0;
+    put32(mem_image, Q_GTAB, Q_GTERM);
+    put32(mem_image, Q_GTAB + 4u, Q_GTERM);
+    put32(mem_image, Q_GTAB + 8u, Q_GTERM);
+    put32(mem_image, Q_GTAB + 12u, Q_GTERM);
+    put32(mem_image, Q_GTAB + 16u, Q_GTERM);
+    put32(mem_image, Q_GTAB + 20u, Q_GTERM);
+    put32(mem_image, Q_GTAB + 24u, Q_GTERM);
+    put32(mem_image, Q_GTAB + 28u, Q_GTERM);
+    mem_image[Q_GTERM] = 0xFF;
+    put16(mem_image, Q_GRAND, Q_SEED);
+    put32(mem_image, Q_PTR474, Q_PIB);
+    put16(mem_image, Q_PIB + 0x10u, 0);
+    put16(mem_image, Q_PIB + 0x18u, 0);
+    put16(mem_image, Q_LVL, 0);
+    mem_image[Q_FLAG] = 0;
+    mem_image[Q_GQ] = 0xFF;
+    put32(mem_image, Q_GT1, 0);
+    put32(mem_image, Q_QPUSH, Q_QPUSHQ);
+    for (i = 0; i < 8; i++)
+        mem_image[Q_QPUSHQ + i] = 0xFF;
+}
+
+static void put_qdrive(uint32_t e, unsigned int b0, unsigned int b1,
+                       uint32_t ptr)
+{
+    mem_image[e] = (uint8_t)b0;
+    mem_image[e + 1u] = (uint8_t)b1;
+    put32(mem_image, e + 2u, ptr);
+    mem_image[e + 6u] = 0xFF;
+}
+
+static void run_qcy(int p1, int p2, unsigned int level, int c1, int c2)
+{
+    struct sis_144e4 t;
+
+    memset(&t, 0, sizeof t);
+    t.marb.mem = mem_image;
+    t.marb.lvl_tab = P_LVL;
+    t.marb.lvl_idx = Q_LVL;
+    t.marb.free_tab = V_TAB;
+    t.marb.marb_base = V_BASE;
+    t.marb.hi_addr = P_DISP + 0x16u;
+    t.marb.lo_addr = P_DISP + 0x18u;
+    t.marb.c1 = c1;
+    t.marb.c2 = c2;
+    t.marb.rsp = &q_rsp_m;
+    t.marb.spawn = &q_spn_m;
+    t.marb.kill = &q_kill_m;
+    t.foe.mem = mem_image;
+    t.foe.lvl_tab = Z_LVL;
+    t.foe.lvl_idx = Q_LVL;
+    t.foe.free_tab = J_TAB;
+    t.foe.foe_base = J_BASE;
+    t.foe.seq_addr = Z_SEQ;
+    t.foe.c1 = c1;
+    t.foe.c2 = c2;
+    t.foe.pub = &q_pub_f;
+    t.foe.rsp = &q_rsp_f;
+    t.foe.pack = &q_pk_f;
+    t.foe.spawn = &q_spn_f;
+    t.foe.unq = Z_KQ;
+    t.foe.unt1 = Z_KT1;
+    t.ghost.rec = Y_BASE;
+    t.ghost.lvl_tab = Q_GTAB;
+    t.ghost.lvl_idx = Q_LVL;
+    t.ghost.randcell = Q_GRAND;
+    t.ghost.t62 = Q_GTERM;
+    t.ghost.t66 = Q_GTERM;
+    t.ghost.t6a = Q_GTERM;
+    t.ghost.t82 = Q_GTERM;
+    t.ghost.pub = q_pub_g;
+    t.ghost.ground = q_rsp_g;
+    t.ghost.move = q_mv_g;
+    t.ghost.pack = q_pk_g;
+    t.ghost.spawn = q_spn_g;
+    t.ghost.unq = Q_GQ;
+    t.ghost.unt1 = Q_GT1;
+    t.drive.mem = mem_image;
+    t.drive.lvl_tab = D_LVL;
+    t.drive.level = (uint16_t)level;
+    t.drive.sub_tab = D_SUB;
+    t.drive.c1 = c1;
+    t.drive.c2 = c2;
+    t.drive.base9c = H_BASE;
+    t.drive.ptab_addr = D_PTAB;
+    t.drive.randcell = Q_GRAND;
+    t.drive.ctl.req = Q_REQ;
+    t.drive.ctl.cnt = Q_CNT;
+    t.drive.ctl.q = N_Q;
+    t.drive.ctl.t1 = N_T1;
+    t.seed.rec = Q_18R;
+    t.seed.randcell = Q_GRAND;
+    t.seed.foe = q_foe_s;
+    t.seed.pub = q_pub_s;
+    t.seed.spawn = q_spn_s;
+    t.clear.mem = mem_image;
+    t.clear.base_addr = N_REC;
+    t.clear.q_addr = N_Q;
+    t.clear.t1_addr = N_T1;
+    t.qpush_qc = Q_QPUSH;
+    t.qpush_cap = Q_QPUSHQ + 7u;
+    t.ptr474 = Q_PTR474;
+    t.lvl = Q_LVL;
+    t.flag762 = Q_FLAG;
+    sis_144e4(mem_image, p1, p2, &t);
 }
 
 int main(void)
@@ -2760,6 +3150,379 @@ int main(void)
         run_seed(-4);
         check((get16(mem, E_PLAY) == 0x0F80u), "e2 first");
         check((get32(mem, E_CF6) == E_PLAY + 2u), "e2 cf6");
+    }
+
+    {
+        const uint8_t *mem = mem_image;
+
+        /* Q0: level 3, pair (0x29, 0x23): marble plants,
+         * four sweeps hit, push 8. Vectors from
+         * tests/models/setup_model.py. */
+        base_qcy();
+        put16(mem_image, Q_LVL, 3);
+        put32(mem_image, P_LVL + 3u * 4u, Q_MLV);
+        put_place(Q_MLV, 0x23, 0x10, P_PTR, 0x07);
+        mem_image[P_PTR] = 0x04;
+        mem_image[P_PTR + 1u] = 0x05;
+        put32(mem_image, V_TAB, V_BASE);
+        put32(mem_image, V_TAB + 4u, V_BASE + V_STRIDE);
+        mem_image[V_BASE + 0x18u] = 1;
+        mem_image[V_BASE + V_STRIDE + 0x18u] = 0;
+        put16(mem_image, V_BASE + 0x76u, 0x29);
+        put16(mem_image, V_BASE + 0x78u, 0x29);
+        mem_image[V_BASE + 0x19u] = 5;
+        mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
+        mem_image[P_SQ] = 0xFF;
+        mem_image[P_KQ] = 0;
+        mem_image[P_KQ + 1u] = 0xFF;
+        put32(mem_image, P_KT1, P_KE);
+        mem_image[P_KE] = 2;
+        mem_image[P_KE + 1u] = 5;
+        put32(mem_image, Z_LVL + 3u * 4u, Q_GTERM);
+        put32(mem_image, J_TAB, J_BASE);
+        put32(mem_image, J_TAB + 4u, J_BASE + J_STRIDE);
+        put32(mem_image, J_TAB + 8u, J_BASE + 2u * J_STRIDE);
+        put32(mem_image, J_TAB + 12u, J_BASE + 3u * J_STRIDE);
+        mem_image[J_BASE + 0x18u] = 1;
+        mem_image[J_BASE + J_STRIDE + 0x18u] = 0;
+        mem_image[J_BASE + 2u * J_STRIDE + 0x18u] = 0;
+        mem_image[J_BASE + 3u * J_STRIDE + 0x18u] = 0;
+        put16(mem_image, J_BASE + 0x52u, 0x29);
+        put16(mem_image, J_BASE + 0x54u, 0x29);
+        mem_image[J_BASE + 0x19u] = 6;
+        mem_image[Z_KQ] = 0;
+        mem_image[Z_KQ + 1u] = 0xFF;
+        put32(mem_image, Z_KT1, Z_KE);
+        mem_image[Z_KE] = 4;
+        mem_image[Z_KE + 1u] = 6;
+        mem_image[Y_BASE + 0x18u] = 1;
+        put16(mem_image, Y_BASE + 0x34u, 0x29);
+        put16(mem_image, Y_BASE + 0x36u, 0x29);
+        mem_image[Y_BASE + 0x19u] = 7;
+        mem_image[Q_GQ] = 0;
+        mem_image[Q_GQ + 1u] = 0xFF;
+        put32(mem_image, Q_GT1, Q_GE);
+        mem_image[Q_GE] = Q_BANK;
+        mem_image[Q_GE + 1u] = 7;
+        put32(mem_image, D_LVL + 3u * 4u, Q_DLV);
+        put_qdrive(Q_DLV, 0x23, 0x10, 0x1E000u);
+        put32(mem_image, Q_REQ, 0x999u);
+        mem_image[Q_CNT] = 5;
+        mem_image[N_Q] = 0;
+        mem_image[N_Q + 1u] = 0xFF;
+        put32(mem_image, N_T1, N_ENTRY);
+        mem_image[N_ENTRY] = 6;
+        mem_image[N_ENTRY + 1u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x18u] = 1;
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x52u, 0x29);
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x54u, 0x29);
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Eu] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x19u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Fu] = 6;
+        run_qcy(0x290, 0x230, 3, 0x29, 0x23);
+        check((get32(mem, V_BASE + V_STRIDE + 0x6Eu) == P_PTR), "q0 hold");
+        check((get16(mem, V_BASE + V_STRIDE + 0x76u) == 0x23), "q0 class");
+        check((get32(mem, V_BASE + V_STRIDE + 0x0Cu) == 0x240000ul), "q0 pos");
+        check((mem[V_BASE + V_STRIDE + 0x18u] == 1), "q0 live");
+        check((mem[V_BASE + 0x18] == 0), "q0 swept");
+        check((mem[P_KE] == 0), "q0 kentry");
+        check((mem[P_KQ] == 0xFF), "q0 kqueue");
+        check((mem[P_SSP] == 2), "q0 spawn");
+        check((mem[P_SSP + 1u] == 1), "q0 spawn slot");
+        check((mem[J_BASE + 0x18] == 0), "q0 foe");
+        check((mem[Z_KE] == 0), "q0 fentry");
+        check((mem[Y_BASE + 0x18] == 0), "q0 ghost");
+        check((mem[Q_GE] == 0), "q0 gentry");
+        check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "q0 drive");
+        check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0), "q0 dswept");
+        check((mem[Q_QPUSHQ] == 8), "q0 push");
+        check((get32(mem, Q_QPUSH) == Q_QPUSHQ + 1u), "q0 cursor");
+        check((mem[Q_FLAG] == 0), "q0 flag");
+        check((get16(mem, Q_GRAND) == 0x1234u), "q0 seed");
+    }
+    {
+        const uint8_t *mem = mem_image;
+
+        /* Q1: level 3, pair (0, 0x29): marble plants past
+         * a sweep miss, the foe sweep hits around ghost
+         * and drive misses, push 9. */
+        base_qcy();
+        put16(mem_image, Q_LVL, 3);
+        put32(mem_image, P_LVL + 3u * 4u, Q_MLV);
+        put_place(Q_MLV, 0x29, 0x10, P_PTR, 0x07);
+        mem_image[P_PTR] = 0x04;
+        mem_image[P_PTR + 1u] = 0x05;
+        put32(mem_image, V_TAB, V_BASE);
+        put32(mem_image, V_TAB + 4u, V_BASE + V_STRIDE);
+        mem_image[V_BASE + 0x18u] = 1;
+        mem_image[V_BASE + V_STRIDE + 0x18u] = 0;
+        put16(mem_image, V_BASE + 0x76u, 0x10);
+        put16(mem_image, V_BASE + 0x78u, 0x10);
+        mem_image[V_BASE + 0x19u] = 5;
+        mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
+        mem_image[P_SQ] = 0xFF;
+        mem_image[P_KQ] = 0xFF;
+        put32(mem_image, Z_LVL + 3u * 4u, Q_GTERM);
+        put32(mem_image, J_TAB, J_BASE);
+        put32(mem_image, J_TAB + 4u, J_BASE + J_STRIDE);
+        put32(mem_image, J_TAB + 8u, J_BASE + 2u * J_STRIDE);
+        put32(mem_image, J_TAB + 12u, J_BASE + 3u * J_STRIDE);
+        mem_image[J_BASE + 0x18u] = 1;
+        mem_image[J_BASE + J_STRIDE + 0x18u] = 0;
+        mem_image[J_BASE + 2u * J_STRIDE + 0x18u] = 0;
+        mem_image[J_BASE + 3u * J_STRIDE + 0x18u] = 0;
+        put16(mem_image, J_BASE + 0x52u, 0x77);
+        put16(mem_image, J_BASE + 0x54u, 0x00);
+        mem_image[J_BASE + 0x19u] = 6;
+        mem_image[Z_KQ] = 0;
+        mem_image[Z_KQ + 1u] = 0xFF;
+        put32(mem_image, Z_KT1, Z_KE);
+        mem_image[Z_KE] = 4;
+        mem_image[Z_KE + 1u] = 6;
+        mem_image[Y_BASE + 0x18u] = 1;
+        put16(mem_image, Y_BASE + 0x34u, 0x29);
+        put16(mem_image, Y_BASE + 0x36u, 0x29);
+        mem_image[Y_BASE + 0x19u] = 7;
+        put32(mem_image, D_LVL + 3u * 4u, Q_DLV);
+        put_qdrive(Q_DLV, 0x29, 0x05, 0x1E000u);
+        put32(mem_image, Q_REQ, 0x999u);
+        mem_image[Q_CNT] = 5;
+        mem_image[N_Q] = 0;
+        mem_image[N_Q + 1u] = 0xFF;
+        put32(mem_image, N_T1, N_ENTRY);
+        mem_image[N_ENTRY] = 6;
+        mem_image[N_ENTRY + 1u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x18u] = 1;
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x52u, 0x77);
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x54u, 0x78);
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Eu] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x19u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Fu] = 6;
+        run_qcy(0, 0x290, 3, 0, 0x29);
+        check((get16(mem, V_BASE + V_STRIDE + 0x76u) == 0x29), "q1 class");
+        check((mem[V_BASE + V_STRIDE + 0x18u] == 1), "q1 live");
+        check((mem[V_BASE + 0x18] == 1), "q1 miss");
+        check((mem[P_SSP] == 2), "q1 spawn");
+        check((mem[P_SSP + 1u] == 1), "q1 spawn slot");
+        check((mem[J_BASE + 0x18] == 0), "q1 foe");
+        check((mem[Z_KE] == 0), "q1 fentry");
+        check((mem[Y_BASE + 0x18] == 1), "q1 ghost");
+        check((mem[Q_GQ] == 0xFF), "q1 gqueue");
+        check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "q1 drive");
+        check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 1), "q1 dmiss");
+        check((mem[Q_QPUSHQ] == 9), "q1 push");
+        check((get32(mem, Q_QPUSH) == Q_QPUSHQ + 1u), "q1 cursor");
+    }
+    {
+        const uint8_t *mem = mem_image;
+        static const uint16_t qx[9] = {0x02DEu, 0x02EEu, 0x0322u,
+                                       0x02DAu, 0x02E6u, 0x02F2u,
+                                       0x0332u, 0x031Au, 0x0336u};
+        static const uint16_t qy[9] = {0x033Eu, 0x030Eu, 0x02E2u,
+                                       0x02EAu, 0x032Au, 0x02F6u,
+                                       0x02FAu, 0x02FEu, 0x02EEu};
+        static const uint8_t qkind[9] = {7, 7, 7, 8, 8, 8, 9, 9, 9};
+        static const uint8_t qface[9] = {0x0Eu, 0x0Fu, 0x02u, 0x08u,
+                                         0x08u, 0x08u, 0x00u, 0x00u,
+                                         0x10u};
+        static const uint32_t qvel0[9] = {
+            0xB340ul, 0xECC0ul, 0xB340ul, 0xFFFC0000ul, 0xFFFC0000ul,
+            0xFFFC0000ul, 0x40000ul, 0x40000ul, 0ul};
+        static const uint32_t qvel1[9] = {
+            0xFFFF4CC0ul, 0xFFFF9E00ul, 0xB340ul, 0ul, 0ul, 0ul, 0ul,
+            0ul, 0ul};
+        static const uint32_t qanim[9] = {
+            0x21F72ul, 0x21F72ul, 0x21F72ul, 0x219EAul, 0x219EAul,
+            0x219EAul, 0x21D4Eul, 0x21D4Eul, 0x21F06ul};
+        static const uint32_t qpack[9] = {
+            0xE83CB4ul, 0xA83CC4ul, 0x483CC0ul, 0x983CE0ul, 0xCC3CBAul,
+            0x8C3CCEul, 0x503CACul, 0x6C3CB6ul, 0x403CB0ul};
+        unsigned int k;
+
+        /* Q2: level 4, pair (0x10, 0x33): drive plants and
+         * sweeps, the seeder seeds all nine records, the
+         * staged flag clears. Every seed value below is a
+         * tests/models/setup_model.py vector. */
+        base_qcy();
+        put16(mem_image, Q_LVL, 4);
+        mem_image[Q_FLAG] = 1;
+        put32(mem_image, P_LVL + 4u * 4u, Q_GTERM);
+        put32(mem_image, V_TAB, V_BASE);
+        put32(mem_image, V_TAB + 4u, V_BASE + V_STRIDE);
+        mem_image[V_BASE + 0x18u] = 0;
+        mem_image[V_BASE + V_STRIDE + 0x18u] = 0;
+        mem_image[P_SQ] = 0xFF;
+        mem_image[P_KQ] = 0xFF;
+        put32(mem_image, Z_LVL + 4u * 4u, Q_GTERM);
+        put32(mem_image, J_TAB, J_BASE);
+        put32(mem_image, J_TAB + 4u, J_BASE + J_STRIDE);
+        put32(mem_image, J_TAB + 8u, J_BASE + 2u * J_STRIDE);
+        put32(mem_image, J_TAB + 12u, J_BASE + 3u * J_STRIDE);
+        mem_image[J_BASE + 0x18u] = 0;
+        mem_image[J_BASE + J_STRIDE + 0x18u] = 0;
+        mem_image[J_BASE + 2u * J_STRIDE + 0x18u] = 0;
+        mem_image[J_BASE + 3u * J_STRIDE + 0x18u] = 0;
+        put32(mem_image, D_LVL + 4u * 4u, Q_DLV);
+        put_qdrive(Q_DLV, 0x33, 0x05, 0x1E000u);
+        put32(mem_image, Q_REQ, 0x999u);
+        mem_image[Q_CNT] = 5;
+        mem_image[N_Q] = 0;
+        mem_image[N_Q + 1u] = 0xFF;
+        put32(mem_image, N_T1, N_ENTRY);
+        mem_image[N_ENTRY] = 6;
+        mem_image[N_ENTRY + 1u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x18u] = 1;
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x52u, 0x10);
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x54u, 0x10);
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Eu] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x19u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Fu] = 6;
+        run_qcy(0x100, 0x330, 4, 0x10, 0x33);
+        check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "q2 drive");
+        check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0), "q2 dswept");
+        check((mem[Q_18R + 0x25u] == 7), "q2 kind0");
+        check((mem[Q_18R + 3u * Q_18STRIDE + 0x25u] == 8), "q2 kind3");
+        check((mem[Q_18R + 6u * Q_18STRIDE + 0x25u] == 9), "q2 kind6");
+        check((mem[Q_18R + 0x18u] == 1), "q2 live");
+        check((mem[Q_18R + 0x1Au] == 0), "q2 mode");
+        check((get32(mem, Q_18R + 0x14u) == 0x3F6E0000ul), "q2 fixed");
+        check((mem[Q_18R + 0x19u] == 7), "q2 id");
+        check((get16(mem, Q_GRAND) != 0x1234u), "q2 rand");
+        check((get16(mem, Q_GRAND) == 0xDCE4u), "q2 stepped");
+        for (k = 0; k < 9; k++) {
+            uint32_t r = Q_18R + (uint32_t)k * Q_18STRIDE;
+
+            check((get16(mem, r + 0x0Cu) == qx[k]), "q2 x");
+            check((get16(mem, r + 0x10u) == qy[k]), "q2 y");
+            check((get32(mem, r) == qvel0[k]), "q2 vel0");
+            check((get32(mem, r + 4u) == qvel1[k]), "q2 vel1");
+            check((get32(mem, r + 0x1Cu) == qanim[k]), "q2 anim");
+            check((get32(mem, r + 0x20u) == qpack[k]), "q2 pack");
+            check((mem[r + 0x26u] == qface[k]), "q2 facing");
+            check((mem[Q_SPAWN + (uint32_t)k * 0x0Eu] == qkind[k]),
+                  "q2 spawn kind");
+            check((mem[Q_SPAWN + (uint32_t)k * 0x0Eu + 1u] == 7),
+                  "q2 spawn id");
+        }
+        check((mem[Q_Q] == 8), "q2 queue head");
+        check((mem[Q_Q + 1u] == 7), "q2 queue next");
+        check((get16(mem, Z_DISP + 0x10u) == 0x0336u), "q2 g690");
+        check((get16(mem, Z_DISP + 0x12u) == 0x02EEu), "q2 g692");
+        check((mem[Q_FLAG] == 0), "q2 flag");
+        check((mem[Q_QPUSHQ] == 0xFF), "q2 push");
+    }
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+
+        /* Q3: level 4, pair (0x35, 0x14): drive plants and
+         * sweeps, the clearer clears all nine records, the
+         * staged flag sets. */
+        base_qcy();
+        put16(mem_image, Q_LVL, 4);
+        put32(mem_image, P_LVL + 4u * 4u, Q_GTERM);
+        put32(mem_image, V_TAB, V_BASE);
+        put32(mem_image, V_TAB + 4u, V_BASE + V_STRIDE);
+        mem_image[V_BASE + 0x18u] = 0;
+        mem_image[V_BASE + V_STRIDE + 0x18u] = 0;
+        mem_image[P_SQ] = 0xFF;
+        mem_image[P_KQ] = 0xFF;
+        put32(mem_image, Z_LVL + 4u * 4u, Q_GTERM);
+        put32(mem_image, J_TAB, J_BASE);
+        put32(mem_image, J_TAB + 4u, J_BASE + J_STRIDE);
+        put32(mem_image, J_TAB + 8u, J_BASE + 2u * J_STRIDE);
+        put32(mem_image, J_TAB + 12u, J_BASE + 3u * J_STRIDE);
+        mem_image[J_BASE + 0x18u] = 0;
+        mem_image[J_BASE + J_STRIDE + 0x18u] = 0;
+        mem_image[J_BASE + 2u * J_STRIDE + 0x18u] = 0;
+        mem_image[J_BASE + 3u * J_STRIDE + 0x18u] = 0;
+        put32(mem_image, D_LVL + 4u * 4u, Q_DLV);
+        put_qdrive(Q_DLV, 0x14, 0x30, 0x1E000u);
+        put32(mem_image, Q_REQ, 0x999u);
+        mem_image[Q_CNT] = 5;
+        mem_image[N_Q] = 0;
+        mem_image[N_Q + 1u] = 0xFF;
+        put32(mem_image, N_T1, N_ENTRY);
+        mem_image[N_ENTRY] = 6;
+        mem_image[N_ENTRY + 1u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x18u] = 1;
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x52u, 0x35);
+        put16(mem_image, H_BASE + 3u * H_STRIDE + 0x54u, 0x35);
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Eu] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x19u] = 0;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x1Fu] = 6;
+        for (k = 0; k < 9; k++) {
+            uint32_t r = N_REC + (uint32_t)k * N_STRIDE;
+
+            mem_image[r + 0x18u] = 1;
+            mem_image[r + 0x19u] = (uint8_t)(0x10u + k);
+            mem_image[r + 0x25u] = (uint8_t)(0x20u + k);
+        }
+        mem_image[N_Q] = 0;
+        mem_image[N_Q + 1u] = 0xFF;
+        put32(mem_image, N_T1, N_ENTRY);
+        mem_image[N_ENTRY] = 0x20;
+        mem_image[N_ENTRY + 1u] = 0x10;
+        run_qcy(0x350, 0x140, 4, 0x35, 0x14);
+        check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "q3 drive");
+        check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0), "q3 dswept");
+        check((mem[Q_CNT] == 4), "q3 count");
+        check((mem[N_ENTRY] == 0), "q3 entry");
+        check((mem[N_Q] == 0xFF), "q3 queue");
+        check((mem[N_REC + 0x18] == 0), "q3 status");
+        check((mem[Q_FLAG] == 1), "q3 flag");
+        check((get16(mem, Q_GRAND) == 0x1234u), "q3 seed");
+    }
+    {
+        const uint8_t *mem = mem_image;
+        unsigned int k;
+
+        /* Q4: level 3, equal pair (0x10, 0x10): nothing
+         * runs, every staged live record, queue, flag,
+         * and seed keeps its staged value. */
+        base_qcy();
+        put16(mem_image, Q_LVL, 3);
+        mem_image[Q_FLAG] = 1;
+        put32(mem_image, P_LVL + 3u * 4u, Q_MLV);
+        put_place(Q_MLV, 0x23, 0x10, P_PTR, 0x07);
+        put32(mem_image, V_TAB, V_BASE);
+        put32(mem_image, V_TAB + 4u, V_BASE + V_STRIDE);
+        mem_image[V_BASE + 0x18u] = 1;
+        mem_image[V_BASE + V_STRIDE + 0x18u] = 0;
+        mem_image[P_SQ] = 0xFF;
+        mem_image[P_KQ] = 0xFF;
+        put32(mem_image, Z_LVL + 3u * 4u, Q_GTERM);
+        put32(mem_image, J_TAB, J_BASE);
+        put32(mem_image, J_TAB + 4u, J_BASE + J_STRIDE);
+        put32(mem_image, J_TAB + 8u, J_BASE + 2u * J_STRIDE);
+        put32(mem_image, J_TAB + 12u, J_BASE + 3u * J_STRIDE);
+        mem_image[J_BASE + 0x18u] = 1;
+        mem_image[J_BASE + J_STRIDE + 0x18u] = 0;
+        mem_image[J_BASE + 2u * J_STRIDE + 0x18u] = 0;
+        mem_image[J_BASE + 3u * J_STRIDE + 0x18u] = 0;
+        mem_image[Y_BASE + 0x18u] = 1;
+        mem_image[H_BASE + 3u * H_STRIDE + 0x18u] = 1;
+        put32(mem_image, D_LVL + 3u * 4u, Q_DLV);
+        put_qdrive(Q_DLV, 0x23, 0x10, 0x1E000u);
+        put32(mem_image, Q_REQ, 0x999u);
+        mem_image[Q_CNT] = 5;
+        mem_image[N_Q] = 0;
+        mem_image[N_Q + 1u] = 0xFF;
+        put32(mem_image, N_T1, N_ENTRY);
+        mem_image[N_ENTRY] = 6;
+        mem_image[N_ENTRY + 1u] = 0;
+        for (k = 0; k < 9; k++)
+            mem_image[N_REC + (uint32_t)k * N_STRIDE + 0x18u] = 1;
+        run_qcy(0x100, 0x100, 3, 0x10, 0x10);
+        check((mem[V_BASE + 0x18] == 1), "q4 marble");
+        check((mem[J_BASE + 0x18] == 1), "q4 foe");
+        check((mem[Y_BASE + 0x18] == 1), "q4 ghost");
+        check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 1), "q4 drive");
+        check((mem[N_REC + 0x18] == 1), "q4 record");
+        check((mem[N_Q] == 0), "q4 queue");
+        check((get32(mem, Q_QPUSH) == Q_QPUSHQ), "q4 cursor");
+        check((mem[Q_FLAG] == 1), "q4 flag");
+        check((get16(mem, Q_GRAND) == 0x1234u), "q4 seed");
     }
 
     if (failures != 0) {

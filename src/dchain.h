@@ -316,4 +316,33 @@ struct sis_18ffa {
  * setup leaves. */
 void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t);
 
+/* $144E4 context: the marble placer, the foe placer,
+ * the ghost spawner, the drive transplanter, the level-4
+ * seeder, and the record clearer, plus the $26B66 queue
+ * cursor and cap, the $400474 holder cell, the level
+ * word cell, and the $400762 flag cell. The two shorts
+ * ride alongside as plain params, like sis_18cd2. */
+struct sis_144e4 {
+    struct sis_marbplace marb;
+    struct sis_foeplace foe;
+    struct sis_17346 ghost;
+    struct sis_transplant drive;
+    struct sis_18ffa seed;
+    struct sis_recclr clear;
+    uint32_t qpush_qc;
+    uint32_t qpush_cap;
+    uint32_t ptr474;
+    uint32_t lvl;
+    uint32_t flag762;
+};
+
+/* $144E4: transition dispatcher. Derive the class pair
+ * from the two shorts and the $400474 word; when they
+ * differ, run the marble, foe, ghost, and drive arms,
+ * then the level-gated arms (push on 3; seed, clear, and
+ * flag on 4). Ports FUN_000144E4; lands in .text.setup
+ * with the other setup leaves. */
+void sis_144e4(uint8_t *mem, int p1, int p2,
+               const struct sis_144e4 *t);
+
 #endif

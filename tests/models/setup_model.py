@@ -17,7 +17,7 @@ import rand_model as R
 import respawn_model as P
 import script_model as S
 
-MEMSZ = 0x3E00
+MEMSZ = 0x4500
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -3707,6 +3707,712 @@ def v_17346():
     v_gh1()
 
 
+def qpush26b66(mem, e, v):
+    """Run $26B66. The cap clamps, never wraps."""
+    cur = S.u32(mem, e["qc"])
+    mem[cur] = v & 0xFF
+    cur = min(cur + 1, e["cap"])
+    S.put32(mem, e["qc"], cur)
+
+
+def qcy_env(c1, c2, level):
+    """Build the $144E4 sub-envs for a derived class
+    pair and level. Every arm reads the same pair; the
+    transplant, ghost, and seeder draws share one seed
+    cell. Ghost tables and $18FFA fixtures live in the
+    grown Q_ block; everything else reuses the per-arm
+    fixtures above. Transplant's own seed cell stays
+    staged but unread."""
+    marb = marbplace_env(c1, c2)
+    marb["lvl_idx"] = Q_LVL
+    foe = foeplace_env(c1, c2)
+    foe["lvl_idx"] = Q_LVL
+    ghost = {
+        "rec": Y_BASE,
+        "lvl_tab": Q_GTAB,
+        "lvl_idx": Q_LVL,
+        "rand": Q_GRAND,
+        "t62": Q_GTERM,
+        "t66": Q_GTERM,
+        "t6a": Q_GTERM,
+        "t82": Q_GTERM,
+        "g690": Z_DISP + 0x10,
+        "g692": Z_DISP + 0x12,
+        "pub": Z_DISP,
+        "ground": foe["rsp"],
+        "move": {"slot": Y_BASE, "base": Q_18T0, "cnt": Q_LVL},
+        "pack": {"g690": Z_DISP + 0x10, "g692": Z_DISP + 0x12, "h97e": Z_H97E},
+        "spawn": dict(foe["spawn"]),
+        "q": Q_GQ,
+        "t1": Q_GT1,
+    }
+    drive = transplant_env(level, c1, c2)
+    drive["rand"] = Q_GRAND
+    seed = {
+        "rec": Q_18R,
+        "rand": Q_GRAND,
+        "t0": Q_18T0,
+        "t1": Q_18T1,
+        "t2": Q_18T2,
+        "g690": Z_DISP + 0x10,
+        "g692": Z_DISP + 0x12,
+        "h97e": Z_H97E,
+        "scratch": Q_SCRATCH,
+        "m14": Q_18M,
+        "q": Q_Q,
+        "qend": Q_QEND,
+        "btab": Q_18BT,
+        "spawn": Q_SPAWN,
+        "send": Q_SEND,
+    }
+    return {
+        "marb": marb,
+        "foe": foe,
+        "ghost": ghost,
+        "drive": drive,
+        "seed": seed,
+        "clear": recclr_env(),
+        "push": {"qc": Q_QPUSH, "cap": Q_QPUSHQ + 7},
+        "ptr474": Q_PTR474,
+        "lvl": Q_LVL,
+        "flag": Q_FLAG,
+    }
+
+
+def qcy_pair(mem, p1, p2):
+    """Derive the $144E4 class bytes from the two shorts
+    and the staged $400474 word."""
+    w = S.s16(mem, S.u32(mem, Q_PTR474) + 0x10)
+    return s8v(((p1 - w) >> 4) & 0xFF), s8v(((p2 - w) >> 4) & 0xFF)
+
+
+def base144e4(mem):
+    """Stage the $144E4 shared cells: pointer holder and
+    table, level word, flag byte, qpush queue, ghost
+    tables, and the full $18FFA fixture block."""
+    S.put32(mem, Q_PTR474, Q_PIB)
+    S.put16(mem, Q_PIB + 0x18, 0)
+    S.put16(mem, Q_LVL, 0)
+    S.put16(mem, Q_PIB + 0x10, 0)
+    mem[Q_FLAG] = 0
+    mem[Q_GQ] = 0xFF
+    S.put32(mem, Q_GT1, 0)
+    S.put32(mem, Q_QPUSH, Q_QPUSHQ)
+    for k in range(8):
+        mem[Q_QPUSHQ + k] = 0xFF
+    for k in range(8):
+        S.put32(mem, Q_GTAB + k * 4, Q_GTERM)
+    mem[Q_GTERM] = 0xFF
+    S.put16(mem, Q_GRAND, Q_SEED)
+    for k in range(Q_18N):
+        r = Q_18R + k * Q_18STRIDE
+        mem[r + 0x19] = Q_ID
+    for k, w in enumerate(D.GRID18):
+        S.put16(mem, Q_18T0 + k * 2, w)
+    for k, w in enumerate(D.T118):
+        S.put16(mem, Q_18T1 + k * 2, w)
+    for k, w in enumerate(D.T218):
+        S.put16(mem, Q_18T2 + k * 2, w)
+    for k in range(9):
+        S.put32(mem, Q_18M + k * 4, Q_18H)
+    S.put16(mem, Q_18H + 0x0C, 0x0010)
+    S.put16(mem, Q_18H + 0x10, 0x0020)
+    S.put16(mem, Q_18H + 0x14, 0x0030)
+    S.put32(mem, Q_18H + 0x3A, Q_18BP)
+    S.put32(mem, Q_18BP, Q_18BP)
+    mem[Q_18BP + 4] = 2
+    mem[Q_18BP + 5] = 3
+    mem[Q_18BP + 6] = 4
+    mem[Q_18BP + 7] = 5
+    for k in range(9):
+        S.put32(mem, Q_18BT + k * 4, Q_18BOX)
+    S.put16(mem, Q_18BOX, 0xFC18)
+    S.put16(mem, Q_18BOX + 2, 0xFC18)
+    S.put16(mem, Q_18BOX + 4, 0xFC18)
+    S.put16(mem, Q_18BOX + 6, 0x03E8)
+    S.put16(mem, Q_18BOX + 8, 0x03E8)
+    S.put16(mem, Q_18BOX + 10, 0x03E8)
+    for k in range(0x10):
+        mem[Q_Q + k] = 0xFF
+    for k in range(0xE0):
+        mem[Q_SPAWN + k] = 0
+
+
+def qcy144e4(mem, e, p1, p2):
+    """Run $144E4. Returns the class pair so the vectors
+    can assert the derivation."""
+    c1, c2 = qcy_pair(mem, p1, p2)
+    if c1 == c2:
+        return c1, c2
+    marbplace15a12(mem, e["marb"])
+    foeplace14c46(mem, e["foe"])
+    ghostplace17346(mem, e["ghost"], c1, c2)
+    transplant12dfa(mem, e["drive"])
+    lvl = S.u16(mem, e["lvl"])
+    if lvl == QC_LVL3:
+        if c1 < QPUSH_HI and QPUSH_LO < c2:
+            qpush26b66(mem, e["push"], QPUSH9)
+        if QPUSH_LO < c1 and c2 < QPUSH_HI:
+            qpush26b66(mem, e["push"], QPUSH8)
+    if lvl == QC_LVL4:
+        if (c1 < QSEED_LO or QSEED_HI < c1) and QSEED_LO2 < c2 < QSEED_HI2:
+            D.seed18ffa(mem, e["seed"])
+        if (QSEED_LO2 < c1 < QSEED_HI2) and (c2 < QSEED_LO or QSEED_HI < c2):
+            recclr190ee(mem, e["clear"])
+        if (c1 < QFLAG_LO or QFLAG_HI < c1) and QFLAG_LO2 < c2 < QFLAG_HI2:
+            mem[e["flag"]] = 1
+        if (QFLAG_LO2 < c1 < QFLAG_HI2) and (c2 < QFLAG_LO or QFLAG_HI < c2):
+            mem[e["flag"]] = 0
+    return c1, c2
+
+
+def put_drive_entry(mem, e, b0, b1, ptr):
+    mem[e] = b0 & 0xFF
+    mem[e + 1] = b1 & 0xFF
+    S.put32(mem, e + 2, ptr)
+    mem[e + 6] = 0xFF
+
+
+def stage_drive_ctl(mem):
+    S.put32(mem, Q_REQ, 0x999)
+    mem[Q_CNT] = 5
+    mem[NQ] = 0
+    mem[NQ + 1] = 0xFF
+    S.put32(mem, NT1, NENTRY)
+    mem[NENTRY] = 6
+    mem[NENTRY + 1] = 0
+
+
+def live_drive_victim(mem, w52, w54):
+    mem[HBASE + 3 * HSTRIDE + 0x18] = 1
+    S.put16(mem, HBASE + 3 * HSTRIDE + 0x52, w52)
+    S.put16(mem, HBASE + 3 * HSTRIDE + 0x54, w54)
+    mem[HBASE + 3 * HSTRIDE + 0x1E] = 0
+    mem[HBASE + 3 * HSTRIDE + 0x19] = 0
+    mem[HBASE + 3 * HSTRIDE + 0x1F] = 6
+
+
+def stage_qc0(mem):
+    # Q0 staging: level 3 with a straddling marble entry,
+    # sweep victims in every record file, and a drive
+    # entry with a sweep victim.
+    S.put16(mem, Q_LVL, QC_LVL3)
+    stage_place_common(mem)
+    S.put32(mem, P_LVL + QC_LVL3 * 4, Q_MLV)
+    put_place_entry(mem, Q_MLV, QE_B0A, QE_B1A, P_PTR, P_B6)
+    mem[P_PTR] = P_PX
+    mem[P_PTR + 1] = P_PY
+    stage_marb(mem, (1, 0))
+    S.put16(mem, V_BASE + 0x76, QC_P0[0])
+    S.put16(mem, V_BASE + 0x78, QC_P0[0])
+    mem[V_BASE + 0x19] = 5
+    mem[V_BASE + V_STRIDE + 0x19] = 1
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0
+    mem[P_KQ + 1] = 0xFF
+    S.put32(mem, P_KT1, P_KE)
+    mem[P_KE] = 2
+    mem[P_KE + 1] = 5
+    stage_foeplace_common(mem)
+    S.put32(mem, Z_LVL + QC_LVL3 * 4, Q_GTERM)
+    stage_foe(mem, (1, 0, 0, 0))
+    S.put16(mem, J_BASE + 0x52, QC_P0[0])
+    S.put16(mem, J_BASE + 0x54, QC_P0[0])
+    mem[J_BASE + 0x19] = 6
+    mem[Z_KQ] = 0
+    mem[Z_KQ + 1] = 0xFF
+    S.put32(mem, Z_KT1, Z_KE)
+    mem[Z_KE] = 4
+    mem[Z_KE + 1] = 6
+    mem[Y_BASE + 0x18] = 1
+    S.put16(mem, Y_BASE + 0x34, QC_P0[0])
+    S.put16(mem, Y_BASE + 0x36, QC_P0[0])
+    mem[Y_BASE + 0x19] = Q_ID
+    mem[Q_GQ] = 0
+    mem[Q_GQ + 1] = 0xFF
+    S.put32(mem, Q_GT1, Q_GE)
+    mem[Q_GE] = Q_BANK
+    mem[Q_GE + 1] = Q_ID
+    stage_transplant(mem)
+    S.put32(mem, D_LVL + QC_LVL3 * 4, Q_DLV)
+    put_drive_entry(mem, Q_DLV, QE_B0A, QE_B1A, QE_DRV)
+    stage_drive_ctl(mem)
+    live_drive_victim(mem, QC_P0[0], QC_P0[0])
+
+
+def check_qc0(mem):
+    # Q0 checks: marble plants slot 1 and sweeps slot 0,
+    # foe and ghost sweeps hit, drive plants and sweeps,
+    # push 8 lands.
+    s = V_BASE + V_STRIDE
+    assert S.u32(mem, s + 0x6E) == P_PTR
+    assert S.u32(mem, s + 0x72) == P_PTR
+    assert mem[s + 0x1B] == P_B6
+    assert S.u16(mem, s + 0x76) == QE_B0A
+    assert S.u16(mem, s + 0x78) == QE_B1A
+    assert S.u32(mem, s + 0x0C) == P_X0
+    assert S.u32(mem, s + 0x10) == P_Y0
+    assert mem[s + 0x18] == 1
+    assert mem[s + 0x1A] == P_MODE
+    assert mem[V_BASE + 0x18] == 0
+    assert mem[P_KE] == 0
+    assert mem[P_KQ] == NQTERM
+    assert mem[P_SSP] == P_SPAWN_A
+    assert mem[P_SSP + 1] == 1
+    assert mem[P_SQ] == 0
+    assert mem[J_BASE + 0x18] == 0
+    assert mem[Z_KE] == 0
+    assert mem[Z_KQ] == NQTERM
+    assert mem[Y_BASE + 0x18] == 0
+    assert mem[Q_GE] == 0
+    assert mem[Q_GQ] == NQTERM
+    assert S.u32(mem, D_REC + 0x3A) == QE_DRV
+    assert S.u16(mem, D_REC + 0x52) == QE_B0A
+    assert S.u16(mem, D_REC + 0x54) == QE_B1A
+    assert mem[D_REC + 0x1A] == QMODE
+    assert mem[D_REC + 0x18] == 1
+    assert mem[HBASE + 3 * HSTRIDE + 0x18] == 0
+    assert mem[Q_CNT] == QTICKED
+    assert mem[NQ] == NQTERM
+    assert mem[Q_QPUSHQ] == QPUSH8
+    assert S.u32(mem, Q_QPUSH) == Q_QPUSHQ + 1
+    assert mem[Q_QPUSHQ + 1] == NQTERM
+    assert mem[Q_FLAG] == 0
+    assert mem[Q_18R + 0x18] == 0
+    assert S.u16(mem, Q_GRAND) == Q_SEED
+    emit_qc0()
+
+
+def emit_qc0():
+    # Q0 check lines for the host test.
+    print("    /* Q0: plant, four sweeps, push 8 */")
+    ck("q0 hold", "get32(mem, V_BASE + V_STRIDE + 0x6Eu) == P_PTR")
+    ck("q0 class", "get16(mem, V_BASE + V_STRIDE + 0x76u) == 0x23")
+    ck("q0 pos", "get32(mem, V_BASE + V_STRIDE + 0x0Cu) == 0x240000ul")
+    ck("q0 live", "mem[V_BASE + V_STRIDE + 0x18u] == 1")
+    ck("q0 swept", "mem[V_BASE + 0x18] == 0")
+    ck("q0 kentry", "mem[P_KE] == 0")
+    ck("q0 kqueue", "mem[P_KQ] == 0xFF")
+    ck("q0 spawn", "mem[P_SSP] == 2")
+    ck("q0 slot", "mem[P_SSP + 1u] == 1")
+    ck("q0 foe", "mem[J_BASE + 0x18] == 0")
+    ck("q0 fentry", "mem[Z_KE] == 0")
+    ck("q0 ghost", "mem[Y_BASE + 0x18] == 0")
+    ck("q0 gentry", "mem[Q_GE] == 0")
+    ck("q0 drive", "get32(mem, D_REC + 0x3Au) == 0x1E000u")
+    ck("q0 dswept", "mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0")
+    ck("q0 push", "mem[Q_QPUSHQ] == 8")
+    ck("q0 cursor", "get32(mem, Q_QPUSH) == Q_QPUSHQ + 1u")
+    ck("q0 flag", "mem[Q_FLAG] == 0")
+    ck("q0 seed", "get16(mem, Q_GRAND) == 0x1234u")
+
+
+def v_qc0():
+    # Q0: level 3, pair (0x29, 0x23).
+    mem = fresh()
+    e = qcy_env(*QC_P0, QC_LVL3)
+    base144e4(mem)
+    stage_qc0(mem)
+    c1, c2 = qcy144e4(mem, e, 0x290, 0x230)
+    assert (c1, c2) == QC_P0
+    check_qc0(mem)
+
+
+def stage_qc1(mem):
+    # Q1 staging: level 3 with a straddling marble entry
+    # past a sweep miss, a hitting foe sweep, a missing
+    # ghost sweep, and a missing drive sweep.
+    S.put16(mem, Q_LVL, QC_LVL3)
+    stage_place_common(mem)
+    S.put32(mem, P_LVL + QC_LVL3 * 4, Q_MLV)
+    put_place_entry(mem, Q_MLV, QE_B29, QE_B1A, P_PTR, P_B6)
+    mem[P_PTR] = P_PX
+    mem[P_PTR + 1] = P_PY
+    stage_marb(mem, (1, 0))
+    S.put16(mem, V_BASE + 0x76, QC_W10)
+    S.put16(mem, V_BASE + 0x78, QC_W10)
+    mem[V_BASE + 0x19] = 5
+    mem[V_BASE + V_STRIDE + 0x19] = 1
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0xFF
+    stage_foeplace_common(mem)
+    S.put32(mem, Z_LVL + QC_LVL3 * 4, Q_GTERM)
+    stage_foe(mem, (1, 0, 0, 0))
+    S.put16(mem, J_BASE + 0x52, QC_W77)
+    S.put16(mem, J_BASE + 0x54, 0)
+    mem[J_BASE + 0x19] = 6
+    mem[Z_KQ] = 0
+    mem[Z_KQ + 1] = 0xFF
+    S.put32(mem, Z_KT1, Z_KE)
+    mem[Z_KE] = 4
+    mem[Z_KE + 1] = 6
+    mem[Y_BASE + 0x18] = 1
+    S.put16(mem, Y_BASE + 0x34, QE_B29)
+    S.put16(mem, Y_BASE + 0x36, QE_B29)
+    mem[Y_BASE + 0x19] = Q_ID
+    stage_transplant(mem)
+    S.put32(mem, D_LVL + QC_LVL3 * 4, Q_DLV)
+    put_drive_entry(mem, Q_DLV, QE_B29, QE_B05, QE_DRV)
+    stage_drive_ctl(mem)
+    live_drive_victim(mem, QC_W77, QC_W78)
+
+
+def check_qc1(mem):
+    # Q1 checks: marble plants slot 1 past a sweep miss,
+    # the foe sweep hits around ghost and drive misses,
+    # push 9 lands.
+    s = V_BASE + V_STRIDE
+    assert S.u32(mem, s + 0x6E) == P_PTR
+    assert S.u16(mem, s + 0x76) == QE_B29
+    assert S.u16(mem, s + 0x78) == QE_B1A
+    assert mem[s + 0x18] == 1
+    assert mem[V_BASE + 0x18] == 1
+    assert mem[P_SSP] == P_SPAWN_A
+    assert mem[P_SSP + 1] == 1
+    assert mem[P_SQ] == 0
+    assert mem[J_BASE + 0x18] == 0
+    assert mem[Z_KE] == 0
+    assert mem[Z_KQ] == NQTERM
+    assert mem[Y_BASE + 0x18] == 1
+    assert mem[Q_GQ] == NQTERM
+    assert S.u32(mem, D_REC + 0x3A) == QE_DRV
+    assert S.u16(mem, D_REC + 0x52) == QE_B29
+    assert S.u16(mem, D_REC + 0x54) == QE_B05
+    assert mem[D_REC + 0x18] == 1
+    assert mem[HBASE + 3 * HSTRIDE + 0x18] == 1
+    assert mem[Q_CNT] == QC_CNT5
+    assert mem[NQ] == 0
+    assert mem[NQ + 1] == NQTERM
+    assert mem[Q_QPUSHQ] == QPUSH9
+    assert S.u32(mem, Q_QPUSH) == Q_QPUSHQ + 1
+    assert mem[Q_QPUSHQ + 1] == NQTERM
+    assert mem[Q_FLAG] == 0
+    assert S.u16(mem, Q_GRAND) == Q_SEED
+    print("    /* Q1: plant, mixed sweeps, push 9 */")
+    ck("q1 class", "get16(mem, V_BASE + V_STRIDE + 0x76u) == 0x29")
+    ck("q1 live", "mem[V_BASE + V_STRIDE + 0x18u] == 1")
+    ck("q1 miss", "mem[V_BASE + 0x18] == 1")
+    ck("q1 spawn", "mem[P_SSP] == 2")
+    ck("q1 slot", "mem[P_SSP + 1u] == 1")
+    ck("q1 foe", "mem[J_BASE + 0x18] == 0")
+    ck("q1 fentry", "mem[Z_KE] == 0")
+    ck("q1 ghost", "mem[Y_BASE + 0x18] == 1")
+    ck("q1 gqueue", "mem[Q_GQ] == 0xFF")
+    ck("q1 drive", "get32(mem, D_REC + 0x3Au) == 0x1E000u")
+    ck("q1 dmiss", "mem[H_BASE + 3u * H_STRIDE + 0x18u] == 1")
+    ck("q1 push", "mem[Q_QPUSHQ] == 9")
+    ck("q1 cursor", "get32(mem, Q_QPUSH) == Q_QPUSHQ + 1u")
+
+
+def v_qc1():
+    # Q1: level 3, pair (0, 0x29).
+    mem = fresh()
+    e = qcy_env(*QC_P1, QC_LVL3)
+    base144e4(mem)
+    stage_qc1(mem)
+    c1, c2 = qcy144e4(mem, e, 0, 0x290)
+    assert (c1, c2) == QC_P1
+    check_qc1(mem)
+
+
+def stage_qc2(mem):
+    # Q2 staging: level 4 with a straddling drive entry
+    # and sweep victim, the flag staged set, everything
+    # else dead and empty.
+    S.put16(mem, Q_LVL, QC_LVL4)
+    mem[Q_FLAG] = 1
+    stage_place_common(mem)
+    S.put32(mem, P_LVL + QC_LVL4 * 4, Q_GTERM)
+    stage_marb(mem, (0, 0))
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0xFF
+    stage_foeplace_common(mem)
+    S.put32(mem, Z_LVL + QC_LVL4 * 4, Q_GTERM)
+    stage_foe(mem, (0, 0, 0, 0))
+    stage_transplant(mem)
+    S.put32(mem, D_LVL + QC_LVL4 * 4, Q_DLV)
+    put_drive_entry(mem, Q_DLV, QE_B33, QE_B05, QE_DRV)
+    stage_drive_ctl(mem)
+    live_drive_victim(mem, QC_P2[0], QC_P2[0])
+
+
+def check_qc2(mem):
+    # Q2 checks: drive plants and sweeps, the seeder
+    # seeds all nine records, the staged flag clears.
+    assert S.u32(mem, D_REC + 0x3A) == QE_DRV
+    assert S.u16(mem, D_REC + 0x52) == QE_B33
+    assert S.u16(mem, D_REC + 0x54) == QE_B05
+    assert mem[D_REC + 0x18] == 1
+    assert mem[HBASE + 3 * HSTRIDE + 0x18] == 0
+    assert mem[Q_CNT] == QTICKED
+    for k in range(9):
+        r = Q_18R + k * Q_18STRIDE
+        assert mem[r + 0x18] == 1
+        assert mem[r + 0x25] == D.KINDS18[k]
+        assert mem[r + 0x1A] == 0
+        assert mem[r + 0x1B] == 0
+        assert S.u32(mem, r + 0x14) == QE_FIXED
+        assert mem[r + 0x19] == Q_ID
+        assert S.u32(mem, r + 0x08) == 0
+    assert S.u16(mem, Q_GRAND) != Q_SEED
+    xs = [S.u16(mem, Q_18R + k * Q_18STRIDE + 0x0C) for k in range(Q_18N)]
+    assert len(set(xs)) == Q_18N
+    assert mem[Q_FLAG] == 0
+    assert S.u32(mem, Q_QPUSH) == Q_QPUSHQ
+    assert mem[Q_QPUSHQ] == NQTERM
+    print("    /* Q2: seed, drive plant, flag clear */")
+    ck("q2 drive", "get32(mem, D_REC + 0x3Au) == 0x1E000u")
+    ck("q2 dswept", "mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0")
+    ck("q2 kind0", "mem[Q_18R + 0x25u] == 7")
+    ck("q2 kind3", "mem[Q_18R + 3u * Q_18STRIDE + 0x25u] == 8")
+    ck("q2 kind6", "mem[Q_18R + 6u * Q_18STRIDE + 0x25u] == 9")
+    ck("q2 live", "mem[Q_18R + 0x18u] == 1")
+    ck("q2 mode", "mem[Q_18R + 0x1Au] == 0")
+    ck("q2 fixed", "get32(mem, Q_18R + 0x14u) == 0x3F6E0000ul")
+    ck("q2 id", "mem[Q_18R + 0x19u] == 7")
+    ck("q2 rand", "get16(mem, Q_GRAND) != 0x1234u")
+    ck("q2 flag", "mem[Q_FLAG] == 0")
+    ck("q2 push", "mem[Q_QPUSHQ] == 0xFF")
+    print("    /* Q2 seed values, hardcode into the test */")
+    print("    rand", hex(S.u16(mem, Q_GRAND)))
+    for k in range(9):
+        r = Q_18R + k * Q_18STRIDE
+        print(
+            "   ",
+            k,
+            hex(S.u16(mem, r + 0x0C)),
+            hex(S.u16(mem, r + 0x10)),
+            hex(S.u32(mem, r)),
+            hex(S.u32(mem, r + 4)),
+            hex(S.u32(mem, r + 0x1C)),
+            hex(S.u32(mem, r + 0x20)),
+            hex(mem[r + 0x26]),
+            hex(mem[Q_SPAWN + k * 0x0E]),
+            hex(mem[Q_SPAWN + k * 0x0E + 1]),
+        )
+    print("    queue", hex(mem[Q_Q]), hex(mem[Q_Q + 1]))
+
+
+def v_qc2():
+    # Q2: level 4, pair (0x10, 0x33).
+    mem = fresh()
+    e = qcy_env(*QC_P2, QC_LVL4)
+    base144e4(mem)
+    stage_qc2(mem)
+    c1, c2 = qcy144e4(mem, e, 0x100, 0x330)
+    assert (c1, c2) == QC_P2
+    check_qc2(mem)
+
+
+def stage_qc3(mem):
+    # Q3 staging: level 4 with a straddling drive entry
+    # and sweep victim plus nine live records for the
+    # clearer, everything else dead and empty.
+    S.put16(mem, Q_LVL, QC_LVL4)
+    stage_place_common(mem)
+    S.put32(mem, P_LVL + QC_LVL4 * 4, Q_GTERM)
+    stage_marb(mem, (0, 0))
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0xFF
+    stage_foeplace_common(mem)
+    S.put32(mem, Z_LVL + QC_LVL4 * 4, Q_GTERM)
+    stage_foe(mem, (0, 0, 0, 0))
+    stage_transplant(mem)
+    S.put32(mem, D_LVL + QC_LVL4 * 4, Q_DLV)
+    put_drive_entry(mem, Q_DLV, QE_B14, QE_B30, QE_DRV)
+    stage_drive_ctl(mem)
+    live_drive_victim(mem, QC_P3[0], QC_P3[0])
+    stage_recclr(mem, True)
+
+
+def check_qc3(mem):
+    # Q3 checks: drive plants and sweeps, the clearer
+    # clears all nine records, the staged flag sets.
+    assert S.u32(mem, D_REC + 0x3A) == QE_DRV
+    assert S.u16(mem, D_REC + 0x52) == QE_B14
+    assert S.u16(mem, D_REC + 0x54) == QE_B30
+    assert mem[D_REC + 0x18] == 1
+    assert mem[HBASE + 3 * HSTRIDE + 0x18] == 0
+    assert mem[Q_CNT] == QTICKED
+    for k in range(9):
+        assert mem[NREC + k * NSTRIDE + 0x18] == 0
+    assert mem[NENTRY] == 0
+    assert mem[NQ] == NQTERM
+    assert mem[Q_FLAG] == 1
+    assert mem[Q_18R + 0x18] == 0
+    assert S.u16(mem, Q_GRAND) == Q_SEED
+    print("    /* Q3: clear, drive plant, flag set */")
+    ck("q3 drive", "get32(mem, D_REC + 0x3Au) == 0x1E000u")
+    ck("q3 dswept", "mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0")
+    ck("q3 count", "mem[Q_CNT] == 4")
+    ck("q3 entry", "mem[N_ENTRY] == 0")
+    ck("q3 queue", "mem[N_Q] == 0xFF")
+    ck("q3 status", "mem[N_REC + 0x18] == 0")
+    ck("q3 flag", "mem[Q_FLAG] == 1")
+    ck("q3 seed", "get16(mem, Q_GRAND) == 0x1234u")
+
+
+def v_qc3():
+    # Q3: level 4, pair (0x35, 0x14).
+    mem = fresh()
+    e = qcy_env(*QC_P3, QC_LVL4)
+    base144e4(mem)
+    stage_qc3(mem)
+    c1, c2 = qcy144e4(mem, e, 0x350, 0x140)
+    assert (c1, c2) == QC_P3
+    check_qc3(mem)
+
+
+def stage_qc4(mem):
+    # Q4 staging: level 3 with a plant entry, live sweep
+    # victims, and live records, all of which the equal
+    # pair must leave alone.
+    S.put16(mem, Q_LVL, QC_LVL3)
+    mem[Q_FLAG] = 1
+    stage_place_common(mem)
+    S.put32(mem, P_LVL + QC_LVL3 * 4, Q_MLV)
+    put_place_entry(mem, Q_MLV, QE_B0A, QE_B1A, P_PTR, P_B6)
+    stage_marb(mem, (1, 0))
+    mem[P_SQ] = 0xFF
+    mem[P_KQ] = 0xFF
+    stage_foeplace_common(mem)
+    S.put32(mem, Z_LVL + QC_LVL3 * 4, Q_GTERM)
+    stage_foe(mem, (1, 0, 0, 0))
+    mem[Y_BASE + 0x18] = 1
+    mem[HBASE + 3 * HSTRIDE + 0x18] = 1
+    stage_transplant(mem)
+    S.put32(mem, D_LVL + QC_LVL3 * 4, Q_DLV)
+    put_drive_entry(mem, Q_DLV, QE_B0A, QE_B1A, QE_DRV)
+    stage_drive_ctl(mem)
+    for k in range(9):
+        mem[NREC + k * NSTRIDE + 0x18] = 1
+
+
+def check_qc4(mem):
+    # Q4 checks: the equal pair runs nothing, so every
+    # staged live record, queue, flag, and seed keeps
+    # its staged value.
+    assert mem[V_BASE + 0x18] == 1
+    assert mem[V_BASE + V_STRIDE + 0x18] == 0
+    assert mem[P_SSP] == 0
+    assert mem[J_BASE + 0x18] == 1
+    assert mem[Y_BASE + 0x18] == 1
+    assert mem[HBASE + 3 * HSTRIDE + 0x18] == 1
+    assert mem[D_REC + 0x18] == 0
+    assert mem[NREC + 0x18] == 1
+    assert mem[NREC + 8 * NSTRIDE + 0x18] == 1
+    assert mem[P_KQ] == NQTERM
+    assert mem[Z_KQ] == NQTERM
+    assert mem[NQ] == 0
+    assert S.u32(mem, Q_QPUSH) == Q_QPUSHQ
+    assert mem[Q_QPUSHQ] == NQTERM
+    assert mem[Q_FLAG] == 1
+    assert S.u16(mem, Q_GRAND) == Q_SEED
+    print("    /* Q4: equal pair, total no-op */")
+    ck("q4 marble", "mem[V_BASE + 0x18] == 1")
+    ck("q4 foe", "mem[J_BASE + 0x18] == 1")
+    ck("q4 ghost", "mem[Y_BASE + 0x18] == 1")
+    ck("q4 drive", "mem[H_BASE + 3u * H_STRIDE + 0x18u] == 1")
+    ck("q4 record", "mem[N_REC + 0x18] == 1")
+    ck("q4 queue", "mem[N_Q] == 0")
+    ck("q4 cursor", "get32(mem, Q_QPUSH) == Q_QPUSHQ")
+    ck("q4 flag", "mem[Q_FLAG] == 1")
+    ck("q4 seed", "get16(mem, Q_GRAND) == 0x1234u")
+
+
+def v_qc4():
+    # Q4: level 3, equal pair (0x10, 0x10).
+    mem = fresh()
+    e = qcy_env(*QC_P4, QC_LVL3)
+    base144e4(mem)
+    stage_qc4(mem)
+    c1, c2 = qcy144e4(mem, e, 0x100, 0x100)
+    assert (c1, c2) == QC_P4
+    check_qc4(mem)
+
+
+def v_qcy():
+    v_qc0()
+    v_qc1()
+    v_qc2()
+    v_qc3()
+    v_qc4()
+
+
+# $144E4 transition dispatcher. Fixture addresses match
+# tests/test_setup.c: the per-arm tables reuse that
+# file's fixtures, while the ghost tables, the $18FFA
+# records, the shared queue and spawn table, the $26B66
+# cells, and the level/pointer/flag cells live in the
+# grown Q_ block. No stubs: every arm reuses its own
+# verified mirror, and the level gates transcribe $144E4.
+Q_GTAB = 0x3E00  # ghost level table, 8 empty lists
+Q_GTERM = 0x3E20  # empty entry terminator
+Q_GRAND = 0x3E22  # shared RNG seed word
+Q_18R = 0x3E24  # $18FFA nine stride-$28 records
+Q_18N = 9
+Q_18STRIDE = 0x28
+Q_18T0 = 0x3F8C  # $18FFA grid copy (ROM $24496)
+Q_18T1 = 0x3FAC  # $18FFA step copy (ROM $244B6)
+Q_18T2 = 0x3FCC  # $18FFA step copy (ROM $244D6)
+Q_18M = 0x3FEC  # $18FFA hitbox m14 table, 9 longs
+Q_18H = 0x4010  # $18FFA hitbox record
+Q_18BP = 0x4050  # $18FFA base pointer bytes
+Q_18BOX = 0x4058  # giant box every scan overlaps
+Q_18BT = 0x4064  # $18FFA queue index table, 9 longs
+Q_SPAWN = 0x4088  # shared spawn table, 16 slots
+Q_SEND = 0x4168
+Q_SCRATCH = 0x4168  # shared spawn scratch box
+Q_Q = 0x4176  # shared spawn queue, -1 filled
+Q_QEND = 0x4186
+Q_QPUSH = 0x4186  # $26B66 queue cursor cell
+Q_QPUSHQ = 0x418A  # $26B66 queue bytes, cap at +7
+Q_PTR474 = 0x4192  # $400474 holder cell
+Q_PIB = 0x4196  # height-table pointer target
+Q_LVL = 0x41B6  # $400394 level word
+Q_FLAG = 0x41B8  # $400762 flag byte
+Q_GQ = 0x41B9  # ghost sweep queue: index plus terminator
+Q_GT1 = 0x41BC  # ghost queue order table, one long
+Q_GE = 0x41C0  # ghost queue entry cell: bank plus id
+Q_MLV = 0x41C2  # vector marble entry block, clear of P_LVL
+Q_DLV = 0x41CC  # vector drive entry block, clear of D_LVL
+Q_SEED = 0x1234  # shared RNG seed
+Q_BANK = 0x0E  # spawn and unqueue bank
+Q_ID = 7  # staged record id byte
+QC_LVL3 = 3  # level gating the push arms
+QC_LVL4 = 4  # level gating the seed, clear, and flag arms
+QPUSH_HI = 0x29  # push window top, exclusive
+QPUSH_LO = 0x28  # push window bottom, exclusive
+QPUSH9 = 9  # push byte for a rising class
+QPUSH8 = 8  # push byte for a falling class
+QSEED_LO = 0x1D  # tight pair: seed c1, clear c2
+QSEED_HI = 0x38  # tight pair: seed c1, clear c2
+QSEED_LO2 = 0x1C  # wide pair: seed c2, clear c1
+QSEED_HI2 = 0x39  # wide pair: seed c2, clear c1
+QFLAG_LO = 0x03  # tight pair: flag-set c1, flag-clear c2
+QFLAG_HI = 0x1B  # tight pair: flag-set c1, flag-clear c2
+QFLAG_LO2 = 0x02  # wide pair: flag-set c2, flag-clear c1
+QFLAG_HI2 = 0x1C  # wide pair: flag-set c2, flag-clear c1
+QC_P0 = (0x29, 0x23)  # Q0 class pair
+QC_P1 = (0, 0x29)  # Q1 class pair
+QC_P2 = (0x10, 0x33)  # Q2 class pair
+QC_P3 = (0x35, 0x14)  # Q3 class pair
+QC_P4 = (0x10, 0x10)  # Q4 class pair
+QE_B0A = 0x23  # Q0 and Q4 plant entry low class
+QE_B1A = 0x10  # Q0, Q1, and Q4 plant entry high class
+QE_B29 = 0x29  # Q1 plant entry low class
+QE_B05 = 0x05  # Q1 and Q2 drive entry high class
+QE_B33 = 0x33  # Q2 drive entry low class
+QE_B14 = 0x14  # Q3 drive entry low class
+QE_B30 = 0x30  # Q3 drive entry high class
+QE_DRV = 0x1E000  # vector drive entry pointer
+QE_FIXED = 0x3F6E0000  # seeded record fixed long
+QC_CNT5 = 5  # staged counter with no sweep tick
+QC_W77 = 0x77  # sweep-miss victim word
+QC_W78 = 0x78  # sweep-miss victim word
+QC_W10 = 0x10  # marble sweep-miss victim word
+
+
 def put_foe_entry(mem, e, *spec):
     b0, b1, ptr, b6 = spec
     mem[e] = b0 & 0xFF
@@ -3978,6 +4684,7 @@ def run_vectors():
     v_spcterm()
     v_mtable()
     v_recclr()
+    v_qcy()
     v_ptrmatch()
     v_recctl()
     v_nearscan()
