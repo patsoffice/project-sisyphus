@@ -205,7 +205,8 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_19692 \
 	diff_198bc \
 	diff_1960e \
-	diff_1973c
+	diff_1973c \
+	diff_1953e
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 
