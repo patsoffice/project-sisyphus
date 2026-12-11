@@ -159,6 +159,12 @@ void bios_vpoke(uint8_t *mem, const struct bios_video *v, int8_t col,
 }
 
 
+static void bios_put16(uint8_t *mem, uint32_t off, uint16_t v)
+{
+    mem[off] = (uint8_t)(v >> 8);
+    mem[off + 1u] = (uint8_t)v;
+}
+
 static uint32_t bios_u32(const uint8_t *mem, uint32_t off)
 {
     return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
@@ -298,4 +304,38 @@ int32_t bios_dereg(uint8_t *mem, const struct bios_dereg *d, uint32_t desc)
     bios_erase(mem, &d->er, desc);
     /* $26BA: the answer is always 1. */
     return 1;
+}
+
+
+__attribute__((section(".text.setup")))
+void bios_tpoke(uint8_t *mem, uint32_t base, int32_t index,
+                uint16_t value)
+{
+    uint32_t at = base + (uint32_t)(index * 2);
+
+    mem[at] = (uint8_t)(value >> 8);
+    mem[at + 1u] = (uint8_t)value;
+}
+
+__attribute__((section(".text.setup")))
+void bios_vinit(uint8_t *mem, const struct bios_vinit *t)
+{
+    uint32_t at;
+    unsigned int i;
+
+    /* $31D2 and $31E6: the config byte picks the layout, and a
+     * missing cartridge signature forces the row-major one. */
+    bios_put16(mem, t->mode, mem[t->cfg] != 0 ? 1u : 0u);
+    if (bios_u16(mem, t->sig) != 0x4EF9u)
+        bios_put16(mem, t->mode, 0);
+    for (i = 0; i < 5u; i++)
+        bios_put16(mem, t->cells[i], 0);
+    /* $3216: the four registration slots and their flag bytes. */
+    for (i = 0; i < 4u; i++) {
+        mem[t->flags + i] = 0;
+        bios_put32(mem, t->tab + i * 4u, 0);
+    }
+    /* $323E: words up to but not including the end address. */
+    for (at = t->vid; at < t->vidend; at += 2u)
+        bios_put16(mem, at, 0);
 }

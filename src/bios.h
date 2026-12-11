@@ -207,4 +207,44 @@ struct bios_dereg {
 
 int32_t bios_dereg(uint8_t *mem, const struct bios_dereg *d, uint32_t desc);
 
+/* BIOS $383A: store one word into the text layer by flat index.
+ *
+ * $3842 adds index*2 to the base and stores, with no mode word
+ * and no shift table - this is the raw cell writer, where
+ * bios_vpoke above is the one that turns a column and row into an
+ * address. The value arrives as a long and only its low word is
+ * taken, which is what $383E reads at sp+10. */
+void bios_tpoke(uint8_t *mem, uint32_t base, int32_t index,
+                uint16_t value);
+
+/* BIOS $31D0: bring up the text layer and the BIOS's own cells.
+ *
+ * Sets the mode word from the config byte - non-zero means the
+ * rotated layout - but only if the cartridge signature is in
+ * place: $31E6 compares the word at $10000 against $4EF9, the
+ * "jmp" opcode every cartridge starts with, and clears the mode
+ * when it does not match. Then it blanks five BIOS words, the
+ * four registration slots and their flag bytes (the same table
+ * bios_dereg scans), and the whole text layer.
+ *
+ * Modelled, not staged: every write lands in RAM the cartridge
+ * reads back, or in the text layer a differential can compare.
+ *
+ * On the board the config byte is $10072, the signature $10000,
+ * the mode word $401F42, the five cells $401F00, $401F3A,
+ * $401F02, $401F3C and $401F3E, the slots $401F04 and $401F1C,
+ * and the text layer $A03000 up to but not including $A03F00. */
+struct bios_vinit {
+    uint32_t cfg;
+    uint32_t sig;
+    uint32_t mode;
+    uint32_t cells[5];
+    uint32_t tab;
+    uint32_t flags;
+    uint32_t vid;
+    uint32_t vidend;
+};
+
+void bios_vinit(uint8_t *mem, const struct bios_vinit *t);
+
 #endif /* SISYPHUS_BIOS_H */
