@@ -1007,9 +1007,10 @@ void sis_283c2(uint8_t *mem, const struct sis_peninit *t)
      * offsets from the row's base rather than as columns. */
     for (row = 0; row != PEN_ROWS; ++row) {
         uint32_t at = bios_vaddr(mem, &t->video, 0, (int8_t)row);
+        size_t k;
 
-        for (i = 0; i < sizeof PEN_BLANK; ++i) {
-            uint32_t w = at + (uint32_t)PEN_BLANK[i] * 2u;
+        for (k = 0; k < sizeof PEN_BLANK; ++k) {
+            uint32_t w = at + (uint32_t)PEN_BLANK[k] * 2u;
 
             mem[w] = (uint8_t)(PEN_FILL >> 8);
             mem[w + 1u] = (uint8_t)PEN_FILL;

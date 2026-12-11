@@ -17,7 +17,7 @@ import rand_model as R
 import respawn_model as P
 import script_model as S
 
-MEMSZ = 0x4500
+MEMSZ = 0x5600
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -1580,6 +1580,33 @@ SUSTRIDE = 0xE2
 SUCOUNT = 0x42D0
 SUFLAG = 0x42D4
 
+# $283C2 and the BIOS video addressing it uses.
+PENROWS = 0x1E
+PENBLANK = (0, 1, 2, 0x27, 0x28, 0x29)
+PENFILL = 0x3400
+PENATTR = 0x1C00
+PENONE = 12
+PENTWO = 24
+
+# $283C2 fixture: a video window wide enough for the row-major
+# layout's furthest blank (row 29 word $29, at offset $ED2), the
+# two BIOS cells, and the three position tables. Columns stay
+# under 16 so the rotated layout lands inside the window too.
+PNVID = 0x4500
+PNWORDS = 2048
+PNSENT = 0x1111
+PNMODE = 0x5500
+PNSHTAB = 0x5504
+PNCOUNT = 0x5508
+PNC1 = 0x5510
+PNC2 = 0x5530
+PNR = 0x5560
+PNV = 0x5590
+PNCOLS1 = tuple(3 + i for i in range(PENONE))
+PNCOLS2 = tuple(1 + (i % 15) for i in range(PENTWO))
+PNROWS = tuple(i % PENROWS for i in range(PENTWO))
+PNVALS = tuple(0x40 + i for i in range(PENTWO))
+
 # The BIOS blitter entries the $28F62/$28FA0 pair ends on.
 BLITWORDS = 0x2572
 BLITGLYPH = 0x3520
@@ -1969,6 +1996,107 @@ def v_scoreup():
     su_case("su4", 1, 0x80, 1234, 9999)
     # SU5: a seven digit score fills the width exactly.
     su_case("su5", 1, 0x01, 1234567, 0)
+
+
+def vaddr37e4(mem, v, col, row):
+    """Run BIOS $37E4: a video word address from a position."""
+    mode = S.u16(mem, v["mode"])
+    # $379A: the mode word picks the layout.
+    rterm = (0x29 - row) if mode != 0 else (row << 6)
+    # $37C4: the shift byte sits one past the table base.
+    sh = mem[v["shtab"] + mode * 2]
+    cterm = (col << sh) if sh < SHIFTCAP else 0
+    # $37D2: the word index doubles into a byte offset.
+    return v["base"] + (rterm + cterm) * 2
+
+
+def vpoke3784(mem, v, col, row, value):
+    """Run BIOS $3784: the same address, then one word store."""
+    S.put16(mem, vaddr37e4(mem, v, col, row), value | PENATTR)
+
+
+def peninit283c2(mem, e):
+    """Run $283C2."""
+    v = e["video"]
+    for row in range(PENROWS):
+        at = vaddr37e4(mem, v, 0, row)
+        # $283E2: raw word offsets from the row base, not columns.
+        for k in PENBLANK:
+            S.put16(mem, at + k * 2, PENFILL)
+    # $28412: a word compare picks the run and its column table.
+    if S.u16(mem, e["count"]) == 1:
+        cols, n = e["cols1"], PENONE
+    else:
+        cols, n = e["cols2"], PENTWO
+    for i in range(n):
+        k = i * 2
+        vpoke3784(
+            mem,
+            v,
+            s8v(S.u16(mem, cols + k)),
+            s8v(S.u16(mem, e["rows"] + k)),
+            S.u16(mem, e["vals"] + k),
+        )
+
+
+def pn_case(tag, mode, count):
+    mem = fresh()
+    for i in range(PNWORDS):
+        S.put16(mem, PNVID + i * 2, PNSENT)
+    S.put16(mem, PNMODE, mode)
+    mem[PNSHTAB] = 0
+    mem[PNSHTAB + 2] = 6
+    S.put16(mem, PNCOUNT, count)
+    for k, c in enumerate(PNCOLS1):
+        S.put16(mem, PNC1 + k * 2, c)
+    for k, c in enumerate(PNCOLS2):
+        S.put16(mem, PNC2 + k * 2, c)
+    for k, c in enumerate(PNROWS):
+        S.put16(mem, PNR + k * 2, c)
+    for k, c in enumerate(PNVALS):
+        S.put16(mem, PNV + k * 2, c)
+    e = {
+        "video": {"base": PNVID, "mode": PNMODE, "shtab": PNSHTAB},
+        "count": PNCOUNT,
+        "cols1": PNC1,
+        "cols2": PNC2,
+        "rows": PNR,
+        "vals": PNV,
+    }
+    peninit283c2(mem, e)
+    words = [
+        (i * 2, S.u16(mem, PNVID + i * 2))
+        for i in range(PNWORDS)
+        if S.u16(mem, PNVID + i * 2) != PNSENT
+    ]
+    print(
+        f"    /* {tag.upper()}: $283C2 mode {mode}, count {count}:"
+        f" {len(words)} words */"
+    )
+    print("    {")
+    print("        static const struct pn_word want[] = {")
+    for k in range(0, len(words), 3):
+        row = ", ".join(f"{{0x{o:04X}u, 0x{w:04X}u}}" for o, w in words[k : k + 3])
+        print(f"            {row},")
+    print("        };")
+    print()
+    print(f"        base_pn({mode}, {count});")
+    print("        run_283c2();")
+    ck8(f"{tag} words", "pn_verify(want, sizeof want / sizeof want[0])")
+    ck8(f"{tag} count", f"pn_written() == {len(words)}u")
+    print("    }")
+    print()
+
+
+def v_peninit():
+    # PN0-PN1: the row-major layout, each run length.
+    pn_case("pn0", 0, 1)
+    pn_case("pn1", 0, 2)
+    # PN2: a count of 0 is not 1, so it takes the longer run.
+    pn_case("pn2", 0, 0)
+    # PN3: the rotated layout moves every word, and its blanks
+    # overlap because the offsets are raw words, not columns.
+    pn_case("pn3", 1, 1)
 
 
 def v_textblit():
@@ -5128,6 +5256,7 @@ def run_vectors():
     v_stager()
     v_slotword()
     v_scoreup()
+    v_peninit()
     v_mtable()
     v_recclr()
     v_qcy()
