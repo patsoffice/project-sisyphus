@@ -2979,15 +2979,29 @@ void sis_seqstep(uint8_t *slot, const uint8_t *mem)
 void sis_tilt(uint8_t *slot, const uint8_t *mem, uint32_t disp,
               uint32_t t0)
 {
-    int f66c = (int)mem[disp + 0x02u];
-    int f66e = (int)mem[disp + 0x04u];
-    int f670 = (int)mem[disp + 0x06u];
-    int f672 = (int)mem[disp + 0x08u];
+    /* Every byte below reaches a signed compare or a sign-
+     * extending index, so none of them is read unsigned.
+     * $170EE tests a flag with cmpi.b #3 and a bge, $170F8 an
+     * index with cmpi.b #4 and a bge, and the table index at
+     * $170A6 is an ext.w of the same byte. The flag's non-zero
+     * test is a plain tst.b, which is sign-independent, so it
+     * stays on the raw byte. */
+    int f66c = (int)(int8_t)mem[disp + 0x02u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    int f66e = (int)(int8_t)mem[disp + 0x04u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    int f670 = (int)(int8_t)mem[disp + 0x06u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    int f672 = (int)(int8_t)mem[disp + 0x08u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    int z66c = mem[disp + 0x02u] != 0;
+    int z66e = mem[disp + 0x04u] != 0;
+    int z670 = mem[disp + 0x06u] != 0;
+    int z672 = mem[disp + 0x08u] != 0;
     int b6a = (int)mem[disp];
-    int f9f = (int)mem[disp + 0x35u];
-    int fa1 = (int)mem[disp + 0x37u];
-    int c3 = 7 - fa1;
-    int c4 = 7 - f9f;
+    int f9f = (int)(int8_t)mem[disp + 0x35u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    int fa1 = (int)(int8_t)mem[disp + 0x37u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    /* $17092 and $1709A subtract with sub.b, so the complement
+     * wraps in a byte before the ext.w: a sub-tile of $88 gives
+     * +$7F here, not -129. */
+    int c3 = (int)(int8_t)(uint8_t)(7 - fa1);
+    int c4 = (int)(int8_t)(uint8_t)(7 - f9f);
     int16_t h74 = (int16_t)setup_u16(mem, disp + 0x0Au);
     int16_t h76 = (int16_t)setup_u16(mem, disp + 0x0Cu);
     int16_t h78 = (int16_t)setup_u16(mem, disp + 0x0Eu);
@@ -3001,13 +3015,13 @@ void sis_tilt(uint8_t *slot, const uint8_t *mem, uint32_t disp,
     int32_t vx = (int32_t)setup_u32(slot, 0);
     int32_t vy = (int32_t)setup_u32(slot, 4);
 
-    if (f66c != 0 && f66c < 3 && f9f < 4 && 0 < h74)
+    if (z66c && f66c < 3 && f9f < 4 && 0 < h74)
         vx += s1;
-    if (f66e != 0 && f66e < 3 && c3 < 4 && 0 < h76)
+    if (z66e && f66e < 3 && c3 < 4 && 0 < h76)
         vy += s5;
-    if (f670 != 0 && f670 < 3 && c4 < 4 && 0 < h78)
+    if (z670 && f670 < 3 && c4 < 4 && 0 < h78)
         vx += s6;
-    if (f672 != 0 && f672 < 3 && fa1 < 4 && 0 < h7a)
+    if (z672 && f672 < 3 && fa1 < 4 && 0 < h7a)
         vy += s2;
     if ((b6a & 1) != 0 && f9f < 4 && c3 < 4 && 0 < h74) {
         vx += s1;

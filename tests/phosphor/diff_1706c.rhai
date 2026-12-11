@@ -1,0 +1,299 @@
+// diff_1706c.rhai - ROM-vs-C differential for the $1706C slope
+// tilt, ported as sis_tilt. Stages the display block and a
+// slot's velocity pair, calls the entry, then asserts both
+// velocity longs. Throws on mismatch.
+//
+// Usage:
+//   phosphor-script run tests/phosphor/diff_1706c.rhai \
+//     --machine marblemadness <roms>
+//
+// One argument, the slot pointer at A6+8 behind the link.w.
+//
+// Addresses the port carries as parameters but the ROM
+// hardcodes: the order table t0 is $23D40 ($17078) and the
+// display block disp is $40066A ($1707E), with the two sub-tile
+// bytes read as absolutes from $40069F and $4006A1 - which are
+// disp+$35 and disp+$37, so the port's offsets agree.
+//
+// What the entry does. Four slope magnitudes come out of the
+// $23D40 word table, indexed by the two sub-tiles and by their
+// complements against 7:
+//
+//   s1 = t0[f9f]          s2 = t0[fa1]
+//   s5 = -t0[7 - fa1]     s6 = -t0[7 - f9f]
+//
+// Then eight conditions, each gated on a flag, on the relevant
+// index being under 4, and on the matching height word at
+// +$0A..+$10 being strictly positive, add those magnitudes into
+// the velocity longs at +0 and +4. The first four are the single
+// edge flags at +$02..+$08, each wanting a flag of 1 or 2 (non-
+// zero and under 3); the last four are bits 0 to 3 of the mask
+// byte at disp+0, and each of those adds to BOTH axes.
+//
+// The pairings are not symmetric and are easy to get wrong, so
+// they are spelled out at each site rather than looped: the
+// +$02 flag adds s1 to x, +$04 adds s5 to y, +$06 adds s6 to x,
+// +$08 adds s2 to y, and mask bit 0 adds s1 to x with s5 to y,
+// bit 1 s5 to y with s6 to x, bit 2 s6 to x with s2 to y, and
+// bit 3 s2 to y with s1 to x.
+//
+// The table is read live, so nothing about $23D40's contents is
+// baked in. The indices are NOT masked by the entry, so a
+// sub-tile over 7 reads past the eight-entry table into whatever
+// ROM follows; T4 stages that deliberately and the model follows
+// it by reading the same live address.
+
+import "mach" as h;
+
+const DISP = 0x40066A;
+const T0 = 0x23D40;
+const SLOT = 0x400900;
+
+fn s8(v) {
+    let b = v & 0xFF;
+    if b > 0x7F { return b - 0x100; }
+    b
+}
+
+fn s16(v) {
+    let w = v & 0xFFFF;
+    if w > 0x7FFF { return w - 0x10000; }
+    w
+}
+
+fn s32(v) {
+    let w = v & 0xFFFFFFFF;
+    if w > 0x7FFFFFFF { return w - 0x100000000; }
+    w
+}
+
+// d is [mask, f66c, f66e, f670, f672, h74, h76, h78, h7a,
+//       f9f, fa1].
+fn stage(m, d, vx, vy) {
+    h::budget(m, 5);
+    for i in 0..0x40 {
+        h::poke8(m, 0x40066A + i, 0);
+    }
+    h::poke8(m, 0x40066A, d[0]);
+    h::poke8(m, 0x40066A + 0x02, d[1]);
+    h::poke8(m, 0x40066A + 0x04, d[2]);
+    h::poke8(m, 0x40066A + 0x06, d[3]);
+    h::poke8(m, 0x40066A + 0x08, d[4]);
+    h::poke16(m, 0x40066A + 0x0A, d[5]);
+    h::poke16(m, 0x40066A + 0x0C, d[6]);
+    h::poke16(m, 0x40066A + 0x0E, d[7]);
+    h::poke16(m, 0x40066A + 0x10, d[8]);
+    h::poke8(m, 0x40066A + 0x35, d[9]);
+    h::poke8(m, 0x40066A + 0x37, d[10]);
+    for i in 0..0xC8 {
+        h::poke8(m, 0x400900 + i, 0);
+    }
+    h::poke32(m, 0x400900, vx);
+    h::poke32(m, 0x400900 + 4, vy);
+    h::arm_trap(m);
+}
+
+fn model(m, d, vx, vy) {
+    // EVERY byte here reaches a signed compare. The flag gate is
+    // tst.b for non-zero and then cmpi.b #3 with a bge, so the
+    // flag is tested SIGNED - a flag of $80 is non-zero and
+    // negative, so it passes. The index gates are cmpi.b #4 with
+    // a bge, also signed, and the table indices are ext.w of the
+    // same bytes. Nothing here is an unsigned 0-to-255 value.
+    let b6a = d[0] & 0xFF;
+    let f66c = s8(d[1]);
+    let f66e = s8(d[2]);
+    let f670 = s8(d[3]);
+    let f672 = s8(d[4]);
+    let z66c = (d[1] & 0xFF) != 0;
+    let z66e = (d[2] & 0xFF) != 0;
+    let z670 = (d[3] & 0xFF) != 0;
+    let z672 = (d[4] & 0xFF) != 0;
+    let h74 = s16(d[5]);
+    let h76 = s16(d[6]);
+    let h78 = s16(d[7]);
+    let h7a = s16(d[8]);
+    let f9f = s8(d[9]);
+    let fa1 = s8(d[10]);
+    // $17092 and $1709A compute the complements with sub.b, so
+    // they wrap in a BYTE and are then sign-extended. For
+    // sub-tiles of 0 to 7 that is just 7 minus the tile, but a
+    // sub-tile over $87 wraps back to a positive index.
+    let c3 = s8(7 - fa1);
+    let c4 = s8(7 - f9f);
+
+    // Read the order table live at exactly the addresses the
+    // entry reads, complements included, so an index past the
+    // eight entries follows the board rather than a guess.
+    let s1 = s16(h::rd16(m, 0x23D40 + f9f * 2));
+    let s2 = s16(h::rd16(m, 0x23D40 + fa1 * 2));
+    // A negative complement indexes BACKWARD from the table,
+    // because the 68k sign-extends the word index: c4 of -1
+    // reads $23D3E. The entry does not range-check, and neither
+    // does the model.
+    let s5 = -s16(h::rd16(m, 0x23D40 + c3 * 2));
+    let s6 = -s16(h::rd16(m, 0x23D40 + c4 * 2));
+
+    let x = s32(vx);
+    let y = s32(vy);
+    if z66c && f66c < 3 && f9f < 4 && h74 > 0 { x += s1; }
+    if z66e && f66e < 3 && c3 < 4 && h76 > 0 { y += s5; }
+    if z670 && f670 < 3 && c4 < 4 && h78 > 0 { x += s6; }
+    if z672 && f672 < 3 && fa1 < 4 && h7a > 0 { y += s2; }
+    if (b6a & 1) != 0 && f9f < 4 && c3 < 4 && h74 > 0 {
+        x += s1; y += s5;
+    }
+    if (b6a & 2) != 0 && c3 < 4 && c4 < 4 && h76 > 0 {
+        y += s5; x += s6;
+    }
+    if (b6a & 4) != 0 && c4 < 4 && fa1 < 4 && h78 > 0 {
+        x += s6; y += s2;
+    }
+    if (b6a & 8) != 0 && fa1 < 4 && f9f < 4 && h7a > 0 {
+        y += s2; x += s1;
+    }
+    [x & 0xFFFFFFFF, y & 0xFFFFFFFF]
+}
+
+fn check(m, label, d, vx, vy) {
+    let want = model(m, d, vx, vy);
+    stage(m, d, vx, vy);
+    h::plant(m, 0x401280, 0x1706C, label, 6, [0x400900]);
+    let gx = h::rd32(m, 0x400900);
+    let gy = h::rd32(m, 0x400900 + 4);
+    if gx != want[0] {
+        throw label + ": +0 want " + want[0] + " got " + gx +
+            " (disp " + d + ")";
+    }
+    if gy != want[1] {
+        throw label + ": +4 want " + want[1] + " got " + gy +
+            " (disp " + d + ")";
+    }
+    [gx, gy]
+}
+
+h::arm_trap(m);
+
+// T0: everything clear, so nothing is added and the velocities
+// come back as staged.
+let r = check(m, "1706c-inert", [0,0,0,0,0, 0,0,0,0, 0,0],
+              0x1234, 0x5678);
+if r[0] != 0x1234 || r[1] != 0x5678 {
+    throw "an all-clear block still moved the velocity";
+}
+
+// T1: each of the four edge flags on its own, so the four
+// magnitude-to-axis pairings are separated. A positive height is
+// required, and the index must be under 4.
+// The index gate differs per flag and the four gates CONFLICT:
+// flag 0 wants f9f under 4 while flag 2 wants 7-f9f under 4, so
+// no single pair of sub-tiles opens all four. Each probe carries
+// the sub-tiles its own gate needs.
+//   [f9f, fa1] for flags +$02, +$04, +$06, +$08
+let subs = [[1, 1], [1, 5], [5, 1], [1, 1]];
+let moved = 0;
+let vectors = 1;
+for i in 0..4 {
+    let d = [0,0,0,0,0, 0,0,0,0, subs[i][0], subs[i][1]];
+    d[1 + i] = 1;
+    d[5 + i] = 0x40;
+    let s = check(m, "1706c-edge" + i, d, 0, 0);
+    if s[0] == 0 && s[1] == 0 {
+        throw "edge flag " + i + " added nothing";
+    }
+    // Each edge flag touches exactly one axis.
+    if s[0] != 0 && s[1] != 0 {
+        throw "edge flag " + i + " moved both axes";
+    }
+    moved += 1;
+    vectors += 1;
+}
+
+// T2: each mask bit on its own, which must move BOTH axes.
+// Each mask bit needs BOTH of its indices under 4, which again
+// means different sub-tiles per bit.
+let msubs = [[1, 5], [5, 5], [5, 1], [1, 1]];
+for i in 0..4 {
+    let d = [1 << i, 0,0,0,0, 0,0,0,0, msubs[i][0], msubs[i][1]];
+    d[5 + i] = 0x40;
+    let s = check(m, "1706c-mask" + i, d, 0, 0);
+    if s[0] == 0 || s[1] == 0 {
+        throw "mask bit " + i + " did not move both axes: " + s;
+    }
+    vectors += 1;
+}
+
+// T3: the three gates on each condition, one at a time, using
+// the +$02 flag as the witness.
+check(m, "1706c-flag0", [0,0,0,0,0, 0x40,0,0,0, 1,1], 0, 0);
+check(m, "1706c-flag3", [0,3,0,0,0, 0x40,0,0,0, 1,1], 0, 0);
+check(m, "1706c-flag2", [0,2,0,0,0, 0x40,0,0,0, 1,1], 0, 0);
+check(m, "1706c-idx4", [0,1,0,0,0, 0x40,0,0,0, 4,1], 0, 0);
+check(m, "1706c-idx3", [0,1,0,0,0, 0x40,0,0,0, 3,1], 0, 0);
+check(m, "1706c-h0", [0,1,0,0,0, 0,0,0,0, 1,1], 0, 0);
+check(m, "1706c-hneg", [0,1,0,0,0, 0xFFFF,0,0,0, 1,1], 0, 0);
+vectors += 7;
+
+// T4: sub-tiles over 7, which index past the eight-entry table.
+// The model reads the same live address, so this pins that the
+// entry does not mask.
+// $88 and up is where the byte wrap turns the complement
+// positive again: 7 - $88 is -129, which sub.b leaves as $7F,
+// so the index becomes +127 and the "under 4" gate SHUTS where
+// a 32-bit subtraction would have left it open.
+for probe in [[8, 0], [0, 8], [0x0F, 0x0F], [0x7F, 0x7F],
+              [0x88, 0], [0, 0x88], [0xFF, 0xFF], [0x80, 0x80]] {
+    let d = [0x0F, 1,1,1,1, 0x40,0x40,0x40,0x40, probe[0], probe[1]];
+    check(m, "1706c-wide" + probe[0] + "x" + probe[1], d, 0, 0);
+    vectors += 1;
+}
+
+// T5: negative velocities and a magnitude that carries into the
+// high word.
+check(m, "1706c-neg", [0x0F, 1,1,1,1, 0x40,0x40,0x40,0x40, 0,0],
+      0xFFFF0000, 0x80000000);
+check(m, "1706c-carry", [0x0F, 1,1,1,1, 0x40,0x40,0x40,0x40, 0,0],
+      0x7FFFFFFF, 0x7FFFFFFF);
+vectors += 2;
+
+// T6: an LCG sweep over the whole block, so every combination of
+// flags, heights and sub-tiles gets exercised rather than only
+// the ones chosen above.
+let seed = 0x1706C;
+let xs = [];
+for v in 0..180 {
+    let d = [];
+    for i in 0..11 {
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+        if i == 0 {
+            d.push((seed >> 13) & 0xFF);
+        } else if i <= 4 {
+            // Flags drawn from both sides of the signed line, so
+            // the sweep keeps hitting the $80-and-up cases the
+            // gate treats as negative and therefore under 3.
+            let pool = [0, 1, 2, 3, 4, 0x7F, 0x80, 0x81, 0x82, 0xFF];
+            d.push(pool[(seed >> 13) % 10]);
+        } else if i <= 8 {
+            d.push((seed >> 11) & 0xFFFF);
+        } else {
+            // Sub-tiles over the whole byte range, not just the
+            // 0-to-7 the game produces, so the signed index and
+            // the sub.b complement wrap are both swept.
+            d.push((seed >> 13) & 0xFF);
+        }
+    }
+    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+    let vx = (seed >> 7) & 0xFFFFFF;
+    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+    let vy = (seed >> 7) & 0xFFFFFF;
+    let s = check(m, "1706c-lcg" + v, d, vx, vy);
+    if s[0] != vx && !xs.contains(v) { xs.push(v); }
+    vectors += 1;
+}
+if xs.len() < 30 {
+    throw "only " + xs.len() +
+        " of the sweep vectors moved the x velocity, too few";
+}
+
+print("1706c ok: " + vectors + " vectors, " + xs.len() +
+      " of the sweep moved x");

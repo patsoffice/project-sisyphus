@@ -206,6 +206,12 @@ static void tlt_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
         put16(mem, disp + 0x0A + i * 2, 5);
     for (i = 0; i < 16; i++)
         mem[0x300 + i] = t0bytes[i];
+    /* The sub.b complement can land on a NEGATIVE table index,
+     * which the 68k reaches by sign-extending the word index.
+     * Index -121 is the one a sub-tile of $80 selects; give it a
+     * value so the gate's outcome shows up in the velocity
+     * instead of adding a zero. */
+    put16(mem, 0x300 - 242, 0x1234);
     memset(slot, 0, 0x20);
     put32(slot, 0, (uint32_t)vx);
     put32(slot, 4, (uint32_t)vy);
@@ -1868,7 +1874,7 @@ int main(void)
             uint16_t h0a;
             uint32_t ex;
             uint32_t ey;
-        } rows[10] = {
+        } rows[15] = {
             { "tlt t1", 0x02, 1, 2, 0, 5, 0x2BE8u, 0x7D0u },
             { "tlt t2", 0x04, 1, 0, 5, 5, 0x3E8u, 0xFFFFDFD0u },
             { "tlt t3", 0x06, 1, 5, 0, 5, 0xFFFFDBE8u, 0x7D0u },
@@ -1879,10 +1885,29 @@ int main(void)
             { "tlt t8", 0x00, 8, 2, 3, 5, 0x2BE8u, 0x2BD0u },
             { "tlt t0", 0x00, 0, 0, 0, 5, 0x3E8u, 0x7D0u },
             { "tlt tflat", 0x02, 1, 2, 0, 0, 0x3E8u, 0x7D0u },
+            /* $170EE compares the flag with cmpi.b and a bge, so
+             * the test is signed: $80 and $FF are non-zero and
+             * negative, hence under 3, and both act. $03 does
+             * not. */
+            { "tlt sflag80", 0x02, 0x80, 2, 0, 5, 0x2BE8u, 0x7D0u },
+            { "tlt sflagff", 0x02, 0xFF, 2, 0, 5, 0x2BE8u, 0x7D0u },
+            { "tlt flag3", 0x02, 3, 2, 0, 5, 0x3E8u, 0x7D0u },
+            /* $1709A subtracts with sub.b, so the complement
+             * wraps in a byte. The window where that changes the
+             * answer is a sub-tile of $80 to $87: at $80 the
+             * byte gives 7 - -128 = $87, or -121, which OPENS
+             * the under-4 gate, where a 32-bit subtract would
+             * have left +135 and shut it. Outside that window
+             * the two spellings agree, which is why a sub-tile
+             * of $88 does not discriminate. The magnitude comes
+             * from the sentinel tlt_base plants at the negative
+             * index. */
+            { "tlt wrapc4", 0x06, 1, 0x80, 0, 5, 0xFFFFF1B4u, 0x7D0u },
+            { "tlt wrapc3", 0x04, 1, 0, 0x80, 5, 0x3E8u, 0xFFFFF59Cu },
         };
         unsigned int i;
 
-        for (i = 0; i < 10; i++) {
+        for (i = 0; i < 15; i++) {
             memset(mem, 0, sizeof mem);
             tlt_base(mem, 0x100, slot, 1000, 2000);
             mem[0x100 + rows[i].foff] = rows[i].fval;
