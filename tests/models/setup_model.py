@@ -17,7 +17,7 @@ import rand_model as R
 import respawn_model as P
 import script_model as S
 
-MEMSZ = 0x6A00
+MEMSZ = 0x7000
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -5475,6 +5475,177 @@ def v_bios401f():
     ac_case("ba4", (0x10, 0xFFFFFFF0), (0x03, 0x00), (7, 8, 9))
 
 
+# $2ABC/$2678 fixture map. The two BIOS tables are staged with the
+# ROM's own values: the advance words at $72A0 are $0001 row-major
+# and $0040 rotated, and the shift bytes at $72A5 are $00 and $06.
+BE_MODE = 0x6880
+BE_SHTAB = 0x6884
+BE_ADV = 0x6888
+BE_LIMIT = 0x6890
+BE_D0 = 0x6894
+BE_D1 = 0x68A4
+BE_STR0 = 0x68B4
+BE_STR1 = 0x68C4
+BE_TAB = 0x68D0
+BE_FLAGS = 0x68E0
+BE_VID = 0x6900
+BE_SENT = 0x3333
+SHIFT_WIDE = 32
+
+
+def vaddr_bios(mem, col, row):
+    """The $37E4 address computation $2ABC repeats."""
+    mode = S.u16(mem, BE_MODE)
+    rterm = 0x29 - row if mode != 0 else row << 6
+    sh = mem[BE_SHTAB + mode * 2]
+    cterm = (col << sh) if sh < SHIFT_WIDE else 0
+    return BE_VID + (rterm + cterm) * 2
+
+
+def erase2abc(mem, desc):
+    """Run $2ABC."""
+    while True:
+        s = S.u32(mem, desc + 2)
+        at = vaddr_bios(mem, s8v(mem[desc]), s8v(mem[desc + 1]))
+        mode = S.u16(mem, BE_MODE)
+        step = S.u16(mem, BE_ADV + mode * 2) * 2
+        # $2B0E tests and post-increments before $2B12 clears, so
+        # one word goes per non-NUL character.
+        while mem[s] != 0:
+            s += 1
+            S.put16(mem, at, 0)
+            at += step
+        # $2B40/$2B42 compares 1 against the sum and continues only
+        # while the sum exceeds it.
+        more = s8v(mem[desc + 6]) + s16v(S.u16(mem, BE_LIMIT))
+        if more <= 1:
+            return
+        desc = S.u32(mem, desc + 8)
+
+
+def dereg2678(mem, desc):
+    """Run $2678."""
+    # $26AA runs all four slots: no early exit.
+    for i in range(4):
+        if S.u32(mem, BE_TAB + i * 4) == desc:
+            mem[BE_FLAGS + i] = 0
+            S.put32(mem, BE_TAB + i * 4, 0)
+    erase2abc(mem, desc)
+    return 1
+
+
+def stage_erase(mem, layout, nchar, chain):
+    mode, col, row = layout
+    tail, limit = chain
+    # 0x200 words reaches 0x6CFF, past the furthest cell any
+    # case below touches (0x6C4E, rotated with five chars).
+    for k in range(0x200):
+        S.put16(mem, BE_VID + k * 2, BE_SENT)
+    S.put16(mem, BE_MODE, mode)
+    S.put16(mem, BE_SHTAB, 0x0000)
+    S.put16(mem, BE_SHTAB + 2, 0x0600)
+    S.put16(mem, BE_ADV, 0x0001)
+    S.put16(mem, BE_ADV + 2, 0x0040)
+    S.put16(mem, BE_LIMIT, limit)
+    for k in range(0x20):
+        mem[BE_D0 + k] = 0
+        mem[BE_STR0 + k] = 0
+    mem[BE_D0] = col
+    mem[BE_D0 + 1] = row
+    S.put32(mem, BE_D0 + 2, BE_STR0)
+    mem[BE_D0 + 6] = tail
+    S.put32(mem, BE_D0 + 8, BE_D1)
+    for k in range(nchar):
+        mem[BE_STR0 + k] = 0x41 + k
+    # The limit word is global, so the second link gets a tail of
+    # 1 - limit: the sum is then exactly 1 and the walk stops here
+    # however the first link was staged.
+    mem[BE_D1] = col
+    mem[BE_D1 + 1] = row + 3
+    S.put32(mem, BE_D1 + 2, BE_STR1)
+    mem[BE_D1 + 6] = (1 - limit) & 0xFF
+    S.put32(mem, BE_D1 + 8, BE_D1)
+    mem[BE_STR1] = 0x5A
+
+
+def be_case(tag, layout, nchar, chain):
+    mode, col, row = layout
+    mem = fresh()
+    stage_erase(mem, layout, nchar, chain)
+    at = vaddr_bios(mem, col, row)
+    step = S.u16(mem, BE_ADV + mode * 2) * 2
+    erase2abc(mem, BE_D0)
+    walked = S.u16(mem, vaddr_bios(mem, col, row + 3)) == 0
+    print(
+        f"    /* {tag.upper()}: $2ABC mode {mode} at {col},{row},"
+        f" {nchar} chars, tail {chain[0]:#04x} limit {chain[1]} */"
+    )
+    print("    {")
+    print("        const uint8_t *mem = mem_image;")
+    print()
+    print(f"        base_be({mode}, {col}, {row});")
+    print(f"        stage_be({nchar}, {chain[0]:#04x}u, {chain[1]}u);")
+    print("        run_2abc();")
+    for k in range(nchar):
+        ck8(f"{tag} w{k}", f"get16(mem, {at + k * step:#x}u) == 0")
+    ck8(f"{tag} past", f"get16(mem, {at + nchar * step:#x}u) == BE_SENT")
+    ck8(
+        f"{tag} chain",
+        f"({'1' if walked else '0'}) == "
+        f"(get16(mem, {vaddr_bios(mem, col, row + 3):#x}u) == 0)",
+    )
+    print("    }")
+
+
+def dg_case(tag, slots):
+    mem = fresh()
+    stage_erase(mem, (0, 4, 2), 3, (0, 0))
+    for i in range(4):
+        S.put32(mem, BE_TAB + i * 4, BE_D0 + 0x200 + i)
+        mem[BE_FLAGS + i] = 0x77
+    for i in slots:
+        S.put32(mem, BE_TAB + i * 4, BE_D0)
+    want = dereg2678(mem, BE_D0)
+    print(f"    /* {tag.upper()}: $2678 with the descriptor in slots {slots} */")
+    print("    {")
+    print("        const uint8_t *mem = mem_image;")
+    print()
+    print("        base_be(0, 4, 2);")
+    print("        stage_be(3, 0x00u, 0u);")
+    print(
+        f"        stage_tab({', '.join(str(1 if i in slots else 0) for i in range(4))});"
+    )
+    print("        run_2678();")
+    ck8(f"{tag} ret", f"bs_ret == {want}")
+    for i in range(4):
+        ck8(
+            f"{tag} slot{i}",
+            f"get32(mem, BE_TAB + {i * 4}u) == {S.u32(mem, BE_TAB + i * 4):#x}u",
+        )
+        ck8(f"{tag} flag{i}", f"mem[BE_FLAGS + {i}u] == {mem[BE_FLAGS + i]:#04x}u")
+    print("    }")
+
+
+def v_bios2abc():
+    # BE0-BE7: both layouts and several string lengths. The tail
+    # and limit are 0, so the walk stops at the first link.
+    for n in [1, 2, 3, 5]:
+        be_case(f"be{n}", (0, 4, 2), n, (0, 0))
+        be_case(f"bf{n}", (1, 1, 2), n, (0, 0))
+    # BG0-BG7: the chain condition. The sum must EXCEED 1, so 1
+    # stops it, and a negative tail byte cancels a positive limit.
+    for i, ch in enumerate(
+        [(0, 0), (1, 0), (2, 0), (0, 1), (0, 2), (0xFF, 3), (0xFF, 2), (0xFE, 3)]
+    ):
+        be_case(f"bg{i}", (0, 4, 2), 2, ch)
+    # BH0-BH3: the slot scan, including a descriptor in two slots
+    # and in none.
+    dg_case("bh0", [2])
+    dg_case("bh1", [1, 3])
+    dg_case("bh2", [0, 1, 2, 3])
+    dg_case("bh3", [])
+
+
 def run_vectors():
     v_clear()
     v_full()
@@ -5517,6 +5688,7 @@ def run_vectors():
     v_transplant()
     v_armreset()
     v_bios401f()
+    v_bios2abc()
 
 
 if __name__ == "__main__":

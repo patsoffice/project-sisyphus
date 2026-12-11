@@ -166,4 +166,45 @@ uint32_t bios_vaddr(const uint8_t *mem, const struct bios_video *v,
 void bios_vpoke(uint8_t *mem, const struct bios_video *v, int8_t col,
                 int8_t row, uint16_t value, uint16_t attr);
 
+/* BIOS $2ABC: erase every glyph string in a descriptor chain.
+ *
+ * For each link, clears one video word per non-NUL byte of the
+ * string the +2 long points at, starting at the address
+ * bios_vaddr gives for the +0 column and +1 row and stepping by
+ * the per-mode advance from `adv`. Follows the +8 link while the
+ * SIGNED byte at +6 plus the word at `limit` exceeds 1.
+ *
+ * Modelled rather than staged, like $37E4 and $3784 and for the
+ * same reason: its whole body is that address computation and a
+ * clr.w, with no BIOS logic behind it - it reproduces the address
+ * $37E4 already models and writes zeros, so a differential can
+ * compare the words. The glyph blitters $2572 and $3520 stay
+ * staged, because they render out of BIOS font tables.
+ *
+ * On the board `adv` is $72A0 and `limit` is $401F00. */
+struct bios_erase {
+    struct bios_video v;
+    uint32_t adv;
+    uint32_t limit;
+};
+
+void bios_erase(uint8_t *mem, const struct bios_erase *e, uint32_t desc);
+
+/* BIOS $2678: deregister a descriptor, then erase it.
+ *
+ * Scans all four longs at `tab` for one equal to `desc`, clearing
+ * both that slot and the parallel byte at `flags` on every hit -
+ * $26AA runs the loop to the end, so there is no early exit and a
+ * descriptor sitting in two slots is cleared from both. Then runs
+ * bios_erase on it and answers 1, always.
+ *
+ * On the board `tab` is $401F04 and `flags` is $401F1C. */
+struct bios_dereg {
+    uint32_t tab;
+    uint32_t flags;
+    struct bios_erase er;
+};
+
+int32_t bios_dereg(uint8_t *mem, const struct bios_dereg *d, uint32_t desc);
+
 #endif /* SISYPHUS_BIOS_H */

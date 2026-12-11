@@ -248,3 +248,54 @@ uint32_t bios_account(uint8_t *mem, const struct bios_state *s,
     /* $4416: the answer is the address of the first counter. */
     return s->stamp + 4u;
 }
+
+
+__attribute__((section(".text.setup")))
+void bios_erase(uint8_t *mem, const struct bios_erase *e, uint32_t desc)
+{
+    for (;;) {
+        /* $2AD0: the string pointer, before the address is built. */
+        uint32_t str = bios_u32(mem, desc + 2u);
+        uint32_t at = bios_vaddr(mem, &e->v, (int8_t)mem[desc], // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+                                 (int8_t)mem[desc + 1u]); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+        uint16_t mode = bios_u16(mem, e->v.mode);
+        /* $2B20: a word from the table, then doubled into bytes.
+         * The ROM re-reads it every pass; nothing in the loop
+         * writes the mode, so hoisting it is the same thing. */
+        uint32_t step =
+            (uint32_t)bios_u16(mem, e->adv + (uint32_t)mode * 2u) * 2u;
+        int32_t more;
+
+        /* $2B0E tests the byte and post-increments before $2B12
+         * clears, so one word goes per non-NUL character. */
+        while (mem[str] != 0) {
+            ++str;
+            mem[at] = 0;
+            mem[at + 1u] = 0;
+            at += step;
+        }
+        /* $2B40 is a cmp.l of 1 against the sum with $2B42 a bge,
+         * so the chain continues only while the sum exceeds 1. */
+        more = (int32_t)(int8_t)mem[desc + 6u] + // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+            (int32_t)(int16_t)bios_u16(mem, e->limit);
+        if (more <= 1)
+            return;
+        desc = bios_u32(mem, desc + 8u);
+    }
+}
+
+__attribute__((section(".text.setup")))
+int32_t bios_dereg(uint8_t *mem, const struct bios_dereg *d, uint32_t desc)
+{
+    unsigned int i;
+
+    for (i = 0; i < 4u; i++) {
+        if (bios_u32(mem, d->tab + i * 4u) == desc) {
+            mem[d->flags + i] = 0;
+            bios_put32(mem, d->tab + i * 4u, 0);
+        }
+    }
+    bios_erase(mem, &d->er, desc);
+    /* $26BA: the answer is always 1. */
+    return 1;
+}

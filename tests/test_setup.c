@@ -95,7 +95,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x6A00];
+static uint8_t mem_image[0x7000];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -1499,6 +1499,103 @@ static void run_4008(int32_t n)
 static void run_43d6(uint8_t f)
 {
     bs_addr = bios_account(mem_image, &bs_tabs, f);
+}
+
+/* $2ABC/$2678 fixture: the two BIOS tables staged with the ROM's
+ * own values ($72A0's advance words and $72A5's shift bytes), a
+ * two-link descriptor chain, the four-slot registration table,
+ * and a window standing in for video RAM. Mirrors the BE_ names
+ * in setup_model.py one to one. */
+#define BE_MODE 0x6880u
+#define BE_SHTAB 0x6884u
+#define BE_ADV 0x6888u
+#define BE_LIMIT 0x6890u
+#define BE_D0 0x6894u
+#define BE_D1 0x68A4u
+#define BE_STR0 0x68B4u
+#define BE_STR1 0x68C4u
+#define BE_TAB 0x68D0u
+#define BE_FLAGS 0x68E0u
+#define BE_VID 0x6900u
+#define BE_SENT 0x3333u
+
+static struct bios_erase be_tabs;
+static struct bios_dereg bd_tabs;
+static uint8_t be_col;
+static uint8_t be_row;
+
+static void base_be(unsigned int mode, int col, int row)
+{
+    unsigned int k;
+
+    for (k = 0; k < 0x200u; k++)
+        put16(mem_image, BE_VID + k * 2u, BE_SENT);
+    put16(mem_image, BE_MODE, (uint16_t)mode);
+    put16(mem_image, BE_SHTAB, 0x0000);
+    put16(mem_image, BE_SHTAB + 2u, 0x0600);
+    put16(mem_image, BE_ADV, 0x0001);
+    put16(mem_image, BE_ADV + 2u, 0x0040);
+    be_tabs.v.base = BE_VID;
+    be_tabs.v.mode = BE_MODE;
+    be_tabs.v.shtab = BE_SHTAB;
+    be_tabs.adv = BE_ADV;
+    be_tabs.limit = BE_LIMIT;
+    bd_tabs.tab = BE_TAB;
+    bd_tabs.flags = BE_FLAGS;
+    bd_tabs.er = be_tabs;
+    /* Held for stage_be, which clears a range covering BE_D1 and
+     * so has to write both descriptors' column and row itself -
+     * the order stage_erase uses in setup_model.py. */
+    be_col = (uint8_t)col;
+    be_row = (uint8_t)row;
+}
+
+static void stage_be(unsigned int nchar, uint8_t tail, unsigned int limit)
+{
+    unsigned int k;
+
+    put16(mem_image, BE_LIMIT, (uint16_t)limit);
+    for (k = 0; k < 0x20u; k++) {
+        mem_image[BE_STR0 + k] = 0;
+        mem_image[BE_D0 + 2u + k] = 0;
+    }
+    mem_image[BE_D0] = be_col;
+    mem_image[BE_D0 + 1u] = be_row;
+    put32(mem_image, BE_D0 + 2u, BE_STR0);
+    mem_image[BE_D0 + 6u] = tail;
+    put32(mem_image, BE_D0 + 8u, BE_D1);
+    for (k = 0; k < nchar; k++)
+        mem_image[BE_STR0 + k] = (uint8_t)(0x41u + k);
+    mem_image[BE_D1] = be_col;
+    mem_image[BE_D1 + 1u] = (uint8_t)(be_row + 3u);
+    put32(mem_image, BE_D1 + 2u, BE_STR1);
+    /* The limit is global, so the second link's tail makes its own
+     * sum exactly 1 and the walk always stops there. */
+    mem_image[BE_D1 + 6u] = (uint8_t)(1u - limit);
+    put32(mem_image, BE_D1 + 8u, BE_D1);
+    mem_image[BE_STR1] = 0x5A;
+}
+
+static void stage_tab(int s0, int s1, int s2, int s3)
+{
+    const int hit[4] = {s0, s1, s2, s3};
+    unsigned int i;
+
+    for (i = 0; i < 4u; i++) {
+        put32(mem_image, BE_TAB + i * 4u,
+              hit[i] ? BE_D0 : BE_D0 + 0x200u + i);
+        mem_image[BE_FLAGS + i] = 0x77;
+    }
+}
+
+static void run_2abc(void)
+{
+    bios_erase(mem_image, &be_tabs, BE_D0);
+}
+
+static void run_2678(void)
+{
+    bs_ret = bios_dereg(mem_image, &bd_tabs, BE_D0);
 }
 
 static void run_dfa(unsigned int level, int c1, int c2)
@@ -5305,6 +5402,276 @@ int main(void)
         check((get32(mem, BS_STAMP + 8u) == 0x28u), "ba4 c2");
         check((get32(mem, BS_STAMP + 12u) == 0x29u), "ba4 c3");
         check((mem[BS_FLAGS] == 0x00u), "ba4 flags");
+    }
+    /* BE1: $2ABC mode 0 at 4,2, 1 chars, tail 0x00 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(1, 0x00u, 0u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "be1 w0");
+        check((get16(mem, 0x6a0au) == BE_SENT), "be1 past");
+        check(((0) == (get16(mem, 0x6b88u) == 0)), "be1 chain");
+    }
+    /* BF1: $2ABC mode 1 at 1,2, 1 chars, tail 0x00 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(1, 1, 2);
+        stage_be(1, 0x00u, 0u);
+        run_2abc();
+        check((get16(mem, 0x69ceu) == 0), "bf1 w0");
+        check((get16(mem, 0x6a4eu) == BE_SENT), "bf1 past");
+        check(((0) == (get16(mem, 0x69c8u) == 0)), "bf1 chain");
+    }
+    /* BE2: $2ABC mode 0 at 4,2, 2 chars, tail 0x00 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(2, 0x00u, 0u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "be2 w0");
+        check((get16(mem, 0x6a0au) == 0), "be2 w1");
+        check((get16(mem, 0x6a0cu) == BE_SENT), "be2 past");
+        check(((0) == (get16(mem, 0x6b88u) == 0)), "be2 chain");
+    }
+    /* BF2: $2ABC mode 1 at 1,2, 2 chars, tail 0x00 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(1, 1, 2);
+        stage_be(2, 0x00u, 0u);
+        run_2abc();
+        check((get16(mem, 0x69ceu) == 0), "bf2 w0");
+        check((get16(mem, 0x6a4eu) == 0), "bf2 w1");
+        check((get16(mem, 0x6aceu) == BE_SENT), "bf2 past");
+        check(((0) == (get16(mem, 0x69c8u) == 0)), "bf2 chain");
+    }
+    /* BE3: $2ABC mode 0 at 4,2, 3 chars, tail 0x00 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(3, 0x00u, 0u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "be3 w0");
+        check((get16(mem, 0x6a0au) == 0), "be3 w1");
+        check((get16(mem, 0x6a0cu) == 0), "be3 w2");
+        check((get16(mem, 0x6a0eu) == BE_SENT), "be3 past");
+        check(((0) == (get16(mem, 0x6b88u) == 0)), "be3 chain");
+    }
+    /* BF3: $2ABC mode 1 at 1,2, 3 chars, tail 0x00 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(1, 1, 2);
+        stage_be(3, 0x00u, 0u);
+        run_2abc();
+        check((get16(mem, 0x69ceu) == 0), "bf3 w0");
+        check((get16(mem, 0x6a4eu) == 0), "bf3 w1");
+        check((get16(mem, 0x6aceu) == 0), "bf3 w2");
+        check((get16(mem, 0x6b4eu) == BE_SENT), "bf3 past");
+        check(((0) == (get16(mem, 0x69c8u) == 0)), "bf3 chain");
+    }
+    /* BE5: $2ABC mode 0 at 4,2, 5 chars, tail 0x00 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(5, 0x00u, 0u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "be5 w0");
+        check((get16(mem, 0x6a0au) == 0), "be5 w1");
+        check((get16(mem, 0x6a0cu) == 0), "be5 w2");
+        check((get16(mem, 0x6a0eu) == 0), "be5 w3");
+        check((get16(mem, 0x6a10u) == 0), "be5 w4");
+        check((get16(mem, 0x6a12u) == BE_SENT), "be5 past");
+        check(((0) == (get16(mem, 0x6b88u) == 0)), "be5 chain");
+    }
+    /* BF5: $2ABC mode 1 at 1,2, 5 chars, tail 0x00 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(1, 1, 2);
+        stage_be(5, 0x00u, 0u);
+        run_2abc();
+        check((get16(mem, 0x69ceu) == 0), "bf5 w0");
+        check((get16(mem, 0x6a4eu) == 0), "bf5 w1");
+        check((get16(mem, 0x6aceu) == 0), "bf5 w2");
+        check((get16(mem, 0x6b4eu) == 0), "bf5 w3");
+        check((get16(mem, 0x6bceu) == 0), "bf5 w4");
+        check((get16(mem, 0x6c4eu) == BE_SENT), "bf5 past");
+        check(((0) == (get16(mem, 0x69c8u) == 0)), "bf5 chain");
+    }
+    /* BG0: $2ABC mode 0 at 4,2, 2 chars, tail 0x00 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(2, 0x00u, 0u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "bg0 w0");
+        check((get16(mem, 0x6a0au) == 0), "bg0 w1");
+        check((get16(mem, 0x6a0cu) == BE_SENT), "bg0 past");
+        check(((0) == (get16(mem, 0x6b88u) == 0)), "bg0 chain");
+    }
+    /* BG1: $2ABC mode 0 at 4,2, 2 chars, tail 0x01 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(2, 0x01u, 0u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "bg1 w0");
+        check((get16(mem, 0x6a0au) == 0), "bg1 w1");
+        check((get16(mem, 0x6a0cu) == BE_SENT), "bg1 past");
+        check(((0) == (get16(mem, 0x6b88u) == 0)), "bg1 chain");
+    }
+    /* BG2: $2ABC mode 0 at 4,2, 2 chars, tail 0x02 limit 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(2, 0x02u, 0u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "bg2 w0");
+        check((get16(mem, 0x6a0au) == 0), "bg2 w1");
+        check((get16(mem, 0x6a0cu) == BE_SENT), "bg2 past");
+        check(((1) == (get16(mem, 0x6b88u) == 0)), "bg2 chain");
+    }
+    /* BG3: $2ABC mode 0 at 4,2, 2 chars, tail 0x00 limit 1 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(2, 0x00u, 1u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "bg3 w0");
+        check((get16(mem, 0x6a0au) == 0), "bg3 w1");
+        check((get16(mem, 0x6a0cu) == BE_SENT), "bg3 past");
+        check(((0) == (get16(mem, 0x6b88u) == 0)), "bg3 chain");
+    }
+    /* BG4: $2ABC mode 0 at 4,2, 2 chars, tail 0x00 limit 2 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(2, 0x00u, 2u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "bg4 w0");
+        check((get16(mem, 0x6a0au) == 0), "bg4 w1");
+        check((get16(mem, 0x6a0cu) == BE_SENT), "bg4 past");
+        check(((1) == (get16(mem, 0x6b88u) == 0)), "bg4 chain");
+    }
+    /* BG5: $2ABC mode 0 at 4,2, 2 chars, tail 0xff limit 3 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(2, 0xffu, 3u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "bg5 w0");
+        check((get16(mem, 0x6a0au) == 0), "bg5 w1");
+        check((get16(mem, 0x6a0cu) == BE_SENT), "bg5 past");
+        check(((1) == (get16(mem, 0x6b88u) == 0)), "bg5 chain");
+    }
+    /* BG6: $2ABC mode 0 at 4,2, 2 chars, tail 0xff limit 2 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(2, 0xffu, 2u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "bg6 w0");
+        check((get16(mem, 0x6a0au) == 0), "bg6 w1");
+        check((get16(mem, 0x6a0cu) == BE_SENT), "bg6 past");
+        check(((0) == (get16(mem, 0x6b88u) == 0)), "bg6 chain");
+    }
+    /* BG7: $2ABC mode 0 at 4,2, 2 chars, tail 0xfe limit 3 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(2, 0xfeu, 3u);
+        run_2abc();
+        check((get16(mem, 0x6a08u) == 0), "bg7 w0");
+        check((get16(mem, 0x6a0au) == 0), "bg7 w1");
+        check((get16(mem, 0x6a0cu) == BE_SENT), "bg7 past");
+        check(((0) == (get16(mem, 0x6b88u) == 0)), "bg7 chain");
+    }
+    /* BH0: $2678 with the descriptor in slots [2] */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(3, 0x00u, 0u);
+        stage_tab(0, 0, 1, 0);
+        run_2678();
+        check((bs_ret == 1), "bh0 ret");
+        check((get32(mem, BE_TAB + 0u) == 0x6a94u), "bh0 slot0");
+        check((mem[BE_FLAGS + 0u] == 0x77u), "bh0 flag0");
+        check((get32(mem, BE_TAB + 4u) == 0x6a95u), "bh0 slot1");
+        check((mem[BE_FLAGS + 1u] == 0x77u), "bh0 flag1");
+        check((get32(mem, BE_TAB + 8u) == 0x0u), "bh0 slot2");
+        check((mem[BE_FLAGS + 2u] == 0x00u), "bh0 flag2");
+        check((get32(mem, BE_TAB + 12u) == 0x6a97u), "bh0 slot3");
+        check((mem[BE_FLAGS + 3u] == 0x77u), "bh0 flag3");
+    }
+    /* BH1: $2678 with the descriptor in slots [1, 3] */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(3, 0x00u, 0u);
+        stage_tab(0, 1, 0, 1);
+        run_2678();
+        check((bs_ret == 1), "bh1 ret");
+        check((get32(mem, BE_TAB + 0u) == 0x6a94u), "bh1 slot0");
+        check((mem[BE_FLAGS + 0u] == 0x77u), "bh1 flag0");
+        check((get32(mem, BE_TAB + 4u) == 0x0u), "bh1 slot1");
+        check((mem[BE_FLAGS + 1u] == 0x00u), "bh1 flag1");
+        check((get32(mem, BE_TAB + 8u) == 0x6a96u), "bh1 slot2");
+        check((mem[BE_FLAGS + 2u] == 0x77u), "bh1 flag2");
+        check((get32(mem, BE_TAB + 12u) == 0x0u), "bh1 slot3");
+        check((mem[BE_FLAGS + 3u] == 0x00u), "bh1 flag3");
+    }
+    /* BH2: $2678 with the descriptor in slots [0, 1, 2, 3] */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(3, 0x00u, 0u);
+        stage_tab(1, 1, 1, 1);
+        run_2678();
+        check((bs_ret == 1), "bh2 ret");
+        check((get32(mem, BE_TAB + 0u) == 0x0u), "bh2 slot0");
+        check((mem[BE_FLAGS + 0u] == 0x00u), "bh2 flag0");
+        check((get32(mem, BE_TAB + 4u) == 0x0u), "bh2 slot1");
+        check((mem[BE_FLAGS + 1u] == 0x00u), "bh2 flag1");
+        check((get32(mem, BE_TAB + 8u) == 0x0u), "bh2 slot2");
+        check((mem[BE_FLAGS + 2u] == 0x00u), "bh2 flag2");
+        check((get32(mem, BE_TAB + 12u) == 0x0u), "bh2 slot3");
+        check((mem[BE_FLAGS + 3u] == 0x00u), "bh2 flag3");
+    }
+    /* BH3: $2678 with the descriptor in slots [] */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_be(0, 4, 2);
+        stage_be(3, 0x00u, 0u);
+        stage_tab(0, 0, 0, 0);
+        run_2678();
+        check((bs_ret == 1), "bh3 ret");
+        check((get32(mem, BE_TAB + 0u) == 0x6a94u), "bh3 slot0");
+        check((mem[BE_FLAGS + 0u] == 0x77u), "bh3 flag0");
+        check((get32(mem, BE_TAB + 4u) == 0x6a95u), "bh3 slot1");
+        check((mem[BE_FLAGS + 1u] == 0x77u), "bh3 flag1");
+        check((get32(mem, BE_TAB + 8u) == 0x6a96u), "bh3 slot2");
+        check((mem[BE_FLAGS + 2u] == 0x77u), "bh3 flag2");
+        check((get32(mem, BE_TAB + 12u) == 0x6a97u), "bh3 slot3");
+        check((mem[BE_FLAGS + 3u] == 0x77u), "bh3 flag3");
     }
 
     if (failures != 0) {
