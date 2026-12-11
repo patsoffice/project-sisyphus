@@ -2642,6 +2642,81 @@ static int run_cont(uint16_t count, uint8_t e0, uint8_t a4)
 }
 
 
+/* $10F00 to $10FCC, the tail. */
+#define RT_F3F0 0x7400u
+#define RT_E0 0x7401u
+#define RT_A4 0x7402u
+#define RT_F460 0x7403u
+#define RT_F76C 0x7404u
+#define RT_F444 0x7405u
+#define RT_DIS 0x7406u
+#define RT_LATCH 0x7407u
+#define RT_SNDTAB 0x7410u
+
+static uint16_t r_rstate;
+
+static void base_tail(uint16_t menu, uint16_t count, uint8_t live0,
+                      uint8_t live1)
+{
+    unsigned int i;
+
+    base_tf();
+    memset(mem_image + 0x7400, 0, 0x100);
+    put16(mem_image, RP_W394, menu);
+    put16(mem_image, RP_W396, count);
+    mem_image[RT_F3F0] = 0x10;
+    mem_image[RT_E0] = 0x5A;
+    mem_image[RT_A4] = 0x5A;
+    mem_image[RT_F460] = 0x5A;
+    mem_image[RT_F76C] = 0x5A;
+    mem_image[RT_F444] = 0x5A;
+    mem_image[RT_LATCH] = 0x5A;
+    /* A distinguishable id per level, low byte only. */
+    for (i = 0; i < 8u; i++)
+        put32(mem_image, RT_SNDTAB + i * 4u, 0xAA00u + i);
+    memset(mem_image + RP_SLOTS, 0, (size_t)(2u * RP_STRIDE));
+    mem_image[RP_SLOTS + 0x18u] = live0;
+    mem_image[RP_SLOTS + RP_STRIDE + 0x18u] = live1;
+    /* Garbage in every cell a live slot gets cleared. */
+    for (i = 0; i < 2u; i++) {
+        uint32_t s = RP_SLOTS + i * RP_STRIDE;
+
+        mem_image[s + 0x6Eu] = 0x5A;
+        mem_image[s + 0x1Au] = 0x5A;
+        put32(mem_image, s, 0xA5A5A5A5u);
+        put32(mem_image, s + 4u, 0xA5A5A5A5u);
+    }
+    memset(&r_swblit, 0, sizeof r_swblit);
+    r_rstate = 0x1234;
+}
+
+static void run_tail(uint16_t menu, uint16_t count, uint8_t live0,
+                     uint8_t live1)
+{
+    struct sis_round_tail t;
+
+    base_rleaves();
+    base_tail(menu, count, live0, live1);
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.w394 = RP_W394;
+    t.w396 = RP_W396;
+    t.f3f0 = RT_F3F0;
+    t.e0 = RT_E0;
+    t.a4 = RT_A4;
+    t.f460 = RT_F460;
+    t.f76c = RT_F76C;
+    t.f444 = RT_F444;
+    t.sndtab = RT_SNDTAB;
+    t.slots = RP_SLOTS;
+    t.state = &r_rstate;
+    t.sword = &r_sword;
+    t.snd_dis = RT_DIS;
+    t.snd_latch = RT_LATCH;
+    sis_round_tail(&t);
+}
+
+
 int main(void)
 {
     base_mem(1);
@@ -6241,6 +6316,52 @@ int main(void)
             /* RC3: any non-zero index is side 1, not just 1. */
             check((run_cont(2, 2, 0x7F) == 1), "rc3 ran");
             check((r_blit.desc == RC_S1), "rc3 side 1 banner");
+
+            /* RT0: two slots, both live. Every live slot is
+             * cleared and counted, and the frame counter goes up
+             * once. */
+            run_tail(2, 2, 1, 1);
+            check((mem_image[RT_F3F0] == 0x11), "rt0 frame counter");
+            check((mem_image[RT_E0] == 2), "rt0 two live counted");
+            check((mem_image[RP_SLOTS + 0x6Eu] == 5), "rt0 s0 +$6E");
+            check((mem_image[RP_SLOTS + 0x1Au] == 0), "rt0 s0 +$1A");
+            check((get32(mem_image, RP_SLOTS) == 0), "rt0 s0 long 0");
+            check((get32(mem_image, RP_SLOTS + 4u) == 0),
+                  "rt0 s0 long 4");
+            check((mem_image[RP_SLOTS + RP_STRIDE + 0x6Eu] == 5),
+                  "rt0 s1 +$6E");
+            check((r_swblit.n == 2u), "rt0 two slot words");
+            check((mem_image[RT_A4] == 0xFF), "rt0 index parked");
+            check((mem_image[RT_F76C] == 1), "rt0 f76c raised");
+            check((mem_image[RT_F444] != 0x5A), "rt0 random byte");
+            check((mem_image[RT_LATCH] == 0x02), "rt0 level jingle");
+            check((mem_image[RT_F460] == 0x5A),
+                  "rt0 f460 kept off level 5");
+
+            /* RT1: a dead slot keeps its fields and is not
+             * counted - but it STILL gets a slot word, because
+             * $10F38 jumps past only the clears. */
+            run_tail(2, 2, 1, 0);
+            check((mem_image[RT_E0] == 1), "rt1 one live counted");
+            check((mem_image[RP_SLOTS + RP_STRIDE + 0x6Eu] == 0x5A),
+                  "rt1 dead slot keeps +$6E");
+            check((get32(mem_image, RP_SLOTS + RP_STRIDE) ==
+                   0xA5A5A5A5u), "rt1 dead slot keeps its long");
+            check((r_swblit.n == 2u),
+                  "rt1 a dead slot still gets a slot word");
+
+            /* RT2: menu 0 asks for no level jingle at all. */
+            run_tail(0, 1, 1, 0);
+            check((mem_image[RT_LATCH] == 0x5A), "rt2 no jingle");
+
+            /* RT3: level 3 adds jingle $43 after the level one. */
+            run_tail(3, 1, 1, 0);
+            check((mem_image[RT_LATCH] == 0x43), "rt3 level-3 jingle");
+
+            /* RT4: level 5 clears $400460. */
+            run_tail(5, 1, 1, 0);
+            check((mem_image[RT_F460] == 0), "rt4 f460 cleared");
+            check((mem_image[RT_LATCH] == 0x05), "rt4 level jingle");
 
             r_stop = 1;
             pthread_join(th, 0);

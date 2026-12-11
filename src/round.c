@@ -9,6 +9,7 @@
 
 #include "delay.h"
 #include "frame.h"
+#include "rand.h"
 
 static uint16_t rd_w(const uint8_t *mem, uint32_t off)
 {
@@ -256,4 +257,52 @@ int sis_round_continue(const struct sis_round_cont *t)
     (void)bios_dereg(mem, t->dereg, t->strings[side]);
     sis_283c2(mem, t->pen);
     return 1;
+}
+
+
+__attribute__((section(".text.setup")))
+void sis_round_tail(const struct sis_round_tail *t)
+{
+    uint8_t *mem = t->mem;
+    uint16_t menu;
+    uint16_t count;
+    uint16_t i;
+
+    mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
+    menu = rd_w(mem, t->w394);
+    /* $10F0A indexes the table by the menu word and $10F1A pushes
+     * the long it holds, so the id is that long's low byte. */
+    if (menu != 0)
+        (void)sis_sound(mem, t->snd_dis, t->snd_latch,
+                        (uint8_t)rd_l(mem, t->sndtab +
+                                      (uint32_t)menu * 4u));
+
+    mem[t->e0] = 0;
+    count = rd_w(mem, t->w396);
+    for (i = 0; i != count; i++) {
+        uint32_t slot = t->slots + (uint32_t)i * 0xE2u;
+
+        /* $10F38 skips only the clears - the upload below runs for
+         * every slot, live or not. */
+        if (mem[slot + 0x18u] != 0) {
+            mem[slot + 0x6Eu] = 5;
+            mem[slot + 0x1Au] = 0;
+            wr_l(mem, slot + 4u, 0);
+            wr_l(mem, slot, 0);
+            mem[t->e0] = (uint8_t)(mem[t->e0] + 1u);
+        }
+        sis_286ee(mem, t->sword, slot + 0x6Au,
+                  (int8_t)(int32_t)((int32_t)(int16_t)count +
+                                    (int32_t)(int16_t)i - 1));
+    }
+
+    if (menu == 3u)
+        (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x43);
+    if (menu == 5u)
+        mem[t->f460] = 0;
+    mem[t->a4] = 0xFF;
+    mem[t->f76c] = 1;
+    /* $10FB4 asks for a bound of $100, and $10FBE keeps the low
+     * byte of the answer. */
+    mem[t->f444] = (uint8_t)sis_rand(t->state, 0x100);
 }

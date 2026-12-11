@@ -152,4 +152,39 @@ struct sis_round_cont {
  * which is what $107B0, $107BC and $107C8 decide. */
 int sis_round_continue(const struct sis_round_cont *t);
 
+/* $10F00 to $10FCC, the tail every path through $10504 reaches.
+ *
+ * Bumps the frame counter, plays the level's own jingle, then
+ * walks the player slots: each LIVE slot gets its +$6E set to 5,
+ * its +$1A cleared and its two leading longs zeroed, and each
+ * live one also counts into $4003E0 - but the slot-word upload
+ * happens for EVERY slot, live or not, because $10F38 jumps past
+ * only the clears.
+ *
+ * Then level 3 gets jingle $43, level 5 clears $400460, the
+ * continue index is parked at $FF, $40076C is raised, and
+ * $400444 takes a fresh random byte.
+ *
+ * On the cartridge the jingle table is $1EF3A, indexed by the
+ * menu word. */
+struct sis_round_tail {
+    uint8_t *mem;
+    uint32_t w394;    /* $400394, the menu/level word */
+    uint32_t w396;    /* $400396, the player-count word */
+    uint32_t f3f0;    /* $4003F0, the frame counter */
+    uint32_t e0;      /* $4003E0, recounted here */
+    uint32_t a4;      /* $4003A4, parked at $FF */
+    uint32_t f460;    /* $400460, cleared on level 5 */
+    uint32_t f76c;    /* $40076C, raised */
+    uint32_t f444;    /* $400444, the random byte */
+    uint32_t sndtab;  /* $1EF3A, a jingle id per level */
+    uint32_t slots;   /* $400018, the first player slot */
+    uint16_t *state;  /* $13A98's generator state */
+    const struct sis_slotword *sword;
+    uint32_t snd_dis;
+    uint32_t snd_latch;
+};
+
+void sis_round_tail(const struct sis_round_tail *t);
+
 #endif /* SISYPHUS_ROUND_H */
