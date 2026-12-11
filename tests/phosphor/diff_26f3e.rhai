@@ -565,7 +565,173 @@ for v in 0..40 {
     vectors += 1;
 }
 
+// ---------------------------------------------------------------
+// The type-$29 arm, $27E7C to $27ED0.
+//
+// Record table $401650 at a SIXTEEN-byte stride ($27E84's
+// asl.l #4), coordinates at +$0C and +$0E, and one emit through
+// $1A8D2 with flags $2000.
+//
+// THE SPRITE IS REACHED THROUGH TWO LOADS. $27EC4 is
+// "movea.l $8(A1),A0" and $27EC8 is "move.l (A0),-(A7)", so the
+// argument is the long AT the long the cell holds. The port
+// passed one load's worth until commit 819ae74.
+//
+// That is pinned by EQUIVALENCE rather than by modelling the
+// emitter: stage the chain, run $26F3E, then call $1A8D2
+// directly with each candidate address and require $26F3E's
+// output to match the doubly-dereferenced one and differ from
+// the singly-dereferenced one. No model of $1A8D2 is needed,
+// and diff_19460-style sprite decoding stays out of this
+// script.
+
+const P29 = 0x400500;
+const Q29 = 0x400520;
+const SPR29 = 0x400560;
+
+fn stage29(m, idx, w6, w8, cnt) {
+    h::budget(m, 1);
+    for i in 0..31 {
+        let at = 0x4001DC + i * 0x0E;
+        for j in 0..0x0E {
+            h::poke8(m, at + j, 0);
+        }
+    }
+    h::poke8(m, 0x4001DC, 0x29);
+    h::poke8(m, 0x4001DC + 1, idx);
+    for i in 0..0x1F {
+        h::poke8(m, 0x4003BC + i, 0xFF);
+    }
+    h::poke8(m, 0x4003BC, 0);
+    // The record, at a signed multiple of 16.
+    let rec = 0x401650 + s8v(idx) * 16;
+    for j in 0..0x10 {
+        h::poke8(m, rec + j, 0);
+    }
+    h::poke32(m, rec + 8, 0x400500);
+    h::poke16(m, rec + 0x0C, w6);
+    h::poke16(m, rec + 0x0E, w8);
+    // P -> Q -> a sprite record -> sprite data.
+    for j in 0..0x80 {
+        h::poke8(m, 0x400500 + j, 0);
+    }
+    h::poke32(m, 0x400500, 0x400520);
+    h::poke8(m, 0x400520, 2);
+    h::poke8(m, 0x400520 + 1, 3);
+    h::poke32(m, 0x400520 + 8, 0x400560);
+    for j in 0..0x20 {
+        h::poke8(m, 0x400560 + j, 0);
+    }
+    h::poke8(m, 0x400560, cnt);
+    h::poke8(m, 0x400560 + 1, 1);
+    h::poke8(m, 0x400560 + 2, 2);
+    h::poke8(m, 0x400560 + 3, 3);
+    h::poke8(m, 0x400560 + 4, 0x02);
+    h::poke8(m, 0x400560 + 5, 0x01);
+    h::poke16(m, 0x4003AE, 8);
+    h::poke8(m, 0x4003E2, 1);
+    h::poke16(m, 0x400406, 0);
+    for i in 0..0x200 {
+        h::poke16(m, 0xA02000 + i * 2, 0x7777);
+    }
+    h::arm_trap(m);
+    rec
+}
+
+fn snap29(m, n) {
+    let o = [h::rd16(m, 0x400406)];
+    for k in 0..n {
+        o.push(h::rd16(m, 0xA02080 + k * 2));
+        o.push(h::rd16(m, 0xA02100 + k * 2));
+        o.push(h::rd16(m, 0xA02000 + k * 2));
+    }
+    o
+}
+
+fn same29(a, b) {
+    if a.len() != b.len() { return false; }
+    for i in 0..a.len() {
+        if a[i] != b[i] { return false; }
+    }
+    true
+}
+
+// B0: the two loads, by equivalence, across several counts.
+for cnt in [1, 2, 3] {
+    stage29(m, 0, 0x0040, 0x0020, cnt);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-29-eq" + cnt, 7, []);
+    let via = snap29(m, 4);
+
+    // $1A8D2 takes (spr, dx, dy, flags); the ROM pushes flags,
+    // dy, dx, spr, so spr is the top argument. dx is the
+    // +$0C word plus $18 and dy the +$0E word plus $10.
+    let both = [];
+    for cand in [0x400520, 0x400500] {
+        stage29(m, 0, 0x0040, 0x0020, cnt);
+        h::poke32(m, 0x4003FA, 0xA02080);
+        h::poke32(m, 0x4003FE, 0xA02100);
+        h::poke32(m, 0x4003F6, 0xA02000);
+        h::poke32(m, 0x400402, 0xA02180 - 2);
+        h::poke16(m, 0x400406, 0);
+        h::arm_trap(m);
+        h::plant(m, 0x401280, 0x1A8D2, "26f3e-29-emit", 7,
+                 [cand, 0x58, 0x30, 0x2000]);
+        both.push(snap29(m, 4));
+    }
+    if !same29(via, both[0]) {
+        throw "26f3e-29-eq" + cnt + ": $26F3E gave " + via +
+            " but the double dereference gives " + both[0];
+    }
+    if same29(via, both[1]) {
+        throw "26f3e-29-eq" + cnt + ": the single dereference " +
+            "agrees, so this vector cannot tell them apart";
+    }
+    vectors += 3;
+}
+
+// B1: the row window, tested on the +$0E word plus $10.
+for w8 in [0x0000, 0x00EF, 0x00F0, 0xFFC1, 0xFFC0, 0x7FFF] {
+    stage29(m, 0, 0x0040, w8, 1);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-29-w" + w8, 7, []);
+    let n = h::rd16(m, 0x400406);
+    let y = s16v(w8) + 0x10;
+    let inside = y > -64 && y < 0x100;
+    if inside && n == 0 {
+        throw "a row of " + y + " is inside the window but " +
+            "emitted nothing";
+    }
+    if !inside && n != 0 {
+        throw "a row of " + y + " is outside the window but " +
+            "emitted " + n;
+    }
+    vectors += 1;
+}
+
+// B2: the index scales by SIXTEEN ($27E84's asl.l #4) and is
+// signed, so $FF puts the record sixteen bytes BELOW the table.
+//
+// This arm needs no decoy, and cannot have one: the stride is
+// sixteen, so an unsigned read of index $FF would address
+// $401650 plus $FF0, which is $402640 - PAST THE TOP OF THE 8 KB
+// work RAM and unmapped. Phosphor refuses the write, which is
+// the point: the unsigned reading is not merely wrong here, it
+// is unaddressable, so a call that completes and emits
+// correctly can only have used the signed address.
+//
+// The $2A arm does take a decoy, because its twelve-byte stride
+// keeps the unsigned address inside RAM.
+for idx in [0, 1, 0xFF, 0xFE] {
+    stage29(m, idx, 0x0040, 0x0020, 1);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-29-i" + idx, 7, []);
+    if h::rd16(m, 0x400406) != 1 {
+        throw "26f3e-29-i" + idx + ": want 1 entry got " +
+            h::rd16(m, 0x400406);
+    }
+    vectors += 1;
+}
+
 print("26f3e ok: " + vectors + " structural vectors, page word " +
       "and both pages, index fill, count clear, the three loop " +
       "bounds and the sort gate (sorted " + sorted +
-      "), plus the type-$2A arm");
+      "), plus the type-$2A and type-$29 arms");
