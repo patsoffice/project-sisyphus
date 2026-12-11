@@ -183,17 +183,20 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
     unsigned i;
     int status = 0x3C;
 
+    /* Two exits, matching the ROM's: the -1 terminator at
+     * $26F64 and the queue-pointer bound at $26F6E, which is
+     * $4003DB against a $4003BC base - the 31 bytes
+     * SIS_OLIST_NSLOTS names. There is NO id range check in the
+     * ROM, so there is none here: an id past the table's 31
+     * entries indexes $1F0E2 anyway and reads whatever long
+     * follows it. */
     while (n < SIS_OLIST_NSLOTS && list[n] != SIS_OLIST_END) {
-        uint8_t id = list[n];
-
-        if (id >= SIS_BUILD_IDS) {
-            break;
-        }
         /* Records are even-aligned in work RAM (an odd address
          * would fault the 68010), so this cast stays aligned. */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcast-align"
-        sis_extents((struct sis_extent_head *)(mem + b_rec(t, t->idmap, id)),
+        sis_extents((struct sis_extent_head *)
+                        (mem + b_rec(t, t->idmap, (int8_t)list[n])), // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
                     xt);
 #pragma GCC diagnostic pop
         ++n;
@@ -236,14 +239,23 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             break;
         }
         id = list[n];
-        if (id == SIS_OLIST_END || id >= SIS_BUILD_IDS) {
+        /* The terminator only. $2705E's loop head tests exactly
+         * three things - the -1 byte, the queue-pointer bound
+         * and the 60-entry cap - and an id range check is not
+         * one of them. The port used to break here for an id of
+         * 32 or more, which did not merely skip that entry: it
+         * ABANDONED every later entry in the queue, where
+         * $28216 advances the pointer and carries on. */
+        if (id == SIS_OLIST_END) {
             break;
         }
         status = 0x3C;
         if (*count > SIS_BUILD_MAX - 1) {
             break;
         }
-        r = b_rec(t, t->idmap, id);
+        /* $27084 reads the queue byte with move.b then ext.w
+         * and ext.l, like every other index in this routine. */
+        r = b_rec(t, t->idmap, (int8_t)id); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
         type = mem[r];
         /* Signed: every use of this byte in the ROM goes
          * through ext.w and ext.l first. */

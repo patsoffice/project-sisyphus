@@ -233,6 +233,70 @@ int main(void)
         }
     }
 
+    /* An out-of-range id does not end the walk. $2705E's loop
+     * head tests the -1 terminator, the queue-pointer bound and
+     * the 60-entry cap, and nothing else - so an id past the
+     * table's 31 entries is dispatched on whatever long follows
+     * $1F0E2 and the walk CONTINUES. The port used to break
+     * there, which abandoned every later entry in the queue too.
+     *
+     * Asserted by equivalence rather than against triplets: a
+     * queue of {40, 1} must leave exactly what {1} leaves, since
+     * id 40 resolves to a type-0 record here and emits nothing.
+     * With the old guard the first list emitted nothing at all. */
+    {
+        static uint8_t with_bad[4] = { 40, 1, 0xFF, 0xFF };
+        static uint8_t without[4] = { 1, 0xFF, 0xFF, 0xFF };
+        static uint16_t afa[256];
+        static uint16_t afe[256];
+        static uint16_t af6[256];
+        uint16_t na = 0;
+        uint16_t nb = 0;
+        int same = 1;
+        int k;
+
+        /* Give id 40 a record of its own, clear of everything
+         * else in the image. Pointing it at offset 0 - which is
+         * what an unstaged slot resolves to here - would make
+         * the pre-pass write that record's extent shorts over
+         * the idmap itself and corrupt entries 1 to 3. On the
+         * cartridge the idmap is ROM at $1F0E2 and the records
+         * are in work RAM, so nothing overlaps; the collision is
+         * an artefact of a fixture that keeps both in one array.
+         * Type 0 so the dispatch skips it, as a record past the
+         * table's 31 entries does. */
+        put32(mem, 0xA0, 0x600);
+        mem[0x600] = 0;
+        mem[0x601] = 0;
+
+        count = 0;
+        (void)sis_build(&t, without, 0x08, 1, &xt, pg, &count);
+        nb = count;
+        memcpy(afa, fa, sizeof afa);
+        memcpy(afe, fe, sizeof afe);
+        memcpy(af6, f6, sizeof af6);
+
+        count = 0;
+        (void)sis_build(&t, with_bad, 0x08, 1, &xt, pg, &count);
+        na = count;
+        for (k = 0; k < (int)nb; ++k) {
+            if (afa[k] != fa[k] || afe[k] != fe[k] ||
+                af6[k] != f6[k]) {
+                same = 0;
+            }
+        }
+        if (nb == 0) {
+            printf("FAIL bad-id fixture emits nothing to compare\n");
+            failures++;
+        } else if (na != nb || !same) {
+            printf("FAIL bad-id: %u entries against %u, same=%d\n",
+                   na, nb, same);
+            failures++;
+        } else {
+            printf("ok an out-of-range id does not end the walk\n");
+        }
+    }
+
     /* The index byte is SIGNED. Every use of it in the ROM goes
      * through ext.w and ext.l before scaling, so a byte of 0x80
      * is -128 and the record lands BELOW the table: $27114's
