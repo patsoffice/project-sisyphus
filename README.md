@@ -172,22 +172,31 @@ contains `use flake`).
 
 ## Status
 
-About a third of the way to a working game. The tree
-boots in Phosphor, and about 117 of the 340 ROM routines
-Ghidra lists are ported to C, 54 of them ROM-verified,
-with a host-test harness of about 2,374 checks under
-`make check`.
+About two fifths of the way by routine count. The tree
+boots in Phosphor, and 138 of the 340 ROM routines Ghidra
+lists are ported to C, 123 of them ROM-verified against the
+board, with a host-test harness of about 3,648 checks under
+`make check` and 131 ROM differentials under
+`make check-phosphor`.
+
+One caveat on that count. `tools/coverage.py` credits a
+routine once any differential names it, so `$10504`, the
+round-setup driver, counts as ported and verified while only
+three of its five phases are done: the round prep, the
+continue countdown, and the tail. Its two text-rendering
+phases and the entry that ties them together are still open.
+Nothing else in the count is partial.
 
 | Area | State | Next |
 |---|---|---|
 | Boot and cartridge | Done | Keep green |
 | Slot update path | Mostly ported | Gameplay integration |
-| Display pipeline | Started | Builder chain, list builder |
+| Display pipeline | Builder and seeder verified | Board behaviour |
 | Sound | Triggers ported | Real driver delivery |
 | Validation | Done | Keep green |
-| Machines, levels, hardware | Open | Setup machines, new levels, board run |
+| Machines, levels, hardware | Open | Setup machine, master FSM, cold boot |
 
-Why more than a quarter and not the tenth the function
+Why two fifths and not the tenth the function
 count suggests:
 the finished work covers the foundations (bootable image,
 checksum pipeline, host-test harness, the whole slot update
@@ -201,14 +210,22 @@ run on a physical board, where Slapstic banking, the 6502
 sound board, and interrupt timing can each hide a week of
 work.
 
-The critical path from here is the 121B8 subtree (unlocking
-the per-frame game), then the 158F6/101E/1452
-orchestration, then the display and sound seams, then a
-full-game boot, then hardware. The T1 layers, the text
-path, the respawn chain, and the $29CCE worker leaves are
-done; after that the work
-gets less predictable, so treat the one-third as a
-midpoint with wide error bars rather than a schedule.
+The critical path from here is the rest of `$10504`, then
+the 11452/11654 setup machine, then the 1101E master FSM
+and the 1464A cold boot, then the sound driver, then a
+full-game boot, then hardware. The 121B8 subtree, the
+158F6 dispatch, the display-list builder and cursor seeder,
+the T1 layers, the text path, the respawn chain, and the
+$29CCE worker leaves are done; after that the work gets
+less predictable, so treat the two fifths as a midpoint
+with wide error bars rather than a schedule.
+
+One constraint that has started to bite: the 128 KB
+cartridge image is nearly full. About 14 KB is free, but
+fragmented into four gaps of which the largest is $1248,
+so a new translation unit now needs a chunk dealt to it in
+`sys1.ld` and a large one may need splitting across two.
+`round.o` has already moved once for this reason.
 
 ## License
 
