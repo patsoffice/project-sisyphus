@@ -4,6 +4,12 @@
 Reads tools/rom_functions.txt (one `ADDR NAME` per line, from the
 Ghidra function list) and cross-references two sets:
 
+Both percentages are over CARTRIDGE functions. The motherboard
+BIOS below $10000 is in the inventory and several of its routines
+are modelled in src/bios.c, but they are listed separately rather
+than counted, because the port treats that seam differently - see
+the head of src/bios.h.
+
 - Ported: routines the C sources cite as their subject. The
   convention is an 8-digit FUN_ tag in the port's own doc
   comment; a few older ports use a short $ tag in the same
@@ -53,6 +59,9 @@ PLANT_RE = re.compile(
 )
 FILENAME_RE = re.compile(r"(?:^|_)([0-9a-zA-Z]{1,8})\.[^.]+$")
 DUMP_RE = re.compile(r"\bFUNC ([0-9A-Fa-f]+) (\S+)")
+# Where the cartridge image begins. Below it is motherboard BIOS,
+# which the port models but does not count.
+CART_BASE = 0x10000
 
 
 def load_inventory(path):
@@ -172,9 +181,20 @@ def report(inventory, ported, verified, silent):
     print(f"Unit-tested only: {len(unit_only)}")
     for addr in unit_only:
         print(f"  ${addr:X} {inventory[addr]}")
-    if verified_only:
+    # The cartridge starts at $10000; anything below that is
+    # motherboard BIOS. Those routines have C entries in
+    # src/bios.c, but the percentages above count CARTRIDGE
+    # functions, so they are reported apart rather than as
+    # missing work.
+    bios = [a for a in verified_only if a < CART_BASE]
+    cart = [a for a in verified_only if a >= CART_BASE]
+    if bios:
+        print("BIOS, modelled in src/bios.c and outside the cartridge count:")
+        for addr in bios:
+            print(f"  ${addr:X} {inventory[addr]}")
+    if cart:
         print("Verified but unported (no dedicated C entry):")
-        for addr in verified_only:
+        for addr in cart:
             print(f"  ${addr:X} {inventory[addr]}")
     if silent:
         print("Differentials with no detected subject:")
