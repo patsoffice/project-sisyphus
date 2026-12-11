@@ -964,8 +964,138 @@ for ty in [5, 0x0A, 0x0C] {
     }
 }
 
+// ---------------------------------------------------------------
+// Type 2 ($277B6).
+//
+// Two findings live here. The first is that this arm has NO
+// coordinate window. Every sibling culls on y with a
+// "moveq #-$40,D0 / cmp.w / bge" pair; $277B6 has no comparison
+// on either coordinate at all - $277EC falls straight into the
+// $277F2 dispatch, and the arm's only two exits are the byte
+// gates at $277D2 (rr+$1C) and $278E0 (rr+$67). The port culled
+// on -$40..$100 and so dropped sprites the ROM emits.
+//
+// The second is the sprite argument. $277F2 tests rr+$18
+// against 2: equal takes $2781A, whose sprite is rr+$5A two
+// loads deep ($2782C then $27830); not equal takes $2780C,
+// which pushes the bare ROM address $21F36 with "pea". Both
+// emit with flags $2800.
+//
+// $1EFFE[0] is $4009A4, and the next entry is $400A20, so the
+// record has $7C bytes - enough for the rr+$67 gate this arm
+// reads past its own first $60.
+
+const T2REC = 0x4009A4;
+
+fn stage2(m, sel, w1e, w20) {
+    h::budget(m, 1);
+    for i in 0..31 {
+        let at = 0x4001DC + i * 0x0E;
+        for j in 0..0x0E {
+            h::poke8(m, at + j, 0);
+        }
+    }
+    h::poke8(m, 0x4001DC, 2);
+    h::poke8(m, 0x4001DC + 1, 0);
+    for i in 0..0x1F {
+        h::poke8(m, 0x4003BC + i, 0xFF);
+    }
+    h::poke8(m, 0x4003BC, 0);
+    for j in 0..0x7C {
+        h::poke8(m, 0x4009A4 + j, 0);
+    }
+    // The rr+$1C gate has to be non-zero or $277D2 leaves.
+    h::poke8(m, 0x4009A4 + 0x1C, 1);
+    h::poke8(m, 0x4009A4 + 0x18, sel);
+    h::poke16(m, 0x4009A4 + 0x1E, w1e);
+    h::poke16(m, 0x4009A4 + 0x20, w20);
+    // rr+$38 stays zero so the triple loop appends nothing, and
+    // rr+$67 stays zero so $278E0 leaves before the third emit.
+    for j in 0..0x100 {
+        h::poke8(m, 0x400700 + j, 0);
+    }
+    chain3(m, 0x4009A4 + 0x5A, 0x400700, 0x400720, 0x400740,
+           0x0055);
+    h::poke16(m, 0x4003AE, 8);
+    h::poke8(m, 0x4003E2, 1);
+    h::poke16(m, 0x400406, 0);
+    for i in 0..0x200 {
+        h::poke16(m, 0xA02000 + i * 2, 0x7777);
+    }
+    h::arm_trap(m);
+}
+
+// E0: NO WINDOW. The same staging at coordinates far outside
+// -$40..$100 must still emit exactly one entry. A port that
+// culls here answers 0 for most of this sweep.
+for w1e in [0x0000, 0x0020, 0xFF00, 0xFFC0, 0xFFD0, 0x00F0,
+            0x0100, 0x0200, 0x7F00, 0x7FFF] {
+    for w20 in [0x0020, 0xFF00, 0x0400] {
+        stage2(m, 2, w1e, w20);
+        h::plant(m, 0x401280, 0x26F3E,
+                 "26f3e-t2w" + w1e + "-" + w20, 7, []);
+        let n = h::rd16(m, 0x400406);
+        if n != 1 {
+            throw "type 2 at y " + (s16v(w1e) + 0x18) + " x " +
+                (s16v(w20) + 0x10) + " emitted " + n +
+                " - this arm has no coordinate window";
+        }
+        vectors += 1;
+    }
+}
+
+// E1: the rr+$5A sprite, two loads deep, by equivalence. The
+// singly-dereferenced reading would pass $400700.
+for w1e in [0x0020, 0xFFC0, 0x0400] {
+    stage2(m, 2, w1e, 0x0020);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-t2eq" + w1e, 7, []);
+    let got = snap29(m, 3);
+
+    stage2(m, 2, w1e, 0x0020);
+    h::poke32(m, 0x4003FA, 0xA02080);
+    h::poke32(m, 0x4003FE, 0xA02100);
+    h::poke32(m, 0x4003F6, 0xA02000);
+    h::poke32(m, 0x400402, 0xA02180 - 2);
+    h::poke16(m, 0x400406, 0);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x1A8D2, "26f3e-t2emit", 7,
+             [0x400720, s16v(w1e) + 0x18, 0x20 + 0x10, 0x2800]);
+    let want = snap29(m, 3);
+    if !same29(got, want) {
+        throw "26f3e-t2eq" + w1e + ": $26F3E gave " + got +
+            " but a direct emit of $400720 gives " + want;
+    }
+    vectors += 2;
+}
+
+// E2: with rr+$18 not 2, the sprite is the ROM address $21F36
+// itself - no indirection at all. Nothing in work RAM can be
+// staged to fake that, so matching a direct call on $21F36
+// pins both the constant and the branch sense at $277FA.
+for sel in [0, 1, 3, 0xFF] {
+    stage2(m, sel, 0x0020, 0x0020);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-t2c" + sel, 7, []);
+    let got = snap29(m, 3);
+
+    stage2(m, sel, 0x0020, 0x0020);
+    h::poke32(m, 0x4003FA, 0xA02080);
+    h::poke32(m, 0x4003FE, 0xA02100);
+    h::poke32(m, 0x4003F6, 0xA02000);
+    h::poke32(m, 0x400402, 0xA02180 - 2);
+    h::poke16(m, 0x400406, 0);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x1A8D2, "26f3e-t2const", 7,
+             [0x21F36, 0x20 + 0x18, 0x20 + 0x10, 0x2800]);
+    let want = snap29(m, 3);
+    if !same29(got, want) {
+        throw "26f3e-t2c" + sel + ": $26F3E gave " + got +
+            " but a direct emit of $21F36 gives " + want;
+    }
+    vectors += 2;
+}
+
 print("26f3e ok: " + vectors + " structural vectors, page word " +
       "and both pages, index fill, count clear, the three loop " +
       "bounds and the sort gate (sorted " + sorted +
       "), plus the type-$2A, type-$29, type-3, 5, $0A and $0C " +
-      "arms");
+      "arms, and type 2's absent window");
