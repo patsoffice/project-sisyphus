@@ -499,6 +499,35 @@ struct sis_scoreup {
 
 void sis_28624(uint8_t *mem, const struct sis_scoreup *t);
 
+/* Pen-table init (FUN_000283C2). Blanks six words on each of 30
+ * rows, the first three and the last three, then paints a run of
+ * characters from three live ROM tables at the positions those
+ * tables give.
+ *
+ * Every effect is a video word, which is why this one needs the
+ * video seam in bios.h rather than the staged blitters. The
+ * blank writes take word offsets 0 to 2 and $27 to $29 from the
+ * row's base address, as raw offsets rather than columns: in the
+ * rotated layout consecutive words are not adjacent columns, and
+ * the ROM offsets them anyway.
+ *
+ * The count word picks the run: 1 takes 12 entries with columns
+ * from `cols1`, anything else 24 with columns from `cols2`,
+ * while the rows and values come from the same two tables
+ * either way. The comparison is on the word, and the table
+ * entries are words read as their low bytes for the position
+ * pair and whole for the value. */
+struct sis_peninit {
+    struct bios_video video;
+    uint32_t count;
+    uint32_t cols1;
+    uint32_t cols2;
+    uint32_t rows;
+    uint32_t vals;
+};
+
+void sis_283c2(uint8_t *mem, const struct sis_peninit *t);
+
 /* Snapshot position-derived work fields when +0x36 is clear:
  * tile coords from the position longs, ground from +0x14,
  * mode from +0x1B (FUN_000253bc). */

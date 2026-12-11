@@ -985,6 +985,56 @@ void sis_28624(uint8_t *mem, const struct sis_scoreup *t)
     mem[t->flag] = 0;
 }
 
+/* The six word offsets $283C2 blanks on every row: the first
+ * three columns and the last three of a $2A wide screen. */
+static const uint8_t PEN_BLANK[6] = { 0, 1, 2, 0x27, 0x28, 0x29 };
+
+#define PEN_ROWS 0x1E
+#define PEN_FILL 0x3400
+#define PEN_ATTR 0x1C00
+#define PEN_ONE 12
+#define PEN_TWO 24
+
+__attribute__((section(".text.setup")))
+void sis_283c2(uint8_t *mem, const struct sis_peninit *t)
+{
+    uint8_t row;
+    uint8_t i;
+    uint32_t cols;
+    uint8_t n;
+
+    /* $283C8: thirty rows, six words each, taken as raw word
+     * offsets from the row's base rather than as columns. */
+    for (row = 0; row != PEN_ROWS; ++row) {
+        uint32_t at = bios_vaddr(mem, &t->video, 0, (int8_t)row);
+
+        for (i = 0; i < sizeof PEN_BLANK; ++i) {
+            uint32_t w = at + (uint32_t)PEN_BLANK[i] * 2u;
+
+            mem[w] = (uint8_t)(PEN_FILL >> 8);
+            mem[w + 1u] = (uint8_t)PEN_FILL;
+        }
+    }
+
+    /* $28412: a word compare picks the run and its column table.
+     * The rows and values come from the same tables either way. */
+    if (setup_u16(mem, t->count) == 1u) {
+        cols = t->cols1;
+        n = PEN_ONE;
+    } else {
+        cols = t->cols2;
+        n = PEN_TWO;
+    }
+
+    for (i = 0; i != n; ++i) {
+        uint32_t k = (uint32_t)i * 2u;
+
+        bios_vpoke(mem, &t->video, (int8_t)setup_u16(mem, cols + k),
+                   (int8_t)setup_u16(mem, t->rows + k),
+                   setup_u16(mem, t->vals + k), PEN_ATTR);
+    }
+}
+
 void sis_syncpos(uint8_t *slot)
 {
     uint16_t tx;
