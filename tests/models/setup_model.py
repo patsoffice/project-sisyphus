@@ -1542,6 +1542,162 @@ def v_spcterm():
     v_s3()
 
 
+# BIOS $3874 decimal path. The $3850 divisor table runs 1e9 down
+# to 10; the units digit has no divisor and is the remainder the
+# loop leaves behind. $39F0 puts a separator after the 1e9, 1e6
+# and 1e3 digits, which the ROM spells as the table addresses
+# $3850, $385C and $3868.
+FMTPOW = [1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10]
+FMTSEP = (0, 3, 6)
+
+FMTBLANK = 0
+FMTZEROS = 1
+FMTLEFT = 2
+
+FMTBUF = 0x4200
+FMTSENT = 0x7E
+TBDESC = 0x4240
+TBSTR = 0x4250
+
+# The BIOS blitter entries the $28F62/$28FA0 pair ends on.
+BLITWORDS = 0x2572
+BLITGLYPH = 0x3520
+
+
+def ck8(label, cond):
+    """ck at the indent a case block wants."""
+    print(f'        check(({cond}), "{label}");')
+
+
+def fmt3874(mem, buf, value, flags, width):
+    """Run the decimal path of BIOS $3874."""
+    idx = 10 - width
+    if flags == FMTZEROS:
+        pad = 0x30
+        fw = width
+    else:
+        # The ROM subtracts in a byte and keeps a byte-wide field.
+        pad = 0x20
+        fw = (width + ((width - 1) & 0xFF) // 3) & 0xFF
+    mem[buf + fw] = 0
+    for i in range(fw):
+        mem[buf + i] = pad
+    at = buf
+    latched = flags
+    while True:
+        digit = 0
+        while 0 <= idx < len(FMTPOW) and value >= FMTPOW[idx]:
+            value -= FMTPOW[idx]
+            digit += 1
+        if digit == 0 and latched == FMTLEFT:
+            # $398E: close the column up.
+            pass
+        elif digit == 0 and latched == FMTBLANK:
+            # $3998: hold the digit column and its separator.
+            at += 2 if idx in FMTSEP else 1
+        else:
+            latched |= 4
+            mem[at] = 0x30 + digit
+            at += 1
+            if not (latched & 1) and idx in FMTSEP:
+                mem[at] = 0x2C
+                at += 1
+        idx += 1
+        if idx >= len(FMTPOW):
+            break
+    mem[at] = (0x30 + value) & 0xFF
+
+
+def desc255a(mem, desc, x, y):
+    """Run BIOS $255A: two position bytes, +6 link byte cleared."""
+    mem[desc] = x & 0xFF
+    mem[desc + 1] = y & 0xFF
+    mem[desc + 6] = 0
+
+
+def stage_fmt(mem):
+    for k in range(24):
+        mem[FMTBUF + k] = FMTSENT
+
+
+def fmt_case(tag, value, flags, width):
+    mem = fresh()
+    stage_fmt(mem)
+    fmt3874(mem, FMTBUF, value, flags, width)
+    end = mem.index(0, FMTBUF) - FMTBUF
+    name = {FMTZEROS: "zeros", FMTBLANK: "blank", FMTLEFT: "left"}[flags]
+    print(f"    /* {tag.upper()}: {value} as {name}, width {width} */")
+    print("    {")
+    print("        const uint8_t *mem = mem_image;")
+    print()
+    print("        base_fmt();")
+    print(f"        run_fmt({value}, {flags}, {width});")
+    for i in range(end):
+        ck8(f"{tag} byte {i}", f"mem[BF_BUF + {i}u] == 0x{mem[FMTBUF + i]:02X}u")
+    ck8(f"{tag} nul", f"mem[BF_BUF + {end}u] == 0")
+    ck8(f"{tag} sent", f"mem[BF_BUF + {end + 1}u] == BF_SENT")
+    print("    }")
+    print()
+
+
+def v_biosfmt():
+    # BF0-BF3: zero pad, no separators, field exactly width wide.
+    fmt_case("bf0", 5, FMTZEROS, 2)
+    fmt_case("bf1", 99, FMTZEROS, 2)
+    fmt_case("bf2", 0, FMTZEROS, 4)
+    fmt_case("bf3", 1234567, FMTZEROS, 10)
+    # BF4-BF7: space pad, right-aligned, separator columns held.
+    fmt_case("bf4", 7, FMTBLANK, 2)
+    fmt_case("bf5", 0, FMTBLANK, 4)
+    fmt_case("bf6", 12, FMTBLANK, 4)
+    fmt_case("bf7", 7, FMTBLANK, 10)
+    # BF8-BF9: the separators themselves.
+    fmt_case("bf8", 1234567, FMTBLANK, 10)
+    fmt_case("bf9", 1234567890, FMTBLANK, 10)
+    # BFA-BFD: space pad, left-aligned.
+    fmt_case("bfa", 7, FMTLEFT, 2)
+    fmt_case("bfb", 0, FMTLEFT, 4)
+    fmt_case("bfc", 12, FMTLEFT, 4)
+    fmt_case("bfd", 7, FMTLEFT, 10)
+
+
+def tb_case(tag, entry, x, y):
+    mem = fresh()
+    for k in range(12):
+        mem[TBDESC + k] = FMTSENT
+    S.put32(mem, TBDESC + 2, TBSTR)
+    desc255a(mem, TBDESC, x, y)
+    which = "28f62" if entry == BLITWORDS else "28fa0"
+    print(f"    /* {tag.upper()}: ${which.upper()} with x {x:#x}, y {y:#x} */")
+    print("    {")
+    print("        const uint8_t *mem = mem_image;")
+    print()
+    print("        base_tb();")
+    print(f"        run_{which}({x}, {y}, 0x2800);")
+    ck8(f"{tag} x", f"mem[TB_DESC] == 0x{mem[TBDESC]:02X}u")
+    ck8(f"{tag} y", f"mem[TB_DESC + 1u] == 0x{mem[TBDESC + 1]:02X}u")
+    ck8(f"{tag} link", "mem[TB_DESC + 6u] == 0")
+    ck8(f"{tag} str", f"get32(mem, TB_DESC + 2u) == 0x{TBSTR:X}u")
+    ck8(f"{tag} untouched", "mem[TB_DESC + 7u] == BF_SENT")
+    ck8(f"{tag} entry", f"tb_stage.entry == 0x{entry:X}u")
+    ck8(f"{tag} desc", "tb_stage.desc == TB_DESC")
+    ck8(f"{tag} arg", "tb_stage.arg == 0x2800u")
+    ck8(f"{tag} once", "tb_stage.n == 1u")
+    print("    }")
+    print()
+
+
+def v_textblit():
+    # TB0: the word blitter tail. TB1: the glyph blitter tail.
+    tb_case("tb0", BLITWORDS, 5, 7)
+    tb_case("tb1", BLITGLYPH, 9, 11)
+    # TB2-TB3: a long argument survives only as its low byte.
+    tb_case("tb2", BLITWORDS, 0x11223344, 0x55667788)
+    tb_case("tb3", BLITGLYPH, 0x11223344, 0x55667788)
+    # TB4: the top bit of each byte goes through.
+    tb_case("tb4", BLITWORDS, 0xFF, 0x80)
+
+
 def tablecopy1a41e(mem, e):
     """Run $1A41E."""
     p = e["tab"]
@@ -4682,6 +4838,8 @@ def run_vectors():
     v_tabcopy()
     v_lvltable()
     v_spcterm()
+    v_biosfmt()
+    v_textblit()
     v_mtable()
     v_recclr()
     v_qcy()

@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "bios.h"
 #include "olist.h"
 #include "phys.h"
 
@@ -390,6 +391,27 @@ struct sis_spcterm {
 };
 
 void sis_spcterm(struct sis_spcterm *t);
+
+/* Descriptor-and-blit pair (FUN_00028F62 and FUN_00028FA0).
+ * Both stage the two position bytes of a text descriptor and
+ * then hand it to a BIOS blitter, and they differ in nothing
+ * else: $28F62 ends at the word blitter $2572, $28FA0 at the
+ * glyph blitter $3520. The ROM hardcodes the $40041C descriptor
+ * and reaches both blitters through the BIOS jump table; here
+ * the descriptor address is a field so a fixture can place it,
+ * and the blit is staged rather than performed (see bios.h).
+ *
+ * The three ROM arguments are longs used as their low words,
+ * and $255A narrows the position pair again to bytes. */
+struct sis_textblit {
+    uint32_t desc;
+    struct bios_blit *stage;
+};
+
+void sis_28f62(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+               int16_t y, int16_t attr);
+void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+               int16_t y, int16_t attr);
 
 /* Snapshot position-derived work fields when +0x36 is clear:
  * tile coords from the position longs, ground from +0x14,

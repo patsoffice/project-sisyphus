@@ -33,7 +33,7 @@ OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
        $(BUILD)/phys.o $(BUILD)/script.o $(BUILD)/text.o \
        $(BUILD)/respawn.o $(BUILD)/t6g.o $(BUILD)/w121b8.o \
-       $(BUILD)/dchain.o
+       $(BUILD)/dchain.o $(BUILD)/bios.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
@@ -101,8 +101,8 @@ $(BUILD)/test_extents: tests/test_extents.c src/extents.c src/extents.h | $(BUIL
 $(BUILD)/test_interp: tests/test_interp.c src/interp.c src/interp.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_interp.c src/interp.c
 
-$(BUILD)/test_slots: tests/test_slots.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_slots.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+$(BUILD)/test_slots: tests/test_slots.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_slots.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c
 
 $(BUILD)/test_olist: tests/test_olist.c src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_olist.c src/olist.c src/extents.c src/overlap.c
@@ -125,23 +125,23 @@ $(BUILD)/test_sight: tests/test_sight.c src/phys.c src/phys.h src/interp.c src/i
 $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_orient.c src/phys.c src/interp.c
 
-$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/dchain.c src/dchain.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_setup.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c
+$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/dchain.c src/dchain.h src/bios.c src/bios.h | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_setup.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c
 
-$(BUILD)/test_script: tests/test_script.c src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_script.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+$(BUILD)/test_script: tests/test_script.c src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_script.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c
 
-$(BUILD)/test_text: tests/test_text.c src/text.c src/text.h src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_text.c src/text.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+$(BUILD)/test_text: tests/test_text.c src/text.c src/text.h src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_text.c src/text.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c
 
-$(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/dchain.c src/dchain.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_respawn.c src/respawn.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c
+$(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/dchain.c src/dchain.h src/bios.c src/bios.h | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_respawn.c src/respawn.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c
 
-$(BUILD)/test_t6g: tests/test_t6g.c src/t6g.c src/t6g.h src/w121b8.c src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_t6g.c src/t6g.c src/w121b8.c src/respawn.c src/script.c src/slots.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+$(BUILD)/test_t6g: tests/test_t6g.c src/t6g.c src/t6g.h src/w121b8.c src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_t6g.c src/t6g.c src/w121b8.c src/respawn.c src/script.c src/slots.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c
 
-$(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/dchain.h src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_dchain.c src/dchain.c src/respawn.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c
+$(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/dchain.h src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_dchain.c src/dchain.c src/respawn.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c
 
 # Differential oracle: replay pinned inputs through the C port
 # and diff against the Marble Love golden outputs, dropping
@@ -156,8 +156,8 @@ $(BUILD)/dump_c: $(ORACLE_DIR)/dump_c.c src/phys.c src/phys.h src/interp.c src/i
 $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
 	$(HOST_CC) $(ORACLECFLAGS) -o $@ $(ORACLE_DIR)/vcmp.c
 
-$(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c | $(BUILD)
-	$(HOST_CC) $(ORACLECFLAGS) -o $@ $(ORACLE_DIR)/dump_oracle.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c
+$(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c src/bios.h | $(BUILD)
+	$(HOST_CC) $(ORACLECFLAGS) -o $@ $(ORACLE_DIR)/dump_oracle.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c
 
 check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp $(BUILD)/dump_oracle
 	[ -f $(MARBLE_ROM) ] || (echo "missing ROM blob: set MARBLE_ROM" >&2; exit 1)
@@ -185,7 +185,8 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_29cce diff_1881c diff_175c8 diff_25e7c diff_25df6 diff_121b8 \
 	diff_1bb08 diff_1bbaa diff_17934 diff_132e0 diff_13068 \
 	diff_150d0 diff_19e42 diff_19a40 diff_19baa diff_bab2 diff_160f6 \
-	diff_10456 diff_11ac2 diff_121a6 diff_26e14 diff_12d6e diff_12d46 diff_12fd0 diff_26b10 diff_26b2a diff_28f28 diff_1a668 diff_1a41e diff_190ee diff_13a98 diff_12f44 diff_12dfa diff_199d6 diff_1599a diff_15a12 diff_14bce diff_14c46 diff_172c2 diff_1778e diff_1d242 diff_1d1ec diff_12dae diff_193d8 diff_159d8 diff_18ffa diff_17346 diff_144e4 diff_1bb50 diff_182ba diff_1cc62 diff_158f6 diff_18cd2
+	diff_10456 diff_11ac2 diff_121a6 diff_26e14 diff_12d6e diff_12d46 diff_12fd0 diff_26b10 diff_26b2a diff_28f28 diff_1a668 diff_1a41e diff_190ee diff_13a98 diff_12f44 diff_12dfa diff_199d6 diff_1599a diff_15a12 diff_14bce diff_14c46 diff_172c2 diff_1778e diff_1d242 diff_1d1ec diff_12dae diff_193d8 diff_159d8 diff_18ffa diff_17346 diff_144e4 diff_1bb50 diff_182ba diff_1cc62 diff_158f6 diff_18cd2 \
+	diff_bios_3874 diff_28f62
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 

@@ -1,0 +1,90 @@
+/* Sisyphus cartridge/BIOS seam.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * The motherboard BIOS owns $000000-$007FFF and the cartridge
+ * reaches it through the low jump table ($112 is the formatter
+ * entry). The setup path calls four such services, and they do
+ * not all deserve the same treatment:
+ *
+ * - Services whose whole effect lands in cartridge work RAM are
+ *   modeled here, because cartridge code reads the result back.
+ *   $3874 formats into the caller's buffer and $28F28 then scans
+ *   that buffer; $255A fills a descriptor the cartridge owns.
+ *   Modeling them is what lets a host vector and a ROM
+ *   differential compare the same bytes on both sides.
+ * - Services that drive the hardware are staged, not modeled.
+ *   $2572 and $3520 blit into video RAM at $A03000 out of BIOS
+ *   ROM tables ($7294/$72A0/$72A5/$72AC) and BIOS RAM at
+ *   $401F3A/$401F42, which sits above the cartridge's 8 KB. None
+ *   of that is cartridge state, so the port records the request
+ *   and the board's own BIOS performs it. A differential asserts
+ *   the descriptor the request points at, never the video words.
+ *
+ * This is the sis_sound pattern applied to a second kind of
+ * handoff: the address of every staging point is the caller's to
+ * choose, so nothing here hardcodes a RAM layout.
+ */
+#ifndef SISYPHUS_BIOS_H
+#define SISYPHUS_BIOS_H
+
+#include <stdint.h>
+
+/* The format selector the cartridge passes to $3874. All three
+ * call sites ($286EE, $28E3C, $28EB2) pass 'd'; the b/o/x/X/s
+ * paths of the BIOS routine are never asked for, so only the
+ * decimal one is modeled. */
+#define BIOS_FMT_D 0x64u
+
+/* Flag byte values $3874 distinguishes on the decimal path.
+ * ZEROS pads the field with '0' and suppresses the thousands
+ * separators; BLANK pads with ' ', drops leading zeros but holds
+ * their column, and inserts separators; LEFT pads with ' ' and
+ * closes up the leading-zero columns instead of holding them. */
+#define BIOS_FMT_BLANK 0u
+#define BIOS_FMT_ZEROS 1u
+#define BIOS_FMT_LEFT 2u
+
+/* BIOS $3874, decimal path: write `value` into the NUL-ended
+ * field at `buf` right-aligned in `width` digits, per `flags`.
+ *
+ * The field is wider than `width` whenever separators can appear:
+ * the routine adds (width - 1) / 3 columns for them unless flags
+ * is ZEROS. Ten digits is the ceiling, since the divisor table
+ * runs 1e9 down to 10 and the units digit follows the loop, and
+ * `width` picks the first divisor rather than bounding the field.
+ *
+ * Negative values are out of domain. The decimal path has no sign
+ * handling (that belongs to the 's' format), so it would emit the
+ * low byte of the value plus '0'. Every cartridge call site feeds
+ * it a clamped non-negative count. */
+void bios_fmt_dec(uint8_t *mem, uint32_t buf, int32_t value,
+                  uint8_t flags, uint8_t width);
+
+/* BIOS $255A: stage the two position bytes of the descriptor at
+ * `desc` and clear its +6 link byte. */
+void bios_desc(uint8_t *mem, uint32_t desc, uint8_t x, uint8_t y);
+
+/* Which blitter a staged request names. The values are the BIOS
+ * entry addresses, so a staged record says plainly which service
+ * the cartridge asked for. */
+#define BIOS_BLIT_WORDS 0x2572u
+#define BIOS_BLIT_GLYPH 0x3520u
+
+/* One staged blit request: the BIOS entry, the descriptor it
+ * reads, and the word argument. `n` counts the requests a call
+ * made, so a host vector can assert that a routine asked once
+ * and with what. */
+struct bios_blit {
+    uint32_t entry;
+    uint32_t desc;
+    uint16_t arg;
+    unsigned int n;
+};
+
+/* Record a blit request. The board's BIOS does the work; here the
+ * call is only witnessed. */
+void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
+                     uint32_t desc, uint16_t arg);
+
+#endif /* SISYPHUS_BIOS_H */

@@ -1,0 +1,120 @@
+/* Sisyphus cartridge/BIOS seam.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * bios_fmt_dec mirrors the decimal path of BIOS $3874 closely
+ * enough to compare byte for byte, because $28F28 scans the field
+ * it writes and a ROM differential reads the same cells. The
+ * structure below follows the ROM's own: pick the first divisor
+ * from the width, fill the field with the pad byte, then walk the
+ * divisor table emitting one digit per entry with the units digit
+ * after the loop.
+ */
+#include "bios.h"
+
+/* The $3850 divisor table, 1e9 down to 10. The units digit has no
+ * divisor: it is the remainder the loop leaves behind. */
+static const int32_t BIOS_POW10[9] = {
+    1000000000, 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10,
+};
+
+#define BIOS_POW10_N 9
+
+/* $39F0: a thousands separator follows the digit from the 1e9,
+ * 1e6 and 1e3 divisors, which the ROM spells as the table
+ * addresses $3850, $385C and $3868. */
+static int bios_is_sep(int idx)
+{
+    return idx == 0 || idx == 3 || idx == 6;
+}
+
+void bios_fmt_dec(uint8_t *mem, uint32_t buf, int32_t value,
+                  uint8_t flags, uint8_t width)
+{
+    /* $38A4: the width picks the first divisor rather than
+     * bounding the field. Widths below 2 send the ROM off the
+     * front of its own table, so they are out of domain. */
+    int idx = 10 - (int)width;
+    uint8_t pad;
+    uint8_t fw;
+    uint8_t latched = flags;
+    uint32_t at;
+    uint8_t i;
+
+    if (flags == BIOS_FMT_ZEROS) {
+        /* $38AC: the zero-pad path skips the separator columns. */
+        pad = 0x30;
+        fw = width;
+    } else {
+        /* $38B2: (width - 1) / 3 columns for the separators, with
+         * the ROM's byte wrap on the subtract and byte-wide field
+         * width. */
+        pad = 0x20;
+        fw = (uint8_t)(width + (uint8_t)(((uint8_t)(width - 1u)) / 3u));
+    }
+
+    /* $38CE: NUL first, then the pad from the last column down. */
+    mem[buf + fw] = 0;
+    for (i = fw; i != 0; --i)
+        mem[buf + i - 1u] = pad;
+
+    at = buf;
+    do {
+        uint8_t digit = 0;
+
+        /* $3980: signed compare, so the divisor loop never runs on
+         * a negative value and the remainder falls through to the
+         * units digit below. The index guard is ours: a width
+         * under 2 walks the ROM off the front of its table and
+         * reads its own code bytes as a divisor, which C may not
+         * do, so such a width yields no digit here instead. */
+        while (idx >= 0 && idx < BIOS_POW10_N && value >= BIOS_POW10[idx]) {
+            value -= BIOS_POW10[idx];
+            ++digit;
+        }
+
+        if (digit == 0 && latched == BIOS_FMT_LEFT) {
+            /* $398E: close the column up instead of holding it. */
+            ++idx;
+            continue;
+        }
+        if (digit == 0 && latched == BIOS_FMT_BLANK) {
+            /* $3998: hold the digit column, and the separator
+             * column with it, leaving the pad in place. */
+            ++at;
+            if (bios_is_sep(idx))
+                ++at;
+            ++idx;
+            continue;
+        }
+
+        /* $39B2: once a digit lands, later zeros are no longer
+         * leading ones. */
+        latched = (uint8_t)(latched | 4u);
+        mem[at++] = (uint8_t)(0x30u + digit);
+        if ((latched & 1u) == 0 && bios_is_sep(idx))
+            mem[at++] = 0x2C;
+        ++idx;
+    } while (idx < BIOS_POW10_N);
+
+    /* $39E4: the units digit is whatever the divisors left, added
+     * into the low byte the way the ROM's addi.b does. */
+    mem[at] = (uint8_t)(0x30u + (uint32_t)value);
+}
+
+void bios_desc(uint8_t *mem, uint32_t desc, uint8_t x, uint8_t y)
+{
+    /* $2566: two position bytes, then the +6 link byte cleared. */
+    mem[desc] = x;
+    mem[desc + 1u] = y;
+    mem[desc + 6u] = 0;
+}
+
+void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
+                     uint32_t desc, uint16_t arg)
+{
+    stage->entry = entry;
+    stage->desc = desc;
+    stage->arg = arg;
+    ++stage->n;
+}

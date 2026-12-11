@@ -827,6 +827,27 @@ void sis_spcterm(struct sis_spcterm *t)
         mem[p] = 0;
 }
 
+/* The shared body of $28F62 and $28FA0: the two differ only in
+ * the blitter entry they finish on. */
+static void textblit(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+                     int16_t y, int16_t attr, uint32_t entry)
+{
+    bios_desc(mem, t->desc, (uint8_t)x, (uint8_t)y);
+    bios_stage_blit(t->stage, entry, t->desc, (uint16_t)attr);
+}
+
+void sis_28f62(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+               int16_t y, int16_t attr)
+{
+    textblit(mem, t, x, y, attr, BIOS_BLIT_WORDS);
+}
+
+void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+               int16_t y, int16_t attr)
+{
+    textblit(mem, t, x, y, attr, BIOS_BLIT_GLYPH);
+}
+
 void sis_syncpos(uint8_t *slot)
 {
     uint16_t tx;
