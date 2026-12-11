@@ -173,10 +173,10 @@ contains `use flake`).
 ## Status
 
 About two fifths of the way by routine count. The tree
-boots in Phosphor, and 138 of the 340 ROM routines Ghidra
-lists are ported to C, 123 of them ROM-verified against the
-board, with a host-test harness of about 3,648 checks under
-`make check` and 131 ROM differentials under
+boots in Phosphor, and 144 of the 340 ROM routines Ghidra
+lists are ported to C, 135 of them ROM-verified against the
+board, with a host-test harness of about 3,748 checks under
+`make check` and 132 ROM differentials under
 `make check-phosphor`.
 
 Nothing in that count is partial: `$10504`, the round-setup

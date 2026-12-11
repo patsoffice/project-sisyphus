@@ -10,8 +10,14 @@ Ghidra function list) and cross-references two sets:
   lead position instead, which counts too. Mid-comment
   mentions (callers, tables, data) do not count.
 - ROM-verified: routines a differential actually calls, seen
-  as set_reg pc targets in tests/phosphor/diff_*.rhai, plus
-  the routines named by differential and oracle filenames.
+  either as set_reg pc targets or as the entry argument of a
+  mach.rhai plant() in tests/phosphor/diff_*.rhai, plus the
+  routines named by differential and oracle filenames.
+
+  The plant form matters: almost every script calls routines
+  through that helper rather than setting pc itself, so counting
+  only set_reg missed every entry a script planted beyond the one
+  its filename named.
 
 Unit-tested only is the difference. Report-only: prints
 numbers for the README, never fails.
@@ -41,6 +47,10 @@ LANGUAGE = "68000:BE:32:CPU32"
 FUN_RE = re.compile(r"FUN_00([0-9A-Fa-f]{6})")
 LEAD_RE = re.compile(r"/\*+\s*(?:Sisyphus |One )?\$([0-9A-Fa-f]{4,8})\b")
 PC_RE = re.compile(r'set_reg\(\s*\d+\s*,\s*"pc"\s*,\s*0[xX]([0-9A-Fa-f]+)\s*\)')
+# plant(m, sp, entry, label, bound, args) from tests/phosphor/mach.rhai.
+PLANT_RE = re.compile(
+    r"plant\(\s*\w+\s*,\s*0[xX][0-9A-Fa-f]+\s*,\s*0[xX]([0-9A-Fa-f]+)"
+)
 FILENAME_RE = re.compile(r"(?:^|_)([0-9a-zA-Z]{1,8})\.[^.]+$")
 DUMP_RE = re.compile(r"\bFUNC ([0-9A-Fa-f]+) (\S+)")
 
@@ -103,10 +113,11 @@ def verified_in_diff(path, inventory):
     with open(path, encoding="utf-8") as handle:
         text = handle.read()
     found = set()
-    for match in PC_RE.finditer(text):
-        addr = int(match.group(1), 16)
-        if addr in inventory:
-            found.add(addr)
+    for pattern in (PC_RE, PLANT_RE):
+        for match in pattern.finditer(text):
+            addr = int(match.group(1), 16)
+            if addr in inventory:
+                found.add(addr)
     match = FILENAME_RE.search(os.path.basename(path))
     if match:
         try:
