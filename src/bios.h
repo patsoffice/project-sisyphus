@@ -16,7 +16,8 @@
  * - Services that drive the hardware are staged, not modeled.
  *   $2572 and $3520 blit into video RAM at $A03000 out of BIOS
  *   ROM tables ($7294/$72A0/$72A5/$72AC) and BIOS RAM at
- *   $401F3A/$401F42, which sits above the cartridge's 8 KB. None
+ *   $401F3A/$401F42. That is not above the cartridge's 8 KB - it
+ *   is the top slice of it, which the BIOS owns. None
  *   of that is cartridge state, so the port records the request
  *   and the board's own BIOS performs it. A differential asserts
  *   the descriptor the request points at, never the video words.
@@ -111,6 +112,51 @@ struct bios_video {
     uint32_t mode;
     uint32_t shtab;
 };
+
+/* The BIOS-owned slice at the top of the shared 8 KB work RAM.
+ * These three services are MODELLED rather than staged, by the
+ * rule above: their whole effect lands in RAM the cartridge
+ * reads back, and none of them touches video or sound hardware.
+ * Each address is a field so a host fixture can place the slice
+ * in its own image; on the board they are the $401Fxx cells
+ * named against each one. */
+struct bios_state {
+    uint32_t ctl;    /* $401FFC, the long chased for the +$0A/+$0B pair */
+    uint32_t cred;   /* $401FF7, the byte spent first */
+    uint32_t spare;  /* $401FF5, the byte spent after it */
+    uint32_t ticks;  /* $401FF8, the running tick count */
+    uint32_t stamp;  /* $401F82, the previous timestamp */
+    uint32_t flags;  /* $401F81, the accounting flag byte */
+};
+
+/* BIOS $3F3E: read the control descriptor and classify it.
+ *
+ * Chases the long at `ctl`, then compares the byte at +$0A with
+ * the ONE'S COMPLEMENT of the byte at +$0B; a mismatch makes the
+ * working value 0 rather than failing. Answers 0 when that value
+ * is below $E0 UNSIGNED, and otherwise (value & 3) + 1 - so the
+ * result is 0 or 1 to 4. */
+int32_t bios_classify(const uint8_t *mem, const struct bios_state *s);
+
+/* BIOS $4008: spend `n` from the two credit bytes.
+ *
+ * Answers 1 immediately when bios_classify reads 0, leaving the
+ * bytes alone. Otherwise answers 0 without spending anything if
+ * the two bytes together hold less than `n`. Spending takes from
+ * `cred` first, one at a time, while `n` is still positive AND
+ * that byte is still positive SIGNED; whatever is left comes off
+ * `spare` in one subtraction. Answers 1. */
+int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n);
+
+/* BIOS $43D6: accumulate elapsed ticks, then latch new flags.
+ *
+ * Replaces `stamp` with the current `ticks` and takes the
+ * difference. Adds it to the long at `stamp`+4 when bit 0 of the
+ * OLD flag byte is set, to `stamp`+8 when bit 1 is set, and to
+ * `stamp`+12 always. Then stores `flags` and answers the address
+ * of the first of those three longs - $401F86 on the board. */
+uint32_t bios_account(uint8_t *mem, const struct bios_state *s,
+                      uint8_t newflags);
 
 uint32_t bios_vaddr(const uint8_t *mem, const struct bios_video *v,
                     int8_t col, int8_t row);

@@ -157,3 +157,90 @@ void bios_vpoke(uint8_t *mem, const struct bios_video *v, int8_t col,
     mem[at] = (uint8_t)(w >> 8);
     mem[at + 1u] = (uint8_t)w;
 }
+
+
+static uint32_t bios_u32(const uint8_t *mem, uint32_t off)
+{
+    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
+        ((uint32_t)mem[off + 2u] << 8) | mem[off + 3u];
+}
+
+static void bios_put32(uint8_t *mem, uint32_t off, uint32_t v)
+{
+    mem[off] = (uint8_t)(v >> 24);
+    mem[off + 1u] = (uint8_t)(v >> 16);
+    mem[off + 2u] = (uint8_t)(v >> 8);
+    mem[off + 3u] = (uint8_t)v;
+}
+
+__attribute__((section(".text.setup")))
+/* The three $401Fxx services below land in .text.setup: the
+ * catch-all chunk C at $20000 filled up when they were added, so
+ * sys1.ld deals them a slice of the chunk I slack alongside the
+ * other setup leaves. */
+int32_t bios_classify(const uint8_t *mem, const struct bios_state *s)
+{
+    uint32_t rec = bios_u32(mem, s->ctl);
+    /* $3F4C and $3F54: the pair is read as bytes, and $3F56 takes
+     * the one's complement of the second before $3F58 compares. */
+    uint8_t v = mem[rec + 0x0Au];
+    uint8_t chk = (uint8_t)~mem[rec + 0x0Bu];
+
+    if (v != chk)
+        v = 0;
+    /* $3F5E is a cmpi.b with $3F62 a bcs, so the bound is
+     * UNSIGNED: $E0 and over pass, everything below answers 0. */
+    if (v < 0xE0u)
+        return 0;
+    return (int32_t)((v & 3u) + 1u);
+}
+
+__attribute__((section(".text.setup")))
+int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n)
+{
+    uint32_t total;
+
+    /* $401C: no control descriptor, nothing to charge. */
+    if (bios_classify(mem, s) == 0)
+        return 1;
+    total = (uint32_t)mem[s->cred] + mem[s->spare];
+    /* $4032 compares as longs with $4034 a bcc, so this bound is
+     * unsigned too. */
+    if (total < (uint32_t)n)
+        return 0;
+    /* $403E tests the byte SIGNED (tst.b then bls), so a byte of
+     * $80 or over stops the loop at once and the whole of n comes
+     * off the spare instead. */
+    while (n > 0 && (int8_t)mem[s->cred] > 0) {
+        --n;
+        mem[s->cred] = (uint8_t)(mem[s->cred] - 1u);
+    }
+    /* $4048 narrows the remainder to a byte before subtracting. */
+    mem[s->spare] = (uint8_t)(mem[s->spare] - (uint8_t)n);
+    return 1;
+}
+
+__attribute__((section(".text.setup")))
+uint32_t bios_account(uint8_t *mem, const struct bios_state *s,
+                      uint8_t newflags)
+{
+    uint32_t now = bios_u32(mem, s->ticks);
+    uint32_t prev = bios_u32(mem, s->stamp);
+    uint32_t gap = now - prev;
+    uint8_t old = mem[s->flags];
+
+    bios_put32(mem, s->stamp, now);
+    /* $43F6 and $4402 test the OLD flag byte, which $4414 only
+     * replaces afterwards. */
+    if ((old & 1u) != 0)
+        bios_put32(mem, s->stamp + 4u,
+                   bios_u32(mem, s->stamp + 4u) + gap);
+    if ((old & 2u) != 0)
+        bios_put32(mem, s->stamp + 8u,
+                   bios_u32(mem, s->stamp + 8u) + gap);
+    bios_put32(mem, s->stamp + 12u,
+               bios_u32(mem, s->stamp + 12u) + gap);
+    mem[s->flags] = newflags;
+    /* $4416: the answer is the address of the first counter. */
+    return s->stamp + 4u;
+}

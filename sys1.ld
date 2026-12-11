@@ -29,7 +29,8 @@
  * holds the respawn.o scatter pair, sectioned out when the
  * scatter overflowed chunk D; chunk I at $14400 holds the
  * slots.o setup-leaf slice, sectioned out when the cursor
- * seeder overflowed chunk B. Later slices follow the same
+ * seeder overflowed chunk B, and the BIOS $401Fxx services when
+ * the catch-all chunk C filled. Later slices follow the same
  * pattern when a chunk fills again.
  */
 ENTRY(_cart_entry)
@@ -86,6 +87,7 @@ SECTIONS
   {
     *slots.o(.text.setup)
     *dchain.o(.text.setup)
+    *bios.o(.text.setup)
   } > CART
 
   .fixup0 0x17FFE :

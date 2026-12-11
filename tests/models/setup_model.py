@@ -5298,6 +5298,175 @@ def v_armreset():
             )
 
 
+# $3F3E/$4008/$43D6 fixture map: the BIOS-owned cells, placed
+# above every other fixture. The C fixtures mirror these one to
+# one. On the board they are $401FFC, $401FF7, $401FF5, $401FF8,
+# $401F82 and $401F81.
+BS_CTL = 0x6800
+BS_REC = 0x6810
+BS_CRED = 0x6820
+BS_SPARE = 0x6821
+BS_TICKS = 0x6824
+BS_STAMP = 0x6830
+BS_FLAGS = 0x6840
+
+# $3F5E: the classifier's lower bound, tested unsigned.
+CLASSIFY_MIN = 0xE0
+
+
+def classify3f3e(mem):
+    """Run $3F3E."""
+    rec = S.u32(mem, BS_CTL)
+    v = mem[rec + 0x0A]
+    # $3F56 complements the second byte before $3F58 compares.
+    if v != (~mem[rec + 0x0B]) & 0xFF:
+        v = 0
+    # $3F5E/$3F62 is cmpi.b plus bcs, so the bound is unsigned.
+    if v < CLASSIFY_MIN:
+        return 0
+    return (v & 3) + 1
+
+
+def spend4008(mem, n):
+    """Run $4008."""
+    if classify3f3e(mem) == 0:
+        return 1
+    total = mem[BS_CRED] + mem[BS_SPARE]
+    # $4032/$4034 compares longs with bcc: unsigned.
+    if total < (n & 0xFFFFFFFF):
+        return 0
+    # $403E tests the byte SIGNED, so $80 and over stops at once.
+    while n > 0 and s8v(mem[BS_CRED]) > 0:
+        n -= 1
+        mem[BS_CRED] = (mem[BS_CRED] - 1) & 0xFF
+    mem[BS_SPARE] = (mem[BS_SPARE] - (n & 0xFF)) & 0xFF
+    return 1
+
+
+def account43d6(mem, newflags):
+    """Run $43D6."""
+    now = S.u32(mem, BS_TICKS)
+    prev = S.u32(mem, BS_STAMP)
+    gap = (now - prev) & 0xFFFFFFFF
+    # $43F6 and $4402 test the OLD flags; $4414 replaces them.
+    old = mem[BS_FLAGS]
+    S.put32(mem, BS_STAMP, now)
+    if old & 1:
+        S.put32(mem, BS_STAMP + 4, (S.u32(mem, BS_STAMP + 4) + gap) & 0xFFFFFFFF)
+    if old & 2:
+        S.put32(mem, BS_STAMP + 8, (S.u32(mem, BS_STAMP + 8) + gap) & 0xFFFFFFFF)
+    S.put32(mem, BS_STAMP + 12, (S.u32(mem, BS_STAMP + 12) + gap) & 0xFFFFFFFF)
+    mem[BS_FLAGS] = newflags
+    return BS_STAMP + 4
+
+
+def bs_case(tag, pair):
+    v, chk = pair
+    mem = fresh()
+    S.put32(mem, BS_CTL, BS_REC)
+    mem[BS_REC + 0x0A] = v
+    mem[BS_REC + 0x0B] = chk
+    want = classify3f3e(mem)
+    print(f"    /* {tag.upper()}: $3F3E with +$0A {v:#04x}, +$0B {chk:#04x} */")
+    print("    {")
+    print(f"        base_bs({v:#04x}u, {chk:#04x}u);")
+    print("        run_3f3e();")
+    ck8(f"{tag} ret", f"bs_ret == {want}")
+    print("    }")
+
+
+def sp_case(tag, pair, bytes_, n):
+    v, chk = pair
+    cred, spare = bytes_
+    mem = fresh()
+    S.put32(mem, BS_CTL, BS_REC)
+    mem[BS_REC + 0x0A] = v
+    mem[BS_REC + 0x0B] = chk
+    mem[BS_CRED] = cred
+    mem[BS_SPARE] = spare
+    want = spend4008(mem, n)
+    print(f"    /* {tag.upper()}: $4008 spend {n} from {cred:#04x}/{spare:#04x} */")
+    print("    {")
+    print("        const uint8_t *mem = mem_image;")
+    print()
+    print(f"        base_bs({v:#04x}u, {chk:#04x}u);")
+    print(f"        mem_image[BS_CRED] = {cred:#04x}u;")
+    print(f"        mem_image[BS_SPARE] = {spare:#04x}u;")
+    print(f"        run_4008({n});")
+    ck8(f"{tag} ret", f"bs_ret == {want}")
+    ck8(f"{tag} cred", f"mem[BS_CRED] == {mem[BS_CRED]:#04x}u")
+    ck8(f"{tag} spare", f"mem[BS_SPARE] == {mem[BS_SPARE]:#04x}u")
+    print("    }")
+
+
+def ac_case(tag, clock, flags, counters):
+    now, prev = clock
+    old, newflags = flags
+    c1, c2, c3 = counters
+    mem = fresh()
+    S.put32(mem, BS_TICKS, now)
+    S.put32(mem, BS_STAMP, prev)
+    S.put32(mem, BS_STAMP + 4, c1)
+    S.put32(mem, BS_STAMP + 8, c2)
+    S.put32(mem, BS_STAMP + 12, c3)
+    mem[BS_FLAGS] = old
+    want = account43d6(mem, newflags)
+    print(
+        f"    /* {tag.upper()}: $43D6 ticks {now:#x} stamp {prev:#x}"
+        f" flags {old:#04x} -> {newflags:#04x} */"
+    )
+    print("    {")
+    print("        const uint8_t *mem = mem_image;")
+    print()
+    print(
+        f"        base_ac({now:#x}u, {prev:#x}u, {old:#04x}u,"
+        f" {c1:#x}u, {c2:#x}u, {c3:#x}u);"
+    )
+    print(f"        run_43d6({newflags:#04x}u);")
+    ck8(f"{tag} ret", f"bs_addr == {want:#x}u")
+    ck8(f"{tag} stamp", f"get32(mem, BS_STAMP) == {S.u32(mem, BS_STAMP):#x}u")
+    ck8(f"{tag} c1", f"get32(mem, BS_STAMP + 4u) == {S.u32(mem, BS_STAMP + 4):#x}u")
+    ck8(f"{tag} c2", f"get32(mem, BS_STAMP + 8u) == {S.u32(mem, BS_STAMP + 8):#x}u")
+    ck8(f"{tag} c3", f"get32(mem, BS_STAMP + 12u) == {S.u32(mem, BS_STAMP + 12):#x}u")
+    ck8(f"{tag} flags", f"mem[BS_FLAGS] == {newflags:#04x}u")
+    print("    }")
+
+
+# A valid descriptor pair, and the one below the classifier bound.
+PAIR_OK = (0xE0, 0x1F)
+PAIR_LOW = (0xDF, 0x20)
+
+
+def v_bios401f():
+    # BC0-BC5: the classifier. CLASSIFY_MIN and over pass, and the
+    # low two bits pick 1 to 4; below it answers 0, and a pair that
+    # is not a one's complement is forced to 0 first.
+    bs_case("bc0", PAIR_OK)
+    bs_case("bc1", (0xE1, 0x1E))
+    bs_case("bc2", (0xE2, 0x1D))
+    bs_case("bc3", (0xE3, 0x1C))
+    bs_case("bc4", PAIR_LOW)
+    bs_case("bc5", (0xE3, 0x00))
+    # BS0: no descriptor, so nothing is charged and it still says
+    # yes. BS1-BS2: the split between the two bytes. BS3: short.
+    # BS4: a credit byte of $80 is NEGATIVE signed, so the loop
+    # spends none of it and the whole count comes off the spare.
+    # BS5: a negative count compares unsigned and is refused.
+    sp_case("bs0", PAIR_LOW, (5, 5), 3)
+    sp_case("bs1", PAIR_OK, (5, 0), 3)
+    sp_case("bs2", PAIR_OK, (2, 5), 4)
+    sp_case("bs3", PAIR_OK, (1, 1), 5)
+    sp_case("bs4", PAIR_OK, (0x80, 0x7F), 3)
+    sp_case("bs5", PAIR_OK, (5, 5), -1)
+    # BA0-BA3: each flag combination, testing the OLD byte.
+    # BA4: the tick count wrapping below the stamp.
+    ac_case("ba0", (0x100, 0x40), (0x00, 0x03), (7, 8, 9))
+    ac_case("ba1", (0x100, 0x40), (0x01, 0x00), (7, 8, 9))
+    ac_case("ba2", (0x100, 0x40), (0x02, 0x00), (7, 8, 9))
+    ac_case("ba3", (0x100, 0x40), (0x03, 0x00), (7, 8, 9))
+    ac_case("ba4", (0x10, 0xFFFFFFF0), (0x03, 0x00), (7, 8, 9))
+
+
 def run_vectors():
     v_clear()
     v_full()
@@ -5339,6 +5508,7 @@ def run_vectors():
     v_nearscan()
     v_transplant()
     v_armreset()
+    v_bios401f()
 
 
 if __name__ == "__main__":

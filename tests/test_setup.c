@@ -1450,6 +1450,57 @@ static void run_armreset(void)
     sis_armreset(&t);
 }
 
+/* $3F3E/$4008/$43D6 fixture: the BIOS-owned cells, above every
+ * other fixture. Mirrors the BS_ names in setup_model.py one to
+ * one; on the board they are $401FFC, $401FF7, $401FF5, $401FF8,
+ * $401F82 and $401F81. */
+#define BS_CTL 0x6800u
+#define BS_REC 0x6810u
+#define BS_CRED 0x6820u
+#define BS_SPARE 0x6821u
+#define BS_TICKS 0x6824u
+#define BS_STAMP 0x6830u
+#define BS_FLAGS 0x6840u
+
+static const struct bios_state bs_tabs = {
+    BS_CTL, BS_CRED, BS_SPARE, BS_TICKS, BS_STAMP, BS_FLAGS
+};
+static int32_t bs_ret;
+static uint32_t bs_addr;
+
+static void base_bs(uint8_t v, uint8_t chk)
+{
+    put32(mem_image, BS_CTL, BS_REC);
+    mem_image[BS_REC + 0x0Au] = v;
+    mem_image[BS_REC + 0x0Bu] = chk;
+}
+
+static void base_ac(uint32_t now, uint32_t prev, uint8_t old,
+                    uint32_t c1, uint32_t c2, uint32_t c3)
+{
+    put32(mem_image, BS_TICKS, now);
+    put32(mem_image, BS_STAMP, prev);
+    put32(mem_image, BS_STAMP + 4u, c1);
+    put32(mem_image, BS_STAMP + 8u, c2);
+    put32(mem_image, BS_STAMP + 12u, c3);
+    mem_image[BS_FLAGS] = old;
+}
+
+static void run_3f3e(void)
+{
+    bs_ret = bios_classify(mem_image, &bs_tabs);
+}
+
+static void run_4008(int32_t n)
+{
+    bs_ret = bios_spend(mem_image, &bs_tabs, n);
+}
+
+static void run_43d6(uint8_t f)
+{
+    bs_addr = bios_account(mem_image, &bs_tabs, f);
+}
+
 static void run_dfa(unsigned int level, int c1, int c2)
 {
     struct sis_transplant t;
@@ -5068,6 +5119,180 @@ int main(void)
     check((mem[0x66EB] == 0), "ar f01624 1f");
     check((mem[0x673A] == 0x5A), "ar f016 past st");
     check((mem[0x673B] == 0x5A), "ar f016 past idx");
+    }
+
+    /* BC0: $3F3E with +$0A 0xe0, +$0B 0x1f */
+    {
+        base_bs(0xe0u, 0x1fu);
+        run_3f3e();
+        check((bs_ret == 1), "bc0 ret");
+    }
+    /* BC1: $3F3E with +$0A 0xe1, +$0B 0x1e */
+    {
+        base_bs(0xe1u, 0x1eu);
+        run_3f3e();
+        check((bs_ret == 2), "bc1 ret");
+    }
+    /* BC2: $3F3E with +$0A 0xe2, +$0B 0x1d */
+    {
+        base_bs(0xe2u, 0x1du);
+        run_3f3e();
+        check((bs_ret == 3), "bc2 ret");
+    }
+    /* BC3: $3F3E with +$0A 0xe3, +$0B 0x1c */
+    {
+        base_bs(0xe3u, 0x1cu);
+        run_3f3e();
+        check((bs_ret == 4), "bc3 ret");
+    }
+    /* BC4: $3F3E with +$0A 0xdf, +$0B 0x20 */
+    {
+        base_bs(0xdfu, 0x20u);
+        run_3f3e();
+        check((bs_ret == 0), "bc4 ret");
+    }
+    /* BC5: $3F3E with +$0A 0xe3, +$0B 0x00 */
+    {
+        base_bs(0xe3u, 0x00u);
+        run_3f3e();
+        check((bs_ret == 0), "bc5 ret");
+    }
+    /* BS0: $4008 spend 3 from 0x05/0x05 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_bs(0xdfu, 0x20u);
+        mem_image[BS_CRED] = 0x05u;
+        mem_image[BS_SPARE] = 0x05u;
+        run_4008(3);
+        check((bs_ret == 1), "bs0 ret");
+        check((mem[BS_CRED] == 0x05u), "bs0 cred");
+        check((mem[BS_SPARE] == 0x05u), "bs0 spare");
+    }
+    /* BS1: $4008 spend 3 from 0x05/0x00 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_bs(0xe0u, 0x1fu);
+        mem_image[BS_CRED] = 0x05u;
+        mem_image[BS_SPARE] = 0x00u;
+        run_4008(3);
+        check((bs_ret == 1), "bs1 ret");
+        check((mem[BS_CRED] == 0x02u), "bs1 cred");
+        check((mem[BS_SPARE] == 0x00u), "bs1 spare");
+    }
+    /* BS2: $4008 spend 4 from 0x02/0x05 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_bs(0xe0u, 0x1fu);
+        mem_image[BS_CRED] = 0x02u;
+        mem_image[BS_SPARE] = 0x05u;
+        run_4008(4);
+        check((bs_ret == 1), "bs2 ret");
+        check((mem[BS_CRED] == 0x00u), "bs2 cred");
+        check((mem[BS_SPARE] == 0x03u), "bs2 spare");
+    }
+    /* BS3: $4008 spend 5 from 0x01/0x01 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_bs(0xe0u, 0x1fu);
+        mem_image[BS_CRED] = 0x01u;
+        mem_image[BS_SPARE] = 0x01u;
+        run_4008(5);
+        check((bs_ret == 0), "bs3 ret");
+        check((mem[BS_CRED] == 0x01u), "bs3 cred");
+        check((mem[BS_SPARE] == 0x01u), "bs3 spare");
+    }
+    /* BS4: $4008 spend 3 from 0x80/0x7f */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_bs(0xe0u, 0x1fu);
+        mem_image[BS_CRED] = 0x80u;
+        mem_image[BS_SPARE] = 0x7fu;
+        run_4008(3);
+        check((bs_ret == 1), "bs4 ret");
+        check((mem[BS_CRED] == 0x80u), "bs4 cred");
+        check((mem[BS_SPARE] == 0x7cu), "bs4 spare");
+    }
+    /* BS5: $4008 spend -1 from 0x05/0x05 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_bs(0xe0u, 0x1fu);
+        mem_image[BS_CRED] = 0x05u;
+        mem_image[BS_SPARE] = 0x05u;
+        run_4008(-1);
+        check((bs_ret == 0), "bs5 ret");
+        check((mem[BS_CRED] == 0x05u), "bs5 cred");
+        check((mem[BS_SPARE] == 0x05u), "bs5 spare");
+    }
+    /* BA0: $43D6 ticks 0x100 stamp 0x40 flags 0x00 -> 0x03 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_ac(0x100u, 0x40u, 0x00u, 0x7u, 0x8u, 0x9u);
+        run_43d6(0x03u);
+        check((bs_addr == 0x6834u), "ba0 ret");
+        check((get32(mem, BS_STAMP) == 0x100u), "ba0 stamp");
+        check((get32(mem, BS_STAMP + 4u) == 0x7u), "ba0 c1");
+        check((get32(mem, BS_STAMP + 8u) == 0x8u), "ba0 c2");
+        check((get32(mem, BS_STAMP + 12u) == 0xc9u), "ba0 c3");
+        check((mem[BS_FLAGS] == 0x03u), "ba0 flags");
+    }
+    /* BA1: $43D6 ticks 0x100 stamp 0x40 flags 0x01 -> 0x00 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_ac(0x100u, 0x40u, 0x01u, 0x7u, 0x8u, 0x9u);
+        run_43d6(0x00u);
+        check((bs_addr == 0x6834u), "ba1 ret");
+        check((get32(mem, BS_STAMP) == 0x100u), "ba1 stamp");
+        check((get32(mem, BS_STAMP + 4u) == 0xc7u), "ba1 c1");
+        check((get32(mem, BS_STAMP + 8u) == 0x8u), "ba1 c2");
+        check((get32(mem, BS_STAMP + 12u) == 0xc9u), "ba1 c3");
+        check((mem[BS_FLAGS] == 0x00u), "ba1 flags");
+    }
+    /* BA2: $43D6 ticks 0x100 stamp 0x40 flags 0x02 -> 0x00 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_ac(0x100u, 0x40u, 0x02u, 0x7u, 0x8u, 0x9u);
+        run_43d6(0x00u);
+        check((bs_addr == 0x6834u), "ba2 ret");
+        check((get32(mem, BS_STAMP) == 0x100u), "ba2 stamp");
+        check((get32(mem, BS_STAMP + 4u) == 0x7u), "ba2 c1");
+        check((get32(mem, BS_STAMP + 8u) == 0xc8u), "ba2 c2");
+        check((get32(mem, BS_STAMP + 12u) == 0xc9u), "ba2 c3");
+        check((mem[BS_FLAGS] == 0x00u), "ba2 flags");
+    }
+    /* BA3: $43D6 ticks 0x100 stamp 0x40 flags 0x03 -> 0x00 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_ac(0x100u, 0x40u, 0x03u, 0x7u, 0x8u, 0x9u);
+        run_43d6(0x00u);
+        check((bs_addr == 0x6834u), "ba3 ret");
+        check((get32(mem, BS_STAMP) == 0x100u), "ba3 stamp");
+        check((get32(mem, BS_STAMP + 4u) == 0xc7u), "ba3 c1");
+        check((get32(mem, BS_STAMP + 8u) == 0xc8u), "ba3 c2");
+        check((get32(mem, BS_STAMP + 12u) == 0xc9u), "ba3 c3");
+        check((mem[BS_FLAGS] == 0x00u), "ba3 flags");
+    }
+    /* BA4: $43D6 ticks 0x10 stamp 0xfffffff0 flags 0x03 -> 0x00 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_ac(0x10u, 0xfffffff0u, 0x03u, 0x7u, 0x8u, 0x9u);
+        run_43d6(0x00u);
+        check((bs_addr == 0x6834u), "ba4 ret");
+        check((get32(mem, BS_STAMP) == 0x10u), "ba4 stamp");
+        check((get32(mem, BS_STAMP + 4u) == 0x27u), "ba4 c1");
+        check((get32(mem, BS_STAMP + 8u) == 0x28u), "ba4 c2");
+        check((get32(mem, BS_STAMP + 12u) == 0x29u), "ba4 c3");
+        check((mem[BS_FLAGS] == 0x00u), "ba4 flags");
     }
 
     if (failures != 0) {
