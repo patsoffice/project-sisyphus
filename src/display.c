@@ -396,6 +396,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             case 2: {
                 int y;
                 int x;
+                uint32_t spr;
 
                 rr = b_rec(t, t->effe, idx);
                 status = -64;
@@ -404,29 +405,29 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 }
                 y = b_s16(t, rr, 0x1E) + 0x18;
                 x = b_s16(t, rr, 0x20) + 0x10;
-                /* b_s16 spans the full int16 range, so this lower
-                 * bound is live; cppcheck's unsigned rd_be16
-                 * model says otherwise. */
-                // cppcheck-suppress knownConditionTrueFalse
-                if (y > -0x40 && y < 0x100) {
-                    /* $27832's sprite is rr+$5A two loads deep ($2782C
-                     * then $27830). $27812's is the bare ROM address
-                     * $21F36, pushed by "pea" at $2780A. */
-                    uint32_t spr = mem[rr + 0x18] == 2
-                        ? rd_be32(mem + rd_be32(mem + rr + 0x5A))
-                        : 0x21F36u;
-
-                    sis_emit_sprite(mem, spr, (int16_t)y, (int16_t)x,
-                                        0x2800, &e);
-                    triple_loop(&e, &status, mem + rr + 0x38, 5, 0, 1);
-                    if (mem[rr + 0x67] != 0) {
-                        /* rr+$62 and two loads: $278F6 then $278FA. */
-                        sis_emit_sprite(mem,
-                                        rd_be32(mem +
-                                                rd_be32(mem + rr + 0x62)),
-                                        (int16_t)y, (int16_t)x, 0x1000,
-                                        &e);
-                    }
+                /* NO coordinate window. Every sibling arm culls on
+                 * y with a "moveq #-$40,D0 / cmp.w / bge" pair, but
+                 * this one has no comparison on either coordinate:
+                 * $277EC falls straight through to the $277F2
+                 * dispatch, and the arm's only two exits are the
+                 * byte gates at $277D2 and $278E0. The port used to
+                 * cull on -$40..$100 here, dropping sprites the ROM
+                 * emits. */
+                /* $27832's sprite is rr+$5A two loads deep ($2782C
+                 * then $27830). $27812's is the bare ROM address
+                 * $21F36, pushed by "pea" at $2780A. */
+                spr = mem[rr + 0x18] == 2
+                    ? rd_be32(mem + rd_be32(mem + rr + 0x5A))
+                    : 0x21F36u;
+                sis_emit_sprite(mem, spr, (int16_t)y, (int16_t)x, 0x2800,
+                                &e);
+                triple_loop(&e, &status, mem + rr + 0x38, 5, 0, 1);
+                if (mem[rr + 0x67] != 0) {
+                    /* rr+$62 and two loads: $278F6 then $278FA. */
+                    sis_emit_sprite(mem,
+                                    rd_be32(mem +
+                                            rd_be32(mem + rr + 0x62)),
+                                    (int16_t)y, (int16_t)x, 0x1000, &e);
                 }
                 break;
             }

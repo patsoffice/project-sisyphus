@@ -76,7 +76,13 @@ int main(void)
         { 0x0102, 0x8320, 0x0240 },
         { 0x2205, 0x07E0, 0x05A5 },
         { 0x0401, 0x0300, 0x0801 },
-        { 0x0403, 0x0400, 0x0801 }
+        { 0x0403, 0x0400, 0x0801 },
+        /* The second type-2 record, at y $518. Its arm has no
+         * coordinate window - the port used to cull this on
+         * -$40..$100 and emit nothing. Same sprite and pen as
+         * row 0, which is the other type-2 record, so only the
+         * vertical word differs. */
+        { 0x2A01, 0x23A0, 0x0963 }
     };
     uint16_t count = 0;
     int status;
@@ -203,21 +209,21 @@ int main(void)
     } else {
         printf("ok page word published\n");
     }
-    if (count != 7) {
-        printf("FAIL count: got %u want 7\n", count);
+    if (count != 8) {
+        printf("FAIL count: got %u want 8\n", count);
         failures++;
     } else {
-        printf("ok count 7\n");
+        printf("ok count 8\n");
     }
-    /* The trailing culled type-2 leaves its cull code; the 0x2C
-     * path's own 0x40|count is visible mid-run in the triplets. */
+    /* The 0x2C path's own 0x40|count is visible mid-run in the
+     * triplets. */
     if (status != -64) {
         printf("FAIL status: got %x want ffffffc0\n", status);
         failures++;
     } else {
         printf("ok status ffffffc0\n");
     }
-    for (i = 0; i < 7; ++i) {
+    for (i = 0; i < 8; ++i) {
         if (fa[i] != want[i][0] || fe[i] != want[i][1] ||
             f6[i] != want[i][2]) {
             printf("FAIL row %d: got %04x %04x %04x want %04x %04x %04x\n",
