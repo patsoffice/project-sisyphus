@@ -2119,27 +2119,28 @@ void sis_retry9(uint8_t *slot, const struct sis_foe *t)
 void sis_jitter(uint8_t *slot, const struct sis_foe *t)
 {
     uint8_t *mem = t->mem;
-    int mode = (int)(int8_t)slot[0x1A];
+    uint16_t r;
 
-    if (mode == 0) {
-        uint16_t r;
-        if (slot[0x25] == 7) {
-            r = foe_rand(mem, t->rng, 5);
-            slot[0x26] = (uint8_t)((slot[0x26] + r - 2) & 0xF);
+    /* No mode test: $1961C goes straight to the subtype compare
+     * and nothing in $1960E's body reads +0x1A. The mode gate is
+     * real but it lives in the caller, $194BA, which only routes
+     * mode 0 here. */
+    if (slot[0x25] == 7) {
+        r = foe_rand(mem, t->rng, 5);
+        slot[0x26] = (uint8_t)((slot[0x26] + r - 2) & 0xF);
+    } else {
+        if ((int32_t)setup_u32(slot, 0) == 0) {
+            r = foe_rand(mem, t->rng, 2);
+            slot[0x26] = (uint8_t)((r << 3) & 0xFF);
         } else {
-            if ((int32_t)setup_u32(slot, 0) == 0) {
-                r = foe_rand(mem, t->rng, 2);
-                slot[0x26] = (uint8_t)((r << 3) & 0xFF);
-            } else {
-                r = foe_rand(mem, t->rng, 2);
-                slot[0x26] = (uint8_t)(r * 8u + 4u);
-            }
-            r = foe_rand(mem, t->rng, 4);
-            if (r == 0 && slot[0x25] == 9) {
-                slot[0x26] = 0x10;
-                setup_put32(slot, 4, 0);
-                setup_put32(slot, 0, 0);
-            }
+            r = foe_rand(mem, t->rng, 2);
+            slot[0x26] = (uint8_t)(r * 8u + 4u);
+        }
+        r = foe_rand(mem, t->rng, 4);
+        if (r == 0 && slot[0x25] == 9) {
+            slot[0x26] = 0x10;
+            setup_put32(slot, 4, 0);
+            setup_put32(slot, 0, 0);
         }
     }
     sis_retry12(slot, t);

@@ -2441,9 +2441,11 @@ int main(void)
          * a facing pair by motion, and subtype 9 can roll a
          * full stop. The seed walks are pinned too. */
         static uint8_t mem[0x1000];
+        /* NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) */
         static const struct {
             const char *tag;
             uint8_t sub;
+            uint8_t mode;
             uint32_t vx;
             uint16_t seed;
             uint8_t eidx;
@@ -2451,18 +2453,28 @@ int main(void)
             uint32_t evy;
             uint16_t eseed;
         } rows[] = {
-            { "jit sub7", 7, 0u, 0x1234u,
+            { "jit sub7", 7, 0, 0u, 0x1234u,
               0, 0x00010000u, 0u, 0x91A2u },
-            { "jit else0", 0, 0u, 0x1234u,
+            { "jit else0", 0, 0, 0u, 0x1234u,
               0, 0x00040000u, 0u, 0x4689u },
-            { "jit elsepos", 0, 0x00010000u, 0x1234u,
+            { "jit elsepos", 0, 0, 0x00010000u, 0x1234u,
               0, 0x00040000u, 0u, 0x4689u },
-            { "jit zero", 9, 0u, 1u,
+            { "jit zero", 9, 0, 0u, 1u,
               0x10, 0u, 0u, 0x0020u },
+            /* $1960E has NO mode test - $1961C goes straight to
+             * the subtype compare and nothing in the body reads
+             * +0x1A. The mode gate lives in the caller, $194BA.
+             * These two rows must match "jit else0" exactly,
+             * seed walk included; with a mode guard they would
+             * leave the seed untouched. */
+            { "jit mode1", 0, 1, 0u, 0x1234u,
+              0, 0x00040000u, 0u, 0x4689u },
+            { "jit modeff", 0, 0xFF, 0u, 0x1234u,
+              0, 0x00040000u, 0u, 0x4689u },
         };
         unsigned int i;
 
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < 6; i++) {
             uint8_t *slot = mem + 0x400;
             struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
                                  0x800, 0x200, 0x220, 0x240 };
@@ -2470,7 +2482,7 @@ int main(void)
             memset(mem, 0, sizeof mem);
             foe_tables(mem);
             put16(mem, 0x600, rows[i].seed);
-            slot[0x1A] = 0;
+            slot[0x1A] = rows[i].mode;
             slot[0x25] = rows[i].sub;
             put32(slot, 0, rows[i].vx);
             put32(slot, 0x0C, 0x02D00000u);

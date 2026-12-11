@@ -752,8 +752,9 @@ void sis_retry12(uint8_t *slot, const struct sis_foe *t);
  * value, skip retesting that direction (FUN_000198bc). */
 void sis_retry9(uint8_t *slot, const struct sis_foe *t);
 
-/* Wander: for mode 0 enemies, pick a nearby facing direction at
- * random. Subtype 7 draws once for a narrow random turn; other
+/* Wander: pick a nearby facing direction at random. The mode
+ * gate is the CALLER's: $1960E itself never reads +0x1A, and
+ * $194BA is what routes only mode 0 here. Subtype 7 draws once for a narrow random turn; other
  * subtypes draw twice, one of two facing pairs depending on
  * whether the enemy is stopped plus a stop roll. A subtype 9
  * enemy can roll a full stop, then probe for room with the
