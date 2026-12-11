@@ -71,4 +71,68 @@ struct sis_anim {
 void sis_26bee(uint8_t *mem, const struct sis_anim *a);
 void sis_26c78(uint8_t *mem, const struct sis_anim *a);
 
+/* $288F8: pick one of three sound ids by a threshold on a timer
+ * word and hand it to $158AC.
+ *
+ *   timer >= 24        -> $67
+ *   12 <= timer < 24   -> $65
+ *   timer < 12         -> $61
+ *
+ * The ROM writes these as "moveq #n,d0; cmp.w timer,d0; bgt", so
+ * the constant is on the LEFT and the branch is taken when the
+ * CONSTANT is greater. Read the other way round the thresholds
+ * invert; diff_288f8.rhai carries both boundaries.
+ *
+ * The comparison is signed. On the board the timer is $4003EA, and
+ * $158AC's own suppression word is $4003B8 - the same cell $100E0
+ * arms at 300, so a sound asked for during that window is dropped
+ * rather than queued. */
+struct sis_sndpick {
+    uint32_t timer;
+    uint32_t snd_dis;
+    uint32_t snd_latch;
+};
+
+void sis_288f8(uint8_t *mem, const struct sis_sndpick *s);
+
+/* $2893C: a two-sample input debounce.
+ *
+ *   state |= (prev & in)     set a bit only when both samples agree
+ *   state &= (prev | in)     clear a bit only when both agree
+ *   prev   = in
+ *   edges |= (state ^ old) & old
+ *
+ * so a bit moves only when two consecutive reads agree, and every
+ * bit that went from set to clear is ORed into the edge byte. The
+ * edge byte accumulates; it is never replaced.
+ *
+ * On the board the port is $F60001 and the three cells are $4003A8,
+ * $4003AA and $4003AC. The port does not answer a debug read, so
+ * diff_288f8.rhai measures it by staging the folds to collapse. */
+struct sis_input {
+    uint32_t port;
+    uint32_t prev;
+    uint32_t state;
+    uint32_t edges;
+};
+
+void sis_2893c(uint8_t *mem, const struct sis_input *in);
+
+/* $28C38: a three-level countdown over a record.
+ *
+ *   +4  a byte, reloaded at 5   six steps
+ *   +2  a byte, reloaded at 9   ten steps
+ *   +0  a word
+ *
+ * Six times ten is sixty, so at 60 Hz the word is a one-second
+ * clock. $FF at +4 disables the whole thing.
+ *
+ * Each byte is tested for SIGN after its decrement, not for zero,
+ * which is what gives six and ten steps rather than five and nine.
+ *
+ * Answers a bit mask: 2 when the word moved, and 3 when the word
+ * reached -1. $28C68 ORs in bit 0 and then FALLS THROUGH to the
+ * bit 1 OR, so -1 always carries both. */
+int32_t sis_28c38(uint8_t *mem, uint32_t rec);
+
 #endif /* SISYPHUS_VBLANK_H */

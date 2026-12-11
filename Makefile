@@ -130,8 +130,8 @@ $(BUILD)/test_sight: tests/test_sight.c src/phys.c src/phys.h src/interp.c src/i
 $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_orient.c src/phys.c src/interp.c
 
-$(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/vblank.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_vblank.c src/vblank.c
+$(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/vblank.h src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c src/display.c src/dchain.c src/frame.c | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_vblank.c src/vblank.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c src/display.c src/dchain.c src/frame.c
 
 $(BUILD)/test_boot: tests/test_boot.c src/boot.c src/boot.h src/bios.c src/bios.h src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_boot.c src/boot.c src/bios.c src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c
@@ -236,7 +236,7 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_10504 \
 	diff_machine \
 	diff_41c8 \
-	diff_1a9cc diff_boot_entry diff_26bee
+	diff_1a9cc diff_boot_entry diff_26bee diff_288f8
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 

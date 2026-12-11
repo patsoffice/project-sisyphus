@@ -196,10 +196,148 @@ static void t_26c78(void)
     check(mem[V_REC + 113u] == 0x81, "26c78 a negative index never wraps");
 }
 
+/* ---------------- $288F8, $2893C, $28C38 ---------------- */
+
+#define V_TIMER 0x0700u
+#define V_DIS 0x0702u
+#define V_LATCH 0x0704u
+#define V_PORT 0x0710u
+#define V_PREV 0x0711u
+#define V_STATE 0x0712u
+#define V_EDGES 0x0713u
+#define V_CREC 0x0720u
+
+static const struct sis_sndpick sctx = {V_TIMER, V_DIS, V_LATCH};
+static const struct sis_input ictx = {V_PORT, V_PREV, V_STATE, V_EDGES};
+
+/* $158AC drops the sound when its suppression word is non-zero, so
+ * every vector here leaves V_DIS clear and reads the latch. */
+static uint8_t pick(int16_t timer)
+{
+    memset(mem, 0, sizeof mem);
+    wr_w(V_TIMER, (uint16_t)timer);
+    sis_288f8(mem, &sctx);
+    return mem[V_LATCH];
+}
+
+static void t_288f8(void)
+{
+    check(pick(24) == 0x67, "288f8 timer 24 picks 67");
+    check(pick(100) == 0x67, "288f8 a large timer picks 67");
+    check(pick(23) == 0x65, "288f8 timer 23 picks 65");
+    check(pick(12) == 0x65, "288f8 timer 12 picks 65");
+    check(pick(11) == 0x61, "288f8 timer 11 picks 61");
+    check(pick(0) == 0x61, "288f8 timer 0 picks 61");
+
+    /* The comparison is signed, so a negative timer is below both
+     * thresholds rather than above them. */
+    check(pick(-1) == 0x61, "288f8 a negative timer picks 61");
+
+    /* With the suppression word set, $158AC writes no latch. */
+    memset(mem, 0, sizeof mem);
+    wr_w(V_TIMER, 100);
+    wr_w(V_DIS, 1);
+    sis_288f8(mem, &sctx);
+    check(mem[V_LATCH] == 0, "288f8 suppressed writes no latch");
+}
+
+static void debounce(uint8_t port, uint8_t prev, uint8_t state,
+                     uint8_t edges)
+{
+    memset(mem, 0, sizeof mem);
+    mem[V_PORT] = port;
+    mem[V_PREV] = prev;
+    mem[V_STATE] = state;
+    mem[V_EDGES] = edges;
+    sis_2893c(mem, &ictx);
+}
+
+static void t_2893c(void)
+{
+    /* The two collapses that the board differential used to measure
+     * the live input: both must answer the port value. */
+    debounce(0x7F, 0x00, 0xFF, 0);
+    check(mem[V_STATE] == 0x7F, "2893c prev 0 state FF collapses to the port");
+    check(mem[V_PREV] == 0x7F, "2893c stores the new sample as prev");
+
+    debounce(0x7F, 0xFF, 0x00, 0);
+    check(mem[V_STATE] == 0x7F, "2893c the other collapse agrees");
+
+    /* Agreeing samples hold the state and raise no edge. */
+    debounce(0x7F, 0x7F, 0x7F, 0);
+    check(mem[V_STATE] == 0x7F, "2893c agreeing samples hold the state");
+    check(mem[V_EDGES] == 0, "2893c no edge when nothing changed");
+
+    /* Bits both samples agree are low get cleared, and each is an
+     * edge. */
+    debounce(0x7F, 0x7F, 0xFF, 0);
+    check(mem[V_STATE] == 0x7F, "2893c clears bits both agree are low");
+    check(mem[V_EDGES] == 0x80, "2893c records those as edges");
+
+    /* One disagreeing sample moves nothing: this is what makes it a
+     * debounce rather than a copy. */
+    debounce(0x7F, 0x80, 0x5A, 0);
+    check(mem[V_STATE] == 0x5A, "2893c one disagreeing sample holds");
+    check(mem[V_EDGES] == 0, "2893c and raises no edge");
+
+    /* Edges accumulate. */
+    debounce(0x7F, 0x7F, 0xFF, 0x03);
+    check(mem[V_EDGES] == 0x83, "2893c ORs into the edges");
+
+    /* A rising edge is NOT recorded: the mask is the OLD state. */
+    debounce(0xFF, 0xFF, 0x00, 0);
+    check(mem[V_STATE] == 0xFF, "2893c a rising change does move the state");
+    check(mem[V_EDGES] == 0, "2893c but records no edge for a rise");
+}
+
+static int32_t clock_tick(uint16_t w, uint8_t b2, uint8_t b4)
+{
+    memset(mem, 0, sizeof mem);
+    wr_w(V_CREC, w);
+    mem[V_CREC + 2u] = b2;
+    mem[V_CREC + 4u] = b4;
+    return sis_28c38(mem, V_CREC);
+}
+
+static void t_28c38(void)
+{
+    check(clock_tick(5, 9, 0xFF) == 0, "28c38 disabled answers 0");
+    check(mem[V_CREC + 4u] == 0xFF, "28c38 disabled leaves the byte");
+    check(rd_w(V_CREC) == 5, "28c38 disabled leaves the word");
+
+    check(clock_tick(5, 9, 3) == 0, "28c38 a plain tick answers 0");
+    check(mem[V_CREC + 4u] == 2, "28c38 steps the fast byte");
+    check(mem[V_CREC + 2u] == 9, "28c38 leaves the slow byte");
+
+    check(clock_tick(5, 9, 0) == 0, "28c38 a fast rollover answers 0");
+    check(mem[V_CREC + 4u] == 5, "28c38 reloads the fast byte at 5");
+    check(mem[V_CREC + 2u] == 8, "28c38 steps the slow byte");
+    check(rd_w(V_CREC) == 5, "28c38 word unmoved on a fast rollover");
+
+    check(clock_tick(5, 0, 0) == 2, "28c38 a word step answers 2");
+    check(mem[V_CREC + 2u] == 9, "28c38 reloads the slow byte at 9");
+    check(rd_w(V_CREC) == 4, "28c38 steps the word");
+
+    check(clock_tick(0, 0, 0) == 3, "28c38 the word hitting -1 answers 3");
+    check(rd_w(V_CREC) == 0xFFFF, "28c38 leaves the word at -1");
+
+    /* Past -1 the equality no longer holds, so bit 0 drops but bit
+     * 1 stays: the fall-through is only for the exact value. */
+    check(clock_tick(0xFFFF, 0, 0) == 2, "28c38 past -1 answers 2 only");
+    check(rd_w(V_CREC) == 0xFFFE, "28c38 keeps counting past -1");
+
+    /* Six fast steps make one slow step: 5,4,3,2,1,0 then reload. */
+    check(clock_tick(5, 9, 5) == 0, "28c38 a full fast byte answers 0");
+    check(mem[V_CREC + 4u] == 4, "28c38 5 steps to 4");
+}
+
 int main(void)
 {
     t_26bee();
     t_26c78();
+    t_288f8();
+    t_2893c();
+    t_28c38();
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         return 1;
