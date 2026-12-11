@@ -82,7 +82,10 @@ void sis_sort_by(uint8_t *list, unsigned k, const int16_t **v,
             list[p] >= nv || list[q] >= nv) {
             return;
         }
-        if (sis_overlap(v[list[p]], v[list[q]]) == 0) {
+        /* $1A7E6: the ROM swaps when $1A80A answers non-zero and
+         * holds when it answers zero, which is the pair already
+         * being in order. */
+        if (sis_overlap(v[list[p]], v[list[q]]) != 0) {
             uint8_t a = list[p];
             uint8_t b = list[q];
             list[p] = b;
@@ -102,15 +105,12 @@ void sis_sort_by(uint8_t *list, unsigned k, const int16_t **v,
 /* One bubble pass (FUN_0001A7A8): walk p from the head and q
  * from head + k, swapping byte pairs the overlap test rejects,
  * stopping at the terminator on either pointer or at the list
- * end.
+ * end. $26F3E runs this three times, at k of 1, 2 and 3.
  *
- * The swap condition here is inverted against the ROM, which
- * swaps when $1A80A answers non-zero and holds when it answers
- * zero; this holds when it answers non-zero. That is open as
- * project-sisyphus-r8ic, measured on the board in both
- * directions. Do not read the sort assertions in
- * tests/test_olist.c as ROM parity until it closes: they were
- * written from the same reading as the code. */
+ * The swap direction is pinned on the board by
+ * tests/phosphor/diff_1a7a8.rhai: the ROM swaps when $1A80A
+ * answers non-zero and holds when it answers zero, which is the
+ * pair already sitting in order. */
 void sis_sort_pass(uint8_t *list, unsigned k,
                    const struct sis_extent_head *slots)
 {

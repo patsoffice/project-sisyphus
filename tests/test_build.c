@@ -196,6 +196,43 @@ int main(void)
         printf("ok index words\n");
     }
 
+    /* The sort path, which the run above skips with nosort = 1.
+     * That omission is how project-sisyphus-r8ic survived: this
+     * was the only sis_build test and it disabled the sort, so
+     * the inverted swap condition in sis_sort_by never ran here.
+     *
+     * This asserts only that the path is live: the sorted build
+     * must leave a different list order than the unsorted one.
+     * The passes' exact behavior is pinned next door in
+     * test_olist.c against the orders
+     * tests/phosphor/diff_1a7a8.rhai measured on the board.
+     *
+     * It is deliberately not asserting that the sort settles.
+     * Three bubble passes at strides 1, 2 and 3 are a partial
+     * sort network, and the board shows it does not: the same
+     * five-entry order needs a second sequence to finish. */
+    {
+        static uint8_t sorted[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
+        static uint8_t plain[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
+        int moved = 0;
+
+        count = 0;
+        (void)sis_build(&t, plain, 0x08, 1, &xt, pg, &count);
+        count = 0;
+        (void)sis_build(&t, sorted, 0x08, 0, &xt, pg, &count);
+        for (i = 0; i < 8; ++i) {
+            if (plain[i] != sorted[i]) {
+                moved = 1;
+            }
+        }
+        if (!moved) {
+            printf("FAIL sort path left the list untouched\n");
+            failures++;
+        } else {
+            printf("ok sort path reorders the list\n");
+        }
+    }
+
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         return 1;
