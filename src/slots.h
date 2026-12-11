@@ -413,6 +413,92 @@ void sis_28f62(uint8_t *mem, const struct sis_textblit *t, int16_t x,
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 
+/* Format-and-blit pair (FUN_00028E3C and FUN_00028EB2). Each
+ * formats `value` into the descriptor's own string, terminates it
+ * at the first space when the flags ask for the left-aligned
+ * field, and then runs the matching tail above: $28E3C ends at
+ * $28F62, $28EB2 at $28FA0.
+ *
+ * The ROM spells the field address as the long at $40041E, which
+ * is the +2 string pointer of the $40041C descriptor it blits:
+ * one cell, named twice. So the field is read out of the
+ * descriptor here rather than carried separately.
+ *
+ * The flags argument is compared as a word for the terminate
+ * step but reaches the formatter as a byte, so a value like
+ * $102 formats left-aligned without terminating. `width` is the
+ * formatter's width and doubles as the terminate scan count. */
+void sis_28e3c(uint8_t *mem, const struct sis_textblit *t, int32_t value,
+               int16_t flags, int16_t x, int16_t y, int16_t width,
+               int16_t attr);
+void sis_28eb2(uint8_t *mem, const struct sis_textblit *t, int32_t value,
+               int16_t flags, int16_t x, int16_t y, int16_t width,
+               int16_t attr);
+
+/* String stager (FUN_000286B0). Copies the NUL-ended string at
+ * *srcptr into the descriptor's own string buffer, stages the
+ * position pair, and blits with the word blitter. The ROM uses
+ * descriptor $400410 here, a different one from the $40041C the
+ * pair above shares, and spells its string buffer as $400412:
+ * the same +2 cell again.
+ *
+ * The copy moves the terminator too, and it is unbounded: the
+ * ROM's loop ends on the NUL it just wrote and nothing caps the
+ * length, so the caller owns the buffer size. */
+void sis_286b0(uint8_t *mem, const struct sis_textblit *t, uint32_t srcptr,
+               int16_t x, int16_t y, int16_t attr);
+
+/* Slot-word uploader (FUN_000286EE). Reads a word, clamps it to
+ * 99, formats it zero-padded two wide into the descriptor's
+ * string, then stages the position from a live ROM table and
+ * blits with the glyph blitter.
+ *
+ * The index picks both the attribute word (2 gives $2C00, 3
+ * gives $3400, anything else $2800) and the row, which is 0 for
+ * index 3 and 1 otherwise. The x column is a signed byte from
+ * the ROM table at $23D3C, indexed by the sign-extended index,
+ * so `xtab` carries that address for a fixture to place.
+ *
+ * The clamp is a signed word compare, so a negative word passes
+ * through to the formatter's decimal path and is out of domain
+ * there. Every ROM caller feeds it a count. */
+struct sis_slotword {
+    uint32_t desc;
+    uint32_t xtab;
+    struct bios_blit *stage;
+};
+
+void sis_286ee(uint8_t *mem, const struct sis_slotword *t, uint32_t wordaddr,
+               int8_t idx);
+
+/* Score uploader (FUN_00028624). Walks the player slots while
+ * the counter differs from the count word, and for each slot
+ * whose request bit is set formats the +0xBC score long through
+ * $28E3C, then clears the request byte.
+ *
+ * Three ROM details the port keeps. The counter is a byte but
+ * the loop compares it sign-extended against a word, so a count
+ * outside -128..127 never matches and the ROM spins; that is the
+ * domain. The request byte is sign-extended to a long before the
+ * bit mask, so a set bit 7 reads as every bit from 7 up being
+ * set. The shift is an ASL.L by a byte count, which yields zero
+ * at 32 and above rather than wrapping.
+ *
+ * The slot pointer advances whether or not the bit was set, the
+ * attribute is $2000 for slot 0 and $2400 otherwise, and the x
+ * column comes from the ROM table at $23D3A. */
+struct sis_scoreup {
+    uint32_t slots;
+    uint32_t stride;
+    uint32_t count;
+    uint32_t flag;
+    uint32_t xtab;
+    uint32_t desc;
+    struct bios_blit *stage;
+};
+
+void sis_28624(uint8_t *mem, const struct sis_scoreup *t);
+
 /* Snapshot position-derived work fields when +0x36 is clear:
  * tile coords from the position longs, ground from +0x14,
  * mode from +0x1B (FUN_000253bc). */

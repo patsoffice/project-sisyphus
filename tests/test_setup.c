@@ -1042,6 +1042,125 @@ static void run_28fa0(int32_t x, int32_t y, int32_t attr)
     tb_call(BIOS_BLIT_GLYPH, (int16_t)x, (int16_t)y, (int16_t)attr);
 }
 
+/* $28E3C fixture: the field the descriptor's +2 pointer names.
+ * The ROM calls that cell $40041E; it is the same cell as the
+ * descriptor's string pointer, so the fixture stages it once. */
+#define TB_FIELD 0x4260u
+
+static void base_tf(void)
+{
+    base_tb();
+    put32(mem_image, TB_DESC + 2u, TB_FIELD);
+    memset(mem_image + TB_FIELD, BF_SENT, 24);
+}
+
+static void tf_call(uint32_t entry, int32_t value, int32_t flags, int32_t x,
+                    int32_t y, int32_t width, int32_t attr)
+{
+    struct sis_textblit t;
+
+    memset(&t, 0, sizeof t);
+    t.desc = TB_DESC;
+    t.stage = &tb_stage;
+    if (entry == BIOS_BLIT_WORDS)
+        sis_28e3c(mem_image, &t, value, (int16_t)flags, (int16_t)x, (int16_t)y,
+                  (int16_t)width, (int16_t)attr);
+    else
+        sis_28eb2(mem_image, &t, value, (int16_t)flags, (int16_t)x, (int16_t)y,
+                  (int16_t)width, (int16_t)attr);
+}
+
+static void run_28e3c(int32_t value, int32_t flags, int32_t x, int32_t y,
+                      int32_t width, int32_t attr)
+{
+    tf_call(BIOS_BLIT_WORDS, value, flags, x, y, width, attr);
+}
+
+static void run_28eb2(int32_t value, int32_t flags, int32_t x, int32_t y,
+                      int32_t width, int32_t attr)
+{
+    tf_call(BIOS_BLIT_GLYPH, value, flags, x, y, width, attr);
+}
+
+/* $286B0/$286EE/$28624 fixture map, mirroring
+ * tests/models/setup_model.py: a source-pointer cell and string
+ * for the stager, the two live ROM column tables staged into the
+ * image, and two stride-$E2 slots with the shared count and
+ * request cells. */
+#define SG_PTR 0x4280u
+#define SG_SRC 0x4290u
+#define SW_XTAB 0x42B0u
+#define SU_XTAB 0x42C0u
+#define SU_COUNT 0x42D0u
+#define SU_FLAG 0x42D4u
+#define SU_SLOTS 0x4300u
+#define SU_STRIDE 0xE2u
+
+static const uint8_t sw_tab[4] = { 0x13, 0x0D, 0x19, 0x13 };
+static const uint8_t su_tab[2] = { 0x03, 0x20 };
+
+static void base_sg(const uint8_t *text, unsigned int n)
+{
+    base_tf();
+    put32(mem_image, SG_PTR, SG_SRC);
+    if (n != 0)
+        memcpy(mem_image + SG_SRC, text, n);
+    mem_image[SG_SRC + n] = 0;
+}
+
+static void run_286b0(int32_t x, int32_t y, int32_t attr)
+{
+    struct sis_textblit t;
+
+    memset(&t, 0, sizeof t);
+    t.desc = TB_DESC;
+    t.stage = &tb_stage;
+    sis_286b0(mem_image, &t, SG_PTR, (int16_t)x, (int16_t)y, (int16_t)attr);
+}
+
+static void base_sw(int32_t v)
+{
+    base_tf();
+    put16(mem_image, SG_PTR, (uint16_t)v);
+    memcpy(mem_image + SW_XTAB, sw_tab, sizeof sw_tab);
+}
+
+static void run_286ee(int32_t idx)
+{
+    struct sis_slotword t;
+
+    memset(&t, 0, sizeof t);
+    t.desc = TB_DESC;
+    t.xtab = SW_XTAB;
+    t.stage = &tb_stage;
+    sis_286ee(mem_image, &t, SG_PTR, (int8_t)idx);
+}
+
+static void base_su(int32_t count, int32_t flag, int32_t s0, int32_t s1)
+{
+    base_tf();
+    memcpy(mem_image + SU_XTAB, su_tab, sizeof su_tab);
+    put16(mem_image, SU_COUNT, (uint16_t)count);
+    mem_image[SU_FLAG] = (uint8_t)flag;
+    put32(mem_image, SU_SLOTS + 0xBCu, (uint32_t)s0);
+    put32(mem_image, SU_SLOTS + SU_STRIDE + 0xBCu, (uint32_t)s1);
+}
+
+static void run_28624(void)
+{
+    struct sis_scoreup t;
+
+    memset(&t, 0, sizeof t);
+    t.slots = SU_SLOTS;
+    t.stride = SU_STRIDE;
+    t.count = SU_COUNT;
+    t.flag = SU_FLAG;
+    t.xtab = SU_XTAB;
+    t.desc = TB_DESC;
+    t.stage = &tb_stage;
+    sis_28624(mem_image, &t);
+}
+
 static void base_mtbl(void)
 {
     unsigned int k;
@@ -3897,6 +4016,410 @@ int main(void)
         check((tb_stage.desc == TB_DESC), "tb4 desc");
         check((tb_stage.arg == 0x2800u), "tb4 arg");
         check((tb_stage.n == 1u), "tb4 once");
+    }
+
+    /* BIOS seam: the $28E3C/$28EB2 format-and-blit pair. */
+    /* TF0: $28E3C 7, flags 0x1, width 2 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_tf();
+        run_28e3c(7, 1, 5, 9, 2, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0x30u), "tf0 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x37u), "tf0 byte 1");
+        check((mem[TB_FIELD + 2u] == 0), "tf0 nul");
+        check((mem[TB_DESC] == 0x05u), "tf0 desc x");
+        check((mem[TB_DESC + 1u] == 0x09u), "tf0 desc y");
+        check((mem[TB_DESC + 6u] == 0), "tf0 link");
+        check((tb_stage.entry == 0x2572u), "tf0 entry");
+        check((tb_stage.n == 1u), "tf0 once");
+    }
+
+    /* TF1: $28EB2 7, flags 0x1, width 2 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_tf();
+        run_28eb2(7, 1, 5, 9, 2, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0x30u), "tf1 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x37u), "tf1 byte 1");
+        check((mem[TB_FIELD + 2u] == 0), "tf1 nul");
+        check((mem[TB_DESC] == 0x05u), "tf1 desc x");
+        check((mem[TB_DESC + 1u] == 0x09u), "tf1 desc y");
+        check((mem[TB_DESC + 6u] == 0), "tf1 link");
+        check((tb_stage.entry == 0x3520u), "tf1 entry");
+        check((tb_stage.n == 1u), "tf1 once");
+    }
+
+    /* TF2: $28E3C 7, flags 0x0, width 2 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_tf();
+        run_28e3c(7, 0, 5, 9, 2, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0x20u), "tf2 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x37u), "tf2 byte 1");
+        check((mem[TB_FIELD + 2u] == 0), "tf2 nul");
+        check((mem[TB_DESC] == 0x05u), "tf2 desc x");
+        check((mem[TB_DESC + 1u] == 0x09u), "tf2 desc y");
+        check((mem[TB_DESC + 6u] == 0), "tf2 link");
+        check((tb_stage.entry == 0x2572u), "tf2 entry");
+        check((tb_stage.n == 1u), "tf2 once");
+    }
+
+    /* TF3: $28E3C 7, flags 0x2, width 2 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_tf();
+        run_28e3c(7, 2, 5, 9, 2, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0x37u), "tf3 byte 0");
+        check((mem[TB_FIELD + 1u] == 0), "tf3 nul");
+        check((mem[TB_DESC] == 0x05u), "tf3 desc x");
+        check((mem[TB_DESC + 1u] == 0x09u), "tf3 desc y");
+        check((mem[TB_DESC + 6u] == 0), "tf3 link");
+        check((tb_stage.entry == 0x2572u), "tf3 entry");
+        check((tb_stage.n == 1u), "tf3 once");
+    }
+
+    /* TF4: $28E3C 7, flags 0x102, width 2 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_tf();
+        run_28e3c(7, 258, 5, 9, 2, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0x37u), "tf4 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x20u), "tf4 byte 1");
+        check((mem[TB_FIELD + 2u] == 0), "tf4 nul");
+        check((mem[TB_DESC] == 0x05u), "tf4 desc x");
+        check((mem[TB_DESC + 1u] == 0x09u), "tf4 desc y");
+        check((mem[TB_DESC + 6u] == 0), "tf4 link");
+        check((tb_stage.entry == 0x2572u), "tf4 entry");
+        check((tb_stage.n == 1u), "tf4 once");
+    }
+
+    /* TF5: $28EB2 12, flags 0x2, width 4 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_tf();
+        run_28eb2(12, 2, 5, 9, 4, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0x31u), "tf5 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x32u), "tf5 byte 1");
+        check((mem[TB_FIELD + 2u] == 0), "tf5 nul");
+        check((mem[TB_DESC] == 0x05u), "tf5 desc x");
+        check((mem[TB_DESC + 1u] == 0x09u), "tf5 desc y");
+        check((mem[TB_DESC + 6u] == 0), "tf5 link");
+        check((tb_stage.entry == 0x3520u), "tf5 entry");
+        check((tb_stage.n == 1u), "tf5 once");
+    }
+
+    /* TF6: $28E3C 1234, flags 0x0, width 4 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_tf();
+        run_28e3c(1234, 0, 5, 9, 4, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0x31u), "tf6 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x2Cu), "tf6 byte 1");
+        check((mem[TB_FIELD + 2u] == 0x32u), "tf6 byte 2");
+        check((mem[TB_FIELD + 3u] == 0x33u), "tf6 byte 3");
+        check((mem[TB_FIELD + 4u] == 0x34u), "tf6 byte 4");
+        check((mem[TB_FIELD + 5u] == 0), "tf6 nul");
+        check((mem[TB_DESC] == 0x05u), "tf6 desc x");
+        check((mem[TB_DESC + 1u] == 0x09u), "tf6 desc y");
+        check((mem[TB_DESC + 6u] == 0), "tf6 link");
+        check((tb_stage.entry == 0x2572u), "tf6 entry");
+        check((tb_stage.n == 1u), "tf6 once");
+    }
+
+    /* $286B0: the string stager. */
+    /* SG0: $286B0 3 bytes at x 0x5 */
+    {
+        static const uint8_t src[] = { 0x41, 0x42, 0x43 };
+        const uint8_t *mem = mem_image;
+
+        base_sg(src, sizeof src);
+        run_286b0(5, 9, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0x41u), "sg0 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x42u), "sg0 byte 1");
+        check((mem[TB_FIELD + 2u] == 0x43u), "sg0 byte 2");
+        check((mem[TB_FIELD + 3u] == 0), "sg0 nul");
+        check((mem[TB_FIELD + 4u] == BF_SENT), "sg0 stop");
+        check((mem[TB_DESC] == 0x05u), "sg0 desc x");
+        check((mem[TB_DESC + 1u] == 0x09u), "sg0 desc y");
+        check((mem[TB_DESC + 6u] == 0), "sg0 link");
+        check((tb_stage.entry == 0x2572u), "sg0 entry");
+    }
+
+    /* SG1: $286B0 0 bytes at x 0x3 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_sg(NULL, 0);
+        run_286b0(3, 4, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0), "sg1 nul");
+        check((mem[TB_FIELD + 1u] == BF_SENT), "sg1 stop");
+        check((mem[TB_DESC] == 0x03u), "sg1 desc x");
+        check((mem[TB_DESC + 1u] == 0x04u), "sg1 desc y");
+        check((mem[TB_DESC + 6u] == 0), "sg1 link");
+        check((tb_stage.entry == 0x2572u), "sg1 entry");
+    }
+
+    /* SG2: $286B0 1 bytes at x 0x11223344 */
+    {
+        static const uint8_t src[] = { 0x5A };
+        const uint8_t *mem = mem_image;
+
+        base_sg(src, sizeof src);
+        run_286b0(287454020, 1432778632, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0x5Au), "sg2 byte 0");
+        check((mem[TB_FIELD + 1u] == 0), "sg2 nul");
+        check((mem[TB_FIELD + 2u] == BF_SENT), "sg2 stop");
+        check((mem[TB_DESC] == 0x44u), "sg2 desc x");
+        check((mem[TB_DESC + 1u] == 0x88u), "sg2 desc y");
+        check((mem[TB_DESC + 6u] == 0), "sg2 link");
+        check((tb_stage.entry == 0x2572u), "sg2 entry");
+    }
+
+    /* SG3: $286B0 3 bytes at x 0xff */
+    {
+        static const uint8_t src[] = { 0xFF, 0x80, 0x7F };
+        const uint8_t *mem = mem_image;
+
+        base_sg(src, sizeof src);
+        run_286b0(255, 128, 0x2800);
+        check((mem[TB_FIELD + 0u] == 0xFFu), "sg3 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x80u), "sg3 byte 1");
+        check((mem[TB_FIELD + 2u] == 0x7Fu), "sg3 byte 2");
+        check((mem[TB_FIELD + 3u] == 0), "sg3 nul");
+        check((mem[TB_FIELD + 4u] == BF_SENT), "sg3 stop");
+        check((mem[TB_DESC] == 0xFFu), "sg3 desc x");
+        check((mem[TB_DESC + 1u] == 0x80u), "sg3 desc y");
+        check((mem[TB_DESC + 6u] == 0), "sg3 link");
+        check((tb_stage.entry == 0x2572u), "sg3 entry");
+    }
+
+    /* $286EE: the slot-word uploader. */
+    /* SW0: $286EE 7 at index 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_sw(7);
+        run_286ee(0);
+        check((mem[TB_FIELD] == 0x30u), "sw0 digit 0");
+        check((mem[TB_FIELD + 1u] == 0x37u), "sw0 digit 1");
+        check((mem[TB_FIELD + 2u] == 0), "sw0 nul");
+        check((mem[TB_FIELD + 3u] == BF_SENT), "sw0 stop");
+        check((mem[TB_DESC] == 0x13u), "sw0 column");
+        check((mem[TB_DESC + 1u] == 0x01u), "sw0 row");
+        check((mem[TB_DESC + 6u] == 0), "sw0 link");
+        check((tb_stage.entry == 0x3520u), "sw0 entry");
+    }
+
+    /* SW1: $286EE 7 at index 1 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_sw(7);
+        run_286ee(1);
+        check((mem[TB_FIELD] == 0x30u), "sw1 digit 0");
+        check((mem[TB_FIELD + 1u] == 0x37u), "sw1 digit 1");
+        check((mem[TB_FIELD + 2u] == 0), "sw1 nul");
+        check((mem[TB_FIELD + 3u] == BF_SENT), "sw1 stop");
+        check((mem[TB_DESC] == 0x0Du), "sw1 column");
+        check((mem[TB_DESC + 1u] == 0x01u), "sw1 row");
+        check((mem[TB_DESC + 6u] == 0), "sw1 link");
+        check((tb_stage.entry == 0x3520u), "sw1 entry");
+    }
+
+    /* SW2: $286EE 7 at index 2 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_sw(7);
+        run_286ee(2);
+        check((mem[TB_FIELD] == 0x30u), "sw2 digit 0");
+        check((mem[TB_FIELD + 1u] == 0x37u), "sw2 digit 1");
+        check((mem[TB_FIELD + 2u] == 0), "sw2 nul");
+        check((mem[TB_FIELD + 3u] == BF_SENT), "sw2 stop");
+        check((mem[TB_DESC] == 0x19u), "sw2 column");
+        check((mem[TB_DESC + 1u] == 0x01u), "sw2 row");
+        check((mem[TB_DESC + 6u] == 0), "sw2 link");
+        check((tb_stage.entry == 0x3520u), "sw2 entry");
+    }
+
+    /* SW3: $286EE 7 at index 3 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_sw(7);
+        run_286ee(3);
+        check((mem[TB_FIELD] == 0x30u), "sw3 digit 0");
+        check((mem[TB_FIELD + 1u] == 0x37u), "sw3 digit 1");
+        check((mem[TB_FIELD + 2u] == 0), "sw3 nul");
+        check((mem[TB_FIELD + 3u] == BF_SENT), "sw3 stop");
+        check((mem[TB_DESC] == 0x13u), "sw3 column");
+        check((mem[TB_DESC + 1u] == 0x00u), "sw3 row");
+        check((mem[TB_DESC + 6u] == 0), "sw3 link");
+        check((tb_stage.entry == 0x3520u), "sw3 entry");
+    }
+
+    /* SW4: $286EE 99 at index 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_sw(99);
+        run_286ee(0);
+        check((mem[TB_FIELD] == 0x39u), "sw4 digit 0");
+        check((mem[TB_FIELD + 1u] == 0x39u), "sw4 digit 1");
+        check((mem[TB_FIELD + 2u] == 0), "sw4 nul");
+        check((mem[TB_FIELD + 3u] == BF_SENT), "sw4 stop");
+        check((mem[TB_DESC] == 0x13u), "sw4 column");
+        check((mem[TB_DESC + 1u] == 0x01u), "sw4 row");
+        check((mem[TB_DESC + 6u] == 0), "sw4 link");
+        check((tb_stage.entry == 0x3520u), "sw4 entry");
+    }
+
+    /* SW5: $286EE 1234 at index 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_sw(1234);
+        run_286ee(0);
+        check((mem[TB_FIELD] == 0x39u), "sw5 digit 0");
+        check((mem[TB_FIELD + 1u] == 0x39u), "sw5 digit 1");
+        check((mem[TB_FIELD + 2u] == 0), "sw5 nul");
+        check((mem[TB_FIELD + 3u] == BF_SENT), "sw5 stop");
+        check((mem[TB_DESC] == 0x13u), "sw5 column");
+        check((mem[TB_DESC + 1u] == 0x01u), "sw5 row");
+        check((mem[TB_DESC + 6u] == 0), "sw5 link");
+        check((tb_stage.entry == 0x3520u), "sw5 entry");
+    }
+
+    /* SW6: $286EE 100 at index 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_sw(100);
+        run_286ee(0);
+        check((mem[TB_FIELD] == 0x39u), "sw6 digit 0");
+        check((mem[TB_FIELD + 1u] == 0x39u), "sw6 digit 1");
+        check((mem[TB_FIELD + 2u] == 0), "sw6 nul");
+        check((mem[TB_FIELD + 3u] == BF_SENT), "sw6 stop");
+        check((mem[TB_DESC] == 0x13u), "sw6 column");
+        check((mem[TB_DESC + 1u] == 0x01u), "sw6 row");
+        check((mem[TB_DESC + 6u] == 0), "sw6 link");
+        check((tb_stage.entry == 0x3520u), "sw6 entry");
+    }
+
+    /* SW7: $286EE 0 at index 0 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_sw(0);
+        run_286ee(0);
+        check((mem[TB_FIELD] == 0x30u), "sw7 digit 0");
+        check((mem[TB_FIELD + 1u] == 0x30u), "sw7 digit 1");
+        check((mem[TB_FIELD + 2u] == 0), "sw7 nul");
+        check((mem[TB_FIELD + 3u] == BF_SENT), "sw7 stop");
+        check((mem[TB_DESC] == 0x13u), "sw7 column");
+        check((mem[TB_DESC + 1u] == 0x01u), "sw7 row");
+        check((mem[TB_DESC + 6u] == 0), "sw7 link");
+        check((tb_stage.entry == 0x3520u), "sw7 entry");
+    }
+
+    /* $28624: the score uploader. */
+    /* SU0: $28624 count 2, flag 0x1 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_su(2, 1, 1234, 9999);
+        run_28624();
+        check((mem[TB_FIELD + 0u] == 0x31u), "su0 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x2Cu), "su0 byte 1");
+        check((mem[TB_FIELD + 2u] == 0x32u), "su0 byte 2");
+        check((mem[TB_FIELD + 3u] == 0x33u), "su0 byte 3");
+        check((mem[TB_FIELD + 4u] == 0x34u), "su0 byte 4");
+        check((mem[TB_FIELD + 5u] == 0), "su0 nul");
+        check((mem[TB_DESC] == 0x03u), "su0 column");
+        check((mem[TB_DESC + 1u] == 0x02u), "su0 row");
+        check((mem[SU_FLAG] == 0), "su0 cleared");
+    }
+
+    /* SU1: $28624 count 2, flag 0x2 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_su(2, 2, 1234, 9999);
+        run_28624();
+        check((mem[TB_FIELD + 0u] == 0x39u), "su1 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x2Cu), "su1 byte 1");
+        check((mem[TB_FIELD + 2u] == 0x39u), "su1 byte 2");
+        check((mem[TB_FIELD + 3u] == 0x39u), "su1 byte 3");
+        check((mem[TB_FIELD + 4u] == 0x39u), "su1 byte 4");
+        check((mem[TB_FIELD + 5u] == 0), "su1 nul");
+        check((mem[TB_DESC] == 0x20u), "su1 column");
+        check((mem[TB_DESC + 1u] == 0x02u), "su1 row");
+        check((mem[SU_FLAG] == 0), "su1 cleared");
+    }
+
+    /* SU2: $28624 count 2, flag 0x3 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_su(2, 3, 1234, 9999);
+        run_28624();
+        check((mem[TB_FIELD + 0u] == 0x39u), "su2 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x2Cu), "su2 byte 1");
+        check((mem[TB_FIELD + 2u] == 0x39u), "su2 byte 2");
+        check((mem[TB_FIELD + 3u] == 0x39u), "su2 byte 3");
+        check((mem[TB_FIELD + 4u] == 0x39u), "su2 byte 4");
+        check((mem[TB_FIELD + 5u] == 0), "su2 nul");
+        check((mem[TB_DESC] == 0x20u), "su2 column");
+        check((mem[TB_DESC + 1u] == 0x02u), "su2 row");
+        check((mem[SU_FLAG] == 0), "su2 cleared");
+    }
+
+    /* SU3: $28624 count 0, flag 0x3 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_su(0, 3, 1234, 9999);
+        run_28624();
+        check((mem[TB_FIELD] == BF_SENT), "su3 untouched");
+        check((mem[SU_FLAG] == 0), "su3 cleared");
+    }
+
+    /* SU4: $28624 count 1, flag 0x80 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_su(1, 128, 1234, 9999);
+        run_28624();
+        check((mem[TB_FIELD] == BF_SENT), "su4 untouched");
+        check((mem[SU_FLAG] == 0), "su4 cleared");
+    }
+
+    /* SU5: $28624 count 1, flag 0x1 */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_su(1, 1, 1234567, 0);
+        run_28624();
+        check((mem[TB_FIELD + 0u] == 0x31u), "su5 byte 0");
+        check((mem[TB_FIELD + 1u] == 0x2Cu), "su5 byte 1");
+        check((mem[TB_FIELD + 2u] == 0x32u), "su5 byte 2");
+        check((mem[TB_FIELD + 3u] == 0x33u), "su5 byte 3");
+        check((mem[TB_FIELD + 4u] == 0x34u), "su5 byte 4");
+        check((mem[TB_FIELD + 5u] == 0x2Cu), "su5 byte 5");
+        check((mem[TB_FIELD + 6u] == 0x35u), "su5 byte 6");
+        check((mem[TB_FIELD + 7u] == 0x36u), "su5 byte 7");
+        check((mem[TB_FIELD + 8u] == 0x37u), "su5 byte 8");
+        check((mem[TB_FIELD + 9u] == 0), "su5 nul");
+        check((mem[TB_DESC] == 0x03u), "su5 column");
+        check((mem[TB_DESC + 1u] == 0x02u), "su5 row");
+        check((mem[SU_FLAG] == 0), "su5 cleared");
     }
 
     if (failures != 0) {

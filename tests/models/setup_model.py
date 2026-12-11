@@ -1558,6 +1558,27 @@ FMTBUF = 0x4200
 FMTSENT = 0x7E
 TBDESC = 0x4240
 TBSTR = 0x4250
+TBFIELD = 0x4260
+
+# $286EE caps the word at 99 and takes row 0 only for index 3.
+SWCLAMP = 99
+SWROW0 = 3
+# An ASL.L by a byte count yields zero at 32 and above.
+SHIFTCAP = 32
+
+# $286B0 fixture: the source-pointer cell and the string itself.
+SGPTR = 0x4280
+SGSRC = 0x4290
+# The live ROM column tables, staged into the fixture image.
+SWXTAB = 0x42B0
+SWTAB = (0x13, 0x0D, 0x19, 0x13)
+SUXTAB = 0x42C0
+SUTAB = (0x03, 0x20)
+# $28624 fixture: two stride-$E2 slots and the shared cells.
+SUSLOTS = 0x4300
+SUSTRIDE = 0xE2
+SUCOUNT = 0x42D0
+SUFLAG = 0x42D4
 
 # The BIOS blitter entries the $28F62/$28FA0 pair ends on.
 BLITWORDS = 0x2572
@@ -1685,6 +1706,269 @@ def tb_case(tag, entry, x, y):
     ck8(f"{tag} once", "tb_stage.n == 1u")
     print("    }")
     print()
+
+
+def field28e3c(mem, desc, a):
+    """Run $28E3C/$28EB2 up to the staged blit."""
+    # $28E5E: the field is the descriptor's own +2 string pointer.
+    fmt3874(mem, S.u32(mem, desc + 2), a["value"], a["flags"] & 0xFF, a["width"] & 0xFF)
+    # $28E6E: a word compare, unlike the byte the formatter saw.
+    if (a["flags"] & 0xFFFF) == FMTLEFT:
+        spcterm28f28(mem, S.u32(mem, desc + 2), a["width"])
+    desc255a(mem, desc, a["x"], a["y"])
+
+
+def tf_case(tag, entry, value, flags, width):
+    mem = fresh()
+    for k in range(12):
+        mem[TBDESC + k] = FMTSENT
+    S.put32(mem, TBDESC + 2, TBFIELD)
+    for k in range(24):
+        mem[TBFIELD + k] = FMTSENT
+    field28e3c(
+        mem, TBDESC, {"value": value, "flags": flags, "width": width, "x": 5, "y": 9}
+    )
+    which = "28e3c" if entry == BLITWORDS else "28eb2"
+    end = mem.index(0, TBFIELD) - TBFIELD
+    print(
+        f"    /* {tag.upper()}: ${which.upper()} {value}, flags {flags:#x},"
+        f" width {width} */"
+    )
+    print("    {")
+    print("        const uint8_t *mem = mem_image;")
+    print()
+    print("        base_tf();")
+    print(f"        run_{which}({value}, {flags}, 5, 9, {width}, 0x2800);")
+    for i in range(end):
+        ck8(f"{tag} byte {i}", f"mem[TB_FIELD + {i}u] == 0x{mem[TBFIELD + i]:02X}u")
+    ck8(f"{tag} nul", f"mem[TB_FIELD + {end}u] == 0")
+    ck8(f"{tag} desc x", "mem[TB_DESC] == 0x05u")
+    ck8(f"{tag} desc y", "mem[TB_DESC + 1u] == 0x09u")
+    ck8(f"{tag} link", "mem[TB_DESC + 6u] == 0")
+    ck8(f"{tag} entry", f"tb_stage.entry == 0x{entry:X}u")
+    ck8(f"{tag} once", "tb_stage.n == 1u")
+    print("    }")
+    print()
+
+
+def v_textfield():
+    # TF0-TF1: zero pad through each tail, no terminate.
+    tf_case("tf0", BLITWORDS, 7, FMTZEROS, 2)
+    tf_case("tf1", BLITGLYPH, 7, FMTZEROS, 2)
+    # TF2: blank pad holds the leading column, no terminate.
+    tf_case("tf2", BLITWORDS, 7, FMTBLANK, 2)
+    # TF3: flags 2 left-aligns, then terminates at the first space.
+    tf_case("tf3", BLITWORDS, 7, FMTLEFT, 2)
+    # TF4: $102 is 2 in its low byte but not as a word, so the
+    # field is left-aligned and the trailing pad stands.
+    tf_case("tf4", BLITWORDS, 7, 0x102, 2)
+    # TF5-TF6: a wider terminate, and a separator column.
+    tf_case("tf5", BLITGLYPH, 12, FMTLEFT, 4)
+    tf_case("tf6", BLITWORDS, 1234, FMTBLANK, 4)
+
+
+def stage286b0(mem, desc, srcptr, x, y):
+    """Run $286B0."""
+    src = S.u32(mem, srcptr)
+    dst = S.u32(mem, desc + 2)
+    while True:
+        # $286CA: the terminator is copied and ends the loop.
+        c = mem[src]
+        mem[dst] = c
+        src += 1
+        dst += 1
+        if c == 0:
+            break
+    desc255a(mem, desc, x, y)
+
+
+def slotword286ee(mem, desc, xtab, wordaddr, idx):
+    """Run $286EE."""
+    v = S.s16(mem, wordaddr)
+    # $28704: a signed word compare, capping only the top.
+    v = min(v, SWCLAMP)
+    fmt3874(mem, S.u32(mem, desc + 2), v, FMTZEROS, 2)
+    # $2875E: a signed byte at the signed index, read live.
+    x = S.s8(mem, xtab + s8v(idx))
+    desc255a(mem, desc, x, 0 if idx == SWROW0 else 1)
+
+
+def scoreup28624(mem, e):
+    """Run $28624."""
+    slot = e["slots"]
+    b = 0
+    while s16v(s8v(b)) != S.s16(mem, e["count"]):
+        # $2863A: the request byte sign-extends to a long before
+        # the mask, so bit 7 reads as every bit from 7 up.
+        mask = S.s8(mem, e["flag"])
+        # $28638: an ASL.L by a byte count is zero at 32 and up.
+        bit = (1 << b) if b < SHIFTCAP else 0
+        if bit & mask:
+            x = S.s8(mem, e["xtab"] + s8v(b))
+            field28e3c(
+                mem,
+                e["desc"],
+                {
+                    "value": S.s32(mem, slot + 0xBC),
+                    "flags": FMTLEFT,
+                    "width": 7,
+                    "x": x,
+                    "y": 2,
+                },
+            )
+        # $2868C: the slot advances either way.
+        slot += e["stride"]
+        b = (b + 1) & 0xFF
+    # $286A4: cleared as a byte.
+    mem[e["flag"]] = 0
+
+
+def sg_case(tag, text, x, y):
+    mem = fresh()
+    for k in range(12):
+        mem[TBDESC + k] = FMTSENT
+    S.put32(mem, TBDESC + 2, TBFIELD)
+    for k in range(24):
+        mem[TBFIELD + k] = FMTSENT
+    S.put32(mem, SGPTR, SGSRC)
+    for k, c in enumerate(text):
+        mem[SGSRC + k] = c
+    mem[SGSRC + len(text)] = 0
+    stage286b0(mem, TBDESC, SGPTR, x, y)
+    print(f"    /* {tag.upper()}: $286B0 {len(text)} bytes at x {x:#x} */")
+    print("    {")
+    if text:
+        body = ", ".join(f"0x{c:02X}" for c in text)
+        print(f"        static const uint8_t src[] = {{ {body} }};")
+    print("        const uint8_t *mem = mem_image;")
+    print()
+    if text:
+        print("        base_sg(src, sizeof src);")
+    else:
+        print("        base_sg(NULL, 0);")
+    print(f"        run_286b0({x}, {y}, 0x2800);")
+    for i in range(len(text)):
+        ck8(f"{tag} byte {i}", f"mem[TB_FIELD + {i}u] == 0x{mem[TBFIELD + i]:02X}u")
+    ck8(f"{tag} nul", f"mem[TB_FIELD + {len(text)}u] == 0")
+    ck8(f"{tag} stop", f"mem[TB_FIELD + {len(text) + 1}u] == BF_SENT")
+    ck8(f"{tag} desc x", f"mem[TB_DESC] == 0x{mem[TBDESC]:02X}u")
+    ck8(f"{tag} desc y", f"mem[TB_DESC + 1u] == 0x{mem[TBDESC + 1]:02X}u")
+    ck8(f"{tag} link", "mem[TB_DESC + 6u] == 0")
+    ck8(f"{tag} entry", f"tb_stage.entry == 0x{BLITWORDS:X}u")
+    print("    }")
+    print()
+
+
+def v_stager():
+    # SG0: a plain string copies with its terminator, and the
+    # byte past it keeps the sentinel.
+    sg_case("sg0", [0x41, 0x42, 0x43], 5, 9)
+    # SG1: an empty source writes only the terminator.
+    sg_case("sg1", [], 3, 4)
+    # SG2: the position pair narrows to bytes.
+    sg_case("sg2", [0x5A], 0x11223344, 0x55667788)
+    # SG3: high bytes copy and stage unchanged.
+    sg_case("sg3", [0xFF, 0x80, 0x7F], 0xFF, 0x80)
+
+
+def sw_case(tag, v, idx):
+    mem = fresh()
+    for k in range(12):
+        mem[TBDESC + k] = FMTSENT
+    S.put32(mem, TBDESC + 2, TBFIELD)
+    for k in range(24):
+        mem[TBFIELD + k] = FMTSENT
+    S.put16(mem, SGPTR, v & 0xFFFF)
+    for k, c in enumerate(SWTAB):
+        mem[SWXTAB + k] = c
+    slotword286ee(mem, TBDESC, SWXTAB, SGPTR, idx)
+    print(f"    /* {tag.upper()}: $286EE {v} at index {idx} */")
+    print("    {")
+    print("        const uint8_t *mem = mem_image;")
+    print()
+    print(f"        base_sw({v});")
+    print(f"        run_286ee({idx});")
+    ck8(f"{tag} digit 0", f"mem[TB_FIELD] == 0x{mem[TBFIELD]:02X}u")
+    ck8(f"{tag} digit 1", f"mem[TB_FIELD + 1u] == 0x{mem[TBFIELD + 1]:02X}u")
+    ck8(f"{tag} nul", "mem[TB_FIELD + 2u] == 0")
+    ck8(f"{tag} stop", "mem[TB_FIELD + 3u] == BF_SENT")
+    ck8(f"{tag} column", f"mem[TB_DESC] == 0x{mem[TBDESC]:02X}u")
+    ck8(f"{tag} row", f"mem[TB_DESC + 1u] == 0x{mem[TBDESC + 1]:02X}u")
+    ck8(f"{tag} link", "mem[TB_DESC + 6u] == 0")
+    ck8(f"{tag} entry", f"tb_stage.entry == 0x{BLITGLYPH:X}u")
+    print("    }")
+    print()
+
+
+def v_slotword():
+    # SW0-SW3: each index picks its own column, and only index 3
+    # takes row 0.
+    sw_case("sw0", 7, 0)
+    sw_case("sw1", 7, 1)
+    sw_case("sw2", 7, 2)
+    sw_case("sw3", 7, 3)
+    # SW4-SW7: the clamp, its boundary, and zero.
+    sw_case("sw4", 99, 0)
+    sw_case("sw5", 1234, 0)
+    sw_case("sw6", 100, 0)
+    sw_case("sw7", 0, 0)
+
+
+def su_case(tag, count, flag, s0, s1):
+    mem = fresh()
+    for k in range(12):
+        mem[TBDESC + k] = FMTSENT
+    S.put32(mem, TBDESC + 2, TBFIELD)
+    for k in range(24):
+        mem[TBFIELD + k] = FMTSENT
+    for k, c in enumerate(SUTAB):
+        mem[SUXTAB + k] = c
+    S.put16(mem, SUCOUNT, count & 0xFFFF)
+    mem[SUFLAG] = flag
+    S.put32(mem, SUSLOTS + 0xBC, s0)
+    S.put32(mem, SUSLOTS + SUSTRIDE + 0xBC, s1)
+    e = {
+        "slots": SUSLOTS,
+        "stride": SUSTRIDE,
+        "count": SUCOUNT,
+        "flag": SUFLAG,
+        "xtab": SUXTAB,
+        "desc": TBDESC,
+    }
+    scoreup28624(mem, e)
+    end = mem.index(0, TBFIELD) - TBFIELD
+    wrote = mem[TBFIELD] != FMTSENT
+    print(f"    /* {tag.upper()}: $28624 count {count}, flag {flag:#x} */")
+    print("    {")
+    print("        const uint8_t *mem = mem_image;")
+    print()
+    print(f"        base_su({count}, {flag}, {s0}, {s1});")
+    print("        run_28624();")
+    if wrote:
+        for i in range(end):
+            ck8(f"{tag} byte {i}", f"mem[TB_FIELD + {i}u] == 0x{mem[TBFIELD + i]:02X}u")
+        ck8(f"{tag} nul", f"mem[TB_FIELD + {end}u] == 0")
+        ck8(f"{tag} column", f"mem[TB_DESC] == 0x{mem[TBDESC]:02X}u")
+        ck8(f"{tag} row", f"mem[TB_DESC + 1u] == 0x{mem[TBDESC + 1]:02X}u")
+    else:
+        ck8(f"{tag} untouched", "mem[TB_FIELD] == BF_SENT")
+    ck8(f"{tag} cleared", "mem[SU_FLAG] == 0")
+    print("    }")
+    print()
+
+
+def v_scoreup():
+    # SU0-SU2: per-slot columns, and the shared field going to
+    # whichever slot wrote last.
+    su_case("su0", 2, 0x01, 1234, 9999)
+    su_case("su1", 2, 0x02, 1234, 9999)
+    su_case("su2", 2, 0x03, 1234, 9999)
+    # SU3: a zero count runs nothing yet still clears the byte.
+    su_case("su3", 0, 0x03, 1234, 9999)
+    # SU4: bit 7 sign-extends but does not reach bit 0.
+    su_case("su4", 1, 0x80, 1234, 9999)
+    # SU5: a seven digit score fills the width exactly.
+    su_case("su5", 1, 0x01, 1234567, 0)
 
 
 def v_textblit():
@@ -4840,6 +5124,10 @@ def run_vectors():
     v_spcterm()
     v_biosfmt()
     v_textblit()
+    v_textfield()
+    v_stager()
+    v_slotword()
+    v_scoreup()
     v_mtable()
     v_recclr()
     v_qcy()

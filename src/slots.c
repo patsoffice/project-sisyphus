@@ -828,7 +828,11 @@ void sis_spcterm(struct sis_spcterm *t)
 }
 
 /* The shared body of $28F62 and $28FA0: the two differ only in
- * the blitter entry they finish on. */
+ * the blitter entry they finish on. This and the five entries
+ * below land in .text.setup with the other setup leaves, since
+ * chunk B is full: adding them to it overflows the $1FFFE
+ * checksum fixup and fails the link. */
+__attribute__((section(".text.setup")))
 static void textblit(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                      int16_t y, int16_t attr, uint32_t entry)
 {
@@ -836,16 +840,149 @@ static void textblit(uint8_t *mem, const struct sis_textblit *t, int16_t x,
     bios_stage_blit(t->stage, entry, t->desc, (uint16_t)attr);
 }
 
+__attribute__((section(".text.setup")))
 void sis_28f62(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr)
 {
     textblit(mem, t, x, y, attr, BIOS_BLIT_WORDS);
 }
 
+__attribute__((section(".text.setup")))
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr)
 {
     textblit(mem, t, x, y, attr, BIOS_BLIT_GLYPH);
+}
+
+/* The shared body of $28E3C and $28EB2. */
+__attribute__((section(".text.setup")))
+static void textfield(uint8_t *mem, const struct sis_textblit *t, int32_t value,
+                      int16_t flags, int16_t x, int16_t y, int16_t width,
+                      int16_t attr, uint32_t entry)
+{
+    /* $28E5E: the field is the descriptor's +2 string pointer.
+     * The ROM reads that cell again for the terminate step, which
+     * the formatter cannot have changed, so read it twice here
+     * too rather than cache what the ROM does not. */
+    bios_fmt_dec(mem, setup_u32(mem, t->desc + 2u), value, (uint8_t)flags,
+                 (uint8_t)width);
+
+    /* $28E6E: a word compare, unlike the byte the formatter saw. */
+    if (flags == 2) {
+        struct sis_spcterm st;
+
+        st.mem = mem;
+        st.str_addr = setup_u32(mem, t->desc + 2u);
+        st.n = width;
+        sis_spcterm(&st);
+    }
+
+    textblit(mem, t, x, y, attr, entry);
+}
+
+__attribute__((section(".text.setup")))
+void sis_28e3c(uint8_t *mem, const struct sis_textblit *t, int32_t value,
+               int16_t flags, int16_t x, int16_t y, int16_t width,
+               int16_t attr)
+{
+    textfield(mem, t, value, flags, x, y, width, attr, BIOS_BLIT_WORDS);
+}
+
+__attribute__((section(".text.setup")))
+void sis_28eb2(uint8_t *mem, const struct sis_textblit *t, int32_t value,
+               int16_t flags, int16_t x, int16_t y, int16_t width,
+               int16_t attr)
+{
+    textfield(mem, t, value, flags, x, y, width, attr, BIOS_BLIT_GLYPH);
+}
+
+__attribute__((section(".text.setup")))
+void sis_286b0(uint8_t *mem, const struct sis_textblit *t, uint32_t srcptr,
+               int16_t x, int16_t y, int16_t attr)
+{
+    uint32_t src = setup_u32(mem, srcptr);
+    uint32_t dst = setup_u32(mem, t->desc + 2u);
+    uint8_t c;
+
+    /* $286CA: a MOVE.B/BNE pair, so the terminator is copied and
+     * the loop ends on it. Nothing bounds the length. */
+    do {
+        c = mem[src++];
+        mem[dst++] = c;
+    } while (c != 0);
+
+    bios_desc(mem, t->desc, (uint8_t)x, (uint8_t)y);
+    bios_stage_blit(t->stage, BIOS_BLIT_WORDS, t->desc, (uint16_t)attr);
+}
+
+__attribute__((section(".text.setup")))
+void sis_286ee(uint8_t *mem, const struct sis_slotword *t, uint32_t wordaddr,
+               int8_t idx)
+{
+    int16_t v = (int16_t)setup_u16(mem, wordaddr);
+    int16_t attr;
+    int8_t x;
+
+    /* $28704: a signed word compare, clamping only the top. */
+    if (v > 99)
+        v = 99;
+    bios_fmt_dec(mem, setup_u32(mem, t->desc + 2u), v, BIOS_FMT_ZEROS, 2);
+
+    if (idx == 2)
+        attr = 0x2C00;
+    else if (idx == 3)
+        attr = 0x3400;
+    else
+        attr = 0x2800;
+
+    /* $2875E: the column is a signed byte out of the live ROM
+     * table. The ROM sign-extends the index before the add, but
+     * every caller passes 0 to 3, where that extension is the
+     * identity, so the add stays unsigned here rather than
+     * casting past the host build's sign-conversion check. A
+     * negative index is out of domain on both sides. */
+    x = (int8_t)mem[t->xtab + (uint8_t)idx];
+    bios_desc(mem, t->desc, (uint8_t)x, (uint8_t)(idx == 3 ? 0 : 1));
+    bios_stage_blit(t->stage, BIOS_BLIT_GLYPH, t->desc, (uint16_t)attr);
+}
+
+__attribute__((section(".text.setup")))
+void sis_28624(uint8_t *mem, const struct sis_scoreup *t)
+{
+    struct sis_textblit tb;
+    uint32_t slot = t->slots;
+    uint8_t b = 0;
+
+    tb.desc = t->desc;
+    tb.stage = t->stage;
+
+    /* $28698: the condition is tested first, and it compares the
+     * sign-extended counter byte against the count word. */
+    while ((uint16_t)(int16_t)(int8_t)b != setup_u16(mem, t->count)) {
+        /* $2863A: the request byte is sign-extended to a long
+         * before the mask, so bit 7 reads as bits 7 and up. */
+        uint32_t mask = (uint32_t)(int32_t)(int8_t)mem[t->flag];
+        /* $28638: an ASL.L by a byte count is zero at 32 and up. */
+        uint32_t bit = b < 32u ? (uint32_t)1u << b : 0u;
+
+        if ((bit & mask) != 0) {
+            /* The ROM sign-extends the counter byte for this
+             * index too. The loop's own compare keeps the count
+             * inside -128..127, so the counter stays under 128
+             * here and the extension is the identity. */
+            int8_t x = (int8_t)mem[t->xtab + b];
+
+            sis_28e3c(mem, &tb, (int32_t)setup_u32(mem, slot + 0xBCu), 2, x, 2,
+                      7, b == 0 ? 0x2000 : 0x2400);
+        }
+        /* $2868C: the slot advances whether or not the bit was
+         * set. */
+        slot += t->stride;
+        ++b;
+    }
+
+    /* $286A4: cleared as a byte. */
+    mem[t->flag] = 0;
 }
 
 void sis_syncpos(uint8_t *slot)
