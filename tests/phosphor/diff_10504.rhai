@@ -24,8 +24,8 @@
 // schedule, the count byte and the slot-word loop - is pinned in
 // the host suite instead, where the leaves are staged inert, and
 // all of it is mutation-checked there. Reaching it on the board
-// needs a differential that boots the game first, which is filed
-// separately.
+// needs a differential that boots the game first, filed as
+// project-sisyphus-fjs6.
 
 import "mach" as h;
 
