@@ -108,21 +108,11 @@ fn model(m, lvl, cls, tx, ty) {
     out
 }
 
-// This entry walks a table of up to 159 entries and calls the
-// proximity scan on each match, so a vector costs a visible slice
-// of a frame and the watchdog resets the board around frame 8.
-// Recycling the budget keeps the vector count honest: reset when
-// the count climbs, then re-arm the trap, since reset clears the
-// RAM the trap byte sits in.
-fn budget(m) {
-    if m.frame_count() >= 5 {
-        m.reset();
-        arm(m);
-    }
-}
-
 fn check(m, label, lvl, cls, tx, ty) {
-    budget(m);
+    // Up to 159 entries and a $17CB8 call per match, so a
+    // vector costs a visible slice of a frame and 71 of them
+    // outrun the watchdog.
+    h::budget(m, 5);
     stage(m, lvl, cls, tx, ty);
     let want = model(m, lvl, cls, tx, ty);
     h::plant(m, 0x401280, 0x2637A, label, 6, [0x400900]);
@@ -162,11 +152,7 @@ fn classes(m, lvl) {
     seen
 }
 
-fn arm(m) {
-    h::arm_trap(m);
-}
-
-arm(m);
+h::arm_trap(m);
 
 // N0: every class every live table carries, searched from the
 // tile origin. Six levels; $1EF1A's seventh long is not a table.

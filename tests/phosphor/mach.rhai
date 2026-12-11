@@ -72,6 +72,29 @@ fn arm_trap(m) {
     m.poke(0, 0x400160 + 1, 0xFC);
 }
 
+// Recycle the watchdog budget.
+//
+// Nothing kicks the watchdog during a planted call, so the board
+// resets itself around frame 8 and the trap cell goes with it.
+// A script whose vectors are individually quick stays inside
+// frame 0 and never needs this; one whose entry walks a long
+// table, or which plants several calls per vector, runs out
+// partway through and fails with "the watchdog reset the
+// machine" on a vector that is otherwise fine.
+//
+// Call this before staging, never after: reset clears work RAM,
+// so it would wipe the fixture. It re-arms the trap itself,
+// since the trap cell is work RAM too.
+//
+// `limit` is the frame count at which to recycle; 5 leaves room
+// for the longest single call seen so far.
+fn budget(m, limit) {
+    if m.frame_count() >= limit {
+        m.reset();
+        arm_trap(m);
+    }
+}
+
 // Plant one call and run it to the trap.
 //
 //   sp     stack base; $401280 and $400190 are both in use,
