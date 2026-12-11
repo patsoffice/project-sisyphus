@@ -217,3 +217,30 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
     }
     return (int)rows;
 }
+
+/* The screen row the walk stops at, and the column it starts
+ * each row from. */
+#define TZ_ROWS 0x1E
+#define TZ_COL 3
+
+void sis_16e8e(uint8_t *mem, const struct bios_video *v, int8_t start)
+{
+    uint8_t row = (uint8_t)start;
+
+    /* $16EBC: the condition is tested first and exits on
+     * equality, so the byte counter is what bounds a high
+     * start. */
+    while (row != TZ_ROWS) {
+        uint32_t at = bios_vaddr(mem, v, TZ_COL, (int8_t)row);
+        uint8_t k = 0;
+
+        /* $16EB0: a do-while, so all 36 words go either way. */
+        do {
+            mem[at] = 0;
+            mem[at + 1u] = 0;
+            at += 2u;
+            ++k;
+        } while (k != SIS_TILE_WORDS);
+        ++row;
+    }
+}

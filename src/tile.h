@@ -13,6 +13,8 @@
 
 #include <stdint.h>
 
+#include "bios.h"
+
 #define SIS_TILE_WORDS 36
 #define SIS_PLAY_WORDS 0x1000
 
@@ -60,5 +62,21 @@ struct sis_upreq {
  * like the ROM pending the GUI addressing check. */
 int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                uint32_t lvl6, const struct sis_upreq *q, int *d6);
+
+/* Row-table zeroer (FUN_00016E8E). Walks screen rows from
+ * `start` up to but not including $1E, and zeroes 36 words from
+ * column 3 of each. $10504 calls it with 4.
+ *
+ * The 36 is SIS_TILE_WORDS: one tile row's worth per screen row.
+ * Addresses come from the BIOS video seam rather than a flat
+ * playfield pointer, because the ROM resolves each row through
+ * $37E4 and the layout the mode word picks is part of where the
+ * words land.
+ *
+ * The row counter is a byte and the loop exits on equality, so a
+ * start above $1E wraps the counter all the way around before
+ * stopping. The inner count is a do-while, so every visited row
+ * gets all 36 words whatever the start. */
+void sis_16e8e(uint8_t *mem, const struct bios_video *v, int8_t start);
 
 #endif
