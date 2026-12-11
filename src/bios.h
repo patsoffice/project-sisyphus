@@ -87,4 +87,34 @@ struct bios_blit {
 void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
                      uint32_t desc, uint16_t arg);
 
+/* Video addressing, BIOS $37E4 and $3784. Both turn a column and
+ * row into a video word address, and $3784 then stores one word.
+ * These are modeled rather than staged, unlike the blitters
+ * above: the whole of each one is an address computation and a
+ * store, with no BIOS logic behind it, so a port can reproduce
+ * the address and a differential can compare the words written.
+ *
+ * The layout depends on the BIOS mode word. Clear, the screen is
+ * row major with 64 words to the row; set, it is the rotated
+ * layout an upright monitor wants, counting rows down from $29.
+ * The column shift is a byte from a BIOS table, indexed by the
+ * mode word doubled: 0 in the row-major layout and 6 in the
+ * rotated one.
+ *
+ * All three addresses are fields so a host fixture can place
+ * them in its own image. On the board they are $A03000 for the
+ * base, $401F42 for the mode word, and $72A5 for the shift
+ * table. Column and row are the low bytes of their arguments,
+ * sign-extended, and the value and attribute are words. */
+struct bios_video {
+    uint32_t base;
+    uint32_t mode;
+    uint32_t shtab;
+};
+
+uint32_t bios_vaddr(const uint8_t *mem, const struct bios_video *v,
+                    int8_t col, int8_t row);
+void bios_vpoke(uint8_t *mem, const struct bios_video *v, int8_t col,
+                int8_t row, uint16_t value, uint16_t attr);
+
 #endif /* SISYPHUS_BIOS_H */

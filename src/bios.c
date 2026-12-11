@@ -118,3 +118,42 @@ void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
     stage->arg = arg;
     ++stage->n;
 }
+
+static uint16_t bios_u16(const uint8_t *mem, uint32_t off)
+{
+    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
+}
+
+uint32_t bios_vaddr(const uint8_t *mem, const struct bios_video *v, int8_t col,
+                    int8_t row)
+{
+    uint16_t mode = bios_u16(mem, v->mode);
+    int32_t rterm;
+    int32_t cterm;
+    uint8_t sh;
+
+    /* $379A: the mode word picks the layout. */
+    if (mode != 0)
+        rterm = 0x29 - (int32_t)row;
+    else
+        rterm = (int32_t)row << 6;
+
+    /* $37C4: the shift byte sits one past the table base, which
+     * is why the ROM spells the base as $72A5 rather than $72A4. */
+    sh = mem[v->shtab + (uint32_t)mode * 2u];
+    /* An ASL.L by a byte count is zero at 32 and above. */
+    cterm = sh < 32u ? (int32_t)((uint32_t)(int32_t)col << sh) : 0;
+
+    /* $37D2: the word index doubles into a byte offset. */
+    return v->base + (uint32_t)((rterm + cterm) * 2);
+}
+
+void bios_vpoke(uint8_t *mem, const struct bios_video *v, int8_t col,
+                int8_t row, uint16_t value, uint16_t attr)
+{
+    uint32_t at = bios_vaddr(mem, v, col, row);
+    uint16_t w = (uint16_t)(value | attr);
+
+    mem[at] = (uint8_t)(w >> 8);
+    mem[at + 1u] = (uint8_t)w;
+}
