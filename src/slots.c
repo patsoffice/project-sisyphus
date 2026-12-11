@@ -2260,7 +2260,9 @@ void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
     uint8_t *mem = t->mem;
     uint8_t i;
 
-    if (mem[t->lvl] != 4 || slot[0x1B] != 1)
+    /* $19258 compares the $400394 WORD against 4, not its high
+     * byte - same read as sis_holes and sis_caught. */
+    if (setup_u16(mem, t->lvl) != 4u || slot[0x1B] != 1)
         return;
     for (i = 0; i < 9; i++) {
         uint32_t r = t->rec + (uint32_t)i * 0x28u;
@@ -2298,7 +2300,11 @@ void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
                     (uint16_t)((int16_t)setup_u16(slot, 0x6A) + 3));
         sis_award(slot, mem, t->accflag, t->t2, t->t3, 0xE);
         sis_accum(slot, mem, t->accflag, 500);
-        return;
+        /* No early exit: $19364's stack adjust falls through to
+         * the loop advance at $19368, so every record in range
+         * snatches in one call, each adding its own 3 to +0x6A
+         * and 500 to +0xBC. ($14E92 does stop at its first
+         * catch, so the two scans genuinely differ.) */
     }
 }
 

@@ -2605,9 +2605,17 @@ int main(void)
          * live record in reach, stamps it mode 2, sounds the
          * catch, and scores index 0xE plus 500. */
         static uint8_t mem[0x1000];
+        /* Field order follows the ROM offsets each column reads,
+         * not packed layout; this struct is local test data,
+         * never memcpy'd or put on a hot path, so the extra
+         * padding costs nothing. Same precedent as the hole
+         * table above.
+         * NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) */
         static const struct {
             const char *tag;
-            uint8_t lvl;
+            /* A WORD: $19258 compares the whole $400394 word
+             * against 4. */
+            uint16_t lvl;
             uint8_t live;
             uint8_t mode;
             uint8_t sub;
@@ -2636,10 +2644,17 @@ int main(void)
               0, 0u, 0u, 0u, 0, 0 },
             { "take second", 4, 0, 0, 9, 102, 203, 1,
               0, 0u, 0x1F4u, 0x0002242Eu, 0x08, 0x5C },
+            /* $0400 is the byte 4 in the HIGH half, which is what
+             * a byte read of the level cell would have seen. */
+            { "take lvlhi", 0x0400, 1, 0, 9, 102, 203, 0,
+              0, 0u, 0u, 0u, 0, 0 },
+            { "take lvlword", 0x0004, 1, 0, 9, 102, 203, 0,
+              2, 0x00021EFEu, 0x1F4u, 0x0002242Eu,
+              0x08, 0x5C },
         };
         unsigned int i;
 
-        for (i = 0; i < 6; i++) {
+        for (i = 0; i < 8; i++) {
             uint8_t *slot = mem + 0x400;
             struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
                                  0x800, 0x200, 0x220, 0x240 };
@@ -2649,7 +2664,7 @@ int main(void)
 
             memset(mem, 0, sizeof mem);
             foe_tables(mem);
-            mem[0x500] = rows[i].lvl;
+            put16(mem, 0x500, rows[i].lvl);
             slot[0x1B] = 1;
             slot[0x19] = 3;
             put16(slot, 0x6A, 0);
@@ -2682,6 +2697,46 @@ int main(void)
                   rows[i].tag);
             check(mem[0x300] == rows[i].eflag, rows[i].tag);
             check(mem[0x11] == rows[i].elatch, rows[i].tag);
+        }
+        /* The snatch does NOT end the scan: $19364's stack
+         * adjust falls through to the loop advance, so every
+         * record in reach snatches in one call and each adds its
+         * own 3 to +0x6A and 500 to +0xBC. ($14E92 does stop at
+         * its first catch, so the two scans differ.) */
+        {
+            uint8_t *slot = mem + 0x400;
+            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+                                 0x800, 0x200, 0x220, 0x240 };
+            struct sis_snatch s = { mem, 0x100, 0x500, 0x800,
+                                    0x10, 0x11, 0x300,
+                                    0x260, 0x280 };
+            unsigned int k;
+
+            memset(mem, 0, sizeof mem);
+            foe_tables(mem);
+            put16(mem, 0x500, 4);
+            slot[0x1B] = 1;
+            slot[0x19] = 3;
+            put16(slot, 0x6A, 0);
+            put32(slot, 0xBC, 0);
+            put16(mem, 0x100 + 0x26, 102);
+            put16(mem, 0x100 + 0x28, 203);
+            for (k = 0; k < 3; k++) {
+                uint32_t r = 0x800u + k * 0x28u;
+
+                mem[r + 0x18u] = 1;
+                mem[r + 0x1Au] = 0;
+                mem[r + 0x25u] = 9;
+                put16(mem, r + 0x0Cu, 100);
+                put16(mem, r + 0x10u, 200);
+                mem[r + 0x19u] = 0x20;
+            }
+            sis_snatch(slot, &s, &f);
+            check(mem[0x800 + 0x1A] == 2, "take all 0");
+            check(mem[0x828 + 0x1A] == 2, "take all 1");
+            check(mem[0x850 + 0x1A] == 2, "take all 2");
+            check(get16(slot, 0x6A) == 9, "take all 6a");
+            check(get32(slot, 0xBC) == 1500u, "take all bc");
         }
     }
 
