@@ -23,57 +23,38 @@
 // first byte non--1), so the fire path runs over live
 // tables.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x400190;
 const S0 = 0x400018;
 const S1 = 0x4000FA;
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
-
 // Call the $1BBAA entry with no arguments.
 // Literals repeat the top consts: fn bodies cannot see
 // script-level consts.
 fn call_1bbaa(m) {
-    poke32(m, 0x400190, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x400190);
-    m.set_reg(0, "pc", 0x1BBAA);
-    m.run_until(0, 0x400160, 5);
-    check_clean(m, "1bbaa");
+    h::plant(m, 0x400190, 0x1BBAA, "1bbaa", 5, []);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, TRAP, 0x4A);
-m.poke(0, TRAP + 1, 0xFC);
+h::arm_trap(m);
 
 // Shared zeroing: the flag, the compare byte, the count,
 // and both slots the guard scans.
 fn zero_all(m) {
     m.poke(0, 0x40076C, 0);
     m.poke(0, 0x400444, 0);
-    poke16(m, 0x400396, 0);
-    poke16(m, 0x400394, 0);
+    h::poke16(m, 0x400396, 0);
+    h::poke16(m, 0x400394, 0);
     m.poke(0, 0x400018 + 0x18, 0);
     m.poke(0, 0x400018 + 0x1A, 0);
     m.poke(0, 0x400018 + 0x1B, 0);
-    poke16(m, 0x400018 + 0x6A, 0);
+    h::poke16(m, 0x400018 + 0x6A, 0);
     m.poke(0, 0x400018 + 0xCB, 0);
     m.poke(0, 0x4000FA + 0x18, 0);
     m.poke(0, 0x4000FA + 0x1A, 0);
     m.poke(0, 0x4000FA + 0x1B, 0);
-    poke16(m, 0x4000FA + 0x6A, 0);
+    h::poke16(m, 0x4000FA + 0x6A, 0);
     m.poke(0, 0x4000FA + 0xCB, 0);
 }
 
@@ -83,16 +64,16 @@ fn zero_all(m) {
 // C A1 vector shape with the live class byte.
 zero_all(m);
 m.poke(0, 0x40076C, 1);
-poke16(m, 0x400394, 4);
-poke16(m, 0x400396, 2);
+h::poke16(m, 0x400394, 4);
+h::poke16(m, 0x400396, 2);
 m.poke(0, 0x400018 + 0x18, 1);
 m.poke(0, 0x400018 + 0x1A, 0);
 m.poke(0, 0x400018 + 0x1B, 0x14);
-poke16(m, 0x400018 + 0x6A, 5);
+h::poke16(m, 0x400018 + 0x6A, 5);
 m.poke(0, 0x4000FA + 0x18, 1);
 m.poke(0, 0x4000FA + 0x1A, 0);
 m.poke(0, 0x4000FA + 0x1B, 8);
-poke16(m, 0x4000FA + 0x6A, 3);
+h::poke16(m, 0x4000FA + 0x6A, 3);
 call_1bbaa(m);
 if m.read(0, 0x40076C) != 0 {
     throw "fire: want flag clear";
@@ -109,12 +90,12 @@ print("fire ok");
 // lacks, so the flag survives.
 zero_all(m);
 m.poke(0, 0x40076C, 1);
-poke16(m, 0x400394, 4);
-poke16(m, 0x400396, 2);
+h::poke16(m, 0x400394, 4);
+h::poke16(m, 0x400396, 2);
 m.poke(0, 0x400018 + 0x18, 1);
 m.poke(0, 0x400018 + 0x1A, 0);
 m.poke(0, 0x400018 + 0x1B, 9);
-poke16(m, 0x400018 + 0x6A, 5);
+h::poke16(m, 0x400018 + 0x6A, 5);
 call_1bbaa(m);
 if m.read(0, 0x40076C) != 1 {
     throw "miss: want flag armed";
@@ -128,12 +109,12 @@ print("miss ok");
 // edge at 7, so the guard skips it.
 zero_all(m);
 m.poke(0, 0x40076C, 1);
-poke16(m, 0x400394, 4);
-poke16(m, 0x400396, 1);
+h::poke16(m, 0x400394, 4);
+h::poke16(m, 0x400396, 1);
 m.poke(0, 0x400018 + 0x18, 1);
 m.poke(0, 0x400018 + 0x1A, 0);
 m.poke(0, 0x400018 + 0x1B, 0x14);
-poke16(m, 0x400018 + 0x6A, 7);
+h::poke16(m, 0x400018 + 0x6A, 7);
 call_1bbaa(m);
 if m.read(0, 0x40076C) != 1 {
     throw "bound: want flag armed";

@@ -19,31 +19,14 @@
 // throws out of run_until, and the exceptions assert
 // below follows sight_1800f.rhai.
 
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Call the $28F28 entry with the pointer and limit longs.
 fn call_28f28(m, str, n) {
-    poke32(m, 0x401280, 0x400160);
-    poke32(m, 0x401284, str);
-    poke32(m, 0x401288, n);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x28F28);
-    m.run_until(0, 0x400160, 300);
-    check_clean(m, "28f28");
+    h::plant(m, 0x401280, 0x28F28, "28f28", 300, [str, n]);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // S0: the space at 2 terminates with n=8.
 m.write_bytes(0, 0x400800, [0x41, 0x42, 0x20, 0x43, 0x44, 0x45, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x5A]);

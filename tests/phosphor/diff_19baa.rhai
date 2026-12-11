@@ -30,60 +30,32 @@
 // the live ROM run here confirms. The host suite pins
 // the same shapes on synthetic fixtures.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x401280;
 const REC = 0x4019F8;
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
-
 // Call the $19BAA entry. Literals repeat the top consts:
 // fn bodies cannot see script-level consts.
 fn call_19baa(m) {
-    poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x19BAA);
-    m.run_until(0, 0x400160, 200);
-    check_clean(m, "19baa");
+    h::plant(m, 0x401280, 0x19BAA, "19baa", 200, []);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, TRAP, 0x4A);
-m.poke(0, TRAP + 1, 0xFC);
+h::arm_trap(m);
 
 // Countdown tick only: mode held, sight heads zeroed.
-poke16(m, 0x400394, 4);
+h::poke16(m, 0x400394, 4);
 m.poke(0, 0x400762, 0);
-poke32(m, 0x400010, 0);
-poke16(m, 0x40097E, 0x40);
+h::poke32(m, 0x400010, 0);
+h::poke16(m, 0x40097E, 0x40);
 m.poke(0, REC + 0x18, 1);
 m.poke(0, REC + 0x1A, 1);
 m.poke(0, REC + 0x24, 0);
 m.poke(0, REC + 0x25, 5);
-poke32(m, REC + 0x0C, 0x00800000);
-poke32(m, REC + 0x10, 0x00800000);
-poke32(m, REC + 0x14, 0x00400000);
+h::poke32(m, REC + 0x0C, 0x00800000);
+h::poke32(m, REC + 0x10, 0x00800000);
+h::poke32(m, REC + 0x14, 0x00400000);
 call_19baa(m);
 if m.read(0, REC + 0x18) != 1 {
     throw "F1: want status";
@@ -94,31 +66,31 @@ if m.read(0, REC + 0x24) != 1 {
 if m.read(0, REC + 0x1A) != 1 {
     throw "F1: want mode";
 }
-if rd32(m, REC + 0x20) != 0x00880054 {
+if h::rd32(m, REC + 0x20) != 0x00880054 {
     throw "F1: want pack";
 }
-if rd16(m, REC + 0x26) != 0 {
+if h::rd16(m, REC + 0x26) != 0 {
     throw "F1: want head";
 }
 print("tick ok");
 
 // Reset past -1 with re-arm on the plant.
-poke16(m, 0x400394, 4);
+h::poke16(m, 0x400394, 4);
 m.poke(0, 0x400762, 0);
-poke32(m, 0x400010, 0);
-poke16(m, 0x40097E, 0x40);
+h::poke32(m, 0x400010, 0);
+h::poke16(m, 0x40097E, 0x40);
 m.poke(0, REC + 0x18, 1);
 m.poke(0, REC + 0x1A, 1);
 m.poke(0, REC + 0x1B, 2);
 m.poke(0, REC + 0x24, 0);
 m.poke(0, REC + 0x25, 1);
-poke32(m, REC + 0x1C, 0x400600);
-poke32(m, 0x400600, 0x11223344);
-poke32(m, 0x400604, 0xFFFFFFFF);
-poke32(m, REC + 0x04, 0);
-poke32(m, REC + 0x0C, 0x00800000);
-poke32(m, REC + 0x10, 0x00800000);
-poke32(m, REC + 0x14, 0x7FFFFFFF);
+h::poke32(m, REC + 0x1C, 0x400600);
+h::poke32(m, 0x400600, 0x11223344);
+h::poke32(m, 0x400604, 0xFFFFFFFF);
+h::poke32(m, REC + 0x04, 0);
+h::poke32(m, REC + 0x0C, 0x00800000);
+h::poke32(m, REC + 0x10, 0x00800000);
+h::poke32(m, REC + 0x14, 0x7FFFFFFF);
 call_19baa(m);
 if m.read(0, REC + 0x18) != 1 {
     throw "F2: want status";
@@ -135,13 +107,13 @@ if m.read(0, REC + 0x1B) != 1 {
 if m.read(0, REC + 0x25) != 1 {
     throw "F2: want rate";
 }
-if rd32(m, REC + 0x04) != 0 {
+if h::rd32(m, REC + 0x04) != 0 {
     throw "F2: want vel kept";
 }
-if rd32(m, REC + 0x1C) != 0x000224D6 {
+if h::rd32(m, REC + 0x1C) != 0x000224D6 {
     throw "F2: want link";
 }
-if rd32(m, REC + 0x20) != 0x00888013 {
+if h::rd32(m, REC + 0x20) != 0x00888013 {
     throw "F2: want pack";
 }
 print("reset ok");

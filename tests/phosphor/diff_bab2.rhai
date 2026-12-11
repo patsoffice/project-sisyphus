@@ -41,41 +41,19 @@
 // which the live ROM run here confirms. The host suite
 // pins the same decisions on synthetic fixtures.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x401280;
 const SLOT = 0x400800;
 const PI = 0x400C00;
 const TSCR = 0x400B00;
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
-
 // Call the $1BAB2 entry with the slot long.
 // Literals repeat the top consts: fn bodies cannot see
 // script-level consts.
 fn call_bab2(m, slot) {
-    poke32(m, 0x401280, 0x400160);
-    poke32(m, 0x401280 + 4, slot);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x1BAB2);
-    m.run_until(0, 0x400160, 50);
-    check_clean(m, "bab2");
+    h::plant(m, 0x401280, 0x1BAB2, "bab2", 50, [slot]);
 }
 
 // Scratch walk frame: extent bound, pi binding with the
@@ -84,13 +62,13 @@ fn call_bab2(m, slot) {
 // G696=0 plus G698=$14 give s=0, so the head block takes
 // the w path and the later blocks zero-fill.
 fn poke_walk(m, smax, w0) {
-    poke16(m, 0x400478, 0x100);
-    poke32(m, 0x400474, 0x400C00);
-    poke32(m, 0x400C00, 0x400D00);
-    poke16(m, 0x400C00 + 0x18, smax);
-    poke32(m, 0x40065A, 0x400B00);
-    poke32(m, 0xA00066, 0x12345678);
-    poke16(m, 0x400B00 + 0x2CE, w0);
+    h::poke16(m, 0x400478, 0x100);
+    h::poke32(m, 0x400474, 0x400C00);
+    h::poke32(m, 0x400C00, 0x400D00);
+    h::poke16(m, 0x400C00 + 0x18, smax);
+    h::poke32(m, 0x40065A, 0x400B00);
+    h::poke32(m, 0xA00066, 0x12345678);
+    h::poke16(m, 0x400B00 + 0x2CE, w0);
 }
 
 fn zero_cache(m) {
@@ -99,20 +77,20 @@ fn zero_cache(m) {
 }
 
 fn poke_slot(m, x, y, z) {
-    poke16(m, 0x400800 + 0x0C, x);
-    poke16(m, 0x400800 + 0x10, y);
-    poke16(m, 0x400800 + 0x14, z);
+    h::poke16(m, 0x400800 + 0x0C, x);
+    h::poke16(m, 0x400800 + 0x10, y);
+    h::poke16(m, 0x400800 + 0x14, z);
 }
 
 fn poke_indices(m, tx, ty) {
-    poke16(m, 0x400696, tx);
-    poke16(m, 0x400698, ty);
+    h::poke16(m, 0x400696, tx);
+    h::poke16(m, 0x400698, ty);
 }
 
 fn check_out(m, base, w0, w1, w2, w3, label) {
     let want = [w0, w1, w2, w3];
     for i in 0..4 {
-        let got = rd16(m, base + i * 2);
+        let got = h::rd16(m, base + i * 2);
         if got != want[i] {
             throw label + " word " + i + ": want " + want[i] +
                 " got " + got;
@@ -120,9 +98,7 @@ fn check_out(m, base, w0, w1, w2, w3, label) {
     }
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, TRAP, 0x4A);
-m.poke(0, TRAP + 1, 0xFC);
+h::arm_trap(m);
 
 // No-motion plant: slot $80/$80 quantizes to tx=16 and
 // ty=16, which matches the seeded indices, so the call
@@ -132,28 +108,28 @@ zero_cache(m);
 poke_slot(m, 0x0080, 0x0080, 0x0040);
 poke_indices(m, 16, 16);
 call_bab2(m, SLOT);
-if rd16(m, 0x400690) != 0x80 {
+if h::rd16(m, 0x400690) != 0x80 {
     throw "N: want G690 80";
 }
-if rd16(m, 0x400692) != 0x80 {
+if h::rd16(m, 0x400692) != 0x80 {
     throw "N: want G692 80";
 }
-if rd16(m, 0x400694) != 0x40 {
+if h::rd16(m, 0x400694) != 0x40 {
     throw "N: want G694 40";
 }
-if rd16(m, 0x40069E) != 0 {
+if h::rd16(m, 0x40069E) != 0 {
     throw "N: want fx 0";
 }
-if rd16(m, 0x4006A0) != 0 {
+if h::rd16(m, 0x4006A0) != 0 {
     throw "N: want fy 0";
 }
-if rd16(m, 0x400696) != 16 {
+if h::rd16(m, 0x400696) != 16 {
     throw "N: want tx 16";
 }
-if rd16(m, 0x400698) != 16 {
+if h::rd16(m, 0x400698) != 16 {
     throw "N: want ty 16";
 }
-if rd16(m, 0x4006A2) != 1 {
+if h::rd16(m, 0x4006A2) != 1 {
     throw "N: want slope 1";
 }
 check_out(m, 0x401C28, 0, 0, 0, 0, "N o0");
@@ -170,28 +146,28 @@ zero_cache(m);
 poke_slot(m, 0x0004, 0x00A4, 0x0030);
 poke_indices(m, 16, 16);
 call_bab2(m, SLOT);
-if rd16(m, 0x400690) != 4 {
+if h::rd16(m, 0x400690) != 4 {
     throw "M1: want G690 4";
 }
-if rd16(m, 0x400692) != 0xA4 {
+if h::rd16(m, 0x400692) != 0xA4 {
     throw "M1: want G692 A4";
 }
-if rd16(m, 0x400694) != 0x30 {
+if h::rd16(m, 0x400694) != 0x30 {
     throw "M1: want G694 30";
 }
-if rd16(m, 0x40069E) != 4 {
+if h::rd16(m, 0x40069E) != 4 {
     throw "M1: want fx 4";
 }
-if rd16(m, 0x4006A0) != 4 {
+if h::rd16(m, 0x4006A0) != 4 {
     throw "M1: want fy 4";
 }
-if rd16(m, 0x400696) != 0 {
+if h::rd16(m, 0x400696) != 0 {
     throw "M1: want tx 0";
 }
-if rd16(m, 0x400698) != 0x14 {
+if h::rd16(m, 0x400698) != 0x14 {
     throw "M1: want ty 14";
 }
-if rd16(m, 0x4006A2) != 1 {
+if h::rd16(m, 0x4006A2) != 1 {
     throw "M1: want slope 1";
 }
 check_out(m, 0x401C28, 0xE3, 0xE3, 0xE3, 0xE3, "M1 o0");
@@ -208,19 +184,19 @@ zero_cache(m);
 poke_slot(m, 0x0004, 0x00A4, 0x0030);
 poke_indices(m, 16, 16);
 call_bab2(m, SLOT);
-if rd16(m, 0x400690) != 4 {
+if h::rd16(m, 0x400690) != 4 {
     throw "M2: want G690 4";
 }
-if rd16(m, 0x400692) != 0xA4 {
+if h::rd16(m, 0x400692) != 0xA4 {
     throw "M2: want G692 A4";
 }
-if rd16(m, 0x400694) != 0x30 {
+if h::rd16(m, 0x400694) != 0x30 {
     throw "M2: want G694 30";
 }
-if rd16(m, 0x400696) != 0 {
+if h::rd16(m, 0x400696) != 0 {
     throw "M2: want tx 0";
 }
-if rd16(m, 0x400698) != 0x14 {
+if h::rd16(m, 0x400698) != 0x14 {
     throw "M2: want ty 14";
 }
 check_out(m, 0x401C28, 0xC0, 0xBF, 0xBF, 0xBF, "M2 o0");

@@ -17,49 +17,25 @@
 // of run_until, and the exceptions assert below follows
 // sight_1800f.rhai.
 
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Call the $1A41E entry.
 fn call_1a41e(m) {
-    poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x1A41E);
-    m.run_until(0, 0x400160, 300);
-    check_clean(m, "1a41e");
+    h::plant(m, 0x401280, 0x1A41E, "1a41e", 300, []);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // M0: the fixed block copies through the table.
 call_1a41e(m);
 for k in 0..192 {
-    let d = rd32(m, 0x24694 + k * 4);
-    if rd16(m, d) != rd16(m, 0x24514 + k * 2) {
+    let d = h::rd32(m, 0x24694 + k * 4);
+    if h::rd16(m, d) != h::rd16(m, 0x24514 + k * 2) {
         throw "m0: want block word through";
     }
 }
 for k in 0..32 {
-    if rd16(m, 0xB00000 + k * 2) != rd16(m, 0x1FBD0 + k * 2) {
+    if h::rd16(m, 0xB00000 + k * 2) != h::rd16(m, 0x1FBD0 + k * 2) {
         throw "m0: want tail word through";
     }
 }

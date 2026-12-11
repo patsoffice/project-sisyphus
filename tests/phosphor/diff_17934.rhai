@@ -36,54 +36,25 @@
 // walker live paths stay covered by diff_caba plus the
 // respawn vectors.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x401280;
 const SLOT = 0x400800;
-
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
 
 // Call the $17934 entry with the slot long.
 // Literals repeat the top consts: fn bodies cannot see
 // script-level consts.
 fn call_17934(m, slot) {
-    poke32(m, 0x401280, 0x400160);
-    poke32(m, 0x401280 + 4, slot);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x17934);
-    m.run_until(0, 0x400160, 30);
-    check_clean(m, "17934");
+    h::plant(m, 0x401280, 0x17934, "17934", 30, [slot]);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, TRAP, 0x4A);
-m.poke(0, TRAP + 1, 0xFC);
+h::arm_trap(m);
 
 // Fresh-machine tripwires: the level binding stays 0 so
 // the extent bound is static, and the extent block is
 // zeroed before each call.
-if rd32(m, 0x400474) != 0 {
+if h::rd32(m, 0x400474) != 0 {
     throw "trip: level binding nonzero";
 }
 
@@ -91,9 +62,9 @@ if rd32(m, 0x400474) != 0 {
 // the slot count, the prox record statuses, the slot id,
 // the record bytes, and the extent block.
 fn zero_all(m, rec) {
-    poke16(m, 0x400394, 4);
-    poke16(m, 0x40097E, 0x80);
-    poke16(m, 0x400396, 0);
+    h::poke16(m, 0x400394, 4);
+    h::poke16(m, 0x40097E, 0x80);
+    h::poke16(m, 0x400396, 0);
     m.poke(0, 0x4009A4 + 0x18, 0);
     m.poke(0, 0x4009A4 + 0x7C + 0x18, 0);
     m.poke(0, 0x401302 + 0x18, 0);
@@ -102,36 +73,36 @@ fn zero_all(m, rec) {
     m.poke(0, 0x401302 + 0x120 + 0x18, 0);
     m.poke(0, 0x400800 + 0x19, 0);
     m.poke(0, rec + 0x1B, 0);
-    poke16(m, rec + 0x20, 0x60);
+    h::poke16(m, rec + 0x20, 0x60);
     m.write_bytes(0, 0x401C28, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     m.write_bytes(0, 0x401C28 + 32, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    poke32(m, 0x400462, 0);
-    poke32(m, 0x400466, 0);
+    h::poke32(m, 0x400462, 0);
+    h::poke32(m, 0x400466, 0);
     m.poke(0, 0x400472, 0);
-    if rd32(m, 0x40046A) != 0 {
+    if h::rd32(m, 0x40046A) != 0 {
         throw "trip: prox index nonzero";
     }
 }
 
-let rec = rd32(m, 0x1EFFA);
+let rec = h::rd32(m, 0x1EFFA);
 
 // Loop-1 plant over the live state-4 table.
 zero_all(m, rec);
 m.poke(0, rec + 0x1B, 6);
 call_17934(m, SLOT);
-if rd32(m, 0x400462) != 0xEC {
+if h::rd32(m, 0x400462) != 0xEC {
     throw "H1: want G462 EC";
 }
-if rd32(m, 0x400466) != 0x6C {
+if h::rd32(m, 0x400466) != 0x6C {
     throw "H1: want G466 6C";
 }
 if m.read(0, 0x400472) != 6 {
     throw "H1: want G472 6";
 }
-if rd16(m, 0x400690) != 0x164 {
+if h::rd16(m, 0x400690) != 0x164 {
     throw "H1: want G690 164";
 }
-if rd16(m, 0x400692) != 0xFC {
+if h::rd16(m, 0x400692) != 0xFC {
     throw "H1: want G692 FC";
 }
 print("plant ok");
@@ -139,19 +110,19 @@ print("plant ok");
 // Loop-2 plant with a class the first loop misses.
 zero_all(m, rec);
 call_17934(m, SLOT);
-if rd32(m, 0x400462) != 0xEC {
+if h::rd32(m, 0x400462) != 0xEC {
     throw "H2: want G462 EC";
 }
-if rd32(m, 0x400466) != 0x6C {
+if h::rd32(m, 0x400466) != 0x6C {
     throw "H2: want G466 6C";
 }
 if m.read(0, 0x400472) != 6 {
     throw "H2: want G472 6";
 }
-if rd16(m, 0x400690) != 0x414 {
+if h::rd16(m, 0x400690) != 0x414 {
     throw "H2: want G690 414";
 }
-if rd16(m, 0x400692) != 0x3B4 {
+if h::rd16(m, 0x400692) != 0x3B4 {
     throw "H2: want G692 3B4";
 }
 print("second ok");
@@ -159,12 +130,12 @@ print("second ok");
 // Scroll reference out of window: the 00 plant with no
 // window hit.
 zero_all(m, rec);
-poke16(m, 0x40097E, 0x300);
+h::poke16(m, 0x40097E, 0x300);
 call_17934(m, SLOT);
-if rd32(m, 0x400462) != 0x2FC {
+if h::rd32(m, 0x400462) != 0x2FC {
     throw "H3: want G462 2FC";
 }
-if rd32(m, 0x400466) != 0x354 {
+if h::rd32(m, 0x400466) != 0x354 {
     throw "H3: want G466 354";
 }
 if m.read(0, 0x400472) != 0 {

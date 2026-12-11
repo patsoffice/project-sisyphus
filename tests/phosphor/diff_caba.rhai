@@ -24,6 +24,8 @@
 // mid-call throws out of run_until, and the exceptions
 // assert below follows sight_1800f.rhai.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x400190;
 const PI = 0x400C00;
@@ -34,55 +36,31 @@ const O1 = 0x401C38;
 const O2 = 0x401C30;
 const O3 = 0x401C40;
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn check_clean(m) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw "exceptions during extent rebuild call";
-    }
-}
-
 // Shared frame: G696=0, G698=0x14 (s=0), EXTB=0x100,
 // pi at scratch with the given smax, T65A at scratch,
 // video chain word fixed. Literals repeat the top
 // consts: fn bodies cannot see script-level consts.
 fn setup(m, smax, w0) {
-    m.poke(0, 0x400160, 0x4A);
-    m.poke(0, 0x400160 + 1, 0xFC);
-    poke32(m, 0x400190, 0x400160);
-    poke16(m, 0x400696, 0);
-    poke16(m, 0x400698, 0x14);
-    poke16(m, 0x400478, 0x100);
-    poke32(m, 0x400474, 0x400C00);
-    poke32(m, 0x400C00, 0x400D00);
-    poke16(m, 0x400C00 + 0x18, smax);
-    poke32(m, 0x40065A, 0x400B00);
-    poke32(m, 0xA00066, 0x12345678);
-    poke16(m, 0x400B00 + 0x2CE, w0);
+    h::arm_trap(m);
+    h::poke16(m, 0x400696, 0);
+    h::poke16(m, 0x400698, 0x14);
+    h::poke16(m, 0x400478, 0x100);
+    h::poke32(m, 0x400474, 0x400C00);
+    h::poke32(m, 0x400C00, 0x400D00);
+    h::poke16(m, 0x400C00 + 0x18, smax);
+    h::poke32(m, 0x40065A, 0x400B00);
+    h::poke32(m, 0xA00066, 0x12345678);
+    h::poke16(m, 0x400B00 + 0x2CE, w0);
 }
 
 fn call_caba(m) {
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x400190);
-    m.set_reg(0, "pc", 0x1CABA);
-    m.run_until(0, 0x400160, 5);
-    check_clean(m);
+    h::plant(m, 0x400190, 0x1CABA, "caba", 5, []);
 }
 
 fn check_out(m, base, w0, w1, w2, w3, label) {
     let want = [w0, w1, w2, w3];
     for i in 0..4 {
-        let got = rd16(m, base + i * 2);
+        let got = h::rd16(m, base + i * 2);
         if got != want[i] {
             throw label + " word " + i + ": want " + want[i] +
                 " got " + got;

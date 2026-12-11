@@ -36,6 +36,8 @@
 // words), $40097E, the $4003BC queue with its $1F0E2 ROM
 // table, and the $400A9C record table the $29CCE walks.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x400190;
 const SLOT = 0x400800;
@@ -44,43 +46,12 @@ const COUNT = 0x400396;
 const QUEUE = 0x4003BC;
 const REC = 0x400A9C;
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
-
 // Call the $121B8 entry with the slot long.
 fn call_121b8(m, slot) {
-    poke32(m, 0x400190, 0x400160);
-    poke32(m, 0x400190 + 4, slot);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x400190);
-    m.set_reg(0, "pc", 0x121B8);
-    m.run_until(0, 0x400160, 30);
-    check_clean(m, "121b8");
+    h::plant(m, 0x400190, 0x121B8, "121b8", 30, [slot]);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, TRAP, 0x4A);
-m.poke(0, TRAP + 1, 0xFC);
+h::arm_trap(m);
 
 // Shared zeroing: the snapshots, the publish words, the
 // tile and snapshot words, the state words, the support
@@ -89,38 +60,38 @@ m.poke(0, TRAP + 1, 0xFC);
 // rides per-case (D3, D5) since the skip and destroy
 // paths never reach the scroll.
 fn zero_all(m) {
-    poke32(m, 0x400684, 0);
-    poke32(m, 0x400688, 0);
-    poke32(m, 0x40068C, 0);
-    poke16(m, 0x400690, 0);
-    poke16(m, 0x400692, 0);
-    poke16(m, 0x400694, 0);
-    poke16(m, 0x400696, 0);
-    poke16(m, 0x400698, 0);
-    poke16(m, 0x40069A, 0);
-    poke16(m, 0x40069C, 0);
-    poke16(m, 0x400394, 0);
-    poke16(m, 0x400390, 0);
-    poke16(m, 0x40069E, 0);
-    poke16(m, 0x4006A0, 0);
-    poke16(m, 0x4006A2, 0);
-    poke16(m, 0x4006A4, 0);
-    poke16(m, 0x4006A6, 0);
+    h::poke32(m, 0x400684, 0);
+    h::poke32(m, 0x400688, 0);
+    h::poke32(m, 0x40068C, 0);
+    h::poke16(m, 0x400690, 0);
+    h::poke16(m, 0x400692, 0);
+    h::poke16(m, 0x400694, 0);
+    h::poke16(m, 0x400696, 0);
+    h::poke16(m, 0x400698, 0);
+    h::poke16(m, 0x40069A, 0);
+    h::poke16(m, 0x40069C, 0);
+    h::poke16(m, 0x400394, 0);
+    h::poke16(m, 0x400390, 0);
+    h::poke16(m, 0x40069E, 0);
+    h::poke16(m, 0x4006A0, 0);
+    h::poke16(m, 0x4006A2, 0);
+    h::poke16(m, 0x4006A4, 0);
+    h::poke16(m, 0x4006A6, 0);
     m.write_bytes(0, 0x40066A, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     m.write_bytes(0, 0x401C28, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     m.poke(0, 0x4003BC, 0xFF);
-    poke16(m, 0x400396, 0);
+    h::poke16(m, 0x400396, 0);
     m.poke(0, 0x400A9C + 0x18, 0);
     m.poke(0, 0x400A9C + 0x1F, 0);
-    poke16(m, 0x400A9C + 0x0C, 0);
-    poke16(m, 0x400A9C + 0x10, 0);
-    poke32(m, 0x400018, 0);
-    poke32(m, 0x400018 + 4, 0);
-    poke32(m, 0x400018 + 8, 0);
-    poke32(m, 0x400018 + 0x0C, 0);
-    poke32(m, 0x400018 + 0x10, 0);
-    poke32(m, 0x400018 + 0x14, 0);
-    poke32(m, 0x400018 + 0x2A, 0);
+    h::poke16(m, 0x400A9C + 0x0C, 0);
+    h::poke16(m, 0x400A9C + 0x10, 0);
+    h::poke32(m, 0x400018, 0);
+    h::poke32(m, 0x400018 + 4, 0);
+    h::poke32(m, 0x400018 + 8, 0);
+    h::poke32(m, 0x400018 + 0x0C, 0);
+    h::poke32(m, 0x400018 + 0x10, 0);
+    h::poke32(m, 0x400018 + 0x14, 0);
+    h::poke32(m, 0x400018 + 0x2A, 0);
     m.poke(0, 0x400018 + 0x18, 0);
     m.poke(0, 0x400018 + 0x19, 0);
     m.poke(0, 0x400018 + 0x1A, 0);
@@ -130,13 +101,13 @@ fn zero_all(m) {
     m.poke(0, 0x400018 + 0x57, 0);
     m.poke(0, 0x400018 + 0x58, 0);
     m.poke(0, 0x400018 + 0x59, 0);
-    poke32(m, 0x400800, 0);
-    poke32(m, 0x400800 + 4, 0);
-    poke32(m, 0x400800 + 8, 0);
-    poke32(m, 0x400800 + 0x0C, 0);
-    poke32(m, 0x400800 + 0x10, 0);
-    poke32(m, 0x400800 + 0x14, 0);
-    poke32(m, 0x400800 + 0x2A, 0);
+    h::poke32(m, 0x400800, 0);
+    h::poke32(m, 0x400800 + 4, 0);
+    h::poke32(m, 0x400800 + 8, 0);
+    h::poke32(m, 0x400800 + 0x0C, 0);
+    h::poke32(m, 0x400800 + 0x10, 0);
+    h::poke32(m, 0x400800 + 0x14, 0);
+    h::poke32(m, 0x400800 + 0x2A, 0);
     m.poke(0, 0x400800 + 0x18, 0);
     m.poke(0, 0x400800 + 0x19, 0);
     m.poke(0, 0x400800 + 0x1A, 0);
@@ -146,17 +117,17 @@ fn zero_all(m) {
     m.poke(0, 0x400800 + 0x57, 0);
     m.poke(0, 0x400800 + 0x58, 0);
     m.poke(0, 0x400800 + 0x59, 0);
-    poke32(m, 0x400018 + 0x1E, 0);
-    poke32(m, 0x400018 + 0x22, 0);
-    poke32(m, 0x400018 + 0x26, 0);
-    poke16(m, 0x400018 + 0x2E, 0);
-    poke16(m, 0x400018 + 0x30, 0);
-    poke32(m, 0x400800 + 0x1E, 0);
-    poke32(m, 0x400800 + 0x22, 0);
-    poke32(m, 0x400800 + 0x26, 0);
-    poke16(m, 0x400800 + 0x2E, 0);
-    poke16(m, 0x400800 + 0x30, 0);
-    poke32(m, 0x400800 + 0x2A, 0);
+    h::poke32(m, 0x400018 + 0x1E, 0);
+    h::poke32(m, 0x400018 + 0x22, 0);
+    h::poke32(m, 0x400018 + 0x26, 0);
+    h::poke16(m, 0x400018 + 0x2E, 0);
+    h::poke16(m, 0x400018 + 0x30, 0);
+    h::poke32(m, 0x400800 + 0x1E, 0);
+    h::poke32(m, 0x400800 + 0x22, 0);
+    h::poke32(m, 0x400800 + 0x26, 0);
+    h::poke16(m, 0x400800 + 0x2E, 0);
+    h::poke16(m, 0x400800 + 0x30, 0);
+    h::poke32(m, 0x400800 + 0x2A, 0);
 }
 
 // D1: near-mode skip on a stranger slot. Integrates the
@@ -166,24 +137,24 @@ fn zero_all(m) {
 zero_all(m);
 m.poke(0, SLOT + 0x18, 1);
 m.poke(0, SLOT + 0x1A, 4);
-poke32(m, SLOT, 0x00010000);
-poke32(m, SLOT + 0x0C, 0xFFF80000);
-poke32(m, SLOT + 0x10, 0xFFF80000);
-poke32(m, SLOT + 0x14, 0xFFF80000);
+h::poke32(m, SLOT, 0x00010000);
+h::poke32(m, SLOT + 0x0C, 0xFFF80000);
+h::poke32(m, SLOT + 0x10, 0xFFF80000);
+h::poke32(m, SLOT + 0x14, 0xFFF80000);
 // Pre-poke the support flags and heights: the shell must
 // clear the flags and leave the $400694 subtract.
 m.write_bytes(0, 0x40066A, [0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 call_121b8(m, SLOT);
-if rd32(m, SLOT + 0x0C) != 0xFFF90000 {
+if h::rd32(m, SLOT + 0x0C) != 0xFFF90000 {
     throw "D1: want +0x0C FFF90000";
 }
-if rd32(m, 0x400684) != 0xFFF80000 {
+if h::rd32(m, 0x400684) != 0xFFF80000 {
     throw "D1: want G684 snapshot";
 }
-if rd16(m, 0x40069A) != 0xFFFF {
+if h::rd16(m, 0x40069A) != 0xFFFF {
     throw "D1: want G69A FFFF";
 }
-if rd16(m, 0x400698) != 0xFFFF {
+if h::rd16(m, 0x400698) != 0xFFFF {
     throw "D1: want G696 FFFF";
 }
 if m.read(0, SLOT + 0x58) != 0 || m.read(0, SLOT + 0x59) != 0 {
@@ -194,7 +165,7 @@ if m.read(0, 0x40066A) != 0 || m.read(0, 0x40066C) != 0 ||
    m.read(0, 0x400672) != 0 {
     throw "D1: want support flags clear";
 }
-if rd16(m, 0x400674) != 8 || rd16(m, 0x400682) != 8 {
+if h::rd16(m, 0x400674) != 8 || h::rd16(m, 0x400682) != 8 {
     throw "D1: want height subtract";
 }
 print("skip ok");
@@ -204,7 +175,7 @@ print("skip ok");
 zero_all(m);
 m.poke(0, SLOT + 0x18, 1);
 m.poke(0, SLOT + 0x19, 3);
-poke32(m, SLOT + 0x14, 0xFFE00000);
+h::poke32(m, SLOT + 0x14, 0xFFE00000);
 call_121b8(m, SLOT);
 if m.read(0, SLOT + 0x18) != 0 {
     throw "D2: want +0x18 clear";
@@ -220,15 +191,15 @@ print("kill ok");
 zero_all(m);
 m.poke(0, BASE0 + 0x18, 1);
 m.poke(0, BASE0 + 0x1A, 1);
-poke32(m, BASE0 + 0x0C, 0xFFF80000);
-poke32(m, BASE0 + 0x10, 0xFFF80000);
-poke32(m, BASE0 + 0x14, 0);
-poke32(m, BASE0, 0x00010000);
-poke16(m, 0x40097E, 0x0300);
+h::poke32(m, BASE0 + 0x0C, 0xFFF80000);
+h::poke32(m, BASE0 + 0x10, 0xFFF80000);
+h::poke32(m, BASE0 + 0x14, 0);
+h::poke32(m, BASE0, 0x00010000);
+h::poke16(m, 0x40097E, 0x0300);
 m.poke(0, REC + 0x18, 1);
 m.poke(0, REC + 0x1F, 0x10);
-poke16(m, REC + 0x0C, 8);
-poke16(m, REC + 0x10, 8);
+h::poke16(m, REC + 0x0C, 8);
+h::poke16(m, REC + 0x10, 8);
 call_121b8(m, BASE0);
 if m.read(0, BASE0 + 0x58) != 0x10 {
     throw "D3: want +0x58 10";
@@ -239,13 +210,13 @@ if m.read(0, BASE0 + 0x59) != 0xFF {
 if m.read(0, BASE0 + 0x1C) != 0 {
     throw "D3: want gate shut";
 }
-if rd32(m, BASE0 + 0x0C) != 0xFFF90000 {
+if h::rd32(m, BASE0 + 0x0C) != 0xFFF90000 {
     throw "D3: want +0x0C integrated";
 }
-if rd32(m, BASE0 + 0x1E) != 0x0087035C {
+if h::rd32(m, BASE0 + 0x1E) != 0x0087035C {
     throw "D3: want scroll history";
 }
-if rd32(m, BASE0) != 0x00010000 {
+if h::rd32(m, BASE0) != 0x00010000 {
     throw "D3: want velocities kept";
 }
 print("mark ok");
@@ -262,19 +233,19 @@ zero_all(m);
 m.poke(0, SLOT + 0x18, 1);
 m.poke(0, SLOT + 0x19, 3);
 m.poke(0, SLOT + 0x1A, 1);
-poke32(m, SLOT + 0x0C, 0xFFF80000);
-poke32(m, SLOT + 0x10, 0xFFF80000);
-poke32(m, SLOT + 0x14, 0x00200000);
-poke32(m, SLOT + 8, 0xFFF70000);
-poke32(m, SLOT + 0x2A, 0x7FFFFFFF);
+h::poke32(m, SLOT + 0x0C, 0xFFF80000);
+h::poke32(m, SLOT + 0x10, 0xFFF80000);
+h::poke32(m, SLOT + 0x14, 0x00200000);
+h::poke32(m, SLOT + 8, 0xFFF70000);
+h::poke32(m, SLOT + 0x2A, 0x7FFFFFFF);
 call_121b8(m, SLOT);
 if m.read(0, SLOT + 0x36) != 2 {
     throw "D4: want +0x36 latched";
 }
-if rd32(m, SLOT + 8) != 0xFFFFA000 {
+if h::rd32(m, SLOT + 8) != 0xFFFFA000 {
     throw "D4: want fall velocity";
 }
-if rd16(m, SLOT + 0x2E) != 0xFFFF {
+if h::rd16(m, SLOT + 0x2E) != 0xFFFF {
     throw "D4: want tile words";
 }
 if m.read(0, SLOT + 0x18) != 0 {
@@ -288,10 +259,10 @@ print("destroy ok");
 zero_all(m);
 m.poke(0, SLOT + 0x18, 1);
 m.poke(0, SLOT + 0x1A, 1);
-poke32(m, SLOT + 8, 0xFFF70000);
-poke16(m, 0x40097E, 0x0300);
+h::poke32(m, SLOT + 8, 0xFFF70000);
+h::poke16(m, 0x40097E, 0x0300);
 call_121b8(m, SLOT);
-if rd32(m, SLOT + 0x14) != 0 {
+if h::rd32(m, SLOT + 0x14) != 0 {
     throw "D5: want +0x14 snapped";
 }
 if m.read(0, SLOT + 0x36) != 0 || m.read(0, SLOT + 0x56) != 0 {
@@ -300,7 +271,7 @@ if m.read(0, SLOT + 0x36) != 0 || m.read(0, SLOT + 0x56) != 0 {
 if m.read(0, SLOT + 0x1C) != 0 {
     throw "D5: want gate shut";
 }
-if rd32(m, SLOT) != 0 || rd32(m, SLOT + 4) != 0 {
+if h::rd32(m, SLOT) != 0 || h::rd32(m, SLOT + 4) != 0 {
     throw "D5: want velocities kept";
 }
 print("land ok");

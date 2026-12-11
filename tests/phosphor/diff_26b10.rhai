@@ -17,43 +17,24 @@
 // arguments. A fault mid-call throws out of run_until,
 // and the exceptions assert below follows sight_1800f.rhai.
 
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
+import "mach" as h;
 
 fn ppoke16(m, addr, v) {
     m.poke(0, addr, (v >> 8) & 0xFF);
     m.poke(0, addr + 1, v & 0xFF);
 }
 
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
-
 // Call the $26B10 entry.
 fn call_26b10(m) {
-    poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x26B10);
-    m.run_until(0, 0x400160, 300);
-    check_clean(m, "26b10");
+    h::plant(m, 0x401280, 0x26B10, "26b10", 300, []);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // T0: the live ROM table copies through untouched.
 call_26b10(m);
 for k in 0..32 {
-    if rd16(m, 0xB00000 + k * 2) != rd16(m, 0x1FBD0 + k * 2) {
+    if h::rd16(m, 0xB00000 + k * 2) != h::rd16(m, 0x1FBD0 + k * 2) {
         throw "t0: want live word through";
     }
 }
@@ -65,7 +46,7 @@ for k in 0..32 {
 }
 call_26b10(m);
 for k in 0..32 {
-    if rd16(m, 0xB00000 + k * 2) != 0x4000 + k {
+    if h::rd16(m, 0xB00000 + k * 2) != 0x4000 + k {
         throw "t1: want pattern word through";
     }
 }

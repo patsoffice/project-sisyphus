@@ -33,35 +33,13 @@
 //
 // Host vectors: v_wind_ground in tests/test_respawn.c.
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Call the $1CC62 entry with the rebuild flag. The
 // prologue pushes seven registers, so with a7 set
 // straight at the frame the flag long sits at stack+4.
 fn call_1cc62(m, rebuild) {
-    poke32(m, 0x401280, 0x400160);
-    poke32(m, 0x401284, rebuild);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x1CC62);
-    m.run_until(0, 0x400160, 300);
-    check_clean(m, "1cc62");
+    h::plant(m, 0x401280, 0x1CC62, "1cc62", 300, [rebuild]);
 }
 
 // Rebuild scratch: G696=0 and G698=0x14 give s=0 with
@@ -69,39 +47,37 @@ fn call_1cc62(m, rebuild) {
 // Mirrors the diff_caba zero path; the video word stays
 // staged but unread on this path.
 fn stage_rebuild(m) {
-    poke16(m, 0x400696, 0);
-    poke16(m, 0x400698, 0x14);
-    poke16(m, 0x400478, 0x100);
-    poke32(m, 0x400474, 0x400C00);
-    poke32(m, 0x400C00, 0x400D00);
-    poke16(m, 0x400C00 + 0x18, 0);
-    poke32(m, 0x40065A, 0x400B00);
-    poke32(m, 0xA00066, 0x12345678);
-    poke16(m, 0x400B00 + 0x2CE, 0);
+    h::poke16(m, 0x400696, 0);
+    h::poke16(m, 0x400698, 0x14);
+    h::poke16(m, 0x400478, 0x100);
+    h::poke32(m, 0x400474, 0x400C00);
+    h::poke32(m, 0x400C00, 0x400D00);
+    h::poke16(m, 0x400C00 + 0x18, 0);
+    h::poke32(m, 0x40065A, 0x400B00);
+    h::poke32(m, 0xA00066, 0x12345678);
+    h::poke16(m, 0x400B00 + 0x2CE, 0);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // G0: no rebuild, fold arm zero. C38-C42 lands in G6A4
 // and C36-C38 lands in G6A6; the scaled sum plus C42
 // shifted up 16 returns 0xD0000. Mirrors host h0.
-poke16(m, 0x4006A2, 0);
-poke16(m, 0x401C38, 0x0010);
-poke16(m, 0x401C42, 0x0004);
-poke16(m, 0x401C36, 0x0020);
-poke16(m, 0x401C2C, 0x0000);
-poke16(m, 0x40069E, 0x0002);
-poke16(m, 0x4006A0, 0x0003);
+h::poke16(m, 0x4006A2, 0);
+h::poke16(m, 0x401C38, 0x0010);
+h::poke16(m, 0x401C42, 0x0004);
+h::poke16(m, 0x401C36, 0x0020);
+h::poke16(m, 0x401C2C, 0x0000);
+h::poke16(m, 0x40069E, 0x0002);
+h::poke16(m, 0x4006A0, 0x0003);
 call_1cc62(m, 0);
 if m.regs(0)["D0"] != 851968 {
     throw "g0: want D0 851968 got " + m.regs(0)["D0"];
 }
-if rd16(m, 0x4006A4) != 12 {
+if h::rd16(m, 0x4006A4) != 12 {
     throw "g0: want g4 12";
 }
-if rd16(m, 0x4006A6) != 16 {
+if h::rd16(m, 0x4006A6) != 16 {
     throw "g0: want g6 16";
 }
 print("g0 ok");
@@ -109,21 +85,21 @@ print("g0 ok");
 // G1: no rebuild, fold arm nonzero. C36-C2C lands in
 // G6A4 and C2C-C42 lands in G6A6; the return is
 // 0xB8000. Mirrors host h0b.
-poke16(m, 0x4006A2, 1);
-poke16(m, 0x401C36, 0x0020);
-poke16(m, 0x401C2C, 0x0008);
-poke16(m, 0x401C42, 0x0004);
-poke16(m, 0x401C38, 0x0000);
-poke16(m, 0x40069E, 0x0002);
-poke16(m, 0x4006A0, 0x0003);
+h::poke16(m, 0x4006A2, 1);
+h::poke16(m, 0x401C36, 0x0020);
+h::poke16(m, 0x401C2C, 0x0008);
+h::poke16(m, 0x401C42, 0x0004);
+h::poke16(m, 0x401C38, 0x0000);
+h::poke16(m, 0x40069E, 0x0002);
+h::poke16(m, 0x4006A0, 0x0003);
 call_1cc62(m, 0);
 if m.regs(0)["D0"] != 753664 {
     throw "g1: want D0 753664 got " + m.regs(0)["D0"];
 }
-if rd16(m, 0x4006A4) != 24 {
+if h::rd16(m, 0x4006A4) != 24 {
     throw "g1: want g4 24";
 }
-if rd16(m, 0x4006A6) != 4 {
+if h::rd16(m, 0x4006A6) != 4 {
     throw "g1: want g6 4";
 }
 print("g1 ok");
@@ -132,23 +108,23 @@ print("g1 ok");
 // zero-fills the $401C28 blocks, so both folds read 0
 // and the return is 0. Mirrors host h0c.
 stage_rebuild(m);
-poke16(m, 0x40069E, 0x0002);
-poke16(m, 0x4006A0, 0x0003);
-poke16(m, 0x4006A2, 0);
+h::poke16(m, 0x40069E, 0x0002);
+h::poke16(m, 0x4006A0, 0x0003);
+h::poke16(m, 0x4006A2, 0);
 call_1cc62(m, 1);
 if m.regs(0)["D0"] != 0 {
     throw "g2: want D0 0 got " + m.regs(0)["D0"];
 }
-if rd16(m, 0x4006A4) != 0 {
+if h::rd16(m, 0x4006A4) != 0 {
     throw "g2: want g4 0";
 }
-if rd16(m, 0x4006A6) != 0 {
+if h::rd16(m, 0x4006A6) != 0 {
     throw "g2: want g6 0";
 }
-if rd16(m, 0x401C28) != 0 {
+if h::rd16(m, 0x401C28) != 0 {
     throw "g2: want out zero";
 }
-if rd16(m, 0x401C42) != 0 {
+if h::rd16(m, 0x401C42) != 0 {
     throw "g2: want c42 zero";
 }
 print("g2 ok");
@@ -156,17 +132,17 @@ print("g2 ok");
 // G3: rebuild with the fold arm nonzero. Same zero
 // fill, so the nonzero arm still folds to 0.
 stage_rebuild(m);
-poke16(m, 0x40069E, 0x0002);
-poke16(m, 0x4006A0, 0x0003);
-poke16(m, 0x4006A2, 1);
+h::poke16(m, 0x40069E, 0x0002);
+h::poke16(m, 0x4006A0, 0x0003);
+h::poke16(m, 0x4006A2, 1);
 call_1cc62(m, 1);
 if m.regs(0)["D0"] != 0 {
     throw "g3: want D0 0 got " + m.regs(0)["D0"];
 }
-if rd16(m, 0x4006A4) != 0 {
+if h::rd16(m, 0x4006A4) != 0 {
     throw "g3: want g4 0";
 }
-if rd16(m, 0x4006A6) != 0 {
+if h::rd16(m, 0x4006A6) != 0 {
     throw "g3: want g6 0";
 }
 print("g3 ok");

@@ -17,14 +17,7 @@
 // deterministic. Addresses are the work-RAM sites from
 // docs/decomp-inventory.md.
 
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
+import "mach" as h;
 
 m.run_frames(600);
 if m.frame_count() != 600 {
@@ -36,13 +29,13 @@ if m.exceptions(-1, false, 32).len() != 0 {
 
 // Re-init words: the $100E0 countdown never re-arms in the
 // attract window, so count, flag, and mute all read 0.
-if rd16(m, 0x4003B6) != 0 {
+if h::rd16(m, 0x4003B6) != 0 {
     throw "boot ram: init count nonzero";
 }
 if m.read(0, 0x4003B2) != 0 {
     throw "boot ram: init flag nonzero";
 }
-if rd16(m, 0x4003B8) != 0 {
+if h::rd16(m, 0x4003B8) != 0 {
     throw "boot ram: mute word nonzero";
 }
 
@@ -56,10 +49,10 @@ if m.read(0, 0x4003EE) != 0 {
 
 // Level binding: the $1A236 equivalent binds the level 1
 // header pointer, and the cart word reads 0 with no cart.
-if rd32(m, 0x400474) != 0x0002BEE2 {
-    throw "boot ram: level binding wrong: " + rd32(m, 0x400474);
+if h::rd32(m, 0x400474) != 0x0002BEE2 {
+    throw "boot ram: level binding wrong: " + h::rd32(m, 0x400474);
 }
-if rd16(m, 0x401F42) != 0 {
+if h::rd16(m, 0x401F42) != 0 {
     throw "boot ram: cart word nonzero";
 }
 
@@ -74,21 +67,21 @@ if m.read(0, 0x4003BC) != 0 {
 }
 
 // Table pointers: the $28580 reset plants four constants.
-if rd32(m, 0x400412) != 0x4006AC {
+if h::rd32(m, 0x400412) != 0x4006AC {
     throw "boot ram: table pointer 0 wrong";
 }
-if rd32(m, 0x40041E) != 0x4006D0 {
+if h::rd32(m, 0x40041E) != 0x4006D0 {
     throw "boot ram: table pointer 1 wrong";
 }
-if rd32(m, 0x40042A) != 0x4006E2 {
+if h::rd32(m, 0x40042A) != 0x4006E2 {
     throw "boot ram: table pointer 2 wrong";
 }
-if rd32(m, 0x400436) != 0x4006F4 {
+if h::rd32(m, 0x400436) != 0x4006F4 {
     throw "boot ram: table pointer 3 wrong";
 }
 
 // One ROM spot check tying the vector scope together.
-if rd32(m, 0x2BE00) != 0x0002BEE2 {
+if h::rd32(m, 0x2BE00) != 0x0002BEE2 {
     throw "boot ram: pointer table head wrong";
 }
 

@@ -76,27 +76,7 @@
 // the routine reads. The stack sits at $401280; the trap
 // cell holds $4AFC and run_until stops before executing it.
 
-fn poke8(m, addr, v) {
-    m.write_bytes(0, addr, [v & 0xFF]);
-}
-
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Fill a span with one byte. The queue wants $FF and the
 // record and palette blocks want zero, and the fixture has
@@ -116,46 +96,39 @@ fn fill(m, addr, len, v) {
 // clear scatter block and palette block, an empty insert
 // queue, cleared spawn records, and a cleared count byte.
 fn stage_globals(m) {
-    poke16(m, 0x4003A6, 0x1234);
+    h::poke16(m, 0x4003A6, 0x1234);
     fill(m, 0x400A9C, 0x40, 0);
     fill(m, 0xB00202, 0x100, 0);
     fill(m, 0x4003BC, 31, 0xFF);
     fill(m, 0x4001DC, 434, 0);
-    poke8(m, 0x4003E2, 0);
+    h::poke8(m, 0x4003E2, 0);
 }
 
 // Call $18CD2 with the count and flavor longs. The prologue
 // pushes five registers and reads the low byte of each
 // long, so they sit at stack+4 and stack+8.
 fn call_18cd2(m, count, flavor) {
-    poke32(m, 0x401280, 0x400160);
-    poke32(m, 0x401284, count);
-    poke32(m, 0x401288, flavor);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x18CD2);
-    m.run_until(0, 0x400160, 4000);
-    check_clean(m, "18cd2");
+    h::plant(m, 0x401280, 0x18CD2, "18cd2", 4000, [count, flavor]);
 }
 
 // One scatter record: x, y, the two signed deltas, and the
 // direction word.
 fn want_rec(m, label, i, x, y, dx, dy, dir) {
     let r = 0x400A9C + i * 10;
-    if rd16(m, r) != x {
-        throw label + ": rec" + i + " want x " + x + " got " + rd16(m, r);
+    if h::rd16(m, r) != x {
+        throw label + ": rec" + i + " want x " + x + " got " + h::rd16(m, r);
     }
-    if rd16(m, r + 2) != y {
-        throw label + ": rec" + i + " want y " + y + " got " + rd16(m, r + 2);
+    if h::rd16(m, r + 2) != y {
+        throw label + ": rec" + i + " want y " + y + " got " + h::rd16(m, r + 2);
     }
-    if rd16(m, r + 4) != dx {
-        throw label + ": rec" + i + " want dx " + dx + " got " + rd16(m, r + 4);
+    if h::rd16(m, r + 4) != dx {
+        throw label + ": rec" + i + " want dx " + dx + " got " + h::rd16(m, r + 4);
     }
-    if rd16(m, r + 6) != dy {
-        throw label + ": rec" + i + " want dy " + dy + " got " + rd16(m, r + 6);
+    if h::rd16(m, r + 6) != dy {
+        throw label + ": rec" + i + " want dy " + dy + " got " + h::rd16(m, r + 6);
     }
-    if rd16(m, r + 8) != dir {
-        throw label + ": rec" + i + " want dir " + dir + " got " + rd16(m, r + 8);
+    if h::rd16(m, r + 8) != dir {
+        throw label + ": rec" + i + " want dir " + dir + " got " + h::rd16(m, r + 8);
     }
 }
 
@@ -163,26 +136,24 @@ fn want_rec(m, label, i, x, y, dx, dy, dir) {
 // words the strided table read supplies.
 fn want_pal(m, label, i, w0, w1, w2) {
     let p = 0xB00202 + i * 0x20;
-    if rd16(m, p) != 0xAFFF {
-        throw label + ": pal" + i + " want head AFFF got " + rd16(m, p);
+    if h::rd16(m, p) != 0xAFFF {
+        throw label + ": pal" + i + " want head AFFF got " + h::rd16(m, p);
     }
-    if rd16(m, p + 2) != 0xCFC0 {
-        throw label + ": pal" + i + " want head CFC0 got " + rd16(m, p + 2);
+    if h::rd16(m, p + 2) != 0xCFC0 {
+        throw label + ": pal" + i + " want head CFC0 got " + h::rd16(m, p + 2);
     }
-    if rd16(m, p + 4) != w0 {
-        throw label + ": pal" + i + " want w0 " + w0 + " got " + rd16(m, p + 4);
+    if h::rd16(m, p + 4) != w0 {
+        throw label + ": pal" + i + " want w0 " + w0 + " got " + h::rd16(m, p + 4);
     }
-    if rd16(m, p + 6) != w1 {
-        throw label + ": pal" + i + " want w1 " + w1 + " got " + rd16(m, p + 6);
+    if h::rd16(m, p + 6) != w1 {
+        throw label + ": pal" + i + " want w1 " + w1 + " got " + h::rd16(m, p + 6);
     }
-    if rd16(m, p + 8) != w2 {
-        throw label + ": pal" + i + " want w2 " + w2 + " got " + rd16(m, p + 8);
+    if h::rd16(m, p + 8) != w2 {
+        throw label + ": pal" + i + " want w2 " + w2 + " got " + h::rd16(m, p + 8);
     }
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // P0: two records on explicit flavor 5. The direction word
 // is the flavor shifted up 11, the same for both records,
@@ -195,10 +166,10 @@ if m.read(0, 0x4003E2) != 2 {
 }
 want_rec(m, "p0", 0, 0x0BD0, 0x0920, 0xFFDB, 0xFFCA, 0x2800);
 want_rec(m, "p0", 1, 0x1030, 0x0460, 0x0029, 0xFFC2, 0x2800);
-if rd16(m, 0x4003A6) != 0xA482 {
-    throw "p0: want randst A482 got " + rd16(m, 0x4003A6);
+if h::rd16(m, 0x4003A6) != 0xA482 {
+    throw "p0: want randst A482 got " + h::rd16(m, 0x4003A6);
 }
-if rd16(m, 0xB00202) != 0 {
+if h::rd16(m, 0xB00202) != 0 {
     throw "p0: want palette untouched";
 }
 print("p0 ok");
@@ -222,8 +193,8 @@ want_pal(m, "p1", 4, 0x5FF8, 0xAFF8, 0xAFFB);
 want_pal(m, "p1", 5, 0x580F, 0xF80F, 0xFB5F);
 want_pal(m, "p1", 6, 0x50F0, 0xF0F0, 0xF5F5);
 want_pal(m, "p1", 7, 0x50F8, 0xF0F8, 0xF5FB);
-if rd16(m, 0x4003A6) != 0xFCB4 {
-    throw "p1: want randst FCB4 got " + rd16(m, 0x4003A6);
+if h::rd16(m, 0x4003A6) != 0xFCB4 {
+    throw "p1: want randst FCB4 got " + h::rd16(m, 0x4003A6);
 }
 print("p1 ok");
 
@@ -238,10 +209,10 @@ if m.read(0, 0x4003E2) != 1 {
     throw "p2: want count 1";
 }
 want_rec(m, "p2", 0, 0x0BD0, 0x0920, 0xFFDB, 0xFFCA, 0x0800);
-if rd16(m, 0x4003A6) != 0xF629 {
-    throw "p2: want randst F629 got " + rd16(m, 0x4003A6);
+if h::rd16(m, 0x4003A6) != 0xF629 {
+    throw "p2: want randst F629 got " + h::rd16(m, 0x4003A6);
 }
-if rd16(m, 0xB00202) != 0 {
+if h::rd16(m, 0xB00202) != 0 {
     throw "p2: want palette untouched";
 }
 print("p2 ok");
@@ -253,10 +224,10 @@ call_18cd2(m, 0, 5);
 if m.read(0, 0x4003E2) != 0 {
     throw "p3: want count 0";
 }
-if rd16(m, 0x400A9C) != 0 {
+if h::rd16(m, 0x400A9C) != 0 {
     throw "p3: want records untouched";
 }
-if rd16(m, 0x4003A6) != 0x1234 {
-    throw "p3: want seed kept got " + rd16(m, 0x4003A6);
+if h::rd16(m, 0x4003A6) != 0x1234 {
+    throw "p3: want seed kept got " + h::rd16(m, 0x4003A6);
 }
 print("p3 ok");

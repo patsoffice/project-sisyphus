@@ -1,0 +1,109 @@
+// mach.rhai - shared machine helpers for the phosphor RHAI
+// differentials. Not a check itself: it defines no top-level
+// statements, so it stays out of PHOSPHOR_CHECKS.
+//
+// Import it as a sibling of the importing script:
+//
+//   import "mach" as h;
+//
+// The path resolves relative to the script file, not the
+// working directory, so the same line works whether the suite
+// runs from the repo root, from tests/phosphor, or with an
+// absolute script path. That resolution landed in phosphor
+// fcbbee4; an older build fails every importing script with
+// "Module not found: mach".
+//
+// Two RHAI constraints shape what lives here:
+//
+// - A fn body cannot see script-level or module-level consts.
+//   That is why plant() carries the trap address, the trap
+//   return, the sr value and the stack argument stride as
+//   literals in its own body: one copy here instead of one per
+//   script.
+// - A module namespace cannot be passed as a function
+//   argument. A script's own fn bodies reference h:: directly
+//   (the import is global, so that resolves); they cannot take
+//   h as a parameter.
+//
+// The planted-call recipe these helpers implement is written
+// out once in README.md. Script headers describe the routine
+// under test, not the recipe.
+
+// Big-endian stores. write_bytes refuses ROM and unbacked
+// addresses, writing nothing, which is what a fixture wants;
+// plain m.poke patches ROM silently, so it stays reserved for
+// ROM-resident read-only tables.
+fn poke8(m, addr, v) {
+    m.write_bytes(0, addr, [v & 0xFF]);
+}
+
+fn poke16(m, addr, v) {
+    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
+}
+
+fn poke32(m, addr, v) {
+    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
+}
+
+// Big-endian loads.
+fn rd16(m, addr) {
+    (m.read(0, addr) << 8) | m.read(0, addr + 1)
+}
+
+fn rd32(m, addr) {
+    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
+    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
+}
+
+// A clean board after a call or a run: no exception taken. The
+// label names the scope being asserted, which is the only part
+// a caller can usefully tell apart in the failure.
+fn check_clean(m, label) {
+    if m.exceptions(-1, false, 32).len() != 0 {
+        throw label + ": exceptions taken";
+    }
+}
+
+// Lay ILLEGAL ($4AFC) in the trap cell at $400160. run_until
+// stops before executing it, so a normal return takes no
+// exception. Scripts call this once at top level.
+fn arm_trap(m) {
+    m.poke(0, 0x400160, 0x4A);
+    m.poke(0, 0x400160 + 1, 0xFC);
+}
+
+// Plant one call and run it to the trap.
+//
+//   sp     stack base; $401280 and $400190 are both in use,
+//          and a script keeps whichever base its fixture was
+//          built around, since the routine under test may read
+//          the surrounding RAM
+//   entry  ROM entry address
+//   label  scope name for the clean-board assert
+//   bound  frame bound for run_until, sized as the longest the
+//          call may honestly take
+//   args   longword arguments, pushed at sp+4 upward in order
+//
+// Registers go in the order the recipe requires: sr first
+// (masking interrupts so handlers cannot change RAM around the
+// fixture), then a7, then pc. A caller that needs another
+// register staged sets it before calling: plant touches only
+// sr, a7 and pc.
+//
+// Returns D0 after the call. Wrappers that report a return
+// value end on the plant call; the rest end it with a
+// semicolon and return unit.
+fn plant(m, sp, entry, label, bound, args) {
+    poke32(m, sp, 0x400160);
+    let i = 0;
+    while i < args.len() {
+        poke32(m, sp + 4 + i * 4, args[i]);
+        i += 1;
+    }
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", sp);
+    m.set_reg(0, "pc", entry);
+    m.run_until(0, 0x400160, bound);
+    check_clean(m, label);
+    m.regs(0)["D0"]
+}

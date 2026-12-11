@@ -16,20 +16,7 @@
 //
 // Fresh boot per script; pins recorded in docs/s2n-baseline.md.
 
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during run";
-    }
-}
+import "mach" as h;
 
 // Input timeline: coin tap at 700, start tap at 823, drive
 // program over frames 1200-1380, release to 1699.
@@ -89,20 +76,20 @@ if m.read(0, 0x4003F0) != 100 {
 
 // Frame triplets: sight cursor parked with live triplets,
 // parity clean, player 0 live.
-let cur = rd32(m, 0x40074E);
+let cur = h::rd32(m, 0x40074E);
 if cur != 0x400050 {
     throw "movement: sight cursor moved: " + cur;
 }
 let live = 0;
 for j in 0..6 {
-    if rd16(m, cur + j * 2) != 0 {
+    if h::rd16(m, cur + j * 2) != 0 {
         live += 1;
     }
 }
 if live == 0 {
     throw "movement: no triplets at the sight cursor";
 }
-if rd16(m, 0x400988) != 0 {
+if h::rd16(m, 0x400988) != 0 {
     throw "movement: parity word nonzero";
 }
 if m.read(0, 0x400030) != 1 {
@@ -111,16 +98,16 @@ if m.read(0, 0x400030) != 1 {
 
 // Driven settle: far from the 9175040 spawn point with spent
 // velocity; the game is still in live play.
-if rd32(m, 0x400024) != 5505024 {
+if h::rd32(m, 0x400024) != 5505024 {
     throw "movement: marble x off settle point";
 }
-if rd32(m, 0x400028) != 11796480 {
+if h::rd32(m, 0x400028) != 11796480 {
     throw "movement: marble y off settle point";
 }
-if rd32(m, 0x400018) != 0 {
+if h::rd32(m, 0x400018) != 0 {
     throw "movement: settle velocity x changed";
 }
-if rd32(m, 0x40001C) != 0 {
+if h::rd32(m, 0x40001C) != 0 {
     throw "movement: settle velocity y changed";
 }
 if m.read(0, 0x400030) != 1 {
@@ -129,7 +116,7 @@ if m.read(0, 0x400030) != 1 {
 if m.read(0, 0x400390) != 0 {
     throw "movement: left live play";
 }
-if rd16(m, 0x4000D4) != 0 {
+if h::rd16(m, 0x4000D4) != 0 {
     throw "movement: trackball mirror moved";
 }
 
@@ -148,6 +135,6 @@ if snd_hash != 418341693 {
 }
 
 // Trap word clean.
-check_clean(m, "movement");
+h::check_clean(m, "movement");
 
 print("s2n movement ok: frames=1699 cf0=100 cursor triplets live=" + live + " parity=0 p0=1 settle=5505024/11796480 snd=339/418341693");

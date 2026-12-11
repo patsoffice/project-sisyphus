@@ -91,56 +91,20 @@
 // trio arms also stage the live chaser at $400018, the
 // count word, and the fixed record list at $400E00.
 
-fn poke8(m, addr, v) {
-    m.write_bytes(0, addr, [v & 0xFF]);
-}
-
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Call the $158F6 entry with the slot long. The prologue
 // pushes one register, so the slot sits at stack+4.
 // Literals repeat the top consts: fn bodies cannot see
 // script-level consts.
 fn call_158f6(m, slot) {
-    poke32(m, 0x401280, 0x400160);
-    poke32(m, 0x401284, slot);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x158F6);
-    m.run_until(0, 0x400160, 300);
-    check_clean(m, "158f6");
+    h::plant(m, 0x401280, 0x158F6, "158f6", 300, [slot]);
 }
 
 // Call the $158CC walk. It takes no arguments: the stack
 // holds only the trap return.
 fn call_158cc(m) {
-    poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x158CC);
-    m.run_until(0, 0x400160, 300);
-    check_clean(m, "158cc");
+    h::plant(m, 0x401280, 0x158CC, "158cc", 300, []);
 }
 
 // Shared globals: publish block, support block, extent
@@ -150,38 +114,38 @@ fn call_158cc(m) {
 // case calls this first, then stages its own slot and
 // arm cells.
 fn stage_globals(m) {
-    poke32(m, 0x400684, 0);
-    poke32(m, 0x400688, 0);
-    poke32(m, 0x40068C, 0);
-    poke16(m, 0x400690, 0);
-    poke16(m, 0x400692, 0);
-    poke16(m, 0x400694, 0);
-    poke16(m, 0x40069A, 0);
-    poke16(m, 0x40069C, 0);
-    poke16(m, 0x40069E, 0);
-    poke16(m, 0x4006A0, 0);
-    poke16(m, 0x4006A2, 0);
-    poke16(m, 0x4006A4, 0);
-    poke16(m, 0x4006A6, 0);
+    h::poke32(m, 0x400684, 0);
+    h::poke32(m, 0x400688, 0);
+    h::poke32(m, 0x40068C, 0);
+    h::poke16(m, 0x400690, 0);
+    h::poke16(m, 0x400692, 0);
+    h::poke16(m, 0x400694, 0);
+    h::poke16(m, 0x40069A, 0);
+    h::poke16(m, 0x40069C, 0);
+    h::poke16(m, 0x40069E, 0);
+    h::poke16(m, 0x4006A0, 0);
+    h::poke16(m, 0x4006A2, 0);
+    h::poke16(m, 0x4006A4, 0);
+    h::poke16(m, 0x4006A6, 0);
     m.write_bytes(0, 0x40066A, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     m.write_bytes(0, 0x401C28, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     m.poke(0, 0x4003BC, 0xFF);
-    poke16(m, 0x400396, 2);
-    poke8(m, 0x400018 + 0x18, 0);
-    poke8(m, 0x4000FA + 0x18, 0);
-    poke32(m, 0x400474, 0x400C00);
-    poke32(m, 0x400C00, 0x400C80);
-    poke16(m, 0x400C00 + 0x18, 0);
-    poke32(m, 0x40065A, 0x400D00);
-    poke16(m, 0x400D00 + 0x2CE, 0);
-    poke16(m, 0x400478, 0x100);
-    poke8(m, 0x400666, 0);
-    poke8(m, 0x400668, 0);
-    poke16(m, 0x400394, 0);
-    poke16(m, 0x400390, 0);
-    poke8(m, 0x4003BA, 0);
-    poke16(m, 0x40045C, 0);
-    poke8(m, 0x400F00 + 3, 0xFF);
+    h::poke16(m, 0x400396, 2);
+    h::poke8(m, 0x400018 + 0x18, 0);
+    h::poke8(m, 0x4000FA + 0x18, 0);
+    h::poke32(m, 0x400474, 0x400C00);
+    h::poke32(m, 0x400C00, 0x400C80);
+    h::poke16(m, 0x400C00 + 0x18, 0);
+    h::poke32(m, 0x40065A, 0x400D00);
+    h::poke16(m, 0x400D00 + 0x2CE, 0);
+    h::poke16(m, 0x400478, 0x100);
+    h::poke8(m, 0x400666, 0);
+    h::poke8(m, 0x400668, 0);
+    h::poke16(m, 0x400394, 0);
+    h::poke16(m, 0x400390, 0);
+    h::poke8(m, 0x4003BA, 0);
+    h::poke16(m, 0x40045C, 0);
+    h::poke8(m, 0x400F00 + 3, 0xFF);
 }
 
 // Zero a slot record whole before staging it. The C probe
@@ -206,12 +170,12 @@ fn clear_slot(m, slot) {
 // the host wbase slot. The second chase slot stays dead.
 fn stage_chaser(m) {
     clear_slot(m, 0x400018);
-    poke8(m, 0x400018 + 0x18, 1);
-    poke8(m, 0x400018 + 0x1B, 7);
-    poke8(m, 0x400018 + 0x1A, 1);
-    poke32(m, 0x400018 + 0x0C, 0x00800000);
-    poke32(m, 0x400018 + 0x10, 0x00800000);
-    poke8(m, 0x400018 + 0x36, 0);
+    h::poke8(m, 0x400018 + 0x18, 1);
+    h::poke8(m, 0x400018 + 0x1B, 7);
+    h::poke8(m, 0x400018 + 0x1A, 1);
+    h::poke32(m, 0x400018 + 0x0C, 0x00800000);
+    h::poke32(m, 0x400018 + 0x10, 0x00800000);
+    h::poke8(m, 0x400018 + 0x36, 0);
 }
 
 // Fixed record list for the retarget waypoint pick.
@@ -223,56 +187,54 @@ fn stage_reclist(m) {
 // y for the shell gate arm.
 fn stage_trio(m, slot) {
     clear_slot(m, slot);
-    poke8(m, slot + 0x18, 1);
-    poke8(m, slot + 0x1A, 0x21);
-    poke16(m, slot + 0x6C, 1);
-    poke32(m, slot + 0x0C, 0x00000080);
-    poke32(m, slot + 0x10, 0x00000080);
-    poke32(m, slot + 0x14, 0);
-    poke32(m, slot + 0x00, 0);
-    poke32(m, slot + 0x04, 0);
-    poke32(m, slot + 0x08, 0);
-    poke16(m, slot + 0x20, 0x0200);
-    poke8(m, slot + 0x1B, 7);
-    poke8(m, slot + 0x58, 0x17);
-    poke8(m, slot + 0x59, 3);
-    poke32(m, slot + 0x72, 0x400E00);
+    h::poke8(m, slot + 0x18, 1);
+    h::poke8(m, slot + 0x1A, 0x21);
+    h::poke16(m, slot + 0x6C, 1);
+    h::poke32(m, slot + 0x0C, 0x00000080);
+    h::poke32(m, slot + 0x10, 0x00000080);
+    h::poke32(m, slot + 0x14, 0);
+    h::poke32(m, slot + 0x00, 0);
+    h::poke32(m, slot + 0x04, 0);
+    h::poke32(m, slot + 0x08, 0);
+    h::poke16(m, slot + 0x20, 0x0200);
+    h::poke8(m, slot + 0x1B, 7);
+    h::poke8(m, slot + 0x58, 0x17);
+    h::poke8(m, slot + 0x59, 3);
+    h::poke32(m, slot + 0x72, 0x400E00);
 }
 
 // Status-2 slot: stepper ticks, scroll publishes over an
 // in-range packed y, gate keeps the slot.
 fn stage_step(m, slot) {
     clear_slot(m, slot);
-    poke8(m, slot + 0x18, 2);
-    poke8(m, slot + 0x1A, 0x20);
-    poke8(m, slot + 0x1B, 7);
-    poke32(m, slot + 0x00, 0);
-    poke32(m, slot + 0x04, 0);
-    poke32(m, slot + 0x08, 0);
-    poke32(m, slot + 0x0C, 0x00800000);
-    poke32(m, slot + 0x10, 0x00800000);
-    poke32(m, slot + 0x14, 0x00400000);
-    poke16(m, slot + 0x20, 0x0200);
-    poke8(m, slot + 0x24, 0);
-    poke8(m, slot + 0x25, 0);
-    poke8(m, slot + 0x58, 0x12);
-    poke8(m, slot + 0x59, 0);
-    poke32(m, slot + 0x1E, 0);
-    poke32(m, slot + 0x22, 0);
-    poke8(m, slot + 0x5F, 0);
-    poke8(m, slot + 0x60, 5);
+    h::poke8(m, slot + 0x18, 2);
+    h::poke8(m, slot + 0x1A, 0x20);
+    h::poke8(m, slot + 0x1B, 7);
+    h::poke32(m, slot + 0x00, 0);
+    h::poke32(m, slot + 0x04, 0);
+    h::poke32(m, slot + 0x08, 0);
+    h::poke32(m, slot + 0x0C, 0x00800000);
+    h::poke32(m, slot + 0x10, 0x00800000);
+    h::poke32(m, slot + 0x14, 0x00400000);
+    h::poke16(m, slot + 0x20, 0x0200);
+    h::poke8(m, slot + 0x24, 0);
+    h::poke8(m, slot + 0x25, 0);
+    h::poke8(m, slot + 0x58, 0x12);
+    h::poke8(m, slot + 0x59, 0);
+    h::poke32(m, slot + 0x1E, 0);
+    h::poke32(m, slot + 0x22, 0);
+    h::poke8(m, slot + 0x5F, 0);
+    h::poke8(m, slot + 0x60, 5);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // D0: the walk skips dead slots. The flag residue never
 // reaches the scroll on this path.
 stage_globals(m);
-poke8(m, 0x4009A4 + 0x18, 0);
-poke8(m, 0x4009A4 + 0x1A, 0x21);
-poke8(m, 0x400A20 + 0x18, 0);
+h::poke8(m, 0x4009A4 + 0x18, 0);
+h::poke8(m, 0x4009A4 + 0x1A, 0x21);
+h::poke8(m, 0x400A20 + 0x18, 0);
 call_158cc(m);
 if m.read(0, 0x4009A4 + 0x18) != 0 {
     throw "d0: want marb0 skipped";
@@ -293,35 +255,35 @@ stage_globals(m);
 stage_chaser(m);
 stage_reclist(m);
 stage_trio(m, 0x4009A4);
-poke16(m, 0x400696, 16);
-poke16(m, 0x40097E, 0xFEAC);
-poke8(m, 0x400A20 + 0x18, 0);
+h::poke16(m, 0x400696, 16);
+h::poke16(m, 0x40097E, 0xFEAC);
+h::poke8(m, 0x400A20 + 0x18, 0);
 call_158f6(m, 0x4009A4);
 if m.read(0, 0x4009A4 + 0x1A) != 0x23 {
     throw "d1: want mode 23";
 }
-if rd32(m, 0x4009A4) != 0x00001DAF {
-    throw "d1: want vel 1DAF got " + rd32(m, 0x4009A4);
+if h::rd32(m, 0x4009A4) != 0x00001DAF {
+    throw "d1: want vel 1DAF got " + h::rd32(m, 0x4009A4);
 }
-if rd32(m, 0x4009A4 + 4) != 0x00002A22 {
-    throw "d1: want vely 2A22 got " + rd32(m, 0x4009A4 + 4);
+if h::rd32(m, 0x4009A4 + 4) != 0x00002A22 {
+    throw "d1: want vely 2A22 got " + h::rd32(m, 0x4009A4 + 4);
 }
-if rd32(m, 0x4009A4 + 0x6E) != 0x400E00 {
+if h::rd32(m, 0x4009A4 + 0x6E) != 0x400E00 {
     throw "d1: want rec list";
 }
-if rd16(m, 0x4009A4 + 0x20) != 0xFF00 {
+if h::rd16(m, 0x4009A4 + 0x20) != 0xFF00 {
     throw "d1: want y FF00";
 }
-if rd32(m, 0x4009A4 + 0x1E) != 0x0088FF00 {
+if h::rd32(m, 0x4009A4 + 0x1E) != 0x0088FF00 {
     throw "d1: want hist";
 }
-if rd32(m, 0x4009A4 + 0x22) != 0x00000200 {
+if h::rd32(m, 0x4009A4 + 0x22) != 0x00000200 {
     throw "d1: want hist2";
 }
 if m.read(0, 0x4009A4 + 0x1C) != 0 {
     throw "d1: want gate shut";
 }
-if rd32(m, 0x4009A4 + 0x68) != 0x00070000 {
+if h::rd32(m, 0x4009A4 + 0x68) != 0x00070000 {
     throw "d1: want push";
 }
 if m.read(0, 0x4009A4 + 0x1D) != 7 {
@@ -335,11 +297,11 @@ stage_globals(m);
 stage_chaser(m);
 stage_reclist(m);
 stage_trio(m, 0x4009A4);
-poke8(m, 0x4009A4 + 0x1A, 0x24);
-poke8(m, 0x4009A4 + 0x56, 2);
-poke16(m, 0x400696, 16);
-poke16(m, 0x40097E, 0xFEAC);
-poke8(m, 0x400A20 + 0x18, 0);
+h::poke8(m, 0x4009A4 + 0x1A, 0x24);
+h::poke8(m, 0x4009A4 + 0x56, 2);
+h::poke16(m, 0x400696, 16);
+h::poke16(m, 0x40097E, 0xFEAC);
+h::poke8(m, 0x400A20 + 0x18, 0);
 call_158f6(m, 0x4009A4);
 if m.read(0, 0x4009A4 + 0x1A) != 0x20 {
     throw "d3: want mode 20";
@@ -347,14 +309,14 @@ if m.read(0, 0x4009A4 + 0x1A) != 0x20 {
 if m.read(0, 0x4009A4 + 0x56) != 1 {
     throw "d3: want count 1";
 }
-if rd32(m, 0x4009A4 + 0x68) != 0x00070000 {
+if h::rd32(m, 0x4009A4 + 0x68) != 0x00070000 {
     throw "d3: want push";
 }
-if rd32(m, 0x4009A4) != 0x00002875 {
-    throw "d3: want vel 2875 got " + rd32(m, 0x4009A4);
+if h::rd32(m, 0x4009A4) != 0x00002875 {
+    throw "d3: want vel 2875 got " + h::rd32(m, 0x4009A4);
 }
-if rd32(m, 0x4009A4 + 4) != 0x00002875 {
-    throw "d3: want vely 2875 got " + rd32(m, 0x4009A4 + 4);
+if h::rd32(m, 0x4009A4 + 4) != 0x00002875 {
+    throw "d3: want vely 2875 got " + h::rd32(m, 0x4009A4 + 4);
 }
 print("d3 ok");
 
@@ -363,44 +325,44 @@ print("d3 ok");
 // to tile 16 with the invalidate, the head extent block
 // rebuilds to zero, and the gate keeps the in-range slot.
 stage_globals(m);
-poke16(m, 0x40097E, 0x40);
-poke16(m, 0x400696, 0);
-poke16(m, 0x400698, 0);
+h::poke16(m, 0x40097E, 0x40);
+h::poke16(m, 0x400696, 0);
+h::poke16(m, 0x400698, 0);
 stage_step(m, 0x4009A4);
-poke8(m, 0x400A20 + 0x18, 0);
+h::poke8(m, 0x400A20 + 0x18, 0);
 m.write_bytes(0, 0x401C28, [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
 call_158f6(m, 0x4009A4);
 if m.read(0, 0x4009A4 + 0x5F) != 1 {
     throw "d2: want tick";
 }
-if rd16(m, 0x400690) != 0x80 {
+if h::rd16(m, 0x400690) != 0x80 {
     throw "d2: want pub";
 }
-if rd16(m, 0x400692) != 0x80 {
+if h::rd16(m, 0x400692) != 0x80 {
     throw "d2: want puby";
 }
-if rd16(m, 0x400696) != 16 {
+if h::rd16(m, 0x400696) != 16 {
     throw "d2: want tile 16";
 }
-if rd16(m, 0x400698) != 16 {
+if h::rd16(m, 0x400698) != 16 {
     throw "d2: want tiley 16";
 }
-if rd32(m, 0x401C28) != 0 {
+if h::rd32(m, 0x401C28) != 0 {
     throw "d2: want out zero";
 }
-if rd32(m, 0x4009A4 + 0x1E) != 0x00880054 {
+if h::rd32(m, 0x4009A4 + 0x1E) != 0x00880054 {
     throw "d2: want hist";
 }
-if rd16(m, 0x4009A4 + 0x20) != 0x0054 {
+if h::rd16(m, 0x4009A4 + 0x20) != 0x0054 {
     throw "d2: want y 54";
 }
 if m.read(0, 0x4009A4 + 0x1C) != 1 {
     throw "d2: want gate kept";
 }
-if rd32(m, 0x4009A4) != 0 {
+if h::rd32(m, 0x4009A4) != 0 {
     throw "d2: want vel kept";
 }
-if rd32(m, 0x4009A4 + 0x14) != 0x00400000 {
+if h::rd32(m, 0x4009A4 + 0x14) != 0x00400000 {
     throw "d2: want z kept";
 }
 if m.read(0, 0x4009A4 + 0x1A) != 0x20 {
@@ -413,28 +375,28 @@ print("d2 ok");
 // publish still moves the indices, and the rebuild still
 // zeroes the head block.
 stage_globals(m);
-poke16(m, 0x40097E, 0x40);
-poke16(m, 0x400696, 0);
-poke16(m, 0x400698, 0);
+h::poke16(m, 0x40097E, 0x40);
+h::poke16(m, 0x400696, 0);
+h::poke16(m, 0x400698, 0);
 stage_step(m, 0x400B00);
 m.write_bytes(0, 0x401C28, [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
 call_158f6(m, 0x400B00);
 if m.read(0, 0x400B00 + 0x5F) != 1 {
     throw "d2f: want tick";
 }
-if rd16(m, 0x400696) != 16 {
+if h::rd16(m, 0x400696) != 16 {
     throw "d2f: want tile 16";
 }
-if rd16(m, 0x400698) != 16 {
+if h::rd16(m, 0x400698) != 16 {
     throw "d2f: want tiley 16";
 }
-if rd32(m, 0x401C28) != 0 {
+if h::rd32(m, 0x401C28) != 0 {
     throw "d2f: want out zero";
 }
-if rd32(m, 0x400B00 + 0x1E) != 0x00880054 {
+if h::rd32(m, 0x400B00 + 0x1E) != 0x00880054 {
     throw "d2f: want hist";
 }
-if rd16(m, 0x400B00 + 0x20) != 0x0054 {
+if h::rd16(m, 0x400B00 + 0x20) != 0x0054 {
     throw "d2f: want y 54";
 }
 if m.read(0, 0x400B00 + 0x1C) != 1 {

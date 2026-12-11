@@ -20,24 +20,7 @@
 // mid-call throws out of run_until, and the exceptions
 // assert below follows sight_1800f.rhai.
 
-fn poke8(m, addr, v) {
-    m.write_bytes(0, addr, [v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Poke the +0x18 bytes of all seven slots, clearing only
 // the keep-th. Literals repeat the top consts: fn bodies
@@ -46,31 +29,23 @@ fn stage(m, keep) {
     for k in 0..7 {
         let rec = 0x401482 + k * 0x42;
         if k == keep {
-            poke8(m, rec + 0x18, 0);
+            h::poke8(m, rec + 0x18, 0);
         } else {
-            poke8(m, rec + 0x18, 1);
+            h::poke8(m, rec + 0x18, 1);
         }
     }
 }
 
 // Call the $172C2 entry, returning D0.
 fn call_172c2(m) {
-    poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x172C2);
-    m.run_until(0, 0x400160, 30);
-    check_clean(m, "172c2");
-    m.regs(0)["D0"]
+    h::plant(m, 0x401280, 0x172C2, "172c2", 30, [])
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // X0: all clear, the later entry wins.
 for k in 0..7 {
-    poke8(m, 0x401482 + k * 0x42 + 0x18, 0);
+    h::poke8(m, 0x401482 + k * 0x42 + 0x18, 0);
 }
 if call_172c2(m) != 0x401482 + 6 * 0x42 {
     throw "x0: want slot 6";
@@ -93,8 +68,8 @@ print("x2 ok");
 
 // X3: scattered clears, the last one wins.
 stage(m, 1);
-poke8(m, 0x401482 + 3 * 0x42 + 0x18, 0);
-poke8(m, 0x401482 + 5 * 0x42 + 0x18, 0);
+h::poke8(m, 0x401482 + 3 * 0x42 + 0x18, 0);
+h::poke8(m, 0x401482 + 5 * 0x42 + 0x18, 0);
 if call_172c2(m) != 0x401482 + 5 * 0x42 {
     throw "x3: want slot 5";
 }

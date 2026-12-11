@@ -28,57 +28,31 @@
 // with the D2 scratch byte still set, so a nonzero D0
 // there would show the hardware leaking scratch.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x400190;
 const SLOT = 0x400800;
 const REC = 0x401482;
 const AP = 0x400A30;
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
-
 // Call the $175C8 entry with the slot long.
 // Literals repeat the top consts: fn bodies cannot see
 // script-level consts.
 fn call_175c8(m, slot) {
-    poke32(m, 0x400190, 0x400160);
-    poke32(m, 0x400190 + 4, slot);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x400190);
-    m.set_reg(0, "pc", 0x175C8);
-    m.run_until(0, 0x400160, 30);
-    check_clean(m, "175c8");
-    m.regs(0)["D0"]
+    h::plant(m, 0x400190, 0x175C8, "175c8", 30, [slot])
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, TRAP, 0x4A);
-m.poke(0, TRAP + 1, 0xFC);
+h::arm_trap(m);
 
 // Shared zeroing: the leaf reads the level word, the
 // marble publish words, and the slot bytes.
 fn zero_all(m) {
-    poke16(m, 0x400394, 0);
-    poke16(m, 0x400690, 0);
-    poke16(m, 0x400692, 0);
-    poke32(m, 0x400800, 0);
-    poke32(m, 0x400800 + 4, 0);
+    h::poke16(m, 0x400394, 0);
+    h::poke16(m, 0x400690, 0);
+    h::poke16(m, 0x400692, 0);
+    h::poke32(m, 0x400800, 0);
+    h::poke32(m, 0x400800 + 4, 0);
     m.poke(0, 0x400800 + 0x18, 0);
     m.poke(0, 0x400800 + 0x1A, 0);
     m.poke(0, 0x400800 + 0x57, 0);
@@ -104,7 +78,7 @@ print("gate ok");
 // so the fall-through returns the entry scratch low
 // byte, 0x78 here.
 zero_all(m);
-poke16(m, 0x400394, 2);
+h::poke16(m, 0x400394, 2);
 m.set_reg(0, "D2", 0x12345678);
 if call_175c8(m, SLOT) != 0x78 {
     throw "dead: want D0 78";
@@ -114,10 +88,10 @@ print("dead leak ok");
 // -1 record hit: the window overlaps, the sub-9 plants,
 // the record stamps 0x1C, and D0 is 1.
 zero_all(m);
-poke16(m, 0x400394, 2);
+h::poke16(m, 0x400394, 2);
 m.poke(0, 0x401482 + 0x18, 1);
-poke32(m, 0x401482 + 0x3A, 0x400A30);
-poke32(m, 0x400A30, 0xFFFFFFFF);
+h::poke32(m, 0x401482 + 0x3A, 0x400A30);
+h::poke32(m, 0x400A30, 0xFFFFFFFF);
 m.poke(0, 0x401482 + 0x19, 0x0B);
 if call_175c8(m, SLOT) != 1 {
     throw "hit: want D0 1";
@@ -137,12 +111,12 @@ print("hit ok");
 // outside the window, and the live record stamps its
 // window low byte, 0x6E, over the scratch.
 zero_all(m);
-poke16(m, 0x400394, 2);
+h::poke16(m, 0x400394, 2);
 m.set_reg(0, "D2", 0);
 m.poke(0, 0x401482 + 0x18, 1);
-poke32(m, 0x401482 + 0x3A, 0x400A30);
-poke32(m, 0x400A30, 0xFFFFFFFF);
-poke16(m, 0x401482 + 0x0C, 100);
+h::poke32(m, 0x401482 + 0x3A, 0x400A30);
+h::poke32(m, 0x400A30, 0xFFFFFFFF);
+h::poke16(m, 0x401482 + 0x0C, 100);
 if call_175c8(m, SLOT) != 0x6E {
     throw "miss: want D0 6E";
 }
@@ -152,12 +126,12 @@ print("miss ok");
 // its window low byte over the scratch, so the
 // fall-through returns 0x6E.
 zero_all(m);
-poke16(m, 0x400394, 2);
+h::poke16(m, 0x400394, 2);
 m.set_reg(0, "D2", 0x12345678);
 m.poke(0, 0x401482 + 0x18, 1);
-poke32(m, 0x401482 + 0x3A, 0x400A30);
-poke32(m, 0x400A30, 0xFFFFFFFF);
-poke16(m, 0x401482 + 0x0C, 100);
+h::poke32(m, 0x401482 + 0x3A, 0x400A30);
+h::poke32(m, 0x400A30, 0xFFFFFFFF);
+h::poke16(m, 0x401482 + 0x0C, 100);
 m.poke(0, 0x401482 + 0x19, 7);
 if call_175c8(m, SLOT) != 0x6E {
     throw "missmark: want D0 6E";

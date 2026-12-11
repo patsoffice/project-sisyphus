@@ -12,20 +12,7 @@
 //
 // Fresh boot per script; pins recorded in docs/s2n-baseline.md.
 
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during run";
-    }
-}
+import "mach" as h;
 
 // Input timeline: coin tap at 700, start tap at 823. The sound
 // watch arms at the start tap, so the log covers the no-input
@@ -54,20 +41,20 @@ if m.read(0, 0x4003F0) != 128 {
 
 // Frame triplets: sight cursor parked with live triplets,
 // parity clean, player 0 live.
-let cur = rd32(m, 0x40074E);
+let cur = h::rd32(m, 0x40074E);
 if cur != 0x400050 {
     throw "coined: sight cursor moved: " + cur;
 }
 let live = 0;
 for i in 0..6 {
-    if rd16(m, cur + i * 2) != 0 {
+    if h::rd16(m, cur + i * 2) != 0 {
         live += 1;
     }
 }
 if live == 0 {
     throw "coined: no triplets at the sight cursor";
 }
-if rd16(m, 0x400988) != 0 {
+if h::rd16(m, 0x400988) != 0 {
     throw "coined: parity word nonzero";
 }
 if m.read(0, 0x400030) != 1 {
@@ -79,10 +66,10 @@ if m.read(0, 0x400030) != 1 {
 if m.read(0, 0x400391) != 0 {
     throw "coined: start arc still open";
 }
-if rd16(m, 0x400024) != 140 {
+if h::rd16(m, 0x400024) != 140 {
     throw "coined: marble off spawn";
 }
-if rd16(m, 0x4000D4) != 0 {
+if h::rd16(m, 0x4000D4) != 0 {
     throw "coined: trackball mirror moved with no input";
 }
 
@@ -101,6 +88,6 @@ if snd_hash != 857050229 {
 }
 
 // Trap word clean.
-check_clean(m, "coined");
+h::check_clean(m, "coined");
 
 print("s2n coined ok: frames=1403 cf0=128 cursor triplets live=" + live + " parity=0 p0=1 spawn=140 snd=596/857050229");

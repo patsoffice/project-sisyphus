@@ -29,74 +29,49 @@
 // script pointer, the setup chain, and the entry-table
 // walk have no live-RAM shortcut here.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x400190;
 const SLOT = 0x400800;
 const REC = 0x400A9C;
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
-
 // Call the $29CCE entry with the slot long.
 // Literals repeat the top consts: fn bodies cannot see
 // script-level consts.
 fn call_29cce(m, slot) {
-    poke32(m, 0x400190, 0x400160);
-    poke32(m, 0x400190 + 4, slot);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x400190);
-    m.set_reg(0, "pc", 0x29CCE);
-    m.run_until(0, 0x400160, 30);
-    check_clean(m, "29cce");
+    h::plant(m, 0x400190, 0x29CCE, "29cce", 30, [slot]);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, TRAP, 0x4A);
-m.poke(0, TRAP + 1, 0xFC);
+h::arm_trap(m);
 
 // Shared zeroing: the dispatcher reads the G69x
 // snapshots, the G684/688 publish longs, the flag
 // cells, and the slot words on every record.
 fn zero_all(m) {
-    poke16(m, 0x400690, 0);
-    poke16(m, 0x400692, 0);
-    poke16(m, 0x400694, 0);
-    poke16(m, 0x400696, 0);
-    poke16(m, 0x400698, 0);
-    poke32(m, 0x400684, 0);
-    poke32(m, 0x400688, 0);
-    poke32(m, 0x40068C, 0);
+    h::poke16(m, 0x400690, 0);
+    h::poke16(m, 0x400692, 0);
+    h::poke16(m, 0x400694, 0);
+    h::poke16(m, 0x400696, 0);
+    h::poke16(m, 0x400698, 0);
+    h::poke32(m, 0x400684, 0);
+    h::poke32(m, 0x400688, 0);
+    h::poke32(m, 0x40068C, 0);
     m.poke(0, 0x400666, 0);
     m.poke(0, 0x400668, 0);
-    poke32(m, 0x400800, 0);
-    poke32(m, 0x400800 + 4, 0);
-    poke32(m, 0x400800 + 8, 0);
-    poke32(m, 0x400800 + 0x0C, 0);
-    poke32(m, 0x400800 + 0x10, 0);
-    poke32(m, 0x400800 + 0x14, 0);
+    h::poke32(m, 0x400800, 0);
+    h::poke32(m, 0x400800 + 4, 0);
+    h::poke32(m, 0x400800 + 8, 0);
+    h::poke32(m, 0x400800 + 0x0C, 0);
+    h::poke32(m, 0x400800 + 0x10, 0);
+    h::poke32(m, 0x400800 + 0x14, 0);
     m.poke(0, 0x400800 + 0x1A, 0);
     m.poke(0, 0x400800 + 0x36, 0);
     m.poke(0, 0x400800 + 0x56, 0);
     m.poke(0, 0x400800 + 0x57, 0);
     m.poke(0, 0x400800 + 0x58, 0);
     m.poke(0, 0x400800 + 0x59, 0);
-    poke32(m, 0x400800 + 0x5A, 0);
+    h::poke32(m, 0x400800 + 0x5A, 0);
     m.poke(0, 0x400800 + 0x60, 0);
     m.poke(0, 0x400800 + 0x19, 0);
     m.poke(0, 0x400A9C + 0x56 + 0x18, 0);
@@ -108,9 +83,9 @@ fn poke_rec0(m, ty, live, mode, rc, r10, tab, id) {
     m.poke(0, 0x400A9C + 0x18, live);
     m.poke(0, 0x400A9C + 0x1F, ty);
     m.poke(0, 0x400A9C + 0x1A, mode);
-    poke16(m, 0x400A9C + 0x0C, rc);
-    poke16(m, 0x400A9C + 0x10, r10);
-    poke32(m, 0x400A9C + 0x46, tab);
+    h::poke16(m, 0x400A9C + 0x0C, rc);
+    h::poke16(m, 0x400A9C + 0x10, r10);
+    h::poke32(m, 0x400A9C + 0x46, tab);
     m.poke(0, 0x400A9C + 0x19, id);
 }
 
@@ -121,8 +96,8 @@ zero_all(m);
 poke_rec0(m, 0x1A, 1, 0, 0, 0, 0, 0);
 m.poke(0, 0x400A9C + 0x56 + 0x18, 1);
 m.poke(0, 0x400A9C + 0x56 + 0x1F, 0x10);
-poke16(m, 0x400A9C + 0x56 + 0x0C, 8);
-poke16(m, 0x400A9C + 0x56 + 0x10, 8);
+h::poke16(m, 0x400A9C + 0x56 + 0x0C, 8);
+h::poke16(m, 0x400A9C + 0x56 + 0x10, 8);
 call_29cce(m, SLOT);
 if m.read(0, SLOT + 0x58) != 0x10 {
     throw "10: want +0x58 10";
@@ -173,10 +148,10 @@ print("metric ok");
 zero_all(m);
 poke_rec0(m, 0x0B, 1, 1, 20, 0xFFF4, 0x22016, 0);
 call_29cce(m, SLOT);
-if rd32(m, SLOT) != 0x4000 {
+if h::rd32(m, SLOT) != 0x4000 {
     throw "0B: want +0 4000";
 }
-if rd32(m, SLOT + 4) != 0 {
+if h::rd32(m, SLOT + 4) != 0 {
     throw "0B: want +4 0";
 }
 if m.read(0, SLOT + 0x58) != 0 {
@@ -189,10 +164,10 @@ print("steer0B ok");
 zero_all(m);
 poke_rec0(m, 0x0D, 1, 1, 0xFFF4, 20, 0x220A6, 0);
 call_29cce(m, SLOT);
-if rd32(m, SLOT) != 0 {
+if h::rd32(m, SLOT) != 0 {
     throw "0D: want +0 0";
 }
-if rd32(m, SLOT + 4) != 0x4000 {
+if h::rd32(m, SLOT + 4) != 0x4000 {
     throw "0D: want +4 4000";
 }
 print("steer0D ok");
@@ -204,20 +179,20 @@ print("steer0D ok");
 zero_all(m);
 m.poke(0, SLOT + 0x1A, 0);
 poke_rec0(m, 0x0C, 1, 2, 1, 1, 0, 0);
-poke32(m, 0x400A9C + 0x3E, 0x400A20);
-poke32(m, 0x400A20, 0x400A30);
+h::poke32(m, 0x400A9C + 0x3E, 0x400A20);
+h::poke32(m, 0x400A20, 0x400A30);
 m.poke(0, 0x400A30 + 4, 0);
 m.poke(0, 0x400A30 + 5, 0);
 m.poke(0, 0x400A30 + 6, 0xFD);
 m.poke(0, 0x400A30 + 7, 0xFD);
 call_29cce(m, SLOT);
-if rd32(m, SLOT) != 0xFFFD1780 {
+if h::rd32(m, SLOT) != 0xFFFD1780 {
     throw "0C: want +0 FFFD1780";
 }
-if rd32(m, SLOT + 4) != 0xFFFD1780 {
+if h::rd32(m, SLOT + 4) != 0xFFFD1780 {
     throw "0C: want +4 FFFD1780";
 }
-if rd32(m, SLOT + 0x5A) != 0x20FAA {
+if h::rd32(m, SLOT + 0x5A) != 0x20FAA {
     throw "0C: want +0x5A 20FAA";
 }
 print("project ok");
@@ -227,20 +202,20 @@ print("project ok");
 // tables miss the proximity scan, and the ground fold
 // reads zeroed extent cells.
 zero_all(m);
-poke16(m, 0x400690, 0);
-poke16(m, 0x400692, 0);
-poke16(m, 0x400694, 0x3F50);
+h::poke16(m, 0x400690, 0);
+h::poke16(m, 0x400692, 0);
+h::poke16(m, 0x400694, 0x3F50);
 m.poke(0, 0x400A9C + 0x18, 1);
 m.poke(0, 0x400A9C + 0x1F, 0x12);
 m.poke(0, 0x400A9C + 0x1A, 0);
-poke16(m, 0x400A9C + 0x0C, 0);
-poke16(m, 0x400A9C + 0x10, 0);
-poke32(m, 0x400018, 0);
-poke32(m, 0x400018 + 4, 0);
-poke32(m, 0x400018 + 8, 0);
-poke32(m, 0x400018 + 0x0C, 0);
-poke32(m, 0x400018 + 0x10, 0);
-poke32(m, 0x400018 + 0x14, 0);
+h::poke16(m, 0x400A9C + 0x0C, 0);
+h::poke16(m, 0x400A9C + 0x10, 0);
+h::poke32(m, 0x400018, 0);
+h::poke32(m, 0x400018 + 4, 0);
+h::poke32(m, 0x400018 + 8, 0);
+h::poke32(m, 0x400018 + 0x0C, 0);
+h::poke32(m, 0x400018 + 0x10, 0);
+h::poke32(m, 0x400018 + 0x14, 0);
 m.poke(0, 0x400018 + 0x1A, 0);
 m.poke(0, 0x400018 + 0x36, 0);
 m.poke(0, 0x400018 + 0x56, 0);
@@ -248,19 +223,19 @@ m.poke(0, 0x400018 + 0x57, 0);
 m.poke(0, 0x400018 + 0x58, 0);
 m.poke(0, 0x400018 + 0x59, 0);
 call_29cce(m, 0x400018);
-if rd32(m, 0x400018 + 0x0C) != 0x20C0000 {
+if h::rd32(m, 0x400018 + 0x0C) != 0x20C0000 {
     throw "12: want +0x0C 20C0000";
 }
-if rd32(m, 0x400018 + 0x10) != 0x2640000 {
+if h::rd32(m, 0x400018 + 0x10) != 0x2640000 {
     throw "12: want +0x10 2640000";
 }
-if rd32(m, 0x400018 + 0x14) != 0 {
+if h::rd32(m, 0x400018 + 0x14) != 0 {
     throw "12: want +0x14 0";
 }
-if rd32(m, 0x400018) != 0x40000 {
+if h::rd32(m, 0x400018) != 0x40000 {
     throw "12: want +0 40000";
 }
-if rd32(m, 0x400018 + 4) != 0 {
+if h::rd32(m, 0x400018 + 4) != 0 {
     throw "12: want +4 0";
 }
 if m.read(0, 0x400018 + 0x1A) != 3 {
@@ -278,15 +253,15 @@ print("player ok");
 zero_all(m);
 m.poke(0, SLOT + 0x58, 0x10);
 m.poke(0, 0x400666, 1);
-poke32(m, 0x400684, 0x11111111);
-poke32(m, SLOT, 5);
-poke32(m, SLOT + 4, 6);
-poke32(m, SLOT + 0x10, 0x22222222);
+h::poke32(m, 0x400684, 0x11111111);
+h::poke32(m, SLOT, 5);
+h::poke32(m, SLOT + 4, 6);
+h::poke32(m, SLOT + 0x10, 0x22222222);
 poke_rec0(m, 0x0D, 1, 1, 0xFFF4, 5, 0x220A6, 0x05);
 m.poke(0, 0x400A9C + 0x56 + 0x18, 1);
 m.poke(0, 0x400A9C + 0x56 + 0x1F, 0x10);
-poke16(m, 0x400A9C + 0x56 + 0x0C, 8);
-poke16(m, 0x400A9C + 0x56 + 0x10, 8);
+h::poke16(m, 0x400A9C + 0x56 + 0x0C, 8);
+h::poke16(m, 0x400A9C + 0x56 + 0x10, 8);
 call_29cce(m, SLOT);
 if m.read(0, SLOT + 0x58) != 0x05 {
     throw "brk: want +0x58 05";
@@ -297,16 +272,16 @@ if m.read(0, SLOT + 0x1A) != 10 {
 if m.read(0, SLOT + 0x57) != 0x20 {
     throw "brk: want +0x57 20";
 }
-if rd32(m, SLOT + 0x0C) != 0x11111111 {
+if h::rd32(m, SLOT + 0x0C) != 0x11111111 {
     throw "brk: want +0x0C 11111111";
 }
-if rd32(m, SLOT) != 0xFFFFFFFB {
+if h::rd32(m, SLOT) != 0xFFFFFFFB {
     throw "brk: want +0 FFFFFFFB";
 }
-if rd32(m, SLOT + 0x10) != 0x22222222 {
+if h::rd32(m, SLOT + 0x10) != 0x22222222 {
     throw "brk: want +0x10 kept";
 }
-if rd32(m, SLOT + 4) != 6 {
+if h::rd32(m, SLOT + 4) != 6 {
     throw "brk: want +4 kept";
 }
 print("break ok");

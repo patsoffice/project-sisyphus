@@ -18,19 +18,7 @@
 // run_until, and the exceptions assert below follows
 // sight_1800f.rhai.
 
-fn poke8(m, addr, v) {
-    m.write_bytes(0, addr, [v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Poke both records dead, then arm record k live with
 // the given holder long. Literals repeat the table
@@ -39,10 +27,10 @@ fn stage(m, k, held) {
     for i in 0..2 {
         let rec = 0x4009A4 + i * 0x7C;
         if i == k {
-            poke8(m, rec + 0x18, 1);
-            poke32(m, rec + 0x72, held);
+            h::poke8(m, rec + 0x18, 1);
+            h::poke32(m, rec + 0x72, held);
         } else {
-            poke8(m, rec + 0x18, 0);
+            h::poke8(m, rec + 0x18, 0);
         }
     }
 }
@@ -50,20 +38,11 @@ fn stage(m, k, held) {
 // Call the $159D8 entry with the scratch caller record,
 // returning D0.
 fn call_159d8(m, want) {
-    poke32(m, 0x400500 + 2, want);
-    poke32(m, 0x401280, 0x400160);
-    poke32(m, 0x401284, 0x400500);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x159D8);
-    m.run_until(0, 0x400160, 60);
-    check_clean(m, "159d8");
-    m.regs(0)["D0"]
+    h::poke32(m, 0x400500 + 2, want);
+    h::plant(m, 0x401280, 0x159D8, "159d8", 60, [0x400500])
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // R0: live record holds the caller long.
 stage(m, 0, 0x12345678);

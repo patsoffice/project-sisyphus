@@ -19,54 +19,30 @@
 // throws out of run_until, and the exceptions assert
 // below follows sight_1800f.rhai.
 
-fn poke8(m, addr, v) {
-    m.write_bytes(0, addr, [v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Stage the nine records live, with record 0 taking the
 // given bank and id.
 fn stage_recs(m, b0, i0) {
     for k in 0..9 {
         let s = 0x401890 + k * 0x28;
-        poke8(m, s + 0x18, 1);
-        poke8(m, s + 0x19, 0x10 + k);
-        poke8(m, s + 0x25, 0x20 + k);
+        h::poke8(m, s + 0x18, 1);
+        h::poke8(m, s + 0x19, 0x10 + k);
+        h::poke8(m, s + 0x25, 0x20 + k);
     }
-    poke8(m, 0x401890 + 0x19, i0);
-    poke8(m, 0x401890 + 0x25, b0);
+    h::poke8(m, 0x401890 + 0x19, i0);
+    h::poke8(m, 0x401890 + 0x25, b0);
 }
 
 // Call the $190EE entry.
 fn call_190ee(m) {
-    poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x190EE);
-    m.run_until(0, 0x400160, 300);
-    check_clean(m, "190ee");
+    h::plant(m, 0x401280, 0x190EE, "190ee", 300, []);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // N1: the empty queue leaves the live entry alone.
-let e0 = rd32(m, 0x1F0E2);
+let e0 = h::rd32(m, 0x1F0E2);
 let eb = m.read(0, e0);
 stage_recs(m, eb, m.read(0, e0 + 1));
 m.write_bytes(0, 0x4003BC, [0xFF]);

@@ -20,57 +20,32 @@
 // mid-call throws out of run_until, and the exceptions
 // assert below follows sight_1800f.rhai.
 
-fn poke8(m, addr, v) {
-    m.write_bytes(0, addr, [v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Poke the +0x18 bytes of all 25 records, clearing only
 // the keep-th. Literals repeat the top consts: fn bodies
 // cannot see script-level consts.
 fn stage(m, keep) {
     for k in 0..25 {
-        let rec = rd32(m, 0x1F016 + k * 4);
+        let rec = h::rd32(m, 0x1F016 + k * 4);
         if k == keep {
-            poke8(m, rec + 0x18, 0);
+            h::poke8(m, rec + 0x18, 0);
         } else {
-            poke8(m, rec + 0x18, 1);
+            h::poke8(m, rec + 0x18, 1);
         }
     }
 }
 
 // Call the $12D6E entry, returning D0.
 fn call_12d6e(m) {
-    poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x12D6E);
-    m.run_until(0, 0x400160, 30);
-    check_clean(m, "12d6e");
-    m.regs(0)["D0"]
+    h::plant(m, 0x401280, 0x12D6E, "12d6e", 30, [])
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // F0: first record clear wins.
 stage(m, 0);
-if call_12d6e(m) != rd32(m, 0x1F016) {
+if call_12d6e(m) != h::rd32(m, 0x1F016) {
     throw "f0: want entry 0";
 }
 print("f0 ok");
@@ -84,7 +59,7 @@ print("f1 ok");
 
 // F2: a later clear record wins by position.
 stage(m, 2);
-if call_12d6e(m) != rd32(m, 0x1F016 + 2 * 4) {
+if call_12d6e(m) != h::rd32(m, 0x1F016 + 2 * 4) {
     throw "f2: want entry 2";
 }
 print("f2 ok");

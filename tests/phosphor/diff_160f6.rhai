@@ -39,45 +39,17 @@
 // the live ROM run here confirms. The host suite pins
 // the same decisions on synthetic fixtures.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x401280;
 const SLOT = 0x400800;
-
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
 
 // Call the $160F6 entry with the slot and ground longs.
 // Literals repeat the top consts: fn bodies cannot see
 // script-level consts.
 fn call_160f6(m, slot, ground) {
-    poke32(m, 0x401280, 0x400160);
-    poke32(m, 0x401280 + 4, slot);
-    poke32(m, 0x401280 + 8, ground);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x160F6);
-    m.run_until(0, 0x400160, 30);
-    check_clean(m, "160f6");
+    h::plant(m, 0x401280, 0x160F6, "160f6", 30, [slot, ground]);
 }
 
 // Display globals: the flag bytes, the tile words, the
@@ -89,37 +61,35 @@ fn poke_disp(m, bit0, h74) {
     m.poke(0, 0x40066E, 0);
     m.poke(0, 0x400670, 0);
     m.poke(0, 0x400672, 0);
-    poke16(m, 0x400674, h74);
-    poke16(m, 0x400676, 0);
-    poke16(m, 0x400678, 0);
-    poke16(m, 0x40067A, 0);
-    poke16(m, 0x40067C, 0);
-    poke16(m, 0x40067E, 0);
-    poke16(m, 0x400680, 0);
-    poke16(m, 0x400682, 0);
-    poke16(m, 0x400696, 16);
-    poke16(m, 0x400698, 20);
-    poke16(m, 0x40069A, 16);
-    poke16(m, 0x40069C, 20);
-    poke16(m, 0x40069E, 2);
-    poke16(m, 0x4006A0, 0);
+    h::poke16(m, 0x400674, h74);
+    h::poke16(m, 0x400676, 0);
+    h::poke16(m, 0x400678, 0);
+    h::poke16(m, 0x40067A, 0);
+    h::poke16(m, 0x40067C, 0);
+    h::poke16(m, 0x40067E, 0);
+    h::poke16(m, 0x400680, 0);
+    h::poke16(m, 0x400682, 0);
+    h::poke16(m, 0x400696, 16);
+    h::poke16(m, 0x400698, 20);
+    h::poke16(m, 0x40069A, 16);
+    h::poke16(m, 0x40069C, 20);
+    h::poke16(m, 0x40069E, 2);
+    h::poke16(m, 0x4006A0, 0);
 }
 
 // Scratch slot: velocity, height, tile anchor, state,
 // mask, and the silent $12 class.
 fn poke_slot(m, vel, z, a2e, a30, st, msk) {
-    poke32(m, 0x400800 + 0x08, vel);
-    poke32(m, 0x400800 + 0x14, z);
-    poke16(m, 0x400800 + 0x2E, a2e);
-    poke16(m, 0x400800 + 0x30, a30);
+    h::poke32(m, 0x400800 + 0x08, vel);
+    h::poke32(m, 0x400800 + 0x14, z);
+    h::poke16(m, 0x400800 + 0x2E, a2e);
+    h::poke16(m, 0x400800 + 0x30, a30);
     m.poke(0, 0x400800 + 0x36, st);
     m.poke(0, 0x400800 + 0x37, msk);
     m.poke(0, 0x400800 + 0x58, 0x12);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, TRAP, 0x4A);
-m.poke(0, TRAP + 1, 0xFC);
+h::arm_trap(m);
 
 // Mask plant: bit 0 through flag $66C with height 0.
 // Settles to state 1 with the tile anchor; order 1
@@ -133,16 +103,16 @@ if m.read(0, SLOT + 0x36) != 1 {
 if m.read(0, SLOT + 0x37) != 1 {
     throw "M: want mask 1";
 }
-if rd16(m, SLOT + 0x2E) != 16 {
+if h::rd16(m, SLOT + 0x2E) != 16 {
     throw "M: want anchor x 16";
 }
-if rd16(m, SLOT + 0x30) != 20 {
+if h::rd16(m, SLOT + 0x30) != 20 {
     throw "M: want anchor y 20";
 }
-if rd32(m, SLOT + 0x08) != 0xFFFFA000 {
+if h::rd32(m, SLOT + 0x08) != 0xFFFFA000 {
     throw "M: want vel A000";
 }
-if rd32(m, SLOT + 0x14) != 0x00400000 {
+if h::rd32(m, SLOT + 0x14) != 0x00400000 {
     throw "M: want z kept";
 }
 print("mask ok");
@@ -156,16 +126,16 @@ call_160f6(m, SLOT, 0);
 if m.read(0, SLOT + 0x36) != 2 {
     throw "F1: want state 2";
 }
-if rd16(m, SLOT + 0x2E) != 16 {
+if h::rd16(m, SLOT + 0x2E) != 16 {
     throw "F1: want anchor x 16";
 }
-if rd16(m, SLOT + 0x30) != 20 {
+if h::rd16(m, SLOT + 0x30) != 20 {
     throw "F1: want anchor y 20";
 }
-if rd32(m, SLOT + 0x08) != 0xFFFFA000 {
+if h::rd32(m, SLOT + 0x08) != 0xFFFFA000 {
     throw "F1: want vel A000";
 }
-if rd32(m, SLOT + 0x14) != 0x00100000 {
+if h::rd32(m, SLOT + 0x14) != 0x00100000 {
     throw "F1: want z kept";
 }
 print("fall ok");
@@ -179,13 +149,13 @@ call_160f6(m, SLOT, 0);
 if m.read(0, SLOT + 0x36) != 0 {
     throw "F0: want state 0";
 }
-if rd32(m, SLOT + 0x08) != 0 {
+if h::rd32(m, SLOT + 0x08) != 0 {
     throw "F0: want vel 0";
 }
-if rd16(m, SLOT + 0x2E) != 0xBEEF {
+if h::rd16(m, SLOT + 0x2E) != 0xBEEF {
     throw "F0: want anchor kept";
 }
-if rd32(m, SLOT + 0x14) != 0x00010000 {
+if h::rd32(m, SLOT + 0x14) != 0x00010000 {
     throw "F0: want z kept";
 }
 print("settle ok");
@@ -199,7 +169,7 @@ call_160f6(m, SLOT, 0xB0000);
 if m.read(0, SLOT + 0x36) != 0 {
     throw "G: want state 0";
 }
-if rd32(m, SLOT + 0x08) != 0 {
+if h::rd32(m, SLOT + 0x08) != 0 {
     throw "G: want vel 0";
 }
 print("ground ok");
@@ -217,7 +187,7 @@ if m.read(0, SLOT + 0x36) != 1 {
 if m.read(0, SLOT + 0x37) != 1 {
     throw "R: want mask 1";
 }
-if rd32(m, SLOT + 0x14) != 0x00420000 {
+if h::rd32(m, SLOT + 0x14) != 0x00420000 {
     throw "R: want z lifted";
 }
 print("ride ok");
@@ -234,13 +204,13 @@ if m.read(0, SLOT + 0x36) != 2 {
 if m.read(0, SLOT + 0x37) != 0 {
     throw "K: want mask kept";
 }
-if rd16(m, SLOT + 0x2E) != 0xBEEF {
+if h::rd16(m, SLOT + 0x2E) != 0xBEEF {
     throw "K: want anchor kept";
 }
-if rd32(m, SLOT + 0x08) != 0x12345678 {
+if h::rd32(m, SLOT + 0x08) != 0x12345678 {
     throw "K: want vel kept";
 }
-if rd32(m, SLOT + 0x14) != 0x00400000 {
+if h::rd32(m, SLOT + 0x14) != 0x00400000 {
     throw "K: want z kept";
 }
 print("kept ok");

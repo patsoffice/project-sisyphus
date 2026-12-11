@@ -18,24 +18,7 @@
 // of run_until, and the exceptions assert below follows
 // sight_1800f.rhai.
 
-fn poke8(m, addr, v) {
-    m.write_bytes(0, addr, [v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Poke all 25 records dead, then arm record k with the
 // given held pointer and class byte. Literals repeat the
@@ -44,11 +27,11 @@ fn stage(m, k, held, cls) {
     for i in 0..25 {
         let rec = 0x400A9C + i * 0x56;
         if i == k {
-            poke8(m, rec + 0x18, 1);
-            poke32(m, rec + 0x3A, held);
-            poke8(m, rec + 0x1F, cls);
+            h::poke8(m, rec + 0x18, 1);
+            h::poke32(m, rec + 0x3A, held);
+            h::poke8(m, rec + 0x1F, cls);
         } else {
-            poke8(m, rec + 0x18, 0);
+            h::poke8(m, rec + 0x18, 0);
         }
     }
 }
@@ -56,20 +39,11 @@ fn stage(m, k, held, cls) {
 // Call the $12DAE entry with the scratch caller record,
 // returning D0.
 fn call_12dae(m, want) {
-    poke32(m, 0x400500 + 2, want);
-    poke32(m, 0x401280, 0x400160);
-    poke32(m, 0x401284, 0x400500);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x12DAE);
-    m.run_until(0, 0x400160, 60);
-    check_clean(m, "12dae");
-    m.regs(0)["D0"]
+    h::poke32(m, 0x400500 + 2, want);
+    h::plant(m, 0x401280, 0x12DAE, "12dae", 60, [0x400500])
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // R0: live record holds the caller pointer.
 stage(m, 3, 0x12345678, 0);

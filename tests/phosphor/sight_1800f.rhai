@@ -12,14 +12,7 @@
 // $40074E triplet cursor, the $400988 parity word, and the
 // player-0 status byte at slot $400018 + $18.
 
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
+import "mach" as h;
 
 m.run_frames(1800);
 if m.frame_count() != 1800 {
@@ -29,20 +22,20 @@ if m.exceptions(-1, false, 32).len() != 0 {
     throw "exceptions taken during attract run";
 }
 
-let cur = rd32(m, 0x40074E);
+let cur = h::rd32(m, 0x40074E);
 if cur != 0x400050 {
     throw "sight cursor moved: " + cur;
 }
 let live = 0;
 for i in 0..6 {
-    if rd16(m, cur + i * 2) != 0 {
+    if h::rd16(m, cur + i * 2) != 0 {
         live += 1;
     }
 }
 if live == 0 {
     throw "no triplets at the sight cursor";
 }
-if rd16(m, 0x400988) != 0 {
+if h::rd16(m, 0x400988) != 0 {
     throw "parity word nonzero";
 }
 if m.read(0, 0x400030) != 1 {

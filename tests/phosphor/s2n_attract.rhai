@@ -16,20 +16,7 @@
 // sight_1800f signature; the counter and sound pins are the
 // recorded baseline (see docs/s2n-baseline.md).
 
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during run";
-    }
-}
+import "mach" as h;
 
 // Frame counters: the script frame count plus the work-RAM
 // counters. $400014/$400016 are the VBLANK byte pair the main
@@ -51,20 +38,20 @@ if m.read(0, 0x4003F0) != 162 {
 }
 
 // Frame triplets: the established sight signature at frame 1800.
-let cur = rd32(m, 0x40074E);
+let cur = h::rd32(m, 0x40074E);
 if cur != 0x400050 {
     throw "attract: sight cursor moved: " + cur;
 }
 let live = 0;
 for i in 0..6 {
-    if rd16(m, cur + i * 2) != 0 {
+    if h::rd16(m, cur + i * 2) != 0 {
         live += 1;
     }
 }
 if live == 0 {
     throw "attract: no triplets at the sight cursor";
 }
-if rd16(m, 0x400988) != 0 {
+if h::rd16(m, 0x400988) != 0 {
     throw "attract: parity word nonzero";
 }
 if m.read(0, 0x400030) != 1 {
@@ -87,6 +74,6 @@ if snd_hash != 822828744 {
 }
 
 // Trap word clean: no fault mid-run.
-check_clean(m, "attract");
+h::check_clean(m, "attract");
 
 print("s2n attract ok: frames=1800 cf0=162 cursor triplets live=" + live + " parity=0 p0=1 snd=1663/822828744");

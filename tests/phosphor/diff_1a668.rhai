@@ -21,43 +21,21 @@
 // be read back. A fault mid-call throws out of run_until,
 // and the exceptions assert below follows sight_1800f.rhai.
 
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Call the $1A668 entry with dest, bits, and pen longs.
 fn call_1a668(m, dest, bits, pen) {
-    poke32(m, 0x401280, 0x400160);
-    poke32(m, 0x401284, dest);
-    poke32(m, 0x401288, bits);
-    poke32(m, 0x40128C, pen);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
     m.set_reg(0, "d6", 0);
-    m.set_reg(0, "pc", 0x1A668);
-    m.run_until(0, 0x400160, 300);
-    check_clean(m, "1a668");
+    h::plant(m, 0x401280, 0x1A668, "1a668", 300, [dest, bits, pen]);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // Tables A and B open with the model fixture words.
-if rd16(m, 0x2499A) != 0x015F {
+if h::rd16(m, 0x2499A) != 0x015F {
     throw "want table A revision";
 }
-if rd16(m, 0x249DA) != 0xABCD {
+if h::rd16(m, 0x249DA) != 0xABCD {
     throw "want table B revision";
 }
 
@@ -71,7 +49,7 @@ m.write_bytes(0, 0x400890, [0x02, 0x00, 0x02, 0x01, 0x02, 0x02, 0x02, 0x03, 0x02
 // L0: the shared stream decodes through the live tables.
 call_1a668(m, 0x400840, 0x400800, 0x400820);
 for k in 0..36 {
-    if rd16(m, 0x400840 + k * 2) != rd16(m, 0x400890 + k * 2) {
+    if h::rd16(m, 0x400840 + k * 2) != h::rd16(m, 0x400890 + k * 2) {
         throw "l0: want dest word through";
     }
 }

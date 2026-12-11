@@ -27,6 +27,8 @@
 // R3 pins $C0 to 0). The C suite pins the same vectors
 // in host tests; this script pins them against the ROM.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x401280;
 const S0 = 0x400018;
@@ -45,44 +47,21 @@ const C54 = 0x400654;
 const C56 = 0x400656;
 const C58 = 0x400658;
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
-
 // Stage garbage in every cell $10456 writes. Literals
 // repeat the top consts: fn bodies cannot see them.
 fn dirty(m) {
-    poke32(m, 0x400018 + 0xBC, 0xA5A5A5A5);
-    poke16(m, 0x400018 + 0xD2, 0x5A5A);
+    h::poke32(m, 0x400018 + 0xBC, 0xA5A5A5A5);
+    h::poke16(m, 0x400018 + 0xD2, 0x5A5A);
     m.write_bytes(0, 0x400018 + 0x18, [0x5A, 0x5A, 0x5A]);
-    poke32(m, 0x4000FA + 0xBC, 0xA5A5A5A5);
-    poke16(m, 0x4000FA + 0xD2, 0x5A5A);
+    h::poke32(m, 0x4000FA + 0xBC, 0xA5A5A5A5);
+    h::poke16(m, 0x4000FA + 0xD2, 0x5A5A);
     m.write_bytes(0, 0x4000FA + 0x18, [0x5A, 0x5A, 0x5A]);
     m.write_bytes(0, 0x400996, [0x5A]);
     m.write_bytes(0, 0x4009A2, [0x5A]);
     m.write_bytes(0, 0x4003A4, [0x5A]);
     m.write_bytes(0, 0x4003BA, [0x5A]);
     m.write_bytes(0, 0x4003E0, [0x5A]);
-    poke32(m, 0x400010, 0xA5A5A5A5);
+    h::poke32(m, 0x400010, 0xA5A5A5A5);
     m.write_bytes(0, 0x4003E8, [0x5A]);
     m.write_bytes(0, 0x400398, [0x5A]);
     m.write_bytes(0, 0x400654, [0x5A]);
@@ -93,19 +72,14 @@ fn dirty(m) {
 // Call the $10456 entry. Literals repeat the top consts:
 // fn bodies cannot see script-level consts.
 fn call_10456(m) {
-    poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x10456);
-    m.run_until(0, 0x400160, 30);
-    check_clean(m, "10456");
+    h::plant(m, 0x401280, 0x10456, "10456", 30, []);
 }
 
 fn check_slots(m, tag, st0, mode0, st1, mode1) {
-    if rd32(m, 0x400018 + 0xBC) != 0 {
+    if h::rd32(m, 0x400018 + 0xBC) != 0 {
         throw tag + ": s0 bc";
     }
-    if rd16(m, 0x400018 + 0xD2) != 0 {
+    if h::rd16(m, 0x400018 + 0xD2) != 0 {
         throw tag + ": s0 d2";
     }
     if m.read(0, 0x400018 + 0x19) != 0 {
@@ -117,10 +91,10 @@ fn check_slots(m, tag, st0, mode0, st1, mode1) {
     if m.read(0, 0x400018 + 0x1A) != mode0 {
         throw tag + ": s0 mode";
     }
-    if rd32(m, 0x4000FA + 0xBC) != 0 {
+    if h::rd32(m, 0x4000FA + 0xBC) != 0 {
         throw tag + ": s1 bc";
     }
-    if rd16(m, 0x4000FA + 0xD2) != 0 {
+    if h::rd16(m, 0x4000FA + 0xD2) != 0 {
         throw tag + ": s1 d2";
     }
     if m.read(0, 0x4000FA + 0x19) != 1 {
@@ -144,7 +118,7 @@ fn check_tail(m, tag, mode) {
     if m.read(0, 0x4003E0) != 0 {
         throw tag + ": e0";
     }
-    if rd32(m, 0x400010) != 0 {
+    if h::rd32(m, 0x400010) != 0 {
         throw tag + ": w10";
     }
     if m.read(0, 0x4003E8) != 1 {
@@ -170,13 +144,11 @@ fn check_tail(m, tag, mode) {
     }
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, TRAP, 0x4A);
-m.poke(0, TRAP + 1, 0xFC);
+h::arm_trap(m);
 
 // R0: count 0, opt 0 clears both slots.
 dirty(m);
-poke16(m, COUNT, 0);
+h::poke16(m, COUNT, 0);
 m.write_bytes(0, OPT, [0]);
 call_10456(m);
 check_slots(m, "r0", 0, 0x5A, 0, 0x5A);
@@ -185,7 +157,7 @@ print("r0 ok");
 
 // R1: count 2, opt 0x30 takes both slots live.
 dirty(m);
-poke16(m, COUNT, 2);
+h::poke16(m, COUNT, 2);
 m.write_bytes(0, OPT, [0x30]);
 call_10456(m);
 check_slots(m, "r1", 3, 6, 3, 6);
@@ -194,7 +166,7 @@ print("r1 ok");
 
 // R2: count 1 splits the pair, opt 0xFF masks to 0x30.
 dirty(m);
-poke16(m, COUNT, 1);
+h::poke16(m, COUNT, 1);
 m.write_bytes(0, OPT, [0xFF]);
 call_10456(m);
 check_slots(m, "r2", 3, 6, 0, 0x5A);
@@ -203,7 +175,7 @@ print("r2 ok");
 
 // R3: count -1 clears both slots, opt 0xC0 masks to 0.
 dirty(m);
-poke16(m, COUNT, 0xFFFF);
+h::poke16(m, COUNT, 0xFFFF);
 m.write_bytes(0, OPT, [0xC0]);
 call_10456(m);
 check_slots(m, "r3", 0, 0x5A, 0, 0x5A);

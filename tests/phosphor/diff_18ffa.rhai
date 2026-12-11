@@ -32,85 +32,53 @@
 // and queue byte the routine reads. The entry table stays
 // live ROM.
 
-fn poke8(m, addr, v) {
-    m.write_bytes(0, addr, [v & 0xFF]);
-}
-
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
+import "mach" as h;
 
 // Stage the nine records dead with id k in +$19.
 fn stage_dead(m) {
     for k in 0..9 {
         let s = 0x401890 + k * 0x28;
         for o in [0x18, 0x1A, 0x1B, 0x25] {
-            poke8(m, s + o, 0);
+            h::poke8(m, s + o, 0);
         }
-        poke8(m, s + 0x19, k);
-        poke32(m, s + 0x0C, 0);
-        poke32(m, s + 0x10, 0);
+        h::poke8(m, s + 0x19, k);
+        h::poke32(m, s + 0x0C, 0);
+        h::poke32(m, s + 0x10, 0);
     }
 }
 
 // Zero the spawn table the routine plants into.
 fn stage_spawn(m) {
     for o in 0..0x1B2 {
-        poke8(m, 0x4001DC + o, 0);
+        h::poke8(m, 0x4001DC + o, 0);
     }
     for o in 0..0x1F {
-        poke8(m, 0x4003BC + o, 0xFF);
+        h::poke8(m, 0x4003BC + o, 0xFF);
     }
 }
 
 // Call the $18FFA entry.
 fn call_18ffa(m) {
-    poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x18FFA);
-    m.run_until(0, 0x400160, 300);
-    check_clean(m, "18ffa");
+    h::plant(m, 0x401280, 0x18FFA, "18ffa", 300, []);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, 0x400160, 0x4A);
-m.poke(0, 0x400161, 0xFC);
+h::arm_trap(m);
 
 // F0: a live record returns before any write or RNG step.
 stage_dead(m);
 stage_spawn(m);
-poke8(m, 0x401890 + 2 * 0x28 + 0x18, 1);
-poke8(m, 0x401890 + 2 * 0x28 + 0x25, 0x99);
-poke32(m, 0x401890 + 0x0C, 0x00BC0000);
-poke16(m, 0x4003A6, 0x1234);
+h::poke8(m, 0x401890 + 2 * 0x28 + 0x18, 1);
+h::poke8(m, 0x401890 + 2 * 0x28 + 0x25, 0x99);
+h::poke32(m, 0x401890 + 0x0C, 0x00BC0000);
+h::poke16(m, 0x4003A6, 0x1234);
 call_18ffa(m);
-if rd16(m, 0x4003A6) != 0x1234 {
+if h::rd16(m, 0x4003A6) != 0x1234 {
     throw "f0: want seed untouched";
 }
 if m.read(0, 0x401890 + 2 * 0x28 + 0x25) != 0x99 {
     throw "f0: want kind kept";
 }
-if rd32(m, 0x401890 + 0x0C) != 0x00BC0000 {
+if h::rd32(m, 0x401890 + 0x0C) != 0x00BC0000 {
     throw "f0: want position kept";
 }
 if m.read(0, 0x4001DC) != 0 {
@@ -121,12 +89,12 @@ print("f0 ok");
 // F1: the full seed from 0x1234 with id k.
 stage_dead(m);
 stage_spawn(m);
-poke16(m, 0x4003A6, 0x1234);
+h::poke16(m, 0x4003A6, 0x1234);
 call_18ffa(m);
-if rd16(m, 0x4003A6) != 0xDCE4 {
+if h::rd16(m, 0x4003A6) != 0xDCE4 {
     throw "f1: want stepped seed";
 }
-let h97e = rd16(m, 0x40097E);
+let h97e = h::rd16(m, 0x40097E);
 // Per-record x, y, kind, facing, velocities, anim,
 // and +$20 high word from the W1 model vectors.
 let want_x = [0x02DE, 0x02EE, 0x0322, 0x02DA, 0x02E6, 0x02F2, 0x0332, 0x031A, 0x0336];
@@ -154,27 +122,27 @@ for k in 0..9 {
     if m.read(0, s + 0x26) != want_face[k] {
         throw "f1: want facing";
     }
-    if rd16(m, s + 0x0C) != want_x[k] {
+    if h::rd16(m, s + 0x0C) != want_x[k] {
         throw "f1: want x word";
     }
-    if rd16(m, s + 0x10) != want_y[k] {
+    if h::rd16(m, s + 0x10) != want_y[k] {
         throw "f1: want y word";
     }
-    if rd32(m, s) != want_v0[k] {
+    if h::rd32(m, s) != want_v0[k] {
         throw "f1: want vel0";
     }
-    if rd32(m, s + 4) != want_v1[k] {
+    if h::rd32(m, s + 4) != want_v1[k] {
         throw "f1: want vel1";
     }
-    if rd32(m, s + 0x14) != 0x3F6E0000 {
+    if h::rd32(m, s + 0x14) != 0x3F6E0000 {
         throw "f1: want fixed long";
     }
-    if rd32(m, s + 0x1C) != want_anim[k] {
+    if h::rd32(m, s + 0x1C) != want_anim[k] {
         throw "f1: want anim";
     }
     let avg = (want_x[k] + want_y[k]) / 2;
     let lo = (0x3F6E + h97e + 0x54 - avg) % 0x10000;
-    if rd32(m, s + 0x20) != want_hi[k] * 0x10000 + lo {
+    if h::rd32(m, s + 0x20) != want_hi[k] * 0x10000 + lo {
         throw "f1: want pack";
     }
     if m.read(0, 0x4001DC + k * 0x0E) != want_kind[k] {
@@ -187,10 +155,10 @@ for k in 0..9 {
 if m.read(0, 0x4003BC) == 0xFF {
     throw "f1: want queue taken";
 }
-if rd16(m, 0x400690) != 0x0336 {
+if h::rd16(m, 0x400690) != 0x0336 {
     throw "f1: want g690";
 }
-if rd16(m, 0x400692) != 0x02EE {
+if h::rd16(m, 0x400692) != 0x02EE {
     throw "f1: want g692";
 }
 print("f1 ok");

@@ -15,18 +15,11 @@
 // asserted: the live view follows the Slapstic bank FSM, not
 // the flat image.
 
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
+import "mach" as h;
 
 let ptrs = [0x2BEE2, 0x2C54C, 0x2CD9E, 0x2D648, 0x2DE1E, 0x2E790];
 for i in 0..6 {
-    let got = rd32(m, 0x2BE00 + i * 4);
+    let got = h::rd32(m, 0x2BE00 + i * 4);
     if got != ptrs[i] {
         throw "ptr table +" + (i * 4) + ": want " + ptrs[i] + " got " + got;
     }
@@ -43,7 +36,7 @@ let fields = [
 ];
 for f in fields {
     let addr = h1 + f[0];
-    let got = if f[1] == 32 { rd32(m, addr) } else { rd16(m, addr) };
+    let got = if f[1] == 32 { h::rd32(m, addr) } else { h::rd16(m, addr) };
     if got != f[2] {
         throw "level1 +0x" + f[0] + ": want " + f[2] + " got " + got;
     }

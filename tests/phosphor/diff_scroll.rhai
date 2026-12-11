@@ -26,62 +26,38 @@
 // cycle order. A fault mid-call throws out of run_until,
 // and the exceptions assert below follows sight_1800f.rhai.
 
+import "mach" as h;
+
 const SLOT = 0x400800;
 const TRAP = 0x400160;
 const STK = 0x400190;
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw "exceptions during scroll pack call";
-    }
-}
-
-// Shared frame: trap cell, (slot, flag) stack pair,
-// H97E base, the stack image the nested calls consume,
-// and the published globals. Literals repeat the top
-// consts: fn bodies cannot see script-level consts.
+// Shared frame: trap cell, H97E base, the stack image the
+// nested calls consume, and the published globals. The
+// (slot, flag) stack pair goes in with the call. Literals
+// repeat the top consts: fn bodies cannot see script-level
+// consts.
 fn setup(m, x0c, x14, x58, base) {
-    m.poke(0, 0x400160, 0x4A);
-    m.poke(0, 0x400160 + 1, 0xFC);
-    poke32(m, 0x400190, 0x400160);
-    poke32(m, 0x400190 + 4, 0x400800);
-    poke32(m, 0x400190 + 8, 0);
-    poke32(m, 0x400178, 0x400800);
-    poke32(m, 0x400174, 0x1B9F8);
-    poke32(m, 0x400168, 0x1BAEA);
-    poke16(m, 0x400690, x0c);
-    poke16(m, 0x400692, 0);
-    poke16(m, 0x400694, x14);
-    poke16(m, 0x400800 + 0x0C, x0c);
-    poke16(m, 0x400800 + 0x10, 0);
-    poke16(m, 0x400800 + 0x14, x14);
+    h::arm_trap(m);
+    h::poke32(m, 0x400178, 0x400800);
+    h::poke32(m, 0x400174, 0x1B9F8);
+    h::poke32(m, 0x400168, 0x1BAEA);
+    h::poke16(m, 0x400690, x0c);
+    h::poke16(m, 0x400692, 0);
+    h::poke16(m, 0x400694, x14);
+    h::poke16(m, 0x400800 + 0x0C, x0c);
+    h::poke16(m, 0x400800 + 0x10, 0);
+    h::poke16(m, 0x400800 + 0x14, x14);
     m.poke(0, 0x400800 + 0x58, x58);
-    poke32(m, 0x400800, base);
-    poke32(m, 0x400800 + 0x1E, 0x11111111);
-    poke32(m, 0x400800 + 0x22, 0x22222222);
-    poke32(m, 0x400800 + 0x26, 0x33333333);
-    poke16(m, 0x40097E, 0x40);
+    h::poke32(m, 0x400800, base);
+    h::poke32(m, 0x400800 + 0x1E, 0x11111111);
+    h::poke32(m, 0x400800 + 0x22, 0x22222222);
+    h::poke32(m, 0x400800 + 0x26, 0x33333333);
+    h::poke16(m, 0x40097E, 0x40);
 }
 
 fn call_scroll(m) {
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x400190);
-    m.set_reg(0, "pc", 0x1B9CC);
-    m.run_until(0, 0x400160, 5);
-    check_clean(m);
+    h::plant(m, 0x400190, 0x1B9CC, "scroll", 5, [0x400800, 0]);
 }
 
 // Six word hits in cycle order: the +0x26 and +0x22
@@ -120,7 +96,7 @@ fn check_hits(m, base, e_hi, e_lo, label) {
 }
 
 fn check_calm(m, label) {
-    if rd32(m, 0x400696) != 0 {
+    if h::rd32(m, 0x400696) != 0 {
         throw label + ": publish not calm";
     }
 }

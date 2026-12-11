@@ -36,49 +36,21 @@
 // confirms. The host suite pins the same plant on
 // synthetic fixtures.
 
+import "mach" as h;
+
 const TRAP = 0x400160;
 const STK = 0x401280;
 const REC = 0x4019F8;
 const MROWDIR = 0x400500;
 const BITSREC = 0x400600;
 
-fn poke16(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn poke32(m, addr, v) {
-    m.write_bytes(0, addr, [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
-}
-
-fn rd16(m, addr) {
-    (m.read(0, addr) << 8) | m.read(0, addr + 1)
-}
-
-fn rd32(m, addr) {
-    (m.read(0, addr) << 24) | (m.read(0, addr + 1) << 16) |
-    (m.read(0, addr + 2) << 8) | m.read(0, addr + 3)
-}
-
-fn check_clean(m, label) {
-    if m.exceptions(-1, false, 32).len() != 0 {
-        throw label + ": exceptions taken during call";
-    }
-}
-
 // Call the $19A40 entry. Literals repeat the top consts:
 // fn bodies cannot see script-level consts.
 fn call_19a40(m) {
-    poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x19A40);
-    m.run_until(0, 0x400160, 200);
-    check_clean(m, "19a40");
+    h::plant(m, 0x401280, 0x19A40, "19a40", 200, []);
 }
 
-// Trap cell: illegal, never executed.
-m.poke(0, TRAP, 0x4A);
-m.poke(0, TRAP + 1, 0xFC);
+h::arm_trap(m);
 
 // Nine busy records with a foreign class, one free.
 let k = 0;
@@ -87,18 +59,18 @@ while k < 10 {
         m.poke(0, REC + k * 0x38 + 0x18, 0);
     } else {
         m.poke(0, REC + k * 0x38 + 0x18, 1);
-        poke32(m, REC + k * 0x38 + 0x0C, 0x00080000);
+        h::poke32(m, REC + k * 0x38 + 0x0C, 0x00080000);
     }
     k += 1;
 }
 // Scratch row table for the planted sight walk.
-poke16(m, 0x40097E, 0x40);
-poke32(m, 0x400474, MROWDIR);
-poke32(m, 0x40045C, 0);
-poke16(m, MROWDIR + 6, 0x1000);
+h::poke16(m, 0x40097E, 0x40);
+h::poke32(m, 0x400474, MROWDIR);
+h::poke32(m, 0x40045C, 0);
+h::poke16(m, MROWDIR + 6, 0x1000);
 k = 0;
 while k < 64 {
-    poke32(m, MROWDIR + 0x2A + k * 4, BITSREC);
+    h::poke32(m, MROWDIR + 0x2A + k * 4, BITSREC);
     k += 1;
 }
 m.poke(0, BITSREC, 0x01);
@@ -117,26 +89,26 @@ if m.read(0, REC + 0x18) != 1 {
 if m.read(0, REC + 0x1A) != 1 {
     throw "plant: want mode 1";
 }
-if rd32(m, REC + 0x0C) != 0x01CC0000 {
+if h::rd32(m, REC + 0x0C) != 0x01CC0000 {
     throw "plant: want x";
 }
-if rd32(m, REC + 0x10) != 0x01FC0000 {
+if h::rd32(m, REC + 0x10) != 0x01FC0000 {
     throw "plant: want y";
 }
-if rd32(m, REC + 0x14) != 0x3FD80000 {
+if h::rd32(m, REC + 0x14) != 0x3FD80000 {
     throw "plant: want z";
 }
-if rd32(m, REC + 0x1C) != 0x000224CA {
+if h::rd32(m, REC + 0x1C) != 0x000224CA {
     throw "plant: want link";
 }
-if rd32(m, REC + 0x04) != 0xFFFC0000 {
+if h::rd32(m, REC + 0x04) != 0xFFFC0000 {
     throw "plant: want vel";
 }
 // Sight pack and zeroed heads on the plant.
-if rd32(m, REC + 0x20) != 0x00B83E88 {
+if h::rd32(m, REC + 0x20) != 0x00B83E88 {
     throw "plant: want pack";
 }
-if rd16(m, REC + 0x26) != 0 {
+if h::rd16(m, REC + 0x26) != 0 {
     throw "plant: want head zero";
 }
 // Spawn insert ran on the shut queue.
