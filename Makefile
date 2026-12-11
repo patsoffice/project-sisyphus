@@ -237,6 +237,26 @@ check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 check-phosphor-%:
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/$*.rhai --machine marblemadness $(MAME_ROMS)
 
+# A bootable ROM set carrying OUR cartridge: tools/cartrom.py splits
+# the checksummed image back into the eight program chips and copies
+# every other entry - BIOS, Slapstic, graphics - from the real set.
+# Output lands under build/, which is gitignored; no dump is written
+# into the repo.
+ROMSET = $(BUILD)/romset/marble.zip
+
+$(ROMSET): $(BIN) tools/cartrom.py
+	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $(BUILD)/romset
+
+romset: $(ROMSET)
+
+# Boot the port as a cartridge. Separate from check-phosphor because
+# it is the only check that runs OUR image rather than planting calls
+# into the real ROM, and because our eight chips carry our CRCs, so
+# the set has to be opened with --no-verify.
+check-ourboot: $(ROMSET)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/ourboot.rhai --machine marblemadness \
+		--no-verify $(BUILD)/romset
+
 # ROM port coverage: live Ghidra inventory as the denominator,
 # ported-% from the FUN_ citations in src/, ROM-verified-%
 # from the differential tests. Report-only: prints numbers
@@ -335,5 +355,6 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-phosphor test-image clean lint-python \
+.PHONY: all check check-oracle check-phosphor check-ourboot romset \
+	test-image clean lint-python \
 	lint-c lint-cppcheck lint-tidy analyze audit world
