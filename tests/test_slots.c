@@ -2372,7 +2372,7 @@ int main(void)
 
         for (i = 0; i < 3; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
                                  0x800, 0x200, 0x220, 0x240 };
 
             memset(mem, 0, sizeof mem);
@@ -2418,7 +2418,7 @@ int main(void)
 
         for (i = 0; i < 3; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
                                  0x800, 0x200, 0x220, 0x240 };
 
             memset(mem, 0, sizeof mem);
@@ -2476,7 +2476,7 @@ int main(void)
 
         for (i = 0; i < 6; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
                                  0x800, 0x200, 0x220, 0x240 };
 
             memset(mem, 0, sizeof mem);
@@ -2522,12 +2522,15 @@ int main(void)
 
         for (i = 0; i < 3; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
                                  0x800, 0x200, 0x220, 0x240 };
 
             memset(mem, 0, sizeof mem);
             foe_tables(mem);
-            mem[0x60F] = 3;
+            /* A WORD: $197D0 compares the walk's
+             * counter against the whole $400396
+             * cell with a bne. */
+            put16(mem, 0x610, 3);
             mem[0x700 + 0x18] = 1;
             put32(mem, 0x700 + 0x0C, rows[i].s0x);
             put32(mem, 0x700 + 0x10, rows[i].s0y);
@@ -2587,7 +2590,7 @@ int main(void)
 
         for (i = 0; i < 7; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
                                  0x800, 0x200, 0x220, 0x240 };
 
             memset(mem, 0, sizeof mem);
@@ -2600,7 +2603,7 @@ int main(void)
             put32(slot, 0x10, 0x02D80000u);
             put32(slot, 0x1C, 0x1234u);
             if (rows[i].chase) {
-                mem[0x60F] = 1;
+                put16(mem, 0x610, 1);
                 mem[0x700 + 0x18] = 1;
                 put32(mem, 0x700 + 0x0C, 0x02D50000u);
                 put32(mem, 0x700 + 0x10, 0x02DA0000u);
@@ -2668,7 +2671,7 @@ int main(void)
 
         for (i = 0; i < 8; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
                                  0x800, 0x200, 0x220, 0x240 };
             struct sis_snatch s = { mem, 0x100, 0x500, 0x800,
                                     0x10, 0x11, 0x300,
@@ -2717,7 +2720,7 @@ int main(void)
          * its first catch, so the two scans differ.) */
         {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x60F,
+            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
                                  0x800, 0x200, 0x220, 0x240 };
             struct sis_snatch s = { mem, 0x100, 0x500, 0x800,
                                     0x10, 0x11, 0x300,

@@ -2151,12 +2151,16 @@ void sis_seek(uint8_t *slot, const struct sis_foe *t)
     uint8_t *mem = t->mem;
     uint16_t best = 0x140;
     uint8_t bi = 0;
-    uint8_t n = mem[t->cnt];
+    /* $197D0 compares the counter against the WORD at $400396
+     * with a bne, which is the same cell and the same loop shape
+     * sis_chase uses. A byte read here would see the word's high
+     * half. */
+    uint16_t n = setup_u16(mem, t->cnt);
     uint8_t i;
     int16_t sdx;
     int16_t sdy;
 
-    for (i = 0; i < n; i++) {
+    for (i = 0; (uint16_t)i != n; i++) {
         const uint8_t *s = mem + t->base + (size_t)((uint32_t)i * 0xE2u);
         uint16_t ux;
         uint16_t uy;

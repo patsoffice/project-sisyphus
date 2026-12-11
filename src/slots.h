@@ -728,7 +728,9 @@ void sis_stepvel(uint8_t *slot, const uint8_t *mem, uint32_t t1,
 
 /* Shared enemy-movement tables: RAM, RNG seed cell, slot table
  * base and count, enemy record table, collision bitmap, and step
- * tables. */
+ * tables. `cnt` names the $400396 slot-count WORD, the same cell
+ * sis_chase reads, and the walks compare a byte counter against
+ * it with a bne. */
 struct sis_foe {
     uint8_t *mem;
     uint32_t rng;
