@@ -426,13 +426,40 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                      * rd_be16 model says otherwise. */
                     // cppcheck-suppress knownConditionTrueFalse
                     if (x > -0x40 && x < 0x160) {
-                        sis_emit_sprite(mem, t->r444a, (int16_t)y,
-                                        (int16_t)x, 0x3800, &e);
-                        sis_emit_sprite(mem, t->r444e, (int16_t)y,
-                                        (int16_t)x, 0x3800, &e);
-                        sis_emit_sprite(mem, t->r4452, (int16_t)y,
-                                        (int16_t)x, 0x3800, &e);
-                        sis_emit_sprite(mem, b_rec(t, rr, 0x42),
+                        /* All four sprites are reached through
+                         * TWO loads, the same shape type $29
+                         * uses: $27A64 is
+                         * "movea.l $0040044A.l,A0" and $27A6A is
+                         * "move.l (A0),-(A7)", and $27AB4 and
+                         * $27AB8 do the same from rr+$42.
+                         *
+                         * The fourth one is at rr+$42, NOT
+                         * rr+$108: b_rec scales its index by
+                         * four, which is right where its third
+                         * argument is a table index and wrong
+                         * here, where $42 is a byte offset.
+                         * Measured on the board - a chain staged
+                         * at rr+$42 is the one that fires, and a
+                         * different chain at rr+$108 is
+                         * ignored. */
+                        sis_emit_sprite(mem,
+                                        rd_be32(mem +
+                                                rd_be32(mem + t->r444a)),
+                                        (int16_t)y, (int16_t)x, 0x3800,
+                                        &e);
+                        sis_emit_sprite(mem,
+                                        rd_be32(mem +
+                                                rd_be32(mem + t->r444e)),
+                                        (int16_t)y, (int16_t)x, 0x3800,
+                                        &e);
+                        sis_emit_sprite(mem,
+                                        rd_be32(mem +
+                                                rd_be32(mem + t->r4452)),
+                                        (int16_t)y, (int16_t)x, 0x3800,
+                                        &e);
+                        sis_emit_sprite(mem,
+                                        rd_be32(mem +
+                                                rd_be32(mem + rr + 0x42u)),
                                         (int16_t)y, (int16_t)x, 0x3000,
                                         &e);
                     }

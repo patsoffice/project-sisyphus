@@ -731,7 +731,151 @@ for idx in [0, 1, 0xFF, 0xFE] {
     vectors += 1;
 }
 
+// ---------------------------------------------------------------
+// The type-3 arm, $27A16 to $27AC0.
+//
+// THIS SCRIPT IS THE ONLY POSSIBLE COVERAGE FOR THIS ARM.
+// src/extents.c's default case chases a value out of the record
+// as a raw host pointer for types 3, 5, $0A and 6 - its own
+// comment says those "need live ROM and stay out of host tests"
+// - so the pre-pass cannot run in a host fixture and
+// tests/test_build.c's list deliberately contains no type 3.
+//
+// Four emits: three at $3800 through the cells $40044A, $40044E
+// and $400452, then one at $3000 through rr+$42. Every one of
+// them is TWO loads - $27A64 is "movea.l $0040044A.l,A0" and
+// $27A6A is "move.l (A0),-(A7)" - and the fourth is at rr+$42,
+// NOT rr+$108. The port had b_rec scale that $42 by four, which
+// is right where b_rec's third argument is a table index and
+// wrong here where it is a byte offset. Both fixed in the same
+// commit as this block.
+//
+// The window is wider than the other arms': $27A4C tests the
+// column against $160, not $100.
+
+const RR3 = 0x400A9C;
+
+fn chain3(m, cell, p, q, data, word) {
+    h::poke32(m, cell, p);
+    h::poke32(m, p, q);
+    h::poke32(m, q + 8, data);
+    h::poke8(m, data, 1);
+    h::poke8(m, data + 1, 0);
+    h::poke8(m, data + 2, 0);
+    h::poke8(m, data + 3, 0);
+    h::poke16(m, data + 4, word);
+}
+
+fn stage3(m, w4e, w50, decoy) {
+    h::budget(m, 1);
+    for i in 0..31 {
+        let at = 0x4001DC + i * 0x0E;
+        for j in 0..0x0E {
+            h::poke8(m, at + j, 0);
+        }
+    }
+    h::poke8(m, 0x4001DC, 3);
+    h::poke8(m, 0x4001DC + 1, 0);
+    for i in 0..0x1F {
+        h::poke8(m, 0x4003BC + i, 0xFF);
+    }
+    h::poke8(m, 0x4003BC, 0);
+    for j in 0..0x120 {
+        h::poke8(m, 0x400A9C + j, 0);
+    }
+    h::poke16(m, 0x400A9C + 0x4E, w4e);
+    h::poke16(m, 0x400A9C + 0x50, w50);
+    for j in 0..0x200 {
+        h::poke8(m, 0x400700 + j, 0);
+    }
+    chain3(m, 0x40044A, 0x400700, 0x400720, 0x400740, 0x0011);
+    chain3(m, 0x40044E, 0x400760, 0x400780, 0x4007A0, 0x0022);
+    chain3(m, 0x400452, 0x4007C0, 0x4007E0, 0x400800, 0x0033);
+    chain3(m, 0x400A9C + 0x42, 0x400820, 0x400840, 0x400860,
+           0x0044);
+    if decoy {
+        // A different chain where b_rec's scale-by-four would
+        // have looked, emitting three entries instead of one.
+        h::poke32(m, 0x400A9C + 0x108, 0x400880);
+        h::poke32(m, 0x400880, 0x4008A0);
+        h::poke32(m, 0x4008A0 + 8, 0x4008C0);
+        h::poke8(m, 0x4008C0, 3);
+        h::poke16(m, 0x4008C0 + 4, 0x0099);
+    }
+    h::poke16(m, 0x4003AE, 8);
+    h::poke8(m, 0x4003E2, 1);
+    h::poke16(m, 0x400406, 0);
+    for i in 0..0x200 {
+        h::poke16(m, 0xA02000 + i * 2, 0x7777);
+    }
+    h::arm_trap(m);
+}
+
+// C0: the four emits, by equivalence against four direct
+// $1A8D2 calls in the ROM's own order and with its own flags.
+// A mismatch anywhere - an address, a flag, or the order -
+// shows up as a different triplet stream.
+stage3(m, 0x0040, 0x0020, true);
+h::plant(m, 0x401280, 0x26F3E, "26f3e-t3", 7, []);
+let via3 = snap29(m, 6);
+
+stage3(m, 0x0040, 0x0020, true);
+h::poke32(m, 0x4003FA, 0xA02080);
+h::poke32(m, 0x4003FE, 0xA02100);
+h::poke32(m, 0x4003F6, 0xA02000);
+h::poke32(m, 0x400402, 0xA02180 - 2);
+h::poke16(m, 0x400406, 0);
+h::arm_trap(m);
+let dx3 = 0x40 + 0x18;
+let dy3 = 0x20 + 0x10;
+for one in [[0x400720, 0x3800], [0x400780, 0x3800],
+            [0x4007E0, 0x3800], [0x400840, 0x3000]] {
+    h::plant(m, 0x401280, 0x1A8D2, "26f3e-t3-emit", 7,
+             [one[0], dx3, dy3, one[1]]);
+}
+let want3 = snap29(m, 6);
+if !same29(via3, want3) {
+    throw "26f3e-t3: $26F3E gave " + via3 +
+        " but the four direct emits give " + want3;
+}
+if via3[0] != 4 {
+    throw "26f3e-t3: want 4 entries got " + via3[0];
+}
+vectors += 5;
+
+// C1: the fourth emit is at rr+$42. The decoy at rr+$108 emits
+// three instead of one, so a scale-by-four would show as six
+// entries rather than four.
+stage3(m, 0x0040, 0x0020, true);
+h::plant(m, 0x401280, 0x26F3E, "26f3e-t3-off", 7, []);
+if h::rd16(m, 0x400406) != 4 {
+    throw "26f3e-t3-off: want 4 entries got " +
+        h::rd16(m, 0x400406) + " - six would mean the fourth " +
+        "emit read rr+$108";
+}
+vectors += 1;
+
+// C2: the window, which for this arm runs to $160 rather than
+// the $100 the others use.
+for w50 in [0x0000, 0x014F, 0x0150, 0x00F0, 0xFFC1, 0xFFC0,
+            0x7FFF] {
+    stage3(m, 0x0040, w50, true);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-t3-w" + w50, 7, []);
+    let n = h::rd16(m, 0x400406);
+    let x = s16v(w50) + 0x10;
+    let inside = x > -64 && x < 0x160;
+    if inside && n != 4 {
+        throw "a column of " + x + " is inside the window but " +
+            "emitted " + n;
+    }
+    if !inside && n != 0 {
+        throw "a column of " + x + " is outside the window but " +
+            "emitted " + n;
+    }
+    vectors += 1;
+}
+
 print("26f3e ok: " + vectors + " structural vectors, page word " +
       "and both pages, index fill, count clear, the three loop " +
       "bounds and the sort gate (sorted " + sorted +
-      "), plus the type-$2A and type-$29 arms");
+      "), plus the type-$2A, type-$29 and type-3 arms");

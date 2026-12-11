@@ -37,7 +37,11 @@ void sis_emit_sprite(const uint8_t *mem, uint32_t spr, int16_t dx,
 
 /* Display-list builder tables: every address is a byte offset
  * into the same flat image, mirroring the ROM's absolute longs.
- * Sprite fallbacks r444 hold RAM-installed sprite offsets. The
+ * Sprite fallbacks r444 name the three CELLS $26F3E reads at
+ * $40044A, $40044E and $400452 - not the sprites themselves.
+ * $27A64 loads the cell and $27A6A loads again through the
+ * result, so each is two loads deep, and a field set to the
+ * sprite's own address would be one load short. The
  * image must be writable: the pre-pass fills record extents in
  * place, exactly like the ROM slots.
  *
