@@ -2473,9 +2473,13 @@ static void base_rleaves(void)
     r_pages[1] = r_pages[0];
 }
 
+/* File scope so the $10504 entry fixture can hand the same
+ * context to it. */
+static struct sis_round_prep rp_ctx;
+
 static void run_round(uint16_t menu, uint16_t count, uint16_t master)
 {
-    struct sis_round_prep t;
+    struct sis_round_prep *tp = &rp_ctx;
 
     /* $144E4 reads the records base_qcy stages, all of them below
      * $1000, so it goes first and the round cells at $7000 follow
@@ -2483,72 +2487,72 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
     base_qcy();
     base_rleaves();
     base_round(menu, count, master);
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.at.w394 = RP_W394;
-    t.at.w396 = RP_W396;
-    t.at.w390 = RP_W390;
-    t.at.f39a = RP_F39A;
-    t.at.f39c = RP_F39C;
-    t.at.w000 = RP_W000;
-    t.at.w002 = RP_W002;
-    t.at.f006 = RP_F006;
-    t.at.f008 = RP_F008;
-    t.at.f00a = RP_F00A;
-    t.at.f75c = RP_F75C;
-    t.at.f75e = RP_F75E;
-    t.at.f760 = RP_F760;
-    t.at.f762 = RP_F762;
-    t.at.f76a = RP_F76A;
-    t.at.w768 = RP_W768;
-    t.at.l970 = RP_L970;
-    t.at.l974 = RP_L974;
-    t.at.l978 = RP_L978;
-    t.at.l408 = RP_L408;
-    t.at.l40c = RP_L40C;
-    t.at.w45c = RP_W45C;
-    t.at.f45e = RP_F45E;
-    t.at.f460 = RP_F460;
-    t.at.l97c = RP_L97C;
-    t.at.slots = RP_SLOTS;
-    t.at.snd7a = RP_SND7A;
-    t.banner.desc[0] = RP_B0;
-    t.banner.desc[1] = RP_B1;
-    t.banner.desc[2] = RP_B2;
-    t.banner.desc[3] = RP_B3;
-    t.banner.attr[0] = 0x1C00;
-    t.banner.attr[1] = 0x2000;
-    t.banner.attr[2] = 0x1C00;
-    t.banner.attr[3] = 0x2400;
-    t.tick = &r_tick;
-    t.counter = &r_counter;
-    t.blit = &r_blit;
-    t.pal = &r_pal;
-    t.pen = &r_pen;
-    t.arm = &r_arm;
-    t.wcopy = &r_wcopy;
-    t.trans = &r_trans;
-    t.helper = &r_helper;
-    t.play = r_play;
-    t.tiles = &r_tiles;
-    t.lvl6 = RP_SCRATCH;
-    t.upreq = &r_upreq;
-    t.paint = &r_paint;
-    t.d6 = &r_d6;
-    t.setup = &r_setup;
-    t.build = &r_build;
-    t.ext = &r_ext;
-    t.pages = r_pages;
-    t.list = r_qlist;
-    t.count = &r_bcount;
-    t.opt_ae = 8;
-    t.cur = &r_cur;
-    t.score = &r_score;
-    t.sword = &r_sword;
-    t.lvl = &r_lvl;
-    t.snd_dis = RP_SNDDIS;
-    t.snd_latch = RP_SNDLATCH;
-    sis_round_prep(&t);
+    memset(tp, 0, sizeof *tp);
+    tp->mem = mem_image;
+    tp->at.w394 = RP_W394;
+    tp->at.w396 = RP_W396;
+    tp->at.w390 = RP_W390;
+    tp->at.f39a = RP_F39A;
+    tp->at.f39c = RP_F39C;
+    tp->at.w000 = RP_W000;
+    tp->at.w002 = RP_W002;
+    tp->at.f006 = RP_F006;
+    tp->at.f008 = RP_F008;
+    tp->at.f00a = RP_F00A;
+    tp->at.f75c = RP_F75C;
+    tp->at.f75e = RP_F75E;
+    tp->at.f760 = RP_F760;
+    tp->at.f762 = RP_F762;
+    tp->at.f76a = RP_F76A;
+    tp->at.w768 = RP_W768;
+    tp->at.l970 = RP_L970;
+    tp->at.l974 = RP_L974;
+    tp->at.l978 = RP_L978;
+    tp->at.l408 = RP_L408;
+    tp->at.l40c = RP_L40C;
+    tp->at.w45c = RP_W45C;
+    tp->at.f45e = RP_F45E;
+    tp->at.f460 = RP_F460;
+    tp->at.l97c = RP_L97C;
+    tp->at.slots = RP_SLOTS;
+    tp->at.snd7a = RP_SND7A;
+    tp->banner.desc[0] = RP_B0;
+    tp->banner.desc[1] = RP_B1;
+    tp->banner.desc[2] = RP_B2;
+    tp->banner.desc[3] = RP_B3;
+    tp->banner.attr[0] = 0x1C00;
+    tp->banner.attr[1] = 0x2000;
+    tp->banner.attr[2] = 0x1C00;
+    tp->banner.attr[3] = 0x2400;
+    tp->tick = &r_tick;
+    tp->counter = &r_counter;
+    tp->blit = &r_blit;
+    tp->pal = &r_pal;
+    tp->pen = &r_pen;
+    tp->arm = &r_arm;
+    tp->wcopy = &r_wcopy;
+    tp->trans = &r_trans;
+    tp->helper = &r_helper;
+    tp->play = r_play;
+    tp->tiles = &r_tiles;
+    tp->lvl6 = RP_SCRATCH;
+    tp->upreq = &r_upreq;
+    tp->paint = &r_paint;
+    tp->d6 = &r_d6;
+    tp->setup = &r_setup;
+    tp->build = &r_build;
+    tp->ext = &r_ext;
+    tp->pages = r_pages;
+    tp->list = r_qlist;
+    tp->count = &r_bcount;
+    tp->opt_ae = 8;
+    tp->cur = &r_cur;
+    tp->score = &r_score;
+    tp->sword = &r_sword;
+    tp->lvl = &r_lvl;
+    tp->snd_dis = RP_SNDDIS;
+    tp->snd_latch = RP_SNDLATCH;
+    sis_round_prep(tp);
 }
 
 
@@ -2606,9 +2610,11 @@ static void base_cont(uint16_t count, uint8_t e0, uint8_t a4)
     r_counter = 0;
 }
 
+static struct sis_round_cont rc_ctx;
+
 static int run_cont(uint16_t count, uint8_t e0, uint8_t a4)
 {
-    struct sis_round_cont t;
+    struct sis_round_cont *tp = &rc_ctx;
 
     base_rleaves();
     base_cont(count, e0, a4);
@@ -2625,26 +2631,26 @@ static int run_cont(uint16_t count, uint8_t e0, uint8_t a4)
     r_dereg.er.v.shtab = BE_SHTAB;
     r_dereg.er.adv = BE_ADV;
     r_dereg.er.limit = BE_LIMIT;
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.w396 = RP_W396;
-    t.w390 = RP_W390;
-    t.e0 = RC_E0;
-    t.a4 = RC_A4;
-    t.strings[0] = RC_S0;
-    t.strings[1] = RC_S1;
-    t.pens[0] = 0x2800;
-    t.pens[1] = 0x2C00;
-    t.xtab = RC_XTAB;
-    t.armtab = RC_ARMTAB;
-    t.tick = &r_tick;
-    t.counter = &r_counter;
-    t.blit = &r_blit;
-    t.text = &r_text;
-    t.sword = &r_sword;
-    t.pen = &r_pen;
-    t.dereg = &r_dereg;
-    return sis_round_continue(&t);
+    memset(tp, 0, sizeof *tp);
+    tp->mem = mem_image;
+    tp->w396 = RP_W396;
+    tp->w390 = RP_W390;
+    tp->e0 = RC_E0;
+    tp->a4 = RC_A4;
+    tp->strings[0] = RC_S0;
+    tp->strings[1] = RC_S1;
+    tp->pens[0] = 0x2800;
+    tp->pens[1] = 0x2C00;
+    tp->xtab = RC_XTAB;
+    tp->armtab = RC_ARMTAB;
+    tp->tick = &r_tick;
+    tp->counter = &r_counter;
+    tp->blit = &r_blit;
+    tp->text = &r_text;
+    tp->sword = &r_sword;
+    tp->pen = &r_pen;
+    tp->dereg = &r_dereg;
+    return sis_round_continue(tp);
 }
 
 
@@ -2696,30 +2702,32 @@ static void base_tail(uint16_t menu, uint16_t count, uint8_t live0,
     r_rstate = 0x1234;
 }
 
+static struct sis_round_tail rt_ctx;
+
 static void run_tail(uint16_t menu, uint16_t count, uint8_t live0,
                      uint8_t live1)
 {
-    struct sis_round_tail t;
+    struct sis_round_tail *tp = &rt_ctx;
 
     base_rleaves();
     base_tail(menu, count, live0, live1);
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.w394 = RP_W394;
-    t.w396 = RP_W396;
-    t.f3f0 = RT_F3F0;
-    t.e0 = RT_E0;
-    t.a4 = RT_A4;
-    t.f460 = RT_F460;
-    t.f76c = RT_F76C;
-    t.f444 = RT_F444;
-    t.sndtab = RT_SNDTAB;
-    t.slots = RP_SLOTS;
-    t.state = &r_rstate;
-    t.sword = &r_sword;
-    t.snd_dis = RT_DIS;
-    t.snd_latch = RT_LATCH;
-    sis_round_tail(&t);
+    memset(tp, 0, sizeof *tp);
+    tp->mem = mem_image;
+    tp->w394 = RP_W394;
+    tp->w396 = RP_W396;
+    tp->f3f0 = RT_F3F0;
+    tp->e0 = RT_E0;
+    tp->a4 = RT_A4;
+    tp->f460 = RT_F460;
+    tp->f76c = RT_F76C;
+    tp->f444 = RT_F444;
+    tp->sndtab = RT_SNDTAB;
+    tp->slots = RP_SLOTS;
+    tp->state = &r_rstate;
+    tp->sword = &r_sword;
+    tp->snd_dis = RT_DIS;
+    tp->snd_latch = RT_LATCH;
+    sis_round_tail(tp);
 }
 
 
@@ -3004,7 +3012,6 @@ static int run_offer(uint16_t menu, uint16_t count, uint8_t f398,
     ro.f3ac = RO_F3AC;
     ro.w3ea = RO_W3EA;
     ro.dc = RO_DC;
-    ro.w082 = RO_W082;
     ro.slots = RP_SLOTS;
     ro.armtab = RO_ARMTAB;
     ro.banner = RO_BANNER;
@@ -3033,6 +3040,52 @@ static int run_offer(uint16_t menu, uint16_t count, uint8_t f398,
     ro.snd_latch = RT_LATCH;
     mem_image[RT_LATCH] = 0x5A;
     return sis_round_offer(&ro);
+}
+
+
+/* $10504 whole.
+ *
+ * This fixture pins the DISPATCH and nothing else, which is its
+ * whole job: each phase is tested on its own above. It cannot do
+ * more, because every base_* helper starts with a full-image
+ * memset - so whichever phase is staged last wipes the others,
+ * and the four that are not run_round here end up degenerate
+ * (gates shut, tables zero). That is enough to tell the two
+ * paths apart, since the level text alone costs over a hundred
+ * frames whatever it is handed, and the tail's own writes land
+ * last and so survive. */
+static struct sis_10504 re;
+
+static void run_10504(uint16_t master)
+{
+    /* Each phase's own staging, in call order, so the later ones
+     * win where the regions overlap. */
+    ro_cred = 50;
+    ro_arm = 0;
+    run_offer(2, 2, 1, 2, 0, 2);
+    run_text(2, 2, 0, 0, 3);
+    run_cont(2, 2, 0);
+    run_tail(2, 2, 1, 1);
+    run_round(2, 2, master);
+    /* run_round left the prep's own cells staged; the fork reads
+     * the same master word it did. */
+    put16(mem_image, RP_W390, master);
+    put16(mem_image, RO_W082, 0x5A5A);
+    r_counter = 0;
+    memset(&r_blit, 0, sizeof r_blit);
+    ro_raised = 0;
+    ro_live_bit = 2;
+    ro_exit_at = 1;
+    memset(&re, 0, sizeof re);
+    re.mem = mem_image;
+    re.w390 = RP_W390;
+    re.w082 = RO_W082;
+    re.prep = &rp_ctx;
+    re.cont = &rc_ctx;
+    re.text = &rx;
+    re.offer = &ro;
+    re.tail = &rt_ctx;
+    sis_10504(&re);
 }
 
 
@@ -6748,8 +6801,10 @@ int main(void)
              * $10AC0 runs before any of the tests. */
             check((run_offer(2, 1, 1, 2, 0, 0) == 0),
                   "ro0 one player shut out");
-            check((get16(mem_image, RO_W082) == 60),
-                  "ro0 w082 set even when shut out");
+            /* $400082 is the ENTRY's store, not this phase's:
+             * $10ABE branches past $10AC0, so only the
+             * master-state path reaches it. The entry cases below
+             * cover it. */
             check((run_offer(2, 2, 0, 2, 0, 0) == 0),
                   "ro0 no request shut out");
             check((run_offer(1, 2, 1, 2, 0, 0) == 0),
@@ -6875,6 +6930,34 @@ int main(void)
             check((mem_image[TB_DESC] == 0x12u ||
                    mem_image[TB_DESC + 1u] == 0x12u),
                   "ro6 the far column was staged");
+
+            /* RE0: a master state of 1 forks at $107A4 straight
+             * to the offer, entering it at $10AC0 where $400082
+             * is stamped, and skips both the countdown and the
+             * level text. The level text alone costs over a
+             * hundred frames, so the frame count is what shows
+             * they were skipped. */
+            run_10504(1);
+            check((get16(mem_image, RO_W082) == 60),
+                  "re0 w082 stamped on the state-1 path");
+            check((r_counter < 60u),
+                  "re0 the countdown and the text were skipped");
+            check((mem_image[RT_A4] == 0xFF),
+                  "re0 the tail ran on this path too");
+
+            /* RE1: any other state runs them both, and falls into
+             * the offer at $10AC8 - past that store, which keeps
+             * the garbage it was staged with. */
+            run_10504(0);
+            check((get16(mem_image, RO_W082) == 0x5A5Au),
+                  "re1 w082 untouched on the other path");
+            check((r_counter > 120u),
+                  "re1 the level text ran");
+            /* The tail runs on both paths and its writes are the
+             * last to land, so these two pin that it ran at all. */
+            check((mem_image[RT_A4] == 0xFF),
+                  "re1 the tail parked the continue index");
+            check((mem_image[RT_F76C] == 1), "re1 the tail ran");
 
             r_stop = 1;
             pthread_join(th, 0);

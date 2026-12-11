@@ -274,7 +274,6 @@ struct sis_round_offer {
     uint32_t f3ac;    /* $4003AC, the two request bits */
     uint32_t w3ea;    /* $4003EA, the coin word */
     uint32_t dc;      /* $4003DC, whose $3000 bits halve the price */
-    uint32_t w082;    /* $400082, set to 60 on entry */
     uint32_t slots;   /* $400018, the first player slot */
     uint32_t armtab;  /* $1EFF6, a record per player */
     uint32_t banner;  /* $22DF2 */
@@ -296,5 +295,27 @@ struct sis_round_offer {
 /* Answers 1 when a continue was bought, 0 when the offer was not
  * made or was declined. */
 int sis_round_offer(const struct sis_round_offer *t);
+
+/* $10504 whole: the round-setup driver the setup machine calls.
+ *
+ * $1050C always runs the prep. Then $107A4 forks on the master
+ * state: a 1 goes straight to the continue offer, entering it at
+ * $10AC0 where $400082 is stamped, and skips both the countdown
+ * and the level text. Anything else runs the countdown - which
+ * decides for itself whether it applies - then the level text,
+ * and falls into the offer at $10AC8, past that store. Every
+ * path ends in the tail. */
+struct sis_10504 {
+    uint8_t *mem;
+    uint32_t w390;   /* $400390, the state $107A4 forks on */
+    uint32_t w082;   /* $400082, stamped only on the 1 path */
+    const struct sis_round_prep *prep;
+    const struct sis_round_cont *cont;
+    const struct sis_round_text *text;
+    const struct sis_round_offer *offer;
+    const struct sis_round_tail *tail;
+};
+
+void sis_10504(const struct sis_10504 *t);
 
 #endif /* SISYPHUS_ROUND_H */

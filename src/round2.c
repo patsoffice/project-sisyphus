@@ -86,8 +86,11 @@ int sis_round_offer(const struct sis_round_offer *t)
     uint16_t seen;
     unsigned int k;
 
-    /* $10AC0 runs on the way in whatever happens next. */
-    wr_w(mem, t->w082, 60);
+    /* $10AC0's own store is NOT here. $10ABE branches to $10AC8,
+     * so the level text falls into this body past it, and only
+     * the master-state path that $107A4 sends to $10AC0 sets
+     * $400082 - which makes it the entry's business, not this
+     * phase's. */
 
     /* $10AD0, $10ADA and $10AE2. */
     if (rd_w(mem, t->w396) != 2u)
@@ -213,4 +216,22 @@ int sis_round_offer(const struct sis_round_offer *t)
     }
     sis_setup(t->setup);
     return 1;
+}
+
+
+__attribute__((section(".text.offer")))
+void sis_10504(const struct sis_10504 *t)
+{
+    sis_round_prep(t->prep);
+    if (rd_w(t->mem, t->w390) == 1u) {
+        /* $107A4 jumps to $10AC0, whose store this is. */
+        wr_w(t->mem, t->w082, 60);
+    } else {
+        /* The countdown's own gate decides whether it applies,
+         * and either way the level text follows. */
+        (void)sis_round_continue(t->cont);
+        sis_round_text(t->text);
+    }
+    (void)sis_round_offer(t->offer);
+    sis_round_tail(t->tail);
 }
