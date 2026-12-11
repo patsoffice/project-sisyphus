@@ -219,6 +219,16 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
         sis_sort_by(list, 2, vv, SIS_BUILD_IDS);
         sis_sort_by(list, 3, vv, SIS_BUILD_IDS);
     }
+    /* $26FD0: publish the flipped option word. $26F3E reads
+     * $4003AE, XORs bit 3 and stores the result to $4003B0,
+     * which $287B6 then forwards to the $860000 video register.
+     * Dropping this write renders into the right buffer but
+     * never tells the hardware to show it. The ROM does it here,
+     * after the sort passes and before the index fill, and
+     * re-reads the cell for its own page select rather than
+     * keeping the value in a register. */
+    mem[t->b0] = (uint8_t)((opt_ae ^ 8u) >> 8);
+    mem[t->b0 + 1u] = (uint8_t)(opt_ae ^ 8u);
     for (i = 0; i < SIS_BUILD_INDEX_WORDS; ++i) {
         p->ix[i] = (int16_t)i;
     }

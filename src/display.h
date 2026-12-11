@@ -39,13 +39,23 @@ void sis_emit_sprite(const uint8_t *mem, uint32_t spr, int16_t dx,
  * into the same flat image, mirroring the ROM's absolute longs.
  * Sprite fallbacks r444 hold RAM-installed sprite offsets. The
  * image must be writable: the pre-pass fills record extents in
- * place, exactly like the ROM slots. Values at or past 32 stop
- * the list scan; the ROM reads its pointer table out of range
- * there instead. */
+ * place, exactly like the ROM slots.
+ *
+ * 32 is the id map's own length, not a scan bound. $2705E's loop
+ * head tests the -1 terminator, the queue-pointer bound and the
+ * 60-entry cap and nothing else, so an id at or past 32 is
+ * dispatched on whatever long follows the table and the walk
+ * carries on - which is what the port does too. */
 #define SIS_BUILD_IDS 32
 
 struct sis_btables {
     uint8_t *mem;
+    /* The $4003B0 page word. $26FD0 stores the option word
+     * XORed with 8 here, and $287B6 forwards it to the $860000
+     * video register - so this is the cell that actually flips
+     * the displayed page, not just the one the builder renders
+     * into. Same cell sis_curseed's b0_addr names. */
+    uint32_t b0;
     uint32_t idmap;
     uint32_t eff6;
     uint32_t effe;

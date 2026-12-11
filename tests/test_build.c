@@ -139,6 +139,10 @@ int main(void)
 
     memset(&t, 0, sizeof t);
     t.mem = mem;
+    /* The page word's cell. Every address field here is one the
+     * caller picks, so this names a free slot in the image
+     * rather than the board's own $4003B0. */
+    t.b0 = 0x700;
     t.idmap = 0x0;
     t.effe = 0x200;
     t.f0ba = 0x280;
@@ -153,8 +157,27 @@ int main(void)
     pg[0].f6 = f6;
     pg[0].ix = ix;
     pg[0].ib = ib;
+    /* The other page. The assertions below only read the page
+     * word, so aliasing page 0's buffers is enough - but it has
+     * to be set at all: an option word whose bit 3 is clear
+     * selects pg[1], and leaving it uninitialised stores through
+     * a null ix. Only 0x08 was ever passed before, which always
+     * chose pg[0]. */
+    pg[1] = pg[0];
 
+    put16(mem, 0x700, 0x5A5A);
     status = sis_build(&t, list, 0x08, 1, &xt, pg, &count);
+    /* $26FD0 publishes the option word with bit 3 flipped, and
+     * $287B6 forwards that to the $860000 video register - so
+     * this is the write that actually flips the displayed page.
+     * 0x08 ^ 8 is 0. */
+    if (mem[0x700] != 0 || mem[0x701] != 0) {
+        printf("FAIL page word: got %02x%02x want 0000\n",
+               mem[0x700], mem[0x701]);
+        failures++;
+    } else {
+        printf("ok page word published\n");
+    }
     if (count != 7) {
         printf("FAIL count: got %u want 7\n", count);
         failures++;
@@ -230,6 +253,33 @@ int main(void)
             failures++;
         } else {
             printf("ok sort path reorders the list\n");
+        }
+    }
+
+    /* The flip both ways, so the write is not just a zero
+     * store: an option word of 0 publishes 8, and one with
+     * other bits set keeps them. */
+    {
+        static const uint16_t pw[][2] = {
+            { 0x0000, 0x0008 }, { 0x0008, 0x0000 },
+            { 0x0001, 0x0009 }, { 0xFFF7, 0xFFFF },
+            { 0xFFFF, 0xFFF7 }
+        };
+        int k;
+
+        for (k = 0; k < 5; ++k) {
+            put16(mem, 0x700, 0x5A5A);
+            count = 0;
+            (void)sis_build(&t, list, pw[k][0], 1, &xt, pg, &count);
+            if (((unsigned)mem[0x700] << 8 | mem[0x701]) !=
+                pw[k][1]) {
+                printf("FAIL page word %04x: got %02x%02x want %04x\n",
+                       pw[k][0], mem[0x700], mem[0x701], pw[k][1]);
+                failures++;
+            }
+        }
+        if (failures == 0) {
+            printf("ok page word flips bit 3 and keeps the rest\n");
         }
     }
 
