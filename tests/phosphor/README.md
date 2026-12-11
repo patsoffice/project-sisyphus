@@ -49,6 +49,67 @@ throws, writing nothing, on unbacked addresses, which is
 what a fixture wants). Plain `poke` still patches ROM,
 so keep it only for ROM-resident read-only tables.
 
+## Writing a differential
+
+Conventions that came out of the `og4` backfill, written down
+because each one cost a failed run to learn.
+
+- **Start from the host vectors.** Mirror them byte for byte and
+  in their order, then add the edges they miss. That is where
+  the divergences have been: a fixture written from the same
+  reading as the port cannot disagree with it, which is how
+  `project-sisyphus-y30z` and `-r8ic` both survived a green
+  suite.
+- **Read ROM tables live, never copy them.** Build the
+  expectation in the script from `h::rd16` on the real table.
+  A copied value pins the copy, not the ROM, and silently rots
+  when the pin moves.
+- **`D0` comes back unsigned.** `h::plant` returns a 32-bit
+  unsigned value, so write `0x80000000`, not its signed name.
+- **Sentinel every cell the routine may write**, including the
+  ones it should leave alone, and assert the untouched ones.
+  An arm that writes nothing is otherwise indistinguishable
+  from one that writes zeros.
+- **Check the fixture does not overlap itself.** Two of these
+  failed first time that way: a data block that ran over the
+  level header, and queue cells placed where the cursor long
+  lives, so the routine overwrote its own pointer.
+- **Mutation-check before committing.** Break one expectation,
+  watch it fail, put it back. An assertion nobody has seen fail
+  is not yet evidence.
+
+### Scope honestly, and say so in the header
+
+Not every routine is fully reachable, and a script that implies
+more than it checks is worse than a narrow one. Three recurring
+limits, each with a worked example in the tree:
+
+- **Write-only hardware.** The sound latch at `$FE0000` reads
+  back `$FFFF`. Use a write-watch (`m.watch(addr, "write")`,
+  then `m.hits()`) to see the value instead. See
+  `diff_15884.rhai`.
+- **Timing-dependent answers.** `$158AC`'s result depends on the
+  sound processor's busy bit, and the same call measured 1 then
+  0. Pin the deterministic half and record why the rest is left
+  out. Writing the latch also makes the next call fail, so case
+  order can matter.
+- **Arms that hand off.** When an entry dispatches into another
+  ported routine, assert its own arm and leave the others to
+  that routine's differential, rather than asserting it twice.
+  `diff_194ba.rhai` and `diff_1b5c2.rhai` both do this.
+
+Where a port deliberately differs from the ROM, the C says so
+already (`sis_nearest`'s uninitialized register, `sis_sound`'s
+unconditional 1). Do not assert against those; cite the comment.
+
+### The Slapstic window is off limits
+
+`$080000-$087FFF` reads `$FFFF` throughout in this machine, and
+`docs/hw-seam-audits.md` forbids any ported module from reading
+it. A routine whose inputs come from there can only have its
+wrapper pinned, with the streams staged to match on both sides.
+See `diff_16f6c.rhai`.
+
 ## Wiring
 
 Each `diff_*.rhai` gets one line in the `check-phosphor`

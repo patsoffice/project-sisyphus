@@ -16,7 +16,7 @@
 // the running best starts at $400 rather than $800.
 //
 // Not asserted, deliberately: the case where no record beats
-// $400. The ROM stores a register it never initialised on that
+// $400. The ROM stores a register it never initialized on that
 // path, so there is nothing to compare against, and sis_nearest
 // writes 0 instead with a comment saying so. Every case below
 // keeps a winner in range.
