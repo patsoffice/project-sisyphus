@@ -1083,4 +1083,24 @@ struct sis_setup {
 
 void sis_setup(struct sis_setup *t);
 
+/* Display-arm record reset (FUN_00010392): clear each arm
+ * record's +0x18 status byte and stamp its index at +0x19,
+ * across the six arrays $26F3E dispatches through. Field names
+ * follow sis_btables for the same tables. The strides and
+ * counts live in the routine - they are the ROM's, not the
+ * caller's - and each base is an absolute address in mem, the
+ * cartridge values being $4019F8, $401890, $401482, $401302,
+ * $4009A4 and $400A9C. */
+struct sis_armreset {
+    uint8_t *mem;
+    uint32_t f0ba;
+    uint32_t f096;
+    uint32_t f07a;
+    uint32_t f006;
+    uint32_t effe;
+    uint32_t f016;
+};
+
+void sis_armreset(const struct sis_armreset *t);
+
 #endif

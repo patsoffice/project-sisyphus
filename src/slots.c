@@ -139,6 +139,45 @@ void sis_slotreset(struct sis_slotreset *t)
     mem[t->c58_addr] = 0;
 }
 
+/* Display-arm record reset (FUN_00010392): six passes, each
+ * clearing a record's status byte at +0x18 and stamping its own
+ * index at +0x19. The bases are the same six arm-record arrays
+ * $26F3E dispatches through, which is why the fields carry the
+ * sis_btables names; the strides and counts below are the ROM's
+ * own, read off $103A0, $103BE, $103DC, $103FA, $10418 and
+ * $10444 and their cmpi.b bounds. The last pass also clears the
+ * +0x0C and +0x10 longs and the +0x1F byte ($1043A, $10436 and
+ * $1043E), before the index stamp, on the same record. */
+__attribute__((section(".text.setup")))
+void sis_armreset(const struct sis_armreset *t)
+{
+    const uint32_t base[6] = {
+        t->f0ba, t->f096, t->f07a, t->f006, t->effe, t->f016
+    };
+    static const uint8_t stride[6] = {
+        0x38, 0x28, 0x42, 0x60, 0x7C, 0x56
+    };
+    static const uint8_t count[6] = { 10, 9, 7, 4, 2, 25 };
+    uint8_t *mem = t->mem;
+    unsigned int p;
+
+    for (p = 0; p < 6; p++) {
+        uint32_t r = base[p];
+        unsigned int i;
+
+        for (i = 0; i < count[p]; i++) {
+            mem[r + 0x18u] = 0;
+            if (p == 5) {
+                setup_put32(mem, r + 0x10u, 0);
+                setup_put32(mem, r + 0x0Cu, 0);
+                mem[r + 0x1Fu] = 0;
+            }
+            mem[r + 0x19u] = (uint8_t)i;
+            r += stride[p];
+        }
+    }
+}
+
 /* Display cursor seeder: page-select the cursors, replay the
  * display words with pen packing, and write the cursors back
  * past every entry written. The shift truncates to a word

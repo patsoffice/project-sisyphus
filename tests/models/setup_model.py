@@ -17,7 +17,7 @@ import rand_model as R
 import respawn_model as P
 import script_model as S
 
-MEMSZ = 0x5600
+MEMSZ = 0x6A00
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -5224,6 +5224,80 @@ def v_marbfree():
     ck("v3 miss", "run_marb() == -1")
 
 
+# $10392 fixture map: the six arm-record arrays, laid out back to
+# back above every other fixture. The strides and counts are the
+# ROM's; only the bases are ours. On the cartridge they are
+# $4019F8, $401890, $401482, $401302, $4009A4 and $400A9C.
+# One stride of slack follows each array, so the record just past
+# the end is real memory that no pass should touch rather than the
+# next array's first record.
+ARM_PASSES = [
+    ("f0ba", 0x5600, 0x38, 10),
+    ("f096", 0x5868, 0x28, 9),
+    ("f07a", 0x59F8, 0x42, 7),
+    ("f006", 0x5BA8, 0x60, 4),
+    ("effe", 0x5D48, 0x7C, 2),
+    ("f016", 0x5EBC, 0x56, 25),
+]
+
+
+def reset10392(mem):
+    """Run $10392."""
+    for name, base, stride, n in ARM_PASSES:
+        r = base
+        for i in range(n):
+            mem[r + 0x18] = 0
+            if name == "f016":
+                # $10436, $1043A and $1043E, on the same record
+                # and before the index stamp.
+                S.put32(mem, r + 0x10, 0)
+                S.put32(mem, r + 0x0C, 0)
+                mem[r + 0x1F] = 0
+            mem[r + 0x19] = i & 0xFF
+            r += stride
+
+
+def dirty_arms(mem):
+    """Stage garbage in every cell $10392 writes, and in the
+    record just past each array so an overrun is visible."""
+    for name, base, stride, n in ARM_PASSES:
+        for i in range(n + 1):
+            r = base + i * stride
+            mem[r + 0x18] = 0x5A
+            mem[r + 0x19] = 0x5A
+            mem[r + 0x1F] = 0x5A
+            S.put32(mem, r + 0x0C, 0xA5A5A5A5)
+            S.put32(mem, r + 0x10, 0xA5A5A5A5)
+
+
+def v_armreset():
+    mem = fresh()
+    dirty_arms(mem)
+    reset10392(mem)
+    print("    /* AR: all six arm-record arrays reset */")
+    for name, base, stride, n in ARM_PASSES:
+        for i in range(n):
+            r = base + i * stride
+            ck(f"ar {name}{i} st", f"mem[0x{r + 0x18:X}] == 0")
+            ck(f"ar {name}{i} idx", f"mem[0x{r + 0x19:X}] == {i}")
+            if name == "f016":
+                ck(f"ar {name}{i} c", f"get32(mem, 0x{r + 0x0C:X}) == 0")
+                ck(f"ar {name}{i} 10", f"get32(mem, 0x{r + 0x10:X}) == 0")
+                ck(f"ar {name}{i} 1f", f"mem[0x{r + 0x1F:X}] == 0")
+        # One stride past the last record: the counts are cmpi.b
+        # bounds, not table lengths, so this keeps its garbage.
+        r = base + n * stride
+        ck(f"ar {name} past st", f"mem[0x{r + 0x18:X}] == 0x5A")
+        ck(f"ar {name} past idx", f"mem[0x{r + 0x19:X}] == 0x5A")
+        # Only +$18, +$19 and the f016 extras are written.
+        if name != "f016":
+            ck(f"ar {name}0 1f kept", f"mem[0x{base + 0x1F:X}] == 0x5A")
+            ck(
+                f"ar {name}0 c kept",
+                f"get32(mem, 0x{base + 0x0C:X}) == 0xA5A5A5A5u",
+            )
+
+
 def run_vectors():
     v_clear()
     v_full()
@@ -5264,6 +5338,7 @@ def run_vectors():
     v_recctl()
     v_nearscan()
     v_transplant()
+    v_armreset()
 
 
 if __name__ == "__main__":
