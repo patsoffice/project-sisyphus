@@ -134,8 +134,9 @@ struct bios_state {
  * Chases the long at `ctl`, then compares the byte at +$0A with
  * the ONE'S COMPLEMENT of the byte at +$0B; a mismatch makes the
  * working value 0 rather than failing. Answers 0 when that value
- * is below $E0 UNSIGNED, and otherwise (value & 3) + 1 - so the
- * result is 0 or 1 to 4. */
+ * is $E0 or over UNSIGNED, and otherwise (value & 3) + 1 - so the
+ * result is 0 or 1 to 4. A mismatched pair answers 1, since it is
+ * forced to 0 and 0 is under the bound. */
 int32_t bios_classify(const uint8_t *mem, const struct bios_state *s);
 
 /* BIOS $4008: spend `n` from the two credit bytes.
@@ -143,9 +144,11 @@ int32_t bios_classify(const uint8_t *mem, const struct bios_state *s);
  * Answers 1 immediately when bios_classify reads 0, leaving the
  * bytes alone. Otherwise answers 0 without spending anything if
  * the two bytes together hold less than `n`. Spending takes from
- * `cred` first, one at a time, while `n` is still positive AND
- * that byte is still positive SIGNED; whatever is left comes off
- * `spare` in one subtraction. Answers 1. */
+ * `cred` first, one at a time, while `n` is still positive signed
+ * AND that byte is still NON-ZERO - $403E is tst.b then bls, and
+ * tst.b clears the carry, so that test reduces to beq and $80 is
+ * spent like any other value. Whatever is left comes off `spare`
+ * in one subtraction. Answers 1. */
 int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n);
 
 /* BIOS $43D6: accumulate elapsed ticks, then latch new flags.

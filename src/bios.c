@@ -188,9 +188,12 @@ int32_t bios_classify(const uint8_t *mem, const struct bios_state *s)
 
     if (v != chk)
         v = 0;
-    /* $3F5E is a cmpi.b with $3F62 a bcs, so the bound is
-     * UNSIGNED: $E0 and over pass, everything below answers 0. */
-    if (v < 0xE0u)
+    /* $3F5E is a cmpi.b and $3F62 a bcs, so the bound is UNSIGNED
+     * and the branch is taken BELOW it: $E0 and over answer 0,
+     * and everything below answers (v & 3) + 1. A mismatched pair
+     * therefore answers 1, not 0 - it is forced to 0 first, and 0
+     * is below the bound. */
+    if (v >= 0xE0u)
         return 0;
     return (int32_t)((v & 3u) + 1u);
 }
@@ -208,10 +211,11 @@ int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n)
      * unsigned too. */
     if (total < (uint32_t)n)
         return 0;
-    /* $403E tests the byte SIGNED (tst.b then bls), so a byte of
-     * $80 or over stops the loop at once and the whole of n comes
-     * off the spare instead. */
-    while (n > 0 && (int8_t)mem[s->cred] > 0) {
+    /* $403A/$403C tests the count SIGNED (tst.l then ble). The
+     * byte's test at $403E/$4040 is tst.b then bls, and tst.b
+     * CLEARS the carry, so bls there reduces to beq: the loop runs
+     * while the byte is non-zero, which includes $80 and over. */
+    while (n > 0 && mem[s->cred] != 0) {
         --n;
         mem[s->cred] = (uint8_t)(mem[s->cred] - 1u);
     }

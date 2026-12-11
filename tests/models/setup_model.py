@@ -5321,8 +5321,10 @@ def classify3f3e(mem):
     # $3F56 complements the second byte before $3F58 compares.
     if v != (~mem[rec + 0x0B]) & 0xFF:
         v = 0
-    # $3F5E/$3F62 is cmpi.b plus bcs, so the bound is unsigned.
-    if v < CLASSIFY_MIN:
+    # $3F5E/$3F62 is cmpi.b plus bcs: unsigned, and taken BELOW
+    # the bound, so $E0 and over answer 0. A mismatched pair was
+    # forced to 0 above and so answers 1.
+    if v >= CLASSIFY_MIN:
         return 0
     return (v & 3) + 1
 
@@ -5335,8 +5337,10 @@ def spend4008(mem, n):
     # $4032/$4034 compares longs with bcc: unsigned.
     if total < (n & 0xFFFFFFFF):
         return 0
-    # $403E tests the byte SIGNED, so $80 and over stops at once.
-    while n > 0 and s8v(mem[BS_CRED]) > 0:
+    # $403E is tst.b then bls, and tst.b clears the carry, so the
+    # branch reduces to beq: the loop runs while the byte is
+    # non-zero, $80 and over included.
+    while n > 0 and mem[BS_CRED] != 0:
         n -= 1
         mem[BS_CRED] = (mem[BS_CRED] - 1) & 0xFF
     mem[BS_SPARE] = (mem[BS_SPARE] - (n & 0xFF)) & 0xFF
@@ -5432,32 +5436,36 @@ def ac_case(tag, clock, flags, counters):
     print("    }")
 
 
-# A valid descriptor pair, and the one below the classifier bound.
-PAIR_OK = (0xE0, 0x1F)
-PAIR_LOW = (0xDF, 0x20)
+# A valid pair UNDER the classifier bound, so $4008 charges, and
+# one at the bound, where it answers 1 without charging.
+PAIR_CHARGE = (0x00, 0xFF)
+PAIR_FREE = (0xE0, 0x1F)
 
 
 def v_bios401f():
-    # BC0-BC5: the classifier. CLASSIFY_MIN and over pass, and the
-    # low two bits pick 1 to 4; below it answers 0, and a pair that
-    # is not a one's complement is forced to 0 first.
-    bs_case("bc0", PAIR_OK)
-    bs_case("bc1", (0xE1, 0x1E))
-    bs_case("bc2", (0xE2, 0x1D))
-    bs_case("bc3", (0xE3, 0x1C))
-    bs_case("bc4", PAIR_LOW)
-    bs_case("bc5", (0xE3, 0x00))
+    # BC0-BC7: the classifier. Below CLASSIFY_MIN the low two
+    # bits pick 1 to 4; at it and above the answer is 0. A pair
+    # that is not a one's complement is forced to 0 first, so it
+    # answers 1 - the same as a genuine 0.
+    bs_case("bc0", PAIR_CHARGE)
+    bs_case("bc1", (0x01, 0xFE))
+    bs_case("bc2", (0x02, 0xFD))
+    bs_case("bc3", (0x03, 0xFC))
+    bs_case("bc4", (0xDF, 0x20))
+    bs_case("bc5", PAIR_FREE)
+    bs_case("bc6", (0xFF, 0x00))
+    bs_case("bc7", (0xE3, 0x00))
     # BS0: no descriptor, so nothing is charged and it still says
     # yes. BS1-BS2: the split between the two bytes. BS3: short.
-    # BS4: a credit byte of $80 is NEGATIVE signed, so the loop
-    # spends none of it and the whole count comes off the spare.
+    # BS4: a credit byte of $80 is spent like any other non-zero
+    # one, because the loop's test is against zero and not a sign.
     # BS5: a negative count compares unsigned and is refused.
-    sp_case("bs0", PAIR_LOW, (5, 5), 3)
-    sp_case("bs1", PAIR_OK, (5, 0), 3)
-    sp_case("bs2", PAIR_OK, (2, 5), 4)
-    sp_case("bs3", PAIR_OK, (1, 1), 5)
-    sp_case("bs4", PAIR_OK, (0x80, 0x7F), 3)
-    sp_case("bs5", PAIR_OK, (5, 5), -1)
+    sp_case("bs0", PAIR_FREE, (5, 5), 3)
+    sp_case("bs1", PAIR_CHARGE, (5, 0), 3)
+    sp_case("bs2", PAIR_CHARGE, (2, 5), 4)
+    sp_case("bs3", PAIR_CHARGE, (1, 1), 5)
+    sp_case("bs4", PAIR_CHARGE, (0x80, 0x7F), 3)
+    sp_case("bs5", PAIR_CHARGE, (5, 5), -1)
     # BA0-BA3: each flag combination, testing the OLD byte.
     # BA4: the tick count wrapping below the stamp.
     ac_case("ba0", (0x100, 0x40), (0x00, 0x03), (7, 8, 9))

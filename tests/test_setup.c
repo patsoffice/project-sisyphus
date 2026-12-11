@@ -5121,27 +5121,27 @@ int main(void)
     check((mem[0x673B] == 0x5A), "ar f016 past idx");
     }
 
-    /* BC0: $3F3E with +$0A 0xe0, +$0B 0x1f */
+    /* BC0: $3F3E with +$0A 0x00, +$0B 0xff */
     {
-        base_bs(0xe0u, 0x1fu);
+        base_bs(0x00u, 0xffu);
         run_3f3e();
         check((bs_ret == 1), "bc0 ret");
     }
-    /* BC1: $3F3E with +$0A 0xe1, +$0B 0x1e */
+    /* BC1: $3F3E with +$0A 0x01, +$0B 0xfe */
     {
-        base_bs(0xe1u, 0x1eu);
+        base_bs(0x01u, 0xfeu);
         run_3f3e();
         check((bs_ret == 2), "bc1 ret");
     }
-    /* BC2: $3F3E with +$0A 0xe2, +$0B 0x1d */
+    /* BC2: $3F3E with +$0A 0x02, +$0B 0xfd */
     {
-        base_bs(0xe2u, 0x1du);
+        base_bs(0x02u, 0xfdu);
         run_3f3e();
         check((bs_ret == 3), "bc2 ret");
     }
-    /* BC3: $3F3E with +$0A 0xe3, +$0B 0x1c */
+    /* BC3: $3F3E with +$0A 0x03, +$0B 0xfc */
     {
-        base_bs(0xe3u, 0x1cu);
+        base_bs(0x03u, 0xfcu);
         run_3f3e();
         check((bs_ret == 4), "bc3 ret");
     }
@@ -5149,19 +5149,31 @@ int main(void)
     {
         base_bs(0xdfu, 0x20u);
         run_3f3e();
-        check((bs_ret == 0), "bc4 ret");
+        check((bs_ret == 4), "bc4 ret");
     }
-    /* BC5: $3F3E with +$0A 0xe3, +$0B 0x00 */
+    /* BC5: $3F3E with +$0A 0xe0, +$0B 0x1f */
+    {
+        base_bs(0xe0u, 0x1fu);
+        run_3f3e();
+        check((bs_ret == 0), "bc5 ret");
+    }
+    /* BC6: $3F3E with +$0A 0xff, +$0B 0x00 */
+    {
+        base_bs(0xffu, 0x00u);
+        run_3f3e();
+        check((bs_ret == 0), "bc6 ret");
+    }
+    /* BC7: $3F3E with +$0A 0xe3, +$0B 0x00 */
     {
         base_bs(0xe3u, 0x00u);
         run_3f3e();
-        check((bs_ret == 0), "bc5 ret");
+        check((bs_ret == 1), "bc7 ret");
     }
     /* BS0: $4008 spend 3 from 0x05/0x05 */
     {
         const uint8_t *mem = mem_image;
 
-        base_bs(0xdfu, 0x20u);
+        base_bs(0xe0u, 0x1fu);
         mem_image[BS_CRED] = 0x05u;
         mem_image[BS_SPARE] = 0x05u;
         run_4008(3);
@@ -5173,7 +5185,7 @@ int main(void)
     {
         const uint8_t *mem = mem_image;
 
-        base_bs(0xe0u, 0x1fu);
+        base_bs(0x00u, 0xffu);
         mem_image[BS_CRED] = 0x05u;
         mem_image[BS_SPARE] = 0x00u;
         run_4008(3);
@@ -5185,7 +5197,7 @@ int main(void)
     {
         const uint8_t *mem = mem_image;
 
-        base_bs(0xe0u, 0x1fu);
+        base_bs(0x00u, 0xffu);
         mem_image[BS_CRED] = 0x02u;
         mem_image[BS_SPARE] = 0x05u;
         run_4008(4);
@@ -5197,7 +5209,7 @@ int main(void)
     {
         const uint8_t *mem = mem_image;
 
-        base_bs(0xe0u, 0x1fu);
+        base_bs(0x00u, 0xffu);
         mem_image[BS_CRED] = 0x01u;
         mem_image[BS_SPARE] = 0x01u;
         run_4008(5);
@@ -5209,19 +5221,19 @@ int main(void)
     {
         const uint8_t *mem = mem_image;
 
-        base_bs(0xe0u, 0x1fu);
+        base_bs(0x00u, 0xffu);
         mem_image[BS_CRED] = 0x80u;
         mem_image[BS_SPARE] = 0x7fu;
         run_4008(3);
         check((bs_ret == 1), "bs4 ret");
-        check((mem[BS_CRED] == 0x80u), "bs4 cred");
-        check((mem[BS_SPARE] == 0x7cu), "bs4 spare");
+        check((mem[BS_CRED] == 0x7du), "bs4 cred");
+        check((mem[BS_SPARE] == 0x7fu), "bs4 spare");
     }
     /* BS5: $4008 spend -1 from 0x05/0x05 */
     {
         const uint8_t *mem = mem_image;
 
-        base_bs(0xe0u, 0x1fu);
+        base_bs(0x00u, 0xffu);
         mem_image[BS_CRED] = 0x05u;
         mem_image[BS_SPARE] = 0x05u;
         run_4008(-1);
