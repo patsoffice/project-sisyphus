@@ -1270,14 +1270,25 @@ int main(void)
          * 1; disabled leaves the latch and reports 0. */
         static uint8_t mem[0x20];
 
+        /* The disable cell is a WORD ($158B0 is tst.w), so the
+         * latch cannot sit at dis+1 the way it used to here: the
+         * id written there read back as "disabled" on the next
+         * call. On the board they are separate cells. */
         memset(mem, 0, sizeof mem);
-        check(sis_sound(mem, 0x10, 0x11, 0x45) == 1, "sound on ret");
-        check(mem[0x11] == 0x45, "sound on latch");
-        mem[0x11] = 0;
+        check(sis_sound(mem, 0x10, 0x18, 0x45) == 1, "sound on ret");
+        check(mem[0x18] == 0x45, "sound on latch");
+        mem[0x18] = 0;
         mem[0x10] = 1;
-        check(sis_sound(mem, 0x10, 0x11, 0x45) == 0,
+        check(sis_sound(mem, 0x10, 0x18, 0x45) == 0,
               "sound off ret");
-        check(mem[0x11] == 0, "sound off latch");
+        check(mem[0x18] == 0, "sound off latch");
+        /* The low half of the word suppresses too, which is the
+         * half a byte test used to miss. */
+        mem[0x10] = 0;
+        mem[0x11] = 1;
+        check(sis_sound(mem, 0x10, 0x18, 0x45) == 0,
+              "sound off on the low half of the word");
+        check(mem[0x18] == 0, "sound off low half latch");
     }
     {
         /* Death jingle: 0x3A then 0x3B, or 0x3A alone on
@@ -1285,16 +1296,16 @@ int main(void)
         static uint8_t mem[0x20];
 
         memset(mem, 0, sizeof mem);
-        sis_diesound(mem, 0x10, 0x11, 0x12);
-        check(mem[0x11] == 0x3B, "diesound lvl0");
+        sis_diesound(mem, 0x10, 0x18, 0x12);
+        check(mem[0x18] == 0x3B, "diesound lvl0");
         put16(mem, 0x12, 2);
-        sis_diesound(mem, 0x10, 0x11, 0x12);
-        check(mem[0x11] == 0x3A, "diesound lvl2");
-        mem[0x11] = 0;
+        sis_diesound(mem, 0x10, 0x18, 0x12);
+        check(mem[0x18] == 0x3A, "diesound lvl2");
+        mem[0x18] = 0;
         mem[0x10] = 1;
         mem[0x12] = 0;
-        sis_diesound(mem, 0x10, 0x11, 0x12);
-        check(mem[0x11] == 0, "diesound disabled");
+        sis_diesound(mem, 0x10, 0x18, 0x12);
+        check(mem[0x18] == 0, "diesound disabled");
     }
     {
         /* Queue delete: hit zeroes the entry and shifts

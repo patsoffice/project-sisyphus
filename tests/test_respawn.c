@@ -64,8 +64,10 @@
 #define G6A4 0x1AC2u
 #define G6A6 0x1AC4u
 #define M69E 0x1AC6u
+/* DIS is a WORD: $158B0 tests both bytes, so the latch cannot be
+ * DIS+1 - an id written there reads back as "disabled". */
 #define DIS 0x70u
-#define LATCH 0x71u
+#define LATCH 0x78u
 #define ROM0 0x600u
 #define TREQ 0x900u
 #define TRECC 0x980u

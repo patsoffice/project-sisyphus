@@ -17,8 +17,10 @@
 #define SCRIPT 0x400u
 #define BASE 0x800u
 #define NSLOTS 0x60u
+/* DIS is a WORD: $158B0 tests both bytes, so the latch cannot be
+ * DIS+1 - an id written there reads back as "disabled". */
 #define DIS 0x70u
-#define LATCH 0x71u
+#define LATCH 0x78u
 #define CNT75C 0x72u
 #define CLR75E 0x73u
 #define DISP 0x200u

@@ -2661,8 +2661,10 @@ static int run_cont(uint16_t count, uint8_t e0, uint8_t a4)
 #define RT_F460 0x7403u
 #define RT_F76C 0x7404u
 #define RT_F444 0x7405u
+/* RT_DIS is a WORD: $158B0 tests both bytes, so the latch cannot
+ * be RT_DIS+1 the way it once was here. */
 #define RT_DIS 0x7406u
-#define RT_LATCH 0x7407u
+#define RT_LATCH 0x7408u
 #define RT_SNDTAB 0x7410u
 
 static uint16_t r_rstate;

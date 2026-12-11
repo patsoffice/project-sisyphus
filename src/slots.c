@@ -1444,7 +1444,13 @@ void sis_stamp_slots(const struct sis_slot_bank *banks, size_t n)
 
 int sis_sound(uint8_t *mem, uint32_t dis, uint32_t latch, uint8_t id)
 {
-    if (mem[dis] != 0)
+    /* $158B0 is "tst.w", not "tst.b". The byte test this used to do
+     * agreed with the ROM only while the high byte was non-zero: on
+     * the board the cell is $4003B8, which $100E0 arms at 300 and
+     * something counts down, so every value from 255 to 1 suppressed
+     * on the board and played here. Confirmed on the board by
+     * breaking at the $23C call with the cell set to 1. */
+    if (mem[dis] != 0 || mem[dis + 1u] != 0)
         return 0;
     mem[latch] = id;
     return 1;

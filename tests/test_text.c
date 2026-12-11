@@ -35,8 +35,10 @@
 #define SCRD2 0x1540u
 #define LVL 0x1560u
 #define NSL 0x1562u
+/* DIS is a WORD: $158B0 tests both bytes, so the latch cannot be
+ * DIS+1 - an id written there reads back as "disabled". */
 #define DIS 0x70u
-#define LATCH 0x71u
+#define LATCH 0x78u
 #define ROM0 0x600u
 #define TREQ 0x900u
 #define TRECC 0x980u
