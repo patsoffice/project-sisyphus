@@ -99,9 +99,18 @@ void sis_sort_by(uint8_t *list, unsigned k, const int16_t **v,
     }
 }
 
-/* One bubble pass: walk p from the head and q from head + k,
- * swapping byte pairs the overlap test rejects, stopping at the
- * terminator on either pointer or at the list end. */
+/* One bubble pass (FUN_0001A7A8): walk p from the head and q
+ * from head + k, swapping byte pairs the overlap test rejects,
+ * stopping at the terminator on either pointer or at the list
+ * end.
+ *
+ * The swap condition here is inverted against the ROM, which
+ * swaps when $1A80A answers non-zero and holds when it answers
+ * zero; this holds when it answers non-zero. That is open as
+ * project-sisyphus-r8ic, measured on the board in both
+ * directions. Do not read the sort assertions in
+ * tests/test_olist.c as ROM parity until it closes: they were
+ * written from the same reading as the code. */
 void sis_sort_pass(uint8_t *list, unsigned k,
                    const struct sis_extent_head *slots)
 {

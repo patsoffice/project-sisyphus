@@ -28,6 +28,10 @@ struct sis_emit {
     uint16_t *count;
 };
 
+/* The sprite emitter (FUN_0001A8D2). The five cursors in
+ * struct sis_emit are the ROM's four list cursors at $4003FA,
+ * $4003FE, $4003F6 and $400402 plus the entry counter at
+ * $400406, which the ROM bumps once per emitted entry. */
 void sis_emit_sprite(const uint8_t *mem, uint32_t spr, int16_t dx,
                      int16_t dy, uint16_t flags, struct sis_emit *e);
 
@@ -67,11 +71,18 @@ struct sis_bpage {
     int16_t *ib;
 };
 
-/* Compile one frame: pre-pass extents, optional sort passes,
- * page select from the option byte, then the per-entry switch.
- * Returns the ROM status word (0x3C when nothing emitted).
- * The ROM threads the emitter's residue through that return
- * and no caller reads it, so emits leave the status alone. */
+/* Compile one frame (FUN_00026F3E): pre-pass extents, optional
+ * sort passes, page select from the option byte, then the
+ * per-entry switch. Returns the ROM status word (0x3C when
+ * nothing emitted). The ROM threads the emitter's residue
+ * through that return and no caller reads it, so emits leave the
+ * status alone.
+ *
+ * The sort passes are the ROM's $1A7A8, which $26F3E runs three
+ * times: it walks the 32-entry queue at $4003BC, compares two
+ * records through $1A80A after looking each up in the $1F0E2
+ * table, and swaps the two queue bytes when the compare reports
+ * non-zero. */
 int sis_build(const struct sis_btables *t, uint8_t *list,
               unsigned opt_ae, int nosort,
               const struct sis_ext_tables *xt, struct sis_bpage *pg,
