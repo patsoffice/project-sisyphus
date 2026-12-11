@@ -58,8 +58,16 @@ void sis_paint_rows(uint16_t *play, unsigned base,
                     unsigned nrows, unsigned start,
                     const struct sis_tilemem *m, int *d6);
 
+/* The request's data block is bytes, not words: $13490 reads the
+ * width with move.b (A2),D3b and the span with move.b (A5),D4b
+ * where A5 is A2 + 1, then addq.l #2,A2 puts the payload words at
+ * A2 + 2. `rec` points at that block and `recaddr` is the same
+ * block's address in the emulated image, whose low word is the
+ * $19 path's tile index: $13544 takes it with move.w A2w,D0w,
+ * from the register rather than through it. */
 struct sis_upreq {
-    const uint16_t *rec;
+    const uint8_t *rec;
+    uint32_t recaddr;
     const uint16_t *tail;
     int gate;
     int path;
@@ -76,14 +84,16 @@ struct sis_upreq {
  * $19 path reads its tile and pen tables through the level-6
  * header.
  *
- * Three known divergences from the ROM are open as
- * project-sisyphus-y30z: the ROM reads this record's width and
- * span as bytes where this reads words, its $19 tile index is
- * the low word of the record's first long rather than a word
- * read through it, and its row offset is 16-bit arithmetic that
- * wraps. Do not treat the host vectors here as ROM parity until
- * that bead closes: the fixture encodes the same reading as the
- * port, so it cannot catch any of the three. */
+ * The row offset is 16-bit: $134B2 moves the shifted scroll
+ * delta into D6w and everything after is word wide and wraps
+ * there, so a large scroll delta does not widen the window. The
+ * row count is narrower still, a byte, since $13530 takes it
+ * through D4b.
+ *
+ * tests/phosphor/diff_1344c.rhai pins the raw path on the board.
+ * The $19 path is not pinned there: it reads its tile stream
+ * from inside the Slapstic window, which no ported module may
+ * touch and which reads open bus in that machine. */
 int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                uint32_t lvl6, const struct sis_upreq *q, int *d6);
 

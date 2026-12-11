@@ -360,9 +360,19 @@ int main(void)
         }
     }
 
-    /* Uploader raw path: window math, copy, tail copy. */
+    /* Uploader raw path, staged the way the ROM reads it: the
+     * width and span are the first two BYTES of the request's
+     * data block, and the payload words follow at +2, big-endian
+     * like the rest of the image.
+     *
+     * The numbers are the same case
+     * tests/phosphor/diff_1344c.rhai runs on the board, so the
+     * two agree by construction. The old fixture here staged the
+     * width and span as words and compensated by moving the
+     * payload, which is how it certified the port's misreading
+     * instead of catching it (project-sisyphus-y30z). */
     {
-        static uint16_t rec[72];
+        static uint8_t rec[2 + 256 * 2];
         static const uint16_t tail[] = { 5, 3, 0x11, 0x22, 0x33 };
         static uint16_t copyp[16];
         struct sis_upreq q;
@@ -373,11 +383,13 @@ int main(void)
         memset(copyp, 0, sizeof copyp);
         rec[0] = 2;
         rec[1] = 0x21;
-        for (i = 0; i < 36; ++i) {
-            rec[2 + 30 + i] = (uint16_t)(0x100 + i);
+        for (i = 0; i < 256; ++i) {
+            rec[2 + i * 2] = (uint8_t)((0x100u + (unsigned)i) >> 8);
+            rec[2 + i * 2 + 1] = (uint8_t)(0x100u + (unsigned)i);
         }
         memset(&q, 0, sizeof q);
         q.rec = rec;
+        q.recaddr = 0;
         q.tail = tail;
         q.gate = 1;
         q.path = 0;
@@ -390,12 +402,14 @@ int main(void)
         d6 = 0;
         rows = sis_upload(play, &m, 0, &q, &d6);
         check(rows == 18, "upload raw rows");
-        check(play[0xFC4] == 0x100 && play[0xFC5] == 0x101,
+        /* The source starts 30 payload words in: width 2 times
+         * the row offset 15. */
+        check(play[0xFC4] == 0x11E && play[0xFC5] == 0x11F,
               "upload raw first row");
-        check(play[0x4] == 0x102 && play[0x5] == 0x103,
+        check(play[0x4] == 0x120 && play[0x5] == 0x121,
               "upload raw wrapped row");
-        check(play[0x404] == 0x100 + 34 &&
-              play[0x404 + 1] == 0x100 + 35,
+        check(play[0x404] == 0x11E + 34 &&
+              play[0x404 + 1] == 0x11E + 35,
               "upload raw last row");
         check(copyp[5] == 0x11 && copyp[6] == 0x22 &&
               copyp[7] == 0x33, "upload tail copy");
@@ -403,7 +417,7 @@ int main(void)
 
     /* Uploader $19 path: one shared stream across 30 rows. */
     {
-        static const uint16_t rec[4] = { 0, 0, 0, 0 };
+        static const uint8_t rec[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
         struct sis_upreq q;
         int rows;
         int r;
@@ -414,6 +428,10 @@ int main(void)
         put32m(mem, 0x400 + 0x2A, 0x600);
         memset(&q, 0, sizeof q);
         q.rec = rec;
+        /* The $19 tile index is the low word of this block's own
+         * emulated address, so zero keeps the run on table entry
+         * zero as before. */
+        q.recaddr = 0;
         q.tail = NULL;
         q.gate = 1;
         q.path = 0x19;

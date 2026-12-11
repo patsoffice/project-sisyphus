@@ -140,38 +140,65 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
     if (q->rec != NULL) {
         if (q->gate == 1) {
             unsigned width;
-            unsigned span;
-            int s1;
-            int s8;
-            int s2;
+            int span;
+            int16_t s1;
+            int16_t s8;
+            int16_t s2;
 
             if (q->path == 0x19) {
                 width = 0x24;
                 span = 0x1E;
             } else {
+                /* $13490: both are bytes, and the span is read
+                 * signed because $134CC sign-extends it to a word
+                 * before the compare below. The cast is that
+                 * sign-extension, the same deliberate signed read
+                 * the decoder above makes of its run counts. */
                 width = q->rec[0];
-                span = q->rec[1];
+                span = (int8_t)q->rec[1]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
             }
-            s1 = ((q->scroll - q->lvlscroll) >> 3) - q->rowoff - 1;
-            s8 = s1 < 0 ? 0 : s1;
-            s2 = s1 < 0 ? -s1 : 0;
-            if ((unsigned)s8 < span && s2 < 0x21) {
+            /* $134B0: the shift is 32-bit but $134B2 truncates to
+             * a word, and the two subtractions are word wide. */
+            s1 = (int16_t)((int16_t)(((int32_t)q->scroll - q->lvlscroll) >> 3) -
+                           (int16_t)q->rowoff - 1);
+            /* $134BA: copied as a word, then cleared if negative. */
+            s8 = s1;
+            if (s8 < 0) {
+                s8 = 0;
+            }
+            /* $134C4: negated as a long, then taken as a word. */
+            s2 = (int16_t)(-(int32_t)s1);
+            if (s2 < 0) {
+                s2 = 0;
+            }
+            if (span > s8 && s2 < 0x21) {
                 int d = 3 + (s2 - 1 + q->page) * 64 + q->col;
+                /* s8 is clamped non-negative above, so widening
+                 * it through uint16_t is exact and keeps the
+                 * sign-conversion check satisfied. */
+                const uint32_t s8u = (uint16_t)s8;
+                unsigned dest;
 
                 if (d < 0) {
                     d += SIS_PLAY_WORDS;
                 }
-                unsigned dest = (unsigned)d;
-                s2 = (int)span - s1;
+                dest = (unsigned)d;
+                /* $13520: the clamp and the row count are word
+                 * then byte wide. */
+                s2 = (int16_t)(span - s1);
                 if (s2 > 0x21) {
                     s2 = 0x21;
                 }
-                rows = (unsigned)(s1 + s2 - s8);
+                rows = (uint8_t)((int16_t)(s2 + s1) - s8);
                 if (q->path == 0x19) {
                     uint32_t penrow = tile_be32(m->mem + lvl6 + 0x2A) +
-                        0x4Eu + (unsigned)s8;
+                        0x4Eu + s8u;
+                    /* $13544: the index is the low word of the
+                     * data block's own address, taken from the
+                     * register rather than read through it. */
                     uint32_t tilerow = tile_be32(m->mem + lvl6 + 4) +
-                        ((unsigned)s8 + q->rec[0]) * 2u;
+                        (uint32_t)(((int32_t)(int16_t)q->recaddr +
+                                    s8) * 2);
 
                     for (unsigned n = 0; n < rows; ++n) {
                         if (dest >= SIS_PLAY_WORDS) {
@@ -188,8 +215,10 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                         tilerow += 2;
                     }
                 } else {
-                    const uint16_t *src = q->rec + 2 +
-                        (size_t)((unsigned)width * (unsigned)s8);
+                    /* $135C4: the payload starts two bytes past
+                     * the block, then skips s8 whole rows. */
+                    const uint8_t *src = q->rec + 2u +
+                        (size_t)(width * s8u * 2u);
 
                     for (unsigned n = 0; n < rows; ++n) {
                         unsigned k;
@@ -198,7 +227,8 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                             dest -= SIS_PLAY_WORDS;
                         }
                         for (k = 0; k < width; ++k) {
-                            play[dest++] = *src++;
+                            play[dest++] = tile_be16(src);
+                            src += 2u;
                         }
                         dest += 64 - width;
                     }
