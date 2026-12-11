@@ -1094,8 +1094,142 @@ for sel in [0, 1, 3, 0xFF] {
     vectors += 2;
 }
 
+// ---------------------------------------------------------------
+// Types 4, 6, $0E, 7, 8, 9 and $0F.
+//
+// The seven arms that emit exactly one sprite from a cleared
+// record, so one staging covers them all. Each reads a
+// coordinate pair at a base of its own and a sprite through two
+// loads, and each carries its own flags word and window:
+//
+//   type  record    coords  sprite  flags   window
+//   4     $401302   +$28    +$58    $2000   -$20 .. $100
+//   6     $400A9C   +$4E    +$42    $3800   -$40 .. $140
+//   $0E   $401482   +$28    +$3A    $3000   -$30 .. $120
+//   7     $401890   +$20    +$1C    $2800   -$10 .. $100
+//   8     $401890   +$20    +$1C    $3000   -$10 .. $100
+//   9     $401890   +$20    +$1C    $2000   -$10 .. $100
+//   $0F   $4019F8   +$20    +$1C    $3800   -$10 .. $100
+//
+// Types 7, 8 and 9 are three separate ROM arms at $28018,
+// $2806E and $280C4 that are identical instruction for
+// instruction except that one "pea" - so they share a body in
+// the port, and these vectors are what justify that.
+//
+// Type 6's flags are computed: $27F30 compares $220EE against
+// the long the sprite cell points at, and takes $3800 when that
+// is the larger. Every sprite record a work-RAM chain can name
+// is above $220EE, so this staging always lands on $3800; the
+// $2800 side would need a sprite record in ROM.
+//
+// The records are each table's entry 0, read out of the ROM
+// tables at $1F006, $1F016, $1F07A, $1F096 and $1F0BA.
+
+fn armspec(ty) {
+    if ty == 4 { return [0x401302, 0x28, 0x58, 0x2000, -32, 0x100]; }
+    if ty == 6 { return [0x400A9C, 0x4E, 0x42, 0x3800, -64, 0x140]; }
+    if ty == 0x0E { return [0x401482, 0x28, 0x3A, 0x3000, -48, 0x120]; }
+    if ty == 7 { return [0x401890, 0x20, 0x1C, 0x2800, -16, 0x100]; }
+    if ty == 8 { return [0x401890, 0x20, 0x1C, 0x3000, -16, 0x100]; }
+    if ty == 9 { return [0x401890, 0x20, 0x1C, 0x2000, -16, 0x100]; }
+    [0x4019F8, 0x20, 0x1C, 0x3800, -16, 0x100]
+}
+
+fn stagearm(m, ty, w0, w1) {
+    let k = armspec(ty);
+    h::budget(m, 1);
+    for i in 0..31 {
+        let at = 0x4001DC + i * 0x0E;
+        for j in 0..0x0E {
+            h::poke8(m, at + j, 0);
+        }
+    }
+    h::poke8(m, 0x4001DC, ty);
+    h::poke8(m, 0x4001DC + 1, 0);
+    for i in 0..0x1F {
+        h::poke8(m, 0x4003BC + i, 0xFF);
+    }
+    h::poke8(m, 0x4003BC, 0);
+    for j in 0..0x120 {
+        h::poke8(m, k[0] + j, 0);
+    }
+    h::poke16(m, k[0] + k[1], w0);
+    h::poke16(m, k[0] + k[1] + 2, w1);
+    for j in 0..0x80 {
+        h::poke8(m, 0x400700 + j, 0);
+    }
+    chain3(m, k[0] + k[2], 0x400700, 0x400720, 0x400740, 0x0066);
+    h::poke16(m, 0x4003AE, 8);
+    h::poke8(m, 0x4003E2, 1);
+    h::poke16(m, 0x400406, 0);
+    for i in 0..0x200 {
+        h::poke16(m, 0xA02000 + i * 2, 0x7777);
+    }
+    h::arm_trap(m);
+}
+
+// F0: each arm's single emit, by equivalence against a direct
+// $1A8D2 call with that arm's own sprite offset and flags. The
+// singly-dereferenced reading would pass $400700, whose bytes
+// make a count-0 sprite and append 256 times.
+for ty in [4, 6, 0x0E, 7, 8, 9, 0x0F] {
+    let k = armspec(ty);
+    stagearm(m, ty, 0x0040, 0x0020);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-a" + ty, 7, []);
+    let got = snap29(m, 4);
+    if got[0] != 1 {
+        throw "26f3e-a" + ty + ": want 1 entry got " + got[0];
+    }
+
+    stagearm(m, ty, 0x0040, 0x0020);
+    h::poke32(m, 0x4003FA, 0xA02080);
+    h::poke32(m, 0x4003FE, 0xA02100);
+    h::poke32(m, 0x4003F6, 0xA02000);
+    h::poke32(m, 0x400402, 0xA02180 - 2);
+    h::poke16(m, 0x400406, 0);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x1A8D2, "26f3e-a" + ty + "-emit", 7,
+             [0x400720, 0x40 + 0x18, 0x20 + 0x10, k[3]]);
+    let want = snap29(m, 4);
+    if !same29(got, want) {
+        throw "26f3e-a" + ty + ": $26F3E gave " + got +
+            " but a direct emit with flags " + k[3] + " gives " +
+            want;
+    }
+    vectors += 2;
+}
+
+// F1: each arm's own window, both edges. The seven use four
+// different lower bounds and three different upper ones, so a
+// bound copied from a sibling shows up here.
+for ty in [4, 6, 0x0E, 7, 8, 9, 0x0F] {
+    let k = armspec(ty);
+    for w1 in [0x0000, 0xFFC0, 0xFFD0, 0xFFE0, 0xFFF0, 0xFFF1,
+               0x00EF, 0x00F0, 0x010F, 0x0110, 0x012F, 0x0130,
+               0x7FFF] {
+        stagearm(m, ty, 0x0040, w1);
+        h::plant(m, 0x401280, 0x26F3E, "26f3e-a" + ty + "w" + w1,
+                 7, []);
+        let n = h::rd16(m, 0x400406);
+        let col = s16v(w1) + 0x10;
+        let inside = col > k[4] && col < k[5];
+        if inside && n != 1 {
+            throw "type " + ty + " column " + col +
+                " is inside (" + k[4] + ", " + k[5] +
+                ") but emitted " + n;
+        }
+        if !inside && n != 0 {
+            throw "type " + ty + " column " + col +
+                " is outside (" + k[4] + ", " + k[5] +
+                ") but emitted " + n;
+        }
+        vectors += 1;
+    }
+}
+
 print("26f3e ok: " + vectors + " structural vectors, page word " +
       "and both pages, index fill, count clear, the three loop " +
       "bounds and the sort gate (sorted " + sorted +
       "), plus the type-$2A, type-$29, type-3, 5, $0A and $0C " +
-      "arms, and type 2's absent window");
+      "arms, type 2's absent window, and types 4, 6, " +
+      "$0E, 7, 8, 9 and $0F");
