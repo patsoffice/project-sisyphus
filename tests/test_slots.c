@@ -152,7 +152,7 @@ static void foe_tables(uint8_t *mem)
 
 /* Catch-scan fixture: display longs, published marble point,
  * level byte, and one live record with a box table. */
-static void snr_base(uint8_t *mem, uint8_t lvl)
+static void snr_base(uint8_t *mem, uint16_t lvl)
 {
     memset(mem, 0, 0x1000);
     put32(mem, 0x100, 0x11111111u);
@@ -160,7 +160,9 @@ static void snr_base(uint8_t *mem, uint8_t lvl)
     put16(mem, 0x10C, 403);
     put16(mem, 0x10E, 403);
     put16(mem, 0x110, 505);
-    mem[0x10] = lvl;
+    /* $14E9E compares the whole $400394 word, so the level
+     * cell is a word here too. */
+    put16(mem, 0x10, lvl);
 }
 
 static void snr_marble(uint8_t *mem, uint8_t mode, uint8_t idx)
@@ -173,6 +175,34 @@ static void snr_marble(uint8_t *mem, uint8_t mode, uint8_t idx)
     put32(slot, 4, 0x20000u);
     put32(slot, 0x0C, 0xAAAu);
     put32(slot, 0x10, 0xBBBu);
+}
+
+/* A record's +0x58 is a pointer TO A POINTER: $14EF8 loads it
+ * and $14EFC loads again through the result, and only that
+ * second value is tested against -1. So +0x58 names the cell at
+ * 0x300, and 0x300 holds either the descriptor base or -1. */
+static void snr_desc(uint8_t *mem, uint8_t bx, uint8_t by,
+                     uint8_t bw, uint8_t bh)
+{
+    /* The cell points somewhere OTHER than itself, and the bytes
+     * a single dereference would have read are poisoned with a
+     * box far from the marble. So a port that dereferences once
+     * misses every catch instead of quietly agreeing. */
+    put32(mem, 0x300, 0x320u);
+    mem[0x304] = 0x7F;
+    mem[0x305] = 0x7F;
+    mem[0x306] = 1;
+    mem[0x307] = 1;
+    mem[0x324] = bx;
+    mem[0x325] = by;
+    mem[0x326] = bw;
+    mem[0x327] = bh;
+}
+
+/* The -1 sentinel lives in the indirection cell, not in +0x58. */
+static void snr_nodesc(uint8_t *mem)
+{
+    put32(mem, 0x300, 0xFFFFFFFFu);
 }
 
 static void snr_rec(uint8_t *mem, unsigned int i, uint8_t live,
@@ -2666,14 +2696,18 @@ int main(void)
 
         snr_base(mem, 0);
         check(sis_caught(slot, &t) == 5, "catch level");
+        /* $0100 is the byte 1 in the HIGH half, which is what a
+         * byte read of the level cell would have seen. The word
+         * compare rejects it. */
+        snr_base(mem, 0x100);
+        check(sis_caught(slot, &t) == 5, "catch levelhi");
+        snr_base(mem, 0x0001);
+        check(sis_caught(slot, &t) == 0, "catch levelword");
         snr_base(mem, 1);
         check(sis_caught(slot, &t) == 0, "catch dead");
         snr_base(mem, 1);
         snr_marble(mem, 1, 3);
-        mem[0x304] = 0;
-        mem[0x305] = 0;
-        mem[0x306] = 8;
-        mem[0x307] = 8;
+        snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 0, 400, 400, 0x1234, 0x300, 7);
         check(sis_caught(slot, &t) == 52, "catch miss");
     }
@@ -2688,10 +2722,7 @@ int main(void)
 
         snr_base(mem, 1);
         snr_marble(mem, 1, 3);
-        mem[0x304] = 0;
-        mem[0x305] = 0;
-        mem[0x306] = 8;
-        mem[0x307] = 8;
+        snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 0, 400, 400, 500, 0x300, 7);
         check(sis_caught(slot, &t) == 1, "catch hit");
         check(mem[0x500 + 0x1A] == 2, "catch mode");
@@ -2721,16 +2752,18 @@ int main(void)
 
         snr_base(mem, 1);
         snr_marble(mem, 1, 3);
-        mem[0x304] = 0;
-        mem[0x305] = 0;
-        mem[0x306] = 8;
-        mem[0x307] = 8;
+        snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 1, 400, 400, 500, 0x300, 3);
         check(sis_caught(slot, &t) == 1, "catch riding");
         check(mem[0x500 + 0x1A] == 1, "catch kept");
         check(get32(slot, 0) == 0x10000u, "catch keptvx");
         check(slot[0x1A] == 1, "catch keptmode");
         check(get16(mem, 0x556) == 3, "catch keptidx");
+        /* The four velocity copies sit inside the mode-0-or-3
+         * block, so a mode-1 record does NOT take them. */
+        check(get32(mem, 0x500) == 0u, "catch keptnovx");
+        check(get32(mem, 0x51C) == 0u, "catch keptnov1c");
+        check(get32(mem, 0x504) == 0u, "catch keptnovy");
         check(mem[0x21] == 0, "catch keptquiet");
     }
     {
@@ -2743,10 +2776,7 @@ int main(void)
 
         snr_base(mem, 1);
         snr_marble(mem, 1, 3);
-        mem[0x304] = 0;
-        mem[0x305] = 0;
-        mem[0x306] = 8;
-        mem[0x307] = 8;
+        snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 1, 400, 400, 500, 0x300, 9);
         check(sis_caught(slot, &t) == 1, "catch steal");
         check(get32(slot, 0) == 0u, "catch stealvx");
@@ -2765,10 +2795,7 @@ int main(void)
 
         snr_base(mem, 1);
         snr_marble(mem, 4, 3);
-        mem[0x304] = 0;
-        mem[0x305] = 0;
-        mem[0x306] = 8;
-        mem[0x307] = 8;
+        snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 0, 400, 400, 500, 0x300, 7);
         check(sis_caught(slot, &t) == 1, "catch sound");
         check(mem[0x21] == 0x39, "catch staged");
@@ -2785,10 +2812,7 @@ int main(void)
 
         snr_base(mem, 1);
         snr_marble(mem, 5, 3);
-        mem[0x304] = 0;
-        mem[0x305] = 0;
-        mem[0x306] = 8;
-        mem[0x307] = 8;
+        snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 0, 400, 400, 500, 0x300, 9);
         check(sis_caught(slot, &t) == 1, "catch parked");
         check(slot[0x1A] == 5, "catch staymode");
@@ -2806,7 +2830,8 @@ int main(void)
 
         snr_base(mem, 1);
         snr_marble(mem, 1, 3);
-        snr_rec(mem, 0, 1, 1, 400, 400, 500, 0xFFFFFFFFu, 3);
+        snr_nodesc(mem);
+        snr_rec(mem, 0, 1, 1, 400, 400, 500, 0x300, 3);
         check(sis_caught(slot, &t) == 1, "catch defbox");
         check(mem[0x500 + 0x1A] == 1, "catch defkept");
         check(get32(slot, 0) == 0x10000u, "catch defvx");

@@ -2321,7 +2321,16 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
     int16_t z;
     uint8_t i;
 
-    if (mem[t->lvl] != 1 && mem[t->lvl] != 2 && mem[t->lvl] != 5)
+    /* $14E9E loads A0 with $400394 and compares the WORD against
+     * 1, 2 and 5. A byte read sees the high half, which is 0 for
+     * every level the game has, so the gate would never open.
+     * Same mistake as sis_holes and sis_diesound.
+     *
+     * The 5 is faithful, not a guess: $14EB4 branches past the
+     * return at $150C2 straight to the epilogue, with D0 still
+     * holding the 5 that $14EB0's moveq put there. */
+    if (setup_u16(mem, t->lvl) != 1u && setup_u16(mem, t->lvl) != 2u &&
+        setup_u16(mem, t->lvl) != 5u)
         return 5;
     x0 = (int16_t)((int16_t)setup_u16(mem, disp + 12u) - 3);
     y0 = (int16_t)((int16_t)setup_u16(mem, disp + 14u) - 3);
@@ -2333,7 +2342,11 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
         uint32_t r = rec + (uint32_t)i * 0x60u;
 
         if (mem[r + 0x18u] != 0) {
-            int32_t idx = (int32_t)setup_u32(mem, r + 0x58u);
+            /* +$58 is a pointer TO A POINTER: $14EF8 loads it
+             * and $14EFC loads again through the result. Only
+             * that second value is tested against -1. */
+            int32_t idx = (int32_t)setup_u32(
+                mem, setup_u32(mem, r + 0x58u));
             int16_t bx;
             int16_t by;
             int16_t bw;
@@ -2368,14 +2381,17 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
                 int smode = (int)(int8_t)slot[0x1A];
                 int16_t sidx = (int16_t)(int8_t)slot[0x19];
 
+                /* The four velocity copies are INSIDE this
+                 * block. $14FBC branches past them to $14FE2
+                 * for every mode that is neither 0 nor 3. */
                 if (rmode == 0 || rmode == 3) {
                     mem[r + 0x1Au] = 2;
                     sis_seqstep(mem + r, mem);
+                    setup_put32(mem, r, setup_u32(slot, 0));
+                    setup_put32(mem, r + 0x1Cu, setup_u32(slot, 0));
+                    setup_put32(mem, r + 4u, setup_u32(slot, 4));
+                    setup_put32(mem, r + 0x20u, setup_u32(slot, 4));
                 }
-                setup_put32(mem, r, setup_u32(slot, 0));
-                setup_put32(mem, r + 0x1Cu, setup_u32(slot, 0));
-                setup_put32(mem, r + 4u, setup_u32(slot, 4));
-                setup_put32(mem, r + 0x20u, setup_u32(slot, 4));
                 if (((rmode == 1 || rmode == 5 || rmode == 6) &&
                      sidx != (int16_t)setup_u16(mem, r + 0x56u)) ||
                     (rmode != 1 && rmode != 6)) {
