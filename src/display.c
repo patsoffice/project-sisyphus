@@ -275,18 +275,33 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
 
             switch (type) {
             case 1: {
-                int c = mem[r + 0x1A];
-                int16_t y14 = b_s16(t, r, 0x1E);
-                int y15 = y14 + 0x18;
-                int16_t x3 = b_s16(t, r, 0x20);
-                int y17 = x3 + 0x10;
-                uint16_t pen = (uint16_t)((int8_t)mem[r + 0x19] << 11);
+                int c;
+                int16_t y14;
+                int y15;
+                int16_t x3;
+                int y17;
+                uint16_t pen;
                 int local = 0;
 
                 rr = b_rec(t, t->eff6, idx);
                 if (mem[rr + 0x1C] == 0) {
                     break;
                 }
+                /* These five come from the ARM record rr, not the
+                 * queue record r. $2726C, $27280, $27298, $27318 and
+                 * $2733E each reload A5 from D3, and $2725C set D3 to
+                 * $1EFF6[idx]. A1 - the queue record - is read exactly
+                 * once in this arm, at $2724C for the index, and never
+                 * again. $27278 sign-extends the $1A byte; every use
+                 * of it is an equality against a value under $80, so
+                 * the sign is not observable here, but it is what the
+                 * ROM reads. */
+                c = (int8_t)mem[rr + 0x1A]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+                y14 = b_s16(t, rr, 0x1E);
+                y15 = y14 + 0x18;
+                x3 = b_s16(t, rr, 0x20);
+                y17 = x3 + 0x10;
+                pen = (uint16_t)((int8_t)mem[rr + 0x19] << 11);
                 if (c != 4 && c != 0x0A && c != 0x0B && c != 9 &&
                     c != 2 && c != 1 && c != 5) {
                     unsigned u2 = 5;
@@ -294,7 +309,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                     int y20 = y15;
 
                     if (c == 8) {
-                        uint32_t slot = rd_be32(mem + r + 0xCC);
+                        uint32_t slot = rd_be32(mem + rr + 0xCC);
                         uint32_t pointed = rd_be32(mem + slot);
 
                         if (pointed == 0x215C6u) {

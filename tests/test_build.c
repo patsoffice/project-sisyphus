@@ -536,6 +536,154 @@ int main(void)
         }
     }
 
+    /* Type 1 reads c, the pen and both coordinates from the ARM
+     * record at eff6[idx], NOT from the queue record. $2726C,
+     * $27280, $27298, $27318 and $2733E each reload A5 from D3,
+     * and $2725C set D3 to $1EFF6[idx]; A1, the queue record, is
+     * touched exactly once in this arm - at $2724C, for the index
+     * - and never again.
+     *
+     * Rather than hand-compute a triplet, this stages the two
+     * records with DIFFERENT values and asserts two relations: the
+     * output does not change when the queue record's copies are
+     * made to agree with the arm record's (so it never read them),
+     * and it does change when the arm record's coordinate moves by
+     * one (so it did read those). A port reading the queue record
+     * fails both.
+     *
+     * c is 2, which skips all three append blocks and the rr+$CC
+     * and rr+$D4 emits, leaving exactly one sprite - the rr+$5A
+     * one at $2761A. The decoy c of 0 takes the append blocks
+     * instead, so a wrong base changes the count as well. */
+    {
+        static uint8_t img[0x1000];
+        static uint16_t cfa[64];
+        static uint16_t cfe[64];
+        static uint16_t cf6[64];
+        static int16_t cix[64];
+        static int16_t cib[64];
+        static uint8_t one[4] = { 0, 0xFF, 0xFF, 0xFF };
+        static const uint8_t *const eff6h[8] = {
+            erec, erec, NULL, NULL, NULL, NULL, NULL, NULL
+        };
+        static uint16_t afa[64];
+        static uint16_t afe[64];
+        static uint16_t af6[64];
+        struct sis_bpage cp[2];
+        struct sis_btables ct;
+        struct sis_ext_tables cxt;
+        uint16_t ca = 0;
+        uint16_t cb = 0;
+        uint16_t cc = 0;
+        int run;
+        int same_ab = 1;
+        int same_ac = 1;
+        int k;
+
+        memset(&ct, 0, sizeof ct);
+        memset(&cxt, 0, sizeof cxt);
+        cxt.eff6 = eff6h;
+        ct.mem = img;
+        ct.idmap = 0x0;
+        ct.eff6 = 0x200;
+        ct.b0 = 0x800;
+        cp[0].fa = cfa;
+        cp[0].fe = cfe;
+        cp[0].f6 = cf6;
+        cp[0].ix = cix;
+        cp[0].ib = cib;
+        cp[1] = cp[0];
+
+        for (run = 0; run < 3; ++run) {
+            memset(img, 0, sizeof img);
+            /* One queue entry, id 0, whose record is type 1 with
+             * index 1. */
+            put32(img, 0x00, 0x80);
+            img[0x80] = 1;
+            img[0x81] = 1;
+            /* eff6[1] -> the arm record at 0x400. */
+            put32(img, 0x204, 0x400);
+            img[0x400 + 0x1C] = 1;
+            img[0x400 + 0x1A] = 2;
+            img[0x400 + 0x19] = 1;
+            put16(img, 0x400 + 0x1E, 0x0020);
+            put16(img, 0x400 + 0x20, run == 2 ? 0x0031 : 0x0030);
+            /* rr+$5A reaches the sprite through two loads. */
+            put32(img, 0x400 + 0x5A, 0x600);
+            put32(img, 0x600, 0x620);
+            img[0x620] = 4;
+            img[0x621] = 6;
+            put32(img, 0x628, 0x640);
+            img[0x640] = 1;
+            img[0x641] = 1;
+            img[0x642] = 3;
+            img[0x643] = 5;
+            img[0x644] = 0x02;
+            img[0x645] = 0x01;
+            /* The queue record's own copies of the four fields. In
+             * run 1 they agree with the arm record's; otherwise
+             * they are decoys, with a c that takes a different
+             * path. */
+            if (run == 1) {
+                img[0x80 + 0x1A] = 2;
+                img[0x80 + 0x19] = 1;
+                put16(img, 0x80 + 0x1E, 0x0020);
+                put16(img, 0x80 + 0x20, 0x0030);
+            } else {
+                img[0x80 + 0x1A] = 0;
+                img[0x80 + 0x19] = 0x7F;
+                put16(img, 0x80 + 0x1E, 0x0400);
+                put16(img, 0x80 + 0x20, 0x0500);
+            }
+            count = 0;
+            (void)sis_build(&ct, one, 0x08, 1, &cxt, cp, &count);
+            if (run == 0) {
+                ca = count;
+                memcpy(afa, cfa, sizeof afa);
+                memcpy(afe, cfe, sizeof afe);
+                memcpy(af6, cf6, sizeof af6);
+            } else if (run == 1) {
+                cb = count;
+                if (cb != ca) {
+                    same_ab = 0;
+                }
+                for (k = 0; k < (int)ca; ++k) {
+                    if (afa[k] != cfa[k] || afe[k] != cfe[k] ||
+                        af6[k] != cf6[k]) {
+                        same_ab = 0;
+                    }
+                }
+            } else {
+                cc = count;
+                if (cc != ca) {
+                    same_ac = 0;
+                }
+                for (k = 0; k < (int)ca; ++k) {
+                    if (afa[k] != cfa[k] || afe[k] != cfe[k] ||
+                        af6[k] != cf6[k]) {
+                        same_ac = 0;
+                    }
+                }
+            }
+        }
+        if (ca != 1) {
+            printf("FAIL type1 base: want 1 entry got %u\n", ca);
+            failures++;
+        } else if (!same_ab) {
+            printf("FAIL type1 base: output changed when the queue "
+                   "record's copies were made to agree (%u vs %u) - "
+                   "it is reading the queue record\n", ca, cb);
+            failures++;
+        } else if (same_ac) {
+            printf("FAIL type1 base: output unchanged when the arm "
+                   "record's coordinate moved (%u vs %u) - it is not "
+                   "reading the arm record\n", ca, cc);
+            failures++;
+        } else {
+            printf("ok type 1 reads its fields from the arm record\n");
+        }
+    }
+
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         return 1;
