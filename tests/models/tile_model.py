@@ -311,7 +311,53 @@ def decode_1a668(bits, pens, ta, tb, d6):
     return dest, d6
 
 
+# BIOS video addressing ($37E4) and the $16E8E row-table zeroer.
+# The mode word picks the layout: clear is row major at 64 words
+# to the row with a column shift of 0, set is the rotated layout
+# counting rows down from $29 with a shift of 6.
+TZROWS = 0x1E
+TZCOL = 3
+TZNWORDS = 36
+TZSHIFT = (0, 6)
+
+
+def tz_vaddr(mode, col, row):
+    """A video word offset, as $37E4 computes it."""
+    rterm = (0x29 - row) if mode else (row << 6)
+    return ((col << TZSHIFT[mode]) + rterm) * 2
+
+
+def tz_zeroed(mode, start):
+    """The distinct word offsets $16E8E clears."""
+    out = set()
+    row = start & 0xFF
+    # The loop tests before the body and exits on equality.
+    while row != TZROWS:
+        base = tz_vaddr(mode, TZCOL, row)
+        for k in range(TZNWORDS):
+            out.add(base + k * 2)
+        row = (row + 1) & 0xFF
+    return out
+
+
+def tz_vectors():
+    """Print the numbers tests/test_tile.c asserts."""
+    for mode, start in ((0, 4), (0, 0), (0, 29), (0, 30), (1, 4)):
+        z = tz_zeroed(mode, start)
+        rows = (TZROWS - start) if start < TZROWS else 0
+        # Row major never overlaps, so the count is exact there.
+        if mode == 0:
+            assert len(z) == rows * TZNWORDS, (mode, start, len(z))
+        lo = min(z) if z else 0
+        hi = max(z) if z else 0
+        print(
+            f"/* $16E8E mode {mode} start {start}: {len(z)} words,"
+            f" +{lo:#06x}..+{hi:#06x} */"
+        )
+
+
 def run_vectors():
+    tz_vectors()
     synth, _ = decode_1a668(TBITS, TPENS, TA_SYN, TB_SYN, 0)
     assert synth == TWANT
     print("synthetic run matches twant")

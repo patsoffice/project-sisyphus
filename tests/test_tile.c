@@ -91,6 +91,79 @@ static const uint16_t twant4[] = {
     0x0504, 0x0505, 0x0506, 0x0507, 0x0560, 0x0500
 };
 
+/* $16E8E fixture: a video window with the BIOS mode word and
+ * shift table beside it. The expected counts and bounds below
+ * come from tests/models/tile_model.py, which prints them. */
+#define TZ_VID 0x1000u
+#define TZ_WIN 2048u
+#define TZ_SENT 0x1111u
+#define TZ_MODE 0x100u
+#define TZ_SHTAB 0x110u
+
+static uint8_t tz_mem[TZ_VID + TZ_WIN * 2u];
+
+static uint16_t tz_rd(uint32_t off)
+{
+    return (uint16_t)((uint16_t)((uint16_t)tz_mem[off] << 8) |
+                      tz_mem[off + 1u]);
+}
+
+static void tz_base(int32_t mode)
+{
+    unsigned int k;
+
+    memset(tz_mem, 0, sizeof tz_mem);
+    for (k = 0; k < TZ_WIN; k++) {
+        tz_mem[TZ_VID + k * 2u] = (uint8_t)(TZ_SENT >> 8);
+        tz_mem[TZ_VID + k * 2u + 1u] = (uint8_t)TZ_SENT;
+    }
+    tz_mem[TZ_MODE] = (uint8_t)((uint32_t)mode >> 8);
+    tz_mem[TZ_MODE + 1u] = (uint8_t)mode;
+    tz_mem[TZ_SHTAB] = 0;
+    tz_mem[TZ_SHTAB + 2u] = 6;
+}
+
+static void tz_run(int32_t start)
+{
+    struct bios_video v;
+
+    v.base = TZ_VID;
+    v.mode = TZ_MODE;
+    v.shtab = TZ_SHTAB;
+    sis_16e8e(tz_mem, &v, (int8_t)start);
+}
+
+/* How many words in the window the call cleared, and where the
+ * run of cleared words begins and ends. */
+static unsigned int tz_cleared(void)
+{
+    unsigned int k;
+    unsigned int n = 0;
+
+    for (k = 0; k < TZ_WIN; k++) {
+        if (tz_rd(TZ_VID + k * 2u) == 0)
+            n++;
+    }
+    return n;
+}
+
+static uint32_t tz_edge(int last)
+{
+    unsigned int k;
+    uint32_t at = 0;
+    int seen = 0;
+
+    for (k = 0; k < TZ_WIN; k++) {
+        if (tz_rd(TZ_VID + k * 2u) != 0)
+            continue;
+        if (!seen || last) {
+            at = k * 2u;
+            seen = 1;
+        }
+    }
+    return at;
+}
+
 int main(void)
 {
     static uint16_t dest[64];
@@ -260,6 +333,50 @@ int main(void)
         if (failures == 0) {
             printf("ok upload tile rows\n");
         }
+    }
+
+    /* $16E8E: the row-table zeroer. Counts and bounds from
+     * tests/models/tile_model.py. */
+    {
+        tz_base(0);
+        tz_run(4);
+        check((tz_cleared() == 936u), "tz m0 start4 count");
+        check((tz_edge(0) == 0x0206u), "tz m0 start4 first");
+        check((tz_edge(1) == 0x0ECCu), "tz m0 start4 last");
+    }
+
+    {
+        tz_base(0);
+        tz_run(0);
+        check((tz_cleared() == 1080u), "tz m0 start0 count");
+        check((tz_edge(0) == 0x0006u), "tz m0 start0 first");
+        check((tz_edge(1) == 0x0ECCu), "tz m0 start0 last");
+    }
+
+    {
+        tz_base(0);
+        tz_run(29);
+        check((tz_cleared() == 36u), "tz m0 start29 count");
+        check((tz_edge(0) == 0x0E86u), "tz m0 start29 first");
+        check((tz_edge(1) == 0x0ECCu), "tz m0 start29 last");
+    }
+
+    /* The loop tests before the body, so the boundary start
+     * clears nothing at all. */
+    {
+        tz_base(0);
+        tz_run(30);
+        check((tz_cleared() == 0u), "tz m0 start30 count");
+    }
+
+    /* The rotated layout overlaps its runs between rows, so 26
+     * rows of 36 words touch 61 distinct ones. */
+    {
+        tz_base(1);
+        tz_run(4);
+        check((tz_cleared() == 61u), "tz m1 start4 count");
+        check((tz_edge(0) == 0x0198u), "tz m1 start4 first");
+        check((tz_edge(1) == 0x0210u), "tz m1 start4 last");
     }
 
     if (failures != 0) {
