@@ -109,10 +109,28 @@ void sis_emit_sprite(const uint8_t *mem, uint32_t spr, int16_t dx,
 
 #define SIS_MASK 0x3FE0u
 
-static uint32_t b_rec(const struct sis_btables *t, uint32_t tab,
-                      unsigned idx)
+/* Scale a sign-extended index into a table offset.
+ *
+ * The ROM reads the index byte with move.b then ext.w and ext.l
+ * and scales it as a LONG - $27A16's asl.l #2 for the pointer
+ * tables, $27E84's asl.l #4 for $401650, and $27114's asl.l #2
+ * plus adds for the twelve-byte stride - so a negative index
+ * lands BELOW the table and the sum wraps in the 68010's 32
+ * bits.
+ *
+ * The wrap has to happen in a uint32_t, not in the pointer
+ * arithmetic: on a 64-bit host "mem + tab + (size_t)(idx * 4)"
+ * for a negative index walks four gigabytes forward instead of
+ * a few hundred bytes back. */
+static uint32_t b_off(uint32_t tab, int32_t idx, uint32_t scale)
 {
-    return rd_be32(t->mem + tab + (size_t)((uint32_t)idx * 4u));
+    return (uint32_t)(tab + (uint32_t)idx * scale);
+}
+
+static uint32_t b_rec(const struct sis_btables *t, uint32_t tab,
+                      int32_t idx)
+{
+    return rd_be32(t->mem + b_off(tab, idx, 4u));
 }
 
 static int16_t b_s16(const struct sis_btables *t, uint32_t rec,
@@ -187,7 +205,11 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             /* Same even-alignment invariant as above. */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcast-align"
-            vv[i] = (const int16_t *)(mem + b_rec(t, t->idmap, i) + 2);
+            /* A plain 0-to-31 loop counter, so the cast is a
+             * widening, not the ROM's sign-extended record
+             * index. */
+            vv[i] = (const int16_t *)(mem +
+                                      b_rec(t, t->idmap, (int32_t)i) + 2);
 #pragma GCC diagnostic pop
         }
         sis_sort_by(list, 1, vv, SIS_BUILD_IDS);
@@ -208,7 +230,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
         uint8_t id;
         uint32_t r;
         unsigned type;
-        unsigned idx;
+        int32_t idx;
 
         if (n > SIS_OLIST_NSLOTS - 1) {
             break;
@@ -223,7 +245,9 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
         }
         r = b_rec(t, t->idmap, id);
         type = mem[r];
-        idx = mem[r + 1];
+        /* Signed: every use of this byte in the ROM goes
+         * through ext.w and ext.l first. */
+        idx = (int8_t)mem[r + 1]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
         if (type > 0 && type < 0x10) {
             uint32_t rr;
 
@@ -509,7 +533,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             case 9: {
                 int y;
 
-                rr = rd_be32(mem + t->f096 + (size_t)((uint32_t)idx * 4u));
+                rr = rd_be32(mem + b_off(t->f096, idx, 4u));
                 status = -16;
                 y = b_s16(t, rr, 0x22) + 0x10;
                 /* b_s16 spans the full int16 range, so this lower
@@ -529,7 +553,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             case 0x0E: {
                 int y;
 
-                rr = rd_be32(mem + t->f07a + (size_t)((uint32_t)idx * 4u));
+                rr = rd_be32(mem + b_off(t->f07a, idx, 4u));
                 status = -48;
                 y = b_s16(t, rr, 0x2A) + 0x10;
                 /* b_s16 spans the full int16 range, so this lower
@@ -546,7 +570,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             case 0x0F: {
                 int y;
 
-                rr = rd_be32(mem + t->f0ba + (size_t)((uint32_t)idx * 4u));
+                rr = rd_be32(mem + b_off(t->f0ba, idx, 4u));
                 status = -16;
                 y = b_s16(t, rr, 0x22) + 0x10;
                 /* b_s16 spans the full int16 range, so this lower
@@ -606,7 +630,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
             }
             }
         } else if (type == 0x29) {
-            uint32_t row = t->t1658 + (uint32_t)idx * 0x10u;
+            uint32_t row = b_off(t->t1658, idx, 0x10u);
             int y = (int16_t)rd_be16(mem + row + 6) + 0x10;
 
             status = -64;
@@ -617,7 +641,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                                 (int16_t)y, 0x2000, &e);
             }
         } else if (type == 0x2A) {
-            uint32_t h = t->t098c + (uint32_t)idx * 12u;
+            uint32_t h = b_off(t->t098c, idx, 12u);
             int y = (int16_t)rd_be16(mem + h + 8) + 0x10;
 
             status = -64;
@@ -626,14 +650,14 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 int y17;
                 int y14 = (int16_t)rd_be16(mem + h + 8) + 0x0B;
 
-                if (mem[t->t0996 + (uint32_t)idx * 12u] == 0) {
+                if (mem[b_off(t->t0996, idx, 12u)] == 0) {
                     u15 = 0x100u;
                     y17 = (int16_t)rd_be16(mem + h + 6) + 0x0C;
                 } else {
                     u15 = 0x102u;
                     y17 = (int16_t)rd_be16(mem + h + 6) + 0x17;
                 }
-                u15 |= (uint16_t)((unsigned)idx << 11);
+                u15 |= (uint16_t)((uint32_t)idx << 11);
                 append(&e, u15, (uint16_t)((y17 & 0x1FF) << 5),
                        (uint16_t)(((uint32_t)y14 * 0x20u) & SIS_MASK));
                 counted(&e, &status);
@@ -644,8 +668,13 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                 counted(&e, &status);
             }
         } else if (type == 0x2C) {
+            /* $2790E is mulu.w, a SIXTEEN-bit unsigned
+             * multiply on the sign-extended value, so this one
+             * truncates to a word before scaling where the
+             * asl.l arms above do not. The two widths are
+             * genuinely different and b_off cannot serve both. */
             uint32_t m = t->ta09c +
-                (uint32_t)(uint16_t)(int16_t)(int8_t)idx * 10u;
+                (uint32_t)(uint16_t)(int16_t)idx * 10u;
             int x3 = (int16_t)rd_be16(mem + m);
             int y4 = ((int16_t)rd_be16(mem + m + 2) >> 4) + 0x10;
             int z14 = (int16_t)rd_be16(mem + m + 8);

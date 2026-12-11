@@ -233,6 +233,93 @@ int main(void)
         }
     }
 
+    /* The index byte is SIGNED. Every use of it in the ROM goes
+     * through ext.w and ext.l before scaling, so a byte of 0x80
+     * is -128 and the record lands BELOW the table: $27114's
+     * twelve-byte stride puts it 0x600 under t098c, not 0x600
+     * over.
+     *
+     * This needs its own image because the fixture above is 2 KB
+     * with its tables near the bottom, where a negative index
+     * has nowhere to land. Two records are staged - the real one
+     * at the negative offset and a DECOY at the positive one -
+     * so an unsigned read cannot agree with a signed one by
+     * accident.
+     *
+     * The type-0x2A arm is the vector because it appends its
+     * words directly, with no sprite record to stage: the only
+     * thing separating the two readings is the record address. */
+    {
+        static uint8_t big[0x4000];
+        static uint16_t bfa[16];
+        static uint16_t bfe[16];
+        static uint16_t bf6[16];
+        static int16_t bix[64];
+        static int16_t bib[64];
+        static uint8_t one[4] = { 0, 0xFF, 0xFF, 0xFF };
+        /* The pre-pass runs sis_extents on the same record, and
+         * ITS type-0x2A arm scales the index UNSIGNED - 0x80
+         * times 12 is 0x600 - so this needs room at the positive
+         * offset even though sis_build reads the negative one.
+         * Whether $1B12A sign-extends there is a question for
+         * that routine's own bead, not this one. */
+        static uint8_t w098c[0x800];
+        struct sis_bpage bp[2];
+        struct sis_btables bt;
+        struct sis_ext_tables bxt;
+        uint16_t bcount = 0;
+
+        memset(big, 0, sizeof big);
+        memset(&bt, 0, sizeof bt);
+        memset(&bxt, 0, sizeof bxt);
+        memset(w098c, 0, sizeof w098c);
+        bxt.w098c = w098c;
+        /* One queue entry, id 0, whose record carries type 0x2A
+         * and index 0x80. */
+        put32(big, 0x00, 0x80);
+        big[0x80] = 0x2A;
+        big[0x81] = 0x80;
+        bt.mem = big;
+        bt.idmap = 0x0;
+        bt.t098c = 0x1000;
+        bt.t0996 = 0x100A;
+        /* The real record, 0x600 BELOW t098c. */
+        put16(big, 0x0A00 + 6, 0x0040);
+        put16(big, 0x0A00 + 8, 0x0020);
+        big[0x0A0A] = 0;
+        /* The decoy, 0x600 above, with different coordinates. */
+        put16(big, 0x1600 + 6, 0x0005);
+        put16(big, 0x1600 + 8, 0x0007);
+        big[0x160A] = 0;
+        bp[0].fa = bfa;
+        bp[0].fe = bfe;
+        bp[0].f6 = bf6;
+        bp[0].ix = bix;
+        bp[0].ib = bib;
+        bp[1] = bp[0];
+
+        (void)sis_build(&bt, one, 0x08, 1, &bxt, bp, &bcount);
+        /* y17 = word[h+6] + 0x0C = 0x4C, y14 = word[h+8] + 0x0B
+         * = 0x2B, and the pen is (uint16_t)(-128 << 11) = 0. */
+        if (bcount != 2) {
+            printf("FAIL signed idx count: got %u want 2\n", bcount);
+            failures++;
+        } else if (bfa[0] != 0x0100u ||
+                   bfe[0] != (uint16_t)((0x4C & 0x1FF) << 5) ||
+                   bf6[0] != (uint16_t)((0x2B * 0x20) & 0x3FE0u)) {
+            printf("FAIL signed idx row0: got %04x %04x %04x\n",
+                   bfa[0], bfe[0], bf6[0]);
+            failures++;
+        } else if (bfa[1] != 0x0101u ||
+                   bfe[1] != (uint16_t)(((0x4C + 8) * 0x20) & 0x3FE0u)) {
+            printf("FAIL signed idx row1: got %04x %04x\n",
+                   bfa[1], bfe[1]);
+            failures++;
+        } else {
+            printf("ok signed index reads below the table\n");
+        }
+    }
+
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         return 1;
