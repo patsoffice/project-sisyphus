@@ -2803,7 +2803,10 @@ void sis_pubreq(uint8_t *mem, uint32_t slot,
 
 void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
 {
-    if (mem[t->lvl] != 3)
+    /* $186BE compares the $400394 WORD against 3, not its high
+     * byte - the last of the five level gates that read this
+     * cell. See sis_holes, sis_caught and sis_snatch. */
+    if (setup_u16(mem, t->lvl) != 3u)
         return;
     {
         int found = 0;

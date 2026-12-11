@@ -3505,14 +3505,21 @@ int main(void)
         }
         for (i = 0; i < 36; i++)
             put16(mem, 0x200 + i * 2, t11[i]);
-        /* Other levels do nothing. */
-        mem[0x348] = 2;
+        /* Other levels do nothing. The level cell is a WORD:
+         * $186BE compares the whole $400394 word against 3. */
+        put16(mem, 0x348, 2);
         mem[0x500] = 5;
         sis_spawn3(mem, &st);
         check(mem[0x340] == 0, "sw off");
         check(mem[0x500] == 5, "sw untouched");
+        /* $0300 is the byte 3 in the HIGH half, which is what a
+         * byte read of the level cell would have seen. */
+        put16(mem, 0x348, 0x0300);
+        sis_spawn3(mem, &st);
+        check(mem[0x340] == 0, "sw offhi");
+        check(mem[0x500] == 5, "sw untouchedhi");
         /* A live marble-4 slot builds all records. */
-        mem[0x348] = 3;
+        put16(mem, 0x348, 3);
         put16(mem, 0x80, 2);
         mem[0x800 + 0x18] = 1;
         mem[0x800 + 0x1B] = 4;
@@ -3535,7 +3542,7 @@ int main(void)
               "sw ovf");
         /* With no live marble the table tears down. */
         memset(mem + 0x500, 0, 0x240);
-        mem[0x348] = 3;
+        put16(mem, 0x348, 3);
         put16(mem, 0x80, 0);
         put16(mem, 0x500 + 2, 0xFFFFu);
         put16(mem, 0x500 + 5 * 0x10 + 2, 0x1234u);
