@@ -306,3 +306,81 @@ void sis_round_tail(const struct sis_round_tail *t)
      * byte of the answer. */
     mem[t->f444] = (uint8_t)sis_rand(t->state, 0x100);
 }
+
+
+/* $1092A and $10A6C both ask the same question, and $1092C and
+ * $10A70 are both bles - so the banner blitted is the banner
+ * erased. */
+static uint32_t level_banner(const struct sis_round_text *t,
+                             uint16_t menu)
+{
+    return t->banners[menu >= 2u ? 1u : 0u];
+}
+
+/* $109A8 and $109E0: the same six arguments both times. */
+static void draw_bonus(const struct sis_round_text *t, int8_t n)
+{
+    sis_28eb2(t->mem, t->text, n, 0, 0x1D, 9, 2, (int16_t)0x3400);
+}
+
+__attribute__((section(".text.setup")))
+void sis_round_text(const struct sis_round_text *t)
+{
+    uint8_t *mem = t->mem;
+    uint16_t menu = rd_w(mem, t->w394);
+    uint32_t s11e = rd_l(mem, t->tab11e + (uint32_t)menu * 4u);
+    uint32_t s136 = rd_l(mem, t->tab136 + (uint32_t)menu * 4u);
+    uint8_t pick;
+    int8_t n;
+    int8_t start;
+
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, level_banner(t, menu),
+                    t->battr);
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, s11e, t->battr);
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, s136, 0x3400);
+
+    /* $1097E to $109A6: the difficulty bits pick a byte, the byte
+     * picks a long, and the menu word indexes what that long
+     * points at. */
+    pick = mem[t->tab16c + (rd_w(mem, t->dc) & 7u)];
+    n = (int8_t)mem[rd_l(mem, t->tab174 + (uint32_t)pick * 4u) + // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+                    (uint32_t)menu];
+    start = n;
+
+    draw_bonus(t, n);
+    sis_delay(0x3C, t->tick, t->counter, mem + t->w390);
+
+    /* $109D8 tests before subtracting and $109DA is a ble, so a
+     * bonus of 0 or less is rendered once and handed out never,
+     * and one that is not a multiple of five ends below zero. */
+    while (n > 0) {
+        uint16_t count = rd_w(mem, t->w396);
+        uint16_t i;
+
+        n = (int8_t)(n - 5);
+        draw_bonus(t, n);
+        for (i = 0; i != count; i++) {
+            uint32_t rec = rd_l(mem, t->armtab + (uint32_t)i * 4u);
+
+            /* $10A18 is a cmpi.b against 1, not a test for
+             * non-zero. */
+            if (mem[rec + 0x18u] != 1u)
+                continue;
+            wr_w(mem, rec + 0x6Au,
+                 (uint16_t)(rd_w(mem, rec + 0x6Au) + 5u));
+            sis_286ee(mem, t->sword, rec + 0x6Au,
+                      (int8_t)(int32_t)((int32_t)(int16_t)count +
+                                        (int32_t)(int16_t)i - 1));
+        }
+        sis_delay(0x0A, t->tick, t->counter, mem + t->w390);
+    }
+
+    /* $10A58: sixty frames less the bonus it started with, so the
+     * phase costs about the same whatever the bonus was. */
+    sis_delay((int16_t)(60 - (int32_t)start), t->tick, t->counter,
+              mem + t->w390);
+
+    (void)bios_dereg(mem, t->dereg, level_banner(t, menu));
+    (void)bios_dereg(mem, t->dereg, s11e);
+    (void)bios_dereg(mem, t->dereg, s136);
+}

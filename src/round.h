@@ -187,4 +187,46 @@ struct sis_round_tail {
 
 void sis_round_tail(const struct sis_round_tail *t);
 
+/* $10928 to $10AC0, the level banner and the bonus hand-out.
+ *
+ * Blits three strings - one of two banners picked by whether the
+ * menu word has reached 2, then one string per level from each of
+ * two tables - and then counts a bonus down to zero, five at a
+ * time, awarding five to every live arm record on each tick.
+ *
+ * The bonus itself comes through two tables: the difficulty bits
+ * at $4003DC pick a byte from the first, that byte picks a long
+ * from the second, and the menu word indexes the result. It is a
+ * SIGNED byte, so a value that is not a multiple of five ends the
+ * count below zero rather than on it.
+ *
+ * The tail waits 60 frames less the bonus it started with, so the
+ * whole phase takes about the same time whatever the bonus was.
+ *
+ * On the cartridge the banners are $2291E and $22942, the string
+ * tables $1F11E and $1F136, the bonus tables $1F16C and $1F174,
+ * and the arm table $1EFF6. */
+struct sis_round_text {
+    uint8_t *mem;
+    uint32_t w394;    /* $400394, the menu/level word */
+    uint32_t w396;    /* $400396, the player-count word */
+    uint32_t w390;    /* $400390, the master word sis_delay watches */
+    uint32_t dc;      /* $4003DC, whose low three bits pick the bonus */
+    uint32_t banners[2];
+    uint16_t battr;   /* the banner attribute, $3000 */
+    uint32_t tab11e;  /* a string per level, blitted at $3000 */
+    uint32_t tab136;  /* a string per level, blitted at $3400 */
+    uint32_t tab16c;  /* a byte per difficulty */
+    uint32_t tab174;  /* a long per that byte */
+    uint32_t armtab;  /* $1EFF6, a record per player */
+    volatile uint8_t *tick;
+    volatile uint8_t *counter;
+    struct bios_blit *blit;
+    const struct sis_textblit *text;
+    const struct sis_slotword *sword;
+    const struct bios_dereg *dereg;
+};
+
+void sis_round_text(const struct sis_round_text *t);
+
 #endif /* SISYPHUS_ROUND_H */

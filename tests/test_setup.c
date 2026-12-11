@@ -2731,6 +2731,121 @@ static void run_tail(uint16_t menu, uint16_t count, uint8_t live0,
 }
 
 
+/* $10928 to $10AC0, the level banner and the bonus hand-out. The
+ * three strings go into three of the four slots $2678 scans, so
+ * the erase at the end says which three were blitted. */
+#define RX_DC 0x7500u
+#define RX_B0 0x7504u
+#define RX_B1 0x750Cu
+#define RX_T11E 0x7520u
+#define RX_T136 0x7540u
+#define RX_T16C 0x7560u
+#define RX_T174 0x7570u
+#define RX_S11E 0x7590u
+#define RX_S136 0x7598u
+#define RX_BONUS 0x75A0u
+#define RX_BONUS2 0x75B0u
+#define RX_ARMTAB 0x75C0u
+#define RX_REC0 0x75E0u
+#define RX_REC1 0x7660u
+
+static struct sis_round_text rx;
+
+static void base_text(uint16_t menu, uint16_t count, int8_t bonus,
+                      uint8_t live1, uint16_t dc)
+{
+    unsigned int i;
+
+    base_tf();
+    memset(mem_image + 0x7500, 0, 0x280);
+    put16(mem_image, RP_W394, menu);
+    put16(mem_image, RP_W396, count);
+    put16(mem_image, RP_W390, 0);
+    /* The difficulty's low three bits pick a table byte, which
+     * picks the long that points at the bonus row. Slot 1 of the
+     * second table holds a DIFFERENT row, so a mask narrower than
+     * three bits reads the wrong bonus and shows up. */
+    put16(mem_image, RX_DC, dc);
+    mem_image[RX_T16C + (dc & 7u)] = 1;
+    mem_image[RX_T16C + 1u] = 2;
+    put32(mem_image, RX_T174 + 4u, RX_BONUS);
+    put32(mem_image, RX_T174 + 8u, RX_BONUS2);
+    mem_image[RX_BONUS + menu] = (uint8_t)bonus;
+    mem_image[RX_BONUS2 + menu] = 0;
+    /* One string per level in each table, at the menu word. */
+    put32(mem_image, RX_T11E + (uint32_t)menu * 4u, RX_S11E);
+    put32(mem_image, RX_T136 + (uint32_t)menu * 4u, RX_S136);
+    put32(mem_image, RX_ARMTAB, RX_REC0);
+    put32(mem_image, RX_ARMTAB + 4u, RX_REC1);
+    mem_image[RX_REC0 + 0x18u] = 1;
+    mem_image[RX_REC1 + 0x18u] = live1;
+    /* Every string is one character, so each erase clears one
+     * word and stops. */
+    for (i = 0; i < 4u; i++) {
+        uint32_t s = RX_B0 + i * 8u;
+
+        put32(mem_image, s + 2u, BE_STR0);
+    }
+    put32(mem_image, RX_S11E + 2u, BE_STR0);
+    put32(mem_image, RX_S136 + 2u, BE_STR0);
+    mem_image[BE_STR0] = 0x41;
+    mem_image[BE_STR0 + 1u] = 0;
+    /* The four slots, with the three strings this case should
+     * erase in the first three. */
+    put32(mem_image, BE_TAB, menu >= 2u ? RX_B1 : RX_B0);
+    put32(mem_image, BE_TAB + 4u, RX_S11E);
+    put32(mem_image, BE_TAB + 8u, RX_S136);
+    put32(mem_image, BE_TAB + 12u, BE_D0 + 0x600u);
+    for (i = 0; i < 4u; i++)
+        mem_image[BE_FLAGS + i] = 0x77;
+    memset(&r_tblit, 0, sizeof r_tblit);
+    memset(&r_blit, 0, sizeof r_blit);
+    memset(&r_swblit, 0, sizeof r_swblit);
+    r_tick = 0;
+    r_counter = 0;
+}
+
+static void run_text(uint16_t menu, uint16_t count, int8_t bonus,
+                     uint8_t live1, uint16_t dc)
+{
+    base_rleaves();
+    base_text(menu, count, bonus, live1, dc);
+    base_be(0, 4, 2);
+    memset(&r_text, 0, sizeof r_text);
+    r_text.desc = TB_DESC;
+    r_text.stage = &r_tblit;
+    memset(&r_dereg, 0, sizeof r_dereg);
+    r_dereg.tab = BE_TAB;
+    r_dereg.flags = BE_FLAGS;
+    r_dereg.er.v.base = BE_VID;
+    r_dereg.er.v.mode = BE_MODE;
+    r_dereg.er.v.shtab = BE_SHTAB;
+    r_dereg.er.adv = BE_ADV;
+    r_dereg.er.limit = BE_LIMIT;
+    memset(&rx, 0, sizeof rx);
+    rx.mem = mem_image;
+    rx.w394 = RP_W394;
+    rx.w396 = RP_W396;
+    rx.w390 = RP_W390;
+    rx.dc = RX_DC;
+    rx.banners[0] = RX_B0;
+    rx.banners[1] = RX_B1;
+    rx.battr = 0x3000;
+    rx.tab11e = RX_T11E;
+    rx.tab136 = RX_T136;
+    rx.tab16c = RX_T16C;
+    rx.tab174 = RX_T174;
+    rx.armtab = RX_ARMTAB;
+    rx.tick = &r_tick;
+    rx.counter = &r_counter;
+    rx.blit = &r_blit;
+    rx.text = &r_text;
+    rx.sword = &r_sword;
+    rx.dereg = &r_dereg;
+    sis_round_text(&rx);
+}
+
+
 int main(void)
 {
     base_mem(1);
@@ -6376,6 +6491,67 @@ int main(void)
             run_tail(5, 1, 1, 0);
             check((mem_image[RT_F460] == 0), "rt4 f460 cleared");
             check((mem_image[RT_LATCH] == 0x05), "rt4 level jingle");
+
+            /* RX0: menu 1, so the low banner, and a bonus of 10 -
+             * two ticks of five. The three strings blitted are the
+             * three released, which is how all three descriptors
+             * get pinned; the fourth slot keeps its own. */
+            run_text(1, 2, 10, 1, 3);
+            check((r_blit.n == 3u), "rx0 three strings blitted");
+            check((r_blit.desc == RX_S136 && r_blit.arg == 0x3400),
+                  "rx0 last string and attribute");
+            check((get32(mem_image, BE_TAB) == 0), "rx0 banner erased");
+            check((get32(mem_image, BE_TAB + 4u) == 0),
+                  "rx0 first table string erased");
+            check((get32(mem_image, BE_TAB + 8u) == 0),
+                  "rx0 second table string erased");
+            check((get32(mem_image, BE_TAB + 12u) != 0),
+                  "rx0 the fourth slot kept");
+            check((r_tblit.n == 3u), "rx0 three bonus renders");
+            check((get16(mem_image, RX_REC0 + 0x6Au) == 10),
+                  "rx0 first player took ten");
+            check((get16(mem_image, RX_REC1 + 0x6Au) == 10),
+                  "rx0 second player took ten");
+            check((r_swblit.n == 4u), "rx0 four slot words");
+            /* 60, then two ticks of 10, then 60 less the bonus. */
+            check((r_counter == 130u), "rx0 frame count");
+
+            /* RX1: menu 2 reaches the high banner. */
+            run_text(2, 1, 0, 0, 3);
+            check((get32(mem_image, BE_TAB) == 0),
+                  "rx1 high banner erased");
+            check((r_tblit.n == 1u), "rx1 a zero bonus renders once");
+            check((get16(mem_image, RX_REC0 + 0x6Au) == 0),
+                  "rx1 nothing handed out");
+            check((r_counter == 120u), "rx1 frame count");
+
+            /* RX2: a bonus that is not a multiple of five ends
+             * BELOW zero - 12 goes 7, 2, then -3 - so it takes
+             * three ticks and hands out fifteen. */
+            run_text(1, 1, 12, 0, 3);
+            check((r_tblit.n == 4u), "rx2 four renders");
+            check((get16(mem_image, RX_REC0 + 0x6Au) == 15),
+                  "rx2 fifteen handed out");
+            check((r_counter == 138u), "rx2 frame count");
+
+            /* RX3: the hand-out gate is a compare against 1, not a
+             * test for non-zero, so a record holding 2 takes
+             * nothing - and gets no slot word either. */
+            run_text(1, 2, 10, 2, 3);
+            check((get16(mem_image, RX_REC0 + 0x6Au) == 10),
+                  "rx3 the live record took ten");
+            check((get16(mem_image, RX_REC1 + 0x6Au) == 0),
+                  "rx3 a record holding 2 took nothing");
+            check((r_swblit.n == 2u), "rx3 two slot words");
+
+            /* RX4: the difficulty mask is three bits wide. A value
+             * of 5 picks table byte 5; a narrower mask would pick
+             * byte 1, whose row holds a bonus of zero, so the
+             * render count tells them apart. */
+            run_text(1, 1, 10, 0, 5);
+            check((r_tblit.n == 3u), "rx4 the mask is three bits");
+            check((get16(mem_image, RX_REC0 + 0x6Au) == 10),
+                  "rx4 ten handed out");
 
             r_stop = 1;
             pthread_join(th, 0);
