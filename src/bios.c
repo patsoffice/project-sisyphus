@@ -378,3 +378,54 @@ uint32_t bios_hiscore(uint8_t *mem, uint32_t ctl, uint32_t rec,
     }
     return rec;
 }
+
+int32_t bios_popev(uint8_t *mem, const struct bios_slice *s)
+{
+    uint32_t b = s->base;
+    uint8_t head = mem[b + 0x12u];
+
+    /* $4D72: equal is empty, and $4D94 answers -1. */
+    if (head == mem[b + 0x13u])
+        return -1;
+
+    /* $4D7A advances the head before $4D7E decides the wrap, and
+     * $4D7E tests the value the head had on entry. */
+    mem[b + 0x12u] = (uint8_t)(head + 1u);
+    if (head >= 15u)
+        mem[b + 0x12u] = 0;
+
+    /* $4D8A sign-extends the byte, so a head over 127 indexes
+     * below the ring. Modelled, not clamped: the wrap is the
+     * 68010's own address arithmetic. */
+    {
+        // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+        int32_t idx = (int8_t)head;
+        uint32_t addr = b + 0x02u;
+
+        addr += (uint32_t)idx;
+        return (int32_t)mem[addr];
+    }
+}
+
+void bios_vmode(uint8_t *mem, const struct bios_slice *s,
+                struct bios_vmode *stage, uint16_t mode, uint16_t aux)
+{
+    uint32_t b = s->base;
+
+    /* The hardware half is witnessed, not performed: $860000 twice
+     * and $FE0000 once. The staged record keeps the word as the
+     * caller passed it, before either bit-7 edit. */
+    stage->entry = BIOS_VMODE;
+    stage->mode = mode;
+    stage->aux = aux;
+    stage->n++;
+
+    /* $4DB4 sets bit 7 again after $4DA2 cleared it, and $4DB8
+     * stores only the low byte. */
+    mem[b] = (uint8_t)(mode | 0x80u);
+    mem[b + 0x01u] = 0;
+    mem[b + 0x16u] = 0;
+    mem[b + 0x17u] = 0;
+    mem[b + 0x18u] = 0;
+    mem[b + 0x19u] = 0;
+}

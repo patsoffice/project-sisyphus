@@ -273,4 +273,66 @@ void bios_vinit(uint8_t *mem, const struct bios_vinit *t);
 uint32_t bios_hiscore(uint8_t *mem, uint32_t ctl, uint32_t rec,
                       int32_t index);
 
+/* The BIOS slice the entry helpers share, $401F44 on the board.
+ * Laid out as the two services below read it:
+ *
+ *   +$00  the mode byte $4D98 leaves, always with bit 7 set
+ *   +$01  cleared by $4D98
+ *   +$02  sixteen bytes of event ring
+ *   +$12  ring head
+ *   +$13  ring tail
+ *   +$16  a long $4D98 clears
+ *
+ * One address, as a field, because a host fixture places the slice
+ * wherever its image has room. */
+struct bios_slice {
+    uint32_t base;
+};
+
+/* BIOS $4D68, reached from the cartridge as $178. Pops one byte
+ * from the event ring and answers it, or -1 when the ring is
+ * empty.
+ *
+ * Empty is head == tail, so a ring holding sixteen entries is
+ * indistinguishable from one holding none; the BIOS never fills it
+ * that far and neither should a fixture.
+ *
+ * Two orderings matter and are pinned by diff_boot_entry.rhai. The
+ * head is advanced BEFORE the wrap is decided, and the wrap test
+ * reads the ORIGINAL head: $4D7E compares the pre-increment value
+ * against 15 and clears the cell when it is not below, so slot 15
+ * is read and the head lands on 0. The byte itself is read at the
+ * original head as well.
+ *
+ * $4D8A sign-extends the head byte before indexing, as every other
+ * index in this ROM does. A head above 127 therefore reads BELOW
+ * the ring. The BIOS keeps the head under 16, so this is reachable
+ * only from a corrupt slice, but the port reads it the same way. */
+int32_t bios_popev(uint8_t *mem, const struct bios_slice *s);
+
+/* BIOS $4D98, reached from the cartridge as $254. Sets the video
+ * mode word and seeds the slice.
+ *
+ * Staged rather than modelled for its hardware half, like the
+ * blitters above: $4DA6 and $4DC4 write $860000 and $4DAC writes
+ * $FE0000, none of which a port can reproduce or read back. The
+ * RAM half IS modelled, because the cartridge reads those three
+ * cells afterwards.
+ *
+ * Bit 7 is the subtlety. It is CLEARED for the first write to
+ * $860000 and SET for both the byte left at +$00 and the second
+ * write, so the cell never holds the word that was passed in. Only
+ * the low words of the two longs the caller pushes are used. */
+#define BIOS_VMODE 0x4D98u
+
+struct bios_vmode {
+    uint32_t entry;
+    uint16_t mode;
+    uint16_t aux;
+    unsigned int n;
+};
+
+void bios_vmode(uint8_t *mem, const struct bios_slice *s,
+                struct bios_vmode *stage, uint16_t mode, uint16_t aux);
+
 #endif /* SISYPHUS_BIOS_H */

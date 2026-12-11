@@ -37,7 +37,7 @@ OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
        $(BUILD)/phys.o $(BUILD)/script.o $(BUILD)/text.o \
        $(BUILD)/respawn.o $(BUILD)/t6g.o $(BUILD)/w121b8.o \
-       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o $(BUILD)/machine.o $(BUILD)/terrain.o
+       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o $(BUILD)/machine.o $(BUILD)/terrain.o $(BUILD)/boot.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
@@ -81,7 +81,7 @@ TESTS = test_rand test_frame test_delay test_overlap test_extents \
 	test_interp test_slots test_olist test_display test_build \
 	test_tile test_phys test_sight test_orient test_setup \
 	test_script test_text test_respawn test_t6g test_dchain \
-	test_machine
+	test_machine test_boot
 
 check: $(addprefix run-,$(TESTS))
 
@@ -129,6 +129,9 @@ $(BUILD)/test_sight: tests/test_sight.c src/phys.c src/phys.h src/interp.c src/i
 
 $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_orient.c src/phys.c src/interp.c
+
+$(BUILD)/test_boot: tests/test_boot.c src/boot.c src/boot.h src/bios.c src/bios.h src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_boot.c src/boot.c src/bios.c src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c
 
 $(BUILD)/test_machine: tests/test_machine.c src/machine.c src/machine.h src/terrain.c src/terrain.h src/bios.c src/bios.h src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_machine.c src/machine.c src/terrain.c src/bios.c src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c
@@ -230,7 +233,7 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_10504 \
 	diff_machine \
 	diff_41c8 \
-	diff_1a9cc
+	diff_1a9cc diff_boot_entry
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 
