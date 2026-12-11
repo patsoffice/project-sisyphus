@@ -54,6 +54,9 @@ static void check(int cond, const char *label)
         printf("FAIL %s\n", label);
         failures++;
     }
+    /* Flushed per line: the $10504 cases pace on a feeder thread,
+     * and a hang there would otherwise lose the buffer. */
+    (void)fflush(stdout);
 }
 
 static unsigned hexval(char c)
@@ -2334,17 +2337,6 @@ static uint16_t r_f6[256];
 static int16_t r_ix[64];
 static int16_t r_ib[256];
 
-static void *r_feeder(void *arg)
-{
-    struct timespec ts = {0, 50000};
-
-    (void)arg;
-    while (!r_stop) {
-        nanosleep(&ts, 0);
-        r_tick = 1;
-    }
-    return 0;
-}
 
 static void base_round(uint16_t menu, uint16_t count, uint16_t master)
 {
@@ -2843,6 +2835,204 @@ static void run_text(uint16_t menu, uint16_t count, int8_t bonus,
     rx.sword = &r_sword;
     rx.dereg = &r_dereg;
     sis_round_text(&rx);
+}
+
+
+/* $10AC0 to $10F00, the two-player continue offer. */
+#define RO_F398 0x7700u
+#define RO_W39E 0x7702u
+#define RO_F3A0 0x7704u
+#define RO_F3A2 0x7705u
+#define RO_F3AC 0x7706u
+#define RO_W3EA 0x7708u
+#define RO_DC 0x770Au
+#define RO_W082 0x770Cu
+#define RO_ARMTAB 0x7710u
+#define RO_REC0 0x7720u
+#define RO_REC1 0x7760u
+#define RO_BANNER 0x77A0u
+#define RO_ROWS 0x77B0u
+#define RO_SETS 0x7800u
+
+static struct sis_round_offer ro;
+static struct bios_video ro_video;
+static struct bios_state ro_bios;
+/* $10D30 clears $4003AC before the wait, so a request bit can
+ * only arrive DURING it - which on the board means an interrupt
+ * and here means the feeder. ro_arm says after how many frames to
+ * raise ro_bit; both survive base_offer, which clears the live
+ * pair itself. */
+static unsigned int ro_exit_at;
+static unsigned int ro_arm;
+static uint8_t ro_bit;
+static uint8_t ro_live_bit;
+/* The credit byte, applied inside base_offer: base_tf wipes
+ * the whole image, so a case cannot stage it beforehand. */
+static uint8_t ro_cred;
+static uint16_t ro_score;
+static int ro_raised;
+
+/* The one feeder for every $10504 case. It supplies the VBLANK
+ * ticks $28DEA spins on, and when a case has armed ro_exit_at it
+ * also raises $4003AC bit 0 once enough frames have passed -
+ * which is the offer loop's own way out, so a blink test can run
+ * past frame 80 and still end deterministically. */
+static void *ro_feeder(void *arg)
+{
+    struct timespec ts = {0, 50000};
+
+    (void)arg;
+    while (!r_stop) {
+        nanosleep(&ts, 0);
+        /* Once, not every tick. Re-raising bit 1 each frame would
+         * mean the loop never reaches its bit-0 check. */
+        if (!ro_raised && ro_exit_at != 0u && r_counter >= ro_exit_at) {
+            mem_image[RO_F3AC] =
+                (uint8_t)(mem_image[RO_F3AC] | ro_live_bit);
+            ro_raised = 1;
+        }
+        r_tick = 1;
+    }
+    return 0;
+}
+
+/* live is a mask: bit 0 is the first slot, bit 1 the second. The
+ * offer needs exactly one of them dead, so a mask of 3 is what
+ * shuts that gate. */
+static void base_offer(uint16_t menu, uint16_t count, uint8_t f398,
+                       uint8_t live, uint8_t idx)
+{
+    unsigned int i;
+
+    base_tf();
+    memset(mem_image + 0x7700, 0, 0x200);
+    put16(mem_image, RP_W394, menu);
+    put16(mem_image, RP_W396, count);
+    put16(mem_image, RP_W390, 0);
+    mem_image[RO_F398] = f398;
+    put16(mem_image, RO_W082, 0x5A5A);
+    put16(mem_image, RO_W39E, 0x5A5A);
+    mem_image[RO_F3A0] = 0x5A;
+    mem_image[RO_F3A2] = 0x5A;
+    put16(mem_image, RO_W3EA, 12);
+    put16(mem_image, RO_DC, 0);
+    memset(mem_image + RP_SLOTS, 0, (size_t)(2u * RP_STRIDE));
+    mem_image[RP_SLOTS + 0x18u] = (uint8_t)(live & 1u);
+    mem_image[RP_SLOTS + RP_STRIDE + 0x18u] =
+        (uint8_t)((live >> 1) & 1u);
+    mem_image[RP_SLOTS + 0x19u] = idx;
+    mem_image[RP_SLOTS + RP_STRIDE + 0x19u] = idx;
+    put32(mem_image, RO_ARMTAB, RO_REC0);
+    put32(mem_image, RO_ARMTAB + 4u, RO_REC1);
+    /* Nine row strings and two sets of five, every one of them a
+     * single character so each erase clears one word. */
+    for (i = 0; i < 9u; i++) {
+        put32(mem_image, RO_ROWS + i * 8u + 2u, BE_STR0);
+        mem_image[RO_ROWS + i * 8u] = 0;
+    }
+    for (i = 0; i < 10u; i++)
+        put32(mem_image, RO_SETS + i * 8u + 2u, BE_STR0);
+    put32(mem_image, RO_BANNER + 2u, BE_STR0);
+    mem_image[BE_STR0] = 0x41;
+    mem_image[BE_STR0 + 1u] = 0;
+    /* The classifier's descriptor: a valid pair under the bound
+     * answers (v & 3) + 1, so 2 units. */
+    put32(mem_image, BS_CTL, BS_REC);
+    mem_image[BS_REC + 0x0Au] = 0x01;
+    mem_image[BS_REC + 0x0Bu] = 0xFE;
+    mem_image[BS_CRED] = ro_cred;
+    mem_image[BS_SPARE] = 0;
+    put16(mem_image, RO_REC1 + 0x6Au, ro_score);
+    put16(mem_image, RO_REC0 + 0x6Au, ro_score);
+    memset(&r_blit, 0, sizeof r_blit);
+    memset(&r_tblit, 0, sizeof r_tblit);
+    r_tick = 0;
+    r_counter = 0;
+    ro_exit_at = 0;
+    ro_live_bit = 0;
+    ro_raised = 1;
+}
+
+static int run_offer(uint16_t menu, uint16_t count, uint8_t f398,
+                     uint8_t live, uint8_t idx, uint8_t ac)
+{
+    unsigned int i;
+
+    base_rleaves();
+    base_offer(menu, count, f398, live, idx);
+    base_be(0, 4, 2);
+    /* base_be refills the video window, so the offer's own cells
+     * go in after it. */
+    /* ac is what the feeder will raise, not a pre-set value:
+     * $10D30 would clear anything staged here. */
+    mem_image[RO_F3AC] = 0;
+    ro_bit = ac;
+    ro_live_bit = ac;
+    ro_exit_at = ro_arm != 0u ? ro_arm : 1u;
+    ro_raised = 0;
+    memset(&r_text, 0, sizeof r_text);
+    r_text.desc = TB_DESC;
+    r_text.stage = &r_tblit;
+    memset(&r_dereg, 0, sizeof r_dereg);
+    r_dereg.tab = BE_TAB;
+    r_dereg.flags = BE_FLAGS;
+    r_dereg.er.v.base = BE_VID;
+    r_dereg.er.v.mode = BE_MODE;
+    r_dereg.er.v.shtab = BE_SHTAB;
+    r_dereg.er.adv = BE_ADV;
+    r_dereg.er.limit = BE_LIMIT;
+    memset(&ro_video, 0, sizeof ro_video);
+    ro_video.base = BE_VID;
+    ro_video.mode = BE_MODE;
+    ro_video.shtab = BE_SHTAB;
+    memset(&ro_bios, 0, sizeof ro_bios);
+    ro_bios.ctl = BS_CTL;
+    ro_bios.cred = BS_CRED;
+    ro_bios.spare = BS_SPARE;
+    ro_bios.ticks = BS_TICKS;
+    ro_bios.stamp = BS_STAMP;
+    ro_bios.flags = BS_FLAGS;
+    memset(&ro, 0, sizeof ro);
+    ro.mem = mem_image;
+    ro.w394 = RP_W394;
+    ro.w396 = RP_W396;
+    ro.w390 = RP_W390;
+    ro.f398 = RO_F398;
+    ro.w39e = RO_W39E;
+    ro.f3a0 = RO_F3A0;
+    ro.f3a2 = RO_F3A2;
+    ro.f3ac = RO_F3AC;
+    ro.w3ea = RO_W3EA;
+    ro.dc = RO_DC;
+    ro.w082 = RO_W082;
+    ro.slots = RP_SLOTS;
+    ro.armtab = RO_ARMTAB;
+    ro.banner = RO_BANNER;
+    for (i = 0; i < 9u; i++)
+        ro.rows[i] = RO_ROWS + i * 8u;
+    ro.cols[0] = 6;
+    ro.cols[1] = 0x12;
+    for (i = 0; i < 2u; i++) {
+        uint32_t b = RO_SETS + i * 40u;
+
+        ro.sets[i].prompt = b;
+        ro.sets[i].afford = b + 8u;
+        ro.sets[i].last = b + 16u;
+        ro.sets[i].over = b + 24u;
+        ro.sets[i].blank = b + 32u;
+    }
+    ro.tick = &r_tick;
+    ro.counter = &r_counter;
+    ro.blit = &r_blit;
+    ro.text = &r_text;
+    ro.dereg = &r_dereg;
+    ro.video = &ro_video;
+    ro.bios = &ro_bios;
+    ro.setup = &r_setup;
+    ro.snd_dis = RT_DIS;
+    ro.snd_latch = RT_LATCH;
+    mem_image[RT_LATCH] = 0x5A;
+    return sis_round_offer(&ro);
 }
 
 
@@ -6340,7 +6530,7 @@ int main(void)
         pthread_t th;
 
         r_stop = 0;
-        if (pthread_create(&th, 0, r_feeder, 0) != 0) {
+        if (pthread_create(&th, 0, ro_feeder, 0) != 0) {
             printf("FAIL round feeder spawn\n");
             failures++;
         } else {
@@ -6552,6 +6742,139 @@ int main(void)
             check((r_tblit.n == 3u), "rx4 the mask is three bits");
             check((get16(mem_image, RX_REC0 + 0x6Au) == 10),
                   "rx4 ten handed out");
+
+            /* RO0: the four gate conditions. $400082 goes to 60
+             * on the way in whatever the gate decides, because
+             * $10AC0 runs before any of the tests. */
+            check((run_offer(2, 1, 1, 2, 0, 0) == 0),
+                  "ro0 one player shut out");
+            check((get16(mem_image, RO_W082) == 60),
+                  "ro0 w082 set even when shut out");
+            check((run_offer(2, 2, 0, 2, 0, 0) == 0),
+                  "ro0 no request shut out");
+            check((run_offer(1, 2, 1, 2, 0, 0) == 0),
+                  "ro0 menu 1 shut out");
+            check((run_offer(2, 2, 1, 3, 0, 0) == 0),
+                  "ro0 both slots live shut out");
+
+            /* RO1: bit 0 is the way out, and it is looked at only
+             * when bit 1 is clear and the coin word has not moved
+             * - so this exits after a single frame, having staged
+             * the whole prompt and blinked it on at frame 40.
+             * blink starts at 39, which is why one frame is
+             * enough. */
+            ro_cred = 0;
+            check((run_offer(2, 2, 1, 2, 0, 1) == 0), "ro1 declined");
+            check((mem_image[RO_F398] == 0), "ro1 request cleared");
+            check((get16(mem_image, RO_W39E) == 15), "ro1 w39e set");
+            check((mem_image[RO_F3A0] == 9), "ro1 f3a0 set");
+            check((mem_image[RO_F3A2] == 5), "ro1 f3a2 set");
+            check((mem_image[RO_F3AC] == 0), "ro1 bit 0 consumed");
+            /* The request bit arrives from the feeder, so the
+             * exact frame it lands on is not fixed - only that it
+             * ends promptly once it does. */
+            check((r_counter >= 1u && r_counter < 30u),
+                  "ro1 ended promptly");
+            /* blink starts at 39, so the prompt goes up on the
+             * FIRST frame and then every 40th. The feeder decides
+             * which frame the exit lands on, so the count is
+             * asserted as an invariant on it: the banner, the
+             * set's prompt, and one blink per forty frames.
+             *
+             * What that pins is the PERIOD. It does not pin the
+             * phase: a port that blinked on 41 and reset on 81
+             * has the same period and passes this, because the
+             * exit frame is not ours to choose and the counts
+             * coincide everywhere except frame 1. Both constants
+             * are straight transcriptions - $10CEC sets the
+             * counter to 39 and $10DD2 and $10DE8 compare against
+             * 40 and 80 - and pinning them needs a frame-exact
+             * exit, which an externally-driven wait cannot give.
+             * The board cannot reach here either; see
+             * project-sisyphus-fjs6. */
+            check((r_blit.n == 3u + (unsigned int)(r_counter - 1u) / 40u),
+                  "ro1 one blink per forty frames");
+            /* Nine stager rows plus the score render. */
+            check((r_tblit.n == 10u), "ro1 ten glyph stages");
+            check((mem_image[RT_LATCH] == 0x62), "ro1 decline jingle");
+            check((mem_image[RP_SLOTS + 0x18u] == 0),
+                  "ro1 the dead slot stays dead");
+            check((mem_image[TB_DESC] == 6u ||
+                   mem_image[TB_DESC + 1u] == 6u),
+                  "ro1 the near column was staged");
+
+            /* RO2: a successful charge. Two units at twelve coins
+             * is affordable, and the credit bytes cover the price,
+             * so bit 1 buys the continue: both slots go live, the
+             * dead one takes the other's score, and the accept
+             * jingle plays. */
+            ro_cred = 50;
+            ro_score = 42;
+            check((run_offer(2, 2, 1, 2, 0, 2) == 1), "ro2 bought");
+            check((mem_image[RT_LATCH] == 0x63), "ro2 accept jingle");
+            check((mem_image[RP_SLOTS + 0x18u] == 3), "ro2 s0 live");
+            check((mem_image[RP_SLOTS + 0x1Au] == 6), "ro2 s0 mode");
+            check((mem_image[RP_SLOTS + RP_STRIDE + 0x18u] == 3),
+                  "ro2 s1 live");
+            check((mem_image[RO_F3AC] == 0), "ro2 bit 1 consumed");
+
+            /* RO3: the score shown is the OTHER record's, clamped
+             * at 99 - $10B38 is a bge, so 99 is the ceiling. */
+            ro_cred = 50;
+            ro_score = 500;
+            check((run_offer(2, 2, 1, 2, 0, 2) == 1), "ro3 bought");
+            check((get16(mem_image, RP_SLOTS + 0x6Au) == 99),
+                  "ro3 score clamped to 99");
+
+            /* RO3b: exactly 100 is over the ceiling, which is
+             * what separates a bge on 99 from one on 100. */
+            ro_cred = 50;
+            ro_score = 100;
+            check((run_offer(2, 2, 1, 2, 0, 2) == 1), "ro3b bought");
+            check((get16(mem_image, RP_SLOTS + 0x6Au) == 99),
+                  "ro3b a score of exactly 100 clamps");
+            ro_score = 0;
+
+            /* RO4: a charge that fails leaves bit 1 cleared, so
+             * the next frame reaches bit 0 and declines. */
+            ro_cred = 0;
+            check((run_offer(2, 2, 1, 2, 0, 3) == 0),
+                  "ro4 a failed charge declines");
+            check((r_counter >= 2u && r_counter < 30u),
+                  "ro4 ended promptly after the failed charge");
+            check((mem_image[RO_F3AC] == 0), "ro4 both bits consumed");
+
+            /* RO5: the blink hides the prompt again at frame 80
+             * and restarts, so letting it run past there costs two
+             * more word blits than RO1 did. The feeder raises bit
+             * 0 once the counter passes 85. */
+            ro_cred = 0;
+            ro_arm = 85;
+            check((run_offer(2, 2, 1, 2, 0, 1) == 0),
+                  "ro5 declined after the blink");
+            ro_arm = 0;
+            check((r_counter >= 85u), "ro5 ran past frame 80");
+            /* blink starts at 39, so the prompt goes up on the
+             * first frame and the blank replaces it on the 41st,
+             * after which it cycles - so by frame 85 there are at
+             * least four word blits and the exact number depends
+             * on which frame the feeder's bit lands on. */
+            check((r_blit.n == 3u + (unsigned int)(r_counter - 1u) / 40u),
+                  "ro5 the blink kept its cadence past 80");
+            check((r_blit.n >= 4u),
+                  "ro5 the blank replaced the prompt at 80");
+
+            /* RO6: ANY non-zero index is the far side - $10B4A is
+             * a tst.b, so $7F counts the same as 1. */
+            ro_cred = 50;
+            check((run_offer(2, 2, 1, 2, 0x7F, 2) == 1), "ro6 bought");
+            /* The last word blit is whichever line the blink was
+             * showing, so the side is read off the staged
+             * descriptor instead: $286B0 writes the position pair,
+             * and the column is the side's own. */
+            check((mem_image[TB_DESC] == 0x12u ||
+                   mem_image[TB_DESC + 1u] == 0x12u),
+                  "ro6 the far column was staged");
 
             r_stop = 1;
             pthread_join(th, 0);

@@ -229,4 +229,72 @@ struct sis_round_text {
 
 void sis_round_text(const struct sis_round_text *t);
 
+/* $10AC0 to $10F00, the two-player continue offer. Lives in
+ * round2.c rather than round.c, for image space only.
+ *
+ * Runs only when there are two players, $400398 is set, the menu
+ * word is past 1, and one of the two slots is DEAD - that dead
+ * slot is the one being offered a continue, and the score shown
+ * is the other player's, clamped to 99.
+ *
+ * The dead slot's own +$19 index picks everything else: which of
+ * two string sets is staged, and the column the whole prompt is
+ * laid out in ($12 for one side, 6 for the other).
+ *
+ * Then it waits. Each frame it recomputes whether the asking
+ * price is affordable, picks one of three prompt strings from
+ * that, and blinks the prompt on a 40-frame cadence. It charges
+ * when $4003AC's bit 1 is set or when the coin word at $4003EA
+ * changes, and it leaves when $40039E reaches -1, when $4003AC's
+ * bit 0 is set, or when a charge succeeds.
+ *
+ * A charge that succeeds books the time, writes the score into
+ * the dead slot, sets BOTH slots live, and re-runs $259B4.
+ *
+ * On the cartridge the banner is $22DF2, the row strings $22EB2
+ * through $22EC2, and the two string sets live at $22E56 to
+ * $22EC2. */
+struct sis_cont_strings {
+    uint32_t prompt;   /* the line the blink shows and hides */
+    uint32_t afford;   /* shown while the price is met */
+    uint32_t last;     /* shown when the margin is exactly -1 */
+    uint32_t over;     /* shown otherwise */
+    uint32_t blank;    /* the line that hides the prompt */
+};
+
+struct sis_round_offer {
+    uint8_t *mem;
+    uint32_t w394;    /* $400394, the menu/level word */
+    uint32_t w396;    /* $400396, the player-count word */
+    uint32_t w390;    /* $400390, the master word */
+    uint32_t f398;    /* $400398, the offer request */
+    uint32_t w39e;    /* $40039E, whose -1 ends the wait */
+    uint32_t f3a0;    /* $4003A0, set to 9 */
+    uint32_t f3a2;    /* $4003A2, set to 5 */
+    uint32_t f3ac;    /* $4003AC, the two request bits */
+    uint32_t w3ea;    /* $4003EA, the coin word */
+    uint32_t dc;      /* $4003DC, whose $3000 bits halve the price */
+    uint32_t w082;    /* $400082, set to 60 on entry */
+    uint32_t slots;   /* $400018, the first player slot */
+    uint32_t armtab;  /* $1EFF6, a record per player */
+    uint32_t banner;  /* $22DF2 */
+    uint32_t rows[9]; /* the nine staged row strings */
+    int8_t cols[2];   /* the layout column per side */
+    struct sis_cont_strings sets[2];
+    volatile uint8_t *tick;
+    volatile uint8_t *counter;
+    struct bios_blit *blit;
+    const struct sis_textblit *text;
+    const struct bios_dereg *dereg;
+    const struct bios_video *video;
+    const struct bios_state *bios;
+    struct sis_setup *setup;
+    uint32_t snd_dis;
+    uint32_t snd_latch;
+};
+
+/* Answers 1 when a continue was bought, 0 when the offer was not
+ * made or was declined. */
+int sis_round_offer(const struct sis_round_offer *t);
+
 #endif /* SISYPHUS_ROUND_H */

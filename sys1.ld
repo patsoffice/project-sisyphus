@@ -101,6 +101,11 @@ SECTIONS
     *bios.o(.text.setup)
   } > CART
 
+  .text_k 0x17700 :
+  {
+    *round2.o(.text .text.*)
+  } > CART
+
   .fixup0 0x17FFE :
   {
     SHORT(0)
