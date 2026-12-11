@@ -179,13 +179,15 @@ board, with a host-test harness of about 3,648 checks under
 `make check` and 131 ROM differentials under
 `make check-phosphor`.
 
-One caveat on that count. `tools/coverage.py` credits a
-routine once any differential names it, so `$10504`, the
-round-setup driver, counts as ported and verified while only
-three of its five phases are done: the round prep, the
-continue countdown, and the tail. Its two text-rendering
-phases and the entry that ties them together are still open.
-Nothing else in the count is partial.
+Nothing in that count is partial: `$10504`, the round-setup
+driver and the largest routine ported so far at 768
+instructions, is complete across all five of its phases.
+
+The cartridge is compiled at `-Os`. At `-O2` it had filled
+122K of the 128K image with 40% of the routines ported, which
+would not have left room for the rest; `-Os` is 42% smaller
+and leaves 56K free. Frame timing on a real 68010 is
+unmeasured either way.
 
 | Area | State | Next |
 |---|---|---|
@@ -210,22 +212,22 @@ run on a physical board, where Slapstic banking, the 6502
 sound board, and interrupt timing can each hide a week of
 work.
 
-The critical path from here is the rest of `$10504`, then
-the 11452/11654 setup machine, then the 1101E master FSM
+The critical path from here is the 11452/11654 setup machine, then the 1101E master FSM
 and the 1464A cold boot, then the sound driver, then a
 full-game boot, then hardware. The 121B8 subtree, the
 158F6 dispatch, the display-list builder and cursor seeder,
-the T1 layers, the text path, the respawn chain, and the
+the setup pair, the T1 layers, the text path, the respawn chain, and the
 $29CCE worker leaves are done; after that the work gets
 less predictable, so treat the two fifths as a midpoint
 with wide error bars rather than a schedule.
 
-One constraint that has started to bite: the 128 KB
-cartridge image is nearly full. About 14 KB is free, but
-fragmented into four gaps of which the largest is $1248,
-so a new translation unit now needs a chunk dealt to it in
-`sys1.ld` and a large one may need splitting across two.
-`round.o` has already moved once for this reason.
+The image constraint that forced the `-Os` move is worth
+knowing about: `sys1.ld` places each object in a chunk sized
+to fit between the four checksum fixup words, so free space
+is fragmented rather than contiguous, and a new translation
+unit needs a chunk dealt to it. `round.o` moved once and
+`$10504` is split across two objects from when space was
+tight; with 56K free that pressure is off for now.
 
 ## License
 
