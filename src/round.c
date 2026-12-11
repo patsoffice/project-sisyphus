@@ -7,6 +7,7 @@
  */
 #include "round.h"
 
+#include "delay.h"
 #include "frame.h"
 
 static uint16_t rd_w(const uint8_t *mem, uint32_t off)
@@ -190,4 +191,69 @@ void sis_round_prep(const struct sis_round_prep *t)
             ask_frame(t);
         }
     }
+}
+
+
+/* $1080A and $10874: the same six arguments both times, with the
+ * countdown value the only thing that changes. */
+static void draw_count(const struct sis_round_cont *t, int32_t n,
+                       unsigned int side, uint16_t pen)
+{
+    sis_28eb2(t->mem, t->text, n, 2,
+              (int16_t)(int8_t)t->mem[t->xtab + side], // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+              3, 1, (int16_t)pen);
+}
+
+__attribute__((section(".text.setup")))
+int sis_round_continue(const struct sis_round_cont *t)
+{
+    uint8_t *mem = t->mem;
+    unsigned int side;
+    uint16_t pen;
+    uint32_t str;
+    uint32_t rec;
+    int8_t n;
+
+    /* $107B0, $107BC and $107C8: two players, the byte at 2, and
+     * an index that is not $FF. */
+    if (rd_w(mem, t->w396) != 2u)
+        return 0;
+    if (mem[t->e0] != 2u)
+        return 0;
+    if (mem[t->a4] == 0xFFu)
+        return 0;
+
+    /* $107CC and $107E4 both test the same byte for zero, so one
+     * side index serves for the pen and the string. */
+    side = mem[t->a4] != 0 ? 1u : 0u;
+    pen = t->pens[side];
+    str = t->strings[side];
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, str, pen);
+
+    /* $10808: five, rendered before the first wait. */
+    n = 5;
+    draw_count(t, n, side, pen);
+    sis_delay(0x3C, t->tick, t->counter, mem + t->w390);
+
+    /* $10852 tests BEFORE decrementing and $10854 is a ble, so a
+     * count of 0 renders once and stops, and 5 renders six times
+     * in all. */
+    rec = rd_l(mem, t->armtab + (uint32_t)side * 4u);
+    while (n > 0) {
+        --n;
+        /* $10870: the player's own +$6A word, one per tick. */
+        wr_w(mem, rec + 0x6Au, (uint16_t)(rd_w(mem, rec + 0x6Au) + 1u));
+        draw_count(t, n, side, pen);
+        sis_286ee(mem, t->sword, rec + 0x6Au,
+                  (int8_t)(int32_t)((int32_t)(int16_t)rd_w(mem, t->w396) +
+                                    (int32_t)side - 1));
+        sis_delay(0x14, t->tick, t->counter, mem + t->w390);
+    }
+
+    sis_delay(0x1E, t->tick, t->counter, mem + t->w390);
+    /* $10900 re-picks the string from the same byte, so it is the
+     * one just blitted. */
+    (void)bios_dereg(mem, t->dereg, t->strings[side]);
+    sis_283c2(mem, t->pen);
+    return 1;
 }

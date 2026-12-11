@@ -2546,6 +2546,102 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
 }
 
 
+/* $1079C to $10928, the continue countdown. The ROM's strings and
+ * pens live in ROM, so the fixture places its own and checks the
+ * side index picks the right pair. */
+#define RC_E0 0x7280u
+#define RC_A4 0x7281u
+#define RC_S0 0x7284u
+#define RC_S1 0x728Cu
+#define RC_XTAB 0x7294u
+#define RC_ARMTAB 0x7298u
+#define RC_REC0 0x72A0u
+#define RC_REC1 0x7320u
+
+static struct sis_textblit r_text;
+static struct bios_dereg r_dereg;
+static struct bios_blit r_tblit;
+
+static void base_cont(uint16_t count, uint8_t e0, uint8_t a4)
+{
+    unsigned int i;
+
+    /* base_tf wipes the whole image through base_tb, so it has to
+     * go before anything this function stages. */
+    base_tf();
+    memset(mem_image + 0x7280, 0, 0x140);
+    put16(mem_image, RP_W396, count);
+    put16(mem_image, RP_W390, 0);
+    mem_image[RC_E0] = e0;
+    mem_image[RC_A4] = a4;
+    /* One column byte per side, and one record pointer per side. */
+    mem_image[RC_XTAB] = 0x11;
+    mem_image[RC_XTAB + 1u] = 0x22;
+    put32(mem_image, RC_ARMTAB, RC_REC0);
+    put32(mem_image, RC_ARMTAB + 4u, RC_REC1);
+    /* The four table slots $2678 scans, with the two strings in
+     * two of them so the erase is visible. */
+    for (i = 0; i < 4u; i++) {
+        put32(mem_image, BE_TAB + i * 4u, BE_D0 + 0x400u + i);
+        mem_image[BE_FLAGS + i] = 0x77;
+    }
+    put32(mem_image, BE_TAB, RC_S0);
+    put32(mem_image, BE_TAB + 4u, RC_S1);
+    /* Both strings are one character, so the erase clears one
+     * word and stops. */
+    put32(mem_image, RC_S0 + 2u, BE_STR0);
+    put32(mem_image, RC_S1 + 2u, BE_STR0);
+    mem_image[BE_STR0] = 0x41;
+    mem_image[BE_STR0 + 1u] = 0;
+    memset(&r_tblit, 0, sizeof r_tblit);
+    memset(&r_blit, 0, sizeof r_blit);
+    memset(&r_swblit, 0, sizeof r_swblit);
+    r_tick = 0;
+    r_counter = 0;
+}
+
+static int run_cont(uint16_t count, uint8_t e0, uint8_t a4)
+{
+    struct sis_round_cont t;
+
+    base_rleaves();
+    base_cont(count, e0, a4);
+    /* After base_cont, since base_be only fills $68xx and $69xx. */
+    base_be(0, 4, 2);
+    memset(&r_text, 0, sizeof r_text);
+    r_text.desc = TB_DESC;
+    r_text.stage = &r_tblit;
+    memset(&r_dereg, 0, sizeof r_dereg);
+    r_dereg.tab = BE_TAB;
+    r_dereg.flags = BE_FLAGS;
+    r_dereg.er.v.base = BE_VID;
+    r_dereg.er.v.mode = BE_MODE;
+    r_dereg.er.v.shtab = BE_SHTAB;
+    r_dereg.er.adv = BE_ADV;
+    r_dereg.er.limit = BE_LIMIT;
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.w396 = RP_W396;
+    t.w390 = RP_W390;
+    t.e0 = RC_E0;
+    t.a4 = RC_A4;
+    t.strings[0] = RC_S0;
+    t.strings[1] = RC_S1;
+    t.pens[0] = 0x2800;
+    t.pens[1] = 0x2C00;
+    t.xtab = RC_XTAB;
+    t.armtab = RC_ARMTAB;
+    t.tick = &r_tick;
+    t.counter = &r_counter;
+    t.blit = &r_blit;
+    t.text = &r_text;
+    t.sword = &r_sword;
+    t.pen = &r_pen;
+    t.dereg = &r_dereg;
+    return sis_round_continue(&t);
+}
+
+
 int main(void)
 {
     base_mem(1);
@@ -6103,6 +6199,48 @@ int main(void)
             run_round(4, 1, 0);
             check((r_counter == 4u), "rp4 frame count");
             check((r_lvl.level == 4), "rp4 level word passed");
+
+            /* RC0: the gate. Two players, the byte at 2, and an
+             * index that is not $FF - all three or nothing. */
+            check((run_cont(1, 2, 0) == 0), "rc0 one player shut out");
+            check((run_cont(2, 0, 0) == 0), "rc0 byte not 2 shut out");
+            check((run_cont(2, 2, 0xFF) == 0), "rc0 index $FF shut out");
+
+            /* RC1: side 0 takes the first string and pen. The
+             * countdown renders 5 then 4, 3, 2, 1 and 0, bumping
+             * the record's +$6A each time, so five bumps and five
+             * slot-word uploads. The waits are 60, five of 20, and
+             * 30: 190 frames. */
+            check((run_cont(2, 2, 0) == 1), "rc1 ran");
+            check((r_blit.n == 1u && r_blit.desc == RC_S0 &&
+                   r_blit.arg == 0x2800), "rc1 side 0 banner");
+            check((get16(mem_image, RC_REC0 + 0x6Au) == 5),
+                  "rc1 five bumps");
+            check((get16(mem_image, RC_REC1 + 0x6Au) == 0),
+                  "rc1 other side untouched");
+            check((r_swblit.n == 5u), "rc1 five slot words");
+            check((r_tblit.n == 6u), "rc1 six renders");
+            check((r_counter == 190u), "rc1 frame count");
+            check((get32(mem_image, BE_TAB) == 0),
+                  "rc1 string released from its slot");
+            check((get32(mem_image, BE_TAB + 4u) == RC_S1),
+                  "rc1 the other string kept");
+
+            /* RC2: a non-zero index takes the second string, pen
+             * and record - one byte picks all three. */
+            check((run_cont(2, 2, 1) == 1), "rc2 ran");
+            check((r_blit.desc == RC_S1 && r_blit.arg == 0x2C00),
+                  "rc2 side 1 banner");
+            check((get16(mem_image, RC_REC1 + 0x6Au) == 5),
+                  "rc2 five bumps on the other record");
+            check((get16(mem_image, RC_REC0 + 0x6Au) == 0),
+                  "rc2 first record untouched");
+            check((get32(mem_image, BE_TAB + 4u) == 0),
+                  "rc2 second string released");
+
+            /* RC3: any non-zero index is side 1, not just 1. */
+            check((run_cont(2, 2, 0x7F) == 1), "rc3 ran");
+            check((r_blit.desc == RC_S1), "rc3 side 1 banner");
 
             r_stop = 1;
             pthread_join(th, 0);

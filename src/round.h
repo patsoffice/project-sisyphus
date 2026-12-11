@@ -114,4 +114,42 @@ struct sis_round_prep {
  * rts at $10FCC. */
 void sis_round_prep(const struct sis_round_prep *t);
 
+/* $1079C to $10928, the one-player-per-side continue countdown.
+ *
+ * Runs only for a two-player round whose $4003E0 byte is 2 and
+ * whose $4003A4 index is not $FF. $4003A4 also picks the side:
+ * zero takes the first string and pen, non-zero the second.
+ *
+ * The countdown renders 5 and waits a second, then renders 4, 3,
+ * 2, 1 and 0 with a third of a second between them, bumping the
+ * player's +$6A word by one each time and re-uploading it. Then
+ * it waits half a second, erases the string, and re-inits the pen
+ * table.
+ *
+ * On the cartridge the strings are $22B06 and $22B1E, the pens
+ * $2800 and $2C00, the column table $1D362 and the arm table
+ * $1EFF6. */
+struct sis_round_cont {
+    uint8_t *mem;
+    uint32_t w396;    /* $400396, the player-count word */
+    uint32_t w390;    /* $400390, the master word sis_delay watches */
+    uint32_t e0;      /* $4003E0, which must hold 2 */
+    uint32_t a4;      /* $4003A4, the side index */
+    uint32_t strings[2];
+    uint16_t pens[2];
+    uint32_t xtab;    /* $1D362, a column byte per side */
+    uint32_t armtab;  /* $1EFF6, a record pointer per side */
+    volatile uint8_t *tick;
+    volatile uint8_t *counter;
+    struct bios_blit *blit;
+    const struct sis_textblit *text;
+    const struct sis_slotword *sword;
+    const struct sis_peninit *pen;
+    const struct bios_dereg *dereg;
+};
+
+/* Answers 1 when the countdown ran and 0 when the gate was shut,
+ * which is what $107B0, $107BC and $107C8 decide. */
+int sis_round_continue(const struct sis_round_cont *t);
+
 #endif /* SISYPHUS_ROUND_H */

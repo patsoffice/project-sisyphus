@@ -31,10 +31,13 @@
  * slots.o setup-leaf slice, sectioned out when the cursor
  * seeder overflowed chunk B, and the BIOS $401Fxx services when
  * the catch-all chunk C filled. round.o joined them whole rather
- * than by section, because every routine in it is a setup leaf.
- * That leaves chunk I about $340 short of $17FFE, so the next
- * routine to land there wants a chunk of its own instead.
- * Later slices follow the same pattern when a chunk fills again.
+ * than by section, because every routine in it is a setup leaf -
+ * until the continue countdown took chunk I to within $120 of its
+ * fixup, and round.o moved to chunk J at $10E00, the gap above
+ * chunk A. That gap is $1248, and round.o has the whole of it;
+ * when the rest of $10504 outgrows it the file wants splitting
+ * across two chunks, since no single gap left in the image is
+ * much bigger. Later slices follow the same pattern.
  */
 ENTRY(_cart_entry)
 
@@ -71,6 +74,11 @@ SECTIONS
     *tile.o(.text .text.*)
   } > CART
 
+  .text_j 0x10E00 :
+  {
+    *round.o(.text .text.*)
+  } > CART
+
   .text_f 0x12000 :
   {
     *dchain.o(.text)
@@ -91,7 +99,6 @@ SECTIONS
     *slots.o(.text.setup)
     *dchain.o(.text.setup)
     *bios.o(.text.setup)
-    *round.o(.text .text.*)
   } > CART
 
   .fixup0 0x17FFE :
