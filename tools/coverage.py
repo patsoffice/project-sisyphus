@@ -4,11 +4,10 @@
 Reads tools/rom_functions.txt (one `ADDR NAME` per line, from the
 Ghidra function list) and cross-references two sets:
 
-Both percentages are over CARTRIDGE functions. The motherboard
-BIOS below $10000 is in the inventory and several of its routines
-are modelled in src/bios.c, but they are listed separately rather
-than counted, because the port treats that seam differently - see
-the head of src/bios.h.
+Both percentages are over the 221 CARTRIDGE functions at or above
+$10000. The 119 motherboard BIOS routines below it are in the
+inventory and eleven are modelled in src/bios.c, but they are
+neither numerator nor denominator - see the head of src/bios.h.
 
 - Ported: routines the C sources cite as their subject. The
   convention is an 8-digit FUN_ tag in the port's own doc
@@ -168,12 +167,26 @@ def report(inventory, ported, verified, silent):
     unit_only = sorted(ported - verified)
     verified_only = sorted(verified - ported)
     checked = sorted(verified & ported)
-    total = len(inventory)
-    print(f"ROM functions (inventory): {total}")
-    print(f"Ported to C: {len(ported)} ({100 * len(ported) / total:.1f}%)")
-    print(f"ROM-verified: {len(checked)}", end="")
-    if ported:
-        print(f" ({100 * len(checked) / len(ported):.1f}% of ported)")
+    # The denominator is the CARTRIDGE, which is what the port is
+    # building. The inventory also holds 119 motherboard BIOS
+    # routines below $10000; counting those made the headline read
+    # 43.2% when cartridge coverage was 65.6%, because the BIOS is
+    # mostly a seam the port models rather than work it owes.
+    cart_inv = {a for a in inventory if a >= CART_BASE}
+    cart_ported = {a for a in ported if a >= CART_BASE}
+    cart_checked = {a for a in checked if a >= CART_BASE}
+    total = len(cart_inv)
+    print(
+        f"ROM functions (inventory): {len(inventory)}"
+        f" ({total} cartridge, {len(inventory) - total} BIOS)"
+    )
+    print(
+        f"Ported to C: {len(cart_ported)} of {total} cartridge"
+        f" ({100 * len(cart_ported) / total:.1f}%)"
+    )
+    print(f"ROM-verified: {len(cart_checked)}", end="")
+    if cart_ported:
+        print(f" ({100 * len(cart_checked) / len(cart_ported):.1f}% of ported)")
     else:
         print()
     for addr in checked:

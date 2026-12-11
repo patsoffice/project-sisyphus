@@ -172,22 +172,33 @@ contains `use flake`).
 
 ## Status
 
-About two fifths of the way by routine count. The tree
-boots in Phosphor, and 144 of the 340 ROM routines Ghidra
-lists are ported to C, 135 of them ROM-verified against the
-board, with a host-test harness of about 3,748 checks under
-`make check` and 132 ROM differentials under
-`make check-phosphor`.
+Two thirds of the way by routine count. The tree boots in
+Phosphor, and 146 of the cartridge's 221 ROM routines are
+ported to C, 138 of them ROM-verified against the board, with
+a host-test harness of about 3,817 checks under `make check`
+and 134 ROM differentials under `make check-phosphor`.
+Ghidra's inventory also lists 119 motherboard BIOS routines
+below `$10000`; eleven are modelled in `src/bios.c` and none
+are counted here, since that seam is not work the cartridge
+owes.
 
 Nothing in that count is partial: `$10504`, the round-setup
 driver and the largest routine ported so far at 768
 instructions, is complete across all five of its phases.
 
-The cartridge is compiled at `-Os`. At `-O2` it had filled
-122K of the 128K image with 40% of the routines ported, which
-would not have left room for the rest; `-Os` is 42% smaller
-and leaves 56K free. Frame timing on a real 68010 is
-unmeasured either way.
+By code volume the remainder is smaller than the routine
+count suggests: 47,325 of the cartridge's 72,744 bytes of ROM
+code are ported, leaving 25,419. The C runs about 1.59x the
+ROM it replaces, so the rest should compile to roughly 40K
+against 56K free -- which fits, but the free space is
+fragmented into eleven gaps by the checksum layout and the
+largest is 16K, so placement will get tighter than the total
+implies.
+
+The cartridge is compiled at `-Os`. At `-O2` the expansion was
+about 2.6x and the image had filled 122K of 128K with 40% of
+the routines ported, which would not have left room for the
+rest. Frame timing on a real 68010 is unmeasured either way.
 
 | Area | State | Next |
 |---|---|---|
