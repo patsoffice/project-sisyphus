@@ -1,5 +1,5 @@
-/* Interruptible frame delay: pace up to n frames, aborting when the
- * master state stops matching the snapshot. Structured with break;
+/* Interruptible frame delay (FUN_00028db8): pace up to n frames,
+ * aborting when the master state stops matching the snapshot. Structured with break;
  * the original sets the counter to 0 and lets the decrement run to
  * -1, which exits the same way after the same number of waits. */
 #include "delay.h"
