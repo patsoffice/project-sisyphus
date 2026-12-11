@@ -709,7 +709,9 @@ static void run_1778(void)
 #define P_SQ 0x381Au
 #define P_SSP 0x381Eu
 #define P_BT 0x383Au
-#define P_BX 0x3846u
+/* A record base: the box occupies +2 through +$D, so this must
+ * leave $0E bytes before P_KQ. */
+#define P_BX 0x3844u
 #define P_KQ 0x3852u
 #define P_KT1 0x3855u
 #define P_KE 0x385Du
@@ -780,14 +782,17 @@ static void put_place(uint32_t e, unsigned int b0, unsigned int b1,
 
 static void base_overlap(void)
 {
+    /* A btab entry is a RECORD base and its box lives at +2,
+     * which is what $1A80A reads (A1 and A0 both at +2 through
+     * +$C) and where sis_hitbox writes. */
     put32(mem_image, P_BT, P_BX);
     put32(mem_image, P_BT + 4u, P_BX);
-    put16(mem_image, P_BX, 0x1D);
-    put16(mem_image, P_BX + 2u, 0x2D);
-    put16(mem_image, P_BX + 4u, 0x41);
-    put16(mem_image, P_BX + 6u, 0x23);
-    put16(mem_image, P_BX + 8u, 0x33);
-    put16(mem_image, P_BX + 10u, 0x47);
+    put16(mem_image, P_BX + 2u, 0x1D);
+    put16(mem_image, P_BX + 4u, 0x2D);
+    put16(mem_image, P_BX + 6u, 0x41);
+    put16(mem_image, P_BX + 8u, 0x23);
+    put16(mem_image, P_BX + 10u, 0x33);
+    put16(mem_image, P_BX + 12u, 0x47);
 }
 
 static void run_place(int c1, int c2, int full)
@@ -3660,8 +3665,21 @@ int main(void)
             check((mem[Q_SPAWN + (uint32_t)k * 0x0Eu + 1u] == 7),
                   "q2 spawn id");
         }
-        check((mem[Q_Q] == 8), "q2 queue head");
-        check((mem[Q_Q + 1u] == 7), "q2 queue next");
+        /* The queue comes out in index order. $18E6C splices
+         * each new record at the first queued entry whose box is
+         * NOT strictly before the new one, and this fixture
+         * leaves the spawn records' boxes zeroed, so every
+         * comparison answers "strictly before" and each record
+         * appends at the end.
+         *
+         * This expectation changed when sis_boxover was fixed to
+         * read both boxes at +2, as $1A80A does. Before that it
+         * read a record's flavour and index BYTES as the box's
+         * first word, and the garbage that produced ordered the
+         * queue 8, 7, ... instead. */
+        check((mem[Q_Q] == 0), "q2 queue head");
+        check((mem[Q_Q + 1u] == 1), "q2 queue next");
+        check((mem[Q_Q + 2u] == 2), "q2 queue third");
         check((get16(mem, Z_DISP + 0x10u) == 0x0336u), "q2 g690");
         check((get16(mem, Z_DISP + 0x12u) == 0x02EEu), "q2 g692");
         check((mem[Q_FLAG] == 0), "q2 flag");

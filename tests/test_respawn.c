@@ -1106,7 +1106,17 @@ static void v_ghost17346(void)
     check((get16(mem, H_RAND) == 0x1234u), "gh0 seed");
     check((mem[A_SPAWN] == 0x0E && mem[A_SPAWN + 1u] == 7), "gh0 sp0");
     check((mem[A_SPAWN + 0x0Eu] == 0x0E && mem[A_SPAWN + 0x0Eu + 1u] == 7), "gh0 sp1");
-    check((mem[A_QTAB] == 1 && mem[A_QTAB + 1u] == 0), "gh0 queue");
+    /* Index order. $18E6C splices each new record at the first
+     * queued entry whose box is NOT strictly before the new
+     * one; this fixture leaves the spawn records' boxes zeroed,
+     * so every comparison answers "strictly before" and each
+     * record appends at the end.
+     *
+     * This flipped from 1, 0 when sis_boxover was fixed to read
+     * both boxes at +2 as $1A80A does - before that it read a
+     * record's flavour and index BYTES as the box's first word.
+     * See tests/phosphor/diff_18e6c.rhai. */
+    check((mem[A_QTAB] == 0 && mem[A_QTAB + 1u] == 1), "gh0 queue");
     check((get16(mem, E1C28) == 0 && get16(mem, E1C28 + 0x10u) == 0), "gh0 out");
 
     base17346(&t);

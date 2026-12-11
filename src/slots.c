@@ -2592,18 +2592,23 @@ void sis_hitbox(uint8_t *mem, uint32_t rec,
 
 int sis_boxover(const uint8_t *mem, uint32_t a, uint32_t b)
 {
-    int16_t x1 = (int16_t)setup_u16(mem, a);
-    int16_t y1 = (int16_t)setup_u16(mem, a + 2u);
-    int16_t z1 = (int16_t)setup_u16(mem, a + 4u);
-    int16_t xw1 = (int16_t)setup_u16(mem, a + 6u);
-    int16_t yh1 = (int16_t)setup_u16(mem, a + 8u);
-    int16_t zd1 = (int16_t)setup_u16(mem, a + 10u);
-    int16_t x2 = (int16_t)setup_u16(mem, b);
-    int16_t y2 = (int16_t)setup_u16(mem, b + 2u);
-    int16_t z2 = (int16_t)setup_u16(mem, b + 4u);
-    int16_t xw2 = (int16_t)setup_u16(mem, b + 6u);
-    int16_t yh2 = (int16_t)setup_u16(mem, b + 8u);
-    int16_t zd2 = (int16_t)setup_u16(mem, b + 10u);
+    /* Both arguments are RECORD bases with the box at +2, which
+     * is what $1A80A does: A1 is read at +2 through +$C at
+     * $1A816 and A0 at the same offsets at $1A842. A record's
+     * +0 and +1 are its flavour and index bytes, written by
+     * sis_hitbox, which puts the box at rec+2 to match. */
+    int16_t x1 = (int16_t)setup_u16(mem, a + 2u);
+    int16_t y1 = (int16_t)setup_u16(mem, a + 4u);
+    int16_t z1 = (int16_t)setup_u16(mem, a + 6u);
+    int16_t xw1 = (int16_t)setup_u16(mem, a + 8u);
+    int16_t yh1 = (int16_t)setup_u16(mem, a + 10u);
+    int16_t zd1 = (int16_t)setup_u16(mem, a + 12u);
+    int16_t x2 = (int16_t)setup_u16(mem, b + 2u);
+    int16_t y2 = (int16_t)setup_u16(mem, b + 4u);
+    int16_t z2 = (int16_t)setup_u16(mem, b + 6u);
+    int16_t xw2 = (int16_t)setup_u16(mem, b + 8u);
+    int16_t yh2 = (int16_t)setup_u16(mem, b + 10u);
+    int16_t zd2 = (int16_t)setup_u16(mem, b + 12u);
 
     if (x2 + y2 + z2 < xw1 + yh1 + zd1) {
         if (x1 + y1 + z1 < xw2 + yh2 + zd2) {
@@ -2876,7 +2881,7 @@ void sis_spawnrec(uint8_t *mem, int a, int b,
            sis_boxover(mem,
                        setup_u32(mem, t->btab +
                                  (uint32_t)(int8_t)mem[q] * 4u),
-                       t->scratch + 2u) == 0)
+                       t->scratch) == 0)
         q++;
     if (q >= t->qend)
         return;

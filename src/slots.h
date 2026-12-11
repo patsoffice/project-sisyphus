@@ -840,8 +840,11 @@ struct sis_hitbox {
 void sis_hitbox(uint8_t *mem, uint32_t rec,
                 const struct sis_hitbox *t);
 
-/* Box overlap: report whether box a overlaps box b. The z
- * gate is one-sided by construction in the ROM (FUN_0001a80a). */
+/* Box order: report 0 when record a's box is strictly before
+ * record b's and 1 otherwise. Both arguments are RECORD bases
+ * with the box at +2, matching $1A80A and sis_hitbox. The z
+ * gate is one-sided by construction in the ROM
+ * (FUN_0001a80a). */
 int sis_boxover(const uint8_t *mem, uint32_t a, uint32_t b);
 
 /* Record control tables: request long, counter byte, byte

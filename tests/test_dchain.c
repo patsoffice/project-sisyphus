@@ -1506,8 +1506,15 @@ int main(void)
             check(mem[NSPAWN18 + (uint32_t)k * 0x0Eu + 1u] == 7,
                   "W1 spawn id");
         }
-        check(mem[NQ18] == 8, "W1 queue head");
-        check(mem[NQ18 + 1u] == 7, "W1 queue next");
+        /* Index order, for the same reason as test_setup.c's q2
+         * and test_respawn.c's gh0: $18E6C splices each record
+         * at the first queued entry whose box is not strictly
+         * before the new one, and this fixture leaves the spawn
+         * records' boxes zeroed, so each record appends at the
+         * end. Was 8, 7 while sis_boxover read its boxes two
+         * bytes early. */
+        check(mem[NQ18] == 0, "W1 queue head");
+        check(mem[NQ18 + 1u] == 1, "W1 queue next");
         check(get16(G690) == 0x0336u, "W1 g690");
         check(get16(G692) == 0x02EEu, "W1 g692");
     }

@@ -3029,8 +3029,16 @@ int main(void)
         }
     }
     {
-        /* Box overlap: identical and contained boxes hit;
-         * below and x-separated boxes miss. */
+        /* Box order: identical and contained boxes answer 1;
+         * below and x-separated boxes answer 0.
+         *
+         * These six rows do NOT separate the record-base
+         * convention from a box-base one - the poisoned bytes
+         * below land on fields that happen not to change any of
+         * these answers. The convention is pinned by the
+         * "sp ins" rows in the spawn-record block further down,
+         * which do fail if either box is read two bytes early,
+         * and on the board by tests/phosphor/diff_18e6c.rhai. */
         static uint8_t mem[0x1000];
         static const struct {
             const char *tag;
@@ -3056,9 +3064,19 @@ int main(void)
 
         for (i = 0; i < 6; i++) {
             memset(mem, 0, sizeof mem);
+            /* Both arguments are RECORD bases, so the boxes go
+             * at +2 - the same staging diff_1a80a.rhai uses.
+             * The flavour and index bytes at +0 and +1 are set
+             * to a value that would wreck the answer if they
+             * were read as the box's x, so a read at +0 cannot
+             * agree with a read at +2 by accident. */
+            mem[0x500] = 0x7F;
+            mem[0x501] = 0xFF;
+            mem[0x520] = 0x7F;
+            mem[0x521] = 0xFF;
             for (k = 0; k < 6; k++) {
-                put16(mem, 0x500 + k * 2, rows[i].a[k]);
-                put16(mem, 0x520 + k * 2, rows[i].b[k]);
+                put16(mem, 0x502 + k * 2, rows[i].a[k]);
+                put16(mem, 0x522 + k * 2, rows[i].b[k]);
             }
             check(sis_boxover(mem, 0x500, 0x520) ==
                   rows[i].exp, rows[i].tag);
@@ -3570,12 +3588,14 @@ int main(void)
         };
         unsigned int k;
 
+        /* The btab entries are RECORD bases, so each box is
+         * staged at its +2. */
         for (k = 0; k < 6; k++) {
-            put16(mem, 0x400 + k * 2,
+            put16(mem, 0x402 + k * 2,
                   (uint16_t)(k == 0 ? 397 : k == 1 ? 497 :
                              k == 2 ? 61 : k == 3 ? 403 :
                              k == 4 ? 503 : 67));
-            put16(mem, 0x410 + k * 2,
+            put16(mem, 0x412 + k * 2,
                   (uint16_t)(k < 3 ? 0 : 10));
         }
         put32(mem, 0x200, 0x300u);
@@ -3585,12 +3605,12 @@ int main(void)
         put32(mem, 0x500, 0x400u);
         put32(mem, 0x504, 0x410u);
         put32(mem, 0x508, 0x420u);
-        put16(mem, 0x420, 900);
         put16(mem, 0x422, 900);
         put16(mem, 0x424, 900);
-        put16(mem, 0x426, 910);
+        put16(mem, 0x426, 900);
         put16(mem, 0x428, 910);
         put16(mem, 0x42A, 910);
+        put16(mem, 0x42C, 910);
         memset(mem + 0x510, 0, 0x20);
         memset(mem + 0x600, 0, 0x30);
         mem[0x510] = 0xFF;
