@@ -357,16 +357,25 @@ void sis_scriptereq(uint8_t *mem, uint32_t slot,
 
             if (mem[r + 0x18] == 1 && mem[r + 0x1A] == 4 &&
                 mem[r + 0x1B] == mem[slot + 0x1B]) {
-                uint32_t cls;
+                /* $13A60 reads the class with move.b then ext.w
+                 * and ext.l, so the index is (int8_t)class - $1E
+                 * as a SIGNED long. A class under $1E lands on
+                 * the same negative offset either way, because
+                 * the unsigned subtraction wraps to it in 32
+                 * bits, but a class of $80 or over does not:
+                 * signed it reads 632 bytes below the table,
+                 * unsigned 392 above it. */
+                int32_t cls;
 
                 if (mem[r + 0x1F] == 0x0B)
                     scr_put32(mem, r + 0x36, t->scr0b);
                 if (mem[r + 0x1F] == 0x0D)
                     scr_put32(mem, r + 0x36, t->scr0d);
-                cls = mem[r + 0x1B];
+                cls = (int32_t)(int8_t)mem[r + 0x1B]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
                 sis_sound(mem, t->script.dis, t->script.latch,
                           (uint8_t)scr_u32(mem,
-                                           t->rstab + (cls - 0x1E) * 4u));
+                                           t->rstab +
+                                           (uint32_t)(cls - 0x1E) * 4u));
                 sis_script(mem, r, &t->script);
             }
         }

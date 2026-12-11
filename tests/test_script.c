@@ -626,6 +626,27 @@ static void r_state3(void)
     mem[SLOT + 0x1B] = 7;
     sis_scriptereq(mem, SLOT, &t);
     check(mem[LATCH] == 0x12, "r1 entry");
+
+    /* $13A60 reads the class with move.b then ext.w and ext.l,
+     * so the sound index is (int8_t)class - $1E as a SIGNED
+     * long. A class of $80 is -128, which reads 632 bytes BELOW
+     * the table; read unsigned it would have read 392 above it.
+     * A class under $1E needs no row of its own because the
+     * unsigned subtraction wraps to the same negative offset. */
+    fresh();
+    base_req(&t);
+    put16(mem, RSTATE, 3);
+    mem[SLOT + 0x1B] = 0x80;
+    mem[r0 + 0x18] = 1;
+    mem[r0 + 0x1A] = 4;
+    mem[r0 + 0x1B] = 0x80;
+    mem[r0 + 0x1F] = 0;
+    put32(mem, RSTAB - 632u, 0x0000005Du);
+    put32(mem, RSTAB + 392u, 0x0000006Eu);
+    put32(mem, r0 + 0x36, 0x1D766u);
+    wscript(0x1D766u, body, 2);
+    sis_scriptereq(mem, SLOT, &t);
+    check(mem[LATCH] == 0x5D, "r1 signed index");
 }
 
 /* Requester in state 3 for class $14: sound $0F. */
