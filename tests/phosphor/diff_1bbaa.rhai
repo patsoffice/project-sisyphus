@@ -1,22 +1,17 @@
 // diff_1bbaa.rhai - ROM-vs-C differential for the $1BBAA
 // slot-loop guard leaf. Pokes the live threshold and
-// class tables with scratch slots, lays a trap return,
-// sets pc to the entry, and asserts the flag plus the
-// +0xCB marks. Throws on mismatch.
+// class tables with scratch slots, calls the entry, then
+// asserts the flag plus the +0xCB marks. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1bbaa.rhai \
 //     --machine marblemadness <roms>
 //
 // The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted. The stack sits below $40200 where CPU
-// pushes round-trip, and the trap cell holds $4AFC with
-// run_until stopping before executing it. $1BBAA takes
-// no arguments. A fault mid-call throws out of run_until,
-// and the exceptions assert below follows
-// sight_1800f.rhai. Every case re-pokes each byte the
-// guard reads: the flag, the threshold compare, the
-// count, and both slots.
+// needed or wanted. $1BBAA takes no arguments. Every case
+// re-pokes each byte the guard reads: the flag, the
+// threshold compare, the count, and both slots.
 //
 // State 4 reads the live $24A94 threshold 0x7D against
 // the zeroed compare and the live $24AA8 list (14,
@@ -31,8 +26,6 @@ const S0 = 0x400018;
 const S1 = 0x4000FA;
 
 // Call the $1BBAA entry with no arguments.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_1bbaa(m) {
     h::plant(m, 0x400190, 0x1BBAA, "1bbaa", 5, []);
 }

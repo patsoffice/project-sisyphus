@@ -3,9 +3,9 @@
 // two shorts and the $400474 word, then runs the entry
 // arms and the level-gated arms. Stages the level word,
 // the holder, the push cursor, the flag, the seed, and
-// every sweep record dead, lays a trap return plus the
-// two shorts, sets pc to the entry, runs until the trap,
-// then asserts the gate effects. Throws on mismatch.
+// every sweep record dead, calls the entry with the two
+// shorts, then asserts the gate effects. Throws on
+// mismatch.
 //
 // The live level lists shape every case, all read out of
 // the ROM above: marble L3 holds one (0x0C, 0x23) entry,
@@ -16,11 +16,8 @@
 // The seed case reuses the diff_18ffa F1 staging and
 // expectations verbatim; the clear case reuses the
 // diff_190ee N0 staging. $144E4 takes the two shorts on
-// the stack: the trap goes first, then the two longs,
-// like diff_17346. The stack sits at $401280; the trap
-// cell holds $4AFC and run_until stops before executing
-// it. A fault mid-call throws out of run_until, and the
-// exceptions assert below follows sight_1800f.rhai.
+// the stack: the trap goes first, then the two longs, like
+// diff_17346.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_144e4.rhai \

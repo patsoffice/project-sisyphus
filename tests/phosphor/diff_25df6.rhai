@@ -1,8 +1,8 @@
 // diff_25df6.rhai - ROM-vs-C differential for the $25DF6
-// slope push. Pokes fixtures into work RAM, lays a trap
-// return with the slot argument, sets pc to the entry,
-// runs until the trap, then asserts the pushed slot
-// velocities and the folded cells. Throws on mismatch.
+// slope push. Pokes fixtures into work RAM, calls the
+// entry with the slot argument, then asserts the pushed
+// slot velocities and the folded cells. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_25df6.rhai \
@@ -11,13 +11,9 @@
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate and each
 // case re-pokes every cell the leaf reads, including
-// cells that are zero in a fresh boot. The stack sits
-// below $40200 where CPU pushes round-trip; the trap
-// cell holds $4AFC and run_until stops before executing
-// it. $25DF6 takes the slot long at (SP+4); the entry
-// push shifts it to (SP+8), which the harness lays.
-// A fault mid-call throws out of run_until, and the
-// exceptions assert below follows sight_1800f.rhai.
+// cells that are zero in a fresh boot. $25DF6 takes the
+// slot long at (SP+4); the entry push shifts it to
+// (SP+8), which the harness lays.
 //
 // NOTE (coverage): the non-4 level subtracts the
 // unshifted words, level 4 adds the quadrupled words,
@@ -36,8 +32,6 @@ const GA6 = 0x4006A6;
 const CNT = 0x400394;
 
 // Call the $25DF6 entry with the slot long.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_25df6(m, slot) {
     h::plant(m, 0x400190, 0x25DF6, "25df6", 30, [slot]);
 }

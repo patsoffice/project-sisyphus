@@ -6,9 +6,7 @@
 // count long sits at stack+4 and the flavor long at
 // stack+8. Only the low byte of each is read. Each case
 // lays the trap, sets sr, a7, and pc, runs until the trap,
-// then asserts. Throws on mismatch. A fault mid-call throws
-// out of run_until, and the exceptions assert below follows
-// sight_1800f.rhai.
+// then asserts. Throws on mismatch.
 //
 // Arms: P0 scatters two records on an explicit flavor; P1
 // runs flavor -1, which rebuilds the palette first and then
@@ -73,8 +71,7 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: each case re-pokes every fixture byte
-// the routine reads. The stack sits at $401280; the trap
-// cell holds $4AFC and run_until stops before executing it.
+// the routine reads.
 
 import "mach" as h;
 

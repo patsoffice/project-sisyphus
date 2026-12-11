@@ -1,8 +1,7 @@
 // diff_175c8.rhai - ROM-vs-C differential for the $175C8
-// ghost-home leaf. Pokes fixtures into work RAM, lays a
-// link frame with a trap return, sets pc to the entry,
-// runs until the trap, then asserts registers and
-// memory. Throws on mismatch.
+// ghost-home leaf. Pokes fixtures into work RAM, calls
+// the entry, then asserts registers and memory. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_175c8.rhai \
@@ -11,15 +10,9 @@
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate and each
 // routine touches only its fixture, the stack, and live
-// globals. The stack sits below $40200 where CPU pushes
-// round-trip; the trap cell holds $4AFC and run_until
-// stops before executing it. $175C8 takes the slot long
-// at (A6+8). A fault mid-call throws out of run_until,
-// and the exceptions assert below follows
-// sight_1800f.rhai. Sound latch effects stay host-tested
-// in the C suite; these scripts assert the return and
-// RAM writes only, except the planted bytes the leaf
-// itself owns.
+// globals. $175C8 takes the slot long at (A6+8). Sound
+// latch effects stay host-tested, except the planted
+// bytes the leaf itself owns.
 //
 // NOTE (coverage): the level gate, the all-dead walk,
 // the -1 record hit with its sub-9 plant, and the live
@@ -37,8 +30,6 @@ const REC = 0x401482;
 const AP = 0x400A30;
 
 // Call the $175C8 entry with the slot long.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_175c8(m, slot) {
     h::plant(m, 0x400190, 0x175C8, "175c8", 30, [slot])
 }

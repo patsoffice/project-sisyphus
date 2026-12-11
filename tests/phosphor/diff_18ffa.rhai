@@ -2,26 +2,22 @@
 // level-4 record seeder. Stages the nine stride-$28
 // records at $401890 dead with id k in +$19, the seed
 // $4003A6, a -1-filled queue at $4003BC, and a zeroed
-// spawn table at $4001DC, lays a trap return, sets pc to
-// the entry, runs until the trap, then asserts the seed
-// step, kinds, positions, facing, velocity, animation,
-// publish, and spawn slots. Throws on mismatch.
+// spawn table at $4001DC, calls the entry, then asserts
+// the seed step, kinds, positions, facing, velocity,
+// animation, publish, and spawn slots. Throws on
+// mismatch.
 //
-// The positions, facings, velocities, animations, and
-// the final seed below are tests/models/dchain_model.py
-// W1 vectors for seed 0x1234 against the live $24496
-// grid: the routine is deterministic over the staged
-// fixture, so the ROM must reproduce them exactly. The
-// queue shift reads the live $1F0E2 box table, so only
-// the spawn slots (first-free takes, queue-independent)
-// are asserted exactly there; the host test pins the
-// exact queue order with a controlled box table. The
-// +$20 low word folds the live $40097E cell, read first
-// and computed below. $18FFA takes no arguments. The
-// stack sits at $401280; the trap cell holds $4AFC and
-// run_until stops before executing it. A fault mid-call
-// throws out of run_until, and the exceptions assert
-// below follows sight_1800f.rhai.
+// The positions, facings, velocities, animations, and the
+// final seed below are tests/models/dchain_model.py W1
+// vectors for seed 0x1234 against the live $24496 grid:
+// the routine is deterministic over the staged fixture,
+// so the ROM must reproduce them exactly. The queue shift
+// reads the live $1F0E2 box table, so only the spawn
+// slots (first-free takes, queue-independent) are
+// asserted exactly there; the host test pins the exact
+// queue order with a controlled box table. The +$20 low
+// word folds the live $40097E cell, read first and
+// computed below. $18FFA takes no arguments.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_18ffa.rhai \

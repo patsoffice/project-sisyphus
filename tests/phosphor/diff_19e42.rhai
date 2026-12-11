@@ -1,9 +1,8 @@
 // diff_19e42.rhai - ROM-vs-C differential for the $19E42
 // row rebuild gate plus kind-3 walk. Pokes a scratch
-// slot and a work-RAM row table, lays a trap return plus
-// the slot argument, sets pc to the entry, and asserts
-// the pack word and the display triplets. Throws on
-// mismatch.
+// slot and a work-RAM row table, calls the entry with
+// the slot argument, then asserts the pack word and the
+// display triplets. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_19e42.rhai \
@@ -11,19 +10,15 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate. The
-// stack sits at $401280, below $40200 where CPU pushes
-// round-trip and clear of the live slots: the nested
-// $1CABA register save in the $13068 suite reaches about
-// $80 below the call SP (see diff_17934.rhai), and both
-// scripts keep the high stack. The trap cell holds $4AFC
-// with run_until stopping before executing it. $19E42
-// takes the slot long at (SP+4). A fault mid-call throws
-// out of run_until, and the exceptions assert below
-// follows sight_1800f.rhai. The walk reads the fixed ROM
-// tables and the live level binding, so the script
-// redirects the binding at $400474 to a scratch row
-// table and points that table at a scratch bit record:
-// every case re-pokes each byte the routine reads.
+// stack sits at $401280, clear of the live slots: the
+// nested $1CABA register save in the $13068 suite
+// reaches about $80 below the call SP (see
+// diff_17934.rhai). $19E42 takes the slot long at
+// (SP+4). The walk reads the fixed ROM tables and the
+// live level binding, so the script redirects the
+// binding at $400474 to a scratch row table and points
+// that table at a scratch bit record: every case
+// re-pokes each byte the routine reads.
 //
 // Regime: the fresh machine leaves the level binding at
 // 0, so the script points it at the scratch table; the
@@ -44,8 +39,6 @@ const MROWDIR = 0x400500;
 const BITSREC = 0x400600;
 
 // Call the $19E42 entry with the slot long.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_19e42(m, slot) {
     h::plant(m, 0x401280, 0x19E42, "19e42", 50, [slot]);
 }

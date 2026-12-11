@@ -1,8 +1,7 @@
 // diff_1a668.rhai - ROM-vs-C differential for the $1A668
 // tile decoder. Stages the shared bit/pen streams in work
-// RAM, lays a trap return plus the dest, bits, and pen
-// longs, sets D6 to zero and pc to the entry, runs until
-// the trap, then asserts the 36 dest words against the
+// RAM, calls the entry with the dest, bits, and pen longs
+// and D6 zero, then asserts the 36 dest words against the
 // model-pinned expectations. Throws on mismatch.
 //
 // Usage:
@@ -10,16 +9,13 @@
 //     --machine marblemadness <roms>
 //
 // The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted: the single case re-pokes every byte
-// the routine reads. The decoder reads tables A and B
-// from the fixed ROM tables, so the script first asserts
-// their opening words match the model fixtures, pinning
-// the ROM revision. The stack sits at $401280; the trap
-// cell holds $4AFC and run_until stops before executing
-// it. D6 is the threaded accumulator the C caller owns;
-// dest words exercise it observably, and registers cannot
-// be read back. A fault mid-call throws out of run_until,
-// and the exceptions assert below follows sight_1800f.rhai.
+// needed or wanted: the single case re-pokes every byte the
+// routine reads. The decoder reads tables A and B from the
+// fixed ROM tables, so the script first asserts their
+// opening words match the model fixtures, pinning the ROM
+// revision. D6 is the threaded accumulator the C caller
+// owns; dest words exercise it observably, and registers
+// cannot be read back.
 
 import "mach" as h;
 

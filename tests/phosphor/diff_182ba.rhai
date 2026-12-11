@@ -1,21 +1,18 @@
 // diff_182ba.rhai - ROM-vs-C differential for the $182BA
 // velocity mover. Takes the slot address on the stack:
-// with no match in the free table it falls through to
-// the fall clamp when +0x36 holds 2, else it steers from
-// the $1EFF6 record and dampens. Stages the scratch slot
-// at $4001DC, the count word, and the chase slots, lays
-// a trap return plus the slot long, sets pc to the entry,
-// runs until the trap, then asserts the steered record.
-// Throws on mismatch.
+// with no match in the free table it falls through to the
+// fall clamp when +0x36 holds 2, else it steers from the
+// $1EFF6 record and dampens. Stages the scratch slot at
+// $4001DC, the count word, and the chase slots, calls the
+// entry with the slot long, then asserts the steered
+// record. Throws on mismatch.
 //
 // The $1EFF6 table and the $400018 chase slots stay live
 // ROM and RAM: the mover reads the table pointer at
 // slot+0x6E and the chase scans slot 0 onward, so the
 // vectors stage a synthetic free entry and live chase
 // records. The scratch slot sits at $4001DC, clear of
-// every pool the arms scan. A fault mid-call throws out
-// of run_until, and the exceptions assert below follows
-// sight_1800f.rhai.
+// every pool the arms scan.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_182ba.rhai \
@@ -23,9 +20,7 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: each case re-pokes every fixture byte
-// the routine reads. The stack sits at $401280; the trap
-// cell holds $4AFC and run_until stops before executing
-// it.
+// the routine reads.
 
 import "mach" as h;
 

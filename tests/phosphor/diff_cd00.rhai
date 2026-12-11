@@ -1,8 +1,7 @@
 // diff_cd00.rhai - ROM-vs-C differential for the $1CD00
 // plane projection entry. Pokes a fixture into work RAM,
-// lays a link frame with a trap return, sets pc to the
-// entry, runs until the trap, then asserts registers and
-// memory. Throws on mismatch.
+// calls the entry, then asserts registers and memory.
+// Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_cd00.rhai \
@@ -11,26 +10,19 @@
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate and each
 // routine touches only its fixture, the stack, and live
-// globals. The stack sits below $40200 where CPU pushes
-// round-trip; the trap cell holds $4AFC and run_until
-// stops before executing it. $1CD00 takes the slot long
-// at (A6+8), the record-list long at (A6+12), and the
-// flag byte at (A6+19). A fault mid-call throws out of
-// run_until, and the exceptions assert below follows
-// sight_1800f.rhai. Sound delivery through the low-RAM
-// $23C handler is out of scope here: these scripts assert
-// registers and RAM only, and the C sound latch stays
-// host-tested.
+// globals. $1CD00 takes the slot long at (A6+8), the
+// record-list long at (A6+12), and the flag byte at
+// (A6+19). Sound delivery through the low-RAM $23C
+// handler is out of scope here.
 //
-// NOTE (coverage): the flag -1 exit, bounds miss,
-// negate, project, gate-negate, kill clear, empty
-// queue, queue splice (f5b), and grant award (f5c)
-// cases are covered here. The splice goes through the
-// $18F46 scan against the $1F0E2 ROM table ($400222
-// for queue byte 5, read live); the award runs the
-// $15BD0 grant loop over the live $400018 record with
-// the t2/t3 ROM tables read live at $23CD4/$23CF6.
-// Sound latch effects stay host-tested.
+// NOTE (coverage): the flag -1 exit, bounds miss, negate,
+// project, gate-negate, kill clear, empty queue, queue
+// splice (f5b), and grant award (f5c) cases are covered
+// here. The splice goes through the $18F46 scan against
+// the $1F0E2 ROM table ($400222 for queue byte 5, read
+// live); the award runs the $15BD0 grant loop over the
+// live $400018 record with the t2/t3 ROM tables read live
+// at $23CD4/$23CF6.
 
 import "mach" as h;
 
@@ -40,8 +32,6 @@ const SLOT = 0x400800;
 const RECL = 0x400900;
 
 // Call the $1CD00 entry with (slot, reclist, flag).
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_cd00(m, slot, rec, flag) {
     m.poke(0, 0x400190 + 15, flag);
     h::plant(m, 0x400190, 0x1CD00, "cd00", 7, [slot, rec])

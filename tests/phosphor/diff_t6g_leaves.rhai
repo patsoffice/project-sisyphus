@@ -1,8 +1,7 @@
-// diff_t6g_leaves.rhai - ROM-vs-C differentials for the
-// t6g worker leaves: the $2648C slot publish, the $1216A
-// absolute value, and the $13A98 bounded RNG. Each call
-// pokes a fixture into work RAM, lays a trap return plus
-// arguments, sets pc to the entry, runs until the trap,
+// diff_t6g_leaves.rhai - ROM-vs-C differentials for the t6g
+// worker leaves: the $2648C slot publish, the $1216A absolute
+// value, and the $13A98 bounded RNG. Each call pokes a
+// fixture into work RAM, calls the entry with its arguments,
 // then asserts registers and memory. Throws on mismatch.
 //
 // Usage:
@@ -11,15 +10,9 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate and each
-// routine touches only its fixture, the stack, and (for
-// the RNG) the $4003A6 state cell. The stack sits below
-// $40200 where CPU pushes round-trip; the trap cell holds
-// $4AFC and run_until stops before executing it. A fault
-// mid-call throws out of run_until, and the exceptions
-// assert below follows sight_1800f.rhai. Sound delivery
-// through the low-RAM $23C handler is out of scope here:
-// these scripts assert registers and RAM only, and the
-// C sound latch stays host-tested.
+// routine touches only its fixture, the stack, and (for the
+// RNG) the $4003A6 state cell. Sound delivery through the
+// low-RAM $23C handler is out of scope here.
 
 import "mach" as h;
 

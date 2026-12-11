@@ -1,8 +1,8 @@
 // diff_prox.rhai - ROM-vs-C differential for the $17CB8
 // proximity scan. Calls the ROM routine directly: poke a
-// fixture into work RAM, lay a stack frame plus a trap
-// return, set pc to the entry, run_until the trap, then
-// assert D0 and the $40046A plant. Throws on mismatch.
+// fixture into work RAM, call the entry with its stack
+// frame, then assert D0 and the $40046A plant. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_prox.rhai \
@@ -15,11 +15,8 @@
 // five digit $040xxx is program ROM, which the debugger
 // patches silently while the CPU drops writes to it, so the
 // stack and trap must sit where pushes and pops round-trip.
-// Calling convention from the disassembly (stack longs:
-// slot.l, x.l, y.l, radius.l; low words used): the trap
-// cell holds $4AFC and run_until stops before executing
-// it. A fault mid-call throws out of run_until, and the
-// exceptions assert below follows sight_1800f.rhai.
+// Calling convention from the disassembly: stack longs
+// slot.l, x.l, y.l, radius.l, low words used.
 
 import "mach" as h;
 
@@ -41,8 +38,6 @@ fn live_rec(m, base, x, y) {
 }
 
 // Call the ROM entry with (slot, x, y, radius); return D0.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts, so STK/TRAP/ENTRY/IDX are inlined.
 fn call_prox(m, slot, x, y, r) {
     h::plant(m, 0x400190, 0x17CB8, "prox", 5, [slot, x, y, r])
 }

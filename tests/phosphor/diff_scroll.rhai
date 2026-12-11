@@ -1,8 +1,7 @@
 // diff_scroll.rhai - ROM-vs-C differential for the
 // $1B9CC scroll pack. Pokes a scratch slot plus the live
-// globals, calls the ROM entry with a trap return, and
-// asserts the packed long at +0x1E and the history
-// shift. Throws on mismatch.
+// globals, calls the entry, then asserts the packed long
+// at +0x1E and the history shift. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_scroll.rhai \
@@ -18,13 +17,11 @@
 // to take the +2 velocity bump.
 //
 // The stack image the nested calls consume is pre-poked
-// exactly: trap cell, slot argument, both nested return
-// addresses, and the published globals the inline publish
-// recomputes to zero. The pack and shift are asserted
-// through write-watch hits, which record every word
-// transfer with its address, value, and writing pc in
-// cycle order. A fault mid-call throws out of run_until,
-// and the exceptions assert below follows sight_1800f.rhai.
+// exactly: both nested return addresses, and the published
+// globals the inline publish recomputes to zero. The pack
+// and shift are asserted through write-watch hits, which
+// record every word transfer with its address, value, and
+// writing pc in cycle order.
 
 import "mach" as h;
 
@@ -34,9 +31,7 @@ const STK = 0x400190;
 
 // Shared frame: trap cell, H97E base, the stack image the
 // nested calls consume, and the published globals. The
-// (slot, flag) stack pair goes in with the call. Literals
-// repeat the top consts: fn bodies cannot see script-level
-// consts.
+// (slot, flag) stack pair goes in with the call.
 fn setup(m, x0c, x14, x58, base) {
     h::arm_trap(m);
     h::poke32(m, 0x400178, 0x400800);

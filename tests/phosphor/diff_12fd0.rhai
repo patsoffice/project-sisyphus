@@ -1,9 +1,8 @@
 // diff_12fd0.rhai - ROM-vs-C differential for the $12FD0
 // setup helper. Stages the state and flag cells, the
 // player slots, the record table, and the 25 drive slots,
-// lays a trap return, sets pc to the entry, runs until
-// the trap, then asserts the plant, the copy, and the
-// drive countdown. Throws on mismatch.
+// calls the entry, then asserts the plant, the copy, and
+// the drive countdown. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_12fd0.rhai \
@@ -20,17 +19,13 @@
 // script pins the helper without staging the driver
 // tables. D0 is not asserted: it carries the planter
 // residue on the hit path and -1 on a miss, both dead at
-// every caller, and the C port is void. The stack sits at
-// $401280; the trap cell holds $4AFC and run_until stops
-// before executing it. $12FD0 takes no arguments. A fault
-// mid-call throws out of run_until, and the exceptions
-// assert below follows sight_1800f.rhai.
+// every caller, and the C port is void. $12FD0 takes no
+// arguments.
 
 import "mach" as h;
 
 // Stage the 25 drive slots: all dead except the keep-th,
-// which takes the mode-0 countdown shape. Literals repeat
-// the top consts: fn bodies cannot see script-level consts.
+// which takes the mode-0 countdown shape.
 fn stage_drives(m, keep) {
     for k in 0..25 {
         let s = 0x400A9C + k * 0x56;

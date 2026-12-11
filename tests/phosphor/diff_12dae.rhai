@@ -1,7 +1,6 @@
 // diff_12dae.rhai - ROM-vs-C differential for the $12DAE
-// pointer matcher. Pokes the 25 live drive records plus
-// a scratch caller record, lays a trap return, sets pc
-// to the entry, runs until the trap, then asserts D0
+// pointer matcher. Pokes the 25 live drive records plus a
+// scratch caller record, calls the entry, then asserts D0
 // holds the 1/0 hit result. Throws on mismatch.
 //
 // Usage:
@@ -14,15 +13,12 @@
 // plus the caller long, so every case is deterministic
 // whatever the reset state holds. $12DAE takes the caller
 // record address as one stack long and walks the
-// hardcoded $400A9C table. A fault mid-call throws out
-// of run_until, and the exceptions assert below follows
-// sight_1800f.rhai.
+// hardcoded $400A9C table.
 
 import "mach" as h;
 
 // Poke all 25 records dead, then arm record k with the
-// given held pointer and class byte. Literals repeat the
-// table base: fn bodies cannot see script-level consts.
+// given held pointer and class byte.
 fn stage(m, k, held, cls) {
     for i in 0..25 {
         let rec = 0x400A9C + i * 0x56;

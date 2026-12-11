@@ -1,26 +1,20 @@
 // diff_132e0.rhai - ROM-vs-C differential for the $132E0
-// request cursor leaf. Pokes a scratch slot, lays a trap
-// return plus the slot argument, sets pc to the entry,
-// and asserts the cursor, the count word, and the D0
-// return. Throws on mismatch.
+// request cursor leaf. Pokes a scratch slot, calls the
+// entry with the slot argument, then asserts the cursor,
+// the count word, and the D0 return. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_132e0.rhai \
 //     --machine marblemadness <roms>
 //
 // The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted. The stack sits at $401280, below
-// $40200 where CPU pushes round-trip and clear of the
-// live slots: the nested $1CABA register save in the
+// needed or wanted. The stack sits at $401280, clear of
+// the live slots: the nested $1CABA register save in the
 // $13068 suite reaches about $80 below the call SP (see
-// diff_17934.rhai), and both scripts keep the high
-// stack. The trap cell holds $4AFC with run_until
-// stopping before executing it. $132E0 takes the slot
-// long at (SP+4) and returns 0 or 1 in D0. A fault
-// mid-call throws out of run_until, and the exceptions
-// assert below follows sight_1800f.rhai. The leaf reads
-// only the slot, so every case re-pokes the cursor, the
-// flag, mode, and count cells.
+// diff_17934.rhai). $132E0 takes the slot long at (SP+4)
+// and returns 0 or 1 in D0. The leaf reads only the
+// slot, so every case re-pokes the cursor, the flag,
+// mode, and count cells.
 
 import "mach" as h;
 
@@ -32,8 +26,7 @@ const C46 = 0x400A10;
 const C4A = 0x400A20;
 
 // Call the $132E0 entry with the slot long, returning
-// D0. Literals repeat the top consts: fn bodies cannot
-// see script-level consts.
+// D0.
 fn call_132e0(m, slot) {
     h::plant(m, 0x401280, 0x132E0, "132e0", 5, [slot])
 }

@@ -1,8 +1,7 @@
 // diff_19a40.rhai - ROM-vs-C differential for the $19A40
 // spawner-sight planter. Pokes ten spawn records plus
-// the row-table redirect, lays a trap return, sets pc to
-// the entry, and asserts the planted record. Throws on
-// mismatch.
+// the row-table redirect, calls the entry, then asserts
+// the planted record. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_19a40.rhai \
@@ -10,13 +9,8 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate. The
-// stack sits at $401280, below $40200 where CPU pushes
-// round-trip and clear of the live slots (see
-// diff_17934.rhai), and the script keeps the high stack.
-// The trap cell holds $4AFC with run_until stopping
-// before executing it. $19A40 takes no arguments. A
-// fault mid-call throws out of run_until, and the
-// exceptions assert below follows sight_1800f.rhai. The
+// stack sits at $401280, clear of the live slots (see
+// diff_17934.rhai). $19A40 takes no arguments. The
 // planter reads the fixed ROM pair table at $244F6 and
 // the box table at $1F0BA, plants into the fixed record
 // table at $4019F8, and runs the $19E42 sight plus the
@@ -44,8 +38,7 @@ const REC = 0x4019F8;
 const MROWDIR = 0x400500;
 const BITSREC = 0x400600;
 
-// Call the $19A40 entry. Literals repeat the top consts:
-// fn bodies cannot see script-level consts.
+// Call the $19A40 entry.
 fn call_19a40(m) {
     h::plant(m, 0x401280, 0x19A40, "19a40", 200, []);
 }

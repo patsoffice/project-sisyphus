@@ -1,9 +1,8 @@
 // diff_12f44.rhai - ROM-vs-C differential for the $12F44
 // record control. Stages a scratch record plus the
-// request and counter cells, lays a trap return with the
-// record, sub-op, and pointer longs, sets pc to the
-// entry, runs until the trap, then asserts the plant or
-// the unplant. Throws on mismatch.
+// request and counter cells, calls the entry with the
+// record, sub-op, and pointer longs, then asserts the
+// plant or the unplant. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_12f44.rhai \
@@ -14,14 +13,10 @@
 // long the routine reads. The sub-1 unqueue leg runs
 // through the hardcoded $4003BC queue and the live
 // $1F0E2 entry table, so the hit case peeks the table
-// head and stages the record to match it, while the
-// miss and exempt cases consult table entry 1 with a
+// head and stages the record to match it, while the miss
+// and exempt cases consult table entry 1 with a
 // guaranteed-mismatching id. $12F44 takes the record,
-// the sub-op, and the pointer. The stack sits at
-// $401280; the trap cell holds $4AFC and run_until stops
-// before executing it. A fault mid-call throws out of
-// run_until, and the exceptions assert below follows
-// sight_1800f.rhai.
+// the sub-op, and the pointer.
 
 import "mach" as h;
 

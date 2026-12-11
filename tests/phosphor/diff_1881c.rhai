@@ -1,8 +1,7 @@
 // diff_1881c.rhai - ROM-vs-C differential for the $1881C
-// marble gate leaf. Pokes fixtures into work RAM, lays a
-// link frame with a trap return, sets pc to the entry,
-// runs until the trap, then asserts registers and
-// memory. Throws on mismatch.
+// marble gate leaf. Pokes fixtures into work RAM, calls
+// the entry, then asserts registers and memory. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1881c.rhai \
@@ -11,15 +10,10 @@
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate and each
 // routine touches only its fixture, the stack, and live
-// globals. The stack sits below $40200 where CPU pushes
-// round-trip; the trap cell holds $4AFC and run_until
-// stops before executing it. $1881C takes the slot long
-// off the stack (no link frame). A fault mid-call throws
-// out of run_until, and the exceptions assert below
-// follows sight_1800f.rhai. Sound latch effects stay
-// host-tested in the C suite; these scripts assert the
-// return and RAM writes only, except the response values
-// that do not depend on the RNG draws.
+// globals. $1881C takes the slot long off the stack (no
+// link frame). Sound latch effects stay host-tested,
+// except the response values that do not depend on the
+// RNG draws.
 //
 // NOTE (coverage): the level gate, the column miss, the
 // far-height fold, and the full plant with its publish
@@ -35,8 +29,6 @@ const SLOT = 0x400800;
 const REC = 0x401650;
 
 // Call the $1881C entry with the slot long.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_1881c(m, slot) {
     h::plant(m, 0x400190, 0x1881C, "1881c", 30, [slot])
 }

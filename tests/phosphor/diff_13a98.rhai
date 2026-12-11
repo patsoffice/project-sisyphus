@@ -1,8 +1,7 @@
 // diff_13a98.rhai - ROM-vs-C differential for the $13A98
-// bounded RNG. Stages a seed at $4003A6, lays a trap
-// return plus the bound long, sets pc to the entry, runs
-// until the trap, then asserts the stepped state word.
-// Throws on mismatch.
+// bounded RNG. Stages a seed at $4003A6, calls the entry
+// with the bound long, then asserts the stepped state
+// word. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_13a98.rhai \
@@ -15,11 +14,7 @@
 // and the dest words of every other differential cover no
 // such register. The stepping agrees with the port on all
 // four cases; the two documented rand.h corners (zero
-// bound return, signed reduction) stay out of reach. The
-// stack sits at $401280; the trap cell holds $4AFC and
-// run_until stops before executing it. A fault mid-call
-// throws out of run_until, and the exceptions assert
-// below follows sight_1800f.rhai.
+// bound return, signed reduction) stay out of reach.
 
 import "mach" as h;
 

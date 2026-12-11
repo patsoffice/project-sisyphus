@@ -1,24 +1,18 @@
 // diff_1bb08.rhai - ROM-vs-C differential for the $1BB08
-// X/Y publish leaf. Pokes a scratch slot, lays a trap
-// return plus the slot argument, sets pc to the entry,
-// and asserts the shared words plus the quantize cells.
-// Throws on mismatch.
+// X/Y publish leaf. Pokes a scratch slot, calls the entry
+// with the slot argument, then asserts the shared words
+// plus the quantize cells. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1bb08.rhai \
 //     --machine marblemadness <roms>
 //
 // The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted. The stack sits below $40200 where CPU
-// pushes round-trip, and the trap cell holds $4AFC with
-// run_until stopping before executing it. $1BB08 takes
-// the slot long at (SP+4) past its one-register movea
-// frame, so with a7 at the entry SP the slot long lives
-// at +4. A fault mid-call throws out of run_until, and
-// the exceptions assert below follows sight_1800f.rhai.
-// The leaf reads only the slot X/Y words; the quantize
-// cells are asserted because the call always rewrites
-// them.
+// needed or wanted. $1BB08 takes the slot long at (SP+4)
+// past its one-register movea frame, so with a7 at the
+// entry SP the slot long lives at +4. The leaf reads only
+// the slot X/Y words; the quantize cells are asserted
+// because the call always rewrites them.
 
 import "mach" as h;
 
@@ -27,8 +21,6 @@ const STK = 0x400190;
 const SLOT = 0x400800;
 
 // Call the $1BB08 entry with the slot long.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_1bb08(m, slot) {
     h::plant(m, 0x400190, 0x1BB08, "1bb08", 5, [slot]);
 }

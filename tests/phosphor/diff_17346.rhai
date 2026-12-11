@@ -3,29 +3,24 @@
 // ghost records at $401482 (dead, plus sweep victims),
 // the level word $400394, the RNG seed $4003A6, the
 // ground cells, a zero-cap height table, an empty queue
-// at $4003BC, and a zeroed spawn table at $4001DC, lays
-// a trap return plus the two class bytes, sets pc to the
-// entry, runs until the trap, then asserts the plant,
-// the sweep, the shared cells, and the spawn slots.
-// Throws on mismatch.
+// at $4003BC, and a zeroed spawn table at $4001DC, calls
+// the entry with the two class bytes, then asserts the
+// plant, the sweep, the shared cells, and the spawn
+// slots. Throws on mismatch.
 //
 // The expectations below are tests/models/setup_model.py
 // GH0/GH1 vectors: the fixed arms plant the live L5
 // chains ($240E6/$2410A) and the random arm the live
-// $23D66 table ($23FFE chain), all ROM reads. The
-// $1CC62 fold is 0: the zero height-table cap makes the
-// rebuild zero the extent block, clobbering the staged
-// ground cells the fold reads. The queue shift reads the
-// live $1F0E2 box table, so only the spawn slots (first
-// free takes, queue-independent) are asserted exactly;
-// the host test pins the exact queue order with a
-// controlled box table. The sweep unqueue finds no
-// (0x0E, victim-id) entry, so it never fires. $17346
-// takes the two class bytes on the stack. The stack sits
-// at $401280; the trap cell holds $4AFC and run_until
-// stops before executing it. A fault mid-call throws out
-// of run_until, and the exceptions assert below follows
-// sight_1800f.rhai.
+// $23D66 table ($23FFE chain), all ROM reads. The $1CC62
+// fold is 0: the zero height-table cap makes the rebuild
+// zero the extent block, clobbering the staged ground
+// cells the fold reads. The queue shift reads the live
+// $1F0E2 box table, so only the spawn slots (first free
+// takes, queue-independent) are asserted exactly; the
+// host test pins the exact queue order with a controlled
+// box table. The sweep unqueue finds no (0x0E, victim-id)
+// entry, so it never fires. $17346 takes the two class
+// bytes on the stack.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_17346.rhai \

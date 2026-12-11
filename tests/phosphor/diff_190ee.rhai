@@ -1,9 +1,8 @@
 // diff_190ee.rhai - ROM-vs-C differential for the $190EE
 // record clearer. Stages the nine stride-$28 records at
-// $401890 and the queue at $4003BC, lays a trap return,
-// sets pc to the entry, runs until the trap, then asserts
-// the cleared statuses and the unqueued entry. Throws on
-// mismatch.
+// $401890 and the queue at $4003BC, calls the entry, then
+// asserts the cleared statuses and the unqueued entry.
+// Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_190ee.rhai \
@@ -13,11 +12,7 @@
 // needed or wanted: each case re-pokes every record byte
 // and queue byte the routine reads. The entry table stays
 // live ROM: the hit case peeks the table head and stages
-// record 0 to match it. $190EE takes no arguments. The
-// stack sits at $401280; the trap cell holds $4AFC and
-// run_until stops before executing it. A fault mid-call
-// throws out of run_until, and the exceptions assert
-// below follows sight_1800f.rhai.
+// record 0 to match it. $190EE takes no arguments.
 
 import "mach" as h;
 

@@ -1,9 +1,8 @@
 // diff_199d6.rhai - ROM-vs-C differential for the $199D6
 // publish pack. Stages a scratch record and the h97e
-// word, lays a trap return plus the record pointer, sets
-// pc to the entry, runs until the trap, then asserts the
-// published words and the packed scroll long. Throws on
-// mismatch.
+// word, calls the entry with the record pointer, then
+// asserts the published words and the packed scroll
+// long. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_199d6.rhai \
@@ -13,11 +12,7 @@
 // needed or wanted: each case re-pokes every byte and
 // word the routine reads. $199D6 takes the record
 // pointer; the publish cells and h97e are fixed work-RAM
-// addresses the routine addresses directly. The stack
-// sits at $401280; the trap cell holds $4AFC and
-// run_until stops before executing it. A fault mid-call
-// throws out of run_until, and the exceptions assert
-// below follows sight_1800f.rhai.
+// addresses the routine addresses directly.
 
 import "mach" as h;
 

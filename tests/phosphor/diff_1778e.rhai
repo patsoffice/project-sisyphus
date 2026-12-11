@@ -1,8 +1,7 @@
 // diff_1778e.rhai - ROM-vs-C differential for the $1778E
 // scroll packer. Stages a scratch slot plus the height
-// cell, lays a trap return, sets pc to the entry, runs
-// until the trap, then asserts the packed slot long and
-// the shared publish words. Throws on mismatch.
+// cell, calls the entry, then asserts the packed slot
+// long and the shared publish words. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1778e.rhai \
@@ -12,11 +11,9 @@
 // needed or wanted: each case re-pokes every work-RAM
 // byte and long the routine reads. The slot lives at
 // $400500 scratch; the height cell is the fixed $40097E
-// the ROM reads. $1778E takes the
-// slot address as one stack long and returns nothing;
-// all effects land in memory. A fault mid-call throws out
-// of run_until, and the exceptions assert below follows
-// sight_1800f.rhai.
+// the ROM reads. $1778E takes the slot address as one
+// stack long and returns nothing; all effects land in
+// memory.
 
 import "mach" as h;
 

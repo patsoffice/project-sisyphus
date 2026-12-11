@@ -1,8 +1,7 @@
 // diff_1d1ec.rhai - ROM-vs-C differential for the $1D1EC
 // ghost mover. Stages a scratch slot, its target record,
-// and the advance tables, lays a trap return, sets pc to
-// the entry, runs until the trap, then asserts the
-// advanced record link, the velocity longs, and the
+// and the advance tables, calls the entry, then asserts
+// the advanced record link, the velocity longs, and the
 // stamped frame. Throws on mismatch.
 //
 // Usage:
@@ -16,9 +15,7 @@
 // advance tables at $400560/$400580 under the staged
 // $400396 count of zero (the $1D242 tail then scans
 // nothing, so no boot state can leak in). $1D1EC takes
-// the slot address as one stack long. A fault mid-call
-// throws out of run_until, and the exceptions assert
-// below follows sight_1800f.rhai.
+// the slot address as one stack long.
 
 import "mach" as h;
 

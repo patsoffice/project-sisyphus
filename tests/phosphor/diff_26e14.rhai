@@ -1,10 +1,9 @@
 // diff_26e14.rhai - ROM-vs-C differential for the $26E14
 // display cursor seeder. Stages the $4003AE page bit, the
 // read page streams, and garbage over the write page,
-// lays a trap return plus the long argument, sets pc to
-// the entry, runs until the trap, then asserts the page
-// register, the advanced cursors, and the replayed words.
-// Throws on mismatch.
+// calls the entry with the long argument, then asserts
+// the page register, the advanced cursors, and the
+// replayed words. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_26e14.rhai \
@@ -14,14 +13,10 @@
 // needed or wanted: each case re-pokes every cell the
 // leaf reads (the $4003AE word and the read page) plus
 // garbage over every cell it writes (the $4003B0 word,
-// the four cursors, and the write page). The stack sits
-// at $401280 where CPU pushes round-trip; the trap cell
-// holds $4AFC and run_until stops before executing it.
-// $26E14 takes one long argument at 4(SP): the caller
-// pushes the full $400000 word, and only the low 16 bits
-// survive the shift. A fault mid-call throws out of
-// run_until, and the exceptions assert below follows
-// sight_1800f.rhai.
+// the four cursors, and the write page). $26E14 takes one
+// long argument at 4(SP): the caller pushes the full
+// $400000 word, and only the low 16 bits survive the
+// shift.
 //
 // NOTE (coverage): E0 reads low and writes high with an
 // identity pack, stopping at the k=3 match; E1 reads high
@@ -34,7 +29,6 @@
 import "mach" as h;
 
 // Stage garbage in the $4003B0 word and the four cursors.
-// Literals repeat the top consts: fn bodies cannot see them.
 fn dirty(m) {
     h::poke16(m, 0x4003B0, 0x5A5A);
     h::poke32(m, 0x400402, 0xA5A5A5A5);

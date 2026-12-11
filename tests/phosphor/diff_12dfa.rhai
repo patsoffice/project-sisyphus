@@ -1,9 +1,8 @@
 // diff_12dfa.rhai - ROM-vs-C differential for the $12DFA
 // transition planter. Stages the level cell, the drive
-// slots, and the request cells, lays a trap return, sets
-// pc to the entry, runs until the trap, then asserts the
-// planted records and the swept drive slots. Throws on
-// mismatch.
+// slots, and the request cells, calls the entry, then
+// asserts the planted records and the swept drive slots.
+// Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_12dfa.rhai \
@@ -18,11 +17,7 @@
 // R3 use non-straddling classes that plant nothing. No
 // level 0-1 entry carries a null pointer, so the rand
 // sub-table path stays out; the model and host tests pin
-// it. The stack sits at $401280; the trap cell holds
-// $4AFC and run_until stops before executing it. $12DFA
-// takes no arguments. A fault mid-call throws out of
-// run_until, and the exceptions assert below follows
-// sight_1800f.rhai.
+// it. $12DFA takes no arguments.
 
 import "mach" as h;
 

@@ -1,9 +1,9 @@
 // diff_160f6.rhai - ROM-vs-C differential for the $160F6
 // support scan. Pokes a scratch slot plus the display
-// globals the scan reads, lays a trap return plus the
-// slot and ground arguments, sets pc to the entry, and
-// asserts the support mask, the settle state, and the
-// ride height. Throws on mismatch.
+// globals the scan reads, calls the entry with the slot
+// and ground arguments, then asserts the support mask,
+// the settle state, and the ride height. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_160f6.rhai \
@@ -11,21 +11,17 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate. The
-// stack sits at $401280, below $40200 where CPU pushes
-// round-trip and clear of the live slots (see
-// diff_17934.rhai), and the trap cell holds $4AFC with
-// run_until stopping before executing it. $160F6 takes
-// the slot long at (SP+4) and the ground long at (SP+8):
-// the 8-bit support mask comes from the display flags,
-// tile indices, fractions, and heights, the +0x36 state
-// settles (0 on a short fall, 2 past $60000 of air, 1
-// with the tile anchor while supported), and the ride
-// folds the winning height into the slot z. Both sound
-// arms stay shut: every case runs class $12, which the
-// ROM exempts from the $158AC call. A fault mid-call
-// throws out of run_until, and the exceptions assert
-// below follows sight_1800f.rhai. Every case re-pokes
-// each byte the routine reads, including zeros.
+// stack sits at $401280, clear of the live slots (see
+// diff_17934.rhai). $160F6 takes the slot long at (SP+4)
+// and the ground long at (SP+8): the 8-bit support mask
+// comes from the display flags, tile indices, fractions,
+// and heights, the +0x36 state settles (0 on a short
+// fall, 2 past $60000 of air, 1 with the tile anchor
+// while supported), and the ride folds the winning
+// height into the slot z. Both sound arms stay shut:
+// every case runs class $12, which the ROM exempts from
+// the $158AC call. Every case re-pokes each byte the
+// routine reads, including zeros.
 //
 // Regime: the fresh machine leaves the display globals
 // zeroed, so each case stages the flag bytes, the tile
@@ -46,8 +42,6 @@ const STK = 0x401280;
 const SLOT = 0x400800;
 
 // Call the $160F6 entry with the slot and ground longs.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_160f6(m, slot, ground) {
     h::plant(m, 0x401280, 0x160F6, "160f6", 30, [slot, ground]);
 }

@@ -1,8 +1,8 @@
 // diff_28f28.rhai - ROM-vs-C differential for the $28F28
 // space-scan terminator. Stages a scratch string in work
-// RAM, lays a trap return plus the string pointer and the
-// limit long, sets pc to the entry, runs until the trap,
-// then asserts the termination. Throws on mismatch.
+// RAM, calls the entry with the string pointer and the
+// limit long, then asserts the termination. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_28f28.rhai \
@@ -13,11 +13,8 @@
 // plus the sentinel it reads. The callers push the limit
 // and the pointer as longs, so the fixture pokes both
 // longs above the return cell. The scratch string sits at
-// $400800; the stack sits at $401280; the trap cell holds
-// $4AFC and run_until stops before executing it. $28F28
-// takes the pointer and the limit. A fault mid-call
-// throws out of run_until, and the exceptions assert
-// below follows sight_1800f.rhai.
+// $400800 and the stack at $401280. $28F28 takes the
+// pointer and the limit.
 
 import "mach" as h;
 

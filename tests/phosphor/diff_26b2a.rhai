@@ -1,9 +1,8 @@
 // diff_26b2a.rhai - ROM-vs-C differential for the $26B2A
-// level-table copy. Lays a trap return plus the level
-// long, sets pc to the entry, runs until the trap, then
-// asserts the $C3-word copy from the level slice through
-// the $20534 pointer table and the $26B10 tail copy.
-// Throws on mismatch.
+// level-table copy. Calls the entry with the level long,
+// then asserts the $C3-word copy from the level slice
+// through the $20534 pointer table and the $26B10 tail
+// copy. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_26b2a.rhai \
@@ -14,11 +13,8 @@
 // and the live pointer table with no staging. The caller
 // pushes the level as a long and the callee reads its
 // low word at entry-SP + 6, so the fixture pokes the
-// whole long at the stack top + 4. The stack sits at
-// $401280; the trap cell holds $4AFC and run_until stops
-// before executing it. $26B2A takes the level word only.
-// A fault mid-call throws out of run_until, and the
-// exceptions assert below follows sight_1800f.rhai.
+// whole long at the stack top + 4. $26B2A takes the
+// level word only.
 
 import "mach" as h;
 

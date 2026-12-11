@@ -1,30 +1,25 @@
-// diff_15bd0.rhai - ROM-vs-C differential for the $15BD0
-// slot kill (clear-only, grant-only, both). Pokes fixtures into
-// work RAM, points the call at a link frame with a trap return,
-// sets pc to the entry, runs until the trap, then asserts the
-// mode clear, the queue splice, the award plants, and the flag
-// bit. Throws on mismatch.
+// diff_15bd0.rhai - ROM-vs-C differential for the $15BD0 slot
+// kill (clear-only, grant-only, both). Pokes fixtures into
+// work RAM, calls the entry, then asserts the mode clear, the
+// queue splice, the award plants, and the flag bit. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_15bd0.rhai \
 //     --machine marblemadness <roms>
 //
 // The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted: reset RAM is the clean slate. The stack
-// and trap sit in work RAM at $4001xx where CPU pushes
-// round-trip; the trap cell holds $4AFC and run_until stops
-// before executing it. $15BD0 takes (slot long, grant byte,
-// clear byte) on a moveml-only frame, so with a7 at the entry
-// SP the slot long lives at +4, the grant byte at +11, and
-// the clear byte at +15. A fault mid-call throws out of
-// run_until. Sound delivery stays host-tested: the clear
-// path ($18F46) and the grant path ($285B0 via $28608) make
-// no sound calls, verified against the disassembly, so these
-// scripts assert registers and RAM only. The queue table at
-// $1F0E2 is ROM: entries 0-30 point at zeroed work-RAM
-// records, so the clear fixture pokes a (bank 2, id) record
-// in place. The t2/t3 award tables are ROM: their idx-3
-// entries are read live.
+// needed or wanted: reset RAM is the clean slate. $15BD0
+// takes (slot long, grant byte, clear byte) on a moveml-only
+// frame, so with a7 at the entry SP the slot long lives at
+// +4, the grant byte at +11, and the clear byte at +15. Sound
+// delivery stays host-tested: the clear path ($18F46) and the
+// grant path ($285B0 via $28608) make no sound calls,
+// verified against the disassembly, so these scripts assert
+// registers and RAM only. The queue table at $1F0E2 is ROM:
+// entries 0-30 point at zeroed work-RAM records, so the clear
+// fixture pokes a (bank 2, id) record in place. The t2/t3
+// award tables are ROM: their idx-3 entries are read live.
 
 import "mach" as h;
 
@@ -36,8 +31,6 @@ const FLAG = 0x40039C;
 const QUEUE = 0x4003BC;
 
 // Call the $15BD0 entry with (slot, grant, clear).
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_15bd0(m, slot, grant, clear) {
     m.poke(0, 0x400190 + 11, grant);
     m.poke(0, 0x400190 + 15, clear);

@@ -1,8 +1,8 @@
 // diff_11ac2.rhai - ROM-vs-C differential for the $11AC2
 // word-table copy. Pokes garbage over the destination,
-// lays a trap return, sets pc to the entry, runs until
-// the trap, then asserts all 66 words match the live ROM
-// source and the guard words survived. Throws on mismatch.
+// calls the entry, then asserts all 66 words match the
+// live ROM source and the guard words survived. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_11ac2.rhai \
@@ -10,17 +10,14 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate and the
-// case re-pokes every fixture byte. The stack sits at
-// $401280 where CPU pushes round-trip; the trap cell
-// holds $4AFC and run_until stops before executing it.
-// $11AC2 takes no arguments. The ROM source at $1D370 is
-// read live, never staged, so the script pins the copy
-// against whatever the ROM holds.
+// case re-pokes every fixture byte. $11AC2 takes no
+// arguments. The ROM source at $1D370 is read live, never
+// staged, so the script pins the copy against whatever the
+// ROM holds.
 
 import "mach" as h;
 
-// Call the $11AC2 entry. Literals repeat the top consts:
-// fn bodies cannot see script-level consts.
+// Call the $11AC2 entry.
 fn call_11ac2(m) {
     h::plant(m, 0x401280, 0x11AC2, "11ac2", 30, []);
 }

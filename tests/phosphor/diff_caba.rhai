@@ -1,8 +1,7 @@
 // diff_caba.rhai - ROM-vs-C differential for the $1CABA
 // extent rebuild. Pokes work-RAM fixtures, points the
-// routine's live globals at scratch, sets pc to the
-// entry with a trap return, and asserts the four output
-// blocks. Throws on mismatch.
+// routine's live globals at scratch, calls the entry, then
+// asserts the four output blocks. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_caba.rhai \
@@ -13,16 +12,13 @@
 // six digit $400xxx addresses (five digit $040xxx is program
 // ROM): the pi record and T65A scratch are read-only to the
 // CPU and stay in work RAM with the rest of the fixture.
-// $1CABA takes no arguments: it reads
-// $400696/$400698, the pi pointer at $400474, the T65A
-// pointer at $40065A, and the ROM tables, then writes
-// four words per iteration at $401C28 plus the ROM step
-// advances (+16, -8, +16 bytes). G696=0 and G698=0x14
-// give s=0 (STP0 steps). The video word at $A00066 and
-// the T65A scratch cell select the w under test; the
-// other iterations fall into zero fills. A fault
-// mid-call throws out of run_until, and the exceptions
-// assert below follows sight_1800f.rhai.
+// $1CABA takes no arguments: it reads $400696/$400698, the
+// pi pointer at $400474, the T65A pointer at $40065A, and
+// the ROM tables, then writes four words per iteration at
+// $401C28 plus the ROM step advances (+16, -8, +16 bytes).
+// G696=0 and G698=0x14 give s=0 (STP0 steps). The video word
+// at $A00066 and the T65A scratch cell select the w under
+// test; the other iterations fall into zero fills.
 
 import "mach" as h;
 
@@ -38,8 +34,7 @@ const O3 = 0x401C40;
 
 // Shared frame: G696=0, G698=0x14 (s=0), EXTB=0x100,
 // pi at scratch with the given smax, T65A at scratch,
-// video chain word fixed. Literals repeat the top
-// consts: fn bodies cannot see script-level consts.
+// video chain word fixed.
 fn setup(m, smax, w0) {
     h::arm_trap(m);
     h::poke16(m, 0x400696, 0);

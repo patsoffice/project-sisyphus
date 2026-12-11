@@ -1,8 +1,8 @@
 // diff_14c46.rhai - ROM-vs-C differential for the $14C46
 // foe placer. Stages the level cell, the foe slots, and
-// the insert tables, lays a trap return, sets pc to the
-// entry, runs until the trap, then asserts the planted
-// slot cells and the sweep effects. Throws on mismatch.
+// the insert tables, calls the entry, then asserts the
+// planted slot cells and the sweep effects. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_14c46.rhai \
@@ -19,9 +19,7 @@
 // writes as constants or from ROM bytes are asserted, plus
 // the queue splice. The sight walk reads live ROM tables;
 // the pack and ground longs stay unasserted. $14C46 takes
-// the class pair as two stack longs. A fault mid-call
-// throws out of run_until, and the exceptions assert below
-// follows sight_1800f.rhai.
+// the class pair as two stack longs.
 
 import "mach" as h;
 

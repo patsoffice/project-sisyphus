@@ -1,9 +1,8 @@
 // diff_1d242.rhai - ROM-vs-C differential for the $1D242
 // ghost stepper. Stages a scratch slot, its target
-// record, and the player scan pair, lays a trap return,
-// sets pc to the entry, runs until the trap, then asserts
-// the velocity longs, the stamped frame, the link, and
-// the flag byte. Throws on mismatch.
+// record, and the player scan pair, calls the entry, then
+// asserts the velocity longs, the stamped frame, the
+// link, and the flag byte. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1d242.rhai \
@@ -16,9 +15,7 @@
 // player scan walks the live $400018 table under the
 // staged $400396 count (no boot means the caller's demo
 // state cannot leak in). $1D242 takes the slot address as
-// one stack long. A fault mid-call throws out of
-// run_until, and the exceptions assert below follows
-// sight_1800f.rhai.
+// one stack long.
 
 import "mach" as h;
 

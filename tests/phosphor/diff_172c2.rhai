@@ -1,8 +1,8 @@
 // diff_172c2.rhai - ROM-vs-C differential for the $172C2
 // ghost free-slot scan. Pokes the +0x18 status bytes of
-// the seven ghost slots at $401482, lays a trap return,
-// sets pc to the entry, runs until the trap, then asserts
-// D0 holds the last clear slot or -1. Throws on mismatch.
+// the seven ghost slots at $401482, calls the entry, then
+// asserts D0 holds the last clear slot or -1. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_172c2.rhai \
@@ -13,18 +13,14 @@
 // bytes, so every case is deterministic whatever the
 // reset state holds. $172C2 takes no arguments and walks
 // the records directly (stride $42, no pointer table).
-// The stack sits at $401280 (the entry saves D2/D3 on
-// it); the trap cell holds $4AFC and run_until stops
-// before executing it. The -1 assert masks to the low
-// long so it holds however the engine signs D0. A fault
-// mid-call throws out of run_until, and the exceptions
-// assert below follows sight_1800f.rhai.
+// The stack sits at $401280: the entry saves D2/D3 on it.
+// The -1 assert masks to the low long so it holds however
+// the engine signs D0.
 
 import "mach" as h;
 
 // Poke the +0x18 bytes of all seven slots, clearing only
-// the keep-th. Literals repeat the top consts: fn bodies
-// cannot see script-level consts.
+// the keep-th.
 fn stage(m, keep) {
     for k in 0..7 {
         let rec = 0x401482 + k * 0x42;

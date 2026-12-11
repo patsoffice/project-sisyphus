@@ -1,8 +1,7 @@
 // diff_19baa.rhai - ROM-vs-C differential for the $19BAA
 // per-frame record worker. Pokes the entry flag and ten
-// spawn records, lays a trap return, sets pc to the
-// entry, and asserts the ticked and reset records.
-// Throws on mismatch.
+// spawn records, calls the entry, then asserts the
+// ticked and reset records. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_19baa.rhai \
@@ -10,13 +9,8 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate. The
-// stack sits at $401280, below $40200 where CPU pushes
-// round-trip and clear of the live slots (see
-// diff_17934.rhai), and the script keeps the high stack.
-// The trap cell holds $4AFC with run_until stopping
-// before executing it. $19BAA takes no arguments. A
-// fault mid-call throws out of run_until, and the
-// exceptions assert below follows sight_1800f.rhai. The
+// stack sits at $401280, clear of the live slots (see
+// diff_17934.rhai). $19BAA takes no arguments. The
 // worker reads the fixed record table at $4019F8 and the
 // fixed ROM tables through its sight, ground, and spawn
 // calls: every case re-pokes each RAM byte those calls
@@ -36,8 +30,7 @@ const TRAP = 0x400160;
 const STK = 0x401280;
 const REC = 0x4019F8;
 
-// Call the $19BAA entry. Literals repeat the top consts:
-// fn bodies cannot see script-level consts.
+// Call the $19BAA entry.
 fn call_19baa(m) {
     h::plant(m, 0x401280, 0x19BAA, "19baa", 200, []);
 }

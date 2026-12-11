@@ -1,9 +1,9 @@
 // diff_bab2.rhai - ROM-vs-C differential for the $1BAB2
 // position sync plus height walker. Pokes a scratch slot,
-// the quantize cells, and a work-RAM walk table, lays a
-// trap return plus the slot argument, sets pc to the
-// entry, and asserts the publish words, the quantize
-// outputs, and the $401C28 cache. Throws on mismatch.
+// the quantize cells, and a work-RAM walk table, calls
+// the entry with the slot argument, then asserts the
+// publish words, the quantize outputs, and the $401C28
+// cache. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_bab2.rhai \
@@ -11,22 +11,18 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate. The
-// stack sits at $401280, below $40200 where CPU pushes
-// round-trip and clear of the live slots: the nested
-// $1CABA register save reaches about $80 below the call
-// SP, and the default $400190 would land that frame
+// stack sits at $401280, clear of the live slots: the
+// nested $1CABA register save reaches about $80 below the
+// call SP, and the default $400190 would land that frame
 // inside the live player slot and clobber the record
-// class mid-walk (see diff_17934.rhai). The trap cell
-// holds $4AFC with run_until stopping before executing
-// it. $1BAB2 takes the slot long at (SP+4): it publishes
-// slot +$0C/+$10/+$14 to $400690/$400692/$400694, runs
-// $1BB50, and rebuilds through $1CABA only when the tile
-// indices $400696/$400698 moved. A fault mid-call throws
-// out of run_until, and the exceptions assert below
-// follows sight_1800f.rhai. The walk reads the fixed ROM
+// class mid-walk (see diff_17934.rhai). $1BAB2 takes the
+// slot long at (SP+4): it publishes slot +$0C/+$10/+$14
+// to $400690/$400692/$400694, runs $1BB50, and rebuilds
+// through $1CABA only when the tile indices
+// $400696/$400698 moved. The walk reads the fixed ROM
 // tables and the live level binding, so the script
-// redirects the binding at $400474 to a scratch table
-// and points that table at a scratch bit record plus a
+// redirects the binding at $400474 to a scratch table and
+// points that table at a scratch bit record plus a
 // scratch T65A cell: every case re-pokes each byte the
 // routine reads.
 //
@@ -50,8 +46,6 @@ const PI = 0x400C00;
 const TSCR = 0x400B00;
 
 // Call the $1BAB2 entry with the slot long.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_bab2(m, slot) {
     h::plant(m, 0x401280, 0x1BAB2, "bab2", 50, [slot]);
 }

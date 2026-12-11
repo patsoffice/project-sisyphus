@@ -1,9 +1,8 @@
 // diff_10456.rhai - ROM-vs-C differential for the $10456
-// player-slot reset. Pokes fixtures into work RAM, lays a
-// trap return, sets pc to the entry, runs until the trap,
-// then asserts the cleared slots, the index bytes, the
-// per-index table bytes, and the tail cells. Throws on
-// mismatch.
+// player-slot reset. Pokes fixtures into work RAM, calls
+// the entry, then asserts the cleared slots, the index
+// bytes, the per-index table bytes, and the tail cells.
+// Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_10456.rhai \
@@ -13,12 +12,7 @@
 // needed or wanted: reset RAM is the clean slate and each
 // case re-pokes every cell the leaf reads (the count word
 // and the option byte), plus garbage in every cell it
-// writes to prove the write. The stack sits at $401280
-// where CPU pushes round-trip; the trap cell holds $4AFC
-// and run_until stops before executing it. $10456 takes
-// no arguments. A fault mid-call throws out of
-// run_until, and the exceptions assert below follows
-// sight_1800f.rhai.
+// writes to prove the write. $10456 takes no arguments.
 //
 // NOTE (coverage): the count word compares signed (R3
 // pins -1 clearing both slots), the dead arm preserves
@@ -47,8 +41,7 @@ const C54 = 0x400654;
 const C56 = 0x400656;
 const C58 = 0x400658;
 
-// Stage garbage in every cell $10456 writes. Literals
-// repeat the top consts: fn bodies cannot see them.
+// Stage garbage in every cell $10456 writes.
 fn dirty(m) {
     h::poke32(m, 0x400018 + 0xBC, 0xA5A5A5A5);
     h::poke16(m, 0x400018 + 0xD2, 0x5A5A);
@@ -69,8 +62,7 @@ fn dirty(m) {
     m.write_bytes(0, 0x400658, [0x5A]);
 }
 
-// Call the $10456 entry. Literals repeat the top consts:
-// fn bodies cannot see script-level consts.
+// Call the $10456 entry.
 fn call_10456(m) {
     h::plant(m, 0x401280, 0x10456, "10456", 30, []);
 }

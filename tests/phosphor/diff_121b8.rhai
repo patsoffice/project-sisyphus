@@ -1,8 +1,7 @@
 // diff_121b8.rhai - ROM-vs-C differential for the $121B8
 // per-frame marble worker shell. Pokes fixtures into work
-// RAM, lays a link frame with a trap return, sets pc to
-// the entry, runs until the trap, then asserts registers
-// and RAM. Throws on mismatch.
+// RAM, calls the entry, then asserts registers and RAM.
+// Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_121b8.rhai \
@@ -11,15 +10,9 @@
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate and each
 // routine touches only its fixture, the stack, and live
-// globals. The stack sits below $40200 where CPU pushes
-// round-trip, and the trap cell holds $4AFC with run_until
-// stopping before executing it. $121B8 takes the slot long
-// at (SP+$20) past its seven-register movem frame, so with
-// a7 at the entry SP the slot long lives at +4. A fault
-// mid-call throws out of run_until, and the exceptions
-// assert below follows sight_1800f.rhai. Sound latch
-// effects stay host-tested in the C tests; these scripts
-// assert registers and RAM only.
+// globals. $121B8 takes the slot long at (SP+$20) past its
+// seven-register movem frame, so with a7 at the entry SP
+// the slot long lives at +4.
 //
 // NOTE (coverage): the far-primary $25BAE arm, the HUD
 // award arm, and the 2/3/4 fold mapping stay host-tested:

@@ -1,9 +1,8 @@
 // diff_17934.rhai - ROM-vs-C differential for the $17934
 // publish-ground-proximity worker. Pokes a scratch slot,
-// the live record, and the state globals, lays a trap
-// return, sets pc to the entry, and asserts the display
-// globals plus the shared publish words. Throws on
-// mismatch.
+// the live record, and the state globals, calls the
+// entry, then asserts the display globals plus the
+// shared publish words. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_17934.rhai \
@@ -11,15 +10,11 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate. The
-// stack sits at $401280, below $40200 where CPU pushes
-// round-trip: the nested $1CABA register save reaches
-// about $80 below the call SP, and the default $400190
-// would land that frame inside the live player slot and
-// clobber the record class mid-walk. The trap cell holds
-// $4AFC with run_until stopping before executing it.
-// $17934 takes the slot long at (SP+4). A fault mid-call
-// throws out of run_until, and the exceptions assert
-// below follows sight_1800f.rhai. Every case re-pokes
+// stack sits at $401280: the nested $1CABA register save
+// reaches about $80 below the call SP, and the default
+// $400190 would land that frame inside the live player
+// slot and clobber the record class mid-walk. $17934
+// takes the slot long at (SP+4). Every case re-pokes
 // each byte the worker reads: the state word, the scroll
 // reference, the slot count, the record bytes, the slot
 // id, and the extent block the rebuild writes.
@@ -43,8 +38,6 @@ const STK = 0x401280;
 const SLOT = 0x400800;
 
 // Call the $17934 entry with the slot long.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_17934(m, slot) {
     h::plant(m, 0x401280, 0x17934, "17934", 30, [slot]);
 }

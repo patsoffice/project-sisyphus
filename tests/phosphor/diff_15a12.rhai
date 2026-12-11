@@ -1,26 +1,24 @@
 // diff_15a12.rhai - ROM-vs-C differential for the $15A12
 // marble placer. Stages the level cell, the marble slots,
-// and the insert tables, lays a trap return, sets pc to
-// the entry, runs until the trap, then asserts the planted
-// slot cells and the sweep effects. Throws on mismatch.
+// and the insert tables, calls the entry, then asserts the
+// planted slot cells and the sweep effects. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_15a12.rhai \
 //     --machine marblemadness <roms>
 //
 // The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted: each case re-pokes every work-RAM
-// byte and long the routine reads. The level and entry
-// tables stay live ROM: level 0 opens with a -1 entry and
-// plants nothing, while level 1 opens with a (0, 0x1F)
-// entry pointing at $2276E that plants with the $10 bound
-// trim. The R1 plant runs the publish, ground, scroll,
-// and spawn leaves on live tables; only the slot cells
-// the routine writes as constants or from ROM bytes are
-// asserted, never the ground/scroll/table-derived words.
-// $15A12 takes the class pair as two stack longs. A fault
-// mid-call throws out of run_until, and the exceptions
-// assert below follows sight_1800f.rhai.
+// needed or wanted: each case re-pokes every work-RAM byte
+// and long the routine reads. The level and entry tables
+// stay live ROM: level 0 opens with a -1 entry and plants
+// nothing, while level 1 opens with a (0, 0x1F) entry
+// pointing at $2276E that plants with the $10 bound trim.
+// The R1 plant runs the publish, ground, scroll, and spawn
+// leaves on live tables; only the slot cells the routine
+// writes as constants or from ROM bytes are asserted,
+// never the ground/scroll/table-derived words. $15A12
+// takes the class pair as two stack longs.
 
 import "mach" as h;
 

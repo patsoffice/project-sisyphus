@@ -4,21 +4,17 @@
 // rebuild first, then folds the extent words at $401C28
 // into $4006A4/$4006A6 and returns the scaled height in
 // D0. Stages the extent words, the fold select word at
-// $4006A2, and the scale words at $40069E/$4006A0, lays
-// a trap return plus the rebuild long, sets pc to the
-// entry, runs until the trap, then asserts D0 and the
-// two fold outputs. Throws on mismatch.
+// $4006A2, and the scale words at $40069E/$4006A0, calls
+// the entry with the rebuild long, then asserts D0 and
+// the two fold outputs. Throws on mismatch.
 //
 // The prologue pushes seven registers, so with a7 set
 // straight at the frame the rebuild long sits at stack+4
-// and its low byte selects the rebuild. The stack sits
-// at $401280, clear of the $401C28 blocks the rebuild
-// writes; the trap cell holds $4AFC and run_until stops
-// before executing it. A fault mid-call throws out of
-// run_until, and the exceptions assert below follows
-// sight_1800f.rhai. The $401C28 block is debugger
-// backed: a poke-then-read round-trips, and the live
-// probes below confirm the C vectors before asserting.
+// and its low byte selects the rebuild. The stack sits at
+// $401280, clear of the $401C28 blocks the rebuild
+// writes. The $401C28 block is debugger backed: a
+// poke-then-read round-trips, and the live probes below
+// confirm the C vectors before asserting.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1cc62.rhai \

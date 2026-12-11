@@ -1,8 +1,7 @@
 // diff_25e7c.rhai - ROM-vs-C differential for the $25E7C
-// velocity fold. Pokes fixtures into work RAM, lays a
-// trap return with the slot and mode arguments, sets pc
-// to the entry, runs until the trap, then asserts the
-// folded slot velocities. Throws on mismatch.
+// velocity fold. Pokes fixtures into work RAM, calls the
+// entry with the slot and mode arguments, then asserts
+// the folded slot velocities. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_25e7c.rhai \
@@ -11,14 +10,10 @@
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: reset RAM is the clean slate and the
 // leaf touches only its fixture, the stack, and the
-// ROM-resident $1EEF8 curve table. The stack sits below
-// $40200 where CPU pushes round-trip; the trap cell
-// holds $4AFC and run_until stops before executing it.
-// $25E7C takes the slot long at (SP+4) and the mode low
-// byte at (SP+11) once the entry movem has shifted SP;
-// the harness lays trap/slot/mode longs so both land.
-// A fault mid-call throws out of run_until, and the
-// exceptions assert below follows sight_1800f.rhai.
+// ROM-resident $1EEF8 curve table. $25E7C takes the slot
+// long at (SP+4) and the mode low byte at (SP+11) once
+// the entry movem has shifted SP; the harness lays
+// trap/slot/mode longs so both land.
 //
 // NOTE (coverage): mode 0 folds the pair through the
 // curve, mode 2 blends the quadrupled curve value, mode
@@ -37,8 +32,6 @@ const STK = 0x400190;
 const SLOT = 0x400800;
 
 // Call the $25E7C entry with the slot long and mode.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_25e7c(m, slot, mode) {
     h::plant(m, 0x400190, 0x25E7C, "25e7c", 30, [slot, mode]);
 }

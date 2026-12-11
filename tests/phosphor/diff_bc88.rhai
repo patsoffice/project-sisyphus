@@ -1,10 +1,8 @@
 // diff_bc88.rhai - ROM-vs-C differential for the $1BC88
 // proximity slot swap. Pokes fixtures into work RAM,
-// points the call at a link frame with a trap return,
-// sets pc to the entry, runs until the trap, then
-// asserts the return flag plus the publish, swap,
-// velocity, retarget, and kill-tail writes. Throws on
-// mismatch.
+// calls the entry, then asserts the return flag plus the
+// publish, swap, velocity, retarget, and kill-tail
+// writes. Throws on mismatch.
 //
 // Wired into check-phosphor. An earlier revision planted
 // the trap and stack at five digit $0401xx addresses,
@@ -12,8 +10,7 @@
 // writes patch ROM so the fixture read back fine, but the
 // routine's own CPU writes to a ROM stack are dropped:
 // the loop counter never advanced and every case timed
-// out mid-loop. All scratch now lives in work RAM at six
-// digit $400xxx addresses, where pushes round-trip.
+// out mid-loop.
 
 import "mach" as h;
 
@@ -44,8 +41,6 @@ const BASE1 = 0x4000FA;
 const TAB = 0x400100;
 
 // Call the $1BC88 entry with the slot; return D0.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 // $1BC88 runs a link.w A6,-0xC frame, so A6 sits 4
 // below the entry SP: the slot long lives at (A6+8),
 // the trap return at the entry SP for the final rts.

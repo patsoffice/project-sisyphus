@@ -2,12 +2,11 @@
 // marble dispatcher and the $158CC two-entry walk. $158F6
 // takes the slot long on the stack: the prologue pushes
 // only A2, so with a7 set straight at the frame the slot
-// sits at stack+4. $158CC takes no arguments and walks
-// the fixed $4009A4/$400A20 pair, so its frame holds only
-// the trap return. Each case lays the trap, sets sr, a7,
-// and pc, runs until the trap, then asserts. Throws on
-// mismatch. A fault mid-call throws out of run_until,
-// and the exceptions assert below follows sight_1800f.rhai.
+// sits at stack+4. $158CC takes no arguments and walks the
+// fixed $4009A4/$400A20 pair, so its frame holds only the
+// trap return. Each case lays the trap, sets sr, a7, and
+// pc, runs until the trap, then asserts. Throws on
+// mismatch.
 //
 // Arms: D0 skips dead slots through the live $158CC walk;
 // D1 runs the countdown trio (retarget plus syncpos,
@@ -83,11 +82,9 @@
 //
 // The machine `m` is pre-bound by --machine. No boot is
 // needed or wanted: each case re-pokes every fixture byte
-// the routine reads. The stack sits at $401280; the trap
-// cell holds $4AFC and run_until stops before executing
-// it. The $401C28 extent cache, the $40066A support
-// block, the pi binding at $400474, and the sight bitmap
-// at $400F00 ride along per case; the countdown and
+// the routine reads. The $401C28 extent cache, the $40066A
+// support block, the pi binding at $400474, and the sight
+// bitmap at $400F00 ride along per case; the countdown and
 // trio arms also stage the live chaser at $400018, the
 // count word, and the fixed record list at $400E00.
 
@@ -95,8 +92,6 @@ import "mach" as h;
 
 // Call the $158F6 entry with the slot long. The prologue
 // pushes one register, so the slot sits at stack+4.
-// Literals repeat the top consts: fn bodies cannot see
-// script-level consts.
 fn call_158f6(m, slot) {
     h::plant(m, 0x401280, 0x158F6, "158f6", 300, [slot]);
 }

@@ -1,8 +1,7 @@
 // diff_193d8.rhai - ROM-vs-C differential for the $193D8
 // neighbor scan. Pokes the 9 live records plus a scratch
-// caller record, lays a trap return, sets pc to the
-// entry, runs until the trap, then asserts D0 holds the
-// 1/0 hit result. Throws on mismatch.
+// caller record, calls the entry, then asserts D0 holds
+// the 1/0 hit result. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_193d8.rhai \
@@ -15,14 +14,11 @@
 // $193D8 takes the caller record address plus the x/y
 // point as three stack longs (the point values live in
 // the low words) and walks the hardcoded $401890 table.
-// A fault mid-call throws out of run_until, and the
-// exceptions assert below follows sight_1800f.rhai.
 
 import "mach" as h;
 
 // Poke all 9 records dead, then arm record k live with
-// the given mode and point. Literals repeat the table
-// base: fn bodies cannot see script-level consts.
+// the given mode and point.
 fn stage(m, k, mode, px, py) {
     for i in 0..9 {
         let rec = 0x401890 + i * 0x28;
