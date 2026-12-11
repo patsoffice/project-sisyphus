@@ -25,10 +25,27 @@ HEX_RUN = rf"0x[0-9A-Fa-f]{{2}}(?:, *0x[0-9A-Fa-f]{{2}}){{{MIN_HEX_RUN - 1},}}"
 
 TEXT_SCAN_GLOBS = ("src/*.c", "src/*.h", "tests/models/*.py")
 
+# Routines with pinned oracle comparison data, one inputs/vectors
+# pair each. Both halves clear the policy in the README:
+#
+# - inputs_<r>.bin is ours. gen_oracle.py reproduces it byte for
+#   byte from the per-routine seed, so it is generated data, not a
+#   reproduction of anything.
+# - vectors_<r>.bin records the behavioral reference's outputs over
+#   those same work-RAM images. The policy allows exactly that use
+#   ("its outputs check our work"); no reference code or comment
+#   reaches this tree.
+#
+# Listing a routine is deliberate. The point of the tripwire is that
+# a blob cannot ride in unnoticed, so a new oracle leg adds its
+# routine here in the same commit that tracks its bins.
+ORACLE_ROUTINES = ("1c014", "15bd0", "28608", "262b2")
+
 # The only binaries the tree may track, relative to the root.
-BINARY_ALLOWLIST = (
-    "tests/oracle/inputs_1c014.bin",
-    "tests/oracle/vectors_1c014.bin",
+BINARY_ALLOWLIST = tuple(
+    f"tests/oracle/{kind}_{routine}.bin"
+    for routine in ORACLE_ROUTINES
+    for kind in ("inputs", "vectors")
 )
 
 SUBMODULE_LINK = "reference/marble-love"
