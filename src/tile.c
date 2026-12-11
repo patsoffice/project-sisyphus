@@ -218,6 +218,59 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
     return (int)rows;
 }
 
+/* $16F6C: the base row count, the state the branch tests, and
+ * the row step in words. */
+#define PR_ROWS 0x20
+#define PR_STATE 4
+#define PR_STEP 64
+
+void sis_16f6c(uint16_t *play, const struct sis_tilemem *m,
+               const struct sis_paintreq *q, int *d6)
+{
+    uint32_t hdr = tile_be32(m->mem + q->hdrptr);
+    uint32_t tiles = tile_be32(m->mem + hdr + 4u);
+    uint32_t pens = tile_be32(m->mem + hdr + 0x2Au);
+    unsigned rows = PR_ROWS;
+    unsigned dest = 3;
+    unsigned n;
+
+    /* $16FAC: a word compare on the state cell. */
+    if (tile_be16(m->mem + q->state) == PR_STATE) {
+        /* $16FB8: one adjustment, as a word, applied to both
+         * tables and to the run. */
+        int16_t adj = (int16_t)((int16_t)tile_be16(m->mem + hdr + 0x12u) >> 3);
+
+        adj = (int16_t)(adj - 1);
+        /* The adjustment is signed and routinely negative: a zero
+         * header scroll gives -1, which walks both tables back.
+         * The sums stay signed so that is explicit. */
+        tiles = (uint32_t)((int32_t)tiles + (int32_t)adj * 2);
+        pens = (uint32_t)((int32_t)pens + (int32_t)adj);
+        rows += 1u;
+        /* $16FD0: step back one row, with the loop's own wrap. */
+        if (dest < PR_STEP) {
+            dest += SIS_PLAY_WORDS;
+        }
+        dest -= PR_STEP;
+    }
+
+    for (n = 0; n < rows; ++n) {
+        uint32_t at = tiles + (uint32_t)(n * 2u);
+        int16_t tile = (int16_t)tile_be16(m->mem + at);
+        uint8_t pen = m->mem[pens + n];
+
+        sis_decode_tile(play + dest,
+                        m->mem + q->tilebase + (uint32_t)(int32_t)tile,
+                        m->mem + q->penbase + pen, m->tA, m->tB, d6);
+        /* $1700E: the wrap is checked after the step, unlike the
+         * uploader's, which checks before the decode. */
+        dest += PR_STEP;
+        if (dest >= SIS_PLAY_WORDS) {
+            dest -= SIS_PLAY_WORDS;
+        }
+    }
+}
+
 /* The screen row the walk stops at, and the column it starts
  * each row from. */
 #define TZ_ROWS 0x1E

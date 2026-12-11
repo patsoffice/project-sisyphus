@@ -164,6 +164,111 @@ static uint32_t tz_edge(int last)
     return at;
 }
 
+/* $16F6C fixture: a flat image holding the level header, its
+ * tile and pen tables, and the two streams the decoder reads.
+ * Every tile word and pen byte is staged the same, so every
+ * painted row comes out identical and the checks can be about
+ * the row set rather than the pixels. The ROM's streams live in
+ * the Slapstic window, which no ported module may read, so the
+ * image carries them as bytes like the port expects. */
+#define PR_IMG 0x8000u
+#define PR_HDRPTR 0x100u
+#define PR_HDR 0x200u
+#define PR_TILES 0x400u
+#define PR_PENS 0x600u
+#define PR_STATEC 0x700u
+#define PR_TILEBASE 0x1000u
+#define PR_PENBASE 0x2000u
+#define PR_SENT 0x1111u
+
+static uint8_t pr_mem[PR_IMG];
+static uint16_t pr_play[SIS_PLAY_WORDS];
+
+static void pr_base(int32_t state, int32_t scroll)
+{
+    unsigned int k;
+
+    memset(pr_mem, 0, sizeof pr_mem);
+    put32m(pr_mem, PR_HDRPTR, PR_HDR);
+    put32m(pr_mem, PR_HDR + 4u, PR_TILES);
+    put32m(pr_mem, PR_HDR + 0x2Au, PR_PENS);
+    pr_mem[PR_HDR + 0x12u] = (uint8_t)((uint32_t)scroll >> 8);
+    pr_mem[PR_HDR + 0x13u] = (uint8_t)scroll;
+    pr_mem[PR_STATEC] = (uint8_t)((uint32_t)state >> 8);
+    pr_mem[PR_STATEC + 1u] = (uint8_t)state;
+    /* Non-zero stream bytes, so a painted row is never all
+     * sentinel by accident. */
+    for (k = 0; k < 0x1000u; k++) {
+        pr_mem[PR_TILEBASE + k] = 0xA5;
+        pr_mem[PR_PENBASE + k] = 0x5A;
+    }
+    for (k = 0; k < SIS_PLAY_WORDS; k++)
+        pr_play[k] = (uint16_t)PR_SENT;
+}
+
+static void pr_run(void)
+{
+    struct sis_tilemem m;
+    struct sis_paintreq q;
+    int d6 = 0;
+
+    memset(&m, 0, sizeof m);
+    m.mem = pr_mem;
+    m.tilebit = PR_TILEBASE;
+    m.penbase = PR_PENBASE;
+    m.tA = tAbytes;
+    m.tB = tBbytes;
+    q.hdrptr = PR_HDRPTR;
+    q.state = PR_STATEC;
+    q.tilebase = PR_TILEBASE;
+    q.penbase = PR_PENBASE;
+    sis_16f6c(pr_play, &m, &q, &d6);
+}
+
+/* How many 36-word rows left the sentinel behind, and where the
+ * first of them starts. */
+static unsigned int pr_rows(void)
+{
+    unsigned int k;
+    unsigned int n = 0;
+
+    for (k = 0; k < SIS_PLAY_WORDS; k += 64u) {
+        if (pr_play[k + 3u] != PR_SENT)
+            n++;
+    }
+    return n;
+}
+
+static unsigned int pr_first(void)
+{
+    unsigned int k;
+
+    for (k = 0; k < SIS_PLAY_WORDS; k++) {
+        if (pr_play[k] != PR_SENT)
+            return k;
+    }
+    return SIS_PLAY_WORDS;
+}
+
+/* Every painted row holds the same 36 words as the row at
+ * `first`, which is what says the run is uniform. */
+static int pr_uniform(unsigned int first)
+{
+    unsigned int r;
+    unsigned int k;
+
+    for (r = 0; r < SIS_PLAY_WORDS; r += 64u) {
+        if (pr_play[r + (first % 64u)] == PR_SENT)
+            continue;
+        for (k = 0; k < 36u; k++) {
+            if (pr_play[r + (first % 64u) + k] !=
+                pr_play[first + k])
+                return 0;
+        }
+    }
+    return 1;
+}
+
 int main(void)
 {
     static uint16_t dest[64];
@@ -377,6 +482,43 @@ int main(void)
         check((tz_cleared() == 61u), "tz m1 start4 count");
         check((tz_edge(0) == 0x0198u), "tz m1 start4 first");
         check((tz_edge(1) == 0x0210u), "tz m1 start4 last");
+    }
+
+    /* $16F6C: the painter's wrapper. Row counts and starts match
+     * tests/phosphor/diff_16f6c.rhai against the live ROM. */
+    {
+        pr_base(0, 0);
+        pr_run();
+        check((pr_rows() == 32u), "pr plain rows");
+        check((pr_first() == 3u), "pr plain first");
+        check((pr_uniform(3u)), "pr plain uniform");
+    }
+
+    /* State 4 grows the run to 33 and steps the first row back
+     * one, which wraps to the end of the window. */
+    {
+        pr_base(4, 0);
+        pr_run();
+        check((pr_rows() == 33u), "pr state4 rows");
+        check((pr_first() == 3u), "pr state4 first");
+        check((pr_play[4035] != PR_SENT), "pr state4 wrapped row");
+    }
+
+    /* The scroll shifts which tile and pen each row takes, not
+     * where the rows land, so the row set is unchanged. */
+    {
+        pr_base(4, 0x40);
+        pr_run();
+        check((pr_rows() == 33u), "pr scroll rows");
+        check((pr_play[4035] != PR_SENT), "pr scroll wrapped row");
+    }
+
+    /* The state test is an equality, so 5 takes the plain run. */
+    {
+        pr_base(5, 0);
+        pr_run();
+        check((pr_rows() == 32u), "pr state5 rows");
+        check((pr_first() == 3u), "pr state5 first");
     }
 
     if (failures != 0) {

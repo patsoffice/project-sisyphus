@@ -5,8 +5,17 @@
  * The 1344C uploader, 16F6C painter, and shared 1A668 decoder.
  * Memory is one flat byte image with 32-bit offsets; the
  * playfield is an 8KB word buffer the same size as the cleared
- * window. Slapstic window switches stay with the caller: these
- * routines only touch playfield RAM and the request record.
+ * window.
+ *
+ * Slapstic window switches stay with the caller, and that is a
+ * policy rather than a convenience: docs/hw-seam-audits.md
+ * forbids any ported module from reading $080000-$087FFF,
+ * because live reads there drive the bank FSM. Every banked
+ * input enters as caller-supplied bytes. The two ROM routines
+ * that do the banking are therefore not ported and should not
+ * be: $2FFB8 masks interrupts, arms the chip with a dummy read
+ * at $080000 and then reads $80080 + n * 32, while $2FF40 reads
+ * $87A28 and writes $87A48 + n * 2, which is the switch itself.
  */
 #ifndef SISYPHUS_TILE_H
 #define SISYPHUS_TILE_H
@@ -35,9 +44,15 @@ struct sis_tilemem {
     const uint8_t *tB;
 };
 
-/* Paint nrows playfield rows of 36 words each. Tiles and pens
- * select the bitstream and pen stream per row; rows advance 64
- * words with the ROM wrap past the window end. */
+/* Paint nrows playfield rows of 36 words each: the inner loop of
+ * the $16F6C painter (FUN_00016F6C). Tiles and pens select the
+ * bitstream and pen stream per row; rows advance 64 words with
+ * the ROM wrap past the window end, which the ROM spells as a
+ * $80 byte step wrapping by $1F80 past $A01FFF.
+ *
+ * The rest of $16F6C is its wrapper: the level-header reads and
+ * the state-word branch that pick the row count and the first
+ * row. That lives in sis_16f6c below. */
 void sis_paint_rows(uint16_t *play, unsigned base,
                     const int16_t *tiles, const uint8_t *pens,
                     unsigned nrows, unsigned start,
@@ -56,12 +71,49 @@ struct sis_upreq {
     uint16_t *copyp;
 };
 
-/* Run one upload request: row-window paint plus the tail table
- * copy. Returns rows painted, 0 when idle. The $19 path reads
- * its tile and pen tables through the level-6 header exactly
- * like the ROM pending the GUI addressing check. */
+/* Run one upload request (FUN_0001344C): row-window paint plus
+ * the tail table copy. Returns rows painted, 0 when idle. The
+ * $19 path reads its tile and pen tables through the level-6
+ * header.
+ *
+ * Three known divergences from the ROM are open as
+ * project-sisyphus-y30z: the ROM reads this record's width and
+ * span as bytes where this reads words, its $19 tile index is
+ * the low word of the record's first long rather than a word
+ * read through it, and its row offset is 16-bit arithmetic that
+ * wraps. Do not treat the host vectors here as ROM parity until
+ * that bead closes: the fixture encodes the same reading as the
+ * port, so it cannot catch any of the three. */
 int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                uint32_t lvl6, const struct sis_upreq *q, int *d6);
+
+/* The $16F6C painter's wrapper (FUN_00016F6C). Reads the tile
+ * and pen table pointers out of the level header, paints a run
+ * of rows through the decoder, and in state 4 shifts the whole
+ * run back by one row.
+ *
+ * The state-4 adjustment is one value, (header[+$12] >> 3) - 1
+ * as a word, applied three ways: the tile table advances that
+ * many words, the pen table that many bytes, the row count goes
+ * from $20 to $21, and the first row steps back one row with the
+ * same wrap the loop uses. The ROM reaches $A01F86 that way
+ * rather than naming it.
+ *
+ * Addresses are offsets into the flat image, since the ROM reads
+ * both tables through the header rather than being handed them.
+ * The loop is sis_paint_rows's loop, but it is written out again
+ * here: that function takes host-order arrays while the ROM
+ * reads big-endian words out of the image, and bridging the two
+ * would hide which side each word came from. */
+struct sis_paintreq {
+    uint32_t hdrptr;
+    uint32_t state;
+    uint32_t tilebase;
+    uint32_t penbase;
+};
+
+void sis_16f6c(uint16_t *play, const struct sis_tilemem *m,
+               const struct sis_paintreq *q, int *d6);
 
 /* Row-table zeroer (FUN_00016E8E). Walks screen rows from
  * `start` up to but not including $1E, and zeroes 36 words from
