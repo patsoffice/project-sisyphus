@@ -1,3 +1,5 @@
+// NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
+#define _POSIX_C_SOURCE 199309L
 /* Host parity tests for the setup pair: sis_setup (FUN_000259b4)
  * plus sis_slotreset (FUN_00010456).
  * Run A (state 1) pins the full wiring on three live slots and
@@ -8,12 +10,15 @@
  * pins the +$58 flavor bytes. Triplets use small synthetic
  * ade/b2c tables; the algorithm itself is pinned by
  * test_orient.c against live ROM bytes. */
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "dchain.h"
 #include "respawn.h"
+#include "round.h"
 #include "slots.h"
 
 #define SLOT_BASE 0x100u
@@ -95,7 +100,7 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x7000];
+static uint8_t mem_image[0x8000];
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -145,7 +150,7 @@ static void base_mem(uint16_t state)
     sis_list_reset(slots, list);
 }
 
-static void run_setup(void)
+static void fill_setup(struct sis_setup *tp)
 {
     struct sis_setup t;
 
@@ -168,6 +173,14 @@ static void run_setup(void)
     t.slots = slots;
     t.list = list;
     t.ext = &tables;
+    *tp = t;
+}
+
+static void run_setup(void)
+{
+    struct sis_setup t;
+
+    fill_setup(&t);
     sis_setup(&t);
 }
 
@@ -1208,7 +1221,7 @@ static void base_pn(int32_t mode, int32_t count)
     }
 }
 
-static void run_283c2(void)
+static void fill_peninit(struct sis_peninit *tp)
 {
     struct sis_peninit t;
 
@@ -1221,6 +1234,14 @@ static void run_283c2(void)
     t.cols2 = PN_C2;
     t.rows = PN_R;
     t.vals = PN_V;
+    *tp = t;
+}
+
+static void run_283c2(void)
+{
+    struct sis_peninit t;
+
+    fill_peninit(&t);
     sis_283c2(mem_image, &t);
 }
 
@@ -1619,13 +1640,15 @@ static void run_dfa(unsigned int level, int c1, int c2)
     sis_transplant(&t);
 }
 
-static void run_helper(void)
+/* The $12FD0 context, shared by run_helper and the round-prep
+ * fixture. Its drive pointer has to outlive the call, so the
+ * caller owns that too. */
+static void fill_12fd0(struct sis_12fd0 *t2, struct sis_13068 *drive)
 {
     struct sis_12fd0 t;
-    struct sis_13068 drive;
 
     memset(&t, 0, sizeof t);
-    memset(&drive, 0, sizeof drive);
+    memset(drive, 0, sizeof *drive);
     t.mem = mem_image;
     t.state_addr = H_STATE;
     t.slot_base = SLOT_BASE;
@@ -1644,7 +1667,16 @@ static void run_helper(void)
     t.copy.dst_addr = H_COPY_DST;
     t.copy.src_addr = H_COPY_SRC;
     t.copy.count = 66u;
-    t.drive = &drive;
+    t.drive = drive;
+    *t2 = t;
+}
+
+static void run_helper(void)
+{
+    struct sis_12fd0 t;
+    struct sis_13068 drive;
+
+    fill_12fd0(&t, &drive);
     sis_12fd0(&t);
 }
 
@@ -2108,7 +2140,11 @@ static void put_qdrive(uint32_t e, unsigned int b0, unsigned int b1,
     mem_image[e + 6u] = 0xFF;
 }
 
-static void run_qcy(int p1, int p2, unsigned int level, int c1, int c2)
+/* The $144E4 context, shared by run_qcy and the round-prep
+ * fixture below. $144E4 chases every one of these, so neither
+ * caller can get away with a zeroed struct. */
+static void fill_144e4(struct sis_144e4 *tp, unsigned int level, int c1,
+                       int c2)
 {
     struct sis_144e4 t;
 
@@ -2181,8 +2217,334 @@ static void run_qcy(int p1, int p2, unsigned int level, int c1, int c2)
     t.ptr474 = Q_PTR474;
     t.lvl = Q_LVL;
     t.flag762 = Q_FLAG;
+    *tp = t;
+}
+
+static void run_qcy(int p1, int p2, unsigned int level, int c1, int c2)
+{
+    struct sis_144e4 t;
+
+    fill_144e4(&t, level, c1, c2);
     sis_144e4(mem_image, p1, p2, &t);
 }
+
+/* ----------------------------------------------------------------
+ * $10504's first half, src/round.c.
+ *
+ * The leaves are each tested above, so they are staged as cheaply
+ * as they can safely be - $144E4 needs the full context, which
+ * fill_144e4 supplies, and the rest get valid addresses over the
+ * zeroed region at RP_SCRATCH. The assertions cover only what
+ * $1050C to $1079C does itself, through the four things visible
+ * from outside: the cells it writes, the staged blit record, the
+ * leaf contexts this fixture owns (sis_curseed's param and
+ * sis_lvltable's level, which the driver fills before each call),
+ * and the frame counter, which counts every $28DEA.
+ *
+ * The frame count is the sharpest. A quiet round waits four times
+ * before the scroll-in and then once per step, and the schedule is
+ * fixed: from -$F0, four pixels a frame while the word is under
+ * -$20 and two from there on - 52 steps then 16. So 72 waits, and
+ * any change to the schedule moves that number.
+ */
+#define RP_W394 0x7000u
+#define RP_W396 0x7002u
+#define RP_W390 0x7004u
+#define RP_F39A 0x7006u
+#define RP_F39C 0x7007u
+#define RP_W000 0x7008u
+#define RP_W002 0x700Au
+#define RP_F006 0x700Cu
+#define RP_F008 0x700Du
+#define RP_F00A 0x700Eu
+#define RP_F75C 0x700Fu
+#define RP_F75E 0x7010u
+#define RP_F760 0x7011u
+#define RP_F762 0x7012u
+#define RP_F76A 0x7013u
+#define RP_W768 0x7014u
+#define RP_L970 0x7018u
+#define RP_L974 0x701Cu
+#define RP_L978 0x7020u
+#define RP_L408 0x7024u
+#define RP_L40C 0x7028u
+#define RP_W45C 0x702Cu
+#define RP_F45E 0x702Eu
+#define RP_F460 0x702Fu
+#define RP_L97C 0x7030u
+#define RP_SND7A 0x7034u
+#define RP_SLOTS 0x7040u
+#define RP_STRIDE 0xE2u
+#define RP_B0 0x7260u
+#define RP_B1 0x7268u
+#define RP_B2 0x7270u
+#define RP_B3 0x7278u
+#define RP_SCRATCH 0x7300u
+#define RP_SWDESC 0x73A0u
+#define RP_SWXTAB 0x73C0u
+#define RP_SNDDIS 0x73F0u
+#define RP_SNDLATCH 0x73F2u
+
+static volatile uint8_t r_tick;
+static volatile uint8_t r_counter;
+static int r_stop;
+
+static struct bios_blit r_blit;
+static struct bios_blit r_swblit;
+static struct bios_blit r_scblit;
+static struct sis_curseed r_cur;
+static struct sis_lvltable r_lvl;
+static struct sis_palclear r_pal;
+static struct sis_peninit r_pen;
+static struct sis_armreset r_arm;
+static struct sis_wordcopy r_wcopy;
+static struct sis_144e4 r_trans;
+static struct sis_12fd0 r_helper;
+static struct sis_13068 r_drive;
+static struct sis_tilemem r_tiles;
+static struct sis_upreq r_upreq;
+static struct sis_paintreq r_paint;
+static struct sis_setup r_setup;
+static struct sis_btables r_build;
+static struct sis_ext_tables r_ext;
+static struct sis_bpage r_pages[2];
+static struct sis_scoreup r_score;
+static struct sis_slotword r_sword;
+static uint8_t r_qlist[8];
+static uint16_t r_bcount;
+static int r_d6;
+static uint16_t r_play[0x800];
+static uint16_t r_fa[256];
+static uint16_t r_fe[256];
+static uint16_t r_f6[256];
+static int16_t r_ix[64];
+static int16_t r_ib[256];
+
+static void *r_feeder(void *arg)
+{
+    struct timespec ts = {0, 50000};
+
+    (void)arg;
+    while (!r_stop) {
+        nanosleep(&ts, 0);
+        r_tick = 1;
+    }
+    return 0;
+}
+
+static void base_round(uint16_t menu, uint16_t count, uint16_t master)
+{
+    static const uint32_t bytes[] = {
+        RP_F39A, RP_F39C, RP_F006, RP_F008, RP_F00A, RP_F75C, RP_F75E,
+        RP_F760, RP_F762, RP_F76A, RP_F45E, RP_F460
+    };
+    static const uint32_t longs[] = {RP_L970, RP_L974, RP_L978, RP_L408};
+    unsigned int i;
+
+    /* Zeroed, not garbage-filled: the leaf contexts below point
+     * into this region and would chase 0x5A5A5A5A as a pointer. */
+    memset(mem_image + 0x7000, 0, 0x1000);
+    for (i = 0; i < sizeof bytes / sizeof bytes[0]; i++)
+        mem_image[bytes[i]] = 0x5A;
+    for (i = 0; i < sizeof longs / sizeof longs[0]; i++)
+        put32(mem_image, longs[i], 0xA5A5A5A5u);
+    put16(mem_image, RP_W000, 0x5A5A);
+    put16(mem_image, RP_W002, 0x5A5A);
+    put16(mem_image, RP_W768, 0x5A5A);
+    put16(mem_image, RP_W45C, 0x5A5A);
+    put16(mem_image, RP_W394, menu);
+    put16(mem_image, RP_W396, count);
+    put16(mem_image, RP_W390, master);
+    put32(mem_image, RP_L97C, 0x1000u);
+    put32(mem_image, RP_SND7A, 0x00000008u);
+    memset(&r_blit, 0, sizeof r_blit);
+    memset(&r_swblit, 0, sizeof r_swblit);
+    memset(&r_scblit, 0, sizeof r_scblit);
+    r_tick = 0;
+    r_counter = 0;
+}
+
+static void base_rleaves(void)
+{
+    memset(&r_pal, 0, sizeof r_pal);
+    memset(&r_pen, 0, sizeof r_pen);
+    memset(&r_arm, 0, sizeof r_arm);
+    memset(&r_wcopy, 0, sizeof r_wcopy);
+    memset(&r_helper, 0, sizeof r_helper);
+    memset(&r_tiles, 0, sizeof r_tiles);
+    memset(&r_upreq, 0, sizeof r_upreq);
+    memset(&r_paint, 0, sizeof r_paint);
+    memset(&r_setup, 0, sizeof r_setup);
+    memset(&r_build, 0, sizeof r_build);
+    memset(&r_ext, 0, sizeof r_ext);
+    memset(&r_score, 0, sizeof r_score);
+    memset(&r_sword, 0, sizeof r_sword);
+    memset(&r_cur, 0, sizeof r_cur);
+    memset(&r_lvl, 0, sizeof r_lvl);
+    memset(r_pages, 0, sizeof r_pages);
+    memset(r_qlist, 0xFF, sizeof r_qlist);
+    memset(r_play, 0, sizeof r_play);
+    fill_144e4(&r_trans, 1, 0, 1);
+    fill_12fd0(&r_helper, &r_drive);
+    fill_peninit(&r_pen);
+    fill_setup(&r_setup);
+    r_pal.mem = mem_image;
+    r_pal.base_addr = RP_SCRATCH;
+    r_arm.mem = mem_image;
+    r_arm.f0ba = RP_SCRATCH;
+    r_arm.f096 = RP_SCRATCH;
+    r_arm.f07a = RP_SCRATCH;
+    r_arm.f006 = RP_SCRATCH;
+    r_arm.effe = RP_SCRATCH;
+    r_arm.f016 = RP_SCRATCH;
+    r_wcopy.mem = mem_image;
+    r_wcopy.dst_addr = RP_SCRATCH;
+    r_wcopy.src_addr = RP_SCRATCH;
+    r_cur.mem = mem_image;
+    r_cur.b0_addr = RP_SCRATCH;
+    r_cur.ae_addr = RP_SCRATCH + 2u;
+    r_cur.c402_addr = RP_SCRATCH + 4u;
+    r_cur.cf6_addr = RP_SCRATCH + 8u;
+    r_cur.cfe_addr = RP_SCRATCH + 0x0Cu;
+    r_cur.cfa_addr = RP_SCRATCH + 0x10u;
+    r_cur.play_addr = RP_SCRATCH + 0x40u;
+    /* $26B2A and $28624 get the same addresses run_lvl and
+     * run_28624 use above, so they work on memory those fixtures
+     * already stage. The driver's own assertions read neither. */
+    r_lvl.mem = mem_image;
+    r_lvl.tab_addr = L_TAB;
+    r_lvl.lvl_base = L_BASE;
+    r_lvl.tail.mem = mem_image;
+    r_lvl.tail.dst_addr = TB_DST;
+    r_lvl.tail.src_addr = TB_SRC;
+    r_score.slots = SU_SLOTS;
+    r_score.stride = SU_STRIDE;
+    r_score.count = SU_COUNT;
+    r_score.flag = SU_FLAG;
+    r_score.xtab = SU_XTAB;
+    r_score.desc = TB_DESC;
+    /* Its own record, so the slot-word count stays clean. */
+    r_score.stage = &r_scblit;
+    r_tiles.mem = mem_image;
+    r_tiles.tA = mem_image + RP_SCRATCH;
+    r_tiles.tB = mem_image + RP_SCRATCH;
+    r_upreq.rec = mem_image + RP_SCRATCH;
+    r_upreq.recaddr = RP_SCRATCH;
+    r_upreq.tail = r_play;
+    /* $26F3E with an all-$FF queue ends its walk at once, so only
+     * its own structural writes happen: the page word, the four
+     * cursors and the index fill. Every table address still has to
+     * be real for those. */
+    r_build.mem = mem_image;
+    r_build.b0 = RP_SCRATCH + 0x80u;
+    r_build.idmap = RP_SCRATCH;
+    r_build.eff6 = RP_SCRATCH;
+    r_build.effe = RP_SCRATCH;
+    r_build.f006 = RP_SCRATCH;
+    r_build.f07a = RP_SCRATCH;
+    r_build.f096 = RP_SCRATCH;
+    r_build.f0ba = RP_SCRATCH;
+    r_build.f016 = RP_SCRATCH;
+    r_build.t1658 = RP_SCRATCH;
+    r_build.t098c = RP_SCRATCH;
+    r_build.t0996 = RP_SCRATCH;
+    r_build.ta09c = RP_SCRATCH;
+    r_build.r444a = RP_SCRATCH;
+    r_build.r444e = RP_SCRATCH;
+    r_build.r4452 = RP_SCRATCH;
+    r_ext.w1658 = mem_image + RP_SCRATCH;
+    r_ext.w098c = mem_image + RP_SCRATCH;
+    /* $286EE stages its own request and writes a descriptor, so
+     * the slot loop is visible: one per player. */
+    r_sword.desc = RP_SWDESC;
+    r_sword.xtab = RP_SWXTAB;
+    r_sword.stage = &r_swblit;
+    r_pages[0].fa = r_fa;
+    r_pages[0].fe = r_fe;
+    r_pages[0].f6 = r_f6;
+    r_pages[0].ix = r_ix;
+    r_pages[0].ib = r_ib;
+    r_pages[1] = r_pages[0];
+}
+
+static void run_round(uint16_t menu, uint16_t count, uint16_t master)
+{
+    struct sis_round_prep t;
+
+    /* $144E4 reads the records base_qcy stages, all of them below
+     * $1000, so it goes first and the round cells at $7000 follow
+     * untouched. */
+    base_qcy();
+    base_rleaves();
+    base_round(menu, count, master);
+    memset(&t, 0, sizeof t);
+    t.mem = mem_image;
+    t.at.w394 = RP_W394;
+    t.at.w396 = RP_W396;
+    t.at.w390 = RP_W390;
+    t.at.f39a = RP_F39A;
+    t.at.f39c = RP_F39C;
+    t.at.w000 = RP_W000;
+    t.at.w002 = RP_W002;
+    t.at.f006 = RP_F006;
+    t.at.f008 = RP_F008;
+    t.at.f00a = RP_F00A;
+    t.at.f75c = RP_F75C;
+    t.at.f75e = RP_F75E;
+    t.at.f760 = RP_F760;
+    t.at.f762 = RP_F762;
+    t.at.f76a = RP_F76A;
+    t.at.w768 = RP_W768;
+    t.at.l970 = RP_L970;
+    t.at.l974 = RP_L974;
+    t.at.l978 = RP_L978;
+    t.at.l408 = RP_L408;
+    t.at.l40c = RP_L40C;
+    t.at.w45c = RP_W45C;
+    t.at.f45e = RP_F45E;
+    t.at.f460 = RP_F460;
+    t.at.l97c = RP_L97C;
+    t.at.slots = RP_SLOTS;
+    t.at.snd7a = RP_SND7A;
+    t.banner.desc[0] = RP_B0;
+    t.banner.desc[1] = RP_B1;
+    t.banner.desc[2] = RP_B2;
+    t.banner.desc[3] = RP_B3;
+    t.banner.attr[0] = 0x1C00;
+    t.banner.attr[1] = 0x2000;
+    t.banner.attr[2] = 0x1C00;
+    t.banner.attr[3] = 0x2400;
+    t.tick = &r_tick;
+    t.counter = &r_counter;
+    t.blit = &r_blit;
+    t.pal = &r_pal;
+    t.pen = &r_pen;
+    t.arm = &r_arm;
+    t.wcopy = &r_wcopy;
+    t.trans = &r_trans;
+    t.helper = &r_helper;
+    t.play = r_play;
+    t.tiles = &r_tiles;
+    t.lvl6 = RP_SCRATCH;
+    t.upreq = &r_upreq;
+    t.paint = &r_paint;
+    t.d6 = &r_d6;
+    t.setup = &r_setup;
+    t.build = &r_build;
+    t.ext = &r_ext;
+    t.pages = r_pages;
+    t.list = r_qlist;
+    t.count = &r_bcount;
+    t.opt_ae = 8;
+    t.cur = &r_cur;
+    t.score = &r_score;
+    t.sword = &r_sword;
+    t.lvl = &r_lvl;
+    t.snd_dis = RP_SNDDIS;
+    t.snd_latch = RP_SNDLATCH;
+    sis_round_prep(&t);
+}
+
 
 int main(void)
 {
@@ -5672,6 +6034,79 @@ int main(void)
         check((mem[BE_FLAGS + 2u] == 0x77u), "bh3 flag2");
         check((get32(mem, BE_TAB + 12u) == 0x6a97u), "bh3 slot3");
         check((mem[BE_FLAGS + 3u] == 0x77u), "bh3 flag3");
+    }
+
+    {
+        pthread_t th;
+
+        r_stop = 0;
+        if (pthread_create(&th, 0, r_feeder, 0) != 0) {
+            printf("FAIL round feeder spawn\n");
+            failures++;
+        } else {
+            /* RP0: a quiet round - menu 0 and master not 1 - so
+             * the playfield starts off-screen and scrolls in. */
+            run_round(0, 1, 0);
+            check((mem_image[RP_F75C] == 0), "rp0 f75c");
+            check((mem_image[RP_F006] == 0), "rp0 f006");
+            check((mem_image[RP_F008] == 0), "rp0 f008");
+            check((mem_image[RP_F00A] == 0), "rp0 f00a");
+            check((mem_image[RP_F75E] == 1), "rp0 f75e set");
+            check((mem_image[RP_F760] == 0), "rp0 f760");
+            check((mem_image[RP_F762] == 0), "rp0 f762");
+            check((mem_image[RP_F76A] == 0), "rp0 f76a");
+            check((mem_image[RP_F45E] == 0), "rp0 f45e");
+            check((mem_image[RP_F460] == 0xFF), "rp0 f460 set");
+            check((get16(mem_image, RP_W45C) == 0), "rp0 w45c");
+            check((get16(mem_image, RP_W768) == 0xFFFF), "rp0 w768 set");
+            check((get32(mem_image, RP_L970) == 0), "rp0 l970");
+            check((get32(mem_image, RP_L974) == 0), "rp0 l974");
+            check((get32(mem_image, RP_L978) == 0), "rp0 l978");
+            check((get32(mem_image, RP_L408) == RP_L40C),
+                  "rp0 l408 points at l40c");
+            check((mem_image[RP_F39A] == 1), "rp0 f39a left set");
+            check((mem_image[RP_F39C] == 1), "rp0 f39c");
+            check((r_blit.n == 2u), "rp0 two banners");
+            check((r_blit.desc == RP_B1 && r_blit.arg == 0x2000),
+                  "rp0 second banner");
+            check((r_lvl.level == 0), "rp0 level word passed");
+            check((get16(mem_image, RP_W000) == 0), "rp0 scrolled home");
+            check((r_cur.param == 2), "rp0 last scroll step");
+            check((r_counter == 72u), "rp0 frame count");
+            check((r_swblit.n == 1u), "rp0 one slot word");
+
+            /* RP1: two players - the second banner pair goes, the
+             * count byte carries both bits, two slot words. */
+            run_round(0, 2, 0);
+            check((r_blit.n == 4u), "rp1 four banners");
+            check((r_blit.desc == RP_B3 && r_blit.arg == 0x2400),
+                  "rp1 fourth banner");
+            check((mem_image[RP_F39C] == 3), "rp1 f39c");
+            check((r_swblit.n == 2u), "rp1 two slot words");
+            check((r_counter == 72u), "rp1 frame count");
+
+            /* RP2: master state 1 is not a quiet round. */
+            run_round(0, 1, 1);
+            check((get16(mem_image, RP_W000) == 0),
+                  "rp2 no off-screen start");
+            check((r_counter == 4u), "rp2 frame count");
+
+            /* RP3: a non-zero menu word is not quiet either, and 2
+             * is the value that runs the word copy. */
+            run_round(2, 1, 0);
+            check((get16(mem_image, RP_W000) == 0),
+                  "rp3 no off-screen start");
+            check((r_counter == 4u), "rp3 frame count");
+            check((r_lvl.level == 2), "rp3 level word passed");
+
+            /* RP4: menu 4 frames $144E4 from the other side. */
+            run_round(4, 1, 0);
+            check((r_counter == 4u), "rp4 frame count");
+            check((r_lvl.level == 4), "rp4 level word passed");
+
+            r_stop = 1;
+            pthread_join(th, 0);
+        }
     }
 
     if (failures != 0) {

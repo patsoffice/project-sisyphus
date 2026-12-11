@@ -33,7 +33,7 @@ OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
        $(BUILD)/phys.o $(BUILD)/script.o $(BUILD)/text.o \
        $(BUILD)/respawn.o $(BUILD)/t6g.o $(BUILD)/w121b8.o \
-       $(BUILD)/dchain.o $(BUILD)/bios.o
+       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
@@ -125,8 +125,8 @@ $(BUILD)/test_sight: tests/test_sight.c src/phys.c src/phys.h src/interp.c src/i
 $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_orient.c src/phys.c src/interp.c
 
-$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/dchain.c src/dchain.h src/bios.c src/bios.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_setup.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c
+$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/dchain.c src/dchain.h src/bios.c src/bios.h src/round.c src/round.h src/display.c src/display.h src/tile.c src/tile.h src/frame.c src/frame.h | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_setup.c src/round.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c src/display.c src/tile.c src/frame.c
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_script.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c

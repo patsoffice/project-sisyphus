@@ -30,8 +30,11 @@
  * scatter overflowed chunk D; chunk I at $14400 holds the
  * slots.o setup-leaf slice, sectioned out when the cursor
  * seeder overflowed chunk B, and the BIOS $401Fxx services when
- * the catch-all chunk C filled. Later slices follow the same
- * pattern when a chunk fills again.
+ * the catch-all chunk C filled. round.o joined them whole rather
+ * than by section, because every routine in it is a setup leaf.
+ * That leaves chunk I about $340 short of $17FFE, so the next
+ * routine to land there wants a chunk of its own instead.
+ * Later slices follow the same pattern when a chunk fills again.
  */
 ENTRY(_cart_entry)
 
@@ -88,6 +91,7 @@ SECTIONS
     *slots.o(.text.setup)
     *dchain.o(.text.setup)
     *bios.o(.text.setup)
+    *round.o(.text .text.*)
   } > CART
 
   .fixup0 0x17FFE :

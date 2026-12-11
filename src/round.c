@@ -1,0 +1,193 @@
+/* Round preparation: the first half of $10504, $1050C to $1079C.
+ *
+ * The ROM holds $400394 in A2, $400396 in D2 and the $142
+ * trampoline in A4 for its whole length, so those three reads
+ * recur throughout; here they come off the cells each time, which
+ * is the same thing because nothing in this half writes them.
+ */
+#include "round.h"
+
+#include "frame.h"
+
+static uint16_t rd_w(const uint8_t *mem, uint32_t off)
+{
+    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
+}
+
+static void wr_w(uint8_t *mem, uint32_t off, uint16_t v)
+{
+    mem[off] = (uint8_t)(v >> 8);
+    mem[off + 1u] = (uint8_t)v;
+}
+
+static uint32_t rd_l(const uint8_t *mem, uint32_t off)
+{
+    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
+        ((uint32_t)mem[off + 2u] << 8) | mem[off + 3u];
+}
+
+static void wr_l(uint8_t *mem, uint32_t off, uint32_t v)
+{
+    mem[off] = (uint8_t)(v >> 24);
+    mem[off + 1u] = (uint8_t)(v >> 16);
+    mem[off + 2u] = (uint8_t)(v >> 8);
+    mem[off + 3u] = (uint8_t)v;
+}
+
+/* $1067E, $10650 and the rest: ask for a frame and wait for it.
+ * The byte goes up before every wait in this half. */
+static void ask_frame(const struct sis_round_prep *t)
+{
+    t->mem[t->at.f39a] = 1;
+    sis_frame_wait(t->tick, t->counter);
+}
+
+/* $1061A and $1065E: the same two-part gate, on the menu word
+ * being clear AND the master state not being 1. */
+static int quiet_round(const struct sis_round_prep *t)
+{
+    return rd_w(t->mem, t->at.w394) == 0 &&
+        rd_w(t->mem, t->at.w390) != 1u;
+}
+
+void sis_round_prep(const struct sis_round_prep *t)
+{
+    uint8_t *mem = t->mem;
+    uint16_t count;
+    uint16_t i;
+
+    sis_palclear(t->pal);
+    sis_283c2(mem, t->pen);
+    sis_armreset(t->arm);
+
+    /* $10530 to $105B2. D0 is cleared as a BYTE at $10530 and
+     * again at $1054C, and $1053E widens it in between, so the
+     * two word stores take 0 either way. */
+    mem[t->at.f75c] = 0;
+    mem[t->at.f39c] = 0;
+    wr_w(mem, t->at.w000, 0);
+    wr_w(mem, t->at.w002, 0);
+    mem[t->at.f008] = 0;
+    mem[t->at.f006] = 0;
+    mem[t->at.f00a] = 0;
+    wr_l(mem, t->at.l978, 0);
+    wr_l(mem, t->at.l974, 0);
+    wr_l(mem, t->at.l970, 0);
+    wr_l(mem, t->at.l408, t->at.l40c);
+    mem[t->at.f75e] = 1;
+    mem[t->at.f762] = 0;
+    wr_w(mem, t->at.w45c, 0);
+    mem[t->at.f760] = 0;
+    mem[t->at.f45e] = 0;
+    mem[t->at.f460] = 0xFF;
+    wr_w(mem, t->at.w768, 0xFFFF);
+    mem[t->at.f76a] = 0;
+
+    if (rd_w(mem, t->at.w394) == 2u)
+        sis_wordcopy(t->wcopy);
+
+    /* $105C8: level 4 frames the transition 25 ABOVE the $40097C
+     * long, every other level 25 below. Both push that long as the
+     * second argument and the shifted one as the first. */
+    {
+        int32_t anchor = (int32_t)rd_l(mem, t->at.l97c);
+        int32_t shifted = rd_w(mem, t->at.w394) == 4u
+            ? anchor + 25 : anchor - 25;
+
+        sis_144e4(mem, (int)shifted, (int)anchor, t->trans);
+    }
+
+    sis_12fd0(t->helper);
+    ask_frame(t);
+    (void)sis_upload(t->play, t->tiles, t->lvl6, t->upreq, t->d6);
+
+    /* $10628: a quiet round starts the playfield $F0 off-screen,
+     * which the scroll loop at the bottom walks back to zero. */
+    if (quiet_round(t)) {
+        wr_w(mem, t->at.w000, 0xFF10);
+        wr_w(mem, t->at.w002, 0xFF10);
+    }
+
+    sis_16f6c(t->play, t->tiles, t->paint, t->d6);
+    sis_setup(t->setup);
+    /* $10644 and $1064A: twice, which fills both display pages. */
+    (void)sis_build(t->build, t->list, t->opt_ae, 1, t->ext, t->pages,
+                    t->count);
+    (void)sis_build(t->build, t->list, t->opt_ae, 1, t->ext, t->pages,
+                    t->count);
+    ask_frame(t);
+
+    if (quiet_round(t)) {
+        t->cur->param = (int32_t)(int16_t)rd_w(mem, t->at.w000);
+        sis_curseed(t->cur);
+    }
+    ask_frame(t);
+
+    /* $1068C to $106C8. The first two banners always go; the
+     * second pair only in a two-player round. $2572 reads just the
+     * descriptor and the attribute, so the "pea $5A" the ROM
+     * pushes ahead of the $107FA call has no counterpart here. */
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->banner.desc[0],
+                    t->banner.attr[0]);
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->banner.desc[1],
+                    t->banner.attr[1]);
+    if (rd_w(mem, t->at.w396) == 2u) {
+        bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->banner.desc[2],
+                        t->banner.attr[2]);
+        bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->banner.desc[3],
+                        t->banner.attr[3]);
+    }
+
+    /* $106CE: both halves of this are the count word's LOW byte,
+     * one of them decremented, and the whole thing is a byte
+     * operation - so a count of 1 gives 0 | 1 and a count of 2
+     * gives 1 | 2. */
+    {
+        uint8_t lo = mem[t->at.w396 + 1u];
+
+        mem[t->at.f39c] = (uint8_t)((uint8_t)(lo - 1u) | lo);
+    }
+
+    sis_28624(mem, t->score);
+
+    /* $106EE: one slot word per player, walking $400018 at stride
+     * $E2. The index is the count plus the loop counter less one,
+     * narrowed to a byte. */
+    count = rd_w(mem, t->at.w396);
+    for (i = 0; i != count; i++) {
+        uint32_t slot = t->at.slots + (uint32_t)i * 0xE2u;
+
+        sis_286ee(mem, t->sword, slot + 0x6Au,
+                  (int8_t)(int32_t)((int32_t)(int16_t)count +
+                                    (int32_t)(int16_t)i - 1));
+    }
+
+    sis_frame_wait(t->tick, t->counter);
+    t->lvl->level = rd_w(mem, t->at.w394);
+    sis_lvltable(t->lvl);
+
+    /* $1073C: level 0 gets its own jingle, whose id sits as a long
+     * at $1EF7A. */
+    if (rd_w(mem, t->at.w394) == 0)
+        (void)sis_sound(mem, t->snd_dis, t->snd_latch,
+                        (uint8_t)rd_l(mem, t->at.snd7a));
+
+    /* $1075A: the scroll-in. Four pixels a frame until the word
+     * reaches -$20, then two, and the loop ends when it hits 0 -
+     * $10760 tests for zero, not for sign, so a word that steps
+     * past zero would run away. It cannot: -$F0 is a multiple of
+     * both steps and the switch happens at -$20. */
+    if (quiet_round(t)) {
+        while (rd_w(mem, t->at.w000) != 0) {
+            int16_t v = (int16_t)rd_w(mem, t->at.w000);
+            int8_t step = (int8_t)(-32 <= v ? 2 : 4);
+
+            wr_w(mem, t->at.w000,
+                 (uint16_t)(rd_w(mem, t->at.w000) +
+                            (uint16_t)(int16_t)step));
+            t->cur->param = (int32_t)(int16_t)step;
+            sis_curseed(t->cur);
+            ask_frame(t);
+        }
+    }
+}
