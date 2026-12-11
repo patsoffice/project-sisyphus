@@ -16,6 +16,7 @@
 #include <time.h>
 
 #include "machine.h"
+#include "terrain.h"
 
 static uint8_t mem[0x6000];
 static int failures;
@@ -685,6 +686,72 @@ static void t_hstable(void)
     check(mem[H_TDESC + 1u] == 22u, "11ff8 master 2 starts at 13");
 }
 
+/* ---- $1A9CC ------------------------------------------------ */
+
+#define P_SRC 0x1000u
+#define P_DST 0x1800u
+
+/* Taken off the board by tests/phosphor/diff_1a9cc.rhai with the
+ * mixed source staged below, so these 54 bytes are the ROM's own
+ * answer and not a second reading of the disassembly. */
+static const uint8_t pack_want[54] = {
+        0x8D, 0x25, 0xFA, 0x3A, 0xB5, 0xB8, 0x30, 0xFC, 0xDB,
+        0x61, 0xD1, 0x77, 0x4E, 0x7F, 0xC6, 0xFC, 0x41, 0xD1,
+        0x1C, 0x72, 0x15, 0xC8, 0x52, 0xB4, 0xD7, 0x40, 0xD2,
+        0xD5, 0x75, 0x83, 0x59, 0xD9, 0x76, 0xF5, 0xED, 0x84,
+        0xE3, 0xF9, 0xB6, 0x94, 0x9F, 0x6A, 0x7B, 0x3E, 0xFD,
+        0xC9, 0x74, 0xFD, 0xFF, 0xA5, 0xE3, 0x7B, 0x5F, 0x7C
+};
+
+static void t_pack(void)
+{
+    unsigned int pass;
+    unsigned int k;
+    int same = 1;
+
+    fill(P_SRC, 0x200, 0);
+    fill(P_DST, 0x80, 0x5A);
+    for (pass = 0; pass < 6u; pass++) {
+        uint32_t b = P_SRC + pass * 0x40u;
+
+        for (k = 0; k < 8u; k++)
+            put16(b + k * 8u,
+                  (uint16_t)(0x1234u + pass * 0x111u + k * 0x2Bu));
+    }
+    sis_1a9cc(mem, P_DST, P_SRC);
+    for (k = 0; k < 54u; k++)
+        if (mem[P_DST + k] != pack_want[k])
+            same = 0;
+    check(same, "1a9cc matches the board's 54 bytes");
+    /* The sixth round writes only its first long. */
+    check(mem[P_DST + 54u] == 0x5A, "1a9cc wrote no more than 54");
+
+    /* A single bit per source word, so a width or shift that is
+     * off moves exactly one output bit. */
+    fill(P_SRC, 0x200, 0);
+    fill(P_DST, 0x80, 0x5A);
+    for (pass = 0; pass < 6u; pass++)
+        for (k = 0; k < 8u; k++)
+            put16(P_SRC + pass * 0x40u + k * 8u, (uint16_t)(1u << k));
+    sis_1a9cc(mem, P_DST, P_SRC);
+    /* Worked through for pass 0, where the eight source words
+     * hold 1, 2, 4, ... 128:
+     *   src[0] is 1, shifted left 6      -> $0040
+     *   src[8] is 2, rotated right 4     -> $20000000
+     *   OR.W those                       -> $20000040
+     *   SWAP                             -> $00402000
+     *   src[$10] is 4, shifted left 2    -> $0010, OR.W it
+     *                                    -> $00402010
+     *   src[$18] is the word 2, and $1A9F0 is an OR.B, so it
+     *   takes the HIGH byte of that word - zero - and the value
+     *   stands. That byte-against-word read is the easiest thing
+     *   here to get wrong, which is why this case is worth
+     *   keeping beside the board's own bytes. */
+    check(get32(P_DST) == 0x00402010u,
+          "1a9cc single-bit first long");
+    check(mem[P_DST + 54u] == 0x5A, "1a9cc single-bit length");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -704,6 +771,7 @@ int main(void)
     t_hiscore();
     t_rle();
     t_hstable();
+    t_pack();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {
