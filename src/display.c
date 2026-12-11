@@ -657,7 +657,15 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
 
             status = -64;
             if (y > -0x40 && y < 0x100) {
-                sis_emit_sprite(mem, rd_be32(mem + row),
+                /* TWO loads, not one. $27EC4 is
+                 * "movea.l $8(A1),A0" and $27EC8 is
+                 * "move.l (A0),-(A7)", so the sprite argument is
+                 * the long AT the long this cell holds. Measured
+                 * on the board: $26F3E's output is byte-identical
+                 * to calling $1A8D2 with the doubly-dereferenced
+                 * address and nothing like the singly-
+                 * dereferenced one. */
+                sis_emit_sprite(mem, rd_be32(mem + rd_be32(mem + row)),
                                 (int16_t)((int16_t)rd_be16(mem + row + 4) +
                                           0x18),
                                 (int16_t)y, 0x2000, &e);

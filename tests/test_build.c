@@ -28,11 +28,24 @@ static void put32(uint8_t *mem, uint32_t off, uint32_t v)
 int main(void)
 {
     static uint8_t mem[2048];
-    static uint16_t fa[256];
-    static uint16_t fe[256];
-    static uint16_t f6[256];
+    /* Sized to survive a WRONG port, not just a right one. A
+     * sprite whose count byte is 0 appends 256 times (the byte
+     * is decremented before the test, so it wraps the whole way
+     * round), and the entry cap is checked once per queue entry
+     * rather than per append - so one bad record can push the
+     * total past 256. A fixture that overflows here aborts under
+     * ASan before any assertion can report, which turns a clear
+     * failure into an unreadable one. */
+    static uint16_t fa[512];
+    static uint16_t fe[512];
+    static uint16_t f6[512];
     static int16_t ix[64];
-    static int16_t ib[64];
+    /* One entry per APPEND, so this has to be as long as fa and
+     * friends, not as long as the 56-word index fill. A sprite
+     * whose count byte is 0 appends 256 times - the byte is
+     * decremented before the test, so it wraps the whole way
+     * round - and ib[64] overflowed before this was widened. */
+    static int16_t ib[512];
     static uint8_t list[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
     struct sis_bpage pg[2];
     struct sis_btables t;
@@ -106,7 +119,12 @@ int main(void)
     put16(mem, 0x400, 0x200);
     put16(mem, 0x402, 0x300);
     put16(mem, 0x408, 0x400);
-    put32(mem, 0x440, 0x380);
+    /* The type-0x29 sprite is reached through TWO loads
+     * ($27EC4 then $27EC8), so this cell holds a pointer to a
+     * pointer. Routing it through 0x430 to the same record at
+     * 0x380 keeps the expected triplet unchanged. */
+    put32(mem, 0x430, 0x380);
+    put32(mem, 0x440, 0x430);
     put16(mem, 0x444, 0x20);
     put16(mem, 0x446, 0x10);
     mem[0x300] = 4;
@@ -283,6 +301,77 @@ int main(void)
         }
     }
 
+    /* The type-0x29 sprite is reached through TWO loads.
+     * $27EC4 is "movea.l $8(A1),A0" and $27EC8 is
+     * "move.l (A0),-(A7)", so the argument is the long AT the
+     * long that cell holds. Measured on the board: $26F3E's
+     * output is byte-identical to calling $1A8D2 with the
+     * doubly-dereferenced address and nothing like the singly-
+     * dereferenced one.
+     *
+     * The main fixture above cannot show this - routing its
+     * chain through an extra cell to the same record keeps its
+     * triplets identical either way, so it does not
+     * discriminate. This block makes the two readings land on
+     * sprite data with DIFFERENT entry counts, which the total
+     * count then separates: one entry for the right answer, two
+     * for the wrong one. */
+    {
+        static uint8_t d29[0x4000];
+        static uint8_t w1658[0x40];
+        static uint16_t cfa[64];
+        static uint16_t cfe[64];
+        static uint16_t cf6[64];
+        static int16_t cix[64];
+        static int16_t cib[64];
+        static uint8_t q29[4] = { 0, 0xFF, 0xFF, 0xFF };
+        struct sis_bpage cp[2];
+        struct sis_btables ct;
+        struct sis_ext_tables cxt;
+        uint16_t cn = 0;
+
+        memset(d29, 0, sizeof d29);
+        memset(w1658, 0, sizeof w1658);
+        memset(&ct, 0, sizeof ct);
+        memset(&cxt, 0, sizeof cxt);
+        cxt.w1658 = w1658;
+        ct.mem = d29;
+        ct.b0 = 0x10;
+        ct.idmap = 0x2000;
+        ct.t1658 = 0x2200;
+        /* id 0 names a type-0x29 record with index 0. */
+        put32(d29, 0x2000, 0x2100);
+        d29[0x2100] = 0x29;
+        d29[0x2101] = 0;
+        /* row = t1658. Its coordinates sit past the pointer. */
+        put32(d29, 0x2200, 0x2300);
+        put16(d29, 0x2204, 0x0020);
+        put16(d29, 0x2206, 0x0020);
+        /* Two loads land on the record at 0x2400, whose sprite
+         * data emits ONE entry. */
+        put32(d29, 0x2300, 0x2400);
+        put32(d29, 0x2408, 0x2500);
+        d29[0x2500] = 1;
+        /* One load would land on 0x2300 itself, whose +8 points
+         * at data emitting TWO. */
+        put32(d29, 0x2308, 0x2600);
+        d29[0x2600] = 2;
+        cp[0].fa = cfa;
+        cp[0].fe = cfe;
+        cp[0].f6 = cf6;
+        cp[0].ix = cix;
+        cp[0].ib = cib;
+        cp[1] = cp[0];
+
+        (void)sis_build(&ct, q29, 0x08, 1, &cxt, cp, &cn);
+        if (cn != 1) {
+            printf("FAIL 0x29 deref: got %u entries want 1\n", cn);
+            failures++;
+        } else {
+            printf("ok 0x29 sprite is reached through two loads\n");
+        }
+    }
+
     /* An out-of-range id does not end the walk. $2705E's loop
      * head tests the -1 terminator, the queue-pointer bound and
      * the 60-entry cap, and nothing else - so an id past the
@@ -297,9 +386,9 @@ int main(void)
     {
         static uint8_t with_bad[4] = { 40, 1, 0xFF, 0xFF };
         static uint8_t without[4] = { 1, 0xFF, 0xFF, 0xFF };
-        static uint16_t afa[256];
-        static uint16_t afe[256];
-        static uint16_t af6[256];
+        static uint16_t afa[512];
+        static uint16_t afe[512];
+        static uint16_t af6[512];
         uint16_t na = 0;
         uint16_t nb = 0;
         int same = 1;
