@@ -1,0 +1,223 @@
+// diff_26bee.rhai - ROM-vs-C differential for $26BEE and $26C78,
+// the two per-player animation publishers the VBLANK chain runs
+// through $28788.
+//
+// Usage:
+//   phosphor-script run tests/phosphor/diff_26bee.rhai \
+//     --machine marblemadness <roms>
+//
+// The two are near-twins and the differences are the whole point of
+// pinning them together. Both walk the player records at $400018 on
+// a 226-byte stride, for as many players as the word at $400396
+// names, and both publish one word from a ROM table to a hardware
+// cell. They differ in five ways:
+//
+//                     $26BEE            $26C78
+//   index byte        record +112       record +113
+//   extra gate        +216 must be 0    none
+//   index shift       asr.l #2 then x2  asr.l #1 then x2
+//   tables            $20B34 / $20B54   $20B74 / $20B94
+//   publish to        $B00006 / $B0000E $B00016 / $B0001E
+//   wrap bound        63                31
+//
+// In each pair the second of the two is chosen when the record's
+// flag byte at +25 is non-zero.
+//
+// Rather than hardcode the published words, every vector reads the
+// ROM table at the offset it expects and asserts the hardware cell
+// equals THAT. A wrong shift then fails on the value, not merely on
+// a number nobody can check against the ROM.
+//
+// Two signed reads are pinned because both are easy to miss:
+//
+// - the index is sign-extended before the shift, so an index with
+//   bit 7 set reads BELOW the table rather than far above it.
+// - the wrap test is a "ble", which is SIGNED, so a negative index
+//   never wraps. $26C78 with index $80 advances to $81 and stays.
+//
+// Neither is reachable while the routine's own wrap keeps the index
+// in range, but the port reads them the same way the ROM does.
+
+import "mach" as h;
+
+const REC = 0x400018;
+const STRIDE = 226;
+const NPLAY = 0x400396;
+
+let vectors = 0;
+
+// Clear one record and the player count, then set the count to n.
+fn stage(m, n) {
+    h::budget(m, 1);
+    for j in 0..(226 * 2) {
+        h::poke8(m, 0x400018 + j, 0);
+    }
+    h::poke16(m, 0x400396, n);
+    for j in 0..0x20 {
+        h::poke8(m, 0xB00000 + j, 0);
+    }
+    h::arm_trap(m);
+}
+
+fn want(got, exp, what) {
+    if got != exp {
+        throw what + ": got " + got + " want " + exp;
+    }
+}
+
+// ---------------- $26BEE ----------------
+
+// $FF in the index byte means inactive: nothing is published and
+// the byte is left alone.
+stage(m, 1);
+h::poke8(m, 0x400018 + 112, 0xFF);
+h::plant(m, 0x401280, 0x26BEE, "26bee ff", 30, []);
+want(m.read(0, 0x400018 + 112), 0xFF, "26bee FF leaves the index");
+want(h::rd16(m, 0xB00006), 0, "26bee FF publishes nothing");
+vectors += 2;
+
+// The gate at +216 suppresses the whole arm.
+stage(m, 1);
+h::poke8(m, 0x400018 + 112, 4);
+h::poke8(m, 0x400018 + 216, 1);
+h::plant(m, 0x401280, 0x26BEE, "26bee gated", 30, []);
+want(m.read(0, 0x400018 + 112), 4, "26bee gate leaves the index");
+want(h::rd16(m, 0xB00006), 0, "26bee gate publishes nothing");
+vectors += 2;
+
+// Flag clear: table $20B34, cell $B00006, offset (idx >> 2) * 2.
+stage(m, 1);
+h::poke8(m, 0x400018 + 112, 4);
+h::plant(m, 0x401280, 0x26BEE, "26bee low", 30, []);
+want(h::rd16(m, 0xB00006), h::rd16(m, 0x20B34 + 2),
+     "26bee publishes 20B34 at offset 2 for index 4");
+want(m.read(0, 0x400018 + 112), 5, "26bee advances the index");
+vectors += 2;
+
+// Flag set: table $20B54, cell $B0000E, same offset.
+stage(m, 1);
+h::poke8(m, 0x400018 + 112, 4);
+h::poke8(m, 0x400018 + 25, 1);
+h::plant(m, 0x401280, 0x26BEE, "26bee high", 30, []);
+want(h::rd16(m, 0xB0000E), h::rd16(m, 0x20B54 + 2),
+     "26bee flag picks 20B54 and B0000E");
+want(h::rd16(m, 0xB00006), 0, "26bee flag leaves B00006 alone");
+vectors += 2;
+
+// The shift is by 2, so indices 4 to 7 all land on offset 2.
+stage(m, 1);
+h::poke8(m, 0x400018 + 112, 7);
+h::plant(m, 0x401280, 0x26BEE, "26bee shift", 30, []);
+want(h::rd16(m, 0xB00006), h::rd16(m, 0x20B34 + 2),
+     "26bee index 7 still lands on offset 2");
+vectors += 1;
+
+// 63 is the last index: it publishes, then the byte wraps to 0.
+stage(m, 1);
+h::poke8(m, 0x400018 + 112, 63);
+h::plant(m, 0x401280, 0x26BEE, "26bee wrap", 30, []);
+want(m.read(0, 0x400018 + 112), 0, "26bee wraps at 63");
+vectors += 1;
+
+// 62 advances to 63 and does not wrap.
+stage(m, 1);
+h::poke8(m, 0x400018 + 112, 62);
+h::plant(m, 0x401280, 0x26BEE, "26bee nowrap", 30, []);
+want(m.read(0, 0x400018 + 112), 63, "26bee 62 goes to 63");
+vectors += 1;
+
+// Two players: the second record is 226 bytes on.
+stage(m, 2);
+h::poke8(m, 0x400018 + 112, 4);
+h::poke8(m, 0x400018 + 226 + 112, 8);
+h::plant(m, 0x401280, 0x26BEE, "26bee two", 30, []);
+want(m.read(0, 0x400018 + 112), 5, "26bee player 0 advances");
+want(m.read(0, 0x400018 + 226 + 112), 9, "26bee player 1 advances");
+vectors += 2;
+
+// ---------------- $26C78 ----------------
+
+stage(m, 1);
+h::poke8(m, 0x400018 + 113, 0xFF);
+h::plant(m, 0x401280, 0x26C78, "26c78 ff", 30, []);
+want(m.read(0, 0x400018 + 113), 0xFF, "26c78 FF leaves the index");
+want(h::rd16(m, 0xB00016), 0, "26c78 FF publishes nothing");
+vectors += 2;
+
+// $26C78 has NO +216 gate: the same staging that suppressed $26BEE
+// must not suppress this one. This is the vector that separates the
+// twins.
+stage(m, 1);
+h::poke8(m, 0x400018 + 113, 4);
+h::poke8(m, 0x400018 + 216, 1);
+h::plant(m, 0x401280, 0x26C78, "26c78 ungated", 30, []);
+want(m.read(0, 0x400018 + 113), 5, "26c78 ignores the +216 gate");
+vectors += 1;
+
+// Flag clear: table $20B74, cell $B00016, offset (idx >> 1) * 2.
+// Index 4 lands on offset 4 here where $26BEE lands on 2.
+stage(m, 1);
+h::poke8(m, 0x400018 + 113, 4);
+h::plant(m, 0x401280, 0x26C78, "26c78 low", 30, []);
+want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 + 4),
+     "26c78 publishes 20B74 at offset 4 for index 4");
+want(m.read(0, 0x400018 + 113), 5, "26c78 advances the index");
+vectors += 2;
+
+// Flag set: table $20B94, cell $B0001E.
+stage(m, 1);
+h::poke8(m, 0x400018 + 113, 4);
+h::poke8(m, 0x400018 + 25, 1);
+h::plant(m, 0x401280, 0x26C78, "26c78 high", 30, []);
+want(h::rd16(m, 0xB0001E), h::rd16(m, 0x20B94 + 4),
+     "26c78 flag picks 20B94 and B0001E");
+vectors += 1;
+
+// The shift is by 1, so 4 and 5 share an offset but 4 and 6 do not.
+stage(m, 1);
+h::poke8(m, 0x400018 + 113, 5);
+h::plant(m, 0x401280, 0x26C78, "26c78 shift5", 30, []);
+want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 + 4),
+     "26c78 index 5 shares offset 4");
+vectors += 1;
+
+stage(m, 1);
+h::poke8(m, 0x400018 + 113, 6);
+h::plant(m, 0x401280, 0x26C78, "26c78 shift6", 30, []);
+want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 + 6),
+     "26c78 index 6 moves to offset 6");
+vectors += 1;
+
+// 31 is the last index here, not 63.
+stage(m, 1);
+h::poke8(m, 0x400018 + 113, 31);
+h::plant(m, 0x401280, 0x26C78, "26c78 wrap", 30, []);
+want(m.read(0, 0x400018 + 113), 0, "26c78 wraps at 31");
+vectors += 1;
+
+stage(m, 1);
+h::poke8(m, 0x400018 + 113, 30);
+h::plant(m, 0x401280, 0x26C78, "26c78 nowrap", 30, []);
+want(m.read(0, 0x400018 + 113), 31, "26c78 30 goes to 31");
+vectors += 1;
+
+// A 63 here is PAST this routine's bound, so it wraps where $26BEE
+// would have kept it.
+stage(m, 1);
+h::poke8(m, 0x400018 + 113, 63);
+h::plant(m, 0x401280, 0x26C78, "26c78 past", 30, []);
+want(m.read(0, 0x400018 + 113), 0, "26c78 wraps an index of 63 too");
+vectors += 1;
+
+// Index $80 is negative once sign-extended: it reads BELOW the table
+// and the "ble" wrap test never fires, so it advances to $81.
+stage(m, 1);
+h::poke8(m, 0x400018 + 113, 0x80);
+h::plant(m, 0x401280, 0x26C78, "26c78 signed", 30, []);
+want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 - 128),
+     "26c78 index 80 reads 128 bytes below the table");
+want(m.read(0, 0x400018 + 113), 0x81,
+     "26c78 a negative index never wraps");
+vectors += 2;
+
+print("diff_26bee ok: " + vectors + " vectors");
