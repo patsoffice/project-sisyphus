@@ -766,7 +766,7 @@ fn chain3(m, cell, p, q, data, word) {
     h::poke16(m, data + 4, word);
 }
 
-fn stage3(m, w4e, w50, decoy) {
+fn stage3(m, ty, w4e, w50, decoy) {
     h::budget(m, 1);
     for i in 0..31 {
         let at = 0x4001DC + i * 0x0E;
@@ -774,7 +774,7 @@ fn stage3(m, w4e, w50, decoy) {
             h::poke8(m, at + j, 0);
         }
     }
-    h::poke8(m, 0x4001DC, 3);
+    h::poke8(m, 0x4001DC, ty);
     h::poke8(m, 0x4001DC + 1, 0);
     for i in 0..0x1F {
         h::poke8(m, 0x4003BC + i, 0xFF);
@@ -815,11 +815,11 @@ fn stage3(m, w4e, w50, decoy) {
 // $1A8D2 calls in the ROM's own order and with its own flags.
 // A mismatch anywhere - an address, a flag, or the order -
 // shows up as a different triplet stream.
-stage3(m, 0x0040, 0x0020, true);
+stage3(m, 3, 0x0040, 0x0020, true);
 h::plant(m, 0x401280, 0x26F3E, "26f3e-t3", 7, []);
 let via3 = snap29(m, 6);
 
-stage3(m, 0x0040, 0x0020, true);
+stage3(m, 3, 0x0040, 0x0020, true);
 h::poke32(m, 0x4003FA, 0xA02080);
 h::poke32(m, 0x4003FE, 0xA02100);
 h::poke32(m, 0x4003F6, 0xA02000);
@@ -846,7 +846,7 @@ vectors += 5;
 // C1: the fourth emit is at rr+$42. The decoy at rr+$108 emits
 // three instead of one, so a scale-by-four would show as six
 // entries rather than four.
-stage3(m, 0x0040, 0x0020, true);
+stage3(m, 3, 0x0040, 0x0020, true);
 h::plant(m, 0x401280, 0x26F3E, "26f3e-t3-off", 7, []);
 if h::rd16(m, 0x400406) != 4 {
     throw "26f3e-t3-off: want 4 entries got " +
@@ -859,7 +859,7 @@ vectors += 1;
 // the $100 the others use.
 for w50 in [0x0000, 0x014F, 0x0150, 0x00F0, 0xFFC1, 0xFFC0,
             0x7FFF] {
-    stage3(m, 0x0040, w50, true);
+    stage3(m, 3, 0x0040, w50, true);
     h::plant(m, 0x401280, 0x26F3E, "26f3e-t3-w" + w50, 7, []);
     let n = h::rd16(m, 0x400406);
     let x = s16v(w50) + 0x10;
@@ -875,7 +875,97 @@ for w50 in [0x0000, 0x014F, 0x0150, 0x00F0, 0xFFC1, 0xFFC0,
     vectors += 1;
 }
 
+// ---------------------------------------------------------------
+// Types 5 ($27DD0), $0A ($27E26) and $0C ($27D7A).
+//
+// Type 3's three siblings in the same port case label. All three
+// resolve rr the same way, read the same two coordinate words,
+// and emit ONCE through rr+$42 with two loads - the same bug
+// type 3's fourth emit had, and fixed with it.
+//
+// They differ in three constants each, and one of those was
+// wrong in the port:
+//
+//   type   row offset   flags   window
+//   5      +$17         $1800   -$40 .. $100
+//   $0A    +$18         $3000   -$40 .. $120
+//   $0C    +$18         $3800   -$20 .. $100   <- not -$40
+//
+// $27DA0 is "moveq #-$20,D0" where the siblings use -$40, so
+// type $0C's window starts $20 higher. The port had -$40 for
+// all three.
+//
+// Like type 3, these arms cannot be host-tested: extents.c
+// chases a raw host pointer for types 5 and $0A. ($0C's
+// pre-pass arm is the flat one, but it shares this staging.)
+
+fn arm_consts(ty) {
+    if ty == 5 { return [0x17, 0x1800, -64, 0x100]; }
+    if ty == 0x0A { return [0x18, 0x3000, -64, 0x120]; }
+    [0x18, 0x3800, -32, 0x100]
+}
+
+// D0: each arm's single emit, by equivalence against one direct
+// $1A8D2 call with that arm's own flags and row offset.
+for ty in [5, 0x0A, 0x0C] {
+    let k = arm_consts(ty);
+    stage3(m, ty, 0x0040, 0x0020, true);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-s" + ty, 7, []);
+    let got = snap29(m, 4);
+    if got[0] != 1 {
+        throw "26f3e-s" + ty + ": want 1 entry got " + got[0] +
+            " - three would mean the emit read rr+$108";
+    }
+
+    stage3(m, ty, 0x0040, 0x0020, true);
+    h::poke32(m, 0x4003FA, 0xA02080);
+    h::poke32(m, 0x4003FE, 0xA02100);
+    h::poke32(m, 0x4003F6, 0xA02000);
+    h::poke32(m, 0x400402, 0xA02180 - 2);
+    h::poke16(m, 0x400406, 0);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x1A8D2, "26f3e-s" + ty + "-emit", 7,
+             [0x400840, 0x40 + k[0], 0x20 + 0x10, k[1]]);
+    let want = snap29(m, 4);
+    if !same29(got, want) {
+        throw "26f3e-s" + ty + ": $26F3E gave " + got +
+            " but a direct emit with offset " + k[0] +
+            " and flags " + k[1] + " gives " + want;
+    }
+    vectors += 2;
+}
+
+// D1: THE WINDOWS, including type $0C's higher lower edge. A
+// column of -$30 sits inside the -$40 windows and outside the
+// -$20 one, so the same staging must emit for 5 and $0A and
+// emit nothing for $0C. That one value is what separates the
+// port's -$40 from the ROM's -$20.
+for ty in [5, 0x0A, 0x0C] {
+    let k = arm_consts(ty);
+    for w50 in [0x0000, 0xFFC0, 0xFFD0, 0xFFE1, 0xFFE0, 0x00EF,
+                0x00F0, 0x010F, 0x0110, 0x7FFF] {
+        stage3(m, ty, 0x0040, w50, true);
+        h::plant(m, 0x401280, 0x26F3E,
+                 "26f3e-s" + ty + "w" + w50, 7, []);
+        let n = h::rd16(m, 0x400406);
+        let col = s16v(w50) + 0x10;
+        let inside = col > k[2] && col < k[3];
+        if inside && n != 1 {
+            throw "type " + ty + " column " + col +
+                " is inside (" + k[2] + ", " + k[3] +
+                ") but emitted " + n;
+        }
+        if !inside && n != 0 {
+            throw "type " + ty + " column " + col +
+                " is outside (" + k[2] + ", " + k[3] +
+                ") but emitted " + n;
+        }
+        vectors += 1;
+    }
+}
+
 print("26f3e ok: " + vectors + " structural vectors, page word " +
       "and both pages, index fill, count clear, the three loop " +
       "bounds and the sort gate (sorted " + sorted +
-      "), plus the type-$2A, type-$29 and type-3 arms");
+      "), plus the type-$2A, type-$29, type-3, 5, $0A and $0C " +
+      "arms");

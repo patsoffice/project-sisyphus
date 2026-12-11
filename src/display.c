@@ -470,7 +470,11 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                      * rd_be16 model says otherwise. */
                     // cppcheck-suppress knownConditionTrueFalse
                     if (y > -0x40 && y < 0x100) {
-                        sis_emit_sprite(mem, b_rec(t, rr, 0x42),
+                        /* rr+$42 and two loads, as type 3:
+                         * $27E16 then $27E1A. */
+                        sis_emit_sprite(mem,
+                                        rd_be32(mem +
+                                                rd_be32(mem + rr + 0x42u)),
                                         (int16_t)(b_s16(t, rr, 0x4E) +
                                                   0x17),
                                         (int16_t)y, 0x1800, &e);
@@ -482,7 +486,11 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                      * rd_be16 model says otherwise. */
                     // cppcheck-suppress knownConditionTrueFalse
                     if (y > -0x40 && y < 0x120) {
-                        sis_emit_sprite(mem, b_rec(t, rr, 0x42),
+                        /* rr+$42 and two loads: $27E6C then
+                         * $27E70. */
+                        sis_emit_sprite(mem,
+                                        rd_be32(mem +
+                                                rd_be32(mem + rr + 0x42u)),
                                         (int16_t)(b_s16(t, rr, 0x4E) +
                                                   0x18),
                                         (int16_t)y, 0x3000, &e);
@@ -493,8 +501,16 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
                      * lower bound is live; cppcheck's unsigned
                      * rd_be16 model says otherwise. */
                     // cppcheck-suppress knownConditionTrueFalse
-                    if (y > -0x40 && y < 0x100) {
-                        sis_emit_sprite(mem, b_rec(t, rr, 0x42),
+                    /* MINUS $20, not minus $40. $27DA0 is
+                     * "moveq #-$20,D0" where the sibling arms
+                     * use -$40, so this window's lower edge is
+                     * $20 higher than theirs. */
+                    if (y > -0x20 && y < 0x100) {
+                        /* rr+$42 and two loads: $27DC0 then
+                         * $27DC4. */
+                        sis_emit_sprite(mem,
+                                        rd_be32(mem +
+                                                rd_be32(mem + rr + 0x42u)),
                                         (int16_t)(b_s16(t, rr, 0x4E) +
                                                   0x18),
                                         (int16_t)y, 0x3800, &e);
