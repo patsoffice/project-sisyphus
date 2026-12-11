@@ -228,7 +228,8 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_bios_401f \
 	diff_bios_2abc \
 	diff_10504 \
-	diff_machine
+	diff_machine \
+	diff_41c8
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 

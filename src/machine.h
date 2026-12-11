@@ -96,4 +96,50 @@ struct sis_11428 {
 
 void sis_11428(const struct sis_11428 *t);
 
+/* $18FD0: expand the run-length stream the level header's +$0C
+ * long points at, into `dst`.
+ *
+ * Pairs of words, a count then a value, until a count of zero.
+ * $18FE4 tests the count BEFORE reading the value, so the
+ * terminator costs one word and not two; and $18FF2 compares
+ * SIGNED, so a negative count writes nothing while still
+ * consuming its value word.
+ *
+ * On the board the header cell is $400474 and the destination
+ * $400478. */
+void sis_18fd0(uint8_t *mem, uint32_t hdrcell, uint32_t dst);
+
+/* $11FF8: draw the ten-row high-score table.
+ *
+ * `rank` is where the player's own new entry belongs, and rows
+ * past it shift down by one to leave its gap - except when it is
+ * $FF, which means there is none.
+ *
+ * The header line depends on a comparison the ROM only half
+ * makes. $12006 sets the match flag once, before the loop, and
+ * the loop only ever CLEARS it, so a mismatch on the first entry
+ * can never be undone by a later match: the flag ends up
+ * reporting whether BIOS entry 0 equals local record 0, and the
+ * remaining nine iterations cannot change it. Modelled as the ROM
+ * has it, loop and all.
+ *
+ * On the board the local records are at $1EEA0, eight bytes
+ * apart, the master word at $400390, the matched header $228FA,
+ * the unmatched one $22EA2, and the row buffer the long at
+ * $40041E. */
+struct sis_11ff8 {
+    uint8_t *mem;
+    uint32_t w390;     /* $400390, the master word */
+    uint32_t recs;     /* $1EEA0, ten records eight bytes apart */
+    uint32_t hdr_ok;   /* $228FA, blitted when the flag survives */
+    uint32_t hdr_no;   /* $22EA2, staged when it does not */
+    uint32_t rowbuf;   /* $40041E, the long holding the row buffer */
+    uint32_t bios_ctl; /* $401FFC, for bios_hiscore */
+    uint32_t bios_rec; /* $401F7A, its scratch record */
+    struct bios_blit *blit;
+    const struct sis_textblit *text;
+};
+
+void sis_11ff8(const struct sis_11ff8 *t, uint8_t rank);
+
 #endif /* SISYPHUS_MACHINE_H */

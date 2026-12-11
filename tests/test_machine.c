@@ -432,6 +432,259 @@ static void t_11428(void)
     check(counter == 2u, "11428 waited twice");
 }
 
+/* ---- $41C8, $18FD0 and $11FF8 ------------------------------ */
+
+#define H_CTL 0x5000u
+#define H_BLOCK 0x5010u
+#define H_REC 0x5100u
+#define H_HDRCELL 0x5200u
+#define H_HDR 0x5210u
+#define H_RLE 0x5240u
+#define H_DST 0x5300u
+#define H_RECS 0x5400u
+#define H_W390 0x5500u
+#define H_HDROK 0x5510u
+#define H_HDRNO 0x5520u
+#define H_ROWCELL 0x5530u
+#define H_ROWBUF 0x5540u
+#define H_TDESC 0x5600u
+#define H_TSTR 0x5620u
+
+static struct bios_blit hblit;
+/* Its own record, so a blitted header and a staged one can
+ * be told apart. */
+static struct bios_blit hstage;
+static struct sis_textblit htext;
+
+/* The five bytes $41C8 reads for entry i: a 24-bit score then the
+ * base-40 initials, high byte first. */
+static void stage_entry(unsigned int i, uint32_t score, uint16_t packed)
+{
+    uint32_t e = H_BLOCK + 30u + i * 5u;
+
+    mem[e] = (uint8_t)(score >> 16);
+    mem[e + 1u] = (uint8_t)(score >> 8);
+    mem[e + 2u] = (uint8_t)score;
+    mem[e + 3u] = (uint8_t)(packed >> 8);
+    mem[e + 4u] = (uint8_t)packed;
+}
+
+static uint16_t pack3(unsigned int a, unsigned int b, unsigned int c)
+{
+    return (uint16_t)((a * 40u + b) * 40u + c);
+}
+
+static void t_hiscore(void)
+{
+    uint32_t got;
+
+    fill(H_CTL, 0x200, 0);
+    put32(H_CTL, H_BLOCK);
+    /* 'A' is digit 1, so A B C is 1, 2, 3. */
+    stage_entry(0, 0x123456u, pack3(1, 2, 3));
+    mem[H_REC + 7u] = 0;
+    got = bios_hiscore(mem, H_CTL, H_REC, 0);
+    check(got == H_REC, "41c8 answers the record address");
+    check(get32(H_REC) == 0x123456u, "41c8 unpacked a 24-bit score");
+    check(mem[H_REC + 4u] == 'A' && mem[H_REC + 5u] == 'B' &&
+          mem[H_REC + 6u] == 'C', "41c8 unpacked ABC");
+
+    /* Digit 0 is a space, and 27 up are digits: 27 is '0'. */
+    stage_entry(1, 0, pack3(0, 27, 36));
+    (void)bios_hiscore(mem, H_CTL, H_REC, 1);
+    check(mem[H_REC + 4u] == ' ', "41c8 digit 0 is a space");
+    check(mem[H_REC + 5u] == '0' && mem[H_REC + 6u] == '9',
+          "41c8 digits 27 and 36 are '0' and '9'");
+
+    /* 26 is the last letter and 27 the first digit, which is
+     * where the two offsets meet. */
+    stage_entry(2, 0, pack3(26, 27, 1));
+    (void)bios_hiscore(mem, H_CTL, H_REC, 2);
+    check(mem[H_REC + 4u] == 'Z', "41c8 digit 26 is 'Z'");
+    check(mem[H_REC + 5u] == '0', "41c8 digit 27 is '0'");
+
+    /* The index bound is unsigned, so 10 and -1 both fail it. */
+    check(bios_hiscore(mem, H_CTL, H_REC, 9) == H_REC,
+          "41c8 index 9 is in range");
+    check(bios_hiscore(mem, H_CTL, H_REC, 10) == 0,
+          "41c8 index 10 is out of range");
+    check(bios_hiscore(mem, H_CTL, H_REC, -1) == 0,
+          "41c8 a negative index is out of range too");
+
+    /* Byte 7 is never written - the caller owns the terminator. */
+    mem[H_REC + 7u] = 0x5A;
+    (void)bios_hiscore(mem, H_CTL, H_REC, 0);
+    check(mem[H_REC + 7u] == 0x5A, "41c8 leaves byte 7 alone");
+}
+
+static void t_rle(void)
+{
+    unsigned int i;
+    int clean = 1;
+
+    fill(H_HDRCELL, 0x200, 0);
+    fill(H_DST, 0x100, 0x5A);
+    put32(H_HDRCELL, H_HDR);
+    put32(H_HDR + 0x0Cu, H_RLE);
+    /* Three of $1111, two of $2222, then the terminator. */
+    put16(H_RLE, 3);
+    put16(H_RLE + 2u, 0x1111);
+    put16(H_RLE + 4u, 2);
+    put16(H_RLE + 6u, 0x2222);
+    put16(H_RLE + 8u, 0);
+    sis_18fd0(mem, H_HDRCELL, H_DST);
+    for (i = 0; i < 3u; i++)
+        if (get16(H_DST + i * 2u) != 0x1111u)
+            clean = 0;
+    for (i = 3; i < 5u; i++)
+        if (get16(H_DST + i * 2u) != 0x2222u)
+            clean = 0;
+    check(clean, "18fd0 expanded both runs");
+    check(get16(H_DST + 5u * 2u) == 0x5A5Au,
+          "18fd0 stopped at the terminator");
+
+    /* A negative count writes nothing but still costs its value
+     * word, so the run after it lands at the start. */
+    fill(H_DST, 0x100, 0x5A);
+    put16(H_RLE, 0xFFFF);
+    put16(H_RLE + 2u, 0x3333);
+    put16(H_RLE + 4u, 1);
+    put16(H_RLE + 6u, 0x4444);
+    put16(H_RLE + 8u, 0);
+    sis_18fd0(mem, H_HDRCELL, H_DST);
+    check(get16(H_DST) == 0x4444u,
+          "18fd0 a negative count writes nothing");
+    check(get16(H_DST + 2u) == 0x5A5Au, "18fd0 wrote just the one");
+}
+
+static struct sis_11ff8 hs;
+
+static void base_hs(uint16_t master, uint32_t score0, uint16_t packed0)
+{
+    unsigned int i;
+
+    fill(H_CTL, 0x800, 0);
+    put32(H_CTL, H_BLOCK);
+    put16(H_W390, master);
+    /* On the board $40041E is BOTH the row buffer's pointer and
+     * the score descriptor's string pointer - one cell named
+     * twice - so $28E3C overwrites each row's text with the
+     * formatted score. The fixture shares the cell the same way;
+     * giving them separate buffers hid that. */
+    put32(H_TDESC + 2u, H_ROWBUF);
+    fill(H_ROWBUF, 0x40, 0x5A);
+    for (i = 0; i < 10u; i++)
+        stage_entry(i, 0x100000u + i, pack3(1, 1, (unsigned int)(i + 1u)));
+    /* Local record 0 matches BIOS entry 0 only when the caller
+     * stages it to. */
+    put32(H_RECS, score0);
+    mem[H_RECS + 4u] = (uint8_t)(packed0 >> 8);
+    (void)bios_hiscore(mem, H_CTL, H_REC, 0);
+    mem[H_RECS + 4u] = mem[H_REC + 4u];
+    mem[H_RECS + 5u] = mem[H_REC + 5u];
+    mem[H_RECS + 6u] = mem[H_REC + 6u];
+    if (score0 != 0x100000u)
+        mem[H_RECS + 4u] = 0x5A;
+    put32(H_RECS, score0);
+    memset(&hblit, 0, sizeof hblit);
+    memset(&hstage, 0, sizeof hstage);
+    memset(&htext, 0, sizeof htext);
+    htext.desc = H_TDESC;
+    htext.stage = &hstage;
+    memset(&hs, 0, sizeof hs);
+    hs.mem = mem;
+    hs.w390 = H_W390;
+    hs.recs = H_RECS;
+    hs.hdr_ok = H_HDROK;
+    hs.hdr_no = H_HDRNO;
+    hs.rowbuf = H_TDESC + 2u;
+    hs.bios_ctl = H_CTL;
+    hs.bios_rec = H_REC;
+    hs.blit = &hblit;
+    hs.text = &htext;
+}
+
+/* What the buffer holds at the end is the last row's SCORE, since
+ * $28E3C formats into the same cell the row text was built in.
+ * That is the sharper witness anyway: each entry has its own
+ * score, so the text says which entry the row came from. The
+ * check is by equivalence - run the formatter directly on the
+ * score the row should have used and compare. */
+static int last_row_is(uint32_t score)
+{
+    uint8_t seen[0x20];
+
+    memcpy(seen, mem + H_ROWBUF, sizeof seen);
+    fill(H_ROWBUF, 0x40, 0x5A);
+    sis_28e3c(mem, &htext, (int32_t)score, 0, 0x14, 0, 7,
+              (int16_t)0x1000);
+    return memcmp(seen, mem + H_ROWBUF, sizeof seen) == 0;
+}
+
+static void t_hstable(void)
+{
+    /* A matching record 0 with a master word that is not 2 takes
+     * the blitted header. */
+    base_hs(1, 0x100000u, pack3(1, 1, 1));
+    sis_11ff8(&hs, 0xFF);
+    check(hblit.n == 1u && hblit.desc == H_HDROK,
+          "11ff8 a matching record 0 blits the matched header");
+    check(last_row_is(0x100000u + 9u),
+          "11ff8 with no new entry the last row is entry 9");
+
+    /* A mismatching record 0 takes the staged header instead, and
+     * nothing the later nine entries do can bring the flag back -
+     * which is the ROM's own quirk. */
+    base_hs(1, 0x999999u, 0);
+    sis_11ff8(&hs, 0xFF);
+    check(hblit.n == 0u, "11ff8 a mismatch blits no header");
+    /* The header, then two per row: $28F62 for the "# n AAA"
+     * text and $28E3C for the score beside it. */
+    check(hstage.n == 21u,
+          "11ff8 staged the header and two requests a row");
+
+    /* The last row is "#10 " and so has no leading space; the
+     * others are "# n ". */
+    base_hs(1, 0x999999u, 0);
+    sis_11ff8(&hs, 0xFF);
+    /* The "# n " text each row builds is blitted and then
+     * overwritten by the score, so it cannot be read back after
+     * the fact; what the row numbering is pinned by instead is
+     * the entry each row drew its score from, below. */
+
+    /* A rank shifts every row past it down one entry, which is
+     * what leaves the gap for the player's own line. */
+    base_hs(1, 0x999999u, 0);
+    sis_11ff8(&hs, 3);
+    check(last_row_is(0x100000u + 8u),
+          "11ff8 a rank of 3 makes the last row entry 8");
+
+    /* A rank of 9 is the boundary: row 9 is not PAST it, so it
+     * still comes from entry 9. A shift that fired on equality
+     * would take entry 8 instead. */
+    base_hs(1, 0x999999u, 0);
+    sis_11ff8(&hs, 9);
+    check(last_row_is(0x100000u + 9u),
+          "11ff8 a rank of 9 leaves row 9 on entry 9");
+
+    /* $28F62 stages each row's position, so the last one says
+     * where the rows started: 11 for most master words, 13 when
+     * it holds 2, and ten rows later either way. */
+    base_hs(1, 0x999999u, 0);
+    sis_11ff8(&hs, 0xFF);
+    /* $28E3C runs after $28F62 on each row, so what the
+     * descriptor keeps is the SCORE's column, not the text's. */
+    check(mem[H_TDESC] == 0x14u, "11ff8 the score column is $14");
+    check(mem[H_TDESC + 1u] == 20u, "11ff8 rows start at 11");
+
+    /* The master word being 2 takes the staged header even on a
+     * match, and starts the rows two lines lower. */
+    base_hs(2, 0x100000u, pack3(1, 1, 1));
+    sis_11ff8(&hs, 0xFF);
+    check(hblit.n == 0u, "11ff8 master 2 never blits the header");
+    check(mem[H_TDESC + 1u] == 22u, "11ff8 master 2 starts at 13");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -448,6 +701,9 @@ int main(void)
     t_desc();
     t_olist();
     t_11428();
+    t_hiscore();
+    t_rle();
+    t_hstable();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {

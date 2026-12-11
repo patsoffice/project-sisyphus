@@ -107,3 +107,118 @@ void sis_11428(const struct sis_11428 *t)
     sis_28c7e(t->mem, t->text, 0);
     sis_28ca6(t->olist);
 }
+
+
+static uint32_t rd_l(const uint8_t *mem, uint32_t off)
+{
+    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
+        ((uint32_t)mem[off + 2u] << 8) | mem[off + 3u];
+}
+
+void sis_18fd0(uint8_t *mem, uint32_t hdrcell, uint32_t dst)
+{
+    uint32_t src = rd_l(mem, rd_l(mem, hdrcell) + 0x0Cu);
+    int16_t n;
+
+    while ((n = (int16_t)rd_w(mem, src)) != 0) {
+        uint16_t v;
+        int16_t i;
+
+        src += 2u;
+        v = rd_w(mem, src);
+        src += 2u;
+        for (i = 0; i < n; i++) {
+            wr_w(mem, dst, v);
+            dst += 2u;
+        }
+    }
+}
+
+/* $12010 to $1205E. The flag starts set and the loop only clears
+ * it, so this answers whether record 0 matched and the other nine
+ * passes cannot change that - see the header. */
+static int hiscore_match(const struct sis_11ff8 *t)
+{
+    uint8_t *mem = t->mem;
+    int flag = 1;
+    unsigned int i;
+
+    for (i = 0; i < 10u; i++) {
+        uint32_t rec = t->recs + i * 8u;
+        uint32_t got = bios_hiscore(mem, t->bios_ctl, t->bios_rec,
+                                    (int32_t)i);
+        unsigned int k;
+
+        for (k = 0; k < 3u; k++)
+            if (mem[got + 4u + k] != mem[rec + 4u + k])
+                flag = 0;
+        if (rd_l(mem, got) != rd_l(mem, rec))
+            flag = 0;
+        if (flag != 0)
+            break;
+    }
+    return flag;
+}
+
+void sis_11ff8(const struct sis_11ff8 *t, uint8_t rank)
+{
+    uint8_t *mem = t->mem;
+    int matched = hiscore_match(t);
+    int two = rd_w(mem, t->w390) == 2u;
+    int16_t row;
+    unsigned int i;
+
+    /* $12062 and $12066: the matched header only goes up when the
+     * master word is not 2. */
+    if (matched && !two) {
+        bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->hdr_ok, 0x1400);
+    } else {
+        sis_286b0(mem, t->text, t->hdr_no, 0x0F, two ? 3 : 9,
+                  (int16_t)0x1400);
+    }
+    /* $120A4: where the ten rows start. */
+    row = two ? 13 : 11;
+
+    for (i = 0; i < 10u; i++) {
+        /* $120B4 and $120B8: rows past the player's own rank come
+         * from one entry earlier, which is what leaves its gap -
+         * unless the rank is $FF, meaning there is no new entry.
+         * The comparison is SIGNED. */
+        int32_t pick = (int32_t)i;
+        uint32_t got;
+        uint32_t buf;
+
+        if ((int8_t)(uint8_t)i > (int8_t)rank && rank != 0xFFu) // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+            pick = (int32_t)i - 1;
+        got = bios_hiscore(mem, t->bios_ctl, t->bios_rec, pick);
+        buf = rd_l(mem, t->rowbuf);
+        /* $120EC to $12114: "# n " for rows 0 to 8, and "#10 " for
+         * the last, which is why the leading space is skipped
+         * there - the two digits take its column. */
+        if (i != 9u)
+            mem[buf++] = 0x20;
+        mem[buf++] = 0x23;
+        if (i == 9u) {
+            mem[buf++] = 0x31;
+            mem[buf++] = 0x30;
+        } else {
+            mem[buf++] = (uint8_t)(0x30u + i + 1u);
+        }
+        mem[buf++] = 0x20;
+        /* $1211C copies until the byte it just moved was zero, so
+         * the terminator goes across too. */
+        {
+            uint32_t s = got + 4u;
+            uint8_t ch;
+
+            do {
+                ch = mem[s++];
+                mem[buf++] = ch;
+            } while (ch != 0);
+        }
+        sis_28f62(mem, t->text, 0x0D, row, (int16_t)0x1000);
+        sis_28e3c(mem, t->text, (int32_t)rd_l(mem, got), 0, 0x14, row, 7,
+                  (int16_t)0x1000);
+        row = (int16_t)(row + 1);
+    }
+}

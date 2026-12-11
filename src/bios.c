@@ -339,3 +339,42 @@ void bios_vinit(uint8_t *mem, const struct bios_vinit *t)
     for (at = t->vid; at < t->vidend; at += 2u)
         bios_put16(mem, at, 0);
 }
+
+
+__attribute__((section(".text.setup")))
+uint32_t bios_hiscore(uint8_t *mem, uint32_t ctl, uint32_t rec,
+                      int32_t index)
+{
+    uint32_t base;
+    uint32_t e;
+    uint16_t packed;
+    int i;
+
+    /* $41E4 is a cmpl with a bcc, so the bound is UNSIGNED and a
+     * negative index fails it. */
+    if ((uint32_t)index > 9u)
+        return 0;
+    base = bios_u32(mem, ctl) + 30u;
+    e = base + (uint32_t)index * 5u;
+    /* $41FE through $4220: three bytes, most significant first. */
+    bios_put32(mem, rec,
+               ((uint32_t)mem[e] << 16) | ((uint32_t)mem[e + 1u] << 8) |
+               mem[e + 2u]);
+    /* $422C: the initials are one base-40 value across the last
+     * two bytes, high byte first. */
+    packed = (uint16_t)(((uint16_t)mem[e + 3u] << 8) | mem[e + 4u]);
+    for (i = 2; i >= 0; i--) {
+        uint16_t digit = (uint16_t)(packed % 40u);
+
+        /* $4250, $4258 and $425C. The 26 bound is unsigned too. */
+        if (digit == 0)
+            digit = 32;
+        else if (digit <= 26u)
+            digit = (uint16_t)(digit + 64u);
+        else
+            digit = (uint16_t)(digit + 21u);
+        mem[rec + 4u + (uint32_t)i] = (uint8_t)digit;
+        packed = (uint16_t)(packed / 40u);
+    }
+    return rec;
+}

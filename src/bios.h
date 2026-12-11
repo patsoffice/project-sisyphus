@@ -247,4 +247,30 @@ struct bios_vinit {
 
 void bios_vinit(uint8_t *mem, const struct bios_vinit *t);
 
+/* BIOS $41C8: unpack one high-score entry into a scratch record.
+ *
+ * The table is five bytes an entry, thirty bytes into the block
+ * the long at `ctl` points at, and the answer is written into the
+ * record at `rec`: a 24-bit score big-endian across the first
+ * three bytes, then three initials unpacked from the base-40
+ * value the last two hold.
+ *
+ * Each base-40 digit becomes a character: 0 is a space, 1 to 26
+ * add 64 for 'A' to 'Z', and 27 and up add 21, which puts 27 to
+ * 36 on '0' to '9' and the three above that on ':', ';' and '<'.
+ * They are written back to front, so the most significant digit
+ * lands first.
+ *
+ * $41C8 does NOT write a terminator after the three characters.
+ * Callers that copy the initials out stop on a NUL, so the byte
+ * at `rec`+7 has to be zero already - on the board the BIOS owns
+ * that buffer and leaves it so.
+ *
+ * Answers `rec`, or 0 when the index is past 9 - $41E4 compares
+ * UNSIGNED, so a negative index is far past it rather than short.
+ *
+ * On the board `ctl` is $401FFC and `rec` is $401F7A. */
+uint32_t bios_hiscore(uint8_t *mem, uint32_t ctl, uint32_t rec,
+                      int32_t index);
+
 #endif /* SISYPHUS_BIOS_H */
