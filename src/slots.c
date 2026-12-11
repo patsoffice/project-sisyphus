@@ -3050,7 +3050,11 @@ void sis_holes(uint8_t *slot, const struct sis_holes *t)
     int16_t py = (int16_t)setup_u16(mem, t->disp + 0x28u);
     uint8_t i;
 
-    if (mem[t->lvl] != 4)
+    /* $19D9E compares the $400394 WORD against 4, not its high
+     * byte - the same read sis_diesound already gets right. A
+     * byte read here sees the high half, which is 0 for level 4,
+     * so the gate would never open on the board. */
+    if (setup_u16(mem, t->lvl) != 4u)
         return;
     for (i = 0; i < 10; i++) {
         uint32_t r = t->rec + (uint32_t)i * 0x38u;
@@ -3066,7 +3070,10 @@ void sis_holes(uint8_t *slot, const struct sis_holes *t)
             slot[0x1A] = 0x0B;
             slot[0x57] = 0x66;
             sis_sound(mem, t->dis, t->latch, 0x3E);
-            return;
+            /* No early exit: $19E2C falls through to the loop
+             * advance at $19E2E, so every one of the ten records
+             * is tested and all the ones containing the point
+             * fire in a single call. */
         }
     }
 }

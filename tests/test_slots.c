@@ -1929,7 +1929,9 @@ int main(void)
          * nothing. NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) */
         static const struct {
             const char *tag;
-            uint8_t lvl;
+            /* A WORD: $19D9E compares the whole $400394 word
+             * against 4, so the high half has to be stageable. */
+            uint16_t lvl;
             uint8_t r18;
             uint8_t r1a;
             uint16_t rx;
@@ -1943,7 +1945,7 @@ int main(void)
             uint8_t m1a;
             uint8_t m57;
             uint8_t latch;
-        } rows[5] = {
+        } rows[7] = {
             { "hol hit", 4, 1, 0, 100, 200, 102, 203,
               2, 0x22546u, 4, 0, 0x0B, 0x66, 0x3E },
             { "hol miss", 4, 1, 0, 100, 200, 200, 203,
@@ -1954,15 +1956,23 @@ int main(void)
               1, 0u, 0, 0, 0, 0, 0 },
             { "hol lvl", 3, 1, 0, 100, 200, 102, 203,
               0, 0u, 0, 0, 0, 0, 0 },
+            /* $0400 is the byte 4 sitting in the HIGH half,
+             * which is exactly what a byte read of the level
+             * cell would have seen. The word compare rejects
+             * it. */
+            { "hol lvlhi", 0x0400, 1, 0, 100, 200, 102, 203,
+              0, 0u, 0, 0, 0, 0, 0 },
+            { "hol lvlword", 0x0004, 1, 0, 100, 200, 102, 203,
+              2, 0x22546u, 4, 0, 0x0B, 0x66, 0x3E },
         };
         struct sis_holes hh;
         unsigned int i;
         unsigned int k;
 
-        for (i = 0; i < 5; i++) {
+        for (i = 0; i < 7; i++) {
             memset(mem, 0, sizeof mem);
             memset(slot, 0, sizeof slot);
-            mem[0x500] = rows[i].lvl;
+            put16(mem, 0x500, rows[i].lvl);
             put16(mem, 0x100 + 0x26, (uint16_t)rows[i].p90);
             put16(mem, 0x100 + 0x28, (uint16_t)rows[i].p92);
             for (k = 0; k < 10; k++)
@@ -1987,6 +1997,35 @@ int main(void)
             check(slot[0x57] == rows[i].m57, rows[i].tag);
             check(mem[0x11] == rows[i].latch, rows[i].tag);
         }
+        /* The trigger does NOT end the scan: $19E2C falls
+         * through to the loop advance, so every record holding
+         * the point fires in one call. Three overlapping boxes,
+         * with the middle one already taken so the walk has to
+         * step over it and still reach the third. */
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+        put16(mem, 0x500, 4);
+        put16(mem, 0x100 + 0x26, 100);
+        put16(mem, 0x100 + 0x28, 200);
+        for (k = 0; k < 3; k++) {
+            mem[0x400 + k * 0x38 + 0x18] = 1;
+            put16(mem, 0x400 + k * 0x38 + 0x0C, (uint16_t)(100 + k));
+            put16(mem, 0x400 + k * 0x38 + 0x10, (uint16_t)(200 - k));
+        }
+        mem[0x400 + 0x38 + 0x1A] = 2;
+        hh.mem = mem;
+        hh.disp = 0x100;
+        hh.lvl = 0x500;
+        hh.rec = 0x400;
+        hh.dis = 0x10;
+        hh.latch = 0x11;
+        sis_holes(slot, &hh);
+        check(mem[0x400 + 0x1A] == 2, "hol multi 0");
+        check(get32(mem, 0x400 + 0x1C) == 0x22546u, "hol multi 0");
+        check(get32(mem, 0x400 + 0x38 + 0x1C) == 0u, "hol multi 1");
+        check(mem[0x400 + 0x70 + 0x1A] == 2, "hol multi 2");
+        check(get32(mem, 0x400 + 0x70 + 0x1C) == 0x22546u,
+              "hol multi 2");
     }
     {
         /* Absolute helpers on both signs and zero. */
