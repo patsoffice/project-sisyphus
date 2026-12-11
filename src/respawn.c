@@ -574,10 +574,13 @@ void sis_rstep(uint8_t *mem, uint32_t slot,
         if (mode == 1 || mode == 5) {
             mem[slot + 0x5F] = 0;
             mem[slot + 0x60] = 2;
+            /* $26094's ble goes to $260AC, which plants
+             * $20FD2 - so a +0x56 at or under 6 takes scr_fd2
+             * and only one above it takes scr_fb6. */
             if ((int8_t)mem[slot + 0x56] <= 6)
-                rsp_put32(mem, slot + 0x5A, t->scr_fb6);
-            else
                 rsp_put32(mem, slot + 0x5A, t->scr_fd2);
+            else
+                rsp_put32(mem, slot + 0x5A, t->scr_fb6);
         } else if (mode == 2) {
             int f = (int)(int8_t)mem[slot + 0x56];
 

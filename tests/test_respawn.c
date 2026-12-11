@@ -420,9 +420,37 @@ static void v_step_replant(void)
     mem[SLOT + 0x60] = 1;
     mem[SLOT + 0x56] = 5;
     sis_rstep(mem, SLOT, &t);
-    check(get32(mem, SLOT + 0x5A) == 0x1B30u, "r2 ptr");
+    /* $26094's ble goes to the $20FD2 arm, so a +0x56 at or
+     * under 6 takes scr_fd2 and only one above it takes
+     * scr_fb6. This was the other way round until the $25FC2
+     * differential measured it. */
+    check(get32(mem, SLOT + 0x5A) == 0x1B10u, "r2 ptr");
     check(mem[SLOT + 0x5F] == 0 && mem[SLOT + 0x60] == 2,
           "r2 mode");
+
+    fresh();
+    base_respawn(&t);
+    mem[SLOT + 0x1A] = 1;
+    put32(mem, SLOT + 0x5A, 0x1B50);
+    put32(mem, 0x1B54, 0xFFFFFFFFu);
+    mem[SLOT + 0x5F] = 0;
+    mem[SLOT + 0x60] = 1;
+    mem[SLOT + 0x56] = 7;
+    sis_rstep(mem, SLOT, &t);
+    check(get32(mem, SLOT + 0x5A) == 0x1B30u, "r2b ptr");
+
+    /* The compare is signed, so $80 is -128 and takes the
+     * at-or-under arm. */
+    fresh();
+    base_respawn(&t);
+    mem[SLOT + 0x1A] = 5;
+    put32(mem, SLOT + 0x5A, 0x1B50);
+    put32(mem, 0x1B54, 0xFFFFFFFFu);
+    mem[SLOT + 0x5F] = 0;
+    mem[SLOT + 0x60] = 1;
+    mem[SLOT + 0x56] = 0x80;
+    sis_rstep(mem, SLOT, &t);
+    check(get32(mem, SLOT + 0x5A) == 0x1B10u, "r2c ptr");
 
     fresh();
     base_respawn(&t);

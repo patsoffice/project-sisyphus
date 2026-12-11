@@ -79,7 +79,9 @@ T2_HIT = 2  # expected prox return for a table-2 hit
 T3_HIT = 4  # expected prox return for a table-3 hit
 ANIM_MODE = 2  # slot +0x1A value taking the anim-frame path
 ANIM_LAST = 9  # last $25FC2 anim-frame index before wraparound
-FB6_MAX = 6  # slot +0x56 at/below this takes the fb6 setup
+# $26094's ble goes to the $20FD2 arm, so a slot +0x56 at or
+# below this takes the FD2 setup and only one above it takes FB6.
+FD2_MAX = 6
 ANIM_KILL56 = 0x50  # slot +0x56 above this kills in anim
 ANIM_KILLD = 0x1F  # anim delta above this kills in anim
 MID_KILL = 0x1F  # averaged mid above this kills in anim
@@ -570,14 +572,14 @@ def anim_stranger(mem, slot, e, cal, d):
 
 def step_basic(mem, slot, e):
     """Plant the $25FC2 mode 1/5 start strip."""
-    if S.s8(mem, slot + 0x56) <= FB6_MAX:
-        mem[slot + 0x5F] = 0
-        mem[slot + 0x60] = 2
-        S.put32(mem, slot + 0x5A, e["scr_fb6"])
-    else:
+    if S.s8(mem, slot + 0x56) <= FD2_MAX:
         mem[slot + 0x5F] = 0
         mem[slot + 0x60] = 2
         S.put32(mem, slot + 0x5A, e["scr_fd2"])
+    else:
+        mem[slot + 0x5F] = 0
+        mem[slot + 0x60] = 2
+        S.put32(mem, slot + 0x5A, e["scr_fb6"])
 
 
 def step_dead(mem, slot, e, st, cal):
