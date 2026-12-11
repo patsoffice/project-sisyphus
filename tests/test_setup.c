@@ -1,15 +1,29 @@
 // NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
 #define _POSIX_C_SOURCE 199309L
-/* Host parity tests for the setup pair: sis_setup (FUN_000259b4)
- * plus sis_slotreset (FUN_00010456).
+/* Host parity tests for the setup pair and everything it leans
+ * on: sis_setup (FUN_000259b4), sis_slotreset (FUN_00010456),
+ * and the three ported halves of $10504 - sis_round_prep,
+ * sis_round_continue and sis_round_tail - plus the leaves they
+ * call, which is why this file carries so many fixtures.
+ *
  * Run A (state 1) pins the full wiring on three live slots and
  * one skipped slot: level-table positions, accumulator words,
  * field clearing, windrose, scroll, orientation triplets from
- * the independent model in /tmp/setup_model.py, gate skip,
- * spawn claims, and the under-2 timer clear. Run B (state 3)
- * pins the +$58 flavor bytes. Triplets use small synthetic
+ * the independent model in tests/models/setup_model.py, gate
+ * skip, spawn claims, and the under-2 timer clear. Run B (state
+ * 3) pins the +$58 flavor bytes. Triplets use small synthetic
  * ade/b2c tables; the algorithm itself is pinned by
- * test_orient.c against live ROM bytes. */
+ * test_orient.c against live ROM bytes.
+ *
+ * The $10504 cases are the RP, RC and RT groups at the end. They
+ * stage the leaves as cheaply as each one safely allows and
+ * assert only what the driver halves do themselves, since every
+ * leaf is pinned on its own above. The fill_* helpers exist so a
+ * context is built in one place and shared by the leaf's own
+ * runner and the driver fixture.
+ *
+ * A VBLANK feeder thread drives $28DEA, the same trick
+ * test_frame.c and test_delay.c use. */
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
