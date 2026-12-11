@@ -362,6 +362,210 @@ for i in 0..base.len() {
 }
 vectors += 2;
 
+// ---------------------------------------------------------------
+// The type-$2A arm, $27114 to $27248.
+//
+// It reads a TWELVE-byte-stride table at $40098C, not the
+// pointer tables the other arms use: $27120's "A0 = D1; D1 +=
+// D1; D1 += A0" is idx*4 plus idx*8. Then two appends with the
+// row advanced by 8 and the glyph code incremented, and no
+// sprite record anywhere - which is why it is the first arm to
+// pin.
+
+fn s8v(v) {
+    let b = v & 0xFF;
+    if b > 0x7F { return b - 0x100; }
+    b
+}
+
+fn s16v(v) {
+    let w = v & 0xFFFF;
+    if w > 0x7FFF { return w - 0x10000; }
+    w
+}
+
+fn stage2a(m, optae, idx, w6, w8, gate) {
+    h::budget(m, 1);
+    for i in 0..31 {
+        let at = 0x4001DC + i * 0x0E;
+        for j in 0..0x0E {
+            h::poke8(m, at + j, 0);
+        }
+    }
+    h::poke8(m, 0x4001DC, 0x2A);
+    h::poke8(m, 0x4001DC + 1, idx);
+    for i in 0..0x1F {
+        h::poke8(m, 0x4003BC + i, 0xFF);
+    }
+    h::poke8(m, 0x4003BC, 0);
+    // The record this arm reads, at a SIGNED multiple of 12.
+    let rr = 0x40098C + s8v(idx) * 12;
+    for j in 0..12 {
+        h::poke8(m, rr + j, 0);
+    }
+    h::poke16(m, rr + 6, w6);
+    h::poke16(m, rr + 8, w8);
+    h::poke8(m, rr + 0x0A, gate);
+    h::poke16(m, 0x4003AE, optae);
+    h::poke8(m, 0x4003E2, 1);
+    h::poke16(m, 0x400406, 0);
+    for i in 0..0x400 {
+        h::poke16(m, 0xA02000 + i * 2, 0x7777);
+    }
+    h::arm_trap(m);
+    rr
+}
+
+// [count, fa0, fe0, f60, fa1, fe1, f61, ib0, ib1]
+fn run2a(m, label, optae, idx, w6, w8, gate) {
+    stage2a(m, optae, idx, w6, w8, gate);
+    h::plant(m, 0x401280, 0x26F3E, label, 7, []);
+    let off = pageoff(optae);
+    [h::rd16(m, 0x400406),
+     h::rd16(m, 0xA02080 + off), h::rd16(m, 0xA02100 + off),
+     h::rd16(m, 0xA02000 + off),
+     h::rd16(m, 0xA02080 + off + 2), h::rd16(m, 0xA02100 + off + 2),
+     h::rd16(m, 0xA02000 + off + 2),
+     h::rd16(m, 0xA02180 + off - 2), h::rd16(m, 0xA02180 + off)]
+}
+
+fn check2a(m, label, optae, idx, w6, w8, gate) {
+    let got = run2a(m, label, optae, idx, w6, w8, gate);
+    // The gate is on the PRE-adjustment row value.
+    let ybound = s16v(w8) + 0x10;
+    if ybound <= -64 || ybound >= 0x100 {
+        if got[0] != 0 {
+            throw label + ": a row of " + ybound +
+                " is outside the window but emitted " + got[0];
+        }
+        return got;
+    }
+    let col = s16v(w8) + 0x0B;
+    let row = if (gate & 0xFF) != 0 { s16v(w6) + 0x17 }
+              else { s16v(w6) + 0x0C };
+    let code = if (gate & 0xFF) != 0 { 0x102 } else { 0x100 };
+    code = (code | ((s8v(idx) * 0x800) & 0xFFFF)) & 0xFFFF;
+    let fe0 = ((row * 0x20) & 0x3FE0) & 0xFFFF;
+    let fe1 = (((row + 8) * 0x20) & 0x3FE0) & 0xFFFF;
+    let f6w = ((col * 0x20) & 0x3FE0) & 0xFFFF;
+
+    if got[0] != 2 {
+        throw label + ": want 2 entries got " + got[0];
+    }
+    let want = [2, code, fe0, f6w, (code + 1) & 0xFFFF, fe1, f6w,
+                0, 1];
+    let names = ["count", "fa0", "fe0", "f6_0", "fa1", "fe1",
+                 "f6_1", "ib0", "ib1"];
+    for i in 0..9 {
+        if got[i] != want[i] {
+            throw label + ": " + names[i] + " want " + want[i] +
+                " got " + got[i] + " (idx " + idx + " w6 " + w6 +
+                " w8 " + w8 + " gate " + gate + ")";
+        }
+    }
+    got
+}
+
+// A0: the gate byte picks both the glyph code and the row
+// offset, and nothing else changes between the two branches.
+let zero = check2a(m, "26f3e-2a-g0", 8, 0, 0x0040, 0x0020, 0);
+let one = check2a(m, "26f3e-2a-g1", 8, 0, 0x0040, 0x0020, 1);
+if zero[1] != 0x100 || one[1] != 0x102 {
+    throw "the gate did not pick the code: " + zero[1] + " and " +
+        one[1];
+}
+if zero[2] == one[2] {
+    throw "the gate did not move the row";
+}
+vectors += 2;
+
+// A1: every non-zero gate byte takes the same branch - it is a
+// tst.b, so $80 and $FF are not special.
+for g in [1, 2, 0x7F, 0x80, 0xC0, 0xFF] {
+    let r = check2a(m, "26f3e-2a-gb" + g, 8, 0, 0x0040, 0x0020, g);
+    if r[1] != 0x102 {
+        throw "a gate byte of " + g + " took the zero branch";
+    }
+    vectors += 1;
+}
+
+// A2: the row window. The test is on the column word plus $10,
+// strictly inside -$40 to $100, and it is checked BEFORE the
+// minus-five adjustment.
+for w8 in [0x0000, 0x0010, 0x00EF, 0x00F0, 0xFFC1, 0xFFC0,
+           0xFFBF, 0x7FFF, 0x8000] {
+    check2a(m, "26f3e-2a-w" + w8, 8, 0, 0x0040, w8, 0);
+    vectors += 1;
+}
+
+// A3: the index supplies the pen, shifted left 11 into the
+// glyph code, and selects the record - both from the same byte.
+for idx in [0, 1, 2, 7, 0x1F, 0x7F] {
+    check2a(m, "26f3e-2a-i" + idx, 8, idx, 0x0040, 0x0020, 0);
+    vectors += 1;
+}
+
+// A4: both pages, so the arm writes through whichever cursors
+// the option word selected.
+check2a(m, "26f3e-2a-p0", 8, 3, 0x0050, 0x0030, 1);
+check2a(m, "26f3e-2a-p1", 0, 3, 0x0050, 0x0030, 1);
+vectors += 2;
+
+// A4b: A NEGATIVE INDEX. $27114 reads the index byte with
+// move.b then ext.w and ext.l before scaling, so a byte of $FF
+// is -1 and the record sits twelve bytes BELOW $40098C, not
+// twelve above. This is the vector the signed-index fix in
+// commit 01d5004 was about - the port read the byte unsigned at
+// nine scaling sites, so it would have looked twelve bytes the
+// wrong way. A decoy at the positive offset makes sure an
+// unsigned read cannot agree by accident.
+for idx in [0xFF, 0xFE, 0xFD] {
+    let s = s8v(idx);
+    stage2a(m, 8, idx, 0x0040, 0x0020, 0);
+    // The decoy, where an unsigned read would have landed.
+    let wrong = 0x40098C + (idx & 0xFF) * 12;
+    for j in 0..12 {
+        h::poke8(m, wrong + j, 0);
+    }
+    h::poke16(m, wrong + 6, 0x0005);
+    h::poke16(m, wrong + 8, 0x0007);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-2a-neg" + idx, 7, []);
+    let row = s16v(0x0040) + 0x0C;
+    let col = s16v(0x0020) + 0x0B;
+    let code = (0x100 | ((s * 0x800) & 0xFFFF)) & 0xFFFF;
+    let fa0 = h::rd16(m, 0xA02080);
+    let fe0 = h::rd16(m, 0xA02100);
+    let f60 = h::rd16(m, 0xA02000);
+    if fa0 != code {
+        throw "26f3e-2a-neg" + idx + ": fa want " + code +
+            " got " + fa0;
+    }
+    if fe0 != (((row * 0x20) & 0x3FE0) & 0xFFFF) {
+        throw "26f3e-2a-neg" + idx +
+            ": the row came from the decoy, got " + fe0;
+    }
+    if f60 != (((col * 0x20) & 0x3FE0) & 0xFFFF) {
+        throw "26f3e-2a-neg" + idx +
+            ": the column came from the decoy, got " + f60;
+    }
+    vectors += 1;
+}
+
+// A5: a sweep over both coordinate words.
+let seed = 0x26F3E;
+for v in 0..40 {
+    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+    let w6 = (seed >> 11) & 0xFFFF;
+    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+    let w8 = (seed >> 11) & 0xFFFF;
+    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+    let g = (seed >> 13) & 1;
+    check2a(m, "26f3e-2a-lcg" + v, 8, 1, w6, w8, g);
+    vectors += 1;
+}
+
 print("26f3e ok: " + vectors + " structural vectors, page word " +
       "and both pages, index fill, count clear, the three loop " +
-      "bounds and the sort gate (sorted " + sorted + ")");
+      "bounds and the sort gate (sorted " + sorted +
+      "), plus the type-$2A arm");
