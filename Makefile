@@ -23,7 +23,11 @@ ATARI_ASSETS = atari-assets
 WARNFLAGS = -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow \
 	-Wstrict-prototypes -Wmissing-prototypes -Wundef -Wcast-align \
 	-Wpedantic -Werror
-CFLAGS  = -m68010 -ffreestanding -O2 $(WARNFLAGS)
+# -Os, not -O2. The cartridge is 128K and -O2 filled 122K of it
+# at 40% of the routines ported; -Os is 42% smaller, which is the
+# difference between the rest of the port fitting and not. Frame
+# timing on the real 68010 is unmeasured either way.
+CFLAGS  = -m68010 -ffreestanding -Os $(WARNFLAGS)
 LDFLAGS = -T sys1.ld -nostdlib -nostartfiles
 LDLIBS  = -lgcc
 
@@ -33,7 +37,7 @@ OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
        $(BUILD)/phys.o $(BUILD)/script.o $(BUILD)/text.o \
        $(BUILD)/respawn.o $(BUILD)/t6g.o $(BUILD)/w121b8.o \
-       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o
+       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
