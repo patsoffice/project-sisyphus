@@ -36,6 +36,13 @@
 /* The four stride-$60 foe slots, one of the six arm-record
  * bases and the table $1493C walks. */
 #define B_FOES 0x401302u
+/* The text descriptor $28624 blits each score through, which
+ * the ROM hardcodes at $28F62, and the ROM x-column table its
+ * counter indexes. */
+#define B_TEXTDESC 0x40041Cu
+#define B_SCOREX 0x23D3Au
+/* The player slot stride, which $28624 walks the table by. */
+#define B_SLOTSTRIDE 0xE2u
 
 /* Our stand-in sound latch, pinned here by sys1.ld's .sndlatch
  * section, so every context holding its address can be const in
@@ -528,6 +535,22 @@ static const struct sis_11654 board_loader = {
  * null and record their entry address instead, so each is
  * visibly declined until its closure is built rather than being
  * a wrong address nobody notices. */
+/* $28624, the score uploader: every address is in the ROM's own
+ * instructions rather than inferred. $400018 and $E2 are the
+ * player table and its stride, $400396 the count word the
+ * counter is compared against, $40039C the request byte,
+ * $23D3A the x-column table, and $40041C the descriptor the
+ * blit is staged through. */
+static const struct sis_scoreup board_scoreup = {
+    .slots = B_SLOTS,
+    .stride = B_SLOTSTRIDE,
+    .count = B_F396,
+    .flag = B_F39C,
+    .xtab = B_SCOREX,
+    .desc = B_TEXTDESC,
+    .stage = &board_blit
+};
+
 static const struct sis_10fce board_frame = {
     .mem = SIS_MEM,
     .heart = B_HEART,
@@ -535,7 +558,7 @@ static const struct sis_10fce board_frame = {
     .marb = NULL,    /* $158CC, wants the marble closure */
     .pub = NULL,     /* $19BAA, wants the record worker's */
     .helper = NULL,  /* $12FD0 */
-    .score = NULL,   /* $28624 */
+    .score = &board_scoreup,
     .foes = B_FOES,
     .foe = NULL      /* $1493C through $14966 */
 };
