@@ -36,6 +36,23 @@ let reset_pc = m.pc(0);
 let handoff = 0;
 let vblank = 0;
 
+// The BIOS's optional self-test hook. At $3DEA it tests for a JMP
+// opcode ($4EF9) at $10054 and calls it when it finds one; the real
+// cartridge supplies "jmp $1ACE0" there and the board reaches it at
+// frame 27, long before the handoff. We decline the hook, so the
+// word has to keep NOT being $4EF9 - a deliberate position, checked
+// here rather than left to the linker's gap fill. See crt0.S and
+// project-sisyphus-v12o.
+let hook = (m.read(0, 0x10054) << 8) | m.read(0, 0x10055);
+if hook == 0x4EF9 {
+    throw "a JMP opcode has appeared at $10054: the BIOS will call " +
+          "it as a self-test hook. Either that is intended and v12o " +
+          "should say so, or something has drifted into the reserved " +
+          "slot.";
+}
+print("self-test hook slot at $10054 holds $" + hook.to_hex() +
+      ", so the BIOS skips it");
+
 // The handoff is the first execution of $10000. 300 frames is roughly
 // double where ours lands and well past the real cartridge's 245.
 try {

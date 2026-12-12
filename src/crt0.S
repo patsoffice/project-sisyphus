@@ -31,6 +31,39 @@ _cart_dir:
     .long 0x10000, 0x2FFFE, 0x4000, 1
     .long 0, 0, 0, 0
 
+    | RESERVED: the BIOS's optional cartridge self-test hook.
+    |
+    | During its power-on self test the BIOS does this, at $3DEA:
+    |
+    |     cmpi.w  #$4EF9,$10054     | a JMP opcode there?
+    |     bne.s   $3DFC             | no  -> skip the hook
+    |     movea.l #$10054,a0
+    |     jsr     (a0)              | yes -> call it
+    |     tst.l   d0                | and act on what it returns
+    |
+    | The real cartridge supplies one: $10054 holds "jmp $1ACE0",
+    | which the board reaches at frame 27, long before the $10000
+    | handoff at 245. We do NOT supply one, so the opcode test has
+    | to keep failing - and that is a position we are taking, not
+    | an accident of the layout.
+    |
+    | $10054 lies in the gap between the jump table and the
+    | checksum directory, which objcopy fills with zeroes. That is
+    | not a guarantee: a jump table that grew, or any object placed
+    | in the gap, could put $4EF9 here and the BIOS would call it.
+    | So the slot is a section of its own, the linker script places
+    | it, and ourboot.rhai asserts on the board that the word is
+    | not $4EF9.
+    |
+    | Whether to supply a real hook is project-sisyphus-v12o, left
+    | open until the rest of the cartridge's self-test obligations
+    | are known. Reading $1ACE0 is the first step there.
+    .section .selftest_hook,"a"
+    .align 2
+    .global _selftest_hook
+_selftest_hook:
+    .long 0
+
     .text
     .align 2
     .global _reset

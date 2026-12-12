@@ -54,6 +54,22 @@ SECTIONS
   {
     KEEP(*(.cart_entry))
   } > CART
+  ASSERT(. <= 0x10054,
+         "the jump table has grown into the self-test hook slot at $10054")
+
+  /* RESERVED, not merely empty: the BIOS tests for a JMP opcode
+     ($4EF9) at $10054 and calls it as a cartridge self-test hook.
+     We decline the hook, so this word must never be $4EF9 - see the
+     long comment in src/crt0.S and project-sisyphus-v12o. Giving it
+     a section of its own stops anything drifting into the gap
+     between the jump table and the checksum directory, which is
+     otherwise just objcopy fill. */
+  .selftest_hook 0x10054 :
+  {
+    KEEP(*(.selftest_hook))
+  } > CART
+  ASSERT(. <= 0x10080,
+         "the self-test hook slot overlaps the checksum directory")
 
   /* Checksum directory the BIOS walks. */
   .cartdir 0x10080 :
