@@ -48,6 +48,25 @@ CFLAGS  = -m68010 -ffreestanding -Os -DSIS_NATIVE_MEMBUS $(WARNFLAGS)
 LDFLAGS = -T sys1.ld -nostdlib -nostartfiles
 LDLIBS  = -lgcc
 
+# Header dependencies, written by the compiler as a side effect of
+# each compile and read back by the -include at the foot of this
+# file. Without them a header edit leaves a stale object in a build
+# that reports success: flipping SIS_BOARD_WIRED in src/board.h did
+# not rebuild main.o, the sis_board_boot() call was silently absent
+# from the image, and check-ourboot passed anyway, because a
+# cartridge that does nothing still boots. See
+# project-sisyphus-makefile-header-deps-w59b.
+#
+# -MMD skips system headers, which no rule here should rebuild on.
+# -MP emits a phony target per header so deleting or renaming one
+# leaves make able to run rather than wedged on a prerequisite no
+# rule can supply - checked by hiding src/slots.h and running make.
+#
+# Its own variable rather than folded into CFLAGS: CFLAGS also rides
+# the game.elf link line, where there is no source to describe, and
+# the host rules below need a different mechanism entirely.
+DEPFLAGS = -MMD -MP
+
 OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/frame.o $(BUILD)/delay.o $(BUILD)/overlap.o \
        $(BUILD)/extents.o $(BUILD)/interp.o $(BUILD)/slots.o \
@@ -80,10 +99,10 @@ $(ELF): $(OBJS) sys1.ld | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS) -Wl,-Map,$(BUILD)/game.map
 
 $(BUILD)/%.o: src/%.c | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(BUILD)/%.o: src/%.S | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 # The data runs the cartridge carries verbatim. tools/extents.py cuts
 # them out of the staged image into atari-assets/ (gitignored), and
@@ -95,11 +114,35 @@ $(EXTENT_RUNS): tools/extents.py $(ATARI_ASSETS)/marble_program.bin
 	python3 tools/extents.py
 
 $(BUILD)/cartdata.o: src/cartdata.S $(EXTENT_RUNS) | $(BUILD)
-	$(CC) $(CFLAGS) -I. -c $< -o $@
+	$(CC) $(CFLAGS) $(DEPFLAGS) -I. -c $< -o $@
 
 $(BIN): $(ELF)
 	$(OBJCOPY) -O binary $< $@
 	python3 tools/checksum.py $@
+
+# Each host binary compiles and links its sources in one command, so
+# -MMD cannot do the job: given several inputs and a single -o, GCC
+# writes one .d derived from the LAST source and the dependencies of
+# every other source are silently dropped. -MM to stdout instead
+# emits a rule per source, all retargeted at the binary with -MT, and
+# make merges the prerequisite lines. Written via a temp file so a
+# failed pass cannot leave a truncated .d for -include to trust.
+#
+# The sources come from $^, so each rule names them once instead of
+# once as a prerequisite and once on the command line. Headers are no
+# longer prerequisites by hand - the .d carries the real include
+# graph, which the hand lists never did: test_vblank named three
+# headers for twenty sources.
+define hostlink
+$(HOST_CC) $(HOSTCFLAGS) $(1) -o $@ $^
+$(HOST_CC) $(HOSTCFLAGS) $(1) -MM -MP -MT $@ $^ > $@.dtmp && mv -f $@.dtmp $@.d
+endef
+
+# As above, with the oracle tools' ASan-only flags.
+define oraclelink
+$(HOST_CC) $(ORACLECFLAGS) -o $@ $^
+$(HOST_CC) $(ORACLECFLAGS) -MM -MP -MT $@ $^ > $@.dtmp && mv -f $@.dtmp $@.d
+endef
 
 # Host-side parity tests for portable sources. Needs a host C
 # compiler, which the dev shell provides. The frame and delay tests
@@ -132,74 +175,116 @@ clean-tests:
 run-%: $(BUILD)/%
 	$(BUILD)/$*
 
-$(BUILD)/test_rand: tests/test_rand.c src/rand.c src/rand.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_rand.c src/rand.c
+$(BUILD)/test_rand: tests/test_rand.c src/rand.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_frame: tests/test_frame.c src/frame.c src/frame.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_frame.c src/frame.c
+$(BUILD)/test_frame: tests/test_frame.c src/frame.c | $(BUILD)
+	$(call hostlink,-pthread)
 
-$(BUILD)/test_delay: tests/test_delay.c src/delay.c src/delay.h src/frame.c src/frame.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_delay.c src/delay.c src/frame.c
+$(BUILD)/test_delay: tests/test_delay.c src/delay.c src/frame.c \
+	| $(BUILD)
+	$(call hostlink,-pthread)
 
-$(BUILD)/test_overlap: tests/test_overlap.c src/overlap.c src/overlap.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_overlap.c src/overlap.c
+$(BUILD)/test_overlap: tests/test_overlap.c src/overlap.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_extents: tests/test_extents.c src/extents.c src/extents.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_extents.c src/extents.c
+$(BUILD)/test_extents: tests/test_extents.c src/extents.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_interp: tests/test_interp.c src/interp.c src/interp.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_interp.c src/interp.c
+$(BUILD)/test_interp: tests/test_interp.c src/interp.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_slots: tests/test_slots.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_slots.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c
+$(BUILD)/test_slots: tests/test_slots.c src/slots.c src/w121b8.c \
+	src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c \
+	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
+	src/bios.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_olist: tests/test_olist.c src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_olist.c src/olist.c src/extents.c src/overlap.c
+$(BUILD)/test_olist: tests/test_olist.c src/olist.c src/extents.c \
+	src/overlap.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_display: tests/test_display.c src/display.c src/display.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_display.c src/display.c src/olist.c src/extents.c src/overlap.c
+$(BUILD)/test_display: tests/test_display.c src/display.c src/olist.c \
+	src/extents.c src/overlap.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_build: tests/test_build.c src/display.c src/display.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_build.c src/display.c src/olist.c src/extents.c src/overlap.c
+$(BUILD)/test_build: tests/test_build.c src/display.c src/olist.c \
+	src/extents.c src/overlap.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_tile: tests/test_tile.c src/tile.c src/tile.h src/bios.c src/bios.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_tile.c src/tile.c src/bios.c
+$(BUILD)/test_tile: tests/test_tile.c src/tile.c src/bios.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_phys: tests/test_phys.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_phys.c src/phys.c src/interp.c
+$(BUILD)/test_phys: tests/test_phys.c src/phys.c src/interp.c \
+	| $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_sight: tests/test_sight.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_sight.c src/phys.c src/interp.c
+$(BUILD)/test_sight: tests/test_sight.c src/phys.c src/interp.c \
+	| $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_orient: tests/test_orient.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_orient.c src/phys.c src/interp.c
+$(BUILD)/test_orient: tests/test_orient.c src/phys.c src/interp.c \
+	| $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/vblank.h src/sysctl.c src/sysctl.h src/boot.c src/boot.h src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c src/display.c src/dchain.c src/frame.c | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_vblank.c src/vblank.c src/sysctl.c src/boot.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c src/display.c src/dchain.c src/frame.c
+$(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
+	src/boot.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c \
+	src/script.c src/phys.c src/text.c src/interp.c src/olist.c \
+	src/extents.c src/overlap.c src/rand.c src/bios.c src/display.c \
+	src/dchain.c src/frame.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_boot: tests/test_boot.c src/boot.c src/boot.h src/bios.c src/bios.h src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_boot.c src/boot.c src/bios.c src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c
+$(BUILD)/test_boot: tests/test_boot.c src/boot.c src/bios.c \
+	src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c \
+	src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c \
+	src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c \
+	| $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_machine: tests/test_machine.c src/machine.c src/machine.h src/terrain.c src/terrain.h src/bios.c src/bios.h src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c src/delay.c src/delay.h src/round.c src/round.h src/round2.c src/tile.c src/tile.h src/vblank.c src/vblank.h src/sysctl.c src/boot.c | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_machine.c src/machine.c src/terrain.c src/bios.c src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c src/tile.c src/vblank.c src/sysctl.c src/boot.c
+$(BUILD)/test_machine: tests/test_machine.c src/machine.c \
+	src/terrain.c src/bios.c src/display.c src/extents.c src/overlap.c \
+	src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c \
+	src/script.c src/phys.c src/text.c src/interp.c src/rand.c \
+	src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c \
+	src/tile.c src/vblank.c src/sysctl.c src/boot.c | $(BUILD)
+	$(call hostlink,-pthread)
 
-$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/dchain.c src/dchain.h src/bios.c src/bios.h src/round.c src/round.h src/round2.c src/display.c src/display.h src/tile.c src/tile.h src/frame.c src/frame.h src/delay.c src/delay.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_setup.c src/round.c src/round2.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c src/display.c src/tile.c src/frame.c src/delay.c
+$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
+	src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c \
+	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
+	src/dchain.c src/bios.c src/round.c src/round2.c src/display.c \
+	src/tile.c src/frame.c src/delay.c | $(BUILD)
+	$(call hostlink,-pthread)
 
-$(BUILD)/test_script: tests/test_script.c src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_script.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c
+$(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c \
+	src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/text.c \
+	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
+	src/bios.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_text: tests/test_text.c src/text.c src/text.h src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/phys.c src/phys.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_text.c src/text.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c
+$(BUILD)/test_text: tests/test_text.c src/text.c src/script.c \
+	src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c \
+	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
+	src/bios.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/dchain.c src/dchain.h src/bios.c src/bios.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_respawn.c src/respawn.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c
+$(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c src/script.c \
+	src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c src/interp.c \
+	src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c \
+	src/bios.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_t6g: tests/test_t6g.c src/t6g.c src/t6g.h src/w121b8.c src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_t6g.c src/t6g.c src/w121b8.c src/respawn.c src/script.c src/slots.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c
+$(BUILD)/test_t6g: tests/test_t6g.c src/t6g.c src/w121b8.c \
+	src/respawn.c src/script.c src/slots.c src/phys.c src/text.c \
+	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
+	src/bios.c | $(BUILD)
+	$(call hostlink)
 
-$(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/dchain.h src/respawn.c src/respawn.h src/script.c src/script.h src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/bios.c src/bios.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_dchain.c src/dchain.c src/respawn.c src/script.c src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/bios.c
+$(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/respawn.c \
+	src/script.c src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c \
+	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
+	src/bios.c | $(BUILD)
+	$(call hostlink)
 
 # Differential oracle: replay pinned inputs through the C port
 # and diff against the Marble Love golden outputs, dropping
@@ -208,14 +293,18 @@ $(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/dchain.h src/respawn.
 MARBLE_ROM ?= atari-assets/marble_program.bin
 ORACLE_DIR = tests/oracle
 
-$(BUILD)/dump_c: $(ORACLE_DIR)/dump_c.c src/phys.c src/phys.h src/interp.c src/interp.h | $(BUILD)
-	$(HOST_CC) $(ORACLECFLAGS) -o $@ $(ORACLE_DIR)/dump_c.c src/phys.c src/interp.c
+$(BUILD)/dump_c: $(ORACLE_DIR)/dump_c.c src/phys.c src/interp.c \
+	| $(BUILD)
+	$(call oraclelink)
 
 $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
-	$(HOST_CC) $(ORACLECFLAGS) -o $@ $(ORACLE_DIR)/vcmp.c
+	$(call oraclelink)
 
-$(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c src/bios.h | $(BUILD)
-	$(HOST_CC) $(ORACLECFLAGS) -o $@ $(ORACLE_DIR)/dump_oracle.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c
+$(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c \
+	src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c \
+	src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c \
+	src/rand.c src/dchain.c src/bios.c | $(BUILD)
+	$(call oraclelink)
 
 check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp $(BUILD)/dump_oracle
 	[ -f $(MARBLE_ROM) ] || (echo "missing ROM blob: set MARBLE_ROM" >&2; exit 1)
@@ -449,6 +538,13 @@ test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
 
 $(BUILD):
 	mkdir -p $(BUILD)
+
+# The generated header dependencies, read last. wildcard rather than
+# a computed list so a .d that does not exist yet - a first build, or
+# one after `make clean` - is simply absent: make never goes looking
+# for a rule to create one, and the compile that writes it is the
+# same compile that did not need it.
+-include $(wildcard $(BUILD)/*.d)
 
 clean:
 	rm -rf $(BUILD)
