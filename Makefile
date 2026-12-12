@@ -312,6 +312,15 @@ check-ourboot: $(ROMSET)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ourboot.rhai --machine marblemadness \
 		--no-verify $(BUILD)/romset
 
+# The only check that exercises a target-specific path. Everything in
+# PHOSPHOR_CHECKS drives the Atari ROM, and the host tests run our C
+# on x86 where the `#ifdef __m68k__` branches in src/bios.c are not
+# compiled - so the BIOS call ABI is reachable from nowhere else.
+# Needs --elf to arm our own symbols by name.
+check-ourbios: $(ROMSET) $(ELF)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/ourbios.rhai --machine marblemadness \
+		--no-verify $(BUILD)/romset --elf $(ELF)
+
 # ROM port coverage: live Ghidra inventory as the denominator,
 # ported-% from the FUN_ citations in src/, ROM-verified-%
 # from the differential tests. Report-only: prints numbers
@@ -456,7 +465,7 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-phosphor check-ourboot romset \
+.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios romset \
 	check-membus clean-tests \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
