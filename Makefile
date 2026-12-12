@@ -417,6 +417,16 @@ $(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h)
 		$< -- -std=c99 -Isrc
 	@touch $@
 
+# A symbols-only ELF naming every routine in the Atari ROM, derived
+# from tools/rom_functions.txt. Load it with --elf and a trace of the
+# REAL machine reads as names instead of bare PCs, the way --elf
+# build/game.elf already does for ours. Needs no marble.zip and
+# carries no Atari bytes.
+romelf: $(BUILD)/marble.elf
+
+$(BUILD)/marble.elf: tools/romelf.py tools/rom_functions.txt | $(BUILD)
+	python3 tools/romelf.py --out $@
+
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
 	dd if=/dev/zero of=$(TEST) bs=1024 count=544 status=none
@@ -443,5 +453,5 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # without the .PHONY marking.
 .PHONY: all check check-oracle check-phosphor check-ourboot romset \
 	check-membus clean-tests \
-	test-image clean lint-python \
+	test-image clean lint-python romelf \
 	lint-c lint-cppcheck lint-tidy analyze audit world
