@@ -3506,6 +3506,14 @@ void sis_foetick(uint32_t slot, const struct sis_foetick *t)
     sis_150d0(mem, slot, t->pack);
 }
 
+void sis_foeall(uint32_t foes, const struct sis_foetick *t)
+{
+    int i;
+
+    for (i = 0; i < 4; i++)
+        sis_foetick(foes + (uint32_t)i * 0x60u, t);
+}
+
 void sis_tilt(uint8_t *slot, const uint8_t *mem, uint32_t disp,
               uint32_t t0)
 {

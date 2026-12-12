@@ -1649,6 +1649,24 @@ int main(void)
             check(get32(mem, FS_FOE) == 0x1234u,
                   "foetick j10 mode 4 skips the chase");
             check(mem[FS_FOE + 0x27u] == 6, "foetick j10 +0x27 not bumped");
+
+            /* The table walk: all four stride-$60 slots live and
+             * under their limit, so every one of them comes back
+             * with its frame counter bumped exactly once. */
+            for (k = 0; k < 4; k++) {
+                uint32_t f = FS_FOE + k * 0x60u;
+
+                memset(mem + f, 0, 0x62);
+                mem[f + 0x18u] = 1;
+                mem[f + 0x1Au] = 7;
+                mem[f + 0x24u] = 0;
+                mem[f + 0x25u] = 10;
+            }
+            sis_foeall(FS_FOE, &ft);
+            for (k = 0; k < 4; k++) {
+                check(mem[FS_FOE + k * 0x60u + 0x24u] == 1,
+                      "foeall ticks every slot once");
+            }
         }
     }
     {

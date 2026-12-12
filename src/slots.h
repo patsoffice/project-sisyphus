@@ -831,6 +831,13 @@ struct sis_foetick {
 
 void sis_foetick(uint32_t slot, const struct sis_foetick *t);
 
+/* Foe table walk (FUN_0001493C): tick each of the four
+ * stride-$60 foe slots from `foes`, in order. The routine has
+ * no state and no answer of its own: the count and the stride
+ * are the ROM's, not the caller's, and the only thing it owns
+ * is which addresses reach sis_foetick. */
+void sis_foeall(uint32_t foes, const struct sis_foetick *t);
+
 /* Enemy movement, in plain terms: these functions choose an
  * enemy facing direction, test whether the next cell is free,
  * and select the matching animation. A move is probed while the
