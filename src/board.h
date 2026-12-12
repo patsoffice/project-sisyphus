@@ -1,0 +1,65 @@
+/* Sisyphus board wiring: the real cartridge addresses.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Every ported routine takes its state as mem-offset fields so a
+ * host fixture can place things where it likes. This file is the
+ * one place that fills those fields in with the addresses the
+ * BOARD actually uses, so that main() can run the port rather than
+ * only the tests running it.
+ *
+ * The base pointer is NULL and the offsets are absolute, which is
+ * what makes a single image span work RAM at $400000, cartridge
+ * ROM at $010000, BIOS ROM below $008000, the palette at $B00000
+ * and video at $A00000 all at once. The test fixtures do the same
+ * thing with an image based at zero; here the image is the machine.
+ *
+ * Nearly every context is `const` and therefore lives in ROM. That
+ * is deliberate: work RAM is 8 KB shared with the BIOS and the game
+ * needs almost all of it, so the port cannot afford to keep its
+ * address tables there. Only the records a routine writes through
+ * are in RAM, and sys1.ld puts those above the record block at
+ * $401C48.
+ */
+#ifndef SISYPHUS_BOARD_H
+#define SISYPHUS_BOARD_H
+
+#include "machine.h"
+
+/* NOT YET ENABLED, and the reason is concrete rather than a
+ * worry: $1464A reads cartridge-ROM DATA TABLES that our image
+ * does not carry. $26B2A walks a table of $C3 destination
+ * pointers at $20534, which in the real ROM holds $B00400,
+ * $B00402, ... into the palette; in our image that address holds
+ * our own compiled code, so the first pointer read is $7004B0AE
+ * and the write through it faults into the BIOS. check-ourboot
+ * catches it as "at frame 600 the PC is $852, outside the
+ * cartridge".
+ *
+ * The same applies to $1FC10 and $1FBD0 (also $26B2A), $10072 and
+ * $1006F (the config bytes), and the $22A1A and $228E2
+ * descriptors that bios_dereg dereferences.
+ *
+ * tools/dualrun.py already measures what has to be placed: 54713
+ * bytes in seven runs, at the addresses the ROM put them, leaving
+ * 76359 for our 72744 bytes of code. It fits, but only once the
+ * code is laid out around the runs rather than through them.
+ *
+ * Everything below is correct and compiled; flip this to 1 when
+ * the extents are in the image. */
+#define SIS_BOARD_WIRED 0
+
+/* Run the cold-boot init once, as $117B2 does on the real ROM.
+ *
+ * Interrupts are masked on entry and $1464A unmasks them itself
+ * partway through, so the frame waits after that point are live.
+ * Call it once, from main, before the frame loop. */
+void sis_board_boot(void);
+
+/* What the cold boot staged but nothing performs yet: the sound
+ * latch byte and the record of unported routines it reached.
+ * Exposed so a probe can read them back. */
+extern volatile uint8_t sis_board_snd_latch;
+extern struct sis_pending sis_board_pending;
+
+#endif /* SISYPHUS_BOARD_H */

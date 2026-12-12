@@ -10,6 +10,7 @@
  * shows the frame counter tracking vblank_count, last_rand changing
  * under 100, and no watchdog fire is a working cartridge.
  */
+#include "board.h"
 #include "frame.h"
 #include "rand.h"
 
@@ -27,6 +28,16 @@ static uint16_t rand_state = 0;
 
 int main(void)
 {
+    /* The cold boot the real ROM runs from $117B2. It unmasks
+     * partway through, so the frame waits inside it are live, and
+     * everything after this point would run with interrupts on.
+     *
+     * Switched off until the cartridge carries the data tables
+     * $1464A reads - see board.h, which has the exact failure. */
+#if SIS_BOARD_WIRED
+    sis_board_boot();
+#endif
+
     for (;;) {
         /* Pet the watchdog: any write clears it. */
         *(volatile unsigned char *)0x880001 = 0;

@@ -168,7 +168,16 @@ SECTIONS
     *(.vectors)
   }
 
-  .data 0x400000 :
+  /* $401C48, not $400000. The game's own cells fill work RAM from
+   * $400000, and the record block the terrain builder clears runs
+   * $400A9C-$401C47, so anything the linker puts at the bottom is
+   * on top of live state: vblank_count at $400000 was sitting on
+   * the first scroll word, which both $1464A and $1101E clear.
+   * $401C48 is the first byte above that block, and the stack
+   * comes down from $401F00, so what is left is small on purpose -
+   * the port's own globals belong in ROM as const wherever they
+   * can be, and the ASSERT below keeps the two apart. */
+  .data 0x401C48 :
   {
     _data_start = .;
     *(.data)
@@ -198,4 +207,10 @@ SECTIONS
   } > RAM
 
   _stack_top = 0x401F00;
+
+  /* Leave the stack at least $200 to come down into. If this ever
+   * trips, the answer is to make more of the port's context tables
+   * const so they land in ROM, not to move the stack. */
+  ASSERT(_bss_end <= _stack_top - 0x200,
+         "RAM: .bss has grown into the stack's headroom below $401F00")
 }
