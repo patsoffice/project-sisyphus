@@ -21,6 +21,7 @@
 #include "round.h"
 #include "slots.h"
 #include "terrain.h"
+#include "vblank.h"
 
 /* $12174: clear 2048 longs from `base` - the whole playfield,
  * which is $A00000 on the board. */
@@ -307,5 +308,152 @@ struct sis_11452 {
 };
 
 void sis_11452(const struct sis_11452 *t);
+
+/* The routines $1101E reaches that are NOT ported yet. Each one is
+ * RECORDED rather than called, so an arm that needs one is visibly
+ * incomplete instead of quietly wrong. The values are the ROM
+ * entry addresses, so a record says plainly what is missing.
+ *
+ * This is the same witness pattern as bios_stage_blit and
+ * sis_stage_bank, used for a different reason: there the board's
+ * own ROM performs the work, here nothing performs it yet.
+ *
+ * Six of the seven arms are complete regardless, because most of
+ * these answers are discarded - see sis_1101e below for which. */
+#define SIS_PEND_4686 0x04686u
+#define SIS_PEND_10FCE 0x10FCEu
+#define SIS_PEND_118D2 0x118D2u
+#define SIS_PEND_11B18 0x11B18u
+#define SIS_PEND_16A20 0x16A20u
+#define SIS_PEND_18A88 0x18A88u
+#define SIS_PEND_28232 0x28232u
+
+#define SIS_PEND_MAX 8u
+
+/* `n` counts every record even past the array, so a host vector can
+ * assert both what was reached and how many times. */
+struct sis_pending {
+    uint32_t entry[SIS_PEND_MAX];
+    unsigned int n;
+};
+
+void sis_pend(struct sis_pending *p, uint32_t entry);
+
+/* $1101E: the master state machine at $400390.
+ *
+ * Seven arms through a jump table at $011062, bounded SIGNED at
+ * $011034 and $01104C - below 0 or above 6 returns having done
+ * nothing, since this routine's tail is a bare rts.
+ *
+ *   0  the frame driver
+ *   1  attract: the dereg/kick tests, then the $400392 rotation
+ *   2  the end of a game, folding it into the operator audit
+ *   3  transition and cleanup, into state 0 or state 6
+ *   4  the paced wait, into state 0 or state 2
+ *   5  the sound sequence, into state 0
+ *   6  the re-entry clear, into state 2
+ *
+ * WHAT IS COMPLETE AND WHAT IS NOT. Eight of this routine's
+ * callees are unported, but most of their answers are thrown away,
+ * so only state 4 is genuinely blocked:
+ *
+ *   state 0  complete; $10FCE's answer is unused
+ *   state 1  complete; $28232's and $10FCE's answers are unused
+ *   state 2  complete EXCEPT the trailing $11452 call, which runs
+ *            only when both $11B18 answers are zero. The state
+ *            transition above it is unconditional, so the machine
+ *            still advances; the port records both $11B18 calls
+ *            and does not make that one.
+ *   state 3  complete; $118D2's answer is unused
+ *   state 4  NOT COMPLETE. $0111E4 branches on what $16A20 did to
+ *            the master word, so the tail cannot be reproduced.
+ *            The port does the two cell writes and the wait,
+ *            records $16A20, and returns - which leaves the master
+ *            word at 4, so the machine re-enters state 4. That is
+ *            a dead end until $16A20 lands, and it is deliberate:
+ *            a guessed tail would be worse.
+ *   state 5  complete, every callee already ported
+ *   state 6  complete; $18A88's answer is unused
+ *
+ * STATE 2 CONTAINS DEAD CODE AND THE PORT OMITS IT. $0112A8 and
+ * $0112AA reduce "did the two $4686 answers match" to 0 or 1 with
+ * SEQ then NEG.B, and $0112AE compares that against NINE, so the
+ * branch is always taken and the block at $0112B6-$0112C8 - which
+ * would zero whichever of $4000D4 and $4001B6 is smaller - can
+ * never run. Ghidra renders it as `if ((cVar2 == cVar3) == true)`,
+ * which reads like a live test. diff_1101e.rhai forces the two
+ * answers equal and shows both cells survive. The two $4686 calls
+ * are still recorded, because the ROM still makes them.
+ *
+ * STATE 4 SAVES $400008 BEFORE CLEARING IT and restores that saved
+ * byte only on the master-word-zero path. Ghidra hoists the read
+ * into the function prologue, which makes it look like something
+ * every arm does; it belongs to state 4 alone.
+ *
+ * TWO BOUNDS THAT ARE INCLUSIVE. State 3's $0113B6 is a CMP.W
+ * against 5 with BGE, so a $400394 of exactly 5 still takes
+ * $10504 and state 0. State 1's $011188 is a CMP.W against 2 with
+ * BGE, so the rotation leaves $400392 alone at 2 and clears it
+ * only once it has passed 2.
+ *
+ * On the board the cells are the master word $400390, the setup
+ * word $400392, the timer $40075A, the slot base $400018 (also
+ * reached at +$6E, +$BC and +$19E), and the singletons named
+ * against each field below. */
+struct sis_1101e {
+    uint8_t *mem;
+    uint32_t master;  /* $400390, the word dispatched on */
+    uint32_t setup;   /* $400392, the setup machine's own state */
+    uint32_t timer;   /* $40075A */
+    uint32_t slots;   /* $400018; +$6E is the stamp, +$BC and
+                       * +$19E the two trackball mirrors */
+    uint32_t f3e2;    /* $4003E2 */
+    uint32_t f3e4;    /* $4003E4 */
+    uint32_t f3e8;    /* $4003E8 */
+    uint32_t f3ea;    /* $4003EA, the attract threshold */
+    uint32_t f3ee;    /* $4003EE, which flavour $11654 ran */
+    uint32_t f3f0;    /* $4003F0, the frame byte */
+    uint32_t f3a4;    /* $4003A4, picks the audit index */
+    uint32_t f3ac;    /* $4003AC */
+    uint32_t f394;    /* $400394 */
+    uint32_t f396;    /* $400396 */
+    uint32_t f460;    /* $400460 */
+    uint32_t f39a;    /* $40039A */
+    uint32_t f768;    /* $400768 */
+    uint32_t w6;      /* $400006 */
+    uint32_t w8;      /* $400008, the byte state 4 saves */
+    uint32_t wa;      /* $40000A */
+    uint32_t t54;     /* $400654, an audit tally */
+    uint32_t t56;     /* $400656 */
+    uint32_t t58;     /* $400658 */
+    uint32_t seed;    /* $1F1C8, the ROM byte state 5 sign-extends */
+    uint32_t dereg[3];/* $22A56, $22A62, $22A6E */
+    uint32_t snd_dis;
+    uint32_t snd_latch;
+    uint32_t lvl3;    /* sis_diesound's level byte */
+    uint32_t play;    /* $12174's base */
+    uint32_t vclear;  /* $12186's base */
+    uint32_t text;    /* $28C7E's base */
+    struct sis_pending *pend;
+    struct bios_audit *audit;
+    const struct bios_dereg *dreg;
+    const struct bios_state *bios;
+    struct sis_lvltable *lvl;
+    struct sis_slotreset *reset;
+    struct sis_palclear *pal;
+    const struct sis_11428 *clear;
+    const struct sis_28580 *desc;
+    const struct sis_28ca6 *olist;
+    const struct sis_level *level;
+    const struct sis_build *build;
+    const struct sis_10504 *prep;
+    const struct sis_11452 *setupm;
+    const struct sis_11654 *loader;
+    const struct sis_sndpick *sndpick;
+    volatile uint8_t *tick;
+    volatile uint8_t *counter;
+};
+
+void sis_1101e(const struct sis_1101e *t);
 
 #endif /* SISYPHUS_MACHINE_H */

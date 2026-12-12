@@ -2133,6 +2133,451 @@ static void t_11452(void)
           "11452 there is no third slot");
 }
 
+/* ---- $1101E, the master state machine ----------------------- */
+
+/* Every expectation was pinned on the board first by
+ * diff_1101e.rhai, 156 vectors.
+ *
+ * ONE GAP, stated rather than left implicit: state 5 calls $10504
+ * unconditionally and state 3 calls it on its lower tail, and that
+ * leaf's fixture is five nested contexts living in test_setup.c,
+ * not this file. So state 5 is board-only here, and state 3 is
+ * tested on its UPPER tail - a $400394 that passes 5, which goes
+ * to state 6 without the prep call. diff_1101e.rhai covers state 5
+ * twice and state 3 three ways.
+ *
+ * The clears want 8 KB each and the image has one 8 KB region
+ * left, so $12174's base and $12186's base share it: the two arms
+ * that use them are different vectors and each re-stages. */
+
+#define R_MASTER 0xC100u
+#define R_SETUP 0xC104u
+#define R_TIMER 0xC108u
+#define R_F3E2 0xC10Cu
+#define R_F3E4 0xC10Eu
+#define R_F3E8 0xC110u
+#define R_F3EA 0xC112u
+#define R_F3EE 0xC114u
+#define R_F3F0 0xC116u
+#define R_F3A4 0xC118u
+#define R_F3AC 0xC11Au
+#define R_F394 0xC11Cu
+#define R_F396 0xC120u
+#define R_F460 0xC124u
+#define R_F39A 0xC126u
+#define R_F768 0xC128u
+#define R_W6 0xC12Cu
+#define R_W8 0xC12Eu
+#define R_WA 0xC130u
+#define R_T54 0xC132u
+#define R_T56 0xC134u
+#define R_T58 0xC136u
+#define R_SEED 0xC138u
+#define R_LVL3 0xC13Au
+#define R_SNDDIS 0xC13Cu
+#define R_SNDLAT 0xC140u
+#define R_SNDT 0xC144u
+#define R_SLOTS 0xC200u /* +$6E, +$BC and +$19E all live here */
+#define R_DEREG 0xC400u /* three descriptors, $20 apart */
+#define R_DSTR 0xC480u  /* their strings, each an empty one */
+#define R_EBASE 0xC4A0u /* bios_erase's video base */
+#define R_EMODE 0xC4C0u
+#define R_ESHTAB 0xC4C4u
+#define R_EADV 0xC4C8u
+#define R_ELIMIT 0xC4CCu
+#define R_BCTL 0xC500u  /* the long bios_classify chases */
+#define R_BBLOCK 0xC520u
+#define R_CRED 0xC560u
+#define R_SPARE 0xC562u
+#define R_TICKS 0xC564u
+#define R_STAMP 0xC568u
+#define R_BFLAGS 0xC56Cu
+#define R_CLEARS 0xD000u /* 8 KB, shared by $12174 and $12186 */
+
+static struct sis_1101e mctx;
+static struct sis_pending mpend;
+static struct bios_audit maudit;
+static struct bios_dereg mdreg;
+static struct bios_state mbios;
+static struct sis_sndpick msnd;
+static struct bios_blit mblit;
+
+static void base_1101e(uint16_t state)
+{
+    unsigned int i;
+
+    /* The leaves $1101E shares with $11452 are staged the same
+     * way, which also gives it a loader and a setup machine. The
+     * master word there is 2, not 1, for the same reason t_11452
+     * uses 2: it is the arm that skips $10504, whose fixture this
+     * file does not have. */
+    base_11452(0, 0, 0, 2, 0);
+
+    memset(&mpend, 0, sizeof mpend);
+    memset(&maudit, 0, sizeof maudit);
+    memset(&mblit, 0, sizeof mblit);
+    memset(mem + R_SLOTS, 0, 0x1A8);
+    memset(mem + R_DEREG, 0, 0x80);
+    memset(mem + R_DSTR, 0, 0x20);
+    memset(mem + R_CLEARS, 0x5A, 0x2000);
+
+    /* Three descriptors whose strings are empty and whose +6 byte
+     * and limit word are zero, so bios_erase clears no video word
+     * and follows no link. */
+    for (i = 0; i < 3u; i++)
+        put32(R_DEREG + i * 0x20u + 2u, R_DSTR + i * 8u);
+    put16(R_ELIMIT, 0);
+    put16(R_EMODE, 0);
+    put16(R_ESHTAB, 0);
+    put16(R_ESHTAB + 2u, 0);
+    put16(R_EADV, 0);
+    put16(R_EADV + 2u, 0);
+
+    memset(&mdreg, 0, sizeof mdreg);
+    mdreg.tab = M_TAB;
+    mdreg.flags = M_FLAGS;
+    mdreg.er.v.base = R_EBASE;
+    mdreg.er.v.mode = R_EMODE;
+    mdreg.er.v.shtab = R_ESHTAB;
+    mdreg.er.adv = R_EADV;
+    mdreg.er.limit = R_ELIMIT;
+
+    /* bios_classify wants the +$0A byte and its one's complement
+     * at +$0B; 0 and $FF give a cost of 1. With no credits the
+     * budget answers 0, which is all this needs to be definite. */
+    memset(mem + R_BBLOCK, 0, 0x20);
+    put32(R_BCTL, R_BBLOCK);
+    mem[R_BBLOCK + 0x0Au] = 0;
+    mem[R_BBLOCK + 0x0Bu] = 0xFF;
+    mem[R_CRED] = 0;
+    mem[R_SPARE] = 0;
+    memset(&mbios, 0, sizeof mbios);
+    mbios.ctl = R_BCTL;
+    mbios.cred = R_CRED;
+    mbios.spare = R_SPARE;
+    mbios.ticks = R_TICKS;
+    mbios.stamp = R_STAMP;
+    mbios.flags = R_BFLAGS;
+
+    memset(&msnd, 0, sizeof msnd);
+    msnd.timer = R_SNDT;
+    msnd.snd_dis = R_SNDDIS;
+    msnd.snd_latch = R_SNDLAT;
+    put16(R_SNDT, 0);
+
+    /* Sentinels everywhere an arm may or may not write. */
+    put16(R_MASTER, state);
+    put16(R_SETUP, 0x5A5A);
+    put16(R_TIMER, 0x5A5A);
+    mem[R_F3E2] = 0x5A;
+    mem[R_F3E4] = 0x5A;
+    mem[R_F3E8] = 0x5A;
+    put16(R_F3EA, 0x5A5A);
+    mem[R_F3EE] = 0x5A;
+    mem[R_F3F0] = 0x10;
+    mem[R_F3A4] = 0x5A;
+    mem[R_F3AC] = 0x5A;
+    put16(R_F394, 0x5A5A);
+    put16(R_F396, 0x5A5A);
+    mem[R_F460] = 0x5A;
+    mem[R_F39A] = 0x5A;
+    put16(R_F768, 0x5A5A);
+    mem[R_W6] = 0x5A;
+    mem[R_W8] = 0x5A;
+    mem[R_WA] = 0x5A;
+    mem[R_T54] = 0;
+    mem[R_T56] = 0;
+    mem[R_T58] = 0;
+    mem[R_SEED] = 0;
+    mem[R_LVL3] = 0;
+    put16(R_SNDDIS, 0);
+    mem[R_SNDLAT] = 0;
+
+    memset(&mctx, 0, sizeof mctx);
+    mctx.mem = mem;
+    mctx.master = R_MASTER;
+    mctx.setup = R_SETUP;
+    mctx.timer = R_TIMER;
+    mctx.slots = R_SLOTS;
+    mctx.f3e2 = R_F3E2;
+    mctx.f3e4 = R_F3E4;
+    mctx.f3e8 = R_F3E8;
+    mctx.f3ea = R_F3EA;
+    mctx.f3ee = R_F3EE;
+    mctx.f3f0 = R_F3F0;
+    mctx.f3a4 = R_F3A4;
+    mctx.f3ac = R_F3AC;
+    mctx.f394 = R_F394;
+    mctx.f396 = R_F396;
+    mctx.f460 = R_F460;
+    mctx.f39a = R_F39A;
+    mctx.f768 = R_F768;
+    mctx.w6 = R_W6;
+    mctx.w8 = R_W8;
+    mctx.wa = R_WA;
+    mctx.t54 = R_T54;
+    mctx.t56 = R_T56;
+    mctx.t58 = R_T58;
+    mctx.seed = R_SEED;
+    mctx.dereg[0] = R_DEREG;
+    mctx.dereg[1] = R_DEREG + 0x20u;
+    mctx.dereg[2] = R_DEREG + 0x40u;
+    mctx.snd_dis = R_SNDDIS;
+    mctx.snd_latch = R_SNDLAT;
+    mctx.lvl3 = R_LVL3;
+    mctx.play = R_CLEARS;
+    mctx.vclear = R_CLEARS;
+    mctx.text = M_TEXT;
+    mctx.pend = &mpend;
+    mctx.audit = &maudit;
+    mctx.dreg = &mdreg;
+    mctx.bios = &mbios;
+    mctx.lvl = &qlvl;
+    mctx.reset = &qreset;
+    mctx.pal = &pal;
+    mctx.clear = &qclear;
+    mctx.desc = &desc;
+    mctx.olist = &olist;
+    mctx.level = &lvctx;
+    mctx.build = &bdctx;
+    mctx.prep = 0;
+    mctx.setupm = &qctx;
+    mctx.loader = &qloader;
+    mctx.sndpick = &msnd;
+    mctx.tick = &tick;
+    mctx.counter = &counter;
+}
+
+/* Did the pending record hold exactly this one entry? */
+static int pended_only(uint32_t entry)
+{
+    return mpend.n == 1u && mpend.entry[0] == entry;
+}
+
+static void t_1101e(void)
+{
+    /* Out of range: the table is bounded signed and the tail is a
+     * bare return, so nothing at all happens. */
+    base_1101e(0xFFFF);
+    sis_1101e(&mctx);
+    check(mpend.n == 0, "1101e a negative state reaches no leaf");
+    check(get16(R_SETUP) == 0x5A5Au, "1101e a negative state writes nothing");
+    check(mem[R_F3F0] == 0x10, "1101e nor bumps the frame byte");
+
+    base_1101e(7);
+    sis_1101e(&mctx);
+    check(mpend.n == 0, "1101e state 7 reaches no leaf");
+
+    /* State 0 is the frame driver and nothing else. */
+    base_1101e(0);
+    sis_1101e(&mctx);
+    check(pended_only(SIS_PEND_10FCE), "1101e state 0 records 10FCE");
+    check(get16(R_MASTER) == 0, "1101e state 0 leaves the master word");
+
+    /* State 1, the dereg-and-kick path: flavour 1 with the
+     * threshold at or above $18, and a setup word of 2 taking the
+     * loader branch. */
+    base_1101e(1);
+    mem[R_F3EE] = 1;
+    put16(R_F3EA, 0x18);
+    put16(R_SETUP, 2);
+    sis_1101e(&mctx);
+    check(get16(R_TIMER) == 0, "1101e state 1 clears the timer after a kick");
+    check(get16(R_SETUP) == 2, "1101e the loader branch leaves 400392 at 2");
+    check(mem[R_SLOTS + 0x6Eu] == 0,
+          "1101e the loader branch stamps no 400086");
+    check(pended_only(SIS_PEND_28232), "1101e state 1 records 28232");
+    check(qloadblit.n == 2, "1101e the loader branch ran the loader");
+
+    /* A setup word other than 2 takes the setup-machine branch,
+     * which stamps the slot byte and forces the word to 2. */
+    base_1101e(1);
+    mem[R_F3EE] = 1;
+    put16(R_F3EA, 0x18);
+    put16(R_SETUP, 0);
+    sis_1101e(&mctx);
+    check(mem[R_SLOTS + 0x6Eu] == 0xFF,
+          "1101e the setup branch stamps 400086");
+    check(get16(R_SETUP) == 2, "1101e and forces 400392 to 2");
+
+    /* $17 is one short of the bound, so no kick and the timer just
+     * counts down. */
+    base_1101e(1);
+    mem[R_F3EE] = 1;
+    put16(R_F3EA, 0x17);
+    put16(R_TIMER, 5);
+    put16(R_SETUP, 1);
+    sis_1101e(&mctx);
+    check(get16(R_TIMER) == 4, "1101e 17 does not kick, so the timer counts");
+
+    /* Flavour 0 kicks from $0C. */
+    base_1101e(1);
+    mem[R_F3EE] = 0;
+    put16(R_F3EA, 0x0C);
+    put16(R_SETUP, 2);
+    sis_1101e(&mctx);
+    check(get16(R_TIMER) == 0, "1101e the flavour-0 path also kicks");
+
+    base_1101e(1);
+    mem[R_F3EE] = 0;
+    put16(R_F3EA, 0x0B);
+    put16(R_TIMER, 5);
+    put16(R_SETUP, 1);
+    sis_1101e(&mctx);
+    check(get16(R_TIMER) == 4, "1101e 0B does not kick");
+
+    /* The rotation: a timer of 1 reaches zero, and the wrap only
+     * happens once the setup word has PASSED 2. */
+    base_1101e(1);
+    mem[R_F3EE] = 0x5A;
+    put16(R_F3EA, 0);
+    put16(R_TIMER, 1);
+    put16(R_SETUP, 2);
+    sis_1101e(&mctx);
+    check(get16(R_SETUP) == 0, "1101e a setup word of 2 rotates to 0");
+    /* With the word back at 0 and the master word still 1, the
+     * frame driver is reached as well. */
+    check(mpend.n == 2 && mpend.entry[1] == SIS_PEND_10FCE,
+          "1101e the rotation to 0 reaches the frame driver");
+
+    base_1101e(1);
+    mem[R_F3EE] = 0x5A;
+    put16(R_F3EA, 0);
+    put16(R_TIMER, 1);
+    put16(R_SETUP, 1);
+    sis_1101e(&mctx);
+    check(get16(R_SETUP) == 2, "1101e a setup word of 1 rotates to 2 and stays");
+    check(pended_only(SIS_PEND_28232),
+          "1101e and does not reach the frame driver");
+
+    /* State 2: the seven audit arguments, and the dead block. */
+    base_1101e(2);
+    mem[R_F3A4] = 1;
+    put16(R_F396, 2);
+    put32(R_SLOTS + 0xBCu, 0x11112222u);
+    put32(R_SLOTS + 0x19Eu, 0x33334444u);
+    mem[R_T54] = 1;
+    mem[R_T56] = 2;
+    mem[R_T58] = 0x80;
+    put16(R_F3EA, 0x100);
+    sis_1101e(&mctx);
+    check(maudit.n == 1 && maudit.entry == BIOS_AUDIT,
+          "1101e state 2 stages one audit fold");
+    check(maudit.arg[0] == 0x11112222u, "1101e audit arg0 is the first ball");
+    check(maudit.arg[1] == 2, "1101e audit arg1 is the first index");
+    check(maudit.arg[2] == 0x33334444u, "1101e audit arg2 is the second ball");
+    check(maudit.arg[3] == 1, "1101e audit arg3 is 3 minus the first");
+    check(maudit.arg[4] == 1 && maudit.arg[5] == 2,
+          "1101e audit args 4 and 5 are the tally bytes");
+    check(maudit.arg[6] == 0xFFFFFF80u,
+          "1101e audit arg6 sign-extends its tally byte");
+    /* The dead block would have zeroed the smaller ball. */
+    check(get32(R_SLOTS + 0xBCu) == 0x11112222u &&
+              get32(R_SLOTS + 0x19Eu) == 0x33334444u,
+          "1101e the dead block zeroes neither ball");
+    check(mem[R_F3AC] == 0, "1101e state 2 clears 4003AC");
+    check(get16(R_MASTER) == 1, "1101e state 2 falls to state 1");
+    check(get16(R_F394) == 1, "1101e state 2 sets 400394 to 1");
+    check(get16(R_SETUP) == 2, "1101e state 2 sets 400392 to 2");
+    check(get16(R_TIMER) == 0x96, "1101e state 2 arms the timer at 96");
+    check(mem[R_F3E4] == 0, "1101e state 2 clears 4003E4");
+    check(get16(R_F3EA) == 0,
+          "1101e state 2 replaces the threshold with the budget");
+    /* Two $4686 records then two $11B18 records, in that order. */
+    check(mpend.n == 4 && mpend.entry[0] == SIS_PEND_4686 &&
+              mpend.entry[1] == SIS_PEND_4686 &&
+              mpend.entry[2] == SIS_PEND_11B18 &&
+              mpend.entry[3] == SIS_PEND_11B18,
+          "1101e state 2 records both classifies then both checks");
+
+    /* $400396 of 1 collapses both indices to zero. */
+    base_1101e(2);
+    mem[R_F3A4] = 1;
+    put16(R_F396, 1);
+    put16(R_F3EA, 0x100);
+    sis_1101e(&mctx);
+    check(maudit.arg[1] == 0 && maudit.arg[3] == 0,
+          "1101e a 400396 of 1 zeroes both audit indices");
+
+    /* A non-1 $4003A4 gives indices of 1 and 2. */
+    base_1101e(2);
+    mem[R_F3A4] = 0;
+    put16(R_F396, 2);
+    put16(R_F3EA, 0x100);
+    sis_1101e(&mctx);
+    check(maudit.arg[1] == 1 && maudit.arg[3] == 2,
+          "1101e a non-1 4003A4 gives indices of 1 and 2");
+
+    /* A threshold of -1 is left alone, with no budget call. */
+    base_1101e(2);
+    mem[R_F3A4] = 0;
+    put16(R_F396, 2);
+    put16(R_F3EA, 0xFFFF);
+    sis_1101e(&mctx);
+    check(get16(R_F3EA) == 0xFFFFu,
+          "1101e a threshold of -1 skips the budget call");
+
+    /* State 3's upper tail: a $400394 that passes 5 goes to state
+     * 6 and never reaches $10504. */
+    base_1101e(3);
+    put16(R_F394, 5);
+    sis_1101e(&mctx);
+    check(get16(R_F394) == 6, "1101e a 400394 of 5 becomes 6");
+    check(get16(R_MASTER) == 6, "1101e which sends state 3 to state 6");
+    check(get16(R_F768) == 0xFFFFu, "1101e state 3 sets 400768 to -1");
+    check(mem[R_F39A] == 1, "1101e state 3 raises 40039A");
+    check(mem[R_F3F0] == 0x11, "1101e state 3 bumps the frame byte");
+    check(mem[R_F460] == 0xFF, "1101e state 3 stamps 400460");
+    check(mem[R_W6] == 0 && mem[R_W8] == 0 && mem[R_WA] == 0,
+          "1101e state 3 clears the three bytes");
+    check(pended_only(SIS_PEND_118D2), "1101e state 3 records 118D2");
+    /* $12186 ran: 18 longs of the first row, and the gap after. */
+    check(get32(R_CLEARS) == 0 && get32(R_CLEARS + 17u * 4u) == 0,
+          "1101e state 3 ran the strided clear");
+    check(get32(R_CLEARS + 18u * 4u) == 0x5A5A5A5Au,
+          "1101e and left its gap alone");
+
+    /* The arm opens with sis_diesound, which always asks for $3A
+     * then $3B, so the latch is never idle here. A $400394 that is
+     * not 3 adds no jingle on top, leaving $3B standing.
+     *
+     * The jingle case itself needs $400394 == 3, which becomes 4
+     * and so takes the LOWER tail and $10504 - board-only, and
+     * diff_1101e.rhai pins it. */
+    base_1101e(3);
+    put16(R_F394, 6);
+    mem[R_SNDLAT] = 0;
+    sis_1101e(&mctx);
+    check(mem[R_SNDLAT] == 0x3B,
+          "1101e a 400394 of 6 adds no jingle over the death sound");
+
+    /* State 4: the two writes and the wait happen, then the record.
+     * The master word is left at 4, which is the documented dead
+     * end until $16A20 lands. */
+    base_1101e(4);
+    mem[R_W8] = 0x77;
+    sis_1101e(&mctx);
+    check(mem[R_W8] == 0, "1101e state 4 clears 400008");
+    check(mem[R_F39A] == 1, "1101e state 4 raises 40039A");
+    check(pended_only(SIS_PEND_16A20), "1101e state 4 records 16A20");
+    check(get16(R_MASTER) == 4,
+          "1101e state 4 cannot advance without 16A20");
+
+    /* State 6. */
+    base_1101e(6);
+    sis_1101e(&mctx);
+    check(mem[R_W6] == 0 && mem[R_W8] == 0 && mem[R_WA] == 0,
+          "1101e state 6 clears the three bytes");
+    check(mem[R_F3E8] == 0, "1101e state 6 clears 4003E8");
+    check(mem[R_F3E2] == 0, "1101e state 6 clears 4003E2");
+    check(mem[R_SNDLAT] == 0x1B, "1101e state 6 stages sound 1B");
+    check(pended_only(SIS_PEND_18A88), "1101e state 6 records 18A88");
+    check(get16(R_MASTER) == 2, "1101e state 6 goes to state 2");
+    /* $12174 cleared 2048 longs of the shared region. */
+    check(get32(R_CLEARS) == 0 && get32(R_CLEARS + 2047u * 4u) == 0,
+          "1101e state 6 ran the playfield clear");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -2161,6 +2606,7 @@ int main(void)
      * clear-down waits all pace real frames. */
     t_11654();
     t_11452();
+    t_1101e();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {

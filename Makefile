@@ -168,8 +168,8 @@ $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/vblank.h src/sysctl.c
 $(BUILD)/test_boot: tests/test_boot.c src/boot.c src/boot.h src/bios.c src/bios.h src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -o $@ tests/test_boot.c src/boot.c src/bios.c src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c
 
-$(BUILD)/test_machine: tests/test_machine.c src/machine.c src/machine.h src/terrain.c src/terrain.h src/bios.c src/bios.h src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c src/delay.c src/delay.h src/round.c src/round.h src/round2.c src/tile.c src/tile.h | $(BUILD)
-	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_machine.c src/machine.c src/terrain.c src/bios.c src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c src/tile.c
+$(BUILD)/test_machine: tests/test_machine.c src/machine.c src/machine.h src/terrain.c src/terrain.h src/bios.c src/bios.h src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c src/delay.c src/delay.h src/round.c src/round.h src/round2.c src/tile.c src/tile.h src/vblank.c src/vblank.h src/sysctl.c src/boot.c | $(BUILD)
+	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_machine.c src/machine.c src/terrain.c src/bios.c src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c src/tile.c src/vblank.c src/sysctl.c src/boot.c
 
 $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/slots.h src/w121b8.c src/t6g.c src/t6g.h src/respawn.c src/respawn.h src/script.c src/script.h src/phys.c src/phys.h src/text.c src/text.h src/interp.c src/interp.h src/olist.c src/olist.h src/extents.c src/extents.h src/overlap.c src/overlap.h src/rand.c src/rand.h src/dchain.c src/dchain.h src/bios.c src/bios.h src/round.c src/round.h src/round2.c src/display.c src/display.h src/tile.c src/tile.h src/frame.c src/frame.h src/delay.c src/delay.h | $(BUILD)
 	$(HOST_CC) $(HOSTCFLAGS) -pthread -o $@ tests/test_setup.c src/round.c src/round2.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c src/display.c src/tile.c src/frame.c src/delay.c
@@ -273,7 +273,7 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_28a96 diff_bios_472a diff_28972 diff_28788 \
 	diff_10116 diff_1abd4 diff_1aa38 diff_1ad54 diff_1a444 \
 	diff_16ec6 diff_4790 diff_11428 diff_2a24 diff_11654 \
-	diff_11452 diff_12186
+	diff_11452 diff_12186 diff_1101e
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 
