@@ -331,6 +331,140 @@ static void t_28c38(void)
     check(mem[V_CREC + 4u] == 4, "28c38 5 steps to 4");
 }
 
+/* ---------------- $26D4E and $26D8A ---------------- */
+
+#define V_INNER 0x0730u
+#define V_OUTER 0x0731u
+#define V_QC 0x0732u
+#define V_CAP 0x0736u
+#define V_QBUF 0x0740u
+
+#define V_SPEED 0x0760u
+#define V_DIR 0x0761u
+#define V_ACC 0x0762u
+#define V_SREG 0x0764u
+#define V_SOPT 0x0766u
+#define V_PAGE 0x0800u
+#define V_LIST 0x0B00u
+
+static const struct sis_tick tctx = {V_INNER, V_OUTER, V_QC, V_CAP};
+static const struct sis_scroll scctx = {
+    V_SPEED, V_DIR, V_ACC, V_SREG, V_SOPT, V_PAGE, V_LIST
+};
+
+/* $26B66 stages at a cursor held in memory; point it at a scratch
+ * buffer so a push is visible as a byte written there. */
+static void tick_with(uint8_t inner, uint8_t outer)
+{
+    memset(mem, 0, sizeof mem);
+    mem[V_INNER] = inner;
+    mem[V_OUTER] = outer;
+    mem[V_QC] = 0;
+    mem[V_QC + 1u] = 0;
+    mem[V_QC + 2u] = (uint8_t)(V_QBUF >> 8);
+    mem[V_QC + 3u] = (uint8_t)V_QBUF;
+    wr_w(V_CAP, 0x0F00);
+    sis_26d4e(mem, &tctx);
+}
+
+static void t_26d4e(void)
+{
+    /* A negative inner byte returns before anything moves. */
+    tick_with(0x80, 3);
+    check(mem[V_INNER] == 0x80, "26d4e a negative inner returns at once");
+    check(mem[V_OUTER] == 3, "26d4e and leaves the outer");
+    check(mem[V_QBUF] == 0, "26d4e and pushes nothing");
+
+    tick_with(2, 3);
+    check(mem[V_INNER] == 3, "26d4e steps the inner");
+    check(mem[V_OUTER] == 3, "26d4e leaves the outer");
+    check(mem[V_QBUF] == 0, "26d4e an ordinary step pushes nothing");
+
+    /* 6 is the inner's last value: past it, it wraps and carries. */
+    tick_with(6, 3);
+    check(mem[V_INNER] == 0, "26d4e wraps the inner past 6");
+    check(mem[V_OUTER] == 4, "26d4e carries into the outer");
+    check(mem[V_QBUF] == 4 + 12, "26d4e pushes the new outer plus 12");
+
+    tick_with(5, 3);
+    check(mem[V_INNER] == 6, "26d4e 5 steps to 6 without carrying");
+    check(mem[V_OUTER] == 3, "26d4e no carry from 5");
+
+    /* The outer wraps past 5, and the push uses the wrapped value. */
+    tick_with(6, 5);
+    check(mem[V_OUTER] == 0, "26d4e wraps the outer past 5");
+    check(mem[V_QBUF] == 0 + 12, "26d4e pushes the wrapped outer plus 12");
+
+    tick_with(6, 4);
+    check(mem[V_OUTER] == 5, "26d4e outer 4 steps to 5");
+}
+
+static void scroll_with(uint8_t speed, uint8_t dir, uint16_t acc,
+                        uint16_t opt, int hit)
+{
+    unsigned int i;
+
+    memset(mem, 0, sizeof mem);
+    mem[V_SPEED] = speed;
+    mem[V_DIR] = dir;
+    wr_w(V_ACC, acc);
+    wr_w(V_SOPT, opt);
+    for (i = 0; i < 0x100u; i++)
+        wr_w(V_LIST + i * 2u, 0xFFFF);
+    if (hit >= 0)
+        wr_w(V_LIST + (uint32_t)hit * 2u, (uint16_t)hit);
+    sis_26d8a(mem, &scctx);
+}
+
+static void t_26d8a(void)
+{
+    /* The halving is arithmetic: 4 and 5 both give 2, -2 gives -1. */
+    scroll_with(4, 0, 100, 0, -1);
+    check(rd_w(V_ACC) == 102, "26d8a adds half the speed");
+    check(rd_w(V_SREG) == 102, "26d8a publishes the accumulator");
+
+    scroll_with(5, 0, 100, 0, -1);
+    check(rd_w(V_ACC) == 102, "26d8a 5 halves to 2");
+
+    scroll_with(0xFE, 0, 100, 0, -1);
+    check(rd_w(V_ACC) == 99, "26d8a a speed of -2 halves to -1");
+
+    /* Only $FF negates. */
+    scroll_with(4, 0xFF, 100, 0, -1);
+    check(rd_w(V_ACC) == 98, "26d8a FF negates");
+    scroll_with(4, 0xFE, 100, 0, -1);
+    check(rd_w(V_ACC) == 102, "26d8a only FF negates");
+
+    /* The fold covers sixty words and no more. */
+    scroll_with(4, 0, 0, 0, -1);
+    check(rd_w(V_PAGE) == 2 * 32, "26d8a folds speed*32 into word 0");
+    check(rd_w(V_PAGE + 118u) == 2 * 32, "26d8a reaches word 59");
+    check(rd_w(V_PAGE + 120u) == 0, "26d8a stops after sixty words");
+
+    /* $C01F survives, $3FE0 is replaced by the sum. */
+    memset(mem, 0, sizeof mem);
+    mem[V_SPEED] = 4;
+    wr_w(V_PAGE, 0xC01F);
+    {
+        unsigned int i;
+        for (i = 0; i < 0x100u; i++)
+            wr_w(V_LIST + i * 2u, 0xFFFF);
+    }
+    sis_26d8a(mem, &scctx);
+    check(rd_w(V_PAGE) == (0xC01Fu | (2u * 32u)),
+          "26d8a leaves the C01F bits alone");
+
+    /* The terminator stops the walk, after folding its own word. */
+    scroll_with(4, 0, 0, 0, 3);
+    check(rd_w(V_PAGE + 6u) == 2 * 32, "26d8a word 3 is still folded");
+    check(rd_w(V_PAGE + 8u) == 0, "26d8a word 4 is not");
+
+    /* Bit 3 of the option word moves both page and list by $200. */
+    scroll_with(4, 0, 0, 8, -1);
+    check(rd_w(V_PAGE) == 0, "26d8a bit 3 leaves the first page");
+    check(rd_w(V_PAGE + 0x200u) == 2 * 32, "26d8a bit 3 selects +200");
+}
+
 int main(void)
 {
     t_26bee();
@@ -338,6 +472,8 @@ int main(void)
     t_288f8();
     t_2893c();
     t_28c38();
+    t_26d4e();
+    t_26d8a();
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         return 1;

@@ -164,3 +164,75 @@ int32_t sis_28c38(uint8_t *mem, uint32_t rec)
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
     return (int32_t)(int8_t)flags;
 }
+
+void sis_26d4e(uint8_t *mem, const struct sis_tick *t)
+{
+    /* $26D5A is tst.b then blt: the guard is on sign. */
+    // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+    if ((int8_t)mem[t->inner] < 0)
+        return;
+
+    mem[t->inner] = (uint8_t)(mem[t->inner] + 1u);
+    /* $26D62: ble against 6, so seven values before the carry. */
+    // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+    if ((int8_t)mem[t->inner] <= 6)
+        return;
+    mem[t->inner] = 0;
+
+    mem[t->outer] = (uint8_t)(mem[t->outer] + 1u);
+    // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+    if ((int8_t)mem[t->outer] > 5)
+        mem[t->outer] = 0;
+
+    /* $26D74 pushes the outer's new value plus 12. */
+    // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+    sis_qpush(mem, t->qc, t->cap,
+              (uint8_t)((int32_t)(int8_t)mem[t->outer] + 12));
+}
+
+void sis_26d8a(uint8_t *mem, const struct sis_scroll *s)
+{
+    // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+    int16_t sp = (int8_t)mem[s->speed];
+    uint16_t fold;
+    uint32_t sel;
+    uint32_t pg;
+    uint32_t ls;
+    uint16_t i;
+
+    /* $26D96 is asr.w, so the halving rounds toward minus
+     * infinity rather than toward zero. */
+    sp = (int16_t)(sp >> 1);
+
+    /* $26D98 compares against $FF exactly; anything else keeps the
+     * sign the speed already had. */
+    if (mem[s->dir] == 0xFFu)
+        sp = (int16_t)(-(int32_t)sp);
+
+    wr_w(mem, s->acc, (uint16_t)(rd_w(mem, s->acc) + (uint16_t)sp));
+    wr_w(mem, s->reg, rd_w(mem, s->acc));
+
+    /* $26DBC: asl.w #5 on the halved speed. */
+    fold = (uint16_t)((uint16_t)sp << 5);
+
+    /* $26DC0 to $26DEA: bit 3 of the option word becomes $100 and
+     * is then doubled into a byte offset of 0 or $200. */
+    sel = ((uint32_t)rd_w(mem, s->opt) & 8u) << 5;
+    pg = s->page + sel * 2u;
+    ls = s->list + sel * 2u;
+
+    for (i = 0; i < 60u; i++) {
+        uint32_t at = pg + (uint32_t)i * 2u;
+        uint16_t w = rd_w(mem, at);
+
+        /* $26DF2 and $26DF8: the sum keeps only $3FE0 and the
+         * original word supplies $C01F. */
+        wr_w(mem, at,
+             (uint16_t)((uint16_t)((uint16_t)(w + fold) & 0x3FE0u) |
+                        (uint16_t)(w & 0xC01Fu)));
+
+        /* $26E04 tests the index against list[i] AFTER the fold. */
+        if (rd_w(mem, ls + (uint32_t)i * 2u) == i)
+            return;
+    }
+}

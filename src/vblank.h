@@ -135,4 +135,60 @@ void sis_2893c(uint8_t *mem, const struct sis_input *in);
  * bit 1 OR, so -1 always carries both. */
 int32_t sis_28c38(uint8_t *mem, uint32_t rec);
 
+/* $26D4E: a two-level counter that pushes onto the $26B66 queue
+ * each time it carries.
+ *
+ * The inner byte counts seven values and the outer six - both wrap
+ * tests are "cmpi.b #n" with a signed, inclusive "ble", so the
+ * bounds 6 and 5 mean seven and six. Each inner wrap steps the
+ * outer and pushes the outer's NEW value plus 12.
+ *
+ * $26D5A guards on SIGN, not on a sentinel: a negative inner byte
+ * returns before anything moves at all.
+ *
+ * On the board the counters are $400460 and $40045E. */
+struct sis_tick {
+    uint32_t inner;
+    uint32_t outer;
+    uint32_t qc;
+    uint32_t cap;
+};
+
+void sis_26d4e(uint8_t *mem, const struct sis_tick *t);
+
+/* $26D8A: the horizontal scroll.
+ *
+ * Reads a speed byte, sign-extends and HALVES it with an arithmetic
+ * shift, negates it when the direction byte is exactly $FF, adds
+ * the result to an accumulator word and publishes the accumulator
+ * to the scroll register. It then folds speed * 32 into bits 5..13
+ * of up to sixty words on the display page, leaving the $C01F bits
+ * of each word untouched.
+ *
+ * Two details worth keeping:
+ *
+ * - the page offset is bit 3 of the option word, shifted to $100
+ *   and doubled to $200. $26F3E does the same arithmetic on
+ *   $4003B0, which is this word with bit 3 FLIPPED, so the two
+ *   routines address opposite pages - which is what double
+ *   buffering wants.
+ * - the walk stops early when the running index equals the word at
+ *   the matching position in the terminator list, tested AFTER that
+ *   word has been folded. Index i is tested against list[i].
+ *
+ * On the board: speed $40000A, direction $400004, accumulator
+ * $400002, register $820000, option $4003AE, page $A02000 and list
+ * $A02180. */
+struct sis_scroll {
+    uint32_t speed;
+    uint32_t dir;
+    uint32_t acc;
+    uint32_t reg;
+    uint32_t opt;
+    uint32_t page;
+    uint32_t list;
+};
+
+void sis_26d8a(uint8_t *mem, const struct sis_scroll *s);
+
 #endif /* SISYPHUS_VBLANK_H */
