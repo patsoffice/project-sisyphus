@@ -34,6 +34,8 @@
 #define BIOS_THUNK_2A24 0x0100u /* blit and register */
 #define BIOS_THUNK_4790 0x019Cu /* the operator audit fold */
 #define BIOS_THUNK_4D98 0x0254u /* the video mode set */
+#define BIOS_THUNK_2E18 0x0148u /* $28788's first per-frame service */
+#define BIOS_THUNK_4CA0 0x015Au /* and its second, the video apply */
 
 #ifdef __m68k__
 

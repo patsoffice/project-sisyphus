@@ -456,12 +456,10 @@ struct sis_svc {
 
 void sis_28972(uint8_t *mem, const struct sis_svc *s);
 
-/* Two BIOS services $28788 calls for effect only, at $2E18 and
- * $4CA0 through the low table's $148 and $15A. Neither answer is
- * read, so by the rule in bios.h they are witnessed rather than
- * modelled. */
-#define BIOS_VBL_A 0x2E18u
-#define BIOS_VBL_B 0x4CA0u
+/* BIOS_VBL_A and BIOS_VBL_B - the two services $28788 calls for
+ * effect only - moved to bios.h, which is where bios_stage_blit
+ * has to see them in order to perform them on the cartridge. On
+ * the host they stay witnessed, as the rule in bios.h has it. */
 
 /* $28788: the VBLANK driver. Everything else in this file hangs
  * off it, once a frame.

@@ -119,6 +119,22 @@ void bios_desc(uint8_t *mem, uint32_t desc, uint8_t x, uint8_t y)
  * ROUTINE address, because that is what a host vector asserts and
  * what reads plainly in a differential; the cartridge needs the
  * trampoline, so the two are mapped here rather than confused. */
+/* How many longs the routine behind a trampoline reads. The two
+ * blitters take a descriptor and a length; $28788's pair takes
+ * nothing at all - the ROM's `jsr $148` and `jsr $15A` push no
+ * arguments - and handing them two would leave eight bytes of
+ * stack the callee never looks at. */
+static uint32_t bios_nargs_for(uint32_t entry)
+{
+    switch (entry) {
+    case BIOS_VBL_A:
+    case BIOS_VBL_B:
+        return 0u;
+    default:
+        return 2u;
+    }
+}
+
 static uint32_t bios_thunk_for(uint32_t entry)
 {
     switch (entry) {
@@ -126,6 +142,10 @@ static uint32_t bios_thunk_for(uint32_t entry)
         return BIOS_THUNK_2572;
     case BIOS_BLIT_GLYPH:
         return BIOS_THUNK_3520;
+    case BIOS_VBL_A:
+        return BIOS_THUNK_2E18;
+    case BIOS_VBL_B:
+        return BIOS_THUNK_4CA0;
     default:
         return 0;
     }
@@ -156,7 +176,7 @@ void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
 
             args[0] = desc;
             args[1] = arg;
-            bios_perform(thunk, 2u, args);
+            bios_perform(thunk, bios_nargs_for(entry), args);
         }
     }
 #endif

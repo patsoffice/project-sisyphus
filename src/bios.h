@@ -325,6 +325,14 @@ int32_t bios_popev(uint8_t *mem, const struct bios_slice *s);
  * the low words of the two longs the caller pushes are used. */
 #define BIOS_VMODE 0x4D98u
 
+/* The two services $28788 calls for effect only every frame, at
+ * $2E18 and $4CA0 through the low table's $148 and $15A. Neither
+ * answer is read. They live here rather than in vblank.h because
+ * bios_stage_blit has to name them to perform them, and bios.c
+ * cannot reach up into vblank.h. */
+#define BIOS_VBL_A 0x2E18u
+#define BIOS_VBL_B 0x4CA0u
+
 struct bios_vmode {
     uint32_t entry;
     uint16_t mode;

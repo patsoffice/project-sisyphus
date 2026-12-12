@@ -253,7 +253,22 @@ SECTIONS
    * comes down from $401F00, so what is left is small on purpose -
    * the port's own globals belong in ROM as const wherever they
    * can be, and the ASSERT below keeps the two apart. */
-  .data 0x401C48 :
+  /* The stand-in sound latch, pinned at a FIXED address so the
+     board contexts can name it as a compile-time constant. $158AC
+     hands the sound id to the driver through $23C on the real
+     board, so there is no RAM cell to borrow and this byte is ours;
+     putting it here rather than letting the linker place it in
+     .bss is what lets every context holding it stay const in ROM,
+     which work RAM cannot afford. src/board.c's B_SND_LATCH must
+     match this address - the ASSERT below is the tie. */
+  .sndlatch 0x401C48 (NOLOAD) :
+  {
+    *(.sndlatch)
+  } > RAM
+  ASSERT(ADDR(.sndlatch) == 0x401C48,
+         "RAM: the sound latch moved; src/board.c's B_SND_LATCH must agree")
+
+  .data 0x401C4C :
   {
     _data_start = .;
     *(.data)

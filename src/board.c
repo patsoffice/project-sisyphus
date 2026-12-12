@@ -9,6 +9,8 @@
  */
 #include "board.h"
 
+#include <stdint.h>
+
 /* THE FRAME PACER'S TWO CELLS ARE THE BOARD'S, NOT OURS. $28DEA,
  * which sis_frame_wait models, is five instructions:
  *
@@ -29,6 +31,14 @@
  * README describes; the cold boot uses the board's. */
 #define B_TICK 0x400016u
 #define B_HEART 0x4003F0u
+
+/* Our stand-in sound latch, pinned here by sys1.ld's .sndlatch
+ * section, so every context holding its address can be const in
+ * ROM - which work RAM cannot afford. $158AC hands the id to the
+ * sound driver through $23C on the real board, so there is no RAM
+ * cell to borrow and this byte is ours. The ASSERT in sys1.ld is
+ * the tie between the two. */
+#define B_SND_LATCH 0x401C48u
 
 extern volatile unsigned char tick_flag;
 extern volatile unsigned char frame_count;
@@ -122,6 +132,41 @@ extern volatile unsigned char frame_count;
 #define B_DESC0 0x22A1Au
 #define B_DESC1 0x228E2u
 
+/* ---- the VBLANK body's cells, $10116 and $28788 ---- */
+
+/* Read off $28788's and $10116's disassembly and cross-checked
+ * against the addresses tests/phosphor/diff_28788.rhai and its
+ * siblings stage on the real board. */
+#define B_ACK 0x8A0000u        /* the video latch $10116 clears */
+#define B_C14 0x400014u        /* the second byte counter it bumps */
+#define B_FRAMES 0x400010u
+#define B_FLIP 0x4003B0u       /* the option word with bit 3 flipped */
+#define B_REG_OPT 0x860000u
+#define B_SEEN 0x4003F2u       /* the deadman's remembered heartbeat */
+#define B_DEAD 0x4003F4u       /* and its counter */
+#define B_SCR_DIR 0x400004u
+#define B_SCR_PAGE 0xA02000u
+#define B_SCR_LIST 0xA02180u
+#define B_ANIMA_LO 0x20B34u    /* $26BEE's table pair and cells */
+#define B_ANIMA_HI 0x20B54u
+#define B_ANIMA_OUT_LO 0xB00006u
+#define B_ANIMA_OUT_HI 0xB0000Eu
+#define B_ANIMB_LO 0x20B74u    /* $26C78's */
+#define B_ANIMB_HI 0x20B94u
+#define B_ANIMB_OUT_LO 0xB00016u
+#define B_ANIMB_OUT_HI 0xB0001Eu
+#define B_QCAP 0x40040Fu       /* $26B66's cursor cap */
+#define B_RECTAB 0x20AE4u      /* $26B88's record and destination tables */
+#define B_DSTTAB 0x20840u
+#define B_BALLPORT 0xF20000u
+#define B_INPORT 0xF60001u
+#define B_BOBJ 0x400A9Cu
+#define B_BIOS_CRED 0x401FF7u
+#define B_BIOS_SPARE 0x401FF5u
+#define B_BIOS_TICKS 0x401FF8u
+#define B_BIOS_STAMP 0x401F82u
+#define B_BIOS_ACCT 0x401F81u
+
 /* ---- the records the port writes through ---- */
 
 /* These are the only pieces that need work RAM, and sys1.ld puts
@@ -129,7 +174,8 @@ extern volatile unsigned char frame_count;
  * blits are never blitted, the sound latch is never handed to the
  * sound driver, and the pending record only says which unported
  * routines were reached. */
-volatile uint8_t sis_board_snd_latch;
+volatile uint8_t sis_board_snd_latch
+    __attribute__((section(".sndlatch")));
 struct sis_pending sis_board_pending;
 static struct bios_blit board_blit;
 static struct bios_vmode board_vmode;
@@ -182,13 +228,129 @@ static const struct sis_1464a board_cold = {
     B_F45C, B_F45E, B_F460,
     B_DESC0, B_DESC1,
     B_F3B8,                      /* sis_sound's suppression word */
-    0,                           /* snd_latch, filled at run time */
+    B_SND_LATCH,                 /* snd_latch, pinned by sys1.ld */
     B_BIOS_CTL, B_BIOS_REC,
     &sis_board_pending, &board_blit, &board_vmode,
     &board_reg, &board_dereg, &board_ctr,
     &board_lvl, &board_arms, &board_pal,
     &board_desc, &board_boot,
     (volatile uint8_t *)B_TICK, (volatile uint8_t *)B_HEART
+};
+
+/* ---- the VBLANK body, $10116 into $28788 ---- */
+
+/* WHAT IS WIRED AND WHAT THE COLD BOOT GATES OFF.
+ *
+ * $28788 runs its whole chain every frame, so every context it
+ * dereferences unconditionally is filled in below. Four are left
+ * null on purpose, each behind a gate the cold boot itself closes -
+ * the same staging tests/phosphor/diff_28788.rhai uses to keep them
+ * out of its own run:
+ *
+ *   the display build (bt, xt, pg, list, count)
+ *       gated by $4003E2, which $1464A clears. A clear build byte
+ *       skips both the option republish and $26F3E.
+ *   pclock's slot-word formatter (sword)
+ *       $28A96 returns before reaching it while $4003A2 holds $FF,
+ *       which $1464A stamps at $0146DC as 4(A3).
+ *   svc's scroll seam (seam)
+ *       $28972 touches it only while SERVICE is held down.
+ *
+ * The scroll is wired even though $400008 keeps it off during the
+ * cold boot, because its addresses were all confirmed and leaving
+ * it null would be a landmine the first time that byte is set.
+ *
+ * DO NOT add a caller that opens one of those gates without filling
+ * the context first. A null here is an address of zero, and address
+ * zero is BIOS ROM.
+ *
+ * Designated initialisers, against the positional style the rest of
+ * this file uses, because struct sis_vblank has forty-two members
+ * and a misaligned positional field would be a silent wrong
+ * address - which is the failure board.h's header warns about. The
+ * fields NOT named are exactly the gated ones above. */
+
+static const struct sis_scroll board_scroll = {
+    .speed = B_WA, .dir = B_SCR_DIR, .acc = B_W2, .reg = B_MIRROR1,
+    .opt = B_OPT_AE, .page = B_SCR_PAGE, .list = B_SCR_LIST
+};
+
+static const struct sis_anim board_anim_a = {
+    .rec = B_SLOTS, .nplay = B_F396,
+    .tab_lo = B_ANIMA_LO, .tab_hi = B_ANIMA_HI,
+    .out_lo = B_ANIMA_OUT_LO, .out_hi = B_ANIMA_OUT_HI
+};
+
+static const struct sis_anim board_anim_b = {
+    .rec = B_SLOTS, .nplay = B_F396,
+    .tab_lo = B_ANIMB_LO, .tab_hi = B_ANIMB_HI,
+    .out_lo = B_ANIMB_OUT_LO, .out_hi = B_ANIMB_OUT_HI
+};
+
+static const struct sis_tick board_vtick = {
+    .inner = B_F460, .outer = B_F45E, .qc = B_F408, .cap = B_QCAP
+};
+
+static const struct sis_patch board_patch = {
+    .sp = B_F408, .floor = B_F40C, .rectab = B_RECTAB, .dsttab = B_DSTTAB
+};
+
+/* sword stays null: $4003A2 holds $FF through the cold boot. */
+static const struct sis_pclock board_pclock = {
+    .rec = B_SLOTS, .nplay = B_F396, .statew = B_MASTER,
+    .aux = B_F39E,
+    .out_lo = B_ANIMB_OUT_LO, .out_hi = B_ANIMB_OUT_HI
+};
+
+static const struct sis_ball board_ball = {
+    .rec = B_SLOTS, .port = B_BALLPORT
+};
+
+static const struct bios_state board_bios = {
+    B_BIOS_CTL, B_BIOS_CRED, B_BIOS_SPARE,
+    B_BIOS_TICKS, B_BIOS_STAMP, B_BIOS_ACCT
+};
+
+/* seam stays null: only reached while SERVICE is held. */
+static const struct sis_svc board_svc = {
+    .in = {B_INPORT, B_F3A8, B_F3AA, B_F3AC},
+    .statew = B_MASTER, .nplay = B_F396, .rec = B_SLOTS,
+    .flagb = B_F3B2, .watchdog = B_WDOG,
+    .bios = &board_bios
+};
+
+static const struct sis_bobj board_bobj = {
+    .rec = B_BOBJ, .count = B_F3E2
+};
+
+static const struct sis_sndpick board_sndpick = {
+    B_F3EA, B_F3B8, B_SND_LATCH
+};
+
+static const struct sis_vblank board_vbl = {
+    .latch = B_F39A, .frames = B_FRAMES,
+    .vscroll = B_W0, .hscroll = B_W2,
+    .opt = B_OPT_AE, .flip = B_FLIP,
+    .reg_h = B_MIRROR1, .reg_v = B_MIRROR0, .reg_opt = B_REG_OPT,
+    .watchdog = B_WDOG,
+    .sndw = B_F3EA, .sndflag = B_F3EE,
+    .heart = B_HEART, .seen = B_SEEN, .dead = B_DEAD,
+    .build = B_F3E2,
+    .statew = B_MASTER, .w392 = B_SETUP, .w75a = B_TIMER,
+    .scr_arm = B_W8, .scr_dir = B_WA, .scr_tick = B_C14,
+    .snd_dis = B_F3B8, .snd_latch = B_SND_LATCH,
+    .scroll = &board_scroll,
+    .anim_a = &board_anim_a, .anim_b = &board_anim_b,
+    .tick = &board_vtick, .patch = &board_patch,
+    .pclock = &board_pclock, .ball = &board_ball,
+    .svc = &board_svc, .boot = &board_boot, .bobj = &board_bobj,
+    .sndpick = &board_sndpick, .bios = &board_bios,
+    .vstage = &board_blit
+};
+
+static const struct sis_vbl_entry board_vbl_entry = {
+    .ack = B_ACK, .c16 = B_TICK, .c14 = B_C14, .spmark = B_SPMARK,
+    .v = &board_vbl
 };
 
 /* ---- the cartridge entry prologue, $100A8 ---- */
@@ -267,7 +429,7 @@ void sis_board_entry(uint32_t sp)
  * sis_10116 and the seed write above becomes the mark it keeps. */
 void sis_board_vblank(void)
 {
-    sis_10146(SIS_MEM, &board_boot);
+    sis_10116(SIS_MEM, &board_vbl_entry);
 }
 
 void sis_board_boot(void)
@@ -297,14 +459,8 @@ void sis_board_boot(void)
     /* $0121AC counts $1FF down through a dbf, so 512 longs. */
     board_pal.longs = 512;
 
-    {
-        /* The sound latch has no board address: $158AC hands the
-         * id to the sound driver through $23C, which the port
-         * stages instead. Our own byte stands in until something
-         * performs it. */
-        struct sis_1464a cold = board_cold;
-
-        cold.snd_latch = (uint32_t)(unsigned long)&sis_board_snd_latch;
-        sis_1464a(&cold);
-    }
+    /* No stack copy any more: with the latch at a fixed address
+     * every field of board_cold is a compile-time constant, so the
+     * context is used straight out of ROM. */
+    sis_1464a(&board_cold);
 }
