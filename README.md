@@ -111,7 +111,12 @@ a real Atari System 1, and the motherboard BIOS is in charge first.
 `make romset` builds a set that is the real `marble.zip` with only
 the eight program chips replaced by ours; the BIOS, the Slapstic,
 the graphics and colour PROMs are copied over untouched, and
-`atarisy1.zip` goes along for the BIOS image. So a boot is:
+`atarisy1.zip` goes along for the BIOS image. Every copied entry
+is size- and CRC-checked against the driver's entry list first,
+so a wrong or tampered set aborts naming the entry and both
+CRCs. `make check-roms` runs that check alone, and the boot
+gates run it first, because they open our set with `--no-verify`.
+So a boot is:
 
 1. The BIOS powers on and runs its own self test, which takes about
    224 frames. It checksums our cartridge against the directory at

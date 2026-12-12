@@ -1,136 +1,116 @@
-#!/usr/bin/env python3
-"""Build a bootable ROM set with OUR cartridge in place of the real one.
-
-tools/roms.py goes one way: real ROMs to flat analysis images. This goes
-the other, and it is what lets the port actually boot. It reads the
-checksummed build/game.bin, splits it back into the eight program chips
-in bus order, and writes a marble.zip whose every other entry - the
-motherboard BIOS, the Slapstic chips, the graphics and colour PROMs - is
-copied byte for byte from the real set.
-
-The result is a ROM set only in the sense that a machine can open it:
-the CRCs of the eight program chips are ours and will not match the
-driver, so it must be opened with --no-verify (phosphor-script) or
-open_lenient (a script that opens its own machine). Sizes are still
-enforced, which is the check worth keeping.
-
-No dump ever enters the repo. The output goes under build/, which is
-gitignored, and the real set is read from MAME_ROMS in place.
-
-Usage:
-    python3 tools/cartrom.py [--mame-roms DIR] [--out DIR] [--image FILE]
-"""
-
+# Split our checksummed program image back into its eight chips,
+# and copy every other entry - BIOS, Slapstic, graphics - from
+# the real marble.zip, verifying each copied entry's size and
+# CRC32 against the driver table in tools/roms.py. A missing,
+# foreign, or tampered entry aborts the build with the entry
+# name and both CRCs instead of writing a bad romset.
+#
+# Parent BIOS entries live in marble.zip in merged sets; in split
+# sets they come from atarisy1.zip. A missing atarisy1.zip is
+# fine when marble.zip carries every parent entry, and an error
+# naming the absent entries when it does not - otherwise the
+# output set could not boot.
 import argparse
-import os
-import shutil
 import sys
 import zipfile
+import zlib
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-# Bus order, from tools/roms.py: the even chip holds the high byte of
-# each word and the odd chip the low byte. Pair i covers $8000 of
-# address space starting at $10000 + i * $8000.
-PAIRS = [
-    ("136033.623", "136033.624"),
-    ("136033.625", "136033.626"),
-    ("136033.627", "136033.628"),
-    ("136033.229", "136033.630"),
-]
-CHIP_SIZE = 0x4000
-IMAGE_SIZE = 0x20000
-SET_NAME = "marble.zip"
+import roms
 
 
-def fail(msg):
-    print(f"cartrom: FAIL: {msg}", file=sys.stderr)
-    sys.exit(1)
+def fail(message):
+    sys.exit(f"cartrom.py: FAIL: {message}")
 
 
-def split_image(image):
-    """De-interleave the flat image into {chip name: bytes}."""
-    chips = {}
-    for i, (even, odd) in enumerate(PAIRS):
-        base = i * 2 * CHIP_SIZE
-        window = image[base : base + 2 * CHIP_SIZE]
-        chips[even] = bytes(window[0::2])
-        chips[odd] = bytes(window[1::2])
-        for name in (even, odd):
-            if len(chips[name]) != CHIP_SIZE:
-                fail(f"{name} came out {len(chips[name])} bytes, want {CHIP_SIZE}")
-    return chips
+def read_verified(archive, label, name, want_size, want_crc):
+    try:
+        with archive.open(name) as f:
+            data = f.read()
+    except KeyError:
+        fail(f"{label} has no {name}")
+    if len(data) != want_size:
+        fail(f"{name} is {len(data)} bytes, want {want_size} (from {label})")
+    if want_crc is not None:
+        got = zlib.crc32(data) & 0xFFFFFFFF
+        if got != want_crc:
+            fail(f"{name} CRC is {got:#010x}, want {want_crc:#010x} (from {label})")
+    return data
 
 
-def build(src_zip, out_zip, chips):
-    """Copy the real set, substituting our program chips."""
-    replaced, copied = [], 0
-    with zipfile.ZipFile(src_zip) as src:
-        names = set(src.namelist())
-        missing = [n for n in chips if n not in names]
-        if missing:
-            fail(f"real set has no entry for {', '.join(sorted(missing))}")
-        with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as out:
-            for info in src.infolist():
-                if info.filename in chips:
-                    out.writestr(info.filename, chips[info.filename])
-                    replaced.append(info.filename)
-                else:
-                    out.writestr(info, src.read(info.filename))
-                    copied += 1
-    return replaced, copied
+def collect(mame_roms):
+    """Read and verify the source set; return (chunks, copied).
+
+    chunks maps every output entry name to its bytes: the eight
+    program chips from our image, everything else verified
+    against the driver table. copied counts the verified ones.
+    """
+    table = {name: (size, crc) for name, size, crc in roms.MARBLE_ZIP}
+    try:
+        src = zipfile.ZipFile(f"{mame_roms}/marble.zip")
+    except FileNotFoundError:
+        fail(f"no marble.zip in {mame_roms or '.'}")
+    names = set(src.namelist())
+    unknown = sorted(names - set(table))
+    if unknown:
+        fail("marble.zip holds entries outside the driver set: " + ", ".join(unknown))
+    try:
+        parent = zipfile.ZipFile(f"{mame_roms}/atarisy1.zip")
+        parent_names = set(parent.namelist())
+    except FileNotFoundError:
+        parent = None
+        parent_names = set()
+    chunks = {}
+    copied = 0
+    for name, (size, crc) in table.items():
+        if name in names:
+            chunks[name] = read_verified(src, "marble.zip", name, size, crc)
+        elif parent is not None and name in parent_names:
+            chunks[name] = read_verified(parent, "atarisy1.zip", name, size, crc)
+        elif crc is None:
+            pass  # replaced below from our image
+        elif parent is None:
+            fail(f"no {name} in marble.zip and no atarisy1.zip in {mame_roms or '.'}")
+        else:
+            fail(f"no {name} in marble.zip or atarisy1.zip")
+        if crc is not None:
+            copied += 1
+    with open("build/game.bin", "rb") as f:
+        image = f.read()
+    if len(image) != roms.PROGRAM_SIZE:
+        fail(f"build/game.bin is {len(image)} bytes, want {roms.PROGRAM_SIZE}")
+    # Each pair carries its OWN 32KB window of the image, which is
+    # what the enumerate is for: without the base every pair
+    # de-interleaved the first 32KB, so all four odd chips got the
+    # same bytes and all four even chips did too, and the cartridge
+    # became its first 32KB repeated four times. check-ourboot
+    # caught it as "$10006 never ran".
+    for n, ((odd, _), (even, _)) in enumerate(roms.PAIRS):
+        base = n * 0x8000
+        chunks[odd] = bytes(image[base + i * 2] for i in range(0x4000))
+        chunks[even] = bytes(image[base + i * 2 + 1] for i in range(0x4000))
+    return chunks, copied
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument(
-        "--mame-roms",
-        default=os.environ.get("MAME_ROMS", ""),
-        help="directory holding the real marble.zip (or $MAME_ROMS)",
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mame-roms", default="")
+    parser.add_argument("--out", default=None)
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="verify the source set and exit without writing",
     )
-    ap.add_argument(
-        "--out",
-        default=os.path.join(REPO, "build", "romset"),
-        help="directory to write the bootable set into",
-    )
-    ap.add_argument(
-        "--image",
-        default=os.path.join(REPO, "build", "game.bin"),
-        help="the checksummed flat cartridge image",
-    )
-    args = ap.parse_args()
-
-    if not args.mame_roms:
-        fail("no --mame-roms and no MAME_ROMS in the environment")
-    src_zip = os.path.join(args.mame_roms, SET_NAME)
-    if not os.path.isfile(src_zip):
-        fail(f"no {SET_NAME} in {args.mame_roms}")
-    if not os.path.isfile(args.image):
-        fail(f"no cartridge image at {args.image} - run make first")
-
-    with open(args.image, "rb") as fh:
-        image = fh.read()
-    if len(image) != IMAGE_SIZE:
-        fail(
-            f"{args.image} is {len(image)} bytes, want {IMAGE_SIZE}"
-            " (checksum.py pads a short build; is this a fresh make?)"
-        )
-
-    os.makedirs(args.out, exist_ok=True)
-    out_zip = os.path.join(args.out, SET_NAME)
-    replaced, copied = build(src_zip, out_zip, split_image(image))
-
-    # A sibling set the machine may want as the parent. Copied whole,
-    # unmodified, and only if it is there.
-    parent = os.path.join(args.mame_roms, "atarisy1.zip")
-    if os.path.isfile(parent):
-        shutil.copy2(parent, os.path.join(args.out, "atarisy1.zip"))
-
-    print(f"cartrom: wrote {out_zip}")
-    print(f"cartrom: ours  {len(replaced)} chips: {' '.join(sorted(replaced))}")
-    print(f"cartrom: real  {copied} entries copied unchanged")
-    print("cartrom: open it with --no-verify; our CRCs are not the driver's")
+    args = parser.parse_args()
+    if not args.check_only and not args.out:
+        parser.error("--out is required without --check-only")
+    chunks, copied = collect(args.mame_roms)
+    if args.check_only:
+        print(f"marble.zip verified ({copied} entries)")
+        return
+    with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED) as out:
+        for name, data in chunks.items():
+            out.writestr(name, data)
+    print(f"wrote {args.out} ({len(chunks)} entries)")
 
 
-if __name__ == "__main__":
-    main()
+main()

@@ -42,6 +42,57 @@ SLAP_ODD = ("136033.108", 0xE51EECAA)
 SLAP_BANK_SIZE = 0x2000
 SLAP_START_BANK = 3
 
+# The driver's full marble.zip entry list (name, size, CRC32),
+# from `mame -listxml marble`: the eight program chips plus
+# every entry cartrom.py copies. cartrom.py verifies each entry
+# it copies against this table, so a wrong or tampered set
+# aborts instead of building a bad romset. Program chips carry
+# crc None: the build replaces them with our image, whose CRCs
+# are ours by design, so there is nothing to check them against.
+# Parent BIOS entries (136032.*) may live in marble.zip, as in
+# merged sets, or in atarisy1.zip; cartrom.py takes them from
+# marble.zip first and falls back to the parent file.
+MARBLE_ZIP = (
+    ("136032.205.l13", 16384, 0x88D0BE26),
+    ("136032.206.l12", 16384, 0x3C79EF05),
+    ("136032.105.l13", 16384, 0x79021D3C),
+    ("136032.106.l12", 16384, 0x76EE86C4),
+    ("136032.114.j11", 16384, 0x195C54AD),
+    ("136032.115.j10", 16384, 0x7275B4DC),
+    ("136032.104.f5", 8192, 0x7A29DC07),
+    ("136032.107.b2", 8192, 0x7A29DC07),
+    ("136032.101.e3", 256, 0x7E84972A),
+    ("136032.102.e5", 256, 0xEBF1E0AE),
+    ("136032.103.f7", 235, 0x92D6A0B4),
+    ("136033.623", 16384, None),
+    ("136033.624", 16384, None),
+    ("136033.625", 16384, None),
+    ("136033.626", 16384, None),
+    ("136033.627", 16384, None),
+    ("136033.628", 16384, None),
+    ("136033.229", 16384, None),
+    ("136033.630", 16384, None),
+    ("136033.107", 16384, 0xF3B8745B),
+    ("136033.108", 16384, 0xE51EECAA),
+    ("136033.421", 16384, 0x78153DC3),
+    ("136033.422", 16384, 0x2E66300E),
+    ("136033.137", 16384, 0x7A45F5C1),
+    ("136033.138", 16384, 0x7E954A88),
+    ("136033.139", 16384, 0x1EB1BB5F),
+    ("136033.140", 16384, 0x8A82467B),
+    ("136033.141", 16384, 0x52448965),
+    ("136033.142", 16384, 0xB4A70E4F),
+    ("136033.143", 16384, 0x7156E449),
+    ("136033.144", 16384, 0x4C3E4C79),
+    ("136033.145", 16384, 0x9062BE7F),
+    ("136033.146", 16384, 0x14566DCA),
+    ("136033.149", 16384, 0xB6658F06),
+    ("136033.151", 16384, 0x84EE1C80),
+    ("136033.153", 16384, 0xDAA02926),
+    ("136033.118", 512, 0x2101B0ED),
+    ("136033.119", 512, 0x19F6E767),
+)
+
 # Motherboard BIOS (TTL rev 2) from the parent atarisy1 set, for the
 # unified image only. The cartridge never carries these.
 BIOS_EVEN = ("136032.205.l13", 0x88D0BE26)

@@ -383,13 +383,15 @@ check-phosphor-%:
 
 # A bootable ROM set carrying OUR cartridge: tools/cartrom.py splits
 # the checksummed image back into the eight program chips and copies
-# every other entry - BIOS, Slapstic, graphics - from the real set.
+# every other entry - BIOS, Slapstic, graphics - from the real set,
+# size- and CRC-checking each one against the driver table first.
 # Output lands under build/, which is gitignored; no dump is written
 # into the repo.
 ROMSET = $(BUILD)/romset/marble.zip
 
 $(ROMSET): $(BIN) tools/cartrom.py
-	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $(BUILD)/romset
+	mkdir -p $(BUILD)/romset
+	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $(ROMSET)
 
 romset: $(ROMSET)
 
@@ -397,7 +399,15 @@ romset: $(ROMSET)
 # it is the only check that runs OUR image rather than planting calls
 # into the real ROM, and because our eight chips carry our CRCs, so
 # the set has to be opened with --no-verify.
-check-ourboot: $(ROMSET) $(ELF)
+# The only gate that trusts a user-supplied ROM dir: verify the
+# set matches the MAME driver before any gate builds on it. Phony
+# so a swapped MAME_ROMS cannot hide behind an up-to-date romset/
+# and skip verification: check-ourboot opens with --no-verify.
+.PHONY: check-roms
+check-roms:
+	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --check-only
+
+check-ourboot: check-roms $(ROMSET) $(ELF)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ourboot.rhai --machine marblemadness \
 		--no-verify $(BUILD)/romset --elf $(ELF)
 
@@ -406,7 +416,7 @@ check-ourboot: $(ROMSET) $(ELF)
 # on x86 where the `#ifdef __m68k__` branches in src/bios.c are not
 # compiled - so the BIOS call ABI is reachable from nowhere else.
 # Needs --elf to arm our own symbols by name.
-check-ourbios: $(ROMSET) $(ELF)
+check-ourbios: check-roms $(ROMSET) $(ELF)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ourbios.rhai --machine marblemadness \
 		--no-verify $(BUILD)/romset --elf $(ELF)
 
@@ -561,7 +571,7 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios romset \
+.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-roms romset \
 	check-membus clean-tests \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
