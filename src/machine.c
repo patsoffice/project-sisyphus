@@ -405,6 +405,183 @@ void sis_11452(const struct sis_11452 *t)
     sis_11654(t->loader);
 }
 
+/* $01468A: one pass over both record sets at once - the two
+ * stride-$E2 player slots and the two stride-$7C marble records. */
+static void sis_1464a_slots(const struct sis_1464a *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t slot = t->slots;
+    unsigned int i;
+
+    for (i = 0; i < 2u; i++) {
+        mem[slot + 0x18u] = 0;
+        mem[slot + 0x6Eu] = 0xFF;
+        /* $014698 and $01469C, high byte first. */
+        mem[slot + 0x71u] = 0xFF;
+        mem[slot + 0x70u] = 0xFF;
+        mem[slot + 0xC2u] = 0x41;
+        mem[slot + 0xC1u] = 0x41;
+        mem[slot + 0xC0u] = 0x41;
+        slot += 0xE2u;
+        /* $0146B8 computes i*$7C as (i<<5)-(i<<2) on i*4. */
+        mem[t->marb + i * 0x7Cu + 0x18u] = 0;
+    }
+}
+
+/* $01477E: the state-0 block, skipped entirely for a negative
+ * $40000E. `full` is true only when the byte is exactly zero. */
+static void sis_1464a_state0(const struct sis_1464a *t, int full)
+{
+    uint8_t *mem = t->mem;
+
+    wr_w(mem, t->master, 0);
+    t->lvl->level = 0;
+    sis_lvltable(t->lvl);
+
+    /* $014794: a non-zero byte skips the registration. */
+    if (full != 0) {
+        sis_28580(mem, t->desc);
+        (void)bios_register(mem, t->reg, t->blit, t->desc0, 0x3400,
+                            0x28);
+    }
+
+    mem[t->f3ac] = 0;
+    wr_w(mem, t->f39e, 0x1E);
+    mem[t->f39e + 2u] = 0;
+    mem[t->f39e + 4u] = 0;
+
+    /* $0147C6: wait until $4003AC gets one of its low two bits, or
+     * $40039E goes to -1. Nothing in the loop moves either, so on
+     * the board this is waiting for an interrupt. */
+    while ((mem[t->f3ac] & 3u) == 0u &&
+           (int16_t)rd_w(mem, t->f39e) != -1)
+        sis_frame_wait(t->tick, t->counter);
+
+    /* $0147EA: likewise skipped for a non-zero byte. */
+    if (full != 0)
+        (void)bios_dereg(mem, t->dreg, t->desc0);
+    sis_palclear(t->pal);
+}
+
+/* $014816: the second block, entered only for a non-zero $4003B8.
+ * See the header: the drain's own countdown cannot end it. */
+static void sis_1464a_drain(const struct sis_1464a *t)
+{
+    uint8_t *mem = t->mem;
+
+    t->lvl->level = 0;
+    sis_lvltable(t->lvl);
+    (void)bios_register(mem, t->reg, t->blit, t->desc1, 0x3400, 0x28);
+
+    while (rd_w(mem, t->f3b8) != 0u) {
+        sis_frame_wait(t->tick, t->counter);
+        /* $014842: the only way out, and it needs the cell to have
+         * been brought to zero from outside. */
+        if (rd_w(mem, t->f3b8) == 0u)
+            continue;
+        wr_w(mem, t->f3b8, (uint16_t)(rd_w(mem, t->f3b8) - 1u));
+        if (rd_w(mem, t->f3b8) != 0u)
+            continue;
+        /* $01484A re-arms the cell this loop just drained. */
+        sis_100e0(mem, t->boot, t->vstage);
+    }
+
+    (void)bios_dereg(mem, t->dreg, t->desc1);
+    sis_palclear(t->pal);
+}
+
+void sis_1464a(const struct sis_1464a *t)
+{
+    uint8_t *mem = t->mem;
+    int8_t we;
+    uint16_t cred;
+    uint16_t opt;
+    uint32_t rec;
+
+    wr_w(mem, t->w0, 0);
+    wr_w(mem, t->w2, 0);
+    wr_w(mem, t->mirror0, 0);
+    wr_w(mem, t->mirror1, 0);
+    wr_w(mem, t->wdog, 0);
+    sis_1464a_slots(t);
+    /* $0146D6 kicks the watchdog a second time. */
+    wr_w(mem, t->wdog, 0);
+    /* $0146DC: 4(A3), cleared again inside the state-0 block. */
+    mem[t->f39e + 4u] = 0xFF;
+    mem[t->w8] = 0;
+    mem[t->w6] = 0;
+    mem[t->wa] = 0;
+    wr_w(mem, t->f396, 1);
+    mem[t->f39c] = 0;
+    mem[t->f3a8] = 0xFF;
+    mem[t->f3aa] = 0xFF;
+    mem[t->f3ac] = 0;
+    wr_w(mem, t->f45c, 0);
+    mem[t->f3e2] = 0;
+    mem[t->f45e] = 0;
+    mem[t->f460] = 0xFF;
+    mem[t->f3b4] = 0;
+    mem[t->f3b2] = 0;
+    mem[t->f3ee] = 0;
+    /* $01474A sign-extends the zero it just stored. */
+    wr_w(mem, t->f3ea, 0);
+    mem[t->f3e6] = 0;
+    wr_l(mem, t->f408, t->f408val);
+
+    sis_irq_unmask();
+    mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
+    sis_armreset(t->arms);
+
+    /* $01477A: a negative byte skips the whole block. */
+    we = (int8_t)mem[t->we];
+    if (we >= 0)
+        sis_1464a_state0(t, (we == 0) ? 1 : 0);
+
+    sis_28580(mem, t->desc);
+    sis_delay(0x3C, t->tick, t->counter, mem + t->master);
+
+    if (rd_w(mem, t->f3b8) != 0u)
+        sis_1464a_drain(t);
+
+    /* $014866: counter $B, masked to a BYTE before anything else. */
+    cred = (uint16_t)((uint32_t)bios_counter(mem, t->ctr, 0x0B) & 0xFFu);
+    wr_w(mem, t->f3de, cred);
+    /* $014876 is a cmpi.w with blt, so the bound is SIGNED. */
+    if ((int16_t)cred >= 0x00E0) {
+        wr_w(mem, t->f3ea, 0xFFFF);
+        wr_w(mem, t->f3de, 0xFFFF);
+    } else {
+        wr_w(mem, t->f3de, (uint16_t)(cred & 3u));
+    }
+
+    mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
+
+    /* $014894: counter $C, kept whole. */
+    opt = (uint16_t)bios_counter(mem, t->ctr, 0x0C);
+    wr_w(mem, t->f3dc, opt);
+    /* $0148AC tests bit 15 of the sign-extended word. */
+    if ((opt & 0x8000u) != 0u) {
+        wr_w(mem, t->f3dc, (uint16_t)(opt & 0x7FFFu));
+        sis_pend(t->pend, SIS_PEND_4420);
+        sis_pend(t->pend, SIS_PEND_428E);
+    }
+
+    /* $0148E6: the two checks are EXCLUSIVE. An empty first record
+     * ends the routine's high-score work; only an occupied one
+     * leads to the second. */
+    rec = bios_hiscore(mem, t->bios_ctl, t->bios_rec, 0);
+    if (rd_l(mem, rec) == 0u) {
+        sis_pend(t->pend, SIS_PEND_11AD8);
+    } else {
+        rec = bios_hiscore(mem, t->bios_ctl, t->bios_rec, 4);
+        if (rd_l(mem, rec) == 0u)
+            sis_pend(t->pend, SIS_PEND_11AD8);
+    }
+
+    mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
+    (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x61);
+}
+
 void sis_pend(struct sis_pending *p, uint32_t entry)
 {
     if (p->n < SIS_PEND_MAX)

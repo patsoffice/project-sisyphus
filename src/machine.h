@@ -17,9 +17,11 @@
 #include "bios.h"
 #include "display.h"
 #include "extents.h"
+#include "boot.h"
 #include "respawn.h"
 #include "round.h"
 #include "slots.h"
+#include "sysctl.h"
 #include "terrain.h"
 #include "vblank.h"
 
@@ -455,5 +457,124 @@ struct sis_1101e {
 };
 
 void sis_1101e(const struct sis_1101e *t);
+
+/* The unported routines $1464A reaches. All three have their
+ * answers discarded, so the port is complete without them. */
+#define SIS_PEND_4420 0x04420u
+#define SIS_PEND_428E 0x0428Eu
+#define SIS_PEND_11AD8 0x11AD8u
+
+/* $1464A: the one-shot cold-boot init. Single caller, $117B2.
+ *
+ * A long prologue of cell writes, a two-record pass over the
+ * player slots AND the marble records, the interrupt unmask, a
+ * three-way branch on $40000E, two frame-paced drains, the coin
+ * and credit read, and the high-score check.
+ *
+ * THE THREE-WAY BRANCH ON $40000E ($01477A and $014794):
+ *
+ *   negative  everything from $01477E to $0147FE is skipped, so
+ *             the master word keeps whatever it had
+ *   zero      the full path: $28580 and the $22A1A registration,
+ *             then the drain, then the $22A1A deregistration
+ *   positive  the master word is still cleared and $26B2A still
+ *             runs, but the registration and the deregistration
+ *             are both skipped
+ *
+ * THE SECOND DRAIN DOES NOT TERMINATE ON ITS OWN, and a caller has
+ * to know this. $014836 waits a frame, decrements $4003B8, and
+ * when ITS OWN decrement reaches zero calls $100E0 - which re-arms
+ * $4003B8 to 300. So the countdown it performs can never end it.
+ * The exit at $014842 is taken only when the cell is ALREADY zero
+ * after the wait, which on a running board means the VBLANK
+ * handler brought it there; bios.h's note that "$100E0 arms it at
+ * 300 and something counts down" is describing that handler, and
+ * this loop races it.
+ *
+ * Modelled faithfully, loop and all. A HOST CALLER MUST THEREFORE
+ * SUPPLY A FRAME WAIT THAT DECREMENTS $4003B8, or stage the cell
+ * at zero to skip the block, otherwise this does not return. The
+ * board needs nothing extra.
+ *
+ * THE TWO HIGH-SCORE CHECKS ARE EXCLUSIVE, not sequential. $014900
+ * is a BRA past the second pair, so an empty first record runs
+ * $11AD8(0) and goes straight to the sound; only an OCCUPIED first
+ * record leads to $41C8(4) and a possible $11AD8(4).
+ *
+ * THE FRAME BYTE IS BUMPED THREE TIMES on every path: $014768,
+ * $01488E between the two counter reads, and $014920.
+ *
+ * $4003A2 is stamped $FF early at $0146DC and cleared again at
+ * $0147C2 - which is inside the state-0 block, so on the negative
+ * path it keeps the $FF.
+ *
+ * The counter answers drive real branches, which is why $40D8 is
+ * modelled: counter $B masked to a BYTE goes to $4003DE, and $E0
+ * or over - a SIGNED word compare at $014876 - forces both
+ * $4003EA and $4003DE to -1 while under it the cell keeps only its
+ * low two bits. Counter $C goes to $4003DC, and bit 15 set strips
+ * that bit and then makes the two staged calls.
+ *
+ * The hardware cells are fields rather than constants: on the
+ * board they are $800000 and $820000 for the mirrors and $880000
+ * for the watchdog, which no host image could hold at their real
+ * addresses. */
+struct sis_1464a {
+    uint8_t *mem;
+    uint32_t w0;       /* $400000 */
+    uint32_t w2;       /* $400002 */
+    uint32_t w6;       /* $400006 */
+    uint32_t w8;       /* $400008 */
+    uint32_t wa;       /* $40000A */
+    uint32_t we;       /* $40000E, the byte branched on */
+    uint32_t mirror0;  /* $800000 */
+    uint32_t mirror1;  /* $820000 */
+    uint32_t wdog;     /* $880000, cleared twice */
+    uint32_t slots;    /* $400018, two records $E2 apart */
+    uint32_t marb;     /* $4009A4, two records $7C apart */
+    uint32_t master;   /* $400390 */
+    uint32_t f396;
+    uint32_t f39c;
+    uint32_t f39e;     /* armed at $1E; +2 and +4 cleared */
+    uint32_t f3a8;
+    uint32_t f3aa;
+    uint32_t f3ac;     /* the first drain watches its low two bits */
+    uint32_t f3b2;
+    uint32_t f3b4;
+    uint32_t f3b8;     /* the second drain's countdown */
+    uint32_t f3dc;
+    uint32_t f3de;
+    uint32_t f3e2;
+    uint32_t f3e6;
+    uint32_t f3ea;
+    uint32_t f3ee;
+    uint32_t f3f0;
+    uint32_t f408;     /* set to the address in f408val */
+    uint32_t f408val;  /* $40040C on the board */
+    uint32_t f45c;
+    uint32_t f45e;
+    uint32_t f460;
+    uint32_t desc0;    /* $22A1A, the state-0 registration */
+    uint32_t desc1;    /* $228E2, the drain's registration */
+    uint32_t snd_dis;
+    uint32_t snd_latch;
+    uint32_t bios_ctl; /* bios_hiscore's control long */
+    uint32_t bios_rec; /* and its scratch record */
+    struct sis_pending *pend;
+    struct bios_blit *blit;
+    struct bios_vmode *vstage;
+    const struct bios_reg *reg;
+    const struct bios_dereg *dreg;
+    const struct bios_counter *ctr;
+    struct sis_lvltable *lvl;
+    struct sis_armreset *arms;
+    struct sis_palclear *pal;
+    const struct sis_28580 *desc;
+    const struct sis_boot *boot;
+    volatile uint8_t *tick;
+    volatile uint8_t *counter;
+};
+
+void sis_1464a(const struct sis_1464a *t);
 
 #endif /* SISYPHUS_MACHINE_H */

@@ -20,8 +20,10 @@
 
 /* The first 0x8000 is full to 0x7F00. $11452 is the integration
  * point for nine leaf fixtures at once, so its own live where there
- * is room: everything from 0x8000 up belongs to t_11452. */
-static uint8_t mem[0x10000];
+ * is room: 0x8000 up belongs to t_11452 and t_1101e, 0xF000 to
+ * t_counter, and 0x10000 up to t_1464a - whose arm-record arrays
+ * alone want 0x1300. */
+static uint8_t mem[0x18000];
 static int failures;
 
 /* The playfield, the status bar, the text layer and the BIOS
@@ -69,6 +71,17 @@ static void check(int ok, const char *label)
     (void)fflush(stdout);
 }
 
+/* Two hooks that stand in for the board's VBLANK handler, which
+ * $1464A's two drains both wait on and neither can move itself.
+ * Without them those loops cannot terminate on the host, which is
+ * exactly the point src/machine.h makes about them. Zero disables.
+ *
+ * `drain_off` is a big-endian word counted down one per frame, as
+ * the handler counts $4003B8 down; `flag_off` is a byte raised to
+ * 1, standing in for whatever sets $4003AC's low bits. */
+static volatile uint32_t drain_off;
+static volatile uint32_t flag_off;
+
 static void *feeder(void *arg)
 {
     struct timespec ts = {0, 50000};
@@ -76,6 +89,18 @@ static void *feeder(void *arg)
     (void)arg;
     while (!stop_feeder) {
         nanosleep(&ts, 0);
+        if (drain_off != 0) {
+            uint32_t o = drain_off;
+            uint16_t v = (uint16_t)(((uint16_t)mem[o] << 8) | mem[o + 1u]);
+
+            if (v != 0) {
+                v = (uint16_t)(v - 1u);
+                mem[o] = (uint8_t)(v >> 8);
+                mem[o + 1u] = (uint8_t)v;
+            }
+        }
+        if (flag_off != 0)
+            mem[flag_off] = 1;
         tick = 1;
     }
     return 0;
@@ -2685,6 +2710,303 @@ static void t_1101e(void)
           "1101e state 6 ran the playfield clear");
 }
 
+/* ---- $1464A, the cold-boot init ----------------------------- */
+
+/* Every expectation was pinned on the board first by
+ * diff_1464a.rhai, 65 vectors.
+ *
+ * The two drains need the feeder hooks above: neither loop can
+ * move its own exit condition, so without a stand-in for the
+ * VBLANK handler they do not return. That is faithful, not a
+ * workaround - see src/machine.h. */
+
+#define J_CELLS 0x10000u /* the singleton cells, spaced 4 apart */
+#define J_SLOTS 0x10100u /* two $E2 records plus slack */
+#define J_MARB 0x10400u  /* two $7C records plus slack */
+#define J_HW 0x10580u    /* the two mirrors and the watchdog */
+#define J_HICTL 0x10590u /* bios_hiscore's control long */
+#define J_HIBLK 0x105A0u /* the block it chases */
+#define J_HIREC 0x10600u /* and its scratch record */
+#define J_ARMS 0x10800u  /* the six arm-record arrays */
+/* The two descriptors. bios_dereg runs bios_erase on whichever it
+ * is handed, and that DEREFERENCES it - the +2 long is a string
+ * pointer - so unlike the board's $22A1A and $228E2 these have to
+ * be real in-image records. */
+#define J_DESC0 0x10700u
+#define J_DESC1 0x10720u
+#define J_DSTR 0x10740u
+
+#define J_W0 (J_CELLS + 0x00u)
+#define J_W2 (J_CELLS + 0x04u)
+#define J_W6 (J_CELLS + 0x08u)
+#define J_W8 (J_CELLS + 0x0Cu)
+#define J_WA (J_CELLS + 0x10u)
+#define J_WE (J_CELLS + 0x14u)
+#define J_MASTER (J_CELLS + 0x18u)
+#define J_F396 (J_CELLS + 0x1Cu)
+#define J_F39C (J_CELLS + 0x20u)
+#define J_F39E (J_CELLS + 0x24u) /* +2 and +4 are used too */
+#define J_F3A8 (J_CELLS + 0x30u)
+#define J_F3AA (J_CELLS + 0x34u)
+#define J_F3AC (J_CELLS + 0x38u)
+#define J_F3B2 (J_CELLS + 0x3Cu)
+#define J_F3B4 (J_CELLS + 0x40u)
+#define J_F3B8 (J_CELLS + 0x44u)
+#define J_F3DC (J_CELLS + 0x48u)
+#define J_F3DE (J_CELLS + 0x4Cu)
+#define J_F3E2 (J_CELLS + 0x50u)
+#define J_F3E6 (J_CELLS + 0x54u)
+#define J_F3EA (J_CELLS + 0x58u)
+#define J_F3EE (J_CELLS + 0x5Cu)
+#define J_F3F0 (J_CELLS + 0x60u)
+#define J_F408 (J_CELLS + 0x64u)
+#define J_F45C (J_CELLS + 0x68u)
+#define J_F45E (J_CELLS + 0x6Cu)
+#define J_F460 (J_CELLS + 0x70u)
+#define J_SNDDIS (J_CELLS + 0x74u)
+#define J_SNDLAT (J_CELLS + 0x78u)
+
+static struct sis_1464a jctx;
+static struct sis_armreset jarms;
+static struct bios_vmode jvmode;
+static struct sis_boot jboot;
+
+static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
+{
+    memset(&mpend, 0, sizeof mpend);
+    memset(&mblit, 0, sizeof mblit);
+    memset(&jvmode, 0, sizeof jvmode);
+    base_reg(&qblit);
+    stage_lvltable();
+    base_counter();
+
+    memset(mem + J_CELLS, 0x5A, 0x80);
+    memset(mem + J_SLOTS, 0x5A, 0x300);
+    memset(mem + J_MARB, 0x5A, 0x180);
+    memset(mem + J_HW, 0, 0x10);
+    memset(mem + J_ARMS, 0, 0x1400);
+    memset(mem + J_HIBLK, 0, 0x60);
+    memset(mem + J_HIREC, 0, 0x20);
+    /* Two descriptors with empty strings, a zero +6 byte and a
+     * zero limit, so bios_erase clears no video word and follows
+     * no link. */
+    memset(mem + J_DESC0, 0, 0x60);
+    put32(J_DESC0 + 2u, J_DSTR);
+    put32(J_DESC1 + 2u, J_DSTR + 8u);
+
+    mem[J_WE] = we;
+    put16(J_F3B8, b8);
+    mem[J_F3F0] = 0x10;
+    mem[J_SNDDIS] = 0;
+    mem[J_SNDDIS + 1u] = 0;
+    mem[J_SNDLAT] = 0;
+
+    /* bios_hiscore reads five bytes an entry, thirty into the
+     * block the control long points at. Entry 0's score bytes
+     * decide whether the first record comes back occupied. */
+    put32(J_HICTL, J_HIBLK);
+    mem[J_HIBLK + 30u] = firstheld != 0 ? 0x11 : 0;
+
+    memset(&jarms, 0, sizeof jarms);
+    jarms.mem = mem;
+    jarms.f0ba = J_ARMS;
+    jarms.f096 = J_ARMS + 0x300u;
+    jarms.f07a = J_ARMS + 0x500u;
+    jarms.f006 = J_ARMS + 0x700u;
+    jarms.effe = J_ARMS + 0x900u;
+    jarms.f016 = J_ARMS + 0xA00u;
+
+    memset(&jboot, 0, sizeof jboot);
+    jboot.opt = J_CELLS + 0x7Cu;
+    jboot.flag = J_CELLS + 0x7Eu;
+    jboot.count = J_CELLS + 0x7Fu;
+    jboot.tick = J_SLOTS + 0x2F0u;
+    jboot.timer = J_F3B8;
+    jboot.slice.base = J_MARB + 0x160u;
+
+    memset(&jctx, 0, sizeof jctx);
+    jctx.mem = mem;
+    jctx.w0 = J_W0;
+    jctx.w2 = J_W2;
+    jctx.w6 = J_W6;
+    jctx.w8 = J_W8;
+    jctx.wa = J_WA;
+    jctx.we = J_WE;
+    jctx.mirror0 = J_HW;
+    jctx.mirror1 = J_HW + 4u;
+    jctx.wdog = J_HW + 8u;
+    jctx.slots = J_SLOTS;
+    jctx.marb = J_MARB;
+    jctx.master = J_MASTER;
+    jctx.f396 = J_F396;
+    jctx.f39c = J_F39C;
+    jctx.f39e = J_F39E;
+    jctx.f3a8 = J_F3A8;
+    jctx.f3aa = J_F3AA;
+    jctx.f3ac = J_F3AC;
+    jctx.f3b2 = J_F3B2;
+    jctx.f3b4 = J_F3B4;
+    jctx.f3b8 = J_F3B8;
+    jctx.f3dc = J_F3DC;
+    jctx.f3de = J_F3DE;
+    jctx.f3e2 = J_F3E2;
+    jctx.f3e6 = J_F3E6;
+    jctx.f3ea = J_F3EA;
+    jctx.f3ee = J_F3EE;
+    jctx.f3f0 = J_F3F0;
+    jctx.f408 = J_F408;
+    jctx.f408val = 0x0040040Cu;
+    jctx.f45c = J_F45C;
+    jctx.f45e = J_F45E;
+    jctx.f460 = J_F460;
+    jctx.desc0 = J_DESC0;
+    jctx.desc1 = J_DESC1;
+    jctx.snd_dis = J_SNDDIS;
+    jctx.snd_latch = J_SNDLAT;
+    jctx.bios_ctl = J_HICTL;
+    jctx.bios_rec = J_HIREC;
+    jctx.pend = &mpend;
+    jctx.blit = &qblit;
+    jctx.vstage = &jvmode;
+    jctx.reg = &rctx;
+    jctx.dreg = &mdreg;
+    jctx.ctr = &kctx;
+    jctx.lvl = &qlvl;
+    jctx.arms = &jarms;
+    jctx.pal = &pal;
+    jctx.desc = &desc;
+    jctx.boot = &jboot;
+    jctx.tick = &tick;
+    jctx.counter = &counter;
+}
+
+static void t_1464a(void)
+{
+    unsigned int before;
+
+    /* A negative $40000E skips the state-0 block, so the master
+     * word keeps its sentinel and $4003A2 keeps the $FF stamped
+     * early - the clear that would undo it is inside the block. */
+    base_1464a(0xFF, 0, 0);
+    before = sis_irq_unmask_count;
+    sis_1464a(&jctx);
+    check(get16(J_MASTER) == 0x5A5Au,
+          "1464a a negative 40000E leaves the master word");
+    check(mem[J_F39E + 4u] == 0xFF,
+          "1464a and leaves 4003A2 stamped");
+    check(sis_irq_unmask_count == before + 1u, "1464a unmasks once");
+    /* The prologue, which every path runs. */
+    check(get16(J_W0) == 0 && get16(J_W2) == 0,
+          "1464a clears the two scroll words");
+    check(get16(J_F396) == 1, "1464a sets 400396 to 1");
+    check(mem[J_F3A8] == 0xFF && mem[J_F3AA] == 0xFF,
+          "1464a stamps 4003A8 and 4003AA");
+    check(mem[J_F460] == 0xFF, "1464a stamps 400460");
+    check(get32(J_F408) == 0x0040040Cu, "1464a points 400408 at 40040C");
+    check(mem[J_F39C] == 0 && mem[J_F45E] == 0 && mem[J_F3E2] == 0 &&
+              mem[J_F3E6] == 0 && mem[J_F3EE] == 0 &&
+              mem[J_F3B2] == 0 && mem[J_F3B4] == 0,
+          "1464a clears its seven singleton bytes");
+    check(get16(J_F45C) == 0, "1464a clears 40045C");
+    check(mem[J_F3F0] == 0x13, "1464a bumps the frame byte three times");
+    check(mem[J_SNDLAT] == 0x61, "1464a ends on sound 61");
+    /* The slot pass, both record sets. */
+    check(mem[J_SLOTS + 0x18u] == 0 && mem[J_SLOTS + 0x6Eu] == 0xFF &&
+              mem[J_SLOTS + 0x70u] == 0xFF &&
+              mem[J_SLOTS + 0x71u] == 0xFF,
+          "1464a resets slot 0's status and stamps");
+    check(mem[J_SLOTS + 0xC0u] == 0x41 && mem[J_SLOTS + 0xC1u] == 0x41 &&
+              mem[J_SLOTS + 0xC2u] == 0x41,
+          "1464a fills slot 0's three bytes");
+    check(mem[J_SLOTS + 0xE2u + 0x18u] == 0 &&
+              mem[J_SLOTS + 0xE2u + 0xC0u] == 0x41,
+          "1464a resets slot 1 as well");
+    check(mem[J_SLOTS + 2u * 0xE2u + 0x18u] == 0x5A,
+          "1464a there is no third slot");
+    check(mem[J_MARB + 0x18u] == 0 && mem[J_MARB + 0x7Cu + 0x18u] == 0,
+          "1464a clears both marble statuses");
+    check(mem[J_MARB + 2u * 0x7Cu + 0x18u] == 0x5A,
+          "1464a there is no third marble record");
+    /* An empty first high-score record ends the check there. */
+    check(mpend.n == 1 && mpend.entry[0] == SIS_PEND_11AD8,
+          "1464a an empty first record records one 11AD8");
+
+    /* $40000E of zero takes the full path. The first drain needs
+     * the flag hook to let it out. */
+    flag_off = J_F3AC;
+    base_1464a(0, 0, 0);
+    sis_1464a(&jctx);
+    flag_off = 0;
+    check(get16(J_MASTER) == 0, "1464a a zero 40000E clears the master word");
+    check(mem[J_F39E + 4u] == 0,
+          "1464a the state-0 block clears 4003A2 again");
+    check(get16(J_F39E) == 0x1E, "1464a arms 40039E at 1E");
+    /* The registration is asserted through the staged blit rather
+     * than the slot table, because the deregistration later in the
+     * same arm clears the very slot the registration filled. */
+    check(qblit.n == 1 && qblit.desc == J_DESC0,
+          "1464a registers the first descriptor on the full path");
+
+    /* A positive $40000E clears the master word but skips both the
+     * registration and the deregistration. */
+    flag_off = J_F3AC;
+    base_1464a(1, 0, 0);
+    sis_1464a(&jctx);
+    flag_off = 0;
+    check(get16(J_MASTER) == 0,
+          "1464a a positive 40000E still clears the master word");
+    check(qblit.n == 0, "1464a and registers nothing");
+
+    /* The second drain. An ODD count terminates: the handler
+     * stand-in lands the cell on zero before the loop's own
+     * decrement can, which is the only exit. An even one would
+     * reach $100E0 and be re-armed - the hazard the header
+     * describes - so this uses 3. */
+    flag_off = J_F3AC;
+    drain_off = J_F3B8;
+    base_1464a(0xFF, 3, 0);
+    sis_1464a(&jctx);
+    drain_off = 0;
+    flag_off = 0;
+    check(get16(J_F3B8) == 0, "1464a the drain ran down to zero");
+    check(qblit.n == 1 && qblit.desc == J_DESC1,
+          "1464a the drain registers the second descriptor");
+
+    /* The two counter answers. base_counter leaves the block so
+     * that counter $B reads $1A and $C reads $1C1D. */
+    base_1464a(0xFF, 0, 0);
+    sis_1464a(&jctx);
+    check(get16(J_F3DE) == (0x1A & 3),
+          "1464a a credit under E0 keeps its low two bits");
+    check(get16(J_F3EA) == 0, "1464a and leaves 4003EA cleared");
+    check(get16(J_F3DC) == 0x1C1D, "1464a stores the option word whole");
+
+    /* Force counter $B to $E0 or over. */
+    base_1464a(0xFF, 0, 0);
+    mem[K_BLK + 0x0Au] = 0xE5;
+    sis_1464a(&jctx);
+    check(get16(J_F3EA) == 0xFFFFu, "1464a an E5 credit forces 4003EA to -1");
+    check(get16(J_F3DE) == 0xFFFFu, "1464a and 4003DE with it");
+
+    /* Force counter $C's bit 15, which strips it and makes the two
+     * staged calls. */
+    base_1464a(0xFF, 0, 0);
+    mem[K_BLK + 0x0Cu] = 0x81;
+    mem[K_BLK + 0x0Du] = 0x23;
+    sis_1464a(&jctx);
+    check(get16(J_F3DC) == 0x0123, "1464a bit 15 is stripped from 4003DC");
+    check(mpend.n == 3 && mpend.entry[0] == SIS_PEND_4420 &&
+              mpend.entry[1] == SIS_PEND_428E,
+          "1464a bit 15 records the counter write and the insert");
+
+    /* An OCCUPIED first record leads to the second check instead.
+     * Entry 4's score bytes are zero, so that one records. */
+    base_1464a(0xFF, 0, 1);
+    sis_1464a(&jctx);
+    check(mpend.n == 1 && mpend.entry[0] == SIS_PEND_11AD8,
+          "1464a an occupied first record checks the second");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -2714,6 +3036,7 @@ int main(void)
     t_11654();
     t_11452();
     t_1101e();
+    t_1464a();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {
