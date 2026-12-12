@@ -248,6 +248,34 @@ struct sis_199d6 {
     uint32_t h97e;
 };
 
+/* Record walk (FUN_0001912C): gated entirely on the word at
+ * `gate` holding 4, so nothing moves otherwise. First the
+ * player slots at `play` are scanned on a $E2 stride against
+ * the count word, looking for one live at +0x18 that holds
+ * $3F6E in the word at +0x14 and 1 at +0x1B; finding one sets
+ * a single flag. That flag is then written into EVERY live
+ * record's +0x1A, except a record already in mode 2, which
+ * keeps it.
+ *
+ * Each of the nine stride-$28 records at `recs` then ticks its
+ * counter at +0x24 against a limit the mode just written picks:
+ * 1 for mode 1, 3 otherwise. On reaching it the counter clears
+ * and the record splits three ways on +0x25 and the mode, each
+ * either advancing the +0x1C sequence pointer by 4 or folding
+ * the velocity into the position, and all three end in
+ * sis_199d6 whether or not the limit was reached. */
+struct sis_1912c {
+    uint8_t *mem;
+    uint32_t gate;    /* $400394 */
+    uint32_t play;    /* $400018 */
+    uint32_t count;   /* $400396 */
+    uint32_t recs;    /* $401890, nine on a $28 stride */
+    const struct sis_foe *foe;    /* sis_facing */
+    struct sis_199d6 pub;
+};
+
+void sis_1912c(const struct sis_1912c *t);
+
 /* $199D6: publish the record point words to the shared
  * cells, then pack the scroll long: the high word is the
  * point difference plus $88, the low word is the +$14

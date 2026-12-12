@@ -1527,6 +1527,143 @@ int main(void)
         check(get16(G692) == 0x02EEu, "W1 g692");
     }
 
+    {
+        /* Record walk: the nine cases diff_1912c.rhai runs on
+         * the board, same order and same numbers. MEMSZ is
+         * 0x2000, so the whole layout sits inside it. */
+#define XGATE 0x100u
+#define XPLAY 0x200u
+#define XCNT 0x400u
+#define XRECS 0x500u
+#define XSEQ 0x700u
+        static struct sis_foe foe;
+        static struct sis_1912c w;
+        unsigned int k;
+
+        memset(&foe, 0, sizeof foe);
+        foe.mem = mem;
+        memset(&w, 0, sizeof w);
+        w.mem = mem;
+        w.gate = XGATE;
+        w.play = XPLAY;
+        w.count = XCNT;
+        w.recs = XRECS;
+        w.foe = &foe;
+        w.pub.g690 = G690;
+        w.pub.g692 = G692;
+        w.pub.h97e = H97E;
+
+        /* j0: a shut gate touches nothing, counter included. */
+        memset(mem, 0, MEMSZ);
+        put16(XCNT, 1);
+        mem[XRECS + 0x18u] = 1;
+        mem[XRECS + 0x24u] = 5;
+        sis_1912c(&w);
+        check(mem[XRECS + 0x24u] == 5, "X0 a shut gate touches nothing");
+
+        /* j1: open, but a dead record is skipped. */
+        memset(mem, 0, MEMSZ);
+        put16(XGATE, 4);
+        put16(XCNT, 1);
+        mem[XRECS + 0x24u] = 5;
+        sis_1912c(&w);
+        check(mem[XRECS + 0x24u] == 5, "X1 a dead record is skipped");
+
+        /* j2 and j3: the scan's one flag reaches +0x1A, clear
+         * when nothing matched and 1 when something did. */
+        memset(mem, 0, MEMSZ);
+        put16(XGATE, 4);
+        put16(XCNT, 1);
+        mem[XRECS + 0x18u] = 1;
+        mem[XRECS + 0x1Au] = 5;
+        put32(XRECS + 0x1Cu, XSEQ);
+        sis_1912c(&w);
+        check(mem[XRECS + 0x1Au] == 0, "X2 no match clears the mode");
+        check(mem[XRECS + 0x24u] == 1, "X2 the counter bumps");
+
+        memset(mem, 0, MEMSZ);
+        put16(XGATE, 4);
+        put16(XCNT, 1);
+        mem[XPLAY + 0x18u] = 1;
+        put16(XPLAY + 0x14u, 0x3F6Eu);
+        mem[XPLAY + 0x1Bu] = 1;
+        mem[XRECS + 0x18u] = 1;
+        mem[XRECS + 0x1Au] = 5;
+        put32(XRECS + 0x1Cu, XSEQ);
+        sis_1912c(&w);
+        check(mem[XRECS + 0x1Au] == 1, "X3 a match sets the mode");
+
+        /* j4: mode 2 keeps itself whatever the scan said. */
+        memset(mem, 0, MEMSZ);
+        put16(XGATE, 4);
+        put16(XCNT, 1);
+        mem[XPLAY + 0x18u] = 1;
+        put16(XPLAY + 0x14u, 0x3F6Eu);
+        mem[XPLAY + 0x1Bu] = 1;
+        mem[XRECS + 0x18u] = 1;
+        mem[XRECS + 0x1Au] = 2;
+        put32(XRECS + 0x1Cu, XSEQ);
+        sis_1912c(&w);
+        check(mem[XRECS + 0x1Au] == 2, "X4 mode 2 is kept");
+
+        /* j5: mode 1's limit is 1, so the counter clears at
+         * once where mode 3's would not. */
+        memset(mem, 0, MEMSZ);
+        put16(XGATE, 4);
+        put16(XCNT, 1);
+        mem[XPLAY + 0x18u] = 1;
+        put16(XPLAY + 0x14u, 0x3F6Eu);
+        mem[XPLAY + 0x1Bu] = 1;
+        mem[XRECS + 0x18u] = 1;
+        mem[XRECS + 0x1Au] = 1;
+        put32(XRECS + 0x1Cu, XSEQ);
+        sis_1912c(&w);
+        check(mem[XRECS + 0x24u] == 0, "X5 mode 1 clears the counter");
+
+        /* j6: +0x25 of 7 with mode 2 only advances the pointer. */
+        memset(mem, 0, MEMSZ);
+        put16(XGATE, 4);
+        put16(XCNT, 1);
+        mem[XRECS + 0x18u] = 1;
+        mem[XRECS + 0x1Au] = 2;
+        mem[XRECS + 0x24u] = 3;
+        mem[XRECS + 0x25u] = 7;
+        put32(XRECS + 0x1Cu, XSEQ);
+        sis_1912c(&w);
+        check(get32(XRECS + 0x1Cu) == XSEQ + 4u,
+              "X6 mode 2 advances the pointer");
+
+        /* j7: +0x25 of 7 with any other mode folds instead, and
+         * bumps +0x1B rather than the pointer. */
+        memset(mem, 0, MEMSZ);
+        put16(XGATE, 4);
+        put16(XCNT, 1);
+        mem[XRECS + 0x18u] = 1;
+        mem[XRECS + 0x24u] = 3;
+        mem[XRECS + 0x25u] = 7;
+        put32(XRECS + 0x1Cu, XSEQ);
+        put32(XRECS, 0x10000u);
+        put32(XRECS + 0x0Cu, 0x40000u);
+        sis_1912c(&w);
+        check(get32(XRECS + 0x0Cu) == 0x50000u,
+              "X7 the fold moves the position");
+        check(get32(XRECS + 0x1Cu) == XSEQ, "X7 the pointer stays put");
+        check(mem[XRECS + 0x1Bu] == 1, "X7 +0x1B bumped");
+
+        /* j8: the ninth record is reached, which an off-by-one
+         * count or a wrong stride would miss. */
+        memset(mem, 0, MEMSZ);
+        put16(XGATE, 4);
+        put16(XCNT, 1);
+        k = 8u;
+        mem[XRECS + k * 0x28u + 0x18u] = 1;
+        mem[XRECS + k * 0x28u + 0x1Au] = 5;
+        put32(XRECS + k * 0x28u + 0x1Cu, XSEQ);
+        sis_1912c(&w);
+        check(mem[XRECS + k * 0x28u + 0x24u] == 1,
+              "X8 the ninth record is walked");
+    }
+
     if (failures == 0)
         printf("dchain A/B/C/D/E-part ok\n");
     free(mem);

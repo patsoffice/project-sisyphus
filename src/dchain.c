@@ -548,6 +548,78 @@ void sis_150d0(uint8_t *mem, uint32_t slot,
     sis_sight(mem + slot, 2, NULL, &st, &t->sight);
 }
 
+/* Fold the record's velocity longs into its position longs. */
+static void walk_fold(uint8_t *mem, uint32_t r)
+{
+    dchain_put32(mem, r + 0x0Cu,
+                 dchain_u32(mem, r + 0x0Cu) + dchain_u32(mem, r));
+    dchain_put32(mem, r + 0x10u,
+                 dchain_u32(mem, r + 0x10u) + dchain_u32(mem, r + 4u));
+}
+
+/* Advance the +0x1C sequence pointer by one long and report
+ * whether it landed on the $FFFFFFFF terminator. */
+static int walk_step(uint8_t *mem, uint32_t r)
+{
+    uint32_t s = dchain_u32(mem, r + 0x1Cu) + 4u;
+
+    dchain_put32(mem, r + 0x1Cu, s);
+    return dchain_u32(mem, s) == 0xFFFFFFFFu;
+}
+
+void sis_1912c(const struct sis_1912c *t)
+{
+    uint8_t *mem = t->mem;
+    uint8_t flag = 0;
+    uint8_t i = 0;
+    int k;
+
+    if (dchain_u16(mem, t->gate) != 4u)
+        return;
+    /* The scan counts in a BYTE against a WORD, as $15670's walk
+     * does, so a count past 127 never matches. */
+    while ((int16_t)(int8_t)i != (int16_t)dchain_u16(mem, t->count)) {
+        uint32_t p = t->play + (uint32_t)i * 0xE2u;
+
+        if (mem[p + 0x18u] == 1u
+            && dchain_u16(mem, p + 0x14u) == 0x3F6Eu
+            && mem[p + 0x1Bu] == 1u)
+            flag = 1;
+        i = (uint8_t)(i + 1u);
+    }
+    for (k = 0; k < 9; k++) {
+        uint32_t r = t->recs + (uint32_t)k * 0x28u;
+        int limit;
+
+        if (mem[r + 0x18u] == 0u)
+            continue;
+        mem[r + 0x24u] = (uint8_t)(mem[r + 0x24u] + 1u);
+        if (mem[r + 0x1Au] != 2u)
+            mem[r + 0x1Au] = flag;
+        limit = mem[r + 0x1Au] == 1u ? 1 : 3;
+        if (limit <= (int)(int8_t)mem[r + 0x24u]) {
+            mem[r + 0x24u] = 0;
+            if (mem[r + 0x25u] != 7u) {
+                if (walk_step(mem, r)) {
+                    walk_fold(mem, r);
+                    sis_facing(mem + r, t->foe);
+                }
+            } else if (mem[r + 0x1Au] == 2u) {
+                if (walk_step(mem, r))
+                    sis_facing(mem + r, t->foe);
+            } else {
+                walk_fold(mem, r);
+                mem[r + 0x1Bu] = (uint8_t)(mem[r + 0x1Bu] + 1u);
+                if ((int8_t)mem[r + 0x1Bu] >= 4) {
+                    sis_facing(mem + r, t->foe);
+                    mem[r + 0x1Bu] = 0;
+                }
+            }
+        }
+        sis_199d6(mem, r, &t->pub);
+    }
+}
+
 void sis_19e42(uint8_t *mem, uint32_t slot,
                const struct sis_19e42 *t)
 {
