@@ -59,4 +59,34 @@ void sis_stage_bank(struct sis_bankreq *stage, uint32_t entry,
  * byte. */
 void sis_1a9cc(uint8_t *mem, uint32_t dst, uint32_t src);
 
+/* $1ABD4: find a word in a sorted table and answer its index.
+ *
+ * The cursor starts at the base with a step of 1024 BYTES, moves a
+ * whole step toward the key, clamps to the two bounds, halves the
+ * step, and repeats. An exact match answers (cursor - base) / 2 -
+ * a word INDEX, not a byte offset.
+ *
+ * The comparison is a cmp.w with a BCC, so it is UNSIGNED and the
+ * table must be sorted that way. The argument is read as a long
+ * but only its low word is ever compared.
+ *
+ * IT DOES NOT TERMINATE WHEN THE KEY IS ABSENT, and the port does
+ * not either. The step halves 1024, 512, ... 1, 0, and once it
+ * reaches zero the cursor stops moving while the loop goes on
+ * comparing the same cell. There is no miss path in the ROM and
+ * none is invented here: $1AA38, its only caller, derives the key
+ * from a table lookup that has already matched. A vector that
+ * searched for an absent key would hang rather than fail, so
+ * neither layer has one.
+ *
+ * On the board the two bounds are the longs at $40065A and
+ * $40065E, holding the first and LAST entry's addresses. */
+struct sis_tsearch {
+    uint32_t base;
+    uint32_t end;
+};
+
+int32_t sis_1abd4(const uint8_t *mem, const struct sis_tsearch *t,
+                  int32_t key);
+
 #endif /* SISYPHUS_TERRAIN_H */

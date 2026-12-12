@@ -752,6 +752,77 @@ static void t_pack(void)
     check(mem[P_DST + 54u] == 0x5A, "1a9cc single-bit length");
 }
 
+/* ---------------- $1ABD4 ---------------- */
+
+#define M_TBASE 0x4100u
+#define M_TEND 0x4104u
+#define M_TSTAB 0x4200u
+
+static const struct sis_tsearch tsctx = {M_TBASE, M_TEND};
+
+/* A sorted table of n words, entry i holding f(i). */
+static void tsearch_stage(unsigned int n, unsigned int mul)
+{
+    unsigned int i;
+
+    memset(mem, 0, sizeof mem);
+    for (i = 0; i < n; i++) {
+        uint16_t v = (uint16_t)(i * mul);
+
+        mem[M_TSTAB + i * 2u] = (uint8_t)(v >> 8);
+        mem[M_TSTAB + i * 2u + 1u] = (uint8_t)v;
+    }
+    mem[M_TBASE] = (uint8_t)(M_TSTAB >> 24);
+    mem[M_TBASE + 1u] = (uint8_t)(M_TSTAB >> 16);
+    mem[M_TBASE + 2u] = (uint8_t)(M_TSTAB >> 8);
+    mem[M_TBASE + 3u] = (uint8_t)M_TSTAB;
+    {
+        uint32_t last = M_TSTAB + (n - 1u) * 2u;
+
+        mem[M_TEND] = (uint8_t)(last >> 24);
+        mem[M_TEND + 1u] = (uint8_t)(last >> 16);
+        mem[M_TEND + 2u] = (uint8_t)(last >> 8);
+        mem[M_TEND + 3u] = (uint8_t)last;
+    }
+}
+
+static void t_tsearch(void)
+{
+    /* Every vector searches for a key that IS present: an absent
+     * one does not terminate, in the ROM or here. */
+    tsearch_stage(512, 1);
+    check(sis_1abd4(mem, &tsctx, 0) == 0, "1abd4 finds the first entry");
+    check(sis_1abd4(mem, &tsctx, 1) == 1, "1abd4 finds the second");
+    check(sis_1abd4(mem, &tsctx, 100) == 100, "1abd4 finds the middle");
+    check(sis_1abd4(mem, &tsctx, 256) == 256, "1abd4 finds the halfway entry");
+    check(sis_1abd4(mem, &tsctx, 510) == 510, "1abd4 finds the one before last");
+    check(sis_1abd4(mem, &tsctx, 511) == 511, "1abd4 finds the last entry");
+
+    /* The answer is a word index, not a byte offset. */
+    check(sis_1abd4(mem, &tsctx, 300) == 300,
+          "1abd4 answers an index, not a byte offset");
+
+    /* Only the low word of the key is compared. */
+    check(sis_1abd4(mem, &tsctx, 0x12340064) == 100,
+          "1abd4 ignores the high half of the key");
+
+    /* A table that is not a power of two: the clamping is what
+     * keeps the cursor inside it. */
+    tsearch_stage(300, 1);
+    check(sis_1abd4(mem, &tsctx, 299) == 299,
+          "1abd4 finds the last entry of an odd-sized table");
+    check(sis_1abd4(mem, &tsctx, 7) == 7,
+          "1abd4 finds a low entry of an odd-sized table");
+
+    /* Values that are not their own index, so the answer cannot be
+     * the value by accident. */
+    tsearch_stage(64, 3);
+    check(sis_1abd4(mem, &tsctx, 60) == 20,
+          "1abd4 answers the position, not the value");
+    check(sis_1abd4(mem, &tsctx, 0) == 0, "1abd4 spaced table, first entry");
+    check(sis_1abd4(mem, &tsctx, 189) == 63, "1abd4 spaced table, last entry");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -772,6 +843,7 @@ int main(void)
     t_rle();
     t_hstable();
     t_pack();
+    t_tsearch();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {

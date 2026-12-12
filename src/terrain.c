@@ -80,3 +80,36 @@ void sis_1a9cc(uint8_t *mem, uint32_t dst, uint32_t src)
         src += 0x40u;
     }
 }
+
+int32_t sis_1abd4(const uint8_t *mem, const struct sis_tsearch *t,
+                  int32_t key)
+{
+    uint32_t base = rd_l(mem, t->base);
+    uint32_t last = rd_l(mem, t->end);
+    uint32_t cur = base;
+    uint32_t step = 1024u;
+    uint16_t k = (uint16_t)key;
+
+    for (;;) {
+        uint16_t v = rd_w(mem, cur);
+
+        /* $1ABEE is cmp.w then bcc, so the ordering is UNSIGNED. */
+        if (k < v)
+            cur -= step;
+        else if (k == v)
+            return (int32_t)((cur - base) >> 1);
+        else
+            cur += step;
+
+        /* $1AC06: the high bound is tested first, and when it
+         * fires the low one is skipped. */
+        if (cur > last)
+            cur = last;
+        else if (cur < base)
+            cur = base;
+
+        /* $1AC14. Reaching zero is what makes an absent key spin
+         * for ever - see the header. */
+        step >>= 1;
+    }
+}
