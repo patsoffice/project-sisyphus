@@ -1,18 +1,9 @@
 /* The VBLANK publish chain: the per-player animation publishers. */
 #include "vblank.h"
 
+#include "membus.h"
+
 #include "slots.h"
-
-static uint16_t rd_w(const uint8_t *mem, uint32_t off)
-{
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
-}
-
-static void wr_w(uint8_t *mem, uint32_t off, uint16_t v)
-{
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1u] = (uint8_t)v;
-}
 
 /* A signed displacement applied to an address the way adda.l does
  * it: two's complement, wrapping, so a negative index addresses
@@ -22,20 +13,6 @@ static uint32_t at_disp(uint32_t base, int32_t disp)
     uint32_t u = (uint32_t)disp;
 
     return base + u;
-}
-
-static uint32_t rd_l(const uint8_t *mem, uint32_t off)
-{
-    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
-           ((uint32_t)mem[off + 2u] << 8) | (uint32_t)mem[off + 3u];
-}
-
-static void wr_l(uint8_t *mem, uint32_t off, uint32_t v)
-{
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1u] = (uint8_t)(v >> 16);
-    mem[off + 2u] = (uint8_t)(v >> 8);
-    mem[off + 3u] = (uint8_t)v;
 }
 
 /* The word offset both routines build: sign-extend the index byte,

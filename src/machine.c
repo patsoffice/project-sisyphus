@@ -2,26 +2,9 @@
  * way into a round. */
 #include "machine.h"
 
+#include "membus.h"
+
 #include "frame.h"
-
-static void wr_l(uint8_t *mem, uint32_t off, uint32_t v)
-{
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1u] = (uint8_t)(v >> 16);
-    mem[off + 2u] = (uint8_t)(v >> 8);
-    mem[off + 3u] = (uint8_t)v;
-}
-
-static uint16_t rd_w(const uint8_t *mem, uint32_t off)
-{
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
-}
-
-static void wr_w(uint8_t *mem, uint32_t off, uint16_t v)
-{
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1u] = (uint8_t)v;
-}
 
 void sis_12174(uint8_t *mem, uint32_t base)
 {
@@ -106,13 +89,6 @@ void sis_11428(const struct sis_11428 *t)
     /* $11440 pushes a zero long, so the blank starts at row 0. */
     sis_28c7e(t->mem, t->text, 0);
     sis_28ca6(t->olist);
-}
-
-
-static uint32_t rd_l(const uint8_t *mem, uint32_t off)
-{
-    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
-        ((uint32_t)mem[off + 2u] << 8) | mem[off + 3u];
 }
 
 void sis_18fd0(uint8_t *mem, uint32_t hdrcell, uint32_t dst)

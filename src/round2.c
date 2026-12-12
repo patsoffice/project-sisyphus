@@ -9,25 +9,10 @@
  */
 #include "round.h"
 
+#include "membus.h"
+
 /* $10D8A is a bare $28DEA, not a $28DB8, so no delay.h. */
 #include "frame.h"
-
-static uint16_t rd_w(const uint8_t *mem, uint32_t off)
-{
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
-}
-
-static void wr_w(uint8_t *mem, uint32_t off, uint16_t v)
-{
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1u] = (uint8_t)v;
-}
-
-static uint32_t rd_l(const uint8_t *mem, uint32_t off)
-{
-    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
-        ((uint32_t)mem[off + 2u] << 8) | mem[off + 3u];
-}
 
 /* $10D36 and $10D90: the same sum both times. The coin word times
  * what the classifier answered, divided by twelve, less the price
@@ -217,7 +202,6 @@ int sis_round_offer(const struct sis_round_offer *t)
     sis_setup(t->setup);
     return 1;
 }
-
 
 __attribute__((section(".text.offer")))
 void sis_10504(const struct sis_10504 *t)

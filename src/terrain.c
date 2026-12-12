@@ -1,24 +1,7 @@
 /* The terrain chain behind $16EC6. */
 #include "terrain.h"
 
-static uint16_t rd_w(const uint8_t *mem, uint32_t off)
-{
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
-}
-
-static void wr_w(uint8_t *mem, uint32_t off, uint16_t v)
-{
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1u] = (uint8_t)v;
-}
-
-static void wr_l(uint8_t *mem, uint32_t off, uint32_t v)
-{
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1u] = (uint8_t)(v >> 16);
-    mem[off + 2u] = (uint8_t)(v >> 8);
-    mem[off + 3u] = (uint8_t)v;
-}
+#include "membus.h"
 
 /* ROR.L by a count the ROM always keeps under 32. */
 static uint32_t ror32(uint32_t v, unsigned int n)

@@ -5,10 +5,7 @@
 
 #include "interp.h"
 
-static uint16_t rd_be16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)((uint16_t)p[0] << 8) | p[1]);
-}
+#include "membus.h"
 
 uint16_t sis_table_lookup(uint16_t x, const uint8_t *table)
 {

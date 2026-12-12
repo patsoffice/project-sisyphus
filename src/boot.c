@@ -1,16 +1,7 @@
 /* Cartridge boot helpers: the entry init and the attract poller. */
 #include "boot.h"
 
-static uint16_t rd_w(const uint8_t *mem, uint32_t off)
-{
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
-}
-
-static void wr_w(uint8_t *mem, uint32_t off, uint16_t v)
-{
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1u] = (uint8_t)v;
-}
+#include "membus.h"
 
 void sis_100e0(uint8_t *mem, const struct sis_boot *b,
                struct bios_vmode *stage)

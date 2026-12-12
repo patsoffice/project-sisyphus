@@ -11,16 +11,7 @@
  * ',', '*', 0xF, 0x29). */
 #include "extents.h"
 
-static uint16_t rd_be16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)((uint16_t)p[0] << 8) | p[1]);
-}
-
-static uint32_t rd_be32(const uint8_t *p)
-{
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8) | p[3];
-}
+#include "membus.h"
 
 static const uint8_t *chase(const uint8_t *p)
 {

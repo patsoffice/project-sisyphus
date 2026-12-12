@@ -6,18 +6,9 @@
  * running index word and bump the entry count.
  */
 #include "display.h"
+
+#include "membus.h"
 #include "olist.h"
-
-static uint16_t rd_be16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)((uint16_t)p[0] << 8) | p[1]);
-}
-
-static uint32_t rd_be32(const uint8_t *p)
-{
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8) | p[3];
-}
 
 static void append(struct sis_emit *e, uint16_t fa, uint16_t fe,
                    uint16_t f6)
