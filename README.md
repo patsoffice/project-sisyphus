@@ -98,6 +98,210 @@ owns the emulator, its lockfile, and its binary, so this repo
 takes only a path variable. A flake input stays an option for
 later, if CI ever needs a pinned binary rather than a local one.
 
+## Booting the cartridge
+
+Everything above tests routines in isolation. This section is about
+the other question: does the cartridge actually *run* on a board,
+and how do we know?
+
+### What a boot consists of
+
+Our cartridge is not a standalone program. It is a daughterboard in
+a real Atari System 1, and the motherboard BIOS is in charge first.
+`make romset` builds a set that is the real `marble.zip` with only
+the eight program chips replaced by ours; the BIOS, the Slapstic,
+the graphics and colour PROMs are copied over untouched, and
+`atarisy1.zip` goes along for the BIOS image. So a boot is:
+
+1. The BIOS powers on and runs its own self test, which takes about
+   224 frames. It checksums our cartridge against the directory at
+   `$10080` and refuses to run a cartridge that fails.
+2. It looks for a `JMP` opcode (`$4EF9`) at `$10054`. We decline
+   that hook deliberately, so that word must never be `$4EF9` -
+   see `src/crt0.S` and bead `v12o`.
+3. It hands off to our entry in the cartridge's own jump table at
+   `$10000`, which leads to `crt0`: stack at `$401F00`, watchdog
+   petted, `.data` copied, `.bss` zeroed, interrupts unmasked,
+   `main`.
+4. `main` runs the cold-boot init `$1464A` once through
+   `sis_board_boot`, then paces on the VBLANK tick forever.
+
+**There are two jump tables and they point opposite ways.** The one
+at `$10000-$10053` is ours: it is how the BIOS chains *into* the
+cartridge for the entry point and the VBLANK handler. The one at
+`$100-$257` is the BIOS's: 28 dense `JMP xxx.L` trampolines in BIOS
+ROM, the published ABI a cartridge calls *out* through. Atari could
+move `$2572` between BIOS revisions because every cartridge called
+`$142`. We do the same - see `src/biosabi.h`.
+
+### Calling the BIOS instead of reimplementing it
+
+The port models or stages the BIOS services in portable C so the
+host tests can run on x86 with no 68k BIOS. That is right for the
+host and wrong for the cartridge, where the real BIOS is sitting in
+ROM: a staged blit that nobody performs draws nothing.
+
+So the staging functions keep their record on both targets - every
+host vector and board differential still asserts the same thing -
+and under `#ifdef __m68k__` they also call the real service through
+`bios_perform` in `src/biosabi.S`. Every argument layout that shim
+uses was pinned by a board differential first.
+
+One asymmetry worth knowing: `$2A24` does both of its halves
+itself, so on the cartridge `bios_register` must *not* also model
+the slot registration or the descriptor would take two slots. The
+`#ifdef` there replaces the model rather than adding to it.
+
+### Data the cartridge carries verbatim
+
+Some of the cartridge is not code. Pointer tables, record blobs and
+string tables are reached by computed base-plus-index, so there is
+nothing to port - the bytes *are* the behaviour - and they must sit
+at the address the ROM put them.
+
+`tools/dualrun.py` measures which runs those are; seven of them,
+54713 bytes. `tools/extents.py` cuts the ones we need out of the
+staged image into `atari-assets/` (gitignored, so no dump enters the
+repo), `src/cartdata.S` includes them, and `sys1.ld` places each at
+its own absolute address.
+
+Only the runs the port actually reads are reserved, and that is not
+frugality for its own sake: our code is 82 KB against the ROM's 72,
+so reserving all seven leaves 76 KB for 83 KB of code and does not
+fit. Reserving the one the cold boot needs leaves 98 KB and fits
+with about 15 KB spare. **Watch that slack** - when it runs out the
+answer is ROM3 at `$30000-$3FFFF`, which needs sockets stuffed and
+emulator support, so it is a real decision and not a free one.
+
+Two consequences for the memory map:
+
+- `.data`/`.bss` live at `$401C48`, not `$400000`. Work RAM is 8 KB
+  shared with the BIOS and the game's own cells fill it from the
+  bottom; the record block `$1A444` clears runs to `$401C47`. A
+  linker default of `$400000` put `vblank_count` on the first
+  scroll word, which both `$1464A` and `$1101E` clear.
+- The checksum directory is three entries, not one 32 KB sweep. A
+  pass may *cover* extracted data, but the two fixup bytes it
+  solves must be our own padding, and `$1FFFE` is inside a run.
+
+### Measuring success
+
+`make check-ourboot` is the gate. It builds the romset, boots it,
+and asserts the handoff at `$10000`, the vblank slot live the next
+frame, 600 frames with no non-interrupt exception, the PC still
+inside the cartridge, and `$10054` not holding `$4EF9`:
+
+```
+ourboot ok: handoff 224, vblank 225, 600 frames, 377 interrupts,
+            0 faults, pc $10200
+```
+
+Read those numbers, because several of them are diagnostic rather
+than decorative:
+
+- **interrupts** should be roughly one per frame after the vblank
+  slot goes live. A much lower count means the machine spent time
+  with interrupts masked or kept resetting.
+- **pc** must be in `$1xxxx`/`$2xxxx`. A PC in the BIOS means
+  control left our code - a fault handler, or a reset.
+- **0 faults** is necessary but not sufficient. A watchdog reset is
+  not an exception, so a cartridge stuck in a reset loop still
+  reports zero faults and a PC inside the cartridge. That is
+  exactly what a half-wired cold boot looked like, and the way to
+  tell them apart is to sample cells over time and watch them flick
+  back to zero.
+
+The watchdog deserves its own note: `crt0`'s VBLANK handler pets it
+every frame. It has to. Anything that waits on frames - `$28DB8`'s
+paced delay, `$28DEA`'s spin, the two drains in `$1464A` - runs
+with `main`'s loop parked, and the dog fires in about eight frames.
+`$1464A` alone paces sixty. The BIOS pets constantly while it is
+running, but nothing in the chain does once the cartridge has
+control.
+
+### ELF symbols: naming both machines
+
+Phosphor's `--elf` makes a trace readable instead of a list of bare
+PCs. Our build gets this for free from `build/game.elf`, so every
+tool prints `$0102CF36 <sis_1464a>`, and a script can use a symbol
+*as an address*:
+
+```rhai
+m.run_until(0, ["sis_1464a"], 400);
+```
+
+The Atari ROM had no ELF, so a trace of the real machine came back
+as raw addresses to be matched against `tools/rom_functions.txt` by
+hand. `make romelf` writes the other half: `tools/romelf.py` turns
+all 340 inventoried routines into a symbols-only ELF, one absolute
+symbol each. It reads no ROM image and carries no Atari bytes - it
+is the name list the repo already keeps.
+
+With both, the two machines are comparable by name:
+
+```sh
+# the real machine
+phosphor-script run <script> --machine marblemadness $MAME_ROMS \
+    --elf build/marble.elf          # FUN_0001464a, FUN_0001101e, ...
+
+# ours
+phosphor-script run <script> --machine marblemadness \
+    --no-verify build/romset --elf build/game.elf   # sis_1464a, ...
+```
+
+`--no-verify` is required for our set and only for ours: the eight
+program chips are ours, so their CRCs are deliberately not the
+driver's. Everything else in the set still verifies.
+
+### What Phosphor gives us for this
+
+The facilities these checks are built on, roughly in order of how
+much they are worth here:
+
+- **`run_until` with a list of addresses or symbols.** Arms many
+  breakpoints at once and reports which fired, with the frame. It
+  throws on a budget expiry, so a quiet stretch has to be caught
+  and stepped over. This is what `probe_boot.rhai` uses to answer
+  a question the static call graph cannot: the cartridge reaches
+  `$1101E` and `$1464A` through a `jsr (a4)`, so a static closure
+  puts them nowhere, but the board knows. 54 of 76 unported
+  routines execute before attract, in four clear phases.
+- **Break, read the stack, and return by hand.** Stop at a
+  callee's entry, read its arguments at `(a7)+4` upward, then set
+  `a7 += 4` and `pc` to the long at `(a7)`. The callee never runs.
+  This is what makes a differential possible for routines whose
+  callees need a booted machine, and it turns *control flow itself*
+  into the observable: asserting the return addresses in order
+  proves which calls happened, in what order, with nothing between.
+- **Setting `d0` at a break.** Hand a callee's answer back without
+  the callee existing. This is how the board pins arms that branch
+  on a routine nobody has ported yet - `$1101E` state 4 on what
+  `$16A20` did to the master word, state 2 on `$11B18`'s answers.
+- **Write watchpoints.** `m.watch(addr, "write")` then `m.hits()`,
+  each hit carrying `pc`, `value` and `width`, and a watch on a
+  byte fires for a wider access covering it. This is how a staging
+  decision gets *checked* rather than argued: `$4790` is witnessed
+  rather than modelled because a watch on all four credit bytes
+  across a two-player fold sees no hit.
+- **`m.poke` versus `h::poke*`.** The `mach` helpers refuse ROM
+  with a clear error, which is what a fixture wants; `m.poke`
+  patches ROM silently, so it stays for ROM-resident tables and
+  for stubbing a routine to an `rts`.
+- **Deterministic replay.** Inputs and pokes are logged against the
+  frame and cycle they arrive at, `run_to_frame` rebuilds the
+  machine and replays the log, and `mark` names a place to come
+  back to. That is the way back in time when a failure is 300
+  frames deep.
+- **The watchdog is visible.** `run_frames` can stop at the fire
+  and report the last kick with the per-frame PCs in between,
+  which is the only sane way to find a reset loop.
+
+A standing caution: nothing pets the watchdog while the CPU is
+parked in a planted call, so a script gets roughly eight frames per
+run. `h::budget(m, limit)` recycles it by resetting the machine -
+which clears work RAM, so call it *before* staging, never after. A
+limit of 0 resets unconditionally, which long scripts need.
+
 ### Before committing
 
 Two hooks keep the gates blocking; install both once per
