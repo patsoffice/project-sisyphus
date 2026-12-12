@@ -823,6 +823,127 @@ static void t_tsearch(void)
     check(sis_1abd4(mem, &tsctx, 189) == 63, "1abd4 spaced table, last entry");
 }
 
+/* ---------------- $1AA38 ---------------- */
+
+#define M_GROUPS 0x4800u
+#define M_KEYPTR 0x4900u
+#define M_KEYMID 0x4904u
+#define M_KEYTAB 0x4910u
+#define M_DIFF 0x4A00u
+
+static const struct sis_tclass tcctx = {
+    M_KEYPTR, M_DIFF, {M_TBASE, M_TEND}
+};
+
+/* As on the board: the search table holds 0 for the all-zero
+ * groups and the code under test at index 1, so a right answer
+ * writes a 1 and a wrong one would run sis_1abd4 off the end.
+ * difftab[i] = i, so a difference maps to itself. */
+static void tclass_stage(int16_t v0, int16_t v1, int16_t v2, int16_t v3,
+                         uint16_t expected)
+{
+    unsigned int i;
+
+    memset(mem, 0, sizeof mem);
+    put16(M_GROUPS + 0u, (uint16_t)v0);
+    put16(M_GROUPS + 2u, (uint16_t)v1);
+    put16(M_GROUPS + 4u, (uint16_t)v2);
+    put16(M_GROUPS + 6u, (uint16_t)v3);
+
+    /* two loads deep, terminated at once */
+    put32(M_KEYPTR, M_KEYMID);
+    put32(M_KEYMID, M_KEYTAB);
+    put32(M_KEYTAB, 0xFFFFFFFFu);
+
+    for (i = 0; i < 97u; i++)
+        put16(M_DIFF + i * 2u, (uint16_t)i);
+
+    put16(M_TSTAB, 0);
+    put16(M_TSTAB + 2u, expected);
+    put32(M_TBASE, M_TSTAB);
+    put32(M_TEND, M_TSTAB + 2u);
+}
+
+static void t_tclass(void)
+{
+    /* The quick exit: corner 0 non-zero and under 4096 IS the
+     * code, whatever else is there. */
+    tclass_stage(100, 7000, 8000, 9000, 100);
+    sis_1aa38(mem, &tcctx, 0, 1000, M_GROUPS);
+    check(get16(M_GROUPS) == 1, "1aa38 a corner 0 under 4096 is the code");
+
+    tclass_stage(4095, 0, 0, 0, 4095);
+    sis_1aa38(mem, &tcctx, 0, 1000, M_GROUPS);
+    check(get16(M_GROUPS) == 1, "1aa38 4095 still takes the quick exit");
+
+    /* Four equal corners, above 4096 so the quick exit does not
+     * take them first. */
+    tclass_stage(5000, 5000, 5000, 5000, (uint16_t)-4032);
+    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    check(get16(M_GROUPS) == 1, "1aa38 four equal corners give v - ref - 4032");
+
+    /* Four zeros are a code of 0, not a subtraction. */
+    tclass_stage(0, 0, 0, 0, 1);
+    sis_1aa38(mem, &tcctx, 0, 1000, M_GROUPS);
+    check(get16(M_GROUPS) == 0, "1aa38 four zero corners give a code of 0");
+
+    /* ref + 64 is outside the band, ref - 64 inside it. */
+    tclass_stage(5000, 5000, 5000, 5064, 4);
+    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    check(get16(M_GROUPS) == 1, "1aa38 ref + 64 is outside the band");
+
+    tclass_stage(4936, 4936, 4936, 4936, (uint16_t)(4936 - 5000 - 4032));
+    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    check(get16(M_GROUPS) == 1, "1aa38 ref - 64 is inside the band");
+
+    /* A zero corner is exempt from the band, and makes the
+     * difference the special 4096 -> band index 31. */
+    tclass_stage(5000, 0, 5000, 5000,
+                 (uint16_t)(64 + 31 * 128 + 0x2000 + 0x4000 + 0x8000));
+    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    check(get16(M_GROUPS) == 1, "1aa38 a zero corner is exempt from the band");
+
+    /* Two distinct values: difftab[10] is 10 here. */
+    tclass_stage(5000, 5000, 5010, 5010,
+                 (uint16_t)(74 + 10 * 128 + 0x2000 + 0x4000));
+    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    check(get16(M_GROUPS) == 1, "1aa38 two values build a band code");
+
+    /* Reversed, the bits move to corners 0 and 1. */
+    tclass_stage(5010, 5010, 5000, 5000,
+                 (uint16_t)(74 + 10 * 128 + 0x1000 + 0x8000));
+    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    check(get16(M_GROUPS) == 1, "1aa38 the bits follow the larger corners");
+
+    /* A difference over 96 falls through to the general path. */
+    tclass_stage(5000, 5000, 5100, 5100, 4);
+    sis_1aa38(mem, &tcctx, 0, 5050, M_GROUPS);
+    check(get16(M_GROUPS) == 1, "1aa38 a difference over 96 goes general");
+
+    /* The loop: every group's corner 0 is 50, so each takes the
+     * quick exit and stores a 1. */
+    {
+        unsigned int g;
+
+        tclass_stage(50, 0, 0, 0, 50);
+        for (g = 0; g < 22u; g++)
+            put16(M_GROUPS + g * 8u, 50);
+        sis_1aa38(mem, &tcctx, 0, 1000, M_GROUPS);
+        check(get16(M_GROUPS + 0u) == 1, "1aa38 group 0 is written");
+        check(get16(M_GROUPS + 20u * 8u) == 1, "1aa38 group 20 is written");
+        check(get16(M_GROUPS + 21u * 8u) == 1,
+              "1aa38 a clear flag classifies the last group too");
+
+        tclass_stage(50, 0, 0, 0, 50);
+        for (g = 0; g < 22u; g++)
+            put16(M_GROUPS + g * 8u, 50);
+        sis_1aa38(mem, &tcctx, 1, 1000, M_GROUPS);
+        check(get16(M_GROUPS + 20u * 8u) == 1, "1aa38 the flag spares group 20");
+        check(get16(M_GROUPS + 21u * 8u) == 0,
+              "1aa38 the flag zeroes the last group instead");
+    }
+}
+
 int main(void)
 {
     pthread_t th;
@@ -844,6 +965,7 @@ int main(void)
     t_hstable();
     t_pack();
     t_tsearch();
+    t_tclass();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {
