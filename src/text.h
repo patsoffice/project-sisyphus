@@ -71,4 +71,22 @@ struct sis_textpos {
 void sis_textpos(uint8_t *mem, uint32_t rec,
                  const struct sis_textpos *t);
 
+/* Text position walk (FUN_000189E2): unless the word at `gate`
+ * is ZERO the routine returns, and otherwise it hands each
+ * stride-$C record at `recs` to sis_textpos, as many as the
+ * count word says. The walk counts in a BYTE against a WORD, so
+ * a count past 127 never matches and the ROM spins.
+ *
+ * The gate is inverted from sis_1912c's, which reads the same
+ * $400394 word and runs only when it holds 4. */
+struct sis_189e2 {
+    uint8_t *mem;
+    uint32_t gate;   /* $400394, zero to run */
+    uint32_t recs;   /* $40098C, stride $C */
+    uint32_t count;  /* $400396 */
+    struct sis_textpos pos;
+};
+
+void sis_189e2(const struct sis_189e2 *t);
+
 #endif

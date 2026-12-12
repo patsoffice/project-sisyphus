@@ -41,6 +41,19 @@ static inline void text_put32(uint8_t *mem, uint32_t off, uint32_t v)
     wr_l(mem, off, v);
 }
 
+void sis_189e2(const struct sis_189e2 *t)
+{
+    uint8_t *mem = t->mem;
+    uint8_t i = 0;
+
+    if (text_u16(mem, t->gate) != 0u)
+        return;
+    while ((int16_t)(int8_t)i != (int16_t)text_u16(mem, t->count)) {
+        sis_textpos(mem, t->recs + (uint32_t)i * 0x0Cu, &t->pos);
+        i = (uint8_t)(i + 1u);
+    }
+}
+
 void sis_textpos(uint8_t *mem, uint32_t rec,
                  const struct sis_textpos *t)
 {

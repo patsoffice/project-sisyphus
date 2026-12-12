@@ -160,6 +160,85 @@ static void fresh(void)
 }
 
 /* Text position packer and its guard. */
+/* The text position walk: the five cases diff_189e2.rhai runs
+ * on the board, same order and same numbers. $18A1E publishes
+ * the record's first two words to G690 and G692 only when the
+ * +0x0A byte is not $FF, so poisoning those two cells says
+ * whether a call happened, and the LAST call winning is what
+ * pins the stride and the count together. */
+#define WGATE 0x1800u
+#define WRECS 0x1820u
+#define WCNT 0x1860u
+
+static void w_stage(struct sis_189e2 *w)
+{
+    unsigned int k;
+
+    memset(w, 0, sizeof *w);
+    w->mem = mem;
+    w->gate = WGATE;
+    w->recs = WRECS;
+    w->count = WCNT;
+    w->pos.g690 = G690;
+    w->pos.g692 = G692;
+    w->pos.h97e = H97E;
+    fresh();
+    for (k = 0; k < 3u; k++) {
+        uint32_t r = WRECS + k * 0x0Cu;
+
+        put16(mem, r, (uint16_t)(0x1100u + k));
+        put16(mem, r + 2u, (uint16_t)(0x2200u + k));
+        mem[r + 0x0Au] = 0;
+    }
+    put16(mem, G690, 0x5A5A);
+    put16(mem, G692, 0x5A5A);
+}
+
+static void v_walk189e2(void)
+{
+    struct sis_189e2 w;
+
+    /* j0: a nonzero gate walks nothing. */
+    w_stage(&w);
+    put16(mem, WGATE, 4);
+    put16(mem, WCNT, 3);
+    sis_189e2(&w);
+    check(get16(mem, G690) == 0x5A5A, "189e2 a nonzero gate walks nothing");
+
+    /* j1: a count of 0 walks nothing either. */
+    w_stage(&w);
+    put16(mem, WGATE, 0);
+    put16(mem, WCNT, 0);
+    sis_189e2(&w);
+    check(get16(mem, G690) == 0x5A5A, "189e2 a count of 0 walks nothing");
+
+    /* j2: one record publishes its two words. */
+    w_stage(&w);
+    put16(mem, WGATE, 0);
+    put16(mem, WCNT, 1);
+    sis_189e2(&w);
+    check(get16(mem, G690) == 0x1100, "189e2 record 0 published");
+    check(get16(mem, G692) == 0x2200, "189e2 record 0 second word");
+
+    /* j3: three records, and the last one wins. */
+    w_stage(&w);
+    put16(mem, WGATE, 0);
+    put16(mem, WCNT, 3);
+    sis_189e2(&w);
+    check(get16(mem, G690) == 0x1102, "189e2 the third record wins");
+    check(get16(mem, G692) == 0x2202, "189e2 its second word too");
+
+    /* j4: $18A1E's own gate, so j2 cannot be read as "any call
+     * publishes". */
+    w_stage(&w);
+    put16(mem, WGATE, 0);
+    put16(mem, WCNT, 1);
+    mem[WRECS + 0x0Au] = 0xFF;
+    sis_189e2(&w);
+    check(get16(mem, G690) == 0x5A5A,
+          "189e2 a skipped record publishes nothing");
+}
+
 static void v_pos(void)
 {
     struct sis_textpos t;
@@ -415,6 +494,7 @@ int main(void)
     v_walkoff();
     v_neg();
     v_neg3();
+    v_walk189e2();
     if (failures == 0)
         printf("all text checks passed\n");
     free(mem);
