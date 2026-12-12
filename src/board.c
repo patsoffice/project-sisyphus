@@ -61,6 +61,13 @@ extern volatile unsigned char frame_count;
 #define B_TIMER 0x40075Au
 #define B_MARB 0x4009A4u
 
+/* $840000, cleared by the entry prologue; one more hardware cell
+ * alongside the two mirrors below. */
+#define B_LATCH 0x840000u
+/* $400440, where the entry records the stack pointer. $10116 keeps
+ * the lowest ever seen there; this write is the seed. */
+#define B_SPMARK 0x400440u
+
 /* The hardware the cold boot pokes. */
 #define B_MIRROR0 0x800000u
 #define B_MIRROR1 0x820000u
@@ -165,6 +172,85 @@ static const struct sis_1464a board_cold = {
     &board_desc, &board_boot,
     &tick_flag, &frame_count
 };
+
+/* ---- the cartridge entry prologue, $100A8 ---- */
+
+/* The six things the real cartridge's entry does before it reaches
+ * $117B2 and the cold boot, read off the staged image at $100A8:
+ *
+ *   moveb #-1,0x40000e      the byte $1464A branches three ways on
+ *   movel %sp,0x400440      the stack mark
+ *   clrw  0x840000
+ *   movew #-1,0x4003b6
+ *   movew #128,0x4003ae     the option word
+ *   jsr   0x100e0
+ *
+ * WHY THIS MATTERS, and it is not cosmetic: $40000E decides whether
+ * $1464A runs its state-0 block, and that block ends in a wait for
+ * $4003AC's low bits or $40039E reaching -1 - neither of which
+ * anything in the loop moves. The real board skips the block
+ * entirely, because $40000E is negative. The BIOS leaves work RAM
+ * zeroed and we wrote nothing, so we took the full path and parked
+ * there forever: main's frame loop had never run a single iteration.
+ * See project-sisyphus-main-loop-never-runs-qwjx.
+ *
+ * $100A8 is the entry itself, the target of jump-table slot 0, not
+ * an inventoried routine - $10062 to $100A7 is config bytes and the
+ * checksum directory. Its counterpart here is crt0, which calls
+ * this before main. The ROM has a second door at $100D8 that sets
+ * $40000E from d0 and rejoins below the -1 store; that is the
+ * re-entry path, and it is what makes the three-way branch
+ * meaningful. We have no re-entry yet, so only the cold door
+ * exists here.
+ *
+ * The stack pointer arrives as an argument because C cannot read
+ * it and crt0 can, which keeps every ADDRESS in this file. */
+void sis_board_entry(uint32_t sp)
+{
+    /* Written through direct volatile casts rather than the membus
+     * accessors, for two reasons. It is what main.c already does
+     * for the watchdog, and on this target each of these IS the
+     * single instruction the ROM uses - a uint16_t store is a
+     * move.w and a uint32_t store a move.l, both big-endian by the
+     * CPU. Going through the accessors would also index a NULL
+     * base inside this translation unit, where cppcheck can see
+     * the literal and is right to object; the rest of the file
+     * only ever PASSES that base to another unit. */
+    *(volatile uint8_t *)B_WE = 0xFF;
+    *(volatile uint32_t *)B_SPMARK = sp;
+    *(volatile uint16_t *)B_LATCH = 0;
+    *(volatile uint16_t *)B_F3B6 = 0xFFFF;
+    *(volatile uint16_t *)B_OPT_AE = 0x80;
+    sis_100e0(SIS_MEM, &board_boot, &board_vmode);
+}
+
+/* The VBLANK body, and only a piece of it yet.
+ *
+ * $100E0 above arms $4003B8 at 300, and $1464A's gate at $014810
+ * runs the second drain for any non-zero value there - a drain whose
+ * own countdown re-arms the cell through $100E0 and so cannot end
+ * it. The real board never enters it: $1464A spends 60 frames in
+ * $28DB8 first, and during those frames the VBLANK chain clears the
+ * cell, so the gate sees zero. Measured on the board - the cell is
+ * 300 at $1464A entry, and the single write that zeroes it comes
+ * from $10162, inside $10146, 60 frames later.
+ *
+ * $10146 is the only part of that chain this needs, so it is the
+ * only part wired. It has to run from the INTERRUPT, not from
+ * main's loop: during those 60 frames main is parked inside
+ * sis_delay, so a call from the loop would never happen.
+ *
+ * THE WHOLE BODY IS ALREADY PORTED and belongs here: sis_10116 is
+ * the real VBLANK slot - acknowledge, two byte counters, $28788,
+ * and the $400440 stack mark - with vblank.h noting that the
+ * register save and the rte belong to crt0, which is exactly the
+ * shape below. Wiring it needs struct sis_vbl_entry's context, 19
+ * structs and about 140 fields, and then this becomes a call to
+ * sis_10116 and the seed write above becomes the mark it keeps. */
+void sis_board_vblank(void)
+{
+    sis_10146(SIS_MEM, &board_boot);
+}
 
 void sis_board_boot(void)
 {

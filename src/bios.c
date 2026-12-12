@@ -473,24 +473,59 @@ int32_t bios_popev(uint8_t *mem, const struct bios_slice *s)
 void bios_vmode(uint8_t *mem, const struct bios_slice *s,
                 struct bios_vmode *stage, uint16_t mode, uint16_t aux)
 {
-    uint32_t b = s->base;
-
-    /* The hardware half is witnessed, not performed: $860000 twice
-     * and $FE0000 once. The staged record keeps the word as the
-     * caller passed it, before either bit-7 edit. */
+    /* The staged record is kept on both targets, so every host
+     * vector and every board differential still asserts the same
+     * thing. The word is recorded as the caller passed it, before
+     * either bit-7 edit. */
     stage->entry = BIOS_VMODE;
     stage->mode = mode;
     stage->aux = aux;
     stage->n++;
 
+#ifdef __m68k__
+    /* On the cartridge the service is PERFORMED, and the difference
+     * is not cosmetic: $4D98 posts a 255 event into the slice's
+     * event ring, and that event is the only thing that clears
+     * $4003B8. $1464A arms that cell through $100E0 and then gates
+     * its second drain on it - a drain whose own countdown re-arms
+     * the cell and so cannot end it. Modelled, the mode byte looked
+     * right and no event was ever posted, so the cold boot drained
+     * forever and main's frame loop never ran. Measured on the real
+     * board: ring head 0, tail 1, ring[0] = 255, in the same frame
+     * as the $100E0 call, and $4003B8 going 300 -> 0 with it.
+     * See project-sisyphus-main-loop-never-runs-qwjx.
+     *
+     * $100E0's `MOVEQ #0,D0; MOVE.L D0,-(SP); MOVE.W $4003AE,D0;
+     * MOVE.L D0,-(SP); JSR $254; ADDQ.L #8,SP` is the layout: the
+     * option word is pushed LAST and so lands at the routine's
+     * sp+4, which is args[0]; the zero is args[1]. The caller pops.
+     *
+     * The model below is replaced rather than added to, as with
+     * $2A24: the real service writes the mode byte and clears those
+     * cells itself, and doing both would be writing twice. */
+    {
+        uint32_t args[2];
+
+        args[0] = mode;
+        args[1] = aux;
+        (void)bios_perform(BIOS_THUNK_4D98, 2u, args);
+    }
+    (void)mem;
+    (void)s;
+#else
     /* $4DB4 sets bit 7 again after $4DA2 cleared it, and $4DB8
      * stores only the low byte. */
-    mem[b] = (uint8_t)(mode | 0x80u);
-    mem[b + 0x01u] = 0;
-    mem[b + 0x16u] = 0;
-    mem[b + 0x17u] = 0;
-    mem[b + 0x18u] = 0;
-    mem[b + 0x19u] = 0;
+    {
+        uint32_t b = s->base;
+
+        mem[b] = (uint8_t)(mode | 0x80u);
+        mem[b + 0x01u] = 0;
+        mem[b + 0x16u] = 0;
+        mem[b + 0x17u] = 0;
+        mem[b + 0x18u] = 0;
+        mem[b + 0x19u] = 0;
+    }
+#endif
 }
 
 __attribute__((section(".text.setup")))

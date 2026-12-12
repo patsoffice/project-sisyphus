@@ -49,6 +49,19 @@
  * the extents are in the image. */
 #define SIS_BOARD_WIRED 1
 
+/* The cartridge entry prologue, $100A8: the cell writes the real
+ * entry makes before it reaches the cold boot. crt0 calls this
+ * before main, and passes the stack pointer because C cannot read
+ * it. Without it $1464A takes its state-0 path and never returns -
+ * see board.c and project-sisyphus-main-loop-never-runs-qwjx. */
+void sis_board_entry(uint32_t sp);
+
+/* The VBLANK body, called from crt0's handler. Only $10146's event
+ * pop so far, which is what clears the $4003B8 the cold boot's
+ * drain gate reads; sis_10116 is the whole body and is the next
+ * step. See board.c. */
+void sis_board_vblank(void);
+
 /* Run the cold-boot init once, as $117B2 does on the real ROM.
  *
  * Interrupts are masked on entry and $1464A unmasks them itself

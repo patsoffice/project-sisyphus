@@ -126,6 +126,17 @@ zero_bss:
     bra zero_bss
 zero_done:
 
+    | The cartridge entry prologue, $100A8 on the real ROM: the cell
+    | writes the entry makes before it reaches $117B2 and the cold
+    | boot. sis_board_entry owns the addresses; the stack pointer is
+    | passed in because it is the one value only this side knows.
+    | Before the unmask, as the ROM has it - $1464A does its own
+    | unmasking partway through.
+    move.l %a7,%d0
+    move.l %d0,%sp@-
+    jsr sis_board_entry
+    addq.l #4,%sp
+
     move.w #0x2000,%sr         | supervisor, unmask everything: VBLANK
                                | and later IRQs must fire from here on
     jsr main                   | ELF target: no leading underscore
@@ -153,10 +164,21 @@ halt:
     | is ours to supply rather than something the port reproduces.
     .global _vblank
 _vblank:
+    | A C call clobbers d0/d1/a0/a1 under the m68k ABI, and an
+    | interrupt handler owes the interrupted code every register it
+    | touches. The four callee-saved ones sis_board_vblank may use
+    | are its own responsibility.
+    moveml %d0-%d1/%a0-%a1,%sp@-
     addq.w #1,vblank_count
     move.b #1,tick_flag
     move.b #0,0x880001         | pet the watchdog: any write clears it
     clr.w 0x8A0000             | ack VBLANK: any access clears the latch
+    | The VBLANK body, such as we have of it. This is what clears
+    | the $4003B8 the cold boot's drain gate reads, and it has to
+    | happen here rather than in main's loop: main is parked inside
+    | the cold boot's 60-frame wait while it matters. See board.c.
+    jsr sis_board_vblank
+    moveml %sp@+,%d0-%d1/%a0-%a1
     rte
 
     | Stray exception: record $DEAD in trap_marker, then park with
