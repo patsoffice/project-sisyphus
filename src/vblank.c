@@ -701,3 +701,17 @@ void sis_28788(uint8_t *mem, const struct sis_vblank *v)
                         mem[v->build], v->xt, v->pg, v->count);
     }
 }
+
+void sis_10116(uint8_t *mem, const struct sis_vbl_entry *e)
+{
+    /* $1011A: any write acknowledges. */
+    wr_w(mem, e->ack, 0);
+
+    /* $10120 and $10126 are addq.b, so both wrap at 255. */
+    mem[e->c16] = (uint8_t)(mem[e->c16] + 1u);
+    mem[e->c14] = (uint8_t)(mem[e->c14] + 1u);
+
+    sis_28788(mem, e->v);
+
+    sis_stack_mark(mem, e->spmark);
+}

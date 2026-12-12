@@ -551,4 +551,25 @@ struct sis_vblank {
 
 void sis_28788(uint8_t *mem, const struct sis_vblank *v);
 
+/* $10116: the VBLANK slot, reached from the jump table at $10006.
+ *
+ * Acknowledges the video interrupt, bumps two BYTE counters, runs
+ * $28788, and keeps the lowest stack pointer ever seen.
+ *
+ * The ROM's own entry and exit - the register save and the rte -
+ * belong to crt0, not here: this is the body between them. The
+ * stack mark goes through sis_stack_mark for the same reason.
+ *
+ * On the board: acknowledge $8A0000, counters $400016 and
+ * $400014, mark $400440. */
+struct sis_vbl_entry {
+    uint32_t ack;
+    uint32_t c16;
+    uint32_t c14;
+    uint32_t spmark;
+    const struct sis_vblank *v;
+};
+
+void sis_10116(uint8_t *mem, const struct sis_vbl_entry *e);
+
 #endif /* SISYPHUS_VBLANK_H */

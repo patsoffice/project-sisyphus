@@ -53,6 +53,18 @@ void sis_halt(void);
  * does. */
 void sis_deadman(void);
 
+/* $10132: keep the lowest stack pointer ever seen in `cell`.
+ *
+ * C cannot read the stack pointer, so the comparison lives here.
+ * The ROM's test is "cmpa.l cell,sp" with a BPL, which is SIGNED
+ * and takes the branch on zero - so the store happens only when
+ * the pointer is strictly below what is recorded, and an equal
+ * value is left as it stands.
+ *
+ * On the host the pointer comes from sis_stack_value, so a vector
+ * can drive both directions and the boundary. */
+void sis_stack_mark(uint8_t *mem, uint32_t cell);
+
 /* Any write to the watchdog address clears it. Spelled as an
  * address rather than baked in, like every other address in this
  * port, so a host fixture can watch the cell. */
@@ -69,6 +81,7 @@ extern unsigned int sis_irq_unmask_count;
 extern unsigned int sis_halt_count;
 extern unsigned int sis_deadman_count;
 extern unsigned int sis_watchdog_pets;
+extern uint32_t sis_stack_value;
 extern void (*sis_watchdog_hook)(uint8_t *mem, uint32_t addr);
 #endif
 

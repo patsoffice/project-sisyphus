@@ -1455,8 +1455,72 @@ static void t_28788(void)
     check(rd_w(V_ROPT) == 0x0066, "28788 and forwards it to the register");
 }
 
+/* ---------------- $10116 ---------------- */
+
+#define V_ACK 0x8D00u
+#define V_C16 0x8D02u
+#define V_C14 0x8D03u
+#define V_SPMARK 0x8D04u
+
+static const struct sis_vbl_entry vectx = {
+    V_ACK, V_C16, V_C14, V_SPMARK, &vbctx
+};
+
+static void t_10116(void)
+{
+    /* Both counters bump, and they are bytes. */
+    vb_base();
+    wr_w(V_ACK, 0x1234);
+    wr_l(V_SPMARK, 0xFFFFFFFFu);
+    sis_stack_value = 0x401000;
+    sis_10116(mem, &vectx);
+    check(rd_w(V_ACK) == 0, "10116 acknowledges the interrupt");
+    check(mem[V_C16] == 1, "10116 bumps the first counter");
+    check(mem[V_C14] == 1, "10116 bumps the second counter");
+
+    vb_base();
+    wr_l(V_SPMARK, 0xFFFFFFFFu);
+    sis_stack_value = 0x401000;
+    mem[V_C16] = 0xFF;
+    mem[V_C14] = 0x10;
+    sis_10116(mem, &vectx);
+    check(mem[V_C16] == 0, "10116 the first counter wraps as a byte");
+    check(mem[V_C14] == 0x11, "10116 and the other carries on");
+
+    /* The low-water mark: below stores, above survives, equal does
+     * not rewrite. */
+    vb_base();
+    wr_l(V_SPMARK, 0x7FFFFFFF);
+    sis_stack_value = 0x401000;
+    sis_10116(mem, &vectx);
+    check(rd_l(V_SPMARK) == 0x401000, "10116 a higher mark is replaced");
+
+    vb_base();
+    wr_l(V_SPMARK, 0x400800);
+    sis_stack_value = 0x401000;
+    sis_10116(mem, &vectx);
+    check(rd_l(V_SPMARK) == 0x400800, "10116 a lower mark survives");
+
+    vb_base();
+    wr_l(V_SPMARK, 0x401000);
+    sis_stack_value = 0x401000;
+    sis_10116(mem, &vectx);
+    check(rd_l(V_SPMARK) == 0x401000, "10116 an equal mark is not rewritten");
+
+    /* $28788 really ran underneath. */
+    vb_base();
+    wr_l(V_SPMARK, 0xFFFFFFFFu);
+    sis_stack_value = 0x401000;
+    mem[V_HEART] = 0x42;
+    mem[V_SEEN] = 0x41;
+    sis_10116(mem, &vectx);
+    check(mem[V_SEEN] == 0x42, "10116 ran 28788, which caught the heartbeat up");
+    check(sis_watchdog_pets == 1, "10116 and 28788 petted the watchdog");
+}
+
 int main(void)
 {
+    t_10116();
     t_28788();
     t_28972();
     t_28a96();
