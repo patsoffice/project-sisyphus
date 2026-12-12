@@ -2335,6 +2335,7 @@ static void t_counter(void)
 #define R_CLEARS 0xD000u /* 8 KB, shared by $12174 and $12186 */
 
 static struct sis_1101e mctx;
+static struct sis_10fce mframe;
 static struct sis_pending mpend;
 static struct bios_audit maudit;
 static struct bios_dereg mdreg;
@@ -2484,6 +2485,15 @@ static void base_1101e(uint16_t state)
     mctx.setupm = &qctx;
     mctx.loader = &qloader;
     mctx.sndpick = &msnd;
+    /* Arm 0 calls $10FCE now. The driver's own sub-contexts stay
+     * null here, so each records its entry address rather than
+     * running: what arm 0 is being tested for is that it reaches
+     * the driver at all, and t_10fce covers the driver itself. */
+    memset(&mframe, 0, sizeof mframe);
+    mframe.mem = mem;
+    mframe.heart = R_F3F0;
+    mframe.pend = &mpend;
+    mctx.frame = &mframe;
     mctx.tick = &tick;
     mctx.counter = &counter;
 }
@@ -2508,10 +2518,18 @@ static void t_1101e(void)
     sis_1101e(&mctx);
     check(mpend.n == 0, "1101e state 7 reaches no leaf");
 
-    /* State 0 is the frame driver and nothing else. */
+    /* State 0 is the frame driver and nothing else, and it RUNS
+     * it now. None of the driver's five ported callees is wired
+     * in this fixture, so all eleven record themselves: the
+     * record holds the first eight and n counts every attempt.
+     * The two heartbeat bumps are the unambiguous witness that
+     * the body ran rather than just the first pend. */
     base_1101e(0);
+    mem[R_F3F0] = 0x10;
     sis_1101e(&mctx);
-    check(pended_only(SIS_PEND_10FCE), "1101e state 0 records 10FCE");
+    check(mpend.n == 11u && mpend.entry[0] == SIS_PEND_13EE6,
+          "1101e state 0 runs the frame driver");
+    check(mem[R_F3F0] == 0x12, "1101e state 0 bumps the heartbeat twice");
     check(get16(R_MASTER) == 0, "1101e state 0 leaves the master word");
 
     /* State 1, the dereg-and-kick path: flavour 1 with the
@@ -2577,7 +2595,7 @@ static void t_1101e(void)
     check(get16(R_SETUP) == 0, "1101e a setup word of 2 rotates to 0");
     /* With the word back at 0 and the master word still 1, the
      * frame driver is reached as well. */
-    check(mpend.n == 2 && mpend.entry[1] == SIS_PEND_10FCE,
+    check(mpend.n == 12u && mpend.entry[1] == SIS_PEND_13EE6,
           "1101e the rotation to 0 reaches the frame driver");
 
     base_1101e(1);

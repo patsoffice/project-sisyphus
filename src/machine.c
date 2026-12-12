@@ -664,7 +664,7 @@ static void sis_1101e_s1(const struct sis_1101e *t)
     /* $01119C: the frame driver runs only with the setup word at
      * zero and the master word still 1. */
     if (rd_w(mem, t->setup) == 0u && rd_w(mem, t->master) == 1u)
-        sis_pend(t->pend, SIS_PEND_10FCE);
+        sis_10fce(t->frame);
 }
 
 /* $011202: the end of a game. */
@@ -788,18 +788,33 @@ void sis_10fce(const struct sis_10fce *t)
     sis_pend(t->pend, SIS_PEND_13EE6);
     sis_pend(t->pend, SIS_PEND_251DE);
     sis_pend(t->pend, SIS_PEND_189E2);
-    sis_158cc(mem, 1, t->marb);
-    sis_foeall(t->foes, t->foe);
+    if (t->marb != NULL)
+        sis_158cc(mem, 1, t->marb);
+    else
+        sis_pend(t->pend, SIS_PEND_158CC);
+    if (t->foe != NULL)
+        sis_foeall(t->foes, t->foe);
+    else
+        sis_pend(t->pend, SIS_PEND_1493C);
     /* $10FEC */
     mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
     sis_pend(t->pend, SIS_PEND_17230);
     sis_pend(t->pend, SIS_PEND_1912C);
-    sis_19baa(mem, t->pub);
+    if (t->pub != NULL)
+        sis_19baa(mem, t->pub);
+    else
+        sis_pend(t->pend, SIS_PEND_19BAA);
     sis_pend(t->pend, SIS_PEND_1844A);
-    sis_12fd0(t->helper);
+    if (t->helper != NULL)
+        sis_12fd0(t->helper);
+    else
+        sis_pend(t->pend, SIS_PEND_12FD0);
     /* $11010 */
     mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
-    sis_28624(mem, t->score);
+    if (t->score != NULL)
+        sis_28624(mem, t->score);
+    else
+        sis_pend(t->pend, SIS_PEND_28624);
 }
 
 void sis_1101e(const struct sis_1101e *t)
@@ -814,7 +829,7 @@ void sis_1101e(const struct sis_1101e *t)
 
     switch (state) {
     case 0:
-        sis_pend(t->pend, SIS_PEND_10FCE);
+        sis_10fce(t->frame);
         break;
     case 1:
         sis_1101e_s1(t);

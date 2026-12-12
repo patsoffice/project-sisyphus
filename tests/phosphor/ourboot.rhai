@@ -148,18 +148,21 @@ if sym16(m, "sis_board_state", 0) != master {
           " but $400390 now holds $" + master.to_hex();
 }
 
-// Arm 0's entire body is the record of $10FCE, so the record is the
-// only evidence it ran. The cold boot writes to the same record
-// first, hence the scan rather than a fixed index.
+// Arm 0 CALLS $10FCE now rather than recording it, so the witness
+// moved one level down: $13EE6 is the driver's own first pend, and
+// seeing it proves arm 0 reached the body rather than just the
+// dispatch. The cold boot writes to the same record first, hence
+// the scan rather than a fixed index.
 let pend_n = sym32(m, "sis_board_pending", 0x20);
 let found = false;
 for i in 0..8 {
-    if sym32(m, "sis_board_pending", i * 4) == 0x10FCE { found = true; }
+    if sym32(m, "sis_board_pending", i * 4) == 0x13EE6 { found = true; }
 }
 if !found {
-    throw "the master machine never recorded $10FCE in " + pend_n +
-          " pending entries: main() is not driving $1101E, or the " +
-          "master word is not the state we think it is";
+    throw "the master machine never recorded $13EE6 in " + pend_n +
+          " pending entries: main() is not driving $1101E, arm 0 is " +
+          "not reaching $10FCE, or the master word is not the state " +
+          "we think it is";
 }
 print("master machine: state $" + master.to_hex() +
       " dispatched every frame, 0 declined, " + pend_n + " pending records");

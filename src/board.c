@@ -33,6 +33,9 @@
  * README describes; the cold boot uses the board's. */
 #define B_TICK 0x400016u
 #define B_HEART 0x4003F0u
+/* The four stride-$60 foe slots, one of the six arm-record
+ * bases and the table $1493C walks. */
+#define B_FOES 0x401302u
 
 /* Our stand-in sound latch, pinned here by sys1.ld's .sndlatch
  * section, so every context holding its address can be const in
@@ -518,6 +521,25 @@ static const struct sis_11654 board_loader = {
     (volatile uint8_t *)B_TICK, (volatile uint8_t *)B_HEART
 };
 
+/* Arm 0's body: $10FCE, the per-frame driver, which the board
+ * now CALLS rather than records. Six of its eleven callees are
+ * unported and record themselves. Of the five that are ported,
+ * only the ones named here have their addresses; the rest stay
+ * null and record their entry address instead, so each is
+ * visibly declined until its closure is built rather than being
+ * a wrong address nobody notices. */
+static const struct sis_10fce board_frame = {
+    .mem = SIS_MEM,
+    .heart = B_HEART,
+    .pend = &sis_board_pending,
+    .marb = NULL,    /* $158CC, wants the marble closure */
+    .pub = NULL,     /* $19BAA, wants the record worker's */
+    .helper = NULL,  /* $12FD0 */
+    .score = NULL,   /* $28624 */
+    .foes = B_FOES,
+    .foe = NULL      /* $1493C through $14966 */
+};
+
 static const struct sis_1101e board_master = {
     .mem = SIS_MEM,
     .master = B_MASTER, .setup = B_SETUP, .timer = B_TIMER,
@@ -539,6 +561,7 @@ static const struct sis_1101e board_master = {
     .desc = &board_desc,
     .sndpick = &board_sndpick,
     .loader = &board_loader,
+    .frame = &board_frame,
     .tick = (volatile uint8_t *)B_TICK,
     .counter = (volatile uint8_t *)B_HEART
 };
@@ -607,7 +630,7 @@ void sis_board_boot(void)
     board_arms.f0ba = 0x4019F8u;
     board_arms.f096 = 0x401890u;
     board_arms.f07a = 0x401482u;
-    board_arms.f006 = 0x401302u;
+    board_arms.f006 = B_FOES;
     board_arms.effe = 0x4009A4u;
     board_arms.f016 = 0x400A9Cu;
 

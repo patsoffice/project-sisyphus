@@ -330,14 +330,26 @@ void sis_11452(const struct sis_11452 *t);
 #define SIS_PEND_18A88 0x18A88u
 #define SIS_PEND_28232 0x28232u
 
-/* The six of $10FCE's eleven callees that are not ported.
- * $1493C was the seventh and is sis_foeall now. */
+/* The six of $10FCE's eleven callees that are not ported, and
+ * below them the five that ARE but whose context a given caller
+ * may not have filled yet. A null sub-context records the entry
+ * address rather than dereferencing it, so a board that cannot
+ * yet serve a call is visibly declined in the same way
+ * SIS_BOARD_STATES declines an arm. The record therefore means
+ * "this call did not happen", whether for want of a port or for
+ * want of addresses, and ourboot.rhai reads it either way. */
 #define SIS_PEND_13EE6 0x13EE6u
 #define SIS_PEND_251DE 0x251DEu
 #define SIS_PEND_189E2 0x189E2u
 #define SIS_PEND_17230 0x17230u
 #define SIS_PEND_1912C 0x1912Cu
 #define SIS_PEND_1844A 0x1844Au
+/* Ported; recorded only when this caller has no context yet. */
+#define SIS_PEND_158CC 0x158CCu
+#define SIS_PEND_1493C 0x1493Cu
+#define SIS_PEND_19BAA 0x19BAAu
+#define SIS_PEND_12FD0 0x12FD0u
+#define SIS_PEND_28624 0x28624u
 
 #define SIS_PEND_MAX 8u
 
@@ -461,6 +473,8 @@ struct sis_1101e {
     const struct sis_11452 *setupm;
     const struct sis_11654 *loader;
     const struct sis_sndpick *sndpick;
+    /* Arm 0's whole body, and arm 1's frame-driver tail. */
+    const struct sis_10fce *frame;
     volatile uint8_t *tick;
     volatile uint8_t *counter;
 };
