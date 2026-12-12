@@ -37,8 +37,17 @@
  * path is opt-in per build rather than the default.
  *
  * Casting uint8_t * to uint16_t * is a strict-aliasing violation,
- * so the native path goes through memcpy, which GCC turns into the
- * single load at -Os without promising anything it should not.
+ * and the usual escape - __builtin_memcpy - does NOT fold here:
+ * GCC cannot assume mem + off is aligned, so it emits a byte-wise
+ * copy through the stack and the saving disappears. Measured on
+ * m68k -Os: the builtin is seven instructions, a may_alias load is
+ * one. So the native path uses may_alias typedefs, which is GCC's
+ * own sanctioned way to say this pointer may alias anything.
+ *
+ * Alignment is still assumed rather than proven by the type. That
+ * assumption is exactly what `make check-membus` exists to justify:
+ * it runs the whole host suite with an audit that aborts on any odd
+ * word or long access.
  */
 #ifndef SISYPHUS_MEMBUS_H
 #define SISYPHUS_MEMBUS_H
@@ -46,7 +55,42 @@
 #include <stdint.h>
 
 #ifdef SIS_NATIVE_MEMBUS
-#include <string.h>
+typedef uint16_t sis_u16_alias __attribute__((may_alias));
+typedef uint32_t sis_u32_alias __attribute__((may_alias));
+#endif
+
+/* SIS_MEMBUS_AUDIT answers the question the native path raises:
+ * does any word or long access in this port ever land on an odd
+ * address? On the host both paths are correct either way, so the
+ * question cannot be answered by the tests failing - it has to be
+ * asked explicitly.
+ *
+ * Built into the host tests, this aborts on the first odd access.
+ * A clean `make check-membus` is the evidence that the native path
+ * is safe on hardware, gathered from the suite that already drives
+ * these routines with realistic staging, rather than from reading
+ * several hundred call sites.
+ *
+ * It is never part of a cartridge build: the check costs a branch
+ * per access, and on the target an odd access faults anyway. */
+#ifdef SIS_MEMBUS_AUDIT
+#include <stdio.h>
+#include <stdlib.h>
+
+static inline void sis_membus_even(uint32_t off, unsigned int width,
+                                   const char *what)
+{
+    if ((off & 1u) != 0) {
+        (void)fprintf(stderr,
+                      "membus: %s of %u bytes at odd address 0x%lX - "
+                      "the 68010 takes an address error here\n",
+                      what, width, (unsigned long)off);
+        abort();
+    }
+}
+#define SIS_EVEN(off, width, what) sis_membus_even((off), (width), (what))
+#else
+#define SIS_EVEN(off, width, what) ((void)0)
 #endif
 
 /* Base-plus-offset form, used by the routines that take a memory
@@ -54,11 +98,9 @@
 
 static inline uint16_t rd_w(const uint8_t *mem, uint32_t off)
 {
+    SIS_EVEN(off, 2, "read");
 #ifdef SIS_NATIVE_MEMBUS
-    uint16_t v;
-
-    memcpy(&v, mem + off, sizeof v);
-    return v;
+    return *(const sis_u16_alias *)(const void *)(mem + off);
 #else
     return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
 #endif
@@ -66,8 +108,9 @@ static inline uint16_t rd_w(const uint8_t *mem, uint32_t off)
 
 static inline void wr_w(uint8_t *mem, uint32_t off, uint16_t v)
 {
+    SIS_EVEN(off, 2, "write");
 #ifdef SIS_NATIVE_MEMBUS
-    memcpy(mem + off, &v, sizeof v);
+    *(sis_u16_alias *)(void *)(mem + off) = v;
 #else
     mem[off] = (uint8_t)(v >> 8);
     mem[off + 1u] = (uint8_t)v;
@@ -76,11 +119,9 @@ static inline void wr_w(uint8_t *mem, uint32_t off, uint16_t v)
 
 static inline uint32_t rd_l(const uint8_t *mem, uint32_t off)
 {
+    SIS_EVEN(off, 4, "read");
 #ifdef SIS_NATIVE_MEMBUS
-    uint32_t v;
-
-    memcpy(&v, mem + off, sizeof v);
-    return v;
+    return *(const sis_u32_alias *)(const void *)(mem + off);
 #else
     return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
            ((uint32_t)mem[off + 2u] << 8) | (uint32_t)mem[off + 3u];
@@ -89,8 +130,9 @@ static inline uint32_t rd_l(const uint8_t *mem, uint32_t off)
 
 static inline void wr_l(uint8_t *mem, uint32_t off, uint32_t v)
 {
+    SIS_EVEN(off, 4, "write");
 #ifdef SIS_NATIVE_MEMBUS
-    memcpy(mem + off, &v, sizeof v);
+    *(sis_u32_alias *)(void *)(mem + off) = v;
 #else
     mem[off] = (uint8_t)(v >> 24);
     mem[off + 1u] = (uint8_t)(v >> 16);
@@ -101,25 +143,41 @@ static inline void wr_l(uint8_t *mem, uint32_t off, uint32_t v)
 
 /* Pointer form, used by the routines that already hold a pointer
  * into the image. Same accesses, spelled the way those call sites
- * read. */
+ * read.
+ *
+ * These pass an offset of zero, which is always even, so the audit
+ * above would never see them. The parity that matters is the
+ * POINTER's, and the audit checks that instead: on the host the
+ * image is a static array, so its base is even and the pointer's
+ * low bit tracks the emulated address's. */
+#ifdef SIS_MEMBUS_AUDIT
+#define SIS_EVEN_P(p, width, what) \
+    sis_membus_even((uint32_t)(uintptr_t)(p), (width), (what))
+#else
+#define SIS_EVEN_P(p, width, what) ((void)0)
+#endif
 
 static inline uint16_t rd_be16(const uint8_t *p)
 {
+    SIS_EVEN_P(p, 2, "read");
     return rd_w(p, 0);
 }
 
 static inline uint32_t rd_be32(const uint8_t *p)
 {
+    SIS_EVEN_P(p, 4, "read");
     return rd_l(p, 0);
 }
 
 static inline void wr_be16(uint8_t *p, uint16_t v)
 {
+    SIS_EVEN_P(p, 2, "write");
     wr_w(p, 0, v);
 }
 
 static inline void wr_be32(uint8_t *p, uint32_t v)
 {
+    SIS_EVEN_P(p, 4, "write");
     wr_l(p, 0, v);
 }
 

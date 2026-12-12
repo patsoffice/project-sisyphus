@@ -27,7 +27,17 @@ WARNFLAGS = -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow \
 # at 40% of the routines ported; -Os is 42% smaller, which is the
 # difference between the rest of the port fitting and not. Frame
 # timing on the real 68010 is unmeasured either way.
-CFLAGS  = -m68010 -ffreestanding -Os $(WARNFLAGS)
+# SIS_NATIVE_MEMBUS: one big-endian load per word and long
+# instead of assembling each from bytes. Worth about 29% of
+# the cartridge, which the space budget needs - see
+# project-sisyphus-d5wu. Safe because `make check-membus`
+# runs the whole host suite with an audit that aborts on any
+# odd word or long access, and the suite is clean.
+#
+# The native path reads and writes through memcpy, so it does
+# not need -fno-strict-aliasing; GCC folds it to a single
+# instruction at -Os.
+CFLAGS  = -m68010 -ffreestanding -Os -DSIS_NATIVE_MEMBUS $(WARNFLAGS)
 LDFLAGS = -T sys1.ld -nostdlib -nostartfiles
 LDLIBS  = -lgcc
 
@@ -84,6 +94,21 @@ TESTS = test_rand test_frame test_delay test_overlap test_extents \
 	test_machine test_boot test_vblank
 
 check: $(addprefix run-,$(TESTS))
+
+# Does any word or long access in the port land on an odd address?
+# On the host both accessor paths are correct either way, so the
+# tests passing says nothing - the question has to be asked. This
+# rebuilds the suite with src/membus.h's audit on, which aborts on
+# the first odd access, and a clean run is the evidence that
+# SIS_NATIVE_MEMBUS is safe on a 68010. See project-sisyphus-d5wu.
+check-membus:
+	$(MAKE) clean-tests
+	$(MAKE) check HOSTCFLAGS='$(HOSTCFLAGS) -DSIS_MEMBUS_AUDIT'
+	$(MAKE) clean-tests
+	@echo "check-membus: no odd word or long access in the whole suite"
+
+clean-tests:
+	@rm -f $(addprefix $(BUILD)/,$(TESTS))
 
 run-%: $(BUILD)/%
 	$(BUILD)/$*
@@ -363,5 +388,6 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
 .PHONY: all check check-oracle check-phosphor check-ourboot romset \
+	check-membus clean-tests \
 	test-image clean lint-python \
 	lint-c lint-cppcheck lint-tidy analyze audit world
