@@ -330,6 +330,15 @@ void sis_11452(const struct sis_11452 *t);
 #define SIS_PEND_18A88 0x18A88u
 #define SIS_PEND_28232 0x28232u
 
+/* The seven of $10FCE's eleven callees that are not ported. */
+#define SIS_PEND_13EE6 0x13EE6u
+#define SIS_PEND_251DE 0x251DEu
+#define SIS_PEND_189E2 0x189E2u
+#define SIS_PEND_1493C 0x1493Cu
+#define SIS_PEND_17230 0x17230u
+#define SIS_PEND_1912C 0x1912Cu
+#define SIS_PEND_1844A 0x1844Au
+
 #define SIS_PEND_MAX 8u
 
 /* `n` counts every record even past the array, so a host vector can
@@ -457,6 +466,47 @@ struct sis_1101e {
 };
 
 void sis_1101e(const struct sis_1101e *t);
+
+/* $10FCE: the per-frame driver, called from the master machine's
+ * arm 0 and from arm 1 once the setup word and the master word are
+ * both where attract leaves them.
+ *
+ * IT IS A STRAIGHT LINE AND THAT IS THE WHOLE ROUTINE. Eleven jsr's
+ * with two addq.b on $4003F0 among them, no branches, no state of
+ * its own, no answer. What it owns is the ORDER:
+ *
+ *   13EE6  251DE  189E2  158CC  1493C   <- bump at $10FEC
+ *   17230  1912C  19BAA  1844A  12FD0   <- bump at $11010
+ *   28624
+ *
+ * so a port can only get it wrong by calling the wrong thing, in
+ * the wrong order, or by moving a bump. diff_10fce.rhai pins all
+ * three on the board by breaking at each callee and asserting the
+ * return address the jsr pushed, which works whether or not the
+ * callee is ported - and seven are not.
+ *
+ * THE TWO BUMPS ARE NOT INCIDENTAL. $4003F0 is the cell $28788's
+ * deadman compares against $4003F2, rebooting the board through
+ * sis_deadman after 21 frames with no change, so dropping one would
+ * surface as a reset three hundred frames later rather than as a
+ * wrong value. The frame pacer $28DEA bumps the same cell once per
+ * wait; these two are the rest of the cadence.
+ *
+ * The flag handed to $158CC is 1 because slots.h records the real
+ * residue as the pushed slot's low byte, 0xA4 or 0x20, and says it
+ * is always nonzero on this path; sis_158cc takes one flag for both
+ * iterations, so 1 stands for nonzero. */
+struct sis_10fce {
+    uint8_t *mem;
+    uint32_t heart;                   /* $4003F0, bumped twice */
+    struct sis_pending *pend;
+    const struct sis_158cc *marb;     /* $158CC */
+    const struct sis_19baa *pub;      /* $19BAA */
+    struct sis_12fd0 *helper;         /* $12FD0 */
+    const struct sis_scoreup *score;  /* $28624 */
+};
+
+void sis_10fce(const struct sis_10fce *t);
 
 /* The unported routines $1464A reaches. All three have their
  * answers discarded, so the port is complete without them. */

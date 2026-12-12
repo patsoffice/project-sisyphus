@@ -780,6 +780,28 @@ static void sis_1101e_s6(const struct sis_1101e *t)
     wr_w(mem, t->master, 2);
 }
 
+/* $10FCE. See machine.h: the order is the routine. */
+void sis_10fce(const struct sis_10fce *t)
+{
+    uint8_t *mem = t->mem;
+
+    sis_pend(t->pend, SIS_PEND_13EE6);
+    sis_pend(t->pend, SIS_PEND_251DE);
+    sis_pend(t->pend, SIS_PEND_189E2);
+    sis_158cc(mem, 1, t->marb);
+    sis_pend(t->pend, SIS_PEND_1493C);
+    /* $10FEC */
+    mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
+    sis_pend(t->pend, SIS_PEND_17230);
+    sis_pend(t->pend, SIS_PEND_1912C);
+    sis_19baa(mem, t->pub);
+    sis_pend(t->pend, SIS_PEND_1844A);
+    sis_12fd0(t->helper);
+    /* $11010 */
+    mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
+    sis_28624(mem, t->score);
+}
+
 void sis_1101e(const struct sis_1101e *t)
 {
     uint8_t *mem = t->mem;

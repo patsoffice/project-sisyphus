@@ -2880,6 +2880,75 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
     jctx.counter = &counter;
 }
 
+/* $10FCE is a straight line of eleven calls with two heartbeat
+ * bumps among them, so what the host can assert is exactly what the
+ * routine owns: the ORDER of the seven callees that are not ported
+ * yet, and that the bumps land in the right places among them.
+ *
+ * The four ported callees are staged inert - a zeroed image makes
+ * sis_158cc's two slots status-0, which slots.h says the dispatcher
+ * skips - because their own behaviour belongs to their own tests.
+ * diff_10fce.rhai covers the same order on the board including
+ * those four, by breaking at each callee rather than running it. */
+static void t_10fce(void)
+{
+    static struct sis_10fce fce;
+    static struct sis_158cc marb;
+    static struct sis_19baa pub;
+    static struct sis_12fd0 helper;
+    static struct sis_scoreup score;
+    /* A zeroed context is NOT inert where a routine reads through
+     * its own pointers: sis_12fd0 loads through helper.mem, which
+     * is a null load under UBSan until it is set. */
+    static struct sis_13068 drive;
+    static struct bios_blit blit;
+
+    memset(mem, 0, sizeof mem);
+    memset(&mpend, 0, sizeof mpend);
+    memset(&marb, 0, sizeof marb);
+    memset(&pub, 0, sizeof pub);
+    memset(&helper, 0, sizeof helper);
+    memset(&score, 0, sizeof score);
+
+    memset(&drive, 0, sizeof drive);
+    memset(&blit, 0, sizeof blit);
+    helper.mem = mem;
+    helper.drive = &drive;
+    score.stage = &blit;
+    /* marb's four leaf contexts stay null on purpose: a zeroed
+     * image makes both slots status-0, which slots.h says the
+     * dispatcher skips before it reads any of them. */
+
+    fce.mem = mem;
+    fce.heart = R_F3F0;
+    fce.pend = &mpend;
+    fce.marb = &marb;
+    fce.pub = &pub;
+    fce.helper = &helper;
+    fce.score = &score;
+
+    mem[R_F3F0] = 0x10;
+    sis_10fce(&fce);
+
+    check(mpend.n == 7u, "10fce records seven unported callees");
+    check(mpend.entry[0] == SIS_PEND_13EE6, "10fce call 1 is 13EE6");
+    check(mpend.entry[1] == SIS_PEND_251DE, "10fce call 2 is 251DE");
+    check(mpend.entry[2] == SIS_PEND_189E2, "10fce call 3 is 189E2");
+    check(mpend.entry[3] == SIS_PEND_1493C, "10fce call 5 is 1493C");
+    check(mpend.entry[4] == SIS_PEND_17230, "10fce call 6 is 17230");
+    check(mpend.entry[5] == SIS_PEND_1912C, "10fce call 7 is 1912C");
+    check(mpend.entry[6] == SIS_PEND_1844A, "10fce call 9 is 1844A");
+    /* Two bumps, not one and not three: the deadman reads this cell
+     * and a dropped bump is a reboot twenty-one frames later. */
+    check(mem[R_F3F0] == 0x12, "10fce bumps the heartbeat twice");
+
+    /* A second call keeps bumping, so the cadence is per call and
+     * not a one-shot. */
+    mpend.n = 0;
+    sis_10fce(&fce);
+    check(mem[R_F3F0] == 0x14, "10fce bumps twice again on the next call");
+}
+
 static void t_1464a(void)
 {
     unsigned int before;
@@ -3036,6 +3105,7 @@ int main(void)
     t_11654();
     t_11452();
     t_1101e();
+    t_10fce();
     t_1464a();
     stop_feeder = 1;
     pthread_join(th, 0);
