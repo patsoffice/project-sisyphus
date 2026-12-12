@@ -416,7 +416,7 @@ static int32_t run_foefree(void)
 #define Z_SSP 0x3B1Eu
 #define Z_BT 0x3B2Au
 #define Z_KQ 0x3B2Eu
-#define Z_KT1 0x3B31u
+#define Z_KT1 0x3B30u
 #define Z_KE 0x3B39u
 #define Z_SEQ 0x3B3Bu
 #define Z_SEQREC 0x3B3Fu
@@ -743,8 +743,8 @@ static void run_1778(void)
  * leave $0E bytes before P_KQ. */
 #define P_BX 0x3844u
 #define P_KQ 0x3852u
-#define P_KT1 0x3855u
-#define P_KE 0x385Du
+#define P_KT1 0x3856u
+#define P_KE 0x385Eu
 
 static struct sis_respawn rsp;
 static struct sis_spawn spawn;
@@ -2780,6 +2780,28 @@ static void run_tail(uint16_t menu, uint16_t count, uint8_t live0,
 
 static struct sis_round_text rx;
 
+/* The text string links for one menu: its entry in each string
+ * table, the four banner descriptors' string links, and the two
+ * strings' own links. Every string is one character, so each erase
+ * clears one word and stops. Split out of base_text so run_10504
+ * can re-stage exactly these after run_round wipes the region,
+ * without duplicating the addresses in two places. */
+static void base_text_links(uint16_t menu)
+{
+    unsigned int i;
+
+    /* One string per level in each table, at the menu word. */
+    put32(mem_image, RX_T11E + (uint32_t)menu * 4u, RX_S11E);
+    put32(mem_image, RX_T136 + (uint32_t)menu * 4u, RX_S136);
+    for (i = 0; i < 4u; i++) {
+        uint32_t s = RX_B0 + i * 8u;
+
+        put32(mem_image, s + 2u, BE_STR0);
+    }
+    put32(mem_image, RX_S11E + 2u, BE_STR0);
+    put32(mem_image, RX_S136 + 2u, BE_STR0);
+}
+
 static void base_text(uint16_t menu, uint16_t count, int8_t bonus,
                       uint8_t live1, uint16_t dc)
 {
@@ -2801,22 +2823,11 @@ static void base_text(uint16_t menu, uint16_t count, int8_t bonus,
     put32(mem_image, RX_T174 + 8u, RX_BONUS2);
     mem_image[RX_BONUS + menu] = (uint8_t)bonus;
     mem_image[RX_BONUS2 + menu] = 0;
-    /* One string per level in each table, at the menu word. */
-    put32(mem_image, RX_T11E + (uint32_t)menu * 4u, RX_S11E);
-    put32(mem_image, RX_T136 + (uint32_t)menu * 4u, RX_S136);
+    base_text_links(menu);
     put32(mem_image, RX_ARMTAB, RX_REC0);
     put32(mem_image, RX_ARMTAB + 4u, RX_REC1);
     mem_image[RX_REC0 + 0x18u] = 1;
     mem_image[RX_REC1 + 0x18u] = live1;
-    /* Every string is one character, so each erase clears one
-     * word and stops. */
-    for (i = 0; i < 4u; i++) {
-        uint32_t s = RX_B0 + i * 8u;
-
-        put32(mem_image, s + 2u, BE_STR0);
-    }
-    put32(mem_image, RX_S11E + 2u, BE_STR0);
-    put32(mem_image, RX_S136 + 2u, BE_STR0);
     mem_image[BE_STR0] = 0x41;
     mem_image[BE_STR0 + 1u] = 0;
     /* The four slots, with the three strings this case should
@@ -3075,14 +3086,15 @@ static int run_offer(uint16_t menu, uint16_t count, uint8_t f398,
 /* $10504 whole.
  *
  * This fixture pins the DISPATCH and nothing else, which is its
- * whole job: each phase is tested on its own above. It cannot do
- * more, because every base_* helper starts with a full-image
- * memset - so whichever phase is staged last wipes the others,
- * and the four that are not run_round here end up degenerate
- * (gates shut, tables zero). That is enough to tell the two
- * paths apart, since the level text alone costs over a hundred
- * frames whatever it is handed, and the tail's own writes land
- * last and so survive. */
+ * whole job: each phase is tested on its own above. The staging
+ * helpers wipe as they go - base_mem and base_tb clear the whole
+ * image, base_round clears 0x7000-0x7FFF - so the final run sees
+ * their cumulative state with run_round's wipe landing last. The
+ * text links would not survive that wipe, which is why run_10504
+ * re-stages them above. That is enough to tell the two paths
+ * apart, since the level text alone costs over a hundred frames
+ * whatever it is handed, and the tail's own writes land last and
+ * so survive. */
 static struct sis_10504 re;
 
 static void run_10504(uint16_t master)
@@ -3096,6 +3108,15 @@ static void run_10504(uint16_t master)
     run_cont(2, 2, 0);
     run_tail(2, 2, 1, 1);
     run_round(2, 2, master);
+    /* run_round zeroes 0x7000-0x7FFF, which wipes the text tables
+     * run_text staged above. Without them the level text reads
+     * entry 0 and deregisters descriptor 0, whose erase walks
+     * whatever stale byte sits at mem[0] and writes past the
+     * image - a silent scribble or a fault depending on the link
+     * layout, so old passes were luck. Re-stage the same links
+     * base_text put there for this menu; everything else stays as
+     * base_round left it, matching every run that passed before. */
+    base_text_links(2);
     /* run_round left the prep's own cells staged; the fork reads
      * the same master word it did. */
     put16(mem_image, RP_W390, master);
