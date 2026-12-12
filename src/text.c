@@ -41,6 +41,31 @@ static inline void text_put32(uint8_t *mem, uint32_t off, uint32_t v)
     wr_l(mem, off, v);
 }
 
+void sis_18972(uint8_t *mem, uint32_t rec, const struct sis_18972 *t)
+{
+    int16_t x = (int16_t)((uint16_t)(int16_t)(int8_t)mem[rec + 4u] << 3);
+    int16_t y = (int16_t)((uint16_t)(int16_t)(int8_t)mem[rec + 5u] << 3);
+    int16_t hi;
+    int16_t lo;
+    int32_t half;
+
+    text_put16(mem, t->g690, (uint16_t)x);
+    text_put16(mem, t->g692, (uint16_t)y);
+    /* The ROM reads the two cells back rather than reusing the
+     * registers, which comes to the same thing. */
+    hi = (int16_t)((uint16_t)y - (uint16_t)x + 0x88u);
+    /* Arithmetic, and on the 32-bit sum: a negative total has to
+     * halve toward minus infinity the way ASR.L does. */
+    half = ((int32_t)y + (int32_t)x) >> 1;
+    lo = (int16_t)((uint16_t)text_u16(mem, t->h97e)
+                   + (uint16_t)text_u16(mem, rec + 6u) + 0x54u
+                   - (uint16_t)(int16_t)half);
+    /* The low word is masked before the high word is added, so a
+     * negative one cannot borrow into it. */
+    text_put32(mem, rec + 0x0Cu,
+               ((uint32_t)(uint16_t)hi << 16) | (uint32_t)(uint16_t)lo);
+}
+
 void sis_189e2(const struct sis_189e2 *t)
 {
     uint8_t *mem = t->mem;

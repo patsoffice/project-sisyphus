@@ -239,6 +239,64 @@ static void v_walk189e2(void)
           "189e2 a skipped record publishes nothing");
 }
 
+/* The isometric pack: the five cases diff_18972.rhai runs on
+ * the board. Three observables each, the two scaled cells and
+ * the packed long. */
+#define IREC 0x1900u
+
+static void i_stage(struct sis_18972 *t, int x, int y, uint16_t d,
+                    uint16_t depth)
+{
+    memset(t, 0, sizeof *t);
+    t->g690 = G690;
+    t->g692 = G692;
+    t->h97e = H97E;
+    fresh();
+    memset(mem + IREC, 0, 0x14);
+    mem[IREC + 4u] = (uint8_t)x;
+    mem[IREC + 5u] = (uint8_t)y;
+    put16(mem, IREC + 6u, d);
+    put16(mem, H97E, depth);
+    put32(mem, IREC + 0x0Cu, 0x5A5A5A5Au);
+}
+
+static void v_iso18972(void)
+{
+    struct sis_18972 t;
+
+    /* j0: 1 and 2 scale to 8 and $10. */
+    i_stage(&t, 1, 2, 0, 0);
+    sis_18972(mem, IREC, &t);
+    check(get16(mem, G690) == 8, "18972 x scales by 8");
+    check(get16(mem, G692) == 0x10, "18972 y scales by 8");
+    check(get32(mem, IREC + 0x0Cu) == 0x00900048ul, "18972 the packed point");
+
+    /* j1: a negative x sign-extends rather than zero-extends. */
+    i_stage(&t, -1, 0, 0, 0);
+    sis_18972(mem, IREC, &t);
+    check(get16(mem, G690) == 0xFFF8u, "18972 x sign-extends");
+    check(get32(mem, IREC + 0x0Cu) == 0x00900058ul, "18972 negative x packs");
+
+    /* j2: the depth word and the record's +6 both count. */
+    i_stage(&t, 1, 2, 0x10, 0x100);
+    sis_18972(mem, IREC, &t);
+    check(get32(mem, IREC + 0x0Cu) == 0x00900158ul,
+          "18972 depth and +6 both count");
+
+    /* j3: both axes negative, so the halved sum must shift
+     * arithmetically. */
+    i_stage(&t, -1, -1, 0, 0);
+    sis_18972(mem, IREC, &t);
+    check(get32(mem, IREC + 0x0Cu) == 0x0088005Cul,
+          "18972 the sum shifts signed");
+
+    /* j4: a negative low word is masked rather than borrowing. */
+    i_stage(&t, 1, 2, 0xFF00u, 0);
+    sis_18972(mem, IREC, &t);
+    check(get32(mem, IREC + 0x0Cu) == 0x0090FF48ul,
+          "18972 the low word is masked");
+}
+
 static void v_pos(void)
 {
     struct sis_textpos t;
@@ -495,6 +553,7 @@ int main(void)
     v_neg();
     v_neg3();
     v_walk189e2();
+    v_iso18972();
     if (failures == 0)
         printf("all text checks passed\n");
     free(mem);

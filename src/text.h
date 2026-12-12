@@ -89,4 +89,27 @@ struct sis_189e2 {
 
 void sis_189e2(const struct sis_189e2 *t);
 
+/* Isometric pack (FUN_00018972): a leaf, and pure arithmetic.
+ * The signed bytes at +4 and +5 are scaled left by three into
+ * `g690` and `g692`, and a screen point is packed into the long
+ * at +0x0C:
+ *
+ *     high word = (y<<3) - (x<<3) + $88
+ *     low word  = h97e + rec[6] + $54 - (((y<<3)+(x<<3))>>1)
+ *
+ * the halved sum being the depth. The scaled values are left in
+ * those two cells, so the routine has three effects and not one.
+ *
+ * Three things the ROM pins and a port can miss: the byte scale
+ * is SIGNED, the shift on the sum is ARITHMETIC on the 32-bit
+ * total, and the low word is masked to $FFFF before the high
+ * word is added in, so a negative one cannot borrow into it. */
+struct sis_18972 {
+    uint32_t g690;   /* $400690 */
+    uint32_t g692;   /* $400692 */
+    uint32_t h97e;   /* $40097E */
+};
+
+void sis_18972(uint8_t *mem, uint32_t rec, const struct sis_18972 *t);
+
 #endif
