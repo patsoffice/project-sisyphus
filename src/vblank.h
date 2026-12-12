@@ -258,4 +258,46 @@ struct sis_ball {
 
 void sis_1ac18(uint8_t *mem, const struct sis_ball *b);
 
+/* $18DCA: the bouncing object updater.
+ *
+ * Walks ten-byte records - x, y, dx, dy as words, positions in 16.4
+ * fixed point - as many as the BYTE at `count` names. For each:
+ *
+ *   cx = x + dx,  px = cx >> 4        (asr, so negatives round down)
+ *   cy = y + dy,  py = cy >> 4
+ *
+ *   px < 8   and dx < 0  -> dx = -dx
+ *   px > 328 and dx > 0  -> dx = -dx
+ *   py < 0   and dy < 0  -> dy = -dy
+ *   py > 224 and dy > 0  -> dy = -dy
+ *
+ *   commit cx and cy only when 8 <= px <= 328 and 0 <= py <= 224
+ *
+ * THE ORDER MATTERS AND IS EASY TO GET WRONG. The commit test runs
+ * after the negations but against the candidate computed from the
+ * ORIGINAL velocity, so a frame that bounces does not move at all:
+ * the position holds and only the velocity flips. A port that
+ * commits first, or recomputes the candidate after negating, walks
+ * the object into the wall.
+ *
+ * Each bounce also requires the velocity to agree in sign with the
+ * wall, so an object already heading back in-bounds is left alone
+ * even with its candidate outside. That is what stops the bounce
+ * firing every frame while the object climbs out.
+ *
+ * The commit is a single gate over BOTH coordinates, so a bounce on
+ * one axis holds the other too.
+ *
+ * On the board the records are at $400A9C and the count byte is
+ * $4003E2 - the same cell $26F3E reads as its nosort flag. Both
+ * readings are board-confirmed in their own routine; whether the
+ * cell is dual-purpose or one name is loose is not settled, and
+ * nothing here depends on settling it. */
+struct sis_bobj {
+    uint32_t rec;
+    uint32_t count;
+};
+
+void sis_18dca(uint8_t *mem, const struct sis_bobj *b);
+
 #endif /* SISYPHUS_VBLANK_H */

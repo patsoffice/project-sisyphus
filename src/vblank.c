@@ -349,3 +349,41 @@ void sis_1ac18(uint8_t *mem, const struct sis_ball *b)
         ball_axis(mem, r + 200u, r + 198u, mem[port + 3u]);
     }
 }
+
+void sis_18dca(uint8_t *mem, const struct sis_bobj *b)
+{
+    uint8_t i = 0;
+
+    /* $18E5C re-reads the count byte every pass, so the loop is
+     * written to re-read it too. */
+    while (i != mem[b->count]) {
+        uint32_t r = b->rec + (uint32_t)i * 10u;
+        int16_t dx = (int16_t)rd_w(mem, r + 4u);
+        int16_t dy = (int16_t)rd_w(mem, r + 6u);
+        int16_t cx = (int16_t)(uint16_t)(rd_w(mem, r + 4u) + rd_w(mem, r));
+        int16_t cy = (int16_t)(uint16_t)(rd_w(mem, r + 6u) +
+                                         rd_w(mem, r + 2u));
+        int16_t px = (int16_t)(cx >> 4);
+        int16_t py = (int16_t)(cy >> 4);
+
+        /* $18DF0 to $18E12: a wall only turns a velocity that is
+         * heading into it. */
+        if ((px < 8 && dx < 0) || (px > 328 && dx > 0))
+            wr_w(mem, r + 4u, (uint16_t)(-(int32_t)dx));
+
+        /* $18E16 to $18E36. The top edge is 0, tested with tst.w
+         * rather than against a constant. */
+        if ((py < 0 && dy < 0) || (py > 224 && dy > 0))
+            wr_w(mem, r + 6u, (uint16_t)(-(int32_t)dy));
+
+        /* $18E3A: one gate over both coordinates, and against the
+         * candidate built from the ORIGINAL velocity - so a bounce
+         * frame holds the position on both axes. */
+        if (px >= 8 && px <= 328 && py >= 0 && py <= 224) {
+            wr_w(mem, r, (uint16_t)cx);
+            wr_w(mem, r + 2u, (uint16_t)cy);
+        }
+
+        i++;
+    }
+}

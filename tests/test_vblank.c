@@ -663,8 +663,104 @@ static void t_1ac18(void)
     check(mem[V_BREC + 200u] == 60, "1ac18 y reads port+3");
 }
 
+/* ---------------- $18DCA ---------------- */
+
+#define V_BOBJ 0x0E00u
+#define V_BCNT 0x0EC0u
+
+static const struct sis_bobj obctx = {V_BOBJ, V_BCNT};
+
+static void bobj(int16_t x, int16_t y, int16_t dx, int16_t dy)
+{
+    memset(mem, 0, sizeof mem);
+    wr_w(V_BOBJ + 0u, (uint16_t)x);
+    wr_w(V_BOBJ + 2u, (uint16_t)y);
+    wr_w(V_BOBJ + 4u, (uint16_t)dx);
+    wr_w(V_BOBJ + 6u, (uint16_t)dy);
+    mem[V_BCNT] = 1;
+    sis_18dca(mem, &obctx);
+}
+
+static void t_18dca(void)
+{
+    /* Inside: the candidate commits and nothing flips. */
+    bobj(100 * 16, 100 * 16, 16, 16);
+    check(rd_w(V_BOBJ) == 101 * 16, "18dca commits x inside");
+    check(rd_w(V_BOBJ + 2u) == 101 * 16, "18dca commits y inside");
+    check(rd_w(V_BOBJ + 4u) == 16, "18dca leaves dx inside");
+
+    /* A bounce flips the velocity and holds the position. */
+    bobj(8 * 16, 100 * 16, -16, 16);
+    check(rd_w(V_BOBJ + 4u) == 16, "18dca flips dx at the left edge");
+    check(rd_w(V_BOBJ) == 8 * 16, "18dca does not move on a bounce");
+
+    /* Pixel 8 and pixel 328 are both inside. */
+    bobj(9 * 16, 100 * 16, -16, 0);
+    check(rd_w(V_BOBJ) == 8 * 16, "18dca pixel 8 is inside");
+    bobj(327 * 16, 100 * 16, 16, 0);
+    check(rd_w(V_BOBJ) == 328 * 16, "18dca pixel 328 is inside");
+
+    bobj(328 * 16, 100 * 16, 16, 0);
+    check(rd_w(V_BOBJ + 4u) == (uint16_t)-16, "18dca flips dx past 328");
+
+    /* The velocity has to agree with the wall. */
+    bobj(329 * 16, 100 * 16, -16, 0);
+    check(rd_w(V_BOBJ + 4u) == (uint16_t)-16,
+          "18dca no flip when already leaving the right edge");
+    bobj(7 * 16, 100 * 16, 0, 0);
+    check(rd_w(V_BOBJ + 4u) == 0, "18dca a zero dx does not flip");
+    check(rd_w(V_BOBJ) == 7 * 16, "18dca and does not commit");
+
+    /* The top edge is 0, the bottom 224. */
+    bobj(100 * 16, 0, 0, -16);
+    check(rd_w(V_BOBJ + 6u) == 16, "18dca flips dy above the top");
+    bobj(100 * 16, 1 * 16, 0, -16);
+    check(rd_w(V_BOBJ + 2u) == 0, "18dca pixel 0 is inside");
+    bobj(100 * 16, 224 * 16, 0, 16);
+    check(rd_w(V_BOBJ + 6u) == (uint16_t)-16, "18dca flips dy past 224");
+    bobj(100 * 16, 223 * 16, 0, 16);
+    check(rd_w(V_BOBJ + 2u) == 224 * 16, "18dca pixel 224 is inside");
+
+    /* The axes flip independently, but the commit is one gate over
+     * both, so an x bounce holds y too. */
+    bobj(8 * 16, 224 * 16, -16, 16);
+    check(rd_w(V_BOBJ + 4u) == 16, "18dca x flips");
+    check(rd_w(V_BOBJ + 6u) == (uint16_t)-16, "18dca and y flips too");
+
+    bobj(8 * 16, 100 * 16, -16, 16);
+    check(rd_w(V_BOBJ + 2u) == 100 * 16, "18dca an x bounce holds y");
+
+    /* The shift is arithmetic, so a negative candidate floors. A
+     * candidate of -1 is pixel -1, above the top edge. */
+    bobj(100 * 16, 0, 0, -1);
+    check(rd_w(V_BOBJ + 6u) == 1, "18dca a candidate of -1 is pixel -1");
+
+    /* The count is a byte naming how many ten-byte records run. */
+    memset(mem, 0, sizeof mem);
+    {
+        unsigned int k;
+        for (k = 0; k < 3u; k++) {
+            wr_w(V_BOBJ + k * 10u, 100 * 16);
+            wr_w(V_BOBJ + k * 10u + 4u, 16);
+        }
+    }
+    mem[V_BCNT] = 2;
+    sis_18dca(mem, &obctx);
+    check(rd_w(V_BOBJ) == 101 * 16, "18dca record 0 moves");
+    check(rd_w(V_BOBJ + 10u) == 101 * 16, "18dca record 1 on a 10 stride");
+    check(rd_w(V_BOBJ + 20u) == 100 * 16, "18dca record 2 does not");
+
+    memset(mem, 0, sizeof mem);
+    wr_w(V_BOBJ, 100 * 16);
+    wr_w(V_BOBJ + 4u, 16);
+    mem[V_BCNT] = 0;
+    sis_18dca(mem, &obctx);
+    check(rd_w(V_BOBJ) == 100 * 16, "18dca a count of 0 walks nothing");
+}
+
 int main(void)
 {
+    t_18dca();
     t_1ac18();
     t_26b88();
     t_26bee();
