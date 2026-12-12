@@ -310,3 +310,42 @@ void sis_26b88(uint8_t *mem, const struct sis_patch *p)
         }
     }
 }
+
+/* One axis of $1AC18: delta against the previous sample, then the
+ * wrap correction. Both axes are the same code in the ROM, once at
+ * $1AC34 and once at $1AC86. */
+static void ball_axis(uint8_t *mem, uint32_t prevcell, uint32_t deltacell,
+                      uint8_t sample)
+{
+    // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+    int8_t d = (int8_t)(uint8_t)(sample - mem[prevcell]);
+
+    mem[prevcell] = sample;
+
+    /* $1AC4A and $1AC52: the window is inclusive at both ends. */
+    if (d > 96 || d < -96) {
+        /* $1AC5E: bit 7 of the XOR, so "the signs differ". */
+        // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+        if ((int8_t)(uint8_t)(mem[deltacell] ^ (uint8_t)d) < 0) {
+            /* $1AC64 sends a NON-negative delta to -128. */
+            d = (d >= 0) ? (int8_t)-128 : (int8_t)127;
+        }
+    }
+
+    mem[deltacell] = (uint8_t)d;
+}
+
+void sis_1ac18(uint8_t *mem, const struct sis_ball *b)
+{
+    uint8_t p;
+
+    /* $1ACD2 compares against a literal 2: the player count word
+     * has no say here. */
+    for (p = 0; p != 2u; p++) {
+        uint32_t r = b->rec + (uint32_t)p * SIS_ANIM_STRIDE;
+        uint32_t port = b->port + (uint32_t)p * 4u;
+
+        ball_axis(mem, r + 201u, r + 199u, mem[port + 1u]);
+        ball_axis(mem, r + 200u, r + 198u, mem[port + 3u]);
+    }
+}

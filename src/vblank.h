@@ -225,4 +225,37 @@ struct sis_patch {
 
 void sis_26b88(uint8_t *mem, const struct sis_patch *p);
 
+/* $1AC18: the trackball delta reader.
+ *
+ * For TWO players - a fixed count, not the $400396 word - and two
+ * axes each, it reads a raw byte from the trackball port, subtracts
+ * the previous raw sample, stores the new sample and stores the
+ * delta:
+ *
+ *   player p, X: port + p*4 + 1, prev +201, delta +199
+ *   player p, Y: port + p*4 + 3, prev +200, delta +198
+ *
+ * The subtraction is a BYTE sub, so it wraps mod 256 and is read
+ * back signed - which is what the correction below is for.
+ *
+ * THE CLAMP INVERTS. When the delta falls outside -96..96 AND its
+ * sign differs from the delta stored last time, the counter is
+ * taken to have wrapped, so the delta is replaced by the extreme of
+ * the OTHER direction: a positive delta becomes -128 and a negative
+ * one becomes 127. $1AC64 is "tst.b d2; bge" into the -128 arm, so
+ * reading the two branches the other way round is the easy mistake
+ * and a silent one. When the signs agree the out-of-range delta is
+ * kept as it stands.
+ *
+ * On the board the records start at $400018 on the usual 226-byte
+ * stride and the port is $F20000. The port does not answer a debug
+ * read, so diff_1ac18.rhai recovers the live sample from the cell
+ * the routine stores it in. */
+struct sis_ball {
+    uint32_t rec;
+    uint32_t port;
+};
+
+void sis_1ac18(uint8_t *mem, const struct sis_ball *b);
+
 #endif /* SISYPHUS_VBLANK_H */

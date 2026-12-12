@@ -570,8 +570,102 @@ static void t_26b88(void)
     check(rd_l(V_SP) == V_FLOOR, "26b88 but the id is still popped");
 }
 
+/* ---------------- $1AC18 ---------------- */
+
+#define V_BREC 0x0000u
+#define V_BPORT 0x0D00u
+
+static const struct sis_ball bctx = {V_BREC, V_BPORT};
+
+/* Stage both players' four cells and the four port bytes, then run.
+ * Unlike the board, the host CAN place the port bytes. */
+static void ball(uint8_t sx, uint8_t sy, uint8_t px, uint8_t py,
+                 uint8_t dx, uint8_t dy)
+{
+    unsigned int p;
+
+    memset(mem, 0, sizeof mem);
+    for (p = 0; p < 3u; p++) {
+        uint32_t r = V_BREC + p * SIS_ANIM_STRIDE;
+
+        mem[r + 201u] = px;
+        mem[r + 200u] = py;
+        mem[r + 199u] = dx;
+        mem[r + 198u] = dy;
+        mem[V_BPORT + p * 4u + 1u] = sx;
+        mem[V_BPORT + p * 4u + 3u] = sy;
+    }
+    sis_1ac18(mem, &bctx);
+}
+
+static void t_1ac18(void)
+{
+    /* An in-range delta passes through and the sample is stored. */
+    ball(100, 40, 50, 20, 0, 0);
+    check(mem[V_BREC + 199u] == 50, "1ac18 an in-range x delta passes");
+    check(mem[V_BREC + 198u] == 20, "1ac18 an in-range y delta passes");
+    check(mem[V_BREC + 201u] == 100, "1ac18 stores the new x sample");
+    check(mem[V_BREC + 200u] == 40, "1ac18 stores the new y sample");
+
+    /* Two players, 226 apart, and no third. */
+    check(mem[V_BREC + SIS_ANIM_STRIDE + 199u] == 50,
+          "1ac18 player 1 gets its delta");
+    check(mem[V_BREC + 2u * SIS_ANIM_STRIDE + 199u] == 0,
+          "1ac18 stops after two players");
+
+    /* 96 is inside the window, 97 is outside. */
+    ball(96, 96, 0, 0, 1, 1);
+    check(mem[V_BREC + 199u] == 96, "1ac18 a delta of 96 is in range");
+
+    /* Out of range but agreeing signs: kept as it stands. */
+    ball(97, 97, 0, 0, 1, 1);
+    check(mem[V_BREC + 199u] == 97,
+          "1ac18 out of range with agreeing signs is kept");
+
+    /* Out of range with differing signs: a POSITIVE delta becomes
+     * -128, which is the branch that is easy to invert. */
+    ball(97, 97, 0, 0, 0xFF, 0xFF);
+    check(mem[V_BREC + 199u] == 0x80,
+          "1ac18 a positive delta against a negative one becomes -128");
+    check(mem[V_BREC + 198u] == 0x80, "1ac18 the same on the y axis");
+
+    /* And a negative delta becomes 127. A sample of 0 against a
+     * previous sample of 97 is a delta of -97. */
+    ball(0, 0, 97, 97, 1, 1);
+    check(mem[V_BREC + 199u] == 127,
+          "1ac18 a negative delta against a positive one becomes 127");
+
+    /* -96 is the inclusive edge. */
+    ball(0, 0, 96, 96, 1, 1);
+    check(mem[V_BREC + 199u] == 0xA0, "1ac18 a delta of -96 is in range");
+
+    /* -97 with an agreeing negative previous delta is kept. */
+    ball(0, 0, 97, 97, 0xFF, 0xFF);
+    check(mem[V_BREC + 199u] == 0x9F,
+          "1ac18 -97 against a negative previous delta is kept");
+
+    /* The axes are independent. */
+    ball(97, 10, 0, 0, 0xFF, 0);
+    check(mem[V_BREC + 199u] == 0x80, "1ac18 x clamps");
+    check(mem[V_BREC + 198u] == 10, "1ac18 while y passes through");
+
+    /* The subtraction wraps mod 256: sample 10 against previous 250
+     * is a delta of 16, not -240. */
+    ball(10, 10, 250, 250, 0, 0);
+    check(mem[V_BREC + 199u] == 16, "1ac18 the delta wraps mod 256");
+
+    /* The two axes read different port bytes: +1 and +3. */
+    memset(mem, 0, sizeof mem);
+    mem[V_BPORT + 1u] = 30;
+    mem[V_BPORT + 3u] = 60;
+    sis_1ac18(mem, &bctx);
+    check(mem[V_BREC + 201u] == 30, "1ac18 x reads port+1");
+    check(mem[V_BREC + 200u] == 60, "1ac18 y reads port+3");
+}
+
 int main(void)
 {
+    t_1ac18();
     t_26b88();
     t_26bee();
     t_26c78();
