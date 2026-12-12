@@ -25,6 +25,7 @@
 struct sis_respawn;
 struct sis_121b8;
 struct sis_1bb08;
+struct sis_150d0;
 
 /* Mover work context: work-RAM slot base and count, the live
  * count seed, the waypoint table, the rescale table, the
@@ -793,6 +794,42 @@ struct sis_foestep {
 };
 
 void sis_foestep(uint32_t slot, const struct sis_foestep *t);
+
+/* Per-foe driver (FUN_00014966): one tick of the foe at `slot`,
+ * in three blocks, each with its own gate. A dead slot at +0x18
+ * returns at once. The frame counter at +0x24 is bumped and
+ * compared against the limit at +0x25: under it only a mode of 2
+ * steps the machine; at or over it the counter clears and the
+ * sequence pointer at +0x58 advances by the signed step at +0x26
+ * scaled by 4. Landing on a $FFFFFFFF entry, or on +0x5C itself,
+ * rewinds to +0x5C, folds the velocity into the position when
+ * the step was POSITIVE and the mode is 0 or 3, and always steps
+ * the machine. Last, modes 1, 5 and 6 run a chase gated on the
+ * counter at +0x27 being in 6..$25, then bump that counter.
+ *
+ * The chase moves and may unmove: it saves the position longs to
+ * `savex`/`savey`, adds the velocity, republishes, and asks
+ * sis_rground again, putting both longs back when the ground
+ * under the slot changed.
+ *
+ * Its octagonal score is max + 3*(min>>3) on deltas shifted
+ * right 12, the same SHAPE sis_foetarget and sis_foestep use,
+ * but the ROM does it in WORD ops here where $15670 uses long
+ * ones and $15148 uses signed ones. Three routines, three
+ * conventions, so there is no shared helper.
+ *
+ * `tab` is the $2255A byte table the +0x27 counter indexes for
+ * the height that lands in +0x14. The rest of the closure comes
+ * from `step`, which already carries mem, eff6, bb and rsp. */
+struct sis_foetick {
+    const struct sis_foestep *step;
+    uint32_t tab;     /* $2255A */
+    uint32_t savex;   /* $400684 */
+    uint32_t savey;   /* $400688 */
+    const struct sis_150d0 *pack;
+};
+
+void sis_foetick(uint32_t slot, const struct sis_foetick *t);
 
 /* Enemy movement, in plain terms: these functions choose an
  * enemy facing direction, test whether the next cell is free,

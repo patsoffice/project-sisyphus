@@ -266,6 +266,18 @@ static void tlt_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
 #define FS_SLATCH 0x24A2u
 #define FS_LVL 0x24A4u
 #define FS_TERM 0x2500u
+#define FS_TAB 0x2600u
+#define FS_SAVEX 0x2640u
+#define FS_SAVEY 0x2644u
+#define FS_SEQ 0x2660u
+#define FS_PK 0x2700u
+#define FS_SIGHT 0x2800u
+/* sis_seqstep stores ROM sequence addresses such as $20C18 into
+ * the slot, and sis_150d0's sight scan follows one as a mem
+ * offset, so this image has to span that far or the follow runs
+ * off the end. The bytes there are zero rather than the ROM's
+ * table, which the scan reads without complaint. */
+#define FS_MEMSZ 0x21000u
 
 /* A foe slot with nothing set but the fields an arm reads. */
 static void fs_foe(uint8_t *mem, uint8_t mode)
@@ -1297,7 +1309,7 @@ int main(void)
     {
         /* Foe state machine: the fourteen cases diff_15148.rhai
          * runs on the board, same order and same numbers. */
-        static uint8_t mem[ATL_MEMSZ];
+        static uint8_t mem[FS_MEMSZ];
         struct sis_foestep fs;
         struct sis_121b8 shell;
         struct sis_respawn rsp;
@@ -1473,6 +1485,171 @@ int main(void)
               "foestep j13 x still snaps");
         check(mem[FS_FOE + 0x1Au] == 3, "foestep j13 arm 6 ends in mode 3");
         check(mem[FS_PLAY + 0x57u] == 0, "foestep j13 arm 6 does not stamp");
+
+        {
+            /* Per-foe driver: the eleven cases diff_14966.rhai
+             * runs on the board. The sequence cases use a mode
+             * of 7, which sis_foestep rejects, so its stepper
+             * does not land on the +0x58 store they assert. */
+            struct sis_foetick ft;
+            struct sis_150d0 pack;
+            unsigned int k;
+
+            memset(&pack, 0, sizeof pack);
+            pack.g690 = FS_PK;
+            pack.g692 = FS_PK + 2u;
+            pack.h97e = FS_PK + 4u;
+            /* sis_150d0 ends in sis_sight, whose context holds a
+             * real mem POINTER rather than an offset; left null
+             * it indexes from 0 and takes a SEGV. Its scan also
+             * wants a $FF at +3, the way the attract fixtures
+             * stage A_SIGHTB. */
+            pack.sight.mem = mem;
+            pack.sight.eaca = FS_SIGHT;
+            mem[FS_SIGHT + 3u] = 0xFF;
+
+            memset(&ft, 0, sizeof ft);
+            ft.step = &fs;
+            ft.tab = FS_TAB;
+            ft.savex = FS_SAVEX;
+            ft.savey = FS_SAVEY;
+            ft.pack = &pack;
+
+            /* j0: a dead slot returns before the counter bumps. */
+            fs_foe(mem, 1);
+            mem[FS_FOE + 0x18u] = 0;
+            mem[FS_FOE + 0x24u] = 3;
+            sis_foetick(FS_FOE, &ft);
+            check(mem[FS_FOE + 0x24u] == 3,
+                  "foetick j0 dead slot does not tick");
+
+            /* j1: under the limit, the counter bumps and the
+             * sequence pointer stays put. */
+            fs_foe(mem, 7);
+            for (k = 0; k < 8; k++)
+                put32(mem, FS_SEQ + k * 4u, 0x1000u + k);
+            put32(mem, FS_FOE + 0x58u, FS_SEQ);
+            put32(mem, FS_FOE + 0x5Cu, FS_SEQ);
+            mem[FS_FOE + 0x24u] = 3;
+            mem[FS_FOE + 0x25u] = 10;
+            mem[FS_FOE + 0x26u] = 1;
+            sis_foetick(FS_FOE, &ft);
+            check(mem[FS_FOE + 0x24u] == 4, "foetick j1 counter bumps");
+            check(get32(mem, FS_FOE + 0x58u) == FS_SEQ,
+                  "foetick j1 under the limit does not advance");
+
+            /* j2: at the limit it clears and advances by the
+             * step scaled by 4. */
+            fs_foe(mem, 7);
+            for (k = 0; k < 8; k++)
+                put32(mem, FS_SEQ + k * 4u, 0x1000u + k);
+            put32(mem, FS_FOE + 0x58u, FS_SEQ);
+            put32(mem, FS_FOE + 0x5Cu, FS_SEQ);
+            mem[FS_FOE + 0x24u] = 9;
+            mem[FS_FOE + 0x25u] = 10;
+            mem[FS_FOE + 0x26u] = 1;
+            sis_foetick(FS_FOE, &ft);
+            check(mem[FS_FOE + 0x24u] == 0, "foetick j2 counter clears");
+            check(get32(mem, FS_FOE + 0x58u) == FS_SEQ + 4u,
+                  "foetick j2 advances by the step");
+
+            /* j3 and j4: a $FFFFFFFF entry and landing on +0x5C
+             * are the two rewinds. */
+            fs_foe(mem, 7);
+            for (k = 0; k < 8; k++)
+                put32(mem, FS_SEQ + k * 4u, 0x1000u + k);
+            put32(mem, FS_SEQ + 8u, 0xFFFFFFFFu);
+            put32(mem, FS_FOE + 0x58u, FS_SEQ);
+            put32(mem, FS_FOE + 0x5Cu, FS_SEQ);
+            mem[FS_FOE + 0x24u] = 9;
+            mem[FS_FOE + 0x25u] = 10;
+            mem[FS_FOE + 0x26u] = 2;
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE + 0x58u) == FS_SEQ,
+                  "foetick j3 terminator rewinds to +0x5C");
+
+            fs_foe(mem, 7);
+            for (k = 0; k < 8; k++)
+                put32(mem, FS_SEQ + k * 4u, 0x1000u + k);
+            put32(mem, FS_FOE + 0x58u, FS_SEQ);
+            put32(mem, FS_FOE + 0x5Cu, FS_SEQ);
+            mem[FS_FOE + 0x24u] = 9;
+            mem[FS_FOE + 0x25u] = 10;
+            mem[FS_FOE + 0x26u] = 0;
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE + 0x58u) == FS_SEQ,
+                  "foetick j4 landing on +0x5C rewinds");
+
+            /* j5: the fold needs a POSITIVE step and a mode of 0
+             * or 3, so j4's step of 0 must not have moved. */
+            fs_foe(mem, 0);
+            for (k = 0; k < 8; k++)
+                put32(mem, FS_SEQ + k * 4u, 0x1000u + k);
+            put32(mem, FS_SEQ + 8u, 0xFFFFFFFFu);
+            put32(mem, FS_FOE + 0x58u, FS_SEQ);
+            put32(mem, FS_FOE + 0x5Cu, FS_SEQ);
+            mem[FS_FOE + 0x24u] = 9;
+            mem[FS_FOE + 0x25u] = 10;
+            mem[FS_FOE + 0x26u] = 2;
+            put32(mem, FS_FOE, 0x10000u);
+            put32(mem, FS_FOE + 0x0Cu, 0x40000u);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE + 0x0Cu) == 0x50000u,
+                  "foetick j5 rewind folds velocity in");
+
+            /* j6 and j7: both edges of the chase window leave
+             * the velocity alone rather than clearing it. */
+            fs_foe(mem, 1);
+            mem[FS_FOE + 0x25u] = 10;
+            mem[FS_FOE + 0x27u] = 5;
+            put32(mem, FS_FOE, 0x1234u);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 0x1234u,
+                  "foetick j6 +0x27 of 5 skips the chase");
+            check(mem[FS_FOE + 0x27u] == 6, "foetick j6 +0x27 still bumps");
+
+            fs_foe(mem, 1);
+            mem[FS_FOE + 0x25u] = 10;
+            mem[FS_FOE + 0x27u] = 0x26;
+            put32(mem, FS_FOE, 0x1234u);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 0x1234u,
+                  "foetick j7 +0x27 of $26 skips the chase");
+
+            /* j8 and j9: inside the window a failed match CLEARS
+             * the velocity, which is what separates a rejected
+             * chase from a skipped one, and mode 5 reaches it
+             * too. */
+            fs_foe(mem, 1);
+            memset(mem + FS_PLAY, 0, 0xE2);
+            mem[FS_FOE + 0x25u] = 10;
+            mem[FS_FOE + 0x27u] = 6;
+            put32(mem, FS_FOE, 0x1234u);
+            put16(mem, FS_FOE + 0x56u, 0);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 0,
+                  "foetick j8 a failed match clears velocity");
+
+            fs_foe(mem, 5);
+            memset(mem + FS_PLAY, 0, 0xE2);
+            mem[FS_FOE + 0x25u] = 10;
+            mem[FS_FOE + 0x27u] = 6;
+            put32(mem, FS_FOE, 0x1234u);
+            put16(mem, FS_FOE + 0x56u, 0);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 0,
+                  "foetick j9 mode 5 reaches the chase too");
+
+            /* j10: mode 4 is not one of the three. */
+            fs_foe(mem, 4);
+            mem[FS_FOE + 0x25u] = 10;
+            mem[FS_FOE + 0x27u] = 6;
+            put32(mem, FS_FOE, 0x1234u);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 0x1234u,
+                  "foetick j10 mode 4 skips the chase");
+            check(mem[FS_FOE + 0x27u] == 6, "foetick j10 +0x27 not bumped");
+        }
     }
     {
         /* Record advance by the indexed byte times six. */

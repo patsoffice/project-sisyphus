@@ -3377,6 +3377,135 @@ void sis_foestep(uint32_t slot, const struct sis_foestep *t)
     }
 }
 
+/* The chase half of sis_foetick: aim at the target, take the
+ * step, and put the position back when the ground changed. */
+static void foe_ground(uint32_t slot, const struct sis_foetick *t)
+{
+    const struct sis_foestep *s = t->step;
+    uint8_t *mem = s->mem;
+    int32_t g;
+    int32_t b;
+    uint32_t tgt;
+
+    sis_1bb08(mem, slot, s->bb);
+    g = sis_rground(mem, 1, s->rsp);
+    /* The ROM indexes with the WORD, so the table offset is the
+     * low half of the counter less 6. */
+    b = (int32_t)(int8_t)mem[t->tab
+                            + (uint32_t)(uint16_t)(int16_t)(
+                                  (int32_t)(int8_t)mem[slot + 0x27u] - 6)];
+    setup_put32(mem, slot + 0x14u, (uint32_t)(b << 16) + (uint32_t)g);
+    tgt = foe_target(mem, slot, s);
+    if (mem[tgt + 0x18u] == 1u && mem[slot + 0x1Bu] == mem[tgt + 0x1Bu]
+        && mem[tgt + 0x36u] == 0u
+        && g == (int32_t)setup_u32(mem, tgt + 0x14u)
+        && (mem[tgt + 0x1Au] == 0u || mem[tgt + 0x1Au] == 1u
+            || mem[tgt + 0x1Au] == 5u || mem[tgt + 0x1Au] == 7u)) {
+        uint32_t dx = setup_u32(mem, tgt + 0x0Cu)
+                      - setup_u32(mem, slot + 0x0Cu);
+        uint32_t dy = setup_u32(mem, tgt + 0x10u)
+                      - setup_u32(mem, slot + 0x10u);
+        uint32_t a = dx;
+        uint16_t m1;
+        uint16_t m2;
+        uint16_t sc;
+        int16_t qx;
+        int16_t qy;
+        int32_t vx;
+        int32_t vy;
+
+        setup_put32(mem, slot, (uint32_t)((int32_t)dx >> 4));
+        setup_put32(mem, slot + 4u, (uint32_t)((int32_t)dy >> 4));
+        if ((int32_t)a < 0)
+            a = (uint32_t)(0u - a);
+        m1 = (uint16_t)((int32_t)a >> 12);
+        a = dy;
+        if ((int32_t)a < 0)
+            a = (uint32_t)(0u - a);
+        m2 = (uint16_t)((int32_t)a >> 12);
+        /* Word ops here, where sis_foetarget's are long. */
+        sc = m1 > m2 ? (uint16_t)(m1 + (uint16_t)((m2 >> 3) * 3u))
+                     : (uint16_t)(m2 + (uint16_t)((m1 >> 3) * 3u));
+        if (sc == 0u) {
+            qx = 0;
+            qy = 0;
+        } else {
+            qx = (int16_t)((int32_t)dx / (int16_t)sc);
+            qy = (int16_t)((int32_t)dy / (int16_t)sc);
+        }
+        vx = (int32_t)(0x800 * qx) >> 4;
+        vy = (int32_t)(0x800 * qy) >> 4;
+        setup_put32(mem, slot,
+                    setup_u32(mem, slot)
+                        + (uint32_t)((vx - (int32_t)setup_u32(mem, slot))
+                                     >> 5));
+        setup_put32(mem, slot + 4u,
+                    setup_u32(mem, slot + 4u)
+                        + (uint32_t)((vy
+                                      - (int32_t)setup_u32(mem, slot + 4u))
+                                     >> 5));
+    } else {
+        setup_put32(mem, slot, 0);
+        setup_put32(mem, slot + 4u, 0);
+    }
+    setup_put32(mem, t->savex, setup_u32(mem, slot + 0x0Cu));
+    setup_put32(mem, t->savey, setup_u32(mem, slot + 0x10u));
+    setup_put32(mem, slot + 0x0Cu,
+                setup_u32(mem, slot + 0x0Cu) + setup_u32(mem, slot));
+    setup_put32(mem, slot + 0x10u,
+                setup_u32(mem, slot + 0x10u) + setup_u32(mem, slot + 4u));
+    sis_1bb08(mem, slot, s->bb);
+    if (g != sis_rground(mem, 1, s->rsp)) {
+        setup_put32(mem, slot + 0x0Cu, setup_u32(mem, t->savex));
+        setup_put32(mem, slot + 0x10u, setup_u32(mem, t->savey));
+    }
+}
+
+void sis_foetick(uint32_t slot, const struct sis_foetick *t)
+{
+    const struct sis_foestep *s = t->step;
+    uint8_t *mem = s->mem;
+    uint8_t mode;
+
+    if (mem[slot + 0x18u] == 0u)
+        return;
+    mem[slot + 0x24u] = (uint8_t)(mem[slot + 0x24u] + 1u);
+    if ((int8_t)mem[slot + 0x25u] > (int8_t)mem[slot + 0x24u]) {
+        if (mem[slot + 0x1Au] == 2u)
+            sis_foestep(slot, s);
+    } else {
+        uint32_t nxt = setup_u32(mem, slot + 0x58u)
+                       + ((uint32_t)(int32_t)(int8_t)mem[slot + 0x26u] << 2);
+
+        mem[slot + 0x24u] = 0;
+        setup_put32(mem, slot + 0x58u, nxt);
+        if (setup_u32(mem, nxt) == 0xFFFFFFFFu
+            || setup_u32(mem, slot + 0x5Cu) == nxt) {
+            setup_put32(mem, slot + 0x58u, setup_u32(mem, slot + 0x5Cu));
+            if ((int8_t)mem[slot + 0x26u] > 0
+                && (mem[slot + 0x1Au] == 0u || mem[slot + 0x1Au] == 3u)) {
+                setup_put32(mem, slot + 0x0Cu,
+                            setup_u32(mem, slot + 0x0Cu)
+                                + setup_u32(mem, slot));
+                setup_put32(mem, slot + 0x10u,
+                            setup_u32(mem, slot + 0x10u)
+                                + setup_u32(mem, slot + 4u));
+            }
+            sis_foestep(slot, s);
+        } else if (mem[slot + 0x1Au] == 2u) {
+            sis_foestep(slot, s);
+        }
+    }
+    mode = mem[slot + 0x1Au];
+    if (mode == 1u || mode == 5u || mode == 6u) {
+        if ((int8_t)mem[slot + 0x27u] > 5
+            && (int8_t)mem[slot + 0x27u] < 0x26)
+            foe_ground(slot, t);
+        mem[slot + 0x27u] = (uint8_t)(mem[slot + 0x27u] + 1u);
+    }
+    sis_150d0(mem, slot, t->pack);
+}
+
 void sis_tilt(uint8_t *slot, const uint8_t *mem, uint32_t disp,
               uint32_t t0)
 {
