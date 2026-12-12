@@ -239,6 +239,37 @@ static void t_clears(void)
           "17044 stopped after six rows");
 }
 
+/* ---- $12186, the strided video clear ------------------------ */
+
+/* Placed at 0xA006 rather than 0xA000 so the base is 2 mod 4 as it
+ * is on the board, where it is $A00006. 8192 bytes of span. */
+#define C_BASE 0xA006u
+
+static void t_12186(void)
+{
+    unsigned int row;
+    int cleared = 1;
+    int gaps = 1;
+
+    memset(mem + C_BASE, 0x5A, 0x2000 + 0x10);
+    sis_12186(mem, C_BASE);
+    for (row = 0; row < 64u; row++) {
+        unsigned int i;
+
+        for (i = 0; i < 18u; i++)
+            if (get32(C_BASE + row * 128u + i * 4u) != 0)
+                cleared = 0;
+        /* The 56 bytes after each cleared row are skipped. */
+        for (i = 18u; i < 32u; i++)
+            if (get32(C_BASE + row * 128u + i * 4u) != 0x5A5A5A5Au)
+                gaps = 0;
+    }
+    check(cleared, "12186 cleared 18 longs in each of 64 rows");
+    check(gaps, "12186 left the 56-byte gap in every row alone");
+    check(get32(C_BASE + 64u * 128u) == 0x5A5A5A5Au,
+          "12186 stopped after 64 rows");
+}
+
 /* ---- $28C7E ------------------------------------------------ */
 
 static void t_textclear(void)
@@ -2114,6 +2145,7 @@ int main(void)
     t_tpoke();
     t_vinit();
     t_clears();
+    t_12186();
     t_textclear();
     t_desc();
     t_olist();

@@ -17,6 +17,20 @@ void sis_12174(uint8_t *mem, uint32_t base)
         wr_l(mem, base + i * 4u, 0);
 }
 
+void sis_12186(uint8_t *mem, uint32_t base)
+{
+    unsigned int row;
+    unsigned int i;
+
+    /* Both dbf counters run one past their immediate: 64 rows of
+     * 18 longs. $1219A's $38 skip makes the row stride 128, so 56
+     * bytes of every row are deliberately left alone. */
+    for (row = 0; row < 64u; row++) {
+        for (i = 0; i < 18u; i++)
+            wr_l(mem, base + row * 128u + i * 4u, 0);
+    }
+}
+
 void sis_17044(uint8_t *mem, uint32_t src, uint32_t dst)
 {
     unsigned int row;

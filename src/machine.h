@@ -26,6 +26,26 @@
  * which is $A00000 on the board. */
 void sis_12174(uint8_t *mem, uint32_t base);
 
+/* $12186: the strided clear the master machine's state 3 runs,
+ * sixty-four rows of eighteen longs at a stride of 128.
+ *
+ * Both counts are dbf counters, so they run one more time than
+ * they read: $1218C's #$3F is SIXTY-FOUR rows and $12190's #$11 is
+ * EIGHTEEN longs. The inner counter is reloaded INSIDE the outer
+ * loop - $121A0's dbf returns to $12190, not to $12194 - which is
+ * what makes every row clear eighteen rather than only the first.
+ *
+ * THE GAP IS PART OF THE CONTRACT. Each row clears 72 bytes and
+ * $1219A then skips $38, which is 56, so 56 of every 128 bytes are
+ * left alone and the whole span is 8192 bytes. Clearing it
+ * contiguously would look right to any check that only inspected
+ * what was cleared; diff_12186.rhai checks the fourteen untouched
+ * longs after each row instead.
+ *
+ * On the board the base is $A00006, so this is video RAM rather
+ * than work RAM - a field, as it is for sis_12174. */
+void sis_12186(uint8_t *mem, uint32_t base);
+
 /* $17044: copy six rows of twenty words from `src` into `dst`,
  * the destination advancing 64 words a row where the source runs
  * straight through. $1705E adds $58 after the twenty words have
