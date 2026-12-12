@@ -431,3 +431,111 @@ void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
     sis_stage_bank(p->bank, SIS_BANK_MULTI,
                    (uint16_t)(((uint16_t)top & 0x60u) | flags));
 }
+
+/* Clear `longs` longs from `at`. Both clears in $1A444 are this
+ * loop; only the count differs. */
+static void clear_longs(uint8_t *mem, uint32_t at, int32_t longs)
+{
+    int32_t i;
+
+    for (i = 0; i < longs; i++)
+        wr_l(mem, at + (uint32_t)i * 4u, 0);
+}
+
+void sis_1a444(uint8_t *mem, const struct sis_build *b)
+{
+    uint32_t rec = rd_l(mem, b->lvlrec);
+    int16_t runs = (int16_t)rd_w(mem, rec + 0x1Au);
+    uint32_t cur = rd_l(mem, rec + 8u);
+    uint32_t refp = b->refs;
+    uint16_t word = 0;
+    int16_t top = -0x18;
+
+    /* $1A470: the search table's far end is its base plus the
+     * record's entry count, one entry back. sis_1abd4 reads both
+     * ends through these cells, so this is what bounds it. */
+    wr_l(mem, b->tclass.search.end,
+         (rd_l(mem, b->tclass.search.base)
+          + (uint32_t)((int32_t)(int16_t)rd_w(mem, rec + 0x24u) * 2)) - 2u);
+
+    do {
+        int16_t height = (int16_t)rd_w(mem, rec + 0x18u);
+        int16_t rows = 0x18;
+        uint32_t hdr;
+        int32_t i;
+
+        top = (int16_t)(top + 0x18);
+
+        /* $1A4B4 compares as longs and $1A4BE subtracts as a word. */
+        if ((int32_t)top > (int32_t)height - 0x18)
+            rows = (int16_t)(height - top);
+
+        /* $1A4C4: $420 longs, which stops short of the block. */
+        clear_longs(mem, b->cells, 0x420);
+
+        hdr = rd_l(mem, rec + 0x1Cu);
+
+        /* $1A4D6: armed from a signed byte of the ROM table. */
+        sis_stage_bank(b->bank, SIS_BANK_ARM,
+                       (uint16_t)(int16_t)(int8_t)mem[(uint32_t)
+                           ((int32_t)b->armtab
+                            + (int32_t)(int16_t)rd_w(mem, b->armsel))]);
+
+        for (i = 0; i < (int32_t)runs; i++) {
+            int16_t bit;
+
+            mem[b->beat] = (uint8_t)(mem[b->beat] + 1u);
+
+            /* $1A506: one word of bits covers sixteen runs. */
+            if ((i & 15) == 0) {
+                word = rd_w(mem, cur);
+                cur += 2u;
+            }
+            bit = (int16_t)(((int16_t)word >> (i & 15)) & 1);
+
+            sis_1ad54(mem, &b->paint, hdr, (int16_t)(top + 0x15),
+                      (int16_t)((int16_t)(top >> 1) + 0x15), rows, bit);
+            hdr += 8u;
+        }
+
+        /* $1A550: the patch list, pairs until a sentinel. */
+        for (;;) {
+            int32_t col, row;
+
+            word = rd_w(mem, cur);
+            cur += 2u;
+            if ((((int32_t)(int16_t)word) & 0xFFFE) == 0xFFFE)
+                break;
+            col = (int32_t)(int16_t)word & 0xFF;
+            row = ((int32_t)(int16_t)word >> 8) & 0xFF;
+            wr_w(mem, b->cells + (uint32_t)((col + row * 0x16) * 8),
+                 rd_w(mem, cur));
+            cur += 2u;
+        }
+
+        /* $1A5A6: armed again, this time from RAM. */
+        sis_stage_bank(b->bank, SIS_BANK_ARM, rd_w(mem, b->armword));
+
+        for (i = 0; i < (int32_t)rows; i++) {
+            mem[b->beat] = (uint8_t)(mem[b->beat] + 1u);
+            sis_1aa38(mem, &b->tclass, i & 1,
+                      (int32_t)(int16_t)rd_w(mem, refp),
+                      b->cells + (uint32_t)i * 0xB0u);
+            refp += 2u;
+        }
+
+        /* $1A5FE: one call per PAIR of rows, the playfield offset
+         * from the row table indexed by the band's own half-top. */
+        for (i = 0; i < (int32_t)(int16_t)(rows >> 1); i++) {
+            uint32_t off = (uint32_t)(int32_t)(int16_t)
+                rd_w(mem, b->rowtab
+                     + (uint32_t)((((int32_t)top >> 1) + i) * 2));
+
+            sis_1a9cc(mem, b->playfield + off,
+                      b->cells + (uint32_t)i * 0x160u);
+        }
+    } while (word != 0xFFFFu);
+
+    /* $1A642: and the tail clear covers all of it. */
+    clear_longs(mem, b->cells, (int32_t)(b->cellend - b->cells) / 4);
+}

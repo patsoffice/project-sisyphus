@@ -204,4 +204,74 @@ struct sis_paint {
 void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
                int16_t origin, int16_t skew, int16_t limit, int16_t last);
 
+/* $1A444: build the whole terrain picture, band by band.
+ *
+ * The driver the rest of this file hangs off. It walks the level in
+ * bands of 24 rows and for each one clears the cell block, paints
+ * every run into it through sis_1ad54, applies a patch list, runs
+ * sis_1aa38 over the rows, and hands finished pairs of rows to
+ * sis_1a9cc for the playfield.
+ *
+ * ONE STREAM FEEDS EVERYTHING and it is consumed across bands, not
+ * restarted per band. The long at record + $08 starts it, and it
+ * carries three kinds of word in sequence:
+ *
+ *   - one word of RUN BITS per sixteen runs, each bit becoming
+ *     sis_1ad54's `last` argument for its run
+ *   - PATCH PAIRS, a position word then a value word
+ *   - a SENTINEL ending the patch list: $FFFE moves to the next
+ *     band, $FFFF ends the routine
+ *
+ * $1A55A sign-extends the word before masking it with $FFFE, so
+ * both sentinels land on the same test and only the band-loop's own
+ * compare against -1 tells them apart.
+ *
+ * A PATCH POSITION is the row in its high byte and the column in
+ * its low one, and the value goes to the cell's FIRST word - not
+ * the +4 that sis_1ad54 writes for a run's start corner.
+ *
+ * THE BAND HEIGHT is 24 rows except where the level runs out:
+ * record + $18 holds the total, and the last band is the
+ * remainder. It can come out zero or negative, and the ROM lets it
+ * - the loops simply do not run, while the clears still do.
+ *
+ * THE TWO CLEARS ARE DIFFERENT SIZES. Each band clears $420 longs,
+ * which stops short of the block; the tail clear covers the whole
+ * of it, computed as (`cellend` - `cells`) / 4.
+ *
+ * `refs` is a running pointer too: one word per row CLASSIFIED,
+ * carried across bands the same way the stream is.
+ *
+ * TWO BANK ARMS per band, both staged rather than performed: the
+ * first takes a sign-extended byte from `armtab` indexed by the
+ * word at `armsel`, the second the word at `armword`.
+ *
+ * sis_1ad54's row arguments come from the band top - `top` + 21 and
+ * (`top` >> 1) + 21 - and its limit is the band height.
+ *
+ * `beat` is bumped once per run and once per classified row. It is
+ * the byte $28788's deadman watches, which is why a long build does
+ * not trip it.
+ *
+ * On the board: record $400474, cells $400A9C through $401C48,
+ * refs $400478, armtab $24994, armsel $400394, armword $400662,
+ * row offsets $1EB3A, playfield $A00000 and beat $4003F0. */
+struct sis_build {
+    uint32_t lvlrec;
+    uint32_t cells;
+    uint32_t cellend;
+    uint32_t refs;
+    uint32_t armtab;
+    uint32_t armsel;
+    uint32_t armword;
+    uint32_t rowtab;
+    uint32_t playfield;
+    uint32_t beat;
+    struct sis_paint paint;
+    struct sis_tclass tclass;
+    struct sis_bankreq *bank;
+};
+
+void sis_1a444(uint8_t *mem, const struct sis_build *b);
+
 #endif /* SISYPHUS_TERRAIN_H */

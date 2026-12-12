@@ -18,7 +18,7 @@
 #include "machine.h"
 #include "terrain.h"
 
-static uint8_t mem[0x6000];
+static uint8_t mem[0x8000];
 static int failures;
 
 /* The playfield, the status bar, the text layer and the BIOS
@@ -1069,6 +1069,231 @@ static void t_paint(void)
           "1ad54 a skew of 0 drops the far cell");
 }
 
+/* ---- $1A444, the terrain build driver ---- */
+
+/* The cell block is the real 4524 bytes, so it has to sit above
+ * every other fixture in this file. Everything the driver reads
+ * goes above the block in turn. */
+#define M_BCELLS 0x6000u
+#define M_BCEND 0x71ACu
+#define M_BPLAY 0x7200u
+#define M_BREC 0x7A80u
+#define M_BLVL 0x7AC0u
+#define M_BSTREAM 0x7AE0u
+#define M_BHDRS 0x7B80u
+#define M_BREFS 0x7C00u
+#define M_BARMTAB 0x7C80u
+#define M_BARMSEL 0x7CA0u
+#define M_BARMWORD 0x7CA2u
+#define M_BROWTAB 0x7CC0u
+#define M_BBEAT 0x7D00u
+#define M_BSBASE 0x7D04u
+#define M_BSEND 0x7D08u
+#define M_BSTAB 0x7D20u
+#define M_BKEYTAB 0x7D60u
+#define M_BPTAB 0x7D80u
+#define M_BPSTRM 0x7DA0u
+
+/* A SHORT end cell, for the vectors that need something to survive
+ * the tail clear. The band clear's $420 longs are baked in and do
+ * not follow it, which is itself a vector below. */
+#define M_BSHORT (M_BCELLS + 0x400u)
+
+static struct sis_bankreq build_bank;
+static struct sis_bankreq build_paint;
+static struct sis_build bdctx;
+
+static void build_stage(uint16_t height, uint16_t runs, uint16_t count,
+                        const uint16_t *stream, unsigned int n,
+                        uint32_t cellend)
+{
+    unsigned int i;
+
+    memset(mem, 0, sizeof mem);
+    memset(&build_bank, 0, sizeof build_bank);
+    memset(&build_paint, 0, sizeof build_paint);
+
+    bdctx.lvlrec = M_BLVL;
+    bdctx.cells = M_BCELLS;
+    bdctx.cellend = cellend;
+    bdctx.refs = M_BREFS;
+    bdctx.armtab = M_BARMTAB;
+    bdctx.armsel = M_BARMSEL;
+    bdctx.armword = M_BARMWORD;
+    bdctx.rowtab = M_BROWTAB;
+    bdctx.playfield = M_BPLAY;
+    bdctx.beat = M_BBEAT;
+    bdctx.paint.lvlrec = M_BLVL;
+    bdctx.paint.steps = M_STEPS;
+    bdctx.paint.cells = M_BCELLS;
+    bdctx.paint.bank = &build_paint;
+    bdctx.tclass.keyptr = M_BLVL;
+    bdctx.tclass.difftab = M_DIFF;
+    bdctx.tclass.search.base = M_BSBASE;
+    bdctx.tclass.search.end = M_BSEND;
+    bdctx.bank = &build_bank;
+
+    put32(M_BLVL, M_BREC);
+    /* the record's +$00 is the key table $1AA38 walks - on the
+     * board that points into the bank window, which is why the
+     * driver arms before classifying */
+    put32(M_BREC + 0x00u, M_BKEYTAB);
+    put32(M_BREC + 0x08u, M_BSTREAM);
+    put16(M_BREC + 0x18u, height);
+    put16(M_BREC + 0x1Au, runs);
+    put32(M_BREC + 0x1Cu, M_BHDRS);
+    put32(M_BREC + 0x20u, M_BPTAB);
+    put16(M_BREC + 0x24u, count);
+
+    put32(M_BKEYTAB, 0xFFFFFFFFu);
+    put32(M_BPTAB, M_BPSTRM);
+    mem[M_BPSTRM] = 7;
+    mem[M_BPSTRM + 1u] = 0x80;
+
+    /* sis_1abd4 does not terminate on a miss, so the table has to
+     * hold every code the classifier can reach. The block is
+     * cleared before the rows are classified, so a 0 is enough. */
+    put32(M_BSBASE, M_BSTAB);
+    put16(M_BSTAB, 0);
+    put16(M_BSTAB + 2u, 0);
+
+    for (i = 0; i < 8u; i++) {
+        put16(M_STEPS + i * 4u, (uint16_t)PAINT_STEPS[i][0]);
+        put16(M_STEPS + i * 4u + 2u, (uint16_t)PAINT_STEPS[i][1]);
+    }
+
+    /* A span of zero walks off the end of the block, so every
+     * staged header carries a real 1x1 one. */
+    for (i = 0; i < 8u; i++)
+        put16(M_BHDRS + i * 8u + 2u, 0x0101);
+
+    for (i = 0; i < 32u; i++)
+        put16(M_BROWTAB + i * 2u, (uint16_t)(i * 64u));
+
+    for (i = 0; i < n; i++)
+        put16(M_BSTREAM + i * 2u, stream[i]);
+}
+
+static void t_build(void)
+{
+    static const uint16_t s_stop[] = {0xFFFF};
+    static const uint16_t s_band[] = {0xFFFE, 0xFFFF};
+    static const uint16_t s_bits[] = {0x0000, 0xFFFF};
+    static const uint16_t s_one[] = {0x0600, 0x1234, 0xFFFF};
+    static const uint16_t s_two[] = {0x0600, 0x1111, 0x0700, 0x2222, 0xFFFF};
+    static const uint16_t s_pos[] = {0x0702, 0x4321, 0xFFFF};
+    unsigned int i;
+
+    /* The search table's far end comes from the record's count. */
+    build_stage(24, 0, 2, s_stop, 1, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(get32(M_BSEND) == M_BSTAB + 2u,
+          "1a444 sets the search end from the record's count");
+
+    build_stage(24, 0, 8, s_stop, 1, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(get32(M_BSEND) == M_BSTAB + 14u, "1a444 and it follows the count");
+
+    /* The heartbeat is bumped once per run and once per row. */
+    build_stage(24, 0, 2, s_stop, 1, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(mem[M_BBEAT] == 24, "1a444 bumps the beat once per row");
+
+    build_stage(24, 3, 2, s_bits, 2, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(mem[M_BBEAT] == 27, "1a444 and once per run as well");
+
+    /* $FFFE runs a second band, $FFFF stops. */
+    build_stage(48, 0, 2, s_band, 2, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(mem[M_BBEAT] == 48, "1a444 FFFE runs a second band");
+
+    build_stage(48, 0, 2, s_stop, 1, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(mem[M_BBEAT] == 24, "1a444 and FFFF stops after one");
+
+    /* A band whose height comes out zero classifies nothing, and a
+     * level shorter than a band gives the remainder. */
+    build_stage(24, 0, 2, s_band, 2, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(mem[M_BBEAT] == 24, "1a444 a zero-height band classifies nothing");
+
+    build_stage(30, 0, 2, s_band, 2, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(mem[M_BBEAT] == 30, "1a444 a 30-row level is a band plus six");
+
+    /* The patch list. A position word is the row over the column,
+     * 22 cells to a row, and the value lands in the cell's FIRST
+     * word. These run with a height of zero so nothing classifies
+     * over them, and a short end cell so the tail clear leaves
+     * them alone. */
+    build_stage(0, 0, 2, s_one, 3, M_BSHORT);
+    sis_1a444(mem, &bdctx);
+    check(get16(M_BCELLS + 6u * 22u * 8u) == 0x1234,
+          "1a444 patches the cell its position names");
+
+    build_stage(0, 0, 2, s_pos, 3, M_BSHORT);
+    sis_1a444(mem, &bdctx);
+    check(get16(M_BCELLS + (2u + 7u * 22u) * 8u) == 0x4321,
+          "1a444 a position is row over column");
+
+    build_stage(0, 0, 2, s_two, 5, M_BSHORT);
+    sis_1a444(mem, &bdctx);
+    check(get16(M_BCELLS + 6u * 22u * 8u) == 0x1111,
+          "1a444 consumes patch pairs in turn");
+    check(get16(M_BCELLS + 7u * 22u * 8u) == 0x2222,
+          "1a444 and then the next");
+
+    /* The two clears are different sizes. The band clear is $420
+     * longs whatever the end cell says; the tail clear is what the
+     * two ends work out to. */
+    build_stage(0, 0, 2, s_stop, 1, M_BSHORT);
+    for (i = 0; i < 0x430u; i++)
+        put32(M_BCELLS + i * 4u, 0x5A5A5A5Au);
+    sis_1a444(mem, &bdctx);
+    check(get32(M_BCELLS + 0x41Fu * 4u) == 0,
+          "1a444 the band clear reaches 41F");
+    check(get32(M_BCELLS + 0x420u * 4u) == 0x5A5A5A5Au,
+          "1a444 and stops short of 420");
+
+    build_stage(0, 0, 2, s_stop, 1, M_BCEND);
+    for (i = 0; i < 0x46Bu; i++)
+        put32(M_BCELLS + i * 4u, 0x5A5A5A5Au);
+    sis_1a444(mem, &bdctx);
+    check(get32(M_BCELLS + 0x46Au * 4u) == 0,
+          "1a444 the tail clear reaches 46A");
+    check(get32(M_BCELLS + 0x420u * 4u) == 0,
+          "1a444 and covers what the band clear left");
+
+    /* Two bank arms per band, both staged rather than performed.
+     * The board differential pins each argument by breaking at
+     * $2FFB8; what the host can see is the count and the one that
+     * went last, which is the word at `armword`. */
+    build_stage(24, 0, 2, s_stop, 1, M_BCEND);
+    put16(M_BARMWORD, 0x0005);
+    sis_1a444(mem, &bdctx);
+    check(build_bank.n == 2, "1a444 arms the window twice a band");
+    check(build_bank.entry == SIS_BANK_ARM, "1a444 and names the arm entry");
+    check(build_bank.arg == 0x0005, "1a444 the last arm takes the armword");
+
+    build_stage(48, 0, 2, s_band, 2, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(build_bank.n == 4, "1a444 two bands arm four times");
+
+    /* One run is one paint, whether or not its bit is set: the
+     * flags reach $2BC5C either way and only the painting is
+     * gated. */
+    build_stage(24, 5, 2, s_bits, 2, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(build_paint.n == 5, "1a444 paints once per run");
+
+    build_stage(24, 0, 2, s_stop, 1, M_BCEND);
+    sis_1a444(mem, &bdctx);
+    check(build_paint.n == 0, "1a444 and not at all without runs");
+
+    printf("all build tests pass\n");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -1098,6 +1323,7 @@ int main(void)
         printf("%d failure(s)\n", failures);
         return 1;
     }
+    t_build();
     printf("all machine tests pass\n");
     return 0;
 }
