@@ -8,11 +8,24 @@
 #include <stddef.h>
 
 #include "phys.h"
+
+#include "membus.h"
 #include "interp.h"
 
-static uint16_t p_be16(const uint8_t *p)
+/* Thin wrappers over src/membus.h, matching the moves in t6g,
+ * dchain, slots, respawn, script, bios, text and tile: the byte
+ * assembly used to opt this TU out of SIS_NATIVE_MEMBUS at every
+ * one of its 43 call sites. Names stay so the diff stays
+ * reviewable.
+ *
+ * The POINTER forms, as slots.c and tile.c use, because everything
+ * here holds a pointer rather than a base and an offset - a record,
+ * a slot, a cursor - so the pointer form is what audits the true
+ * address. The base-plus-offset forms would have inspected the
+ * small offset instead. */
+static inline uint16_t p_be16(const uint8_t *p)
 {
-    return (uint16_t)((uint16_t)((uint16_t)p[0] << 8) | p[1]);
+    return rd_be16(p);
 }
 
 static int16_t p_s16(const uint8_t *p)
@@ -20,10 +33,9 @@ static int16_t p_s16(const uint8_t *p)
     return (int16_t)p_be16(p);
 }
 
-static uint32_t p_be32(const uint8_t *p)
+static inline uint32_t p_be32(const uint8_t *p)
 {
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8) | p[3];
+    return rd_be32(p);
 }
 
 static int32_t slot_s32(const uint8_t *slot, unsigned off)
@@ -31,10 +43,9 @@ static int32_t slot_s32(const uint8_t *slot, unsigned off)
     return (int32_t)p_be32(slot + off);
 }
 
-static void slot_put16(uint8_t *slot, unsigned off, uint16_t v)
+static inline void slot_put16(uint8_t *slot, unsigned off, uint16_t v)
 {
-    slot[off] = (uint8_t)(v >> 8);
-    slot[off + 1] = (uint8_t)v;
+    wr_be16(slot + off, v);
 }
 
 void sis_quantize(struct sis_pstate *st)
@@ -261,12 +272,11 @@ static void emit3(uint8_t **cur, uint16_t a, uint16_t b, uint16_t c)
 {
     uint8_t *p = *cur;
 
-    p[0] = (uint8_t)(a >> 8);
-    p[1] = (uint8_t)a;
-    p[2] = (uint8_t)(b >> 8);
-    p[3] = (uint8_t)b;
-    p[4] = (uint8_t)(c >> 8);
-    p[5] = (uint8_t)c;
+    /* Three consecutive WORDS, not six loose bytes, which is why
+     * this maps onto the membus form at all. */
+    wr_be16(p, a);
+    wr_be16(p + 2, b);
+    wr_be16(p + 4, c);
     *cur = p + 6;
 }
 

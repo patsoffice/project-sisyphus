@@ -415,17 +415,23 @@ static int32_t run_foefree(void)
 #define Z_SQ 0x3B1Cu
 #define Z_SSP 0x3B1Eu
 #define Z_BT 0x3B2Au
+/* Everything from Z_KE down is EVEN. 225d6b0 moved Z_KT1 off an odd
+ * address but the chain after it kept its old offsets, and the port
+ * reads several of these as longs - Z_SEQ is stored into a record at
+ * +0x58 and read back through - so an odd one models an access the
+ * 68010 would fault on. Each moved up by one, which keeps every gap
+ * between them unchanged. check-membus is what proves it. */
 #define Z_KQ 0x3B2Eu
 #define Z_KT1 0x3B30u
-#define Z_KE 0x3B39u
-#define Z_SEQ 0x3B3Bu
-#define Z_SEQREC 0x3B3Fu
-#define Z_EABA 0x3B43u
-#define Z_EABF 0x3B45u
-#define Z_EAC4 0x3B47u
-#define Z_SLVL 0x3B49u
-#define Z_VAR 0x3B4Du
-#define Z_PTR2 0x3B51u
+#define Z_KE 0x3B3Au
+#define Z_SEQ 0x3B3Cu
+#define Z_SEQREC 0x3B40u
+#define Z_EABA 0x3B44u
+#define Z_EABF 0x3B46u
+#define Z_EAC4 0x3B48u
+#define Z_SLVL 0x3B4Au
+#define Z_VAR 0x3B4Eu
+#define Z_PTR2 0x3B52u
 
 static struct sis_1bb08 pub1bb;
 static struct sis_150d0 pack150;
