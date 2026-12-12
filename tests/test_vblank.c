@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "sysctl.h"
 #include "vblank.h"
 
 /* $28D02's seam window needs room for a base, a shadow $1000
@@ -1010,8 +1011,177 @@ static void t_28a96(void)
     check(rd_w(V_PAUX) == 20, "28a96 and leaves the aux word");
 }
 
+/* ---------------- $28972 ---------------- */
+
+#define V_SREC 0x0000u
+#define V_SPORT 0x0300u
+#define V_SPREV 0x0301u
+#define V_SSTATE 0x0302u
+#define V_SEDGES 0x0303u
+#define V_SSTATEW 0x0320u
+#define V_SNPLAY 0x0322u
+#define V_SFLAGB 0x0324u
+#define V_SDOG 0x0326u
+#define V_SCTL 0x0400u
+#define V_SDESC 0x0410u
+#define V_SCRED 0x0430u
+#define V_SSPARE 0x0431u
+#define V_STICKS 0x0434u
+#define V_SSTAMP 0x0440u
+#define V_SFLAGS 0x0450u
+
+static const struct bios_state svc_bios = {
+    V_SCTL, V_SCRED, V_SSPARE, V_STICKS, V_SSTAMP, V_SFLAGS
+};
+static const struct sis_svc svcctx = {
+    {V_SPORT, V_SPREV, V_SSTATE, V_SEDGES},
+    V_SSTATEW, V_SNPLAY, V_SREC, V_SFLAGB, V_SDOG,
+    &svc_bios, &smctx
+};
+
+/* Release the service switch after a few kicks, so the freeze loop
+ * terminates. Without a hook like this the loop would spin for
+ * ever on the host: it waits on a bit no test can change from
+ * outside the call. */
+static unsigned int svc_release_after;
+
+static void svc_hook(uint8_t *m2, uint32_t addr)
+{
+    (void)addr;
+    if (sis_watchdog_pets >= svc_release_after)
+        m2[V_SPORT] = (uint8_t)(m2[V_SPORT] | 0x40u);
+}
+
+/* port and prev/state staged to the same value, so the debounce
+ * moves nothing and a planted edge survives it. Credits staged so
+ * bios_startgame can answer yes. */
+static void svc_base(uint8_t port, uint8_t edges, uint16_t statew,
+                     uint8_t cred)
+{
+    memset(mem, 0, sizeof mem);
+    memset(&p_stage, 0, sizeof p_stage);
+    sis_irq_mask_count = 0;
+    sis_irq_unmask_count = 0;
+    sis_halt_count = 0;
+    sis_watchdog_pets = 0;
+    sis_watchdog_hook = 0;
+    svc_release_after = 0;
+
+    mem[V_SPORT] = port;
+    mem[V_SPREV] = port;
+    mem[V_SSTATE] = port;
+    mem[V_SEDGES] = edges;
+    wr_w(V_SSTATEW, statew);
+    wr_w(V_SNPLAY, 0);
+
+    /* cost 1 */
+    wr_l(V_SCTL, V_SDESC);
+    mem[V_SDESC + 0x0Au] = 0;
+    mem[V_SDESC + 0x0Bu] = 0xFF;
+    mem[V_SCRED] = cred;
+    mem[V_SSPARE] = 0;
+}
+
+static void t_28972(void)
+{
+    /* A one-player press in state 1 with a credit. */
+    svc_base(0x7F, 0x01, 1, 4);
+    sis_28972(mem, &svcctx);
+    check((mem[V_SEDGES] & 1u) == 0, "28972 start1 clears its edge bit");
+    check(rd_w(V_SNPLAY) == 1, "28972 start1 sets the count to 1");
+    check(rd_w(V_SSTATEW) == 5, "28972 start1 moves the state word to 5");
+
+    svc_base(0x7F, 0x02, 1, 4);
+    sis_28972(mem, &svcctx);
+    check(rd_w(V_SNPLAY) == 2, "28972 start2 sets the count to 2");
+
+    /* A wrong state consumes nothing at all. */
+    svc_base(0x7F, 0x01, 2, 4);
+    sis_28972(mem, &svcctx);
+    check((mem[V_SEDGES] & 1u) == 1, "28972 a wrong state keeps the edge bit");
+    check(rd_w(V_SNPLAY) == 0, "28972 and starts nothing");
+
+    /* A refusal still consumes the press. */
+    svc_base(0x7F, 0x01, 1, 0);
+    sis_28972(mem, &svcctx);
+    check((mem[V_SEDGES] & 1u) == 0, "28972 a refusal still clears the edge");
+    check(rd_w(V_SNPLAY) == 0, "28972 a refusal starts nothing");
+
+    /* Both edges at once: the first start moves the state word to
+     * 5, so the second block finds the wrong state and does
+     * nothing. The count stays at 1. */
+    svc_base(0x7F, 0x03, 1, 9);
+    sis_28972(mem, &svcctx);
+    check(rd_w(V_SNPLAY) == 1, "28972 one start blocks the other");
+    check((mem[V_SEDGES] & 2u) == 2, "28972 and leaves the second edge");
+
+    /* Service released: nothing of the switch path runs. */
+    svc_base(0x7F, 0x00, 1, 4);
+    sis_28972(mem, &svcctx);
+    check(sis_halt_count == 0, "28972 service released does not halt");
+    check(sis_irq_mask_count == 0, "28972 service released does not mask");
+    check(mem[V_SFLAGB] == 0, "28972 service released leaves the flag byte");
+
+    /* Service held with both starts released: the watchdog reset,
+     * and NOT the freeze - nothing is petted. */
+    svc_base(0x3F, 0x00, 1, 4);
+    sis_28972(mem, &svcctx);
+    check(sis_halt_count == 1, "28972 service alone halts");
+    check(sis_watchdog_pets == 0, "28972 the halt pets nothing");
+    check(mem[V_SFLAGB] == 0, "28972 the halt runs no tail");
+
+    /* Service held with START1 down: the freeze, which does pet,
+     * then the tail. */
+    svc_base(0x3E, 0x00, 1, 4);
+    mem[V_SREC + 24u] = 1;
+    wr_w(V_SREC + 106u, 100);
+    mem[V_SREC + SIS_ANIM_STRIDE + 24u] = 1;
+    wr_w(V_SREC + SIS_ANIM_STRIDE + 106u, 200);
+    svc_release_after = 3;
+    sis_watchdog_hook = svc_hook;
+    sis_28972(mem, &svcctx);
+    check(sis_halt_count == 0, "28972 a held start does not halt");
+    check(sis_irq_mask_count == 1, "28972 the freeze masks once");
+    check(sis_irq_unmask_count == 1, "28972 and unmasks once");
+    check(sis_watchdog_pets >= 3, "28972 the freeze pets the watchdog");
+    check(rd_w(V_SREC + 106u) == 160, "28972 tail adds 60 to player 0");
+    check(rd_w(V_SREC + SIS_ANIM_STRIDE + 106u) == 260,
+          "28972 tail adds 60 to player 1");
+    check(mem[V_SFLAGB] == 64, "28972 tail sets the flag byte to 64");
+    sis_watchdog_hook = 0;
+
+    /* The clamp is at 360 and leaves 360 standing. */
+    svc_base(0x3E, 0x00, 1, 4);
+    mem[V_SREC + 24u] = 1;
+    wr_w(V_SREC + 106u, 330);
+    mem[V_SREC + SIS_ANIM_STRIDE + 24u] = 1;
+    wr_w(V_SREC + SIS_ANIM_STRIDE + 106u, 300);
+    svc_release_after = 1;
+    sis_watchdog_hook = svc_hook;
+    sis_28972(mem, &svcctx);
+    check(rd_w(V_SREC + 106u) == 360, "28972 tail clamps at 360");
+    check(rd_w(V_SREC + SIS_ANIM_STRIDE + 106u) == 360,
+          "28972 tail 300 plus 60 is exactly 360");
+    sis_watchdog_hook = 0;
+
+    /* A state byte of 0 or 2 is skipped. */
+    svc_base(0x3E, 0x00, 1, 4);
+    mem[V_SREC + 24u] = 0;
+    wr_w(V_SREC + 106u, 100);
+    mem[V_SREC + SIS_ANIM_STRIDE + 24u] = 2;
+    wr_w(V_SREC + SIS_ANIM_STRIDE + 106u, 200);
+    svc_release_after = 1;
+    sis_watchdog_hook = svc_hook;
+    sis_28972(mem, &svcctx);
+    check(rd_w(V_SREC + 106u) == 100, "28972 tail skips a state of 0");
+    check(rd_w(V_SREC + SIS_ANIM_STRIDE + 106u) == 200,
+          "28972 tail skips a state of 2");
+    sis_watchdog_hook = 0;
+}
+
 int main(void)
 {
+    t_28972();
     t_28a96();
     t_28d02();
     t_18dca();

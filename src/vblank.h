@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 #include "slots.h"
+#include "sysctl.h"
 
 /* The per-player record walk both animation publishers share. On
  * the board the records start at $400018 on a 226-byte stride and
@@ -407,5 +408,51 @@ struct sis_pclock {
 };
 
 void sis_28a96(uint8_t *mem, const struct sis_pclock *p);
+
+/* $28972: the service switch and the start requests.
+ *
+ * Every bit of the input port is ACTIVE LOW, so a SET bit in the
+ * debounced state means that button is RELEASED, and the edge byte
+ * records presses. Bit 0 is START1, bit 1 is START2, bit 6 is
+ * SERVICE.
+ *
+ * It debounces first, then handles a start request: an edge, with
+ * the state word equal to 1, clears that edge bit and asks
+ * bios_startgame. A non-zero answer sets the count and moves the
+ * state word to 5. The clear happens BEFORE the call, so a refused
+ * request still consumes the press; and the state test comes
+ * first, so a request in the wrong state consumes nothing at all.
+ * The two blocks re-read the state word, so a successful
+ * one-player start makes the two-player block a no-op.
+ *
+ * Then, only while SERVICE is held:
+ *
+ *   both starts released -> sis_halt(). That spin does NOT pet the
+ *     watchdog, where the freeze below does, so the board resets
+ *     into the BIOS self test. It is the mechanism, not a fault.
+ *   otherwise -> save and stamp the seam if START1 is held down,
+ *     mask, spin petting the watchdog until service releases,
+ *     unmask, then add 60 to each active player's clock clamped at
+ *     360, restore the seam on the same condition, and set the
+ *     flag byte to 64.
+ *
+ * The clock gate skips a state byte of 0 or 2, and the clamp is a
+ * signed ble against 360, so exactly 360 is left alone. The player
+ * loop runs TWICE regardless of the count word.
+ *
+ * On the board: state word $400390, count $400396, records
+ * $400018, flag byte $4003B2, watchdog $880000. */
+struct sis_svc {
+    struct sis_input in;
+    uint32_t statew;
+    uint32_t nplay;
+    uint32_t rec;
+    uint32_t flagb;
+    uint32_t watchdog;
+    const struct bios_state *bios;
+    const struct sis_seam *seam;
+};
+
+void sis_28972(uint8_t *mem, const struct sis_svc *s);
 
 #endif /* SISYPHUS_VBLANK_H */

@@ -1,0 +1,68 @@
+/* Machine control: one implementation for the cartridge, one for
+ * the host. See sysctl.h for why these four are not ordinary C. */
+#include "sysctl.h"
+
+#include "membus.h"
+
+void sis_watchdog_pet(uint8_t *mem, uint32_t addr)
+{
+#ifndef __m68k__
+    sis_watchdog_pets++;
+    if (sis_watchdog_hook != 0) {
+        sis_watchdog_hook(mem, addr);
+        return;
+    }
+#endif
+    /* $28A24 is "clr.w $880000". Any write clears it; the value
+     * does not matter. */
+    wr_w(mem, addr, 0);
+}
+
+#ifdef __m68k__
+
+void sis_irq_mask(void)
+{
+    __asm__ volatile("move.w #0x2700,%%sr" : : : "memory");
+}
+
+void sis_irq_unmask(void)
+{
+    __asm__ volatile("move.w #0x2000,%%sr" : : : "memory");
+}
+
+void sis_halt(void)
+{
+    sis_irq_mask();
+    /* $28A8E branches to itself. Nothing pets the watchdog from
+     * here, which is the point: the board resets into self test. */
+    for (;;) {
+    }
+}
+
+#else
+
+unsigned int sis_irq_mask_count;
+unsigned int sis_irq_unmask_count;
+unsigned int sis_halt_count;
+unsigned int sis_watchdog_pets;
+void (*sis_watchdog_hook)(uint8_t *mem, uint32_t addr);
+
+void sis_irq_mask(void)
+{
+    sis_irq_mask_count++;
+}
+
+void sis_irq_unmask(void)
+{
+    sis_irq_unmask_count++;
+}
+
+void sis_halt(void)
+{
+    /* Counts and returns. Every caller returns immediately after,
+     * and the ROM runs nothing after its own spin, so a test sees
+     * the same thing either way. */
+    sis_halt_count++;
+}
+
+#endif

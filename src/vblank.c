@@ -537,3 +537,74 @@ static void pclock_pass2(uint8_t *mem, const struct sis_pclock *p,
         }
     }
 }
+
+/* One start request. The edge clears before the BIOS is asked, so
+ * a refusal still consumes the press; the state test comes first,
+ * so a request in the wrong state consumes nothing. */
+static void svc_start(uint8_t *mem, const struct sis_svc *s, uint8_t bit,
+                      int32_t n)
+{
+    if ((mem[s->in.edges] & bit) == 0)
+        return;
+    if ((int16_t)rd_w(mem, s->statew) != 1)
+        return;
+
+    mem[s->in.edges] = (uint8_t)(mem[s->in.edges] & (uint8_t)~bit);
+    if (bios_startgame(mem, s->bios, n) == 0)
+        return;
+
+    wr_w(mem, s->nplay, (uint16_t)n);
+    wr_w(mem, s->statew, 5);
+}
+
+void sis_28972(uint8_t *mem, const struct sis_svc *s)
+{
+    uint8_t i;
+
+    sis_2893c(mem, &s->in);
+
+    svc_start(mem, s, 1u, 1);
+    svc_start(mem, s, 2u, 2);
+
+    /* $289E6 reads the LIVE port, not the debounced state. A set
+     * bit means service is released. */
+    if ((mem[s->in.port] & 0x40u) != 0)
+        return;
+
+    /* $289F2 and $289FA: both start bits SET means neither is
+     * held, which is the reset-into-self-test case. */
+    if ((mem[s->in.state] & 1u) != 0 && (mem[s->in.state] & 2u) != 0) {
+        sis_halt();
+        return;
+    }
+
+    /* $28A02: the seam is stamped only while START1 is held. */
+    if ((mem[s->in.state] & 1u) == 0)
+        sis_28d02(mem, s->seam, 1);
+
+    sis_irq_mask();
+    /* $28A1A: spin on the live port, petting the watchdog every
+     * pass - which is exactly what sis_halt does not do. */
+    while ((mem[s->in.port] & 0x40u) == 0)
+        sis_watchdog_pet(mem, s->watchdog);
+    sis_irq_unmask();
+
+    /* $28A3A: twice, whatever the count word says. */
+    for (i = 0; i != 2u; i++) {
+        uint32_t r = s->rec + (uint32_t)i * SIS_ANIM_STRIDE;
+
+        if (mem[r + 24u] != 0 && mem[r + 24u] != 2u) {
+            uint16_t c = (uint16_t)(rd_w(mem, r + 106u) + 60u);
+
+            wr_w(mem, r + 106u, c);
+            /* $28A4E is a signed ble, so 360 itself stands. */
+            if ((int16_t)c > 360)
+                wr_w(mem, r + 106u, 360);
+        }
+    }
+
+    if ((mem[s->in.state] & 1u) == 0)
+        sis_28d02(mem, s->seam, 0);
+
+    mem[s->flagb] = 64;
+}

@@ -1,0 +1,61 @@
+/* Sisyphus machine control: the things C cannot say.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Three ROM routines do something no portable C expression can:
+ * they write the status register, or they deliberately stop.
+ * Everywhere else this port models the ROM in C and lets a host
+ * fixture place the addresses; here the operation itself is the
+ * machine, so it lives behind these four calls and sysctl.c has
+ * one implementation for the cartridge and one for the host.
+ *
+ * The host side is not a stub. Each call counts, so a host vector
+ * can assert that a routine masked before it spun and unmasked
+ * after - an ordering the board differential cannot see, since
+ * neither the status register nor a watchdog kick leaves anything
+ * in RAM to read back.
+ */
+#ifndef SISYPHUS_SYSCTL_H
+#define SISYPHUS_SYSCTL_H
+
+#include <stdint.h>
+
+/* $10110: move.w #$2700,sr - mask every interrupt level. */
+void sis_irq_mask(void);
+
+/* $1010A: move.w #$2000,sr - back to level 0, supervisor. */
+void sis_irq_unmask(void);
+
+/* $28A88: mask, then spin forever WITHOUT petting the watchdog.
+ *
+ * This is not a crash and not a fault handler. The freeze loop
+ * twenty lines above it in $28972 pets the watchdog every pass;
+ * this one deliberately does not, so the board resets and the BIOS
+ * comes up in its self test. That is how the service switch is
+ * meant to work.
+ *
+ * On the cartridge it never returns. On the host it counts and
+ * returns, which is observationally the same for anything a test
+ * can see: the ROM runs nothing after it either, and every caller
+ * returns immediately afterwards. */
+void sis_halt(void);
+
+/* Any write to the watchdog address clears it. Spelled as an
+ * address rather than baked in, like every other address in this
+ * port, so a host fixture can watch the cell. */
+void sis_watchdog_pet(uint8_t *mem, uint32_t addr);
+
+#ifndef __m68k__
+/* Host-only observation points. The counters let a vector assert
+ * the mask/unmask ordering around a spin; the hook lets one drive
+ * a loop that waits on hardware, by changing the input the loop
+ * reads each time the watchdog is kicked. Without it a test that
+ * entered $28972's freeze path would never leave it. */
+extern unsigned int sis_irq_mask_count;
+extern unsigned int sis_irq_unmask_count;
+extern unsigned int sis_halt_count;
+extern unsigned int sis_watchdog_pets;
+extern void (*sis_watchdog_hook)(uint8_t *mem, uint32_t addr);
+#endif
+
+#endif /* SISYPHUS_SYSCTL_H */
