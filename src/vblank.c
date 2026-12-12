@@ -14,17 +14,41 @@ static void wr_w(uint8_t *mem, uint32_t off, uint16_t v)
     mem[off + 1u] = (uint8_t)v;
 }
 
+/* A signed displacement applied to an address the way adda.l does
+ * it: two's complement, wrapping, so a negative index addresses
+ * below the table rather than far above it. */
+static uint32_t at_disp(uint32_t base, int32_t disp)
+{
+    uint32_t u = (uint32_t)disp;
+
+    return base + u;
+}
+
+static uint32_t rd_l(const uint8_t *mem, uint32_t off)
+{
+    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
+           ((uint32_t)mem[off + 2u] << 8) | (uint32_t)mem[off + 3u];
+}
+
+static void wr_l(uint8_t *mem, uint32_t off, uint32_t v)
+{
+    mem[off] = (uint8_t)(v >> 24);
+    mem[off + 1u] = (uint8_t)(v >> 16);
+    mem[off + 2u] = (uint8_t)(v >> 8);
+    mem[off + 3u] = (uint8_t)v;
+}
+
 /* The word offset both routines build: sign-extend the index byte,
  * shift it right, then double. $26C2A is asr.l #2 and $26CAC is
  * asr.l #1; the add.l that follows each is the doubling. A right
  * shift of a negative value is arithmetic on every target this
  * port builds for, which is what the ROM does too. */
-static uint32_t anim_off(uint8_t idx, unsigned int shift)
+static int32_t anim_off(uint8_t idx, unsigned int shift)
 {
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
     int32_t si = (int8_t)idx;
 
-    return (uint32_t)((si >> shift) * 2);
+    return (si >> shift) * 2;
 }
 
 /* The shared record walk. $26BF8 clears a byte counter and the test
@@ -55,7 +79,7 @@ void sis_26bee(uint8_t *mem, const struct sis_anim *a)
             uint32_t out = hi ? a->out_hi : a->out_lo;
             uint8_t next;
 
-            wr_w(mem, out, rd_w(mem, tab + anim_off(idx, 2)));
+            wr_w(mem, out, rd_w(mem, at_disp(tab, anim_off(idx, 2))));
 
             /* $26C4E compares against 63 with a signed ble, so a
              * negative index falls through and never wraps. */
@@ -85,7 +109,7 @@ void sis_26c78(uint8_t *mem, const struct sis_anim *a)
             uint32_t out = hi ? a->out_hi : a->out_lo;
             uint8_t next;
 
-            wr_w(mem, out, rd_w(mem, tab + anim_off(idx, 1)));
+            wr_w(mem, out, rd_w(mem, at_disp(tab, anim_off(idx, 1))));
 
             /* $26CD0 bounds at 31, not 63, and signed as above. */
             next = (uint8_t)(idx + 1u);
@@ -234,5 +258,55 @@ void sis_26d8a(uint8_t *mem, const struct sis_scroll *s)
         /* $26E04 tests the index against list[i] AFTER the fold. */
         if (rd_w(mem, ls + (uint32_t)i * 2u) == i)
             return;
+    }
+}
+
+void sis_26b88(uint8_t *mem, const struct sis_patch *p)
+{
+    for (;;) {
+        uint32_t top = rd_l(mem, p->sp);
+        uint32_t rec;
+        uint32_t dcur;
+        uint32_t src;
+        int16_t count;
+        int16_t i;
+        int16_t ridx;
+
+        /* $26B92: a zero pointer ends the drain. */
+        if (top == 0)
+            return;
+
+        /* $26B9E is cmpa.l then bcc, so the test is UNSIGNED. */
+        if (p->floor >= top)
+            return;
+
+        top--;
+        wr_l(mem, p->sp, top);
+
+        /* $26BA6: the popped byte is sign-extended to a WORD and
+         * scaled by four as a word, so a byte over 127 indexes
+         * below the table. */
+        // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+        ridx = (int16_t)((int16_t)(int8_t)mem[top] << 2);
+        /* $26BB2 is "movea.l a0@(0,d0:w),a3": the table holds
+         * POINTERS, so this is a load through it, not the address
+         * of the entry. */
+        rec = rd_l(mem, at_disp(p->rectab, ridx));
+
+        // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+        count = (int16_t)(int8_t)mem[rec];
+        // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+        dcur = at_disp(p->dsttab, (int32_t)(int8_t)mem[rec + 1u] * 4);
+        src = rec + 2u;
+
+        /* $26BE2 is cmp.w then bge, signed: a negative count copies
+         * nothing at all. */
+        for (i = 0; i < count; i++) {
+            uint32_t dst = rd_l(mem, dcur);
+
+            dcur += 4u;
+            wr_w(mem, dst, rd_w(mem, src));
+            src += 2u;
+        }
     }
 }

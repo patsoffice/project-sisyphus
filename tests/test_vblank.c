@@ -465,8 +465,114 @@ static void t_26d8a(void)
     check(rd_w(V_PAGE + 0x200u) == 2 * 32, "26d8a bit 3 selects +200");
 }
 
+/* ---------------- $26B88 ---------------- */
+
+#define V_SP 0x0780u
+#define V_FLOOR 0x0784u
+#define V_RECTAB 0x0900u
+#define V_DSTTAB 0x0980u
+#define V_RECS 0x0A00u
+#define V_SINK 0x0C00u
+
+static const struct sis_patch pctx = {V_SP, V_FLOOR, V_RECTAB, V_DSTTAB};
+
+static void wr_l(uint32_t off, uint32_t v)
+{
+    mem[off] = (uint8_t)(v >> 24);
+    mem[off + 1u] = (uint8_t)(v >> 16);
+    mem[off + 2u] = (uint8_t)(v >> 8);
+    mem[off + 3u] = (uint8_t)v;
+}
+
+static uint32_t rd_l(uint32_t off)
+{
+    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
+           ((uint32_t)mem[off + 2u] << 8) | (uint32_t)mem[off + 3u];
+}
+
+/* Two records shaped like the board's: record 0 writes three words
+ * through destination list 0, record 1 writes two through list 4. */
+static void patch_base(void)
+{
+    unsigned int i;
+
+    memset(mem, 0, sizeof mem);
+    wr_l(V_RECTAB + 0u, V_RECS);
+    wr_l(V_RECTAB + 4u, V_RECS + 0x20u);
+
+    mem[V_RECS] = 3;
+    mem[V_RECS + 1u] = 0;
+    wr_w(V_RECS + 2u, 0x1111);
+    wr_w(V_RECS + 4u, 0x2222);
+    wr_w(V_RECS + 6u, 0x3333);
+
+    mem[V_RECS + 0x20u] = 2;
+    mem[V_RECS + 0x21u] = 4;
+    wr_w(V_RECS + 0x22u, 0xAAAA);
+    wr_w(V_RECS + 0x24u, 0xBBBB);
+
+    for (i = 0; i < 8u; i++)
+        wr_l(V_DSTTAB + i * 4u, V_SINK + i * 2u);
+}
+
+static void t_26b88(void)
+{
+    /* A zero pointer and an empty stack both return at once. */
+    patch_base();
+    wr_l(V_SP, 0);
+    sis_26b88(mem, &pctx);
+    check(rd_w(V_SINK) == 0, "26b88 a zero pointer writes nothing");
+
+    patch_base();
+    wr_l(V_SP, V_FLOOR);
+    sis_26b88(mem, &pctx);
+    check(rd_w(V_SINK) == 0, "26b88 an empty stack writes nothing");
+    check(rd_l(V_SP) == V_FLOOR, "26b88 an empty stack moves nothing");
+
+    /* One id: three words through list 0. */
+    patch_base();
+    mem[V_FLOOR] = 0;
+    wr_l(V_SP, V_FLOOR + 1u);
+    sis_26b88(mem, &pctx);
+    check(rd_l(V_SP) == V_FLOOR, "26b88 pops the one id");
+    check(rd_w(V_SINK + 0u) == 0x1111, "26b88 record 0 word 0");
+    check(rd_w(V_SINK + 2u) == 0x2222, "26b88 record 0 word 1");
+    check(rd_w(V_SINK + 4u) == 0x3333, "26b88 record 0 word 2");
+    check(rd_w(V_SINK + 6u) == 0, "26b88 record 0 writes exactly three");
+
+    /* The list index offsets the destinations by four longs. */
+    patch_base();
+    mem[V_FLOOR] = 1;
+    wr_l(V_SP, V_FLOOR + 1u);
+    sis_26b88(mem, &pctx);
+    check(rd_w(V_SINK + 8u) == 0xAAAA, "26b88 record 1 starts at list 4");
+    check(rd_w(V_SINK + 10u) == 0xBBBB, "26b88 record 1 word 1");
+    check(rd_w(V_SINK + 0u) == 0, "26b88 record 1 leaves list 0 alone");
+
+    /* Both ids drain in one call, top first. */
+    patch_base();
+    mem[V_FLOOR] = 0;
+    mem[V_FLOOR + 1u] = 1;
+    wr_l(V_SP, V_FLOOR + 2u);
+    sis_26b88(mem, &pctx);
+    check(rd_l(V_SP) == V_FLOOR, "26b88 drains the whole stack");
+    check(rd_w(V_SINK + 0u) == 0x1111, "26b88 both: record 0 applied");
+    check(rd_w(V_SINK + 8u) == 0xAAAA, "26b88 both: record 1 applied");
+
+    /* A count with bit 7 set is negative and copies nothing: the
+     * inner bound is a signed bge. */
+    patch_base();
+    mem[V_RECS] = 0x80;
+    mem[V_FLOOR] = 0;
+    wr_l(V_SP, V_FLOOR + 1u);
+    sis_26b88(mem, &pctx);
+    check(rd_w(V_SINK) == 0, "26b88 a negative count copies nothing");
+    check(rd_l(V_SP) == V_FLOOR, "26b88 but the id is still popped");
+}
+
 int main(void)
 {
+    t_26b88();
     t_26bee();
     t_26c78();
     t_288f8();

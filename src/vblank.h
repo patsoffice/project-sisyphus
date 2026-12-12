@@ -191,4 +191,38 @@ struct sis_scroll {
 
 void sis_26d8a(uint8_t *mem, const struct sis_scroll *s);
 
+/* $26B88: drain a byte stack, applying one patch record per byte.
+ *
+ * The stack grows UP from `floor` and `sp` holds a pointer one past
+ * the top. Each popped byte indexes `rectab` by four to reach a
+ * record; the record's first byte is a word count, its second
+ * indexes `dsttab` by four, and the words follow from the record's
+ * third byte. Each word is stored through its own destination long:
+ *
+ *   for i in 0..count:
+ *       *(word *)*(long *)(dsttab + listidx * 4 + i * 4) = rec[2 + i]
+ *
+ * Both loop guards are easy to read backwards and both are pinned
+ * by diff_26b88.rhai. $26B92 ends the drain on a ZERO pointer, and
+ * $26B9E is cmpa.l followed by "bcc", which is UNSIGNED - the drain
+ * ends when the floor is at or above the pointer.
+ *
+ * Three signed reads: the popped byte is sign-extended before being
+ * scaled, the count byte is sign-extended and compared with a
+ * signed "bge" - so a count with bit 7 set copies NOTHING - and the
+ * list index is sign-extended too. The records the game ships all
+ * carry small positive counts.
+ *
+ * On the board: sp $400408, floor $40040C, rectab $20AE4 and
+ * dsttab $20840, whose pointers reach the sprite cells at $B002C2
+ * and up. */
+struct sis_patch {
+    uint32_t sp;
+    uint32_t floor;
+    uint32_t rectab;
+    uint32_t dsttab;
+};
+
+void sis_26b88(uint8_t *mem, const struct sis_patch *p);
+
 #endif /* SISYPHUS_VBLANK_H */
