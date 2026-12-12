@@ -9,6 +9,13 @@
 # atari-assets/marble_program.bin, so run `python3 tools/roms.py`
 # first (once per checkout).
 
+# A failed recipe leaves no half-written object or binary behind.
+# Note this does NOT cover the tidy stamps below: make only deletes
+# a target the recipe actually changed, and a stamp whose recipe
+# died before the touch was never written. Those clear themselves
+# instead - see the rule.
+.DELETE_ON_ERROR:
+
 BUILD   = build
 CC      = m68k-none-elf-gcc
 OBJCOPY = m68k-none-elf-objcopy
@@ -351,17 +358,48 @@ audit:
 # targets so `make -j` runs them side by side.
 lint-c: lint-cppcheck lint-tidy
 
+# -j is cppcheck's own fan-out, 12.2s to 5.0s. It disables the
+# whole-program unusedFunction check, which costs nothing here:
+# that check is not active under --enable=style in this version,
+# verified by feeding both forms a deliberately uncalled function
+# and getting silence from each.
 lint-cppcheck:
-	cppcheck --enable=warning,style,performance,portability \
+	cppcheck -j $(TIDY_JOBS) \
+		--enable=warning,style,performance,portability \
 		--inline-suppr --error-exitcode=1 \
 		--std=c99 -Isrc -q src/*.c tests/*.c tests/oracle/*.c
 
+# clang-tidy is the slowest gate in the tree and was the only one
+# that could not use the machine: one invocation over all the
+# sources, single-threaded, ninety-six seconds every time.
+#
+# One stamp per source fixes both halves of that. The stamps fan out
+# under `make -j`, and a file whose stamp is newer than itself and
+# every header is skipped, so an edit to one file re-lints one file.
+# lint-tidy re-enters make with its own -j so a plain `make lint-c`
+# is parallel too, rather than only `make -j lint-c`.
+#
+# The header dependency is deliberately coarse - every src header,
+# not the real include graph - because clang-tidy's findings depend
+# on what it can see, and a stale pass is worse than a redundant
+# one.
+TIDY_SRCS   = $(wildcard src/*.c) $(wildcard tests/*.c) \
+	$(wildcard tests/oracle/*.c)
+TIDY_STAMPS = $(patsubst %.c,$(BUILD)/tidy/%.tidy,$(TIDY_SRCS))
+TIDY_JOBS  ?= $(shell nproc 2>/dev/null || echo 4)
+
 lint-tidy:
+	@$(MAKE) --no-print-directory -j$(TIDY_JOBS) $(TIDY_STAMPS)
+
+$(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h)
+	@mkdir -p $(dir $@)
+	@rm -f $@
 	clang-tidy --warnings-as-errors="*" \
 		--checks="-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,\
 -bugprone-easily-swappable-parameters,-performance-no-int-to-ptr,\
 -clang-analyzer-core.FixedAddressDereference" \
-		src/*.c tests/*.c tests/oracle/*.c -- -std=c99 -Isrc
+		$< -- -std=c99 -Isrc
+	@touch $@
 
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
