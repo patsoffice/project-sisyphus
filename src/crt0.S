@@ -79,9 +79,10 @@ _selftest_hook:
     | Cartridge configuration, in the gap between the self-test hook
     | and the checksum directory. These are not data to extract -
     | they are settings the cartridge declares about itself, and the
-    | BIOS and the audit services read them back out of ROM. The
-    | values match the real cartridge so the services behave the
-    | same; the two the port reads today are called out.
+    | BIOS and the audit services read them back out of ROM. Every
+    | value here matches the real cartridge byte for byte, checked
+    | by diffing $1006C-$1007F against it, so the services behave
+    | the same; the two the port reads itself are called out.
     .section .cartcfg,"a"
     .global _cart_cfg
 _cart_cfg:                  | $1006C
@@ -96,6 +97,20 @@ _cart_cfg:                  | $1006C
     .byte 0x00              | $10072, bios_vinit's layout byte:
                             | zero means row-major, not rotated
     .byte 0x00
+
+    | $10074: three pointers to the labels the BIOS prints in its
+    | input self test, which the real cartridge declares here and
+    | we were leaving as linker zero fill. They point at "PLAYER 1
+    | START", "PLAYER 2 START" and "TRAKBALL", sixteen bytes apart
+    | inside the $1D35F data run, so the strings are already in our
+    | image and only the declaration was missing.
+    |
+    | Found by diffing this whole region against the real cartridge
+    | rather than by reading code: the comment above used to claim
+    | the values match, and for $10074 onwards they did not.
+    .long 0x00022EC6
+    .long 0x00022ED6
+    .long 0x00022EE6
 
     .text
     .align 2
