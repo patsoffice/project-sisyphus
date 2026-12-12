@@ -54,7 +54,7 @@ OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
        $(BUILD)/phys.o $(BUILD)/script.o $(BUILD)/text.o \
        $(BUILD)/respawn.o $(BUILD)/t6g.o $(BUILD)/w121b8.o \
-       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o $(BUILD)/machine.o $(BUILD)/terrain.o $(BUILD)/boot.o $(BUILD)/vblank.o $(BUILD)/sysctl.o $(BUILD)/board.o $(BUILD)/cartdata.o
+       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o $(BUILD)/machine.o $(BUILD)/terrain.o $(BUILD)/boot.o $(BUILD)/vblank.o $(BUILD)/sysctl.o $(BUILD)/board.o $(BUILD)/cartdata.o $(BUILD)/biosabi.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin

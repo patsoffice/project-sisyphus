@@ -12,6 +12,10 @@
  */
 #include "bios.h"
 
+/* On the cartridge the staged services call the real BIOS through
+ * its jump table; on the host they only keep the record. */
+#include "biosabi.h"
+
 /* The $3850 divisor table, 1e9 down to 10. The units digit has no
  * divisor: it is the remainder the loop leaves behind. */
 static const int32_t BIOS_POW10[9] = {
@@ -110,6 +114,24 @@ void bios_desc(uint8_t *mem, uint32_t desc, uint8_t x, uint8_t y)
     mem[desc + 6u] = 0;
 }
 
+#ifdef __m68k__
+/* Which trampoline reaches a given routine. The record keeps the
+ * ROUTINE address, because that is what a host vector asserts and
+ * what reads plainly in a differential; the cartridge needs the
+ * trampoline, so the two are mapped here rather than confused. */
+static uint32_t bios_thunk_for(uint32_t entry)
+{
+    switch (entry) {
+    case BIOS_BLIT_WORDS:
+        return BIOS_THUNK_2572;
+    case BIOS_BLIT_GLYPH:
+        return BIOS_THUNK_3520;
+    default:
+        return 0;
+    }
+}
+#endif
+
 void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
                      uint32_t desc, uint16_t arg)
 {
@@ -117,6 +139,27 @@ void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
     stage->desc = desc;
     stage->arg = arg;
     ++stage->n;
+
+#ifdef __m68k__
+    /* The record is kept on both targets, so every host vector and
+     * every board differential still asserts the same thing. On the
+     * cartridge the call is then actually made: the BIOS is sitting
+     * in ROM and a blit nobody performs draws nothing.
+     *
+     * $11654's `PEA length; PEA descriptor; JSR $142; ADDQ.L #8`
+     * is the layout - descriptor first, length second, caller pops. */
+    {
+        uint32_t thunk = bios_thunk_for(entry);
+
+        if (thunk != 0) {
+            uint32_t args[2];
+
+            args[0] = desc;
+            args[1] = arg;
+            bios_perform(thunk, 2u, args);
+        }
+    }
+#endif
 }
 
 void bios_stage_audit(struct bios_audit *stage,
@@ -124,13 +167,19 @@ void bios_stage_audit(struct bios_audit *stage,
 {
     unsigned int i;
 
-    /* $4790 folds these into BIOS-owned state the cartridge never
-     * reads back, so the whole port is the witness. */
     stage->entry = BIOS_AUDIT;
     for (i = 0; i < BIOS_AUDIT_ARGS; ++i) {
         stage->arg[i] = args[i];
     }
     ++stage->n;
+
+#ifdef __m68k__
+    /* $11272 pushes the seven and pops $1C. Nothing in the cartridge
+     * reads the audit block back, so the host side stays a pure
+     * witness - but the operator's coin accounting is real, and only
+     * the BIOS can write it. */
+    bios_perform(BIOS_THUNK_4790, BIOS_AUDIT_ARGS, args);
+#endif
 }
 
 static uint16_t bios_u16(const uint8_t *mem, uint32_t off)
@@ -528,6 +577,34 @@ int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
                       struct bios_blit *stage, uint32_t desc,
                       uint16_t dst, uint16_t attr)
 {
+#ifdef __m68k__
+    /* $2A24 does BOTH halves itself - the blit and the slot - so on
+     * the cartridge the port must NOT also model the registration,
+     * or the descriptor would take two slots. The record is still
+     * kept, so what a host vector asserts and what the board does
+     * stay the same shape, but the work is the BIOS's.
+     *
+     * The record names $2572 because that is the request inside
+     * $2A24 that a differential watches for; the trampoline called
+     * is $100, which is $2A24 itself.
+     *
+     * Its answer is the one BIOS result the cartridge acts on, so it
+     * comes back through D0 rather than being recomputed here. */
+    {
+        uint32_t args[3];
+
+        args[0] = desc;
+        args[1] = dst;
+        args[2] = attr;
+        stage->entry = BIOS_BLIT_WORDS;
+        stage->desc = desc;
+        stage->arg = dst;
+        ++stage->n;
+        (void)mem;
+        (void)r;
+        return (int32_t)bios_perform(BIOS_THUNK_2A24, 3u, args);
+    }
+#else
     unsigned int i;
 
     /* $2A3C: the blit is asked for before the table is looked at,
@@ -550,6 +627,7 @@ int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
     }
     /* $2AB4: a full table answers 0, with the blit already made. */
     return 0;
+#endif /* __m68k__ */
 }
 
 __attribute__((section(".text.setup")))
