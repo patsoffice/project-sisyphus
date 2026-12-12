@@ -17,6 +17,14 @@ helpers are folded into the routine they serve by name prefix, so
 sis_1101e_s1 and sis_1464a_slots count against their parent rather
 than appearing as orphans.
 
+THAT FOLDING IS A HEURISTIC AND IT HAS A HOLE. Where the port splits
+a ROM routine into several DIFFERENTLY named functions - $10504 is a
+driver plus sis_round_prep, _cont, _text, _offer and _tail - the
+prefix never matches, our side is under-counted, and the row reads as
+a huge win. $10504 comes out at 0.03x. Those rows are marked `split?`
+and a second total excludes them; closing the hole properly needs a
+declared routine-to-symbol map rather than a naming guess.
+
 Names are matched automatically where the port carries the address -
 sis_11452 against FUN_00011452 - and through ALIASES where it does
 not, because much of the port is named descriptively (sis_armreset is
@@ -24,8 +32,10 @@ $10392). Anything unmatched is listed rather than silently dropped;
 when the list looks wrong, the fix is a line in ALIASES.
 
 Usage:
-    python3 tools/sizediff.py [--elf build/game.elf] [--all]
-                              [--top N]
+    python3 tools/sizediff.py [--elf build/game.elf] [--top N]
+
+Every matched routine is listed by default, worst delta first; --top
+trims to the N worst.
 
 Report-only, like tools/coverage.py and tools/dualrun.py. Needs
 atari-assets/marble_program.bin, which tools/roms.py writes.
@@ -48,6 +58,10 @@ HEX_NAME = re.compile(r"^(?:sis|bios)_([0-9a-f]{4,5})$")
 # `ADDR NAME` in the inventory; `addr size type name` out of nm -S.
 INV_FIELDS = 2
 NM_FIELDS = 4
+# Below this, our side is almost certainly under-counted rather than
+# genuinely smaller: $10504 reads as 0.03x because the port splits it
+# into a driver plus five differently-named sub-contexts.
+SPLIT_RATIO = 0.55
 
 # Routines the port names for what they do rather than where they
 # were. Derived from each header's own "On the board" note or the
@@ -187,8 +201,12 @@ def main():
         default=os.path.join(REPO, "build", "game.elf"),
         help="the cartridge ELF to measure",
     )
-    ap.add_argument("--top", type=int, default=20, help="how many rows to show")
-    ap.add_argument("--all", action="store_true", help="show every matched routine")
+    ap.add_argument(
+        "--top",
+        type=int,
+        default=0,
+        help="show only the N worst rows (default: every row)",
+    )
     args = ap.parse_args()
 
     if not os.path.exists(args.elf):
@@ -208,15 +226,19 @@ def main():
         rows.append((ours - theirs, addr, name, theirs, ours))
 
     rows.sort(reverse=True)
-    shown = rows if args.all else rows[: args.top]
+    shown = rows[: args.top] if args.top else rows
 
     print(f"{'routine':22s} {'addr':>7s} {'ROM':>7s} {'ours':>7s} {'delta':>7s}  ratio")
     for delta, addr, name, theirs, ours in shown:
         ratio = (ours / theirs) if theirs else 0.0
+        mark = "  split?" if ratio < SPLIT_RATIO else ""
         print(
-            f"{name:22s} ${addr:05X} {theirs:7d} {ours:7d} {delta:+7d}  {ratio:5.2f}x"
+            f"{name:22s} ${addr:05X} {theirs:7d} {ours:7d} "
+            f"{delta:+7d}  {ratio:5.2f}x{mark}"
         )
 
+    split = [r for r in rows if r[3] and (r[4] / r[3]) < SPLIT_RATIO]
+    solid = [r for r in rows if r not in split]
     rom_total = sum(r[3] for r in rows)
     our_total = sum(r[4] for r in rows)
     print()
@@ -225,6 +247,24 @@ def main():
         f"{our_total}, {our_total - rom_total:+d} "
         f"({(our_total / rom_total if rom_total else 0):.2f}x)"
     )
+
+    if split:
+        rom_s = sum(r[3] for r in solid)
+        our_s = sum(r[4] for r in solid)
+        print(
+            f"{len(split)} marked `split?` - the port implements these as "
+            f"several differently-named"
+        )
+        print(
+            "functions, so our side is UNDER-counted and the totals above "
+            "understate it."
+        )
+        print(
+            f"Excluding them: ROM {rom_s}, ours {our_s}, "
+            f"{our_s - rom_s:+d} "
+            f"({(our_s / rom_s if rom_s else 0):.2f}x) over "
+            f"{len(solid)} routines."
+        )
 
     if unresolved:
         print(f"hex names that are not routines: {', '.join(sorted(unresolved))}")
