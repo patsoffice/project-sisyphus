@@ -12,6 +12,8 @@
  */
 #include "bios.h"
 
+#include "membus.h"
+
 /* On the cartridge the staged services call the real BIOS through
  * its jump table; on the host they only keep the record. */
 #include "biosabi.h"
@@ -202,9 +204,18 @@ void bios_stage_audit(struct bios_audit *stage,
 #endif
 }
 
-static uint16_t bios_u16(const uint8_t *mem, uint32_t off)
+/* Thin wrappers over src/membus.h, matching the moves in t6g,
+ * dchain, slots, respawn and script: the byte assembly used to opt
+ * this TU out of SIS_NATIVE_MEMBUS at every one of its 35 call
+ * sites. Names stay so the diff stays reviewable.
+ *
+ * The base-plus-offset forms, because every call site passes the
+ * image base with a context field as the offset - bios_u16(mem,
+ * v->mode), bios_u32(mem, s->ctl) - and those fields carry the
+ * whole address, so the audit sees it. */
+static inline uint16_t bios_u16(const uint8_t *mem, uint32_t off)
 {
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
+    return rd_w(mem, off);
 }
 
 uint32_t bios_vaddr(const uint8_t *mem, const struct bios_video *v, int8_t col,
@@ -242,24 +253,19 @@ void bios_vpoke(uint8_t *mem, const struct bios_video *v, int8_t col,
 }
 
 
-static void bios_put16(uint8_t *mem, uint32_t off, uint16_t v)
+static inline void bios_put16(uint8_t *mem, uint32_t off, uint16_t v)
 {
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1u] = (uint8_t)v;
+    wr_w(mem, off, v);
 }
 
-static uint32_t bios_u32(const uint8_t *mem, uint32_t off)
+static inline uint32_t bios_u32(const uint8_t *mem, uint32_t off)
 {
-    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
-        ((uint32_t)mem[off + 2u] << 8) | mem[off + 3u];
+    return rd_l(mem, off);
 }
 
-static void bios_put32(uint8_t *mem, uint32_t off, uint32_t v)
+static inline void bios_put32(uint8_t *mem, uint32_t off, uint32_t v)
 {
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1u] = (uint8_t)(v >> 16);
-    mem[off + 2u] = (uint8_t)(v >> 8);
-    mem[off + 3u] = (uint8_t)v;
+    wr_l(mem, off, v);
 }
 
 __attribute__((section(".text.setup")))
