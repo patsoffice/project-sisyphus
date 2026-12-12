@@ -186,6 +186,11 @@ _vblank:
     moveml %d0-%d1/%a0-%a1,%sp@-
     addq.w #1,vblank_count
     move.b #1,tick_flag
+    | $400016 is the tick $28DEA spins on, bumped here because
+    | $10116 bumps it every VBLANK on the real board. Without it
+    | every frame wait in the port that uses the BOARD's pacer
+    | cells - which the cold boot now does - would never complete.
+    addq.b #1,0x400016
     move.b #0,0x880001         | pet the watchdog: any write clears it
     clr.w 0x8A0000             | ack VBLANK: any access clears the latch
     | The VBLANK body, such as we have of it. This is what clears

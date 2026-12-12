@@ -9,9 +9,27 @@
  */
 #include "board.h"
 
-/* main.c owns the frame pair and crt0's VBLANK handler sets
- * tick_flag, which is what makes every sis_frame_wait in the port
- * complete once $1464A has unmasked. */
+/* THE FRAME PACER'S TWO CELLS ARE THE BOARD'S, NOT OURS. $28DEA,
+ * which sis_frame_wait models, is five instructions:
+ *
+ *   clrb  0x400016        clear the tick
+ *   tstb  0x400016        spin on it
+ *   beq   back
+ *   addqb #1,0x4003f0     bump the heartbeat
+ *
+ * so the tick is $400016 - the cell $10116 bumps every VBLANK - and
+ * the counter is $4003F0, the HEARTBEAT. That matters beyond
+ * faithfulness: $28788's deadman compares $4003F0 against $4003F2
+ * and reboots the board through sis_deadman after 21 frames with no
+ * change, so a frame pacer counting into a private byte leaves the
+ * cell the deadman watches frozen at zero.
+ *
+ * This used to pass &tick_flag and &frame_count, main.c's own
+ * bytes. They stay for main's loop and for the liveness tell
+ * README describes; the cold boot uses the board's. */
+#define B_TICK 0x400016u
+#define B_HEART 0x4003F0u
+
 extern volatile unsigned char tick_flag;
 extern volatile unsigned char frame_count;
 
@@ -170,7 +188,7 @@ static const struct sis_1464a board_cold = {
     &board_reg, &board_dereg, &board_ctr,
     &board_lvl, &board_arms, &board_pal,
     &board_desc, &board_boot,
-    &tick_flag, &frame_count
+    (volatile uint8_t *)B_TICK, (volatile uint8_t *)B_HEART
 };
 
 /* ---- the cartridge entry prologue, $100A8 ---- */
