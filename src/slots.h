@@ -722,6 +722,35 @@ void sis_bounce(uint8_t *slot, const struct sis_bounce *t);
  * waypoint bytes are read through mem (FUN_00015460). */
 void sis_seqstep(uint8_t *slot, const uint8_t *mem);
 
+/* Foe target selection (FUN_00015670): walk the player slots at
+ * `slots` on a $E2 stride and keep the LAST one that is live at
+ * +0x18, carries the foe's own class at +0x1B, has |vx| + |vy|
+ * over $C000, does not hold 2 at +0x36, and is in mode 0, 1 or 5
+ * at +0x1A. A candidate is dropped when any OTHER live mode-1
+ * foe already holds its index, so two foes do not chase one
+ * player; the foe's own record is skipped, so it keeps a target
+ * it already has. The winner's index byte is published to the
+ * foe's +0x56, and when the two are between $180 and $280 apart
+ * the foe takes mode 1 and runs sis_seqstep. Both band edges are
+ * rejected.
+ *
+ * `count` is a WORD and `avail` the counter the walk decrements
+ * per candidate; on the board avail is that word's own low byte,
+ * which is why "avail unchanged" is the ROM's test for having
+ * found nothing, and why its uninitialized pick register is out
+ * of reach. They are separate fields here so a fixture can stage
+ * them apart; diff_15670.rhai pins the board's arrangement. */
+struct sis_foetarget {
+    uint8_t *mem;
+    uint32_t rec;    /* the foe slot choosing a target */
+    uint32_t slots;  /* $400018, player slots on a $E2 stride */
+    uint32_t count;  /* $400396 */
+    uint32_t avail;  /* $400397 */
+    uint32_t foes;   /* $401302, the four stride-$60 foe slots */
+};
+
+void sis_foetarget(const struct sis_foetarget *t);
+
 /* Enemy movement, in plain terms: these functions choose an
  * enemy facing direction, test whether the next cell is free,
  * and select the matching animation. A move is probed while the

@@ -3097,6 +3097,99 @@ void sis_seqstep(uint8_t *slot, const uint8_t *mem)
     slot[0x25] = (uint8_t)(mode == 0 || mode == 4 ? 2 : 1);
 }
 
+/* Is any OTHER live foe already chasing this player index? The
+ * scan skips the caller's own record, which is what lets a foe
+ * keep a target it already holds. */
+static int way_taken(const uint8_t *mem, const struct sis_foetarget *t,
+                     uint32_t idx_at)
+{
+    int taken = 0;
+    int k;
+
+    for (k = 0; k < 4; k++) {
+        uint32_t f = t->foes + (uint32_t)k * 0x60u;
+
+        if (f != t->rec && mem[f + 0x18u] == 1u && mem[f + 0x1Au] == 1u
+            && (int16_t)(int8_t)mem[idx_at]
+                   == (int16_t)setup_u16(mem, f + 0x56u))
+            taken = 1;
+    }
+    return taken;
+}
+
+void sis_foetarget(const struct sis_foetarget *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t rec = t->rec;
+    int16_t count = (int16_t)setup_u16(mem, t->count);
+    int8_t avail = (int8_t)mem[t->avail];
+    uint32_t pick = 0;
+    uint16_t dx;
+    uint16_t dy;
+    int32_t score;
+    uint32_t d;
+    uint8_t i = 0;
+
+    /* The walk counts in a BYTE against a WORD, so a count past
+     * 127 never matches and the ROM spins. Kept as it is. */
+    while ((int16_t)(int8_t)i != count) {
+        uint32_t p = t->slots + (uint32_t)i * 0xE2u;
+        uint32_t ax = setup_u32(mem, p);
+        uint32_t ay = setup_u32(mem, p + 4u);
+
+        if ((int32_t)ax < 0)
+            ax = (uint32_t)(0u - ax);
+        if ((int32_t)ay < 0)
+            ay = (uint32_t)(0u - ay);
+        if (mem[p + 0x18u] == 1u
+            && mem[rec + 0x1Bu] == mem[p + 0x1Bu]
+            && (int32_t)(ay + ax) > 0xC000
+            && mem[p + 0x36u] != 2u
+            && (mem[p + 0x1Au] == 0u || mem[p + 0x1Au] == 1u
+                || mem[p + 0x1Au] == 5u)
+            && !way_taken(mem, t, p + 0x19u)) {
+            /* The LAST passing slot wins: no distance is weighed
+             * here, unlike the waypoint pickers. */
+            avail = (int8_t)(avail - 1);
+            pick = p;
+        }
+        i = (uint8_t)(i + 1u);
+    }
+    /* avail unchanged means nothing passed. On the board it
+     * cannot start out unequal, being the count word's own low
+     * byte, which is what keeps `pick` from being used at 0. */
+    if ((int16_t)avail == count)
+        return;
+    if (count == 2 && avail == 0)
+        pick = sis_paircmp(mem + t->slots + 0xE2u, mem + t->slots) != 0
+                   ? t->slots + 0xE2u
+                   : t->slots;
+
+    /* $15794 recomputes sis_paircmp's answer into D0 here and the
+     * next instruction overwrites D0, so it is omitted. */
+    d = setup_u32(mem, pick + 0x0Cu) - setup_u32(mem, rec + 0x0Cu);
+    if ((int32_t)d < 0)
+        d = (uint32_t)(0u - d);
+    dx = (uint16_t)((int32_t)d >> 12);
+    d = setup_u32(mem, pick + 0x10u) - setup_u32(mem, rec + 0x10u);
+    if ((int32_t)d < 0)
+        d = (uint32_t)(0u - d);
+    dy = (uint16_t)((int32_t)d >> 12);
+    /* Octagonal again, but NOT octdist's scale: these deltas are
+     * shifted right 12 and scored max + 3*(min>>3), where $14DEC
+     * shifts right 19, scales by 16 and scores 16*max + 6*min. */
+    if (dx > dy)
+        score = (int32_t)(((uint32_t)dy >> 3) * 3u + dx);
+    else
+        score = (int32_t)(((uint32_t)dx >> 3) * 3u + dy);
+    setup_put16(mem, rec + 0x56u,
+                (uint16_t)(int16_t)(int8_t)mem[pick + 0x19u]);
+    if (score > 0x180 && score < 0x280) {
+        mem[rec + 0x1Au] = 1u;
+        sis_seqstep(mem + rec, mem);
+    }
+}
+
 void sis_tilt(uint8_t *slot, const uint8_t *mem, uint32_t disp,
               uint32_t t0)
 {

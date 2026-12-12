@@ -247,6 +247,84 @@ static void tlt_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
     put32(slot, 4, (uint32_t)vy);
 }
 
+/* Staging for sis_foetarget, laid out the way diff_15670.rhai
+ * lays out the board: two player slots a $E2 stride apart, the
+ * count word with its own low byte as the counter, four foe
+ * slots on a $60 stride, and a waypoint pair for sis_seqstep. */
+#define FT_PLAY 0x100u
+#define FT_CNT 0x400u
+#define FT_FOES 0x800u
+#define FT_WAY 0x1000u
+
+/* Zero every field a case reads on both player slots, so a case
+ * meaning to stage one candidate stages exactly one. */
+static void ft_clear_players(uint8_t *mem)
+{
+    unsigned int k;
+
+    for (k = 0; k < 2; k++) {
+        uint32_t p = FT_PLAY + k * 0xE2u;
+
+        put32(mem, p, 0);
+        put32(mem, p + 4u, 0);
+        put32(mem, p + 0x0Cu, 0);
+        put32(mem, p + 0x10u, 0);
+        mem[p + 0x18u] = 0;
+        mem[p + 0x19u] = 0;
+        mem[p + 0x1Au] = 0;
+        mem[p + 0x1Bu] = 0;
+        mem[p + 0x36u] = 0;
+    }
+}
+
+/* A player slot that passes every test unless an argument says
+ * otherwise: live, the given class, mode, +0x36 and speed. */
+static void ft_player(uint8_t *mem, uint32_t p, uint8_t idx, uint8_t mode,
+                      uint8_t cls, uint8_t f36, uint32_t speed, uint32_t x)
+{
+    put32(mem, p, speed);
+    put32(mem, p + 4u, 0);
+    put32(mem, p + 0x0Cu, x);
+    put32(mem, p + 0x10u, 0);
+    mem[p + 0x18u] = 1;
+    mem[p + 0x19u] = idx;
+    mem[p + 0x1Au] = mode;
+    mem[p + 0x1Bu] = cls;
+    mem[p + 0x36u] = f36;
+}
+
+/* The other three foes dead, so nothing holds an index unless a
+ * case says so. Foe 0 is the subject and is staged separately. */
+static void ft_clear_foes(uint8_t *mem)
+{
+    unsigned int k;
+
+    for (k = 1; k < 4; k++) {
+        uint32_t f = FT_FOES + k * 0x60u;
+
+        mem[f + 0x18u] = 0;
+        mem[f + 0x1Au] = 0;
+        put16(mem, f + 0x56u, 0);
+    }
+}
+
+/* The subject foe at the origin, +0x56 poisoned so a routine
+ * that stored nothing is caught, +0x1A and +0x5C clear so mode 1
+ * and a sis_seqstep call both show up. */
+static void ft_subject(uint8_t *mem, uint8_t cls)
+{
+    put32(mem, FT_FOES + 0x0Cu, 0);
+    put32(mem, FT_FOES + 0x10u, 0);
+    mem[FT_FOES + 0x18u] = 1;
+    mem[FT_FOES + 0x1Au] = 0;
+    mem[FT_FOES + 0x1Bu] = cls;
+    put32(mem, FT_FOES + 0x4Au, FT_WAY);
+    put16(mem, FT_FOES + 0x56u, 0x5A5Au);
+    put32(mem, FT_FOES + 0x5Cu, 0);
+    mem[FT_WAY] = 0;
+    mem[FT_WAY + 1u] = 0;
+}
+
 /* Lay out a waypoint list for sis_waynear: n four-byte entries
  * of signed x/y at mem+off, an $FF/$FF terminator after them,
  * and the slot's +0x4E pointing at the list. */
@@ -1025,6 +1103,154 @@ int main(void)
         way_list(mem, 0x200, slot, j9, 1);
         sis_waynear(slot, mem, none);
         check(get32(slot, 0x4A) == 0x200u, "waynear j9 sign-extends");
+    }
+    {
+        /* Foe target selection: the twelve cases diff_15670.rhai
+         * runs on the board, same order and same numbers. $200
+         * apart scores $200, inside the $180..$280 band. */
+        static uint8_t mem[0x1100];
+        struct sis_foetarget ft;
+
+        memset(&ft, 0, sizeof ft);
+        ft.mem = mem;
+        ft.rec = FT_FOES;
+        ft.slots = FT_PLAY;
+        ft.count = FT_CNT;
+        ft.avail = FT_CNT + 1u;
+        ft.foes = FT_FOES;
+
+        /* j0: count 0, so the counter starts equal and the walk
+         * never runs. Nothing is published. */
+        memset(mem, 0, sizeof mem);
+        put16(mem, FT_CNT, 0);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 0, 3, 0, 0xC001u, 0x200000u);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 0x5A5Au,
+              "foetarget j0 count 0 writes nothing");
+
+        /* j1: one candidate passing everything, inside the band,
+         * so the index publishes, mode 1 is taken and seqstep
+         * runs. */
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 0, 3, 0, 0xC001u, 0x200000u);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 7,
+              "foetarget j1 index reaches +0x56");
+        check(mem[FT_FOES + 0x1Au] == 1, "foetarget j1 mode 1 taken");
+        check(get32(mem, FT_FOES + 0x5Cu) != 0,
+              "foetarget j1 seqstep ran");
+
+        /* j2 and j3: both band edges are rejected, and the index
+         * publishes either way. */
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 0, 3, 0, 0xC001u, 0x180000u);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 7,
+              "foetarget j2 index still published");
+        check(mem[FT_FOES + 0x1Au] == 0, "foetarget j2 $180 out of band");
+
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 0, 3, 0, 0xC001u, 0x280000u);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 7,
+              "foetarget j3 index still published");
+        check(mem[FT_FOES + 0x1Au] == 0, "foetarget j3 $280 out of band");
+
+        /* j4 to j8: each rejection test on its own. */
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 0, 3, 0, 0xC001u, 0x200000u);
+        mem[FT_PLAY + 0x18u] = 0;
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 0x5A5Au,
+              "foetarget j4 dead slot is no candidate");
+
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 0, 4, 0, 0xC001u, 0x200000u);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 0x5A5Au,
+              "foetarget j5 class must match");
+
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 0, 3, 0, 0xC000u, 0x200000u);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 0x5A5Au,
+              "foetarget j6 speed $C000 rejected");
+
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 0, 3, 2, 0xC001u, 0x200000u);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 0x5A5Au,
+              "foetarget j7 +0x36 of 2 rejected");
+
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 2, 3, 0, 0xC001u, 0x200000u);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 0x5A5Au,
+              "foetarget j8 mode 2 rejected");
+
+        /* j9: mode 5 IS accepted, which j8 alone cannot separate
+         * from a test allowing only 0 and 1. */
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 5, 3, 0, 0xC001u, 0x200000u);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 7,
+              "foetarget j9 mode 5 accepted");
+
+        /* j10: another live mode-1 foe already holds index 7. */
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        ft_player(mem, FT_PLAY, 7, 0, 3, 0, 0xC001u, 0x200000u);
+        mem[FT_FOES + 0x60u + 0x18u] = 1;
+        mem[FT_FOES + 0x60u + 0x1Au] = 1;
+        put16(mem, FT_FOES + 0x60u + 0x56u, 7);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 0x5A5Au,
+              "foetarget j10 taken index is dropped");
+
+        /* j11: the subject holding that index does not count as
+         * taken, because the scan skips its own record. */
+        put16(mem, FT_CNT, 1);
+        ft_clear_players(mem);
+        ft_clear_foes(mem);
+        ft_subject(mem, 3);
+        mem[FT_FOES + 0x1Au] = 1;
+        put16(mem, FT_FOES + 0x56u, 7);
+        ft_player(mem, FT_PLAY, 7, 0, 3, 0, 0xC001u, 0x200000u);
+        sis_foetarget(&ft);
+        check(get16(mem, FT_FOES + 0x56u) == 7,
+              "foetarget j11 self does not take");
     }
     {
         /* Record advance by the indexed byte times six. */
