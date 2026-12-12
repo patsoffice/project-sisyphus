@@ -2,19 +2,31 @@
  * in each bank. The marble bank additionally zeroes the two longs
  * and the flag byte the orientation code fills in. */
 #include "slots.h"
+
+#include "membus.h"
 #include "rand.h"
 #include "respawn.h"
 #include "t6g.h"
 
-static uint16_t setup_u16(const uint8_t *mem, uint32_t off)
+/* Thin wrappers over src/membus.h, matching the dchain move:
+ * the byte assembly used to opt this TU out of
+ * SIS_NATIVE_MEMBUS at every one of its 582 call sites.
+ * Names stay so the diff stays reviewable; they inline
+ * to one load or store.
+ *
+ * Over the POINTER forms (rd_be16/rd_be32) rather than the
+ * base-plus-offset ones: most call sites pass the image
+ * base, but many pass a slot or work pointer instead, and
+ * the plain forms would audit only the small offset there
+ * instead of the true address. */
+static inline uint16_t setup_u16(const uint8_t *mem, uint32_t off)
 {
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1]);
+    return rd_be16(mem + off);
 }
 
-static uint32_t setup_u32(const uint8_t *mem, uint32_t off)
+static inline uint32_t setup_u32(const uint8_t *mem, uint32_t off)
 {
-    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1] << 16) |
-           ((uint32_t)mem[off + 2] << 8) | mem[off + 3];
+    return rd_be32(mem + off);
 }
 
 static uint16_t absdiff(int16_t a, int16_t b)
@@ -26,18 +38,14 @@ static uint16_t absdiff(int16_t a, int16_t b)
     return d;
 }
 
-static void setup_put16(uint8_t *mem, uint32_t off, uint16_t v)
+static inline void setup_put16(uint8_t *mem, uint32_t off, uint16_t v)
 {
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1] = (uint8_t)v;
+    wr_be16(mem + off, v);
 }
 
-static void setup_put32(uint8_t *mem, uint32_t off, uint32_t v)
+static inline void setup_put32(uint8_t *mem, uint32_t off, uint32_t v)
 {
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1] = (uint8_t)(v >> 16);
-    mem[off + 2] = (uint8_t)(v >> 8);
-    mem[off + 3] = (uint8_t)v;
+    wr_be32(mem + off, v);
 }
 
 void sis_setup(struct sis_setup *t)
