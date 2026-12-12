@@ -3,6 +3,7 @@
  * and the flag byte the orientation code fills in. */
 #include "slots.h"
 
+#include "dchain.h"
 #include "membus.h"
 #include "rand.h"
 #include "respawn.h"
@@ -3187,6 +3188,192 @@ void sis_foetarget(const struct sis_foetarget *t)
     if (score > 0x180 && score < 0x280) {
         mem[rec + 0x1Au] = 1u;
         sis_seqstep(mem + rec, mem);
+    }
+}
+
+/* The target +0x56 names, through the $1EFF6 pointer table. */
+static uint32_t foe_target(const uint8_t *mem, uint32_t slot,
+                           const struct sis_foestep *t)
+{
+    uint32_t i = (uint32_t)(int32_t)(int16_t)setup_u16(mem, slot + 0x56u);
+
+    return setup_u32(mem, t->eff6 + (i << 2));
+}
+
+/* Modes 0 and 3: walk the waypoint list. The first test is
+ * against the list HEAD and resets the whole sequence; the
+ * second is against the CURRENT entry and only advances. Both
+ * advance the same way and both clear a mode of 3. */
+static void foe_walk(uint8_t *mem, uint32_t slot,
+                     const struct sis_foestep *t)
+{
+    int16_t tx = (int16_t)((int32_t)setup_u32(mem, slot + 0x0Cu) >> 19);
+    int16_t ty = (int16_t)((int32_t)setup_u32(mem, slot + 0x10u) >> 19);
+    uint32_t head = setup_u32(mem, slot + 0x4Eu);
+    uint32_t cur = setup_u32(mem, slot + 0x4Au);
+    uint32_t next = head
+                    + ((uint32_t)(int32_t)(int8_t)mem[cur + 2u] << 2);
+
+    if ((int16_t)(int8_t)mem[head] == tx
+        && (int16_t)(int8_t)mem[head + 1u] == ty
+        && setup_u32(mem, slot + 0x5Cu) != 0x00020C18u) {
+        if (mem[slot + 0x1Au] == 3u)
+            mem[slot + 0x1Au] = 0;
+        setup_put32(mem, slot + 0x5Cu, 0x00020C18u);
+        setup_put32(mem, slot + 4u, 0);
+        setup_put32(mem, slot, 0);
+        mem[slot + 0x26u] = 1;
+        setup_put32(mem, slot + 0x58u, setup_u32(mem, slot + 0x5Cu));
+        mem[slot + 0x24u] = 0;
+        mem[slot + 0x25u] = 2;
+        setup_put32(mem, slot + 0x4Au, next);
+    } else if ((int16_t)(int8_t)mem[cur] == tx
+               && (int16_t)(int8_t)mem[cur + 1u] == ty) {
+        if (mem[slot + 0x1Au] == 3u)
+            mem[slot + 0x1Au] = 0;
+        setup_put32(mem, slot + 0x4Au, next);
+        sis_seqstep(mem + slot, mem);
+    } else {
+        sis_seqstep(mem + slot, mem);
+    }
+    if (mem[slot + 0x1Au] == 0u) {
+        struct sis_foetarget tg;
+
+        tg.mem = mem;
+        tg.rec = slot;
+        tg.slots = t->slots;
+        tg.count = t->count;
+        tg.avail = t->avail;
+        tg.foes = t->foes;
+        sis_foetarget(&tg);
+    }
+}
+
+/* Mode 1: chase the target named by +0x56. */
+static void foe_chase(uint8_t *mem, uint32_t slot,
+                      const struct sis_foestep *t)
+{
+    uint32_t tgt = foe_target(mem, slot, t);
+    uint32_t dx = setup_u32(mem, tgt + 0x0Cu) - setup_u32(mem, slot + 0x0Cu);
+    uint32_t dy = setup_u32(mem, tgt + 0x10u) - setup_u32(mem, slot + 0x10u);
+    uint32_t a = dx;
+    int16_t m1;
+    int16_t m2;
+
+    if ((int32_t)a < 0)
+        a = (uint32_t)(0u - a);
+    m1 = (int16_t)((int32_t)a >> 12);
+    a = dy;
+    if ((int32_t)a < 0)
+        a = (uint32_t)(0u - a);
+    m2 = (int16_t)((int32_t)a >> 12);
+    if (m1 > 0x100 || m2 > 0x100) {
+        mem[slot + 0x1Au] = 6;
+    } else {
+        /* Signed here, where sis_foetarget's compare and shift
+         * are unsigned. The ROM scores this in 16 bits, but both
+         * axes are already gated to $100 above, so the widest
+         * reachable score is 352 and the int form cannot differ
+         * from the word one. */
+        int sc = m1 > m2 ? (m2 >> 3) * 3 + m1 : (m1 >> 3) * 3 + m2;
+
+        if (sc < 0x70) {
+            setup_put32(mem, tgt + 0x0Cu, setup_u32(mem, slot + 0x0Cu));
+            setup_put32(mem, tgt + 0x10u, setup_u32(mem, slot + 0x10u));
+            mem[tgt + 0x1Au] = 7;
+            mem[slot + 0x1Au] = 5;
+            sis_sound(mem, t->sdis, t->slatch, 0x33);
+        } else {
+            if (sc < 0xC0) {
+                int16_t qx = (int16_t)((int32_t)dx / sc);
+                int16_t qy = (int16_t)((int32_t)dy / sc);
+
+                setup_put32(mem, tgt,
+                            (uint32_t)(((int32_t)(0x400 * qx)) >> 4));
+                setup_put32(mem, tgt + 4u,
+                            (uint32_t)(((int32_t)(0x400 * qy)) >> 4));
+            }
+            mem[slot + 0x1Au] = 6;
+        }
+    }
+    sis_seqstep(mem + slot, mem);
+}
+
+/* Mode 2: fold velocity, take the step, and keep it only when
+ * the ground under the slot did not change. */
+static void foe_step(uint8_t *mem, uint32_t slot,
+                     const struct sis_foestep *t)
+{
+    sis_25e7c(mem, slot, 2, t->d);
+    if (setup_u32(mem, slot) == 0 && setup_u32(mem, slot + 4u) == 0) {
+        mem[slot + 0x1Au] = 4;
+    } else {
+        uint32_t x = setup_u32(mem, slot + 0x0Cu);
+        uint32_t y = setup_u32(mem, slot + 0x10u);
+        uint32_t z = setup_u32(mem, slot + 0x14u);
+        int32_t g;
+
+        setup_put32(mem, slot + 0x0Cu, x + setup_u32(mem, slot));
+        setup_put32(mem, slot + 0x10u, y + setup_u32(mem, slot + 4u));
+        sis_1bb08(mem, slot, t->bb);
+        g = sis_rground(mem, 1, t->rsp);
+        setup_put32(mem, slot + 0x14u, (uint32_t)g);
+        if ((int32_t)z != g) {
+            mem[slot + 0x1Au] = (uint8_t)((int32_t)z > g ? 4 : 1);
+            setup_put32(mem, slot + 0x0Cu, x);
+            setup_put32(mem, slot + 0x10u, y);
+            setup_put32(mem, slot + 0x14u, z);
+        }
+    }
+    sis_seqstep(mem + slot, mem);
+}
+
+/* Modes 5 and 6: snap to the $40000 grid, and from 5 only, run
+ * the death jingle and respawn the target before re-aiming. */
+static void foe_snap(uint8_t *mem, uint32_t slot,
+                     const struct sis_foestep *t)
+{
+    setup_put32(mem, slot + 0x0Cu,
+                (setup_u32(mem, slot + 0x0Cu) & 0xFFF80000u) + 0x40000u);
+    setup_put32(mem, slot + 0x10u,
+                (setup_u32(mem, slot + 0x10u) & 0xFFF80000u) + 0x40000u);
+    if (mem[slot + 0x1Au] == 5u) {
+        uint32_t tgt = foe_target(mem, slot, t);
+
+        sis_diesound(mem, t->sdis, t->slatch, t->lvl);
+        mem[tgt + 0x57u] = 0x65;
+        sis_rspawn(mem, tgt, 4, t->rsp);
+    }
+    mem[slot + 0x1Au] = 3;
+    sis_waynear(mem + slot, mem, t->none);
+    sis_seqstep(mem + slot, mem);
+}
+
+void sis_foestep(uint32_t slot, const struct sis_foestep *t)
+{
+    uint8_t *mem = t->mem;
+    int mode = (int)(int8_t)mem[slot + 0x1Au];
+
+    if (mode < 0 || mode > 6)
+        return;
+    switch (mode) {
+    case 0:
+    case 3:
+        foe_walk(mem, slot, t);
+        break;
+    case 1:
+        foe_chase(mem, slot, t);
+        break;
+    case 2:
+        foe_step(mem, slot, t);
+        break;
+    case 4:
+        mem[slot + 0x1Au] = 1;
+        sis_seqstep(mem + slot, mem);
+        break;
+    default:
+        foe_snap(mem, slot, t);
+        break;
     }
 }
 

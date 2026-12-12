@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "dchain.h"
 #include "respawn.h"
 #include "slots.h"
 #include "t6g.h"
@@ -245,6 +246,47 @@ static void tlt_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
     memset(slot, 0, 0x20);
     put32(slot, 0, (uint32_t)vx);
     put32(slot, 4, (uint32_t)vy);
+}
+
+/* Staging for sis_foestep, mirroring diff_15148.rhai. The foe
+ * table base is the subject foe, the target player sits clear of
+ * it, and the count word is pinned to 0 so the target scan arm 0
+ * ends in returns at once and leaves arm 0's own stores alone. */
+/* Above $2000, clear of the respawn fixture's own layout: arm 5
+ * runs sis_rspawn, and a zeroed respawn context is NOT inert -
+ * it reaches sis_rnear through a null and takes a SEGV - so this
+ * shares atl_rsp_init's staging rather than inventing one. */
+#define FS_FOE 0x2000u
+#define FS_PLAY 0x2200u
+#define FS_EFF6 0x2400u
+#define FS_WAY 0x2420u
+#define FS_CNT 0x2440u
+#define FS_EEF8 0x2460u
+#define FS_SDIS 0x24A0u
+#define FS_SLATCH 0x24A2u
+#define FS_LVL 0x24A4u
+#define FS_TERM 0x2500u
+
+/* A foe slot with nothing set but the fields an arm reads. */
+static void fs_foe(uint8_t *mem, uint8_t mode)
+{
+    memset(mem + FS_FOE, 0, 0x62);
+    mem[FS_FOE + 0x18u] = 1;
+    mem[FS_FOE + 0x1Au] = mode;
+    put32(mem, FS_FOE + 0x4Au, FS_WAY);
+    put32(mem, FS_FOE + 0x4Eu, FS_WAY);
+    put16(mem, FS_CNT, 0);
+}
+
+/* A waypoint entry: x, y, and the signed link the advance
+ * scales by 4 from the head. */
+static void fs_way(uint8_t *mem, unsigned int i, int8_t x, int8_t y,
+                   int8_t link)
+{
+    mem[FS_WAY + i * 4u] = (uint8_t)x;
+    mem[FS_WAY + i * 4u + 1u] = (uint8_t)y;
+    mem[FS_WAY + i * 4u + 2u] = (uint8_t)link;
+    mem[FS_WAY + i * 4u + 3u] = 0;
 }
 
 /* Staging for sis_foetarget, laid out the way diff_15670.rhai
@@ -1251,6 +1293,186 @@ int main(void)
         sis_foetarget(&ft);
         check(get16(mem, FT_FOES + 0x56u) == 7,
               "foetarget j11 self does not take");
+    }
+    {
+        /* Foe state machine: the fourteen cases diff_15148.rhai
+         * runs on the board, same order and same numbers. */
+        static uint8_t mem[ATL_MEMSZ];
+        struct sis_foestep fs;
+        struct sis_121b8 shell;
+        struct sis_respawn rsp;
+        struct sis_1bb08 bb;
+
+        memset(&shell, 0, sizeof shell);
+        atl_rsp_init(&rsp);
+        memset(&bb, 0, sizeof bb);
+        shell.eef8 = FS_EEF8;
+
+        memset(&fs, 0, sizeof fs);
+        fs.mem = mem;
+        fs.eff6 = FS_EFF6;
+        fs.slots = FS_PLAY;
+        fs.count = FS_CNT;
+        fs.avail = FS_CNT + 1u;
+        fs.foes = FS_FOE;
+        fs.sdis = FS_SDIS;
+        fs.slatch = FS_SLATCH;
+        fs.lvl = FS_LVL;
+        fs.none = 0;
+        fs.bb = &bb;
+        fs.rsp = &rsp;
+        fs.d = &shell;
+
+        memset(mem, 0, sizeof mem);
+        put32(mem, FS_EFF6, FS_PLAY);
+        /* sis_rnear, which arm 5 reaches through sis_rspawn,
+         * walks the table at tab1e until a $FF byte. An all-zero
+         * image has none before the array ends, which ASan
+         * reports as a global overflow, so point it at one. */
+        put32(mem, R_TABE, FS_TERM);
+        mem[FS_TERM] = 0xFF;
+
+        /* j0 and j1: both rejections leave everything alone. */
+        fs_foe(mem, 0xFF);
+        put32(mem, FS_FOE + 0x5Cu, 0x5A5A5A5Au);
+        sis_foestep(FS_FOE, &fs);
+        check(get32(mem, FS_FOE + 0x5Cu) == 0x5A5A5A5Au,
+              "foestep j0 negative mode rejected");
+        check(mem[FS_FOE + 0x1Au] == 0xFF, "foestep j0 mode untouched");
+
+        fs_foe(mem, 7);
+        put32(mem, FS_FOE + 0x5Cu, 0x5A5A5A5Au);
+        sis_foestep(FS_FOE, &fs);
+        check(get32(mem, FS_FOE + 0x5Cu) == 0x5A5A5A5Au,
+              "foestep j1 mode 7 rejected");
+
+        /* j2: arm 4 takes mode 1 and runs the stepper. */
+        fs_foe(mem, 4);
+        sis_foestep(FS_FOE, &fs);
+        check(mem[FS_FOE + 0x1Au] == 1, "foestep j2 arm 4 takes mode 1");
+        check(get32(mem, FS_FOE + 0x5Cu) != 0, "foestep j2 stepper ran");
+
+        /* j3: arm 0 with the HEAD matching resets the sequence
+         * and advances by the current entry's link. */
+        fs_foe(mem, 0);
+        fs_way(mem, 0, 0, 0, 2);
+        fs_way(mem, 1, 9, 9, 0);
+        fs_way(mem, 2, 8, 8, 0);
+        put32(mem, FS_FOE + 0x4Au, FS_WAY);
+        sis_foestep(FS_FOE, &fs);
+        check(get32(mem, FS_FOE + 0x4Au) == FS_WAY + 8u,
+              "foestep j3 head hit advances by the link");
+        check(mem[FS_FOE + 0x25u] == 2, "foestep j3 head hit stages +0x25");
+
+        /* j4: the CURRENT entry matching advances without the
+         * reset, which +0x25 staying clear separates from j3. */
+        fs_foe(mem, 0);
+        fs_way(mem, 0, 5, 5, 0);
+        fs_way(mem, 1, 0, 0, 3);
+        fs_way(mem, 3, 7, 7, 0);
+        put32(mem, FS_FOE + 0x4Au, FS_WAY + 4u);
+        put32(mem, FS_FOE + 0x5Cu, 0x00020C18u);
+        sis_foestep(FS_FOE, &fs);
+        check(get32(mem, FS_FOE + 0x4Au) == FS_WAY + 12u,
+              "foestep j4 current hit advances");
+
+        /* j5: neither matches, so the pointer stays put. */
+        fs_foe(mem, 0);
+        fs_way(mem, 0, 5, 5, 0);
+        fs_way(mem, 1, 6, 6, 0);
+        put32(mem, FS_FOE + 0x4Au, FS_WAY + 4u);
+        sis_foestep(FS_FOE, &fs);
+        check(get32(mem, FS_FOE + 0x4Au) == FS_WAY + 4u,
+              "foestep j5 a miss does not advance");
+
+        /* j6: mode 3 shares the body and clears to 0 on a hit. */
+        fs_foe(mem, 3);
+        fs_way(mem, 0, 0, 0, 1);
+        fs_way(mem, 1, 4, 4, 0);
+        put32(mem, FS_FOE + 0x4Au, FS_WAY);
+        sis_foestep(FS_FOE, &fs);
+        check(mem[FS_FOE + 0x1Au] == 0, "foestep j6 mode 3 clears to 0");
+
+        /* j7: arm 1 with the target on top of the foe catches it. */
+        fs_foe(mem, 1);
+        memset(mem + FS_PLAY, 0, 0xE2);
+        put16(mem, FS_FOE + 0x56u, 0);
+        put32(mem, FS_FOE + 0x0Cu, 0x40000u);
+        put32(mem, FS_FOE + 0x10u, 0x40000u);
+        put32(mem, FS_PLAY + 0x0Cu, 0x40000u);
+        put32(mem, FS_PLAY + 0x10u, 0x40000u);
+        sis_foestep(FS_FOE, &fs);
+        check(mem[FS_FOE + 0x1Au] == 5, "foestep j7 under $70 takes mode 5");
+        check(mem[FS_PLAY + 0x1Au] == 7, "foestep j7 target takes mode 7");
+        check(get32(mem, FS_PLAY + 0x0Cu) == 0x40000u,
+              "foestep j7 target moved onto the foe");
+
+        /* j8: the mid band divides a velocity into the target. */
+        fs_foe(mem, 1);
+        memset(mem + FS_PLAY, 0, 0xE2);
+        put16(mem, FS_FOE + 0x56u, 0);
+        put32(mem, FS_PLAY + 0x0Cu, 0x80000u);
+        sis_foestep(FS_FOE, &fs);
+        check(mem[FS_FOE + 0x1Au] == 6, "foestep j8 mid band takes mode 6");
+        check(get32(mem, FS_PLAY) != 0, "foestep j8 mid band sets velocity");
+
+        /* j9 and j10: the far edge and the $100 axis skip both
+         * reach mode 6 with no velocity written. */
+        fs_foe(mem, 1);
+        memset(mem + FS_PLAY, 0, 0xE2);
+        put16(mem, FS_FOE + 0x56u, 0);
+        put32(mem, FS_PLAY + 0x0Cu, 0xC0000u);
+        sis_foestep(FS_FOE, &fs);
+        check(mem[FS_FOE + 0x1Au] == 6, "foestep j9 $C0 takes mode 6");
+        check(get32(mem, FS_PLAY) == 0, "foestep j9 $C0 writes no velocity");
+
+        fs_foe(mem, 1);
+        memset(mem + FS_PLAY, 0, 0xE2);
+        put16(mem, FS_FOE + 0x56u, 0);
+        put32(mem, FS_PLAY + 0x0Cu, 0x200000u);
+        sis_foestep(FS_FOE, &fs);
+        check(mem[FS_FOE + 0x1Au] == 6, "foestep j10 over $100 takes mode 6");
+        check(get32(mem, FS_PLAY) == 0,
+              "foestep j10 over $100 writes no velocity");
+
+        /* j11: arm 2 with both velocity longs zero stops at mode
+         * 4, before any of the heavy callees. */
+        fs_foe(mem, 2);
+        put32(mem, FS_FOE, 0);
+        put32(mem, FS_FOE + 4u, 0);
+        sis_foestep(FS_FOE, &fs);
+        check(mem[FS_FOE + 0x1Au] == 4,
+              "foestep j11 zero velocity takes mode 4");
+
+        /* j12: arm 5 snaps, stamps the target, and ends mode 3.
+         * $ABCDE keeps its bit 19, so y lands on $C0000. */
+        fs_foe(mem, 5);
+        memset(mem + FS_PLAY, 0, 0xE2);
+        put16(mem, FS_FOE + 0x56u, 0);
+        put32(mem, FS_FOE + 0x0Cu, 0x123456u);
+        put32(mem, FS_FOE + 0x10u, 0x0ABCDEu);
+        fs_way(mem, 0, 0, 0, 0);
+        sis_foestep(FS_FOE, &fs);
+        check(get32(mem, FS_FOE + 0x0Cu) == 0x140000u,
+              "foestep j12 x snaps to the grid");
+        check(get32(mem, FS_FOE + 0x10u) == 0xC0000u,
+              "foestep j12 y snaps to the grid");
+        check(mem[FS_FOE + 0x1Au] == 3, "foestep j12 arm 5 ends in mode 3");
+        check(mem[FS_PLAY + 0x57u] == 0x65,
+              "foestep j12 arm 5 stamps the target");
+
+        /* j13: arm 6 shares that body but does not stamp. */
+        fs_foe(mem, 6);
+        memset(mem + FS_PLAY, 0, 0xE2);
+        put16(mem, FS_FOE + 0x56u, 0);
+        put32(mem, FS_FOE + 0x0Cu, 0x123456u);
+        put32(mem, FS_FOE + 0x10u, 0x0ABCDEu);
+        fs_way(mem, 0, 0, 0, 0);
+        sis_foestep(FS_FOE, &fs);
+        check(get32(mem, FS_FOE + 0x0Cu) == 0x140000u,
+              "foestep j13 x still snaps");
+        check(mem[FS_FOE + 0x1Au] == 3, "foestep j13 arm 6 ends in mode 3");
+        check(mem[FS_PLAY + 0x57u] == 0, "foestep j13 arm 6 does not stamp");
     }
     {
         /* Record advance by the indexed byte times six. */

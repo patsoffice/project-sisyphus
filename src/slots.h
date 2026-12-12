@@ -24,6 +24,7 @@
  * phys.h. */
 struct sis_respawn;
 struct sis_121b8;
+struct sis_1bb08;
 
 /* Mover work context: work-RAM slot base and count, the live
  * count seed, the waypoint table, the rescale table, the
@@ -750,6 +751,48 @@ struct sis_foetarget {
 };
 
 void sis_foetarget(const struct sis_foetarget *t);
+
+/* Foe state machine (FUN_00015148): one step of the foe at
+ * `slot`, dispatched on its mode byte at +0x1A. The mode is
+ * sign-extended and anything outside 0..6 returns untouched;
+ * the rest index a word table at $15188 in which modes 0 and 3
+ * share a body, as do 5 and 6:
+ *
+ *   0, 3  walk the waypoint list, then pick a target
+ *   1     chase the target, catching or steering toward it
+ *   2     fold velocity, step, and accept or undo the step
+ *   4     take mode 1
+ *   5, 6  snap to the grid, die if 5, then re-aim
+ *
+ * Mode 1 scores distance the way sis_foetarget does, max +
+ * 3*(min>>3) on deltas shifted right 12, but its compare and
+ * shift are SIGNED where that one's are unsigned. Under $70 it
+ * catches the player, $70 to $BF steers with a divide, and $C0
+ * or more only takes mode 6; either axis past $100 skips the
+ * scoring outright.
+ *
+ * `none` is handed to sis_waynear, which the ROM reaches with
+ * the caller's D6 still live: $15148 saves neither D6 nor
+ * touches it, so the value passes through from ITS caller.
+ * `eff6` is the $1EFF6 table of target pointers that +0x56
+ * indexes, and `lvl` the word sis_diesound compares. */
+struct sis_foestep {
+    uint8_t *mem;
+    uint32_t eff6;    /* $1EFF6, four target pointers */
+    uint32_t slots;   /* $400018, for the target scan */
+    uint32_t count;   /* $400396 */
+    uint32_t avail;   /* $400397 */
+    uint32_t foes;    /* $401302 */
+    uint32_t sdis;    /* sound disable byte */
+    uint32_t slatch;  /* sound latch */
+    uint32_t lvl;     /* $400394 */
+    uint32_t none;    /* passed through to sis_waynear */
+    const struct sis_1bb08 *bb;
+    const struct sis_respawn *rsp;
+    const struct sis_121b8 *d;
+};
+
+void sis_foestep(uint32_t slot, const struct sis_foestep *t);
 
 /* Enemy movement, in plain terms: these functions choose an
  * enemy facing direction, test whether the next cell is free,
