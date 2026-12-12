@@ -437,4 +437,52 @@ struct bios_audit {
 void bios_stage_audit(struct bios_audit *stage,
                       const uint32_t args[BIOS_AUDIT_ARGS]);
 
+/* BIOS $2A24, reached from the cartridge as $100: blit a descriptor
+ * and register it in the four BIOS slots. $11654 calls it six
+ * times, three per flavour.
+ *
+ * HALF STAGED AND HALF MODELLED, like $4D98 above and for the same
+ * kind of reason. $2A3C calls $2572, which renders out of BIOS font
+ * tables into video RAM, so that half is recorded through the same
+ * struct bios_blit the blitters use. The registration IS modelled,
+ * because those four slots are the table $2678 scans and $31D0
+ * blanks - both already here, both reachable from the cartridge -
+ * so the cartridge reads this back.
+ *
+ * THE BLIT IS UNCONDITIONAL AND COMES FIRST. $2A3C runs before the
+ * search at $2A46, so a full table still stages a request and only
+ * then answers 0. Looking for a free slot before staging would be
+ * wrong, and diff_2a24.rhai's fourth vector pins it.
+ *
+ * `dst` and `attr` are WORDS even though every ROM caller pushes
+ * longs: $2A2C reads $16(A7) and $2A30 reads $1A(A7), the low words
+ * of the second and third. The high halves are discarded, so
+ * $11654's `$3000 - shift` arrives as a word.
+ *
+ * $2A34 sign-extends `dst` before pushing it for $2572 while $2A88
+ * stores the bare word, so on the board a `dst` with bit 15 set
+ * reaches the blitter as a negative long and the slot as $FFFF.
+ * The staged record keeps the word, which loses nothing: the long
+ * is exactly its sign extension.
+ *
+ * Answers 1 for the first free slot, or 0 with nothing registered
+ * when all four are taken. $2A4E tests the flag byte for NON-ZERO,
+ * so any value busies a slot and not only the 2 this writes.
+ *
+ * On the board the six tables are at $401F04, $401F1C, $401F14,
+ * $401F20, $401F28 and $401F30. Each is a field so a host fixture
+ * can place the slice in its own image. */
+struct bios_reg {
+    uint32_t tab;    /* $401F04, four longs: the descriptor */
+    uint32_t flags;  /* $401F1C, four bytes: 2 when taken */
+    uint32_t dest;   /* $401F14, four words: the destination */
+    uint32_t attr;   /* $401F20, four words: the attribute */
+    uint32_t zero;   /* $401F28, four words, cleared */
+    uint32_t live;   /* $401F30, four bytes, set to 1 */
+};
+
+int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
+                      struct bios_blit *stage, uint32_t desc,
+                      uint16_t dst, uint16_t attr);
+
 #endif /* SISYPHUS_BIOS_H */

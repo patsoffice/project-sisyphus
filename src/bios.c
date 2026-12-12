@@ -522,3 +522,32 @@ int32_t bios_startgame(uint8_t *mem, const struct bios_state *s, int32_t n)
     bios_put32(mem, base + 8u, 0);
     return 1;
 }
+
+__attribute__((section(".text.setup")))
+int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
+                      struct bios_blit *stage, uint32_t desc,
+                      uint16_t dst, uint16_t attr)
+{
+    unsigned int i;
+
+    /* $2A3C: the blit is asked for before the table is looked at,
+     * so it happens whether or not a slot is free. The record keeps
+     * the word; the long $2A34 pushes is its sign extension. */
+    bios_stage_blit(stage, BIOS_BLIT_WORDS, desc, dst);
+
+    for (i = 0; i < 4u; i++) {
+        /* $2A4E tests for NON-ZERO, so any value busies a slot. */
+        if (mem[r->flags + i] != 0) {
+            continue;
+        }
+        bios_put32(mem, r->tab + i * 4u, desc);
+        mem[r->flags + i] = 2;
+        bios_put16(mem, r->attr + i * 2u, attr);
+        bios_put16(mem, r->dest + i * 2u, dst);
+        mem[r->live + i] = 1;
+        bios_put16(mem, r->zero + i * 2u, 0);
+        return 1;
+    }
+    /* $2AB4: a full table answers 0, with the blit already made. */
+    return 0;
+}

@@ -42,6 +42,15 @@ static int failures;
 #define M_F39A 0x4A41u
 #define M_SCRATCH 0x4B00u
 
+/* $2A24's four registration slots. M_TAB and M_FLAGS above are
+ * already the $401F04/$401F1C pair bios_vinit blanks and bios_dereg
+ * scans - $2A24 fills the same table, so they are reused here and
+ * only the four parallel arrays are new. */
+#define M_RDEST 0x4A50u /* four words */
+#define M_RATTR 0x4A58u /* four words */
+#define M_RZERO 0x4A60u /* four words */
+#define M_RLIVE 0x4A68u /* four bytes */
+
 static volatile uint8_t tick;
 static volatile uint8_t counter;
 static int stop_feeder;
@@ -1476,6 +1485,97 @@ static void t_audit(void)
     check(ok, "4790 replaces the record with the zero request");
 }
 
+/* ---- $2A24, blit and register ------------------------------- */
+
+/* Half staged, half modelled, so both halves are asserted: the
+ * staged blit request and the four-slot registration. Every
+ * expectation was pinned on the board first by diff_2a24.rhai. */
+static const struct bios_reg rctx = {M_TAB,  M_FLAGS, M_RDEST,
+                                     M_RATTR, M_RZERO, M_RLIVE};
+
+/* Clear the whole slot table and the staged record. */
+static void base_reg(struct bios_blit *stage)
+{
+    memset(mem + M_TAB, 0, 16);
+    memset(mem + M_FLAGS, 0, 4);
+    memset(mem + M_RDEST, 0, 8);
+    memset(mem + M_RATTR, 0, 8);
+    memset(mem + M_RZERO, 0, 8);
+    memset(mem + M_RLIVE, 0, 4);
+    memset(stage, 0, sizeof *stage);
+}
+
+static void t_register(void)
+{
+    struct bios_blit stage;
+    int32_t got;
+
+    /* An empty table takes slot 0, and the blit is staged. */
+    base_reg(&stage);
+    got = bios_register(mem, &rctx, &stage, 0x00401E00u, 0x1800, 0x001E);
+    check(got == 1, "2a24 answers 1 when a slot was free");
+    check(get32(M_TAB) == 0x00401E00u, "2a24 slot 0 holds the descriptor");
+    check(mem[M_FLAGS] == 2, "2a24 slot 0 taken flag is 2");
+    check(get16(M_RDEST) == 0x1800, "2a24 slot 0 holds the destination");
+    check(get16(M_RATTR) == 0x001E, "2a24 slot 0 holds the attribute");
+    check(mem[M_RLIVE] == 1, "2a24 slot 0 second flag is 1");
+    check(get16(M_RZERO) == 0, "2a24 slot 0 clears its word");
+    check(stage.n == 1 && stage.entry == BIOS_BLIT_WORDS,
+          "2a24 stages one 2572 request");
+    check(stage.desc == 0x00401E00u && stage.arg == 0x1800,
+          "2a24 stages the descriptor and the destination word");
+
+    /* Any non-zero flag busies a slot, not only the 2 it writes,
+     * and the busy slot is left exactly as it was. */
+    base_reg(&stage);
+    mem[M_FLAGS] = 0x5A;
+    got = bios_register(mem, &rctx, &stage, 0x00401E40u, 0x3000, 0x0021);
+    check(got == 1, "2a24 still answers 1 from slot 1");
+    check(mem[M_FLAGS] == 0x5A, "2a24 leaves the busy flag alone");
+    check(get32(M_TAB) == 0, "2a24 leaves the busy slot's long alone");
+    check(get32(M_TAB + 4u) == 0x00401E40u, "2a24 registers in slot 1");
+    check(mem[M_FLAGS + 1u] == 2, "2a24 slot 1 taken flag is 2");
+    check(get16(M_RDEST + 2u) == 0x3000, "2a24 slot 1 destination");
+    check(get16(M_RATTR + 2u) == 0x0021, "2a24 slot 1 attribute");
+    check(mem[M_RLIVE + 1u] == 1, "2a24 slot 1 second flag");
+
+    /* The fourth slot is reachable. */
+    base_reg(&stage);
+    mem[M_FLAGS] = 1;
+    mem[M_FLAGS + 1u] = 1;
+    mem[M_FLAGS + 2u] = 1;
+    got = bios_register(mem, &rctx, &stage, 0x00401E80u, 0x3C00, 0x001E);
+    check(got == 1, "2a24 answers 1 from the fourth slot");
+    check(get32(M_TAB + 12u) == 0x00401E80u, "2a24 registers in slot 3");
+    check(mem[M_FLAGS + 3u] == 2, "2a24 slot 3 taken flag");
+
+    /* A full table registers nothing and answers 0 - but the blit
+     * was already asked for, because $2A3C runs before the search.
+     * This is the one that a free-slot-first port would fail. */
+    base_reg(&stage);
+    mem[M_FLAGS] = 1;
+    mem[M_FLAGS + 1u] = 1;
+    mem[M_FLAGS + 2u] = 1;
+    mem[M_FLAGS + 3u] = 1;
+    got = bios_register(mem, &rctx, &stage, 0x00401EC0u, 0x2000, 0x001E);
+    check(got == 0, "2a24 answers 0 when every slot is taken");
+    check(get32(M_TAB) == 0 && get32(M_TAB + 4u) == 0 &&
+              get32(M_TAB + 8u) == 0 && get32(M_TAB + 12u) == 0,
+          "2a24 a full table registers nothing");
+    check(mem[M_RLIVE] == 0, "2a24 a full table sets no second flag");
+    check(stage.n == 1 && stage.desc == 0x00401EC0u,
+          "2a24 a full table still stages the blit");
+
+    /* A destination with bit 15 set: the slot keeps the bare word.
+     * On the board $2572 gets its sign extension, which the staged
+     * word determines, so the record needs only the word. */
+    base_reg(&stage);
+    got = bios_register(mem, &rctx, &stage, 0x00401E00u, 0xFFFF, 0x001E);
+    check(got == 1, "2a24 answers 1 for the high-bit destination");
+    check(get16(M_RDEST) == 0xFFFF, "2a24 stores the destination bare");
+    check(stage.arg == 0xFFFF, "2a24 stages the destination word");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -1508,6 +1608,7 @@ int main(void)
     t_build();
     t_setup();
     t_audit();
+    t_register();
     /* The check above runs before these three, so without this one
      * a failure in any of them would still exit 0. */
     if (failures != 0) {
