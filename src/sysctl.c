@@ -39,11 +39,20 @@ void sis_halt(void)
     }
 }
 
+void sis_deadman(void)
+{
+    /* $2822E, which does NOT mask first - it is reached from
+     * inside the VBLANK handler, where the level already is. */
+    for (;;) {
+    }
+}
+
 #else
 
 unsigned int sis_irq_mask_count;
 unsigned int sis_irq_unmask_count;
 unsigned int sis_halt_count;
+unsigned int sis_deadman_count;
 unsigned int sis_watchdog_pets;
 void (*sis_watchdog_hook)(uint8_t *mem, uint32_t addr);
 
@@ -63,6 +72,11 @@ void sis_halt(void)
      * and the ROM runs nothing after its own spin, so a test sees
      * the same thing either way. */
     sis_halt_count++;
+}
+
+void sis_deadman(void)
+{
+    sis_deadman_count++;
 }
 
 #endif

@@ -40,6 +40,19 @@ void sis_irq_unmask(void);
  * returns immediately afterwards. */
 void sis_halt(void);
 
+/* $2822E: spin forever, interrupts left as they are.
+ *
+ * Two instructions, "addq.b #1,d0" and a branch to itself. Like
+ * sis_halt this is a deliberate reset rather than a fault: $28788
+ * jumps here when the heartbeat byte has stood still for more than
+ * twenty frames, and with nothing petting the watchdog the board
+ * reboots. The difference from sis_halt is only that it does not
+ * mask first - it is already inside the VBLANK handler.
+ *
+ * Counts and returns on the host, for the same reason sis_halt
+ * does. */
+void sis_deadman(void);
+
 /* Any write to the watchdog address clears it. Spelled as an
  * address rather than baked in, like every other address in this
  * port, so a host fixture can watch the cell. */
@@ -54,6 +67,7 @@ void sis_watchdog_pet(uint8_t *mem, uint32_t addr);
 extern unsigned int sis_irq_mask_count;
 extern unsigned int sis_irq_unmask_count;
 extern unsigned int sis_halt_count;
+extern unsigned int sis_deadman_count;
 extern unsigned int sis_watchdog_pets;
 extern void (*sis_watchdog_hook)(uint8_t *mem, uint32_t addr);
 #endif

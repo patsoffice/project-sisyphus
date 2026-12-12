@@ -1,6 +1,8 @@
 /* The VBLANK publish chain: the per-player animation publishers. */
 #include "vblank.h"
 
+#include "boot.h"
+
 #include "membus.h"
 
 #include "slots.h"
@@ -607,4 +609,95 @@ void sis_28972(uint8_t *mem, const struct sis_svc *s)
         sis_28d02(mem, s->seam, 0);
 
     mem[s->flagb] = 64;
+}
+
+void sis_28788(uint8_t *mem, const struct sis_vblank *v)
+{
+    /* $2879E */
+    if (mem[v->latch] != 0) {
+        wr_l(mem, v->frames, rd_l(mem, v->frames) + 1u);
+        wr_w(mem, v->hscroll, rd_w(mem, v->vscroll));
+        wr_w(mem, v->opt, rd_w(mem, v->flip));
+        mem[v->latch] = 0;
+    }
+
+    wr_w(mem, v->reg_h, rd_w(mem, v->hscroll));
+    wr_w(mem, v->reg_v, 0);
+    wr_w(mem, v->reg_opt, rd_w(mem, v->opt));
+
+    /* $287D8: three gates, and the middle one is SIGNED. */
+    // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+    if (mem[v->scr_arm] != 0 && (int8_t)mem[v->scr_dir] >= 2 &&
+        mem[v->scr_tick] == 1)
+        sis_26d8a(mem, v->scroll);
+
+    sis_26bee(mem, v->anim_a);
+    sis_26c78(mem, v->anim_b);
+    sis_26d4e(mem, v->tick);
+    sis_26b88(mem, v->patch);
+    bios_stage_blit(v->vstage, BIOS_VBL_A, 0, 0);
+    bios_stage_blit(v->vstage, BIOS_VBL_B, 0, 0);
+    sis_28a96(mem, v->pclock);
+    sis_1ac18(mem, v->ball);
+    sis_28972(mem, v->svc);
+
+    /* $28830 */
+    sis_watchdog_pet(mem, v->watchdog);
+
+    /* $28836: the deadman. */
+    if (mem[v->seen] != mem[v->heart]) {
+        mem[v->seen] = mem[v->heart];
+        mem[v->dead] = 0;
+    } else {
+        mem[v->dead] = (uint8_t)(mem[v->dead] + 1u);
+        /* $28854 is a signed ble, so 20 itself is still safe. */
+        // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+        if ((int8_t)mem[v->dead] > 20) {
+            sis_deadman();
+            return;
+        }
+    }
+
+    sis_10146(mem, v->boot);
+
+    /* $28866: a word of -1 skips the whole arm. */
+    if ((int16_t)rd_w(mem, v->sndw) != -1) {
+        int16_t answer = (int16_t)bios_budget(mem, v->bios);
+        int16_t cell;
+
+        if (answer == 0)
+            mem[v->sndflag] = 0;
+
+        cell = (int16_t)rd_w(mem, v->sndw);
+        if (answer < cell) {
+            /* $28882: a lower answer just stores. */
+            wr_w(mem, v->sndw, (uint16_t)answer);
+        } else if (answer > cell) {
+            (void)sis_sound(mem, v->snd_dis, v->snd_latch, 0x41);
+            wr_w(mem, v->sndw, (uint16_t)answer);
+
+            if ((int16_t)rd_w(mem, v->statew) == 1) {
+                int16_t w392 = (int16_t)rd_w(mem, v->w392);
+
+                /* $288A4 to $288C0: three ways to reach the -1,
+                 * and $288F8 runs on every one of them. */
+                if ((int16_t)rd_w(mem, v->w75a) > 0 || w392 == 0 ||
+                    w392 == 3)
+                    wr_w(mem, v->w75a, 0xFFFF);
+                sis_288f8(mem, v->sndpick);
+            }
+        }
+        /* answer == cell does neither. */
+    }
+
+    /* $288D0 */
+    if (mem[v->build] != 0) {
+        uint16_t flip = rd_w(mem, v->flip);
+
+        wr_w(mem, v->opt, flip);
+        wr_w(mem, v->reg_opt, flip);
+        sis_18dca(mem, v->bobj);
+        (void)sis_build(v->bt, v->list, rd_w(mem, v->opt),
+                        mem[v->build], v->xt, v->pg, v->count);
+    }
 }

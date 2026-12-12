@@ -15,6 +15,7 @@
 
 #include <stdint.h>
 
+#include "display.h"
 #include "slots.h"
 #include "sysctl.h"
 
@@ -454,5 +455,100 @@ struct sis_svc {
 };
 
 void sis_28972(uint8_t *mem, const struct sis_svc *s);
+
+/* Two BIOS services $28788 calls for effect only, at $2E18 and
+ * $4CA0 through the low table's $148 and $15A. Neither answer is
+ * read, so by the rule in bios.h they are witnessed rather than
+ * modelled. */
+#define BIOS_VBL_A 0x2E18u
+#define BIOS_VBL_B 0x4CA0u
+
+/* $28788: the VBLANK driver. Everything else in this file hangs
+ * off it, once a frame.
+ *
+ * In order: a latch byte, when set, bumps the frame count, copies
+ * the vertical scroll into the horizontal accumulator, takes the
+ * flipped page word into the option word and clears itself. The
+ * three registers are then published unconditionally. The
+ * horizontal scroll runs only when its arm byte is set, its
+ * direction byte is at least 2 SIGNED, and its tick byte is
+ * exactly 1.
+ *
+ * Then the chain: the two animation publishers, the queue counter,
+ * the patch applier, the two witnessed BIOS calls, the clock
+ * driver, the trackball and the service switch. Then the watchdog
+ * is petted.
+ *
+ * THE DEADMAN. $28836 compares the seen byte against the heartbeat.
+ * Different: copy one to the other and clear the counter. The
+ * same: bump the counter, and once it passes 20 call sis_deadman,
+ * which spins with nothing petting the watchdog so the board
+ * reboots. The test is a signed ble, so exactly 20 is still safe.
+ * This is a deadman, not a fault: the heartbeat is somebody else's
+ * to move.
+ *
+ * Then the attract poller, and a sound arm that is skipped when
+ * its word is -1. Otherwise bios_budget answers, a zero answer
+ * clears a flag byte, and then the SAME comparison is made twice
+ * with opposite branches - $2887E sends "answer >= word" on and
+ * $28886 sends "answer <= word" to the exit - so only a strictly
+ * greater answer requests sound $41, a strictly lower one just
+ * stores, and equal does neither.
+ *
+ * Finally the display gate: a clear build byte skips both the
+ * option republish and the build itself.
+ *
+ * On the board the cells are the $4003xx and $4000xx ones named
+ * against each field. */
+struct sis_vblank {
+    uint32_t latch;
+    uint32_t frames;
+    uint32_t vscroll;
+    uint32_t hscroll;
+    uint32_t opt;
+    uint32_t flip;
+    uint32_t reg_h;
+    uint32_t reg_v;
+    uint32_t reg_opt;
+    uint32_t watchdog;
+    uint32_t sndw;
+    uint32_t sndflag;
+    uint32_t heart;
+    uint32_t seen;
+    uint32_t dead;
+    uint32_t build;
+    uint32_t statew;
+    uint32_t w392;
+    uint32_t w75a;
+    uint32_t scr_arm;
+    uint32_t scr_dir;
+    uint32_t scr_tick;
+    uint32_t snd_dis;
+    uint32_t snd_latch;
+
+    const struct sis_scroll *scroll;
+    const struct sis_anim *anim_a;
+    const struct sis_anim *anim_b;
+    const struct sis_tick *tick;
+    const struct sis_patch *patch;
+    const struct sis_pclock *pclock;
+    const struct sis_ball *ball;
+    const struct sis_svc *svc;
+    const struct sis_boot *boot;
+    const struct sis_bobj *bobj;
+    const struct sis_sndpick *sndpick;
+    const struct bios_state *bios;
+    struct bios_blit *vstage;
+
+    /* the display build, whose own entry takes its arguments
+     * rather than reading them */
+    const struct sis_btables *bt;
+    const struct sis_ext_tables *xt;
+    struct sis_bpage *pg;
+    uint8_t *list;
+    uint16_t *count;
+};
+
+void sis_28788(uint8_t *mem, const struct sis_vblank *v);
 
 #endif /* SISYPHUS_VBLANK_H */

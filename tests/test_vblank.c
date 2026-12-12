@@ -10,12 +10,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "boot.h"
 #include "sysctl.h"
 #include "vblank.h"
 
-/* $28D02's seam window needs room for a base, a shadow $1000
- * on, and a wrap span above that. */
-static uint8_t mem[0x4000];
+/* $28D02's seam window needs a base, a shadow $1000 on and a wrap
+ * span above that; $28788's builder tables are indexed by record
+ * id and need room behind them rather than just an address. */
+static uint8_t mem[0x10000];
 static int failures;
 
 #define V_REC 0x0000u
@@ -1014,21 +1016,21 @@ static void t_28a96(void)
 /* ---------------- $28972 ---------------- */
 
 #define V_SREC 0x0000u
-#define V_SPORT 0x0300u
-#define V_SPREV 0x0301u
-#define V_SSTATE 0x0302u
-#define V_SEDGES 0x0303u
-#define V_SSTATEW 0x0320u
-#define V_SNPLAY 0x0322u
-#define V_SFLAGB 0x0324u
-#define V_SDOG 0x0326u
-#define V_SCTL 0x0400u
-#define V_SDESC 0x0410u
-#define V_SCRED 0x0430u
-#define V_SSPARE 0x0431u
-#define V_STICKS 0x0434u
-#define V_SSTAMP 0x0440u
-#define V_SFLAGS 0x0450u
+#define V_SPORT 0x3400u
+#define V_SPREV 0x3401u
+#define V_SSTATE 0x3402u
+#define V_SEDGES 0x3403u
+#define V_SSTATEW 0x3410u
+#define V_SNPLAY 0x3412u
+#define V_SFLAGB 0x3414u
+#define V_SDOG 0x3416u
+#define V_SCTL 0x3420u
+#define V_SDESC 0x3440u
+#define V_SCRED 0x3480u
+#define V_SSPARE 0x3481u
+#define V_STICKS 0x3484u
+#define V_SSTAMP 0x3490u
+#define V_SFLAGS 0x34A0u
 
 static const struct bios_state svc_bios = {
     V_SCTL, V_SCRED, V_SSPARE, V_STICKS, V_SSTAMP, V_SFLAGS
@@ -1179,8 +1181,283 @@ static void t_28972(void)
     sis_watchdog_hook = 0;
 }
 
+/* ---------------- $28788 ---------------- */
+
+#define V_VLATCH 0x3000u
+#define V_FRAMES 0x3002u
+#define V_VSCR 0x3006u
+#define V_HSCR 0x3008u
+#define V_VOPT 0x300Au
+#define V_FLIP 0x300Cu
+#define V_RH 0x3010u
+#define V_RV 0x3012u
+#define V_ROPT 0x3014u
+#define V_VDOG 0x3016u
+#define V_SNDW 0x3018u
+#define V_SNDF 0x301Au
+#define V_HEART 0x301Bu
+#define V_SEEN 0x301Cu
+#define V_DEAD 0x301Du
+#define V_BUILD 0x301Eu
+#define V_VSTATEW 0x3020u
+#define V_W392 0x3022u
+#define V_W75A 0x3024u
+#define V_SCRARM 0x3026u
+#define V_SCRDIR 0x3027u
+#define V_SCRTICK 0x3028u
+/* the boot context $10146 uses */
+#define V_BOPT 0x3030u
+#define V_BFLAG 0x3032u
+#define V_BCOUNT 0x3033u
+#define V_BTICK 0x3034u
+#define V_BTIMER 0x3036u
+#define V_BSLICE 0x3040u
+/* the builder's own cells */
+#define V_BB0 0x4000u
+#define V_BIDMAP 0x5000u
+#define V_BEFFE 0x6000u
+#define V_BF0BA 0x6800u
+#define V_B1658 0x7000u
+#define V_BA09C 0x7800u
+
+static struct bios_blit v_stage;
+static const struct sis_boot vbootctx = {
+    V_BOPT, V_BFLAG, V_BCOUNT, V_BTICK, V_BTIMER, {V_BSLICE}
+};
+
+static struct sis_btables vb_t;
+static struct sis_ext_tables vb_xt;
+static struct sis_bpage vb_pg[2];
+static uint8_t vb_list[64];
+static uint16_t vb_count;
+static uint16_t vb_fa[64];
+static uint16_t vb_fe[64];
+static uint16_t vb_f6[64];
+static int16_t vb_ix[64];
+static int16_t vb_ib[64];
+/* The ext tables are arrays of POINTERS, not byte arrays. Every
+ * entry points at one scratch buffer: the vectors below leave the
+ * queue empty, so nothing is read through them, and a valid
+ * address is cheaper than reasoning about which paths touch
+ * which. */
+static uint8_t vb_scratch[0x400];
+static const uint8_t *const vb_ptrs[8] = {
+    vb_scratch, vb_scratch, vb_scratch, vb_scratch,
+    vb_scratch, vb_scratch, vb_scratch, vb_scratch
+};
+
+static const struct sis_vblank vbctx = {
+    V_VLATCH, V_FRAMES, V_VSCR, V_HSCR, V_VOPT, V_FLIP,
+    V_RH, V_RV, V_ROPT, V_VDOG,
+    V_SNDW, V_SNDF, V_HEART, V_SEEN, V_DEAD, V_BUILD,
+    V_VSTATEW, V_W392, V_W75A,
+    V_SCRARM, V_SCRDIR, V_SCRTICK, V_DIS, V_LATCH,
+    &scctx, &actx, &actx, &tctx, &pctx, &clkctx, &bctx, &svcctx,
+    &vbootctx, &obctx, &sctx, &svc_bios, &v_stage,
+    &vb_t, &vb_xt, vb_pg, vb_list, &vb_count
+};
+
+/* Quiet every callee: no players, no records, the service switch
+ * RELEASED - a zeroed port byte would read as held and send the
+ * service path into its freeze loop - and a heartbeat that differs
+ * so the deadman resets rather than counting. */
+static void vb_base(void)
+{
+    memset(mem, 0, sizeof mem);
+    memset(&v_stage, 0, sizeof v_stage);
+    memset(&p_stage, 0, sizeof p_stage);
+    memset(vb_list, 0xFF, sizeof vb_list);
+    vb_count = 0;
+    sis_halt_count = 0;
+    sis_deadman_count = 0;
+    sis_watchdog_pets = 0;
+    sis_watchdog_hook = 0;
+
+    mem[V_SPORT] = 0x7F;          /* service released */
+    mem[V_SPREV] = 0x7F;
+    mem[V_SSTATE] = 0x7F;
+    mem[V_PAUX + 4u] = 0xFF;      /* park the aux clock */
+    mem[V_CREC + 4u] = 0xFF;      /* and the tick record */
+    mem[V_INNER] = 0x80;          /* negative: $26D4E returns at once */
+    wr_l(V_SP, 0);                /* an empty patch stack */
+    wr_w(V_SNDW, 0xFFFF);         /* skip the sound arm */
+    mem[V_HEART] = 1;
+    mem[V_SEEN] = 0;              /* differ: the deadman resets */
+    mem[V_BUILD] = 0;             /* skip the display build */
+
+    vb_t.mem = mem;
+    vb_t.b0 = V_BB0;
+    vb_t.idmap = V_BIDMAP;
+    vb_t.effe = V_BEFFE;
+    vb_t.f0ba = V_BF0BA;
+    vb_t.t1658 = V_B1658;
+    vb_t.ta09c = V_BA09C;
+    vb_xt.eff6 = vb_ptrs;
+    vb_xt.effe = vb_ptrs;
+    vb_xt.f006 = vb_ptrs;
+    vb_xt.f07a = vb_ptrs;
+    vb_xt.f096 = vb_ptrs;
+    vb_xt.f0ba = vb_ptrs;
+    vb_xt.f016 = vb_ptrs;
+    vb_xt.w1658 = vb_scratch;
+    vb_pg[0].fa = vb_fa;
+    vb_pg[0].fe = vb_fe;
+    vb_pg[0].f6 = vb_f6;
+    vb_pg[0].ix = vb_ix;
+    vb_pg[0].ib = vb_ib;
+    vb_pg[1] = vb_pg[0];
+}
+
+/* A descriptor that makes bios_classify answer 1, plus credits.
+ * bios_budget then moves every credit across and answers
+ * credits * 12. */
+static void vb_cost1(uint8_t cred)
+{
+    wr_l(V_SCTL, V_SDESC);
+    mem[V_SDESC + 0x0Au] = 0;
+    mem[V_SDESC + 0x0Bu] = 0xFF;
+    mem[V_SCRED] = cred;
+    mem[V_SSPARE] = 0;
+}
+
+static void t_28788(void)
+{
+    /* The latch, clear and set. */
+    vb_base();
+    wr_l(V_FRAMES, 7);
+    wr_w(V_VSCR, 0x1234);
+    wr_w(V_FLIP, 0x0055);
+    wr_w(V_VOPT, 0x00AA);
+    sis_28788(mem, &vbctx);
+    check(rd_l(V_FRAMES) == 7, "28788 a clear latch leaves the frame count");
+    check(rd_w(V_HSCR) == 0, "28788 a clear latch leaves the scroll copy");
+    check(rd_w(V_VOPT) == 0x00AA, "28788 a clear latch leaves the option");
+
+    vb_base();
+    mem[V_VLATCH] = 1;
+    wr_l(V_FRAMES, 7);
+    wr_w(V_VSCR, 0x1234);
+    wr_w(V_FLIP, 0x0055);
+    wr_w(V_VOPT, 0x00AA);
+    sis_28788(mem, &vbctx);
+    check(rd_l(V_FRAMES) == 8, "28788 the latch bumps the frame count");
+    check(rd_w(V_HSCR) == 0x1234, "28788 the latch copies the scroll");
+    check(rd_w(V_VOPT) == 0x0055, "28788 the latch takes the flipped word");
+    check(mem[V_VLATCH] == 0, "28788 the latch clears itself");
+
+    /* The three registers publish every frame. */
+    vb_base();
+    wr_w(V_HSCR, 0x2222);
+    wr_w(V_VOPT, 0x3333);
+    wr_w(V_RV, 0xFFFF);
+    sis_28788(mem, &vbctx);
+    check(rd_w(V_RH) == 0x2222, "28788 publishes the horizontal scroll");
+    check(rd_w(V_RV) == 0, "28788 clears the vertical register");
+    check(rd_w(V_ROPT) == 0x3333, "28788 publishes the option word");
+
+    /* The two witnessed BIOS calls go out once each, in order. */
+    vb_base();
+    sis_28788(mem, &vbctx);
+    check(v_stage.n == 2, "28788 witnesses two BIOS calls");
+    check(v_stage.entry == BIOS_VBL_B, "28788 the second is 4CA0");
+
+    /* The watchdog is petted once a frame. */
+    vb_base();
+    sis_28788(mem, &vbctx);
+    check(sis_watchdog_pets == 1, "28788 pets the watchdog once");
+
+    /* The deadman: a moved heartbeat resets, a still one counts,
+     * 20 is safe and past it spins. */
+    vb_base();
+    mem[V_HEART] = 0x42;
+    mem[V_SEEN] = 0x41;
+    mem[V_DEAD] = 19;
+    sis_28788(mem, &vbctx);
+    check(mem[V_SEEN] == 0x42, "28788 a moved heartbeat is caught up");
+    check(mem[V_DEAD] == 0, "28788 and the deadman counter resets");
+
+    vb_base();
+    mem[V_HEART] = 0x42;
+    mem[V_SEEN] = 0x42;
+    mem[V_DEAD] = 5;
+    sis_28788(mem, &vbctx);
+    check(mem[V_DEAD] == 6, "28788 a still heartbeat bumps the counter");
+    check(sis_deadman_count == 0, "28788 and does not spin");
+
+    vb_base();
+    mem[V_HEART] = 0x42;
+    mem[V_SEEN] = 0x42;
+    mem[V_DEAD] = 19;
+    sis_28788(mem, &vbctx);
+    check(mem[V_DEAD] == 20, "28788 a counter of 20 is still safe");
+    check(sis_deadman_count == 0, "28788 20 does not spin");
+
+    vb_base();
+    mem[V_HEART] = 0x42;
+    mem[V_SEEN] = 0x42;
+    mem[V_DEAD] = 20;
+    sis_28788(mem, &vbctx);
+    check(sis_deadman_count == 1, "28788 past 20 reaches the deadman");
+
+    /* The sound arm: -1 skips it entirely. */
+    vb_base();
+    wr_w(V_SNDW, 0xFFFF);
+    mem[V_SNDF] = 0x5A;
+    sis_28788(mem, &vbctx);
+    check(mem[V_SNDF] == 0x5A, "28788 a word of -1 skips the sound arm");
+
+    /* A cost of 1 with five credits makes bios_budget answer 60.
+     * Only a STRICTLY greater answer rings; a strictly lower one
+     * just stores; equal does neither. */
+    vb_base();
+    vb_cost1(5);
+    wr_w(V_SNDW, 10);
+    sis_28788(mem, &vbctx);
+    check(rd_w(V_SNDW) == 60, "28788 a lower cell takes the answer");
+    check(mem[V_LATCH] == 0x41, "28788 and a greater answer rings 41");
+
+    vb_base();
+    vb_cost1(5);
+    wr_w(V_SNDW, 100);
+    sis_28788(mem, &vbctx);
+    check(rd_w(V_SNDW) == 60, "28788 a higher cell is lowered");
+    check(mem[V_LATCH] == 0, "28788 and a lower answer rings nothing");
+
+    vb_base();
+    vb_cost1(5);
+    wr_w(V_SNDW, 60);
+    sis_28788(mem, &vbctx);
+    check(rd_w(V_SNDW) == 60, "28788 an equal cell is left alone");
+    check(mem[V_LATCH] == 0, "28788 an equal answer rings nothing");
+
+    /* A zero answer clears the flag byte on its way past. */
+    vb_base();
+    vb_cost1(0);
+    mem[V_SNDF] = 0x5A;
+    wr_w(V_SNDW, 10);
+    sis_28788(mem, &vbctx);
+    check(mem[V_SNDF] == 0, "28788 a zero answer clears the flag byte");
+
+    /* The display gate. */
+    vb_base();
+    mem[V_BUILD] = 0;
+    wr_w(V_FLIP, 0x0066);
+    wr_w(V_VOPT, 0x00BB);
+    sis_28788(mem, &vbctx);
+    check(rd_w(V_VOPT) == 0x00BB, "28788 a clear build byte skips the republish");
+
+    vb_base();
+    mem[V_BUILD] = 1;
+    wr_w(V_FLIP, 0x0066);
+    wr_w(V_VOPT, 0x00BB);
+    sis_28788(mem, &vbctx);
+    check(rd_w(V_VOPT) == 0x0066, "28788 a set build byte republishes");
+    check(rd_w(V_ROPT) == 0x0066, "28788 and forwards it to the register");
+}
+
 int main(void)
 {
+    t_28788();
     t_28972();
     t_28a96();
     t_28d02();
