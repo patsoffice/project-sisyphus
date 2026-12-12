@@ -9,29 +9,36 @@
  */
 #include "script.h"
 
-static uint16_t scr_u16(const uint8_t *mem, uint32_t off)
+#include "membus.h"
+
+/* Thin wrappers over src/membus.h, matching the t6g, dchain, slots
+ * and respawn moves: the byte assembly used to opt this TU out of
+ * SIS_NATIVE_MEMBUS at every one of its 120 call sites. Names stay
+ * so the diff stays reviewable; they inline to one load or store.
+ *
+ * Over the base-plus-offset forms rather than the pointer ones,
+ * because every call site here passes the image base and a full
+ * address as the offset - scr_u32(mem, slot + 0x36), scr_u16(mem,
+ * pc) - so the audit sees the true address. slots.c needed the
+ * pointer forms for the opposite reason. */
+static inline uint16_t scr_u16(const uint8_t *mem, uint32_t off)
 {
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1]);
+    return rd_w(mem, off);
 }
 
-static uint32_t scr_u32(const uint8_t *mem, uint32_t off)
+static inline uint32_t scr_u32(const uint8_t *mem, uint32_t off)
 {
-    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1] << 16) |
-           ((uint32_t)mem[off + 2] << 8) | mem[off + 3];
+    return rd_l(mem, off);
 }
 
-static void scr_put32(uint8_t *mem, uint32_t off, uint32_t v)
+static inline void scr_put32(uint8_t *mem, uint32_t off, uint32_t v)
 {
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1] = (uint8_t)(v >> 16);
-    mem[off + 2] = (uint8_t)(v >> 8);
-    mem[off + 3] = (uint8_t)v;
+    wr_l(mem, off, v);
 }
 
-static void scr_put16(uint8_t *mem, uint32_t off, uint16_t v)
+static inline void scr_put16(uint8_t *mem, uint32_t off, uint16_t v)
 {
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1] = (uint8_t)v;
+    wr_w(mem, off, v);
 }
 
 /* Fetch one script word and advance the pointer. */
