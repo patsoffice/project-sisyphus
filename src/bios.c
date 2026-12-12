@@ -119,6 +119,20 @@ void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
     ++stage->n;
 }
 
+void bios_stage_audit(struct bios_audit *stage,
+                      const uint32_t args[BIOS_AUDIT_ARGS])
+{
+    unsigned int i;
+
+    /* $4790 folds these into BIOS-owned state the cartridge never
+     * reads back, so the whole port is the witness. */
+    stage->entry = BIOS_AUDIT;
+    for (i = 0; i < BIOS_AUDIT_ARGS; ++i) {
+        stage->arg[i] = args[i];
+    }
+    ++stage->n;
+}
+
 static uint16_t bios_u16(const uint8_t *mem, uint32_t off)
 {
     return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);

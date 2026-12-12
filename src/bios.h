@@ -377,4 +377,64 @@ int32_t bios_afford(uint8_t *mem, const struct bios_state *s, int32_t n);
  * accumulators it had just added to, reset for a new game. */
 int32_t bios_startgame(uint8_t *mem, const struct bios_state *s, int32_t n);
 
+/* BIOS $4790, reached from the cartridge as $19C: fold a finished
+ * game into the operator audit block.
+ *
+ * STAGED rather than modelled, by the rule at the top of this
+ * header - and the one service where that rule was settled on the
+ * board instead of argued. Everything $4790 writes is BIOS-owned:
+ * the play-time histogram at ($401FFC)+$50, the audit counters
+ * under ($401FFC), the dirty-page mask at $401F5E, the two
+ * accumulators at $401F86 and $401F8A, and the carry cells at
+ * $401F8E and $401F92. The only counters the cartridge reads back
+ * are $B and $C, the credit state, which the $795A descriptor table
+ * places at ctl+$0A through ctl+$0D - disjoint from the offsets 3,
+ * 4, 6, 7, $0E, $0F and $10 that $4790 writes, though $4442's
+ * counter-6 path comes within one byte of them at ctl+9.
+ * diff_4790.rhai holds a write-watch on all four credit bytes
+ * across a two-player fold and asserts no hit, so the port may
+ * witness this call rather than perform it - the same handoff the
+ * $2572 and $3520 blitters get.
+ *
+ * SEVEN long arguments, at fp+$08 through fp+$20. The record keeps
+ * them in that order, which is also the order a caller pushes them
+ * in reverse:
+ *
+ *   [0] fp+$08  player one's value; the board raises the row's
+ *               big-endian high-water mark to (v + $80) >> 8
+ *   [1] fp+$0C  player one's row, clamped to ($1006F & 7) - 1
+ *   [2] fp+$10  player two's value, the same way
+ *   [3] fp+$14  player two's row, clamped the same way
+ *   [4] fp+$18  a tally added into audit counter 7
+ *   [5] fp+$1C  a tally added into audit counter 8
+ *   [6] fp+$20  a tally added into audit counter 9
+ *
+ * Both call sites are live and they differ. $11476, in the setup
+ * machine, pushes seven zero longs and pops $1C; that request is
+ * inert on the board, which is diff_4790.rhai's first vector.
+ * $11272, in the master machine, pushes ($4000D4) and its player
+ * index, then ($4001B6) and its index, then the sign-extended bytes
+ * at $400654, $400656 and $400658.
+ *
+ * Which row a value lands in, and which bucket within it, the board
+ * decides from the config byte at $1006F and the minute table at
+ * $7974. None of that is reproduced here: the staged record is the
+ * whole of the port's contract. The arithmetic is written down in
+ * diff_4790.rhai alone, so that whoever wires these two call sites
+ * can see what the board does with what they pass. */
+#define BIOS_AUDIT 0x4790u
+
+#define BIOS_AUDIT_ARGS 7u
+
+struct bios_audit {
+    uint32_t entry;
+    uint32_t arg[BIOS_AUDIT_ARGS];
+    unsigned int n;
+};
+
+/* Record an audit fold. `args` holds the seven longs in fp order.
+ * The board's BIOS does the work; here the call is only witnessed. */
+void bios_stage_audit(struct bios_audit *stage,
+                      const uint32_t args[BIOS_AUDIT_ARGS]);
+
 #endif /* SISYPHUS_BIOS_H */

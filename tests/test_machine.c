@@ -1416,6 +1416,66 @@ static void t_setup(void)
     printf("all setup tests pass\n");
 }
 
+/* ---- $4790, the audit fold both machines stage -------------- */
+
+/* $4790 is witnessed rather than performed, so the whole of the C
+ * side is the record: there is no arithmetic here to compare. What
+ * these assert is that the record carries what diff_4790.rhai
+ * proved the board reads off the stack - seven longs at fp+$08
+ * through fp+$20, in push order - and that it counts calls.
+ *
+ * The two live call sites are the reason the order is asserted
+ * rather than taken on trust. $11272 pushes a value and a row for
+ * each player and then three tallies; $11476 pushes seven zeros.
+ * Getting the pairs the wrong way round would put a player index
+ * where the board wants a high-water value, and nothing on the
+ * host side would notice. */
+static void t_audit(void)
+{
+    static const uint32_t live[BIOS_AUDIT_ARGS] = {0x1234u, 0u, 0x5678u,
+                                                   1u,      1u, 2u,
+                                                   3u};
+    static const uint32_t zeros[BIOS_AUDIT_ARGS] = {0u, 0u, 0u, 0u,
+                                                    0u, 0u, 0u};
+    struct bios_audit stage;
+    unsigned int i;
+    int ok;
+
+    memset(&stage, 0, sizeof stage);
+    bios_stage_audit(&stage, live);
+    check(stage.n == 1, "4790 stages one audit request");
+    check(stage.entry == BIOS_AUDIT, "4790 stages the $4790 entry");
+
+    ok = 1;
+    for (i = 0; i < BIOS_AUDIT_ARGS; i++) {
+        if (stage.arg[i] != live[i]) {
+            ok = 0;
+        }
+    }
+    check(ok, "4790 stages the seven longs in fp order");
+
+    /* The row arguments are kept exactly as passed. The board
+     * clamps them against $1006F & 7 and writes the clamped value
+     * back to its own frame, which is not the caller's cell. */
+    check(stage.arg[1] == 0 && stage.arg[3] == 1,
+          "4790 keeps both row arguments unclamped");
+    check(stage.arg[4] == 1 && stage.arg[5] == 2 && stage.arg[6] == 3,
+          "4790 keeps the three tallies distinct and in order");
+
+    /* The setup machine's all-zero call is inert on the board, but
+     * it is still a request the port made, so the record counts it
+     * and takes its arguments like any other. */
+    bios_stage_audit(&stage, zeros);
+    check(stage.n == 2, "4790 counts the all-zero setup-machine call");
+    ok = 1;
+    for (i = 0; i < BIOS_AUDIT_ARGS; i++) {
+        if (stage.arg[i] != 0u) {
+            ok = 0;
+        }
+    }
+    check(ok, "4790 replaces the record with the zero request");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -1447,6 +1507,13 @@ int main(void)
     }
     t_build();
     t_setup();
+    t_audit();
+    /* The check above runs before these three, so without this one
+     * a failure in any of them would still exit 0. */
+    if (failures != 0) {
+        printf("%d failure(s)\n", failures);
+        return 1;
+    }
     printf("all machine tests pass\n");
     return 0;
 }
