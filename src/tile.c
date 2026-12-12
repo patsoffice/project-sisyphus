@@ -6,17 +6,26 @@
  */
 #include "tile.h"
 
+#include "membus.h"
+
 #include <stddef.h>
 
-static uint16_t tile_be16(const uint8_t *p)
+/* Thin wrappers over src/membus.h, matching the moves in t6g,
+ * dchain, slots, respawn, script, bios and text: the byte assembly
+ * used to opt this TU out of SIS_NATIVE_MEMBUS at every one of its
+ * 13 call sites. Names stay so the diff stays reviewable.
+ *
+ * The POINTER forms, as slots.c uses, because these take a pointer
+ * rather than a base and an offset - tile_be32(bits + o) - so the
+ * pointer form is what audits the true address. */
+static inline uint16_t tile_be16(const uint8_t *p)
 {
-    return (uint16_t)((uint16_t)((uint16_t)p[0] << 8) | p[1]);
+    return rd_be16(p);
 }
 
-static uint32_t tile_be32(const uint8_t *p)
+static inline uint32_t tile_be32(const uint8_t *p)
 {
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8) | p[3];
+    return rd_be32(p);
 }
 
 /* Each run byte below is read as signed on purpose: the encoder
