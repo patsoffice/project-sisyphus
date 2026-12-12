@@ -149,4 +149,59 @@ struct sis_tclass {
 void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
                int32_t ref, uint32_t groups);
 
+/* $1AD54: paint one terrain run into the cell block.
+ *
+ * Four header words describe the run:
+ *
+ *   word 0  high byte start column, low byte start row
+ *   word 1  high byte column span,  low byte row span
+ *   word 2  the base height added to every sample
+ *   word 3  high byte: bit 7 raises flag $80, bits 5 and 6 pass
+ *           through to $2BC5C, bits 0-4 pick the height stream.
+ *           low byte: bit 3 negates the samples, bits 0-2 pick a
+ *           step pair
+ *
+ * The high bytes are read SIGN-EXTENDED, the low ones masked, and
+ * the run's far edge is (start - 1) + span on each axis.
+ *
+ * The flag word handed to $2BC5C is bit 0 when the start column is
+ * EVEN, bit 1 when the two spans added together have bit 2, plus
+ * (word2 & $C) + $10 when word 2 has bit 1, plus $80 from word 3,
+ * plus word 3's bits 5 and 6.
+ *
+ * `last` gates the painting: zero means flags only.
+ *
+ * THE STEP PAIR comes from `steps` indexed by four. Directions 0
+ * to 3 run rows outside and columns inside; 4 to 7 the other way
+ * round. Each pair's signs also decide which end of each axis the
+ * walk starts from.
+ *
+ * THE HEIGHT STREAM is two loads deep from the level record: the
+ * long at record + $20 is a table of stream pointers, indexed by
+ * four. The stream advances one byte per cell VISITED, whether or
+ * not that cell was in range, and wraps to the start when the next
+ * byte is $80.
+ *
+ * EACH CELL IS FOUR WORDS and the sample lands in one, two or all
+ * four of them by where the cell sits in the run - +4 alone at the
+ * start corner, +0 alone at the far corner, pairs along the edges,
+ * and all four in the interior.
+ *
+ * A cell is skipped unless (col + row - `origin`) is non-negative
+ * and below `limit`, and the row it maps to is non-negative and
+ * below 22 less that sum's low bit.
+ *
+ * On the board: level record $400474, steps $1ECEA, cells
+ * $400A9C, and the flag word goes to $2BC5C - ceremony, so it is
+ * staged rather than performed. */
+struct sis_paint {
+    uint32_t lvlrec;
+    uint32_t steps;
+    uint32_t cells;
+    struct sis_bankreq *bank;
+};
+
+void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
+               int16_t origin, int16_t skew, int16_t limit, int16_t last);
+
 #endif /* SISYPHUS_TERRAIN_H */

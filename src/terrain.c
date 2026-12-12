@@ -262,3 +262,172 @@ void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
              (uint16_t)sis_1abd4(mem, &t->search, (int32_t)code));
     }
 }
+
+/* One visited cell. The stream advances whether or not the cell
+ * was in range, which is why the advance sits outside the test. */
+struct paint_ctx {
+    uint32_t cells;
+    uint32_t stream;
+    uint32_t cur;
+    uint16_t base;
+    uint16_t neg;
+    int16_t col0;
+    int16_t colN;
+    int16_t row0;
+    int16_t rowN;
+    int16_t origin;
+    int16_t skew;
+    int16_t limit;
+};
+
+static void paint_cell(uint8_t *mem, struct paint_ctx *c, int16_t x,
+                       int16_t y)
+{
+    int32_t sum = (int32_t)x + (int32_t)y - (int32_t)c->origin;
+    int16_t s = (int16_t)sum;
+
+    if (s >= 0 && sum < (int32_t)c->limit) {
+        int16_t r = (int16_t)((c->skew - x) + (int16_t)(s >> 1));
+
+        if (r >= 0 && (int32_t)r < (int32_t)(22 - (sum & 1))) {
+            uint32_t at = c->cells +
+                          (uint32_t)(((int32_t)r +
+                                      (int32_t)((uint32_t)(uint16_t)sum *
+                                                22u)) * 8);
+            // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+            int16_t v = (int16_t)(int8_t)mem[c->cur];
+
+            if (c->neg != 0)
+                v = (int16_t)(-v);
+            v = (int16_t)(c->base + (uint16_t)v);
+
+            if (x == c->col0) {
+                if (y == c->row0) {
+                    wr_w(mem, at + 4u, (uint16_t)v);
+                } else if (y == c->rowN) {
+                    wr_w(mem, at + 6u, (uint16_t)v);
+                } else {
+                    wr_w(mem, at + 4u, (uint16_t)v);
+                    wr_w(mem, at + 6u, (uint16_t)v);
+                }
+            } else if (x == c->colN) {
+                if (y == c->row0) {
+                    wr_w(mem, at + 2u, (uint16_t)v);
+                } else if (y == c->rowN) {
+                    wr_w(mem, at, (uint16_t)v);
+                } else {
+                    wr_w(mem, at, (uint16_t)v);
+                    wr_w(mem, at + 2u, (uint16_t)v);
+                }
+            } else if (y == c->row0) {
+                wr_w(mem, at + 2u, (uint16_t)v);
+                wr_w(mem, at + 4u, (uint16_t)v);
+            } else if (y == c->rowN) {
+                wr_w(mem, at, (uint16_t)v);
+                wr_w(mem, at + 6u, (uint16_t)v);
+            } else {
+                wr_w(mem, at, (uint16_t)v);
+                wr_w(mem, at + 2u, (uint16_t)v);
+                wr_w(mem, at + 4u, (uint16_t)v);
+                wr_w(mem, at + 6u, (uint16_t)v);
+            }
+        }
+    }
+
+    c->cur++;
+    // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+    if ((int8_t)mem[c->cur] == -128)
+        c->cur = c->stream;
+}
+
+void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
+               int16_t origin, int16_t skew, int16_t limit, int16_t last)
+{
+    // NOLINTBEGIN(bugprone-signed-char-misuse,cert-str34-c)
+    int16_t col0 = (int8_t)mem[hdr];
+    int16_t cspan = (int8_t)mem[hdr + 2u];
+    int16_t top = (int8_t)mem[hdr + 6u];
+    // NOLINTEND(bugprone-signed-char-misuse,cert-str34-c)
+    uint16_t row0 = (uint16_t)(rd_w(mem, hdr) & 0xFFu);
+    uint16_t rspan = (uint16_t)(rd_w(mem, hdr + 2u) & 0xFFu);
+    uint16_t base = rd_w(mem, hdr + 4u);
+    uint16_t w3 = rd_w(mem, hdr + 6u);
+    uint16_t flags = (uint16_t)(((uint16_t)col0 & 1u) == 0 ? 1u : 0u);
+    int16_t colN = (int16_t)((col0 - 1) + cspan);
+    uint16_t rowN = (uint16_t)((row0 - 1u) + rspan);
+
+    /* $1ADB8: the two spans added, bit 2. */
+    if ((((int32_t)cspan + (int32_t)(int16_t)rspan) & 4) != 0)
+        flags = (uint16_t)(flags | 2u);
+    /* $1ADF2: word 2's bit 1 brings $10 and its bits 2 and 3. */
+    if ((base & 2u) != 0)
+        flags = (uint16_t)(flags | (uint16_t)((base & 0xCu) + 0x10u));
+    if (((uint16_t)top & 0x80u) != 0)
+        flags = (uint16_t)(flags | 0x80u);
+
+    if (last != 0) {
+        struct paint_ctx c;
+        uint32_t stab;
+        int16_t xstep;
+        int16_t ystep;
+        int16_t xbeg;
+        int16_t xend;
+        int16_t ybeg;
+        int16_t yend;
+        int16_t x;
+        int16_t y;
+        uint16_t dir = (uint16_t)(w3 & 7u);
+
+        /* The stream table is two loads deep from the record. */
+        c.stream = rd_l(mem,
+                        rd_l(mem, rd_l(mem, p->lvlrec) + 0x20u) +
+                        (uint32_t)(int32_t)(int16_t)((uint16_t)top & 0x1Fu) *
+                        4u);
+        c.cur = c.stream;
+        c.cells = p->cells;
+        c.base = base;
+        c.neg = (uint16_t)(w3 & 8u);
+        c.col0 = col0;
+        c.colN = colN;
+        c.row0 = (int16_t)row0;
+        c.rowN = (int16_t)rowN;
+        c.origin = origin;
+        c.skew = skew;
+        c.limit = limit;
+
+        stab = p->steps + (uint32_t)dir * 4u;
+        xstep = (int16_t)rd_w(mem, stab);
+        ystep = (int16_t)rd_w(mem, stab + 2u);
+
+        /* Each step's sign picks which end of its axis to start
+         * from, so the walk always moves toward the other end. */
+        if (xstep < 0) {
+            xend = (int16_t)(col0 - 1);
+            xbeg = colN;
+        } else {
+            xend = (int16_t)(colN + 1);
+            xbeg = col0;
+        }
+        if (ystep < 0) {
+            yend = (int16_t)(row0 - 1u);
+            ybeg = (int16_t)rowN;
+        } else {
+            yend = (int16_t)(rowN + 1u);
+            ybeg = (int16_t)row0;
+        }
+
+        if (dir < 4u) {
+            for (y = ybeg; y != yend; y = (int16_t)(y + ystep))
+                for (x = xbeg; x != xend; x = (int16_t)(x + xstep))
+                    paint_cell(mem, &c, x, y);
+        } else {
+            for (x = xbeg; x != xend; x = (int16_t)(x + xstep))
+                for (y = ybeg; y != yend; y = (int16_t)(y + ystep))
+                    paint_cell(mem, &c, x, y);
+        }
+    }
+
+    /* $1B120: ceremony - the answer is discarded. */
+    sis_stage_bank(p->bank, SIS_BANK_MULTI,
+                   (uint16_t)(((uint16_t)top & 0x60u) | flags));
+}
