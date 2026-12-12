@@ -627,7 +627,15 @@ void sis_killslot(uint8_t *slot, uint8_t *mem,
 /* Support-scan context: display-global block base, sound
  * disable and latch, order table, and the 1CC62(0) height
  * (FUN_000160f6). The block holds the support flags, tile
- * positions, and heights at 0x66A-relative offsets. */
+ * positions, and heights at 0x66A-relative offsets.
+ *
+ * `ground` is the one member that changes per call rather
+ * than per level, so the $121B8 shell copies the context into
+ * a local to fill it. That LOOKS like five wasted stores and
+ * it was measured: splitting `ground` into its own argument
+ * so the shell could pass its const context directly cost 124
+ * bytes, because dropping the local struct is what talks GCC
+ * out of a frame pointer there. The copy stays. */
 struct sis_support {
     uint8_t *mem;
     uint32_t disp;
@@ -654,7 +662,16 @@ void sis_supflags(uint8_t *mem, uint32_t disp, uint32_t ext);
 void sis_swapvel(uint8_t *slot);
 
 /* Absolute value with two's-complement wrap on the most
- * negative input, matching the 68010 NEG (FUN_0001b5a6). */
+ * negative input, matching the 68010 NEG (FUN_0001b5a6).
+ *
+ * Out of line on purpose, and measured. Folding it in - as
+ * `static inline` here, or by spelling the negate out at the
+ * call - shaves 26 bytes off the image total but costs
+ * sis_cd00 24 and the $121B8 shell 2, because the folded body
+ * outweighs the call it replaces everywhere but in slots.c,
+ * whose own uses inline either way. Prefer CALLING this to
+ * open-coding `v < 0 ? -v : v`: the ROM reaches FUN_0001b5a6
+ * through a jsr too, so the call is parity, not overhead. */
 int32_t sis_abs32(int32_t v);
 
 /* Negative absolute value: negate positives, keep the rest

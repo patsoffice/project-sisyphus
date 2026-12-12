@@ -11,55 +11,6 @@
 
 #include "slots.h"
 
-uint16_t t6g_u16(const uint8_t *mem, uint32_t off)
-{
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) |
-                      mem[off + 1]);
-}
-
-int16_t t6g_s16(const uint8_t *mem, uint32_t off)
-{
-    return (int16_t)t6g_u16(mem, off);
-}
-
-uint32_t t6g_u32(const uint8_t *mem, uint32_t off)
-{
-    return ((uint32_t)mem[off] << 24) |
-           ((uint32_t)mem[off + 1] << 16) |
-           ((uint32_t)mem[off + 2] << 8) | mem[off + 3];
-}
-
-int32_t t6g_s32(const uint8_t *mem, uint32_t off)
-{
-    return (int32_t)t6g_u32(mem, off);
-}
-
-void t6g_put16(uint8_t *mem, uint32_t off, uint16_t v)
-{
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1] = (uint8_t)v;
-}
-
-void t6g_put32(uint8_t *mem, uint32_t off, uint32_t v)
-{
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1] = (uint8_t)(v >> 16);
-    mem[off + 2] = (uint8_t)(v >> 8);
-    mem[off + 3] = (uint8_t)v;
-}
-
-/* Wrap a computed value to a signed word, as add.w/sub.w do. */
-int16_t t6g_wrap(int v)
-{
-    return (int16_t)(uint16_t)v;
-}
-
-/* Wrap a computed value to a signed long. */
-int32_t t6g_wrap32(int64_t v)
-{
-    return (int32_t)(uint32_t)v;
-}
-
 void sis_2648c(uint8_t *mem, uint32_t slot, uint32_t g684,
                uint32_t g688, uint32_t g68c)
 {
@@ -197,27 +148,18 @@ int sis_bc88(uint8_t *mem, uint32_t slot, const struct sis_t6g *t)
         }
         d0 = t6g_step(mem, slot, slot, cand, 0x0Cu,
                       t->ad6t, d3 != d2);
-        t6g_put32(mem, slot,
-                  (uint32_t)t6g_wrap32((int64_t)t6g_u32(mem, slot) -
-                                       (int64_t)d0));
+        t6g_put32(mem, slot, t6g_u32(mem, slot) - (uint32_t)d0);
         d1 = t6g_step(mem, slot + 4u, slot, cand, 0x10u,
                       t->ad6t, d3 != d2);
         t6g_put32(mem, slot + 4u,
-                  (uint32_t)t6g_wrap32((int64_t)t6g_u32(mem,
-                                                        slot + 4u) -
-                                       (int64_t)d1));
+                  t6g_u32(mem, slot + 4u) - (uint32_t)d1);
         d0 = t6g_step(mem, cand, slot, cand, 0x0Cu,
                       t->ad6t, d3 != d2);
-        t6g_put32(mem, cand,
-                  (uint32_t)t6g_wrap32((int64_t)t6g_u32(mem,
-                                                        cand) +
-                                       (int64_t)d0));
+        t6g_put32(mem, cand, t6g_u32(mem, cand) + (uint32_t)d0);
         d1 = t6g_step(mem, cand + 4u, slot, cand, 0x10u,
                       t->ad6t, d3 != d2);
         t6g_put32(mem, cand + 4u,
-                  (uint32_t)t6g_wrap32((int64_t)t6g_u32(mem,
-                                                        cand + 4u) +
-                                       (int64_t)d1));
+                  t6g_u32(mem, cand + 4u) + (uint32_t)d1);
         if (!d3) {
             if (t6g_s16(mem, slot + 0x6Cu) == -1)
                 t6g_put16(mem, slot + 0x6Cu, 0x96u);
@@ -263,6 +205,23 @@ int sis_bc88(uint8_t *mem, uint32_t slot, const struct sis_t6g *t)
 static int t6g_win(int v, int lo, int hi)
 {
     return lo <= v && v <= hi;
+}
+
+/* muls.w: the signed product of two words, taken as the low
+ * long. A 16-by-16 product always fits, so the multiply itself
+ * is plain int; the result comes back unsigned because the sums
+ * built from it wrap like add.l instead of overflowing. */
+static uint32_t t6g_muls(int16_t a, int16_t b)
+{
+    return (uint32_t)((int32_t)a * (int32_t)b);
+}
+
+/* The magnitude of a metric input, through unsigned so the
+ * negation is defined at every value rather than only away
+ * from the end of the range. */
+static uint16_t t6g_absw(int v)
+{
+    return (uint16_t)(v < 0 ? 0u - (unsigned int)v : (unsigned int)v);
 }
 
 int sis_cd00(uint8_t *mem, uint32_t slot, uint32_t rec, uint32_t flag,
@@ -311,66 +270,54 @@ int sis_cd00(uint8_t *mem, uint32_t slot, uint32_t rec, uint32_t flag,
             /* Every factor is a 16-bit muls.w operand;
              * the sum wraps the low 32 bits like add.l. */
             int32_t d5 = t6g_wrap32(
-                (int64_t)t6g_s16(mem, a0 + 4u) *
-                    t6g_wrap(z1 - (int)(int8_t)mem[a0 + 0x0Eu]) +
-                (int64_t)t6g_s16(mem, a0 + 2u) *
-                    t6g_wrap(y1 - (int)(int8_t)mem[a0 + 0x0Du]) +
-                (int64_t)word *
-                    t6g_wrap(x1 - (int)(int8_t)mem[a0 + 0x0Cu]));
+                t6g_muls(t6g_s16(mem, a0 + 4u),
+                         t6g_wrap(z1 - (int)(int8_t)mem[a0 + 0x0Eu])) +
+                t6g_muls(t6g_s16(mem, a0 + 2u),
+                         t6g_wrap(y1 - (int)(int8_t)mem[a0 + 0x0Du])) +
+                t6g_muls(word,
+                         t6g_wrap(x1 - (int)(int8_t)mem[a0 + 0x0Cu])));
             int32_t d6 = t6g_wrap32(
-                (int64_t)t6g_s16(mem, a0 + 4u) *
-                    t6g_wrap(z2 - (int)(int8_t)mem[a0 + 0x0Eu]) +
-                (int64_t)t6g_s16(mem, a0 + 2u) *
-                    t6g_wrap(y2 - (int)(int8_t)mem[a0 + 0x0Du]) +
-                (int64_t)word *
-                    t6g_wrap(x2 - (int)(int8_t)mem[a0 + 0x0Cu]));
-            int32_t a5 = d5 < 0 ? t6g_wrap32(0 - (int64_t)d5) : d5;
-            int32_t a6 = d6 < 0 ? t6g_wrap32(0 - (int64_t)d6) : d6;
+                t6g_muls(t6g_s16(mem, a0 + 4u),
+                         t6g_wrap(z2 - (int)(int8_t)mem[a0 + 0x0Eu])) +
+                t6g_muls(t6g_s16(mem, a0 + 2u),
+                         t6g_wrap(y2 - (int)(int8_t)mem[a0 + 0x0Du])) +
+                t6g_muls(word,
+                         t6g_wrap(x2 - (int)(int8_t)mem[a0 + 0x0Cu])));
+            int32_t a5 = sis_abs32(d5);
+            int32_t a6 = sis_abs32(d6);
 
             if (a5 < 0x400 || a6 < 0x400 ||
                 (((uint32_t)d5 ^ (uint32_t)d6) & 0x80000000u) != 0u) {
                 if (a6 >= 0x400) {
                     /* muls.w reads the low word of the
                      * shifted long. */
-                    int32_t v0 = (int32_t)(int16_t)(uint16_t)(uint32_t)
+                    int16_t v0 = (int16_t)(uint16_t)(uint32_t)
                         (t6g_s32(mem, slot) >> 7);
-                    int32_t v1 = (int32_t)(int16_t)(uint16_t)(uint32_t)
+                    int16_t v1 = (int16_t)(uint16_t)(uint32_t)
                         (t6g_s32(mem, slot + 4u) >> 7);
-                    int32_t v2 = (int32_t)(int16_t)(uint16_t)(uint32_t)
+                    int16_t v2 = (int16_t)(uint16_t)(uint32_t)
                         (t6g_s32(mem, slot + 8u) >> 7);
-                    int32_t s = t6g_wrap32((int64_t)v0 * word +
-                                           (int64_t)v1 * t6g_s16(mem,
-                                                                 a0 + 2u) +
-                                           (int64_t)v2 * t6g_s16(mem,
-                                                                 a0 + 4u));
-                    int32_t d0;
+                    int32_t s = t6g_wrap32(
+                        t6g_muls(v0, word) +
+                        t6g_muls(v1, t6g_s16(mem, a0 + 2u)) +
+                        t6g_muls(v2, t6g_s16(mem, a0 + 4u)));
+                    int16_t sw;
 
-                    s = (int32_t)(int16_t)(uint16_t)(uint32_t)(s >> 8);
+                    sw = (int16_t)(uint16_t)(uint32_t)(s >> 8);
                     t6g_put32(mem, slot + 0x0Cu,
                               t6g_u32(mem, t->g684));
                     t6g_put32(mem, slot + 0x10u,
                               t6g_u32(mem, t->g688));
                     t6g_put32(mem, slot + 0x14u,
                               t6g_u32(mem, t->g68C));
-                    d0 = t6g_wrap32((int64_t)word * s);
                     t6g_put32(mem, slot,
-                              (uint32_t)t6g_wrap32((int64_t)t6g_s32(mem,
-                                                                   slot) -
-                                                   (int64_t)d0));
-                    d0 = t6g_wrap32((int64_t)t6g_s16(mem,
-                                                    a0 + 2u) * s);
+                              t6g_u32(mem, slot) - t6g_muls(word, sw));
                     t6g_put32(mem, slot + 4u,
-                              (uint32_t)t6g_wrap32((int64_t)t6g_s32(mem,
-                                                                   slot +
-                                                                   4u) -
-                                                   (int64_t)d0));
-                    d0 = t6g_wrap32((int64_t)t6g_s16(mem,
-                                                    a0 + 4u) * s);
+                              t6g_u32(mem, slot + 4u) -
+                                  t6g_muls(t6g_s16(mem, a0 + 2u), sw));
                     t6g_put32(mem, slot + 8u,
-                              (uint32_t)t6g_wrap32((int64_t)t6g_s32(mem,
-                                                                   slot +
-                                                                   8u) -
-                                                   (int64_t)d0));
+                              t6g_u32(mem, slot + 8u) -
+                                  t6g_muls(t6g_s16(mem, a0 + 4u), sw));
                 } else if (mem[slot + 0x36u] != 2) {
                     t6g_put32(mem, slot,
                               0u - t6g_u32(mem, slot));
@@ -386,12 +333,9 @@ int sis_cd00(uint8_t *mem, uint32_t slot, uint32_t rec, uint32_t flag,
                               t6g_u32(mem, t->g68C));
                     return 0;
                 } else {
-                    int32_t dd = sis_abs32(t6g_wrap32((int64_t)t6g_s32(mem,
-                                                                      slot +
-                                                                      0x14u) -
-                                                     (int64_t)t6g_s32(mem,
-                                                                      slot +
-                                                                      0x2Au)));
+                    int32_t dd = sis_abs32(
+                        t6g_wrap32(t6g_u32(mem, slot + 0x14u) -
+                                   t6g_u32(mem, slot + 0x2Au)));
 
                     if (dd <= 0x100000) {
                         t6g_put32(mem, slot,
@@ -495,8 +439,7 @@ static int s29_sndset(uint8_t c)
 static void s29_steer(uint8_t *mem, uint32_t slot, int d6,
                       int a0y, int neg, int sh)
 {
-    uint16_t m = t6g_metric((uint16_t)(d6 < 0 ? -(int64_t)d6 : d6),
-                            (uint16_t)(a0y < 0 ? -(int64_t)a0y : a0y));
+    uint16_t m = t6g_metric(t6g_absw(d6), t6g_absw(a0y));
     int16_t s19 = 0;
     int16_t s23 = 0;
 
@@ -515,11 +458,9 @@ static void s29_steer(uint8_t *mem, uint32_t slot, int d6,
         s23 = (int16_t)(dvd1 / dvs);
     }
     t6g_put32(mem, slot,
-              (uint32_t)t6g_wrap32((int64_t)t6g_s32(mem, slot) +
-                                   ((int64_t)s19 << sh)));
+              t6g_u32(mem, slot) + ((uint32_t)(int32_t)s19 << sh));
     t6g_put32(mem, slot + 4u,
-              (uint32_t)t6g_wrap32((int64_t)t6g_s32(mem, slot + 4u) +
-                                   ((int64_t)s23 << sh)));
+              t6g_u32(mem, slot + 4u) + ((uint32_t)(int32_t)s23 << sh));
 }
 
 /* $29CCE spawn-4 gate shared by the $0B/$0D inner arms:
@@ -566,8 +507,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         s10 = (int)g694;
         switch (mem[rec + 0x1Fu]) {
         case 0x05: {
-            uint16_t m = t6g_metric((uint16_t)(d6 < 0 ? -(int64_t)d6 : d6),
-                                    (uint16_t)(a0y < 0 ? -(int64_t)a0y : a0y));
+            uint16_t m = t6g_metric(t6g_absw(d6), t6g_absw(a0y));
 
             if (m < 0x38u) {
                 mem[d->f668] = 1;
@@ -618,8 +558,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             t6g_put32(mem, slot + 0x10u,
                       t6g_u32(mem, rec + 0x10u));
             t6g_put32(mem, slot + 0x14u,
-                      (uint32_t)((int64_t)t6g_u32(mem, slot + 0x14u) -
-                                 0x30000));
+                      t6g_u32(mem, slot + 0x14u) - 0x30000u);
             t6g_put32(mem, slot + 8u, 0xA0000u);
             {
                 uint16_t r0 = sis_randb(&st, 0x2000u);
@@ -713,9 +652,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             {
                 int e6 = d6 + 4;
                 int e0 = a0y + 4;
-                uint16_t m =
-                    t6g_metric((uint16_t)(e6 < 0 ? -(int64_t)e6 : e6),
-                               (uint16_t)(e0 < 0 ? -(int64_t)e0 : e0));
+                uint16_t m = t6g_metric(t6g_absw(e6), t6g_absw(e0));
                 int16_t s19;
                 int16_t s23;
 
@@ -1043,12 +980,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 // cppcheck-suppress oppositeInnerCondition
                 if (s10 == 0x3F74)
                     t6g_put32(mem, slot + 0x14u,
-                              (uint32_t)((int64_t)t6g_u32(mem, slot +
-                                                         0x14u) +
-                                         0x20000));
+                              t6g_u32(mem, slot + 0x14u) + 0x20000u);
                 t6g_put32(mem, slot + 8u,
-                          (uint32_t)((int64_t)t6g_u32(mem, slot + 8u) +
-                                     0x9000));
+                          t6g_u32(mem, slot + 8u) + 0x9000u);
                 t6g_put32(mem, slot + 4u, 0);
                 t6g_put32(mem, slot, 0);
                 mem[slot + 0x36u] = 2;
@@ -1321,14 +1255,13 @@ int sis_1881c(uint8_t *mem, uint32_t slot,
             t6g_put16(mem, d->randst, st);
             t6g_put32(mem, slot + 8u, 0x70000u);
             t6g_put32(mem, slot + 0x14u,
-                      (uint32_t)t6g_wrap32((int64_t)t6g_s32(mem, slot + 0x14u) +
-                                           0xC0000));
+                      t6g_u32(mem, slot + 0x14u) + 0xC0000u);
             t6g_put32(mem, slot,
-                      (uint32_t)t6g_wrap32((int64_t)(r0 == 0 ? -0x6000 : 0x6000) +
-                                           h0));
+                      (uint32_t)(r0 == 0 ? -0x6000 : 0x6000) +
+                          (uint32_t)h0);
             t6g_put32(mem, slot + 4u,
-                      (uint32_t)t6g_wrap32((int64_t)(r1 == 0 ? -0x6000 : 0x6000) +
-                                           h1));
+                      (uint32_t)(r1 == 0 ? -0x6000 : 0x6000) +
+                          (uint32_t)h1);
             mem[slot + 0x36u] = 2;
             sis_sound(mem, r->dis, r->latch, 0x45u);
         } else {

@@ -40,6 +40,14 @@ static int shell_mode(uint8_t c)
 void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
 {
     const struct sis_respawn *r = &d->t.rsp;
+    /* The $400666/$400668 retarget flags, as pointers rather
+     * than offsets. The shell clears them four times and folds
+     * them three, and each of those ten accesses through an
+     * offset in the struct is a load of the offset plus an
+     * indexed byte op: eight bytes where a held pointer is
+     * two. */
+    uint8_t *f666 = mem + d->w29.f666;
+    uint8_t *f668 = mem + d->w29.f668;
     int primary;
     int32_t ground;
     int16_t svar;
@@ -56,7 +64,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     primary = shell_primary(slot, &d->t);
     sis_rbab2(mem, slot, r);
     ground = sis_rground(mem, 0, r);
-    if (t6g_wrap32((int64_t)ground - (int64_t)t6g_s32(mem, slot + 0x14u)) >
+    if (t6g_wrap32((uint32_t)ground - t6g_u32(mem, slot + 0x14u)) >
         0x100000) {
         if (primary) {
             sis_diesound(mem, r->dis, r->latch, d->t.cnt394);
@@ -92,20 +100,26 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                   t6g_u32(mem, slot + 0x10u) + (uint32_t)avg);
         sis_rbab2(mem, slot, r);
     }
-    mem[d->w29.f666] = 0;
-    mem[d->w29.f668] = 0;
+    *f666 = 0;
+    *f668 = 0;
     sis_bounce(mem + slot, &d->bnc);
-    if (mem[d->w29.f666] != 0 || mem[d->w29.f668] != 0)
+    /* sis_bounce sets these two through its own mem pointer,
+     * which is why they are cleared first and read here;
+     * cppcheck's value flow does not follow the aliasing and
+     * calls the cleared value the only one. Same below. */
+    // cppcheck-suppress knownConditionTrueFalse
+    if (*f666 != 0 || *f668 != 0)
         sis_rbab2(mem, slot, r);
-    mem[d->w29.f666] = 0;
-    mem[d->w29.f668] = 0;
+    *f666 = 0;
+    *f668 = 0;
     sis_29cce(mem, slot, &d->w29);
     if (mem[slot + 0x58u] == 0x0Au || mem[slot + 0x1Au] == 4)
         return;
-    if (mem[d->w29.f666] != 0 || mem[d->w29.f668] != 0)
+    // cppcheck-suppress knownConditionTrueFalse
+    if (*f666 != 0 || *f668 != 0)
         sis_rbab2(mem, slot, r);
-    mem[d->w29.f666] = 0;
-    mem[d->w29.f668] = 0;
+    *f666 = 0;
+    *f668 = 0;
     if (sis_bc88(mem, slot, &d->t) != 0)
         sis_rbab2(mem, slot, r);
     if (primary) {
@@ -134,10 +148,8 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         sup.ground = sis_rground(mem, 0, r);
         sis_support(mem + slot, &sup);
         g2 = sup.ground;
-        dz = t6g_wrap32((int64_t)t6g_s32(mem, slot + 0x14u) -
-                        (int64_t)t6g_s32(mem, d->t.g68C));
-        if (dz < 0)
-            dz = t6g_wrap32(0 - (int64_t)dz);
+        dz = sis_abs32(t6g_wrap32(t6g_u32(mem, slot + 0x14u) -
+                                  t6g_u32(mem, d->t.g68C)));
         if (dz > 0x80000 && mem[slot + 0x58u] == 0 &&
             t6g_s32(mem, slot + 8u) < 1) {
             mem[slot + 0x36u] = 2;
@@ -147,12 +159,10 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
             sis_sound(mem, r->dis, r->latch, 0x45u);
         }
         if (mem[slot + 0x36u] == 2) {
-            if (t6g_wrap32((int64_t)g2 -
-                           (int64_t)t6g_s32(mem, slot + 0x14u)) < 0) {
-                int32_t dd = t6g_wrap32((int64_t)t6g_s32(mem,
-                                                        slot + 0x2Au) -
-                                        (int64_t)t6g_s32(mem,
-                                                         slot + 0x14u));
+            if (t6g_wrap32((uint32_t)g2 -
+                           t6g_u32(mem, slot + 0x14u)) < 0) {
+                int32_t dd = t6g_wrap32(t6g_u32(mem, slot + 0x2Au) -
+                                        t6g_u32(mem, slot + 0x14u));
 
                 if (dd > 0x800000) {
                     if (primary) {
@@ -167,13 +177,11 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                     return;
                 }
             } else {
-                int32_t dd = t6g_wrap32((int64_t)t6g_s32(mem,
-                                                        slot + 0x2Au) -
-                                        (int64_t)g2);
+                int32_t dd = sis_abs32(
+                    t6g_wrap32(t6g_u32(mem, slot + 0x2Au) -
+                               (uint32_t)g2));
                 int16_t w;
 
-                if (dd < 0)
-                    dd = t6g_wrap32(0 - (int64_t)dd);
                 mem[slot + 0x36u] = 0;
                 t6g_put32(mem, slot + 8u, 0);
                 t6g_put32(mem, slot + 0x14u, (uint32_t)g2);

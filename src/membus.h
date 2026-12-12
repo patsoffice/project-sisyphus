@@ -94,50 +94,58 @@ static inline void sis_membus_even(uint32_t off, unsigned int width,
 #endif
 
 /* Base-plus-offset form, used by the routines that take a memory
- * image and absolute ROM addresses. */
+ * image and absolute ROM addresses.
+ *
+ * The image parameter is `img`, not the `mem` every caller spells
+ * at the call site. These are the only accessors a HEADER exports,
+ * so they are the only ones visible in a translation unit that
+ * declares its own file-scope `mem` - which every test in
+ * tests/ does - and a parameter named `mem` there is a shadow
+ * cppcheck reports. Renaming the parameter costs nothing: C has
+ * no named arguments, so no call site mentions it. */
 
-static inline uint16_t rd_w(const uint8_t *mem, uint32_t off)
+static inline uint16_t rd_w(const uint8_t *img, uint32_t off)
 {
     SIS_EVEN(off, 2, "read");
 #ifdef SIS_NATIVE_MEMBUS
-    return *(const sis_u16_alias *)(const void *)(mem + off);
+    return *(const sis_u16_alias *)(const void *)(img + off);
 #else
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
+    return (uint16_t)((uint16_t)((uint16_t)img[off] << 8) | img[off + 1u]);
 #endif
 }
 
-static inline void wr_w(uint8_t *mem, uint32_t off, uint16_t v)
+static inline void wr_w(uint8_t *img, uint32_t off, uint16_t v)
 {
     SIS_EVEN(off, 2, "write");
 #ifdef SIS_NATIVE_MEMBUS
-    *(sis_u16_alias *)(void *)(mem + off) = v;
+    *(sis_u16_alias *)(void *)(img + off) = v;
 #else
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1u] = (uint8_t)v;
+    img[off] = (uint8_t)(v >> 8);
+    img[off + 1u] = (uint8_t)v;
 #endif
 }
 
-static inline uint32_t rd_l(const uint8_t *mem, uint32_t off)
+static inline uint32_t rd_l(const uint8_t *img, uint32_t off)
 {
     SIS_EVEN(off, 4, "read");
 #ifdef SIS_NATIVE_MEMBUS
-    return *(const sis_u32_alias *)(const void *)(mem + off);
+    return *(const sis_u32_alias *)(const void *)(img + off);
 #else
-    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
-           ((uint32_t)mem[off + 2u] << 8) | (uint32_t)mem[off + 3u];
+    return ((uint32_t)img[off] << 24) | ((uint32_t)img[off + 1u] << 16) |
+           ((uint32_t)img[off + 2u] << 8) | (uint32_t)img[off + 3u];
 #endif
 }
 
-static inline void wr_l(uint8_t *mem, uint32_t off, uint32_t v)
+static inline void wr_l(uint8_t *img, uint32_t off, uint32_t v)
 {
     SIS_EVEN(off, 4, "write");
 #ifdef SIS_NATIVE_MEMBUS
-    *(sis_u32_alias *)(void *)(mem + off) = v;
+    *(sis_u32_alias *)(void *)(img + off) = v;
 #else
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1u] = (uint8_t)(v >> 16);
-    mem[off + 2u] = (uint8_t)(v >> 8);
-    mem[off + 3u] = (uint8_t)v;
+    img[off] = (uint8_t)(v >> 24);
+    img[off + 1u] = (uint8_t)(v >> 16);
+    img[off + 2u] = (uint8_t)(v >> 8);
+    img[off + 3u] = (uint8_t)v;
 #endif
 }
 

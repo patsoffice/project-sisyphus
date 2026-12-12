@@ -16,23 +16,73 @@
 
 #include <stdint.h>
 
+#include "membus.h"
 #include "respawn.h"
 #include "script.h"
 #include "slots.h"
 #include "text.h"
 
-/* Shared worker accessors: explicit big-endian reads
- * and writes plus the 68010 wrap helpers. The $121B8
- * shell lives in its own object but threads the same
- * cells, so these stay visible across the family. */
-uint16_t t6g_u16(const uint8_t *mem, uint32_t off);
-int16_t t6g_s16(const uint8_t *mem, uint32_t off);
-uint32_t t6g_u32(const uint8_t *mem, uint32_t off);
-int32_t t6g_s32(const uint8_t *mem, uint32_t off);
-void t6g_put16(uint8_t *mem, uint32_t off, uint16_t v);
-void t6g_put32(uint8_t *mem, uint32_t off, uint32_t v);
-int16_t t6g_wrap(int v);
-int32_t t6g_wrap32(int64_t v);
+/* Shared worker accessors: big-endian reads and writes
+ * plus the 68010 wrap helpers. The $121B8 shell lives in
+ * its own object but threads the same cells, so these
+ * stay visible across the family.
+ *
+ * Inline, and over src/membus.h rather than a private
+ * byte assembly. Out of line they cost a jsr plus two or
+ * three pushes at each of their 466 call sites, and the
+ * byte form also forfeited SIS_NATIVE_MEMBUS: this family
+ * was paying five instructions for the move.l the rest of
+ * the port already emits as one.
+ *
+ * The image parameter is `img` for the reason membus.h
+ * gives: this is a header, so `mem` here would shadow the
+ * file-scope `mem` the tests declare. */
+static inline uint16_t t6g_u16(const uint8_t *img, uint32_t off)
+{
+    return rd_w(img, off);
+}
+
+static inline int16_t t6g_s16(const uint8_t *img, uint32_t off)
+{
+    return (int16_t)rd_w(img, off);
+}
+
+static inline uint32_t t6g_u32(const uint8_t *img, uint32_t off)
+{
+    return rd_l(img, off);
+}
+
+static inline int32_t t6g_s32(const uint8_t *img, uint32_t off)
+{
+    return (int32_t)rd_l(img, off);
+}
+
+static inline void t6g_put16(uint8_t *img, uint32_t off, uint16_t v)
+{
+    wr_w(img, off, v);
+}
+
+static inline void t6g_put32(uint8_t *img, uint32_t off, uint32_t v)
+{
+    wr_l(img, off, v);
+}
+
+/* Wrap a computed value to a signed word, as add.w/sub.w do. */
+static inline int16_t t6g_wrap(int v)
+{
+    return (int16_t)(uint16_t)v;
+}
+
+/* Wrap a computed value to a signed long, as add.l/sub.l/muls.w
+ * do. The argument is unsigned because every caller now does the
+ * arithmetic in uint32_t, which wraps by definition rather than
+ * by the 64-bit detour this used to take. The target has no
+ * 64-bit anything, so that detour bought a __muldi3 call per
+ * product where __mulsi3, or a bare muls.w, says the same. */
+static inline int32_t t6g_wrap32(uint32_t v)
+{
+    return (int32_t)v;
+}
 
 /* $29CCE context: the full respawn table set plus the
  * publish longs, the $24AC6 pointer table, the $24AD6
