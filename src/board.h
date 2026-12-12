@@ -56,6 +56,12 @@
  * see board.c and project-sisyphus-main-loop-never-runs-qwjx. */
 void sis_board_entry(uint32_t sp);
 
+/* The frame wait for main's loop, on the board's own pacer cells
+ * rather than main.c's bytes: the heartbeat $4003F0 that $28788's
+ * deadman watches is bumped by the pacer, so whoever is doing the
+ * waiting has to bump it. See board.c. */
+void sis_board_pace(void);
+
 /* The VBLANK body, called from crt0's handler. Only $10146's event
  * pop so far, which is what clears the $4003B8 the cold boot's
  * drain gate reads; sis_10116 is the whole body and is the next

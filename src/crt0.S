@@ -15,11 +15,42 @@
     .align 2
     .global _cart_entry
 _cart_entry:
-    jmp _reset
-    jmp _vblank
-    jmp _trap
-    jmp _trap
-    jmp _trap
+    jmp _reset                  | $10000, the entry
+    jmp _vblank                 | $10006, the VBLANK slot
+    jmp _trap                   | $1000C
+    jmp _trap                   | $10012
+    jmp _trap                   | $10018
+
+    | $1001E, THE SOUND SLOT, AND IT MUST NOT BE ZERO.
+    |
+    | The BIOS's level 6 handler at $36C - the sound CPU answering
+    | over $FC0000 - does `tstw $1001E` and jumps here only when the
+    | word is non-zero. A zero slot sends it to $386 instead, which
+    | reads $FC0000 to clear the latch and rte's, DISCARDING the
+    | response.
+    |
+    | That is not a missed nicety. The response is what completes
+    | the BIOS's own slice transfer: $4C3E arms slice+$16 with a
+    | destination and slice+$14 with a count, and $4D1A - reached
+    | from here - fills the destination, decrements the count and
+    | clears the pointer when it hits zero. With the response
+    | thrown away, slice+$16 stays armed, and $4C3E's second gate
+    | refuses every later send for the life of the machine. $100E0
+    | arms $4003B8 at 300, $1464A gates its second drain on that
+    | cell, and the drain re-arms it through $100E0 - so the cold
+    | boot never returned and main's frame loop never ran.
+    | See project-sisyphus-level6-missing-vrzy.
+    |
+    | The real cartridge puts `jmp $17E` here, which is the BIOS's
+    | own trampoline to $4D1A, so the cartridge declines the work
+    | and hands it straight back. We do exactly the same: there is
+    | nothing of ours to run, and the BIOS already does it right.
+    | Spelled as raw bytes because `jmp 0x17E` assembles to the
+    | absolute SHORT form (4EF8, four bytes) and every slot in this
+    | table is six, so a short entry would shift anything added
+    | after it. These are the bytes the real cartridge has.
+    .word 0x4EF9                | jmp absolute long
+    .long 0x0000017E            | $1001E -> BIOS $17E -> $4D1A
 
     | Checksum directory the BIOS walks at $10080: one entry
     | covering the whole 128KB program region in 32KB passes,

@@ -11,6 +11,10 @@
 
 #include <stdint.h>
 
+#include "frame.h"
+
+#include "frame.h"
+
 /* THE FRAME PACER'S TWO CELLS ARE THE BOARD'S, NOT OURS. $28DEA,
  * which sis_frame_wait models, is five instructions:
  *
@@ -427,6 +431,25 @@ void sis_board_entry(uint32_t sp)
  * shape below. Wiring it needs struct sis_vbl_entry's context, 19
  * structs and about 140 fields, and then this becomes a call to
  * sis_10116 and the seed write above becomes the mark it keeps. */
+/* The frame wait main's loop uses, on the BOARD's pacer cells.
+ *
+ * It has to be these and not main's own bytes. $28788's deadman
+ * compares $4003F0 against $4003F2 and calls sis_deadman after 21
+ * frames with no change, and sis_deadman spins without petting the
+ * watchdog so the board reboots. $4003F0 is bumped by the frame
+ * pacer itself - that is what $28DEA does - so a loop pacing on
+ * private bytes leaves the heartbeat frozen the moment the cold
+ * boot stops doing the waiting.
+ *
+ * Measured: with main on its own bytes the cold boot returned at
+ * frame 286, main's loop ran about 29 frames, and the watchdog
+ * reset the machine at 315. */
+void sis_board_pace(void)
+{
+    sis_frame_wait((volatile uint8_t *)B_TICK,
+                   (volatile uint8_t *)B_HEART);
+}
+
 void sis_board_vblank(void)
 {
     sis_10116(SIS_MEM, &board_vbl_entry);

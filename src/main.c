@@ -41,7 +41,13 @@ int main(void)
     for (;;) {
         /* Pet the watchdog: any write clears it. */
         *(volatile unsigned char *)0x880001 = 0;
+#if SIS_BOARD_WIRED
+        /* The board's pacer cells, not ours: the heartbeat the
+         * deadman watches is bumped by whoever waits. See board.c. */
+        sis_board_pace();
+#else
         sis_frame_wait(&tick_flag, &frame_count);
+#endif
         last_rand = sis_rand(&rand_state, 100);
     }
     return 0;

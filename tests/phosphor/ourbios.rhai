@@ -33,24 +33,18 @@
 //      and an argument order or count error shows up here and
 //      nowhere else.
 //   4. The BIOS ACTUALLY DID THE WORK - slot 0 of its registration
-//      table at $401F04 holds the descriptor afterwards. Reaching
+//      slice mode pair afterwards. Reaching
 //      $2A24 only proves we jumped; this proves Atari's code ran.
 //   5. Cold boot still completes afterwards, which is what says
 //      bios_perform left the stack as it found it. A shim that
 //      mis-pops would fault or hang here rather than at the call.
 //
-// The descriptors are $22A1A and $228E2, which board.c hands to
-// bios_register and which live inside the extracted data run, so
-// they are real Atari descriptors rather than fixture values.
+// What it pins is the ONE service the faithful cold boot performs,
+// $4D98, and the full round trip that service sets in motion. See
+// step 2 for why $2A24 is no longer part of this.
 
 import "mach" as h;
 
-// Both descriptors board.c wires. Which one the cold boot reaches
-// depends on the path it takes, so the check accepts either and
-// asserts the ABI rather than the route - see step 2.
-const DESC0 = 0x00022A1A;
-const DESC1 = 0x000228E2;
-const BIOS_TAB = 0x401F04;
 const F460 = 0x400460;
 const F396 = 0x400396;
 
@@ -80,65 +74,51 @@ want(h::rd32(m, vargs + 4), 0,
      "4d98 gets the zero as args[1]");
 print("4d98 performed with the option word $80, as $100E0 pushes it");
 
-// $4D98 is a real call, not our model, so the BIOS leaves the
-// pending mode byte itself: bit 7 set at the slice base, the next
-// byte cleared. Under the model those were our writes.
+// $4D98 is a real call, not our model, so the BIOS writes the slice
+// mode pair itself. What is asserted is the APPLIED state, which is
+// the whole sound round trip in one pair of bytes:
+//
+//   $4D98 leaves a PENDING mode - bit 7 at the slice base.
+//   $4CA0 applies it: base cleared, the applied mode at base+1.
+//   The apply only runs once $4D5C has cleared the base byte, and
+//   $4D5C is in the BIOS's level 6 handler, reached through the
+//   cartridge's own $1001E slot.
+//
+// So 00/80 here means the sound CPU answered, IRQ6 was delivered,
+// our jump-table slot sent it to $17E, and the transfer completed.
+// An earlier version of this check asserted 80/00 - the PENDING
+// state - which was only ever true because $1001E was zero and the
+// response was being discarded. It pinned the bug.
+// See project-sisyphus-level6-missing-vrzy.
 m.run_until(0, [0x4D98], 10);
-m.run_frames(1);
-want(m.read(0, 0x401F44), 0x80, "the BIOS left the pending mode at $401F44");
-want(m.read(0, 0x401F45), 0, "the BIOS cleared $401F45");
-print("the BIOS wrote the slice mode pair - Atari's $4D98 ran, not ours");
+m.run_frames(3);
+want(m.read(0, 0x401F44), 0, "the slice base is cleared, so the apply ran");
+want(m.read(0, 0x401F45), 0x80, "and the applied mode landed at base+1");
+print("the slice mode pair reached 00/80 - the sound round trip completed");
 
-// 2. The published trampoline for $2A24. Step to the next perform
-// that targets it.
+// 2. $2A24 IS NO LONGER REACHABLE FROM THE COLD BOOT, and that is
+// correct rather than a regression.
 //
-// WHICH DESCRIPTOR IS NOT PINNED, DELIBERATELY. It used to be
-// $22A1A, and that assertion was only ever reachable because the
-// boot was taking the WRONG path: $1464A's state-0 block registers
-// $22A1A, and the real board SKIPS state 0 - $40000E is negative
-// there. The drain registers $228E2 and the real board skips that
-// too, so on the faithful path the cold boot registers NEITHER.
-// Pinning either one pins a path the board does not take, which is
-// how this check passed for so long while the cold boot was
-// parked in a wait it should never have entered. See
-// project-sisyphus-main-loop-never-runs-qwjx.
+// $1464A registers $22A1A only inside its state-0 block, and the
+// real board skips that block because $40000E is negative; it
+// registers $228E2 only inside the second drain, and the real board
+// skips that too once the sound response clears $4003B8. So a
+// faithful cold boot makes NO $2A24 call at all. This check used to
+// assert one, and it passed only because the boot was taking the
+// wrong path through state 0 - it was pinning the bug, twice over.
 //
-// What is worth pinning is the ABI, which is the same whichever
-// descriptor arrives: the argument layout, the stack discipline
-// through the shim, and the BIOS doing the registration itself.
-let more = true;
-while more {
-    m.run_until(0, ["bios_perform"], 400);
-    if h::rd32(m, m.regs(0)["A7"] + 4) == 0x100 { more = false; }
-}
-m.run_until(0, [0x100], 10);
-want(m.regs(0)["PC"], 0x100, "the $100 trampoline is entered");
+// What replaces it is the $4D98 coverage above, which is stronger
+// than the registration ever was: the slice pair reaching 00/80
+// proves Atari's $4D98 ran, that the sound CPU answered, that IRQ6
+// was delivered, that our $1001E slot handed it to $17E, and that
+// the BIOS completed its slice transfer. Every one of those is a
+// target-only path the host tests cannot reach.
+//
+// $2A24's own argument layout now needs a trigger that happens on
+// the faithful path - a coined game, or attract once $1101E is
+// wired. Filed as project-sisyphus-ourbios-2a24-cover-asyx.
 
-// 3. The BIOS routine, with our marshalled arguments. $2A24 reads
-// the descriptor as a long at sp+4 and the destination and attribute
-// as the LOW WORDS of the longs at sp+8 and sp+12.
-m.run_until(0, [0x2A24], 10);
-let sp = m.regs(0)["A7"];
-let ret = h::rd32(m, sp);
-let desc = h::rd32(m, sp + 4);
-if desc != DESC0 && desc != DESC1 {
-    throw "2a24 got $" + desc.to_hex() + " at sp+4, which is neither " +
-          "descriptor board.c wires ($22A1A or $228E2): the argument " +
-          "layout or the shim's stack discipline is wrong";
-}
-want(h::rd32(m, sp + 8), 0x3400, "2a24 gets the destination at sp+8");
-want(h::rd32(m, sp + 12), 0x28, "2a24 gets the attribute at sp+12");
-print("2a24 entered with ($" + desc.to_hex() + ", $3400, $28)");
-
-// 4. Let Atari's code run and check it did the registration itself.
-// Our C does NOT model the slot on this target, so a descriptor in
-// the table can only have come from the BIOS.
-m.run_until(0, [ret], 10);
-want(h::rd32(m, BIOS_TAB), desc,
-     "the BIOS registered the descriptor it was given in slot 0");
-print("the BIOS filled $401F04 - Atari's code ran, not ours");
-
-// 5. And the stack survived the shim: cold boot runs to the end.
+// 3. And the stack survived the shim: cold boot runs to the end.
 m.run_frames(80);
 want(m.read(0, F460), 0xFF, "cold boot still stamps 400460");
 want(h::rd16(m, F396), 1, "cold boot still sets 400396");
@@ -153,5 +133,5 @@ if bad != 0 {
     throw "" + bad + " non-interrupt exception(s) after the BIOS call";
 }
 
-print("ourbios ok: bios_perform -> $100 -> $2A24, slot filled by the " +
-      "BIOS, cold boot intact");
+print("ourbios ok: 4d98 performed through $254, the slice pair " +
+      "applied, cold boot intact");
