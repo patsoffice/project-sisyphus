@@ -7,6 +7,7 @@
  * reproduce identically under the threaded accumulator. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "tile.h"
@@ -100,7 +101,10 @@ static const uint16_t twant4[] = {
 #define TZ_MODE 0x100u
 #define TZ_SHTAB 0x110u
 
-static uint8_t tz_mem[TZ_VID + TZ_WIN * 2u];
+/* Heap images: an out-of-range offset meets an ASan redzone
+ * and aborts instead of landing in .bss padding. calloc keeps
+ * the old zeroed-array start state. */
+static uint8_t *tz_mem;
 
 static uint16_t tz_rd(uint32_t off)
 {
@@ -112,7 +116,7 @@ static void tz_base(int32_t mode)
 {
     unsigned int k;
 
-    memset(tz_mem, 0, sizeof tz_mem);
+    memset(tz_mem, 0, TZ_VID + TZ_WIN * 2u);
     for (k = 0; k < TZ_WIN; k++) {
         tz_mem[TZ_VID + k * 2u] = (uint8_t)(TZ_SENT >> 8);
         tz_mem[TZ_VID + k * 2u + 1u] = (uint8_t)TZ_SENT;
@@ -181,14 +185,14 @@ static uint32_t tz_edge(int last)
 #define PR_PENBASE 0x2000u
 #define PR_SENT 0x1111u
 
-static uint8_t pr_mem[PR_IMG];
+static uint8_t *pr_mem;
 static uint16_t pr_play[SIS_PLAY_WORDS];
 
 static void pr_base(int32_t state, int32_t scroll)
 {
     unsigned int k;
 
-    memset(pr_mem, 0, sizeof pr_mem);
+    memset(pr_mem, 0, PR_IMG);
     put32m(pr_mem, PR_HDRPTR, PR_HDR);
     put32m(pr_mem, PR_HDR + 4u, PR_TILES);
     put32m(pr_mem, PR_HDR + 0x2Au, PR_PENS);
@@ -274,9 +278,19 @@ int main(void)
     static uint16_t dest[64];
     static uint16_t play[SIS_PLAY_WORDS];
     struct sis_tilemem m;
-    static uint8_t mem[2048];
+    uint8_t *mem = calloc(2048u, 1u);
     int d6 = 0;
     int i;
+
+    tz_mem = calloc(TZ_VID + TZ_WIN * 2u, 1u);
+    pr_mem = calloc(PR_IMG, 1u);
+    if (mem == NULL || tz_mem == NULL || pr_mem == NULL) {
+        printf("no memory for image\n");
+        free(mem);
+        free(tz_mem);
+        free(pr_mem);
+        return 1;
+    }
 
     /* Decoder: exact 36-word stream, all six paths. */
     memset(dest, 0, sizeof dest);
@@ -541,8 +555,14 @@ int main(void)
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
+        free(mem);
+        free(tz_mem);
+        free(pr_mem);
         return 1;
     }
     printf("all tile tests pass\n");
+    free(mem);
+    free(tz_mem);
+    free(pr_mem);
     return 0;
 }

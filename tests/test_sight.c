@@ -6,6 +6,7 @@
  * pair and chain/ed62 paths the fixtures never reach. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "phys.h"
@@ -166,11 +167,18 @@ static void check_trips(const char *label, const uint8_t *slot,
 
 int main(void)
 {
-    static uint8_t mem[0x2000];
+    /* Heap image: an out-of-range offset meets an ASan redzone
+     * and aborts instead of landing in .bss padding. */
+    uint8_t *mem = calloc(0x2000u, 1u);
     static int16_t sums[128];
     static uint8_t slot[0x100];
     struct sis_sight t;
     struct sis_sstate st;
+
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     static const uint16_t wantA[][3] = {
         { 0x0077, 0x0000, 0x0000 },
         { 0x0077, 0x0008, 0x0000 },
@@ -332,8 +340,10 @@ int main(void)
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
+        free(mem);
         return 1;
     }
     printf("all sight tests pass\n");
+    free(mem);
     return 0;
 }

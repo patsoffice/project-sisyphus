@@ -12,6 +12,7 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -23,7 +24,11 @@
  * is room: 0x8000 up belongs to t_11452 and t_1101e, 0xF000 to
  * t_counter, and 0x10000 up to t_1464a - whose arm-record arrays
  * alone want 0x1300. */
-static uint8_t mem[0x18000];
+/* Heap image: an out-of-range offset meets an ASan redzone
+ * and aborts instead of landing in .bss padding. calloc keeps
+ * the old zeroed-array start state. */
+#define MEM_BYTES 0x18000u
+static uint8_t *mem;
 static int failures;
 
 /* The playfield, the status bar, the text layer and the BIOS
@@ -842,7 +847,7 @@ static void tsearch_stage(unsigned int n, unsigned int mul)
 {
     unsigned int i;
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x18000u);
     for (i = 0; i < n; i++) {
         uint16_t v = (uint16_t)(i * mul);
 
@@ -921,7 +926,7 @@ static void tclass_stage(int16_t v0, int16_t v1, int16_t v2, int16_t v3,
 {
     unsigned int i;
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x18000u);
     put16(M_GROUPS + 0u, (uint16_t)v0);
     put16(M_GROUPS + 2u, (uint16_t)v1);
     put16(M_GROUPS + 4u, (uint16_t)v2);
@@ -1047,7 +1052,7 @@ static void paint_stage(uint16_t w0, uint16_t w1, uint16_t w2, uint16_t w3,
 {
     unsigned int i;
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x18000u);
     memset(&paint_bank, 0, sizeof paint_bank);
     put16(M_HDR + 0u, w0);
     put16(M_HDR + 2u, w1);
@@ -1186,7 +1191,7 @@ static void build_stage(uint16_t height, uint16_t runs, uint16_t count,
 {
     unsigned int i;
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x18000u);
     memset(&build_bank, 0, sizeof build_bank);
     memset(&build_paint, 0, sizeof build_paint);
 
@@ -2903,7 +2908,7 @@ static void t_10fce(void)
     static struct sis_13068 drive;
     static struct bios_blit blit;
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, MEM_BYTES);
     memset(&mpend, 0, sizeof mpend);
     memset(&marb, 0, sizeof marb);
     memset(&pub, 0, sizeof pub);
@@ -3085,6 +3090,11 @@ int main(void)
         printf("FAIL thread spawn\n");
         return 1;
     }
+    mem = calloc(MEM_BYTES, 1u);
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     t_tpoke();
     t_vinit();
     t_clears();
@@ -3122,8 +3132,10 @@ int main(void)
      * a failure in any of them would still exit 0. */
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
+        free(mem);
         return 1;
     }
     printf("all machine tests pass\n");
+    free(mem);
     return 0;
 }

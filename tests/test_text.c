@@ -5,6 +5,7 @@
  * through the latch byte, reset to $FF before each run. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "text.h"
@@ -51,7 +52,10 @@
 
 #define MEMSZ 0x2000u
 
-static uint8_t mem[MEMSZ];
+/* Heap image: an out-of-range offset meets an ASan redzone and
+ * aborts instead of landing in .bss padding. calloc keeps the
+ * old zeroed-array start state. */
+static uint8_t *mem;
 static int failures = 0;
 
 static void check(int cond, const char *label)
@@ -151,7 +155,7 @@ static void base_text(struct sis_text *t)
 
 static void fresh(void)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, MEMSZ);
     mem[LATCH] = 0xFF;
 }
 
@@ -397,6 +401,11 @@ static void v_neg3(void)
 
 int main(void)
 {
+    mem = calloc(MEMSZ, 1u);
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     v_pos();
     v_nochange();
     v_attr();
@@ -408,5 +417,6 @@ int main(void)
     v_neg3();
     if (failures == 0)
         printf("all text checks passed\n");
+    free(mem);
     return failures != 0;
 }

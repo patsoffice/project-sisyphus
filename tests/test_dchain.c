@@ -5,6 +5,7 @@
  */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "dchain.h"
@@ -31,7 +32,10 @@
 
 #define MEMSZ 0x2000u
 
-static uint8_t mem[MEMSZ];
+/* Heap image: an out-of-range offset meets an ASan redzone and
+ * aborts instead of landing in .bss padding. calloc keeps the
+ * old zeroed-array start state. */
+static uint8_t *mem;
 static int failures = 0;
 
 static void check(int cond, const char *label)
@@ -106,7 +110,7 @@ static int16_t esums[128];
 
 static void sbase(void)
 {
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     memset(esums, 0, sizeof(esums));
     mem[0x200 + 7] = 0x10;
     mem[0x200 + 8] = 0x10;
@@ -525,7 +529,7 @@ static void base18ffa(struct sis_18ffa *t)
     unsigned int i;
     uint8_t k;
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     for (i = 0; i < 16; i++) {
         put16(NT018 + i * 2u, grid[i]);
         put16(NT118 + i * 2u, st1[i]);
@@ -589,7 +593,11 @@ static void base18ffa(struct sis_18ffa *t)
 
 int main(void)
 {
-    memset(mem, 0, sizeof(mem));
+    mem = calloc(MEMSZ, 1u);
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     put16(SLOT + 0x0Cu, 0x1234u);
     put16(SLOT + 0x10u, 0xFFECu);
     sis_1bb08(mem, SLOT, &PUB);
@@ -601,7 +609,7 @@ int main(void)
     check(get16(G698) == 0xFFFDu, "B1 ty");
     check(get16(G6A2) == 0x0001u, "B1 slope");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     put16(SLOT + 0x0Cu, 0xFFF7u);
     put16(SLOT + 0x10u, 0x0008u);
     sis_1bb08(mem, SLOT, &PUB);
@@ -611,7 +619,7 @@ int main(void)
     check(get16(G698) == 0x0001u, "B2 ty");
     check(get16(G6A2) == 0x0000u, "B2 slope");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     put16(SLOT + 0x0Cu, 0x0007u);
     put16(SLOT + 0x10u, 0x0007u);
     sis_1bb08(mem, SLOT, &PUB);
@@ -619,7 +627,7 @@ int main(void)
     check(get16(G696) == 0x0000u, "B3 tx");
     check(get16(G698) == 0x0000u, "B3 ty");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     base_fixture();
     poke_slot(0, 1, 0, 0x09u, 5);
     poke_slot(1, 1, 0, 0x0Bu, 3);
@@ -628,7 +636,7 @@ int main(void)
     check(mem[SBASE + 0xCBu] == 1, "A1 mark0");
     check(mem[SBASE + 0xE2u + 0xCBu] == 1, "A1 sweep1");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     base_fixture();
     mem[FLAG] = 0;
     poke_slot(0, 1, 0, 0x09u, 5);
@@ -637,7 +645,7 @@ int main(void)
     check(mem[FLAG] == 0, "A2 flag stays");
     check(mem[SBASE + 0xCBu] == 0, "A2 no mark");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     base_fixture();
     mem[THRESH + 1u] = 0x00u;
     poke_slot(0, 1, 0, 0x09u, 5);
@@ -645,7 +653,7 @@ int main(void)
     check(mem[FLAG] == 1, "A3 gated");
     check(mem[SBASE + 0xCBu] == 0, "A3 no mark");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     base_fixture();
     put32(CLASSES + 4u, LIST2);
     poke_slot(0, 1, 0, 0x09u, 5);
@@ -653,7 +661,7 @@ int main(void)
     check(mem[FLAG] == 1, "A4 empty list");
     check(mem[SBASE + 0xCBu] == 0, "A4 no mark");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     base_fixture();
     poke_slot(0, 1, 0, 0x09u, 7);
     poke_slot(1, 1, 0, 0x0Au, 2);
@@ -662,7 +670,7 @@ int main(void)
     check(mem[SBASE + 0xCBu] == 0, "A5 no mark0");
     check(mem[SBASE + 0xE2u + 0xCBu] == 0, "A5 no mark1");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     base_fixture();
     poke_slot(0, 0, 0, 0x09u, 5);
     poke_slot(1, 1, 3, 0x0Au, 5);
@@ -671,7 +679,7 @@ int main(void)
     check(mem[SBASE + 0xCBu] == 0, "A6 no mark0");
     check(mem[SBASE + 0xE2u + 0xCBu] == 0, "A6 no mark1");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     base_fixture();
     put16(COUNT, 1);
     poke_slot(0, 1, 0, 0x0Bu, 5);
@@ -686,7 +694,7 @@ int main(void)
                                      0x16u, 0x0Fu, 0x06u, 0x00u};
         struct sis_17934 t = make_gprox();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         gbase();
         mem[SLOT + 0x19u] = 0;
         mem[REC + 0x1Bu] = 0x06u;
@@ -706,7 +714,7 @@ int main(void)
         static const uint8_t e1[] = {0x10u, 0x10u, 0x09u, 0x00u};
         struct sis_17934 t = make_gprox();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         gbase();
         mem[SLOT + 0x19u] = 0;
         mem[REC + 0x1Bu] = 0x00u;
@@ -724,7 +732,7 @@ int main(void)
         static const uint8_t e1[] = {0x10u, 0x10u, 0x06u, 0x00u};
         struct sis_17934 t = make_gprox();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         gbase();
         mem[SLOT + 0x19u] = 0;
         mem[REC + 0x1Bu] = 0x00u;
@@ -742,7 +750,7 @@ int main(void)
         static const uint8_t e1[] = {0x16u, 0x0Au, 0x0Cu, 0x00u};
         struct sis_17934 t = make_gprox();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         gbase();
         put16(STW, 1);
         mem[SLOT + 0x19u] = 1;
@@ -761,7 +769,7 @@ int main(void)
         static const uint8_t e1[] = {0x16u, 0x0Au, 0x05u, 0x00u};
         struct sis_17934 t = make_gprox();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         gbase();
         put16(STW, 0);
         mem[SLOT + 0x19u] = 0;
@@ -780,7 +788,7 @@ int main(void)
         static const uint8_t e1[] = {0x16u, 0x0Au, 0x09u, 0x00u};
         struct sis_17934 t = make_gprox();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         gbase();
         put16(STW, 2);
         mem[SLOT + 0x19u] = 0;
@@ -794,14 +802,14 @@ int main(void)
         check(mem[G472] == 0x09u, "C6 g472");
     }
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     put32(DCUR, 5);
     put32(SLOT + 0x3Eu, DCUR);
     mem[SLOT + 0x1Eu] = 0;
     check(sis_132e0(mem, SLOT) == 0, "E1 hit");
     check(get32(SLOT + 0x3Eu) == 0x00000F14ul, "E1 cursor");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     put32(DCUR, 0x11ul);
     put32(DCUR + 4u, 0xFFFFFFFFul);
     put32(SLOT + 0x3Eu, DCUR);
@@ -813,7 +821,7 @@ int main(void)
     check(get32(SLOT + 0x3Eu) == 0x00000F30ul, "E2 reload");
     check(get16(SLOT + 0x1Cu) == 1, "E2 count");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     put32(DCUR, 0x12ul);
     put32(DCUR + 4u, 0xFFFFFFFFul);
     put32(SLOT + 0x3Eu, DCUR);
@@ -825,7 +833,7 @@ int main(void)
     check(get32(SLOT + 0x3Eu) == 0x00000F20ul, "E3 reload");
     check(get16(SLOT + 0x1Cu) == 0, "E3 count");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     put32(DCUR, 0x13ul);
     put32(DCUR + 4u, 0xFFFFFFFFul);
     put32(SLOT + 0x3Eu, DCUR);
@@ -837,7 +845,7 @@ int main(void)
     check(get32(SLOT + 0x3Eu) == 0x00000F30ul, "E4 reload");
     check(get16(SLOT + 0x1Cu) == 0, "E4 count");
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     put32(DCUR, 7);
     put32(DCUR + 4u, 8);
     put32(SLOT + 0x3Eu, DCUR);
@@ -848,7 +856,7 @@ int main(void)
     {
         struct sis_13068 t = make_driver();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         dbase();
         mem[SLOT + 0x18u] = 1;
         mem[SLOT + 0x1Au] = 1;
@@ -876,7 +884,7 @@ int main(void)
     {
         struct sis_13068 t = make_driver();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         dbase();
         mem[SLOT + 0x18u] = 1;
         mem[SLOT + 0x1Au] = 2;
@@ -896,7 +904,7 @@ int main(void)
     {
         struct sis_13068 t = make_driver();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         dbase();
         mem[SLOT + 0x18u] = 1;
         mem[SLOT + 0x1Au] = 1;
@@ -924,7 +932,7 @@ int main(void)
     {
         struct sis_13068 t = make_driver();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         dbase();
         mem[SLOT + 0x18u] = 1;
         mem[SLOT + 0x1Au] = 3;
@@ -960,7 +968,7 @@ int main(void)
     {
         struct sis_13068 t = make_driver();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         dbase();
         mem[SLOT + 0x18u] = 1;
         mem[SLOT + 0x1Au] = 2;
@@ -981,7 +989,7 @@ int main(void)
     {
         struct sis_13068 t = make_driver();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         dbase();
         mem[SLOT + 0x18u] = 1;
         mem[SLOT + 0x1Au] = 2;
@@ -1004,7 +1012,7 @@ int main(void)
     {
         struct sis_13068 t = make_driver();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         dbase();
         mem[SLOT + 0x18u] = 1;
         mem[SLOT + 0x1Au] = 4;
@@ -1022,7 +1030,7 @@ int main(void)
     {
         struct sis_13068 t = make_driver();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         dbase();
         mem[SLOT + 0x18u] = 1;
         mem[SLOT + 0x1Au] = 0;
@@ -1047,7 +1055,7 @@ int main(void)
     {
         struct sis_13068 t = make_driver();
 
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, MEMSZ);
         dbase();
         mem[SLOT + 0x18u] = 1;
         mem[SLOT + 0x1Au] = 1;
@@ -1396,7 +1404,7 @@ int main(void)
         static const struct sis_199d6 t = {G690, G692, H97E};
 
         /* P0: small positive point packs through. */
-        memset(mem, 0, sizeof mem);
+        memset(mem, 0, MEMSZ);
         put16(SLOT + 0x0Cu, 0x0100u);
         put16(SLOT + 0x10u, 0x0200u);
         put16(SLOT + 0x14u, 0x0010u);
@@ -1411,7 +1419,7 @@ int main(void)
         static const struct sis_199d6 t = {G690, G692, H97E};
 
         /* P1: negative point exercises the sign extension. */
-        memset(mem, 0, sizeof mem);
+        memset(mem, 0, MEMSZ);
         put16(SLOT + 0x0Cu, 0xFFF0u);
         put16(SLOT + 0x10u, 0x0008u);
         put16(SLOT + 0x14u, 0xFF00u);
@@ -1426,7 +1434,7 @@ int main(void)
         static const struct sis_199d6 t = {G690, G692, H97E};
 
         /* P2: large point wraps the low word. */
-        memset(mem, 0, sizeof mem);
+        memset(mem, 0, MEMSZ);
         put16(SLOT + 0x0Cu, 0x1000u);
         put16(SLOT + 0x10u, 0x0000u);
         put16(SLOT + 0x14u, 0x0000u);
@@ -1521,5 +1529,6 @@ int main(void)
 
     if (failures == 0)
         printf("dchain A/B/C/D/E-part ok\n");
+    free(mem);
     return failures != 0;
 }

@@ -5,6 +5,7 @@
  * $FF before each run. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "dchain.h"
@@ -80,7 +81,10 @@
 
 #define MEMSZ 0x4000u
 
-static uint8_t mem[MEMSZ];
+/* Heap image: an out-of-range offset meets an ASan redzone and
+ * aborts instead of landing in .bss padding. calloc keeps the
+ * old zeroed-array start state. */
+static uint8_t *mem;
 static int failures = 0;
 
 static void check(int cond, const char *label)
@@ -205,7 +209,7 @@ static void base_respawn(struct sis_respawn *t)
 
 static void fresh(void)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, MEMSZ);
     mem[LATCH] = 0xFF;
 }
 
@@ -875,7 +879,7 @@ static void base17346(struct sis_17346 *t)
     unsigned int i;
     uint8_t k;
 
-    memset(mem, 0, sizeof(mem));
+    memset(mem, 0, MEMSZ);
     mem[LATCH] = 0xFF;
     base_respawn(&t->ground);
     for (i = 0; i < 8; i++)
@@ -1255,6 +1259,11 @@ static void v_ghost17346(void)
 
 int main(void)
 {
+    mem = calloc(MEMSZ, 1u);
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     v_prox();
     v_spawn();
     v_setup();
@@ -1275,5 +1284,6 @@ int main(void)
     v_ghost17346();
     if (failures == 0)
         printf("all respawn checks passed\n");
+    free(mem);
     return failures != 0;
 }

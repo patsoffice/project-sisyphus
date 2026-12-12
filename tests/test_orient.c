@@ -7,6 +7,7 @@
  * and $24B2C. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "phys.h"
@@ -81,11 +82,14 @@ static void put32(uint8_t *p, uint32_t off, uint32_t v)
     p[off + 3] = (uint8_t)v;
 }
 
-static uint8_t mem_image[0x1000];
+/* Heap image: an out-of-range offset meets an ASan redzone
+ * and aborts instead of landing in .bss padding. calloc keeps
+ * the old zeroed-array start state. */
+static uint8_t *mem_image;
 
 static void base_tables(void)
 {
-    memset(mem_image, 0, sizeof mem_image);
+    memset(mem_image, 0, 0x1000u);
     unpack(mem_image + EDA2_OFF, eda2_hex, 298);
     unpack(mem_image + ETABLE_OFF, etable_hex, 82);
     unpack(mem_image + ADE_OFF, ade_hex, 78);
@@ -133,6 +137,11 @@ int main(void)
 {
     static uint8_t slot[0x100];
 
+    mem_image = calloc(0x1000u, 1u);
+    if (mem_image == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     base_tables();
     check(mem_image[EDA2_OFF] == 0x40 && mem_image[EDA2_OFF + 1] == 0x00,
           "eda2-live");
@@ -210,8 +219,10 @@ int main(void)
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
+        free(mem_image);
         return 1;
     }
     printf("all orient tests pass\n");
+    free(mem_image);
     return 0;
 }

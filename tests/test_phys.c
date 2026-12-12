@@ -5,6 +5,7 @@
  * hand-computed vectors straight from the decompile. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "phys.h"
@@ -42,12 +43,18 @@ static uint16_t get16(const uint8_t *mem, uint32_t off)
 
 int main(void)
 {
-    static uint8_t mem[0x2000];
+    /* Heap image: an out-of-range offset meets an ASan redzone
+     * and aborts instead of landing in .bss padding. */
+    uint8_t *mem = calloc(0x2000u, 1u);
     static int16_t sums[128];
     struct sis_wtables t;
     struct sis_pstate st;
 
-    memset(mem, 0, sizeof mem);
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
+    memset(mem, 0, 0x2000u);
     memset(sums, 0, sizeof sums);
     memset(&t, 0, sizeof t);
     /* Step table: four groups of three shorts. */
@@ -203,8 +210,10 @@ int main(void)
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
+        free(mem);
         return 1;
     }
     printf("all phys tests pass\n");
+    free(mem);
     return 0;
 }

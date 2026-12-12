@@ -4,6 +4,7 @@
  * full-list tail drop, and the bubble-pass swap rule. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "olist.h"
@@ -63,7 +64,9 @@ int main(void)
 {
     static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
     static uint8_t list[SIS_OLIST_LISTLEN];
-    static uint8_t mem[2048];
+    /* Heap image: an out-of-range offset meets an ASan redzone
+     * and aborts instead of landing in .bss padding. */
+    uint8_t *mem = calloc(2048u, 1u);
     static uint16_t mo[SIS_OLIST_MO_WORDS];
     static const uint8_t *const eff6[8] = {
         near_rec, NULL, NULL, NULL, NULL, NULL, NULL, NULL
@@ -128,7 +131,11 @@ int main(void)
      * so an already-ordered pair holds and a reversed one
      * swaps. Records ride in a flat image behind a fake id map,
      * the way $1F0E2 fronts the work-RAM records. */
-    for (i = 0; i < sizeof mem; ++i) {
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
+    for (i = 0; i < 2048u; ++i) {
         mem[i] = 0;
     }
     /* Table ids 0 to 4 point at five records; id 32 and id
@@ -273,8 +280,10 @@ int main(void)
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
+        free(mem);
         return 1;
     }
     printf("all olist tests pass\n");
+    free(mem);
     return 0;
 }

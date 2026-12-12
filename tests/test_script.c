@@ -9,6 +9,7 @@
  * an entry-only run. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "script.h"
@@ -55,7 +56,10 @@
 
 #define MEMSZ 0x1E000u
 
-static uint8_t mem[MEMSZ];
+/* Heap image: an out-of-range offset meets an ASan redzone and
+ * aborts instead of landing in .bss padding. calloc keeps the
+ * old zeroed-array start state. */
+static uint8_t *mem;
 static int failures = 0;
 
 static void check(int cond, const char *label)
@@ -137,7 +141,7 @@ static void base_script(struct sis_script *t)
 
 static void fresh(void)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, MEMSZ);
     mem[LATCH] = 0xFF;
     mem[Q] = 0xFF;
     put16(mem, NSLOTS, 1);
@@ -705,6 +709,11 @@ static void r_real(void)
 
 int main(void)
 {
+    mem = calloc(MEMSZ, 1u);
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     v_op0_flavor1();
     v_op0_flavor5();
     v_op0_flavor6();
@@ -729,5 +738,6 @@ int main(void)
     r_real();
     if (failures == 0)
         printf("all script checks passed\n");
+    free(mem);
     return failures != 0;
 }

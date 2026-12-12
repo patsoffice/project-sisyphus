@@ -7,6 +7,7 @@
  */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "t6g.h"
@@ -104,7 +105,10 @@
 
 #define MEMSZ 0x2000u
 
-static uint8_t mem[MEMSZ];
+/* Heap image: an out-of-range offset meets an ASan redzone and
+ * aborts instead of landing in .bss padding. calloc keeps the
+ * old zeroed-array start state. */
+static uint8_t *mem;
 static int failures = 0;
 
 static void check(int cond, const char *label)
@@ -144,7 +148,7 @@ static uint32_t get32(const uint8_t *p, uint32_t off)
 
 static void fresh(void)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, MEMSZ);
     mem[LATCH] = 0xFF;
 }
 
@@ -2260,6 +2264,11 @@ static void v_s6p(void)
 
 int main(void)
 {
+    mem = calloc(MEMSZ, 1u);
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     v_c0();
     v_a0();
     v_r0();
@@ -2337,8 +2346,10 @@ int main(void)
     v_s6p();
     if (failures != 0) {
         printf("%d t6g checks failed\n", failures);
+        free(mem);
         return 1;
     }
     printf("all t6g checks passed\n");
+    free(mem);
     return 0;
 }

@@ -9,11 +9,15 @@
  */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "boot.h"
 
-static uint8_t mem[0x1000];
+/* Heap image: an out-of-range offset meets an ASan redzone and
+ * aborts instead of landing in .bss padding. calloc keeps the
+ * old zeroed-array start state. */
+static uint8_t *mem;
 static int failures;
 
 /* The BIOS slice and the five cartridge cells, placed where a 4 KB
@@ -54,7 +58,7 @@ static uint16_t rd_w(uint32_t off)
 
 static void base(void)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x1000u);
 }
 
 /* ---------------- bios_popev, BIOS $4D68 ---------------- */
@@ -201,13 +205,20 @@ static void t_10146(void)
 
 int main(void)
 {
+    mem = calloc(0x1000u, 1u);
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     t_popev();
     t_100e0();
     t_10146();
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
+        free(mem);
         return 1;
     }
     printf("all boot tests pass\n");
+    free(mem);
     return 0;
 }

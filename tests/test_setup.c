@@ -27,6 +27,7 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -117,7 +118,12 @@ static const struct sis_ext_tables tables = {
     eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
-static uint8_t mem_image[0x8000];
+/* Heap image, so an out-of-range offset meets an ASan
+ * redzone and aborts instead of landing in .bss padding and
+ * passing silently on some link layouts. calloc keeps the old
+ * zeroed-array start state. */
+#define MEM_IMAGE_SIZE 0x8000u
+static uint8_t *mem_image;
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
@@ -130,7 +136,7 @@ static void base_mem(uint16_t state)
 {
     unsigned int i;
 
-    memset(mem_image, 0, sizeof mem_image);
+    memset(mem_image, 0, MEM_IMAGE_SIZE);
     memset(slots, 0, sizeof slots);
     memset(list, 0, sizeof list);
     memset(&pst, 0, sizeof pst);
@@ -1043,7 +1049,7 @@ static struct bios_blit tb_stage;
 
 static void base_fmt(void)
 {
-    memset(mem_image, 0, sizeof mem_image);
+    memset(mem_image, 0, MEM_IMAGE_SIZE);
     memset(mem_image + BF_BUF, BF_SENT, 24);
 }
 
@@ -1054,7 +1060,7 @@ static void run_fmt(int32_t value, uint8_t flags, uint8_t width)
 
 static void base_tb(void)
 {
-    memset(mem_image, 0, sizeof mem_image);
+    memset(mem_image, 0, MEM_IMAGE_SIZE);
     memset(mem_image + TB_DESC, BF_SENT, 12);
     put32(mem_image, TB_DESC + 2u, TB_STR);
     memset(&tb_stage, 0, sizeof tb_stage);
@@ -1228,7 +1234,7 @@ static void base_pn(int32_t mode, int32_t count)
 {
     unsigned int k;
 
-    memset(mem_image, 0, sizeof mem_image);
+    memset(mem_image, 0, MEM_IMAGE_SIZE);
     for (k = 0; k < PN_WORDS; k++)
         put16(mem_image, PN_VID + k * 2u, (uint16_t)PN_SENT);
     put16(mem_image, PN_MODE, (uint16_t)mode);
@@ -3147,6 +3153,11 @@ static void run_10504(uint16_t master)
 
 int main(void)
 {
+    mem_image = calloc(MEM_IMAGE_SIZE, 1u);
+    if (mem_image == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     base_mem(1);
     run_setup();
     check(get16(mem_image, HI_ADDR) == 0xFFFF, "A accumulators");
@@ -7119,8 +7130,10 @@ int main(void)
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
+        free(mem_image);
         return 1;
     }
     printf("all setup tests pass\n");
+    free(mem_image);
     return 0;
 }

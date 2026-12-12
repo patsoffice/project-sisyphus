@@ -8,6 +8,7 @@
  */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "boot.h"
@@ -16,8 +17,12 @@
 
 /* $28D02's seam window needs a base, a shadow $1000 on and a wrap
  * span above that; $28788's builder tables are indexed by record
- * id and need room behind them rather than just an address. */
-static uint8_t mem[0x10000];
+ * id and need room behind them rather than just an address.
+ *
+ * Heap image: an out-of-range offset meets an ASan redzone and
+ * aborts instead of landing in .bss padding. calloc keeps the
+ * old zeroed-array start state. */
+static uint8_t *mem;
 static int failures;
 
 #define V_REC 0x0000u
@@ -64,7 +69,7 @@ static void base(uint16_t n)
 {
     uint32_t o;
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     for (o = 0; o < 0x200u; o += 2u) {
         wr_w(V_TLO - 0x100u + o, (uint16_t)(0x1000u + o));
         wr_w(V_THI - 0x100u + o, (uint16_t)(0x2000u + o));
@@ -219,7 +224,7 @@ static const struct sis_input ictx = {V_PORT, V_PREV, V_STATE, V_EDGES};
  * every vector here leaves V_DIS clear and reads the latch. */
 static uint8_t pick(int16_t timer)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     wr_w(V_TIMER, (uint16_t)timer);
     sis_288f8(mem, &sctx);
     return mem[V_LATCH];
@@ -239,7 +244,7 @@ static void t_288f8(void)
     check(pick(-1) == 0x61, "288f8 a negative timer picks 61");
 
     /* With the suppression word set, $158AC writes no latch. */
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     wr_w(V_TIMER, 100);
     wr_w(V_DIS, 1);
     sis_288f8(mem, &sctx);
@@ -249,7 +254,7 @@ static void t_288f8(void)
 static void debounce(uint8_t port, uint8_t prev, uint8_t state,
                      uint8_t edges)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     mem[V_PORT] = port;
     mem[V_PREV] = prev;
     mem[V_STATE] = state;
@@ -297,7 +302,7 @@ static void t_2893c(void)
 
 static int32_t clock_tick(uint16_t w, uint8_t b2, uint8_t b4)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     wr_w(V_CREC, w);
     mem[V_CREC + 2u] = b2;
     mem[V_CREC + 4u] = b4;
@@ -361,7 +366,7 @@ static const struct sis_scroll scctx = {
  * buffer so a push is visible as a byte written there. */
 static void tick_with(uint8_t inner, uint8_t outer)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     mem[V_INNER] = inner;
     mem[V_OUTER] = outer;
     mem[V_QC] = 0;
@@ -409,7 +414,7 @@ static void scroll_with(uint8_t speed, uint8_t dir, uint16_t acc,
 {
     unsigned int i;
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     mem[V_SPEED] = speed;
     mem[V_DIR] = dir;
     wr_w(V_ACC, acc);
@@ -447,7 +452,7 @@ static void t_26d8a(void)
     check(rd_w(V_PAGE + 120u) == 0, "26d8a stops after sixty words");
 
     /* $C01F survives, $3FE0 is replaced by the sum. */
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     mem[V_SPEED] = 4;
     wr_w(V_PAGE, 0xC01F);
     {
@@ -501,7 +506,7 @@ static void patch_base(void)
 {
     unsigned int i;
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     wr_l(V_RECTAB + 0u, V_RECS);
     wr_l(V_RECTAB + 4u, V_RECS + 0x20u);
 
@@ -589,7 +594,7 @@ static void ball(uint8_t sx, uint8_t sy, uint8_t px, uint8_t py,
 {
     unsigned int p;
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     for (p = 0; p < 3u; p++) {
         uint32_t r = V_BREC + p * SIS_ANIM_STRIDE;
 
@@ -660,7 +665,7 @@ static void t_1ac18(void)
     check(mem[V_BREC + 199u] == 16, "1ac18 the delta wraps mod 256");
 
     /* The two axes read different port bytes: +1 and +3. */
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     mem[V_BPORT + 1u] = 30;
     mem[V_BPORT + 3u] = 60;
     sis_1ac18(mem, &bctx);
@@ -677,7 +682,7 @@ static const struct sis_bobj obctx = {V_BOBJ, V_BCNT};
 
 static void bobj(int16_t x, int16_t y, int16_t dx, int16_t dy)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     wr_w(V_BOBJ + 0u, (uint16_t)x);
     wr_w(V_BOBJ + 2u, (uint16_t)y);
     wr_w(V_BOBJ + 4u, (uint16_t)dx);
@@ -741,7 +746,7 @@ static void t_18dca(void)
     check(rd_w(V_BOBJ + 6u) == 1, "18dca a candidate of -1 is pixel -1");
 
     /* The count is a byte naming how many ten-byte records run. */
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     {
         unsigned int k;
         for (k = 0; k < 3u; k++) {
@@ -755,7 +760,7 @@ static void t_18dca(void)
     check(rd_w(V_BOBJ + 10u) == 101 * 16, "18dca record 1 on a 10 stride");
     check(rd_w(V_BOBJ + 20u) == 100 * 16, "18dca record 2 does not");
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     wr_w(V_BOBJ, 100 * 16);
     wr_w(V_BOBJ + 4u, 16);
     mem[V_BCNT] = 0;
@@ -782,7 +787,7 @@ static void seam(uint16_t scroll, uint8_t mode, uint16_t fillv)
 {
     uint32_t j;
 
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     for (j = 0; j < V_WSPAN; j += 2u)
         wr_w(V_WBASE + j, fillv);
     wr_w(V_SCROLL, scroll);
@@ -861,7 +866,7 @@ static const struct sis_pclock clkctx = {
 
 static void pclock_base(uint16_t n)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     memset(&p_stage, 0, sizeof p_stage);
     wr_w(V_PNPLAY, n);
     /* park the aux clock so pass 3 is inert unless a vector wants it */
@@ -1060,7 +1065,7 @@ static void svc_hook(uint8_t *m2, uint32_t addr)
 static void svc_base(uint8_t port, uint8_t edges, uint16_t statew,
                      uint8_t cred)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     memset(&p_stage, 0, sizeof p_stage);
     sis_irq_mask_count = 0;
     sis_irq_unmask_count = 0;
@@ -1263,7 +1268,7 @@ static const struct sis_vblank vbctx = {
  * so the deadman resets rather than counting. */
 static void vb_base(void)
 {
-    memset(mem, 0, sizeof mem);
+    memset(mem, 0, 0x10000u);
     memset(&v_stage, 0, sizeof v_stage);
     memset(&p_stage, 0, sizeof p_stage);
     memset(vb_list, 0xFF, sizeof vb_list);
@@ -1520,6 +1525,11 @@ static void t_10116(void)
 
 int main(void)
 {
+    mem = calloc(0x10000u, 1u);
+    if (mem == NULL) {
+        printf("no memory for image\n");
+        return 1;
+    }
     t_10116();
     t_28788();
     t_28972();
@@ -1537,8 +1547,10 @@ int main(void)
     t_26d8a();
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
+        free(mem);
         return 1;
     }
     printf("all vblank tests pass\n");
+    free(mem);
     return 0;
 }
