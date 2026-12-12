@@ -422,6 +422,11 @@ $(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h)
 # REAL machine reads as names instead of bare PCs, the way --elf
 # build/game.elf already does for ours. Needs no marble.zip and
 # carries no Atari bytes.
+# Per-routine size against the Atari original, so the cartridge's
+# size budget can be spent where it is worth it. Report-only.
+sizediff: $(ELF) $(BUILD)/marble.elf
+	python3 tools/sizediff.py
+
 romelf: $(BUILD)/marble.elf
 
 $(BUILD)/marble.elf: tools/romelf.py tools/rom_functions.txt | $(BUILD)
@@ -453,5 +458,5 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # without the .PHONY marking.
 .PHONY: all check check-oracle check-phosphor check-ourboot romset \
 	check-membus clean-tests \
-	test-image clean lint-python romelf \
+	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
