@@ -47,7 +47,7 @@
  *
  * Everything below is correct and compiled; flip this to 1 when
  * the extents are in the image. */
-#define SIS_BOARD_WIRED 0
+#define SIS_BOARD_WIRED 1
 
 /* Run the cold-boot init once, as $117B2 does on the real ROM.
  *

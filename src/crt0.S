@@ -28,7 +28,19 @@ _cart_entry:
     .align 2
     .global _cart_dir
 _cart_dir:
-    .long 0x10000, 0x2FFFE, 0x4000, 1
+    | Three entries, not one 32KB sweep, because the data run at
+    | $1D35F-$251DD sits where the second pass would put its fixup.
+    | A pass may COVER the run - summing real data is fine - but the
+    | two bytes it solves have to be our own padding, and $1FFFE is
+    | inside it. So the second pass is shortened to end at $1D35D,
+    | where sys1.ld reserves .fixup1, and the slice from $1D35E to
+    | $1FFFF goes unchecksummed. That is 11426 bytes of extracted
+    | data the BIOS does not verify; it verifies all of our code.
+    |
+    |      start      end     pairs  flags   pass fixups
+    .long 0x10000, 0x17FFF, 0x4000, 1      | $17FFE
+    .long 0x18000, 0x18000, 0x29AF, 1      | $1D35C
+    .long 0x20000, 0x2FFFE, 0x4000, 1      | $27FFE, $2FFFE
     .long 0, 0, 0, 0
 
     | RESERVED: the BIOS's optional cartridge self-test hook.
@@ -63,6 +75,27 @@ _cart_dir:
     .global _selftest_hook
 _selftest_hook:
     .long 0
+
+    | Cartridge configuration, in the gap between the self-test hook
+    | and the checksum directory. These are not data to extract -
+    | they are settings the cartridge declares about itself, and the
+    | BIOS and the audit services read them back out of ROM. The
+    | values match the real cartridge so the services behave the
+    | same; the two the port reads today are called out.
+    .section .cartcfg,"a"
+    .global _cart_cfg
+_cart_cfg:                  | $1006C
+    .byte 0x00
+    .byte 0x00
+    .byte 0x01
+    .byte 0xE3              | $1006F, bios_counter's counter $D:
+                            | rows = 3, the $7974 index is 0 so the
+                            | buckets are ten minutes, offset 7
+    .byte 0xE0
+    .byte 0x02
+    .byte 0x00              | $10072, bios_vinit's layout byte:
+                            | zero means row-major, not rotated
+    .byte 0x00
 
     .text
     .align 2
@@ -103,11 +136,26 @@ halt:
     bra halt
 
     | VBLANK handler owns the frame: count it, set the tick the
-    | frame pacer spins on, ack the latch, RTE.
+    | frame pacer spins on, pet the watchdog, ack the latch, RTE.
+    |
+    | THE PET BELONGS HERE, not only in main's loop. Anything that
+    | waits on frames - $28DB8's paced delay, $28DEA's spin, the two
+    | drains in $1464A - runs with main's loop parked, and the dog
+    | fires in about eight frames. $1464A alone paces sixty, so with
+    | the pet only in the loop the cold boot never finished: it got
+    | as far as $26B2A, reset, and started the BIOS self-test over,
+    | round and round.
+    |
+    | The BIOS pets constantly while IT is running - every write seen
+    | in a 300-frame trace came from $486 - but nothing in the chain
+    | pets once the cartridge has control, and the real cartridge ROM
+    | writes $880000 only twice, both inside $1464A itself. So this
+    | is ours to supply rather than something the port reproduces.
     .global _vblank
 _vblank:
     addq.w #1,vblank_count
     move.b #1,tick_flag
+    move.b #0,0x880001         | pet the watchdog: any write clears it
     clr.w 0x8A0000             | ack VBLANK: any access clears the latch
     rte
 

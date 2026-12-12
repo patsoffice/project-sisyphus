@@ -68,8 +68,19 @@ SECTIONS
   {
     KEEP(*(.selftest_hook))
   } > CART
+  ASSERT(. <= 0x1006C,
+         "the self-test hook slot overlaps the cartridge config bytes")
+
+  /* Cartridge configuration the BIOS and the audit services read
+     back out of ROM: $1006F is bios_counter's counter $D and
+     $10072 is bios_vinit's layout byte. Settings, not extracted
+     data - see src/crt0.S. */
+  .cartcfg 0x1006C :
+  {
+    KEEP(*(.cartcfg))
+  } > CART
   ASSERT(. <= 0x10080,
-         "the self-test hook slot overlaps the checksum directory")
+         "the cartridge config bytes overlap the checksum directory")
 
   /* Checksum directory the BIOS walks. */
   .cartdir 0x10080 :
@@ -77,7 +88,27 @@ SECTIONS
     KEEP(*(.cartdir))
   } > CART
 
-  .text_a 0x100A0 :
+  /* CODE REGIONS. The data run at $1D35F-$251DD splits the image,
+     and the two checksum fixups inside the code split it again, so
+     there are four regions to pack 83KB of code and rodata into:
+
+       A1  $100A0-$17FFD   32606
+       A2  $18000-$1D35B   21340
+       B1  $251DE-$27FFD   11808
+       B2  $28000-$2FFFD   32766
+                           ------
+                            98520
+
+     The addresses below leave slack, but not much in A2 and B2. A
+     chunk that overflows its region fails the link with an overlap
+     error against the next section; move the offending object to a
+     region with room rather than growing one into a fixup. */
+
+  /* ---- region A1 ---- */
+
+  /* $100C0, not $100A0: the directory is three entries and a
+     terminator now, so it runs to $100BF. */
+  .text_a 0x100C0 :
   {
     *crt0.o(.text .text.*)
     *main.o(.text .text.*)
@@ -88,38 +119,48 @@ SECTIONS
     *interp.o(.text .text.*)
     *olist.o(.text .text.*)
     *tile.o(.text .text.*)
+    *board.o(.text .text.*)
+    *sysctl.o(.text .text.*)
+    *boot.o(.text .text.*)
   } > CART
 
-  .text_j 0x10E00 :
+  .text_j 0x10D00 :
   {
     *round.o(.text .text.*)
   } > CART
 
-  .text_f 0x12000 :
+  .text_f 0x11600 :
   {
     *dchain.o(.text)
   } > CART
 
-  .text_g 0x13C00 :
+  .text_g 0x12800 :
   {
     *slots.o(.text.atl)
   } > CART
 
-  .text_h 0x14000 :
+  .text_h 0x12B00 :
   {
     *respawn.o(.text.atl)
   } > CART
 
-  .text_i 0x14400 :
-  {
-    *slots.o(.text.setup)
-    *dchain.o(.text.setup)
-    *bios.o(.text.setup)
-  } > CART
-
-  .text_k 0x17700 :
+  .text_k 0x12E00 :
   {
     *round2.o(.text .text.*)
+  } > CART
+
+  /* respawn.o and t6g.o moved up out of $28000/$29C00: the old
+     chunk D and E addresses are still code space, but B2 now has
+     to hold the whole catch-all chunk C, which is the biggest
+     single object group in the image. */
+  .text_d 0x13400 :
+  {
+    *respawn.o(.text .text.*)
+  } > CART
+
+  .text_e 0x14600 :
+  {
+    *t6g.o(.text .text.*)
   } > CART
 
   .fixup0 0x17FFE :
@@ -127,17 +168,63 @@ SECTIONS
     SHORT(0)
   } > CART
 
+  /* ---- region A2 ---- */
+
+  /* `.text` alone, NOT `.text .text.*`: .text_i claims slots.o's
+     setup slice and .text_g its dispatch pair, and both now sit
+     LATER in this script than .text_b. The linker gives an input
+     section to the first output section that matches, so a wildcard
+     here would swallow them. */
   .text_b 0x18000 :
   {
-    *slots.o(.text .text.*)
+    *slots.o(.text)
   } > CART
 
-  .fixup1 0x1FFFE :
+  .rodata 0x1C000 :
+  {
+    *(.rodata)
+    *(.rodata.*)
+  } > CART
+
+  /* The second checksum pass is shortened so its fixup lands here,
+     in our own padding, instead of at $1FFFE which is inside the
+     data run. src/crt0.S's directory carries the matching entry. */
+  .fixup1 0x1D35C :
   {
     SHORT(0)
   } > CART
 
-  .text_c 0x20000 :
+  /* ---- the data run ---- */
+
+  /* $1D35F is ODD and must stay that way: every table inside the
+     run is reached by a computed address, so a byte of drift
+     silently moves all of them. The section has no alignment. */
+  .cartdata_1d35f 0x1D35F :
+  {
+    KEEP(*(.cartdata_1d35f))
+  } > CART
+  ASSERT(. == 0x251DE,
+         "the $1D35F data run is not 32383 bytes; re-run tools/extents.py")
+
+  /* ---- region B1 ---- */
+
+  .text_i 0x251DE :
+  {
+    *slots.o(.text.setup)
+    *dchain.o(.text.setup)
+    *bios.o(.text.setup)
+  } > CART
+
+  .fixup2 0x27FFE :
+  {
+    SHORT(0)
+  } > CART
+
+  /* ---- region B2 ---- */
+
+  /* The catch-all. It is the biggest group in the image, so it gets
+     the whole of the last pass to itself. */
+  .text_c 0x28000 :
   {
     *display.o(.text .text.*)
     *phys.o(.text .text.*)
@@ -146,20 +233,9 @@ SECTIONS
     *(EXCLUDE_FILE (*respawn.o *t6g.o *dchain.o) .text.*)
   } > CART
 
-  .text_d 0x28000 :
+  .fixup3 0x2FFFE :
   {
-    *respawn.o(.text .text.*)
-  } > CART
-
-  .text_e 0x29c00 :
-  {
-    *t6g.o(.text .text.*)
-  } > CART
-
-  .rodata :
-  {
-    *(.rodata)
-    *(.rodata.*)
+    SHORT(0)
   } > CART
 
   /* Vectors belong to the BIOS image, never the cartridge. */
@@ -186,16 +262,6 @@ SECTIONS
   } > RAM AT > CART
 
   _data_load = LOADADDR(.data);
-
-  .fixup2 0x27FFE :
-  {
-    SHORT(0)
-  } > CART
-
-  .fixup3 0x2FFFE :
-  {
-    SHORT(0)
-  } > CART
 
   .bss :
   {

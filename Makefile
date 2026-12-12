@@ -54,7 +54,7 @@ OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
        $(BUILD)/phys.o $(BUILD)/script.o $(BUILD)/text.o \
        $(BUILD)/respawn.o $(BUILD)/t6g.o $(BUILD)/w121b8.o \
-       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o $(BUILD)/machine.o $(BUILD)/terrain.o $(BUILD)/boot.o $(BUILD)/vblank.o $(BUILD)/sysctl.o $(BUILD)/board.o
+       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o $(BUILD)/machine.o $(BUILD)/terrain.o $(BUILD)/boot.o $(BUILD)/vblank.o $(BUILD)/sysctl.o $(BUILD)/board.o $(BUILD)/cartdata.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
@@ -84,6 +84,18 @@ $(BUILD)/%.o: src/%.c | $(BUILD)
 
 $(BUILD)/%.o: src/%.S | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+# The data runs the cartridge carries verbatim. tools/extents.py cuts
+# them out of the staged image into atari-assets/ (gitignored), and
+# src/cartdata.S .incbin's them from the repo root, so the assembler
+# runs with -I. and the dumps never enter the repo.
+EXTENT_RUNS = $(ATARI_ASSETS)/extent_1d35f.bin
+
+$(EXTENT_RUNS): tools/extents.py $(ATARI_ASSETS)/marble_program.bin
+	python3 tools/extents.py
+
+$(BUILD)/cartdata.o: src/cartdata.S $(EXTENT_RUNS) | $(BUILD)
+	$(CC) $(CFLAGS) -I. -c $< -o $@
 
 $(BIN): $(ELF)
 	$(OBJCOPY) -O binary $< $@
