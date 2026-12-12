@@ -7,38 +7,41 @@
  */
 #include "respawn.h"
 
+#include "membus.h"
 #include "phys.h"
 #include "rand.h"
 #include "slots.h"
 
-static uint16_t rsp_u16(const uint8_t *mem, uint32_t off)
+/* Thin wrappers over src/membus.h, matching the dchain move:
+ * the byte assembly used to opt this TU out of
+ * SIS_NATIVE_MEMBUS at every one of its 151 call sites.
+ * Names stay so the diff stays reviewable; they inline
+ * to one load or store. All call sites pass the image base,
+ * so the plain base-plus-offset forms audit the true
+ * address with no pointer-form subtlety. */
+static inline uint16_t rsp_u16(const uint8_t *mem, uint32_t off)
 {
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1]);
+    return rd_w(mem, off);
 }
 
-static int16_t rsp_s16(const uint8_t *mem, uint32_t off)
+static inline int16_t rsp_s16(const uint8_t *mem, uint32_t off)
 {
-    return (int16_t)rsp_u16(mem, off);
+    return (int16_t)rd_w(mem, off);
 }
 
-static uint32_t rsp_u32(const uint8_t *mem, uint32_t off)
+static inline uint32_t rsp_u32(const uint8_t *mem, uint32_t off)
 {
-    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1] << 16) |
-           ((uint32_t)mem[off + 2] << 8) | mem[off + 3];
+    return rd_l(mem, off);
 }
 
-static void rsp_put16(uint8_t *mem, uint32_t off, uint16_t v)
+static inline void rsp_put16(uint8_t *mem, uint32_t off, uint16_t v)
 {
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1] = (uint8_t)v;
+    wr_w(mem, off, v);
 }
 
-static void rsp_put32(uint8_t *mem, uint32_t off, uint32_t v)
+static inline void rsp_put32(uint8_t *mem, uint32_t off, uint32_t v)
 {
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1] = (uint8_t)(v >> 16);
-    mem[off + 2] = (uint8_t)(v >> 8);
-    mem[off + 3] = (uint8_t)v;
+    wr_l(mem, off, v);
 }
 
 /* Wrap a computed value to a signed word, as add.w/sub.w do. */
