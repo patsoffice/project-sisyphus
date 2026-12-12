@@ -142,4 +142,60 @@ struct sis_11ff8 {
 
 void sis_11ff8(const struct sis_11ff8 *t, uint8_t rank);
 
+/* $11654: the loader tail both state machines end in.
+ *
+ * Two block copies, then one of two three-copy flavours chosen by
+ * the word at $4003EA, then a byte at $4003EE naming the flavour
+ * that ran. Every destination is computed, so the arguments are the
+ * whole of the behaviour.
+ *
+ * THE SHIFT SKIPS THE FIRST COPY rather than moving it. State 2
+ * makes it $2000 and $011680 branches past the first descriptor's
+ * call entirely; every later destination then drops by that much.
+ *
+ * THE FLAVOUR TESTS ARE SIGNED WORD COMPARES and -1 is singled out
+ * before the range test, so:
+ *
+ *   -1, or $18 and above   flavour A, and $4003EE becomes 2
+ *   $0C through $17        flavour B, and $4003EE becomes 1
+ *   $00 through $0B, and
+ *   every other negative   neither, and $4003EE is left alone
+ *
+ * $0116BE catches -1 exactly; $0116C6's BGT then sends anything
+ * under $18 - every remaining negative included - to the flavour-B
+ * range test, where $011738's BGT against $0C drops it.
+ *
+ * $01173E re-tests $18 inside flavour B and that test CANNOT fire,
+ * because the flavour is only reached when $18 is already greater.
+ * It is not reproduced here.
+ *
+ * State 3 returns after the two copies, before any of that.
+ *
+ * Both flavours use the same three destinations, $3800, $3000 and
+ * $3C00, and differ only in their descriptors. Ten frames are
+ * paced between the copies and none after the third.
+ *
+ * On the board the state word is $400392, the flavour word
+ * $4003EA, the flavour byte $4003EE, the master word sis_delay
+ * watches $400390, the two leading descriptors $22A26 and $22A32,
+ * flavour A's three $22A7A, $22A86 and $22A92, and flavour B's
+ * $22A56, $22A62 and $22A6E. */
+struct sis_11654 {
+    uint8_t *mem;
+    uint32_t state;  /* $400392, the setup state word */
+    uint32_t ea;     /* $4003EA, the word picking the flavour */
+    uint32_t ee;     /* $4003EE, the byte naming the one that ran */
+    uint32_t w390;   /* $400390, the master word sis_delay watches */
+    uint32_t lead0;  /* $22A26, skipped when the shift is set */
+    uint32_t lead1;  /* $22A32 */
+    uint32_t fa[3];  /* $22A7A, $22A86, $22A92 */
+    uint32_t fb[3];  /* $22A56, $22A62, $22A6E */
+    struct bios_blit *blit;
+    const struct bios_reg *reg;
+    volatile uint8_t *tick;
+    volatile uint8_t *counter;
+};
+
+void sis_11654(const struct sis_11654 *t);
+
 #endif /* SISYPHUS_MACHINE_H */

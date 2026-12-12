@@ -1576,6 +1576,150 @@ static void t_register(void)
     check(stage.arg == 0xFFFF, "2a24 stages the destination word");
 }
 
+/* ---- $11654, the loader tail -------------------------------- */
+
+/* The state and flavour cells, and the master word sis_delay
+ * watches. Kept at 0 so the delay runs its full ten frames. */
+#define M_STATE 0x4A70u
+#define M_EA 0x4A72u
+#define M_EE 0x4A74u
+#define M_W390 0x4A76u
+
+/* The eight descriptors, at their board addresses. Nothing
+ * dereferences them - the staged blit records one and
+ * bios_register stores one in a slot - so they are carried as the
+ * values the ROM passes, which keeps these vectors readable
+ * against diff_11654.rhai. */
+static const struct sis_11654 lctx_init = {
+    0,         M_STATE,   M_EA,      M_EE,
+    M_W390,    0x00022A26u, 0x00022A32u,
+    {0x00022A7Au, 0x00022A86u, 0x00022A92u},
+    {0x00022A56u, 0x00022A62u, 0x00022A6Eu},
+    0,         0,         0,         0};
+
+static struct sis_11654 lctx;
+static struct bios_blit lstage;
+
+/* Stage the state word, the flavour word and a sentinel in the
+ * byte, and clear the slot table the three registrations land in. */
+static void base_11654(uint16_t state, uint16_t ea)
+{
+    lctx = lctx_init;
+    lctx.mem = mem;
+    lctx.blit = &lstage;
+    lctx.reg = &rctx;
+    lctx.tick = &tick;
+    lctx.counter = &counter;
+    base_reg(&lstage);
+    put16(M_STATE, state);
+    put16(M_EA, ea);
+    put16(M_W390, 0);
+    mem[M_EE] = 0x5A;
+}
+
+/* Assert the three registered descriptors and their destinations,
+ * which is what makes each of the three calls separately visible:
+ * the staged blit record keeps only the last request, but the slot
+ * table keeps all three in the order they were made. */
+static void check_flavour(const uint32_t *descs, uint16_t shift,
+                          const char *tag)
+{
+    static const uint16_t dst[3] = {0x3800u, 0x3000u, 0x3C00u};
+    unsigned int i;
+    int ok = 1;
+
+    for (i = 0; i < 3u; i++) {
+        if (get32(M_TAB + i * 4u) != descs[i]) {
+            ok = 0;
+        }
+        if (get16(M_RDEST + i * 2u) != (uint16_t)(dst[i] - shift)) {
+            ok = 0;
+        }
+        if (mem[M_FLAGS + i] != 2) {
+            ok = 0;
+        }
+    }
+    check(ok, tag);
+}
+
+static void t_11654(void)
+{
+    uint8_t before;
+
+    /* Flavour A with no shift: both leading copies, then three
+     * registrations and two ten-frame paces. */
+    base_11654(0, 0xFFFF);
+    before = counter;
+    sis_11654(&lctx);
+    check(lstage.n == 5, "11654 flavour A stages five blits");
+    check(lstage.desc == 0x00022A92u && lstage.arg == 0x3C00,
+          "11654 flavour A ends on the third descriptor");
+    check_flavour(lctx.fa, 0, "11654 flavour A registers its three");
+    check(mem[M_EE] == 2, "11654 flavour A leaves 2 at 4003EE");
+    check((uint8_t)(counter - before) == 20,
+          "11654 paces ten frames twice, not three times");
+
+    /* State 2 SKIPS the first copy rather than shifting it, so one
+     * blit fewer, and every destination drops by $2000. */
+    base_11654(2, 0xFFFF);
+    sis_11654(&lctx);
+    check(lstage.n == 4, "11654 state 2 skips the first copy");
+    check(lstage.desc == 0x00022A92u && lstage.arg == 0x1C00,
+          "11654 state 2 shifts the last destination");
+    check_flavour(lctx.fa, 0x2000, "11654 state 2 shifts all three");
+    check(mem[M_EE] == 2, "11654 state 2 still takes flavour A");
+
+    /* State 3 stops after the two copies. */
+    base_11654(3, 0xFFFF);
+    before = counter;
+    sis_11654(&lctx);
+    check(lstage.n == 2, "11654 state 3 stages only the two copies");
+    check(mem[M_EE] == 0x5A, "11654 state 3 writes no flavour byte");
+    check(mem[M_FLAGS] == 0, "11654 state 3 registers nothing");
+    check(counter == before, "11654 state 3 paces no frames");
+
+    /* Flavour B, and its two boundaries. */
+    base_11654(0, 0x0C);
+    sis_11654(&lctx);
+    check_flavour(lctx.fb, 0, "11654 flavour B registers its three");
+    check(mem[M_EE] == 1, "11654 flavour B leaves 1 at 4003EE");
+
+    base_11654(0, 0x17);
+    sis_11654(&lctx);
+    check_flavour(lctx.fb, 0, "11654 17 is still flavour B");
+    check(mem[M_EE] == 1, "11654 17 leaves 1 at 4003EE");
+
+    base_11654(0, 0x18);
+    sis_11654(&lctx);
+    check_flavour(lctx.fa, 0, "11654 18 is flavour A");
+    check(mem[M_EE] == 2, "11654 18 leaves 2 at 4003EE");
+
+    /* $0B is one short of flavour B, so neither runs. */
+    base_11654(0, 0x0B);
+    before = counter;
+    sis_11654(&lctx);
+    check(lstage.n == 2, "11654 0B stages only the two copies");
+    check(mem[M_EE] == 0x5A, "11654 0B takes neither flavour");
+    check(mem[M_FLAGS] == 0, "11654 0B registers nothing");
+    check(counter == before, "11654 0B paces no frames");
+
+    base_11654(0, 0);
+    sis_11654(&lctx);
+    check(mem[M_EE] == 0x5A, "11654 zero takes neither flavour");
+
+    /* -1 is singled out before the range test, so it is flavour A
+     * while every other negative is neither. */
+    base_11654(0, 0xFFFE);
+    sis_11654(&lctx);
+    check(mem[M_EE] == 0x5A, "11654 -2 takes neither flavour");
+    check(mem[M_FLAGS] == 0, "11654 -2 registers nothing");
+
+    base_11654(0, 0x8000);
+    sis_11654(&lctx);
+    check(mem[M_EE] == 0x5A,
+          "11654 the most negative word takes neither flavour");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -1599,6 +1743,8 @@ int main(void)
     t_tsearch();
     t_tclass();
     t_paint();
+    /* Inside the feeder's lifetime: sis_delay paces real frames. */
+    t_11654();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {

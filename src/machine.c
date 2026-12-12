@@ -4,6 +4,7 @@
 
 #include "membus.h"
 
+#include "delay.h"
 #include "frame.h"
 
 void sis_12174(uint8_t *mem, uint32_t base)
@@ -197,4 +198,54 @@ void sis_11ff8(const struct sis_11ff8 *t, uint8_t rank)
                   (int16_t)0x1000);
         row = (int16_t)(row + 1);
     }
+}
+
+/* Both flavours write the same three destinations and differ only
+ * in their descriptors. */
+static const uint16_t sis_11654_dst[3] = {0x3800u, 0x3000u, 0x3C00u};
+
+void sis_11654(const struct sis_11654 *t)
+{
+    uint8_t *mem = t->mem;
+    int16_t state = (int16_t)rd_w(mem, t->state);
+    int16_t ea = (int16_t)rd_w(mem, t->ea);
+    uint16_t shift = (state == 2) ? 0x2000u : 0u;
+    const uint32_t *desc;
+    uint8_t flav;
+    unsigned int i;
+
+    /* $011680: a set shift SKIPS this copy rather than moving it. */
+    if (shift == 0u)
+        bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->lead0, 0x1800);
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->lead1,
+                    (uint16_t)(0x3000u - shift));
+
+    /* $0116B8 */
+    if (state == 3)
+        return;
+
+    /* $0116BE catches -1 exactly, before the range test, so every
+     * other negative falls through to flavour B's lower bound and
+     * is dropped there. */
+    if (ea == -1 || ea >= 0x18) {
+        desc = t->fa;
+        flav = 2;
+    } else if (ea >= 0x0C) {
+        desc = t->fb;
+        flav = 1;
+    } else {
+        return;
+    }
+
+    for (i = 0; i < 3u; i++) {
+        /* The answer is discarded: $11654 never looks at whether a
+         * slot was free. */
+        (void)bios_register(mem, t->reg, t->blit, desc[i],
+                            (uint16_t)(sis_11654_dst[i] - shift), 0x1E);
+        /* $0116EA and $01170A pace ten frames BETWEEN the copies,
+         * with none after the third. */
+        if (i < 2u)
+            sis_delay(10, t->tick, t->counter, mem + t->w390);
+    }
+    mem[t->ee] = flav;
 }
