@@ -1294,6 +1294,128 @@ static void t_build(void)
     printf("all build tests pass\n");
 }
 
+/* ---- $16EC6, the level setup that starts the chain ---- */
+
+#define M_SLEVEL 0x7E00u
+#define M_SRECTAB 0x7E10u
+#define M_STAB662 0x7E40u
+#define M_STAB664 0x7E60u
+#define M_S662 0x7E84u
+#define M_S664 0x7E86u
+#define M_SBASE 0x7E88u
+#define M_STOTAL 0x7E8Cu
+#define M_SREC 0x7F00u
+
+static struct sis_bankreq setup_bank;
+static struct sis_level lvctx;
+
+/* One record serves both halves, the way $400474 does on the
+ * board: the setup publishes it and sis_1a444 then reads its build
+ * fields out of the same place. So M_SREC carries both sets, and
+ * the build's own record cell is what the setup writes. */
+static void setup_stage(uint16_t level, uint16_t w662, uint16_t w664,
+                        uint16_t prev664, uint16_t f10, uint16_t f12,
+                        uint32_t f26)
+{
+    static const uint16_t s_stop[] = {0xFFFF};
+
+    /* build_stage clears mem, so it has to go first. A height of
+     * zero keeps sis_1a444 to its clears, which is what lets the
+     * staging above the block survive the call. */
+    build_stage(0, 0, 2, s_stop, 1, M_BSHORT);
+    memset(&setup_bank, 0, sizeof setup_bank);
+
+    lvctx.level = M_SLEVEL;
+    lvctx.rectab = M_SRECTAB;
+    lvctx.tab662 = M_STAB662;
+    lvctx.tab664 = M_STAB664;
+    lvctx.lvlrec = M_BLVL;
+    lvctx.cell662 = M_S662;
+    lvctx.cell664 = M_S664;
+    lvctx.srchbase = M_SBASE;
+    lvctx.total = M_STOTAL;
+    lvctx.bank = &setup_bank;
+
+    /* the build fields, so the record the setup publishes is one
+     * sis_1a444 can also drive from */
+    put32(M_SREC + 0x00u, M_BKEYTAB);
+    put32(M_SREC + 0x08u, M_BSTREAM);
+    put16(M_SREC + 0x18u, 0);
+    put16(M_SREC + 0x1Au, 0);
+    put32(M_SREC + 0x1Cu, M_BHDRS);
+    put32(M_SREC + 0x20u, M_BPTAB);
+    put16(M_SREC + 0x24u, 2);
+
+    put16(M_SLEVEL, level);
+    put32(M_SRECTAB + (uint32_t)level * 4u, M_SREC);
+    put16(M_STAB662 + (uint32_t)level * 2u, w662);
+    put16(M_STAB664 + (uint32_t)level * 2u, w664);
+    put16(M_S664, prev664);
+    put16(M_SREC + 0x10u, f10);
+    put16(M_SREC + 0x12u, f12);
+    put32(M_SREC + 0x26u, f26);
+}
+
+static void t_setup(void)
+{
+    /* The three published cells, and the search base out of the
+     * record the level named. */
+    setup_stage(0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00123456u);
+    sis_16ec6(mem, &lvctx, &bdctx);
+    check(get32(M_BLVL) == M_SREC, "16ec6 publishes the record pointer");
+    check(get16(M_S662) == 0x0011, "16ec6 publishes 662 from its table");
+    check(get16(M_S664) == 0x0022, "16ec6 publishes 664 from its table");
+    check(get32(M_SBASE) == 0x00123456u,
+          "16ec6 sets the search base from +26");
+
+    setup_stage(3, 0x0033, 0x0044, 0x00FF, 7, 0, 0x00654321u);
+    sis_16ec6(mem, &lvctx, &bdctx);
+    check(get16(M_S662) == 0x0033, "16ec6 the level indexes the 662 table");
+    check(get16(M_S664) == 0x0044, "16ec6 and the 664 table");
+    check(get32(M_SBASE) == 0x00654321u, "16ec6 and the record table");
+
+    /* Two window requests, and the FIXED one goes last - carrying
+     * the value cell664 held on the way in, not the one this call
+     * just wrote. The board differential pins the arm's own
+     * argument by breaking at $2FFB8; what a staged record shows
+     * is the count, the order, and that one-behind value. */
+    setup_stage(0, 0x0011, 0x0022, 0x0099, 7, 0, 0);
+    sis_16ec6(mem, &lvctx, &bdctx);
+    check(setup_bank.n == 2, "16ec6 stages two window requests");
+    check(setup_bank.entry == SIS_BANK_FIXED,
+          "16ec6 and the fixed switch goes last");
+    check(setup_bank.arg == 0x0099, "16ec6 which takes the OLD 664");
+    check(get16(M_S664) == 0x0022, "16ec6 having rewritten it afterwards");
+
+    /* The total, from a sign-extended word. */
+    setup_stage(0, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+    sis_16ec6(mem, &lvctx, &bdctx);
+    check(get32(M_STOTAL) == 100, "16ec6 the total takes the word at +10");
+
+    setup_stage(0, 0x0011, 0x0022, 0x00FF, 0xFFFB, 0, 0);
+    sis_16ec6(mem, &lvctx, &bdctx);
+    check(get32(M_STOTAL) == 0xFFFFFFFBu, "16ec6 and sign-extends it");
+
+    /* Level 4 alone carries the word at +$12. */
+    setup_stage(4, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+    sis_16ec6(mem, &lvctx, &bdctx);
+    check(get32(M_STOTAL) == 107, "16ec6 level 4 adds the word at +12");
+
+    setup_stage(3, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+    sis_16ec6(mem, &lvctx, &bdctx);
+    check(get32(M_STOTAL) == 100, "16ec6 level 3 does not");
+
+    setup_stage(5, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+    sis_16ec6(mem, &lvctx, &bdctx);
+    check(get32(M_STOTAL) == 100, "16ec6 nor level 5");
+
+    setup_stage(4, 0x0011, 0x0022, 0x00FF, 100, 0xFFF9, 0);
+    sis_16ec6(mem, &lvctx, &bdctx);
+    check(get32(M_STOTAL) == 93, "16ec6 and the +12 add is signed");
+
+    printf("all setup tests pass\n");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -1324,6 +1446,7 @@ int main(void)
         return 1;
     }
     t_build();
+    t_setup();
     printf("all machine tests pass\n");
     return 0;
 }

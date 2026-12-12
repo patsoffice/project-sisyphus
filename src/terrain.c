@@ -1,6 +1,7 @@
 /* The terrain chain behind $16EC6. */
 #include "terrain.h"
 
+#include "machine.h"
 #include "membus.h"
 
 /* ROR.L by a count the ROM always keeps under 32. */
@@ -538,4 +539,50 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
 
     /* $1A642: and the tail clear covers all of it. */
     clear_longs(mem, b->cells, (int32_t)(b->cellend - b->cells) / 4);
+}
+
+void sis_16ec6(uint8_t *mem, const struct sis_level *s,
+               const struct sis_build *b)
+{
+    int16_t level = (int16_t)rd_w(mem, s->level);
+    uint32_t rec;
+
+    /* $16ED6: the record pointer, indexed by four. */
+    wr_l(mem, s->lvlrec,
+         rd_l(mem, s->rectab + (uint32_t)((int32_t)level * 4)));
+
+    /* $16EE8: and the first window word, indexed by two. */
+    wr_w(mem, s->cell662,
+         rd_w(mem, s->tab662 + (uint32_t)((int32_t)level * 2)));
+
+    /* $16F02: armed with the word just published. */
+    sis_stage_bank(s->bank, SIS_BANK_ARM, rd_w(mem, s->cell662));
+
+    /* $16F0A: the fixed switch takes the PREVIOUS cell664 - this
+     * call rewrites it only below, so the switch runs one level
+     * behind. */
+    sis_stage_bank(s->bank, SIS_BANK_FIXED, rd_w(mem, s->cell664));
+
+    wr_w(mem, s->cell664,
+         rd_w(mem, s->tab664 + (uint32_t)((int32_t)level * 2)));
+
+    /* $16F2C: on the board this reads $400474 and writes $400478,
+     * which is where sis_1a444 then finds its reference words. */
+    sis_18fd0(mem, s->lvlrec, b->refs);
+
+    rec = rd_l(mem, s->lvlrec);
+    wr_l(mem, s->srchbase, rd_l(mem, rec + 0x26u));
+
+    sis_1a444(mem, b);
+
+    rec = rd_l(mem, s->lvlrec);
+    wr_l(mem, s->total, (uint32_t)(int32_t)(int16_t)rd_w(mem, rec + 0x10u));
+
+    /* $16F52: level 4 alone carries the word at +$12. */
+    if ((int16_t)rd_w(mem, s->level) == 4) {
+        rec = rd_l(mem, s->lvlrec);
+        wr_l(mem, s->total,
+             (uint32_t)((int32_t)rd_l(mem, s->total)
+                        + (int32_t)(int16_t)rd_w(mem, rec + 0x12u)));
+    }
 }

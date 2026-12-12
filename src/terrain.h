@@ -274,4 +274,55 @@ struct sis_build {
 
 void sis_1a444(uint8_t *mem, const struct sis_build *b);
 
+/* $16EC6: set a level up and start the terrain build.
+ *
+ * The chain's entry. The word at `level` picks a record out of
+ * `rectab` by four and a word out of each of `tab662` and `tab664`
+ * by two, and the routine publishes those, arms the window twice,
+ * expands the per-row reference words, and hands off to sis_1a444.
+ *
+ * THE SEQUENCE MATTERS, because two cells are read on the way past
+ * before they are rewritten:
+ *
+ *   `lvlrec`   = the long at rectab + level * 4
+ *   `cell662`  = the word at tab662 + level * 2
+ *   arm        with the NEW cell662
+ *   switch     with the OLD cell664 - the value from the previous
+ *              call, since this one rewrites it only afterwards
+ *   `cell664`  = the word at tab664 + level * 2
+ *   sis_18fd0  expands the reference words into the build's `refs`
+ *   `srchbase` = the long at record + $26
+ *   sis_1a444  builds the terrain
+ *   `total`    = the word at record + $10, sign-extended
+ *
+ * So THE FIXED SWITCH RUNS ONE LEVEL BEHIND. That is the routine's
+ * own behaviour, not a quirk of how it is called.
+ *
+ * LEVEL 4 ALONE adds the word at record + $12 on top of `total`,
+ * and both that add and the +$10 it lands on are signed.
+ *
+ * Only the low word of either window argument reaches its
+ * switcher - $2FFB8 reads a WORD off its stack - so a staged
+ * request holding sixteen bits loses nothing the board would have
+ * used.
+ *
+ * On the board: level $400394, records $2BE00, words $239A0 and
+ * $239AC, record pointer $400474, cells $400662 and $400664,
+ * search base $40065A and total $40097C. */
+struct sis_level {
+    uint32_t level;
+    uint32_t rectab;
+    uint32_t tab662;
+    uint32_t tab664;
+    uint32_t lvlrec;
+    uint32_t cell662;
+    uint32_t cell664;
+    uint32_t srchbase;
+    uint32_t total;
+    struct sis_bankreq *bank;
+};
+
+void sis_16ec6(uint8_t *mem, const struct sis_level *s,
+               const struct sis_build *b);
+
 #endif /* SISYPHUS_TERRAIN_H */
