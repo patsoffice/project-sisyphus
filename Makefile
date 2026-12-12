@@ -397,9 +397,9 @@ romset: $(ROMSET)
 # it is the only check that runs OUR image rather than planting calls
 # into the real ROM, and because our eight chips carry our CRCs, so
 # the set has to be opened with --no-verify.
-check-ourboot: $(ROMSET)
+check-ourboot: $(ROMSET) $(ELF)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ourboot.rhai --machine marblemadness \
-		--no-verify $(BUILD)/romset
+		--no-verify $(BUILD)/romset --elf $(ELF)
 
 # The only check that exercises a target-specific path. Everything in
 # PHOSPHOR_CHECKS drives the Atari ROM, and the host tests run our C

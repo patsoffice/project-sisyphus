@@ -25,12 +25,32 @@
 //     handoff and on every frame after that, so the chained jump the
 //     BIOS performs reaches our handler and the handler returns.
 //   - no exception other than the level 4 autovector is taken in 600
-//     frames. _trap parks with a marker, so a chained jump landing in
-//     a spare slot would show here rather than running away.
+//     frames, by two independent witnesses: phosphor's own exception
+//     log, and the marker crt0's _trap park records for itself. A
+//     chained jump landing in a spare slot shows in both rather than
+//     running away.
 //
 // It deliberately does NOT assert that the game does anything. Until
 // the master FSM is ported, main() runs its own loop; what is being
 // pinned is that the cartridge contract holds.
+
+// Our own symbols, which is what --elf is for here. crt0.S says to
+// reference trap_marker by name and never by address, because it
+// lives in .bss and floats with the link.
+//
+// Only ONE offset may be appended to a symbol and it has to be hex,
+// so the offset is a parameter rather than something appended to an
+// already-appended name.
+fn at(s, off) {
+    if off == 0 { s } else { s + "+0x" + off.to_hex() }
+}
+fn sym16(m, s, off) {
+    (m.read(0, at(s, off)) << 8) | m.read(0, at(s, off + 1))
+}
+fn sym32(m, s, off) {
+    (m.read(0, at(s, off)) << 24) | (m.read(0, at(s, off + 1)) << 16) |
+    (m.read(0, at(s, off + 2)) << 8) | m.read(0, at(s, off + 3))
+}
 
 let reset_pc = m.pc(0);
 let handoff = 0;
@@ -96,10 +116,23 @@ if bad != 0 {
     throw "" + bad + " non-interrupt exception(s) during boot";
 }
 
+// The second witness. The scan above reads phosphor's log; this
+// reads what our own handler recorded, so a stray exception that
+// the log somehow missed still cannot pass quietly. _trap writes
+// $DEAD and then parks with the dog fed, which is why a boot that
+// took one can still reach frame 600 looking healthy.
+let marker = sym16(m, "trap_marker", 0);
+if marker != 0 {
+    throw "crt0's trap park ran: trap_marker holds $" + marker.to_hex() +
+          ", so a stray exception was taken and parked, even though " +
+          "the exception scan found none";
+}
+
 let pc = m.pc(0);
 if pc < 0x10000 || pc > 0x2FFFF {
     throw "at frame 600 the PC is $" + pc.to_hex() +
           ", outside the cartridge: control left our code";
 }
 print("ourboot ok: handoff " + handoff + ", vblank " + vblank +
-      ", 600 frames, " + ex.len() + " interrupts, 0 faults, pc $" + pc.to_hex());
+      ", 600 frames, " + ex.len() + " interrupts, 0 faults, " +
+      "trap_marker clear, pc $" + pc.to_hex());
