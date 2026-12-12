@@ -143,7 +143,13 @@ extern volatile unsigned char frame_count;
 #define B_T56 0x400656u
 #define B_T58 0x400658u
 #define B_SEED 0x1F1C8u       /* the ROM byte state 5 sign-extends */
-#define B_MDEREG0 0x22A56u    /* state 1's three dereg descriptors */
+#define B_LEAD0 0x22A26u      /* $11654's two leading descriptors */
+#define B_LEAD1 0x22A32u
+#define B_FA0 0x22A7Au        /* and flavour A's three */
+#define B_FA1 0x22A86u
+#define B_FA2 0x22A92u
+#define B_MDEREG0 0x22A56u    /* flavour B's three, which arm 1 also
+                               * hands to bios_dereg */
 #define B_MDEREG1 0x22A62u
 #define B_MDEREG2 0x22A6Eu
 
@@ -496,6 +502,22 @@ volatile uint32_t sis_board_unwired_n;
  * wrong address, which is the failure board.h's header warns about.
  *
  * In ROM, like every other context here. */
+/* $11654, the loader both machines end in. Every address is in
+ * machine.h's note; its whole closure was already built, so this is
+ * the cheap half of arm 1. The other half is $11452, whose own
+ * closure is 72 contexts and about 740 fields because it calls
+ * $10504 whenever the master word is 1 - which is what attract
+ * actually costs. */
+static const struct sis_11654 board_loader = {
+    SIS_MEM,
+    B_SETUP, B_F3EA, B_F3EE, B_MASTER,
+    B_LEAD0, B_LEAD1,
+    {B_FA0, B_FA1, B_FA2},
+    {B_MDEREG0, B_MDEREG1, B_MDEREG2},
+    &board_blit, &board_reg,
+    (volatile uint8_t *)B_TICK, (volatile uint8_t *)B_HEART
+};
+
 static const struct sis_1101e board_master = {
     .mem = SIS_MEM,
     .master = B_MASTER, .setup = B_SETUP, .timer = B_TIMER,
@@ -516,6 +538,7 @@ static const struct sis_1101e board_master = {
     .pal = &board_pal,
     .desc = &board_desc,
     .sndpick = &board_sndpick,
+    .loader = &board_loader,
     .tick = (volatile uint8_t *)B_TICK,
     .counter = (volatile uint8_t *)B_HEART
 };
