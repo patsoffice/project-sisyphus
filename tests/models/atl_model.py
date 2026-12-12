@@ -558,14 +558,15 @@ def chase(mem, slot, flag, e):
 # 32-byte record is left alone.
 def palfire(mem, e, state):
     out = e["pal"]
-    for _ in range(8):
+    for i in range(8):
         state, bit = randb(state, 2)
         tab = e["ptab1"] if bit != 0 else e["ptab0"]
+        src = tab + i * 12
         S.put16(mem, out, PAL_A)
         S.put16(mem, out + 2, PAL_B)
-        S.put16(mem, out + 4, S.u16(mem, tab))
-        S.put16(mem, out + 6, S.u16(mem, tab + 2))
-        S.put16(mem, out + 8, S.u16(mem, tab + 4))
+        S.put16(mem, out + 4, S.u16(mem, src))
+        S.put16(mem, out + 6, S.u16(mem, src + 2))
+        S.put16(mem, out + 8, S.u16(mem, src + 4))
         out += 0x20
     return state
 
