@@ -218,9 +218,21 @@ def main():
     matched, unresolved = match(load_symbols(args.elf), inventory)
 
     rows = []
+    bios_cost = 0
+    bios_n = 0
     for addr in sorted(matched):
         name, ours = matched[addr]
         if addr not in inventory:
+            continue
+        if addr < dualrun.CART_BASE:
+            # Motherboard BIOS. It lives at $0-$7FFF and was never in
+            # the cartridge's budget, so there is nothing to compare
+            # our bytes against - tools/coverage.py draws the same
+            # line. Counted apart, because our reimplementation does
+            # take cartridge ROM even though Atari's cartridge paid
+            # nothing for it.
+            bios_cost += ours
+            bios_n += 1
             continue
         theirs = dualrun.flow_extent(addr)
         rows.append((ours - theirs, addr, name, theirs, ours))
@@ -247,6 +259,14 @@ def main():
         f"{our_total}, {our_total - rom_total:+d} "
         f"({(our_total / rom_total if rom_total else 0):.2f}x)"
     )
+
+    if bios_n:
+        print(
+            f"plus {bios_n} BIOS services modelled in C, {bios_cost} bytes "
+            f"of cartridge ROM"
+        )
+        print("that Atari's cartridge did not spend - it called $100-$257 instead. Not")
+        print("compared above: the BIOS is not cartridge code.")
 
     if split:
         rom_s = sum(r[3] for r in solid)
