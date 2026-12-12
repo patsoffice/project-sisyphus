@@ -128,6 +128,42 @@ if marker != 0 {
           "the exception scan found none";
 }
 
+// The master state machine, dispatched once a frame by main's loop.
+// sis_board_frame reads $400390 itself and declines any arm whose
+// context is not wired, so a nonzero tally is a result to act on
+// rather than a failed boot - it means the board reached an arm we
+// cannot serve yet.
+let declined = sym32(m, "sis_board_unwired_n", 0);
+if declined != 0 {
+    throw "the master word reached state $" +
+          sym16(m, "sis_board_unwired", 0).to_hex() + " on " + declined +
+          " frame(s), which sis_board_frame declined: that arm's " +
+          "context is not wired. Widen SIS_BOARD_STATES in " +
+          "src/board.c once it is.";
+}
+let master = (m.read(0, 0x400390) << 8) | m.read(0, 0x400391);
+if sym16(m, "sis_board_state", 0) != master {
+    throw "sis_board_frame last saw state $" +
+          sym16(m, "sis_board_state", 0).to_hex() +
+          " but $400390 now holds $" + master.to_hex();
+}
+
+// Arm 0's entire body is the record of $10FCE, so the record is the
+// only evidence it ran. The cold boot writes to the same record
+// first, hence the scan rather than a fixed index.
+let pend_n = sym32(m, "sis_board_pending", 0x20);
+let found = false;
+for i in 0..8 {
+    if sym32(m, "sis_board_pending", i * 4) == 0x10FCE { found = true; }
+}
+if !found {
+    throw "the master machine never recorded $10FCE in " + pend_n +
+          " pending entries: main() is not driving $1101E, or the " +
+          "master word is not the state we think it is";
+}
+print("master machine: state $" + master.to_hex() +
+      " dispatched every frame, 0 declined, " + pend_n + " pending records");
+
 let pc = m.pc(0);
 if pc < 0x10000 || pc > 0x2FFFF {
     throw "at frame 600 the PC is $" + pc.to_hex() +

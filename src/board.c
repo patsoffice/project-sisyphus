@@ -13,8 +13,6 @@
 
 #include "frame.h"
 
-#include "frame.h"
-
 /* THE FRAME PACER'S TWO CELLS ARE THE BOARD'S, NOT OURS. $28DEA,
  * which sis_frame_wait models, is five instructions:
  *
@@ -135,6 +133,19 @@ extern volatile unsigned char frame_count;
 #define B_TAIL_SRC 0x1FBD0u
 #define B_DESC0 0x22A1Au
 #define B_DESC1 0x228E2u
+
+/* ---- cells only the master machine reads ---- */
+
+/* Every one of these is the address struct sis_1101e's own field
+ * comment gives. */
+#define B_F3A4 0x4003A4u   /* picks state 2's audit index */
+#define B_T54 0x400654u
+#define B_T56 0x400656u
+#define B_T58 0x400658u
+#define B_SEED 0x1F1C8u       /* the ROM byte state 5 sign-extends */
+#define B_MDEREG0 0x22A56u    /* state 1's three dereg descriptors */
+#define B_MDEREG1 0x22A62u
+#define B_MDEREG2 0x22A6Eu
 
 /* ---- the VBLANK body's cells, $10116 and $28788 ---- */
 
@@ -431,6 +442,106 @@ void sis_board_entry(uint32_t sp)
  * shape below. Wiring it needs struct sis_vbl_entry's context, 19
  * structs and about 140 fields, and then this becomes a call to
  * sis_10116 and the seed write above becomes the mark it keeps. */
+/* ---- the master state machine, $1101E, once per frame ---- */
+
+/* WHICH MASTER STATES ARE DISPATCHABLE, and why there is a gate.
+ *
+ * sis_1101e has seven arms and between them they reach a context
+ * closure of 75 structs - about 800 address fields - because states
+ * 3 and 5 call $10504, whose round-prep chain descends through the
+ * terrain builder into the physics and respawn leaves. Most of that
+ * is not wired.
+ *
+ * These are the arms whose ENTIRE reachable context is filled in:
+ *
+ *   0  pends $10FCE and nothing else; needs only the record
+ *   4  two cell writes, a frame wait, and records $16A20
+ *
+ * Any other state is tallied in sis_board_unwired and skipped, so
+ * an arm we cannot serve is visibly declined rather than a NULL
+ * dereference. tests/test_machine.c does the same thing with
+ * mctx.prep = 0 and a staged master word; here the board picks the
+ * state, so the gate has to be explicit.
+ *
+ * TO WIDEN IT: wire the contexts an arm reaches, add its bit, and
+ * extend ourboot.rhai to assert what the arm does. Never add a bit
+ * without the contexts - an absent field is an address of zero, and
+ * address zero is BIOS ROM.
+ *
+ * What each remaining arm still needs, over what is already here:
+ *
+ *   1  setupm ($11452) and loader ($11654) - and $11452 calls
+ *      $10504 whenever the master word is 1, which the board does
+ *      at frame 371, so arm 1 pulls in the whole prep chain
+ *   2  audit (a staging record) and clear ($11428); lvl, bios and
+ *      sndpick are already below
+ *   3  vclear, text, olist, and prep
+ *   5  clear, reset, level, build, and prep
+ *   6  play and lvl
+ *
+ * The master word our cold boot leaves is 0, so arm 0 is what
+ * actually runs today. $117B2 sets it to 1 after $1464A returns,
+ * which is the step that makes arm 1 - attract - the live one.
+ */
+#define SIS_BOARD_STATES ((1u << 0) | (1u << 4))
+
+volatile uint16_t sis_board_state;
+volatile uint16_t sis_board_unwired;
+volatile uint32_t sis_board_unwired_n;
+
+/* Designated initialisers, against the positional style the rest of
+ * this file uses, and deliberately: struct sis_1101e has fifty
+ * members and the fields NOT named here are exactly the unwired
+ * contexts above. A misaligned positional field would be a silent
+ * wrong address, which is the failure board.h's header warns about.
+ *
+ * In ROM, like every other context here. */
+static const struct sis_1101e board_master = {
+    .mem = SIS_MEM,
+    .master = B_MASTER, .setup = B_SETUP, .timer = B_TIMER,
+    .slots = B_SLOTS,
+    .f3e2 = B_F3E2, .f3e4 = B_F3E4, .f3e8 = B_F3E8, .f3ea = B_F3EA,
+    .f3ee = B_F3EE, .f3f0 = B_F3F0, .f3a4 = B_F3A4, .f3ac = B_F3AC,
+    .f394 = B_TOGGLE, .f396 = B_F396, .f460 = B_F460, .f39a = B_F39A,
+    .f768 = B_F768,
+    .w6 = B_W6, .w8 = B_W8, .wa = B_WA,
+    .t54 = B_T54, .t56 = B_T56, .t58 = B_T58,
+    .seed = B_SEED,
+    .dereg = {B_MDEREG0, B_MDEREG1, B_MDEREG2},
+    .snd_dis = B_F3B8, .snd_latch = B_SND_LATCH,
+    .pend = &sis_board_pending,
+    .dreg = &board_dereg,
+    .bios = &board_bios,
+    .lvl = &board_lvl,
+    .pal = &board_pal,
+    .desc = &board_desc,
+    .sndpick = &board_sndpick,
+    .tick = (volatile uint8_t *)B_TICK,
+    .counter = (volatile uint8_t *)B_HEART
+};
+
+void sis_board_frame(void)
+{
+    /* Read through a direct volatile cast, not the membus
+     * accessor: going through rd_w would index a NULL base inside
+     * this translation unit, where cppcheck can see the literal and
+     * is right to object. Same reason sis_board_entry's writes are
+     * spelled this way. A uint16_t load is the move.w the ROM uses,
+     * big-endian by the CPU. */
+    uint16_t state = *(const volatile uint16_t *)B_MASTER;
+
+    sis_board_state = state;
+    /* $011034 bounds the jump table signed, so sis_1101e itself
+     * ignores anything outside 0..6; the shift below would be
+     * undefined for a wide state, so bound it here too. */
+    if (state > 6u || (SIS_BOARD_STATES & (1u << state)) == 0u) {
+        sis_board_unwired = state;
+        ++sis_board_unwired_n;
+        return;
+    }
+    sis_1101e(&board_master);
+}
+
 /* The frame wait main's loop uses, on the BOARD's pacer cells.
  *
  * It has to be these and not main's own bytes. $28788's deadman

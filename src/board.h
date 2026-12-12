@@ -56,6 +56,24 @@
  * see board.c and project-sisyphus-main-loop-never-runs-qwjx. */
 void sis_board_entry(uint32_t sp);
 
+/* Run the master state machine $1101E once, as the real ROM's
+ * per-frame path does. Call it from the frame loop, after the wait.
+ *
+ * It does NOT simply call sis_1101e: see SIS_BOARD_STATES in
+ * board.c. Only the master states whose whole reachable context is
+ * wired are dispatched; any other is recorded in sis_board_unwired
+ * and skipped, so an arm we cannot serve yet is visibly declined
+ * rather than a NULL dereference. */
+void sis_board_frame(void);
+
+/* The master word as sis_board_frame last saw it, and the gate's
+ * tally: the last state it declined and how many frames it declined
+ * one. A boot that stays inside the wired states leaves
+ * sis_board_unwired_n at zero, which check-ourboot asserts. */
+extern volatile uint16_t sis_board_state;
+extern volatile uint16_t sis_board_unwired;
+extern volatile uint32_t sis_board_unwired_n;
+
 /* The frame wait for main's loop, on the board's own pacer cells
  * rather than main.c's bytes: the heartbeat $4003F0 that $28788's
  * deadman watches is bumped by the pacer, so whoever is doing the

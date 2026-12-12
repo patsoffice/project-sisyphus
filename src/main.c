@@ -45,6 +45,9 @@ int main(void)
         /* The board's pacer cells, not ours: the heartbeat the
          * deadman watches is bumped by whoever waits. See board.c. */
         sis_board_pace();
+        /* After the wait, as the ROM's per-frame path has it: the
+         * arms that wait on frames themselves do so from here. */
+        sis_board_frame();
 #else
         sis_frame_wait(&tick_flag, &frame_count);
 #endif
