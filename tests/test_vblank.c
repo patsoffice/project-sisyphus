@@ -839,8 +839,180 @@ static void t_28d02(void)
     }
 }
 
+/* ---------------- $28A96 ---------------- */
+
+#define V_PREC 0x1800u
+#define V_PNPLAY 0x2200u
+#define V_PSTATE 0x2202u
+#define V_PAUX 0x2210u
+#define V_POLO 0x2220u
+#define V_POHI 0x2222u
+#define V_PDESC 0x2300u
+#define V_PXTAB 0x2400u
+
+static struct bios_blit p_stage;
+static const struct sis_slotword p_sword = {V_PDESC, V_PXTAB, &p_stage};
+static const struct sis_pclock clkctx = {
+    V_PREC, V_PNPLAY, V_PSTATE, V_PAUX, V_POLO, V_POHI, &p_sword
+};
+
+static void pclock_base(uint16_t n)
+{
+    memset(mem, 0, sizeof mem);
+    memset(&p_stage, 0, sizeof p_stage);
+    wr_w(V_PNPLAY, n);
+    /* park the aux clock so pass 3 is inert unless a vector wants it */
+    mem[V_PAUX + 4u] = 0xFF;
+}
+
+static void pclock_player(unsigned int i, uint8_t state, uint8_t mode,
+                          uint8_t flag, uint16_t clock, uint8_t slow,
+                          uint8_t fast)
+{
+    uint32_t r = V_PREC + i * SIS_ANIM_STRIDE;
+
+    mem[r + 24u] = state;
+    mem[r + 26u] = mode;
+    mem[r + 25u] = flag;
+    wr_w(r + 106u, clock);
+    mem[r + 108u] = slow;
+    mem[r + 110u] = fast;
+}
+
+static void t_28a96(void)
+{
+    /* Mode 8 skips the tick but still publishes a slot word. */
+    pclock_base(1);
+    pclock_player(0, 1, 8, 0, 10, 9, 5);
+    sis_28a96(mem, &clkctx);
+    check(rd_w(V_PREC + 106u) == 10, "28a96 mode 8 leaves the clock word");
+    check(mem[V_PREC + 110u] == 5, "28a96 mode 8 leaves the fast byte");
+    check(p_stage.n == 1, "28a96 mode 8 still publishes the slot word");
+
+    /* An ordinary tick moves only the fast byte, and publishes
+     * NOTHING - the slot word goes out only when the clock moved. */
+    pclock_base(1);
+    pclock_player(0, 1, 0, 0, 10, 9, 5);
+    sis_28a96(mem, &clkctx);
+    check(mem[V_PREC + 110u] == 4, "28a96 an ordinary tick steps the fast byte");
+    check(rd_w(V_PREC + 106u) == 10, "28a96 and leaves the clock word");
+    check(p_stage.n == 0, "28a96 a tick that moves nothing publishes nothing");
+
+    /* A rollover steps the word; above 5 parks the index. */
+    pclock_base(1);
+    pclock_player(0, 1, 0, 0, 10, 0, 0);
+    mem[V_PREC + 113u] = 0x20;
+    sis_28a96(mem, &clkctx);
+    check(rd_w(V_PREC + 106u) == 9, "28a96 a rollover steps the clock word");
+    check(mem[V_PREC + 113u] == 0xFF, "28a96 a clock above 5 parks the index");
+    check(rd_w(V_POLO) == SIS_PCLOCK_LO, "28a96 and publishes to the low cell");
+    check(p_stage.n == 1, "28a96 and publishes the slot word");
+
+    /* The flag picks the other cell. */
+    pclock_base(1);
+    pclock_player(0, 1, 0, 1, 10, 0, 0);
+    sis_28a96(mem, &clkctx);
+    check(rd_w(V_POHI) == SIS_PCLOCK_HI, "28a96 the flag picks the high cell");
+    check(rd_w(V_POLO) == 0, "28a96 and leaves the low cell alone");
+
+    /* Exactly 4 clears the index; 5 and below-4 leave it. */
+    pclock_base(1);
+    pclock_player(0, 1, 0, 0, 5, 0, 0);
+    mem[V_PREC + 113u] = 0x20;
+    sis_28a96(mem, &clkctx);
+    check(mem[V_PREC + 113u] == 0, "28a96 a clock of 4 clears the index");
+
+    pclock_base(1);
+    pclock_player(0, 1, 0, 0, 6, 0, 0);
+    mem[V_PREC + 113u] = 0x20;
+    sis_28a96(mem, &clkctx);
+    check(mem[V_PREC + 113u] == 0x20, "28a96 a clock of 5 leaves the index");
+
+    pclock_base(1);
+    pclock_player(0, 1, 0, 0, 3, 0, 0);
+    mem[V_PREC + 113u] = 0x20;
+    sis_28a96(mem, &clkctx);
+    check(mem[V_PREC + 113u] == 0x20, "28a96 a clock of 2 leaves the index");
+
+    /* Expiry, and the state word pass 2 sets. */
+    pclock_base(1);
+    pclock_player(0, 1, 0, 0, 0, 0, 0);
+    sis_28a96(mem, &clkctx);
+    check(mem[V_PREC + 24u] == 2, "28a96 expiry sets the state to 2");
+    check(rd_w(V_PREC + 106u) == 0, "28a96 expiry zeroes the clock word");
+    check(mem[V_PREC + 110u] == 0xFF, "28a96 expiry disables the fast byte");
+    check(mem[V_PREC + 113u] == 0xFF, "28a96 expiry parks the index");
+    check(rd_w(V_PSTATE) == 4, "28a96 an expiry sets the state word to 4");
+
+    pclock_base(1);
+    wr_w(V_PSTATE, 7);
+    pclock_player(0, 1, 0, 0, 10, 9, 5);
+    sis_28a96(mem, &clkctx);
+    check(rd_w(V_PSTATE) == 7, "28a96 no expiry leaves the state word");
+
+    /* Pass 2 clamps a survivor's low clock up to 5, and skips a
+     * player not in state 1 or in mode 6. */
+    pclock_base(2);
+    pclock_player(0, 1, 0, 0, 0, 0, 0);
+    pclock_player(1, 1, 0, 0, 2, 9, 9);
+    sis_28a96(mem, &clkctx);
+    check(rd_w(V_PREC + SIS_ANIM_STRIDE + 106u) == 5,
+          "28a96 pass 2 clamps a low clock up to 5");
+
+    pclock_base(2);
+    pclock_player(0, 1, 0, 0, 0, 0, 0);
+    pclock_player(1, 3, 0, 0, 2, 9, 9);
+    sis_28a96(mem, &clkctx);
+    check(rd_w(V_PREC + SIS_ANIM_STRIDE + 106u) == 2,
+          "28a96 pass 2 skips a player not in state 1");
+
+    pclock_base(2);
+    pclock_player(0, 1, 0, 0, 0, 0, 0);
+    pclock_player(1, 1, 6, 0, 2, 9, 9);
+    sis_28a96(mem, &clkctx);
+    check(rd_w(V_PREC + SIS_ANIM_STRIDE + 106u) == 2,
+          "28a96 pass 2 skips mode 6");
+
+    /* THE STALE POINTER. Player 0 is mode 8, so pass 1 never ticks
+     * it and it reaches pass 2 in state 1 with a zero clock. Player
+     * 1 expires, which both starts pass 2 and leaves the carried
+     * pointer on player 1's clock. Player 0's state changes - that
+     * write uses its own record - but the clock zeroed is player
+     * 1's, and player 0's own is left standing. */
+    pclock_base(2);
+    pclock_player(0, 1, 8, 0, 0, 7, 7);
+    pclock_player(1, 1, 0, 0, 0, 0, 0);
+    sis_28a96(mem, &clkctx);
+    check(mem[V_PREC + 24u] == 2, "28a96 stale: player 0 is expired");
+    check(mem[V_PREC + 108u] == 7,
+          "28a96 stale: player 0's own slow byte is NOT cleared");
+    check(mem[V_PREC + 110u] == 7,
+          "28a96 stale: player 0's own fast byte is NOT disabled");
+    check(mem[V_PREC + SIS_ANIM_STRIDE + 110u] == 0xFF,
+          "28a96 stale: player 1's fast byte is disabled instead");
+
+    /* Pass 3's own clock. */
+    pclock_base(1);
+    pclock_player(0, 1, 0, 0, 10, 9, 5);
+    wr_w(V_PAUX, 0);
+    mem[V_PAUX + 2u] = 0;
+    mem[V_PAUX + 4u] = 0;
+    sis_28a96(mem, &clkctx);
+    check(mem[V_PAUX + 4u] == 0xFF, "28a96 the aux clock expiring disables it");
+
+    pclock_base(1);
+    pclock_player(0, 1, 0, 0, 10, 9, 5);
+    wr_w(V_PAUX, 20);
+    mem[V_PAUX + 2u] = 9;
+    mem[V_PAUX + 4u] = 5;
+    sis_28a96(mem, &clkctx);
+    check(mem[V_PAUX + 4u] == 4, "28a96 an ordinary aux tick steps it");
+    check(rd_w(V_PAUX) == 20, "28a96 and leaves the aux word");
+}
+
 int main(void)
 {
+    t_28a96();
     t_28d02();
     t_18dca();
     t_1ac18();

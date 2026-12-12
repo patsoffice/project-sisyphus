@@ -15,6 +15,8 @@
 
 #include <stdint.h>
 
+#include "slots.h"
+
 /* The per-player record walk both animation publishers share. On
  * the board the records start at $400018 on a 226-byte stride and
  * the count is the word at $400396.
@@ -343,5 +345,67 @@ struct sis_seam {
 };
 
 void sis_28d02(uint8_t *mem, const struct sis_seam *s, uint8_t mode);
+
+/* $28A96: the per-player clock driver.
+ *
+ * Three passes over the player records, as many as the count word
+ * names.
+ *
+ * PASS 1 ticks each player's clock through $28C38 - the record is
+ * the player's own +106 word with its +108 and +110 counters. A
+ * mode of 8 at +26 skips the tick but still publishes the slot
+ * word. The answer's two bits then drive:
+ *
+ *   bit 0, the clock hit -1: state +24 := 2, the clock zeroed and
+ *     disabled, the animation index +113 := $FF, one word published
+ *     by the flag at +25, and a flag raised for pass 2.
+ *   bit 1, the clock moved: a clock of exactly 4 CLEARS the index;
+ *     a clock ABOVE 5 sets it to $FF and republishes. A clock of 5,
+ *     or anything below 4, leaves it alone - $28B18 is a BGE
+ *     against 5, so the arm runs only when 5 is not >= the clock.
+ *
+ * The slot word is published when the mode was 8 or when bit 1 is
+ * set, and NOT when a tick moved nothing.
+ *
+ * PASS 2 runs only if pass 1 expired somebody. It sets the state
+ * word to 4 and walks again, acting on players still in state 1
+ * whose mode is not 6: a clock already at zero expires them, and a
+ * clock below 5 is clamped UP to 5 and republished.
+ *
+ * PASS 2 USES A STALE POINTER, AND SO DOES THIS PORT. $28A96 never
+ * reloads a3 for the second pass. Its $286EE call uses
+ * "pea a2@(106)" - the current player - but the three clock writes
+ * at $28BA2, $28BA8 and $28BAA go through a3, which pass 1 left
+ * pointing at the LAST player's clock. So an early player taking
+ * the zero-clock path has its state byte set, because that write
+ * uses a2, while the clock that gets zeroed belongs to somebody
+ * else and its own is left standing.
+ *
+ * It is reachable: a mode-8 player is skipped by pass 1 and can
+ * arrive at pass 2 in state 1 with a zero clock. diff_28a96.rhai
+ * stages exactly that and the board agrees, so this is the ROM's
+ * behaviour and not a misreading. `last` below is the stale
+ * pointer, deliberately carried across.
+ *
+ * PASS 3 ticks one more clock: bit 0 disables it, and bit 1
+ * publishes when the clock is under 11 and the state word is 2.
+ *
+ * On the board: records $400018, count $400396, state word
+ * $400390, aux clock $40039E, and the two published cells $B00016
+ * and $B0001E. */
+#define SIS_PCLOCK_LO 0xF00Fu
+#define SIS_PCLOCK_HI 0xAF00u
+
+struct sis_pclock {
+    uint32_t rec;
+    uint32_t nplay;
+    uint32_t statew;
+    uint32_t aux;
+    uint32_t out_lo;
+    uint32_t out_hi;
+    const struct sis_slotword *sword;
+};
+
+void sis_28a96(uint8_t *mem, const struct sis_pclock *p);
 
 #endif /* SISYPHUS_VBLANK_H */

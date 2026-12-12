@@ -404,3 +404,136 @@ void sis_28d02(uint8_t *mem, const struct sis_seam *s, uint8_t mode)
             a0 -= s->wrap_by;
     }
 }
+
+/* The published word and cell, picked by the record's flag byte.
+ * $28AF2 and $28AFC write the same two constants as $28B28 and
+ * $28B32 do, which are the frame-zero entries of the tables
+ * $26C78 indexes. */
+static void pclock_pub(uint8_t *mem, const struct sis_pclock *p, uint8_t flag)
+{
+    if (flag != 0)
+        wr_w(mem, p->out_hi, SIS_PCLOCK_HI);
+    else
+        wr_w(mem, p->out_lo, SIS_PCLOCK_LO);
+}
+
+/* The loop bound both record passes share: a byte counter sign
+ * extended to a word and compared for INEQUALITY against the count,
+ * re-read every pass as $28B64 does. */
+static int pclock_more(const uint8_t *mem, const struct sis_pclock *p,
+                       uint8_t i)
+{
+    // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+    int16_t cur = (int8_t)i;
+
+    return cur != (int16_t)rd_w(mem, p->nplay);
+}
+
+static void pclock_pass2(uint8_t *mem,
+                         const struct sis_pclock *p,
+                         uint32_t last);
+
+void sis_28a96(uint8_t *mem, const struct sis_pclock *p)
+{
+    uint8_t expired = 0;
+    uint8_t i;
+    int32_t bits;
+
+    /* a3. Pass 2 reads this without reloading it, so it has to
+     * outlive pass 1 - see the header. The initial value is never
+     * used: pass 2 runs only when pass 1 expired somebody, which
+     * means pass 1 ran and set it. */
+    uint32_t last = p->rec + 106u;
+
+    for (i = 0; pclock_more(mem, p, i); i++) {
+        uint32_t r = p->rec + (uint32_t)i * SIS_ANIM_STRIDE;
+        int pub_slot = 0;
+
+        last = r + 106u;
+
+        /* $28AB2: mode 8 skips the tick, not the publish. */
+        if (mem[r + 26u] == 8u) {
+            pub_slot = 1;
+        } else {
+            bits = sis_28c38(mem, last);
+
+            if ((bits & 1) != 0) {
+                mem[r + 24u] = 2;
+                expired = 1;
+                mem[last + 2u] = 0;
+                wr_w(mem, last, 0);
+                mem[last + 4u] = 0xFF;
+                mem[r + 113u] = 0xFF;
+                pclock_pub(mem, p, mem[r + 25u]);
+            }
+
+            if ((bits & 2) != 0) {
+                int16_t c = (int16_t)rd_w(mem, last);
+
+                pub_slot = 1;
+                if (c == 4) {
+                    mem[r + 113u] = 0;
+                } else if (5 < c) {
+                    mem[r + 113u] = 0xFF;
+                    pclock_pub(mem, p, mem[r + 25u]);
+                }
+            }
+        }
+
+        if (pub_slot) {
+            int32_t idx = (int32_t)rd_w(mem, p->nplay) + (int32_t)i - 1;
+
+            sis_286ee(mem, p->sword, last, (int8_t)idx);
+        }
+    }
+
+    /* $28B6A is "tst.b d3; beq $28BF0", and $28BF0 is pass THREE.
+     * So an empty pass 1 skips pass 2 only - the aux clock below is
+     * ticked on every call either way. Returning here instead would
+     * stop the aux clock whenever nobody expired, which is almost
+     * always. */
+    if (expired != 0) {
+        /* $28B70 */
+        wr_w(mem, p->statew, 4);
+        pclock_pass2(mem, p, last);
+    }
+
+    /* $28BF0: one more clock, on its own record. */
+    bits = sis_28c38(mem, p->aux);
+    if ((bits & 1) != 0)
+        mem[p->aux + 4u] = 0xFF;
+    if ((bits & 2) != 0 &&
+        (int16_t)rd_w(mem, p->aux) < 11 &&
+        (int16_t)rd_w(mem, p->statew) == 2)
+        sis_286ee(mem, p->sword, p->aux, 3);
+}
+
+/* The second record walk, run only when pass 1 expired somebody.
+ * `last` is pass 1's carried pointer - see the header. */
+static void pclock_pass2(uint8_t *mem, const struct sis_pclock *p,
+                         uint32_t last)
+{
+    uint8_t i;
+
+    for (i = 0; pclock_more(mem, p, i); i++) {
+        uint32_t r = p->rec + (uint32_t)i * SIS_ANIM_STRIDE;
+        int16_t c;
+
+        if (mem[r + 24u] != 1u || mem[r + 26u] == 6u)
+            continue;
+
+        c = (int16_t)rd_w(mem, r + 106u);
+        if (c == 0) {
+            mem[r + 24u] = 2;
+            /* THE STALE POINTER. These three are a3, not a2+106. */
+            mem[last + 2u] = 0;
+            wr_w(mem, last, 0);
+            mem[last + 4u] = 0xFF;
+        } else if (c < 5) {
+            int32_t idx = (int32_t)rd_w(mem, p->nplay) + (int32_t)i - 1;
+
+            wr_w(mem, r + 106u, 5);
+            sis_286ee(mem, p->sword, r + 106u, (int8_t)idx);
+        }
+    }
+}
