@@ -387,3 +387,43 @@ void sis_18dca(uint8_t *mem, const struct sis_bobj *b)
         i++;
     }
 }
+
+void sis_28d02(uint8_t *mem, const struct sis_seam *s, uint8_t mode)
+{
+    uint32_t a0 = s->base +
+                  (uint32_t)(rd_w(mem, s->scroll) & 0xFFF8u) * 16u;
+    uint32_t a1 = a0 + s->shadow;
+    uint16_t row;
+
+    /* $28D2E wraps a1 as soon as it is built. There is deliberately
+     * no matching check for a0: only the per-row wrap below ever
+     * moves it, so row 0 can land outside the window. */
+    if (a1 > s->wrap_at)
+        a1 -= s->wrap_by;
+
+    for (row = 0; row < 16u; row++) {
+        unsigned int k;
+
+        if (mode != 0) {
+            /* $28D4A: stash and stamp one word at a time, not all
+             * four then all four. */
+            for (k = 0; k < 4u; k++) {
+                wr_w(mem, a1 + k * 2u, rd_w(mem, a0 + k * 2u));
+                wr_w(mem, a0 + k * 2u,
+                     (uint16_t)(row + (uint16_t)(k * 16u)));
+            }
+        } else {
+            for (k = 0; k < 4u; k++)
+                wr_w(mem, a0 + k * 2u, rd_w(mem, a1 + k * 2u));
+        }
+
+        /* Eight bytes went on the words; $28D76 and $28D92 add the
+         * remaining 120 and wrap each cursor on its own. */
+        a1 += 128u;
+        if (a1 > s->wrap_at)
+            a1 -= s->wrap_by;
+        a0 += 128u;
+        if (a0 > s->wrap_at)
+            a0 -= s->wrap_by;
+    }
+}

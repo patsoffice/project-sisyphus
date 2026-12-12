@@ -12,7 +12,9 @@
 
 #include "vblank.h"
 
-static uint8_t mem[0x1000];
+/* $28D02's seam window needs room for a base, a shadow $1000
+ * on, and a wrap span above that. */
+static uint8_t mem[0x4000];
 static int failures;
 
 #define V_REC 0x0000u
@@ -758,8 +760,88 @@ static void t_18dca(void)
     check(rd_w(V_BOBJ) == 100 * 16, "18dca a count of 0 walks nothing");
 }
 
+/* ---------------- $28D02 ---------------- */
+
+/* A 0x400-word window with the base a little way in, so a wrap has
+ * somewhere to land, mirroring the board's $A00440 inside
+ * $A00000-$A01FFF. */
+#define V_SCROLL 0x0EC4u
+#define V_WBASE 0x1000u
+#define V_WTOP 0x2FFFu
+#define V_WSPAN 0x2000u
+#define V_SHADOW 0x1000u
+
+static const struct sis_seam smctx = {
+    V_SCROLL, V_WBASE + 0x40u, V_SHADOW, V_WTOP, V_WSPAN
+};
+
+static void seam(uint16_t scroll, uint8_t mode, uint16_t fillv)
+{
+    uint32_t j;
+
+    memset(mem, 0, sizeof mem);
+    for (j = 0; j < V_WSPAN; j += 2u)
+        wr_w(V_WBASE + j, fillv);
+    wr_w(V_SCROLL, scroll);
+    sis_28d02(mem, &smctx, mode);
+}
+
+static void t_28d02(void)
+{
+    uint32_t a0 = V_WBASE + 0x40u;
+    uint32_t a1 = a0 + V_SHADOW;
+
+    /* Save stamps row, row+16, row+32, row+48 and stashes the
+     * originals. */
+    seam(0, 1, 0x5A5A);
+    check(rd_w(a0 + 0u) == 0, "28d02 row 0 word 0 stamped");
+    check(rd_w(a0 + 2u) == 16, "28d02 row 0 word 1 stamped");
+    check(rd_w(a0 + 4u) == 32, "28d02 row 0 word 2 stamped");
+    check(rd_w(a0 + 6u) == 48, "28d02 row 0 word 3 stamped");
+    check(rd_w(a1 + 0u) == 0x5A5A, "28d02 row 0 stashed word 0");
+    check(rd_w(a1 + 6u) == 0x5A5A, "28d02 row 0 stashed word 3");
+    check(rd_w(a0 + 8u) == 0x5A5A, "28d02 takes four words a row");
+
+    /* Rows are 128 bytes apart and there are sixteen. */
+    check(rd_w(a0 + 128u) == 1, "28d02 row 1 is 128 bytes on");
+    check(rd_w(a0 + 130u) == 17, "28d02 row 1 word 1");
+    check(rd_w(a0 + 15u * 128u) == 15, "28d02 row 15 stamped");
+    check(rd_w(a0 + 16u * 128u) == 0x5A5A, "28d02 stops after sixteen rows");
+
+    /* Save then restore puts the pattern back. */
+    seam(0, 1, 0x1234);
+    check(rd_w(a0) == 0, "28d02 save stamped before the restore");
+    wr_w(V_SCROLL, 0);
+    sis_28d02(mem, &smctx, 0);
+    check(rd_w(a0 + 0u) == 0x1234, "28d02 restore puts word 0 back");
+    check(rd_w(a0 + 6u) == 0x1234, "28d02 restore puts word 3 back");
+    check(rd_w(a0 + 15u * 128u) == 0x1234, "28d02 restore reaches row 15");
+
+    /* The low three bits of the scroll are dropped. */
+    seam(7, 1, 0x7777);
+    check(rd_w(a0) == 0, "28d02 a scroll of 7 lands where 0 does");
+    seam(8, 1, 0x7777);
+    check(rd_w(a0 + 128u) == 0, "28d02 a scroll of 8 steps 128 bytes");
+    check(rd_w(a0) == 0x7777, "28d02 and leaves the old row alone");
+
+    /* a1 is wrapped as soon as it is built; a0 is NOT, so a scroll
+     * that pushes a0 past the limit writes row 0 outside the window
+     * and wraps only from row 1. */
+    {
+        uint32_t hi = (V_WBASE + 0x40u) + (0x200u & 0xFFF8u) * 16u;
+
+        seam(0x200, 1, 0x2222);
+        check(hi > V_WTOP, "28d02 the test scroll really is past the top");
+        check(rd_w(hi) == 0, "28d02 row 0 is written UNWRAPPED");
+        check(rd_w(hi - V_WSPAN) == 0x2222,
+              "28d02 and not at the wrapped address");
+        check(rd_w(hi + 128u - V_WSPAN) == 1, "28d02 row 1 is wrapped");
+    }
+}
+
 int main(void)
 {
+    t_28d02();
     t_18dca();
     t_1ac18();
     t_26b88();

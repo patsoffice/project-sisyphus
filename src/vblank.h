@@ -300,4 +300,48 @@ struct sis_bobj {
 
 void sis_18dca(uint8_t *mem, const struct sis_bobj *b);
 
+/* $28D02: save-and-stamp, or restore, the scroll seam.
+ *
+ * `mode` is the LOW BYTE of the long argument the ROM reads at
+ * sp@(15). Non-zero saves, zero restores.
+ *
+ * The cursor comes from the vertical scroll word:
+ *
+ *   a0 = base + ((scroll & $FFF8) * 16)
+ *   a1 = a0 + shadow
+ *
+ * so the low three bits of the scroll are dropped and the seam
+ * moves in whole eight-row steps. The x16 is an asl.l #3 followed
+ * by an add.l of the value to itself, which reads as x8 at a
+ * glance.
+ *
+ * Sixteen rows follow, four words each and 128 bytes apart - eight
+ * bytes go on the words and $28D76 adds the other 120.
+ *
+ * SAVING ALSO WRITES. The save branch stashes each word and then
+ * replaces it, with the row index and that index plus 16, 32 and
+ * 48, interleaved one word at a time. A port that treats the save
+ * as read-only leaves the seam unstamped.
+ *
+ * THE TWO CURSORS DO NOT START ALIKE. $28D2E wraps a1 the moment
+ * it is built, but a0 has no matching check - only the per-row wrap
+ * at $28D94 ever moves it. So a scroll high enough to push a0 past
+ * the limit writes row 0 OUTSIDE the window and wraps only from row
+ * 1 on. a0 stays in range for any scroll below $200, which is
+ * everything the game sets, but the asymmetry is real and
+ * diff_28d02.rhai pins it: a port that wraps both cursors up front
+ * disagrees with the board.
+ *
+ * On the board: scroll $400000, base $A00440, shadow $1000, and the
+ * window wraps above $A01FFF by $2000. */
+struct sis_seam {
+    uint32_t scroll;
+    uint32_t base;
+    uint32_t shadow;
+    uint32_t wrap_at;
+    uint32_t wrap_by;
+};
+
+void sis_28d02(uint8_t *mem, const struct sis_seam *s, uint8_t mode);
+
 #endif /* SISYPHUS_VBLANK_H */
