@@ -11,29 +11,34 @@
  */
 #include "text.h"
 
-static uint16_t text_u16(const uint8_t *mem, uint32_t off)
+#include "membus.h"
+
+/* Thin wrappers over src/membus.h, matching the moves in t6g,
+ * dchain, slots, respawn, script and bios: the byte assembly used
+ * to opt this TU out of SIS_NATIVE_MEMBUS at every one of its 23
+ * call sites. Names stay so the diff stays reviewable.
+ *
+ * The base-plus-offset forms: every call site passes the image base
+ * with a context field or a record address as the offset, so the
+ * audit sees the true address. */
+static inline uint16_t text_u16(const uint8_t *mem, uint32_t off)
 {
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1]);
+    return rd_w(mem, off);
 }
 
-static uint32_t text_u32(const uint8_t *mem, uint32_t off)
+static inline uint32_t text_u32(const uint8_t *mem, uint32_t off)
 {
-    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1] << 16) |
-           ((uint32_t)mem[off + 2] << 8) | mem[off + 3];
+    return rd_l(mem, off);
 }
 
-static void text_put16(uint8_t *mem, uint32_t off, uint16_t v)
+static inline void text_put16(uint8_t *mem, uint32_t off, uint16_t v)
 {
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1] = (uint8_t)v;
+    wr_w(mem, off, v);
 }
 
-static void text_put32(uint8_t *mem, uint32_t off, uint32_t v)
+static inline void text_put32(uint8_t *mem, uint32_t off, uint32_t v)
 {
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1] = (uint8_t)(v >> 16);
-    mem[off + 2] = (uint8_t)(v >> 8);
-    mem[off + 3] = (uint8_t)v;
+    wr_l(mem, off, v);
 }
 
 void sis_textpos(uint8_t *mem, uint32_t rec,
