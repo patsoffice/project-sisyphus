@@ -429,3 +429,82 @@ void bios_vmode(uint8_t *mem, const struct bios_slice *s,
     mem[b + 0x18u] = 0;
     mem[b + 0x19u] = 0;
 }
+
+__attribute__((section(".text.setup")))
+int32_t bios_budget(uint8_t *mem, const struct bios_state *s)
+{
+    int16_t cost = (int16_t)bios_classify(mem, s);
+
+    /* $3F88: a cost of zero answers 24 and touches nothing. */
+    if (cost == 0)
+        return 24;
+
+    /* $3F96 is cmp.w then bcs: the test is UNSIGNED. */
+    while ((uint16_t)mem[s->cred] >= (uint16_t)cost) {
+        mem[s->cred] = (uint8_t)(mem[s->cred] - (uint8_t)cost);
+        mem[s->spare] = (uint8_t)(mem[s->spare] + (uint8_t)cost);
+    }
+
+    /* $3FAC is cmpi.b then bls, so 25 itself is left as it is. */
+    if (mem[s->spare] > 25u)
+        mem[s->spare] = 25;
+
+    /* $3FB6 is muls.w #12 into a long, then divs.w by the cost,
+     * and the quotient comes back zero-extended from the low
+     * word. */
+    return (int32_t)(uint16_t)(((int16_t)mem[s->spare] * 12) / cost);
+}
+
+__attribute__((section(".text.setup")))
+int32_t bios_afford(uint8_t *mem, const struct bios_state *s, int32_t n)
+{
+    int16_t cost = (int16_t)bios_classify(mem, s);
+    /* $3FD6 is mulu.w and $3FD8 truncates the product to a word
+     * before the zero test. */
+    uint16_t need = (uint16_t)((uint16_t)n * (uint16_t)cost);
+    int32_t budget;
+
+    if (need == 0)
+        return 1;
+
+    budget = bios_budget(mem, s);
+
+    /* $3FF0 is cmp.l then blt: signed, against n * 12. */
+    if (budget < (int32_t)(int16_t)n * 12)
+        return 0;
+
+    /* $3FF6 subtracts only the LOW BYTE of the product. */
+    mem[s->spare] = (uint8_t)(mem[s->spare] - (uint8_t)need);
+    return 1;
+}
+
+__attribute__((section(".text.setup")))
+int32_t bios_startgame(uint8_t *mem, const struct bios_state *s, int32_t n)
+{
+    uint32_t rec;
+    uint32_t base;
+    uint32_t ticks;
+
+    /* $4730 */
+    if (n == 0)
+        return bios_budget(mem, s);
+
+    /* $4740 is cmp.l then bcc, so the bound is UNSIGNED. */
+    if ((uint32_t)n > 2u)
+        return 0;
+
+    if (bios_afford(mem, s, n) == 0)
+        return 0;
+
+    /* $4754: two players latch flags of 3, anything else 1. */
+    rec = bios_account(mem, s, (n == 2) ? 3u : 1u);
+
+    /* $476A: everything below is written through the answer MINUS
+     * four, which is `stamp` itself. */
+    base = rec - 4u;
+    ticks = bios_u32(mem, s->ticks);
+    bios_put32(mem, base, ticks);
+    bios_put32(mem, base + 4u, 0);
+    bios_put32(mem, base + 8u, 0);
+    return 1;
+}

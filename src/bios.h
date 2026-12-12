@@ -335,4 +335,46 @@ struct bios_vmode {
 void bios_vmode(uint8_t *mem, const struct bios_slice *s,
                 struct bios_vmode *stage, uint16_t mode, uint16_t aux);
 
+/* BIOS $3F78: turn credits into units and report a budget.
+ *
+ * A cost of 0 from bios_classify short-circuits to 24 with nothing
+ * touched. Otherwise, while `cred` is at least the cost, one
+ * cost's worth moves from `cred` to `spare`; then `spare` clamps
+ * at 25 and the answer is (spare * 12) / cost.
+ *
+ * $3F96 is a cmp.w with BCS, so the loop test is UNSIGNED, and
+ * $3FAC is a cmpi.b with BLS, so a spare of exactly 25 is left
+ * alone rather than rewritten. */
+int32_t bios_budget(uint8_t *mem, const struct bios_state *s);
+
+/* BIOS $3FC6: can `n` players start, and if so, pay.
+ *
+ * n times the cost being zero answers 1 with nothing spent.
+ * Otherwise bios_budget runs - which itself moves credits - and
+ * its answer is compared against n * 12 with a SIGNED blt. A short
+ * budget answers 0 and spends nothing further, though the credits
+ * bios_budget already moved stay moved. Enough answers 1 after
+ * taking n * cost back off `spare`.
+ *
+ * $3FD6 is a mulu.w and the product is truncated to a WORD before
+ * the zero test, so a cost and count that multiply to a multiple
+ * of 65536 take the free path. */
+int32_t bios_afford(uint8_t *mem, const struct bios_state *s, int32_t n);
+
+/* BIOS $472A, reached from the cartridge as $1CC: start a game.
+ *
+ * An argument of 0 is handed to bios_budget and its answer
+ * returned. Above 2 it refuses with 0 - $4740 is a cmp.l with BCC,
+ * so the bound is UNSIGNED and a negative argument is enormous
+ * rather than small. Otherwise it pays through bios_afford, picks
+ * flags of 3 for two players and 1 for one, calls bios_account,
+ * and writes through the address that answered MINUS FOUR: the
+ * tick long into that cell, and zero into the two longs above it.
+ * Answers 1.
+ *
+ * bios_account answers `stamp`+4, so the three cells written are
+ * `stamp`, `stamp`+4 and `stamp`+8 - the timestamp and the two
+ * accumulators it had just added to, reset for a new game. */
+int32_t bios_startgame(uint8_t *mem, const struct bios_state *s, int32_t n);
+
 #endif /* SISYPHUS_BIOS_H */

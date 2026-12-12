@@ -1539,6 +1539,33 @@ static void run_43d6(uint8_t f)
     bs_addr = bios_account(mem_image, &bs_tabs, f);
 }
 
+static void run_3f78(void)
+{
+    bs_ret = bios_budget(mem_image, &bs_tabs);
+}
+
+static void run_3fc6(int32_t n)
+{
+    bs_ret = bios_afford(mem_image, &bs_tabs, n);
+}
+
+static void run_472a(int32_t n)
+{
+    bs_ret = bios_startgame(mem_image, &bs_tabs, n);
+}
+
+/* The descriptor byte that makes bios_classify answer `cost`:
+ * 1..4 come from 0..3, and 0 needs $E0 or more. The check byte is
+ * the one's complement, which is what $3F3E demands. */
+static void base_cost(uint8_t cost, uint8_t cred, uint8_t spare)
+{
+    uint8_t v = cost > 0u ? (uint8_t)(cost - 1u) : 0xE0u;
+
+    base_bs(v, (uint8_t)~v);
+    mem_image[BS_CRED] = cred;
+    mem_image[BS_SPARE] = spare;
+}
+
 /* $2ABC/$2678 fixture: the two BIOS tables staged with the ROM's
  * own values ($72A0's advance words and $72A5's shift bytes), a
  * two-link descriptor chain, the four-slot registration table,
@@ -6196,6 +6223,103 @@ int main(void)
         check((bs_ret == 1), "bs1 ret");
         check((mem[BS_CRED] == 0x02u), "bs1 cred");
         check((mem[BS_SPARE] == 0x00u), "bs1 spare");
+    }
+    /* BG1: $3F78 a cost of 0 answers 24 and moves nothing */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_cost(0u, 7u, 3u);
+        run_3f78();
+        check((bs_ret == 24), "bg1 ret");
+        check((mem[BS_CRED] == 7u), "bg1 cred");
+        check((mem[BS_SPARE] == 3u), "bg1 spare");
+    }
+    /* BG2: $3F78 cost 1 drains the credits into the spare */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_cost(1u, 5u, 0u);
+        run_3f78();
+        check((mem[BS_CRED] == 0u), "bg2 cred");
+        check((mem[BS_SPARE] == 5u), "bg2 spare");
+        check((bs_ret == 60), "bg2 ret");
+    }
+    /* BG3: $3F78 cost 2 leaves the odd credit behind */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_cost(2u, 5u, 0u);
+        run_3f78();
+        check((mem[BS_CRED] == 1u), "bg3 cred");
+        check((mem[BS_SPARE] == 4u), "bg3 spare");
+        check((bs_ret == 24), "bg3 ret");
+    }
+    /* BG4: $3F78 clamps the spare at 25, and leaves 25 alone */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_cost(1u, 30u, 0u);
+        run_3f78();
+        check((mem[BS_SPARE] == 25u), "bg4 clamp");
+        check((bs_ret == 300), "bg4 ret");
+
+        base_cost(1u, 25u, 0u);
+        run_3f78();
+        check((mem[BS_SPARE] == 25u), "bg4 edge");
+    }
+    /* BG5: $3FC6 n of 0 is free; one credit covers one player but
+     * not two */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_cost(1u, 4u, 0u);
+        run_3fc6(0);
+        check((bs_ret == 1), "bg5 zero ret");
+        check((mem[BS_CRED] == 4u), "bg5 zero cred");
+
+        base_cost(1u, 1u, 0u);
+        run_3fc6(1);
+        check((bs_ret == 1), "bg5 one ret");
+        check((mem[BS_SPARE] == 0u), "bg5 one spare");
+
+        base_cost(1u, 1u, 0u);
+        run_3fc6(2);
+        check((bs_ret == 0), "bg5 two ret");
+        check((mem[BS_SPARE] == 1u), "bg5 two spare");
+    }
+    /* BG6: $472A refuses above two, and hands 0 to $3F78 */
+    {
+        base_cost(1u, 9u, 0u);
+        run_472a(3);
+        check((bs_ret == 0), "bg6 three");
+
+        base_cost(1u, 5u, 0u);
+        run_472a(0);
+        check((bs_ret == 60), "bg6 zero");
+    }
+    /* BG7: $472A writes the ticks at stamp and zeroes the two
+     * longs above it - through the address $43D6 answered MINUS
+     * four, not at that address */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_cost(1u, 4u, 0u);
+        base_ac(0x11223344u, 0u, 0u, 0u, 0u, 0u);
+        run_472a(1);
+        check((bs_ret == 1), "bg7 ret");
+        check((get32(mem, BS_STAMP) == 0x11223344u), "bg7 stamp");
+        check((get32(mem, BS_STAMP + 4u) == 0u), "bg7 acc1");
+        check((get32(mem, BS_STAMP + 8u) == 0u), "bg7 acc2");
+    }
+    /* BG8: a refusal writes nothing */
+    {
+        const uint8_t *mem = mem_image;
+
+        base_cost(4u, 1u, 0u);
+        base_ac(0u, 0x99999999u, 0u, 0u, 0u, 0u);
+        run_472a(2);
+        check((bs_ret == 0), "bg8 ret");
+        check((get32(mem, BS_STAMP) == 0x99999999u), "bg8 stamp");
     }
     /* BS2: $4008 spend 4 from 0x02/0x05 */
     {
