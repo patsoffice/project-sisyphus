@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "membus.h"
 #include "rand.h"
 #include "script.h"
 #include "slots.h"
@@ -13,29 +14,29 @@ static int16_t dchain_wrap(int v)
     return (int16_t)(uint16_t)v;
 }
 
-static uint16_t dchain_u16(const uint8_t *mem, uint32_t off)
+/* Thin wrappers over src/membus.h, matching the t6g move:
+ * the byte assembly used to opt this TU out of
+ * SIS_NATIVE_MEMBUS at every one of its 176 call sites.
+ * Names stay so the diff stays reviewable; they inline
+ * to one load or store. */
+static inline uint16_t dchain_u16(const uint8_t *mem, uint32_t off)
 {
-    return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1u]);
+    return rd_w(mem, off);
 }
 
-static void dchain_put16(uint8_t *mem, uint32_t off, uint16_t v)
+static inline void dchain_put16(uint8_t *mem, uint32_t off, uint16_t v)
 {
-    mem[off] = (uint8_t)(v >> 8);
-    mem[off + 1u] = (uint8_t)v;
+    wr_w(mem, off, v);
 }
 
-static uint32_t dchain_u32(const uint8_t *mem, uint32_t off)
+static inline uint32_t dchain_u32(const uint8_t *mem, uint32_t off)
 {
-    return ((uint32_t)mem[off] << 24) | ((uint32_t)mem[off + 1u] << 16) |
-           ((uint32_t)mem[off + 2u] << 8) | mem[off + 3u];
+    return rd_l(mem, off);
 }
 
-static void dchain_put32(uint8_t *mem, uint32_t off, uint32_t v)
+static inline void dchain_put32(uint8_t *mem, uint32_t off, uint32_t v)
 {
-    mem[off] = (uint8_t)(v >> 24);
-    mem[off + 1u] = (uint8_t)(v >> 16);
-    mem[off + 2u] = (uint8_t)(v >> 8);
-    mem[off + 3u] = (uint8_t)v;
+    wr_l(mem, off, v);
 }
 
 void sis_1bb08(uint8_t *mem, uint32_t slot,
