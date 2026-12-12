@@ -1668,6 +1668,102 @@ int main(void)
                       "foeall ticks every slot once");
             }
         }
+
+        {
+            /* The ghost record tick: the six cases
+             * diff_1725a.rhai runs on the board. */
+#define GREC 0x2A00u
+#define GSEQ 0x2B00u
+#define GALT 0x2B40u
+            struct sis_1725a g;
+            unsigned int n;
+
+            memset(&g, 0, sizeof g);
+            g.mem = mem;
+            g.move.mem = mem;
+            g.pack.g690 = FS_PK;
+            g.pack.g692 = FS_PK + 2u;
+            g.pack.h97e = FS_PK + 4u;
+
+            /* j0: a dead record does not tick. */
+            memset(mem + GREC, 0, 0x44);
+            mem[GREC + 0x24u] = 7;
+            sis_1725a(GREC, &g);
+            check(mem[GREC + 0x24u] == 7,
+                  "1725a a dead record does not tick");
+
+            /* j1: under the limit, only the counter moves. */
+            memset(mem + GREC, 0, 0x44);
+            mem[GREC + 0x18u] = 1;
+            mem[GREC + 0x24u] = 1;
+            mem[GREC + 0x25u] = 5;
+            put32(mem, GREC + 0x3Au, GSEQ);
+            put32(mem, GREC + 0x3Eu, GALT);
+            for (n = 0; n < 8u; n++)
+                put32(mem, GSEQ + n * 4u, 0x1000u + n);
+            sis_1725a(GREC, &g);
+            check(mem[GREC + 0x24u] == 2, "1725a the counter bumps");
+            check(get32(mem, GREC + 0x3Au) == GSEQ,
+                  "1725a the pointer stays put");
+
+            /* j2: reaching the limit clears and advances. */
+            memset(mem + GREC, 0, 0x44);
+            mem[GREC + 0x18u] = 1;
+            mem[GREC + 0x24u] = 1;
+            mem[GREC + 0x25u] = 2;
+            put32(mem, GREC + 0x3Au, GSEQ);
+            put32(mem, GREC + 0x3Eu, GALT);
+            for (n = 0; n < 8u; n++)
+                put32(mem, GSEQ + n * 4u, 0x1000u + n);
+            sis_1725a(GREC, &g);
+            check(mem[GREC + 0x24u] == 0, "1725a the counter clears");
+            check(get32(mem, GREC + 0x3Au) == GSEQ + 4u,
+                  "1725a the pointer advances");
+
+            /* j3 and j4: the clamp rewrites the limit the
+             * compare just used, above 2 but not at 2. */
+            memset(mem + GREC, 0, 0x44);
+            mem[GREC + 0x18u] = 1;
+            mem[GREC + 0x24u] = 3;
+            mem[GREC + 0x25u] = 3;
+            put32(mem, GREC + 0x3Au, GSEQ);
+            put32(mem, GREC + 0x3Eu, GALT);
+            for (n = 0; n < 8u; n++)
+                put32(mem, GSEQ + n * 4u, 0x1000u + n);
+            sis_1725a(GREC, &g);
+            check(mem[GREC + 0x25u] == 1, "1725a a limit over 2 clamps to 1");
+
+            memset(mem + GREC, 0, 0x44);
+            mem[GREC + 0x18u] = 1;
+            mem[GREC + 0x24u] = 1;
+            mem[GREC + 0x25u] = 2;
+            put32(mem, GREC + 0x3Au, GSEQ);
+            put32(mem, GREC + 0x3Eu, GALT);
+            for (n = 0; n < 8u; n++)
+                put32(mem, GSEQ + n * 4u, 0x1000u + n);
+            sis_1725a(GREC, &g);
+            check(mem[GREC + 0x25u] == 2, "1725a a limit of 2 is kept");
+
+            /* j5: the terminator folds the velocity in. The
+             * reloaded +0x3A is not checked, since the mover it
+             * then calls advances that same cell. */
+            memset(mem + GREC, 0, 0x44);
+            mem[GREC + 0x18u] = 1;
+            mem[GREC + 0x24u] = 1;
+            mem[GREC + 0x25u] = 2;
+            put32(mem, GREC + 0x3Au, GSEQ);
+            put32(mem, GREC + 0x3Eu, GALT);
+            for (n = 0; n < 8u; n++)
+                put32(mem, GSEQ + n * 4u, 0x1000u + n);
+            put32(mem, GSEQ + 4u, 0xFFFFFFFFul);
+            put32(mem, GREC, 0x10000u);
+            put32(mem, GREC + 0x0Cu, 0x40000u);
+            sis_1725a(GREC, &g);
+            check(get32(mem, GREC + 0x0Cu) == 0x50000u,
+                  "1725a the velocity folds in");
+            check(get32(mem, GREC + 0x3Au) != GSEQ + 4u,
+                  "1725a the pointer was reloaded");
+        }
     }
     {
         /* Record advance by the indexed byte times six. */

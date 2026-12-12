@@ -288,6 +288,31 @@ struct sis_1778e {
 
 void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t);
 
+/* Ghost record tick (FUN_0001725A): shaped like sis_foetick and
+ * not identical to it. A dead record at +0x18 returns at once.
+ * Otherwise the counter at +0x24 bumps and is compared against
+ * the limit at +0x25, and on reaching it three things happen in
+ * order: the counter clears, a limit ABOVE 2 is clamped to 1,
+ * and the sequence pointer at +0x3A advances by one long.
+ * Landing on the $FFFFFFFF terminator reloads +0x3A from +0x3E,
+ * folds the velocity into the position, and runs the ghost
+ * mover. The packer runs for every live record either way.
+ *
+ * The clamp rewrites the very limit the compare just used, so a
+ * record that starts at 3 or more ticks slowly once and every
+ * frame after; a limit of exactly 2 is kept.
+ *
+ * `move` carries the mover's context with its slot field unset:
+ * the ROM passes the record itself, so this fills it per call,
+ * the way sis_17346 does for the same callee. */
+struct sis_1725a {
+    uint8_t *mem;
+    struct sis_ghostmove move;
+    struct sis_1778e pack;
+};
+
+void sis_1725a(uint32_t rec, const struct sis_1725a *t);
+
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is

@@ -3506,6 +3506,38 @@ void sis_foetick(uint32_t slot, const struct sis_foetick *t)
     sis_150d0(mem, slot, t->pack);
 }
 
+void sis_1725a(uint32_t rec, const struct sis_1725a *t)
+{
+    uint8_t *mem = t->mem;
+
+    if (mem[rec + 0x18u] == 0u)
+        return;
+    mem[rec + 0x24u] = (uint8_t)(mem[rec + 0x24u] + 1u);
+    if ((int8_t)mem[rec + 0x25u] <= (int8_t)mem[rec + 0x24u]) {
+        uint32_t s;
+
+        mem[rec + 0x24u] = 0;
+        /* The clamp rewrites the limit the compare just used. */
+        if ((int8_t)mem[rec + 0x25u] > 2)
+            mem[rec + 0x25u] = 1;
+        s = setup_u32(mem, rec + 0x3Au) + 4u;
+        setup_put32(mem, rec + 0x3Au, s);
+        if (setup_u32(mem, s) == 0xFFFFFFFFu) {
+            struct sis_ghostmove mv = t->move;
+
+            setup_put32(mem, rec + 0x3Au, setup_u32(mem, rec + 0x3Eu));
+            setup_put32(mem, rec + 0x0Cu,
+                        setup_u32(mem, rec + 0x0Cu) + setup_u32(mem, rec));
+            setup_put32(mem, rec + 0x10u,
+                        setup_u32(mem, rec + 0x10u)
+                            + setup_u32(mem, rec + 4u));
+            mv.slot = rec;
+            sis_ghostmove(&mv);
+        }
+    }
+    sis_1778e(mem, rec, &t->pack);
+}
+
 void sis_foeall(uint32_t foes, const struct sis_foetick *t)
 {
     int i;
