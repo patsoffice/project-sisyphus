@@ -38,6 +38,21 @@ static uint16_t absdiff(int16_t a, int16_t b)
     return d;
 }
 
+/* The octagonal distance both waypoint scorers use: sixteen
+ * times the larger axis delta plus six times the smaller, kept
+ * in sixteen bits. The ROM scales each delta left by four
+ * first, then takes the six by shifting that product right
+ * three and tripling it, so a delta past $FFF wraps BEFORE it
+ * is tripled rather than after - which is what the mask keeps.
+ * $14DEC and $15C46 both score this way and differ only in
+ * their reject threshold. */
+static uint16_t octdist(uint16_t dx, uint16_t dy)
+{
+    if ((uint16_t)(dy * 0x10u) < (uint16_t)(dx * 0x10u))
+        return (uint16_t)(dx * 0x10u + (dy & 0xFFFu) * 6u);
+    return (uint16_t)(dy * 0x10u + (dx & 0xFFFu) * 6u);
+}
+
 static inline void setup_put16(uint8_t *mem, uint32_t off, uint16_t v)
 {
     wr_be16(mem + off, v);
@@ -1391,20 +1406,38 @@ int sis_waypick(const uint8_t *slot, const uint8_t *mem,
 
     for (s = 0; s < 4; s++) {
         uint32_t r = base + (uint32_t)(uint16_t)(int16_t)(int8_t)mem[rec + 2u + (uint32_t)s] * 6u;
-        uint16_t d1 = absdiff(x, (int16_t)(int8_t)mem[r]);
-        uint16_t d2 = absdiff(y, (int16_t)(int8_t)mem[r + 1u]);
-        uint16_t d;
+        uint16_t d = octdist(absdiff(x, (int16_t)(int8_t)mem[r]),
+                             absdiff(y, (int16_t)(int8_t)mem[r + 1u]));
 
-        if ((uint16_t)(d2 * 0x10u) < (uint16_t)(d1 * 0x10u))
-            d = (uint16_t)(d1 * 0x10u + (d2 & 0xFFFu) * 6u);
-        else
-            d = (uint16_t)(d2 * 0x10u + (d1 & 0xFFFu) * 6u);
         if (d < best) {
             best = d;
             pick = s;
         }
     }
     return pick;
+}
+
+void sis_waynear(uint8_t *slot, const uint8_t *mem, uint32_t none)
+{
+    int16_t x = (int16_t)((int32_t)setup_u32(slot, 0x0Cu) >> 19);
+    int16_t y = (int16_t)((int32_t)setup_u32(slot, 0x10u) >> 19);
+    uint32_t wp = setup_u32(slot, 0x4Eu);
+    uint16_t best = 0x400u;
+    uint32_t pick = none;
+
+    /* Either byte ending the list is the ROM's test, not both:
+     * the loop top branches to the exit twice. */
+    while (mem[wp] != 0xFFu && mem[wp + 1u] != 0xFFu) {
+        uint16_t d = octdist(absdiff(x, (int16_t)(int8_t)mem[wp]),
+                             absdiff(y, (int16_t)(int8_t)mem[wp + 1u]));
+
+        if (d < best) {
+            best = d;
+            pick = wp;
+        }
+        wp += 4u;
+    }
+    setup_put32(slot, 0x4Au, pick);
 }
 
 void sis_recadv(uint8_t *slot, const uint8_t *mem, uint16_t idx)

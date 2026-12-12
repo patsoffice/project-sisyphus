@@ -247,6 +247,36 @@ static void tlt_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
     put32(slot, 4, (uint32_t)vy);
 }
 
+/* Lay out a waypoint list for sis_waynear: n four-byte entries
+ * of signed x/y at mem+off, an $FF/$FF terminator after them,
+ * and the slot's +0x4E pointing at the list. */
+static void way_list(uint8_t *mem, uint32_t off, uint8_t *slot,
+                     const int8_t *pairs, unsigned int n)
+{
+    unsigned int i;
+
+    for (i = 0; i < n; i++) {
+        size_t o = (size_t)off + (size_t)i * 4u;
+
+        mem[o] = (uint8_t)pairs[(size_t)i * 2u];
+        mem[o + 1u] = (uint8_t)pairs[(size_t)i * 2u + 1u];
+        mem[o + 2u] = 0;
+        mem[o + 3u] = 0;
+    }
+    mem[(size_t)off + (size_t)n * 4u] = 0xFF;
+    mem[(size_t)off + (size_t)n * 4u + 1u] = 0xFF;
+    put32(slot, 0x4E, off);
+}
+
+/* Position the slot in tile units and poison +0x4A, so a port
+ * that stored nothing would be caught rather than pass. */
+static void way_pos(uint8_t *slot, int16_t x, int16_t y)
+{
+    put32(slot, 0x0C, (uint32_t)((int32_t)x << 19));
+    put32(slot, 0x10, (uint32_t)((int32_t)y << 19));
+    put32(slot, 0x4A, 0x5A5A5A5Au);
+}
+
 static void check_bank(const char *label, const uint8_t *base,
                        unsigned int count, unsigned int stride, int marble)
 {
@@ -908,6 +938,93 @@ int main(void)
         for (i = 0; i < 4; i++)
             memcpy(mem + 0x200 + (size_t)((0 + i * 6) * 1u), recs[i], 6);
         check(sis_waypick(slot, mem, 0x100) == 1, "waypick best");
+    }
+    {
+        /* Nearest waypoint over the slot's own list: the ten
+         * cases diff_14dec.rhai runs on the board, in the same
+         * order and with the same numbers. The list sits at
+         * mem+0x200. `none` is what the ROM's uninitialized D6
+         * leaves at +0x4A when nothing scores under $400, which
+         * j2, j3, j5 and j7 are the cases for. */
+        static uint8_t mem[0x500];
+        static uint8_t slot[0x100];
+        static const int8_t j0[4] = { 10, 10, 12, 10 };
+        static const int8_t j1[4] = { 12, 10, 10, 10 };
+        static const int8_t j3[2] = { -54, 10 };
+        static const int8_t j4[2] = { -53, 10 };
+        static const int8_t j5[6] = { -54, 10, 10, -54, -54, -54 };
+        static const int8_t j6[4] = { 12, 10, 10, 12 };
+        static const int8_t j7[4] = { 10, -1, 10, 10 };
+        static const int8_t j8[4] = { 25, 10, 13, 14 };
+        static const int8_t j9[2] = { 10, -5 };
+        const uint32_t none = 0x11223344u;
+
+        memset(mem, 0, sizeof mem);
+        memset(slot, 0, sizeof slot);
+
+        /* The nearer entry is the earlier one. */
+        way_pos(slot, 10, 10);
+        way_list(mem, 0x200, slot, j0, 2);
+        sis_waynear(slot, mem, none);
+        check(get32(slot, 0x4A) == 0x200u, "waynear j0 entry 0");
+
+        /* The same pair reversed, so the later entry wins and
+         * the scan cannot be stopping at the first candidate. */
+        way_pos(slot, 10, 10);
+        way_list(mem, 0x200, slot, j1, 2);
+        sis_waynear(slot, mem, none);
+        check(get32(slot, 0x4A) == 0x204u, "waynear j1 entry 1");
+
+        /* An empty list never enters the body. */
+        way_pos(slot, 10, 10);
+        way_list(mem, 0x200, slot, j0, 0);
+        sis_waynear(slot, mem, none);
+        check(get32(slot, 0x4A) == none, "waynear j2 empty keeps none");
+
+        /* A dx of 64 scores exactly $400, which is rejected. */
+        way_pos(slot, 10, 10);
+        way_list(mem, 0x200, slot, j3, 1);
+        sis_waynear(slot, mem, none);
+        check(get32(slot, 0x4A) == none, "waynear j3 $400 rejected");
+
+        /* One less scores $3F0 and is taken: the compare is
+         * strict, which j3 and j4 only pin together. */
+        way_pos(slot, 10, 10);
+        way_list(mem, 0x200, slot, j4, 1);
+        sis_waynear(slot, mem, none);
+        check(get32(slot, 0x4A) == 0x200u, "waynear j4 $3F0 accepted");
+
+        /* A list that is not empty but is wholly out of range. */
+        way_pos(slot, 10, 10);
+        way_list(mem, 0x200, slot, j5, 3);
+        sis_waynear(slot, mem, none);
+        check(get32(slot, 0x4A) == none, "waynear j5 all far keeps none");
+
+        /* Two entries scoring 32 each: the earlier is kept. */
+        way_pos(slot, 10, 10);
+        way_list(mem, 0x200, slot, j6, 2);
+        sis_waynear(slot, mem, none);
+        check(get32(slot, 0x4A) == 0x200u, "waynear j6 tie keeps earlier");
+
+        /* The list ends on the Y byte alone. Entry 0 would
+         * otherwise score 0, so an && loop condition would
+         * return 0x200 here instead of keeping none. */
+        way_pos(slot, 10, 10);
+        way_list(mem, 0x200, slot, j7, 2);
+        sis_waynear(slot, mem, none);
+        check(get32(slot, 0x4A) == none, "waynear j7 ends on Y alone");
+
+        /* The min/max split: 16*4 + 6*3 beats a dx of 15. */
+        way_pos(slot, 10, 10);
+        way_list(mem, 0x200, slot, j8, 2);
+        sis_waynear(slot, mem, none);
+        check(get32(slot, 0x4A) == 0x204u, "waynear j8 min/max split");
+
+        /* Waypoint bytes sign-extend: a y of -5 is 15 away. */
+        way_pos(slot, 10, 10);
+        way_list(mem, 0x200, slot, j9, 1);
+        sis_waynear(slot, mem, none);
+        check(get32(slot, 0x4A) == 0x200u, "waynear j9 sign-extends");
     }
     {
         /* Record advance by the indexed byte times six. */

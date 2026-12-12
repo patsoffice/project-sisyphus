@@ -570,6 +570,23 @@ void sis_dampen(uint8_t *slot, uint8_t *mem, uint32_t eef8,
 int sis_waypick(const uint8_t *slot, const uint8_t *mem,
                 uint32_t eff6);
 
+/* Nearest waypoint: walk the four-byte entries of the list the
+ * slot points to at +0x4E, scoring each signed x/y pair against
+ * the slot position in tile units, and store the address of the
+ * nearest entry at +0x4A (FUN_00014dec). The list ends as soon
+ * as EITHER byte is $FF, and an entry only wins by scoring
+ * strictly under $400, so ties keep the earlier one.
+ *
+ * `none` is what lands at +0x4A when no entry scores under the
+ * threshold. The ROM never initializes the register it keeps
+ * the best entry in: D6 is saved by the entry movem and
+ * restored by the exit one, but the store happens between them,
+ * so an empty or wholly distant list writes whatever D6 held in
+ * the CALLER. That cannot be derived from the record, so it is
+ * a parameter here rather than a guess; diff_14dec.rhai pins
+ * the behavior on the board. */
+void sis_waynear(uint8_t *slot, const uint8_t *mem, uint32_t none);
+
 /* Advance the +0x6E record pointer by the indexed byte times
  * six (FUN_000160ae). */
 void sis_recadv(uint8_t *slot, const uint8_t *mem, uint16_t idx);
