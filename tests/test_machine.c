@@ -51,6 +51,9 @@ static int failures;
 #define M_F3F0 0x4A40u
 #define M_F39A 0x4A41u
 #define M_SCRATCH 0x4B00u
+/* The four stride-$60 foe slots the $10FCE walk ticks, clear of
+ * everything above and of the 0x8000 block t_11452 owns. */
+#define M_FOES 0x5000u
 
 /* $2A24's four registration slots. M_TAB and M_FLAGS above are
  * already the $401F04/$401F1C pair bios_vinit blanks and bios_dereg
@@ -2907,8 +2910,19 @@ static void t_10fce(void)
      * is a null load under UBSan until it is set. */
     static struct sis_13068 drive;
     static struct bios_blit blit;
+    /* The foe walk is called rather than pended now. Its own
+     * context may stay bare: a zeroed image leaves all four
+     * stride-$60 slots dead at +0x18, so every tick returns
+     * before it reads anything else. `step` cannot be null
+     * though, since sis_foetick loads mem through it first. */
+    static struct sis_foestep fstep;
+    static struct sis_foetick ftick;
 
     memset(mem, 0, MEM_BYTES);
+    memset(&fstep, 0, sizeof fstep);
+    memset(&ftick, 0, sizeof ftick);
+    fstep.mem = mem;
+    ftick.step = &fstep;
     memset(&mpend, 0, sizeof mpend);
     memset(&marb, 0, sizeof marb);
     memset(&pub, 0, sizeof pub);
@@ -2931,18 +2945,20 @@ static void t_10fce(void)
     fce.pub = &pub;
     fce.helper = &helper;
     fce.score = &score;
+    fce.foes = M_FOES;
+    fce.foe = &ftick;
 
     mem[R_F3F0] = 0x10;
     sis_10fce(&fce);
 
-    check(mpend.n == 7u, "10fce records seven unported callees");
+    /* Six, not seven: call 5 is sis_foeall now. */
+    check(mpend.n == 6u, "10fce records six unported callees");
     check(mpend.entry[0] == SIS_PEND_13EE6, "10fce call 1 is 13EE6");
     check(mpend.entry[1] == SIS_PEND_251DE, "10fce call 2 is 251DE");
     check(mpend.entry[2] == SIS_PEND_189E2, "10fce call 3 is 189E2");
-    check(mpend.entry[3] == SIS_PEND_1493C, "10fce call 5 is 1493C");
-    check(mpend.entry[4] == SIS_PEND_17230, "10fce call 6 is 17230");
-    check(mpend.entry[5] == SIS_PEND_1912C, "10fce call 7 is 1912C");
-    check(mpend.entry[6] == SIS_PEND_1844A, "10fce call 9 is 1844A");
+    check(mpend.entry[3] == SIS_PEND_17230, "10fce call 6 is 17230");
+    check(mpend.entry[4] == SIS_PEND_1912C, "10fce call 7 is 1912C");
+    check(mpend.entry[5] == SIS_PEND_1844A, "10fce call 9 is 1844A");
     /* Two bumps, not one and not three: the deadman reads this cell
      * and a dropped bump is a reboot twenty-one frames later. */
     check(mem[R_F3F0] == 0x12, "10fce bumps the heartbeat twice");

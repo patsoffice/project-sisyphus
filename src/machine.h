@@ -330,11 +330,11 @@ void sis_11452(const struct sis_11452 *t);
 #define SIS_PEND_18A88 0x18A88u
 #define SIS_PEND_28232 0x28232u
 
-/* The seven of $10FCE's eleven callees that are not ported. */
+/* The six of $10FCE's eleven callees that are not ported.
+ * $1493C was the seventh and is sis_foeall now. */
 #define SIS_PEND_13EE6 0x13EE6u
 #define SIS_PEND_251DE 0x251DEu
 #define SIS_PEND_189E2 0x189E2u
-#define SIS_PEND_1493C 0x1493Cu
 #define SIS_PEND_17230 0x17230u
 #define SIS_PEND_1912C 0x1912Cu
 #define SIS_PEND_1844A 0x1844Au
@@ -475,9 +475,11 @@ void sis_1101e(const struct sis_1101e *t);
  * with two addq.b on $4003F0 among them, no branches, no state of
  * its own, no answer. What it owns is the ORDER:
  *
- *   13EE6  251DE  189E2  158CC  1493C   <- bump at $10FEC
- *   17230  1912C  19BAA  1844A  12FD0   <- bump at $11010
- *   28624
+ *   13EE6  251DE  189E2 [158CC][1493C]  <- bump at $10FEC
+ *   17230  1912C [19BAA] 1844A [12FD0]  <- bump at $11010
+ *  [28624]
+ *
+ * with the bracketed five called and the rest still pended.
  *
  * so a port can only get it wrong by calling the wrong thing, in
  * the wrong order, or by moving a bump. diff_10fce.rhai pins all
@@ -504,6 +506,8 @@ struct sis_10fce {
     const struct sis_19baa *pub;      /* $19BAA */
     struct sis_12fd0 *helper;         /* $12FD0 */
     const struct sis_scoreup *score;  /* $28624 */
+    uint32_t foes;                    /* $401302, the four foe slots */
+    const struct sis_foetick *foe;    /* $1493C through $14966 */
 };
 
 void sis_10fce(const struct sis_10fce *t);

@@ -789,7 +789,7 @@ void sis_10fce(const struct sis_10fce *t)
     sis_pend(t->pend, SIS_PEND_251DE);
     sis_pend(t->pend, SIS_PEND_189E2);
     sis_158cc(mem, 1, t->marb);
-    sis_pend(t->pend, SIS_PEND_1493C);
+    sis_foeall(t->foes, t->foe);
     /* $10FEC */
     mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
     sis_pend(t->pend, SIS_PEND_17230);
