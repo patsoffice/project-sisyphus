@@ -2133,6 +2133,113 @@ static void t_11452(void)
           "11452 there is no third slot");
 }
 
+/* ---- $40D8, the audit counter read -------------------------- */
+
+/* Modelled rather than staged, unlike $4790: the cold-boot init
+ * reads counters $B and $C back into cartridge cells. Every
+ * expectation was pinned on the board first by diff_40d8.rhai. */
+
+#define K_CTL 0xF000u /* the long chased for the block */
+#define K_BLK 0xF010u /* $60 bytes of block */
+#define K_TAB 0xF080u /* thirteen descriptor pairs */
+#define K_CFG 0xF0A0u /* what counter $D answers */
+#define K_BLK2 0xF200u /* a second block, to prove ctl is chased */
+
+/* The $795A descriptors, two bytes a counter. Byte 0's low five
+ * bits are the block offset and its top three pick the packing;
+ * byte 1 is the secondary index, and $40 means "none". */
+static const uint8_t k_desc[13][2] = {
+    {0x00, 0x00}, {0x01, 0x01}, {0x02, 0x02},
+    {0x43, 0x03}, /* 12 bits high, offset 3 */
+    {0x24, 0x04}, /* 12 bits low, offset 4 */
+    {0x46, 0x05}, {0x27, 0x06},
+    {0x0E, 0x07}, /* no packing bits: a single byte */
+    {0x0F, 0x08}, {0x10, 0x09},
+    {0x91, 0x40}, /* 16 bits, and no appended byte */
+    {0x8A, 0x40}, /* the credit counter, shifted back down */
+    {0x8C, 0x40}
+};
+
+static const struct bios_counter kctx = {K_CTL, K_TAB, K_CFG};
+
+/* Fill the block so every byte is distinguishable: ctl[i] = i+$10,
+ * which turns a wrong offset into a wrong value rather than a
+ * coincidence. */
+static void base_counter(void)
+{
+    unsigned int i;
+
+    for (i = 0; i < 0x60u; i++)
+        mem[K_BLK + i] = (uint8_t)(i + 0x10u);
+    put32(K_CTL, K_BLK);
+    for (i = 0; i < 13u; i++) {
+        mem[K_TAB + i * 2u] = k_desc[i][0];
+        mem[K_TAB + i * 2u + 1u] = k_desc[i][1];
+    }
+    /* $E3 is the Marble config byte, and it is negative. */
+    mem[K_CFG] = 0xE3;
+}
+
+static void t_counter(void)
+{
+    base_counter();
+
+    /* One per packing. */
+    check(bios_counter(mem, &kctx, 10) == 0x2122,
+          "40d8 counter A is a bare 16-bit pair");
+    check(bios_counter(mem, &kctx, 3) == 0x13127,
+          "40d8 counter 3 packs 12 bits high");
+    check(bios_counter(mem, &kctx, 4) == 0x41528,
+          "40d8 counter 4 packs 12 bits low");
+    check(bios_counter(mem, &kctx, 7) == 0x1E2B,
+          "40d8 counter 7 is a single byte plus one");
+
+    /* Counter $B is shifted back down, so only ctl[$0A] survives
+     * and the check byte beside it is ignored. */
+    check(bios_counter(mem, &kctx, 11) == 0x1A,
+          "40d8 counter B answers just ctl[0A]");
+    mem[K_BLK + 0x0Bu] = 0x99;
+    check(bios_counter(mem, &kctx, 11) == 0x1A,
+          "40d8 counter B ignores the check byte");
+    mem[K_BLK + 0x0Au] = 0x77;
+    check(bios_counter(mem, &kctx, 11) == 0x77,
+          "40d8 counter B follows ctl[0A]");
+
+    /* Its neighbour is not shifted and keeps both bytes. */
+    base_counter();
+    check(bios_counter(mem, &kctx, 12) == 0x1C1D,
+          "40d8 counter C keeps both of its bytes");
+
+    /* Counter $D is the config byte, sign-extended and NEGATIVE,
+     * and it reads no block at all. */
+    check(bios_counter(mem, &kctx, 13) == -29,
+          "40d8 counter D answers the sign-extended config");
+    memset(mem + K_BLK, 0, 0x60);
+    check(bios_counter(mem, &kctx, 13) == -29,
+          "40d8 counter D does not read the block");
+
+    /* The bound is unsigned, so a negative request is past it. */
+    base_counter();
+    check(bios_counter(mem, &kctx, 14) == -1, "40d8 counter E answers -1");
+    check(bios_counter(mem, &kctx, 0xFF) == -1,
+          "40d8 a large request answers -1");
+    check(bios_counter(mem, &kctx, -1) == -1,
+          "40d8 a negative request is unsigned, so also -1");
+
+    /* The control long is chased, which is why it is a field. The
+     * second block goes well clear of the descriptor table at
+     * K_TAB rather than just above the first one. */
+    {
+        unsigned int i;
+
+        for (i = 0; i < 0x60u; i++)
+            mem[K_BLK2 + i] = (uint8_t)(i + 0x50u);
+        put32(K_CTL, K_BLK2);
+        check(bios_counter(mem, &kctx, 10) == 0x6162,
+              "40d8 follows the control long to a new block");
+    }
+}
+
 /* ---- $1101E, the master state machine ----------------------- */
 
 /* Every expectation was pinned on the board first by
@@ -2617,6 +2724,7 @@ int main(void)
     t_setup();
     t_audit();
     t_register();
+    t_counter();
     /* The check above runs before these three, so without this one
      * a failure in any of them would still exit 0. */
     if (failures != 0) {

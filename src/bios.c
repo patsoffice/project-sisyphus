@@ -551,3 +551,51 @@ int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
     /* $2AB4: a full table answers 0, with the blit already made. */
     return 0;
 }
+
+__attribute__((section(".text.setup")))
+int32_t bios_counter(const uint8_t *mem, const struct bios_counter *c,
+                     int32_t n)
+{
+    uint32_t ctl;
+    uint32_t off;
+    uint32_t fmt;
+    uint32_t idx;
+    uint32_t v;
+    uint8_t d0;
+
+    /* $0040F2: counter $D answers the config byte sign-extended,
+     * and reads no block at all. */
+    if (n == 13)
+        return (int32_t)(int8_t)mem[c->cfg];
+
+    /* $004106 is a cmp.l with bcc, so the bound is UNSIGNED. */
+    if ((uint32_t)n > 13u)
+        return -1;
+
+    ctl = bios_u32(mem, c->ctl);
+    d0 = mem[c->tab + (uint32_t)n * 2u];
+    off = (uint32_t)(d0 & 0x1Fu);
+    fmt = (uint32_t)(d0 & 0xE0u);
+    idx = mem[c->tab + (uint32_t)n * 2u + 1u];
+    v = mem[ctl + off];
+
+    /* The BTST chain tests the MASKED byte, so these are bits 7,
+     * 6 and 5 of (byte & $E0). */
+    if ((fmt & 0x80u) != 0u)
+        v = (v << 8) | mem[ctl + off + 1u];
+    else if ((fmt & 0x40u) != 0u)
+        v = (v << 4) | (uint32_t)(mem[ctl + off + 1u] >> 4);
+    else if ((fmt & 0x20u) != 0u)
+        v = ((v & 0x0Fu) << 8) + mem[ctl + off + 1u];
+
+    /* $0041A0: an index below $40 appends one byte from ctl+$14. */
+    if (idx < 0x40u)
+        v = (v << 8) | mem[ctl + 0x14u + idx];
+
+    /* $0041B4: counter $B alone shifts back down, leaving the data
+     * half of its value and dropping the check byte. */
+    if (n == 11)
+        v >>= 8;
+
+    return (int32_t)v;
+}

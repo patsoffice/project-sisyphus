@@ -485,4 +485,56 @@ int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
                       struct bios_blit *stage, uint32_t desc,
                       uint16_t dst, uint16_t attr);
 
+/* BIOS $40D8, reached from the cartridge as $1A8: read one
+ * operator audit counter.
+ *
+ * MODELLED, not staged, and this is the counterpart to $4790's
+ * decision. $4790 only WRITES counters the cartridge never looks
+ * at, so it is witnessed; this one is how the cartridge reads coin
+ * and credit state back - the cold-boot init $1464A puts counters
+ * $B and $C into $4003DE and $4003DC - so the answer has to be
+ * reproduced.
+ *
+ * A descriptor table, $795A on the board, drives all of it with
+ * two bytes per counter:
+ *
+ *   byte 0  low five bits are the OFFSET into the control block,
+ *           top three bits pick the packing
+ *   byte 1  a secondary index; below $40 it names one more byte at
+ *           ctl+$14+index which is appended to the value
+ *
+ * The packing bits are tested AFTER the byte is masked with $E0,
+ * so they are bits 7, 6 and 5 of that mask:
+ *
+ *   bit 7   v = (ctl[off] << 8) | ctl[off+1]          16 bits
+ *   bit 6   v = (ctl[off] << 4) | (ctl[off+1] >> 4)   12 bits high
+ *   bit 5   v = ((ctl[off] & $F) << 8) + ctl[off+1]   12 bits low
+ *   none    v = ctl[off]                             one byte
+ *
+ * THREE SPECIAL CASES:
+ *
+ *   Counter $D is not a counter at all. $0040F2 answers the
+ *   SIGN-EXTENDED config byte and never touches the block; on
+ *   Marble that byte is $E3, so the answer is NEGATIVE.
+ *   Above $D answers -1, and $004106's cmp.l with bcc makes the
+ *   bound UNSIGNED, so a negative request is enormous rather than
+ *   small and answers -1 as well.
+ *   Counter $B alone is shifted back down eight at $0041B4, which
+ *   undoes its 16-bit packing and leaves just ctl[$0A]. That is
+ *   the credit counter, and $4442 stores it as a value plus its
+ *   one's complement, so the half this discards is a check byte
+ *   rather than data.
+ *
+ * On the board the control long is $401FFC, the table $795A and
+ * the config byte $1006F. Each is a field so a host fixture can
+ * place them in its own image. */
+struct bios_counter {
+    uint32_t ctl;  /* $401FFC, the long chased for the block */
+    uint32_t tab;  /* $795A, two descriptor bytes per counter */
+    uint32_t cfg;  /* $1006F, what counter $D answers */
+};
+
+int32_t bios_counter(const uint8_t *mem, const struct bios_counter *c,
+                     int32_t n);
+
 #endif /* SISYPHUS_BIOS_H */
