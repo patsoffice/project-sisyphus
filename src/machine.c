@@ -6,6 +6,7 @@
 
 #include "delay.h"
 #include "frame.h"
+#include "rand.h"
 
 void sis_12174(uint8_t *mem, uint32_t base)
 {
@@ -248,4 +249,144 @@ void sis_11654(const struct sis_11654 *t)
             sis_delay(10, t->tick, t->counter, mem + t->w390);
     }
     mem[t->ee] = flav;
+}
+
+/* $01156E: state 2's full clear. */
+static void sis_11452_clear(const struct sis_11452 *t)
+{
+    uint8_t *mem = t->mem;
+
+    sis_11428(t->clear);
+    t->lvl->level = 0;
+    sis_lvltable(t->lvl);
+    sis_qpush(mem, t->qc, t->qcap, 0x13);
+
+    /* $011586: two words then three bytes, all zero. */
+    wr_w(mem, t->w0, 0);
+    wr_w(mem, t->w0 + 2u, 0);
+    mem[t->w0 + 8u] = 0;
+    mem[t->w0 + 6u] = 0;
+    mem[t->w0 + 0x0Au] = 0;
+
+    sis_frame_wait(t->tick, t->counter);
+    sis_18cd2(mem, 3, -2, t->scatter);
+    sis_11ff8(t->hs, 0xFF);
+    sis_17044(mem, t->row_src, t->row_dst);
+    wr_w(mem, t->timer, 300);
+
+    /* $0115D4: the jingle tail, only when the flag is set. */
+    if (mem[t->jingle] != 0) {
+        uint16_t pick = sis_rand(t->rng, 3);
+        uint32_t id = rd_l(mem, t->sndtab + (uint32_t)pick * 4u);
+
+        /* $158AC reads $7(A7), so only the low byte reaches it. */
+        (void)sis_sound(mem, t->snd_dis, t->snd_latch, (uint8_t)id);
+        mem[t->jingle] = 0;
+    }
+}
+
+/* $011604: state 3's two copies and the option check. */
+static void sis_11452_copies(const struct sis_11452 *t)
+{
+    uint8_t *mem = t->mem;
+
+    t->lvl->level = 0;
+    sis_lvltable(t->lvl);
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->copy0, 0x3000);
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->copy1, 0x3400);
+    wr_w(mem, t->timer, 200);
+
+    /* $011630 sign-extends the option word and masks bit 14. */
+    if ((rd_w(mem, t->opt) & 0x4000u) != 0u)
+        mem[t->jingle] = 1;
+}
+
+/* $01151A: the under-eight half of state 0. */
+static void sis_11452_pass(const struct sis_11452 *t)
+{
+    uint8_t *mem = t->mem;
+    uint16_t pick;
+
+    wr_w(mem, t->timer, 0);
+    /* $01151C toggles bit 0 in place. */
+    pick = (uint16_t)(rd_w(mem, t->toggle) ^ 1u);
+    wr_w(mem, t->toggle, pick);
+    wr_l(mem, t->ptrcell, rd_l(mem, t->ptrtab + (uint32_t)pick * 4u));
+    wr_w(mem, t->f396, 1);
+
+    sis_slotreset(t->reset);
+    sis_16ec6(mem, t->level, t->build);
+
+    /* $011552: $10504 runs only for a master word of exactly 1,
+     * while the two above it run either way. */
+    if (rd_w(mem, t->master) == 1u)
+        sis_10504(t->prep);
+}
+
+/* $0114E4: the eighth-pass fill, two slots $E2 apart. */
+static void sis_11452_fill(const struct sis_11452 *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t slot = t->slots;
+    unsigned int i;
+
+    for (i = 0; i < 2u; i++) {
+        /* High to low, as $0114EE through $0114F6 has it. */
+        mem[slot + 0xC2u] = 0x41;
+        mem[slot + 0xC1u] = 0x41;
+        mem[slot + 0xC0u] = 0x41;
+        slot += 0xE2u;
+    }
+}
+
+void sis_11452(const struct sis_11452 *t)
+{
+    uint8_t *mem = t->mem;
+    static const uint32_t zeros[BIOS_AUDIT_ARGS] = {0, 0, 0, 0, 0, 0, 0};
+    int again = 1;
+
+    /* $011468: seven zero longs, then the $FF. */
+    bios_stage_audit(t->audit, zeros);
+    mem[t->f460] = 0xFF;
+
+    /* $011516 jumps back here after the eighth-pass fill, so this
+     * dispatch runs at most twice. */
+    while (again != 0) {
+        int16_t state = (int16_t)rd_w(mem, t->state);
+
+        again = 0;
+
+        /* $011498 and $0114A4 bound the table signed. */
+        if (state < 0 || state > 3)
+            break;
+
+        if (state == 1) {
+            wr_w(mem, t->timer, 1);
+        } else if (state == 2) {
+            sis_11452_clear(t);
+        } else if (state == 3) {
+            sis_11452_copies(t);
+        } else {
+            uint8_t n;
+
+            (void)sis_sound(mem, t->snd_dis, t->snd_latch, 1);
+            mem[t->e2] = 0;
+            sis_11428(t->clear);
+            n = (uint8_t)(mem[t->count] + 1u);
+            mem[t->count] = n;
+
+            /* CMPI.B #7 then BLE: signed, and 7 itself is under. */
+            if ((int8_t)n <= 7) {
+                sis_11452_pass(t);
+            } else {
+                sis_11452_fill(t);
+                wr_w(mem, t->state, 3);
+                mem[t->count] = 0;
+                again = 1;
+            }
+        }
+    }
+
+    /* $011648: the tail, on every path. */
+    sis_11654(t->loader);
 }

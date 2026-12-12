@@ -17,7 +17,10 @@
 #include "bios.h"
 #include "display.h"
 #include "extents.h"
+#include "respawn.h"
+#include "round.h"
 #include "slots.h"
+#include "terrain.h"
 
 /* $12174: clear 2048 longs from `base` - the whole playfield,
  * which is $A00000 on the board. */
@@ -197,5 +200,92 @@ struct sis_11654 {
 };
 
 void sis_11654(const struct sis_11654 *t);
+
+/* $11452: the setup state machine at $400392.
+ *
+ * A prologue, a four-way dispatch, and a tail that every path
+ * reaches:
+ *
+ *   prologue  the $4790 audit fold with SEVEN ZERO LONGS, then
+ *             $400460 = $FF
+ *   state < 0
+ *   or > 3    straight to the tail; the prologue has still run
+ *   state 0   $158AC(1), $4003E2 = 0, $11428, then the pass count
+ *             at $4003E4 is bumped and split on
+ *   state 1   the timer at $40075A becomes 1
+ *   state 2   the full clear, timer 300, then a conditional jingle
+ *   state 3   two block copies, timer 200, then $4003DC bit 14
+ *             raises the jingle flag for the next pass
+ *   tail      $11654, always
+ *
+ * THE PASS SPLIT AND ITS RE-DISPATCH. $0114DC and $0114E2 are a
+ * CMPI.B #7 then a BLE, so the test is a SIGNED byte compare and
+ * INCLUSIVE: a count that reaches exactly 7 still takes the under
+ * path, and only 8 tips it over. Under, the arm toggles $400394,
+ * pulls the pointer that toggle selects out of the $1D364 table
+ * into $400446, sets $400396 to 1, and runs $10456 and $16EC6 -
+ * with $10504 as well, but ONLY when the master word at $400390 is
+ * 1 ($011552). Over, it writes $41 into three bytes of each of two
+ * stride-$E2 slots, forces $400392 to 3, clears the count, and
+ * JUMPS BACK to the dispatch - so that one call also runs the
+ * whole of state 3.
+ *
+ * The $41 fill writes +$C2, +$C1 then +$C0 of each slot, high to
+ * low, and touches nothing else in them.
+ *
+ * Both callers of the jingle tail read it the same way: $13A98
+ * picks from three, the $1EFAA table turns that into a long, and
+ * $158AC takes only that long's LOW BYTE ($158AC reads $7(A7)).
+ * The flag is cleared afterwards.
+ *
+ * On the board the cells are the state word $400392, the timer
+ * $40075A, the pass count $4003E4, the jingle flag $4003E6,
+ * $4003E2, $400460, the toggle $400394, the pointer cell $400446,
+ * $400396, the master word $400390, the option word $4003DC, the
+ * two slots at $400018, and the five cells at $400000, $400002,
+ * $400006, $400008 and $40000A. The tables are $1D364 and $1EFAA,
+ * and state 3's two descriptors are $22D26 and $22D32. */
+struct sis_11452 {
+    uint8_t *mem;
+    uint32_t state;    /* $400392, the word dispatched on */
+    uint32_t timer;    /* $40075A */
+    uint32_t count;    /* $4003E4, the pass count */
+    uint32_t jingle;   /* $4003E6 */
+    uint32_t e2;       /* $4003E2 */
+    uint32_t f460;     /* $400460, the prologue's $FF */
+    uint32_t toggle;   /* $400394 */
+    uint32_t ptrcell;  /* $400446 */
+    uint32_t f396;     /* $400396 */
+    uint32_t master;   /* $400390, the word gating $10504 */
+    uint32_t opt;      /* $4003DC, bit 14 raises the jingle */
+    uint32_t slots;    /* $400018, two slots $E2 apart */
+    uint32_t w0;       /* $400000; +2 a word, +6/+8/+A bytes */
+    uint32_t ptrtab;   /* $1D364, longs the toggle indexes */
+    uint32_t sndtab;   /* $1EFAA, longs the jingle indexes */
+    uint32_t copy0;    /* $22D26, state 3's first descriptor */
+    uint32_t copy1;    /* $22D32, its second */
+    uint32_t snd_dis;  /* sis_sound's disable word */
+    uint32_t snd_latch;
+    uint32_t qc;       /* sis_qpush's cursor */
+    uint32_t qcap;
+    uint16_t *rng;     /* $13A98's generator state */
+    struct bios_audit *audit;
+    struct bios_blit *blit;
+    struct sis_lvltable *lvl;
+    struct sis_slotreset *reset;
+    const struct sis_11428 *clear;
+    const struct sis_18cd2 *scatter;
+    const struct sis_11ff8 *hs;
+    const struct sis_level *level;
+    const struct sis_build *build;
+    const struct sis_10504 *prep;
+    const struct sis_11654 *loader;
+    uint32_t row_src;  /* $17044's source */
+    uint32_t row_dst;  /* and its destination */
+    volatile uint8_t *tick;
+    volatile uint8_t *counter;
+};
+
+void sis_11452(const struct sis_11452 *t);
 
 #endif /* SISYPHUS_MACHINE_H */

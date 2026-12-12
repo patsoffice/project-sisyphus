@@ -18,7 +18,10 @@
 #include "machine.h"
 #include "terrain.h"
 
-static uint8_t mem[0x8000];
+/* The first 0x8000 is full to 0x7F00. $11452 is the integration
+ * point for nine leaf fixtures at once, so its own live where there
+ * is room: everything from 0x8000 up belongs to t_11452. */
+static uint8_t mem[0x10000];
 static int failures;
 
 /* The playfield, the status bar, the text layer and the BIOS
@@ -400,11 +403,11 @@ static void t_olist(void)
     check(counter == 1u, "28ca6 waited one frame");
 }
 
-static void t_11428(void)
+/* The whole $11428 fixture, factored so t_11452 can stand the same
+ * leaf up: both state 0 and state 2 call it. */
+static void stage_11428(struct sis_11428 *t)
 {
-    struct sis_11428 t;
     unsigned int i;
-    int clean = 1;
 
     fill_olist();
     base_olist();
@@ -421,15 +424,24 @@ static void t_11428(void)
         desc.cells[i] = M_DESC + i * 4u;
         desc.strings[i] = M_STR + i * 0x10u;
     }
-    memset(&t, 0, sizeof t);
-    t.mem = mem;
-    t.pal = &pal;
-    t.play = M_PLAY;
-    t.desc = &desc;
-    t.text = M_TEXT;
-    t.olist = &olist;
-    t.tick = &tick;
-    t.counter = &counter;
+    memset(t, 0, sizeof *t);
+    t->mem = mem;
+    t->pal = &pal;
+    t->play = M_PLAY;
+    t->desc = &desc;
+    t->text = M_TEXT;
+    t->olist = &olist;
+    t->tick = &tick;
+    t->counter = &counter;
+}
+
+static void t_11428(void)
+{
+    struct sis_11428 t;
+    unsigned int i;
+    int clean = 1;
+
+    stage_11428(&t);
     sis_11428(&t);
     check(get32(M_PLAY) == 0, "11428 cleared the playfield");
     check(get32(M_DESC) == M_STR, "11428 staged the descriptors");
@@ -1720,6 +1732,376 @@ static void t_11654(void)
           "11654 the most negative word takes neither flavour");
 }
 
+/* ---- $11452, the setup state machine ------------------------ */
+
+/* Nine leaves at once, so every address here is above 0x8000 where
+ * the image has room. Every expectation was pinned on the board
+ * first by diff_11452.rhai, 178 vectors.
+ *
+ * TWO DELIBERATE FIXTURE CHOICES, both stated because they differ
+ * from the board:
+ *
+ *   The loader gets its OWN staged-blit record, separate from the
+ *   one $11452 stages into. On the board there is one BIOS and one
+ *   ordering, which diff_11452.rhai pins; here two records make
+ *   $11452's own two requests separately observable, since a
+ *   struct bios_blit keeps only the latest.
+ *   The loader's own flavour word is parked at 0 so it takes
+ *   neither flavour - two copies and out. $11654 has its own
+ *   vectors in t_11654.
+ *
+ * ONE GAP, and it is the only one: the state-0 under path runs
+ * $10504 when the master word is 1, and that leaf's fixture is
+ * test_setup.c's, not this file's. The vectors below drive the
+ * under path with a master of 2, which is the arm that SKIPS
+ * $10504 - $011552's gate itself is asserted on the board. */
+
+#define Q_PTAB 0x8000u   /* $C3 longs for sis_lvltable */
+#define Q_LSLICE 0x8400u /* its $C3-word source slice */
+#define Q_LDST 0x8600u   /* every pointer in the table aims here */
+#define Q_TTD 0x8610u    /* sis_tabtail's 32-word destination */
+#define Q_TTS 0x8660u    /* and its source */
+#define Q_SLOTS 0x8700u  /* two stride-$E2 slots; also the $41 fill */
+#define Q_RESET 0x8A00u  /* sis_slotreset's twelve tail cells */
+#define Q_AREC 0x8B00u   /* sis_18cd2's tables follow */
+#define Q_PAL 0x8C00u
+#define Q_PTB0 0x8D00u
+#define Q_PTB1 0x8D60u
+#define Q_RNDS 0x8E00u
+#define Q_QTAB 0x8E20u
+#define Q_QEND 0x8E3Cu
+#define Q_BTAB 0x8E40u
+#define Q_SPWN 0x8E80u
+#define Q_SEND 0x8F80u
+#define Q_SCRB 0x9000u
+#define Q_CNT 0x9100u
+
+/* $11452's own cells, in the same shape the board has them. */
+#define Q_STATE 0x9200u
+#define Q_TIMER 0x9204u
+#define Q_COUNT 0x9208u
+#define Q_JINGLE 0x920Au
+#define Q_E2 0x920Cu
+#define Q_F460 0x920Eu
+#define Q_TOGGLE 0x9210u
+#define Q_PTRCELL 0x9214u
+#define Q_F396 0x9218u
+#define Q_MASTER 0x921Cu
+#define Q_OPT 0x9220u
+#define Q_W0 0x9230u  /* +0 and +2 words, +6 +8 +A bytes */
+#define Q_SNDDIS 0x9240u
+#define Q_SNDLAT 0x9244u
+#define Q_QC 0x9250u
+#define Q_QCAP 0x9260u
+#define Q_RNG 0x9270u
+#define Q_ROWSRC 0x9300u
+/* $17044 advances its destination by $80 a row for six rows, so the
+ * two tables below have to start past 0x9800 - they were at 0x9700
+ * and the row copy zeroed the sound table out from under the
+ * jingle. */
+#define Q_ROWDST 0x9500u
+#define Q_PTRTAB 0x9A00u /* the $1D364 analogue, two longs */
+#define Q_SNDTAB 0x9A10u /* the $1EFAA analogue, three longs */
+#define Q_COPY0 0x00022D26u
+#define Q_COPY1 0x00022D32u
+
+static struct sis_11452 qctx;
+static struct bios_audit qaudit;
+static struct bios_blit qblit;
+static struct bios_blit qloadblit;
+static struct sis_lvltable qlvl;
+static struct sis_slotreset qreset;
+static struct sis_18cd2 qscat;
+static struct sis_11428 qclear;
+static struct sis_11654 qloader;
+static uint16_t qrng;
+
+/* Point all $C3 destination pointers at one scratch word, so the
+ * copy is bounded and lands somewhere harmless. */
+static void stage_lvltable(void)
+{
+    unsigned int i;
+
+    for (i = 0; i < 0xC3u; i++)
+        put32(Q_PTAB + i * 4u, Q_LDST);
+    memset(&qlvl, 0, sizeof qlvl);
+    qlvl.mem = mem;
+    qlvl.tab_addr = Q_PTAB;
+    qlvl.lvl_base = Q_LSLICE;
+    qlvl.level = 0;
+    qlvl.tail.mem = mem;
+    qlvl.tail.dst_addr = Q_TTD;
+    qlvl.tail.src_addr = Q_TTS;
+}
+
+static void stage_scatter(void)
+{
+    memset(&qscat, 0, sizeof qscat);
+    qscat.randst = Q_RNDS;
+    qscat.arec = Q_AREC;
+    qscat.pal = Q_PAL;
+    qscat.ptab0 = Q_PTB0;
+    qscat.ptab1 = Q_PTB1;
+    qscat.count = Q_CNT;
+    qscat.spawn.scratch = Q_SCRB;
+    qscat.spawn.q = Q_QTAB;
+    qscat.spawn.qend = Q_QEND;
+    qscat.spawn.spawn = Q_SPWN;
+    qscat.spawn.send = Q_SEND;
+    qscat.spawn.btab = Q_BTAB;
+}
+
+static void stage_reset(void)
+{
+    memset(&qreset, 0, sizeof qreset);
+    qreset.mem = mem;
+    qreset.slot_base = Q_SLOTS;
+    qreset.count_addr = Q_RESET;
+    qreset.tab_base = Q_RESET + 0x10u;
+    qreset.w10_addr = Q_RESET + 0x20u;
+    qreset.mode_addr = Q_RESET + 0x30u;
+    qreset.opt_addr = Q_RESET + 0x34u;
+    qreset.a4_addr = Q_RESET + 0x38u;
+    qreset.ba_addr = Q_RESET + 0x3Cu;
+    qreset.e0_addr = Q_RESET + 0x40u;
+    qreset.e8_addr = Q_RESET + 0x44u;
+    qreset.c54_addr = Q_RESET + 0x48u;
+    qreset.c56_addr = Q_RESET + 0x4Cu;
+    qreset.c58_addr = Q_RESET + 0x50u;
+}
+
+/* The loader, parked so it takes neither flavour. */
+static void stage_loader(void)
+{
+    memset(&qloader, 0, sizeof qloader);
+    qloader.mem = mem;
+    qloader.state = Q_STATE;
+    qloader.ea = Q_RESET + 0x60u;
+    qloader.ee = Q_RESET + 0x64u;
+    qloader.w390 = Q_MASTER;
+    qloader.lead0 = 0x00022A26u;
+    qloader.lead1 = 0x00022A32u;
+    qloader.fa[0] = 0x00022A7Au;
+    qloader.fa[1] = 0x00022A86u;
+    qloader.fa[2] = 0x00022A92u;
+    qloader.fb[0] = 0x00022A56u;
+    qloader.fb[1] = 0x00022A62u;
+    qloader.fb[2] = 0x00022A6Eu;
+    qloader.blit = &qloadblit;
+    qloader.reg = &rctx;
+    qloader.tick = &tick;
+    qloader.counter = &counter;
+    put16(qloader.ea, 0);
+}
+
+/* Stage everything and the dispatch word, with sentinels in each
+ * cell an arm may or may not write. */
+static void base_11452(uint16_t state, uint8_t count, uint8_t jingle,
+                       uint16_t master, uint16_t opt)
+{
+    /* The state-0 under path runs $16EC6, so borrow t_setup's own
+     * fixture for it rather than standing a second one up. */
+    setup_stage(0, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+    stage_11428(&qclear);
+    stage_lvltable();
+    stage_scatter();
+    stage_reset();
+    stage_loader();
+    base_reg(&qblit);
+    memset(&qloadblit, 0, sizeof qloadblit);
+    memset(&qaudit, 0, sizeof qaudit);
+    qrng = 0x1234;
+
+    memset(mem + Q_SLOTS, 0x5A, 0x290);
+    put16(Q_STATE, state);
+    mem[Q_COUNT] = count;
+    mem[Q_JINGLE] = jingle;
+    put16(Q_MASTER, master);
+    put16(Q_OPT, opt);
+    put16(Q_TIMER, 0x5A5A);
+    mem[Q_E2] = 0x5A;
+    mem[Q_F460] = 0x5A;
+    put16(Q_TOGGLE, 0);
+    put32(Q_PTRCELL, 0x5A5A5A5Au);
+    put16(Q_F396, 0x5A5A);
+    put16(Q_W0, 0x5A5A);
+    put16(Q_W0 + 2u, 0x5A5A);
+    mem[Q_W0 + 6u] = 0x5A;
+    mem[Q_W0 + 8u] = 0x5A;
+    mem[Q_W0 + 0x0Au] = 0x5A;
+    put16(Q_SNDDIS, 0);
+    mem[Q_SNDLAT] = 0;
+    put32(Q_QC, Q_QTAB);
+    put32(Q_QCAP, Q_QEND);
+    /* Two toggled pointers and three jingle ids. */
+    put32(Q_PTRTAB, 0x11112222u);
+    put32(Q_PTRTAB + 4u, 0x33334444u);
+    put32(Q_SNDTAB, 0x000000A1u);
+    put32(Q_SNDTAB + 4u, 0x000000A2u);
+    put32(Q_SNDTAB + 8u, 0x000000A3u);
+
+    memset(&qctx, 0, sizeof qctx);
+    qctx.mem = mem;
+    qctx.state = Q_STATE;
+    qctx.timer = Q_TIMER;
+    qctx.count = Q_COUNT;
+    qctx.jingle = Q_JINGLE;
+    qctx.e2 = Q_E2;
+    qctx.f460 = Q_F460;
+    qctx.toggle = Q_TOGGLE;
+    qctx.ptrcell = Q_PTRCELL;
+    qctx.f396 = Q_F396;
+    qctx.master = Q_MASTER;
+    qctx.opt = Q_OPT;
+    qctx.slots = Q_SLOTS;
+    qctx.w0 = Q_W0;
+    qctx.ptrtab = Q_PTRTAB;
+    qctx.sndtab = Q_SNDTAB;
+    qctx.copy0 = Q_COPY0;
+    qctx.copy1 = Q_COPY1;
+    qctx.snd_dis = Q_SNDDIS;
+    qctx.snd_latch = Q_SNDLAT;
+    qctx.qc = Q_QC;
+    qctx.qcap = Q_QCAP;
+    qctx.rng = &qrng;
+    qctx.audit = &qaudit;
+    qctx.blit = &qblit;
+    qctx.lvl = &qlvl;
+    qctx.reset = &qreset;
+    qctx.clear = &qclear;
+    qctx.scatter = &qscat;
+    qctx.hs = &hs;
+    qctx.level = &lvctx;
+    qctx.build = &bdctx;
+    qctx.prep = 0;
+    qctx.loader = &qloader;
+    qctx.row_src = Q_ROWSRC;
+    qctx.row_dst = Q_ROWDST;
+    qctx.tick = &tick;
+    qctx.counter = &counter;
+}
+
+static void t_11452(void)
+{
+    /* Out of range: the prologue still runs and the tail still
+     * does, but no arm touches a cell. */
+    base_11452(0xFFFF, 0, 0, 1, 0);
+    sis_11452(&qctx);
+    check(qaudit.n == 1 && qaudit.entry == BIOS_AUDIT,
+          "11452 the prologue stages one audit fold");
+    check(qaudit.arg[0] == 0 && qaudit.arg[6] == 0,
+          "11452 the prologue folds seven zeros");
+    check(mem[Q_F460] == 0xFF, "11452 the prologue sets 400460 to FF");
+    check(get16(Q_TIMER) == 0x5A5A,
+          "11452 a negative state writes no timer");
+    check(mem[Q_E2] == 0x5A, "11452 a negative state writes no 4003E2");
+    check(qloadblit.n == 2, "11452 a negative state still runs the tail");
+
+    base_11452(4, 0, 0, 1, 0);
+    sis_11452(&qctx);
+    check(get16(Q_TIMER) == 0x5A5A, "11452 state 4 writes no timer");
+    check(qloadblit.n == 2, "11452 state 4 still runs the tail");
+
+    /* State 1 is one cell. */
+    base_11452(1, 0, 0, 1, 0);
+    sis_11452(&qctx);
+    check(get16(Q_TIMER) == 1, "11452 state 1 arms the timer at 1");
+    check(mem[Q_E2] == 0x5A, "11452 state 1 writes nothing else");
+    check(qblit.n == 0, "11452 state 1 stages no copies");
+
+    /* State 3: two copies, timer 200, and bit 14 of the option
+     * word left clear. */
+    base_11452(3, 0, 0, 1, 0);
+    sis_11452(&qctx);
+    check(qblit.n == 2, "11452 state 3 stages two copies");
+    check(qblit.desc == Q_COPY1 && qblit.arg == 0x3400,
+          "11452 state 3's second copy is 22D32 at 3400");
+    check(get16(Q_TIMER) == 200, "11452 state 3 arms the timer at 200");
+    check(mem[Q_JINGLE] == 0,
+          "11452 state 3 with bit 14 clear sets no flag");
+
+    base_11452(3, 0, 0, 1, 0x4000);
+    sis_11452(&qctx);
+    check(mem[Q_JINGLE] == 1, "11452 bit 14 of 4003DC raises the flag");
+
+    base_11452(3, 0, 0, 1, 0xBFFF);
+    sis_11452(&qctx);
+    check(mem[Q_JINGLE] == 0, "11452 only bit 14 of 4003DC counts");
+
+    /* State 2: the five cells, the timer, and no jingle when the
+     * flag is already clear. */
+    base_11452(2, 0, 0, 1, 0);
+    sis_11452(&qctx);
+    check(get16(Q_W0) == 0 && get16(Q_W0 + 2u) == 0,
+          "11452 state 2 clears the two words");
+    check(mem[Q_W0 + 6u] == 0 && mem[Q_W0 + 8u] == 0 &&
+              mem[Q_W0 + 0x0Au] == 0,
+          "11452 state 2 clears the three bytes");
+    check(get16(Q_TIMER) == 300, "11452 state 2 arms the timer at 300");
+    check(mem[Q_JINGLE] == 0, "11452 state 2 leaves a clear flag clear");
+    check(mem[Q_SNDLAT] == 0, "11452 state 2 stages no jingle");
+    check(mem[Q_QTAB] == 0x13, "11452 state 2 pushes 13 on the queue");
+
+    /* With the flag set, the jingle id is the LOW BYTE of the long
+     * the table holds for the index $13A98 picked, and the flag is
+     * cleared afterwards. */
+    base_11452(2, 0, 1, 1, 0);
+    sis_11452(&qctx);
+    check(mem[Q_JINGLE] == 0, "11452 the jingle clears its own flag");
+    check(mem[Q_SNDLAT] == 0xA1 || mem[Q_SNDLAT] == 0xA2 ||
+              mem[Q_SNDLAT] == 0xA3,
+          "11452 the jingle id comes from the three-entry table");
+    check(get16(Q_TIMER) == 300, "11452 the jingle path still arms 300");
+
+    /* State 0 under the limit, with a master of 2 so $10504 is the
+     * arm that is skipped. A count of 6 becomes 7, which is still
+     * under because the test is inclusive. */
+    base_11452(0, 6, 0, 2, 0);
+    sis_11452(&qctx);
+    check(mem[Q_COUNT] == 7, "11452 state 0 bumps the pass count");
+    check(mem[Q_E2] == 0, "11452 state 0 clears 4003E2");
+    check(mem[Q_SNDLAT] == 1, "11452 state 0 stages sound 1");
+    check(get16(Q_TIMER) == 0, "11452 the under path clears the timer");
+    check(get16(Q_TOGGLE) == 1, "11452 the under path toggles 400394");
+    check(get16(Q_F396) == 1, "11452 the under path sets 400396 to 1");
+    check(get32(Q_PTRCELL) == 0x33334444u,
+          "11452 the under path pulls the toggled pointer");
+    check(get16(Q_STATE) == 0, "11452 the under path leaves the state");
+
+    /* The toggle flips back and selects the other pointer. */
+    base_11452(0, 0, 0, 2, 0);
+    put16(Q_TOGGLE, 1);
+    sis_11452(&qctx);
+    check(get16(Q_TOGGLE) == 0, "11452 the toggle flips back to 0");
+    check(get32(Q_PTRCELL) == 0x11112222u,
+          "11452 a toggle of 0 pulls the first pointer");
+    check(mem[Q_COUNT] == 1, "11452 the pass count still bumped");
+
+    /* Over the limit: a count of 7 becomes 8 and tips it. The fill
+     * runs, the state is forced to 3, the count clears, and the
+     * dispatch is re-entered - so state 3's arm runs too. */
+    base_11452(0, 7, 0, 1, 0x4000);
+    sis_11452(&qctx);
+    check(get16(Q_STATE) == 3, "11452 the over path forces state 3");
+    check(mem[Q_COUNT] == 0, "11452 the over path clears the pass count");
+    check(get16(Q_TIMER) == 200, "11452 the re-dispatch armed state 3");
+    check(mem[Q_JINGLE] == 1, "11452 the re-dispatch saw bit 14 too");
+    check(qblit.n == 2, "11452 the re-dispatch staged state 3's copies");
+    check(get16(Q_F396) == 0x5A5A,
+          "11452 the over path does not run the under arm");
+    check(mem[Q_SLOTS + 0xC0u] == 0x41 && mem[Q_SLOTS + 0xC1u] == 0x41 &&
+              mem[Q_SLOTS + 0xC2u] == 0x41,
+          "11452 the fill writes slot 0's three bytes");
+    check(mem[Q_SLOTS + 0xBFu] == 0x5A && mem[Q_SLOTS + 0xC3u] == 0x5A,
+          "11452 the fill touches nothing either side");
+    check(mem[Q_SLOTS + 0xE2u + 0xC0u] == 0x41 &&
+              mem[Q_SLOTS + 0xE2u + 0xC1u] == 0x41 &&
+              mem[Q_SLOTS + 0xE2u + 0xC2u] == 0x41,
+          "11452 the fill writes slot 1's three bytes");
+    check(mem[Q_SLOTS + 2u * 0xE2u + 0xC0u] == 0x5A,
+          "11452 there is no third slot");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -1743,8 +2125,10 @@ int main(void)
     t_tsearch();
     t_tclass();
     t_paint();
-    /* Inside the feeder's lifetime: sis_delay paces real frames. */
+    /* Inside the feeder's lifetime: sis_delay and the state-2 and
+     * clear-down waits all pace real frames. */
     t_11654();
+    t_11452();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {
