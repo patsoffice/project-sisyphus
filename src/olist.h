@@ -28,9 +28,12 @@ void sis_mo_clear(uint16_t *mo, unsigned param);
 int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
               uint8_t type, uint8_t index,
               const struct sis_ext_tables *t);
-void sis_sort_by(uint8_t *list, unsigned k, const int16_t **v,
-                 unsigned nv);
-void sis_sort_pass(uint8_t *list, unsigned k,
-                   const struct sis_extent_head *slots);
+/* One bubble pass over the $4003BC queue, resolving each byte
+ * through the table at tab exactly like $1A7A8 resolves through
+ * $1F0E2: the byte is zero-extended ($1A7D2 clears D0 first),
+ * there is no range bound, and any non-terminator byte reads the
+ * long at tab + byte * 4, even past the table's own entries. */
+void sis_sort_by(uint8_t *list, unsigned k, const uint8_t *mem,
+                 uint32_t tab);
 
 #endif

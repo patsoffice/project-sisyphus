@@ -43,15 +43,7 @@ void sis_emit_sprite(const uint8_t *mem, uint32_t spr, int16_t dx,
  * result, so each is two loads deep, and a field set to the
  * sprite's own address would be one load short. The
  * image must be writable: the pre-pass fills record extents in
- * place, exactly like the ROM slots.
- *
- * 32 is the id map's own length, not a scan bound. $2705E's loop
- * head tests the -1 terminator, the queue-pointer bound and the
- * 60-entry cap and nothing else, so an id at or past 32 is
- * dispatched on whatever long follows the table and the walk
- * carries on - which is what the port does too. */
-#define SIS_BUILD_IDS 32
-
+ * place, exactly like the ROM slots. */
 struct sis_btables {
     uint8_t *mem;
     /* The $4003B0 page word. $26FD0 stores the option word

@@ -193,22 +193,12 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
         ++n;
     }
     if (!nosort) {
-        const int16_t *vv[SIS_BUILD_IDS];
-
-        for (i = 0; i < SIS_BUILD_IDS; ++i) {
-            /* Same even-alignment invariant as above. */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-align"
-            /* A plain 0-to-31 loop counter, so the cast is a
-             * widening, not the ROM's sign-extended record
-             * index. */
-            vv[i] = (const int16_t *)(mem +
-                                      b_rec(t, t->idmap, (int32_t)i) + 2);
-#pragma GCC diagnostic pop
-        }
-        sis_sort_by(list, 1, vv, SIS_BUILD_IDS);
-        sis_sort_by(list, 2, vv, SIS_BUILD_IDS);
-        sis_sort_by(list, 3, vv, SIS_BUILD_IDS);
+        /* The passes resolve each queue byte through the id map
+         * themselves, zero-extended like $1A7A8, so bytes past
+         * the table keep comparing instead of ending the pass. */
+        sis_sort_by(list, 1, mem, t->idmap);
+        sis_sort_by(list, 2, mem, t->idmap);
+        sis_sort_by(list, 3, mem, t->idmap);
     }
     /* $26FD0: publish the flipped option word. $26F3E reads
      * $4003AE, XORs bit 3 and stores the result to $4003B0,

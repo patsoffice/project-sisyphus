@@ -173,4 +173,36 @@ h::plant(m, 0x401280, 0x1A7A8, "pass1b", 60, [1]);
 h::plant(m, 0x401280, 0x1A7A8, "pass2b", 60, [2]);
 h::plant(m, 0x401280, 0x1A7A8, "pass3b", 60, [3]);
 want5(m, "1a7a8-second", [0, 1, 2, 3, 4]);
-print("1a7a8 ok: both directions, the boundary, and the three-pass network");
+
+// S5: an out-of-range byte does not end the pass. Record 0's
+// maxes bottom out at -0x8000, so its max sum sits at or below
+// every byte-32 record's min sum and the head holds whatever the
+// table's tail holds; the tail pair then swaps, which is what
+// pins that the pass kept comparing past the out-of-range byte.
+// Measured on the board by hijacking the reset vector into a
+// trampoline that plants this exact staging and calls $1A7A8:
+// the old port bailed at the head instead, leaving [0, 32, 1].
+h::poke8(m, QUEUE, 0);
+h::poke8(m, QUEUE + 1, 32);
+h::poke8(m, QUEUE + 2, 1);
+h::poke8(m, QUEUE + 3, 0xFF);
+for i in 4..32 {
+    h::poke8(m, QUEUE + i, 0xFF);
+}
+h::poke16(m, r0 + 8, 0x8000);
+h::poke16(m, r0 + 10, 0x8000);
+h::poke16(m, r0 + 12, 0x8000);
+h::poke16(m, r1 + 2, 10);
+h::poke16(m, r1 + 4, 10);
+h::poke16(m, r1 + 6, 10);
+h::poke16(m, r1 + 8, 14);
+h::poke16(m, r1 + 10, 14);
+h::poke16(m, r1 + 12, 14);
+h::plant(m, 0x401280, 0x1A7A8, "oob-head", 60, [1]);
+if m.read(0, QUEUE) != 0 || m.read(0, QUEUE + 1) != 1 ||
+   m.read(0, QUEUE + 2) != 32 || m.read(0, QUEUE + 3) != 0xFF {
+    throw "1a7a8-oob-head: want [0, 1, 32, FF], got [" +
+        m.read(0, QUEUE) + ", " + m.read(0, QUEUE + 1) + ", " +
+        m.read(0, QUEUE + 2) + ", " + m.read(0, QUEUE + 3) + "]";
+}
+print("1a7a8 ok: both directions, the boundary, the three-pass network, and the out-of-range byte");
