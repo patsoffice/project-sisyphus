@@ -4597,3 +4597,66 @@ void sis_158cc(uint8_t *mem, int flag,
         slot += 0x7Cu;
     }
 }
+
+/* $253EC's oscillator, $25440 to $2548A. Both clamps are INCLUSIVE:
+ * $25444's `ble` leaves 2 alone and trips only on 3, and $2545A's
+ * `bge` leaves -22 alone, so each end is reached and held for one
+ * call before the direction flips. */
+static void tick_osc(uint8_t *mem, uint32_t slot)
+{
+    int8_t acc = (int8_t)(mem[slot + 0x68u] + mem[slot + 0x69u]);
+
+    if (acc > 2) {
+        acc = 2;
+        mem[slot + 0x69u] = 0xFFu;
+    } else if (acc < -22) {
+        acc = -22;
+        mem[slot + 0x69u] = 1u;
+    }
+    mem[slot + 0x68u] = (uint8_t)acc;
+
+    /* $2546E: only an odd accumulator moves the tick, so it advances
+     * on half the calls. */
+    if ((mem[slot + 0x68u] & 1u) != 0u) {
+        int8_t n = (int8_t)(mem[slot + 0x70u] + 1u);
+
+        mem[slot + 0x70u] = (uint8_t)n;
+        if (n > 40) {
+            mem[slot + 0x70u] = 0xFFu;
+            /* The only place this routine turns itself off. */
+            mem[slot + 0xD8u] = 0;
+        }
+    }
+}
+
+void sis_253ec(uint32_t slot, const struct sis_253ec *t)
+{
+    uint8_t *mem = t->mem;
+    int16_t mode = (int16_t)(int8_t)mem[slot + 0x1Au];
+    int skip;
+
+    /* $2540E through $2543A: the gate first, then FIVE SEPARATE
+     * compares against 2, 4, $A, $B and 7. They are not a range -
+     * 3, 5, 6, 8 and 9 all fall through to the oscillator - and the
+     * ROM spends a compare and a branch on each. */
+    skip = mem[slot + 0xD8u] == 0u || mode == 2 || mode == 4 ||
+           mode == 10 || mode == 11 || mode == 7;
+    if (!skip)
+        tick_osc(mem, slot);
+
+    /* $25492 and $2549E bound the mode through an address register,
+     * signed, so a negative one or one past 11 returns having done
+     * only the oscillator. */
+    if (mode < 0 || mode > 11)
+        return;
+
+    /* The twelve arms reach $121B8, $158AC, $1B9CC and nineteen more,
+     * and none of those contexts is built yet. Witnessed with the arm
+     * it would have taken, so a board is visibly short of the switch
+     * rather than quietly running none of it. */
+    if (t->calls != NULL) {
+        t->calls->arm = (unsigned int)mode;
+        t->calls->slot = slot;
+        ++t->calls->n;
+    }
+}

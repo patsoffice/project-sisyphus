@@ -6100,6 +6100,100 @@ int main(void)
         check(get32(atl_mem, 0x2004) == 0xFFFB0000u, "m1 vy");
     }
 
+    /* $253EC's structural half, the same ground diff_253ec pins on
+     * the board: the gate, the five skipping modes, both inclusive
+     * clamps with their direction flips, the odd-only tick, and the
+     * mode bound. */
+    {
+        /* Its own image. The block above has an `atl_mem` too and
+         * this is NOT that one - both are block-scoped statics in
+         * sibling blocks, so they are independent arrays that happen
+         * to share a name. */
+        static uint8_t atl_mem[0x1000];
+        const uint32_t s = 0x800u;
+        struct sis_253ec_calls dcalls;
+        struct sis_253ec dctx;
+        unsigned int k;
+        static const int skipmodes[5] = {2, 4, 10, 11, 7};
+
+        memset(atl_mem, 0, sizeof atl_mem);
+        memset(&dcalls, 0, sizeof dcalls);
+        dctx.mem = atl_mem;
+        dctx.calls = &dcalls;
+
+        /* A clear gate skips the oscillator whole. */
+        memset(atl_mem + s, 0, 0x100);
+        atl_mem[s + 0xD8u] = 0;
+        atl_mem[s + 0x68u] = 0xF6u;
+        atl_mem[s + 0x69u] = 1;
+        sis_253ec(s, &dctx);
+        check(atl_mem[s + 0x68u] == 0xF6u, "d0 a clear gate holds the acc");
+
+        /* And so does each of the five modes, individually. */
+        for (k = 0; k < 5u; k++) {
+            memset(atl_mem + s, 0, 0x100);
+            atl_mem[s + 0xD8u] = 1;
+            atl_mem[s + 0x1Au] = (uint8_t)skipmodes[k];
+            atl_mem[s + 0x68u] = 0xF6u;
+            atl_mem[s + 0x69u] = 1;
+            sis_253ec(s, &dctx);
+            check(atl_mem[s + 0x68u] == 0xF6u, "d1 a skipping mode holds it");
+        }
+
+        /* Mid-band it steps; 2 is under the clamp and 3 trips it. */
+        memset(atl_mem + s, 0, 0x100);
+        atl_mem[s + 0xD8u] = 1;
+        atl_mem[s + 0x68u] = 0xF6u;
+        atl_mem[s + 0x69u] = 1;
+        sis_253ec(s, &dctx);
+        check(atl_mem[s + 0x68u] == 0xF7u, "d2 the acc steps by the dir");
+        check(atl_mem[s + 0x69u] == 1u, "d2 and the dir holds mid-band");
+
+        memset(atl_mem + s, 0, 0x100);
+        atl_mem[s + 0xD8u] = 1;
+        atl_mem[s + 0x68u] = 2;
+        atl_mem[s + 0x69u] = 1;
+        sis_253ec(s, &dctx);
+        check(atl_mem[s + 0x68u] == 2u, "d3 past 2 is forced back to 2");
+        check(atl_mem[s + 0x69u] == 0xFFu, "d3 and flips the dir");
+
+        memset(atl_mem + s, 0, 0x100);
+        atl_mem[s + 0xD8u] = 1;
+        atl_mem[s + 0x68u] = 0xEAu;
+        atl_mem[s + 0x69u] = 0xFFu;
+        sis_253ec(s, &dctx);
+        check(atl_mem[s + 0x68u] == 0xEAu, "d4 past -22 is forced back");
+        check(atl_mem[s + 0x69u] == 1u, "d4 and flips the dir");
+
+        /* The tick, and the one path that clears the gate. */
+        memset(atl_mem + s, 0, 0x100);
+        atl_mem[s + 0xD8u] = 1;
+        atl_mem[s + 0x68u] = 0xF6u;
+        atl_mem[s + 0x69u] = 1;
+        atl_mem[s + 0x70u] = 0x28u;
+        sis_253ec(s, &dctx);
+        check(atl_mem[s + 0x70u] == 0xFFu, "d5 a tick past 40 becomes -1");
+        check(atl_mem[s + 0xD8u] == 0u, "d5 and clears the gate");
+
+        /* The bound: 11 witnesses an arm, 12 does not. */
+        memset(atl_mem + s, 0, 0x100);
+        atl_mem[s + 0x1Au] = 11;
+        dcalls.n = 0;
+        sis_253ec(s, &dctx);
+        /* cppcheck cannot see sis_253ec across the translation unit,
+         * so it propagates the zero above and calls both of these
+         * conditions known. The witness is exactly what is being
+         * tested. */
+        /* cppcheck-suppress knownConditionTrueFalse */
+        check(dcalls.n == 1u && dcalls.arm == 11u, "d6 mode 11 dispatches");
+        memset(atl_mem + s, 0, 0x100);
+        atl_mem[s + 0x1Au] = 12;
+        dcalls.n = 0;
+        sis_253ec(s, &dctx);
+        /* cppcheck-suppress knownConditionTrueFalse */
+        check(dcalls.n == 0u, "d6 and 12 returns without one");
+    }
+
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         return 1;

@@ -826,6 +826,31 @@ void sis_17f66(uint32_t slot, const struct sis_17f66 *t);
  * the same way, recording the slot instead of running it, so a
  * board that has no landing context yet is visibly short rather
  * than quietly skipping the respawn. */
+/* $253EC: the per-slot attract driver, and the routine that gates
+ * attract advancing at all - $2573A, $2575E and $257CC are its three
+ * calls to $17F66, which reaches $1815A, which writes the $40075A
+ * timer that rotates the setup word. docs/ab-ram.md has that trail.
+ *
+ * THE STRUCTURAL HALF IS PORTED, which is the oscillator in front of
+ * a twelve-arm jump table on the slot's mode byte. The arms reach
+ * twenty-two routines whose contexts are not built, so they are
+ * witnessed rather than taken.
+ *
+ * The slot is a mem offset, as sis_1815a and sis_17f66 take it, and
+ * arrives as the one long argument at sp+4. */
+struct sis_253ec_calls {
+    unsigned int arm;    /* the mode the switch would have taken */
+    uint32_t slot;
+    unsigned int n;
+};
+
+struct sis_253ec {
+    uint8_t *mem;
+    struct sis_253ec_calls *calls;
+};
+
+void sis_253ec(uint32_t slot, const struct sis_253ec *t);
+
 struct sis_251de_calls {
     uint32_t tick_slot;  /* the last slot handed to $253EC */
     unsigned int ticks;
