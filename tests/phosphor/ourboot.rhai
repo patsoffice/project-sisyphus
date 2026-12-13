@@ -285,7 +285,25 @@ if nonzero == 0 {
           "in front of it: the row came out negative, or $1A668 " +
           "read its tables as zero.";
 }
-print("the decoded row filled " + nonzero + " of 36 words at $400706");
+
+// AND FOLLOW IT INTO THE PLAYFIELD. A filled row buffer only proves
+// the decode ran; the blit after it is what puts pixels on screen,
+// and $A00000 is blank for the whole of a normal run - $12174 clears
+// it and nothing fills it, because the fill lives under $16EC6 which
+// $11452 still declines. So these are the only pixels our cartridge
+// draws, and they are worth asserting: the decode, the blit and the
+// two bank switches around them all have to work to get here.
+let drawn = 0;
+for i in 0..0x2000 {
+    if m.read(0, 0xA00000 + i) != 0 { drawn += 1; }
+}
+if drawn == 0 {
+    throw "the row buffer filled but the playfield at $A00000 is " +
+          "still blank across both pages, so $14094's blit did not " +
+          "land it - check the destination wrap and the bank switches.";
+}
+print("the decoded row filled " + nonzero + " of 36 words at $400706 " +
+      "and the blit put " + drawn + " bytes into the playfield");
 
 // Both walks decline the one field that would cost a whole
 // sis_121b8, and both counts must be zero: a dead record never
