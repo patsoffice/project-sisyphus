@@ -2786,6 +2786,71 @@ int main(void)
               "turnvel $80000000 negates to itself");
     }
     {
+        /* Round banner. The board differential owns the blit
+         * sequence and the two gates; these own the fraction
+         * strings, which it cannot reach without staging a BIOS
+         * descriptor it has no business staging. */
+#define BN_SETUP 0x100u
+#define BN_IDX 0x102u
+#define BN_FRAC 0x104u
+#define BN_DESC 0x110u
+#define BN_BUF 0x140u
+#define BN_TAB0 0x200u
+#define BN_TAB1 0x240u
+        static uint8_t mem[0x400];
+        struct sis_28232 bn;
+        struct bios_blit st;
+        static const struct { int16_t rem; const char *s; } want[] = {
+            { 3, "1/4" }, { 4, "1/3" }, { 6, "1/2" },
+            { 8, "2/3" }, { 9, "3/4" }, { 0, "   " },
+            { 1, "   " }, { 11, "   " },
+        };
+        unsigned int k;
+
+        for (k = 0; k < sizeof want / sizeof want[0]; k++) {
+            memset(mem, 0, sizeof mem);
+            memset(&st, 0, sizeof st);
+            memset(&bn, 0, sizeof bn);
+            bn.mem = mem;
+            bn.setup = BN_SETUP;
+            bn.idx = BN_IDX;
+            bn.frac = BN_FRAC;
+            bn.desc = BN_DESC;
+            bn.tab0 = BN_TAB0;
+            bn.tab1 = BN_TAB1;
+            bn.str0 = 0x228CAu;
+            bn.str1 = 0x228D6u;
+            bn.stage = &st;
+            put32(mem, BN_DESC + 2u, BN_BUF);
+            put16(mem, BN_IDX, 0);
+            put16(mem, BN_FRAC, (uint16_t)(12 * 2 + want[k].rem));
+            sis_28232(&bn);
+            check(mem[BN_BUF] == 0x20, "28232 a leading space");
+            check(mem[BN_BUF + 1u] == (uint8_t)want[k].s[0],
+                  "28232 the fraction's first character");
+            check(mem[BN_BUF + 2u] == (uint8_t)want[k].s[1],
+                  "28232 its second");
+            check(mem[BN_BUF + 3u] == (uint8_t)want[k].s[2],
+                  "28232 its third");
+            check(mem[BN_BUF + 4u] == 0, "28232 and the terminator");
+        }
+
+        /* The setup word of 2 drops the attribute by $2000 and
+         * suppresses the $1800 blits, so four calls become two. */
+        memset(mem, 0, sizeof mem);
+        memset(&st, 0, sizeof st);
+        put32(mem, BN_DESC + 2u, BN_BUF);
+        put16(mem, BN_IDX, 0xFFFFu);
+        put16(mem, BN_SETUP, 0);
+        sis_28232(&bn);
+        check(st.n == 2u, "28232 an index of -1 stops after two blits");
+
+        memset(&st, 0, sizeof st);
+        put16(mem, BN_SETUP, 2);
+        sis_28232(&bn);
+        check(st.n == 1u, "28232 and a setup word of 2 leaves one");
+    }
+    {
         /* Presupport output feeds the support anchor. */
         static uint8_t mem[0x600];
         static uint8_t slot[0x100];

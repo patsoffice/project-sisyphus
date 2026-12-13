@@ -3,6 +3,7 @@
  * and the flag byte the orientation code fills in. */
 #include "slots.h"
 
+#include "biosabi.h"
 #include "dchain.h"
 #include "membus.h"
 #include "rand.h"
@@ -3605,6 +3606,67 @@ static int wave_rec(uint8_t *mem, uint32_t r, int i,
     if ((int16_t)setup_u16(mem, r + 2u) == -1)
         sis_18972(mem, r, t->pack);
     return fired;
+}
+
+/* The three characters a remainder spells, or three spaces. */
+static void banner_frac(uint8_t *mem, uint32_t buf, int16_t rem)
+{
+    static const char tab[5][4] = {
+        { 3, '1', '/', '4' }, { 4, '1', '/', '3' },
+        { 6, '1', '/', '2' }, { 8, '2', '/', '3' },
+        { 9, '3', '/', '4' },
+    };
+    int k;
+
+    for (k = 0; k < 5; k++) {
+        if (rem == (int16_t)tab[k][0]) {
+            mem[buf] = (uint8_t)tab[k][1];
+            mem[buf + 1u] = (uint8_t)tab[k][2];
+            mem[buf + 2u] = (uint8_t)tab[k][3];
+            mem[buf + 3u] = 0;
+            return;
+        }
+    }
+    mem[buf] = 0x20;
+    mem[buf + 1u] = 0x20;
+    mem[buf + 2u] = 0x20;
+    mem[buf + 3u] = 0;
+}
+
+void sis_28232(const struct sis_28232 *t)
+{
+    uint8_t *mem = t->mem;
+    struct sis_textblit tb;
+    int16_t base = rd_w(mem, t->setup) == 2u ? (int16_t)0x2000 : (int16_t)0;
+    int16_t v = (int16_t)rd_w(mem, t->idx);
+    /* The scale is a WORD shift, so the index wraps in 16 bits
+     * rather than growing. */
+    uint32_t off = (uint32_t)(uint16_t)(int16_t)((int16_t)(v + 1) * 4);
+    int16_t attr = (int16_t)(0x3400 - base);
+    int16_t n;
+    int16_t rem;
+    uint32_t buf;
+
+    tb.desc = t->desc;
+    tb.stage = t->stage;
+    if (base == 0)
+        bios_stage_blit(t->stage, BIOS_THUNK_2572,
+                        rd_l(mem, t->tab0 + off), 0x1800u);
+    bios_stage_blit(t->stage, BIOS_THUNK_2572, rd_l(mem, t->tab1 + off),
+                    (uint16_t)attr);
+    if (v == -1)
+        return;
+    if (base == 0)
+        bios_stage_blit(t->stage, BIOS_THUNK_2572, t->str0, 0x1800u);
+    bios_stage_blit(t->stage, BIOS_THUNK_2572, t->str1, (uint16_t)attr);
+    n = (int16_t)((int16_t)rd_w(mem, t->frac) / 12);
+    rem = (int16_t)((int16_t)rd_w(mem, t->frac) % 12);
+    sis_28e3c(mem, &tb, (int32_t)n, 0, 0x21, 0x1C, 2, attr);
+    /* Through the pointer the descriptor holds, not into it. */
+    buf = rd_l(mem, t->desc + 2u);
+    mem[buf] = 0x20;
+    banner_frac(mem, buf + 1u, rem);
+    sis_28f62(mem, &tb, 0x23, 0x1C, attr);
 }
 
 void sis_1844a(const struct sis_1844a *t)

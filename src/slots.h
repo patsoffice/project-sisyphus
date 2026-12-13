@@ -370,6 +370,35 @@ struct sis_1844a {
 
 void sis_1844a(const struct sis_1844a *t);
 
+/* Round banner (FUN_00028232): the setup word picks an
+ * attribute base, 2 taking $2000, which both SUPPRESSES every
+ * $1800 blit and moves the others from $3400 down to $1400.
+ *
+ * `idx` indexes two ROM pointer tables at (word + 1) * 4, the
+ * scale being a WORD shift, and a word of -1 ends the routine
+ * after the first pair rather than drawing the fraction.
+ *
+ * The fraction is a LOOKUP, not arithmetic: `frac` divided by
+ * 12 is blitted as a number and its REMAINDER selects one of
+ * five literal strings - 1/4, 1/3, 1/2, 2/3, 3/4 - or three
+ * spaces for anything else. The string is written through the
+ * POINTER the descriptor holds at +2, after a leading space,
+ * which is the convention every text descriptor here uses. */
+struct sis_28232 {
+    uint8_t *mem;
+    uint32_t setup;   /* $400392 */
+    uint32_t idx;     /* $4003DE */
+    uint32_t frac;    /* $4003EA */
+    uint32_t desc;    /* $400428 */
+    uint32_t tab0;    /* $23C04 */
+    uint32_t tab1;    /* $23C18 */
+    uint32_t str0;    /* $228CA */
+    uint32_t str1;    /* $228D6 */
+    struct bios_blit *stage;
+};
+
+void sis_28232(const struct sis_28232 *t);
+
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is
