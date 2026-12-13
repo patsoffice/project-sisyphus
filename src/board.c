@@ -811,14 +811,23 @@ static const struct sis_1101e board_master = {
 
 /* ---- $11452, arm 1's setup pass ---- */
 
-/* NO AUDIT STAGING RECORD. bios_audit is 36 bytes of writable RAM -
- * an entry long, seven argument longs and a count - and adding it
- * overflowed .bss into the stack's $200 headroom by exactly that
- * much. sys1.ld's note says the answer is to make context tables
- * const rather than move the stack, and a staging record cannot be
- * const because staging writes it. So the fold is declined and
- * counted, and the 36 bytes stay unspent until something in .bss
- * can move to ROM. */
+/* NO AUDIT STAGING RECORD, and the shortfall is SIXTEEN bytes rather
+ * than the record's whole size, which an earlier version of this note
+ * got wrong. bios_audit is 36 bytes - an entry long, seven argument
+ * longs and a count - and .bss runs $401C4C to $401CEC against a
+ * limit of $401D00, so there are 20 bytes of slack and it misses by
+ * 16.
+ *
+ * THE LIMIT IS NOT ARBITRARY AND THE STACK CANNOT MOVE UP. $401F00 is
+ * where the BIOS's own RAM begins - B_BIOS_LIMIT is named for exactly
+ * that boundary, and B_BIOS_TAB, _DEST, _FLAGS, _ATTR, _ZERO, _LIVE,
+ * _MODE, _REC and _CTL all live above it, through $401FFC. Our
+ * cartridge calls into the BIOS, so those are live cells and not
+ * spare RAM; the $200 below them is the stack's working room. The
+ * answer sys1.ld gives - make context tables const so they land in
+ * ROM - is the only one available.
+ *
+ * So the fold is declined and counted until 16 bytes can be found. */
 
 /* $11452, wired as far as its own addresses go and declining the six
  * sub-contexts it reaches that this board has no context for. Until
