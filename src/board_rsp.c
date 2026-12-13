@@ -665,8 +665,28 @@ const struct sis_btables board_btables = {
  * const. sis_build reads the four cursors into its emitter and
  * fills SIS_BUILD_INDEX_WORDS entries through `ix`. An initialized
  * global here overflows CART by exactly its twenty bytes because
- * .data has no region, so it lives in .bss uninitialized and
- * whoever does the page select fills it - which our sis_build does
- * NOT do. It reads what the caller supplies, so the page select
- * is the piece that still has to land before olist can be wired. */
+ * .data has no region, so it lives in .bss uninitialized.
+ *
+ * THE PAGE SELECT THAT FILLS IT, read off $26FC6 through $2704E:
+ *
+ *     d3 = ((opt_ae ^ 8) & 8) << 5        0 or $100
+ *     f6 = $A02000 + d3 * 2
+ *     fa = $A02080 + d3 * 2
+ *     fe = $A02100 + d3 * 2
+ *     ix = $A02180 + d3 * 2 - 2           $2704C subtracts the 2
+ *     count cell cleared                  $27054, `clrw A3@`
+ *
+ * The ROM re-reads $4003B0 for this rather than keeping the word
+ * it just wrote, which display.c already notes at the publish.
+ * Checked against the board at frame 400, where the count was 7
+ * and so every cursor had advanced $E: $A0220E, $A0228E, $A0230E
+ * and $A0238C, which is the formula plus that advance to the byte.
+ *
+ * THIS LIVES INSIDE $26F3E AND OUR PORT LIFTED IT OUT. sis_build
+ * reads the cursors the caller hands it, so wiring olist means
+ * either putting the select back where the ROM has it - it needs
+ * only opt_ae, which sis_build already takes - or computing it in
+ * the caller. The first is faithful and the second is not, but
+ * either is a change to a ported routine rather than a wiring
+ * edit, so it wants its own differential. */
 struct sis_bpage board_bpage;
