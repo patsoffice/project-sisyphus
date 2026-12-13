@@ -165,12 +165,19 @@ if !found {
           "we think it is";
 }
 
-// The pub arm is wired now, so its address must never reach the
-// record: $19BAA takes its early return on the live flag word and
-// records nothing. The marble and foe arms are still unwired, so
-// $158CC and $1493C are recorded on every arm 0 frame beside
-// $13EE6. All three sit next to it in the first frame's records,
-// which is the same window the scan above already relies on.
+// The pub and marble arms are wired now, so neither address may
+// reach the record: $19BAA takes its early return on the live
+// flag word, and $158CC walks two records that are dead at
+// +0x18, so its dispatcher returns before reading anything. The
+// foe arm is still unwired, so $1493C is recorded on every arm 0
+// frame beside $13EE6, both in the first frame's records - the
+// same window the scan above already relies on.
+//
+// The marble arm declines ONE field rather than running it: the
+// $121B8 shell. That decline is counted, and the count must be
+// zero here, because a dead record never reaches the call. A
+// non-zero count would mean a marble went live, which no state
+// this board dispatches can do.
 let seen_pub = false;
 let seen_marb = false;
 let seen_foe = false;
@@ -186,18 +193,23 @@ if seen_pub {
     throw "$19BAA reached the pending record, so board_19baa ran " +
           "past its flag word early return. Table: " + dump;
 }
-if !seen_marb {
-    throw "$158CC left the pending record: the marble arm stopped " +
-          "being reached or was wired without updating this check. " +
-          "Table: " + dump;
+if seen_marb {
+    throw "$158CC reached the pending record, so the marble arm " +
+          "stopped being wired. Table: " + dump;
 }
 if !seen_foe {
     throw "$1493C left the pending record: the foe arm stopped " +
           "being reached or was wired without updating this check. " +
           "Table: " + dump;
 }
-print("pub arm wired: no $19BAA in the record, $158CC and $1493C " +
-      "still pending");
+let shell = sym32(m, "sis_board_shell_declined", 4);
+if shell != 0 {
+    throw "the $121B8 shell was declined " + shell + " times, so a " +
+          "marble record went live and the shell context is now " +
+          "needed for real.";
+}
+print("pub and marble arms wired: neither in the record, the shell " +
+      "declined 0 times, $1493C still pending");
 print("master machine: state $" + master.to_hex() +
       " dispatched every frame, 0 declined, " + pend_n + " pending records");
 

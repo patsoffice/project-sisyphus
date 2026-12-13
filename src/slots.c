@@ -4572,7 +4572,12 @@ void sis_158f6(uint8_t *mem, uint32_t slot, int flag,
     }
     sis_syncpos(s);
     sis_mover(s, &t->mv);
-    sis_121b8(mem, slot, t->shell);
+    if (t->shell != NULL) {
+        sis_121b8(mem, slot, t->shell);
+    } else {
+        t->declined->slot = slot;
+        ++t->declined->n;
+    }
 }
 
 __attribute__((section(".text.atl")))

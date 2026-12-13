@@ -696,6 +696,7 @@ struct sis_13068_decline sis_board_drive_declined;
  * and .text_a has ~174 bytes free, while board_rsp.c falls into
  * .text_c through the catch-all. */
 extern const struct sis_19baa board_19baa;
+extern const struct sis_158cc board_158cc;
 
 static const struct sis_12fd0 board_helper = {
     .mem = SIS_MEM,
@@ -718,7 +719,7 @@ static const struct sis_10fce board_frame = {
     .heart = B_HEART,
     .pend = &sis_board_pending,
     .text = &board_textwalk,
-    .marb = NULL,    /* $158CC, wants the marble closure */
+    .marb = &board_158cc, /* $158CC, wired; its shell is declined */
     .pub = &board_19baa, /* $19BAA, wired: flag word stays 1 */
 
     .helper = &board_helper,

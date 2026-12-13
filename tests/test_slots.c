@@ -5813,6 +5813,38 @@ int main(void)
         }
     }
     {
+        /* D0b: a null shell DECLINES the $121B8 call and records
+         * the slot, rather than dereferencing it. A dead record
+         * never gets that far, which is why the board can wire
+         * this walk with the shell left out: the decline count
+         * stays zero until a marble goes live. */
+        static uint8_t atl_mem[ATL_MEMSZ];
+        struct sis_158cc at;
+        struct sis_121b8_decline dec;
+        struct sis_mover mv;
+
+        memset(atl_mem, 0, sizeof atl_mem);
+        memset(&dec, 0, sizeof dec);
+        atl_mv_init(&mv, atl_mem);
+        memset(&at, 0, sizeof at);
+        at.marb = A_MARB0;
+        at.mv = mv;
+        at.shell = NULL;
+        at.declined = &dec;
+
+        /* Both records dead: the dispatcher returns on +0x18
+         * before it reads the shell, so nothing is declined. */
+        sis_158cc(atl_mem, 1, &at);
+        check(dec.n == 0, "d0b a dead table declines nothing");
+
+        /* One live record on the plain path reaches the call and
+         * declines it, naming the slot it was for. */
+        atl_trio_stage(atl_mem);
+        sis_158cc(atl_mem, 1, &at);
+        check(dec.n == 1 && dec.slot == A_MARB0,
+              "d0b a live record declines the shell by slot");
+    }
+    {
         /* D1: countdown '!' arm retargets then runs the
          * trio. Marble slots stay off the player bases,
          * so every primary gate stays shut. */

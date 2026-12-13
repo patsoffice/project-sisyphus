@@ -272,3 +272,63 @@ const struct sis_19baa board_19baa = {
     .unt1 = 0x1F0E2u, /* $18F70 */
     .randcell = 0x4003A6u, /* $13AA2/$13AC2 */
 };
+
+/* ---- $158CC's marble walk ---- */
+
+/* The dispatcher's working state for the sight scan. Mutable,
+ * so .bss rather than ROM; the ROM threads the same pair
+ * through its own registers. */
+struct sis_sstate sis_board_marb_sst;
+
+/* And the witness for the one field this context cannot serve.
+ * See struct sis_121b8_decline. */
+struct sis_121b8_decline sis_board_shell_declined;
+
+/* $158CC walks TWO stride-$7C records at $4009A4 and hands each
+ * to the dispatcher. Both the base and the stride are the ROM's
+ * own, read off $158CE as `move.l #$004009A4,D3` and confirmed
+ * a second way: stepping the real board through $158CC with
+ * tests/phosphor/harvest.rhai names $4009A4 and nothing else in
+ * that frame.
+ *
+ * WHAT THE DISPATCHER NEEDS DEPENDS ON THE RECORD. $158F6 tests
+ * +0x18 first and returns on 0, so a dead table reaches none of
+ * the fields below. A +0x18 of 2 takes the respawn path, which
+ * is `rsp`, `sst` and `sight`; anything else live takes the
+ * mover and then the $121B8 shell.
+ *
+ * In every state this board dispatches the two records are 0:
+ * measured, not argued - $4009A4 +0x18 reads 0 after 2606
+ * frames, and the harvest's passive run through $158CC is 389
+ * steps against 25335 for a planted live record. So the deep
+ * fields below are transcribed and UNEXERCISED, and the shell
+ * is declined rather than guessed.
+ *
+ * `rsp` and `sight` are not re-derived: they are the same
+ * closure board_19baa already carries, so one transcription
+ * serves both and a correction to either reaches both. */
+const struct sis_158cc board_158cc = {
+    .marb = 0x4009A4u, /* $158CE, and the harvest */
+    .mv = {
+        .mem = 0x00000000u,
+        .wbase = 0x400018u,  /* $18444 walks the PLAYER slots */
+        /* A VALUE where the ROM reads w($400396). The struct
+         * takes a count rather than a cell, so a one-player
+         * game walks one extra record here; that record is dead
+         * at +0x18 and the scan skips it, so the answer is the
+         * same and only the trip count differs. */
+        .nslots = 2,
+        .cslots = 2,
+        .eff6 = 0x1EFF6u,    /* $18496 target pointers */
+        .eef8 = 0x1EEF8u,    /* $261D4 rescale curve */
+        .flag = 0x40039Cu,   /* $2861C accum bit */
+        /* The port's own note: marble slots never equal a player
+         * base, so the ROM's slot-identity test never fires. */
+        .primary = 0
+    },
+    .rsp = &board_19baa.ground,
+    .shell = NULL,
+    .sst = &sis_board_marb_sst,
+    .sight = &board_19baa.a40.e42.sight,
+    .declined = &sis_board_shell_declined
+};

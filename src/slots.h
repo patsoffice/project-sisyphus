@@ -70,6 +70,21 @@ void sis_mover(uint8_t *slot, const struct sis_mover *t);
  * here; tests own those structs the way the setup port
  * owns its sight state. The live table base is $4009A4;
  * tests stage their own base in marb. */
+/* A null `shell` DECLINES the $121B8 call and counts it, rather
+ * than dereferencing it. That context is the largest in the
+ * port - it carries a whole sis_t6g, its own sis_respawn, and
+ * fifteen more sub-structs - so a board may well have every
+ * other field of this one and not that. `declined` is then
+ * REQUIRED, the same way the other witnesses are.
+ *
+ * The gate only matters for a LIVE record: $158F6 returns on a
+ * +0x18 of 0 before reading any of these, so a table of dead
+ * records reaches neither the shell nor the respawn path. */
+struct sis_121b8_decline {
+    uint32_t slot;
+    unsigned int n;
+};
+
 struct sis_158cc {
     uint32_t marb;
     struct sis_mover mv;
@@ -77,6 +92,7 @@ struct sis_158cc {
     const struct sis_121b8 *shell;
     struct sis_sstate *sst;
     const struct sis_sight *sight;
+    struct sis_121b8_decline *declined;
 };
 
 /* Slot dispatcher: status-0 slots skip, a positive +0x6C
