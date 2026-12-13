@@ -896,3 +896,26 @@ void sis_1101e(const struct sis_1101e *t)
         break;
     }
 }
+
+void sis_2ff28(const struct sis_bankcopy *t)
+{
+    wr_w(t->mem, t->dst, rd_w(t->mem, t->src));
+}
+
+void sis_2ff40(const struct sis_bankcopy *t, int16_t sel)
+{
+    uint32_t off = (uint32_t)(int32_t)(int16_t)(sel * 2);
+
+    wr_w(t->mem, t->dst + off, rd_w(t->mem, t->src));
+}
+
+uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel)
+{
+    /* The window read is the first thing the ROM does and its
+     * value is thrown away on the next instruction. It is kept
+     * because on the board the read is the whole point. */
+    uint32_t off = (uint32_t)(int32_t)(int16_t)(sel * 32);
+
+    (void)rd_w(t->mem, t->window);
+    return rd_w(t->mem, t->table + off);
+}

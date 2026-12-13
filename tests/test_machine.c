@@ -3239,6 +3239,67 @@ static void t_1464a(void)
           "1464a an occupied first record checks the second");
 }
 
+/* The three bank switchers. On the board they exist for their
+ * addresses and the data goes nowhere, so the board script can
+ * only pin the shape; the arithmetic is pinned here, where the
+ * window is ours and the words land. */
+#define L_SRC 0x200u
+#define L_DST 0x300u
+#define L_WIN 0x400u
+/* High enough that the negative half of the index wrap is still
+ * inside the image: $10000 less $8000 is $8000. */
+#define L_TAB 0x10000u
+
+static void t_banks(void)
+{
+    struct sis_bankcopy cp;
+    struct sis_bankword bw;
+
+    memset(mem, 0, MEM_BYTES);
+    cp.mem = mem;
+    cp.src = L_SRC;
+    cp.dst = L_DST;
+    bw.mem = mem;
+    bw.window = L_WIN;
+    bw.table = L_TAB;
+
+    put16(L_SRC, 0xBEEF);
+    sis_2ff28(&cp);
+    check(get16(L_DST) == 0xBEEF, "2ff28 copies the one word");
+
+    /* The argument moves the destination by TWO per step, and
+     * only the destination: zero lands where $2FF28 does. */
+    put16(L_DST, 0);
+    sis_2ff40(&cp, 0);
+    check(get16(L_DST) == 0xBEEF, "2ff40 with zero copies in place");
+    sis_2ff40(&cp, 3);
+    check(get16(L_DST + 6) == 0xBEEF, "2ff40 steps the destination by two");
+    check(get16(L_DST + 2) == 0 && get16(L_DST + 4) == 0,
+          "2ff40 and writes nothing in between");
+
+    /* A negative argument reaches backwards, the index being a
+     * plain signed word. */
+    sis_2ff40(&cp, -2);
+    check(get16(L_DST - 4) == 0xBEEF, "2ff40 a negative argument reaches back");
+
+    /* $2FFB8 answers the table word 32 bytes per argument. */
+    put16(L_TAB, 0x1111);
+    put16(L_TAB + 32, 0x2222);
+    put16(L_TAB + 64, 0x3333);
+    check(sis_2ffb8(&bw, 0) == 0x1111, "2ffb8 answers the table's own word");
+    check(sis_2ffb8(&bw, 1) == 0x2222, "2ffb8 steps by 32");
+    check(sis_2ffb8(&bw, 2) == 0x3333, "2ffb8 and keeps stepping");
+
+    /* THE INDEX IS A WORD. $800 arguments is $10000 bytes, which
+     * truncates to zero, so the table wraps rather than running
+     * off; $400 lands on -$8000, the far side of the same wrap. */
+    check(sis_2ffb8(&bw, 0x800) == 0x1111,
+          "2ffb8 the index wraps every $800 arguments");
+    put16(L_TAB - 0x8000u, 0x4444);
+    check(sis_2ffb8(&bw, 0x400) == 0x4444,
+          "2ffb8 and $400 lands on the negative half");
+}
+
 int main(void)
 {
     pthread_t th;
@@ -3288,6 +3349,7 @@ int main(void)
     t_audit();
     t_register();
     t_counter();
+    t_banks();
     /* The check above runs before these three, so without this one
      * a failure in any of them would still exit 0. */
     if (failures != 0) {

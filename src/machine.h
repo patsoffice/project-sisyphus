@@ -694,4 +694,43 @@ struct sis_1464a {
 
 void sis_1464a(const struct sis_1464a *t);
 
+/* The three bank switchers (FUN_0002FF28, FUN_0002FF40 and
+ * FUN_0002FFB8).
+ *
+ * THEY EXIST FOR THEIR ADDRESSES, NOT THEIR DATA. Each touches
+ * the window at $080000, and on the board the touch is the
+ * point: the destination of the two word copies is not RAM, so
+ * nothing lands there, and the word $2FFB8 answers comes out of
+ * a part of the image that holds nothing. To this port they are
+ * what the 68010 sees - two ordinary word moves and two
+ * ordinary reads - and that is all they are modeled as.
+ *
+ * $2FF28 copies the word at `src` to `dst`. $2FF40 copies it to
+ * `dst` plus twice its argument. Both save and restore A2,
+ * which in C is nothing at all; it is noted because it is the
+ * only thing a caller of either can observe.
+ *
+ * $2FFB8 masks interrupts, reads `window`, and answers the word
+ * at `table` plus 32 times its argument. The mask and its
+ * restore are not modeled: there is no interrupt state here to
+ * mask. ITS INDEX IS A WORD - the argument is shifted left five
+ * in a long but used as the low word of it - so the index wraps
+ * every $800 arguments instead of running off the table, and a
+ * large or negative argument reaches backwards. */
+struct sis_bankcopy {
+    uint8_t *mem;
+    uint32_t src;  /* $87A28 */
+    uint32_t dst;  /* $87A48 */
+};
+
+struct sis_bankword {
+    const uint8_t *mem;
+    uint32_t window;  /* $080000, read and discarded */
+    uint32_t table;   /* $80080 */
+};
+
+void sis_2ff28(const struct sis_bankcopy *t);
+void sis_2ff40(const struct sis_bankcopy *t, int16_t sel);
+uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel);
+
 #endif /* SISYPHUS_MACHINE_H */
