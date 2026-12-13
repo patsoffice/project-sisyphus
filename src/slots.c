@@ -4629,6 +4629,46 @@ static void tick_osc(uint8_t *mem, uint32_t slot)
     }
 }
 
+/* $256D2, arm 0. A three-test guard chain either runs a one-shot
+ * transition to mode 8 or falls to the common path - $253BC, $17F66
+ * and $121B8, each handed the slot. The common path is the one that
+ * reaches the attract chaser, so which way the guard falls decides
+ * whether attract can advance at all; docs/ab-ram.md has the trail.
+ *
+ * THE +$58 TEST ACCEPTS THREE VALUES, each its own compare: zero at
+ * $256DE, 53 at $256E6 and 52 at $256F0. 51 and 54 bracket the pair
+ * and both fall through, which diff_253ec pins. */
+static void arm0(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
+{
+    uint8_t v58 = mem[slot + 0x58u];
+
+    if (mem[slot + 0xCBu] != 0u && mem[slot + 0x36u] == 0u &&
+        (v58 == 0u || v58 == 53u || v58 == 52u)) {
+        mem[slot + 0x56u] = 9u;
+        mem[slot + 0x57u] = 10u;
+        /* Clears its own flag, so the transition is one-shot. */
+        mem[slot + 0xCBu] = 0;
+        mem[slot + 0x1Au] = 8u;
+        setup_put32(mem, slot + 0xCCu, 0x216AAu);
+        mem[slot + 0xD0u] = 0;
+        /* $2571A pushes $53 and calls through D2, which $253FA
+         * loaded with $158AC. Only the low byte is read. */
+        (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x53u);
+        mem[slot + 0xD1u] = 1u;
+        return;
+    }
+
+    sis_syncpos(mem + slot);
+    if (t->chase != NULL)
+        sis_17f66(slot, t->chase);
+    else if (t->calls != NULL)
+        ++t->calls->chase_declined;
+    if (t->shell != NULL)
+        sis_121b8(mem, slot, t->shell);
+    else if (t->calls != NULL)
+        ++t->calls->shell_declined;
+}
+
 void sis_253ec(uint32_t slot, const struct sis_253ec *t)
 {
     uint8_t *mem = t->mem;
@@ -4650,10 +4690,19 @@ void sis_253ec(uint32_t slot, const struct sis_253ec *t)
     if (mode < 0 || mode > 11)
         return;
 
-    /* The twelve arms reach $121B8, $158AC, $1B9CC and nineteen more,
-     * and none of those contexts is built yet. Witnessed with the arm
-     * it would have taken, so a board is visibly short of the switch
-     * rather than quietly running none of it. */
+    /* $254A8: the mode doubles into an index, the word at $254BA is
+     * an offset from $254BA, and `jmp %pc@($254BA,%d0:w)` takes it.
+     * Decoding the twelve words gives the arms; arm 0 is $256D2 and
+     * holds one of this routine's three calls to $17F66. */
+    if (mode == 0) {
+        arm0(mem, slot, t);
+        return;
+    }
+
+    /* The other eleven reach $1B9CC, $216AA and nineteen more whose
+     * contexts are not built. Witnessed with the arm it would have
+     * taken, so a board is visibly short of the switch rather than
+     * quietly running none of it. */
     if (t->calls != NULL) {
         t->calls->arm = (unsigned int)mode;
         t->calls->slot = slot;

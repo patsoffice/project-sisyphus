@@ -138,6 +138,77 @@ let i2 = drive(m, 1, 0, 0xF6, 1, 0x27);
 want(i2.tick, 0x28, "g6 while 40 itself is under the `ble`");
 want(i2.gate, 1, "g6 and leaves the gate up");
 
+// ---- arm 0, the one the attract chain runs through ----
+//
+// The twelve arms are reached through a PC-relative word table at
+// $254BA: the mode doubles into an index, the word there is an offset
+// from $254BA, and `jmp %pc@($254BA,%d0:w)` takes it. Decoding the
+// twelve gives arm 0 at $256D2, and $2573A - one of the three calls
+// to $17F66 in this routine - is inside it.
+//
+// Arm 0 forks. A guard chain of three tests either runs a one-shot
+// TRANSITION that hands the slot to mode 8, or falls to a COMMON
+// PATH of $253BC, $17F66 and $121B8 with the slot pushed to each.
+// The common path is the one that reaches the attract chaser, so
+// which way the guard falls is the whole question.
+//
+// The gate byte is staged clear throughout so the oscillator stays
+// out of the way; mode 0 is not one of the five it skips.
+fn arm0(m, cb, m36, m58) {
+    clear_slot(m);
+    h::poke8(m, 0x400800 + 0x1A, 0);      // mode 0
+    h::poke8(m, 0x400800 + 0xCB, cb);
+    h::poke8(m, 0x400800 + 0x36, m36);
+    h::poke8(m, 0x400800 + 0x58, m58);
+    h::plant(m, 0x401280, 0x253EC, "253ec arm0", 40000, [0x400800]);
+    #{
+        "mode": m.read(0, 0x400800 + 0x1A),
+        "b56": m.read(0, 0x400800 + 0x56),
+        "b57": m.read(0, 0x400800 + 0x57),
+        "cb": m.read(0, 0x400800 + 0xCB),
+        "d0": m.read(0, 0x400800 + 0xD0),
+        "d1": m.read(0, 0x400800 + 0xD1),
+        "cc": (m.read(0, 0x400800 + 0xCC) << 24) |
+              (m.read(0, 0x400800 + 0xCD) << 16) |
+              (m.read(0, 0x400800 + 0xCE) << 8) |
+              m.read(0, 0x400800 + 0xCF)
+    }
+}
+
+// A0: all three guards satisfied - the flag set, +$36 clear, and
+// +$58 at 0 - takes the transition.
+let t0 = arm0(m, 1, 0, 0);
+want(t0.mode, 8, "a0 the transition hands the slot to mode 8");
+want(t0.b56, 9, "a0 and stamps +$56");
+want(t0.b57, 10, "a0 and +$57");
+want(t0.cb, 0, "a0 clearing its own flag, so it is one-shot");
+want(t0.cc, 0x216AA, "a0 and parking $216AA at +$CC");
+want(t0.d0, 0, "a0 with +$D0 cleared");
+want(t0.d1, 1, "a0 and +$D1 raised after the sound");
+
+// A1: +$58 of 52 and 53 are the other two the chain accepts, each
+// its own compare at $256E6 and $256F0.
+for v in [52, 53] {
+    let s = arm0(m, 1, 0, v);
+    want(s.mode, 8, "a1 +$58 of " + v + " also transitions");
+}
+
+// A2: any other +$58 falls to the common path, which leaves the mode
+// alone. 51 and 54 bracket the accepted pair.
+for v in [51, 54, 1] {
+    let s = arm0(m, 1, 0, v);
+    want(s.mode, 0, "a2 +$58 of " + v + " takes the common path");
+    want(s.cb, 1, "a2 and leaves the flag up");
+}
+
+// A3: the other two guards, each on its own.
+let g1 = arm0(m, 0, 0, 0);
+want(g1.mode, 0, "a3 a clear +$CB takes the common path");
+let g2 = arm0(m, 1, 1, 0);
+want(g2.mode, 0, "a3 and so does a non-zero +$36");
+
 print("253ec ok: the $D8 gate, the five skipping modes, the " +
       "oscillator's two inclusive clamps with their direction flips, " +
-      "and the tick that turns the gate off past 40");
+      "the tick that turns the gate off past 40, and arm 0's guard " +
+      "chain forking between the mode-8 transition and the common " +
+      "path that reaches $17F66");

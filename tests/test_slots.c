@@ -6192,6 +6192,61 @@ int main(void)
         sis_253ec(s, &dctx);
         /* cppcheck-suppress knownConditionTrueFalse */
         check(dcalls.n == 0u, "d6 and 12 returns without one");
+
+        /* Arm 0's fork, the same ground diff_253ec's a0 through a3
+         * pin. `chase` and `shell` stay null so the common path is
+         * visible as two declines rather than running two whole
+         * sub-trees; the transition takes neither. */
+        {
+            unsigned int v;
+            static const int ok58[3] = {0, 53, 52};
+            static const int no58[3] = {51, 54, 1};
+
+            for (v = 0; v < 3u; v++) {
+                memset(atl_mem + s, 0, 0x100);
+                atl_mem[s + 0xCBu] = 1;
+                atl_mem[s + 0x58u] = (uint8_t)ok58[v];
+                dctx.snd_dis = 0x900u;
+                dctx.snd_latch = 0x910u;
+                dctx.chase = NULL;
+                dctx.shell = NULL;
+                sis_253ec(s, &dctx);
+                check(atl_mem[s + 0x1Au] == 8u, "a0 transition to mode 8");
+                check(atl_mem[s + 0x56u] == 9u, "a0 stamps +$56");
+                check(atl_mem[s + 0x57u] == 10u, "a0 stamps +$57");
+                check(atl_mem[s + 0xCBu] == 0u, "a0 is one-shot");
+                check(get32(atl_mem, s + 0xCCu) == 0x216AAu, "a0 parks CC");
+                check(atl_mem[s + 0xD1u] == 1u, "a0 raises +$D1");
+            }
+
+            /* Every other +$58 falls to the common path, which leaves
+             * the mode alone and declines both calls. */
+            for (v = 0; v < 3u; v++) {
+                memset(atl_mem + s, 0, 0x100);
+                atl_mem[s + 0xCBu] = 1;
+                atl_mem[s + 0x58u] = (uint8_t)no58[v];
+                dcalls.chase_declined = 0;
+                dcalls.shell_declined = 0;
+                sis_253ec(s, &dctx);
+                check(atl_mem[s + 0x1Au] == 0u, "a2 common path holds mode");
+                check(atl_mem[s + 0xCBu] == 1u, "a2 and leaves the flag");
+                /* cppcheck-suppress knownConditionTrueFalse */
+                check(dcalls.chase_declined == 1u, "a2 declines the chase");
+                /* cppcheck-suppress knownConditionTrueFalse */
+                check(dcalls.shell_declined == 1u, "a2 declines the shell");
+            }
+
+            /* And the other two guards, each alone. */
+            memset(atl_mem + s, 0, 0x100);
+            atl_mem[s + 0xCBu] = 0;
+            sis_253ec(s, &dctx);
+            check(atl_mem[s + 0x1Au] == 0u, "a3 a clear +$CB forks common");
+            memset(atl_mem + s, 0, 0x100);
+            atl_mem[s + 0xCBu] = 1;
+            atl_mem[s + 0x36u] = 1;
+            sis_253ec(s, &dctx);
+            check(atl_mem[s + 0x1Au] == 0u, "a3 and a non-zero +$36 too");
+        }
     }
 
     if (failures != 0) {
