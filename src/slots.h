@@ -624,6 +624,21 @@ struct sis_13d38 {
 };
 
 int sis_13d38(uint32_t rec, const struct sis_13d38 *t);
+
+/* Table interpolation (FUN_0001C61E): a leaf and a pure
+ * function. The argument's top six bits pick an entry of `tab`
+ * and its low ten interpolate toward the next:
+ *
+ *     idx  = (v >> 10) - $C
+ *     frac = v & $3FF
+ *     answer = tab[idx] + ((tab[idx+1] - tab[idx]) * frac >> 10)
+ *
+ * The shift is LOGICAL and the bias SIGNED, so a negative
+ * argument indexes from the top of the range rather than below
+ * the bottom. The delta is a WORD subtract, so a pair that
+ * straddles the 16-bit wrap gives a wrapped difference. The
+ * answer is sign extended to a long. */
+int32_t sis_1c61e(const uint8_t *mem, uint32_t tab, int16_t v);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 

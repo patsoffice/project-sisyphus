@@ -3029,6 +3029,41 @@ int main(void)
             n = sis_13d38(PR_REC, &tr);
             check(n == 1, "13d38 the answer is 1 when the count runs out");
         }
+
+        {
+            /* Table interpolation. A staged table with a rising
+             * pair, a falling pair and a pair that straddles
+             * the 16-bit wrap, so each arithmetic question has
+             * its own entry. */
+#define LP_TAB 0x880u
+            static const uint16_t lt[6] = {
+                100, 200, 0x7FF0, 0x8010, 0, 0xFFFF,
+            };
+
+            memset(mem, 0, sizeof mem);
+            for (k = 0; k < 6u; k++)
+                put16(mem, LP_TAB + k * 2u, lt[k]);
+
+            /* idx 0, frac 0: exactly the entry. */
+            check(sis_1c61e(mem, LP_TAB, (int16_t)(0xC << 10)) == 100,
+                  "1c61e a zero fraction lands on the entry");
+            /* idx 0, half way to 200. */
+            check(sis_1c61e(mem, LP_TAB, (int16_t)((0xC << 10) + 0x200))
+                      == 150,
+                  "1c61e a half fraction is halfway");
+            /* idx 1 rises into the straddling pair: $7FF0 to
+             * $8010 is a WORD delta of $20, not -$FFE0. */
+            check(sis_1c61e(mem, LP_TAB, (int16_t)((0xD << 10) + 0x200))
+                      == 200 + (int16_t)((0x7FF0 - 200) / 2),
+                  "1c61e the delta is a word subtract");
+            /* idx 4 falls from 0 to $FFFF, a delta of -1, and
+             * $3FF of that shifts to -1 rather than 0: ASR
+             * floors, so a downhill pair rounds away from zero
+             * where a divide would round toward it. */
+            check(sis_1c61e(mem, LP_TAB, (int16_t)((0x10 << 10) + 0x3FF))
+                      == -1,
+                  "1c61e a downhill pair floors rather than truncates");
+        }
     }
     {
         /* Presupport output feeds the support anchor. */

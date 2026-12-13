@@ -3764,6 +3764,23 @@ static void ring_fold(const uint8_t *mem, uint32_t tab, int16_t d3,
     }
 }
 
+int32_t sis_1c61e(const uint8_t *mem, uint32_t tab, int16_t v)
+{
+    /* Logical on the way down, signed on the bias. */
+    int16_t idx = (int16_t)(((uint16_t)v >> 10) - 0xCu);
+    int16_t frac = (int16_t)(v & 0x3FF);
+    int16_t base = (int16_t)setup_u16(mem,
+                                     tab + (uint32_t)((int32_t)idx * 2));
+    int16_t next = (int16_t)setup_u16(mem,
+                                     tab
+                                         + (uint32_t)(((int32_t)idx + 1)
+                                                      * 2));
+    /* A word subtract, so a straddling pair wraps. */
+    int16_t d = (int16_t)((uint16_t)next - (uint16_t)base);
+
+    return (int32_t)(int16_t)((int16_t)(((int32_t)frac * d) >> 10) + base);
+}
+
 __attribute__((section(".text.setup")))
 int sis_13ade(uint32_t rec, const struct sis_13ade *t)
 {
