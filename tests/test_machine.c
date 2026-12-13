@@ -3269,6 +3269,164 @@ static void t_1464a(void)
           "1464a an occupied first record checks the second");
 }
 
+/* The final score display. The two color passes, the clamp, the
+ * per-player constants and the score carried between the walks
+ * are all here; the terrain rebuild is recorded rather than run,
+ * since staging it is a fixture of its own. */
+#define FS_CRAM 0x1000u
+#define FS_SLOTS 0x1100u
+#define FS_NPLAY 0x0940u
+#define FS_LEVEL 0x0942u
+#define FS_COLTAB 0x0944u
+#define FS_SNDTAB 0x0948u
+#define FS_DIS 0x0950u
+#define FS_LATCH 0x0952u
+#define FS_ACCFLAG 0x0954u
+#define FS_TDESC 0x0960u
+
+static struct bios_blit fsblit;
+static struct sis_textblit fstext;
+static struct sis_pending fspend;
+static struct sis_118d2 fsctx;
+static volatile uint8_t fstick;
+static volatile uint8_t fscount;
+static volatile uint8_t fsmaster[2];
+
+static void *fsfeed(void *arg)
+{
+    struct timespec ts = {0, 50000};
+
+    (void)arg;
+    while (!stop_feeder) {
+        nanosleep(&ts, 0);
+        fstick = 1;
+    }
+    return 0;
+}
+
+static void fs_stage(uint8_t st0, uint16_t sc0, uint8_t st1, uint16_t sc1,
+                     uint16_t nplay, uint16_t level)
+{
+    memset(mem + FS_SLOTS, 0, (size_t)2u * 0xE2u);
+    mem[FS_SLOTS + 0x18u] = st0;
+    mem[FS_SLOTS + 0xE2u + 0x18u] = st1;
+    put16(FS_SLOTS + 0x6Au, sc0);
+    put16(FS_SLOTS + 0xE2u + 0x6Au, sc1);
+    put16(FS_NPLAY, nplay);
+    put16(FS_LEVEL, level);
+    put16(FS_DIS, 0);
+    mem[FS_LATCH] = 0;
+    memset(&fsblit, 0, sizeof fsblit);
+    fspend.n = 0;
+    memset(mem + FS_CRAM, 0x5A, 0x40u);
+}
+
+static void t_118d2(void)
+{
+    pthread_t th;
+
+    memset(&fstext, 0, sizeof fstext);
+    fstext.desc = FS_TDESC;
+    fstext.stage = &fsblit;
+    memset(&fsctx, 0, sizeof fsctx);
+    fsctx.mem = mem;
+    fsctx.cram = FS_CRAM;
+    fsctx.slots = FS_SLOTS;
+    fsctx.nplay = FS_NPLAY;
+    fsctx.level = FS_LEVEL;
+    fsctx.coltab = FS_COLTAB;
+    fsctx.sndtab = FS_SNDTAB;
+    fsctx.desc0 = 0x22B82u;
+    fsctx.desc1 = 0x22B9Au;
+    fsctx.snd_dis = FS_DIS;
+    fsctx.snd_latch = FS_LATCH;
+    fsctx.accflag = FS_ACCFLAG;
+    fsctx.blit = &fsblit;
+    fsctx.text = &fstext;
+    fsctx.pend = &fspend;
+    fsctx.tick = &fstick;
+    fsctx.counter = &fscount;
+    fsctx.master = fsmaster;
+
+    mem[FS_COLTAB] = 0x14;
+    mem[FS_COLTAB + 1u] = 0x28;
+    put32(FS_SNDTAB, 0x11);
+    put32(FS_SNDTAB + 4u, 0x22);
+
+    stop_feeder = 0;
+    if (pthread_create(&th, 0, fsfeed, 0) != 0) {
+        printf("FAIL score-display thread spawn\n");
+        failures++;
+        return;
+    }
+
+    /* Nobody finished: both walks do nothing, and what is left is
+     * the second color pass on top of the first. */
+    fs_stage(0, 0, 0, 0, 2, 1);
+    sis_118d2(&fsctx);
+    check(get16(FS_CRAM + 0x00) == 0xAFFFu &&
+              get16(FS_CRAM + 0x08) == 0xAFFFu &&
+              get16(FS_CRAM + 0x3A) == 0xAFFFu &&
+              get16(FS_CRAM + 0x10) == 0xAFFFu &&
+              get16(FS_CRAM + 0x18) == 0xAFFFu,
+          "118d2 the second pass sets the five the first cleared");
+    check(get16(FS_CRAM + 0x06) == 0xF00Fu &&
+              get16(FS_CRAM + 0x0E) == 0xAF00u,
+          "118d2 and its own two");
+    check(get16(FS_CRAM + 0x12) == 0 && get16(FS_CRAM + 0x1A) == 0,
+          "118d2 and clears the two the first set");
+    check(get16(FS_CRAM + 0x16) == 0xF00Fu &&
+              get16(FS_CRAM + 0x1E) == 0xAF00u,
+          "118d2 leaving the first pass's own two standing");
+    check(fsblit.n == 0, "118d2 an unfinished table blits nothing");
+    check(mem[FS_LATCH] == 0x11,
+          "118d2 the sound id is the level's own table long");
+    check(fspend.n == 1 && fspend.entry[0] == SIS_PEND_16EC6,
+          "118d2 and a level under 6 reaches the terrain rebuild");
+
+    /* A finished player 0: the three bytes, the clamp, and the
+     * per-player descriptor. The second walk stamps +0x70 back to
+     * $FF after the first cleared it. */
+    fs_stage(3, 0x64, 2, 0, 2, 6);
+    mem[FS_SLOTS + 0xD8u] = 0x5A;
+    sis_118d2(&fsctx);
+    check(mem[FS_SLOTS + 0xD8u] == 0 && mem[FS_SLOTS + 0x71u] == 0xFF,
+          "118d2 a finished player's bytes are stamped");
+    check(mem[FS_SLOTS + 0x70u] == 0xFF,
+          "118d2 and the second walk puts +0x70 back");
+    /* TWO blits per finished player: the player's own descriptor
+     * and then the formatter's. The record keeps only the last,
+     * so the identity of the first is the board's to pin. */
+    check(fsblit.n == 2 && fsblit.desc == FS_TDESC,
+          "118d2 the player descriptor blits, then the formatter");
+    check(fspend.n == 0, "118d2 and a level of 6 skips the rebuild");
+
+    /* The score is carried between the walks: changing +0x6A
+     * cannot be observed, so the banked value is the clamped one.
+     * $63 * $64 is 9900, which lands in the slot's +0xBC long. */
+    check(get32(FS_SLOTS + 0xBCu) == 0x63u * 0x64u,
+          "118d2 the clamped score is what gets banked");
+
+    /* Player 1 alone, with its own smaller score. */
+    fs_stage(2, 0, 3, 5, 2, 6);
+    sis_118d2(&fsctx);
+    check(get32(FS_SLOTS + 0xE2u + 0xBCu) == 5u * 0x64u,
+          "118d2 player 1 banks its own score");
+    check(mem[FS_SLOTS + 0x71u] == 0,
+          "118d2 and an unfinished player is skipped whole");
+
+    /* A count of zero walks nothing at all, the compare being
+     * against the count and not a bound. */
+    fs_stage(3, 5, 3, 5, 0, 6);
+    sis_118d2(&fsctx);
+    check(mem[FS_SLOTS + 0x71u] == 0 && fsblit.n == 0,
+          "118d2 a count of zero walks nothing");
+
+    stop_feeder = 1;
+    pthread_join(th, 0);
+    stop_feeder = 0;
+}
+
 /* The main loop's body. Every sub-context is null, so each call
  * it would make is recorded instead: what is under test here is
  * the loop's own arithmetic, which is all of it that is not a
@@ -3730,6 +3888,7 @@ int main(void)
     t_1464a();
     t_1a286();
     t_117b2();
+    t_118d2();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {

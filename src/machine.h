@@ -358,6 +358,8 @@ void sis_11452(const struct sis_11452 *t);
 #define SIS_PEND_1101E 0x1101Eu
 #define SIS_PEND_100E0 0x100E0u
 #define SIS_PEND_26F3E 0x26F3Eu
+/* And $118D2's one, likewise ported. */
+#define SIS_PEND_16EC6 0x16EC6u
 
 #define SIS_PEND_MAX 8u
 
@@ -740,6 +742,61 @@ struct sis_bankword {
 void sis_2ff28(const struct sis_bankcopy *t);
 void sis_2ff40(const struct sis_bankcopy *t, int16_t sel);
 uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel);
+
+/* The final score display (FUN_000118D2): paint the color RAM
+ * one way, walk the player slots formatting each finished
+ * player's score, wait, ring a sound picked by level, rebuild
+ * the terrain for a level under 6, walk the slots AGAIN to bank
+ * the scores, and repaint the color RAM a different way.
+ *
+ * THE TWO COLOR PASSES ARE NOT INVERSES. The first clears
+ * +$00, +$08, +$3A, +$10 and +$18 and sets four others; the
+ * second sets all five of those and clears the two the first
+ * set. +$16 and +$1E belong to the first pass only, +$06 and
+ * +$0E to the second.
+ *
+ * ONLY A +0x18 OF 3 COUNTS; a slot in any other state is skipped
+ * whole, in both walks.
+ *
+ * THE SCORE IS CLAMPED AT $63 AND THEN SCALED BY $64, so the
+ * most that can be shown is 9900 and a +0x6A of $64 shows as
+ * 9900 rather than 10000.
+ *
+ * THE SCORE IS CARRIED BETWEEN THE WALKS, not re-read: the
+ * second walk banks the same long the first computed, so a +0x6A
+ * that changes in between makes no difference.
+ *
+ * THE LOOP BOUND IS A `bne`, not a less-than, against the player
+ * count - and the ROM's two stack locals hold exactly two
+ * scores, so a count above 2 would have it writing past its own
+ * frame. The port keeps the compare and DECLINES the overrun,
+ * holding scores for two and leaving a third player's banked
+ * value at zero. That is the one place this is deliberately not
+ * the ROM. */
+struct sis_118d2 {
+    uint8_t *mem;
+    uint32_t cram;      /* $B00000 */
+    uint32_t slots;     /* $400018, stride $E2 */
+    uint32_t nplay;     /* $400396 */
+    uint32_t level;     /* $400394 */
+    uint32_t coltab;    /* $1D36E, a byte per player */
+    uint32_t sndtab;    /* $1EF92, a long per level */
+    uint32_t desc0;     /* $22B82, player 0's descriptor */
+    uint32_t desc1;     /* $22B9A, player 1's */
+    uint32_t snd_dis;
+    uint32_t snd_latch;
+    uint32_t accflag;   /* $28608's flag byte */
+    struct bios_blit *blit;
+    const struct sis_textblit *text;
+    const struct sis_level *lvl;
+    const struct sis_build *build;
+    struct sis_pending *pend;
+    volatile uint8_t *tick;
+    volatile uint8_t *counter;
+    const volatile uint8_t *master;
+};
+
+void sis_118d2(const struct sis_118d2 *t);
 
 /* The main loop (FUN_000117B2): the cartridge's top level. A
  * prologue clears three bytes, runs the cold boot and arms both

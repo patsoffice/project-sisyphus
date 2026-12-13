@@ -898,6 +898,91 @@ void sis_1101e(const struct sis_1101e *t)
     }
 }
 
+/* The player walk both halves of $118D2 make: the ROM compares
+ * the sign-extended index byte against the count word with a
+ * `bne`, which is not a less-than. */
+static int score_next(const uint8_t *mem, uint32_t nplay, uint8_t p)
+{
+    return (int16_t)(int8_t)p != (int16_t)rd_w(mem, nplay);
+}
+
+void sis_118d2(const struct sis_118d2 *t)
+{
+    uint8_t *mem = t->mem;
+    int32_t score[2];
+    uint8_t p;
+
+    wr_w(mem, t->cram + 0x00u, 0);
+    wr_w(mem, t->cram + 0x08u, 0);
+    wr_w(mem, t->cram + 0x3Au, 0);
+    wr_w(mem, t->cram + 0x10u, 0);
+    wr_w(mem, t->cram + 0x18u, 0);
+    wr_w(mem, t->cram + 0x12u, 0xAFFFu);
+    wr_w(mem, t->cram + 0x1Au, 0xAFFFu);
+    wr_w(mem, t->cram + 0x16u, 0xF00Fu);
+    wr_w(mem, t->cram + 0x1Eu, 0xAF00u);
+
+    score[0] = 0;
+    score[1] = 0;
+    for (p = 0; score_next(mem, t->nplay, p); p++) {
+        uint32_t s = t->slots + (uint32_t)p * 0xE2u;
+        uint16_t attr = p != 0u ? 0x2400u : 0x2000u;
+        int16_t v;
+        int32_t sc;
+
+        if (mem[s + 0x18u] != 3u)
+            continue;
+        mem[s + 0xD8u] = 0;
+        mem[s + 0x71u] = 0xFF;
+        mem[s + 0x70u] = 0;
+        bios_stage_blit(t->blit, BIOS_THUNK_2572,
+                        p != 0u ? t->desc1 : t->desc0, attr);
+        v = (int16_t)rd_w(mem, s + 0x6Au);
+        if (v > 0x63)
+            v = 0x63;
+        sc = (int32_t)v * 0x64;
+        /* Two locals, two scores: see the header on the third. */
+        if (p < 2u)
+            score[p] = sc;
+        sis_28e3c(mem, t->text, sc, 0,
+                  (int16_t)(int8_t)mem[t->coltab + (uint32_t)p], 4, 5,
+                  (int16_t)attr);
+    }
+
+    sis_delay(0x28, t->tick, t->counter, t->master);
+    {
+        uint32_t i = (uint32_t)(int32_t)((int16_t)rd_w(mem, t->level) - 1);
+
+        (void)sis_sound(mem, t->snd_dis, t->snd_latch,
+                        (uint8_t)rd_l(mem, t->sndtab + i * 4u));
+    }
+    if ((int16_t)rd_w(mem, t->level) < 6) {
+        if (t->lvl != NULL)
+            sis_16ec6(mem, t->lvl, t->build);
+        else
+            sis_pend(t->pend, SIS_PEND_16EC6);
+    }
+
+    for (p = 0; score_next(mem, t->nplay, p); p++) {
+        uint32_t s = t->slots + (uint32_t)p * 0xE2u;
+
+        if (mem[s + 0x18u] != 3u)
+            continue;
+        mem[s + 0x70u] = 0xFF;
+        sis_accum(mem + s, mem, t->accflag, p < 2u ? score[p] : 0);
+    }
+
+    wr_w(mem, t->cram + 0x00u, 0xAFFFu);
+    wr_w(mem, t->cram + 0x08u, 0xAFFFu);
+    wr_w(mem, t->cram + 0x3Au, 0xAFFFu);
+    wr_w(mem, t->cram + 0x06u, 0xF00Fu);
+    wr_w(mem, t->cram + 0x0Eu, 0xAF00u);
+    wr_w(mem, t->cram + 0x10u, 0xAFFFu);
+    wr_w(mem, t->cram + 0x18u, 0xAFFFu);
+    wr_w(mem, t->cram + 0x12u, 0);
+    wr_w(mem, t->cram + 0x1Au, 0);
+}
+
 void sis_117b2_boot(const struct sis_117b2 *t)
 {
     uint8_t *mem = t->mem;
