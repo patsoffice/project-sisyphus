@@ -40,6 +40,28 @@ struct sis_wtables {
     uint32_t tiles;
     uint32_t terrain;
     uint32_t chain;
+    /* THE SAME QUANTITY sis_sight derives from lvl + $18, carried
+     * here as a field because this struct has no level pointer to
+     * read it through. diff_17934's header says as much: with
+     * $400474 at 0 "the extent bound comes from the reset vector
+     * area", which is that dereference of nothing.
+     *
+     * Audited and deliberately left alone. No board builds a
+     * sis_wtables, so unlike the sight field this one has never
+     * held a board value, bogus or otherwise - the fixtures are
+     * its only callers, and they disagree: test_phys passes 40
+     * DECIMAL, test_setup passes 0, and the sight fixtures used
+     * $40. Each is self-consistent against its own staged terrain,
+     * so none is wrong, but one ROM quantity is spelled three
+     * ways.
+     *
+     * Deriving it would mean adding the level pointer here, and
+     * that wants the walker's own guard located first. It is not
+     * $17806: that is the whole cartridge's ONLY `cmpw %aN@(24)`,
+     * it sits in FUN_000177F8, and the only callers of $177F8 are
+     * $26932 and $26996 - not the walker's tree. A four-iteration
+     * loop would hoist the bound into a register, which is why an
+     * operand search cannot find it. */
     int16_t bound;
     const int16_t *sums;
 };
