@@ -844,17 +844,23 @@ struct sis_253ec_calls {
     unsigned int n;
     unsigned int chase_declined;
     unsigned int shell_declined;
+    unsigned int step_declined;
+    unsigned int orient_declined;
 };
 
 struct sis_253ec {
     uint8_t *mem;
     uint32_t snd_dis;    /* $158AC's disable word */
     uint32_t snd_latch;
-    /* Arm 0's common path. `chase` is $17F66, which reaches $1815A
-     * and the $40075A timer that rotates the setup word, so this is
-     * the field the whole attract chain hangs off. */
-    const struct sis_17f66 *chase;
-    const struct sis_121b8 *shell;
+    uint32_t lvl;        /* $15884's level byte */
+    /* Arms 0, 1 and 5's shared calls. `chase` is $17F66, which
+     * reaches $1815A and the $40075A timer that rotates the setup
+     * word, so it is the field the whole attract chain hangs off.
+     * `step` and `orient` are arms 1 and 5 only. */
+    const struct sis_respawn *step;    /* $25FC2 */
+    const struct sis_17f66 *chase;     /* $17F66 */
+    const struct sis_121b8 *shell;     /* $121B8 */
+    const struct sis_orient *orient;   /* $1C014, the teardown's tail */
     struct sis_253ec_calls *calls;
 };
 

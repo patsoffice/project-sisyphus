@@ -207,8 +207,62 @@ want(g1.mode, 0, "a3 a clear +$CB takes the common path");
 let g2 = arm0(m, 1, 1, 0);
 want(g2.mode, 0, "a3 and so does a non-zero +$36");
 
+// ---- arms 1 and 5, the other two $17F66 calls ----
+//
+// Siblings. Both open with the same four calls - $25FC2, $253BC,
+// $17F66 and $121B8, each handed the slot - then RE-READ THE MODE and
+// bail unless it is still their own, because those four can change
+// it. Both end with the same teardown: $15884, mode cleared, the
+// +$5A long cleared, and $1C014.
+//
+// They differ only in the countdown between. Arm 5 decrements +$56
+// and tears down when it reaches zero. Arm 1 runs two counters: +$57
+// decrements if non-zero, and then +$57 against +$56 decides - at or
+// above, +$56 goes UP and the arm returns; below, +$56 comes down and
+// zero tears down. One counter chases the other.
+fn arm15(m, mode, b56, b57) {
+    clear_slot(m);
+    h::poke8(m, 0x400800 + 0x1A, mode);
+    h::poke8(m, 0x400800 + 0x56, b56);
+    h::poke8(m, 0x400800 + 0x57, b57);
+    h::plant(m, 0x401280, 0x253EC, "253ec arm15", 60000, [0x400800]);
+    #{
+        "mode": m.read(0, 0x400800 + 0x1A),
+        "b56": m.read(0, 0x400800 + 0x56),
+        "b57": m.read(0, 0x400800 + 0x57)
+    }
+}
+
+// B0: arm 5 counts +$56 down and holds the mode until it lands.
+let p = arm15(m, 5, 3, 0);
+want(p.mode, 5, "b0 arm 5 keeps its mode while counting");
+want(p.b56, 2, "b0 and steps +$56 down");
+let q = arm15(m, 5, 1, 0);
+want(q.mode, 0, "b0 and clears the mode when +$56 lands on zero");
+
+// B1: a +$56 already zero is NOT decremented - $257E4 tests before
+// stepping - so it tears down on the same call.
+let r2 = arm15(m, 5, 0, 0);
+want(r2.mode, 0, "b1 arm 5 with +$56 at zero tears down at once");
+
+// B2: arm 1's chase. +$57 at or above +$56 sends +$56 UP, which is
+// the branch that makes this a chase rather than a countdown.
+let u = arm15(m, 1, 2, 5);
+want(u.b57, 4, "b2 arm 1 steps +$57 down first");
+want(u.b56, 3, "b2 then +$57 over +$56 sends +$56 up");
+want(u.mode, 1, "b2 and the arm returns with its mode");
+
+// B3: below it, +$56 comes down instead, and zero tears down.
+let v2 = arm15(m, 1, 4, 1);
+want(v2.b57, 0, "b3 +$57 steps down to zero");
+want(v2.b56, 3, "b3 and +$56 follows it down");
+want(v2.mode, 1, "b3 with the mode held");
+let w = arm15(m, 1, 1, 0);
+want(w.mode, 0, "b3 and +$56 reaching zero clears the mode");
+
 print("253ec ok: the $D8 gate, the five skipping modes, the " +
       "oscillator's two inclusive clamps with their direction flips, " +
-      "the tick that turns the gate off past 40, and arm 0's guard " +
-      "chain forking between the mode-8 transition and the common " +
-      "path that reaches $17F66");
+      "the tick that turns the gate off past 40, arm 0's guard chain " +
+      "forking between the mode-8 transition and the common path, and " +
+      "arms 1 and 5 - the other two $17F66 calls - with arm 1's two " +
+      "counters chasing and arm 5's one counting down");

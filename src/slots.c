@@ -4602,6 +4602,11 @@ void sis_158cc(uint8_t *mem, int flag,
  * $25444's `ble` leaves 2 alone and trips only on 3, and $2545A's
  * `bge` leaves -22 alone, so each end is reached and held for one
  * call before the direction flips. */
+/* .text.setup, which sys1.ld maps to .text_i at $251DE - the region
+ * the ROM itself puts $253EC in. Without it this lands in .text_b and
+ * overflows it into .rodata at $1C000, which is how the placement
+ * announced itself. */
+__attribute__((section(".text.setup")))
 static void tick_osc(uint8_t *mem, uint32_t slot)
 {
     int8_t acc = (int8_t)(mem[slot + 0x68u] + mem[slot + 0x69u]);
@@ -4638,6 +4643,7 @@ static void tick_osc(uint8_t *mem, uint32_t slot)
  * THE +$58 TEST ACCEPTS THREE VALUES, each its own compare: zero at
  * $256DE, 53 at $256E6 and 52 at $256F0. 51 and 54 bracket the pair
  * and both fall through, which diff_253ec pins. */
+__attribute__((section(".text.setup")))
 static void arm0(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
 {
     uint8_t v58 = mem[slot + 0x58u];
@@ -4669,6 +4675,83 @@ static void arm0(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
         ++t->calls->shell_declined;
 }
 
+/* Arms 1 and 5 open with the same four calls and close with the same
+ * teardown, so they are spelled once here. The ROM repeats both
+ * sequences inline, which is what a compiler does with two arms of a
+ * switch that happen to share code. */
+__attribute__((section(".text.setup")))
+static void arm15_pre(uint8_t *mem, uint32_t slot,
+                      const struct sis_253ec *t)
+{
+    if (t->step != NULL)
+        sis_rstep(mem, slot, t->step);
+    else if (t->calls != NULL)
+        ++t->calls->step_declined;
+    sis_syncpos(mem + slot);
+    if (t->chase != NULL)
+        sis_17f66(slot, t->chase);
+    else if (t->calls != NULL)
+        ++t->calls->chase_declined;
+    if (t->shell != NULL)
+        sis_121b8(mem, slot, t->shell);
+    else if (t->calls != NULL)
+        ++t->calls->shell_declined;
+}
+
+__attribute__((section(".text.setup")))
+static void arm15_down(uint8_t *mem, uint32_t slot,
+                       const struct sis_253ec *t)
+{
+    sis_diesound(mem, t->snd_dis, t->snd_latch, t->lvl);
+    mem[slot + 0x1Au] = 0;
+    setup_put32(mem, slot + 0x5Au, 0);
+    if (t->orient != NULL)
+        sis_orient(mem + slot, t->orient);
+    else if (t->calls != NULL)
+        ++t->calls->orient_declined;
+}
+
+/* $2574C and $257BA. The mode is RE-READ after the prologue and the
+ * arm bails unless it is still its own, because those four calls can
+ * change it - arm 0's transition sets it to 8, for one.
+ *
+ * Arm 5 counts +$56 down; a +$56 already zero is not decremented,
+ * since $257E4 tests before stepping, so it tears down on that same
+ * call. Arm 1 runs TWO counters: +$57 steps down when non-zero, then
+ * +$57 at or above +$56 sends +$56 UP and returns, and below it sends
+ * +$56 down with zero tearing down. One chases the other. */
+__attribute__((section(".text.setup")))
+static void arm1(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
+{
+    arm15_pre(mem, slot, t);
+    if (mem[slot + 0x1Au] != 1u)
+        return;
+    if (mem[slot + 0x57u] != 0u)
+        mem[slot + 0x57u] = (uint8_t)(mem[slot + 0x57u] - 1u);
+    if ((int8_t)mem[slot + 0x57u] >= (int8_t)mem[slot + 0x56u]) {
+        mem[slot + 0x56u] = (uint8_t)(mem[slot + 0x56u] + 1u);
+        return;
+    }
+    mem[slot + 0x56u] = (uint8_t)(mem[slot + 0x56u] - 1u);
+    if (mem[slot + 0x56u] != 0u)
+        return;
+    arm15_down(mem, slot, t);
+}
+
+__attribute__((section(".text.setup")))
+static void arm5(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
+{
+    arm15_pre(mem, slot, t);
+    if (mem[slot + 0x1Au] != 5u)
+        return;
+    if (mem[slot + 0x56u] != 0u)
+        mem[slot + 0x56u] = (uint8_t)(mem[slot + 0x56u] - 1u);
+    if (mem[slot + 0x56u] != 0u)
+        return;
+    arm15_down(mem, slot, t);
+}
+
+__attribute__((section(".text.setup")))
 void sis_253ec(uint32_t slot, const struct sis_253ec *t)
 {
     uint8_t *mem = t->mem;
@@ -4696,6 +4779,14 @@ void sis_253ec(uint32_t slot, const struct sis_253ec *t)
      * holds one of this routine's three calls to $17F66. */
     if (mode == 0) {
         arm0(mem, slot, t);
+        return;
+    }
+    if (mode == 1) {
+        arm1(mem, slot, t);
+        return;
+    }
+    if (mode == 5) {
+        arm5(mem, slot, t);
         return;
     }
 
