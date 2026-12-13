@@ -28,6 +28,7 @@ struct sis_1bb08;
 struct sis_150d0;
 struct sis_spawn;
 struct sis_18972;
+struct sis_bankreq;
 
 /* Mover work context: work-RAM slot base and count, the live
  * count seed, the waypoint table, the rescale table, the
@@ -659,6 +660,36 @@ struct sis_180be {
 };
 
 void sis_180be(const struct sis_180be *t);
+
+/* Banked ROM checksum (FUN_0001ACE0): for each of four banks,
+ * sum the bytes at window+4 through window+$7B and window+$E4
+ * through window+$1FFF into a single byte, petting the watchdog
+ * on every one. Answer 1 when the total comes out $FB.
+ *
+ * THE TWO RANGES AND THEIR GAP ARE THE WHOLE SHAPE. The first
+ * four bytes and $7C through $E3 are skipped, and both bounds
+ * are exclusive. Summing the plain 8 KB, or including the gap,
+ * is wrong by whatever those bytes hold.
+ *
+ * The sum is a BYTE add, so it wraps every 256 bytes and only
+ * the low eight bits reach the comparison.
+ *
+ * `bankstep` says where bank n's copy of the window sits
+ * relative to bank 0. On hardware all four alias one address
+ * range and the PAL decides which answers, so the ROM's four
+ * passes read the same addresses; in a flat image they are four
+ * consecutive blocks. The field spans both, and it has to
+ * exist: four passes over identical bytes can only total a
+ * multiple of four, and $FB is 3 mod 4, so a model without it
+ * could never answer 1 while the board does. */
+struct sis_1ace0 {
+    uint8_t *mem;
+    uint32_t window;    /* $080000 */
+    uint32_t bankstep;  /* 0 on hardware, $2000 laid out flat */
+    uint32_t watchdog;  /* $880000 */
+};
+
+int sis_1ace0(const struct sis_1ace0 *t);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 

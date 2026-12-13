@@ -3115,6 +3115,68 @@ int main(void)
             check(mem[EF_A] == 0x50,
                   "180be absolute values decide, not raw bytes");
         }
+
+        {
+            /* Banked ROM checksum. The two summed ranges, the gap
+             * between them and the byte wrap are all decidable
+             * here because the bytes are ours to choose, which is
+             * why the board script leaves this half alone. */
+#define CS_WIN 0x0000u
+#define CS_STEP 0x2000u
+#define CS_WDOG 0x8010u
+            static uint8_t csmem[0x8020];
+            struct sis_1ace0 cs;
+            unsigned int j;
+            int cr;
+
+            memset(&cs, 0, sizeof cs);
+            cs.mem = csmem;
+            cs.window = CS_WIN;
+            cs.bankstep = CS_STEP;
+            cs.watchdog = CS_WDOG;
+
+            /* Every summed byte 0 in all four banks, every
+             * SKIPPED byte $FF. A port that summed the gap, or
+             * the first four bytes, or the whole 8 KB, would
+             * come out non-zero. */
+            memset(csmem, 0, sizeof csmem);
+            for (j = 0; j < 4u; j++) {
+                uint32_t w = CS_WIN + j * CS_STEP;
+                unsigned int b;
+
+                for (b = 0; b < 4u; b++)
+                    csmem[w + b] = 0xFF;
+                for (b = 0x7Cu; b < 0xE4u; b++)
+                    csmem[w + b] = 0xFF;
+            }
+            cr = sis_1ace0(&cs);
+            check(cr == 0, "1ace0 the skipped bytes are not summed");
+
+            /* $FB is 3 mod 4, so no four EQUAL banks can reach
+             * it: that is why the banks have to differ, and it
+             * is the thing a port without bankstep gets wrong.
+             * Three banks of nothing and one of $FB does it. */
+            memset(csmem, 0, sizeof csmem);
+            csmem[CS_WIN + 2u * CS_STEP + 0xE4u] = 0xFB;
+            cr = sis_1ace0(&cs);
+            check(cr == 1, "1ace0 a total of $FB answers 1");
+
+            /* And the banks really are all four summed: moving
+             * that byte to the last bank must answer the same. */
+            memset(csmem, 0, sizeof csmem);
+            csmem[CS_WIN + 3u * CS_STEP + 4u] = 0xFB;
+            cr = sis_1ace0(&cs);
+            check(cr == 1, "1ace0 the fourth bank counts too");
+
+            /* The sum wraps in a byte: $FB plus $100 worth of
+             * ones is still $FB. */
+            memset(csmem, 0, sizeof csmem);
+            csmem[CS_WIN + 0xE4u] = 0xFB;
+            for (j = 0; j < 0x100u; j++)
+                csmem[CS_WIN + CS_STEP + 0xE4u + j] = 1;
+            cr = sis_1ace0(&cs);
+            check(cr == 1, "1ace0 the sum is a byte and wraps");
+        }
     }
     {
         /* Presupport output feeds the support anchor. */

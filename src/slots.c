@@ -3764,6 +3764,31 @@ static void ring_fold(const uint8_t *mem, uint32_t tab, int16_t d3,
     }
 }
 
+__attribute__((section(".text.setup")))
+int sis_1ace0(const struct sis_1ace0 *t)
+{
+    uint8_t *mem = t->mem;
+    uint8_t sum = 0;
+    int bank;
+    int i;
+
+    for (bank = 0; bank < 4; bank++) {
+        uint32_t w = t->window + (uint32_t)bank * t->bankstep;
+
+        /* Both bounds exclusive, and the gap at $7C through $E3
+         * is skipped rather than summed. */
+        for (i = 4; i < 0x7C; i++) {
+            setup_put16(mem, t->watchdog, 0);
+            sum = (uint8_t)(sum + mem[w + (uint32_t)i]);
+        }
+        for (i = 0xE4; i < 0x2000; i++) {
+            setup_put16(mem, t->watchdog, 0);
+            sum = (uint8_t)(sum + mem[w + (uint32_t)i]);
+        }
+    }
+    return sum == 0xFBu ? 1 : 0;
+}
+
 /* One slot's effort: the absolute values of its two bytes,
  * summed in sixteen bits. */
 static uint16_t effort(const uint8_t *mem, uint32_t slot)
