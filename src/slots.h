@@ -769,6 +769,78 @@ struct sis_17f66 {
 
 void sis_17f66(uint32_t slot, const struct sis_17f66 *t);
 
+/* The player supervisor (FUN_000251DE): once per frame, walk the
+ * player slots tallying the idle and the finished, respawn the
+ * ones whose state and position say they should be, and decide
+ * from the two tallies whether the game is over.
+ *
+ * THREE TALLIES, TWO OF WHICH COUNT. One counts a +0x18 of 0 OR
+ * 2, another a +0x18 of 3, and the third is the walk's own
+ * index. A slot that falls through every test is counted by
+ * neither of the first two.
+ *
+ * THE WORD TEST IN THE RESPAWN GATE IS NOT A WINDOW. The slot
+ * respawns when its +0x20 word is PAST $EC and the level is NOT
+ * 4, or when the word is BELOW -8 and the level IS 4. Read as a
+ * range - "outside -8 to $EC" - it is wrong in both directions:
+ * a word of $100 at level 4 is skipped, and a word of 0 is
+ * skipped at every level.
+ *
+ * A SCORE UNDER 5 FLOORS AT 1. The respawn subtracts 5 from
+ * +0x6A, writes that back, and only then tests it; below zero it
+ * becomes 1 and the two bytes after it are cleared.
+ *
+ * THE GAME-OVER WORD HAS TWO PATHS AND THE SECOND NEEDS BOTH
+ * TALLIES: the word becomes 3 when the finished tally equals the
+ * player count, or when the finished tally is NON-ZERO and the
+ * idle tally is one less than the count. Two idle slots and no
+ * finished one write nothing. A word already 1 is left alone.
+ *
+ * A +0x6A OVER $190 TAKES THE DEADMAN, which does not return on
+ * the board: the ROM's own way of saying the state is impossible.
+ *
+ * $253EC is not ported, so that call is witnessed with the slot
+ * it would have been given. A null `land` DECLINES the respawn
+ * the same way, recording the slot instead of running it, so a
+ * board that has no landing context yet is visibly short rather
+ * than quietly skipping the respawn. */
+struct sis_251de_calls {
+    uint32_t tick_slot;  /* the last slot handed to $253EC */
+    unsigned int ticks;
+    uint32_t resp_slot;  /* the last slot whose respawn was declined */
+    unsigned int declined;
+};
+
+/* Defined in dchain.h and respawn.h, which this header does not
+ * include; slots.c has both by the time it uses them. */
+struct sis_1bbaa;
+struct sis_17934;
+struct sis_respawn;
+
+struct sis_251de {
+    uint8_t *mem;
+    uint32_t slots;    /* $400018, stride $E2 */
+    uint32_t nplay;    /* $400396 */
+    uint32_t level;    /* $400394 */
+    uint32_t state;    /* $400390 */
+    uint32_t scrollx;  /* $400462, shifted left 16 into +0x0C */
+    uint32_t scrolly;  /* $400466, likewise into +0x10 */
+    uint32_t g696;     /* both set to -1 before the publish */
+    uint32_t g698;
+    uint32_t f472;     /* the byte copied into +0x1B */
+    uint32_t snd_dis;
+    uint32_t snd_latch;
+    uint32_t accflag;  /* the award's flag byte */
+    uint32_t awtab2;   /* and its two tables */
+    uint32_t awtab3;
+    const struct sis_1bbaa *arm;
+    const struct sis_17934 *land;
+    const struct sis_respawn *rsp;
+    struct sis_251de_calls *calls;
+};
+
+void sis_251de(const struct sis_251de *t);
+
 /* The shadow gate (FUN_0001281C): clear the slot's +0x1C,
  * decide from its +0x20 word whether it casts a shadow at all,
  * and if it does set +0x1C to 1 and hand the slot to the

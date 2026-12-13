@@ -8,6 +8,7 @@
 #include "membus.h"
 #include "rand.h"
 #include "respawn.h"
+#include "sysctl.h"
 #include "t6g.h"
 #include "text.h"
 
@@ -3934,6 +3935,113 @@ int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
         uint32_t lo = (uint32_t)(int32_t)(int16_t)(lane * 2);
 
         return (int16_t)(h + (int16_t)setup_u16(mem, t->lanes + lo));
+    }
+}
+
+/* One slot's respawn: everything $251DE does past its gate. */
+__attribute__((section(".text.setup")))
+static void respawn_slot(uint32_t slot, const struct sis_251de *t)
+{
+    uint8_t *mem = t->mem;
+    int16_t left;
+
+    sis_17934(mem, slot, t->land);
+    setup_put32(mem, slot + 0x0Cu, setup_u32(mem, t->scrollx) << 16);
+    setup_put32(mem, slot + 0x10u, setup_u32(mem, t->scrolly) << 16);
+    setup_put16(mem, t->g698, 0xFFFFu);
+    setup_put16(mem, t->g696, 0xFFFFu);
+    sis_rbab2(mem, slot, t->rsp);
+    setup_put32(mem, slot + 0x14u, (uint32_t)sis_rground(mem, 0, t->rsp));
+    mem[slot + 0x1Bu] = mem[t->f472];
+    setup_put32(mem, slot + 8u, 0);
+    setup_put32(mem, slot + 4u, 0);
+    setup_put32(mem, slot, 0);
+    mem[slot + 0x57u] = 0;
+    mem[slot + 0x56u] = 0;
+    mem[slot + 0x36u] = 0;
+    mem[slot + 0x58u] = 0;
+    setup_put32(mem, slot + 0x26u, 0);
+    setup_put32(mem, slot + 0x22u, 0);
+    sis_rscroll(mem, slot, 0, t->rsp);
+
+    /* Written back BEFORE it is tested, so the floor is a second
+     * write and not a clamp on the first. */
+    left = (int16_t)(setup_u16(mem, slot + 0x6Au) - 5u);
+    setup_put16(mem, slot + 0x6Au, (uint16_t)left);
+    if (left < 0) {
+        setup_put16(mem, slot + 0x6Au, 1);
+        mem[slot + 0x6Cu] = 0;
+        mem[slot + 0x6Eu] = 0;
+    }
+    (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x3C);
+    setup_put32(mem, slot + 0x5Au, 0);
+    mem[slot + 0x1Au] = 4;
+    setup_put16(mem, slot + 0xD2u,
+                (uint16_t)(setup_u16(mem, slot + 0xD2u) + 1u));
+    mem[slot + 0x57u] = 0x65;
+    sis_award(mem + slot, mem, t->accflag, t->awtab2, t->awtab3, 0x0F);
+}
+
+/* The gate: past $EC off level 4, or below -8 on it. Not a
+ * window - see the header. */
+static int respawn_due(const uint8_t *mem, uint32_t slot,
+                       const struct sis_251de *t)
+{
+    int16_t w = (int16_t)setup_u16(mem, slot + 0x20u);
+    int16_t lvl = (int16_t)setup_u16(mem, t->level);
+
+    if (w > 0xEC && lvl != 4)
+        return 1;
+    if (w < -8 && lvl == 4)
+        return 1;
+    return 0;
+}
+
+__attribute__((section(".text.setup")))
+void sis_251de(const struct sis_251de *t)
+{
+    uint8_t *mem = t->mem;
+    uint8_t idle = 0;
+    uint8_t done = 0;
+    uint8_t p = 0;
+
+    sis_1bbaa(mem, t->arm);
+    while ((int16_t)(int8_t)p != (int16_t)setup_u16(mem, t->nplay)) {
+        uint32_t s = t->slots + (uint32_t)p * 0xE2u;
+
+        if (mem[s + 0x18u] == 0u) {
+            idle++;
+        } else {
+            if ((int16_t)setup_u16(mem, s + 0x6Au) > 0x190)
+                sis_deadman();
+            t->calls->tick_slot = s;
+            ++t->calls->ticks;
+            if (mem[s + 0x18u] == 2u) {
+                idle++;
+            } else if (mem[s + 0x18u] == 3u) {
+                done++;
+            } else if (setup_u16(mem, t->nplay) == 2u &&
+                       respawn_due(mem, s, t) && mem[s + 0x36u] != 2u &&
+                       (mem[s + 0x1Au] == 0u || mem[s + 0x1Au] == 1u ||
+                        mem[s + 0x1Au] == 5u)) {
+                if (t->land != NULL) {
+                    respawn_slot(s, t);
+                } else {
+                    t->calls->resp_slot = s;
+                    ++t->calls->declined;
+                }
+            }
+        }
+        p++;
+    }
+
+    /* Two paths, and the second needs BOTH tallies. */
+    if ((int16_t)(int8_t)done == (int16_t)setup_u16(mem, t->nplay) ||
+        (done != 0u &&
+         (int32_t)(int8_t)idle ==
+             (int32_t)(int16_t)setup_u16(mem, t->nplay) - 1)) {
+        if (setup_u16(mem, t->state) != 1u)
+            setup_put16(mem, t->state, 3);
     }
 }
 

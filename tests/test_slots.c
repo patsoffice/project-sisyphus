@@ -3538,6 +3538,133 @@ int main(void)
         }
     }
     {
+        /* The player supervisor. Both tallies, the respawn gate's
+         * four corners, and the two paths to the game-over word.
+         * The landing context is null, so the respawn itself is
+         * declined and recorded: what is under test here is which
+         * slots reach it, which is the whole of the gate. */
+#define SV_SLOTS 0x100u
+#define SV_NPLAY 0x020u
+#define SV_LEVEL 0x022u
+#define SV_STATE 0x024u
+        static uint8_t vmem[0x400];
+        struct sis_251de_calls vcalls;
+        struct sis_1bbaa varm;
+        struct sis_251de sv;
+
+        memset(&varm, 0, sizeof varm);
+        memset(&sv, 0, sizeof sv);
+        sv.mem = vmem;
+        sv.slots = SV_SLOTS;
+        sv.nplay = SV_NPLAY;
+        sv.level = SV_LEVEL;
+        sv.state = SV_STATE;
+        sv.arm = &varm;
+        sv.calls = &vcalls;
+
+        /* Two idle slots and nobody finished: nothing reaches
+         * $253EC, and the word is NOT written - the idle path
+         * needs a non-zero finished tally too. */
+        memset(vmem, 0, sizeof vmem);
+        memset(&vcalls, 0, sizeof vcalls);
+        put16(vmem, SV_NPLAY, 2);
+        put16(vmem, SV_LEVEL, 1);
+        sis_251de(&sv);
+        check(vcalls.ticks == 0 && get16(vmem, SV_STATE) == 0,
+              "251de idle slots alone do not end the game");
+
+        /* A +0x18 of 2 counts on that same tally, but only after
+         * $253EC has had the slot. */
+        memset(&vcalls, 0, sizeof vcalls);
+        vmem[SV_SLOTS + 0x18] = 2;
+        vmem[SV_SLOTS + 0xE2 + 0x18] = 2;
+        sis_251de(&sv);
+        check(vcalls.ticks == 2 && vcalls.tick_slot == SV_SLOTS + 0xE2u,
+              "251de a +0x18 of 2 still reaches $253EC");
+        check(get16(vmem, SV_STATE) == 0,
+              "251de and counts as idle, so nothing ends");
+
+        /* Both finished is the first path to the word. */
+        memset(&vcalls, 0, sizeof vcalls);
+        vmem[SV_SLOTS + 0x18] = 3;
+        vmem[SV_SLOTS + 0xE2 + 0x18] = 3;
+        sis_251de(&sv);
+        check(get16(vmem, SV_STATE) == 3,
+              "251de two finished slots end the game");
+
+        /* One of each is the second path, which needs both. */
+        put16(vmem, SV_STATE, 0);
+        memset(&vcalls, 0, sizeof vcalls);
+        vmem[SV_SLOTS + 0x18] = 3;
+        vmem[SV_SLOTS + 0xE2 + 0x18] = 0;
+        sis_251de(&sv);
+        check(get16(vmem, SV_STATE) == 3,
+              "251de and so does one of each");
+
+        /* A word already 1 is left alone. */
+        put16(vmem, SV_STATE, 1);
+        sis_251de(&sv);
+        check(get16(vmem, SV_STATE) == 1,
+              "251de a state word of 1 is left alone");
+
+        /* The gate's four corners. Past $EC off level 4 respawns;
+         * the same word at level 4 does not; below -8 respawns
+         * only at level 4; and 0 respawns nowhere. */
+        put16(vmem, SV_STATE, 0);
+        vmem[SV_SLOTS + 0x18] = 1;
+        vmem[SV_SLOTS + 0xE2 + 0x18] = 3;
+        put16(vmem, SV_SLOTS + 0x20, 0x100);
+        memset(&vcalls, 0, sizeof vcalls);
+        sis_251de(&sv);
+        check(vcalls.declined == 1 && vcalls.resp_slot == SV_SLOTS,
+              "251de a word past $EC respawns off level 4");
+        put16(vmem, SV_LEVEL, 4);
+        memset(&vcalls, 0, sizeof vcalls);
+        sis_251de(&sv);
+        check(vcalls.declined == 0,
+              "251de and level 4 skips that same word");
+        put16(vmem, SV_SLOTS + 0x20, 0xFFF0);
+        memset(&vcalls, 0, sizeof vcalls);
+        sis_251de(&sv);
+        check(vcalls.declined == 1,
+              "251de level 4 takes one below -8 instead");
+        put16(vmem, SV_LEVEL, 1);
+        memset(&vcalls, 0, sizeof vcalls);
+        sis_251de(&sv);
+        check(vcalls.declined == 0,
+              "251de which every other level skips");
+        put16(vmem, SV_SLOTS + 0x20, 0);
+        memset(&vcalls, 0, sizeof vcalls);
+        sis_251de(&sv);
+        check(vcalls.declined == 0,
+              "251de and a word of 0 respawns nowhere");
+
+        /* The last two gate tests: +0x36 of 2 blocks it, and
+         * +0x1A must be 0, 1 or 5. */
+        put16(vmem, SV_SLOTS + 0x20, 0x100);
+        vmem[SV_SLOTS + 0x36] = 2;
+        memset(&vcalls, 0, sizeof vcalls);
+        sis_251de(&sv);
+        check(vcalls.declined == 0, "251de a +0x36 of 2 blocks the respawn");
+        vmem[SV_SLOTS + 0x36] = 0;
+        vmem[SV_SLOTS + 0x1A] = 5;
+        memset(&vcalls, 0, sizeof vcalls);
+        sis_251de(&sv);
+        check(vcalls.declined == 1, "251de a +0x1A of 5 passes");
+        vmem[SV_SLOTS + 0x1A] = 2;
+        memset(&vcalls, 0, sizeof vcalls);
+        sis_251de(&sv);
+        check(vcalls.declined == 0, "251de and a +0x1A of 2 does not");
+
+        /* A count of 1 fails the two-player test outright. */
+        vmem[SV_SLOTS + 0x1A] = 0;
+        put16(vmem, SV_NPLAY, 1);
+        memset(&vcalls, 0, sizeof vcalls);
+        sis_251de(&sv);
+        check(vcalls.declined == 0 && vcalls.ticks == 1,
+              "251de a single player never respawns");
+    }
+    {
         /* The shadow gate. Both window edges are off by one from
          * the obvious reading, so all four are staged; the flag
          * is inverted, so both a player slot and an ordinary one

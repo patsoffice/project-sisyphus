@@ -197,7 +197,7 @@ $(BUILD)/test_interp: tests/test_interp.c src/interp.c | $(BUILD)
 $(BUILD)/test_slots: tests/test_slots.c src/slots.c src/w121b8.c \
 	src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
-	src/dchain.c src/bios.c | $(BUILD)
+	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_olist: tests/test_olist.c src/olist.c src/extents.c \
@@ -238,7 +238,7 @@ $(BUILD)/test_boot: tests/test_boot.c src/boot.c src/bios.c \
 	src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c \
 	src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c \
-	| $(BUILD)
+	src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
@@ -253,37 +253,37 @@ $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
 	src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/round.c src/round2.c src/display.c \
-	src/tile.c src/frame.c src/delay.c | $(BUILD)
+	src/tile.c src/frame.c src/delay.c src/sysctl.c | $(BUILD)
 	$(call hostlink,-pthread)
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c \
 	src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
-	src/dchain.c src/bios.c | $(BUILD)
+	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_text: tests/test_text.c src/text.c src/script.c \
 	src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
-	src/dchain.c src/bios.c | $(BUILD)
+	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c src/script.c \
 	src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c src/interp.c \
 	src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c \
-	src/bios.c | $(BUILD)
+	src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_t6g: tests/test_t6g.c src/t6g.c src/w121b8.c \
 	src/respawn.c src/script.c src/slots.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
-	src/dchain.c src/bios.c | $(BUILD)
+	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/respawn.c \
 	src/script.c src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
-	src/bios.c | $(BUILD)
+	src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 # Differential oracle: replay pinned inputs through the C port
@@ -303,7 +303,7 @@ $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
 $(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c \
 	src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c \
-	src/rand.c src/dchain.c src/bios.c | $(BUILD)
+	src/rand.c src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call oraclelink)
 
 check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp $(BUILD)/dump_oracle
@@ -342,7 +342,7 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_25b40 diff_28fde diff_28e00 diff_13ade diff_13d38 \
 	diff_1c61e diff_180be diff_1ace0 diff_1815a diff_17f66 \
 	diff_176d2 diff_177f8 diff_2ff28 diff_2bc5c diff_28468 \
-	diff_1281c diff_1a286 diff_117b2 diff_118d2 \
+	diff_1281c diff_1a286 diff_117b2 diff_118d2 diff_251de \
 	diff_18a1e diff_1937c diff_2637a \
 	diff_261bc diff_26196 \
 	diff_1c676 \
