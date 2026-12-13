@@ -88,7 +88,24 @@
          * entry - harmless today only because the sight interiors
          * are declined on this board. */                              \
         .opt394 = 0,                                                    \
-        /* s16 of the image bytes at $18 (00 00). */                    \
+        /* SUSPECT, and the only field here with no instruction
+         * cited. The note said "s16 of the image bytes at $18",
+         * and $18 is the CHK vector in BIOS space - the signature
+         * of a base-plus-displacement read harvested while the
+         * base register held zero, which is the landmine board.c's
+         * header warns about.
+         *
+         * It is also functionally wrong whatever its source. phys.c
+         * uses it as an UPPER bound twice: `x >= t->bound` returns
+         * 0 from sis_height for every non-negative x, and `u8 >=
+         * t->bound` zeroes the row cache on all four iterations.
+         * Zero disables the height system outright, and no board
+         * has a zero upper bound. Latent only because the sight
+         * interiors are declined here.
+         *
+         * Not resolved: the comparison is not in $17840-$17940,
+         * which is the region BOARD_SIGHT's other fields cite, so
+         * finding the real bound means locating the guard first. */ \
         .bound = 0,                                                     \
         /* UNCONFIRMED: ROM reads ($40098A); unread here. */            \
         .s98a = 0,                                                      \
