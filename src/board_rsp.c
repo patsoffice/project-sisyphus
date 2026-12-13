@@ -455,3 +455,78 @@ const struct sis_251de board_251de = {
     .rsp = &board_19baa.ground,
     .calls = &sis_board_251de_calls
 };
+
+/* The witnesses for the two halves this board cannot serve. */
+struct sis_13ee6_calls sis_board_scroll_calls;
+
+/* $2FFB8's bank word, the pair the paint half brackets itself
+ * with. The window read is discarded; only the table matters. */
+static const struct sis_bankword board_scrollbank = {
+    .mem = 0x00000000u,
+    .window = 0x080000u,
+    .table = 0x080080u
+};
+
+/* $13EE6, the scroll driver. Every address here is one
+ * diff_13ee6 stages against the real ROM across nine vectors, so
+ * the set is pinned harder than a harvest would pin it: a wrong
+ * cell would have shown up as a disagreement there first.
+ *
+ * `tiles` and `trans` are both null and both counted. The
+ * transition wants a whole $144E4 - six sub-contexts, the
+ * placers and the seeder among them. The decode wants the two
+ * $1A668 tables, whose addresses are not recorded anywhere in
+ * this repo yet: the host vectors stub them with four zero
+ * bytes each, which is enough to exercise the decoder and not
+ * enough to wire it. Neither is a wiring question.
+ *
+ * THE RAMP IS REAL DATA AND IT IS IN OUR IMAGE. $1F1CA falls
+ * inside the $1D35F-$251DD run tools/extents.py cuts and
+ * cartdata.S .incbin's, so the linked ROM carries the ROM's own
+ * bytes there: steps 1, 2 and 4, then 72, 168, 16 and 48.
+ * Checked with objdump against the link, not assumed from the
+ * section layout.
+ *
+ * It goes unconsulted on this board all the same, for a reason
+ * one level earlier: the slot scan finds nothing live, so the
+ * accumulator holds its seed and an unarmed frame returns before
+ * any step is picked.
+ *
+ * The blit still runs when `rowreq` asks, and with the decode
+ * declined it lays down a blank row. The ROM blits
+ * unconditionally too; declining the decode and keeping the blit
+ * is the faithful shape, and the host vectors pin it. */
+const struct sis_13ee6 board_13ee6 = {
+    .mem = 0x00000000u,
+    .step = 0x40000Au,
+    .dir = 0x400004u,
+    .pendw = 0x40000Cu,
+    .scroll = 0x400000u,
+    .total = 0x40097Cu,
+    .h97e = 0x40097Eu, /* the same cell as `total`, by design */
+    .gate = 0x400010u,
+    .armed = 0x400008u,
+    .rowreq = 0x400006u,
+    .state = 0x400394u,
+    .nplay = 0x400396u,
+    .slots = 0x400018u,
+    .pib = 0x400474u,
+    .tab = 0x01F1CAu,
+    .bank_in = 0x400664u,
+    .bank_out = 0x400662u,
+    .rowbuf = 0x400706u,
+    /* An integer-to-pointer cast rather than one off the byte
+     * base, which would widen a uint8_t* and trip -Wcast-align.
+     * Must name the same row as `rowbuf` above. */
+    .rowbufp = (uint16_t *)0x400706u,
+    .cur974 = 0x400974u,
+    .cur978 = 0x400978u,
+    .hdr = 0x02BE14u,
+    .bits = 0x0800E4u,
+    .pens = 0x02BE18u,
+    .vram = 0xA00000u,
+    .bank = &board_scrollbank,
+    .tiles = NULL,
+    .trans = NULL,
+    .calls = &sis_board_scroll_calls
+};

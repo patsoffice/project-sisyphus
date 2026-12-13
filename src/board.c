@@ -727,6 +727,7 @@ extern const struct sis_19baa board_19baa;
 extern const struct sis_158cc board_158cc;
 extern const struct sis_foetick board_foetick;
 extern const struct sis_251de board_251de;
+extern const struct sis_13ee6 board_13ee6;
 
 static const struct sis_12fd0 board_helper = {
     .mem = SIS_MEM,
@@ -757,6 +758,9 @@ static const struct sis_10fce board_frame = {
     .foes = B_FOES,
     .foe = &board_foetick, /* $1493C, wired; its fold is declined */
     .sup = &board_251de,   /* $251DE, wired; its respawn is declined */
+    /* $13EE6, wired; its decode and transition are both declined
+     * and its ramp reads the data hole. See board_rsp.c. */
+    .scroll = &board_13ee6,
     .ghosts = B_GHOSTS,
     .ghost = &board_ghost,
     .recs = &board_recwalk,

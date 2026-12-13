@@ -824,7 +824,10 @@ void sis_10fce(const struct sis_10fce *t)
 {
     uint8_t *mem = t->mem;
 
-    sis_pend(t->pend, SIS_PEND_13EE6);
+    if (t->scroll != NULL)
+        sis_13ee6(t->scroll);
+    else
+        sis_pend(t->pend, SIS_PEND_13EE6);
     if (t->sup != NULL)
         sis_251de(t->sup);
     else

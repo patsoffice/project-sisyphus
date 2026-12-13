@@ -154,68 +154,57 @@ if sym16(m, "sis_board_state", 0) != master {
 // dispatch. The cold boot writes to the same record first, hence
 // the scan rather than a fixed index.
 let pend_n = sym32(m, "sis_board_pending", 0x20);
-let found = false;
-for i in 0..8 {
-    if sym32(m, "sis_board_pending", i * 4) == 0x13EE6 { found = true; }
-}
-if !found {
-    throw "the master machine never recorded $13EE6 in " + pend_n +
-          " pending entries: main() is not driving $1101E, arm 0 is " +
-          "not reaching $10FCE, or the master word is not the state " +
-          "we think it is";
+if pend_n != 0 {
+    let dump = "";
+    for i in 0..8 { dump += sym32(m, "sis_board_pending", i * 4).to_hex() + " "; }
+    throw "the pending record holds " + pend_n + " entries and should " +
+          "now be empty: every arm $10FCE reaches is wired. Table: " + dump;
 }
 
-// The pub and marble arms are wired now, so neither address may
-// reach the record: $19BAA takes its early return on the live
-// flag word, and $158CC walks two records that are dead at
-// +0x18, so its dispatcher returns before reading anything. The
-// foe arm is still unwired, so $1493C is recorded on every arm 0
-// frame beside $13EE6, both in the first frame's records - the
-// same window the scan above already relies on.
+// AN EMPTY RECORD IS NOT PROOF THE BODY RAN. Every arm $10FCE
+// reaches is wired now, so the record emptying took away the
+// witness it used to be: zero entries is equally what a $10FCE
+// that never got called would leave. The old check watched for
+// $13EE6 because the scroll driver was the last unported arm.
 //
-// The marble arm declines ONE field rather than running it: the
-// $121B8 shell. That decline is counted, and the count must be
-// zero here, because a dead record never reaches the call. A
-// non-zero count would mean a marble went live, which no state
-// this board dispatches can do.
-let seen_pub = false;
-let seen_marb = false;
-let seen_foe = false;
-let seen_sup = false;
-let seen_drv = false;
-let dump = "";
-for i in 0..8 {
-    let e = sym32(m, "sis_board_pending", i * 4);
-    dump += e.to_hex() + " ";
-    if e == 0x19BAA { seen_pub = true; }
-    if e == 0x158CC { seen_marb = true; }
-    if e == 0x1493C { seen_foe = true; }
-    if e == 0x251DE { seen_sup = true; }
-    if e == 0x13EE6 { seen_drv = true; }
+// So plant one instead of waiting for a trace. $400006 is the
+// scroll driver's row request, and the paint half is the only
+// code in our image that clears it - it does so at $14094, after
+// the blit, having come through arm 0 and $10FCE's body to get
+// there. Set it, give the loop two frames, and a byte that comes
+// back zero has been through the whole path.
+//
+// The decode declines while it is in there, because `tiles` is
+// null on this board, and that decline is counted: a paint count
+// of exactly one is the second half of the same proof. One and
+// not two because the first pass clears the request, so the
+// second pass skips the paint half entirely.
+//
+// $400004 goes to 1 with it, because the row the paint half
+// computes has to be non-negative for the decode to be reached
+// at all. $400474 and $40097C are both zero on this board, so
+// the row works out to -1 and the decode is skipped; the
+// direction byte adds $20 to it, which clears zero for any
+// camera. Without this the request still clears - the blit runs
+// either way - but the decline stays at zero and proves nothing
+// about which code cleared it.
+m.write_bytes(0, 0x400004, [1]);
+m.write_bytes(0, 0x400006, [1]);
+let paint_before = sym32(m, "sis_board_scroll_calls", 4);
+m.run_frames(2);
+let rowreq = m.read(0, 0x400006);
+let painted = sym32(m, "sis_board_scroll_calls", 4) - paint_before;
+if rowreq != 0 {
+    throw "a planted row request at $400006 still reads $" +
+          rowreq.to_hex() + " two frames later, so $13EE6's paint " +
+          "half never ran: arm 0 is not reaching $10FCE's body, or " +
+          "the scroll arm came unwired.";
 }
-if seen_pub {
-    throw "$19BAA reached the pending record, so board_19baa ran " +
-          "past its flag word early return. Table: " + dump;
-}
-if seen_marb {
-    throw "$158CC reached the pending record, so the marble arm " +
-          "stopped being wired. Table: " + dump;
-}
-if seen_foe {
-    throw "$1493C reached the pending record, so the foe arm " +
-          "stopped being wired. Table: " + dump;
-}
-if seen_sup {
-    throw "$251DE reached the pending record, so the supervisor " +
-          "arm stopped being wired. Table: " + dump;
-}
-// $13EE6 is the last one, and the only entry left that is there
-// because the routine is UNPORTED rather than unwired. When it
-// goes, this record empties.
-if !seen_drv {
-    throw "$13EE6 left the pending record, which would mean the " +
-          "scroll driver got ported without updating this check. " +
-          "Table: " + dump;
+if painted != 1 {
+    throw "the planted row request cleared but the decode was " +
+          "declined " + painted + " times, not once. Two would mean " +
+          "the request survived a pass; zero would mean something " +
+          "other than the paint half cleared the byte.";
 }
 
 // Both walks decline the one field that would cost a whole
@@ -238,17 +227,29 @@ if resp != 0 {
     throw "the respawn was declined " + resp + " times, so a player " +
           "slot went live and the landing context is now needed.";
 }
-print("every wired arm holds: $19BAA, $158CC, $1493C and $251DE all " +
-      "out of the record with three declines at 0, and $13EE6 the " +
-      "only entry left");
+// The $144E4 transition fires only when the camera actually
+// stepped, and the camera cannot step on a board whose slots are
+// all dead: the scan finds nothing, the accumulator holds its
+// seed, and an unarmed frame returns there. A count above zero
+// means something moved and that context is needed for real.
+let trans = sym32(m, "sis_board_scroll_calls", 0);
+if trans != 0 {
+    throw "the $144E4 transition was declined " + trans + " times, so " +
+          "the camera stepped and that context is now needed.";
+}
+print("every arm holds: $19BAA, $158CC, $1493C, $251DE and $13EE6 all " +
+      "wired, the pending record empty, and four declines at 0");
+print("the planted row request cleared and the decode declined once, " +
+      "so arm 0 reached $10FCE's body and the paint half ran");
 print("master machine: state $" + master.to_hex() +
       " dispatched every frame, 0 declined, " + pend_n + " pending records");
 
 let pc = m.pc(0);
 if pc < 0x10000 || pc > 0x2FFFF {
-    throw "at frame 600 the PC is $" + pc.to_hex() +
+    throw "at frame " + m.frame_count() + " the PC is $" + pc.to_hex() +
           ", outside the cartridge: control left our code";
 }
 print("ourboot ok: handoff " + handoff + ", vblank " + vblank +
-      ", 600 frames, " + ex.len() + " interrupts, 0 faults, " +
+      ", " + m.frame_count() + " frames, " + ex.len() +
+      " interrupts, 0 faults, " +
       "trap_marker clear, pc $" + pc.to_hex());

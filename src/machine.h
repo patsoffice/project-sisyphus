@@ -540,6 +540,7 @@ struct sis_10fce {
     const struct sis_1912c *recs;     /* $1912C */
     const struct sis_1844a *wave;     /* $1844A */
     const struct sis_251de *sup;      /* $251DE */
+    const struct sis_13ee6 *scroll;   /* $13EE6 */
 };
 
 void sis_10fce(const struct sis_10fce *t);
