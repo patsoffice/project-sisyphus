@@ -2916,6 +2916,42 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
  * skips - because their own behaviour belongs to their own tests.
  * diff_10fce.rhai covers the same order on the board including
  * those four, by breaking at each callee rather than running it. */
+/* The table hand-off: the four cases diff_11ad8.rhai runs on
+ * the board. $428E is not ported, so the calls are witnessed
+ * rather than performed and the fixture reads the witness. */
+static void t_11ad8(void)
+{
+    struct sis_428e_calls st;
+    unsigned int k;
+
+    /* j0: from 0, all ten entries in order. */
+    memset(&st, 0, sizeof st);
+    sis_11ad8(0x1EEA0u, 0, &st);
+    check(st.n == 10u, "11ad8 from 0 hands over ten");
+    for (k = 0; k < 10u; k++) {
+        check(st.idx[k] == k, "11ad8 the index counts up");
+        check(st.ptr[k] == 0x1EEA0u + k * 8u, "11ad8 the pointer strides 8");
+    }
+
+    /* j1: from 7, only the last three. */
+    memset(&st, 0, sizeof st);
+    sis_11ad8(0x1EEA0u, 7, &st);
+    check(st.n == 3u, "11ad8 from 7 hands over three");
+    check(st.idx[0] == 7u, "11ad8 starting at the argument");
+    check(st.ptr[0] == 0x1EEA0u + 7u * 8u, "11ad8 and its own entry");
+
+    /* j2: from 9, the single-entry case. */
+    memset(&st, 0, sizeof st);
+    sis_11ad8(0x1EEA0u, 9, &st);
+    check(st.n == 1u, "11ad8 from 9 hands over one");
+
+    /* j3: from 10 it hands over nothing, the test coming before
+     * the body. */
+    memset(&st, 0, sizeof st);
+    sis_11ad8(0x1EEA0u, 10, &st);
+    check(st.n == 0u, "11ad8 from 10 hands over nothing");
+}
+
 static void t_10fce(void)
 {
     static struct sis_10fce fce;
@@ -3149,6 +3185,7 @@ int main(void)
     t_11654();
     t_11452();
     t_1101e();
+    t_11ad8();
     t_10fce();
     t_1464a();
     stop_feeder = 1;

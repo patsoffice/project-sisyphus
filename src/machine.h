@@ -532,6 +532,25 @@ void sis_10fce(const struct sis_10fce *t);
 #define SIS_PEND_428E 0x0428Eu
 #define SIS_PEND_11AD8 0x11AD8u
 
+/* $11AD8 hands the BIOS service at $01B4 one stride-8 entry of
+ * the $1EEA0 table at a time, from the index its argument gives
+ * up to 9. $428E is not ported, so the calls are WITNESSED here
+ * rather than performed, the way bios_stage_blit witnesses a
+ * blit: the board's BIOS does the work.
+ *
+ * `n` counts every call, including any past the array, so a
+ * fixture can see an argument that should have been rejected.
+ * The counter is a BYTE compared against 10 and starts from the
+ * argument, so an index past 9 does NOT clamp - it counts up
+ * through 255 and wraps before it matches. */
+struct sis_428e_calls {
+    uint32_t idx[10];
+    uint32_t ptr[10];
+    unsigned int n;
+};
+
+void sis_11ad8(uint32_t tab, int8_t first, struct sis_428e_calls *stage);
+
 /* $1464A: the one-shot cold-boot init. Single caller, $117B2.
  *
  * A long prologue of cell writes, a two-record pass over the

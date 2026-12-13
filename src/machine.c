@@ -781,6 +781,24 @@ static void sis_1101e_s6(const struct sis_1101e *t)
 }
 
 /* $10FCE. See machine.h: the order is the routine. */
+void sis_11ad8(uint32_t tab, int8_t first, struct sis_428e_calls *stage)
+{
+    uint8_t i = (uint8_t)first;
+    uint32_t p = tab + (uint32_t)((int32_t)first * 8);
+
+    /* The test comes BEFORE the body, so an argument of 10 hands
+     * over nothing at all. */
+    while (i != 10u) {
+        if (stage->n < 10u) {
+            stage->idx[stage->n] = (uint32_t)(int32_t)(int8_t)i;
+            stage->ptr[stage->n] = p;
+        }
+        ++stage->n;
+        p += 8u;
+        i = (uint8_t)(i + 1u);
+    }
+}
+
 void sis_10fce(const struct sis_10fce *t)
 {
     uint8_t *mem = t->mem;
