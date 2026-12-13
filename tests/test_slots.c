@@ -1763,6 +1763,27 @@ int main(void)
                   "1725a the velocity folds in");
             check(get32(mem, GREC + 0x3Au) != GSEQ + 4u,
                   "1725a the pointer was reloaded");
+
+            /* The table walk: all seven stride-$42 records live
+             * and under their limit, so every one comes back
+             * with its counter bumped exactly once. */
+            for (n = 0; n < 7u; n++) {
+                uint32_t r = GREC + n * 0x42u;
+
+                memset(mem + r, 0, 0x44);
+                mem[r + 0x18u] = 1;
+                mem[r + 0x24u] = 0;
+                mem[r + 0x25u] = 5;
+                put32(mem, r + 0x3Au, GSEQ);
+                put32(mem, r + 0x3Eu, GALT);
+            }
+            for (n = 0; n < 8u; n++)
+                put32(mem, GSEQ + n * 4u, 0x1000u + n);
+            sis_ghostall(GREC, &g);
+            for (n = 0; n < 7u; n++) {
+                check(mem[GREC + n * 0x42u + 0x24u] == 1,
+                      "ghostall ticks every record once");
+            }
         }
     }
     {

@@ -313,6 +313,13 @@ struct sis_1725a {
 
 void sis_1725a(uint32_t rec, const struct sis_1725a *t);
 
+/* Ghost table walk (FUN_00017230): tick each of the seven
+ * stride-$42 ghost records from `recs`, in order. The ghost
+ * twin of sis_foeall: the count and the stride are the ROM's,
+ * so the only thing it owns is which addresses reach
+ * sis_1725a. */
+void sis_ghostall(uint32_t recs, const struct sis_1725a *t);
+
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is

@@ -3546,6 +3546,14 @@ void sis_foeall(uint32_t foes, const struct sis_foetick *t)
         sis_foetick(foes + (uint32_t)i * 0x60u, t);
 }
 
+void sis_ghostall(uint32_t recs, const struct sis_1725a *t)
+{
+    int i;
+
+    for (i = 0; i < 7; i++)
+        sis_1725a(recs + (uint32_t)i * 0x42u, t);
+}
+
 void sis_tilt(uint8_t *slot, const uint8_t *mem, uint32_t disp,
               uint32_t t0)
 {
