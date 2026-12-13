@@ -913,6 +913,258 @@ void sis_1101e(const struct sis_1101e *t)
     }
 }
 
+/* The row index both halves derive the same way: the camera
+ * total less the record's +0x10 word, shifted down three, with
+ * the low bit of the direction adding a page. */
+static int16_t scroll_row(const uint8_t *mem, const struct sis_13ee6 *t)
+{
+    uint32_t pib = rd_l(mem, t->pib);
+    int32_t d = (int32_t)rd_l(mem, t->total)
+                - (int32_t)(int16_t)rd_w(mem, pib + 0x10u);
+    uint32_t shifted = (uint32_t)(d >> 3) & 0x7FFFu;
+    int16_t row = (int16_t)(shifted - 1u);
+
+    if (mem[t->dir] == 1u)
+        row = (int16_t)(row + 0x20);
+    return row;
+}
+
+/* The paint half. Build one row into `rowbuf` and blit it into
+ * the playfield at the camera's row. */
+static void scroll_paint(const struct sis_13ee6 *t)
+{
+    uint8_t *mem = t->mem;
+    int16_t row;
+    uint32_t dest;
+    unsigned int i;
+
+    (void)sis_2ffb8(t->bank, (int16_t)rd_w(mem, t->bank_in));
+    row = scroll_row(mem, t);
+    if (row >= 0) {
+        uint32_t pib = rd_l(mem, t->pib);
+        int d6 = 0;
+
+        if (t->tiles != NULL) {
+            uint32_t off = (uint32_t)(int32_t)row;
+            uint32_t w = (uint32_t)(int32_t)(int16_t)
+                             rd_w(mem, rd_l(mem, pib + 4u) + off * 2u);
+            uint32_t bits = w + t->bits;
+            uint32_t pen = mem[rd_l(mem, pib + 0x2Au) + off] + t->pens;
+
+            sis_decode_tile(t->rowbufp, mem + bits, mem + pen,
+                            t->tiles->tA, t->tiles->tB, &d6);
+        } else {
+            ++t->calls->paint;
+        }
+    }
+
+    /* $14094: the destination walks a page either side of the
+     * camera row, wrapping within the two pages. */
+    dest = t->vram
+           + (uint32_t)((((int32_t)(int16_t)rd_w(mem, t->scroll) >> 3) << 6)
+                        * 2)
+           - 0x7Au;
+    if (mem[t->dir] == 1u) {
+        dest += 0x1000u;
+        if ((int32_t)dest > (int32_t)(t->vram + 0x1FFFu))
+            dest -= 0x2000u;
+    } else if ((int32_t)dest < (int32_t)t->vram) {
+        dest += 0x2000u;
+    }
+    for (i = 0; i < 0x24u; i++)
+        wr_w(mem, dest + i * 2u, rd_w(mem, t->rowbuf + i * 2u));
+
+    mem[t->rowreq] = 0;
+    (void)sis_2ffb8(t->bank, (int16_t)rd_w(mem, t->bank_out));
+}
+
+/* The step the ramp picks, or 0 for "inside the band". `up`
+ * says which way the camera is heading, which flips every
+ * comparison and swaps which threshold pairs with which. */
+static uint8_t scroll_step(const uint8_t *mem, const struct sis_13ee6 *t,
+                           int16_t acc, int up)
+{
+    int16_t hi = (int16_t)rd_w(mem, t->tab + 6u);   /* 72 */
+    int16_t lo = (int16_t)rd_w(mem, t->tab + 8u);   /* 168 */
+    int16_t near = (int16_t)rd_w(mem, t->tab + 0xAu);
+    int16_t far = (int16_t)rd_w(mem, t->tab + 0xCu);
+
+    if (up) {
+        if ((int32_t)acc < (int32_t)hi - far)
+            return mem[t->tab + 4u];
+        if ((int32_t)acc < (int32_t)hi - near)
+            return mem[t->tab + 2u];
+        if (acc > hi)
+            return mem[t->tab];
+    } else {
+        if ((int32_t)acc > (int32_t)far + lo)
+            return mem[t->tab + 4u];
+        if ((int32_t)acc > (int32_t)near + lo)
+            return mem[t->tab + 2u];
+        if (acc < lo)
+            return mem[t->tab];
+    }
+    return 0;
+}
+
+void sis_13ee6(const struct sis_13ee6 *t)
+{
+    uint8_t *mem = t->mem;
+    int16_t hi;
+    int16_t lo;
+    int16_t seed;
+    int16_t acc;
+    int16_t d5;
+    int16_t d6;
+    int8_t d4 = 0;
+    uint8_t p;
+    int up;
+    int moved;
+
+    if (mem[t->rowreq] != 0u)
+        scroll_paint(t);
+
+    /* Two tests, not one: a gated frame still runs when armed. */
+    if ((rd_l(mem, t->gate) & 7u) != 0u && mem[t->armed] == 0u)
+        return;
+
+    hi = (int16_t)rd_w(mem, t->tab + 6u);
+    lo = (int16_t)rd_w(mem, t->tab + 8u);
+    seed = rd_w(mem, t->state) == 4u ? (int16_t)0x9000 : (int16_t)0x7000;
+    acc = seed;
+    for (p = 0; (int16_t)(int8_t)p != (int16_t)rd_w(mem, t->nplay); p++) {
+        uint32_t s = t->slots + (uint32_t)p * 0xE2u;
+        int16_t w = (int16_t)rd_w(mem, s + 0x20u);
+        uint8_t md = mem[s + 0x1Au];
+
+        if (mem[s + 0x18u] != 1u)
+            continue;
+        if (mem[s + 0x36u] == 2u && (int32_t)rd_l(mem, s + 8u) <= 0)
+            continue;
+        if (md != 0u && md != 1u && md != 4u && md != 5u && md != 3u)
+            continue;
+        /* State 4 keeps the largest, everything else the
+         * smallest. */
+        if (rd_w(mem, t->state) == 4u) {
+            if (w > acc)
+                acc = w;
+        } else if (w < acc) {
+            acc = w;
+        }
+    }
+
+    if (acc == seed && mem[t->armed] == 0u)
+        return;
+    if (acc == seed) {
+        /* Armed and unmoved: fall back on the latched target,
+         * picking one off the table when there is none. */
+        if (rd_w(mem, t->pendw) == 0u) {
+            int one = mem[t->step] == mem[t->tab + 4u];
+            int two = mem[t->step] == mem[t->tab + 2u];
+            int16_t far = (int16_t)rd_w(mem, t->tab + 0xCu);
+            int16_t near = (int16_t)rd_w(mem, t->tab + 0xAu);
+            int32_t v;
+
+            if (one)
+                v = mem[t->dir] == 1u ? (int32_t)hi - far
+                                      : (int32_t)far + lo;
+            else if (two)
+                v = mem[t->dir] == 1u ? (int32_t)hi - near
+                                      : (int32_t)near + lo;
+            else
+                v = mem[t->dir] == 1u ? (int32_t)hi : (int32_t)lo;
+            wr_w(mem, t->pendw, (uint16_t)v);
+        }
+        acc = (int16_t)rd_w(mem, t->pendw);
+    } else {
+        wr_w(mem, t->pendw, 0);
+    }
+
+    d5 = (int16_t)rd_w(mem, t->scroll);
+    d6 = (int16_t)rd_w(mem, t->h97e);
+    /* Which way: below the high threshold climbs, above it
+     * falls, and an armed frame keeps whichever way it was
+     * already going. */
+    up = acc < hi || (mem[t->armed] != 0u && mem[t->dir] == 1u);
+    if (acc >= hi && mem[t->armed] != 0u && mem[t->dir] != 1u)
+        up = 0;
+    moved = 0;
+    if (up) {
+        uint8_t s = scroll_step(mem, t, acc, 1);
+
+        if (s != 0u)
+            mem[t->step] = s;
+        d5 = (int16_t)(d5 + (int16_t)(int8_t)mem[t->step]);
+        if (d5 > 0x1FF)
+            d5 = (int16_t)(d5 - 0x200);
+        d6 = (int16_t)(d6 + (int16_t)(int8_t)mem[t->step]);
+        d4 = 1;
+        moved = 1;
+    } else if (acc > lo || (mem[t->armed] != 0u && mem[t->dir] == 0xFFu)) {
+        uint8_t s = scroll_step(mem, t, acc, 0);
+
+        if (s != 0u)
+            mem[t->step] = s;
+        d5 = (int16_t)(d5 - (int16_t)(int8_t)mem[t->step]);
+        if (d5 < 0)
+            d5 = (int16_t)(d5 + 0x200);
+        d6 = (int16_t)(d6 - (int16_t)(int8_t)mem[t->step]);
+        d4 = -1;
+        moved = 1;
+    }
+
+    if (moved) {
+        uint32_t pib = rd_l(mem, t->pib);
+
+        /* The ROM keeps these two bounds in separate arms, one
+         * per direction, and both arms do the same three
+         * things: disarm and put the camera back where it was.
+         * One test here, which is the same behavior. */
+        int over = up
+            ? (int32_t)d6 > (int32_t)(int16_t)rd_w(mem, pib + 0x12u)
+                                + (int32_t)(int16_t)rd_w(mem, pib + 0x10u)
+            : d6 < (int16_t)rd_w(mem, pib + 0x10u);
+
+        if (over) {
+            mem[t->armed] = 0;
+            d6 = (int16_t)rd_w(mem, t->h97e);
+            d5 = (int16_t)rd_w(mem, t->scroll);
+        } else if (((int16_t)rd_w(mem, t->scroll) >> 3) != (d5 >> 3)) {
+            mem[t->rowreq] = 1;
+        }
+    }
+
+    /* The move test compares the word against the long that
+     * contains it, so it only fires when the camera actually
+     * stepped. */
+    if ((int32_t)d6 != (int32_t)rd_l(mem, t->total)) {
+        if (t->trans != NULL)
+            sis_144e4(mem, (int)d6, (int)rd_l(mem, t->total), t->trans);
+        else
+            ++t->calls->trans;
+        wr_w(mem, t->scroll, (uint16_t)d5);
+        wr_l(mem, t->total, (uint32_t)(int32_t)d6);
+        if (rd_w(mem, t->pendw) != 0u) {
+            int16_t v = (int16_t)rd_w(mem, t->pendw);
+            int16_t s = (int16_t)(int8_t)mem[t->step];
+
+            wr_w(mem, t->pendw,
+                 (uint16_t)(mem[t->dir] == 1u ? v + s : v - s));
+        }
+        mem[t->armed] = 1;
+        mem[t->dir] = (uint8_t)d4;
+    }
+
+    if (acc == seed)
+        return;
+    /* Past either threshold by $10, heading that way, disarms.
+     * The ROM spells the two directions as separate arms with
+     * the same body, as above. */
+    if (((int32_t)acc > (int32_t)hi + 0x10 && mem[t->dir] == 1u) ||
+        ((int32_t)acc < (int32_t)lo - 0x10 && mem[t->dir] == 0xFFu))
+        mem[t->armed] = 0;
+}
+
 void sis_18a88(const struct sis_18a88 *t)
 {
     uint8_t *mem = t->mem;

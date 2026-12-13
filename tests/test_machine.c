@@ -3341,6 +3341,166 @@ static void t_1464a(void)
           "1464a an occupied first record checks the second");
 }
 
+/* The scroll driver. The accumulator's inversion on state 4,
+ * the step ramp, the dead band, the slot gates and both early
+ * returns, with the same numbers the board script uses: step
+ * bytes 1, 2 and 4 and thresholds 72, 168, 16 and 48. */
+#define SD_STEP 0x0A00u
+#define SD_DIR 0x0A02u
+#define SD_PEND 0x0A04u
+#define SD_SCROLL 0x0A06u
+#define SD_TOTAL 0x0A08u
+/* The low half of the long, exactly as the board has it. */
+#define SD_H97E 0x0A0Au
+#define SD_GATE 0x0A0Cu
+#define SD_ARMED 0x0A10u
+#define SD_ROWREQ 0x0A11u
+#define SD_STATE 0x0A12u
+#define SD_NPLAY 0x0A14u
+#define SD_PIB 0x0A16u
+#define SD_TAB 0x0A20u
+#define SD_SLOTS 0x6000u
+#define SD_REC 0x0A40u
+
+static struct sis_13ee6_calls sdcalls;
+static struct sis_13ee6 sdctx;
+
+static void sd_stage(uint8_t st0, uint16_t w0, uint8_t md0, uint8_t st1,
+                     uint16_t w1, uint8_t md1, uint16_t nplay,
+                     uint16_t state, uint32_t gate, uint8_t armed)
+{
+    memset(mem + SD_SLOTS, 0, (size_t)2u * 0xE2u);
+    mem[SD_SLOTS + 0x18u] = st0;
+    mem[SD_SLOTS + 0x1Au] = md0;
+    put16(SD_SLOTS + 0x20u, w0);
+    mem[SD_SLOTS + 0xE2u + 0x18u] = st1;
+    mem[SD_SLOTS + 0xE2u + 0x1Au] = md1;
+    put16(SD_SLOTS + 0xE2u + 0x20u, w1);
+    put16(SD_NPLAY, nplay);
+    put16(SD_STATE, state);
+    put32(SD_GATE, gate);
+    mem[SD_ARMED] = armed;
+    mem[SD_ROWREQ] = 0;
+    put32(SD_PIB, SD_REC);
+    put16(SD_REC + 0x10u, 0);
+    put16(SD_REC + 0x12u, 0x1000);
+    put16(SD_SCROLL, 0x100);
+    /* One cell: the long and the word below it. */
+    put32(SD_TOTAL, 0x80);
+    mem[SD_STEP] = 0;
+    mem[SD_DIR] = 0;
+    put16(SD_PEND, 0);
+    memset(&sdcalls, 0, sizeof sdcalls);
+}
+
+static void t_13ee6(void)
+{
+    memset(&sdctx, 0, sizeof sdctx);
+    sdctx.mem = mem;
+    sdctx.step = SD_STEP;
+    sdctx.dir = SD_DIR;
+    sdctx.pendw = SD_PEND;
+    sdctx.scroll = SD_SCROLL;
+    sdctx.total = SD_TOTAL;
+    sdctx.h97e = SD_H97E;
+    sdctx.gate = SD_GATE;
+    sdctx.armed = SD_ARMED;
+    sdctx.rowreq = SD_ROWREQ;
+    sdctx.state = SD_STATE;
+    sdctx.nplay = SD_NPLAY;
+    sdctx.slots = SD_SLOTS;
+    sdctx.pib = SD_PIB;
+    sdctx.tab = SD_TAB;
+    sdctx.trans = NULL;
+    sdctx.tiles = NULL;
+    sdctx.calls = &sdcalls;
+
+    /* The ROM table, in its own order: three step bytes then
+     * four thresholds. */
+    mem[SD_TAB] = 1;
+    mem[SD_TAB + 2u] = 2;
+    mem[SD_TAB + 4u] = 4;
+    put16(SD_TAB + 6u, 72);
+    put16(SD_TAB + 8u, 168);
+    put16(SD_TAB + 0xAu, 16);
+    put16(SD_TAB + 0xCu, 48);
+
+    /* A gated frame returns at once when nothing is armed, and
+     * runs anyway when something is. Two tests, not one. */
+    sd_stage(1, 100, 0, 1, 50, 0, 2, 0, 1, 0);
+    sis_13ee6(&sdctx);
+    check(get16(SD_SCROLL) == 0x100 && mem[SD_ARMED] == 0,
+          "13ee6 a gated frame leaves the camera");
+    sd_stage(1, 100, 0, 1, 50, 0, 2, 0, 1, 1);
+    sis_13ee6(&sdctx);
+    check(get16(SD_SCROLL) != 0x100,
+          "13ee6 and an armed one scrolls anyway");
+
+    /* State 0 keeps the smallest word, state 4 the largest, and
+     * the two scroll opposite ways off the same slots. */
+    sd_stage(1, 100, 0, 1, 50, 0, 2, 0, 0, 0);
+    sis_13ee6(&sdctx);
+    check(mem[SD_STEP] == 2 && get16(SD_SCROLL) == 0x102,
+          "13ee6 state 0 keeps the smaller word and climbs");
+    check(mem[SD_DIR] == 1 && mem[SD_ARMED] == 1,
+          "13ee6 arming and setting the direction");
+
+    sd_stage(1, 200, 0, 1, 50, 0, 2, 4, 0, 0);
+    sis_13ee6(&sdctx);
+    check(mem[SD_STEP] == 2 && get16(SD_SCROLL) == 0xFE,
+          "13ee6 state 4 keeps the larger word and falls");
+    check(mem[SD_DIR] == 0xFF, "13ee6 with the direction at -1");
+
+    /* The ends of the ramp. */
+    sd_stage(1, 10, 0, 0, 0, 0, 1, 0, 0, 0);
+    sis_13ee6(&sdctx);
+    check(mem[SD_STEP] == 4 && get16(SD_SCROLL) == 0x104,
+          "13ee6 a distance under 72-48 steps by 4");
+    sd_stage(1, 220, 0, 0, 0, 0, 1, 4, 0, 0);
+    sis_13ee6(&sdctx);
+    check(mem[SD_STEP] == 4 && get16(SD_SCROLL) == 0xFC,
+          "13ee6 and past 48+168 steps by 4 the other way");
+
+    /* THE DEAD BAND. An unarmed accumulator inside 72 to 168
+     * picks no step and the camera holds - and that is not the
+     * early return, because the scan did run. */
+    sd_stage(1, 100, 0, 0, 0, 0, 1, 0, 0, 0);
+    sis_13ee6(&sdctx);
+    check(mem[SD_STEP] == 0 && get16(SD_SCROLL) == 0x100,
+          "13ee6 inside the band nothing moves");
+
+    /* The three slot gates, read off the direction: slot 0 at
+     * 10 climbs, slot 1 at 220 falls, so a skipped slot 0 shows
+     * as a fall. */
+    sd_stage(0, 10, 0, 1, 220, 0, 2, 0, 0, 0);
+    sis_13ee6(&sdctx);
+    check(mem[SD_DIR] == 0xFF, "13ee6 a dead slot is skipped");
+    sd_stage(1, 10, 0, 1, 220, 0, 2, 0, 0, 0);
+    mem[SD_SLOTS + 0x36u] = 2;
+    put32(SD_SLOTS + 8u, 0);
+    sis_13ee6(&sdctx);
+    check(mem[SD_DIR] == 0xFF, "13ee6 a spent +0x36 of 2 is skipped");
+    sd_stage(1, 10, 2, 1, 220, 0, 2, 0, 0, 0);
+    sis_13ee6(&sdctx);
+    check(mem[SD_DIR] == 0xFF, "13ee6 and mode 2 is not listed");
+    sd_stage(1, 10, 0, 1, 220, 0, 2, 0, 0, 0);
+    sis_13ee6(&sdctx);
+    check(mem[SD_DIR] == 1, "13ee6 while an ungated slot 0 is kept");
+
+    /* No live slot leaves the seed, and an unarmed frame then
+     * returns without touching anything. */
+    sd_stage(0, 0, 0, 0, 0, 0, 2, 0, 0, 0);
+    sis_13ee6(&sdctx);
+    check(get16(SD_SCROLL) == 0x100 && mem[SD_ARMED] == 0,
+          "13ee6 an unmoved scan leaves the camera");
+
+    /* The transition is declined rather than called, since this
+     * fixture carries no context for it. */
+    sd_stage(1, 10, 0, 0, 0, 0, 1, 0, 0, 0);
+    sis_13ee6(&sdctx);
+    check(sdcalls.trans == 1, "13ee6 the transition is declined once");
+}
+
 /* The bonus tally. The two clamps, the attribute swap, the
  * heartbeat bumps and the drain are all here; the scatter and
  * the formatter run for real, since both are ported and neither
@@ -4117,6 +4277,7 @@ int main(void)
     t_117b2();
     t_118d2();
     t_18a88();
+    t_13ee6();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {

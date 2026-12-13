@@ -24,6 +24,7 @@
 #include "sysctl.h"
 #include "terrain.h"
 #include "text.h"
+#include "tile.h"
 #include "vblank.h"
 
 /* $12174: clear 2048 longs from `base` - the whole playfield,
@@ -749,6 +750,83 @@ struct sis_bankword {
 void sis_2ff28(const struct sis_bankcopy *t);
 void sis_2ff40(const struct sis_bankcopy *t, int16_t sel);
 uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel);
+
+/* The scroll driver (FUN_00013EE6): two halves. The first
+ * paints a tile row when `rowreq` asks for one; the second
+ * picks a scroll step from where the players are and moves the
+ * camera.
+ *
+ * THE ACCUMULATOR INVERTS ON STATE 4. A `state` of 4 seeds the
+ * slot scan at $9000 and keeps the LARGEST slot word; every
+ * other state seeds $7000 and keeps the SMALLEST. $9000 is
+ * negative as a word, so each seed is unreachable in the
+ * direction its scan runs, which is what makes it a seed.
+ *
+ * THE STEP IS A RAMP off `tab`: step bytes 1, 2 and 4 at +0,
+ * +2 and +4, and thresholds at +6, +8, +$A and +$C, which on
+ * the board are 72, 168, 16 and 48. Going up, past 72-48 takes
+ * step 4 and past 72-16 takes 2; going down it is 48+168 and
+ * 16+168.
+ *
+ * 72 TO 168 IS A DEAD BAND. An accumulator landing inside it
+ * picks no step at all and the camera holds. That is not an
+ * early return - the scan ran - it is the selection declining,
+ * and an already-armed frame still drifts through it.
+ *
+ * `total` AND `h97e` ARE ONE CELL. $40097C is a long whose low
+ * half IS the word at $40097E, so the "did the camera move"
+ * test compares a word against the long containing it. Both
+ * fields name the same storage on the board and staging them
+ * apart is impossible.
+ *
+ * TWO SEPARATE EARLY RETURNS. A non-zero low three bits of
+ * `gate` returns only when `armed` is ALSO clear; an unmoved
+ * accumulator returns, again only when `armed` is clear.
+ *
+ * A null `trans` DECLINES the $144E4 transition and counts it,
+ * and a null `tiles` declines the paint half's decode the same
+ * way. */
+struct sis_13ee6_calls {
+    unsigned int trans;
+    unsigned int paint;
+};
+
+struct sis_13ee6 {
+    uint8_t *mem;
+    uint32_t step;     /* $40000A, the step byte */
+    uint32_t dir;      /* $400004, the direction byte */
+    uint32_t pendw;    /* $40000C, the latched target word */
+    uint32_t scroll;   /* $400000 */
+    uint32_t total;    /* $40097C, whose low half is h97e */
+    uint32_t h97e;     /* $40097E */
+    uint32_t gate;     /* $400010 */
+    uint32_t armed;    /* $400008 */
+    uint32_t rowreq;   /* $400006 */
+    uint32_t state;    /* $400394 */
+    uint32_t nplay;    /* $400396 */
+    uint32_t slots;    /* $400018, stride $E2 */
+    uint32_t pib;      /* $400474, a pointer cell */
+    uint32_t tab;      /* $1F1CA, steps then thresholds */
+    uint32_t bank_in;  /* $400664 */
+    uint32_t bank_out; /* $400662 */
+    uint32_t rowbuf;   /* $400706, the row the paint half builds */
+    /* The same row as a word pointer, because the decoder wants
+     * one and casting the byte base through void is the thing
+     * clang-tidy rightly refuses. The two must name one row. */
+    uint16_t *rowbufp;
+    uint32_t cur974;   /* $400974 */
+    uint32_t cur978;   /* $400978 */
+    uint32_t hdr;      /* $2BE14, the level-6 header cell */
+    uint32_t bits;     /* $800E4, the tile bit base */
+    uint32_t pens;     /* $2BE18, the pen base */
+    uint32_t vram;     /* $A00000 */
+    const struct sis_bankword *bank;
+    const struct sis_tilemem *tiles;
+    const struct sis_144e4 *trans;
+    struct sis_13ee6_calls *calls;
+};
+
+void sis_13ee6(const struct sis_13ee6 *t);
 
 /* The bonus tally (FUN_00018A88): for each finished player,
  * clear the text layer, paint two fixed strings, format the
