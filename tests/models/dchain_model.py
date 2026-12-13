@@ -281,6 +281,10 @@ def sbase(mem, sums):
     mem[0x760] = 7
     put16(mem, 0x748, 0xF000)
     put16(mem, 0x74A, 0xF000)
+    # The sight bound, now read from lvl + $18 rather than carried
+    # as a field. "lvl" is 0 in this fixture, so it lands at $18 -
+    # which is where the board's harvest accidentally read it.
+    put16(mem, 0x18, 0x0040)
     sums[12] = 0x100
     sums[14] = 0x120
 
@@ -309,7 +313,6 @@ def senv(mem, sums):
         "scroll": 0,
         "lvlscroll": 0,
         "opt394": 0,
-        "bound": 0x40,
         "s98a": 0,
         "h417e": SH417E,
         "h4182": SH4182,
@@ -329,7 +332,10 @@ def s16v(v):
 # calls add SEL_SECOND), folding the old flag/parity pair
 # which the body only ever used as a sum.
 def sheight(mem, e, x, row, sel):
-    if s16v(x) >= e["bound"]:
+    # The bound is the word at lvl + $18, the record field $17806
+    # compares against, not a table entry. Held separately it could
+    # disagree with "lvl", and in every fixture it did.
+    if s16v(x) >= s16(mem, e["lvl"] + 0x18):
         return 0
     s5 = (e["s98a"] + row) >> 1
     s3 = s5 + 2 + (0x16 if x & 1 else 0)

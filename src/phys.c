@@ -292,7 +292,14 @@ int16_t sis_height(const struct sis_sight *t, uint16_t x,
     unsigned sh;
     uint16_t v;
 
-    if ((int16_t)x >= t->bound) {
+    /* $17806, the guard at FUN_000177F8's entry: `moveal
+     * $400474,%a0` then `cmpw %a0@(24),%d2`, returning 0 when the
+     * argument is not below that word. The bound is a field of the
+     * level record, so it is read through `lvl` rather than
+     * carried - with no record it reads whatever is at $18, which
+     * is the dereference of nothing and the right answer for a
+     * board with no terrain. */
+    if ((int16_t)x >= p_s16(mem + t->lvl + 0x18u)) {
         return 0;
     }
     s5 = (t->s98a + row) >> 1;

@@ -181,7 +181,9 @@ static void fill_sight(struct sis_sight *s)
     s->scroll = 0;
     s->lvlscroll = 0;
     s->opt394 = 0;
-    s->bound = 0x40;
+    /* The bound is the word at lvl + $18 now, not a field, and
+     * `lvl` is 0 here - which is why $40 goes at $18. */
+    put16(s->lvl + 0x18u, 0x0040);
     s->s98a = 0;
     s->h417e = SH417E;
     s->h4182 = SH4182;

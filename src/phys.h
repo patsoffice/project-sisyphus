@@ -81,7 +81,10 @@ struct sis_sight {
     int16_t scroll;
     int lvlscroll;
     int opt394;
-    int16_t bound;
+    /* No `bound` field: it is the word at lvl + $18, which $17806
+     * reads as `cmpw %a0@(24),%d2` off the $400474 pointer. Held
+     * separately it could disagree with `lvl`, and in every
+     * fixture it did - lvl 0 beside a bound of $40. */
     int16_t s98a;
     const int16_t *sums;
 };

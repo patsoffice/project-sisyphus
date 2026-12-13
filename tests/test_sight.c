@@ -125,7 +125,10 @@ static void base_tables(uint8_t *mem, int16_t *sums,
     t->scroll = 0;
     t->lvlscroll = 0;
     t->opt394 = 0;
-    t->bound = 0x40;
+    /* The bound is the word at lvl + $18 now, not a field. `lvl`
+     * is 0 in this fixture, so $40 goes at $18 - which is where
+     * the board's own harvest accidentally read it from. */
+    put16(mem, t->lvl + 0x18u, 0x0040);
     t->s98a = 0;
     t->h417e = 0x740;
     t->h4182 = 0x744;
@@ -313,7 +316,9 @@ int main(void)
         h.chain = 0x300;
         h.wbase = 0x1000;
         h.sums = hsums;
-        h.bound = 0x40;
+        /* h.lvl is 0 from the memset, so the bound word lands at
+         * $18. See the note in the shared fixture above. */
+        put16(hm, h.lvl + 0x18u, 0x0040);
         h.s98a = 0;
         h.h417e = 0x740;
         h.h4182 = 0x744;
