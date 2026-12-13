@@ -112,7 +112,7 @@ void sis_28ca6(const struct sis_28ca6 *t);
  * list. */
 struct sis_11428 {
     uint8_t *mem;
-    struct sis_palclear *pal;
+    const struct sis_palclear *pal;
     uint32_t play;                 /* $12174's base */
     const struct sis_28580 *desc;
     uint32_t text;                 /* $28C7E's base */
@@ -474,7 +474,7 @@ struct sis_1101e {
     const struct bios_state *bios;
     struct sis_lvltable *lvl;
     struct sis_slotreset *reset;
-    struct sis_palclear *pal;
+    const struct sis_palclear *pal;
     const struct sis_11428 *clear;
     const struct sis_28580 *desc;
     const struct sis_28ca6 *olist;
@@ -538,6 +538,7 @@ struct sis_10fce {
     const struct sis_1725a *ghost;    /* $17230 through $1725A */
     const struct sis_1912c *recs;     /* $1912C */
     const struct sis_1844a *wave;     /* $1844A */
+    const struct sis_251de *sup;      /* $251DE */
 };
 
 void sis_10fce(const struct sis_10fce *t);
@@ -700,8 +701,8 @@ struct sis_1464a {
     const struct bios_dereg *dreg;
     const struct bios_counter *ctr;
     struct sis_lvltable *lvl;
-    struct sis_armreset *arms;
-    struct sis_palclear *pal;
+    const struct sis_armreset *arms;
+    const struct sis_palclear *pal;
     const struct sis_28580 *desc;
     const struct sis_boot *boot;
     volatile uint8_t *tick;

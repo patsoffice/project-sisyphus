@@ -211,11 +211,39 @@ struct sis_pending sis_board_pending;
 static struct bios_blit board_blit;
 static struct bios_vmode board_vmode;
 
-/* Three contexts a routine takes by non-const pointer, so they
- * cannot live in ROM even though only their fields are read. */
+/* STILL MUTABLE, and the only one of the three that has to be:
+ * $11452 and its siblings write `level` through this context
+ * before each call, so the struct is an argument as well as a
+ * table. It keeps its boot fill below. */
 static struct sis_lvltable board_lvl;
-static struct sis_armreset board_arms;
-static struct sis_palclear board_pal;
+
+/* The other two used to sit beside it in .bss for no reason at
+ * all: their routines took non-const pointers although neither
+ * writes a field, and every value here is a compile-time
+ * constant. With the signatures corrected they are ROM
+ * initializers like the rest.
+ *
+ * That is the linker script's own prescription for .bss growing
+ * into the stack's headroom, and it is what made room for the
+ * witnesses the wired arms need. */
+static const struct sis_armreset board_arms = {
+    .mem = SIS_MEM,
+    /* The six arm-record arrays, contiguous and in the order
+     * $10392 walks them. */
+    .f0ba = 0x4019F8u,
+    .f096 = 0x401890u,
+    .f07a = 0x401482u,
+    .f006 = B_FOES,
+    .effe = 0x4009A4u,
+    .f016 = 0x400A9Cu
+};
+
+static const struct sis_palclear board_pal = {
+    .mem = SIS_MEM,
+    .base_addr = B_PALETTE,
+    /* $0121AC counts $1FF down through a dbf, so 512 longs. */
+    .longs = 512
+};
 
 /* ---- the const contexts, all of which land in ROM ---- */
 
@@ -698,6 +726,7 @@ struct sis_13068_decline sis_board_drive_declined;
 extern const struct sis_19baa board_19baa;
 extern const struct sis_158cc board_158cc;
 extern const struct sis_foetick board_foetick;
+extern const struct sis_251de board_251de;
 
 static const struct sis_12fd0 board_helper = {
     .mem = SIS_MEM,
@@ -727,6 +756,7 @@ static const struct sis_10fce board_frame = {
     .score = &board_scoreup,
     .foes = B_FOES,
     .foe = &board_foetick, /* $1493C, wired; its fold is declined */
+    .sup = &board_251de,   /* $251DE, wired; its respawn is declined */
     .ghosts = B_GHOSTS,
     .ghost = &board_ghost,
     .recs = &board_recwalk,
@@ -807,8 +837,8 @@ void sis_board_vblank(void)
 
 void sis_board_boot(void)
 {
-    /* The three non-const contexts, and the one field of the cold
-     * context that is not a compile-time constant. */
+    /* Only the level table is built here now; the arm reset and
+     * the palette clear are ROM initializers. */
     board_lvl.mem = SIS_MEM;
     board_lvl.tab_addr = B_LVL_TAB;
     board_lvl.lvl_base = B_LVL_SLICE;
@@ -816,21 +846,6 @@ void sis_board_boot(void)
     board_lvl.tail.mem = SIS_MEM;
     board_lvl.tail.dst_addr = B_PALETTE;
     board_lvl.tail.src_addr = B_TAIL_SRC;
-
-    board_arms.mem = SIS_MEM;
-    /* The six arm-record arrays, contiguous and in the order
-     * $10392 walks them. */
-    board_arms.f0ba = 0x4019F8u;
-    board_arms.f096 = 0x401890u;
-    board_arms.f07a = 0x401482u;
-    board_arms.f006 = B_FOES;
-    board_arms.effe = 0x4009A4u;
-    board_arms.f016 = 0x400A9Cu;
-
-    board_pal.mem = SIS_MEM;
-    board_pal.base_addr = B_PALETTE;
-    /* $0121AC counts $1FF down through a dbf, so 512 longs. */
-    board_pal.longs = 512;
 
     /* No stack copy any more: with the latch at a fixed address
      * every field of board_cold is a compile-time constant, so the

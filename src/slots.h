@@ -458,7 +458,7 @@ struct sis_palclear {
     unsigned int longs;
 };
 
-void sis_palclear(struct sis_palclear *t);
+void sis_palclear(const struct sis_palclear *t);
 
 /* Table tail (FUN_00026B10): copy 32 words from src to
  * dst, ascending (MOVE.W post-increment pair with a
@@ -470,7 +470,7 @@ struct sis_tabtail {
     uint32_t src_addr;
 };
 
-void sis_tabtail(struct sis_tabtail *t);
+void sis_tabtail(const struct sis_tabtail *t);
 
 /* Level-table copy (FUN_00026B2A): copy $C3 words from the
  * level slice through the pointer table, ascending, then
@@ -484,6 +484,9 @@ struct sis_lvltable {
     struct sis_tabtail tail;
 };
 
+/* NOT const: callers set `level` through the context before each
+ * call, which is why this one still lives in .bss while its two
+ * siblings moved to ROM. */
 void sis_lvltable(struct sis_lvltable *t);
 
 /* Fixed-table copy (FUN_0001A41E): copy $C0 words from

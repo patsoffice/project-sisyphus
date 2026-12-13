@@ -660,7 +660,7 @@ void sis_wordcopy(const struct sis_wordcopy *t)
  * longs the exact long total. Lands in .text.atl with the
  * other setup-pair ports. */
 __attribute__((section(".text.atl")))
-void sis_palclear(struct sis_palclear *t)
+void sis_palclear(const struct sis_palclear *t)
 {
     uint8_t *mem = t->mem;
     uint32_t base = t->base_addr;
@@ -676,7 +676,7 @@ void sis_palclear(struct sis_palclear *t)
  * counter making 32 the exact trip total. Lands in
  * .text.setup with the other setup leaves. */
 __attribute__((section(".text.setup")))
-void sis_tabtail(struct sis_tabtail *t)
+void sis_tabtail(const struct sis_tabtail *t)
 {
     uint8_t *mem = t->mem;
     uint32_t d = t->dst_addr;

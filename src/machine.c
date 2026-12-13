@@ -825,7 +825,10 @@ void sis_10fce(const struct sis_10fce *t)
     uint8_t *mem = t->mem;
 
     sis_pend(t->pend, SIS_PEND_13EE6);
-    sis_pend(t->pend, SIS_PEND_251DE);
+    if (t->sup != NULL)
+        sis_251de(t->sup);
+    else
+        sis_pend(t->pend, SIS_PEND_251DE);
     if (t->text != NULL)
         sis_189e2(t->text);
     else

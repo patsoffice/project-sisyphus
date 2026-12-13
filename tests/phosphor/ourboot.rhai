@@ -181,6 +181,8 @@ if !found {
 let seen_pub = false;
 let seen_marb = false;
 let seen_foe = false;
+let seen_sup = false;
+let seen_drv = false;
 let dump = "";
 for i in 0..8 {
     let e = sym32(m, "sis_board_pending", i * 4);
@@ -188,6 +190,8 @@ for i in 0..8 {
     if e == 0x19BAA { seen_pub = true; }
     if e == 0x158CC { seen_marb = true; }
     if e == 0x1493C { seen_foe = true; }
+    if e == 0x251DE { seen_sup = true; }
+    if e == 0x13EE6 { seen_drv = true; }
 }
 if seen_pub {
     throw "$19BAA reached the pending record, so board_19baa ran " +
@@ -200,6 +204,18 @@ if seen_marb {
 if seen_foe {
     throw "$1493C reached the pending record, so the foe arm " +
           "stopped being wired. Table: " + dump;
+}
+if seen_sup {
+    throw "$251DE reached the pending record, so the supervisor " +
+          "arm stopped being wired. Table: " + dump;
+}
+// $13EE6 is the last one, and the only entry left that is there
+// because the routine is UNPORTED rather than unwired. When it
+// goes, this record empties.
+if !seen_drv {
+    throw "$13EE6 left the pending record, which would mean the " +
+          "scroll driver got ported without updating this check. " +
+          "Table: " + dump;
 }
 
 // Both walks decline the one field that would cost a whole
@@ -217,8 +233,14 @@ if fold != 0 {
     throw "the $25E7C fold was declined " + fold + " times, so a foe " +
           "slot went live and the shell context is now needed.";
 }
-print("four arms wired: none of $19BAA, $158CC or $1493C in the " +
-      "record, both declines at 0, $13EE6 and $251DE still pending");
+let resp = sym32(m, "sis_board_251de_calls", 12);
+if resp != 0 {
+    throw "the respawn was declined " + resp + " times, so a player " +
+          "slot went live and the landing context is now needed.";
+}
+print("every wired arm holds: $19BAA, $158CC, $1493C and $251DE all " +
+      "out of the record with three declines at 0, and $13EE6 the " +
+      "only entry left");
 print("master machine: state $" + master.to_hex() +
       " dispatched every frame, 0 declined, " + pend_n + " pending records");
 

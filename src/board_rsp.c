@@ -391,3 +391,67 @@ const struct sis_foetick board_foetick = {
     .savey = 0x400688u, /* UNCONFIRMED: same path */
     .pack = &board_foepack
 };
+
+/* ---- $251DE's player supervisor ---- */
+
+/* The witness for the respawn it cannot perform. */
+struct sis_251de_calls sis_board_251de_calls;
+
+/* $1BBAA's guard leaf, every field read off its own
+ * instructions. The harvest stops at $1BBC6 because the armed
+ * flag is clear on a cold board, so only `state`, `classes`,
+ * `flag` and `base` show up there; the other three come from
+ * the listing. */
+static const struct sis_1bbaa board_arm = {
+    .state = 0x400394u,   /* $1BBAE, and again at $1BBCA */
+    .flag = 0x40076Cu,    /* $1BBC0 tst, $1BC32 clear */
+    .thresh = 0x24A94u,   /* $1BBD0, a byte per state */
+    .classes = 0x24AAEu,  /* $1BBB6, a long per state */
+    .count = 0x400396u,   /* $1BC60 and $1BC78 loop bounds */
+    .cmp = 0x400444u,     /* $1BBDA compare byte */
+    .base = 0x400018u     /* $1BBEC, stride $E2 */
+};
+
+/* $251DE walks the player slots once a frame. Its guard leaf
+ * runs unconditionally, so THAT part is exercised on this board
+ * every frame rather than merely transcribed - the first wiring
+ * here of which that is true.
+ *
+ * The respawn is a different matter. It needs a live slot whose
+ * +0x20 word clears a threshold the level also gates, and the
+ * slots are dead here, so `land` is null and the respawn is
+ * declined and counted. `rsp` is board_19baa's again and is
+ * only read from inside that declined path, so it rides along
+ * costing nothing.
+ *
+ * Harvested with both slots dead, which is this board's state:
+ * 599 steps, no exceptions, naming $400018, $400394, $400396
+ * and $40076C with $1BBAA and $24AAE. A harvest with a LIVE
+ * slot is worthless here and worth saying so - it reaches
+ * $253EC, which is unported, and from there the whole frame;
+ * that run blew its 300000 step budget and took an exception,
+ * and its address list was the machine's, not this routine's.
+ *
+ * The award tables are the ones board_19baa's kill block
+ * already names. */
+const struct sis_251de board_251de = {
+    .mem = 0x00000000u,
+    .slots = 0x400018u,   /* harvest */
+    .nplay = 0x400396u,   /* harvest */
+    .level = 0x400394u,   /* harvest */
+    .state = 0x400390u,   /* $253A6, the game-over word */
+    .scrollx = 0x400462u, /* $252AA */
+    .scrolly = 0x400466u, /* $252B8 */
+    .g696 = 0x400696u,    /* $252CE */
+    .g698 = 0x400698u,    /* $252C8 */
+    .f472 = 0x400472u,    /* $252E8 */
+    .snd_dis = 0x4003B8u,
+    .snd_latch = 0x401C48u,
+    .accflag = 0x40039Cu, /* $2861C, as the kill block has it */
+    .awtab2 = 0x23CD4u,   /* $285C2 award deltas */
+    .awtab3 = 0x23CF6u,   /* $285DE award longs */
+    .arm = &board_arm,
+    .land = NULL,         /* declined; the slots are dead */
+    .rsp = &board_19baa.ground,
+    .calls = &sis_board_251de_calls
+};
