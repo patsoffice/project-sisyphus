@@ -682,11 +682,29 @@ const struct sis_btables board_btables = {
  * and so every cursor had advanced $E: $A0220E, $A0228E, $A0230E
  * and $A0238C, which is the formula plus that advance to the byte.
  *
- * THIS LIVES INSIDE $26F3E AND OUR PORT LIFTED IT OUT. sis_build
- * reads the cursors the caller hands it, so wiring olist means
- * either putting the select back where the ROM has it - it needs
- * only opt_ae, which sis_build already takes - or computing it in
- * the caller. The first is faithful and the second is not, but
- * either is a change to a ported routine rather than a wiring
- * edit, so it wants its own differential. */
-struct sis_bpage board_bpage;
+ * AND THE PORT ALREADY DOES THE SELECT - it is an INDEX, not an
+ * offset. display.c picks `&pg[((opt_ae ^ 8) & 8) != 0]`, so the
+ * two pages the ROM reaches by adding 0 or $200 are two array
+ * elements here, and the whole thing is static after all. Bit 3
+ * SET selects page 0 and clear selects page 1, which is why the
+ * board measured at $A022xx: page 1 was live that frame.
+ *
+ * Each element is the four cursors the ROM writes plus the index
+ * buffer. `ix` is A0's value at the $26FF8 fill, the buffer base;
+ * `ib` is the $400402 cell, which $2704C stores two back from that
+ * base and $1A8F8 loads into A4. The two-back is the ROM's and
+ * diff_26f3e pins it. */
+const struct sis_bpage board_bpage[2] = {
+    /* Page 0: option bit 3 set, so the bases unshifted. */
+    {.f6 = (uint16_t *)0xA02000u,
+     .fa = (uint16_t *)0xA02080u,
+     .fe = (uint16_t *)0xA02100u,
+     .ix = (int16_t *)0xA02180u,
+     .ib = (int16_t *)0xA0217Eu},
+    /* Page 1: bit 3 clear, every base $200 on. */
+    {.f6 = (uint16_t *)0xA02200u,
+     .fa = (uint16_t *)0xA02280u,
+     .fe = (uint16_t *)0xA02300u,
+     .ix = (int16_t *)0xA02380u,
+     .ib = (int16_t *)0xA0237Eu}
+};

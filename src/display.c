@@ -164,11 +164,16 @@ static void triple_loop(struct sis_emit *e, int *status,
 
 int sis_build(const struct sis_btables *t, uint8_t *list,
               unsigned opt_ae, int nosort,
-              const struct sis_ext_tables *xt, struct sis_bpage *pg,
+              const struct sis_ext_tables *xt,
+              const struct sis_bpage *pg,
               uint16_t *count)
 {
     uint8_t *mem = t->mem;
-    struct sis_bpage *p = &pg[(((opt_ae ^ 8u) & 8u) != 0)];
+    /* const: the descriptor is read-only and only its `ix` buffer
+     * is written through, which const leaves writable. That is what
+     * lets a board supply the pair from ROM - an initialized
+     * mutable global has no region to live in. */
+    const struct sis_bpage *p = &pg[(((opt_ae ^ 8u) & 8u) != 0)];
     struct sis_emit e;
     unsigned n = 0;
     unsigned i;

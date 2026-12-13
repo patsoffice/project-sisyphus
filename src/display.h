@@ -91,7 +91,8 @@ struct sis_bpage {
  * non-zero. */
 int sis_build(const struct sis_btables *t, uint8_t *list,
               unsigned opt_ae, int nosort,
-              const struct sis_ext_tables *xt, struct sis_bpage *pg,
+              const struct sis_ext_tables *xt,
+              const struct sis_bpage *pg,
               uint16_t *count);
 
 #endif

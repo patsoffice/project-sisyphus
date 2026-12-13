@@ -97,7 +97,7 @@ struct sis_28ca6 {
     uint32_t f39a;    /* $40039A, raised before the wait */
     const struct sis_ext_tables *ext;
     const struct sis_btables *build;
-    struct sis_bpage *pages;
+    const struct sis_bpage *pages;
     uint8_t *list;
     uint16_t *count;
     unsigned opt_ae;
@@ -994,7 +994,7 @@ struct sis_117b2 {
     struct bios_vmode *vstage;
     const struct sis_btables *bt;
     const struct sis_ext_tables *xt;
-    struct sis_bpage *pg;
+    const struct sis_bpage *pg;
     uint8_t *list;
     uint16_t *count;
     uint16_t *rand_state;
