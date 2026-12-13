@@ -434,6 +434,12 @@ check-arm6: check-roms $(ROMSET) $(ELF)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/arm6.rhai --machine marblemadness \
 		--no-verify $(BUILD)/romset --elf $(ELF)
 
+# The targeted half of the A/B: per cell, which ROM routine writes it
+# and whether anything of ours does. Report-only, like coverage.
+check-writers: check-roms $(ROMSET) $(ELF) $(BUILD)/marble.elf
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_writers.rhai \
+		--machine marblemadness $(MAME_ROMS)
+
 # The only check that drives TWO machines: our cartridge beside the
 # real one, diffing work RAM at frame 1800. --machine binds the real
 # set and the script opens build/romset itself, so one invocation
@@ -594,7 +600,7 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-arm6 check-roms romset \
+.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-arm6 check-roms romset \
 	check-membus clean-tests \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world

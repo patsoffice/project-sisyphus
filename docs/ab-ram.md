@@ -1,5 +1,8 @@
 # Side-by-side work RAM diff
 
+> `make check-ab` answers *whether* we differ. `make check-writers`
+> answers *which routine* - see "Targeted: who writes it" at the end.
+
 `make check-ab` runs our cartridge beside the real one and compares
 work RAM. It is the only check that drives two machines: `--machine`
 binds the real set and `tests/phosphor/ab_ram.rhai` opens
@@ -96,3 +99,44 @@ and has no decline counter - which is exactly the class of gap this
 tool exists to find. The pending record covers `$10FCE`'s arms and the
 decline counters cover the five remaining null sub-contexts; a ported
 routine with neither was invisible to every check before this one.
+
+## Targeted: who writes it
+
+`make check-writers` (`tests/phosphor/ab_writers.rhai`) is the sharp
+version. It watches a short list of cells on both machines and
+reports, per cell, which routine wrote it - resolved to a function
+name through `build/marble.elf` on the ROM side and `build/game.elf`
+on ours, then canonicalized to the ROM address both names carry so
+`FUN_0001464a` and `sis_1464a` compare equal.
+
+A `REAL ... MISSING HERE` line names a routine the ROM runs and we do
+not. That is a worklist entry; the percentage in the table above is
+not.
+
+### What it found, 2026-12-13
+
+Over 1800 frames on the `$400390` FSM block, every write we are
+missing comes from four routines:
+
+| cell | missing writers |
+| --- | --- |
+| `$400390` | `$117B2` |
+| `$400392` | `$1101E` ×2, `$117B2` |
+| `$400394` | `$11452`, `$117B2` |
+| `$400396` | `$11452` (`$1464A` matches on both sides) |
+| `$40039A` | `$10504` ×3, `$117B2` ×707, `$28788` ×712, `$28CA6` ×2 |
+| `$4003E2` | `$11452` |
+
+**`$117B2` is the root, and `$40039A` shows why.** That cell is a
+per-frame handshake: `$117B2` sets the latch 707 times over the
+window and `$28788` clears it 712 times. Our `sis_28788` is a correct
+port and guards the work on `if (mem[v->latch] != 0)` at `$2879E` -
+so with nothing setting the latch, that block never runs, the frame
+counter never advances, `hscroll` never takes `vscroll`, and
+**`$4003AE` never picks up `flip`**. The option word not updating is
+why the builder renders to one page forever.
+
+So a single missing handshake accounts for a column of symptoms, and
+no amount of RAM diffing would have said so. `main()` not running
+`$117B2`'s per-frame loop is the thing to fix; `$11452` (arm 1's
+`setupm`) is second.
