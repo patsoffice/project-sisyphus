@@ -562,3 +562,78 @@ const struct sis_13ee6 board_13ee6 = {
     .trans = NULL,
     .calls = &sis_board_scroll_calls
 };
+
+/* ---- the display-list builder's tables ---- */
+
+/* $26F3E's table set, every address verified rather than inferred
+ * from its field name. Two methods, because neither alone was
+ * enough.
+ *
+ * A HARVEST ONLY SEES WHAT EXECUTES. Four runs - attract, deep
+ * attract, coined, and the trackball program - agreed on the same
+ * ten addresses and no more: the queue never held more than four
+ * live entries and only record types 1 and $2C ever appeared, so
+ * the per-entry switch's own tables were never touched. The
+ * harvest is what confirms $4003B0, $400A9C, $4003AE, $4003BC and
+ * $4003DB; it is not what found the rest.
+ *
+ * A STATIC SWEEP SEES THE OPERANDS. Disassembling $26F3E through
+ * $2822E and collecting every absolute operand finds the tables
+ * whether or not their path runs, which is where $40044A, $40044E,
+ * $400452, $40098C and the seven box tables come from. The sweep
+ * steps two bytes at a time rather than by instruction, since the
+ * disassembler reports no lengths, so it over-produces and each
+ * hit was matched to the field that reads it.
+ *
+ * t1658 IS $401658 AND THE NAME NEARLY MISLED ME. $27E86 loads
+ * $401650, adds the record index, then `lea $C(A1),A5` and reads
+ * words at A5+0 and A5+2, adding $18 and $10. display.c reads
+ * row+4 and row+6 and adds the same $18 and $10, so row+4 is
+ * $401650 + idx*$10 + $C and row itself is eight past the base.
+ * The $C in the instruction is the same cell reached from four
+ * bytes further in, not a different offset.
+ *
+ * NOT YET ATTACHED TO ANYTHING. sis_28ca6 also wants `list`,
+ * `count` and a whole sis_ext_tables, and those are not settled:
+ * `list` looks like the $A03FFE the caller pushes, but mapping the
+ * ROM's argument frame onto our seven-parameter sis_build is not
+ * something to eyeball, and sis_ext_tables is arrays of pointers
+ * rather than addresses. These are exported rather than static so
+ * the verified half is in the build and not in a scratch file. */
+const struct sis_btables board_btables = {
+    .mem = 0x00000000u,
+    .b0 = 0x4003B0u,    /* harvest, and its own comment agrees */
+    .idmap = 0x01F0E2u, /* the $1A7A8 sort's lookup, longs */
+    .eff6 = 0x01EFF6u,  /* these seven are board_spawn.box's, */
+    .effe = 0x01EFFEu,  /* independently confirmed by the sweep */
+    .f006 = 0x01F006u,
+    .f07a = 0x01F07Au,
+    .f096 = 0x01F096u,
+    .f0ba = 0x01F0BAu,
+    .f016 = 0x01F016u,
+    .t1658 = 0x401658u, /* derived above; stride $10 */
+    .t098c = 0x40098Cu, /* sweep; stride 12 */
+    .t0996 = 0x400996u, /* the same stride-12 table at +$A */
+    .ta09c = 0x400A9Cu, /* sweep and harvest; board_helper's base9c */
+    .r444a = 0x40044Au, /* sweep */
+    .r444e = 0x40044Eu,
+    .r4452 = 0x400452u
+};
+
+/* The builder's five page cursors, all five found by every harvest
+ * and by the sweep.
+ *
+ * CONST, THOUGH sis_28ca6's FIELD IS NOT. A mutable initialized
+ * global has nowhere to live - .data has no region and this one
+ * overflowed CART by exactly its twenty bytes - which is the same
+ * wall sis_12fd0 and sis_plantrec hit. It is const here because
+ * the builder writes THROUGH these pointers and never rewrites the
+ * struct holding them, so when olist is wired the fix is to make
+ * that field const too rather than to move this into .bss. */
+const struct sis_bpage board_bpage = {
+    .fa = (uint16_t *)0x4003FAu,
+    .fe = (uint16_t *)0x4003FEu,
+    .f6 = (uint16_t *)0x4003F6u,
+    .ix = (int16_t *)0x400402u,
+    .ib = (int16_t *)0x400406u
+};
