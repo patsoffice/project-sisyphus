@@ -3301,6 +3301,139 @@ int main(void)
             sis_1815a(WP_SLOT, &wp);
             check(get32(wmem, WP_SLOT + 8) == 0xFFFB0000u,
                   "1815a the push is clamped at -$50000");
+
+            /* The marble driver, which picks between that chaser,
+             * the steering, and the drop. The eight cases are the
+             * ones the board script pins. */
+#define DR_MODE 0x060u
+#define DR_TWOP 0x062u
+            {
+                struct sis_17f66 dr;
+                struct sis_180be ef;
+
+                memset(&ef, 0, sizeof ef);
+                ef.mem = wmem;
+                ef.outa = WP_SNDTAB;
+                ef.outb = WP_SNDTAB + 1u;
+                memset(&dr, 0, sizeof dr);
+                dr.mem = wmem;
+                dr.mode = DR_MODE;
+                dr.twop = DR_TWOP;
+                dr.outa = WP_SNDTAB;
+                dr.outb = WP_SNDTAB + 1u;
+                dr.attract = &wp;
+                dr.eff = &ef;
+                dr.damp = &wmv;
+
+                /* A +0x18 of 2 or 3 returns before anything, the
+                 * dampener and the drop included. */
+                memset(wmem, 0, sizeof wmem);
+                put32(wmem, WP_PTR, WP_SCRIPT);
+                wmem[WP_SLOT + 0x18] = 2;
+                wmem[WP_SLOT + 0x36] = 1;
+                sis_17f66(WP_SLOT, &dr);
+                wmem[WP_SLOT + 0x18] = 3;
+                sis_17f66(WP_SLOT, &dr);
+                check(get32(wmem, WP_SLOT) == 0 &&
+                      get32(wmem, WP_SLOT + 8) == 0,
+                      "17f66 a dead slot is untouched");
+
+                /* Attract mode hands the slot to the chaser and
+                 * ends there, so the drop is skipped too. The
+                 * script rests on its terminator, so the chaser
+                 * itself does nothing visible. */
+                memset(wmem, 0, sizeof wmem);
+                put32(wmem, WP_PTR, WP_SCRIPT);
+                put16(wmem, DR_MODE, 1);
+                wmem[WP_SLOT + 0x36] = 1;
+                sis_17f66(WP_SLOT, &dr);
+                check(get32(wmem, WP_SLOT) == 0 &&
+                      get32(wmem, WP_SLOT + 8) == 0,
+                      "17f66 attract mode drives nothing else");
+
+                /* One player, mode byte 0, no rescale: the pair
+                 * copies out and goes straight in, crossed, with
+                 * the second axis negated. */
+                memset(wmem, 0, sizeof wmem);
+                wmem[WP_SLOT + 0xC6] = 5;
+                wmem[WP_SLOT + 0xC7] = 7;
+                sis_17f66(WP_SLOT, &dr);
+                check(wmem[WP_SNDTAB] == 5 && wmem[WP_SNDTAB + 1] == 7,
+                      "17f66 the pair copies out crossed");
+                check((int32_t)get32(wmem, WP_SLOT) == 7 * 0x160,
+                      "17f66 the first long takes $4006A8");
+                check((int32_t)get32(wmem, WP_SLOT + 4) == -(5 * 0x160),
+                      "17f66 and the second is negated");
+
+                /* A +0x1A of 1 rescales by $1F less +0x56, and the
+                 * shift is ARITHMETIC: -$6E0 >> 8 is -7, not -6. */
+                memset(wmem, 0, sizeof wmem);
+                wmem[WP_SLOT + 0xC6] = 5;
+                wmem[WP_SLOT + 0xC7] = 7;
+                wmem[WP_SLOT + 0x1A] = 1;
+                wmem[WP_SLOT + 0x56] = 0x0F;
+                sis_17f66(WP_SLOT, &dr);
+                check((int32_t)get32(wmem, WP_SLOT) == 9 * 0x10 * 8,
+                      "17f66 the rescale uses $1F less +0x56");
+                check((int32_t)get32(wmem, WP_SLOT + 4) == -7 * 0x10 * 8,
+                      "17f66 and the shift is arithmetic");
+
+                /* Mode 5 alone floors that factor at 4; without it
+                 * a +0x56 past $1B would steer backwards. */
+                memset(wmem, 0, sizeof wmem);
+                wmem[WP_SLOT + 0xC6] = 5;
+                wmem[WP_SLOT + 0xC7] = 7;
+                wmem[WP_SLOT + 0x1A] = 5;
+                wmem[WP_SLOT + 0x56] = 0x40;
+                sis_17f66(WP_SLOT, &dr);
+                check((int32_t)get32(wmem, WP_SLOT) == 9 * 4 * 8,
+                      "17f66 mode 5 floors the factor at 4");
+                check((int32_t)get32(wmem, WP_SLOT + 4) == -7 * 4 * 8,
+                      "17f66 and the other axis with it");
+
+                /* Two players take the effort pick, so the slot's
+                 * own bytes are not what drives it. Slot 1 of that
+                 * pick wins here, and it is a different pair. */
+                memset(wmem, 0, sizeof wmem);
+                put16(wmem, DR_TWOP, 1);
+                ef.slot0 = 0x000u;
+                ef.slot1 = 0x100u;
+                wmem[WP_SLOT + 0xC6] = 5;
+                wmem[WP_SLOT + 0xC7] = 7;
+                wmem[0x100 + 0xC6] = 2;
+                wmem[0x100 + 0xC7] = 3;
+                sis_17f66(WP_SLOT, &dr);
+                check((int32_t)get32(wmem, WP_SLOT) == 3 * 0x160 &&
+                      (int32_t)get32(wmem, WP_SLOT + 4) == -(2 * 0x160),
+                      "17f66 two players take the effort pick");
+
+                /* $32 is one past the top of the steer list, so the
+                 * slot falls instead, and the drop is clamped. */
+                memset(wmem, 0, sizeof wmem);
+                wmem[WP_SLOT + 0xC6] = 5;
+                wmem[WP_SLOT + 0xC7] = 7;
+                wmem[WP_SLOT + 0x58] = 0x32;
+                wmem[WP_SLOT + 0x36] = 1;
+                put32(wmem, WP_SLOT + 8, 0xFFFB0000u);
+                sis_17f66(WP_SLOT, &dr);
+                check(get32(wmem, WP_SLOT) == 0,
+                      "17f66 an unlisted mode byte does not steer");
+                check(get32(wmem, WP_SLOT + 8) == 0xFFFB0000u,
+                      "17f66 and the drop is clamped");
+
+                /* A +0x36 of 2 drops even on a listed mode byte,
+                 * the one case where the drop beats the steering. */
+                memset(wmem, 0, sizeof wmem);
+                wmem[WP_SLOT + 0xC6] = 5;
+                wmem[WP_SLOT + 0xC7] = 7;
+                wmem[WP_SLOT + 0x58] = 0x2D;
+                wmem[WP_SLOT + 0x36] = 2;
+                sis_17f66(WP_SLOT, &dr);
+                check(get32(wmem, WP_SLOT) == 0,
+                      "17f66 a +0x36 of 2 outranks the mode byte");
+                check((int32_t)get32(wmem, WP_SLOT + 8) == -0x6000,
+                      "17f66 and takes the drop");
+            }
         }
     }
     {

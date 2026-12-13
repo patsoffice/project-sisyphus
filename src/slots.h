@@ -731,6 +731,43 @@ struct sis_1815a {
 };
 
 void sis_1815a(uint32_t slot, const struct sis_1815a *t);
+
+/* The marble driver (FUN_00017F66): take one slot down one of
+ * four paths - dead, attract, steered, or falling - and dampen
+ * it on the way out.
+ *
+ * A +0x18 of 2 or 3 returns IMMEDIATELY, before even the
+ * dampener, so a dead slot does not so much as fall.
+ *
+ * THE ATTRACT WORD AT $400390 OUTRANKS EVERYTHING BELOW IT.
+ * When it is 1 the chaser at $1815A drives the slot and this
+ * routine does nothing else, dampener included.
+ *
+ * THE STEER GATE IS A LIST, NOT A RANGE: +0x58 must be 0 or one
+ * of nine scattered mode bytes. A +0x36 of 2 overrides the list
+ * and drops instead.
+ *
+ * THE AXES ARE CROSSED AND ONE IS NEGATED: $4006A8 drives the
+ * first velocity long and $4006AA the second, negated, each
+ * times $160. In two-player the pair comes from the effort pick
+ * at $180BE rather than the slot's own +0xC6 and +0xC7.
+ *
+ * A +0x1A of 1 or 5 rescales both axes by $1F less +0x56, in
+ * word ops with an ARITHMETIC shift, so the negative axis
+ * rounds down rather than toward zero. On mode 5 alone that
+ * factor is floored at 4. */
+struct sis_17f66 {
+    uint8_t *mem;
+    uint32_t mode;   /* $400390, the attract word */
+    uint32_t twop;   /* $400396 */
+    uint32_t outa;   /* $4006AA */
+    uint32_t outb;   /* $4006A8 */
+    const struct sis_1815a *attract;
+    const struct sis_180be *eff;
+    const struct sis_mover *damp;
+};
+
+void sis_17f66(uint32_t slot, const struct sis_17f66 *t);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 

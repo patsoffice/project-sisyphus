@@ -3861,6 +3861,78 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
     }
 }
 
+/* The mode bytes that steer: zero plus nine scattered ones. A
+ * range would be wrong in both directions - $32 is one past the
+ * top of the list and drops, and the list has a hole at $32
+ * through $37. */
+static int steers(uint8_t mode)
+{
+    switch (mode) {
+    case 0x00:
+    case 0x2D:
+    case 0x2E:
+    case 0x2F:
+    case 0x30:
+    case 0x31:
+    case 0x38:
+    case 0x39:
+    case 0x3A:
+    case 0x3B:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+__attribute__((section(".text.setup")))
+void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
+{
+    uint8_t *mem = t->mem;
+    int32_t vx;
+    int32_t vy;
+
+    if (mem[slot + 0x18u] == 2u || mem[slot + 0x18u] == 3u)
+        return;
+    if (setup_u16(mem, t->mode) == 1u) {
+        sis_1815a(slot, t->attract);
+        return;
+    }
+    if (mem[slot + 0x36u] == 2u || !steers(mem[slot + 0x58u])) {
+        /* Falling. The drop is the same one the chaser applies,
+         * and the clamp is the floor of the whole game. */
+        if (mem[slot + 0x36u] != 0u) {
+            int32_t z = (int32_t)setup_u32(mem, slot + 8u) - 0x6000;
+
+            if (z < -0x50000)
+                z = -0x50000;
+            setup_put32(mem, slot + 8u, (uint32_t)z);
+        }
+        sis_dampen(mem + slot, mem, t->damp->eef8, t->damp->primary,
+                   t->damp->flag);
+        return;
+    }
+    if (setup_u16(mem, t->twop) == 1u) {
+        sis_180be(t->eff);
+    } else {
+        mem[t->outa] = mem[slot + 0xC6u];
+        mem[t->outb] = mem[slot + 0xC7u];
+    }
+    vx = (int32_t)(int16_t)(int8_t)mem[t->outb] * 0x160;
+    vy = -(int32_t)(int16_t)(int8_t)mem[t->outa] * 0x160;
+    if (mem[slot + 0x1Au] == 1u || mem[slot + 0x1Au] == 5u) {
+        int16_t f = (int16_t)(0x1F - (int16_t)(int8_t)mem[slot + 0x56u]);
+
+        if (mem[slot + 0x1Au] == 5u && f < 4)
+            f = 4;
+        vx = (int32_t)(int16_t)(vx >> 8) * f * 8;
+        vy = (int32_t)(int16_t)(vy >> 8) * f * 8;
+    }
+    setup_put32(mem, slot, setup_u32(mem, slot) + (uint32_t)vx);
+    setup_put32(mem, slot + 4u, setup_u32(mem, slot + 4u) + (uint32_t)vy);
+    sis_dampen(mem + slot, mem, t->damp->eef8, t->damp->primary,
+               t->damp->flag);
+}
+
 __attribute__((section(".text.setup")))
 int sis_1ace0(const struct sis_1ace0 *t)
 {
