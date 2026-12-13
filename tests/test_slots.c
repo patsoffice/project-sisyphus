@@ -2851,6 +2851,44 @@ int main(void)
         check(st.n == 1u, "28232 and a setup word of 2 leaves one");
     }
     {
+        /* Three-array seed. The tables carry a negative entry so
+         * the sign extension before the shift is exercised, not
+         * just assumed. */
+#define SD_REC 0x100u
+#define SD_T0 0x300u
+#define SD_T1 0x310u
+        static uint8_t mem[0x400];
+        static const uint8_t t0[8] = { 0, 1, 2, 0x10, 0x7F, 0x80, 0xFF, 3 };
+        static const uint8_t t1[8] = { 7, 0xF0, 0, 1, 0x40, 0xC0, 2, 0 };
+        struct sis_25b40 sd;
+        unsigned int k;
+
+        memset(mem, 0x5A, sizeof mem);
+        memcpy(mem + SD_T0, t0, 8);
+        memcpy(mem + SD_T1, t1, 8);
+        memset(&sd, 0, sizeof sd);
+        sd.mem = mem;
+        sd.tab0 = SD_T0;
+        sd.tab1 = SD_T1;
+        sis_25b40(SD_REC, &sd);
+        check(mem[SD_REC + 0xCAu] == 0, "25b40 the +0xCA byte clears");
+        for (k = 0; k < 8u; k++) {
+            uint16_t a = (uint16_t)((uint16_t)(int16_t)(int8_t)t0[k] << 11);
+            uint16_t b = (uint16_t)((uint16_t)(int16_t)(int8_t)t1[k] << 11);
+
+            check(get16(mem, SD_REC + 0x74u + k * 2u) == a,
+                  "25b40 the +0x74 word");
+            check(get16(mem, SD_REC + 0x84u + k * 2u) == b,
+                  "25b40 the +0x84 word");
+            check(get16(mem, SD_REC + 0x94u + k * 2u) == 0,
+                  "25b40 the +0x94 word is zeroed");
+        }
+        /* $FF sign-extends to -1, so its word is $F800 rather
+         * than the $7F800 a wider shift would truncate from. */
+        check(get16(mem, SD_REC + 0x74u + 6u * 2u) == 0xF800u,
+              "25b40 a negative entry keeps its sign");
+    }
+    {
         /* Presupport output feeds the support anchor. */
         static uint8_t mem[0x600];
         static uint8_t slot[0x100];
