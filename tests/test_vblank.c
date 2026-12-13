@@ -1523,6 +1523,95 @@ static void t_10116(void)
     check(sis_watchdog_pets == 1, "10116 and 28788 petted the watchdog");
 }
 
+/* The tilt accumulator. Its three callees are the real ones:
+ * the fold byte it reads IS the debounce's state cell, so the
+ * fixture stages the port and the collapse that lands the byte
+ * it wants there, and the two deltas arrive through the effort
+ * pick from a staged slot rather than being poked in. */
+#define T_W0 0x0E00u
+#define T_W1 0x0E02u
+#define T_DB 0x0E04u
+#define T_DA 0x0E06u
+#define T_S0 0x1000u
+#define T_S1 0x1100u
+
+static struct sis_180be effctx = {NULL, T_S0, T_S1, T_DA, T_DB};
+static struct sis_28468 tiltctx = {
+    NULL, T_W0, T_W1, T_DB, T_DA, V_STATE, &ictx, &bctx, &effctx
+};
+
+static int32_t tilt(int16_t w0, int16_t w1, uint8_t a, uint8_t b,
+                    uint8_t fold)
+{
+    wr_w(T_W0, (uint16_t)w0);
+    wr_w(T_W1, (uint16_t)w1);
+    /* prev 0 against state $FF is the collapse the debounce's own
+     * differential measured: the state comes out as the port. */
+    mem[V_PORT] = fold;
+    mem[V_PREV] = 0;
+    mem[V_STATE] = 0xFF;
+    mem[V_EDGES] = 0;
+    mem[T_S0 + 0xC6u] = a;
+    mem[T_S0 + 0xC7u] = b;
+    mem[T_S1 + 0xC6u] = 0;
+    mem[T_S1 + 0xC7u] = 0;
+    return sis_28468(&tiltctx);
+}
+
+static void t_28468(void)
+{
+    int32_t f;
+
+    effctx.mem = mem;
+    tiltctx.mem = mem;
+
+    /* The clamp and the wrap both fire, in that order: $100 is
+     * clamped to $40 and then wrapped down to $28, and -$100 the
+     * other way. Each word's wrap clears its own flag bit. */
+    f = tilt(0x100, (int16_t)0xFF00, 0, 0, 3);
+    check((int16_t)rd_w(T_W0) == 0x28,
+          "28468 $100 clamps to $40 and wraps to $28");
+    check((int16_t)rd_w(T_W1) == -0x28, "28468 and -$100 the other way");
+    check(f == (int32_t)(int16_t)0xA003u,
+          "28468 both wraps clear their flag bits");
+
+    /* A fold byte with both low bits clear takes bits 0 and 1 out
+     * of the answer, and a still trackball moves nothing. */
+    f = tilt(0, 0, 0, 0, 0);
+    check(rd_w(T_W0) == 0 && rd_w(T_W1) == 0,
+          "28468 a still trackball moves nothing");
+    check(f == (int32_t)(int16_t)0xF000u,
+          "28468 the fold byte's low bits clear 0 and 1");
+    check(mem[V_STATE] == 0, "28468 and the fold byte came from the debounce");
+
+    /* The rotation: the first word takes -(a+b) and the second
+     * a-b. With both deltas 10 the second comes out zero, the
+     * first dominates, and the snap zeroes the second. */
+    f = tilt(0, 0, 10, 10, 3);
+    check((int16_t)rd_w(T_W0) == -20, "28468 the first word takes -(a+b)");
+    check(rd_w(T_W1) == 0, "28468 and the snap zeroes the second");
+    check(f == (int32_t)(int16_t)0xF003u, "28468 with no wrap and no fold");
+
+    /* The mirror: a of 10 against b of -10 zeroes the FIRST
+     * delta instead, and the snap goes the other way. */
+    (void)tilt(0, 0, 10, 0xF6, 3);
+    check(rd_w(T_W0) == 0, "28468 the snap zeroes the first");
+    check((int16_t)rd_w(T_W1) == 20, "28468 and the second takes a-b");
+
+    /* Neither side more than twice the other: BOTH move. A port
+     * that always snapped would lose one of them. */
+    (void)tilt(0, 0, 10, 0, 3);
+    check((int16_t)rd_w(T_W0) == -10, "28468 an even pair keeps both deltas");
+    check((int16_t)rd_w(T_W1) == 10, "28468 and the second with it");
+
+    /* The wrap follows what the delta ADDS UP TO: $14 plus the
+     * a-b of 20 is $28, which wraps to $10 and clears bit 15. */
+    f = tilt(0, 0x14, 10, 0xF6, 3);
+    check((int16_t)rd_w(T_W1) == 0x10,
+          "28468 the wrap follows the delta over $18");
+    check(f == 0x7003, "28468 and clears bit 15");
+}
+
 int main(void)
 {
     mem = calloc(0x10000u, 1u);
@@ -1545,6 +1634,7 @@ int main(void)
     t_28c38();
     t_26d4e();
     t_26d8a();
+    t_28468();
     if (failures != 0) {
         printf("%d failure(s)\n", failures);
         free(mem);

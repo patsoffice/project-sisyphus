@@ -715,3 +715,74 @@ void sis_10116(uint8_t *mem, const struct sis_vbl_entry *e)
 
     sis_stack_mark(mem, e->spmark);
 }
+
+/* A tilt word's clamp: one step toward the range, not a loop. */
+static void tiltclamp(uint8_t *mem, uint32_t cell)
+{
+    int16_t v = (int16_t)rd_w(mem, cell);
+
+    if (v > 0x40)
+        wr_w(mem, cell, 0x40);
+    else if (v < -0x40)
+        wr_w(mem, cell, (uint16_t)-0x40);
+}
+
+/* And its wrap, which clears a flag bit when it fires. Bit `up`
+ * answers a word over $18 and bit `down` one under -$18. */
+static uint16_t tiltwrap(uint8_t *mem, uint32_t cell, uint16_t flags,
+                         uint16_t up, uint16_t down)
+{
+    int16_t v = (int16_t)rd_w(mem, cell);
+
+    if (v > 0x18) {
+        wr_w(mem, cell, (uint16_t)(v - 0x18));
+        flags = (uint16_t)(flags & ~up);
+    } else if (v < -0x18) {
+        wr_w(mem, cell, (uint16_t)(v + 0x18));
+        flags = (uint16_t)(flags & ~down);
+    }
+    return flags;
+}
+
+int32_t sis_28468(const struct sis_28468 *t)
+{
+    uint8_t *mem = t->mem;
+    uint16_t flags = 0xF003u;
+    int8_t d1;
+    int8_t d2;
+    uint8_t m1;
+    uint8_t m2;
+
+    tiltclamp(mem, t->w0);
+    tiltclamp(mem, t->w1);
+    sis_2893c(mem, t->in);
+    if ((mem[t->fold] & 1u) == 0u)
+        flags = (uint16_t)(flags & 0xFFFEu);
+    if ((mem[t->fold] & 2u) == 0u)
+        flags = (uint16_t)(flags & 0xFFFDu);
+    sis_1ac18(mem, t->ball);
+    sis_180be(t->eff);
+
+    /* The rotation: one word takes -(a+b) and the other a-b,
+     * both as byte arithmetic that wraps mod 256. */
+    d1 = (int8_t)((uint8_t)(0u - mem[t->da]) - mem[t->db]);
+    d2 = (int8_t)(mem[t->da] - mem[t->db]);
+    m1 = d1 < 0 ? (uint8_t)(0u - (uint8_t)d1) : (uint8_t)d1;
+    m2 = d2 < 0 ? (uint8_t)(0u - (uint8_t)d2) : (uint8_t)d2;
+    /* The snap. Both doublings are byte shifts, so a magnitude
+     * past $80 doubles into a small number and the test reads
+     * the other way round - which is the ROM's behavior, not a
+     * rounding of it. */
+    if (m1 > (uint8_t)(m2 * 2u) || m2 > (uint8_t)(m1 * 2u)) {
+        if (m1 >= m2)
+            d2 = 0;
+        else
+            d1 = 0;
+    }
+    wr_w(mem, t->w0, (uint16_t)((int16_t)rd_w(mem, t->w0) + d1));
+    wr_w(mem, t->w1, (uint16_t)((int16_t)rd_w(mem, t->w1) + d2));
+
+    flags = tiltwrap(mem, t->w1, flags, 0x8000u, 0x4000u);
+    flags = tiltwrap(mem, t->w0, flags, 0x1000u, 0x2000u);
+    return (int32_t)(int16_t)flags;
+}

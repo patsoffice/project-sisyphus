@@ -570,4 +570,41 @@ struct sis_vbl_entry {
 
 void sis_10116(uint8_t *mem, const struct sis_vbl_entry *e);
 
+/* The tilt accumulator (FUN_00028468): clamp the two tilt
+ * words, read the inputs, turn the two trackball deltas into a
+ * pair of diagonal deltas, snap that pair to one axis when
+ * either side dominates, add them, wrap each word at $18, and
+ * answer a flag word.
+ *
+ * THE DELTAS ARE ROTATED, NOT COPIED. With `da` as a and `db`
+ * as b, `w0` moves by -(a+b) and `w1` by (a-b), both in BYTE
+ * arithmetic, so each word carries one diagonal rather than one
+ * trackball axis.
+ *
+ * THE SNAP IS A DOUBLING TEST: when one side's magnitude is
+ * more than twice the other's the SMALLER side is zeroed, and
+ * the comparisons are unsigned on bytes.
+ *
+ * THE CLAMP AND THE WRAP BOTH FIRE, in that order and once
+ * each: a word staged at $100 is clamped to $40 and then
+ * wrapped down by $18 to $28 in the same call. Neither is a
+ * loop, so a word far out of range comes back still out of it.
+ *
+ * THE FLAG WORD IS CLEARED, NEVER SET. It starts $F003; bits 0
+ * and 1 follow `fold`'s low two bits, bits 15 and 14 `w1`'s
+ * wrap up and down, and bits 12 and 13 `w0`'s. */
+struct sis_28468 {
+    uint8_t *mem;
+    uint32_t w0;    /* $4006A4 */
+    uint32_t w1;    /* $4006A6 */
+    uint32_t db;    /* $4006A8 */
+    uint32_t da;    /* $4006AA */
+    uint32_t fold;  /* $4003AA */
+    const struct sis_input *in;
+    const struct sis_ball *ball;
+    const struct sis_180be *eff;
+};
+
+int32_t sis_28468(const struct sis_28468 *t);
+
 #endif /* SISYPHUS_VBLANK_H */
