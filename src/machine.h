@@ -530,7 +530,7 @@ struct sis_10fce {
     const struct sis_189e2 *text;     /* $189E2 */
     const struct sis_158cc *marb;     /* $158CC */
     const struct sis_19baa *pub;      /* $19BAA */
-    struct sis_12fd0 *helper;         /* $12FD0 */
+    const struct sis_12fd0 *helper;   /* $12FD0 */
     const struct sis_scoreup *score;  /* $28624 */
     uint32_t foes;                    /* $401302, the four foe slots */
     const struct sis_foetick *foe;    /* $1493C through $14966 */

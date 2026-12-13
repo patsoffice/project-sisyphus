@@ -1736,6 +1736,25 @@ static void run_helper(void)
     sis_12fd0(&t);
 }
 
+/* The same helper with no drive context: the plant and the word
+ * copy above it still run, and the 25 records the drive loop
+ * would have walked are counted instead of dereferenced through
+ * a null. That is what a board with the first two thirds of this
+ * routine's addresses and not the third looks like. */
+static void t_12fd0_declined(void)
+{
+    struct sis_12fd0 t;
+    struct sis_13068 drive;
+    struct sis_13068_decline d;
+
+    memset(&d, 0, sizeof d);
+    fill_12fd0(&t, &drive);
+    t.drive = NULL;
+    t.declined = &d;
+    sis_12fd0(&t);
+    check(d.n == 25u, "12fd0 a null drive declines all 25 records");
+}
+
 /* $26E14 fixture map, mirroring tests/models/setup_model.py:
  * cursor cells plus two display pages of stride-$80 streams. */
 #define E_B0 0x1500u
@@ -3991,6 +4010,7 @@ int main(void)
         check((get16(mem, H_COPY_DST) == 0xBBBBu), "h2 nocopy");
         check((get16(mem, H_BASE + 24u * 0x56u + 0x1C) == 4),
               "h2 drive");
+        t_12fd0_declined();
     }
 
     /* T0: ascending pattern copies all 32 words */

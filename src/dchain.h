@@ -118,6 +118,19 @@ void sis_13068(uint8_t *mem, uint32_t slot,
  * struct lives here so the linker keeps one object for
  * the driver and its only setup caller. All addresses are
  * mem offsets. */
+/* A null `drive` DECLINES the 25-entry drive loop and counts the
+ * records it would have driven, rather than dereferencing it.
+ * `declined` is then REQUIRED: a context with neither is a null
+ * dereference, the same way the witnesses elsewhere are not
+ * optional.
+ * The plant and the word copy above it are self-contained, so a
+ * caller that has their addresses but not the publish-request
+ * closure can run two thirds of this routine and be visibly
+ * short on the rest instead of skipping it quietly. */
+struct sis_13068_decline {
+    unsigned int n;
+};
+
 struct sis_12fd0 {
     uint8_t *mem;
     uint32_t state_addr;
@@ -129,9 +142,10 @@ struct sis_12fd0 {
     struct sis_plantrec plant;
     struct sis_wordcopy copy;
     const struct sis_13068 *drive;
+    struct sis_13068_decline *declined;
 };
 
-void sis_12fd0(struct sis_12fd0 *t);
+void sis_12fd0(const struct sis_12fd0 *t);
 
 /* $150D0 context: the shared publish words, the
  * scroll reference word, and the $264AA sight tables. */

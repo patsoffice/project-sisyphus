@@ -87,7 +87,7 @@ struct sis_round_prep {
     const struct sis_armreset *arm;    /* $10392 */
     struct sis_wordcopy *wcopy;        /* $11AC2 */
     const struct sis_144e4 *trans;     /* $144E4 */
-    struct sis_12fd0 *helper;          /* $12FD0 */
+    const struct sis_12fd0 *helper;    /* $12FD0 */
     uint16_t *play;                    /* the playfield $1344C paints */
     const struct sis_tilemem *tiles;   /* $1344C and $16F6C */
     uint32_t lvl6;                     /* $1344C's level base */

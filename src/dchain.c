@@ -395,7 +395,7 @@ void sis_13068(uint8_t *mem, uint32_t slot,
  * like the ROM's BNE, and the drive walk always runs all 25.
  * Lands in .text.setup with the other setup leaves. */
 __attribute__((section(".text.setup")))
-void sis_12fd0(struct sis_12fd0 *t)
+void sis_12fd0(const struct sis_12fd0 *t)
 {
     uint8_t *mem = t->mem;
     int k;
@@ -416,8 +416,12 @@ void sis_12fd0(struct sis_12fd0 *t)
     }
     if (mem[t->f75c_addr] != 0)
         sis_wordcopy(&t->copy);
-    for (k = 0; k < 25; k++)
-        sis_13068(mem, t->base9c + (uint32_t)k * 0x56u, t->drive);
+    for (k = 0; k < 25; k++) {
+        if (t->drive != NULL)
+            sis_13068(mem, t->base9c + (uint32_t)k * 0x56u, t->drive);
+        else
+            ++t->declined->n;
+    }
 }
 
 /* Foe placer: level-table straddle planting plus the

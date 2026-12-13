@@ -620,7 +620,7 @@ int32_t sis_marbmatch(const struct sis_marbmatch *t)
  * sub 0 with the caller pointer; a full table skips the
  * call. Lands in .text.setup with the other setup leaves. */
 __attribute__((section(".text.setup")))
-void sis_plantrec(struct sis_plantrec *t)
+void sis_plantrec(const struct sis_plantrec *t)
 {
     struct sis_freescan find;
     struct sis_recctl ctl;
@@ -642,7 +642,7 @@ void sis_plantrec(struct sis_plantrec *t)
  * count the exact word total. Lands in .text.atl with the
  * other setup-pair ports. */
 __attribute__((section(".text.atl")))
-void sis_wordcopy(struct sis_wordcopy *t)
+void sis_wordcopy(const struct sis_wordcopy *t)
 {
     uint8_t *mem = t->mem;
     uint32_t d = t->dst_addr;

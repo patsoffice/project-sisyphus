@@ -143,7 +143,7 @@ struct sis_wordcopy {
     unsigned int count;
 };
 
-void sis_wordcopy(struct sis_wordcopy *t);
+void sis_wordcopy(const struct sis_wordcopy *t);
 
 /* Display cursor seeder (FUN_00026E14): arm the $400402,
  * $4003F6, $4003FE, and $4003FA cursors at the play base
@@ -431,7 +431,7 @@ struct sis_plantrec {
     uint32_t t1_addr;
 };
 
-void sis_plantrec(struct sis_plantrec *t);
+void sis_plantrec(const struct sis_plantrec *t);
 
 /* Palette clear (FUN_000121A6): zero longs over base,
  * ascending (CLR.L post-increment with DBF). The base is a

@@ -672,6 +672,42 @@ static const struct sis_1844a board_wave = {
     .pack = &board_isopack
 };
 
+/* $12FD0's setup helper, wired as far as its addresses are
+ * confirmed. The plant and the word copy are read straight off
+ * $12FD0, $12D46 and $11AC2: the record pointer table at $1F016,
+ * the script the plant stores at +0x3A, the $400974 request
+ * pair, and a $42-word copy from $1D370 to $40076E - the same
+ * redirect table the ground probe reads.
+ *
+ * `drive` stays null. The 25-entry drive loop reaches $13068,
+ * whose own closure is the publish-request and script tables,
+ * and those are not transcribed yet; the declines are counted so
+ * the gap is visible rather than silent.
+ *
+ * It is const and lives in ROM like the rest. $12FD0 and its two
+ * leaves used to take non-const contexts although none of the
+ * three ever writes one, and a mutable initialized global has
+ * nowhere to go here: .data has no region, and filling it at
+ * boot instead cost more than .text_a had left. The three
+ * signatures now say const, which is what they always meant. */
+struct sis_13068_decline sis_board_drive_declined;
+
+static const struct sis_12fd0 board_helper = {
+    .mem = SIS_MEM,
+    .state_addr = B_TOGGLE,
+    .slot_base = B_SLOTS,
+    .count_addr = B_F396,
+    .f75e_addr = 0x40075Eu,
+    .f75c_addr = 0x40075Cu,
+    .base9c = 0x400A9Cu,
+    .plant = {SIS_MEM, 0x1D854u, 0x1F016u, 0x400974u, 0x40075Cu,
+              B_QUEUE, B_BTAB},
+    /* $11AC2's dbf runs its $41 immediate one past, so $42. */
+    .copy = {SIS_MEM, 0x40076Eu, 0x1D370u, 0x42u},
+    .drive = NULL,
+    .declined = &sis_board_drive_declined
+};
+
 static const struct sis_10fce board_frame = {
     .mem = SIS_MEM,
     .heart = B_HEART,
@@ -679,7 +715,7 @@ static const struct sis_10fce board_frame = {
     .text = &board_textwalk,
     .marb = NULL,    /* $158CC, wants the marble closure */
     .pub = NULL,     /* $19BAA, wants the record worker's */
-    .helper = NULL,  /* $12FD0 */
+    .helper = &board_helper,
     .score = &board_scoreup,
     .foes = B_FOES,
     .foe = NULL,     /* $1493C through $14966 */
