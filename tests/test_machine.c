@@ -3298,6 +3298,49 @@ static void t_banks(void)
     put16(L_TAB - 0x8000u, 0x4444);
     check(sis_2ffb8(&bw, 0x400) == 0x4444,
           "2ffb8 and $400 lands on the negative half");
+
+    /* The sequencer that drives $2FF40. Bits 0, 1 and 7 only add
+     * window reads and cannot be witnessed from here either, so
+     * what this pins is the rest: the mask pair, the answer's
+     * index, and which bits reach $2FF40. */
+    {
+        struct sis_2bc5c sq;
+
+        sq.mem = mem;
+        sq.window = L_WIN;
+        sq.alt = L_WIN + 0x40u;
+        sq.table = L_TAB;
+        sq.copy = &cp;
+
+        put16(L_TAB + 0x60, 0x5555);
+        sis_irq_mask_count = 0;
+        sis_irq_unmask_count = 0;
+        check(sis_2bc5c(&sq, 0) == 0x1111,
+              "2bc5c with no flags answers the table's own word");
+        check(sis_irq_mask_count == 1 && sis_irq_unmask_count == 1,
+              "2bc5c masks once and unmasks once");
+
+        /* Bits 5 and 6 are the index, used WHERE THEY SIT: $60
+         * means $60 bytes along, not six words. */
+        check(sis_2bc5c(&sq, 0x60) == 0x5555,
+              "2bc5c bits 5 and 6 index by their own value");
+        check(sis_2bc5c(&sq, 0x20) == get16(L_TAB + 0x20),
+              "2bc5c and bit 5 alone is $20 along");
+
+        /* Bit 4 is the only one that reaches $2FF40, and the
+         * argument is bits 2 and 3 shifted down. */
+        put16(L_SRC, 0xBEEF);
+        memset(mem + L_DST, 0, 0x10u);
+        (void)sis_2bc5c(&sq, 0x0C);
+        check(get16(L_DST) == 0 && get16(L_DST + 6) == 0,
+              "2bc5c without bit 4 nothing is copied");
+        (void)sis_2bc5c(&sq, 0x1C);
+        check(get16(L_DST + 6) == 0xBEEF,
+              "2bc5c bit 4 copies, bits 2 and 3 shifted down");
+        memset(mem + L_DST, 0, 0x10u);
+        (void)sis_2bc5c(&sq, 0x14);
+        check(get16(L_DST + 2) == 0xBEEF, "2bc5c bit 2 alone is 1");
+    }
 }
 
 int main(void)

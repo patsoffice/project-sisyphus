@@ -733,4 +733,32 @@ void sis_2ff28(const struct sis_bankcopy *t);
 void sis_2ff40(const struct sis_bankcopy *t, int16_t sel);
 uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel);
 
+/* The bank select sequencer (FUN_0002BC5C): one flag word in,
+ * one word out. It masks interrupts, reads the window at
+ * `window` and `alt` in an order the flag bits choose, hands
+ * bits 2 and 3 to $2FF40 when bit 4 is set, reads `table` plus
+ * bits 5 and 6, and unmasks on the way out.
+ *
+ * BITS 0, 1 AND 7 EACH ADD A READ AND NOTHING ELSE. On the
+ * board the read is the point; from C nothing can witness it,
+ * here or in any test. They are modeled because the ROM does
+ * them.
+ *
+ * IT RETURNS AT LEVEL 0, NOT THE LEVEL IT WAS CALLED AT: the
+ * tail is a plain `move #$2000,SR`, so a caller at level 7 is
+ * handed back an unmasked machine. $2FFB8 two routines along
+ * does the opposite and puts the entry level back.
+ *
+ * $2FF40's ARGUMENT IS BITS 2 AND 3 SHIFTED DOWN, not the flag
+ * word. */
+struct sis_2bc5c {
+    const uint8_t *mem;
+    uint32_t window;  /* $080000 */
+    uint32_t alt;     /* $086984 */
+    uint32_t table;   /* $80080 */
+    const struct sis_bankcopy *copy;
+};
+
+uint16_t sis_2bc5c(const struct sis_2bc5c *t, int16_t flags);
+
 #endif /* SISYPHUS_MACHINE_H */

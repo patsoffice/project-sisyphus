@@ -919,3 +919,22 @@ uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel)
     (void)rd_w(t->mem, t->window);
     return rd_w(t->mem, t->table + off);
 }
+
+uint16_t sis_2bc5c(const struct sis_2bc5c *t, int16_t flags)
+{
+    uint16_t v;
+
+    sis_irq_mask();
+    (void)rd_w(t->mem, t->window);
+    if ((flags & 0x01) != 0)
+        (void)rd_w(t->mem, t->alt);
+    if ((flags & 0x02) != 0)
+        (void)rd_w(t->mem, t->window);
+    if ((flags & 0x10) != 0)
+        sis_2ff40(t->copy, (int16_t)((flags & 0x0C) >> 2));
+    if ((flags & 0x80) != 0)
+        (void)rd_w(t->mem, t->window);
+    v = rd_w(t->mem, t->table + (uint32_t)(flags & 0x60));
+    sis_irq_unmask();
+    return v;
+}
