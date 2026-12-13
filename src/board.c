@@ -809,6 +809,80 @@ static const struct sis_1101e board_master = {
     .counter = (volatile uint8_t *)B_HEART
 };
 
+/* ---- $117B2, the cartridge's own top level ---- */
+
+/* The builder set board_rsp.c carries. board.c is where $117B2's
+ * other sub-contexts live, so the references cross this way. */
+extern const struct sis_btables board_btables;
+extern const struct sis_ext_tables board_ext;
+extern const struct sis_bpage board_bpage[2];
+
+/* $117B2 is what the real cartridge runs as its main loop, and
+ * check-writers says so in the sharpest way available: every write our
+ * FSM block is missing comes from this routine, $11452, $10504 or
+ * $28788, and $40039A is the one that explains the rest. $117B2 sets
+ * that latch once a frame - 707 times over an 1800-frame window - and
+ * $28788 clears it 712. Our sis_28788 is a correct port that guards
+ * its work on `if (mem[v->latch] != 0)` at $2879E, so with nothing
+ * setting the latch the frame counter never advances, `hscroll` never
+ * takes `vscroll`, and $4003AE never picks up `flip`. One missing
+ * handshake under a column of symptoms.
+ *
+ * `setup` IS NULL and counted. That is $11452, arm 1's setupm, whose
+ * own context runs to thirty address fields and eleven sub-contexts;
+ * it is the next piece and not this one. Every other sub-context here
+ * was already wired for something else, which is the only reason this
+ * context could be built at all.
+ *
+ * The frame body does its own waiting - twice when `c16` is clear and
+ * once when it is set, with `f39a` set between - so a caller must not
+ * pace around it. sis_board_pace exists for the loop that does not
+ * run this. */
+static const struct sis_117b2 board_117b2 = {
+    .mem = SIS_MEM,
+    .f3f4 = B_DEAD,      /* the prologue clears these three */
+    .f3f2 = B_SEEN,
+    .heart = B_HEART,
+    .attract = B_MASTER,
+    .f3e4 = B_F3E4,
+    .round = B_TOGGLE,
+    .f392 = B_SETUP,
+    .c16 = B_TICK,
+    .c14 = B_C14,
+    .snd = B_F768,
+    .flags = 0x40076Au,
+    .coin = 0x400010u,
+    .f39a = B_F39A,      /* the latch $28788 is waiting for */
+    .snd_dis = B_F3B8,
+    .snd_latch = B_SND_LATCH,
+    .opt = B_OPT_AE,
+    .buildb = B_F3E2,
+    .boot = &board_boot,
+    .cold = &board_cold,
+    .setup = NULL,       /* $11452, declined and counted */
+    .master = &board_master,
+    .vstage = &board_vmode,
+    .bt = &board_btables,
+    .xt = &board_ext,
+    .pg = board_bpage,
+    .list = (uint8_t *)0x4003BCu,
+    .count = (uint16_t *)0x400406u,
+    .rand_state = (uint16_t *)B_RNG,
+    .pend = &sis_board_pending,
+    .tick = (volatile uint8_t *)B_TICK,
+    .counter = (volatile uint8_t *)B_HEART
+};
+
+void sis_board_top_boot(void)
+{
+    sis_117b2_boot(&board_117b2);
+}
+
+void sis_board_top_frame(void)
+{
+    sis_117b2_frame(&board_117b2);
+}
+
 void sis_board_frame(void)
 {
     /* Read through a direct volatile cast, not the membus

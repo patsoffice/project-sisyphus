@@ -93,6 +93,12 @@ void sis_board_vblank(void);
  * Call it once, from main, before the frame loop. */
 void sis_board_boot(void);
 
+/* $117B2's two halves, the cartridge's own top level. The frame does
+ * its own waiting, so a caller must NOT pace around it the way
+ * sis_board_pace does for sis_board_frame. See board.c. */
+void sis_board_top_boot(void);
+void sis_board_top_frame(void);
+
 /* What the cold boot staged but nothing performs yet: the sound
  * latch byte and the record of unported routines it reached.
  * Exposed so a probe can read them back. */

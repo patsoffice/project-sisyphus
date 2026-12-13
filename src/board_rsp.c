@@ -743,7 +743,9 @@ const struct sis_bpage board_bpage[2] = {
  * and r16 exactly, which is its "read at +4 and +6" note arriving
  * from a second direction. $1B2C8's own read is `%a1@` with no
  * displacement, so w098c is the base unmodified. */
-static const struct sis_ext_tables board_ext = {
+/* Not static: board_117b2 in board.c wants it too, the same way
+ * board_btables and board_bpage are already exported. */
+const struct sis_ext_tables board_ext = {
     .eff6 = (const uint8_t *const *)0x01EFF6u,
     .effe = (const uint8_t *const *)0x01EFFEu,
     .f006 = (const uint8_t *const *)0x01F006u,

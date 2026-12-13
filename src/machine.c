@@ -645,7 +645,16 @@ static void sis_1101e_s1(const struct sis_1101e *t)
         } else {
             mem[t->slots + 0x6Eu] = 0xFF;
             wr_w(mem, t->setup, 2);
-            sis_11452(t->setupm);
+            /* Gated like every other sub-context in this file; this
+             * one was not, and arm 1 only started running once
+             * $117B2 moved the master word off 0. A null here is a
+             * context AT ADDRESS ZERO, so sis_11452 would have read
+             * its thirty fields out of BIOS ROM and carried on -
+             * silently, since the 68010 has no MMU to object. */
+            if (t->setupm != NULL)
+                sis_11452(t->setupm);
+            else
+                sis_pend(t->pend, SIS_PEND_11452);
         }
         wr_w(mem, t->timer, 0);
     }
@@ -665,7 +674,13 @@ static void sis_1101e_s1(const struct sis_1101e *t)
             if ((int16_t)s > 2)
                 s = 0;
             wr_w(mem, t->setup, s);
-            sis_11452(t->setupm);
+            /* The sibling of the gate above. clang-analyzer found
+             * this one as soon as that gate taught it the field can
+             * be null, which is a better reviewer than I was. */
+            if (t->setupm != NULL)
+                sis_11452(t->setupm);
+            else
+                sis_pend(t->pend, SIS_PEND_11452);
         }
     }
 

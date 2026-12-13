@@ -24,7 +24,12 @@ volatile unsigned short last_rand = 0;
 /* Written by the crt0 trap park only; stays zero on a clean boot. */
 volatile unsigned short trap_marker = 0;
 
+#if !SIS_BOARD_WIRED
+/* Only the unwired loop runs its own PRNG. The board's top level
+ * threads $4003A6 through board_117b2 instead, which is the cell the
+ * ROM's own generator uses. */
 static uint16_t rand_state = 0;
+#endif
 
 int main(void)
 {
@@ -35,23 +40,31 @@ int main(void)
      * Switched off until the cartridge carries the data tables
      * $1464A reads - see board.h, which has the exact failure. */
 #if SIS_BOARD_WIRED
-    sis_board_boot();
+    /* $117B2's prologue, which runs the cold boot itself through its
+     * `cold` field - so this replaces sis_board_boot rather than
+     * joining it. */
+    sis_board_top_boot();
 #endif
 
     for (;;) {
         /* Pet the watchdog: any write clears it. */
         *(volatile unsigned char *)0x880001 = 0;
 #if SIS_BOARD_WIRED
-        /* The board's pacer cells, not ours: the heartbeat the
-         * deadman watches is bumped by whoever waits. See board.c. */
-        sis_board_pace();
-        /* After the wait, as the ROM's per-frame path has it: the
-         * arms that wait on frames themselves do so from here. */
-        sis_board_frame();
+        /* One pass of $117B2's body. It dispatches the master word
+         * itself and does its own frame waiting - twice when $400016
+         * is clear and once when it is set, setting the $40039A latch
+         * between them - so there is no sis_board_pace and no
+         * sis_board_frame here. Pacing around it would wait twice.
+         *
+         * That latch is the point. $28788 guards its per-frame work
+         * on it at $2879E, so until something set it the frame
+         * counter never advanced and $4003AE never picked up `flip`.
+         * check-writers found that; docs/ab-ram.md has the trail. */
+        sis_board_top_frame();
 #else
         sis_frame_wait(&tick_flag, &frame_count);
-#endif
         last_rand = sis_rand(&rand_state, 100);
+#endif
     }
     return 0;
 }

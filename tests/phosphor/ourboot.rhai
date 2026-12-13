@@ -128,24 +128,37 @@ if marker != 0 {
           "the exception scan found none";
 }
 
-// The master state machine, dispatched once a frame by main's loop.
-// sis_board_frame reads $400390 itself and declines any arm whose
-// context is not wired, so a nonzero tally is a result to act on
-// rather than a failed boot - it means the board reached an arm we
-// cannot serve yet.
-let declined = sym32(m, "sis_board_unwired_n", 0);
-if declined != 0 {
-    throw "the master word reached state $" +
-          sym16(m, "sis_board_unwired", 0).to_hex() + " on " + declined +
-          " frame(s), which sis_board_frame declined: that arm's " +
-          "context is not wired. Widen SIS_BOARD_STATES in " +
-          "src/board.c once it is.";
-}
+// THE MASTER WORD MOVES NOW. main() runs $117B2's two halves rather
+// than sis_board_boot and sis_board_frame, so the prologue arms both
+// state words and the body dispatches $1101E itself. sis_board_state
+// and sis_board_unwired are sis_board_frame's witnesses and nothing
+// calls that any more, so they are no longer the thing to check -
+// $400390 itself is.
+//
+// State 1 is attract, which is where $117B2 leaves it: the prologue
+// writes 1 to $400394 and the master word follows. A 0 here would
+// mean the prologue did not run.
 let master = (m.read(0, 0x400390) << 8) | m.read(0, 0x400391);
-if sym16(m, "sis_board_state", 0) != master {
-    throw "sis_board_frame last saw state $" +
-          sym16(m, "sis_board_state", 0).to_hex() +
-          " but $400390 now holds $" + master.to_hex();
+if master != 1 {
+    throw "the master word is $" + master.to_hex() + ", not 1: " +
+          "$117B2's prologue did not arm it, so main() is not running " +
+          "the cartridge's own top level.";
+}
+if ((m.read(0, 0x400394) << 8) | m.read(0, 0x400395)) != 1 {
+    throw "$400394 is not 1, so the prologue's second state word " +
+          "never landed";
+}
+
+// THE LATCH HANDSHAKE, which is why this change was made. $117B2 sets
+// $40039A once a frame and $28788 clears it, and sis_28788 guards its
+// per-frame work on that byte at $2879E. The proof it runs is
+// $4003AE: the guarded block is the only code that copies `flip` into
+// it, and the real machine holds $88 there at this point.
+let opt = (m.read(0, 0x4003AE) << 8) | m.read(0, 0x4003AF);
+if opt == 0x80 {
+    throw "$4003AE still reads $80, the value the cold boot leaves. " +
+          "$28788's $2879E block never ran, so nothing is setting the " +
+          "$40039A latch and the page will never flip.";
 }
 
 // Arm 0 CALLS $10FCE now rather than recording it, so the witness
@@ -153,12 +166,32 @@ if sym16(m, "sis_board_state", 0) != master {
 // seeing it proves arm 0 reached the body rather than just the
 // dispatch. The cold boot writes to the same record first, hence
 // the scan rather than a fixed index.
+// THE RECORD IS NO LONGER EMPTY, and that is the point. Reaching
+// state 1 reaches arm 1, which wants $11452 - arm 1's setupm, thirty
+// address fields and eleven sub-contexts, and the next piece of work.
+// $117B2's prologue declines it once and arm 1 declines it per frame
+// it gets that far, and $28232 is arm 1's own tail.
+//
+// So this asserts the record holds ONLY those two. A third address
+// means a new gap opened, which is the thing worth knowing.
 let pend_n = sym32(m, "sis_board_pending", 0x20);
-if pend_n != 0 {
-    let dump = "";
-    for i in 0..8 { dump += sym32(m, "sis_board_pending", i * 4).to_hex() + " "; }
-    throw "the pending record holds " + pend_n + " entries and should " +
-          "now be empty: every arm $10FCE reaches is wired. Table: " + dump;
+let dump = "";
+let unexpected = "";
+for i in 0..8 {
+    let e = sym32(m, "sis_board_pending", i * 4);
+    if e != 0 {
+        dump += e.to_hex() + " ";
+        if e != 0x11452 && e != 0x28232 { unexpected += e.to_hex() + " "; }
+    }
+}
+if unexpected != "" {
+    throw "the pending record holds " + unexpected + "beyond the two " +
+          "arm 1 is expected to decline ($11452 and $28232). Table: " +
+          dump;
+}
+if pend_n == 0 {
+    throw "the pending record is empty, which now means arm 1 never " +
+          "ran: it cannot reach $11452 without declining it.";
 }
 
 // AN EMPTY RECORD IS NOT PROOF THE BODY RAN. Every arm $10FCE
@@ -251,7 +284,8 @@ if trans != 0 {
           "the camera stepped and that context is now needed.";
 }
 print("every arm holds: $19BAA, $158CC, $1493C, $251DE and $13EE6 all " +
-      "wired, the pending record empty, and four declines at 0");
+      "wired, four declines at 0, and the record carrying only arm 1's " +
+      "$11452 and $28232 (" + pend_n + " entries)");
 print("the planted row request cleared and the decode declined once, " +
       "so arm 0 reached $10FCE's body and the paint half ran");
 print("master machine: state $" + master.to_hex() +

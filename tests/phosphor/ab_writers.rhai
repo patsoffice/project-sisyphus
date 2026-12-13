@@ -42,23 +42,31 @@ const CELLS = [0x400390, 0x400392, 0x400394, 0x400396, 0x40039A,
 // (sis_freescan and friends) have no address to recover and stay
 // under their own name, which is the same limit ab-ram.md records for
 // the call-trace idea.
+// Scanned RIGHT TO LEFT across every underscore-separated segment,
+// not just the last one: $117B2's port is split into sis_117b2_boot
+// and sis_117b2_frame because the ROM routine never returns, and a
+// last-segment-only test reads "boot" and gives up - which reported
+// our own new writer as both MISSING and OURS ONLY. A segment counts
+// only if it is 4 to 8 hex digits AND lands in the cartridge, so
+// "boot", "abs32" and "pending" all fall through to the name.
 fn canon(name) {
-    let cut = name.index_of("_");
-    let last = cut;
-    while last >= 0 {
-        let nxt = name.index_of("_", last + 1);
-        if nxt < 0 { break; }
-        last = nxt;
+    let parts = name.split("_");
+    let i = parts.len() - 1;
+    while i >= 0 {
+        let seg = parts[i];
+        if seg.len() >= 4 && seg.len() <= 8 {
+            let ok = true;
+            for c in seg.split("") {
+                if "0123456789abcdefABCDEF".index_of(c) < 0 { ok = false; }
+            }
+            if ok {
+                let v = parse_int(seg, 16);
+                if v >= 0x10000 && v <= 0x2FFFF { return "$" + v.to_hex(); }
+            }
+        }
+        i -= 1;
     }
-    if last < 0 { return name; }
-    let tail = name.sub_string(last + 1);
-    if tail.len() < 4 || tail.len() > 8 { return name; }
-    let ok = true;
-    for c in tail.split("") {
-        if "0123456789abcdefABCDEF".index_of(c) < 0 { ok = false; }
-    }
-    if !ok { return name; }
-    "$" + parse_int(tail, 16).to_hex()
+    name
 }
 
 // Resolve a PC to the cartridge function containing it: the greatest
