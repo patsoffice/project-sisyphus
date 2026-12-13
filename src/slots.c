@@ -1908,6 +1908,17 @@ void sis_swapvel(uint8_t *slot)
     setup_put32(slot, 4, v0);
 }
 
+void sis_turnvel(uint8_t *slot)
+{
+    uint32_t v0 = setup_u32(slot, 0);
+    uint32_t v1 = setup_u32(slot, 4);
+
+    /* Unsigned negation, so $80000000 comes back as itself the
+     * way NEG.L leaves it rather than overflowing. */
+    setup_put32(slot, 0, (uint32_t)(0u - v1));
+    setup_put32(slot, 4, (uint32_t)(0u - v0));
+}
+
 int32_t sis_abs32(int32_t v)
 {
     if (v < 0)

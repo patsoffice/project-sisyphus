@@ -762,6 +762,14 @@ void sis_supflags(uint8_t *mem, uint32_t disp, uint32_t ext);
  * (FUN_00012886). */
 void sis_swapvel(uint8_t *slot);
 
+/* Velocity quarter-turn: swap the first two longs of a slot AND
+ * negate both, so (vx, vy) becomes (-vy, -vx) (FUN_0001286E).
+ * A turn rather than a reflection, which is the easy thing to
+ * get half right: swapping without negating, or negating
+ * without swapping, both pass whenever one axis is zero.
+ * $80000000 comes back as itself, as NEG.L leaves it. */
+void sis_turnvel(uint8_t *slot);
+
 /* Absolute value with two's-complement wrap on the most
  * negative input, matching the 68010 NEG (FUN_0001b5a6).
  *

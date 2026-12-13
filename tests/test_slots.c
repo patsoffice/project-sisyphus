@@ -2747,6 +2747,45 @@ int main(void)
         check(get32(slot, 4) == 0x11111111u, "swapvel second");
     }
     {
+        /* Velocity quarter-turn: the five cases
+         * diff_1286e.rhai runs on the board. J1 and J3 are the
+         * ones that fail a port which only swaps or only
+         * negates. */
+        static uint8_t slot[0x100];
+
+        memset(slot, 0, sizeof slot);
+        put32(slot, 0, 1);
+        put32(slot, 4, 2);
+        sis_turnvel(slot);
+        check(get32(slot, 0) == 0xFFFFFFFEu, "turnvel +0 is minus old +4");
+        check(get32(slot, 4) == 0xFFFFFFFFu, "turnvel +4 is minus old +0");
+
+        put32(slot, 0, 5);
+        put32(slot, 4, 0);
+        sis_turnvel(slot);
+        check(get32(slot, 0) == 0, "turnvel +0 takes the zero");
+        check(get32(slot, 4) == 0xFFFFFFFBu, "turnvel +4 takes minus 5");
+
+        put32(slot, 0, 0);
+        put32(slot, 4, 0);
+        sis_turnvel(slot);
+        check(get32(slot, 0) == 0, "turnvel zero stays zero");
+        check(get32(slot, 4) == 0, "turnvel zero stays zero too");
+
+        put32(slot, 0, 0xFFFFFFFDu);
+        put32(slot, 4, 0xFFFFFFFCu);
+        sis_turnvel(slot);
+        check(get32(slot, 0) == 4, "turnvel negatives come back positive");
+        check(get32(slot, 4) == 3, "turnvel and in the other order");
+
+        put32(slot, 0, 0x80000000u);
+        put32(slot, 4, 1);
+        sis_turnvel(slot);
+        check(get32(slot, 0) == 0xFFFFFFFFu, "turnvel +0 is minus 1");
+        check(get32(slot, 4) == 0x80000000u,
+              "turnvel $80000000 negates to itself");
+    }
+    {
         /* Presupport output feeds the support anchor. */
         static uint8_t mem[0x600];
         static uint8_t slot[0x100];
