@@ -427,6 +427,15 @@ check-ourbios: check-roms $(ROMSET) $(ELF)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ourbios.rhai --machine marblemadness \
 		--no-verify $(BUILD)/romset --elf $(ELF)
 
+# The only check that drives TWO machines: our cartridge beside the
+# real one, diffing work RAM at frame 1800. --machine binds the real
+# set and the script opens build/romset itself, so one invocation
+# holds both. Report plus a regression floor; see docs/ab-ram.md for
+# what the numbers mean and why agreement can be vacuous.
+check-ab: check-roms $(ROMSET) $(ELF)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_ram.rhai --machine marblemadness \
+		$(MAME_ROMS)
+
 # ROM port coverage: live Ghidra inventory as the denominator,
 # ported-% from the FUN_ citations in src/, ROM-verified-%
 # from the differential tests. Report-only: prints numbers
@@ -578,7 +587,7 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-roms romset \
+.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-roms romset \
 	check-membus clean-tests \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
