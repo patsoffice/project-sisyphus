@@ -349,9 +349,12 @@ static void sis_11452_pass(const struct sis_11452 *t)
         sis_slotreset(t->reset);
     else
         sis_pend(t->pend, SIS_PEND_10456);
-    /* $1154A. sis_16ec6 takes both, and its own body gates `build`
-     * already, so only `level` needs testing here. */
-    if (t->level != NULL)
+    /* $1154A. BOTH are required, which an earlier version of this
+     * gate got wrong by testing only `level`: sis_16ec6 dereferences
+     * `b->refs` for its $18FD0 call and hands `b` straight to
+     * sis_1a444, neither of them guarded. A wired level beside a null
+     * build would have read a context from address zero. */
+    if (t->level != NULL && t->build != NULL)
         sis_16ec6(mem, t->level, t->build);
     else
         sis_pend(t->pend, SIS_PEND_16EC6);

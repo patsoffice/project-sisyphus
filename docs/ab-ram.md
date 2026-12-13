@@ -172,3 +172,50 @@ is also the routine `$251DE`'s harvest kept running into.
 
 So the single thing holding attract at state 1 is one unported
 routine, reached by following writers rather than by reading flow.
+
+### $16EC6's two contexts, as far as they are mapped
+
+Wiring `$16EC6` is what would put tiles on the playfield: it calls
+`$18FD0` and then `$1A444`, and `$1A444` is what calls `$1A9CC`, the
+routine the writer diff names as the real machine's playfield painter.
+
+**`sis_level` is complete**, every field cited to the instruction in
+`$16EC6` that names it rather than to the field's own name:
+
+| field | address | instruction |
+| --- | --- | --- |
+| `level` | `$400394` | `$16ECA` |
+| `lvlrec` | `$400474` | `$16ED0` |
+| `rectab` | `$2BE00` | `$16EDE`, indexed `level x 4` |
+| `tab662` | `$239A0` | `$16EEC` |
+| `cell662` | `$400662` | `$16EF2` |
+| `tab664` | `$239AC` | `$16F1E` |
+| `cell664` | `$400664` | `$16F24` |
+| `srchbase` | `$40065A` | `$16F34`, from `lvlrec+$26` |
+| `total` | `$40097C` | `$16F4A`, from `lvlrec+$10` |
+
+Its `bank` is a `sis_bankreq` staging witness - 12 bytes, which is
+inside the 20 `.bss` has left.
+
+**`sis_build` is four of thirteen.** `lvlrec` is `$400474` (`$1A44C`),
+`beat` is `$4003F0` (`$1A4F8`), `playfield` is `$A00000`, and `refs`
+is **`$400478`** - which `sis_16ec6`'s own comment states, since
+`$18FD0` reads `$400474` and writes `$400478`. An earlier guess here
+said `refs` was `$400A9C`; that address is the target of the
+1056-long clear loop at `$1A4C4`, which is a different field.
+
+The other nine arrive by displacement rather than as operands, so a
+static sweep cannot see them and a harvest is the tool. That needs a
+level record the routine will accept, and a synthetic one does not
+work: `$1A550` walks a word list through `lvlrec+$08` until a word
+whose `& $FFFE` is `$FFFE`, `$1A54A` bounds its first loop by
+`lvlrec+$1A`, and satisfying those two still left the routine
+wandering into BIOS RAM after four million cycles. The next attempt
+should lift a REAL record off the running ROM - `$16EC6` writes
+`$400474` exactly once, so it can be read there - rather than
+inventing one.
+
+Also: `sis_16ec6` dereferences `b->refs` and hands `b` to
+`sis_1a444` with neither guarded, so `level` and `build` have to be
+wired together. The gate in `sis_11452_pass` tests both now; it
+tested only `level` until this was noticed.
