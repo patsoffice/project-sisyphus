@@ -692,6 +692,11 @@ static const struct sis_1844a board_wave = {
  * signatures now say const, which is what they always meant. */
 struct sis_13068_decline sis_board_drive_declined;
 
+/* The $19BAA closure lives in board_rsp.c: it is near a kilobyte
+ * and .text_a has ~174 bytes free, while board_rsp.c falls into
+ * .text_c through the catch-all. */
+extern const struct sis_19baa board_19baa;
+
 static const struct sis_12fd0 board_helper = {
     .mem = SIS_MEM,
     .state_addr = B_TOGGLE,
@@ -714,7 +719,8 @@ static const struct sis_10fce board_frame = {
     .pend = &sis_board_pending,
     .text = &board_textwalk,
     .marb = NULL,    /* $158CC, wants the marble closure */
-    .pub = NULL,     /* $19BAA, wants the record worker's */
+    .pub = &board_19baa, /* $19BAA, wired: flag word stays 1 */
+
     .helper = &board_helper,
     .score = &board_scoreup,
     .foes = B_FOES,

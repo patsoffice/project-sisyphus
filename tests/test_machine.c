@@ -3196,6 +3196,21 @@ static void t_10fce(void)
         check(mpend.entry[0] == SIS_PEND_13EE6 &&
                   mpend.entry[1] == SIS_PEND_251DE,
               "10fce and those two are 13EE6 and 251DE");
+
+        /* The board's reachable flag word is 1, not 0: cold boot
+         * writes $400394 = 1 and nothing reachable rewrites it.
+         * Stage that value on the test pub's flag cell and prove
+         * the worker still declines nothing and records nothing -
+         * the early return the board relies on, on the live value
+         * rather than the zeroed fixture. */
+        put16(0, 1);
+        mpend.n = 0;
+        sis_10fce(&fce);
+        check(mpend.n == 2u, "10fce with flag 1 still leaves two records");
+        check(mpend.entry[0] == SIS_PEND_13EE6 &&
+                  mpend.entry[1] == SIS_PEND_251DE,
+              "10fce flag 1 records only 13EE6 and 251DE");
+        put16(0, 0);
     }
 }
 

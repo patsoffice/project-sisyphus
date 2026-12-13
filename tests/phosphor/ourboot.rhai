@@ -164,6 +164,40 @@ if !found {
           "not reaching $10FCE, or the master word is not the state " +
           "we think it is";
 }
+
+// The pub arm is wired now, so its address must never reach the
+// record: $19BAA takes its early return on the live flag word and
+// records nothing. The marble and foe arms are still unwired, so
+// $158CC and $1493C are recorded on every arm 0 frame beside
+// $13EE6. All three sit next to it in the first frame's records,
+// which is the same window the scan above already relies on.
+let seen_pub = false;
+let seen_marb = false;
+let seen_foe = false;
+let dump = "";
+for i in 0..8 {
+    let e = sym32(m, "sis_board_pending", i * 4);
+    dump += e.to_hex() + " ";
+    if e == 0x19BAA { seen_pub = true; }
+    if e == 0x158CC { seen_marb = true; }
+    if e == 0x1493C { seen_foe = true; }
+}
+if seen_pub {
+    throw "$19BAA reached the pending record, so board_19baa ran " +
+          "past its flag word early return. Table: " + dump;
+}
+if !seen_marb {
+    throw "$158CC left the pending record: the marble arm stopped " +
+          "being reached or was wired without updating this check. " +
+          "Table: " + dump;
+}
+if !seen_foe {
+    throw "$1493C left the pending record: the foe arm stopped " +
+          "being reached or was wired without updating this check. " +
+          "Table: " + dump;
+}
+print("pub arm wired: no $19BAA in the record, $158CC and $1493C " +
+      "still pending");
 print("master machine: state $" + master.to_hex() +
       " dispatched every frame, 0 declined, " + pend_n + " pending records");
 
