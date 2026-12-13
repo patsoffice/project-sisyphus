@@ -312,6 +312,11 @@ struct sis_11452 {
     const struct sis_11654 *loader;
     uint32_t row_src;  /* $17044's source */
     uint32_t row_dst;  /* and its destination */
+    /* The witness for the six sub-contexts above that a board may
+     * not have yet. `lvl` and `blit` are not among them: this
+     * routine writes through `lvl` rather than calling it, so a
+     * null there has no call to decline. */
+    struct sis_pending *pend;
     volatile uint8_t *tick;
     volatile uint8_t *counter;
 };
@@ -367,6 +372,25 @@ void sis_11452(const struct sis_11452 *t);
 #define SIS_PEND_26F3E 0x26F3Eu
 /* And $118D2's one, likewise ported. */
 #define SIS_PEND_16EC6 0x16EC6u
+
+/* $11452's own sub-contexts. It used to call all seven of these
+ * unguarded, which made its context all-or-nothing: a board could not
+ * wire setupm at all without wiring the clear-down, the scatter, the
+ * high-score pass, the slot reset, the level builder and the whole
+ * prep chain in one step. Gated, a partly wired setupm is safe and
+ * its gaps are counted like every other decline. */
+#define SIS_PEND_11428 0x11428u
+#define SIS_PEND_18CD2 0x18CD2u
+#define SIS_PEND_11FF8 0x11FF8u
+#define SIS_PEND_10504 0x10504u
+/* sis_slotreset is role-named and cites no FUN anywhere, so its
+ * address comes off the call site: $11544 is `jsr $10456`, two
+ * instructions before the $011552 compare the pass arm's comment
+ * already quotes. */
+#define SIS_PEND_10456 0x10456u
+/* The audit fold's BIOS entry, as bios.h names it: the staging
+ * record is 36 bytes of writable RAM and .bss has none to spare. */
+#define SIS_PEND_2A24 0x02A24u
 
 #define SIS_PEND_MAX 8u
 

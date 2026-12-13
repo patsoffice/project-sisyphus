@@ -278,7 +278,10 @@ static void sis_11452_clear(const struct sis_11452 *t)
 {
     uint8_t *mem = t->mem;
 
-    sis_11428(t->clear);
+    if (t->clear != NULL)
+        sis_11428(t->clear);
+    else
+        sis_pend(t->pend, SIS_PEND_11428);
     t->lvl->level = 0;
     sis_lvltable(t->lvl);
     sis_qpush(mem, t->qc, t->qcap, 0x13);
@@ -291,8 +294,14 @@ static void sis_11452_clear(const struct sis_11452 *t)
     mem[t->w0 + 0x0Au] = 0;
 
     sis_frame_wait(t->tick, t->counter);
-    sis_18cd2(mem, 3, -2, t->scatter);
-    sis_11ff8(t->hs, 0xFF);
+    if (t->scatter != NULL)
+        sis_18cd2(mem, 3, -2, t->scatter);
+    else
+        sis_pend(t->pend, SIS_PEND_18CD2);
+    if (t->hs != NULL)
+        sis_11ff8(t->hs, 0xFF);
+    else
+        sis_pend(t->pend, SIS_PEND_11FF8);
     sis_17044(mem, t->row_src, t->row_dst);
     wr_w(mem, t->timer, 300);
 
@@ -336,13 +345,25 @@ static void sis_11452_pass(const struct sis_11452 *t)
     wr_l(mem, t->ptrcell, rd_l(mem, t->ptrtab + (uint32_t)pick * 4u));
     wr_w(mem, t->f396, 1);
 
-    sis_slotreset(t->reset);
-    sis_16ec6(mem, t->level, t->build);
+    if (t->reset != NULL)
+        sis_slotreset(t->reset);
+    else
+        sis_pend(t->pend, SIS_PEND_10456);
+    /* $1154A. sis_16ec6 takes both, and its own body gates `build`
+     * already, so only `level` needs testing here. */
+    if (t->level != NULL)
+        sis_16ec6(mem, t->level, t->build);
+    else
+        sis_pend(t->pend, SIS_PEND_16EC6);
 
     /* $011552: $10504 runs only for a master word of exactly 1,
      * while the two above it run either way. */
-    if (rd_w(mem, t->master) == 1u)
-        sis_10504(t->prep);
+    if (rd_w(mem, t->master) == 1u) {
+        if (t->prep != NULL)
+            sis_10504(t->prep);
+        else
+            sis_pend(t->pend, SIS_PEND_10504);
+    }
 }
 
 /* $0114E4: the eighth-pass fill, two slots $E2 apart. */
@@ -367,8 +388,15 @@ void sis_11452(const struct sis_11452 *t)
     static const uint32_t zeros[BIOS_AUDIT_ARGS] = {0, 0, 0, 0, 0, 0, 0};
     int again = 1;
 
-    /* $011468: seven zero longs, then the $FF. */
-    bios_stage_audit(t->audit, zeros);
+    /* $011468: seven zero longs, then the $FF. Gated with the rest:
+     * the staging record is 36 bytes of writable RAM and .bss has no
+     * room for it below the stack's $200 headroom, so this board
+     * declines the fold rather than moving the stack - which is what
+     * sys1.ld's own note says to do. */
+    if (t->audit != NULL)
+        bios_stage_audit(t->audit, zeros);
+    else
+        sis_pend(t->pend, SIS_PEND_2A24);
     mem[t->f460] = 0xFF;
 
     /* $011516 jumps back here after the eighth-pass fill, so this
@@ -718,7 +746,10 @@ static void sis_1101e_s2(const struct sis_1101e *t)
     bios_stage_audit(t->audit, args);
 
     mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
-    sis_11428(t->clear);
+    if (t->clear != NULL)
+        sis_11428(t->clear);
+    else
+        sis_pend(t->pend, SIS_PEND_11428);
     t->lvl->level = 0;
     sis_lvltable(t->lvl);
 

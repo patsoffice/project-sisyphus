@@ -809,6 +809,80 @@ static const struct sis_1101e board_master = {
     .counter = (volatile uint8_t *)B_HEART
 };
 
+/* ---- $11452, arm 1's setup pass ---- */
+
+/* NO AUDIT STAGING RECORD. bios_audit is 36 bytes of writable RAM -
+ * an entry long, seven argument longs and a count - and adding it
+ * overflowed .bss into the stack's $200 headroom by exactly that
+ * much. sys1.ld's note says the answer is to make context tables
+ * const rather than move the stack, and a staging record cannot be
+ * const because staging writes it. So the fold is declined and
+ * counted, and the 36 bytes stay unspent until something in .bss
+ * can move to ROM. */
+
+/* $11452, wired as far as its own addresses go and declining the six
+ * sub-contexts it reaches that this board has no context for. Until
+ * today that was impossible: the routine called all seven unguarded,
+ * so a board could not wire setupm without also wiring the clear-down,
+ * the scatter, the high-score pass, the slot reset, the level builder
+ * and the whole prep chain in one step. The gates make it
+ * incremental, and the declines make the remainder visible.
+ *
+ * check-writers is what put this routine next in line: $11452 is the
+ * only writer of $400394, $400396 and $4003E2 that the real machine
+ * has and we did not, once $117B2 landed.
+ *
+ * `lvl` and `blit` are not gated and do not need to be: this routine
+ * writes THROUGH lvl rather than calling it, and the blit is the
+ * BIOS's own staging record.
+ *
+ * Addresses: every cell is one the struct's own comments name, with
+ * ptrtab read off $11530 - the long immediate two instructions before
+ * the $011552 compare - and row_src/row_dst off machine.h's note that
+ * the board's $17044 source is $19F04 and its destination $A00116,
+ * which is the status bar. */
+const struct sis_11452 board_setupm = {
+    .mem = SIS_MEM,
+    .state = B_SETUP,
+    .timer = B_TIMER,
+    .count = B_F3E4,
+    .jingle = B_F3E6,
+    .e2 = B_F3E2,
+    .f460 = B_F460,
+    .toggle = B_TOGGLE,
+    .ptrcell = 0x400446u,
+    .f396 = B_F396,
+    .master = B_MASTER,
+    .opt = B_F3DC,
+    .slots = B_SLOTS,
+    .w0 = B_W0,
+    .ptrtab = 0x1D364u,  /* $11530 */
+    .sndtab = 0x1EFAAu,
+    .copy0 = 0x22D26u,
+    .copy1 = 0x22D32u,
+    .snd_dis = B_F3B8,
+    .snd_latch = B_SND_LATCH,
+    .qc = B_F408,
+    .qcap = B_QCAP,
+    .rng = (uint16_t *)B_RNG,
+    .audit = NULL,    /* $2A24's fold, declined; see above */
+    .blit = &board_blit,
+    .lvl = &board_lvl,
+    .reset = NULL,    /* $10456, declined */
+    .clear = NULL,    /* $11428, declined; wants olist plus a text base */
+    .scatter = NULL,  /* $18CD2, declined */
+    .hs = NULL,       /* $11FF8, declined */
+    .level = NULL,    /* $16EC6, declined */
+    .build = NULL,
+    .prep = NULL,     /* $10504, declined; the whole round chain */
+    .loader = &board_loader,
+    .row_src = 0x19F04u,
+    .row_dst = 0xA00116u,
+    .pend = &sis_board_pending,
+    .tick = (volatile uint8_t *)B_TICK,
+    .counter = (volatile uint8_t *)B_HEART
+};
+
 /* ---- $117B2, the cartridge's own top level ---- */
 
 /* The builder set board_rsp.c carries. board.c is where $117B2's
@@ -828,11 +902,10 @@ extern const struct sis_bpage board_bpage[2];
  * takes `vscroll`, and $4003AE never picks up `flip`. One missing
  * handshake under a column of symptoms.
  *
- * `setup` IS NULL and counted. That is $11452, arm 1's setupm, whose
- * own context runs to thirty address fields and eleven sub-contexts;
- * it is the next piece and not this one. Every other sub-context here
- * was already wired for something else, which is the only reason this
- * context could be built at all.
+ * `setup` is board_setupm above, wired as far as its own addresses go
+ * and declining the six sub-contexts beneath it. Every other
+ * sub-context here was already wired for something else, which is the
+ * only reason this context could be built at all.
  *
  * The frame body does its own waiting - twice when `c16` is clear and
  * once when it is set, with `f39a` set between - so a caller must not
@@ -859,7 +932,26 @@ static const struct sis_117b2 board_117b2 = {
     .buildb = B_F3E2,
     .boot = &board_boot,
     .cold = &board_cold,
-    .setup = NULL,       /* $11452, declined and counted */
+    /* NOT board_setupm, and the attempt is worth recording. Attaching
+     * it reboots the board on a loop: master reaches 1 at frame 300
+     * with the audit fold declined, and by frame 400 the pending
+     * record - which lives in .bss - is back to zero entries with no
+     * exceptions taken and the PC still in the cartridge. That is a
+     * watchdog reset, and it repeats.
+     *
+     * A DECLINE IS ONLY SAFE WHERE THE CALLER DOES NOT NEED THE
+     * EFFECT. For a leaf it is: sis_hitbox and the tile decode are
+     * declined all day and the caller carries on. $11452's setup pass
+     * is not a leaf - it frame-waits and loops until the work its
+     * sub-contexts do has happened, so declining six of them leaves
+     * it spinning and the watchdog ends the frame loop. The gates
+     * make the gap visible; they cannot make it harmless.
+     *
+     * So this stays null until `clear`, `reset`, `level` and `prep`
+     * are real. board_setupm is kept and exported rather than
+     * deleted: its thirty addresses are verified and would otherwise
+     * have to be found again. */
+    .setup = NULL,
     .master = &board_master,
     .vstage = &board_vmode,
     .bt = &board_btables,
