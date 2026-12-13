@@ -140,3 +140,35 @@ So a single missing handshake accounts for a column of symptoms, and
 no amount of RAM diffing would have said so. `main()` not running
 `$117B2`'s per-frame loop is the thing to fix; `$11452` (arm 1's
 `setupm`) is second.
+
+### Following one chain to its root, 2026-12-13
+
+After `$117B2` and `$11452` landed, the FSM block's writer diff came
+down to two gaps: `$1101E` writing `$400392` and `$10504` writing
+`$40039A`. Chasing the first one found a single unported routine
+under it.
+
+Both machines agree exactly at frame 600 - `$4003EA` zero, `$4003E4`
+at 1, `$400392` zero - so nothing diverges there. Sampling forward
+puts it between frames 1200 and 1500, where the real machine's
+`$400392` goes 0 to 2 and `$40075A` starts counting while ours sit
+still.
+
+`$4003EA` is zero on BOTH machines, so arm 1's `ea >= $0C` kick is not
+what fires. The writer diff names the other candidate: `$40075A` is
+written once by `$1815A`, which our side never does. From there:
+
+    $253EC  calls $17F66 at $2573A, $2575E and $257CC
+    $17F66  calls $1815A when the mode word reads 1
+    $1815A  writes $40075A
+            -> arm 1's countdown rotates $400392
+            -> $11452 runs repeatedly, its count passes 7
+            -> $400392 reaches 3 and attract advances
+
+`sis_17f66` and `sis_1815a` are both ported. `sis_17f66` is called
+from nowhere in `src/`, because its only ROM caller is **`$253EC`,
+which is not ported** - one of the four left, at 360 instructions. It
+is also the routine `$251DE`'s harvest kept running into.
+
+So the single thing holding attract at state 1 is one unported
+routine, reached by following writers rather than by reading flow.
