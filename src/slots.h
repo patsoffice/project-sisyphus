@@ -639,6 +639,26 @@ int sis_13d38(uint32_t rec, const struct sis_13d38 *t);
  * straddles the 16-bit wrap gives a wrapped difference. The
  * answer is sign extended to a long. */
 int32_t sis_1c61e(const uint8_t *mem, uint32_t tab, int16_t v);
+
+/* Effort pick (FUN_000180BE): add the absolute values of each
+ * player slot's +0xC6 and +0xC7 bytes and copy the LARGER
+ * total's pair out. Larger, not smaller: the branch goes to
+ * slot 1 when slot 0's total is LESS, which reads the opposite
+ * way round at a glance, and a tie keeps slot 0 because the
+ * compare is strict.
+ *
+ * The destinations are CROSSED: +0xC6 goes to `outa` and +0xC7
+ * to `outb`, which on the board are $4006AA and $4006A8, the
+ * higher source to the higher address. */
+struct sis_180be {
+    uint8_t *mem;
+    uint32_t slot0;  /* $400018 */
+    uint32_t slot1;  /* $4000FA */
+    uint32_t outa;   /* $4006AA, takes +0xC6 */
+    uint32_t outb;   /* $4006A8, takes +0xC7 */
+};
+
+void sis_180be(const struct sis_180be *t);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 

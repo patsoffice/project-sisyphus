@@ -3064,6 +3064,57 @@ int main(void)
                       == -1,
                   "1c61e a downhill pair floors rather than truncates");
         }
+
+        {
+            /* Effort pick: the LARGER total wins, a tie keeps
+             * slot 0, and the destinations are crossed. */
+#define EF_S0 0x080u
+#define EF_S1 0x180u
+#define EF_A 0x280u
+#define EF_B 0x282u
+            struct sis_180be ef;
+
+            memset(&ef, 0, sizeof ef);
+            ef.mem = mem;
+            ef.slot0 = EF_S0;
+            ef.slot1 = EF_S1;
+            ef.outa = EF_A;
+            ef.outb = EF_B;
+
+            memset(mem, 0, sizeof mem);
+            mem[EF_S0 + 0xC6u] = 3;
+            mem[EF_S0 + 0xC7u] = 4;
+            mem[EF_S1 + 0xC6u] = 40;
+            mem[EF_S1 + 0xC7u] = 41;
+            sis_180be(&ef);
+            check(mem[EF_A] == 40, "180be the larger total wins");
+            check(mem[EF_B] == 41, "180be and its second byte");
+
+            mem[EF_S0 + 0xC6u] = 40;
+            mem[EF_S0 + 0xC7u] = 41;
+            mem[EF_S1 + 0xC6u] = 7;
+            mem[EF_S1 + 0xC7u] = 9;
+            sis_180be(&ef);
+            check(mem[EF_A] == 40, "180be slot 0 can win too");
+            check(mem[EF_B] == 41, "180be and the crossing holds");
+
+            mem[EF_S0 + 0xC6u] = 10;
+            mem[EF_S0 + 0xC7u] = 20;
+            mem[EF_S1 + 0xC6u] = 20;
+            mem[EF_S1 + 0xC7u] = 10;
+            sis_180be(&ef);
+            check(mem[EF_A] == 10, "180be a tie keeps slot 0");
+
+            /* Slot 1's bytes are negative but tiny, so slot 0
+             * keeps it. Raw-byte comparison would pick wrong. */
+            mem[EF_S0 + 0xC6u] = 0x50;
+            mem[EF_S0 + 0xC7u] = 0x51;
+            mem[EF_S1 + 0xC6u] = 0xFE;
+            mem[EF_S1 + 0xC7u] = 0xFF;
+            sis_180be(&ef);
+            check(mem[EF_A] == 0x50,
+                  "180be absolute values decide, not raw bytes");
+        }
     }
     {
         /* Presupport output feeds the support anchor. */

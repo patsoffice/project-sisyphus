@@ -3764,6 +3764,32 @@ static void ring_fold(const uint8_t *mem, uint32_t tab, int16_t d3,
     }
 }
 
+/* One slot's effort: the absolute values of its two bytes,
+ * summed in sixteen bits. */
+static uint16_t effort(const uint8_t *mem, uint32_t slot)
+{
+    int16_t a = (int16_t)(int8_t)mem[slot + 0xC6u];
+    int16_t b = (int16_t)(int8_t)mem[slot + 0xC7u];
+    uint16_t x = a < 0 ? (uint16_t)(-(int32_t)a) : (uint16_t)a;
+    uint16_t y = b < 0 ? (uint16_t)(-(int32_t)b) : (uint16_t)b;
+
+    return (uint16_t)(x + y);
+}
+
+void sis_180be(const struct sis_180be *t)
+{
+    uint8_t *mem = t->mem;
+    /* Signed, and the LARGER wins: slot 1 only when slot 0 is
+     * strictly less, so a tie keeps slot 0. */
+    uint32_t win = (int16_t)effort(mem, t->slot0)
+                           < (int16_t)effort(mem, t->slot1)
+                       ? t->slot1
+                       : t->slot0;
+
+    mem[t->outa] = mem[win + 0xC6u];
+    mem[t->outb] = mem[win + 0xC7u];
+}
+
 int32_t sis_1c61e(const uint8_t *mem, uint32_t tab, int16_t v)
 {
     /* Logical on the way down, signed on the bias. */
