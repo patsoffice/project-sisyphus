@@ -593,13 +593,35 @@ const struct sis_13ee6 board_13ee6 = {
  * The $C in the instruction is the same cell reached from four
  * bytes further in, not a different offset.
  *
- * NOT YET ATTACHED TO ANYTHING. sis_28ca6 also wants `list`,
- * `count` and a whole sis_ext_tables, and those are not settled:
- * `list` looks like the $A03FFE the caller pushes, but mapping the
- * ROM's argument frame onto our seven-parameter sis_build is not
- * something to eyeball, and sis_ext_tables is arrays of pointers
- * rather than addresses. These are exported rather than static so
- * the verified half is in the build and not in a scratch file. */
+ * NOT YET ATTACHED TO ANYTHING, and here is what is left.
+ *
+ * $26F3E TAKES NO ARGUMENTS. $28CDC and $28CE8 are a bare `jsr
+ * $26F3E` with nothing pushed, so every one of our seven
+ * parameters - list, count, opt_ae, ext, pages - is an address the
+ * ROM sources internally and our signature merely lifts out. An
+ * earlier read of this took the stack under a $26F3E entry for an
+ * argument frame and came away with $A03FFE for `list`; that was
+ * residue, not arguments, and it is wrong.
+ *
+ * `list` IS THE QUEUE. $26F58 loads #$4003BC and walks it to the
+ * $4003DB bound, and sis_sort_by permutes the same bytes, so
+ * olist's `queue` and sis_build's `list` name one 32-byte table
+ * with two readers - the same shape as $40098C having three.
+ *
+ * `count` IS STILL OPEN. append() bumps it once per emitted
+ * triplet, but it is not an absolute operand anywhere in $26F3E,
+ * so it arrives through a register or a displacement and wants the
+ * emitter's own instructions read. $4003B2 and $4003B4 sat in A2
+ * and A3 at one natural entry, which makes them candidates and
+ * nothing more.
+ *
+ * sis_ext_tables IS ALSO OPEN, and differently: its fields are
+ * arrays of pointers, not addresses, so wiring it needs a decision
+ * about casting the ROM's long-tables directly rather than another
+ * address hunt.
+ *
+ * These are exported rather than static so the verified half is in
+ * the build and not in a scratch file. */
 const struct sis_btables board_btables = {
     .mem = 0x00000000u,
     .b0 = 0x4003B0u,    /* harvest, and its own comment agrees */
