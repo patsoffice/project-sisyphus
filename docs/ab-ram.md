@@ -219,3 +219,44 @@ Also: `sis_16ec6` dereferences `b->refs` and hands `b` to
 `sis_1a444` with neither guarded, so `level` and `build` have to be
 wired together. The gate in `sis_11452_pass` tests both now; it
 tested only `level` until this was noticed.
+
+#### The level record is in ROM, which is why two fixtures failed
+
+`$16EC6` does not build a level record, it LOOKS ONE UP: `$2BE00 +
+level*4` is a pointer to a record in the cartridge. Catching the one
+write `$16EC6` makes to `$400474` shows it holding `$2BEE2`, and that
+record's own fields explain both dead fixtures - `+$1A` is **66**, so
+loop 1 runs sixty-six times, and `+$08` is `$2C1EA`, a real
+terminated word list in ROM. Inventing a record was the wrong
+instinct: there is nothing to invent.
+
+A harvest works from NATURAL ENTRY and not from a plant. Planted on a
+fresh machine `$16EC6` has no initialized state and wanders into BIOS
+RAM; entered naturally it arrives at frame 311 from `$11550` - which
+is `$1154A`'s `jsr $16ec6` - and returns after 7,067,519 cycles over
+1777 distinct PCs. That harvest is ISR-polluted, since the routine
+spans frame waits, so it is a candidate list and not a field map.
+
+`sis_build` is six of thirteen, each cited:
+
+| field | address | instruction |
+| --- | --- | --- |
+| `lvlrec` | `$400474` | `$1A44C` |
+| `cells` | `$400A9C` | `$1A452`, and the painter's source at `$1A5F4` |
+| `refs` | `$400478` | `$1A466`, and sis_16ec6's own note |
+| `rowtab` | `$1EB3A` | `$1A60C` |
+| `playfield` | `$A00000` | `$1A618`, added just before the painter |
+| `beat` | `$4003F0` | `$1A4F8` |
+
+The painter loop is the whole point of the context and now reads
+plainly: source `$400A9C` advancing 352 bytes a row, destination
+`$A00000 + rowtab[row]`, handed to `$1A9CC`. Our `sis_1a9cc(mem,
+b->playfield + off, ...)` is that call.
+
+`cells` is confirmed twice over: the ROM clears 1056 longs from it at
+`$1A4C4` and `terrain.c:475` clears `0x420` from `b->cells`.
+
+Still uncited: `cellend`, `armtab`, `armsel`, `armword`, and the
+`paint` and `tclass` sub-structs. `cellend` is derivable - `$1A444`'s
+tail runs a second clear whose count `terrain.c:541` spells as
+`(cellend - cells) / 4`.
