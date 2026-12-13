@@ -794,6 +794,54 @@ struct sis_176d2 {
 };
 
 void sis_176d2(uint32_t slot, const struct sis_176d2 *t);
+
+/* The ground probe (FUN_000177F8): the height of the ground
+ * under one lane at one row, probed in one of four directions,
+ * or 0 for no ground at all.
+ *
+ * THE ROUTE TO THE TILE RUNS THROUGH THE SCREEN. The lane picks
+ * a column word in `colofs`, the row picks a byte offset in
+ * `rowofs` and a shift count $2C past it, and the long read
+ * from that spot in the playfield, shifted and masked to $7FE,
+ * indexes the tile map. None of that is recoverable from the
+ * tile map alone.
+ *
+ * THE ROW INDEX GAINS $16 ON AN ODD LANE, which is why the lane
+ * is masked to even for the column: the two halves of a lane
+ * pair share a column and differ by that $16.
+ *
+ * `bias` IS ONE CELL READ TWICE: the long biases the direction
+ * index and its own low word biases the row.
+ *
+ * THE TILE WORD IS A DECISION TREE. Bits $F000 set take the
+ * `edge` mask for this direction - and the masks OVERLAP, so a
+ * tile can hit one direction and miss the next: a hit answers
+ * the tile's own low seven bits less $40, a miss looks the drop
+ * up in `drop` and subtracts it, with $1000 there meaning no
+ * ground. Bits $F000 clear and bit $800 set REDIRECT through
+ * `redir` and start the tree over. Clear and clear reads two
+ * height bytes through the direction's long pair in `probe` and
+ * keeps the LARGER, less $80.
+ *
+ * Every answer that is not 0 gains the lane's own word from
+ * `lanes`. */
+struct sis_177f8 {
+    uint8_t *mem;
+    uint32_t desc;    /* $400474, pointing at the height block */
+    uint32_t bias;    /* $400988, long and low word both */
+    uint32_t map;     /* $40065A */
+    uint32_t lanes;   /* $400478 */
+    uint32_t redir;   /* $40076E */
+    uint32_t vram;    /* $A00000 */
+    uint32_t colofs;  /* $1EB3A */
+    uint32_t rowofs;  /* $1ED0A, with the shifts $2C past it */
+    uint32_t drop;    /* $1ED62 */
+    uint32_t probe;   /* $2417E */
+    uint32_t edge;    /* $24176 */
+};
+
+int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
+                  int16_t dir);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 

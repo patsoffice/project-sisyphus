@@ -3861,6 +3861,82 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
     }
 }
 
+__attribute__((section(".text.setup")))
+int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
+                  int16_t dir)
+{
+    const uint8_t *mem = t->mem;
+    uint32_t a0 = setup_u32(mem, t->desc);
+    int32_t d3;
+    uint16_t ridx;
+    uint32_t spot;
+    uint16_t tile;
+    int16_t h;
+
+    if (lane >= (int16_t)setup_u16(mem, a0 + 0x18u))
+        return 0;
+    /* One cell, read twice: the long biases the direction and
+     * its own low word biases the row. */
+    d3 = (int32_t)dir + (int32_t)setup_u32(mem, t->bias);
+    ridx = (uint16_t)(((int16_t)(row + (int16_t)setup_u16(mem, t->bias + 2u))
+                       >> 1) + 2);
+    if ((lane & 1) != 0)
+        ridx = (uint16_t)(ridx + 0x16u);
+    {
+        uint32_t col = (uint32_t)(int32_t)(int16_t)
+                           setup_u16(mem, t->colofs
+                                          + (uint32_t)(uint16_t)(lane & 0xFE));
+
+        spot = t->vram + col + mem[t->rowofs + ridx] - 2u;
+    }
+    tile = setup_u16(mem, setup_u32(mem, t->map)
+                     + (uint16_t)((setup_u32(mem, spot)
+                                   >> mem[t->rowofs + 0x2Cu + ridx])
+                                  & 0x7FEu));
+    for (;;) {
+        if ((tile & 0xF000u) != 0u) {
+            uint32_t eo = (uint32_t)(int32_t)(int16_t)(d3 * 2);
+            uint16_t mask = setup_u16(mem, t->edge + eo);
+
+            if (((tile & 0xF000u) & mask) != 0u) {
+                h = (int16_t)((tile & 0x7Fu) - 0x40u);
+            } else {
+                uint16_t dr = setup_u16(mem,
+                                        t->drop
+                                        + (uint32_t)((tile & 0xF80u) >> 6));
+
+                if (dr == 0x1000u)
+                    return 0;
+                h = (int16_t)((tile & 0x7Fu) - 0x40u - dr);
+            }
+            break;
+        }
+        if ((tile & 0x0FFFu) == 0u)
+            return 0;
+        if ((tile & 0x0800u) != 0u) {
+            tile = setup_u16(mem, t->redir + (uint32_t)(tile & 0x7FEu));
+            continue;
+        }
+        {
+            uint32_t base = setup_u32(mem, a0) + (uint32_t)tile;
+            uint32_t pr = t->probe + (uint32_t)d3 * 8u;
+            uint8_t b0 = mem[base + setup_u32(mem, pr)];
+            uint8_t b1 = mem[base + setup_u32(mem, pr + 4u)];
+            uint8_t mx = b0 >= b1 ? b0 : b1;
+
+            if (mx == 0u)
+                return 0;
+            h = (int16_t)((int16_t)mx - 0x80);
+        }
+        break;
+    }
+    {
+        uint32_t lo = (uint32_t)(int32_t)(int16_t)(lane * 2);
+
+        return (int16_t)(h + (int16_t)setup_u16(mem, t->lanes + lo));
+    }
+}
+
 /* One tile toward a target: -1 above it, 1 below, 0 on it. */
 static int16_t toward(int16_t pos, int16_t target)
 {

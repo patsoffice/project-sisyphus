@@ -3538,6 +3538,132 @@ int main(void)
         }
     }
     {
+        /* The ground probe. Every table it walks is a context
+         * field, so the fixture can stand them all up in one
+         * small buffer: the column words, the row bytes with
+         * their shifts $2C along, the tile map, the redirect
+         * table, the drop table, the direction pairs and the
+         * edge masks. */
+#define GP_COL 0x020u
+#define GP_ROW 0x040u
+#define GP_LANES 0x0A0u
+#define GP_BIAS 0x010u
+#define GP_DESCP 0x018u
+#define GP_MAPP 0x01Cu
+#define GP_DESC 0x100u
+#define GP_HB 0x200u
+#define GP_MAP 0x400u
+#define GP_REDIR 0x600u
+#define GP_DROP 0x900u
+#define GP_PROBE 0x980u
+#define GP_EDGE 0x9A0u
+#define GP_VRAM 0x800u
+        static uint8_t gmem[0x1000];
+        struct sis_177f8 gp;
+
+        memset(&gp, 0, sizeof gp);
+        gp.mem = gmem;
+        gp.desc = GP_DESCP;
+        gp.bias = GP_BIAS;
+        gp.map = GP_MAPP;
+        gp.lanes = GP_LANES;
+        gp.redir = GP_REDIR;
+        gp.vram = GP_VRAM;
+        gp.colofs = GP_COL;
+        gp.rowofs = GP_ROW;
+        gp.drop = GP_DROP;
+        gp.probe = GP_PROBE;
+        gp.edge = GP_EDGE;
+
+        memset(gmem, 0, sizeof gmem);
+        put32(gmem, GP_DESCP, GP_DESC);
+        put32(gmem, GP_MAPP, GP_MAP);
+        put32(gmem, GP_DESC, GP_HB);
+        put16(gmem, GP_DESC + 0x18, 0);
+        put16(gmem, GP_COL, 0x0040);
+        gmem[GP_ROW + 2] = 2;
+        gmem[GP_ROW + 3] = 4;
+        gmem[GP_ROW + 0x18] = 0x12;
+        gmem[GP_ROW + 0x2C + 2] = 1;
+        gmem[GP_ROW + 0x2C + 3] = 7;
+        gmem[GP_ROW + 0x2C + 0x18] = 5;
+        put16(gmem, GP_LANES, 0x1000);
+        put16(gmem, GP_LANES + 2, 0x2000);
+        put32(gmem, GP_PROBE + 4, 1);
+        put32(gmem, GP_PROBE + 2u * 8u + 4u, 3);
+        put16(gmem, GP_EDGE, 0x3000);
+        put16(gmem, GP_EDGE + 2, 0x6000);
+        put16(gmem, GP_DROP, 1);
+        put16(gmem, GP_DROP + 2, 2);
+        put16(gmem, GP_DROP + 0x3E, 0x1000);
+        /* The even lane's spot, its tile and its two heights. */
+        put32(gmem, GP_VRAM + 0x40, 0x100u << 1);
+        put16(gmem, GP_MAP + 0x100, 0x0020);
+        gmem[GP_HB + 0x20] = 0x90;
+        gmem[GP_HB + 0x21] = 0x95;
+
+        check(sis_177f8(&gp, 0, 0, 0) == 0,
+              "177f8 a lane past the count answers 0");
+        put16(gmem, GP_DESC + 0x18, 8);
+        check(sis_177f8(&gp, 0, 0, 0) == 0x1015,
+              "177f8 the larger height byte wins");
+        put16(gmem, GP_MAP + 0x100, 0);
+        check(sis_177f8(&gp, 0, 0, 0) == 0,
+              "177f8 an empty tile answers 0");
+        put16(gmem, GP_MAP + 0x100, 0x0020);
+        gmem[GP_HB + 0x20] = 0;
+        gmem[GP_HB + 0x21] = 0;
+        check(sis_177f8(&gp, 0, 0, 0) == 0,
+              "177f8 a zero height answers 0");
+        gmem[GP_HB + 0x20] = 0x90;
+        gmem[GP_HB + 0x21] = 0x95;
+
+        /* Bit $800 redirects and starts the tree over. A port
+         * that skipped it would index the heights by $920. */
+        put16(gmem, GP_MAP + 0x100, 0x0920);
+        put16(gmem, GP_REDIR + 0x120, 0x0020);
+        check(sis_177f8(&gp, 0, 0, 0) == 0x1015,
+              "177f8 bit $800 redirects and retries");
+
+        /* The edge masks overlap, so a $1000 tile hits direction
+         * 0 and misses direction 1 while a $3000 one hits both. */
+        put16(gmem, GP_MAP + 0x100, 0x1045);
+        check(sis_177f8(&gp, 0, 0, 0) == 0x1005,
+              "177f8 a mask hit uses the low bits");
+        put16(gmem, GP_MAP + 0x100, 0x3045);
+        check(sis_177f8(&gp, 0, 0, 1) == 0x1005,
+              "177f8 and $3000 hits direction 1 too");
+
+        /* A miss drops by the table, indexed by bits 7 through
+         * 11 shifted right SIX, which lands on a word. */
+        put16(gmem, GP_MAP + 0x100, 0x10C5);
+        check(sis_177f8(&gp, 0, 0, 1) == 0x1003,
+              "177f8 a mask miss drops by the table");
+        put16(gmem, GP_MAP + 0x100, 0x1FC5);
+        check(sis_177f8(&gp, 0, 0, 1) == 0,
+              "177f8 a drop of $1000 answers 0");
+
+        /* An odd lane shares the column but reads $16 further
+         * down the row table, and takes its own lane word. The
+         * even lane's spot is left on an empty tile, so a port
+         * without the $16 answers 0. */
+        put16(gmem, GP_MAP + 0x100, 0x0020);
+        put32(gmem, GP_VRAM + 0x40, 0);
+        put32(gmem, GP_VRAM + 0x50, 0x100u << 5);
+        check(sis_177f8(&gp, 1, 0, 0) == 0x2015,
+              "177f8 an odd lane shifts the row by $16");
+
+        /* The bias cell is read twice: a 2 there turns direction
+         * 0 into direction 2, whose pair is +0 and +3, and row 0
+         * into row 3. */
+        put32(gmem, GP_VRAM + 0x50, 0);
+        put32(gmem, GP_BIAS, 2);
+        put32(gmem, GP_VRAM + 0x42, 0x100u << 7);
+        gmem[GP_HB + 0x23] = 0xA0;
+        check(sis_177f8(&gp, 0, 0, 0) == 0x1020,
+              "177f8 one cell biases both the row and the direction");
+    }
+    {
         /* Presupport output feeds the support anchor. */
         static uint8_t mem[0x600];
         static uint8_t slot[0x100];
