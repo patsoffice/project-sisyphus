@@ -3861,6 +3861,50 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
     }
 }
 
+/* One tile toward a target: -1 above it, 1 below, 0 on it. */
+static int16_t toward(int16_t pos, int16_t target)
+{
+    if (pos > target)
+        return -1;
+    if (pos < target)
+        return 1;
+    return 0;
+}
+
+__attribute__((section(".text.setup")))
+void sis_176d2(uint32_t slot, const struct sis_176d2 *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t e = t->tab
+                 + (uint32_t)((int32_t)(int8_t)mem[slot + 0x58u] * 0x42);
+    uint32_t rec = setup_u32(mem, setup_u32(mem, e + 0x3Au));
+    int16_t ox = -2;
+    int16_t oy = -2;
+    int16_t ex = 0x0C;
+    int16_t ey = 0x0C;
+    int16_t cx;
+    int16_t cy;
+    int16_t px;
+    int16_t py;
+
+    if (rec != 0xFFFFFFFFu) {
+        ox = (int16_t)(int8_t)mem[rec + 4u];
+        oy = (int16_t)(int8_t)mem[rec + 5u];
+        ex = (int16_t)(int8_t)mem[rec + 6u];
+        ey = (int16_t)(int8_t)mem[rec + 7u];
+    }
+    cx = (int16_t)((int16_t)(ex >> 1) + ox
+                   + (int16_t)setup_u16(mem, e + 0x0Cu));
+    cy = (int16_t)((int16_t)(ey >> 1) + oy
+                   + (int16_t)setup_u16(mem, e + 0x10u));
+    px = (int16_t)setup_u16(mem, slot + 0x0Cu);
+    py = (int16_t)setup_u16(mem, slot + 0x10u);
+    setup_put32(mem, slot + 0x0Cu,
+                (uint32_t)((int32_t)px + toward(px, cx)) << 16);
+    setup_put32(mem, slot + 0x10u,
+                (uint32_t)((int32_t)py + toward(py, cy)) << 16);
+}
+
 /* The mode bytes that steer: zero plus nine scattered ones. A
  * range would be wrong in both directions - $32 is one past the
  * top of the list and drops, and the list has a hole at $32

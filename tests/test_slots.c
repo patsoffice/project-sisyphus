@@ -3434,6 +3434,107 @@ int main(void)
                 check((int32_t)get32(wmem, WP_SLOT + 8) == -0x6000,
                       "17f66 and takes the drop");
             }
+
+            /* The pen nudge. The table entry, its pen words and
+             * the doubly indirect record are all ours here. */
+#define ND_TAB 0x000u
+#define ND_CELL 0x280u
+#define ND_REC 0x200u
+#define ND_SLOT 0x300u
+            {
+                static uint8_t nmem[0x400];
+                struct sis_176d2 nd;
+
+                memset(&nd, 0, sizeof nd);
+                nd.mem = nmem;
+                nd.tab = ND_TAB;
+
+                /* A record pointer that derefs to -1 centers the
+                 * pen plus 4 on both axes, so a slot below it
+                 * climbs one tile on each. */
+                memset(nmem, 0, sizeof nmem);
+                put16(nmem, ND_TAB + 0x0C, 0x0100);
+                put16(nmem, ND_TAB + 0x10, 0x0200);
+                put32(nmem, ND_TAB + 0x3A, ND_CELL);
+                put32(nmem, ND_CELL, 0xFFFFFFFFu);
+                put32(nmem, ND_SLOT + 0x0C, 0x01000000u);
+                put32(nmem, ND_SLOT + 0x10, 0x02000000u);
+                sis_176d2(ND_SLOT, &nd);
+                check(get32(nmem, ND_SLOT + 0x0C) == 0x01010000u &&
+                      get32(nmem, ND_SLOT + 0x10) == 0x02010000u,
+                      "176d2 a -1 record centers at the pen plus 4");
+
+                /* A real record: half the extent plus the offset
+                 * plus the pen word. */
+                put32(nmem, ND_CELL, ND_REC);
+                nmem[ND_REC + 4] = 10;
+                nmem[ND_REC + 5] = 20;
+                nmem[ND_REC + 6] = 4;
+                nmem[ND_REC + 7] = 8;
+                put32(nmem, ND_SLOT + 0x0C, 0x01000000u);
+                put32(nmem, ND_SLOT + 0x10, 0x02000000u);
+                sis_176d2(ND_SLOT, &nd);
+                check(get32(nmem, ND_SLOT + 0x0C) == 0x01010000u &&
+                      get32(nmem, ND_SLOT + 0x10) == 0x02010000u,
+                      "176d2 the record's center is above the slot");
+
+                /* Above the center it steps down, which is the
+                 * only case that tells the two compares apart. */
+                put32(nmem, ND_SLOT + 0x0C, 0x02000000u);
+                put32(nmem, ND_SLOT + 0x10, 0x03000000u);
+                sis_176d2(ND_SLOT, &nd);
+                check(get32(nmem, ND_SLOT + 0x0C) == 0x01FF0000u &&
+                      get32(nmem, ND_SLOT + 0x10) == 0x02FF0000u,
+                      "176d2 a slot above the center steps down");
+
+                /* Centered, it holds - but the write back still
+                 * clears the low half of each long. */
+                put32(nmem, ND_SLOT + 0x0C, 0x010C5A5Au);
+                put32(nmem, ND_SLOT + 0x10, 0x02185A5Au);
+                sis_176d2(ND_SLOT, &nd);
+                check(get32(nmem, ND_SLOT + 0x0C) == 0x010C0000u &&
+                      get32(nmem, ND_SLOT + 0x10) == 0x02180000u,
+                      "176d2 a centered slot holds, low half cleared");
+
+                /* The stride is $42, so entry 3 sits $C6 up the
+                 * table. A port striding by $40 or $E2 would read
+                 * a pen that pulls the other way. */
+                memset(nmem, 0, sizeof nmem);
+                put16(nmem, ND_TAB + 0x0C, 0x0100);
+                put16(nmem, ND_TAB + 0x10, 0x0200);
+                put32(nmem, ND_TAB + 0x3A, ND_CELL);
+                put16(nmem, ND_TAB + 3u * 0x42u + 0x0C, 0x0400);
+                put16(nmem, ND_TAB + 3u * 0x42u + 0x10, 0x0500);
+                put32(nmem, ND_TAB + 3u * 0x42u + 0x3A, ND_CELL);
+                put32(nmem, ND_CELL, ND_REC);
+                nmem[ND_SLOT + 0x58] = 3;
+                put32(nmem, ND_SLOT + 0x0C, 0x01000000u);
+                put32(nmem, ND_SLOT + 0x10, 0x02000000u);
+                sis_176d2(ND_SLOT, &nd);
+                check(get32(nmem, ND_SLOT + 0x0C) == 0x01010000u &&
+                      get32(nmem, ND_SLOT + 0x10) == 0x02010000u,
+                      "176d2 entry 3 is $42 up the table");
+
+                /* The halving is arithmetic: -5 halves to -3, so
+                 * an offset of 3 lands the center on the pen word
+                 * exactly and a slot there must not move. Rounding
+                 * toward zero would put it one tile up. */
+                memset(nmem, 0, sizeof nmem);
+                put16(nmem, ND_TAB + 0x0C, 0x0100);
+                put16(nmem, ND_TAB + 0x10, 0x0100);
+                put32(nmem, ND_TAB + 0x3A, ND_CELL);
+                put32(nmem, ND_CELL, ND_REC);
+                nmem[ND_REC + 4] = 3;
+                nmem[ND_REC + 5] = 3;
+                nmem[ND_REC + 6] = 0xFB;
+                nmem[ND_REC + 7] = 0xFB;
+                put32(nmem, ND_SLOT + 0x0C, 0x01000000u);
+                put32(nmem, ND_SLOT + 0x10, 0x01000000u);
+                sis_176d2(ND_SLOT, &nd);
+                check(get32(nmem, ND_SLOT + 0x0C) == 0x01000000u &&
+                      get32(nmem, ND_SLOT + 0x10) == 0x01000000u,
+                      "176d2 a negative extent rounds down");
+            }
         }
     }
     {

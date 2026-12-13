@@ -341,6 +341,7 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_1844a diff_1286e diff_11ad8 diff_1a236 diff_28232 \
 	diff_25b40 diff_28fde diff_28e00 diff_13ade diff_13d38 \
 	diff_1c61e diff_180be diff_1ace0 diff_1815a diff_17f66 \
+	diff_176d2 \
 	diff_18a1e diff_1937c diff_2637a \
 	diff_261bc diff_26196 \
 	diff_1c676 \

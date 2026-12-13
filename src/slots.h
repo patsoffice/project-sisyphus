@@ -768,6 +768,32 @@ struct sis_17f66 {
 };
 
 void sis_17f66(uint32_t slot, const struct sis_17f66 *t);
+
+/* The pen nudge (FUN_000176D2): the slot's +0x58 picks an entry
+ * in the table at `tab`, the entry names a pen, and the slot's
+ * tile position steps ONE toward that pen's center.
+ *
+ * THE STRIDE IS $42, which is 66 and not a power of two: the
+ * ROM doubles the mode byte, shifts that left five and adds the
+ * double back.
+ *
+ * THE CENTER is half the entry record's +6 byte plus its +4
+ * byte plus the table entry's own +0x0C word, and likewise +7,
+ * +5 and +0x10. The record is reached through the pointer at
+ * the entry's +0x3A and ONE MORE indirection; a pointer that
+ * derefs to -1 substitutes a fixed +4 on both axes.
+ *
+ * THE HALVES ARE ARITHMETIC, so a negative extent rounds down
+ * rather than toward zero: -5 halves to -3.
+ *
+ * The step is at most one tile, and writing it back CLEARS THE
+ * LOW HALF of each position long. */
+struct sis_176d2 {
+    uint8_t *mem;
+    uint32_t tab;   /* $401482, stride $42 */
+};
+
+void sis_176d2(uint32_t slot, const struct sis_176d2 *t);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 
