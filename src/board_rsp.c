@@ -88,24 +88,28 @@
          * entry - harmless today only because the sight interiors
          * are declined on this board. */                              \
         .opt394 = 0,                                                    \
-        /* SUSPECT, and the only field here with no instruction
-         * cited. The note said "s16 of the image bytes at $18",
-         * and $18 is the CHK vector in BIOS space - the signature
-         * of a base-plus-displacement read harvested while the
-         * base register held zero, which is the landmine board.c's
-         * header warns about.
+        /* The guard is $17806, at FUN_000177F8's entry: `moveal
+         * $400474,%a0` then `cmpw %a0@(24),%d2`, returning 0 when
+         * the argument is not below it. So bound is the word at
+         * [$400474] + $18 - a field of the LIVE LEVEL RECORD, and
+         * never a constant.
          *
-         * It is also functionally wrong whatever its source. phys.c
-         * uses it as an UPPER bound twice: `x >= t->bound` returns
-         * 0 from sis_height for every non-negative x, and `u8 >=
-         * t->bound` zeroes the row cache on all four iterations.
-         * Zero disables the height system outright, and no board
-         * has a zero upper bound. Latent only because the sight
-         * interiors are declined here.
+         * That is also where the old note's "image bytes at $18"
+         * came from: harvested while $400474 read 0, `%a0@(24)`
+         * resolved to $0 + $18, the CHK vector. It was the
+         * dereference of nothing.
          *
-         * Not resolved: the comparison is not in $17840-$17940,
-         * which is the region BOARD_SIGHT's other fields cite, so
-         * finding the real bound means locating the guard first. */ \
+         * ZERO IS RIGHT HERE, which an earlier version of this
+         * note denied. `lvl` is that same record address and is
+         * also 0, so a board with no level loaded computes exactly
+         * this bound, and sis_height returning 0 for every row is
+         * the honest answer to "how high is the terrain" when
+         * there is no terrain. The field is not inconsistent; it
+         * is REDUNDANT, since bound is always rd_w(mem, lvl +
+         * 0x18), and carrying it separately is what lets the two
+         * drift apart. test_dchain and the dchain model pass 0x40
+         * against a staged record, which is one level's value and
+         * not a universal one. */                                      \
         .bound = 0,                                                     \
         /* UNCONFIRMED: ROM reads ($40098A); unread here. */            \
         .s98a = 0,                                                      \
