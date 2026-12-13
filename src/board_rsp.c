@@ -608,12 +608,13 @@ const struct sis_13ee6 board_13ee6 = {
  * olist's `queue` and sis_build's `list` name one 32-byte table
  * with two readers - the same shape as $40098C having three.
  *
- * `count` IS STILL OPEN. append() bumps it once per emitted
- * triplet, but it is not an absolute operand anywhere in $26F3E,
- * so it arrives through a register or a displacement and wants the
- * emitter's own instructions read. $4003B2 and $4003B4 sat in A2
- * and A3 at one natural entry, which makes them candidates and
- * nothing more.
+ * `count` IS $400406, settled by reading the emitter. $26F46
+ * loads A4 with $1A8D2 and $27ECA calls through it, so $1A8D2 is
+ * the emitter; $1A8FE reads $400406 as a WORD into D7, $1A9A0
+ * bumps D7 once per emitted triplet, and $1A9C0 stores it back.
+ * It is not an absolute operand in $26F3E because the cell belongs
+ * to the callee. The earlier $4003B2/$4003B4 guess, from registers
+ * at one natural entry, was wrong.
  *
  * sis_ext_tables IS ALSO OPEN, and differently: its fields are
  * arrays of pointers, not addresses, so wiring it needs a decision
@@ -642,20 +643,30 @@ const struct sis_btables board_btables = {
     .r4452 = 0x400452u
 };
 
-/* The builder's five page cursors, all five found by every harvest
- * and by the sweep.
+/* The builder's page cursors. UNINITIALIZED ON PURPOSE, and the
+ * first version of this was wrong in three ways worth recording so
+ * the mistake is not made again.
  *
- * CONST, THOUGH sis_28ca6's FIELD IS NOT. A mutable initialized
- * global has nowhere to live - .data has no region and this one
- * overflowed CART by exactly its twenty bytes - which is the same
- * wall sis_12fd0 and sis_plantrec hit. It is const here because
- * the builder writes THROUGH these pointers and never rewrites the
- * struct holding them, so when olist is wired the fix is to make
- * that field const too rather than to move this into .bss. */
-const struct sis_bpage board_bpage = {
-    .fa = (uint16_t *)0x4003FAu,
-    .fe = (uint16_t *)0x4003FEu,
-    .f6 = (uint16_t *)0x4003F6u,
-    .ix = (int16_t *)0x400402u,
-    .ib = (int16_t *)0x400406u
-};
+ * $4003F6, $4003FA, $4003FE and $400402 are not buffers, they are
+ * POINTER CELLS. $1A8D6 reads them with `moveal $4003fa,%a1` - the
+ * long AT the cell, not the cell - and $1A9A8 stores the advanced
+ * cursors back. Wiring the cell addresses as the pointers, which
+ * is what the field names invite, would have the emitter writing
+ * sprite words over the four cursors themselves.
+ *
+ * THEY ARE PER-FRAME STATE, NOT CONSTANTS. $27028 and four
+ * siblings inside $26F3E write them from the page select, and
+ * measured on the board at frame 400 they hold $A0220E, $A0228E,
+ * $A0230E and $A0238C - video RAM, one page base plus an offset,
+ * from the four bases $A02000/$A02080/$A02100/$A02180 the sweep
+ * found in the same routine.
+ *
+ * AND THE STRUCT IS MUTABLE, which is why sis_28ca6's field is not
+ * const. sis_build reads the four cursors into its emitter and
+ * fills SIS_BUILD_INDEX_WORDS entries through `ix`. An initialized
+ * global here overflows CART by exactly its twenty bytes because
+ * .data has no region, so it lives in .bss uninitialized and
+ * whoever does the page select fills it - which our sis_build does
+ * NOT do. It reads what the caller supplies, so the page select
+ * is the piece that still has to land before olist can be wired. */
+struct sis_bpage board_bpage;
