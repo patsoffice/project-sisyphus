@@ -3639,6 +3639,16 @@ void sis_28fde(uint8_t *mem, const struct sis_textblit *t, int16_t x,
     sis_28f62(mem, t, x, y, 0x3400);
 }
 
+void sis_28e00(const struct sis_28e00 *t, uint32_t a, int16_t b,
+               int16_t x, int16_t y)
+{
+    t->svc->a = a;
+    t->svc->b = setup_u32(t->mem, t->cell);
+    t->svc->c = (uint32_t)(int32_t)b;
+    ++t->svc->n;
+    sis_28fde(t->mem, t->tb, x, y);
+}
+
 void sis_25b40(uint32_t rec, const struct sis_25b40 *t)
 {
     uint8_t *mem = t->mem;

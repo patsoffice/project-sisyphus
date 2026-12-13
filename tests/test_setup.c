@@ -5258,6 +5258,43 @@ int main(void)
         check((tb_stage.arg == 0x3400u), "tb0b and still $3400");
     }
 
+    /* TB0C: $28E00 witnesses the $010C service and then blits.
+     * The first argument goes on whole, the second is sign
+     * extended, and the last two reach $28FDE. */
+    {
+        const uint8_t *mem = mem_image;
+        struct sis_textblit t;
+        struct sis_3a08_call svc;
+        struct sis_28e00 e;
+
+        base_tb();
+        memset(&t, 0, sizeof t);
+        t.desc = TB_DESC;
+        t.stage = &tb_stage;
+        memset(&svc, 0, sizeof svc);
+        memset(&e, 0, sizeof e);
+        e.mem = mem_image;
+        e.cell = TB_DESC + 8u;
+        e.tb = &t;
+        e.svc = &svc;
+        put32(mem_image, TB_DESC + 8u, 0x12345678u);
+        sis_28e00(&e, 0x11112222u, 7, 5, 9);
+        check((svc.n == 1u), "tb0c the service is witnessed once");
+        check((svc.a == 0x11112222u), "tb0c argument one goes on whole");
+        check((svc.b == 0x12345678u), "tb0c and the cell");
+        check((svc.c == 7u), "tb0c and argument two");
+        check((mem[TB_DESC] == 0x05u), "tb0c the blit took argument three");
+        check((mem[TB_DESC + 1u] == 0x09u), "tb0c and argument four");
+        check((tb_stage.arg == 0x3400u), "tb0c through $28FDE");
+
+        /* A negative second argument sign extends to a long. */
+        base_tb();
+        memset(&svc, 0, sizeof svc);
+        put32(mem_image, TB_DESC + 8u, 0);
+        sis_28e00(&e, 0, -7, 5, 9);
+        check((svc.c == 0xFFFFFFF9u), "tb0c argument two sign-extends");
+    }
+
     /* TB1: $28FA0 with x 0x9, y 0xb */
     {
         const uint8_t *mem = mem_image;

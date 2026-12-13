@@ -547,6 +547,31 @@ void sis_28f62(uint8_t *mem, const struct sis_textblit *t, int16_t x,
  * half is ignored and $FFFB means -5. */
 void sis_28fde(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y);
+
+/* The BIOS service at $010C, which the port does not model, so
+ * $28E00's one call to it is WITNESSED rather than performed.
+ * `n` counts the calls the way bios_blit's does. */
+struct sis_3a08_call {
+    uint32_t a;
+    uint32_t b;
+    uint32_t c;
+    unsigned int n;
+};
+
+/* Service and blit (FUN_00028E00): hand the BIOS service at
+ * $010C the first argument WHOLE, the long at `cell`, and the
+ * second sign extended, then call sis_28fde with the third and
+ * fourth. The last three arrive as the low words of longs in
+ * the ROM, so a high half is dropped before the extension. */
+struct sis_28e00 {
+    uint8_t *mem;
+    uint32_t cell;   /* $400436 */
+    const struct sis_textblit *tb;
+    struct sis_3a08_call *svc;
+};
+
+void sis_28e00(const struct sis_28e00 *t, uint32_t a, int16_t b,
+               int16_t x, int16_t y);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 
