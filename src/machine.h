@@ -100,7 +100,12 @@ struct sis_28ca6 {
     const struct sis_bpage *pages;
     uint8_t *list;
     uint16_t *count;
-    unsigned opt_ae;
+    /* $4003AE, READ PER BUILD rather than carried as a value.
+     * $26FC6 reads the cell inside $26F3E, so a context holding a
+     * number could only ever hold a stale one - and a board cannot
+     * supply a live value from ROM at all. sis_1101e and the
+     * vblank already spell it this way, `rd_w(mem, t->opt)`. */
+    uint32_t opt_ae;
     volatile uint8_t *tick;
     volatile uint8_t *counter;
 };

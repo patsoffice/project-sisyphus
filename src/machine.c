@@ -87,12 +87,19 @@ void sis_28ca6(const struct sis_28ca6 *t)
     }
     /* $28CD6 and $28CE2: the counter goes up before each build,
      * which is what $28DEA would otherwise have done. */
+    /* Read per call, because that is where the ROM reads it: the
+     * read is $26FC6, inside $26F3E, and both of these are a bare
+     * `jsr $26f3e`. $26F3E writes $4003B0 and never $4003AE, so
+     * both passes do see the same option word and the same page -
+     * the second build is not a flip. Spelling it as two reads
+     * keeps the cell as the source of truth rather than hoisting a
+     * value this routine has no business caching. */
     mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
-    (void)sis_build(t->build, t->list, t->opt_ae, 1, t->ext, t->pages,
-                    t->count);
+    (void)sis_build(t->build, t->list, rd_w(mem, t->opt_ae), 1, t->ext,
+                    t->pages, t->count);
     mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
-    (void)sis_build(t->build, t->list, t->opt_ae, 1, t->ext, t->pages,
-                    t->count);
+    (void)sis_build(t->build, t->list, rd_w(mem, t->opt_ae), 1, t->ext,
+                    t->pages, t->count);
     mem[t->f39a] = 1;
     sis_frame_wait(t->tick, t->counter);
 }

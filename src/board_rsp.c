@@ -708,3 +708,63 @@ const struct sis_bpage board_bpage[2] = {
      .ix = (int16_t *)0xA02380u,
      .ib = (int16_t *)0xA0237Eu}
 };
+
+/* $1B12A's nine tables - the routine $28CA6 runs over every record,
+ * ported as sis_extents. A static sweep of $1B12A through $1B5A6
+ * finds exactly nine absolute operands and the struct has exactly
+ * nine fields, which is the cleanest match in this file.
+ *
+ * The seven ROM tables are pointer tables: sis_extents does
+ * `t->eff6[rec->index]` and gets an address to chase. A ROM long
+ * IS a native pointer here - m68k is big-endian and so is the
+ * table - so the cast is direct and not a reinterpretation.
+ *
+ * THE TWO RAM BASES BOTH CARRY A DISPLACEMENT THE NAME HIDES, the
+ * same trap t1658 set. The sweep reports $401650 and $40098C, but
+ * $1B272 shifts the index left four and then reads `%a1@(4)`, so
+ * w1658 is four past that base at $401654 - and our C reading
+ * `w1658 + 2 + i` lands on $401656. Those are board_spawn's r14
+ * and r16 exactly, which is its "read at +4 and +6" note arriving
+ * from a second direction. $1B2C8's own read is `%a1@` with no
+ * displacement, so w098c is the base unmodified. */
+static const struct sis_ext_tables board_ext = {
+    .eff6 = (const uint8_t *const *)0x01EFF6u,
+    .effe = (const uint8_t *const *)0x01EFFEu,
+    .f006 = (const uint8_t *const *)0x01F006u,
+    .f07a = (const uint8_t *const *)0x01F07Au,
+    .f096 = (const uint8_t *const *)0x01F096u,
+    .f0ba = (const uint8_t *const *)0x01F0BAu,
+    .f016 = (const uint8_t *const *)0x01F016u,
+    .w1658 = (const uint8_t *)0x401654u,
+    .w098c = (const uint8_t *)0x40098Cu
+};
+
+/* $28CA6, the display-list builder's wrapper, now that every field
+ * it wants is settled. It zeroes all 31 records, runs $1B12A over
+ * each, terminates every queue byte, builds twice and waits a
+ * frame.
+ *
+ * `queue` and `list` ARE ONE TABLE. $28CB0 walks $4003BC writing
+ * terminators and $26F58 loads the same address to read them, so
+ * the wrapper's queue and the builder's list name the same 32
+ * bytes - the shape $40098C already has with three readers.
+ *
+ * NOT ATTACHED YET. Its consumer is $11428's clear, which also
+ * wants a text-layer base that $28C7E takes through bios_tpoke
+ * rather than as a cartridge constant. Exported so the finished
+ * context is in the build rather than waiting on that. */
+const struct sis_28ca6 board_olist = {
+    .mem = 0x00000000u,
+    .recs = 0x4001DCu,   /* 31 records, stride 14 */
+    .queue = 0x4003BCu,  /* one terminator byte each */
+    .f3f0 = 0x4003F0u,   /* bumped before each build */
+    .f39a = 0x40039Au,   /* raised before the wait */
+    .ext = &board_ext,
+    .build = &board_btables,
+    .pages = board_bpage,
+    .list = (uint8_t *)0x4003BCu,   /* the queue again */
+    .count = (uint16_t *)0x400406u, /* the emitter's word */
+    .opt_ae = 0x4003AEu,
+    .tick = (volatile uint8_t *)0x400016u,
+    .counter = (volatile uint8_t *)0x4003F0u
+};
