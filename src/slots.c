@@ -41,6 +41,18 @@ static uint16_t absdiff(int16_t a, int16_t b)
     return d;
 }
 
+/* |v| >> 12 kept in a word, the tst/neg/swap pair the waypoint
+ * chaser uses to turn a signed fixed-point distance into the
+ * magnitude it compares and scores with. */
+static uint16_t mag12(int32_t v)
+{
+    uint32_t a = (uint32_t)v;
+
+    if (v < 0)
+        a = (uint32_t)(0u - a);
+    return (uint16_t)(a >> 12);
+}
+
 /* The octagonal distance both waypoint scorers use: sixteen
  * times the larger axis delta plus six times the smaller, kept
  * in sixteen bits. The ROM scales each delta left by four
@@ -3761,6 +3773,91 @@ static void ring_fold(const uint8_t *mem, uint32_t tab, int16_t d3,
     } else {
         *c = (int16_t)setup_u16(mem, tab + (uint32_t)((0x191 - d3) * 2));
         *s = ring_neg(mem, tab + (uint32_t)((d3 - 0x12D) * 2));
+    }
+}
+
+__attribute__((section(".text.setup")))
+void sis_1815a(uint32_t slot, const struct sis_1815a *t)
+{
+    uint8_t *mem = t->mem;
+
+    for (;;) {
+        uint32_t a3 = setup_u32(mem, t->ptr);
+        int32_t dx;
+        int32_t dy;
+        int32_t spd;
+        uint16_t m1;
+        uint16_t m2;
+        uint16_t sc;
+        int16_t qx;
+        int16_t qy;
+        int16_t k;
+
+        if (mem[a3] == 0u)
+            return;
+        /* (tile << 19) less the position plus $40000, so a slot
+         * on tile n sits at (n << 19) + $40000. */
+        dx = (int32_t)((uint32_t)((int32_t)(int8_t)mem[a3] << 19)
+                       - setup_u32(mem, slot + 0x0Cu) + 0x40000u);
+        dy = (int32_t)((uint32_t)((int32_t)(int8_t)mem[a3 + 1u] << 19)
+                       - setup_u32(mem, slot + 0x10u) + 0x40000u);
+        spd = (int32_t)(int8_t)mem[a3 + 2u] << 16;
+        m1 = mag12(dx);
+        m2 = mag12(dy);
+        if (m1 < 0x20u && m2 < 0x20u) {
+            /* Arrived. Fire the sound unless the byte is
+             * negative, step on, and go round again. */
+            if ((int8_t)mem[a3 + 3u] >= 0) {
+                uint32_t i = (uint32_t)(mem[a3 + 3u] * 4u);
+
+                t->snd->a = setup_u32(mem, t->sndtab + i);
+                t->snd->b = 0x3400u;
+                t->snd->c = 0x5Au;
+                ++t->snd->n;
+            }
+            a3 += 4u;
+            if (mem[a3] == 0u) {
+                setup_put16(mem, t->timer, 1);
+                mem[slot + 0x6Eu] = 0xFF;
+            }
+            setup_put32(mem, t->ptr, a3);
+            continue;
+        }
+        /* Chasing. The score is the usual octagonal one, in word
+         * ops, and a short hop is given a fixed speed. */
+        sc = m1 > m2 ? (uint16_t)(m1 + (uint16_t)((m2 >> 3) * 3u))
+                     : (uint16_t)(m2 + (uint16_t)((m1 >> 3) * 3u));
+        if (sc == 0u) {
+            qx = 0;
+            qy = 0;
+        } else {
+            qx = (int16_t)(dx / (int16_t)sc);
+            qy = (int16_t)(dy / (int16_t)sc);
+        }
+        if (sc < 0x40u)
+            spd = 0xC000;
+        k = (int16_t)(spd >> 8);
+        dx = ((int32_t)k * qx) >> 4;
+        dy = ((int32_t)k * qy) >> 4;
+        setup_put32(mem, slot,
+                    setup_u32(mem, slot)
+                        + (uint32_t)((dx - (int32_t)setup_u32(mem, slot))
+                                     >> 3));
+        setup_put32(mem, slot + 4u,
+                    setup_u32(mem, slot + 4u)
+                        + (uint32_t)((dy
+                                      - (int32_t)setup_u32(mem, slot + 4u))
+                                     >> 3));
+        if (mem[slot + 0x36u] != 0u) {
+            int32_t z = (int32_t)setup_u32(mem, slot + 8u) - 0x6000;
+
+            if (z < -0x50000)
+                z = -0x50000;
+            setup_put32(mem, slot + 8u, (uint32_t)z);
+        }
+        sis_dampen(mem + slot, mem, t->damp->eef8, t->damp->primary,
+                   t->damp->flag);
+        return;
     }
 }
 

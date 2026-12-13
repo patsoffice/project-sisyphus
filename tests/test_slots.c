@@ -3177,6 +3177,131 @@ int main(void)
             cr = sis_1ace0(&cs);
             check(cr == 1, "1ace0 the sum is a byte and wraps");
         }
+
+        {
+            /* The attract waypoint chaser. The cases are the five
+             * the board script pins: an empty script, an arrival
+             * with a sound, an arrival with a negative one, the
+             * terminator, and a chase. */
+#define WP_SLOT 0x200u
+#define WP_SCRIPT 0x300u
+#define WP_PTR 0x040u
+#define WP_TIMER 0x050u
+#define WP_SNDTAB 0x080u
+            static uint8_t wmem[0x400];
+            struct sis_2b50_call wsnd;
+            struct sis_mover wmv;
+            struct sis_1815a wp;
+
+            memset(&wmv, 0, sizeof wmv);
+            wmv.mem = wmem;
+            wmv.primary = 0;
+            memset(&wp, 0, sizeof wp);
+            wp.mem = wmem;
+            wp.ptr = WP_PTR;
+            wp.timer = WP_TIMER;
+            wp.sndtab = WP_SNDTAB;
+            wp.snd = &wsnd;
+            wp.damp = &wmv;
+
+            /* A slot sits exactly on tile n at (n << 19) +
+             * $40000, which is the bias a port can drop and
+             * still look plausible: it would chase instead. */
+            memset(wmem, 0, sizeof wmem);
+            memset(&wsnd, 0, sizeof wsnd);
+            put32(wmem, WP_PTR, WP_SCRIPT);
+            put16(wmem, WP_TIMER, 0x5A5A);
+            wmem[WP_SLOT + 0x6E] = 0x5A;
+            sis_1815a(WP_SLOT, &wp);
+            check(wmem[WP_SLOT + 0x6E] == 0x5A &&
+                  get16(wmem, WP_TIMER) == 0x5A5A &&
+                  get32(wmem, WP_PTR) == WP_SCRIPT,
+                  "1815a an empty script is a no-op");
+
+            /* Arrival fires the entry's sound from the table and
+             * steps on; entry 1 is far off, so that chase ends
+             * the call with the pointer on it. */
+            memset(wmem, 0, sizeof wmem);
+            memset(&wsnd, 0, sizeof wsnd);
+            put32(wmem, WP_PTR, WP_SCRIPT);
+            put32(wmem, WP_SLOT + 0x0C, 0xC0000u);
+            put32(wmem, WP_SLOT + 0x10, 0xC0000u);
+            put32(wmem, WP_SNDTAB + 3u * 4u, 0xCAFEF00Du);
+            wmem[WP_SCRIPT] = 1;
+            wmem[WP_SCRIPT + 1] = 1;
+            wmem[WP_SCRIPT + 2] = 8;
+            wmem[WP_SCRIPT + 3] = 3;
+            wmem[WP_SCRIPT + 4] = 9;
+            wmem[WP_SCRIPT + 5] = 9;
+            wmem[WP_SCRIPT + 6] = 8;
+            wmem[WP_SCRIPT + 7] = 0xFF;
+            sis_1815a(WP_SLOT, &wp);
+            check(wsnd.n == 1 && wsnd.a == 0xCAFEF00Du &&
+                  wsnd.b == 0x3400u && wsnd.c == 0x5Au,
+                  "1815a arrival fires the entry's sound");
+            check(get32(wmem, WP_PTR) == WP_SCRIPT + 4u,
+                  "1815a and the pointer advanced one entry");
+            check(get32(wmem, WP_SLOT) != 0 ||
+                  get32(wmem, WP_SLOT + 4) != 0,
+                  "1815a and entry 1 chased");
+
+            /* A negative sound byte means silence, not an index,
+             * so the table is not read for it. */
+            memset(&wsnd, 0, sizeof wsnd);
+            put32(wmem, WP_PTR, WP_SCRIPT);
+            put32(wmem, WP_SLOT + 0x0C, 0xC0000u);
+            put32(wmem, WP_SLOT + 0x10, 0xC0000u);
+            wmem[WP_SCRIPT + 3] = 0x80;
+            sis_1815a(WP_SLOT, &wp);
+            check(wsnd.n == 0, "1815a a negative sound is silence");
+            check(get32(wmem, WP_PTR) == WP_SCRIPT + 4u,
+                  "1815a and it still advances");
+
+            /* Stepping ONTO the terminator sets the timer and
+             * stamps the slot, and the pointer is stored resting
+             * on it. */
+            memset(wmem, 0, sizeof wmem);
+            memset(&wsnd, 0, sizeof wsnd);
+            put32(wmem, WP_PTR, WP_SCRIPT);
+            put16(wmem, WP_TIMER, 0x5A5A);
+            put32(wmem, WP_SLOT + 0x0C, 0xC0000u);
+            put32(wmem, WP_SLOT + 0x10, 0xC0000u);
+            wmem[WP_SLOT + 0x6E] = 0x5A;
+            wmem[WP_SCRIPT] = 1;
+            wmem[WP_SCRIPT + 1] = 1;
+            wmem[WP_SCRIPT + 2] = 8;
+            wmem[WP_SCRIPT + 3] = 0x80;
+            sis_1815a(WP_SLOT, &wp);
+            check(get16(wmem, WP_TIMER) == 1,
+                  "1815a the terminator sets the timer");
+            check(wmem[WP_SLOT + 0x6E] == 0xFF,
+                  "1815a and stamps +0x6E");
+            check(get32(wmem, WP_PTR) == WP_SCRIPT + 4u,
+                  "1815a and the pointer rests on it");
+
+            /* Far from the waypoint it chases: both velocity
+             * longs move and the pointer is left alone. */
+            memset(wmem, 0, sizeof wmem);
+            memset(&wsnd, 0, sizeof wsnd);
+            put32(wmem, WP_PTR, WP_SCRIPT);
+            wmem[WP_SCRIPT] = 1;
+            wmem[WP_SCRIPT + 1] = 1;
+            wmem[WP_SCRIPT + 2] = 8;
+            wmem[WP_SCRIPT + 3] = 0x80;
+            sis_1815a(WP_SLOT, &wp);
+            check(get32(wmem, WP_PTR) == WP_SCRIPT,
+                  "1815a a chase does not advance");
+            check(get32(wmem, WP_SLOT) != 0 &&
+                  get32(wmem, WP_SLOT + 4) != 0,
+                  "1815a and both velocity longs move");
+
+            /* The +0x36 flag adds the downward push, clamped. */
+            put32(wmem, WP_SLOT + 8, 0xFFFB0000u);
+            wmem[WP_SLOT + 0x36] = 1;
+            sis_1815a(WP_SLOT, &wp);
+            check(get32(wmem, WP_SLOT + 8) == 0xFFFB0000u,
+                  "1815a the push is clamped at -$50000");
+        }
     }
     {
         /* Presupport output feeds the support anchor. */

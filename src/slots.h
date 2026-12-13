@@ -690,6 +690,47 @@ struct sis_1ace0 {
 };
 
 int sis_1ace0(const struct sis_1ace0 *t);
+
+/* The BIOS service at $012A, which the port does not model, so
+ * $1815A's sound requests are WITNESSED rather than performed. */
+struct sis_2b50_call {
+    uint32_t a;
+    uint32_t b;
+    uint32_t c;
+    unsigned int n;
+};
+
+/* Attract waypoint chaser (FUN_0001815A): walk a script of
+ * four-byte entries through the pointer at `ptr` - an x tile, a
+ * y tile, a speed and a sound - and for each either CHASE the
+ * waypoint or, once both axes are inside $20, ARRIVE.
+ *
+ * THE LOOP IS THE SUBTLE PART: arriving does not return. It
+ * fires the entry's sound, advances the pointer and starts over,
+ * so one call can consume several entries. Only a chase or the
+ * terminator ends it.
+ *
+ * A zero x terminates. Stepping ONTO it sets `timer` to 1 and
+ * stamps $FF into the slot's +0x6E, and only then is the
+ * advanced pointer stored back. A script already resting on its
+ * terminator does nothing at all.
+ *
+ * A NEGATIVE sound byte means silence rather than an index, so
+ * `sndtab` is not read for it.
+ *
+ * The distance is (tile << 19) less the position plus $40000,
+ * so a slot sits exactly on tile n at position (n << 19) +
+ * $40000 rather than (n << 19). */
+struct sis_1815a {
+    uint8_t *mem;
+    uint32_t ptr;      /* $400446, the script cursor */
+    uint32_t timer;    /* $40075A */
+    uint32_t sndtab;   /* $242AA */
+    struct sis_2b50_call *snd;
+    const struct sis_mover *damp;
+};
+
+void sis_1815a(uint32_t slot, const struct sis_1815a *t);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 
