@@ -769,6 +769,49 @@ struct sis_17f66 {
 
 void sis_17f66(uint32_t slot, const struct sis_17f66 *t);
 
+/* The shadow gate (FUN_0001281C): clear the slot's +0x1C,
+ * decide from its +0x20 word whether it casts a shadow at all,
+ * and if it does set +0x1C to 1 and hand the slot to the
+ * builder at $264AA with a flag.
+ *
+ * +0x1C IS CLEARED FIRST, before the window is read, so a slot
+ * that fails comes back with it clear whatever it held.
+ *
+ * THE WINDOW IS LOPSIDED AND BOTH ENDS ARE OFF BY ONE from the
+ * obvious reading: the word must be GREATER than -$10 and LESS
+ * than $100, so -$10 is out, -$F is in, $FF is in and $100 is
+ * out.
+ *
+ * THE FLAG IS INVERTED: 1 for a slot that is NOT one of the two
+ * player slots, 0 for one that is. The ROM builds it with `seq`
+ * on "not a player" and then negates, so reading it as "is a
+ * player" is the natural mistake.
+ *
+ * $264AA is not ported, so the call is WITNESSED rather than
+ * performed. It takes a witness of its own rather than the
+ * shared pending record for two reasons: slots.h cannot see
+ * machine.h, which is where that record lives, and the two
+ * arguments are the whole of what this routine decides, which a
+ * bare entry address could not carry.
+ *
+ * `p0` and `p1` are the two player slot addresses the flag
+ * compares against; on the board they are $400018 and
+ * $4000FA. */
+struct sis_264aa_call {
+    uint32_t slot;
+    uint32_t flag;
+    unsigned int n;
+};
+
+struct sis_1281c {
+    uint8_t *mem;
+    uint32_t p0;
+    uint32_t p1;
+    struct sis_264aa_call *build;
+};
+
+void sis_1281c(uint32_t slot, const struct sis_1281c *t);
+
 /* The pen nudge (FUN_000176D2): the slot's +0x58 picks an entry
  * in the table at `tab`, the entry names a pen, and the slot's
  * tile position steps ONE toward that pen's center.
@@ -1120,6 +1163,14 @@ void sis_turnvel(uint8_t *slot);
 
 /* Absolute value with two's-complement wrap on the most
  * negative input, matching the 68010 NEG (FUN_0001b5a6).
+ *
+ * THE ROM CARRIES TWO OF THESE. FUN_0001216a is the same
+ * routine assembled differently - `bpl` on the move's own flags
+ * where $1B5A6 spends a `tst.l`, a `bge` and a `nop` - and its
+ * two callers, $11B18 and $1CD00, reach it rather than $1B5A6.
+ * One C function answers for both, which is why $1216A has no
+ * entry of its own; diff_t6g_leaves.rhai verifies it against
+ * the board at its own address.
  *
  * Out of line on purpose, and measured. Folding it in - as
  * `static inline` here, or by spelling the negate out at the

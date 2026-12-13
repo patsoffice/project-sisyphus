@@ -3937,6 +3937,24 @@ int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
     }
 }
 
+__attribute__((section(".text.setup")))
+void sis_1281c(uint32_t slot, const struct sis_1281c *t)
+{
+    uint8_t *mem = t->mem;
+    int16_t w = (int16_t)setup_u16(mem, slot + 0x20u);
+
+    /* Cleared before the window is read, so a slot that fails
+     * comes back clear whatever it held. */
+    mem[slot + 0x1Cu] = 0;
+    if (w <= -0x10 || w >= 0x100)
+        return;
+    mem[slot + 0x1Cu] = 1;
+    /* Inverted: 1 for a slot that is NOT a player's. */
+    t->build->slot = slot;
+    t->build->flag = (slot == t->p0 || slot == t->p1) ? 0u : 1u;
+    ++t->build->n;
+}
+
 /* One tile toward a target: -1 above it, 1 below, 0 on it. */
 static int16_t toward(int16_t pos, int16_t target)
 {
