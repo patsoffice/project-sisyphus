@@ -113,6 +113,9 @@ extern volatile unsigned char frame_count;
 #define B_MIRROR1 0x820000u
 #define B_WDOG 0x880000u
 #define B_PALETTE 0xB00000u
+/* $12174 clears 2048 longs from here: the whole playfield, which is
+ * the same base board_13ee6 blits its decoded rows into. */
+#define B_PLAY 0xA00000u
 #define B_VIDEO 0xA03000u
 #define B_VIDEND 0xA03F00u
 
@@ -500,6 +503,17 @@ void sis_board_entry(uint32_t sp)
  *
  *   0  pends $10FCE and nothing else; needs only the record
  *   4  two cell writes, a frame wait, and records $16A20
+ *   6  the re-entry clear: three cell writes, the playfield clear,
+ *      the level table, a sound, a $B4 delay, and the handoff to
+ *      state 2. Needed one field, `play`.
+ *
+ * ARM 6 IS UNREACHABLE FROM WHERE THIS BOARD SITS. The master word
+ * is 0, arm 0 never changes it, and only arm 6 itself writes a 2.
+ * It is wired because its contexts are complete, and it is proved by
+ * tests/phosphor/arm6.rhai PLANTING the master word rather than
+ * waiting for a transition that cannot come - the same technique the
+ * slot wirings used. Wiring an arm no test can reach would be the
+ * thing this comment warns against.
  *
  * Any other state is tallied in sis_board_unwired and skipped, so
  * an arm we cannot serve is visibly declined rather than a NULL
@@ -521,13 +535,12 @@ void sis_board_entry(uint32_t sp)
  *      sndpick are already below
  *   3  vclear, text, olist, and prep
  *   5  clear, reset, level, build, and prep
- *   6  play and lvl
  *
  * The master word our cold boot leaves is 0, so arm 0 is what
  * actually runs today. $117B2 sets it to 1 after $1464A returns,
  * which is the step that makes arm 1 - attract - the live one.
  */
-#define SIS_BOARD_STATES ((1u << 0) | (1u << 4))
+#define SIS_BOARD_STATES ((1u << 0) | (1u << 4) | (1u << 6))
 
 volatile uint16_t sis_board_state;
 volatile uint16_t sis_board_unwired;
@@ -775,6 +788,9 @@ static const struct sis_1101e board_master = {
     .f3ee = B_F3EE, .f3f0 = B_F3F0, .f3a4 = B_F3A4, .f3ac = B_F3AC,
     .f394 = B_TOGGLE, .f396 = B_F396, .f460 = B_F460, .f39a = B_F39A,
     .f768 = B_F768,
+    /* Arm 6's playfield clear. The only field that arm needed: its
+     * level table, sound, delay and cell writes were all here. */
+    .play = B_PLAY,
     .w6 = B_W6, .w8 = B_W8, .wa = B_WA,
     .t54 = B_T54, .t56 = B_T56, .t58 = B_T58,
     .seed = B_SEED,
