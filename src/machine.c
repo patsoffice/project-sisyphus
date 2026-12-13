@@ -898,6 +898,108 @@ void sis_1101e(const struct sis_1101e *t)
     }
 }
 
+void sis_117b2_boot(const struct sis_117b2 *t)
+{
+    uint8_t *mem = t->mem;
+
+    mem[t->f3f4] = 0;
+    mem[t->f3f2] = 0;
+    mem[t->heart] = 0;
+    if (t->cold != NULL)
+        sis_1464a(t->cold);
+    else
+        sis_pend(t->pend, SIS_PEND_1464A);
+    wr_w(mem, t->attract, 1);
+    mem[t->f3e4] = 0;
+    wr_w(mem, t->round, 1);
+    wr_w(mem, t->f392, 0);
+    if (t->setup != NULL)
+        sis_11452(t->setup);
+    else
+        sis_pend(t->pend, SIS_PEND_11452);
+}
+
+void sis_117b2_frame(const struct sis_117b2 *t)
+{
+    uint8_t *mem = t->mem;
+    const struct sis_boot *b = t->boot;
+    int16_t w;
+
+    mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
+    mem[t->c16] = 0;
+    mem[t->c14] = 0;
+    if (t->master != NULL)
+        sis_1101e(t->master);
+    else
+        sis_pend(t->pend, SIS_PEND_1101E);
+
+    /* The step ONTO -1 is what fires, so a word already negative
+     * is left where it is. */
+    w = (int16_t)rd_w(mem, t->snd);
+    if (w >= 0) {
+        w = (int16_t)(w - 1);
+        wr_w(mem, t->snd, (uint16_t)w);
+        if (w < 0) {
+            (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x13);
+            mem[t->flags] = (uint8_t)(mem[t->flags] | 4u);
+        }
+    }
+
+    if (mem[b->flag] != 0u) {
+        mem[b->flag] = (uint8_t)(mem[b->flag] - 1u);
+        if (mem[b->flag] == 0u)
+            mem[b->count] = (uint8_t)(mem[b->count] + 1u);
+    } else if ((rd_l(mem, t->coin) & 7u) == 0u) {
+        /* The branch IS the sound call's answer: latched sets the
+         * flag, suppressed bumps the count. */
+        if (sis_sound(mem, t->snd_dis, t->snd_latch, 7) != 0)
+            mem[b->flag] = 4;
+        else
+            mem[b->count] = (uint8_t)(mem[b->count] + 1u);
+    }
+
+    /* Signed, and `ble`, so 8 does not trip it. */
+    if ((int8_t)mem[b->count] > 8) {
+        if (t->vstage != NULL)
+            sis_100e0(mem, b, t->vstage);
+        else
+            sis_pend(t->pend, SIS_PEND_100E0);
+        mem[b->flag] = 0;
+        mem[b->count] = 0;
+    }
+
+    if (rd_w(mem, b->timer) != 0u) {
+        wr_w(mem, b->timer, (uint16_t)(rd_w(mem, b->timer) - 1u));
+        if (rd_w(mem, b->timer) == 0u) {
+            if (t->vstage != NULL)
+                sis_100e0(mem, b, t->vstage);
+            else
+                sis_pend(t->pend, SIS_PEND_100E0);
+        }
+    }
+
+    /* $11A8A pushes one bound and does not pop it until after the
+     * builder, so both calls see it; only the PRNG reads it. */
+    (void)sis_rand(t->rand_state, 0x100);
+    if (t->bt != NULL)
+        (void)sis_build(t->bt, t->list, rd_w(mem, t->opt), mem[t->buildb],
+                        t->xt, t->pg, t->count);
+    else
+        sis_pend(t->pend, SIS_PEND_26F3E);
+
+    if (mem[t->c16] == 0u)
+        sis_frame_wait(t->tick, t->counter);
+    mem[t->f39a] = 1;
+    sis_frame_wait(t->tick, t->counter);
+}
+
+void sis_117b2(const struct sis_117b2 *t)
+{
+    sis_117b2_boot(t);
+    for (;;)
+        sis_117b2_frame(t);
+}
+
 /* The frame counter, read through volatile a byte at a time so
  * the compiler cannot lift the whole long out of the wait. */
 static uint32_t frame_long(volatile const uint8_t *p)

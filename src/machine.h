@@ -351,6 +351,14 @@ void sis_11452(const struct sis_11452 *t);
 #define SIS_PEND_12FD0 0x12FD0u
 #define SIS_PEND_28624 0x28624u
 
+/* $117B2's five, all ported; recorded when the caller has no
+ * context for one yet, the same way $10FCE's are. */
+#define SIS_PEND_1464A 0x1464Au
+#define SIS_PEND_11452 0x11452u
+#define SIS_PEND_1101E 0x1101Eu
+#define SIS_PEND_100E0 0x100E0u
+#define SIS_PEND_26F3E 0x26F3Eu
+
 #define SIS_PEND_MAX 8u
 
 /* `n` counts every record even past the array, so a host vector can
@@ -732,6 +740,82 @@ struct sis_bankword {
 void sis_2ff28(const struct sis_bankcopy *t);
 void sis_2ff40(const struct sis_bankcopy *t, int16_t sel);
 uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel);
+
+/* The main loop (FUN_000117B2): the cartridge's top level. A
+ * prologue clears three bytes, runs the cold boot and arms both
+ * state words; then a body runs forever.
+ *
+ * IT IS AN INFINITE LOOP, so the port splits it: `sis_117b2_boot`
+ * is the prologue, `sis_117b2_frame` one pass of the body, and
+ * `sis_117b2` is the ROM's own shape - boot, then frame forever.
+ * A routine that never returns cannot be a host vector, and the
+ * board differential is entered the same two ways.
+ *
+ * THREE COUNTDOWNS, ALL OFF BY ONE IN DIFFERENT WAYS:
+ *
+ *   `snd`        a WORD tested before and after. Already
+ *                negative and it is left alone; the step ONTO
+ *                -1 fires sound $13 and sets bit 2 of `flags`.
+ *   boot->flag   a BYTE. The step onto zero bumps boot->count,
+ *                and when it is ALREADY zero the coin path runs
+ *                instead - these are different branches, not
+ *                two readings of one.
+ *   boot->timer  a word that calls $100E0 only on the step that
+ *                lands it on zero, not on every step.
+ *
+ * boot->count IS COMPARED SIGNED AGAINST 8 with a `ble`, so 8
+ * does not trip it and 9 does.
+ *
+ * THE COIN PATH BRANCHES ON THE SOUND CALL'S ANSWER: a latched
+ * request sets boot->flag to 4, a SUPPRESSED one bumps
+ * boot->count. sis_sound reports exactly that, so the branch is
+ * its return value and not a second test.
+ *
+ * THE FRAME WAIT RUNS TWICE when `c16` is clear and once when it
+ * is set, with `f39a` set between the two.
+ *
+ * Each sub-context may be null, in which case the call is
+ * RECORDED rather than made - the same witness sis_10fce uses,
+ * for the same reason: a board that cannot serve a call yet is
+ * visibly declined instead of quietly skipped. */
+struct sis_117b2 {
+    uint8_t *mem;
+    uint32_t f3f4;
+    uint32_t f3f2;
+    uint32_t heart;    /* $4003F0 */
+    uint32_t attract;  /* $400390 */
+    uint32_t f3e4;
+    uint32_t round;    /* $400394 */
+    uint32_t f392;
+    uint32_t c16;      /* $400016 */
+    uint32_t c14;      /* $400014 */
+    uint32_t snd;      /* $400768 */
+    uint32_t flags;    /* $40076A */
+    uint32_t coin;     /* $400010 */
+    uint32_t f39a;     /* $40039A */
+    uint32_t snd_dis;
+    uint32_t snd_latch;
+    uint32_t opt;      /* the builder's option word */
+    uint32_t buildb;   /* and its no-sort byte */
+    const struct sis_boot *boot;
+    const struct sis_1464a *cold;
+    const struct sis_11452 *setup;
+    const struct sis_1101e *master;
+    struct bios_vmode *vstage;
+    const struct sis_btables *bt;
+    const struct sis_ext_tables *xt;
+    struct sis_bpage *pg;
+    uint8_t *list;
+    uint16_t *count;
+    uint16_t *rand_state;
+    struct sis_pending *pend;
+    volatile uint8_t *tick;
+    volatile uint8_t *counter;
+};
+
+void sis_117b2_boot(const struct sis_117b2 *t);
+void sis_117b2_frame(const struct sis_117b2 *t);
+void sis_117b2(const struct sis_117b2 *t);
 
 /* The motion-object reset (FUN_0001A286): blank the text layer,
  * copy the fixed table, blit two descriptors, clear a pair of

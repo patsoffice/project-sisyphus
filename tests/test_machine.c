@@ -3269,6 +3269,218 @@ static void t_1464a(void)
           "1464a an occupied first record checks the second");
 }
 
+/* The main loop's body. Every sub-context is null, so each call
+ * it would make is recorded instead: what is under test here is
+ * the loop's own arithmetic, which is all of it that is not a
+ * call. The board differential steps the same calls over. */
+#define ML_HEART 0x0900u
+#define ML_C16 0x0901u
+#define ML_C14 0x0902u
+#define ML_F39A 0x0903u
+#define ML_FLAGS 0x0904u
+#define ML_SND 0x0906u
+#define ML_DIS 0x0908u
+#define ML_LATCH 0x090Au
+#define ML_COIN 0x090Cu
+#define ML_FLAG 0x0910u
+#define ML_COUNT 0x0911u
+#define ML_TIMER 0x0912u
+#define ML_OPT 0x0914u
+#define ML_BUILDB 0x0916u
+#define ML_ATTRACT 0x0918u
+#define ML_ROUND 0x091Au
+#define ML_F392 0x091Cu
+#define ML_F3E4 0x091Eu
+#define ML_F3F4 0x091Fu
+#define ML_F3F2 0x0920u
+
+static struct sis_pending mlpend;
+static struct sis_boot mlboot;
+static struct sis_117b2 mlctx;
+static uint16_t mlrand;
+static volatile uint8_t mltick;
+static volatile uint8_t mlcounter;
+
+/* The feeder sets the real tick byte; this loop's waits pace on
+ * their own, so a helper thread is not needed: the port clears
+ * the tick and spins for it, and nothing here asserts the wait
+ * itself, which sis_frame_wait's own vectors already do. */
+static void *mlfeed(void *arg)
+{
+    struct timespec ts = {0, 50000};
+
+    (void)arg;
+    while (!stop_feeder) {
+        nanosleep(&ts, 0);
+        mltick = 1;
+    }
+    return 0;
+}
+
+static void ml_stage(uint16_t snd, uint8_t flag, uint8_t count,
+                     uint16_t timer, uint32_t coin)
+{
+    put16(ML_SND, snd);
+    mem[ML_FLAG] = flag;
+    mem[ML_COUNT] = count;
+    put16(ML_TIMER, timer);
+    put32(ML_COIN, coin);
+    put16(ML_DIS, 0);
+    mem[ML_LATCH] = 0;
+    mlpend.n = 0;
+}
+
+static void t_117b2(void)
+{
+    pthread_t th;
+
+    memset(&mlboot, 0, sizeof mlboot);
+    mlboot.flag = ML_FLAG;
+    mlboot.count = ML_COUNT;
+    mlboot.timer = ML_TIMER;
+    memset(&mlctx, 0, sizeof mlctx);
+    mlctx.mem = mem;
+    mlctx.f3f4 = ML_F3F4;
+    mlctx.f3f2 = ML_F3F2;
+    mlctx.heart = ML_HEART;
+    mlctx.attract = ML_ATTRACT;
+    mlctx.f3e4 = ML_F3E4;
+    mlctx.round = ML_ROUND;
+    mlctx.f392 = ML_F392;
+    mlctx.c16 = ML_C16;
+    mlctx.c14 = ML_C14;
+    mlctx.snd = ML_SND;
+    mlctx.flags = ML_FLAGS;
+    mlctx.coin = ML_COIN;
+    mlctx.f39a = ML_F39A;
+    mlctx.snd_dis = ML_DIS;
+    mlctx.snd_latch = ML_LATCH;
+    mlctx.opt = ML_OPT;
+    mlctx.buildb = ML_BUILDB;
+    mlctx.boot = &mlboot;
+    mlctx.rand_state = &mlrand;
+    mlctx.pend = &mlpend;
+    mlctx.tick = &mltick;
+    mlctx.counter = &mlcounter;
+
+    stop_feeder = 0;
+    if (pthread_create(&th, 0, mlfeed, 0) != 0) {
+        printf("FAIL main-loop thread spawn\n");
+        failures++;
+        return;
+    }
+
+    /* The prologue clears its three bytes, arms both state words
+     * and records the two calls it cannot make. */
+    mem[ML_F3F4] = 0x5A;
+    mem[ML_F3F2] = 0x5A;
+    mem[ML_HEART] = 0x5A;
+    mem[ML_F3E4] = 0x5A;
+    put16(ML_ATTRACT, 0x5A5A);
+    put16(ML_ROUND, 0x5A5A);
+    put16(ML_F392, 0x5A5A);
+    mlpend.n = 0;
+    sis_117b2_boot(&mlctx);
+    check(mem[ML_F3F4] == 0 && mem[ML_F3F2] == 0 && mem[ML_HEART] == 0,
+          "117b2 the prologue clears its three bytes");
+    check(get16(ML_ATTRACT) == 1 && get16(ML_ROUND) == 1,
+          "117b2 and arms both state words");
+    check(get16(ML_F392) == 0 && mem[ML_F3E4] == 0,
+          "117b2 and clears the two beside them");
+    check(mlpend.n == 2 && mlpend.entry[0] == SIS_PEND_1464A &&
+              mlpend.entry[1] == SIS_PEND_11452,
+          "117b2 and records the cold boot and the setup");
+
+    /* The body bumps the heartbeat, clears the handler's two
+     * counters, and leaves an already-negative sound word alone. */
+    mem[ML_HEART] = 0x10;
+    mem[ML_C16] = 0x5A;
+    mem[ML_C14] = 0x5A;
+    ml_stage(0xFFFF, 1, 0, 0, 7);
+    sis_117b2_frame(&mlctx);
+    check(mem[ML_HEART] == 0x11, "117b2 the body bumps the heartbeat");
+    check(mem[ML_C16] == 0 && mem[ML_C14] == 0,
+          "117b2 and clears the handler's two counters");
+    check(get16(ML_SND) == 0xFFFF,
+          "117b2 a negative sound word is left alone");
+    check(mem[ML_LATCH] == 0, "117b2 and fires nothing");
+
+    /* A word of 1 only decrements; the step onto -1 fires sound
+     * $13 and sets bit 2 of the flag byte. */
+    ml_stage(1, 2, 0, 0, 7);
+    mem[ML_FLAGS] = 0;
+    sis_117b2_frame(&mlctx);
+    check(get16(ML_SND) == 0 && mem[ML_FLAGS] == 0,
+          "117b2 a word of 1 just decrements");
+    ml_stage(0, 2, 0, 0, 7);
+    mem[ML_FLAGS] = 0;
+    sis_117b2_frame(&mlctx);
+    check(get16(ML_SND) == 0xFFFF && mem[ML_LATCH] == 0x13,
+          "117b2 stepping onto -1 fires sound $13");
+    check(mem[ML_FLAGS] == 4, "117b2 and sets bit 2 of the flag byte");
+
+    /* The flag byte counts down, and the step onto zero is what
+     * bumps the count. */
+    ml_stage(0xFFFF, 2, 0, 0, 7);
+    sis_117b2_frame(&mlctx);
+    check(mem[ML_FLAG] == 1 && mem[ML_COUNT] == 0,
+          "117b2 the flag byte counts down without bumping");
+    ml_stage(0xFFFF, 1, 0, 0, 7);
+    sis_117b2_frame(&mlctx);
+    check(mem[ML_FLAG] == 0 && mem[ML_COUNT] == 1,
+          "117b2 and the step onto zero bumps the count");
+
+    /* With the flag already zero the coin path runs, gated on the
+     * low three bits. A LATCHED request sets the flag to 4; a
+     * suppressed one bumps the count instead. */
+    ml_stage(0xFFFF, 0, 0, 0, 0);
+    sis_117b2_frame(&mlctx);
+    check(mem[ML_FLAG] == 4 && mem[ML_COUNT] == 0 && mem[ML_LATCH] == 7,
+          "117b2 a latched coin request sets the flag to 4");
+    ml_stage(0xFFFF, 0, 0, 0, 0);
+    put16(ML_DIS, 1);
+    sis_117b2_frame(&mlctx);
+    check(mem[ML_FLAG] == 0 && mem[ML_COUNT] == 1,
+          "117b2 a suppressed one bumps the count");
+    ml_stage(0xFFFF, 0, 0, 0, 7);
+    sis_117b2_frame(&mlctx);
+    check(mem[ML_FLAG] == 0 && mem[ML_COUNT] == 0 && mem[ML_LATCH] == 0,
+          "117b2 and a set gate bit skips the path entirely");
+
+    /* The count is compared SIGNED against 8 with a ble, so 8
+     * holds and 9 trips, clearing both bytes. */
+    ml_stage(0xFFFF, 2, 8, 0, 7);
+    sis_117b2_frame(&mlctx);
+    check(mem[ML_COUNT] == 8 && mlpend.n == 2,
+          "117b2 a count of 8 does not trip");
+    ml_stage(0xFFFF, 2, 9, 0, 7);
+    sis_117b2_frame(&mlctx);
+    check(mem[ML_COUNT] == 0 && mem[ML_FLAG] == 0,
+          "117b2 a count of 9 trips and clears both");
+    check(mlpend.n == 3 && mlpend.entry[1] == SIS_PEND_100E0,
+          "117b2 and records the video service");
+
+    /* The timer calls it only on the step that lands on zero. */
+    ml_stage(0xFFFF, 2, 0, 2, 7);
+    sis_117b2_frame(&mlctx);
+    check(get16(ML_TIMER) == 1 && mlpend.n == 2,
+          "117b2 a timer of 2 steps to 1 and calls nothing");
+    ml_stage(0xFFFF, 2, 0, 1, 7);
+    sis_117b2_frame(&mlctx);
+    check(get16(ML_TIMER) == 0 && mlpend.n == 3,
+          "117b2 and the step onto zero calls the video service");
+
+    /* And the tail sets its byte between the two waits. */
+    mem[ML_F39A] = 0;
+    ml_stage(0xFFFF, 2, 0, 0, 7);
+    sis_117b2_frame(&mlctx);
+    check(mem[ML_F39A] == 1, "117b2 the tail sets $40039A");
+
+    stop_feeder = 1;
+    pthread_join(th, 0);
+    stop_feeder = 0;
+}
+
 /* The motion-object reset. The feeder holds the switch bit for a
  * few frames and then drops it, which is what carries the routine
  * through its two spins; the frame counter it waits on is bumped
@@ -3517,6 +3729,7 @@ int main(void)
     t_10fce();
     t_1464a();
     t_1a286();
+    t_117b2();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {
