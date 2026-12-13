@@ -3633,6 +3633,12 @@ static void banner_frac(uint8_t *mem, uint32_t buf, int16_t rem)
     mem[buf + 3u] = 0;
 }
 
+void sis_28fde(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+               int16_t y)
+{
+    sis_28f62(mem, t, x, y, 0x3400);
+}
+
 void sis_25b40(uint32_t rec, const struct sis_25b40 *t)
 {
     uint8_t *mem = t->mem;

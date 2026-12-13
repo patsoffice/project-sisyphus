@@ -5229,6 +5229,35 @@ int main(void)
         check((tb_stage.n == 1u), "tb0 once");
     }
 
+    /* TB0B: $28FDE is $28F62 with the attribute fixed at $3400,
+     * which is the only thing it adds over the call above. */
+    {
+        const uint8_t *mem = mem_image;
+        struct sis_textblit t;
+
+        base_tb();
+        memset(&t, 0, sizeof t);
+        t.desc = TB_DESC;
+        t.stage = &tb_stage;
+        sis_28fde(mem_image, &t, 5, 7);
+        check((mem[TB_DESC] == 0x05u), "tb0b x");
+        check((mem[TB_DESC + 1u] == 0x07u), "tb0b y");
+        check((tb_stage.entry == 0x2572u), "tb0b entry");
+        check((tb_stage.desc == TB_DESC), "tb0b desc");
+        check((tb_stage.arg == 0x3400u), "tb0b the fixed attribute");
+        check((tb_stage.n == 1u), "tb0b once");
+
+        /* A negative position reaches the descriptor as the
+         * byte the stage narrows it to, the same as $28F62. */
+        base_tb();
+        memset(&t, 0, sizeof t);
+        t.desc = TB_DESC;
+        t.stage = &tb_stage;
+        sis_28fde(mem_image, &t, -5, 7);
+        check((mem[TB_DESC] == 0xFBu), "tb0b a negative x narrows");
+        check((tb_stage.arg == 0x3400u), "tb0b and still $3400");
+    }
+
     /* TB1: $28FA0 with x 0x9, y 0xb */
     {
         const uint8_t *mem = mem_image;

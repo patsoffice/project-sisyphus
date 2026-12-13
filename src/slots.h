@@ -539,6 +539,14 @@ struct sis_textblit {
 
 void sis_28f62(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
+
+/* Fixed text blit (FUN_00028FDE): $28F62's shape with both the
+ * descriptor and the attribute fixed, the ROM spelling $400434
+ * and $3400. Its own two arguments arrive as the LOW WORDS of
+ * longs and are sign extended before being handed on, so a high
+ * half is ignored and $FFFB means -5. */
+void sis_28fde(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+               int16_t y);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 
