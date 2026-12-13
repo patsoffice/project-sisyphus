@@ -781,6 +781,26 @@ static void sis_1101e_s6(const struct sis_1101e *t)
 }
 
 /* $10FCE. See machine.h: the order is the routine. */
+void sis_1a236(const struct sis_1a236 *t)
+{
+    uint8_t *mem = t->mem;
+    int16_t idx;
+    int d6 = 0;
+
+    wr_w(mem, t->state, 0);
+    wr_w(mem, t->f662, 0);
+    wr_w(mem, t->f664, 1);
+    /* Re-read of the word just cleared, so the index is always
+     * zero. Kept as the read the ROM makes. */
+    idx = (int16_t)rd_w(mem, t->state);
+    wr_l(mem, t->f474,
+         rd_l(mem, t->table + (uint32_t)((int32_t)idx * 4)));
+    sis_28c7e(mem, t->textbase, 0);
+    sis_12174(mem, t->play);
+    sis_16f6c(t->playw, t->tiles, t->paint, &d6);
+    sis_tablecopy(t->copy);
+}
+
 void sis_11ad8(uint32_t tab, int8_t first, struct sis_428e_calls *stage)
 {
     uint8_t i = (uint8_t)first;

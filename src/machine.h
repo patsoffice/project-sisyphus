@@ -551,6 +551,36 @@ struct sis_428e_calls {
 
 void sis_11ad8(uint32_t tab, int8_t first, struct sis_428e_calls *stage);
 
+/* Round reset (FUN_0001A236): clear the state word and $400662,
+ * set $400664 to 1, point $400474 at a long from the $2BE00
+ * table, then run four calls in order.
+ *
+ * THE TABLE INDEX IS ALWAYS ZERO and the ROM computes it anyway:
+ * $1A24C re-reads the state word $1A238 has just cleared, sign
+ * extends it, scales by four and adds the table base. The port
+ * keeps the read rather than folding it to a constant, so the
+ * shape stays the ROM's.
+ *
+ * ONE ARGUMENT SERVES FOUR CALLS. $1A266 pushes a single zero
+ * and $1A280 pops it once, so the three calls after $28C7E see
+ * that same long at their own sp+4; only $28C7E reads it. */
+struct sis_1a236 {
+    uint8_t *mem;
+    uint32_t state;     /* $400394 */
+    uint32_t f662;      /* $400662 */
+    uint32_t f664;      /* $400664 */
+    uint32_t f474;      /* $400474 */
+    uint32_t table;     /* $2BE00 */
+    uint32_t textbase;  /* $28C7E's text layer */
+    uint32_t play;      /* $12174's playfield */
+    uint16_t *playw;    /* $16F6C's playfield words */
+    const struct sis_tilemem *tiles;
+    const struct sis_paintreq *paint;
+    struct sis_tablecopy *copy;
+};
+
+void sis_1a236(const struct sis_1a236 *t);
+
 /* $1464A: the one-shot cold-boot init. Single caller, $117B2.
  *
  * A long prologue of cell writes, a two-record pass over the

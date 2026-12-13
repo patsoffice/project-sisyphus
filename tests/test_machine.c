@@ -2916,6 +2916,94 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
  * skips - because their own behaviour belongs to their own tests.
  * diff_10fce.rhai covers the same order on the board including
  * those four, by breaking at each callee rather than running it. */
+/* The round reset: the two cases diff_1a236.rhai runs on the
+ * board. The four callees run for real here, so each gets a
+ * region of its own well clear of the cells under test. */
+#define A_STATE 0x5000u
+#define A_F662 0x5002u
+#define A_F664 0x5004u
+#define A_F474 0x5006u
+#define A_TABLE 0x5010u
+#define A_TEXT 0x6000u
+#define A_PLAY 0x8000u
+#define A_PLAYW 0xB000u
+#define A_TILEBIT 0xC000u
+#define A_PENBASE 0xC400u
+#define A_HDRPTR 0xC800u
+#define A_STATEC 0xCA00u
+#define A_CTAB 0xD000u
+#define A_CBASE 0xD100u
+
+static void t_1a236(void)
+{
+    static const uint8_t ta[4] = { 0, 0, 0, 0 };
+    static const uint8_t tb[4] = { 0, 0, 0, 0 };
+    /* Its own buffer rather than a slice of the image: $16F6C
+     * takes words, and casting the byte image through void is
+     * what the linter objects to. */
+    static uint16_t a_play[SIS_PLAY_WORDS];
+    struct sis_1a236 a;
+    struct sis_tilemem tm;
+    struct sis_paintreq pq;
+    struct sis_tablecopy cp;
+
+    memset(mem, 0, MEM_BYTES);
+    memset(&tm, 0, sizeof tm);
+    tm.mem = mem;
+    tm.tilebit = A_TILEBIT;
+    tm.penbase = A_PENBASE;
+    tm.tA = ta;
+    tm.tB = tb;
+    memset(&pq, 0, sizeof pq);
+    pq.hdrptr = A_HDRPTR;
+    pq.state = A_STATEC;
+    pq.tilebase = A_TILEBIT;
+    pq.penbase = A_PENBASE;
+    memset(&cp, 0, sizeof cp);
+    cp.mem = mem;
+    cp.tab_addr = A_CTAB;
+    cp.base_addr = A_CBASE;
+    /* The tail carries its own mem POINTER, not an offset, so a
+     * zeroed one is a null load rather than a quiet skip. */
+    cp.tail.mem = mem;
+    cp.tail.dst_addr = A_CBASE + 0x40u;
+    cp.tail.src_addr = A_CBASE + 0x80u;
+
+    memset(&a, 0, sizeof a);
+    a.mem = mem;
+    a.state = A_STATE;
+    a.f662 = A_F662;
+    a.f664 = A_F664;
+    a.f474 = A_F474;
+    a.table = A_TABLE;
+    a.textbase = A_TEXT;
+    a.play = A_PLAY;
+    a.playw = a_play;
+    a.tiles = &tm;
+    a.paint = &pq;
+    a.copy = &cp;
+
+    put32(A_TABLE, 0x11223344u);
+    put32(A_TABLE + 4u, 0x55667788u);
+    put16(A_STATE, 0x5A5A);
+    put16(A_F662, 0x5A5A);
+    put16(A_F664, 0x5A5A);
+    put32(A_F474, 0x5A5A5A5Au);
+    sis_1a236(&a);
+    check(get16(A_STATE) == 0, "1a236 the state word clears");
+    check(get16(A_F662) == 0, "1a236 $400662 clears");
+    check(get16(A_F664) == 1, "1a236 $400664 takes 1");
+    check(get32(A_F474) == 0x11223344u, "1a236 $400474 takes entry 0");
+
+    /* A nonzero state word still picks entry 0: the clear comes
+     * before the read the index is scaled from. */
+    put16(A_STATE, 3);
+    put32(A_F474, 0x5A5A5A5Au);
+    sis_1a236(&a);
+    check(get32(A_F474) == 0x11223344u,
+          "1a236 a nonzero state word still picks entry 0");
+}
+
 /* The table hand-off: the four cases diff_11ad8.rhai runs on
  * the board. $428E is not ported, so the calls are witnessed
  * rather than performed and the fixture reads the witness. */
@@ -3186,6 +3274,7 @@ int main(void)
     t_11452();
     t_1101e();
     t_11ad8();
+    t_1a236();
     t_10fce();
     t_1464a();
     stop_feeder = 1;
