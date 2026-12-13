@@ -456,8 +456,43 @@ const struct sis_251de board_251de = {
     .calls = &sis_board_251de_calls
 };
 
-/* The witnesses for the two halves this board cannot serve. */
+/* The witness for the half this board cannot serve. */
 struct sis_13ee6_calls sis_board_scroll_calls;
+
+/* $1A668's two lookup tables, both read straight off the running
+ * ROM rather than the listing: break on the decoder in attract
+ * flow, and after the two LEAs at $1A678 and $1A67E the register
+ * file holds A0=$2499A and A5=$249DA.
+ *
+ * They are NOT arguments. The caller pushes three longs - the
+ * destination, the bit stream and the pen base - and the stack
+ * past those holds the caller's own locals, which is what makes
+ * them look like a fourth and fifth argument from the frame.
+ *
+ * The spans agree with how our decoder indexes them: `(code >> 4)
+ * & 0x3E` reaches 62 so tA is 32 words, `(code >> 9) & 0x0E`
+ * reaches 14 so tB is 8, and $2499A + $40 lands exactly on
+ * $249DA, the two being adjacent.
+ *
+ * Both are inside the $1D35F-$251DD run tools/extents.py cuts, so
+ * our image already carries them, byte-identical to the real ROM
+ * at both addresses - which is incidentally the one check that
+ * the run was cut at the right offset. The linker only asserts
+ * its size, and a cut a byte off would shift every table inside
+ * it in silence.
+ *
+ * tB's last four words read as ASCII - the self-test's "Game
+ * Difficulty" string begins inside the 16 bytes - so the high
+ * half of that mask is either unreachable or the table is
+ * shorter than the mask implies. Nothing here reaches it; a
+ * caller that does wants that settled first. */
+static const struct sis_tilemem board_tiles = {
+    .mem = 0x00000000u,
+    .tilebit = 0x0800E4u,
+    .penbase = 0x02BE18u,
+    .tA = (const uint8_t *)0x02499Au,
+    .tB = (const uint8_t *)0x0249DAu
+};
 
 /* $2FFB8's bank word, the pair the paint half brackets itself
  * with. The window read is discarded; only the table matters. */
@@ -472,13 +507,10 @@ static const struct sis_bankword board_scrollbank = {
  * the set is pinned harder than a harvest would pin it: a wrong
  * cell would have shown up as a disagreement there first.
  *
- * `tiles` and `trans` are both null and both counted. The
- * transition wants a whole $144E4 - six sub-contexts, the
- * placers and the seeder among them. The decode wants the two
- * $1A668 tables, whose addresses are not recorded anywhere in
- * this repo yet: the host vectors stub them with four zero
- * bytes each, which is enough to exercise the decoder and not
- * enough to wire it. Neither is a wiring question.
+ * `trans` is null and counted: the transition wants a whole
+ * $144E4, six sub-contexts with the placers and the seeder among
+ * them, which is not a wiring question. `tiles` is wired, so the
+ * decode runs for real on this board.
  *
  * THE RAMP IS REAL DATA AND IT IS IN OUR IMAGE. $1F1CA falls
  * inside the $1D35F-$251DD run tools/extents.py cuts and
@@ -492,10 +524,10 @@ static const struct sis_bankword board_scrollbank = {
  * accumulator holds its seed and an unarmed frame returns before
  * any step is picked.
  *
- * The blit still runs when `rowreq` asks, and with the decode
- * declined it lays down a blank row. The ROM blits
- * unconditionally too; declining the decode and keeping the blit
- * is the faithful shape, and the host vectors pin it. */
+ * The paint half runs whenever `rowreq` asks, decodes a row
+ * through those tables and blits it, which is why ourboot plants
+ * a request rather than reading a counter: with the decode wired
+ * there is no decline left to count. */
 const struct sis_13ee6 board_13ee6 = {
     .mem = 0x00000000u,
     .step = 0x40000Au,
@@ -526,7 +558,7 @@ const struct sis_13ee6 board_13ee6 = {
     .pens = 0x02BE18u,
     .vram = 0xA00000u,
     .bank = &board_scrollbank,
-    .tiles = NULL,
+    .tiles = &board_tiles,
     .trans = NULL,
     .calls = &sis_board_scroll_calls
 };

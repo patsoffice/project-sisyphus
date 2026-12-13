@@ -174,38 +174,51 @@ if pend_n != 0 {
 // there. Set it, give the loop two frames, and a byte that comes
 // back zero has been through the whole path.
 //
-// The decode declines while it is in there, because `tiles` is
-// null on this board, and that decline is counted: a paint count
-// of exactly one is the second half of the same proof. One and
-// not two because the first pass clears the request, so the
-// second pass skips the paint half entirely.
+// The decode is wired now, so there is no decline left to count
+// and the row itself has to be the witness. Blank the 36-word row
+// buffer at $400706 first: if the decode runs it writes every one
+// of those words, and $1A668's own table supplies a non-zero word
+// even for an all-zero bit stream, so a buffer that comes back
+// still blank means the decode never happened.
 //
-// $400004 goes to 1 with it, because the row the paint half
-// computes has to be non-negative for the decode to be reached
-// at all. $400474 and $40097C are both zero on this board, so
-// the row works out to -1 and the decode is skipped; the
-// direction byte adds $20 to it, which clears zero for any
+// $400004 goes to 1 with the request, because the row the paint
+// half computes has to be non-negative for the decode to be
+// reached at all. $400474 and $40097C are both zero on this
+// board, so the row works out to -1 and the decode is skipped;
+// the direction byte adds $20 to it, which clears zero for any
 // camera. Without this the request still clears - the blit runs
-// either way - but the decline stays at zero and proves nothing
-// about which code cleared it.
+// either way - and the buffer stays blank, which is the failure
+// this check is for.
+for i in 0..0x24 { m.write_bytes(0, 0x400706 + i * 2, [0, 0]); }
 m.write_bytes(0, 0x400004, [1]);
 m.write_bytes(0, 0x400006, [1]);
 let paint_before = sym32(m, "sis_board_scroll_calls", 4);
 m.run_frames(2);
 let rowreq = m.read(0, 0x400006);
-let painted = sym32(m, "sis_board_scroll_calls", 4) - paint_before;
+let declined = sym32(m, "sis_board_scroll_calls", 4) - paint_before;
+let nonzero = 0;
+for i in 0..0x24 {
+    if m.read(0, 0x400706 + i * 2) != 0 || m.read(0, 0x400707 + i * 2) != 0 {
+        nonzero += 1;
+    }
+}
 if rowreq != 0 {
     throw "a planted row request at $400006 still reads $" +
           rowreq.to_hex() + " two frames later, so $13EE6's paint " +
           "half never ran: arm 0 is not reaching $10FCE's body, or " +
           "the scroll arm came unwired.";
 }
-if painted != 1 {
-    throw "the planted row request cleared but the decode was " +
-          "declined " + painted + " times, not once. Two would mean " +
-          "the request survived a pass; zero would mean something " +
-          "other than the paint half cleared the byte.";
+if declined != 0 {
+    throw "the decode was declined " + declined + " times, so " +
+          "board_13ee6 lost its tile tables.";
 }
+if nonzero == 0 {
+    throw "the planted row request cleared but all 36 words at " +
+          "$400706 are still blank, so the blit ran without a decode " +
+          "in front of it: the row came out negative, or $1A668 " +
+          "read its tables as zero.";
+}
+print("the decoded row filled " + nonzero + " of 36 words at $400706");
 
 // Both walks decline the one field that would cost a whole
 // sis_121b8, and both counts must be zero: a dead record never
