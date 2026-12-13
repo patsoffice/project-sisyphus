@@ -743,6 +743,53 @@ void sis_2ff28(const struct sis_bankcopy *t);
 void sis_2ff40(const struct sis_bankcopy *t, int16_t sel);
 uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel);
 
+/* The bonus tally (FUN_00018A88): for each finished player,
+ * clear the text layer, paint two fixed strings, format the
+ * score and the play count with their thousands, work out a
+ * bonus, and drain that bonus into the player's own total 250 at
+ * a time, redrawing and pausing on every step.
+ *
+ * THE BONUS IS $4E20 PLUS THE SCORE'S THOUSANDS LESS THE PLAY
+ * COUNT'S, both clamped first - the score at $63, the count at
+ * $14 - so it is always a multiple of 1000. That is why the
+ * 250-at-a-time drain always lands exactly on zero: the short
+ * last step that would overshoot is unreachable from any state.
+ *
+ * THE TWO ATTRIBUTES ARE SWAPPED BY +0x19, not chosen by it. One
+ * is $1400 when that byte is set and $1000 when clear; the other
+ * is the opposite. Every call downstream takes one or the other,
+ * so getting the pair backwards mis-colors the whole screen
+ * rather than one field.
+ *
+ * THE HEARTBEAT IS BUMPED FOUR TIMES PER PLAYER and once before
+ * the walk. That is not decoration: the tally takes seconds, and
+ * $28788's deadman fires on a heartbeat that stops moving.
+ *
+ * THE DRAIN SUBTRACTS BEFORE IT CREDITS and credits the full 250
+ * whatever is left. */
+struct sis_18a88 {
+    uint8_t *mem;
+    uint32_t slots;     /* $400018, stride $E2 */
+    uint32_t nplay;     /* $400396 */
+    uint32_t heart;     /* $4003F0 */
+    uint32_t rounds;    /* $400658 */
+    uint32_t strtab;    /* $1EEF0, a string pointer per player */
+    uint32_t desc_a;    /* $22B0A, glyph-blitted first */
+    uint32_t desc_b;    /* $22AAA, word-blitted */
+    uint32_t desc_c;    /* $22AF2 */
+    uint32_t desc_d;    /* $22AFE */
+    uint32_t textbase;  /* $28C7E's layer */
+    uint32_t accflag;
+    const struct sis_18cd2 *scatter;
+    const struct sis_textblit *text;
+    struct bios_blit *blit;
+    volatile uint8_t *tick;
+    volatile uint8_t *counter;
+    const volatile uint8_t *master;
+};
+
+void sis_18a88(const struct sis_18a88 *t);
+
 /* The final score display (FUN_000118D2): paint the color RAM
  * one way, walk the player slots formatting each finished
  * player's score, wait, ring a sound picked by level, rebuild

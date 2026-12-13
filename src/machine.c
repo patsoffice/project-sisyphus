@@ -898,6 +898,74 @@ void sis_1101e(const struct sis_1101e *t)
     }
 }
 
+void sis_18a88(const struct sis_18a88 *t)
+{
+    uint8_t *mem = t->mem;
+    uint8_t p = 0;
+
+    sis_18cd2(mem, 0x1C, -1, t->scatter);
+    mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
+    while ((int16_t)(int8_t)p != (int16_t)rd_w(mem, t->nplay)) {
+        uint32_t s = t->slots + (uint32_t)p * 0xE2u;
+        uint16_t a1;
+        uint16_t a2;
+        int16_t v;
+        int32_t bonus;
+
+        if (mem[s + 0x18u] != 3u) {
+            p++;
+            continue;
+        }
+        mem[t->rounds] = (uint8_t)(mem[t->rounds] + 1u);
+        sis_28c7e(mem, t->textbase, 0);
+        mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
+
+        /* Swapped by +0x19, not chosen by it. */
+        a1 = mem[s + 0x19u] != 0u ? 0x1400u : 0x1000u;
+        a2 = mem[s + 0x19u] != 0u ? 0x1000u : 0x1400u;
+        bios_stage_blit(t->blit, BIOS_THUNK_3520, t->desc_a, a1);
+        bios_stage_blit(t->blit, BIOS_THUNK_2572, t->desc_b, a2);
+        if (rd_w(mem, t->nplay) == 2u)
+            sis_286b0(mem, t->text,
+                      rd_l(mem, t->strtab + (uint32_t)p * 4u), 0x0C, 5,
+                      (int16_t)(p != 0u ? 0x2400u : 0x2000u));
+
+        bonus = 0x4E20;
+        v = (int16_t)rd_w(mem, s + 0x6Au);
+        if (v > 0x63)
+            v = 0x63;
+        sis_28e3c(mem, t->text, v, 1, 0x0A, 0x0F, 2, (int16_t)a1);
+        bonus += (int32_t)v * 0x3E8;
+        sis_28e3c(mem, t->text, (int32_t)v * 0x3E8, 0, 0x21, 0x0F, 5,
+                  (int16_t)a2);
+        mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
+
+        v = (int16_t)rd_w(mem, s + 0xD2u);
+        if (v > 0x14)
+            v = 0x14;
+        sis_28e3c(mem, t->text, v, 0, 0x0C, 0x11, 2, (int16_t)a1);
+        bonus -= (int32_t)v * 0x3E8;
+        sis_28e3c(mem, t->text, (int32_t)v * 0x3E8, 0, 0x21, 0x11, 5,
+                  (int16_t)a2);
+        sis_28e3c(mem, t->text, bonus, 0, 0x20, 0x13, 6, (int16_t)a2);
+        mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
+        bios_stage_blit(t->blit, BIOS_THUNK_3520, t->desc_c, a1);
+        bios_stage_blit(t->blit, BIOS_THUNK_3520, t->desc_d, a1);
+
+        /* Subtract first, credit the full 250 either way. */
+        while (bonus > 0) {
+            bonus -= 250;
+            sis_accum(mem + s, mem, t->accflag, 250);
+            sis_28e3c(mem, t->text, bonus, 0, 0x20, 0x13, 6, (int16_t)a2);
+            sis_28eb2(mem, t->text, (int32_t)rd_l(mem, s + 0xBCu), 0, 0x17,
+                      0x18, 7, (int16_t)a1);
+            sis_delay(2, t->tick, t->counter, t->master);
+        }
+        sis_delay(0x5A, t->tick, t->counter, t->master);
+        p++;
+    }
+}
+
 /* The player walk both halves of $118D2 make: the ROM compares
  * the sign-extended index byte against the count word with a
  * `bne`, which is not a less-than. */

@@ -3269,6 +3269,161 @@ static void t_1464a(void)
           "1464a an occupied first record checks the second");
 }
 
+/* The bonus tally. The two clamps, the attribute swap, the
+ * heartbeat bumps and the drain are all here; the scatter and
+ * the formatter run for real, since both are ported and neither
+ * needs more than an address. */
+#define BT_SLOTS 0x1200u
+#define BT_NPLAY 0x0970u
+#define BT_HEART 0x0972u
+#define BT_ROUNDS 0x0973u
+#define BT_STRTAB 0x0974u
+#define BT_ACC 0x097Cu
+/* The text descriptor, its string buffer and the layer $28C7E
+ * blanks all sit well clear of the slots: that blank is nearly
+ * two kilobytes wide, and a layer placed under the slot block
+ * wipes the very bytes this is reading. */
+#define BT_TEXT 0x4000u
+#define BT_STRBUF 0x4800u
+#define BT_LAYER 0x5000u
+
+static struct bios_blit btblit;
+static struct sis_textblit bttext;
+static struct sis_18cd2 btscat;
+static struct sis_18a88 btctx;
+static volatile uint8_t bttick;
+static volatile uint8_t btcount;
+static volatile uint8_t btmaster[2];
+
+static void *btfeed(void *arg)
+{
+    struct timespec ts = {0, 50000};
+
+    (void)arg;
+    while (!stop_feeder) {
+        nanosleep(&ts, 0);
+        bttick = 1;
+    }
+    return 0;
+}
+
+static void bt_stage(uint8_t st, uint16_t score, uint16_t plays, uint8_t flip,
+                     uint16_t nplay)
+{
+    memset(mem + BT_SLOTS, 0, (size_t)2u * 0xE2u);
+    mem[BT_SLOTS + 0x18u] = st;
+    mem[BT_SLOTS + 0x19u] = flip;
+    put16(BT_SLOTS + 0x6Au, score);
+    put16(BT_SLOTS + 0xD2u, plays);
+    put16(BT_NPLAY, nplay);
+    mem[BT_HEART] = 0;
+    mem[BT_ROUNDS] = 0;
+    memset(&btblit, 0, sizeof btblit);
+}
+
+static void t_18a88(void)
+{
+    pthread_t th;
+
+    memset(&bttext, 0, sizeof bttext);
+    bttext.desc = BT_TEXT;
+    bttext.stage = &btblit;
+    memset(&btscat, 0, sizeof btscat);
+    memset(&btctx, 0, sizeof btctx);
+    btctx.mem = mem;
+    btctx.slots = BT_SLOTS;
+    btctx.nplay = BT_NPLAY;
+    btctx.heart = BT_HEART;
+    btctx.rounds = BT_ROUNDS;
+    btctx.strtab = BT_STRTAB;
+    btctx.desc_a = 0x22B0Au;
+    btctx.desc_b = 0x22AAAu;
+    btctx.desc_c = 0x22AF2u;
+    btctx.desc_d = 0x22AFEu;
+    btctx.textbase = BT_LAYER;
+    btctx.accflag = BT_ACC;
+    /* The formatter writes through the descriptor's own +2 string
+     * pointer, so it needs somewhere to write. */
+    put32(BT_TEXT + 2u, BT_STRBUF);
+    btctx.scatter = &btscat;
+    btctx.text = &bttext;
+    btctx.blit = &btblit;
+    btctx.tick = &bttick;
+    btctx.counter = &btcount;
+    btctx.master = btmaster;
+
+    stop_feeder = 0;
+    if (pthread_create(&th, 0, btfeed, 0) != 0) {
+        printf("FAIL bonus-tally thread spawn\n");
+        failures++;
+        return;
+    }
+
+    /* An unfinished player tallies nothing, but the heartbeat is
+     * still bumped once before the walk. */
+    bt_stage(0, 0, 0, 0, 1);
+    sis_18a88(&btctx);
+    check(mem[BT_HEART] == 1 && mem[BT_ROUNDS] == 0,
+          "18a88 an unfinished player tallies nothing");
+
+    /* A finished player with twenty plays and no score: the two
+     * thousands cancel, the bonus is zero, nothing drains, and
+     * the heartbeat is bumped four times in all. */
+    bt_stage(3, 0, 20, 0, 1);
+    sis_18a88(&btctx);
+    check(mem[BT_ROUNDS] == 1, "18a88 a finished player bumps the counter");
+    check(mem[BT_HEART] == 4, "18a88 four heartbeats in all");
+    check(get32(BT_SLOTS + 0xBCu) == 0,
+          "18a88 a bonus of zero credits nothing");
+
+    /* Nineteen plays leave $3E8, which drains in four steps of
+     * 250 - and the total lands exactly on it. */
+    bt_stage(3, 0, 19, 0, 1);
+    sis_18a88(&btctx);
+    check(get32(BT_SLOTS + 0xBCu) == 1000u,
+          "18a88 a bonus of $3E8 credits 1000 in four steps");
+
+    /* The clamps. A score of $64 counts as $63 and a play count
+     * of $15 as $14, so both bonuses match their clamped twins. */
+    bt_stage(3, 0x64, 20, 0, 1);
+    sis_18a88(&btctx);
+    {
+        uint32_t clamped = get32(BT_SLOTS + 0xBCu);
+
+        bt_stage(3, 0x63, 20, 0, 1);
+        sis_18a88(&btctx);
+        check(get32(BT_SLOTS + 0xBCu) == clamped,
+              "18a88 a score of $64 credits the same as $63");
+    }
+    bt_stage(3, 0, 0x15, 0, 1);
+    sis_18a88(&btctx);
+    {
+        uint32_t clamped = get32(BT_SLOTS + 0xBCu);
+
+        bt_stage(3, 0, 0x14, 0, 1);
+        sis_18a88(&btctx);
+        check(get32(BT_SLOTS + 0xBCu) == clamped,
+              "18a88 and a count of $15 the same as $14");
+    }
+
+    /* The attribute swap: with +0x19 clear the glyph blit takes
+     * $1000, and with it set the same blit takes $1400. The
+     * record keeps the last blit, which is always desc_d with the
+     * first attribute. */
+    bt_stage(3, 0, 20, 0, 1);
+    sis_18a88(&btctx);
+    check(btblit.desc == 0x22AFEu && btblit.arg == 0x1000u,
+          "18a88 a clear +0x19 makes the first attribute $1000");
+    bt_stage(3, 0, 20, 1, 1);
+    sis_18a88(&btctx);
+    check(btblit.desc == 0x22AFEu && btblit.arg == 0x1400u,
+          "18a88 and a set one makes it $1400");
+
+    stop_feeder = 1;
+    pthread_join(th, 0);
+    stop_feeder = 0;
+}
+
 /* The final score display. The two color passes, the clamp, the
  * per-player constants and the score carried between the walks
  * are all here; the terrain rebuild is recorded rather than run,
@@ -3889,6 +4044,7 @@ int main(void)
     t_1a286();
     t_117b2();
     t_118d2();
+    t_18a88();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {
