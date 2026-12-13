@@ -4,6 +4,7 @@
 
 #include "membus.h"
 
+#include "biosabi.h"
 #include "delay.h"
 #include "frame.h"
 #include "rand.h"
@@ -894,6 +895,59 @@ void sis_1101e(const struct sis_1101e *t)
     default:
         sis_1101e_s6(t);
         break;
+    }
+}
+
+/* The frame counter, read through volatile a byte at a time so
+ * the compiler cannot lift the whole long out of the wait. */
+static uint32_t frame_long(volatile const uint8_t *p)
+{
+    uint32_t a = p[0];
+    uint32_t b = p[1];
+    uint32_t c = p[2];
+    uint32_t d = p[3];
+
+    return (a << 24) | (b << 16) | (c << 8) | d;
+}
+
+void sis_1a286(const struct sis_1a286 *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t seen;
+    unsigned int i;
+
+    /* The entry spin wants the bit SET; the tail below wants it
+     * clear. Same bit, opposite senses. */
+    while ((*t->sw & 1u) == 0u) {
+    }
+    sis_28c7e(mem, t->textbase, 0);
+    sis_tablecopy(t->copy);
+    bios_stage_blit(t->blit, BIOS_THUNK_2572, t->desc0, 0x2000u);
+    bios_stage_blit(t->blit, BIOS_THUNK_2572, t->desc1, 0x2000u);
+    /* Pointers, not trampolines: the words BEHIND $1D8 and $1DC
+     * are what gets cleared. */
+    wr_w(mem, rd_l(mem, t->cell1dc), 0);
+    wr_w(mem, rd_l(mem, t->cell1d8), 0);
+
+    seen = frame_long(t->frames);
+    while (frame_long(t->frames) == seen) {
+    }
+
+    wr_w(mem, t->latch, 0);
+    for (i = 0; i < 8u; i++) {
+        wr_w(mem, t->mobx + i * 2u, (uint16_t)(0x400u + 0x200u * i));
+        wr_w(mem, t->mob + i * 2u, 0x1401u);
+        wr_w(mem, t->mobc + i * 2u, (uint16_t)(0x800u * i + 1u));
+        /* 1 through 7, and then 7 again. */
+        wr_w(mem, t->moby + i * 2u, (uint16_t)(i < 7u ? i + 1u : 7u));
+    }
+    for (i = 0; i < 4u; i++)
+        wr_w(mem, t->slip + i * 8u, (uint16_t)(0x1000u * i + 0x10u));
+
+    while ((*t->sw & 1u) != 0u) {
+        seen = frame_long(t->frames);
+        while (frame_long(t->frames) == seen) {
+        }
     }
 }
 

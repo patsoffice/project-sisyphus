@@ -733,6 +733,56 @@ void sis_2ff28(const struct sis_bankcopy *t);
 void sis_2ff40(const struct sis_bankcopy *t, int16_t sel);
 uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel);
 
+/* The motion-object reset (FUN_0001A286): blank the text layer,
+ * copy the fixed table, blit two descriptors, clear a pair of
+ * cells reached through the BIOS pointer table, wait one frame,
+ * and write 36 fixed words into motion-object RAM.
+ *
+ * NOTHING CALLS IT. The routine is unreachable in the ROM, so
+ * there is no caller to take a context from and no frame in
+ * which it normally runs.
+ *
+ * THE 36 WRITES ARE FOUR PROGRESSIONS, not a table: the ROM
+ * spells every one out as an immediate move, but the values run
+ * $400 by $200, a constant $1401, $1 by $800, and 1 through 7 -
+ * with the LAST of those REPEATING 7 instead of reaching 8,
+ * which is where a loop written the obvious way goes wrong.
+ *
+ * TWO CELLS COME THROUGH THE BIOS POINTER TABLE. `cell1d8` and
+ * `cell1dc` are not trampolines but pointers, holding $400008
+ * and $40000A, and it is the words at those addresses that get
+ * cleared.
+ *
+ * IT BRACKETS ITS BODY WITH THE SAME SWITCH BIT, READ TWO WAYS.
+ * The entry spin waits for bit 0 of `sw` to be SET and the tail
+ * spins WHILE it is set, so on an idle board - where the bit
+ * reads set - the body runs straight through and the routine
+ * then never returns until the bit clears.
+ *
+ * `frames` is the counter long the VBLANK handler bumps, read
+ * through volatile a byte at a time: the wait ends when it
+ * CHANGES, not when it reaches anything. */
+struct sis_1a286 {
+    uint8_t *mem;
+    volatile uint8_t *sw;      /* $F60001, bit 0 */
+    volatile uint8_t *frames;  /* $401FF8, four bytes big-endian */
+    uint32_t cell1d8;
+    uint32_t cell1dc;
+    uint32_t latch;    /* $860000, cleared before the writes */
+    uint32_t mob;      /* $A02000, the constant */
+    uint32_t mobx;     /* $A02100, by $200 */
+    uint32_t mobc;     /* $A02080, by $800 */
+    uint32_t moby;     /* $A02180, 1 through 7 then 7 */
+    uint32_t slip;     /* $A00A20, by $1000 on a stride of 8 */
+    uint32_t textbase; /* $28C7E's text layer */
+    uint32_t desc0;    /* $22A9E, blitted first */
+    uint32_t desc1;    /* $22906 */
+    struct bios_blit *blit;
+    struct sis_tablecopy *copy;
+};
+
+void sis_1a286(const struct sis_1a286 *t);
+
 /* The bank select sequencer (FUN_0002BC5C): one flag word in,
  * one word out. It masks interrupts, reads the window at
  * `window` and `alt` in an order the flag bits choose, hands

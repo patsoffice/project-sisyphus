@@ -90,6 +90,17 @@ static void check(int ok, const char *label)
 static volatile uint32_t drain_off;
 static volatile uint32_t flag_off;
 
+/* `frames_off` is a big-endian long bumped one per frame, as the
+ * handler bumps $401FF8, so a wait for that long to CHANGE can end
+ * here the way it ends on the board. `sw_off` is a switch byte and
+ * `sw_hold` how many frames it stays set: $1A286 is bracketed by
+ * the same bit read two ways, so getting through it needs the bit
+ * set at the top and clear by the tail, which is an operator
+ * letting go. */
+static volatile uint32_t frames_off;
+static volatile uint32_t sw_off;
+static volatile unsigned int sw_hold;
+
 static void *feeder(void *arg)
 {
     struct timespec ts = {0, 50000};
@@ -109,6 +120,25 @@ static void *feeder(void *arg)
         }
         if (flag_off != 0)
             mem[flag_off] = 1;
+        if (frames_off != 0) {
+            uint32_t o = frames_off;
+            uint32_t v = (((uint32_t)mem[o] << 24) |
+                          ((uint32_t)mem[o + 1u] << 16) |
+                          ((uint32_t)mem[o + 2u] << 8) | mem[o + 3u]) + 1u;
+
+            mem[o] = (uint8_t)(v >> 24);
+            mem[o + 1u] = (uint8_t)(v >> 16);
+            mem[o + 2u] = (uint8_t)(v >> 8);
+            mem[o + 3u] = (uint8_t)v;
+        }
+        if (sw_off != 0) {
+            if (sw_hold != 0) {
+                sw_hold--;
+                mem[sw_off] = 1;
+            } else {
+                mem[sw_off] = 0;
+            }
+        }
         tick = 1;
     }
     return 0;
@@ -3239,6 +3269,111 @@ static void t_1464a(void)
           "1464a an occupied first record checks the second");
 }
 
+/* The motion-object reset. The feeder holds the switch bit for a
+ * few frames and then drops it, which is what carries the routine
+ * through its two spins; the frame counter it waits on is bumped
+ * the same way. */
+#define R_SW 0x0A00u
+#define R_FRAMES 0x0A04u
+#define R_CELL8 0x0A10u
+#define R_CELLC 0x0A14u
+#define MR_W8 0x0A20u
+#define MR_WC 0x0A22u
+#define R_LATCH 0x0A30u
+#define R_MOB 0x0B00u
+#define R_MOBX 0x0B20u
+#define R_MOBC 0x0B40u
+#define R_MOBY 0x0B60u
+#define R_SLIP 0x0B80u
+#define R_TEXT 0x0C00u
+
+static void t_1a286(void)
+{
+    struct sis_1a286 rs;
+    struct bios_blit rblit;
+    struct sis_tablecopy rcopy;
+    unsigned int i;
+    int ok;
+
+    memset(&rblit, 0, sizeof rblit);
+    memset(&rcopy, 0, sizeof rcopy);
+    rcopy.mem = mem;
+    rcopy.tab_addr = 0x0D00u;
+    rcopy.base_addr = 0x0E00u;
+    rcopy.tail.mem = mem;
+
+    memset(&rs, 0, sizeof rs);
+    rs.mem = mem;
+    rs.sw = &mem[R_SW];
+    rs.frames = &mem[R_FRAMES];
+    rs.cell1d8 = R_CELL8;
+    rs.cell1dc = R_CELLC;
+    rs.latch = R_LATCH;
+    rs.mob = R_MOB;
+    rs.mobx = R_MOBX;
+    rs.mobc = R_MOBC;
+    rs.moby = R_MOBY;
+    rs.slip = R_SLIP;
+    rs.textbase = R_TEXT;
+    rs.desc0 = 0x22A9Eu;
+    rs.desc1 = 0x22906u;
+    rs.blit = &rblit;
+    rs.copy = &rcopy;
+
+    /* The two cells are reached THROUGH the pointers, so the
+     * pointers hold addresses and the words behind them carry a
+     * value the routine must clear. */
+    put32(R_CELL8, MR_W8);
+    put32(R_CELLC, MR_WC);
+    put16(MR_W8, 0x5A5A);
+    put16(MR_WC, 0x5A5A);
+    for (i = 0; i < 8u; i++) {
+        put16(R_MOBX + i * 2u, 0x5A5A);
+        put16(R_MOB + i * 2u, 0x5A5A);
+        put16(R_MOBC + i * 2u, 0x5A5A);
+        put16(R_MOBY + i * 2u, 0x5A5A);
+    }
+    for (i = 0; i < 4u; i++)
+        put16(R_SLIP + i * 8u, 0x5A5A);
+
+    mem[R_SW] = 1;
+    sw_off = R_SW;
+    sw_hold = 3;
+    frames_off = R_FRAMES;
+    sis_1a286(&rs);
+    sw_off = 0;
+    frames_off = 0;
+
+    check(get16(MR_W8) == 0 && get16(MR_WC) == 0,
+          "1a286 clears the two cells behind the pointers");
+    check(rblit.n == 2 && rblit.desc == 0x22906u && rblit.arg == 0x2000u,
+          "1a286 blits both descriptors, the second one last");
+
+    ok = 1;
+    for (i = 0; i < 8u; i++) {
+        if (get16(R_MOBX + i * 2u) != (uint16_t)(0x400u + 0x200u * i) ||
+            get16(R_MOB + i * 2u) != 0x1401u ||
+            get16(R_MOBC + i * 2u) != (uint16_t)(0x800u * i + 1u))
+            ok = 0;
+    }
+    check(ok, "1a286 the three clean progressions");
+    ok = 1;
+    for (i = 0; i < 4u; i++) {
+        if (get16(R_SLIP + i * 8u) != (uint16_t)(0x1000u * i + 0x10u))
+            ok = 0;
+    }
+    check(ok, "1a286 and the stride-8 one");
+
+    /* 1 through 7, and then 7 AGAIN rather than 8. */
+    ok = 1;
+    for (i = 0; i < 7u; i++) {
+        if (get16(R_MOBY + i * 2u) != (uint16_t)(i + 1u))
+            ok = 0;
+    }
+    check(ok, "1a286 the fourth counts up to 7");
+    check(get16(R_MOBY + 14u) == 7, "1a286 and its last entry repeats 7");
+}
+
 /* The three bank switchers. On the board they exist for their
  * addresses and the data goes nowhere, so the board script can
  * only pin the shape; the arithmetic is pinned here, where the
@@ -3381,6 +3516,7 @@ int main(void)
     t_1a236();
     t_10fce();
     t_1464a();
+    t_1a286();
     stop_feeder = 1;
     pthread_join(th, 0);
     if (failures != 0) {
