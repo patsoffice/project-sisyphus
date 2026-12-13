@@ -54,6 +54,8 @@ static int failures;
 /* The four stride-$60 foe slots the $10FCE walk ticks, clear of
  * everything above and of the 0x8000 block t_11452 owns. */
 #define M_FOES 0x5000u
+/* Seven stride-$42 records, left dead so every tick returns. */
+#define M_GHOSTS 0x5400u
 
 /* $2A24's four registration slots. M_TAB and M_FLAGS above are
  * already the $401F04/$401F1C pair bios_vinit blanks and bios_dereg
@@ -3140,6 +3142,61 @@ static void t_10fce(void)
     mpend.n = 0;
     sis_10fce(&fce);
     check(mem[R_F3F0] == 0x14, "10fce bumps twice again on the next call");
+
+    /* And with the text walk and the ghost walk wired, those two
+     * stop being recorded and the list shrinks to four - the same
+     * thing check-ourboot sees as a smaller pending count.
+     *
+     * Both leaf contexts need their mem set even though a zeroed
+     * image makes them no-ops: the text walk loads through its own
+     * pointer before it reads the gate, and the ghost mover does
+     * the same. The walks themselves do nothing here - a zeroed
+     * count word ends the text walk at once, and seven records
+     * dead at +0x18 end every ghost tick early. */
+    {
+        static struct sis_189e2 text;
+        static struct sis_1725a ghost;
+        static struct sis_1912c recs;
+        static struct sis_1844a wave;
+
+        memset(&text, 0, sizeof text);
+        memset(&ghost, 0, sizeof ghost);
+        text.mem = mem;
+        ghost.mem = mem;
+        ghost.move.mem = mem;
+        fce.text = &text;
+        fce.ghost = &ghost;
+        fce.ghosts = M_GHOSTS;
+
+        mpend.n = 0;
+        sis_10fce(&fce);
+        check(mpend.n == 4u, "10fce wiring two callees leaves four records");
+        check(mpend.entry[0] == SIS_PEND_13EE6 &&
+                  mpend.entry[1] == SIS_PEND_251DE &&
+                  mpend.entry[2] == SIS_PEND_1912C &&
+                  mpend.entry[3] == SIS_PEND_1844A,
+              "10fce and the four left are the ones still unwired");
+        check(mem[R_F3F0] == 0x16, "10fce still bumps twice");
+
+        /* And two more. Both of these are gated on the same word
+         * the text walk reads, wanting 4 and 3 where that one
+         * wants zero, so a zeroed fixture runs none of the three
+         * bodies - which is the point here: what is under test is
+         * which calls are MADE, not what they do. */
+        memset(&recs, 0, sizeof recs);
+        memset(&wave, 0, sizeof wave);
+        recs.mem = mem;
+        wave.mem = mem;
+        fce.recs = &recs;
+        fce.wave = &wave;
+
+        mpend.n = 0;
+        sis_10fce(&fce);
+        check(mpend.n == 2u, "10fce wiring four leaves only two records");
+        check(mpend.entry[0] == SIS_PEND_13EE6 &&
+                  mpend.entry[1] == SIS_PEND_251DE,
+              "10fce and those two are 13EE6 and 251DE");
+    }
 }
 
 static void t_1464a(void)

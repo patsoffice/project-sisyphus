@@ -189,7 +189,12 @@ def report(inventory, ported, verified, silent):
         print(f" ({100 * len(cart_checked) / len(cart_ported):.1f}% of ported)")
     else:
         print()
-    for addr in checked:
+    # cart_checked, not checked: the count on the line above is
+    # cartridge-only, so listing the BIOS entries under it made the
+    # list two longer than the number it illustrates. The BIOS ones
+    # are modeled and verified, they are just not what is counted -
+    # the same split the unported listing below already makes.
+    for addr in sorted(cart_checked):
         print(f"  ${addr:X} {inventory[addr]}")
     print(f"Unit-tested only: {len(unit_only)}")
     for addr in unit_only:

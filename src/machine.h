@@ -23,6 +23,7 @@
 #include "slots.h"
 #include "sysctl.h"
 #include "terrain.h"
+#include "text.h"
 #include "vblank.h"
 
 /* $12174: clear 2048 longs from `base` - the whole playfield,
@@ -526,12 +527,17 @@ struct sis_10fce {
     uint8_t *mem;
     uint32_t heart;                   /* $4003F0, bumped twice */
     struct sis_pending *pend;
+    const struct sis_189e2 *text;     /* $189E2 */
     const struct sis_158cc *marb;     /* $158CC */
     const struct sis_19baa *pub;      /* $19BAA */
     struct sis_12fd0 *helper;         /* $12FD0 */
     const struct sis_scoreup *score;  /* $28624 */
     uint32_t foes;                    /* $401302, the four foe slots */
     const struct sis_foetick *foe;    /* $1493C through $14966 */
+    uint32_t ghosts;                  /* $401482, the seven ghosts */
+    const struct sis_1725a *ghost;    /* $17230 through $1725A */
+    const struct sis_1912c *recs;     /* $1912C */
+    const struct sis_1844a *wave;     /* $1844A */
 };
 
 void sis_10fce(const struct sis_10fce *t);

@@ -551,16 +551,142 @@ static const struct sis_scoreup board_scoreup = {
     .stage = &board_blit
 };
 
+/* The three display cells every packer in the frame publishes
+ * its point through: $400690 and $400692 take the slot's x and
+ * y, $40097E is the scroll reference the pack subtracts. Named
+ * once here because four contexts below want the same three. */
+#define B_G690 0x400690u
+#define B_G692 0x400692u
+#define B_H97E 0x40097Eu
+/* The seven stride-$42 ghost records: the same table $10392's
+ * arm reset knows as f07a. */
+#define B_GHOSTS 0x401482u
+
+/* $189E2's text walk. The gate is INVERTED from $1912C's, which
+ * reads the same $400394 word: this one runs only while that
+ * word is zero, so it is live in attract and dead in a round. */
+static const struct sis_189e2 board_textwalk = {
+    .mem = SIS_MEM,
+    .gate = B_TOGGLE,
+    .recs = 0x40098Cu,
+    .count = B_F396,
+    .pos = {B_G690, B_G692, B_H97E}
+};
+
+/* $17230's ghost walk, over the seven stride-$42 records at
+ * $401482 - the same table $10392's arm reset knows as f07a.
+ *
+ * `move.slot` is left zero on purpose: the ROM hands the record
+ * itself to the mover, so sis_1725a fills that field per call.
+ * The mover's own base and count are the PLAYER table and its
+ * count, not the ghosts': $1D242 scans the players to decide
+ * which one a ghost chases. */
+static const struct sis_1725a board_ghost = {
+    .mem = SIS_MEM,
+    .move = {SIS_MEM, 0, B_SLOTS, B_F396},
+    .pack = {B_G690, B_G692, B_H97E}
+};
+
+/* The shared enemy-movement tables, wanted by every mover the
+ * frame reaches. `base` and `cnt` are the PLAYER table and its
+ * count - what an enemy chases - while `rec` is the enemy record
+ * table itself. The three ROM tables are the collision bitmap at
+ * $24496, which $19460 indexes by cell row and tests by column
+ * bit, and the two step tables $19976 walks. */
+#define B_FOERECS 0x401890u
+#define B_RNG 0x4003A6u
+
+static const struct sis_foe board_foe = {
+    .mem = SIS_MEM,
+    .rng = B_RNG,
+    .base = B_SLOTS,
+    .cnt = B_F396,
+    .rec = B_FOERECS,
+    .t0 = 0x24496u,
+    .t1 = 0x244B6u,
+    .t2 = 0x244D6u
+};
+
+/* $1912C's record walk, gated on $400394 holding 4 - the inverse
+ * of the text walk above, so the two are never both live. */
+static const struct sis_1912c board_recwalk = {
+    .mem = SIS_MEM,
+    .gate = B_TOGGLE,
+    .play = B_SLOTS,
+    .count = B_F396,
+    .recs = B_FOERECS,
+    .foe = &board_foe,
+    .pub = {B_G690, B_G692, B_H97E}
+};
+
+/* The spawn-record tables. The queue is the same $4003BC the
+ * display list sorts and $18F46 unqueues from, so a spawn that
+ * is torn down gives its entry back to that one queue. */
+#define B_QUEUE 0x4003BCu
+#define B_QEND 0x4003DBu
+#define B_BTAB 0x1F0E2u
+
+static const struct sis_spawn board_spawn = {
+    .scratch = 0x400A00u,
+    /* The record-box tables $1B12A picks between on the record's
+     * TYPE byte: types 1, 2, 4, $E, 7-9, $F, then everything
+     * else, and last the three RAM ones. $401654 and $401656 are
+     * the same $401650 wave table the driver below walks, read at
+     * +4 and +6 of its $10 stride, and $40098C is the text record
+     * table the text walk above uses - one table, three readers. */
+    .box = {.m6 = 0x1EFF6u, .m8 = 0x1EFFEu, .m10 = 0x1F006u,
+            .m12 = 0x1F07Au, .m14 = 0x1F096u, .m16 = 0x1F0BAu,
+            .m18 = 0x1F016u, .r14 = 0x401654u, .rhud = 0x40098Cu,
+            .r16 = 0x401656u},
+    .q = B_QUEUE,
+    .qend = B_QEND,
+    .spawn = 0x4001DCu,
+    .send = 0x40038Eu,
+    .btab = B_BTAB
+};
+
+static const struct sis_18972 board_isopack = {B_G690, B_G692, B_H97E};
+
+/* $1844A's wave driver, gated on $400394 holding 3. The 36
+ * stride-$10 records at $401650 are the same ones the hitbox
+ * tables above read at +4 and +6. */
+static const struct sis_1844a board_wave = {
+    .mem = SIS_MEM,
+    .gate = B_TOGGLE,
+    .arm = 0x400760u,
+    .recs = 0x401650u,
+    .idtab = 0x242F6u,
+    .ptr764 = 0x400764u,
+    .seq0 = 0x21342u,
+    .snd_lo = 0x1EFB6u,
+    .snd_hi = 0x1EFD6u,
+    .sdis = B_F3B8,
+    .slatch = B_SND_LATCH,
+    .q = B_QUEUE,
+    .t1 = B_BTAB,
+    /* An integer-to-pointer cast, not a cast off SIS_MEM: going
+     * through the byte base would widen a uint8_t* to a uint16_t*
+     * and trip -Wcast-align. Same idiom as the latch writes. */
+    .rng = (uint16_t *)B_RNG,
+    .spawn = &board_spawn,
+    .pack = &board_isopack
+};
+
 static const struct sis_10fce board_frame = {
     .mem = SIS_MEM,
     .heart = B_HEART,
     .pend = &sis_board_pending,
+    .text = &board_textwalk,
     .marb = NULL,    /* $158CC, wants the marble closure */
     .pub = NULL,     /* $19BAA, wants the record worker's */
     .helper = NULL,  /* $12FD0 */
     .score = &board_scoreup,
     .foes = B_FOES,
-    .foe = NULL      /* $1493C through $14966 */
+    .foe = NULL,     /* $1493C through $14966 */
+    .ghosts = B_GHOSTS,
+    .ghost = &board_ghost,
+    .recs = &board_recwalk,
+    .wave = &board_wave
 };
 
 static const struct sis_1101e board_master = {

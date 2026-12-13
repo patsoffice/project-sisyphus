@@ -826,7 +826,10 @@ void sis_10fce(const struct sis_10fce *t)
 
     sis_pend(t->pend, SIS_PEND_13EE6);
     sis_pend(t->pend, SIS_PEND_251DE);
-    sis_pend(t->pend, SIS_PEND_189E2);
+    if (t->text != NULL)
+        sis_189e2(t->text);
+    else
+        sis_pend(t->pend, SIS_PEND_189E2);
     if (t->marb != NULL)
         sis_158cc(mem, 1, t->marb);
     else
@@ -837,13 +840,22 @@ void sis_10fce(const struct sis_10fce *t)
         sis_pend(t->pend, SIS_PEND_1493C);
     /* $10FEC */
     mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
-    sis_pend(t->pend, SIS_PEND_17230);
-    sis_pend(t->pend, SIS_PEND_1912C);
+    if (t->ghost != NULL)
+        sis_ghostall(t->ghosts, t->ghost);
+    else
+        sis_pend(t->pend, SIS_PEND_17230);
+    if (t->recs != NULL)
+        sis_1912c(t->recs);
+    else
+        sis_pend(t->pend, SIS_PEND_1912C);
     if (t->pub != NULL)
         sis_19baa(mem, t->pub);
     else
         sis_pend(t->pend, SIS_PEND_19BAA);
-    sis_pend(t->pend, SIS_PEND_1844A);
+    if (t->wave != NULL)
+        sis_1844a(t->wave);
+    else
+        sis_pend(t->pend, SIS_PEND_1844A);
     if (t->helper != NULL)
         sis_12fd0(t->helper);
     else
