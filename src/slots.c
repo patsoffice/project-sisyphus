@@ -147,7 +147,7 @@ void sis_setup(struct sis_setup *t)
  * nearly full, so sys1.ld deals this routine a slice of
  * the chunk G slack. */
 __attribute__((section(".text.atl")))
-void sis_slotreset(struct sis_slotreset *t)
+void sis_slotreset(const struct sis_slotreset *t)
 {
     uint8_t *mem = t->mem;
     int16_t n = (int16_t)setup_u16(mem, t->count_addr);

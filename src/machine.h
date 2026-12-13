@@ -302,7 +302,7 @@ struct sis_11452 {
     struct bios_audit *audit;
     struct bios_blit *blit;
     struct sis_lvltable *lvl;
-    struct sis_slotreset *reset;
+    const struct sis_slotreset *reset;
     const struct sis_11428 *clear;
     const struct sis_18cd2 *scatter;
     const struct sis_11ff8 *hs;
@@ -503,7 +503,7 @@ struct sis_1101e {
     const struct bios_dereg *dreg;
     const struct bios_state *bios;
     struct sis_lvltable *lvl;
-    struct sis_slotreset *reset;
+    const struct sis_slotreset *reset;
     const struct sis_palclear *pal;
     const struct sis_11428 *clear;
     const struct sis_28580 *desc;

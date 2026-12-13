@@ -144,21 +144,46 @@ if master != 1 {
           "$117B2's prologue did not arm it, so main() is not running " +
           "the cartridge's own top level.";
 }
-if ((m.read(0, 0x400394) << 8) | m.read(0, 0x400395)) != 1 {
-    throw "$400394 is not 1, so the prologue's second state word " +
-          "never landed";
+// NOT $400394, WHICH THE SETUP PASS TOGGLES. The prologue writes 1
+// there, but $01151C flips bit 0 in place on every pass, so its value
+// says nothing on its own - this check used to assert 1 and started
+// failing the moment arm 1's setup pass actually ran.
+//
+// $400446 is the witness instead. The pass reads ptrtab at $1D364
+// indexed by that toggle and stores the long into this cell, so a
+// cartridge-range pointer here means the pass ran and did real work.
+// The cold boot leaves it zero.
+let ptrcell = (m.read(0, 0x400446) << 24) | (m.read(0, 0x400447) << 16) |
+              (m.read(0, 0x400448) << 8) | m.read(0, 0x400449);
+if ptrcell < 0x10000 || ptrcell > 0x2FFFF {
+    throw "$400446 holds $" + ptrcell.to_hex() + ", not a cartridge " +
+          "pointer, so $11452's setup pass never reached its $1D364 " +
+          "table read.";
 }
 
-// THE LATCH HANDSHAKE, which is why this change was made. $117B2 sets
-// $40039A once a frame and $28788 clears it, and sis_28788 guards its
-// per-frame work on that byte at $2879E. The proof it runs is
-// $4003AE: the guarded block is the only code that copies `flip` into
-// it, and the real machine holds $88 there at this point.
-let opt = (m.read(0, 0x4003AE) << 8) | m.read(0, 0x4003AF);
-if opt == 0x80 {
-    throw "$4003AE still reads $80, the value the cold boot leaves. " +
-          "$28788's $2879E block never ran, so nothing is setting the " +
-          "$40039A latch and the page will never flip.";
+// THE LATCH HANDSHAKE, which is why main() runs $117B2 at all. It
+// sets $40039A once a frame and $28788 clears it, and sis_28788 guards
+// its per-frame work on that byte at $2879E.
+//
+// WATCH THE COUNTER ADVANCE, not a cell's value. The first version of
+// this asserted $4003AE had left the cold boot's $80, which is true in
+// a plain run from frame 310 on but false here: the handoff detection
+// above single-steps with run_until and leaves the machine part way
+// through a frame, so a value snapshot depends on where in the frame
+// it lands. $400010 is the long the guarded block increments, so
+// running two frames and seeing it move is the same proof without the
+// ordering hazard.
+fn frames32(m) {
+    (m.read(0, 0x400010) << 24) | (m.read(0, 0x400011) << 16) |
+    (m.read(0, 0x400012) << 8) | m.read(0, 0x400013)
+}
+let f_before = frames32(m);
+m.run_frames(2);
+if frames32(m) == f_before {
+    throw "the $400010 frame counter sat at $" + f_before.to_hex() +
+          " across two frames, so $28788's $2879E block never ran: " +
+          "nothing is setting the $40039A latch and the page will " +
+          "never flip.";
 }
 
 // Arm 0 CALLS $10FCE now rather than recording it, so the witness
@@ -166,14 +191,20 @@ if opt == 0x80 {
 // seeing it proves arm 0 reached the body rather than just the
 // dispatch. The cold boot writes to the same record first, hence
 // the scan rather than a fixed index.
-// THE RECORD IS NO LONGER EMPTY, and that is the point. Reaching
-// state 1 reaches arm 1, which wants $11452 - arm 1's setupm, thirty
-// address fields and eleven sub-contexts, and the next piece of work.
-// $117B2's prologue declines it once and arm 1 declines it per frame
-// it gets that far, and $28232 is arm 1's own tail.
+// THE RECORD IS NO LONGER EMPTY, and what is in it is the worklist.
+// Arm 1 runs now, so $11452's setup pass runs with it, and the four
+// addresses below are exactly what that pass cannot serve yet:
 //
-// So this asserts the record holds ONLY those two. A third address
-// means a new gap opened, which is the thing worth knowing.
+//   $2A24   the audit fold. Its staging record is 36 bytes of
+//           writable RAM and .bss has 20 to spare - see board.c.
+//   $16EC6  the level builder, whose own two contexts reach $18FD0
+//           and $1A444 and want their own sweeps.
+//   $10504  the round prep chain, five sub-contexts.
+//   $28232  arm 1's own tail, pended unconditionally.
+//
+// $11452 itself must NOT appear: it did until both of the two fields
+// naming one object - sis_117b2's `setup` and sis_1101e's `setupm` -
+// were wired, and its return would mean one came undone.
 let pend_n = sym32(m, "sis_board_pending", 0x20);
 let dump = "";
 let unexpected = "";
@@ -181,17 +212,20 @@ for i in 0..8 {
     let e = sym32(m, "sis_board_pending", i * 4);
     if e != 0 {
         dump += e.to_hex() + " ";
-        if e != 0x11452 && e != 0x28232 { unexpected += e.to_hex() + " "; }
+        if e != 0x2A24 && e != 0x16EC6 && e != 0x10504 && e != 0x28232 {
+            unexpected += e.to_hex() + " ";
+        }
     }
 }
 if unexpected != "" {
-    throw "the pending record holds " + unexpected + "beyond the two " +
-          "arm 1 is expected to decline ($11452 and $28232). Table: " +
-          dump;
+    throw "the pending record holds " + unexpected + "beyond the four " +
+          "arm 1's setup pass is expected to decline ($2A24, $16EC6, " +
+          "$10504 and $28232). A $11452 there means one of the two " +
+          "fields naming that one object came undone. Table: " + dump;
 }
 if pend_n == 0 {
     throw "the pending record is empty, which now means arm 1 never " +
-          "ran: it cannot reach $11452 without declining it.";
+          "ran: its setup pass cannot reach $16EC6 without declining it.";
 }
 
 // AN EMPTY RECORD IS NOT PROOF THE BODY RAN. Every arm $10FCE
@@ -284,8 +318,9 @@ if trans != 0 {
           "the camera stepped and that context is now needed.";
 }
 print("every arm holds: $19BAA, $158CC, $1493C, $251DE and $13EE6 all " +
-      "wired, four declines at 0, and the record carrying only arm 1's " +
-      "$11452 and $28232 (" + pend_n + " entries)");
+      "wired, four declines at 0, and the record carrying only the " +
+      "setup pass's $2A24, $16EC6, $10504 and $28232 (" + pend_n +
+      " entries)");
 print("the planted row request cleared and the decode declined once, " +
       "so arm 0 reached $10FCE's body and the paint half ran");
 print("master machine: state $" + master.to_hex() +

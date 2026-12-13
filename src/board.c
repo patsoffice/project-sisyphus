@@ -780,6 +780,11 @@ static const struct sis_10fce board_frame = {
     .wave = &board_wave
 };
 
+/* Defined below, with $11452's own section: board_master needs it and
+ * so does board_117b2, and it has to sit after the sub-contexts IT
+ * references. */
+extern const struct sis_11452 board_setupm;
+
 static const struct sis_1101e board_master = {
     .mem = SIS_MEM,
     .master = B_MASTER, .setup = B_SETUP, .timer = B_TIMER,
@@ -804,12 +809,64 @@ static const struct sis_1101e board_master = {
     .desc = &board_desc,
     .sndpick = &board_sndpick,
     .loader = &board_loader,
+    /* Arm 1's own setup pass, the same context $117B2's prologue
+     * runs. Two fields, one object: sis_117b2 calls it `setup` and
+     * sis_1101e calls it `setupm`, and leaving the second null was
+     * why $11452 kept reaching the pending record after the first
+     * was wired. */
+    .setupm = &board_setupm,
     .frame = &board_frame,
     .tick = (volatile uint8_t *)B_TICK,
     .counter = (volatile uint8_t *)B_HEART
 };
 
 /* ---- $11452, arm 1's setup pass ---- */
+
+/* The display-list builder board_rsp.c carries. */
+extern const struct sis_28ca6 board_olist;
+
+/* $11428's clear-down. The only field that was open is `text`, and
+ * $28C7E settles it without a guess: the ROM pushes just the row and
+ * reaches the layer through BIOS $21E, so there is no cartridge-side
+ * base - but the loop bounds it at `cmpiw #1920,%d2`, and 1920 cells
+ * of two bytes is $F00, exactly B_VIDEO through B_VIDEND. bios_tpoke
+ * models that service by writing mem[base + index*2] itself, so the
+ * base it wants is the layer's own $A03000. */
+static const struct sis_11428 board_clear = {
+    .mem = SIS_MEM,
+    .pal = &board_pal,
+    .play = B_PLAY,
+    .desc = &board_desc,
+    .text = B_VIDEO,
+    .olist = &board_olist,
+    .tick = (volatile uint8_t *)B_TICK,
+    .counter = (volatile uint8_t *)B_HEART
+};
+
+/* $10456's thirteen cells for thirteen fields, the same one-to-one a
+ * sweep of $1B12A gave. Every one is cited to the instruction that
+ * names it rather than to the field's own name, because the names are
+ * what misled us twice this week.
+ *
+ * const, and the signature changed to match: the routine reads all
+ * thirteen and writes only THROUGH `mem`, so this lives in ROM. A
+ * mutable copy would want 52 bytes of .bss and there are 20. */
+static const struct sis_slotreset board_slotreset = {
+    .mem = SIS_MEM,
+    .slot_base = B_SLOTS,     /* $1045A moveal #$400018,%a1 */
+    .count_addr = B_F396,     /* $10472 cmpw $400396,%d0 */
+    .tab_base = 0x40098Cu,    /* $104A4 moveal #$40098C,%a0, stride 12 */
+    .w10_addr = 0x400010u,    /* $104CC clrl */
+    .mode_addr = 0x400398u,   /* $104E4 moveb %d0,$400398 */
+    .opt_addr = B_F3DC,       /* $104DA moveb $4003DC,%d0 */
+    .a4_addr = B_F3A4,        /* $104B8 moveb #-1 */
+    .ba_addr = 0x4003BAu,     /* $104C0 clrb */
+    .e0_addr = 0x4003E0u,     /* $104C6 clrb */
+    .e8_addr = B_F3E8,        /* $104D2 moveb #1 */
+    .c54_addr = B_T54,        /* and the three tallies, $104EC on */
+    .c56_addr = B_T56,
+    .c58_addr = B_T58
+};
 
 /* NO AUDIT STAGING RECORD, and the shortfall is SIXTEEN bytes rather
  * than the record's whole size, which an earlier version of this note
@@ -877,8 +934,8 @@ const struct sis_11452 board_setupm = {
     .audit = NULL,    /* $2A24's fold, declined; see above */
     .blit = &board_blit,
     .lvl = &board_lvl,
-    .reset = NULL,    /* $10456, declined */
-    .clear = NULL,    /* $11428, declined; wants olist plus a text base */
+    .reset = &board_slotreset,
+    .clear = &board_clear,
     .scatter = NULL,  /* $18CD2, declined */
     .hs = NULL,       /* $11FF8, declined */
     .level = NULL,    /* $16EC6, declined */
@@ -960,7 +1017,7 @@ static const struct sis_117b2 board_117b2 = {
      * are real. board_setupm is kept and exported rather than
      * deleted: its thirty addresses are verified and would otherwise
      * have to be found again. */
-    .setup = NULL,
+    .setup = &board_setupm,
     .master = &board_master,
     .vstage = &board_vmode,
     .bt = &board_btables,
