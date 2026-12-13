@@ -1785,6 +1785,148 @@ int main(void)
                       "ghostall ticks every record once");
             }
         }
+
+        {
+            /* The wave driver: the eight cases diff_1844a.rhai
+             * runs on the board. The sound picks are not
+             * asserted, as on the board: they reach the latch
+             * rather than work RAM. */
+#define WRECS 0x3000u
+#define WIDTAB 0x3300u
+#define WPTR 0x3400u
+#define WHTAB 0x3420u
+#define WSEQ 0x3500u
+#define WGATE 0x3600u
+#define WARM 0x3602u
+#define WSCRATCH 0x3700u
+            static struct sis_spawn spawn;
+            static struct sis_18972 wpack;
+            static uint16_t wrng;
+            struct sis_1844a w;
+            unsigned int n;
+
+            memset(&spawn, 0, sizeof spawn);
+            spawn.scratch = WSCRATCH;
+            spawn.q = WSCRATCH + 0x40u;
+            spawn.qend = WSCRATCH + 0x80u;
+            spawn.spawn = WSCRATCH + 0x100u;
+            spawn.send = WSCRATCH + 0x200u;
+            spawn.btab = WSCRATCH + 0x280u;
+            memset(&wpack, 0, sizeof wpack);
+            wpack.g690 = WSCRATCH + 0x300u;
+            wpack.g692 = WSCRATCH + 0x302u;
+            wpack.h97e = WSCRATCH + 0x304u;
+            wrng = 1;
+
+            memset(&w, 0, sizeof w);
+            w.mem = mem;
+            w.gate = WGATE;
+            w.arm = WARM;
+            w.recs = WRECS;
+            w.idtab = WIDTAB;
+            w.ptr764 = WPTR;
+            w.seq0 = 0x21342u;
+            w.snd_lo = WSCRATCH + 0x380u;
+            w.snd_hi = WSCRATCH + 0x3C0u;
+            w.sdis = WSCRATCH + 0x400u;
+            w.slatch = WSCRATCH + 0x402u;
+            w.q = WSCRATCH + 0x40u;
+            w.t1 = WSCRATCH + 0x80u;
+            w.rng = &wrng;
+            w.spawn = &spawn;
+            w.pack = &wpack;
+
+            /* Park every record in the -1 state pointing at a
+             * long that is not the terminator. */
+            for (n = 0; n < 36u; n++) {
+                uint32_t r = WRECS + n * 0x10u;
+
+                memset(mem + r, 0, 0x10);
+                put16(mem, r + 2u, 0xFFFFu);
+                put32(mem, r + 8u, WSEQ);
+            }
+            for (n = 0; n < 8u; n++) {
+                put32(mem, WSEQ + n * 4u, 0x1000u + n);
+                put16(mem, WHTAB + n * 2u, (uint16_t)(0x4400u + n));
+                put16(mem, WIDTAB + n * 2u, (uint16_t)(0x3300u + n));
+            }
+            put32(mem, WPTR, WHTAB);
+            /* The queues the spawn insert walks need terminators
+             * rather than an all-zero image. */
+            memset(mem + WSCRATCH, 0, 0x420);
+            mem[WSCRATCH + 0x40u] = 0xFF;
+            mem[WSCRATCH + 0x80u] = 0xFF;
+            put16(mem, WGATE, 3);
+            mem[WARM] = 1;
+
+            /* j0 and j1: either gate shut does nothing. */
+            put16(mem, WGATE, 2);
+            put16(mem, WRECS + 2u, 5);
+            sis_1844a(&w);
+            check(get16(mem, WRECS + 2u) == 5,
+                  "1844a a state other than 3 does nothing");
+            put16(mem, WGATE, 3);
+            mem[WARM] = 0;
+            sis_1844a(&w);
+            check(get16(mem, WRECS + 2u) == 5,
+                  "1844a a clear arm byte does nothing");
+            mem[WARM] = 1;
+
+            /* j2: a countdown that does not reach zero. */
+            put16(mem, WRECS + 2u, 5);
+            put32(mem, WRECS + 8u, WSEQ);
+            sis_1844a(&w);
+            check(get16(mem, WRECS + 2u) == 4, "1844a the countdown steps");
+            check(get32(mem, WRECS + 8u) == WSEQ,
+                  "1844a the pointer is untouched");
+
+            /* j4: the -1 state advances the pointer by one long,
+             * and a non-terminator there ends it. Done before j3
+             * so the record is still parked. */
+            put16(mem, WRECS + 2u, 0xFFFFu);
+            put32(mem, WRECS + 8u, WSEQ);
+            sis_1844a(&w);
+            check(get32(mem, WRECS + 8u) == WSEQ + 4u,
+                  "1844a the pointer advances");
+            check(get16(mem, WRECS + 2u) == 0xFFFFu, "1844a and -1 is kept");
+
+            /* j5: the terminator with an id under $18 reloads
+             * from idtab. */
+            put16(mem, WRECS + 2u, 0xFFFFu);
+            put32(mem, WRECS + 8u, WSEQ);
+            put32(mem, WSEQ + 4u, 0xFFFFFFFFul);
+            mem[WRECS] = 3;
+            sis_1844a(&w);
+            check(get16(mem, WRECS + 2u) == 0x3303u,
+                  "1844a an id under $18 uses idtab");
+
+            /* j6: an id of $18 or over biases by $18. */
+            put16(mem, WRECS + 2u, 0xFFFFu);
+            put32(mem, WRECS + 8u, WSEQ);
+            mem[WRECS] = 0x1A;
+            sis_1844a(&w);
+            check(get16(mem, WRECS + 2u) == 0x4402u,
+                  "1844a an id over $18 biases by $18");
+            mem[WRECS] = 0;
+
+            /* j7: the last of the thirty-six is walked. */
+            put32(mem, WSEQ + 4u, 0x1001u);
+            put16(mem, WRECS + 35u * 0x10u + 2u, 5);
+            sis_1844a(&w);
+            check(get16(mem, WRECS + 35u * 0x10u + 2u) == 4,
+                  "1844a the last record is walked");
+
+            /* j3: a countdown reaching zero arms the record. */
+            put16(mem, WRECS + 2u, 1);
+            put32(mem, WRECS + 8u, WSEQ);
+            sis_1844a(&w);
+            check(get16(mem, WRECS + 2u) == 0xFFFFu,
+                  "1844a reaching zero sets -1");
+            /* Exactly $21342: the advance lives in the -1 branch,
+             * which this call does not re-enter for this record. */
+            check(get32(mem, WRECS + 8u) == 0x21342u,
+                  "1844a and points +8 at $21342");
+        }
     }
     {
         /* Record advance by the indexed byte times six. */

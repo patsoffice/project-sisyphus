@@ -26,6 +26,8 @@ struct sis_respawn;
 struct sis_121b8;
 struct sis_1bb08;
 struct sis_150d0;
+struct sis_spawn;
+struct sis_18972;
 
 /* Mover work context: work-RAM slot base and count, the live
  * count seed, the waypoint table, the rescale table, the
@@ -319,6 +321,54 @@ void sis_1725a(uint32_t rec, const struct sis_1725a *t);
  * so the only thing it owns is which addresses reach
  * sis_1725a. */
 void sis_ghostall(uint32_t recs, const struct sis_1725a *t);
+
+/* Wave driver (FUN_0001844A): nothing happens unless the word
+ * at `gate` holds 3 AND the byte at `arm` is set. Then the 36
+ * stride-$10 records at `recs` are walked, each in one of two
+ * states told apart by the SIGN of its word at +2.
+ *
+ * A non-negative +2 is a countdown: decrement, and on reaching
+ * zero or less point +8 at `seq0`, set +2 to -1, insert a spawn
+ * record, and remember this record as the lowest of its group
+ * (0-11, 12-23, 24-35). A +2 of exactly -1 instead advances +8
+ * by one long, and if that lands on $FFFFFFFF it unqueues and
+ * reloads +2 from a table the id byte at +0 picks: `idtab`
+ * indexed by the id when it is under $18, else the table the
+ * POINTER at `ptr764` names, indexed by the id LESS $18.
+ *
+ * sis_18972 runs TWICE on a record that fires, once inside the
+ * countdown branch and again from the loop's own -1 test, which
+ * the firing itself just made true. That is the ROM's shape and
+ * not a transcription slip.
+ *
+ * Each group that recorded a lowest record then picks a sound:
+ * sis_rand of 2, biased by the group, indexing `snd_hi` when
+ * the record's +0x0E word is under -$17 or over $E0 and
+ * `snd_lo` otherwise. */
+struct sis_1844a {
+    uint8_t *mem;
+    uint32_t gate;     /* $400394, 3 to run */
+    uint32_t arm;      /* $400760 */
+    uint32_t recs;     /* $401650, 36 on a $10 stride */
+    uint32_t idtab;    /* $242F6, for ids under $18 */
+    uint32_t ptr764;   /* $400764, names the table for the rest */
+    uint32_t seq0;     /* $21342 */
+    uint32_t snd_lo;   /* $1EFB6 */
+    uint32_t snd_hi;   /* $1EFD6 */
+    uint32_t sdis;
+    uint32_t slatch;
+    uint32_t q;        /* the unqueue queue */
+    uint32_t t1;       /* and its table */
+    uint16_t *rng;
+    /* Both ride by pointer, the way sis_158cc carries its own
+     * leaves: sis_spawn is declared further down this header and
+     * sis_18972 lives in text.h, so neither can be held here by
+     * value without reordering the include graph. */
+    const struct sis_spawn *spawn;
+    const struct sis_18972 *pack;
+};
+
+void sis_1844a(const struct sis_1844a *t);
 
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it

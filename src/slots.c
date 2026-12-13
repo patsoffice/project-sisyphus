@@ -8,6 +8,7 @@
 #include "rand.h"
 #include "respawn.h"
 #include "t6g.h"
+#include "text.h"
 
 /* Thin wrappers over src/membus.h, matching the dchain move:
  * the byte assembly used to opt this TU out of
@@ -3544,6 +3545,89 @@ void sis_foeall(uint32_t foes, const struct sis_foetick *t)
 
     for (i = 0; i < 4; i++)
         sis_foetick(foes + (uint32_t)i * 0x60u, t);
+}
+
+/* One wave record's own step. Returns the group it fired in,
+ * or -1 when it did not fire. */
+static int wave_rec(uint8_t *mem, uint32_t r, int i,
+                    const struct sis_1844a *t)
+{
+    int16_t w = (int16_t)setup_u16(mem, r + 2u);
+    int fired = -1;
+
+    if (w < 0) {
+        if (w == -1) {
+            uint32_t s = setup_u32(mem, r + 8u) + 4u;
+
+            setup_put32(mem, r + 8u, s);
+            if (setup_u32(mem, s) == 0xFFFFFFFFu) {
+                int id = (int)(int16_t)(int8_t)mem[r];
+
+                (void)sis_unqueue(mem, t->q, t->t1, 0x29, id);
+                /* Under $18 the id indexes the ROM table; at $18
+                 * and over it indexes the pointed-to one, LESS
+                 * $18, which is the easy bias to drop. */
+                if ((int8_t)mem[r] < 0x18)
+                    setup_put16(mem, r + 2u,
+                                setup_u16(mem, t->idtab
+                                                   + (uint32_t)(id * 2)));
+                else
+                    setup_put16(mem, r + 2u,
+                                setup_u16(mem,
+                                          setup_u32(mem, t->ptr764)
+                                              + (uint32_t)((id - 0x18) * 2)));
+            }
+        }
+    } else {
+        w = (int16_t)(w - 1);
+        setup_put16(mem, r + 2u, (uint16_t)w);
+        if (w <= 0) {
+            setup_put32(mem, r + 8u, t->seq0);
+            setup_put16(mem, r + 2u, 0xFFFFu);
+            sis_spawnrec(mem, 0x29, (int)(int16_t)(int8_t)mem[r],
+                         t->spawn);
+            fired = i < 0x0C ? 0 : (i < 0x18 ? 1 : 2);
+            sis_18972(mem, r, t->pack);
+        }
+    }
+    /* And again, because firing just made this true. */
+    if ((int16_t)setup_u16(mem, r + 2u) == -1)
+        sis_18972(mem, r, t->pack);
+    return fired;
+}
+
+void sis_1844a(const struct sis_1844a *t)
+{
+    uint8_t *mem = t->mem;
+    uint32_t lo[3];
+    int g;
+    int i;
+
+    if (setup_u16(mem, t->gate) != 3u || mem[t->arm] == 0u)
+        return;
+    for (g = 0; g < 3; g++)
+        lo[g] = 0x402000u;
+    for (i = 0; i < 36; i++) {
+        uint32_t r = t->recs + (uint32_t)i * 0x10u;
+        int fired = wave_rec(mem, r, i, t);
+
+        /* The ROM compares the addresses unsigned. */
+        if (fired >= 0 && r < lo[fired])
+            lo[fired] = r;
+    }
+    for (g = 0; g < 3; g++) {
+        if (lo[g] != 0x402000u) {
+            uint16_t rv = sis_rand(t->rng, 2);
+            int16_t d = (int16_t)setup_u16(mem, lo[g] + 0x0Eu);
+            uint32_t tab = (d < -0x17 || d > 0xE0) ? t->snd_hi : t->snd_lo;
+
+            (void)sis_sound(mem, t->sdis, t->slatch,
+                            (uint8_t)setup_u32(mem,
+                                               tab + ((uint32_t)rv
+                                                      + (uint32_t)(g * 2))
+                                                         * 4u));
+        }
+    }
 }
 
 void sis_ghostall(uint32_t recs, const struct sis_1725a *t)
