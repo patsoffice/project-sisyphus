@@ -3639,6 +3639,103 @@ void sis_28fde(uint8_t *mem, const struct sis_textblit *t, int16_t x,
     sis_28f62(mem, t, x, y, 0x3400);
 }
 
+/* .text.setup: chunk B filled up when the two particle
+ * routines landed, so sys1.ld deals them to region B1 with the
+ * other overflow. Both are leaves, so nothing follows them
+ * across the region boundary. */
+__attribute__((section(".text.setup")))
+int sis_13d38(uint32_t rec, const struct sis_13d38 *t)
+{
+    uint8_t *mem = t->mem;
+    int16_t phase = (int16_t)(0x20 - (int16_t)(int8_t)mem[rec + 0x57u]);
+    uint32_t slot;
+    int32_t dst;
+    int16_t dx;
+    int16_t dy;
+    int16_t mx;
+    int16_t my;
+    int16_t hx;
+    int16_t hy;
+    int16_t la;
+    int16_t lb;
+    int16_t lc;
+    int16_t ld;
+    int32_t pos;
+    uint32_t off;
+    int idx = 0;
+    int i;
+
+    mem[rec + 0x57u] = (uint8_t)(mem[rec + 0x57u] - 1u);
+    slot = setup_u32(mem, t->ptrs
+                          + (uint32_t)((int32_t)(int8_t)mem[rec + 0x58u] * 4));
+    dst = (int32_t)setup_u32(mem, slot + 0x4Eu);
+    dx = (int16_t)(dst >> 16);
+    dy = (int16_t)dst;
+    pos = (int32_t)setup_u32(mem, rec + 0x1Eu);
+    hx = (int16_t)(pos >> 16);
+    hy = (int16_t)pos;
+    if (mem[slot + 0x1Fu] == 0x0Du) {
+        dx = (int16_t)(dx - 5);
+        dy = (int16_t)(dy + 5);
+        mx = (int16_t)(dx - 0x1C);
+    } else {
+        dx = (int16_t)(dx + 3);
+        dy = (int16_t)(dy + 5);
+        mx = (int16_t)(dx + 0x1C);
+    }
+    my = (int16_t)(dy - 0x0E);
+    la = (int16_t)(mx - hx);
+    lb = (int16_t)(my - hy);
+    lc = (int16_t)(dx - mx);
+    ld = (int16_t)(dy - my);
+    for (i = 0; i < 4; i++) {
+        setup_put16(mem, rec + 0x38u + (uint32_t)(i * 6), 0);
+        setup_put16(mem, rec + 0xA4u + (uint32_t)(i * 6), 0);
+    }
+    off = t->offs;
+    for (i = 0; i < 8; i++) {
+        int16_t d1 = (int16_t)(phase - (int16_t)(i * 2));
+        int16_t px;
+        int16_t py;
+        int place = 1;
+
+        if (d1 < 0) {
+            px = hx;
+            py = hy;
+        } else if (d1 >= 8) {
+            place = 0;
+            px = 0;
+            py = 0;
+        } else if (d1 < 4) {
+            px = (int16_t)((int16_t)(((int32_t)d1 * la) >> 2) + hx);
+            py = (int16_t)((int16_t)(((int32_t)d1 * lb) >> 2) + hy);
+        } else {
+            int16_t e = (int16_t)(d1 - 4);
+
+            px = (int16_t)((int16_t)(((int32_t)e * lc) >> 2) + mx);
+            py = (int16_t)((int16_t)(((int32_t)e * ld) >> 2) + my);
+        }
+        if (place) {
+            uint32_t at = idx < 4
+                              ? rec + 0xA4u + (uint32_t)(idx * 6)
+                              : rec + 0x38u + (uint32_t)((idx - 4) * 6);
+
+            setup_put16(mem, at, (uint16_t)(0x10B + i));
+            setup_put16(mem, at + 2u,
+                        (uint16_t)(int16_t)((int16_t)(int8_t)mem[off] + px));
+            setup_put16(mem, at + 4u,
+                        (uint16_t)(int16_t)((int16_t)(int8_t)mem[off + 1u]
+                                            + py));
+            idx++;
+        }
+        /* The table advances whether or not the particle was
+         * placed. */
+        off += 2u;
+    }
+    mem[rec + 0x1Cu] = 1;
+    return mem[rec + 0x57u] == 0u ? 1 : 0;
+}
+
 /* One sine-table word, negated the way the ROM negates it: ext
  * to a long, NEG.L, then keep the word, so $8000 answers
  * itself. */
@@ -3667,6 +3764,7 @@ static void ring_fold(const uint8_t *mem, uint32_t tab, int16_t d3,
     }
 }
 
+__attribute__((section(".text.setup")))
 int sis_13ade(uint32_t rec, const struct sis_13ade *t)
 {
     uint8_t *mem = t->mem;

@@ -2961,6 +2961,74 @@ int main(void)
         put32(mem, PR_REC + 0x1Eu, 0x00500050u);
         r = sis_13ade(PR_REC, &pr);
         check(r == 1, "13ade the answer is 1 when the count runs out");
+
+        {
+            /* Particle trail. The source and destination are
+             * made equal, so every interpolated particle lands
+             * on the same point and the segments drop out,
+             * leaving the phase gate and the crossed arrays as
+             * the things under test. */
+#define TR_PTRS 0x840u
+#define TR_SLOT 0x860u
+            struct sis_13d38 tr;
+            int n;
+
+            memset(&tr, 0, sizeof tr);
+            tr.mem = mem;
+            tr.offs = PR_OFFS;
+            tr.ptrs = TR_PTRS;
+
+            /* A count of $20 puts the phase at zero, so every
+             * particle is at or before the source. */
+            memset(mem, 0, sizeof mem);
+            put32(mem, TR_PTRS, TR_SLOT);
+            put32(mem, TR_SLOT + 0x4Eu, 0x00200030u);
+            mem[PR_REC + 0x57u] = 0x20;
+            mem[PR_REC + 0x58u] = 0;
+            put32(mem, PR_REC + 0x1Eu, 0x00200030u);
+            n = sis_13d38(PR_REC, &tr);
+            check(n == 0, "13d38 the answer is 0 while the count remains");
+            check(mem[PR_REC + 0x57u] == 0x1F, "13d38 the count steps down");
+            check(mem[PR_REC + 0x1Cu] == 1, "13d38 the +0x1C flag sets");
+            for (k = 0; k < 4u; k++) {
+                check(get16(mem, PR_REC + 0xA4u + k * 6u) ==
+                          (uint16_t)(0x10Bu + k),
+                      "13d38 the first four go to +0xA4");
+                check(get16(mem, PR_REC + 0x38u + k * 6u) ==
+                          (uint16_t)(0x10Fu + k),
+                      "13d38 and the last four to +0x38");
+            }
+
+            /* A count of $18 puts the phase at 8, so particle 0
+             * is exactly ON the gate and is SKIPPED while the
+             * rest are placed. The first slot therefore holds
+             * particle 1, not particle 0. */
+            memset(mem + PR_REC, 0, 0xC0);
+            put32(mem, TR_PTRS, TR_SLOT);
+            mem[PR_REC + 0x57u] = 0x18;
+            put32(mem, PR_REC + 0x1Eu, 0x00200030u);
+            (void)sis_13d38(PR_REC, &tr);
+            check(get16(mem, PR_REC + 0xA4u) == 0x10Cu,
+                  "13d38 a phase of exactly 8 skips that particle");
+
+            /* A count of 8 puts the phase at $18, past the gate
+             * for every particle, so nothing is placed at all. */
+            memset(mem + PR_REC, 0, 0xC0);
+            put32(mem, TR_PTRS, TR_SLOT);
+            mem[PR_REC + 0x57u] = 8;
+            put32(mem, PR_REC + 0x1Eu, 0x00200030u);
+            (void)sis_13d38(PR_REC, &tr);
+            check(get16(mem, PR_REC + 0xA4u) == 0,
+                  "13d38 a phase past them all places nothing");
+
+            /* The last count answers 1. */
+            memset(mem + PR_REC, 0, 0xC0);
+            put32(mem, TR_PTRS, TR_SLOT);
+            mem[PR_REC + 0x57u] = 1;
+            put32(mem, PR_REC + 0x1Eu, 0x00200030u);
+            n = sis_13d38(PR_REC, &tr);
+            check(n == 1, "13d38 the answer is 1 when the count runs out");
+        }
     }
     {
         /* Presupport output feeds the support anchor. */

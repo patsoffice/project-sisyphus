@@ -599,6 +599,31 @@ struct sis_13ade {
 };
 
 int sis_13ade(uint32_t rec, const struct sis_13ade *t);
+
+/* Particle trail (FUN_00013D38): sis_13ade's sibling, sharing
+ * its offset table, its crossed output arrays and its answer.
+ * Where the ring puts eight particles around a circle, this
+ * strings them along a path from the record's own position to a
+ * target slot's, in THREE segments: before the path, the first
+ * half, the second.
+ *
+ * The target comes through two indirections: the byte at +0x58
+ * indexes `ptrs`, and the slot that names supplies the
+ * destination in its +0x4E long. Its +0x1F byte of $0D picks
+ * one of two offset pairs, the only branch in the setup.
+ *
+ * THE PHASE RUNS BACKWARDS: the working value is $20 less the
+ * +0x57 count, less twice the particle number. Particles ahead
+ * of the phase sit at the source, those past 8 are skipped, and
+ * the rest interpolate. A SKIPPED particle still advances the
+ * offset table by two, which is the easy thing to drop. */
+struct sis_13d38 {
+    uint8_t *mem;
+    uint32_t offs;   /* $1EF32, shared with the ring */
+    uint32_t ptrs;   /* $1F016, the slot pointer table */
+};
+
+int sis_13d38(uint32_t rec, const struct sis_13d38 *t);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 
