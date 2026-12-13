@@ -572,6 +572,33 @@ struct sis_28e00 {
 
 void sis_28e00(const struct sis_28e00 *t, uint32_t a, int16_t b,
                int16_t x, int16_t y);
+
+/* Particle ring (FUN_00013ADE): eight particles laid out around
+ * a ring whose angle advances $32 of 402 steps each time, from
+ * a sine table folded through four quadrants and a per-particle
+ * offset pair.
+ *
+ * A +0x57 byte of $64, $65 or $66 is a REQUEST rather than a
+ * count: it reseeds to $30, $18 or $24 and zeroes the angle at
+ * +0x2E. The byte is then decremented whatever it held, and the
+ * answer is 1 only when that leaves zero.
+ *
+ * Mode $0B at +0x1A runs the radius BACKWARDS, the working
+ * count becoming $24 minus itself, so the ring grows rather
+ * than shrinks.
+ *
+ * The two output arrays are CROSSED: accepted particles 0 to 3
+ * are written at +0xA4 and 4 upwards at +0x38, which is the
+ * reverse of the order the arrays appear in. The index counts
+ * ACCEPTED particles, so one failing the screen bounds does not
+ * advance it. */
+struct sis_13ade {
+    uint8_t *mem;
+    uint32_t sine;   /* $1EDA2, 402 steps folded by quadrant */
+    uint32_t offs;   /* $1EF32, a signed x/y pair per particle */
+};
+
+int sis_13ade(uint32_t rec, const struct sis_13ade *t);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 

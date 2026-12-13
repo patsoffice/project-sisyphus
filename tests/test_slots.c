@@ -2889,6 +2889,80 @@ int main(void)
               "25b40 a negative entry keeps its sign");
     }
     {
+        /* Particle ring. With the sine table all zeros both
+         * scaled terms vanish, so every particle lands at a
+         * known place and passes the bounds. That makes the
+         * CROSSED arrays decidable: ids 0 to 3 go to +0xA4 and
+         * 4 upwards to +0x38. */
+#define PR_REC 0x100u
+#define PR_SINE 0x400u
+#define PR_OFFS 0x800u
+        static uint8_t mem[0x900];
+        struct sis_13ade pr;
+        unsigned int k;
+        int r;
+
+        memset(&pr, 0, sizeof pr);
+        pr.mem = mem;
+        pr.sine = PR_SINE;
+        pr.offs = PR_OFFS;
+
+        memset(mem, 0, sizeof mem);
+        mem[PR_REC + 0x57u] = 0x20;
+        put32(mem, PR_REC + 0x1Eu, 0x00500050u);
+        r = sis_13ade(PR_REC, &pr);
+        check(mem[PR_REC + 0x57u] == 0x1F, "13ade the count steps down");
+        check(r == 0, "13ade and the answer is 0 while it remains");
+        check(mem[PR_REC + 0x1Cu] == 1, "13ade the +0x1C flag sets");
+        check(get16(mem, PR_REC + 0x2Eu) == 0x0A,
+              "13ade the angle advances by ten");
+        for (k = 0; k < 4u; k++) {
+            check(get16(mem, PR_REC + 0xA4u + k * 6u) ==
+                      (uint16_t)(0x10Bu + k),
+                  "13ade the first four go to +0xA4");
+            check(get16(mem, PR_REC + 0x38u + k * 6u) ==
+                      (uint16_t)(0x10Fu + k),
+                  "13ade and the last four to +0x38");
+            check(get16(mem, PR_REC + 0xA4u + k * 6u + 2u) == 0x50,
+                  "13ade x is the position with no radius");
+            check(get16(mem, PR_REC + 0xA4u + k * 6u + 4u) == 0x70,
+                  "13ade y is the position plus the count");
+        }
+
+        /* The three request values reseed rather than count. */
+        memset(mem, 0, sizeof mem);
+        mem[PR_REC + 0x57u] = 0x64;
+        (void)sis_13ade(PR_REC, &pr);
+        check(mem[PR_REC + 0x57u] == 0x2F, "13ade $64 reseeds to $30");
+
+        memset(mem, 0, sizeof mem);
+        mem[PR_REC + 0x57u] = 0x65;
+        (void)sis_13ade(PR_REC, &pr);
+        check(mem[PR_REC + 0x57u] == 0x17, "13ade $65 reseeds to $18");
+
+        memset(mem, 0, sizeof mem);
+        mem[PR_REC + 0x57u] = 0x66;
+        (void)sis_13ade(PR_REC, &pr);
+        check(mem[PR_REC + 0x57u] == 0x23, "13ade $66 reseeds to $24");
+
+        /* Mode $0B runs the radius backwards, which with a zero
+         * table shows up as the y offset. */
+        memset(mem, 0, sizeof mem);
+        mem[PR_REC + 0x57u] = 0x20;
+        mem[PR_REC + 0x1Au] = 0x0B;
+        put32(mem, PR_REC + 0x1Eu, 0x00500050u);
+        (void)sis_13ade(PR_REC, &pr);
+        check(get16(mem, PR_REC + 0xA4u + 4u) == (uint16_t)(0x24 - 0x20 + 0x50),
+              "13ade mode $0B inverts the count");
+
+        /* The answer is the count reaching zero. */
+        memset(mem, 0, sizeof mem);
+        mem[PR_REC + 0x57u] = 1;
+        put32(mem, PR_REC + 0x1Eu, 0x00500050u);
+        r = sis_13ade(PR_REC, &pr);
+        check(r == 1, "13ade the answer is 1 when the count runs out");
+    }
+    {
         /* Presupport output feeds the support anchor. */
         static uint8_t mem[0x600];
         static uint8_t slot[0x100];
