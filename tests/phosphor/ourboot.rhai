@@ -197,19 +197,28 @@ if seen_marb {
     throw "$158CC reached the pending record, so the marble arm " +
           "stopped being wired. Table: " + dump;
 }
-if !seen_foe {
-    throw "$1493C left the pending record: the foe arm stopped " +
-          "being reached or was wired without updating this check. " +
-          "Table: " + dump;
+if seen_foe {
+    throw "$1493C reached the pending record, so the foe arm " +
+          "stopped being wired. Table: " + dump;
 }
+
+// Both walks decline the one field that would cost a whole
+// sis_121b8, and both counts must be zero: a dead record never
+// reaches either call. A non-zero count means that table went
+// live, which no state this board dispatches can do, and the
+// shell context is then needed for real.
 let shell = sym32(m, "sis_board_shell_declined", 4);
+let fold = sym32(m, "sis_board_foe_declined", 4);
 if shell != 0 {
     throw "the $121B8 shell was declined " + shell + " times, so a " +
-          "marble record went live and the shell context is now " +
-          "needed for real.";
+          "marble record went live and that context is now needed.";
 }
-print("pub and marble arms wired: neither in the record, the shell " +
-      "declined 0 times, $1493C still pending");
+if fold != 0 {
+    throw "the $25E7C fold was declined " + fold + " times, so a foe " +
+          "slot went live and the shell context is now needed.";
+}
+print("four arms wired: none of $19BAA, $158CC or $1493C in the " +
+      "record, both declines at 0, $13EE6 and $251DE still pending");
 print("master machine: state $" + master.to_hex() +
       " dispatched every frame, 0 declined, " + pend_n + " pending records");
 

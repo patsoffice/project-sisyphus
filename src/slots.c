@@ -3330,7 +3330,12 @@ static void foe_chase(uint8_t *mem, uint32_t slot,
 static void foe_step(uint8_t *mem, uint32_t slot,
                      const struct sis_foestep *t)
 {
-    sis_25e7c(mem, slot, 2, t->d);
+    if (t->d != NULL) {
+        sis_25e7c(mem, slot, 2, t->d);
+    } else {
+        t->declined->slot = slot;
+        ++t->declined->n;
+    }
     if (setup_u32(mem, slot) == 0 && setup_u32(mem, slot + 4u) == 0) {
         mem[slot + 0x1Au] = 4;
     } else {

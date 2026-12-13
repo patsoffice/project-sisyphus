@@ -1367,7 +1367,15 @@ struct sis_foestep {
     uint32_t none;    /* passed through to sis_waynear */
     const struct sis_1bb08 *bb;
     const struct sis_respawn *rsp;
+    /* May be null, which DECLINES the $25E7C fold mode 2 runs
+     * and counts it, the same way sis_158cc's shell does and for
+     * the same reason: this is the one field that costs a whole
+     * sis_121b8. `declined` is then required.
+     *
+     * The gate only matters for a LIVE foe: sis_foetick returns
+     * on a +0x18 of 0 before any of this is read. */
     const struct sis_121b8 *d;
+    struct sis_121b8_decline *declined;
 };
 
 void sis_foestep(uint32_t slot, const struct sis_foestep *t);

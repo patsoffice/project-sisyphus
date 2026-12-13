@@ -1486,6 +1486,25 @@ int main(void)
         check(mem[FS_FOE + 0x1Au] == 3, "foestep j13 arm 6 ends in mode 3");
         check(mem[FS_PLAY + 0x57u] == 0, "foestep j13 arm 6 does not stamp");
 
+        /* j14: a null shell DECLINES the fold mode 2 runs and
+         * names the slot, rather than dereferencing it. The arm
+         * still reaches its own tail, so the mode still moves;
+         * only the fold is missing. That is what lets the board
+         * wire this walk without a sis_121b8. */
+        {
+            struct sis_121b8_decline dec;
+
+            memset(&dec, 0, sizeof dec);
+            fs.d = NULL;
+            fs.declined = &dec;
+            fs_foe(mem, 2);
+            sis_foestep(FS_FOE, &fs);
+            check(dec.n == 1 && dec.slot == FS_FOE,
+                  "foestep j14 a null shell declines the fold by slot");
+            fs.d = &shell;
+            fs.declined = NULL;
+        }
+
         {
             /* Per-foe driver: the eleven cases diff_14966.rhai
              * runs on the board. The sequence cases use a mode

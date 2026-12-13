@@ -332,3 +332,62 @@ const struct sis_158cc board_158cc = {
     .sight = &board_19baa.a40.e42.sight,
     .declined = &sis_board_shell_declined
 };
+
+/* ---- $1493C's foe walk ---- */
+
+/* The witness for the fold mode 2 would run. Separate from the
+ * marble one so a decline names which walk reached it. */
+struct sis_121b8_decline sis_board_foe_declined;
+
+/* $1493C ticks the four stride-$60 slots at $401302 in order,
+ * and owns nothing else: the count and the stride are the
+ * ROM's. Harvesting $1493C with one live foe is 9275 steps and
+ * names $401302 along with the player table, the count word,
+ * the two publish cells and the scroll reference - the set
+ * below, minus the paths that fixture did not take.
+ *
+ * SAME SPLIT AS THE MARBLE WALK. sis_foetick returns on a
+ * +0x18 of 0 before it reads anything, and all four slots are 0
+ * in every state this board dispatches: measured, $401302 +0x18
+ * through +0x1C2 +0x18 all read 0 after 500 frames. So the
+ * fields below are transcribed and unexercised, and the one
+ * that would cost a whole sis_121b8 is declined.
+ *
+ * The respawn and the sight are board_19baa's again. `tab`,
+ * `savex` and `savey` are the three fields no harvest reached,
+ * so they carry what the header records and are the first
+ * things to re-read if this walk ever goes live. */
+/* $150D0's packer: the two publish cells, the scroll reference,
+ * and the sight tables. All four came out of the harvest except
+ * the sight, which is board_19baa's spelling. */
+static const struct sis_150d0 board_foepack = {
+    .g690 = 0x400690u, /* harvest */
+    .g692 = 0x400692u, /* harvest */
+    .h97e = 0x40097Eu, /* harvest */
+    .sight = BOARD_SIGHT
+};
+
+const struct sis_foestep board_foestep = {
+    .mem = 0x00000000u,
+    .eff6 = 0x1EFF6u,   /* four target pointers */
+    .slots = 0x400018u, /* harvest: the player table */
+    .count = 0x400396u, /* harvest */
+    .avail = 0x400397u, /* the byte beside it */
+    .foes = 0x401302u,  /* harvest, and $1493C's own literal */
+    .sdis = 0x4003B8u,  /* $158B0 disable word */
+    .slatch = 0x401C48u, /* stand-in; matches B_SND_LATCH */
+    .lvl = 0x400394u,
+    .none = 0u,         /* sis_waynear ignores it */
+    .bb = &board_19baa.pub,
+    .rsp = &board_19baa.ground,
+    .d = NULL,          /* declined; see the witness above */
+    .declined = &sis_board_foe_declined
+};
+
+const struct sis_foetick board_foetick = {
+    .step = &board_foestep,
+    .tab = 0x2255Au,   /* UNCONFIRMED by harvest: the chase path */
+    .savex = 0x400684u, /* UNCONFIRMED: same path */
+    .savey = 0x400688u, /* UNCONFIRMED: same path */
+    .pack = &board_foepack
+};

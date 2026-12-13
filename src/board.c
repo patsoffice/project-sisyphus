@@ -697,6 +697,7 @@ struct sis_13068_decline sis_board_drive_declined;
  * .text_c through the catch-all. */
 extern const struct sis_19baa board_19baa;
 extern const struct sis_158cc board_158cc;
+extern const struct sis_foetick board_foetick;
 
 static const struct sis_12fd0 board_helper = {
     .mem = SIS_MEM,
@@ -725,7 +726,7 @@ static const struct sis_10fce board_frame = {
     .helper = &board_helper,
     .score = &board_scoreup,
     .foes = B_FOES,
-    .foe = NULL,     /* $1493C through $14966 */
+    .foe = &board_foetick, /* $1493C, wired; its fold is declined */
     .ghosts = B_GHOSTS,
     .ghost = &board_ghost,
     .recs = &board_recwalk,
