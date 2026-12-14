@@ -2332,25 +2332,38 @@ static void t_counter(void)
  * left, so $12174's base and $12186's base share it: the two arms
  * that use them are different vectors and each re-stages. */
 
+/* The $400390 run, at the board's own displacements. The context
+ * carries `master` alone and the port reaches the rest by
+ * displacement, so these are derived: a fixture that spread them
+ * would be describing a layout no board has. A wrong displacement in
+ * the port still fails here - it writes a cell no assertion below
+ * expects, and the one that should have changed did not. */
 #define R_MASTER 0xC100u
-#define R_SETUP 0xC104u
+#define R_SETUP (R_MASTER + 2u)
 #define R_TIMER 0xC108u
-#define R_F3E2 0xC10Cu
-#define R_F3E4 0xC10Eu
-#define R_F3E8 0xC110u
-#define R_F3EA 0xC112u
-#define R_F3EE 0xC114u
-#define R_F3F0 0xC116u
-#define R_F3A4 0xC118u
-#define R_F3AC 0xC11Au
-#define R_F394 0xC11Cu
-#define R_F396 0xC120u
+/* The $4003E2 run, likewise. Placed clear of R_MASTER's, which now
+ * reaches to +$1C: at the old 0xC10C the two overlapped and
+ * R_F3EA landed on R_F3A4's cell. On the board they are $36 apart. */
+#define R_F3E2 0xC150u
+#define R_F3E4 (R_F3E2 + 2u)
+#define R_F3E8 (R_F3E2 + 6u)
+#define R_F3EA (R_F3E2 + 8u)
+#define R_F3EE (R_F3E2 + 0xCu)
+#define R_F3F0 (R_F3E2 + 0xEu)
+#define R_F3A4 (R_MASTER + 0x14u)
+#define R_F3AC (R_MASTER + 0x1Cu)
+#define R_F394 (R_MASTER + 4u)
+#define R_F396 (R_MASTER + 6u)
 #define R_F460 0xC124u
-#define R_F39A 0xC126u
+#define R_F39A (R_MASTER + 0xAu)
 #define R_F768 0xC128u
+/* One base, and the two behind it. The context carries w6 alone and
+ * reaches the others by displacement, so these are derived rather
+ * than restated: a fixture that moved one of them independently
+ * would be describing a layout no board has. */
 #define R_W6 0xC12Cu
-#define R_W8 0xC12Eu
-#define R_WA 0xC130u
+#define R_W8 (R_W6 + 2u)
+#define R_WA (R_W6 + 4u)
 #define R_T54 0xC132u
 #define R_T56 0xC134u
 #define R_T58 0xC136u
@@ -2478,26 +2491,15 @@ static void base_1101e(uint16_t state)
 
     memset(&mctx, 0, sizeof mctx);
     mctx.mem = mem;
+    /* Two bases, not fifteen fields: the rest of each run is reached
+     * by displacement. */
     mctx.master = R_MASTER;
-    mctx.setup = R_SETUP;
     mctx.timer = R_TIMER;
     mctx.slots = R_SLOTS;
     mctx.f3e2 = R_F3E2;
-    mctx.f3e4 = R_F3E4;
-    mctx.f3e8 = R_F3E8;
-    mctx.f3ea = R_F3EA;
-    mctx.f3ee = R_F3EE;
-    mctx.f3f0 = R_F3F0;
-    mctx.f3a4 = R_F3A4;
-    mctx.f3ac = R_F3AC;
-    mctx.f394 = R_F394;
-    mctx.f396 = R_F396;
     mctx.f460 = R_F460;
-    mctx.f39a = R_F39A;
     mctx.f768 = R_F768;
     mctx.w6 = R_W6;
-    mctx.w8 = R_W8;
-    mctx.wa = R_WA;
     mctx.t54 = R_T54;
     mctx.t56 = R_T56;
     mctx.t58 = R_T58;

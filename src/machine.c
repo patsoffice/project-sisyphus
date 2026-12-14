@@ -629,7 +629,7 @@ void sis_pend(struct sis_pending *p, uint32_t entry)
 }
 
 /* $011070: the sound sequence. Every callee is ported. */
-static void sis_1101e_s5(const struct sis_1101e *t)
+static __attribute__((noinline)) void sis_1101e_s5(const struct sis_1101e *restrict t)
 {
     uint8_t *mem = t->mem;
 
@@ -640,9 +640,9 @@ static void sis_1101e_s5(const struct sis_1101e *t)
     sis_11428(t->clear);
     /* $01109C: 1 against $400396, so exactly 1 picks $62. */
     (void)sis_sound(mem, t->snd_dis, t->snd_latch,
-                    (rd_w(mem, t->f396) == 1u) ? 0x62u : 0x63u);
+                    (rd_w(mem, t->master + 6u) == 1u) ? 0x62u : 0x63u);
     /* $0110C4 sign-extends the ROM byte into the word. */
-    wr_w(mem, t->f394, (uint16_t)(int16_t)(int8_t)mem[t->seed]);
+    wr_w(mem, t->master + 4u, (uint16_t)(int16_t)(int8_t)mem[t->seed]);
     sis_slotreset(t->reset);
     sis_16ec6(mem, t->level, t->build);
     sis_10504(t->prep);
@@ -651,31 +651,31 @@ static void sis_1101e_s5(const struct sis_1101e *t)
 
 /* $0110EA: attract. All of the logic is this routine's own; only
  * $28232 and $10FCE are missing and neither answer is used. */
-static void sis_1101e_s1(const struct sis_1101e *t)
+static __attribute__((noinline)) void sis_1101e_s1(const struct sis_1101e *restrict t)
 {
     uint8_t *mem = t->mem;
-    int16_t ea = (int16_t)rd_w(mem, t->f3ea);
+    int16_t ea = (int16_t)rd_w(mem, t->f3e2 + 8u);
 
     /* $0110EA: flavour 1 with the threshold at or above $18 drops
      * the three flavour-B descriptors and forces the kick. */
-    if (mem[t->f3ee] == 1u && ea >= 0x18) {
+    if (mem[t->f3e2 + 0xCu] ==1u && ea >= 0x18) {
         unsigned int i;
 
         for (i = 0; i < 3u; i++)
             (void)bios_dereg(mem, t->dreg, t->dereg[i]);
         wr_w(mem, t->timer, 0xFFFF);
-    } else if (mem[t->f3ee] == 0u && ea >= 0x0C) {
+    } else if (mem[t->f3e2 + 0xCu] ==0u && ea >= 0x0C) {
         /* $01112C: flavour 0 forces the kick with no dereg. */
         wr_w(mem, t->timer, 0xFFFF);
     }
 
     /* $011142 */
     if ((int16_t)rd_w(mem, t->timer) == -1) {
-        if (rd_w(mem, t->setup) == 2u) {
+        if (rd_w(mem, t->master + 2u) == 2u) {
             sis_11654(t->loader);
         } else {
             mem[t->slots + 0x6Eu] = 0xFF;
-            wr_w(mem, t->setup, 2);
+            wr_w(mem, t->master + 2u, 2);
             /* Gated like every other sub-context in this file; this
              * one was not, and arm 1 only started running once
              * $117B2 moved the master word off 0. A null here is a
@@ -700,11 +700,11 @@ static void sis_1101e_s1(const struct sis_1101e *t)
 
         wr_w(mem, t->timer, n);
         if (n == 0u) {
-            uint16_t s = (uint16_t)(rd_w(mem, t->setup) + 1u);
+            uint16_t s = (uint16_t)(rd_w(mem, t->master + 2u) + 1u);
 
             if ((int16_t)s > 2)
                 s = 0;
-            wr_w(mem, t->setup, s);
+            wr_w(mem, t->master + 2u, s);
             /* The sibling of the gate above. clang-analyzer found
              * this one as soon as that gate taught it the field can
              * be null, which is a better reviewer than I was. */
@@ -717,24 +717,24 @@ static void sis_1101e_s1(const struct sis_1101e *t)
 
     /* $01119C: the frame driver runs only with the setup word at
      * zero and the master word still 1. */
-    if (rd_w(mem, t->setup) == 0u && rd_w(mem, t->master) == 1u)
+    if (rd_w(mem, t->master + 2u) == 0u && rd_w(mem, t->master) == 1u)
         sis_10fce(t->frame);
 }
 
 /* $011202: the end of a game. */
-static void sis_1101e_s2(const struct sis_1101e *t)
+static __attribute__((noinline)) void sis_1101e_s2(const struct sis_1101e *restrict t)
 {
     uint8_t *mem = t->mem;
     uint32_t args[BIOS_AUDIT_ARGS];
     int32_t first;
 
-    mem[t->f3ac] = 0;
+    mem[t->master + 0x1Cu] = 0;
     /* $01120A: $4003A4 of exactly 1 makes the index 2. */
-    first = (mem[t->f3a4] == 1u) ? 2 : 1;
+    first = (mem[t->master + 0x14u] == 1u) ? 2 : 1;
 
     args[0] = rd_l(mem, t->slots + 0xBCu);
     args[2] = rd_l(mem, t->slots + 0x19Eu);
-    if (rd_w(mem, t->f396) == 1u) {
+    if (rd_w(mem, t->master + 6u) == 1u) {
         /* $011218 and $01122C: both indices collapse to zero. */
         args[1] = 0;
         args[3] = 0;
@@ -748,7 +748,7 @@ static void sis_1101e_s2(const struct sis_1101e *t)
     args[6] = (uint32_t)(int32_t)(int8_t)mem[t->t58];
     bios_stage_audit(t->audit, args);
 
-    mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
+    mem[t->f3e2 + 0xEu] = (uint8_t)(mem[t->f3e2 + 0xEu] + 1u);
     if (t->clear != NULL)
         sis_11428(t->clear);
     else
@@ -767,20 +767,20 @@ static void sis_1101e_s2(const struct sis_1101e *t)
     sis_pend(t->pend, SIS_PEND_11B18);
     sis_pend(t->pend, SIS_PEND_11B18);
 
-    wr_w(mem, t->f394, 1);
+    wr_w(mem, t->master + 4u, 1);
     wr_w(mem, t->master, 1);
     /* $0112EE: a threshold of -1 is left alone and the budget call
      * is skipped entirely. */
-    if ((int16_t)rd_w(mem, t->f3ea) != -1)
-        wr_w(mem, t->f3ea, (uint16_t)bios_budget(mem, t->bios));
+    if ((int16_t)rd_w(mem, t->f3e2 + 8u) != -1)
+        wr_w(mem, t->f3e2 + 8u, (uint16_t)bios_budget(mem, t->bios));
     sis_288f8(mem, t->sndpick);
-    mem[t->f3e4] = 0;
-    wr_w(mem, t->setup, 2);
+    mem[t->f3e2 + 2u] = 0;
+    wr_w(mem, t->master + 2u, 2);
     wr_w(mem, t->timer, 0x96);
 }
 
 /* $011332: transition and cleanup. */
-static void sis_1101e_s3(const struct sis_1101e *t)
+static __attribute__((noinline)) void sis_1101e_s3(const struct sis_1101e *restrict t)
 {
     uint8_t *mem = t->mem;
     uint16_t n;
@@ -788,15 +788,15 @@ static void sis_1101e_s3(const struct sis_1101e *t)
     sis_diesound(mem, t->snd_dis, t->snd_latch, t->lvl3);
     wr_w(mem, t->f768, 0xFFFF);
     /* $011342: exactly 3 adds the $11 jingle. */
-    if (rd_w(mem, t->f394) == 3u)
+    if (rd_w(mem, t->master + 4u) == 3u)
         (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x11);
-    mem[t->w8] = 0;
+    mem[t->w6 + 2u] = 0;
     mem[t->w6] = 0;
-    mem[t->wa] = 0;
-    mem[t->f39a] = 1;
-    mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
-    n = (uint16_t)(rd_w(mem, t->f394) + 1u);
-    wr_w(mem, t->f394, n);
+    mem[t->w6 + 4u] = 0;
+    mem[t->master + 0xAu] = 1;
+    mem[t->f3e2 + 0xEu] = (uint8_t)(mem[t->f3e2 + 0xEu] + 1u);
+    n = (uint16_t)(rd_w(mem, t->master + 4u) + 1u);
+    wr_w(mem, t->master + 4u, n);
 
     sis_pend(t->pend, SIS_PEND_118D2);
 
@@ -819,18 +819,18 @@ static void sis_1101e_s3(const struct sis_1101e *t)
 }
 
 /* $0113D0: the re-entry clear. */
-static void sis_1101e_s6(const struct sis_1101e *t)
+static __attribute__((noinline)) void sis_1101e_s6(const struct sis_1101e *restrict t)
 {
     uint8_t *mem = t->mem;
 
-    mem[t->w8] = 0;
+    mem[t->w6 + 2u] = 0;
     mem[t->w6] = 0;
-    mem[t->wa] = 0;
+    mem[t->w6 + 4u] = 0;
     sis_12174(mem, t->play);
     t->lvl->level = 0;
     sis_lvltable(t->lvl);
     (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x1B);
-    mem[t->f3e8] = 0;
+    mem[t->f3e2 + 6u] = 0;
     sis_pend(t->pend, SIS_PEND_18A88);
     sis_delay(0xB4, t->tick, t->counter, mem + t->master);
     mem[t->f3e2] = 0;
@@ -930,7 +930,7 @@ void sis_10fce(const struct sis_10fce *t)
         sis_pend(t->pend, SIS_PEND_28624);
 }
 
-void sis_1101e(const struct sis_1101e *t)
+void sis_1101e(const struct sis_1101e *restrict t)
 {
     uint8_t *mem = t->mem;
     int16_t state = (int16_t)rd_w(mem, t->master);
@@ -958,8 +958,8 @@ void sis_1101e(const struct sis_1101e *t)
          * restore belongs to the master-word-zero tail. That tail
          * branches on what $16A20 did to the master word, so this
          * arm stops at the record - see the header. */
-        mem[t->w8] = 0;
-        mem[t->f39a] = 1;
+        mem[t->w6 + 2u] = 0;
+        mem[t->master + 0xAu] = 1;
         sis_frame_wait(t->tick, t->counter);
         sis_pend(t->pend, SIS_PEND_16A20);
         break;

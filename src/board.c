@@ -787,16 +787,20 @@ extern const struct sis_11452 board_setupm;
 
 static const struct sis_1101e board_master = {
     .mem = SIS_MEM,
-    .master = B_MASTER, .setup = B_SETUP, .timer = B_TIMER,
+    /* One field for the $400390 run: B_SETUP, B_TOGGLE, B_F396,
+     * B_F39A, B_F3A4 and B_F3AC are +2, +4, +6, +$A, +$14 and +$1C
+     * off it, and the code reaches them by displacement. */
+    .master = B_MASTER, .timer = B_TIMER,
     .slots = B_SLOTS,
-    .f3e2 = B_F3E2, .f3e4 = B_F3E4, .f3e8 = B_F3E8, .f3ea = B_F3EA,
-    .f3ee = B_F3EE, .f3f0 = B_F3F0, .f3a4 = B_F3A4, .f3ac = B_F3AC,
-    .f394 = B_TOGGLE, .f396 = B_F396, .f460 = B_F460, .f39a = B_F39A,
+    /* Likewise the $4003E2 run: B_F3E4, B_F3E8, B_F3EA, B_F3EE and
+     * B_F3F0 are +2, +6, +8, +$C and +$E off it. */
+    .f3e2 = B_F3E2,
+    .f460 = B_F460,
     .f768 = B_F768,
     /* Arm 6's playfield clear. The only field that arm needed: its
      * level table, sound, delay and cell writes were all here. */
     .play = B_PLAY,
-    .w6 = B_W6, .w8 = B_W8, .wa = B_WA,
+    .w6 = B_W6,   /* $400008 and $40000A ride at +2 and +4 */
     .t54 = B_T54, .t56 = B_T56, .t58 = B_T58,
     .seed = B_SEED,
     .dereg = {B_MDEREG0, B_MDEREG1, B_MDEREG2},

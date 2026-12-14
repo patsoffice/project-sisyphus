@@ -466,27 +466,38 @@ void sis_pend(struct sis_pending *p, uint32_t entry);
  * against each field below. */
 struct sis_1101e {
     uint8_t *mem;
-    uint32_t master;  /* $400390, the word dispatched on */
-    uint32_t setup;   /* $400392, the setup machine's own state */
+    /* $400390, the word dispatched on, and the base of the run that
+     * follows it: the setup machine's own state at +2 ($400392),
+     * +4 ($400394), +6 ($400396), +$A ($40039A), +$14 ($4003A4,
+     * which picks the audit index) and +$1C ($4003AC). See w6 below
+     * for why a run of cells is one field and displacements. */
+    uint32_t master;
     uint32_t timer;   /* $40075A */
     uint32_t slots;   /* $400018; +$6E is the stamp, +$BC and
                        * +$19E the two trackball mirrors */
-    uint32_t f3e2;    /* $4003E2 */
-    uint32_t f3e4;    /* $4003E4 */
-    uint32_t f3e8;    /* $4003E8 */
-    uint32_t f3ea;    /* $4003EA, the attract threshold */
-    uint32_t f3ee;    /* $4003EE, which flavour $11654 ran */
-    uint32_t f3f0;    /* $4003F0, the frame byte */
-    uint32_t f3a4;    /* $4003A4, picks the audit index */
-    uint32_t f3ac;    /* $4003AC */
-    uint32_t f394;    /* $400394 */
-    uint32_t f396;    /* $400396 */
+    /* $4003E2, and the run behind it: +2 ($4003E4), +6 ($4003E8),
+     * +8 ($4003EA, the attract threshold), +$C ($4003EE, which
+     * flavour $11654 ran) and +$E ($4003F0, the frame byte).
+     *
+     * STILL A FIELD, where $400006 is a symbol, because five other
+     * contexts reach cells in this run - sis_10fce's `heart` and
+     * sis_1464a's `e2` and `count` among them - and a cell cannot be
+     * half migrated: on a board both spellings resolve to the same
+     * address, but on a host one is an array and the other is a cell
+     * inside `mem`, so the two would silently disagree. The run moves
+     * when all of its owners move together. */
+    uint32_t f3e2;
+    /* $4003A4, $4003AC, $400394, $400396 and $40039A are gone: they
+     * are displacements off `master` above. */
     uint32_t f460;    /* $400460 */
-    uint32_t f39a;    /* $40039A */
     uint32_t f768;    /* $400768 */
-    uint32_t w6;      /* $400006 */
-    uint32_t w8;      /* $400008, the byte state 4 saves */
-    uint32_t wa;      /* $40000A */
+    /* $400006, with $400008 - the byte state 4 saves - and $40000A
+     * behind it at +2 and +4. ONE FIELD FOR THE RUN: a field per cell
+     * costs an address load at every use, where an 8-bit displacement
+     * off a base already in a register is free - the m68k (d8,An,Xn)
+     * mode is the same four bytes as (An,Xn). The cells are adjacent
+     * on the board and a fixture has to keep them so. */
+    uint32_t w6;
     uint32_t t54;     /* $400654, an audit tally */
     uint32_t t56;     /* $400656 */
     uint32_t t58;     /* $400658 */
@@ -520,7 +531,13 @@ struct sis_1101e {
     volatile uint8_t *counter;
 };
 
-void sis_1101e(const struct sis_1101e *t);
+/* `restrict` is not decoration. Every store through t->mem may alias
+ * *t as far as GCC is concerned, so without it a field is reloaded
+ * after each one - three identical loads of t->w6 for three adjacent
+ * byte clears. It only pays alongside the shared-base layout above:
+ * with a field per cell there was nothing to reuse, and it bought
+ * two bytes; with the cells behind one base it buys eighteen. */
+void sis_1101e(const struct sis_1101e *restrict t);
 
 /* $10FCE: the per-frame driver, called from the master machine's
  * arm 0 and from arm 1 once the setup word and the master word are
