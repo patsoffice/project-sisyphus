@@ -90,5 +90,5 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1abd4(int32_t key)
 __attribute__((section(".rom3_shim"))) void rom3_1a9cc(uint32_t dst,
                                                        uint32_t src)
 {
-    sis_1a9cc(ROM3_MEM, dst, src);
+    sis_1a9cc(dst, src);
 }

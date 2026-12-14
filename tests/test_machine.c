@@ -837,7 +837,7 @@ static void t_pack(void)
             put16(b + k * 8u,
                   (uint16_t)(0x1234u + pass * 0x111u + k * 0x2Bu));
     }
-    sis_1a9cc(mem, P_DST, P_SRC);
+    sis_1a9cc(P_DST, P_SRC);
     for (k = 0; k < 54u; k++)
         if (mem[P_DST + k] != pack_want[k])
             same = 0;
@@ -852,7 +852,7 @@ static void t_pack(void)
     for (pass = 0; pass < 6u; pass++)
         for (k = 0; k < 8u; k++)
             put16(P_SRC + pass * 0x40u + k * 8u, (uint16_t)(1u << k));
-    sis_1a9cc(mem, P_DST, P_SRC);
+    sis_1a9cc(P_DST, P_SRC);
     /* Worked through for pass 0, where the eight source words
      * hold 1, 2, 4, ... 128:
      *   src[0] is 1, shifted left 6      -> $0040

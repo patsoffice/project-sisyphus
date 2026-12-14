@@ -68,8 +68,11 @@ void sis_stage_bank(struct sis_bankreq *stage, uint32_t entry,
  * on low words and leave the high half alone; rorl rotates all
  * 32 bits, always over a word the ROM has just zero-extended;
  * swap exchanges the halves; and one orb reaches only the low
- * byte. */
-void sis_1a9cc(uint8_t *mem, uint32_t dst, uint32_t src);
+ * byte.
+ *
+ * NO `mem` PARAMETER: the ROM passes two arguments and so does this,
+ * so the genuine ROM can call it with no shim beyond a jmp. */
+void sis_1a9cc(uint32_t dst, uint32_t src);
 
 /* $1ABD4: find a word in a sorted table and answer its index.
  *

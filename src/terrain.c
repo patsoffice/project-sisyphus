@@ -6,7 +6,16 @@
 #include "machine.h"
 #include "membus.h"
 
-/* ROR.L by a count the ROM always keeps under 32. */
+/* ROR.L by a count the ROM always keeps under 32.
+ *
+ * KEEP THIS, and do not "simplify" $1A9CC's use of it. Tracking the
+ * two halves as separate uint16_t instead looks cleaner and measured
+ * SLOWER - 2967 cycles against 2585 - because reaching the high half
+ * that way needs a shift of 12 and THE 68010 CANNOT ENCODE A SHIFT
+ * IMMEDIATE ABOVE 8. GCC emits `moveq #12,%d0; lslw %d0,%d1`, a
+ * variable shift costing 8 + 2*12 cycles, where `ror.l #4` reaches the
+ * same bits for 8 + 2*4. The ROM's rotate-and-swap idiom is not a
+ * quirk; it is the cheap encoding. */
 static uint32_t ror32(uint32_t v, unsigned int n)
 {
     return (v >> n) | (v << (32u - n));
@@ -36,55 +45,62 @@ void sis_stage_bank(struct sis_bankreq *stage, uint32_t entry,
         stage->perform(entry, arg);
 }
 
-void sis_1a9cc(uint8_t *mem, uint32_t dst, uint32_t src)
+void sis_1a9cc(uint32_t dst, uint32_t src)
 {
-    unsigned int pass;
+    uint8_t *d = SIS_AT(dst);
+    const uint8_t *s = SIS_AT(src);
+    /* The end, not a pass counter. With both, GCC merged them into one
+     * induction variable - the offset - and then had to reload the base
+     * from the stack every iteration and write INDEXED, which cost more
+     * than the counter saved. 54 bytes: five rounds of ten and one of
+     * four, the sixth stopping after its first long. */
+    const uint8_t *last = d + 54;
 
-    for (pass = 0; ; pass++) {
+    for (;;) {
         uint32_t d0;
         uint32_t d1;
 
         /* $1A9D8 to $1A9F4: the first long. */
-        d1 = (uint16_t)(rd_w(mem, src) << 6);
-        d0 = ror32(rd_w(mem, src + 8u), 4);
+        d1 = (uint16_t)(rd_be16(s) << 6);
+        d0 = ror32(rd_be16(s + 8u), 4);
         d0 = orw(d0, (uint16_t)d1);
         d0 = swap32(d0);
-        d1 = (uint16_t)(rd_w(mem, src + 0x10u) << 2);
+        d1 = (uint16_t)(rd_be16(s + 0x10u) << 2);
         d0 = orw(d0, (uint16_t)d1);
         /* $1A9F0 is an or.b, so only the low byte. */
         d0 = (d0 & 0xFFFFFF00u) |
-            (uint8_t)((uint8_t)d0 | mem[src + 0x18u]);
-        wr_l(mem, dst, d0);
-        dst += 4u;
+            (uint8_t)((uint8_t)d0 | s[0x18u]);
+        wr_be32(d, d0);
+        d += 4;
 
         /* $1A9F6: tested here, after that long, so the sixth pass
          * stops with only four bytes written. */
-        if (pass == 5u)
+        if (d == last)
             return;
 
         /* $1A9FE to $1AA22: the second long. */
-        d1 = (uint16_t)(rd_w(mem, src + 0x18u) << 8);
-        d0 = ror32(rd_w(mem, src + 0x20u), 2);
+        d1 = (uint16_t)(rd_be16(s + 0x18u) << 8);
+        d0 = ror32(rd_be16(s + 0x20u), 2);
         d0 = orw(d0, (uint16_t)d1);
         d0 = swap32(d0);
-        d1 = (uint16_t)(rd_w(mem, src + 0x28u) << 4);
+        d1 = (uint16_t)(rd_be16(s + 0x28u) << 4);
         d0 = orw(d0, (uint16_t)d1);
         /* $1AA1E rotates all 32 bits of a freshly zero-extended
          * word, and both halves of the result are used: the low
          * one here and the high one after the swap below. */
-        d1 = ror32(rd_w(mem, src + 0x30u), 6);
+        d1 = ror32(rd_be16(s + 0x30u), 6);
         d0 = orw(d0, (uint16_t)d1);
-        wr_l(mem, dst, d0);
-        dst += 4u;
+        wr_be32(d, d0);
+        d += 4;
 
         /* $1AA24 to $1AA2A: the trailing word carries what the
          * rotate pushed into the high half. */
         d1 = swap32(d1);
-        d1 = orw(d1, rd_w(mem, src + 0x38u));
-        wr_w(mem, dst, (uint16_t)d1);
-        dst += 2u;
+        d1 = orw(d1, rd_be16(s + 0x38u));
+        wr_be16(d, (uint16_t)d1);
+        d += 2;
 
-        src += 0x40u;
+        s += 0x40u;
     }
 }
 
@@ -552,7 +568,7 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
                 rd_be16(b->rowtab
                         + (size_t)((((int32_t)top >> 1) + i) * 2));
 
-            sis_1a9cc(mem, b->playfield + off,
+            sis_1a9cc(b->playfield + off,
                       b->cells + (uint32_t)i * 0x160u);
         }
     } while (word != 0xFFFFu);
