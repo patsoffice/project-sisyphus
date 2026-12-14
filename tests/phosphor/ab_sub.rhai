@@ -91,6 +91,26 @@ const ROUTINES = [
         // Not reached in attract: the first call is at frame 1321.
         "warmup": 1280,
         "answer": false
+    },
+    #{
+        // The sound trigger, and the first substituted routine that is
+        // NOT a leaf: on the enabled path it calls BIOS slot $23C to
+        // reach the sound board, which src/rom3.c's shim performs.
+        //
+        // WHAT THIS DOES NOT VERIFY, tested rather than assumed: that
+        // the delivery happened. Removing the BIOS call from the shim
+        // and returning 1 instead STILL PASSES - the BIOS leaves 1 in
+        // D0 too, so D0 is not a witness. Agreement here covers the
+        // argument, the suppression read and the answer; whether a
+        // sound actually plays has to be judged by playing the game or
+        // by watching the sound CPU, and neither is this test.
+        "name": "158AC",
+        "control": 0x158AC,
+        "nargs": 1,
+        "inputs": [[0x4003B8, 2]],
+        "outputs": [],
+        "after": [],
+        "answer": true
     }
 ];
 

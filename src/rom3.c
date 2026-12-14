@@ -45,6 +45,7 @@ void _rom3_entry(void);
 int32_t rom3_1abd4(int32_t key);
 void rom3_1a9cc(uint32_t dst, uint32_t src);
 int32_t rom3_26b66(int32_t v);
+int32_t rom3_158ac(int32_t id);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -113,4 +114,30 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_26b66(int32_t v)
 {
     sis_qpush(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 7u, (uint8_t)v);
     return v;
+}
+
+/* $158AC: play a sound, unless suppressed.
+ *
+ * THE SHIM PERFORMS THE DELIVERY, and that is the point of it. The ROM
+ * reads the suppression word, and on the enabled path calls BIOS slot
+ * $23C with the id sign-extended to a long - which is what actually
+ * reaches the 6502 sound board. src/slots.c cannot do that: it is
+ * compiled for hosts too, and a host has no BIOS. So sis_sound stages
+ * the id and answers whether it was suppressed, and HERE, where a real
+ * machine is a given, the answer is turned into a real sound.
+ *
+ * That is why substituting this routine does not silence the game.
+ *
+ * The ROM sign-extends the BYTE at $7(A7) through ext.w and ext.l, so
+ * an id above $7F reaches the BIOS negative; (int8_t) reproduces it.
+ * The enabled path answers whatever the BIOS left in D0, the
+ * suppressed path 0, which is what $158B8's moveq does. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_158ac(int32_t id)
+{
+    int32_t (*deliver)(int32_t) =
+        (int32_t (*)(int32_t))(uintptr_t)BIOS_SLOT_23C_ADDR;
+
+    if (!sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, (uint8_t)id))
+        return 0;
+    return deliver((int32_t)(int8_t)id);
 }
