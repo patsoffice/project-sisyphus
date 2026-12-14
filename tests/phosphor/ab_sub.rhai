@@ -26,6 +26,10 @@
 const CONTROL_SET = "build/romset-stock";
 const SUB_SET = "build/romset-mod";
 const CALLS = 60;
+// Default warmup. PER ROUTINE, because reachability is: $1ABD4 and
+// $1A9CC run throughout the attract path, while $26B66's first call is
+// at frame 1321 - a single global warmup either misses it or makes the
+// other two wait for nothing.
 const WARMUP = 300;
 
 // ONE ENTRY PER SUBSTITUTED ROUTINE. `control` is the ROM's own entry,
@@ -59,6 +63,7 @@ const ROUTINES = [
         "nargs": 1,
         "inputs": [[0x40065A, 4], [0x40065E, 4]],
         "outputs": [],
+        "after": [],
         "answer": true
     },
     #{
@@ -68,6 +73,23 @@ const ROUTINES = [
         "inputs": [],
         // Five rounds of ten bytes and one of four, at `dst`.
         "outputs": [[0, 54]],
+        "after": [],
+        "answer": false
+    },
+    #{
+        // The queue push. Its whole effect is in sis_dispq - the
+        // cursor long it advances and the byte it leaves behind - at a
+        // FIXED address rather than one it was handed, so neither
+        // `inputs` (read before the call) nor `outputs` (based on an
+        // argument) can see it. That is what `after` is for.
+        "name": "26B66",
+        "control": 0x26B66,
+        "nargs": 1,
+        "inputs": [[0x400408, 4]],
+        "outputs": [],
+        "after": [[0x400408, 4], [0x40040C, 4]],
+        // Not reached in attract: the first call is at frame 1321.
+        "warmup": 1280,
         "answer": false
     }
 ];
@@ -145,6 +167,9 @@ fn record(set, r, shim, elf, calls, warmup, label) {
             for spec in r.outputs {
                 for b in rdbytes(m, args[spec[0]], spec[1]) { wrote.push(b); }
             }
+            // Fixed addresses, for a routine whose effect is not at an
+            // address it was handed.
+            for spec in r.after { wrote.push(rd(m, spec[0], spec[1])); }
         }
         out.push(#{
             "args": args,
@@ -172,9 +197,10 @@ for r in ROUTINES {
     // The control runs the GENUINE routine, so it is watched at the
     // ROM's own address; only the substituted set has a shim.
     let shim = "rom3_" + r.name.to_lower();
-    let a = record(CONTROL_SET, r, (), ROM3_ELF, CALLS, WARMUP,
+    let warm = if r.warmup == () { WARMUP } else { r.warmup };
+    let a = record(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm,
                    "  $" + r.name + " control    ");
-    let b = record(SUB_SET, r, shim, ROM3_ELF, CALLS, WARMUP,
+    let b = record(SUB_SET, r, shim, ROM3_ELF, CALLS, warm,
                    "  $" + r.name + " substituted");
 
     if a.len() == 0 {

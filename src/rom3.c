@@ -28,6 +28,8 @@
  */
 #include <stdint.h>
 
+#include "memmap.h"
+#include "slots.h"
 #include "terrain.h"
 
 /* Prototypes for the shims. Nothing in this image calls them - the
@@ -42,6 +44,7 @@
 void _rom3_entry(void);
 int32_t rom3_1abd4(int32_t key);
 void rom3_1a9cc(uint32_t dst, uint32_t src);
+int32_t rom3_26b66(int32_t v);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -91,4 +94,23 @@ __attribute__((section(".rom3_shim"))) void rom3_1a9cc(uint32_t dst,
                                                        uint32_t src)
 {
     sis_1a9cc(dst, src);
+}
+
+/* $26B66: push a byte at the queue cursor and advance it, clamped.
+ *
+ * THE SHIM RE-SPECIALISES, and this one cannot be a bare jmp. The ROM
+ * has a separate routine per queue with the cursor and cap as
+ * instruction literals; this port has one function and a context per
+ * queue, which is the right shape for our code and the wrong shape for
+ * being called by Atari's. So the shim supplies $26B66's own pair -
+ * sis_dispq, whose cursor is at 0 and whose cap is its last byte - and
+ * that is exactly what a shim is for.
+ *
+ * It returns int32_t only because the ROM leaves D0 holding the byte
+ * it was passed; nothing reads it, and ab_sub compares the CELL and the
+ * byte written rather than D0. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_26b66(int32_t v)
+{
+    sis_qpush(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 7u, (uint8_t)v);
+    return v;
 }
