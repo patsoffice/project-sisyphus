@@ -792,15 +792,15 @@ static const struct sis_1101e board_master = {
      * off it, and the code reaches them by displacement. */
     .master = B_MASTER, .timer = B_TIMER,
     .slots = B_SLOTS,
-    /* Likewise the $4003E2 run: B_F3E4, B_F3E8, B_F3EA, B_F3EE and
-     * B_F3F0 are +2, +6, +8, +$C and +$E off it. */
+    /* The $4003E2 run is still a field; $400006 is not wired at all,
+     * because sys1.ld names it and the code reaches it as
+     * sis_ram_006. See machine.h for why the two differ. */
     .f3e2 = B_F3E2,
     .f460 = B_F460,
     .f768 = B_F768,
     /* Arm 6's playfield clear. The only field that arm needed: its
      * level table, sound, delay and cell writes were all here. */
     .play = B_PLAY,
-    .w6 = B_W6,   /* $400008 and $40000A ride at +2 and +4 */
     .t54 = B_T54, .t56 = B_T56, .t58 = B_T58,
     .seed = B_SEED,
     .dereg = {B_MDEREG0, B_MDEREG1, B_MDEREG2},

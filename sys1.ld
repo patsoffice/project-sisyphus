@@ -316,6 +316,25 @@ SECTIONS
     _bss_end = .;
   } > RAM
 
+  /* THE WORK-RAM RECORD. The game's fixed cells are not allocated -
+     the board's layout fixes them - so each run is an absolute symbol
+     here and an `extern uint8_t[]` in src/ramcells.h. Naming them
+     lets the compiler emit absolute addressing, which is what the ROM
+     does: `clr.b $400008` in six bytes, against the eight an address
+     carried in a context field costs, and with no register tied up
+     across calls.
+
+     The host build defines the same arrays as real objects (see
+     src/ramcells.c), so a test relocates the record by linking it
+     somewhere else rather than by restating an address per cell.
+
+     One run so far. Each is bounded by an ASSERT below so a cell can
+     never drift under .bss. */
+  sis_ram_006 = 0x400006;
+
+  ASSERT(sis_ram_006 + 6 <= ADDR(.bss),
+         "RAM: the $400006 run overlaps .bss")
+
   _stack_top = 0x401F00;
 
   /* Leave the stack at least $200 to come down into. If this ever

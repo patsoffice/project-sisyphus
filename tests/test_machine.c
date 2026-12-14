@@ -17,6 +17,7 @@
 #include <time.h>
 
 #include "machine.h"
+#include "ramcells.h"
 #include "terrain.h"
 
 /* The first 0x8000 is full to 0x7F00. $11452 is the integration
@@ -2357,13 +2358,19 @@ static void t_counter(void)
 #define R_F460 0xC124u
 #define R_F39A (R_MASTER + 0xAu)
 #define R_F768 0xC128u
-/* One base, and the two behind it. The context carries w6 alone and
- * reaches the others by displacement, so these are derived rather
- * than restated: a fixture that moved one of them independently
+/* $400006's run is a SYMBOL now - src/ramcells.h - so the fixture
+ * does not place it and these name offsets into sis_ram_006 rather
+ * than addresses in `mem`. Kept as names so the assertions below
+ * still read as the cells they are.
+ *
+ * The old note, still true of any run that is a base rather than a
+ * symbol: the context carries one address and reaches the others by
+ * displacement, so these are derived rather than restated - a
+ * fixture that moved one of them independently
  * would be describing a layout no board has. */
-#define R_W6 0xC12Cu
-#define R_W8 (R_W6 + 2u)
-#define R_WA (R_W6 + 4u)
+#define R_W6 0u
+#define R_W8 2u
+#define R_WA 4u
 #define R_T54 0xC132u
 #define R_T56 0xC134u
 #define R_T58 0xC136u
@@ -2478,9 +2485,9 @@ static void base_1101e(uint16_t state)
     mem[R_F460] = 0x5A;
     mem[R_F39A] = 0x5A;
     put16(R_F768, 0x5A5A);
-    mem[R_W6] = 0x5A;
-    mem[R_W8] = 0x5A;
-    mem[R_WA] = 0x5A;
+    sis_ram_006[R_W6] = 0x5A;
+    sis_ram_006[R_W8] = 0x5A;
+    sis_ram_006[R_WA] = 0x5A;
     mem[R_T54] = 0;
     mem[R_T56] = 0;
     mem[R_T58] = 0;
@@ -2496,10 +2503,12 @@ static void base_1101e(uint16_t state)
     mctx.master = R_MASTER;
     mctx.timer = R_TIMER;
     mctx.slots = R_SLOTS;
+    /* $400006 is not wired: src/ramcells.h names it and this binary
+     * links src/ramcells.c's definition, so the assertions read
+     * sis_ram_006 directly. $4003E2 is still a field. */
     mctx.f3e2 = R_F3E2;
     mctx.f460 = R_F460;
     mctx.f768 = R_F768;
-    mctx.w6 = R_W6;
     mctx.t54 = R_T54;
     mctx.t56 = R_T56;
     mctx.t58 = R_T58;
@@ -2730,7 +2739,8 @@ static void t_1101e(void)
     check(mem[R_F39A] == 1, "1101e state 3 raises 40039A");
     check(mem[R_F3F0] == 0x11, "1101e state 3 bumps the frame byte");
     check(mem[R_F460] == 0xFF, "1101e state 3 stamps 400460");
-    check(mem[R_W6] == 0 && mem[R_W8] == 0 && mem[R_WA] == 0,
+    check(sis_ram_006[R_W6] == 0 && sis_ram_006[R_W8] == 0 &&
+              sis_ram_006[R_WA] == 0,
           "1101e state 3 clears the three bytes");
     check(pended_only(SIS_PEND_118D2), "1101e state 3 records 118D2");
     /* $12186 ran: 18 longs of the first row, and the gap after. */
@@ -2757,9 +2767,9 @@ static void t_1101e(void)
      * The master word is left at 4, which is the documented dead
      * end until $16A20 lands. */
     base_1101e(4);
-    mem[R_W8] = 0x77;
+    sis_ram_006[R_W8] = 0x77;
     sis_1101e(&mctx);
-    check(mem[R_W8] == 0, "1101e state 4 clears 400008");
+    check(sis_ram_006[R_W8] == 0, "1101e state 4 clears 400008");
     check(mem[R_F39A] == 1, "1101e state 4 raises 40039A");
     check(pended_only(SIS_PEND_16A20), "1101e state 4 records 16A20");
     check(get16(R_MASTER) == 4,
@@ -2768,7 +2778,8 @@ static void t_1101e(void)
     /* State 6. */
     base_1101e(6);
     sis_1101e(&mctx);
-    check(mem[R_W6] == 0 && mem[R_W8] == 0 && mem[R_WA] == 0,
+    check(sis_ram_006[R_W6] == 0 && sis_ram_006[R_W8] == 0 &&
+              sis_ram_006[R_WA] == 0,
           "1101e state 6 clears the three bytes");
     check(mem[R_F3E8] == 0, "1101e state 6 clears 4003E8");
     check(mem[R_F3E2] == 0, "1101e state 6 clears 4003E2");

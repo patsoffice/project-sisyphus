@@ -246,14 +246,16 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/rand.c \
 	src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c \
-	src/tile.c src/vblank.c src/sysctl.c src/boot.c | $(BUILD)
+	src/tile.c src/vblank.c src/sysctl.c src/boot.c src/ramcells.c \
+	| $(BUILD)
 	$(call hostlink,-pthread)
 
 $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
 	src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/round.c src/round2.c src/display.c \
-	src/tile.c src/frame.c src/delay.c src/sysctl.c | $(BUILD)
+	src/tile.c src/frame.c src/delay.c src/sysctl.c src/ramcells.c \
+	| $(BUILD)
 	$(call hostlink,-pthread)
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c \

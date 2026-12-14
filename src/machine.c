@@ -2,6 +2,8 @@
  * way into a round. */
 #include "machine.h"
 
+#include "ramcells.h"
+
 #include "membus.h"
 
 #include "biosabi.h"
@@ -547,9 +549,9 @@ void sis_1464a(const struct sis_1464a *t)
     wr_w(mem, t->wdog, 0);
     /* $0146DC: 4(A3), cleared again inside the state-0 block. */
     mem[t->f39e + 4u] = 0xFF;
-    mem[t->w8] = 0;
-    mem[t->w6] = 0;
-    mem[t->wa] = 0;
+    sis_ram_006[2] = 0;
+    sis_ram_006[0] = 0;
+    sis_ram_006[4] = 0;
     wr_w(mem, t->f396, 1);
     mem[t->f39c] = 0;
     mem[t->f3a8] = 0xFF;
@@ -790,9 +792,9 @@ static __attribute__((noinline)) void sis_1101e_s3(const struct sis_1101e *restr
     /* $011342: exactly 3 adds the $11 jingle. */
     if (rd_w(mem, t->master + 4u) == 3u)
         (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x11);
-    mem[t->w6 + 2u] = 0;
-    mem[t->w6] = 0;
-    mem[t->w6 + 4u] = 0;
+    sis_ram_006[2] = 0;
+    sis_ram_006[0] = 0;
+    sis_ram_006[4] = 0;
     mem[t->master + 0xAu] = 1;
     mem[t->f3e2 + 0xEu] = (uint8_t)(mem[t->f3e2 + 0xEu] + 1u);
     n = (uint16_t)(rd_w(mem, t->master + 4u) + 1u);
@@ -823,9 +825,9 @@ static __attribute__((noinline)) void sis_1101e_s6(const struct sis_1101e *restr
 {
     uint8_t *mem = t->mem;
 
-    mem[t->w6 + 2u] = 0;
-    mem[t->w6] = 0;
-    mem[t->w6 + 4u] = 0;
+    sis_ram_006[2] = 0;
+    sis_ram_006[0] = 0;
+    sis_ram_006[4] = 0;
     sis_12174(mem, t->play);
     t->lvl->level = 0;
     sis_lvltable(t->lvl);
@@ -958,7 +960,7 @@ void sis_1101e(const struct sis_1101e *restrict t)
          * restore belongs to the master-word-zero tail. That tail
          * branches on what $16A20 did to the master word, so this
          * arm stops at the record - see the header. */
-        mem[t->w6 + 2u] = 0;
+        sis_ram_006[2] = 0;
         mem[t->master + 0xAu] = 1;
         sis_frame_wait(t->tick, t->counter);
         sis_pend(t->pend, SIS_PEND_16A20);

@@ -491,13 +491,6 @@ struct sis_1101e {
      * are displacements off `master` above. */
     uint32_t f460;    /* $400460 */
     uint32_t f768;    /* $400768 */
-    /* $400006, with $400008 - the byte state 4 saves - and $40000A
-     * behind it at +2 and +4. ONE FIELD FOR THE RUN: a field per cell
-     * costs an address load at every use, where an 8-bit displacement
-     * off a base already in a register is free - the m68k (d8,An,Xn)
-     * mode is the same four bytes as (An,Xn). The cells are adjacent
-     * on the board and a fixture has to keep them so. */
-    uint32_t w6;
     uint32_t t54;     /* $400654, an audit tally */
     uint32_t t56;     /* $400656 */
     uint32_t t58;     /* $400658 */
