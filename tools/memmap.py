@@ -14,12 +14,13 @@ This is also how Atari would have had it. The original 68000 source
 carried an EQU per address; the disassembly is what lost them, and
 naming them back is restoration rather than invention.
 
-THREE KINDS, because they resolve differently and conflating them is
+FOUR KINDS, because they resolve differently and conflating them is
 what made the old scheme confusing:
 
   HARD  Fixed by the board or the BIOS. $880000 the watchdog,
-        $A00000 the playfield, $401F00-$401FFF the BIOS slice. Nobody
-        can move these; a name buys legibility, not freedom.
+        $A00000 the playfield, $B00000 the colour RAM, the cartridge
+        contract at $10000. Nobody can move these; a name buys
+        legibility, not freedom.
 
   RAM   Work RAM the GAME owns, $400000-$401EFF. Atari's choices, not
         the hardware's - so ours to place, eventually. Not yet: a
@@ -28,19 +29,36 @@ what made the old scheme confusing:
         the real classifier cannot read. Pinned by interoperation
         until nothing genuine is left in the loop.
 
-  ROM   Data tables, immutable, whose address is incidental to their
-        content. These are the ones that genuinely differ per target:
-        $1ECEA in the real cartridge, somewhere else entirely in our
-        relocated copy. NOT EMITTED YET - see the note at the foot.
+  ROM   Cartridge ROM - tables and routine entries - whose address
+        differs PER TARGET. $1ECEA is the step table in the genuine
+        cartridge and somewhere else entirely in our relocated copy,
+        and $2BC5C is a window-access routine there and our own port
+        here. So these emit an _ADDR macro and NO linker symbol: the
+        macro is for the target that reads Atari's own image, which is
+        the ROM3 substitution, and our cartridge computes its own.
+
+  FREE  The one cell that is a DESTINATION rather than a fact:
+        sis_work_free, the slack above the record block where our own
+        writable state goes. Resolves like RAM, and is the one kind
+        the overlap assert skips - see the note beside it.
 
 WHAT IS GENERATED, and consumed where:
 
-  build/memmap.h   declarations; the C that uses a cell includes this
-  build/memmap.ld  absolute assignments, INCLUDEd by the linker
-                   scripts, so an address appears once rather than
-                   once per script
-  build/memmap.c   real objects for host builds, where there is no
-                   linker placing anything and a test needs storage
+  build/memmap.h          declarations and _ADDR/_LEN macros; the C
+                          and, behind a guard, src/crt0.S
+  build/memmap.ld         absolute symbols with an _end apiece, so a
+                          script takes both an address and a bound
+                          from here rather than spelling either
+  build/memmap_assert.ld  cells must sit below what a script allocates
+  build/memmap_free.ld    and the allocation must fit the FREE cell
+  build/memmap_cartdir.inc  the checksum directory, from PASSES
+  build/memmap.c          real objects for host builds
+  build/memmap.rhai       the same map for the phosphor tests, which
+                          were the last consumer spelling their own
+                          addresses. Under build/ rather than beside
+                          the tests, as callmap.rhai is: an import
+                          takes a relative path, so a generated file
+                          need not litter the source tree
 
 Usage:
     python3 tools/memmap.py --outdir build
@@ -54,6 +72,20 @@ import typing
 HARD = "HARD"
 RAM = "RAM"
 ROM = "ROM"
+
+# A FOURTH KIND, and the bound check is what forced it. Every RAM cell
+# is Atari's and has to sit BELOW what our linker scripts allocate, so
+# the generated assert checks exactly that. sis_work_free is the
+# opposite: it IS the allocation area, the slack above the record block
+# that belongs to the port rather than the game. Asking whether it
+# collides with our allocations is meaningless - it is where they go.
+#
+# So FREE resolves like RAM everywhere - a symbol, an _end, host
+# storage - and is the one kind the overlap assert skips. Naming it
+# rather than special-casing sis_work_free by name, because a
+# name-shaped exception in a generator is a bug waiting for its second
+# member.
+FREE = "FREE"
 
 # Where a generated comment line wraps, matching the tree's prose.
 WRAP_AT = 70
@@ -159,6 +191,86 @@ CELLS = [
         "$400006, $400008 - the byte $1101E's state 4 saves - and "
         "$40000A, at 0, 2 and 4. Migrated across both owners, "
         "sis_1101e and sis_1464a.",
+    ),
+    (
+        "sis_lvlrec",
+        0x400474,
+        4,
+        RAM,
+        "The long holding the level record's address. Read by the "
+        "painter to reach the height streams at record + $20, and by "
+        "$1AA38 to reach the key table - which is why it was .lvlrec "
+        "in one context and .keyptr in another, two names for one "
+        "place, and exactly where two pieces of code can disagree "
+        "about what is supposed to be there.",
+    ),
+    (
+        "sis_cells",
+        0x400A9C,
+        0x11AC,
+        RAM,
+        "The cell block the terrain builder clears and the painter "
+        "fills: four words per cell. Runs to $401C47, which is why "
+        "sis_snd_latch sits at $401C48 - the two abut, and the overlap "
+        "check proves it. $1A4C4 clears $420 longs of it, less than "
+        "the whole, and the attract path's runs land from about +$394 "
+        "to +$C00. Spelled .cells in the paint context, .f016 "
+        "elsewhere, and raw in several rhai tests.",
+    ),
+    (
+        "sis_work_free",
+        0x401C4C,
+        0x2B4,
+        FREE,
+        "The slack above the record block, where OUR OWN writable "
+        "state goes - the only RAM here that is not Atari's. sys1.ld "
+        "puts the cartridge's .data at its start and rom3.ld the "
+        "substitution witness's .bss, and both used to spell $401C4C "
+        "with the same justification written out twice. The length is "
+        "the room to the stack at $401F00, so a script's bound comes "
+        "from here too.",
+    ),
+    (
+        "sis_steps",
+        0x1ECEA,
+        32,
+        ROM,
+        "The painter's step table: eight direction entries indexed by "
+        "four, whose signs decide which end of each axis the walk "
+        "starts from. THE FIRST ROM CELL, and the kind's whole point "
+        "is here - this is the address in the GENUINE cartridge, which "
+        "is the only target that reads it at Atari's address. Our own "
+        "cartridge relocates the data run, so board.c computes it off "
+        "sis_cartdata_1d35f instead and must keep doing so; the _ADDR "
+        "macro is for the substitution target alone. The length is the "
+        "documented indexing, eight by four, not a measured extent.",
+    ),
+    (
+        "sis_access_seq",
+        0x2BC5C,
+        6,
+        ROM,
+        "A guarded sequence of window accesses, chosen by a flag word: "
+        "masks interrupts through $10110, then reads $080000 and "
+        "$086984 according to the bits. The painter asks for this one. "
+        "NOTHING IS BANKED - it was SIS_BANK_MULTI, which named a "
+        "mechanism that does not exist on this machine; MULTI meant "
+        "'several accesses', against the one and the two below.",
+    ),
+    (
+        "sis_access_fixed",
+        0x2FF28,
+        6,
+        ROM,
+        "One fixed window copy: ($87A48) = ($87A28). Was SIS_BANK_FIXED.",
+    ),
+    (
+        "sis_access_idx",
+        0x2FFB8,
+        6,
+        ROM,
+        "A guarded read of $080000 followed by an indexed read at "
+        "$080080 + n*32. Was SIS_BANK_ARM.",
     ),
     (
         "sis_tsearch_bounds",
@@ -668,14 +780,14 @@ def check():
         if name in seen:
             fail(f"{name} is listed twice")
         seen[name] = (addr, length)
-        if kind not in (HARD, RAM, ROM):
+        if kind not in (HARD, RAM, ROM, FREE):
             fail(f"{name} has unknown kind {kind!r}")
         if length < 1:
             fail(f"{name} has length {length}")
         # The generated declaration claims aligned(2), so an odd cell
         # would make the compiler emit a word access the 68010 faults
         # on. Catch it here rather than on the board.
-        if kind == RAM and addr % 2:
+        if kind in (RAM, FREE) and addr % 2:
             fail(
                 f"{name} is at an odd address ${addr:06X}, and a cell is "
                 f"declared aligned(2) - see ALIGN_ATTR"
@@ -788,10 +900,14 @@ def emit_ld(path):
         " * each spelling $40065A is what this file exists to prevent.",
         " */",
     ]
-    for name, addr, _, kind, _ in CELLS:
+    for name, cell_addr, cell_len, kind, _ in CELLS:
         if kind == ROM:
             continue
-        lines.append(f"{name} = 0x{addr:06X};  /* {kind} */")
+        lines.append(f"{name} = 0x{cell_addr:06X};  /* {kind} */")
+        # The byte after, so a script can take a BOUND from the map
+        # rather than spelling one: sys1.ld's stack top is exactly the
+        # end of sis_work_free.
+        lines.append(f"{name}_end = 0x{cell_addr + cell_len:06X};")
     lines.extend(
         [
             "",
@@ -891,6 +1007,66 @@ def emit_assert(path):
         fh.write("\n".join(lines) + "\n")
 
 
+def emit_free_ld(path):
+    """The bound on what a script may allocate in sis_work_free.
+
+    Separate from memmap_assert.ld because that one checks cells
+    against what a script allocates, and this is the opposite
+    direction: it checks the ALLOCATION against the cell. Both scripts
+    put their own writable state here, so both want the bound, and
+    neither should spell $401F00 to get it.
+    """
+    base = addr("sis_work_free")
+    end = base + length("sis_work_free")
+    lines = [
+        "/* GENERATED by tools/memmap.py. Do not edit.",
+        " *",
+        " * INCLUDE this after placing .bss or .data in sis_work_free.",
+        " * The bound is the cell's own length - the room to the stack -",
+        " * so growing past it fails the link rather than the board.",
+        " */",
+        f"ASSERT(ADDR(.bss) + SIZEOF(.bss) <= 0x{end:06X},",
+        '       "memmap: .bss has outgrown sis_work_free, the slack '
+        'above the record block")',
+    ]
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+def emit_rhai(path):
+    """The map for the phosphor tests, which were the last consumer
+    still spelling their own addresses.
+
+    FUNCTIONS, NOT CONSTANTS, because a top-level `const` in rhai is
+    invisible inside a `fn` - the same gotcha that bit ab_cycles.rhai -
+    and tests/phosphor/callmap.rhai already established the shape.
+
+    It lives under build/ and a test reaches it by relative path, so
+    nothing generated lands in the source tree.
+
+    A test should say `mm::at().sis_cells + 0x394` rather than
+    $400E30: the offset into the block is the thing being described,
+    and the base is the map's business.
+    """
+    lines = [
+        "// GENERATED by tools/memmap.py. Do not edit.",
+        "//",
+        "// The CELLS table in that script is the map; this is its rhai",
+        "// face, beside build/memmap.h for the C and build/memmap.ld",
+        "// for the linker scripts.",
+        "",
+        "fn at() { #{",
+    ]
+    for name, addr, _, _, _ in CELLS:
+        lines.append(f'  "{name}": 0x{addr:X},')
+    lines.extend(["} }", "", "fn len() { #{"])
+    for name, _, length, _, _ in CELLS:
+        lines.append(f'  "{name}": {length},')
+    lines.extend(["} }", ""])
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
 def emit_c(path):
     lines = [
         "/* GENERATED by tools/memmap.py. Do not edit.",
@@ -931,6 +1107,12 @@ def emit_c(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--outdir", default="build")
+    ap.add_argument(
+        "--rhai",
+        default=None,
+        help="where the rhai face goes; defaults to memmap.rhai under "
+        "--outdir, which the tests reach by relative path",
+    )
     args = ap.parse_args()
     check()
     check_passes()
@@ -941,6 +1123,12 @@ def main():
     emit_assert(os.path.join(args.outdir, "memmap_assert.ld"))
     emit_c(os.path.join(args.outdir, "memmap.c"))
     emit_cartdir(os.path.join(args.outdir, "memmap_cartdir.inc"))
+    emit_free_ld(os.path.join(args.outdir, "memmap_free.ld"))
+    # UNDER --outdir like everything else. tests/phosphor/callmap.rhai
+    # sits beside the tests and is gitignored for it, but an import
+    # takes a relative path, so a generated file does not have to
+    # litter the source tree to be importable.
+    emit_rhai(args.rhai or os.path.join(args.outdir, "memmap.rhai"))
     kinds = {}
     for _, _, _, kind, _ in CELLS:
         kinds[kind] = kinds.get(kind, 0) + 1
