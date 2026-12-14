@@ -47,20 +47,11 @@ void rom3_1a9cc(uint32_t dst, uint32_t src);
  * absolute, which is what makes our C run on a board at all. */
 #define ROM3_MEM ((uint8_t *)0)
 
-/* $1ABD4's two bounds, the longs at $40065A and $40065E holding the
- * first and last entry's addresses.
- *
- * DUPLICATED FROM board.c's board_build.tclass.search, and that is a
- * debt rather than a decision: `make ramaudit` exists because this
- * tree has 38 work-RAM cells named by more than one context, and this
- * adds two more. Referencing board_build itself would pull board.c's
- * whole object in behind it, which defeats the point of linking only
- * a routine's closure. The fix is for ramaudit to read this file too,
- * so the two spellings cannot drift unnoticed. */
-static const struct sis_tsearch rom3_1abd4_search = {
-    .base = 0x40065Au,
-    .end = 0x40065Eu
-};
+/* $1ABD4's two bounds used to be duplicated here from board.c, as a
+ * struct this file had to keep in step by hand. They are
+ * sis_tsearch_bounds in the generated map now, so there is nothing to
+ * keep in step: the routine reads the cell and the shim passes only
+ * what the ROM passes. */
 
 /* The linker script's ENTRY, which this image has no use for: nothing
  * starts here, every shim is called from outside. It is first so that
@@ -72,11 +63,12 @@ __attribute__((section(".rom3_shim"))) void _rom3_entry(void)
 {
 }
 
-/* $1ABD4: the banked table search. A true leaf - it calls nothing -
- * which is why it is the first one substituted. */
+/* $1ABD4: find a word in a sorted table, answer its index. A true
+ * leaf - it calls nothing - which is why it is the first one
+ * substituted. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_1abd4(int32_t key)
 {
-    return sis_1abd4(ROM3_MEM, &rom3_1abd4_search, key);
+    return sis_1abd4(ROM3_MEM, key);
 }
 
 /* $1A9CC: pack a terrain strip into the playfield's bitplane form.

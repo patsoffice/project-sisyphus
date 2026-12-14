@@ -28,9 +28,9 @@
 // arguments. Set TARGET to a ROM address for the real machine, or use
 // OURS to name a symbol in build/game.elf instead.
 
-// The routine. $1ABD4 is the banked table search: one long argument
-// at 4(A7), bounds read from $40065A and $40065E, answer in D0 - a
-// true leaf, which is why it is first.
+// The routine. $1ABD4 finds a word in a sorted table and answers its
+// index: one long argument at 4(A7), bounds read from $40065A and
+// $40065E, answer in D0 - a true leaf, which is why it is first.
 const TARGET = 0x1ABD4;
 // Name a symbol instead, for our own build. Empty means use TARGET.
 const OURS = "";
