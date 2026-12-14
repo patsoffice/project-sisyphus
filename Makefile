@@ -122,7 +122,7 @@ $(ELF): $(OBJS) sys1.ld | $(BUILD)
 $(BUILD)/%.o: src/%.c $(MEMMAP_H) | $(BUILD)
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/%.o: src/%.S | $(BUILD)
+$(BUILD)/%.o: src/%.S $(MEMMAP_H) | $(BUILD)
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 # The data runs the cartridge carries verbatim. tools/extents.py cuts

@@ -41,54 +41,66 @@ MEMORY
   RAM (rwx) : ORIGIN = 0x400000, LENGTH = 8K
 }
 
+/* THE MAP, AT FILE SCOPE so the names below can be addresses rather
+   than numbers. tools/memmap.py holds it and emits this fragment, a
+   header for the C and src/crt0.S, and real objects for host builds.
+   Each entry is an absolute symbol, allocating nothing, which is the
+   idiom this script already used for _stack_top.
+
+   The split of duties: the map owns WHERE a named place is, this
+   script owns WHAT GOES THERE. So a section below names its address
+   and asserts against the next cell's, and no address in the BIOS
+   contract is written here at all. */
+INCLUDE build/memmap.ld
+
 SECTIONS
 {
-  /* ---- the BIOS contract: fixed addresses, not our choices ---- */
+  /* ---- the BIOS contract: fixed addresses, not our choices ----
+     The four slots tile, so each cell's address is the bound on the
+     one before it and the assertions need no numbers. */
 
   /* Jump table the BIOS chains through: entry + VBLANK + spares. */
-  .cart_entry 0x010000 :
+  .cart_entry sis_cart_entry :
   {
     KEEP(*(.cart_entry))
   } > CART
-  ASSERT(. <= 0x10054,
-         "the jump table has grown into the self-test hook slot at $10054")
+  ASSERT(. <= sis_selftest_hook,
+         "the jump table has grown into the self-test hook slot")
 
   /* RESERVED, not merely empty: the BIOS tests for a JMP opcode
-     ($4EF9) at $10054 and calls it as a cartridge self-test hook.
-     Giving it a section of its own stops anything drifting into the
-     gap between the jump table and the checksum directory, which is
+     ($4EF9) here and calls it as a cartridge self-test hook. Giving
+     it a section of its own stops anything drifting into the gap
+     between the jump table and the checksum directory, which is
      otherwise just objcopy fill. See src/crt0.S. */
-  .selftest_hook 0x10054 :
+  .selftest_hook sis_selftest_hook :
   {
     KEEP(*(.selftest_hook))
   } > CART
-  ASSERT(. <= 0x1006C,
+  ASSERT(. <= sis_cartcfg,
          "the self-test hook slot overlaps the cartridge config bytes")
 
   /* Cartridge configuration the BIOS and the audit services read back
-     out of ROM: $1006F is bios_counter's counter $D and $10072 is
-     bios_vinit's layout byte. Settings, not extracted data - see
-     src/crt0.S. */
-  .cartcfg 0x1006C :
+     out of ROM. Settings, not extracted data - see src/crt0.S. */
+  .cartcfg sis_cartcfg :
   {
     KEEP(*(.cartcfg))
   } > CART
-  ASSERT(. <= 0x10080,
+  ASSERT(. <= sis_cartdir,
          "the cartridge config bytes overlap the checksum directory")
 
   /* Checksum directory the BIOS walks. */
-  .cartdir 0x10080 :
+  .cartdir sis_cartdir :
   {
     KEEP(*(.cartdir))
   } > CART
 
-  /* ---- A1  $100C0-$17FFD ----
-     $100C0, not $100A0: the directory is three entries and a
-     terminator, so it runs to $100BF. Packed from here, with no
-     explicit addresses - sitting objects on round numbers cost this
-     hole about 4KB in gaps, and the level data needs every byte. */
+  /* ---- A1, from the end of the directory to $17FFD ----
+     No address: the first hole starts wherever the BIOS contract
+     above ends, which is what $100C0 used to mean. Packed from here
+     too - sitting objects on round numbers cost this hole about 4KB
+     in gaps, and the level data needs every byte. */
 
-  .text_a1 0x100C0 :
+  .text_a1 :
   {
     *crt0.o(.text .text.*)
     *main.o(.text .text.*)
@@ -239,18 +251,12 @@ SECTIONS
     _bss_end = .;
   } > RAM
 
-  /* THE WORK-RAM RECORD. The game's fixed cells are not allocated -
-     the board's layout fixes them - so each run is an absolute symbol
-     and an `extern uint8_t[]` in the generated header. Naming them
-     lets the compiler emit absolute addressing, which is what the ROM
-     does: `clr.b $400008` in six bytes, against the eight an address
-     carried in a context field costs, and with no register tied up
-     across calls.
-
-     INCLUDED, NOT WRITTEN HERE. tools/memmap.py holds the map and
-     emits this fragment, a header for the C, and real objects for
-     host builds. */
-  INCLUDE build/memmap.ld
+  /* The work-RAM cells are in the map included at the top of this
+     script. They are not allocated - the board's layout fixes them -
+     so each run is an absolute symbol, which lets the compiler emit
+     the absolute addressing the ROM does: `clr.b $400008` in six
+     bytes, against the eight an address carried in a context field
+     costs, and with no register tied up across calls. */
 
   /* .bss is the lowest thing this script allocates in work RAM, so a
      cell drifting under it would be silently overwritten at runtime.

@@ -59,6 +59,14 @@ WRAP_AT = 70
 
 # (name, address, length, kind, note)
 #
+# A HARD cell's LENGTH IS ITS SLOT, not what currently sits in it: the
+# jump table is 36 bytes of content in the 84 the BIOS leaves before
+# the self-test hook, and the useful check is that the content stays
+# inside the slot. The four cartridge-contract cells tile exactly -
+# $10000 +84 = $10054 +24 = $1006C +20 = $10080 +64 = $100C0 - so each
+# one's address IS the bound on the one before it, which is what the
+# assertions in sys1.ld now say instead of restating the number.
+#
 # A RUN is one entry, not one per cell: adjacent cells share a symbol
 # and are reached by constant index. Two fields meant two spellings of
 # one place, and an 8-bit displacement off a base already in a
@@ -69,6 +77,50 @@ WRAP_AT = 70
 # src/board.c, and `make ramaudit` ratchets that count downward. A
 # name here with no user is worse than no name: it reads as done.
 CELLS = [
+    (
+        "sis_cart_entry",
+        0x10000,
+        84,
+        HARD,
+        "The jump table the BIOS chains through at the cartridge's "
+        "first byte: entry, VBLANK, and spares. The BIOS jumps here "
+        "after POST, so this address is the whole reason the cartridge "
+        "is reachable. 36 bytes of content in an 84-byte slot. Filled "
+        "by src/crt0.S's .cart_entry.",
+    ),
+    (
+        "sis_selftest_hook",
+        0x10054,
+        24,
+        HARD,
+        "The BIOS's optional cartridge self-test hook. At $3DEA it "
+        "compares this word against $4EF9 - a JMP opcode - and calls "
+        "through it when it matches. We answer it; src/crt0.S has the "
+        "opcode and the long explanation of why the BNE that declines "
+        "lands on the tst.l and inherits D0. Reserved rather than "
+        "empty, so nothing drifts into the gap before the directory.",
+    ),
+    (
+        "sis_cartcfg",
+        0x1006C,
+        20,
+        HARD,
+        "Cartridge configuration the BIOS and the audit services read "
+        "back out of ROM: $1006F is bios_counter's counter $D and "
+        "$10072 is bios_vinit's layout byte. Settings, not extracted "
+        "data - see src/crt0.S.",
+    ),
+    (
+        "sis_cartdir",
+        0x10080,
+        64,
+        HARD,
+        "The checksum directory the BIOS walks: three pass entries and "
+        "a terminator, sixteen bytes each. Each entry names a start, "
+        "an end and a pair count, and the BIOS will not run a "
+        "cartridge whose passes do not sum to $FF. src/crt0.S builds "
+        "it and tools/checksum.py solves the fixups it names.",
+    ),
     (
         "sis_ram_006",
         0x400006,
@@ -155,28 +207,48 @@ def emit_header(path):
         " * build/memmap.c for host builds. Change an address there.",
         " *",
         " * TWO SPELLINGS PER CELL, because two kinds of code want it. The",
-        " * symbol is for code that touches the storage: `sis_ram_006[2] = 0`",
-        " * compiles to the absolute addressing the ROM itself uses. The",
-        " * _ADDR macro is for the board contexts, which carry addresses as",
-        " * uint32_t so the tables holding them can be const in ROM - a cast",
-        " * from the symbol would not be a constant expression. Both come",
-        " * from the one table entry, which is the point.",
+        " * _ADDR macro is an address, which is what the board contexts hold",
+        " * - as uint32_t, so the tables carrying them can be const in ROM,",
+        " * which a cast from a symbol could not be. The symbol is storage,",
+        " * for code that touches the cell: `sis_ram_006[2] = 0` compiles to",
+        " * the absolute addressing the ROM itself uses.",
+        " *",
+        " * ONLY RAM CELLS GET A SYMBOL. A HARD cell is a place on the board",
+        " * or in the BIOS image - the cartridge entry, the watchdog - and",
+        " * declaring one as storage would be a lie twice over: nothing can",
+        " * allocate it, and a host build asked to define it would put the",
+        " * name somewhere no board has. Those are addresses only.",
+        " *",
+        " * INCLUDABLE FROM .S. The addresses come first and the C comes",
+        " * after an __ASSEMBLER__ guard, so src/crt0.S can name the entry",
+        " * slots it fills instead of spelling them again.",
         " */",
         "#ifndef SISYPHUS_MEMMAP_H",
         "#define SISYPHUS_MEMMAP_H",
         "",
-        "#include <stdint.h>",
-        "",
+        "/* The u suffix is for C only: the assembler does not take C",
+        "   integer suffixes, and $10000 unsuffixed would be a plain int",
+        "   where a context field wants uint32_t. */",
+        "#ifdef __ASSEMBLER__",
     ]
+    for name, addr, _, _, _ in CELLS:
+        lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}")
+    lines.append("#else")
+    for name, addr, _, _, _ in CELLS:
+        lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}u")
+    lines.extend(["#endif", "", "#ifndef __ASSEMBLER__", "", "#include <stdint.h>", ""])
     for name, addr, length, kind, note in CELLS:
         lines.append(
             f"/* [{kind}] ${addr:06X}, {length} byte{'s' if length != 1 else ''}."
         )
         lines.extend(wrap(note, " * "))
         lines.append(" */")
-        lines.append(f"extern uint8_t {name}[{length}];")
-        lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}u")
+        if kind == RAM:
+            lines.append(f"extern uint8_t {name}[{length}];")
+        else:
+            lines.append(f"/* {name.upper()}_ADDR only: a {kind} cell is not storage. */")
         lines.append("")
+    lines.append("#endif /* !__ASSEMBLER__ */")
     lines.append("#endif /* SISYPHUS_MEMMAP_H */")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
@@ -218,10 +290,13 @@ def emit_assert(path):
         " * allocates before including these, and a cell that drifts",
         " * underneath it fails the link instead of being overwritten",
         " * at runtime.",
+        " *",
+        " * RAM cells only. A HARD cell is nowhere near work RAM and the",
+        " * check would pass for a reason that says nothing.",
         " */",
     ]
     for name, _, length, kind, _ in CELLS:
-        if kind == ROM:
+        if kind != RAM:
             continue
         lines.append(
             f"ASSERT({name} + {length} <= _memmap_limit,\n"
@@ -242,6 +317,11 @@ def emit_c(path):
         " * absolute address, and a definition here would be a SECOND one at",
         " * a different place - the link would take whichever it saw first",
         " * and the port would write to a cell no board has.",
+        " *",
+        " * RAM cells only, matching the header: a HARD cell has no symbol",
+        " * to define, because nothing can allocate the cartridge entry or",
+        " * the watchdog and a host build pretending otherwise would hand",
+        " * the port a name pointing at neither.",
         " */",
         '#include "memmap.h"',
         "",
@@ -249,7 +329,7 @@ def emit_c(path):
         "",
     ]
     for name, _, length, kind, _ in CELLS:
-        if kind == ROM:
+        if kind != RAM:
             continue
         lines.append(f"uint8_t {name}[{length}];")
     lines.extend(["", "#endif"])

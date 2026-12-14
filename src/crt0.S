@@ -10,6 +10,12 @@
 | a marker instead of running away.
 |
 | m68k GAS uses '|' for comments.
+|
+| The generated memory map is included for the addresses the BIOS
+| contract fixes; its C half is behind an __ASSEMBLER__ guard, so what
+| arrives here is the _ADDR macros and nothing else.
+
+#include "memmap.h"
 
     .section .cart_entry,"ax"
     .align 2
@@ -68,8 +74,14 @@ _cart_dir:
     | $1FFFF goes unchecksummed. That is 11426 bytes of extracted
     | data the BIOS does not verify; it verifies all of our code.
     |
-    |      start      end     pairs  flags   pass fixups
-    .long 0x10000, 0x17FFF, 0x4000, 1      | $17FFE
+    | The first start is the cartridge entry, named rather than
+    | spelled: it is the same address sys1.ld places .cart_entry at.
+    | The pass bounds beside it are still numbers - they are this
+    | script's and sys1.ld's shared choice of where the fixups land,
+    | and are not cells in the map yet.
+    |
+    |      start               end     pairs  flags   pass fixups
+    .long SIS_CART_ENTRY_ADDR, 0x17FFF, 0x4000, 1 | $17FFE
     .long 0x18000, 0x18000, 0x29AF, 1      | $1D35C
     .long 0x20000, 0x2FFFE, 0x4000, 1      | $27FFE, $2FFFE
     .long 0, 0, 0, 0
