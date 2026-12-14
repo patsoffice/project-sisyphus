@@ -1472,12 +1472,15 @@ void sis_117b2_frame(const struct sis_117b2 *t)
     sis_frame_wait(t->tick, t->counter);
 }
 
-void sis_117b2(const struct sis_117b2 *t)
-{
-    sis_117b2_boot(t);
-    for (;;)
-        sis_117b2_frame(t);
-}
+/* There is deliberately no sis_117b2() joining the two halves. It
+ * existed, unreachable - nothing in src/ or tests/ called it, since
+ * a board cannot enter an infinite loop and return - and an
+ * unreachable symbol at a ROM-named address misrepresents the
+ * port's entry to anything mapping names to addresses.
+ * tests/phosphor/ab_calls.rhai reported $117B2 as a routine only the
+ * real ROM runs for exactly that reason, while sis_117b2_boot and
+ * sis_117b2_frame were running all along. The shape it documented is
+ * in machine.h above struct sis_117b2. */
 
 /* The frame counter, read through volatile a byte at a time so
  * the compiler cannot lift the whole long out of the wait. */

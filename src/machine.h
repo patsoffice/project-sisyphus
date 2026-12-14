@@ -1034,7 +1034,6 @@ struct sis_117b2 {
 
 void sis_117b2_boot(const struct sis_117b2 *t);
 void sis_117b2_frame(const struct sis_117b2 *t);
-void sis_117b2(const struct sis_117b2 *t);
 
 /* The motion-object reset (FUN_0001A286): blank the text layer,
  * copy the fixed table, blit two descriptors, clear a pair of
