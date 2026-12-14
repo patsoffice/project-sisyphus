@@ -452,8 +452,17 @@ $(ROM3_ELF): $(ROM3_OBJS) rom3.ld
 $(ROM3_BIN): $(ROM3_ELF)
 	$(OBJCOPY) -O binary $< $@
 
+# The shim count is this branch's progress: one shim is one routine
+# the GENUINE game calls instead of its own. The closure beside it is
+# what --gc-sections had to keep to make that work, so the two
+# together say how much of the port one substitution actually proves.
 rom3: $(ROM3_BIN)
 	@m68k-none-elf-size $(ROM3_ELF)
+	@printf 'rom3: %s substituted, %s in the closure\n' \
+		"$$(m68k-none-elf-nm $(ROM3_ELF) | grep -c ' [Tt] rom3_')" \
+		"$$(m68k-none-elf-nm $(ROM3_ELF) | grep -c ' [Tt] sis_')"
+	@m68k-none-elf-nm -n $(ROM3_ELF) | grep ' [Tt] rom3_' \
+		| sed 's/^/  substituted: /'
 
 # There was a romset-sub here - our cartridge plus the four ROM3 chips
 # - to prove that stuffing sockets the game never reads perturbs
