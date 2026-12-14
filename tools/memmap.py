@@ -180,6 +180,18 @@ CELLS = [
         "one context and .sp in another.",
     ),
     (
+        "sis_snd_disable",
+        0x4003B8,
+        2,
+        RAM,
+        "$158AC's suppression word. A WORD, not a byte: $158B0 is a "
+        "tst.w, and a byte test agreed with the ROM only while the high "
+        "byte was non-zero - $100E0 arms this at 300 and something "
+        "counts down, so every value from 255 to 1 suppressed on the "
+        "board and played in our port. Spelled B_F3B8 in src/board.c "
+        "and .snd_dis, .sdis and .dis across its contexts.",
+    ),
+    (
         "sis_snd_latch",
         0x401C48,
         1,
@@ -277,11 +289,27 @@ BIOS_SLOTS = [
     ("bios_slot_19C", 0x19C, 0x4790, "Fold a finished game's result in."),
     ("bios_slot_1A8", 0x1A8, 0x40D8, "Read one entry."),
     ("bios_slot_1CC", 0x1CC, 0x472A, "Start a game."),
+    (
+        "bios_slot_23C",
+        0x23C,
+        0x4C6E,
+        "Hand a sound id to the 6502 sound board. $158AC calls this "
+        "with the id sign-extended to a long, and it is the reason a "
+        "substituted $158AC can make sound actually play: the BIOS is "
+        "present whenever our code runs on a machine, so the slot is "
+        "simply there to be called.",
+    ),
     ("bios_slot_254", 0x254, 0x4D98, "Set the video mode."),
 ]
 
 # (name, address, note)
 BIOS_ROM = [
+    (
+        "bios_rom_4C6E",
+        0x4C6E,
+        "Deliver a sound id to the sound board. Reached through slot "
+        "$23C, which is what $158AC calls.",
+    ),
     (
         "bios_rom_4D1A",
         0x4D1A,
@@ -573,10 +601,14 @@ def check_bios():
     """
     import re
 
+    # EVERY source, not just bios.h and crt0.S. $23C is documented
+    # where it is used - src/slots.c's note on $158AC - and a check that
+    # only reads two files would call a true address undocumented.
     text = ""
-    for name in ("bios.h", "crt0.S"):
-        with open(os.path.join(SRC, name), encoding="utf-8") as fh:
-            text += fh.read()
+    for name in sorted(os.listdir(SRC)):
+        if name.endswith((".c", ".h", ".S")):
+            with open(os.path.join(SRC, name), encoding="utf-8") as fh:
+                text += fh.read()
 
     seen = set()
     entries = [(n, a) for n, a, _ in BIOS_ROM]
@@ -590,8 +622,8 @@ def check_bios():
         spellings = {f"${addr:X}", f"${addr:04X}"}
         if not any(s in text for s in spellings):
             fail(
-                f"{name} claims ${addr:X} but neither src/bios.h nor "
-                f"src/crt0.S documents that address"
+                f"{name} claims ${addr:X} and no source under src/ "
+                f"documents that address"
             )
         if addr >= BIOS_END:
             fail(f"{name} at ${addr:04X} is outside the BIOS region $000000-$007FFF")
@@ -691,10 +723,19 @@ def emit_header(path):
         "   where a context field wants uint32_t. */",
         "#ifdef __ASSEMBLER__",
     ]
+    # BIOS entries get an _ADDR too. They are code rather than storage,
+    # but an address is an address, and a routine that calls through a
+    # slot - src/rom3.c's $158AC shim calling $23C to play a sound -
+    # needs the number, not a linker symbol it would have to declare.
+    bios = [(n, a) for n, a, _, _ in BIOS_SLOTS] + [(n, a) for n, a, _ in BIOS_ROM]
     for name, addr, _, _, _ in CELLS:
+        lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}")
+    for name, addr in bios:
         lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}")
     lines.append("#else")
     for name, addr, _, _, _ in CELLS:
+        lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}u")
+    for name, addr in bios:
         lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}u")
     lines.extend(["#endif", "", "#ifndef __ASSEMBLER__", "", "#include <stdint.h>", ""])
     for name, addr, length, kind, note in CELLS:
