@@ -97,15 +97,13 @@ void sis_1a9cc(uint8_t *mem, uint32_t dst, uint32_t src);
  * caller, derives its key from a table walk that has already
  * matched.
  *
- * On the board the two bounds are the longs at $40065A and
- * $40065E, holding the first and LAST entry's addresses. */
-struct sis_tsearch {
-    uint32_t base;
-    uint32_t end;
-};
-
-int32_t sis_1abd4(const uint8_t *mem, const struct sis_tsearch *t,
-                  int32_t key);
+ * The two bounds are the longs at $40065A and $40065E, holding the
+ * first and LAST entry's addresses. They are sis_tsearch_bounds in
+ * the generated map, NOT a context field: the ROM reads both with
+ * absolute long addressing, and a struct could only be reached with
+ * two loads and an indexed read apiece - which measured as most of a
+ * 2.55x cycle ratio against the ROM. A name can be absolute. */
+int32_t sis_1abd4(const uint8_t *mem, int32_t key);
 
 /* $1AA38: classify twenty-two groups of four corner values.
  *
@@ -155,7 +153,6 @@ int32_t sis_1abd4(const uint8_t *mem, const struct sis_tsearch *t,
 struct sis_tclass {
     uint32_t keyptr;
     const uint8_t *difftab;   /* ROM table: a symbol on a board */
-    struct sis_tsearch search;
 };
 
 void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,

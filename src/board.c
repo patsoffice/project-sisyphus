@@ -968,9 +968,11 @@ const struct sis_build board_build = {
               .bank = &sis_board_bank},
     .tclass = {.keyptr = 0x400474u,
                /* $1AA38's only ROM table */
-               .difftab = sis_cartdata_1d35f + (0x1EC28u - 0x1D35Fu),
-               .search = {.base = 0x40065Au,  /* $1A47A */
-                          .end = 0x40065Eu}}, /* $1A484 */
+               /* The search bounds that used to sit here, $40065A and
+                  $40065E, are sis_tsearch_bounds in the generated map:
+                  the ROM reads them absolutely and a context field
+                  cannot be an absolute address. $1A47A and $1A484. */
+               .difftab = sis_cartdata_1d35f + (0x1EC28u - 0x1D35Fu)},
     .bank = &sis_board_bank
 };
 

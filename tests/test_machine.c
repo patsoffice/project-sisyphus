@@ -17,6 +17,7 @@
 #include <time.h>
 
 #include "machine.h"
+#include "membus.h"
 #include "memmap.h"
 #include "terrain.h"
 
@@ -872,13 +873,13 @@ static void t_pack(void)
 
 /* ---------------- $1ABD4 ---------------- */
 
-#define M_TBASE 0x4100u
-#define M_TEND 0x4104u
 #define M_TSTAB 0x4200u
 
-static const struct sis_tsearch tsctx = {M_TBASE, M_TEND};
-
-/* A sorted table of n words, entry i holding f(i). */
+/* The bounds are no longer a context this test can place: they are
+ * sis_tsearch_bounds, which the board fixes at $40065A and a host
+ * build gives storage of its own. So the staging writes the cell
+ * rather than two addresses of its choosing - the same cell the
+ * routine reads, which is the point of naming it. */
 static void tsearch_stage(unsigned int n, unsigned int mul)
 {
     unsigned int i;
@@ -890,18 +891,8 @@ static void tsearch_stage(unsigned int n, unsigned int mul)
         mem[M_TSTAB + i * 2u] = (uint8_t)(v >> 8);
         mem[M_TSTAB + i * 2u + 1u] = (uint8_t)v;
     }
-    mem[M_TBASE] = (uint8_t)(M_TSTAB >> 24);
-    mem[M_TBASE + 1u] = (uint8_t)(M_TSTAB >> 16);
-    mem[M_TBASE + 2u] = (uint8_t)(M_TSTAB >> 8);
-    mem[M_TBASE + 3u] = (uint8_t)M_TSTAB;
-    {
-        uint32_t last = M_TSTAB + (n - 1u) * 2u;
-
-        mem[M_TEND] = (uint8_t)(last >> 24);
-        mem[M_TEND + 1u] = (uint8_t)(last >> 16);
-        mem[M_TEND + 2u] = (uint8_t)(last >> 8);
-        mem[M_TEND + 3u] = (uint8_t)last;
-    }
+    wr_be32(sis_tsearch_bounds, M_TSTAB);
+    wr_be32(sis_tsearch_bounds + 4, M_TSTAB + (n - 1u) * 2u);
 }
 
 static void t_tsearch(void)
@@ -909,36 +900,36 @@ static void t_tsearch(void)
     /* Every vector searches for a key that IS present: an absent
      * one does not terminate, in the ROM or here. */
     tsearch_stage(512, 1);
-    check(sis_1abd4(mem, &tsctx, 0) == 0, "1abd4 finds the first entry");
-    check(sis_1abd4(mem, &tsctx, 1) == 1, "1abd4 finds the second");
-    check(sis_1abd4(mem, &tsctx, 100) == 100, "1abd4 finds the middle");
-    check(sis_1abd4(mem, &tsctx, 256) == 256, "1abd4 finds the halfway entry");
-    check(sis_1abd4(mem, &tsctx, 510) == 510, "1abd4 finds the one before last");
-    check(sis_1abd4(mem, &tsctx, 511) == 511, "1abd4 finds the last entry");
+    check(sis_1abd4(mem,0) == 0, "1abd4 finds the first entry");
+    check(sis_1abd4(mem,1) == 1, "1abd4 finds the second");
+    check(sis_1abd4(mem,100) == 100, "1abd4 finds the middle");
+    check(sis_1abd4(mem,256) == 256, "1abd4 finds the halfway entry");
+    check(sis_1abd4(mem,510) == 510, "1abd4 finds the one before last");
+    check(sis_1abd4(mem,511) == 511, "1abd4 finds the last entry");
 
     /* The answer is a word index, not a byte offset. */
-    check(sis_1abd4(mem, &tsctx, 300) == 300,
+    check(sis_1abd4(mem,300) == 300,
           "1abd4 answers an index, not a byte offset");
 
     /* Only the low word of the key is compared. */
-    check(sis_1abd4(mem, &tsctx, 0x12340064) == 100,
+    check(sis_1abd4(mem,0x12340064) == 100,
           "1abd4 ignores the high half of the key");
 
     /* A table that is not a power of two: the clamping is what
      * keeps the cursor inside it. */
     tsearch_stage(300, 1);
-    check(sis_1abd4(mem, &tsctx, 299) == 299,
+    check(sis_1abd4(mem,299) == 299,
           "1abd4 finds the last entry of an odd-sized table");
-    check(sis_1abd4(mem, &tsctx, 7) == 7,
+    check(sis_1abd4(mem,7) == 7,
           "1abd4 finds a low entry of an odd-sized table");
 
     /* Values that are not their own index, so the answer cannot be
      * the value by accident. */
     tsearch_stage(64, 3);
-    check(sis_1abd4(mem, &tsctx, 60) == 20,
+    check(sis_1abd4(mem,60) == 20,
           "1abd4 answers the position, not the value");
-    check(sis_1abd4(mem, &tsctx, 0) == 0, "1abd4 spaced table, first entry");
-    check(sis_1abd4(mem, &tsctx, 189) == 63, "1abd4 spaced table, last entry");
+    check(sis_1abd4(mem,0) == 0, "1abd4 spaced table, first entry");
+    check(sis_1abd4(mem,189) == 63, "1abd4 spaced table, last entry");
 }
 
 /* ---------------- $1AA38 ---------------- */
@@ -954,7 +945,7 @@ static void t_tsearch(void)
  * and `mem` here is a pointer variable, so `mem + M_DIFF` is not a
  * constant expression and cannot sit in a static initializer. */
 static struct sis_tclass tcctx = {
-    M_KEYPTR, NULL, {M_TBASE, M_TEND}
+    M_KEYPTR, NULL
 };
 
 /* As on the board: the search table holds 0 for the all-zero
@@ -983,8 +974,8 @@ static void tclass_stage(int16_t v0, int16_t v1, int16_t v2, int16_t v3,
 
     put16(M_TSTAB, 0);
     put16(M_TSTAB + 2u, expected);
-    put32(M_TBASE, M_TSTAB);
-    put32(M_TEND, M_TSTAB + 2u);
+    wr_be32(sis_tsearch_bounds, M_TSTAB);
+    wr_be32(sis_tsearch_bounds + 4, M_TSTAB + 2u);
 }
 
 static void t_tclass(void)
@@ -1213,8 +1204,8 @@ static void t_paint(void)
 #define M_BARMWORD 0x7CA2u
 #define M_BROWTAB 0x7CC0u
 #define M_BBEAT 0x7D00u
-#define M_BSBASE 0x7D04u
-#define M_BSEND 0x7D08u
+/* No M_BSBASE/M_BSEND: the search bounds are sis_tsearch_bounds, and
+   the board fixes where they live. */
 #define M_BSTAB 0x7D20u
 #define M_BKEYTAB 0x7D60u
 #define M_BPTAB 0x7D80u
@@ -1255,8 +1246,8 @@ static void build_stage(uint16_t height, uint16_t runs, uint16_t count,
     bdctx.paint.bank = &build_paint;
     bdctx.tclass.keyptr = M_BLVL;
     bdctx.tclass.difftab = mem + M_DIFF;
-    bdctx.tclass.search.base = M_BSBASE;
-    bdctx.tclass.search.end = M_BSEND;
+    /* The bounds are sis_tsearch_bounds now, not a context field - so
+       the staging writes the cell rather than naming two addresses. */
     bdctx.bank = &build_bank;
 
     put32(M_BLVL, M_BREC);
@@ -1279,7 +1270,7 @@ static void build_stage(uint16_t height, uint16_t runs, uint16_t count,
     /* sis_1abd4 does not terminate on a miss, so the table has to
      * hold every code the classifier can reach. The block is
      * cleared before the rows are classified, so a 0 is enough. */
-    put32(M_BSBASE, M_BSTAB);
+    wr_be32(sis_tsearch_bounds, M_BSTAB);
     put16(M_BSTAB, 0);
     put16(M_BSTAB + 2u, 0);
 
@@ -1313,12 +1304,13 @@ static void t_build(void)
     /* The search table's far end comes from the record's count. */
     build_stage(24, 0, 2, s_stop, 1, M_BCEND);
     sis_1a444(mem, &bdctx);
-    check(get32(M_BSEND) == M_BSTAB + 2u,
+    check(rd_be32(sis_tsearch_bounds + 4) == M_BSTAB + 2u,
           "1a444 sets the search end from the record's count");
 
     build_stage(24, 0, 8, s_stop, 1, M_BCEND);
     sis_1a444(mem, &bdctx);
-    check(get32(M_BSEND) == M_BSTAB + 14u, "1a444 and it follows the count");
+    check(rd_be32(sis_tsearch_bounds + 4) == M_BSTAB + 14u,
+          "1a444 and it follows the count");
 
     /* The heartbeat is bumped once per run and once per row. */
     build_stage(24, 0, 2, s_stop, 1, M_BCEND);

@@ -1,6 +1,8 @@
 /* The terrain chain behind $16EC6. */
 #include "terrain.h"
 
+#include "memmap.h"
+
 #include "machine.h"
 #include "membus.h"
 
@@ -86,32 +88,44 @@ void sis_1a9cc(uint8_t *mem, uint32_t dst, uint32_t src)
     }
 }
 
-int32_t sis_1abd4(const uint8_t *mem, const struct sis_tsearch *t,
-                  int32_t key)
+int32_t sis_1abd4(const uint8_t *mem, int32_t key)
 {
-    uint32_t base = rd_l(mem, t->base);
-    uint32_t last = rd_l(mem, t->end);
-    uint32_t cur = base;
+    /* POINTERS, NOT OFFSETS, and the reason is the 68010's addressing
+     * modes. With the cursor as an offset this read compiled to
+     * `move.w (0,A1,D0.L),D4` - indexed, with the effective address
+     * recomputed every iteration - where the ROM holds the cursor in
+     * an address register and reads `cmp.w (A2),D1`. Ten iterations of
+     * that EA arithmetic was most of a 2.55x cycle ratio against the
+     * ROM. A pointer gives the compiler the address register.
+     *
+     * The cursor leaves [lo,hi] between the move and the clamp, by
+     * design - the ROM overshoots and corrects. It stays inside the
+     * image either way: the step starts at 1024 and the table it walks
+     * is nowhere near an end of the address space. */
+    const uint8_t *lo = mem + rd_be32(sis_tsearch_bounds);
+    const uint8_t *hi = mem + rd_be32(sis_tsearch_bounds + 4);
+    const uint8_t *cur = lo;
     uint32_t step = 1024u;
     uint16_t k = (uint16_t)key;
 
     for (;;) {
-        uint16_t v = rd_w(mem, cur);
+        uint16_t v = rd_be16(cur);
 
-        /* $1ABEE is cmp.w then bcc, so the ordering is UNSIGNED. */
+        /* $1ABEE is cmp.w then bcc, so the ordering is UNSIGNED -
+         * which pointer comparison also is. */
         if (k < v)
             cur -= step;
         else if (k == v)
-            return (int32_t)((cur - base) >> 1);
+            return (int32_t)((uint32_t)(cur - lo) >> 1);
         else
             cur += step;
 
         /* $1AC06: the high bound is tested first, and when it
          * fires the low one is skipped. */
-        if (cur > last)
-            cur = last;
-        else if (cur < base)
-            cur = base;
+        if (cur > hi)
+            cur = hi;
+        else if (cur < lo)
+            cur = lo;
 
         /* $1AC14. Reaching zero is what makes an absent key spin
          * for ever - see the header. */
@@ -264,7 +278,7 @@ void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
         }
 
         wr_w(mem, at - 8u,
-             (uint16_t)sis_1abd4(mem, &t->search, (int32_t)code));
+             (uint16_t)sis_1abd4(mem, (int32_t)code));
     }
 }
 
@@ -458,10 +472,10 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
 
     /* $1A470: the search table's far end is its base plus the
      * record's entry count, one entry back. sis_1abd4 reads both
-     * ends through these cells, so this is what bounds it. */
-    wr_l(mem, b->tclass.search.end,
-         (rd_l(mem, b->tclass.search.base)
-          + (uint32_t)((int32_t)(int16_t)rd_w(mem, rec + 0x24u) * 2)) - 2u);
+     * ends out of the same named cell, so this is what bounds it. */
+    wr_be32(sis_tsearch_bounds + 4,
+            (rd_be32(sis_tsearch_bounds)
+             + (uint32_t)((int32_t)(int16_t)rd_w(mem, rec + 0x24u) * 2)) - 2u);
 
     do {
         int16_t height = (int16_t)rd_w(mem, rec + 0x18u);
