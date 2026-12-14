@@ -404,6 +404,36 @@ $(ROMSET): $(BIN) tools/cartrom.py
 
 romset: $(ROMSET)
 
+# ---- the ROM3 window: our routines, where the genuine ROM can call
+# them. See rom3.ld and src/rom3.c. Separate objects from the
+# cartridge build because these need -ffunction-sections so that
+# --gc-sections can keep one routine's closure and discard the rest of
+# its translation unit; sys1.ld places whole objects by name and would
+# drag every routine in a file along with the one wanted.
+#
+# The output size is therefore a measurement, not a budget: it reports
+# what a substituted routine actually depends on.
+ROM3_SRCS = src/rom3.c src/terrain.c
+ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS))
+ROM3_ELF = $(BUILD)/rom3.elf
+ROM3_BIN = $(BUILD)/rom3.bin
+
+$(BUILD)/rom3:
+	mkdir -p $@
+
+$(BUILD)/rom3/%.o: src/%.c | $(BUILD)/rom3
+	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections $(DEPFLAGS) -c $< -o $@
+
+$(ROM3_ELF): $(ROM3_OBJS) rom3.ld
+	$(CC) $(CFLAGS) -T rom3.ld -nostdlib -nostartfiles -Wl,--gc-sections \
+		-o $@ $(ROM3_OBJS) -lgcc -Wl,-Map,$(BUILD)/rom3.map
+
+$(ROM3_BIN): $(ROM3_ELF)
+	$(OBJCOPY) -O binary $< $@
+
+rom3: $(ROM3_BIN)
+	@m68k-none-elf-size $(ROM3_ELF)
+
 # Boot the port as a cartridge. Separate from check-phosphor because
 # it is the only check that runs OUR image rather than planting calls
 # into the real ROM, and because our eight chips carry our CRCs, so

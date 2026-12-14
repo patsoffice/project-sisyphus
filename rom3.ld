@@ -1,0 +1,86 @@
+/* Link one routine - and only what it needs - into the ROM3 window.
+ *
+ * The cartridge has four empty program sockets, 17D/18D/17E/18E, and
+ * docs/cartridge-expansion.md confirms the window they fill,
+ * $30000-$3FFFF, is wired on a Marble board and decoded by the
+ * motherboard. MAME maps $000000-$07FFFF as ROM outright, so the
+ * address space is already there; the sockets are simply unstuffed.
+ *
+ * WHAT THIS IS FOR. A routine built here can be substituted for the
+ * ROM's own: patch the cartridge's call sites to reach $30000 instead
+ * of $1xxxx and the genuine game calls OUR version, with its real
+ * inputs, in its real order. That turns "is this port correct" from an
+ * argument about fixtures into a pass or fail, one function at a time,
+ * working up from the leaves. tests/phosphor/callrec.rhai records the
+ * two runs and diffs them by call index.
+ *
+ * TEMPORARY BY DESIGN. The end state is the port fitting in the
+ * cartridge's own 128K, with ROM3 empty as Atari shipped it. Nothing
+ * here should grow a dependency that assumes otherwise.
+ *
+ * WHY A SEPARATE SCRIPT rather than a section in sys1.ld: the objects
+ * are the SAME objects, linked a second time at a different origin.
+ * sys1.ld places whole object files by name, which would drag every
+ * routine in a translation unit along with the one wanted. Here the
+ * objects are built with -ffunction-sections and the link runs with
+ * --gc-sections, so the shim is the only root and the linker keeps
+ * exactly its transitive closure. The size of the output is therefore
+ * a measurement: it says what a routine actually depends on.
+ */
+ENTRY(_rom3_entry)
+
+MEMORY
+{
+  /* The 17/18 socket pairs. 16KB parts, so four of them, which is
+     what Indiana Jones stuffs its 17 pair with - 136036.456/457 at
+     $30000/$30001. 32KB parts would fill the window from the 17 pair
+     alone, at the same offsets, if a frontier ever needs it. */
+  ROM3 (rx) : ORIGIN = 0x030000, LENGTH = 64K
+}
+
+SECTIONS
+{
+  /* The shims are the roots: each is an entry the patched ROM jumps
+     to, reachable from nothing inside this image, so KEEP is what
+     stops --gc-sections discarding the lot. Their addresses are what
+     the call-site patcher writes, so they come first and in a fixed
+     order - a shim that moved between builds would need every patch
+     recomputed. */
+  .shims 0x030000 :
+  {
+    KEEP(*(.rom3_shim))
+    KEEP(*(.rom3_shim.*))
+  } > ROM3
+
+  /* Everything the shims reach, and nothing else. */
+  .text :
+  {
+    *(.text .text.*)
+  } > ROM3
+
+  .rodata :
+  {
+    *(.rodata .rodata.*)
+    *(.rodata.str1.1)
+  } > ROM3
+
+  /* A routine that needs writable state does not belong here yet:
+     this image is ROM, and the work RAM it writes through is the
+     board's, named by address in the context it is handed. If .data
+     or .bss ever has content, something has been pulled in that was
+     not meant to be. */
+  .data : { *(.data .data.*) } > ROM3
+  ASSERT(SIZEOF(.data) == 0,
+         "ROM3: .data is not empty; something writable got linked in")
+
+  .bss (NOLOAD) : { *(.bss .bss.*) *(COMMON) }
+  ASSERT(SIZEOF(.bss) == 0,
+         "ROM3: .bss is not empty; something writable got linked in")
+
+  /DISCARD/ :
+  {
+    *(.vectors)
+    *(.comment)
+    *(.note.*)
+  }
+}
