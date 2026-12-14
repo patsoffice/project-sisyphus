@@ -114,6 +114,28 @@ static inline uint16_t rd_w(const uint8_t *img, uint32_t off)
 #endif
 }
 
+/* A word read performed for its EFFECT, not its value.
+ *
+ * rd_w is a plain read, so a caller that discards the result has
+ * written nothing the compiler must keep, and at -Os it does not
+ * keep it: $2FFB8's `(void)rd_w(t->mem, t->window)` compiled to no
+ * instruction at all, where the ROM opens with MOVE.W $080000,D0.
+ * A read whose whole purpose is the access needs to say so.
+ *
+ * On a host image the access changes nothing either way; the
+ * volatile qualifier costs one unelidable load and keeps the two
+ * paths spelling the same thing. */
+static inline void rd_w_io(const uint8_t *img, uint32_t off)
+{
+    SIS_EVEN(off, 2, "read");
+#ifdef SIS_NATIVE_MEMBUS
+    (void)*(const volatile sis_u16_alias *)(const void *)(img + off);
+#else
+    (void)*(const volatile uint8_t *)(img + off);
+    (void)*(const volatile uint8_t *)(img + off + 1u);
+#endif
+}
+
 static inline void wr_w(uint8_t *img, uint32_t off, uint16_t v)
 {
     SIS_EVEN(off, 2, "write");

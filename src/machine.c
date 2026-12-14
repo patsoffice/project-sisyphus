@@ -1547,11 +1547,13 @@ void sis_2ff40(const struct sis_bankcopy *t, int16_t sel)
 uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel)
 {
     /* The window read is the first thing the ROM does and its
-     * value is thrown away on the next instruction. It is kept
-     * because on the board the read is the whole point. */
+     * value is thrown away on the next instruction. It is the
+     * ACCESS that matters, so it goes through rd_w_io: as
+     * `(void)rd_w(...)` the compiler deleted it outright at -Os and
+     * this routine lost its first instruction. */
     uint32_t off = (uint32_t)(int32_t)(int16_t)(sel * 32);
 
-    (void)rd_w(t->mem, t->window);
+    rd_w_io(t->mem, t->window);
     return rd_w(t->mem, t->table + off);
 }
 
