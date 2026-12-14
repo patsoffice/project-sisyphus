@@ -37,7 +37,7 @@ def read_verified(archive, label, name, want_size, want_crc):
     return data
 
 
-def collect(mame_roms):
+def collect(mame_roms, program="build/game.bin"):
     """Read and verify the source set; return (chunks, copied).
 
     chunks maps every output entry name to its bytes: the eight
@@ -74,10 +74,13 @@ def collect(mame_roms):
             fail(f"no {name} in marble.zip or atarisy1.zip")
         if crc is not None:
             copied += 1
-    with open("build/game.bin", "rb") as f:
+    # Normally our own cartridge. The substitution experiment hands it
+    # the GENUINE cartridge instead, patched to call one of our
+    # routines in the ROM3 window - see tools/substitute.py.
+    with open(program, "rb") as f:
         image = f.read()
     if len(image) != roms.PROGRAM_SIZE:
-        fail(f"build/game.bin is {len(image)} bytes, want {roms.PROGRAM_SIZE}")
+        fail(f"{program} is {len(image)} bytes, want {roms.PROGRAM_SIZE}")
     # Each pair carries its OWN 32KB window of the image, which is
     # what the enumerate is for: without the base every pair
     # de-interleaved the first 32KB, so all four odd chips got the
@@ -132,10 +135,15 @@ def main():
         default=None,
         help="image to put in the empty 17/18 sockets at $30000",
     )
+    parser.add_argument(
+        "--program",
+        default="build/game.bin",
+        help="the 128KB cartridge image for the eight program chips",
+    )
     args = parser.parse_args()
     if not args.check_only and not args.out:
         parser.error("--out is required without --check-only")
-    chunks, copied = collect(args.mame_roms)
+    chunks, copied = collect(args.mame_roms, args.program)
     if args.check_only:
         print(f"marble.zip verified ({copied} entries)")
         return

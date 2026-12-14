@@ -434,20 +434,53 @@ $(ROM3_BIN): $(ROM3_ELF)
 rom3: $(ROM3_BIN)
 	@m68k-none-elf-size $(ROM3_ELF)
 
-# The substitution set: the normal romset plus the 17/18 sockets
-# stuffed with rom3.bin. Its OWN output, so build/romset stays byte
-# for byte what every existing gate boots and this cannot perturb
-# them. Nothing is patched here yet - this set differs from the
-# normal one only by four chips the stock game never reads, so it
-# must behave identically, which is the first thing to verify.
-ROMSET_SUB = $(BUILD)/romset-sub/marble.zip
+# There was a romset-sub here - our cartridge plus the four ROM3 chips
+# - to prove that stuffing sockets the game never reads perturbs
+# nothing. It did: identical boot, handoff 245, vblank 246, 604
+# frames, 714 interrupts, 0 faults. romset-stock below carries the
+# same proof against the genuine cartridge and is the one the
+# comparison needs, so the extra set was retired rather than kept as a
+# third thing to rebuild.
 
-$(ROMSET_SUB): $(BIN) $(ROM3_BIN) tools/cartrom.py tools/roms.py
-	mkdir -p $(BUILD)/romset-sub
-	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $(ROMSET_SUB) \
-		--rom3 $(ROM3_BIN)
+# ---- substitution: the genuine cartridge, calling one of our
+# routines. REDIRECT names the ROM routine and the ROM3 address of the
+# shim standing in for it; `make rom3` prints the shim addresses and
+# nm on build/rom3.elf lists them.
+#
+# Two sets are built from the SAME pipeline so that anything the
+# pipeline does shows up as agreement rather than hiding: the control
+# carries the genuine cartridge untouched, the other differs from it
+# by the four bytes of one call-site operand plus the two checksum
+# fixups that absorb them.
+REDIRECT = 1ABD4=30002
+CART_STOCK = $(ATARI_ASSETS)/marble_stock.bin
+CART_MOD = $(ATARI_ASSETS)/marble_mod.bin
+ROMSET_STOCK = $(BUILD)/romset-stock/marble.zip
+ROMSET_MOD = $(BUILD)/romset-mod/marble.zip
 
-romset-sub: $(ROMSET_SUB)
+$(CART_STOCK): tools/substitute.py $(ATARI_ASSETS)/marble_program.bin
+	python3 tools/substitute.py --image $(ATARI_ASSETS)/marble_program.bin \
+		--out $@
+
+$(CART_MOD): tools/substitute.py $(ATARI_ASSETS)/marble_program.bin
+	python3 tools/substitute.py --image $(ATARI_ASSETS)/marble_program.bin \
+		--out $@ --redirect $(REDIRECT)
+
+$(ROMSET_STOCK): $(CART_STOCK) $(ROM3_BIN) tools/cartrom.py tools/roms.py
+	mkdir -p $(BUILD)/romset-stock
+	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
+		--program $(CART_STOCK) --rom3 $(ROM3_BIN)
+
+$(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py
+	mkdir -p $(BUILD)/romset-mod
+	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
+		--program $(CART_MOD) --rom3 $(ROM3_BIN)
+
+# Is the port correct, judged by the real game? Throws on any call
+# whose arguments, memory reads or answer differ.
+check-sub: check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_sub.rhai \
+		--machine marblemadness $(MAME_ROMS)
 
 # Boot the port as a cartridge. Separate from check-phosphor because
 # it is the only check that runs OUR image rather than planting calls
@@ -672,7 +705,7 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls callmap ramaudit check-arm6 check-roms romset \
+.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub callmap ramaudit rom3 check-arm6 check-roms romset \
 	check-membus clean-tests \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
