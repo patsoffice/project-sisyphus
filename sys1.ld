@@ -328,22 +328,25 @@ SECTIONS
 
   /* THE WORK-RAM RECORD. The game's fixed cells are not allocated -
      the board's layout fixes them - so each run is an absolute symbol
-     here and an `extern uint8_t[]` in src/ramcells.h. Naming them
+     and an `extern uint8_t[]` in the generated header. Naming them
      lets the compiler emit absolute addressing, which is what the ROM
      does: `clr.b $400008` in six bytes, against the eight an address
      carried in a context field costs, and with no register tied up
      across calls.
 
-     The host build defines the same arrays as real objects (see
-     src/ramcells.c), so a test relocates the record by linking it
-     somewhere else rather than by restating an address per cell.
+     INCLUDED, NOT WRITTEN HERE. tools/memmap.py holds the map and
+     emits this fragment, a header for the C, and real objects for
+     host builds. The first attempt at this put one cell's address in
+     two linker scripts and a comment, which is the same duplication a
+     name was supposed to end. */
+  INCLUDE build/memmap.ld
 
-     One run so far. Each is bounded by an ASSERT below so a cell can
-     never drift under .bss. */
-  sis_ram_006 = 0x400006;
-
-  ASSERT(sis_ram_006 + 6 <= ADDR(.bss),
-         "RAM: the $400006 run overlaps .bss")
+  /* .bss is the lowest thing this script allocates in work RAM, so a
+     cell drifting under it would be silently overwritten at runtime.
+     The checks are generated from the same table - their lengths come
+     from it - and this names the limit they test against. */
+  _memmap_limit = ADDR(.bss);
+  INCLUDE build/memmap_assert.ld
 
   _stack_top = 0x401F00;
 

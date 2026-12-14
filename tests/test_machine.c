@@ -17,7 +17,7 @@
 #include <time.h>
 
 #include "machine.h"
-#include "ramcells.h"
+#include "memmap.h"
 #include "terrain.h"
 
 /* The first 0x8000 is full to 0x7F00. $11452 is the integration

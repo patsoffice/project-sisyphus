@@ -44,7 +44,8 @@ WARNFLAGS = -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow \
 # The native path reads and writes through memcpy, so it does
 # not need -fno-strict-aliasing; GCC folds it to a single
 # instruction at -Os.
-CFLAGS  = -m68010 -ffreestanding -Os -DSIS_NATIVE_MEMBUS $(WARNFLAGS)
+# -I$(BUILD) is for the generated memmap.h; see MEMMAP_H below.
+CFLAGS  = -m68010 -ffreestanding -Os -DSIS_NATIVE_MEMBUS -I$(BUILD) $(WARNFLAGS)
 LDFLAGS = -T sys1.ld -nostdlib -nostartfiles
 LDLIBS  = -lgcc
 
@@ -67,6 +68,23 @@ LDLIBS  = -lgcc
 # the host rules below need a different mechanism entirely.
 DEPFLAGS = -MMD -MP
 
+# ---- the memory map, generated from the one table that holds it.
+# tools/memmap.py emits a header for the C, an absolute-symbol
+# fragment for the linker scripts to INCLUDE, and real objects for
+# host builds. An address is written once, in that script, instead of
+# once per consumer - which is what went wrong the first time, when
+# one cell arrived in two linker scripts and a comment.
+MEMMAP_H = $(BUILD)/memmap.h
+MEMMAP_LD = $(BUILD)/memmap.ld
+MEMMAP_ASSERT_LD = $(BUILD)/memmap_assert.ld
+MEMMAP_C = $(BUILD)/memmap.c
+MEMMAP = $(MEMMAP_H) $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) $(MEMMAP_C)
+
+$(MEMMAP) &: tools/memmap.py | $(BUILD)
+	python3 tools/memmap.py --outdir $(BUILD)
+
+memmap: $(MEMMAP)
+
 OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/frame.o $(BUILD)/delay.o $(BUILD)/overlap.o \
        $(BUILD)/extents.o $(BUILD)/interp.o $(BUILD)/slots.o \
@@ -84,7 +102,7 @@ HOST_CC = cc
 # catches the memory errors. -fno-sanitize-recover makes
 # any finding fatal.
 HOSTCFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=undefined,address \
-	-fno-sanitize-recover=all -Isrc
+	-fno-sanitize-recover=all -Isrc -I$(BUILD)
 # The oracle tools run trap-input records that divide by zero
 # on purpose: the 68010 traps, the harness catches SIGFPE and
 # excludes those records, and the port stays trap-faithful.
@@ -246,7 +264,7 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/rand.c \
 	src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c \
-	src/tile.c src/vblank.c src/sysctl.c src/boot.c src/ramcells.c \
+	src/tile.c src/vblank.c src/sysctl.c src/boot.c $(MEMMAP_C) \
 	| $(BUILD)
 	$(call hostlink,-pthread)
 
@@ -254,7 +272,7 @@ $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
 	src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/round.c src/round2.c src/display.c \
-	src/tile.c src/frame.c src/delay.c src/sysctl.c src/ramcells.c \
+	src/tile.c src/frame.c src/delay.c src/sysctl.c $(MEMMAP_C) \
 	| $(BUILD)
 	$(call hostlink,-pthread)
 

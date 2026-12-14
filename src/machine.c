@@ -2,7 +2,7 @@
  * way into a round. */
 #include "machine.h"
 
-#include "ramcells.h"
+#include "memmap.h"
 
 #include "membus.h"
 
