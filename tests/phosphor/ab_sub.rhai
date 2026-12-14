@@ -56,12 +56,21 @@ const WARMUP = 300;
 //            not a detail: our C and the ROM leave different scratch in
 //            D0 when nothing is returned, so comparing it would fail on
 //            a routine that is perfectly correct.
-const ROUTINES = [
+// The map, so this file stops being the one consumer that spells its
+// own addresses. An offset off a named base says what is being
+// described - "+$394 into the cell block" - where $400E30 says nothing.
+import "../../build/memmap" as mm;
+
+let AT = mm::at();
+let LEN = mm::len();
+
+let ROUTINES = [
     #{
         "name": "1ABD4",
         "control": 0x1ABD4,
         "nargs": 1,
-        "inputs": [[0x40065A, 4], [0x40065E, 4]],
+        "inputs": [[AT.sis_tsearch_bounds, 4],
+                   [AT.sis_tsearch_bounds + 4, 4]],
         "outputs": [],
         "after": [],
         "answer": true
@@ -85,9 +94,10 @@ const ROUTINES = [
         "name": "26B66",
         "control": 0x26B66,
         "nargs": 1,
-        "inputs": [[0x400408, 4]],
+        "inputs": [[AT.sis_dispq, 4]],
         "outputs": [],
-        "after": [[0x400408, 4], [0x40040C, 4]],
+        /* the cursor long, then the four bytes it fills */
+        "after": [[AT.sis_dispq, 4], [AT.sis_dispq + 4, 4]],
         // Not reached in attract: the first call is at frame 1321.
         "warmup": 1280,
         "answer": false
@@ -107,7 +117,7 @@ const ROUTINES = [
         "name": "158AC",
         "control": 0x158AC,
         "nargs": 1,
-        "inputs": [[0x4003B8, 2]],
+        "inputs": [[AT.sis_snd_disable, 2]],
         "outputs": [],
         "after": [],
         "answer": true
@@ -133,7 +143,10 @@ const ROUTINES = [
         "nargs": 0,
         "inputs": [],
         "outputs": [],
-        "after": [[0xB00000, 4], [0xB007FC, 4], [0xB00800, 4]],
+        /* first long, last long, and the long just past the end */
+        "after": [[AT.sis_palette, 4],
+                  [AT.sis_palette + LEN.sis_palette - 4, 4],
+                  [AT.sis_palette + LEN.sis_palette, 4]],
         "answer": false
     },
     #{
@@ -159,11 +172,17 @@ const ROUTINES = [
         "nargs": 5,
         "inputs": [],
         "outputs": [],
-        "after": [[0x400E30, 4], [0x400EDC, 4], [0x400F8C, 4],
-                  [0x40103C, 4], [0x40119C, 4], [0x40123C, 4],
-                  [0x4012FC, 4], [0x40139C, 4], [0x40145C, 4],
-                  [0x40150C, 4], [0x4015BC, 4], [0x40166C, 4],
-                  [0x400A9C, 4], [0x401A8C, 4]],
+        /* Offsets INTO the cell block, which is what they are: the
+           live region of the attract path's runs, plus +0 and +$FF0
+           just outside it to catch a run that paints where the ROM
+           does not. */
+        "after": [[AT.sis_cells + 0x394, 4], [AT.sis_cells + 0x440, 4],
+                  [AT.sis_cells + 0x4F0, 4], [AT.sis_cells + 0x5A0, 4],
+                  [AT.sis_cells + 0x700, 4], [AT.sis_cells + 0x7A0, 4],
+                  [AT.sis_cells + 0x860, 4], [AT.sis_cells + 0x900, 4],
+                  [AT.sis_cells + 0x9C0, 4], [AT.sis_cells + 0xA70, 4],
+                  [AT.sis_cells + 0xB20, 4], [AT.sis_cells + 0xBD0, 4],
+                  [AT.sis_cells, 4], [AT.sis_cells + 0xFF0, 4]],
         "answer": false
     }
 ];

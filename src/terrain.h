@@ -24,12 +24,20 @@
 
 #include <stdint.h>
 
-/* Which switcher a staged request names. The values are the ROM
- * entry addresses, so a record says plainly which sequence the
- * cartridge asked for. */
-#define SIS_BANK_ARM 0x2FFB8u    /* read ($80000), then $80080+n*32 */
-#define SIS_BANK_FIXED 0x2FF28u  /* ($87A48) = ($87A28) */
-#define SIS_BANK_MULTI 0x2BC5Cu  /* the guarded multi-access */
+#include "memmap.h"
+
+/* WHICH GUARDED ACCESS a staged request names. Each value is the ROM
+ * entry address, so a record says plainly which sequence the cartridge
+ * asked for - and the addresses come from the map, as the ROM kind,
+ * because they are the GENUINE cartridge's. In our own image those
+ * addresses hold our ports, not these routines.
+ *
+ * They were SIS_BANK_ARM/FIXED/MULTI, which named a mechanism this
+ * machine does not have. Each masks interrupts and then touches the
+ * window at $08xxxx; none of them selects a bank. */
+#define SIS_ACCESS_IDX SIS_ACCESS_IDX_ADDR      /* $80000, then $80080+n*32 */
+#define SIS_ACCESS_FIXED SIS_ACCESS_FIXED_ADDR  /* ($87A48) = ($87A28) */
+#define SIS_ACCESS_SEQ SIS_ACCESS_SEQ_ADDR      /* a flag-chosen sequence */
 
 /* One staged bank request: the entry, its argument, and how many
  * requests a call made, so a vector can assert that a routine

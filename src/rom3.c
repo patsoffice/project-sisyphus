@@ -185,15 +185,14 @@ static void rom3_bank_perform(uint32_t entry, uint16_t arg)
  * assigned in the shim, once per call, which costs one store. */
 static struct sis_bankreq rom3_paint_bank;
 
-/* The painter's three addresses. $400474 and $400A9C are work RAM the
- * genuine code shares with us; $1ECEA is the step table in the real
- * cartridge, which is exactly where it sits for THIS target - a ROM
- * table's address is the one kind the map does not emit yet, because
- * it differs per target and this target is Atari's own. */
+/* The painter's three addresses, all from the map. SIS_STEPS_ADDR is
+ * the ROM kind, and this is the target it exists for: the genuine
+ * cartridge, where the table sits at Atari's own address. Our own
+ * cartridge relocates the data run and board.c computes it instead. */
 static const struct sis_paint rom3_paint = {
-    .lvlrec = 0x400474u,
-    .steps = (const uint8_t *)(uintptr_t)0x1ECEAu,
-    .cells = 0x400A9Cu,
+    .lvlrec = SIS_LVLREC_ADDR,
+    .steps = (const uint8_t *)(uintptr_t)SIS_STEPS_ADDR,
+    .cells = SIS_CELLS_ADDR,
     .bank = &rom3_paint_bank
 };
 

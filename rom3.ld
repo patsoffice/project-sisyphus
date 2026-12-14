@@ -80,20 +80,18 @@ SECTIONS
   ASSERT(SIZEOF(.data) == 0,
          "ROM3: .data is not empty; use .bss and assign in the shim")
 
-  /* .bss IS ALLOWED, and this is where it goes.
-     $401C4C is the same address sys1.ld gives our cartridge's own
-     .data, and for the same reason: the game's cells fill work RAM up
-     to the record block's end at $401C47, so from $401C4C to the
-     stack is space the GENUINE cartridge does not use either. A
-     substituted routine needing a witness - the painter's bank
-     request, whose perform actually makes the access - writes here.
+  /* .bss IS ALLOWED, and it goes in sis_work_free - the slack above
+     the record block, the one piece of work RAM that is ours rather
+     than Atari's. A substituted routine needing a witness, like the
+     painter's request whose perform makes the access, writes here.
+     sys1.ld puts the cartridge's own .data at the same place, and
+     neither script spells the address any more.
 
      The risk is stated rather than hidden: this is Atari's machine and
-     the claim that $401C4C is free rests on the record block's extent.
-     If it is wrong, check-sub is what shows it. */
-  .bss 0x401C4C (NOLOAD) : { *(.bss .bss.*) *(COMMON) }
-  ASSERT(ADDR(.bss) + SIZEOF(.bss) <= 0x401D00,
-         "ROM3: .bss has grown past the slack above the record block")
+     the claim rests on the record block's extent. If it is wrong,
+     check-sub is what shows it. */
+  .bss sis_work_free (NOLOAD) : { *(.bss .bss.*) *(COMMON) }
+  INCLUDE build/memmap_free.ld
 
   /DISCARD/ :
   {

@@ -194,7 +194,7 @@ extern volatile unsigned char frame_count;
 #define B_DSTTAB 0x20840u
 #define B_BALLPORT 0xF20000u
 #define B_INPORT 0xF60001u
-#define B_BOBJ 0x400A9Cu
+#define B_BOBJ SIS_CELLS_ADDR
 #define B_BIOS_CRED 0x401FF7u
 #define B_BIOS_SPARE 0x401FF5u
 #define B_BIOS_TICKS 0x401FF8u
@@ -238,7 +238,7 @@ static const struct sis_armreset board_arms = {
     .f07a = 0x401482u,
     .f006 = B_FOES,
     .effe = 0x4009A4u,
-    .f016 = 0x400A9Cu
+    .f016 = SIS_CELLS_ADDR
 };
 
 /* board_pal was here: an image, B_PALETTE and a count of 512. All
@@ -758,7 +758,7 @@ static const struct sis_12fd0 board_helper = {
     .count_addr = B_F396,
     .f75e_addr = 0x40075Eu,
     .f75c_addr = 0x40075Cu,
-    .base9c = 0x400A9Cu,
+    .base9c = SIS_CELLS_ADDR,
     .plant = {SIS_MEM, 0x1D854u, 0x1F016u, 0x400974u, 0x40075Cu,
               B_QUEUE, B_BTAB},
     /* $11AC2's dbf runs its $41 immediate one past, so $42. */
@@ -872,13 +872,13 @@ static const struct sis_2bc5c board_bankmulti = {
 static void board_bank_perform(uint32_t entry, uint16_t arg)
 {
     switch (entry) {
-    case SIS_BANK_ARM:
+    case SIS_ACCESS_IDX:
         (void)sis_2ffb8(&board_bankword, (int16_t)arg);
         break;
-    case SIS_BANK_FIXED:
+    case SIS_ACCESS_FIXED:
         sis_2ff28(&board_bankcopy);
         break;
-    case SIS_BANK_MULTI:
+    case SIS_ACCESS_SEQ:
         (void)sis_2bc5c(&board_bankmulti, (int16_t)arg);
         break;
     default:
@@ -922,7 +922,7 @@ const struct sis_level board_level = {
      * ROM. */
     .tab662 = sis_cartdata_1d35f + (0x239A0u - 0x1D35Fu), /* $16EEC */
     .tab664 = sis_cartdata_1d35f + (0x239ACu - 0x1D35Fu), /* $16F1E */
-    .lvlrec = 0x400474u,    /* $16ED0 */
+    .lvlrec = SIS_LVLREC_ADDR,    /* $16ED0 */
     .cell662 = 0x400662u,   /* $16EF2 */
     .cell664 = 0x400664u,   /* $16F24 */
     .srchbase = 0x40065Au,  /* $16F34, from lvlrec+$26 */
@@ -948,8 +948,8 @@ const struct sis_level board_level = {
  * these are complete and verified, and must not be deleted for being
  * temporarily unattached. */
 const struct sis_build board_build = {
-    .lvlrec = 0x400474u,    /* $1A44C */
-    .cells = 0x400A9Cu,     /* $1A452, and the painter's source */
+    .lvlrec = SIS_LVLREC_ADDR,    /* $1A44C */
+    .cells = SIS_CELLS_ADDR,     /* $1A452, and the painter's source */
     .cellend = 0x401C48u,   /* $1A642, the second clear's bound */
     .refs = 0x400478u,      /* $1A466; $18FD0 writes it */
     /* The four ROM tables by symbol plus delta; the rest are work
@@ -960,12 +960,12 @@ const struct sis_build board_build = {
     .rowtab = sis_cartdata_1d35f + (0x1EB3Au - 0x1D35Fu),  /* $1A60C */
     .playfield = B_PLAY,    /* $1A618, added before the painter */
     .beat = B_HEART,        /* $1A4F8 */
-    .paint = {.lvlrec = 0x400474u,
+    .paint = {.lvlrec = SIS_LVLREC_ADDR,
               /* $1AD54's only ROM table */
               .steps = sis_cartdata_1d35f + (0x1ECEAu - 0x1D35Fu),
-              .cells = 0x400A9Cu,
+              .cells = SIS_CELLS_ADDR,
               .bank = &sis_board_bank},
-    .tclass = {.keyptr = 0x400474u,
+    .tclass = {.keyptr = SIS_LVLREC_ADDR,
                /* $1AA38's only ROM table */
                /* The search bounds that used to sit here, $40065A and
                   $40065E, are sis_tsearch_bounds in the generated map:

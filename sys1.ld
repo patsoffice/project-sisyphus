@@ -235,7 +235,10 @@ SECTIONS
      section nor the ASSERT is needed: the map reserves the byte and
      the bound check comes from the table. */
 
-  .data 0x401C4C :
+  /* sis_work_free: the slack above the record block, the one piece of
+     work RAM that is ours. rom3.ld puts its witness at the same place
+     and neither script spells the address. */
+  .data sis_work_free :
   {
     _data_start = .;
     *(.data)
@@ -268,11 +271,13 @@ SECTIONS
   _memmap_limit = ADDR(.bss);
   INCLUDE build/memmap_assert.ld
 
-  _stack_top = 0x401F00;
+  /* The stack comes down from the top of the slack, which is where
+     sis_work_free ends - taken from the map rather than spelled. */
+  _stack_top = sis_work_free_end;
 
   /* Leave the stack at least $200 to come down into. If this ever
      trips, the answer is to make more of the port's context tables
      const so they land in ROM, not to move the stack. */
   ASSERT(_bss_end <= _stack_top - 0x200,
-         "RAM: .bss has grown into the stack's headroom below $401F00")
+         "RAM: .bss has grown into the stack's headroom")
 }

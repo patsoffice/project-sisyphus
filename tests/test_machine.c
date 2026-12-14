@@ -1389,7 +1389,7 @@ static void t_build(void)
     put16(M_BARMWORD, 0x0005);
     sis_1a444(mem, &bdctx);
     check(build_bank.n == 2, "1a444 arms the window twice a band");
-    check(build_bank.entry == SIS_BANK_ARM, "1a444 and names the arm entry");
+    check(build_bank.entry == SIS_ACCESS_IDX, "1a444 and names the arm entry");
     check(build_bank.arg == 0x0005, "1a444 the last arm takes the armword");
 
     build_stage(48, 0, 2, s_band, 2, M_BCEND);
@@ -1500,7 +1500,7 @@ static void t_setup(void)
     setup_stage(0, 0x0011, 0x0022, 0x0099, 7, 0, 0);
     sis_16ec6(mem, &lvctx, &bdctx);
     check(setup_bank.n == 2, "16ec6 stages two window requests");
-    check(setup_bank.entry == SIS_BANK_FIXED,
+    check(setup_bank.entry == SIS_ACCESS_FIXED,
           "16ec6 and the fixed switch goes last");
     check(setup_bank.arg == 0x0099, "16ec6 which takes the OLD 664");
     check(get16(M_S664) == 0x0022, "16ec6 having rewritten it afterwards");
