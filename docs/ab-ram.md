@@ -260,3 +260,34 @@ Still uncited: `cellend`, `armtab`, `armsel`, `armword`, and the
 `paint` and `tclass` sub-structs. `cellend` is derivable - `$1A444`'s
 tail runs a second clear whose count `terrain.c:541` spells as
 `(cellend - cells) / 4`.
+
+#### Why it still does not draw: the level data is not in our image
+
+`sis_level` and `sis_build` are now fully mapped - all thirteen build
+fields and all nine level fields, each cited to the instruction that
+names it. Attaching them to `board_setupm` faults the board: **40
+address errors from frame 509, each reading `$FFFFFFFF`**.
+
+The cause is the image, not the contexts. `rectab` is `$2BE00`, a
+table of level-record pointers:
+
+    real ROM  $2BE00:  00 02 be e2  00 02 c5 4c  00 02 cd 9e ...
+    our image $2BE00:  ff 60 59 8f  48 e7 30 3e  24 6f 00 24 ...
+
+`48e7303e` is a `movem.l`. That is our own compiled code - `$2BE00`
+sits in region B2 and `.text_c` occupies it. So `rectab[0]` reads
+`$FF60598F`, which is dereferenced and faults.
+
+This is a genuine data-absent case, unlike the `$1F1CA` ramp that
+turned out to be present all along. `tools/extents.py` cuts only
+`$1D35F-$251DD`, and the records at `$2BEE2`, `$2C54C`, `$2CD9E` and
+`$2D648` are all past it.
+
+Carrying them needs two things: a second extents run, and giving up
+that space for code. The second is an image-layout decision - our
+cartridge is bigger than the ROM's and that is why the regions are
+packed as they are - so it belongs with
+`docs/cartridge-expansion.md`, not with wiring.
+
+Both contexts are kept and exported rather than deleted. The mapping
+is the expensive part and it is done.

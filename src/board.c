@@ -820,6 +820,74 @@ static const struct sis_1101e board_master = {
     .counter = (volatile uint8_t *)B_HEART
 };
 
+/* ---- $16EC6, the level builder ---- */
+
+/* ONE bank staging record for all three contexts below, because the
+ * board has one bank register. $16EC6, $1A444 and $1AD54 each stage
+ * through $2FFB8 and $2FF28, and sis_stage_bank only witnesses the
+ * call, so three separate records would be three views of one piece
+ * of hardware - and .bss has 20 bytes free, not 36. */
+struct sis_bankreq sis_board_bank;
+
+/* $16EC6's level set. Every field cited to the instruction in $16EC6
+ * that names it, not to the field's own name.
+ *
+ * THE LEVEL RECORD IS IN ROM AND THIS ROUTINE LOOKS IT UP. `rectab`
+ * is $2BE00 and the record for level 0 is $2BEE2, pointers and all;
+ * two harvest fixtures died trying to invent one before that was
+ * clear. See docs/ab-ram.md. */
+const struct sis_level board_level = {
+    .level = B_TOGGLE,      /* $16ECA */
+    .rectab = 0x2BE00u,     /* $16EDE, indexed level x 4 */
+    .tab662 = 0x239A0u,     /* $16EEC */
+    .tab664 = 0x239ACu,     /* $16F1E */
+    .lvlrec = 0x400474u,    /* $16ED0 */
+    .cell662 = 0x400662u,   /* $16EF2 */
+    .cell664 = 0x400664u,   /* $16F24 */
+    .srchbase = 0x40065Au,  /* $16F34, from lvlrec+$26 */
+    .total = 0x40097Cu,     /* $16F4A, from lvlrec+$10 */
+    .bank = &sis_board_bank
+};
+
+/* $1A444's build set, the one that paints. Its loop is the point:
+ * source $400A9C advancing 352 bytes a row, destination $A00000 plus
+ * rowtab[row], handed to $1A9CC - which a writer diff named as the
+ * real machine's playfield painter.
+ *
+ * SEVERAL CELLS HAVE TWO NAMES HERE and that is the ROM's doing, not
+ * a duplication: `armsel` is the level word board_level calls
+ * `level`, `armword` is its `cell662`, and the search base is its
+ * `srchbase`. One cell, two readers, the same shape $40098C and
+ * $4003BC already have.
+ *
+ * `cellend` at $401C48 is where sys1.ld pins the sound latch, so the
+ * cell block runs right up to it - which is also why that ASSERT in
+ * the linker script matters. */
+/* Exported rather than static, like board_setupm and board_olist:
+ * these are complete and verified, and must not be deleted for being
+ * temporarily unattached. */
+const struct sis_build board_build = {
+    .lvlrec = 0x400474u,    /* $1A44C */
+    .cells = 0x400A9Cu,     /* $1A452, and the painter's source */
+    .cellend = 0x401C48u,   /* $1A642, the second clear's bound */
+    .refs = 0x400478u,      /* $1A466; $18FD0 writes it */
+    .armtab = 0x24994u,     /* $1A4DC */
+    .armsel = B_TOGGLE,     /* $1A4D6, the level word as index */
+    .armword = 0x400662u,   /* $1A5A6 */
+    .rowtab = 0x1EB3Au,     /* $1A60C */
+    .playfield = B_PLAY,    /* $1A618, added before the painter */
+    .beat = B_HEART,        /* $1A4F8 */
+    .paint = {.lvlrec = 0x400474u,
+              .steps = 0x1ECEAu,   /* $1AD54's only ROM table */
+              .cells = 0x400A9Cu,
+              .bank = &sis_board_bank},
+    .tclass = {.keyptr = 0x400474u,
+               .difftab = 0x1EC28u, /* $1AA38's only ROM table */
+               .search = {.base = 0x40065Au,  /* $1A47A */
+                          .end = 0x40065Eu}}, /* $1A484 */
+    .bank = &sis_board_bank
+};
+
 /* ---- $11452, arm 1's setup pass ---- */
 
 /* The display-list builder board_rsp.c carries. */
@@ -938,7 +1006,25 @@ const struct sis_11452 board_setupm = {
     .clear = &board_clear,
     .scatter = NULL,  /* $18CD2, declined */
     .hs = NULL,       /* $11FF8, declined */
-    .level = NULL,    /* $16EC6, declined */
+    /* NOT board_level and board_build, and the reason is the image
+     * rather than the contexts. Both are fully mapped - every field
+     * cited to an instruction - and attaching them faults the board:
+     * 40 address errors from frame 509, each reading $FFFFFFFF.
+     *
+     * `rectab` is $2BE00, a table of level-record pointers. The real
+     * ROM holds $2BEE2, $2C54C, $2CD9E and $2D648 there; OUR image
+     * holds `ff 60 59 8f 48 e7 30 3e` - the second long is a movem.l,
+     * which is to say our own compiled code. $2BE00 is in region B2
+     * and our .text_c occupies it.
+     *
+     * So the level data is genuinely absent, unlike the $1F1CA ramp
+     * which turned out to be present: tools/extents.py cuts only
+     * $1D35F-$251DD, and the records at $2BEE2 and up are past it.
+     * Carrying them means both a second extents run AND giving up
+     * that space for code, which is an image-layout decision and not
+     * a wiring one. docs/cartridge-expansion.md is where that
+     * belongs. */
+    .level = NULL,
     .build = NULL,
     .prep = NULL,     /* $10504, declined; the whole round chain */
     .loader = &board_loader,
