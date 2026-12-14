@@ -116,7 +116,10 @@ all: $(ELF) $(BIN)
 $(ELF): $(OBJS) sys1.ld | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS) -Wl,-Map,$(BUILD)/game.map
 
-$(BUILD)/%.o: src/%.c | $(BUILD)
+# $(MEMMAP_H) is a real prerequisite, not order-only: the .d files
+# record it once an object exists, but a FIRST build has no .d and
+# would happily compile against a stale header.
+$(BUILD)/%.o: src/%.c $(MEMMAP_H) | $(BUILD)
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(BUILD)/%.o: src/%.S | $(BUILD)
@@ -639,11 +642,11 @@ lint-c: lint-cppcheck lint-tidy
 # that check is not active under --enable=style in this version,
 # verified by feeding both forms a deliberately uncalled function
 # and getting silence from each.
-lint-cppcheck:
+lint-cppcheck: $(MEMMAP_H)
 	cppcheck -j $(TIDY_JOBS) \
 		--enable=warning,style,performance,portability \
 		--inline-suppr --error-exitcode=1 \
-		--std=c99 -Isrc -q src/*.c tests/*.c tests/oracle/*.c
+		--std=c99 -Isrc -I$(BUILD) -q src/*.c tests/*.c tests/oracle/*.c
 
 # clang-tidy is the slowest gate in the tree and was the only one
 # that could not use the machine: one invocation over all the
@@ -664,10 +667,13 @@ TIDY_SRCS   = $(wildcard src/*.c) $(wildcard tests/*.c) \
 TIDY_STAMPS = $(patsubst %.c,$(BUILD)/tidy/%.tidy,$(TIDY_SRCS))
 TIDY_JOBS  ?= $(shell nproc 2>/dev/null || echo 4)
 
-lint-tidy:
+# $(MEMMAP_H) is a prerequisite because the sources include it and it
+# is generated: without this a parallel `make lint-c audit` can read
+# the header while it is being written, which is what it did.
+lint-tidy: $(MEMMAP_H)
 	@$(MAKE) --no-print-directory -j$(TIDY_JOBS) $(TIDY_STAMPS)
 
-$(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h)
+$(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h) $(MEMMAP_H)
 	@mkdir -p $(dir $@)
 	@rm -f $@
 	clang-tidy --warnings-as-errors="*" \
