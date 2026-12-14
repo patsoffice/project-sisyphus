@@ -900,36 +900,36 @@ static void t_tsearch(void)
     /* Every vector searches for a key that IS present: an absent
      * one does not terminate, in the ROM or here. */
     tsearch_stage(512, 1);
-    check(sis_1abd4(mem,0) == 0, "1abd4 finds the first entry");
-    check(sis_1abd4(mem,1) == 1, "1abd4 finds the second");
-    check(sis_1abd4(mem,100) == 100, "1abd4 finds the middle");
-    check(sis_1abd4(mem,256) == 256, "1abd4 finds the halfway entry");
-    check(sis_1abd4(mem,510) == 510, "1abd4 finds the one before last");
-    check(sis_1abd4(mem,511) == 511, "1abd4 finds the last entry");
+    check(sis_1abd4(0) == 0, "1abd4 finds the first entry");
+    check(sis_1abd4(1) == 1, "1abd4 finds the second");
+    check(sis_1abd4(100) == 100, "1abd4 finds the middle");
+    check(sis_1abd4(256) == 256, "1abd4 finds the halfway entry");
+    check(sis_1abd4(510) == 510, "1abd4 finds the one before last");
+    check(sis_1abd4(511) == 511, "1abd4 finds the last entry");
 
     /* The answer is a word index, not a byte offset. */
-    check(sis_1abd4(mem,300) == 300,
+    check(sis_1abd4(300) == 300,
           "1abd4 answers an index, not a byte offset");
 
     /* Only the low word of the key is compared. */
-    check(sis_1abd4(mem,0x12340064) == 100,
+    check(sis_1abd4(0x12340064) == 100,
           "1abd4 ignores the high half of the key");
 
     /* A table that is not a power of two: the clamping is what
      * keeps the cursor inside it. */
     tsearch_stage(300, 1);
-    check(sis_1abd4(mem,299) == 299,
+    check(sis_1abd4(299) == 299,
           "1abd4 finds the last entry of an odd-sized table");
-    check(sis_1abd4(mem,7) == 7,
+    check(sis_1abd4(7) == 7,
           "1abd4 finds a low entry of an odd-sized table");
 
     /* Values that are not their own index, so the answer cannot be
      * the value by accident. */
     tsearch_stage(64, 3);
-    check(sis_1abd4(mem,60) == 20,
+    check(sis_1abd4(60) == 20,
           "1abd4 answers the position, not the value");
-    check(sis_1abd4(mem,0) == 0, "1abd4 spaced table, first entry");
-    check(sis_1abd4(mem,189) == 63, "1abd4 spaced table, last entry");
+    check(sis_1abd4(0) == 0, "1abd4 spaced table, first entry");
+    check(sis_1abd4(189) == 63, "1abd4 spaced table, last entry");
 }
 
 /* ---------------- $1AA38 ---------------- */
@@ -4264,6 +4264,11 @@ int main(void)
         printf("no memory for image\n");
         return 1;
     }
+    /* The base SIS_AT adds for a routine that takes no `mem`. On the
+       board an address is a pointer and this does not exist; here it
+       is the same heap image every other routine is handed, so ASan's
+       redzones still cover an offset that runs off the end. */
+    sis_host_image = mem;
     t_tpoke();
     t_vinit();
     t_clears();

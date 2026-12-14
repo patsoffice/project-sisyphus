@@ -834,6 +834,13 @@ def emit_c(path):
         "",
         "#ifndef __m68k__",
         "",
+        "/* The base SIS_AT adds on a host, set once by the test that owns",
+        "   the image. On the board there is no such thing: an address IS",
+        "   a pointer, which is the whole point of dropping the `mem`",
+        "   parameter. Defined here because this is already the file that",
+        "   exists only for host builds. */",
+        "uint8_t *sis_host_image;",
+        "",
     ]
     for name, _, length, kind, _ in CELLS:
         if kind != RAM:

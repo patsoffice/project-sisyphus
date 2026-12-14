@@ -102,8 +102,14 @@ void sis_1a9cc(uint8_t *mem, uint32_t dst, uint32_t src);
  * the generated map, NOT a context field: the ROM reads both with
  * absolute long addressing, and a struct could only be reached with
  * two loads and an indexed read apiece - which measured as most of a
- * 2.55x cycle ratio against the ROM. A name can be absolute. */
-int32_t sis_1abd4(const uint8_t *mem, int32_t key);
+ * 2.55x cycle ratio against the ROM. A name can be absolute.
+ *
+ * NO `mem` PARAMETER, and that is deliberate. The ROM passes one
+ * argument; a routine taking two cannot be called by it without a
+ * shim, and the shim measured at about 106 of the 289 cycles this
+ * routine cost. The bounds are a named cell and the addresses in them
+ * are reached through SIS_AT, which is nothing on a board. */
+int32_t sis_1abd4(int32_t key);
 
 /* $1AA38: classify twenty-two groups of four corner values.
  *

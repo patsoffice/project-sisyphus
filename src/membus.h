@@ -187,6 +187,30 @@ static inline void wr_l(uint8_t *img, uint32_t off, uint32_t v)
 #define SIS_EVEN_P(p, width, what) ((void)0)
 #endif
 
+/* AN ADDRESS, WITHOUT A PARAMETER TO CARRY IT.
+ *
+ * A routine that takes `mem` cannot be called by the genuine ROM: the
+ * ROM passes one argument and ours would want two, so every
+ * substitution needs a shim to push a NULL - which measured at about
+ * 106 cycles of the 289 $1ABD4 costs. The parameter buys host
+ * testability and nothing else, and it is not the only way to buy it.
+ *
+ * SO THE BASE IS COMPILE-TIME, and on the board it is zero. An address
+ * becomes a pointer with no arithmetic, which is what lets GCC emit
+ * `moveal 40065a,%a0` - the ROM's own instruction. On a host the base
+ * is a runtime pointer to the test's image, which costs a load the
+ * host can easily afford, and keeps the image on the HEAP where ASan's
+ * redzones still catch an offset that runs off the end.
+ *
+ * __m68k__ rather than a flag of our own: it is exactly the question
+ * being asked, and build/memmap.c already splits on it. */
+#ifdef __m68k__
+#define SIS_AT(a) ((uint8_t *)(uintptr_t)(a))
+#else
+extern uint8_t *sis_host_image;
+#define SIS_AT(a) (sis_host_image + (a))
+#endif
+
 static inline uint16_t rd_be16(const uint8_t *p)
 {
     SIS_EVEN_P(p, 2, "read");

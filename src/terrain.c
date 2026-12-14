@@ -88,7 +88,7 @@ void sis_1a9cc(uint8_t *mem, uint32_t dst, uint32_t src)
     }
 }
 
-int32_t sis_1abd4(const uint8_t *mem, int32_t key)
+int32_t sis_1abd4(int32_t key)
 {
     /* POINTERS, NOT OFFSETS, and the reason is the 68010's addressing
      * modes. With the cursor as an offset this read compiled to
@@ -102,8 +102,8 @@ int32_t sis_1abd4(const uint8_t *mem, int32_t key)
      * design - the ROM overshoots and corrects. It stays inside the
      * image either way: the step starts at 1024 and the table it walks
      * is nowhere near an end of the address space. */
-    const uint8_t *lo = mem + rd_be32(sis_tsearch_bounds);
-    const uint8_t *hi = mem + rd_be32(sis_tsearch_bounds + 4);
+    const uint8_t *lo = SIS_AT(rd_be32(sis_tsearch_bounds));
+    const uint8_t *hi = SIS_AT(rd_be32(sis_tsearch_bounds + 4));
     const uint8_t *cur = lo;
     uint32_t step = 1024u;
     uint16_t k = (uint16_t)key;
@@ -278,7 +278,7 @@ void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
         }
 
         wr_w(mem, at - 8u,
-             (uint16_t)sis_1abd4(mem, (int32_t)code));
+             (uint16_t)sis_1abd4((int32_t)code));
     }
 }
 

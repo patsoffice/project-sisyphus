@@ -68,7 +68,7 @@ __attribute__((section(".rom3_shim"))) void _rom3_entry(void)
  * substituted. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_1abd4(int32_t key)
 {
-    return sis_1abd4(ROM3_MEM, key);
+    return sis_1abd4(key);
 }
 
 /* $1A9CC: pack a terrain strip into the playfield's bitplane form.
