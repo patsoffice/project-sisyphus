@@ -177,9 +177,9 @@ int sis_bc88(uint8_t *mem, uint32_t slot, const struct sis_t6g *t)
             sis_retarget(mem + cand, mem);
         }
         if (!d3 || !d2)
-            sis_sound(mem, r->dis, r->latch, 0x32u);
+            sis_sound(r->dis, r->latch, 0x32u);
         else
-            sis_sound(mem, r->dis, r->latch, 0x37u);
+            sis_sound(r->dis, r->latch, 0x37u);
         if (t6g_wrap((int)t6g_s16(mem, r->g694) -
                      (int)t6g_s16(mem, cand + 0x14u)) < 0)
             continue;
@@ -354,7 +354,7 @@ int sis_cd00(uint8_t *mem, uint32_t slot, uint32_t rec, uint32_t flag,
                     }
                     sis_diesound(mem, r->dis, r->latch,
                                  t->cnt394);
-                    sis_sound(mem, r->dis, r->latch, 0x46u);
+                    sis_sound(r->dis, r->latch, 0x46u);
                     if (slot == r->base0 ||
                         slot == r->base0 + 0xE2u) {
                         mem[slot + 0x57u] = 0x64u;
@@ -512,7 +512,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             if (m < 0x38u) {
                 mem[d->f668] = 1;
                 mem[d->f666] = 1;
-                sis_sound(mem, r->dis, r->latch, 0x42u);
+                sis_sound(r->dis, r->latch, 0x42u);
             }
             break;
         }
@@ -678,7 +678,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 mem[slot + 0x5Fu] = 0;
                 mem[slot + 0x60u] = 2;
                 t6g_put32(mem, slot + 0x5Au, d->scr0c);
-                sis_sound(mem, r->dis, r->latch, 0x39u);
+                sis_sound(r->dis, r->latch, 0x39u);
             }
             mem[slot + 0x1Au] = 1;
             sis_ranim(mem, slot, 0, r);
@@ -775,7 +775,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x1Au] = 3;
             sis_diesound(mem, r->dis, r->latch,
                          d->t.cnt394);
-            sis_sound(mem, r->dis, r->latch, 0x35u);
+            sis_sound(r->dis, r->latch, 0x35u);
             break;
         }
         case 0x13:
@@ -809,7 +809,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x1Au] = 3;
             sis_diesound(mem, r->dis, r->latch,
                          d->t.cnt394);
-            sis_sound(mem, r->dis, r->latch, 0x35u);
+            sis_sound(r->dis, r->latch, 0x35u);
             break;
         }
         case 0x15:
@@ -848,7 +848,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 ((a0y >= 25 && a0y <= 31) && p1 > 0))
                 mem[d->f668] = 1;
             mem[d->f666] = 1;
-            sis_sound(mem, r->dis, r->latch, 0x42u);
+            sis_sound(r->dis, r->latch, 0x42u);
             break;
         }
         case 0x1B: {
@@ -861,7 +861,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 ((d6 >= 25 && d6 <= 31) && p0 > 0))
                 mem[d->f666] = 1;
             mem[d->f668] = 1;
-            sis_sound(mem, r->dis, r->latch, 0x42u);
+            sis_sound(r->dis, r->latch, 0x42u);
             break;
         }
         case 0x1C: {
@@ -873,7 +873,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 ((d6 >= 25 && d6 <= 31) && p0 > 0))
                 mem[d->f666] = 1;
             mem[d->f668] = 1;
-            sis_sound(mem, r->dis, r->latch, 0x42u);
+            sis_sound(r->dis, r->latch, 0x42u);
             break;
         }
         case 0x1D: {
@@ -885,7 +885,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 ((a0y >= 25 && a0y <= 31) && p1 > 0))
                 mem[d->f668] = 1;
             mem[d->f666] = 1;
-            sis_sound(mem, r->dis, r->latch, 0x42u);
+            sis_sound(r->dis, r->latch, 0x42u);
             break;
         }
         case 0x1E: {
@@ -898,7 +898,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 ((d6 >= 87 && d6 <= 93) && p0 > 0))
                 mem[d->f666] = 1;
             mem[d->f668] = 1;
-            sis_sound(mem, r->dis, r->latch, 0x42u);
+            sis_sound(r->dis, r->latch, 0x42u);
             break;
         }
         case 0x1F: {
@@ -911,7 +911,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 ((a0y >= 77 && a0y <= 83) && p1 > 0))
                 mem[d->f668] = 1;
             mem[d->f666] = 1;
-            sis_sound(mem, r->dis, r->latch, 0x42u);
+            sis_sound(r->dis, r->latch, 0x42u);
             break;
         }
         case 0x20: {
@@ -954,7 +954,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x1Au] = 3;
             sis_diesound(mem, r->dis, r->latch,
                          d->t.cnt394);
-            sis_sound(mem, r->dis, r->latch, 0x35u);
+            sis_sound(r->dis, r->latch, 0x35u);
             break;
         }
         case 0x21:
@@ -1014,7 +1014,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x1Au] = 3;
             sis_diesound(mem, r->dis, r->latch,
                          d->t.cnt394);
-            sis_sound(mem, r->dis, r->latch, 0x36u);
+            sis_sound(r->dis, r->latch, 0x36u);
             break;
         }
         case 0x23:
@@ -1036,7 +1036,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 0x3FE0 <= s10)
                 break;
             mem[slot + 0x36u] = 0;
-            sis_sound(mem, r->dis, r->latch, 0x46u);
+            sis_sound(r->dis, r->latch, 0x46u);
             mem[slot + 0x59u] = 0x12u;
             t6g_put32(mem, slot, 0x40000u);
             t6g_put32(mem, slot + 4u, 0);
@@ -1061,7 +1061,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x1Au] = 3;
             sis_diesound(mem, r->dis, r->latch,
                          d->t.cnt394);
-            sis_sound(mem, r->dis, r->latch, 0x35u);
+            sis_sound(r->dis, r->latch, 0x35u);
             break;
         }
         case 0x26:
@@ -1200,9 +1200,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
 
         if (s29_sndset(cur)) {
             if (!s29_sndset(saved))
-                sis_sound(mem, r->dis, r->latch, 0x43u);
+                sis_sound(r->dis, r->latch, 0x43u);
         } else if (s29_sndset(saved)) {
-            sis_sound(mem, r->dis, r->latch, 0x44u);
+            sis_sound(r->dis, r->latch, 0x44u);
         }
         if (mem[d->f666] != 0) {
             t6g_put32(mem, slot + 0x0Cu,
@@ -1263,7 +1263,7 @@ int sis_1881c(uint8_t *mem, uint32_t slot,
                       (uint32_t)(r1 == 0 ? -0x6000 : 0x6000) +
                           (uint32_t)h1);
             mem[slot + 0x36u] = 2;
-            sis_sound(mem, r->dis, r->latch, 0x45u);
+            sis_sound(r->dis, r->latch, 0x45u);
         } else {
             int32_t dd = (int32_t)t6g_s16(mem, slot + 0x14u) -
                          (int32_t)t6g_s16(mem, rec + 6u);
@@ -1463,7 +1463,7 @@ int sis_175c8(uint8_t *mem, uint32_t slot,
                      ((int16_t)s9 <= (int16_t)(gy + 6) &&
                       (int16_t)(gy + 6) <= (int16_t)d3))) {
                     sis_rspawn(mem, slot, 9, r);
-                    sis_sound(mem, r->dis, r->latch, 0x5Eu);
+                    sis_sound(r->dis, r->latch, 0x5Eu);
                     mem[slot + 0x58u] = mem[rec + 0x19u];
                     mem[rec + 0x25u] = 0x1Cu;
                     return 1;

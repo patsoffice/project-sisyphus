@@ -35,7 +35,7 @@ static int affordable(const struct sis_round_offer *t, int16_t m)
 
 static void offer_sound(const struct sis_round_offer *t, int16_t m)
 {
-    (void)sis_sound(t->mem, t->snd_dis, t->snd_latch,
+    (void)sis_sound(t->snd_dis, t->snd_latch,
                     affordable(t, m) ? 0x67u : 0x65u);
 }
 
@@ -185,12 +185,12 @@ int sis_round_offer(const struct sis_round_offer *t)
     (void)bios_dereg(mem, t->dereg, shown);
     sis_16e8e(mem, t->video, 4);
     if (charged == 0) {
-        (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x62);
+        (void)sis_sound(t->snd_dis, t->snd_latch, 0x62);
         return 0;
     }
 
     /* $10EA8 to $10EEA. */
-    (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x63);
+    (void)sis_sound(t->snd_dis, t->snd_latch, 0x63);
     (void)bios_account(mem, t->bios, 3);
     wr_w(mem, slot + 0x6Au, (uint16_t)score);
     for (k = 0; k < 2u; k++) {

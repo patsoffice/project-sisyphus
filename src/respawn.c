@@ -444,7 +444,7 @@ void sis_rspawn(uint8_t *mem, uint32_t slot, int sub,
     if ((int8_t)mem[slot + 0x1A] == 6)
         mem[slot + 0x18] = 3;
     if (sub == 2) {
-        sis_sound(mem, t->dis, t->latch, 0x38);
+        sis_sound(t->dis, t->latch, 0x38);
         mem[slot + 0x5F] = 0;
         mem[slot + 0x60] = 2;
         rsp_put32(mem, slot + 0x5A, t->anim0);
@@ -458,9 +458,9 @@ void sis_rspawn(uint8_t *mem, uint32_t slot, int sub,
     } else if (sub == 4) {
         sis_rsetup(mem, slot, t);
         if (mem[slot + 0x57] == 0x65)
-            sis_sound(mem, t->dis, t->latch, 0x3C);
+            sis_sound(t->dis, t->latch, 0x3C);
         else
-            sis_sound(mem, t->dis, t->latch, 0x3D);
+            sis_sound(t->dis, t->latch, 0x3D);
         rsp_put32(mem, slot + 0x5A, 0);
         mem[slot + 0x1A] = 4;
         rsp_put16(mem, slot + 0xD2,
@@ -518,7 +518,7 @@ void sis_ranim(uint8_t *mem, uint32_t slot, int d,
             mem[slot + 0x5F] = 0;
             mem[slot + 0x60] = 2;
             rsp_put32(mem, slot + 0x5A, t->scr_faa);
-            sis_sound(mem, t->dis, t->latch, 0x39);
+            sis_sound(t->dis, t->latch, 0x39);
         }
     } else {
         mem[slot + 0x56] =
@@ -568,7 +568,7 @@ void sis_rstep(uint8_t *mem, uint32_t slot,
             rsp_put32(mem, slot + 0x62, t->scr_15f);
             mem[slot + 0x66] = 0;
             mem[slot + 0x67] = 1;
-            sis_sound(mem, t->dis, t->latch, 0x5F);
+            sis_sound(t->dis, t->latch, 0x5F);
         }
     }
     if ((int32_t)rsp_u32(mem, rsp_u32(mem, slot + 0x5A)) == -1) {

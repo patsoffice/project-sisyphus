@@ -1499,27 +1499,37 @@ void sis_stamp_slots(const struct sis_slot_bank *banks, size_t n)
     }
 }
 
-int sis_sound(uint8_t *mem, uint32_t dis, uint32_t latch, uint8_t id)
+int sis_sound(uint32_t dis, uint32_t latch, uint8_t id)
 {
+    const uint8_t *d = SIS_AT(dis);
+
     /* $158B0 is "tst.w", not "tst.b". The byte test this used to do
      * agreed with the ROM only while the high byte was non-zero: on
      * the board the cell is $4003B8, which $100E0 arms at 300 and
      * something counts down, so every value from 255 to 1 suppressed
      * on the board and played here. Confirmed on the board by
-     * breaking at the $23C call with the cell set to 1. */
-    if (mem[dis] != 0 || mem[dis + 1u] != 0)
+     * breaking at the $23C call with the cell set to 1.
+     *
+     * $23C is a BIOS jump table slot and jumps to $4C6E, which hands
+     * the id to the 6502 sound board. Verified by disassembling the
+     * slot in the booted TTL Rev 2 BIOS. THIS ROUTINE DOES NOT CALL IT:
+     * delivery is the board's job, because a host has no BIOS, and
+     * src/rom3.c's shim is what performs it where one exists. */
+    if (d[0] != 0 || d[1] != 0)
         return 0;
-    mem[latch] = id;
+    *SIS_AT(latch) = id;
     return 1;
 }
 
-void sis_diesound(uint8_t *mem, uint32_t dis, uint32_t latch,
+/* `mem` is const: the writes went through sis_sound, which reaches the
+ * latch itself now. */
+void sis_diesound(const uint8_t *mem, uint32_t dis, uint32_t latch,
                   uint32_t lvl)
 {
     /* $15884 compares the $400394 word, not its high byte. */
-    sis_sound(mem, dis, latch, 0x3A);
+    sis_sound(dis, latch, 0x3A);
     if (setup_u16(mem, lvl) != 2u)
-        sis_sound(mem, dis, latch, 0x3B);
+        sis_sound(dis, latch, 0x3B);
 }
 
 int sis_unqueue(uint8_t *mem, uint32_t q, uint32_t t1, int bank,
@@ -1605,7 +1615,9 @@ static int support_marble_class(int c)
 
 void sis_support(uint8_t *slot, const struct sis_support *t)
 {
-    uint8_t *mem = t->mem;
+    /* const: the only write through it went to the sound latch, which
+       sis_sound reaches itself now. */
+    const uint8_t *mem = t->mem;
     uint32_t disp = t->disp;
     int16_t g9a = (int16_t)setup_u16(mem, disp + 0x30u);
     int16_t g9c = (int16_t)setup_u16(mem, disp + 0x32u);
@@ -1661,7 +1673,7 @@ void sis_support(uint8_t *slot, const struct sis_support *t)
                 setup_put16(slot, 0x30, (uint16_t)g98);
                 setup_put32(slot, 8, 0xFFFFA000u);
                 if (c != 0x12 && c != 0x20)
-                    sis_sound(mem, t->dis, t->latch, 0x45);
+                    sis_sound(t->dis, t->latch, 0x45);
             }
         }
     } else {
@@ -1752,7 +1764,7 @@ void sis_support(uint8_t *slot, const struct sis_support *t)
             slot[0x36] = 2;
             setup_put32(slot, 8, 0xFFFFA000u);
             if (c != 0x12 && c != 0x20)
-                sis_sound(mem, t->dis, t->latch, 0x45);
+                sis_sound(t->dis, t->latch, 0x45);
         } else if (0 < (int)besth - (int)best) {
             setup_put32(slot, 0x14,
                         (uint32_t)((int32_t)(besth - best) * 0x10000 +
@@ -2022,7 +2034,7 @@ void sis_bounce(uint8_t *slot, const struct sis_bounce *t)
         setup_put32(slot, 4, (uint32_t)vy);
     }
     if (mem[t->f66] != 0 || mem[t->f68] != 0)
-        sis_sound(mem, t->dis, t->latch, 0x34);
+        sis_sound(t->dis, t->latch, 0x34);
 }
 
 /* Enemy movement implementation. The pattern below is probe,
@@ -2407,12 +2419,12 @@ void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
         sis_facing(mem + r, f);
         if (mem[r + 0x25u] == 9) {
             setup_put32(mem, r + 0x1Cu, 0x00021EFEu);
-            sis_sound(mem, t->dis, t->latch, 0x5C);
+            sis_sound(t->dis, t->latch, 0x5C);
         } else if (mem[r + 0x25u] == 7) {
             setup_put32(mem, r + 0x1Cu, 0x00021F7Au);
-            sis_sound(mem, t->dis, t->latch, 0x5B);
+            sis_sound(t->dis, t->latch, 0x5B);
         } else {
-            sis_sound(mem, t->dis, t->latch, 0x5A);
+            sis_sound(t->dis, t->latch, 0x5A);
         }
         setup_put16(slot, 0x6A,
                     (uint16_t)((int16_t)setup_u16(slot, 0x6A) + 3));
@@ -2533,7 +2545,7 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
                         slot[0x60] = 2;
                         setup_put32(slot, 0x5A, 0x00020FB6u);
                     } else if (smode != 5) {
-                        sis_sound(mem, t->dis, t->latch, 0x39);
+                        sis_sound(t->dis, t->latch, 0x39);
                         slot[0x5F] = 0;
                         slot[0x60] = 2;
                         setup_put32(slot, 0x5A, 0x00020FAAu);
@@ -3314,7 +3326,7 @@ static void foe_chase(uint8_t *mem, uint32_t slot,
             setup_put32(mem, tgt + 0x10u, setup_u32(mem, slot + 0x10u));
             mem[tgt + 0x1Au] = 7;
             mem[slot + 0x1Au] = 5;
-            sis_sound(mem, t->sdis, t->slatch, 0x33);
+            sis_sound(t->sdis, t->slatch, 0x33);
         } else {
             if (sc < 0xC0) {
                 int16_t qx = (int16_t)((int32_t)dx / sc);
@@ -3984,7 +3996,7 @@ static void respawn_slot(uint32_t slot, const struct sis_251de *t)
         mem[slot + 0x6Cu] = 0;
         mem[slot + 0x6Eu] = 0;
     }
-    (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x3C);
+    (void)sis_sound(t->snd_dis, t->snd_latch, 0x3C);
     setup_put32(mem, slot + 0x5Au, 0);
     mem[slot + 0x1Au] = 4;
     setup_put16(mem, slot + 0xD2u,
@@ -4431,7 +4443,7 @@ void sis_1844a(const struct sis_1844a *t)
             int16_t d = (int16_t)setup_u16(mem, lo[g] + 0x0Eu);
             uint32_t tab = (d < -0x17 || d > 0xE0) ? t->snd_hi : t->snd_lo;
 
-            (void)sis_sound(mem, t->sdis, t->slatch,
+            (void)sis_sound(t->sdis, t->slatch,
                             (uint8_t)setup_u32(mem,
                                                tab + ((uint32_t)rv
                                                       + (uint32_t)(g * 2))
@@ -4541,7 +4553,7 @@ void sis_holes(uint8_t *slot, const struct sis_holes *t)
             mem[r + 0x24u] = 0;
             slot[0x1A] = 0x0B;
             slot[0x57] = 0x66;
-            sis_sound(mem, t->dis, t->latch, 0x3E);
+            sis_sound(t->dis, t->latch, 0x3E);
             /* No early exit: $19E2C falls through to the loop
              * advance at $19E2E, so every one of the ten records
              * is tested and all the ones containing the point
@@ -4671,7 +4683,7 @@ static void arm0(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
         mem[slot + 0xD0u] = 0;
         /* $2571A pushes $53 and calls through D2, which $253FA
          * loaded with $158AC. Only the low byte is read. */
-        (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x53u);
+        (void)sis_sound(t->snd_dis, t->snd_latch, 0x53u);
         mem[slot + 0xD1u] = 1u;
         return;
     }

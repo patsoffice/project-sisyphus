@@ -132,7 +132,7 @@ static void text_attrish(uint8_t *mem, uint32_t slot,
                                                    (uint32_t)state] << 16));
     }
     mem[slot + 0x57] = 0x1E;
-    sis_sound(mem, t->loop.dis, t->loop.latch,
+    sis_sound(t->loop.dis, t->loop.latch,
               (uint8_t)text_u32(mem, t->sndtab +
                                      (uint32_t)mem[slot + 0x19] * 4u));
 }
@@ -160,7 +160,7 @@ static void text_loop4(uint8_t *mem, const struct sis_text *t)
             else
                 continue;
             cls = mem[r + 0x1B];
-            sis_sound(mem, t->loop.dis, t->loop.latch,
+            sis_sound(t->loop.dis, t->loop.latch,
                       (uint8_t)text_u32(mem, t->stab2 +
                                              (cls - 0x1E) * 4u));
             sis_script(mem, r, &t->loop);

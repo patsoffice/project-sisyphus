@@ -313,7 +313,7 @@ static void sis_11452_clear(const struct sis_11452 *t)
         uint32_t id = rd_l(mem, t->sndtab + (uint32_t)pick * 4u);
 
         /* $158AC reads $7(A7), so only the low byte reaches it. */
-        (void)sis_sound(mem, t->snd_dis, t->snd_latch, (uint8_t)id);
+        (void)sis_sound(t->snd_dis, t->snd_latch, (uint8_t)id);
         mem[t->jingle] = 0;
     }
 }
@@ -424,7 +424,7 @@ void sis_11452(const struct sis_11452 *t)
         } else {
             uint8_t n;
 
-            (void)sis_sound(mem, t->snd_dis, t->snd_latch, 1);
+            (void)sis_sound(t->snd_dis, t->snd_latch, 1);
             mem[t->e2] = 0;
             sis_11428(t->clear);
             n = (uint8_t)(mem[t->count] + 1u);
@@ -620,7 +620,7 @@ void sis_1464a(const struct sis_1464a *t)
     }
 
     mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
-    (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x61);
+    (void)sis_sound(t->snd_dis, t->snd_latch, 0x61);
 }
 
 void sis_pend(struct sis_pending *p, uint32_t entry)
@@ -636,12 +636,12 @@ static __attribute__((noinline)) void sis_1101e_s5(const struct sis_1101e *restr
     uint8_t *mem = t->mem;
 
     mem[t->slots + 0x6Eu] = 0xFF;
-    (void)sis_sound(mem, t->snd_dis, t->snd_latch, 2);
-    (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0);
+    (void)sis_sound(t->snd_dis, t->snd_latch, 2);
+    (void)sis_sound(t->snd_dis, t->snd_latch, 0);
     mem[t->f3e2] = 0;
     sis_11428(t->clear);
     /* $01109C: 1 against $400396, so exactly 1 picks $62. */
-    (void)sis_sound(mem, t->snd_dis, t->snd_latch,
+    (void)sis_sound(t->snd_dis, t->snd_latch,
                     (rd_w(mem, t->master + 6u) == 1u) ? 0x62u : 0x63u);
     /* $0110C4 sign-extends the ROM byte into the word. */
     wr_w(mem, t->master + 4u, (uint16_t)(int16_t)(int8_t)mem[t->seed]);
@@ -791,7 +791,7 @@ static __attribute__((noinline)) void sis_1101e_s3(const struct sis_1101e *restr
     wr_w(mem, t->f768, 0xFFFF);
     /* $011342: exactly 3 adds the $11 jingle. */
     if (rd_w(mem, t->master + 4u) == 3u)
-        (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x11);
+        (void)sis_sound(t->snd_dis, t->snd_latch, 0x11);
     sis_ram_006[2] = 0;
     sis_ram_006[0] = 0;
     sis_ram_006[4] = 0;
@@ -831,7 +831,7 @@ static __attribute__((noinline)) void sis_1101e_s6(const struct sis_1101e *restr
     sis_12174(mem, t->play);
     t->lvl->level = 0;
     sis_lvltable(t->lvl);
-    (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x1B);
+    (void)sis_sound(t->snd_dis, t->snd_latch, 0x1B);
     mem[t->f3e2 + 6u] = 0;
     sis_pend(t->pend, SIS_PEND_18A88);
     sis_delay(0xB4, t->tick, t->counter, mem + t->master);
@@ -1349,7 +1349,7 @@ void sis_118d2(const struct sis_118d2 *t)
     {
         uint32_t i = (uint32_t)(int32_t)((int16_t)rd_w(mem, t->level) - 1);
 
-        (void)sis_sound(mem, t->snd_dis, t->snd_latch,
+        (void)sis_sound(t->snd_dis, t->snd_latch,
                         (uint8_t)rd_l(mem, t->sndtab + i * 4u));
     }
     if ((int16_t)rd_w(mem, t->level) < 6) {
@@ -1421,7 +1421,7 @@ void sis_117b2_frame(const struct sis_117b2 *t)
         w = (int16_t)(w - 1);
         wr_w(mem, t->snd, (uint16_t)w);
         if (w < 0) {
-            (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x13);
+            (void)sis_sound(t->snd_dis, t->snd_latch, 0x13);
             mem[t->flags] = (uint8_t)(mem[t->flags] | 4u);
         }
     }
@@ -1433,7 +1433,7 @@ void sis_117b2_frame(const struct sis_117b2 *t)
     } else if ((rd_l(mem, t->coin) & 7u) == 0u) {
         /* The branch IS the sound call's answer: latched sets the
          * flag, suppressed bumps the count. */
-        if (sis_sound(mem, t->snd_dis, t->snd_latch, 7) != 0)
+        if (sis_sound(t->snd_dis, t->snd_latch, 7) != 0)
             mem[b->flag] = 4;
         else
             mem[b->count] = (uint8_t)(mem[b->count] + 1u);

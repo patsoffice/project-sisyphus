@@ -101,7 +101,9 @@ void sis_26c78(uint8_t *mem, const struct sis_anim *a)
     }
 }
 
-void sis_288f8(uint8_t *mem, const struct sis_sndpick *s)
+/* `mem` is const now: the only write this made went through
+ * sis_sound, which reaches the latch itself. */
+void sis_288f8(const uint8_t *mem, const struct sis_sndpick *s)
 {
     int16_t t = (int16_t)rd_w(mem, s->timer);
     uint8_t id;
@@ -113,7 +115,7 @@ void sis_288f8(uint8_t *mem, const struct sis_sndpick *s)
     else
         id = 0x67u;
 
-    (void)sis_sound(mem, s->snd_dis, s->snd_latch, id);
+    (void)sis_sound(s->snd_dis, s->snd_latch, id);
 }
 
 void sis_2893c(uint8_t *mem, const struct sis_input *in)
@@ -673,7 +675,7 @@ void sis_28788(uint8_t *mem, const struct sis_vblank *v)
             /* $28882: a lower answer just stores. */
             wr_w(mem, v->sndw, (uint16_t)answer);
         } else if (answer > cell) {
-            (void)sis_sound(mem, v->snd_dis, v->snd_latch, 0x41);
+            (void)sis_sound(v->snd_dis, v->snd_latch, 0x41);
             wr_w(mem, v->sndw, (uint16_t)answer);
 
             if ((int16_t)rd_w(mem, v->statew) == 1) {

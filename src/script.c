@@ -145,7 +145,7 @@ void sis_script(uint8_t *mem, uint32_t slot,
                 break;
             case 2:
                 if ((int8_t)mem[slot + 0x1F] == 0x0A)
-                    sis_sound(mem, t->dis, t->latch, 0x60);
+                    sis_sound(t->dis, t->latch, 0x60);
                 scr_put16(mem, slot + 0x1C,
                           scr_u16(mem, scr_u32(mem, slot + 0x36)));
                 scr_put32(mem, slot + 0x36,
@@ -221,7 +221,7 @@ void sis_script(uint8_t *mem, uint32_t slot,
                                        >> 19);
                         if (dx >= 0 && dx < 3 && dy >= 0 && dy < 3) {
                             found = 1;
-                            sis_sound(mem, t->dis, t->latch, 0x31);
+                            sis_sound(t->dis, t->latch, 0x31);
                         }
                     }
                     if (found)
@@ -316,7 +316,7 @@ void sis_script(uint8_t *mem, uint32_t slot,
                         scr_put32(mem, slot + 0x36,
                                   scr_u32(mem,
                                           scr_u32(mem, slot + 0x36)));
-                        sis_sound(mem, t->dis, t->latch,
+                        sis_sound(t->dis, t->latch,
                                   (uint8_t)scr_u32(mem,
                                                    t->stab +
                                                    (cls - 0x1E) * 4u));
@@ -341,20 +341,20 @@ void sis_scriptereq(uint8_t *mem, uint32_t slot,
 {
     if (scr_u16(mem, t->state) == 4) {
         if (mem[slot + 0x1B] == 5 && !(mem[t->flags] & 1)) {
-            sis_sound(mem, t->script.dis, t->script.latch, 0x15);
+            sis_sound(t->script.dis, t->script.latch, 0x15);
             mem[t->flags] = (uint8_t)(mem[t->flags] | 1u);
         } else if (mem[slot + 0x1B] == 6 && !(mem[t->flags] & 2)) {
-            sis_sound(mem, t->script.dis, t->script.latch, 0x16);
+            sis_sound(t->script.dis, t->script.latch, 0x16);
             mem[t->flags] = (uint8_t)(mem[t->flags] | 2u);
         }
     }
     if (scr_u16(mem, t->state) == 3) {
         if (mem[slot + 0x1B] == 0x14 && !(mem[t->flags] & 1)) {
-            sis_sound(mem, t->script.dis, t->script.latch, 0x0F);
+            sis_sound(t->script.dis, t->script.latch, 0x0F);
             mem[t->flags] = (uint8_t)(mem[t->flags] | 1u);
         } else if ((mem[slot + 0x1B] == 7 || mem[slot + 0x1B] == 6) &&
                    !(mem[t->flags] & 2)) {
-            sis_sound(mem, t->script.dis, t->script.latch, 0x12);
+            sis_sound(t->script.dis, t->script.latch, 0x12);
             mem[t->flags] = (uint8_t)(mem[t->flags] | 2u);
             scr_put16(mem, t->timer, 0x3C);
         }
@@ -379,7 +379,7 @@ void sis_scriptereq(uint8_t *mem, uint32_t slot,
                 if (mem[r + 0x1F] == 0x0D)
                     scr_put32(mem, r + 0x36, t->scr0d);
                 cls = (int32_t)(int8_t)mem[r + 0x1B]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-                sis_sound(mem, t->script.dis, t->script.latch,
+                sis_sound(t->script.dis, t->script.latch,
                           (uint8_t)scr_u32(mem,
                                            t->rstab +
                                            (uint32_t)(cls - 0x1E) * 4u));

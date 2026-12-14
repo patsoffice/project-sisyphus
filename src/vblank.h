@@ -97,7 +97,7 @@ struct sis_sndpick {
     uint32_t snd_latch;
 };
 
-void sis_288f8(uint8_t *mem, const struct sis_sndpick *s);
+void sis_288f8(const uint8_t *mem, const struct sis_sndpick *s);
 
 /* $2893C: a two-sample input debounce.
  *

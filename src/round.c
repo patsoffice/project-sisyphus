@@ -148,7 +148,7 @@ void sis_round_prep(const struct sis_round_prep *t)
     /* $1073C: level 0 gets its own jingle, whose id sits as a long
      * at $1EF7A. */
     if (rd_w(mem, t->at.w394) == 0)
-        (void)sis_sound(mem, t->snd_dis, t->snd_latch,
+        (void)sis_sound(t->snd_dis, t->snd_latch,
                         (uint8_t)rd_l(mem, t->at.snd7a));
 
     /* $1075A: the scroll-in. Four pixels a frame until the word
@@ -248,7 +248,7 @@ void sis_round_tail(const struct sis_round_tail *t)
     /* $10F0A indexes the table by the menu word and $10F1A pushes
      * the long it holds, so the id is that long's low byte. */
     if (menu != 0)
-        (void)sis_sound(mem, t->snd_dis, t->snd_latch,
+        (void)sis_sound(t->snd_dis, t->snd_latch,
                         (uint8_t)rd_l(mem, t->sndtab +
                                       (uint32_t)menu * 4u));
 
@@ -272,7 +272,7 @@ void sis_round_tail(const struct sis_round_tail *t)
     }
 
     if (menu == 3u)
-        (void)sis_sound(mem, t->snd_dis, t->snd_latch, 0x43);
+        (void)sis_sound(t->snd_dis, t->snd_latch, 0x43);
     if (menu == 5u)
         mem[t->f460] = 0;
     mem[t->a4] = 0xFF;

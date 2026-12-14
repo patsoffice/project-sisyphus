@@ -1222,11 +1222,16 @@ void sis_modeset(uint8_t *slot, const uint8_t *mem, uint32_t eff6);
  * at latch and report 1, else report 0 with no write. The ROM
  * hands the id to the sound driver here; the latch address is
  * the caller's staging point (FUN_000158ac). */
-int sis_sound(uint8_t *mem, uint32_t dis, uint32_t latch, uint8_t id);
+/* NO `mem`, and NO DELIVERY. This stages the id in the latch and
+ * answers whether it was suppressed; it does not call the BIOS, which
+ * is what actually plays the sound, because a host has no BIOS to
+ * call. src/rom3.c's shim performs the delivery through slot $23C
+ * where a machine exists - see the note on the body. */
+int sis_sound(uint32_t dis, uint32_t latch, uint8_t id);
 
 /* Death jingle: request 0x3A, then 0x3B unless the level byte
  * holds 2 (FUN_00015884). */
-void sis_diesound(uint8_t *mem, uint32_t dis, uint32_t latch,
+void sis_diesound(const uint8_t *mem, uint32_t dis, uint32_t latch,
                   uint32_t lvl);
 
 /* Queue delete: drop the (bank, id) entry addressed through

@@ -730,7 +730,7 @@ void sis_19a40(uint8_t *mem, const struct sis_19a40 *t)
             sis_19e42(mem, r, &t->e42);
             sis_spawnrec(mem, 0x0F, (int)(int8_t)mem[r + 0x19u],
                          &t->spawn);
-            sis_sound(mem, t->dis, t->latch,
+            sis_sound(t->dis, t->latch,
                       (uint8_t)dchain_u32(mem, t->snd +
                                          (uint32_t)pair * 4u));
         }

@@ -68,7 +68,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         0x100000) {
         if (primary) {
             sis_diesound(mem, r->dis, r->latch, d->t.cnt394);
-            sis_sound(mem, r->dis, r->latch, 0x46u);
+            sis_sound(r->dis, r->latch, 0x46u);
             mem[slot + 0x57u] = 0x65u;
             sis_rspawn(mem, slot, 4, r);
         } else {
@@ -156,7 +156,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
             t6g_put16(mem, slot + 0x2Eu, t6g_u16(mem, r->g696));
             t6g_put16(mem, slot + 0x30u, t6g_u16(mem, r->g698));
             t6g_put32(mem, slot + 8u, 0xFFFFA000u);
-            sis_sound(mem, r->dis, r->latch, 0x45u);
+            sis_sound(r->dis, r->latch, 0x45u);
         }
         if (mem[slot + 0x36u] == 2) {
             if (t6g_wrap32((uint32_t)g2 -
@@ -168,7 +168,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                     if (primary) {
                         sis_diesound(mem, r->dis, r->latch,
                                      d->t.cnt394);
-                        sis_sound(mem, r->dis, r->latch, 0x46u);
+                        sis_sound(r->dis, r->latch, 0x46u);
                         mem[slot + 0x57u] = 0x64u;
                         sis_rspawn(mem, slot, 4, r);
                     } else {
@@ -187,11 +187,11 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                 t6g_put32(mem, slot + 0x14u, (uint32_t)g2);
                 w = (int16_t)(uint16_t)((uint32_t)dd >> 15u);
                 sis_ranim(mem, slot, (int32_t)w, r);
-                sis_sound(mem, r->dis, r->latch, 0x46u);
-                sis_sound(mem, r->dis, r->latch, 0x5Du);
+                sis_sound(r->dis, r->latch, 0x46u);
+                sis_sound(r->dis, r->latch, 0x5Du);
                 if (t6g_u16(mem, d->t.cnt394) == 3 &&
                     mem[slot + 0x1Bu] == 4)
-                    sis_sound(mem, r->dis, r->latch, 0x10u);
+                    sis_sound(r->dis, r->latch, 0x10u);
                 if (t6g_u16(mem, d->t.cnt394) == 0) {
                     int cls = (int)(int8_t)mem[slot + 0x1Bu];
 
