@@ -91,6 +91,33 @@ def collect(mame_roms):
     return chunks, copied
 
 
+def add_rom3(chunks, path):
+    """Split a ROM3 image into the four 17/18 socket parts.
+
+    Same de-interleave as the program pairs above, and the same base
+    arithmetic: pair 17 carries $30000-$37FFF and pair 18 carries
+    $38000-$3FFFF, so each takes its own 32KB window of the image.
+
+    The image is PADDED rather than required to be full size. objcopy
+    emits only as far as the last section, and a substitution image
+    holding one routine's closure is a few hundred bytes; the sockets
+    still have to be whole chips.
+    """
+    with open(path, "rb") as f:
+        image = f.read()
+    if len(image) > roms.ROM3_SIZE:
+        fail(
+            f"{path} is {len(image)} bytes, more than the {roms.ROM3_SIZE} "
+            f"the 17/18 sockets hold"
+        )
+    image = image.ljust(roms.ROM3_SIZE, b"\xff")
+    for n, ((odd, _), (even, _)) in enumerate(roms.ROM3_PAIRS):
+        base = n * 0x8000
+        chunks[odd] = bytes(image[base + i * 2] for i in range(roms.CHIP_SIZE))
+        chunks[even] = bytes(image[base + i * 2 + 1] for i in range(roms.CHIP_SIZE))
+    return len(image)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mame-roms", default="")
@@ -100,6 +127,11 @@ def main():
         action="store_true",
         help="verify the source set and exit without writing",
     )
+    parser.add_argument(
+        "--rom3",
+        default=None,
+        help="image to put in the empty 17/18 sockets at $30000",
+    )
     args = parser.parse_args()
     if not args.check_only and not args.out:
         parser.error("--out is required without --check-only")
@@ -107,6 +139,8 @@ def main():
     if args.check_only:
         print(f"marble.zip verified ({copied} entries)")
         return
+    if args.rom3:
+        add_rom3(chunks, args.rom3)
     with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED) as out:
         for name, data in chunks.items():
             out.writestr(name, data)

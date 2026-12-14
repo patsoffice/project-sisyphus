@@ -434,6 +434,21 @@ $(ROM3_BIN): $(ROM3_ELF)
 rom3: $(ROM3_BIN)
 	@m68k-none-elf-size $(ROM3_ELF)
 
+# The substitution set: the normal romset plus the 17/18 sockets
+# stuffed with rom3.bin. Its OWN output, so build/romset stays byte
+# for byte what every existing gate boots and this cannot perturb
+# them. Nothing is patched here yet - this set differs from the
+# normal one only by four chips the stock game never reads, so it
+# must behave identically, which is the first thing to verify.
+ROMSET_SUB = $(BUILD)/romset-sub/marble.zip
+
+$(ROMSET_SUB): $(BIN) $(ROM3_BIN) tools/cartrom.py tools/roms.py
+	mkdir -p $(BUILD)/romset-sub
+	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $(ROMSET_SUB) \
+		--rom3 $(ROM3_BIN)
+
+romset-sub: $(ROMSET_SUB)
+
 # Boot the port as a cartridge. Separate from check-phosphor because
 # it is the only check that runs OUR image rather than planting calls
 # into the real ROM, and because our eight chips carry our CRCs, so

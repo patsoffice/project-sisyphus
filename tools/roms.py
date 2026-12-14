@@ -32,6 +32,27 @@ PAIRS = [
 ]
 CHIP_SIZE = 0x4000
 BASE = 0x10000
+
+# The cartridge's four EMPTY program sockets, 17D/18D/17E/18E, which
+# docs/cartridge-expansion.md confirms are wired and decoded - MAME
+# maps $000000-$07FFFF as ROM outright. Atari never stuffed them on
+# Marble; these names continue the sequence past .630, which is what
+# Indiana Jones does with its own 17 pair (136036.456/457 at
+# $30000/$30001, 16KB, unsuffixed).
+#
+# NO CRCs, deliberately: these hold OUR code, so there is nothing to
+# check them against, exactly as for the eight program chips above.
+#
+# Used only by the substitution set, never by the normal romset: a
+# routine built into this window can be called by the genuine ROM
+# through a patched call site, which validates the port against the
+# real game one function at a time. See rom3.ld.
+ROM3_PAIRS = [
+    (("136033.631", None), ("136033.632", None)),
+    (("136033.633", None), ("136033.634", None)),
+]
+ROM3_BASE = 0x30000
+ROM3_SIZE = 0x10000
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Slapstic-banked ROM: one 32KB image, four 8KB banks. Chip 103 boots
