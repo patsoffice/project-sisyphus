@@ -41,6 +41,7 @@
 /* NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp) */
 void _rom3_entry(void);
 int32_t rom3_1abd4(int32_t key);
+void rom3_1a9cc(uint32_t dst, uint32_t src);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -76,4 +77,26 @@ __attribute__((section(".rom3_shim"))) void _rom3_entry(void)
 __attribute__((section(".rom3_shim"))) int32_t rom3_1abd4(int32_t key)
 {
     return sis_1abd4(ROM3_MEM, &rom3_1abd4_search, key);
+}
+
+/* $1A9CC: pack a terrain strip into the playfield's bitplane form.
+ * A true leaf like $1ABD4 - every helper it uses is a static inline -
+ * and APPENDED rather than inserted, because a shim's address is what
+ * the call-site patcher writes and moving one would need every patch
+ * recomputed.
+ *
+ * NO CONTEXT, which is the point of taking this one second. $1ABD4
+ * needed its two bounds duplicated from board.c, and that debt is
+ * still sitting above. This routine's whole input is two stack
+ * arguments, so there is nothing to duplicate: the ROM reads them at
+ * $4(A7) and $8(A7), which is exactly where the m68k C convention puts
+ * them, so the shim is a plain call with no assembly.
+ *
+ * VOID, so the comparison is not D0. It writes 54 bytes to `dst` -
+ * five rounds of ten and one of four - and that written region is the
+ * answer tests/phosphor/ab_sub.rhai has to compare. */
+__attribute__((section(".rom3_shim"))) void rom3_1a9cc(uint32_t dst,
+                                                       uint32_t src)
+{
+    sis_1a9cc(ROM3_MEM, dst, src);
 }

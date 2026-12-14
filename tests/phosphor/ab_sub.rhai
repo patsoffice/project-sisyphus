@@ -23,19 +23,56 @@
 // wrong value that happens to produce the same answer for every input
 // the game supplies is a pass here and a bug still.
 
-// The ROM's own entry, and our shim's. Both take the same arguments
-// on the stack and answer in D0 - the m68k C convention IS the ROM's
-// convention, which is why no assembly shim was needed.
-const CONTROL_AT = 0x1ABD4;
-const SUB_AT = 0x30002;
 const CONTROL_SET = "build/romset-stock";
 const SUB_SET = "build/romset-mod";
-// Stack arguments, as longs after the return address.
-const NARGS = 1;
-// Cells the routine reads from memory rather than off the stack.
-const INPUTS = [[0x40065A, 4], [0x40065E, 4]];
 const CALLS = 60;
 const WARMUP = 300;
+
+// ONE ENTRY PER SUBSTITUTED ROUTINE. `control` is the ROM's own entry,
+// an address of Atari's that nothing here can derive.
+//
+// THE SHIM'S ADDRESS IS NOT LISTED. It is a linker output - it depends
+// on how many shims precede it and how big they are - so this table
+// resolves `rom3_<name>` out of build/rom3.elf instead, which is the
+// same ELF the build reads the redirect list from. A hardcoded $3001A
+// here and in the Makefile was two copies of a number neither file
+// decides, and nothing checked they agreed.
+//
+//   nargs    stack arguments, as longs after the return address. The
+//            m68k C convention IS the ROM's convention for these, which
+//            is why no assembly shim is needed: $1A9CC reads its two at
+//            $4(A7) and $8(A7), exactly where a C caller puts them.
+//   inputs   cells the routine reads from memory rather than off the
+//            stack, as [address, width].
+//   outputs  regions the routine WRITES, as [argument index, length] -
+//            the base is whatever that argument holds, so [0, 54] means
+//            54 bytes at the address passed as the first argument. Read
+//            back after the call returns.
+//   answer   whether D0 carries a result. FALSE FOR A VOID ROUTINE, and
+//            not a detail: our C and the ROM leave different scratch in
+//            D0 when nothing is returned, so comparing it would fail on
+//            a routine that is perfectly correct.
+const ROUTINES = [
+    #{
+        "name": "1ABD4",
+        "control": 0x1ABD4,
+        "nargs": 1,
+        "inputs": [[0x40065A, 4], [0x40065E, 4]],
+        "outputs": [],
+        "answer": true
+    },
+    #{
+        "name": "1A9CC",
+        "control": 0x1A9CC,
+        "nargs": 2,
+        "inputs": [],
+        // Five rounds of ten bytes and one of four, at `dst`.
+        "outputs": [[0, 54]],
+        "answer": false
+    }
+];
+
+const ROM3_ELF = "build/rom3.elf";
 
 fn rd(m, at, width) {
     let v = 0;
@@ -60,8 +97,31 @@ fn step_off(m, pc) {
     false
 }
 
-fn record(set, at, nargs, inputs, calls, warmup, label) {
+fn rdbytes(m, at, n) {
+    let out = [];
+    let i = 0;
+    while i < n { out.push(m.read(0, at + i)); i += 1; }
+    out
+}
+
+// `shim` is the symbol to watch, or () to watch the ROM's own entry.
+// Resolving it needs the machine, so it happens here rather than in the
+// table: the ELF is loaded onto the substituted run and the address
+// comes out of it.
+fn record(set, r, shim, elf, calls, warmup, label) {
     let m = open_lenient("marblemadness", set);
+    let at = r.control;
+    if shim != () {
+        m.load_elf(elf);
+        let a = ();
+        try { a = m.address(0, shim); } catch { a = (); }
+        if a == () {
+            throw "no symbol " + shim + " in " + elf +
+                  " - is the shim named rom3_" + r.name.to_lower() + "?";
+        }
+        at = a;
+    }
+    print(label + " $" + at.to_hex());
     m.run_frames(warmup);
     let out = [];
     while out.len() < calls {
@@ -72,20 +132,29 @@ fn record(set, at, nargs, inputs, calls, warmup, label) {
         let ret = rd(m, sp, 4);
         let args = [];
         let k = 0;
-        while k < nargs { args.push(rd(m, sp + 4 + k * 4, 4)); k += 1; }
+        while k < r.nargs { args.push(rd(m, sp + 4 + k * 4, 4)); k += 1; }
         let reads = [];
-        for spec in inputs { reads.push(rd(m, spec[0], spec[1])); }
+        for spec in r.inputs { reads.push(rd(m, spec[0], spec[1])); }
         step_off(m, at);
         let back = true;
         try { m.run_until(0, [ret], 60); } catch { back = false; }
+        // AFTER the return, so a region the routine writes is read in
+        // the state the caller will see it, not mid-write.
+        let wrote = [];
+        if back {
+            for spec in r.outputs {
+                for b in rdbytes(m, args[spec[0]], spec[1]) { wrote.push(b); }
+            }
+        }
         out.push(#{
             "args": args,
             "reads": reads,
-            "d0": if back { m.regs(0)["D0"] } else { -1 },
+            "wrote": wrote,
+            "d0": if back && r.answer { m.regs(0)["D0"] } else { -1 },
             "returned": back
         });
     }
-    print(label + ": " + out.len() + " calls, frame " + m.frame_count());
+    print("    " + out.len() + " calls, frame " + m.frame_count());
     out
 }
 
@@ -96,47 +165,67 @@ fn same(a, b) {
     true
 }
 
-let a = record(CONTROL_SET, CONTROL_AT, NARGS, INPUTS, CALLS, WARMUP,
-               "control    ");
-let b = record(SUB_SET, SUB_AT, NARGS, INPUTS, CALLS, WARMUP,
-               "substituted");
+let total = 0;
+let checked = [];
 
-if a.len() == 0 {
-    throw "the control never reached $" + CONTROL_AT.to_hex() +
-          " - is build/romset-stock built?";
-}
-if b.len() == 0 {
-    throw "the substituted set never reached $" + SUB_AT.to_hex() +
-          " - is the call site patched and rom3.bin in the sockets?";
-}
+for r in ROUTINES {
+    // The control runs the GENUINE routine, so it is watched at the
+    // ROM's own address; only the substituted set has a shim.
+    let shim = "rom3_" + r.name.to_lower();
+    let a = record(CONTROL_SET, r, (), ROM3_ELF, CALLS, WARMUP,
+                   "  $" + r.name + " control    ");
+    let b = record(SUB_SET, r, shim, ROM3_ELF, CALLS, WARMUP,
+                   "  $" + r.name + " substituted");
 
-let n = if a.len() < b.len() { a.len() } else { b.len() };
-let bad = 0;
-let i = 0;
-while i < n {
-    let x = a[i];
-    let y = b[i];
-    if !same(x.args, y.args) || !same(x.reads, y.reads) || x.d0 != y.d0 ||
-       x.returned != y.returned {
-        bad += 1;
-        if bad <= 8 {
-            print("call " + i + " DIFFERS");
-            print("   control    args=" + hexlist(x.args) + " reads=" +
-                  hexlist(x.reads) + " d0=$" + x.d0.to_hex() +
-                  (if x.returned { "" } else { " NO-RETURN" }));
-            print("   substituted args=" + hexlist(y.args) + " reads=" +
-                  hexlist(y.reads) + " d0=$" + y.d0.to_hex() +
-                  (if y.returned { "" } else { " NO-RETURN" }));
+    if a.len() == 0 {
+        throw "the control never reached $" + r.control.to_hex() +
+              " - is build/romset-stock built?";
+    }
+    if b.len() == 0 {
+        throw "the substituted set never reached " + shim +
+              " - is the call site patched and rom3.bin in the sockets?";
+    }
+
+    let n = if a.len() < b.len() { a.len() } else { b.len() };
+    let bad = 0;
+    let i = 0;
+    while i < n {
+        let x = a[i];
+        let y = b[i];
+        if !same(x.args, y.args) || !same(x.reads, y.reads) ||
+           !same(x.wrote, y.wrote) || x.d0 != y.d0 ||
+           x.returned != y.returned {
+            bad += 1;
+            if bad <= 8 {
+                print("$" + r.name + " call " + i + " DIFFERS");
+                print("   control    args=" + hexlist(x.args) + " reads=" +
+                      hexlist(x.reads) + " d0=$" + x.d0.to_hex() +
+                      " wrote=" + x.wrote.len() + "B" +
+                      (if x.returned { "" } else { " NO-RETURN" }));
+                print("   substituted args=" + hexlist(y.args) + " reads=" +
+                      hexlist(y.reads) + " d0=$" + y.d0.to_hex() +
+                      " wrote=" + y.wrote.len() + "B" +
+                      (if y.returned { "" } else { " NO-RETURN" }));
+                if !same(x.wrote, y.wrote) {
+                    print("   the written region differs: control " +
+                          hexlist(x.wrote) + " against " + hexlist(y.wrote));
+                }
+            }
         }
+        i += 1;
     }
-    i += 1;
-}
-if bad == 0 {
-    print("ab_sub ok: " + n + " calls agree on arguments, reads and answer");
+    if bad != 0 {
+        throw "$" + r.name + ": " + bad + " of " + n + " calls differ";
+    }
+    print("  $" + r.name + " ok: " + n + " calls agree");
     if a.len() != b.len() {
-        print("note: the two runs recorded " + a.len() + " and " + b.len() +
-              " calls; only the shorter run was compared");
+        print("  note: the two runs recorded " + a.len() + " and " +
+              b.len() + " calls; only the shorter run was compared");
     }
-} else {
-    throw "" + bad + " of " + n + " calls differ";
+    total += n;
+    checked.push("$" + r.name);
 }
+
+print("ab_sub ok: " + checked.len() + " routines (" + checked +
+      "), " + total + " calls, agreeing on arguments, reads, writes " +
+      "and answer");
