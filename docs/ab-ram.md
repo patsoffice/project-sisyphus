@@ -283,11 +283,36 @@ turned out to be present all along. `tools/extents.py` cuts only
 `$1D35F-$251DD`, and the records at `$2BEE2`, `$2C54C`, `$2CD9E` and
 `$2D648` are all past it.
 
-Carrying them needs two things: a second extents run, and giving up
-that space for code. The second is an image-layout decision - our
-cartridge is bigger than the ROM's and that is why the regions are
-packed as they are - so it belongs with
-`docs/cartridge-expansion.md`, not with wiring.
+#### Carrying it: the blob is an array, its start is a symbol
+
+The first reading of this said we would have to give that space back
+from code, and be byte-exact with the original to do it. That is
+wrong, and so is the follow-up that said the blob's own pointers fix
+its address. Both treat extracted bytes as immovable.
+
+`$2BEE2`'s `+$08` holding `$2C1EA` does not mean "address `$2C1EA`".
+It means "blob start plus `$3EA`". So the extractor emits each
+in-blob pointer as an expression:
+
+    _level_data + (value - 0x2BE00)
+
+and the linker resolves it wherever the section is placed. `rectab`
+becomes `&_level_data`. No absolute survives and nothing is pinned -
+the blob goes wherever there is room, in any region.
+
+**The bank-window pointers stay absolute**, which is the one real
+distinction. `$2BEE2`'s `+$00` is `$819B4` and its `+$26` is
+`$81874`, both in the `$80000` Slapstic window: those are hardware,
+not array. Only longs landing inside the blob's own range relocate.
+
+Which fields are pointers is known rather than guessed, because the
+port reads them - `+$08`, `+$0C`, `+$1C` and `+$20` are in-blob,
+`+$00` and `+$26` are bank-window.
+
+So the work is in `tools/extents.py`: cut the run, and emit it with
+the in-blob longs rewritten as symbol-relative. The existing
+`$1D35F` run does not need this because nothing addresses into it by
+pointer; this one does.
 
 Both contexts are kept and exported rather than deleted. The mapping
 is the expensive part and it is done.

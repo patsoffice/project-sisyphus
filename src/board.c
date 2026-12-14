@@ -1020,10 +1020,29 @@ const struct sis_11452 board_setupm = {
      * So the level data is genuinely absent, unlike the $1F1CA ramp
      * which turned out to be present: tools/extents.py cuts only
      * $1D35F-$251DD, and the records at $2BEE2 and up are past it.
-     * Carrying them means both a second extents run AND giving up
-     * that space for code, which is an image-layout decision and not
-     * a wiring one. docs/cartridge-expansion.md is where that
-     * belongs. */
+     *
+     * NOTHING HERE IS PINNED, AND TWO EARLIER VERSIONS OF THIS NOTE
+     * SAID OTHERWISE. The first claimed we would have to be
+     * byte-exact with the original; the second claimed the blob's own
+     * pointers fix its address. Both treat extracted bytes as
+     * immovable, which is the mistake.
+     *
+     * THE BLOB IS AN ARRAY AND ITS START IS A SYMBOL. $2BEE2's +$08
+     * holding $2C1EA does not mean "address $2C1EA", it means "blob
+     * start plus $3EA". So the extractor emits each in-blob pointer
+     * as `_level_data + (value - $2BE00)` and the linker resolves it
+     * wherever the section lands; `rectab` is then &_level_data and
+     * no absolute survives.
+     *
+     * THE BANK-WINDOW POINTERS STAY ABSOLUTE, and that is the one
+     * distinction that matters: $2BEE2's +$00 is $819B4 and its +$26
+     * is $81874, both in the $80000 Slapstic window. Those are
+     * hardware, not array, so only longs landing inside the blob's
+     * own range get relocated.
+     *
+     * Which fields are pointers is known rather than guessed, because
+     * this port reads them: +$08, +$0C, +$1C and +$20 are in-blob,
+     * +$00 and +$26 are bank-window. */
     .level = NULL,
     .build = NULL,
     .prep = NULL,     /* $10504, declined; the whole round chain */
