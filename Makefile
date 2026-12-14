@@ -594,12 +594,16 @@ check-ab: check-roms $(ROMSET) $(ELF)
 		$(MAME_ROMS)
 
 # The third two-machine check: which ROUTINES each machine calls and
-# where the two sequences first part. Needs tests/phosphor/callmap.rhai,
-# which tools/callmap.py generates - a name map, because our ports are
-# symbols at our link addresses and half of them are role-named, so a
-# PC alone cannot say which ROM routine it answers for. Report-only.
+# where the two sequences first part. Needs $(BUILD)/callmap.rhai, which
+# tools/callmap.py generates - a name map, because our ports are symbols
+# at our link addresses and half of them are role-named, so a PC alone
+# cannot say which ROM routine it answers for. Report-only.
+#
+# Under $(BUILD) like every other generated file: it used to sit beside
+# the tests and be gitignored for it, but a rhai import takes a relative
+# path, so nothing generated has to land in the source tree.
 check-calls: check-roms $(ROMSET) $(ELF)
-	python3 tools/callmap.py --rhai tests/phosphor/callmap.rhai
+	python3 tools/callmap.py --rhai $(BUILD)/callmap.rhai
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_calls.rhai \
 		--machine marblemadness $(MAME_ROMS)
 

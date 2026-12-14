@@ -14,7 +14,7 @@
 // itself against the half that ARE named for their entry. With that
 // map, a PC on either machine reduces to the same key and the two
 // call sequences are directly comparable.
-import "callmap" as cm;
+import "../../build/callmap" as cm;
 
 // Walk the breakpoint set, recording each entry as its ROM address.
 // `keys` maps a breakpoint address to the canonical ROM address;
