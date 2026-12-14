@@ -257,11 +257,41 @@ that routine's call sites in the **genuine** cartridge to reach
 `$30000` instead, so the real Marble Madness drives our port with its
 real inputs in its real order.
 
+**One routine at a time, from the leaves up.** A leaf can be
+substituted alone because it calls nothing: whatever it gets wrong is
+its own. Once a leaf is proven against the real game, its callers
+become leaves in turn, so the frontier moves inward and every step is
+judged by the same oracle. `make rom3` reports both halves of where
+that frontier is:
+
+```
+rom3: 2 substituted, 2 in the closure
+  substituted: 00030002 T rom3_1abd4
+  substituted: 0003001a T rom3_1a9cc
+```
+
+The closure is what `--gc-sections` had to keep. Equal to the shim
+count means every substituted routine is still a true leaf.
+
 No assembly is needed for the hand-off: the ROM passes arguments as
-longs on the stack and answers in `D0`, which is already the m68k C
-convention, and the callee-saved set is a superset of what the ROM's
-own routines keep. A shim exists only to supply the context our port
-takes and the ROM spells as instruction literals.
+longs on the stack, which is already the m68k C convention, and the
+callee-saved set is a superset of what the ROM's own routines keep.
+`$1A9CC` reads its two at `$4(A7)` and `$8(A7)` - exactly where a C
+caller puts them.
+
+A shim supplies whatever the ROM spells as instruction literals and our
+port takes as a parameter, which may be nothing at all: `$1ABD4` needs
+its two table bounds, while `$1A9CC`'s whole input is two scalars.
+Prefer the latter when choosing what to take next - a shim that
+duplicates a context is duplicating addresses, which is the problem
+`tools/memmap.py` exists to end.
+
+**Adding a routine is a shim in `src/rom3.c` and nothing else.** Its
+address in the window is a linker output, so the build derives the
+redirect list from the ELF rather than keeping one: `nm` turns
+`0003001a T rom3_1a9cc` into `1A9CC=3001A`, the name carrying the ROM
+address it stands in for. `tests/phosphor/ab_sub.rhai` resolves the
+same symbols, so neither file spells an address the other has to match.
 
 The checksum is the part that bites. The BIOS sums the cartridge
 against the directory at `$10080` and silently refuses one that fails,
@@ -270,14 +300,35 @@ after, and compensates the two fixup bytes of the affected pass rather
 than re-solving - Atari's fixups are already solved, so the only safe
 move is to shift them by exactly what the patch changed.
 
-`make check-sub` then runs two cartridges that differ by four bytes
-plus those fixups, and compares every call:
+`make check-sub` then runs two cartridges that differ by four bytes per
+substituted routine plus those fixups, and compares every call:
 
 ```
-control    : 60 calls, frame 316
-substituted: 60 calls, frame 316
-ab_sub ok: 60 calls agree on arguments, reads and answer
+  $1ABD4 control     $1abd4
+    60 calls, frame 316
+  $1ABD4 substituted $30002
+    60 calls, frame 316
+  $1ABD4 ok: 60 calls agree
+  $1A9CC control     $1a9cc
+    60 calls, frame 363
+  $1A9CC substituted $3001a
+    60 calls, frame 369
+  $1A9CC ok: 60 calls agree
+ab_sub ok: 2 routines, 120 calls, agreeing on arguments, reads, writes
+and answer
 ```
+
+What counts as the answer depends on the routine. `$1ABD4` returns a
+value, so `D0` is compared. `$1A9CC` returns nothing and writes 54
+bytes to the playfield, so the **written region** is compared instead -
+and `D0` deliberately is not, because our C and the ROM leave different
+scratch there when nothing is returned, and comparing it would fail a
+routine that is perfectly correct.
+
+The frame numbers drifting apart - 363 against 369 - is our code being
+slower, and is why records are indexed by call. It is a performance
+question, not a correctness one, until a routine's behaviour starts to
+depend on how far attract mode has got.
 
 **This is a better oracle than anything else here.** Every other
 comparison in this tree asks two *different* programs whether they
@@ -444,6 +495,8 @@ make audit              # provenance tripwires
 make analyze            # GCC static analyzer
 make lint-c             # cppcheck + clang-tidy, fail on new findings
 make check-phosphor MAME_ROMS=/path/to/roms
+make rom3               # the ROM3 image, and what it substitutes
+make check-sub MAME_ROMS=/path/to/roms   # judged by the real game
 ```
 
 ## References
@@ -550,12 +603,18 @@ less predictable, so treat the two fifths as a midpoint
 with wide error bars rather than a schedule.
 
 The image constraint that forced the `-Os` move is worth
-knowing about: `sys1.ld` places each object in a chunk sized
-to fit between the four checksum fixup words, so free space
-is fragmented rather than contiguous, and a new translation
-unit needs a chunk dealt to it. `round.o` moved once and
-`$10504` is split across two objects from when space was
-tight; with 56K free that pressure is off for now.
+knowing about: the data run at `$1D35F-$251DD` splits the
+image and two of the four checksum fixups split it again, so
+the 128K is really four holes - `$100C0-$17FFD`,
+`$18000-$1D35B`, `$251DE-$27FFD` and `$28000-$2FFFD`. `ld`
+fills an output section and then errors rather than spilling
+into the next hole, so `sys1.ld` has to say which objects live
+in which, and a new translation unit lands in the last hole's
+catch-all until it is given one. Free space is fragmented
+rather than contiguous: `$10504` is split across two objects
+from when space was tight, and the level data sits in the
+first hole because that is the only one with a contiguous
+10,640 bytes. With 56K free that pressure is off for now.
 
 ## License
 
