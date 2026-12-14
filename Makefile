@@ -159,8 +159,15 @@ $(BIN): $(ELF)
 # longer prerequisites by hand - the .d carries the real include
 # graph, which the hand lists never did: test_vblank named three
 # headers for twenty sources.
+# EVERY host binary gets the generated host-side storage, appended here
+# rather than listed in thirty rules: SIS_AT resolves to sis_host_image
+# off the board, so any port source may now need it, and the cells need
+# definitions wherever they are touched. Appended to the command rather
+# than made a prerequisite because a pattern rule with no recipe CANCELS
+# the rule in GNU make instead of adding to it - `check` carries the
+# dependency so a stale file is still regenerated.
 define hostlink
-$(HOST_CC) $(HOSTCFLAGS) $(1) -o $@ $^
+$(HOST_CC) $(HOSTCFLAGS) $(1) -o $@ $^ $(MEMMAP_C)
 $(HOST_CC) $(HOSTCFLAGS) $(1) -MM -MP -MT $@ $^ > $@.dtmp && mv -f $@.dtmp $@.d
 endef
 
@@ -181,7 +188,7 @@ TESTS = test_rand test_frame test_delay test_overlap test_extents \
 	test_script test_text test_respawn test_t6g test_dchain \
 	test_machine test_boot test_vblank
 
-check: $(addprefix run-,$(TESTS))
+check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 
 # Does any word or long access in the port land on an odd address?
 # On the host both accessor paths are correct either way, so the
@@ -272,7 +279,7 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/rand.c \
 	src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c \
-	src/tile.c src/vblank.c src/sysctl.c src/boot.c $(MEMMAP_C) \
+	src/tile.c src/vblank.c src/sysctl.c src/boot.c \
 	| $(BUILD)
 	$(call hostlink,-pthread)
 
@@ -280,7 +287,7 @@ $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
 	src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/round.c src/round2.c src/display.c \
-	src/tile.c src/frame.c src/delay.c src/sysctl.c $(MEMMAP_C) \
+	src/tile.c src/frame.c src/delay.c src/sysctl.c \
 	| $(BUILD)
 	$(call hostlink,-pthread)
 
@@ -439,7 +446,9 @@ romset: $(ROMSET)
 #
 # The output size is therefore a measurement, not a budget: it reports
 # what a substituted routine actually depends on.
-ROM3_SRCS = src/rom3.c src/terrain.c
+# Whole translation units, trimmed by --gc-sections to the closure of
+# the shims: adding a file here costs only what the shims reach in it.
+ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c
 ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS))
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin
