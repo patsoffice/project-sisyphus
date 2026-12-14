@@ -1082,6 +1082,31 @@ const struct sis_11452 board_setupm = {
      * full of - except that sis_bankreq is 12 bytes of .bss and the
      * two contexts it would carry are 8 more, against 8 left. So it
      * wants a design pass, not a patch. */
+    /* Traced, not guessed this time. Attaching these faults at frame
+     * 549, and the chain is:
+     *
+     *   $256E0 in sis_lvltable does `MOVE.W (A4)+,$0(A3,D1.L)`
+     *   A3 came from $256DC, `MOVEA.L $0(A2,A1.L),A3`
+     *   A2 came from $256D6, the level record's +$04 - which is
+     *   $8079C, a pointer into the $80000 Slapstic window
+     *
+     * So the destination of that write is read out of the bank
+     * window. With $400474 at zero the record did not exist and none
+     * of this ran; with the level data in place it does, and if the
+     * live bank is not the one the ROM would have selected, A3 is
+     * garbage and the write lands anywhere. The machine ends up in
+     * user mode with a7 at zero, which is why the visible symptom is
+     * an address error at the BIOS handler's RTE.
+     *
+     * The earlier note here blamed $16EC6's own staged bank calls.
+     * That was inference; this is the trail. The staging is still
+     * only a witness - sis_stage_bank records and never calls - so
+     * the conclusion lands in the same place, but by the route the
+     * machine actually took.
+     *
+     * NEXT: confirm the bank is wrong rather than assuming it. Read
+     * the fingerprint at $81924/$81986/$81008/$80650 here and on the
+     * real machine when $16EC6 runs, and compare. */
     .level = NULL,
     .build = NULL,
     .prep = NULL,     /* $10504, declined; the whole round chain */
