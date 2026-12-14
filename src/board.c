@@ -1194,37 +1194,59 @@ const struct sis_11452 board_setupm = {
      * its own table and reads an odd address - faithful behaviour
      * for a miss that should not be happening.
      *
-     * WHICH KEY, AND FROM WHERE. Both boards hand the search the
-     * same keys for 370 calls - checked one by one, all of them in
-     * the $F03A-$F040 family, a walk stepping by two. Our 371st
-     * passes $0050 and the real board's stays in family.
+     * THE ONE MEASURED DIVERGENCE. Both boards hand the search the
+     * same keys for 370 calls, compared one by one, every one in the
+     * $F03A-$F040 family. Our 371st passes $0050 where the real
+     * board's stays in family. $0050 is not computed: terrain.c:196
+     * is a quick exit that takes a first word which is non-zero and
+     * under 4096 as the key verbatim. So the key is a CELL of the
+     * tilemap staging grid, and the question is what put 80 in it.
      *
-     * $0050 IS NOT COMPUTED AT ALL. terrain.c:196 is a quick exit -
-     * a first word that is non-zero and under 4096 becomes the key
-     * verbatim - so the key is a CELL, and the question is what put
-     * it there.
+     * WHAT IS RULED OUT, each by measurement rather than reading:
      *
-     * THE DATA, NOT THE CODE. Checked and sound: the level record
-     * field by field against the real board (every field identical
-     * or relocated by exactly -$16924), the relocated pointer table,
-     * and ten wiring addresses read back off the ROM's own literals
-     * - $1A44C, $1A452, $1A466, $1A47A, $1A484, $1A4D6, $1A4DC,
-     * $1A5A6, $1A60C, $1A618.
+     *   - the staged accesses: they perform now, fault unchanged;
+     *   - the relocated data: the level record matches the real
+     *     board field for field, identical or relocated by exactly
+     *     -$16924, and the pointer table relocates correctly;
+     *   - the wiring: ten addresses read back off the ROM's own
+     *     literals - $1A44C, $1A452, $1A466, $1A47A, $1A484,
+     *     $1A4D6, $1A4DC, $1A5A6, $1A60C, $1A618;
+     *   - the layout: $400A9C is both a 25-record block at stride
+     *     $56 and the grid walked at stride $B0, and the ROM does
+     *     the same - base and stride checked against $1A452 and
+     *     $1A5E4. The reuse is the design;
+     *   - the call order: $10456, then $16EC6, then $10504, the
+     *     ROM's own order at $11544/$1154A/$1155C;
+     *   - the clears: the per-pass one at terrain.c:479 is $420
+     *     longs, exactly the 24-row grid, matching $1A4C4, and the
+     *     trailing one at terrain.c:547 matches $1A642;
+     *   - a foreign writer, at the cells checked: with the build
+     *     live and both boards stopped at frame 320, $400B0A takes
+     *     one write each from the BIOS clear, the BIOS word fill,
+     *     $10392's armreset and the build's own per-pass clear, on
+     *     BOTH sides. Identical.
      *
-     * WHAT IS NOT SOUND is the grid those cells live in. $400A9C is
-     * named by FIVE fields here - B_BOBJ, .f016, .base9c, .cells and
-     * .paint.cells - under two layouts: 25 records at stride $56,
-     * and 22 columns at stride 8. The cells that differ sit at
-     * $6E + n*$56 holding 1, 2, 3, 4, 5, which is a slot index
-     * stamped into the record block, read back by the classifier as
-     * terrain. One address, five names, no check that their
-     * lifetimes do not overlap.
+     * TWO STORIES DIED HERE and are recorded so they are not redug.
+     * A slot index "left behind" for the classifier to read: the
+     * grid is cleared before every paint, so nothing survives to be
+     * read, and the snapshot that suggested it was not event-aligned
+     * - ours had faulted and run on to the frame cap. And a foreign
+     * writer: the PCs that looked unmatched, $10430 against $25242,
+     * are the same routine in two images. CANONICALISE EVERY
+     * CROSS-BOARD PC THROUGH tools/callmap.py; raw PCs from two
+     * images are not comparable and have now misled this trail three
+     * times.
      *
-     * NEXT: make check-writers answer who writes $400A9C before the
-     * classifier reads it, on each board - it was built for exactly
-     * this question. Note the grid diff above was NOT event-aligned
-     * (ours faults before the 17th classify call), so it is a lead
-     * and not a measurement. */
+     * NEXT, and the method that has actually worked: pick an
+     * observable both boards produce, collect the sequence on each,
+     * and find the first index that differs - which is how the key
+     * divergence above was found. The observable here is the grid
+     * itself, sampled at the SAME EVENT: stop both at the Nth entry
+     * to the classifier and diff $400A9C upward. Ours faults partway
+     * through row 17, so bisect N over 1..16 for the first row that
+     * differs, then the cell inside it, and only then watch that
+     * cell. `make ramaudit` lists the other claimants on whatever it
+     * turns out to be. */
     .level = NULL,
     .build = NULL,
     .prep = NULL,     /* $10504, declined; the whole round chain */
