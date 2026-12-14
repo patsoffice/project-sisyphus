@@ -49,6 +49,7 @@ Usage:
 import argparse
 import os
 import sys
+import typing
 
 HARD = "HARD"
 RAM = "RAM"
@@ -150,6 +151,85 @@ CELLS = [
     ),
 ]
 
+# THE CHECKSUM PASSES. A SECOND TABLE, because these are a different
+# thing from a cell: not a place the board fixes, but a CHOICE, with
+# every address around it derived from the choice.
+#
+# What the BIOS does with the directory, from tools/checksum.py's model
+# of its loop: `end` is not a region end, it is the OUTER BOUND, and it
+# decides how many passes an entry runs.
+#
+#     addr = start
+#     while addr <= end:        <- how many passes
+#         ...sum `pairs` pairs from addr...
+#         addr += 2 * pairs     <- the next pass
+#
+# So an entry is (where the first pass starts, how long a pass is, and
+# the bound), and the rest follows:
+#
+#     repeats     = (end - start) // (2*pairs) + 1   passes it runs
+#     fixup(pass) = pass_start + 2*pairs - 2         the last even byte,
+#                                                    odd one above it
+#
+# `end` IS GIVEN, not derived, and that was tested the hard way. The
+# three entries spell it three different ways - start + 2*pairs - 1,
+# start itself, and start + 4*pairs - 2 - and replacing all three with
+# one rule that yields the same pass count still moved the boot:
+# handoff 245 to 242, 714 interrupts to 566, final pc $2F498 to $2F460.
+# It booted clean either way, so the rule was not wrong about the pass
+# count, but something about the real BIOS's walk reads `end` more
+# closely than the model does, and a shifted boot timeline churns every
+# frame-indexed expectation for no gain. So the number the BIOS reads
+# stays exactly as it was, and what hangs off it is computed.
+#
+# WHY THIS IS NOT FOUR MORE CELLS. $17FFE is not a fact about the
+# hardware; it is what you get by starting a pass at $10000 with $4000
+# pairs. Recording it as a cell would record a consequence and leave
+# the choice unnamed, so the two could disagree. $1D35C makes the point
+# twice over: it exists only because pass B was SHORTENED to $29AF
+# pairs so its fixup would miss the data run, and the pair count and
+# the fixup address were two spellings of that one decision sitting in
+# two different files with nothing checking they agreed.
+#
+# (name, start, pairs, end, note)
+PASSES = [
+    (
+        "cart_pass_a",
+        0x10000,
+        0x4000,
+        0x17FFF,
+        "The first 32KB, code from the cartridge entry up. One pass: a "
+        "second would start at $18000, past the bound.",
+    ),
+    (
+        "cart_pass_b",
+        0x18000,
+        0x29AF,
+        0x18000,
+        "SHORTENED, and the only entry that is. A full $4000-pair pass "
+        "from $18000 would put its fixup at $1FFFE, which is inside the "
+        "extracted data run at $1D35F-$251DD - and a fixup has to be our "
+        "own padding, because the tool solves those two bytes. So the "
+        "pass stops at $1D35D instead and the slice from $1D35E to "
+        "$1FFFF goes unchecksummed: 11426 bytes of extracted data the "
+        "BIOS does not verify. It verifies all of our code.",
+    ),
+    (
+        "cart_pass_c",
+        0x20000,
+        0x4000,
+        0x2FFFE,
+        "Two passes, covering the rest of the data run and the last "
+        "code hole. The only entry that repeats: the bound admits a "
+        "second pass starting at $28000.",
+    ),
+]
+
+# Every directory entry carries this as its fourth long. The BIOS only
+# tests it for nonzero - a zero second long is what terminates the
+# walk - so there is nothing to vary here.
+PASS_FLAGS = 1
+
 # ROM tables are not here yet, and the reason is worth stating rather
 # than leaving as an omission. A table's address differs per target -
 # the genuine cartridge has the steps table at $1ECEA, our build has a
@@ -161,9 +241,96 @@ CELLS = [
 # is at Atari's own address.
 
 
-def fail(msg):
+def fail(msg) -> typing.NoReturn:
     print(f"memmap: FAIL: {msg}", file=sys.stderr)
     sys.exit(1)
+
+
+def cell(name):
+    """One entry by name, for a cross-check between the two tables.
+
+    Also the way another tool reads the map: tools/checksum.py imports
+    this to find the cartridge base and the directory, rather than
+    spelling $10000 and $10080 a fourth and fifth time.
+    """
+    for entry in CELLS:
+        if entry[0] == name:
+            return entry
+    fail(f"no cell named {name}")
+
+
+def addr(name):
+    """One cell's address."""
+    return cell(name)[1]
+
+
+def length(name):
+    """One cell's length."""
+    return cell(name)[2]
+
+
+def pass_repeats(start, pairs, end):
+    """How many passes the BIOS loop runs for one directory entry.
+
+    `addr` starts at `start`, the loop admits a pass while `addr <=
+    end`, and each pass advances `addr` by 2*pairs. So the count is how
+    many strides of 2*pairs fit from start to end, plus the first.
+    """
+    return (end - start) // (2 * pairs) + 1
+
+
+def fixups():
+    """Every fixup pair, in image order: (name, even byte, pass).
+
+    One per PASS, not per directory entry - the entry that repeats has
+    two. The even byte is where the tool writes the even accumulator's
+    answer and the odd byte is the one above it, so the pair is the two
+    bytes a .fixup section reserves.
+    """
+    out = []
+    n = 0
+    for pname, start, pairs, end, _ in PASSES:
+        for i in range(pass_repeats(start, pairs, end)):
+            addr = start + 2 * pairs * i
+            out.append((f"sis_fixup{n}", addr + 2 * pairs - 2, pname))
+            n += 1
+    return out
+
+
+def check_passes():
+    """The pass table, before anything derived from it is written."""
+    end_of_last = None
+    for name, start, pairs, end, _ in PASSES:
+        if pairs < 1:
+            fail(f"{name} has pairs {pairs}")
+        if start % 2:
+            fail(f"{name} starts at an odd address ${start:06X}")
+        if end < start:
+            fail(f"{name} ends ${end:06X} before it starts ${start:06X}")
+        repeats = pass_repeats(start, pairs, end)
+        span = 2 * pairs * repeats
+        if end_of_last is not None and start < end_of_last:
+            fail(f"{name} at ${start:06X} overlaps the pass before it")
+        end_of_last = start + span
+
+    # A fixup must be EVEN. The tool solves the last even and the last
+    # odd byte of a pass, and an odd "even byte" would mean the two
+    # accumulators had been swapped - which the BIOS would catch only
+    # as a refusal to boot.
+    for name, addr, pname in fixups():
+        if addr % 2:
+            fail(f"{name} for {pname} is odd at ${addr:06X}")
+
+    # The two tables have to agree about the directory: three entries
+    # and a terminator at sixteen bytes each have to fit the slot the
+    # BIOS reads them out of.
+    _, _, dirlen, _, _ = cell("sis_cartdir")
+    want = (len(PASSES) + 1) * 16
+    if want > dirlen:
+        fail(
+            f"the directory needs {want} bytes for {len(PASSES)} entries "
+            f"and a terminator, but sis_cartdir is {dirlen}"
+        )
 
 
 def check():
@@ -246,7 +413,9 @@ def emit_header(path):
         if kind == RAM:
             lines.append(f"extern uint8_t {name}[{length}];")
         else:
-            lines.append(f"/* {name.upper()}_ADDR only: a {kind} cell is not storage. */")
+            lines.append(
+                f"/* {name.upper()}_ADDR only: a {kind} cell is not storage. */"
+            )
         lines.append("")
     lines.append("#endif /* !__ASSEMBLER__ */")
     lines.append("#endif /* SISYPHUS_MEMMAP_H */")
@@ -268,6 +437,52 @@ def emit_ld(path):
         if kind == ROM:
             continue
         lines.append(f"{name} = 0x{addr:06X};  /* {kind} */")
+    lines.extend(
+        [
+            "",
+            "/* The checksum fixups, derived from the PASSES table: each is",
+            "   the last even byte of one pass, with the odd byte above it.",
+            "   A linker script reserves the pair so no code lands there -",
+            "   the tool solves those two bytes, and would be overwriting",
+            "   an instruction. The ADDRESS comes from the pass; the",
+            "   reservation is the script's business. */",
+        ]
+    )
+    for name, addr, pname in fixups():
+        lines.append(f"{name} = 0x{addr:06X};  /* {pname} */")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+def emit_cartdir(path):
+    """The checksum directory, as assembly for src/crt0.S to include.
+
+    The BIOS reads these longs out of ROM at sis_cartdir and walks them;
+    tools/checksum.py reads the same bytes back out of the built image
+    and solves the fixups they imply. Both sides therefore come from
+    the PASSES table, which is the point - the pair count and the fixup
+    address used to be two spellings of one decision in two files.
+    """
+    lines = [
+        "| GENERATED by tools/memmap.py. Do not edit.",
+        "|",
+        "| The PASSES table in that script is the map; this is the",
+        "| directory the BIOS walks, and every long here is derived.",
+        "| `end` is the outer bound that makes the loop run the right",
+        "| number of passes, NOT a region end - see the table's comment.",
+        "|",
+        "|      start     end       pairs   flags",
+    ]
+    for name, start, pairs, end, _ in PASSES:
+        repeats = pass_repeats(start, pairs, end)
+        marks = " ".join(f"${a:05X}" for _, a, p in fixups() if p == name)
+        plural = "passes" if repeats != 1 else "pass"
+        lines.append(
+            f"    .long 0x{start:05X}, 0x{end:05X}, 0x{pairs:04X}, "
+            f"{PASS_FLAGS}"
+            f"  | {name}: {repeats} {plural}, fixup {marks}"
+        )
+    lines.append("    .long 0, 0, 0, 0   | terminator: a zero second long")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -342,16 +557,21 @@ def main():
     ap.add_argument("--outdir", default="build")
     args = ap.parse_args()
     check()
+    check_passes()
     os.makedirs(args.outdir, exist_ok=True)
     emit_header(os.path.join(args.outdir, "memmap.h"))
     emit_ld(os.path.join(args.outdir, "memmap.ld"))
     emit_assert(os.path.join(args.outdir, "memmap_assert.ld"))
     emit_c(os.path.join(args.outdir, "memmap.c"))
+    emit_cartdir(os.path.join(args.outdir, "memmap_cartdir.inc"))
     kinds = {}
     for _, _, _, kind, _ in CELLS:
         kinds[kind] = kinds.get(kind, 0) + 1
     tally = ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
-    print(f"memmap: {len(CELLS)} entries ({tally}) -> memmap.h, .ld, _assert.ld, .c")
+    print(
+        f"memmap: {len(CELLS)} cells ({tally}), {len(PASSES)} pass entries "
+        f"with {len(fixups())} fixups"
+    )
     return 0
 
 

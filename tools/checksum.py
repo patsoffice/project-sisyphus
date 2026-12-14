@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Sisyphus cartridge checksummer -- patch BIOS-compatible checksums.
 
-Reads the checksum directory at file offset 0x80 (cartridge $10080):
-entries of (start, inclusive end, pairs-per-pass, nonzero flags),
+Reads the checksum directory out of the built image, at the offset
+tools/memmap.py names sis_cartdir: entries of (start, the bound that
+decides how many passes the entry runs, pairs-per-pass, nonzero flags),
 terminated by a zero second long. For each 32KB pass it solves the two
 fixup bytes (last even/odd byte of the pass) so the BIOS accumulators
 (seed = start divided by 4096, odd stream seeded one higher) both end
@@ -20,7 +21,19 @@ always runs objcopy first, so a normal build satisfies this.
 import struct
 import sys
 
-REGION_BASE = 0x10000
+import memmap
+
+# The cartridge base and the directory's place in it come from the map,
+# not from here: they are sis_cart_entry and sis_cartdir, and this was
+# the fourth and fifth spelling of them.
+#
+# THE PASSES DO NOT. This tool reads the directory back out of the
+# BUILT IMAGE, which is what makes it a verification instead of a
+# restatement - if the directory it checks and the directory crt0.S
+# emits both came from the PASSES table, a wrong table would produce a
+# self-consistently wrong image and nothing here would notice.
+REGION_BASE = memmap.addr("sis_cart_entry")
+DIR_OFFSET = memmap.addr("sis_cartdir") - REGION_BASE
 REGION_SIZE = 0x20000  # $10000-$2FFFF
 EXPECTED_ARGC = 2
 
@@ -32,7 +45,7 @@ def fail(msg):
 
 def read_entries(img):
     entries = []
-    off = 0x80
+    off = DIR_OFFSET
     while True:
         if off + 16 > len(img):
             fail("no table terminator in image")
@@ -40,7 +53,7 @@ def read_entries(img):
         if end == 0:
             break
         if not flags:
-            fail(f"entry at ${0x10000 + off:06X} has zero flags")
+            fail(f"entry at ${REGION_BASE + off:06X} has zero flags")
         entries.append((start, end, count))
         off += 16
     if not entries:

@@ -26,10 +26,13 @@
  * hole with room, never to grow one into a fixup.
  *
  * The fixup reservations are not padding. The checksum tool solves
- * the last even and the last odd byte of each 32KB pass, so a byte of
- * code sitting on one would be overwritten in the shipped image; the
- * tool refuses rather than doing it, and the explicit zero sections
- * are what keep code away in the first place.
+ * the last even and the last odd byte of each pass, so a byte of code
+ * sitting on one would be overwritten in the shipped image; the tool
+ * refuses rather than doing it, and the explicit zero sections are
+ * what keep code away in the first place. WHERE each pair sits is the
+ * PASSES table's answer, not this script's: a fixup is derived from
+ * the pass that produces it, so the sections below name sis_fixupN
+ * and src/crt0.S's directory comes from the same table.
  *
  * Nothing is placed in the banked window $080000-$087FFF.
  */
@@ -130,7 +133,7 @@ SECTIONS
     KEEP(*cartdata.o(.level_data))
   } > CART
 
-  .fixup0 0x17FFE :
+  .fixup0 sis_fixup0 :
   {
     SHORT(0)
   } > CART
@@ -159,7 +162,7 @@ SECTIONS
   /* The second checksum pass is shortened so its fixup lands here, in
      our own padding, instead of at $1FFFE which is inside the data
      run. src/crt0.S's directory carries the matching entry. */
-  .fixup1 0x1D35C :
+  .fixup1 sis_fixup1 :
   {
     SHORT(0)
   } > CART
@@ -190,7 +193,7 @@ SECTIONS
     *board.o(.text .text.*)
   } > CART
 
-  .fixup2 0x27FFE :
+  .fixup2 sis_fixup2 :
   {
     SHORT(0)
   } > CART
@@ -206,7 +209,7 @@ SECTIONS
     *(.text.*)
   } > CART
 
-  .fixup3 0x2FFFE :
+  .fixup3 sis_fixup3 :
   {
     SHORT(0)
   } > CART

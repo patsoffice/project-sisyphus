@@ -65,26 +65,15 @@ _cart_entry:
     .align 2
     .global _cart_dir
 _cart_dir:
-    | Three entries, not one 32KB sweep, because the data run at
-    | $1D35F-$251DD sits where the second pass would put its fixup.
-    | A pass may COVER the run - summing real data is fine - but the
-    | two bytes it solves have to be our own padding, and $1FFFE is
-    | inside it. So the second pass is shortened to end at $1D35D,
-    | where sys1.ld reserves .fixup1, and the slice from $1D35E to
-    | $1FFFF goes unchecksummed. That is 11426 bytes of extracted
-    | data the BIOS does not verify; it verifies all of our code.
-    |
-    | The first start is the cartridge entry, named rather than
-    | spelled: it is the same address sys1.ld places .cart_entry at.
-    | The pass bounds beside it are still numbers - they are this
-    | script's and sys1.ld's shared choice of where the fixups land,
-    | and are not cells in the map yet.
-    |
-    |      start               end     pairs  flags   pass fixups
-    .long SIS_CART_ENTRY_ADDR, 0x17FFF, 0x4000, 1 | $17FFE
-    .long 0x18000, 0x18000, 0x29AF, 1      | $1D35C
-    .long 0x20000, 0x2FFFE, 0x4000, 1      | $27FFE, $2FFFE
-    .long 0, 0, 0, 0
+    | GENERATED, from the PASSES table in tools/memmap.py. The pair
+    | count here and the fixup address sys1.ld reserves used to be two
+    | spellings of one decision, in two files, with nothing checking
+    | they agreed - and the decision is not obvious: the second pass is
+    | SHORTENED because a full one from $18000 would put its fixup at
+    | $1FFFE, inside the extracted data run at $1D35F-$251DD, and a
+    | fixup has to be our own padding. The table carries that reasoning
+    | and derives both sides of it.
+#include "memmap_cartdir.inc"
 
     | RESERVED: the BIOS's optional cartridge self-test hook.
     |

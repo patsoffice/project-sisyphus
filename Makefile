@@ -78,7 +78,9 @@ MEMMAP_H = $(BUILD)/memmap.h
 MEMMAP_LD = $(BUILD)/memmap.ld
 MEMMAP_ASSERT_LD = $(BUILD)/memmap_assert.ld
 MEMMAP_C = $(BUILD)/memmap.c
-MEMMAP = $(MEMMAP_H) $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) $(MEMMAP_C)
+MEMMAP_CARTDIR = $(BUILD)/memmap_cartdir.inc
+MEMMAP = $(MEMMAP_H) $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) $(MEMMAP_C) \
+         $(MEMMAP_CARTDIR)
 
 $(MEMMAP) &: tools/memmap.py | $(BUILD)
 	python3 tools/memmap.py --outdir $(BUILD)
@@ -122,7 +124,7 @@ $(ELF): $(OBJS) sys1.ld | $(BUILD)
 $(BUILD)/%.o: src/%.c $(MEMMAP_H) | $(BUILD)
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/%.o: src/%.S $(MEMMAP_H) | $(BUILD)
+$(BUILD)/%.o: src/%.S $(MEMMAP_H) $(MEMMAP_CARTDIR) | $(BUILD)
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 # The data runs the cartridge carries verbatim. tools/extents.py cuts
