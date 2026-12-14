@@ -70,10 +70,30 @@ RUNS = [
 # selects six lands on a playable level instead of dereferencing
 # null.
 #
+# LEVELS 5 AND 6 ARE LEFT OUT. Attract mode only ever shows 1 and 2,
+# so the records above level 4 buy nothing until a round chain can
+# reach them, and the image has no room to spare: sixty bytes of
+# board wiring was enough to push this blob into the $17FFE fixup,
+# because A1 is the only region with a hole big enough to hold it.
+# Cutting at $2DE1E returns 2418 bytes.
+#
+# Both abandoned table slots are patched to the level-1 record rather
+# than zeroed, so a level word that ever selects five or six lands on
+# a playable level instead of dereferencing null.
+#
+# verify_no_dangling is what makes cutting lower safe rather than
+# hopeful: a kept pointer aimed into the dropped bytes would be
+# emitted verbatim, as an absolute address into data the image no
+# longer carries.
+#
 # (lo, hi, symbol, [(offset, target_offset), ...])
 RELOC_RUNS = [
-    (0x2BE00, 0x2E78F, "sis_level_data", [(0x14, 0xE2)]),
+    (0x2BE00, 0x2DE1D, "sis_level_data", [(0x10, 0xE2), (0x14, 0xE2)]),
 ]
+
+# Where the level data actually ends in the ROM, so the cut above can
+# be checked against what it discards.
+LEVEL_DATA_END = 0x2FF27
 
 IMAGE_SIZE = 0x88000
 
@@ -85,6 +105,40 @@ def fail(msg):
 
 def be32(buf, at):
     return int.from_bytes(buf[at : at + 4], "big")
+
+
+def verify_no_dangling(img, run, name):
+    """Nothing kept may point into the part of the run that was cut.
+
+    emit_reloc only relocates a long landing INSIDE [lo, hi]. One
+    aimed past `hi` is not a pointer it recognises, so it is copied
+    verbatim - an absolute address into bytes the image no longer
+    carries, and nothing says so until the game follows it. Cutting a
+    run shorter is only safe while this finds nothing.
+
+    LEVEL_DATA_END is where the data actually ends, so everything
+    between `hi` and it is what this cut discards. Patched slots are
+    exempt: they are the ones deliberately repointed.
+    """
+    lo, hi, _, patches = run
+    drop_to = LEVEL_DATA_END
+    if drop_to <= hi:
+        return
+    fix = dict(patches)
+    bad = []
+    i = 0
+    while lo + i <= hi - 3:
+        if i not in fix and i % 2 == 0:
+            v = be32(img, lo + i)
+            if hi < v <= drop_to:
+                bad.append((lo + i, v))
+        i += 2
+    if bad:
+        where = ", ".join(f"${a:05X}->${v:05X}" for a, v in bad[:6])
+        fail(
+            f"{os.path.basename(name)}: {len(bad)} kept pointer(s) aim "
+            f"into the dropped ${hi + 1:05X}-${drop_to:05X}: {where}"
+        )
 
 
 def verify_rebuild(blob, lo, hi, patches, name):
@@ -185,6 +239,7 @@ def emit_reloc(img, run, out):
     with open(name, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
 
+    verify_no_dangling(img, run, name)
     verify_rebuild(blob, lo, hi, patches, name)
     return len(blob), relocs, name
 
