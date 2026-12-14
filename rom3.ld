@@ -29,6 +29,13 @@
  */
 ENTRY(_rom3_entry)
 
+/* The map, for its symbols rather than its placement: nothing here
+   allocates a cell, but a substituted routine is debugged against the
+   GENUINE game, where a backtrace runs through real BIOS and real
+   cartridge code. phosphor names an address from the ELF, so these
+   are what make such a trace readable. */
+INCLUDE build/memmap.ld
+
 MEMORY
 {
   /* The 17/18 socket pairs. 16KB parts, so four of them, which is

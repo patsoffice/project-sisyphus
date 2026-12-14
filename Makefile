@@ -115,7 +115,9 @@ ORACLECFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=address -Isrc
 
 all: $(ELF) $(BIN)
 
-$(ELF): $(OBJS) sys1.ld | $(BUILD)
+# sys1.ld INCLUDEs the generated map and its assertions, so both are
+# prerequisites of the LINK as well as of the objects.
+$(ELF): $(OBJS) sys1.ld $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS) -Wl,-Map,$(BUILD)/game.map
 
 # $(MEMMAP_H) is a real prerequisite, not order-only: the .d files
@@ -447,7 +449,7 @@ $(BUILD)/rom3:
 $(BUILD)/rom3/%.o: src/%.c | $(BUILD)/rom3
 	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections $(DEPFLAGS) -c $< -o $@
 
-$(ROM3_ELF): $(ROM3_OBJS) rom3.ld
+$(ROM3_ELF): $(ROM3_OBJS) rom3.ld $(MEMMAP_LD)
 	$(CC) $(CFLAGS) -T rom3.ld -nostdlib -nostartfiles -Wl,--gc-sections \
 		-o $@ $(ROM3_OBJS) -lgcc -Wl,-Map,$(BUILD)/rom3.map
 
@@ -691,7 +693,7 @@ $(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h) $(MEMMAP_H)
 		--checks="-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,\
 -bugprone-easily-swappable-parameters,-performance-no-int-to-ptr,\
 -clang-analyzer-core.FixedAddressDereference" \
-		$< -- -std=c99 -Isrc
+		$< -- -std=c99 -Isrc -I$(BUILD)
 	@touch $@
 
 # A symbols-only ELF naming every routine in the Atari ROM, derived

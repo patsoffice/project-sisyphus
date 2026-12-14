@@ -58,6 +58,11 @@ ROM = "ROM"
 # Where a generated comment line wraps, matching the tree's prose.
 WRAP_AT = 70
 
+# The motherboard BIOS owns $000000-$007FFF: vectors, POST, and the
+# services the cartridge calls. An entry point outside it is a
+# transcription error, not a BIOS routine.
+BIOS_END = 0x8000
+
 # (name, address, length, kind, note)
 #
 # A HARD cell's LENGTH IS ITS SLOT, not what currently sits in it: the
@@ -148,6 +153,176 @@ CELLS = [
         "section of its own, a macro in src/board.c, a bare literal in "
         "src/board_rsp.c that only a comment tied to it, and a "
         "hand-written ASSERT in sys1.ld.",
+    ),
+]
+
+# THE MOTHERBOARD BIOS. A THIRD TABLE, and the reason is the debugger:
+# phosphor names an address from the ELF's symbols, so a backtrace
+# through a BIOS service currently reads $003874 and nothing else. An
+# absolute symbol per documented entry point makes it read
+# $003874 <bios_rom_3874>, which is the difference between reading a
+# trace and decoding one.
+#
+# NAMED BY ADDRESS, deliberately. These are Atari's routines, not ours,
+# and the address IS the identity - we did not choose it and there is
+# no other handle on it. Our own MODEL of a service is a separate thing
+# with its own name (bios_fmt_dec and the rest, at $2xxxx in our
+# image), so the rom_ infix also keeps the two from colliding in a
+# symbol table where both appear.
+#
+# NO LENGTH, so these are not cells: a cell is a place with an extent
+# we know, and we do not know where a BIOS routine ends. They emit a
+# linker symbol and nothing else - no header declaration, no host
+# storage. check_bios() ties every entry to the comment that sourced it
+# and fails if one goes missing in either direction.
+#
+# TWO JUMP TABLES, pointing OPPOSITE WAYS, and the low one is the
+# BIOS's - not the cartridge's:
+#
+#   $10000      BIOS -> cartridge. sis_cart_entry, above: the cartridge
+#               publishes entry, VBLANK and spares, and the BIOS jumps
+#               in after POST.
+#   $100-$254   cartridge -> BIOS. The BIOS publishes stable slots, so
+#               a service can move between BIOS revisions without
+#               breaking a cartridge that calls it.
+#
+# WHICH IS WHY THE SLOT IS THE CONTRACT AND THE ROUTINE IS NOT. The
+# table exists so Atari can ship new BIOS code: a service moves, the
+# slot does not, and the cartridge never notices. So a slot address is
+# a STABLE FACT and a routine address is a claim about ONE BIOS IMAGE.
+# marble.zip carries two revisions - 136032.105/106 and .205/.206 - so
+# that is not hypothetical, and a symbol naming the wrong routine is
+# worse than no symbol at all.
+#
+# WHICH IMAGE, exactly: phosphor maps the TTL Rev 2 pair,
+#
+#     136032.205.l13  $0000-$3FFF  crc32 0x88d0be26
+#     136032.206.l12  $4000-$7FFF  crc32 0x3c79ef05
+#
+# and every routine address below is a claim about THAT pair. Against a
+# different revision these names are wrong, which is the whole reason
+# the slots exist.
+#
+# The pairings were therefore VERIFIED against the running BIOS rather
+# than taken from the comments alone, by disassembling each slot in the
+# image build/romset-stock boots: all eight are `JMP <target>.L` at the
+# documented target, on 2026-12-14. BIOS_SLOTS carries the pair as DATA
+# so the relationship is machine-checkable - a slot pointing somewhere
+# the map does not name now fails check_bios().
+#
+# The slots also matter more for reading a trace: the cartridge jsr's
+# $178, so $178 is what a backtrace shows first and $4D68 only below it.
+#
+# (name, address, target, note)
+BIOS_SLOTS = [
+    ("bios_slot_100", 0x100, 0x2A24, "Blit a descriptor."),
+    (
+        "bios_slot_112",
+        0x112,
+        0x3874,
+        "The formatter. src/bios.h's header names this one as the "
+        "example of how the seam works.",
+    ),
+    ("bios_slot_178", 0x178, 0x4D68, "Pop one byte from the event queue."),
+    (
+        "bios_slot_17E",
+        0x17E,
+        0x4D1A,
+        "The real cartridge puts `jmp $17E` in its $1001E entry slot, "
+        "and src/crt0.S does the same.",
+    ),
+    ("bios_slot_19C", 0x19C, 0x4790, "Fold a finished game's result in."),
+    ("bios_slot_1A8", 0x1A8, 0x40D8, "Read one entry."),
+    ("bios_slot_1CC", 0x1CC, 0x472A, "Start a game."),
+    ("bios_slot_254", 0x254, 0x4D98, "Set the video mode."),
+]
+
+# (name, address, note)
+BIOS_ROM = [
+    (
+        "bios_rom_4D1A",
+        0x4D1A,
+        "Reached through slot $17E, which is what the cartridge's "
+        "$1001E entry slot jumps to.",
+    ),
+    (
+        "bios_rom_255A",
+        0x255A,
+        "Stage the two position bytes of a descriptor.",
+    ),
+    ("bios_rom_2678", 0x2678, "Deregister a descriptor, then erase it."),
+    ("bios_rom_2A24", 0x2A24, "Blit a descriptor. The cartridge reaches it as $100."),
+    ("bios_rom_2ABC", 0x2ABC, "Erase every glyph string in a descriptor chain."),
+    ("bios_rom_31D0", 0x31D0, "Bring up the text layer and the BIOS's own cells."),
+    (
+        "bios_rom_3784",
+        0x3784,
+        "Turn a column and row into a video word address, and store "
+        "one word there. The storing half of the pair with $37E4.",
+    ),
+    (
+        "bios_rom_37E4",
+        0x37E4,
+        "Turn a column and row into a video word address, and stop "
+        "there. The addressing half of the pair with $3784.",
+    ),
+    (
+        "bios_rom_383A",
+        0x383A,
+        "Store one word into the text layer by flat index. $3842 "
+        "inside it adds index*2 to the base and stores.",
+    ),
+    (
+        "bios_rom_3874",
+        0x3874,
+        "Format a value into the caller's buffer. The decimal path "
+        "writes into a NUL-ended buffer; the selector the cartridge "
+        "passes picks between three.",
+    ),
+    (
+        "bios_rom_3DEA",
+        0x3DEA,
+        "The cartridge self-test hook test: compares the word at "
+        "$10054 against $4EF9 and calls through it when it matches. "
+        "Sourced from src/crt0.S, not src/bios.h.",
+    ),
+    (
+        "bios_rom_3DFC",
+        0x3DFC,
+        "Where $3DEA's BNE lands when the hook is declined - ON the "
+        "tst.l, so a declining cartridge inherits D0. Sourced from "
+        "src/crt0.S.",
+    ),
+    ("bios_rom_3F3E", 0x3F3E, "Read the control descriptor and classify it."),
+    ("bios_rom_3F78", 0x3F78, "Turn credits into units and report a budget."),
+    ("bios_rom_3FC6", 0x3FC6, "Can n players start, and if so, pay."),
+    ("bios_rom_4008", 0x4008, "Spend n from the two credit bytes."),
+    (
+        "bios_rom_40D8",
+        0x40D8,
+        "Read one entry. The cartridge reaches it as $1A8.",
+    ),
+    ("bios_rom_41C8", 0x41C8, "Unpack one high-score entry into a scratch record."),
+    ("bios_rom_43D6", 0x43D6, "Accumulate elapsed ticks, then latch new flags."),
+    (
+        "bios_rom_472A",
+        0x472A,
+        "Start a game. The cartridge reaches it as $1CC.",
+    ),
+    (
+        "bios_rom_4790",
+        0x4790,
+        "Fold a finished game's result back in. The cartridge reaches it as $19C.",
+    ),
+    (
+        "bios_rom_4D68",
+        0x4D68,
+        "Pop one byte from the event queue. The cartridge reaches it as $178.",
+    ),
+    (
+        "bios_rom_4D98",
+        0x4D98,
+        "Set the video mode. The cartridge reaches it as $254.",
     ),
 ]
 
@@ -333,6 +508,73 @@ def check_passes():
         )
 
 
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
+
+
+def check_bios():
+    """Tie the BIOS table to the comments that sourced it, both ways.
+
+    A symbol in a debugger is worse than no symbol when it is wrong, and
+    nothing in this script can tell whether $3874 really is the
+    formatter - the tree's own documentation is the authority. So:
+
+      forwards   every address here is documented in src/bios.h or
+                 src/crt0.S, which is what makes it more than a guess
+      backwards  every `BIOS $XXXX` marker in src/bios.h has an entry,
+                 so documenting a service and forgetting to name it
+                 fails here instead of going quiet
+
+    The backward direction is the one that earns its keep: the forward
+    one only catches a typo, while the backward one catches the whole
+    class of "we learned something and the map did not."
+    """
+    import re
+
+    text = ""
+    for name in ("bios.h", "crt0.S"):
+        with open(os.path.join(SRC, name), encoding="utf-8") as fh:
+            text += fh.read()
+
+    seen = set()
+    entries = [(n, a) for n, a, _ in BIOS_ROM]
+    entries += [(n, a) for n, a, _, _ in BIOS_SLOTS]
+    for name, addr in entries:
+        if name in seen:
+            fail(f"{name} is listed twice")
+        seen.add(name)
+        # Either spelling: the tree writes a jump table slot as $178 and
+        # a deep routine as $4D68, so a fixed width would miss one kind.
+        spellings = {f"${addr:X}", f"${addr:04X}"}
+        if not any(s in text for s in spellings):
+            fail(
+                f"{name} claims ${addr:X} but neither src/bios.h nor "
+                f"src/crt0.S documents that address"
+            )
+        if addr >= BIOS_END:
+            fail(f"{name} at ${addr:04X} is outside the BIOS region $000000-$007FFF")
+
+    # A slot has to land somewhere the map names. This is the check that
+    # the slot/routine split buys: the pairing is data now, so pointing a
+    # slot at an unnamed routine fails here rather than leaving a
+    # backtrace half-labelled.
+    named = {addr for _, addr, _ in BIOS_ROM}
+    for name, _, target, _ in BIOS_SLOTS:
+        if target not in named:
+            fail(
+                f"{name} jumps to ${target:04X} and the map does not name that routine"
+            )
+
+    have = {addr for _, addr, _ in BIOS_ROM} | {a for _, a, _, _ in BIOS_SLOTS}
+    with open(os.path.join(SRC, "bios.h"), encoding="utf-8") as fh:
+        for n, line in enumerate(fh, 1):
+            m = re.search(r"BIOS \$([0-9A-F]{4})", line)
+            if m and int(m.group(1), 16) not in have:
+                fail(
+                    f"src/bios.h:{n} documents BIOS ${m.group(1)} and the "
+                    f"map does not name it"
+                )
+
+
 def check():
     """Overlaps and duplicates, before anything is written."""
     seen = {}
@@ -450,6 +692,20 @@ def emit_ld(path):
     )
     for name, addr, pname in fixups():
         lines.append(f"{name} = 0x{addr:06X};  /* {pname} */")
+    lines.extend(
+        [
+            "",
+            "/* The motherboard BIOS. Nothing here places these - they",
+            "   exist so the ELF's symbol table can name them, which is",
+            "   what makes a backtrace through a BIOS service readable.",
+            "   The slots come first: a slot is the stable contract, a",
+            "   routine address is a claim about one BIOS revision. */",
+        ]
+    )
+    for name, addr, target, _ in BIOS_SLOTS:
+        lines.append(f"{name} = 0x{addr:06X};  /* -> ${target:04X} */")
+    for name, addr, _ in BIOS_ROM:
+        lines.append(f"{name} = 0x{addr:06X};")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -558,6 +814,7 @@ def main():
     args = ap.parse_args()
     check()
     check_passes()
+    check_bios()
     os.makedirs(args.outdir, exist_ok=True)
     emit_header(os.path.join(args.outdir, "memmap.h"))
     emit_ld(os.path.join(args.outdir, "memmap.ld"))
@@ -570,7 +827,8 @@ def main():
     tally = ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
     print(
         f"memmap: {len(CELLS)} cells ({tally}), {len(PASSES)} pass entries "
-        f"with {len(fixups())} fixups"
+        f"with {len(fixups())} fixups, {len(BIOS_SLOTS)} BIOS slots and "
+        f"{len(BIOS_ROM)} BIOS routines"
     )
     return 0
 

@@ -33,6 +33,12 @@
 /* Prototypes for the shims. Nothing in this image calls them - the
  * patched ROM does - but -Wmissing-prototypes is right to ask, and a
  * declaration is the only place their ABI is written down in C. */
+/* The leading underscore is deliberate and stays: this is the symbol
+ * rom3.ld's ENTRY() names, and the convention marks a name the LINKER
+ * reaches rather than C - the same reason crt0.S has _cart_entry. The
+ * reserved-identifier rule is right in general and wrong for an entry
+ * point, so it is suppressed here and nowhere else. */
+/* NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp) */
 void _rom3_entry(void);
 int32_t rom3_1abd4(int32_t key);
 
