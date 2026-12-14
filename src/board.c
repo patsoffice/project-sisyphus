@@ -44,13 +44,10 @@
 /* The player slot stride, which $28624 walks the table by. */
 #define B_SLOTSTRIDE 0xE2u
 
-/* Our stand-in sound latch, pinned here by sys1.ld's .sndlatch
- * section, so every context holding its address can be const in
- * ROM - which work RAM cannot afford. $158AC hands the id to the
- * sound driver through $23C on the real board, so there is no RAM
- * cell to borrow and this byte is ours. The ASSERT in sys1.ld is
- * the tie between the two. */
-#define B_SND_LATCH 0x401C48u
+/* Our stand-in sound latch. Named in tools/memmap.py, which is where
+ * its address lives now; the _ADDR spelling is what keeps the
+ * contexts holding it const in ROM. */
+#define B_SND_LATCH SIS_SND_LATCH_ADDR
 
 extern volatile unsigned char tick_flag;
 extern volatile unsigned char frame_count;
@@ -207,9 +204,9 @@ extern volatile unsigned char frame_count;
  * them above the record block. Nothing drains them yet: the staged
  * blits are never blitted, the sound latch is never handed to the
  * sound driver, and the pending record only says which unported
- * routines were reached. */
-volatile uint8_t sis_board_snd_latch
-    __attribute__((section(".sndlatch")));
+ * routines were reached. The latch itself is no longer a variable
+ * here - it is a named cell in tools/memmap.py, reserved by the
+ * generated map rather than by a section of its own. */
 struct sis_pending sis_board_pending;
 static struct bios_blit board_blit;
 static struct bios_vmode board_vmode;

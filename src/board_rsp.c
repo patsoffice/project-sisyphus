@@ -143,9 +143,8 @@ const struct sis_19baa board_19baa = {
                   .send = 0x40038Eu,
                   .btab = 0x1F0E2u}, /* $18F70 entry table */
         .dis = 0x4003B8u, /* $158AC disable word */
-        /* Board-owned stand-in; ROM calls $23C directly.
-         * Must match B_SND_LATCH in board.c. */
-        .latch = 0x401C48u,
+        /* Board-owned stand-in; ROM calls $23C directly. */
+        .latch = SIS_SND_LATCH_ADDR,
         .pairs = 0x244F6u, /* $19A52 pair table, 5 pairs */
         .box = 0x1F0BAu, /* $19AAC record-pointer table */
         .snd = 0x24500u, /* $19B76 class sound table */
@@ -391,7 +390,7 @@ const struct sis_foestep board_foestep = {
     .avail = 0x400397u, /* the byte beside it */
     .foes = 0x401302u,  /* harvest, and $1493C's own literal */
     .sdis = 0x4003B8u,  /* $158B0 disable word */
-    .slatch = 0x401C48u, /* stand-in; matches B_SND_LATCH */
+    .slatch = SIS_SND_LATCH_ADDR, /* stand-in */
     .lvl = 0x400394u,
     .none = 0u,         /* sis_waynear ignores it */
     .bb = &board_19baa.pub,

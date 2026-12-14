@@ -25,6 +25,7 @@
 #define SISYPHUS_BOARD_H
 
 #include "machine.h"
+#include "memmap.h"
 
 /* NOT YET ENABLED, and the reason is concrete rather than a
  * worry: $1464A reads cartridge-ROM DATA TABLES that our image
@@ -104,10 +105,9 @@ int sis_board_selftest(void);
 void sis_board_top_boot(void);
 void sis_board_top_frame(void);
 
-/* What the cold boot staged but nothing performs yet: the sound
- * latch byte and the record of unported routines it reached.
- * Exposed so a probe can read them back. */
-extern volatile uint8_t sis_board_snd_latch;
+/* What the cold boot staged but nothing performs yet: the record of
+ * unported routines it reached. Exposed so a probe can read it back;
+ * the sound latch beside it is sis_snd_latch in build/memmap.h. */
 extern struct sis_pending sis_board_pending;
 
 #endif /* SISYPHUS_BOARD_H */
