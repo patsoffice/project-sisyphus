@@ -46,6 +46,7 @@ int32_t rom3_1abd4(int32_t key);
 void rom3_1a9cc(uint32_t dst, uint32_t src);
 int32_t rom3_26b66(int32_t v);
 int32_t rom3_158ac(int32_t id);
+void rom3_121a6(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -140,4 +141,13 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_158ac(int32_t id)
     if (!sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, (uint8_t)id))
         return 0;
     return deliver((int32_t)(int8_t)id);
+}
+
+/* $121A6: clear the colour RAM. Zero arguments, like the ROM, so this
+ * is a bare jmp - and it is the first substituted routine whose whole
+ * input is a HARD cell: nothing is passed, the base and the count are
+ * both facts about the board. */
+__attribute__((section(".rom3_shim"))) void rom3_121a6(void)
+{
+    sis_palclear();
 }

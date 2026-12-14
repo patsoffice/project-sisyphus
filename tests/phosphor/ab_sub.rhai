@@ -111,6 +111,30 @@ const ROUTINES = [
         "outputs": [],
         "after": [],
         "answer": true
+    },
+    #{
+        // The colour-RAM clear: no arguments at all, so the shim is a
+        // bare jmp and the whole input is a HARD cell.
+        //
+        // WHAT THIS CANNOT VERIFY, and it is most of what matters: the
+        // EXTENT. Clearing one long short still passes, because the
+        // colour RAM is ALREADY ZERO when the game calls this - a
+        // clear-to-zero over zeroed memory is unobservable, whatever is
+        // read back. Tested, not assumed.
+        //
+        // So this entry proves the routine runs, returns, and leaves
+        // the region and its neighbour matching the ROM. Whether it
+        // cleared 512 longs or 511 is covered by the HOST test, which
+        // stages a pattern and guards both ends first. A clearing
+        // routine is a weak substitution candidate for exactly this
+        // reason, which is worth knowing before picking the next one.
+        "name": "121A6",
+        "control": 0x121A6,
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "after": [[0xB00000, 4], [0xB007FC, 4], [0xB00800, 4]],
+        "answer": false
     }
 ];
 
