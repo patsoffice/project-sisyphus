@@ -38,6 +38,18 @@ struct sis_bankreq {
     uint32_t entry;
     uint16_t arg;
     unsigned int n;
+    /* WHAT ACTUALLY PERFORMS THE ACCESS, on a board. Recording alone
+     * is right for a host - there is no bus behind it and a vector
+     * wants the request, not its effect - but on a board the ROM
+     * makes these accesses and we were making none, $2FF28's store
+     * into $87A48 included.
+     *
+     * A hook, as struct sis_1ace0's select is, because the three
+     * routines that answer live in machine.c and naming them here
+     * would pull machine.c and everything it calls into every host
+     * binary that links terrain.c. src/board.c supplies one; NULL
+     * leaves this a witness and nothing else. */
+    void (*perform)(uint32_t entry, uint16_t arg);
 };
 
 void sis_stage_bank(struct sis_bankreq *stage, uint32_t entry,

@@ -117,7 +117,6 @@ SECTIONS
     *interp.o(.text .text.*)
     *olist.o(.text .text.*)
     *tile.o(.text .text.*)
-    *board.o(.text .text.*)
     *sysctl.o(.text .text.*)
     *boot.o(.text .text.*)
   } > CART
@@ -242,6 +241,17 @@ SECTIONS
     *slots.o(.text.setup)
     *dchain.o(.text.setup)
     *bios.o(.text.setup)
+  } > CART
+
+  /* board.o moved out of .text_a and down here. A1 is packed tight
+     against the level data - 10640 bytes needing one contiguous
+     hole, and A1 is the only region with one - so every byte the
+     board wiring gains there pushes the blob into the $17FFE fixup.
+     It gained sixty for the staged accesses and the link stopped.
+     B1 has room and the wiring only grows from here. */
+  .text_m :
+  {
+    *board.o(.text .text.*)
   } > CART
 
   .fixup2 0x27FFE :

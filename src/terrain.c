@@ -28,6 +28,10 @@ void sis_stage_bank(struct sis_bankreq *stage, uint32_t entry,
     stage->entry = entry;
     stage->arg = arg;
     stage->n++;
+    /* Recorded first, so a perform that faults still leaves the
+     * request behind for whatever reads the witness afterwards. */
+    if (stage->perform != NULL)
+        stage->perform(entry, arg);
 }
 
 void sis_1a9cc(uint8_t *mem, uint32_t dst, uint32_t src)

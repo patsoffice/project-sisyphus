@@ -447,6 +447,13 @@ static const struct sis_vbl_entry board_vbl_entry = {
  *
  * The stack pointer arrives as an argument because C cannot read
  * it and crt0 can, which keeps every ADDRESS in this file. */
+
+/* Both defined below, next to the contexts they need; declared here
+ * because the entry arms the staged accesses before anything can
+ * reach one. */
+extern struct sis_bankreq sis_board_bank;
+static void board_bank_perform(uint32_t entry, uint16_t arg);
+
 void sis_board_entry(uint32_t sp)
 {
     /* Written through direct volatile casts rather than the membus
@@ -463,6 +470,11 @@ void sis_board_entry(uint32_t sp)
     *(volatile uint16_t *)B_LATCH = 0;
     *(volatile uint16_t *)B_F3B6 = 0xFFFF;
     *(volatile uint16_t *)B_OPT_AE = 0x80;
+    /* Arm the staged accesses to actually happen. Here and not in an
+     * initialiser because the record lives in .bss - see its comment
+     * - and here rather than later because $100E0 below is already
+     * past the point where a staged access could be reached. */
+    sis_board_bank.perform = board_bank_perform;
     sis_100e0(SIS_MEM, &board_boot, &board_vmode);
 }
 
@@ -831,6 +843,57 @@ static const struct sis_1101e board_master = {
  * through $2FFB8 and $2FF28, and sis_stage_bank only witnesses the
  * call, so three separate records would be three views of one piece
  * of hardware - and .bss has 20 bytes free, not 36. */
+/* The three routines the staged entries name, and their contexts.
+ * All const, so they land in ROM and cost no work RAM. Addresses are
+ * the ones machine.h's own field comments give. */
+static const struct sis_bankcopy board_bankcopy = {
+    .mem = SIS_MEM,
+    .src = 0x087A28u,
+    .dst = 0x087A48u
+};
+
+static const struct sis_bankword board_bankword = {
+    .mem = SIS_MEM,
+    .window = 0x080000u,
+    .table = 0x080080u
+};
+
+static const struct sis_2bc5c board_bankmulti = {
+    .mem = SIS_MEM,
+    .window = 0x080000u,
+    .alt = 0x086984u,
+    .table = 0x080080u,
+    .copy = &board_bankcopy
+};
+
+/* Perform the access sis_stage_bank just recorded. The entry says
+ * which routine the ROM reaches at that point, and these are our
+ * ports of exactly those three - so this is a dispatch, not a model.
+ *
+ * $2FF28 is the one that matters most to get right: it STORES, where
+ * the other two only read, so declining it left a write the ROM makes
+ * and we did not. */
+static void board_bank_perform(uint32_t entry, uint16_t arg)
+{
+    switch (entry) {
+    case SIS_BANK_ARM:
+        (void)sis_2ffb8(&board_bankword, (int16_t)arg);
+        break;
+    case SIS_BANK_FIXED:
+        sis_2ff28(&board_bankcopy);
+        break;
+    case SIS_BANK_MULTI:
+        (void)sis_2bc5c(&board_bankmulti, (int16_t)arg);
+        break;
+    default:
+        break;
+    }
+}
+
+/* .bss, and the hook assigned by sis_board_entry rather than written
+ * here: an initialiser would move this into .data, which sys1.ld
+ * gives no region precisely so a mutable initialised global cannot
+ * appear. */
 struct sis_bankreq sis_board_bank;
 
 /* $16EC6's level set. Every field cited to the instruction in $16EC6
@@ -1111,6 +1174,57 @@ const struct sis_11452 board_setupm = {
      * NEXT: confirm the bank is wrong rather than assuming it. Read
      * the fingerprint at $81924/$81986/$81008/$80650 here and on the
      * real machine when $16EC6 runs, and compare. */
+    /* STILL DECLINED, and the trail is now evidence rather than
+     * inference. Wiring both halves faults the board at frame 326:
+     * our own sis_1abd4, word read at the ODD $81899, supervisor.
+     * The 576 records after it are the handler re-faulting on its
+     * own frame; only the first says anything.
+     *
+     * WHAT IT IS NOT. Not the staged accesses - they perform now and
+     * the fault is unchanged. Not the relocated data either: the
+     * search bounds at $40065A and $40065E are $81874 and $819B2 on
+     * BOTH boards, the record's +$26 they came from is $81874 on
+     * both, and the pointer table relocates correctly - entry 0 is
+     * sis_level_data+$E2 and the two abandoned slots point at level
+     * one.
+     *
+     * WHAT IT IS. terrain.h says $1ABD4 faults on an ABSENT key by
+     * design, and that its only caller derives a key from a walk
+     * that has already matched. Ours misses, so the search walks off
+     * its own table and reads an odd address - faithful behaviour
+     * for a miss that should not be happening.
+     *
+     * WHICH KEY, AND FROM WHERE. Both boards hand the search the
+     * same keys for 370 calls - checked one by one, all of them in
+     * the $F03A-$F040 family, a walk stepping by two. Our 371st
+     * passes $0050 and the real board's stays in family.
+     *
+     * $0050 IS NOT COMPUTED AT ALL. terrain.c:196 is a quick exit -
+     * a first word that is non-zero and under 4096 becomes the key
+     * verbatim - so the key is a CELL, and the question is what put
+     * it there.
+     *
+     * THE DATA, NOT THE CODE. Checked and sound: the level record
+     * field by field against the real board (every field identical
+     * or relocated by exactly -$16924), the relocated pointer table,
+     * and ten wiring addresses read back off the ROM's own literals
+     * - $1A44C, $1A452, $1A466, $1A47A, $1A484, $1A4D6, $1A4DC,
+     * $1A5A6, $1A60C, $1A618.
+     *
+     * WHAT IS NOT SOUND is the grid those cells live in. $400A9C is
+     * named by FIVE fields here - B_BOBJ, .f016, .base9c, .cells and
+     * .paint.cells - under two layouts: 25 records at stride $56,
+     * and 22 columns at stride 8. The cells that differ sit at
+     * $6E + n*$56 holding 1, 2, 3, 4, 5, which is a slot index
+     * stamped into the record block, read back by the classifier as
+     * terrain. One address, five names, no check that their
+     * lifetimes do not overlap.
+     *
+     * NEXT: make check-writers answer who writes $400A9C before the
+     * classifier reads it, on each board - it was built for exactly
+     * this question. Note the grid diff above was NOT event-aligned
+     * (ours faults before the 17th classify call), so it is a lead
+     * and not a measurement. */
     .level = NULL,
     .build = NULL,
     .prep = NULL,     /* $10504, declined; the whole round chain */
