@@ -836,9 +836,27 @@ struct sis_bankreq sis_board_bank;
  * is $2BE00 and the record for level 0 is $2BEE2, pointers and all;
  * two harvest fixtures died trying to invent one before that was
  * clear. See docs/ab-ram.md. */
+/* The relocated level blob, placed by sys1.ld wherever it fits - at
+ * $155F0 in the current link. Declared here for the `rectab` note
+ * below even though nothing can reference it yet; the name avoids a
+ * leading underscore, which is reserved at file scope. */
+extern const uint8_t sis_level_data[];
+
 const struct sis_level board_level = {
     .level = B_TOGGLE,      /* $16ECA */
-    .rectab = 0x2BE00u,     /* $16EDE, indexed level x 4 */
+    /* MUST BECOME &sis_level_data AND CANNOT YET. The blob is in the
+     * image and relocates correctly, but `(uint32_t)(uintptr_t)
+     * sis_level_data` in a static initializer is a GCC extension that
+     * clang's front end rejects outright - pointer-to-integer is not
+     * a constant expression in C, and `clang-diagnostic-error` is a
+     * compile error that NOLINT cannot suppress.
+     *
+     * The standard-C route is to assign it at boot, which needs this
+     * struct mutable: 40 bytes of .bss against the 8 that are left.
+     * So it wants the same design pass as the bank staging below, and
+     * until then this absolute is a placeholder that would read our
+     * own code - which is exactly why `level` is left null. */
+    .rectab = 0x2BE00u,
     .tab662 = 0x239A0u,     /* $16EEC */
     .tab664 = 0x239ACu,     /* $16F1E */
     .lvlrec = 0x400474u,    /* $16ED0 */
@@ -1043,6 +1061,23 @@ const struct sis_11452 board_setupm = {
      * Which fields are pointers is known rather than guessed, because
      * this port reads them: +$08, +$0C, +$1C and +$20 are in-blob,
      * +$00 and +$26 are bank-window. */
+    /* Still not attached, and the reason has moved on. The level data
+     * is in the image now and relocates correctly - _level_data lands
+     * at $155F0 and its table reads $156D2, $15D3C, $1658E, $16E38,
+     * each the symbol plus its delta. What faults now is the BANK.
+     *
+     * sis_stage_bank only RECORDS: entry, arg, n++, and no call. So
+     * $16EC6's two stagings and $1A444's and $1AD54's never switch
+     * the Slapstic, and the level record's bank-window pointers -
+     * $819B4 at +$00 and $81874 at +$26 - read whichever bank happens
+     * to be live. That is the $FFFFFFFF the address error at $312 is
+     * dereferencing, 40 of them from frame 555.
+     *
+     * The fix is for staging to ACT on a board while still only
+     * witnessing on a host, which is the null-gate idiom this file is
+     * full of - except that sis_bankreq is 12 bytes of .bss and the
+     * two contexts it would carry are 8 more, against 8 left. So it
+     * wants a design pass, not a patch. */
     .level = NULL,
     .build = NULL,
     .prep = NULL,     /* $10504, declined; the whole round chain */

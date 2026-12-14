@@ -58,8 +58,21 @@ RUNS = [
 # would need its high word to read $0002, and a scan landing two bytes
 # into a real pointer reads the PREVIOUS pointer's low word up there
 # instead, so the shifted reads do not qualify.
+# LEVEL 6 IS LEFT OUT, which is what makes this fit at all. The six
+# descriptors sit at $2BEE2, $2C54C, $2CD9E, $2D648, $2DE1E and
+# $2E790, and the data does NOT interleave: of the 206 in-blob
+# pointers below $2E790, exactly one points at or above it - $2BE14,
+# which is the table's own sixth entry. So the run can be cut there
+# and nothing the first five levels reach is lost.
+#
+# That one slot still has to say something. It is patched to the
+# level-1 record rather than zeroed, so a level word that ever
+# selects six lands on a playable level instead of dereferencing
+# null.
+#
+# (lo, hi, symbol, [(offset, target_offset), ...])
 RELOC_RUNS = [
-    (0x2BE00, 0x2FF27, "_level_data"),
+    (0x2BE00, 0x2E78F, "sis_level_data", [(0x14, 0xE2)]),
 ]
 
 IMAGE_SIZE = 0x88000
@@ -74,7 +87,7 @@ def be32(buf, at):
     return int.from_bytes(buf[at : at + 4], "big")
 
 
-def emit_reloc(img, lo, hi, sym, out):
+def emit_reloc(img, lo, hi, sym, patches, out):
     """Write one relocatable run as assembler; return (bytes, relocs).
 
     Walks 2-aligned, because that is the alignment the pointers
@@ -106,7 +119,17 @@ def emit_reloc(img, lo, hi, sym, out):
             del raw[:16]
             lines.append("    .byte " + ",".join(f"0x{b:02x}" for b in chunk))
 
+    fix = dict(patches)
     while i < len(blob):
+        if i in fix:
+            flush()
+            lines.append(
+                f"    .long {sym} + 0x{fix[i]:x}  | patched, was "
+                f"${be32(blob, i):05X}"
+            )
+            relocs += 1
+            i += 4
+            continue
         if i + 4 <= len(blob) and i % 2 == 0:
             v = be32(blob, i)
             if lo <= v <= hi:
@@ -135,6 +158,10 @@ def emit_reloc(img, lo, hi, sym, out):
     rebuilt = bytearray()
     i = 0
     while i < len(blob):
+        if i in fix:
+            rebuilt += (lo + fix[i]).to_bytes(4, "big")
+            i += 4
+            continue
         if i + 4 <= len(blob) and i % 2 == 0:
             v = be32(blob, i)
             if lo <= v <= hi:
@@ -143,7 +170,10 @@ def emit_reloc(img, lo, hi, sym, out):
                 continue
         rebuilt.append(blob[i])
         i += 1
-    if bytes(rebuilt) != blob:
+    want = bytearray(blob)
+    for at, target in patches:
+        want[at : at + 4] = (lo + target).to_bytes(4, "big")
+    if bytes(rebuilt) != bytes(want):
         fail(f"{os.path.basename(name)} does not rebuild its source")
 
     return len(blob), relocs, name
@@ -184,8 +214,8 @@ def main():
         )
     print(f"extents: {len(RUNS)} run(s), {total} bytes")
 
-    for lo, hi, sym in RELOC_RUNS:
-        size, relocs, name = emit_reloc(img, lo, hi, sym, args.out)
+    for lo, hi, sym, patches in RELOC_RUNS:
+        size, relocs, name = emit_reloc(img, lo, hi, sym, patches, args.out)
         print(
             f"extents: ${lo:05X}-${hi:05X}  {size:6d} bytes  "
             f"{relocs:4d} relocs -> {os.path.basename(name)}"

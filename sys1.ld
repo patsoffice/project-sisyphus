@@ -112,9 +112,7 @@ SECTIONS
   {
     *crt0.o(.text .text.*)
     *main.o(.text .text.*)
-    *rand.o(.text .text.*)
     *frame.o(.text .text.*)
-    *delay.o(.text .text.*)
     *overlap.o(.text .text.*)
     *interp.o(.text .text.*)
     *olist.o(.text .text.*)
@@ -124,27 +122,22 @@ SECTIONS
     *boot.o(.text .text.*)
   } > CART
 
-  .text_j 0x10D00 :
+  /* PACKED FROM HERE, no explicit addresses. These used to sit on
+     round numbers with padding between them, which cost A1 about
+     4KB in gaps - and the level data below needs every byte of it.
+     The fixup at $17FFE is still explicit, so an overrun trips the
+     linker rather than sliding. */
+  .text_j :
   {
     *round.o(.text .text.*)
   } > CART
 
-  .text_f 0x11600 :
+  .text_f :
   {
     *dchain.o(.text)
   } > CART
 
-  .text_g 0x12800 :
-  {
-    *slots.o(.text.atl)
-  } > CART
-
-  .text_h 0x12B00 :
-  {
-    *respawn.o(.text.atl)
-  } > CART
-
-  .text_k 0x12E00 :
+  .text_k :
   {
     *round2.o(.text .text.*)
   } > CART
@@ -153,14 +146,25 @@ SECTIONS
      chunk D and E addresses are still code space, but B2 now has
      to hold the whole catch-all chunk C, which is the biggest
      single object group in the image. */
-  .text_d 0x13400 :
+  .text_d :
   {
     *respawn.o(.text .text.*)
   } > CART
 
-  .text_e 0x14600 :
+  .text_e :
   {
     *t6g.o(.text .text.*)
+  } > CART
+
+  /* The level data, 10640 bytes, relocated against _level_data by
+     tools/extents.py. It goes HERE rather than at the ROM's $2BE00
+     because the pointers inside it are symbol-relative now, so the
+     only requirement is a contiguous hole - and after packing, A1 is
+     the one place in a 128KB image with one big enough.
+     docs/ab-ram.md has the arithmetic and why level 6 is left out. */
+  .level_data :
+  {
+    KEEP(*cartdata.o(.level_data))
   } > CART
 
   .fixup0 0x17FFE :
@@ -184,6 +188,31 @@ SECTIONS
   {
     *(.rodata)
     *(.rodata.*)
+  } > CART
+
+  /* Moved out of A1 to make the level data fit: packing A1 left it
+     644 bytes short, and these two are 960 together. A2 had 1796
+     spare. They are `.text.atl` by name so nothing above swallows
+     them - see the note on .text_b. */
+  .text_g :
+  {
+    *slots.o(.text.atl)
+  } > CART
+
+  .text_h :
+  {
+    *respawn.o(.text.atl)
+  } > CART
+
+  /* And these two, for the last 37 bytes. Moving .text_g and
+     .text_h still left .level_data ending at $18023 against the
+     $17FFE fixup, so rand.o and delay.o came across as well - two
+     of the smallest objects in the image, and nothing cares where
+     they sit. */
+  .text_l :
+  {
+    *rand.o(.text .text.*)
+    *delay.o(.text .text.*)
   } > CART
 
   /* The second checksum pass is shortened so its fixup lands here,
