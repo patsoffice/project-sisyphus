@@ -316,3 +316,48 @@ pointer; this one does.
 
 Both contexts are kept and exported rather than deleted. The mapping
 is the expensive part and it is done.
+
+#### The extent, and which longs relocate
+
+`reference/marble-love/docs/level-header-format.md` gives the shape
+without the archaeology: the table at `$2BE00` holds **six**
+descriptors, each with a `$2E` header, and it names the pointer
+fields - including `+$04` (tile-word table) and `+$2A` (extra-byte
+table), two this project had not accounted for.
+
+**The extent is `$2BE00` to `$2FF27`, 16680 bytes.** It is bounded
+above by code, not by guesswork: `tools/rom_functions.txt` lists
+nothing between `$2BC5C` and `$2FF28`, and `$2FF28`, `$2FF40` and
+`$2FFB8` - the bank switchers - sit at the very top of the cartridge
+above the data.
+
+Every pointer field classifies cleanly, measured across all six
+descriptors on the real ROM:
+
+| fields | all six | treatment |
+| --- | --- | --- |
+| `+$08` `+$0C` `+$1C` `+$20` | in-blob | relocate to `_level_data + delta` |
+| `+$00` `+$04` `+$26` `+$2A` | `$80000` bank window | leave absolute |
+
+Nothing landed outside those two classes, so **a range rule is
+sufficient**: rewrite any long whose value falls in `[$2BE00,
+$2FF28)` and leave the rest. The field list confirms that rule
+rather than being needed by it, which matters because the blob holds
+more than the descriptors.
+
+What is still open is one level down. The descriptors point at a
+terrain row pointer table, a sub-pattern pointer table, a tile-line
+descriptor table, a row-build script and RLE row data - and two of
+those are themselves tables OF pointers, so their entries need the
+same treatment. The range rule covers them if their pointers are
+in-blob longs; it would also rewrite any non-pointer long that
+happens to fall in the range, which is the risk a heuristic carries
+and the reason to check each table's stride before trusting it.
+
+Placement is free once the longs are symbol-relative, so this does
+not need `$2BE00` back from code. It needs 16680 contiguous bytes
+anywhere - and `docs/cartridge-expansion.md` says Marble leaves
+ROM3's four sockets empty, a 64KB window at `$030000-$03FFFF` that
+the motherboard already decodes and MAME already maps
+(`map(0x000000, 0x07ffff).rom()`). A stock romset declares no chips
+there, so that part is a phosphor-side ROM-set question.
