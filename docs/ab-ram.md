@@ -339,20 +339,29 @@ descriptors on the real ROM:
 | `+$08` `+$0C` `+$1C` `+$20` | in-blob | relocate to `_level_data + delta` |
 | `+$00` `+$04` `+$26` `+$2A` | `$80000` bank window | leave absolute |
 
-Nothing landed outside those two classes, so **a range rule is
-sufficient**: rewrite any long whose value falls in `[$2BE00,
-$2FF28)` and leave the rest. The field list confirms that rule
-rather than being needed by it, which matters because the blob holds
-more than the descriptors.
+The `$80000` column needs no thought at all: those are the Slapstic
+window, Phosphor emulates the banking, and to our C they are ordinary
+reads. Marble Love has to model it because it has no emulated
+hardware; we do not.
 
-What is still open is one level down. The descriptors point at a
-terrain row pointer table, a sub-pattern pointer table, a tile-line
-descriptor table, a row-build script and RLE row data - and two of
-those are themselves tables OF pointers, so their entries need the
-same treatment. The range rule covers them if their pointers are
-in-blob longs; it would also rewrite any non-pointer long that
-happens to fall in the range, which is the risk a heuristic carries
-and the reason to check each table's stride before trusting it.
+**THE DESCRIPTORS ARE A SMALL FRACTION OF THE WORK.** Scanning every
+2-aligned position in the blob for a long that lands back inside it
+finds **354**, against the 24 the six descriptors' four fields
+account for. The hits from `$2BF10` run `$2C27C`, `$2C290`,
+`$2C2A4`, `$2C2B8` at a regular stride of `$14` - a genuine pointer
+table, not coincidence.
+
+So the range rule is not a convenience that happens to cover the
+field list, it is the mechanism: rewrite any long whose value falls
+in `[$2BE00, $2FF28)`. Reasoning field-by-field was the wrong
+granularity, and the sub-pattern tables that looked like the next
+problem are not one - their entries all point at the bank window.
+
+The 354 figure is a scan of every 2-aligned offset, so it is an
+upper bound: a non-pointer long that happens to land in range is
+counted too, and at stride 2 some hits are the tail of one pointer
+overlapping the head of the next. A 4-aligned scan from each table's
+own base is what would tighten it.
 
 Placement is free once the longs are symbol-relative, so this does
 not need `$2BE00` back from code. It needs 16680 contiguous bytes
