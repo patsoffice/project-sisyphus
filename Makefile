@@ -449,6 +449,22 @@ check-ab: check-roms $(ROMSET) $(ELF)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_ram.rhai --machine marblemadness \
 		$(MAME_ROMS)
 
+# The third two-machine check: which ROUTINES each machine calls and
+# where the two sequences first part. Needs tests/phosphor/callmap.rhai,
+# which tools/callmap.py generates - a name map, because our ports are
+# symbols at our link addresses and half of them are role-named, so a
+# PC alone cannot say which ROM routine it answers for. Report-only.
+check-calls: check-roms $(ROMSET) $(ELF)
+	python3 tools/callmap.py --rhai tests/phosphor/callmap.rhai
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_calls.rhai \
+		--machine marblemadness $(MAME_ROMS)
+
+# The port-to-ROM name map on its own, with --gaps naming every
+# cartridge entry no C function is attributed to. Report-only; --check
+# fails when a doc tag disagrees with its own function name.
+callmap:
+	python3 tools/callmap.py --gaps
+
 # ROM port coverage: live Ghidra inventory as the denominator,
 # ported-% from the FUN_ citations in src/, ROM-verified-%
 # from the differential tests. Report-only: prints numbers
@@ -600,7 +616,7 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-arm6 check-roms romset \
+.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls callmap check-arm6 check-roms romset \
 	check-membus clean-tests \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world

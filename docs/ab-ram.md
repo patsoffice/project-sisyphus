@@ -2,6 +2,8 @@
 
 > `make check-ab` answers *whether* we differ. `make check-writers`
 > answers *which routine* - see "Targeted: who writes it" at the end.
+> `make check-calls` answers *which routine was called*, and where the
+> two call sequences first part.
 
 `make check-ab` runs our cartridge beside the real one and compares
 work RAM. It is the only check that drives two machines: `--machine`
@@ -10,11 +12,11 @@ binds the real set and `tests/phosphor/ab_ram.rhai` opens
 
 Recorded 2026-12-13 against `MAME_ROMS=~/ws/mame-runtime/roms`.
 
-## Why work RAM and not a call trace
+## Why work RAM first, and the call trace second
 
-The obvious A/B is "do both machines call the same routines". That is
-blocked, and not by Phosphor - it is blocked on a name-to-address map
-that does not exist.
+The obvious A/B is "do both machines call the same routines". For most
+of this project that was blocked - not by Phosphor, but on a
+name-to-address map that did not exist.
 
 Only about half our ports carry their ROM address in the symbol name.
 `sis_13ee6` does; `sis_hitbox`, `sis_freescan` and `sis_ghoststep` do
@@ -25,6 +27,27 @@ address is ported, not which C function is its subject.
 
 Work RAM needs no map. Both machines use identical addresses, so a
 cell is a cell on both sides, and a difference names its own location.
+That is why it came first.
+
+**The map now exists.** `tools/callmap.py` reads each port's address
+out of its own documentation - see the README's "ELF symbols" section
+for the four shapes and the three self-checks - and `make check-calls`
+runs the call trace it unblocks: 216 of 221 cartridge routines mapped,
+the three unattributed being the three unported ones. The two reports
+answer different questions and both are worth running:
+
+| check | question |
+| --- | --- |
+| `check-ab` | *whether* the two machines differ, by work RAM cell |
+| `check-writers` | *which routine* wrote a differing cell |
+| `check-calls` | *which routine was called*, and where the two sequences first part |
+
+A call trace sees what RAM cannot: a routine the real ROM enters and
+we never do leaves no diverging cell to find if nothing downstream of
+it has been wired yet. That is exactly how the `$10054` self-test hook
+surfaced - `$1ACE0` at frame 27 on the board and never on ours, with
+work RAM agreeing throughout because neither machine had written
+anything different yet.
 
 ## Reading the report
 

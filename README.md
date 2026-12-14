@@ -269,6 +269,46 @@ phosphor-script run <script> --machine marblemadness \
 program chips are ours, so their CRCs are deliberately not the
 driver's. Everything else in the set still verifies.
 
+Two ELFs still do not make the two machines comparable, because the
+names do not line up. The ROM's routines are `FUN_` tags at ROM
+addresses; ours are symbols at *our* link addresses, and only about
+half carry their ROM address in the name - `sis_13ee6` does,
+`sis_hitbox` and `sis_freescan` do not. `tools/coverage.py` cannot
+close that: it scans whole files for cited addresses, so it knows
+*that* an address is ported, not which C function is its subject.
+
+`make callmap` builds the missing map. `tools/callmap.py` reads the
+address out of each port's own documentation, in the four shapes
+this codebase actually uses - the doc block above a declaration, the
+one above its *context struct* (the dominant idiom, since the struct
+and the function share a name), a tag in the file header, and the
+`sis_<hex>` name itself. It then checks itself three ways: every
+mapped address must be a real entry in `tools/rom_functions.txt`,
+one routine gets one function, and every port named for its own
+address must agree with its own tag. That last one is the strong
+check - 108 of 108 agree.
+
+```
+callmap: 216 ported functions tagged, 216 distinct ROM addresses,
+         2 shared entries
+callmap: self-named cross-check 108 agree, 0 differ
+callmap: 3 cartridge entries unattributed
+```
+
+The three left over are the three unported routines, which matches
+`coverage`'s 218/221 exactly.
+
+`make check-calls` uses it: both machines run, every mapped port is
+a breakpoint, each side's sequence reduces to ROM addresses, and the
+report names the first entry where they part plus the routines only
+one side ever enters. It is how the frame-27 self-test divergence
+was found. Two cautions learned by getting them wrong: a block
+citing several `FUN_` tags may be describing a *family* rather than
+declaring one function answering for several entries - an address
+with a port of its own is never an alias - and the report prints the
+real machine's raw PC but our side's canonical key, because a raw PC
+on our machine is a link address and names nothing.
+
 ### What Phosphor gives us for this
 
 The facilities these checks are built on, roughly in order of how

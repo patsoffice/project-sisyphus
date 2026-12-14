@@ -123,6 +123,15 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
 void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
               const struct sis_sight *t);
 
+/* Marble orientation from velocity (FUN_0001C014): the slot's two
+ * velocity longs at +0x00 and +0x04, shifted down by four, give a
+ * direction whose tilt comes off the $1EDA2 two-word lerp, and the
+ * descriptor tail writes the result back. A slot in state 0x0A
+ * contributes no velocity, and a still marble takes the 0x10/0x10
+ * diagonal only in state 4.
+ *
+ * Its address was recorded nowhere but a field comment in slots.h,
+ * which is why tools/callmap.py could not attribute it. */
 struct sis_orient {
     const uint8_t *mem;
     uint32_t eda2;
