@@ -195,8 +195,12 @@ zero_done:
     jsr sis_board_entry
     addq.l #4,%sp
 
-    move.w #0x2000,%sr         | supervisor, unmask everything: VBLANK
-                               | and later IRQs must fire from here on
+    | NO UNMASK HERE. $1464A does its own, partway through, and this
+    | used to do it first - which opened VBLANK before the cold boot
+    | had run. The board servies $10116 only after $1464A and $1010A;
+    | ours serviced one before them, which is the whole of what
+    | tests/phosphor/ab_calls.rhai reported as a frame-245 divergence.
+    | sis_irq_unmask() is the same `move.w #0x2000,%sr` this was.
     jsr main                   | ELF target: no leading underscore
 
     | main() returned (it never should): park here, dog fed.

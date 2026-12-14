@@ -130,7 +130,9 @@ fn only(x, y) {
     shown
 }
 print("real head: " + hexes(ahit, 0, 22));
+print("real frame: " + hexes(afr, 0, 22));
 print("ours head: " + hexes(b, 0, 22));
+print("ours frame: " + hexes(bfr, 0, 22));
 // Both sides are ROM addresses here. The two surviving aliases
 // ($1216A, $182BA) can show on the real side under their own address
 // and on ours under the primary; that reads as a difference and is
