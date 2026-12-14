@@ -461,6 +461,15 @@ check-calls: check-roms $(ROMSET) $(ELF)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_calls.rhai \
 		--machine marblemadness $(MAME_ROMS)
 
+# Which work-RAM cells are named by more than one context, and under
+# what names. src/board.c is the one place every board address is
+# written down; nothing else checks that two contexts naming one cell
+# agree about what lives there. Region names come from ab_ram.rhai so
+# there is one work-RAM map in the tree. Report-only: sharing is often
+# right, and this says where to look.
+ramaudit:
+	python3 tools/ramaudit.py
+
 # The port-to-ROM name map on its own, with --gaps naming every
 # cartridge entry no C function is attributed to. Report-only; --check
 # fails when a doc tag disagrees with its own function name.
@@ -618,7 +627,7 @@ world: all check check-oracle check-phosphor lint-c lint-python analyze audit
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls callmap check-arm6 check-roms romset \
+.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls callmap ramaudit check-arm6 check-roms romset \
 	check-membus clean-tests \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
