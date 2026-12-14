@@ -948,8 +948,12 @@ static void t_tsearch(void)
 #define M_KEYTAB 0x4910u
 #define M_DIFF 0x4A00u
 
-static const struct sis_tclass tcctx = {
-    M_KEYPTR, M_DIFF, {M_TBASE, M_TEND}
+/* NOT const, and `difftab` is filled in the staging function below.
+ * That field is a pointer now - a board names it as a linker symbol -
+ * and `mem` here is a pointer variable, so `mem + M_DIFF` is not a
+ * constant expression and cannot sit in a static initializer. */
+static struct sis_tclass tcctx = {
+    M_KEYPTR, NULL, {M_TBASE, M_TEND}
 };
 
 /* As on the board: the search table holds 0 for the all-zero
@@ -972,6 +976,7 @@ static void tclass_stage(int16_t v0, int16_t v1, int16_t v2, int16_t v3,
     put32(M_KEYMID, M_KEYTAB);
     put32(M_KEYTAB, 0xFFFFFFFFu);
 
+    tcctx.difftab = mem + M_DIFF;
     for (i = 0; i < 97u; i++)
         put16(M_DIFF + i * 2u, (uint16_t)i);
 
@@ -1072,8 +1077,10 @@ static void t_tclass(void)
 #define M_PCELLS 0x5400u
 
 static struct sis_bankreq paint_bank;
-static const struct sis_paint pnctx = {
-    M_LVL, M_STEPS, M_PCELLS, &paint_bank
+/* NOT const, for the same reason as tcctx above: `steps` is a pointer
+ * and `mem` is a variable, so it is filled at staging time. */
+static struct sis_paint pnctx = {
+    M_LVL, NULL, M_PCELLS, &paint_bank
 };
 
 /* The eight direction pairs, as the board's $1ECEA holds them. */
@@ -1094,6 +1101,7 @@ static void paint_stage(uint16_t w0, uint16_t w1, uint16_t w2, uint16_t w3,
     put16(M_HDR + 4u, w2);
     put16(M_HDR + 6u, w3);
 
+    pnctx.steps = mem + M_STEPS;
     for (i = 0; i < 8u; i++) {
         put16(M_STEPS + i * 4u, (uint16_t)PAINT_STEPS[i][0]);
         put16(M_STEPS + i * 4u + 2u, (uint16_t)PAINT_STEPS[i][1]);
@@ -1234,18 +1242,18 @@ static void build_stage(uint16_t height, uint16_t runs, uint16_t count,
     bdctx.cells = M_BCELLS;
     bdctx.cellend = cellend;
     bdctx.refs = M_BREFS;
-    bdctx.armtab = M_BARMTAB;
+    bdctx.armtab = mem + M_BARMTAB;
     bdctx.armsel = M_BARMSEL;
     bdctx.armword = M_BARMWORD;
-    bdctx.rowtab = M_BROWTAB;
+    bdctx.rowtab = mem + M_BROWTAB;
     bdctx.playfield = M_BPLAY;
     bdctx.beat = M_BBEAT;
     bdctx.paint.lvlrec = M_BLVL;
-    bdctx.paint.steps = M_STEPS;
+    bdctx.paint.steps = mem + M_STEPS;
     bdctx.paint.cells = M_BCELLS;
     bdctx.paint.bank = &build_paint;
     bdctx.tclass.keyptr = M_BLVL;
-    bdctx.tclass.difftab = M_DIFF;
+    bdctx.tclass.difftab = mem + M_DIFF;
     bdctx.tclass.search.base = M_BSBASE;
     bdctx.tclass.search.end = M_BSEND;
     bdctx.bank = &build_bank;
@@ -1443,9 +1451,11 @@ static void setup_stage(uint16_t level, uint16_t w662, uint16_t w664,
     memset(&setup_bank, 0, sizeof setup_bank);
 
     lvctx.level = M_SLEVEL;
-    lvctx.rectab = M_SRECTAB;
-    lvctx.tab662 = M_STAB662;
-    lvctx.tab664 = M_STAB664;
+    /* These three are pointers now, not mem offsets: a board supplies
+     * them as linker symbols, so the host passes mem + offset. */
+    lvctx.rectab = mem + M_SRECTAB;
+    lvctx.tab662 = mem + M_STAB662;
+    lvctx.tab664 = mem + M_STAB664;
     lvctx.lvlrec = M_BLVL;
     lvctx.cell662 = M_S662;
     lvctx.cell664 = M_S664;

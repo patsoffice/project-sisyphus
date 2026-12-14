@@ -142,7 +142,7 @@ int32_t sis_1abd4(const uint8_t *mem, const struct sis_tsearch *t,
  * On the board `difftab` is $1EC28. */
 struct sis_tclass {
     uint32_t keyptr;
-    uint32_t difftab;
+    const uint8_t *difftab;   /* ROM table: a symbol on a board */
     struct sis_tsearch search;
 };
 
@@ -196,7 +196,7 @@ void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
  * staged rather than performed. */
 struct sis_paint {
     uint32_t lvlrec;
-    uint32_t steps;
+    const uint8_t *steps;     /* ROM table: a symbol on a board */
     uint32_t cells;
     struct sis_bankreq *bank;
 };
@@ -261,10 +261,10 @@ struct sis_build {
     uint32_t cells;
     uint32_t cellend;
     uint32_t refs;
-    uint32_t armtab;
-    uint32_t armsel;
-    uint32_t armword;
-    uint32_t rowtab;
+    const uint8_t *armtab;    /* ROM table: a symbol on a board */
+    uint32_t armsel;          /* work RAM: the level word */
+    uint32_t armword;         /* work RAM */
+    const uint8_t *rowtab;    /* ROM table: a symbol on a board */
     uint32_t playfield;
     uint32_t beat;
     struct sis_paint paint;
@@ -311,9 +311,18 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b);
  * search base $40065A and total $40097C. */
 struct sis_level {
     uint32_t level;
-    uint32_t rectab;
-    uint32_t tab662;
-    uint32_t tab664;
+    /* A POINTER, not a mem offset like the fields around it. The level
+     * table is the one thing here a board supplies as a symbol:
+     * tools/extents.py relocates the blob, so its address is whatever
+     * the linker chose and only known at link time. An offset field
+     * would need `(uint32_t)(uintptr_t)sym` in a static initializer,
+     * which is a GCC extension clang rejects outright; an address
+     * constant is plain C. Host fixtures pass `mem + offset`. */
+    const uint8_t *rectab;
+    /* Pointers for the same reason as `rectab`: these are ROM tables
+     * a board supplies by symbol, not work-RAM cells. */
+    const uint8_t *tab662;
+    const uint8_t *tab664;
     uint32_t lvlrec;
     uint32_t cell662;
     uint32_t cell664;

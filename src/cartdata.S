@@ -37,3 +37,9 @@ _cartdata_1d35f_end:
 | Level 6 is not in it. See tools/extents.py.
     .section .level_data,"a"
     .include "atari-assets/level_2be00.S"
+
+| A non-reserved alias for the run's base. A leading underscore at
+| file scope is reserved, so C cannot declare `_cartdata_1d35f`
+| without clang-tidy objecting; board.c names this one instead.
+    .global sis_cartdata_1d35f
+    .set sis_cartdata_1d35f, _cartdata_1d35f

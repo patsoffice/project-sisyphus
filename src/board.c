@@ -842,23 +842,23 @@ struct sis_bankreq sis_board_bank;
  * leading underscore, which is reserved at file scope. */
 extern const uint8_t sis_level_data[];
 
+/* The $1D35F data run's base, aliased without the leading underscore
+ * by cartdata.S. Every ROM table this file names inside that run is
+ * written as this plus a delta. */
+extern const uint8_t sis_cartdata_1d35f[];
+
 const struct sis_level board_level = {
     .level = B_TOGGLE,      /* $16ECA */
-    /* MUST BECOME &sis_level_data AND CANNOT YET. The blob is in the
-     * image and relocates correctly, but `(uint32_t)(uintptr_t)
-     * sis_level_data` in a static initializer is a GCC extension that
-     * clang's front end rejects outright - pointer-to-integer is not
-     * a constant expression in C, and `clang-diagnostic-error` is a
-     * compile error that NOLINT cannot suppress.
-     *
-     * The standard-C route is to assign it at boot, which needs this
-     * struct mutable: 40 bytes of .bss against the 8 that are left.
-     * So it wants the same design pass as the bank staging below, and
-     * until then this absolute is a placeholder that would read our
-     * own code - which is exactly why `level` is left null. */
-    .rectab = 0x2BE00u,
-    .tab662 = 0x239A0u,     /* $16EEC */
-    .tab664 = 0x239ACu,     /* $16F1E */
+    /* The relocated table, by name. Not $2BE00 - that is our own code
+     * now - and not a cast either: the field is a pointer, so this is
+     * an ordinary address constant. */
+    .rectab = sis_level_data,
+    /* By symbol plus offset, not by absolute. These live inside the
+     * $1D35F data run, which cartdata.S places and could place
+     * anywhere; only the delta from its base is a fact about the
+     * ROM. */
+    .tab662 = sis_cartdata_1d35f + (0x239A0u - 0x1D35Fu), /* $16EEC */
+    .tab664 = sis_cartdata_1d35f + (0x239ACu - 0x1D35Fu), /* $16F1E */
     .lvlrec = 0x400474u,    /* $16ED0 */
     .cell662 = 0x400662u,   /* $16EF2 */
     .cell664 = 0x400664u,   /* $16F24 */
@@ -889,18 +889,22 @@ const struct sis_build board_build = {
     .cells = 0x400A9Cu,     /* $1A452, and the painter's source */
     .cellend = 0x401C48u,   /* $1A642, the second clear's bound */
     .refs = 0x400478u,      /* $1A466; $18FD0 writes it */
-    .armtab = 0x24994u,     /* $1A4DC */
+    /* The four ROM tables by symbol plus delta; the rest are work
+     * RAM and stay offsets. */
+    .armtab = sis_cartdata_1d35f + (0x24994u - 0x1D35Fu),  /* $1A4DC */
     .armsel = B_TOGGLE,     /* $1A4D6, the level word as index */
     .armword = 0x400662u,   /* $1A5A6 */
-    .rowtab = 0x1EB3Au,     /* $1A60C */
+    .rowtab = sis_cartdata_1d35f + (0x1EB3Au - 0x1D35Fu),  /* $1A60C */
     .playfield = B_PLAY,    /* $1A618, added before the painter */
     .beat = B_HEART,        /* $1A4F8 */
     .paint = {.lvlrec = 0x400474u,
-              .steps = 0x1ECEAu,   /* $1AD54's only ROM table */
+              /* $1AD54's only ROM table */
+              .steps = sis_cartdata_1d35f + (0x1ECEAu - 0x1D35Fu),
               .cells = 0x400A9Cu,
               .bank = &sis_board_bank},
     .tclass = {.keyptr = 0x400474u,
-               .difftab = 0x1EC28u, /* $1AA38's only ROM table */
+               /* $1AA38's only ROM table */
+               .difftab = sis_cartdata_1d35f + (0x1EC28u - 0x1D35Fu),
                .search = {.base = 0x40065Au,  /* $1A47A */
                           .end = 0x40065Eu}}, /* $1A484 */
     .bank = &sis_board_bank

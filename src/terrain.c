@@ -236,8 +236,8 @@ void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
                 } else if (diff > 96) {
                     band = -1;
                 } else {
-                    band = (int16_t)rd_w(mem, t->difftab +
-                                         (uint32_t)(uint16_t)diff * 2u);
+                    band = (int16_t)rd_be16(t->difftab +
+                                            (size_t)(uint16_t)diff * 2u);
                 }
 
                 if (band < 0) {
@@ -368,7 +368,7 @@ void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
 
     if (last != 0) {
         struct paint_ctx c;
-        uint32_t stab;
+        const uint8_t *stab;
         int16_t xstep;
         int16_t ystep;
         int16_t xbeg;
@@ -396,9 +396,9 @@ void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
         c.skew = skew;
         c.limit = limit;
 
-        stab = p->steps + (uint32_t)dir * 4u;
-        xstep = (int16_t)rd_w(mem, stab);
-        ystep = (int16_t)rd_w(mem, stab + 2u);
+        stab = p->steps + (size_t)dir * 4u;
+        xstep = (int16_t)rd_be16(stab);
+        ystep = (int16_t)rd_be16(stab + 2u);
 
         /* Each step's sign picks which end of its axis to start
          * from, so the walk always moves toward the other end. */
@@ -476,11 +476,13 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
 
         hdr = rd_l(mem, rec + 0x1Cu);
 
-        /* $1A4D6: armed from a signed byte of the ROM table. */
+        /* $1A4D6: armed from a signed byte of the ROM table, indexed
+         * by the level word. The table is a pointer now, so the index
+         * is added to it rather than both being folded into one mem
+         * offset. */
         sis_stage_bank(b->bank, SIS_BANK_ARM,
-                       (uint16_t)(int16_t)(int8_t)mem[(uint32_t)
-                           ((int32_t)b->armtab
-                            + (int32_t)(int16_t)rd_w(mem, b->armsel))]);
+                       (uint16_t)(int16_t)(int8_t)b->armtab[
+                           (int32_t)(int16_t)rd_w(mem, b->armsel)]);
 
         for (i = 0; i < (int32_t)runs; i++) {
             int16_t bit;
@@ -529,8 +531,8 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
          * from the row table indexed by the band's own half-top. */
         for (i = 0; i < (int32_t)(int16_t)(rows >> 1); i++) {
             uint32_t off = (uint32_t)(int32_t)(int16_t)
-                rd_w(mem, b->rowtab
-                     + (uint32_t)((((int32_t)top >> 1) + i) * 2));
+                rd_be16(b->rowtab
+                        + (size_t)((((int32_t)top >> 1) + i) * 2));
 
             sis_1a9cc(mem, b->playfield + off,
                       b->cells + (uint32_t)i * 0x160u);
@@ -547,13 +549,15 @@ void sis_16ec6(uint8_t *mem, const struct sis_level *s,
     int16_t level = (int16_t)rd_w(mem, s->level);
     uint32_t rec;
 
-    /* $16ED6: the record pointer, indexed by four. */
+    /* $16ED6: the record pointer, indexed by four. Read through the
+     * pointer rather than mem + offset, because a board's table is a
+     * linker symbol - see the field's note in terrain.h. */
     wr_l(mem, s->lvlrec,
-         rd_l(mem, s->rectab + (uint32_t)((int32_t)level * 4)));
+         rd_be32(s->rectab + (size_t)((int32_t)level * 4)));
 
     /* $16EE8: and the first window word, indexed by two. */
     wr_w(mem, s->cell662,
-         rd_w(mem, s->tab662 + (uint32_t)((int32_t)level * 2)));
+         rd_be16(s->tab662 + (size_t)((int32_t)level * 2)));
 
     /* $16F02: armed with the word just published. */
     sis_stage_bank(s->bank, SIS_BANK_ARM, rd_w(mem, s->cell662));
@@ -564,7 +568,7 @@ void sis_16ec6(uint8_t *mem, const struct sis_level *s,
     sis_stage_bank(s->bank, SIS_BANK_FIXED, rd_w(mem, s->cell664));
 
     wr_w(mem, s->cell664,
-         rd_w(mem, s->tab664 + (uint32_t)((int32_t)level * 2)));
+         rd_be16(s->tab664 + (size_t)((int32_t)level * 2)));
 
     /* $16F2C: on the board this reads $400474 and writes $400478,
      * which is where sis_1a444 then finds its reference words. */
