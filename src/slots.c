@@ -4195,6 +4195,12 @@ int sis_1ace0(const struct sis_1ace0 *t)
     for (bank = 0; bank < 4; bank++) {
         uint32_t w = t->window + (uint32_t)bank * t->bankstep;
 
+        /* $1ACF4: the pass asks for its bank before reading a byte
+         * of it. diff_1ace0.rhai pins the shape - four selects, bank
+         * counting 0 to 3, each returning past this call. */
+        if (t->select != NULL)
+            t->select(bank);
+
         /* Both bounds exclusive, and the gap at $7C through $E3
          * is skipped rather than summed. */
         for (i = 4; i < 0x7C; i++) {

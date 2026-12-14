@@ -56,22 +56,37 @@ let reset_pc = m.pc(0);
 let handoff = 0;
 let vblank = 0;
 
-// The BIOS's optional self-test hook. At $3DEA it tests for a JMP
-// opcode ($4EF9) at $10054 and calls it when it finds one; the real
-// cartridge supplies "jmp $1ACE0" there and the board reaches it at
-// frame 27, long before the handoff. We decline the hook, so the
-// word has to keep NOT being $4EF9 - a deliberate position, checked
-// here rather than left to the linker's gap fill. See crt0.S and
-// project-sisyphus-v12o.
+// The BIOS's cartridge self-test hook. At $3DEA it tests for a JMP
+// opcode ($4EF9) at $10054 and calls it when it finds one. We supply
+// one - see crt0.S and project-sisyphus-v12o - so the word HAS to be
+// $4EF9 and the address after it has to be our own entry, not
+// whatever drifted into the gap.
 let hook = (m.read(0, 0x10054) << 8) | m.read(0, 0x10055);
-if hook == 0x4EF9 {
-    throw "a JMP opcode has appeared at $10054: the BIOS will call " +
-          "it as a self-test hook. Either that is intended and v12o " +
-          "should say so, or something has drifted into the reserved " +
-          "slot.";
+if hook != 0x4EF9 {
+    throw "the self-test hook at $10054 reads $" + hook.to_hex() +
+          ", not $4EF9: the BIOS will skip it and inherit whatever " +
+          "D0 holds at $3DFC instead of our answer.";
 }
-print("self-test hook slot at $10054 holds $" + hook.to_hex() +
-      ", so the BIOS skips it");
+let target = (m.read(0, 0x10056) << 24) | (m.read(0, 0x10057) << 16) |
+             (m.read(0, 0x10058) << 8) | m.read(0, 0x10059);
+let want = m.address(0, "sis_board_selftest");
+if target != want {
+    throw "the hook at $10054 jumps to $" + target.to_hex() +
+          ", not sis_board_selftest at $" + want.to_hex();
+}
+
+// And the verdict itself, on the board. $3DFC is the tst.l the guard
+// branches to, so reaching it with D0 non-zero is the BIOS reading
+// our checksum as a pass. D0 is the hook's answer here, not a
+// register left over from the BIOS's own preceding loop.
+m.run_until(0, [0x3DFC], 200);
+let d0 = m.regs(0)["D0"];
+if d0 == 0 {
+    throw "the BIOS read our self-test as FAILED at $3DFC (d0 $0): " +
+          "the four banks did not total $FB.";
+}
+print("self-test hook answered $" + d0.to_hex() + " at frame " +
+      m.frame_count() + ", BIOS reads it as a pass");
 
 // The handoff is the first execution of $10000. 300 frames is roughly
 // double where ours lands and well past the real cartridge's 245.

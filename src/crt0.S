@@ -86,26 +86,38 @@ _cart_dir:
     |
     | The real cartridge supplies one: $10054 holds "jmp $1ACE0",
     | which the board reaches at frame 27, long before the $10000
-    | handoff at 245. We do NOT supply one, so the opcode test has
-    | to keep failing - and that is a position we are taking, not
-    | an accident of the layout.
+    | handoff at 245. WE NOW SUPPLY ONE TOO - see below for why
+    | declining was worse than answering.
     |
     | $10054 lies in the gap between the jump table and the
     | checksum directory, which objcopy fills with zeroes. That is
     | not a guarantee: a jump table that grew, or any object placed
-    | in the gap, could put $4EF9 here and the BIOS would call it.
-    | So the slot is a section of its own, the linker script places
-    | it, and ourboot.rhai asserts on the board that the word is
-    | not $4EF9.
+    | in the gap, could put $4EF9 here. So the slot is a section of
+    | its own and the linker script places it, which now also keeps
+    | OUR vector where the BIOS looks for it.
     |
-    | Whether to supply a real hook is project-sisyphus-v12o, left
-    | open until the rest of the cartridge's self-test obligations
-    | are known. Reading $1ACE0 is the first step there.
+    | WHY DECLINING WAS NOT NEUTRAL. The guard's bne.s branches to
+    | $3DFC, which IS the tst.l - so declining does not bypass the
+    | verdict, it inherits whatever D0 holds. Measured on the board,
+    | ours arrived carrying $FFFE left by the BIOS's preceding loop
+    | and passed on that; the real cartridge arrives with the $1
+    | its hook returned. Passing on a stale register is not a
+    | position worth keeping, and had that path ever left D0 zero
+    | the BIOS would have called our cartridge's self-test failed.
+    |
+    | $1ACE0 is sis_board_selftest: four passes over the banked
+    | window, one byte total, 1 when it comes out $FB. Proven on
+    | the board before this slot was filled.
     .section .selftest_hook,"a"
     .align 2
     .global _selftest_hook
 _selftest_hook:
-    .long 0
+    | Raw opcode and address rather than `jmp sis_board_selftest`,
+    | for the same reason the $1001E entry is spelled this way: the
+    | assembler is free to pick a shorter form, and the BIOS tests
+    | for $4EF9 exactly.
+    .word 0x4EF9                | jmp absolute long
+    .long sis_board_selftest
 
     | Cartridge configuration, in the gap between the self-test hook
     | and the checksum directory. These are not data to extract -

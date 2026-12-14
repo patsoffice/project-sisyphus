@@ -119,11 +119,14 @@ gates run it first, because they open our set with `--no-verify`.
 So a boot is:
 
 1. The BIOS powers on and runs its own self test, which takes about
-   224 frames. It checksums our cartridge against the directory at
+   245 frames. It checksums our cartridge against the directory at
    `$10080` and refuses to run a cartridge that fails.
-2. It looks for a `JMP` opcode (`$4EF9`) at `$10054`. We decline
-   that hook deliberately, so that word must never be `$4EF9` -
-   see `src/crt0.S` and bead `v12o`.
+2. It looks for a `JMP` opcode (`$4EF9`) at `$10054` and calls what
+   it finds as a cartridge self-test hook. We supply one: `$1ACE0`,
+   the banked ROM checksum, through `sis_board_selftest`. The BIOS
+   calls it at frame 27 and reads its answer at `$3DFC` - see
+   `src/crt0.S` and bead `v12o` for why declining was not the
+   neutral position it looked like.
 3. It hands off to our entry in the cartridge's own jump table at
    `$10000`, which leads to `crt0`: stack at `$401F00`, watchdog
    petted, `.data` copied, `.bss` zeroed, interrupts unmasked,
@@ -194,12 +197,20 @@ Two consequences for the memory map:
 `make check-ourboot` is the gate. It builds the romset, boots it,
 and asserts the handoff at `$10000`, the vblank slot live the next
 frame, 600 frames with no non-interrupt exception, the PC still
-inside the cartridge, and `$10054` not holding `$4EF9`:
+inside the cartridge, and the BIOS's self-test hook at `$10054`
+holding `$4EF9`, pointing at `sis_board_selftest`, and answering
+non-zero when the BIOS tests it at `$3DFC`:
 
 ```
-ourboot ok: handoff 224, vblank 225, 600 frames, 377 interrupts,
-            0 faults, pc $10200
+self-test hook answered $1 at frame 47, BIOS reads it as a pass
+ourboot ok: handoff 245, vblank 246, 604 frames, 714 interrupts,
+            0 faults, trap_marker clear, pc $2f4d0
 ```
+
+The handoff is at 245 rather than the 224 this gate used to report
+because supplying the hook costs the same twenty-odd frames of
+bank checksumming the real cartridge spends - 245 is the board's
+own number.
 
 Read those numbers, because several of them are diagnostic rather
 than decorative:

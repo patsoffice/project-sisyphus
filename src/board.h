@@ -96,6 +96,11 @@ void sis_board_boot(void);
 /* $117B2's two halves, the cartridge's own top level. The frame does
  * its own waiting, so a caller must NOT pace around it the way
  * sis_board_pace does for sis_board_frame. See board.c. */
+/* $1ACE0 as the BIOS's optional cartridge self-test hook, reached
+ * from the $10054 jump slot. Answers 1 when the four banks total
+ * $FB, which is what the BIOS's tst.l d0 at $3DFC wants. */
+int sis_board_selftest(void);
+
 void sis_board_top_boot(void);
 void sis_board_top_frame(void);
 

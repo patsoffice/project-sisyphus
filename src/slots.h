@@ -709,6 +709,20 @@ struct sis_1ace0 {
     uint32_t window;    /* $080000 */
     uint32_t bankstep;  /* 0 on hardware, $2000 laid out flat */
     uint32_t watchdog;  /* $880000 */
+    /* $1ACF4's select, called once per pass with the bank number.
+     * NULL where the passes are laid out flat and `bankstep` finds
+     * bank n instead - a host fixture chooses its own bytes and has
+     * nothing to select. On a board it is the opposite: the four
+     * banks answer at one address range, so without this every pass
+     * would read the same bytes and the total could only come out a
+     * multiple of four.
+     *
+     * A hook rather than a sub-context, as sis_watchdog_hook is,
+     * because the routine that answers it lives in machine.c and
+     * naming it here would drag machine.c and its own callees into
+     * every host binary that links slots.c, for one call. The board
+     * supplies a shim; see src/board.c. */
+    void (*select)(int bank);
 };
 
 int sis_1ace0(const struct sis_1ace0 *t);

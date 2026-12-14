@@ -1200,6 +1200,41 @@ static const struct sis_117b2 board_117b2 = {
     .counter = (volatile uint8_t *)B_HEART
 };
 
+/* ---- $1ACE0, the BIOS's cartridge self-test hook ---- */
+
+/* The bank word $1ACF4 asks for each pass. Same shape as
+ * board_rsp.c's: the window read is discarded and the table read
+ * carries the bank. */
+static const struct sis_bankword board_selfbank = {
+    .mem = 0x00000000u,
+    .window = 0x080000u,
+    .table = 0x080080u
+};
+
+/* slots.c reaches $2FFB8 through this rather than naming it, so a
+ * host binary linking slots.c does not have to link machine.c and
+ * everything machine.c calls. */
+static void board_selftest_select(int bank)
+{
+    (void)sis_2ffb8(&board_selfbank, (int16_t)bank);
+}
+
+/* bankstep is 0 BECAUSE this is a board: the four banks answer at
+ * one address range and `select` is what moves between them. A host
+ * fixture is the other way round - see struct sis_1ace0. */
+static const struct sis_1ace0 board_selftest = {
+    .mem = SIS_MEM,
+    .window = 0x080000u,
+    .bankstep = 0u,
+    .watchdog = B_WDOG,
+    .select = board_selftest_select
+};
+
+int sis_board_selftest(void)
+{
+    return sis_1ace0(&board_selftest);
+}
+
 void sis_board_top_boot(void)
 {
     sis_117b2_boot(&board_117b2);
