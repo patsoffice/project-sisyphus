@@ -109,7 +109,7 @@ void sis_28ca6(const struct sis_28ca6 *t)
 void sis_11428(const struct sis_11428 *t)
 {
     sis_frame_wait(t->tick, t->counter);
-    sis_palclear(t->pal);
+    sis_palclear();
     sis_12174(t->mem, t->play);
     sis_28580(t->mem, t->desc);
     /* $11440 pushes a zero long, so the blank starts at row 0. */
@@ -501,7 +501,7 @@ static void sis_1464a_state0(const struct sis_1464a *t, int full)
     /* $0147EA: likewise skipped for a non-zero byte. */
     if (full != 0)
         (void)bios_dereg(mem, t->dreg, t->desc0);
-    sis_palclear(t->pal);
+    sis_palclear();
 }
 
 /* $014816: the second block, entered only for a non-zero $4003B8.
@@ -528,7 +528,7 @@ static void sis_1464a_drain(const struct sis_1464a *t)
     }
 
     (void)bios_dereg(mem, t->dreg, t->desc1);
-    sis_palclear(t->pal);
+    sis_palclear();
 }
 
 void sis_1464a(const struct sis_1464a *t)
@@ -804,7 +804,7 @@ static __attribute__((noinline)) void sis_1101e_s3(const struct sis_1101e *restr
 
     mem[t->f460] = 0xFF;
     sis_frame_wait(t->tick, t->counter);
-    sis_palclear(t->pal);
+    sis_palclear();
     sis_12186(mem, t->vclear);
     sis_28580(mem, t->desc);
     sis_28c7e(mem, t->text, 0);

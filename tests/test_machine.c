@@ -394,7 +394,10 @@ static void t_desc(void)
 static struct sis_ext_tables xt;
 static struct sis_btables bt;
 static struct sis_bpage pg[2];
-static struct sis_palclear pal;
+/* No `pal`: sis_palclear takes nothing. Note this fixture used to
+   clear FOUR longs at a scratch address; the real routine clears 512
+   at $B00000, so a host test of it needs an image that spans the
+   colour RAM - tests/test_setup.c's base_pal does that. */
 static struct sis_28580 desc;
 static struct sis_28ca6 olist;
 static uint8_t qlist[8];
@@ -512,10 +515,6 @@ static void stage_11428(struct sis_11428 *t)
     base_vinit(1, 0x4EF9);
     fill(M_PLAY, 0x2200, 0x5A);
     fill(M_DESC, 0x20, 0x5A);
-    memset(&pal, 0, sizeof pal);
-    pal.mem = mem;
-    pal.base_addr = M_SCRATCH + 0x100u;
-    pal.longs = 4;
     memset(&desc, 0, sizeof desc);
     fill_vinit(&desc.v);
     for (i = 0; i < 4u; i++) {
@@ -524,7 +523,6 @@ static void stage_11428(struct sis_11428 *t)
     }
     memset(t, 0, sizeof *t);
     t->mem = mem;
-    t->pal = &pal;
     t->play = M_PLAY;
     t->desc = &desc;
     t->text = M_TEXT;
@@ -2520,7 +2518,6 @@ static void base_1101e(uint16_t state)
     mctx.bios = &mbios;
     mctx.lvl = &qlvl;
     mctx.reset = &qreset;
-    mctx.pal = &pal;
     mctx.clear = &qclear;
     mctx.desc = &desc;
     mctx.olist = &olist;
@@ -2946,7 +2943,6 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
     jctx.ctr = &kctx;
     jctx.lvl = &qlvl;
     jctx.arms = &jarms;
-    jctx.pal = &pal;
     jctx.desc = &desc;
     jctx.boot = &jboot;
     jctx.tick = &tick;
@@ -4259,7 +4255,11 @@ int main(void)
         printf("FAIL thread spawn\n");
         return 1;
     }
-    mem = calloc(MEM_BYTES, 1u);
+    /* SPANS THE COLOUR RAM at $B00000: sis_palclear takes no base any
+       more, and the paths here reach it. About 11MB, demand-paged, so
+       the untouched middle costs nothing and the per-stage memsets
+       still cover only MEM_BYTES. */
+    mem = calloc(SIS_PALETTE_ADDR + SIS_PALETTE_LEN + 8u, 1u);
     if (mem == NULL) {
         printf("no memory for image\n");
         return 1;

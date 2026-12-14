@@ -33,6 +33,7 @@
 
 #include "dchain.h"
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
+#include "memmap.h"
 #include "respawn.h"
 #include "round.h"
 #include "slots.h"
@@ -1793,27 +1794,30 @@ static void run_seed(int32_t param)
     sis_curseed(&t);
 }
 
+/* THE PALETTE HAS A REAL ADDRESS NOW, $B00000, so this test cannot
+ * place it at 0xD00 the way it used to: sis_palclear takes no base.
+ * The image spans the real colour RAM instead - see main() - and this
+ * stages the region plus a guard long either side. The guards are the
+ * point of the test and are kept: they are what catches a clear that
+ * runs long or short. */
 static void base_pal(void)
 {
     unsigned int i;
 
     base_mem(1);
     for (i = 0; i < P_N * 2u; i++)
-        put16(mem_image, P_BASE + i * 2u,
+        put16(mem_image, SIS_PALETTE_ADDR + i * 2u,
               (uint16_t)((0x33u + i * 0x101u) & 0xFFFFu));
-    put32(mem_image, P_BASE - 4u, 0x5A5A5A5Au);
-    put32(mem_image, P_BASE + P_N * 4u, 0x5A5A5A5Au);
+    put32(mem_image, SIS_PALETTE_ADDR - 4u, 0x5A5A5A5Au);
+    put32(mem_image, SIS_PALETTE_ADDR + SIS_PALETTE_LEN, 0x5A5A5A5Au);
 }
 
+/* sis_palclear takes nothing now: the base and the count are
+   sis_palette in the generated map. The fixture's job is to be the
+   image SIS_AT adds to, which main() already arranges. */
 static void run_pal(void)
 {
-    struct sis_palclear t;
-
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.base_addr = P_BASE;
-    t.longs = P_N;
-    sis_palclear(&t);
+    sis_palclear();
 }
 
 static void base_copy(void)
@@ -2370,7 +2374,7 @@ static struct bios_blit r_swblit;
 static struct bios_blit r_scblit;
 static struct sis_curseed r_cur;
 static struct sis_lvltable r_lvl;
-static struct sis_palclear r_pal;
+/* No r_pal: sis_palclear takes nothing. */
 static struct sis_peninit r_pen;
 static struct sis_armreset r_arm;
 static struct sis_wordcopy r_wcopy;
@@ -2431,7 +2435,6 @@ static void base_round(uint16_t menu, uint16_t count, uint16_t master)
 
 static void base_rleaves(void)
 {
-    memset(&r_pal, 0, sizeof r_pal);
     memset(&r_pen, 0, sizeof r_pen);
     memset(&r_arm, 0, sizeof r_arm);
     memset(&r_wcopy, 0, sizeof r_wcopy);
@@ -2453,8 +2456,6 @@ static void base_rleaves(void)
     fill_12fd0(&r_helper, &r_drive);
     fill_peninit(&r_pen);
     fill_setup(&r_setup);
-    r_pal.mem = mem_image;
-    r_pal.base_addr = RP_SCRATCH;
     r_arm.mem = mem_image;
     r_arm.f0ba = RP_SCRATCH;
     r_arm.f096 = RP_SCRATCH;
@@ -2586,7 +2587,6 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
     tp->tick = &r_tick;
     tp->counter = &r_counter;
     tp->blit = &r_blit;
-    tp->pal = &r_pal;
     tp->pen = &r_pen;
     tp->arm = &r_arm;
     tp->wcopy = &r_wcopy;
@@ -3173,7 +3173,12 @@ static void run_10504(uint16_t master)
 
 int main(void)
 {
-    mem_image = calloc(MEM_IMAGE_SIZE, 1u);
+    /* SPANS THE COLOUR RAM at $B00000, because sis_palclear takes no
+       base any more and several paths here reach it. About 11MB,
+       demand-paged, so the untouched middle costs nothing - and
+       base_mem still zeroes only the low MEM_IMAGE_SIZE, so the
+       per-test cost is what it always was. */
+    mem_image = calloc(SIS_PALETTE_ADDR + SIS_PALETTE_LEN + 8u, 1u);
     /* The base SIS_AT adds for a routine that takes no `mem`. */
     sis_host_image = mem_image;
     if (mem_image == NULL) {
@@ -3365,19 +3370,20 @@ int main(void)
         unsigned int i;
         unsigned int bad = 0;
 
-        /* P0: $200-long palette clear */
+        /* P0: $200-long palette clear, at its real address */
         base_pal();
         run_pal();
-        check((get32(mem, P_BASE) == 0), "p0 first");
-        check((get32(mem, P_BASE + 256u * 4u) == 0), "p0 mid");
-        check((get32(mem, P_BASE + 511u * 4u) == 0), "p0 last");
+        check((get32(mem, SIS_PALETTE_ADDR) == 0), "p0 first");
+        check((get32(mem, SIS_PALETTE_ADDR + 256u * 4u) == 0), "p0 mid");
+        check((get32(mem, SIS_PALETTE_ADDR + 511u * 4u) == 0), "p0 last");
         for (i = 0; i < P_N; i++)
-            if (get32(mem, P_BASE + i * 4u) != 0)
+            if (get32(mem, SIS_PALETTE_ADDR + i * 4u) != 0)
                 bad++;
         check((bad == 0), "p0 longs");
-        check((get32(mem, P_BASE - 4u) == 0x5A5A5A5Au),
+        check((get32(mem, SIS_PALETTE_ADDR - 4u) == 0x5A5A5A5Au),
               "p0 lo-guard");
-        check((get32(mem, P_BASE + 512u * 4u) == 0x5A5A5A5Au),
+        check((get32(mem, SIS_PALETTE_ADDR + SIS_PALETTE_LEN) ==
+               0x5A5A5A5Au),
               "p0 hi-guard");
     }
 

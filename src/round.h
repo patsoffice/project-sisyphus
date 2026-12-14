@@ -82,7 +82,7 @@ struct sis_round_prep {
     /* The staged $2572 requests; the board's BIOS does the work. */
     struct bios_blit *blit;
     /* The leaves, in call order. */
-    struct sis_palclear *pal;          /* $121A6 */
+    /* No `pal`: sis_palclear takes nothing, like $121A6. */
     const struct sis_peninit *pen;     /* $283C2 */
     const struct sis_armreset *arm;    /* $10392 */
     struct sis_wordcopy *wcopy;        /* $11AC2 */

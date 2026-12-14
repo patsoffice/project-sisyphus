@@ -6,6 +6,7 @@
 #include "biosabi.h"
 #include "dchain.h"
 #include "membus.h"
+#include "memmap.h"
 #include "rand.h"
 #include "respawn.h"
 #include "sysctl.h"
@@ -657,18 +658,28 @@ void sis_wordcopy(const struct sis_wordcopy *t)
 }
 
 /* Palette clear: ascending long clear, the DBF tail making
- * longs the exact long total. Lands in .text.atl with the
- * other setup-pair ports. */
-__attribute__((section(".text.atl")))
-void sis_palclear(const struct sis_palclear *t)
+ * longs the exact long total.
+ *
+ * NO LONGER IN .text.atl, and the reason is substitution. That
+ * attribute is a cartridge PLACEMENT decision - sys1.ld puts the group
+ * in hole A2 - but a named section is INDIVISIBLE, so -ffunction-
+ * sections cannot split it and --gc-sections pulls every routine in
+ * the group along with this one. Linking it into ROM3 dragged in
+ * sis_121b8, sis_rstep, sis_rscroll and sis_gate, none of which this
+ * reaches. Placement is the paused work; separability is the live
+ * work, so it goes to the catch-all hole instead. */
+void sis_palclear(void)
 {
-    uint8_t *mem = t->mem;
-    uint32_t base = t->base_addr;
+    uint8_t *p = SIS_AT(SIS_PALETTE_ADDR);
     unsigned int i;
 
-    for (i = 0; i < t->longs; i++) {
-        setup_put32(mem, base, 0);
-        base += 4u;
+    /* $0121AC counts $1FF down through a dbf, so 512 longs - which is
+     * SIS_PALETTE_LEN / 4, taken from the cell rather than retyped
+     * here. The context this used to take held the base, the count and
+     * the image, and all three are now facts the map states once. */
+    for (i = 0; i < SIS_PALETTE_LEN / 4u; i++) {
+        wr_be32(p, 0);
+        p += 4;
     }
 }
 

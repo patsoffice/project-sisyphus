@@ -118,7 +118,7 @@ void sis_28ca6(const struct sis_28ca6 *t);
  * list. */
 struct sis_11428 {
     uint8_t *mem;
-    const struct sis_palclear *pal;
+    /* No `pal`: sis_palclear takes nothing, like the ROM's $121A6. */
     uint32_t play;                 /* $12174's base */
     const struct sis_28580 *desc;
     uint32_t text;                 /* $28C7E's base */
@@ -508,7 +508,7 @@ struct sis_1101e {
     const struct bios_state *bios;
     struct sis_lvltable *lvl;
     const struct sis_slotreset *reset;
-    const struct sis_palclear *pal;
+    /* No `pal`: sis_palclear takes nothing, like the ROM's $121A6. */
     const struct sis_11428 *clear;
     const struct sis_28580 *desc;
     const struct sis_28ca6 *olist;
@@ -743,7 +743,7 @@ struct sis_1464a {
     const struct bios_counter *ctr;
     struct sis_lvltable *lvl;
     const struct sis_armreset *arms;
-    const struct sis_palclear *pal;
+    /* No `pal`: sis_palclear takes nothing, like the ROM's $121A6. */
     const struct sis_28580 *desc;
     const struct sis_boot *boot;
     volatile uint8_t *tick;

@@ -35,7 +35,7 @@ void sis_round_prep(const struct sis_round_prep *t)
     uint16_t count;
     uint16_t i;
 
-    sis_palclear(t->pal);
+    sis_palclear();
     sis_283c2(mem, t->pen);
     sis_armreset(t->arm);
 

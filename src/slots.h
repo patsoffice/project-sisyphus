@@ -452,16 +452,14 @@ struct sis_plantrec {
 
 void sis_plantrec(const struct sis_plantrec *t);
 
-/* Palette clear (FUN_000121A6): zero longs over base,
- * ascending (CLR.L post-increment with DBF). The base is a
- * mem offset. */
-struct sis_palclear {
-    uint8_t *mem;
-    uint32_t base_addr;
-    unsigned int longs;
-};
-
-void sis_palclear(const struct sis_palclear *t);
+/* Palette clear (FUN_000121A6): zero the colour RAM, ascending
+ * (CLR.L post-increment with DBF).
+ *
+ * NO ARGUMENTS, matching the ROM, which has the base and the count as
+ * instruction literals. The struct this used to take carried an image,
+ * a base and a length, and every one of them is now a fact the map
+ * states once - sis_palette, with its own LEN giving the count. */
+void sis_palclear(void);
 
 /* Table tail (FUN_00026B10): copy 32 words from src to
  * dst, ascending (MOVE.W post-increment pair with a

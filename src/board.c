@@ -241,12 +241,9 @@ static const struct sis_armreset board_arms = {
     .f016 = 0x400A9Cu
 };
 
-static const struct sis_palclear board_pal = {
-    .mem = SIS_MEM,
-    .base_addr = B_PALETTE,
-    /* $0121AC counts $1FF down through a dbf, so 512 longs. */
-    .longs = 512
-};
+/* board_pal was here: an image, B_PALETTE and a count of 512. All
+ * three are sis_palette in the generated map now, and sis_palclear
+ * takes nothing - the same shape the ROM's $121A6 has. */
 
 /* ---- the const contexts, all of which land in ROM ---- */
 
@@ -294,7 +291,7 @@ static const struct sis_1464a board_cold = {
     B_BIOS_CTL, B_BIOS_REC,
     &sis_board_pending, &board_blit, &board_vmode,
     &board_reg, &board_dereg, &board_ctr,
-    &board_lvl, &board_arms, &board_pal,
+    &board_lvl, &board_arms,
     &board_desc, &board_boot,
     (volatile uint8_t *)B_TICK, (volatile uint8_t *)B_HEART
 };
@@ -821,7 +818,6 @@ static const struct sis_1101e board_master = {
     .dreg = &board_dereg,
     .bios = &board_bios,
     .lvl = &board_lvl,
-    .pal = &board_pal,
     .desc = &board_desc,
     .sndpick = &board_sndpick,
     .loader = &board_loader,
@@ -993,7 +989,6 @@ extern const struct sis_28ca6 board_olist;
  * base it wants is the layer's own $A03000. */
 static const struct sis_11428 board_clear = {
     .mem = SIS_MEM,
-    .pal = &board_pal,
     .play = B_PLAY,
     .desc = &board_desc,
     .text = B_VIDEO,
