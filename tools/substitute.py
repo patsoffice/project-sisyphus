@@ -26,7 +26,11 @@ like every other ROM-derived file.
 
 Usage:
     python3 tools/substitute.py --image IN --out OUT \\
+        [--redirects-from build/redirects.txt] \\
         [--redirect 1ABD4=30002 ...] [--verify-only]
+
+The build uses --redirects-from, derived from the ROM3 ELF; --redirect
+is for trying one by hand.
 """
 
 import argparse
@@ -153,11 +157,41 @@ def main():
         help="hex ROM address to redirect, and the ROM3 address to reach",
     )
     ap.add_argument(
+        "--redirects-from",
+        metavar="FILE",
+        help="a file of FROM=TO lines, one per routine, blank lines and "
+        "# comments ignored. The build derives this from the ROM3 ELF, "
+        "which is the only thing that knows a shim's address",
+    )
+    ap.add_argument(
         "--verify-only",
         action="store_true",
         help="check the input against the BIOS loop and stop",
     )
     args = ap.parse_args()
+
+    # A FILE RATHER THAN FLAGS, because a shim's address is a LINKER
+    # OUTPUT. It falls out of how many shims there are and how big each
+    # one is, so writing it on a command line - or in a table anywhere -
+    # records a consequence as though it were a choice, and goes stale
+    # silently the first time a shim changes size. The ELF knows, and
+    # the shim's own NAME carries the ROM address it stands in for, so
+    # `nm` yields both halves of every redirect with nothing written by
+    # hand.
+    if args.redirects_from:
+        with open(args.redirects_from, encoding="utf-8") as fh:
+            for n, line in enumerate(fh, 1):
+                line = line.split("#", 1)[0].strip()
+                if not line:
+                    continue
+                if "=" not in line:
+                    fail(f"{args.redirects_from}:{n} wants FROM=TO, got {line!r}")
+                args.redirect.append(line)
+        if not args.redirect:
+            fail(
+                f"{args.redirects_from} names no redirects - is any shim "
+                f"linked into the ROM3 window?"
+            )
 
     with open(args.image, "rb") as fh:
         img = bytearray(fh.read())

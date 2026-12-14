@@ -19,6 +19,7 @@
 BUILD   = build
 CC      = m68k-none-elf-gcc
 OBJCOPY = m68k-none-elf-objcopy
+NM      = m68k-none-elf-nm
 OBJDUMP = m68k-none-elf-objdump
 ATARI_ASSETS = atari-assets
 
@@ -463,9 +464,9 @@ $(ROM3_BIN): $(ROM3_ELF)
 rom3: $(ROM3_BIN)
 	@m68k-none-elf-size $(ROM3_ELF)
 	@printf 'rom3: %s substituted, %s in the closure\n' \
-		"$$(m68k-none-elf-nm $(ROM3_ELF) | grep -c ' [Tt] rom3_')" \
+		"$$(m68k-none-elf-nm $(ROM3_ELF) | grep -c ' [Tt] rom3_[0-9a-f][0-9a-f]*$$')" \
 		"$$(m68k-none-elf-nm $(ROM3_ELF) | grep -c ' [Tt] sis_')"
-	@m68k-none-elf-nm -n $(ROM3_ELF) | grep ' [Tt] rom3_' \
+	@m68k-none-elf-nm -n $(ROM3_ELF) | grep ' [Tt] rom3_[0-9a-f][0-9a-f]*$$' \
 		| sed 's/^/  substituted: /'
 
 # There was a romset-sub here - our cartridge plus the four ROM3 chips
@@ -486,7 +487,6 @@ rom3: $(ROM3_BIN)
 # carries the genuine cartridge untouched, the other differs from it
 # by the four bytes of one call-site operand plus the two checksum
 # fixups that absorb them.
-REDIRECT = 1ABD4=30002
 CART_STOCK = $(ATARI_ASSETS)/marble_stock.bin
 CART_MOD = $(ATARI_ASSETS)/marble_mod.bin
 ROMSET_STOCK = $(BUILD)/romset-stock/marble.zip
@@ -496,9 +496,30 @@ $(CART_STOCK): tools/substitute.py $(ATARI_ASSETS)/marble_program.bin
 	python3 tools/substitute.py --image $(ATARI_ASSETS)/marble_program.bin \
 		--out $@
 
-$(CART_MOD): tools/substitute.py $(ATARI_ASSETS)/marble_program.bin
+# WHICH ROUTINES ARE SUBSTITUTED, derived from the ELF rather than
+# written down. A shim's address is a linker output - it depends on how
+# many shims there are and how big each one is - and the shim's NAME
+# carries the ROM address it stands in for, so `nm` yields both halves
+# of every redirect: 0003001a T rom3_1a9cc becomes 1A9CC=3001A.
+#
+# This replaced a hand-kept list, and the bug it fixes is one the list
+# actually had: the list was a make VARIABLE, so changing it changed no
+# file and the patched cartridge did not rebuild. A derived FILE is a
+# real prerequisite, so adding a shim now invalidates the image by
+# construction. Adding a routine is a shim in src/rom3.c and nothing
+# else.
+REDIRECTS_TXT = $(BUILD)/redirects.txt
+
+$(REDIRECTS_TXT): $(ROM3_ELF)
+	@$(NM) $< \
+		| sed -n 's/^0*\([0-9a-f][0-9a-f]*\) [Tt] rom3_\([0-9a-f][0-9a-f]*\)$$/\2=\1/p' \
+		| tr 'a-f' 'A-F' > $@
+	@test -s $@ || { echo "no rom3_<addr> shims in $<" >&2; exit 1; }
+
+$(CART_MOD): tools/substitute.py $(ATARI_ASSETS)/marble_program.bin \
+             $(REDIRECTS_TXT)
 	python3 tools/substitute.py --image $(ATARI_ASSETS)/marble_program.bin \
-		--out $@ --redirect $(REDIRECT)
+		--out $@ --redirects-from $(REDIRECTS_TXT)
 
 $(ROMSET_STOCK): $(CART_STOCK) $(ROM3_BIN) tools/cartrom.py tools/roms.py
 	mkdir -p $(BUILD)/romset-stock
@@ -600,7 +621,7 @@ coverage:
 # and out-of-bounds checks on the target build itself.
 # Slower than a normal build, so it runs on demand
 # rather than on every build.
-analyze:
+analyze: $(MEMMAP_H)
 	$(CC) $(CFLAGS) -fanalyzer -fsyntax-only src/*.c
 
 # Python lint: black-compatible formatting plus the
