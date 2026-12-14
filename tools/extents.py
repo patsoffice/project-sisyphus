@@ -87,7 +87,44 @@ def be32(buf, at):
     return int.from_bytes(buf[at : at + 4], "big")
 
 
-def emit_reloc(img, lo, hi, sym, patches, out):
+def verify_rebuild(blob, lo, hi, patches, name):
+    """Rebuild the blob from the decisions emit_reloc just made.
+
+    Each reloc back as lo + delta, every other byte verbatim, and the
+    result required byte for byte. That catches an encoding bug, a
+    dropped raw run or a mis-flushed chunk without needing the
+    assembler.
+
+    It does NOT catch a false positive. A non-pointer long that
+    happens to land in range rebuilds identically here and only goes
+    wrong once the blob is placed somewhere other than `lo`. The
+    guard against that is the alignment argument in RELOC_RUNS, and
+    the proof is the game running with the blob moved.
+    """
+    fix = dict(patches)
+    rebuilt = bytearray()
+    i = 0
+    while i < len(blob):
+        if i in fix:
+            rebuilt += (lo + fix[i]).to_bytes(4, "big")
+            i += 4
+            continue
+        if i + 4 <= len(blob) and i % 2 == 0:
+            v = be32(blob, i)
+            if lo <= v <= hi:
+                rebuilt += v.to_bytes(4, "big")
+                i += 4
+                continue
+        rebuilt.append(blob[i])
+        i += 1
+    want = bytearray(blob)
+    for at, target in patches:
+        want[at : at + 4] = (lo + target).to_bytes(4, "big")
+    if bytes(rebuilt) != bytes(want):
+        fail(f"{os.path.basename(name)} does not rebuild its source")
+
+
+def emit_reloc(img, run, out):
     """Write one relocatable run as assembler; return (bytes, relocs).
 
     Walks 2-aligned, because that is the alignment the pointers
@@ -95,7 +132,11 @@ def emit_reloc(img, lo, hi, sym, patches, out):
     symbol-relative expression and consumes four bytes; anything else
     emits one byte and advances two... no: one byte and advances ONE,
     so a pointer starting on the next odd boundary is still seen.
+
+    `run` is one RELOC_RUNS entry, passed whole rather than spread:
+    the four fields travel together everywhere they go.
     """
+    lo, hi, sym, patches = run
     blob = img[lo : hi + 1]
     name = os.path.join(out, f"level_{lo:05x}.S")
     relocs = 0
@@ -124,8 +165,7 @@ def emit_reloc(img, lo, hi, sym, patches, out):
         if i in fix:
             flush()
             lines.append(
-                f"    .long {sym} + 0x{fix[i]:x}  | patched, was "
-                f"${be32(blob, i):05X}"
+                f"    .long {sym} + 0x{fix[i]:x}  | patched, was ${be32(blob, i):05X}"
             )
             relocs += 1
             i += 4
@@ -145,37 +185,7 @@ def emit_reloc(img, lo, hi, sym, patches, out):
     with open(name, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
 
-    # Self-check: rebuild the blob from the decisions just made - each
-    # reloc as lo + delta, every other byte verbatim - and require it
-    # back byte for byte. That catches an encoding bug, a dropped raw
-    # run or a mis-flushed chunk without needing the assembler.
-    #
-    # It does NOT catch a false positive. A non-pointer long that
-    # happens to land in range rebuilds identically here and only goes
-    # wrong once the blob is placed somewhere other than `lo`. The
-    # guard against that is the alignment argument in RELOC_RUNS, and
-    # the proof is the game running with the blob moved.
-    rebuilt = bytearray()
-    i = 0
-    while i < len(blob):
-        if i in fix:
-            rebuilt += (lo + fix[i]).to_bytes(4, "big")
-            i += 4
-            continue
-        if i + 4 <= len(blob) and i % 2 == 0:
-            v = be32(blob, i)
-            if lo <= v <= hi:
-                rebuilt += v.to_bytes(4, "big")
-                i += 4
-                continue
-        rebuilt.append(blob[i])
-        i += 1
-    want = bytearray(blob)
-    for at, target in patches:
-        want[at : at + 4] = (lo + target).to_bytes(4, "big")
-    if bytes(rebuilt) != bytes(want):
-        fail(f"{os.path.basename(name)} does not rebuild its source")
-
+    verify_rebuild(blob, lo, hi, patches, name)
     return len(blob), relocs, name
 
 
@@ -214,10 +224,10 @@ def main():
         )
     print(f"extents: {len(RUNS)} run(s), {total} bytes")
 
-    for lo, hi, sym, patches in RELOC_RUNS:
-        size, relocs, name = emit_reloc(img, lo, hi, sym, patches, args.out)
+    for run in RELOC_RUNS:
+        size, relocs, name = emit_reloc(img, run, args.out)
         print(
-            f"extents: ${lo:05X}-${hi:05X}  {size:6d} bytes  "
+            f"extents: ${run[0]:05X}-${run[1]:05X}  {size:6d} bytes  "
             f"{relocs:4d} relocs -> {os.path.basename(name)}"
         )
 
