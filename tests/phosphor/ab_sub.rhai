@@ -135,6 +135,36 @@ const ROUTINES = [
         "outputs": [],
         "after": [[0xB00000, 4], [0xB007FC, 4], [0xB00800, 4]],
         "answer": false
+    },
+    #{
+        // THE PAINTER, and this entry is an experiment rather than a
+        // regression guard. $1AD54's port has a standing bug whose
+        // investigation never had a trustworthy source of inputs;
+        // substituting it hands our code the real game's own arguments,
+        // level record and step table. Agreement says the port is right
+        // and the bug was in the data we fed it. Disagreement says the
+        // bug is in the painter, and WHERE it first appears.
+        //
+        // The witness is the cell block it paints into. THE ADDRESSES
+        // MATTER: the block starts at $400A9C but the attract path's
+        // runs land from about $400E2C to $40169C, and sampling the
+        // first sixteen longs compared ZEROS TO ZEROS and passed -
+        // found by dumping the block in the emulator rather than by
+        // the test, which is the third vacuous window today. These are
+        // longs confirmed non-zero after a real call, spread across the
+        // live region, plus two just outside it to catch a run that
+        // paints where the ROM does not.
+        "name": "1AD54",
+        "control": 0x1AD54,
+        "nargs": 5,
+        "inputs": [],
+        "outputs": [],
+        "after": [[0x400E30, 4], [0x400EDC, 4], [0x400F8C, 4],
+                  [0x40103C, 4], [0x40119C, 4], [0x40123C, 4],
+                  [0x4012FC, 4], [0x40139C, 4], [0x40145C, 4],
+                  [0x40150C, 4], [0x4015BC, 4], [0x40166C, 4],
+                  [0x400A9C, 4], [0x401A8C, 4]],
+        "answer": false
     }
 ];
 

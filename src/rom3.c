@@ -47,6 +47,8 @@ void rom3_1a9cc(uint32_t dst, uint32_t src);
 int32_t rom3_26b66(int32_t v);
 int32_t rom3_158ac(int32_t id);
 void rom3_121a6(void);
+void rom3_1ad54(uint32_t hdr, int32_t origin, int32_t skew, int32_t limit,
+                int32_t last);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -150,4 +152,58 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_158ac(int32_t id)
 __attribute__((section(".rom3_shim"))) void rom3_121a6(void)
 {
     sis_palclear();
+}
+
+/* THE PAINTER, and the reason it is here is a question rather than a
+ * ratio. $1AD54's port has a standing bug - paint_cell's values come
+ * out wrong with every input verified identical - and the one thing
+ * that investigation never had was a trustworthy source of inputs.
+ * Substituting it hands the real game's own arguments, level record
+ * and step table to our code. Output that matches says the port is
+ * right and the bug was in the DATA we fed it; output that differs
+ * says the bug is in the painter.
+ *
+ * THE CEREMONY HAS TO BE PERFORMED, not staged. The painter asks
+ * $2BC5C for a guarded sequence of window reads chosen by a flag word,
+ * and those reads have hardware effects - $2BC5C masks interrupts and
+ * touches $080000 and $086984. Recording the request and skipping the
+ * access would change what the painter then READS, so the comparison
+ * would be against a machine in a different state. On a board the
+ * entry is simply there to be called, as BIOS slot $23C was for the
+ * sound. */
+static void rom3_bank_perform(uint32_t entry, uint16_t arg)
+{
+    /* `entry` is the ROM address itself - SIS_BANK_MULTI is $2BC5C -
+     * and the routine reads only the low word of its one long. */
+    ((void (*)(int32_t))(uintptr_t)entry)((int32_t)arg);
+}
+
+/* .bss, NOT an initialiser, and rom3.ld explains where that lands.
+ * An initialised writable object would need its image copied into RAM
+ * before first use and there is no startup path here - the shims are
+ * entered cold by a ROM that knows nothing about us. So the hook is
+ * assigned in the shim, once per call, which costs one store. */
+static struct sis_bankreq rom3_paint_bank;
+
+/* The painter's three addresses. $400474 and $400A9C are work RAM the
+ * genuine code shares with us; $1ECEA is the step table in the real
+ * cartridge, which is exactly where it sits for THIS target - a ROM
+ * table's address is the one kind the map does not emit yet, because
+ * it differs per target and this target is Atari's own. */
+static const struct sis_paint rom3_paint = {
+    .lvlrec = 0x400474u,
+    .steps = (const uint8_t *)(uintptr_t)0x1ECEAu,
+    .cells = 0x400A9Cu,
+    .bank = &rom3_paint_bank
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_1ad54(uint32_t hdr,
+                                                       int32_t origin,
+                                                       int32_t skew,
+                                                       int32_t limit,
+                                                       int32_t last)
+{
+    rom3_paint_bank.perform = rom3_bank_perform;
+    sis_1ad54(ROM3_MEM, &rom3_paint, hdr, (int16_t)origin, (int16_t)skew,
+              (int16_t)limit, (int16_t)last);
 }

@@ -71,18 +71,29 @@ SECTIONS
     *(.rodata.str1.1)
   } > ROM3
 
-  /* A routine that needs writable state does not belong here yet:
-     this image is ROM, and the work RAM it writes through is the
-     board's, named by address in the context it is handed. If .data
-     or .bss ever has content, something has been pulled in that was
-     not meant to be. */
+  /* STILL NO .data. An initialised writable object would need its
+     image copied into RAM before first use, and there is no startup
+     path here - the shims are entered cold, one call at a time, by a
+     ROM that knows nothing about us. A routine wanting one should use
+     .bss and assign in the shim instead. */
   .data : { *(.data .data.*) } > ROM3
   ASSERT(SIZEOF(.data) == 0,
-         "ROM3: .data is not empty; something writable got linked in")
+         "ROM3: .data is not empty; use .bss and assign in the shim")
 
-  .bss (NOLOAD) : { *(.bss .bss.*) *(COMMON) }
-  ASSERT(SIZEOF(.bss) == 0,
-         "ROM3: .bss is not empty; something writable got linked in")
+  /* .bss IS ALLOWED, and this is where it goes.
+     $401C4C is the same address sys1.ld gives our cartridge's own
+     .data, and for the same reason: the game's cells fill work RAM up
+     to the record block's end at $401C47, so from $401C4C to the
+     stack is space the GENUINE cartridge does not use either. A
+     substituted routine needing a witness - the painter's bank
+     request, whose perform actually makes the access - writes here.
+
+     The risk is stated rather than hidden: this is Atari's machine and
+     the claim that $401C4C is free rests on the record block's extent.
+     If it is wrong, check-sub is what shows it. */
+  .bss 0x401C4C (NOLOAD) : { *(.bss .bss.*) *(COMMON) }
+  ASSERT(ADDR(.bss) + SIZEOF(.bss) <= 0x401D00,
+         "ROM3: .bss has grown past the slack above the record block")
 
   /DISCARD/ :
   {
