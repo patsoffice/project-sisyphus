@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
 #include "text.h"
 
 #define SLOT 0x100u
@@ -539,6 +540,8 @@ static void v_neg3(void)
 int main(void)
 {
     mem = calloc(MEMSZ, 1u);
+    /* The base SIS_AT adds for a routine that takes no `mem`. */
+    sis_host_image = mem;
     if (mem == NULL) {
         printf("no memory for image\n");
         return 1;

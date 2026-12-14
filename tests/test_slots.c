@@ -5319,15 +5319,20 @@ int main(void)
         static uint8_t mem[0x1000];
 
         memset(mem, 0, sizeof mem);
+        /* sis_qpush takes no `mem`, so the base SIS_AT adds has to be
+           this fixture rather than a parameter. A block-local image is
+           the pattern most of this file uses, and it still works - it
+           just has to say which image it is. */
+        sis_host_image = mem;
         put32(mem, 0x100, 0x200u);
-        sis_qpush(mem, 0x100, 0x205, 0xAB);
+        sis_qpush(0x100, 0x205, 0xAB);
         check(get32(mem, 0x100) == 0x201u, "q at");
         check(mem[0x200] == 0xAB, "q staged");
-        sis_qpush(mem, 0x100, 0x205, 0xCD);
+        sis_qpush(0x100, 0x205, 0xCD);
         check(get32(mem, 0x100) == 0x202u, "q at2");
         check(mem[0x201] == 0xCD, "q staged2");
         put32(mem, 0x100, 0x205u);
-        sis_qpush(mem, 0x100, 0x205, 0xEF);
+        sis_qpush(0x100, 0x205, 0xEF);
         check(get32(mem, 0x100) == 0x205u, "q cap");
         check(mem[0x205] == 0xEF, "q capstaged");
     }
@@ -5470,6 +5475,10 @@ int main(void)
         uint8_t *slot = mem + 0x400;
         unsigned int k;
 
+        /* This block reaches sis_qpush, which takes no `mem` - so the
+           base SIS_AT adds has to be THIS block's image, not whichever
+           one an earlier block left behind. */
+        sis_host_image = mem;
         for (k = 0; k < 16; k++)
             mem[0x140 + k] =
                 (uint8_t)(k == 0 || k == 13 || k == 14 ? 0 :

@@ -89,8 +89,11 @@ extern volatile unsigned char frame_count;
 #define B_F3EA 0x4003EAu
 #define B_F3EE 0x4003EEu
 #define B_F3F0 0x4003F0u
-#define B_F408 0x400408u
-#define B_F40C 0x40040Cu
+/* The display queue, one named run: the cursor long, the four bytes it
+ * fills, and their last as the cap $26B66 clamps to. These were three
+ * unrelated macros and the relationship was nowhere. */
+#define B_F408 SIS_DISPQ_ADDR
+#define B_F40C (SIS_DISPQ_ADDR + 4u)
 #define B_F45C 0x40045Cu
 #define B_F45E 0x40045Eu
 #define B_F460 0x400460u
@@ -186,7 +189,7 @@ extern volatile unsigned char frame_count;
 #define B_ANIMB_HI 0x20B94u
 #define B_ANIMB_OUT_LO 0xB00016u
 #define B_ANIMB_OUT_HI 0xB0001Eu
-#define B_QCAP 0x40040Fu       /* $26B66's cursor cap */
+#define B_QCAP (SIS_DISPQ_ADDR + 7u)  /* $26B66's cursor cap */
 #define B_RECTAB 0x20AE4u      /* $26B88's record and destination tables */
 #define B_DSTTAB 0x20840u
 #define B_BALLPORT 0xF20000u

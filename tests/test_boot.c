@@ -14,6 +14,11 @@
 
 #include "boot.h"
 
+/* Declared rather than included: this file defines its own rd_w/wr_w
+   helpers, which is why it has never included membus.h, and the two
+   sets of names collide. All it needs is the base SIS_AT adds. */
+extern uint8_t *sis_host_image;
+
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
  * old zeroed-array start state. */
@@ -206,6 +211,8 @@ static void t_10146(void)
 int main(void)
 {
     mem = calloc(0x1000u, 1u);
+    /* The base SIS_AT adds for a routine that takes no `mem`. */
+    sis_host_image = mem;
     if (mem == NULL) {
         printf("no memory for image\n");
         return 1;

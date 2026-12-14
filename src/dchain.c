@@ -936,9 +936,9 @@ void sis_144e4(uint8_t *mem, int p1, int p2,
         lvl = dchain_u16(mem, t->lvl);
         if (lvl == 3) {
             if (c1 < 0x29 && 0x28 < c2)
-                sis_qpush(mem, t->qpush_qc, t->qpush_cap, 9);
+                sis_qpush(t->qpush_qc, t->qpush_cap, 9);
             if (0x28 < c1 && c2 < 0x29)
-                sis_qpush(mem, t->qpush_qc, t->qpush_cap, 8);
+                sis_qpush(t->qpush_qc, t->qpush_cap, 8);
         }
         if (lvl == 4) {
             if ((c1 < 0x1D || 0x38 < c1) && 0x1C < c2 && c2 < 0x39)

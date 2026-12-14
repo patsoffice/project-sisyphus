@@ -2841,15 +2841,21 @@ void sis_emitpen(uint8_t *mem, int pen,
     }
 }
 
-void sis_qpush(uint8_t *mem, uint32_t qc, uint32_t cap, uint8_t v)
+void sis_qpush(uint32_t qc, uint32_t cap, uint8_t v)
 {
-    uint32_t cur = setup_u32(mem, qc);
+    uint8_t *cell = SIS_AT(qc);
+    uint32_t cur = rd_be32(cell);
 
-    mem[cur] = v;
+    /* $26B72 clears the cell before $26B84 writes the new cursor back.
+     * The clear is transient and nothing here can observe it - the two
+     * instructions are straight-line - so it is not reproduced. The one
+     * difference it could make is to an interrupt handler that read the
+     * cursor between them and saw zero. */
+    *SIS_AT(cur) = v;
     cur += 1u;
     if (cur > cap)
         cur = cap;
-    setup_put32(mem, qc, cur);
+    wr_be32(cell, cur);
 }
 
 void sis_pubsplit(uint8_t *mem, uint32_t disp)
@@ -2918,7 +2924,7 @@ void sis_pubreq(uint8_t *mem, uint32_t slot,
         sv >>= 3;
         if (setup_u32(mem, slot + 0x46u) == t->p92)
             sv += 7;
-        sis_qpush(mem, t->q, t->qcap,
+        sis_qpush(t->q, t->qcap,
                   mem[t->aw + (uint32_t)sv]);
     }
     setup_put32(mem, slot + 0x42u, setup_u32(mem, slot + 0x3Eu));

@@ -1721,8 +1721,14 @@ void sis_emitpen(uint8_t *mem, int pen,
                  const struct sis_emitpen *t);
 
 /* Queue push: stage a byte at the cursor and advance it,
- * clamped at the cap (FUN_00026b66). */
-void sis_qpush(uint8_t *mem, uint32_t qc, uint32_t cap, uint8_t v);
+ * clamped at the cap (FUN_00026b66).
+ *
+ * NO `mem`: addresses are reached through SIS_AT, which is nothing on
+ * a board. `qc` and `cap` stay, because the ROM has a SEPARATE
+ * specialised routine per queue with the addresses as instruction
+ * literals, where this port has one function and a context per queue -
+ * $26B66's own pair is sis_dispq in the generated map. */
+void sis_qpush(uint32_t qc, uint32_t cap, uint8_t v);
 
 /* Publish quantize: split the published point into tile
  * indices and sub-tiles (FUN_0001bb50). */

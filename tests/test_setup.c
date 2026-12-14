@@ -32,6 +32,7 @@
 #include <time.h>
 
 #include "dchain.h"
+#include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
 #include "respawn.h"
 #include "round.h"
 #include "slots.h"
@@ -3173,6 +3174,8 @@ static void run_10504(uint16_t master)
 int main(void)
 {
     mem_image = calloc(MEM_IMAGE_SIZE, 1u);
+    /* The base SIS_AT adds for a routine that takes no `mem`. */
+    sis_host_image = mem_image;
     if (mem_image == NULL) {
         printf("no memory for image\n");
         return 1;

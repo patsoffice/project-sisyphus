@@ -246,8 +246,12 @@ const struct sis_19baa board_19baa = {
                                    .req970 = 0x400970u, /* $13380 */
                                    .req974 = 0x400974u, /* $13388 */
                                    .h97e = 0x40097Eu, /* $133B2 */
-                                   .q = 0x400408u, /* $26B6A push cursor */
-                                   .qcap = 0x40040Fu, /* $26B76 clamp */
+                                   /* $26B6A's cursor and $26B76's
+                                      clamp: the generated map's run,
+                                      not two literals a comment tied
+                                      to board.c's own macros. */
+                                   .q = SIS_DISPQ_ADDR,
+                                   .qcap = SIS_DISPQ_ADDR + 7u,
                                    .aw = 0x1DF18u, /* $1342E award map */
                                    .p92 = 0x21192u, /* $13418 identity */
                                    .emit = BOARD_EMIT},

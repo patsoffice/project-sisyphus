@@ -112,7 +112,7 @@ static void text_attrish(uint8_t *mem, uint32_t slot,
 
     if (mem[t->attr] == 0xFF && mem[slot + 0x18] != 2) {
         mem[t->attr] = id;
-        sis_qpush(mem, t->qcur, t->qcapv, (uint8_t)v);
+        sis_qpush(t->qcur, t->qcapv, (uint8_t)v);
         sis_award(mem + slot, mem, t->acc, t->awt, t->awl,
                   (unsigned int)(uint8_t)(state * 2 + 3));
     }

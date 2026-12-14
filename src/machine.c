@@ -286,7 +286,7 @@ static void sis_11452_clear(const struct sis_11452 *t)
         sis_pend(t->pend, SIS_PEND_11428);
     t->lvl->level = 0;
     sis_lvltable(t->lvl);
-    sis_qpush(mem, t->qc, t->qcap, 0x13);
+    sis_qpush(t->qc, t->qcap, 0x13);
 
     /* $011586: two words then three bytes, all zero. */
     wr_w(mem, t->w0, 0);

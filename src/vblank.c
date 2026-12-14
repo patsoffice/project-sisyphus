@@ -189,7 +189,7 @@ void sis_26d4e(uint8_t *mem, const struct sis_tick *t)
 
     /* $26D74 pushes the outer's new value plus 12. */
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-    sis_qpush(mem, t->qc, t->cap,
+    sis_qpush(t->qc, t->cap,
               (uint8_t)((int32_t)(int8_t)mem[t->outer] + 12));
 }
 

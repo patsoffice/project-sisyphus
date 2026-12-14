@@ -165,6 +165,21 @@ CELLS = [
         "an absolute address and a name can.",
     ),
     (
+        "sis_dispq",
+        0x400408,
+        8,
+        RAM,
+        "The display queue $26B66 pushes into: a cursor LONG at 0, the "
+        "four bytes it fills at 4, and the last of those - $40040F - as "
+        "the cap it clamps to. One run, because those three addresses "
+        "are one structure: the cursor walks the bytes and stops at "
+        "their end. src/board.c spelled them as three unrelated macros "
+        "(B_F408, B_F40C, B_QCAP) and src/board_rsp.c as two raw "
+        "literals, so the relationship was nowhere. $400408 is also one "
+        "of the cells `make ramaudit` reports under two names - .qc in "
+        "one context and .sp in another.",
+    ),
+    (
         "sis_snd_latch",
         0x401C48,
         1,

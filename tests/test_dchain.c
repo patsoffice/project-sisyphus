@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "dchain.h"
+#include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
 
 #define SLOT 0x0100u
 #define G690 0x0200u
@@ -596,6 +597,8 @@ static void base18ffa(struct sis_18ffa *t)
 int main(void)
 {
     mem = calloc(MEMSZ, 1u);
+    /* The base SIS_AT adds for a routine that takes no `mem`. */
+    sis_host_image = mem;
     if (mem == NULL) {
         printf("no memory for image\n");
         return 1;
