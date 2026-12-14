@@ -546,6 +546,26 @@ check-sub: check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_sub.rhai \
 		--machine marblemadness $(MAME_ROMS)
 
+# What the same substitutions COST, against the ROM they replace. The
+# three size and cost measurements answer different questions and all
+# three are needed:
+#
+#   sizediff      bytes, whole port. Grep by SYMBOL - sis_qpush, not
+#                 sis_26b66 - and a `split?` flag means the number is
+#                 wrong, because a routine's static helpers are not in
+#                 its symbol's extent.
+#   rom3          the true closure of what is substituted: the routine
+#                 AND everything it reaches, which is what sizediff
+#                 cannot see.
+#   check-cycles  cycles, which bytes do not predict on this CPU.
+#
+# Report-only: a ratio is information, not a gate. It shares its
+# routine table with check-sub, so a routine added for correctness is
+# measured for cost with no second edit.
+check-cycles: check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_cycles.rhai \
+		--machine marblemadness $(MAME_ROMS)
+
 # Boot the port as a cartridge. Separate from check-phosphor because
 # it is the only check that runs OUR image rather than planting calls
 # into the real ROM, and because our eight chips carry our CRCs, so
@@ -803,7 +823,7 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub callmap ramaudit rom3 check-arm6 check-roms romset \
+.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
 	check-membus clean-tests \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world

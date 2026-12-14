@@ -1,7 +1,6 @@
 // ab_cycles.rhai - how much slower is our port, in cycles?
 //
-//   phosphor-script run tests/phosphor/ab_cycles.rhai \
-//     --machine marblemadness <roms>
+//   make check-cycles MAME_ROMS=/path/to/roms
 //
 // The same two cartridges ab_sub.rhai compares for correctness, timed
 // instead: enter the routine, step until it returns, count the cycles.
@@ -9,30 +8,43 @@
 // both reached from the real game with real arguments, so the ratio is
 // measured on the inputs that actually occur.
 //
-// WHY NOT SIZEDIFF. `make sizediff` compares BYTES, and bytes are a
-// proxy that misleads here: a variable-count `rol.l` is two bytes and
-// 28 cycles on a 68010, while the `clr.w`/`or.w` pair that replaces one
-// `or.w` is four bytes and 8. Optimising the ratio this prints is
-// optimising the thing that made the A/B runs drift apart.
+// THE SAME ROUTINE TABLE, imported from routines.rhai, so a routine
+// added for correctness is measured for cost without a second edit.
+// Only `name`, `control` and `warmup` are used here.
 //
-// FEW CALLS, BY DESIGN. Stepping is per cycle, so a call costs about as
-// many steps as cycles; a handful of calls is enough for a routine
-// whose work does not depend on its arguments, and 60 would be slow for
-// no extra information.
+// WHY NOT SIZEDIFF. `make sizediff` compares BYTES, and bytes mislead
+// on this CPU: a variable-count `rol.l` is two bytes and 28 cycles,
+// while the `clr.w`/`or.w` pair standing in for one `or.w` is four
+// bytes and 8. Bytes also miss a routine's helpers - sizediff flags
+// $1AD54 as `split?` and reports 0.45x, which is the measurement being
+// wrong rather than our painter being half the size. `make rom3`
+// reports the true closure; this reports the true cost.
+//
+// MIN AND MAX, and the gap between them is the point. Stepping counts
+// every cycle that elapses, and an interrupt taken during the call is
+// some of them - the ROM's $1A9CC measures 1881 four times out of five
+// and 7623 once, which is a VBLANK landing inside it. So the MINIMUM is
+// the routine alone. The MAXIMUM is reported beside it because a
+// routine that branches spends different amounts on different inputs,
+// and a min alone would quietly report the cheapest path through one:
+// the painter branches heavily. A wide spread on BOTH sides means
+// branchiness; a wide spread on one means an interrupt landed.
 
 const CONTROL_SET = "build/romset-stock";
 const SUB_SET = "build/romset-mod";
 const ROM3_ELF = "build/rom3.elf";
-const CALLS = 5;
+const CALLS = 12;
 const WARMUP = 300;
 // A call that has not returned within this many cycles is reported
-// rather than hanging the run.
-const CEILING = 20000;
+// rather than hanging the run. Generous: the painter's run takes tens
+// of thousands on its own, a frame is about 119,000 at 7.159MHz, and an
+// interrupt landing inside a call adds its handler to the count.
+const CEILING = 400000;
 
-const ROUTINES = [
-    #{ "name": "1ABD4", "control": 0x1ABD4 },
-    #{ "name": "1A9CC", "control": 0x1A9CC }
-];
+import "../../build/memmap" as mm;
+import "routines" as rt;
+
+let ROUTINES = rt::routines(mm::at(), mm::len());
 
 fn rd_l(m, at) {
     let v = 0;
@@ -63,17 +75,27 @@ fn cycles_at(m, at, calls, ceiling, label) {
     seen
 }
 
-// THE MINIMUM, NOT THE MEAN. Stepping from entry to return counts
-// every cycle that elapses, and an interrupt taken during the call is
-// some of them: the ROM's $1A9CC measures 1881 cycles four times out of
-// five and 7623 once, which is a VBLANK landing inside it, not the
-// routine doing four times the work. The cheapest call is the only one
-// guaranteed to be the routine alone.
-fn fastest(xs) {
-    if xs.len() == 0 { return 0; }
+fn lowest(xs) {
     let lo = xs[0];
     for x in xs { if x < lo { lo = x; } }
     lo
+}
+
+fn highest(xs) {
+    let hi = xs[0];
+    for x in xs { if x > hi { hi = x; } }
+    hi
+}
+
+// Scaled by 100, because rhai has integers here and a ratio wants two
+// decimal places.
+fn ratio(ours, rom) {
+    if rom > 0 { (ours * 100) / rom } else { 0 }
+}
+
+fn show(pct) {
+    "" + (pct / 100) + "." + (if pct % 100 < 10 { "0" } else { "" }) +
+        (pct % 100) + "x"
 }
 
 fn measure(set, r, shim, elf, calls, warmup, ceiling) {
@@ -90,19 +112,35 @@ fn measure(set, r, shim, elf, calls, warmup, ceiling) {
     cycles_at(m, at, calls, ceiling, r.name)
 }
 
+let worst = 0;
+let worst_name = "";
+
 for r in ROUTINES {
     let shim = "rom3_" + r.name.to_lower();
-    let a = measure(CONTROL_SET, r, (), ROM3_ELF, CALLS, WARMUP, CEILING);
-    let b = measure(SUB_SET, r, shim, ROM3_ELF, CALLS, WARMUP, CEILING);
+    let warm = if r.warmup == () { WARMUP } else { r.warmup };
+    let a = measure(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm, CEILING);
+    let b = measure(SUB_SET, r, shim, ROM3_ELF, CALLS, warm, CEILING);
+
     if a.len() == 0 || b.len() == 0 {
-        throw "$" + r.name + ": no calls reached - are both sets built?";
+        print("  $" + r.name + ": not reached - warmup " + warm +
+              " may be too early, or the set is unbuilt");
+        continue;
     }
-    let ra = fastest(a);
-    let rb = fastest(b);
-    // Integer arithmetic only, so the ratio is scaled by 100.
-    let pct = if ra > 0 { (rb * 100) / ra } else { 0 };
-    print("$" + r.name + ": ROM " + ra + " cycles, ours " + rb +
-          " -- " + (pct / 100) + "." + (pct % 100) + "x");
-    print("   ROM  " + a);
-    print("   ours " + b);
+
+    let ra = lowest(a);
+    let rb = lowest(b);
+    let pct = ratio(rb, ra);
+    print("  $" + r.name + ": ROM " + ra + " cycles, ours " + rb +
+          " -- " + show(pct) + "   (" + a.len() + "/" + b.len() +
+          " calls)");
+    // The spread, which says whether the minimum means much: equal
+    // min and max is a routine that does the same work every time.
+    print("      spread: ROM " + ra + ".." + highest(a) +
+          ", ours " + rb + ".." + highest(b));
+    if pct > worst {
+        worst = pct;
+        worst_name = "$" + r.name;
+    }
 }
+
+print("ab_cycles: worst ratio " + show(worst) + " at " + worst_name);

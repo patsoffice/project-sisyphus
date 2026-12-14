@@ -1,0 +1,160 @@
+// The substituted routines, and the facts a test needs about each.
+//
+// SHARED SOURCE, not generated: addresses come from the map but the
+// per-routine facts - how many stack arguments, what to read before
+// and after, whether D0 is an answer, when the routine first becomes
+// reachable - cannot be derived from anything. They are knowledge.
+//
+// ONE TABLE, TWO CONSUMERS. ab_sub.rhai compares behaviour and
+// ab_cycles.rhai measures cost, and both need the same list. Two
+// copies would mean adding a routine in two places, which is the
+// duplication tools/memmap.py exists to prevent one level down.
+//
+// FIELDS:
+//   name     the ROM address in hex, which also names the shim:
+//            rom3_<name lowercased>. The substituted address is
+//            resolved from build/rom3.elf, never written here.
+//   control  the ROM entry, an address of Atari's nothing derives.
+//   warmup   when the routine first becomes reachable. PER ROUTINE,
+//            because it varies by more than 4x: $1ABD4 runs
+//            throughout attract and $26B66 not until frame 1321.
+//   nargs    stack arguments, as longs after the return address. The
+//            m68k C convention IS the ROM's for these.
+//   inputs   cells read BEFORE the call, as [address, width].
+//   outputs  regions WRITTEN, as [argument index, length] - the base
+//            is whatever that argument holds.
+//   after    fixed addresses read AFTER the call, for a routine whose
+//            effect is not at an address it was handed.
+//   answer   whether D0 carries a result. FALSE FOR A VOID ROUTINE:
+//            our C and the ROM leave different scratch there when
+//            nothing is returned, so comparing it would fail a
+//            routine that is perfectly correct.
+
+// THE MAP COMES IN AS AN ARGUMENT rather than being imported here: a
+// nested import does not resolve from a module the way it does from the
+// entry script, so the caller - which already imports the map for its
+// own use - hands it over.
+fn routines(AT, LEN) {
+    [
+    #{
+        "name": "1ABD4",
+        "control": 0x1ABD4,
+        "nargs": 1,
+        "inputs": [[AT.sis_tsearch_bounds, 4],
+                   [AT.sis_tsearch_bounds + 4, 4]],
+        "outputs": [],
+        "after": [],
+        "answer": true
+    },
+    #{
+        "name": "1A9CC",
+        "control": 0x1A9CC,
+        "nargs": 2,
+        "inputs": [],
+        // Five rounds of ten bytes and one of four, at `dst`.
+        "outputs": [[0, 54]],
+        "after": [],
+        "answer": false
+    },
+    #{
+        // The queue push. Its whole effect is in sis_dispq - the
+        // cursor long it advances and the byte it leaves behind - at a
+        // FIXED address rather than one it was handed, so neither
+        // `inputs` (read before the call) nor `outputs` (based on an
+        // argument) can see it. That is what `after` is for.
+        "name": "26B66",
+        "control": 0x26B66,
+        "nargs": 1,
+        "inputs": [[AT.sis_dispq, 4]],
+        "outputs": [],
+        /* the cursor long, then the four bytes it fills */
+        "after": [[AT.sis_dispq, 4], [AT.sis_dispq + 4, 4]],
+        // Not reached in attract: the first call is at frame 1321.
+        "warmup": 1280,
+        "answer": false
+    },
+    #{
+        // The sound trigger, and the first substituted routine that is
+        // NOT a leaf: on the enabled path it calls BIOS slot $23C to
+        // reach the sound board, which src/rom3.c's shim performs.
+        //
+        // WHAT THIS DOES NOT VERIFY, tested rather than assumed: that
+        // the delivery happened. Removing the BIOS call from the shim
+        // and returning 1 instead STILL PASSES - the BIOS leaves 1 in
+        // D0 too, so D0 is not a witness. Agreement here covers the
+        // argument, the suppression read and the answer; whether a
+        // sound actually plays has to be judged by playing the game or
+        // by watching the sound CPU, and neither is this test.
+        "name": "158AC",
+        "control": 0x158AC,
+        "nargs": 1,
+        "inputs": [[AT.sis_snd_disable, 2]],
+        "outputs": [],
+        "after": [],
+        "answer": true
+    },
+    #{
+        // The colour-RAM clear: no arguments at all, so the shim is a
+        // bare jmp and the whole input is a HARD cell.
+        //
+        // WHAT THIS CANNOT VERIFY, and it is most of what matters: the
+        // EXTENT. Clearing one long short still passes, because the
+        // colour RAM is ALREADY ZERO when the game calls this - a
+        // clear-to-zero over zeroed memory is unobservable, whatever is
+        // read back. Tested, not assumed.
+        //
+        // So this entry proves the routine runs, returns, and leaves
+        // the region and its neighbour matching the ROM. Whether it
+        // cleared 512 longs or 511 is covered by the HOST test, which
+        // stages a pattern and guards both ends first. A clearing
+        // routine is a weak substitution candidate for exactly this
+        // reason, which is worth knowing before picking the next one.
+        "name": "121A6",
+        "control": 0x121A6,
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        /* first long, last long, and the long just past the end */
+        "after": [[AT.sis_palette, 4],
+                  [AT.sis_palette + LEN.sis_palette - 4, 4],
+                  [AT.sis_palette + LEN.sis_palette, 4]],
+        "answer": false
+    },
+    #{
+        // THE PAINTER, and this entry is an experiment rather than a
+        // regression guard. $1AD54's port has a standing bug whose
+        // investigation never had a trustworthy source of inputs;
+        // substituting it hands our code the real game's own arguments,
+        // level record and step table. Agreement says the port is right
+        // and the bug was in the data we fed it. Disagreement says the
+        // bug is in the painter, and WHERE it first appears.
+        //
+        // The witness is the cell block it paints into. THE ADDRESSES
+        // MATTER: the block starts at $400A9C but the attract path's
+        // runs land from about $400E2C to $40169C, and sampling the
+        // first sixteen longs compared ZEROS TO ZEROS and passed -
+        // found by dumping the block in the emulator rather than by
+        // the test, which is the third vacuous window today. These are
+        // longs confirmed non-zero after a real call, spread across the
+        // live region, plus two just outside it to catch a run that
+        // paints where the ROM does not.
+        "name": "1AD54",
+        "control": 0x1AD54,
+        "nargs": 5,
+        "inputs": [],
+        "outputs": [],
+        /* Offsets INTO the cell block, which is what they are: the
+           live region of the attract path's runs, plus +0 and +$FF0
+           just outside it to catch a run that paints where the ROM
+           does not. */
+        "after": [[AT.sis_cells + 0x394, 4], [AT.sis_cells + 0x440, 4],
+                  [AT.sis_cells + 0x4F0, 4], [AT.sis_cells + 0x5A0, 4],
+                  [AT.sis_cells + 0x700, 4], [AT.sis_cells + 0x7A0, 4],
+                  [AT.sis_cells + 0x860, 4], [AT.sis_cells + 0x900, 4],
+                  [AT.sis_cells + 0x9C0, 4], [AT.sis_cells + 0xA70, 4],
+                  [AT.sis_cells + 0xB20, 4], [AT.sis_cells + 0xBD0, 4],
+                  [AT.sis_cells, 4], [AT.sis_cells + 0xFF0, 4]],
+        "answer": false
+    }
+    ]
+}
