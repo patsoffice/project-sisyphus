@@ -141,6 +141,17 @@ CELLS = [
         "it and tools/checksum.py solves the fixups it names.",
     ),
     (
+        "sis_palette",
+        0xB00000,
+        2048,
+        HARD,
+        "The colour RAM $121A6 clears: 512 longs, which is where the "
+        "LENGTH matters rather than only the address - the count is a "
+        "fact about the hardware, not about the routine, so the loop "
+        "bound comes from SIS_PALETTE_LEN. $26B10 copies 32 words to "
+        "the same base. Board-fixed; nothing can move it.",
+    ),
+    (
         "sis_ram_006",
         0x400006,
         6,
@@ -737,7 +748,17 @@ def emit_header(path):
         lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}u")
     for name, addr in bios:
         lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}u")
-    lines.extend(["#endif", "", "#ifndef __ASSEMBLER__", "", "#include <stdint.h>", ""])
+    lines.append("#endif")
+    # A LENGTH TOO, because for some cells the extent is the fact that
+    # matters: $121A6 clears 512 longs of colour RAM, and that count
+    # belongs to the hardware rather than to the routine, so the loop
+    # bound should come from here rather than be retyped beside it.
+    # OUTSIDE the suffix split, because a count is a count - no u, and
+    # the assembler can use it too.
+    lines.append("")
+    for name, _, length, _, _ in CELLS:
+        lines.append(f"#define {name.upper()}_LEN {length}")
+    lines.extend(["", "#ifndef __ASSEMBLER__", "", "#include <stdint.h>", ""])
     for name, addr, length, kind, note in CELLS:
         lines.append(
             f"/* [{kind}] ${addr:06X}, {length} byte{'s' if length != 1 else ''}."
