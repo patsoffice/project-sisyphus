@@ -194,6 +194,13 @@ Two consequences for the memory map:
 
 ### Measuring success
 
+**The cartridge build is paused, so this section describes a gate
+that is currently dormant.** Correctness is judged routine by routine
+by the real game instead - see "Judged by the real game" below. The
+port is being moved onto symbols, which cannot keep the cartridge link
+green while it happens, and fit is deferred behind correctness
+(`project-sisyphus-d5wu`). Everything here resumes with `make all`.
+
 `make check-ourboot` is the gate. It builds the romset, boots it,
 and asserts the handoff at `$10000`, the vblank slot live the next
 frame, 600 frames with no non-interrupt exception, the PC still
@@ -234,6 +241,56 @@ with `main`'s loop parked, and the dog fires in about eight frames.
 `$1464A` alone paces sixty. The BIOS pets constantly while it is
 running, but nothing in the chain does once the cartridge has
 control.
+
+### Judged by the real game
+
+The cartridge's four empty program sockets, 17D/18D/17E/18E, fill a
+window at `$30000-$3FFFF` that the motherboard decodes and MAME maps
+as ROM outright (`docs/cartridge-expansion.md`). Atari never stuffed
+them on Marble; Indiana Jones stuffs its own pair the same way.
+
+`rom3.ld` links our code there, built from the same objects with
+`-ffunction-sections` and `--gc-sections` so the image holds one
+routine's transitive closure and nothing else - which makes its size a
+measurement rather than a budget. `tools/substitute.py` then rewrites
+that routine's call sites in the **genuine** cartridge to reach
+`$30000` instead, so the real Marble Madness drives our port with its
+real inputs in its real order.
+
+No assembly is needed for the hand-off: the ROM passes arguments as
+longs on the stack and answers in `D0`, which is already the m68k C
+convention, and the callee-saved set is a superset of what the ROM's
+own routines keep. A shim exists only to supply the context our port
+takes and the ROM spells as instruction literals.
+
+The checksum is the part that bites. The BIOS sums the cartridge
+against the directory at `$10080` and silently refuses one that fails,
+so `substitute.py` verifies against the BIOS's own loop before and
+after, and compensates the two fixup bytes of the affected pass rather
+than re-solving - Atari's fixups are already solved, so the only safe
+move is to shift them by exactly what the patch changed.
+
+`make check-sub` then runs two cartridges that differ by four bytes
+plus those fixups, and compares every call:
+
+```
+control    : 60 calls, frame 316
+substituted: 60 calls, frame 316
+ab_sub ok: 60 calls agree on arguments, reads and answer
+```
+
+**This is a better oracle than anything else here.** Every other
+comparison in this tree asks two *different* programs whether they
+agree, and needs an oracle built by hand - canonicalised PCs, aligned
+events, matched frames. Here the two runs are the same program but for
+one routine, so a difference is attributable by construction, and
+records are indexed by call rather than by frame, so the cycle drift
+our code introduces cannot mislead.
+
+What it cannot see: only what a run reaches, so coverage follows the
+attract path; and only a routine's interface, so a wrong
+implementation that happens to answer correctly for every input the
+game supplies passes.
 
 ### ELF symbols: naming both machines
 
