@@ -370,3 +370,43 @@ ROM3's four sockets empty, a 64KB window at `$030000-$03FFFF` that
 the motherboard already decodes and MAME already maps
 (`map(0x000000, 0x07ffff).rom()`). A stock romset declares no chips
 there, so that part is a phosphor-side ROM-set question.
+
+#### It does not fit in 128KB, and here is the arithmetic
+
+`tools/extents.py` now emits the blob relocatable - `make` produces
+`atari-assets/level_2be00.S` with 354 symbol-relative longs - so
+placement is free. It is still blocked, and the reason is capacity
+rather than addressing.
+
+Free space per region, from `build/game.map` against the bounds in
+`sys1.ld`:
+
+| region | capacity | used | free |
+| --- | ---: | ---: | ---: |
+| A1 `$100A0-$17FFD` | 32606 | 22578 | 10028 |
+| A2 `$18000-$1D35B` | 21340 | 19544 | 1796 |
+| B1 `$251DE-$27FFD` | 11808 | 11052 | 756 |
+| B2 `$28000-$2FFFD` | 32766 | 29910 | 2856 |
+| | | **total** | **15436** |
+
+The blob is 16680 bytes. So even with every section repacked to
+remove all internal padding, the image is **1244 bytes short** - and
+that is before contiguity, which rules it out anyway: the largest
+single hole today is 6306 bytes, between `.text_e` and `$17FFE`.
+
+So ROM3 is not a preference. `docs/cartridge-expansion.md` has the
+hardware: Marble leaves sockets 17D/18D/17E/18E empty, the
+motherboard decodes `$030000-$03FFFF`, and MAME maps the range
+already (`map(0x000000, 0x07ffff).rom()`).
+
+What stops it being done here is the romset, not the build.
+`tools/cartrom.py` splits `build/game.bin` into the eight program
+chips the `marble` driver declares and **refuses any entry outside
+that set**, so a 192KB image has nowhere to put chips 9-12. Phosphor
+would need a `marble` ROM-set variant with those four sockets
+stuffed; until then `sys1.ld` cannot place the section, `_level_data`
+cannot be linked, and `rectab` cannot become `&_level_data`.
+
+Everything upstream of that is done: both contexts mapped and
+exported, the extractor emitting relocatable data with a self-check,
+and the extent proven against the function inventory.
