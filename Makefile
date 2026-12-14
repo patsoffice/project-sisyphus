@@ -447,7 +447,7 @@ ROM3_BIN = $(BUILD)/rom3.bin
 $(BUILD)/rom3:
 	mkdir -p $@
 
-$(BUILD)/rom3/%.o: src/%.c | $(BUILD)/rom3
+$(BUILD)/rom3/%.o: src/%.c $(MEMMAP_H) | $(BUILD)/rom3
 	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections $(DEPFLAGS) -c $< -o $@
 
 $(ROM3_ELF): $(ROM3_OBJS) rom3.ld $(MEMMAP_LD)

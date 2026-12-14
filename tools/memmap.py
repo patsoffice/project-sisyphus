@@ -58,6 +58,19 @@ ROM = "ROM"
 # Where a generated comment line wraps, matching the tree's prose.
 WRAP_AT = 70
 
+# ALIGNMENT IS NOT COSMETIC, and leaving it out cost real cycles. A
+# cell is declared `uint8_t[]`, whose alignment is 1, and the 68010
+# faults on an unaligned word or long - so GCC will not emit `move.l`
+# through such a pointer. It synthesises the load from four `move.b`
+# and a reassembly instead, which is how reading one long out of a
+# named cell came to cost more than reaching it through a struct.
+#
+# Every cell here is at an even address because the ROM reaches it with
+# word and long accesses, so saying `aligned(2)` says something true
+# and lets the compiler emit the instruction the ROM uses. A cell that
+# genuinely wants an odd address would be byte-accessed anyway.
+ALIGN_ATTR = "__attribute__((aligned(2)))"
+
 # The motherboard BIOS owns $000000-$007FFF: vectors, POST, and the
 # services the cartridge calls. An entry point outside it is a
 # transcription error, not a BIOS routine.
@@ -135,6 +148,21 @@ CELLS = [
         "$400006, $400008 - the byte $1101E's state 4 saves - and "
         "$40000A, at 0, 2 and 4. Migrated across both owners, "
         "sis_1101e and sis_1464a.",
+    ),
+    (
+        "sis_tsearch_bounds",
+        0x40065A,
+        8,
+        RAM,
+        "The terrain class search's two bounds: the long at $40065A is "
+        "the first entry's address and the one at $40065E the last, at "
+        "0 and 4. $1A470 computes the far end from the record's entry "
+        "count and $1ABD4 binary-searches between them. The ROM reads "
+        "both with ABSOLUTE long addressing, which is the point: our "
+        "port threaded them through a struct sis_tsearch instead, and "
+        "the two loads and two indexed reads that cost were most of a "
+        "2.55x cycle ratio against the ROM. A context field cannot be "
+        "an absolute address and a name can.",
     ),
     (
         "sis_snd_latch",
@@ -586,6 +614,14 @@ def check():
             fail(f"{name} has unknown kind {kind!r}")
         if length < 1:
             fail(f"{name} has length {length}")
+        # The generated declaration claims aligned(2), so an odd cell
+        # would make the compiler emit a word access the 68010 faults
+        # on. Catch it here rather than on the board.
+        if kind == RAM and addr % 2:
+            fail(
+                f"{name} is at an odd address ${addr:06X}, and a cell is "
+                f"declared aligned(2) - see ALIGN_ATTR"
+            )
     ordered = sorted(CELLS, key=lambda e: e[1])
     for a, b in zip(ordered, ordered[1:]):
         if a[1] + a[2] > b[1]:
@@ -653,7 +689,7 @@ def emit_header(path):
         lines.extend(wrap(note, " * "))
         lines.append(" */")
         if kind == RAM:
-            lines.append(f"extern uint8_t {name}[{length}];")
+            lines.append(f"extern uint8_t {name}[{length}] {ALIGN_ATTR};")
         else:
             lines.append(
                 f"/* {name.upper()}_ADDR only: a {kind} cell is not storage. */"
@@ -802,7 +838,7 @@ def emit_c(path):
     for name, _, length, kind, _ in CELLS:
         if kind != RAM:
             continue
-        lines.append(f"uint8_t {name}[{length}];")
+        lines.append(f"uint8_t {name}[{length}] {ALIGN_ATTR};")
     lines.extend(["", "#endif"])
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
