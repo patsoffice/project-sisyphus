@@ -325,6 +325,33 @@ fn routines(AT, LEN) {
         "warmup": 370,
         "pairing": "state",
         "answer": true
+    },
+    #{
+        // $1B5A6, abs of a long, and the first PURE function here: no
+        // memory, no context, one argument and one answer, so D0 is the
+        // entire comparison and there is nothing else to witness.
+        //
+        // Its argument is always NEGATIVE where the game reaches it -
+        // checked before the shim was written, every call from frame
+        // 562 on arriving with the sign bit set - so the negate runs on
+        // every call and a port that returned its argument unchanged
+        // would fail immediately. That check is why this entry is worth
+        // having: on a two-instruction routine the alternative is a
+        // comparison that cannot fail.
+        //
+        // Thin on calls: about seven in the window, since the game
+        // reaches it rarely. The recorder compares the shorter run, so
+        // that is honest rather than broken, but it is not a regression
+        // guard with much reach.
+        "name": "1B5A6",
+        "control": 0x1B5A6,
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        // First fire is frame 562, from the census.
+        "warmup": 550,
+        "answer": true
     }
     ]
 }

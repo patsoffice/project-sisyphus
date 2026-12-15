@@ -55,6 +55,7 @@ void rom3_26b88(void);
 void rom3_1aa38(int32_t flag, int32_t ref, uint32_t groups);
 void rom3_18fd0(void);
 int32_t rom3_28c38(uint32_t rec);
+int32_t rom3_1b5a6(int32_t v);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -324,4 +325,23 @@ __attribute__((section(".rom3_shim"))) void rom3_18fd0(void)
 __attribute__((section(".rom3_shim"))) int32_t rom3_28c38(uint32_t rec)
 {
     return sis_28c38(ROM3_MEM, rec);
+}
+
+/* $1B5A6: the absolute value of a long.
+ *
+ * A PURE FUNCTION, the only one substituted so far: no memory, no
+ * context, one argument in and one answer out, so the shim is a plain
+ * forward and D0 is the whole comparison.
+ *
+ * ITS ARGUMENT IS ALWAYS NEGATIVE where the game reaches it, which is
+ * what makes a two-instruction routine worth comparing at all. Checked
+ * before the shim was written rather than after: every call from frame
+ * 562 on arrives with the sign bit set ($FFFF623F, $FFFF8FF1 and so
+ * on), so the negate is executed every time and a port that returned
+ * its argument unchanged would fail on the first call. Three of the
+ * last four routines agreed vacuously on the first attempt, and this
+ * is the check that costs a minute and saves the rebuild. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_1b5a6(int32_t v)
+{
+    return sis_abs32(v);
 }
