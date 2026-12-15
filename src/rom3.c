@@ -30,6 +30,7 @@
 
 #include "machine.h"
 #include "memmap.h"
+#include "phys.h"
 #include "slots.h"
 #include "terrain.h"
 #include "vblank.h"
@@ -66,6 +67,7 @@ void rom3_26b10(void);
 int32_t rom3_1c61e(int32_t v);
 int32_t rom3_1a80a(uint32_t a, uint32_t b);
 int32_t rom3_13ade(uint32_t rec);
+void rom3_1c014(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -603,4 +605,46 @@ static const struct sis_13ade rom3_ring = {
 __attribute__((section(".rom3_shim"))) int32_t rom3_13ade(uint32_t rec)
 {
     return sis_13ade(rec, &rom3_ring);
+}
+
+/* $1C014: rebuild a marble's orientation from its velocity.
+ *
+ * 1546 bytes, the biggest routine substituted, and the first whose
+ * CONTEXT had never been wired: tests/test_t6g.c zeroes the struct and
+ * sets only `mem`, so every address below is measured here for the
+ * first time rather than carried over from a caller that already knew
+ * it.
+ *
+ * ONE STACK ARGUMENT, the slot, and no answer - `moveal %fp@(8),%a2` at
+ * the entry and an `rts` at $1C61C that sets nothing. The two tables
+ * are long immediates at $1C5D4 and $1C5F4, and sis_sinetab is the same
+ * quadrant $13ADE folds through, loaded into a3 at $1C020.
+ *
+ * `state` IS A CELL, NOT A CONSTANT. Our port spells it as an int the
+ * caller supplies, but the ROM reads it: `moveq #4,%d0` then
+ * `cmpw sis_tilt_state,%d0` at $1C08C and again at $1C1BC. So the shim
+ * reads the word per call, which is why the context is .bss and
+ * assigned here rather than a const initialiser - and rom3.ld forbids
+ * the initialised writable object that the other spelling would need.
+ *
+ * `etable` is sis_interptab because sis_table_lookup and sis_1c61e are
+ * ONE routine in two spellings - index (x >> 10) less twelve, blended
+ * on the low ten bits - and the ROM reaches it the other way about,
+ * calling $1C61E at $1C125 and $1C3AF. Both of those call sites are
+ * already redirected, so Atari's orientation routine has been calling
+ * our interpolator; this makes both halves ours. */
+static struct sis_orient rom3_ori;
+
+__attribute__((section(".rom3_shim"))) void rom3_1c014(uint32_t slot)
+{
+    const uint8_t *st = ROM3_SLOT(SIS_TILT_STATE_ADDR);
+
+    rom3_ori.mem = ROM3_MEM;
+    rom3_ori.eda2 = SIS_SINETAB_ADDR;
+    rom3_ori.ade = SIS_ORITAB_ADDR;
+    rom3_ori.b2c = SIS_ORIBIAS_ADDR;
+    rom3_ori.etable = (const uint8_t *)(uintptr_t)SIS_INTERPTAB_ADDR;
+    /* A word, as the ROM compares it. */
+    rom3_ori.state = (int)(int16_t)(((uint16_t)st[0] << 8) | st[1]);
+    sis_orient(ROM3_SLOT(slot), &rom3_ori);
 }

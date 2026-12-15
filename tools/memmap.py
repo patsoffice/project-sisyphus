@@ -361,6 +361,44 @@ CELLS = [
         "the game's own calls stay inside, 4 to 20 over 60 of them.",
     ),
     (
+        "sis_oritab",
+        0x24ADE,
+        78,
+        ROM,
+        "The words $1C014 reads for each of a slot's four descriptor "
+        "triplets, indexed by its clamped run and rise as s9 + s5 * 3 "
+        "with s9 at most 2 and s5 at most $0C, which is 39 words. THE "
+        "TWO TABLES CORROBORATE EACH OTHER: $24ADE + 78 is exactly "
+        "$24B2C, where sis_oribias begins, and the words themselves "
+        "stop being regular there - 13 through 33 in steps of one for "
+        "the first seven rows, then 2082 through 2116 in steps of two "
+        "for the last six. Loaded as a long immediate at $1C5D4.",
+    ),
+    (
+        "sis_oribias",
+        0x24B2C,
+        13,
+        ROM,
+        "The signed byte $1C014 adds to each descriptor's second word, "
+        "indexed by the same clamped rise, so $0C is the last index and "
+        "13 bytes is the whole of it. MEASURED AND CORROBORATED: the "
+        "bytes are -6 to -1 then seven zeros, a ramp that saturates "
+        "exactly at the index the routine clamps to, and what follows "
+        "at $24B39 is unrelated. Loaded as a long immediate at $1C5F4.",
+    ),
+    (
+        "sis_tilt_state",
+        0x400394,
+        2,
+        RAM,
+        "The word $1C014 tests against 4 to decide whether a STILL "
+        "marble still gets a tilt: at 4 it takes the $10/$10 diagonal "
+        "and reverses its ramp, otherwise a zero velocity skips "
+        "straight to the descriptors. Read at $1C08C and $1C1BC, the "
+        "two sites our port spells as `t->state`. board.c has reached "
+        "the same cell as B_TOGGLE since before it had a name here.",
+    ),
+    (
         "sis_paltab",
         0x1FBD0,
         64,

@@ -582,6 +582,21 @@ fn routines(AT, LEN) {
         // wrap gives a wrapped difference.
         "name": "1C61E",
         "control": 0x1C61E,
+        // WATCHED AT OUR OWN SYMBOL, for $1ABD4's reason: both of this
+        // routine's call sites, $1C125 and $1C3AF, are inside $1C014 -
+        // and $1C014 is substituted now, so Atari's copy of it never
+        // runs and neither patched site ever executes. rom3_1c61e is
+        // entered zero times while the lookup still happens twice per
+        // orientation, from inside our own code.
+        //
+        // sis_table_lookup, NOT sis_1c61e, and the difference is the
+        // ABI rather than the arithmetic: they are one routine in two
+        // spellings - index (x >> 10) less twelve, blended on the low
+        // ten bits - but sis_1c61e takes its value as the THIRD
+        // argument, where a row reading one stack long would find the
+        // image base instead. sis_table_lookup takes it first, exactly
+        // where the ROM puts it.
+        "watch": "sis_table_lookup",
         "nargs": 1,
         "inputs": [],
         "outputs": [],
@@ -661,6 +676,51 @@ fn routines(AT, LEN) {
         // First fire is frame 604, from the census.
         "warmup": 600,
         "answer": true
+    },
+    #{
+        // $1C014 rebuilds a marble's orientation from its velocity:
+        // 1546 bytes, the biggest routine substituted, and the first
+        // whose CONTEXT had never been wired anywhere - the host test
+        // zeroes the struct and sets only `mem`, so sis_oritab,
+        // sis_oribias and sis_tilt_state were all measured for this.
+        //
+        // MEASURED BEFORE THE SHIM, in attract and with no movie: 40
+        // calls from frame 374, every one of them changed the region,
+        // and all 40 post-call signatures are DISTINCT. A witness that
+        // takes a different value on every call is the opposite of the
+        // vacuous cases - there is nothing here to pass by accident.
+        //
+        // IT MUTATES WHAT IT IS HANDED, so the whole 72-byte region
+        // comes in through `before` as well: the i<2 loop reads +$74,
+        // +$84 and +$94 and writes them back, so the answer depends on
+        // the state the routine found. Without that the comparison
+        // cannot tell a wrong result from the right result to a
+        // differently-phased input, which is $28C38's lesson.
+        //
+        // The +$CC pointer joins the signature rather than what it
+        // points AT: the routine compares the long there against
+        // $215C6 and $215EA to pick a scale, and the harness cannot
+        // follow an indirection. A differing pointer still shows up.
+        "name": "1C014",
+        "control": 0x1C014,
+        "nargs": 1,
+        /* the word the ROM tests against 4 at $1C08C and $1C1BC */
+        "inputs": [[AT.sis_tilt_state, 2]],
+        /* the region it rewrites in place, then everything that
+         * decides what it writes: the two velocity longs, the state
+         * byte at +$58, the +$1A/+$CC pair behind the scale choice,
+         * the +$CA cursor it advances, and the +$1E/+$20 bias */
+        "before": [[0, 72, 0x74], [0, 4, 0x00], [0, 4, 0x04],
+                   [0, 1, 0x58], [0, 1, 0x1A], [0, 4, 0xCC],
+                   [0, 1, 0xCA], [0, 2, 0x1E], [0, 2, 0x20]],
+        /* eight descriptors and four triplets, +$74 through +$BB, and
+         * the cursor the routine steps on its way out */
+        "outputs": [[0, 72, 0x74], [0, 1, 0xCA]],
+        "after": [],
+        // First fire is frame 374, measured in attract.
+        "warmup": 370,
+        // No answer: $1C61C is a bare rts that sets nothing.
+        "answer": false
     }
     ]
 }
