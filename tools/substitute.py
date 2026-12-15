@@ -21,6 +21,23 @@ what the patch changed: a byte at an even address shifts the even
 accumulator, one at an odd address the odd, and the fixups absorb the
 difference. Nothing else in the image moves.
 
+WHICH BYTES ABSORB IT IS OURS TO CHOOSE, AND THE OBVIOUS CHOICE IS
+WRONG. The BIOS only requires each pass to end $FF in both streams, so
+any byte of the pass can take the adjustment - and the final word of
+each 32KB pass looks like the natural knob. It is spare in three of
+this cartridge's four passes. In the fourth it is $17FFE, a live BNE
+inside the routine at $17F66, and writing the compensation there
+corrupted the branch while the checksum went on verifying: the build
+passed, `make check-sub` passed on all 741 calls, and the game took an
+address error in play. What landed on that branch was whatever the
+arithmetic needed, so one substituted routine more or less decided
+between a harmless `asl.w` and a wrecked instruction stream.
+
+So the fixups are SEARCHED FOR rather than assumed: each pass's last
+run of filler bytes, which is padding between sections rather than
+anything a routine reads. A pass with no run to offer stops the build
+instead of guessing.
+
 The patched image is a local artifact under atari-assets/, gitignored
 like every other ROM-derived file.
 
@@ -44,6 +61,11 @@ ROM_FUNCTIONS = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "rom_functions.txt"
 )
 DIR_OFFSET = 0x80
+# What a fixup byte may sit in. Filler is the only thing in the image we
+# can argue nothing reads; MIN_RUN is how much of it in a row makes that
+# argument, and the shortest run any pass of this cartridge offers is 8.
+FILLER = (0x00, 0xFF)
+MIN_RUN = 8
 JSR_ABS_L = 0x4EB9
 JMP_ABS_L = 0x4EF9
 # The entry patch: a JMP abs.l is an opcode word and a long operand.
@@ -74,14 +96,63 @@ def read_entries(img):
     return entries
 
 
-def passes(img):
-    """(first address, even fixup, odd fixup) for every pass."""
+def filler_runs(img, first, size):
+    """Runs of MIN_RUN or more identical filler bytes inside one pass."""
+    out = []
+    addr = first
+    end = first + size
+    while addr < end:
+        byte = img[addr - REGION_BASE]
+        if byte not in FILLER:
+            addr += 1
+            continue
+        stop = addr
+        while stop < end and img[stop - REGION_BASE] == byte:
+            stop += 1
+        if stop - addr >= MIN_RUN:
+            out.append((addr, stop, byte))
+        addr = stop
+    return out
+
+
+def plan_fixups(img):
+    """Each pass as (first address, size, even fixup, odd fixup).
+
+    CHOSEN ONCE, from the staged image, because a fixup write turns a
+    filler byte into something that is no longer filler. Searching again
+    after each patch would walk the choice back down the run and leave a
+    trail of modified bytes behind it; deciding up front means every
+    patch in a pass adjusts the same pair.
+
+    The pair is the last even/odd one inside the pass's LAST filler run,
+    which puts it in trailing padding rather than in a gap between two
+    live sections.
+    """
     out = []
     for start, end, count in read_entries(img):
+        size = count * 2
         addr = start
         while addr <= end:
-            out.append((addr, addr + count * 2 - 2, addr + count * 2 - 1))
-            addr += count * 2
+            for lo, hi, byte in reversed(filler_runs(img, addr, size)):
+                # Both bytes have to be inside the run, and the first of
+                # them has to be even: the two accumulators are the even
+                # and odd streams, not an arbitrary adjacent pair.
+                even = (hi - 2) & ~1
+                if even >= lo and even + 1 < hi:
+                    print(
+                        f"substitute: pass ${addr:06X} fixups ${even:06X}/"
+                        f"${even + 1:06X}, in {hi - lo} bytes of "
+                        f"${byte:02X} filler"
+                    )
+                    out.append((addr, size, even, even + 1))
+                    break
+            else:
+                fail(
+                    f"pass ${addr:06X} offers no filler run of {MIN_RUN}+ "
+                    f"bytes, so its checksum fixups have nowhere to go that "
+                    f"is not live code"
+                )
+            addr += size
     return out
 
 
@@ -162,7 +233,7 @@ def next_entry(target):
     return best if best is not None else REGION_BASE + REGION_SIZE
 
 
-def patch_entry(img, target, dest):
+def patch_entry(img, target, dest, fixups):
     """Overwrite the ROM routine's own entry with a JMP to our shim.
 
     THE BACKSTOP, and the reason it exists is that call-site patching
@@ -199,10 +270,10 @@ def patch_entry(img, target, dest):
     new = struct.pack(">HI", JMP_ABS_L, dest)
     img[at : at + JMP_BYTES] = new
     print(f"substitute:   entry ${target:05X} now JMP ${dest:05X}")
-    compensate(img, target, old, new)
+    compensate(img, target, old, new, fixups)
 
 
-def compensate(img, addr, old, new):
+def compensate(img, addr, old, new, fixups):
     """Shift the affected pass's fixups by what these bytes changed.
 
     A byte at an even address feeds the even accumulator and one at an
@@ -215,8 +286,8 @@ def compensate(img, addr, old, new):
     n = len(new)
     deven = sum(new[k] - old[k] for k in range(n) if (addr + k) % 2 == 0)
     dodd = sum(new[k] - old[k] for k in range(n) if (addr + k) % 2 == 1)
-    for first, fe, fo in passes(img):
-        if first <= addr < first + (fe - first) + 2:
+    for first, size, fe, fo in fixups:
+        if first <= addr < first + size:
             if fe in range(addr, addr + n) or fo in range(addr, addr + n):
                 fail(
                     f"patch at ${addr:06X} overlaps its own pass's fixups "
@@ -279,6 +350,9 @@ def main():
     if not args.out:
         ap.error("--out is required without --verify-only")
 
+    # Before any patch, while every filler run is still filler.
+    fixups = plan_fixups(img)
+
     for spec in args.redirect:
         if "=" not in spec:
             ap.error(f"--redirect wants FROM=TO, got {spec!r}")
@@ -296,11 +370,11 @@ def main():
             img[at : at + 4] = new
             kind = "JSR" if op == JSR_ABS_L else "JMP"
             print(f"substitute:   {kind} at ${addr:06X} operand rewritten")
-            compensate(img, addr + 2, old, new)
+            compensate(img, addr + 2, old, new, fixups)
         # The call sites say how many callers there were, which is worth
         # reporting; the entry patch is what makes the redirect total.
         if not args.no_entry_patch:
-            patch_entry(img, target, dest)
+            patch_entry(img, target, dest, fixups)
 
     verify(img, "output")
     with open(args.out, "wb") as fh:
