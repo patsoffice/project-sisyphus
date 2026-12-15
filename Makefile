@@ -740,8 +740,14 @@ lint-python:
 # shipped sources and models, on tracked binaries outside the
 # oracle allowlist, and on tracked files under reference/
 # beyond the submodule pointer. Needs python3 and git on PATH.
+# ONE ROUTINE, ONE PORT rides along here rather than in `coverage`,
+# because coverage is report-only and is not a gate - and a routine
+# ported twice is exactly the defect its numbers cannot show, since
+# they count the routine once either way. --ports-only skips the
+# report and never needs Ghidra.
 audit:
 	python3 tools/audit.py
+	python3 tools/coverage.py --ports-only
 
 # C static analysis: cppcheck plus clang-tidy over the game
 # sources and the host-side C tests (both already host-only,

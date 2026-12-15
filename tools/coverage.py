@@ -24,11 +24,17 @@ neither numerator nor denominator - see the head of src/bios.h.
   only set_reg missed every entry a script planted beyond the one
   its filename named.
 
-Unit-tested only is the difference. Report-only: prints
-numbers for the README, never fails.
+Unit-tested only is the difference. The report is advisory and
+never fails on a number.
+
+IT FAILS ON ONE THING: a routine two functions name as their
+subject, which means it is ported twice. `make audit` runs that
+check alone through --ports-only. The numbers above cannot show
+this defect - they count a routine once however many ports it
+has - and $1B12A had two for months because of it.
 
 Usage:
-    python3 tools/coverage.py [--redump]
+    python3 tools/coverage.py [--redump] [--ports-only]
 
 --redump refreshes tools/rom_functions.txt through headless
 Ghidra (analyzeHeadless plus a JVM) and reports inventory
@@ -114,6 +120,111 @@ def collect_ported(inventory):
                 head.append(line)
         found |= ported_in_text("".join(head), inventory)
     return found
+
+
+# THE SUBJECT TAG, which is the parenthesised form. A comment mentions
+# other routines freely - callers, siblings, the table it reads - so a
+# bare FUN_ tag anywhere proves nothing. `(FUN_000193d8)` is how a port
+# names the routine it IS, and the claimant is the first
+# sis_/bios_/board_ function after the comment.
+# How many functions may name one routine as their subject.
+ONE_PORT = 1
+SUBJECT_RE = re.compile(r"\(FUN_00([0-9A-Fa-f]{6})\)")
+CLAIMANT_RE = re.compile(r"\b((?:sis|bios|board)_[a-z0-9_]+)\s*\(")
+COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+
+# Routines two functions name on purpose, with the reason. A split is
+# not a duplicate: one routine can be ported as an inner loop and the
+# wrapper around it, and both are honestly its subject.
+SHARED_OK = {
+    0x16F6C: (
+        {"sis_16f6c", "sis_paint_rows"},
+        "a deliberate split: sis_paint_rows is the painter's inner "
+        "loop and sis_16f6c the wrapper around it, both in tile.h",
+    ),
+    0x193D8: (
+        {"sis_foe_overlap", "sis_nearscan"},
+        "KNOWN DEBT, not a split. Both describe $193D8 whole - nine "
+        "stride-$28 records, skipping empty, mode 2 and the caller, "
+        "reporting a hit within 12 units on both axes - one taking "
+        "loose arguments and one a context struct, which is exactly "
+        "the shape sis_hitbox and sis_extents had. Reconcile it the "
+        "way $1B12A was and delete this entry.",
+    ),
+}
+
+
+def claims_in_text(text, inventory, where, claims):
+    """Record which function each doc comment claims as its subject.
+
+    ONE ROUTINE, ONE PORT. The same subject tag under two different
+    function names means the routine is ported twice, which is how
+    $1B12A came to have sis_extents and sis_hitbox, each right where
+    the other was wrong. A declaration in a header and its definition
+    in the .c file name the SAME function, so they collapse rather
+    than collide.
+
+    THIS WOULD NOT HAVE CAUGHT $1B12A, and the reason is worth having
+    in writing: sis_extents carried no tag at all, in neither its .c
+    nor its .h, so the routine was attributed to sis_hitbox alone and
+    there was nothing to collide with. An untagged port is invisible
+    to every count here. The check earns its place against the NEXT
+    one - it found $193D8 the first time it ran - but the habit that
+    makes it work is tagging the port, not running the tool.
+    """
+    for match in COMMENT_RE.finditer(text):
+        tags = {int(t.group(1), 16) for t in SUBJECT_RE.finditer(match.group())}
+        tags &= set(inventory)
+        if not tags:
+            continue
+        after = CLAIMANT_RE.search(text, match.end())
+        if after is None:
+            continue
+        name = after.group(1)
+        for addr in tags:
+            claims.setdefault(addr, {}).setdefault(name, set()).add(where)
+
+
+def collect_claims(inventory, root=None):
+    """addr -> {function name -> files}, over the C sources."""
+    claims = {}
+    base = root if root is not None else os.path.join(REPO, "src")
+    for dirpath, _dirnames, filenames in os.walk(base):
+        for name in sorted(filenames):
+            if not (name.endswith(".c") or name.endswith(".h")):
+                continue
+            path = os.path.join(dirpath, name)
+            with open(path, encoding="utf-8") as handle:
+                claims_in_text(
+                    handle.read(), inventory, os.path.relpath(path, REPO), claims
+                )
+    return claims
+
+
+def duplicate_ports(claims, inventory):
+    """Report routines claimed by more than one function. True if any."""
+    bad = []
+    for addr, names in sorted(claims.items()):
+        if len(names) < ONE_PORT + 1:
+            continue
+        allowed = SHARED_OK.get(addr)
+        if allowed is not None and set(names) == allowed[0]:
+            continue
+        bad.append(addr)
+    if not bad:
+        return False
+    print("\nTWO PORTS OF ONE ROUTINE:", file=sys.stderr)
+    for addr in bad:
+        print(f"  ${addr:05X} {inventory[addr]}", file=sys.stderr)
+        for name, files in sorted(claims[addr].items()):
+            print(f"      {name}  in {', '.join(sorted(files))}", file=sys.stderr)
+    print(
+        "\nOne ROM routine gets one port. Two drift apart, and the "
+        "coverage\nnumbers above count the routine once either way - "
+        "which is exactly\nhow this went unnoticed before.",
+        file=sys.stderr,
+    )
+    return True
 
 
 def verified_in_diff(path, inventory):
@@ -291,6 +402,12 @@ def main():
         action="store_true",
         help="refresh tools/rom_functions.txt through headless Ghidra",
     )
+    parser.add_argument(
+        "--ports-only",
+        action="store_true",
+        help="run only the one-routine-one-port check and exit, which "
+        "is what `make audit` wants: no Ghidra, no report",
+    )
     args = parser.parse_args()
     if args.redump:
         inventory = redump(ROM_FUNCTIONS)
@@ -298,10 +415,20 @@ def main():
         if not os.path.isfile(ROM_FUNCTIONS):
             sys.exit(f"missing {ROM_FUNCTIONS}; rerun with --redump")
         inventory = load_inventory(ROM_FUNCTIONS)
+    if args.ports_only:
+        if duplicate_ports(collect_claims(inventory), inventory):
+            return 1
+        print("coverage: one port per routine")
+        return 0
     ported = collect_ported(inventory)
     verified, silent = collect_verified(inventory)
     report(inventory, ported, verified, silent)
+    # THE ONE THING THIS FAILS ON. The report is advisory, but a
+    # routine ported twice is a defect the report itself cannot show.
+    if duplicate_ports(collect_claims(inventory), inventory):
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

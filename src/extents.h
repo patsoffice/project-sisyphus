@@ -2,7 +2,14 @@
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Fills a record's six extent shorts from the type-indexed tables.
+ * UNTAGGED UNTIL NOW, WHICH IS HOW THE DUPLICATE HID. This file
+ * carried no subject tag in either half, so `make coverage` credited
+ * $1B12A to sis_hitbox alone and the two ports never collided in any
+ * count. The tag below is the fix; tools/coverage.py's
+ * one-routine-one-port check is only the backstop.
+ *
+ * Fills a record's six extent shorts from the type-indexed tables
+ * (FUN_0001b12a).
  * Multi-byte record fields read big-endian so one source is exact on
  * both targets.
  *
