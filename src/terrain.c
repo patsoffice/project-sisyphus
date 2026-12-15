@@ -161,14 +161,14 @@ int32_t sis_1abd4(int32_t key)
 
 /* The general path: rebase the non-zero corners, pack them, and
  * walk the key table for the result. $1AB7C. */
-static int16_t tclass_general(const uint8_t *mem, const struct sis_tclass *t,
+static int16_t tclass_general(const struct sis_tclass *t,
                               int16_t ref, int16_t v0, int16_t v1,
                               int16_t v2, int16_t v3)
 {
     int16_t adj = (int16_t)(128 - ref);
     uint32_t key;
-    uint32_t base;
-    uint32_t at;
+    const uint8_t *base;
+    const uint8_t *at;
 
     if (v1 != 0)
         v1 = (int16_t)(v1 + adj);
@@ -185,25 +185,37 @@ static int16_t tclass_general(const uint8_t *mem, const struct sis_tclass *t,
     key |= (uint32_t)(uint16_t)(((uint16_t)v3 << 8) + (uint16_t)v0);
 
     /* $1AA44 and $1AA4A: two loads to the base. */
-    base = rd_l(mem, rd_l(mem, t->keyptr));
+    base = SIS_AT(rd_be32(SIS_AT(rd_be32(SIS_AT(t->keyptr)))));
     at = base;
     for (;;) {
-        uint32_t here = rd_l(mem, at);
+        uint32_t here = rd_be32(at);
 
-        at += 4u;
+        at += 4;
         if (here == 0xFFFFFFFFu)
             break;
-        if (rd_l(mem, at) == key)
+        if (rd_be32(at) == key)
             break;
     }
-    return (int16_t)(uint16_t)(at - base);
+    /* The ROM's answer is the DISPLACEMENT, so the pointer walk has
+     * to be differenced rather than returned. */
+    return (int16_t)(uint16_t)(uint32_t)(at - base);
 }
 
-void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
+/* NO `mem`, and it bought nothing measurable: 1.01x..1.07x against the
+ * ROM per call before and the same after, 9873 cycles to 9815 on the
+ * cheapest call. The twenty-two passes are dominated by sis_1abd4 and
+ * by tclass_general's table walk, both of which were already reaching
+ * memory absolutely. The base went for the same reason $18FD0's did -
+ * a ROM3 routine that takes one cannot be called from a board without
+ * a shim - and not for the cycles. */
+void sis_1aa38(const struct sis_tclass *t, int32_t flag,
                int32_t ref, uint32_t groups)
 {
     int16_t r = (int16_t)ref;
-    uint32_t at = groups;
+    /* A CURSOR, not an offset: the four reads and the store below are
+     * displacements off one register in the ROM, and every pass of
+     * this loop pays for them. */
+    uint8_t *at = SIS_AT(groups);
     int16_t left = 22;
 
     for (;;) {
@@ -221,15 +233,15 @@ void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
             return;
         if (left == 0 && (int16_t)flag != 0) {
             /* $1AA5E: the last group is zeroed, not classified. */
-            wr_w(mem, at, 0);
+            wr_be16(at, 0);
             return;
         }
 
-        v0 = (int16_t)rd_w(mem, at);
-        v1 = (int16_t)rd_w(mem, at + 2u);
-        v2 = (int16_t)rd_w(mem, at + 4u);
-        v3 = (int16_t)rd_w(mem, at + 6u);
-        at += 8u;
+        v0 = (int16_t)rd_be16(at);
+        v1 = (int16_t)rd_be16(at + 2);
+        v2 = (int16_t)rd_be16(at + 4);
+        v3 = (int16_t)rd_be16(at + 6);
+        at += 8;
         lo = (int16_t)(r - 64);
         hi = (int16_t)(r + 64);
 
@@ -241,7 +253,7 @@ void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
                    (v1 != 0 && (lo > v1 || hi <= v1)) ||
                    (v2 != 0 && (lo > v2 || hi <= v2)) ||
                    (v3 != 0 && (lo > v3 || hi <= v3))) {
-            code = tclass_general(mem, t, r, v0, v1, v2, v3);
+            code = tclass_general(t, r, v0, v1, v2, v3);
         } else if (v0 == v1 && v1 == v2 && v2 == v3) {
             /* $1AAD0: four the same. */
             code = (int16_t)(v0 == 0 ? 0 : v0 - r - 4032);
@@ -259,7 +271,7 @@ void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
 
             /* $1AAF8: corners 2 and 3 must be one of the two. */
             if ((a != v2 && b != v2) || (a != v3 && b != v3)) {
-                code = tclass_general(mem, t, r, v0, v1, v2, v3);
+                code = tclass_general(t, r, v0, v1, v2, v3);
             } else {
                 /* $1AB0A: the larger, and the gap - which a zero
                  * smaller value turns into 4096. */
@@ -285,7 +297,7 @@ void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
                 }
 
                 if (band < 0) {
-                    code = tclass_general(mem, t, r, v0, v1, v2, v3);
+                    code = tclass_general(t, r, v0, v1, v2, v3);
                 } else {
                     code = (int16_t)(big - r + 64);
                     code = (int16_t)(code + (int16_t)((uint16_t)band << 7));
@@ -303,8 +315,7 @@ void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
             }
         }
 
-        wr_w(mem, at - 8u,
-             (uint16_t)sis_1abd4((int32_t)code));
+        wr_be16(at - 8, (uint16_t)sis_1abd4((int32_t)code));
     }
 }
 
@@ -588,7 +599,7 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
 
         for (i = 0; i < (int32_t)rows; i++) {
             mem[b->beat] = (uint8_t)(mem[b->beat] + 1u);
-            sis_1aa38(mem, &b->tclass, i & 1,
+            sis_1aa38(&b->tclass, i & 1,
                       (int32_t)(int16_t)rd_w(mem, refp),
                       b->cells + (uint32_t)i * 0xB0u);
             refp += 2u;

@@ -172,7 +172,7 @@ struct sis_tclass {
     const uint8_t *difftab;   /* ROM table: a symbol on a board */
 };
 
-void sis_1aa38(uint8_t *mem, const struct sis_tclass *t, int32_t flag,
+void sis_1aa38(const struct sis_tclass *t, int32_t flag,
                int32_t ref, uint32_t groups);
 
 /* $1AD54: paint one terrain run into the cell block.

@@ -307,7 +307,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1aa38(int32_t flag,
                                                        int32_t ref,
                                                        uint32_t groups)
 {
-    sis_1aa38(ROM3_MEM, &rom3_tclass, flag, ref, groups);
+    sis_1aa38(&rom3_tclass, flag, ref, groups);
 }
 
 /* $18FD0: expand the level header's run-length stream into the

@@ -987,55 +987,55 @@ static void t_tclass(void)
     /* The quick exit: corner 0 non-zero and under 4096 IS the
      * code, whatever else is there. */
     tclass_stage(100, 7000, 8000, 9000, 100);
-    sis_1aa38(mem, &tcctx, 0, 1000, M_GROUPS);
+    sis_1aa38(&tcctx, 0, 1000, M_GROUPS);
     check(get16(M_GROUPS) == 1, "1aa38 a corner 0 under 4096 is the code");
 
     tclass_stage(4095, 0, 0, 0, 4095);
-    sis_1aa38(mem, &tcctx, 0, 1000, M_GROUPS);
+    sis_1aa38(&tcctx, 0, 1000, M_GROUPS);
     check(get16(M_GROUPS) == 1, "1aa38 4095 still takes the quick exit");
 
     /* Four equal corners, above 4096 so the quick exit does not
      * take them first. */
     tclass_stage(5000, 5000, 5000, 5000, (uint16_t)-4032);
-    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    sis_1aa38(&tcctx, 0, 5000, M_GROUPS);
     check(get16(M_GROUPS) == 1, "1aa38 four equal corners give v - ref - 4032");
 
     /* Four zeros are a code of 0, not a subtraction. */
     tclass_stage(0, 0, 0, 0, 1);
-    sis_1aa38(mem, &tcctx, 0, 1000, M_GROUPS);
+    sis_1aa38(&tcctx, 0, 1000, M_GROUPS);
     check(get16(M_GROUPS) == 0, "1aa38 four zero corners give a code of 0");
 
     /* ref + 64 is outside the band, ref - 64 inside it. */
     tclass_stage(5000, 5000, 5000, 5064, 4);
-    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    sis_1aa38(&tcctx, 0, 5000, M_GROUPS);
     check(get16(M_GROUPS) == 1, "1aa38 ref + 64 is outside the band");
 
     tclass_stage(4936, 4936, 4936, 4936, (uint16_t)(4936 - 5000 - 4032));
-    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    sis_1aa38(&tcctx, 0, 5000, M_GROUPS);
     check(get16(M_GROUPS) == 1, "1aa38 ref - 64 is inside the band");
 
     /* A zero corner is exempt from the band, and makes the
      * difference the special 4096 -> band index 31. */
     tclass_stage(5000, 0, 5000, 5000,
                  (uint16_t)(64 + 31 * 128 + 0x2000 + 0x4000 + 0x8000));
-    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    sis_1aa38(&tcctx, 0, 5000, M_GROUPS);
     check(get16(M_GROUPS) == 1, "1aa38 a zero corner is exempt from the band");
 
     /* Two distinct values: difftab[10] is 10 here. */
     tclass_stage(5000, 5000, 5010, 5010,
                  (uint16_t)(74 + 10 * 128 + 0x2000 + 0x4000));
-    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    sis_1aa38(&tcctx, 0, 5000, M_GROUPS);
     check(get16(M_GROUPS) == 1, "1aa38 two values build a band code");
 
     /* Reversed, the bits move to corners 0 and 1. */
     tclass_stage(5010, 5010, 5000, 5000,
                  (uint16_t)(74 + 10 * 128 + 0x1000 + 0x8000));
-    sis_1aa38(mem, &tcctx, 0, 5000, M_GROUPS);
+    sis_1aa38(&tcctx, 0, 5000, M_GROUPS);
     check(get16(M_GROUPS) == 1, "1aa38 the bits follow the larger corners");
 
     /* A difference over 96 falls through to the general path. */
     tclass_stage(5000, 5000, 5100, 5100, 4);
-    sis_1aa38(mem, &tcctx, 0, 5050, M_GROUPS);
+    sis_1aa38(&tcctx, 0, 5050, M_GROUPS);
     check(get16(M_GROUPS) == 1, "1aa38 a difference over 96 goes general");
 
     /* The loop: every group's corner 0 is 50, so each takes the
@@ -1046,7 +1046,7 @@ static void t_tclass(void)
         tclass_stage(50, 0, 0, 0, 50);
         for (g = 0; g < 22u; g++)
             put16(M_GROUPS + g * 8u, 50);
-        sis_1aa38(mem, &tcctx, 0, 1000, M_GROUPS);
+        sis_1aa38(&tcctx, 0, 1000, M_GROUPS);
         check(get16(M_GROUPS + 0u) == 1, "1aa38 group 0 is written");
         check(get16(M_GROUPS + 20u * 8u) == 1, "1aa38 group 20 is written");
         check(get16(M_GROUPS + 21u * 8u) == 1,
@@ -1055,7 +1055,7 @@ static void t_tclass(void)
         tclass_stage(50, 0, 0, 0, 50);
         for (g = 0; g < 22u; g++)
             put16(M_GROUPS + g * 8u, 50);
-        sis_1aa38(mem, &tcctx, 1, 1000, M_GROUPS);
+        sis_1aa38(&tcctx, 1, 1000, M_GROUPS);
         check(get16(M_GROUPS + 20u * 8u) == 1, "1aa38 the flag spares group 20");
         check(get16(M_GROUPS + 21u * 8u) == 0,
               "1aa38 the flag zeroes the last group instead");
