@@ -56,6 +56,7 @@ void rom3_1aa38(int32_t flag, int32_t ref, uint32_t groups);
 void rom3_18fd0(void);
 int32_t rom3_28c38(uint32_t rec);
 int32_t rom3_1b5a6(int32_t v);
+void rom3_12886(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -344,4 +345,28 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_28c38(uint32_t rec)
 __attribute__((section(".rom3_shim"))) int32_t rom3_1b5a6(int32_t v)
 {
     return sis_abs32(v);
+}
+
+/* $12886: swap the two longs at the head of a slot record.
+ *
+ * Five instructions in the ROM and no context: one stack argument, and
+ * the only memory it touches is the record that argument points at.
+ *
+ * BOTH SIDES WRITE THE SAME TWO LONGS, which is what makes it worth
+ * comparing, and is the check the last candidate failed. $288F8 was
+ * backed out because Atari's copy changes no work RAM at all - its
+ * whole effect is a BIOS call - so our port's latch write had nothing
+ * to be compared against. Here the witness is the record itself,
+ * produced by both.
+ *
+ * The swap is also observably a swap: at its one call in the window the
+ * two longs are $1FD40 and $10F91, so a port that did nothing would
+ * differ. Equal values would have made it another vacuous pass, and
+ * that was checked before this shim was written.
+ *
+ * `mem + slot` is how w121b8.c forms the pointer, and ROM3_MEM is null,
+ * so on a board the argument IS the pointer. */
+__attribute__((section(".rom3_shim"))) void rom3_12886(uint32_t slot)
+{
+    sis_swapvel(ROM3_MEM + slot);
 }

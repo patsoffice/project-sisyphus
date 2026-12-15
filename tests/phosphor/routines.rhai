@@ -352,6 +352,39 @@ fn routines(AT, LEN) {
         // First fire is frame 562, from the census.
         "warmup": 550,
         "answer": true
+    },
+    #{
+        // $12886 swaps the two longs at the head of a slot record. Five
+        // instructions, one stack argument, no context, and the only
+        // memory it touches is the record it was handed.
+        //
+        // THE WITNESS IS SHARED, which is the test the previous
+        // candidate failed: $288F8 was backed out because Atari's copy
+        // changes no work RAM at all, so our port's write had nothing to
+        // compare against. An in-place swap is written by both sides by
+        // construction.
+        //
+        // `before` AND `outputs` over the same eight bytes, deliberately.
+        // The pair is what proves a swap happened rather than that two
+        // longs hold some value: reading only the result would pass a
+        // port that wrote the inputs back unchanged whenever the record
+        // happened to arrive already swapped. It also makes a divergence
+        // in the inputs report as a reads difference instead of
+        // masquerading as a wrong answer.
+        //
+        // Checked before the shim was written: at its one call in the
+        // window the longs are $1FD40 and $10F91, so the swap is
+        // observable. Equal values would have been vacuous.
+        "name": "12886",
+        "control": 0x12886,
+        "nargs": 1,
+        "inputs": [],
+        "before": [[0, 8]],
+        "outputs": [[0, 8]],
+        "after": [],
+        // First fire is frame 536, from the census.
+        "warmup": 520,
+        "answer": false
     }
     ]
 }
