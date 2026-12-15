@@ -634,7 +634,15 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_13ade(uint32_t rec)
  * on the low ten bits - and the ROM reaches it the other way about,
  * calling $1C61E at $1C125 and $1C3AF. Both of those call sites are
  * already redirected, so Atari's orientation routine has been calling
- * our interpolator; this makes both halves ours. */
+ * our interpolator; this makes both halves ours.
+ *
+ * 0.91x AGAINST THE ROM, not the 0.73x its own commit message claims.
+ * That number came from ab_cycles before it paired calls by index, and
+ * 0.73x is the best of the twelve rather than the typical one: the
+ * routine costs between 9259 and 15329 cycles on the ROM depending on
+ * how much of the orientation it rebuilds, so min over min flattered
+ * it. The per-call range is 0.73x to 0.91x. A commit message cannot be
+ * corrected, so the number lives here. */
 static struct sis_orient rom3_ori;
 
 __attribute__((section(".rom3_shim"))) void rom3_1c014(uint32_t slot)

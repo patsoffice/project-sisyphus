@@ -20,15 +20,41 @@
 // wrong rather than our painter being half the size. `make rom3`
 // reports the true closure; this reports the true cost.
 //
-// MIN AND MAX, and the gap between them is the point. Stepping counts
-// every cycle that elapses, and an interrupt taken during the call is
-// some of them - the ROM's $1A9CC measures 1881 four times out of five
-// and 7623 once, which is a VBLANK landing inside it. So the MINIMUM is
-// the routine alone. The MAXIMUM is reported beside it because a
-// routine that branches spends different amounts on different inputs,
-// and a min alone would quietly report the cheapest path through one:
-// the painter branches heavily. A wide spread on BOTH sides means
-// branchiness; a wide spread on one means an interrupt landed.
+// PAIRED PER CALL, which is the correction to how this script used to
+// report. Stepping counts every cycle that elapses, and an interrupt
+// taken during a call is some of them - the ROM's $1A9CC measures 1881
+// four times out of five and 7623 once, which is a VBLANK landing
+// inside it - so the headline was min(ours) over min(ROM), the idea
+// being that the minimum is the routine alone.
+//
+// THAT PAIRS UNLIKE CALLS. The two runs make the same twelve calls in
+// the same order, but a branchy routine costs a different amount on
+// each, so min(ours) and min(ROM) are usually DIFFERENT CALLS and
+// their ratio is not a ratio of anything. $1AD54 reported 0.83x before
+// its `mem` drop and 0.92x after, while the paired numbers say it got
+// faster on eleven of the twelve and 7% faster over all of them: the
+// ROM's cheapest call is its eighth and ours moved to its twelfth.
+//
+// So the ratios are taken call by call and the MEDIAN is reported. The
+// median rather than the mean because about one call in twelve carries
+// an interrupt and a mean would carry it too.
+//
+// AN INTERRUPT COSTS ABOUT 5,850 CYCLES here, and it lands in whatever
+// call the phase puts it in, so WHICH pairs are spoiled changes from
+// build to build even though each build is deterministic. That moves
+// the median by a slot when several are spoiled at once: $1AA38 read
+// 1.02x with no spoiled pair and 1.06x with three, on code whose
+// clean pairs were 1.01x and 1.07x in both. So a median that moves
+// without a matching change in the code is checked against the pairs,
+// which `ONLY=` prints: a spoiled pair is one side of one call sitting
+// about 5,850 above where its neighbors put it.
+//
+// Min and max cycles are
+// still printed as the spread - equal min and max is a routine that
+// does the same work every time, and for one of those the old metric
+// was right all along - and the spread of the per-call RATIOS is
+// printed beside them, where a lone outlier is an interrupt rather
+// than a slow path.
 
 const CONTROL_SET = "build/romset-stock";
 const SUB_SET = "build/romset-mod";
@@ -100,6 +126,35 @@ fn ratio(ours, rom) {
     if rom > 0 { (ours * 100) / rom } else { 0 }
 }
 
+// THE MIDDLE RATIO OF THE PAIRED CALLS. Both runs reach the same
+// twelve calls - the game's logic does not depend on our cycle
+// counts, and the control array is identical build to build - so call
+// i on one side is call i on the other and the ratios can be taken
+// per call. The MEDIAN of those is the headline because one call in
+// twelve tends to carry an interrupt, on one side or the other, and a
+// mean would carry it too.
+fn median(xs) {
+    let s = [];
+    for x in xs { s.push(x); }
+    let i = 1;
+    while i < s.len() {
+        let v = s[i];
+        let j = i - 1;
+        while j >= 0 && s[j] > v { s[j + 1] = s[j]; j -= 1; }
+        s[j + 1] = v;
+        i += 1;
+    }
+    s[s.len() / 2]
+}
+
+fn paired_ratios(ours, rom) {
+    let n = if ours.len() < rom.len() { ours.len() } else { rom.len() };
+    let out = [];
+    let i = 0;
+    while i < n { out.push(ratio(ours[i], rom[i])); i += 1; }
+    out
+}
+
 fn show(pct) {
     "" + (pct / 100) + "." + (if pct % 100 < 10 { "0" } else { "" }) +
         (pct % 100) + "x"
@@ -141,14 +196,26 @@ for r in ROUTINES {
 
     let ra = lowest(a);
     let rb = lowest(b);
-    let pct = ratio(rb, ra);
+    let rs = paired_ratios(b, a);
+    let pct = median(rs);
     print("  $" + r.name + ": ROM " + ra + " cycles, ours " + rb +
           " -- " + show(pct) + "   (" + a.len() + "/" + b.len() +
           " calls)");
-    // The spread, which says whether the minimum means much: equal
+    // The spread, which says whether one number means much: equal
     // min and max is a routine that does the same work every time.
+    // The RATIO spread is the one to read for a branchy routine - a
+    // single outlier there is an interrupt, not a slow path.
     print("      spread: ROM " + ra + ".." + highest(a) +
-          ", ours " + rb + ".." + highest(b));
+          ", ours " + rb + ".." + highest(b) +
+          ", per call " + show(lowest(rs)) + ".." + show(highest(rs)));
+    // UNDER ONLY, the calls themselves. Asking for one routine is
+    // asking for the detail, and a wide ratio spread is only readable
+    // against the pairs that produced it: an interrupt shows up as one
+    // side of one pair being several times its neighbors.
+    if ONLY != "" {
+        print("      ROM  per call: " + a);
+        print("      ours per call: " + b);
+    }
     if pct > worst {
         worst = pct;
         worst_name = "$" + r.name;

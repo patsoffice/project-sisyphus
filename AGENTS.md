@@ -212,7 +212,11 @@ Then, in order:
   instead - `mem + a` on a literal null pointer is undefined
   and GCC acts on it.
 - MEASURE THE RATIO as part of adding the routine, with
-  `check-cycles ONLY=`, not as a follow-up.
+  `check-cycles ONLY=`, not as a follow-up. The reported ratio is
+  the MEDIAN of the twelve calls paired by index; an interrupt
+  costs about 5,850 cycles and spoils whichever pair the phase
+  puts it in, so read a surprising median against the pairs
+  `ONLY=` prints rather than believing it.
 - ONE ROUTINE, ONE PORT. `make audit` fails on a routine two
   functions claim and on an exported function whose subject is
   nowhere written; tag the port `(FUN_000xxxxx)` or name it for
