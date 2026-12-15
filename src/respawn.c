@@ -627,7 +627,7 @@ void sis_rstep(uint8_t *mem, uint32_t slot,
  * chunk D holds the rest of respawn.o and has no room
  * left, so sys1.ld deals these two a slice of the
  * first-pass slack. */
-__attribute__((section(".text.atl")))
+SIS_PLACE(".text.atl")
 static void rsp_palfire(uint8_t *mem, const struct sis_18cd2 *t,
                         uint16_t *state)
 {
@@ -648,7 +648,7 @@ static void rsp_palfire(uint8_t *mem, const struct sis_18cd2 *t,
     }
 }
 
-__attribute__((section(".text.atl")))
+SIS_PLACE(".text.atl")
 void sis_18cd2(uint8_t *mem, int count, int flavor,
                const struct sis_18cd2 *t)
 {

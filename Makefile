@@ -456,8 +456,14 @@ ROM3_BIN = $(BUILD)/rom3.bin
 $(BUILD)/rom3:
 	mkdir -p $@
 
+# -DSIS_ROM3 defines src/membus.h's SIS_PLACE away, so the cartridge's
+# placement groups do not survive into this build. A named section is
+# indivisible by -ffunction-sections, so without this one routine in
+# .text.setup drags the whole group and everything it references into
+# the window - which is what stopped $12D6E being substituted.
 $(BUILD)/rom3/%.o: src/%.c $(MEMMAP_H) | $(BUILD)/rom3
-	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections $(DEPFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -DSIS_ROM3 -ffunction-sections -fdata-sections \
+		$(DEPFLAGS) -c $< -o $@
 
 $(ROM3_ELF): $(ROM3_OBJS) rom3.ld $(MEMMAP_LD)
 	$(CC) $(CFLAGS) -T rom3.ld -nostdlib -nostartfiles -Wl,--gc-sections \

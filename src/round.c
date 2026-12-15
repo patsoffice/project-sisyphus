@@ -181,7 +181,7 @@ static void draw_count(const struct sis_round_cont *t, int32_t n,
               3, 1, (int16_t)pen);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int sis_round_continue(const struct sis_round_cont *t)
 {
     uint8_t *mem = t->mem;
@@ -235,7 +235,7 @@ int sis_round_continue(const struct sis_round_cont *t)
     return 1;
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_round_tail(const struct sis_round_tail *t)
 {
     uint8_t *mem = t->mem;
@@ -297,7 +297,7 @@ static void draw_bonus(const struct sis_round_text *t, int8_t n)
     sis_28eb2(t->mem, t->text, n, 0, 0x1D, 9, 2, (int16_t)0x3400);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_round_text(const struct sis_round_text *t)
 {
     uint8_t *mem = t->mem;

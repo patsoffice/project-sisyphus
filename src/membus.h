@@ -211,6 +211,33 @@ extern uint8_t *sis_host_image;
 #define SIS_AT(a) (sis_host_image + (a))
 #endif
 
+/* WHERE A ROUTINE LANDS IN THE CARTRIDGE, and nothing at all to the
+ * ROM3 build.
+ *
+ * sys1.ld places these named groups by object and section to fill the
+ * cartridge's 128K around the data runs and the checksum passes, so
+ * the attribute is a placement decision and has to stay for that
+ * build. It is actively harmful to the other one: a NAMED section
+ * cannot be split by -ffunction-sections, so --gc-sections has to keep
+ * the whole group and everything it references. $12D6E could not be
+ * substituted at all for that reason - reaching one routine in
+ * .text.setup dragged in the entire group and fifteen symbols with it,
+ * including the BIOS model the genuine machine has in silicon.
+ *
+ * So ROM3 objects, which are the same sources compiled a second time at
+ * a different origin, define the placement away and let
+ * -ffunction-sections give every routine its own section. Nothing in
+ * rom3.ld cares where a routine sits: it collects .text and .text.*
+ * wholesale.
+ *
+ * The macro takes the section name rather than there being one macro
+ * per group, so adding a group needs nothing here. */
+#ifdef SIS_ROM3
+#define SIS_PLACE(sec)
+#else
+#define SIS_PLACE(sec) __attribute__((section(sec)))
+#endif
+
 static inline uint16_t rd_be16(const uint8_t *p)
 {
     SIS_EVEN_P(p, 2, "read");

@@ -54,7 +54,7 @@ static uint32_t dead_slot(const struct sis_round_offer *t)
     return 0;
 }
 
-__attribute__((section(".text.offer")))
+SIS_PLACE(".text.offer")
 int sis_round_offer(const struct sis_round_offer *t)
 {
     uint8_t *mem = t->mem;
@@ -203,7 +203,7 @@ int sis_round_offer(const struct sis_round_offer *t)
     return 1;
 }
 
-__attribute__((section(".text.offer")))
+SIS_PLACE(".text.offer")
 void sis_10504(const struct sis_10504 *t)
 {
     sis_round_prep(t->prep);

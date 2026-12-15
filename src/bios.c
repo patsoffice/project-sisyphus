@@ -268,7 +268,7 @@ static inline void bios_put32(uint8_t *mem, uint32_t off, uint32_t v)
     wr_l(mem, off, v);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 /* The three $401Fxx services below land in .text.setup: the
  * catch-all chunk C at $20000 filled up when they were added, so
  * sys1.ld deals them a slice of the chunk I slack alongside the
@@ -293,7 +293,7 @@ int32_t bios_classify(const uint8_t *mem, const struct bios_state *s)
     return (int32_t)((v & 3u) + 1u);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n)
 {
     uint32_t total;
@@ -319,7 +319,7 @@ int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n)
     return 1;
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 uint32_t bios_account(uint8_t *mem, const struct bios_state *s,
                       uint8_t newflags)
 {
@@ -345,7 +345,7 @@ uint32_t bios_account(uint8_t *mem, const struct bios_state *s,
 }
 
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void bios_erase(uint8_t *mem, const struct bios_erase *e, uint32_t desc)
 {
     for (;;) {
@@ -379,7 +379,7 @@ void bios_erase(uint8_t *mem, const struct bios_erase *e, uint32_t desc)
     }
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t bios_dereg(uint8_t *mem, const struct bios_dereg *d, uint32_t desc)
 {
     unsigned int i;
@@ -396,7 +396,7 @@ int32_t bios_dereg(uint8_t *mem, const struct bios_dereg *d, uint32_t desc)
 }
 
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void bios_tpoke(uint8_t *mem, uint32_t base, int32_t index,
                 uint16_t value)
 {
@@ -406,7 +406,7 @@ void bios_tpoke(uint8_t *mem, uint32_t base, int32_t index,
     mem[at + 1u] = (uint8_t)value;
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void bios_vinit(uint8_t *mem, const struct bios_vinit *t)
 {
     uint32_t at;
@@ -430,7 +430,7 @@ void bios_vinit(uint8_t *mem, const struct bios_vinit *t)
 }
 
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 uint32_t bios_hiscore(uint8_t *mem, uint32_t ctl, uint32_t rec,
                       int32_t index)
 {
@@ -554,7 +554,7 @@ void bios_vmode(uint8_t *mem, const struct bios_slice *s,
 #endif
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t bios_budget(uint8_t *mem, const struct bios_state *s)
 {
     int16_t cost = (int16_t)bios_classify(mem, s);
@@ -579,7 +579,7 @@ int32_t bios_budget(uint8_t *mem, const struct bios_state *s)
     return (int32_t)(uint16_t)(((int16_t)mem[s->spare] * 12) / cost);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t bios_afford(uint8_t *mem, const struct bios_state *s, int32_t n)
 {
     int16_t cost = (int16_t)bios_classify(mem, s);
@@ -602,7 +602,7 @@ int32_t bios_afford(uint8_t *mem, const struct bios_state *s, int32_t n)
     return 1;
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t bios_startgame(uint8_t *mem, const struct bios_state *s, int32_t n)
 {
     uint32_t rec;
@@ -633,7 +633,7 @@ int32_t bios_startgame(uint8_t *mem, const struct bios_state *s, int32_t n)
     return 1;
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
                       struct bios_blit *stage, uint32_t desc,
                       uint16_t dst, uint16_t attr)
@@ -691,7 +691,7 @@ int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
 #endif /* __m68k__ */
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t bios_counter(const uint8_t *mem, const struct bios_counter *c,
                      int32_t n)
 {

@@ -147,7 +147,7 @@ void sis_setup(struct sis_setup *t)
  * .text.atl: chunk B holds the rest of slots.o and is
  * nearly full, so sys1.ld deals this routine a slice of
  * the chunk G slack. */
-__attribute__((section(".text.atl")))
+SIS_PLACE(".text.atl")
 void sis_slotreset(const struct sis_slotreset *t)
 {
     uint8_t *mem = t->mem;
@@ -188,7 +188,7 @@ void sis_slotreset(const struct sis_slotreset *t)
  * $10444 and their cmpi.b bounds. The last pass also clears the
  * +0x0C and +0x10 longs and the +0x1F byte ($1043A, $10436 and
  * $1043E), before the index stamp, on the same record. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_armreset(const struct sis_armreset *t)
 {
     const uint32_t base[6] = {
@@ -224,7 +224,7 @@ void sis_armreset(const struct sis_armreset *t)
  * first, matching the 68010 ASL.L plus MOVE.W pair. Lands in
  * .text.setup: chunk B is full, so sys1.ld deals the setup
  * leaves a slice of their own. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_curseed(struct sis_curseed *t)
 {
     uint8_t *mem = t->mem;
@@ -271,7 +271,7 @@ void sis_curseed(struct sis_curseed *t)
  * ROM's CMPI.B loop, which also runs the body once for a zero
  * trip count. Lands in .text.setup with the other setup
  * leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t sis_freescan(const struct sis_freescan *t)
 {
     const uint8_t *mem = t->mem;
@@ -293,7 +293,7 @@ int32_t sis_freescan(const struct sis_freescan *t)
  * byte wins, -1 when none does. The BNE counter makes 2
  * the exact trip total. Lands in .text.setup with the
  * other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t sis_marbfree(const struct sis_marbfree *t)
 {
     const uint8_t *mem = t->mem;
@@ -313,7 +313,7 @@ int32_t sis_marbfree(const struct sis_marbfree *t)
  * byte wins, -1 when none does. The BNE counter makes 4
  * the exact trip total. Lands in .text.setup with the
  * other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t sis_foefree(const struct sis_foefree *t)
 {
     const uint8_t *mem = t->mem;
@@ -334,7 +334,7 @@ int32_t sis_foefree(const struct sis_foefree *t)
  * BNE counter makes 4 the exact trip total, with an early
  * return on a hit. Lands in .text.setup with the other
  * setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t sis_foeheld(const struct sis_foeheld *t)
 {
     const uint8_t *mem = t->mem;
@@ -355,7 +355,7 @@ int32_t sis_foeheld(const struct sis_foeheld *t)
  * BNE counter makes 7 the exact trip total, with an early
  * return on a hit. Lands in .text.setup with the other
  * setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t sis_ghostheld(const struct sis_ghostheld *t)
 {
     const uint8_t *mem = t->mem;
@@ -375,7 +375,7 @@ int32_t sis_ghostheld(const struct sis_ghostheld *t)
  * clear +0x18 byte wins, -1 when none does. The byte BNE
  * counter makes 7 the exact trip total. Lands in
  * .text.setup with the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t sis_ghostfree(const struct sis_ghostfree *t)
 {
     const uint8_t *mem = t->mem;
@@ -396,7 +396,7 @@ int32_t sis_ghostfree(const struct sis_ghostfree *t)
  * arithmetic matches the ROM exactly; the sight walk is
  * the caller's job. Lands in .text.setup with the other
  * setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t)
 {
     uint16_t gx = setup_u16(mem, slot + 0x0Cu);
@@ -417,7 +417,7 @@ void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t)
  * player-slot index flag. The byte BNE counter makes the
  * scan length exact. Lands in .text.setup with the other
  * setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_ghoststep(const struct sis_ghoststep *t)
 {
     uint8_t *mem = t->mem;
@@ -481,7 +481,7 @@ void sis_ghoststep(const struct sis_ghoststep *t)
  * against the record head bytes, indexing the record table
  * by the record index byte. Lands in .text.setup with the
  * other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_ghostmove(const struct sis_ghostmove *t)
 {
     uint8_t *mem = t->mem;
@@ -507,7 +507,7 @@ void sis_ghostmove(const struct sis_ghostmove *t)
  * planting early; the BNE trip totals stay exact on both
  * the free scan and the sweep. Lands in .text.setup with
  * the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_marbplace(struct sis_marbplace *t)
 {
     uint8_t *mem = t->mem;
@@ -601,7 +601,7 @@ void sis_marbplace(struct sis_marbplace *t)
  * BNE counter makes 2 the exact trip total, with an early
  * return on a hit. Lands in .text.setup with the other
  * setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t sis_marbmatch(const struct sis_marbmatch *t)
 {
     const uint8_t *mem = t->mem;
@@ -620,7 +620,7 @@ int32_t sis_marbmatch(const struct sis_marbmatch *t)
 /* Record planter: scan for the first free record, then run
  * sub 0 with the caller pointer; a full table skips the
  * call. Lands in .text.setup with the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_plantrec(const struct sis_plantrec *t)
 {
     struct sis_freescan find;
@@ -642,7 +642,7 @@ void sis_plantrec(const struct sis_plantrec *t)
 /* Word-table copy: ascending word copy, the DBF tail making
  * count the exact word total. Lands in .text.atl with the
  * other setup-pair ports. */
-__attribute__((section(".text.atl")))
+SIS_PLACE(".text.atl")
 void sis_wordcopy(const struct sis_wordcopy *t)
 {
     uint8_t *mem = t->mem;
@@ -732,7 +732,7 @@ void sis_palclear(void)
 /* Table tail: 32-word ascending copy, the ROM's byte
  * counter making 32 the exact trip total. Lands in
  * .text.setup with the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_tabtail(const struct sis_tabtail *t)
 {
     uint8_t *mem = t->mem;
@@ -753,7 +753,7 @@ void sis_tabtail(const struct sis_tabtail *t)
  * matching the ROM's MULU plus ADD pair; the word counter
  * makes $C3 the exact trip total. Lands in .text.setup
  * with the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_lvltable(struct sis_lvltable *t)
 {
     uint8_t *mem = t->mem;
@@ -774,7 +774,7 @@ void sis_lvltable(struct sis_lvltable *t)
  * table tail. The word counter makes $C0 the exact trip
  * total. Lands in .text.setup with the other setup
  * leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_tablecopy(struct sis_tablecopy *t)
 {
     uint8_t *mem = t->mem;
@@ -794,7 +794,7 @@ void sis_tablecopy(struct sis_tablecopy *t)
  * unqueue each record's entry. The BNE counter makes 9
  * the exact trip total. Lands in .text.setup with the
  * other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_recclr(struct sis_recclr *t)
 {
     uint8_t *mem = t->mem;
@@ -816,7 +816,7 @@ void sis_recclr(struct sis_recclr *t)
 /* Neighbor scan: report whether a live record sits near
  * the given point. Lands in .text.setup with the other
  * setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t sis_nearscan(const struct sis_nearscan *t)
 {
     const uint8_t *mem = t->mem;
@@ -840,7 +840,7 @@ int32_t sis_nearscan(const struct sis_nearscan *t)
 /* Pointer matcher: report whether a live drive record
  * holds the caller pointer. Lands in .text.setup with
  * the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int32_t sis_ptrmatch(const struct sis_ptrmatch *t)
 {
     const uint8_t *mem = t->mem;
@@ -864,7 +864,7 @@ int32_t sis_ptrmatch(const struct sis_ptrmatch *t)
  * free scan ends planting early; the BNE counter makes
  * 25 the exact sweep trip total. Lands in .text.setup
  * with the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_transplant(struct sis_transplant *t)
 {
     uint8_t *mem = t->mem;
@@ -943,7 +943,7 @@ void sis_transplant(struct sis_transplant *t)
  * long limit, stopping at the first space, then NUL it
  * when it still fits. Lands in .text.setup with the other
  * setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_spcterm(struct sis_spcterm *t)
 {
     uint8_t *mem = t->mem;
@@ -967,7 +967,7 @@ void sis_spcterm(struct sis_spcterm *t)
  * below land in .text.setup with the other setup leaves, since
  * chunk B is full: adding them to it overflows the $1FFFE
  * checksum fixup and fails the link. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 static void textblit(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                      int16_t y, int16_t attr, uint32_t entry)
 {
@@ -975,14 +975,14 @@ static void textblit(uint8_t *mem, const struct sis_textblit *t, int16_t x,
     bios_stage_blit(t->stage, entry, t->desc, (uint16_t)attr);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_28f62(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr)
 {
     textblit(mem, t, x, y, attr, BIOS_BLIT_WORDS);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr)
 {
@@ -990,7 +990,7 @@ void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
 }
 
 /* The shared body of $28E3C and $28EB2. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 static void textfield(uint8_t *mem, const struct sis_textblit *t, int32_t value,
                       int16_t flags, int16_t x, int16_t y, int16_t width,
                       int16_t attr, uint32_t entry)
@@ -1015,7 +1015,7 @@ static void textfield(uint8_t *mem, const struct sis_textblit *t, int32_t value,
     textblit(mem, t, x, y, attr, entry);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_28e3c(uint8_t *mem, const struct sis_textblit *t, int32_t value,
                int16_t flags, int16_t x, int16_t y, int16_t width,
                int16_t attr)
@@ -1023,7 +1023,7 @@ void sis_28e3c(uint8_t *mem, const struct sis_textblit *t, int32_t value,
     textfield(mem, t, value, flags, x, y, width, attr, BIOS_BLIT_WORDS);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_28eb2(uint8_t *mem, const struct sis_textblit *t, int32_t value,
                int16_t flags, int16_t x, int16_t y, int16_t width,
                int16_t attr)
@@ -1031,7 +1031,7 @@ void sis_28eb2(uint8_t *mem, const struct sis_textblit *t, int32_t value,
     textfield(mem, t, value, flags, x, y, width, attr, BIOS_BLIT_GLYPH);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_286b0(uint8_t *mem, const struct sis_textblit *t, uint32_t srcptr,
                int16_t x, int16_t y, int16_t attr)
 {
@@ -1050,7 +1050,7 @@ void sis_286b0(uint8_t *mem, const struct sis_textblit *t, uint32_t srcptr,
     bios_stage_blit(t->stage, BIOS_BLIT_WORDS, t->desc, (uint16_t)attr);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_286ee(uint8_t *mem, const struct sis_slotword *t, uint32_t wordaddr,
                int8_t idx)
 {
@@ -1081,7 +1081,7 @@ void sis_286ee(uint8_t *mem, const struct sis_slotword *t, uint32_t wordaddr,
     bios_stage_blit(t->stage, BIOS_BLIT_GLYPH, t->desc, (uint16_t)attr);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_28624(uint8_t *mem, const struct sis_scoreup *t)
 {
     struct sis_textblit tb;
@@ -1130,7 +1130,7 @@ static const uint8_t PEN_BLANK[6] = { 0, 1, 2, 0x27, 0x28, 0x29 };
 #define PEN_ONE 12
 #define PEN_TWO 24
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_283c2(uint8_t *mem, const struct sis_peninit *t)
 {
     uint8_t row;
@@ -3757,7 +3757,7 @@ void sis_28fde(uint8_t *mem, const struct sis_textblit *t, int16_t x,
  * routines landed, so sys1.ld deals them to region B1 with the
  * other overflow. Both are leaves, so nothing follows them
  * across the region boundary. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int sis_13d38(uint32_t rec, const struct sis_13d38 *t)
 {
     uint8_t *mem = t->mem;
@@ -3878,7 +3878,7 @@ static void ring_fold(const uint8_t *mem, uint32_t tab, int16_t d3,
     }
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_1815a(uint32_t slot, const struct sis_1815a *t)
 {
     uint8_t *mem = t->mem;
@@ -3963,7 +3963,7 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
     }
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
                   int16_t dir)
 {
@@ -4040,7 +4040,7 @@ int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
 }
 
 /* One slot's respawn: everything $251DE does past its gate. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 static void respawn_slot(uint32_t slot, const struct sis_251de *t)
 {
     uint8_t *mem = t->mem;
@@ -4098,7 +4098,7 @@ static int respawn_due(const uint8_t *mem, uint32_t slot,
     return 0;
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_251de(const struct sis_251de *t)
 {
     uint8_t *mem = t->mem;
@@ -4146,7 +4146,7 @@ void sis_251de(const struct sis_251de *t)
     }
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_1281c(uint32_t slot, const struct sis_1281c *t)
 {
     uint8_t *mem = t->mem;
@@ -4174,7 +4174,7 @@ static int16_t toward(int16_t pos, int16_t target)
     return 0;
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_176d2(uint32_t slot, const struct sis_176d2 *t)
 {
     uint8_t *mem = t->mem;
@@ -4231,7 +4231,7 @@ static int steers(uint8_t mode)
     }
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
 {
     uint8_t *mem = t->mem;
@@ -4280,7 +4280,7 @@ void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
                t->damp->flag);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int sis_1ace0(const struct sis_1ace0 *t)
 {
     uint8_t *mem = t->mem;
@@ -4354,7 +4354,7 @@ int32_t sis_1c61e(const uint8_t *mem, uint32_t tab, int16_t v)
     return (int32_t)(int16_t)((int16_t)(((int32_t)frac * d) >> 10) + base);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 int sis_13ade(uint32_t rec, const struct sis_13ade *t)
 {
     uint8_t *mem = t->mem;
@@ -4647,7 +4647,7 @@ void sis_holes(uint8_t *slot, const struct sis_holes *t)
  * B holds the rest of slots.o and has no room left, so
  * sys1.ld deals these two a slice of the first-pass
  * slack. */
-__attribute__((section(".text.atl")))
+SIS_PLACE(".text.atl")
 void sis_158f6(uint8_t *mem, uint32_t slot, int flag,
                const struct sis_158cc *t)
 {
@@ -4687,7 +4687,7 @@ void sis_158f6(uint8_t *mem, uint32_t slot, int flag,
     }
 }
 
-__attribute__((section(".text.atl")))
+SIS_PLACE(".text.atl")
 void sis_158cc(uint8_t *mem, int flag,
                const struct sis_158cc *t)
 {
@@ -4708,7 +4708,7 @@ void sis_158cc(uint8_t *mem, int flag,
  * the ROM itself puts $253EC in. Without it this lands in .text_b and
  * overflows it into .rodata at $1C000, which is how the placement
  * announced itself. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 static void tick_osc(uint8_t *mem, uint32_t slot)
 {
     int8_t acc = (int8_t)(mem[slot + 0x68u] + mem[slot + 0x69u]);
@@ -4745,7 +4745,7 @@ static void tick_osc(uint8_t *mem, uint32_t slot)
  * THE +$58 TEST ACCEPTS THREE VALUES, each its own compare: zero at
  * $256DE, 53 at $256E6 and 52 at $256F0. 51 and 54 bracket the pair
  * and both fall through, which diff_253ec pins. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 static void arm0(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
 {
     uint8_t v58 = mem[slot + 0x58u];
@@ -4781,7 +4781,7 @@ static void arm0(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
  * teardown, so they are spelled once here. The ROM repeats both
  * sequences inline, which is what a compiler does with two arms of a
  * switch that happen to share code. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 static void arm15_pre(uint8_t *mem, uint32_t slot,
                       const struct sis_253ec *t)
 {
@@ -4800,7 +4800,7 @@ static void arm15_pre(uint8_t *mem, uint32_t slot,
         ++t->calls->shell_declined;
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 static void arm15_down(uint8_t *mem, uint32_t slot,
                        const struct sis_253ec *t)
 {
@@ -4822,7 +4822,7 @@ static void arm15_down(uint8_t *mem, uint32_t slot,
  * call. Arm 1 runs TWO counters: +$57 steps down when non-zero, then
  * +$57 at or above +$56 sends +$56 UP and returns, and below it sends
  * +$56 down with zero tearing down. One chases the other. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 static void arm1(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
 {
     arm15_pre(mem, slot, t);
@@ -4840,7 +4840,7 @@ static void arm1(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
     arm15_down(mem, slot, t);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 static void arm5(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
 {
     arm15_pre(mem, slot, t);
@@ -4853,7 +4853,7 @@ static void arm5(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
     arm15_down(mem, slot, t);
 }
 
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_253ec(uint32_t slot, const struct sis_253ec *t)
 {
     uint8_t *mem = t->mem;

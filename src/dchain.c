@@ -394,7 +394,7 @@ void sis_13068(uint8_t *mem, uint32_t slot,
  * the 25-entry drive walk. The scan loop exits on the count
  * like the ROM's BNE, and the drive walk always runs all 25.
  * Lands in .text.setup with the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_12fd0(const struct sis_12fd0 *t)
 {
     uint8_t *mem = t->mem;
@@ -429,7 +429,7 @@ void sis_12fd0(const struct sis_12fd0 *t)
  * early; the BNE trip totals stay exact on both the free
  * scan and the sweep. Lands in .text.setup with the other
  * setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_foeplace(struct sis_foeplace *t)
 {
     uint8_t *mem = t->mem;
@@ -865,7 +865,7 @@ void sis_199d6(uint8_t *mem, uint32_t rec, const struct sis_199d6 *t)
  * and spawn each record. The +0x19 id passes through to
  * the spawn slot untouched. Lands in .text.setup with
  * the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t)
 {
     uint8_t k;
@@ -913,7 +913,7 @@ void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t)
  * signed bytes, matching the ROM cmpi.b branches; the
  * shift is arithmetic, matching asr.l. Lands in
  * .text.setup with the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_144e4(uint8_t *mem, int p1, int p2,
                const struct sis_144e4 *t)
 {
@@ -960,7 +960,7 @@ void sis_144e4(uint8_t *mem, int p1, int p2,
  * long, publish, ground, mover, packer, spawn. Lives in
  * .text.setup with its caller: the default .text home
  * would overflow chunk F into chunk G. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
                        uint32_t ptr, const struct sis_17346 *t)
 {
@@ -995,7 +995,7 @@ static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
  * A refused free slot abandons planting for the sweep,
  * exactly like the ROM goto. Lands in .text.setup with
  * the other setup leaves. */
-__attribute__((section(".text.setup")))
+SIS_PLACE(".text.setup")
 void sis_17346(uint8_t *mem, int c1, int c2,
                const struct sis_17346 *t)
 {
