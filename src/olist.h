@@ -33,7 +33,6 @@ int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
  * $1F0E2: the byte is zero-extended ($1A7D2 clears D0 first),
  * there is no range bound, and any non-terminator byte reads the
  * long at tab + byte * 4, even past the table's own entries. */
-void sis_sort_by(uint8_t *list, unsigned k, const uint8_t *mem,
-                 uint32_t tab);
+void sis_sort_by(uint8_t *list, unsigned k, uint32_t tab);
 
 #endif

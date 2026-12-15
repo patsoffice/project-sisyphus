@@ -574,7 +574,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1c61e(int32_t v)
 __attribute__((section(".rom3_shim"))) int32_t rom3_1a80a(uint32_t a,
                                                           uint32_t b)
 {
-    return sis_boxover(ROM3_MEM, a, b);
+    return sis_boxover(a, b);
 }
 
 /* $13ADE: lay eight particles around a ring.

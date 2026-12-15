@@ -5359,7 +5359,7 @@ int main(void)
                 put16(mem, 0x502 + k * 2, rows[i].a[k]);
                 put16(mem, 0x522 + k * 2, rows[i].b[k]);
             }
-            check(sis_boxover(mem, 0x500, 0x520) ==
+            check(sis_boxover(0x500, 0x520) ==
                   rows[i].exp, rows[i].tag);
         }
     }

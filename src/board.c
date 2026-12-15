@@ -678,9 +678,9 @@ static const struct sis_1912c board_recwalk = {
 /* The spawn-record tables. The queue is the same $4003BC the
  * display list sorts and $18F46 unqueues from, so a spawn that
  * is torn down gives its entry back to that one queue. */
-#define B_QUEUE 0x4003BCu
+#define B_QUEUE SIS_DLIST_ADDR
 #define B_QEND 0x4003DBu
-#define B_BTAB 0x1F0E2u
+#define B_BTAB SIS_IDMAP_ADDR
 
 static const struct sis_spawn board_spawn = {
     .scratch = 0x400A00u,

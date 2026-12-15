@@ -1631,12 +1631,6 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t);
  * there is nothing left to keep in step. Its contexts carry
  * `struct sis_ext_tables` instead. */
 
-/* Box order: report 0 when record a's box is strictly before
- * record b's and 1 otherwise. Both arguments are RECORD bases
- * with the box at +2, matching $1A80A and sis_extents. The z
- * gate is one-sided by construction in the ROM
- * (FUN_0001a80a). */
-int sis_boxover(const uint8_t *mem, uint32_t a, uint32_t b);
 
 /* Record control tables: request long, counter byte, byte
  * queue, and the queue long table (FUN_00012f44). */

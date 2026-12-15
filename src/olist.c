@@ -100,16 +100,12 @@ int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
  * tests/phosphor/diff_1a7a8.rhai: the ROM swaps when $1A80A
  * answers non-zero and holds when it answers zero, which is the
  * pair already sitting in order. */
-void sis_sort_by(uint8_t *list, unsigned k, const uint8_t *mem,
-                 uint32_t tab)
+void sis_sort_by(uint8_t *list, unsigned k, uint32_t tab)
 {
     unsigned int p = 0;
     unsigned int q = k;
 
     for (;;) {
-        int16_t a[6];
-        int16_t b[6];
-
         if (p >= SIS_OLIST_LISTLEN || q >= SIS_OLIST_LISTLEN ||
             list[p] == SIS_OLIST_END || list[q] == SIS_OLIST_END) {
             return;
@@ -124,14 +120,9 @@ void sis_sort_by(uint8_t *list, unsigned k, const uint8_t *mem,
         /* NO CAST NEEDED ANY MORE, which took a -Wcast-align pragma
          * with it: the words are loaded big-endian rather than
          * reinterpreted where they lie. */
-        load_v(mem + rd_be32(mem + tab +
-                             (size_t)((uint32_t)list[p] * 4u)) + 2, a);
-        load_v(mem + rd_be32(mem + tab +
-                             (size_t)((uint32_t)list[q] * 4u)) + 2, b);
-        /* $1A7E6: the ROM swaps when $1A80A answers non-zero and
-         * holds when it answers zero, which is the pair already
-         * being in order. */
-        if (sis_overlap(a, b) != 0) {
+        if (sis_boxover(rd_be32(SIS_AT(tab + (uint32_t)list[p] * 4u)),
+                        rd_be32(SIS_AT(tab + (uint32_t)list[q] * 4u)))
+            != 0) {
             uint8_t t = list[p];
 
             list[p] = list[q];

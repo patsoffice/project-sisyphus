@@ -201,9 +201,9 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
         /* The passes resolve each queue byte through the id map
          * themselves, zero-extended like $1A7A8, so bytes past
          * the table keep comparing instead of ending the pass. */
-        sis_sort_by(list, 1, mem, t->idmap);
-        sis_sort_by(list, 2, mem, t->idmap);
-        sis_sort_by(list, 3, mem, t->idmap);
+        sis_sort_by(list, 1, t->idmap);
+        sis_sort_by(list, 2, t->idmap);
+        sis_sort_by(list, 3, t->idmap);
     }
     /* $26FD0: publish the flipped option word. $26F3E reads
      * $4003AE, XORs bit 3 and stores the result to $4003B0,

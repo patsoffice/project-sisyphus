@@ -2633,63 +2633,6 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
     return (int)(int16_t)(int8_t)z;
 }
 
-/* -O2 AND POINTERS, measured in order: 1.28x against the ROM, 1.21x
- * at -O2, 1.17x once both record bases are pointers rather than twelve
- * index computations. 527 cycles to 499 to 483.
- *
- * THE REMAINING 72 ARE THE CALL BOUNDARY, not the body. Our prologue
- * saves six registers and allocates a twelve-byte frame where the ROM
- * saves four and allocates none, and the shim pushes THREE longs
- * because the port takes `mem` as an argument that is always null in
- * this image. That last cost is systemic: every shim pays a pushed
- * long for it, which is most of the gap on the small routines
- * ($28608 at 2.40x, $28C38 at 2.74x) and noise on the large ones. */
-__attribute__((optimize("O2")))
-int sis_boxover(const uint8_t *mem, uint32_t a, uint32_t b)
-{
-    /* Both arguments are RECORD bases with the box at +2, which
-     * is what $1A80A does: A1 is read at +2 through +$C at
-     * $1A816 and A0 at the same offsets at $1A842. A record's
-     * +0 and +1 are its flavour and index bytes, and sis_extents
-     * puts the box at rec+2 to match. */
-    const uint8_t *pa = mem + a;
-    const uint8_t *pb = mem + b;
-    int16_t x1 = (int16_t)rd_be16(pa + 2);
-    int16_t y1 = (int16_t)rd_be16(pa + 4);
-    int16_t z1 = (int16_t)rd_be16(pa + 6);
-    int16_t xw1 = (int16_t)rd_be16(pa + 8);
-    int16_t yh1 = (int16_t)rd_be16(pa + 10);
-    int16_t zd1 = (int16_t)rd_be16(pa + 12);
-    int16_t x2 = (int16_t)rd_be16(pb + 2);
-    int16_t y2 = (int16_t)rd_be16(pb + 4);
-    int16_t z2 = (int16_t)rd_be16(pb + 6);
-    int16_t xw2 = (int16_t)rd_be16(pb + 8);
-    int16_t yh2 = (int16_t)rd_be16(pb + 10);
-    int16_t zd2 = (int16_t)rd_be16(pb + 12);
-
-    if (x2 + y2 + z2 < xw1 + yh1 + zd1) {
-        if (x1 + y1 + z1 < xw2 + yh2 + zd2) {
-            if (y2 < yh1) {
-                if (y1 < yh2) {
-                    if (x2 < xw1) {
-                        if (x1 < xw2) {
-                            if (z2 < zd1)
-                                return 1;
-                            return 0;
-                        }
-                        return 1;
-                    }
-                    return 0;
-                }
-                return 1;
-            }
-            return 0;
-        }
-        return 1;
-    }
-    return 0;
-}
-
 void sis_recctl(uint8_t *mem, uint32_t rec, int sub, uint32_t ptr,
                 const struct sis_recctl *t)
 {
@@ -2967,7 +2910,7 @@ void sis_spawnrec(uint8_t *mem, int a, int b,
     sis_extents((struct sis_extent_head *)box, &t->ext);
 #pragma GCC diagnostic pop
     while (q < t->qend && (int8_t)mem[q] != -1 &&
-           sis_boxover(mem,
+           sis_boxover(
                        setup_u32(mem, t->btab +
                                  (uint32_t)(int8_t)mem[q] * 4u),
                        t->scratch) == 0)

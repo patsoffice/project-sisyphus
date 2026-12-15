@@ -12,4 +12,11 @@
 
 int sis_overlap(const int16_t a[6], const int16_t b[6]);
 
+/* Box order: report 0 when record a's box is strictly before
+ * record b's and 1 otherwise. Both arguments are RECORD bases
+ * with the box at +2, matching $1A80A and sis_extents. The z
+ * gate is one-sided by construction in the ROM
+ * (FUN_0001a80a). */
+int sis_boxover(uint32_t a, uint32_t b);
+
 #endif

@@ -185,9 +185,9 @@ int main(void)
     list[0] = 0;
     list[1] = 1;
     list[2] = 0xFF;
-    sis_sort_by(list, 1, mem, 0);
+    sis_sort_by(list, 1, 0);
     check(list[0] == 0 && list[1] == 1, "sort holds ordered");
-    sis_sort_by(list, 1, mem, 0);
+    sis_sort_by(list, 1, 0);
     check(list[0] == 0 && list[1] == 1, "sort holds again");
 
     /* The reverse: record 1 now sits strictly before record 0,
@@ -197,11 +197,11 @@ int main(void)
     list[0] = 0;
     list[1] = 1;
     list[2] = 0xFF;
-    sis_sort_by(list, 1, mem, 0);
+    sis_sort_by(list, 1, 0);
     check(list[0] == 1 && list[1] == 0, "sort swaps reversed");
     /* Once swapped the pair is in order, so the pass is stable
      * and leaves it alone rather than swapping back. */
-    sis_sort_by(list, 1, mem, 0);
+    sis_sort_by(list, 1, 0);
     check(list[0] == 1 && list[1] == 0, "sort settles");
 
     /* The boundary: a max sum equal to the next min sum still
@@ -211,7 +211,7 @@ int main(void)
     list[0] = 0;
     list[1] = 1;
     list[2] = 0xFF;
-    sis_sort_by(list, 1, mem, 0);
+    sis_sort_by(list, 1, 0);
     check(list[0] == 0 && list[1] == 1, "sort holds touching");
 
     /* The three-pass sequence $26F3E runs, at k of 1, 2 and 3,
@@ -240,19 +240,19 @@ int main(void)
         list[4] = 4;
         list[5] = 0xFF;
 
-        sis_sort_by(list, 1, mem, 0);
+        sis_sort_by(list, 1, 0);
         check(list[0] == 1 && list[1] == 2 && list[2] == 0 &&
               list[3] == 3 && list[4] == 4, "three-pass k1");
-        sis_sort_by(list, 2, mem, 0);
+        sis_sort_by(list, 2, 0);
         check(list[0] == 0 && list[1] == 2 && list[2] == 1 &&
               list[3] == 3 && list[4] == 4, "three-pass k2");
-        sis_sort_by(list, 3, mem, 0);
+        sis_sort_by(list, 3, 0);
         check(list[0] == 0 && list[1] == 2 && list[2] == 1 &&
               list[3] == 3 && list[4] == 4, "three-pass k3");
 
-        sis_sort_by(list, 1, mem, 0);
-        sis_sort_by(list, 2, mem, 0);
-        sis_sort_by(list, 3, mem, 0);
+        sis_sort_by(list, 1, 0);
+        sis_sort_by(list, 2, 0);
+        sis_sort_by(list, 3, 0);
         check(list[0] == 0 && list[1] == 1 && list[2] == 2 &&
               list[3] == 3 && list[4] == 4, "three-pass second run");
     }
@@ -273,7 +273,7 @@ int main(void)
     list[1] = 32;
     list[2] = 1;
     list[3] = 0xFF;
-    sis_sort_by(list, 1, mem, 0);
+    sis_sort_by(list, 1, 0);
     check(list[0] == 0 && list[1] == 1 && list[2] == 32 &&
           list[3] == 0xFF, "sort holds then swaps past range");
 
@@ -288,7 +288,7 @@ int main(void)
     list[1] = 32;
     list[2] = 1;
     list[3] = 0xFF;
-    sis_sort_by(list, 1, mem, 0);
+    sis_sort_by(list, 1, 0);
     check(list[0] == 32 && list[1] == 0 && list[2] == 1 &&
           list[3] == 0xFF, "sort swaps then holds past range");
 
@@ -305,7 +305,7 @@ int main(void)
     list[1] = 0;
     list[2] = 1;
     list[3] = 0xFF;
-    sis_sort_by(list, 1, mem, 0);
+    sis_sort_by(list, 1, 0);
     check(list[0] == 0 && list[1] == 0x80 && list[2] == 1 &&
           list[3] == 0xFF, "sort zero-extends past 0x7f");
 

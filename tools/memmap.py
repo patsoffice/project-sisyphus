@@ -428,6 +428,31 @@ CELLS = [
     # was measured independently and lands exactly on sis_extab_t0e,
     # which is the chain arriving at an answer already known.
     (
+        "sis_idmap",
+        0x1F0E2,
+        124,
+        ROM,
+        "The lookup $1A7A8 sorts through: one pointer per object slot, "
+        "which is where the length comes from and what corroborates it. "
+        "MEASURED as 31 entries on an exact $E stride, $4001DC through "
+        "$40038D, with entry 31 off the stride and out of work RAM - "
+        "and 31 is SIS_OLIST_NSLOTS, the slot count the port already "
+        "had. The records begin where sis_extab_t1's end, which is the "
+        "same chain $1B12A's tables sit in. Loaded as a long immediate "
+        "at $1A7C0 and read by the sort's compare.",
+    ),
+    (
+        "sis_dlist",
+        0x4003BC,
+        32,
+        RAM,
+        "The display list $1A7A8 reorders and $26B66 pushes onto: 32 "
+        "bytes of slot ids, $FF terminated. The length is the ROM's "
+        "own bound - $1A7BC takes `lea %a2@(32),%a5` as the end - and "
+        "it is SIS_OLIST_LISTLEN, which the port already had at 32. "
+        "Loaded as a long immediate at $1A7B2.",
+    ),
+    (
         "sis_extab_t1",
         0x1EFF6,
         8,
