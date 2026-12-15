@@ -3110,22 +3110,22 @@ int main(void)
                 put16(mem, LP_TAB + k * 2u, lt[k]);
 
             /* idx 0, frac 0: exactly the entry. */
-            check(sis_1c61e(mem, LP_TAB, (int16_t)(0xC << 10)) == 100,
+            check(sis_1c61e(LP_TAB, (int16_t)(0xC << 10)) == 100,
                   "1c61e a zero fraction lands on the entry");
             /* idx 0, half way to 200. */
-            check(sis_1c61e(mem, LP_TAB, (int16_t)((0xC << 10) + 0x200))
+            check(sis_1c61e(LP_TAB, (int16_t)((0xC << 10) + 0x200))
                       == 150,
                   "1c61e a half fraction is halfway");
             /* idx 1 rises into the straddling pair: $7FF0 to
              * $8010 is a WORD delta of $20, not -$FFE0. */
-            check(sis_1c61e(mem, LP_TAB, (int16_t)((0xD << 10) + 0x200))
+            check(sis_1c61e(LP_TAB, (int16_t)((0xD << 10) + 0x200))
                       == 200 + (int16_t)((0x7FF0 - 200) / 2),
                   "1c61e the delta is a word subtract");
             /* idx 4 falls from 0 to $FFFF, a delta of -1, and
              * $3FF of that shifts to -1 rather than 0: ASR
              * floors, so a downhill pair rounds away from zero
              * where a divide would round toward it. */
-            check(sis_1c61e(mem, LP_TAB, (int16_t)((0x10 << 10) + 0x3FF))
+            check(sis_1c61e(LP_TAB, (int16_t)((0x10 << 10) + 0x3FF))
                       == -1,
                   "1c61e a downhill pair floors rather than truncates");
         }

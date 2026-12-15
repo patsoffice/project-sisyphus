@@ -4155,17 +4155,27 @@ void sis_180be(const struct sis_180be *t)
     mem[t->outb] = mem[win + 0xC7u];
 }
 
-int32_t sis_1c61e(const uint8_t *mem, uint32_t tab, int16_t v)
+/* NO `mem`, AND NO WAY TO MEASURE IT. The $1C61E row in routines.rhai
+ * watches sis_table_lookup rather than rom3_1c61e, because $1C014 is
+ * substituted and both of this routine's call sites are inside it - so
+ * the shim is entered zero times and the table interpolation the game
+ * actually runs is the OTHER port of this same routine. The row read
+ * 1.41x before this change and 1.41x after, which is the measurement
+ * saying nothing rather than the change costing nothing. The two
+ * spellings are the duplicate pair UNTAGGED_OK records in
+ * tools/coverage.py; reconciling them is what would make this
+ * measurable. */
+int32_t sis_1c61e(uint32_t tab, int16_t v)
 {
     /* Logical on the way down, signed on the bias. */
     int16_t idx = (int16_t)(((uint16_t)v >> 10) - 0xCu);
     int16_t frac = (int16_t)(v & 0x3FF);
-    int16_t base = (int16_t)setup_u16(mem,
-                                     tab + (uint32_t)((int32_t)idx * 2));
-    int16_t next = (int16_t)setup_u16(mem,
-                                     tab
-                                         + (uint32_t)(((int32_t)idx + 1)
-                                                      * 2));
+    /* One address for the pair, which is what the ROM does: the
+     * next entry is this one plus two whether or not the index
+     * went negative, because both are formed modulo 2^32. */
+    const uint8_t *p = SIS_AT(tab + (uint32_t)((int32_t)idx * 2));
+    int16_t base = (int16_t)rd_be16(p);
+    int16_t next = (int16_t)rd_be16(p + 2);
     /* A word subtract, so a straddling pair wraps. */
     int16_t d = (int16_t)((uint16_t)next - (uint16_t)base);
 

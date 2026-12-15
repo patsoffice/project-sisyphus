@@ -659,7 +659,7 @@ int sis_13d38(uint32_t rec, const struct sis_13d38 *t);
  * the bottom. The delta is a WORD subtract, so a pair that
  * straddles the 16-bit wrap gives a wrapped difference. The
  * answer is sign extended to a long. */
-int32_t sis_1c61e(const uint8_t *mem, uint32_t tab, int16_t v);
+int32_t sis_1c61e(uint32_t tab, int16_t v);
 
 /* Effort pick (FUN_000180BE): add the absolute values of each
  * player slot's +0xC6 and +0xC7 bytes and copy the LARGER

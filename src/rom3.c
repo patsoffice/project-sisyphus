@@ -557,7 +557,7 @@ __attribute__((section(".rom3_shim"))) void rom3_26b10(void)
  * difference. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_1c61e(int32_t v)
 {
-    return sis_1c61e(ROM3_MEM, SIS_INTERPTAB_ADDR, (int16_t)v);
+    return sis_1c61e(SIS_INTERPTAB_ADDR, (int16_t)v);
 }
 
 /* $1A80A: do two boxes overlap?
