@@ -705,6 +705,15 @@ callmap:
 callsites:
 	python3 tools/callsites.py
 
+# WHICH ROUTINE TO SUBSTITUTE NEXT, which used to take longer than
+# porting one. Static and instant on its own; CENSUS=<romdir> also
+# runs the emulator over every candidate at once to say which the game
+# actually ENTERS - the question that decides a pick and the one
+# nothing in the source answers.
+candidates:
+	python3 tools/candidates.py $(if $(CENSUS),--census $(CENSUS)) \
+		$(if $(LIMIT),--limit $(LIMIT))
+
 # ROM port coverage: live Ghidra inventory as the denominator,
 # ported-% from the FUN_ citations in src/, ROM-verified-%
 # from the differential tests. Report-only: prints numbers
@@ -893,6 +902,6 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
 .PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
-	check-membus clean-tests callsites \
+	check-membus clean-tests callsites candidates \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
