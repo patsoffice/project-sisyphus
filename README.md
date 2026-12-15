@@ -499,6 +499,87 @@ make rom3               # the ROM3 image, and what it substitutes
 make check-sub MAME_ROMS=/path/to/roms   # judged by the real game
 ```
 
+That is the set to watch before a commit. During an edit it is
+the wrong set: run `make run-test_<name>` for one host binary,
+`make check-sub ONLY=<name>` for one row, and while something is
+FAILING run only the failing thing. Before reaching for
+`check-sub` or `check-cycles` at all, ask whether the change can
+reach the substituted image:
+
+```sh
+m68k-none-elf-nm build/rom3.elf | grep <symbol>
+```
+
+A symbol outside the ROM3 closure cannot change that image, so
+those gates have nothing to say about it.
+
+### Choosing what to substitute next
+
+```sh
+make candidates                                   # static, instant
+make candidates CENSUS=/path/to/roms              # + reachability
+make candidates CENSUS=/path/to/roms LIMIT=40
+```
+
+Three things decide whether a routine is worth the next commit,
+and only one of them is visible in the source: whether a direct
+call site exists with room for the 6-byte entry patch; what the
+shim will cost, which the port's own prototype says - plain
+scalars are a one-line shim, a context of sub-contexts is a day;
+and **whether the game enters it at all**. That last one is the
+one that bites. `$160D4` is a two-line shim with five call sites
+that attract never enters and the recorded game never enters, so
+a differential has nothing to compare, and nothing in the
+disassembly says so. `tests/phosphor/census.rhai` answers it by
+stopping on whichever candidate comes next, and reports the
+first-fire frame a row's `warmup` needs as well.
+
+Of 119 substitutable candidates, 55 are entered.
+
+### What a passing differential does not prove
+
+A row can agree on every call and witness nothing. The written
+region may be unchanged on the compared path, the cleared region
+may already be zero, or the routine's interesting branch may
+never be taken - `$1A7A8` swaps on 4 calls out of 2158, and a
+window without one of those agrees with the swap direction
+inverted. So **break the port on purpose and watch the row
+fail**; a teeth test that passes has condemned the window, not
+blessed the code.
+
+Warm early, too. Attract is free-running and our cycle counts
+differ from Atari's, so a few thousand frames in, the two runs
+hold different state and a correct port fails on phase. Reading
+the record on the way in re-pairs a routine that is HANDED its
+state and cannot re-pair one that CHASES it through a table.
+
+### When the gates are green and the game is broken
+
+Diff the patched image against the stock one and read every
+changed run as a patch site: anything that is not a 4-byte call
+operand or a 6-byte entry JMP is the suspect. `make check-sub`
+compares only the routines it substitutes, and `substitute.py`
+only checks that each checksum pass still ends `$FF`, so neither
+can see a byte written *outside* a compared routine. A checksum
+fixup sat on a live `BNE` at `$17FFE` for months with both
+green; what landed there was whatever the sums needed, which is
+why one routine more or less decided between a harmless `asl.w`
+and a wrecked instruction stream.
+
+Replaying a `.phmi` recording and reading
+`exceptions(0, true, N)` for anything whose kind is not
+`"interrupt"` names the faulting PC directly.
+
+### One routine, one port
+
+`make audit` fails on a routine that two functions name as their
+subject, and on an exported function whose subject is nowhere
+written. Both halves matter: `$1B12A` carried two ports for
+months, each right where the other was wrong, and the reason
+nothing noticed is that one of them was **untagged** - counted by
+nothing and colliding with nothing. Tag a port `(FUN_000xxxxx)`
+in its doc comment or name it for its address.
+
 ## References
 
 Linked, not copied: these stay in their own repos and we cite them.

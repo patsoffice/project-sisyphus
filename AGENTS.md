@@ -164,6 +164,74 @@ new findings), and `make check-phosphor MAME_ROMS=...`
 watch yourself in this session is not evidence: re-run the
 suite after the last edit.
 
+THAT IS THE PRE-COMMIT SET, NOT THE EDIT LOOP. While
+iterating, run only what the change can reach, and while
+something is FAILING run only the failing thing:
+
+- `make run-test_<name>` runs one host binary; `make check`
+  runs all 19 groups and takes about three minutes.
+- `make check-sub ONLY=<name>` and `make check-cycles
+  ONLY=<name>` run one routine's row.
+- Before either of those, ask whether the change reaches the
+  substituted image at all: `m68k-none-elf-nm build/rom3.elf |
+  grep <symbol>`. A symbol outside the ROM3 closure cannot
+  change that image, and those two gates then have nothing to
+  report - four minutes each.
+- A comment-only or test-only change does not imply
+  `check-phosphor`.
+
+### Substituting a routine (this repo)
+
+`make candidates` ranks what is worth doing next and
+`CENSUS=<romdir>` adds the question that actually decides it.
+Three things gate a candidate and only one is visible in the
+source: whether a direct call site exists with room for the
+entry patch; what the shim costs, which the port's prototype
+says; and WHETHER THE GAME ENTERS IT. $160D4 is a two-line
+shim with five call sites that nothing ever calls.
+
+Then, in order:
+
+- PROVE THE WITNESS BEFORE WRITING THE ROW. It must vary and
+  both sides must write it. A routine whose compared calls all
+  take a path with no effect agrees with a broken port: $1A7A8
+  swaps on 4 calls in 2158, and a window without one passes
+  with the swap direction inverted.
+- A TEETH TEST CAN CONDEMN THE WINDOW, not just the code.
+  Break the port deliberately and watch the row fail. If it
+  passes, the window is vacuous however many calls agree.
+- WARM EARLY. Attract is free-running and our cycle counts
+  differ, so by a few thousand frames the two runs hold
+  different state and a right port fails on phase. `before`
+  re-pairs a routine handed its state ($28C38) and cannot
+  re-pair one that chases it ($1B12A, $1A7A8).
+- DROP `mem`. A routine entering ROM3 reads through `SIS_AT`
+  rather than taking a base the shim fills with null: that base
+  costs a pushed long per call and an add per access, worth
+  1.17x to 0.88x on $1A80A. Do NOT pass `SIS_AT(0)` as a base
+  instead - `mem + a` on a literal null pointer is undefined
+  and GCC acts on it.
+- MEASURE THE RATIO as part of adding the routine, with
+  `check-cycles ONLY=`, not as a follow-up.
+- ONE ROUTINE, ONE PORT. `make audit` fails on a routine two
+  functions claim and on an exported function whose subject is
+  nowhere written; tag the port `(FUN_000xxxxx)` or name it for
+  its address. An untagged port is counted by nothing and
+  collides with nothing, which is how $1B12A kept two.
+
+### When a green suite and a broken game disagree
+
+Diff the patched image against the stock one and read every
+changed run as a patch site; anything that is not a 4-byte call
+operand or a 6-byte entry JMP is the suspect. `make check-sub`
+compares only the routines it substitutes and `substitute.py`
+only checks that the sums still end $FF, so neither can see a
+byte written OUTSIDE a compared routine - a checksum fixup
+landed on a live BNE at $17FFE for months with both green.
+Replaying a `.phmi` recording and reading
+`exceptions(0, true, N)` for anything whose kind is not
+"interrupt" names the faulting PC directly.
+
 ### External references
 
 `reference/marble-love` is a pinned submodule, reference only. Read
