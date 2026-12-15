@@ -302,7 +302,7 @@ struct sis_bobj {
     uint32_t count;
 };
 
-void sis_18dca(uint8_t *mem, const struct sis_bobj *b);
+void sis_18dca(const struct sis_bobj *b);
 
 /* $28D02: save-and-stamp, or restore, the scroll seam.
  *

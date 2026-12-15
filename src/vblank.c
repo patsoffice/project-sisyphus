@@ -350,10 +350,13 @@ void sis_1ac18(uint8_t *mem, const struct sis_ball *b)
 
 /* -O2 FOR THIS ONE FUNCTION, measured in order: 1.49x against the ROM
  * with the record reached by index, 1.26x once it is a pointer walked
- * by ten, and 1.07x at -O2. See sis_1a9cc for why the tree is -Os and
- * why the flag is spent per routine rather than across the port. */
+ * by ten, 1.07x at -O2, and 0.90x once the `mem` base went and both
+ * the record and the count byte were reached through SIS_AT - 973
+ * cycles to 817, which is the largest single drop any of these four
+ * steps bought. See sis_1a9cc for why the tree is -Os and why the flag
+ * is spent per routine rather than across the port. */
 __attribute__((optimize("O2")))
-void sis_18dca(uint8_t *mem, const struct sis_bobj *b)
+void sis_18dca(const struct sis_bobj *b)
 {
     uint8_t i = 0;
 
@@ -362,13 +365,13 @@ void sis_18dca(uint8_t *mem, const struct sis_bobj *b)
     /* A POINTER WALKED BY TEN, not an index multiplied by it. With `r`
      * as an offset the compiler rebuilt the record address every pass -
      * five adds to synthesize i * 10, then a separate `lea` for each of
-     * the four fields, with `mem` in every effective address - where the
-     * ROM keeps the record in an address register and reaches the
-     * fields as displacements. Same cause as $1ABD4's header records,
-     * and `mem` is a parameter here so the cursor costs no fixture. */
-    uint8_t *r = mem + b->rec;
+     * the four fields, with a base in every effective address - where
+     * the ROM keeps the record in an address register and reaches the
+     * fields as displacements. Same cause as $1ABD4's header records. */
+    uint8_t *r = SIS_AT(b->rec);
+    const uint8_t *count = SIS_AT(b->count);
 
-    while (i != mem[b->count]) {
+    while (i != *count) {
         int16_t dx = (int16_t)rd_be16(r + 4);
         int16_t dy = (int16_t)rd_be16(r + 6);
         int16_t cx = (int16_t)(uint16_t)(rd_be16(r + 4) + rd_be16(r));
@@ -728,7 +731,7 @@ void sis_28788(uint8_t *mem, const struct sis_vblank *v)
 
         wr_w(mem, v->opt, flip);
         wr_w(mem, v->reg_opt, flip);
-        sis_18dca(mem, v->bobj);
+        sis_18dca(v->bobj);
         (void)sis_build(v->bt, v->list, rd_w(mem, v->opt),
                         mem[v->build], v->xt, v->pg, v->count);
     }

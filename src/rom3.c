@@ -416,7 +416,7 @@ static const struct sis_bobj rom3_bobj = {
 
 __attribute__((section(".rom3_shim"))) void rom3_18dca(void)
 {
-    sis_18dca(ROM3_MEM, &rom3_bobj);
+    sis_18dca(&rom3_bobj);
 }
 
 /* $28608: add a delta into a slot's +$BC long and request its score

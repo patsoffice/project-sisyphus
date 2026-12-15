@@ -693,7 +693,7 @@ static void bobj(int16_t x, int16_t y, int16_t dx, int16_t dy)
     wr_w(V_BOBJ + 4u, (uint16_t)dx);
     wr_w(V_BOBJ + 6u, (uint16_t)dy);
     mem[V_BCNT] = 1;
-    sis_18dca(mem, &obctx);
+    sis_18dca(&obctx);
 }
 
 static void t_18dca(void)
@@ -760,7 +760,7 @@ static void t_18dca(void)
         }
     }
     mem[V_BCNT] = 2;
-    sis_18dca(mem, &obctx);
+    sis_18dca(&obctx);
     check(rd_w(V_BOBJ) == 101 * 16, "18dca record 0 moves");
     check(rd_w(V_BOBJ + 10u) == 101 * 16, "18dca record 1 on a 10 stride");
     check(rd_w(V_BOBJ + 20u) == 100 * 16, "18dca record 2 does not");
@@ -769,7 +769,7 @@ static void t_18dca(void)
     wr_w(V_BOBJ, 100 * 16);
     wr_w(V_BOBJ + 4u, 16);
     mem[V_BCNT] = 0;
-    sis_18dca(mem, &obctx);
+    sis_18dca(&obctx);
     check(rd_w(V_BOBJ) == 100 * 16, "18dca a count of 0 walks nothing");
 }
 
