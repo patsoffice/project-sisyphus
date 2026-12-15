@@ -1731,7 +1731,10 @@ void sis_emitpen(uint8_t *mem, int pen,
  * specialised routine per queue with the addresses as instruction
  * literals, where this port has one function and a context per queue -
  * $26B66's own pair is sis_dispq in the generated map. */
-void sis_qpush(uint32_t qc, uint32_t cap, uint8_t v);
+/* `v` is int32_t, not uint8_t, and that is a cycle decision rather
+ * than a widening: this reads a byte off its own frame, so a caller
+ * narrowing first spends 26 cycles masking bits nobody reads. */
+void sis_qpush(uint32_t qc, uint32_t cap, int32_t v);
 
 /* Publish quantize: split the published point into tile
  * indices and sub-tiles (FUN_0001bb50). */

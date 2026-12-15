@@ -115,7 +115,9 @@ __attribute__((section(".rom3_shim"))) void rom3_1a9cc(uint32_t dst,
  * byte written rather than D0. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_26b66(int32_t v)
 {
-    sis_qpush(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 7u, (uint8_t)v);
+    /* No cast: sis_qpush takes the long and narrows at its own store,
+     * which is what the ROM does too. */
+    sis_qpush(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 7u, v);
     return v;
 }
 

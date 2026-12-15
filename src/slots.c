@@ -2864,7 +2864,7 @@ void sis_emitpen(uint8_t *mem, int pen,
     }
 }
 
-void sis_qpush(uint32_t qc, uint32_t cap, uint8_t v)
+void sis_qpush(uint32_t qc, uint32_t cap, int32_t v)
 {
     uint8_t *cell = SIS_AT(qc);
     uint32_t cur = rd_be32(cell);
@@ -2874,7 +2874,12 @@ void sis_qpush(uint32_t qc, uint32_t cap, uint8_t v)
      * instructions are straight-line - so it is not reproduced. The one
      * difference it could make is to an interrupt handler that read the
      * cursor between them and saw zero. */
-    *SIS_AT(cur) = v;
+    /* NARROWED HERE, not at the call. The ROM reads a byte off its own
+     * stack frame and so does this - `move.b %sp@(15)` - so a caller
+     * masking the value first is 26 cycles spent on bits nobody reads.
+     * Taking an int32_t and narrowing at the store is what lets the
+     * byte store do it for free. */
+    *SIS_AT(cur) = (uint8_t)v;
     cur += 1u;
     if (cur > cap)
         cur = cap;
