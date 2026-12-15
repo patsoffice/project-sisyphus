@@ -27,11 +27,18 @@ neither numerator nor denominator - see the head of src/bios.h.
 Unit-tested only is the difference. The report is advisory and
 never fails on a number.
 
-IT FAILS ON ONE THING: a routine two functions name as their
-subject, which means it is ported twice. `make audit` runs that
-check alone through --ports-only. The numbers above cannot show
-this defect - they count a routine once however many ports it
-has - and $1B12A had two for months because of it.
+IT FAILS ON TWO THINGS, and `make audit` runs both alone through
+--ports-only:
+
+- a routine two functions name as their subject, which means it
+  is ported twice. The numbers above cannot show this defect -
+  they count a routine once however many ports it has - and
+  $1B12A had two for months because of it.
+- an exported function whose subject is nowhere written, which
+  is the hole that hid the first one: sis_extents carried no tag
+  at all, so nothing counted it and nothing collided with it.
+  A RATCHET - the 40 unclassified exports of 2026-12-15 are
+  grandfathered in UNTAGGED_OK and a new one fails.
 
 Usage:
     python3 tools/coverage.py [--redump] [--ports-only]
@@ -127,11 +134,11 @@ def collect_ported(inventory):
 # bare FUN_ tag anywhere proves nothing. `(FUN_000193d8)` is how a port
 # names the routine it IS, and the claimant is the first
 # sis_/bios_/board_ function after the comment.
-# How many functions may name one routine as their subject.
-ONE_PORT = 1
 SUBJECT_RE = re.compile(r"\(FUN_00([0-9A-Fa-f]{6})\)")
 CLAIMANT_RE = re.compile(r"\b((?:sis|bios|board)_[a-z0-9_]+)\s*\(")
 COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+# How many functions may name one routine as their subject.
+ONE_PORT = 1
 
 # Routines two functions name on purpose, with the reason. A split is
 # not a duplicate: one routine can be ported as an inner loop and the
@@ -174,6 +181,125 @@ def claims_in_text(text, inventory, where, claims):
         name = after.group(1)
         for addr in tags:
             claims.setdefault(addr, {}).setdefault(name, set()).add(where)
+
+
+# A non-static definition of an exported name at column 0, and the
+# names that carry their subject in the identifier.
+EXPORT_RE = re.compile(
+    r"(?m)^(?!static)[A-Za-z_][\w \t\*]*?\b"
+    r"((?:sis|bios|board)_[a-z0-9_]+)\s*\("
+)
+NAMED_RE = re.compile(r"^sis_([0-9a-f]{4,6})$")
+
+# EXPORTS THAT ARE NOT A PORT OF ONE ROUTINE, as of 2026-12-15. A
+# RATCHET, not an endorsement: the check fails on a NEW untagged
+# export rather than on these, because 40 at once is not a thing to
+# resolve in one go and a growing list is the thing worth stopping.
+#
+# Most are honestly not single-routine ports - board entry points,
+# the sysctl primitives, the olist helpers, the round orchestration -
+# and the honest end state is a tag for those that are and a note for
+# those that are not. TWO ARE KNOWN SUSPECTS: sis_table_lookup is
+# $1C61E's algorithm under a second name, with sis_1c61e the first,
+# and sis_overlap compares extents the way the tagged sis_boxover
+# does. Both are the shape the last two duplicates had.
+UNTAGGED_OK = {
+    "sis_117b2_frame",
+    "sis_bc88",
+    "sis_board_boot",
+    "sis_board_entry",
+    "sis_board_frame",
+    "sis_board_pace",
+    "sis_board_selftest",
+    "sis_board_top_boot",
+    "sis_board_top_frame",
+    "sis_board_vblank",
+    "sis_cd00",
+    "sis_deadman",
+    "sis_gate",
+    "sis_ground",
+    "sis_halt",
+    "sis_height",
+    "sis_irq_mask",
+    "sis_irq_unmask",
+    "sis_list_reset",
+    "sis_mo_clear",
+    "sis_overlap",
+    "sis_pend",
+    "sis_publish",
+    "sis_quantize",
+    "sis_randb",
+    "sis_round_continue",
+    "sis_round_offer",
+    "sis_round_prep",
+    "sis_round_tail",
+    "sis_round_text",
+    "sis_scroll",
+    "sis_sight",
+    "sis_spawn",
+    "sis_stack_mark",
+    "sis_stage_bank",
+    "sis_stamp_slots",
+    "sis_table_lookup",
+    "sis_walk",
+    "sis_watchdog_pet",
+    "sis_windrose",
+}
+
+
+def collect_exports(root=None):
+    """Exported definitions in the C sources, as {name: files}."""
+    out = {}
+    base = root if root is not None else os.path.join(REPO, "src")
+    for dirpath, _dirnames, filenames in os.walk(base):
+        for name in sorted(filenames):
+            if not name.endswith(".c"):
+                continue
+            path = os.path.join(dirpath, name)
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            for match in EXPORT_RE.finditer(text):
+                out.setdefault(match.group(1), set()).add(name)
+    return out
+
+
+def untagged_ports(claims, inventory, exports):
+    """Report exports whose subject is nowhere written. True if any.
+
+    AN UNTAGGED PORT IS INVISIBLE, which is the hole the duplicate
+    check could not see: sis_extents carried no tag, so $1B12A was
+    credited to sis_hitbox alone and the two never collided. A name
+    like sis_1b12a carries its subject in the identifier and counts;
+    bios_ models sit below the cartridge base and are outside the
+    count by design.
+    """
+    tagged = set()
+    for names in claims.values():
+        tagged |= set(names)
+    bad = []
+    for name in sorted(exports):
+        if name in tagged or name in UNTAGGED_OK:
+            continue
+        if name.startswith("bios_"):
+            continue
+        match = NAMED_RE.match(name)
+        if match is not None and int(match.group(1), 16) in inventory:
+            continue
+        bad.append(name)
+    if not bad:
+        return False
+    print("\nEXPORTED, WITH NO SUBJECT:", file=sys.stderr)
+    for name in bad:
+        print(f"  {name}  in {', '.join(sorted(exports[name]))}", file=sys.stderr)
+    print(
+        "\nName it after the routine (sis_1b12a) or tag it in the doc\n"
+        "comment as (FUN_0001b12a). An untagged port is counted by\n"
+        "nothing and collides with nothing - which is how one routine\n"
+        "came to have two of them. If it is not a port of one routine,\n"
+        "add it to UNTAGGED_OK with the reason.",
+        file=sys.stderr,
+    )
+    return True
 
 
 def collect_claims(inventory, root=None):
@@ -407,9 +533,15 @@ def main():
             sys.exit(f"missing {ROM_FUNCTIONS}; rerun with --redump")
         inventory = load_inventory(ROM_FUNCTIONS)
     if args.ports_only:
-        if duplicate_ports(collect_claims(inventory), inventory):
+        claims = collect_claims(inventory)
+        exports = collect_exports()
+        bad = duplicate_ports(claims, inventory)
+        bad = untagged_ports(claims, inventory, exports) or bad
+        if bad:
             return 1
-        print("coverage: one port per routine")
+        print(
+            f"coverage: one port per routine, {len(exports)} exports all accounted for"
+        )
         return 0
     ported = collect_ported(inventory)
     verified, silent = collect_verified(inventory)
