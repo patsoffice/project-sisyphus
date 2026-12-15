@@ -45,6 +45,16 @@ void sis_stage_bank(struct sis_bankreq *stage, uint32_t entry,
         stage->perform(entry, arg);
 }
 
+/* -O2 FOR THIS ONE FUNCTION. The tree is built at -Os because -O2
+ * across the whole port expanded it about 2.6x and filled 122K of 128K
+ * with 40% of the routines ported - that decision stands. But the
+ * expansion is not uniform, and measuring found it pays here and
+ * nowhere cheap: at -O2 this routine goes 1.45x to 1.25x against the
+ * ROM, where $1ABD4, $26B66 and $121A6 do not move at all, being
+ * dominated by call overhead no optimisation level touches.
+ *
+ * So the flag is spent where it earns rather than everywhere. */
+__attribute__((optimize("O2")))
 void sis_1a9cc(uint32_t dst, uint32_t src)
 {
     uint8_t *d = SIS_AT(dst);
@@ -392,6 +402,12 @@ paint_cell(uint8_t *mem, struct paint_ctx *c, int16_t x, int16_t y)
         c->cur = c->stream;
 }
 
+/* -O2 here too, and for the same measured reason: 0.99x to 0.89x
+ * against the ROM. paint_cell is always_inline into this, so the
+ * inlined body gets the same treatment - which is worth watching,
+ * because an optimize attribute can change inlining decisions and this
+ * routine's cost depends on that inline holding. */
+__attribute__((optimize("O2")))
 void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
                int16_t origin, int16_t skew, int16_t limit, int16_t last)
 {
