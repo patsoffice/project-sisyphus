@@ -648,9 +648,15 @@ fn routines(AT, LEN) {
         "inputs": [],
         /* the counter and angle going in, since the reseed reads them */
         "before": [[0, 1, 0x57], [0, 2, 0x2E]],
-        /* the counter, the angle, and both crossed output arrays */
+        /* The counter, the angle, and both crossed output arrays IN
+         * FULL. Each array is four entries of six bytes - a tile word
+         * then x then y - so it spans 24, and witnessing 16 left the
+         * whole fourth entry of each unread: a port that placed the
+         * last accepted particle wrongly would have agreed. +$A4's
+         * 24 bytes stop at +$BB, immediately below the accumulator
+         * $28608 reaches at +$BC, so neither array reads past itself. */
         "outputs": [[0, 1, 0x57], [0, 2, 0x2E],
-                    [0, 16, 0x38], [0, 16, 0xA4]],
+                    [0, 24, 0x38], [0, 24, 0xA4]],
         "after": [],
         // First fire is frame 604, from the census.
         "warmup": 600,
