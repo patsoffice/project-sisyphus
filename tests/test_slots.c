@@ -5156,9 +5156,17 @@ int main(void)
                           0x0074, 0x00DA, 0x0132 } },
             { "box t7m2", { 0x006B, 0x00D0, 0x0124,
                             0x0074, 0x00DA, 0x0124 } },
-            { "box t0fz", { 0, 0, 0x001E, 0, 0, 0x001E } },
-            { "box t0fn", { 0xFFFC, 0xFFFC, 0x001E,
-                            0x0004, 0x0004, 0x001E } },
+            /* $0F RUNS THE BASE ADDS ON BOTH ARMS. These two used to
+             * expect 0/0 and -4/-4, which is the record's +$C and +$10
+             * never arriving - the port reached the end of the $0F arm
+             * without them because the adds sit at the end of the
+             * DEFAULT arm. The record here holds 10, 20 and 30, so the
+             * z arm is 10/20/30 and the other is 10-4 and 20-4 with a
+             * depth of 4. */
+            { "box t0fz", { 0x000A, 0x0014, 0x001E,
+                            0x000A, 0x0014, 0x001E } },
+            { "box t0fn", { 0x0006, 0x0010, 0x001E,
+                            0x000E, 0x0018, 0x0022 } },
             { "box t3", { 0x0066, 0x00CC, 0x011C,
                           0x006C, 0x00D4, 0x012C } },
             { "box t6", { 0x0064, 0x00CA, 0x012C,
@@ -5169,11 +5177,19 @@ int main(void)
                            0x006C, 0x00D0, 0x0124 } },
             { "box t0c", { 0x0066, 0x00CC, 0x012C,
                            0x006C, 0x00D4, 0x013C } },
+            /* $0D SHARES $0B'S ARM, NOT $0C'S, and nothing covered it
+             * - which is how z and the depth stayed wrong here for
+             * three types at once. t0b takes the -1 path and t0c is
+             * the one type whose z is 0, so this row is what tells
+             * the two arms apart: same box as t0c, z of -8 and a
+             * depth of $18 instead of 0 and $10. */
+            { "box t0d", { 0x0066, 0x00CC, 0x0124,
+                           0x006C, 0x00D4, 0x013C } },
         };
         unsigned int i;
         unsigned int k;
 
-        for (i = 0; i < 17; i++) {
+        for (i = 0; i < 18; i++) {
             uint8_t typ = (uint8_t)(i == 2 || i == 3 ? 4 :
                           i == 4 ? 0x0E :
                           i == 5 ? 0x29 :
@@ -5184,11 +5200,12 @@ int main(void)
                           i == 12 ? 3 : i == 13 ? 6 :
                           i == 14 ? 0x20 :
                           i == 15 ? 0x0B :
-                          i == 16 ? 0x0C : i == 1 ? 1 : 0);
+                          i == 16 ? 0x0C :
+                          i == 17 ? 0x0D : i == 1 ? 1 : 0);
             uint8_t idx = (uint8_t)(i == 14 ? 3 :
                           i == 2 || i == 3 || i == 6 ? 1 :
                           i == 5 || i == 12 || i == 13 ||
-                          i == 15 || i == 16 ? 2 : 0);
+                          i == 15 || i == 16 || i == 17 ? 2 : 0);
 
             memset(mem, 0, sizeof mem);
         sis_host_image = mem;

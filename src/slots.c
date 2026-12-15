@@ -2757,9 +2757,18 @@ void sis_hitbox(uint8_t *mem, uint32_t rec,
             y = -4;
             w = 8;
             h = 8;
+            /* $0F's DEPTH IS 4, not 0, on this arm. */
+            d = 4;
         }
+        /* THE BASE ADDS RUN HERE TOO. This arm used to fall out
+         * without them because the adds live at the end of the
+         * default arm, which $0F does not reach - so x and y stayed
+         * at -4 and the record's own +$C and +$10 never arrived.
+         * The ROM runs them on both of $0F's arms and ASSIGNS z,
+         * which is why that one is not an add. */
+        x = (int16_t)(x + (int16_t)setup_u16(mem, r + 0x0Cu));
+        y = (int16_t)(y + (int16_t)setup_u16(mem, r + 0x10u));
         z = (int16_t)setup_u16(mem, r + 0x14u);
-        d = 0;
     } else {
         uint32_t bp;
 
@@ -2797,8 +2806,13 @@ void sis_hitbox(uint8_t *mem, uint32_t rec,
                 w = (int16_t)(int8_t)mem[bp + 6u];
                 y = (int16_t)(int8_t)mem[bp + 5u];
                 h = (int16_t)(int8_t)mem[bp + 7u];
-                z = 0;
-                d = (type == 0x0D) ? (int16_t)0 : (int16_t)0x10;
+                /* $0C IS THE ODD ONE, and it used to be $0D. The ROM
+                 * gives $0B and $0D a shared arm - z of -8 and a depth
+                 * of $18 - and $0C its own, with z of 0 and a depth of
+                 * $10. This had $0C sharing $0B's numbers and $0D
+                 * alone, which is the same split read backwards. */
+                z = (type == 0x0C) ? (int16_t)0 : (int16_t)-8;
+                d = (type == 0x0C) ? (int16_t)0x10 : (int16_t)0x18;
             }
         }
         x = (int16_t)(x + (int16_t)setup_u16(mem, r + 0x0Cu));

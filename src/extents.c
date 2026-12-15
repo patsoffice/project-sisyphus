@@ -222,7 +222,21 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
             break;
         }
         default:
-            sz0 = 0;
+            /* AN UNKNOWN TYPE IS NOT A ZERO BOX. The ROM sets its
+             * first size from the index byte BEFORE the dispatch -
+             * `sVar1 = param_1[1] * 4` ahead of a switch with no
+             * default - so a type none of the cases name keeps that
+             * width, and only the width.
+             *
+             * THE OTHER TWO SIZES ARE WHATEVER WAS IN THE REGISTERS.
+             * Nothing writes them on this path, so +$A and +$C carry
+             * the caller's leftovers; Ghidra names them unaff_D2w and
+             * unaff_D3w, which is what an incoming register looks like
+             * to a decompiler. Zero is as faithful as any other choice
+             * and cannot be compared, so an unknown type is OUT OF
+             * DOMAIN for a differential rather than a thing to match.
+             * The width is reproducible and is reproduced. */
+            sz0 = (int16_t)((int16_t)(int8_t)rec->index * 4);
             sz1 = 0;
             sz2 = 0;
             break;
