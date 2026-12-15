@@ -126,7 +126,7 @@ void sis_11428(const struct sis_11428 *t)
  * branch. The small routines do not move at any level, because call
  * overhead dominates them. The tree stays -Os; see sis_1a9cc. */
 __attribute__((optimize("O2")))
-void sis_18fd0(uint8_t *mem, uint32_t hdrcell, uint32_t dst)
+void sis_18fd0(const uint8_t *mem, uint32_t hdrcell, uint32_t dst)
 {
     /* POINTERS, NOT OFFSETS, and the reason is the inner loop. With
      * `src` as an offset every read is rd_w(mem, src), so `mem` stays
@@ -150,7 +150,11 @@ void sis_18fd0(uint8_t *mem, uint32_t hdrcell, uint32_t dst)
          * while still consuming its value word - which `end` reproduces
          * by simply not being above `out`. */
         if (n > 0) {
-            const uint8_t *end = out + (unsigned)n * 2u;
+            /* Widened BEFORE the multiply, so the product is computed
+             * at pointer width rather than in `unsigned` and widened
+             * after. `n` is positive here, so the conversion keeps its
+             * value. */
+            const uint8_t *end = out + (uintptr_t)n * 2u;
 
             while (out < end) {
                 wr_be16(out, v);

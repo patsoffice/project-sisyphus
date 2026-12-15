@@ -1177,12 +1177,12 @@ void sis_accum(uint8_t *slot, uint32_t flag, int32_t delta);
  * window onto +0xC4 (primary slots only, minus 0xA0 past it
  * with an accum(10)), then clamp toward thresh
  * (FUN_000261bc). Table address and flag are mem offsets. */
-void sis_rescale(uint8_t *slot, uint8_t *mem, uint32_t eef8,
+void sis_rescale(uint8_t *slot, const uint8_t *mem, uint32_t eef8,
                  int primary, uint32_t thresh, uint32_t flag);
 
 /* Threshold damp: 0x40000 in mode 0, 0x50000 otherwise, then
  * rescale (FUN_00026196). */
-void sis_dampen(uint8_t *slot, uint8_t *mem, uint32_t eef8,
+void sis_dampen(uint8_t *slot, const uint8_t *mem, uint32_t eef8,
                 int primary, uint32_t flag);
 
 /* Waypoint pick: best of four byte-indexed records against
@@ -1242,7 +1242,7 @@ int sis_unqueue(uint8_t *mem, uint32_t q, uint32_t t1, int bank,
 /* Award: accumulate the indexed table short, set the +0xD4
  * long from the indexed table long, and set the status bytes
  * (FUN_000285b0). The index is caller-clamped to the tables. */
-void sis_award(uint8_t *slot, uint8_t *mem, uint32_t accflag,
+void sis_award(uint8_t *slot, const uint8_t *mem, uint32_t accflag,
                uint32_t t2, uint32_t t3, unsigned int idx);
 
 /* Slot-kill context: queue, entry table, slot count, accum

@@ -1339,7 +1339,7 @@ void sis_match(uint8_t *slot, const struct sis_mover *t)
 
 void sis_mover(uint8_t *slot, const struct sis_mover *t)
 {
-    uint8_t *mem = t->mem;
+    const uint8_t *mem = t->mem;
 
     sis_match(slot, t);
     if (slot[0x36] == 0x02) {
@@ -1457,7 +1457,7 @@ void sis_accum(uint8_t *slot, uint32_t flag, int32_t delta)
         *f = (uint8_t)(*f | (unsigned int)(1u << idx));
 }
 
-void sis_rescale(uint8_t *slot, uint8_t *mem, uint32_t eef8,
+void sis_rescale(uint8_t *slot, const uint8_t *mem, uint32_t eef8,
                  int primary, uint32_t thresh, uint32_t flag)
 {
     uint32_t v0 = setup_u32(slot, 0x00);
@@ -1493,7 +1493,7 @@ void sis_rescale(uint8_t *slot, uint8_t *mem, uint32_t eef8,
     }
 }
 
-void sis_dampen(uint8_t *slot, uint8_t *mem, uint32_t eef8,
+void sis_dampen(uint8_t *slot, const uint8_t *mem, uint32_t eef8,
                 int primary, uint32_t flag)
 {
     uint32_t thresh = slot[0x1A] == 0 ? 0x40000u : 0x50000u;
@@ -1661,7 +1661,7 @@ int sis_unqueue(uint8_t *mem, uint32_t q, uint32_t t1, int bank,
     return 1;
 }
 
-void sis_award(uint8_t *slot, uint8_t *mem, uint32_t accflag,
+void sis_award(uint8_t *slot, const uint8_t *mem, uint32_t accflag,
                uint32_t t2, uint32_t t3, unsigned int idx)
 {
     int16_t delta = (int16_t)setup_u16(mem, t2 + (uint32_t)idx * 2u);

@@ -71,6 +71,13 @@ int32_t rom3_13ade(uint32_t rec);
  * absolute, which is what makes our C run on a board at all. */
 #define ROM3_MEM ((uint8_t *)0)
 
+/* A slot the ROM passes by address, turned into the pointer our port
+ * wants. `ROM3_MEM + slot` reads naturally and says the same thing, but
+ * it is arithmetic on a null pointer and so undefined however reliably
+ * it has worked; cppcheck is right to call it. This is SIS_AT's board
+ * arm spelled where ROM3_MEM already lives. */
+#define ROM3_SLOT(a) ((uint8_t *)(uintptr_t)(a))
+
 /* $1ABD4's two bounds used to be duplicated here from board.c, as a
  * struct this file had to keep in step by hand. They are
  * sis_tsearch_bounds in the generated map now, so there is nothing to
@@ -373,11 +380,11 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1b5a6(int32_t v)
  * differ. Equal values would have made it another vacuous pass, and
  * that was checked before this shim was written.
  *
- * `mem + slot` is how w121b8.c forms the pointer, and ROM3_MEM is null,
- * so on a board the argument IS the pointer. */
+ * `mem + slot` is how w121b8.c forms the pointer, and on a board the
+ * argument IS the pointer. */
 __attribute__((section(".rom3_shim"))) void rom3_12886(uint32_t slot)
 {
-    sis_swapvel(ROM3_MEM + slot);
+    sis_swapvel(ROM3_SLOT(slot));
 }
 
 /* $18DCA: advance the bouncing objects, reflecting them off the edges.
@@ -428,7 +435,7 @@ __attribute__((section(".rom3_shim"))) void rom3_18dca(void)
 __attribute__((section(".rom3_shim"))) void rom3_28608(uint32_t slot,
                                                        int32_t delta)
 {
-    sis_accum(ROM3_MEM + slot, SIS_SCORE_REQUEST_ADDR, delta);
+    sis_accum(ROM3_SLOT(slot), SIS_SCORE_REQUEST_ADDR, delta);
 }
 
 /* $253BC: snapshot a slot's position-derived work fields.
@@ -447,7 +454,7 @@ __attribute__((section(".rom3_shim"))) void rom3_28608(uint32_t slot,
  * shows up whether or not the result moved. */
 __attribute__((section(".rom3_shim"))) void rom3_253bc(uint32_t slot)
 {
-    sis_syncpos(ROM3_MEM + slot);
+    sis_syncpos(ROM3_SLOT(slot));
 }
 
 /* $1BB50: split the published point into tile indices and sub-tiles.
