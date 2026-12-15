@@ -64,6 +64,7 @@ void rom3_1bb50(void);
 int32_t rom3_12d6e(void);
 void rom3_26b10(void);
 int32_t rom3_1c61e(int32_t v);
+int32_t rom3_1a80a(uint32_t a, uint32_t b);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -545,4 +546,21 @@ __attribute__((section(".rom3_shim"))) void rom3_26b10(void)
 __attribute__((section(".rom3_shim"))) int32_t rom3_1c61e(int32_t v)
 {
     return sis_1c61e(ROM3_MEM, SIS_INTERPTAB_ADDR, (int16_t)v);
+}
+
+/* $1A80A: do two boxes overlap?
+ *
+ * Two stack arguments, both addresses the ROM hands over, and nothing
+ * else: no context, no map cell, no written region. The answer is the
+ * whole of it.
+ *
+ * A PREDICATE NEEDS BOTH VERDICTS, which is its own kind of vacuous
+ * check and was measured first: 60 calls from frame 1018 gave 2
+ * overlapping and 58 not. The yes is rare but real, so a port that
+ * always answered no would agree on 58 calls and differ on 2 - and the
+ * arguments move as well, which is the rest of the comparison. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_1a80a(uint32_t a,
+                                                          uint32_t b)
+{
+    return sis_boxover(ROM3_MEM, a, b);
 }

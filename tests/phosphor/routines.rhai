@@ -589,6 +589,36 @@ fn routines(AT, LEN) {
         // First fire is frame 378, from the census.
         "warmup": 370,
         "answer": true
+    },
+    #{
+        // $1A80A answers whether two boxes overlap. Two stack
+        // arguments, both addresses the ROM hands over, and nothing
+        // else: no context, no map cell, no written region.
+        //
+        // A PREDICATE NEEDS BOTH VERDICTS or it is vacuous in its own
+        // particular way, so that was measured first: 60 calls from
+        // frame 1018 gave 2 overlapping and 58 not. The yes is rare but
+        // real, which is what stops a port that always answered no from
+        // agreeing. The arguments move too, and those are compared
+        // alongside the answer.
+        //
+        // WHICH PATHS IT COVERS, since the routine answers from five
+        // separate returns and this row does not reach them all.
+        // Breaking the SHALLOWEST yes - the one taken when the first
+        // sum test passes and the second fails - fails 3 of 60.
+        // Breaking the DEEPEST yes, past all six nested tests, passes
+        // 60 of 60: the game's calls never get that far. So this entry
+        // pins the shallow verdicts and says nothing about the rest,
+        // which the host test covers instead.
+        "name": "1A80A",
+        "control": 0x1A80A,
+        "nargs": 2,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        // First fire is frame 1018, from the census.
+        "warmup": 1010,
+        "answer": true
     }
     ]
 }
