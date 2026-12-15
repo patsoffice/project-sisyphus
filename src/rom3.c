@@ -428,7 +428,7 @@ __attribute__((section(".rom3_shim"))) void rom3_18dca(void)
 __attribute__((section(".rom3_shim"))) void rom3_28608(uint32_t slot,
                                                        int32_t delta)
 {
-    sis_accum(ROM3_MEM + slot, ROM3_MEM, SIS_SCORE_REQUEST_ADDR, delta);
+    sis_accum(ROM3_MEM + slot, SIS_SCORE_REQUEST_ADDR, delta);
 }
 
 /* $253BC: snapshot a slot's position-derived work fields.

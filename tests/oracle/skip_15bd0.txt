@@ -5,3 +5,26 @@
 # where the ROM byte counter, the C port, and the TS all
 # agree). Records excluded later for trap-class or
 # out-of-domain behavior land here with a one-line reason.
+#
+# OUT OF DOMAIN: ten records whose slot +$19 has low six bits in
+# 32..39, where the golden byte records a shift C leaves UNDEFINED.
+# `1u << 38` is UB; x86 answers 1 << 6 and the vector carries that
+# bit. The 68010 shifts a long by 38 and keeps nothing, so the ROM's
+# or.b contributes zero - confirmed by planting $28608 with +$19 of
+# $26, $66 and $A6, each leaving $40039C untouched, against $6 which
+# sets bit 6 on both.
+#
+# Every one of the ten differs in exactly one byte, $40039C, and in
+# every case the golden value has a bit the hardware does not set. The
+# port answers the way the board does now; the game's own index is 0
+# across every call measured, so no reachable state asks the question.
+4
+11
+13
+19
+20
+21
+29
+36
+37
+45

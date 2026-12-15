@@ -1307,7 +1307,7 @@ void sis_18a88(const struct sis_18a88 *t)
         /* Subtract first, credit the full 250 either way. */
         while (bonus > 0) {
             bonus -= 250;
-            sis_accum(mem + s, mem, t->accflag, 250);
+            sis_accum(mem + s, t->accflag, 250);
             sis_28e3c(mem, t->text, bonus, 0, 0x20, 0x13, 6, (int16_t)a2);
             sis_28eb2(mem, t->text, (int32_t)rd_l(mem, s + 0xBCu), 0, 0x17,
                       0x18, 7, (int16_t)a1);
@@ -1389,7 +1389,7 @@ void sis_118d2(const struct sis_118d2 *t)
         if (mem[s + 0x18u] != 3u)
             continue;
         mem[s + 0x70u] = 0xFF;
-        sis_accum(mem + s, mem, t->accflag, p < 2u ? score[p] : 0);
+        sis_accum(mem + s, t->accflag, p < 2u ? score[p] : 0);
     }
 
     wr_w(mem, t->cram + 0x00u, 0xAFFFu);

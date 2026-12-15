@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "membus.h"   /* sis_host_image, the base SIS_AT adds */
 #include "slots.h"
 #include "respawn.h"
 
@@ -55,7 +56,7 @@ static void run_28608(void)
                               ((uint32_t)image[0x400402u] << 8) |
                               (uint32_t)image[0x400403u]);
 
-    sis_accum(slot, image, 0x40039Cu, delta);
+    sis_accum(slot, 0x40039Cu, delta);
 }
 
 static void run_262b2(void)
@@ -91,6 +92,8 @@ int main(int argc, char **argv)
         return 1;
     }
     image = calloc(IMG_SIZE, 1);
+    /* The base SIS_AT adds for a routine that takes no `mem`. */
+    sis_host_image = image;
     if (!image) {
         printf("oom\n");
         return 1;

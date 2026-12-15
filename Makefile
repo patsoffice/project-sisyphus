@@ -112,7 +112,13 @@ HOSTCFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=undefined,address \
 # UBSan would abort before SIGFPE fires, so these two build
 # with ASan only; the same sources stay under UBSan in the
 # unit tests above.
-ORACLECFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=address -Isrc
+# -I$(BUILD) for the generated memmap.h, exactly as HOSTCFLAGS has it.
+# Without it this target cannot build at all: src/slots.c includes
+# memmap.h, which is generated into build/ and exists nowhere else. The
+# breakage was latent because nothing forced dump_oracle to rebuild
+# after that include arrived, so `make check-oracle` and `make world`
+# both failed the moment it did.
+ORACLECFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=address -Isrc -I$(BUILD)
 
 all: $(ELF) $(BIN)
 
@@ -335,10 +341,15 @@ $(BUILD)/dump_c: $(ORACLE_DIR)/dump_c.c src/phys.c src/interp.c \
 $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
 	$(call oraclelink)
 
+# $(MEMMAP_C) carries the cell storage and sis_host_image, and
+# $(MEMMAP_H) is a real prerequisite rather than order-only for the
+# same reason the object rule gives: a first build has no .d to record
+# it and would compile against a stale header.
 $(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c \
 	src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c \
-	src/rand.c src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
+	src/rand.c src/dchain.c src/bios.c src/sysctl.c $(MEMMAP_C) \
+	$(MEMMAP_H) | $(BUILD)
 	$(call oraclelink)
 
 check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp $(BUILD)/dump_oracle

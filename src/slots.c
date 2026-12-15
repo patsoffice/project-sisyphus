@@ -1429,11 +1429,32 @@ int sis_paircmp(const uint8_t *a, const uint8_t *b)
     return out;
 }
 
-void sis_accum(uint8_t *slot, uint8_t *mem, uint32_t flag,
-               int32_t delta)
+/* NO `mem`, for the reason sis_28c38's header records: a threaded
+ * base costs a pushed long on every shim call and an indexed access on
+ * every read, for a value that is always null on the board. The ROM
+ * has $40039C as an instruction literal. SIS_AT gives the bare address
+ * under __m68k__ and sis_host_image on a host, so any host block or
+ * oracle run reaching this has to bind its own image first. */
+void sis_accum(uint8_t *slot, uint32_t flag, int32_t delta)
 {
+    uint8_t *f = SIS_AT(flag);
+    /* ONLY BITS 0 TO 7 CAN REACH THE CELL, and saying so outright is
+     * the point. $28616 shifts a long by the index mod 64 and then ORs
+     * the LOW BYTE, so an index of 8 or more contributes nothing at
+     * all: confirmed on the board, where +$19 of 8, 10 and 63 each
+     * leave $40039C untouched.
+     *
+     * Written as a shift-then-truncate this compiled to `bset %d0,%a1@`
+     * on the m68k, and a bset to MEMORY takes its bit number modulo 8 -
+     * so an index of 10 set bit 2 where the ROM sets nothing. The host
+     * build, running the C rather than that instruction, agreed with
+     * the ROM, which is why the oracle never saw it and the game, whose
+     * index is 0, never provoked it. */
+    unsigned int idx = slot[0x19] & 0x3Fu;
+
     setup_put32(slot, 0xBC, setup_u32(slot, 0xBC) + (uint32_t)delta);
-    mem[flag] = (uint8_t)((1u << (slot[0x19] & 0x3Fu)) | mem[flag]);
+    if (idx < 8u)
+        *f = (uint8_t)(*f | (unsigned int)(1u << idx));
 }
 
 void sis_rescale(uint8_t *slot, uint8_t *mem, uint32_t eef8,
@@ -1459,7 +1480,7 @@ void sis_rescale(uint8_t *slot, uint8_t *mem, uint32_t eef8,
         setup_put16(slot, 0xC4, (uint16_t)cur);
         if (cur > 0xA0) {
             setup_put16(slot, 0xC4, (uint16_t)(cur - 0xA0));
-            sis_accum(slot, mem, flag, 10);
+            sis_accum(slot, flag, 10);
         }
     }
     if (thresh < u2) {
@@ -1645,7 +1666,7 @@ void sis_award(uint8_t *slot, uint8_t *mem, uint32_t accflag,
 {
     int16_t delta = (int16_t)setup_u16(mem, t2 + (uint32_t)idx * 2u);
 
-    sis_accum(slot, mem, accflag, (int32_t)delta);
+    sis_accum(slot, accflag, (int32_t)delta);
     setup_put32(slot, 0xD4, setup_u32(mem, t3 + (uint32_t)idx * 4u));
     slot[0x70] = 0;
     slot[0x68] = 0;
@@ -2501,7 +2522,7 @@ void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
         setup_put16(slot, 0x6A,
                     (uint16_t)((int16_t)setup_u16(slot, 0x6A) + 3));
         sis_award(slot, mem, t->accflag, t->t2, t->t3, 0xE);
-        sis_accum(slot, mem, t->accflag, 500);
+        sis_accum(slot, t->accflag, 500);
         /* No early exit: $19364's stack adjust falls through to
          * the loop advance at $19368, so every record in range
          * snatches in one call, each adding its own 3 to +0x6A

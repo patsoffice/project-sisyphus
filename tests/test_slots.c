@@ -962,7 +962,7 @@ int main(void)
         put32(slot, 0xBC, 100);
         slot[0x19] = 3;
         mem[0x20] = 0xF0;
-        sis_accum(slot, mem, 0x20, 10);
+        sis_accum(slot, 0x20, 10);
         check(get32(slot, 0xBC) == 110, "accum sum");
         check(mem[0x20] == 0xF8, "accum flag bit");
     }

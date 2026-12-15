@@ -1171,8 +1171,7 @@ int sis_paircmp(const uint8_t *a, const uint8_t *b);
 
 /* Accumulate into the +0xBC long and set the flag byte bit
  * selected by slot+0x19 (FUN_00028608). */
-void sis_accum(uint8_t *slot, uint8_t *mem, uint32_t flag,
-               int32_t delta);
+void sis_accum(uint8_t *slot, uint32_t flag, int32_t delta);
 
 /* Velocity rescale: weighted speed through the 1EEF8 two-word
  * window onto +0xC4 (primary slots only, minus 0xA0 past it
