@@ -65,6 +65,7 @@ int32_t rom3_12d6e(void);
 void rom3_26b10(void);
 int32_t rom3_1c61e(int32_t v);
 int32_t rom3_1a80a(uint32_t a, uint32_t b);
+int32_t rom3_13ade(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -563,4 +564,36 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1a80a(uint32_t a,
                                                           uint32_t b)
 {
     return sis_boxover(ROM3_MEM, a, b);
+}
+
+/* $13ADE: lay eight particles around a ring.
+ *
+ * THE BIGGEST ROUTINE SUBSTITUTED SO FAR at 602 bytes, which is the
+ * reason to take it: the call boundary that dominates the small ones -
+ * $1A80A's 72 cycles, $28608's 148 - is noise against a body this
+ * size, so the ratio measures the port rather than the shim.
+ *
+ * One stack argument, the record, and two ROM tables the shim
+ * supplies. sis_sinetab is the quadrant the ring folds through and
+ * sis_ringoffs the per-particle offsets.
+ *
+ * MEASURED BEFORE THE SHIM, and this one needed no persuading: all 40
+ * calls from frame 604 changed the record. The first shows the
+ * reseed slots.h documents - a +$57 byte of $64 is a REQUEST, not a
+ * count, and became $30 then $2F on the decrement - and the crossed
+ * output arrays at +$38 and +$A4 moved on every call after it.
+ *
+ * The answer was 0 on all 40, since it is 1 only when the decrement
+ * leaves zero and that takes $30 calls. It is still a real return
+ * value, so the comparison keeps it; the record is what carries the
+ * weight here. */
+static const struct sis_13ade rom3_ring = {
+    .mem = ROM3_MEM,
+    .sine = SIS_SINETAB_ADDR,
+    .offs = SIS_RINGOFFS_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_13ade(uint32_t rec)
+{
+    return sis_13ade(rec, &rom3_ring);
 }

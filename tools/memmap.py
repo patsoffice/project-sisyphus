@@ -324,6 +324,29 @@ CELLS = [
         "sis_cartdata_1d35f and must keep doing so.",
     ),
     (
+        "sis_sinetab",
+        0x1EDA2,
+        204,
+        ROM,
+        "The quadrant $13ADE folds through four ways to walk its ring, "
+        "402 steps in all. MEASURED, and corroborated by its neighbour: "
+        "102 words descending from 16384 to -120, crossing zero at the "
+        "last, and $1EDA2 + 204 is exactly $1EE6E, where sis_interptab "
+        "begins. Two tables whose ends meet is the same evidence "
+        "sis_dsttab and sis_rectab give each other.",
+    ),
+    (
+        "sis_ringoffs",
+        0x1EF32,
+        32,
+        ROM,
+        "A signed x and y pair per particle for $13ADE's ring, eight of "
+        "them. THE LENGTH IS THE ROUTINE'S INDEXING, not a measured "
+        "extent: the data carries on past the sixteenth word in the "
+        "same shape, so nothing in it marks an end and the bound is "
+        "that the routine lays out eight particles.",
+    ),
+    (
         "sis_interptab",
         0x1EE6E,
         50,

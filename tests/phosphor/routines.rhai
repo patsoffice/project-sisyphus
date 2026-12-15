@@ -619,6 +619,42 @@ fn routines(AT, LEN) {
         // First fire is frame 1018, from the census.
         "warmup": 1010,
         "answer": true
+    },
+    #{
+        // $13ADE lays eight particles around a ring, 602 bytes of ROM
+        // and the biggest routine substituted. That size is the point:
+        // the call boundary that dominates the small routines is noise
+        // against a body this large, so the ratio measures the port.
+        //
+        // All 40 calls from frame 604 changed the record, measured
+        // before the shim, and the first shows the reseed slots.h
+        // documents: a +$57 byte of $64 is a REQUEST rather than a
+        // count, reseeding to $30 and decrementing to $2F.
+        //
+        // THE OUTPUT ARRAYS ARE CROSSED - accepted particles 0 to 3 go
+        // to +$A4 and 4 upwards to +$38, the reverse of how the arrays
+        // appear - so both are witnessed, and a port that wrote them
+        // the obvious way round would differ immediately. The counter
+        // at +$57 and the angle at +$2E come too, since the reseed
+        // zeroes the angle and the answer is 1 only when the decrement
+        // leaves zero.
+        //
+        // D0 was 0 on all 40 calls, because reaching 1 takes $30 of
+        // them. It is a real return value so the comparison keeps it,
+        // but the record is what carries the weight.
+        "name": "13ADE",
+        "control": 0x13ADE,
+        "nargs": 1,
+        "inputs": [],
+        /* the counter and angle going in, since the reseed reads them */
+        "before": [[0, 1, 0x57], [0, 2, 0x2E]],
+        /* the counter, the angle, and both crossed output arrays */
+        "outputs": [[0, 1, 0x57], [0, 2, 0x2E],
+                    [0, 16, 0x38], [0, 16, 0xA4]],
+        "after": [],
+        // First fire is frame 604, from the census.
+        "warmup": 600,
+        "answer": true
     }
     ]
 }
