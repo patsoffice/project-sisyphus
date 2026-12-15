@@ -28,6 +28,7 @@
  */
 #include <stdint.h>
 
+#include "extents.h"
 #include "machine.h"
 #include "memmap.h"
 #include "phys.h"
@@ -68,6 +69,7 @@ int32_t rom3_1c61e(int32_t v);
 int32_t rom3_1a80a(uint32_t a, uint32_t b);
 int32_t rom3_13ade(uint32_t rec);
 void rom3_1c014(uint32_t slot);
+void rom3_1b12a(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -647,4 +649,51 @@ __attribute__((section(".rom3_shim"))) void rom3_1c014(uint32_t slot)
     /* A word, as the ROM compares it. */
     rom3_ori.state = (int)(int16_t)(((uint16_t)st[0] << 8) | st[1]);
     sis_orient(ROM3_SLOT(slot), &rom3_ori);
+}
+
+/* $1B12A: write a record's six extent words from its type byte.
+ *
+ * SUBSTITUTED THROUGH sis_extents, which is the port that reads these
+ * tables the way a BOARD does: a table entry holds an absolute address
+ * and the port chases it as a pointer, which is exact here and is why
+ * the host test can only reach the unchased paths. The repo's other
+ * port of this routine, sis_hitbox, resolves through a `mem` base so
+ * that every path is host-testable - two readers of one routine, and
+ * the differential wants the board's.
+ *
+ * SEVEN TABLES AND TWO RECORD BASES, which is the nine absolute
+ * operands a sweep of $1B12A finds. Six are new cells measured as a
+ * chain: each table ends where the next begins, and so do the record
+ * arrays they point at, with sis_drivetab's independently measured 100
+ * bytes landing exactly on sis_extab_t0e.
+ *
+ * THE ROW RECORDS CANNOT BE THEIR OWN CELL. They sit inside sis_cells,
+ * which the map already names and will not let a second cell overlap,
+ * so the base is spelled as the offset it is. $401650 is where
+ * sis_extab_t0e's records end, and the ROM reads four past it -
+ * $1B272 shifts the index left four and reads `%a1@(4)` - so the port
+ * carries $401654 and reads +2 again for the third word. */
+static const struct sis_ext_tables rom3_ext = {
+    .eff6 = SIS_EXTAB_T1_ADDR,
+    .effe = SIS_EXTAB_T2_ADDR,
+    .f006 = SIS_EXTAB_T4_ADDR,
+    .f07a = SIS_EXTAB_T0E_ADDR,
+    .f096 = SIS_EXTAB_T789_ADDR,
+    .f0ba = SIS_EXTAB_T0F_ADDR,
+    .f016 = SIS_DRIVETAB_ADDR,
+    /* $401654: the row record array at sis_cells + $BB4, read at +4. */
+    .w1658 = SIS_CELLS_ADDR + 0xBB8u,
+    .w098c = SIS_HUDREC_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_1b12a(uint32_t rec)
+{
+    /* FROM THE INTEGER, not through ROM3_SLOT, and the difference is a
+     * diagnostic rather than an address: casting a uint8_t * to a
+     * record pointer raises its alignment requirement and -Wcast-align
+     * says so, which display.c answers with a pragma. An integer-to-
+     * pointer cast makes the same pointer and asserts nothing about
+     * where it came from. The records are word-aligned because the ROM
+     * reads words out of them. */
+    sis_extents((struct sis_extent_head *)(uintptr_t)rec, &rom3_ext);
 }

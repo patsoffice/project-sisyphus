@@ -721,6 +721,70 @@ fn routines(AT, LEN) {
         "warmup": 370,
         // No answer: $1C61C is a bare rts that sets nothing.
         "answer": false
+    },
+    #{
+        // $1B12A writes a record's six extent words from its type byte,
+        // substituted through sis_extents - the port that chases a
+        // table entry as a pointer, which is what a board does. The
+        // repo's other port of this routine, sis_hitbox, resolves
+        // through a `mem` base so its paths are host-testable; the
+        // differential wants the board's reading.
+        //
+        // THE WARMUP IS THE WHOLE DIFFICULTY HERE, and three windows
+        // were measured before this one. It is 370 because that is
+        // where type $1 starts - frame 374, then every other frame -
+        // and both runs still reach it together, one frame apart.
+        //
+        // 300 AGREES AND PROVES NOTHING. All 31 calls it compares are
+        // type $0 in a single frame, the sweep that initialises every
+        // record, and type $0 writes six $7FFF constants and reads no
+        // table at all. The teeth said so before the reasoning did: an
+        // off-by-one-entry sis_extab_t1 PASSED from that window and
+        // fails from this one.
+        //
+        // 2400 SEES MORE TYPES AND DRIFTS. Types widen with distance -
+        // 900 adds $5, 2400 has $1, $2 and $4 including a chasing path
+        // - but by then the control's first call lands on frame 2451
+        // and ours on 2454, because our cycle counts differ and attract
+        // is a free-running demo with nothing to resynchronise it. The
+        // marble has moved three units, so every call reports x off by
+        // 3 and y off by 3 the other way with the sizes identical: a
+        // port that is right, failing on phase.
+        //
+        // `before` CANNOT RE-PAIR THEM, which is what separates this
+        // from $28C38. That routine's phase is in the record it is
+        // HANDED, so reading it on the way in lines the runs up. This
+        // routine's inputs are in a record it CHASES - table entry to
+        // record to box - and the harness cannot follow an
+        // indirection. There is nothing to pair on, so the runs have
+        // to still be in step.
+        //
+        // 1600 is vacuous a second way, worth recording so nobody moves
+        // the warmup there hunting for calls: every call is type $2C,
+        // six zeros over six zeros, 120 calls and ONE signature.
+        //
+        // So this row proves type $1 against the real game, and type $1
+        // is the marble slot. The other paths rest on test_slots.c and
+        // on the reconciliation that read every arm against the
+        // decompile - worth saying rather than letting "60 calls agree"
+        // imply the whole routine.
+        //
+        // No unknown types occur in any window measured, which matters
+        // because an unknown type is not comparable: the ROM sets only
+        // the first size and leaves the other two as the registers it
+        // was called with.
+        "name": "1B12A",
+        "control": 0x1B12A,
+        "nargs": 1,
+        "inputs": [],
+        /* the type and index bytes, which decide everything else */
+        "before": [[0, 2, 0]],
+        /* the six extent words, +2 through +$D */
+        "outputs": [[0, 12, 2]],
+        "after": [],
+        "warmup": 370,
+        // No answer: the ROM returns void.
+        "answer": false
     }
     ]
 }
