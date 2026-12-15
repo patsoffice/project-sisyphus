@@ -111,13 +111,20 @@ static const uint8_t near_rec[24] = {
     0x00, 0x03, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00
 };
 
-static const uint8_t *const eff6[8] = {
-    near_rec, near_rec, near_rec, near_rec,
-    near_rec, near_rec, near_rec, near_rec
-};
+/* THE TABLE IS STAGED IN THE IMAGE, not a pointer array beside it: an
+ * entry is an address sis_extents reads through SIS_AT.
+ *
+ * ABOVE MEM_IMAGE_SIZE ON PURPOSE. base_mem clears only the low
+ * $8000 and every other fixture here lives inside it, so staging up
+ * here survives every clear and collides with nothing. The first
+ * attempt put this at $7000, which is RP_W394 exactly - the round
+ * fixture wrote straight through the table and sis_extents chased
+ * $FFFF0000 out of the image. */
+#define T_EFF6 0x9000u
+#define T_NEAR 0x9100u
 
 static const struct sis_ext_tables tables = {
-    eff6, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+    T_EFF6, 0, 0, 0, 0, 0, 0, 0, 0
 };
 
 /* Heap image, so an out-of-range offset meets an ASan
@@ -134,11 +141,23 @@ static int16_t sums[128];
 static struct sis_wtables wt;
 static struct sis_orient orient;
 
+/* Restage the extent table and the record it names. A cleared image
+ * loses them, so this runs after every clear. */
+static void stage_ext(void)
+{
+    unsigned int i;
+
+    memcpy(mem_image + T_NEAR, near_rec, sizeof near_rec);
+    for (i = 0; i < 8u; i++)
+        put32(mem_image, T_EFF6 + i * 4u, T_NEAR);
+}
+
 static void base_mem(uint16_t state)
 {
     unsigned int i;
 
     memset(mem_image, 0, MEM_IMAGE_SIZE);
+    stage_ext();
     memset(slots, 0, sizeof slots);
     memset(list, 0, sizeof list);
     memset(&pst, 0, sizeof pst);
@@ -446,7 +465,7 @@ static struct sis_150d0 pack150;
 static struct sis_sight sight;
 static struct sis_respawn rsp;
 static struct sis_spawn spawn;
-static struct sis_hitbox hbox;
+static struct sis_ext_tables hbox;
 static struct sis_kill kill;
 
 static void base_foeplace(void)
@@ -493,9 +512,9 @@ static void base_foeplace(void)
     pack150.g692 = Z_DISP + 0x12u;
     pack150.h97e = Z_H97E;
     pack150.sight = sight;
-    hbox.m10 = Z_M10;
+    hbox.f006 = Z_M10;
     spawn.scratch = Z_SPX;
-    spawn.box = hbox;
+    spawn.ext = hbox;
     spawn.q = Z_SQ;
     spawn.qend = Z_SQ + 3u;
     spawn.spawn = Z_SSP;
@@ -762,7 +781,7 @@ static void run_1778(void)
 
 static struct sis_respawn rsp;
 static struct sis_spawn spawn;
-static struct sis_hitbox hbox;
+static struct sis_ext_tables hbox;
 static struct sis_kill kill;
 
 static void base_place(void)
@@ -792,9 +811,9 @@ static void base_place(void)
     rsp.stp0 = P_STP;
     rsp.stp1 = P_STP;
     rsp.extb = P_OUT;
-    hbox.m8 = P_M8;
+    hbox.effe = P_M8;
     spawn.scratch = P_SPX;
-    spawn.box = hbox;
+    spawn.ext = hbox;
     spawn.q = P_SQ;
     spawn.qend = P_SQ + 3u;
     spawn.spawn = P_SSP;
@@ -1052,6 +1071,7 @@ static struct bios_blit tb_stage;
 static void base_fmt(void)
 {
     memset(mem_image, 0, MEM_IMAGE_SIZE);
+    stage_ext();
     memset(mem_image + BF_BUF, BF_SENT, 24);
 }
 
@@ -1063,6 +1083,7 @@ static void run_fmt(int32_t value, uint8_t flags, uint8_t width)
 static void base_tb(void)
 {
     memset(mem_image, 0, MEM_IMAGE_SIZE);
+    stage_ext();
     memset(mem_image + TB_DESC, BF_SENT, 12);
     put32(mem_image, TB_DESC + 2u, TB_STR);
     memset(&tb_stage, 0, sizeof tb_stage);
@@ -1237,6 +1258,7 @@ static void base_pn(int32_t mode, int32_t count)
     unsigned int k;
 
     memset(mem_image, 0, MEM_IMAGE_SIZE);
+    stage_ext();
     for (k = 0; k < PN_WORDS; k++)
         put16(mem_image, PN_VID + k * 2u, (uint16_t)PN_SENT);
     put16(mem_image, PN_MODE, (uint16_t)mode);
@@ -1944,24 +1966,24 @@ static void check_region(const char *label, uint32_t base,
 
 static struct sis_respawn q_rsp_m;
 static struct sis_spawn q_spn_m;
-static struct sis_hitbox q_hbox_m;
+static struct sis_ext_tables q_hbox_m;
 static struct sis_kill q_kill_m;
 static struct sis_1bb08 q_pub_f;
 static struct sis_respawn q_rsp_f;
 static struct sis_sight q_sight_f;
 static struct sis_150d0 q_pk_f;
 static struct sis_spawn q_spn_f;
-static struct sis_hitbox q_hbox_f;
+static struct sis_ext_tables q_hbox_f;
 static struct sis_1bb08 q_pub_g;
 static struct sis_respawn q_rsp_g;
 static struct sis_1778e q_pk_g;
 static struct sis_ghostmove q_mv_g;
 static struct sis_spawn q_spn_g;
-static struct sis_hitbox q_hbox_g;
+static struct sis_ext_tables q_hbox_g;
 static struct sis_foe q_foe_s;
 static struct sis_199d6 q_pub_s;
 static struct sis_spawn q_spn_s;
-static struct sis_hitbox q_hbox_s;
+static struct sis_ext_tables q_hbox_s;
 
 static void base_qcy(void)
 {
@@ -2023,9 +2045,9 @@ static void base_qcy(void)
     q_rsp_m.stp0 = P_STP;
     q_rsp_m.stp1 = P_STP;
     q_rsp_m.extb = P_OUT;
-    q_hbox_m.m8 = P_M8;
+    q_hbox_m.effe = P_M8;
     q_spn_m.scratch = P_SPX;
-    q_spn_m.box = q_hbox_m;
+    q_spn_m.ext = q_hbox_m;
     q_spn_m.q = P_SQ;
     q_spn_m.qend = P_SQ + 3u;
     q_spn_m.spawn = P_SSP;
@@ -2069,9 +2091,9 @@ static void base_qcy(void)
     q_pk_f.g692 = Z_DISP + 0x12u;
     q_pk_f.h97e = Z_H97E;
     q_pk_f.sight = q_sight_f;
-    q_hbox_f.m10 = Z_M10;
+    q_hbox_f.f006 = Z_M10;
     q_spn_f.scratch = Z_SPX;
-    q_spn_f.box = q_hbox_f;
+    q_spn_f.ext = q_hbox_f;
     q_spn_f.q = Z_SQ;
     q_spn_f.qend = Z_SQ + 3u;
     q_spn_f.spawn = Z_SSP;
@@ -2088,9 +2110,9 @@ static void base_qcy(void)
     q_mv_g.slot = Y_BASE;
     q_mv_g.base = Q_18T0;
     q_mv_g.cnt_addr = Q_LVL;
-    q_hbox_g.m12 = Q_18M;
+    q_hbox_g.f07a = Q_18M;
     q_spn_g.scratch = Q_SEND;
-    q_spn_g.box = q_hbox_g;
+    q_spn_g.ext = q_hbox_g;
     q_spn_g.q = Q_Q;
     q_spn_g.qend = Q_QPUSH;
     q_spn_g.spawn = Q_SPAWN;
@@ -2107,9 +2129,9 @@ static void base_qcy(void)
     q_pub_s.g690 = Z_DISP + 0x10u;
     q_pub_s.g692 = Z_DISP + 0x12u;
     q_pub_s.h97e = Z_H97E;
-    q_hbox_s.m14 = Q_18M;
+    q_hbox_s.f096 = Q_18M;
     q_spn_s.scratch = Q_SEND;
-    q_spn_s.box = q_hbox_s;
+    q_spn_s.ext = q_hbox_s;
     q_spn_s.q = Q_Q;
     q_spn_s.qend = Q_QPUSH;
     q_spn_s.spawn = Q_SPAWN;
@@ -2518,8 +2540,8 @@ static void base_rleaves(void)
     r_build.r444a = RP_SCRATCH;
     r_build.r444e = RP_SCRATCH;
     r_build.r4452 = RP_SCRATCH;
-    r_ext.w1658 = mem_image + RP_SCRATCH;
-    r_ext.w098c = mem_image + RP_SCRATCH;
+    r_ext.w1658 = RP_SCRATCH;
+    r_ext.w098c = RP_SCRATCH;
     /* $286EE stages its own request and writes a descriptor, so
      * the slot loop is visible: one per player. */
     r_sword.desc = RP_SWDESC;

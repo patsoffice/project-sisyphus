@@ -5129,9 +5129,14 @@ int main(void)
         /* Record boxes: every type branch resolves its long
          * table to a record, then to an optional box. */
         static uint8_t mem[0x1000];
-        static const struct sis_hitbox tb = {
+        /* THE SAME TABLE SET, now as sis_ext_tables. sis_hitbox had
+         * ten fields because it carried the row base twice, at +4 and
+         * +6; sis_extents carries it once and reads +2 itself, which
+         * is why this is nine. The HUD base moves to $280 so the row
+         * records' $10 stride cannot reach it. */
+        static const struct sis_ext_tables tb = {
             0x100, 0x120, 0x140, 0x160, 0x180, 0x1A0, 0x1C0,
-            0x200, 0x220, 0x240,
+            0x200, 0x280,
         };
         static const struct {
             const char *tag;
@@ -5248,12 +5253,16 @@ int main(void)
                 mem[0x57A] = 2;
             if (i == 10)
                 mem[0x59A] = 2;
+            /* The row record for index 2: $200 + 2 * $10, with the
+             * third word two past the pair rather than in a table of
+             * its own. */
             mem[0x220] = 5;
             mem[0x221] = 6;
-            put16(mem, 0x260, 0x1234);
-            put16(mem, 0x22C, 0x1111);
-            put16(mem, 0x22E, 0x2222);
-            put16(mem, 0x230, 0x3333);
+            put16(mem, 0x222, 0x1234);
+            /* The HUD record for index 1: $280 + 1 * $0C. */
+            put16(mem, 0x28C, 0x1111);
+            put16(mem, 0x28E, 0x2222);
+            put16(mem, 0x290, 0x3333);
             for (k = 0; k < 4; k++) {
                 mem[0x304 + k] =
                     (uint8_t)(k == 0 ? 10 : k == 1 ? 20 :
@@ -5272,10 +5281,13 @@ int main(void)
                 put32(mem, 0x5C0, 0xFFFFFFFFu);
             if (i == 15)
                 put32(mem, 0x5CC, 0xFFFFFFFFu);
-            sis_hitbox(mem, 0x400, &tb);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-align"
+            sis_extents((struct sis_extent_head *)(mem + 0x400), &tb);
             for (k = 0; k < 6; k++)
                 check(get16(mem, 0x402 + k * 2) ==
                       rows[i].exp[k], rows[i].tag);
+#pragma GCC diagnostic pop
         }
     }
     {
@@ -5851,12 +5863,18 @@ int main(void)
         /* Spawn insert: the box scan picks the queue slot
          * and the splice makes room. */
         static uint8_t mem[0x1000];
+        /* Nine table fields now, not ten: the row base is carried
+         * once and read at +2. */
         static const struct sis_spawn sp = {
-            0x100, { 0x200, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+            0x100, { 0x200, 0, 0, 0, 0, 0, 0, 0, 0 },
             0x510, 0x52F, 0x600, 0x62A, 0x500,
         };
         unsigned int k;
 
+        /* THIS BLOCK'S OWN IMAGE. sis_extents reaches its tables
+         * through SIS_AT, so the base has to name the buffer the
+         * fixture staged them in - every block here has its own. */
+        sis_host_image = mem;
         /* The btab entries are RECORD bases, so each box is
          * staged at its +2. */
         for (k = 0; k < 6; k++) {

@@ -8,6 +8,19 @@
 
 #include "membus.h"
 
+/* A record's six extent words, loaded the way the image holds them.
+ * They are BIG-ENDIAN BYTES - native on a 68010 and byte-swapped on a
+ * host - so sis_overlap is handed a converted copy rather than a cast
+ * over the record. The cast was exact on a board and wrong anywhere
+ * else, which is the same split sis_extents settled at its stores. */
+static void load_v(const uint8_t *at, int16_t out[6])
+{
+    int i;
+
+    for (i = 0; i < 6; i++)
+        out[i] = (int16_t)rd_be16(at + (ptrdiff_t)i * 2);
+}
+
 void sis_list_reset(struct sis_extent_head *slots, uint8_t *list)
 {
     unsigned int i;
@@ -44,9 +57,18 @@ int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
     fresh.index = index;
     sis_extents(&fresh, t);
 
-    while (at < SIS_OLIST_NSLOTS && list[at] != SIS_OLIST_END &&
-           sis_overlap(slots[list[at]].v, fresh.v) == 0) {
-        ++at;
+    {
+        int16_t fv[6];
+        int16_t sv[6];
+
+        load_v((const uint8_t *)fresh.v, fv);
+        while (at < SIS_OLIST_NSLOTS && list[at] != SIS_OLIST_END) {
+            load_v((const uint8_t *)slots[list[at]].v, sv);
+            if (sis_overlap(sv, fv) != 0) {
+                break;
+            }
+            ++at;
+        }
     }
     if (at >= SIS_OLIST_NSLOTS) {
         return -1;
@@ -85,8 +107,8 @@ void sis_sort_by(uint8_t *list, unsigned k, const uint8_t *mem,
     unsigned int q = k;
 
     for (;;) {
-        const int16_t *a;
-        const int16_t *b;
+        int16_t a[6];
+        int16_t b[6];
 
         if (p >= SIS_OLIST_LISTLEN || q >= SIS_OLIST_LISTLEN ||
             list[p] == SIS_OLIST_END || list[q] == SIS_OLIST_END) {
@@ -99,19 +121,13 @@ void sis_sort_by(uint8_t *list, unsigned k, const uint8_t *mem,
          * sign extension ($26F80 runs ext.w and ext.l), so the
          * two routines disagree on queue bytes past 0x7F and
          * the port reproduces both. */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-align"
-        /* Records are even-aligned in work RAM, so record + 2
-         * stays even and this cast keeps the alignment. */
-        a = (const int16_t *)(mem +
-                              rd_be32(mem + tab +
-                                        (size_t)((uint32_t)list[p] *
-                                                 4u)) + 2);
-        b = (const int16_t *)(mem +
-                              rd_be32(mem + tab +
-                                        (size_t)((uint32_t)list[q] *
-                                                 4u)) + 2);
-#pragma GCC diagnostic pop
+        /* NO CAST NEEDED ANY MORE, which took a -Wcast-align pragma
+         * with it: the words are loaded big-endian rather than
+         * reinterpreted where they lie. */
+        load_v(mem + rd_be32(mem + tab +
+                             (size_t)((uint32_t)list[p] * 4u)) + 2, a);
+        load_v(mem + rd_be32(mem + tab +
+                             (size_t)((uint32_t)list[q] * 4u)) + 2, b);
         /* $1A7E6: the ROM swaps when $1A80A answers non-zero and
          * holds when it answers zero, which is the pair already
          * being in order. */

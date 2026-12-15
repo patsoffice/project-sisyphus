@@ -101,10 +101,11 @@
  * this TU links into .text_c. */
 #define BOARD_SPAWN_BOX                                                 \
     {                                                                   \
-        .m6 = 0x1EFF6u, .m8 = 0x1EFFEu, .m10 = 0x1F006u,                 \
-        .m12 = 0x1F07Au, .m14 = 0x1F096u, .m16 = 0x1F0BAu,               \
-        .m18 = 0x1F016u, .r14 = 0x401654u, .rhud = 0x40098Cu,            \
-        .r16 = 0x401656u                                                \
+        .eff6 = SIS_EXTAB_T1_ADDR, .effe = SIS_EXTAB_T2_ADDR,           \
+        .f006 = SIS_EXTAB_T4_ADDR, .f07a = SIS_EXTAB_T0E_ADDR,          \
+        .f096 = SIS_EXTAB_T789_ADDR, .f0ba = SIS_EXTAB_T0F_ADDR,        \
+        .f016 = SIS_DRIVETAB_ADDR,                                      \
+        .w1658 = SIS_CELLS_ADDR + 0xBB8u, .w098c = SIS_HUDREC_ADDR      \
     }
 
 /* The $13334 publish-request emitter tables ($1D06A shapes). */
@@ -136,7 +137,7 @@ const struct sis_19baa board_19baa = {
                 .h97e = 0x40097Eu, /* $19E70 scroll reference */
                 .sight = BOARD_SIGHT},
         .spawn = {.scratch = 0x400A00u,
-                  .box = BOARD_SPAWN_BOX,
+                  .ext = BOARD_SPAWN_BOX,
                   .q = 0x4003BCu, /* $18F52 hardcoded queue */
                   .qend = 0x4003DBu,
                   .spawn = 0x4001DCu,
@@ -256,7 +257,7 @@ const struct sis_19baa board_19baa = {
                                    .p92 = 0x21192u, /* $13418 identity */
                                    .emit = BOARD_EMIT},
                            .spawn = {.scratch = 0x400A00u,
-                                     .box = BOARD_SPAWN_BOX,
+                                     .ext = BOARD_SPAWN_BOX,
                                      .q = 0x4003BCu,
                                      .qend = 0x4003DBu,
                                      .spawn = 0x4001DCu,
@@ -733,10 +734,12 @@ const struct sis_bpage board_bpage[2] = {
  * finds exactly nine absolute operands and the struct has exactly
  * nine fields, which is the cleanest match in this file.
  *
- * The seven ROM tables are pointer tables: sis_extents does
- * `t->eff6[rec->index]` and gets an address to chase. A ROM long
- * IS a native pointer here - m68k is big-endian and so is the
- * table - so the cast is direct and not a reinterpretation.
+ * The seven ROM tables are pointer tables, and these are their
+ * ADDRESSES: sis_extents reads an entry through SIS_AT and chases it
+ * the same way, so one spelling serves the board and a host fixture.
+ * It held native pointers once, which cost the host every chased path
+ * - four bytes in the image cannot carry a 64-bit address - and that
+ * is what the second port of $1B12A existed to work around.
  *
  * THE TWO RAM BASES BOTH CARRY A DISPLACEMENT THE NAME HIDES, the
  * same trap t1658 set. The sweep reports $401650 and $40098C, but
@@ -749,15 +752,18 @@ const struct sis_bpage board_bpage[2] = {
 /* Not static: board_117b2 in board.c wants it too, the same way
  * board_btables and board_bpage are already exported. */
 const struct sis_ext_tables board_ext = {
-    .eff6 = (const uint8_t *const *)0x01EFF6u,
-    .effe = (const uint8_t *const *)0x01EFFEu,
-    .f006 = (const uint8_t *const *)0x01F006u,
-    .f07a = (const uint8_t *const *)0x01F07Au,
-    .f096 = (const uint8_t *const *)0x01F096u,
-    .f0ba = (const uint8_t *const *)0x01F0BAu,
-    .f016 = (const uint8_t *const *)0x01F016u,
-    .w1658 = (const uint8_t *)0x401654u,
-    .w098c = (const uint8_t *)0x40098Cu
+    .eff6 = SIS_EXTAB_T1_ADDR,
+    .effe = SIS_EXTAB_T2_ADDR,
+    .f006 = SIS_EXTAB_T4_ADDR,
+    .f07a = SIS_EXTAB_T0E_ADDR,
+    .f096 = SIS_EXTAB_T789_ADDR,
+    .f0ba = SIS_EXTAB_T0F_ADDR,
+    .f016 = SIS_DRIVETAB_ADDR,
+    /* The row records sit inside sis_cells, which the map will not let
+     * a second cell overlap, so this is the offset it is: $401650 is
+     * where sis_extab_t0e's records end and $1B272 reads four past it. */
+    .w1658 = SIS_CELLS_ADDR + 0xBB8u,
+    .w098c = SIS_HUDREC_ADDR
 };
 
 /* $28CA6, the display-list builder's wrapper, now that every field

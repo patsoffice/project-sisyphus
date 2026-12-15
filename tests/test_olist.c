@@ -9,7 +9,32 @@
 
 #include "olist.h"
 
+#include "membus.h"
+
 static int failures = 0;
+
+static void put16(uint8_t *mem, uint32_t off, uint16_t v)
+{
+    mem[off] = (uint8_t)(v >> 8);
+    mem[off + 1] = (uint8_t)v;
+}
+
+/* A slot's extent word, read and written the way the image holds it:
+ * big-endian, which is native on a 68010 and swapped here. */
+static int16_t slot_v(const struct sis_extent_head *s, unsigned int i)
+{
+    const uint8_t *p = (const uint8_t *)s->v + (ptrdiff_t)i * 2;
+
+    return (int16_t)(((uint16_t)p[0] << 8) | p[1]);
+}
+
+static void set_slot_v(struct sis_extent_head *s, unsigned int i, int16_t v)
+{
+    uint8_t *p = (uint8_t *)s->v + (ptrdiff_t)i * 2;
+
+    p[0] = (uint8_t)((uint16_t)v >> 8);
+    p[1] = (uint8_t)v;
+}
 
 static void check(int cond, const char *label)
 {
@@ -29,23 +54,20 @@ static void put32(uint8_t *mem, uint32_t off, uint32_t v)
     mem[off + 3] = (uint8_t)v;
 }
 
-/* Six extent shorts at rec + 2, the layout $1A80A reads. The
- * port keeps extents as native shorts (sis_extents writes
- * int16_t, sis_overlap reads int16_t), so the fixture stages
- * them with memcpy: staging big-endian bytes here would read
- * back byte-swapped on a little-endian host. */
+/* Six extent shorts at rec + 2, the layout $1A80A reads. STAGED
+ * BIG-ENDIAN, as the image holds them: this used to memcpy native
+ * shorts, because sis_extents wrote native shorts and sis_overlap was
+ * handed a cast over them. Both ends read and write big-endian now,
+ * so a board and a host agree - see extents.c's stores. */
 static void putbox(uint8_t *mem, uint32_t rec, int16_t x0, int16_t y0,
                    int16_t z0, int16_t x1, int16_t y1, int16_t z1)
 {
-    int16_t v[6];
-
-    v[0] = x0;
-    v[1] = y0;
-    v[2] = z0;
-    v[3] = x1;
-    v[4] = y1;
-    v[5] = z1;
-    memcpy(mem + rec + 2, v, sizeof v);
+    put16(mem, rec + 2u, (uint16_t)x0);
+    put16(mem, rec + 4u, (uint16_t)y0);
+    put16(mem, rec + 6u, (uint16_t)z0);
+    put16(mem, rec + 8u, (uint16_t)x1);
+    put16(mem, rec + 10u, (uint16_t)y1);
+    put16(mem, rec + 12u, (uint16_t)z1);
 }
 
 /* Type-2 fixture record: mins 10, 10, 10 with size 6. */
@@ -68,18 +90,30 @@ int main(void)
      * and aborts instead of landing in .bss padding. */
     uint8_t *mem = calloc(2048u, 1u);
     static uint16_t mo[SIS_OLIST_MO_WORDS];
-    static const uint8_t *const eff6[8] = {
-        near_rec, NULL, NULL, NULL, NULL, NULL, NULL, NULL
-    };
-    static const uint8_t *const effe[8] = {
-        NULL, NULL, NULL, NULL, NULL, far_rec, NULL, NULL
-    };
+    /* THE TABLES LIVE IN THE IMAGE NOW, because an entry is an
+     * address that sis_extents reads through SIS_AT rather than a
+     * pointer it dereferences. The records are copied in beside them
+     * and the entries hold their offsets. */
+#define O_NEAR 0x400u
+#define O_FAR 0x440u
+#define O_EFF6 0x480u
+#define O_EFFE 0x4C0u
     static const struct sis_ext_tables tables = {
-        eff6, effe, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+        O_EFF6, O_EFFE, 0, 0, 0, 0, 0, 0, 0
     };
     unsigned int i;
     int s0;
     int s1;
+
+    if (mem == NULL) {
+        printf("FAIL image allocation\n");
+        return 1;
+    }
+    sis_host_image = mem;
+    memcpy(mem + O_NEAR, near_rec, sizeof near_rec);
+    memcpy(mem + O_FAR, far_rec, sizeof far_rec);
+    put32(mem, O_EFF6, O_NEAR);
+    put32(mem, O_EFFE + 5u * 4u, O_FAR);
 
     for (i = 0; i < SIS_OLIST_NSLOTS; ++i) {
         slots[i].type = 9;
@@ -91,7 +125,8 @@ int main(void)
     }
     sis_list_reset(slots, list);
     check(slots[0].type == 0, "reset type");
-    check(slots[0].v[0] == 0x7FFF && slots[0].v[5] == 0x7FFF,
+    /* Big-endian, as sis_extents writes them. */
+    check(slot_v(&slots[0], 0) == 0x7FFF && slot_v(&slots[0], 5) == 0x7FFF,
           "reset infinite bounds");
     check(slots[30].type == 0 && list[30] == 0xFF && list[31] == 0xFF,
           "reset tail fill");
@@ -114,12 +149,12 @@ int main(void)
 
     /* Pin the scan-past path with explicit extents: slot 1 holds
      * a box at the origin, the fresh record sits far away. */
-    slots[1].v[0] = 0;
-    slots[1].v[1] = 0;
-    slots[1].v[2] = 0;
-    slots[1].v[3] = 4;
-    slots[1].v[4] = 4;
-    slots[1].v[5] = 4;
+    set_slot_v(&slots[1], 0, 0);
+    set_slot_v(&slots[1], 1, 0);
+    set_slot_v(&slots[1], 2, 0);
+    set_slot_v(&slots[1], 3, 4);
+    set_slot_v(&slots[1], 4, 4);
+    set_slot_v(&slots[1], 5, 4);
     s0 = sis_spawn(slots, list, 2, 5, &tables);
     check(s0 == 2 && list[0] == 1 && list[1] == 2 && list[2] == 0,
           "spawn scans past separated box");
@@ -131,10 +166,6 @@ int main(void)
      * so an already-ordered pair holds and a reversed one
      * swaps. Records ride in a flat image behind a fake id map,
      * the way $1F0E2 fronts the work-RAM records. */
-    if (mem == NULL) {
-        printf("no memory for image\n");
-        return 1;
-    }
     for (i = 0; i < 2048u; ++i) {
         mem[i] = 0;
     }

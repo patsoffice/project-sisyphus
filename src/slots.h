@@ -1614,35 +1614,17 @@ struct sis_caught {
  * fully dead table returns 0. */
 int sis_caught(uint8_t *slot, const struct sis_caught *t);
 
-/* Record-box tables: long tables of record bases by type,
- * the row record base, the HUD record base, and the
- * fallback record base (FUN_0001b12a). Box pointers are
- * doubly indirect: the record holds a cell address, and
- * the cell holds the box address. Short ids stay
- * non-negative; the ROM would read before the table. */
-struct sis_hitbox {
-    uint32_t m6;
-    uint32_t m8;
-    uint32_t m10;
-    uint32_t m12;
-    uint32_t m14;
-    uint32_t m16;
-    uint32_t m18;
-    uint32_t r14;
-    uint32_t rhud;
-    uint32_t r16;
-};
-
-/* Box computer: write the six collision words for a record
- * from its type byte (FUN_0001b12a). Unknown types keep the
- * facing width from the index byte and zero the rest; the
- * ROM leaves stack garbage there instead. */
-void sis_hitbox(uint8_t *mem, uint32_t rec,
-                const struct sis_hitbox *t);
+/* $1B12A's record-box tables and its box computer used to live here,
+ * as `struct sis_hitbox` and sis_hitbox - a SECOND port of a routine
+ * src/extents.c already had. They are gone: sis_extents reads its
+ * tables through SIS_AT now, which is what the mem-relative spelling
+ * was for, so one implementation serves a board and a host test and
+ * there is nothing left to keep in step. Its contexts carry
+ * `struct sis_ext_tables` instead. */
 
 /* Box order: report 0 when record a's box is strictly before
  * record b's and 1 otherwise. Both arguments are RECORD bases
- * with the box at +2, matching $1A80A and sis_hitbox. The z
+ * with the box at +2, matching $1A80A and sis_extents. The z
  * gate is one-sided by construction in the ROM
  * (FUN_0001a80a). */
 int sis_boxover(const uint8_t *mem, uint32_t a, uint32_t b);
@@ -1797,7 +1779,9 @@ void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t);
  * spawn records, and the box pointer table (FUN_00018e6c). */
 struct sis_spawn {
     uint32_t scratch;
-    struct sis_hitbox box;
+    /* $1B12A's tables, which this used to carry as a `struct
+     * sis_hitbox` - a second port of that routine, now gone. */
+    struct sis_ext_tables ext;
     uint32_t q;
     uint32_t qend;
     uint32_t spawn;

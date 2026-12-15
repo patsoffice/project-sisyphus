@@ -434,8 +434,8 @@ static void fill_builder(void)
     bt.r444a = M_SCRATCH + 0x10u;
     bt.r444e = M_SCRATCH + 0x10u;
     bt.r4452 = M_SCRATCH + 0x10u;
-    xt.w1658 = mem + M_SCRATCH + 0x10u;
-    xt.w098c = mem + M_SCRATCH + 0x10u;
+    xt.w1658 = M_SCRATCH + 0x10u;
+    xt.w098c = M_SCRATCH + 0x10u;
     pg[0].fa = bfa;
     pg[0].fe = bfe;
     pg[0].f6 = bf6;

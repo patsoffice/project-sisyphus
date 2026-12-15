@@ -4,23 +4,40 @@
  * three sizes, add the table base offsets to the mins, then add the
  * sizes for the max corner.
  *
- * Tables hold records as big-endian bytes; pointer tables hold one
- * record address per index. Chasing paths (4, 6, 7, 8, 9, 0xB, 0xC,
- * 0xD, 0xE, 3, 5, 0xA) dereference those addresses and need live
- * ROM, so the host test covers only the direct paths (0, 1, 2,
- * ',', '*', 0xF, 0x29). */
+ * EVERY READ GOES THROUGH SIS_AT, so a table address means the same
+ * thing to a board and to a host test - see extents.h for why this
+ * stopped being a pointer walk and what the repo carried while it was
+ * one. */
 #include "extents.h"
 
 #include "membus.h"
 
-static const uint8_t *chase(const uint8_t *p)
+/* The address a table's index names. */
+static uint32_t entry(uint32_t tab, uint8_t idx)
 {
-    return (const uint8_t *)(uintptr_t)rd_be32(p);
+    return rd_be32(SIS_AT(tab + (uint32_t)idx * 4u));
 }
 
-static int32_t rd_inner(const uint8_t *rec, unsigned int off)
+/* The box a record names, through the two indirections the ROM takes:
+ * the record holds a cell address and the cell holds the box. */
+static int32_t rd_inner(uint32_t rec, unsigned int off)
 {
-    return (int32_t)rd_be32(chase(rec + off));
+    return (int32_t)rd_be32(SIS_AT(rd_be32(SIS_AT(rec + off))));
+}
+
+static int16_t ext_w(uint32_t at)
+{
+    return (int16_t)rd_be16(SIS_AT(at));
+}
+
+static int16_t rd_sb(uint32_t at)
+{
+    return (int16_t)(int8_t)*SIS_AT(at);
+}
+
+static uint8_t rd_b(uint32_t at)
+{
+    return *SIS_AT(at);
 }
 
 void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
@@ -31,7 +48,7 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
     int16_t sz0;
     int16_t sz1;
     int16_t sz2;
-    const uint8_t *r;
+    uint32_t r;
 
     switch (rec->type) {
     case 0:
@@ -44,10 +61,10 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
         break;
     case 1:
     case 2:
-        r = rec->type == 1 ? t->eff6[rec->index] : t->effe[rec->index];
-        mn0 = (int16_t)(rd_be16(r + 0x0C) - 3u);
-        mn1 = (int16_t)(rd_be16(r + 0x10) - 3u);
-        mn2 = (int16_t)(rd_be16(r + 0x14) + 1u);
+        r = entry(rec->type == 1 ? t->eff6 : t->effe, rec->index);
+        mn0 = (int16_t)(ext_w(r + 0x0Cu) - 3);
+        mn1 = (int16_t)(ext_w(r + 0x10u) - 3);
+        mn2 = (int16_t)(ext_w(r + 0x14u) + 1);
         sz0 = 6;
         sz1 = 6;
         sz2 = 6;
@@ -57,7 +74,7 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
         int32_t inner;
         int16_t base;
 
-        r = rec->type == 4 ? t->f006[rec->index] : t->f07a[rec->index];
+        r = entry(rec->type == 4 ? t->f006 : t->f07a, rec->index);
         inner = rd_inner(r, rec->type == 4 ? 0x58u : 0x3Au);
         base = rec->type == 4 ? (int16_t)0 : (int16_t)-8;
         sz2 = rec->type == 4 ? (int16_t)0x10 : (int16_t)0;
@@ -67,36 +84,36 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
             sz0 = 8;
             sz1 = 8;
         } else {
-            const uint8_t *q = (const uint8_t *)(uintptr_t)inner;
+            uint32_t q = (uint32_t)inner;
 
-            mn0 = (int16_t)(int8_t)q[4];
-            mn1 = (int16_t)(int8_t)q[5];
-            sz0 = (int16_t)(int8_t)q[6];
-            sz1 = (int16_t)(int8_t)q[7];
+            mn0 = rd_sb(q + 4u);
+            mn1 = rd_sb(q + 5u);
+            sz0 = rd_sb(q + 6u);
+            sz1 = rd_sb(q + 7u);
         }
-        mn0 = (int16_t)(mn0 + (int16_t)rd_be16(r + 0x0C));
-        mn1 = (int16_t)(mn1 + (int16_t)rd_be16(r + 0x10));
-        mn2 = (int16_t)(base + (int16_t)rd_be16(r + 0x14));
+        mn0 = (int16_t)(mn0 + ext_w(r + 0x0Cu));
+        mn1 = (int16_t)(mn1 + ext_w(r + 0x10u));
+        mn2 = (int16_t)(base + ext_w(r + 0x14u));
         break;
     }
     case 0x29: {
-        unsigned int i = (unsigned int)rec->index * 16u;
+        uint32_t i = (uint32_t)rec->index * 16u;
 
         /* Signed bytes: the ROM reads (char) before scaling. */
-        mn0 = (int16_t)((int16_t)(int8_t)t->w1658[i] * 8 + 2);
-        mn1 = (int16_t)((int16_t)(int8_t)t->w1658[i + 1u] * 8 + 2);
-        mn2 = (int16_t)rd_be16(t->w1658 + 2u + i);
+        mn0 = (int16_t)(rd_sb(t->w1658 + i) * 8 + 2);
+        mn1 = (int16_t)(rd_sb(t->w1658 + i + 1u) * 8 + 2);
+        mn2 = ext_w(t->w1658 + 2u + i);
         sz0 = 4;
         sz1 = 4;
         sz2 = 0x14;
         break;
     }
     case 0x2A: {
-        unsigned int i = (unsigned int)rec->index * 12u;
+        uint32_t i = (uint32_t)rec->index * 12u;
 
-        mn0 = (int16_t)rd_be16(t->w098c + i);
-        mn1 = (int16_t)rd_be16(t->w098c + i + 2u);
-        mn2 = (int16_t)(rd_be16(t->w098c + i + 4u) - 8u);
+        mn0 = ext_w(t->w098c + i);
+        mn1 = ext_w(t->w098c + i + 2u);
+        mn2 = (int16_t)(ext_w(t->w098c + i + 4u) - 8);
         sz0 = 0;
         sz1 = 0;
         sz2 = 0;
@@ -114,30 +131,29 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
     case 8:
     case 9: {
         /* No -1 fallback on this path. */
-        const uint8_t *q =
-            (const uint8_t *)(uintptr_t)rd_inner(t->f096[rec->index],
-                                                 0x1Cu);
+        uint32_t q;
 
-        r = t->f096[rec->index];
-        if (r[0x1A] == 2) {
+        r = entry(t->f096, rec->index);
+        q = (uint32_t)rd_inner(r, 0x1Cu);
+        if (rd_b(r + 0x1Au) == 2) {
             mn2 = -8;
             sz2 = 0;
         } else {
             mn2 = 0;
             sz2 = 6;
         }
-        mn0 = (int16_t)(int8_t)q[4];
-        mn1 = (int16_t)(int8_t)q[5];
-        sz0 = (int16_t)(int8_t)q[6];
-        sz1 = (int16_t)(int8_t)q[7];
-        mn0 = (int16_t)(mn0 + (int16_t)rd_be16(r + 0x0C));
-        mn1 = (int16_t)(mn1 + (int16_t)rd_be16(r + 0x10));
-        mn2 = (int16_t)(mn2 + (int16_t)rd_be16(r + 0x14));
+        mn0 = rd_sb(q + 4u);
+        mn1 = rd_sb(q + 5u);
+        sz0 = rd_sb(q + 6u);
+        sz1 = rd_sb(q + 7u);
+        mn0 = (int16_t)(mn0 + ext_w(r + 0x0Cu));
+        mn1 = (int16_t)(mn1 + ext_w(r + 0x10u));
+        mn2 = (int16_t)(mn2 + ext_w(r + 0x14u));
         break;
     }
     case 0x0F:
-        r = t->f0ba[rec->index];
-        if (r[0x1A] == 2) {
+        r = entry(t->f0ba, rec->index);
+        if (rd_b(r + 0x1Au) == 2) {
             mn0 = 0;
             mn1 = 0;
             sz0 = 0;
@@ -151,17 +167,16 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
             sz2 = 4;
         }
         /* The base adds run in both arms; +0x14 assigns. */
-        mn0 = (int16_t)(mn0 + (int16_t)rd_be16(r + 0x0C));
-        mn1 = (int16_t)(mn1 + (int16_t)rd_be16(r + 0x10));
-        mn2 = (int16_t)rd_be16(r + 0x14);
+        mn0 = (int16_t)(mn0 + ext_w(r + 0x0Cu));
+        mn1 = (int16_t)(mn1 + ext_w(r + 0x10u));
+        mn2 = ext_w(r + 0x14u);
         break;
     default: {
         /* Each arm chases its own record pointer, exactly like the
-         * ROM; unlisted types never dereference. Chased arms need
-         * live ROM (see header note) and stay out of host tests. */
-        const uint8_t *q;
+         * ROM; unlisted types never dereference. */
+        uint32_t q;
 
-        r = t->f016[rec->index];
+        r = entry(t->f016, rec->index);
         mn0 = 0;
         mn1 = 0;
         mn2 = 0;
@@ -169,11 +184,11 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
         case 3:
         case 5:
         case 0x0A:
-            q = (const uint8_t *)(uintptr_t)rd_inner(r, 0x3E);
-            mn0 = (int16_t)(int8_t)q[4];
-            mn1 = (int16_t)(int8_t)q[5];
-            sz0 = (int16_t)(int8_t)q[6];
-            sz1 = (int16_t)(int8_t)q[7];
+            q = (uint32_t)rd_inner(r, 0x3Eu);
+            mn0 = rd_sb(q + 4u);
+            mn1 = rd_sb(q + 5u);
+            sz0 = rd_sb(q + 6u);
+            sz1 = rd_sb(q + 7u);
             if (rec->type == 3) {
                 mn2 = -0x10;
                 sz2 = 0x10;
@@ -186,18 +201,18 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
             }
             break;
         case 6:
-            q = (const uint8_t *)(uintptr_t)rd_inner(r, 0x3E);
+            q = (uint32_t)rd_inner(r, 0x3Eu);
             mn0 = 0;
-            mn1 = (int16_t)(int8_t)q[4];
+            mn1 = rd_sb(q + 4u);
             sz0 = 0x20;
-            sz1 = (int16_t)(int8_t)q[6];
+            sz1 = rd_sb(q + 6u);
             mn2 = 0;
             sz2 = 0x28;
             break;
         case 0x0B:
         case 0x0C:
         case 0x0D: {
-            int32_t inner = rd_inner(r, 0x3E);
+            int32_t inner = rd_inner(r, 0x3Eu);
 
             /* rd_inner spans the full int32 range, so -1 is
              * reachable; cppcheck's unsigned rd_be32 model
@@ -211,11 +226,11 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
                 mn2 = -8;
                 sz2 = 0;
             } else {
-                q = (const uint8_t *)(uintptr_t)inner;
-                mn0 = (int16_t)(int8_t)q[4];
-                mn1 = (int16_t)(int8_t)q[5];
-                sz0 = (int16_t)(int8_t)q[6];
-                sz1 = (int16_t)(int8_t)q[7];
+                q = (uint32_t)inner;
+                mn0 = rd_sb(q + 4u);
+                mn1 = rd_sb(q + 5u);
+                sz0 = rd_sb(q + 6u);
+                sz1 = rd_sb(q + 7u);
                 mn2 = rec->type == 0x0C ? (int16_t)0 : (int16_t)-8;
                 sz2 = rec->type == 0x0C ? (int16_t)0x10 : (int16_t)0x18;
             }
@@ -241,17 +256,30 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
             sz2 = 0;
             break;
         }
-        mn0 = (int16_t)(mn0 + (int16_t)rd_be16(r + 0x0C));
-        mn1 = (int16_t)(mn1 + (int16_t)rd_be16(r + 0x10));
-        mn2 = (int16_t)(mn2 + (int16_t)rd_be16(r + 0x14));
+        mn0 = (int16_t)(mn0 + ext_w(r + 0x0Cu));
+        mn1 = (int16_t)(mn1 + ext_w(r + 0x10u));
+        mn2 = (int16_t)(mn2 + ext_w(r + 0x14u));
         break;
     }
     }
 
-    rec->v[0] = mn0;
-    rec->v[1] = mn1;
-    rec->v[2] = mn2;
-    rec->v[3] = (int16_t)(mn0 + sz0);
-    rec->v[4] = (int16_t)(mn1 + sz1);
-    rec->v[5] = (int16_t)(mn2 + sz2);
+    /* BIG-ENDIAN, NOT NATIVE, because a record is image bytes. These
+     * were struct stores once, which is exact on a 68010 and wrong on
+     * a little-endian host - and it mattered: sis_spawnrec fills a
+     * scratch record here and then compares it against a ROM-WRITTEN
+     * record through sis_boxover, which reads big-endian. One operand
+     * from each convention cannot be compared off a board.
+     *
+     * The repo had a matched pair for each convention: sis_hitbox
+     * with sis_boxover wrote and read big-endian, sis_extents with
+     * sis_overlap wrote and read native. Retiring sis_hitbox left
+     * this one mismatched, so the convention is settled here instead:
+     * records are what the machine stores, and the machine is
+     * big-endian. */
+    wr_be16((uint8_t *)rec->v + 0, (uint16_t)mn0);
+    wr_be16((uint8_t *)rec->v + 2, (uint16_t)mn1);
+    wr_be16((uint8_t *)rec->v + 4, (uint16_t)mn2);
+    wr_be16((uint8_t *)rec->v + 6, (uint16_t)(int16_t)(mn0 + sz0));
+    wr_be16((uint8_t *)rec->v + 8, (uint16_t)(int16_t)(mn1 + sz1));
+    wr_be16((uint8_t *)rec->v + 10, (uint16_t)(int16_t)(mn2 + sz2));
 }

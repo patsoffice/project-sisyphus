@@ -279,7 +279,17 @@ CELLS = [
         "check proves it. $1A4C4 clears $420 longs of it, less than "
         "the whole, and the attract path's runs land from about +$394 "
         "to +$C00. Spelled .cells in the paint context, .f016 "
-        "elsewhere, and raw in several rhai tests.",
+        "elsewhere, and raw in several rhai tests. "
+        "IT IS ALSO SEVEN RECORD ARRAYS, which is a second reader's "
+        "view of the same bytes rather than a contradiction: $1B12A "
+        "indexes one array per record type, each on its own stride, "
+        "and they are laid end to end across this block - $56 from the "
+        "base for sis_drivetab's 25, then $60 x 4, $42 x 7, the $10 "
+        "row records at +$BB4, $28 x 9 and $38 x 10, ending at "
+        "$401C27 just inside this cell. The row records are the one "
+        "the type $29 path needs and they cannot be their own cell: "
+        "they live INSIDE this one, so $1B12A's shim spells that base "
+        "as an offset from here.",
     ),
     (
         "sis_work_free",
@@ -409,6 +419,85 @@ CELLS = [
         "a measured extent. $121A6 clears that base just before, which "
         "is what makes the copy observable at all. Read by the "
         "substituted $26B10 at Atari's address.",
+    ),
+    # $1B12A'S RECORD TABLES, one per record type, and the set is
+    # measured by TWO CHAINS THAT CORROBORATE EACH OTHER. The tables
+    # are adjacent in ROM, so each one's end is the next one's start;
+    # the record arrays they point at are adjacent in work RAM, so the
+    # same is true there on each type's own stride. sis_drivetab below
+    # was measured independently and lands exactly on sis_extab_t0e,
+    # which is the chain arriving at an answer already known.
+    (
+        "sis_extab_t1",
+        0x1EFF6,
+        8,
+        ROM,
+        "Type 1's two record pointers for $1B12A, $400018 and $4000FA "
+        "on the $E2 slot stride - the player slots, the same $400018 "
+        "that $1C014 is handed. ADJACENT: 8 bytes ends at $1EFFE where "
+        "sis_extab_t2 begins, and the records end at $4001DC where a "
+        "further table's begin.",
+    ),
+    (
+        "sis_extab_t2",
+        0x1EFFE,
+        8,
+        ROM,
+        "Type 2's two record pointers, $4009A4 and $400A20 on a $7C "
+        "stride. ADJACENT at both ends: 8 bytes reaches $1F006 where "
+        "sis_extab_t4 begins, and the records run to $400A9C, which is "
+        "exactly where sis_drivetab's records start.",
+    ),
+    (
+        "sis_extab_t4",
+        0x1F006,
+        16,
+        ROM,
+        "Type 4's four record pointers, $401302 through $401422 on a "
+        "$60 stride. 16 bytes ends at $1F016, sis_drivetab's base, and "
+        "the records end at $401482 where sis_extab_t0e's start.",
+    ),
+    (
+        "sis_extab_t0e",
+        0x1F07A,
+        28,
+        ROM,
+        "Type $0E's seven record pointers, $401482 through $40160E on a "
+        "$42 stride. ITS RECORDS END AT $401650, which is sis_rowrec's "
+        "base as read off the `%a1@(4)` displacement at $1B272 - an "
+        "address derived from an instruction, met here by an extent. "
+        "28 bytes ends at $1F096 where sis_extab_t789 begins.",
+    ),
+    (
+        "sis_extab_t789",
+        0x1F096,
+        36,
+        ROM,
+        "The nine record pointers types 7, 8 and 9 share, $401890 "
+        "through $4019D0 on a $28 stride. 36 bytes ends at $1F0BA where "
+        "sis_extab_t0f begins, and the records end at $4019F8 where "
+        "sis_extab_t0f's begin.",
+    ),
+    (
+        "sis_extab_t0f",
+        0x1F0BA,
+        40,
+        ROM,
+        "Type $0F's ten record pointers, $4019F8 through $401BF0 on a "
+        "$38 stride. THE LAST OF THE CHAIN, so this one is measured "
+        "rather than bounded: entry ten is $4001DC, off the stride, and "
+        "is where another table starts - the same $4001DC that "
+        "sis_extab_t1's records end at.",
+    ),
+    (
+        "sis_hudrec",
+        0x40098C,
+        24,
+        RAM,
+        "The two HUD records type $2A indexes on a $0C stride, read at "
+        "the base with no displacement - $1B2C8's own read is `%a1@`. "
+        "Two of them, which is the player count, and 24 bytes reaches "
+        "$4009A4 where sis_extab_t2's records begin.",
     ),
     (
         "sis_drivetab",

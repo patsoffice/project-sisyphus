@@ -429,7 +429,7 @@ static void base_121b8w(struct sis_121b8 *d)
     d->spn.spawn = SSPN;
     d->spn.send = SSEND;
     d->spn.btab = SBTB;
-    d->spn.box.rhud = HUD;
+    d->spn.ext.w098c = HUD;
     memset(&d->ori, 0, sizeof d->ori);
     d->ori.mem = mem;
     memset(&d->sgt, 0, sizeof d->sgt);

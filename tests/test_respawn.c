@@ -950,8 +950,8 @@ static void base17346(struct sis_17346 *t)
     t->pack.g692 = H_PUB + 0x12u;
     t->pack.h97e = H97E;
     t->spawn.scratch = A_SCR;
-    memset(&t->spawn.box, 0, sizeof t->spawn.box);
-    t->spawn.box.m12 = H_M12;
+    memset(&t->spawn.ext, 0, sizeof t->spawn.ext);
+    t->spawn.ext.f07a = H_M12;
     t->spawn.q = A_QTAB;
     t->spawn.qend = A_QEND;
     t->spawn.spawn = A_SPAWN;

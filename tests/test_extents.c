@@ -1,29 +1,47 @@
 /* Host parity tests for src/extents.c. Fixture bytes and expected
- * extents come from the independent Python model; only the
- * non-pointer-chasing paths are covered here (types 0, 1, 2, ',',
- * '*', 0xF), since chasing paths need live ROM addresses. */
+ * extents come from the independent Python model.
+ *
+ * ONE IMAGE, NOT C ARRAYS. The tables hold addresses now and every
+ * read goes through SIS_AT, so the fixture is a single buffer with
+ * sis_host_image pointing at it and the tables holding offsets into
+ * it - which is what makes a CHASED path reachable from a host test at
+ * all. It could not be while an entry was a native pointer squeezed
+ * into four bytes. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "extents.h"
 
+#include "membus.h"
+
 static int failures = 0;
 
-/* One-entry pointer table plus records. */
-static uint8_t R1[48];
-static uint8_t R2[48];
-static uint8_t R3[48];
-static uint8_t R4[48];
-static uint8_t W1[16];
-static const uint8_t *T1[1];
-static const uint8_t *T2[1];
-static const uint8_t *TF[2];
+/* The image, and where things sit in it. */
+#define IMG_SIZE 0x800u
+static uint8_t image[IMG_SIZE];
 
-static void put16(uint8_t *b, unsigned int off, uint16_t v)
+#define R1 0x100u   /* a type 1 record */
+#define R2 0x140u   /* a type 2 record */
+#define R3 0x180u   /* a type $0F record, +$1A clear */
+#define R4 0x1C0u   /* a type $0F record, +$1A of 2 */
+#define W1 0x200u   /* the type $2A record */
+#define T1 0x300u   /* eff6 */
+#define T2 0x310u   /* effe */
+#define TF 0x320u   /* f0ba, two entries */
+
+static void put16(unsigned int off, uint16_t v)
 {
-    b[off] = (uint8_t)(v >> 8);
-    b[off + 1] = (uint8_t)(v & 0xFFu);
+    image[off] = (uint8_t)(v >> 8);
+    image[off + 1] = (uint8_t)(v & 0xFFu);
+}
+
+static void put32(unsigned int off, uint32_t v)
+{
+    image[off] = (uint8_t)(v >> 24);
+    image[off + 1] = (uint8_t)((v >> 16) & 0xFFu);
+    image[off + 2] = (uint8_t)((v >> 8) & 0xFFu);
+    image[off + 3] = (uint8_t)(v & 0xFFu);
 }
 
 static void check(const char *label, uint8_t type, uint8_t index,
@@ -43,9 +61,15 @@ static void check(const char *label, uint8_t type, uint8_t index,
     rec.index = index;
     sis_extents(&rec, &t);
     for (i = 0; i < 6; i++) {
-        if (rec.v[i] != want[i]) {
+        /* BIG-ENDIAN, as the image holds them - see extents.c's
+         * stores. Reading rec.v[i] directly was right while the
+         * stores were struct writes and is byte-swapped now. */
+        int16_t got = (int16_t)rd_be16((const uint8_t *)rec.v +
+                                       (ptrdiff_t)i * 2);
+
+        if (got != want[i]) {
             printf("FAIL %s: v[%d]=%d want %d\n", label, i,
-                   rec.v[i], want[i]);
+                   got, want[i]);
             failures++;
             return;
         }
@@ -64,34 +88,32 @@ int main(void)
                                     0x7FFF, 0x7FFF, 0x7FFF};
     static const int16_t expC[6] = {0, 0, 0, 0, 0, 0};
 
-    memset(R1, 0, sizeof R1);
-    memset(R2, 0, sizeof R2);
-    memset(R3, 0, sizeof R3);
-    memset(R4, 0, sizeof R4);
-    R4[0x1A] = 2;
-    put16(R4, 0x0C, 0x0004);
-    put16(R4, 0x10, 0x0008);
-    put16(R4, 0x14, 0x0006);
-    TF[1] = R4;
-    memset(W1, 0, sizeof W1);
-    put16(R1, 0x0C, 0x0010);
-    put16(R1, 0x10, 0x0020);
-    put16(R1, 0x14, 0x0004);
-    put16(R2, 0x0C, 0x0008);
-    put16(R2, 0x10, 0x0010);
-    put16(R2, 0x14, 0x0002);
-    put16(R3, 0x0C, 0x0004);
-    put16(R3, 0x10, 0x0008);
-    put16(R3, 0x14, 0x0006);
-    W1[0] = 0x00;
-    W1[1] = 0x03;
-    W1[2] = 0x00;
-    W1[3] = 0x05;
-    W1[4] = 0x00;
-    W1[5] = 0x0C;
-    T1[0] = R1;
-    T2[0] = R2;
-    TF[0] = R3;
+    memset(image, 0, sizeof image);
+    sis_host_image = image;
+
+    image[R4 + 0x1A] = 2;
+    put16(R4 + 0x0C, 0x0004);
+    put16(R4 + 0x10, 0x0008);
+    put16(R4 + 0x14, 0x0006);
+    put16(R1 + 0x0C, 0x0010);
+    put16(R1 + 0x10, 0x0020);
+    put16(R1 + 0x14, 0x0004);
+    put16(R2 + 0x0C, 0x0008);
+    put16(R2 + 0x10, 0x0010);
+    put16(R2 + 0x14, 0x0002);
+    put16(R3 + 0x0C, 0x0004);
+    put16(R3 + 0x10, 0x0008);
+    put16(R3 + 0x14, 0x0006);
+    image[W1 + 0] = 0x00;
+    image[W1 + 1] = 0x03;
+    image[W1 + 2] = 0x00;
+    image[W1 + 3] = 0x05;
+    image[W1 + 4] = 0x00;
+    image[W1 + 5] = 0x0C;
+    put32(T1, R1);
+    put32(T2, R2);
+    put32(TF, R3);
+    put32(TF + 4u, R4);
 
     check("type-0", 0, 0, exp0);
     check("type-1", 1, 0, exp1);

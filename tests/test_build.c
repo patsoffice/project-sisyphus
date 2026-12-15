@@ -9,6 +9,8 @@
 
 #include "display.h"
 
+#include "membus.h"
+
 static int failures = 0;
 
 static void put16(uint8_t *mem, uint32_t off, uint16_t v)
@@ -27,7 +29,9 @@ static void put32(uint8_t *mem, uint32_t off, uint32_t v)
 
 int main(void)
 {
-    static uint8_t mem[2048];
+    /* 4KB rather than 2: the extent tables are staged in here now,
+     * above the offsets the rest of the fixture uses. */
+    static uint8_t mem[4096];
     /* Sized to survive a WRONG port, not just a right one. A
      * sprite whose count byte is 0 appends 256 times (the byte
      * is decremented before the test, so it wraps the whole way
@@ -62,12 +66,6 @@ int main(void)
     };
     static const uint8_t wram[16] = {
         0x00, 0x10, 0x00, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    };
-    static const uint8_t *const effe[8] = {
-        erec, erec, NULL, NULL, NULL, NULL, NULL, NULL
-    };
-    static const uint8_t *const f0ba[8] = {
-        frec, NULL, NULL, NULL, NULL, NULL, NULL, NULL
     };
     static const uint16_t want[][3] = {
         { 0x2A01, 0x07A0, 0x0963 },
@@ -180,9 +178,19 @@ int main(void)
     t.t1658 = 0x440;
     t.ta09c = 0x400;
     memset(&xt, 0, sizeof xt);
-    xt.effe = effe;
-    xt.f0ba = f0ba;
-    xt.w1658 = wram;
+    /* STAGED IN THE IMAGE, because the tables hold addresses that
+     * sis_extents reads through SIS_AT. The records and the entries
+     * that name them go above everything this fixture already uses. */
+    sis_host_image = mem;
+    memcpy(mem + 0x900, erec, sizeof erec);
+    memcpy(mem + 0x940, frec, sizeof frec);
+    memcpy(mem + 0x980, wram, sizeof wram);
+    put32(mem, 0x9A0, 0x900);
+    put32(mem, 0x9A4, 0x900);
+    put32(mem, 0x9C0, 0x940);
+    xt.effe = 0x9A0;
+    xt.f0ba = 0x9C0;
+    xt.w1658 = 0x980;
     pg[0].fa = fa;
     pg[0].fe = fe;
     pg[0].f6 = f6;
@@ -347,7 +355,10 @@ int main(void)
         memset(w1658, 0, sizeof w1658);
         memset(&ct, 0, sizeof ct);
         memset(&cxt, 0, sizeof cxt);
-        cxt.w1658 = w1658;
+        /* A zeroed region of this fixture's own image, which is what
+         * the zeroed w1658 array was. */
+        sis_host_image = d29;
+        cxt.w1658 = 0x3000;
         ct.mem = d29;
         ct.b0 = 0x10;
         ct.idmap = 0x2000;
@@ -489,7 +500,8 @@ int main(void)
         memset(&bt, 0, sizeof bt);
         memset(&bxt, 0, sizeof bxt);
         memset(w098c, 0, sizeof w098c);
-        bxt.w098c = w098c;
+        sis_host_image = big;
+        bxt.w098c = 0x3000;
         /* One queue entry, id 0, whose record carries type 0x2A
          * and index 0x80. */
         put32(big, 0x00, 0x80);
@@ -563,9 +575,6 @@ int main(void)
         static int16_t cix[64];
         static int16_t cib[64];
         static uint8_t one[4] = { 0, 0xFF, 0xFF, 0xFF };
-        static const uint8_t *const eff6h[8] = {
-            erec, erec, NULL, NULL, NULL, NULL, NULL, NULL
-        };
         static uint16_t afa[64];
         static uint16_t afe[64];
         static uint16_t af6[64];
@@ -582,7 +591,11 @@ int main(void)
 
         memset(&ct, 0, sizeof ct);
         memset(&cxt, 0, sizeof cxt);
-        cxt.eff6 = eff6h;
+        sis_host_image = img;
+        memcpy(img + 0x900, erec, sizeof erec);
+        put32(img, 0x980, 0x900);
+        put32(img, 0x984, 0x900);
+        cxt.eff6 = 0x980;
         ct.mem = img;
         ct.idmap = 0x0;
         ct.eff6 = 0x200;

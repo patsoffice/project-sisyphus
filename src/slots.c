@@ -2655,178 +2655,6 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
     return (int)(int16_t)(int8_t)z;
 }
 
-void sis_hitbox(uint8_t *mem, uint32_t rec,
-                const struct sis_hitbox *t)
-{
-    int16_t x = 0;
-    int16_t y = 0;
-    int16_t z = 0;
-    int16_t w = 0;
-    int16_t h = 0;
-    int16_t d = 0;
-    int type = (int)(int8_t)mem[rec];
-    int idx = (int)(int8_t)mem[rec + 1u];
-    uint32_t r;
-
-    if (type == 0) {
-        x = 0x7FFF;
-        y = 0x7FFF;
-        z = 0x7FFF;
-    } else if (type == 1 || type == 2) {
-        r = setup_u32(mem, (type == 1 ? t->m6 : t->m8) +
-                      (uint32_t)idx * 4u);
-        x = (int16_t)((int16_t)setup_u16(mem, r + 0x0Cu) - 3);
-        y = (int16_t)((int16_t)setup_u16(mem, r + 0x10u) - 3);
-        z = (int16_t)((int16_t)setup_u16(mem, r + 0x14u) + 1);
-        w = 6;
-        h = 6;
-        d = 6;
-    } else if (type == 4 || type == 0x0E) {
-        uint32_t bp;
-
-        if (type == 4) {
-            r = setup_u32(mem, t->m10 + (uint32_t)idx * 4u);
-            bp = setup_u32(mem, setup_u32(mem, r + 0x58u));
-            z = 0;
-            d = 0x10;
-        } else {
-            r = setup_u32(mem, t->m12 + (uint32_t)idx * 4u);
-            bp = setup_u32(mem, setup_u32(mem, r + 0x3Au));
-            z = -8;
-            d = 0;
-        }
-        if (bp == 0xFFFFFFFFu) {
-            x = -4;
-            y = -4;
-            w = 8;
-            h = 8;
-        } else {
-            x = (int16_t)(int8_t)mem[bp + 4u];
-            y = (int16_t)(int8_t)mem[bp + 5u];
-            w = (int16_t)(int8_t)mem[bp + 6u];
-            h = (int16_t)(int8_t)mem[bp + 7u];
-        }
-        x = (int16_t)(x + (int16_t)setup_u16(mem, r + 0x0Cu));
-        y = (int16_t)(y + (int16_t)setup_u16(mem, r + 0x10u));
-        z = (int16_t)(z + (int16_t)setup_u16(mem, r + 0x14u));
-    } else if (type == 0x29) {
-        uint32_t q = (uint32_t)idx * 0x10u;
-
-        w = 4;
-        h = 4;
-        d = 0x14;
-        x = (int16_t)((int16_t)(int8_t)mem[t->r14 + q] * 8 + 2);
-        y = (int16_t)((int16_t)(int8_t)mem[t->r14 + q + 1u] * 8 + 2);
-        z = (int16_t)setup_u16(mem, t->r16 + q);
-    } else if (type == 0x2A) {
-        uint32_t q = (uint32_t)idx * 0x0Cu;
-
-        x = (int16_t)setup_u16(mem, t->rhud + q);
-        y = (int16_t)setup_u16(mem, t->rhud + q + 2u);
-        z = (int16_t)((int16_t)setup_u16(mem, t->rhud + q + 4u) - 8);
-    } else if (type == 0x2C) {
-        x = 0;
-        y = 0;
-        z = 0;
-    } else if (type == 7 || type == 8 || type == 9) {
-        uint32_t bp;
-
-        r = setup_u32(mem, t->m14 + (uint32_t)idx * 4u);
-        bp = setup_u32(mem, setup_u32(mem, r + 0x1Cu));
-        w = (int16_t)(int8_t)mem[bp + 6u];
-        h = (int16_t)(int8_t)mem[bp + 7u];
-        if (mem[r + 0x1Au] == 2) {
-            z = -8;
-            d = 0;
-        } else {
-            z = 0;
-            d = 6;
-        }
-        x = (int16_t)((int16_t)(int8_t)mem[bp + 4u] +
-                      (int16_t)setup_u16(mem, r + 0x0Cu));
-        y = (int16_t)((int16_t)(int8_t)mem[bp + 5u] +
-                      (int16_t)setup_u16(mem, r + 0x10u));
-        z = (int16_t)(z + (int16_t)setup_u16(mem, r + 0x14u));
-    } else if (type == 0x0F) {
-        r = setup_u32(mem, t->m16 + (uint32_t)idx * 4u);
-        if (mem[r + 0x1Au] == 2) {
-            w = 0;
-            h = 0;
-        } else {
-            x = -4;
-            y = -4;
-            w = 8;
-            h = 8;
-            /* $0F's DEPTH IS 4, not 0, on this arm. */
-            d = 4;
-        }
-        /* THE BASE ADDS RUN HERE TOO. This arm used to fall out
-         * without them because the adds live at the end of the
-         * default arm, which $0F does not reach - so x and y stayed
-         * at -4 and the record's own +$C and +$10 never arrived.
-         * The ROM runs them on both of $0F's arms and ASSIGNS z,
-         * which is why that one is not an add. */
-        x = (int16_t)(x + (int16_t)setup_u16(mem, r + 0x0Cu));
-        y = (int16_t)(y + (int16_t)setup_u16(mem, r + 0x10u));
-        z = (int16_t)setup_u16(mem, r + 0x14u);
-    } else {
-        uint32_t bp;
-
-        r = setup_u32(mem, t->m18 + (uint32_t)idx * 4u);
-        bp = setup_u32(mem, setup_u32(mem, r + 0x3Eu));
-        w = (int16_t)(idx * 4);
-        if (type == 3 || type == 0x0A) {
-            x = (int16_t)(int8_t)mem[bp + 4u];
-            w = (int16_t)(int8_t)mem[bp + 6u];
-            y = (int16_t)(int8_t)mem[bp + 5u];
-            h = (int16_t)(int8_t)mem[bp + 7u];
-            z = (type == 3) ? (int16_t)-0x10 : (int16_t)-8;
-            d = (type == 3) ? (int16_t)0x10 : (int16_t)0;
-        } else if (type == 5) {
-            x = (int16_t)(int8_t)mem[bp + 4u];
-            w = (int16_t)(int8_t)mem[bp + 6u];
-            y = (int16_t)(int8_t)mem[bp + 5u];
-            h = (int16_t)(int8_t)mem[bp + 7u];
-            z = 0;
-            d = 0x18;
-        } else if (type == 6) {
-            y = (int16_t)(int8_t)mem[bp + 4u];
-            h = (int16_t)(int8_t)mem[bp + 6u];
-            w = 0x20;
-            z = 0;
-            d = 0x28;
-        } else if (type == 0x0B || type == 0x0C || type == 0x0D) {
-            if (bp == 0xFFFFFFFFu) {
-                w = 8;
-                h = 8;
-                z = -8;
-                d = 0;
-            } else {
-                x = (int16_t)(int8_t)mem[bp + 4u];
-                w = (int16_t)(int8_t)mem[bp + 6u];
-                y = (int16_t)(int8_t)mem[bp + 5u];
-                h = (int16_t)(int8_t)mem[bp + 7u];
-                /* $0C IS THE ODD ONE, and it used to be $0D. The ROM
-                 * gives $0B and $0D a shared arm - z of -8 and a depth
-                 * of $18 - and $0C its own, with z of 0 and a depth of
-                 * $10. This had $0C sharing $0B's numbers and $0D
-                 * alone, which is the same split read backwards. */
-                z = (type == 0x0C) ? (int16_t)0 : (int16_t)-8;
-                d = (type == 0x0C) ? (int16_t)0x10 : (int16_t)0x18;
-            }
-        }
-        x = (int16_t)(x + (int16_t)setup_u16(mem, r + 0x0Cu));
-        y = (int16_t)(y + (int16_t)setup_u16(mem, r + 0x10u));
-        z = (int16_t)(z + (int16_t)setup_u16(mem, r + 0x14u));
-    }
-    setup_put16(mem, rec + 2u, (uint16_t)x);
-    setup_put16(mem, rec + 4u, (uint16_t)y);
-    setup_put16(mem, rec + 6u, (uint16_t)z);
-    setup_put16(mem, rec + 8u, (uint16_t)(int16_t)(x + w));
-    setup_put16(mem, rec + 10u, (uint16_t)(int16_t)(y + h));
-    setup_put16(mem, rec + 12u, (uint16_t)(int16_t)(z + d));
-}
-
 /* -O2 AND POINTERS, measured in order: 1.28x against the ROM, 1.21x
  * at -O2, 1.17x once both record bases are pointers rather than twelve
  * index computations. 527 cycles to 499 to 483.
@@ -2844,8 +2672,8 @@ int sis_boxover(const uint8_t *mem, uint32_t a, uint32_t b)
     /* Both arguments are RECORD bases with the box at +2, which
      * is what $1A80A does: A1 is read at +2 through +$C at
      * $1A816 and A0 at the same offsets at $1A842. A record's
-     * +0 and +1 are its flavour and index bytes, written by
-     * sis_hitbox, which puts the box at rec+2 to match. */
+     * +0 and +1 are its flavour and index bytes, and sis_extents
+     * puts the box at rec+2 to match. */
     const uint8_t *pa = mem + a;
     const uint8_t *pb = mem + b;
     int16_t x1 = (int16_t)rd_be16(pa + 2);
@@ -3154,7 +2982,12 @@ void sis_spawnrec(uint8_t *mem, int a, int b,
 
     box[0] = (uint8_t)a;
     box[1] = (uint8_t)b;
-    sis_hitbox(mem, t->scratch, &t->box);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-align"
+    /* The scratch record is even-aligned, the same way machine.c's
+     * pre-pass and display.c's walk are. */
+    sis_extents((struct sis_extent_head *)box, &t->ext);
+#pragma GCC diagnostic pop
     while (q < t->qend && (int8_t)mem[q] != -1 &&
            sis_boxover(mem,
                        setup_u32(mem, t->btab +

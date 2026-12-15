@@ -1250,11 +1250,9 @@ static int16_t vb_ib[64];
  * queue empty, so nothing is read through them, and a valid
  * address is cheaper than reasoning about which paths touch
  * which. */
-static uint8_t vb_scratch[0x400];
-static const uint8_t *const vb_ptrs[8] = {
-    vb_scratch, vb_scratch, vb_scratch, vb_scratch,
-    vb_scratch, vb_scratch, vb_scratch, vb_scratch
-};
+/* Above the V_ layout, which tops out at $8D04. */
+#define V_EXTTAB 0x9000u
+#define V_EXTREC 0x9100u
 
 static const struct sis_vblank vbctx = {
     V_VLATCH, V_FRAMES, V_VSCR, V_HSCR, V_VOPT, V_FLIP,
@@ -1302,14 +1300,27 @@ static void vb_base(void)
     vb_t.f0ba = V_BF0BA;
     vb_t.t1658 = V_B1658;
     vb_t.ta09c = V_BA09C;
-    vb_xt.eff6 = vb_ptrs;
-    vb_xt.effe = vb_ptrs;
-    vb_xt.f006 = vb_ptrs;
-    vb_xt.f07a = vb_ptrs;
-    vb_xt.f096 = vb_ptrs;
-    vb_xt.f0ba = vb_ptrs;
-    vb_xt.f016 = vb_ptrs;
-    vb_xt.w1658 = vb_scratch;
+    /* THE TABLE IS IN THE IMAGE, since an entry is an address that
+     * sis_extents reads through SIS_AT. Staged above everything the
+     * V_ layout uses, and restaged here because vb_base clears the
+     * whole image. All eight entries name the same quiet record, the
+     * way the pointer array did. */
+    wr_l(V_EXTTAB + 0x00u, V_EXTREC);
+    wr_l(V_EXTTAB + 0x04u, V_EXTREC);
+    wr_l(V_EXTTAB + 0x08u, V_EXTREC);
+    wr_l(V_EXTTAB + 0x0Cu, V_EXTREC);
+    wr_l(V_EXTTAB + 0x10u, V_EXTREC);
+    wr_l(V_EXTTAB + 0x14u, V_EXTREC);
+    wr_l(V_EXTTAB + 0x18u, V_EXTREC);
+    wr_l(V_EXTTAB + 0x1Cu, V_EXTREC);
+    vb_xt.eff6 = V_EXTTAB;
+    vb_xt.effe = V_EXTTAB;
+    vb_xt.f006 = V_EXTTAB;
+    vb_xt.f07a = V_EXTTAB;
+    vb_xt.f096 = V_EXTTAB;
+    vb_xt.f0ba = V_EXTTAB;
+    vb_xt.f016 = V_EXTTAB;
+    vb_xt.w1658 = V_EXTREC;
     vb_pg[0].fa = vb_fa;
     vb_pg[0].fe = vb_fe;
     vb_pg[0].f6 = vb_f6;
