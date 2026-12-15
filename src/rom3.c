@@ -233,7 +233,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1ad54(uint32_t hdr,
                                                        int32_t last)
 {
     rom3_paint_bank.perform = rom3_bank_perform;
-    sis_1ad54(ROM3_MEM, &rom3_paint, hdr, (int16_t)origin, (int16_t)skew,
+    sis_1ad54(&rom3_paint, hdr, (int16_t)origin, (int16_t)skew,
               (int16_t)limit, (int16_t)last);
 }
 

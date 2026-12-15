@@ -1117,45 +1117,45 @@ static void t_paint(void)
 {
     /* The flag word handed to the staged bank request. */
     paint_stage(0x0400, 0, 0, 0, 0);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0, 0);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
     check((paint_bank.arg & 1u) == 1, "1ad54 an even start column sets bit 0");
     check(paint_bank.n == 1, "1ad54 stages one bank request");
 
     paint_stage(0x0500, 0, 0, 0, 0);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0, 0);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
     check((paint_bank.arg & 1u) == 0, "1ad54 an odd start column clears it");
 
     paint_stage(0, 0x0200, 0, 0, 0);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0, 0);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
     check((paint_bank.arg & 2u) == 0, "1ad54 spans of 2 and 0 clear bit 1");
 
     paint_stage(0, 0x0202, 0, 0, 0);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0, 0);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
     check((paint_bank.arg & 2u) == 2, "1ad54 spans of 2 and 2 set bit 1");
 
     paint_stage(0, 0, 0x000E, 0, 0);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0, 0);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
     check((paint_bank.arg & 0x3Cu) == 0x1C,
           "1ad54 word 2 bit 1 brings in 10 with bits 2 and 3");
 
     paint_stage(0, 0, 0, 0x8000, 0);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0, 0);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
     check((paint_bank.arg & 0x80u) == 0x80, "1ad54 word 3 bit 15 sets 80");
 
     paint_stage(0, 0, 0, 0x6000, 0);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0, 0);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
     check((paint_bank.arg & 0x60u) == 0x60, "1ad54 bits 5 and 6 pass through");
 
     /* A zero last argument paints nothing. */
     paint_stage(0x0000, 0x0101, 0, 0, 7);
     put16(M_PCELLS + 4u, 0x5A5A);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0x40, 0);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0x40, 0);
     check(get16(M_PCELLS + 4u) == 0x5A5A,
           "1ad54 a zero last argument paints nothing");
 
     /* A single cell is at the start column AND row, so only +4. */
     paint_stage(0x0000, 0x0101, 0, 0, 7);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0x40, 1);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0x40, 1);
     check(get16(M_PCELLS + 4u) == 7, "1ad54 paints the start cell's word");
     check(get16(M_PCELLS + 0u) == 0, "1ad54 and leaves the word at +0");
     check(get16(M_PCELLS + 2u) == 0, "1ad54 and the one at +2");
@@ -1163,11 +1163,11 @@ static void t_paint(void)
 
     /* Word 2 is added, and bit 3 of word 3 negates first. */
     paint_stage(0x0000, 0x0101, 100, 0, 7);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0x40, 1);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0x40, 1);
     check(get16(M_PCELLS + 4u) == 107, "1ad54 adds word 2 to the sample");
 
     paint_stage(0x0000, 0x0101, 100, 0x0008, 7);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0x40, 1);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0x40, 1);
     check(get16(M_PCELLS + 4u) == 93, "1ad54 bit 3 negates the sample");
 
     /* A two-by-one run with a skew of 1, so both cells map into
@@ -1175,7 +1175,7 @@ static void t_paint(void)
      * which is the quadrant rule actually being exercised. With a
      * skew of 0 the far cell maps to row -1 and is skipped. */
     paint_stage(0x0000, 0x0201, 0, 0, 7);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 1, 0x40, 1);
+    sis_1ad54(&pnctx, M_HDR, 0, 1, 0x40, 1);
     check(get16(M_PCELLS + 8u + 4u) == 7,
           "1ad54 a 2x1 run paints the start corner at +4");
     check(get16(M_PCELLS + 176u + 2u) == 7,
@@ -1185,7 +1185,7 @@ static void t_paint(void)
 
     /* A skew of 0 sends the far cell out of range entirely. */
     paint_stage(0x0000, 0x0201, 0, 0, 7);
-    sis_1ad54(mem, &pnctx, M_HDR, 0, 0, 0x40, 1);
+    sis_1ad54(&pnctx, M_HDR, 0, 0, 0x40, 1);
     check(get16(M_PCELLS + 176u + 2u) == 0,
           "1ad54 a skew of 0 drops the far cell");
 }

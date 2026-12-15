@@ -227,7 +227,7 @@ struct sis_paint {
     struct sis_bankreq *bank;
 };
 
-void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
+void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
                int16_t origin, int16_t skew, int16_t limit, int16_t last);
 
 /* $1A444: build the whole terrain picture, band by band.

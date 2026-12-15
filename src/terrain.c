@@ -323,6 +323,13 @@ void sis_1aa38(const struct sis_tclass *t, int32_t flag,
  * was in range, which is why the advance sits outside the test. */
 struct paint_ctx {
     uint32_t cells;
+    /* ADDRESSES, NOT CURSORS, and that way round was measured. Held as
+     * `const uint8_t *` these cost about 450 cycles PER CALL more than
+     * the plain addresses they replaced: the inlined body wants the
+     * cell block in an address register, and a second pointer live
+     * across it pushes something onto the stack. Reaching the stream
+     * byte through SIS_AT costs nothing on a board, where the cast
+     * is not an instruction. */
     uint32_t stream;
     uint32_t cur;
     uint16_t base;
@@ -354,7 +361,7 @@ struct paint_ctx {
  * or not, so a caller that skipped the call would have to advance the
  * stream itself and the routine would no longer own its own state. */
 static __attribute__((always_inline)) inline void
-paint_cell(uint8_t *mem, struct paint_ctx *c, int16_t x, int16_t y)
+paint_cell(struct paint_ctx *c, int16_t x, int16_t y)
 {
     int32_t sum = (int32_t)x + (int32_t)y - (int32_t)c->origin;
     int16_t s = (int16_t)sum;
@@ -363,12 +370,12 @@ paint_cell(uint8_t *mem, struct paint_ctx *c, int16_t x, int16_t y)
         int16_t r = (int16_t)((c->skew - x) + (int16_t)(s >> 1));
 
         if (r >= 0 && (int32_t)r < (int32_t)(22 - (sum & 1))) {
-            uint32_t at = c->cells +
-                          (uint32_t)(((int32_t)r +
-                                      (int32_t)((uint32_t)(uint16_t)sum *
-                                                22u)) * 8);
+            uint8_t *at = SIS_AT(c->cells +
+                                 (uint32_t)(((int32_t)r +
+                                             (int32_t)((uint32_t)(uint16_t)sum *
+                                                       22u)) * 8));
             // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-            int16_t v = (int16_t)(int8_t)mem[c->cur];
+            int16_t v = (int16_t)(int8_t)*SIS_AT(c->cur);
 
             if (c->neg != 0)
                 v = (int16_t)(-v);
@@ -376,40 +383,40 @@ paint_cell(uint8_t *mem, struct paint_ctx *c, int16_t x, int16_t y)
 
             if (x == c->col0) {
                 if (y == c->row0) {
-                    wr_w(mem, at + 4u, (uint16_t)v);
+                    wr_be16(at + 4, (uint16_t)v);
                 } else if (y == c->rowN) {
-                    wr_w(mem, at + 6u, (uint16_t)v);
+                    wr_be16(at + 6, (uint16_t)v);
                 } else {
-                    wr_w(mem, at + 4u, (uint16_t)v);
-                    wr_w(mem, at + 6u, (uint16_t)v);
+                    wr_be16(at + 4, (uint16_t)v);
+                    wr_be16(at + 6, (uint16_t)v);
                 }
             } else if (x == c->colN) {
                 if (y == c->row0) {
-                    wr_w(mem, at + 2u, (uint16_t)v);
+                    wr_be16(at + 2, (uint16_t)v);
                 } else if (y == c->rowN) {
-                    wr_w(mem, at, (uint16_t)v);
+                    wr_be16(at, (uint16_t)v);
                 } else {
-                    wr_w(mem, at, (uint16_t)v);
-                    wr_w(mem, at + 2u, (uint16_t)v);
+                    wr_be16(at, (uint16_t)v);
+                    wr_be16(at + 2, (uint16_t)v);
                 }
             } else if (y == c->row0) {
-                wr_w(mem, at + 2u, (uint16_t)v);
-                wr_w(mem, at + 4u, (uint16_t)v);
+                wr_be16(at + 2, (uint16_t)v);
+                wr_be16(at + 4, (uint16_t)v);
             } else if (y == c->rowN) {
-                wr_w(mem, at, (uint16_t)v);
-                wr_w(mem, at + 6u, (uint16_t)v);
+                wr_be16(at, (uint16_t)v);
+                wr_be16(at + 6, (uint16_t)v);
             } else {
-                wr_w(mem, at, (uint16_t)v);
-                wr_w(mem, at + 2u, (uint16_t)v);
-                wr_w(mem, at + 4u, (uint16_t)v);
-                wr_w(mem, at + 6u, (uint16_t)v);
+                wr_be16(at, (uint16_t)v);
+                wr_be16(at + 2, (uint16_t)v);
+                wr_be16(at + 4, (uint16_t)v);
+                wr_be16(at + 6, (uint16_t)v);
             }
         }
     }
 
     c->cur++;
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-    if ((int8_t)mem[c->cur] == -128)
+    if ((int8_t)*SIS_AT(c->cur) == -128)
         c->cur = c->stream;
 }
 
@@ -417,20 +424,35 @@ paint_cell(uint8_t *mem, struct paint_ctx *c, int16_t x, int16_t y)
  * against the ROM. paint_cell is always_inline into this, so the
  * inlined body gets the same treatment - which is worth watching,
  * because an optimize attribute can change inlining decisions and this
- * routine's cost depends on that inline holding. */
+ * routine's cost depends on that inline holding.
+ *
+ * DROPPING `mem` TOOK IT FROM 0.96x TO 0.88x, and this is the routine
+ * that found the bug in how that was being measured. The old
+ * min-over-min ratio called the change a REGRESSION, 0.83x to 0.92x,
+ * because the ROM's cheapest call is its eighth and ours moved to its
+ * twelfth: paired call by call it is faster on eleven of twelve and
+ * 7% faster over all of them, 280,684 cycles to 260,246 against the
+ * ROM's 296,606. ab_cycles.rhai carries the correction.
+ *
+ * The header words are read through one pointer and the cell block
+ * through another; what did NOT pay was holding the stream cursor as a
+ * pointer, which struct paint_ctx records. */
 __attribute__((optimize("O2")))
-void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
+void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
                int16_t origin, int16_t skew, int16_t limit, int16_t last)
 {
+    /* The four header words are displacements off one register in
+     * the ROM, and eight of the reads below are of the same block. */
+    const uint8_t *h = SIS_AT(hdr);
     // NOLINTBEGIN(bugprone-signed-char-misuse,cert-str34-c)
-    int16_t col0 = (int8_t)mem[hdr];
-    int16_t cspan = (int8_t)mem[hdr + 2u];
-    int16_t top = (int8_t)mem[hdr + 6u];
+    int16_t col0 = (int8_t)h[0];
+    int16_t cspan = (int8_t)h[2];
+    int16_t top = (int8_t)h[6];
     // NOLINTEND(bugprone-signed-char-misuse,cert-str34-c)
-    uint16_t row0 = (uint16_t)(rd_w(mem, hdr) & 0xFFu);
-    uint16_t rspan = (uint16_t)(rd_w(mem, hdr + 2u) & 0xFFu);
-    uint16_t base = rd_w(mem, hdr + 4u);
-    uint16_t w3 = rd_w(mem, hdr + 6u);
+    uint16_t row0 = (uint16_t)(rd_be16(h) & 0xFFu);
+    uint16_t rspan = (uint16_t)(rd_be16(h + 2) & 0xFFu);
+    uint16_t base = rd_be16(h + 4);
+    uint16_t w3 = rd_be16(h + 6);
     uint16_t flags = (uint16_t)(((uint16_t)col0 & 1u) == 0 ? 1u : 0u);
     int16_t colN = (int16_t)((col0 - 1) + cspan);
     uint16_t rowN = (uint16_t)((row0 - 1u) + rspan);
@@ -458,10 +480,9 @@ void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
         uint16_t dir = (uint16_t)(w3 & 7u);
 
         /* The stream table is two loads deep from the record. */
-        c.stream = rd_l(mem,
-                        rd_l(mem, rd_l(mem, p->lvlrec) + 0x20u) +
-                        (uint32_t)(int32_t)(int16_t)((uint16_t)top & 0x1Fu) *
-                        4u);
+        c.stream = rd_be32(
+            SIS_AT(rd_be32(SIS_AT(rd_be32(SIS_AT(p->lvlrec)) + 0x20u)) +
+                   (uint32_t)(int32_t)(int16_t)((uint16_t)top & 0x1Fu) * 4u));
         c.cur = c.stream;
         c.cells = p->cells;
         c.base = base;
@@ -498,11 +519,11 @@ void sis_1ad54(uint8_t *mem, const struct sis_paint *p, uint32_t hdr,
         if (dir < 4u) {
             for (y = ybeg; y != yend; y = (int16_t)(y + ystep))
                 for (x = xbeg; x != xend; x = (int16_t)(x + xstep))
-                    paint_cell(mem, &c, x, y);
+                    paint_cell(&c, x, y);
         } else {
             for (x = xbeg; x != xend; x = (int16_t)(x + xstep))
                 for (y = ybeg; y != yend; y = (int16_t)(y + ystep))
-                    paint_cell(mem, &c, x, y);
+                    paint_cell(&c, x, y);
         }
     }
 
@@ -574,7 +595,7 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
             }
             bit = (int16_t)(((int16_t)word >> (i & 15)) & 1);
 
-            sis_1ad54(mem, &b->paint, hdr, (int16_t)(top + 0x15),
+            sis_1ad54(&b->paint, hdr, (int16_t)(top + 0x15),
                       (int16_t)((int16_t)(top >> 1) + 0x15), rows, bit);
             hdr += 8u;
         }
