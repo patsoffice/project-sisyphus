@@ -789,6 +789,96 @@ fn routines(AT, LEN) {
         "warmup": 370,
         // No answer: the ROM returns void.
         "answer": false
+    },
+    #{
+        // $1C676, the presupport scan: the sixteen extent words at the
+        // top of the cell block become eight direction codes and eight
+        // heights in the display block, each height normalized against
+        // the one at +$2A.
+        //
+        // A LEAF WITH NO ARGUMENTS AND NO ANSWER, which is as small as
+        // a shim gets: Ghidra shows thirty-five absolute references and
+        // no base register, so the two block addresses are the whole of
+        // what the shim supplies and D0 carries nothing.
+        //
+        // EVERY INPUT IS NAMED because none of them is an argument. The
+        // sixteen extent words decide all eight branches, and the two
+        // sub-tiles at +$34 and +$36 scale every interpolation - those
+        // are the cells $1BB50 WRITES, so this row and $1BB50's share a
+        // pair of addresses from opposite ends. +$2A is the height the
+        // final pass subtracts from all eight.
+        //
+        // THE WITNESS IS THE WHOLE WRITTEN BLOCK, +$00 through +$19:
+        // the mask byte, the four direction codes a byte each at +$02
+        // to +$08, and the eight height words at +$0A to +$18. Covering
+        // every byte of it rather than the thirteen cells that change
+        // is deliberate - the routine LEAVES A HEIGHT ALONE when its
+        // branch does not fire, so a cell that did not change is part
+        // of the answer, and the odd bytes beside the four codes are
+        // never written at all, which a stray write would disturb.
+        //
+        // IN FOURS AND TWOS because `inputs` and `after` fold a spec's
+        // bytes into one integer: a width of 32 overflows rhai's i64
+        // and throws inside rd(). Four longs carry the eight heights,
+        // eight carry the extent table.
+        "name": "1C676",
+        "control": 0x1C676,
+        "nargs": 0,
+        // IT MUTATES ITS OWN OUTPUT, which is $28C38's lesson reached
+        // from a different direction: the final pass is a read-modify-
+        // write, `d[o] = d[o] - p94`, so a height whose branch did NOT
+        // fire keeps what a PREVIOUS call left there and has p94 taken
+        // off it again. The eight heights are therefore inputs as well
+        // as outputs, and without them the comparison cannot tell a
+        // wrong result from the right result to a differently-phased
+        // input - which is what it reported, the control's call n
+        // matching the substituted run's call n-1.
+        "inputs": [[AT.sis_cells + 0x118C, 4], [AT.sis_cells + 0x1190, 4],
+                   [AT.sis_cells + 0x1194, 4], [AT.sis_cells + 0x1198, 4],
+                   [AT.sis_cells + 0x119C, 4], [AT.sis_cells + 0x11A0, 4],
+                   [AT.sis_cells + 0x11A4, 4], [AT.sis_cells + 0x11A8, 4],
+                   [AT.sis_dispblock + 0x2A, 2],
+                   [AT.sis_dispblock + 0x34, 2],
+                   [AT.sis_dispblock + 0x36, 2],
+                   [AT.sis_dispblock + 0x0A, 4], [AT.sis_dispblock + 0x0E, 4],
+                   [AT.sis_dispblock + 0x12, 4], [AT.sis_dispblock + 0x16, 4]],
+        "outputs": [],
+        "after": [[AT.sis_dispblock + 0x00, 2], [AT.sis_dispblock + 0x02, 2],
+                  [AT.sis_dispblock + 0x04, 2], [AT.sis_dispblock + 0x06, 2],
+                  [AT.sis_dispblock + 0x08, 2], [AT.sis_dispblock + 0x0A, 4],
+                  [AT.sis_dispblock + 0x0E, 4], [AT.sis_dispblock + 0x12, 4],
+                  [AT.sis_dispblock + 0x16, 4]],
+        // WHAT THIS ROW DOES NOT PROVE, stated because a teeth test
+        // said so. From frame 370 to 495, where these sixty calls land,
+        // every one of the sixteen extent words is $4000 - later $3FEC
+        // and $3FD3 - uniform within each group of four. All eight
+        // branches compare two words of the SAME group, so none fires:
+        // no mask bit is set, no direction code leaves zero, and no
+        // height is written by a branch. The row passed with the first
+        // direction block's comparison INVERTED and its increment
+        // wrong, sixty calls agreeing on a port broken two ways.
+        //
+        // IT IS STILL WORTH HAVING, and it has teeth for what it does
+        // cover: the normalization pass, which touches all eight
+        // heights on every call, and the live contract - that the shim
+        // is entered, that both block addresses are right, and that the
+        // real game agrees. Inverting the `- p94` fails it at once.
+        //
+        // THE BRANCHES ARE COVERED ELSEWHERE, and better than any
+        // window here could: diff_1c676.rhai stages the extent table
+        // and drives 240 vectors from an LCG over the full signed word
+        // range, asserting the mask, the five flag bytes and all eight
+        // heights against the board.
+        //
+        // WARMUP 530 WAS TRIED, where the table takes the shape [$3FE8,
+        // 0, 0, $3FE8, ...] and the branches do fire. It cannot be
+        // used: by then the two runs are ONE CALL APART, the control's
+        // call n reading exactly what the substituted run's call n-1
+        // read. This routine chases state in fixed cells rather than
+        // being handed it, so there is nothing for `before` to re-pair
+        // - $1A7A8's lesson, reached from the other end.
+        "warmup": 370,
+        "answer": false
     }
     ]
 }

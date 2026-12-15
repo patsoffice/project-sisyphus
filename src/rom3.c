@@ -70,6 +70,7 @@ int32_t rom3_1a80a(uint32_t a, uint32_t b);
 int32_t rom3_13ade(uint32_t rec);
 void rom3_1c014(uint32_t slot);
 void rom3_1b12a(uint32_t rec);
+void rom3_1c676(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -704,4 +705,27 @@ __attribute__((section(".rom3_shim"))) void rom3_1b12a(uint32_t rec)
      * where it came from. The records are word-aligned because the ROM
      * reads words out of them. */
     sis_extents((struct sis_extent_head *)(uintptr_t)rec, &rom3_ext);
+}
+
+/* $1C676: derive the directional support flags and heights from the
+ * extent table into the display block.
+ *
+ * A LEAF AND A PURE ADDRESS CALCULATION: no arguments, no answer, no
+ * callees, and `make callsites` says one JSR at $0122C6 with the entry
+ * patchable. The ROM reaches both blocks absolutely - Ghidra shows
+ * thirty-five DAT_ references and no base register - so the two
+ * addresses are the whole of what this shim supplies.
+ *
+ * `ext` IS INSIDE sis_cells, the last thirty-two bytes of it: the
+ * sixteen extent words the display builder leaves at the top of the
+ * cell block, $401C28 through $401C46. Spelled as an offset of the
+ * cell rather than named, which is what tools/memmap.py asks for when
+ * a region is a part of a named one.
+ *
+ * `disp` is sis_dispblock itself. That cell is new, and finding its
+ * base is what this substitution cost: the old sis_pubblock claimed a
+ * base $16 low and overlapped the very heights this routine writes. */
+__attribute__((section(".rom3_shim"))) void rom3_1c676(void)
+{
+    sis_supflags(SIS_DISPBLOCK_ADDR, SIS_CELLS_ADDR + 0x118Cu);
 }

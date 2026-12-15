@@ -1297,7 +1297,7 @@ void sis_support(uint8_t *slot, const struct sis_support *t);
  * heights from the extent table into the display block, with
  * per-direction interpolation and a final normalization
  * against the height at disp+0x2A (FUN_0001c676). */
-void sis_supflags(uint8_t *mem, uint32_t disp, uint32_t ext);
+void sis_supflags(uint32_t disp, uint32_t ext);
 
 /* Velocity swap: exchange the first two longs of a slot
  * (FUN_00012886). */

@@ -2779,7 +2779,7 @@ int main(void)
             put16(mem, 0x100 + 0x36, 4);
             for (k = 0; k < 16; k++)
                 put16(mem, 0x200 + k * 2, rows[i].ext[k]);
-            sis_supflags(mem, 0x100, 0x200);
+            sis_supflags(0x100, 0x200);
             check(mem[0x100] == rows[i].flags[0], rows[i].tag);
             check(mem[0x102] == rows[i].flags[1], rows[i].tag);
             check(mem[0x104] == rows[i].flags[2], rows[i].tag);
@@ -3950,7 +3950,7 @@ int main(void)
         put16(mem, 0x21A, 40);
         put16(mem, 0x21C, 40);
         put16(mem, 0x21E, 5);
-        sis_supflags(mem, 0x100, 0x200);
+        sis_supflags(0x100, 0x200);
         check(mem[0x102] == 1, "integ flag");
         check(get16(mem, 0x10A) == 1, "integ height");
         for (k = 0; k < 8; k++)
@@ -5955,6 +5955,11 @@ int main(void)
     {
         /* D0: walk skips dead slots under both flag
          * values; the flag only reaches the scroll. */
+        /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
+         * above give: sis_supflags reaches the display block through
+         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * stale base left by another block is what ASan caught - H_DISP
+         * is $1000, which is one past the end of a 4KB fixture. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         int pass;
@@ -5965,6 +5970,7 @@ int main(void)
             at.marb = A_MARB0;
             atl_mem[A_MARB0 + 0x1A] = 0x21;
             atl_mem[A_MARB1 + 0x18] = 0;
+            sis_host_image = atl_mem;
             sis_158cc(atl_mem, pass, &at);
             check(atl_mem[A_MARB0] == 0, "d0 skip");
             check(atl_mem[A_MARB0 + 0x1A] == 0x21, "d0 mode");
@@ -5976,6 +5982,11 @@ int main(void)
          * never gets that far, which is why the board can wire
          * this walk with the shell left out: the decline count
          * stays zero until a marble goes live. */
+        /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
+         * above give: sis_supflags reaches the display block through
+         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * stale base left by another block is what ASan caught - H_DISP
+         * is $1000, which is one past the end of a 4KB fixture. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_121b8_decline dec;
@@ -5992,12 +6003,14 @@ int main(void)
 
         /* Both records dead: the dispatcher returns on +0x18
          * before it reads the shell, so nothing is declined. */
+        sis_host_image = atl_mem;
         sis_158cc(atl_mem, 1, &at);
         check(dec.n == 0, "d0b a dead table declines nothing");
 
         /* One live record on the plain path reaches the call and
          * declines it, naming the slot it was for. */
         atl_trio_stage(atl_mem);
+        sis_host_image = atl_mem;
         sis_158cc(atl_mem, 1, &at);
         check(dec.n == 1 && dec.slot == A_MARB0,
               "d0b a live record declines the shell by slot");
@@ -6006,6 +6019,11 @@ int main(void)
         /* D1: countdown '!' arm retargets then runs the
          * trio. Marble slots stay off the player bases,
          * so every primary gate stays shut. */
+        /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
+         * above give: sis_supflags reaches the display block through
+         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * stale base left by another block is what ASan caught - H_DISP
+         * is $1000, which is one past the end of a 4KB fixture. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_121b8 shell;
@@ -6020,6 +6038,7 @@ int main(void)
         at.mv = mv;
         at.shell = &shell;
         atl_trio_stage(atl_mem);
+        sis_host_image = atl_mem;
         sis_158cc(atl_mem, 1, &at);
         check(atl_mem[0x201A] == 0x23, "d1 mode");
         check(get32(atl_mem, 0x2000) == 0x00001F35u, "d1 vel");
@@ -6035,6 +6054,11 @@ int main(void)
     {
         /* D3: '$' countdown ticks without firing, then
          * the trio folds the mode to 0x20. */
+        /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
+         * above give: sis_supflags reaches the display block through
+         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * stale base left by another block is what ASan caught - H_DISP
+         * is $1000, which is one past the end of a 4KB fixture. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_121b8 shell;
@@ -6051,6 +6075,7 @@ int main(void)
         atl_trio_stage(atl_mem);
         atl_mem[A_MARB0 + 0x1A] = 0x24;
         atl_mem[A_MARB0 + 0x56] = 2;
+        sis_host_image = atl_mem;
         sis_158cc(atl_mem, 1, &at);
         check(atl_mem[0x201A] == 0x20, "d3 mode");
         check(atl_mem[0x2056] == 1, "d3 count");
@@ -6061,6 +6086,11 @@ int main(void)
          * publishes and shifts the history over y, and
          * the gate keeps the in-range slot. The flag
          * invalidates the tile words first. */
+        /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
+         * above give: sis_supflags reaches the display block through
+         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * stale base left by another block is what ASan caught - H_DISP
+         * is $1000, which is one past the end of a 4KB fixture. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_respawn rsp;
@@ -6110,6 +6140,7 @@ int main(void)
         atl_mem[A_SIGHTB + 3] = 0xFF;
         atl_mem[0x0101] = 1;
         atl_mem[0x0002] = 1;
+        sis_host_image = atl_mem;
         sis_158cc(atl_mem, 1, &at);
         check(atl_mem[0x205F] == 0x01, "d2 tick");
         check(get16(atl_mem, 0x1350) == 0x0080u, "d2 pub");
@@ -6132,6 +6163,11 @@ int main(void)
     {
         /* D2 flag-clear arm: without the invalidate the
          * tile words keep the staged zeroes. */
+        /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
+         * above give: sis_supflags reaches the display block through
+         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * stale base left by another block is what ASan caught - H_DISP
+         * is $1000, which is one past the end of a 4KB fixture. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_respawn rsp;
@@ -6177,6 +6213,7 @@ int main(void)
         atl_mem[A_SIGHTB + 3] = 0xFF;
         atl_mem[0x0101] = 1;
         atl_mem[0x0002] = 1;
+        sis_host_image = atl_mem;
         sis_158cc(atl_mem, 0, &at);
         check(atl_mem[0x205F] == 0x01, "d2f tick");
         check(get16(atl_mem, 0x1356) == 0, "d2f tile");
@@ -6188,6 +6225,11 @@ int main(void)
     {
         /* M0: unmatched chase keeps the mode, the mover
          * steers zero velocity, dampen leaves it alone. */
+        /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
+         * above give: sis_supflags reaches the display block through
+         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * stale base left by another block is what ASan caught - H_DISP
+         * is $1000, which is one past the end of a 4KB fixture. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_mover mv;
         uint32_t slot = A_MARB0;
@@ -6217,6 +6259,11 @@ int main(void)
     {
         /* M1: dampen clamps a hot velocity toward the
          * threshold. */
+        /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
+         * above give: sis_supflags reaches the display block through
+         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * stale base left by another block is what ASan caught - H_DISP
+         * is $1000, which is one past the end of a 4KB fixture. */
         static uint8_t atl_mem[ATL_MEMSZ];
         uint32_t slot = A_MARB0;
 

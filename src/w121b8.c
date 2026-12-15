@@ -83,7 +83,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     t6g_put32(mem, slot + 0x14u,
               t6g_u32(mem, slot + 0x14u) + t6g_u32(mem, slot + 8u));
     sis_rbab2(mem, slot, r);
-    sis_supflags(mem, d->sup.disp, d->extc);
+    sis_supflags(d->sup.disp, d->extc);
     svar = t6g_wrap((int)t6g_s16(mem, r->g692) -
                     (int)t6g_s16(mem, r->g690) + 0x88);
     if ((svar < 4 && t6g_s32(mem, slot + 4u) < t6g_s32(mem, slot)) ||
