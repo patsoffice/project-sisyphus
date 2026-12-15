@@ -478,7 +478,7 @@ __attribute__((section(".rom3_shim"))) void rom3_253bc(uint32_t slot)
  * same on both sides, and it is the outputs this compares. */
 __attribute__((section(".rom3_shim"))) void rom3_1bb50(void)
 {
-    sis_pubsplit(ROM3_MEM, SIS_PUBBLOCK_ADDR);
+    sis_pubsplit(SIS_PUBBLOCK_ADDR);
 }
 
 /* $12D6E: the first drive record with a clear +$18 byte, or -1.

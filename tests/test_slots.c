@@ -5466,7 +5466,7 @@ int main(void)
         sis_host_image = mem;
         put16(mem, 0x110, 0x123);
         put16(mem, 0x112, 0x456);
-        sis_pubsplit(mem, 0x100);
+        sis_pubsplit(0x100);
         check(get16(mem, 0x11E) == 3, "pub quo");
         check(get16(mem, 0x120) == 6, "pub quo2");
         check(get16(mem, 0x116) == 0x24, "pub tile");
@@ -5476,7 +5476,7 @@ int main(void)
         sis_host_image = mem;
         put16(mem, 0x110, 0xFFF8);
         put16(mem, 0x112, 0xFFF1);
-        sis_pubsplit(mem, 0x100);
+        sis_pubsplit(0x100);
         check(get16(mem, 0x11E) == 0, "pub negquo");
         check(get16(mem, 0x120) == 1, "pub negquo2");
         check(get16(mem, 0x116) == 0xFFFF, "pub negtile");

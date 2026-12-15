@@ -44,7 +44,7 @@ void sis_1bb08(uint8_t *mem, uint32_t slot,
 {
     dchain_put16(mem, t->g690, dchain_u16(mem, slot + 0x0Cu));
     dchain_put16(mem, t->g692, dchain_u16(mem, slot + 0x10u));
-    sis_pubsplit(mem, t->disp);
+    sis_pubsplit(t->disp);
 }
 
 void sis_1bbaa(uint8_t *mem, const struct sis_1bbaa *t)
@@ -113,7 +113,7 @@ static int16_t gprox_fold(uint8_t *mem, uint32_t a3,
 
     dchain_put16(mem, r->g690, gx);
     dchain_put16(mem, r->g692, gy);
-    sis_pubsplit(mem, t->disp);
+    sis_pubsplit(t->disp);
     ground = sis_rground(mem, 1, r);
     ghi = (int16_t)(ground >> 16);
     avg = (int16_t)(((int32_t)(int16_t)gx + (int32_t)(int16_t)gy) >> 1);

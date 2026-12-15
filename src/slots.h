@@ -1714,7 +1714,7 @@ void sis_qpush(uint32_t qc, uint32_t cap, int32_t v);
 
 /* Publish quantize: split the published point into tile
  * indices and sub-tiles (FUN_0001bb50). */
-void sis_pubsplit(uint8_t *mem, uint32_t disp);
+void sis_pubsplit(uint32_t disp);
 
 /* Publish record: publish a record position, then quantize
  * (FUN_0001bb28). */
