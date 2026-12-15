@@ -563,6 +563,32 @@ fn routines(AT, LEN) {
         // First fire is frame 378, from the census.
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $1C61E interpolates a 25-word table: the argument's top six
+        // bits pick the entry, its low ten the fraction. A PURE
+        // function, the second here after $1B5A6 - nothing written, one
+        // argument, one answer, so D0 is the entire comparison.
+        //
+        // The answer moves, which is the check a read-only routine
+        // needs: 42 distinct answers over 60 calls, measured before the
+        // shim. A table lookup that returned a constant would agree
+        // with any port.
+        //
+        // What this pins, all three easy to port wrong: the shift is
+        // LOGICAL, so $8000 lands on idx 20 near the top of the range
+        // rather than below its bottom; the bias is SIGNED; and the
+        // delta is a WORD subtract, so a pair straddling the 16-bit
+        // wrap gives a wrapped difference.
+        "name": "1C61E",
+        "control": 0x1C61E,
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        // First fire is frame 378, from the census.
+        "warmup": 370,
+        "answer": true
     }
     ]
 }

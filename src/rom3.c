@@ -63,6 +63,7 @@ void rom3_253bc(uint32_t slot);
 void rom3_1bb50(void);
 int32_t rom3_12d6e(void);
 void rom3_26b10(void);
+int32_t rom3_1c61e(int32_t v);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -521,4 +522,27 @@ static const struct sis_tabtail rom3_tabtail = {
 __attribute__((section(".rom3_shim"))) void rom3_26b10(void)
 {
     sis_tabtail(&rom3_tabtail);
+}
+
+/* $1C61E: interpolate a 25-word table, the argument's top six bits
+ * picking the entry and its low ten the fraction.
+ *
+ * A PURE FUNCTION like $1B5A6, and the second one here: no memory
+ * written, one argument in, one answer out, so D0 is the whole
+ * comparison. The only thing the shim supplies is the table, now
+ * sis_interptab.
+ *
+ * THE ANSWER MOVES, which is what makes a read-only routine worth
+ * comparing: 42 distinct answers over 60 calls, measured before the
+ * shim was written. $1B5A6 needed the same check for the same reason.
+ *
+ * Three readings the comparison pins, all of them easy to port wrong
+ * and all stated in slots.h: the shift is LOGICAL, so $8000 indexes
+ * near the top of the range rather than below its bottom - observed,
+ * it lands on idx 20 - the bias is SIGNED, and the delta is a WORD
+ * subtract so a pair straddling the 16-bit wrap gives a wrapped
+ * difference. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_1c61e(int32_t v)
+{
+    return sis_1c61e(ROM3_MEM, SIS_INTERPTAB_ADDR, (int16_t)v);
 }

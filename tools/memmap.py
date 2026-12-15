@@ -324,6 +324,20 @@ CELLS = [
         "sis_cartdata_1d35f and must keep doing so.",
     ),
     (
+        "sis_interptab",
+        0x1EE6E,
+        50,
+        ROM,
+        "The 25 words $1C61E interpolates between, indexed by the top "
+        "six bits of its argument less twelve. MEASURED: idx 0 to 24 is "
+        "one smooth ascending run, $376D to $6000, and idx 25 is zero "
+        "with the words after it unrelated, so the run ends where the "
+        "length says. The words BELOW the base are a different "
+        "sequence, which is how the base is known to be the start. The "
+        "routine can compute an index past 24 from a large argument; "
+        "the game's own calls stay inside, 4 to 20 over 60 of them.",
+    ),
+    (
         "sis_paltab",
         0x1FBD0,
         64,
