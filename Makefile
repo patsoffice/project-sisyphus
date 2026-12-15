@@ -642,6 +642,19 @@ ramaudit:
 callmap:
 	python3 tools/callmap.py --gaps
 
+# Can a routine be substituted, and what has to be patched for it?
+# tools/substitute.py rewrites direct JSR/JMP abs.l operands and
+# nothing else, so a routine the ROM ALSO reaches through
+# `movea.l #FUN,An` is only partially redirected: some calls land on our
+# port, the rest on Atari's, and check-sub only ever sees the patched
+# ones. Twelve routines are in that state, $158AC among them.
+#
+# Run it before writing a shim - it is the cheapest of the pre-flight
+# checks and the only one that catches a comparison which is lying by
+# omission. Report-only; takes addresses, --all or --unpatchable.
+callsites:
+	python3 tools/callsites.py
+
 # ROM port coverage: live Ghidra inventory as the denominator,
 # ported-% from the FUN_ citations in src/, ROM-verified-%
 # from the differential tests. Report-only: prints numbers
@@ -824,6 +837,6 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
 .PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
-	check-membus clean-tests \
+	check-membus clean-tests callsites \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
