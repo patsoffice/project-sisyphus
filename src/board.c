@@ -611,8 +611,8 @@ static const struct sis_scoreup board_scoreup = {
  * its point through: $400690 and $400692 take the slot's x and
  * y, $40097E is the scroll reference the pack subtracts. Named
  * once here because four contexts below want the same three. */
-#define B_G690 0x400690u
-#define B_G692 0x400692u
+#define B_G690 (SIS_PUBBLOCK_ADDR + 0x10u)
+#define B_G692 (SIS_PUBBLOCK_ADDR + 0x12u)
 #define B_H97E 0x40097Eu
 /* The seven stride-$42 ghost records: the same table $10392's
  * arm reset knows as f07a. */

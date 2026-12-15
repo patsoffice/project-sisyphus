@@ -60,6 +60,7 @@ void rom3_12886(uint32_t slot);
 void rom3_18dca(void);
 void rom3_28608(uint32_t slot, int32_t delta);
 void rom3_253bc(uint32_t slot);
+void rom3_1bb50(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -442,4 +443,24 @@ __attribute__((section(".rom3_shim"))) void rom3_28608(uint32_t slot,
 __attribute__((section(".rom3_shim"))) void rom3_253bc(uint32_t slot)
 {
     sis_syncpos(ROM3_MEM + slot);
+}
+
+/* $1BB50: split the published point into tile indices and sub-tiles.
+ *
+ * Zero arguments, and the one thing the shim supplies is the base of
+ * the quantize block, which src/dchain.h has described all along: the
+ * publish words at +$10 and +$12 in, the tile indices at +$16 and
+ * +$18, the sub-tiles at +$1E and +$20, and the slope flag at +$22
+ * out. sis_quantize names that base now, and board.c reaches its two
+ * publish words as offsets of it rather than as literals four of its
+ * contexts repeat.
+ *
+ * Measured before the shim: 29 of 40 calls from frame 374 left the
+ * block different from the call before, so the outputs move even while
+ * the input point sits still - the first call of each frame answers
+ * $FFFF where the later ones answer $11. Whatever drives that is the
+ * same on both sides, and it is the outputs this compares. */
+__attribute__((section(".rom3_shim"))) void rom3_1bb50(void)
+{
+    sis_pubsplit(ROM3_MEM, SIS_PUBBLOCK_ADDR);
 }

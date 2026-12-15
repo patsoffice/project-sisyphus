@@ -205,6 +205,20 @@ CELLS = [
         "about what is supposed to be there.",
     ),
     (
+        "sis_pubblock",
+        0x400680,
+        0x24,
+        RAM,
+        "The quantize block $1BB50 splits a published point through, as "
+        "src/dchain.h already describes it: +$10 and +$12 the publish "
+        "words, +$16 and +$18 the tile indices, +$1E and +$20 the "
+        "sub-tiles, +$22 the slope flag. The length is that documented "
+        "indexing through the last word rather than a measured extent. "
+        "board.c reached the two publish words as B_G690 and B_G692, "
+        "which four of its contexts share; they are offsets of this "
+        "cell now, so the base is named once.",
+    ),
+    (
         "sis_score_request",
         0x40039C,
         1,

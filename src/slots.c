@@ -2934,15 +2934,31 @@ void sis_qpush(uint32_t qc, uint32_t cap, int32_t v)
 
 void sis_pubsplit(uint8_t *mem, uint32_t disp)
 {
-    int16_t x = (int16_t)setup_u16(mem, disp + 0x10u);
-    int16_t y = (int16_t)setup_u16(mem, disp + 0x12u);
+    /* THE BLOCK BASE ONCE, not an offset per field. Reaching each of
+     * the seven words as (mem, disp + k) compiled every one of them to
+     * `%a0@(k,%d0:l)`, the indexed mode, rebuilding the effective
+     * address from two registers each time; the ROM reaches its cells
+     * absolutely. One pointer turns them into displacements off a
+     * register, which is the same fix $18DCA's loop needed.
+     *
+     * IT BUYS LESS HERE, and the reason is worth keeping: 1.41x to
+     * 1.36x, twelve cycles, where the same change moved $18DCA from
+     * 1.49x to 1.26x. This routine pays the indexed-mode penalty seven
+     * times ONCE; a loop pays it seven times per iteration.
+     *
+     * -O2 was measured too and changed nothing at all - byte-identical
+     * output, 72 bytes and the same 321 cycles - so no attribute here.
+     * There is no loop for it to work on, and -Os already emits the
+     * straight line this is. */
+    uint8_t *p = mem + disp;
+    int16_t x = (int16_t)rd_be16(p + 0x10);
+    int16_t y = (int16_t)rd_be16(p + 0x12);
 
-    setup_put16(mem, disp + 0x1Eu, (uint16_t)(x & 7));
-    setup_put16(mem, disp + 0x20u, (uint16_t)(y & 7));
-    setup_put16(mem, disp + 0x16u, (uint16_t)(int16_t)(x >> 3));
-    setup_put16(mem, disp + 0x18u, (uint16_t)(int16_t)(y >> 3));
-    setup_put16(mem, disp + 0x22u,
-                (uint16_t)((x & 7) <= (y & 7) ? 1 : 0));
+    wr_be16(p + 0x1E, (uint16_t)(x & 7));
+    wr_be16(p + 0x20, (uint16_t)(y & 7));
+    wr_be16(p + 0x16, (uint16_t)(int16_t)(x >> 3));
+    wr_be16(p + 0x18, (uint16_t)(int16_t)(y >> 3));
+    wr_be16(p + 0x22, (uint16_t)((x & 7) <= (y & 7) ? 1 : 0));
 }
 
 void sis_pubrec(uint8_t *mem, uint32_t rec, uint32_t disp)

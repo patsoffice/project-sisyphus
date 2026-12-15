@@ -481,6 +481,35 @@ fn routines(AT, LEN) {
         // First fire is frame 378, from the census.
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $1BB50 splits the published point into tile indices and
+        // sub-tiles. Zero arguments; the quantize block is an
+        // instruction literal, sis_quantize in the map.
+        //
+        // The two publish words are read before and the five derived
+        // words after, all at fixed addresses, so `inputs` and `after`
+        // carry the whole comparison. Reading the inputs matters here
+        // beyond the usual: 29 of 40 calls left the block different
+        // from the call before even though the point itself sat still
+        // at $8C,$8C, the first call of each frame answering $FFFF
+        // where the later ones answer $11. Whatever drives that is the
+        // same on both machines, and pairing the inputs with the
+        // outputs is what keeps a divergence in it from reading as a
+        // wrong answer.
+        "name": "1BB50",
+        "control": 0x1BB50,
+        "nargs": 0,
+        /* the publish words, +$10 and +$12 into the block */
+        "inputs": [[AT.sis_pubblock + 0x10, 2], [AT.sis_pubblock + 0x12, 2]],
+        "outputs": [],
+        /* tile indices, sub-tiles, and the slope flag */
+        "after": [[AT.sis_pubblock + 0x16, 2], [AT.sis_pubblock + 0x18, 2],
+                  [AT.sis_pubblock + 0x1E, 2], [AT.sis_pubblock + 0x20, 2],
+                  [AT.sis_pubblock + 0x22, 2]],
+        // First fire is frame 374, from the census.
+        "warmup": 370,
+        "answer": false
     }
     ]
 }
