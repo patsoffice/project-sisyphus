@@ -142,15 +142,6 @@ SHARED_OK = {
         "a deliberate split: sis_paint_rows is the painter's inner "
         "loop and sis_16f6c the wrapper around it, both in tile.h",
     ),
-    0x193D8: (
-        {"sis_foe_overlap", "sis_nearscan"},
-        "KNOWN DEBT, not a split. Both describe $193D8 whole - nine "
-        "stride-$28 records, skipping empty, mode 2 and the caller, "
-        "reporting a hit within 12 units on both axes - one taking "
-        "loose arguments and one a context struct, which is exactly "
-        "the shape sis_hitbox and sis_extents had. Reconcile it the "
-        "way $1B12A was and delete this entry.",
-    ),
 }
 
 

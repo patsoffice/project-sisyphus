@@ -1499,10 +1499,19 @@ void sis_foeall(uint32_t foes, const struct sis_foetick *t);
 void sis_seqpick(uint8_t *slot);
 
 /* Close-enemy test: tell whether another live enemy record is
- * near a map point. This scans nine fixed-size records, skips
+ * near a map point. This scans the nine stride-$28 records, skips
  * empty records, caught mode 2 records, and the caller itself,
- * then reports true when another record is within 12 units on
- * both axes (FUN_000193d8). */
+ * then reports true when another record's +$C/+$10 point is within
+ * 12 units on both axes (FUN_000193d8).
+ *
+ * WITHIN 12 IS AN UNSIGNED TEST. The ROM negates the difference in
+ * a ushort and compares it to $C unsigned, so a difference of
+ * -$8000 - the value negation cannot flip - is LARGER than $C and
+ * misses. A signed compare calls it a hit.
+ *
+ * `rec` is the table base, which the ROM carries as the constant
+ * $401890: the nine records sis_extab_t789 points at, measured
+ * from the other end while $1B12A was being substituted. */
 int sis_foe_overlap(const uint8_t *slot, const uint8_t *mem, uint32_t rec,
                     int16_t x, int16_t y);
 
@@ -1666,20 +1675,12 @@ struct sis_transplant {
 
 void sis_transplant(struct sis_transplant *t);
 
-/* Neighbor scan (FUN_000193D8): scan the 9 stride-$28
- * records for a live non-mode-2 record other than the
- * caller whose +0x0C/+0x10 point falls within 12 of the
- * given point, reporting 1 on a hit and 0 on a miss.
- * All addresses are mem offsets. */
-struct sis_nearscan {
-    const uint8_t *mem;
-    uint32_t rec_addr;
-    uint32_t tab_addr;
-    int x;
-    int y;
-};
-
-int32_t sis_nearscan(const struct sis_nearscan *t);
+/* The neighbour scan used to be ported a SECOND time here, as
+ * sis_nearscan over a context struct. It is gone: sis_foe_overlap
+ * above is the port, and it took sis_nearscan's arithmetic with it -
+ * the unsigned compare the ROM makes, which the survivor had wrong.
+ * tools/coverage.py fails on a routine two functions claim, which is
+ * what found the pair. */
 
 /* Pen triplet tables: map, column, row, word pairs, variant
  * words, and the output buffer (FUN_0001d06a). */

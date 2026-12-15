@@ -4425,15 +4425,33 @@ int main(void)
             { "over dead", 0, 0, 100, 200, 0, 0, 0 },
             { "over self", 1, 0, 100, 200, 1, 0, 0 },
             { "over second", 0, 0, 0, 0, 0, 1, 1 },
+            /* THE ONE VALUE NEGATION CANNOT FLIP. A difference of
+             * -$8000 negates to itself, and the ROM compares it to
+             * $C UNSIGNED, where $8000 is the larger and the record
+             * misses. This port compared signed and called it a hit;
+             * the row exists so that cannot come back. The y axis
+             * matches exactly, so x alone decides. */
+            { "over negwrap", 1, 0, 0, 200, 0, 0, 0 },
         };
         unsigned int i;
 
-        for (i = 0; i < 6; i++) {
+        for (i = 0; i < 7; i++) {
             const uint8_t *slot = mem + 0x400;
-            int16_t px = (i == 1) ? 200 : 105;
-            int16_t py = (i == 1) ? 200 : 203;
+            /* Assigned rather than chained: a ternary carrying
+             * INT16_MIN is an int expression, and narrowing one to
+             * int16_t is implementation-defined. */
+            int16_t px = 105;
+            int16_t py = 203;
             int got;
 
+            if (i == 1) {
+                px = 200;
+                py = 200;
+            }
+            if (i == 6) {
+                px = INT16_MIN;
+                py = 200;
+            }
             memset(mem, 0, sizeof mem);
         sis_host_image = mem;
             mem[0x800 + 0x18] = rows[i].live;

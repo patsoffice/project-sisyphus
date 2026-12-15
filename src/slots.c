@@ -828,30 +828,6 @@ void sis_recclr(struct sis_recclr *t)
     }
 }
 
-/* Neighbor scan: report whether a live record sits near
- * the given point. Lands in .text.setup with the other
- * setup leaves. */
-SIS_PLACE(".text.setup")
-int32_t sis_nearscan(const struct sis_nearscan *t)
-{
-    const uint8_t *mem = t->mem;
-    unsigned int i;
-
-    for (i = 0; i < 9u; i++) {
-        uint32_t s = t->tab_addr + i * 0x28u;
-
-        if (s == t->rec_addr || mem[s + 0x18u] == 0 ||
-            mem[s + 0x1Au] == 2)
-            continue;
-        if (absdiff((int16_t)setup_u16(mem, s + 0x0Cu),
-                    (int16_t)t->x) < 0x0Cu &&
-            absdiff((int16_t)setup_u16(mem, s + 0x10u),
-                    (int16_t)t->y) < 0x0Cu)
-            return 1;
-    }
-    return 0;
-}
-
 /* Pointer matcher: report whether a live drive record
  * holds the caller pointer. Lands in .text.setup with
  * the other setup leaves. */
@@ -2184,19 +2160,21 @@ int sis_foe_overlap(const uint8_t *slot, const uint8_t *mem, uint32_t rec,
 
     for (i = 0; i < 9; i++) {
         uint32_t r = rec + (uint32_t)i * 0x28u;
-        int16_t u1;
-        int16_t u2;
 
         if (slot == mem + r || mem[r + 0x18u] == 0 ||
             mem[r + 0x1Au] == 2)
             continue;
-        u1 = (int16_t)((int16_t)setup_u16(mem, r + 0x0Cu) - x);
-        if (u1 < 0)
-            u1 = (int16_t)-u1;
-        u2 = (int16_t)((int16_t)setup_u16(mem, r + 0x10u) - y);
-        if (u2 < 0)
-            u2 = (int16_t)-u2;
-        if (u1 < 0xC && u2 < 0xC)
+        /* UNSIGNED AT THE COMPARE, which is what the ROM does and
+         * what this spelled out wrongly. It took the difference into
+         * an int16_t, negated it, and compared SIGNED against $C, so
+         * a difference of -$8000 - the one value negation cannot
+         * flip - read as less than $C and reported a hit. The ROM
+         * negates in a word and compares that word to $C unsigned,
+         * where $8000 is the larger and the record misses. absdiff
+         * is that, and the second port of this routine had it right
+         * while this one did not. */
+        if (absdiff((int16_t)setup_u16(mem, r + 0x0Cu), x) < 0x0Cu &&
+            absdiff((int16_t)setup_u16(mem, r + 0x10u), y) < 0x0Cu)
             return 1;
     }
     return 0;

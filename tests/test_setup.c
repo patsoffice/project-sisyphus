@@ -1427,17 +1427,14 @@ static void live_near(unsigned int k, uint16_t x, uint16_t y)
     put16(mem_image, N_REC + k * N_STRIDE + 0x10u, y);
 }
 
+/* ON sis_foe_overlap NOW, which is the one port of $193D8. This
+ * called sis_nearscan, the second one, and the arguments say the
+ * same thing: the caller is skipped by POINTER there and by address
+ * here, which match when the base does. */
 static int32_t run_near(uint32_t rec, int x, int y)
 {
-    struct sis_nearscan t;
-
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.rec_addr = rec;
-    t.tab_addr = N_REC;
-    t.x = x;
-    t.y = y;
-    return sis_nearscan(&t);
+    return sis_foe_overlap(mem_image + rec, mem_image, N_REC,
+                           (int16_t)x, (int16_t)y);
 }
 
 static void base_dfa(void)
