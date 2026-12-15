@@ -240,6 +240,40 @@ fn routines(AT, LEN) {
         // First fire is frame 316, from the census.
         "warmup": 300,
         "answer": false
+    },
+    #{
+        // $18FD0 expands the level header's run-length stream into the
+        // reference words. Zero arguments, both cells instruction
+        // literals, so the shim is a bare call and the witness has to
+        // be fixed addresses.
+        //
+        // THE EXTENT IS KNOWN FOR THIS LEVEL, which is why the window
+        // is what it is: the stream the attract level carries sums to
+        // 160 words, read off the stream itself at the entry rather
+        // than inferred from what the routine left behind. So these
+        // sample across all 320 bytes, and the last one is the long
+        // just past them, to catch an expansion that runs long.
+        //
+        // The input is two loads deep and only the outer long is a
+        // fixed address, so `inputs` can see the pointer but not the
+        // stream. Agreement on 320 bytes of output with the same
+        // pointer is the real comparison.
+        "name": "18FD0",
+        "control": 0x18FD0,
+        "nargs": 0,
+        "inputs": [[AT.sis_lvlrec, 4]],
+        "outputs": [],
+        "after": [[AT.sis_refs, 4],
+                  [AT.sis_refs + 0x20, 4], [AT.sis_refs + 0x40, 4],
+                  [AT.sis_refs + 0x60, 4], [AT.sis_refs + 0x80, 4],
+                  [AT.sis_refs + 0xA0, 4], [AT.sis_refs + 0xC0, 4],
+                  [AT.sis_refs + 0xE0, 4], [AT.sis_refs + 0x100, 4],
+                  [AT.sis_refs + 0x120, 4],
+                  [AT.sis_refs + LEN.sis_refs - 4, 4],
+                  [AT.sis_refs + LEN.sis_refs, 4]],
+        // First fire is frame 311, from the census.
+        "warmup": 300,
+        "answer": false
     }
     ]
 }

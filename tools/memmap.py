@@ -205,6 +205,22 @@ CELLS = [
         "about what is supposed to be there.",
     ),
     (
+        "sis_refs",
+        0x400478,
+        320,
+        RAM,
+        "The reference words $18FD0 expands the level header's +$0C "
+        "run-length stream into. FOUR NAMES FOR ONE PLACE before this "
+        "entry, which is the duplication ramaudit counts: .refs in "
+        "board_build, .sums and .extb in board_rsp.c, and .lanes in "
+        "slots.h. THE LENGTH IS MEASURED rather than proven: the stream "
+        "the attract level reaches sums to 160 words, read off the "
+        "stream at $18FD0's entry without letting it run. A later level "
+        "may expand further, and the room for it is there - the next "
+        "work-RAM address anything names is $400662 - so widen this "
+        "with a measurement, not a guess, if one turns up.",
+    ),
+    (
         "sis_cells",
         0x400A9C,
         0x11AC,

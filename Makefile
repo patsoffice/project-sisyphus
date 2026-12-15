@@ -448,7 +448,7 @@ romset: $(ROMSET)
 # what a substituted routine actually depends on.
 # Whole translation units, trimmed by --gc-sections to the closure of
 # the shims: adding a file here costs only what the shims reach in it.
-ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c
+ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c src/machine.c
 ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS))
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin

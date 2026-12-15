@@ -954,7 +954,7 @@ const struct sis_build board_build = {
     .lvlrec = SIS_LVLREC_ADDR,    /* $1A44C */
     .cells = SIS_CELLS_ADDR,     /* $1A452, and the painter's source */
     .cellend = 0x401C48u,   /* $1A642, the second clear's bound */
-    .refs = 0x400478u,      /* $1A466; $18FD0 writes it */
+    .refs = SIS_REFS_ADDR,  /* $1A466; $18FD0 writes it */
     /* The four ROM tables by symbol plus delta; the rest are work
      * RAM and stay offsets. */
     .armtab = sis_cartdata_1d35f + (0x24994u - 0x1D35Fu),  /* $1A4DC */

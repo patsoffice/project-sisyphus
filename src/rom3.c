@@ -28,6 +28,7 @@
  */
 #include <stdint.h>
 
+#include "machine.h"
 #include "memmap.h"
 #include "slots.h"
 #include "terrain.h"
@@ -52,6 +53,7 @@ void rom3_1ad54(uint32_t hdr, int32_t origin, int32_t skew, int32_t limit,
                 int32_t last);
 void rom3_26b88(void);
 void rom3_1aa38(int32_t flag, int32_t ref, uint32_t groups);
+void rom3_18fd0(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -283,4 +285,25 @@ __attribute__((section(".rom3_shim"))) void rom3_1aa38(int32_t flag,
                                                        uint32_t groups)
 {
     sis_1aa38(ROM3_MEM, &rom3_tclass, flag, ref, groups);
+}
+
+/* $18FD0: expand the level header's run-length stream into the
+ * reference words.
+ *
+ * Pairs of a count and a value until a count of zero, and both guards
+ * read backwards easily: $18FE4 tests the count BEFORE reading the
+ * value, so the terminator costs one word and not two, and $18FF2
+ * compares SIGNED, so a negative count writes nothing while still
+ * consuming its value word.
+ *
+ * ZERO ARGUMENTS, both cells instruction literals, so the shim is a
+ * bare call like $121A6's. Neither cell is new to the map as an
+ * address, but sis_refs is new as a NAME: $400478 was spelled four
+ * different ways - .refs here, .sums and .extb in board_rsp.c, .lanes
+ * in slots.h - which is the count `make ramaudit` exists to push down.
+ * This routine is the one that fills it, so it is the right place for
+ * the name to land. */
+__attribute__((section(".rom3_shim"))) void rom3_18fd0(void)
+{
+    sis_18fd0(ROM3_MEM, SIS_LVLREC_ADDR, SIS_REFS_ADDR);
 }
