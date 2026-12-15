@@ -37,6 +37,20 @@ import "routines" as rt;
 
 let ROUTINES = rt::routines(mm::at(), mm::len());
 
+// ONE ROUTINE, FOR THE DEVELOPMENT LOOP. `--define only=1A80A` compares
+// that routine and skips the rest, which is the difference between a
+// ten-second edit-and-check and a two-minute one. The cost of this
+// comparison grows with every routine substituted - it opens two
+// machines and runs them to each routine's own warmup - so the full
+// table is the gate and one routine is the loop.
+//
+// Unset, empty or absent means all of them, so the gate is unchanged
+// and nothing can silently narrow it: a build that forgets the flag
+// checks everything rather than nothing.
+let ONLY = "";
+try { if params.only != () { ONLY = "" + params.only; } } catch { ONLY = ""; }
+if ONLY != "" { print("ab_sub: ONLY " + ONLY); }
+
 const ROM3_ELF = "build/rom3.elf";
 
 fn rd(m, at, width) {
@@ -207,6 +221,7 @@ let total = 0;
 let checked = [];
 
 for r in ROUTINES {
+    if ONLY != "" && r.name.to_upper() != ONLY.to_upper() { continue; }
     // The control runs the GENUINE routine, so it is watched at the
     // ROM's own address; only the substituted set has a shim.
     //

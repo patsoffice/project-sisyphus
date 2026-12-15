@@ -546,11 +546,27 @@ $(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
 		--program $(CART_MOD) --rom3 $(ROM3_BIN)
 
+# ONE ROUTINE WHILE DEVELOPING IT, the whole table as the gate.
+#
+#   make check-sub ONLY=1A80A MAME_ROMS=...
+#
+# Both comparisons open two machines per routine and run each to its own
+# warmup, so their cost grows with every substitution: the full table is
+# past two minutes and climbing, where one routine is about ten seconds.
+# That difference is the edit-and-check loop, and a loop nobody will
+# wait for is a loop nobody runs.
+#
+# ONLY empty means every routine, so the gate cannot be narrowed by
+# forgetting the flag - the failure mode is checking everything, never
+# nothing.
+ONLY ?=
+SUB_ONLY = $(if $(ONLY),--define only=$(ONLY))
+
 # Is the port correct, judged by the real game? Throws on any call
 # whose arguments, memory reads or answer differ.
 check-sub: check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_sub.rhai \
-		--machine marblemadness $(MAME_ROMS)
+		--machine marblemadness $(MAME_ROMS) $(SUB_ONLY)
 
 # What the same substitutions COST, against the ROM they replace. The
 # three size and cost measurements answer different questions and all
@@ -570,7 +586,7 @@ check-sub: check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
 # measured for cost with no second edit.
 check-cycles: check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_cycles.rhai \
-		--machine marblemadness $(MAME_ROMS)
+		--machine marblemadness $(MAME_ROMS) $(SUB_ONLY)
 
 # Boot the port as a cartridge. Separate from check-phosphor because
 # it is the only check that runs OUR image rather than planting calls

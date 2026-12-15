@@ -46,6 +46,13 @@ import "routines" as rt;
 
 let ROUTINES = rt::routines(mm::at(), mm::len());
 
+// One routine, for the development loop: `--define only=1A80A`. Same
+// contract as ab_sub.rhai's, including that unset means all, so the
+// report stays whole-table unless somebody asks for less.
+let ONLY = "";
+try { if params.only != () { ONLY = "" + params.only; } } catch { ONLY = ""; }
+if ONLY != "" { print("ab_cycles: ONLY " + ONLY); }
+
 fn rd_l(m, at) {
     let v = 0;
     let i = 0;
@@ -116,6 +123,7 @@ let worst = 0;
 let worst_name = "";
 
 for r in ROUTINES {
+    if ONLY != "" && r.name.to_upper() != ONLY.to_upper() { continue; }
     // The shim, unless the row names a symbol to watch instead: once a
     // routine's caller is substituted too, its shim is no longer the
     // entry anyone reaches and the port symbol is. ab_sub.rhai carries
