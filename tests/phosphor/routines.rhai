@@ -39,6 +39,14 @@ fn routines(AT, LEN) {
     #{
         "name": "1ABD4",
         "control": 0x1ABD4,
+        // WATCHED AT OUR OWN SYMBOL, not at its shim. This routine's
+        // only call site is at $1ABBE, inside $1AA38 - and $1AA38 is
+        // substituted too, so the ROM's copy of it never runs and the
+        // patched site never executes. rom3_1abd4 is now entered zero
+        // times while sis_1abd4 runs 22 times per $1AA38 call, from
+        // inside our own code. The control still watches Atari's entry,
+        // so the two sequences correspond call for call.
+        "watch": "sis_1abd4",
         "nargs": 1,
         "inputs": [[AT.sis_tsearch_bounds, 4],
                    [AT.sis_tsearch_bounds + 4, 4]],
@@ -205,6 +213,32 @@ fn routines(AT, LEN) {
         // the port unmodified, every one of them disagreeing about what
         // was ON the stack rather than about the drain. See ab_sub.rhai.
         "pairing": "state",
+        "answer": false
+    },
+    #{
+        // $1AA38, THE FIRST ONE THAT CALLS ANOTHER OF OURS. Its single
+        // callee is $1ABD4, already substituted and agreeing with the
+        // ROM on every call recorded, so a disagreement here is this
+        // routine's. That is the only reason to compare a caller at
+        // all: with an unproven callee the failure cannot be placed.
+        //
+        // THE WITNESS IS THE GROUP ARRAY ITSELF, which arrives as the
+        // third argument - so `outputs`, not `after`, and the base is
+        // whatever that argument holds. 22 groups of four words: the
+        // routine reads all four and writes ONE, the first, and the
+        // value it writes is $1ABD4's answer. Comparing all 176 bytes
+        // rather than the 22 written words is deliberate: it also
+        // catches a write where the ROM leaves the input alone.
+        "name": "1AA38",
+        "control": 0x1AA38,
+        "nargs": 3,
+        /* The key table, which the ROM reads two loads deep: this is
+           the outer pointer at $400474. */
+        "inputs": [[AT.sis_lvlrec, 4]],
+        "outputs": [[2, 176]],
+        "after": [],
+        // First fire is frame 316, from the census.
+        "warmup": 300,
         "answer": false
     }
     ]

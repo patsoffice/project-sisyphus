@@ -51,6 +51,7 @@ void rom3_121a6(void);
 void rom3_1ad54(uint32_t hdr, int32_t origin, int32_t skew, int32_t limit,
                 int32_t last);
 void rom3_26b88(void);
+void rom3_1aa38(int32_t flag, int32_t ref, uint32_t groups);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -242,4 +243,44 @@ static const struct sis_patch rom3_patch = {
 __attribute__((section(".rom3_shim"))) void rom3_26b88(void)
 {
     sis_26b88(ROM3_MEM, &rom3_patch);
+}
+
+/* $1AA38: classify 22 terrain groups, a word of answer per group.
+ *
+ * THE FIRST SUBSTITUTED ROUTINE THAT CALLS ANOTHER OF OURS, which is
+ * the whole reason to take it. $158AC calls out too, but to the BIOS,
+ * and its shim performs that delivery itself. This one calls $1ABD4 -
+ * once, at $1ABBE, its only callee - and in this image that call does
+ * not go to Atari's routine or through rom3_1abd4: our sis_1aa38 calls
+ * our sis_1abd4 directly, the way our cartridge will. The linker
+ * pulled it into the closure without being told to.
+ *
+ * SO THE DEPENDENCY IS IN THE OUTPUT. Every word this routine stores
+ * is the search's answer - wr_w(at - 8, sis_1abd4(code)) - which means
+ * a correct group array proves both routines, and a wrong one is
+ * ambiguous between them. That ambiguity is affordable HERE and only
+ * here, because $1ABD4 is substituted and has agreed with the ROM on
+ * every call check-sub has recorded. Picking a caller whose callee is
+ * not already proven would buy a failure nobody can place.
+ *
+ * Three long arguments, each tested as its low word by the ROM
+ * ($1AA58 tst.w sp@(50), $1AA3C move.w sp@(54)), so the C convention
+ * matches without a cast beyond the narrowing the port already does.
+ *
+ * The context is one RAM cell and one ROM table. keyptr is sis_lvlrec,
+ * which the painter already names, and the ROM reads it TWO LOADS DEEP
+ * - $400474 holds a pointer to the pointer - which the port does too.
+ * difftab is a pointer rather than an address, so it is spelled the
+ * way the painter's steps are: Atari's address, cast, correct for this
+ * image alone. */
+static const struct sis_tclass rom3_tclass = {
+    .keyptr = SIS_LVLREC_ADDR,
+    .difftab = (const uint8_t *)(uintptr_t)SIS_DIFFTAB_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_1aa38(int32_t flag,
+                                                       int32_t ref,
+                                                       uint32_t groups)
+{
+    sis_1aa38(ROM3_MEM, &rom3_tclass, flag, ref, groups);
 }

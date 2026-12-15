@@ -139,7 +139,19 @@ let checked = [];
 for r in ROUTINES {
     // The control runs the GENUINE routine, so it is watched at the
     // ROM's own address; only the substituted set has a shim.
-    let shim = "rom3_" + r.name.to_lower();
+    //
+    // WHICH SYMBOL TO WATCH on the substituted side is normally that
+    // shim, because the shim IS the entry the patched ROM reaches.
+    //
+    // NOT ONCE ITS CALLER IS SUBSTITUTED TOO. $1ABD4's only call site
+    // is at $1ABBE, inside $1AA38; substitute $1AA38 and the ROM's copy
+    // of it never runs, so that patched site never executes and
+    // rom3_1abd4 is entered zero times - while sis_1abd4 runs 22 times
+    // per call, from inside our own $1AA38. The routine is more
+    // exercised than before and less visible, which is a property of
+    // climbing the call graph rather than a fault. `watch` names the
+    // port symbol to break on when that has happened.
+    let shim = if r.watch == () { "rom3_" + r.name.to_lower() } else { r.watch };
     let warm = if r.warmup == () { WARMUP } else { r.warmup };
     let a = record(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm,
                    "  $" + r.name + " control    ");

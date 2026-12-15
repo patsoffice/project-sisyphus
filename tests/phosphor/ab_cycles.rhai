@@ -116,7 +116,11 @@ let worst = 0;
 let worst_name = "";
 
 for r in ROUTINES {
-    let shim = "rom3_" + r.name.to_lower();
+    // The shim, unless the row names a symbol to watch instead: once a
+    // routine's caller is substituted too, its shim is no longer the
+    // entry anyone reaches and the port symbol is. ab_sub.rhai carries
+    // the long version of why.
+    let shim = if r.watch == () { "rom3_" + r.name.to_lower() } else { r.watch };
     let warm = if r.warmup == () { WARMUP } else { r.warmup };
     let a = measure(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm, CEILING);
     let b = measure(SUB_SET, r, shim, ROM3_ELF, CALLS, warm, CEILING);

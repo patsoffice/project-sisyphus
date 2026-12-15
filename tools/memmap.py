@@ -246,6 +246,20 @@ CELLS = [
         "documented indexing, eight by four, not a measured extent.",
     ),
     (
+        "sis_difftab",
+        0x1EC28,
+        194,
+        ROM,
+        "$1AA38's only ROM table: a word per corner difference, indexed "
+        "by the difference itself, which the routine bounds at 96 - so "
+        "97 words, and the length is that indexing rather than a "
+        "measured extent. It is corroborated anyway: $1EC28 + 194 is "
+        "$1ECEA, which is sis_steps, so the table ends exactly where "
+        "the painter's begins. Read by the substituted $1AA38 at "
+        "Atari's address; board.c reaches the same bytes off "
+        "sis_cartdata_1d35f and must keep doing so.",
+    ),
+    (
         "sis_dsttab",
         0x20840,
         268,
