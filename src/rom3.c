@@ -59,6 +59,7 @@ int32_t rom3_1b5a6(int32_t v);
 void rom3_12886(uint32_t slot);
 void rom3_18dca(void);
 void rom3_28608(uint32_t slot, int32_t delta);
+void rom3_253bc(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -422,4 +423,23 @@ __attribute__((section(".rom3_shim"))) void rom3_28608(uint32_t slot,
                                                        int32_t delta)
 {
     sis_accum(ROM3_MEM + slot, ROM3_MEM, SIS_SCORE_REQUEST_ADDR, delta);
+}
+
+/* $253BC: snapshot a slot's position-derived work fields.
+ *
+ * THE CHEAPEST SHIM IN THE FILE: one stack argument, no context, and
+ * no address of any kind. Everything it reads and writes is an offset
+ * inside the slot the caller handed it, so there is nothing for the
+ * map to name and nothing for a shim to supply - the first routine
+ * taken that needed neither.
+ *
+ * It does nothing at all when the slot's +$36 byte is set, which would
+ * have made it unverifiable; measured first, the gate was open on all
+ * 40 calls from frame 378 and 25 of them changed a field, with the
+ * tile coordinate stepping $11 to $12. Even an unchanged call still
+ * recomputes the coordinates from the position longs, so a wrong shift
+ * shows up whether or not the result moved. */
+__attribute__((section(".rom3_shim"))) void rom3_253bc(uint32_t slot)
+{
+    sis_syncpos(ROM3_MEM + slot);
 }

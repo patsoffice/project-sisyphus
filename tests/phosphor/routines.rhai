@@ -452,6 +452,35 @@ fn routines(AT, LEN) {
         // First fire is frame 420, from the census.
         "warmup": 410,
         "answer": false
+    },
+    #{
+        // $253BC snapshots a slot's position-derived fields: tile
+        // coordinates from the position longs, the ground long from
+        // +$14, the mode byte from +$1B. One stack argument and no
+        // address anywhere - everything is an offset inside the slot,
+        // so this row names no cell at all.
+        //
+        // IT DOES NOTHING WHEN +$36 IS SET, which would make it
+        // unverifiable, so that was measured first: the gate was open
+        // on all 40 calls from frame 378 and 25 changed a field, the
+        // tile coordinate stepping $11 to $12. The unchanged calls
+        // still recompute from the position longs, so a wrong shift
+        // differs whether or not the result moved.
+        //
+        // `before` covers the inputs it derives from, $0C through $1B,
+        // and the gate byte; `outputs` covers everything it writes,
+        // +$1D and the $2A to $35 span. The four untouched bytes
+        // inside that span are deliberate: they catch a stray write.
+        "name": "253BC",
+        "control": 0x253BC,
+        "nargs": 1,
+        "inputs": [],
+        "before": [[0, 16, 0x0C], [0, 1, 0x36]],
+        "outputs": [[0, 1, 0x1D], [0, 12, 0x2A]],
+        "after": [],
+        // First fire is frame 378, from the census.
+        "warmup": 370,
+        "answer": false
     }
     ]
 }
