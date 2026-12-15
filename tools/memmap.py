@@ -205,6 +205,19 @@ CELLS = [
         "about what is supposed to be there.",
     ),
     (
+        "sis_bobj_count",
+        0x4003E2,
+        1,
+        RAM,
+        "The byte naming how many ten-byte bouncing-object records "
+        "$18DCA walks, three in the attract run. $26F3E reads the same "
+        "cell as its nosort flag; both readings are board-confirmed in "
+        "their own routine, and whether the cell is dual-purpose or one "
+        "of the names is loose is not settled. Nothing depends on "
+        "settling it, and naming it once is what stops a third reading "
+        "arriving as a third literal.",
+    ),
+    (
         "sis_snd_timer",
         0x4003EA,
         2,

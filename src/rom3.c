@@ -57,6 +57,7 @@ void rom3_18fd0(void);
 int32_t rom3_28c38(uint32_t rec);
 int32_t rom3_1b5a6(int32_t v);
 void rom3_12886(uint32_t slot);
+void rom3_18dca(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -369,4 +370,32 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1b5a6(int32_t v)
 __attribute__((section(".rom3_shim"))) void rom3_12886(uint32_t slot)
 {
     sis_swapvel(ROM3_MEM + slot);
+}
+
+/* $18DCA: advance the bouncing objects, reflecting them off the edges.
+ *
+ * Ten-byte records of x, y, dx, dy in 16.4 fixed point, as many as the
+ * count byte names. The ORDER is the whole difficulty and the port's
+ * header spells it out: the commit test runs after the negations but
+ * against the candidate computed from the ORIGINAL velocity, so a frame
+ * that bounces does not move at all.
+ *
+ * Zero arguments: both the record base and the count are instruction
+ * literals, the base being the cell block the painter also writes.
+ *
+ * THE STRONGEST WITNESS SO FAR, and both pre-checks were run before
+ * this was written. The records are Atari's own and the ROM mutates
+ * them in place, so both sides write the same bytes; and they actually
+ * move, which is the half that keeps catching routines out - all 20
+ * calls from frame 1341 changed the first record, with three records
+ * live. A count of zero or a stationary object would have made this
+ * another comparison that cannot fail. */
+static const struct sis_bobj rom3_bobj = {
+    .rec = SIS_CELLS_ADDR,
+    .count = SIS_BOBJ_COUNT_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_18dca(void)
+{
+    sis_18dca(ROM3_MEM, &rom3_bobj);
 }

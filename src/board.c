@@ -82,7 +82,10 @@ extern volatile unsigned char frame_count;
 #define B_F3B8 0x4003B8u
 #define B_F3DC 0x4003DCu
 #define B_F3DE 0x4003DEu
-#define B_F3E2 0x4003E2u
+/* In the map now, because the substituted $18DCA reads it too. Six
+ * users here under five names - .count, .build, .f3e2, .e2, .buildb -
+ * so the macro is where the migration lands rather than the uses. */
+#define B_F3E2 SIS_BOBJ_COUNT_ADDR
 #define B_F3E4 0x4003E4u
 #define B_F3E6 0x4003E6u
 #define B_F3E8 0x4003E8u

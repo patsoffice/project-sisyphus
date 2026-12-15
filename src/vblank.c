@@ -331,40 +331,53 @@ void sis_1ac18(uint8_t *mem, const struct sis_ball *b)
     }
 }
 
+/* -O2 FOR THIS ONE FUNCTION, measured in order: 1.49x against the ROM
+ * with the record reached by index, 1.26x once it is a pointer walked
+ * by ten, and 1.07x at -O2. See sis_1a9cc for why the tree is -Os and
+ * why the flag is spent per routine rather than across the port. */
+__attribute__((optimize("O2")))
 void sis_18dca(uint8_t *mem, const struct sis_bobj *b)
 {
     uint8_t i = 0;
 
     /* $18E5C re-reads the count byte every pass, so the loop is
      * written to re-read it too. */
+    /* A POINTER WALKED BY TEN, not an index multiplied by it. With `r`
+     * as an offset the compiler rebuilt the record address every pass -
+     * five adds to synthesize i * 10, then a separate `lea` for each of
+     * the four fields, with `mem` in every effective address - where the
+     * ROM keeps the record in an address register and reaches the
+     * fields as displacements. Same cause as $1ABD4's header records,
+     * and `mem` is a parameter here so the cursor costs no fixture. */
+    uint8_t *r = mem + b->rec;
+
     while (i != mem[b->count]) {
-        uint32_t r = b->rec + (uint32_t)i * 10u;
-        int16_t dx = (int16_t)rd_w(mem, r + 4u);
-        int16_t dy = (int16_t)rd_w(mem, r + 6u);
-        int16_t cx = (int16_t)(uint16_t)(rd_w(mem, r + 4u) + rd_w(mem, r));
-        int16_t cy = (int16_t)(uint16_t)(rd_w(mem, r + 6u) +
-                                         rd_w(mem, r + 2u));
+        int16_t dx = (int16_t)rd_be16(r + 4);
+        int16_t dy = (int16_t)rd_be16(r + 6);
+        int16_t cx = (int16_t)(uint16_t)(rd_be16(r + 4) + rd_be16(r));
+        int16_t cy = (int16_t)(uint16_t)(rd_be16(r + 6) + rd_be16(r + 2));
         int16_t px = (int16_t)(cx >> 4);
         int16_t py = (int16_t)(cy >> 4);
 
         /* $18DF0 to $18E12: a wall only turns a velocity that is
          * heading into it. */
         if ((px < 8 && dx < 0) || (px > 328 && dx > 0))
-            wr_w(mem, r + 4u, (uint16_t)(-(int32_t)dx));
+            wr_be16(r + 4, (uint16_t)(-(int32_t)dx));
 
         /* $18E16 to $18E36. The top edge is 0, tested with tst.w
          * rather than against a constant. */
         if ((py < 0 && dy < 0) || (py > 224 && dy > 0))
-            wr_w(mem, r + 6u, (uint16_t)(-(int32_t)dy));
+            wr_be16(r + 6, (uint16_t)(-(int32_t)dy));
 
         /* $18E3A: one gate over both coordinates, and against the
          * candidate built from the ORIGINAL velocity - so a bounce
          * frame holds the position on both axes. */
         if (px >= 8 && px <= 328 && py >= 0 && py <= 224) {
-            wr_w(mem, r, (uint16_t)cx);
-            wr_w(mem, r + 2u, (uint16_t)cy);
+            wr_be16(r, (uint16_t)cx);
+            wr_be16(r + 2, (uint16_t)cy);
         }
 
+        r += 10;
         i++;
     }
 }

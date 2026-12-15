@@ -385,6 +385,40 @@ fn routines(AT, LEN) {
         // First fire is frame 536, from the census.
         "warmup": 520,
         "answer": false
+    },
+    #{
+        // $18DCA advances the bouncing objects and reflects them off
+        // the edges, mutating ten-byte records in place. Zero
+        // arguments: the record base and the count are both instruction
+        // literals.
+        //
+        // THE WITNESS IS AS GOOD AS THIS TABLE GETS. The records are
+        // Atari's own and the ROM mutates them in place, so both sides
+        // write the same bytes rather than one side writing a cell of
+        // our invention - and they MOVE: all 20 calls from frame 1341
+        // changed the first record, with three records live. Both of
+        // those were measured before the shim was written, because a
+        // count of zero or a stationary object makes a comparison that
+        // cannot fail.
+        //
+        // Three records of ten bytes, read as x:y and dx:dy longs - the
+        // positions are the effect and the velocities are what a bounce
+        // flips, so a port that moved an object correctly while losing
+        // the reflection would still differ. The last read is the
+        // fourth record's first long, to catch a walk that runs one
+        // record past the count.
+        "name": "18DCA",
+        "control": 0x18DCA,
+        "nargs": 0,
+        "inputs": [[AT.sis_bobj_count, 1]],
+        "outputs": [],
+        "after": [[AT.sis_cells, 4], [AT.sis_cells + 4, 4],
+                  [AT.sis_cells + 10, 4], [AT.sis_cells + 14, 4],
+                  [AT.sis_cells + 20, 4], [AT.sis_cells + 24, 4],
+                  [AT.sis_cells + 30, 4]],
+        // First fire is frame 1341, from the census.
+        "warmup": 1330,
+        "answer": false
     }
     ]
 }
