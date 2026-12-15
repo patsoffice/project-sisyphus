@@ -500,13 +500,17 @@ fn routines(AT, LEN) {
         "name": "1BB50",
         "control": 0x1BB50,
         "nargs": 0,
-        /* the publish words, +$10 and +$12 into the block */
-        "inputs": [[AT.sis_pubblock + 0x10, 2], [AT.sis_pubblock + 0x12, 2]],
+        /* The publish words. Named off sis_dispblock, which replaced
+           sis_pubblock: the offsets are $16 larger because that cell's
+           base was invented $16 low, and the ADDRESSES are unchanged -
+           $400690 and $400692, as before. */
+        "inputs": [[AT.sis_dispblock + 0x26, 2],
+                   [AT.sis_dispblock + 0x28, 2]],
         "outputs": [],
         /* tile indices, sub-tiles, and the slope flag */
-        "after": [[AT.sis_pubblock + 0x16, 2], [AT.sis_pubblock + 0x18, 2],
-                  [AT.sis_pubblock + 0x1E, 2], [AT.sis_pubblock + 0x20, 2],
-                  [AT.sis_pubblock + 0x22, 2]],
+        "after": [[AT.sis_dispblock + 0x2C, 2], [AT.sis_dispblock + 0x2E, 2],
+                  [AT.sis_dispblock + 0x34, 2], [AT.sis_dispblock + 0x36, 2],
+                  [AT.sis_dispblock + 0x38, 2]],
         // First fire is frame 374, from the census.
         "warmup": 370,
         "answer": false

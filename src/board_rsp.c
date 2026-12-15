@@ -153,7 +153,11 @@ const struct sis_19baa board_19baa = {
     },
     .pub = {.g690 = 0x400690u, /* $1BAB2 X publish */
             .g692 = 0x400692u, /* $1BAB2 Y publish */
-            .disp = 0x400680u}, /* +$10/+$12 hit the cells above */
+            /* The publish family counts from $16 into sis_dispblock,
+             * not from its base; memmap.py says why that is so and
+             * why it has not been unified. +$10/+$12 hit the cells
+             * above. */
+            .disp = SIS_DISPBLOCK_ADDR + 0x16u},
     .ground = {
         .anim0 = 0x20FDEu, /* $25FCA diff_25fc2 */
         .scr062 = 0x21062u, /* $25C1C diff_25bae */
@@ -175,7 +179,7 @@ const struct sis_19baa board_19baa = {
         /* +$10/+$12/+$16/+$18/+$1E/+$20/+$22 land exactly on
          * the g690..g6a2 cells below; readers at
          * $1C676/$1B5C2/$160F6 confirm the block. */
-        .disp = 0x400680u,
+        .disp = SIS_DISPBLOCK_ADDR + 0x16u,
         .g690 = 0x400690u, /* $1B9D8 A3 */
         .g692 = 0x400692u, /* $1BA34 */
         .g694 = 0x400694u, /* $1BADE third publish word */
@@ -233,7 +237,7 @@ const struct sis_19baa board_19baa = {
                            .clr75e = 0x40075Eu, /* $129D0 */
                            /* Never read in script.c; display
                             * convention like rsp_publish. */
-                           .disp = 0x400680u,
+                           .disp = SIS_DISPBLOCK_ADDR + 0x16u,
                            .base = 0x400018u, /* $12AE6 */
                            .nslots = 0x400396u, /* $12B4C */
                            .stab = 0x1EF5Au, /* $12D1C opcode $12 */
@@ -243,7 +247,7 @@ const struct sis_19baa board_19baa = {
                            .w458 = 0x400458u, /* $12A0C */
                            .w452 = 0x400452u, /* $12A14 */
                            .w45a = 0x40045Au, /* $12A1E */
-                           .pub = {.disp = 0x400680u,
+                           .pub = {.disp = SIS_DISPBLOCK_ADDR + 0x16u,
                                    .req970 = 0x400970u, /* $13380 */
                                    .req974 = 0x400974u, /* $13388 */
                                    .h97e = 0x40097Eu, /* $133B2 */
@@ -279,7 +283,7 @@ const struct sis_19baa board_19baa = {
                         .rec = 0x401650u, /* $18714/$187D0 36x$10 */
                         .q = 0x4003BCu, /* $18F52 */
                         .t1 = 0x1F0E2u, /* $18F70 */
-                        .disp = 0x400680u, /* $1BB28 via pubrec */
+                        .disp = SIS_DISPBLOCK_ADDR + 0x16u, /* $1BB28 */
                         .go = 0x400760u, /* $186B0 */
                         .go64 = 0x400764u, /* $186B6 */
                         .rng = 0x4003A6u}}, /* $13AA2 */

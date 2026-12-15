@@ -2767,7 +2767,22 @@ void sis_pubsplit(uint32_t disp)
      * NO `mem`: the block base comes through SIS_AT instead, which took
      * 1.36x to 1.22x, 321 cycles to 289. The routine does the same
      * work on every call, so those numbers are exact rather than a
-     * median - see ab_cycles.rhai. */
+     * median - see ab_cycles.rhai.
+     *
+     * `disp` IS NOT THE DISPLAY BLOCK'S BASE, and the difference is
+     * $16. This routine and the two publish routines beside it index
+     * from $400680, while sis_support, sis_supflags, sis_bounce and
+     * sis_tilt index the same block from sis_dispblock at $40066A - so
+     * `disp + $10` here and `disp + $10` in sis_support are DIFFERENT
+     * CELLS, the publish word and the height h7a. Both reach the right
+     * address and the disagreement cancels out.
+     *
+     * $400680 was never a base in the ROM: $1C676 writes it as the
+     * seventh support height, and tools/memmap.py carries the whole
+     * story under sis_dispblock. Unifying the seven offsets here onto
+     * that base is worth doing and is not done: it moves three ports
+     * and their vectors across five test files, where the cell this
+     * comment describes is the defect that mattered. */
     uint8_t *p = SIS_AT(disp);
     int16_t x = (int16_t)rd_be16(p + 0x10);
     int16_t y = (int16_t)rd_be16(p + 0x12);

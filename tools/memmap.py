@@ -205,18 +205,62 @@ CELLS = [
         "about what is supposed to be there.",
     ),
     (
-        "sis_pubblock",
-        0x400680,
-        0x24,
+        "sis_dispblock",
+        0x40066A,
+        0x3A,
         RAM,
-        "The quantize block $1BB50 splits a published point through, as "
-        "src/dchain.h already describes it: +$10 and +$12 the publish "
-        "words, +$16 and +$18 the tile indices, +$1E and +$20 the "
-        "sub-tiles, +$22 the slope flag. The length is that documented "
-        "indexing through the last word rather than a measured extent. "
-        "board.c reached the two publish words as B_G690 and B_G692, "
-        "which four of its contexts share; they are offsets of this "
-        "cell now, so the base is named once.",
+        "The display block the support chain indexes: support flags and "
+        "direction codes, eight heights, the publish words, the tile "
+        "positions and sub-tiles. Five routines share it - $160F6 the "
+        "support scan, $1C676 the presupport scan, $1706C the tilt, "
+        "$1B5C2, and $1BB50 the quantize - and every one of them "
+        "addresses it ABSOLUTELY. There is no base register anywhere in "
+        "this region, so the base below is OURS; what makes it this "
+        "address rather than another is that $40066A is the flags word "
+        "the first four of those routines share, and the block runs up "
+        "from it. The fields, as the ports spell them:\n"
+        "  +$00  the 8-bit support mask ($1C676 builds, $160F6 rides)\n"
+        "  +$02 +$04 +$06 +$08  the four direction codes, a byte each\n"
+        "  +$0A through +$18  eight height words\n"
+        "  +$26 +$28  the publish words (board.c's B_G690, B_G692)\n"
+        "  +$2A  the height the normalization subtracts\n"
+        "  +$2C +$2E  the tile indices\n"
+        "  +$30 +$32  two more display words $160F6 reads\n"
+        "  +$34 +$36  the sub-tiles, which $1BB50 WRITES and $1C676 "
+        "READS as its two interpolation scales - one pair of cells, two "
+        "routines, which is why they cannot be separate blocks\n"
+        "  +$38  the slope flag\n"
+        "THE LENGTH IS MEASURED, unlike the cell this replaces: $4006A4 "
+        "is referenced only by $28468, $1CC62 and $25DF6, a set disjoint "
+        "from the five above, so the block ends at $4006A3. The low edge "
+        "is where it is for the same kind of reason - $400668 and below "
+        "are $121B8's own shell state and $29CCE's, not this block's.\n"
+        "IT REPLACES sis_pubblock, WHICH HAD AN INVENTED BASE. That cell "
+        "sat at $400680 with the publish words at +$10 and +$12, a base "
+        "chosen so those offsets would reach $400690 and $400692 - the "
+        "addresses board.c had actually observed, as B_G690 and B_G692. "
+        "THREE OF OUR OWN PORTS ALREADY AGREED ON $40066A, which is the "
+        "other reason to take it: sis_support indexes +$0A through +$18 "
+        "for the heights and names its locals h74 to h82 for the "
+        "addresses they land on, and sis_supflags indexes +$2A, +$34 "
+        "and +$36. Only sis_pubsplit was based elsewhere.\n"
+        "No ROM routine ever holds $400680 in a register: its seven "
+        "references are $1C676 WRITING it as the seventh support height "
+        "and $160F6 and $1B5C2 reading it back. So a cell claiming to "
+        "start a block began twenty-two bytes inside one and overran "
+        "another routine's data, and the two ports disagreed about the "
+        "base in a way that cancelled out - sis_pubsplit indexed +$10 "
+        "from $400680 while sis_supflags indexed +$2A from $40066A. "
+        "Rebasing them onto this cell would make them agree - the "
+        "sub-tiles pubsplit writes would land on +$34 and +$36, exactly "
+        "where supflags reads its scales - and that is NOT DONE HERE. "
+        "It moves three ports and their vectors across five test files; "
+        "the invented base was the defect worth fixing on its own. Until "
+        "then the publish family's `disp` is this base plus $16, which "
+        "means nothing except that it is where that family has always "
+        "counted from: board_rsp.c spells it that way and sis_pubsplit's "
+        "own comment warns that `disp + $10` there and in sis_support "
+        "are different cells.",
     ),
     (
         "sis_score_request",
