@@ -16,6 +16,22 @@
 # instead - see the rule.
 .DELETE_ON_ERROR:
 
+# PARALLEL BY DEFAULT. Nothing here needs to be serial - the gates are
+# independent, the per-routine comparisons especially so - and the full
+# gate set is 54 seconds this way against about six minutes served one
+# target at a time. Eight rather than $(nproc) because the heavy jobs
+# are whole emulated machines rather than compiles: twenty-three of
+# those on a smaller machine would swap, and eight is most of the win
+# on any machine that can host this toolchain at all.
+#
+# ONLY WHEN THE USER DID NOT SAY. An explicit -j, -jN or --jobs=N
+# appears in MAKEFLAGS as its own word, so this leaves it alone: -j1
+# still serializes, which is what to reach for when a parallel failure
+# needs reading in order.
+ifeq (,$(filter -j% --jobs%,$(MAKEFLAGS)))
+MAKEFLAGS += -j8
+endif
+
 BUILD   = build
 CC      = m68k-none-elf-gcc
 OBJCOPY = m68k-none-elf-objcopy

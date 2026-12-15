@@ -510,16 +510,21 @@ reach the substituted image:
 m68k-none-elf-nm build/rom3.elf | grep <symbol>
 ```
 
-Both comparisons run one phosphor process per routine, so `-j`
-parallelizes them. Nothing is shared between routines: each opens
-its own two machines and warms each to its own frame, which is why
-the table was always a set of independent jobs that happened to
-run end to end.
+Both comparisons run one phosphor process per routine, and the
+Makefile defaults to `-j8`, so they parallelize with no flag.
+Nothing is shared between routines: each opens its own two machines
+and warms each to its own frame, which is why the table was always a
+set of independent jobs that happened to run end to end.
 
 ```sh
-make -j8 check-sub MAME_ROMS=/path/to/roms     # 25s, not 2m26
-make -j8 check-cycles MAME_ROMS=/path/to/roms
+make check-sub MAME_ROMS=/path/to/roms     # 25s, not 2m26
+make check-cycles MAME_ROMS=/path/to/roms
 ```
+
+The whole gate set in one invocation is about 54 seconds, which is
+the point: a pre-commit set nobody will wait for is a pre-commit set
+nobody runs. Pass `-j1` to serialize when a parallel failure needs
+reading in order.
 
 Each routine's own output stays in `build/sub/<NAME>.log` and
 `build/cycles/<NAME>.log`; the summary prints the table and a

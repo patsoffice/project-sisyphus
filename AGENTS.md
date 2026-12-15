@@ -172,12 +172,17 @@ something is FAILING run only the failing thing:
   runs all 19 groups and takes about three minutes.
 - `make check-sub ONLY=<name>` and `make check-cycles
   ONLY=<name>` run one routine's row.
-- BOTH TAKE `-j`. They run one phosphor process per routine, so
-  `make -j8 check-sub` is about 25 seconds where the serial run
-  is two and a half minutes. Per-routine output lands in
-  `build/sub/<NAME>.log` and `build/cycles/<NAME>.log`, which is
-  where a failing routine's backtrace and the cycle gate's
-  per-call arrays are.
+- THE WHOLE GATE SET IS UNDER A MINUTE NOW, so running it before
+  a commit costs little: `make all check check-oracle audit
+  analyze lint-c lint-python check-phosphor check-sub
+  check-cycles MAME_ROMS=...` is about 54 seconds as ONE
+  invocation. The Makefile defaults to `-j8`, so no flag is
+  needed; pass `-j1` to serialize a parallel failure for reading.
+- check-sub and check-cycles run one phosphor process per
+  routine: 25 seconds where the serial run was two and a half
+  minutes. Per-routine output lands in `build/sub/<NAME>.log` and
+  `build/cycles/<NAME>.log`, which is where a failing routine's
+  backtrace and the cycle gate's per-call arrays are.
 - An `ONLY=` that matches no row USED TO PASS, reporting "0
   routines". The name list now comes from the table and the
   summary fails on any routine that did not report.
