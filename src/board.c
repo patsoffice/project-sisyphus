@@ -386,7 +386,7 @@ static const struct sis_bobj board_bobj = {
 };
 
 static const struct sis_sndpick board_sndpick = {
-    B_F3EA, B_F3B8, B_SND_LATCH
+    SIS_SND_TIMER_ADDR, B_F3B8, B_SND_LATCH
 };
 
 static const struct sis_vblank board_vbl = {

@@ -205,6 +205,17 @@ CELLS = [
         "about what is supposed to be there.",
     ),
     (
+        "sis_snd_timer",
+        0x4003EA,
+        2,
+        RAM,
+        "The timer word $288F8 thresholds to pick one of three sound "
+        "ids: 24 and over asks for $67, 12 to 23 for $65, under 12 for "
+        "$61, compared SIGNED. Two bytes because the ROM reads it as a "
+        "word; it sits two cells above sis_snd_disable, which $158AC "
+        "tests on the way past.",
+    ),
+    (
         "sis_refs",
         0x400478,
         320,
