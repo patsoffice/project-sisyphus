@@ -510,6 +510,31 @@ fn routines(AT, LEN) {
         // First fire is frame 374, from the census.
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $12D6E answers the first drive record whose +$18 byte is
+        // clear, or -1. THE ROUTINE THAT PROVES SIS_PLACE: it could not
+        // be substituted at all until the cartridge's placement groups
+        // were defined away for the ROM3 build, because sis_freescan
+        // lives in .text.setup and a named section cannot be split.
+        //
+        // READS ONLY, so D0 is the entire witness and there is no
+        // written region. Sound here where it was not for $288F8,
+        // because the answer is the routine's own: the ROM computes it
+        // and returns it, rather than its whole effect being elsewhere.
+        //
+        // The answer moves, checked before the shim: nine calls from
+        // frame 371 gave nine different record pointers, walking
+        // $400A9C, $400AF2, $400B48 and up as records fill.
+        "name": "12D6E",
+        "control": 0x12D6E,
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        // First fire is frame 371, from the census.
+        "warmup": 360,
+        "answer": true
     }
     ]
 }

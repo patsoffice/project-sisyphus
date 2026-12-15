@@ -61,6 +61,7 @@ void rom3_18dca(void);
 void rom3_28608(uint32_t slot, int32_t delta);
 void rom3_253bc(uint32_t slot);
 void rom3_1bb50(void);
+int32_t rom3_12d6e(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -463,4 +464,33 @@ __attribute__((section(".rom3_shim"))) void rom3_253bc(uint32_t slot)
 __attribute__((section(".rom3_shim"))) void rom3_1bb50(void)
 {
     sis_pubsplit(ROM3_MEM, SIS_PUBBLOCK_ADDR);
+}
+
+/* $12D6E: the first drive record with a clear +$18 byte, or -1.
+ *
+ * THE ROUTINE THAT PROVES SIS_PLACE. This one could not be substituted
+ * at all before: sis_freescan sits in .text.setup, a named section
+ * -ffunction-sections cannot split, so --gc-sections had to keep the
+ * whole group and the link failed on fifteen symbols the group
+ * references - the BIOS model among them, which the genuine machine
+ * has in silicon. With the placement defined away for this build it
+ * gets its own section and comes in alone.
+ *
+ * READS ONLY, so D0 is the entire witness and there is no written
+ * region. That is sound because the answer is the routine's own: the
+ * ROM computes it and returns it. And it moves - nine calls from frame
+ * 371 gave nine different record pointers, walking $400A9C, $400AF2,
+ * $400B48 and up as records fill.
+ *
+ * Zero arguments; the table is an instruction literal, sis_drivetab in
+ * the map. `mem` is a field of this context rather than an argument,
+ * which is why the struct carries ROM3_MEM. */
+static const struct sis_freescan rom3_freescan = {
+    .mem = ROM3_MEM,
+    .tab_addr = SIS_DRIVETAB_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_12d6e(void)
+{
+    return sis_freescan(&rom3_freescan);
 }

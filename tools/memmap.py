@@ -324,6 +324,18 @@ CELLS = [
         "sis_cartdata_1d35f and must keep doing so.",
     ),
     (
+        "sis_drivetab",
+        0x1F016,
+        100,
+        ROM,
+        "Pointers to the 25 stride-$56 drive records, which $12D6E scans "
+        "for the first whose +$18 byte is clear and $12DAE scans for one "
+        "holding a caller pointer. MEASURED: the entries run $400A9C to "
+        "$4012AC on an exact $56 stride and the twenty-sixth long is "
+        "$401482, off the stride, so the table ends where the count "
+        "says. Read by the substituted $12D6E at Atari's address.",
+    ),
+    (
         "sis_dsttab",
         0x20840,
         268,
