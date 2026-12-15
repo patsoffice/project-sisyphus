@@ -54,6 +54,7 @@ void rom3_1ad54(uint32_t hdr, int32_t origin, int32_t skew, int32_t limit,
 void rom3_26b88(void);
 void rom3_1aa38(int32_t flag, int32_t ref, uint32_t groups);
 void rom3_18fd0(void);
+int32_t rom3_28c38(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -306,4 +307,21 @@ __attribute__((section(".rom3_shim"))) void rom3_1aa38(int32_t flag,
 __attribute__((section(".rom3_shim"))) void rom3_18fd0(void)
 {
     sis_18fd0(ROM3_MEM, SIS_LVLREC_ADDR, SIS_REFS_ADDR);
+}
+
+/* $28C38: a three-level countdown over a record, answering a bit mask.
+ *
+ * THE CHEAPEST SHIM YET, and worth saying why: no context at all. The
+ * ROM reads its one argument at $4(A7) and every other address it
+ * touches is an offset INSIDE that record - +4 and +2 the two byte
+ * stages, +0 the word - so there is nothing for a shim to supply and
+ * nothing new for the map to name. $1A9CC was the last one like this.
+ *
+ * It also answers in D0, which few of the substituted routines do, so
+ * the comparison gets a real return value rather than only a written
+ * region: 2 when the word moved and 3 when it reached -1, since
+ * $28C68 ORs in bit 0 and falls through to the bit 1 OR. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_28c38(uint32_t rec)
+{
+    return sis_28c38(ROM3_MEM, rec);
 }

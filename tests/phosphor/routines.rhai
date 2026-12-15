@@ -21,6 +21,11 @@
 //   nargs    stack arguments, as longs after the return address. The
 //            m68k C convention IS the ROM's for these.
 //   inputs   cells read BEFORE the call, as [address, width].
+//   before   regions read BEFORE the call at an ARGUMENT, as
+//            [argument index, length] - `outputs` on the way in. A
+//            routine that mutates a record it is handed needs it, or
+//            the comparison cannot tell a wrong answer from the same
+//            answer to a differently-phased input. Joins `reads`.
 //   outputs  regions WRITTEN, as [argument index, length] - the base
 //            is whatever that argument holds.
 //   after    fixed addresses read AFTER the call, for a routine whose
@@ -274,6 +279,52 @@ fn routines(AT, LEN) {
         // First fire is frame 311, from the census.
         "warmup": 300,
         "answer": false
+    },
+    #{
+        // $28C38, the three-level countdown, and the easiest entry in
+        // this table to justify: one stack argument, no context, and a
+        // real answer in D0.
+        //
+        // BOTH WITNESSES MOVE EVERY CALL, which is what makes it a
+        // strong subject rather than a cheap one. The routine mutates
+        // the record it is handed - +4 counts six steps, +2 counts ten,
+        // +0 is the word those two drive - so `outputs` sees fresh
+        // bytes on every call instead of the same ones; and D0 carries
+        // 2 when the word moved and 3 when it hit -1. A clearing or
+        // idempotent routine can agree while doing nothing, and this
+        // one cannot.
+        //
+        // Six bytes covers all three fields: the word at +0, then the
+        // byte stages at +2 and +4, plus the byte past them.
+        //
+        // FIRST FIRE IS FRAME 245 AND THE WARMUP IS 370, because $FF at
+        // +4 disables the countdown and that is what both records hold
+        // until frame 378, when $400082's word starts at $3C and ticks
+        // down a second at a time. At warmup 240 every call returned 0
+        // and touched nothing: breaking the reload from 5 to 4 passed
+        // 60 calls. Measured by reading the record at the entry, not
+        // guessed. The other record, $40039E, stays disabled, so about
+        // half the recorded calls are still no-ops and the live half is
+        // what has teeth.
+        // AND IT IS PHASE-SENSITIVE, which is what `before` and state
+        // pairing are here for. The routine counts down IN PLACE, so
+        // its answer is a function of the phase it was handed; the two
+        // runs cross frame 378 at different cycles and sit one tick
+        // apart for the rest of the run. Compared by index that reads
+        // as 23 of 60 calls differing with the port correct - ours
+        // showing $4 where the control shows $3, then $3 against $2,
+        // all the way down. Pairing on the record's incoming state
+        // lines the phases up and compares like with like.
+        "name": "28C38",
+        "control": 0x28C38,
+        "nargs": 1,
+        "inputs": [],
+        "before": [[0, 6]],
+        "outputs": [[0, 6]],
+        "after": [],
+        "warmup": 370,
+        "pairing": "state",
+        "answer": true
     }
     ]
 }

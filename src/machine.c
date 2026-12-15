@@ -117,21 +117,45 @@ void sis_11428(const struct sis_11428 *t)
     sis_28ca6(t->olist);
 }
 
+/* -O2 FOR THIS ONE FUNCTION, the third to earn it after sis_1a9cc and
+ * the painter. The inner loop is a word store per iteration and -Os
+ * will not spend a callee-saved register on it. Measured, in order:
+ * 1.44x against the ROM with both cursors as offsets, 1.17x once they
+ * are pointers and the inner loop counts to an end rather than a
+ * count, and 0.83x at -O2, which collapses that loop to a store and a
+ * branch. The small routines do not move at any level, because call
+ * overhead dominates them. The tree stays -Os; see sis_1a9cc. */
+__attribute__((optimize("O2")))
 void sis_18fd0(uint8_t *mem, uint32_t hdrcell, uint32_t dst)
 {
-    uint32_t src = rd_l(mem, rd_l(mem, hdrcell) + 0x0Cu);
+    /* POINTERS, NOT OFFSETS, and the reason is the inner loop. With
+     * `src` as an offset every read is rd_w(mem, src), so `mem` stays
+     * live across the whole routine and holds a register; GCC ran out
+     * and spilled the run's VALUE to the stack, reloading it with a
+     * `move.w %sp@(6),%a2@+` on every store where the ROM holds it in
+     * d1. Converting both cursors once lets mem die at the top and the
+     * value live in a register, which is the same fix $1ABD4's header
+     * records for the same cause. */
+    const uint8_t *src = SIS_AT(rd_l(mem, rd_l(mem, hdrcell) + 0x0Cu));
+    uint8_t *out = SIS_AT(dst);
     int16_t n;
 
-    while ((n = (int16_t)rd_w(mem, src)) != 0) {
-        uint16_t v;
-        int16_t i;
+    while ((n = (int16_t)rd_be16(src)) != 0) {
+        uint16_t v = rd_be16(src + 2);
 
-        src += 2u;
-        v = rd_w(mem, src);
-        src += 2u;
-        for (i = 0; i < n; i++) {
-            wr_w(mem, dst, v);
-            dst += 2u;
+        src += 4;
+        /* AN END POINTER, NOT A COUNTER, so the inner loop carries one
+         * live value fewer and the run's value can stay in a register.
+         * $18FF2 compares signed, so a negative count writes nothing
+         * while still consuming its value word - which `end` reproduces
+         * by simply not being above `out`. */
+        if (n > 0) {
+            const uint8_t *end = out + (unsigned)n * 2u;
+
+            while (out < end) {
+                wr_be16(out, v);
+                out += 2;
+            }
         }
     }
 }

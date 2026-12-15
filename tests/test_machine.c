@@ -640,6 +640,12 @@ static void t_rle(void)
     unsigned int i;
     int clean = 1;
 
+    /* sis_18fd0 reaches its two cursors through SIS_AT now, for the
+     * register pressure reason in its header, so the host image has to
+     * be staged before it is called. A missing one is a SEGV under
+     * ASan; a STALE one from another block is a quiet wrong answer. */
+    sis_host_image = mem;
+
     fill(H_HDRCELL, 0x200, 0);
     fill(H_DST, 0x100, 0x5A);
     put32(H_HDRCELL, H_HDR);

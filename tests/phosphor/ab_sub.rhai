@@ -100,6 +100,21 @@ fn record(set, r, shim, elf, calls, warmup, label) {
         while k < r.nargs { args.push(rd(m, sp + 4 + k * 4, 4)); k += 1; }
         let reads = [];
         for spec in r.inputs { reads.push(rd(m, spec[0], spec[1])); }
+        // `before` is `outputs` read on the way IN: a region at one of
+        // the arguments, in the state the routine found it. A routine
+        // that MUTATES a record it is handed cannot be compared without
+        // it - $28C38 counts down in place, so its answer depends on
+        // the phase it was handed, and two runs that crossed the
+        // enabling frame at different cycles sit one tick apart for the
+        // rest of the run. Comparing those by index reports 23 of 60
+        // differing when the port is right; pairing on `before` lines
+        // the phases up instead. It joins `reads`, so it is part of the
+        // state signature rather than a separate field to compare.
+        if r.before != () {
+            for spec in r.before {
+                for b in rdbytes(m, args[spec[0]], spec[1]) { reads.push(b); }
+            }
+        }
         step_off(m, at);
         let back = true;
         try { m.run_until(0, [ret], 60); } catch { back = false; }
