@@ -34,14 +34,20 @@ is for trying one by hand.
 """
 
 import argparse
+import os
 import struct
 import sys
 
 REGION_BASE = 0x10000
 REGION_SIZE = 0x20000
+ROM_FUNCTIONS = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "rom_functions.txt"
+)
 DIR_OFFSET = 0x80
 JSR_ABS_L = 0x4EB9
 JMP_ABS_L = 0x4EF9
+# The entry patch: a JMP abs.l is an opcode word and a long operand.
+JMP_BYTES = 6
 
 
 def fail(msg):
@@ -119,18 +125,99 @@ def find_sites(img, target):
     return sites
 
 
+def read_redirects(path, into):
+    """Append the FROM=TO lines of `path` to `into`.
+
+    A FILE RATHER THAN FLAGS, because a shim's address is a LINKER
+    OUTPUT. It falls out of how many shims there are and how big each
+    one is, so writing it on a command line - or in a table anywhere -
+    records a consequence as though it were a choice, and goes stale
+    silently the first time a shim changes size. The ELF knows, and the
+    shim's own NAME carries the ROM address it stands in for, so `nm`
+    yields both halves of every redirect with nothing written by hand.
+    """
+    with open(path, encoding="utf-8") as handle:
+        for n, line in enumerate(handle, 1):
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            if "=" not in line:
+                fail(f"{path}:{n} wants FROM=TO, got {line!r}")
+            into.append(line)
+    if not into:
+        fail(f"{path} names no redirects - is any shim linked into ROM3?")
+
+
+def next_entry(target):
+    """The inventory entry above `target`, which bounds an entry patch."""
+    best = None
+    with open(ROM_FUNCTIONS, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            addr = int(line.partition(" ")[0], 16)
+            if addr > target and (best is None or addr < best):
+                best = addr
+    return best if best is not None else REGION_BASE + REGION_SIZE
+
+
+def patch_entry(img, target, dest):
+    """Overwrite the ROM routine's own entry with a JMP to our shim.
+
+    THE BACKSTOP, and the reason it exists is that call-site patching
+    enumerates. It rewrites the JSR and JMP operands that name a
+    routine, and anything else that reaches the routine is simply
+    missed: $158AC was reached by 61 of those AND by five
+    `movea.l #$158AC,An` immediates, two of whose routines call through
+    the register nine times between them. Those nine calls ran ATARI's
+    sound routine in an image that reported the routine as substituted,
+    and the comparison could not see it, because it watches the shim
+    and those calls never reach it.
+
+    Six bytes of JMP at the entry closes every path at once - direct,
+    cached in a register, relative, computed - because they all arrive
+    HERE. Atari's body stops being reachable by construction rather
+    than by enumeration, which is the invariant worth having: no ROM
+    code runs where ours exists.
+
+    IT ALSO LEAVES THE VALUE ALONE, which patching a movea.l would not.
+    $253EC loads $158AC into a1 and immediately copies it to d2, so the
+    address is data there, not only a call target; rewriting the
+    immediate would change program-visible state. Rewriting the entry
+    redirects the call and leaves every cached copy of the address
+    reading $158AC, which is what the ROM expects to find.
+    """
+    room = next_entry(target) - target
+    if room < JMP_BYTES:
+        fail(
+            f"${target:05X} has {room} bytes before the next entry, too few "
+            f"for a {JMP_BYTES}-byte JMP; substitute it by call site alone"
+        )
+    at = target - REGION_BASE
+    old = bytes(img[at : at + JMP_BYTES])
+    new = struct.pack(">HI", JMP_ABS_L, dest)
+    img[at : at + JMP_BYTES] = new
+    print(f"substitute:   entry ${target:05X} now JMP ${dest:05X}")
+    compensate(img, target, old, new)
+
+
 def compensate(img, addr, old, new):
     """Shift the affected pass's fixups by what these bytes changed.
 
     A byte at an even address feeds the even accumulator and one at an
     odd address the odd, so the two deltas are independent and each
     fixup absorbs its own.
+
+    Any length, not four: a call-site operand is four bytes and an
+    entry patch is six, and the arithmetic never cared which.
     """
-    deven = sum(new[k] - old[k] for k in range(4) if (addr + k) % 2 == 0)
-    dodd = sum(new[k] - old[k] for k in range(4) if (addr + k) % 2 == 1)
+    n = len(new)
+    deven = sum(new[k] - old[k] for k in range(n) if (addr + k) % 2 == 0)
+    dodd = sum(new[k] - old[k] for k in range(n) if (addr + k) % 2 == 1)
     for first, fe, fo in passes(img):
         if first <= addr < first + (fe - first) + 2:
-            if fe in range(addr, addr + 4) or fo in range(addr, addr + 4):
+            if fe in range(addr, addr + n) or fo in range(addr, addr + n):
                 fail(
                     f"patch at ${addr:06X} overlaps its own pass's fixups "
                     f"${fe:06X}/${fo:06X}"
@@ -168,30 +255,17 @@ def main():
         action="store_true",
         help="check the input against the BIOS loop and stop",
     )
+    ap.add_argument(
+        "--no-entry-patch",
+        action="store_true",
+        help="rewrite call sites only, leaving the ROM routine's own entry "
+        "intact and its body reachable by any path the scan missed. For "
+        "measuring what call-site patching alone covers; not for a build",
+    )
     args = ap.parse_args()
 
-    # A FILE RATHER THAN FLAGS, because a shim's address is a LINKER
-    # OUTPUT. It falls out of how many shims there are and how big each
-    # one is, so writing it on a command line - or in a table anywhere -
-    # records a consequence as though it were a choice, and goes stale
-    # silently the first time a shim changes size. The ELF knows, and
-    # the shim's own NAME carries the ROM address it stands in for, so
-    # `nm` yields both halves of every redirect with nothing written by
-    # hand.
     if args.redirects_from:
-        with open(args.redirects_from, encoding="utf-8") as fh:
-            for n, line in enumerate(fh, 1):
-                line = line.split("#", 1)[0].strip()
-                if not line:
-                    continue
-                if "=" not in line:
-                    fail(f"{args.redirects_from}:{n} wants FROM=TO, got {line!r}")
-                args.redirect.append(line)
-        if not args.redirect:
-            fail(
-                f"{args.redirects_from} names no redirects - is any shim "
-                f"linked into the ROM3 window?"
-            )
+        read_redirects(args.redirects_from, args.redirect)
 
     with open(args.image, "rb") as fh:
         img = bytearray(fh.read())
@@ -223,6 +297,10 @@ def main():
             kind = "JSR" if op == JSR_ABS_L else "JMP"
             print(f"substitute:   {kind} at ${addr:06X} operand rewritten")
             compensate(img, addr + 2, old, new)
+        # The call sites say how many callers there were, which is worth
+        # reporting; the entry patch is what makes the redirect total.
+        if not args.no_entry_patch:
+            patch_entry(img, target, dest)
 
     verify(img, "output")
     with open(args.out, "wb") as fh:
