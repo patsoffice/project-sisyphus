@@ -41,11 +41,21 @@ TEXT_SCAN_GLOBS = ("src/*.c", "src/*.h", "tests/models/*.py")
 # routine here in the same commit that tracks its bins.
 ORACLE_ROUTINES = ("1c014", "15bd0", "28608", "262b2")
 
+# Recorded input, which is ours rather than Atari's: a .phmi is the
+# control names, the frames their changes land on, and a digest of the
+# ROM set it was taken against. No cartridge bytes, so it clears the
+# policy the way the oracle inputs do - but it has to be LISTED, or the
+# tripwire is a tripwire against one file extension.
+MOVIES = ("tests/phosphor/movies/marblemadness-1787708076.phmi",)
+
 # The only binaries the tree may track, relative to the root.
-BINARY_ALLOWLIST = tuple(
-    f"tests/oracle/{kind}_{routine}.bin"
-    for routine in ORACLE_ROUTINES
-    for kind in ("inputs", "vectors")
+BINARY_ALLOWLIST = (
+    tuple(
+        f"tests/oracle/{kind}_{routine}.bin"
+        for routine in ORACLE_ROUTINES
+        for kind in ("inputs", "vectors")
+    )
+    + MOVIES
 )
 
 SUBMODULE_LINK = "reference/marble-love"
@@ -78,10 +88,17 @@ def scan_text(errors):
 
 
 def scan_binaries(errors):
-    """Flag tracked binaries outside the oracle allowlist."""
-    for path in tracked("*.bin"):
-        if path not in BINARY_ALLOWLIST:
-            errors.append(f"{path}: unlisted binary")
+    """Flag tracked binaries outside the oracle allowlist.
+
+    EVERY BINARY EXTENSION THE TREE USES, not just .bin: a check that
+    globs one suffix passes a blob with another by accident rather than
+    by rule, and the first recorded movie landed in the tree with
+    nothing to stop a ROM dump following it under the same name.
+    """
+    for suffix in ("*.bin", "*.phmi"):
+        for path in tracked(suffix):
+            if path not in BINARY_ALLOWLIST:
+                errors.append(f"{path}: unlisted binary")
     return errors
 
 

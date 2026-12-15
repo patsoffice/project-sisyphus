@@ -62,6 +62,13 @@ fn step_off(m, pc) {
     false
 }
 
+// A FUNCTION RATHER THAN A CONST, because a top-level const is not in
+// scope inside a fn here; the routine table's header records the same
+// constraint about imports.
+fn movie() {
+    "tests/phosphor/movies/marblemadness-1787708076.phmi"
+}
+
 fn rdbytes(m, at, n) {
     let out = [];
     let i = 0;
@@ -75,6 +82,41 @@ fn rdbytes(m, at, n) {
 // comes out of it.
 fn record(set, r, shim, elf, calls, warmup, label) {
     let m = open_lenient("marblemadness", set);
+    // DRIVEN BY A RECORDED GAME, not by attract. Both sides replay the
+    // same movie, so the inputs are identical and a difference is still
+    // attributable to the one routine; what changes is HOW MUCH of the
+    // game the comparison can reach. 152 of 216 ported entries fire in
+    // attract and 170 under the movie, and everything behind a coin was
+    // unreachable before.
+    //
+    // LENIENT ON THE ROM SET, and it has to be: the movie was recorded
+    // against the stock set, our two sets each differ from it (ours by
+    // the ROM3 chips in the empty sockets, the substituted one by the
+    // patched entries as well), and an A/B needs the SAME movie on both
+    // or it compares two different games. A strict check can therefore
+    // never serve this, whichever set the movie was taken on.
+    //
+    // Throws rather than falling back to attract: a movie that silently
+    // failed to load would quietly shrink the comparison back to where
+    // it was, and every row would still pass.
+    //
+    // OPT-IN, AND NOT THE DEFAULT, which is the surprise here. Driving
+    // every row from the movie broke $1ABD4 at 38 of 60 with both ports
+    // correct: the ARGUMENTS differed, the control asking for
+    // $FFFFF01C where ours asked $3F9C, the table bounds identical and
+    // each answer right for the key it was given. Replay is open-loop.
+    // Our substituted routines cost different cycles, that shifts when
+    // things happen, and a played game with a marble in motion
+    // amplifies the shift into different decisions, where attract -
+    // being a scripted demo that reads no control - absorbs it.
+    //
+    // So the movie buys REACH, not fidelity, and it is for routines
+    // attract cannot call at all. Expect to pair those by state, keep
+    // their warmup as early as the routine allows, and treat a long run
+    // as worth less than a short one.
+    if r.movie == true {
+        m.load_movie_lenient(movie());
+    }
     let at = r.control;
     if shim != () {
         m.load_elf(elf);
