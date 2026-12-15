@@ -34,7 +34,8 @@ fn trace(mach, bps, keys, frames, cap, label) {
         // The canonical key drives the comparison; the address
         // actually hit drives the report. Printing the key would
         // hide an alias behind its primary, which is how four hits
-        // at the $2FFB8 bank switcher came to read as $2FF28.
+        // at $2FFB8 came to read as $2FF28. ($2FFB8 is sis_access_idx,
+        // a guarded window read - nothing on this machine banks.)
         seq.push(hit);
         shown.push(pc);
         at.push(mach.frame_count());
