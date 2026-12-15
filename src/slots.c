@@ -731,8 +731,23 @@ void sis_palclear(void)
 
 /* Table tail: 32-word ascending copy, the ROM's byte
  * counter making 32 the exact trip total. Lands in
- * .text.setup with the other setup leaves. */
+ * .text.setup with the other setup leaves.
+ *
+ * -O2 FOR THIS ONE FUNCTION, measured: 1.62x against the ROM at -Os
+ * and 0.95x at -O2, which is 1811 cycles against 1063. At -Os the one
+ * move compiled to `movew %a0@(0,%d1:l),%a1@(0,%a0:l)`, indexed on BOTH
+ * operands so two effective addresses are rebuilt every word, with a
+ * `moveq #64` reloaded inside the loop on top. -O2 walks an end
+ * pointer with postincrement instead, which is the ROM's own idiom and
+ * one instruction shorter than its byte-counter version.
+ *
+ * A HAND REWRITE TO POINTERS WAS TRIED AND DROPPED: GCC strength-
+ * reduced the two cursors straight back into one shared index at -Os,
+ * and at -O2 it reached 1063 cycles either way. So the source stays as
+ * it reads best and the flag does the work, which is the same answer
+ * the palette clear's header reports for its own rewrites. */
 SIS_PLACE(".text.setup")
+__attribute__((optimize("O2")))
 void sis_tabtail(const struct sis_tabtail *t)
 {
     uint8_t *mem = t->mem;

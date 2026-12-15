@@ -535,6 +535,34 @@ fn routines(AT, LEN) {
         // First fire is frame 371, from the census.
         "warmup": 360,
         "answer": true
+    },
+    #{
+        // $26B10 copies 32 words into the color RAM base. Zero
+        // arguments; both addresses are instruction literals, so the
+        // shim re-specialises the way $26B66's does.
+        //
+        // A FIXED-SOURCE COPY IS THE VACUOUS SHAPE, since the
+        // destination usually already holds what is being copied and a
+        // port writing nothing would agree - which is exactly how
+        // $121A6's clear passes over already-zero memory. Measured
+        // instead: the destination is all zero going in and holds the
+        // table coming out, because $121A6 clears that base
+        // immediately before this runs. The one call in the window is
+        // therefore a real one.
+        //
+        // Four longs spread across the 64 bytes, plus the long just
+        // past them to catch a copy that runs long.
+        "name": "26B10",
+        "control": 0x26B10,
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "after": [[AT.sis_palette, 4], [AT.sis_palette + 0x14, 4],
+                  [AT.sis_palette + 0x28, 4], [AT.sis_palette + 0x3C, 4],
+                  [AT.sis_palette + 0x40, 4]],
+        // First fire is frame 378, from the census.
+        "warmup": 370,
+        "answer": false
     }
     ]
 }

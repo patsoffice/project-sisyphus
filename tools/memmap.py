@@ -324,6 +324,18 @@ CELLS = [
         "sis_cartdata_1d35f and must keep doing so.",
     ),
     (
+        "sis_paltab",
+        0x1FBD0,
+        64,
+        ROM,
+        "The 32 words $26B10 copies into the color RAM base, which is "
+        "where its length comes from: the ROM's byte counter trips at "
+        "32 exactly, so 64 bytes is the routine's own bound rather than "
+        "a measured extent. $121A6 clears that base just before, which "
+        "is what makes the copy observable at all. Read by the "
+        "substituted $26B10 at Atari's address.",
+    ),
+    (
         "sis_drivetab",
         0x1F016,
         100,

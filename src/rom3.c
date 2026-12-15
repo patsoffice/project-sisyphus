@@ -62,6 +62,7 @@ void rom3_28608(uint32_t slot, int32_t delta);
 void rom3_253bc(uint32_t slot);
 void rom3_1bb50(void);
 int32_t rom3_12d6e(void);
+void rom3_26b10(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -493,4 +494,31 @@ static const struct sis_freescan rom3_freescan = {
 __attribute__((section(".rom3_shim"))) int32_t rom3_12d6e(void)
 {
     return sis_freescan(&rom3_freescan);
+}
+
+/* $26B10: copy 32 words into the color RAM base.
+ *
+ * THE SHIM RE-SPECIALISES, as $26B66's does. The ROM has both
+ * addresses as instruction literals - $B00000 and $1FBD0 - where the
+ * port takes a context, which is the right shape for our code and the
+ * wrong one for being called by Atari's. The handoff lists this
+ * routine among the specialised ones for exactly that reason.
+ *
+ * Gated behind .text.setup until SIS_PLACE, like $12D6E.
+ *
+ * THE COPY IS OBSERVABLE, which a fixed-source copy need not be: its
+ * destination would normally already hold the table and a port writing
+ * nothing would agree, the way $121A6's clear agrees over already-zero
+ * memory. Measured instead - the destination is all zero on the way in
+ * and holds the table on the way out, because $121A6 clears that base
+ * immediately before. So the one call in the window is a real one. */
+static const struct sis_tabtail rom3_tabtail = {
+    .mem = ROM3_MEM,
+    .dst_addr = SIS_PALETTE_ADDR,
+    .src_addr = SIS_PALTAB_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_26b10(void)
+{
+    sis_tabtail(&rom3_tabtail);
 }
