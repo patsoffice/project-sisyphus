@@ -120,20 +120,30 @@ HOSTCFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=undefined,address \
 # both failed the moment it did.
 ORACLECFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=address -Isrc -I$(BUILD)
 
+# THIS FILE IS A PREREQUISITE TOO. Every flag and every command line
+# lives here, so editing CFLAGS or a link line changes what the output
+# should be while changing no source file - and without this, nothing
+# rebuilds. That is not hypothetical: adding a link flag for a
+# shim-removal experiment left a stale ROM3 image behind, and the stale
+# image is what got measured. It has to be defined ABOVE the first rule
+# that names it, since a prerequisite list expands when the rule is
+# read.
+MAKEDEPS = $(MAKEFILE_LIST)
+
 all: $(ELF) $(BIN)
 
 # sys1.ld INCLUDEs the generated map and its assertions, so both are
 # prerequisites of the LINK as well as of the objects.
-$(ELF): $(OBJS) sys1.ld $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) | $(BUILD)
+$(ELF): $(OBJS) sys1.ld $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) $(MAKEDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS) -Wl,-Map,$(BUILD)/game.map
 
 # $(MEMMAP_H) is a real prerequisite, not order-only: the .d files
 # record it once an object exists, but a FIRST build has no .d and
 # would happily compile against a stale header.
-$(BUILD)/%.o: src/%.c $(MEMMAP_H) | $(BUILD)
+$(BUILD)/%.o: src/%.c $(MEMMAP_H) $(MAKEDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/%.o: src/%.S $(MEMMAP_H) $(MEMMAP_CARTDIR) | $(BUILD)
+$(BUILD)/%.o: src/%.S $(MEMMAP_H) $(MEMMAP_CARTDIR) $(MAKEDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 # The data runs the cartridge carries verbatim. tools/extents.py cuts
@@ -145,7 +155,7 @@ EXTENT_RUNS = $(ATARI_ASSETS)/extent_1d35f.bin
 $(EXTENT_RUNS): tools/extents.py $(ATARI_ASSETS)/marble_program.bin
 	python3 tools/extents.py
 
-$(BUILD)/cartdata.o: src/cartdata.S $(EXTENT_RUNS) | $(BUILD)
+$(BUILD)/cartdata.o: src/cartdata.S $(EXTENT_RUNS) $(MAKEDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) $(DEPFLAGS) -I. -c $< -o $@
 
 $(BIN): $(ELF)
@@ -472,11 +482,11 @@ $(BUILD)/rom3:
 # indivisible by -ffunction-sections, so without this one routine in
 # .text.setup drags the whole group and everything it references into
 # the window - which is what stopped $12D6E being substituted.
-$(BUILD)/rom3/%.o: src/%.c $(MEMMAP_H) | $(BUILD)/rom3
+$(BUILD)/rom3/%.o: src/%.c $(MEMMAP_H) $(MAKEDEPS) | $(BUILD)/rom3
 	$(CC) $(CFLAGS) -DSIS_ROM3 -ffunction-sections -fdata-sections \
 		$(DEPFLAGS) -c $< -o $@
 
-$(ROM3_ELF): $(ROM3_OBJS) rom3.ld $(MEMMAP_LD)
+$(ROM3_ELF): $(ROM3_OBJS) rom3.ld $(MEMMAP_LD) $(MAKEDEPS)
 	$(CC) $(CFLAGS) -T rom3.ld -nostdlib -nostartfiles -Wl,--gc-sections \
 		-o $@ $(ROM3_OBJS) -lgcc -Wl,-Map,$(BUILD)/rom3.map
 
@@ -518,7 +528,7 @@ CART_MOD = $(ATARI_ASSETS)/marble_mod.bin
 ROMSET_STOCK = $(BUILD)/romset-stock/marble.zip
 ROMSET_MOD = $(BUILD)/romset-mod/marble.zip
 
-$(CART_STOCK): tools/substitute.py $(ATARI_ASSETS)/marble_program.bin
+$(CART_STOCK): tools/substitute.py $(ATARI_ASSETS)/marble_program.bin $(MAKEDEPS)
 	python3 tools/substitute.py --image $(ATARI_ASSETS)/marble_program.bin \
 		--out $@
 
@@ -536,23 +546,29 @@ $(CART_STOCK): tools/substitute.py $(ATARI_ASSETS)/marble_program.bin
 # else.
 REDIRECTS_TXT = $(BUILD)/redirects.txt
 
-$(REDIRECTS_TXT): $(ROM3_ELF)
+$(REDIRECTS_TXT): $(ROM3_ELF) $(MAKEDEPS)
 	@$(NM) $< \
 		| sed -n 's/^0*\([0-9a-f][0-9a-f]*\) [Tt] rom3_\([0-9a-f][0-9a-f]*\)$$/\2=\1/p' \
 		| tr 'a-f' 'A-F' > $@
 	@test -s $@ || { echo "no rom3_<addr> shims in $<" >&2; exit 1; }
 
-$(CART_MOD): tools/substitute.py $(ATARI_ASSETS)/marble_program.bin \
-             $(REDIRECTS_TXT)
+# tools/rom_functions.txt is read by every entry patch, to bound the JMP
+# against the next routine. It decides whether a redirect is allowed at
+# all, so it belongs here with the tool itself.
+$(CART_MOD): tools/substitute.py tools/rom_functions.txt \
+             $(ATARI_ASSETS)/marble_program.bin \
+             $(REDIRECTS_TXT) $(MAKEDEPS)
 	python3 tools/substitute.py --image $(ATARI_ASSETS)/marble_program.bin \
 		--out $@ --redirects-from $(REDIRECTS_TXT)
 
-$(ROMSET_STOCK): $(CART_STOCK) $(ROM3_BIN) tools/cartrom.py tools/roms.py
+$(ROMSET_STOCK): $(CART_STOCK) $(ROM3_BIN) tools/cartrom.py tools/roms.py \
+                 $(MAKEDEPS)
 	mkdir -p $(BUILD)/romset-stock
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
 		--program $(CART_STOCK) --rom3 $(ROM3_BIN)
 
-$(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py
+$(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py \
+               $(MAKEDEPS)
 	mkdir -p $(BUILD)/romset-mod
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
 		--program $(CART_MOD) --rom3 $(ROM3_BIN)
