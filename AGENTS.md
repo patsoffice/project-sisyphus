@@ -172,6 +172,15 @@ something is FAILING run only the failing thing:
   runs all 19 groups and takes about three minutes.
 - `make check-sub ONLY=<name>` and `make check-cycles
   ONLY=<name>` run one routine's row.
+- BOTH TAKE `-j`. They run one phosphor process per routine, so
+  `make -j8 check-sub` is about 25 seconds where the serial run
+  is two and a half minutes. Per-routine output lands in
+  `build/sub/<NAME>.log` and `build/cycles/<NAME>.log`, which is
+  where a failing routine's backtrace and the cycle gate's
+  per-call arrays are.
+- An `ONLY=` that matches no row USED TO PASS, reporting "0
+  routines". The name list now comes from the table and the
+  summary fails on any routine that did not report.
 - Before either of those, ask whether the change reaches the
   substituted image at all: `m68k-none-elf-nm build/rom3.elf |
   grep <symbol>`. A symbol outside the ROM3 closure cannot

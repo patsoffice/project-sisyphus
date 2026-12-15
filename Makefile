@@ -128,7 +128,14 @@ ORACLECFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=address -Isrc -I$(BUILD)
 # image is what got measured. It has to be defined ABOVE the first rule
 # that names it, since a prerequisite list expands when the rule is
 # read.
-MAKEDEPS = $(MAKEFILE_LIST)
+#
+# NOT the generated build/routines.mk, which an `include` puts in
+# MAKEFILE_LIST too. That file holds the names of the substituted
+# routines for the parallel check-sub and check-cycles, so it changes
+# whenever tests/phosphor/routines.rhai does - and nothing in the
+# cartridge depends on a test table. Left in, editing a warmup frame
+# rebuilt the whole ROM3 image.
+MAKEDEPS = $(filter-out $(ROUTINES_MK),$(MAKEFILE_LIST))
 
 all: $(ELF) $(BIN)
 
@@ -580,22 +587,91 @@ $(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py \
 #   make check-sub ONLY=1A80A MAME_ROMS=...
 #
 # Both comparisons open two machines per routine and run each to its own
-# warmup, so their cost grows with every substitution: the full table is
-# past two minutes and climbing, where one routine is about ten seconds.
-# That difference is the edit-and-check loop, and a loop nobody will
-# wait for is a loop nobody runs.
+# warmup, so their cost grows with every substitution: the whole table
+# is about two minutes served end to end, or 33 seconds under `-j16`,
+# against ten seconds for one routine. That difference is the
+# edit-and-check loop, and a loop nobody will wait for is a loop nobody
+# runs - so ONLY stays, even now that `-j` has taken most of the sting
+# out of the full gate.
 #
 # ONLY empty means every routine, so the gate cannot be narrowed by
 # forgetting the flag - the failure mode is checking everything, never
 # nothing.
 ONLY ?=
-SUB_ONLY = $(if $(ONLY),--define only=$(ONLY))
+
+# ONE PROCESS PER ROUTINE, so `make -j` can run them at once. Each
+# routine opens its own two machines and warms each to its own frame,
+# and nothing is shared between routines, so the table was always
+# twenty-three independent jobs run end to end in one process. On
+# sixteen cores that is the difference between two and a half minutes
+# and about twenty seconds.
+#
+# `--define only=` is the mechanism, and it carries a hazard the serial
+# form had too: a name that matches no row skips every row and exits 0,
+# so `ONLY=typo` reported "0 routines" and passed. The names now come
+# from the table through tools/routine_names.py and the summary fails
+# on any routine that did not report, which closes that.
+#
+# The logs are per routine under $(BUILD) and are kept: the summary
+# prints the table, and anything it leaves out - the cycle gates'
+# per-call arrays, a phosphor backtrace - is in the log for that one
+# routine rather than scrolled past in a combined stream.
+ROUTINES_MK = $(BUILD)/routines.mk
+
+# Written through a PID-scratch name and renamed, for the reason
+# run_routine's own does: a second make reading this file while the
+# first truncates it would see no routine names at all.
+$(ROUTINES_MK): tests/phosphor/routines.rhai tools/routine_names.py | $(BUILD)
+	@python3 tools/routine_names.py tests/phosphor/routines.rhai > $@.$$$$.tmp \
+		&& mv $@.$$$$.tmp $@
+
+-include $(ROUTINES_MK)
+
+# ONLY names one routine; otherwise the whole table. Upper-cased so
+# `ONLY=1a80a` finds the same log the table's `1A80A` names.
+SUB_SEL = $(if $(ONLY),$(shell echo $(ONLY) | tr a-z A-Z),$(ROUTINE_NAMES))
+SUB_LOGS = $(patsubst %,$(BUILD)/sub/%.log,$(SUB_SEL))
+CYCLE_LOGS = $(patsubst %,$(BUILD)/cycles/%.log,$(SUB_SEL))
+
+# The script's own output goes to the log and is shown only when the
+# routine fails, because twenty-three interleaved progress streams are
+# unreadable. Written to a scratch name until it succeeds, so an
+# interrupted run cannot leave a log the summary would read as a
+# result, then renamed - the rename being atomic is what makes a
+# half-written log impossible.
+#
+# THE SCRATCH NAME CARRIES THE SHELL'S PID, because two of these gates
+# can be in flight at once: one in a terminal and one under an agent,
+# or simply two terminals. With a fixed `.part` the second invocation
+# renamed the file out from under the first and that routine failed for
+# no reason of its own - observed on $26B66, which passed alone every
+# time afterwards. These runs only READ the romsets, so concurrent
+# invocations are legitimate and nothing here may assume it is alone.
+define run_routine
+@mkdir -p $(dir $@)
+@echo "  $(notdir $(basename $@)) ($(1))"
+@part=$@.$$$$.part; \
+ $(PHOSPHOR_SCRIPT) run tests/phosphor/$(1).rhai \
+	--machine marblemadness $(MAME_ROMS) \
+	--define only=$(notdir $(basename $@)) > $$part 2>&1 \
+	|| { echo "--- $(notdir $(basename $@)) FAILED ---"; \
+	     cat $$part; rm -f $$part; exit 1; }; \
+ mv $$part $@
+endef
+
+$(BUILD)/sub/%.log: tests/phosphor/ab_sub.rhai tests/phosphor/routines.rhai \
+		$(ROM3_ELF) check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
+	$(call run_routine,ab_sub)
+
+$(BUILD)/cycles/%.log: tests/phosphor/ab_cycles.rhai \
+		tests/phosphor/routines.rhai \
+		$(ROM3_ELF) check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
+	$(call run_routine,ab_cycles)
 
 # Is the port correct, judged by the real game? Throws on any call
 # whose arguments, memory reads or answer differ.
-check-sub: check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_sub.rhai \
-		--machine marblemadness $(MAME_ROMS) $(SUB_ONLY)
+check-sub: $(SUB_LOGS)
+	@python3 tools/ab_summary.py --kind sub --expect "$(SUB_SEL)" $(SUB_LOGS)
 
 # What the same substitutions COST, against the ROM they replace. The
 # three size and cost measurements answer different questions and all
@@ -613,9 +689,9 @@ check-sub: check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
 # Report-only: a ratio is information, not a gate. It shares its
 # routine table with check-sub, so a routine added for correctness is
 # measured for cost with no second edit.
-check-cycles: check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_cycles.rhai \
-		--machine marblemadness $(MAME_ROMS) $(SUB_ONLY)
+check-cycles: $(CYCLE_LOGS)
+	@python3 tools/ab_summary.py --kind cycles --expect "$(SUB_SEL)" \
+		$(CYCLE_LOGS)
 
 # Boot the port as a cartridge. Separate from check-phosphor because
 # it is the only check that runs OUR image rather than planting calls

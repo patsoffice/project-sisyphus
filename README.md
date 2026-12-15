@@ -510,6 +510,24 @@ reach the substituted image:
 m68k-none-elf-nm build/rom3.elf | grep <symbol>
 ```
 
+Both comparisons run one phosphor process per routine, so `-j`
+parallelizes them. Nothing is shared between routines: each opens
+its own two machines and warms each to its own frame, which is why
+the table was always a set of independent jobs that happened to
+run end to end.
+
+```sh
+make -j8 check-sub MAME_ROMS=/path/to/roms     # 25s, not 2m26
+make -j8 check-cycles MAME_ROMS=/path/to/roms
+```
+
+Each routine's own output stays in `build/sub/<NAME>.log` and
+`build/cycles/<NAME>.log`; the summary prints the table and a
+failing routine's log is dumped where it failed. Two of these can
+run at once - one under an agent and one in a terminal - because
+they only read the romsets, and the scratch files they write carry
+a pid so neither renames the other's.
+
 A symbol outside the ROM3 closure cannot change that image, so
 those gates have nothing to say about it.
 
