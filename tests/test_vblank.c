@@ -311,7 +311,7 @@ static int32_t clock_tick(uint16_t w, uint8_t b2, uint8_t b4)
     wr_w(V_CREC, w);
     mem[V_CREC + 2u] = b2;
     mem[V_CREC + 4u] = b4;
-    return sis_28c38(mem, V_CREC);
+    return sis_28c38(V_CREC);
 }
 
 static void t_28c38(void)

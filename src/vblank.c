@@ -138,27 +138,44 @@ void sis_2893c(uint8_t *mem, const struct sis_input *in)
                                (uint8_t)((uint8_t)(now ^ old) & old));
 }
 
-int32_t sis_28c38(uint8_t *mem, uint32_t rec)
+/* NO `mem` ARGUMENT, and that is the point of this shape: 2.74x
+ * against the ROM with one, 1.25x without, which is 253 cycles down to
+ * 79 on a routine the ROM does in 63. The threading WAS the cost.
+ *
+ * The ROM addresses its record absolutely; threading a base through
+ * costs a pushed long on every shim call and an indexed access on
+ * every read, for a value that is always null on the board. SIS_AT
+ * resolves to the bare address under __m68k__ and to sis_host_image on
+ * a host, so the board pays nothing and the host keeps its relocatable
+ * image.
+ *
+ * THE HOST PRICE IS A BINDING PER TEST BLOCK: any block reaching this
+ * routine has to set sis_host_image to its own buffer first. A missing
+ * one is a loud SEGV under ASan; a STALE one left by an earlier block
+ * is a quiet wrong answer, which is why the blocks say so in a comment.
+ */
+int32_t sis_28c38(uint32_t rec)
 {
+    uint8_t *r = SIS_AT(rec);
     uint8_t flags = 0;
 
     /* $28C3E: $FF disables the whole countdown. */
-    if (mem[rec + 4u] != 0xFFu) {
-        mem[rec + 4u] = (uint8_t)(mem[rec + 4u] - 1u);
+    if (r[4] != 0xFFu) {
+        r[4] = (uint8_t)(r[4] - 1u);
 
         /* $28C4E tests for SIGN, not zero, so 5 gives six steps. */
         // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-        if ((int8_t)mem[rec + 4u] < 0) {
-            mem[rec + 4u] = 5;
-            mem[rec + 2u] = (uint8_t)(mem[rec + 2u] - 1u);
+        if ((int8_t)r[4] < 0) {
+            r[4] = 5;
+            r[2] = (uint8_t)(r[2] - 1u);
 
             // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-            if ((int8_t)mem[rec + 2u] < 0) {
-                mem[rec + 2u] = 9;
-                wr_w(mem, rec, (uint16_t)(rd_w(mem, rec) - 1u));
+            if ((int8_t)r[2] < 0) {
+                r[2] = 9;
+                wr_be16(r, (uint16_t)(rd_be16(r) - 1u));
 
                 /* $28C6E ORs bit 0 and FALLS THROUGH to bit 1. */
-                if ((int16_t)rd_w(mem, rec) == -1)
+                if ((int16_t)rd_be16(r) == -1)
                     flags = (uint8_t)(flags | 1u);
                 flags = (uint8_t)(flags | 2u);
             }
@@ -472,7 +489,7 @@ void sis_28a96(uint8_t *mem, const struct sis_pclock *p)
         if (mem[r + 26u] == 8u) {
             pub_slot = 1;
         } else {
-            bits = sis_28c38(mem, last);
+            bits = sis_28c38(last);
 
             if ((bits & 1) != 0) {
                 mem[r + 24u] = 2;
@@ -516,7 +533,7 @@ void sis_28a96(uint8_t *mem, const struct sis_pclock *p)
     }
 
     /* $28BF0: one more clock, on its own record. */
-    bits = sis_28c38(mem, p->aux);
+    bits = sis_28c38(p->aux);
     if ((bits & 1) != 0)
         mem[p->aux + 4u] = 0xFF;
     if ((bits & 2) != 0 &&

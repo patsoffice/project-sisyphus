@@ -334,7 +334,7 @@ __attribute__((section(".rom3_shim"))) void rom3_18fd0(void)
  * $28C68 ORs in bit 0 and falls through to the bit 1 OR. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_28c38(uint32_t rec)
 {
-    return sis_28c38(ROM3_MEM, rec);
+    return sis_28c38(rec);
 }
 
 /* $1B5A6: the absolute value of a long.

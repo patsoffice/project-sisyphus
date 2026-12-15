@@ -137,7 +137,7 @@ void sis_2893c(uint8_t *mem, const struct sis_input *in);
  * Answers a bit mask: 2 when the word moved, and 3 when the word
  * reached -1. $28C68 ORs in bit 0 and then FALLS THROUGH to the
  * bit 1 OR, so -1 always carries both. */
-int32_t sis_28c38(uint8_t *mem, uint32_t rec);
+int32_t sis_28c38(uint32_t rec);
 
 /* $26D4E: a two-level counter that pushes onto the $26B66 queue
  * each time it carries.
