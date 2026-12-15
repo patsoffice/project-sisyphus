@@ -315,8 +315,25 @@ struct paint_ctx {
     int16_t limit;
 };
 
-static void paint_cell(uint8_t *mem, struct paint_ctx *c, int16_t x,
-                       int16_t y)
+/* ALWAYS INLINE, and it is a cycle decision with a measurement behind
+ * it. As a called function this saved five registers on entry -
+ * `moveml %d2-%d4/%a2-%a3` - and restored them on exit, which with the
+ * jsr, the argument pushes and the rts is about a hundred cycles PER
+ * CELL VISITED. Most visits exit immediately, two branches in, because
+ * the cell is out of the run's diagonal band: the full call was paid to
+ * discover that. The ROM tests range inline and only works when it is
+ * in range.
+ *
+ * The arithmetic said this was the whole gap before the change was
+ * made: 14,442 cycles between the ROM and us, over about 144 cells in
+ * a 12x12 run, is a hundred cycles a cell.
+ *
+ * The guard CANNOT simply be hoisted into the caller instead, which
+ * was the first idea: c->cur advances once per cell VISITED, in range
+ * or not, so a caller that skipped the call would have to advance the
+ * stream itself and the routine would no longer own its own state. */
+static __attribute__((always_inline)) inline void
+paint_cell(uint8_t *mem, struct paint_ctx *c, int16_t x, int16_t y)
 {
     int32_t sum = (int32_t)x + (int32_t)y - (int32_t)c->origin;
     int16_t s = (int16_t)sum;
