@@ -76,6 +76,15 @@ fn rdbytes(m, at, n) {
     out
 }
 
+// An `outputs` or `before` spec's offset into the argument, when it has
+// one. A routine that writes deep inside a big record - $28608
+// accumulates at slot+$BC - would otherwise have to be witnessed by
+// reading the whole 192 bytes up to it, which drags in whatever else
+// the record holds and reports unrelated churn as a difference.
+fn spec_off(spec) {
+    if spec.len() > 2 { spec[2] } else { 0 }
+}
+
 // `shim` is the symbol to watch, or () to watch the ROM's own entry.
 // Resolving it needs the machine, so it happens here rather than in the
 // table: the ELF is loaded onto the substituted run and the address
@@ -154,7 +163,9 @@ fn record(set, r, shim, elf, calls, warmup, label) {
         // state signature rather than a separate field to compare.
         if r.before != () {
             for spec in r.before {
-                for b in rdbytes(m, args[spec[0]], spec[1]) { reads.push(b); }
+                for b in rdbytes(m, args[spec[0]] + spec_off(spec), spec[1]) {
+                    reads.push(b);
+                }
             }
         }
         step_off(m, at);
@@ -165,7 +176,9 @@ fn record(set, r, shim, elf, calls, warmup, label) {
         let wrote = [];
         if back {
             for spec in r.outputs {
-                for b in rdbytes(m, args[spec[0]], spec[1]) { wrote.push(b); }
+                for b in rdbytes(m, args[spec[0]] + spec_off(spec), spec[1]) {
+                    wrote.push(b);
+                }
             }
             // Fixed addresses, for a routine whose effect is not at an
             // address it was handed.

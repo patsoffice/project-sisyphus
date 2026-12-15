@@ -205,6 +205,16 @@ CELLS = [
         "about what is supposed to be there.",
     ),
     (
+        "sis_score_request",
+        0x40039C,
+        1,
+        RAM,
+        "The score-upload request byte: $28608 ORs in the bit its slot's "
+        "+$19 names, one per player, and $28624 reads it as the request "
+        "to upload. board.c already called it the request byte and "
+        "spells it .flag in the uploader's context.",
+    ),
+    (
         "sis_bobj_count",
         0x4003E2,
         1,

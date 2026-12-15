@@ -58,6 +58,7 @@ int32_t rom3_28c38(uint32_t rec);
 int32_t rom3_1b5a6(int32_t v);
 void rom3_12886(uint32_t slot);
 void rom3_18dca(void);
+void rom3_28608(uint32_t slot, int32_t delta);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -398,4 +399,27 @@ static const struct sis_bobj rom3_bobj = {
 __attribute__((section(".rom3_shim"))) void rom3_18dca(void)
 {
     sis_18dca(ROM3_MEM, &rom3_bobj);
+}
+
+/* $28608: add a delta into a slot's +$BC long and request its score
+ * upload.
+ *
+ * Seven instructions, two stack arguments, and the one address it does
+ * not take is the request byte - $40039C, now sis_score_request, whose
+ * bit it picks from the slot's own +$19. $28624 reads that byte as the
+ * request to upload, so the two routines meet on this cell.
+ *
+ * BOTH WITNESSES ARE LIVE, which is unusually good and was measured
+ * first. Thirty calls from frame 420, not one with a zero delta: the
+ * accumulator climbs $0, $A, $14, $1E, $28 and on, so the addition is
+ * plainly visible. And the flag byte reads $0 before each call, so the
+ * OR is observable too rather than saturating after the first.
+ *
+ * The port masks the shift with $3F, which is what the 68010 does with
+ * a register shift count anyway, so an index above 63 wraps the same
+ * way in both. */
+__attribute__((section(".rom3_shim"))) void rom3_28608(uint32_t slot,
+                                                       int32_t delta)
+{
+    sis_accum(ROM3_MEM + slot, ROM3_MEM, SIS_SCORE_REQUEST_ADDR, delta);
 }

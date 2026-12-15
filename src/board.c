@@ -70,7 +70,7 @@ extern volatile unsigned char frame_count;
 #define B_TOGGLE 0x400394u
 #define B_F396 0x400396u
 #define B_F39A 0x40039Au
-#define B_F39C 0x40039Cu
+#define B_F39C SIS_SCORE_REQUEST_ADDR
 #define B_F39E 0x40039Eu
 #define B_OPT_AE 0x4003AEu
 #define B_F3A8 0x4003A8u

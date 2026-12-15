@@ -27,7 +27,11 @@
 //            the comparison cannot tell a wrong answer from the same
 //            answer to a differently-phased input. Joins `reads`.
 //   outputs  regions WRITTEN, as [argument index, length] - the base
-//            is whatever that argument holds.
+//            is whatever that argument holds. An optional third element
+//            is an OFFSET into it, for a routine that writes deep
+//            inside a big record: without it the only way to witness
+//            slot+$BC is to read all 192 bytes up to it and report
+//            whatever else the record churns. `before` takes it too.
 //   after    fixed addresses read AFTER the call, for a routine whose
 //            effect is not at an address it was handed.
 //   answer   whether D0 carries a result. FALSE FOR A VOID ROUTINE:
@@ -418,6 +422,35 @@ fn routines(AT, LEN) {
                   [AT.sis_cells + 30, 4]],
         // First fire is frame 1341, from the census.
         "warmup": 1330,
+        "answer": false
+    },
+    #{
+        // $28608 adds a delta into a slot's +$BC long and ORs the bit
+        // its +$19 names into the score-upload request byte. Seven
+        // instructions, two stack arguments, five call sites.
+        //
+        // BOTH WITNESSES ARE LIVE, measured before the shim was
+        // written, which is rarer than it sounds in this table.
+        // Thirty calls from frame 420 and not one with a zero delta:
+        // the accumulator climbs $0, $A, $14, $1E, $28 and on. And the
+        // request byte reads $0 before every call, so the OR is
+        // observable each time instead of saturating after the first -
+        // without that the flag would be a witness to exactly one call.
+        //
+        // The accumulator needs the OFFSET form of outputs. It sits at
+        // slot+$BC, so witnessing it by length alone would mean reading
+        // the 192 bytes up to it and reporting whatever else that
+        // record churns as a difference.
+        "name": "28608",
+        "control": 0x28608,
+        "nargs": 2,
+        "inputs": [[AT.sis_score_request, 1]],
+        /* the accumulator before and after, at slot+$BC */
+        "before": [[0, 4, 0xBC]],
+        "outputs": [[0, 4, 0xBC]],
+        "after": [[AT.sis_score_request, 1]],
+        // First fire is frame 420, from the census.
+        "warmup": 410,
         "answer": false
     }
     ]
