@@ -639,7 +639,7 @@ void sis_16ec6(uint8_t *mem, const struct sis_level *s,
 
     /* $16F2C: on the board this reads $400474 and writes $400478,
      * which is where sis_1a444 then finds its reference words. */
-    sis_18fd0(mem, s->lvlrec, b->refs);
+    sis_18fd0(s->lvlrec, b->refs);
 
     rec = rd_l(mem, s->lvlrec);
     wr_l(mem, s->srchbase, rd_l(mem, rec + 0x26u));

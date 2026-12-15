@@ -328,7 +328,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1aa38(int32_t flag,
  * the name to land. */
 __attribute__((section(".rom3_shim"))) void rom3_18fd0(void)
 {
-    sis_18fd0(ROM3_MEM, SIS_LVLREC_ADDR, SIS_REFS_ADDR);
+    sis_18fd0(SIS_LVLREC_ADDR, SIS_REFS_ADDR);
 }
 
 /* $28C38: a three-level countdown over a record, answering a bit mask.

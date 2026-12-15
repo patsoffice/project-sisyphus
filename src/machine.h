@@ -140,7 +140,7 @@ void sis_11428(const struct sis_11428 *t);
  *
  * On the board the header cell is $400474 and the destination
  * $400478. */
-void sis_18fd0(const uint8_t *mem, uint32_t hdrcell, uint32_t dst);
+void sis_18fd0(uint32_t hdrcell, uint32_t dst);
 
 /* $11FF8: draw the ten-row high-score table.
  *

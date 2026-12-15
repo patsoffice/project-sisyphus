@@ -656,7 +656,7 @@ static void t_rle(void)
     put16(H_RLE + 4u, 2);
     put16(H_RLE + 6u, 0x2222);
     put16(H_RLE + 8u, 0);
-    sis_18fd0(mem, H_HDRCELL, H_DST);
+    sis_18fd0(H_HDRCELL, H_DST);
     for (i = 0; i < 3u; i++)
         if (get16(H_DST + i * 2u) != 0x1111u)
             clean = 0;
@@ -675,7 +675,7 @@ static void t_rle(void)
     put16(H_RLE + 4u, 1);
     put16(H_RLE + 6u, 0x4444);
     put16(H_RLE + 8u, 0);
-    sis_18fd0(mem, H_HDRCELL, H_DST);
+    sis_18fd0(H_HDRCELL, H_DST);
     check(get16(H_DST) == 0x4444u,
           "18fd0 a negative count writes nothing");
     check(get16(H_DST + 2u) == 0x5A5Au, "18fd0 wrote just the one");
