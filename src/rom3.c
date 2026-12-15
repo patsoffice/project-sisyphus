@@ -267,7 +267,7 @@ static const struct sis_patch rom3_patch = {
 
 __attribute__((section(".rom3_shim"))) void rom3_26b88(void)
 {
-    sis_26b88(ROM3_MEM, &rom3_patch);
+    sis_26b88(&rom3_patch);
 }
 
 /* $1AA38: classify 22 terrain groups, a word of answer per group.

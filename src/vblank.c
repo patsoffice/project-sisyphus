@@ -259,13 +259,23 @@ void sis_26d8a(uint8_t *mem, const struct sis_scroll *s)
     }
 }
 
-void sis_26b88(uint8_t *mem, const struct sis_patch *p)
+/* NO `mem`, which took this from 1.72x against the ROM to 1.50x, 247
+ * cycles to 215. Every one of its accesses was a base plus an offset
+ * and the copy loop paid for two of them per word moved. It is still
+ * the second-dearest routine in the table: the drain is usually one
+ * byte, so what is left is call overhead rather than work. */
+void sis_26b88(const struct sis_patch *p)
 {
+    /* The stack cell is one fixed address the ROM keeps in a
+     * register across the whole drain, so it is read and written
+     * through one pointer rather than rebuilt per pass. */
+    uint8_t *spcell = SIS_AT(p->sp);
+
     for (;;) {
-        uint32_t top = rd_l(mem, p->sp);
+        uint32_t top = rd_be32(spcell);
         uint32_t rec;
-        uint32_t dcur;
-        uint32_t src;
+        const uint8_t *dcur;
+        const uint8_t *src;
         int16_t count;
         int16_t i;
         int16_t ridx;
@@ -279,32 +289,37 @@ void sis_26b88(uint8_t *mem, const struct sis_patch *p)
             return;
 
         top--;
-        wr_l(mem, p->sp, top);
+        wr_be32(spcell, top);
 
         /* $26BA6: the popped byte is sign-extended to a WORD and
          * scaled by four as a word, so a byte over 127 indexes
          * below the table. */
         // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-        ridx = (int16_t)((int16_t)(int8_t)mem[top] << 2);
+        ridx = (int16_t)((int16_t)(int8_t)*SIS_AT(top) << 2);
         /* $26BB2 is "movea.l a0@(0,d0:w),a3": the table holds
          * POINTERS, so this is a load through it, not the address
          * of the entry. */
-        rec = rd_l(mem, at_disp(p->rectab, ridx));
+        rec = rd_be32(SIS_AT(at_disp(p->rectab, ridx)));
 
         // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-        count = (int16_t)(int8_t)mem[rec];
+        count = (int16_t)(int8_t)*SIS_AT(rec);
+        /* CURSORS, NOT OFFSETS, for the same register-pressure reason
+         * $18FD0 records: the copy below is the whole cost of this
+         * routine, and reaching each word as a base plus an offset
+         * keeps the base live through it. */
         // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-        dcur = at_disp(p->dsttab, (int32_t)(int8_t)mem[rec + 1u] * 4);
-        src = rec + 2u;
+        dcur = SIS_AT(at_disp(p->dsttab,
+                              (int32_t)(int8_t)*SIS_AT(rec + 1u) * 4));
+        src = SIS_AT(rec + 2u);
 
         /* $26BE2 is cmp.w then bge, signed: a negative count copies
          * nothing at all. */
         for (i = 0; i < count; i++) {
-            uint32_t dst = rd_l(mem, dcur);
+            uint8_t *dst = SIS_AT(rd_be32(dcur));
 
-            dcur += 4u;
-            wr_w(mem, dst, rd_w(mem, src));
-            src += 2u;
+            dcur += 4;
+            wr_be16(dst, rd_be16(src));
+            src += 2;
         }
     }
 }
@@ -669,7 +684,7 @@ void sis_28788(uint8_t *mem, const struct sis_vblank *v)
     sis_26bee(mem, v->anim_a);
     sis_26c78(mem, v->anim_b);
     sis_26d4e(mem, v->tick);
-    sis_26b88(mem, v->patch);
+    sis_26b88(v->patch);
     bios_stage_blit(v->vstage, BIOS_VBL_A, 0, 0);
     bios_stage_blit(v->vstage, BIOS_VBL_B, 0, 0);
     sis_28a96(mem, v->pclock);

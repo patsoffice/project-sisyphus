@@ -227,7 +227,7 @@ struct sis_patch {
     uint32_t dsttab;
 };
 
-void sis_26b88(uint8_t *mem, const struct sis_patch *p);
+void sis_26b88(const struct sis_patch *p);
 
 /* $1AC18: the trackball delta reader.
  *

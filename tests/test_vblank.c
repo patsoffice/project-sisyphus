@@ -535,12 +535,12 @@ static void t_26b88(void)
     /* A zero pointer and an empty stack both return at once. */
     patch_base();
     wr_l(V_SP, 0);
-    sis_26b88(mem, &pctx);
+    sis_26b88(&pctx);
     check(rd_w(V_SINK) == 0, "26b88 a zero pointer writes nothing");
 
     patch_base();
     wr_l(V_SP, V_FLOOR);
-    sis_26b88(mem, &pctx);
+    sis_26b88(&pctx);
     check(rd_w(V_SINK) == 0, "26b88 an empty stack writes nothing");
     check(rd_l(V_SP) == V_FLOOR, "26b88 an empty stack moves nothing");
 
@@ -548,7 +548,7 @@ static void t_26b88(void)
     patch_base();
     mem[V_FLOOR] = 0;
     wr_l(V_SP, V_FLOOR + 1u);
-    sis_26b88(mem, &pctx);
+    sis_26b88(&pctx);
     check(rd_l(V_SP) == V_FLOOR, "26b88 pops the one id");
     check(rd_w(V_SINK + 0u) == 0x1111, "26b88 record 0 word 0");
     check(rd_w(V_SINK + 2u) == 0x2222, "26b88 record 0 word 1");
@@ -559,7 +559,7 @@ static void t_26b88(void)
     patch_base();
     mem[V_FLOOR] = 1;
     wr_l(V_SP, V_FLOOR + 1u);
-    sis_26b88(mem, &pctx);
+    sis_26b88(&pctx);
     check(rd_w(V_SINK + 8u) == 0xAAAA, "26b88 record 1 starts at list 4");
     check(rd_w(V_SINK + 10u) == 0xBBBB, "26b88 record 1 word 1");
     check(rd_w(V_SINK + 0u) == 0, "26b88 record 1 leaves list 0 alone");
@@ -569,7 +569,7 @@ static void t_26b88(void)
     mem[V_FLOOR] = 0;
     mem[V_FLOOR + 1u] = 1;
     wr_l(V_SP, V_FLOOR + 2u);
-    sis_26b88(mem, &pctx);
+    sis_26b88(&pctx);
     check(rd_l(V_SP) == V_FLOOR, "26b88 drains the whole stack");
     check(rd_w(V_SINK + 0u) == 0x1111, "26b88 both: record 0 applied");
     check(rd_w(V_SINK + 8u) == 0xAAAA, "26b88 both: record 1 applied");
@@ -580,7 +580,7 @@ static void t_26b88(void)
     mem[V_RECS] = 0x80;
     mem[V_FLOOR] = 0;
     wr_l(V_SP, V_FLOOR + 1u);
-    sis_26b88(mem, &pctx);
+    sis_26b88(&pctx);
     check(rd_w(V_SINK) == 0, "26b88 a negative count copies nothing");
     check(rd_l(V_SP) == V_FLOOR, "26b88 but the id is still popped");
 }
