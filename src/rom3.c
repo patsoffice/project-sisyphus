@@ -31,6 +31,7 @@
 #include "memmap.h"
 #include "slots.h"
 #include "terrain.h"
+#include "vblank.h"
 
 /* Prototypes for the shims. Nothing in this image calls them - the
  * patched ROM does - but -Wmissing-prototypes is right to ask, and a
@@ -49,6 +50,7 @@ int32_t rom3_158ac(int32_t id);
 void rom3_121a6(void);
 void rom3_1ad54(uint32_t hdr, int32_t origin, int32_t skew, int32_t limit,
                 int32_t last);
+void rom3_26b88(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -207,4 +209,37 @@ __attribute__((section(".rom3_shim"))) void rom3_1ad54(uint32_t hdr,
     rom3_paint_bank.perform = rom3_bank_perform;
     sis_1ad54(ROM3_MEM, &rom3_paint, hdr, (int16_t)origin, (int16_t)skew,
               (int16_t)limit, (int16_t)last);
+}
+
+/* $26B88: drain the byte stack, applying one patch record per byte.
+ *
+ * THE CONSUMER OF $26B66, which is the reason to take it next. The
+ * queue $26B66 pushes into is this routine's stack - one cell, named
+ * once: `sp` is the cursor long at SIS_DISPQ_ADDR and the stack bytes
+ * are the four above `floor`, which is the same +4 and +7 the queue
+ * push already works to. So the pair is now ours on both ends, and a
+ * byte pushed by our code is popped by our code with the ROM's own
+ * records in between.
+ *
+ * ZERO ARGUMENTS, like $121A6: the ROM takes nothing and every address
+ * it works from is an instruction literal, so the shim is a bare call
+ * and the whole input is context. Two of those four addresses were
+ * board.c literals until this routine needed them; they are
+ * sis_rectab and sis_dsttab in the map now, measured rather than
+ * assumed - see the cells for how the two extents corroborate.
+ *
+ * The tables are ROM cells, which is to say Atari's own addresses.
+ * That is right HERE and only here: this image is linked against the
+ * genuine cartridge. Our own cartridge reaches the same records
+ * through board.c off sis_cartdata_1d35f. */
+static const struct sis_patch rom3_patch = {
+    .sp = SIS_DISPQ_ADDR,
+    .floor = SIS_DISPQ_ADDR + 4u,
+    .rectab = SIS_RECTAB_ADDR,
+    .dsttab = SIS_DSTTAB_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_26b88(void)
+{
+    sis_26b88(ROM3_MEM, &rom3_patch);
 }

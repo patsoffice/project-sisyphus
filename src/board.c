@@ -190,8 +190,11 @@ extern volatile unsigned char frame_count;
 #define B_ANIMB_OUT_LO 0xB00016u
 #define B_ANIMB_OUT_HI 0xB0001Eu
 #define B_QCAP (SIS_DISPQ_ADDR + 7u)  /* $26B66's cursor cap */
-#define B_RECTAB 0x20AE4u      /* $26B88's record and destination tables */
-#define B_DSTTAB 0x20840u
+/* $26B88's record and destination tables. In the map now, because the
+ * substituted $26B88 reads them at Atari's address and a second
+ * spelling here is what lets the two drift. */
+#define B_RECTAB SIS_RECTAB_ADDR
+#define B_DSTTAB SIS_DSTTAB_ADDR
 #define B_BALLPORT 0xF20000u
 #define B_INPORT 0xF60001u
 #define B_BOBJ SIS_CELLS_ADDR

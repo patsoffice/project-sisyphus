@@ -155,6 +155,57 @@ fn routines(AT, LEN) {
                   [AT.sis_cells + 0xB20, 4], [AT.sis_cells + 0xBD0, 4],
                   [AT.sis_cells, 4], [AT.sis_cells + 0xFF0, 4]],
         "answer": false
+    },
+    #{
+        // $26B88, THE CONSUMER OF $26B66. The queue the push fills is
+        // this routine's byte stack - the same cursor long at
+        // sis_dispq, the same four bytes above it - so the pair is now
+        // ours on both ends.
+        //
+        // The cursor is BOTH input and witness: read before the call it
+        // says how many bytes there were to drain, and read after it
+        // must be back at the floor. A call with an empty stack is a
+        // no-op that agrees trivially, which is this routine's vacuous
+        // case, so the cursor being non-zero in the record is what says
+        // the comparison did any work at all.
+        //
+        // The written cells are not an argument and not fixed either:
+        // the routine stores through POINTERS held in sis_dsttab, and
+        // every one of its 67 entries points into color RAM between
+        // $B002C2 and $B004FE. So the witnesses are the destinations
+        // themselves, named off sis_palette because that is the cell
+        // they live in, as WORDS because the store is a word. The last
+        // one is outside the destination set, to catch a drain that
+        // writes where the ROM does not.
+        "name": "26B88",
+        "control": 0x26B88,
+        "nargs": 0,
+        /* the cursor, then the four stack bytes it pops */
+        "inputs": [[AT.sis_dispq, 4], [AT.sis_dispq + 4, 4]],
+        "outputs": [],
+        "after": [[AT.sis_dispq, 4],
+                  [AT.sis_palette + 0x2C2, 2], [AT.sis_palette + 0x2C4, 2],
+                  [AT.sis_palette + 0x2C6, 2], [AT.sis_palette + 0x2C8, 2],
+                  [AT.sis_palette + 0x40C, 2], [AT.sis_palette + 0x42E, 2],
+                  [AT.sis_palette + 0x430, 2], [AT.sis_palette + 0x476, 2],
+                  [AT.sis_palette + 0x4A0, 2], [AT.sis_palette + 0x4B8, 2],
+                  [AT.sis_palette + 0x4FE, 2], [AT.sis_palette + 0x600, 2]],
+        // FIRST FIRE IS NOT FIRST WORK. The census puts this routine's
+        // first call at frame 245, and at that frame it drains an EMPTY
+        // stack: nothing pushes until $26B66's own first call at frame
+        // 1321, so every call before that is a no-op that agrees
+        // trivially. Corrupting every word this routine stores STILL
+        // PASSED 60 calls at warmup 240 - tested, not assumed. So the
+        // warmup is the push's, not the drain's.
+        "warmup": 1280,
+        // PAIRED BY STATE, not by index, and the reason is $26B66: our
+        // push costs 2.23x the ROM's, so the two runs sit at the same
+        // frame and not the same cycle, and a push lands on a different
+        // side of this drain's calls. Index pairing failed 7 of 60 with
+        // the port unmodified, every one of them disagreeing about what
+        // was ON the stack rather than about the drain. See ab_sub.rhai.
+        "pairing": "state",
+        "answer": false
     }
     ]
 }

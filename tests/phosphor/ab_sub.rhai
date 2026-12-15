@@ -155,12 +155,52 @@ for r in ROUTINES {
               " - is the call site patched and rom3.bin in the sockets?";
     }
 
-    let n = if a.len() < b.len() { a.len() } else { b.len() };
+    // PAIRING THE TWO RUNS. By call index, which is right for almost
+    // every routine: the nth call on one machine is the nth on the
+    // other, and a differing argument at the same index is exactly the
+    // divergence worth catching.
+    //
+    // IT IS WRONG FOR A ROUTINE FED BY ANOTHER SUBSTITUTED ONE. Two
+    // runs at the same FRAME are not at the same CYCLE - our $26B66
+    // costs 2.23x the ROM's - so a consumer whose input is a cell the
+    // producer fills asynchronously sees pushes land on a different
+    // side of its own calls. $26B88 failed 7 of 60 that way with the
+    // port UNMODIFIED, disagreeing about what was on the stack before
+    // the call rather than about what it did with it.
+    //
+    // So "pairing": "state" matches each control call to the first
+    // unconsumed substituted call with the SAME arguments and the same
+    // reads, and compares the effects of those. It is weaker on
+    // purpose - it cannot see a reordering - and it still catches a
+    // wrong answer, because a matched pair had identical input by
+    // construction. A routine only gets it by asking.
+    let pairs = [];
+    let unmatched = 0;
+    if r.pairing == "state" {
+        let used = [];
+        for y in b { used.push(false); }
+        for x in a {
+            let j = -1;
+            let k = 0;
+            while k < b.len() {
+                if !used[k] && same(x.args, b[k].args) &&
+                   same(x.reads, b[k].reads) { j = k; break; }
+                k += 1;
+            }
+            if j < 0 { unmatched += 1; }
+            else { used[j] = true; pairs.push([x, b[j]]); }
+        }
+    } else {
+        let n = if a.len() < b.len() { a.len() } else { b.len() };
+        let i = 0;
+        while i < n { pairs.push([a[i], b[i]]); i += 1; }
+    }
+    let n = pairs.len();
     let bad = 0;
     let i = 0;
     while i < n {
-        let x = a[i];
-        let y = b[i];
+        let x = pairs[i][0];
+        let y = pairs[i][1];
         if !same(x.args, y.args) || !same(x.reads, y.reads) ||
            !same(x.wrote, y.wrote) || x.d0 != y.d0 ||
            x.returned != y.returned {
@@ -185,6 +225,18 @@ for r in ROUTINES {
     }
     if bad != 0 {
         throw "$" + r.name + ": " + bad + " of " + n + " calls differ";
+    }
+    // STATE PAIRING CAN PASS BY MATCHING NOTHING, which is the vacuous
+    // case in its own idiom: if only two calls out of sixty found a
+    // partner, "both agreed" says almost nothing. Half the control's
+    // calls, and at least eight, or the comparison did not happen.
+    if r.pairing == "state" {
+        print("  $" + r.name + " paired " + n + " of " + a.len() +
+              " control calls by state, " + unmatched + " unmatched");
+        if n < 8 || n * 2 < a.len() {
+            throw "$" + r.name + ": only " + n + " of " + a.len() +
+                  " calls could be paired by state - too few to mean anything";
+        }
     }
     print("  $" + r.name + " ok: " + n + " calls agree");
     if a.len() != b.len() {

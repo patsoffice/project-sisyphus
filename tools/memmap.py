@@ -246,6 +246,31 @@ CELLS = [
         "documented indexing, eight by four, not a measured extent.",
     ),
     (
+        "sis_dsttab",
+        0x20840,
+        268,
+        ROM,
+        "$26B88's destination table: 67 pointers to the sprite cells "
+        "the patch records write through, $B002C2 and up. THE LENGTH IS "
+        "MEASURED, not documented - the entries stop pointing into "
+        "color RAM at $2094C, and $2094C is exactly where sis_rectab's "
+        "first record points, so the table's end and the record block's "
+        "start corroborate each other. Read by the substituted $26B88 at "
+        "Atari's address; board.c names the same cell.",
+    ),
+    (
+        "sis_rectab",
+        0x20AE4,
+        80,
+        ROM,
+        "$26B88's record table: 20 pointers to patch records, indexed by "
+        "the popped byte times four. Measured the same way as "
+        "sis_dsttab - the twenty-first long is not a pointer into the "
+        "data run, and the table ends at $20B34, which is $26BEE's "
+        "animation table. Two independent ends agreeing is the whole "
+        "reason these lengths are numbers and not guesses.",
+    ),
+    (
         "sis_access_seq",
         0x2BC5C,
         6,
