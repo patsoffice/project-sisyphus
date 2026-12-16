@@ -132,8 +132,22 @@ void sis_11428(const struct sis_11428 *t)
  * because a routine in ROM3 reaching memory through a parameter is one
  * a board cannot call without a shim. */
 __attribute__((optimize("O2")))
-void sis_18fd0(uint32_t hdrcell, uint32_t dst)
+/* NO ARGUMENTS EITHER, now, which is the ROM's own signature and what
+ * collapsed rom3_18fd0. The two cells were the last thing the shim
+ * pushed - 73 cycles of wrapper for two constants - and BOTH CALLERS
+ * NAMED THE SAME PAIR: rom3.c passed SIS_LVLREC_ADDR and
+ * SIS_REFS_ADDR, and board.c wires `.lvlrec = SIS_LVLREC_ADDR` at
+ * $16ED0 and `.refs = SIS_REFS_ADDR` at $1A466. The context fields stay
+ * where they are, because terrain.c's other routines still read them;
+ * only this routine stopped being handed them.
+ *
+ * 4457 CYCLES TO 4373, 0.83x to 0.81x. TEETH: pointing the header cell
+ * at the destination fails check-sub and the host test both. */
+void sis_18fd0(void)
 {
+    const uint32_t hdrcell = SIS_LVLREC_ADDR;
+    const uint32_t dst = SIS_REFS_ADDR;
+
     /* POINTERS, NOT OFFSETS, and the reason is the inner loop. With
      * `src` as an offset every read is a base plus an offset, so the
      * base stays live across the whole routine and holds a register;

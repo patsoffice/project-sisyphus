@@ -140,7 +140,9 @@ void sis_11428(const struct sis_11428 *t);
  *
  * On the board the header cell is $400474 and the destination
  * $400478. */
-void sis_18fd0(uint32_t hdrcell, uint32_t dst);
+/* NO ARGUMENTS, the ROM's own signature: both cells are map
+ * constants and every caller named the same pair. */
+void sis_18fd0(void);
 
 /* $11FF8: draw the ten-row high-score table.
  *
