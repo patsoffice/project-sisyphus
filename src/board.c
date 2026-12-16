@@ -384,9 +384,9 @@ static const struct sis_svc board_svc = {
     .bios = &board_bios
 };
 
-static const struct sis_bobj board_bobj = {
-    .rec = B_BOBJ, .count = B_F3E2
-};
+/* board_bobj stood here with {B_BOBJ, B_F3E2} - SIS_CELLS_ADDR and
+ * SIS_BOBJ_COUNT_ADDR, the two rom3.c named. sis_18dca reads them out
+ * of the map now and takes nothing. */
 
 static const struct sis_sndpick board_sndpick = {
     SIS_SND_TIMER_ADDR, B_F3B8, B_SND_LATCH
@@ -408,7 +408,7 @@ static const struct sis_vblank board_vbl = {
     .anim_a = &board_anim_a, .anim_b = &board_anim_b,
     .tick = &board_vtick,
     .pclock = &board_pclock, .ball = &board_ball,
-    .svc = &board_svc, .boot = &board_boot, .bobj = &board_bobj,
+    .svc = &board_svc, .boot = &board_boot,
     .sndpick = &board_sndpick, .bios = &board_bios,
     .vstage = &board_blit
 };

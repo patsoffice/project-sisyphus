@@ -300,12 +300,10 @@ void sis_1ac18(uint8_t *mem, const struct sis_ball *b);
  * readings are board-confirmed in their own routine; whether the
  * cell is dual-purpose or one name is loose is not settled, and
  * nothing here depends on settling it. */
-struct sis_bobj {
-    uint32_t rec;
-    uint32_t count;
-};
-
-void sis_18dca(const struct sis_bobj *b);
+/* sis_18dca's two addresses were a context here. Both wirings held the
+ * same map cells, so the routine reads them in place and takes nothing
+ * - the ROM's own signature, and what collapsed its shim. */
+void sis_18dca(void);
 
 /* $28D02: save-and-stamp, or restore, the scroll seam.
  *
@@ -537,7 +535,7 @@ struct sis_vblank {
     const struct sis_ball *ball;
     const struct sis_svc *svc;
     const struct sis_boot *boot;
-    const struct sis_bobj *bobj;
+    /* `bobj` went with sis_18dca's context. */
     const struct sis_sndpick *sndpick;
     const struct bios_state *bios;
     struct bios_blit *vstage;

@@ -386,7 +386,14 @@ void sis_1ac18(uint8_t *mem, const struct sis_ball *b)
  * steps bought. See sis_1a9cc for why the tree is -Os and why the flag
  * is spent per routine rather than across the port. */
 __attribute__((optimize("O2")))
-void sis_18dca(const struct sis_bobj *b)
+/* NO ARGUMENTS, WHICH IS THE ROM'S OWN. The two addresses were a
+ * context and rom3.c pushed a pointer to it for 53 cycles of wrapper.
+ * BOTH WIRINGS AGREED: board.c's board_bobj is {B_BOBJ, B_F3E2}, which
+ * are SIS_CELLS_ADDR and SIS_BOBJ_COUNT_ADDR - the two rom3.c named.
+ *
+ * 817 CYCLES TO 765, 0.90x to 0.84x. TEETH: moving the record base two
+ * bytes fails check-sub and the host test both. */
+void sis_18dca(void)
 {
     uint8_t i = 0;
 
@@ -398,8 +405,8 @@ void sis_18dca(const struct sis_bobj *b)
      * the four fields, with a base in every effective address - where
      * the ROM keeps the record in an address register and reaches the
      * fields as displacements. Same cause as $1ABD4's header records. */
-    uint8_t *r = SIS_AT(b->rec);
-    const uint8_t *count = SIS_AT(b->count);
+    uint8_t *r = SIS_AT(SIS_CELLS_ADDR);
+    const uint8_t *count = SIS_AT(SIS_BOBJ_COUNT_ADDR);
 
     while (i != *count) {
         int16_t dx = (int16_t)rd_be16(r + 4);
@@ -761,7 +768,7 @@ void sis_28788(uint8_t *mem, const struct sis_vblank *v)
 
         wr_w(mem, v->opt, flip);
         wr_w(mem, v->reg_opt, flip);
-        sis_18dca(v->bobj);
+        sis_18dca();
         (void)sis_build(v->bt, v->list, rd_w(mem, v->opt),
                         mem[v->build], v->xt, v->pg, v->count);
     }

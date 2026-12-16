@@ -688,20 +688,24 @@ static void t_1ac18(void)
 
 /* ---------------- $18DCA ---------------- */
 
-#define V_BOBJ 0x0E00u
-#define V_BCNT 0x0EC0u
-
-static const struct sis_bobj obctx = {V_BOBJ, V_BCNT};
+/* sis_18dca's two cells, AT THEIR REAL ADDRESSES: it reads them out of
+ * the map rather than off a context. BOTH sit past the 0x10000 that
+ * bobj() clears - the records at $400A9C and the count at $4003E2 -
+ * so both are cleared by name. */
+#define V_BOBJ SIS_CELLS_ADDR
+#define V_BCNT SIS_BOBJ_COUNT_ADDR
 
 static void bobj(int16_t x, int16_t y, int16_t dx, int16_t dy)
 {
     memset(mem, 0, 0x10000u);
+    memset(mem + V_BOBJ, 0, 0x100u);
+    mem[V_BCNT] = 0;
     wr_w(V_BOBJ + 0u, (uint16_t)x);
     wr_w(V_BOBJ + 2u, (uint16_t)y);
     wr_w(V_BOBJ + 4u, (uint16_t)dx);
     wr_w(V_BOBJ + 6u, (uint16_t)dy);
     mem[V_BCNT] = 1;
-    sis_18dca(&obctx);
+    sis_18dca();
 }
 
 static void t_18dca(void)
@@ -768,7 +772,7 @@ static void t_18dca(void)
         }
     }
     mem[V_BCNT] = 2;
-    sis_18dca(&obctx);
+    sis_18dca();
     check(rd_w(V_BOBJ) == 101 * 16, "18dca record 0 moves");
     check(rd_w(V_BOBJ + 10u) == 101 * 16, "18dca record 1 on a 10 stride");
     check(rd_w(V_BOBJ + 20u) == 100 * 16, "18dca record 2 does not");
@@ -777,7 +781,7 @@ static void t_18dca(void)
     wr_w(V_BOBJ, 100 * 16);
     wr_w(V_BOBJ + 4u, 16);
     mem[V_BCNT] = 0;
-    sis_18dca(&obctx);
+    sis_18dca();
     check(rd_w(V_BOBJ) == 100 * 16, "18dca a count of 0 walks nothing");
 }
 
@@ -1269,7 +1273,7 @@ static const struct sis_vblank vbctx = {
     V_VSTATEW, V_W392, V_W75A,
     V_SCRARM, V_SCRDIR, V_SCRTICK, V_DIS, V_LATCH,
     &scctx, &actx, &actx, &tctx, &clkctx, &bctx, &svcctx,
-    &vbootctx, &obctx, &sctx, &svc_bios, &v_stage,
+    &vbootctx, &sctx, &svc_bios, &v_stage,
     &vb_t, &vb_xt, vb_pg, vb_list, &vb_count
 };
 
@@ -1638,10 +1642,12 @@ static void t_28468(void)
 
 int main(void)
 {
-    /* Past the display queue at $400408, which sis_26b88 reads out of
-     * the map. Demand-paged, so the untouched middle costs nothing and
-     * the per-case clears still cover only the low 0x10000. */
-    mem = calloc(SIS_DISPQ_ADDR + 0x20u, 1u);
+    /* Past the highest map cell these tests touch: the object records
+     * at $400A9C, which sis_18dca reads out of the map, above the
+     * display queue at $400408 that sis_26b88 does. Demand-paged, so
+     * the untouched middle costs nothing and the per-case clears still
+     * cover only the low 0x10000 plus the named cells. */
+    mem = calloc(SIS_CELLS_ADDR + 0x1000u, 1u);
     /* The base SIS_AT adds for a routine that takes no `mem`. */
     sis_host_image = mem;
     if (mem == NULL) {

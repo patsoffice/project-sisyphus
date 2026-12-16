@@ -437,15 +437,15 @@ __attribute__((section(".rom3_shim"))) void rom3_12886(uint32_t slot)
  * move, which is the half that keeps catching routines out - all 20
  * calls from frame 1341 changed the first record, with three records
  * live. A count of zero or a stationary object would have made this
- * another comparison that cannot fail. */
-static const struct sis_bobj rom3_bobj = {
-    .rec = SIS_CELLS_ADDR,
-    .count = SIS_BOBJ_COUNT_ADDR
-};
+ * another comparison that cannot fail.
+ *
+ * COLLAPSED TO A TAIL JUMP. The two addresses were a struct here for 53
+ * cycles of wrapper, and board.c's board_bobj spelled the same two
+ * through B_BOBJ and B_F3E2. sis_18dca reads them in place. */
 
 __attribute__((section(".rom3_shim"))) void rom3_18dca(void)
 {
-    sis_18dca(&rom3_bobj);
+    sis_18dca();
 }
 
 /* $28608: add a delta into a slot's +$BC long and request its score
