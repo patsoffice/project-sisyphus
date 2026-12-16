@@ -85,30 +85,50 @@ routine first fires.
 
 Cartridge routines, out of the 221 at or above $10000:
 
-| session | span | reached |
-|---|---|---|
-| attract | - | 163 |
-| diagnostic modes | 7450f | 53 |
-| two-player game | 2369f | 155 |
-| recorded game (`tests/phosphor/movies/`) | - | 177 |
-| high-score and death | 13435f | +2 uniquely |
-| **union** | | **185** |
-| **reached by nothing** | | **36** |
+| session | span | reached | uniquely |
+|---|---|---|---|
+| attract | - | 163 | 0 |
+| diagnostic modes | 7450f | 127 | 4 |
+| two-player game | 2369f | 155 | 0 |
+| recorded game (`tests/phosphor/movies/`) | 2413f | 172 | 0 |
+| player split | 1869f | 148 | 0 |
+| **high-score, all six levels** | **13435f** | **205** | **31** |
+| **union** | | **210** | |
+| **reached by nothing** | | **11** | |
 
-ATTRACT IS A STRICT SUBSET of the game sessions: it uniquely
-contributes zero. The diagnostic movie uniquely adds four ($1A236,
-$1A286, $1A41E, $028468), the two-player one adds a single routine
-($017934), the recorded game five ($011B18, $014DEC, $016A20, $016E8E,
-$025C74) and the high-score run TWO - $01216A from frame 12652 and
-$01CD00 from frame 2366.
+ONE SESSION CARRIES THIS. The high-score recording plays all six
+levels, and that is the whole difference: it uniquely contributes 31
+routines where every other game session contributes NONE. Attract,
+two-player, the tracked game movie and the player-split run are all
+subsets of it. Only the diagnostic movie adds anything of its own, and
+only four.
 
-THE HIGH-SCORE ROW WAS COUNTED TWICE, BADLY, AND BOTH TIMES ARE WORTH
-KEEPING. The first recording was taken against OUR build and spans
-11741 frames; re-recorded against the Atari ROMs it spans 13435, and
-the frames above are the second one's. The dark set was published as 38
-before either was folded in, which is how $1216A and $1CD00 came to sit
-on a list of routines nothing reaches while a tracked session reached
-both. A census is only as current as the last movie added to it.
+THESE NUMBERS WERE WRONG TWICE AND THE REASON IS WORTH THE SPACE. An
+earlier revision said 38, then 36 and 185, from two mistakes: the
+high-score session was only ever queried for NAMED addresses and never
+run over all 221, and the table was then patched BY HAND rather than
+recomputed, so a list of "routines nothing reaches" ended up carrying
+two that something reaches. Worse, the wide passes were silently
+truncated - see the stop budget above - which is why the diagnostic
+session read 53 here and reads 127 now. Derive the table from the
+script over complete passes, or do not quote it.
+
+WHAT THE DIAGNOSTIC MOVIE STILL OWNS is $1A236, $1A286, $1A41E and
+$028468 - the last of which is substituted and gated from that
+recording, since a menu replays the same on both builds. Everything
+else any session has is also in the high-score run.
+
+THE HIGH-SCORE MOVIE EXISTS TWICE and only the second is usable: the
+first was recorded against OUR build and spans 11741 frames, the
+re-recording is against the Atari ROMs and spans 13435. The frames
+quoted anywhere in this file are the second one's.
+
+A MOVIE THAT FINISHES THE GAME IS WORTH MORE THAN SEVERAL THAT DO NOT.
+Four separate gameplay recordings - attract, two-player, the tracked
+movie, a player split - contribute nothing between them that the
+high-score run does not already have, because none of them leaves
+level 1. The next recording worth making is whatever reaches a state
+none of these do, not another game.
 
 $1CD00 IS WORTH A NOTE because its gating is the opposite of rare. It
 is the surface collision resolver - walk a plane group from $24C5E,
@@ -123,43 +143,72 @@ gameplay: a marble going through a TUBE, which is a plane group of its
 own, and the position written back from $400684/$400688/$40068C on
 both the bounce and slide paths is the de-penetration that implies.
 
-THE DIAGNOSTIC MODES ARE MOSTLY A BIOS EXERCISE. 54 of the 119
-motherboard routines run inside that movie against 53 cartridge ones,
-and only 6 of the 54 are modelled in src/bios.c. That is not port debt:
-the BIOS is explicitly outside the cartridge count - see the head of
-src/bios.h - and what the census buys there is a map of which BIOS the
-self-test touches, in screen-sized clusters ($5236-$5584 at frames
-1614-1616, $3A08/$3A54/$3A6A/$5388 at 2680-2682, $32BA/$33F4/$1E3E at
-5128).
+THE DIAGNOSTIC MODES ARE MOSTLY A BIOS EXERCISE. 89 of the 119
+motherboard routines run inside that movie, against 127 cartridge ones,
+and 13 of the 89 are among the 16 modelled in src/bios.c - every one of
+those 16 bar three. That is not port debt: the BIOS is explicitly
+outside the cartridge count, see the head of src/bios.h. What the
+census buys there is a map of which BIOS the self-test touches, in
+screen-sized clusters ($5236-$5584 at frames 1614-1616,
+$3A08/$3A54/$3A6A/$5388 at 2680-2682, $32BA/$33F4/$1E3E at 5128).
 
-## The 36 nothing reaches
+    make census MAME_ROMS=... MOVIE=... FRAMES=... BIOS=1
+
+## $400394 IS THE LEVEL, AND 13 OF THE DARK SET WANT LEVEL 4
+
+The $19xxx cluster is not gated on enemies, which is worth knowing
+before recording anything to chase it. Its root is $19BAA and the whole
+body of that routine sits behind one test:
+
+    if (_DAT_00400394 == 4) {
+        if (DAT_00400762 != 0 && (_DAT_00400010 & 7) == 0)
+            FUN_00019a40();          // the spawner-sight worker
+        ... for each of ten records at $4019F8 + n*$38 whose +$18 is
+            set ...
+            FUN_00019e42(iVar7);     // the sight pack
+
+$19BAA ITSELF RUNS EVERYWHERE - attract from frame 378, two-player
+from 549, the recorded game and the player-split run both from 179,
+40-plus hits each - and returns immediately every time. $400394 is the
+LEVEL number, not an abstract state: diff_15884.rhai pokes it under
+that name, and $16F6C tests it against 4 to pick its shifted row run.
+Watched across 2600 frames of attract it takes only 0 and 1 - set to 0
+at frame 3, 1 at 307, 0 at 312, 1 again at 1947.
+
+AND THE HIGH-SCORE MOVIE GETS THERE, at frame 9183. All thirteen of
+the $19xxx routines fire from that frame, $19A40 and $19E42 among them,
+which is what a session that plays all six levels buys and no other
+session on hand does. The level number is the condition; enemies are
+not, and neither is anything about chasing.
+
+## The 11 nothing reaches
 
 Every one is already ported, so this is a WITNESS problem rather than a
-porting one. They cluster:
+porting one:
 
-    $19xxx, 13 routines - the kind-3 sight and spawner-sight work:
-      $1937C $193D8 $19460 $194BA $1953E $1960E $19692 $1973C
-      $198BC $19976 $199D6 $19A40 $19E42
-    $17xxx, 4 - $172C2 $1730C $176D2 $1778E
-    $18xxx, 5 - $186AC $18972 $18A88 $18FFA $190EE
-    $1D0xx-$1D2xx, 3 - $1D06A $1D1EC $1D242
-    $28xxx, 4 - $2822E $28D02 $28E00 $28FDE
-    and $11AC2 $1286E $12D46 $13D38 $15FE6 $1BB28 $2648C $26CFA
+    $1286E $13D38 $15FE6 $176D2 $18A88
+    $2648C $26CFA $2822E $28D02 $28E00 $28FDE
 
-$1216A and $1CD00 were on this list until the high-score session was
-folded in; $1216A is substituted now and $1CD00 is reached.
+That is the whole list, over six sessions and 210 of 221 routines. The
+$19xxx sight block, $1D06A, $1D1EC, $1D242, $1CD00 and $1216A were all
+on it before the high-score pass was run properly.
 
-SPAWNING IS NOT THE MISSING INGREDIENT, which is the useful negative
-result here. Enemies do spawn in attract - $18E6C, sis_spawnrec, enters
-16 times from frame 374, carried as a control in the same run - and the
-$19xxx block still never runs, over 20000 frames of it. So those
-routines want a particular enemy KIND or a chase that player proximity
-triggers, not merely something on the screen. $1D06A is the same shape
-from the other side: it runs only when a slot's +$1F is 6, which
-nothing on hand produces.
+ENEMIES ARE NOT THE MISSING INGREDIENT, and the first reading of this
+file said they were. Enemies do spawn in attract - $18E6C,
+sis_spawnrec, enters 16 times from frame 374, carried as a control in
+the same run - and the $19xxx block still never runs over 20000 frames
+of it, from which "those routines want a particular enemy KIND or a
+chase" looked like the answer. It is not: they want LEVEL 4, per the
+section above. Patrick also notes there are no enemies at all on the
+first level, which is why a 1869-frame two-player recording that never
+left it reaches none of this.
 
-A session that makes the chasing enemies behave is worth more than any
-other recording: a third of the dark set is behind it.
+$1D06A IS REACHED NOW TOO, which retires a long-standing note. The
+comment above rom3_13334 says attract enters it zero times in 40 tries
+from frame 360 and that its thirteen pen tables were checked against
+$1D06A's own instructions because nothing ran it. The high-score
+session runs it. Those tables can be witnessed against the game now
+rather than against the listing.
 
 ## Related
 

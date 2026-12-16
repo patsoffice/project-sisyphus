@@ -33,8 +33,16 @@
 // 7200-frame one moved 38 routines that DID run into an imagined tail.
 // `disasm replay --movie M --no-verify <roms>` with no --frames prints
 // the span - "movie spans N" - so there is no need to guess it.
+// STOPS IS A SAFETY VALVE AND MUST NOT BIND. At 6000 it silently
+// truncated the widest pass there is: 221 addresses over 13435 frames
+// of the high-score movie stopped recording new entries around frame
+// 9183 and reported $1216A as never entered, when a targeted run finds
+// it 40-plus times from 12652. A census that stops early does not look
+// stopped - it looks like a routine that is never reached, which is
+// the one conclusion this tool exists to draw. The loop also ends on
+// FRAMES, so a high ceiling costs nothing when it is not reached.
 let FRAMES = 9000;
-let STOPS = 6000;
+let STOPS = 50000;
 
 let spec = params.addrs.split(":");
 let ADDRS = [];
@@ -71,7 +79,15 @@ if spec.len() > 1 && spec[1] != "" {
 // address comes off the watch list after CAP of them and its count is
 // reported as "at least CAP". That is what lets a rare routine deeper
 // in the movie be seen at all.
-const CAP = 40;
+//
+// EIGHT, NOT FORTY, and the difference is whether a wide pass finishes.
+// 221 addresses retiring at 40 is nearly 9000 stops before the list
+// even starts shrinking, which is how the high-score pass ran out of
+// budget two thirds of the way through. The question here is whether a
+// routine runs AT ALL; eight hits answer it and bound the worst case at
+// about 1800. A row's warmup wants to know how often, and ab_sub
+// counts that properly.
+const CAP = 8;
 
 let seen = #{};
 let first = #{};
