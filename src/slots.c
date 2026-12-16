@@ -625,19 +625,13 @@ SIS_PLACE(".text.setup")
 void sis_plantrec(const struct sis_plantrec *t)
 {
     struct sis_freescan find;
-    struct sis_recctl ctl;
     int32_t rec;
 
     find.mem = t->mem;
     find.tab_addr = t->ftab_addr;
     rec = sis_freescan(&find);
-    if (rec != -1) {
-        ctl.req = t->req_addr;
-        ctl.cnt = t->cnt_addr;
-        ctl.q = t->q_addr;
-        ctl.t1 = t->t1_addr;
-        sis_recctl(t->mem, (uint32_t)rec, 0, t->ptr_addr, &ctl);
-    }
+    if (rec != -1)
+        sis_recctl((uint32_t)rec, 0, t->ptr_addr);
 }
 
 /* Word-table copy: ascending word copy, the DBF tail making
@@ -899,9 +893,8 @@ void sis_transplant(struct sis_transplant *t)
                                 (uint16_t)(int16_t)b0);
                     setup_put16(mem, (uint32_t)rec + 0x54u,
                                 (uint16_t)(int16_t)b1);
-                    sis_recctl(mem, (uint32_t)rec, 0,
-                               setup_u32(mem, sub + (uint32_t)j * 4u),
-                               &t->ctl);
+                    sis_recctl((uint32_t)rec, 0,
+                               setup_u32(mem, sub + (uint32_t)j * 4u));
                 }
             } else {
                 int32_t rec = sis_freescan(&scan);
@@ -913,7 +906,7 @@ void sis_transplant(struct sis_transplant *t)
                                 (uint16_t)(int16_t)b0);
                     setup_put16(mem, (uint32_t)rec + 0x54u,
                                 (uint16_t)(int16_t)b1);
-                    sis_recctl(mem, (uint32_t)rec, 0, ptr, &t->ctl);
+                    sis_recctl((uint32_t)rec, 0, ptr);
                 }
             }
         }
@@ -927,7 +920,7 @@ void sis_transplant(struct sis_transplant *t)
               t->c2 < (int)(int16_t)setup_u16(mem, s + 0x52u)) ||
              (t->c1 == (int)(int16_t)setup_u16(mem, s + 0x54u) &&
               (int)(int16_t)setup_u16(mem, s + 0x54u) < t->c2)))
-            sis_recctl(mem, s, 1, 0, &t->ctl);
+            sis_recctl(s, 1, 0);
     }
 }
 
@@ -2744,28 +2737,65 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
     return (int)(int16_t)(int8_t)z;
 }
 
-void sis_recctl(uint8_t *mem, uint32_t rec, int sub, uint32_t ptr,
-                const struct sis_recctl *t)
+/* NO `mem`, NO CONTEXT AND THE SUB-OP NARROWS INSIDE, which is what
+ * makes rom3_12f44 one `jmp`. It pushed four longs and a struct pointer
+ * - the base as a literal zero, the sub-op narrowed from a byte through
+ * an address register - for a measured 149 cycles of wrapper on a
+ * routine the ROM runs in 155. The gap was more wrapper than routine.
+ *
+ * THE NOTE AT THE SHIM CALLED THE `mem` DROP A DELIBERATE EXCEPTION, on
+ * the grounds that sis_unqueue has six other call sites and keeps its
+ * base. It still does: this hands it SIS_AT(0), which is that base
+ * exactly - a null pointer the offsets make absolute on a board, the
+ * image pointer on a host - so the wider refactor is still not needed
+ * and this routine stops carrying a parameter for it.
+ *
+ * THE FOUR CELLS WERE ALREADY SINGLE-VALUED in shipped code, and both
+ * board wirings SPELLED THEM AS LITERALS - board.c's `.plant` ran
+ * $400974 and $40075C positionally and board_rsp.c's `.rec` named all
+ * four. Six literal addresses left those files with this change. The
+ * host fixtures supplied their own low addresses and are restaged on
+ * the real cells.
+ *
+ * WHAT WITNESSES WHAT, measured by breaking each. Moving the plant from
+ * +$3A fails check-sub at once. MOVING THE COUNTER CELL DOES NOT, and
+ * the row does witness sis_reccount both before and after: the
+ * decrement needs the record's +$1F to read 6, and none of the nine
+ * live calls has it, so that witness is VACUOUS for this path. The
+ * host test is what holds the counter's address, and it does - the
+ * same break fails `make check`. */
+void sis_recctl(uint32_t rec, int32_t sub, uint32_t ptr)
 {
-    if (sub < 0)
+    /* ONE CURSOR FOR THE RECORD, not an at_ call per field: the ROM
+     * keeps it in an address register and reads the rest at
+     * displacements, and src/membus.h's own note says an address
+     * recomputed per access is the indexed-mode cost $18FD0 and $1ABD4
+     * both measured. The map cells either side are single accesses and
+     * stay as at_ calls. */
+    uint8_t *r = SIS_AT(rec);
+    int s = (int)(int8_t)sub;
+
+    if (s < 0)
         return;
-    if (sub == 0) {
-        setup_put32(mem, rec + 0x3Au, ptr);
-        mem[rec + 0x1Au] = 3;
-        mem[rec + 0x18u] = 1;
-    } else if (sub == 1) {
-        if (rec == setup_u32(mem, t->req)) {
-            setup_put32(mem, t->req + 4u, 0);
-            setup_put32(mem, t->req, 0);
+    if (s == 0) {
+        wr_be32(r + 0x3A, ptr);
+        r[0x1A] = 3;
+        r[0x18] = 1;
+    } else if (s == 1) {
+        if (rec == at_u32(SIS_PUBREQ_CELLS_ADDR + 4u)) {
+            at_put32(SIS_PUBREQ_CELLS_ADDR + 8u, 0);
+            at_put32(SIS_PUBREQ_CELLS_ADDR + 4u, 0);
         }
-        mem[rec + 0x18u] = 0;
-        mem[rec + 0x1Au] = 0;
-        if ((int8_t)mem[rec + 0x1Fu] == 6)
-            mem[t->cnt] = (uint8_t)(mem[t->cnt] - 1u);
-        if ((int8_t)mem[rec + 0x1Eu] != 1)
-            sis_unqueue(mem, t->q, t->t1,
-                        (int)(int8_t)mem[rec + 0x1Fu],
-                        (int)(int8_t)mem[rec + 0x19u]);
+        r[0x18] = 0;
+        r[0x1A] = 0;
+        if ((int8_t)r[0x1F] == 6) {
+            uint8_t *c = SIS_AT(SIS_RECCOUNT_ADDR);
+
+            c[0] = (uint8_t)(c[0] - 1u);
+        }
+        if ((int8_t)r[0x1E] != 1)
+            sis_unqueue(SIS_AT(0), SIS_DLIST_ADDR, SIS_IDMAP_ADDR,
+                        (int)(int8_t)r[0x1F], (int)(int8_t)r[0x19]);
     }
 }
 

@@ -767,8 +767,10 @@ static const struct sis_12fd0 board_helper = {
     .f75e_addr = 0x40075Eu,
     .f75c_addr = 0x40075Cu,
     .base9c = SIS_CELLS_ADDR,
-    .plant = {SIS_MEM, 0x1D854u, 0x1F016u, 0x400974u, 0x40075Cu,
-              B_QUEUE, B_BTAB},
+    /* The four recctl cells used to follow here - $400974, $40075C,
+     * B_QUEUE and B_BTAB, the first two as literals. sis_recctl reads
+     * all four out of the map now. */
+    .plant = {SIS_MEM, 0x1D854u, 0x1F016u},
     /* $11AC2's dbf runs its $41 immediate one past, so $42. */
     .copy = {SIS_MEM, 0x40076Eu, 0x1D370u, 0x42u},
     .drive = NULL,

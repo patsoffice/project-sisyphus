@@ -646,10 +646,8 @@ static void atl_rsp_init(struct sis_respawn *t)
     t->req.script.base = R_BASE0;
     t->req.script.nslots = R_NSL;
     t->req.script.stab = 0x1500u;
-    t->req.script.rec.req = R_TREQ;
-    t->req.script.rec.cnt = R_TRECC;
-    t->req.script.rec.q = R_TREQ;
-    t->req.script.rec.t1 = R_TRECT;
+    /* script.rec's four cells were wired here; sis_recctl reads them
+     * out of the map now. */
     t->req.sp3.lvl = R_LVL;
 }
 
@@ -743,6 +741,20 @@ static void atl_shell_init(struct sis_121b8 *d, uint8_t *mem)
 /* Mover tables: the slots stay non-primary on every path
  * (marble slots never equal the player bases), so
  * primary is 0 with the derivation in the port comment. */
+/* The record-control image between cases: the low region the records
+ * and queue targets live in, plus the four map cells by name. A memset
+ * over the whole span would touch four megabytes of pages the calloc
+ * deliberately leaves untouched. */
+static void rc_reset(uint8_t *mem)
+{
+    memset(mem, 0, 0x1000u);
+    memset(mem + SIS_PUBREQ_CELLS_ADDR, 0, 0x20u);
+    memset(mem + SIS_IDMAP_ADDR, 0, 0x40u);
+    mem[SIS_RECCOUNT_ADDR] = 0;
+    mem[SIS_DLIST_ADDR] = 0;
+    mem[SIS_DLIST_ADDR + 1] = 0;
+}
+
 static void atl_mv_init(struct sis_mover *t, uint8_t *mem)
 {
     memset(t, 0, sizeof *t);
@@ -5335,74 +5347,86 @@ int main(void)
     }
     {
         /* Record control: plant wakes, the named request
-         * clears and unqueues, exemptions skip the queue. */
-        static uint8_t mem[0x1000];
-        static const struct sis_recctl tc = {
-            0x100, 0x110, 0x200, 0x300,
-        };
+         * clears and unqueues, exemptions skip the queue.
+         *
+         * THE FOUR CELLS ARE AT THEIR REAL ADDRESSES, because
+         * sis_recctl reads them out of the map rather than off a
+         * context. They were 0x100/0x110/0x200/0x300 in a 4 KB array;
+         * the image spans the highest of them now, demand-paged, and
+         * rc_reset clears the low region plus those cells by name
+         * rather than memsetting four megabytes per case. The record
+         * stays at 0x400 - it is the argument, not a cell. */
+#define RC_REQ (SIS_PUBREQ_CELLS_ADDR + 4u)
+#define RC_CNT SIS_RECCOUNT_ADDR
+#define RC_Q SIS_DLIST_ADDR
+#define RC_T1 SIS_IDMAP_ADDR
+#define RC_LOW 0x1000u
+        uint8_t *mem = calloc(RC_REQ + 0x20u, 1u);
 
-        memset(mem, 0, sizeof mem);
+        if (mem == NULL) {
+            printf("FAIL no memory for the recctl image\n");
+            failures++;
+            return failures;
+        }
         sis_host_image = mem;
-        sis_recctl(mem, 0x400, -1, 0, &tc);
+        rc_reset(mem);
+        sis_recctl(0x400, -1, 0);
         check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl neg");
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        sis_recctl(mem, 0x400, 0, 0x1234u, &tc);
+        rc_reset(mem);
+        sis_recctl(0x400, 0, 0x1234u);
         check(get32(mem, 0x43A) == 0x1234u, "ctl plant");
         check(mem[0x41A] == 3 && mem[0x418] == 1, "ctl wake");
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        put32(mem, 0x100, 0x400u);
+        rc_reset(mem);
+        put32(mem, RC_REQ, 0x400u);
         mem[0x418] = 1;
         mem[0x41A] = 1;
         mem[0x41F] = 6;
         mem[0x41E] = 0;
         mem[0x419] = 7;
-        mem[0x110] = 5;
-        mem[0x200] = 3;
-        mem[0x201] = 0xFF;
-        put32(mem, 0x30C, 0x500u);
+        mem[RC_CNT] = 5;
+        mem[RC_Q] = 3;
+        mem[RC_Q + 1] = 0xFF;
+        put32(mem, RC_T1 + 0x0Cu, 0x500u);
         mem[0x500] = 6;
         mem[0x501] = 7;
-        sis_recctl(mem, 0x400, 1, 0, &tc);
-        check(get32(mem, 0x100) == 0u, "ctl req");
+        sis_recctl(0x400, 1, 0);
+        check(get32(mem, RC_REQ) == 0u, "ctl req");
         check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl idle");
-        check(mem[0x110] == 4, "ctl count");
-        check(mem[0x200] == 0xFF && mem[0x500] == 0,
+        check(mem[RC_CNT] == 4, "ctl count");
+        check(mem[RC_Q] == 0xFF && mem[0x500] == 0,
               "ctl unqueue");
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        put32(mem, 0x100, 0x999u);
+        rc_reset(mem);
+        put32(mem, RC_REQ, 0x999u);
         mem[0x418] = 1;
         mem[0x41A] = 1;
         mem[0x41F] = 6;
         mem[0x41E] = 1;
-        mem[0x110] = 5;
-        sis_recctl(mem, 0x400, 1, 0, &tc);
-        check(mem[0x110] == 4, "ctl exempt");
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        put32(mem, 0x100, 0x999u);
+        mem[RC_CNT] = 5;
+        sis_recctl(0x400, 1, 0);
+        check(mem[RC_CNT] == 4, "ctl exempt");
+        rc_reset(mem);
+        put32(mem, RC_REQ, 0x999u);
         mem[0x418] = 1;
         mem[0x41A] = 1;
         mem[0x41F] = 6;
         mem[0x41E] = 0;
         mem[0x419] = 7;
-        mem[0x110] = 5;
-        mem[0x200] = 9;
-        mem[0x201] = 0xFF;
-        put32(mem, 0x324, 0x500u);
+        mem[RC_CNT] = 5;
+        mem[RC_Q] = 9;
+        mem[RC_Q + 1] = 0xFF;
+        put32(mem, RC_T1 + 0x24u, 0x500u);
         mem[0x500] = 3;
         mem[0x501] = 7;
-        sis_recctl(mem, 0x400, 1, 0, &tc);
-        check(get32(mem, 0x100) == 0x999u, "ctl kept");
-        check(mem[0x110] == 4, "ctl keptcount");
-        check(mem[0x200] == 9 && mem[0x500] == 3,
+        sis_recctl(0x400, 1, 0);
+        check(get32(mem, RC_REQ) == 0x999u, "ctl kept");
+        check(mem[RC_CNT] == 4, "ctl keptcount");
+        check(mem[RC_Q] == 9 && mem[0x500] == 3,
               "ctl keptqueue");
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        sis_recctl(mem, 0x400, 5, 0, &tc);
+        rc_reset(mem);
+        sis_recctl(0x400, 5, 0);
         check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl sub5");
+        free(mem);
+        sis_host_image = NULL;
     }
     {
         /* Queue push: stage at the cursor and advance, with

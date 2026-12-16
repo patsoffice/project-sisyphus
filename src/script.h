@@ -47,7 +47,8 @@ struct sis_script {
     uint32_t w45a;
     struct sis_pubreq pub;
     struct sis_spawn spawn;
-    struct sis_recctl rec;
+    /* sis_recctl's cells were a struct here; they are map cells read
+     * in place now. */
 };
 
 /* Run the script at the slot +0x36 pointer against the slot at

@@ -266,11 +266,12 @@ const struct sis_19baa board_19baa = {
                                      .qend = 0x4003DBu,
                                      .spawn = 0x4001DCu,
                                      .send = 0x40038Eu,
-                                     .btab = 0x1F0E2u},
-                           .rec = {.req = 0x400974u, /* $12F7E */
-                                   .cnt = 0x40075Cu, /* $12FA4 */
-                                   .q = 0x4003BCu, /* $18F52 */
-                                   .t1 = 0x1F0E2u}}, /* $18F70 */
+                                     .btab = 0x1F0E2u}},
+                           /* .rec named the same four cells as
+                            * literals - $400974 at $12F7E, $40075C at
+                            * $12FA4, $4003BC at $18F52 and $1F0E2 at
+                            * $18F70. sis_recctl reads them out of the
+                            * map now. */
                 .sp3 = {.lvl = 0x400394u, /* $186BE gates on 3 */
                         .slots = 0x400018u, /* $186C8 */
                         .nslots = 0x400396u, /* $18700 */

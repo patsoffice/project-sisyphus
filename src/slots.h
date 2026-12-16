@@ -446,10 +446,9 @@ struct sis_plantrec {
     uint8_t *mem;
     uint32_t ptr_addr;
     uint32_t ftab_addr;
-    uint32_t req_addr;
-    uint32_t cnt_addr;
-    uint32_t q_addr;
-    uint32_t t1_addr;
+    /* req, cnt, q and t1 were fields here, copied into a struct for
+     * sis_recctl at every call. That routine reads all four out of the
+     * map now, which is what collapsed its shim. */
 };
 
 void sis_plantrec(const struct sis_plantrec *t);
@@ -1612,19 +1611,17 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t);
 
 /* Record control tables: request long, counter byte, byte
  * queue, and the queue long table (FUN_00012f44). */
-struct sis_recctl {
-    uint32_t req;
-    uint32_t cnt;
-    uint32_t q;
-    uint32_t t1;
-};
-
 /* Record control: sub-op 0 plants the pointer and wakes the
  * record; sub-op 1 clears a request that names this record,
  * drops the counter, and unqueues unless exempt (FUN_00012f44).
- * Other sub-ops do nothing. */
-void sis_recctl(uint8_t *mem, uint32_t rec, int sub, uint32_t ptr,
-                const struct sis_recctl *t);
+ * Other sub-ops do nothing.
+ *
+ * THREE LONGS, WHICH IS THE ROM'S OWN SIGNATURE. The request
+ * cell, the counter, the queue and its compare table were a
+ * context of four and the base was a fifth argument; all five
+ * are map cells read in place now, and the sub-op narrows from
+ * its own low byte inside. That is what made the shim a jmp. */
+void sis_recctl(uint32_t rec, int32_t sub, uint32_t ptr);
 
 /* Transition planter (FUN_00012DFA): for each level-table
  * entry straddling the class pair with no live record
@@ -1642,7 +1639,8 @@ struct sis_transplant {
     uint32_t base9c;
     uint32_t ptab_addr;
     uint32_t randcell;
-    struct sis_recctl ctl;
+    /* sis_recctl's four cells were a struct here. They are map cells
+     * read in place now, which is what collapsed its shim. */
 };
 
 void sis_transplant(struct sis_transplant *t);

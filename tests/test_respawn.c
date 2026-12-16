@@ -141,10 +141,8 @@ static void base_scr(struct sis_script *l)
     l->base = BASE0;
     l->nslots = NSL;
     l->stab = 0x1500u;
-    l->rec.req = TREQ;
-    l->rec.cnt = TRECC;
-    l->rec.q = TREQ;
-    l->rec.t1 = TRECT;
+    /* script.rec's four cells were wired here; sis_recctl reads them
+     * out of the map now. */
 }
 
 static void base_respawn(struct sis_respawn *t)

@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
+#include "memmap.h"
 #include "text.h"
 
 #define SLOT 0x100u
@@ -42,16 +43,24 @@
 #define DIS 0x70u
 #define LATCH 0x78u
 #define ROM0 0x600u
-#define TREQ 0x900u
-#define TRECC 0x980u
-#define TRECT 0x940u
+/* sis_recctl's cells, AT THEIR REAL ADDRESSES: the routine reads them
+ * out of the map now rather than off a context. Past the region the
+ * per-case clear covers, so they are cleared by name. */
+#define TREQ (SIS_PUBREQ_CELLS_ADDR + 4u)
+#define TRECC SIS_RECCOUNT_ADDR
+#define TRECT SIS_IDMAP_ADDR
+#define TRECQ SIS_DLIST_ADDR
 #define RSTATE 0xA00u
 #define RFLAGS 0xA02u
 #define RTIMER 0xA04u
 #define RREC 0xB00u
 #define RSTAB 0xE00u
 
+/* The region fresh() clears. The IMAGE is larger, because sis_recctl's
+ * cells live out past work RAM; clearing all of that per case would
+ * touch pages the calloc leaves alone on purpose. */
 #define MEMSZ 0x2000u
+#define IMGSZ (SIS_PUBREQ_CELLS_ADDR + 0x20u)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -114,10 +123,8 @@ static void base_loop(struct sis_script *l)
     l->base = RECB;
     l->nslots = NSL;
     l->stab = STAB2;
-    l->rec.req = TREQ;
-    l->rec.cnt = TRECC;
-    l->rec.q = TREQ;
-    l->rec.t1 = TRECT;
+    /* rec.req/cnt/q/t1 were wired here; sis_recctl reads all four out
+     * of the map, so the fixture stages them instead of naming them. */
 }
 
 static void base_text(struct sis_text *t)
@@ -157,6 +164,11 @@ static void base_text(struct sis_text *t)
 static void fresh(void)
 {
     memset(mem, 0, MEMSZ);
+    /* The sis_recctl cells sit past MEMSZ at their real addresses. */
+    memset(mem + TREQ, 0, 8);
+    memset(mem + TRECT, 0, 8);
+    mem[TRECC] = 0;
+    mem[TRECQ] = 0;
     mem[LATCH] = 0xFF;
 }
 
@@ -539,7 +551,7 @@ static void v_neg3(void)
 
 int main(void)
 {
-    mem = calloc(MEMSZ, 1u);
+    mem = calloc(IMGSZ, 1u);
     /* The base SIS_AT adds for a routine that takes no `mem`. */
     sis_host_image = mem;
     if (mem == NULL) {

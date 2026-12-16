@@ -277,7 +277,7 @@ void sis_script(uint8_t *mem, uint32_t slot,
                 cont = 1;
                 break;
             case 0xF:
-                sis_recctl(mem, slot, 1, 0, &t->rec);
+                sis_recctl(slot, 1, 0);
                 break;
             case 0x10:
                 scr_put32(mem, slot + 0x0C,

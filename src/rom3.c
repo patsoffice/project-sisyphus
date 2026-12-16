@@ -1230,23 +1230,23 @@ __attribute__((section(".rom3_shim"))) void rom3_28dea(void)
  * one cell, two readings, and the map now says so. Only the counter at
  * $40075C is new.
  *
- * `mem` DID NOT DROP HERE, and that is a deliberate exception. The
- * rule is to drop it on the way into ROM3, but sis_recctl calls
- * sis_unqueue, which has six call sites across dchain.c, respawn.c and
- * slots.c - a wider refactor than one substitution should carry. The
- * cells are all absolute from the map, so nothing can drift; it is the
- * base argument that stays, as rom3_effort and rom3_tilt keep theirs.
- */
-static const struct sis_recctl rom3_recctl = {
-    .req = SIS_PUBREQ_CELLS_ADDR + 4u,
-    .cnt = SIS_RECCOUNT_ADDR,
-    .q = SIS_DLIST_ADDR,
-    .t1 = SIS_IDMAP_ADDR
-};
-
+ * `mem` DID NOT DROP HERE AT FIRST, and the note called it a deliberate
+ * exception: sis_recctl calls sis_unqueue, which has six call sites
+ * across dchain.c, respawn.c and slots.c, and refactoring those was
+ * more than one substitution should carry. IT STILL IS, and the drop
+ * did not need it. sis_unqueue keeps its base and sis_recctl hands it
+ * SIS_AT(0), which is that base exactly - a null pointer the offsets
+ * make absolute on a board, the image pointer on a host.
+ *
+ * SO THIS COLLAPSED TOO. The shim pushed four longs and a struct
+ * pointer, the base as a literal zero and the sub-op narrowed from a
+ * byte through an address register, for 149 cycles of wrapper against a
+ * ROM routine of 155: more wrapper than routine. The four cells are
+ * read in place and the sub-op narrows inside, so three longs go
+ * straight through. */
 __attribute__((section(".rom3_shim"))) void rom3_12f44(uint32_t rec,
                                                        int32_t sub,
                                                        uint32_t ptr)
 {
-    sis_recctl(ROM3_MEM, rec, (int)(int8_t)sub, ptr, &rom3_recctl);
+    sis_recctl(rec, sub, ptr);
 }

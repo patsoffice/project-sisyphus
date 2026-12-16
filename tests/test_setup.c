@@ -195,6 +195,12 @@ static void base_mem(uint16_t state)
      * MEM_IMAGE_SIZE and so survives base_mem's clear, which is why it
      * is written here on every staging rather than once. */
     put16(mem_image, SIS_TILT_STATE_ADDR, state);
+    /* sis_recctl's four cells, also past MEM_IMAGE_SIZE and so also
+     * survivors of the clear above. */
+    memset(mem_image + SIS_PUBREQ_CELLS_ADDR, 0, 0x20u);
+    memset(mem_image + SIS_IDMAP_ADDR, 0, 0x40u);
+    mem_image[SIS_RECCOUNT_ADDR] = 0;
+    memset(mem_image + SIS_DLIST_ADDR, 0, 0x10u);
     sis_list_reset(slots, list);
 }
 
@@ -919,11 +925,15 @@ static void run_place(int c1, int c2, int full)
 #define N_REC 0x3200u
 #define N_STRIDE 0x28u
 #define N_N 9u
-#define N_Q 0x3300u
-#define N_T1 0x3310u
+/* sis_recctl's queue and compare table, AT THEIR REAL ADDRESSES: the
+ * routine reads them out of the map rather than off a context. All
+ * four of its cells are past MEM_IMAGE_SIZE, so base_mem clears them
+ * by name. */
+#define N_Q SIS_DLIST_ADDR
+#define N_T1 SIS_IDMAP_ADDR
 #define N_ENTRY 0x3320u
-#define Q_REQ 0x3330u
-#define Q_CNT 0x3338u
+#define Q_REQ (SIS_PUBREQ_CELLS_ADDR + 4u)
+#define Q_CNT SIS_RECCOUNT_ADDR
 
 /* $12DAE fixture map, mirroring tests/models/setup_model.py:
  * caller record plus the shared drive table (same ROM
@@ -972,10 +982,8 @@ static void run_plant(uint32_t ptr)
     t.mem = mem_image;
     t.ptr_addr = ptr;
     t.ftab_addr = F_TAB;
-    t.req_addr = 0x1A20u;
-    t.cnt_addr = 0x1A24u;
-    t.q_addr = 0x1A28u;
-    t.t1_addr = 0x1A30u;
+    /* req/cnt/q/t1 were wired here; sis_recctl reads all four out of
+     * the map now. The image already spans them. */
     sis_plantrec(&t);
 }
 
@@ -1713,10 +1721,8 @@ static void run_dfa(unsigned int level, int c1, int c2)
     t.base9c = H_BASE;
     t.ptab_addr = D_PTAB;
     t.randcell = D_RCELL;
-    t.ctl.req = Q_REQ;
-    t.ctl.cnt = Q_CNT;
-    t.ctl.q = N_Q;
-    t.ctl.t1 = N_T1;
+    /* ctl's four cells were wired here; sis_recctl reads them out of
+     * the map now. */
     sis_transplant(&t);
 }
 
@@ -1739,10 +1745,8 @@ static void fill_12fd0(struct sis_12fd0 *t2, struct sis_13068 *drive)
     t.plant.mem = mem_image;
     t.plant.ptr_addr = G_PTR;
     t.plant.ftab_addr = F_TAB;
-    t.plant.req_addr = 0x1A20u;
-    t.plant.cnt_addr = 0x1A24u;
-    t.plant.q_addr = 0x1A28u;
-    t.plant.t1_addr = 0x1A30u;
+    /* plant's four recctl cells were wired here; the routine reads
+     * them out of the map now. */
     t.copy.mem = mem_image;
     t.copy.dst_addr = H_COPY_DST;
     t.copy.src_addr = H_COPY_SRC;
@@ -2301,10 +2305,8 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level, int c1,
     t.drive.base9c = H_BASE;
     t.drive.ptab_addr = D_PTAB;
     t.drive.randcell = Q_GRAND;
-    t.drive.ctl.req = Q_REQ;
-    t.drive.ctl.cnt = Q_CNT;
-    t.drive.ctl.q = N_Q;
-    t.drive.ctl.t1 = N_T1;
+    /* drive's four recctl cells were wired here; the routine reads
+     * them out of the map now. */
     t.seed.rec = Q_18R;
     t.seed.randcell = Q_GRAND;
     t.seed.foe = q_foe_s;

@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
+#include "memmap.h"
 #include "script.h"
 
 #define SLOT 0x100u
@@ -43,10 +44,16 @@
 #define SPAWN 0x7A0u
 #define SEND 0x7C0u
 #define BTAB 0x7E0u
-#define RECQ 0x900u
-#define RECT1 0x940u
-#define RECCNT 0x980u
-#define RECU 0x990u
+/* sis_recctl's four cells, AT THEIR REAL ADDRESSES: the routine reads
+ * them out of the map now rather than off a context. They used to sit
+ * at 0x900-0x990 with the request and the queue deliberately sharing
+ * one address and the queue overridden per case; the real cells are
+ * distinct, which is the truer arrangement. All four lie past the
+ * region fresh() clears, so clear_reccells() below does them. */
+#define RECQ (SIS_PUBREQ_CELLS_ADDR + 4u)
+#define RECT1 SIS_IDMAP_ADDR
+#define RECCNT SIS_RECCOUNT_ADDR
+#define RECU SIS_DLIST_ADDR
 #define RSTATE 0xA00u
 #define RFLAGS 0xA02u
 #define RTIMER 0xA04u
@@ -55,7 +62,12 @@
 #define RSTAB 0xE00u
 #define RSCR 0xE80u
 
+/* The region fresh() clears. The IMAGE is larger, because sis_recctl's
+ * cells live at their real addresses out past work RAM; clearing all
+ * of that per case would touch every page the calloc leaves alone on
+ * purpose, so the few cells past MEMSZ are cleared by name. */
 #define MEMSZ 0x1E000u
+#define IMGSZ (SIS_PUBREQ_CELLS_ADDR + 0x20u)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -134,15 +146,23 @@ static void base_script(struct sis_script *t)
     t->spawn.spawn = SPAWN;
     t->spawn.send = SEND;
     t->spawn.btab = BTAB;
-    t->rec.req = RECQ;
-    t->rec.cnt = RECCNT;
-    t->rec.q = RECQ;
-    t->rec.t1 = RECT1;
+    /* rec.req/cnt/q/t1 were wired here; sis_recctl reads all four out
+     * of the map, so the fixture stages them instead of naming them. */
+}
+
+/* The four sis_recctl cells, which sit past MEMSZ. */
+static void clear_reccells(void)
+{
+    memset(mem + RECQ, 0, 8);
+    memset(mem + RECT1, 0, 8);
+    mem[RECCNT] = 0;
+    mem[RECU] = 0;
 }
 
 static void fresh(void)
 {
     memset(mem, 0, MEMSZ);
+    clear_reccells();
     mem[LATCH] = 0xFF;
     mem[Q] = 0xFF;
     put16(mem, NSLOTS, 1);
@@ -428,8 +448,10 @@ static void v_op0f(void)
     mem[SLOT + 0x19] = 9;
     put32(mem, RECQ, SLOT);
     mem[RECCNT] = 3;
+    /* The queue head terminates the unqueue walk at once. It used to
+     * be pointed at a spare cell per case; the queue is $4003BC now,
+     * so the terminator goes there. */
     mem[RECU] = 0xFF;
-    t.rec.q = RECU;
     put32(mem, RECT1, 0xFFFFFFFFu);
     put32(mem, RECT1 + 4, 0xFFFFFFFFu);
     wscript(SCRIPT, prog, 1);
@@ -710,7 +732,7 @@ static void r_real(void)
 
 int main(void)
 {
-    mem = calloc(MEMSZ, 1u);
+    mem = calloc(IMGSZ, 1u);
     /* The base SIS_AT adds for a routine that takes no `mem`. */
     sis_host_image = mem;
     if (mem == NULL) {

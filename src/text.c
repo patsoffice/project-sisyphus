@@ -149,7 +149,7 @@ static void text_loop4(uint8_t *mem, const struct sis_text *t)
         if (mem[r + 0x18] != 1)
             continue;
         if (mem[r + 0x1A] == 4) {
-            sis_recctl(mem, r, 1, 0, &t->loop.rec);
+            sis_recctl(r, 1, 0);
         } else if (mem[r + 0x1A] == 2) {
             uint32_t cls;
 
