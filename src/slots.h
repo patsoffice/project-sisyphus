@@ -1015,7 +1015,6 @@ void sis_176d2(uint32_t slot, const struct sis_176d2 *t);
  * Every answer that is not 0 gains the lane's own word from
  * `lanes`. */
 struct sis_177f8 {
-    uint8_t *mem;
     uint32_t desc;    /* $400474, pointing at the height block */
     uint32_t bias;    /* $400988, long and low word both */
     uint32_t map;     /* $40065A */
