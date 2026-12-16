@@ -91,15 +91,37 @@ Cartridge routines, out of the 221 at or above $10000:
 | diagnostic modes | 7450f | 53 |
 | two-player game | 2369f | 155 |
 | recorded game (`tests/phosphor/movies/`) | - | 177 |
-| high-score and death | 11741f | see below |
-| **union** | | **183** |
-| **reached by nothing** | | **38** |
+| high-score and death | 13435f | +2 uniquely |
+| **union** | | **185** |
+| **reached by nothing** | | **36** |
 
 ATTRACT IS A STRICT SUBSET of the game sessions: it uniquely
 contributes zero. The diagnostic movie uniquely adds four ($1A236,
 $1A286, $1A41E, $028468), the two-player one adds a single routine
 ($017934), the recorded game five ($011B18, $014DEC, $016A20, $016E8E,
-$025C74) and the high-score run one ($01216A, from frame 5674).
+$025C74) and the high-score run TWO - $01216A from frame 12652 and
+$01CD00 from frame 2366.
+
+THE HIGH-SCORE ROW WAS COUNTED TWICE, BADLY, AND BOTH TIMES ARE WORTH
+KEEPING. The first recording was taken against OUR build and spans
+11741 frames; re-recorded against the Atari ROMs it spans 13435, and
+the frames above are the second one's. The dark set was published as 38
+before either was folded in, which is how $1216A and $1CD00 came to sit
+on a list of routines nothing reaches while a tracked session reached
+both. A census is only as current as the last movie added to it.
+
+$1CD00 IS WORTH A NOTE because its gating is the opposite of rare. It
+is the surface collision resolver - walk a plane group from $24C5E,
+take two sample points of the object, and bounce, slide, or on a hard
+enough impact play sound $46 and destroy it, which for a player slot is
+death. Its ONLY caller is $29CCE, and $29CCE runs in every session:
+attract from frame 378, two-player from 549, the recorded game from
+179. So the collision driver is always running and only one session
+ever dispatches into this resolver, because the eight call sites are
+each behind a condition. Patrick identified the condition from the
+gameplay: a marble going through a TUBE, which is a plane group of its
+own, and the position written back from $400684/$400688/$40068C on
+both the bounce and slide paths is the de-penetration that implies.
 
 THE DIAGNOSTIC MODES ARE MOSTLY A BIOS EXERCISE. 54 of the 119
 motherboard routines run inside that movie against 53 cartridge ones,
@@ -110,7 +132,7 @@ self-test touches, in screen-sized clusters ($5236-$5584 at frames
 1614-1616, $3A08/$3A54/$3A6A/$5388 at 2680-2682, $32BA/$33F4/$1E3E at
 5128).
 
-## The 38 nothing reaches
+## The 36 nothing reaches
 
 Every one is already ported, so this is a WITNESS problem rather than a
 porting one. They cluster:
@@ -122,8 +144,10 @@ porting one. They cluster:
     $18xxx, 5 - $186AC $18972 $18A88 $18FFA $190EE
     $1D0xx-$1D2xx, 3 - $1D06A $1D1EC $1D242
     $28xxx, 4 - $2822E $28D02 $28E00 $28FDE
-    and $11AC2 $1286E $12D46 $13D38 $15FE6 $1BB28 $1CD00 $2648C
-        $26CFA
+    and $11AC2 $1286E $12D46 $13D38 $15FE6 $1BB28 $2648C $26CFA
+
+$1216A and $1CD00 were on this list until the high-score session was
+folded in; $1216A is substituted now and $1CD00 is reached.
 
 SPAWNING IS NOT THE MISSING INGREDIENT, which is the useful negative
 result here. Enemies do spawn in attract - $18E6C, sis_spawnrec, enters
