@@ -29,6 +29,7 @@
 #include <stdint.h>
 
 #include "extents.h"
+#include "frame.h"
 #include "machine.h"
 #include "memmap.h"
 #include "phys.h"
@@ -82,6 +83,7 @@ void rom3_1caba(void);
 int32_t rom3_1216a(int32_t v);
 int32_t rom3_28468(void);
 void rom3_26196(uint32_t slot);
+void rom3_28dea(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1148,4 +1150,40 @@ __attribute__((section(".rom3_shim"))) void rom3_26196(uint32_t slot)
 
     sis_dampen(ROM3_SLOT(slot), SIS_RESCALE_CURVE_ADDR, primary,
                SIS_SCORE_REQUEST_ADDR);
+}
+
+/* $28DEA: the frame pacer, and the widest reach left on the board -
+ * SEVENTEEN call sites, entered 79 times in attract from frame 246.
+ *
+ * Five instructions: clear the VBLANK tick at $400016, spin until the
+ * interrupt puts it back, bump the heartbeat at $4003F0, return. No
+ * arguments - both cells are immediates - so the shim only supplies
+ * the two pointers our port takes.
+ *
+ * THE HEARTBEAT IS NOT A COUNTER OF OUR CHOOSING. $28788's deadman
+ * compares $4003F0 against $4003F2 and reboots the board after 21
+ * frames with no change, so a pacer that counted into a private byte
+ * would leave the watched cell frozen and reset the machine. board.c
+ * records the same thing about its own wiring; the map cell says it
+ * where a reader will trip over it.
+ *
+ * THE WRAPPER IS FREE HERE, uniquely. Every other shim pays for its
+ * argument shuffling - see the wrapper-tax issue - but this routine
+ * SPINS on a hardware cell, so whatever the shim costs is absorbed by
+ * spinning that much less. The pacer takes exactly as long either way,
+ * which is also why its cycle ratio means nothing: it measures where
+ * in the frame the call landed, not the code.
+ *
+ * THE ROW SEES THE WAIT TOO, which was not the expectation. The guess
+ * here was that only the heartbeat bump could be witnessed - a port
+ * that forgot to clear the tick would fall through the spin and still
+ * bump the counter identically. It is caught, 59 of 60, and so is
+ * dropping the spin outright: the row reads the TICK ON ENTRY, and a
+ * pacer that does not wait changes what that cell holds by the time
+ * the next call arrives. An input read before the call witnesses the
+ * last call's timing. */
+__attribute__((section(".rom3_shim"))) void rom3_28dea(void)
+{
+    sis_frame_wait((volatile uint8_t *)ROM3_SLOT(SIS_TICK_ADDR),
+                   (volatile uint8_t *)ROM3_SLOT(SIS_HEARTBEAT_ADDR));
 }

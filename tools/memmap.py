@@ -287,6 +287,30 @@ CELLS = [
         "caller that does get there wants this settled first.",
     ),
     (
+        "sis_tick",
+        0x400016,
+        1,
+        RAM,
+        "The VBLANK tick: $10116 bumps it every interrupt and $28DEA "
+        "CLEARS it and then spins until it comes back, which is the "
+        "whole of the game's frame pacing. A byte, read and written as "
+        "one, and volatile in every sense that matters - a port that "
+        "lets a compiler lift the spin's read out of the loop hangs.",
+    ),
+    (
+        "sis_heartbeat",
+        0x4003F0,
+        4,
+        RAM,
+        "The frame counter $28DEA bumps once a frame, at +$0, and the "
+        "copy the deadman compares it against, at +$2.\n"
+        "IT IS NOT A PRIVATE COUNTER, which is the thing to know before "
+        "pointing a port at a byte of its own: $28788 compares the two "
+        "and reboots the board through sis_deadman after 21 frames with "
+        "no change. A pacer that counts somewhere else leaves the cell "
+        "the deadman watches frozen, and the board resets.",
+    ),
+    (
         "sis_inputdbnc",
         0x4003A8,
         6,

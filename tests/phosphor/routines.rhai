@@ -1336,6 +1336,50 @@ fn routines(AT, LEN) {
         "after": [],
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $28DEA, THE FRAME PACER: clear the VBLANK tick, spin until
+        // the interrupt returns it, bump the heartbeat. Five
+        // instructions, no arguments, no answer - and SEVENTEEN call
+        // sites, the widest reach of anything left, entered 79 times in
+        // attract from frame 246.
+        //
+        // THE FIRST SUBSTITUTED ROUTINE THAT SPINS, which changes what
+        // the two measurements mean. Its cycle ratio reports where in
+        // the frame each call landed rather than anything about the
+        // code, because the spin swallows the difference - which is
+        // also why the shim's wrapper is free here when it costs every
+        // other row something.
+        //
+        // THE HEARTBEAT IS THE WITNESS, at sis_heartbeat +$0, and it is
+        // a real one: $28788's deadman compares it against +$2 and
+        // reboots the board after 21 frames without a change, so a
+        // pacer that failed to bump it would take the machine down
+        // rather than merely disagree.
+        //
+        // AND IT SEES THE WAIT, which the row was not expected to. All
+        // four breaks are caught:
+        //   the heartbeat not bumped          60 of 60
+        //   the heartbeat bumped twice        60 of 60
+        //   the tick never cleared            59 of 60
+        //   the spin dropped entirely         59 of 60
+        // The last two work because `inputs` reads the TICK ON ENTRY: a
+        // pacer that does not wait changes what that cell holds by the
+        // time the next call arrives. An input read BEFORE a call can
+        // witness the previous call's timing, which is worth knowing
+        // for any routine whose effect is when it returns rather than
+        // what it wrote.
+        "name": "28DEA",
+        "control": 0x28DEA,
+        "nargs": 0,
+        /* the tick on the way in, before the routine clears it */
+        "inputs": [[AT.sis_tick, 1]],
+        "before": [],
+        "outputs": [],
+        /* the heartbeat, and the deadman's copy beside it */
+        "after": [[AT.sis_heartbeat, 1], [AT.sis_heartbeat + 2, 1]],
+        "warmup": 240,
+        "answer": false
     }
     ]
 }
