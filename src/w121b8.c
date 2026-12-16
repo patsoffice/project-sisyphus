@@ -63,7 +63,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     t6g_put16(mem, r->g698, 0xFFFFu);
     primary = shell_primary(slot, &d->t);
     sis_rbab2(mem, slot, r);
-    ground = sis_rground(mem, 0, r);
+    ground = sis_rground(0, r);
     if (t6g_wrap32((uint32_t)ground - t6g_u32(mem, slot + 0x14u)) >
         0x100000) {
         if (primary) {
@@ -145,7 +145,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         sup.dis = d->sup.dis;
         sup.latch = d->sup.latch;
         sup.t0 = d->sup.t0;
-        sup.ground = sis_rground(mem, 0, r);
+        sup.ground = sis_rground(0, r);
         sis_support(mem + slot, &sup);
         g2 = sup.ground;
         dz = sis_abs32(t6g_wrap32(t6g_u32(mem, slot + 0x14u) -

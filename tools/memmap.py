@@ -173,6 +173,80 @@ CELLS = [
         "it and tools/checksum.py solves the fixups it names.",
     ),
     (
+        "sis_playfield",
+        0xA00000,
+        0x2000,
+        HARD,
+        "The playfield $12174 clears, 2048 longs. $1CABA uses the base "
+        "as the window a screen offset is added to, which is the only "
+        "reader that wants it as a NUMBER rather than a destination. "
+        "Board-fixed; nothing can move it.",
+    ),
+    (
+        "sis_rlinks",
+        0x40076E,
+        0x21E,
+        RAM,
+        "The link table $1CABA follows: an extent word under $1000 and "
+        "at or above $800 is an index back into this table, chased "
+        "until it leaves that window. THE LENGTH IS THE GAP to "
+        "sis_hudrec at $40098C, not a measured extent - $1CBC4 masks "
+        "the index to $7FE, which would reach far past that, so the "
+        "words it actually follows must be bounded well below the "
+        "mask. The map refusing the overlap is what raised it.",
+    ),
+    (
+        "sis_rstep0",
+        0x24B3A,
+        0x12,
+        ROM,
+        "The step triples $1CABA walks, one per corner: three words "
+        "each of a sub-step, a cell step and an output step. $1CAF4 "
+        "takes this arm when the cell index is even.",
+    ),
+    (
+        "sis_rstep1",
+        0x24B4C,
+        0x12,
+        ROM,
+        "The odd-parity arm of sis_rstep0, taken at $1CB00. The two "
+        "abut, which is why $1CAF4 can pick between them with a single "
+        "bit of the index.",
+    ),
+    (
+        "sis_rshift",
+        0x1ED0A,
+        0x58,
+        ROM,
+        "Two byte tables $1CABA indexes by its sub-cell: +$00 gives the "
+        "offset subtracted from the window address, +$2C the shift "
+        "applied to the long read there. $1CB40 and $1CB50 read them, "
+        "and the $2C between the halves is what sets the length.",
+    ),
+    (
+        "sis_rwindow",
+        0x1EB3A,
+        0xEE,
+        ROM,
+        "Screen offsets $1CB30 adds to the playfield base, indexed by "
+        "the cell's low byte with bit 0 cleared. THE LENGTH IS THE GAP "
+        "to sis_difftab at $1EC28, not a measured extent: the $FE mask "
+        "at $1CB30 would reach $1EC38, eighteen bytes into that table, "
+        "so either the index is bounded below $EE in practice or these "
+        "two tables are one. Overlapping difftab is what the map "
+        "refused, which is the only reason the question was asked.",
+    ),
+    (
+        "sis_rbias",
+        0x1ED62,
+        0x40,
+        ROM,
+        "The bias table $1CACA reads when an extent word carries a "
+        "neighbor code: $1000 means take no bias, anything else is "
+        "subtracted from the corner height. Indexed by six bits of the "
+        "word, so 32 entries.",
+    ),
+    (
         "sis_palette",
         0xB00000,
         2048,

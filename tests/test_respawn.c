@@ -41,7 +41,16 @@
 #define DISP 0x13A0u
 #define EXTB 0x1400u
 #define E1C28 0x1500u
+/* T65A is the TABLE; T65PTR is the cell that points at it. $1CB5A
+ * reads a long from that cell and indexes what it finds, which this
+ * fixture used to skip - it put the table where the pointer goes and
+ * the port read it the same way, so both were wrong together and the
+ * test passed. On a board t65a is sis_tsearch_bounds, whose first
+ * long holds the terrain table's address, and reading the pointer's
+ * own bytes as extent words cost every enemy that spawns on terrain.
+ * The pointer lives in the gap above NSL. */
 #define T65A 0x1560u
+#define T65PTR 0x1AF0u
 #define ED0A 0x1600u
 #define EB3A 0x1620u
 #define ED36 0x1640u
@@ -168,7 +177,8 @@ static void base_respawn(struct sis_respawn *t)
     t->state = RSTATE;
     t->win = WIN;
     t->extb = EXTB;
-    t->t65a = T65A;
+    t->t65a = T65PTR;
+    put32(mem, T65PTR, T65A);
     t->ed0a = ED0A;
     t->eb3a = EB3A;
     t->ed36 = ED36;
@@ -577,7 +587,7 @@ static void v_caba(void)
     put16(mem, T65A, 0);
     put32(mem, PIB, 0x1C00);
     put16(mem, 0x1C00 + 0x18, 5);
-    sis_rcaba(mem, &t);
+    sis_rcaba(&t);
     check(get16(mem, E1C28) == 0 && get16(mem, E1C28 + 30) == 0,
           "g0 w0");
 
@@ -593,7 +603,7 @@ static void v_caba(void)
     put16(mem, EXTB, 0x0100);
     put32(mem, PIB, 0x1C00);
     put16(mem, 0x1C00 + 0x18, 5);
-    sis_rcaba(mem, &t);
+    sis_rcaba(&t);
     check(get16(mem, E1C28) == 0xE3u, "g0b w0");
     check(get16(mem, E1C28 + 30) == 0xE3u, "g0b w30");
 }
@@ -707,7 +717,7 @@ static void v_wind_ground(void)
     put16(mem, C36, 0x0020);
     put16(mem, M69E, 0x0002);
     put16(mem, M69E + 2, 0x0003);
-    check(sis_rground(mem, 0, &t) == 0x000D0000, "h0 ret");
+    check(sis_rground(0, &t) == 0x000D0000, "h0 ret");
     check(get16(mem, G6A4) == 12, "h0 g4");
     check(get16(mem, G6A6) == 16, "h0 g6");
 
@@ -719,7 +729,7 @@ static void v_wind_ground(void)
     put16(mem, C42, 0x0004);
     put16(mem, M69E, 0x0002);
     put16(mem, M69E + 2, 0x0003);
-    check(sis_rground(mem, 0, &t) == 0x000B8000, "h0b ret");
+    check(sis_rground(0, &t) == 0x000B8000, "h0b ret");
 
     fresh();
     base_respawn(&t);
@@ -734,7 +744,7 @@ static void v_wind_ground(void)
     put16(mem, 0x1C00 + 0x18, 5);
     put16(mem, M69E, 0x0002);
     put16(mem, M69E + 2, 0x0003);
-    check(sis_rground(mem, 1, &t) == 0, "h0c ret");
+    check(sis_rground(1, &t) == 0, "h0c ret");
     check(get16(mem, E1C28) == 0, "h0c out");
 }
 

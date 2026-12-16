@@ -494,7 +494,7 @@ romset: $(ROMSET)
 # the shims: adding a file here costs only what the shims reach in it.
 ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c src/machine.c \
             src/phys.c src/interp.c src/extents.c \
-            src/overlap.c
+            src/overlap.c src/respawn.c
 ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS))
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin
@@ -718,7 +718,12 @@ check-cycles: $(CYCLE_LOGS)
 # so a swapped MAME_ROMS cannot hide behind an up-to-date romset/
 # and skip verification: check-ourboot opens with --no-verify.
 .PHONY: check-roms
-check-roms:
+# $(BIN) BECAUSE cartrom.py READS IT. The recipe says --check-only and
+# verifies the MAME set, but collect() opens our own cartridge too, so
+# a run before the image exists dies on build/game.bin. Serially it
+# never did: something else had always built it first. Under the
+# default -j8 this target can start before `all` has got there.
+check-roms: $(BIN)
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --check-only
 
 check-ourboot: check-roms $(ROMSET) $(ELF)

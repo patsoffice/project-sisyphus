@@ -262,4 +262,40 @@ static inline void wr_be32(uint8_t *p, uint32_t v)
     wr_l(p, 0, v);
 }
 
+/* THE SAME FOUR BY ADDRESS, for the routines that take no `mem`.
+ *
+ * A routine in ROM3 reaches every cell absolutely, as the ROM does, so
+ * its reads spell out as rd_be16(SIS_AT(a)) - which says the same
+ * thing twice and reads badly where a routine does it thirty times.
+ * These are that pair, named once. SIS_AT is nothing on a board and
+ * the image base on a host, so neither is an instruction there.
+ *
+ * They are NOT a replacement for the pointer forms. Walk a record or a
+ * table with a cursor and use rd_be16 on it: an address recomputed per
+ * access is the indexed-mode cost $18FD0 and $1ABD4 both measured. */
+static inline uint16_t at_u16(uint32_t a)
+{
+    return rd_be16(SIS_AT(a));
+}
+
+static inline int16_t at_s16(uint32_t a)
+{
+    return (int16_t)rd_be16(SIS_AT(a));
+}
+
+static inline uint32_t at_u32(uint32_t a)
+{
+    return rd_be32(SIS_AT(a));
+}
+
+static inline uint8_t at_b(uint32_t a)
+{
+    return *SIS_AT(a);
+}
+
+static inline void at_put16(uint32_t a, uint16_t v)
+{
+    wr_be16(SIS_AT(a), v);
+}
+
 #endif /* SISYPHUS_MEMBUS_H */

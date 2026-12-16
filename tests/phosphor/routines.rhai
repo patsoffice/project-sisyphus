@@ -879,6 +879,51 @@ fn routines(AT, LEN) {
         // - $1A7A8's lesson, reached from the other end.
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $1CC62, the ground query: subtract one pair of extent words
+        // from another, scale by the two sub-tile fractions, and hand
+        // back a 16.16 height. 20 call sites, the most of anything
+        // left, and ONE STACK ARGUMENT - the rebuild flag, read as a
+        // byte.
+        //
+        // THE ANSWER MOVES: 120 calls from frame 370 gave 34 distinct
+        // values of D0, and breaking the height arithmetic - a shift
+        // of 15 where the ROM has 16 - fails this row at once. The
+        // subtraction, both scales, the +$3A/+$3C writes and the
+        // 16.16 packing are all covered.
+        //
+        // THE ARM SELECTION IS NOT, and a teeth test said so: the row
+        // passes with the +$38 test INVERTED. The flag itself varies -
+        // 0 on 46 of those calls and 1 on 74 - but the two arms
+        // compute the SAME THING on this data. They read the extent
+        // table at indices 2, 7, 8 and 13, and in attract it holds
+        // four groups of four with the groups uniform, so c2c equals
+        // c42 and c36 equals c38; arm A is (c38-c42, c36-c38) and arm
+        // B is (c36-c2c, c2c-c42), which under that equality are the
+        // same pair. A flag varying is not a branch being tested -
+        // $1C676's lesson, arrived at from the other direction.
+        //
+        // REBUILD IS 0 ON EVERY ATTRACT CALL, so $1CABA - our
+        // sis_rcaba, eight more context fields - never runs here. It
+        // is wired in the shim regardless, because the ROM's own
+        // callers pass 1 in a played game. THIS ROW DOES NOT COVER IT.
+        //
+        // The inputs are the four extent words it reads, the flag, and
+        // the two scales; the witness is the answer plus the two
+        // deltas it writes at +$3A and +$3C.
+        "name": "1CC62",
+        "control": 0x1CC62,
+        "nargs": 1,
+        "inputs": [[AT.sis_cells + 0x1190, 2], [AT.sis_cells + 0x119A, 2],
+                   [AT.sis_cells + 0x119C, 2], [AT.sis_cells + 0x11A6, 2],
+                   [AT.sis_dispblock + 0x38, 2],
+                   [AT.sis_dispblock + 0x34, 4]],
+        "outputs": [],
+        "after": [[AT.sis_dispblock + 0x3A, 4]],
+        "warmup": 370,
+        // D0 is the height, and it is the whole point of the routine.
+        "answer": true
     }
     ]
 }

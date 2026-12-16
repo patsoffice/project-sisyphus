@@ -44,6 +44,10 @@ static inline void rsp_put32(uint8_t *mem, uint32_t off, uint32_t v)
     wr_l(mem, off, v);
 }
 
+/* The $1CC62 closure - sis_rcaba, rcaba_word and sis_rground - takes
+ * no `mem` and reaches its 21 context cells through membus.h's at_*
+ * accessors. The rest of this file still threads a base. */
+
 /* Wrap a computed value to a signed word, as add.w/sub.w do. */
 static int16_t rsp_wrap(int v)
 {
@@ -145,35 +149,33 @@ void sis_rbab2(uint8_t *mem, uint32_t slot,
     rsp_put16(mem, t->g694, rsp_u16(mem, slot + 0x14));
     rsp_publish(mem, slot, t->disp);
     if (a1 != rsp_s16(mem, t->g696) || a4 != rsp_s16(mem, t->g698))
-        sis_rcaba(mem, t);
+        sis_rcaba(t);
 }
 
 /* One extent word: follow links at $800 and up until the
  * value drops below $1000. */
-static uint16_t rcaba_word(const uint8_t *mem,
-                           const struct sis_respawn *t, uint16_t w)
+static uint16_t rcaba_word(const struct sis_respawn *t, uint16_t w)
 {
     for (;;) {
         if (w >= 0x1000)
             break;
         if (w < 0x800)
             break;
-        w = rsp_u16(mem, t->t76e + (uint32_t)(w & 0x7FEu));
+        w = at_u16(t->t76e + (uint32_t)(w & 0x7FEu));
     }
     return w;
 }
 
-void sis_rcaba(uint8_t *mem, const struct sis_respawn *t)
+void sis_rcaba(const struct sis_respawn *t)
 {
-    int16_t s = rsp_wrap((int)rsp_s16(mem, t->g698) + 1 +
-                         (int)rsp_s16(mem, t->g696) - 0x15);
-    int16_t s9 = rsp_wrap(((int)s >> 1) +
-                          (0x15 - (int)rsp_s16(mem, t->g696)));
+    int16_t s = rsp_wrap((int)at_s16(t->g698) + 1 +
+                         (int)at_s16(t->g696) - 0x15);
+    int16_t s9 = rsp_wrap(((int)s >> 1) + (0x15 - (int)at_s16(t->g696)));
     uint32_t u = (uint32_t)(int32_t)s;
     uint32_t steps = (u & 1u) ? t->stp1 : t->stp0;
     uint32_t a4 = (t->extb + (uint32_t)((int32_t)s * 2)) & 0xFFFFFFFFu;
-    uint32_t pi = rsp_u32(mem, t->pib);
-    int16_t smax = rsp_s16(mem, pi + 0x18);
+    uint32_t pi = at_u32(t->pib);
+    int16_t smax = at_s16(pi + 0x18);
     uint32_t out = t->outb;
     int d3;
 
@@ -182,7 +184,7 @@ void sis_rcaba(uint8_t *mem, const struct sis_respawn *t)
             unsigned int k;
 
             for (k = 0; k < 4; k++)
-                rsp_put16(mem, out + k * 2u, 0);
+                at_put16(out + k * 2u, 0);
         } else {
             uint16_t u8 = (uint16_t)u & 0xFFu;
             int16_t s3 = s9;
@@ -193,22 +195,22 @@ void sis_rcaba(uint8_t *mem, const struct sis_respawn *t)
 
             if (u8 & 1u)
                 s3 = rsp_wrap((int)s3 + 0x16);
-            a3 = (t->win + rsp_u16(mem, t->eb3a + (uint32_t)(u8 & 0xFEu))) &
+            a3 = (t->win + at_u16(t->eb3a + (uint32_t)(u8 & 0xFEu))) &
                  0xFFFFFFFFu;
-            db = mem[(uint32_t)((int32_t)t->ed0a + (int32_t)s3) &
-                     0xFFFFFFFFu];
+            db = at_b((uint32_t)((int32_t)t->ed0a + (int32_t)s3) &
+                      0xFFFFFFFFu);
             a3 = (a3 + (uint32_t)db - 2u) & 0xFFFFFFFFu;
-            v = rsp_u32(mem, a3);
-            db = mem[(uint32_t)((int32_t)t->ed0a + 0x2C + (int32_t)s3) &
-                     0xFFFFFFFFu];
+            v = at_u32(a3);
+            db = at_b((uint32_t)((int32_t)t->ed0a + 0x2C + (int32_t)s3) &
+                      0xFFFFFFFFu);
             v = (v >> (db & 63u)) & 0x7FEu;
-            w = rsp_u16(mem, t->t65a + v);
-            w = rcaba_word(mem, t, w);
+            w = at_u16(at_u32(t->t65a) + v);
+            w = rcaba_word(t, w);
             if (w >= 0x1000 && w < 0xF000) {
                 int16_t d0 = rsp_wrap((int)(w & 0x7Fu) - 0x40 +
-                                      (int)rsp_s16(mem, a4));
+                                      (int)at_s16(a4));
                 int16_t d1 = (int16_t)(((int16_t)w >> 6) & 0x3E);
-                uint16_t tv = rsp_u16(mem, t->ed62 + (uint32_t)(uint16_t)d1);
+                uint16_t tv = at_u16(t->ed62 + (uint32_t)(uint16_t)d1);
                 unsigned int k;
 
                 if (tv == 0x1000)
@@ -217,85 +219,80 @@ void sis_rcaba(uint8_t *mem, const struct sis_respawn *t)
                     d1 = rsp_wrap((int)d0 - (int)(int16_t)tv);
                 for (k = 0; k < 4; k++) {
                     if (w & (uint16_t)(0x1000u << k))
-                        rsp_put16(mem, out + k * 2u, (uint16_t)d0);
+                        at_put16(out + k * 2u, (uint16_t)d0);
                     else
-                        rsp_put16(mem, out + k * 2u, (uint16_t)d1);
+                        at_put16(out + k * 2u, (uint16_t)d1);
                 }
             } else if (w >= 0xF000) {
                 int16_t d = rsp_wrap((int)(w & 0x7Fu) - 0x40 +
-                                     (int)rsp_s16(mem, a4));
+                                     (int)at_s16(a4));
                 unsigned int k;
 
                 for (k = 0; k < 4; k++)
-                    rsp_put16(mem, out + k * 2u, (uint16_t)d);
+                    at_put16(out + k * 2u, (uint16_t)d);
             } else if (w == 0) {
                 unsigned int k;
 
                 for (k = 0; k < 4; k++)
-                    rsp_put16(mem, out + k * 2u, 0);
+                    at_put16(out + k * 2u, 0);
             } else {
-                uint32_t a0 = (rsp_u32(mem, pi) + w) & 0xFFFFFFFFu;
-                int16_t sv = rsp_wrap((int)rsp_s16(mem, a4) - 0x80);
+                uint32_t a0 = (at_u32(pi) + w) & 0xFFFFFFFFu;
+                int16_t sv = rsp_wrap((int)at_s16(a4) - 0x80);
                 unsigned int k;
 
                 for (k = 0; k < 4; k++) {
-                    uint8_t b = mem[(a0 + k) & 0xFFFFFFFFu];
+                    uint8_t b = at_b((a0 + k) & 0xFFFFFFFFu);
 
                     if (b == 0)
-                        rsp_put16(mem, out + k * 2u, 0);
+                        at_put16(out + k * 2u, 0);
                     else
-                        rsp_put16(mem, out + k * 2u,
-                                  (uint16_t)rsp_wrap((int)sv + b));
+                        at_put16(out + k * 2u,
+                                 (uint16_t)rsp_wrap((int)sv + b));
                 }
             }
         }
         {
-            int16_t step0 = rsp_s16(mem, steps);
+            int16_t step0 = at_s16(steps);
             int16_t step1;
             int32_t step2;
             int32_t dw;
 
             steps += 2u;
             s9 = rsp_wrap((int)s9 + (int)step0);
-            step1 = rsp_s16(mem, steps);
+            step1 = at_s16(steps);
             steps += 2u;
             s = rsp_wrap((int)s + (int)step1);
             u = (uint32_t)(int32_t)s;
             dw = rsp_wrap((int)step1 + (int)step1);
             a4 = (a4 + (uint32_t)dw) & 0xFFFFFFFFu;
-            step2 = rsp_s16(mem, steps);
+            step2 = at_s16(steps);
             steps += 2u;
             out = (out + (uint32_t)step2 + 8u) & 0xFFFFFFFFu;
         }
     }
 }
 
-int32_t sis_rground(uint8_t *mem, int rebuild,
-                    const struct sis_respawn *t)
+int32_t sis_rground(int rebuild, const struct sis_respawn *t)
 {
     int16_t g4;
     int16_t g6;
     int32_t c13;
 
     if (rebuild)
-        sis_rcaba(mem, t);
-    if (rsp_s16(mem, t->g6a2) == 0) {
-        g4 = rsp_wrap((int)rsp_s16(mem, t->c38) -
-                      (int)rsp_s16(mem, t->c42));
-        g6 = rsp_wrap((int)rsp_s16(mem, t->c36) -
-                      (int)rsp_s16(mem, t->c38));
+        sis_rcaba(t);
+    if (at_s16(t->g6a2) == 0) {
+        g4 = rsp_wrap((int)at_s16(t->c38) - (int)at_s16(t->c42));
+        g6 = rsp_wrap((int)at_s16(t->c36) - (int)at_s16(t->c38));
     } else {
-        g4 = rsp_wrap((int)rsp_s16(mem, t->c36) -
-                      (int)rsp_s16(mem, t->c2c));
-        g6 = rsp_wrap((int)rsp_s16(mem, t->c2c) -
-                      (int)rsp_s16(mem, t->c42));
+        g4 = rsp_wrap((int)at_s16(t->c36) - (int)at_s16(t->c2c));
+        g6 = rsp_wrap((int)at_s16(t->c2c) - (int)at_s16(t->c42));
     }
-    rsp_put16(mem, t->g6a4, (uint16_t)g4);
-    rsp_put16(mem, t->g6a6, (uint16_t)g6);
-    c13 = (int32_t)rsp_s16(mem, t->c42) << 16;
-    return (int32_t)(((int32_t)g4 * (int32_t)rsp_s16(mem, t->m69e) +
-                      (int32_t)g6 *
-                      (int32_t)rsp_s16(mem, t->m69e + 2u)) * 0x2000 +
+    at_put16(t->g6a4, (uint16_t)g4);
+    at_put16(t->g6a6, (uint16_t)g6);
+    c13 = (int32_t)at_s16(t->c42) << 16;
+    return (int32_t)(((int32_t)g4 * (int32_t)at_s16(t->m69e) +
+                      (int32_t)g6 * (int32_t)at_s16(t->m69e + 2u)) *
+                         0x2000 +
                      c13);
 }
 
@@ -420,7 +417,7 @@ void sis_rsetup(uint8_t *mem, uint32_t slot,
     rsp_put16(mem, t->g696, 0xFFFFu);
     sis_rbab2(mem, slot, t);
     rsp_put32(mem, slot + 0x14,
-              (uint32_t)sis_rground(mem, 0, t));
+              (uint32_t)sis_rground(0, t));
     mem[slot + 0x1B] = mem[t->g472];
     rsp_put32(mem, slot + 0x08, 0);
     rsp_put32(mem, slot + 0x04, 0);

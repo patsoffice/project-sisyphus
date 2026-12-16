@@ -559,7 +559,7 @@ void sis_marbplace(struct sis_marbplace *t)
                 setup_put16(mem, t->hi_addr, 0xFFFFu);
                 setup_put16(mem, t->lo_addr, 0xFFFFu);
                 sis_rbab2(mem, s, t->rsp);
-                g = sis_rground(mem, 0, t->rsp);
+                g = sis_rground(0, t->rsp);
                 setup_put32(mem, s + 0x14u, (uint32_t)g);
                 setup_put16(mem, s + 0x6Cu, 0xFFFFu);
                 setup_put32(mem, s + 0x04u, 0);
@@ -3306,7 +3306,7 @@ static void foe_step(uint8_t *mem, uint32_t slot,
         setup_put32(mem, slot + 0x0Cu, x + setup_u32(mem, slot));
         setup_put32(mem, slot + 0x10u, y + setup_u32(mem, slot + 4u));
         sis_1bb08(mem, slot, t->bb);
-        g = sis_rground(mem, 1, t->rsp);
+        g = sis_rground(1, t->rsp);
         setup_put32(mem, slot + 0x14u, (uint32_t)g);
         if ((int32_t)z != g) {
             mem[slot + 0x1Au] = (uint8_t)((int32_t)z > g ? 4 : 1);
@@ -3378,7 +3378,7 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
     uint32_t tgt;
 
     sis_1bb08(mem, slot, s->bb);
-    g = sis_rground(mem, 1, s->rsp);
+    g = sis_rground(1, s->rsp);
     /* The ROM indexes with the WORD, so the table offset is the
      * low half of the counter less 6. */
     b = (int32_t)(int8_t)mem[t->tab
@@ -3445,7 +3445,7 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
     setup_put32(mem, slot + 0x10u,
                 setup_u32(mem, slot + 0x10u) + setup_u32(mem, slot + 4u));
     sis_1bb08(mem, slot, s->bb);
-    if (g != sis_rground(mem, 1, s->rsp)) {
+    if (g != sis_rground(1, s->rsp)) {
         setup_put32(mem, slot + 0x0Cu, setup_u32(mem, t->savex));
         setup_put32(mem, slot + 0x10u, setup_u32(mem, t->savey));
     }
@@ -3915,7 +3915,7 @@ static void respawn_slot(uint32_t slot, const struct sis_251de *t)
     setup_put16(mem, t->g698, 0xFFFFu);
     setup_put16(mem, t->g696, 0xFFFFu);
     sis_rbab2(mem, slot, t->rsp);
-    setup_put32(mem, slot + 0x14u, (uint32_t)sis_rground(mem, 0, t->rsp));
+    setup_put32(mem, slot + 0x14u, (uint32_t)sis_rground(0, t->rsp));
     mem[slot + 0x1Bu] = mem[t->f472];
     setup_put32(mem, slot + 8u, 0);
     setup_put32(mem, slot + 4u, 0);

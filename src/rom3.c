@@ -32,6 +32,7 @@
 #include "machine.h"
 #include "memmap.h"
 #include "phys.h"
+#include "respawn.h"
 #include "slots.h"
 #include "terrain.h"
 #include "vblank.h"
@@ -71,6 +72,7 @@ int32_t rom3_13ade(uint32_t rec);
 void rom3_1c014(uint32_t slot);
 void rom3_1b12a(uint32_t rec);
 void rom3_1c676(void);
+int32_t rom3_1cc62(int32_t rebuild);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -728,4 +730,63 @@ __attribute__((section(".rom3_shim"))) void rom3_1b12a(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
 {
     sis_supflags(SIS_DISPBLOCK_ADDR, SIS_CELLS_ADDR + 0x118Cu);
+}
+
+/* $1CC62: the ground height under the marble.
+ *
+ * ONE STACK ARGUMENT and an answer in D0, which is the shape this
+ * table likes best: `char param_1` at $1CC66 is the rebuild flag, and
+ * the long the routine returns is a 16.16 height. 20 call sites, the
+ * most of any candidate left.
+ *
+ * THE ANSWER MOVES AND BOTH ARMS FIRE, measured before the row was
+ * written rather than after: 120 calls from frame 370 gave 34 distinct
+ * answers, and the $4006A2 flag that picks which pair of extent words
+ * to subtract was 0 on 46 of them and 1 on 74. That is the check
+ * $1C676 failed.
+ *
+ * REBUILD IS ALWAYS 0 IN ATTRACT, all 120 of them, so sis_rcaba never
+ * runs in the compared window - and it is wired here anyway, because
+ * the ROM's own callers pass 1 in a played game and a context of zeros
+ * would take that path somewhere wrong. Its eight fields are measured
+ * the same way the other thirteen are; board_rsp.c carries the same
+ * values with the ROM address each was read at.
+ *
+ * Twenty-one fields and no new addresses: every one of them is a cell
+ * this map already names, or an offset into one. The four extent words
+ * are sis_cells + $118C's table, which $1C676 reads too. */
+static const struct sis_respawn rom3_rsp = {
+    /* $1CC62 itself: the flag, the four extent words, the two deltas
+     * it writes, and the pair of scales it multiplies by. */
+    .g6a2 = SIS_DISPBLOCK_ADDR + 0x38u,
+    .g6a4 = SIS_DISPBLOCK_ADDR + 0x3Au,
+    .g6a6 = SIS_DISPBLOCK_ADDR + 0x3Cu,
+    .m69e = SIS_DISPBLOCK_ADDR + 0x34u,
+    .c2c = SIS_CELLS_ADDR + 0x1190u,
+    .c36 = SIS_CELLS_ADDR + 0x119Au,
+    .c38 = SIS_CELLS_ADDR + 0x119Cu,
+    .c42 = SIS_CELLS_ADDR + 0x11A6u,
+    /* $1CABA, the rebuild: the two tile indices it starts from, the
+     * tables it walks, and the block it fills. */
+    .g696 = SIS_DISPBLOCK_ADDR + 0x2Cu,
+    .g698 = SIS_DISPBLOCK_ADDR + 0x2Eu,
+    .stp0 = SIS_RSTEP0_ADDR,
+    .stp1 = SIS_RSTEP1_ADDR,
+    .extb = SIS_REFS_ADDR,
+    .pib = SIS_LVLREC_ADDR,
+    .outb = SIS_CELLS_ADDR + 0x118Cu,
+    .t76e = SIS_RLINKS_ADDR,
+    .t65a = SIS_TSEARCH_BOUNDS_ADDR,
+    .win = SIS_PLAYFIELD_ADDR,
+    .eb3a = SIS_RWINDOW_ADDR,
+    .ed0a = SIS_RSHIFT_ADDR,
+    .ed62 = SIS_RBIAS_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_1cc62(int32_t rebuild)
+{
+    /* The ROM reads the LOW BYTE of the stack long - `char param_1` -
+     * so a caller that left rubbish in the upper three bytes still
+     * takes the no-rebuild path when the byte is zero. */
+    return sis_rground((int)(rebuild & 0xFF), &rom3_rsp);
 }
