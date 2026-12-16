@@ -81,6 +81,7 @@ int32_t rom3_177f8(int32_t lane, int32_t row, int32_t dir);
 void rom3_1caba(void);
 int32_t rom3_1216a(int32_t v);
 int32_t rom3_28468(void);
+void rom3_26196(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1124,4 +1125,27 @@ static const struct sis_28468 rom3_tilt = {
 __attribute__((section(".rom3_shim"))) int32_t rom3_28468(void)
 {
     return sis_28468(&rom3_tilt);
+}
+
+/* $26196: pick the damping threshold and tail into $261BC.
+ *
+ * Eleven instructions, and no registers saved - one stack long at
+ * (4,SP), a byte test at the slot's +$1A, $40000 or $50000, and a jsr.
+ * No new addresses at all: the three arguments our port wants beyond
+ * the slot are the same three rom3_261bc already derives, for the same
+ * reasons written there.
+ *
+ * SUBSTITUTING IT TAKES $261BC'S SHIM OFF THE BOARD, because $26196 is
+ * its ONLY caller - one xref, from $261B2. Our shim reaches sis_rescale
+ * through sis_dampen as a direct call, so rom3_261bc would be entered
+ * zero times and that row would find nothing on the substituted side.
+ * Its row now watches sis_rescale instead, which is the same move
+ * $1ABD4 and $28608 needed when their callers were substituted. */
+__attribute__((section(".rom3_shim"))) void rom3_26196(uint32_t slot)
+{
+    int primary = slot == SIS_SLOTS_ADDR ||
+                  slot == SIS_SLOTS_ADDR + 0xE2u;
+
+    sis_dampen(ROM3_SLOT(slot), SIS_RESCALE_CURVE_ADDR, primary,
+               SIS_SCORE_REQUEST_ADDR);
 }

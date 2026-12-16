@@ -1003,7 +1003,24 @@ fn routines(AT, LEN) {
         // scaled or did not.
         "name": "261BC",
         "control": 0x261BC,
-        "nargs": 2,
+        // WATCHED AT OUR OWN SYMBOL as of $26196's substitution, which
+        // took this shim off the board: $26196 is this routine's ONLY
+        // caller - one xref, from $261B2 - so with its entry patched
+        // our side reaches sis_rescale as a direct call and rom3_261bc
+        // is entered zero times. The control still watches Atari's
+        // $261BC, so the two sequences correspond call for call. Same
+        // move $1ABD4 and $28608 needed. CLIMBING THE CALL GRAPH DOES
+        // THIS EVERY TIME.
+        //
+        // NARGS DROPS TO 1 WITH THE WATCH, and that is not cosmetic.
+        // sis_rescale's frame is (slot, curve, primary, thresh, flag),
+        // so only argument 0 lines up with the ROM's (slot, thresh);
+        // reading a second long here would compare Atari's threshold
+        // against our curve address and fail a correct port. The
+        // threshold is still witnessed, through the outputs it changes
+        // and through +$1A in `before`, which is what selects it.
+        "watch": "sis_rescale",
+        "nargs": 1,
         "inputs": [],
         /* the two velocity longs, the mode byte, and the counter */
         "before": [[0, 8, 0], [0, 2, 0x1A], [0, 2, 0xC4]],
@@ -1274,6 +1291,51 @@ fn routines(AT, LEN) {
         "warmup": 3200,
         "movie": "diag",
         "answer": true
+    },
+    #{
+        // $26196: pick the damping threshold and tail into $261BC.
+        // Eleven instructions - a byte test at the slot's +$1A, $40000
+        // or $50000, and a jsr - so what this row adds over $261BC's is
+        // exactly the SELECTION, and the witness has to be able to see
+        // which arm ran.
+        //
+        // LEAF-COMPLETE: its only callee is $261BC, substituted since
+        // 3d93c9b, so nothing new reaches hardware here. The other side
+        // of that is this routine being $261BC's only caller, which is
+        // why that row now watches sis_rescale.
+        //
+        // THE WITNESSES ARE $261BC'S, because the writes are all its:
+        // the two velocity longs at +$00, the counter at +$C4, and +$1A
+        // in `before` because it is what the threshold is chosen by.
+        //
+        // AND THE SELECTION IS NOT WITNESSED, which is the honest size
+        // of this row. Four breaks on it - the thresholds swapped,
+        // forced low, forced high, and the selector byte read at +$1B
+        // instead of +$1A - ALL PASS on the 60 calls here. Forcing
+        // either constant passing is the proof: the output does not
+        // depend on which threshold was chosen, because no speed in
+        // this window lands in the $40000 to $50000 band where the two
+        // disagree. Uniform input again, in $1A7A8's idiom.
+        //
+        // A LATER WARMUP DOES NOT FIX IT. At 1500 the row finds no
+        // calls at all - the control never reaches $26196 - so there is
+        // no window in attract that both enters this routine and feeds
+        // it a speed between the thresholds.
+        //
+        // What the row does hold is the redirect's liveness and the
+        // slot pass-through, which is real but is not the selection.
+        // The scaling itself is $261BC's row, teeth-tested there.
+        "name": "26196",
+        "control": 0x26196,
+        "nargs": 1,
+        "inputs": [],
+        /* the velocity pair, the byte that picks the threshold, and the
+           counter the scaled speed bleeds into */
+        "before": [[0, 8, 0], [0, 2, 0x1A], [0, 2, 0xC4]],
+        "outputs": [[0, 8, 0], [0, 2, 0xC4]],
+        "after": [],
+        "warmup": 370,
+        "answer": false
     }
     ]
 }
