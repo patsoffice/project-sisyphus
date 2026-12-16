@@ -87,6 +87,7 @@ void rom3_26196(uint32_t slot);
 void rom3_28dea(void);
 void rom3_12f44(uint32_t rec, int32_t sub, uint32_t ptr);
 void rom3_1706c(uint32_t slot);
+void rom3_1605c(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1347,4 +1348,52 @@ __attribute__((section(".rom3_shim"))) void rom3_12f44(uint32_t rec,
 __attribute__((section(".rom3_shim"))) void rom3_1706c(uint32_t slot)
 {
     sis_tilt(ROM3_SLOT(slot));
+}
+
+/* $1605C: dispatch on a slot's mode byte. Thirty instructions, one
+ * stack argument, no answer.
+ *
+ *   mode < $20   nothing
+ *   mode = $20   step the record by entry 0
+ *   mode = $21   nothing
+ *   mode = $22   pick the best waypoint, step by what it answers
+ *   mode > $22   nothing
+ *
+ * The ROM sign-extends the byte through an address register and
+ * compares with cmpa.w, so a NEGATIVE mode falls out at the first
+ * branch - which is why the port reads it as int8_t and asks
+ * `0x1F < mode` rather than testing an unsigned byte.
+ *
+ * BORN AS A JUMP, and it needed no new cell to be. `mem` was the
+ * zero base and `eff6` is sis_extab_t1, already in the map and
+ * confirmed at the instruction that reads it: `movea.l #0x1eff6,A0`
+ * at $15C56, inside $15C46. The context field STAYS - every other
+ * reader of `.eff6` still takes it - so only this routine stopped
+ * being handed it.
+ *
+ * NOT A LEAF: it calls $160AE and $15C46, both of them ported and
+ * both still Atari's at their own call sites. So this substitution
+ * puts THREE of our routines on the path at once, and a defect in
+ * any of them surfaces here. Each has its own differential.
+ *
+ * AND IT HAS NO ROW, the third after $1216A and $1A7A8, for a
+ * reason that is about the GAME rather than this routine: attract
+ * never enters it. The recorded session that does is a played game,
+ * and ab_sub.rhai's note records why one cannot drive a row - replay
+ * is open-loop, our cycle costs differ, and a marble in motion turns
+ * that into different decisions. The operator recording that CAN
+ * drive a row never reaches this code.
+ *
+ * SO BE EXACT ABOUT WHAT GATES IT. diff_1605c.rhai pins the $20 arm
+ * and the three gaps - $1F, $21, $23 - on the board, and it says in
+ * its own header that the $22 arm is out of scope: that arm runs
+ * $15C46 first, which is diff_15c46's subject, and the advance is
+ * diff_160ae's. So the board pins the parts and NOT their
+ * composition - that $1605C calls the pick and feeds its answer to
+ * the advance as the index. The host vector "modeset quote" is what
+ * holds that, and "modeset negative" holds the sign-extended
+ * compare, which no vector reached before this commit. */
+__attribute__((section(".rom3_shim"))) void rom3_1605c(uint32_t slot)
+{
+    sis_modeset(ROM3_SLOT(slot));
 }

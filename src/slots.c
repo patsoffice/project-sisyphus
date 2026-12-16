@@ -1286,7 +1286,7 @@ tail:
      * one duplicated condition (2al verdict). */
     // cppcheck-suppress duplicateCondition
     if (flag)
-        sis_modeset(slot, mem, t->eff6);
+        sis_modeset(slot);
 }
 
 void sis_match(uint8_t *slot, const struct sis_mover *t)
@@ -1613,15 +1613,24 @@ void sis_recadv(uint8_t *slot, const uint8_t *mem, uint16_t idx)
     setup_put32(slot, 0x6E, base + (uint32_t)step * 6u);
 }
 
-void sis_modeset(uint8_t *slot, const uint8_t *mem, uint32_t eff6)
+void sis_modeset(uint8_t *slot)
 {
+    /* THE SLOT IS ALL THE ROM PASSES, at (8,SP) behind one pushed
+     * A2. It holds no address of its own: `mem` was the zero base,
+     * which SIS_AT(0) is, and `eff6` is a literal in the routine
+     * this one CALLS - `movea.l #0x1eff6,A0` at $15C56 inside
+     * $15C46. The cell is read from the map here rather than
+     * threaded, and the two callees keep their signatures because
+     * they have other callers that still pass a base. */
+    const uint8_t *mem = SIS_AT(0);
     int8_t mode = (int8_t)slot[0x1A];
 
     if (0x1F < mode) {
         if (mode < 0x21) {
             sis_recadv(slot, mem, 0);
         } else if (mode == 0x22) {
-            sis_recadv(slot, mem, (uint16_t)sis_waypick(slot, mem, eff6));
+            sis_recadv(slot, mem,
+                       (uint16_t)sis_waypick(slot, mem, SIS_EXTAB_T1_ADDR));
         }
     }
 }

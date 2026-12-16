@@ -2012,7 +2012,14 @@ int main(void)
     {
         /* Mode dispatcher: 0x20 steps, 0x22 picks best
          * first, anything else holds still. */
-        static uint8_t mem[0x500];
+        /* THE TARGET TABLE IS AT ITS REAL ADDRESS, because
+         * sis_modeset reads sis_extab_t1 from the map now rather
+         * than taking it as `eff6`. It was 0x100 in a 0x500 array;
+         * the array spans $1EFF6 instead, which is 124 KB of .bss
+         * and costs nothing to clear. GROWN rather than moved to
+         * calloc for the $13ADE block's reason: the `sizeof mem`
+         * below stays correct, where a pointer would make it 8. */
+        static uint8_t mem[SIS_EXTAB_T1_ADDR + 0x10u];
         static uint8_t slot[0x100];
         static const uint8_t recs[4][6] = {
             { 3, 3, 0, 0, 0, 0 },
@@ -2025,7 +2032,7 @@ int main(void)
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
         memset(slot, 0, sizeof slot);
-        put32(mem, 0x100, 0x300);
+        put32(mem, SIS_EXTAB_T1_ADDR, 0x300);
         put32(slot, 0x7A, 0);
         put32(slot, 0x72, 0x200);
         put32(slot, 0x6E, 0x400);
@@ -2036,16 +2043,25 @@ int main(void)
         for (i = 0; i < 4; i++)
             memcpy(mem + 0x200 + (size_t)((0 + i * 6) * 1u), recs[i], 6);
         slot[0x1A] = 0x20;
-        sis_modeset(slot, mem, 0x100);
+        sis_modeset(slot);
         check(get32(slot, 0x6E) == 0x200, "modeset space");
         put32(slot, 0x6E, 0x400);
         slot[0x1A] = 0x22;
-        sis_modeset(slot, mem, 0x100);
+        sis_modeset(slot);
         check(get32(slot, 0x6E) == 0x224, "modeset quote");
         put32(slot, 0x6E, 0x400);
         slot[0x1A] = 0x23;
-        sis_modeset(slot, mem, 0x100);
+        sis_modeset(slot);
         check(get32(slot, 0x6E) == 0x400, "modeset other");
+        /* THE NEGATIVE ARM, which the three rows above never
+         * reached: $1606C compares the SIGN-EXTENDED byte, so a
+         * mode of $80 is less than $20 and holds still, where an
+         * unsigned read would see 128 and fall through to the
+         * $22 test. Cheap to add and it pins the int8_t. */
+        put32(slot, 0x6E, 0x400);
+        slot[0x1A] = 0x80;
+        sis_modeset(slot);
+        check(get32(slot, 0x6E) == 0x400, "modeset negative");
     }
     {
         /* Chase: single live slot sets 0x21, the s5 slot,

@@ -1188,8 +1188,10 @@ void sis_waynear(uint8_t *slot, const uint8_t *mem, uint32_t none);
 void sis_recadv(uint8_t *slot, const uint8_t *mem, uint16_t idx);
 
 /* Mode dispatcher: space steps the record, quote picks the
- * best waypoint first (FUN_0001605c). */
-void sis_modeset(uint8_t *slot, const uint8_t *mem, uint32_t eff6);
+ * best waypoint first (FUN_0001605c). TAKES ONLY THE SLOT,
+ * which is all the ROM passes: the base is SIS_AT(0) and the
+ * target table is sis_extab_t1, a literal inside $15C46. */
+void sis_modeset(uint8_t *slot);
 
 /* Sound trigger: unless the disable byte is set, stage the id
  * at latch and report 1, else report 0 with no write. The ROM
