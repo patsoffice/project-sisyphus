@@ -1127,6 +1127,88 @@ fn routines(AT, LEN) {
         "after": [],
         "warmup": 370,
         "answer": true
+    },
+    #{
+        // $1CABA: rebuild the four corner extents over the terrain
+        // tables. NO ARGUMENTS and no answer - every address in it is
+        // an immediate, so there is nothing on the frame to read.
+        //
+        // WHY THIS ONE MATTERS MORE THAN ITS SIZE. $1CC62's row wires
+        // sis_rcaba and never runs it: rebuild is 0 on all 120 attract
+        // calls, so until this row the routine had never executed in
+        // the compared window at all. It is also the routine whose
+        // `t65a` was read as a table base when $40065A holds a POINTER,
+        // which cost a class of enemies that only showed up on level 2.
+        // That fix has been guarded by a host fixture and nothing else,
+        // and a fixture written from the port is what agreed with the
+        // bug the first time.
+        //
+        // THE WITNESS IS THE 32 BYTES IT WRITES, derived from the step
+        // table rather than sampled. The out pointer starts at .outb -
+        // sis_cells + $118C, $401C28 - and advances by the third word
+        // of each step triple plus 8: +16, -8, +16. So the four passes
+        // write $401C28, $401C38, $401C30 and $401C40, four words
+        // apiece, covering $401C28 to $401C47 exactly. Read live at
+        // frame 703 it holds $3FE8 sixteen times with zeros starting at
+        // $401C48, which is the same span from the other direction.
+        //
+        // THE OVER-WRITE GUARD GOES BELOW THE SPAN, NOT ABOVE IT, and
+        // that cost a wrong answer first. `sis_cells + $11AC` is
+        // $401C48, one past the cell block - and the four bytes there
+        // are a gap between Atari's RAM and sis_work_free at $401C4C,
+        // where OUR OWN writable state lives. All 60 calls "differed"
+        // on it, $0 against $08000000, while the eight real longs
+        // agreed every time: the substituted run executes our code and
+        // the control loads rom3.bin without ever jumping into it, so
+        // that address cannot be compared at all. What touches the gap
+        // is still unidentified; the point is that nothing above
+        // $401C47 is Atari's to witness. The guard is therefore the
+        // long BELOW the span, which catches a rebuild walking
+        // backwards and is inside the block.
+        //
+        // AND IT IS NOT A CLEAR-OVER-ZERO WINDOW, checked before the
+        // row was written: s comes out 39 from $400696 = 35 and
+        // $400698 = 24, against an smax of 160 read through the level
+        // record at $2BEE2 + $18 - so the computed arm runs, not the
+        // four-zero arm the out-of-range branch takes.
+        //
+        // WHAT THE TEETH REACH. Fifteen breaks, six caught:
+        //   t65a read as a table base, not dereferenced  60 of 60
+        //   flat arm's -$40 height bias                  60 of 60
+        //   flat arm dropping the a4 lane word           60 of 60
+        //   flat arm writing 3 of its 4 words            60 of 60
+        //   the out advance, +6 instead of +8            60 of 60
+        //   odd-row adjust +$14 not +$16                 51 of 60
+        // The first is why this row exists.
+        //
+        // ONE ARM OF FOUR IS LIVE, and knowing which took a second
+        // pass. Every witnessed long reads $40004000 - sixteen equal
+        // words - which is the FLAT arm, w at or above $F000, giving
+        // all four corners one value. The corner-select arm ($1000 to
+        // $EFFF) and the byte-probe arm (under $800) are both unreached
+        // and so is the w==0 arm, which means `pi`'s second dereference
+        // and the drop-table sentinel have no witness here. A first set
+        // of breaks aimed at the corner-select arm all PASSED and read
+        // as "not reached" until the uniform output said which arm to
+        // aim at instead.
+        "name": "1CABA",
+        "control": 0x1CABA,
+        "nargs": 0,
+        /* the two extent words s is built from, and the record pointer
+           whose +$18 bounds it */
+        "inputs": [[AT.sis_dispblock + 0x2C, 2],
+                   [AT.sis_dispblock + 0x2E, 2],
+                   [AT.sis_lvlrec, 4]],
+        "before": [],
+        "outputs": [],
+        /* the whole written span as longs, plus the long below it */
+        "after": [[AT.sis_cells + 0x1188, 4],
+                  [AT.sis_cells + 0x118C, 4], [AT.sis_cells + 0x1190, 4],
+                  [AT.sis_cells + 0x1194, 4], [AT.sis_cells + 0x1198, 4],
+                  [AT.sis_cells + 0x119C, 4], [AT.sis_cells + 0x11A0, 4],
+                  [AT.sis_cells + 0x11A4, 4], [AT.sis_cells + 0x11A8, 4]],
+        "warmup": 370,
+        "answer": false
     }
     ]
 }

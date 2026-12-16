@@ -3813,10 +3813,7 @@ int main(void)
         struct sis_177f8 gp;
 
         memset(&gp, 0, sizeof gp);
-        /* The probe dropped `mem` with its substitution, so the
-         * fixture's image becomes the host image the at_ accessors
-         * read rather than a field on the request. */
-        sis_host_image = gmem;
+        gp.mem = gmem;
         gp.desc = GP_DESCP;
         gp.bias = GP_BIAS;
         gp.map = GP_MAPP;

@@ -78,6 +78,7 @@ void rom3_13334(uint32_t slot);
 void rom3_261bc(uint32_t slot, int32_t thresh);
 void rom3_1a668(uint32_t dest, uint32_t bits, uint32_t pen);
 int32_t rom3_177f8(int32_t lane, int32_t row, int32_t dir);
+void rom3_1caba(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -957,4 +958,30 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_177f8(int32_t lane,
                                                           int32_t dir)
 {
     return sis_177f8(&rom3_probe, (int16_t)lane, (int16_t)row, (int16_t)dir);
+}
+
+/* $1CABA: rebuild the four corner extents over the terrain tables.
+ *
+ * NO ARGUMENTS AT ALL - `void` in and out. Ten registers go down in the
+ * movem and then every address is an immediate: $401C28 into A5,
+ * $400474 into A0, $1ED62 into A2. Nothing is read off the frame, so
+ * the shim has nothing to marshal and compiles to pea/jsr/addq/rts.
+ *
+ * IT REUSES rom3_rsp AND ADDS NO WIRING. Every field this needs is
+ * already in the struct $1CC62 was given, and the prologue's own
+ * immediates confirm the three that are checkable by eye: $400474 is
+ * .pib, $1ED62 is .ed62, and $401C28 is .outb, which is sis_cells plus
+ * $118C.
+ *
+ * THIS IS WHAT PUTS sis_rcaba ON HARDWARE AT LAST. The note above
+ * rom3_1cc62 says it plainly - rebuild is 0 on all 120 attract calls,
+ * so $1CC62's row wires this routine and never runs it. Nothing in the
+ * compared window has executed sis_rcaba until now, which matters more
+ * here than it would elsewhere: its `t65a` was read as a table base
+ * when $40065A holds a POINTER, and that misreading cost a whole class
+ * of enemies until the live game disagreed with it. The fix has been
+ * guarded by a host fixture and nothing else. */
+__attribute__((section(".rom3_shim"))) void rom3_1caba(void)
+{
+    sis_rcaba(&rom3_rsp);
 }

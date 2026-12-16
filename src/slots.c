@@ -3886,70 +3886,45 @@ SIS_PLACE(".text.setup")
 int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
                   int16_t dir)
 {
-    /* SIS_REG WAS TRIED HERE AND DECLINED. The allocator makes the same
-     * choices it made in the tile decoder - `lane` sits in an ADDRESS
-     * register and is copied to a data register for each use, and
-     * widening the word row index for an address costs a
-     * moveq/move.w/movea round trip - but pinning the lane to D2 and
-     * the direction to D3, as $177F8 itself does, produced BYTE
-     * IDENTICAL code and the same 775 cycles. GCC only guarantees an
-     * explicit register variable's binding for asm operands; elsewhere
-     * it is a hint, honoured in sis_decode_tile and refused here.
-     *
-     * WHERE THE 244-CYCLE GAP ACTUALLY IS, since guessing got it wrong
-     * once: the context struct was the obvious suspect and is 5% of it.
-     * Replacing all thirteen `t->` reads with the map constants gave
-     * 763 against 775, TWELVE cycles - GCC keeps `t` in A2 and a
-     * displacement read costs 16 against movea.l #imm's 12, on about
-     * three taken paths.
-     *
-     * THE WRAPPER IS 146 OF IT, measured by pointing the row's `watch`
-     * at this symbol so the shim's frame falls outside the window: 775
-     * with it, 629 without. rom3_177f8 re-pushes three arguments and
-     * the struct pointer to call across a translation unit, and Atari's
-     * $177F8 simply IS the entry. The remaining ~86 is this body.
-     *
-     * A MATCHING SIGNATURE WOULD COLLAPSE THAT to a tail jump - compare
-     * rom3_1b5a6, which is one `jmp sis_abs32` because its argument and
-     * answer already line up. That wants both the struct gone and the
-     * narrowing moved inside, and it is filed rather than done here. */
-    uint32_t a0 = at_u32(t->desc);
+    const uint8_t *mem = t->mem;
+    uint32_t a0 = setup_u32(mem, t->desc);
     int32_t d3;
     uint16_t ridx;
     uint32_t spot;
     uint16_t tile;
     int16_t h;
 
-    if (lane >= (int16_t)at_u16(a0 + 0x18u))
+    if (lane >= (int16_t)setup_u16(mem, a0 + 0x18u))
         return 0;
     /* One cell, read twice: the long biases the direction and
      * its own low word biases the row. */
-    d3 = (int32_t)dir + (int32_t)at_u32(t->bias);
-    ridx = (uint16_t)(((int16_t)(row + (int16_t)at_u16(t->bias + 2u))
+    d3 = (int32_t)dir + (int32_t)setup_u32(mem, t->bias);
+    ridx = (uint16_t)(((int16_t)(row + (int16_t)setup_u16(mem, t->bias + 2u))
                        >> 1) + 2);
     if ((lane & 1) != 0)
         ridx = (uint16_t)(ridx + 0x16u);
     {
         uint32_t col = (uint32_t)(int32_t)(int16_t)
-                           at_u16(t->colofs
-                                  + (uint32_t)(uint16_t)(lane & 0xFE));
+                           setup_u16(mem, t->colofs
+                                          + (uint32_t)(uint16_t)(lane & 0xFE));
 
-        spot = t->vram + col + at_b(t->rowofs + ridx) - 2u;
+        spot = t->vram + col + mem[t->rowofs + ridx] - 2u;
     }
-    tile = at_u16(at_u32(t->map)
-                  + (uint16_t)((at_u32(spot)
-                                >> at_b(t->rowofs + 0x2Cu + ridx))
-                               & 0x7FEu));
+    tile = setup_u16(mem, setup_u32(mem, t->map)
+                     + (uint16_t)((setup_u32(mem, spot)
+                                   >> mem[t->rowofs + 0x2Cu + ridx])
+                                  & 0x7FEu));
     for (;;) {
         if ((tile & 0xF000u) != 0u) {
             uint32_t eo = (uint32_t)(int32_t)(int16_t)(d3 * 2);
-            uint16_t mask = at_u16(t->edge + eo);
+            uint16_t mask = setup_u16(mem, t->edge + eo);
 
             if (((tile & 0xF000u) & mask) != 0u) {
                 h = (int16_t)((tile & 0x7Fu) - 0x40u);
             } else {
-                uint16_t dr = at_u16(t->drop
-                                     + (uint32_t)((tile & 0xF80u) >> 6));
+                uint16_t dr = setup_u16(mem,
+                                        t->drop
+                                        + (uint32_t)((tile & 0xF80u) >> 6));
 
                 if (dr == 0x1000u)
                     return 0;
@@ -3960,14 +3935,14 @@ int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
         if ((tile & 0x0FFFu) == 0u)
             return 0;
         if ((tile & 0x0800u) != 0u) {
-            tile = at_u16(t->redir + (uint32_t)(tile & 0x7FEu));
+            tile = setup_u16(mem, t->redir + (uint32_t)(tile & 0x7FEu));
             continue;
         }
         {
-            uint32_t base = at_u32(a0) + (uint32_t)tile;
+            uint32_t base = setup_u32(mem, a0) + (uint32_t)tile;
             uint32_t pr = t->probe + (uint32_t)d3 * 8u;
-            uint8_t b0 = at_b(base + at_u32(pr));
-            uint8_t b1 = at_b(base + at_u32(pr + 4u));
+            uint8_t b0 = mem[base + setup_u32(mem, pr)];
+            uint8_t b1 = mem[base + setup_u32(mem, pr + 4u)];
             uint8_t mx = b0 >= b1 ? b0 : b1;
 
             if (mx == 0u)
@@ -3979,7 +3954,7 @@ int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
     {
         uint32_t lo = (uint32_t)(int32_t)(int16_t)(lane * 2);
 
-        return (int16_t)(h + (int16_t)at_u16(t->lanes + lo));
+        return (int16_t)(h + (int16_t)setup_u16(mem, t->lanes + lo));
     }
 }
 
