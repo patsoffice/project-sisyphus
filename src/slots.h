@@ -1789,11 +1789,13 @@ struct sis_marbplace {
 void sis_marbplace(struct sis_marbplace *t);
 
 /* Tilt: add slope velocity from the support flags through
- * the order table at t0, keyed by the 0x69F/0x6A1 sub-tiles
- * (FUN_0001706c). The display block carries the flags,
- * sub-tiles, and heights at 0x66A-relative offsets. */
-void sis_tilt(uint8_t *slot, const uint8_t *mem, uint32_t disp,
-              uint32_t t0);
+ * the order table at sis_tilttab, keyed by the 0x69F/0x6A1
+ * sub-tiles (FUN_0001706c). The display block carries the
+ * flags, sub-tiles, and heights at 0x66A-relative offsets.
+ * TAKES ONLY THE SLOT, which is all the ROM passes: both
+ * addresses are instruction literals there and map cells
+ * here, so a caller has nothing left to supply. */
+void sis_tilt(uint8_t *slot);
 
 /* Hole-trigger context: display-global block base, level
  * byte, hole-record table base, and the sound disable and

@@ -39,9 +39,17 @@
 //
 // The table is read live, so nothing about $23D40's contents is
 // baked in. The indices are NOT masked by the entry, so a
-// sub-tile over 7 reads past the eight-entry table into whatever
-// ROM follows; T4 stages that deliberately and the model follows
-// it by reading the same live address.
+// sub-tile reads past the table into whatever ROM follows; T4
+// stages that deliberately and the model follows it by reading
+// the same live address.
+//
+// IT IS FIVE WORDS, not the eight this said before. An index of 0
+// to 7 wants eight, but $23D4A begins a table of long pointers
+// that $17346 reads at $17360, so the words stop at $23D49 - and
+// the run of $400 steps ending at $2000 agrees. The gates admit
+// indices 0 to 3; index 4 is loaded and discarded; above that is
+// the pointer table, which is what "past the table" now means.
+// sis_tilttab in tools/memmap.py carries the measurement.
 
 import "mach" as h;
 

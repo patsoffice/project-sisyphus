@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "memmap.h"
 #include "t6g.h"
 
 #define SLOT 0x0100u
@@ -52,7 +53,16 @@
 #define A1P 0x0E70u
 #define TABM 0x0E80u
 #define R3B 0x0E40u
-#define DISP 0x1000u
+/* THE REAL BLOCK, because sis_tilt reads sis_dispblock absolutely
+ * now instead of taking a base. Leaving this at 0x1000 would give the
+ * fixture TWO display blocks - the contexts' and the tilt's - and a
+ * later row staging a support flag here would silently not reach the
+ * tilt at all. Nothing staged at DISP moves: the only cells this file
+ * writes through it are +$2C and +$2E, which sis_tilt never reads, so
+ * no vector changes. It does NOT settle the publish family's base,
+ * which memmap.py records as this plus $16 and leaves alone: as
+ * before, every family here counts from one base. */
+#define DISP SIS_DISPBLOCK_ADDR
 #define RSTATE 0x10C0u
 #define H97E 0x10C4u
 #define TABE 0x10C8u
@@ -85,7 +95,6 @@
 #define HUD 0x1D50u
 #define TEXTAB 0x1D60u
 #define EXTC 0x1D70u
-#define TILT0 0x1D90u
 #define CATREC 0x1D94u
 #define SNTREC 0x1D9Cu
 #define HOLREC 0x1DA4u
@@ -103,7 +112,11 @@
 #define SLVL 0x1E64u
 #define SRSTAB 0x1E70u
 
-#define MEMSZ 0x2000u
+/* Spans the display block, which is at $40066A: four megabytes of
+ * calloc, demand-paged, with the low region this file actually
+ * stages still in the first few KB. The redzones the note below
+ * wants are still there, at the ends. */
+#define MEMSZ (SIS_DISPBLOCK_ADDR + 0x100u)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -358,7 +371,6 @@ static void base_121b8w(struct sis_121b8 *d)
     d->state390 = STATE390;
     d->ba3ba = BA3BA;
     d->hud98c = HUD;
-    d->t0tilt = TILT0;
     d->extc = EXTC;
     memset(&d->sup, 0, sizeof d->sup);
     d->sup.mem = mem;

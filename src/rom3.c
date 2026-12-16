@@ -86,6 +86,7 @@ int32_t rom3_28468(void);
 void rom3_26196(uint32_t slot);
 void rom3_28dea(void);
 void rom3_12f44(uint32_t rec, int32_t sub, uint32_t ptr);
+void rom3_1706c(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1302,4 +1303,48 @@ __attribute__((section(".rom3_shim"))) void rom3_12f44(uint32_t rec,
                                                        uint32_t ptr)
 {
     sis_recctl(rec, sub, ptr);
+}
+
+/* $1706C: add the slope tilt to a marble's velocity pair.
+ *
+ * BORN AS A JUMP, the second written that way after $1A7A8, and the
+ * cheapest case there is: the ROM passes ONE stack argument, the slot
+ * at (8,A6) behind its link.w, and both of the addresses our port used
+ * to take are instruction literals - A3 gets $23D40 at $17078 and A2
+ * gets $40066A at $1707E. So there was never anything to marshal; the
+ * port simply predated the map, as every collapsed shim's did.
+ *
+ * $23D40 IS A NEW CELL, and its length is the measurement. Eight
+ * entries is what the indices want - two sub-tile bytes and each one's
+ * complement against 7 - and diff_1706c.rhai's header says eight. It
+ * cannot be: $23D4A starts a table of long pointers that $17346 reads
+ * at $17360, so five words is what fits, and the descending run of
+ * $400 steps ends at $2000 right where that begins. The gates admit
+ * indices 0 to 3, index 4 is loaded and discarded, and a sub-tile
+ * above that reads into the pointers - which the ROM does, so the port
+ * keeps the index unmasked and reads the same bytes.
+ *
+ * `t0tilt` LEAVES THE CONTEXT, and unlike $1A7A8's `idmap` there was
+ * no second reader to worry about: the field had exactly one, this
+ * routine, so the precondition's new half - no reader left behind -
+ * is satisfied by inspection. `sup.disp` STAYS, because the support
+ * and publish families read the same block through it.
+ *
+ * 705 CYCLES AGAINST 705, body for body, and that took a second
+ * reading. The first measured 913 - the worst ratio in the table at
+ * 1.29x - because the port read every flag twice and every height
+ * once, up front, where the ROM's tst.b/beq reaches NONE of the three
+ * reads behind a clear flag. In attract every flag is clear, so all
+ * of that was waste on every call. The gates short-circuit now and
+ * the body is exact; the 12 cycles over the ROM are the jmp.
+ *
+ * THE TABLE INDEX IS LIVE OUT OF BOUNDS. The sub-tiles are 2 and 2
+ * in attract, so both complements are 5 and every call reads $23D4A,
+ * past the words and into the pointers. A C array of the five
+ * constants cannot serve that read, which is the answer to why this
+ * table stays in ROM like sis_sinetab and sis_idmap rather than
+ * moving into the port. */
+__attribute__((section(".rom3_shim"))) void rom3_1706c(uint32_t slot)
+{
+    sis_tilt(ROM3_SLOT(slot));
 }

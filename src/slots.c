@@ -4602,66 +4602,111 @@ void sis_ghostall(uint32_t recs, const struct sis_1725a *t)
         sis_1725a(recs + (uint32_t)i * 0x42u, t);
 }
 
-void sis_tilt(uint8_t *slot, const uint8_t *mem, uint32_t disp,
-              uint32_t t0)
+/* The three display-block reads $1706C's gates make, named so each
+ * gate can make its own at the point the ROM makes it. `tilt_flag`
+ * is the raw byte for a tst.b or a btst, `tilt_sflag` the same byte
+ * signed for the cmpi.b, and `tilt_h` a height word for a tst.w. */
+static inline uint8_t tilt_flag(uint32_t off)
 {
+    return at_b(SIS_DISPBLOCK_ADDR + off);
+}
+
+static inline int tilt_sflag(uint32_t off)
+{
+    return (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + off); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+}
+
+static inline int16_t tilt_h(uint32_t off)
+{
+    return at_s16(SIS_DISPBLOCK_ADDR + off);
+}
+
+void sis_tilt(uint8_t *slot)
+{
+    /* THE ONLY THING THE ROM PASSES IS THE SLOT, at (8,A6) behind
+     * the link.w. Both of the addresses this used to be handed are
+     * instruction literals: A3 takes $23D40 at $17078 and A2 takes
+     * $40066A at $1707E, and every display-block cell below is then
+     * read as an absolute long rather than through A2 - only the
+     * mask byte uses the register. So every read below is at_b or
+     * at_s16 on an address, the table included: see the note there
+     * for why a cursor pointer is wrong for it. */
     /* Every byte below reaches a signed compare or a sign-
      * extending index, so none of them is read unsigned.
      * $170EE tests a flag with cmpi.b #3 and a bge, $170F8 an
      * index with cmpi.b #4 and a bge, and the table index at
      * $170A6 is an ext.w of the same byte. The flag's non-zero
      * test is a plain tst.b, which is sign-independent, so it
-     * stays on the raw byte. */
-    int f66c = (int)(int8_t)mem[disp + 0x02u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-    int f66e = (int)(int8_t)mem[disp + 0x04u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-    int f670 = (int)(int8_t)mem[disp + 0x06u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-    int f672 = (int)(int8_t)mem[disp + 0x08u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-    int z66c = mem[disp + 0x02u] != 0;
-    int z66e = mem[disp + 0x04u] != 0;
-    int z670 = mem[disp + 0x06u] != 0;
-    int z672 = mem[disp + 0x08u] != 0;
-    int b6a = (int)mem[disp];
-    int f9f = (int)(int8_t)mem[disp + 0x35u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-    int fa1 = (int)(int8_t)mem[disp + 0x37u]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+     * stays on the raw byte. The ROM really does read each flag
+     * TWICE, a tst.b then a cmpi.b on the same address - but only
+     * when the first test passes, and the gates below are written
+     * to short-circuit the same way. */
+    int f9f = (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + 0x35u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    int fa1 = (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + 0x37u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
     /* $17092 and $1709A subtract with sub.b, so the complement
      * wraps in a byte before the ext.w: a sub-tile of $88 gives
      * +$7F here, not -129. */
     int c3 = (int)(int8_t)(uint8_t)(7 - fa1);
     int c4 = (int)(int8_t)(uint8_t)(7 - f9f);
-    int16_t h74 = (int16_t)setup_u16(mem, disp + 0x0Au);
-    int16_t h76 = (int16_t)setup_u16(mem, disp + 0x0Cu);
-    int16_t h78 = (int16_t)setup_u16(mem, disp + 0x0Eu);
-    int16_t h7a = (int16_t)setup_u16(mem, disp + 0x10u);
-    int16_t s1 = (int16_t)setup_u16(mem, t0 + (uint32_t)f9f * 2u);
+    /* THE ADDRESS IS COMPUTED IN 32 BITS AND ONLY THEN RESOLVED,
+     * which is not a style choice. The index is NOT masked - the
+     * complement of a sub-tile of $80 is -121 - and the ROM reaches
+     * that through `move.w (0,A0,D0w)`, where A-register arithmetic
+     * WRAPS at 32 bits: $23D40 plus $FFFFFF0E is $23C4E, 242 bytes
+     * BACK. A cursor pointer cannot do that. `mem + $FFFFFF0E` on a
+     * host is four gigabytes forward and ASan says SEGV, which is
+     * how this was found. at_s16 takes the wrapped address, so the
+     * arithmetic stays the width the 68010 does it in.
+     *
+     * A sub-tile over 4 therefore reads past the five words into
+     * the long table at $23D4A, and under 0 reads before them -
+     * both of which the ROM does, and the vectors pin. */
+    int16_t s1 = at_s16(SIS_TILTTAB_ADDR + (uint32_t)f9f * 2u);
     int16_t s5 =
-        (int16_t)(-(int32_t)(int16_t)setup_u16(mem, t0 + (uint32_t)c3 * 2u));
+        (int16_t)(-(int32_t)at_s16(SIS_TILTTAB_ADDR + (uint32_t)c3 * 2u));
     int16_t s6 =
-        (int16_t)(-(int32_t)(int16_t)setup_u16(mem, t0 + (uint32_t)c4 * 2u));
-    int16_t s2 = (int16_t)setup_u16(mem, t0 + (uint32_t)fa1 * 2u);
+        (int16_t)(-(int32_t)at_s16(SIS_TILTTAB_ADDR + (uint32_t)c4 * 2u));
+    int16_t s2 = at_s16(SIS_TILTTAB_ADDR + (uint32_t)fa1 * 2u);
     int32_t vx = (int32_t)setup_u32(slot, 0);
     int32_t vy = (int32_t)setup_u32(slot, 4);
 
-    if (z66c && f66c < 3 && f9f < 4 && 0 < h74)
+    /* EACH GATE READS WHAT IT NEEDS, WHEN IT NEEDS IT, and the order
+     * is the ROM's: $170E6 is tst.b/beq on the flag, $170EE the
+     * cmpi.b re-read of the SAME byte, $170F8 the index, $170FE the
+     * height. A clear flag reaches none of the three reads after it,
+     * and in attract every flag IS clear - so precomputing them cost
+     * four flag re-reads and four height reads on every call, 208
+     * cycles of the 913 this routine first measured. C's && gives
+     * the ROM's short circuit exactly.
+     *
+     * The heights are re-read per site rather than kept, because the
+     * ROM re-reads them: $400674 is read at $170FE and again at
+     * $17194 in the mask arm, and so on for the other three. */
+    if (tilt_flag(0x02u) != 0 && tilt_sflag(0x02u) < 3 && f9f < 4 &&
+        0 < tilt_h(0x0Au))
         vx += s1;
-    if (z66e && f66e < 3 && c3 < 4 && 0 < h76)
+    if (tilt_flag(0x04u) != 0 && tilt_sflag(0x04u) < 3 && c3 < 4 &&
+        0 < tilt_h(0x0Cu))
         vy += s5;
-    if (z670 && f670 < 3 && c4 < 4 && 0 < h78)
+    if (tilt_flag(0x06u) != 0 && tilt_sflag(0x06u) < 3 && c4 < 4 &&
+        0 < tilt_h(0x0Eu))
         vx += s6;
-    if (z672 && f672 < 3 && fa1 < 4 && 0 < h7a)
+    if (tilt_flag(0x08u) != 0 && tilt_sflag(0x08u) < 3 && fa1 < 4 &&
+        0 < tilt_h(0x10u))
         vy += s2;
-    if ((b6a & 1) != 0 && f9f < 4 && c3 < 4 && 0 < h74) {
+    if ((tilt_flag(0) & 1) != 0 && f9f < 4 && c3 < 4 && 0 < tilt_h(0x0Au)) {
         vx += s1;
         vy += s5;
     }
-    if ((b6a & 2) != 0 && c3 < 4 && c4 < 4 && 0 < h76) {
+    if ((tilt_flag(0) & 2) != 0 && c3 < 4 && c4 < 4 && 0 < tilt_h(0x0Cu)) {
         vy += s5;
         vx += s6;
     }
-    if ((b6a & 4) != 0 && c4 < 4 && fa1 < 4 && 0 < h78) {
+    if ((tilt_flag(0) & 4) != 0 && c4 < 4 && fa1 < 4 && 0 < tilt_h(0x0Eu)) {
         vx += s6;
         vy += s2;
     }
-    if ((b6a & 8) != 0 && fa1 < 4 && f9f < 4 && 0 < h7a) {
+    if ((tilt_flag(0) & 8) != 0 && fa1 < 4 && f9f < 4 && 0 < tilt_h(0x10u)) {
         vy += s2;
         vx += s1;
     }

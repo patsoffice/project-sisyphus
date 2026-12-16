@@ -224,27 +224,37 @@ static void snr_rec(uint8_t *mem, unsigned int i, uint8_t live,
 }
 
 /* Tilt fixture: zeroed display block with heights 5,
- * sub-tiles 0, and a slot carrying the given velocities. */
-static void tlt_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
-                     int32_t vx, int32_t vy)
+ * sub-tiles 0, and a slot carrying the given velocities.
+ *
+ * BOTH CELLS ARE AT THEIR REAL ADDRESSES, because sis_tilt reads
+ * them out of the map rather than off a context: the block is
+ * sis_dispblock and the order table sis_tilttab, where they were
+ * 0x100 and 0x300 before. It stages everything it touches, so the
+ * caller does not clear the image between rows - which is the point
+ * of the change, the span now reaching past four megabytes. */
+static void tlt_base(uint8_t *mem, uint8_t *slot, int32_t vx, int32_t vy)
 {
+    /* The real $23D40 bytes, and sixteen of them deliberately: five
+     * table words then the first of the long pointers at $23D4A,
+     * because an unmasked index of 5 or above reads into those and
+     * the port must see what the ROM sees. */
     static const uint8_t t0bytes[16] = {
         0x30, 0x00, 0x2C, 0x00, 0x28, 0x00, 0x24, 0x00,
         0x20, 0x00, 0x00, 0x02, 0x3D, 0x9A, 0x00, 0x02,
     };
     unsigned int i;
 
-    memset(mem + disp, 0, 0x40);
+    memset(mem + SIS_DISPBLOCK_ADDR, 0, 0x40);
     for (i = 0; i < 8; i++)
-        put16(mem, disp + 0x0A + i * 2, 5);
+        put16(mem, SIS_DISPBLOCK_ADDR + 0x0A + i * 2, 5);
     for (i = 0; i < 16; i++)
-        mem[0x300 + i] = t0bytes[i];
+        mem[SIS_TILTTAB_ADDR + i] = t0bytes[i];
     /* The sub.b complement can land on a NEGATIVE table index,
      * which the 68k reaches by sign-extending the word index.
      * Index -121 is the one a sub-tile of $80 selects; give it a
      * value so the gate's outcome shows up in the velocity
      * instead of adding a zero. */
-    put16(mem, 0x300 - 242, 0x1234);
+    put16(mem, SIS_TILTTAB_ADDR - 242, 0x1234);
     memset(slot, 0, 0x20);
     put32(slot, 0, (uint32_t)vx);
     put32(slot, 4, (uint32_t)vy);
@@ -553,7 +563,6 @@ static void check_bank(const char *label, const uint8_t *base,
 #define H_BA3BA 0x1D4Au
 #define H_HUD 0x1D50u
 #define H_EXTC 0x1D70u
-#define H_TILT0 0x1D90u
 #define H_IDX 0x0E24u
 #define H_NSL 0x0E20u
 #define H_SUPT0 0x1DB0u
@@ -572,7 +581,17 @@ static void check_bank(const char *label, const uint8_t *base,
 #define A_MOVETAB 0x3100u
 #define A_PIBREC 0x2B50u
 #define A_SIGHTB 0x3D00u
-#define ATL_MEMSZ 0x4000u
+/* SPANS THE DISPLAY BLOCK, because these eight images reach
+ * sis_121b8 through sis_158cc and sis_tilt reads sis_dispblock at
+ * $40066A absolutely now. At 0x4000 that read was four megabytes
+ * past the end and ASan said SEGV - the same thing the "stale base"
+ * notes below describe, arriving by a second route. GROWN RATHER
+ * THAN MOVED TO CALLOC, like the $13ADE block: every `memset(
+ * atl_mem, 0, sizeof atl_mem)` in those eight stays correct, where
+ * a pointer would silently make each one 8. The staged cells all
+ * sit under $4000 and do not move, and a zeroed block means the
+ * tilt's gates all shut, so no vector here changes. */
+#define ATL_MEMSZ (SIS_DISPBLOCK_ADDR + 0x40u)
 
 static void atl_rsp_init(struct sis_respawn *t)
 {
@@ -716,7 +735,6 @@ static void atl_shell_init(struct sis_121b8 *d, uint8_t *mem)
     d->state390 = H_STATE390;
     d->ba3ba = H_BA3BA;
     d->hud98c = H_HUD;
-    d->t0tilt = H_TILT0;
     d->extc = H_EXTC;
     d->eef8 = H_EEF8;
     d->w29 = (struct sis_29cce){ 0 };
@@ -4082,8 +4100,17 @@ int main(void)
         }
     }
     {
-        /* Tilt adds slope velocity per support flag. */
-        static uint8_t mem[0x500];
+        /* Tilt adds slope velocity per support flag.
+         *
+         * CALLOC RATHER THAN A GROWN ARRAY, unlike the $13ADE block
+         * above: the display block is at $40066A, so the span is four
+         * megabytes and a `memset(mem, 0, sizeof mem)` per row would
+         * touch every page of it fifteen times over. tlt_base stages
+         * the whole of what the routine reads - block, table, the
+         * negative-index sentinel and the slot - so there is nothing
+         * for a per-row clear to do. No `sizeof mem` survives in this
+         * block, which is the trap the $13ADE note warns about. */
+        uint8_t *mem = calloc(SIS_DISPBLOCK_ADDR + 0x40u, 1u);
         static uint8_t slot[0x20];
         static const struct {
             const char *tag;
@@ -4127,18 +4154,23 @@ int main(void)
         };
         unsigned int i;
 
-        for (i = 0; i < 15; i++) {
-            memset(mem, 0, sizeof mem);
+        if (mem == NULL) {
+            printf("FAIL no memory for the tilt image\n");
+            failures++;
+            return failures;
+        }
         sis_host_image = mem;
-            tlt_base(mem, 0x100, slot, 1000, 2000);
-            mem[0x100 + rows[i].foff] = rows[i].fval;
-            mem[0x100 + 0x35] = rows[i].f9f;
-            mem[0x100 + 0x37] = rows[i].fa1;
-            put16(mem, 0x100 + 0x0A, rows[i].h0a);
-            sis_tilt(slot, mem, 0x100, 0x300);
+        for (i = 0; i < 15; i++) {
+            tlt_base(mem, slot, 1000, 2000);
+            mem[SIS_DISPBLOCK_ADDR + rows[i].foff] = rows[i].fval;
+            mem[SIS_DISPBLOCK_ADDR + 0x35] = rows[i].f9f;
+            mem[SIS_DISPBLOCK_ADDR + 0x37] = rows[i].fa1;
+            put16(mem, SIS_DISPBLOCK_ADDR + 0x0A, rows[i].h0a);
+            sis_tilt(slot);
             check(get32(slot, 0) == rows[i].ex, rows[i].tag);
             check(get32(slot, 4) == rows[i].ey, rows[i].tag);
         }
+        free(mem);
     }
     {
         /* Hole trigger captures the marble in the box. */

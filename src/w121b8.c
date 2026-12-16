@@ -262,7 +262,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         sst.parity = d->sst.parity;
         sis_gate(mem + slot, primary, &sst, &d->sgt);
     }
-    sis_tilt(mem + slot, mem, d->sup.disp, d->t0tilt);
+    sis_tilt(mem + slot);
     if (mem[slot + 0x36u] == 0) {
         int mc = shell_mode(mem[slot + 0x58u]);
 

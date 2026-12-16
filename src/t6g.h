@@ -170,14 +170,16 @@ struct sis_121b8 {
     struct sis_29cce w29;
     /* $121B8 shell cells: the $40069A/$40069C snapshot
      * words, the $400390 state word, the $4003BA mask
-     * byte, the $40098C HUD base, the $1706C order
-     * table, and the $1C676 extent table. */
+     * byte, the $40098C HUD base, and the $1C676 extent
+     * table. `t0tilt` was here, the $1706C order table,
+     * and it LEFT WITH ITS ONE READER: sis_tilt reads
+     * sis_tilttab from the map now, and nothing else on
+     * this context ever looked at that cell. */
     uint32_t g69a;
     uint32_t g69c;
     uint32_t state390;
     uint32_t ba3ba;
     uint32_t hud98c;
-    uint32_t t0tilt;
     uint32_t extc;
     /* $121B8 shell tables, matching the sibling ports.
      * The caught/snatch/holes level cells name the

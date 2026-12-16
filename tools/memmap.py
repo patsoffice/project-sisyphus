@@ -596,6 +596,29 @@ CELLS = [
         "are different cells.",
     ),
     (
+        "sis_tilttab",
+        0x23D40,
+        10,
+        ROM,
+        "The slope magnitudes $1706C adds to a marble's velocity: five "
+        "words descending by $400, $3000 down to $2000. Loaded into A3 "
+        "as a long immediate at $17078 and indexed FOUR WAYS from one "
+        "base - by each of the two sub-tile bytes at $40069F and "
+        "$4006A1, and by each one's complement against 7 - which is why "
+        "the entry reads it through a register rather than absolutely "
+        "like every other cell it touches.\n"
+        "THE LENGTH IS MEASURED FROM ABOVE, and it is the reason this "
+        "cell is worth writing down. An index of 0 to 7 would want "
+        "eight entries, and diff_1706c.rhai's header says eight - but "
+        "$23D4A begins a table of LONG POINTERS with a reader of its "
+        "own, $17360 inside $17346, so the words cannot run that far. "
+        "Five is what fits, and the run of $400 steps stopping at "
+        "$2000 agrees with it. The gates that follow each load admit "
+        "only indices 0 to 3; index 4 is loaded and then discarded; "
+        "anything above reads into those pointers, which the ROM does "
+        "and the port must do the same way.",
+    ),
+    (
         "sis_score_request",
         0x40039C,
         1,
