@@ -852,9 +852,13 @@ lint-python:
 # ported twice is exactly the defect its numbers cannot show, since
 # they count the routine once either way. --ports-only skips the
 # report and never needs Ghidra.
-audit:
+# $(ROM3_ELF) because libcalls.py disassembles it: a compiler helper
+# in a ROM3 routine is a software divide or multiply where the 68010
+# has one instruction, and it is invisible in the C.
+audit: $(ROM3_ELF)
 	python3 tools/audit.py
 	python3 tools/coverage.py --ports-only
+	python3 tools/libcalls.py $(ROM3_ELF)
 
 # C static analysis: cppcheck plus clang-tidy over the game
 # sources and the host-side C tests (both already host-only,

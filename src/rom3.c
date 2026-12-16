@@ -74,6 +74,7 @@ void rom3_1b12a(uint32_t rec);
 void rom3_1c676(void);
 int32_t rom3_1cc62(int32_t rebuild);
 void rom3_13334(uint32_t slot);
+void rom3_261bc(uint32_t slot, int32_t thresh);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -443,7 +444,7 @@ __attribute__((section(".rom3_shim"))) void rom3_18dca(void)
 __attribute__((section(".rom3_shim"))) void rom3_28608(uint32_t slot,
                                                        int32_t delta)
 {
-    sis_accum(ROM3_SLOT(slot), SIS_SCORE_REQUEST_ADDR, delta);
+    sis_accum(ROM3_SLOT(slot), delta, SIS_SCORE_REQUEST_ADDR);
 }
 
 /* $253BC: snapshot a slot's position-derived work fields.
@@ -836,4 +837,30 @@ static const struct sis_pubreq rom3_pubreq = {
 __attribute__((section(".rom3_shim"))) void rom3_13334(uint32_t slot)
 {
     sis_pubreq(slot, &rom3_pubreq);
+}
+
+/* $261BC: rescale a slot's velocity pair, and bleed a player's into
+ * the score counter.
+ *
+ * TWO STACK ARGUMENTS - the slot and the threshold - and no answer.
+ * LEAF-COMPLETE rather than a leaf: its one callee is $28608, which
+ * has been on a board since it was substituted, so nothing new runs
+ * here but this routine.
+ *
+ * `primary` IS DERIVED, NOT SUPPLIED. $261D4 tests the slot pointer
+ * against $400018 and $4000FA - the two player bases - and only then
+ * touches the +$C4 counter. Our port takes that as a parameter
+ * because a port handed a bare pointer cannot know those addresses;
+ * the shim does, so it makes the ROM's own comparison. A shim that
+ * passed a constant would be right for one slot and wrong for the
+ * other, which is the kind of thing that hides until a second player
+ * joins. */
+__attribute__((section(".rom3_shim"))) void rom3_261bc(uint32_t slot,
+                                                       int32_t thresh)
+{
+    int primary = slot == SIS_SLOTS_ADDR ||
+                  slot == SIS_SLOTS_ADDR + 0xE2u;
+
+    sis_rescale(ROM3_SLOT(slot), SIS_RESCALE_CURVE_ADDR, primary,
+                (uint32_t)thresh, SIS_SCORE_REQUEST_ADDR);
 }

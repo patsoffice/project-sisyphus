@@ -190,6 +190,33 @@ CELLS = [
         "+$4E pair. board.c reached it as H97E in four contexts.",
     ),
     (
+        "sis_slots",
+        0x400018,
+        0x1C4,
+        RAM,
+        "The object slots, $E2 apart. The TWO PLAYER slots are the "
+        "first pair, $400018 and $4000FA, and that is a fact several "
+        "routines test rather than derive: $261D4 compares its slot "
+        "pointer against both before it will touch the score counter, "
+        "and $1C014 reads the first. board.c reached the base as "
+        "base0 in a dozen contexts.\n"
+        "THE LENGTH IS THE TWO PLAYERS, not every slot: the foes run "
+        "on past this with their own count in sis_nslots, and naming "
+        "the whole array would be a guess at how many. Two is what is "
+        "known, and what the comparisons above need.",
+    ),
+    (
+        "sis_rescale_curve",
+        0x1EEF8,
+        0x22,
+        ROM,
+        "The curve $261D4 interpolates when a PLAYER slot's speed is "
+        "rescaled: four bits of the scaled speed pick an entry and the "
+        "next one, and three more bits blend between them. Seventeen "
+        "words, because the index reaches 15 and the routine reads "
+        "index+1 - the length is that indexing, not a measured extent.",
+    ),
+    (
         "sis_awardmap",
         0x1DF18,
         0x20,

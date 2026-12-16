@@ -56,7 +56,7 @@ static void run_28608(void)
                               ((uint32_t)image[0x400402u] << 8) |
                               (uint32_t)image[0x400403u]);
 
-    sis_accum(slot, 0x40039Cu, delta);
+    sis_accum(slot, delta, 0x40039Cu);
 }
 
 static void run_262b2(void)

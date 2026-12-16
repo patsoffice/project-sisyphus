@@ -962,7 +962,7 @@ int main(void)
         put32(slot, 0xBC, 100);
         slot[0x19] = 3;
         mem[0x20] = 0xF0;
-        sis_accum(slot, 0x20, 10);
+        sis_accum(slot, 10, 0x20);
         check(get32(slot, 0xBC) == 110, "accum sum");
         check(mem[0x20] == 0xF8, "accum flag bit");
     }
@@ -982,7 +982,7 @@ int main(void)
         put32(slot, 0x00, 0x00010000u);
         put16(slot, 0xC4, 0x0090u);
         slot[0x19] = 3;
-        sis_rescale(slot, mem, 0x300, 1, 0x100000u, 0x20);
+        sis_rescale(slot, 0x300,1, 0x100000u, 0x20);
         check(get16(slot, 0xC4) == 0x99, "rescale table");
         check(get32(slot, 0x00) == 0x00010000u, "rescale untouched");
     }
@@ -1002,7 +1002,7 @@ int main(void)
         put32(slot, 0x00, 0x00041000u);
         put16(slot, 0xC4, 0x00A0u);
         slot[0x19] = 5;
-        sis_rescale(slot, mem, 0x300, 1, 0x40000u, 0x20);
+        sis_rescale(slot, 0x300,1, 0x40000u, 0x20);
         check(get16(slot, 0xC4) == 0x0C, "rescale over");
         check(get32(slot, 0xBC) == 10, "rescale accum");
         check(mem[0x20] == 0x20, "rescale flag");
@@ -1024,7 +1024,7 @@ int main(void)
         put32(slot, 0x00, 0x00041000u);
         put16(slot, 0xC4, 0x0055u);
         put32(slot, 0xBC, 7);
-        sis_rescale(slot, mem, 0x300, 0, 0x40000u, 0x20);
+        sis_rescale(slot, 0x300,0, 0x40000u, 0x20);
         check(get16(slot, 0xC4) == 0x55, "rescale noprimary");
         check(get32(slot, 0xBC) == 7, "rescale noaccum");
         check(get32(slot, 0x00) == 0x0003FFF0u, "rescale clamp2");
@@ -1043,12 +1043,12 @@ int main(void)
             put16(mem, 0x300 + i * 2u, (uint16_t)(0x1000u + i * 0x100u));
         put32(slot, 0x00, 0x00041000u);
         slot[0x1A] = 0;
-        sis_dampen(slot, mem, 0x300, 0, 0x20);
+        sis_dampen(slot, 0x300, 0, 0x20);
         check(get32(slot, 0x00) == 0x0003FFF0u, "dampen mode0");
         memset(slot, 0, sizeof slot);
         put32(slot, 0x00, 0x00060000u);
         slot[0x1A] = 5;
-        sis_dampen(slot, mem, 0x300, 0, 0x20);
+        sis_dampen(slot, 0x300, 0, 0x20);
         check(get32(slot, 0x00) == 0x0004FFF8u, "dampen mode5");
     }
     {
@@ -6292,8 +6292,7 @@ int main(void)
         atl_mem[A_MOVETAB] = 0;
         atl_mem[A_MOVETAB + 1] = 0;
         atl_mem[A_MOVETAB + 2] = 0xFF;
-        sis_dampen(atl_mem + slot, atl_mem, A_MEEF8, 0,
-                   A_ACCFLAG);
+        sis_dampen(atl_mem + slot, A_MEEF8, 0, A_ACCFLAG);
         check(get32(atl_mem, 0x2000) == 0x00050000u, "m1 vx");
         check(get32(atl_mem, 0x2004) == 0xFFFB0000u, "m1 vy");
     }

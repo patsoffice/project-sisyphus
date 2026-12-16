@@ -441,8 +441,17 @@ fn routines(AT, LEN) {
         // slot+$BC, so witnessing it by length alone would mean reading
         // the 192 bytes up to it and reporting whatever else that
         // record churns as a difference.
+        // WATCHED AT OUR OWN SYMBOL as of $261BC, for $1ABD4's
+        // reason: $261D4 was this routine's reachable call site, and
+        // substituting $261BC means Atari's copy of it never runs, so
+        // that patched site never executes and rom3_28608 is entered
+        // zero times. sis_accum still runs, from inside our own
+        // $261BC. CLIMBING THE CALL GRAPH DOES THIS EVERY TIME - the
+        // callee becomes more exercised and less visible, and the row
+        // has to follow it.
         "name": "28608",
         "control": 0x28608,
+        "watch": "sis_accum",
         "nargs": 2,
         "inputs": [[AT.sis_score_request, 1]],
         /* the accumulator before and after, at slot+$BC */
@@ -969,6 +978,37 @@ fn routines(AT, LEN) {
         "outputs": [[0, 20, 0x3E]],
         "after": [[AT.sis_pubreq_cells, 4], [AT.sis_pubreq_cells + 4, 4],
                   [AT.sis_dispblock + 0x26, 4]],
+        "warmup": 370,
+        "answer": false
+    },
+    #{
+        // $261BC: rescale a slot's velocity pair against a threshold,
+        // and on a PLAYER slot bleed the scaled speed into the +$C4
+        // counter. Two stack arguments, no answer.
+        //
+        // LEAF-COMPLETE rather than a leaf: its one callee is $28608,
+        // substituted already, so this adds only itself to the board.
+        // That is the check worth making now - a leaf is rare this
+        // far in, but a closure already on hardware is as good.
+        //
+        // THE WITNESS IS THE SLOT ITSELF: +$00 and +$04 are the two
+        // velocity longs it rewrites when the threshold bites, and
+        // +$C4 is the counter. All three are at the argument, so
+        // `outputs` sees them, and `before` brings them in because
+        // the routine reads what it is about to overwrite - +$C4 is
+        // accumulated INTO rather than assigned.
+        //
+        // +$1A is in `before` too: $26196 reads it to pick the
+        // threshold it passes here, so it is part of why a given call
+        // scaled or did not.
+        "name": "261BC",
+        "control": 0x261BC,
+        "nargs": 2,
+        "inputs": [],
+        /* the two velocity longs, the mode byte, and the counter */
+        "before": [[0, 8, 0], [0, 2, 0x1A], [0, 2, 0xC4]],
+        "outputs": [[0, 8, 0], [0, 2, 0xC4]],
+        "after": [],
         "warmup": 370,
         "answer": false
     }

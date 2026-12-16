@@ -4,6 +4,7 @@
 #include "slots.h"
 
 #include "biosabi.h"
+#include "cpuops.h"
 #include "dchain.h"
 #include "membus.h"
 #include "memmap.h"
@@ -1383,7 +1384,7 @@ void sis_mover(uint8_t *slot, const struct sis_mover *t)
         setup_put32(slot, 0x00, (uint32_t)((int32_t)setup_u32(slot, 0x00) + i2));
         setup_put32(slot, 0x04, (uint32_t)((int32_t)setup_u32(slot, 0x04) + i9));
     }
-    sis_dampen(slot, mem, t->eef8, t->primary, t->flag);
+    sis_dampen(slot, t->eef8, t->primary, t->flag);
 }
 
 int sis_paircmp(const uint8_t *a, const uint8_t *b)
@@ -1411,7 +1412,14 @@ int sis_paircmp(const uint8_t *a, const uint8_t *b)
  * has $40039C as an instruction literal. SIS_AT gives the bare address
  * under __m68k__ and sis_host_image on a host, so any host block or
  * oracle run reaching this has to bind its own image first. */
-void sis_accum(uint8_t *slot, uint32_t flag, int32_t delta)
+/* `delta` BEFORE `flag`, so the first two arguments are the ROM's
+ * two. $28608 takes (slot, delta) and nothing else; the flag cell is
+ * context we carry and it has to come last, or a row watching this
+ * symbol reads the flag where the ROM put the delta. That is exactly
+ * what blinded $28608's row the moment $261BC was substituted and its
+ * own call site stopped executing - the same ABI trap sis_1c61e has
+ * and sis_table_lookup does not. */
+void sis_accum(uint8_t *slot, int32_t delta, uint32_t flag)
 {
     uint8_t *f = SIS_AT(flag);
     /* ONLY BITS 0 TO 7 CAN REACH THE CELL, and saying so outright is
@@ -1433,7 +1441,31 @@ void sis_accum(uint8_t *slot, uint32_t flag, int32_t delta)
         *f = (uint8_t)(*f | (unsigned int)(1u << idx));
 }
 
-void sis_rescale(uint8_t *slot, const uint8_t *mem, uint32_t eef8,
+/* NO `mem`: `slot` is already a pointer the caller walks, so the base
+ * was only ever carrying the curve table. That reads through SIS_AT
+ * now, and $261D4 names it with an ADDRESS rather than a pointer cell
+ * - checked, because two ports got that wrong today.
+ *
+ * `primary` STAYS A PARAMETER and the shim derives it. $261D4 tests
+ * the slot pointer against $400018 and $4000FA, the two player bases,
+ * which a port taking a bare pointer cannot do without knowing them;
+ * the caller does. rom3_261bc makes exactly that comparison. */
+/* 1.21x against the ROM, from 1.50x, and the 342 cycles came off by
+ * USING THE INSTRUCTIONS THE ROM USES. Written in plain 32-bit C this
+ * compiled to __udivsi3 and __mulsi3 - a software divide and a
+ * software multiply - where the 68010 has divu.w and muls.w. Both are
+ * narrower than the C operator, which is why GCC would not emit them
+ * and why src/cpuops.h has to say so explicitly. 1029 cycles to 833.
+ *
+ * -O2 WAS MEASURED AND REJECTED TWICE, which is the point of saying
+ * so: 1.60x on the old shape and 1.26x on this one, against 1.21x
+ * without it. The second measurement was worth taking - the body
+ * changed from two libcalls to four instructions, and a flag's
+ * verdict on the old shape says nothing about the new one. The
+ * pattern across four routines is that -O2 earns its place on a LOOP
+ * ($18FD0, $1A9CC, the painter) and loses on straight-line
+ * arithmetic, where it spends more on entry than it saves. */
+void sis_rescale(uint8_t *slot, uint32_t eef8,
                  int primary, uint32_t thresh, uint32_t flag)
 {
     uint32_t v0 = setup_u32(slot, 0x00);
@@ -1448,33 +1480,46 @@ void sis_rescale(uint8_t *slot, const uint8_t *mem, uint32_t eef8,
     if (primary) {
         uint16_t k = (uint16_t)((u2 >> 15) & 0xFu);
         int16_t cur = (int16_t)setup_u16(slot, 0xC4);
-        int16_t t0 = (int16_t)setup_u16(mem, eef8 + (uint32_t)k * 2u);
-        int16_t t1 = (int16_t)setup_u16(mem, eef8 + (uint32_t)k * 2u + 2u);
+        int16_t t0 = (int16_t)at_u16(eef8 + (uint32_t)k * 2u);
+        int16_t t1 = (int16_t)at_u16(eef8 + (uint32_t)k * 2u + 2u);
         int16_t fr = (int16_t)((u2 >> 12) & 7u);
 
-        cur = (int16_t)((((int32_t)t0 + (((int32_t)t1 - (int32_t)t0) * (int32_t)fr >> 3)) >> 9) + cur);
+        /* A WORD DIFFERENCE, as $261F8 has it: the ROM subtracts the
+         * two table entries and keeps a word before multiplying, so a
+         * pair straddling the 16-bit wrap gives a wrapped delta. Done
+         * in 32 bits this was both a different answer on that pair
+         * and a __mulsi3 call, because GCC cannot prove a 32-bit
+         * difference of two words fits back in one. */
+        int16_t d = (int16_t)(t1 - t0);
+
+        cur = (int16_t)((((int32_t)t0 + (muls_w(d, fr) >> 3)) >> 9) + cur);
         setup_put16(slot, 0xC4, (uint16_t)cur);
         if (cur > 0xA0) {
             setup_put16(slot, 0xC4, (uint16_t)(cur - 0xA0));
-            sis_accum(slot, flag, 10);
+            sis_accum(slot, 10, flag);
         }
     }
     if (thresh < u2) {
-        int16_t s = (int16_t)((thresh << 6) / ((u2 >> 8) & 0xFFFFu));
-        int32_t w0 = (int32_t)setup_u32(slot, 0x00);
-        int32_t w1 = (int32_t)setup_u32(slot, 0x04);
+        /* THE DIVIDE IS THE COST. $26294 is one `divu.w`; written as
+         * a C `/` it became __udivsi3, because the instruction
+         * overflows above a word of quotient and the types cannot
+         * rule that out. src/cpuops.h carries both arms. */
+        int16_t s = (int16_t)divu_w(thresh << 6, (uint16_t)(u2 >> 8));
+        int16_t h0 = (int16_t)(setup_u32(slot, 0x00) >> 8);
+        int16_t h1 = (int16_t)(setup_u32(slot, 0x04) >> 8);
 
-        setup_put32(slot, 0x00, (uint32_t)(((int32_t)(int16_t)(w0 >> 8) * (int32_t)s) >> 6));
-        setup_put32(slot, 0x04, (uint32_t)(((int32_t)(int16_t)(w1 >> 8) * (int32_t)s) >> 6));
+        setup_put32(slot, 0x00, (uint32_t)(muls_w(h0, s) >> 6));
+        setup_put32(slot, 0x04, (uint32_t)(muls_w(h1, s) >> 6));
     }
 }
 
-void sis_dampen(uint8_t *slot, const uint8_t *mem, uint32_t eef8,
-                int primary, uint32_t flag)
+/* $26196's base went with sis_rescale's: this only ever passed it
+ * through, and the curve is reached absolutely now. */
+void sis_dampen(uint8_t *slot, uint32_t eef8, int primary, uint32_t flag)
 {
     uint32_t thresh = slot[0x1A] == 0 ? 0x40000u : 0x50000u;
 
-    sis_rescale(slot, mem, eef8, primary, thresh, flag);
+    sis_rescale(slot, eef8, primary, thresh, flag);
 }
 
 int sis_waypick(const uint8_t *slot, const uint8_t *mem,
@@ -1642,7 +1687,7 @@ void sis_award(uint8_t *slot, const uint8_t *mem, uint32_t accflag,
 {
     int16_t delta = (int16_t)setup_u16(mem, t2 + (uint32_t)idx * 2u);
 
-    sis_accum(slot, accflag, (int32_t)delta);
+    sis_accum(slot, (int32_t)delta, accflag);
     setup_put32(slot, 0xD4, setup_u32(mem, t3 + (uint32_t)idx * 4u));
     slot[0x70] = 0;
     slot[0x68] = 0;
@@ -2525,7 +2570,7 @@ void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
         setup_put16(slot, 0x6A,
                     (uint16_t)((int16_t)setup_u16(slot, 0x6A) + 3));
         sis_award(slot, mem, t->accflag, t->t2, t->t3, 0xE);
-        sis_accum(slot, t->accflag, 500);
+        sis_accum(slot, 500, t->accflag);
         /* No early exit: $19364's stack adjust falls through to
          * the loop advance at $19368, so every record in range
          * snatches in one call, each adding its own 3 to +0x6A
@@ -3831,7 +3876,7 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
                 z = -0x50000;
             setup_put32(mem, slot + 8u, (uint32_t)z);
         }
-        sis_dampen(mem + slot, mem, t->damp->eef8, t->damp->primary,
+        sis_dampen(mem + slot, t->damp->eef8, t->damp->primary,
                    t->damp->flag);
         return;
     }
@@ -4128,7 +4173,7 @@ void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
                 z = -0x50000;
             setup_put32(mem, slot + 8u, (uint32_t)z);
         }
-        sis_dampen(mem + slot, mem, t->damp->eef8, t->damp->primary,
+        sis_dampen(mem + slot, t->damp->eef8, t->damp->primary,
                    t->damp->flag);
         return;
     }
@@ -4150,7 +4195,7 @@ void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
     }
     setup_put32(mem, slot, setup_u32(mem, slot) + (uint32_t)vx);
     setup_put32(mem, slot + 4u, setup_u32(mem, slot + 4u) + (uint32_t)vy);
-    sis_dampen(mem + slot, mem, t->damp->eef8, t->damp->primary,
+    sis_dampen(mem + slot, t->damp->eef8, t->damp->primary,
                t->damp->flag);
 }
 
@@ -4216,11 +4261,17 @@ void sis_180be(const struct sis_180be *t)
  * substituted and both of this routine's call sites are inside it - so
  * the shim is entered zero times and the table interpolation the game
  * actually runs is the OTHER port of this same routine. The row read
- * 1.41x before this change and 1.41x after, which is the measurement
- * saying nothing rather than the change costing nothing. The two
- * spellings are the duplicate pair UNTAGGED_OK records in
- * tools/coverage.py; reconciling them is what would make this
- * measurable. */
+ * 1.41x before this change and 1.41x after, which was the measurement
+ * saying nothing rather than the change costing nothing.
+ *
+ * THE DUPLICATE IS WHERE THE CYCLES WERE. That row later went to
+ * 0.72x - 487 cycles to 247 - by narrowing sis_table_lookup's
+ * subtract to a word so its multiply became muls.w instead of
+ * __mulsi3. THIS routine already had the word subtract, which is the
+ * clearest statement yet of what a duplicate costs: the two
+ * spellings had drifted into different arithmetic, and the one the
+ * game runs was the slower and the less faithful. They are the pair
+ * UNTAGGED_OK records in tools/coverage.py. */
 int32_t sis_1c61e(uint32_t tab, int16_t v)
 {
     /* Logical on the way down, signed on the bias. */
