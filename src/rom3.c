@@ -84,6 +84,7 @@ int32_t rom3_1216a(int32_t v);
 int32_t rom3_28468(void);
 void rom3_26196(uint32_t slot);
 void rom3_28dea(void);
+void rom3_12f44(uint32_t rec, int32_t sub, uint32_t ptr);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1186,4 +1187,46 @@ __attribute__((section(".rom3_shim"))) void rom3_28dea(void)
 {
     sis_frame_wait((volatile uint8_t *)ROM3_SLOT(SIS_TICK_ADDR),
                    (volatile uint8_t *)ROM3_SLOT(SIS_HEARTBEAT_ADDR));
+}
+
+/* $12F44: the record controller, two sub-ops and a guard.
+ *
+ * THREE STACK ARGUMENTS AND NO REGISTERS SAVED, so they sit at
+ * (4,SP), (0xB,SP) and (0xC,SP) - and the middle one is a BYTE, sign
+ * extended twice (ext.w then ext.l) before it is compared. The shim
+ * narrows it the same way, because a caller that leaves rubbish in the
+ * upper three bytes still selects by the low one.
+ *
+ *   sub < 0   nothing at all
+ *   sub = 0   plant ptr at rec+$3A, wake the record (+$1A = 3, +$18 = 1)
+ *   sub = 1   clear the request IF it names this record, sleep the
+ *             record, drop the counter when +$1F is 6, and unqueue
+ *             unless +$1E is 1
+ *
+ * ITS CELLS WERE ALREADY NAMED, THREE OF FOUR. The queue is sis_dlist
+ * at $4003BC - the same list $1A7A8 sorts - and the table is sis_idmap
+ * at $1F0E2, its compare table. The request is sis_pubreq_cells +$4,
+ * which is $13334's "the slot itself" read here as a record pointer:
+ * one cell, two readings, and the map now says so. Only the counter at
+ * $40075C is new.
+ *
+ * `mem` DID NOT DROP HERE, and that is a deliberate exception. The
+ * rule is to drop it on the way into ROM3, but sis_recctl calls
+ * sis_unqueue, which has six call sites across dchain.c, respawn.c and
+ * slots.c - a wider refactor than one substitution should carry. The
+ * cells are all absolute from the map, so nothing can drift; it is the
+ * base argument that stays, as rom3_effort and rom3_tilt keep theirs.
+ */
+static const struct sis_recctl rom3_recctl = {
+    .req = SIS_PUBREQ_CELLS_ADDR + 4u,
+    .cnt = SIS_RECCOUNT_ADDR,
+    .q = SIS_DLIST_ADDR,
+    .t1 = SIS_IDMAP_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_12f44(uint32_t rec,
+                                                       int32_t sub,
+                                                       uint32_t ptr)
+{
+    sis_recctl(ROM3_MEM, rec, (int)(int8_t)sub, ptr, &rom3_recctl);
 }

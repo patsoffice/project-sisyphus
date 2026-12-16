@@ -175,11 +175,19 @@ CELLS = [
     (
         "sis_pubreq_cells",
         0x400970,
-        8,
+        12,
         RAM,
         "The publish request $13334 leaves for its caller: +$0 the long "
         "from the slot's +$3E, +$4 the slot itself. $13380 and $13388 "
-        "write them, and they abut, so one cell names both.",
+        "write them, and they abut, so one cell names both.\n"
+        "+$8 JOINED THEM FOR $12F44, which clears it beside +$4 - and "
+        "only when the record it was handed is the one +$4 names, so a "
+        "port that cleared unconditionally would wipe another record's "
+        "request. The ROM clears +$8 FIRST. Note the asymmetry: +$4 is "
+        "both this request's slot and $12F44's `req`, read as a record "
+        "pointer by one routine and written as a slot by the other, "
+        "which is the same cell either way. What writes +$8 is not "
+        "established here - only that $12F44 clears it.",
     ),
     (
         "sis_h97e",
@@ -285,6 +293,17 @@ CELLS = [
         "is unreachable or the table is shorter than the mask implies. "
         "Nothing ported reaches it; the length is the reach, and a "
         "caller that does get there wants this settled first.",
+    ),
+    (
+        "sis_reccount",
+        0x40075C,
+        1,
+        RAM,
+        "The live-record counter $12F44's sub-op 1 decrements, and only "
+        "when the record's +$1F is 6. A BYTE, decremented with subq.b, "
+        "so it wraps at 0 rather than going negative. One byte and not "
+        "two: $40075E beside it is the dchain flag byte, a different "
+        "cell with a different owner.",
     ),
     (
         "sis_tick",

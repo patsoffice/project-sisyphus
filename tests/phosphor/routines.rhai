@@ -1380,6 +1380,67 @@ fn routines(AT, LEN) {
         "after": [[AT.sis_heartbeat, 1], [AT.sis_heartbeat + 2, 1]],
         "warmup": 240,
         "answer": false
+    },
+    #{
+        // $12F44, the record controller: three stack arguments - the
+        // record, a BYTE sub-op, a pointer - and no answer. Six call
+        // sites, 9 entries from frame 371.
+        //
+        //   sub < 0   nothing
+        //   sub = 0   plant ptr at +$3A, wake the record
+        //   sub = 1   clear the request if it names this record, sleep
+        //             the record, drop the counter, unqueue
+        //
+        // EVERY CALL HERE IS SUB 0, measured rather than hoped. Seven
+        // breaks, two caught:
+        //   sub=0 plants at +$3C instead of +$3A   9 of 9
+        //   sub=0 wakes with 4 instead of 3        9 of 9
+        // and the whole sub=1 arm passes - clearing the request
+        // unconditionally, dropping the counter whatever +$1F holds,
+        // unqueueing whatever +$1E holds, and reversing the ROM's order
+        // on the two request longs. So does the negative guard. This
+        // row covers the PLANT and nothing else; $26196's row is blind
+        // the same way, on its threshold.
+        //
+        // The second of those two was passing at first because
+        // `outputs` spanned 2 bytes from +$18, which is +$18 and +$19 -
+        // the wake writes +$1A. A witness one byte short is a witness
+        // that agrees with the break.
+        //
+        // 2.14x HERE IS ALMOST ALL WRAPPER, and this row is the
+        // clearest case of it on the board. Pointing `watch` at
+        // sis_recctl, so the shim's frame falls outside the window,
+        // gives 173 cycles against the ROM's 155 - 1.11x. The shim
+        // pushes three arguments and a context pointer, which is 160
+        // cycles on a 155-cycle routine: MORE THAN THE ROUTINE. See the
+        // wrapper-tax issue; the ratio in the table is the real cost
+        // and is kept, but it says more about the calling convention
+        // than about this port.
+        //
+        // THE WITNESSES ARE AT THE ARGUMENT where the routine writes
+        // the record - +$18, +$1A and +$3A - and the bytes it BRANCHES
+        // on come in through `before`: +$1E decides the unqueue and
+        // +$1F both the counter and the unqueue's bank.
+        //
+        // The request pair and the counter are fixed cells, so they are
+        // `after`. sis_dlist is deliberately NOT witnessed: $1A7A8
+        // sorts that same list and sis_rbab2 churns its neighbours, and
+        // importing another routine's writes is how $18A1E's row came
+        // to report 10 of 60 differing with a correct port.
+        "name": "12F44",
+        "control": 0x12F44,
+        "nargs": 3,
+        "inputs": [[AT.sis_reccount, 1]],
+        /* the two bytes it branches on, and the fields it rewrites */
+        /* +$18 THROUGH +$1A, not two bytes: the wake writes +$18 and
+           +$1A, and a 2-byte span from +$18 covers +$19 instead -
+           which let "wakes with 4 not 3" pass on the first run. */
+        "before": [[0, 3, 0x18], [0, 2, 0x1E], [0, 4, 0x3A]],
+        "outputs": [[0, 3, 0x18], [0, 4, 0x3A]],
+        /* the request pair it clears, and the counter */
+        "after": [[AT.sis_pubreq_cells + 4, 8], [AT.sis_reccount, 1]],
+        "warmup": 370,
+        "answer": false
     }
     ]
 }
