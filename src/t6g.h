@@ -196,7 +196,6 @@ struct sis_121b8 {
     struct sis_textpos tpos;
     struct sis_kill kil;
     struct sis_spawn spn;
-    struct sis_orient ori;
     struct sis_sight sgt;
     struct sis_sstate sst;
 };

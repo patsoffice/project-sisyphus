@@ -175,19 +175,20 @@ void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
  *
  * Its address was recorded nowhere but a field comment in slots.h,
  * which is why tools/callmap.py could not attribute it. */
-struct sis_orient {
-    const uint8_t *mem;
-    uint32_t eda2;
-    uint32_t ade;
-    uint32_t b2c;
-    const uint8_t *etable;
-    int state;
-};
-
 /* Rebuild a slot's orientation basis from its velocity, then
  * rewrite its eight direction descriptors and four triplets.
- * Tables are big-endian words (eda2, ade) and bytes (b2c);
- * etable is the shared interpolation table. */
-void sis_orient(uint8_t *slot, const struct sis_orient *t);
+ *
+ * ONE ARGUMENT, WHICH IS THE ROM'S OWN SIGNATURE and the whole
+ * reason rom3_1c014 is a single `jmp`. There was a context of
+ * six - a `mem` base, the sine table $1EDA2, the orientation
+ * table $24ADE, the bias bytes $24B2C, the interpolation table
+ * $1EE6E and the level word - and the shim BUILT ALL SIX INTO
+ * BSS AT EVERY CALL, for a measured 297 cycles of wrapper. The
+ * four tables are map cells read through the at_ accessors now
+ * and the level word is read at $400394 where the ROM reads it.
+ *
+ * The slot stays a POINTER: the ROM passes one long, a pointer
+ * is that long on this target, so the signatures already agree. */
+void sis_orient(uint8_t *slot);
 
 #endif

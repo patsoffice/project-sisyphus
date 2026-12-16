@@ -44,8 +44,13 @@
 #define COUNT_ADDR 0x602u
 #define HI_ADDR 0x604u
 #define LO_ADDR 0x606u
-#define ADE_OFF 0x700u
-#define B2C_OFF 0x760u
+/* The orientation tables sis_setup's own sis_orient call walks. REAL
+ * ADDRESSES, since the routine reads them out of the map rather than
+ * off a context; the image here already spans the colour RAM, so they
+ * are inside it. Both are above MEM_IMAGE_SIZE and survive base_mem's
+ * clear, which is why base_mem restages them every time. */
+#define ADE_OFF SIS_ORITAB_ADDR
+#define B2C_OFF SIS_ORIBIAS_ADDR
 
 static int failures = 0;
 
@@ -139,7 +144,6 @@ static struct sis_pstate pst;
 static struct sis_sstate sst;
 static int16_t sums[128];
 static struct sis_wtables wt;
-static struct sis_orient orient;
 
 /* Restage the extent table and the record it names. A cleared image
  * loses them, so this runs after every clear. */
@@ -186,11 +190,11 @@ static void base_mem(uint16_t state)
     wt.mem = mem_image;
     wt.sums = sums;
     wt.bound = 0;
-    memset(&orient, 0, sizeof orient);
-    orient.mem = mem_image;
-    orient.ade = ADE_OFF;
-    orient.b2c = B2C_OFF;
-    orient.state = (int)state;
+    /* sis_orient takes no context any more, so the level word it used
+     * to be handed goes where the ROM keeps it. $400394 is above
+     * MEM_IMAGE_SIZE and so survives base_mem's clear, which is why it
+     * is written here on every staging rather than once. */
+    put16(mem_image, SIS_TILT_STATE_ADDR, state);
     sis_list_reset(slots, list);
 }
 
@@ -213,7 +217,6 @@ static void fill_setup(struct sis_setup *tp)
     t.scroll_ref = 0x200;
     t.sst = &sst;
     t.sight = NULL;
-    t.orient = &orient;
     t.slots = slots;
     t.list = list;
     t.ext = &tables;

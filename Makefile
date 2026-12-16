@@ -367,8 +367,12 @@ $(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/respawn.c \
 MARBLE_ROM ?= atari-assets/marble_program.bin
 ORACLE_DIR = tests/oracle
 
+# $(MEMMAP_C) arrived with $1C014's collapse: sis_orient reads its four
+# tables and the level word out of the map now rather than off a
+# context, so this harness needs the cell storage and sis_host_image
+# that dump_oracle below has always linked.
 $(BUILD)/dump_c: $(ORACLE_DIR)/dump_c.c src/phys.c src/interp.c \
-	| $(BUILD)
+	$(MEMMAP_C) $(MEMMAP_H) | $(BUILD)
 	$(call oraclelink)
 
 $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)

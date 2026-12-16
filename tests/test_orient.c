@@ -12,10 +12,20 @@
 
 #include "phys.h"
 
-#define EDA2_OFF 0x200u
-#define ETABLE_OFF 0x500u
-#define ADE_OFF 0x700u
-#define B2C_OFF 0x800u
+#include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
+#include "memmap.h"
+
+/* STAGED AT THE REAL ADDRESSES, because sis_orient reads its four
+ * tables and the level word out of the map rather than off a context.
+ * They used to sit at 0x200/0x500/0x700/0x800 in a 4 KB buffer; the
+ * image now spans up to the level word at $400394, about 4.2 MB,
+ * demand-paged like the ones in tests/test_machine.c and
+ * tests/test_slots.c, so the untouched middle costs nothing. */
+#define EDA2_OFF SIS_SINETAB_ADDR
+#define ETABLE_OFF SIS_INTERPTAB_ADDR
+#define ADE_OFF SIS_ORITAB_ADDR
+#define B2C_OFF SIS_ORIBIAS_ADDR
+#define IMG_BYTES (SIS_TILT_STATE_ADDR + 4u)
 
 static int failures = 0;
 
@@ -89,7 +99,11 @@ static uint8_t *mem_image;
 
 static void base_tables(void)
 {
-    memset(mem_image, 0, 0x1000u);
+    /* Only the staged spans are cleared: a 4.2 MB memset would touch
+     * every page the calloc left untouched on purpose. */
+    memset(mem_image + EDA2_OFF, 0, 0x400u);
+    memset(mem_image + ADE_OFF, 0, 0x100u);
+    memset(mem_image + SIS_TILT_STATE_ADDR, 0, 4u);
     unpack(mem_image + EDA2_OFF, eda2_hex, 298);
     unpack(mem_image + ETABLE_OFF, etable_hex, 82);
     unpack(mem_image + ADE_OFF, ade_hex, 78);
@@ -118,16 +132,12 @@ static void run_case(const char *label, uint8_t *slot, int state,
                      const char *want_hex, uint8_t want_ca)
 {
     static uint8_t want[0x48];
-    struct sis_orient t;
 
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.eda2 = EDA2_OFF;
-    t.etable = mem_image + ETABLE_OFF;
-    t.ade = ADE_OFF;
-    t.b2c = B2C_OFF;
-    t.state = state;
-    sis_orient(slot, &t);
+    /* The level word where the ROM keeps it, which is where the port
+     * reads it now that there is no `state` field to hand it. */
+    mem_image[SIS_TILT_STATE_ADDR] = (uint8_t)((unsigned)state >> 8);
+    mem_image[SIS_TILT_STATE_ADDR + 1] = (uint8_t)state;
+    sis_orient(slot);
     unpack(want, want_hex, sizeof want);
     check(memcmp(slot + 0x74, want, sizeof want) == 0, label);
     check(slot[0xCA] == want_ca, label);
@@ -137,11 +147,14 @@ int main(void)
 {
     static uint8_t slot[0x100];
 
-    mem_image = calloc(0x1000u, 1u);
+    mem_image = calloc(IMG_BYTES, 1u);
     if (mem_image == NULL) {
         printf("no memory for image\n");
         return 1;
     }
+    /* The base SIS_AT adds: on a board an address is a pointer and
+     * this does not exist, and here it is the image above. */
+    sis_host_image = mem_image;
     base_tables();
     check(mem_image[EDA2_OFF] == 0x40 && mem_image[EDA2_OFF + 1] == 0x00,
           "eda2-live");

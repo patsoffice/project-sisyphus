@@ -254,7 +254,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     }
     sis_rscroll(mem, slot, 0, r);
     if (primary && mem[slot + 0x1Au] != 1 && mem[slot + 0x1Au] != 5)
-        sis_orient(mem + slot, &d->ori);
+        sis_orient(mem + slot);
     {
         struct sis_sstate sst;
 

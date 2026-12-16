@@ -857,7 +857,10 @@ struct sis_253ec_calls {
     unsigned int chase_declined;
     unsigned int shell_declined;
     unsigned int step_declined;
-    unsigned int orient_declined;
+    /* orient_declined went with the gate it counted. sis_orient takes
+     * no context now, so there is no pointer to leave NULL and the
+     * teardown calls it the way the ROM does - unconditionally. No
+     * test ever asserted the counter. */
 };
 
 struct sis_253ec {
@@ -868,11 +871,12 @@ struct sis_253ec {
     /* Arms 0, 1 and 5's shared calls. `chase` is $17F66, which
      * reaches $1815A and the $40075A timer that rotates the setup
      * word, so it is the field the whole attract chain hangs off.
-     * `step` and `orient` are arms 1 and 5 only. */
+     * `step` is arms 1 and 5 only. $1C014 was a field here too, for
+     * the teardown's tail; sis_orient takes no context any more, so
+     * the teardown simply calls it. */
     const struct sis_respawn *step;    /* $25FC2 */
     const struct sis_17f66 *chase;     /* $17F66 */
     const struct sis_121b8 *shell;     /* $121B8 */
-    const struct sis_orient *orient;   /* $1C014, the teardown's tail */
     struct sis_253ec_calls *calls;
 };
 
@@ -1825,7 +1829,6 @@ struct sis_setup {
     int16_t scroll_ref;
     struct sis_sstate *sst;
     const struct sis_sight *sight;
-    const struct sis_orient *orient;
     struct sis_extent_head *slots;
     uint8_t *list;
     const struct sis_ext_tables *ext;

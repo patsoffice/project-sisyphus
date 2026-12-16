@@ -430,8 +430,8 @@ static void base_121b8w(struct sis_121b8 *d)
     d->spn.send = SSEND;
     d->spn.btab = SBTB;
     d->spn.ext.w098c = HUD;
-    memset(&d->ori, 0, sizeof d->ori);
-    d->ori.mem = mem;
+    /* d->ori went with sis_orient's context: the routine reads its
+     * tables and the level word out of the map now. */
     memset(&d->sgt, 0, sizeof d->sgt);
     d->sgt.mem = mem;
     memset(&d->sst, 0, sizeof d->sst);

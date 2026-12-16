@@ -14,9 +14,12 @@
 
 #include "phys.h"
 
+#include "membus.h"   /* sis_host_image, the base SIS_AT adds */
+#include "memmap.h"
+
 #define IMG_SIZE 0x402000u
 #define SLOT_OFF 0x1200u
-#define GM_OFF 0x394u
+#define GM_OFF SIS_TILT_STATE_ADDR
 #define REC_IN 214
 #define REC_OUT 73
 
@@ -56,6 +59,7 @@ int main(int argc, char **argv)
         printf("no rom: %s\n", argv[1]);
         return 1;
     }
+    sis_host_image = image;
     n = (long)fread(image, 1, IMG_SIZE, from);
     (void)fclose(from);
     if (n <= 0x24ADE) {
@@ -84,7 +88,6 @@ int main(int argc, char **argv)
     for (i = 0;; i++) {
         static uint8_t rec[REC_IN];
         static uint8_t out[REC_OUT];
-        struct sis_orient t;
         uint8_t *slot;
         size_t k;
 
@@ -97,17 +100,17 @@ int main(int argc, char **argv)
             continue;
         }
         memcpy(image + SLOT_OFF, rec, 0xD4);
+        /* THE LEVEL WORD MOVED TO ITS REAL ADDRESS. It used to be
+         * staged at 0x394 and handed over as t.state besides, so the
+         * staged copy was decoration; sis_orient reads $400394 itself
+         * now, and that is the copy that counts. The ROM blob fills
+         * the image from 0, so the four tables it also reads -
+         * $1EDA2, $1EE6E, $24ADE, $24B2C - are already at their true
+         * offsets and need no staging at all. */
         image[GM_OFF] = rec[212];
         image[GM_OFF + 1] = rec[213];
-        memset(&t, 0, sizeof t);
-        t.mem = image;
-        t.eda2 = 0x1EDA2u;
-        t.etable = image + 0x1EE6Eu;
-        t.ade = 0x24ADEu;
-        t.b2c = 0x24B2Cu;
-        t.state = (int)(((uint16_t)rec[212] << 8) | rec[213]);
         slot = image + SLOT_OFF;
-        sis_orient(slot, &t);
+        sis_orient(slot);
         for (k = 0; k < 48; k++)
             out[k] = slot[0x74 + k];
         for (k = 0; k < 24; k++)

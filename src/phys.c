@@ -11,6 +11,7 @@
 
 #include "membus.h"
 #include "interp.h"
+#include "memmap.h"
 
 /* Thin wrappers over src/membus.h, matching the moves in t6g,
  * dchain, slots, respawn, script, bios, text and tile: the byte
@@ -653,19 +654,50 @@ void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
     }
 }
 
-/* 1EDA2 tilt lerp: signed two-word window lookup. */
-static int16_t orient_tilt(const uint8_t *mem, uint32_t base,
-                           int32_t idx, int32_t frac)
+/* 1EDA2 tilt lerp: signed two-word window lookup. Reads the table at
+ * its own address - the base used to arrive with a `mem` beside it. */
+static int16_t orient_tilt(uint32_t base, int32_t idx, int32_t frac)
 {
-    int16_t lo = (int16_t)p_be16(mem + (uint32_t)((int32_t)base + idx * 2));
-    int16_t hi = (int16_t)p_be16(mem + (uint32_t)((int32_t)base + (idx + 1) * 2));
+    int16_t lo = at_s16((uint32_t)((int32_t)base + idx * 2));
+    int16_t hi = at_s16((uint32_t)((int32_t)base + (idx + 1) * 2));
     int32_t d = (int32_t)hi - (int32_t)lo;
 
     return (int16_t)((int32_t)lo + ((frac * d) >> 6));
 }
 
-void sis_orient(uint8_t *slot, const struct sis_orient *t)
+void sis_orient(uint8_t *slot)
 {
+    /* THE SIX CONTEXT FIELDS ARE GONE, and that is what makes this
+     * routine's shim one `jmp`. They were a `mem` base, three table
+     * addresses, an interpolation table pointer and the level word,
+     * and rom3_1c014 BUILT ALL SIX INTO BSS AT EVERY CALL - five
+     * stores plus a two-byte read widened through A1 - for a measured
+     * 297 cycles of wrapper on a routine the ROM runs in 9,259. The
+     * tables are map cells read through the at_ accessors now, and the
+     * level word is read where the ROM reads it.
+     *
+     * THE SLOT STAYS A POINTER, deliberately. The ROM passes one long
+     * and a pointer IS that long on this target, so one pointer
+     * parameter already matches the ROM's signature; turning it into
+     * an address would rewrite a hundred slot accesses for no gain.
+     *
+     * THE BODY GOT FASTER TOO, by more than the wrapper explains: 6849
+     * cycles to 6301 where the wrapper was only 297 of it. Reading a
+     * table at an absolute address is movea.l #imm where reading it
+     * through the context was a base plus a displacement, and this
+     * routine does that in an eight-iteration loop and a four-triplet
+     * one. 0.89x against the ROM to 0.85x.
+     *
+     * WHICH GATE WITNESSES WHICH HALF, measured by breaking each.
+     * Pointing the orientation table at the sine table fails check-sub
+     * on call 0, so the substitution holds the four addresses down.
+     * READING THE LEVEL WORD ONE CELL OVER DOES NOT FAIL IT - attract
+     * never sets $400394 to 4, which docs/reachability-census.md
+     * records as gating thirteen dark routines - and is caught by this
+     * routine's own F4-state4-fill fixture instead. */
+    const int state = (int)at_s16(SIS_TILT_STATE_ADDR);
+    const uint8_t *etable = SIS_AT(SIS_INTERPTAB_ADDR);
+
     uint16_t u1;
     uint16_t u6;
     uint16_t u2;
@@ -686,7 +718,7 @@ void sis_orient(uint8_t *slot, const struct sis_orient *t)
     }
     u2 = (uint16_t)((int16_t)u1 < 0 ? -(int32_t)(int16_t)u1 : (int32_t)(int16_t)u1);
     u3 = (uint16_t)((int16_t)u6 < 0 ? -(int32_t)(int16_t)u6 : (int32_t)(int16_t)u6);
-    if (u2 == 0 && u3 == 0 && t->state != 4)
+    if (u2 == 0 && u3 == 0 && state != 4)
         goto descs;
     if (u2 == 0 && u3 == 0) {
         u1 = 0x10;
@@ -717,7 +749,7 @@ void sis_orient(uint8_t *slot, const struct sis_orient *t)
         else
             e = (uint16_t)(((uint32_t)u2 << 14) / (uint32_t)u3);
         q = (uint32_t)e * (uint32_t)e;
-        u14 = sis_table_lookup((uint16_t)(((q >> 14) + 0x4000u) & 0xFFFFu), t->etable);
+        u14 = sis_table_lookup((uint16_t)(((q >> 14) + 0x4000u) & 0xFFFFu), etable);
         {
             uint16_t inv = (uint16_t)((0x10000000u / u14) & 0xFFFFu);
 
@@ -751,7 +783,7 @@ void sis_orient(uint8_t *slot, const struct sis_orient *t)
         int16_t local_1c;
         int16_t s18;
 
-        if (t->state == 4) {
+        if (state == 4) {
             w = (uint16_t)(0x600u - w);
             if ((int16_t)w < 0)
                 w = 0;
@@ -759,8 +791,10 @@ void sis_orient(uint8_t *slot, const struct sis_orient *t)
         {
             int32_t w2 = 0x1922 - (int32_t)w;
 
-            s18 = orient_tilt(t->mem, t->eda2, (int32_t)(int16_t)w >> 6, (int32_t)(w & 0x3Fu));
-            s11 = orient_tilt(t->mem, t->eda2, (int32_t)(int16_t)w2 >> 6, w2 & 0x3F);
+            s18 = orient_tilt(SIS_SINETAB_ADDR, (int32_t)(int16_t)w >> 6,
+                              (int32_t)(w & 0x3Fu));
+            s11 = orient_tilt(SIS_SINETAB_ADDR, (int32_t)(int16_t)w2 >> 6,
+                              w2 & 0x3F);
         }
         s9 = (int16_t)((int32_t)s8 * (int32_t)s8 >> 14);
         s5 = (int16_t)((int32_t)s7 * (int32_t)s7 >> 14);
@@ -789,7 +823,7 @@ void sis_orient(uint8_t *slot, const struct sis_orient *t)
 
                 if (len < 0x1F80000u || len > 0x2080000u) {
                     uint16_t g = sis_table_lookup((uint16_t)((0x2000000u / ((len >> 14) & 0xFFFFu)) & 0xFFFFu),
-                                                  t->etable);
+                                                  etable);
                     n0 = (int16_t)((int32_t)(int16_t)g * (int32_t)n0 >> 14);
                     n1 = (int16_t)((int32_t)(int16_t)g * (int32_t)n1 >> 14);
                     n2 = (int16_t)((int32_t)(int16_t)g * (int32_t)n2 >> 14);
@@ -825,8 +859,9 @@ descs:
 
         if (slot[0x1A] == 0x08) {
             uint32_t p = (uint32_t)slot_s32(slot, 0xCC);
-            uint32_t v = ((uint32_t)p_be16(t->mem + p) << 16) |
-                         (uint32_t)p_be16(t->mem + p + 2u);
+            /* The slot's +$CC holds an ABSOLUTE address and this reads
+             * the long there as two words, the way the ROM does. */
+            uint32_t v = ((uint32_t)at_u16(p) << 16) | (uint32_t)at_u16(p + 2u);
 
             if (v == 0x215C6u)
                 c10 = 1;
@@ -871,7 +906,8 @@ descs:
             s5 = (int16_t)(s12 < 0 ? -(int32_t)s12 : (int32_t)s12);
             if (s5 > 0x0C)
                 s5 = 0x0C;
-            s18 = (int16_t)p_be16(t->mem + (uint32_t)((int32_t)t->ade + (s9 + s5 * 3) * 2));
+            s18 = at_s16((uint32_t)((int32_t)SIS_ORITAB_ADDR +
+                                    (s9 + s5 * 3) * 2));
             if (s12 < 0) {
                 s18 = (int16_t)((int32_t)s18 - 0x8000);
                 s8b = (int16_t)(s9 - 6 + s8b);
@@ -882,8 +918,9 @@ descs:
                        (uint16_t)s8b);
             slot_put16(slot, pi + 4u,
                        (uint16_t)((int32_t)s11b +
-                                  (int32_t)(int8_t)t->mem[(uint32_t)((int32_t)t->b2c +
-                                                                     s5)]));
+                                  (int32_t)(int8_t)at_b(
+                                      (uint32_t)((int32_t)SIS_ORIBIAS_ADDR +
+                                                 s5))));
             pi += 6u;
         }
     }

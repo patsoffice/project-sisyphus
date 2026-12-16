@@ -672,21 +672,21 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_13ade(uint32_t rec)
  * routine costs between 9259 and 15329 cycles on the ROM depending on
  * how much of the orientation it rebuilds, so min over min flattered
  * it. The per-call range is 0.73x to 0.91x. A commit message cannot be
- * corrected, so the number lives here. */
-static struct sis_orient rom3_ori;
-
+ * corrected, so the number lives here.
+ *
+ * COLLAPSED TO A TAIL JUMP, and it was the most expensive wrapper in
+ * the table that could be. This shim BUILT A SIX-FIELD CONTEXT IN BSS
+ * AT EVERY CALL - five stores, plus the level word read as two bytes
+ * and widened through A1 - for a measured 297 cycles against the 12 a
+ * jump costs. None of it was ever a cost of the routine: four fields
+ * were map constants the port can read itself, `mem` was the zero base
+ * that makes those reads absolute, and the level word is at $400394
+ * where sis_orient now reads it. The .bss note above is why it was
+ * assigned per call rather than initialised, and it is moot now that
+ * there is nothing to assign. */
 __attribute__((section(".rom3_shim"))) void rom3_1c014(uint32_t slot)
 {
-    const uint8_t *st = ROM3_SLOT(SIS_TILT_STATE_ADDR);
-
-    rom3_ori.mem = ROM3_MEM;
-    rom3_ori.eda2 = SIS_SINETAB_ADDR;
-    rom3_ori.ade = SIS_ORITAB_ADDR;
-    rom3_ori.b2c = SIS_ORIBIAS_ADDR;
-    rom3_ori.etable = (const uint8_t *)(uintptr_t)SIS_INTERPTAB_ADDR;
-    /* A word, as the ROM compares it. */
-    rom3_ori.state = (int)(int16_t)(((uint16_t)st[0] << 8) | st[1]);
-    sis_orient(ROM3_SLOT(slot), &rom3_ori);
+    sis_orient(ROM3_SLOT(slot));
 }
 
 /* $1B12A: write a record's six extent words from its type byte.

@@ -126,7 +126,7 @@ void sis_setup(struct sis_setup *t)
             setup_put32(pu, 0x22, 0);
             sis_windrose(pu, t->d4, t->d5);
             sis_scroll(pu, 0, t->pst, t->scroll_ref, t->wt);
-            sis_orient(pu, t->orient);
+            sis_orient(pu);
             sis_gate(pu, s < 2, t->sst, t->sight);
             sis_spawn(t->slots, t->list, 1, pu[0x19], t->ext);
             if ((int16_t)setup_u16(t->mem, t->state_addr) < 2)
@@ -4767,10 +4767,7 @@ static void arm15_down(uint8_t *mem, uint32_t slot,
     sis_diesound(mem, t->snd_dis, t->snd_latch, t->lvl);
     mem[slot + 0x1Au] = 0;
     setup_put32(mem, slot + 0x5Au, 0);
-    if (t->orient != NULL)
-        sis_orient(mem + slot, t->orient);
-    else if (t->calls != NULL)
-        ++t->calls->orient_declined;
+    sis_orient(mem + slot);
 }
 
 /* $2574C and $257BA. The mode is RE-READ after the prologue and the
