@@ -79,6 +79,7 @@ void rom3_261bc(uint32_t slot, int32_t thresh);
 void rom3_1a668(uint32_t dest, uint32_t bits, uint32_t pen);
 int32_t rom3_177f8(int32_t lane, int32_t row, int32_t dir);
 void rom3_1caba(void);
+int32_t rom3_1216a(int32_t v);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -984,4 +985,58 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_177f8(int32_t lane,
 __attribute__((section(".rom3_shim"))) void rom3_1caba(void)
 {
     sis_rcaba(&rom3_rsp);
+}
+
+/* $1216A: the cartridge's SECOND copy of absolute-value-of-a-long.
+ *
+ * Four instructions - move.l (4,SP),D0; bpl; neg.l D0; rts - against
+ * $1B5A6's six, which spends a tst.l, a bge and a nop to the same end.
+ * sis_abs32 has always answered for both; see the note at sis_turnvel
+ * in src/slots.h. So this shim is the same bare `jmp` rom3_1b5a6
+ * compiles to, and the substitution adds no C whatever: only the
+ * redirect of two more call sites, $11B18 and $1CD00.
+ *
+ * IT HAS NO ROW, AND THE ATTEMPT IS WHY. $1216A is entered by exactly
+ * one recorded session on hand - the high-score movie, 40 times from
+ * frame 5674 - and by neither attract nor the tracked movie, which
+ * reaches its caller $11B18 without reaching it. So a row was written
+ * against that movie, warmup 5650, and it failed one-sidedly: the
+ * control reached $1216A 60 times by frame 6264 and the substituted
+ * run never reached the shim at all.
+ *
+ * THE CAUSE IS DRIFT, AND IT WAS ISOLATED RATHER THAN ASSUMED. The
+ * first attempt used a movie recorded on OUR build, which would have
+ * explained a one-sided miss by itself; re-recorded against the Atari
+ * ROMs so the control replays faithfully, the row failed the same way.
+ * Then the same movie was pointed at an EARLY routine - $1B5A6 at
+ * frame 939, already substituted, so no new code was involved - and
+ * the two runs disagreed on their very first paired call, the control
+ * passing $FFFEA748 where ours passed $FFFE598B. Different arguments,
+ * not a different answer.
+ *
+ * A MOVIE ONLY REPLAYS ON THE ATARI ROMS. Ours diverges from the
+ * recording from the start, because replay is open-loop and our
+ * routines cost different cycles, so a played game with a marble in
+ * motion turns that into different decisions - where attract, reading
+ * no control, absorbs it. ab_sub's `movie` option is therefore for
+ * reach in principle and unusable in practice; no row uses it, and
+ * this is the measurement of why. Movies earn their keep in the
+ * reachability census and in differentials, which plant a call at a
+ * state they control rather than replaying into one.
+ *
+ * SO THE BEHAVIOUR IS GATED AND THE REDIRECT IS NOT. sis_abs32 is
+ * compared sixty times a run through $1B5A6, which is the identical
+ * code path; what no gate covers is whether the patch at THIS entry
+ * and its two call sites is right, and that rests on
+ * tools/substitute.py, which thirty other routines exercise on every
+ * build and which verifies the image against the BIOS checksum loop
+ * either side of the patch.
+ *
+ * A row would not have passed vacuously, at least: ab_sub throws "the
+ * control never reached $X" rather than reporting zero calls agreed,
+ * so the absence here is a deliberate omission and not a hole that
+ * could hide. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_1216a(int32_t v)
+{
+    return sis_abs32(v);
 }

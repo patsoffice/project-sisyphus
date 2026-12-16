@@ -42,6 +42,34 @@ census now retires an address after 40 hits and prints its count as
 `>=40`. A reachability audit has no use for the 1500th hit, and
 retiring it is what lets a rare routine deeper in the session be seen.
 
+## A MOVIE CANNOT DRIVE AN A/B ROW
+
+This is the limit worth knowing before recording anything in the hope
+of gating a routine with it. A movie replays faithfully ONLY on the
+Atari ROMs. Our substituted build diverges from the recording almost
+immediately, because replay is open-loop and our routines cost
+different cycles, so a played game with a marble in motion turns that
+drift into different decisions - where attract, reading no control,
+absorbs it.
+
+Measured three ways while trying to gate $1216A:
+
+- a row against a movie recorded on OUR build failed one-sidedly, the
+  control reaching the routine 60 times and the substituted run never;
+- re-recorded against the Atari ROMs so the control is faithful, the
+  row failed exactly the same way;
+- pointed at an EARLY routine instead - $1B5A6 at frame 939, already
+  substituted, so no new code was in play - the two runs disagreed on
+  their first paired call, the control passing $FFFEA748 and ours
+  $FFFE598B. Different ARGUMENTS, not a different answer.
+
+So `ab_sub`'s `movie` field buys reach in principle and nothing in
+practice; no row uses it. What movies are good for is this census, and
+differentials - which plant a call at a state they control instead of
+replaying into one. A routine only a played session enters can be
+ported and substituted, but its behaviour has to be gated through a
+sibling that attract does reach, or not at all.
+
 ## What the sessions on hand reach
 
 Cartridge routines, out of the 221 at or above $10000:

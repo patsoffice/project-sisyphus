@@ -197,19 +197,12 @@ something is FAILING run only the failing thing:
 ### Substituting a routine (this repo)
 
 `make candidates` ranks what is worth doing next and
-`MAME_ROMS=<romdir>` adds the question that actually decides it.
+`CENSUS=<romdir>` adds the question that actually decides it.
 Three things gate a candidate and only one is visible in the
 source: whether a direct call site exists with room for the
 entry patch; what the shim costs, which the port's prototype
 says; and WHETHER THE GAME ENTERS IT. $160D4 is a two-line
 shim with five call sites that nothing ever calls.
-
-`make census MOVIE=<path> FRAMES=<span>` asks the same
-question of a RECORDED session rather than attract, which is
-how to tell a routine that is unreachable in the game from one
-that is only unreachable in the demo. See
-docs/reachability-census.md for what the sessions on hand
-reach and the 38 cartridge routines none of them do.
 
 Then, in order:
 

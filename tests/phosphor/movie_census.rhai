@@ -48,7 +48,18 @@ if spec.len() > 2 {
     FRAMES = spec[2].parse_int(10);
 }
 
-let m = open_lenient("marblemadness", "build/romset-stock");
+// THE SET MATTERS WHEN THE MOVIE WAS RECORDED ON OURS. Replay is
+// open-loop, so a movie taken on build/romset-mod and replayed on the
+// stock set drifts - the frames a routine is reported at are then the
+// frames of a DIFFERENT session, even though the entries are real. A
+// fourth field picks the set, so a recording can be censused on the
+// build it came from.
+let SET = "build/romset-stock";
+if spec.len() > 3 && spec[3] != "" {
+    SET = spec[3];
+}
+
+let m = open_lenient("marblemadness", SET);
 if spec.len() > 1 && spec[1] != "" {
     m.load_movie_lenient(spec[1]);
 }

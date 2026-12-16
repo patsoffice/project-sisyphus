@@ -74,12 +74,14 @@ def ported():
     return out
 
 
-def run(addrs, roms, movie, frames):
+def run(addrs, roms, movie, frames, romset):
     define = ",".join(f"{a:X}" for a in addrs)
-    if movie or frames:
+    if movie or frames or romset:
         define += ":" + (movie or "")
-    if frames:
-        define += f":{frames}"
+    if frames or romset:
+        define += f":{frames or ''}"
+    if romset:
+        define += f":{romset}"
     proc = subprocess.run(
         [
             "phosphor-script",
@@ -122,6 +124,15 @@ def main():
         help="comma-separated hex addresses, instead of the "
         "whole half - for re-checking a dark set",
     )
+    ap.add_argument(
+        "--set",
+        dest="romset",
+        default=None,
+        help="ROM set directory to replay on, default build/romset-stock. "
+        "A movie recorded on OUR build has to be censused on that build "
+        "or the replay drifts and the reported frames are a different "
+        "session's",
+    )
     args = ap.parse_args()
 
     inv = dict(inventory(args.bios))
@@ -129,7 +140,7 @@ def main():
         want = [int(a, 16) for a in args.only.split(",")]
         inv = {a: inv.get(a, f"FUN_{a:08x}") for a in want}
 
-    seen = run(sorted(inv), args.roms, args.movie, args.frames)
+    seen = run(sorted(inv), args.roms, args.movie, args.frames, args.romset)
     subs, port = substituted(), ported()
 
     which = "BIOS" if args.bios else "cartridge"

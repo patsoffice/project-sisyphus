@@ -824,11 +824,14 @@ candidates:
 # MOVIE=<path> picks the session and FRAMES=<n> bounds it - pass the
 # movie's own span, which `disasm replay --movie M --no-verify <roms>`
 # prints. BIOS=1 censuses the 119 motherboard routines instead of the
-# 221 cartridge ones, ONLY=<addrs> re-checks a dark set. Report-only.
+# 221 cartridge ones, ONLY=<addrs> re-checks a dark set, and
+# SET=<romdir> replays on a build other than romset-stock, which a
+# movie RECORDED on ours needs. Report-only.
 census:
 	python3 tools/movie_census.py --roms $(MAME_ROMS) \
 		$(if $(MOVIE),--movie $(MOVIE)) $(if $(FRAMES),--frames $(FRAMES)) \
-		$(if $(BIOS),--bios) $(if $(ONLY),--only $(ONLY))
+		$(if $(BIOS),--bios) $(if $(ONLY),--only $(ONLY)) \
+		$(if $(SET),--set $(SET))
 
 # ROM port coverage: live Ghidra inventory as the denominator,
 # ported-% from the FUN_ citations in src/, ROM-verified-%
