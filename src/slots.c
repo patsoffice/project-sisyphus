@@ -1384,7 +1384,7 @@ void sis_mover(uint8_t *slot, const struct sis_mover *t)
         setup_put32(slot, 0x00, (uint32_t)((int32_t)setup_u32(slot, 0x00) + i2));
         setup_put32(slot, 0x04, (uint32_t)((int32_t)setup_u32(slot, 0x04) + i9));
     }
-    sis_dampen(slot, t->eef8, t->primary, t->flag);
+    sis_dampen(slot);
 }
 
 int sis_paircmp(const uint8_t *a, const uint8_t *b)
@@ -1514,12 +1514,53 @@ void sis_rescale(uint8_t *slot, uint32_t eef8,
 }
 
 /* $26196's base went with sis_rescale's: this only ever passed it
- * through, and the curve is reached absolutely now. */
-void sis_dampen(uint8_t *slot, uint32_t eef8, int primary, uint32_t flag)
+ * through, and the curve is reached absolutely now.
+ *
+ * THE OTHER THREE ARGUMENTS WENT TOO, and that is what makes rom3_26196
+ * a single `jmp`. The shim pushed the curve and the request cell as
+ * constants and DERIVED `primary` from the slot - two cmpi/seq/neg
+ * pairs with a register saved around them - for a measured 207 cycles
+ * of wrapper on a routine the ROM runs in 815.
+ *
+ * THE NOTE ABOVE sis_rescale ARGUED AGAINST MOVING THE TEST IN HERE, on
+ * the grounds that a port taking a bare pointer cannot compare it
+ * against $400018 and $4000FA. SIS_AT is the answer it did not have:
+ * on a board the macro is a cast and this compiles to the ROM's own
+ * cmpi.l against each base, while on a host it is the image pointer,
+ * which is the same comparison in the same terms. It does mean
+ * sis_host_image must be bound before any call reaches here, where
+ * before only the `primary` arm needed it.
+ *
+ * EVERY CALLER AGREED ALREADY, which is what made this safe rather than
+ * merely possible. board_rsp.c passed `.primary = 0` for the marble
+ * mover with the note that marble slots never equal a player base - so
+ * the test computes 0 for exactly the slots it walks - and the host
+ * fixtures pass 0 for the same reason. Nothing passed 1 anywhere.
+ * `eef8` and `flag` are read ONLY inside sis_rescale's primary arm, so
+ * no fixture that passes 0 ever dereferenced either, which is why
+ * fixing them to map cells restages nothing.
+ *
+ * THE SUBSTITUTION HOLDS BOTH HALVES HERE, which is the reverse of
+ * $177F8 and $1C014, where the live window could not see the narrowing
+ * or the level word. Inverting the identity test fails check-sub, and
+ * so does moving the curve two bytes - so the real game DOES reach
+ * this with a player slot and the primary arm does run. The host
+ * fixtures hold neither: `make check` passes with the curve wrong,
+ * because every one of them walks marble slots at primary 0.
+ *
+ * AND THE BODY RATIO BECAME HONEST BY MOVING IT. The derivation used
+ * to be counted in the shim's wrapper while Atari's $26196 does it
+ * inside the routine, so the old split read 788 cycles of body at
+ * 0.97x against a ROM that was doing more work. Both sides include it
+ * now: 823 at 1.01x. The total still fell, 995 to 835. */
+void sis_dampen(uint8_t *slot)
 {
+    int primary = slot == SIS_AT(SIS_SLOTS_ADDR) ||
+                  slot == SIS_AT(SIS_SLOTS_ADDR + 0xE2u);
     uint32_t thresh = slot[0x1A] == 0 ? 0x40000u : 0x50000u;
 
-    sis_rescale(slot, eef8, primary, thresh, flag);
+    sis_rescale(slot, SIS_RESCALE_CURVE_ADDR, primary, thresh,
+                SIS_SCORE_REQUEST_ADDR);
 }
 
 int sis_waypick(const uint8_t *slot, const uint8_t *mem,
@@ -3876,8 +3917,7 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
                 z = -0x50000;
             setup_put32(mem, slot + 8u, (uint32_t)z);
         }
-        sis_dampen(mem + slot, t->damp->eef8, t->damp->primary,
-                   t->damp->flag);
+        sis_dampen(mem + slot);
         return;
     }
 }
@@ -4198,8 +4238,7 @@ void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
                 z = -0x50000;
             setup_put32(mem, slot + 8u, (uint32_t)z);
         }
-        sis_dampen(mem + slot, t->damp->eef8, t->damp->primary,
-                   t->damp->flag);
+        sis_dampen(mem + slot);
         return;
     }
     if (setup_u16(mem, t->twop) == 1u) {
@@ -4220,8 +4259,7 @@ void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
     }
     setup_put32(mem, slot, setup_u32(mem, slot) + (uint32_t)vx);
     setup_put32(mem, slot + 4u, setup_u32(mem, slot + 4u) + (uint32_t)vy);
-    sis_dampen(mem + slot, t->damp->eef8, t->damp->primary,
-               t->damp->flag);
+    sis_dampen(mem + slot);
 }
 
 SIS_PLACE(".text.setup")

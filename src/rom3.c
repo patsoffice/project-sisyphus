@@ -1159,14 +1159,18 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_28468(void)
  * through sis_dampen as a direct call, so rom3_261bc would be entered
  * zero times and that row would find nothing on the substituted side.
  * Its row now watches sis_rescale instead, which is the same move
- * $1ABD4 and $28608 needed when their callers were substituted. */
+ * $1ABD4 and $28608 needed when their callers were substituted.
+ *
+ * COLLAPSED TO A TAIL JUMP. This shim pushed the curve and the request
+ * cell as constants and derived `primary` from the slot - two
+ * cmpi/seq/neg pairs with D2 saved around them - for 207 cycles of
+ * wrapper. All three moved into sis_dampen, which makes the identity
+ * test through SIS_AT so it is the ROM's own cmpi.l on a board; the
+ * long note there records that every caller already agreed with the
+ * derivation, which is what made it safe rather than merely possible. */
 __attribute__((section(".rom3_shim"))) void rom3_26196(uint32_t slot)
 {
-    int primary = slot == SIS_SLOTS_ADDR ||
-                  slot == SIS_SLOTS_ADDR + 0xE2u;
-
-    sis_dampen(ROM3_SLOT(slot), SIS_RESCALE_CURVE_ADDR, primary,
-               SIS_SCORE_REQUEST_ADDR);
+    sis_dampen(ROM3_SLOT(slot));
 }
 
 /* $28DEA: the frame pacer, and the widest reach left on the board -

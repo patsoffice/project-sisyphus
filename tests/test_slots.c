@@ -751,9 +751,9 @@ static void atl_mv_init(struct sis_mover *t, uint8_t *mem)
     t->nslots = 2;
     t->cslots = 2;
     t->eff6 = A_MEFF6;
-    t->eef8 = A_MEEF8;
-    t->flag = A_ACCFLAG;
-    t->primary = 0;
+    /* eef8, flag and primary went with sis_dampen's context. It
+     * derives the identity test itself and computes the same 0 this
+     * fixture asserted, since A_MARB0 is no player base. */
 }
 
 /* Trio fixture: countdown-armed marble, dead wbase table,
@@ -1045,12 +1045,16 @@ int main(void)
             put16(mem, 0x300 + i * 2u, (uint16_t)(0x1000u + i * 0x100u));
         put32(slot, 0x00, 0x00041000u);
         slot[0x1A] = 0;
-        sis_dampen(slot, 0x300, 0, 0x20);
+        /* The curve and the flag cell were arguments here and are map
+         * cells now; neither is read on this path, because sis_rescale
+         * touches both only under the identity test and `slot` is no
+         * player base. */
+        sis_dampen(slot);
         check(get32(slot, 0x00) == 0x0003FFF0u, "dampen mode0");
         memset(slot, 0, sizeof slot);
         put32(slot, 0x00, 0x00060000u);
         slot[0x1A] = 5;
-        sis_dampen(slot, 0x300, 0, 0x20);
+        sis_dampen(slot);
         check(get32(slot, 0x00) == 0x0004FFF8u, "dampen mode5");
     }
     {
@@ -2224,9 +2228,6 @@ int main(void)
         mv.nslots = 2;
         mv.cslots = 2;
         mv.eff6 = 0x600;
-        mv.eef8 = 0x500;
-        mv.flag = 0x700;
-        mv.primary = 0;
         sis_mover(slot, &mv);
         check(get32(slot, 0x08) == 0xFFFB0000u, "mover clamp");
         check(slot[0x1A] == 0x20, "mover quiet mode");
@@ -2269,9 +2270,6 @@ int main(void)
         mv.nslots = 1;
         mv.cslots = 1;
         mv.eff6 = 0x600;
-        mv.eef8 = 0x500;
-        mv.flag = 0x700;
-        mv.primary = 0;
         sis_mover(slot, &mv);
         check(slot[0x1A] == 0x21, "mover rec mode");
         check(get32(slot, 0x68) == 0x00010000u, "mover rec scale");
@@ -2319,9 +2317,6 @@ int main(void)
         mv.nslots = 1;
         mv.cslots = 1;
         mv.eff6 = 0x600;
-        mv.eef8 = 0x500;
-        mv.flag = 0x700;
-        mv.primary = 0;
         sis_chase(slot, 0, &mv);
         check(slot[0x1A] == 0x22, "chase far mode");
         check(get32(slot, 0x68) == 0x00080000u, "chase far scale");
@@ -3263,7 +3258,6 @@ int main(void)
 
             memset(&wmv, 0, sizeof wmv);
             wmv.mem = wmem;
-            wmv.primary = 0;
             memset(&wp, 0, sizeof wp);
             wp.mem = wmem;
             wp.ptr = WP_PTR;
@@ -6268,7 +6262,11 @@ int main(void)
         atl_mem[A_MOVETAB] = 0;
         atl_mem[A_MOVETAB + 1] = 0;
         atl_mem[A_MOVETAB + 2] = 0xFF;
-        sis_dampen(atl_mem + slot, A_MEEF8, 0, A_ACCFLAG);
+        /* sis_dampen forms SIS_AT on every call now, for the identity
+         * test, so the image base has to be bound even on a path that
+         * dereferences nothing through it. */
+        sis_host_image = atl_mem;
+        sis_dampen(atl_mem + slot);
         check(get32(atl_mem, 0x2000) == 0x00050000u, "m1 vx");
         check(get32(atl_mem, 0x2004) == 0xFFFB0000u, "m1 vy");
     }

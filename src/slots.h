@@ -40,9 +40,11 @@ struct sis_mover {
     uint16_t nslots;
     uint8_t cslots;
     uint32_t eff6;
-    uint32_t eef8;
-    uint32_t flag;
-    int primary;
+    /* The rescale curve, the request cell and the slot-identity flag
+     * were fields here, for sis_dampen. They are map constants and a
+     * derivation inside that routine now, which is what collapsed its
+     * shim; board_rsp.c carried the only wiring and spelled two of
+     * them as literals. */
 };
 
 /* Player-slot chase: scan work RAM for a live same-class
@@ -1152,9 +1154,14 @@ void sis_rescale(uint8_t *slot, uint32_t eef8,
                  int primary, uint32_t thresh, uint32_t flag);
 
 /* Threshold damp: 0x40000 in mode 0, 0x50000 otherwise, then
- * rescale (FUN_00026196). */
-void sis_dampen(uint8_t *slot, uint32_t eef8, int primary,
-                uint32_t flag);
+ * rescale (FUN_00026196).
+ *
+ * ONE ARGUMENT, WHICH IS THE ROM'S OWN. The curve and the request
+ * cell are map constants and `primary` is the slot-identity test
+ * $261D4 makes, derived here rather than by the caller; the long
+ * note at the definition says why that moved and what agreed to
+ * it. The shim is a single jmp as a result. */
+void sis_dampen(uint8_t *slot);
 
 /* Waypoint pick: best of four byte-indexed records against
  * the 1EFF6 pointer-table position (FUN_00015c46). */

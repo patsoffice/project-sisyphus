@@ -344,11 +344,13 @@ const struct sis_158cc board_158cc = {
         .nslots = 2,
         .cslots = 2,
         .eff6 = 0x1EFF6u,    /* $18496 target pointers */
-        .eef8 = 0x1EEF8u,    /* $261D4 rescale curve */
-        .flag = 0x40039Cu,   /* $2861C accum bit */
-        /* The port's own note: marble slots never equal a player
-         * base, so the ROM's slot-identity test never fires. */
-        .primary = 0
+        /* The $261D4 rescale curve, the $2861C accum bit and the
+         * slot-identity flag were spelled here - the first two as
+         * literal addresses. sis_dampen reads both out of the map now
+         * and makes the identity test itself, and it computes the same
+         * 0 this wiring asserted: marble slots never equal a player
+         * base, so the ROM's test never fires for the slots this
+         * mover walks. */
     },
     .rsp = &board_19baa.ground,
     .shell = NULL,
