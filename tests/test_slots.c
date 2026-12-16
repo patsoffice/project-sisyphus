@@ -3730,64 +3730,11 @@ int main(void)
         check(vcalls.declined == 0 && vcalls.ticks == 1,
               "251de a single player never respawns");
     }
-    {
-        /* The shadow gate. Both window edges are off by one from
-         * the obvious reading, so all four are staged; the flag
-         * is inverted, so both a player slot and an ordinary one
-         * are run. */
-#define SG_SLOT 0x100u
-#define SG_P0 0x200u
-#define SG_P1 0x300u
-        static uint8_t smem[0x400];
-        struct sis_264aa_call sbuild;
-        struct sis_1281c sg;
-
-        memset(smem, 0, sizeof smem);
-        memset(&sbuild, 0, sizeof sbuild);
-        memset(&sg, 0, sizeof sg);
-        sg.mem = smem;
-        sg.p0 = SG_P0;
-        sg.p1 = SG_P1;
-        sg.build = &sbuild;
-
-        put16(smem, SG_SLOT + 0x20, 0x40);
-        smem[SG_SLOT + 0x1C] = 0x5A;
-        sis_1281c(SG_SLOT, &sg);
-        check(smem[SG_SLOT + 0x1C] == 1, "1281c an in-window slot sets +0x1C");
-        check(sbuild.n == 1 && sbuild.slot == SG_SLOT,
-              "1281c the builder gets the slot");
-        check(sbuild.flag == 1, "1281c and a flag of 1 for a non-player slot");
-
-        /* -$10 is out and +0x1C is cleared anyway; -$F is in. */
-        memset(&sbuild, 0, sizeof sbuild);
-        put16(smem, SG_SLOT + 0x20, 0xFFF0);
-        smem[SG_SLOT + 0x1C] = 0x5A;
-        sis_1281c(SG_SLOT, &sg);
-        check(smem[SG_SLOT + 0x1C] == 0 && sbuild.n == 0,
-              "1281c -$10 is outside the window, and +0x1C is cleared");
-        put16(smem, SG_SLOT + 0x20, 0xFFF1);
-        sis_1281c(SG_SLOT, &sg);
-        check(smem[SG_SLOT + 0x1C] == 1 && sbuild.n == 1,
-              "1281c -$F is inside it");
-
-        /* $FF is in and $100 is out. */
-        memset(&sbuild, 0, sizeof sbuild);
-        put16(smem, SG_SLOT + 0x20, 0xFF);
-        sis_1281c(SG_SLOT, &sg);
-        check(smem[SG_SLOT + 0x1C] == 1, "1281c $FF is inside the window");
-        put16(smem, SG_SLOT + 0x20, 0x100);
-        sis_1281c(SG_SLOT, &sg);
-        check(smem[SG_SLOT + 0x1C] == 0, "1281c $100 is outside it");
-
-        /* Either player slot gets a flag of 0, the inverse. */
-        memset(&sbuild, 0, sizeof sbuild);
-        put16(smem, SG_P0 + 0x20, 0x40);
-        put16(smem, SG_P1 + 0x20, 0x40);
-        sis_1281c(SG_P0, &sg);
-        check(sbuild.flag == 0, "1281c a player slot gets a flag of 0");
-        sis_1281c(SG_P1, &sg);
-        check(sbuild.flag == 0, "1281c and so does the second player slot");
-    }
+    /* The shadow gate's block lived here, against sis_1281c. That was
+     * a second port of $1281C which RECORDED the builder call into a
+     * witness instead of making it; sis_gate in phys.c makes it, and
+     * has the call sites. The four window edges and the inverted flag
+     * moved to tests/test_sight.c with it. */
     {
         /* The ground probe. Every table it walks is a context
          * field, so the fixture can stand them all up in one

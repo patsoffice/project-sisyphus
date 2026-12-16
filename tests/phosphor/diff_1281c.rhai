@@ -1,5 +1,10 @@
 // diff_1281c.rhai - ROM-vs-C differential for $1281C, the
-// shadow gate, ported as sis_1281c. Throws on mismatch.
+// shadow gate, ported as sis_gate. Throws on mismatch.
+//
+// It said sis_1281c until that second port was retired: it did the
+// same four lines but RECORDED the builder call into a witness
+// instead of making it, on the belief that $264AA had no port.
+// $264AA is sis_sight, and sis_gate calls it.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1281c.rhai \

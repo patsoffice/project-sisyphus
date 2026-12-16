@@ -143,6 +143,26 @@ int16_t sis_height(const struct sis_sight *t, uint16_t x,
  * bit it recomputes per row and hands to sis_height. */
 void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                struct sis_sstate *st, const struct sis_sight *t);
+/* The shadow gate (FUN_0001281C): clear the slot's +$1C, and if its
+ * +$20 word falls inside a lopsided window set +$1C back to 1 and hand
+ * the slot to the sight builder with an INVERTED player flag - 1 for a
+ * slot that is NOT one of the two players.
+ *
+ * THE WINDOW IS OFF BY ONE AT BOTH ENDS from the obvious reading: the
+ * word must be GREATER than -$10 and LESS than $100, so -$10 is out
+ * and -$F is in, $FF is in and $100 is out. diff_1281c.rhai sits on
+ * all four edges, because a port with >= or <= anywhere here still
+ * looks right in the middle.
+ *
+ * THIS ROUTINE WAS PORTED TWICE and the other one has been retired.
+ * sis_1281c in slots.c did the same four lines but RECORDED the
+ * builder call into a struct sis_264aa_call witness instead of making
+ * it, because $264AA was believed unported - it is sis_sight, two
+ * declarations above. Neither port carried a tag, and sis_1281c
+ * claimed the routine through its NAME while sis_gate sat in
+ * coverage.py's UNTAGGED_OK, so the duplicate check had only one
+ * claimant to see and never fired. That is the hole described at the
+ * head of coverage.py, for the third time in one day. */
 void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
               const struct sis_sight *t);
 

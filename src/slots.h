@@ -915,48 +915,15 @@ struct sis_251de {
 
 void sis_251de(const struct sis_251de *t);
 
-/* The shadow gate (FUN_0001281C): clear the slot's +0x1C,
- * decide from its +0x20 word whether it casts a shadow at all,
- * and if it does set +0x1C to 1 and hand the slot to the
- * builder at $264AA with a flag.
- *
- * +0x1C IS CLEARED FIRST, before the window is read, so a slot
- * that fails comes back with it clear whatever it held.
- *
- * THE WINDOW IS LOPSIDED AND BOTH ENDS ARE OFF BY ONE from the
- * obvious reading: the word must be GREATER than -$10 and LESS
- * than $100, so -$10 is out, -$F is in, $FF is in and $100 is
- * out.
- *
- * THE FLAG IS INVERTED: 1 for a slot that is NOT one of the two
- * player slots, 0 for one that is. The ROM builds it with `seq`
- * on "not a player" and then negates, so reading it as "is a
- * player" is the natural mistake.
- *
- * $264AA is not ported, so the call is WITNESSED rather than
- * performed. It takes a witness of its own rather than the
- * shared pending record for two reasons: slots.h cannot see
- * machine.h, which is where that record lives, and the two
- * arguments are the whole of what this routine decides, which a
- * bare entry address could not carry.
- *
- * `p0` and `p1` are the two player slot addresses the flag
- * compares against; on the board they are $400018 and
- * $4000FA. */
-struct sis_264aa_call {
-    uint32_t slot;
-    uint32_t flag;
-    unsigned int n;
-};
-
-struct sis_1281c {
-    uint8_t *mem;
-    uint32_t p0;
-    uint32_t p1;
-    struct sis_264aa_call *build;
-};
-
-void sis_1281c(uint32_t slot, const struct sis_1281c *t);
+/* $1281C's second port lived here - sis_1281c, with a
+ * struct sis_264aa_call witness standing in for the builder call
+ * because $264AA was believed unported. It is sis_sight, and the
+ * port that CALLS it is sis_gate in phys.h, which has three live
+ * call sites where this one had none. Retired rather than kept:
+ * two ports of one routine is the defect coverage.py's duplicate
+ * check exists to find, and it could not see this one because only
+ * the tagged half claimed the address. The window's four edges and
+ * the inverted flag are documented at sis_gate now. */
 
 /* The pen nudge (FUN_000176D2): the slot's +0x58 picks an entry
  * in the table at `tab`, the entry names a pen, and the slot's

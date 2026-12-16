@@ -216,7 +216,6 @@ UNTAGGED_OK = {
     "sis_board_vblank",
     "sis_cd00",
     "sis_deadman",
-    "sis_gate",
     "sis_ground",
     "sis_halt",
     "sis_height",

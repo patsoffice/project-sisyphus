@@ -296,6 +296,61 @@ int main(void)
     check(slot[0x1C] == 1, "gate keeps mode-4 visibility");
     check(get16(slot, 0x38) == 0, "gate skips scan on mode 4");
 
+    /* THE FOUR WINDOW EDGES, moved here when sis_1281c - a second port
+     * of $1281C that recorded the builder call instead of making it -
+     * was retired. Both ends are off by one from the obvious reading,
+     * so a port with >= or <= anywhere still looks right in the
+     * middle: -$10 is OUT and -$F is IN, $FF is IN and $100 is OUT.
+     *
+     * THE WITNESS IS WHETHER THE BUILDER RAN, not what +$1C ends up
+     * holding, and the difference is why the assertions could not be
+     * transplanted as they stood. sis_sight ZEROES its cursor words on
+     * entry, so a sentinel at slot+$38 says plainly whether sis_gate
+     * called through. +$1C cannot: the gate sets it to 1 inside the
+     * window and the scan may then clear it again on a slot whose rows
+     * are all blocked, which is exactly what -$F does here. The retired
+     * port's test read +$1C because its builder never ran at all. */
+    base_slot(slot);
+    put16(slot, 0x20, (uint16_t)-0x10);
+    put16(slot, 0x38, 0x77);
+    memset(&st, 0, sizeof st);
+    sis_gate(slot, 1, &st, &t);
+    check(get16(slot, 0x38) == 0x77 && slot[0x1C] == 0,
+          "gate -$10 is outside: no scan, and +0x1C cleared");
+    base_slot(slot);
+    put16(slot, 0x20, (uint16_t)-0x0F);
+    put16(slot, 0x38, 0x77);
+    memset(&st, 0, sizeof st);
+    sis_gate(slot, 1, &st, &t);
+    check(get16(slot, 0x38) != 0x77, "gate -$F is inside: the scan runs");
+    base_slot(slot);
+    put16(slot, 0x20, 0xFF);
+    put16(slot, 0x38, 0x77);
+    memset(&st, 0, sizeof st);
+    sis_gate(slot, 1, &st, &t);
+    check(get16(slot, 0x38) != 0x77, "gate $FF is inside: the scan runs");
+    base_slot(slot);
+    put16(slot, 0x20, 0x100);
+    put16(slot, 0x38, 0x77);
+    memset(&st, 0, sizeof st);
+    sis_gate(slot, 1, &st, &t);
+    check(get16(slot, 0x38) == 0x77 && slot[0x1C] == 0,
+          "gate $100 is outside: no scan, and +0x1C cleared");
+
+    /* THE FLAG IS INVERTED, which is what `primary` buys: a player
+     * slot takes kind 0 and everything else kind 1. Only kind 0 runs
+     * $264AA's extra guard, so the full-record fixture above - which
+     * clears at primary 1 - must KEEP its visibility at primary 0. A
+     * port that read the flag as "is a player" passes every test that
+     * does not stage both. */
+    base_slot(slot);
+    put16(slot, 0x20, 0x50);
+    slot[0x58] = 1;
+    slot[0x59] = 0;
+    memset(&st, 0, sizeof st);
+    sis_gate(slot, 0, &st, &t);
+    check(slot[0x1C] == 1, "gate non-player skips the kind-0 guard");
+
     /* Direct height: pair path, then chain/ed62 path. */
     {
         static uint8_t hm[0x2000];
