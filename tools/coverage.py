@@ -235,7 +235,6 @@ UNTAGGED_OK = {
     "sis_round_tail",
     "sis_round_text",
     "sis_scroll",
-    "sis_sight",
     "sis_spawn",
     "sis_stack_mark",
     "sis_stage_bank",
@@ -276,6 +275,19 @@ def untagged_ports(claims, inventory, exports):
     tagged = set()
     for names in claims.values():
         tagged |= set(names)
+
+    # A RATCHET THAT NEVER SHRINKS IS A LIST OF LIES. sis_sight sat in
+    # UNTAGGED_OK while being a complete port of $264AA, so every tool
+    # that reads the port reported that routine as having no C at all -
+    # for long enough that it was picked as a porting job. Entries that
+    # have since been tagged, or that are no longer exported, are
+    # reported so they go rather than rot. Same discipline as
+    # tools/libcalls.py's ALLOWED.
+    stale = sorted(n for n in UNTAGGED_OK if n in tagged or n not in exports)
+    for name in stale:
+        why = "is tagged now" if name in tagged else "is no longer exported"
+        print(f"coverage: {name} {why} - drop it from UNTAGGED_OK")
+
     bad = []
     for name in sorted(exports):
         if name in tagged or name in UNTAGGED_OK:

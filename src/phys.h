@@ -118,6 +118,29 @@ struct sis_sstate {
 
 int16_t sis_height(const struct sis_sight *t, uint16_t x,
                    int16_t row, int flag, int parity);
+
+/* The sight builder (FUN_000264AA): walk the rows a record can see
+ * and emit a triple - value, row, height - per hit through `st`.
+ *
+ * THE TAG IS THE POINT OF THIS COMMENT. This port carried no subject
+ * at all, so coverage.py counted $264AA among the three cartridge
+ * routines with no C and listed sis_sight in its UNTAGGED_OK ratchet.
+ * Every tool that reads the port therefore reported a routine as
+ * missing while its port sat here fully wired, down to the seven
+ * tables BOARD_SIGHT fills. That is exactly the hole the head of
+ * coverage.py describes sis_extents falling into.
+ *
+ * `kind` PICKS THE CURSOR AND THE COUNT, which is the whole of the
+ * ROM's three-way entry: below 2 it builds at slot+$38 for five rows,
+ * at 2 it builds at slot+$2C for five, and above 2 at rec+$26 for
+ * three. The ROM takes that third record IN A1 rather than on the
+ * stack, which is why `rec` is a parameter here and why no
+ * stack-argument shim could ever substitute the kind-3 entry -
+ * $19E42's path - without reading a register C cannot name.
+ *
+ * `st` is the ROM's two pieces of loop state: the $40074E build
+ * cursor it advances three words at a time, and the $400988 parity
+ * bit it recomputes per row and hands to sis_height. */
 void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                struct sis_sstate *st, const struct sis_sight *t);
 void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
