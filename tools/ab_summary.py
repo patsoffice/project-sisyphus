@@ -16,7 +16,12 @@ attached.
 
 For `cycles` the per-call arrays stay in the logs rather than the
 summary: every routine runs under `only=` now, which is what makes
-those arrays print, and twenty-three of them would bury the table.
+those arrays print, and twenty-three of them would bury the table. The
+body/wrapper split is the exception and is collected here, being one
+line per routine and the line that says whether a bad ratio is our C or
+the shim's argument shuffling. It carries its own aggregate: the worst
+TOTAL ratio and the worst BODY ratio are different routines, and only
+the second one names a port worth optimizing.
 """
 
 import argparse
@@ -26,6 +31,11 @@ import sys
 SUB_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) ok: (\d+) calls agree")
 CYC_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+): ROM .* -- ([0-9.]+)x")
 SPREAD_RE = re.compile(r"^\s*spread: ")
+# The body/wrapper split, which belongs in the summary rather than the
+# logs: it is one line per routine and it is the line that says whether
+# a bad ratio is our C or the shim's argument shuffling.
+BODY_RE = re.compile(r"^\s*body (\d+) cycles -- ([0-9.]+)x")
+BODY_NOTE_RE = re.compile(r"^\s*body is the whole window: ")
 NOTE_RE = re.compile(r"^\s*note: ")
 
 
@@ -66,18 +76,40 @@ def report_cycles(expect, logs):
     seen = []
     worst = 0.0
     worst_name = ""
+    worst_body = 0.0
+    worst_body_name = ""
     for name in expect:
+        ratio = None
         for line in logs.get(name, []):
             m = CYC_RE.match(line)
+            b = BODY_RE.match(line)
             if m and m.group(1).upper() == name:
                 seen.append("$" + name)
+                ratio = float(m.group(2))
                 print(line)
-                if float(m.group(2)) > worst:
-                    worst = float(m.group(2))
+                if ratio > worst:
+                    worst = ratio
                     worst_name = "$" + name
             elif SPREAD_RE.match(line):
                 print(line)
-    return seen, f"ab_cycles: worst ratio {worst:.2f}x at {worst_name}"
+            elif b:
+                print(line)
+                if float(b.group(2)) > worst_body:
+                    worst_body = float(b.group(2))
+                    worst_body_name = "$" + name
+            elif NOTE_RE.match(line):
+                print(line)
+            elif BODY_NOTE_RE.match(line):
+                print(line)
+                # A watched row is all body, so its total IS its body
+                # ratio and it belongs in the same ranking.
+                if ratio is not None and ratio > worst_body:
+                    worst_body = ratio
+                    worst_body_name = "$" + name
+    return seen, (
+        f"ab_cycles: worst ratio {worst:.2f}x at {worst_name}\n"
+        f"ab_cycles: worst body ratio {worst_body:.2f}x at {worst_body_name}"
+    )
 
 
 def main():

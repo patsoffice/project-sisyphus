@@ -15,6 +15,21 @@
 //            rom3_<name lowercased>. The substituted address is
 //            resolved from build/rom3.elf, never written here.
 //   control  the ROM entry, an address of Atari's nothing derives.
+//   port     the symbol the shim forwards to - the jsr or jmp target
+//            in rom3_<name>, taken from the disassembly. ab_cycles.rhai
+//            breaks there to split each call into the wrapper (entry to
+//            port) and the body (port to return), so a row reports how
+//            much of its gap is argument shuffling the ROM never does.
+//            DISTINCT FROM `watch`, which REPLACES the entry: `watch`
+//            is for a row whose shim is never reached because its
+//            caller is substituted too, and such a row measures the
+//            port already, so it pays no wrapper and carries no `port`.
+//            Omitting it leaves a row measured exactly as before.
+//   delivery a shim that does not RETURN through itself but tail-jumps
+//            onward - $158AC into a BIOS slot. The body ends where the
+//            port returns, so the onward call lands on the wrapper side
+//            of the split and that row's wrapper is not a collapsible
+//            cost. Reported as a caveat rather than silently believed.
 //   warmup   when the routine first becomes reachable. PER ROUTINE,
 //            because it varies by more than 4x: $1ABD4 runs
 //            throughout attract and $26B66 not until frame 1321.
@@ -66,6 +81,7 @@ fn routines(AT, LEN) {
     #{
         "name": "1A9CC",
         "control": 0x1A9CC,
+        "port": "sis_1a9cc",
         "nargs": 2,
         "inputs": [],
         // Five rounds of ten bytes and one of four, at `dst`.
@@ -81,6 +97,7 @@ fn routines(AT, LEN) {
         // argument) can see it. That is what `after` is for.
         "name": "26B66",
         "control": 0x26B66,
+        "port": "sis_qpush",
         "nargs": 1,
         "inputs": [[AT.sis_dispq, 4]],
         "outputs": [],
@@ -104,6 +121,16 @@ fn routines(AT, LEN) {
         // by watching the sound CPU, and neither is this test.
         "name": "158AC",
         "control": 0x158AC,
+        "port": "sis_sound",
+        // AND ITS WRAPPER FIGURE IS NOT A WRAPPER. The shim does not
+        // return after sis_sound: on the enabled path it tail-jumps to
+        // BIOS slot $23C, which returns to the ROM's call site directly.
+        // The decomposition ends the body where sis_sound returns, so
+        // everything after it - the test of the answer and the whole
+        // BIOS delivery - is counted on the wrapper side. That is why
+        // this row reads 319 against the 53 of a plain forward. None of
+        // it is collapsible; a delivery shim can never be a tail jump.
+        "delivery": true,
         "nargs": 1,
         "inputs": [[AT.sis_snd_disable, 2]],
         "outputs": [],
@@ -128,6 +155,7 @@ fn routines(AT, LEN) {
         // reason, which is worth knowing before picking the next one.
         "name": "121A6",
         "control": 0x121A6,
+        "port": "sis_palclear",
         "nargs": 0,
         "inputs": [],
         "outputs": [],
@@ -157,6 +185,7 @@ fn routines(AT, LEN) {
         // paints where the ROM does not.
         "name": "1AD54",
         "control": 0x1AD54,
+        "port": "sis_1ad54",
         "nargs": 5,
         "inputs": [],
         "outputs": [],
@@ -196,6 +225,7 @@ fn routines(AT, LEN) {
         // writes where the ROM does not.
         "name": "26B88",
         "control": 0x26B88,
+        "port": "sis_26b88",
         "nargs": 0,
         /* the cursor, then the four stack bytes it pops */
         "inputs": [[AT.sis_dispq, 4], [AT.sis_dispq + 4, 4]],
@@ -240,6 +270,7 @@ fn routines(AT, LEN) {
         // catches a write where the ROM leaves the input alone.
         "name": "1AA38",
         "control": 0x1AA38,
+        "port": "sis_1aa38",
         "nargs": 3,
         /* The key table, which the ROM reads two loads deep: this is
            the outer pointer at $400474. */
@@ -269,6 +300,7 @@ fn routines(AT, LEN) {
         // pointer is the real comparison.
         "name": "18FD0",
         "control": 0x18FD0,
+        "port": "sis_18fd0",
         "nargs": 0,
         "inputs": [[AT.sis_lvlrec, 4]],
         "outputs": [],
@@ -321,6 +353,7 @@ fn routines(AT, LEN) {
         // lines the phases up and compares like with like.
         "name": "28C38",
         "control": 0x28C38,
+        "port": "sis_28c38",
         "nargs": 1,
         "inputs": [],
         "before": [[0, 6]],
@@ -349,6 +382,7 @@ fn routines(AT, LEN) {
         // guard with much reach.
         "name": "1B5A6",
         "control": 0x1B5A6,
+        "port": "sis_abs32",
         "nargs": 1,
         "inputs": [],
         "outputs": [],
@@ -381,6 +415,7 @@ fn routines(AT, LEN) {
         // observable. Equal values would have been vacuous.
         "name": "12886",
         "control": 0x12886,
+        "port": "sis_swapvel",
         "nargs": 1,
         "inputs": [],
         "before": [[0, 8]],
@@ -413,6 +448,7 @@ fn routines(AT, LEN) {
         // record past the count.
         "name": "18DCA",
         "control": 0x18DCA,
+        "port": "sis_18dca",
         "nargs": 0,
         "inputs": [[AT.sis_bobj_count, 1]],
         "outputs": [],
@@ -482,6 +518,7 @@ fn routines(AT, LEN) {
         // inside that span are deliberate: they catch a stray write.
         "name": "253BC",
         "control": 0x253BC,
+        "port": "sis_syncpos",
         "nargs": 1,
         "inputs": [],
         "before": [[0, 16, 0x0C], [0, 1, 0x36]],
@@ -508,6 +545,7 @@ fn routines(AT, LEN) {
         // wrong answer.
         "name": "1BB50",
         "control": 0x1BB50,
+        "port": "sis_pubsplit",
         "nargs": 0,
         /* The publish words. Named off sis_dispblock, which replaced
            sis_pubblock: the offsets are $16 larger because that cell's
@@ -541,6 +579,7 @@ fn routines(AT, LEN) {
         // $400A9C, $400AF2, $400B48 and up as records fill.
         "name": "12D6E",
         "control": 0x12D6E,
+        "port": "sis_freescan",
         "nargs": 0,
         "inputs": [],
         "outputs": [],
@@ -567,6 +606,7 @@ fn routines(AT, LEN) {
         // past them to catch a copy that runs long.
         "name": "26B10",
         "control": 0x26B10,
+        "port": "sis_tabtail",
         "nargs": 0,
         "inputs": [],
         "outputs": [],
@@ -640,6 +680,7 @@ fn routines(AT, LEN) {
         // which the host test covers instead.
         "name": "1A80A",
         "control": 0x1A80A,
+        "port": "sis_boxover",
         "nargs": 2,
         "inputs": [],
         "outputs": [],
@@ -672,6 +713,7 @@ fn routines(AT, LEN) {
         // but the record is what carries the weight.
         "name": "13ADE",
         "control": 0x13ADE,
+        "port": "sis_13ade",
         "nargs": 1,
         "inputs": [],
         /* the counter and angle going in, since the reseed reads them */
@@ -716,6 +758,7 @@ fn routines(AT, LEN) {
         // follow an indirection. A differing pointer still shows up.
         "name": "1C014",
         "control": 0x1C014,
+        "port": "sis_orient",
         "nargs": 1,
         /* the word the ROM tests against 4 at $1C08C and $1C1BC */
         "inputs": [[AT.sis_tilt_state, 2]],
@@ -788,6 +831,7 @@ fn routines(AT, LEN) {
         // was called with.
         "name": "1B12A",
         "control": 0x1B12A,
+        "port": "sis_extents",
         "nargs": 1,
         "inputs": [],
         /* the type and index bytes, which decide everything else */
@@ -832,6 +876,7 @@ fn routines(AT, LEN) {
         // eight carry the extent table.
         "name": "1C676",
         "control": 0x1C676,
+        "port": "sis_supflags",
         "nargs": 0,
         // IT MUTATES ITS OWN OUTPUT, which is $28C38's lesson reached
         // from a different direction: the final pass is a read-modify-
@@ -923,6 +968,7 @@ fn routines(AT, LEN) {
         // deltas it writes at +$3A and +$3C.
         "name": "1CC62",
         "control": 0x1CC62,
+        "port": "sis_rground",
         "nargs": 1,
         "inputs": [[AT.sis_cells + 0x1190, 2], [AT.sis_cells + 0x119A, 2],
                    [AT.sis_cells + 0x119C, 2], [AT.sis_cells + 0x11A6, 2],
@@ -968,6 +1014,7 @@ fn routines(AT, LEN) {
         // best available and is not a test.
         "name": "13334",
         "control": 0x13334,
+        "port": "sis_pubreq",
         "nargs": 1,
         "inputs": [[AT.sis_dispblock + 0x26, 2],
                    [AT.sis_dispblock + 0x28, 2],
@@ -1064,6 +1111,7 @@ fn routines(AT, LEN) {
         // of any call is what a counterexample looks like.
         "name": "1A668",
         "control": 0x1A668,
+        "port": "sis_decode_tile",
         "nargs": 3,
         "inputs": [],
         /* the head of the bitstream and of the pen stream: a phase
@@ -1134,6 +1182,7 @@ fn routines(AT, LEN) {
         // four-way fan-out is reached only through `dir`.
         "name": "177F8",
         "control": 0x177F8,
+        "port": "sis_177f8",
         "nargs": 3,
         /* The two cells the answer turns on that are not arguments: the
            level-record pointer it dereferences twice, and the bias that
@@ -1210,6 +1259,7 @@ fn routines(AT, LEN) {
         // aim at instead.
         "name": "1CABA",
         "control": 0x1CABA,
+        "port": "sis_rcaba",
         "nargs": 0,
         /* the two extent words s is built from, and the record pointer
            whose +$18 bounds it */
@@ -1279,6 +1329,7 @@ fn routines(AT, LEN) {
         // on diff_28468 and the host tests.
         "name": "28468",
         "control": 0x28468,
+        "port": "sis_28468",
         "nargs": 0,
         "inputs": [[AT.sis_effortpair, 4],
                    [AT.sis_inputdbnc + 2, 2]],
@@ -1327,6 +1378,7 @@ fn routines(AT, LEN) {
         // The scaling itself is $261BC's row, teeth-tested there.
         "name": "26196",
         "control": 0x26196,
+        "port": "sis_dampen",
         "nargs": 1,
         "inputs": [],
         /* the velocity pair, the byte that picks the threshold, and the
@@ -1371,6 +1423,7 @@ fn routines(AT, LEN) {
         // what it wrote.
         "name": "28DEA",
         "control": 0x28DEA,
+        "port": "sis_frame_wait",
         "nargs": 0,
         /* the tick on the way in, before the routine clears it */
         "inputs": [[AT.sis_tick, 1]],
@@ -1429,6 +1482,7 @@ fn routines(AT, LEN) {
         // to report 10 of 60 differing with a correct port.
         "name": "12F44",
         "control": 0x12F44,
+        "port": "sis_recctl",
         "nargs": 3,
         "inputs": [[AT.sis_reccount, 1]],
         /* the two bytes it branches on, and the fields it rewrites */

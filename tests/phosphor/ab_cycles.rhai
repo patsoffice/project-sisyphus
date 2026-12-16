@@ -10,7 +10,27 @@
 //
 // THE SAME ROUTINE TABLE, imported from routines.rhai, so a routine
 // added for correctness is measured for cost without a second edit.
-// Only `name`, `control` and `warmup` are used here.
+// Only `name`, `control`, `warmup`, `port` and `watch` are used here.
+//
+// BODY AND WRAPPER, REPORTED SEPARATELY, because the two are not the
+// same question and only one of them is about our C. This script
+// measures from the PATCHED ENTRY, which is the shim - so whatever the
+// shim does to turn the ROM's arguments into the port's lands inside
+// every row's window, while Atari's routine simply IS its own entry.
+// A row naming a `port` is split at it: wrapper is entry to port, body
+// is port to return, and the body ratio is the one a port should be
+// optimized against. The totals are unchanged, so the headline still
+// compares with every run taken before the split existed.
+//
+// IT IS NOT A SMALL CORRECTION ON A SMALL ROUTINE. $26B66 holds the
+// worst total ratio in the table at 2.23x on a 97-cycle routine, where
+// three pushes and a reload are most of the 120-cycle gap; three shims
+// that are already a single `jmp` ($1B5A6, $12886, $28C38) gap 4, 12
+// and 16 cycles against bodies at parity, which is what the wrapper
+// costs when there is nothing left of it. The ports behind the three
+// LARGEST gaps - $28468, $1CABA, $26B10 - sit behind the cheapest shim
+// shape there is, so those gaps are body and no collapse will touch
+// them.
 //
 // WHY NOT SIZEDIFF. `make sizediff` compares BYTES, and bytes mislead
 // on this CPU: a variable-count `rol.l` is two bytes and 28 cycles,
@@ -86,26 +106,120 @@ fn rd_l(m, at) {
     v
 }
 
-// Cycles from the entry instruction to the instruction after the call.
-// Measured by stepping, because that is the only clock a script has.
-// `ceiling` is a parameter, not the constant: a top-level `const` is
-// not visible inside a rhai `fn`.
-fn cycles_at(m, at, calls, ceiling, label) {
+// Cycles from the entry instruction to the instruction after the call,
+// and - when `port` is an address - how many of them had elapsed when
+// the port was first entered. Measured by stepping, because that is the
+// only clock a script has. `ceiling` is a parameter, not the constant: a
+// top-level `const` is not visible inside a rhai `fn`.
+//
+// ONE WALK, NOT TWO RUNS. The split could be had by measuring the port
+// in a second run with `watch`, and that misattributes on exactly the
+// shared routines it matters for: sis_qpush is also reached from
+// $13334's closure and sis_accum from $261BC's, so a port-side run
+// records calls the shim-side run never made and the two sequences do
+// not pair. Taking the inner break inside the same walk pairs by
+// construction, and costs one substituted run instead of two.
+//
+// BOTH FACTS THE SPLIT RESTS ON ARE MEASURED, not assumed, and
+// tests/phosphor/probe_step.rhai is where: that a step is a CYCLE and
+// the PC is a prefetch pointer, and that the long at A7 as the port
+// begins is the shim's own return address. Neither is obvious and the
+// first reading of each was wrong.
+//
+// SO BODY IS TOTAL MINUS WRAPPER, derived and not separately measured.
+// There is no drift to check between them and nothing here pretends to
+// check one: what the identity is worth is that the TOTAL is still the
+// number this script has always reported, so a decomposed row's
+// headline is comparable with every run before this field existed.
+fn cycles_at(m, at, port, calls, ceiling, label) {
     let seen = [];
+    let wrap = [];
     while seen.len() < calls {
         let ok = true;
         try { m.run_until(0, [at], 60); } catch { ok = false; }
         if !ok || m.regs(0)["PC"] != at { break; }
         let ret = rd_l(m, m.regs(0)["A7"]);
         let n = 0;
-        while m.regs(0)["PC"] != ret && n < ceiling { m.step(); n += 1; }
+        let w = -1;
+        let inner = ();
+        let bend = -1;
+        let arrived = false;
+        let back = false;
+        while m.regs(0)["PC"] != ret && n < ceiling {
+            m.step();
+            n += 1;
+            if port != () {
+                let pc = m.regs(0)["PC"];
+                // THE PC IS A PREFETCH POINTER, so an address shows up
+                // one cycle into the instruction that reaches it, with
+                // that instruction's remaining cycles still to run.
+                // Taking the FIRST step at the port as the boundary
+                // charged those to the body: $12886, whose shim is a
+                // bare `jmp`, read a 1-cycle wrapper and an 84-cycle
+                // body against a 73-cycle ROM. The run of steps holding
+                // the address IS that instruction finishing, so each
+                // boundary is taken at the LAST of them. Corrected,
+                // $12886 reads a 12-cycle wrapper - the `jmp` exactly -
+                // and a 73-cycle body, which is parity with the ROM to
+                // the cycle.
+                if w < 0 {
+                    // WHERE THE PORT WILL RETURN TO. Read on every step
+                    // of the transfer instruction's tail, so the value
+                    // that survives is A7 at its LAST cycle: the jsr has
+                    // pushed by then and the port's first instruction
+                    // has not run. Reading one cycle later instead -
+                    // after that first instruction has begun - gets a
+                    // stack that a port opening with a push has already
+                    // moved, which is what $1A9CC, $1AA38 and $18FD0
+                    // threw on. For a bare jump nothing is pushed and
+                    // this is the ROM's own call site, so the shim has
+                    // no teardown; for a `pea; jsr; addql; rts` forward
+                    // it is the addql, and the cycles from there to the
+                    // return are wrapper too.
+                    if pc == port {
+                        arrived = true;
+                        inner = rd_l(m, m.regs(0)["A7"]);
+                    } else if arrived {
+                        w = n - 1;
+                        if inner != ret &&
+                           (inner <= at || inner >= at + 0x80) {
+                            throw label + ": the port's return address $" +
+                                  inner.to_hex() + " is neither the ROM's " +
+                                  "call site nor inside the shim at $" +
+                                  at.to_hex() + " - A7 was read at the " +
+                                  "wrong cycle, or the shim's shape changed";
+                        }
+                    }
+                } else if bend < 0 {
+                    if pc == inner { back = true; }
+                    else if back { bend = n - 1; }
+                }
+            }
+        }
         if n >= ceiling {
             throw label + ": a call did not return within " + ceiling +
                   " cycles";
         }
+        // THE CALL'S OWN RETURN IS THE CAP on the walk to the port, and
+        // reaching it without having arrived means the shim no longer
+        // forwards where the row says. Thrown rather than reported as a
+        // zero wrapper, which would read as a collapse already done.
+        if port != () && w < 0 {
+            throw label + ": call " + seen.len() + " returned without " +
+                  "entering its port - the shim's shape changed, or the " +
+                  "row's `port` names the wrong symbol";
+        }
         seen.push(n);
+        // THE WRAPPER IS BOTH ENDS. A collapse to a tail jump removes
+        // the marshalling before the port AND the teardown after it, so
+        // the two are one number. `bend` unset means the port's return
+        // ended the walk - a bare jump, where there is no teardown.
+        if port != () {
+            if bend < 0 { bend = n; }
+            wrap.push(w + (n - bend));
+        }
     }
-    seen
+    [seen, wrap]
 }
 
 fn lowest(xs) {
@@ -175,19 +289,32 @@ fn measure(set, r, shim, elf, calls, warmup, ceiling) {
         m.load_movie_lenient(diag_movie());
     }
     let at = r.control;
+    let port = ();
     if shim != () {
         m.load_elf(elf);
         let a = ();
         try { a = m.address(0, shim); } catch { a = (); }
         if a == () { throw "no symbol " + shim + " in " + elf; }
         at = a;
+        // The inner break, on the SUBSTITUTED SIDE ONLY: the control
+        // runs Atari's routine, which has no wrapper to separate out.
+        // A row carrying `watch` is entered at its port already, so it
+        // has no wrapper either and asks for no split.
+        if r.port != () && r.watch == () {
+            let p = ();
+            try { p = m.address(0, r.port); } catch { p = (); }
+            if p == () { throw "no symbol " + r.port + " in " + elf; }
+            port = p;
+        }
     }
     m.run_frames(warmup);
-    cycles_at(m, at, calls, ceiling, r.name)
+    cycles_at(m, at, port, calls, ceiling, r.name)
 }
 
 let worst = 0;
 let worst_name = "";
+let worst_body = 0;
+let worst_body_name = "";
 
 for r in ROUTINES {
     if ONLY != "" && r.name.to_upper() != ONLY.to_upper() { continue; }
@@ -197,8 +324,10 @@ for r in ROUTINES {
     // the long version of why.
     let shim = if r.watch == () { "rom3_" + r.name.to_lower() } else { r.watch };
     let warm = if r.warmup == () { WARMUP } else { r.warmup };
-    let a = measure(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm, CEILING);
-    let b = measure(SUB_SET, r, shim, ROM3_ELF, CALLS, warm, CEILING);
+    let a = measure(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm, CEILING)[0];
+    let sub = measure(SUB_SET, r, shim, ROM3_ELF, CALLS, warm, CEILING);
+    let b = sub[0];
+    let wr = sub[1];
 
     if a.len() == 0 || b.len() == 0 {
         print("  $" + r.name + ": not reached - warmup " + warm +
@@ -220,13 +349,60 @@ for r in ROUTINES {
     print("      spread: ROM " + ra + ".." + highest(a) +
           ", ours " + rb + ".." + highest(b) +
           ", per call " + show(lowest(rs)) + ".." + show(highest(rs)));
+    // THE SPLIT, where the row asked for one. The body is what our C
+    // actually costs against Atari's routine; the wrapper is argument
+    // shuffling the ROM never does, because its routine IS its own
+    // entry. On a small routine the wrapper is most of the gap, so the
+    // headline above overstates how far behind the port is and the
+    // BODY ratio is the one to optimize against.
+    let bodies = [];
+    if wr.len() > 0 {
+        let i = 0;
+        while i < wr.len() { bodies.push(b[i] - wr[i]); i += 1; }
+        let bp = paired_ratios(bodies, a);
+        let bpct = median(bp);
+        // MINIMUM CYCLES, MEDIAN RATIO, which is the convention of the
+        // two lines above: the minimum is the call with no interrupt in
+        // it, and a ratio wants the median because about one call in
+        // twelve carries one. Mixing them reads wrong - a median body
+        // of 16000 printed beside a 9815-cycle minimum total, as this
+        // first did on $1AA38, looks like a body longer than the call
+        // that contains it.
+        print("      body " + lowest(bodies) + " cycles -- " + show(bpct) +
+              " vs ROM, wrapper " + lowest(wr) + " cycles at " + r.port);
+        if r.delivery != () {
+            print("      note: a DELIVERY shim - it tail-jumps onward " +
+                  "instead of returning, so that call is counted on the " +
+                  "wrapper side and none of this wrapper collapses");
+        }
+        if bpct > worst_body {
+            worst_body = bpct;
+            worst_body_name = "$" + r.name;
+        }
+    } else if r.watch != () {
+        // Said rather than left blank: a reader comparing rows would
+        // otherwise take a missing body line for a row that failed to
+        // split, when it is a row with nothing to split.
+        print("      body is the whole window: watched at " + r.watch +
+              ", no shim is entered");
+        if pct > worst_body {
+            worst_body = pct;
+            worst_body_name = "$" + r.name;
+        }
+    }
     // UNDER ONLY, the calls themselves. Asking for one routine is
     // asking for the detail, and a wide ratio spread is only readable
     // against the pairs that produced it: an interrupt shows up as one
-    // side of one pair being several times its neighbors.
+    // side of one pair being several times its neighbors - in the
+    // BODY column, since an interrupt inside the wrapper is rare
+    // enough that a wrapper outlier is worth a second look.
     if ONLY != "" {
         print("      ROM  per call: " + a);
         print("      ours per call: " + b);
+        if wr.len() > 0 {
+            print("      wrapper per call: " + wr);
+            print("      body    per call: " + bodies);
+        }
     }
     if pct > worst {
         worst = pct;
@@ -235,3 +411,10 @@ for r in ROUTINES {
 }
 
 print("ab_cycles: worst ratio " + show(worst) + " at " + worst_name);
+// THE SECOND LINE IS THE ACTIONABLE ONE. The worst total ratio says
+// which row reports worst; the worst body ratio says which PORT is
+// actually slowest, with the wrapper the ROM never pays taken off.
+// They are different routines, and optimizing the first is how a body
+// at parity gets rewritten for nothing.
+print("ab_cycles: worst body ratio " + show(worst_body) + " at " +
+      worst_body_name);
