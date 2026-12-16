@@ -166,13 +166,15 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
-        // THE PAINTER, and this entry is an experiment rather than a
-        // regression guard. $1AD54's port has a standing bug whose
-        // investigation never had a trustworthy source of inputs;
-        // substituting it hands our code the real game's own arguments,
-        // level record and step table. Agreement says the port is right
-        // and the bug was in the data we fed it. Disagreement says the
-        // bug is in the painter, and WHERE it first appears.
+        // THE PAINTER. This entry WAS an experiment rather than a
+        // regression guard: the port carried a reported bug whose
+        // investigation never had a trustworthy source of inputs, and
+        // the rule written here was that agreement would say the port
+        // is right and the bug was in the data we fed it, while
+        // disagreement would say the bug is in the painter and where it
+        // first appears. IT HAS AGREED, on 60 calls, so this is an
+        // ordinary regression guard now. src/rom3.c's note carries what
+        // the report rested on and what was never recorded about it.
         //
         // The witness is the cell block it paints into. THE ADDRESSES
         // MATTER: the block starts at $400A9C but the attract path's

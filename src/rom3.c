@@ -199,14 +199,29 @@ __attribute__((section(".rom3_shim"))) void rom3_121a6(void)
     sis_palclear();
 }
 
-/* THE PAINTER, and the reason it is here is a question rather than a
- * ratio. $1AD54's port has a standing bug - paint_cell's values come
- * out wrong with every input verified identical - and the one thing
- * that investigation never had was a trustworthy source of inputs.
- * Substituting it hands the real game's own arguments, level record
- * and step table to our code. Output that matches says the port is
- * right and the bug was in the DATA we fed it; output that differs
- * says the bug is in the painter.
+/* THE PAINTER, and the question it was substituted to answer has been
+ * answered. This note used to assert a standing bug in the port -
+ * paint_cell's values coming out wrong with every input verified
+ * identical - and that claim has not survived its own experiment.
+ *
+ * WRONG MEANT WRONG AGAINST AN EXPECTATION, and the expectation was
+ * read off the routine rather than asked of the ROM. Three things
+ * disagree with it now. diff_1ad54 plants headers into the GENUINE
+ * cartridge and reads the painted cell words back, and 21 vectors of it
+ * pin the value arithmetic itself: the base add, the bit-3 negate, the
+ * corner and edge placement. This substitution hands our code the real
+ * game's own arguments, level record and step table, and agrees on 60
+ * calls at fourteen longs spread across the live region. And the game
+ * plays through. Nothing in the repo shows a wrong value.
+ *
+ * THE INPUTS WERE NEVER WRITTEN DOWN, which is the reason this is left
+ * unsupported rather than closed: no record says which header produced
+ * the values that started it, so the one vector that would settle
+ * whose behaviour it is cannot be written. If it resurfaces, plant it
+ * in diff_1ad54 FIRST, against Atari's code. A PORT THAT REPRODUCES
+ * WHAT THE ROM DOES on input the game never generates is not buggy -
+ * reproducing it is the point - and Atari's code need not have covered
+ * every input its own callers could not reach.
  *
  * THE CEREMONY HAS TO BE PERFORMED, not staged. The painter asks
  * $2BC5C for a guarded sequence of window reads chosen by a flag word,
