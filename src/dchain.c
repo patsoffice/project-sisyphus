@@ -331,7 +331,7 @@ void sis_13068(uint8_t *mem, uint32_t slot,
                 v4 = dchain_u32(mem, slot + 4u);
                 dchain_put32(mem, slot + 0x10u,
                              dchain_u32(mem, slot + 0x10u) + v4);
-                sis_pubreq(mem, slot, &t->pub);
+                sis_pubreq(slot, &t->pub);
                 if (sis_132e0(mem, slot) != 0)
                     sis_script(mem, slot, &t->scr);
             } else {
@@ -355,7 +355,7 @@ void sis_13068(uint8_t *mem, uint32_t slot,
                     w = (uint16_t)((int32_t)(int16_t)w * 0x90);
                     dchain_put16(mem, t->w45c, w);
                 }
-                sis_pubreq(mem, slot, &t->pub);
+                sis_pubreq(slot, &t->pub);
                 if (sis_132e0(mem, slot) != 0)
                     sis_script(mem, slot, &t->scr);
             } else {
@@ -387,7 +387,7 @@ void sis_13068(uint8_t *mem, uint32_t slot,
     if (mem[slot + 0x1Eu] == 1)
         return;
     if (tail != 0)
-        sis_pubreq(mem, slot, &t->pub);
+        sis_pubreq(slot, &t->pub);
 }
 
 /* Setup helper: state-2 plant scan, flagged word copy, and

@@ -298,4 +298,9 @@ static inline void at_put16(uint32_t a, uint16_t v)
     wr_be16(SIS_AT(a), v);
 }
 
+static inline void at_put32(uint32_t a, uint32_t v)
+{
+    wr_be32(SIS_AT(a), v);
+}
+
 #endif /* SISYPHUS_MEMBUS_H */

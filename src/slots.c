@@ -2683,8 +2683,12 @@ void sis_recctl(uint8_t *mem, uint32_t rec, int sub, uint32_t ptr,
     }
 }
 
-void sis_emitpen(uint8_t *mem, int pen,
-                 const struct sis_emitpen *t)
+/* NO `mem`: this enters ROM3 behind $13334, its only caller. Every
+ * one of its thirteen tables is an ADDRESS in the ROM's own
+ * instructions - checked against $1D06A's decompile before it went
+ * near a board, because sis_rcaba's t65a was a pointer cell read as a
+ * table and cost every enemy that spawns on terrain. */
+void sis_emitpen(int pen, const struct sis_emitpen *t)
 {
     uint32_t col;
     uint32_t rowtab;
@@ -2692,52 +2696,41 @@ void sis_emitpen(uint8_t *mem, int pen,
     int n;
 
     if (pen < 0x0D)
-        pen = (int)(int8_t)mem[t->map + (uint32_t)pen];
+        pen = (int)(int8_t)at_b(t->map + (uint32_t)pen);
     else
         pen -= 6;
-    col = (uint32_t)(int8_t)mem[t->col +
-                               (uint32_t)(((pen - 7) & 3) + 7) * 4u];
+    col = (uint32_t)(int8_t)at_b(t->col +
+                                (uint32_t)(((pen - 7) & 3) + 7) * 4u);
     rowtab = t->row + (uint32_t)(pen >> 2);
     out = t->buf;
     n = 0;
     for (;;) {
-        int row = (int)(int8_t)mem[rowtab];
+        int row = (int)(int8_t)at_b(rowtab);
 
         if (row < 0)
             return;
         if (row == 0) {
-            setup_put16(mem, out, setup_u16(mem, t->w0 + col * 2u));
-            setup_put16(mem, out + 2u,
-                        setup_u16(mem, t->w1 + col * 2u));
-            setup_put16(mem, out + 4u,
-                        setup_u16(mem, t->w2 + col * 2u));
+            at_put16(out, at_u16(t->w0 + col * 2u));
+            at_put16(out + 2u, at_u16(t->w1 + col * 2u));
+            at_put16(out + 4u, at_u16(t->w2 + col * 2u));
         } else if (row == 1) {
-            setup_put16(mem, out, setup_u16(mem, t->w0 + col * 2u));
-            setup_put16(mem, out + 2u,
-                        setup_u16(mem, t->w1 + col * 2u));
-            setup_put16(mem, out + 4u,
-                        setup_u16(mem, t->w3a + col * 2u));
+            at_put16(out, at_u16(t->w0 + col * 2u));
+            at_put16(out + 2u, at_u16(t->w1 + col * 2u));
+            at_put16(out + 4u, at_u16(t->w3a + col * 2u));
         } else if (row == 2) {
-            setup_put16(mem, out, setup_u16(mem, t->w0 + col * 2u));
-            setup_put16(mem, out + 2u,
-                        setup_u16(mem, t->w1 + col * 2u));
-            setup_put16(mem, out + 4u,
-                        setup_u16(mem, t->w3b + col * 2u));
+            at_put16(out, at_u16(t->w0 + col * 2u));
+            at_put16(out + 2u, at_u16(t->w1 + col * 2u));
+            at_put16(out + 4u, at_u16(t->w3b + col * 2u));
         } else {
             if (row != 3) {
-                setup_put16(mem, out,
-                            setup_u16(mem, t->welse + col * 2u));
-                setup_put16(mem, out + 2u,
-                            setup_u16(mem, t->w3e + col * 2u));
-                setup_put16(mem, out + 4u,
-                            setup_u16(mem, t->w3f + col * 2u));
+                at_put16(out, at_u16(t->welse + col * 2u));
+                at_put16(out + 2u, at_u16(t->w3e + col * 2u));
+                at_put16(out + 4u, at_u16(t->w3f + col * 2u));
                 return;
             }
-            setup_put16(mem, out, setup_u16(mem, t->w0 + col * 2u));
-            setup_put16(mem, out + 2u,
-                        setup_u16(mem, t->w1 + col * 2u));
-            setup_put16(mem, out + 4u,
-                        setup_u16(mem, t->w3c + col * 2u));
+            at_put16(out, at_u16(t->w0 + col * 2u));
+            at_put16(out + 2u, at_u16(t->w1 + col * 2u));
+            at_put16(out + 4u, at_u16(t->w3c + col * 2u));
         }
         out += 6u;
         col += 1u;
@@ -2830,52 +2823,70 @@ void sis_pubrec(uint8_t *mem, uint32_t rec, uint32_t disp)
     sis_pubsplit(disp);
 }
 
-void sis_pubreq(uint8_t *mem, uint32_t slot,
-                const struct sis_pubreq *t)
+/* 1.67x against the ROM, and -O2 was MEASURED AND REJECTED: it takes
+ * it to 1.77x. There is no loop here for it to work on, and the
+ * measured path is the early exit - read the request byte, follow the
+ * +$3E pointer, compare, store two longs, return - where -Os already
+ * emits the straight line and -O2 only spends more on entry. The
+ * remaining gap over the ROM is mostly the shim's own call. */
+void sis_pubreq(uint32_t slot, const struct sis_pubreq *t)
 {
     uint32_t disp = t->disp;
-    int req = (int)(int8_t)mem[slot + 0x1Eu];
+    int req = (int)(int8_t)at_b(slot + 0x1Eu);
 
     if (req == 1 || req == 2) {
-        if ((int32_t)setup_u32(mem, slot + 0x3Eu) == -1)
+        /* TWO DEREFERENCES, which $13344 spells `movea.l` then `cmpi.l
+         * (a0)`: the slot's +$3E holds a POINTER, and the terminator
+         * test is on the long it points AT, not on the pointer. This
+         * compared the pointer itself and so never returned early,
+         * which the differential caught on its first call - the ROM
+         * had taken the early exit and left the request cells alone
+         * while our port overwrote them. Same shape as sis_rcaba's
+         * t65a; the only difference is that a test found this one. */
+        if ((int32_t)at_u32(at_u32(slot + 0x3Eu)) == -1)
             return;
         if (req != 2 ||
-            (int)(int8_t)mem[slot + 0x1Au] == 2 ||
-            (int)(int8_t)mem[slot + 0x1Au] == 1) {
-            setup_put32(mem, t->req970, setup_u32(mem, slot + 0x3Eu));
-            setup_put32(mem, t->req974, slot);
+            (int)(int8_t)at_b(slot + 0x1Au) == 2 ||
+            (int)(int8_t)at_b(slot + 0x1Au) == 1) {
+            at_put32(t->req970, at_u32(slot + 0x3Eu));
+            at_put32(t->req974, slot);
             if (req != 2)
                 return;
         }
     }
-    setup_put16(mem, disp + 0x10u, setup_u16(mem, slot + 0x0Cu));
-    setup_put16(mem, disp + 0x12u, setup_u16(mem, slot + 0x10u));
+    at_put16(disp + 0x10u, at_u16(slot + 0x0Cu));
+    at_put16(disp + 0x12u, at_u16(slot + 0x10u));
     {
-        int16_t dx = (int16_t)setup_u16(mem, disp + 0x10u);
-        int16_t dy = (int16_t)setup_u16(mem, disp + 0x12u);
+        int16_t dx = (int16_t)at_u16(disp + 0x10u);
+        int16_t dy = (int16_t)at_u16(disp + 0x12u);
         int half = ((int)dx + (int)dy) >> 1;
         int16_t hi = (int16_t)(dy - dx + 0x88);
-        int16_t lo = (int16_t)((int16_t)setup_u16(mem, slot + 0x14u) +
-                               (int16_t)setup_u16(mem, t->h97e) +
-                               0x54 - half);
+        int16_t lo = (int16_t)((int16_t)at_u16(slot + 0x14u) +
+                               (int16_t)at_u16(t->h97e) + 0x54 - half);
 
-        setup_put32(mem, slot + 0x4Eu,
-                    ((uint32_t)(uint16_t)hi << 16) |
-                    (uint16_t)lo);
+        at_put32(slot + 0x4Eu,
+                 ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo);
     }
-    if ((int)(int8_t)mem[slot + 0x1Fu] == 6)
-        sis_emitpen(mem, (int)(int8_t)mem[slot + 0x25u], &t->emit);
-    if ((int)(int8_t)mem[slot + 0x1Fu] == 3) {
-        int32_t sv = (int32_t)setup_u32(mem, slot + 0x3Eu) -
-                     (int32_t)setup_u32(mem, slot + 0x46u);
+    if ((int)(int8_t)at_b(slot + 0x1Fu) == 6)
+        sis_emitpen((int)(int8_t)at_b(slot + 0x25u), &t->emit);
+    if ((int)(int8_t)at_b(slot + 0x1Fu) == 3) {
+        /* LOGICAL, NOT ARITHMETIC: $13404 shifts the pointer gap as
+         * an unsigned long before truncating, so a slot whose +$46 is
+         * above its +$3E indexes from the top of the award map rather
+         * than below its base. This read `int32_t sv; sv >>= 3;`,
+         * which differs on exactly that case. */
+        uint32_t gap = at_u32(slot + 0x3Eu) - at_u32(slot + 0x46u);
+        int16_t sv = (int16_t)(gap >> 3);
+        uint32_t idx;
 
-        sv >>= 3;
-        if (setup_u32(mem, slot + 0x46u) == t->p92)
-            sv += 7;
-        sis_qpush(t->q, t->qcap,
-                  mem[t->aw + (uint32_t)sv]);
+        if (at_u32(slot + 0x46u) == t->p92)
+            sv = (int16_t)(sv + 7);
+        /* Sign-extended then taken modulo 2^32, which is the adda.l
+         * the ROM does: a negative index reaches below the map. */
+        idx = (uint32_t)(int32_t)sv;
+        sis_qpush(t->q, t->qcap, (int32_t)at_b(t->aw + idx));
     }
-    setup_put32(mem, slot + 0x42u, setup_u32(mem, slot + 0x3Eu));
+    at_put32(slot + 0x42u, at_u32(slot + 0x3Eu));
 }
 
 void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)

@@ -73,6 +73,7 @@ void rom3_1c014(uint32_t slot);
 void rom3_1b12a(uint32_t rec);
 void rom3_1c676(void);
 int32_t rom3_1cc62(int32_t rebuild);
+void rom3_13334(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -789,4 +790,50 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cc62(int32_t rebuild)
      * so a caller that left rubbish in the upper three bytes still
      * takes the no-rebuild path when the byte is zero. */
     return sis_rground((int)(rebuild & 0xFF), &rom3_rsp);
+}
+
+/* $13334: publish a slot's request and its packed screen pair.
+ *
+ * ONE STACK ARGUMENT, the slot, and no answer - `int param_1` at
+ * $13338 and a void return. 4 call sites, all JSR, entry patchable.
+ *
+ * ITS CLOSURE BRINGS $1D06A, which attract never calls: sis_emitpen
+ * runs only when the slot's +$1F is 6. Its thirteen tables were read
+ * off $1D06A's own instructions before this shim existed, and every
+ * one is an ADDRESS rather than a pointer cell - the check sis_rcaba
+ * did not get, which cost a whole class of enemies. sis_qpush, the
+ * other callee, has been on a board since $26B66.
+ *
+ * Every address here is a map cell or an offset into one. `disp` is
+ * the publish family's base, $16 into sis_dispblock, which means
+ * nothing except that it is where that family counts from. */
+static const struct sis_pubreq rom3_pubreq = {
+    .disp = SIS_DISPBLOCK_ADDR + 0x16u,
+    .req970 = SIS_PUBREQ_CELLS_ADDR,
+    .req974 = SIS_PUBREQ_CELLS_ADDR + 4u,
+    .h97e = SIS_H97E_ADDR,
+    .q = SIS_DISPQ_ADDR,
+    .qcap = SIS_DISPQ_ADDR + 7u,
+    .aw = SIS_AWARDMAP_ADDR,
+    .p92 = SIS_IDENTITY_ADDR,
+    .emit = {
+        .map = SIS_PENTAB_ADDR + 0x1A0u,
+        .col = SIS_PENTAB_ADDR + 0x01Eu,
+        .row = SIS_PENTAB_ADDR,
+        .w0 = SIS_PENTAB_ADDR + 0x096u,
+        .w1 = SIS_PENTAB_ADDR + 0x04Au,
+        .w2 = SIS_PENTAB_ADDR + 0x0E2u,
+        .w3a = SIS_PENTAB_ADDR + 0x12Eu,
+        .w3b = SIS_PENTAB_ADDR + 0x154u,
+        .w3c = SIS_PENTAB_ADDR + 0x17Au,
+        .welse = SIS_PENTAB_ADDR + 0x0BCu,
+        .w3e = SIS_PENTAB_ADDR + 0x070u,
+        .w3f = SIS_PENTAB_ADDR + 0x108u,
+        .buf = SIS_RLINKS_ADDR
+    }
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_13334(uint32_t slot)
+{
+    sis_pubreq(slot, &rom3_pubreq);
 }

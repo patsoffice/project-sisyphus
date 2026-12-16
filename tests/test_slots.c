@@ -5494,6 +5494,9 @@ int main(void)
     {
         /* Triplet emitter: the pen maps through live ROM
          * bytes to column, row, and word tables. */
+        /* THIS BLOCK'S OWN IMAGE: sis_emitpen reaches its thirteen
+         * tables through SIS_AT now, so the base has to name the
+         * buffer this fixture stages them in. */
         static uint8_t mem[0x1000];
         static const struct sis_emitpen et = {
             0x100, 0x120, 0x200, 0x300, 0x340, 0x380,
@@ -5540,6 +5543,7 @@ int main(void)
         unsigned int i;
         unsigned int k;
 
+        sis_host_image = mem;
         for (i = 0; i < 16; i++)
             mem[et.map + i] = map[i];
         for (i = 0; i < 21; i++)
@@ -5560,28 +5564,28 @@ int main(void)
         put16(mem, et.w3e + 12 * 2, 0xCF92);
         put16(mem, et.w3f + 12 * 2, 0x8F92);
         memset(mem + et.buf, 0, 24);
-        sis_emitpen(mem, 5, &et);
+        sis_emitpen(5, &et);
         for (k = 0; k < 12; k++)
             check(get16(mem, et.buf + k * 2) == e3[k],
                   "emit map");
         memset(mem + et.buf, 0, 24);
-        sis_emitpen(mem, 34, &et);
+        sis_emitpen(34, &et);
         for (k = 0; k < 12; k++)
             check(get16(mem, et.buf + k * 2) == edir[k],
                   "emit dir");
         memset(mem + et.buf, 0, 24);
-        sis_emitpen(mem, 22, &et);
+        sis_emitpen(22, &et);
         for (k = 0; k < 12; k++)
             check(get16(mem, et.buf + k * 2) == ec[k],
                   "emit codes");
         memset(mem + et.buf, 0, 24);
-        sis_emitpen(mem, 90, &et);
+        sis_emitpen(90, &et);
         check(get16(mem, et.buf) == 0x010C, "emit else0");
         check(get16(mem, et.buf + 2) == 0xCF92, "emit else1");
         check(get16(mem, et.buf + 4) == 0x8F92, "emit else2");
         check(get16(mem, et.buf + 6) == 0, "emit elsend");
         memset(mem + et.buf, 0xAA, 24);
-        sis_emitpen(mem, 94, &et);
+        sis_emitpen(94, &et);
         for (k = 0; k < 12; k++)
             check(mem[et.buf + k] == 0xAA, "emit neg");
     }
@@ -5662,51 +5666,59 @@ int main(void)
             put16(mem, 0x840 + 12 * 2, 0xCF92);
             put16(mem, 0x860 + 12 * 2, 0x8F92);
         }
+        /* THE SLOT'S +$3E IS A POINTER and the terminator test is on
+         * the long it points AT - $13344 does `movea.l` then `cmpi.l
+         * (a0)`. This fixture used to put a bare value there and the
+         * port compared the bare value, so both were wrong together
+         * and the early exit never ran. Two cells now: one live
+         * sequence, one terminated. */
+        put32(mem, 0x900, 0x11111111u);
+        put32(mem, 0x908, 0xFFFFFFFFu);
         /* Request recorded, publish skipped. */
         memset(slot, 0, 0x100);
         mem[0x400 + 0x1E] = 1;
-        put32(slot, 0x3E, 0x5000u);
+        put32(slot, 0x3E, 0x900u);
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
-        sis_pubreq(mem, 0x400, &pt);
-        check(get32(mem, 0x120) == 0x5000u, "req plant");
+        sis_pubreq(0x400, &pt);
+        check(get32(mem, 0x120) == 0x900u, "req plant");
         check(get32(mem, 0x124) == 0x400u, "req self");
         check(get16(mem, 0x110) == 0, "req nopub");
         check(get32(slot, 0x4E) == 0u, "req noorder");
         /* A -1 sequence bails before anything. */
         memset(slot, 0, 0x100);
         mem[0x400 + 0x1E] = 1;
-        put32(slot, 0x3E, 0xFFFFFFFFu);
+        put32(slot, 0x3E, 0x908u);
         put16(slot, 0x0C, 100);
-        sis_pubreq(mem, 0x400, &pt);
-        check(get32(mem, 0x120) == 0x5000u, "req kept");
+        sis_pubreq(0x400, &pt);
+        check(get32(mem, 0x120) == 0x900u, "req kept");
         check(get16(mem, 0x110) == 0, "req keptpub");
         /* Sequence mode falls through to publish. */
         memset(slot, 0, 0x100);
         mem[0x400 + 0x1E] = 2;
         mem[0x400 + 0x1A] = 1;
-        put32(slot, 0x3E, 0x5000u);
+        put32(slot, 0x3E, 0x900u);
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
         put16(mem, 0x128, 400);
         mem[0x400 + 0x1F] = 0;
-        sis_pubreq(mem, 0x400, &pt);
-        check(get32(mem, 0x120) == 0x5000u, "req replant");
+        sis_pubreq(0x400, &pt);
+        check(get32(mem, 0x120) == 0x900u, "req replant");
         check(get32(slot, 0x4E) == 0x000EC027Au, "req order");
-        check(get32(slot, 0x42) == 0x5000u, "req addr");
+        check(get32(slot, 0x42) == 0x900u, "req addr");
         /* Other modes skip the request. */
         memset(slot, 0, 0x100);
         mem[0x400 + 0x1E] = 2;
         mem[0x400 + 0x1A] = 0;
-        put32(slot, 0x3E, 0x5000u);
+        put32(slot, 0x3E, 0x900u);
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
         put16(mem, 0x128, 400);
         mem[0x400 + 0x1F] = 0;
-        sis_pubreq(mem, 0x400, &pt);
-        check(get32(mem, 0x120) == 0x5000u, "req skip");
+        sis_pubreq(0x400, &pt);
+        check(get32(mem, 0x120) == 0x900u, "req skip");
         check(get32(slot, 0x4E) == 0x000EC027Au, "req skiporder");
         /* Pen flavor with an empty row: the buffer stays. */
         memset(slot, 0, 0x100);
@@ -5719,7 +5731,7 @@ int main(void)
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
         put16(mem, 0x128, 400);
-        sis_pubreq(mem, 0x400, &pt);
+        sis_pubreq(0x400, &pt);
         for (k = 0; k < 6; k++)
             check(get16(mem, 0x880 + k * 2) == 0xBBBB, "req pen");
         /* Award flavor: plain, p92, and below-table reads. */
@@ -5733,7 +5745,7 @@ int main(void)
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
         put16(mem, 0x128, 400);
-        sis_pubreq(mem, 0x400, &pt);
+        sis_pubreq(0x400, &pt);
         check(get32(mem, 0x130) == 0x301u, "req award");
         check(mem[0x300] == 1, "req awardbyte");
         check(get32(slot, 0x42) == 0x1008u, "req awardaddr");
@@ -5747,7 +5759,7 @@ int main(void)
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
         put16(mem, 0x128, 400);
-        sis_pubreq(mem, 0x400, &pt);
+        sis_pubreq(0x400, &pt);
         check(get32(mem, 0x130) == 0x301u, "req award92");
         check(mem[0x300] == 2, "req award92byte");
         memset(slot, 0, 0x100);
@@ -5768,7 +5780,7 @@ int main(void)
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
         put16(mem, 0x128, 400);
-        sis_pubreq(mem, 0x400, &pt);
+        sis_pubreq(0x400, &pt);
         check(get32(mem, 0x130) == 0x301u, "req awardneg");
         check(mem[0x300] == 0xD7, "req awardnegbyte");
         check(get32(slot, 0x42) == 0x1000u, "req awardnegaddr");

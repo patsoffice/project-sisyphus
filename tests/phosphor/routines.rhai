@@ -924,6 +924,53 @@ fn routines(AT, LEN) {
         "warmup": 370,
         // D0 is the height, and it is the whole point of the routine.
         "answer": true
+    },
+    #{
+        // $13334: publish a slot's request and the packed screen pair
+        // it derives. One stack argument, the slot, and no answer.
+        //
+        // THE WITNESS IS MOSTLY AT THE ARGUMENT, which is what
+        // `outputs` is for: +$42 takes the slot's +$3E, and +$4E takes
+        // a packed pair built from +$0C, +$10, +$14 and the height
+        // bias. Both are longs the routine computes rather than
+        // copies, so a wrong half shows. The request cells and the two
+        // publish words are fixed addresses, so they go in `after`.
+        //
+        // IT MUTATES WHAT IT IS HANDED - +$42 is written from +$3E and
+        // +$4E is rebuilt every call - so the slot region comes in
+        // through `before` as well. Without it a differently-phased
+        // slot reads as a wrong answer, which is $28C38's lesson and
+        // $1C676's both.
+        //
+        // WHAT IT COVERS IS THE REQUEST GATE, and it earned that: the
+        // port compared the slot's +$3E POINTER against -1 where
+        // $13344 compares the long it points AT, so the early exit
+        // never ran. This row failed on its first call with the ROM
+        // leaving the request cells alone and our port overwriting
+        // them. The host test had the same misreading and passed.
+        //
+        // WHAT IT DOES NOT COVER is everything past that gate. All
+        // nine calls here take the early exit, so the packed +$4E
+        // pair is never recomputed - inverting its +$88 bias still
+        // passes. Nor is $1D06A reached: sis_emitpen runs only when
+        // the slot's +$1F is 6, and attract enters it zero times in
+        // 40 tries from frame 360. Its thirteen tables were checked
+        // against the ROM's own instructions instead, which is the
+        // best available and is not a test.
+        "name": "13334",
+        "control": 0x13334,
+        "nargs": 1,
+        "inputs": [[AT.sis_dispblock + 0x26, 2],
+                   [AT.sis_dispblock + 0x28, 2],
+                   [AT.sis_h97e, 2]],
+        /* the slot bytes that decide the path, and the longs it packs
+           from: +$0C through +$1F, then +$3E through +$51 */
+        "before": [[0, 20, 0x0C], [0, 20, 0x3E]],
+        "outputs": [[0, 20, 0x3E]],
+        "after": [[AT.sis_pubreq_cells, 4], [AT.sis_pubreq_cells + 4, 4],
+                  [AT.sis_dispblock + 0x26, 4]],
+        "warmup": 370,
+        "answer": false
     }
     ]
 }

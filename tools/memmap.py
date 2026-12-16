@@ -173,6 +173,61 @@ CELLS = [
         "it and tools/checksum.py solves the fixups it names.",
     ),
     (
+        "sis_pubreq_cells",
+        0x400970,
+        8,
+        RAM,
+        "The publish request $13334 leaves for its caller: +$0 the long "
+        "from the slot's +$3E, +$4 the slot itself. $13380 and $13388 "
+        "write them, and they abut, so one cell names both.",
+    ),
+    (
+        "sis_h97e",
+        0x40097E,
+        2,
+        RAM,
+        "The height bias $13334 adds at $133B2 when it packs the slot's "
+        "+$4E pair. board.c reached it as H97E in four contexts.",
+    ),
+    (
+        "sis_awardmap",
+        0x1DF18,
+        0x20,
+        ROM,
+        "The award bytes $1342E indexes when a slot's +$1F is 3, by the "
+        "scaled gap between its +$3E and +$46 pointers. The length is "
+        "that indexing's reach, not a measured extent.",
+    ),
+    (
+        "sis_identity",
+        0x21192,
+        4,
+        ROM,
+        "The pointer $13418 compares a slot's +$46 against, to add 7 to "
+        "the award index. An identity test on an address, so the cell "
+        "is the four bytes being compared and nothing more.",
+    ),
+    (
+        "sis_pentab",
+        0x24C7A,
+        0x1AD,
+        ROM,
+        "The pen triplet tables $1D06A walks, ONE GROUP rather than "
+        "twelve cells: from $24C98 they are evenly spaced $26 apart, "
+        "which is what makes them a table of tables rather than a dozen "
+        "coincidences. The row selector sits below them at +$0, and the "
+        "pen map above at +$1A0.\n"
+        "  +$000  row selector, a byte per quarter-pen ($24C7A)\n"
+        "  +$01E  column selector ($24C98)\n"
+        "  +$04A +$096 +$0E2  the three words a row-0 triplet takes\n"
+        "  +$12E +$154 +$17A  the row 1, 2 and 3 third words\n"
+        "  +$0BC +$070 +$108  the else arm's three\n"
+        "  +$1A0  the pen map, 13 bytes for pens under $D ($24E1A)\n"
+        "Every one of them is an ADDRESS in the ROM's own instructions, "
+        "not a pointer cell - checked against $1D06A before this group "
+        "went anywhere near a board, because sis_rcaba's t65a was not.",
+    ),
+    (
         "sis_playfield",
         0xA00000,
         0x2000,
@@ -185,15 +240,20 @@ CELLS = [
     (
         "sis_rlinks",
         0x40076E,
-        0x21E,
+        0x202,
         RAM,
-        "The link table $1CABA follows: an extent word under $1000 and "
-        "at or above $800 is an index back into this table, chased "
-        "until it leaves that window. THE LENGTH IS THE GAP to "
-        "sis_hudrec at $40098C, not a measured extent - $1CBC4 masks "
-        "the index to $7FE, which would reach far past that, so the "
-        "words it actually follows must be bounded well below the "
-        "mask. The map refusing the overlap is what raised it.",
+        "SHARED SCRATCH, which is the first thing to know about it: "
+        "$1CABA follows links here - an extent word under $1000 and at "
+        "or above $800 is an index back into this table, chased until "
+        "it leaves that window - and $1D06A writes its pen triplets to "
+        "the SAME base, three words per quarter-pen from $1D0BC. Two "
+        "routines, one buffer, used at different times.\n"
+        "THE LENGTH IS THE GAP to sis_pubreq_cells at $400970, not a "
+        "measured extent, and it has shrunk twice as cells were named "
+        "above it. $1CBC4 masks its index to $7FE, which would reach "
+        "far past any of those bounds, so the words actually followed "
+        "must stay well below the mask. The map refusing each overlap "
+        "is what keeps raising it.",
     ),
     (
         "sis_rstep0",

@@ -1696,8 +1696,7 @@ struct sis_emitpen {
 
 /* Triplet emitter: expand a pen id into up to four pen
  * triplets through the code table (FUN_0001d06a). */
-void sis_emitpen(uint8_t *mem, int pen,
-                 const struct sis_emitpen *t);
+void sis_emitpen(int pen, const struct sis_emitpen *t);
 
 /* Queue push: stage a byte at the cursor and advance it,
  * clamped at the cap (FUN_00026b66).
@@ -1738,8 +1737,7 @@ struct sis_pubreq {
 /* Publish request: stage the upload request for sequence
  * records, publish the point and order pair, then run the
  * pen emitter or the award push by flavor (FUN_00013334). */
-void sis_pubreq(uint8_t *mem, uint32_t slot,
-                const struct sis_pubreq *t);
+void sis_pubreq(uint32_t slot, const struct sis_pubreq *t);
 
 /* Level-3 spawn tables: slot table, level tables, record
  * table, queue, display block, go flag, and RNG seed
