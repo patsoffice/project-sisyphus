@@ -3,9 +3,11 @@
  * the marble extras. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "dchain.h"
+#include "memmap.h"
 #include "respawn.h"
 #include "slots.h"
 #include "t6g.h"
@@ -3736,47 +3738,55 @@ int main(void)
      * has the call sites. The four window edges and the inverted flag
      * moved to tests/test_sight.c with it. */
     {
-        /* The ground probe. Every table it walks is a context
-         * field, so the fixture can stand them all up in one
-         * small buffer: the column words, the row bytes with
-         * their shifts $2C along, the tile map, the redirect
-         * table, the drop table, the direction pairs and the
-         * edge masks. */
-#define GP_COL 0x020u
-#define GP_ROW 0x040u
-#define GP_LANES 0x0A0u
-#define GP_BIAS 0x010u
-#define GP_DESCP 0x018u
-#define GP_MAPP 0x01Cu
-#define GP_DESC 0x100u
-#define GP_HB 0x200u
-#define GP_MAP 0x400u
-#define GP_REDIR 0x600u
-#define GP_DROP 0x900u
-#define GP_PROBE 0x980u
-#define GP_EDGE 0x9A0u
-#define GP_VRAM 0x800u
-        static uint8_t gmem[0x1000];
-        struct sis_177f8 gp;
+        /* The ground probe, STAGED AT THE REAL ADDRESSES. Its eleven
+         * tables were context fields and fitted in one 4 KB buffer;
+         * they are map constants now, so the fixture is the host image
+         * itself and each cell sits where the board puts it - the
+         * playfield at $A00000 being the one that makes it big. About
+         * 10.5 MB, demand-paged the way the image in
+         * tests/test_machine.c is, so the untouched middle costs
+         * nothing and only the pages actually written are real.
+         *
+         * THE THREE POINTED-TO BLOCKS ARE SCRATCH, because the cells
+         * that name them hold POINTERS and not tables: $400474 points
+         * at the height descriptor, whose own long points at the
+         * height bytes, and $40065A points at the tile map. Both are
+         * the indirection class that has cost this port a bug apiece.
+         * They go at an address that is no map cell at all, so a port
+         * that read either as a base instead of dereferencing it
+         * lands on zeros rather than on something that happens to
+         * look like a table.
+         *
+         * The vector names stay as they were, so a label that passed
+         * before and fails now is the collapse and not a rewritten
+         * check. */
+#define GP_SCRATCH 0x300000u
+#define GP_DESC (GP_SCRATCH + 0x000u)
+#define GP_HB (GP_SCRATCH + 0x100u)
+#define GP_MAP (GP_SCRATCH + 0x400u)
+#define GP_COL SIS_RWINDOW_ADDR
+#define GP_ROW SIS_RSHIFT_ADDR
+#define GP_LANES SIS_REFS_ADDR
+#define GP_BIAS SIS_PROBEBIAS_ADDR
+#define GP_DESCP SIS_LVLREC_ADDR
+#define GP_MAPP SIS_TSEARCH_BOUNDS_ADDR
+#define GP_REDIR SIS_RLINKS_ADDR
+#define GP_DROP SIS_RBIAS_ADDR
+#define GP_PROBE SIS_CORNERPAIR_ADDR
+#define GP_EDGE SIS_CORNERMASK_ADDR
+#define GP_VRAM SIS_PLAYFIELD_ADDR
+        uint8_t *gmem = calloc(GP_VRAM + 0x100u, 1u);
 
-        memset(&gp, 0, sizeof gp);
-        /* The probe dropped `mem` with its substitution, so the
-         * fixture's image becomes the host image the at_ accessors
-         * read rather than a field on the request. */
+        if (gmem == NULL) {
+            printf("FAIL no memory for the probe image\n");
+            failures++;
+            return failures;
+        }
+        /* The probe dropped `mem` with its substitution and its
+         * context with its collapse, so this image is the whole of
+         * what the at_ accessors read. */
         sis_host_image = gmem;
-        gp.desc = GP_DESCP;
-        gp.bias = GP_BIAS;
-        gp.map = GP_MAPP;
-        gp.lanes = GP_LANES;
-        gp.redir = GP_REDIR;
-        gp.vram = GP_VRAM;
-        gp.colofs = GP_COL;
-        gp.rowofs = GP_ROW;
-        gp.drop = GP_DROP;
-        gp.probe = GP_PROBE;
-        gp.edge = GP_EDGE;
 
-        memset(gmem, 0, sizeof gmem);
         put32(gmem, GP_DESCP, GP_DESC);
         put32(gmem, GP_MAPP, GP_MAP);
         put32(gmem, GP_DESC, GP_HB);
@@ -3803,18 +3813,18 @@ int main(void)
         gmem[GP_HB + 0x20] = 0x90;
         gmem[GP_HB + 0x21] = 0x95;
 
-        check(sis_177f8(&gp, 0, 0, 0) == 0,
+        check(sis_177f8(0, 0, 0) == 0,
               "177f8 a lane past the count answers 0");
         put16(gmem, GP_DESC + 0x18, 8);
-        check(sis_177f8(&gp, 0, 0, 0) == 0x1015,
+        check(sis_177f8(0, 0, 0) == 0x1015,
               "177f8 the larger height byte wins");
         put16(gmem, GP_MAP + 0x100, 0);
-        check(sis_177f8(&gp, 0, 0, 0) == 0,
+        check(sis_177f8(0, 0, 0) == 0,
               "177f8 an empty tile answers 0");
         put16(gmem, GP_MAP + 0x100, 0x0020);
         gmem[GP_HB + 0x20] = 0;
         gmem[GP_HB + 0x21] = 0;
-        check(sis_177f8(&gp, 0, 0, 0) == 0,
+        check(sis_177f8(0, 0, 0) == 0,
               "177f8 a zero height answers 0");
         gmem[GP_HB + 0x20] = 0x90;
         gmem[GP_HB + 0x21] = 0x95;
@@ -3823,25 +3833,25 @@ int main(void)
          * that skipped it would index the heights by $920. */
         put16(gmem, GP_MAP + 0x100, 0x0920);
         put16(gmem, GP_REDIR + 0x120, 0x0020);
-        check(sis_177f8(&gp, 0, 0, 0) == 0x1015,
+        check(sis_177f8(0, 0, 0) == 0x1015,
               "177f8 bit $800 redirects and retries");
 
         /* The edge masks overlap, so a $1000 tile hits direction
          * 0 and misses direction 1 while a $3000 one hits both. */
         put16(gmem, GP_MAP + 0x100, 0x1045);
-        check(sis_177f8(&gp, 0, 0, 0) == 0x1005,
+        check(sis_177f8(0, 0, 0) == 0x1005,
               "177f8 a mask hit uses the low bits");
         put16(gmem, GP_MAP + 0x100, 0x3045);
-        check(sis_177f8(&gp, 0, 0, 1) == 0x1005,
+        check(sis_177f8(0, 0, 1) == 0x1005,
               "177f8 and $3000 hits direction 1 too");
 
         /* A miss drops by the table, indexed by bits 7 through
          * 11 shifted right SIX, which lands on a word. */
         put16(gmem, GP_MAP + 0x100, 0x10C5);
-        check(sis_177f8(&gp, 0, 0, 1) == 0x1003,
+        check(sis_177f8(0, 0, 1) == 0x1003,
               "177f8 a mask miss drops by the table");
         put16(gmem, GP_MAP + 0x100, 0x1FC5);
-        check(sis_177f8(&gp, 0, 0, 1) == 0,
+        check(sis_177f8(0, 0, 1) == 0,
               "177f8 a drop of $1000 answers 0");
 
         /* An odd lane shares the column but reads $16 further
@@ -3851,7 +3861,7 @@ int main(void)
         put16(gmem, GP_MAP + 0x100, 0x0020);
         put32(gmem, GP_VRAM + 0x40, 0);
         put32(gmem, GP_VRAM + 0x50, 0x100u << 5);
-        check(sis_177f8(&gp, 1, 0, 0) == 0x2015,
+        check(sis_177f8(1, 0, 0) == 0x2015,
               "177f8 an odd lane shifts the row by $16");
 
         /* The bias cell is read twice: a 2 there turns direction
@@ -3861,8 +3871,24 @@ int main(void)
         put32(gmem, GP_BIAS, 2);
         put32(gmem, GP_VRAM + 0x42, 0x100u << 7);
         gmem[GP_HB + 0x23] = 0xA0;
-        check(sis_177f8(&gp, 0, 0, 0) == 0x1020,
+        check(sis_177f8(0, 0, 0) == 0x1020,
               "177f8 one cell biases both the row and the direction");
+
+        /* THE UPPER HALVES ARE RUBBISH AND THE ANSWER IS THE SAME,
+         * which is the new signature's own claim: the arguments are
+         * longs now and the routine narrows them itself, because the
+         * ROM reads each as a word at $16, $1A and $1E. A port that
+         * widened instead of narrowing would miss the lane count. */
+        check(sis_177f8((int32_t)0xDEAD0000, (int32_t)0xBEEF0000,
+                        (int32_t)0xFACE0000) == 0x1020,
+              "177f8 narrows its own arguments, upper halves ignored");
+
+        /* Freed rather than left to the process: 10.5 MB, and nothing
+         * after this block wants it. sis_host_image is cleared so a
+         * later read without a staging of its own is a null deref
+         * rather than a read of freed pages. */
+        free(gmem);
+        sis_host_image = NULL;
     }
     {
         /* Presupport output feeds the support anchor. */

@@ -980,23 +980,22 @@ void sis_176d2(uint32_t slot, const struct sis_176d2 *t);
  * keeps the LARGER, less $80.
  *
  * Every answer that is not 0 gains the lane's own word from
- * `lanes`. */
-struct sis_177f8 {
-    uint32_t desc;    /* $400474, pointing at the height block */
-    uint32_t bias;    /* $400988, long and low word both */
-    uint32_t map;     /* $40065A */
-    uint32_t lanes;   /* $400478 */
-    uint32_t redir;   /* $40076E */
-    uint32_t vram;    /* $A00000 */
-    uint32_t colofs;  /* $1EB3A */
-    uint32_t rowofs;  /* $1ED0A, with the shifts $2C past it */
-    uint32_t drop;    /* $1ED62 */
-    uint32_t probe;   /* $2417E */
-    uint32_t edge;    /* $24176 */
-};
-
-int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
-                  int16_t dir);
+ * `lanes`.
+ *
+ * THE ELEVEN ADDRESSES ARE MAP CONSTANTS, not a context. They were a
+ * struct - desc $400474, bias $400988, map $40065A, lanes $400478,
+ * redir $40076E, vram $A00000, colofs $1EB3A, rowofs $1ED0A with its
+ * shifts $2C along, drop $1ED62, probe $2417E, edge $24176 - and the
+ * struct cost the SHIM, not this routine: passing it made rom3_177f8
+ * marshal four longs where a matching signature is one `jmp`. The
+ * cells are now read straight out of the map, so the shim is that
+ * jump and the host fixture stages sis_host_image at the real
+ * addresses. Measured: 135 cycles of wrapper, 123 of them given back.
+ *
+ * THE ARGUMENTS ARE LONGS AND NARROW INSIDE, for the same reason. The
+ * ROM reads only the low word of each, so narrowing at entry is exact
+ * however the caller left the upper half. */
+int16_t sis_177f8(int32_t lane, int32_t row, int32_t dir);
 void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 

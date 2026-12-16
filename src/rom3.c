@@ -78,7 +78,7 @@ int32_t rom3_1cc62(int32_t rebuild);
 void rom3_13334(uint32_t slot);
 void rom3_261bc(uint32_t slot, int32_t thresh);
 void rom3_1a668(uint32_t dest, uint32_t bits, uint32_t pen);
-int32_t rom3_177f8(int32_t lane, int32_t row, int32_t dir);
+int16_t rom3_177f8(int32_t lane, int32_t row, int32_t dir);
 void rom3_1caba(void);
 int32_t rom3_1216a(int32_t v);
 int32_t rom3_28468(void);
@@ -944,26 +944,27 @@ __attribute__((section(".rom3_shim"))) void rom3_1a668(uint32_t dest,
  *
  * sis_probebias READS ZERO THROUGHOUT ATTRACT, so every live call
  * arrives with direction and row unbiased and the four-direction
- * fan-out is exercised only through `dir`. Noted in the map cell. */
-static const struct sis_177f8 rom3_probe = {
-    .desc = SIS_LVLREC_ADDR,
-    .bias = SIS_PROBEBIAS_ADDR,
-    .map = SIS_TSEARCH_BOUNDS_ADDR,
-    .lanes = SIS_REFS_ADDR,
-    .redir = SIS_RLINKS_ADDR,
-    .vram = SIS_PLAYFIELD_ADDR,
-    .colofs = SIS_RWINDOW_ADDR,
-    .rowofs = SIS_RSHIFT_ADDR,
-    .drop = SIS_RBIAS_ADDR,
-    .probe = SIS_CORNERPAIR_ADDR,
-    .edge = SIS_CORNERMASK_ADDR
-};
-
-__attribute__((section(".rom3_shim"))) int32_t rom3_177f8(int32_t lane,
+ * fan-out is exercised only through `dir`. Noted in the map cell.
+ *
+ * THE FIRST SHIM COLLAPSED ON PURPOSE, and the template for the rest.
+ * It carried a struct of the eleven addresses above and narrowed the
+ * three arguments, so it re-pushed four longs to call across a
+ * translation unit: 135 cycles of wrapper on a 531-cycle routine,
+ * measured by the body/wrapper split, against the 12 a `jmp` costs.
+ * The struct is gone - sis_177f8 reads those cells out of the map the
+ * way sis_palclear does - and the arguments are longs that narrow
+ * inside, so the signatures line up and this is one instruction.
+ *
+ * THE RETURN TYPE IS int16_t AND THAT IS DELIBERATE. It was int32_t,
+ * which made GCC sign-extend D0 into an `ext.l` the ROM does not do;
+ * $177F8 computes a word and leaves the upper half alone. Matching the
+ * port's own type both removes the extend and leaves the shim with
+ * nothing to do but jump. */
+__attribute__((section(".rom3_shim"))) int16_t rom3_177f8(int32_t lane,
                                                           int32_t row,
                                                           int32_t dir)
 {
-    return sis_177f8(&rom3_probe, (int16_t)lane, (int16_t)row, (int16_t)dir);
+    return sis_177f8(lane, row, dir);
 }
 
 /* $1CABA: rebuild the four corner extents over the terrain tables.

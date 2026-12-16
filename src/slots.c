@@ -3883,8 +3883,7 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
 }
 
 SIS_PLACE(".text.setup")
-int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
-                  int16_t dir)
+int16_t sis_177f8(int32_t lane32, int32_t row32, int32_t dir32)
 {
     /* SIS_REG WAS TRIED HERE AND DECLINED. The allocator makes the same
      * choices it made in the tile decoder - `lane` sits in an ADDRESS
@@ -3903,17 +3902,35 @@ int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
      * displacement read costs 16 against movea.l #imm's 12, on about
      * three taken paths.
      *
-     * THE WRAPPER IS 146 OF IT, measured by pointing the row's `watch`
-     * at this symbol so the shim's frame falls outside the window: 775
-     * with it, 629 without. rom3_177f8 re-pushes three arguments and
-     * the struct pointer to call across a translation unit, and Atari's
-     * $177F8 simply IS the entry. The remaining ~86 is this body.
+     * THE WRAPPER WAS 135 CYCLES AND IS NOW 12, which is what this
+     * signature is for. The row used to measure 775 against the ROM's
+     * 531 and the decomposition put 135 of that gap in rom3_177f8: it
+     * re-pushed three narrowed arguments and a struct pointer to call
+     * across a translation unit, where Atari's $177F8 simply IS the
+     * entry. Dropping the struct for map constants and taking longs
+     * made the shim one `jmp`, the way rom3_1b5a6 always was.
      *
-     * A MATCHING SIGNATURE WOULD COLLAPSE THAT to a tail jump - compare
-     * rom3_1b5a6, which is one `jmp sis_abs32` because its argument and
-     * answer already line up. That wants both the struct gone and the
-     * narrowing moved inside, and it is filed rather than done here. */
-    uint32_t a0 = at_u32(t->desc);
+     * THE STRUCT ITSELF WAS NEVER THE COST, which is worth keeping
+     * straight: replacing all thirteen `t->` reads with map constants
+     * on its own gave 763 against 775, TWELVE cycles, because GCC kept
+     * `t` in A2 and a displacement read costs 16 against movea.l
+     * #imm's 12. The struct had to go to make the SIGNATURE match, not
+     * because reading through it was slow. The collapse landed at 633
+     * against 775, and 19 of that 142 is this effect.
+     *
+     * WHICH GATE WITNESSES WHICH HALF, measured by breaking each:
+     * pointing the column table at SIS_RSHIFT_ADDR fails check-sub on
+     * call 0, so the substitution is what holds the eleven addresses
+     * down. Taking the HIGH word of `dir` instead of the low one does
+     * NOT fail it - all sixty live calls pass direction 0, the same
+     * reason the shim's note gives for the fan-out being unexercised -
+     * and is caught by the host fixture on three vectors instead. The
+     * narrowing is a host-test property; the addresses are a live
+     * one. */
+    int16_t lane = (int16_t)lane32;
+    int16_t row = (int16_t)row32;
+    int16_t dir = (int16_t)dir32;
+    uint32_t a0 = at_u32(SIS_LVLREC_ADDR);
     int32_t d3;
     uint16_t ridx;
     uint32_t spot;
@@ -3924,31 +3941,31 @@ int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
         return 0;
     /* One cell, read twice: the long biases the direction and
      * its own low word biases the row. */
-    d3 = (int32_t)dir + (int32_t)at_u32(t->bias);
-    ridx = (uint16_t)(((int16_t)(row + (int16_t)at_u16(t->bias + 2u))
+    d3 = (int32_t)dir + (int32_t)at_u32(SIS_PROBEBIAS_ADDR);
+    ridx = (uint16_t)(((int16_t)(row + (int16_t)at_u16(SIS_PROBEBIAS_ADDR + 2u))
                        >> 1) + 2);
     if ((lane & 1) != 0)
         ridx = (uint16_t)(ridx + 0x16u);
     {
         uint32_t col = (uint32_t)(int32_t)(int16_t)
-                           at_u16(t->colofs
+                           at_u16(SIS_RWINDOW_ADDR
                                   + (uint32_t)(uint16_t)(lane & 0xFE));
 
-        spot = t->vram + col + at_b(t->rowofs + ridx) - 2u;
+        spot = SIS_PLAYFIELD_ADDR + col + at_b(SIS_RSHIFT_ADDR + ridx) - 2u;
     }
-    tile = at_u16(at_u32(t->map)
+    tile = at_u16(at_u32(SIS_TSEARCH_BOUNDS_ADDR)
                   + (uint16_t)((at_u32(spot)
-                                >> at_b(t->rowofs + 0x2Cu + ridx))
+                                >> at_b(SIS_RSHIFT_ADDR + 0x2Cu + ridx))
                                & 0x7FEu));
     for (;;) {
         if ((tile & 0xF000u) != 0u) {
             uint32_t eo = (uint32_t)(int32_t)(int16_t)(d3 * 2);
-            uint16_t mask = at_u16(t->edge + eo);
+            uint16_t mask = at_u16(SIS_CORNERMASK_ADDR + eo);
 
             if (((tile & 0xF000u) & mask) != 0u) {
                 h = (int16_t)((tile & 0x7Fu) - 0x40u);
             } else {
-                uint16_t dr = at_u16(t->drop
+                uint16_t dr = at_u16(SIS_RBIAS_ADDR
                                      + (uint32_t)((tile & 0xF80u) >> 6));
 
                 if (dr == 0x1000u)
@@ -3960,12 +3977,12 @@ int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
         if ((tile & 0x0FFFu) == 0u)
             return 0;
         if ((tile & 0x0800u) != 0u) {
-            tile = at_u16(t->redir + (uint32_t)(tile & 0x7FEu));
+            tile = at_u16(SIS_RLINKS_ADDR + (uint32_t)(tile & 0x7FEu));
             continue;
         }
         {
             uint32_t base = at_u32(a0) + (uint32_t)tile;
-            uint32_t pr = t->probe + (uint32_t)d3 * 8u;
+            uint32_t pr = SIS_CORNERPAIR_ADDR + (uint32_t)d3 * 8u;
             uint8_t b0 = at_b(base + at_u32(pr));
             uint8_t b1 = at_b(base + at_u32(pr + 4u));
             uint8_t mx = b0 >= b1 ? b0 : b1;
@@ -3979,7 +3996,7 @@ int16_t sis_177f8(const struct sis_177f8 *t, int16_t lane, int16_t row,
     {
         uint32_t lo = (uint32_t)(int32_t)(int16_t)(lane * 2);
 
-        return (int16_t)(h + (int16_t)at_u16(t->lanes + lo));
+        return (int16_t)(h + (int16_t)at_u16(SIS_REFS_ADDR + lo));
     }
 }
 
