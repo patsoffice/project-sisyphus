@@ -287,6 +287,48 @@ CELLS = [
         "caller that does get there wants this settled first.",
     ),
     (
+        "sis_cornermask",
+        0x24176,
+        8,
+        ROM,
+        "The corner-bit mask $177F8 tests a tile's high nibble against, "
+        "one word per direction: $3000, $6000, $9000, $C000.\n"
+        "FOUR ENTRIES, AND THE LENGTH IS NOT A GUESS. Each mask is "
+        "exactly the pair of corner bits that sis_cornerpair's matching "
+        "entry names - corner bits being $1000, $2000, $4000 and $8000, "
+        "(0,1) is $3000, (1,2) is $6000, (0,3) is $9000 and (2,3) is "
+        "$C000. The two tables agreeing on all four is what bounds them; "
+        "$24176 + 8 then lands exactly on sis_cornerpair below.",
+    ),
+    (
+        "sis_cornerpair",
+        0x2417E,
+        0x20,
+        ROM,
+        "The two corner indices $177F8 probes for a tile's height, eight "
+        "bytes per direction as a pair of LONGS: (0,1), (1,2), (0,3), "
+        "(2,3). Each is an offset added to the level record's height "
+        "stream, and the routine takes the greater of the two bytes it "
+        "finds.\n"
+        "Read off the running ROM, and bounded by sis_cornermask above "
+        "agreeing with every pair. $2419E, just past the end, is "
+        "unrelated data - $12 $12 - rather than a fifth entry.",
+    ),
+    (
+        "sis_probebias",
+        0x400988,
+        4,
+        RAM,
+        "The long $177F8 adds to its direction argument to pick an entry "
+        "in sis_cornermask and sis_cornerpair, and whose LOW WORD it "
+        "separately adds to its row argument. One cell read two ways, "
+        "which is why it is four bytes and not two.\n"
+        "$264AA is the only writer - the xrefs are one READ here, a "
+        "WRITE and a READ_WRITE there. It reads ZERO throughout attract, "
+        "so the bias is an untested dimension of $177F8's row: every "
+        "live call there has direction and row unbiased.",
+    ),
+    (
         "sis_playfield",
         0xA00000,
         0x2000,

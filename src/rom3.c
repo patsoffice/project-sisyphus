@@ -77,6 +77,7 @@ int32_t rom3_1cc62(int32_t rebuild);
 void rom3_13334(uint32_t slot);
 void rom3_261bc(uint32_t slot, int32_t thresh);
 void rom3_1a668(uint32_t dest, uint32_t bits, uint32_t pen);
+int32_t rom3_177f8(int32_t lane, int32_t row, int32_t dir);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -912,4 +913,48 @@ __attribute__((section(".rom3_shim"))) void rom3_1a668(uint32_t dest,
     sis_decode_tile((uint16_t *)(uintptr_t)dest, ROM3_SLOT(bits),
                     ROM3_SLOT(pen), ROM3_SLOT(SIS_TILEWORD_ADDR),
                     ROM3_SLOT(SIS_TILERUN_ADDR), &d6);
+}
+
+/* $177F8: the ground probe. Answer a lane and row's height, or zero
+ * where there is no ground to stand on.
+ *
+ * THREE STACK ARGUMENTS AND ONLY THEIR LOW WORDS. Four registers go
+ * down in the movem, so the longs land at $14/$18/$1C - and the
+ * routine reads each as a WORD, at $16, $1A and $1E. A caller that
+ * leaves rubbish in the upper halves gets the same answer, which is
+ * why the shim takes longs and narrows them itself.
+ *
+ * LEAF-COMPLETE: it calls nothing at all.
+ *
+ * THE TWO POINTER CELLS ARE THE WHOLE RISK HERE, and both are the
+ * class that has cost us a bug apiece. `desc` is DOUBLY indirect -
+ * $17800 is `movea.l ($400474).l,A0` and the height base is then
+ * `at_u32(a0)`, a second dereference, the shape $13334's +$3E had.
+ * `map` is $40065A, the very cell whose misreading as a table base
+ * took out a class of enemies: $1788C reaches the tile through the
+ * VALUE there. Our port dereferences both; the substitution is what
+ * says so against the real game.
+ *
+ * sis_probebias READS ZERO THROUGHOUT ATTRACT, so every live call
+ * arrives with direction and row unbiased and the four-direction
+ * fan-out is exercised only through `dir`. Noted in the map cell. */
+static const struct sis_177f8 rom3_probe = {
+    .desc = SIS_LVLREC_ADDR,
+    .bias = SIS_PROBEBIAS_ADDR,
+    .map = SIS_TSEARCH_BOUNDS_ADDR,
+    .lanes = SIS_REFS_ADDR,
+    .redir = SIS_RLINKS_ADDR,
+    .vram = SIS_PLAYFIELD_ADDR,
+    .colofs = SIS_RWINDOW_ADDR,
+    .rowofs = SIS_RSHIFT_ADDR,
+    .drop = SIS_RBIAS_ADDR,
+    .probe = SIS_CORNERPAIR_ADDR,
+    .edge = SIS_CORNERMASK_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_177f8(int32_t lane,
+                                                          int32_t row,
+                                                          int32_t dir)
+{
+    return sis_177f8(&rom3_probe, (int16_t)lane, (int16_t)row, (int16_t)dir);
 }

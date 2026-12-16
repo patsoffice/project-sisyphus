@@ -55,8 +55,19 @@ static inline uint16_t divu_w(uint32_t num, uint16_t den)
  *
  * WHY A HINT IS NOT ENOUGH. Plain `register` has meant nothing to GCC's
  * allocator for decades - it only forbids taking the address. This is
- * the other thing, an EXPLICIT REGISTER VARIABLE, which really does
- * bind the local. Use it where the measurement says the allocator is
+ * the other thing, an EXPLICIT REGISTER VARIABLE.
+ *
+ * IT IS STILL NOT A GUARANTEE, AND THAT IS MEASURED. GCC only promises
+ * the binding where the variable is an operand of an extended asm;
+ * anywhere else the allocator may take the suggestion or ignore it. It
+ * took it in sis_decode_tile, worth 1.12x to 1.06x. It REFUSED in
+ * sis_177f8 - pinning the lane to D2 and the direction to D3, which is
+ * where $177F8 itself keeps them, produced byte-identical code and the
+ * same 775 cycles. So always diff the disassembly after adding one,
+ * and drop it again when nothing moves rather than leaving a pin that
+ * reads like it is doing something.
+ *
+ * Use it where the measurement says the allocator is
  * the problem rather than the instruction selection: $1A668's decoder
  * was parking a 16-bit value in an ADDRESS register and testing it
  * with movea/clr/cmp, and copying its destination pointer to a scratch

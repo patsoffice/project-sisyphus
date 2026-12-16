@@ -1065,6 +1065,68 @@ fn routines(AT, LEN) {
         "after": [],
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $177F8, THE GROUND PROBE: answer a lane and row's height, or
+        // zero where there is nothing to stand on. Three stack
+        // arguments - lane, row, direction - of which the routine reads
+        // only the low words.
+        //
+        // A TRUE LEAF that calls nothing at all, and the first row
+        // whose ONLY witness is the answer: it writes not one byte, so
+        // `outputs` and `after` have nothing to name. If the answer
+        // cannot be compared this row cannot exist.
+        //
+        // THE ANSWER IS A WORD AND THE HARNESS READS A LONG, which
+        // turned out fine but not for a reason worth relying on.
+        // $1C61E ends `move.w D1w,D0w; ext.l D0` and hands back a clean
+        // long; $177F8 does not - every operation in its body is word
+        // wide and the last is `add.w (A1,D2w),D0w`, so D0's upper half
+        // is whatever the CALLER had. Only the early return, `moveq
+        // #0,D0` at $1780C, defines all 32 bits. Our shim ends `ext.l
+        // %d0`, and all 60 calls agree anyway: the live answers are
+        // small and non-negative, so both halves are zero either way. A
+        // routine here whose answer went NEGATIVE would need the
+        // harness to compare a word.
+        //
+        // WHAT THE TEETH ACTUALLY REACH, measured by breaking each path
+        // rather than assumed from the listing. Ten breaks, four
+        // caught:
+        //   map read as a table base, not dereferenced  60 of 60
+        //   height bias -$40 becomes -$3F               60 of 60
+        //   odd-lane row adjust +$14 not +$16           12 of 60
+        //   corner mask index off by one entry           1 of 60
+        // The 60-of-60 on `map` is the point of this row: $40065A is
+        // the cell whose misreading as a table base took out a class of
+        // enemies, and the real game now says our dereference is right.
+        //
+        // AND WHAT THEY DO NOT REACH, which is most of the routine:
+        // the early gate's boundary (no call has lane exactly at the
+        // bound), the redirect arm ($800 set), the drop-table arm (the
+        // corner mask always matches), and the whole corner-PAIR arm -
+        // so `desc`'s second dereference and the max-of-two-bytes are
+        // both unwitnessed here, even though `desc` is the same double
+        // indirection $13334's +$3E had.
+        //   The lane word at the end is reached but cannot be WITNESSED:
+        // sis_refs reads $0080 five times then $4000 repeating, so
+        // indexing it one word off lands on an equal value. Uniform
+        // data, not a missing path.
+        //
+        // sis_probebias reads ZERO all through attract, so every live
+        // call arrives unbiased in both direction and row and the
+        // four-way fan-out is reached only through `dir`.
+        "name": "177F8",
+        "control": 0x177F8,
+        "nargs": 3,
+        /* The two cells the answer turns on that are not arguments: the
+           level-record pointer it dereferences twice, and the bias that
+           picks the direction. */
+        "inputs": [[AT.sis_lvlrec, 4], [AT.sis_probebias, 4]],
+        "before": [],
+        "outputs": [],
+        "after": [],
+        "warmup": 370,
+        "answer": true
     }
     ]
 }
