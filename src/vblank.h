@@ -226,8 +226,11 @@ struct sis_patch {
     uint32_t rectab;
     uint32_t dsttab;
 };
+/* ^ sis_26b88's old context. Both wirings held the SAME four map
+ * cells, so the routine reads them in place and takes nothing, which
+ * is the ROM's own signature and what collapsed its shim. */
 
-void sis_26b88(const struct sis_patch *p);
+void sis_26b88(void);
 
 /* $1AC18: the trackball delta reader.
  *
@@ -528,7 +531,8 @@ struct sis_vblank {
     const struct sis_anim *anim_a;
     const struct sis_anim *anim_b;
     const struct sis_tick *tick;
-    const struct sis_patch *patch;
+    /* `patch` went with sis_26b88's context: it reads its four cells
+     * out of the map, so there is nothing to hand it. */
     const struct sis_pclock *pclock;
     const struct sis_ball *ball;
     const struct sis_svc *svc;

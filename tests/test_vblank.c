@@ -17,6 +17,7 @@
    helpers, which is why it has never included membus.h, and the two
    sets of names collide. All it needs is the base SIS_AT adds. */
 extern uint8_t *sis_host_image;
+#include "memmap.h"
 #include "sysctl.h"
 #include "vblank.h"
 
@@ -482,14 +483,17 @@ static void t_26d8a(void)
 
 /* ---------------- $26B88 ---------------- */
 
-#define V_SP 0x0780u
-#define V_FLOOR 0x0784u
-#define V_RECTAB 0x0900u
-#define V_DSTTAB 0x0980u
+/* sis_26b88's four cells, AT THEIR REAL ADDRESSES: it reads them out
+ * of the map now rather than off a context. They were 0x780-0x980; all
+ * four are past the 0x10000 that patch_base clears, so it clears them
+ * by name. The records and the sink they point AT stay low, since
+ * those are reached through the tables rather than named. */
+#define V_SP SIS_DISPQ_ADDR
+#define V_FLOOR (SIS_DISPQ_ADDR + 4u)
+#define V_RECTAB SIS_RECTAB_ADDR
+#define V_DSTTAB SIS_DSTTAB_ADDR
 #define V_RECS 0x0A00u
 #define V_SINK 0x0C00u
-
-static const struct sis_patch pctx = {V_SP, V_FLOOR, V_RECTAB, V_DSTTAB};
 
 static void wr_l(uint32_t off, uint32_t v)
 {
@@ -512,6 +516,10 @@ static void patch_base(void)
     unsigned int i;
 
     memset(mem, 0, 0x10000u);
+    /* The four map cells sit past that region. */
+    memset(mem + SIS_DSTTAB_ADDR, 0, 0x40u);
+    memset(mem + SIS_RECTAB_ADDR, 0, 0x40u);
+    memset(mem + SIS_DISPQ_ADDR, 0, 0x10u);
     wr_l(V_RECTAB + 0u, V_RECS);
     wr_l(V_RECTAB + 4u, V_RECS + 0x20u);
 
@@ -535,12 +543,12 @@ static void t_26b88(void)
     /* A zero pointer and an empty stack both return at once. */
     patch_base();
     wr_l(V_SP, 0);
-    sis_26b88(&pctx);
+    sis_26b88();
     check(rd_w(V_SINK) == 0, "26b88 a zero pointer writes nothing");
 
     patch_base();
     wr_l(V_SP, V_FLOOR);
-    sis_26b88(&pctx);
+    sis_26b88();
     check(rd_w(V_SINK) == 0, "26b88 an empty stack writes nothing");
     check(rd_l(V_SP) == V_FLOOR, "26b88 an empty stack moves nothing");
 
@@ -548,7 +556,7 @@ static void t_26b88(void)
     patch_base();
     mem[V_FLOOR] = 0;
     wr_l(V_SP, V_FLOOR + 1u);
-    sis_26b88(&pctx);
+    sis_26b88();
     check(rd_l(V_SP) == V_FLOOR, "26b88 pops the one id");
     check(rd_w(V_SINK + 0u) == 0x1111, "26b88 record 0 word 0");
     check(rd_w(V_SINK + 2u) == 0x2222, "26b88 record 0 word 1");
@@ -559,7 +567,7 @@ static void t_26b88(void)
     patch_base();
     mem[V_FLOOR] = 1;
     wr_l(V_SP, V_FLOOR + 1u);
-    sis_26b88(&pctx);
+    sis_26b88();
     check(rd_w(V_SINK + 8u) == 0xAAAA, "26b88 record 1 starts at list 4");
     check(rd_w(V_SINK + 10u) == 0xBBBB, "26b88 record 1 word 1");
     check(rd_w(V_SINK + 0u) == 0, "26b88 record 1 leaves list 0 alone");
@@ -569,7 +577,7 @@ static void t_26b88(void)
     mem[V_FLOOR] = 0;
     mem[V_FLOOR + 1u] = 1;
     wr_l(V_SP, V_FLOOR + 2u);
-    sis_26b88(&pctx);
+    sis_26b88();
     check(rd_l(V_SP) == V_FLOOR, "26b88 drains the whole stack");
     check(rd_w(V_SINK + 0u) == 0x1111, "26b88 both: record 0 applied");
     check(rd_w(V_SINK + 8u) == 0xAAAA, "26b88 both: record 1 applied");
@@ -580,7 +588,7 @@ static void t_26b88(void)
     mem[V_RECS] = 0x80;
     mem[V_FLOOR] = 0;
     wr_l(V_SP, V_FLOOR + 1u);
-    sis_26b88(&pctx);
+    sis_26b88();
     check(rd_w(V_SINK) == 0, "26b88 a negative count copies nothing");
     check(rd_l(V_SP) == V_FLOOR, "26b88 but the id is still popped");
 }
@@ -1260,7 +1268,7 @@ static const struct sis_vblank vbctx = {
     V_SNDW, V_SNDF, V_HEART, V_SEEN, V_DEAD, V_BUILD,
     V_VSTATEW, V_W392, V_W75A,
     V_SCRARM, V_SCRDIR, V_SCRTICK, V_DIS, V_LATCH,
-    &scctx, &actx, &actx, &tctx, &pctx, &clkctx, &bctx, &svcctx,
+    &scctx, &actx, &actx, &tctx, &clkctx, &bctx, &svcctx,
     &vbootctx, &obctx, &sctx, &svc_bios, &v_stage,
     &vb_t, &vb_xt, vb_pg, vb_list, &vb_count
 };
@@ -1630,7 +1638,10 @@ static void t_28468(void)
 
 int main(void)
 {
-    mem = calloc(0x10000u, 1u);
+    /* Past the display queue at $400408, which sis_26b88 reads out of
+     * the map. Demand-paged, so the untouched middle costs nothing and
+     * the per-case clears still cover only the low 0x10000. */
+    mem = calloc(SIS_DISPQ_ADDR + 0x20u, 1u);
     /* The base SIS_AT adds for a routine that takes no `mem`. */
     sis_host_image = mem;
     if (mem == NULL) {

@@ -356,9 +356,9 @@ static const struct sis_tick board_vtick = {
     .inner = B_F460, .outer = B_F45E, .qc = B_F408, .cap = B_QCAP
 };
 
-static const struct sis_patch board_patch = {
-    .sp = B_F408, .floor = B_F40C, .rectab = B_RECTAB, .dsttab = B_DSTTAB
-};
+/* board_patch stood here with {B_F408, B_F40C, B_RECTAB, B_DSTTAB} -
+ * the same four cells rom3.c named. sis_26b88 reads them out of the
+ * map now and takes nothing, so the wiring is gone. */
 
 /* sword stays null: $4003A2 holds $FF through the cold boot. */
 static const struct sis_pclock board_pclock = {
@@ -406,7 +406,7 @@ static const struct sis_vblank board_vbl = {
     .snd_dis = B_F3B8, .snd_latch = B_SND_LATCH,
     .scroll = &board_scroll,
     .anim_a = &board_anim_a, .anim_b = &board_anim_b,
-    .tick = &board_vtick, .patch = &board_patch,
+    .tick = &board_vtick,
     .pclock = &board_pclock, .ball = &board_ball,
     .svc = &board_svc, .boot = &board_boot, .bobj = &board_bobj,
     .sndpick = &board_sndpick, .bios = &board_bios,

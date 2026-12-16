@@ -287,17 +287,16 @@ __attribute__((section(".rom3_shim"))) void rom3_1ad54(uint32_t hdr,
  * The tables are ROM cells, which is to say Atari's own addresses.
  * That is right HERE and only here: this image is linked against the
  * genuine cartridge. Our own cartridge reaches the same records
- * through board.c off sis_cartdata_1d35f. */
-static const struct sis_patch rom3_patch = {
-    .sp = SIS_DISPQ_ADDR,
-    .floor = SIS_DISPQ_ADDR + 4u,
-    .rectab = SIS_RECTAB_ADDR,
-    .dsttab = SIS_DSTTAB_ADDR
-};
+ * through board.c off sis_cartdata_1d35f.
+ *
+ * COLLAPSED TO A TAIL JUMP. The four addresses were a struct here for
+ * 53 cycles of wrapper on a 143-cycle routine, and board.c spelled the
+ * SAME four through B_F408, B_F40C, B_RECTAB and B_DSTTAB. sis_26b88
+ * reads them in place and takes nothing, as the ROM does. */
 
 __attribute__((section(".rom3_shim"))) void rom3_26b88(void)
 {
-    sis_26b88(&rom3_patch);
+    sis_26b88();
 }
 
 /* $1AA38: classify 22 terrain groups, a word of answer per group.

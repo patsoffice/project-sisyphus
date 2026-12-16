@@ -4,6 +4,7 @@
 #include "boot.h"
 
 #include "membus.h"
+#include "memmap.h"
 
 #include "slots.h"
 
@@ -264,12 +265,26 @@ void sis_26d8a(uint8_t *mem, const struct sis_scroll *s)
  * and the copy loop paid for two of them per word moved. It is still
  * the second-dearest routine in the table: the drain is usually one
  * byte, so what is left is call overhead rather than work. */
-void sis_26b88(const struct sis_patch *p)
+/* NO ARGUMENTS, WHICH IS THE ROM'S OWN SIGNATURE and what makes
+ * rom3_26b88 one `jmp`. The four addresses were a context, and
+ * rom3.c pushed a pointer to it for a measured 53 cycles of wrapper on
+ * a 143-cycle routine. BOTH WIRINGS AGREED ALREADY and both spelled the
+ * same map cells: board.c's board_patch is {B_F408, B_F40C, B_RECTAB,
+ * B_DSTTAB}, which are SIS_DISPQ_ADDR, that plus four, SIS_RECTAB_ADDR
+ * and SIS_DSTTAB_ADDR - the same four rom3.c named. memmap.py records
+ * both tables as ROM cells at Atari's addresses and says board.c names
+ * the same cell.
+ *
+ * 215 CYCLES TO 113, 1.50x to 0.79x, and only 41 of that is the
+ * wrapper: the body went 162 to 101 because four context reads became
+ * immediates. TEETH: moving the destination table four bytes fails
+ * check-sub AND the host test, so both gates hold these addresses. */
+void sis_26b88(void)
 {
     /* The stack cell is one fixed address the ROM keeps in a
      * register across the whole drain, so it is read and written
      * through one pointer rather than rebuilt per pass. */
-    uint8_t *spcell = SIS_AT(p->sp);
+    uint8_t *spcell = SIS_AT(SIS_DISPQ_ADDR);
 
     for (;;) {
         uint32_t top = rd_be32(spcell);
@@ -285,7 +300,7 @@ void sis_26b88(const struct sis_patch *p)
             return;
 
         /* $26B9E is cmpa.l then bcc, so the test is UNSIGNED. */
-        if (p->floor >= top)
+        if (SIS_DISPQ_ADDR + 4u >= top)
             return;
 
         top--;
@@ -299,7 +314,7 @@ void sis_26b88(const struct sis_patch *p)
         /* $26BB2 is "movea.l a0@(0,d0:w),a3": the table holds
          * POINTERS, so this is a load through it, not the address
          * of the entry. */
-        rec = rd_be32(SIS_AT(at_disp(p->rectab, ridx)));
+        rec = rd_be32(SIS_AT(at_disp(SIS_RECTAB_ADDR, ridx)));
 
         // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
         count = (int16_t)(int8_t)*SIS_AT(rec);
@@ -308,7 +323,7 @@ void sis_26b88(const struct sis_patch *p)
          * routine, and reaching each word as a base plus an offset
          * keeps the base live through it. */
         // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-        dcur = SIS_AT(at_disp(p->dsttab,
+        dcur = SIS_AT(at_disp(SIS_DSTTAB_ADDR,
                               (int32_t)(int8_t)*SIS_AT(rec + 1u) * 4));
         src = SIS_AT(rec + 2u);
 
@@ -684,7 +699,7 @@ void sis_28788(uint8_t *mem, const struct sis_vblank *v)
     sis_26bee(mem, v->anim_a);
     sis_26c78(mem, v->anim_b);
     sis_26d4e(mem, v->tick);
-    sis_26b88(v->patch);
+    sis_26b88();
     bios_stage_blit(v->vstage, BIOS_VBL_A, 0, 0);
     bios_stage_blit(v->vstage, BIOS_VBL_B, 0, 0);
     sis_28a96(mem, v->pclock);
