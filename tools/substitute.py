@@ -61,11 +61,61 @@ ROM_FUNCTIONS = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "rom_functions.txt"
 )
 DIR_OFFSET = 0x80
-# What a fixup byte may sit in. Filler is the only thing in the image we
-# can argue nothing reads; MIN_RUN is how much of it in a row makes that
-# argument, and the shortest run any pass of this cartridge offers is 8.
-FILLER = (0x00, 0xFF)
-MIN_RUN = 8
+
+# WHERE EACH PASS'S FIXUP BYTES GO, DECLARED RATHER THAN SEARCHED.
+#
+# This used to scavenge: find a run of eight or more identical $00 or
+# $FF bytes and put the pair at its end. That is not an argument that
+# nothing reads the bytes, and it was WRONG. The run it chose in pass
+# $018000 was $01FF16-$01FF1D, six zeros sitting at the head of a
+# color ramp - $01FF1C holds a BLACK palette entry, which the game
+# copies verbatim into color RAM at $B00400. Every build was writing
+# a fixup into it. The corruption only became visible when adding a
+# redirect changed the fixup's value from $19E8, which is dim enough
+# to pass for black, to $5A8F, which is purple: Atari System 1 keeps
+# intensity in the high nibble.
+#
+# A ZERO RUN IS NOT EVIDENCE OF SPARE SPACE. A table of black is zeros
+# too, and Ghidra cannot tell them apart either - $01FF1C has no xrefs,
+# because nothing references the interior of a block-copied table. So
+# the regions below are declared, with the evidence for each, and
+# checked against the image at build time rather than rediscovered.
+#
+# This is what the 1985 build did: the linker ALLOCATED the checksum
+# bytes rather than hunting for somewhere to put them.
+#
+# Two repeats of the unit, which is the least that can show a pattern
+# at all. Every region below is far larger; this only guards against a
+# declaration shrinking to something meaningless.
+MIN_SPARE = 4
+
+# Keyed by the pass's first address; (first, one past last, why).
+SPARE = {
+    0x010000: (
+        0x010190,
+        0x010390,
+        "512 zero bytes between the rte at $01018E and the code at "
+        "$010390 - a linker gap, not a table: nothing in it, and "
+        "nothing either side of it, is data",
+    ),
+    0x018000: (
+        0x01FFCC,
+        0x020000,
+        "52 bytes of $ABCD, Atari's own fill word, running to the end "
+        "of the pass. The color ramps stop at $01FFCB",
+    ),
+    0x020000: (
+        0x020160,
+        0x0201A0,
+        "64 bytes of $ABCD. This pass ends in live code, so its pad is "
+        "in the middle rather than at the tail",
+    ),
+    0x028000: (
+        0x02FFD8,
+        0x030000,
+        "40 zero bytes after the last rts in the cartridge, at $02FFD7",
+    ),
+}
 JSR_ABS_L = 0x4EB9
 JMP_ABS_L = 0x4EF9
 # The entry patch: a JMP abs.l is an opcode word and a long operand.
@@ -96,23 +146,18 @@ def read_entries(img):
     return entries
 
 
-def filler_runs(img, first, size):
-    """Runs of MIN_RUN or more identical filler bytes inside one pass."""
-    out = []
-    addr = first
-    end = first + size
-    while addr < end:
-        byte = img[addr - REGION_BASE]
-        if byte not in FILLER:
-            addr += 1
-            continue
-        stop = addr
-        while stop < end and img[stop - REGION_BASE] == byte:
-            stop += 1
-        if stop - addr >= MIN_RUN:
-            out.append((addr, stop, byte))
-        addr = stop
-    return out
+def is_pad(img, lo, hi):
+    """Does the declared region still hold one repeating unit?
+
+    Two bytes wide, so it covers both of this cartridge's pad forms:
+    $00 repeated, and Atari's $ABCD. A region that has stopped looking
+    like padding means the image is not the dump these addresses were
+    read off, and the build must stop rather than compensate into it.
+    """
+    blk = img[lo - REGION_BASE : hi - REGION_BASE]
+    if len(blk) < MIN_SPARE:
+        return False
+    return all(blk[i] == blk[i % 2] for i in range(len(blk)))
 
 
 def plan_fixups(img):
@@ -124,34 +169,43 @@ def plan_fixups(img):
     trail of modified bytes behind it; deciding up front means every
     patch in a pass adjusts the same pair.
 
-    The pair is the last even/odd one inside the pass's LAST filler run,
-    which puts it in trailing padding rather than in a gap between two
-    live sections.
+    The pair is the last even/odd one in the pass's declared spare
+    region. SPARE says where that is and why it is spare; this only
+    checks the image still agrees.
     """
     out = []
     for start, end, count in read_entries(img):
         size = count * 2
         addr = start
         while addr <= end:
-            for lo, hi, byte in reversed(filler_runs(img, addr, size)):
-                # Both bytes have to be inside the run, and the first of
-                # them has to be even: the two accumulators are the even
-                # and odd streams, not an arbitrary adjacent pair.
-                even = (hi - 2) & ~1
-                if even >= lo and even + 1 < hi:
-                    print(
-                        f"substitute: pass ${addr:06X} fixups ${even:06X}/"
-                        f"${even + 1:06X}, in {hi - lo} bytes of "
-                        f"${byte:02X} filler"
-                    )
-                    out.append((addr, size, even, even + 1))
-                    break
-            else:
+            if addr not in SPARE:
                 fail(
-                    f"pass ${addr:06X} offers no filler run of {MIN_RUN}+ "
-                    f"bytes, so its checksum fixups have nowhere to go that "
-                    f"is not live code"
+                    f"pass ${addr:06X} has no declared spare region. Add "
+                    f"one to SPARE with the evidence that nothing reads "
+                    f"it; do NOT go back to searching for filler"
                 )
+            lo, hi, why = SPARE[addr]
+            if lo < addr or hi > addr + size:
+                fail(
+                    f"pass ${addr:06X}'s spare region ${lo:06X}-${hi:06X} "
+                    f"is not inside it"
+                )
+            if not is_pad(img, lo, hi):
+                fail(
+                    f"${lo:06X}-${hi:06X} no longer reads as padding, so "
+                    f"it is not the region SPARE describes ({why}). The "
+                    f"image is not the dump those addresses came from"
+                )
+            # The first byte has to be EVEN: the two accumulators are the
+            # even and odd streams, not an arbitrary adjacent pair.
+            even = (hi - 2) & ~1
+            if even < lo:
+                fail(f"${lo:06X}-${hi:06X} is too small for a fixup pair")
+            print(
+                f"substitute: pass ${addr:06X} fixups ${even:06X}/"
+                f"${even + 1:06X}, in declared spare ${lo:06X}-${hi:06X}"
+            )
+            out.append((addr, size, even, even + 1))
             addr += size
     return out
 
