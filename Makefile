@@ -804,13 +804,31 @@ callsites:
 	python3 tools/callsites.py
 
 # WHICH ROUTINE TO SUBSTITUTE NEXT, which used to take longer than
-# porting one. Static and instant on its own; CENSUS=<romdir> also
+# porting one. Static and instant on its own; MAME_ROMS=<romdir> also
 # runs the emulator over every candidate at once to say which the game
 # actually ENTERS - the question that decides a pick and the one
 # nothing in the source answers.
+#
+# MAME_ROMS, not a CENSUS of its own: every other target that needs a
+# ROM directory spells it MAME_ROMS, and one target asking for the same
+# path under a different name is a thing to remember for no reason.
 candidates:
-	python3 tools/candidates.py $(if $(CENSUS),--census $(CENSUS)) \
+	python3 tools/candidates.py $(if $(MAME_ROMS),--census $(MAME_ROMS)) \
 		$(if $(LIMIT),--limit $(LIMIT))
+
+# WHAT A RECORDED SESSION REACHES THAT ATTRACT DOES NOT, and what
+# nothing reaches at all. `candidates` answers the attract half because
+# that is what gates a pick; this answers whether a routine attract
+# misses is unreachable in the GAME or only in the demo.
+#
+# MOVIE=<path> picks the session and FRAMES=<n> bounds it - pass the
+# movie's own span, which `disasm replay --movie M --no-verify <roms>`
+# prints. BIOS=1 censuses the 119 motherboard routines instead of the
+# 221 cartridge ones, ONLY=<addrs> re-checks a dark set. Report-only.
+census:
+	python3 tools/movie_census.py --roms $(MAME_ROMS) \
+		$(if $(MOVIE),--movie $(MOVIE)) $(if $(FRAMES),--frames $(FRAMES)) \
+		$(if $(BIOS),--bios) $(if $(ONLY),--only $(ONLY))
 
 # ROM port coverage: live Ghidra inventory as the denominator,
 # ported-% from the FUN_ citations in src/, ROM-verified-%
@@ -1015,6 +1033,6 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
 .PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
-	check-membus clean-tests callsites candidates \
+	check-membus clean-tests callsites candidates census \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
