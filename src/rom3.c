@@ -88,6 +88,7 @@ void rom3_28dea(void);
 void rom3_12f44(uint32_t rec, int32_t sub, uint32_t ptr);
 void rom3_1706c(uint32_t slot);
 void rom3_1605c(uint32_t slot);
+void rom3_160ae(uint32_t slot, int32_t idx);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1396,4 +1397,42 @@ __attribute__((section(".rom3_shim"))) void rom3_1706c(uint32_t slot)
 __attribute__((section(".rom3_shim"))) void rom3_1605c(uint32_t slot)
 {
     sis_modeset(ROM3_SLOT(slot));
+}
+
+/* $160AE: step a slot's +$6E record pointer. Eleven instructions,
+ * two stack arguments, no answer.
+ *
+ * It reads the byte at (+$6E) + 2 + idx, sign-extends it, multiplies
+ * by six with MULU.W and adds +$72. The multiply being an UNSIGNED
+ * WORD one is the whole behavior worth pinning: a negative byte does
+ * not step backwards, it steps forward by $FFFA-odd, and diff_160ae's
+ * R1 and R2 hold that where the host vector cannot - the host only
+ * ever stages a positive byte.
+ *
+ * BORN AS A JUMP, by making the index int32_t. The ROM is handed a
+ * long and reads only the low word at $160B2, so a `uint16_t`
+ * parameter made GCC narrow at the CALL instead - the $177F8 pattern,
+ * where matching the ROM's own width is what leaves the shim with
+ * nothing to do. `mem` went the same way: sis_recadv reaches the
+ * record through SIS_AT, so there is no base to push.
+ *
+ * NO ROW, AND NONE IS POSSIBLE - which is a stronger statement than
+ * $1605C's and worth being exact about. $1605C has no row because
+ * attract never enters it. This one cannot have one at all: its only
+ * callers in the whole cartridge are $1608A and $160A2, both inside
+ * $1605C, whose own entry is already a JMP to rom3_1605c. No ROM
+ * instruction reaches this entry any more, so there is nothing for
+ * ab_sub to pair. Our C is on the path because sis_modeset calls it,
+ * not because this patch put it there.
+ *
+ * SO THE ENTRY PATCH IS THE INVARIANT, NOT A NEW PATH. substitute.py
+ * writes it for the reason patch_entry gives - no ROM code runs where
+ * ours exists, by construction rather than by enumeration - and it
+ * costs six bytes in a routine with $26 before $160D4. What gates the
+ * port is diff_160ae's six vectors on the board and the two host rows
+ * beside the modeset block. */
+__attribute__((section(".rom3_shim"))) void rom3_160ae(uint32_t slot,
+                                                       int32_t idx)
+{
+    sis_recadv(ROM3_SLOT(slot), idx);
 }

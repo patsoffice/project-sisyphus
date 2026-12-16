@@ -1604,11 +1604,27 @@ void sis_waynear(uint8_t *slot, const uint8_t *mem, uint32_t none)
     setup_put32(slot, 0x4Au, pick);
 }
 
-void sis_recadv(uint8_t *slot, const uint8_t *mem, uint16_t idx)
+/* NO `mem`, AND THE INDEX IS A LONG. The ROM passes two stack
+ * arguments and no base: $160AE takes the slot at 4(SP) and reads the
+ * index at $160B2 as `move.w (0xa,SP),D0w`, which is the LOW WORD of a
+ * pushed long - $16086 pushes it with `clr.l -(SP)` and $1609E pushes
+ * $15C46's answer whole. So the parameter is int32_t and narrows here,
+ * which is what leaves rom3_160ae a bare jump, and the record is
+ * reached through SIS_AT rather than through a base the shim would
+ * have to fill with null.
+ *
+ * THE NARROWED INDEX IS SIGNED, because `move.b (0,A1,D0w*1)` at
+ * $160BE sign-extends the word. It was `uint16_t` while the base was a
+ * parameter, which differs from the ROM above $7FFF. No caller can
+ * reach that - $1605C passes 0, or a pick of 0 to 3 - and no host
+ * vector may stage it either, because a negative index reads behind
+ * the staged record and ASan is right to stop it. The instruction is
+ * the authority for this one, not a vector. */
+void sis_recadv(uint8_t *slot, int32_t idx)
 {
+    const uint8_t *sel = SIS_AT(setup_u32(slot, 0x6E) + 2u);
+    uint16_t step = (uint16_t)(int16_t)(int8_t)sel[(int16_t)idx];
     uint32_t base = setup_u32(slot, 0x72);
-    uint32_t cur = setup_u32(slot, 0x6E);
-    uint16_t step = (uint16_t)(int16_t)(int8_t)mem[cur + 2u + idx];
 
     setup_put32(slot, 0x6E, base + (uint32_t)step * 6u);
 }
@@ -1620,17 +1636,17 @@ void sis_modeset(uint8_t *slot)
      * which SIS_AT(0) is, and `eff6` is a literal in the routine
      * this one CALLS - `movea.l #0x1eff6,A0` at $15C56 inside
      * $15C46. The cell is read from the map here rather than
-     * threaded, and the two callees keep their signatures because
-     * they have other callers that still pass a base. */
+     * threaded, and the base reaches only $15C46 now: $160AE is
+     * substituted and reads the record through SIS_AT itself, so
+     * there is one caller left to hand a null to offset from. */
     const uint8_t *mem = SIS_AT(0);
     int8_t mode = (int8_t)slot[0x1A];
 
     if (0x1F < mode) {
         if (mode < 0x21) {
-            sis_recadv(slot, mem, 0);
+            sis_recadv(slot, 0);
         } else if (mode == 0x22) {
-            sis_recadv(slot, mem,
-                       (uint16_t)sis_waypick(slot, mem, SIS_EXTAB_T1_ADDR));
+            sis_recadv(slot, sis_waypick(slot, mem, SIS_EXTAB_T1_ADDR));
         }
     }
 }

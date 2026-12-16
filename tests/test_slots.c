@@ -2006,8 +2006,15 @@ int main(void)
         put32(slot, 0x72, 0x200);
         put32(slot, 0x6E, 0x400);
         mem[0x404] = 12;
-        sis_recadv(slot, mem, 2);
+        sis_recadv(slot, 2);
         check(get32(slot, 0x6E) == 0x248, "recadv step");
+        /* The index reaches a different byte, which diff_160ae's R5
+         * pins on the board and no host row did: with no `mem` to
+         * pass, the staged image is the only thing the call reads. */
+        mem[0x407] = 3;
+        put32(slot, 0x6E, 0x400);
+        sis_recadv(slot, 5);
+        check(get32(slot, 0x6E) == 0x212, "recadv index");
     }
     {
         /* Mode dispatcher: 0x20 steps, 0x22 picks best

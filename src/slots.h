@@ -1184,8 +1184,14 @@ int sis_waypick(const uint8_t *slot, const uint8_t *mem,
 void sis_waynear(uint8_t *slot, const uint8_t *mem, uint32_t none);
 
 /* Advance the +0x6E record pointer by the indexed byte times
- * six (FUN_000160ae). */
-void sis_recadv(uint8_t *slot, const uint8_t *mem, uint16_t idx);
+ * six (FUN_000160ae).
+ *
+ * TWO ARGUMENTS, WHICH ARE THE ROM'S OWN, and no base: the
+ * record is reached through SIS_AT. `idx` is int32_t because
+ * the ROM is handed a long and reads only its low word, which
+ * is what makes the shim a single jmp; the definition says why
+ * the narrowing is signed. */
+void sis_recadv(uint8_t *slot, int32_t idx);
 
 /* Mode dispatcher: space steps the record, quote picks the
  * best waypoint first (FUN_0001605c). TAKES ONLY THE SLOT,
