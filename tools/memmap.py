@@ -207,7 +207,7 @@ CELLS = [
     (
         "sis_dispblock",
         0x40066A,
-        0x3A,
+        0x3E,
         RAM,
         "The display block the support chain indexes: support flags and "
         "direction codes, eight heights, the publish words, the tile "
@@ -229,12 +229,18 @@ CELLS = [
         "  +$34 +$36  the sub-tiles, which $1BB50 WRITES and $1C676 "
         "READS as its two interpolation scales - one pair of cells, two "
         "routines, which is why they cannot be separate blocks\n"
-        "  +$38  the slope flag\n"
-        "THE LENGTH IS MEASURED, unlike the cell this replaces: $4006A4 "
-        "is referenced only by $28468, $1CC62 and $25DF6, a set disjoint "
-        "from the five above, so the block ends at $4006A3. The low edge "
-        "is where it is for the same kind of reason - $400668 and below "
-        "are $121B8's own shell state and $29CCE's, not this block's.\n"
+        "  +$38  the slope flag, which $1CC62 reads to pick its pair\n"
+        "  +$3A +$3C  the two ground deltas $1CC62 writes\n"
+        "THE LENGTH IS MEASURED, unlike the cell this replaces, and it "
+        "was measured WRONG the first time: this ran to $4006A3 on the "
+        "grounds that $4006A4's referrers - $28468, $1CC62, $25DF6 - "
+        "were a disjoint set. $1CC62 is not disjoint. It is the ground "
+        "query, it reads +$34 and +$36 and +$38 of this very block, and "
+        "$4006A4 and $4006A6 are the two deltas it writes. The end is "
+        "$4006A7, where $4006A8 begins a set that really is disjoint: "
+        "$11B18, $180BE, $17F66 and $28468, the slot and effort code. "
+        "The low edge is bounded the same way - $400668 and below are "
+        "$121B8's own shell state and $29CCE's, not this block's.\n"
         "IT REPLACES sis_pubblock, WHICH HAD AN INVENTED BASE. That cell "
         "sat at $400680 with the publish words at +$10 and +$12, a base "
         "chosen so those offsets would reach $400690 and $400692 - the "
