@@ -35,6 +35,7 @@
 #include "respawn.h"
 #include "slots.h"
 #include "terrain.h"
+#include "tile.h"
 #include "vblank.h"
 
 /* Prototypes for the shims. Nothing in this image calls them - the
@@ -75,6 +76,7 @@ void rom3_1c676(void);
 int32_t rom3_1cc62(int32_t rebuild);
 void rom3_13334(uint32_t slot);
 void rom3_261bc(uint32_t slot, int32_t thresh);
+void rom3_1a668(uint32_t dest, uint32_t bits, uint32_t pen);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -863,4 +865,51 @@ __attribute__((section(".rom3_shim"))) void rom3_261bc(uint32_t slot,
 
     sis_rescale(ROM3_SLOT(slot), SIS_RESCALE_CURVE_ADDR, primary,
                 (uint32_t)thresh, SIS_SCORE_REQUEST_ADDR);
+}
+
+/* $1A668: decode one tile's 36 words out of a packed bitstream.
+ *
+ * THREE STACK ARGUMENTS AND NO ANSWER, read straight off the prologue:
+ * nine registers go down in the movem at $1A668, so the frame is $24
+ * of saves plus the return address and the three longs land at
+ * $28/$2C/$30 - dest, bits, pen. 4 call sites, all JSR, entry
+ * patchable.
+ *
+ * THE TWO TABLES ARE NOT ARGUMENTS, however the frame reads. The leas
+ * at $1A678 and $1A67E load them absolutely, and the stack past the
+ * three longs is the caller's own locals - so a shim that took them
+ * from the frame would be reading whatever the caller happened to
+ * spill. They are map cells, and both fall inside the $1D35F-$251DD
+ * run our own cartridge incbins, so this reads the same bytes either
+ * way.
+ *
+ * `d6` IS LOCAL AND DISCARDED, and the ROM agrees. The accumulator our
+ * port threads through a pointer is D6, which $1A668 SAVES AND RESTORES
+ * - it is in the movem at both ends - so the increments never reach the
+ * caller. $16F6C does not touch D6 at all, saving D2-D5, A2 and A3 and
+ * nothing else, so across its 32 calls the register holds whatever an
+ * ancestor left there. At the first live call that is $00000002, read
+ * out of the register file at the breakpoint.
+ *
+ * SO THE SEED IS A DEAD INPUT, measured rather than assumed. Atari's
+ * decoder reads D6 before writing it whenever a code is an increment
+ * run with no literal before it, which would make the output depend on
+ * an uninitialised register - and the port starts from zero instead.
+ * Seeding 1 here changes nothing across all 32 calls, so no live
+ * stream takes that path: every one primes the accumulator through a
+ * literal first. That is what our port assumed and diff_1a668 could
+ * only pin on streams the port itself chose.
+ *
+ * The seed is therefore the one dimension of this routine the row
+ * cannot witness, and it stays zero because zero is what the
+ * differential and the cross-model are written against. */
+__attribute__((section(".rom3_shim"))) void rom3_1a668(uint32_t dest,
+                                                       uint32_t bits,
+                                                       uint32_t pen)
+{
+    int d6 = 0;
+
+    sis_decode_tile((uint16_t *)(uintptr_t)dest, ROM3_SLOT(bits),
+                    ROM3_SLOT(pen), ROM3_SLOT(SIS_TILEWORD_ADDR),
+                    ROM3_SLOT(SIS_TILERUN_ADDR), &d6);
 }

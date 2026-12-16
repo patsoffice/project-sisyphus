@@ -14,9 +14,6 @@ prints the live-table vectors)
 
 TWORDS = 36
 
-S8WRAP = 256  # byte width for the sign split
-S8MAX = 127  # largest positive signed byte
-
 SIGN32 = 0x80000000  # window sign bit for the ASR.L
 CLS_A = 0x1C00  # class dispatching to table A
 CLS_BMAX = 0x1000  # top class dispatching to table B
@@ -243,16 +240,22 @@ def u32(b, o):
     return (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]
 
 
-def s8(v):
-    return v - S8WRAP if v > S8MAX else v
-
-
 def reprime(pens, pp, count, hi):
+    """One pen reload and one decrement, as D2 and D3 do it.
+
+    THE COUNT IS A BYTE. This used to sign-extend the run byte
+    through an s8() helper and then decrement without wrapping,
+    which is what src/tile.c did too - the model was written
+    from the same reading of the stream as the port, so it
+    agreed with it instead of checking it. $1A668 touches the
+    count only as move.b, tst.b and subq.b, so a stored 0 goes
+    to $FF and buys another 255 words.
+    """
     if count == 0:
-        count = s8(pens[pp])
+        count = pens[pp]
         hi = pens[pp + 1] << 8
         pp += 2
-    return pp, count - 1, hi
+    return pp, (count - 1) & 0xFF, hi
 
 
 def decode_1a668(bits, pens, ta, tb, d6):

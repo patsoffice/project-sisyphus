@@ -1011,6 +1011,60 @@ fn routines(AT, LEN) {
         "after": [],
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $1A668: decode one tile's 36 words out of a packed bitstream.
+        // Three stack arguments - dest, bits, pen - and no answer.
+        //
+        // A TRUE LEAF, which is rare this far in, and the first row
+        // whose destination is VIDEO RAM: $16F6C walks D4 from $A00006
+        // to $A01FFF in $80 steps, so every call writes 72 bytes
+        // straight into the playfield.
+        //
+        // THE WITNESS IS THE DESTINATION, all 36 words of it, through
+        // `outputs` at argument 0 - the whole of what the routine does.
+        // Nothing is sampled and nothing is spread, because the write
+        // is exactly the thing being compared: 72 bytes per call, 32
+        // calls, and the first wrong word fails.
+        //
+        // `before` TAKES THE TWO STREAMS BECAUSE PHASE IS THE RISK
+        // here. Each call gets a different dest, bitstream and pen
+        // base, so two runs that have drifted by one call would be
+        // comparing a correct decode of the WRONG tile against a
+        // correct decode of the right one. Eight bytes of each stream
+        // on the way in says the two runs are looking at the same
+        // tile; the dest words then say they decoded it the same.
+        //
+        // WHAT THIS ROW ACTUALLY SETTLES. The port threads the pen
+        // accumulator through `int *d6` - the ROM's D6 - and the shim
+        // starts it at zero. The ROM SAVES AND RESTORES D6 across the
+        // call and $16F6C never writes it, so Atari's decoder reads
+        // whatever an ancestor left in the register. The two agree only
+        // if every stream sets the accumulator through a literal before
+        // any run reads it. Our port asserts that; diff_1a668 assumes
+        // it on streams the port chose. 32 of the game's own streams
+        // are the first real test of it, and a disagreement on word 0
+        // of any call is what a counterexample looks like.
+        "name": "1A668",
+        "control": 0x1A668,
+        "nargs": 3,
+        "inputs": [],
+        /* the head of the bitstream and of the pen stream: a phase
+           check, not an effect - the routine writes neither */
+        "before": [[1, 8, 0], [2, 8, 0]],
+        /* The 36 decoded words, AND EIGHT PAST THEM. The ROM tests its
+           bound - `cmpa.l A4,A2` against dest+$48 - only between codes,
+           never inside a run, so a code that starts at word 35 writes
+           up to seven words beyond the tile. Our port overshoots the
+           same way, writing through `dest[i++]` in the inner loop with
+           no check of its own. $48 alone cannot see whether the two
+           overshoot alike; this can. The words between $48 and $58 are
+           untouched by any other call - the next dest is +$80 - so both
+           runs reach them with the same history. */
+        "outputs": [[0, 0x58, 0]],
+        "after": [],
+        "warmup": 370,
+        "answer": false
     }
     ]
 }

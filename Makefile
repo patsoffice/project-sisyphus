@@ -494,7 +494,7 @@ romset: $(ROMSET)
 # the shims: adding a file here costs only what the shims reach in it.
 ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c src/machine.c \
             src/phys.c src/interp.c src/extents.c \
-            src/overlap.c src/respawn.c
+            src/overlap.c src/respawn.c src/tile.c
 ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS))
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin
@@ -889,10 +889,21 @@ lint-c: lint-cppcheck lint-tidy
 # that check is not active under --enable=style in this version,
 # verified by feeding both forms a deliberately uncalled function
 # and getting silence from each.
+#
+# -U__m68k__ KEEPS IT ON THE PORTABLE ARM. cppcheck explores both arms
+# of an #ifdef, and src/cpuops.h's SIS_REG expands on m68k to a GCC
+# register variable - `register T x __asm__("a2")` - whose declaration
+# syntax cppcheck 2.22 cannot parse. It reports syntaxError and gives
+# up on the whole file, so src/tile.c went unchecked entirely rather
+# than noisily. Pinning it to the arm the host builds is no loss: that
+# arm is the specification (see the head of src/cpuops.h), the asm arms
+# are optimizations of it, and cppcheck has nothing to say about inline
+# asm in any case. __cppcheck__ is NOT predefined by this version -
+# checked with an #error - so the guard has to live here.
 lint-cppcheck: $(MEMMAP_H)
 	cppcheck -j $(TIDY_JOBS) \
 		--enable=warning,style,performance,portability \
-		--inline-suppr --error-exitcode=1 \
+		--inline-suppr --error-exitcode=1 -U__m68k__ \
 		--std=c99 -Isrc -I$(BUILD) -q src/*.c tests/*.c tests/oracle/*.c
 
 # clang-tidy is the slowest gate in the tree and was the only one

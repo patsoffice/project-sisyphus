@@ -51,6 +51,71 @@ static inline uint16_t divu_w(uint32_t num, uint16_t den)
 #endif
 }
 
+/* Pin a local to a named register where the target has one to pin.
+ *
+ * WHY A HINT IS NOT ENOUGH. Plain `register` has meant nothing to GCC's
+ * allocator for decades - it only forbids taking the address. This is
+ * the other thing, an EXPLICIT REGISTER VARIABLE, which really does
+ * bind the local. Use it where the measurement says the allocator is
+ * the problem rather than the instruction selection: $1A668's decoder
+ * was parking a 16-bit value in an ADDRESS register and testing it
+ * with movea/clr/cmp, and copying its destination pointer to a scratch
+ * for each run loop and recomputing the original afterwards.
+ *
+ * THE CAVEAT THAT MATTERS: a local bound this way is not preserved
+ * across a call, so only pin inside a routine that makes none - which
+ * a ported leaf, with every helper inlined, is. Pinning a routine that
+ * calls out would be a silent miscompile rather than an error.
+ *
+ * ON EVERY OTHER TARGET IT VANISHES, which is the point: one body, and
+ * the host build that the unit tests compile sees plain locals. The
+ * register names are the ROM's own, so our prologue and Atari's agree
+ * on who holds what - worth having when the two are read side by side.
+ *
+ * CPPCHECK CANNOT READ THE DECLARATION BELOW, which is why the lint
+ * rule passes -U__m68k__ - see the note on lint-cppcheck in the
+ * Makefile. A register variable's declaration syntax is not C it
+ * parses, and the resulting syntaxError aborts the whole file. The
+ * __asm__ STATEMENTS further down are fine; it is only this form it
+ * cannot take. */
+#ifdef __m68k__
+#define SIS_REG(type, name, reg) register type name __asm__(reg)
+#else
+#define SIS_REG(type, name, reg) type name
+#endif
+
+/* The bit-window read at the head of $1A668's loop: the low word of
+ * `w` shifted down by `0x12 - b`, with b in 0..15.
+ *
+ * WHY THIS IS HERE rather than spelled in the C. A 68010 variable
+ * shift takes its count from the LOW SIX BITS of a data register, so
+ * the width of the subtract that produces the count does not matter -
+ * $1A694 is `moveq #18,D1` then `sub.b D4b,D1b`. C cannot say "only
+ * the low byte matters": `0x12u - b` is an int subtract, so GCC widens
+ * b into a scratch register first (moveq #0, then move.w) and
+ * subtracts long. That is ten cycles a code in the hottest routine the
+ * game has, which paints 32 tiles a playfield.
+ *
+ * The borrow cannot escape the byte, which is what makes the narrow
+ * subtract safe: b is at most 15 and the minuend is 18, so the
+ * difference is 3..18 and the upper bits of the count stay the zeros
+ * moveq put there. */
+static inline uint16_t bitwin16(uint32_t w, uint16_t b)
+{
+#ifdef __m68k__
+    uint32_t s = 0x12u;
+    uint32_t v = w;
+
+    __asm__("sub.b %2,%1\n\tlsr.l %1,%0"
+            : "+d"(v), "+d"(s)
+            : "d"(b)
+            : "cc");
+    return (uint16_t)v;
+#else
+    return (uint16_t)(w >> (0x12u - b));
+#endif
+}
+
 /* muls.w: two words to a long, which GCC does emit from
  * `(int32_t)(int16_t)a * (int32_t)(int16_t)b` - sis_rescale's two
  * velocity scalings compile to mulsw already. It is spelled here so

@@ -6,6 +6,7 @@
  */
 #include "tile.h"
 
+#include "cpuops.h"
 #include "membus.h"
 
 #include <stddef.h>
@@ -28,94 +29,200 @@ static inline uint32_t tile_be32(const uint8_t *p)
     return rd_be32(p);
 }
 
-/* Each run byte below is read as signed on purpose: the encoder
- * packs the run count as an int8_t, matching the 68010's
- * move.b/ext.w read of the same stream, so the (int8_t) cast is
- * the deliberate sign-extension and not a misuse. */
+/* THE RUN COUNT IS A BYTE THAT WRAPS, and it used to be read as a
+ * signed one. The comment here claimed the encoder packs it as an
+ * int8_t "matching the 68010's move.b/ext.w read of the same stream".
+ * There is no ext.w: $1A668 is 118 instructions and not one of them
+ * sign-extends. The count lives in D2 and is only ever touched as
+ * `move.b (A1)+,D2b`, `tst.b D2b` and `subq.b #1,D2b` - a byte, so a
+ * stored 0 decrements to $FF and the stream is not re-read for another
+ * 255 words.
+ *
+ * The signed read diverged on exactly the bytes the sign bit reaches.
+ * A count of 0 or anything from $80 up went NEGATIVE in C and never
+ * returned to zero, so the reload stopped happening at all and `hi`
+ * froze for the rest of the tile. uint8_t is the ROM's own arithmetic
+ * and needs no cast.
+ *
+ * tests/models/tile_model.py had the same reading in its s8(), which
+ * is why the cross-model agreed instead of catching it: both were
+ * written from the same misreading of the stream rather than from the
+ * instructions. The live window cannot see the difference either -
+ * every run byte the game's streams carry is $02 to $24 - so this is
+ * a latent bug fixed by reading, not one a test reported. */
+/* WRITTEN FOR THE 68010'S ADDRESSING, because this one is hot: 32
+ * calls paint one playfield and the port measured 1.85x against the
+ * ROM, which at 5293 cycles a call is 169k for a pass - more than a
+ * 7.16MHz frame holds. The algorithm below is unchanged and the
+ * substitution agrees call for call either way; what changed is how
+ * the loop reaches memory.
+ *
+ * FIRST FOUR THINGS, each one the ROM's own spelling:
+ *
+ * - THE STREAMS ARE POINTERS, not a base and an offset. `bits + o`
+ *   with `o` a local meant GCC kept the offset in a stack slot and
+ *   reloaded it every code - clr.l, movea.l and addq.l #2 against the
+ *   frame - where the ROM holds the stream in A3 and advances it.
+ * - THE ACCUMULATOR IS A LOCAL, copied in at entry and out at exit.
+ *   Through `int *d6` every increment was a movea.l of the argument
+ *   plus a load, an add and a store: four memory accesses per word, in
+ *   the arm 31 of 32 calls reach. The ROM's is addq.w #1,D6w. The
+ *   write-back at the end keeps the caller's contract - sis_paint_rows
+ *   threads it across calls - which is a deviation from the ROM, since
+ *   $1A668 saves and restores D6. See the note in rom3.c.
+ * - THE DESTINATION IS A MOVING POINTER. `dest[i++]` rescaled the
+ *   index into an address every word (addal, lea); the ROM writes
+ *   through (A2)+ and compares the pointer against dest+$48, which is
+ *   what `dp < end` now is.
+ * - THE DECODE IS WORD-WIDE. `unsigned` made the masks andi.l #8191
+ *   and the class test cmpi.l #7168; the ROM uses andi.w and cmpi.w,
+ *   and uint16_t gets them back. Same narrowing lesson as
+ *   src/cpuops.h, on plain operators rather than mul and div.
+ *
+ * THE SHIFT NO LONGER MASKS, and that rests on an invariant worth
+ * stating: b is 0..15 always, because every arm adds at most 14 and
+ * the bottom of the loop clears bit 4, so b + 14 <= 29 never carries
+ * past bit 4 and the mask leaves 15 at most. The shift count is
+ * therefore 3..18 and `& 0x3F` was dead, as was the `s >= 32` arm
+ * guarding a case that cannot arise. The ROM relies on exactly the
+ * same bound, through moveq #18 and sub.b.
+ *
+ * THE RUN LOOPS ARE do-while, because k is at least 1 in every arm -
+ * ((code >> 7) & 7) + 1 - so the entry test was always taken. That is
+ * the ROM's shape too: it writes, decrements, and branches on bge.
+ *
+ * THEN THE ALLOCATOR, WHICH WAS THE BIGGER HALF. Those four got 1.85x
+ * to 1.17x and no further - two more rounds of restructuring measured
+ * WORSE (1.28x widening b and k back out, 1.34x counting the run loops
+ * on a stop pointer), because the problem had stopped being what the
+ * code said and become where GCC put it. It was parking a 16-bit value
+ * in an ADDRESS register and testing it with movea/clr/cmp where the
+ * and already sets Z, and copying dp to a scratch for every run loop
+ * and recomputing it afterwards from k.
+ *
+ * SIS_REG pins each local to the register the ROM uses for it, so the
+ * two prologues agree on who holds what: dp in A2, bits in A3, pen in
+ * A1, the bound in A4, count in D2, hi in D3, b in D4, the accumulator
+ * in D6. That alone took 1.12x to 1.06x. See the caveat in
+ * src/cpuops.h - it is only safe because this routine calls nothing.
+ *
+ * AND THE LOOP TESTS AT THE BOTTOM. GCC put the bound test at the top
+ * with a bra back, 26 cycles a code against the ROM's 16; the tile is
+ * always 36 words, so the body always runs at least once and do-while
+ * is what the ROM already is. 1.06x to 1.02x.
+ *
+ * -O2 IS NOT ON THIS ONE, measured TWICE because the body changed
+ * shape under it: 1.19x against -Os's 1.17x on the first rewrite, and
+ * 1.08x against 1.02x on this one. It loses both times even though the
+ * body is all loops. Re-measure rather than assume if the shape
+ * changes again.
+ *
+ * STILL A CANDIDATE FOR MORE ASM, and the clearest piece is in the
+ * literal arm: the ROM's asr.w #1,D5w leaves the shifted-out bit in
+ * the carry and bcc reads it for free, where we pay btst #0,%d5 plus a
+ * branch - ten cycles a literal word - because C cannot say "shift and
+ * tell me what fell off". The others are smaller: the reload clears
+ * hi's high byte before loading (clr.w) where the ROM lets asl.w #8
+ * push the old one out, and the word store goes through a scratch
+ * (move.w %d3,%d1; add.w) where the ROM adds into the register it is
+ * about to store. Each wants a cpuops.h helper with a portable arm
+ * beside it, not a hand-written arm - the rule at the head of that
+ * file: the C is the specification.
+ *
+ * tA and tB are also still reached through the frame in their own
+ * arms, pB having been spilled off A5 despite the pin. Those arms are
+ * reached on 11 and 6 of the 32 live calls and the load is once per
+ * code rather than per word, so it is the smallest of these. Atari
+ * does not pass them at all - $1A678 and $1A67E are leas of two
+ * constants - and they are parameters here only so host fixtures can
+ * stage their own tables. */
 void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
                      const uint8_t *pen, const uint8_t *tA,
                      const uint8_t *tB, int *d6)
 {
-    unsigned b = 0;
-    unsigned o = 0;
-    int count = 0;
-    uint16_t hi = 0;
-    const uint8_t *pp = pen;
-    unsigned i = 0;
+    SIS_REG(uint16_t *, dp, "a2") = dest;
+    SIS_REG(const uint8_t *, bp, "a3") = bits;
+    SIS_REG(const uint8_t *, pp, "a1") = pen;
+    SIS_REG(const uint16_t *, end, "a4") =
+        (const uint16_t *)(dest + SIS_TILE_WORDS);
+    SIS_REG(const uint8_t *, pA, "a0") = tA;
+    SIS_REG(const uint8_t *, pB, "a5") = tB;
+    SIS_REG(uint16_t, acc, "d6") = (uint16_t)*d6;
+    SIS_REG(uint16_t, b, "d4") = 0;
+    SIS_REG(uint8_t, count, "d2") = 0;
+    SIS_REG(uint16_t, hi, "d3") = 0;
 
-    while (i < SIS_TILE_WORDS) {
-        uint32_t w = tile_be32(bits + o);
-        unsigned s = (0x12u - b) & 0x3Fu;
-        unsigned v = s >= 32 ? 0u : (w >> s);
-        unsigned code = v & 0x1FFFu;
-        unsigned cls = code & 0x1C00u;
-        unsigned k;
-        unsigned j;
+    do {
+        uint16_t v = bitwin16(tile_be32(bp), b);
+        uint16_t code = v & 0x1FFFu;
+        uint16_t cls = code & 0x1C00u;
+        uint16_t k;
 
         if (v & 0x2000u) {
             if (count == 0) {
-                count = (int8_t)*pp++; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+                count = *pp++;
                 hi = (uint16_t)((uint16_t)*pp++ << 8);
             }
             --count;
             if (code & 1u) {
-                *d6 = (int)(code >> 1);
+                acc = (uint16_t)(code >> 1);
             }
-            dest[i++] = (uint16_t)(hi + (code >> 1));
+            *dp++ = (uint16_t)(hi + (code >> 1));
             b += 14;
         } else if (cls == 0) {
-            k = ((code >> 7) & 7u) + 1u;
-            for (j = 0; j < k; ++j) {
+            k = (uint16_t)(((code >> 7) & 7u) + 1u);
+            do {
                 if (count == 0) {
-                    count = (int8_t)*pp++; // NOLINT(bugprone-signed-char-misuse,cert-str34-c) // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+                    count = *pp++;
                     hi = (uint16_t)((uint16_t)*pp++ << 8);
                 }
                 --count;
-                *d6 += 1;
-                dest[i++] = (uint16_t)(hi + (unsigned)*d6);
-            }
+                ++acc;
+                *dp++ = (uint16_t)(hi + acc);
+            } while (--k);
             b += 7;
         } else if (cls == 0x1C00u) {
             if (count == 0) {
-                count = (int8_t)*pp++; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+                count = *pp++;
                 hi = (uint16_t)((uint16_t)*pp++ << 8);
             }
             --count;
-            dest[i++] = (uint16_t)(hi + tile_be16(tA + ((code >> 4) & 0x3Eu)));
+            *dp++ = (uint16_t)(hi + tile_be16(pA + ((code >> 4) & 0x3Eu)));
             b += 9;
         } else if (cls < 0x1001u) {
-            uint16_t sv = tile_be16(tB + ((code >> 9) & 0x0Eu));
+            uint16_t sv = tile_be16(pB + ((code >> 9) & 0x0Eu));
 
-            k = ((code >> 7) & 7u) + 1u;
-            for (j = 0; j < k; ++j) {
+            k = (uint16_t)(((code >> 7) & 7u) + 1u);
+            do {
                 if (count == 0) {
-                    count = (int8_t)*pp++; // NOLINT(bugprone-signed-char-misuse,cert-str34-c) // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+                    count = *pp++;
                     hi = (uint16_t)((uint16_t)*pp++ << 8);
                 }
                 --count;
-                dest[i++] = (uint16_t)(hi + sv);
-            }
+                *dp++ = (uint16_t)(hi + sv);
+            } while (--k);
             b += 7;
         } else {
-            unsigned u = (code & 0x400u) == 0 ? 0x4Eu : 0x4Du;
+            uint16_t u = (code & 0x400u) == 0 ? 0x4Eu : 0x4Du;
 
-            k = ((code >> 7) & 7u) + 1u;
-            for (j = 0; j < k; ++j) {
+            k = (uint16_t)(((code >> 7) & 7u) + 1u);
+            do {
                 if (count == 0) {
-                    count = (int8_t)*pp++; // NOLINT(bugprone-signed-char-misuse,cert-str34-c) // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+                    count = *pp++;
                     hi = (uint16_t)((uint16_t)*pp++ << 8);
                 }
                 --count;
-                dest[i++] = (uint16_t)(hi + u);
+                *dp++ = (uint16_t)(hi + u);
                 u ^= 3u;
-            }
+            } while (--k);
             b += 7;
         }
         if (b & 0x10u) {
-            o += 2;
+            bp += 2;
         }
         b &= 0xEFu;
-    }
+    } while (dp < end);
+    *d6 = (int)acc;
 }
 
 void sis_paint_rows(uint16_t *play, unsigned base,

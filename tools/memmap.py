@@ -255,6 +255,38 @@ CELLS = [
         "went anywhere near a board, because sis_rcaba's t65a was not.",
     ),
     (
+        "sis_tileword",
+        0x2499A,
+        0x40,
+        ROM,
+        "The word $1A668 emits for a single-word code, picked by five "
+        "bits: the decoder indexes it with `(code >> 4) & $3E`, which "
+        "reaches 62, so 32 words. THAT INDEXING IS THE LENGTH, not a "
+        "measured extent - but $2499A + $40 lands exactly on "
+        "sis_tilerun below, and two tables being adjacent is a check "
+        "the reach alone does not give.\n"
+        "Read off the RUNNING ROM rather than the listing: break on the "
+        "decoder in attract and A0 holds $2499A after the lea at "
+        "$1A678. It is NOT an argument - the caller pushes three longs "
+        "and the stack past those is the caller's own locals, which is "
+        "what makes it look like a fourth.",
+    ),
+    (
+        "sis_tilerun",
+        0x249DA,
+        0x10,
+        ROM,
+        "The word $1A668 fills a RUN with, picked by three bits: "
+        "`(code >> 9) & $0E` reaches 14, so eight words. A5 after the "
+        "lea at $1A67E, from the same break as sis_tileword.\n"
+        "THE TOP HALF IS DOUBTFUL AND THE LENGTH SAYS SO. The last four "
+        "words read as ASCII - the self-test's Game Difficulty string "
+        "starts inside these 16 bytes - so either the mask's high half "
+        "is unreachable or the table is shorter than the mask implies. "
+        "Nothing ported reaches it; the length is the reach, and a "
+        "caller that does get there wants this settled first.",
+    ),
+    (
         "sis_playfield",
         0xA00000,
         0x2000,
