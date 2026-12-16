@@ -83,6 +83,13 @@ fn movie() {
     "tests/phosphor/movies/marblemadness-1787708076.phmi"
 }
 
+// The diagnostic screens, and the only recording that actually drives a
+// row. See the note at `r.movie` below for why a menu can and a played
+// game cannot.
+fn diag_movie() {
+    "tests/phosphor/movies/marblemadness-diag-7450.phmi"
+}
+
 fn rdbytes(m, at, n) {
     let out = [];
     let i = 0;
@@ -133,11 +140,26 @@ fn record(set, r, shim, elf, calls, warmup, label) {
     // amplifies the shift into different decisions, where attract -
     // being a scripted demo that reads no control - absorbs it.
     //
-    // So the movie buys REACH, not fidelity, and it is for routines
-    // attract cannot call at all. Expect to pair those by state, keep
-    // their warmup as early as the routine allows, and treat a long run
-    // as worth less than a short one.
-    if r.movie == true {
+    // WHAT DECIDES IT IS WHETHER THE SESSION AMPLIFIES DRIFT, not
+    // whether it is a recording, and that was learnt the hard way. A
+    // row against the high-score movie failed one-sidedly - the control
+    // reaching $1216A 60 times and the substituted run never - and the
+    // same movie pointed at $1B5A6, 939 frames in, disagreed on its
+    // first paired call with the control passing $FFFEA748 and ours
+    // $FFFE598B. From that it looked as though no movie could ever
+    // drive a row.
+    //
+    // IT CAN, IF THE SESSION IS A MENU. The diagnostic screens read
+    // their controls but their state machine is a cursor, not physics,
+    // so nothing amplifies the drift and the two builds stay in step -
+    // $28468 agrees on all 60 calls under diag_movie(). A played game
+    // with a marble in motion is the case that cannot work, and
+    // "recorded" is not the distinction. So: `movie: true` for the
+    // game recording, `movie: "diag"` for the menu one, and expect to
+    // pair a game row by state if one is ever made to work at all.
+    if r.movie == "diag" {
+        m.load_movie_lenient(diag_movie());
+    } else if r.movie == true {
         m.load_movie_lenient(movie());
     }
     let at = r.control;

@@ -1209,6 +1209,71 @@ fn routines(AT, LEN) {
                   [AT.sis_cells + 0x11A4, 4], [AT.sis_cells + 0x11A8, 4]],
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $28468: the diagnostic mode's input handler, and THE ONLY ROW
+        // DRIVEN BY A RECORDING. It is entered in no other session -
+        // 40-plus times from frame 47 of the diag movie, never in
+        // attract, the two-player game or the recorded game - because
+        // the cartridge header vectors it at $10042, two below the
+        // self-test hook, and the diagonal it builds out of two
+        // trackball deltas moves the operator menu's cursor. The port
+        // calls it the tilt accumulator; the census disagrees.
+        //
+        // A MENU MOVIE REPLAYS ON BOTH BUILDS AND A PLAYED ONE DOES
+        // NOT, which is the whole reason this row exists where
+        // $1216A's could not. Replay is open-loop and our routines cost
+        // different cycles, so a game with a marble in motion diverges
+        // - $1216A's row had the control reach it 60 times and the
+        // substituted run never. A menu reads its controls but its
+        // state machine is a cursor rather than physics, so nothing
+        // amplifies the drift. All 60 calls agree.
+        //
+        // THE ANSWER CARRIES MOST OF THE WITNESS. The flag word is
+        // built by CLEARING bits of $F003, so it never goes negative
+        // and the long the harness compares needs no sign extension.
+        // The two accumulators it moves are NOT its own - they are
+        // sis_dispblock's +$3A and +$3C, which $1CC62 is handed as g6a4
+        // and g6a6 - so they are witnessed knowing that another
+        // routine's churn can appear there too.
+        //
+        // THE WARMUP IS 3200 BECAUSE THE WINDOW IS THE TEST. At 40 the
+        // row collected its sixty calls from frame 47 - during the
+        // boot, before the operator touches anything - and
+        // sis_effortpair read $0 on every one of them, so both deltas
+        // were zero and the rotation, the snap and the wrap were
+        // no-ops. Four of ten breaks were caught and it looked as
+        // though the trackball half of this routine was dead in the
+        // menu. It is not: the buttons step from screen to screen and
+        // the trackball works within one, and at 3200 the movie is
+        // navigating rather than booting.
+        //
+        // WHAT THE TEETH REACH AT 3200. Ten breaks, eight caught:
+        //   flag seed $F003 to $F001          60 of 60
+        //   rotation, d1 dropping the db term 60 of 60
+        //   rotation, d2's sign swapped       60 of 60
+        //   the snap zeroing the wrong side   60 of 60
+        //   the snap's doubling test inverted 60 of 60
+        //   the clamp on w1 skipped           60 of 60
+        //   the debounce not run at all       60 of 60
+        //   fold bit 0 not tested              8 of 60
+        // Still unreached: fold bit 1, and the two wraps' bit pairs,
+        // which only move when an accumulator passes +-$18. Those rest
+        // on diff_28468 and the host tests.
+        "name": "28468",
+        "control": 0x28468,
+        "nargs": 0,
+        "inputs": [[AT.sis_effortpair, 4],
+                   [AT.sis_inputdbnc + 2, 2]],
+        "before": [],
+        "outputs": [],
+        /* the pair it accumulates into, which live inside another
+           routine's record, and the debounce state it folds */
+        "after": [[AT.sis_dispblock + 0x3A, 4],
+                  [AT.sis_inputdbnc, 6]],
+        "warmup": 3200,
+        "movie": "diag",
+        "answer": true
     }
     ]
 }

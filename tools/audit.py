@@ -46,7 +46,13 @@ ORACLE_ROUTINES = ("1c014", "15bd0", "28608", "262b2")
 # ROM set it was taken against. No cartridge bytes, so it clears the
 # policy the way the oracle inputs do - but it has to be LISTED, or the
 # tripwire is a tripwire against one file extension.
-MOVIES = ("tests/phosphor/movies/marblemadness-1787708076.phmi",)
+MOVIES = (
+    "tests/phosphor/movies/marblemadness-1787708076.phmi",
+    # The diagnostic screens, 7450 frames. Kept because it is the only
+    # recording that drives an A/B row: a menu replays the same on both
+    # builds where a played game does not. See ab_sub.rhai.
+    "tests/phosphor/movies/marblemadness-diag-7450.phmi",
+)
 
 # The only binaries the tree may track, relative to the root.
 BINARY_ALLOWLIST = (

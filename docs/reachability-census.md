@@ -42,33 +42,44 @@ census now retires an address after 40 hits and prints its count as
 `>=40`. A reachability audit has no use for the 1500th hit, and
 retiring it is what lets a rare routine deeper in the session be seen.
 
-## A MOVIE CANNOT DRIVE AN A/B ROW
+## WHICH MOVIES CAN DRIVE AN A/B ROW
 
-This is the limit worth knowing before recording anything in the hope
-of gating a routine with it. A movie replays faithfully ONLY on the
-Atari ROMs. Our substituted build diverges from the recording almost
-immediately, because replay is open-loop and our routines cost
-different cycles, so a played game with a marble in motion turns that
-drift into different decisions - where attract, reading no control,
-absorbs it.
+A MENU CAN, A PLAYED GAME CANNOT, and "recorded" is not the
+distinction. Replay is open-loop and our substituted routines cost
+different cycles, so what matters is whether the session AMPLIFIES that
+drift. A marble in motion does: a nudge landing a frame late becomes a
+different trajectory and then a different decision. A menu does not -
+it reads its controls, but its state machine is a cursor.
 
-Measured three ways while trying to gate $1216A:
+Measured, in this order, and the first conclusion was wrong:
 
-- a row against a movie recorded on OUR build failed one-sidedly, the
-  control reaching the routine 60 times and the substituted run never;
+- a $1216A row against a movie recorded on OUR build failed
+  one-sidedly, the control reaching the routine 60 times and the
+  substituted run never;
 - re-recorded against the Atari ROMs so the control is faithful, the
   row failed exactly the same way;
 - pointed at an EARLY routine instead - $1B5A6 at frame 939, already
   substituted, so no new code was in play - the two runs disagreed on
   their first paired call, the control passing $FFFEA748 and ours
   $FFFE598B. Different ARGUMENTS, not a different answer.
+- from which "no movie can drive a row" looked settled. Then $28468
+  under the DIAGNOSTIC movie agreed on all 60 calls, on a recording
+  taken against our own build at that.
 
-So `ab_sub`'s `movie` field buys reach in principle and nothing in
-practice; no row uses it. What movies are good for is this census, and
-differentials - which plant a call at a state they control instead of
-replaying into one. A routine only a played session enters can be
-ported and substituted, but its behaviour has to be gated through a
-sibling that attract does reach, or not at all.
+So `ab_sub` takes `movie: "diag"` for the menu recording and
+`movie: true` for the game one, and `tests/phosphor/movies/` tracks
+both. Expect a game row to need state pairing if it can be made to
+work at all.
+
+AND THE WARMUP IS PART OF THE TEST, not a detail to set loosely.
+$28468's row at warmup 40 takes its sixty calls from frame 47, during
+the boot: sis_effortpair reads zero throughout, the rotation and snap
+are no-ops, and four of ten deliberate breaks are caught. At 3200 the
+movie is navigating the menu instead and eight of ten are caught, the
+whole rotation and snap at 60 of 60. Same movie, same routine, same
+port - a window 3000 frames earlier simply had nothing in it. Pick the
+warmup from where the session DOES the thing, not from where the
+routine first fires.
 
 ## What the sessions on hand reach
 

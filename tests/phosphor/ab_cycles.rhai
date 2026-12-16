@@ -160,8 +160,20 @@ fn show(pct) {
         (pct % 100) + "x"
 }
 
+// The diagnostic recording, as ab_sub.rhai spells it. A row reached
+// only with the service switch held has to be driven the same way here
+// or it reports nothing - and reporting nothing is not silent, because
+// tools/ab_summary.py's completeness check fails on a routine that was
+// asked for and did not answer. That is how this was caught.
+fn diag_movie() {
+    "tests/phosphor/movies/marblemadness-diag-7450.phmi"
+}
+
 fn measure(set, r, shim, elf, calls, warmup, ceiling) {
     let m = open_lenient("marblemadness", set);
+    if r.movie == "diag" {
+        m.load_movie_lenient(diag_movie());
+    }
     let at = r.control;
     if shim != () {
         m.load_elf(elf);

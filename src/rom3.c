@@ -1072,14 +1072,23 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1216a(int32_t v)
  * they are sis_dispblock's +$3A and +$3C, the same words $1CC62 takes
  * as g6a4 and g6a6.
  *
- * IT HAS NO ROW, for $1216A's reason one step worse. Only a movie
- * reaches it, and a movie cannot drive an A/B row at all - our build
- * diverges from any recording from the first frames, measured three
- * ways in docs/reachability-census.md. Unlike $1216A there is no
- * substituted sibling sharing its C either, so nothing in the gate set
- * compares this routine against the ROM; diff_28468 and the host tests
- * are what stand behind it, and the service menu is where a human
- * checks it. */
+ * IT HAS A ROW, AND IT IS THE ONLY ONE A RECORDING DRIVES. The first
+ * reading here was that no movie can drive an A/B row, from $1216A's
+ * failure and from $1B5A6 disagreeing on arguments 939 frames into the
+ * high-score recording. That was the wrong generalisation: what
+ * decides it is whether the session AMPLIFIES the drift our different
+ * cycle costs introduce, and a menu does not. The diagnostic movie
+ * replays identically on both builds and all 60 calls agree.
+ *
+ * THE ROW'S WINDOW DECIDED WHAT IT COULD SEE. Warmed up at 40 it took
+ * its sixty calls from frame 47, during the boot, where
+ * sis_effortpair reads zero and the rotation, the snap and the wrap
+ * are no-ops - four of ten breaks caught, and it read as though the
+ * trackball half were dead in the menu. It is not: the buttons step
+ * between screens and the trackball works within one. Warmed up at
+ * 3200 the movie is navigating, and eight of ten are caught with the
+ * whole rotation and snap at 60 of 60. Only fold bit 1 and the two
+ * wraps' bit pairs are left to diff_28468 and the host tests. */
 static const struct sis_input rom3_dbnc = {
     .port = SIS_INPORT_ADDR,
     .prev = SIS_INPUTDBNC_ADDR,
