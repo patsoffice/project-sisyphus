@@ -287,6 +287,55 @@ CELLS = [
         "caller that does get there wants this settled first.",
     ),
     (
+        "sis_inputdbnc",
+        0x4003A8,
+        6,
+        RAM,
+        "The three bytes $2893C folds a switch sample through: the "
+        "previous sample at +$0, the debounced state at +$2 and the "
+        "edge mask at +$4. ONE BYTE EVERY TWO ADDRESSES - the routine "
+        "reads each with a byte move at a word-aligned address, so the "
+        "odd halves are not part of it. The state byte is also $28468's "
+        "`fold`, whose low two bits clear bits 0 and 1 of the flag word "
+        "it answers.",
+    ),
+    (
+        "sis_effortpair",
+        0x4006A8,
+        4,
+        RAM,
+        "The two effort bytes $180BE leaves, from a slot's +$C7 at +$0 "
+        "and +$C6 at +$2, which $28468 then rotates into a diagonal "
+        "pair.\n"
+        "THIS CELL IS THE TAIL OF A FOUR-WORD MECHANISM AND THE OTHER "
+        "HALF IS ALREADY NAMED. $28468's two accumulators are $4006A4 "
+        "and $4006A6, which fall INSIDE sis_dispblock - they are its "
+        "+$3A and +$3C, the same words $1CC62 is handed as g6a4 and "
+        "g6a6. Declaring them again as a block of their own is what the "
+        "overlap assert refused, and it was right to: the four words are "
+        "contiguous but the first two already belong to another "
+        "routine's record, which is a thing to know before reading "
+        "either one as private.",
+    ),
+    (
+        "sis_trackball",
+        0xF20000,
+        8,
+        HARD,
+        "The trackball deltas, four bytes a player: $1AC18 reads +$1 and "
+        "+$3 for player 0 and +$5 and +$7 for player 1, stepping the "
+        "port by 4. The even bytes are not read. Board-fixed.",
+    ),
+    (
+        "sis_inport",
+        0xF60001,
+        1,
+        HARD,
+        "The switch byte $2893C samples. ODD ADDRESS, which is the "
+        "8-bit port sitting on the low half of a 16-bit bus, so it is a "
+        "byte read and never a word one. Board-fixed.",
+    ),
+    (
         "sis_cornermask",
         0x24176,
         8,

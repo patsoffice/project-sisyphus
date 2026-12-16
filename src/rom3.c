@@ -80,6 +80,7 @@ void rom3_1a668(uint32_t dest, uint32_t bits, uint32_t pen);
 int32_t rom3_177f8(int32_t lane, int32_t row, int32_t dir);
 void rom3_1caba(void);
 int32_t rom3_1216a(int32_t v);
+int32_t rom3_28468(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1039,4 +1040,79 @@ __attribute__((section(".rom3_shim"))) void rom3_1caba(void)
 __attribute__((section(".rom3_shim"))) int32_t rom3_1216a(int32_t v)
 {
     return sis_abs32(v);
+}
+
+/* $28468: THE DIAGNOSTIC MODE'S INPUT HANDLER, reached only with the
+ * service switch held.
+ *
+ * Found by auditing the diag movie rather than by reading the source,
+ * and the two disagree. The port calls it the tilt accumulator and its
+ * arithmetic reads that way - two trackball deltas rotated into a
+ * diagonal pair - but the census says it is entered in NO other
+ * session: 40-plus times from frame 47 of the diagnostic recording,
+ * and never in attract, the two-player game or the recorded game. The
+ * cartridge header vectors it at $10042, two entries below the
+ * self-test hook at $10054, and what those diagonal deltas move is the
+ * operator menu's cursor. The menu's own text is cartridge data the
+ * BIOS renders - " Game Difficulty", "VERY EASY" and the rest sit from
+ * $249E4, which is also why sis_tilerun's tail reads as ASCII.
+ *
+ * NO ARGUMENTS, AND THE ANSWER IS A FLAG WORD. Six registers go down
+ * in the movem and then every address is an immediate, so the shim
+ * marshals nothing. D0 comes back as a word built by CLEARING bits of
+ * $F003, which is why `answer` would be safe here: ext.l is not
+ * needed because the value never goes negative.
+ *
+ * THREE SUB-CONTEXTS, none of which was wired for ROM3 before: the
+ * debounce ($2893C), the trackball reader ($1AC18) and the effort pick
+ * ($180BE). Their cells come from board.c, which already wires all
+ * three for the cartridge build, so no address here is new knowledge -
+ * only newly named. sis_effortpair's note records the surprise the map
+ * found on the way: this routine's two accumulators are not its own,
+ * they are sis_dispblock's +$3A and +$3C, the same words $1CC62 takes
+ * as g6a4 and g6a6.
+ *
+ * IT HAS NO ROW, for $1216A's reason one step worse. Only a movie
+ * reaches it, and a movie cannot drive an A/B row at all - our build
+ * diverges from any recording from the first frames, measured three
+ * ways in docs/reachability-census.md. Unlike $1216A there is no
+ * substituted sibling sharing its C either, so nothing in the gate set
+ * compares this routine against the ROM; diff_28468 and the host tests
+ * are what stand behind it, and the service menu is where a human
+ * checks it. */
+static const struct sis_input rom3_dbnc = {
+    .port = SIS_INPORT_ADDR,
+    .prev = SIS_INPUTDBNC_ADDR,
+    .state = SIS_INPUTDBNC_ADDR + 2u,
+    .edges = SIS_INPUTDBNC_ADDR + 4u
+};
+
+static const struct sis_ball rom3_ball = {
+    .rec = SIS_SLOTS_ADDR,
+    .port = SIS_TRACKBALL_ADDR
+};
+
+static const struct sis_180be rom3_effort = {
+    .mem = ROM3_MEM,
+    .slot0 = SIS_SLOTS_ADDR,
+    .slot1 = SIS_SLOTS_ADDR + 0xE2u,
+    .outa = SIS_EFFORTPAIR_ADDR + 2u,
+    .outb = SIS_EFFORTPAIR_ADDR
+};
+
+static const struct sis_28468 rom3_tilt = {
+    .mem = ROM3_MEM,
+    .w0 = SIS_DISPBLOCK_ADDR + 0x3Au,
+    .w1 = SIS_DISPBLOCK_ADDR + 0x3Cu,
+    .db = SIS_EFFORTPAIR_ADDR,
+    .da = SIS_EFFORTPAIR_ADDR + 2u,
+    .fold = SIS_INPUTDBNC_ADDR + 2u,
+    .in = &rom3_dbnc,
+    .ball = &rom3_ball,
+    .eff = &rom3_effort
+};
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_28468(void)
+{
+    return sis_28468(&rom3_tilt);
 }
