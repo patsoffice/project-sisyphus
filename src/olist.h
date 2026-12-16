@@ -32,7 +32,11 @@ int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
  * through the table at tab exactly like $1A7A8 resolves through
  * $1F0E2: the byte is zero-extended ($1A7D2 clears D0 first),
  * there is no range bound, and any non-terminator byte reads the
- * long at tab + byte * 4, even past the table's own entries. */
-void sis_sort_by(uint8_t *list, unsigned k, uint32_t tab);
+ * long at tab + byte * 4, even past the table's own entries.
+ *
+ * ONE ARGUMENT, THE ROM'S OWN: $26F3E passes only the pass index and
+ * reaches the queue and the table absolutely. Both were single-valued
+ * and both were board literals; the definition carries the evidence. */
+void sis_sort_by(int32_t pass);
 
 #endif

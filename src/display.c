@@ -8,6 +8,7 @@
 #include "display.h"
 
 #include "membus.h"
+#include "memmap.h"
 #include "olist.h"
 
 static void append(struct sis_emit *e, uint16_t fa, uint16_t fe,
@@ -162,7 +163,11 @@ static void triple_loop(struct sis_emit *e, int *status,
     }
 }
 
-int sis_build(const struct sis_btables *t, uint8_t *list,
+/* `list` IS CONST NOW, which cppcheck noticed before the reasoning
+ * did: the only thing that ever wrote through it was the sort, and the
+ * sort permutes the queue at $4003BC out of the map instead. The
+ * builder only ever reads it, so the pointer says so. */
+int sis_build(const struct sis_btables *t, const uint8_t *list,
               unsigned opt_ae, int nosort,
               const struct sis_ext_tables *xt,
               const struct sis_bpage *pg,
@@ -192,7 +197,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcast-align"
         sis_extents((struct sis_extent_head *)
-                        (mem + b_rec(t, t->idmap, (int8_t)list[n])), // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+                        (mem + b_rec(t, SIS_IDMAP_ADDR, (int8_t)list[n])), // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
                     xt);
 #pragma GCC diagnostic pop
         ++n;
@@ -201,9 +206,9 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
         /* The passes resolve each queue byte through the id map
          * themselves, zero-extended like $1A7A8, so bytes past
          * the table keep comparing instead of ending the pass. */
-        sis_sort_by(list, 1, t->idmap);
-        sis_sort_by(list, 2, t->idmap);
-        sis_sort_by(list, 3, t->idmap);
+        sis_sort_by(1);
+        sis_sort_by(2);
+        sis_sort_by(3);
     }
     /* $26FD0: publish the flipped option word. $26F3E reads
      * $4003AE, XORs bit 3 and stores the result to $4003B0,
@@ -251,7 +256,7 @@ int sis_build(const struct sis_btables *t, uint8_t *list,
         }
         /* $27084 reads the queue byte with move.b then ext.w
          * and ext.l, like every other index in this routine. */
-        r = b_rec(t, t->idmap, (int8_t)id); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+        r = b_rec(t, SIS_IDMAP_ADDR, (int8_t)id); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
         type = mem[r];
         /* Signed: every use of this byte in the ROM goes
          * through ext.w and ext.l first. */

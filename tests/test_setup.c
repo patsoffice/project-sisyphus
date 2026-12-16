@@ -2527,7 +2527,9 @@ static void base_rleaves(void)
      * be real for those. */
     r_build.mem = mem_image;
     r_build.b0 = RP_SCRATCH + 0x80u;
-    r_build.idmap = RP_SCRATCH;
+    /* idmap went with the field; the builder reads $1F0E2, which is
+     * past the region base_mem clears and so stays calloc-zero - the
+     * same zeros RP_SCRATCH gave it. */
     r_build.eff6 = RP_SCRATCH;
     r_build.effe = RP_SCRATCH;
     r_build.f006 = RP_SCRATCH;

@@ -7,6 +7,7 @@
 #include "olist.h"
 
 #include "membus.h"
+#include "memmap.h"
 
 /* A record's six extent words, loaded the way the image holds them.
  * They are BIG-ENDIAN BYTES - native on a 68010 and byte-swapped on a
@@ -100,8 +101,27 @@ int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
  * tests/phosphor/diff_1a7a8.rhai: the ROM swaps when $1A80A
  * answers non-zero and holds when it answers zero, which is the
  * pair already sitting in order. */
-void sis_sort_by(uint8_t *list, unsigned k, uint32_t tab)
+/* ONE ARGUMENT, WHICH IS THE ROM'S OWN. $26F3E calls $1A7A8 three
+ * times with nothing but the pass index; the queue and the compare
+ * table are absolutes in its instructions, and both were parameters
+ * here only because the port predates the map.
+ *
+ * BOTH WERE ALREADY SINGLE-VALUED, and both were spelled as LITERALS:
+ * board.c:1342 wires `.list = (uint8_t *)0x4003BCu` and
+ * board_rsp.c:656 `.idmap = 0x01F0E2u`, which are SIS_DLIST_ADDR and
+ * SIS_IDMAP_ADDR. board_rsp.c's own note settles the first from the
+ * ROM - "$26F58 loads #$4003BC and walks it to the $4003DB bound, and
+ * sis_sort_by permutes the same bytes, so olist's `queue` and
+ * sis_build's `list` name one 32-byte table with two readers."
+ *
+ * THE CONTEXT FIELDS STAY, as $18FD0's did: display.c reads both for
+ * its own emitter at lines 195 and 254, so only the three sort calls
+ * stopped being handed them and no wiring came out. */
+void sis_sort_by(int32_t pass)
 {
+    uint8_t *list = SIS_AT(SIS_DLIST_ADDR);
+    const uint32_t tab = SIS_IDMAP_ADDR;
+    unsigned int k = (unsigned int)pass;
     unsigned int p = 0;
     unsigned int q = k;
 

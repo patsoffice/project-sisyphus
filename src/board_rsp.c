@@ -653,7 +653,8 @@ const struct sis_13ee6 board_13ee6 = {
 const struct sis_btables board_btables = {
     .mem = 0x00000000u,
     .b0 = 0x4003B0u,    /* harvest, and its own comment agrees */
-    .idmap = 0x01F0E2u, /* the $1A7A8 sort's lookup, longs */
+    /* `.idmap = 0x01F0E2u` stood here, the $1A7A8 sort's lookup. Both
+     * its readers take it from the map now, so the literal is gone. */
     .eff6 = 0x01EFF6u,  /* these seven are board_spawn.box's, */
     .effe = 0x01EFFEu,  /* independently confirmed by the sweep */
     .f006 = 0x01F006u,

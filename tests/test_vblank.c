@@ -1307,7 +1307,8 @@ static void vb_base(void)
 
     vb_t.mem = mem;
     vb_t.b0 = V_BB0;
-    vb_t.idmap = V_BIDMAP;
+    /* idmap went with the field: $1F0E2 is past the 0x10000 the
+     * per-case clears cover and stays calloc-zero, as V_BIDMAP was. */
     vb_t.effe = V_BEFFE;
     vb_t.f0ba = V_BF0BA;
     vb_t.t1658 = V_B1658;

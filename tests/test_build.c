@@ -10,6 +10,7 @@
 #include "display.h"
 
 #include "membus.h"
+#include "memmap.h"
 
 static int failures = 0;
 
@@ -30,8 +31,16 @@ static void put32(uint8_t *mem, uint32_t off, uint32_t v)
 int main(void)
 {
     /* 4KB rather than 2: the extent tables are staged in here now,
-     * above the offsets the rest of the fixture uses. */
-    static uint8_t mem[4096];
+     * above the offsets the rest of the fixture uses.
+     *
+     * AND NOW PAST THE QUEUE AT $4003BC, because sis_sort_by reads it
+     * and the $1F0E2 compare table out of the map rather than taking
+     * them. Only the sorting run below reaches that - the rest pass
+     * nosort = 1 - but the image has to carry it. .bss rather than
+     * calloc so `sizeof mem` stays right; the single memset below is
+     * bounded to the low region on purpose. */
+    static uint8_t mem[SIS_DLIST_ADDR + 0x40u];
+#define B_MEMLOW 4096u
     /* Sized to survive a WRONG port, not just a right one. A
      * sprite whose count byte is 0 appends 256 times (the byte
      * is decremented before the test, so it wraps the whole way
@@ -50,7 +59,9 @@ int main(void)
      * decremented before the test, so it wraps the whole way
      * round - and ib[64] overflowed before this was widened. */
     static int16_t ib[512];
-    static uint8_t list[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
+    /* const since sis_build's `list` became const: the sort no longer
+     * writes through it, because it permutes the map's own queue. */
+    static const uint8_t list[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
     struct sis_bpage pg[2];
     struct sis_btables t;
     struct sis_ext_tables xt;
@@ -86,12 +97,20 @@ int main(void)
     int status;
     int i;
 
-    memset(mem, 0, sizeof mem);
-    put32(mem, 0x00, 0x100);
-    put32(mem, 0x04, 0x140);
-    put32(mem, 0x08, 0x180);
-    put32(mem, 0x0C, 0x1C0);
-    put32(mem, 0x10, 0x1E0);
+    /* The low region only: the image spans the queue now and clearing
+     * four megabytes here would touch every page .bss leaves alone. */
+    memset(mem, 0, B_MEMLOW);
+    /* THE ID MAP MOVED TO $1F0E2, its own address, because both its
+     * readers - this builder's emitter and sis_sort_by - take it from
+     * the map now instead of one of them taking it from a context. The
+     * RECORDS it points at stay in the low region; only the table of
+     * pointers moved. */
+    memset(mem + SIS_IDMAP_ADDR, 0, 0x240u);
+    put32(mem, SIS_IDMAP_ADDR + 0x00, 0x100);
+    put32(mem, SIS_IDMAP_ADDR + 0x04, 0x140);
+    put32(mem, SIS_IDMAP_ADDR + 0x08, 0x180);
+    put32(mem, SIS_IDMAP_ADDR + 0x0C, 0x1C0);
+    put32(mem, SIS_IDMAP_ADDR + 0x10, 0x1E0);
     mem[0x100] = 0x2C;
     mem[0x140] = 2;
     mem[0x180] = 0x0F;
@@ -172,7 +191,8 @@ int main(void)
      * caller picks, so this names a free slot in the image
      * rather than the board's own $4003B0. */
     t.b0 = 0x700;
-    t.idmap = 0x0;
+    /* t.idmap went with the field: both readers take $1F0E2 from the
+     * map, and the entries are staged there above. */
     t.effe = 0x200;
     t.f0ba = 0x280;
     t.t1658 = 0x440;
@@ -274,10 +294,20 @@ int main(void)
      * sort network, and the board shows it does not: the same
      * five-entry order needs a second sequence to finish. */
     {
-        static uint8_t sorted[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
-        static uint8_t plain[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
+        /* THE SORTED LIST IS THE QUEUE ITSELF. sis_sort_by permutes
+         * $4003BC, so handing sis_build a local array and expecting
+         * the sort to reorder it would compare two different objects -
+         * which is what the board does NOT do: board_rsp.c records
+         * that olist's queue and sis_build's list name one table.
+         * `plain` stays local because its run passes nosort = 1 and
+         * nothing permutes it. The compare table goes to $1F0E2 for
+         * the same reason, beside the records it points at. */
+        static const uint8_t seed[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
+        uint8_t *sorted = mem + SIS_DLIST_ADDR;
+        static const uint8_t plain[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
         int moved = 0;
 
+        memcpy(sorted, seed, sizeof seed);
         count = 0;
         (void)sis_build(&t, plain, 0x08, 1, &xt, pg, &count);
         count = 0;
@@ -338,14 +368,17 @@ int main(void)
      * count then separates: one entry for the right answer, two
      * for the wrong one. */
     {
-        static uint8_t d29[0x4000];
+        /* Past $1F0E2: the id map is read from the map now, not from
+         * ct.idmap, so every image a builder runs over has to carry
+         * it. The records it points at stay in the low region. */
+        static uint8_t d29[SIS_IDMAP_ADDR + 0x400u];
         static uint8_t w1658[0x40];
         static uint16_t cfa[64];
         static uint16_t cfe[64];
         static uint16_t cf6[64];
         static int16_t cix[64];
         static int16_t cib[64];
-        static uint8_t q29[4] = { 0, 0xFF, 0xFF, 0xFF };
+        static const uint8_t q29[4] = { 0, 0xFF, 0xFF, 0xFF };
         struct sis_bpage cp[2];
         struct sis_btables ct;
         struct sis_ext_tables cxt;
@@ -361,10 +394,10 @@ int main(void)
         cxt.w1658 = 0x3000;
         ct.mem = d29;
         ct.b0 = 0x10;
-        ct.idmap = 0x2000;
         ct.t1658 = 0x2200;
-        /* id 0 names a type-0x29 record with index 0. */
-        put32(d29, 0x2000, 0x2100);
+        /* id 0 names a type-0x29 record with index 0. At $1F0E2 now,
+         * the id map's own address. */
+        put32(d29, SIS_IDMAP_ADDR, 0x2100);
         d29[0x2100] = 0x29;
         d29[0x2101] = 0;
         /* row = t1658. Its coordinates sit past the pointer. */
@@ -408,8 +441,8 @@ int main(void)
      * id 40 resolves to a type-0 record here and emits nothing.
      * With the old guard the first list emitted nothing at all. */
     {
-        static uint8_t with_bad[4] = { 40, 1, 0xFF, 0xFF };
-        static uint8_t without[4] = { 1, 0xFF, 0xFF, 0xFF };
+        static const uint8_t with_bad[4] = { 40, 1, 0xFF, 0xFF };
+        static const uint8_t without[4] = { 1, 0xFF, 0xFF, 0xFF };
         static uint16_t afa[512];
         static uint16_t afe[512];
         static uint16_t af6[512];
@@ -477,13 +510,13 @@ int main(void)
      * words directly, with no sprite record to stage: the only
      * thing separating the two readings is the record address. */
     {
-        static uint8_t big[0x4000];
+        static uint8_t big[SIS_IDMAP_ADDR + 0x400u];
         static uint16_t bfa[16];
         static uint16_t bfe[16];
         static uint16_t bf6[16];
         static int16_t bix[64];
         static int16_t bib[64];
-        static uint8_t one[4] = { 0, 0xFF, 0xFF, 0xFF };
+        static const uint8_t one[4] = { 0, 0xFF, 0xFF, 0xFF };
         /* The pre-pass runs sis_extents on the same record, and
          * ITS type-0x2A arm scales the index UNSIGNED - 0x80
          * times 12 is 0x600 - so this needs room at the positive
@@ -504,11 +537,10 @@ int main(void)
         bxt.w098c = 0x3000;
         /* One queue entry, id 0, whose record carries type 0x2A
          * and index 0x80. */
-        put32(big, 0x00, 0x80);
+        put32(big, SIS_IDMAP_ADDR, 0x80);
         big[0x80] = 0x2A;
         big[0x81] = 0x80;
         bt.mem = big;
-        bt.idmap = 0x0;
         bt.t098c = 0x1000;
         bt.t0996 = 0x100A;
         /* The real record, 0x600 BELOW t098c. */
@@ -568,13 +600,13 @@ int main(void)
      * one at $2761A. The decoy c of 0 takes the append blocks
      * instead, so a wrong base changes the count as well. */
     {
-        static uint8_t img[0x1000];
+        static uint8_t img[SIS_IDMAP_ADDR + 0x400u];
         static uint16_t cfa[64];
         static uint16_t cfe[64];
         static uint16_t cf6[64];
         static int16_t cix[64];
         static int16_t cib[64];
-        static uint8_t one[4] = { 0, 0xFF, 0xFF, 0xFF };
+        static const uint8_t one[4] = { 0, 0xFF, 0xFF, 0xFF };
         static uint16_t afa[64];
         static uint16_t afe[64];
         static uint16_t af6[64];
@@ -597,7 +629,6 @@ int main(void)
         put32(img, 0x984, 0x900);
         cxt.eff6 = 0x980;
         ct.mem = img;
-        ct.idmap = 0x0;
         ct.eff6 = 0x200;
         ct.b0 = 0x800;
         cp[0].fa = cfa;
@@ -610,8 +641,9 @@ int main(void)
         for (run = 0; run < 3; ++run) {
             memset(img, 0, sizeof img);
             /* One queue entry, id 0, whose record is type 1 with
-             * index 1. */
-            put32(img, 0x00, 0x80);
+             * index 1. The entry sits at $1F0E2, the id map's own
+             * address, which both its readers take from the map. */
+            put32(img, SIS_IDMAP_ADDR, 0x80);
             img[0x80] = 1;
             img[0x81] = 1;
             /* eff6[1] -> the arm record at 0x400. */

@@ -10,6 +10,7 @@
 #include "olist.h"
 
 #include "membus.h"
+#include "memmap.h"
 
 static int failures = 0;
 
@@ -85,10 +86,17 @@ static const uint8_t near_rec[24] = {
 int main(void)
 {
     static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
-    static uint8_t list[SIS_OLIST_LISTLEN];
     /* Heap image: an out-of-range offset meets an ASan redzone
-     * and aborts instead of landing in .bss padding. */
-    uint8_t *mem = calloc(2048u, 1u);
+     * and aborts instead of landing in .bss padding.
+     *
+     * IT SPANS THE QUEUE NOW, because sis_sort_by reads the queue at
+     * $4003BC and the compare table at $1F0E2 out of the map rather
+     * than taking them. `list` is a pointer INTO the image at that
+     * address instead of an array of its own, which carries all its
+     * other uses here unchanged - nothing takes its sizeof. About 4.2
+     * MB, demand-paged, so the untouched middle costs nothing. */
+    uint8_t *mem = calloc(SIS_DLIST_ADDR + 0x40u, 1u);
+    uint8_t *list;
     static uint16_t mo[SIS_OLIST_MO_WORDS];
     /* THE TABLES LIVE IN THE IMAGE NOW, because an entry is an
      * address that sis_extents reads through SIS_AT rather than a
@@ -110,6 +118,7 @@ int main(void)
         return 1;
     }
     sis_host_image = mem;
+    list = mem + SIS_DLIST_ADDR;
     memcpy(mem + O_NEAR, near_rec, sizeof near_rec);
     memcpy(mem + O_FAR, far_rec, sizeof far_rec);
     put32(mem, O_EFF6, O_NEAR);
@@ -171,12 +180,14 @@ int main(void)
     }
     /* Table ids 0 to 4 point at five records; id 32 and id
      * 0x80 point past the table's own entries, the way real
-     * queue bytes can. */
+     * queue bytes can. AT $1F0E2, the compare table's own address,
+     * since sis_sort_by reads it from the map; the records it points
+     * AT stay low, because those are reached through the table. */
     for (i = 0; i < 5; ++i) {
-        put32(mem, i * 4u, 0x300u + i * 0x20u);
+        put32(mem, SIS_IDMAP_ADDR + i * 4u, 0x300u + i * 0x20u);
     }
-    put32(mem, 32u * 4u, 0x400u);
-    put32(mem, 0x80u * 4u, 0x420u);
+    put32(mem, SIS_IDMAP_ADDR + 32u * 4u, 0x400u);
+    put32(mem, SIS_IDMAP_ADDR + 0x80u * 4u, 0x420u);
 
     /* Record 0 sits strictly before record 1, so the [0, 1]
      * pair holds, and holds again. */
@@ -185,9 +196,9 @@ int main(void)
     list[0] = 0;
     list[1] = 1;
     list[2] = 0xFF;
-    sis_sort_by(list, 1, 0);
+    sis_sort_by(1);
     check(list[0] == 0 && list[1] == 1, "sort holds ordered");
-    sis_sort_by(list, 1, 0);
+    sis_sort_by(1);
     check(list[0] == 0 && list[1] == 1, "sort holds again");
 
     /* The reverse: record 1 now sits strictly before record 0,
@@ -197,11 +208,11 @@ int main(void)
     list[0] = 0;
     list[1] = 1;
     list[2] = 0xFF;
-    sis_sort_by(list, 1, 0);
+    sis_sort_by(1);
     check(list[0] == 1 && list[1] == 0, "sort swaps reversed");
     /* Once swapped the pair is in order, so the pass is stable
      * and leaves it alone rather than swapping back. */
-    sis_sort_by(list, 1, 0);
+    sis_sort_by(1);
     check(list[0] == 1 && list[1] == 0, "sort settles");
 
     /* The boundary: a max sum equal to the next min sum still
@@ -211,7 +222,7 @@ int main(void)
     list[0] = 0;
     list[1] = 1;
     list[2] = 0xFF;
-    sis_sort_by(list, 1, 0);
+    sis_sort_by(1);
     check(list[0] == 0 && list[1] == 1, "sort holds touching");
 
     /* The three-pass sequence $26F3E runs, at k of 1, 2 and 3,
@@ -240,19 +251,19 @@ int main(void)
         list[4] = 4;
         list[5] = 0xFF;
 
-        sis_sort_by(list, 1, 0);
+        sis_sort_by(1);
         check(list[0] == 1 && list[1] == 2 && list[2] == 0 &&
               list[3] == 3 && list[4] == 4, "three-pass k1");
-        sis_sort_by(list, 2, 0);
+        sis_sort_by(2);
         check(list[0] == 0 && list[1] == 2 && list[2] == 1 &&
               list[3] == 3 && list[4] == 4, "three-pass k2");
-        sis_sort_by(list, 3, 0);
+        sis_sort_by(3);
         check(list[0] == 0 && list[1] == 2 && list[2] == 1 &&
               list[3] == 3 && list[4] == 4, "three-pass k3");
 
-        sis_sort_by(list, 1, 0);
-        sis_sort_by(list, 2, 0);
-        sis_sort_by(list, 3, 0);
+        sis_sort_by(1);
+        sis_sort_by(2);
+        sis_sort_by(3);
         check(list[0] == 0 && list[1] == 1 && list[2] == 2 &&
               list[3] == 3 && list[4] == 4, "three-pass second run");
     }
@@ -273,7 +284,7 @@ int main(void)
     list[1] = 32;
     list[2] = 1;
     list[3] = 0xFF;
-    sis_sort_by(list, 1, 0);
+    sis_sort_by(1);
     check(list[0] == 0 && list[1] == 1 && list[2] == 32 &&
           list[3] == 0xFF, "sort holds then swaps past range");
 
@@ -288,7 +299,7 @@ int main(void)
     list[1] = 32;
     list[2] = 1;
     list[3] = 0xFF;
-    sis_sort_by(list, 1, 0);
+    sis_sort_by(1);
     check(list[0] == 32 && list[1] == 0 && list[2] == 1 &&
           list[3] == 0xFF, "sort swaps then holds past range");
 
@@ -305,7 +316,7 @@ int main(void)
     list[1] = 0;
     list[2] = 1;
     list[3] = 0xFF;
-    sis_sort_by(list, 1, 0);
+    sis_sort_by(1);
     check(list[0] == 0 && list[1] == 0x80 && list[2] == 1 &&
           list[3] == 0xFF, "sort zero-extends past 0x7f");
 

@@ -70,6 +70,7 @@ int32_t rom3_12d6e(void);
 void rom3_26b10(void);
 int32_t rom3_1c61e(int32_t v);
 int32_t rom3_1a80a(uint32_t a, uint32_t b);
+void rom3_1a7a8(int32_t pass);
 int32_t rom3_13ade(uint32_t rec);
 void rom3_1c014(uint32_t slot);
 void rom3_1b12a(uint32_t rec);
@@ -604,6 +605,59 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1a80a(uint32_t a,
                                                           uint32_t b)
 {
     return sis_boxover(a, b);
+}
+
+/* $1A7A8: one bubble pass over the display queue, the sort $26F3E runs
+ * three times. Its compare is $1A80A, which is already substituted
+ * above, so this makes both halves of the pass ours.
+ *
+ * BORN AS A JUMP rather than collapsed later, which is the first
+ * substitution written that way. The ROM passes ONLY the pass index -
+ * diff_1a7a8.rhai plants it as [1], [2] and [3] - and reaches the queue
+ * at $4003BC and the compare table at $1F0E2 absolutely. sis_sort_by
+ * took all three as parameters because the port predates the map; it
+ * reads the two cells itself now, so this shim has nothing to marshal.
+ *
+ * THE LIST IS WHAT MAKES THE ROW BITE, and it was measured before the
+ * warmup was chosen. The queue is uninitialised before frame 360, holds
+ * ONE entry from 420 to 960 - a one-entry list sorts to itself whatever
+ * the compare says, which is why this routine was shelved once - and
+ * three from 1020, reordering [0,1,2] to [1,0,2] by 1320 and to
+ * [2,1,0] by 1380. tests/phosphor/probe_dlist.rhai is that measurement.
+ *
+ * AND IT HAS NO ROW, for a reason that took a row to find. Written
+ * with warmup 1280, eleven triples agreed and then calls 33 to 36
+ * differed: identical queue in - [0,1,2,FF...] - with the ROM leaving
+ * it and ours swapping to [1,0,2,FF...].
+ *
+ * THAT IS PHASE, NOT DIRECTION, and probe_sortrec.rhai settles it. At
+ * frame 1318 both sets hold the same queue and the same record
+ * ADDRESSES, and two box words of id 0 differ by exactly THREE - the
+ * drift signature $1B12A's row note already describes, where the
+ * marble has moved three units because our cycle counts differ and
+ * attract is free-running with nothing to resynchronise it. A sort
+ * comparing boxes three units apart decides differently at the
+ * touching boundary, which is where ids 0 and 1 sit: that is why
+ * eleven far-apart triples agree, four boundary ones differ, and it
+ * settles again after.
+ *
+ * NO WITNESS CAN FIX IT. The decision rests on records TWO
+ * INDIRECTIONS away - the queue byte, its $1F0E2 entry, then the box
+ * words - and `inputs` takes a fixed address and a length, so it
+ * cannot follow a pointer. The drift is invisible as an input and
+ * surfaces as a wrong-looking output. An earlier warmup does not help
+ * either: the window where the list is still ordered is the window
+ * where the passes do nothing.
+ *
+ * WHAT GATES IT INSTEAD. diff_1a7a8.rhai plants the state on the board
+ * and pins the direction both ways, at the touching boundary, on
+ * overlapping boxes and across the three-pass sequence, where no drift
+ * can exist. test_olist.c pins the measured orders. And the motion
+ * object display order was checked in the running game on this build,
+ * which is what the row was reaching for. */
+__attribute__((section(".rom3_shim"))) void rom3_1a7a8(int32_t pass)
+{
+    sis_sort_by(pass);
 }
 
 /* $13ADE: lay eight particles around a ring.

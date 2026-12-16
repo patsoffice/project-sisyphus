@@ -691,6 +691,16 @@ fn routines(AT, LEN) {
         "warmup": 1010,
         "answer": true
     },
+    // $1A7A8 IS SUBSTITUTED AND HAS NO ROW, the second routine in that
+    // position after $1216A, and src/rom3.c carries the measurement.
+    // Briefly: the sort's verdict depends on records TWO INDIRECTIONS
+    // away - queue byte, then $1F0E2 entry, then the box words $1A80A
+    // reads - and no [address, length] witness can follow a pointer.
+    // Our code is faster, attract has nothing to resynchronise it, and
+    // by the only frames where the list actually permutes the marble
+    // has moved three units, so the two runs compare boxes three apart
+    // and legitimately disagree at the touching boundary. A row there
+    // reports a port that is right as a port that is wrong.
     #{
         // $13ADE lays eight particles around a ring, 602 bytes of ROM
         // and the biggest routine substituted. That size is the point:

@@ -52,7 +52,12 @@ struct sis_btables {
      * the displayed page, not just the one the builder renders
      * into. Same cell sis_curseed's b0_addr names. */
     uint32_t b0;
-    uint32_t idmap;
+    /* `idmap` was here - the $1F0E2 table that resolves a queue byte
+     * to its record. It had TWO READERS, this builder's emitter and
+     * sis_sort_by, and one cell with two readers is exactly what must
+     * not be half-pinned: the sort reads it from the map, so the
+     * emitter does too and the field is gone. board_rsp.c spelled it
+     * as a literal. */
     uint32_t eff6;
     uint32_t effe;
     uint32_t f006;
@@ -89,7 +94,7 @@ struct sis_bpage {
  * records through $1A80A after looking each up in the $1F0E2
  * table, and swaps the two queue bytes when the compare reports
  * non-zero. */
-int sis_build(const struct sis_btables *t, uint8_t *list,
+int sis_build(const struct sis_btables *t, const uint8_t *list,
               unsigned opt_ae, int nosort,
               const struct sis_ext_tables *xt,
               const struct sis_bpage *pg,
