@@ -613,14 +613,13 @@ void sis_28e00(const struct sis_28e00 *t, uint32_t a, int16_t b,
  * are written at +0xA4 and 4 upwards at +0x38, which is the
  * reverse of the order the arrays appear in. The index counts
  * ACCEPTED particles, so one failing the screen bounds does not
- * advance it. */
-struct sis_13ade {
-    uint8_t *mem;
-    uint32_t sine;   /* $1EDA2, 402 steps folded by quadrant */
-    uint32_t offs;   /* $1EF32, a signed x/y pair per particle */
-};
-
-int sis_13ade(uint32_t rec, const struct sis_13ade *t);
+ * advance it.
+ *
+ * ONE ARGUMENT, WHICH IS THE ROM'S OWN. There was a context of three -
+ * a base, the sine table $1EDA2 that sis_orient also reads, and the
+ * ring offsets $1EF32 - and both tables were named in the map already,
+ * so the routine takes the record alone and its shim is a jmp. */
+int sis_13ade(uint32_t rec);
 
 /* Particle trail (FUN_00013D38): sis_13ade's sibling, sharing
  * its offset table, its crossed output arrays and its answer.

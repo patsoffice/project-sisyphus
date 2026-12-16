@@ -627,16 +627,16 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1a80a(uint32_t a,
  * The answer was 0 on all 40, since it is 1 only when the decrement
  * leaves zero and that takes $30 calls. It is still a real return
  * value, so the comparison keeps it; the record is what carries the
- * weight here. */
-static const struct sis_13ade rom3_ring = {
-    .mem = ROM3_MEM,
-    .sine = SIS_SINETAB_ADDR,
-    .offs = SIS_RINGOFFS_ADDR
-};
-
+ * weight here.
+ *
+ * COLLAPSED TO A TAIL JUMP. The context was a base and two ROM tables
+ * that the map already named - the sine table sis_orient also reads and
+ * the ring offsets - so pushing it was 77 cycles of wrapper for nothing
+ * the routine could not read itself. sis_13ade has no caller in the
+ * port at all, so the signature change touched only its host fixture. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_13ade(uint32_t rec)
 {
-    return sis_13ade(rec, &rom3_ring);
+    return sis_13ade(rec);
 }
 
 /* $1C014: rebuild a marble's orientation from its velocity.

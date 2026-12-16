@@ -3843,28 +3843,29 @@ int sis_13d38(uint32_t rec, const struct sis_13d38 *t)
 /* One sine-table word, negated the way the ROM negates it: ext
  * to a long, NEG.L, then keep the word, so $8000 answers
  * itself. */
-static int16_t ring_neg(const uint8_t *mem, uint32_t at)
+static int16_t ring_neg(uint32_t at)
 {
-    return (int16_t)(-(int32_t)(int16_t)setup_u16(mem, at));
+    return (int16_t)(-(int32_t)at_s16(at));
 }
 
 /* The quadrant fold. `c` and `s` are the two table reads the
- * step needs, which quadrant decides the sign and order of. */
-static void ring_fold(const uint8_t *mem, uint32_t tab, int16_t d3,
-                      int16_t *c, int16_t *s)
+ * step needs, which quadrant decides the sign and order of.
+ * The table is read at its own address - the `mem` these two
+ * carried went with sis_13ade's. */
+static void ring_fold(uint32_t tab, int16_t d3, int16_t *c, int16_t *s)
 {
     if (d3 <= 0x64) {
-        *c = (int16_t)setup_u16(mem, tab + (uint32_t)(d3 * 2));
-        *s = (int16_t)setup_u16(mem, tab + (uint32_t)((0x64 - d3) * 2));
+        *c = at_s16(tab + (uint32_t)(d3 * 2));
+        *s = at_s16(tab + (uint32_t)((0x64 - d3) * 2));
     } else if (d3 < 0xC9) {
-        *c = ring_neg(mem, tab + (uint32_t)((0xC8 - d3) * 2));
-        *s = (int16_t)setup_u16(mem, tab + (uint32_t)((d3 - 0x64) * 2));
+        *c = ring_neg(tab + (uint32_t)((0xC8 - d3) * 2));
+        *s = at_s16(tab + (uint32_t)((d3 - 0x64) * 2));
     } else if (d3 <= 0x12D) {
-        *c = ring_neg(mem, tab + (uint32_t)((d3 - 0xC9) * 2));
-        *s = ring_neg(mem, tab + (uint32_t)((0x12D - d3) * 2));
+        *c = ring_neg(tab + (uint32_t)((d3 - 0xC9) * 2));
+        *s = ring_neg(tab + (uint32_t)((0x12D - d3) * 2));
     } else {
-        *c = (int16_t)setup_u16(mem, tab + (uint32_t)((0x191 - d3) * 2));
-        *s = ring_neg(mem, tab + (uint32_t)((d3 - 0x12D) * 2));
+        *c = at_s16(tab + (uint32_t)((0x191 - d3) * 2));
+        *s = ring_neg(tab + (uint32_t)((d3 - 0x12D) * 2));
     }
 }
 
@@ -4383,10 +4384,36 @@ int32_t sis_1c61e(uint32_t tab, int16_t v)
 }
 
 SIS_PLACE(".text.setup")
-int sis_13ade(uint32_t rec, const struct sis_13ade *t)
+/* NO `mem` AND NO CONTEXT, which is what makes rom3_13ade one `jmp`.
+ * It pushed a struct pointer beside the record for 77 cycles of
+ * wrapper, and the struct held a base and two ROM tables that were
+ * already named in the map - the sine table $1EDA2 that sis_orient
+ * also reads, and the ring offsets $1EF32.
+ *
+ * THE RECORD IS A CURSOR, as the ROM keeps it in an address register:
+ * nineteen of this routine's accesses are to it, and src/membus.h's
+ * note is that an address recomputed per access is the indexed-mode
+ * cost. Only the two tables are reached by address.
+ *
+ * NO CALLER IN THE PORT AT ALL - the shim and the host fixture are the
+ * whole set - so the signature change touches nothing else.
+ *
+ * 5843 CYCLES TO 4851, 0.91x to 0.76x, and only 65 of that is the
+ * wrapper: the body went 5766 to 4839 because nineteen record accesses
+ * stopped recomputing their address and the two table reads became
+ * absolute. The largest body gain any of these collapses has given,
+ * and a hundred of it came from the clang-tidy fix below - hoisting
+ * the stride into one `off` dropped a redundant multiply per row.
+ *
+ * TEETH: pointing the sine table at the ring offsets fails check-sub.
+ * It fails the host test too, but READ WHY - both tables are zero in
+ * that fixture, so there is no value to differ; what ASan catches is
+ * the fold reading $C8 past a table placed too near the end of the
+ * array. The live comparison is what checks the address. */
+int sis_13ade(uint32_t rec)
 {
-    uint8_t *mem = t->mem;
-    int16_t cnt = (int16_t)(int8_t)mem[rec + 0x57u];
+    uint8_t *r = SIS_AT(rec);
+    int16_t cnt = (int16_t)(int8_t)r[0x57];
     int16_t ang;
     int16_t d6;
     int16_t d3;
@@ -4398,29 +4425,35 @@ int sis_13ade(uint32_t rec, const struct sis_13ade *t)
 
     /* A request rather than a count. */
     if (cnt == 0x64 || cnt == 0x65 || cnt == 0x66) {
-        mem[rec + 0x57u] = cnt == 0x64 ? 0x30u
-                                       : (cnt == 0x65 ? 0x18u : 0x24u);
-        setup_put16(mem, rec + 0x2Eu, 0);
+        r[0x57] = cnt == 0x64 ? 0x30u : (cnt == 0x65 ? 0x18u : 0x24u);
+        wr_be16(r + 0x2E, 0);
     }
-    cnt = (int16_t)(int8_t)mem[rec + 0x57u];
-    mem[rec + 0x57u] = (uint8_t)(mem[rec + 0x57u] - 1u);
+    cnt = (int16_t)(int8_t)r[0x57];
+    r[0x57] = (uint8_t)(r[0x57] - 1u);
     /* Split rather than a ternary: the two arms have different
      * widths and the conditional would promote both. */
-    if (mem[rec + 0x1Au] == 0x0Bu)
+    if (r[0x1A] == 0x0Bu)
         ang = (int16_t)(0x24 - cnt);
     else
         ang = cnt;
     d6 = (int16_t)(ang >> 1);
-    d3 = (int16_t)((int16_t)setup_u16(mem, rec + 0x2Eu) + 0x0A);
+    d3 = (int16_t)((int16_t)rd_be16(r + 0x2E) + 0x0A);
     if (d3 >= 0x192)
         d3 = (int16_t)(d3 - 0x192);
-    setup_put16(mem, rec + 0x2Eu, (uint16_t)d3);
-    pos = (int32_t)setup_u32(mem, rec + 0x1Eu);
+    wr_be16(r + 0x2E, (uint16_t)d3);
+    pos = (int32_t)rd_be32(r + 0x1E);
     hx = (int16_t)(pos >> 16);
     lx = (int16_t)pos;
     for (i = 0; i < 4; i++) {
-        setup_put16(mem, rec + 0x38u + (uint32_t)(i * 6), 0);
-        setup_put16(mem, rec + 0xA4u + (uint32_t)(i * 6), 0);
+        /* THE STRIDE MULTIPLIES AT POINTER WIDTH. These became pointer
+         * offsets when the record became a cursor, and a product in a
+         * narrower type widened afterwards is what
+         * bugprone-implicit-widening-of-multiplication-result catches.
+         * size_t is 32 bits on the 68010, so this costs nothing there. */
+        size_t off = (size_t)i * 6u;
+
+        wr_be16(r + 0x38 + off, 0);
+        wr_be16(r + 0xA4 + off, 0);
     }
     for (i = 0; i < 8; i++) {
         int16_t c;
@@ -4430,31 +4463,34 @@ int sis_13ade(uint32_t rec, const struct sis_13ade *t)
         int16_t x;
         int16_t y;
 
-        ring_fold(mem, t->sine, d3, &c, &s);
+        ring_fold(SIS_SINETAB_ADDR, d3, &c, &s);
         a1 = (int16_t)(((int32_t)d6 * c) >> 12);
         d0 = (int16_t)(((int32_t)d6 * s) >> 12);
-        x = (int16_t)((int16_t)(int8_t)mem[t->offs + (uint32_t)(i * 2)]
+        x = (int16_t)((int16_t)(int8_t)at_b(SIS_RINGOFFS_ADDR +
+                                           (uint32_t)(i * 2))
                       + (int16_t)(d0 + hx - a1));
-        y = (int16_t)((int16_t)(int8_t)mem[t->offs + (uint32_t)(i * 2 + 1)]
+        y = (int16_t)((int16_t)(int8_t)at_b(SIS_RINGOFFS_ADDR +
+                                           (uint32_t)(i * 2 + 1))
                       + (int16_t)(ang + lx
                                   - (int16_t)(((int32_t)d0 + a1) >> 1)));
         if (x > -8 && x < 0x120 && y > -8 && y < 0xF0) {
             /* Crossed: the first four go to the SECOND array. */
-            uint32_t at = idx < 4
-                              ? rec + 0xA4u + (uint32_t)(idx * 6)
-                              : rec + 0x38u + (uint32_t)((idx - 4) * 6);
+            size_t at_off = idx < 4
+                                ? 0xA4u + (size_t)idx * 6u
+                                : 0x38u + (size_t)(idx - 4) * 6u;
+            uint8_t *at = r + at_off;
 
-            setup_put16(mem, at, (uint16_t)(0x10B + i));
-            setup_put16(mem, at + 2u, (uint16_t)x);
-            setup_put16(mem, at + 4u, (uint16_t)y);
+            wr_be16(at, (uint16_t)(0x10B + i));
+            wr_be16(at + 2, (uint16_t)x);
+            wr_be16(at + 4, (uint16_t)y);
             idx++;
         }
         d3 = (int16_t)(d3 + 0x32);
         if (d3 >= 0x192)
             d3 = (int16_t)(d3 - 0x192);
     }
-    mem[rec + 0x1Cu] = 1;
-    return mem[rec + 0x57u] == 0u ? 1 : 0;
+    r[0x1C] = 1;
+    return r[0x57] == 0u ? 1 : 0;
 }
 
 void sis_28e00(const struct sis_28e00 *t, uint32_t a, int16_t b,
