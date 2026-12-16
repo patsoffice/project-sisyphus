@@ -1162,9 +1162,14 @@ void sis_rescale(uint8_t *slot, uint32_t eef8,
 void sis_dampen(uint8_t *slot);
 
 /* Waypoint pick: best of four byte-indexed records against
- * the 1EFF6 pointer-table position (FUN_00015c46). */
-int sis_waypick(const uint8_t *slot, const uint8_t *mem,
-                uint32_t eff6);
+ * the 1EFF6 pointer-table position (FUN_00015c46).
+ *
+ * ONE ARGUMENT, WHICH IS THE ROM'S OWN. The pointer table is an
+ * instruction literal at $15C56 and the base was the zero one,
+ * so neither is threaded any more; the definition says what the
+ * signed table index does with that address. The shim is a
+ * single jmp as a result. */
+int sis_waypick(const uint8_t *slot);
 
 /* Nearest waypoint: walk the four-byte entries of the list the
  * slot points to at +0x4E, scoring each signed x/y pair against

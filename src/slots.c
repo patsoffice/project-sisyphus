@@ -1556,22 +1556,42 @@ void sis_dampen(uint8_t *slot)
                 SIS_SCORE_REQUEST_ADDR);
 }
 
-int sis_waypick(const uint8_t *slot, const uint8_t *mem,
-                uint32_t eff6)
+/* ONE ARGUMENT, THE SLOT, and neither of the other two was ever the
+ * ROM's. $15C4A takes the slot at (0x20,SP) behind a seven-register
+ * movem and reads every other address out of the machine: the target
+ * table is an INSTRUCTION LITERAL at $15C56, `movea.l #0x1eff6,A0`,
+ * and the base was the zero one. Both come through SIS_AT here, which
+ * is what leaves rom3_15c46 a bare jump.
+ *
+ * THE TABLE INDEX IS SIGNED AND SCALES BY FOUR: $15C4E reads the word
+ * at +$7A, $15C52 sign-extends it and $15C54 shifts left two, so a
+ * negative +$7A reads BELOW $1EFF6. The wrap is the 68000's own, which
+ * is why the address is computed in uint32_t rather than as a pointer
+ * the host would run off the front of.
+ *
+ * THE SELECTOR AND THE BASE ARE READ ONCE, where $15C80 and $15C96
+ * re-read +$6E and +$72 on each of the four passes. Nothing in the
+ * loop writes the slot, so the reads are invariant and hoisting them
+ * is not a behavior difference; it is also not measurable here,
+ * because this routine can have no cycle row - see rom3.c. */
+int sis_waypick(const uint8_t *slot)
 {
     uint32_t base = setup_u32(slot, 0x72);
-    uint32_t rec = setup_u32(slot, 0x6E);
-    uint32_t eptr = setup_u32(mem, eff6 + (uint32_t)(int16_t)setup_u16(slot, 0x7A) * 4u);
-    int16_t x = (int16_t)((int32_t)setup_u32(mem, eptr + 0x0Cu) >> 19);
-    int16_t y = (int16_t)((int32_t)setup_u32(mem, eptr + 0x10u) >> 19);
+    const uint8_t *sel = SIS_AT(setup_u32(slot, 0x6E) + 2u);
+    const uint8_t *tab = SIS_AT(SIS_EXTAB_T1_ADDR +
+                                (uint32_t)(int16_t)setup_u16(slot, 0x7A) * 4u);
+    const uint8_t *e = SIS_AT(setup_u32(tab, 0));
+    int16_t x = (int16_t)((int32_t)setup_u32(e, 0x0Cu) >> 19);
+    int16_t y = (int16_t)((int32_t)setup_u32(e, 0x10u) >> 19);
     uint16_t best = 0x800u;
     int pick = 0;
     int s;
 
     for (s = 0; s < 4; s++) {
-        uint32_t r = base + (uint32_t)(uint16_t)(int16_t)(int8_t)mem[rec + 2u + (uint32_t)s] * 6u;
-        uint16_t d = octdist(absdiff(x, (int16_t)(int8_t)mem[r]),
-                             absdiff(y, (int16_t)(int8_t)mem[r + 1u]));
+        const uint8_t *r =
+            SIS_AT(base + (uint32_t)(uint16_t)(int16_t)(int8_t)sel[s] * 6u);
+        uint16_t d = octdist(absdiff(x, (int16_t)(int8_t)r[0]),
+                             absdiff(y, (int16_t)(int8_t)r[1]));
 
         if (d < best) {
             best = d;
@@ -1635,18 +1655,18 @@ void sis_modeset(uint8_t *slot)
      * A2. It holds no address of its own: `mem` was the zero base,
      * which SIS_AT(0) is, and `eff6` is a literal in the routine
      * this one CALLS - `movea.l #0x1eff6,A0` at $15C56 inside
-     * $15C46. The cell is read from the map here rather than
-     * threaded, and the base reaches only $15C46 now: $160AE is
-     * substituted and reads the record through SIS_AT itself, so
-     * there is one caller left to hand a null to offset from. */
-    const uint8_t *mem = SIS_AT(0);
+     * $15C46 - which reads it there itself now. Both callees are
+     * substituted and reach memory through SIS_AT, so this frame no
+     * longer carries a base at all: nothing is handed the null that
+     * `mem` used to be, which is the state AGENTS asks for and the
+     * reason all three of these shims are single jumps. */
     int8_t mode = (int8_t)slot[0x1A];
 
     if (0x1F < mode) {
         if (mode < 0x21) {
             sis_recadv(slot, 0);
         } else if (mode == 0x22) {
-            sis_recadv(slot, sis_waypick(slot, mem, SIS_EXTAB_T1_ADDR));
+            sis_recadv(slot, sis_waypick(slot));
         }
     }
 }

@@ -1091,7 +1091,13 @@ int main(void)
         /* Waypoint pick over indexed records: distances 66,
          * 22, 44, 80 pick index 1. The pointer table holds
          * the struct address; +0xC/+0x10 hold its longs. */
-        static uint8_t mem[0x500];
+        /* THE TABLE IS AT ITS REAL ADDRESS, for the reason the
+         * modeset block below gives: sis_waypick reads
+         * sis_extab_t1 from the map now rather than taking it as
+         * `eff6`, so 0x100 in a 0x500 array no longer reaches it.
+         * GROWN rather than moved to calloc, so `sizeof mem`
+         * stays correct. */
+        static uint8_t mem[SIS_EXTAB_T1_ADDR + 0x10u];
         static uint8_t slot[0x100];
         static const uint8_t recs[4][6] = {
             { 3, 3, 0, 0, 0, 0 },
@@ -1104,7 +1110,7 @@ int main(void)
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
         memset(slot, 0, sizeof slot);
-        put32(mem, 0x100, 0x300);
+        put32(mem, SIS_EXTAB_T1_ADDR, 0x300);
         put32(slot, 0x7A, 0);
         put32(slot, 0x72, 0x200);
         put32(slot, 0x6E, 0x400);
@@ -1114,7 +1120,21 @@ int main(void)
         mem[0x405] = 18;
         for (i = 0; i < 4; i++)
             memcpy(mem + 0x200 + (size_t)((0 + i * 6) * 1u), recs[i], 6);
-        check(sis_waypick(slot, mem, 0x100) == 1, "waypick best");
+        check(sis_waypick(slot) == 1, "waypick best");
+        /* THE TABLE INDEX SCALES BY FOUR, which no vector reached
+         * while `eff6` was a parameter and the answer never moved
+         * off slot 0. +0x7A of 1 reads the SECOND table slot, whose
+         * struct sits on the waypoint that selector 2 reaches, so
+         * the answer moves from 1 to 2. A scale of one would read a
+         * misaligned long out of the table and land far outside the
+         * staged image, which ASan reports rather than mis-picks. */
+        put32(mem, SIS_EXTAB_T1_ADDR + 4u, 0x340);
+        put32(mem, 0x34C, 0x00A00000u);
+        put32(mem, 0x350, 0x00A00000u);
+        mem[0x248] = 20;
+        mem[0x249] = 20;
+        put16(slot, 0x7A, 1);
+        check(sis_waypick(slot) == 2, "waypick table index");
     }
     {
         /* Nearest waypoint over the slot's own list: the ten

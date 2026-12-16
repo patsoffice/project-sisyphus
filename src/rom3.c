@@ -89,6 +89,7 @@ void rom3_12f44(uint32_t rec, int32_t sub, uint32_t ptr);
 void rom3_1706c(uint32_t slot);
 void rom3_1605c(uint32_t slot);
 void rom3_160ae(uint32_t slot, int32_t idx);
+int32_t rom3_15c46(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1435,4 +1436,42 @@ __attribute__((section(".rom3_shim"))) void rom3_160ae(uint32_t slot,
                                                        int32_t idx)
 {
     sis_recadv(ROM3_SLOT(slot), idx);
+}
+
+/* $15C46: pick the nearest of four waypoints. Eighty-one
+ * instructions, one stack argument, an index in D0.
+ *
+ * It reads a reference position from the record the $1EFF6 pointer
+ * table names at the slot's +$7A index, scores four stride-6 records
+ * against it, and answers the index of the closest. The score is the
+ * octagonal one $14DEC also uses - sixteen times the larger axis plus
+ * six times the smaller, in a word - and the two differ only in their
+ * reject threshold, $800 here. A scan where nothing beats that
+ * answers 0 by FALLING THROUGH rather than by winning, which
+ * diff_15c46's W4 holds and W5 pairs with the first-wins rule.
+ *
+ * BORN AS A JUMP, and neither argument it lost was ever the ROM's.
+ * The pointer table is an instruction literal, `movea.l #0x1eff6,A0`
+ * at $15C56, and the base was the zero one; both come through SIS_AT
+ * in the port now. $1605C's note already cited that instruction as
+ * the reason the dispatcher stopped threading `eff6` - this is the
+ * routine it was citing, and it now reads the cell where the ROM
+ * does.
+ *
+ * THE RETURN IS int32_t BECAUSE THE ROM EXTENDS. $15D06 answers
+ * `move.w A2w,D0w` followed by `ext.l D0`, so the whole long is the
+ * answer and $1609E pushes it whole into $160AE. That is the opposite
+ * of $177F8, where an int32_t return added an `ext.l` the ROM does
+ * not do; the rule is the same one read in both directions - match
+ * the width the ROM actually produces.
+ *
+ * NO ROW, AND NONE IS POSSIBLE, for rom3_160ae's reason exactly: its
+ * one caller in the cartridge is $16096, inside $1605C, whose entry
+ * is already a JMP to rom3_1605c. The entry patch here is the
+ * invariant rather than a new path, and what gates the port is
+ * diff_15c46's eight vectors on the board plus the two host rows at
+ * the waypick block. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_15c46(uint32_t slot)
+{
+    return sis_waypick(ROM3_SLOT(slot));
 }
