@@ -16,6 +16,11 @@ There are six races, and the ROM carries six of each per-level table.
 That count is worth stating first because it is the sanity check on
 every table below: a seventh entry means the table is not per-level.
 
+It has already caught one. `$239A0` is indexed by the level word and
+looks per-level at the call site, and it holds TWELVE words - so it is
+level-selected rather than level-sized, and it is not in this list.
+Count the entries, not just the index.
+
 | what | where | per level |
 |---|---|---|
 | level directory | `$2BE00` | one long -> header address |
@@ -23,7 +28,6 @@ every table below: a seventh entry means the table is not per-level.
 | spawn-point list | `$1EF1A` | one long -> `$FF`-terminated list |
 | level slice | `$1FC10` | `$C3` words |
 | a byte table | `$24994` | one byte, argument to `$2FFB8` |
-| a word table | `$239A0` | one word, into `$400662` |
 
 ## The directory, and how a level is selected
 
@@ -100,20 +104,31 @@ where reading the bytes CANNOT be checked against a consumer, which is
 this document's whole method - so the shape above is an observation
 and the unit is left open.
 
-### A seventh per-level table, at `$239A0`
+### `$239A0`: indexed by the level, and NOT a six-entry table
 
-Found while chasing the gap, and belongs with the six. `$16EC6` - the
-other writer of `sis_lvlrec`, which performs the same
-`$2BE00 + level*4` load as `$1A236` - then does:
+Found while chasing the gap. `$16EC6` - the other writer of
+`sis_lvlrec`, which performs the same `$2BE00 + level*4` load as
+`$1A236` - then does:
 
 ```c
 at_put16(0x400662u, at_u16(0x239A0u + (uint32_t)level * 2u));
 ```
 
-A word per level, into the cell `$1A236` had cleared, which is then
-handed to `$2FFB8`. The heading at the top still holds - every
-per-level table has SIX entries - it is the number of such tables that
-went from six to seven.
+A word, indexed by the level word, into the cell `$1A236` had cleared
+and which then goes to `$2FFB8`. So far so per-level.
+
+**But the table is twelve words, not six**: `0, 1, 1, 1, 1, 1, 1, 2,
+2, 3, 3, 0`, after which the data at `$239B8` changes character
+entirely. The six a level can reach are the first six - `0, 1, 1, 1,
+1, 1` - and the other six are reached by something else, or belong to
+a different table that abuts this one.
+
+Which is the sanity check at the top of this document doing its job
+rather than an exception to it. "A seventh entry means the table is
+not per-level" was written to catch exactly this, and an earlier draft
+of this section had listed `$239A0` with the six on the strength of
+the INDEX alone, without counting the entries. Indexing by the level
+makes a table level-SELECTED; it does not make it level-SIZED.
 
 ## The header
 
