@@ -1204,6 +1204,19 @@ CELLS = [
         "one context and .sp in another.",
     ),
     (
+        "sis_scorex",
+        0x23D3A,
+        2,
+        ROM,
+        "The score upload's column table, read off $28624 as "
+        "`movea.l #0x23d3a,A0` at $2866A and indexed by the slot "
+        "counter. TWO BYTES, because the loop runs while the "
+        "counter differs from the player count at $400396 and that "
+        "is 1 or 2 - so indices 0 and 1 are the domain. $286EE's "
+        "own column table is the adjacent $23D3C and is a separate "
+        "four entries; the two abut and are not one table.",
+    ),
+    (
         "sis_textdesc",
         0x40041C,
         7,

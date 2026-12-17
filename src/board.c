@@ -41,7 +41,7 @@
  * the ROM hardcodes at $28F62, and the ROM x-column table its
  * counter indexes. */
 #define B_TEXTDESC 0x40041Cu
-#define B_SCOREX 0x23D3Au
+#define B_SCOREX SIS_SCOREX_ADDR
 /* The player slot stride, which $28624 walks the table by. */
 #define B_SLOTSTRIDE 0xE2u
 

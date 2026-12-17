@@ -2064,7 +2064,7 @@ static const struct sis_scoreup rom3_scoreup = {
     .stride = SIS_PLAYER_STRIDE,
     .count = SIS_NSLOTS_ADDR,
     .flag = SIS_SCORE_REQUEST_ADDR, /* $2863A */
-    .xtab = 0x23D3Au,               /* the score column table */
+    .xtab = SIS_SCOREX_ADDR,
     .desc = SIS_TEXTDESC_ADDR,
     .stage = &rom3_blit
 };

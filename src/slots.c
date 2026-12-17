@@ -1195,8 +1195,9 @@ void sis_28624(uint8_t *mem, const struct sis_scoreup *t)
         /* $2863A: the request byte is sign-extended to a long
          * before the mask, so bit 7 reads as bits 7 and up. */
         uint32_t mask = (uint32_t)(int32_t)(int8_t)mem[t->flag];
-        /* $28638: an ASL.L by a byte count is zero at 32 and up. */
-        uint32_t bit = b < 32u ? (uint32_t)1u << b : 0u;
+        /* $28638: an ASL.L by a byte count is zero at 32 and up,
+         * which cpuops.h spells so the loop pays no branch. */
+        uint32_t bit = asl_l(1u, b);
 
         if ((bit & mask) != 0) {
             /* The ROM sign-extends the counter byte for this

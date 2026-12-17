@@ -68,6 +68,28 @@ static inline uint16_t divu_w(uint32_t num, uint16_t den)
 #endif
 }
 
+/* ASL.L by a REGISTER count, which C cannot spell. The 68010 shifts
+ * by the low six bits of the count and yields ZERO at 32 and above;
+ * C makes a shift of 32 or more undefined, so the port had to guard
+ * it with `b < 32 ? 1u << b : 0u` - a compare and a branch on every
+ * iteration where the instruction has neither.
+ *
+ * $28638 is the one that matters: the score upload builds its bit
+ * mask this way, and slots.h records the zero-at-32 rule as one of
+ * the three ROM details that routine keeps. The asm arm gets it for
+ * free; the portable arm has to say it. */
+static inline uint32_t asl_l(uint32_t v, uint8_t count)
+{
+#ifdef __m68k__
+    uint32_t r = v;
+
+    __asm__("asl.l %1,%0" : "+d"(r) : "d"(count));
+    return r;
+#else
+    return count < 32u ? v << count : 0u;
+#endif
+}
+
 /* `divs.w`, the signed twin, and it exists for CORRECTNESS as much as
  * for the cycles. $14966's chase divides a 32-bit delta by a 16-bit
  * score at $14B32, and the two things a C `/` gets wrong there are
