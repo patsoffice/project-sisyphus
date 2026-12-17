@@ -23,6 +23,7 @@ every table below: a seventh entry means the table is not per-level.
 | spawn-point list | `$1EF1A` | one long -> `$FF`-terminated list |
 | level slice | `$1FC10` | `$C3` words |
 | a byte table | `$24994` | one byte, argument to `$2FFB8` |
+| a word table | `$239A0` | one word, into `$400662` |
 
 ## The directory, and how a level is selected
 
@@ -68,8 +69,51 @@ The sizes are differences between consecutive entries, so they are the
 SPAN between headers rather than a length the ROM stores. Nothing
 read so far gives a header its own length field.
 
-`$2BE18` through `$2BEE1` sits between the directory and the first
-header and has not been identified.
+### `$2BE18`-`$2BEE1`: 202 bytes nothing references
+
+It begins exactly where the six-long directory ends, `$2BE00 + 6*4`,
+and runs to the first header. What can be said about it:
+
+**No instruction in the ROM names any address in it.** Checked at
+`$2BE18`, `$2BE40`, `$2BEC0` and the directory base itself - the
+latter has exactly two readers, `$1A260` and `$16EE6`, and both
+compute `$2BE00 + level*4` with the level word, so neither reaches
+past `$2BE17`. Either the region is dead, or it is reached through a
+pointer no scan can attribute to it.
+
+**Its shape is uniform but its unit is not settled.** Every second
+byte is `$00`, `$10`, `$20` or `$30` - low nibble always zero - and
+every other byte is small. The head reads `24 00 24 10 24 20 24 30
+24 00 06 10 16 00 08 10` and the tail `15 20 0F 00 17 20 0D 00 19 20
+0B 00 1B 20 09 00`, so the pattern holds across all 202 bytes. That
+admits 2-byte units of (value, selector) or 4-byte units of two such
+pairs, and nothing here separates them.
+
+**202 bytes is 101 words, an odd count**, which argues against a clean
+word table - or says a boundary is off by one unit. The first header's
+start is not in doubt: `+$18` read from `$2BEE2` sums its own `+$0C`
+stream exactly, so the directory's target is right and the gap's END
+is right with it.
+
+Recorded rather than sliced. A region with no reader is the one case
+where reading the bytes CANNOT be checked against a consumer, which is
+this document's whole method - so the shape above is an observation
+and the unit is left open.
+
+### A seventh per-level table, at `$239A0`
+
+Found while chasing the gap, and belongs with the six. `$16EC6` - the
+other writer of `sis_lvlrec`, which performs the same
+`$2BE00 + level*4` load as `$1A236` - then does:
+
+```c
+at_put16(0x400662u, at_u16(0x239A0u + (uint32_t)level * 2u));
+```
+
+A word per level, into the cell `$1A236` had cleared, which is then
+handed to `$2FFB8`. The heading at the top still holds - every
+per-level table has SIX entries - it is the number of such tables that
+went from six to seven.
 
 ## The header
 
