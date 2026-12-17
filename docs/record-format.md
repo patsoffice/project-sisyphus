@@ -30,13 +30,17 @@ like established facts:
   tests/ carry a name that persisted from an early guess. **The ROM's
   own name for them is TYPE `$0E`** - see the type table below - and
   this document uses that.
-- **"foe" asserts hostility nothing checks.** `$401302`'s four
-  records demonstrably hold the Marble Munchers - a collision
-  regression displaced exactly these - but the ROM calls them TYPE 4,
-  and `src/board.c` calling the shared movement tables "enemy" tables
-  is the same porter's framing: **the player and the marbles are
-  types in the SAME system**, so it is an object system, not an enemy
-  one. `src/records.h` calls the layout an ACTOR record.
+- **"foe" was a guess that happened to land.** It is kept out of the
+  names anyway, and the distinction is worth keeping straight. The
+  ROM calls `$401302`'s four records TYPE 4, and every live one
+  measured in attract IS hostile - two Marble Munchers and the enemy
+  marble - so hostility is now established for this type rather than
+  assumed. But the TYPE SYSTEM is not about enemies: the player slots
+  and the marbles are types in it too, and type 4's layout is shared
+  with type `$0E`, which nothing has identified. `src/records.h`
+  therefore calls the layout an ACTOR record, naming what the array
+  provably is - non-player things the game ticks - rather than what
+  three of its four entries happened to be in one demo.
 
 Renaming the code is its own commit and has not happened, so the
 source still says ghost and foe everywhere. **Where this document and
@@ -161,13 +165,51 @@ is the one that does it.
   walker over the player slots takes the count at `$400396`, while
   `sis_158cc` is a literal `for (i = 0; i < 2; i++)` whose context
   struct has no count field at all. So the two marbles exist whatever
-  the player count is, and are NOT one per player. The game has an
-  enemy marble, and type 2's second record is where it would live -
-  which is a hypothesis with a mechanism, not an identification.
+  the player count is, and are NOT one per player. What type 2's two
+  records are is still open - the game's ENEMY marble is not among
+  them, being a type 4 in mode 1, as measured below.
+- **`+$19` is the index WITHIN a type**, not a global object id. Read
+  off the live machine, type 4's four records carry 0, 1, 2, 3 and
+  type `$0E`'s seven carry 0 through 6. That is what makes
+  `foe_target` correct: it stores a PLAYER's `+$19`, which is 0 or 1,
+  and indexes type 1's two-pointer table with it.
 
 `sis_extents` has further cases past this table - `$29` and `$2A`
 among them - so the types above are the ones with pointer tables, not
 the whole set.
+
+### TYPE 4 IS BOTH THE MUNCHERS AND THE ENEMY MARBLE
+
+Measured on the genuine ROM rather than reasoned out, which is why it
+is stated flatly. Attract's LEVEL 2 demo puts both enemies on screen -
+the banner says DANGER: MARBLE MUNCHER - and at frame 2700 three of
+type 4's four records are live, `+$18` of 1 on records 1, 2 and 3,
+while **every type `$0E` record is dead**.
+
+So one array holds both, and `+$1A` is what separates them. Sampling
+the same three records 30 frames apart:
+
+| record | `+$1A` | velocity | what the position did |
+|---|---|---|---|
+| 1 | `0` | `$00080000` | exactly one cell, `$80000`, discrete |
+| 2 | `0` | `$00080000` | exactly one cell, discrete |
+| 3 | `1` | `$00007897` | `$24CEB`, smooth and sub-cell |
+
+**Mode 0 is a Marble Muncher and mode 1 is the enemy marble**, which
+is what the two motions look like: a marble rolls continuously, a
+Muncher hops cell to cell. The mechanism is already in `sis_foetick`.
+Mode 0 folds velocity into position only on the sequence terminator,
+so movement comes in whole-cell jumps at animation boundaries, while
+modes 1, 5 and 6 run `foe_ground`, the chase, every tick. Record 3's
+chase counter `+$27` ran `$08` to `$17` across those 30 frames;
+records 1 and 2 held it at 0.
+
+Note `+$1B` does NOT separate them - records 2 and 3 both carry 3 -
+which is one reason that field is called `spawn_attr` rather than
+anything suggesting a kind.
+
+What type `$0E` is remains open: it is dead throughout attract, so
+identifying it needs a played game.
 
 ### Types 4 and `$0E` are one branch
 

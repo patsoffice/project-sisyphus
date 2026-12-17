@@ -1766,9 +1766,25 @@ fn routines(AT, LEN) {
     // about almost nothing. Breaking the chase blend, the no-match arm,
     // the sequence advance and the counter bump each PASSED; only
     // breaking the +$18 dead-slot test itself failed, on call 0, with
-    // the control writing nothing at all. Attract has no live Marble
-    // Muncher, so every call returned at $1496E and the row witnessed
-    // that one branch.
+    // the control writing nothing at all. Every call returned at
+    // $1496E, so the row witnessed that one branch.
+    //
+    // THE REASON IS THE WINDOW, NOT THE GAME. An earlier note here
+    // said "attract has no live Marble Muncher", and that is FALSE:
+    // attract's LEVEL 2 demo runs them, and the banner even says
+    // DANGER: MARBLE MUNCHER. Measured on the genuine ROM, at frame
+    // 2700 three of the four $401302 records are live - +$18 of 1 on
+    // records 1, 2 and 3 - while every type $0E record is dead. The
+    // row simply warms up in level 1, where they are not.
+    //
+    // The enemy marble enters around frame 2000, which is where
+    // level 2's demo begins; frame 2700 is simply where this was
+    // sampled.
+    //
+    // So a row over this pair CAN be made to witness the chase: warm
+    // up past frame ~2000 and the live path runs. That is the fix if
+    // one is ever wanted, rather than concluding attract cannot
+    // reach it.
     //
     // SO THE COVERAGE IS WHERE IT BELONGS. diff_14966's J0 to J18 pin
     // all three blocks against Atari - J11 to J18 added before the shim

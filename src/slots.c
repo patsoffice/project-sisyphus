@@ -3781,9 +3781,11 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
     }
 }
 
-/* THE TEST COMES BEFORE THE CONTEXT, because every call in attract
- * leaves by it: all 60 of the row's, since attract has no live Marble
- * Muncher. $1496A loads the slot and $1496E tests its +$18 at once,
+/* THE TEST COMES BEFORE THE CONTEXT, because every call the row
+ * measured leaves by it: all 60 of them, the row having warmed up in
+ * level 1. NOT because attract lacks live records - attract's level 2
+ * demo runs three of the four, measured on the genuine ROM at frame
+ * 2700. $1496A loads the slot and $1496E tests its +$18 at once,
  * where this port used to chase `t->step` and then `s->mem` first -
  * two dereferences the ROM does not make. Worth 30 cycles, 2.72x to
  * 2.51x, and the lazy read is the $1706C shape.
