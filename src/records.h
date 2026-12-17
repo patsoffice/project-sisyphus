@@ -36,7 +36,7 @@
  *
  * SIS_ACTOR_AT IS STILL EXPORTED for the one read that cannot take a
  * `mem`: $1496E tests `+$18` BEFORE loading the context, so
- * sis_foetick spells it `at_b(slot + SIS_ACTOR_AT(status))` and must
+ * sis_foetick spells it `at_b(slot + SIS_ACTOR_AT(h.status))` and must
  * keep doing so. That lazy read is worth 30 cycles and reverting it to
  * an accessor would quietly undo the $1706C-shaped fix.
  *
@@ -63,6 +63,60 @@
 #define SIS_CT_ASSERT(cond) \
     typedef char SIS_CT_JOIN(sis_ct_assert_, __LINE__)[(cond) ? 1 : -1]
 
+/* ---- THE SHARED PREFIX, +$00 through +$1B ----
+ *
+ * EVERY KIND STARTS WITH THIS, and $10392 is the citation: the arm
+ * reset walks all six object arrays - $4019F8 on $38, $401890 on
+ * $28, $401482 on $42, $401302 on $60, $4009A4 on $7C and $400A9C on
+ * $56 - and writes the SAME TWO OFFSETS in each. A field that six
+ * different strides agree on is shared by construction.
+ *
+ * SO IT IS A STRUCT OF ITS OWN, embedded by each kind rather than
+ * repeated in each. A routine that works on any kind - $10392 does,
+ * and so does anything that only asks "is this alive" - takes this
+ * and does not care which array it is walking.
+ *
+ * IT STOPS AT +$1B, and $10392 is why that boundary is real rather
+ * than convenient: its sixth loop clears +$1F as a byte, while type
+ * 4 has a four-byte animation pointer at +$1C that would cover it.
+ * So +$1C onward is NOT shared, whatever the kinds happen to put
+ * there, and this struct does not reach into it. */
+struct sis_rec_head {
+    uint8_t vel_x[4];   /* +$00  folded into pos_x */
+    uint8_t vel_y[4];   /* +$04 */
+    uint8_t unk_08[4];
+    uint8_t pos_x[4];   /* +$0C */
+    uint8_t pos_y[4];   /* +$10 */
+    uint8_t ground[4];  /* +$14  the hop arc in the high word */
+    uint8_t status;     /* +$18  ZERO IS DEAD; every tick tests it */
+    /* +$19 IS THE INDEX WITHIN THIS RECORD'S OWN ARRAY, and $10392
+     * is what assigns it: every one of its six loops stores the loop
+     * counter here. Not a global object id - type 4's four carry 0
+     * to 3 and type $0E's seven carry 0 to 6, read off the live
+     * machine. It is the number a (type, index) handle resolves
+     * through, and the number $15794 stores into an actor's +$56
+     * when it picks a target. */
+    uint8_t index;      /* +$19 */
+    uint8_t mode;       /* +$1A  drives the dispatch */
+    /* +$1B is COPIED FROM SPAWN ELEMENT BYTE 6, by $1B2xx for type 4
+     * and from the same byte by the walker of $17230's records, so
+     * it is a per-spawn attribute out of level data and not a type
+     * the code assigns. It takes 0, 1, 4, 5 and 6 across the
+     * readers, and the chase requires the actor's to EQUAL the
+     * target's. What it selects is not established, so the name says
+     * where it came from. */
+    uint8_t spawn_attr; /* +$1B */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_rec_head, pos_x) == 0x0C);
+SIS_CT_ASSERT(offsetof(struct sis_rec_head, ground) == 0x14);
+SIS_CT_ASSERT(offsetof(struct sis_rec_head, status) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_rec_head, index) == 0x19);
+SIS_CT_ASSERT(offsetof(struct sis_rec_head, spawn_attr) == 0x1B);
+SIS_CT_ASSERT(sizeof(struct sis_rec_head) == 0x1C);
+
+#define SIS_REC_AT(f) ((uint32_t)offsetof(struct sis_rec_head, f))
+
 /* ---- the actor record: four on a $60 stride at $401302 ----
  *
  * $1493C holds the base as an immediate and steps it by $60 four
@@ -83,23 +137,7 @@
  * to the stride and are NOT given accessors - naming a field nobody
  * has read is how a plausible guess gets into a header. */
 struct sis_actor_rec {
-    uint8_t vel_x[4];   /* +$00  folded into pos_x */
-    uint8_t vel_y[4];   /* +$04 */
-    uint8_t unk_08[4];
-    uint8_t pos_x[4];   /* +$0C */
-    uint8_t pos_y[4];   /* +$10 */
-    uint8_t ground[4];  /* +$14  the hop arc in the high word */
-    uint8_t status;     /* +$18  ZERO IS DEAD; every tick tests it */
-    uint8_t unk_19;
-    uint8_t mode;       /* +$1A  drives the dispatch */
-    /* +$1B is COPIED FROM SPAWN ELEMENT BYTE 6, by $1B2xx for this
-     * kind and from the same byte by the walker of $17230's records,
-     * so it is a per-spawn attribute out of level data and not a type
-     * the code assigns. It takes 0, 1, 4, 5 and 6 across the readers, and the
-     * chase requires the actor's to EQUAL the target's. What it
-     * selects is not established, so the name says where it came
-     * from. */
-    uint8_t spawn_attr; /* +$1B */
+    struct sis_rec_head h; /* +$00..+$1B, shared with every kind */
     uint8_t anim[4];    /* +$1C  animation script pointer */
     uint8_t unk_20[4];
     uint8_t counter;    /* +$24  bumped every tick */
@@ -122,14 +160,14 @@ struct sis_actor_rec {
 /* The offsets docs/record-format.md documents, and the stride $1493C
  * establishes. If one of these fails, either the table in that
  * document or the padding above is wrong. */
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, vel_x) == 0x00);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, vel_y) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_y) == 0x10);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, ground) == 0x14);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, mode) == 0x1A);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, spawn_attr) == 0x1B);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, h.vel_x) == 0x00);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, h.vel_y) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, h.pos_x) == 0x0C);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, h.pos_y) == 0x10);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, h.ground) == 0x14);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, h.status) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, h.mode) == 0x1A);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, h.spawn_attr) == 0x1B);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x1C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, counter) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, limit) == 0x25);
@@ -157,42 +195,42 @@ SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
  * because a record is big-endian in work RAM and the host build has no
  * SIS_NATIVE_MEMBUS. */
 
-#define SIS_ACTOR_GET32(f)                                            \
+#define SIS_ACTOR_GET32(f, d)                                         \
     static inline uint32_t act_##f(const uint8_t *mem, uint32_t rec)  \
     {                                                                 \
-        return rd_be32(mem + rec + SIS_ACTOR_AT(f));                   \
+        return rd_be32(mem + rec + SIS_ACTOR_AT(d));                   \
     }                                                                 \
     static inline void act_set_##f(uint8_t *mem, uint32_t rec,        \
                                    uint32_t v)                        \
     {                                                                 \
-        wr_be32(mem + rec + SIS_ACTOR_AT(f), v);                       \
+        wr_be32(mem + rec + SIS_ACTOR_AT(d), v);                       \
     }
 
-#define SIS_ACTOR_GET8(f)                                             \
+#define SIS_ACTOR_GET8(f, d)                                          \
     static inline uint8_t act_##f(const uint8_t *mem, uint32_t rec)   \
     {                                                                 \
-        return mem[rec + SIS_ACTOR_AT(f)];                             \
+        return mem[rec + SIS_ACTOR_AT(d)];                             \
     }                                                                 \
     static inline void act_set_##f(uint8_t *mem, uint32_t rec,        \
                                    uint8_t v)                         \
     {                                                                 \
-        mem[rec + SIS_ACTOR_AT(f)] = v;                                \
+        mem[rec + SIS_ACTOR_AT(d)] = v;                                \
     }
 
-SIS_ACTOR_GET32(vel_x)
-SIS_ACTOR_GET32(vel_y)
-SIS_ACTOR_GET32(pos_x)
-SIS_ACTOR_GET32(pos_y)
-SIS_ACTOR_GET32(ground)
-SIS_ACTOR_GET32(seq_cur)
-SIS_ACTOR_GET32(seq_head)
-SIS_ACTOR_GET8(status)
-SIS_ACTOR_GET8(mode)
-SIS_ACTOR_GET8(spawn_attr)
-SIS_ACTOR_GET8(counter)
-SIS_ACTOR_GET8(limit)
-SIS_ACTOR_GET8(step)
-SIS_ACTOR_GET8(chase)
+SIS_ACTOR_GET32(vel_x, h.vel_x)
+SIS_ACTOR_GET32(vel_y, h.vel_y)
+SIS_ACTOR_GET32(pos_x, h.pos_x)
+SIS_ACTOR_GET32(pos_y, h.pos_y)
+SIS_ACTOR_GET32(ground, h.ground)
+SIS_ACTOR_GET32(seq_cur, seq_cur)
+SIS_ACTOR_GET32(seq_head, seq_head)
+SIS_ACTOR_GET8(status, h.status)
+SIS_ACTOR_GET8(mode, h.mode)
+SIS_ACTOR_GET8(spawn_attr, h.spawn_attr)
+SIS_ACTOR_GET8(counter, counter)
+SIS_ACTOR_GET8(limit, limit)
+SIS_ACTOR_GET8(step, step)
+SIS_ACTOR_GET8(chase, chase)
 
 /* The two signed reads the tick routine makes. $14996 and $149A6 load
  * these with `move.b` into a byte and compare SIGNED, so the sign

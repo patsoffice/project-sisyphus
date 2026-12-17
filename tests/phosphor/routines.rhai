@@ -1891,6 +1891,46 @@ fn routines(AT, LEN) {
         // First fire is frame 377, from the census.
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $10392 clears every object array: six loops, each writing
+        // +$18 of 0 and +$19 of the loop counter. No arguments - all
+        // six bases are the ROM's own immediates.
+        //
+        // WHAT HAS TEETH HERE IS +$19, NOT +$18. The arrays are
+        // mostly dead by the time this runs, so writing 0 over 0
+        // witnesses nothing - the vacuous shape $14966's row turned
+        // out to have. The INDEX does not have that problem: record
+        // 24 of the $56 array must end up holding 24, so a walk that
+        // stopped early or stepped wrong leaves a 0 there and fails.
+        // That is why every pair below is read as a WORD at +$18,
+        // taking the status and the index together, and why the LAST
+        // record of each array is witnessed as well as the first.
+        //
+        // THREE OF THE SIX ARRAYS, because only these have map cells
+        // to name them: $400A9C and $4009A4 directly, and $401302 as
+        // sis_cells + $866, which is the contiguity $10392 itself
+        // demonstrates - 25 records of $56 land exactly on it. The
+        // other three bases are bare literals in src/ and a row
+        // cannot spell them.
+        "name": "10392",
+        "control": 0x10392,
+        "port": "sis_armreset",
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        /* record 24 of the $56 array is at 24 * $56 = $810, so its
+           status pair is at $828 - not $82E, which an earlier draft
+           had and which the teeth test caught by PASSING */
+        "after": [[AT.sis_cells + 0x18, 2],
+                  [AT.sis_cells + 0x828, 2],
+                  [AT.sis_marbrec + 0x18, 2],
+                  [AT.sis_marbrec + 0x94, 2],
+                  [AT.sis_cells + 0x866 + 0x18, 2],
+                  [AT.sis_cells + 0x866 + 0x138, 2]],
+        // First fire is frame 245, from the census.
+        "warmup": 240,
+        "answer": false
     }
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
     // the pair is the reason: $14950 inside $1493C is $14966's ONLY

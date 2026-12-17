@@ -107,6 +107,7 @@ void rom3_14966(uint32_t slot);
 void rom3_1493c(void);
 void rom3_18e6c(int32_t a, int32_t b);
 void rom3_286ee(uint32_t wordaddr, int32_t idx);
+void rom3_10392(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1894,4 +1895,41 @@ __attribute__((section(".rom3_shim"))) void rom3_286ee(uint32_t wordaddr,
                                                        int32_t idx)
 {
     sis_286ee(ROM3_MEM, &rom3_slotword, wordaddr, (int8_t)idx);
+}
+
+/* $10392: clear every object array.
+ *
+ * Six loops, one per array, each writing +$18 of 0 and +$19 of the
+ * loop counter. It is the best citation this port has for the object
+ * system docs/record-format.md describes, and it settles two things
+ * the rest of the evidence only suggested: that +$19 IS the index
+ * within its own array, because this is what assigns it, and that
+ * there are SIX arrays, the sixth being $400A9C on a $56 stride with
+ * 25 records.
+ *
+ * NO ARGUMENTS AT ALL. The ROM's entry takes none and every base is
+ * one of its own immediates, so the context is six addresses and the
+ * shim is a bare call.
+ *
+ * THE FIELD NAMES ARE BORROWED AND MISLEADING, which board.c has
+ * too: f0ba, f096, f07a, f006, effe and f016 are named for the
+ * EXTENT TABLES in ROM, but they hold the RECORD ARRAY bases in work
+ * RAM that those tables point at. Kept as they are so this and
+ * board_arms stay one transcription rather than two spellings.
+ *
+ * THE ORDER IS THE ROM'S, largest stride last, and the arrays are
+ * contiguous: $400A9C plus 25 * $56 is exactly $401302. */
+static const struct sis_armreset rom3_arms = {
+    .mem = ROM3_MEM,
+    .f0ba = 0x4019F8u, /* 10 on $38 */
+    .f096 = 0x401890u, /* 9 on $28 */
+    .f07a = 0x401482u, /* 7 on $42, the acid pools */
+    .f006 = 0x401302u, /* 4 on $60 */
+    .effe = SIS_MARBREC_ADDR, /* 2 on $7C */
+    .f016 = SIS_CELLS_ADDR    /* 25 on $56 */
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_10392(void)
+{
+    sis_armreset(&rom3_arms);
 }

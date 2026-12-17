@@ -222,26 +222,57 @@ void sis_armreset(const struct sis_armreset *t)
     const uint32_t base[6] = {
         t->f0ba, t->f096, t->f07a, t->f006, t->effe, t->f016
     };
+    /* The $60 entry is the actor struct's own size rather than a
+     * fourth spelling of it: records.h asserts that against the
+     * immediate $1493C holds, so a stride that drifted from the
+     * layout would not build. The other five have no struct yet. */
     static const uint8_t stride[6] = {
-        0x38, 0x28, 0x42, 0x60, 0x7C, 0x56
+        0x38, 0x28, 0x42, (uint8_t)SIS_ACTOR_STRIDE, 0x7C, 0x56
     };
     static const uint8_t count[6] = { 10, 9, 7, 4, 2, 25 };
     uint8_t *mem = t->mem;
     unsigned int p;
 
-    for (p = 0; p < 6; p++) {
+    /* THE TABLES ARE HOISTED AND THE SIXTH ARRAY IS ITS OWN LOOP,
+     * because the ROM has no tables at all: $10392 is six unrolled
+     * walks, each with its base as an immediate and its count as a
+     * literal compare. Reading stride[p] and count[p] back on every
+     * one of the 57 iterations, and testing `p == 5` there too, is
+     * what this port was paying for the table it keeps. */
+    for (p = 0; p < 5; p++) {
         uint32_t r = base[p];
+        uint32_t st = stride[p];
+        unsigned int n = count[p];
         unsigned int i;
 
-        for (i = 0; i < count[p]; i++) {
-            mem[r + 0x18u] = 0;
-            if (p == 5) {
-                setup_put32(mem, r + 0x10u, 0);
-                setup_put32(mem, r + 0x0Cu, 0);
-                mem[r + 0x1Fu] = 0;
-            }
-            mem[r + 0x19u] = (uint8_t)i;
-            r += stride[p];
+        for (i = 0; i < n; i++) {
+            mem[r + SIS_REC_AT(status)] = 0;
+            mem[r + SIS_REC_AT(index)] = (uint8_t)i;
+            r += st;
+        }
+    }
+
+    /* The sixth clears four more fields per record, which is the
+     * only reason the loop above was ever asking which array it was
+     * on. */
+    {
+        uint32_t r = base[5];
+        unsigned int i;
+
+        for (i = 0; i < count[5]; i++) {
+            mem[r + SIS_REC_AT(status)] = 0;
+            setup_put32(mem, r + SIS_REC_AT(pos_y), 0);
+            setup_put32(mem, r + SIS_REC_AT(pos_x), 0);
+            /* +$1F IS NOT IN THE SHARED PREFIX and deliberately
+             * stays a literal. The prefix ends at +$1B because this
+             * very loop clears +$1F as a BYTE, where type 4 has a
+             * four-byte animation pointer covering +$1C to +$1F -
+             * so whatever this kind keeps there, it is its own and
+             * not something the six arrays agree on. It earns a
+             * name when this kind earns a struct. */
+            mem[r + 0x1Fu] = 0;
+            mem[r + SIS_REC_AT(index)] = (uint8_t)i;
+            r += 0x56u;
         }
     }
 }
@@ -3806,7 +3837,7 @@ void sis_foetick(uint32_t slot, const struct sis_foetick *t)
     uint8_t *mem;
     uint8_t mode;
 
-    if (at_b(slot + SIS_ACTOR_AT(status)) == 0u)
+    if (at_b(slot + SIS_REC_AT(status)) == 0u)
         return;
     s = t->step;
     mem = s->mem;
