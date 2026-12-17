@@ -5586,12 +5586,26 @@ int main(void)
          * bytes to column, row, and word tables. */
         /* THIS BLOCK'S OWN IMAGE: sis_emitpen reaches its thirteen
          * tables through SIS_AT now, so the base has to name the
-         * buffer this fixture stages them in. */
+         * buffer this fixture stages them in.
+         *
+         * THE WORD TABLES ARE ATARI'S OWN, nineteen entries each, read
+         * out of the cartridge at $24CC4 and its $26 neighbours, and
+         * staging them in FULL is the point of this fixture rather
+         * than a detail of it. The column selector hands the four rows
+         * four UNRELATED indices - arm 0 takes 6, 15, 17, 10 and its
+         * mirror takes 12, 18, 13, 2 - so a fixture that stages only a
+         * consecutive run cannot tell a table walk from a value step.
+         * The old one staged exactly that, and agreed with a port that
+         * emitted c, c+1, c+2, c+3.
+         *
+         * SPACED $40 APART because nineteen words need 38 bytes. The
+         * old $20 spacing ran w3a into w3b, which is the other reason
+         * these could not be staged whole. */
         static uint8_t mem[0x1000];
         static const struct sis_emitpen et = {
             0x100, 0x120, 0x200, 0x300, 0x340, 0x380,
-            0x3C0, 0x3E0, 0x400, 0x420, 0x440, 0x460,
-            0x480,
+            0x3C0, 0x400, 0x440, 0x480, 0x4C0, 0x500,
+            0x540,
         };
         static const uint8_t map[16] = {
             0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 6, 0, 220, 144,
@@ -5606,29 +5620,59 @@ int main(void)
             255, 255, 255, 255, 255, 255, 1, 2, 1, 0, 2, 5, 3,
             0, 2, 6, 8, 4,
         };
-        static const uint16_t w0[12] = {
-            0x9ABA, 0x9ABB, 0x9ABC, 0x9ABD, 0x9ABE, 0x9ABF,
-            0x9AC2, 0x9AC6, 0x9AC7, 0x9ACA, 0x9ACB, 0x9ACE,
+        /* $24D10, $24CC4 and $24D5C: the three words a row-0 triplet
+         * takes, in the order $1D0DE makes them. */
+        static const uint16_t w0[19] = {
+            0x9AB4, 0x9AB5, 0x9AB6, 0x9AB7, 0x9AB8, 0x9AB9, 0x9ABA,
+            0x9ABB, 0x9ABC, 0x9ABD, 0x9ABE, 0x9ABF, 0x9AC2, 0x9AC6,
+            0x9AC7, 0x9ACA, 0x9ACB, 0x9ACE, 0x9AD2,
         };
-        static const uint16_t w1[12] = {
-            0xF00A, 0xF00B, 0xF00C, 0xF00D, 0xF00E, 0xF00F,
-            0xF012, 0xF016, 0xF017, 0xF01A, 0xF01B, 0xF01E,
+        static const uint16_t w1[19] = {
+            0xF004, 0xF005, 0xF006, 0xF007, 0xF008, 0xF009, 0xF00A,
+            0xF00B, 0xF00C, 0xF00D, 0xF00E, 0xF00F, 0xF012, 0xF016,
+            0xF017, 0xF01A, 0xF01B, 0xF01E, 0xF022,
         };
-        static const uint16_t w2[12] = {
-            0x9F8A, 0x9F8B, 0x9F8C, 0x9F8D, 0x9F8E, 0x9F8F,
-            0x9F92, 0x9F96, 0x9F97, 0x9F9A, 0x9F9B, 0x9F9E,
+        static const uint16_t w2[19] = {
+            0x9F84, 0x9F85, 0x9F86, 0x9F87, 0x9F88, 0x9F89, 0x9F8A,
+            0x9F8B, 0x9F8C, 0x9F8D, 0x9F8E, 0x9F8F, 0x9F92, 0x9F96,
+            0x9F97, 0x9F9A, 0x9F9B, 0x9F9E, 0x9FA2,
         };
+        /* $24DA8, $24DCE and $24DF4: the third word rows 1, 2 and 3
+         * take in place of w2. Unlike the three above these are NOT a
+         * run, which is what makes a wrong index visible here. */
+        static const uint16_t w3a[19] = {
+            0xBF84, 0x0120, 0x0124, 0xBF84, 0x0128, 0xBF84, 0x012C,
+            0xBF84, 0xBF84, 0x0130, 0x0134, 0xBF84, 0x0138, 0x013C,
+            0xBF84, 0x0140, 0xBF84, 0x0144, 0x0148,
+        };
+        static const uint16_t w3b[19] = {
+            0xF004, 0xF004, 0x9086, 0xF004, 0xF004, 0xF004, 0x928A,
+            0xF004, 0xF004, 0xF004, 0x940E, 0xF004, 0x9512, 0x9616,
+            0xF004, 0x971A, 0xF004, 0x014C, 0x0150,
+        };
+        static const uint16_t w3c[19] = {
+            0xDF84, 0xDF84, 0x0154, 0xDF84, 0xDF84, 0xDF84, 0x0158,
+            0xDF84, 0xDF84, 0xDF84, 0x015C, 0xDF84, 0x0160, 0x0164,
+            0xDF84, 0x0168, 0xDF84, 0x016C, 0x0170,
+        };
+        /* Pen 5 maps to 2, so the row selector is all zeroes and the
+         * column arm is 6, 15, 17, 10. Every third word is w2's. */
         static const uint16_t e3[12] = {
-            0x9ABA, 0xF00A, 0x9F8A, 0x9ABB, 0xF00B, 0x9F8B,
-            0x9ABC, 0xF00C, 0x9F8C, 0x9ABD, 0xF00D, 0x9F8D,
+            0x9ABA, 0xF00A, 0x9F8A, 0x9ACA, 0xF01A, 0x9F9A,
+            0x9ACE, 0xF01E, 0x9F9E, 0x9ABE, 0xF00E, 0x9F8E,
         };
+        /* Pen 34 is $1C, the mirrored arm 12, 18, 13, 2, and its
+         * group offset is 7 - so these land at buf+42. */
         static const uint16_t edir[12] = {
-            0x9AC2, 0xF012, 0x9F92, 0x9AC6, 0xF016, 0x9F96,
-            0x9AC7, 0xF017, 0x9F97, 0x9ACA, 0xF01A, 0x9F9A,
+            0x9AC2, 0xF012, 0x9F92, 0x9AD2, 0xF022, 0x9FA2,
+            0x9AC6, 0xF016, 0x9F96, 0x9AB6, 0xF006, 0x9F86,
         };
+        /* Pen 22 is $10, the same arm, but its rows are 1, 2, 3, 0 -
+         * so the third word walks w3a, w3b, w3c and then w2, each at
+         * its own column. */
         static const uint16_t ec[12] = {
-            0x9AC2, 0xF012, 0x0138, 0x9AC6, 0xF016, 0x9616,
-            0x9AC7, 0xF017, 0xDF84, 0x9ACA, 0xF01A, 0x9F9A,
+            0x9AC2, 0xF012, 0x0138, 0x9AD2, 0xF022, 0x0150,
+            0x9AC6, 0xF016, 0x0164, 0x9AB6, 0xF006, 0x9F86,
         };
         unsigned int i;
         unsigned int k;
@@ -5642,41 +5686,51 @@ int main(void)
             mem[et.row + i] = row[i];
         for (i = 0; i < 33; i++)
             mem[et.row + 9 + i] = rowx[i];
-        for (i = 0; i < 12; i++) {
-            put16(mem, et.w0 + (6 + i) * 2, w0[i]);
-            put16(mem, et.w1 + (6 + i) * 2, w1[i]);
-            put16(mem, et.w2 + (6 + i) * 2, w2[i]);
+        for (i = 0; i < 19; i++) {
+            put16(mem, et.w0 + i * 2, w0[i]);
+            put16(mem, et.w1 + i * 2, w1[i]);
+            put16(mem, et.w2 + i * 2, w2[i]);
+            put16(mem, et.w3a + i * 2, w3a[i]);
+            put16(mem, et.w3b + i * 2, w3b[i]);
+            put16(mem, et.w3c + i * 2, w3c[i]);
         }
-        put16(mem, et.w3a + 12 * 2, 0x0138);
-        put16(mem, et.w3b + 13 * 2, 0x9616);
-        put16(mem, et.w3c + 14 * 2, 0xDF84);
+        /* Only column 12 of the else arm is reached, and staging it
+         * alone keeps w3f clear of the buffer below. */
         put16(mem, et.welse + 12 * 2, 0x010C);
         put16(mem, et.w3e + 12 * 2, 0xCF92);
         put16(mem, et.w3f + 12 * 2, 0x8F92);
-        memset(mem + et.buf, 0, 24);
+        /* $1D0B6 gives each pen group its OWN slice of the buffer,
+         * buf + (pen >> 2) * 6, so the fill has to run past every base
+         * this block reaches and each check names its offset. */
+        memset(mem + et.buf, 0x5A, 0xC0);
         sis_emitpen(5, &et);
         for (k = 0; k < 12; k++)
             check(get16(mem, et.buf + k * 2) == e3[k],
                   "emit map");
-        memset(mem + et.buf, 0, 24);
+        memset(mem + et.buf, 0x5A, 0xC0);
         sis_emitpen(34, &et);
         for (k = 0; k < 12; k++)
-            check(get16(mem, et.buf + k * 2) == edir[k],
+            check(get16(mem, et.buf + 42 + k * 2) == edir[k],
                   "emit dir");
-        memset(mem + et.buf, 0, 24);
+        /* The group offset itself: pen $1C shifts to 7, so the seven
+         * triplets below its base stay as the fill left them. */
+        for (k = 0; k < 21; k++)
+            check(get16(mem, et.buf + k * 2) == 0x5A5A,
+                  "emit dir base");
+        memset(mem + et.buf, 0x5A, 0xC0);
         sis_emitpen(22, &et);
         for (k = 0; k < 12; k++)
-            check(get16(mem, et.buf + k * 2) == ec[k],
+            check(get16(mem, et.buf + 24 + k * 2) == ec[k],
                   "emit codes");
-        memset(mem + et.buf, 0, 24);
+        memset(mem + et.buf, 0x5A, 0xC0);
         sis_emitpen(90, &et);
-        check(get16(mem, et.buf) == 0x010C, "emit else0");
-        check(get16(mem, et.buf + 2) == 0xCF92, "emit else1");
-        check(get16(mem, et.buf + 4) == 0x8F92, "emit else2");
-        check(get16(mem, et.buf + 6) == 0, "emit elsend");
-        memset(mem + et.buf, 0xAA, 24);
+        check(get16(mem, et.buf + 126) == 0x010C, "emit else0");
+        check(get16(mem, et.buf + 128) == 0xCF92, "emit else1");
+        check(get16(mem, et.buf + 130) == 0x8F92, "emit else2");
+        check(get16(mem, et.buf + 132) == 0x5A5A, "emit elsend");
+        memset(mem + et.buf, 0xAA, 0xC0);
         sis_emitpen(94, &et);
-        for (k = 0; k < 12; k++)
+        for (k = 0; k < 0xC0; k++)
             check(mem[et.buf + k] == 0xAA, "emit neg");
     }
     {

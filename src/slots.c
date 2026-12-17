@@ -2933,7 +2933,7 @@ void sis_recctl(uint32_t rec, int32_t sub, uint32_t ptr)
  * table and cost every enemy that spawns on terrain. */
 void sis_emitpen(int pen, const struct sis_emitpen *t)
 {
-    uint32_t col;
+    uint32_t coltab;
     uint32_t rowtab;
     uint32_t out;
     int n;
@@ -2942,13 +2942,28 @@ void sis_emitpen(int pen, const struct sis_emitpen *t)
         pen = (int)(int8_t)at_b(t->map + (uint32_t)pen);
     else
         pen -= 6;
-    col = (uint32_t)(int8_t)at_b(t->col +
-                                (uint32_t)(((pen - 7) & 3) + 7) * 4u);
+    coltab = t->col + (uint32_t)(((pen - 7) & 3) + 7) * 4u;
     rowtab = t->row + (uint32_t)(pen >> 2);
-    out = t->buf;
+    /* THE TWO (pen >> 2) OFFSETS EXTEND DIFFERENTLY, and the ROM is
+     * explicit about it. $1D0C4 sign extends the word into A3, so the
+     * row selector walks backwards for a negative pen; $1D0B6 reaches
+     * A2 through `mulu.w #3`, an UNSIGNED multiply of the low word, so
+     * the same pen puts the output buffer $5FFCA above the base rather
+     * than six bytes below it. Spelled as a zero extended word for
+     * that reason - a plain signed multiply agrees on every positive
+     * pen and silently differs on the rest. */
+    out = t->buf + (uint32_t)(uint16_t)(int16_t)(pen >> 2) * 3u * 2u;
     n = 0;
     for (;;) {
         int row = (int)(int8_t)at_b(rowtab);
+        /* READ FRESH FROM THE TABLE, never stepped as a value. $1D1D8
+         * advances A1, the POINTER into the column selector, and every
+         * `move.b (A1),D0` re-reads it, so the four rows take four
+         * unrelated indices. The arms are arcs - $24CB4 reads
+         * 02 0D 12 0C and its mirror 0C 12 0D 02 - and a port that
+         * stepped the VALUE emitted 2, 3, 4, 5 instead, flattening
+         * every arc into a ramp. */
+        uint32_t col = (uint32_t)(int8_t)at_b(coltab);
 
         if (row < 0)
             return;
@@ -2976,7 +2991,7 @@ void sis_emitpen(int pen, const struct sis_emitpen *t)
             at_put16(out + 4u, at_u16(t->w3c + col * 2u));
         }
         out += 6u;
-        col += 1u;
+        coltab += 1u;
         rowtab += 1u;
         n++;
         if (n >= 4)
