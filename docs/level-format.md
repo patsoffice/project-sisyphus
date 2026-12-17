@@ -16,11 +16,6 @@ There are six races, and the ROM carries six of each per-level table.
 That count is worth stating first because it is the sanity check on
 every table below: a seventh entry means the table is not per-level.
 
-It has already caught one. `$239A0` is indexed by the level word and
-looks per-level at the call site, and it holds TWELVE words - so it is
-level-selected rather than level-sized, and it is not in this list.
-Count the entries, not just the index.
-
 | what | where | per level |
 |---|---|---|
 | level directory | `$2BE00` | one long -> header address |
@@ -28,6 +23,8 @@ Count the entries, not just the index.
 | spawn-point list | `$1EF1A` | one long -> `$FF`-terminated list |
 | level slice | `$1FC10` | `$C3` words |
 | a byte table | `$24994` | one byte, argument to `$2FFB8` |
+| a word table | `$239A0` | one word, into `$400662` |
+| a word table | `$239AC` | one word, into `$400664` |
 
 ## The directory, and how a level is selected
 
@@ -104,31 +101,36 @@ where reading the bytes CANNOT be checked against a consumer, which is
 this document's whole method - so the shape above is an observation
 and the unit is left open.
 
-### `$239A0`: indexed by the level, and NOT a six-entry table
+### `$239A0` and `$239AC`: two tables, not one
 
-Found while chasing the gap. `$16EC6` - the other writer of
-`sis_lvlrec`, which performs the same `$2BE00 + level*4` load as
-`$1A236` - then does:
+`$16EC6` - the other writer of `sis_lvlrec`, which performs the same
+`$2BE00 + level*4` load as `$1A236` - fills both of the cells
+`$1A236` had cleared and set:
 
 ```c
-at_put16(0x400662u, at_u16(0x239A0u + (uint32_t)level * 2u));
+at_put16(0x400662u, at_u16(0x239A0u + (uint32_t)level * 2u));  /* $16F1E */
+at_put16(0x400664u, at_u16(0x239ACu + (uint32_t)level * 2u));  /* $16F24 */
 ```
 
-A word, indexed by the level word, into the cell `$1A236` had cleared
-and which then goes to `$2FFB8`. So far so per-level.
+and hands each to `$2FFB8` and `$2FF28` in turn.
 
-**But the table is twelve words, not six**: `0, 1, 1, 1, 1, 1, 1, 2,
-2, 3, 3, 0`, after which the data at `$239B8` changes character
-entirely. The six a level can reach are the first six - `0, 1, 1, 1,
-1, 1` - and the other six are reached by something else, or belong to
-a different table that abuts this one.
+THIS TOOK TWO CORRECTIONS AND BOTH ARE WORTH KEEPING. The first draft
+called `$239A0` a per-level table on the strength of its index alone,
+without counting entries. The second read twelve words there -
+`0, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 0` - and concluded it was
+level-selected rather than level-sized, which was the right caution
+and the wrong answer. `$239AC` is `$239A0 + $C`, so the twelve are
+**two six-entry tables that abut**:
 
-Which is the sanity check at the top of this document doing its job
-rather than an exception to it. "A seventh entry means the table is
-not per-level" was written to catch exactly this, and an earlier draft
-of this section had listed `$239A0` with the six on the strength of
-the INDEX alone, without counting the entries. Indexing by the level
-makes a table level-SELECTED; it does not make it level-SIZED.
+| table | into | level 1-6 |
+|---|---|---|
+| `$239A0` | `$400662` | 0, 1, 1, 1, 1, 1 |
+| `$239AC` | `$400664` | 1, 2, 2, 3, 3, 0 |
+
+Both belong in the six-of-everything list. Counting the entries was
+the right instinct; what it needed was the OTHER reader, and one
+routine reading a table twice at two bases is exactly how a single
+table of twice the length gets manufactured.
 
 ## The header
 
@@ -155,15 +157,15 @@ branches on.
 | `+$04` | long | `$08079C` | `$081C30` | `$16F98` | a `$080000` pointer the playfield writer walks |
 | `+$08` | long | `$02C1EA` | `$02E28A` | `$1A462` | a BITSTREAM, one bit per strip, sixteen to a word |
 | `+$0C` | long | `$02C26E` | `$02E32A` | `$18FD2` | the run-length reference stream, expanded by `$18FD0` |
-| `+$10` | word | `$C0F0` | `$C114` | - | UNKNOWN. `$C0`/`$C1` high byte in both |
-| `+$12` | word | `$0168` | `$0380` | `$16FB8` | a count, taken as `(v >> 3) - 1`, on a LEVEL 5 ONLY path |
-| `+$14` | 4 bytes | `11 11 10 12` | `7D 7C 7B 7E` | - | UNKNOWN. Four related-looking bytes |
+| `+$10` | word | `$C0F0` | `$C114` | `$16F44`, `$13F2C` | the level's ORIGIN, signed, copied to `$40097C` |
+| `+$12` | word | `$0168` | `$0380` | `$16F5A`, `$16FB8` | added to the origin on LEVEL 5 only - the upward race's displacement |
+| `+$14` | 2 words | `$1111 $1012` | `$7D7C $7B7E` | `$259EE` | the marbles' START TILES, one word per player |
 | `+$18` | word | `$A0` | `$EE` | `$1A4AA`, `$17806` | the level's HEIGHT in rows, and one reference word per row |
 | `+$1A` | word | `$42` | `$6E` | `$1A45A` | the STRIP count - one painter call each |
 | `+$1C` | long | `$02BFD2` | `$02DF1A` | `$1A4D0` | a table of 8-byte strip records, `+$1A` of them |
 | `+$20` | long | `$02BFA2` | `$02DEDE` | `$1AE44` | a table of stream pointers, indexed by a strip's `top & $1F` |
 | `+$24` | word | `$A0` | `$3D6` | `$1A470` | a count, doubled and added to `$40065A` |
-| `+$26` | long | `$081874` | `$08087E` | board.c | a pointer into the `$080000` ROM |
+| `+$26` | long | `$081874` | `$08087E` | `$16F34` | the search table's BASE, copied to `$40065A` |
 | `+$2A` | long | `$080832` | `$081DCE` | `$16F9E` | a `$080000` pointer the playfield writer adds to |
 | `+$2E` | long | `$02C27C` | `$02E358` | - | first of a run of in-blob pointers, stride PER LEVEL |
 
@@ -208,14 +210,73 @@ downward. So the one level-specific branch in the playfield writer is
 the one level whose traversal is inverted, which is the reading to
 start from rather than treating `== 4` as a magic number.
 
-`(v >> 3) - 1` gives 111 there against a strip count of 110, which is
-suggestive and not asserted. Level 1's `$168` would give 44 against 66
-strips, and that path never runs for it anyway - so the two values are
-not comparable and only level 5's is in use.
+`$16FB8` takes it as `(v >> 3) - 1`, which is 111 against a strip
+count of 110 - suggestive and not asserted. The section below has what
+the field IS; this one is only about why the gate exists.
 
 The level word is ZERO-BASED, which is what makes `== 4` the fifth
 race: `$1A236` starts a run with `clr.w ($400394)`, and the directory
 indexes from there.
+
+### `+$10` and `+$12`: the origin, and the upward race's addend
+
+`$16EC6` ends by setting `$40097C` from them, and the two are the same
+kind of thing:
+
+```c
+at_put32(0x40097Cu, (int32_t)(int16_t)hdr->origin);      /* $16F4A */
+if (at_s16(SIS_TILT_STATE_ADDR) == 4)                    /* level 5 */
+    at_put32(0x40097Cu,
+             at_s32(0x40097Cu) + (int32_t)(int16_t)hdr->origin_up);
+```
+
+`+$10` is SIGNED and large and negative - `$C0F0` is -16144, `$C114` is
+-16108 - and `$40097C` is `.total` in `src/board.c`, whose own comment
+already said "from lvlrec+$10".
+
+**Five sites read `+$10` back the same way**: `$134A8`, `$13F2C`,
+`$144F8`, `$1450F` and the write at `$16F44`, each doing
+`($40097C) - (+$10)` and shifting right 3 or 4. So the field is the
+reference point every position is measured from, and the difference is
+what the game actually works in.
+
+Which makes `+$12` legible too. For five races the difference is
+exactly ZERO, because `$40097C` is just `+$10`. For level 5 it is
+`+$12`, so `(total - origin) >> 3` is 112 there and nothing anywhere
+else - the upward race starts displaced, and `+$12` is that
+displacement. One field, one level, one reason.
+
+### `+$14`: where the marbles start
+
+Two words, and `sis_setup` (`$259B4`) indexes them by the SLOT:
+
+```c
+u1 = setup_u16(mem, pos_base + 0x14u + (uint32_t)s * 2u);   /* $259EE */
+slot[0x0C] = ((u1 >> 8) & 0xFF) * 0x80000 + 0x40000;        /* X */
+slot[0x10] = ( u1       & 0xFF) * 0x80000 + 0x40000;        /* Y */
+```
+
+A word per player - X in the high byte, Y in the low, each scaled by
+`$80000` with `$40000` added, which is the tile-center bias the spawn
+points use in their own form. The loop bound is the player count at
+`$400396`, so **the table is two words because the game is two
+players**, which is why the field is four bytes and not some other
+size.
+
+The starts, as tiles:
+
+| level | player 1 | player 2 |
+|---|---|---|
+| 1 | (17, 17) | (16, 18) |
+| 5 | (125, 124) | (123, 126) |
+
+Adjacent in both, which is the check that the byte order is the right
+way round: swapping X and Y would put the two marbles the same
+distance apart, but reading the words as one long would not.
+
+The ROM spells the high-byte extract as `asr.w #8` with a count of 0 -
+the 68000 encodes a shift of 8 as 0 - which is worth knowing before
+mistaking it for `asr.w #1` in a hand decode.
 
 ### `+$00`: the tile-class key table, two loads deep
 
@@ -478,15 +539,15 @@ struct sis_level_header {
     uint32_t pf_src;       /* +$04  $080000, the playfield writer's   */
     uint32_t strip_bits;   /* +$08  one bit per strip, 16 to a word   */
     uint32_t ref_stream;   /* +$0C  (count,value) pairs, 0-terminated */
-    uint16_t unknown_10;   /* +$10  $C0F0 / $C114                     */
-    uint16_t pf_count;     /* +$12  used as (v >> 3) - 1, LEVEL 5     */
-    uint8_t  unknown_14[4];/* +$14  11 11 10 12 / 7D 7C 7B 7E         */
+    int16_t  origin;       /* +$10  the level's origin -> $40097C     */
+    int16_t  origin_up;    /* +$12  added to origin on LEVEL 5 only   */
+    uint16_t start[2];     /* +$14  per player: X high, Y low byte    */
     uint16_t rows;         /* +$18  height, and the reference count   */
     uint16_t strips;       /* +$1A  painter calls per band            */
     uint32_t strip_recs;   /* +$1C -> strips * sis_level_strip        */
     uint32_t stream_tab;   /* +$20 -> longs, indexed by top & $1F     */
-    uint16_t search_count; /* +$24  doubled onto $40065A              */
-    uint32_t pf_b;         /* +$26  $080000                           */
+    uint16_t search_count; /* +$24  entries in the +$26 table         */
+    uint32_t search_tab;   /* +$26  -> $40065A; +$24 counts it        */
     uint32_t pf_c;         /* +$2A  $080000                           */
     /* +$2E: a run of in-blob pointers, stride PER LEVEL. Not an
      * array, not sized, and deliberately not declared. */
@@ -553,14 +614,15 @@ than terminates. Neither has a header or a length.
 - how a tile class becomes a TILE: the key table's displacement is the
   classification, and what consumes it to pick graphics is the other
   side of this seam and not documented here
-- `+$04`, `+$10` and `+$14`, now the only header fields with no
-  reader traced. `+$04` looks like a `$080000` pointer and is
-  conspicuously absent from board.c's list of the ones this port
-  reads, so it may have none
 - `$2BE18`-`$2BEE1`, the 202 bytes between the directory and the
-  first header
-- the key table `$1AA38` reaches through `sis_lvlrec`
-- what `$2FFB8` does with `$24994`'s per-level byte
+  first header, which nothing references
+- the run of in-blob pointers from `+$2E`, whose stride differs per
+  level so it is not an array
+- what `$2FFB8` does with `$24994`'s per-level byte, and what the
+  `$239A0`/`$239AC` words mean once it has them
+- what `+$04`, `+$26` and `+$2A` point AT. Their readers are known -
+  the playfield writer and the search-table copy - but the data at
+  the far end has not been read
 
 ## Method, for whoever extends this
 
