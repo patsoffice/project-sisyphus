@@ -994,6 +994,23 @@ romelf: $(BUILD)/marble.elf
 $(BUILD)/marble.elf: tools/romelf.py tools/rom_functions.txt | $(BUILD)
 	python3 tools/romelf.py --out $@
 
+# THE PROFILING FORM, and a different artifact on purpose. The ELF
+# above names routines and carries NO ROM bytes, which is what makes it
+# safe anywhere; it cannot answer "which function is this PC in",
+# because its symbols are absolutes in an empty .text. This one embeds
+# the local dump, links it at the Atari layout and sizes every symbol,
+# so a sampled PC resolves.
+#
+# IT CARRIES ATARI BYTES. Like every other ROM-derived artifact it
+# lands under build/, which is gitignored, and it is never committed or
+# distributed. It is also not a prerequisite of anything: nothing in
+# the gate set reads it, so a tree without atari-assets/ still builds.
+romelf-code: $(BUILD)/marble-code.elf
+
+$(BUILD)/marble-code.elf: tools/romelf.py tools/rom_functions.txt \
+                          $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
+	python3 tools/romelf.py --with-code --out $@
+
 # Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
 test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
 	dd if=/dev/zero of=$(TEST) bs=1024 count=544 status=none
@@ -1054,5 +1071,5 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # without the .PHONY marking.
 .PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
 	check-membus clean-tests callsites candidates census wirecheck \
-	test-image clean lint-python romelf sizediff \
+	test-image clean lint-python romelf romelf-code sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
