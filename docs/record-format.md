@@ -171,11 +171,10 @@ is the one that does it.
   the player count is, and are NOT one per player. What type 2's two
   records are is still open - the game's ENEMY marble is not among
   them, being a type 4 in mode 1, as measured below.
-- **`+$19` is the index WITHIN a type**, not a global object id. Read
-  off the live machine, type 4's four records carry 0, 1, 2, 3 and
-  type `$0E`'s seven carry 0 through 6. That is what makes
-  `foe_target` correct: it stores a PLAYER's `+$19`, which is 0 or 1,
-  and indexes type 1's two-pointer table with it.
+- **`+$19` is the index WITHIN a type**, not a global object id, and
+  the ROM says so rather than the observation: `$10392` assigns it.
+  That is what makes `foe_target` correct - it stores a PLAYER's
+  `+$19`, which is 0 or 1, and indexes type 1's two-pointer table.
 
 `sis_extents` has further cases past this table - `$29` and `$2A`
 among them - so the types above are the ones with pointer tables, not
@@ -210,6 +209,76 @@ records 1 and 2 held it at 0.
 Note `+$1B` does NOT separate them - records 2 and 3 both carry 3 -
 which is one reason that field is called `spawn_attr` rather than
 anything suggesting a kind.
+
+### `$10392` ENUMERATES THE ARRAYS, AND ASSIGNS `+$19`
+
+The single best citation for this whole section, found late. `$10392`
+is the reset that clears every object array, and each of its six
+loops writes `+$18 = 0` and `+$19 = the loop counter`:
+
+```c
+/* $10392, one loop per array */
+static void sis_armreset(void)
+{
+    clear(0x4019F8u, 0x38u, 10);  /* type $0F        */
+    clear(0x401890u, 0x28u,  9);  /* types 7, 8, 9   */
+    clear(0x401482u, 0x42u,  7);  /* type $0E        */
+    clear(0x401302u, 0x60u,  4);  /* type 4          */
+    clear(0x4009A4u, 0x7Cu,  2);  /* type 2          */
+    clear(0x400A9Cu, 0x56u, 25);  /* see below       */
+}
+```
+
+Three things fall out:
+
+- **`+$19` is assigned, not inferred.** Every loop stores its counter
+  there, so the field IS the index within its own array. The reading
+  taken off the live machine and the ROM agree.
+- **there is a SIXTH array**, `$400A9C` on a `$56` stride with 25
+  records, and `$400A9C + 25 * $56` is exactly `$401302` - so the
+  arrays are contiguous in work RAM, which is the chain
+  `tools/memmap.py` measured from the other end.
+- **that array is cleared differently**, zeroing `+$0C`, `+$10` and
+  `+$1F` as well as the usual pair, so it carries state the others
+  do not.
+
+### TYPE 2 HAS NEVER BEEN SEEN ALIVE
+
+Recorded so the next person does not re-run it. Both `$4009A4`
+records are cleared by `$10392` at game start (measured: written to 0
+at `$010412`), and watchpoints on both `+$18` bytes did not fire once
+across:
+
+- attract, through both its demo levels
+- a complete one-player game on level 1, including the marble's
+  death on the timer and the game over
+
+`src/board_rsp.c` had already measured the same thing from the other
+direction - "+$18 reads 0 after 2606 frames", with the deep fields
+"transcribed and UNEXERCISED" and the `$121B8` shell declined.
+
+The one hint about what they would be: `$158F6` treats a `+$18` of 2
+as a RESPAWN path, taking `rsp`, `sst` and `sight`, where any other
+live value takes the mover and the shell. So the state exists and is
+reachable in principle.
+
+**What this does NOT establish is that they are unused.** Type `$0E`
+read dead everywhere until it was driven to level 6, and the acid
+pools turned out to be on level 3 as well - objects spawn PART WAY
+through a level, not only at setup. Levels 2 through 6 in real play
+remain unchecked for type 2, and the level poke cannot settle it,
+because a poked level gets attract's canned inputs and never
+descends. That needs a recorded game with memory access, which is
+the gap below.
+
+### A TOOLING GAP WORTH CLOSING
+
+`disasm replay --movie` renders any frame of a real played game but
+emits only a PNG; `disasm trace --watch` reads memory and takes no
+movie. So no current path watches a record array through an actual
+playthrough. Either a `--watch` on `replay`, or loading a `.phmi`
+into the phosphor MCP server the way a JSON history loads, would
+answer the type 2 question in one run.
 
 ### Type `$0E` IS A LEVEL 6 OBJECT
 
