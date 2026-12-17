@@ -27,17 +27,16 @@ like established facts:
 
 - **there are no ghosts in this game.** `sis_1725a`, `sis_ghostall`,
   `struct sis_ghostmove` and some 470 references across src/ and
-  tests/ carry a name that persisted from an early guess. What the
-  array IS has not been established. This document calls it
-  `$17230`'s records, which is the convention it already uses for
-  `$401890`'s and `$19BAA`'s.
-- **"foe" asserts hostility that nothing checks.** `$401302`'s four
+  tests/ carry a name that persisted from an early guess. **The ROM's
+  own name for them is TYPE `$0E`** - see the type table below - and
+  this document uses that.
+- **"foe" asserts hostility nothing checks.** `$401302`'s four
   records demonstrably hold the Marble Munchers - a collision
-  regression displaced exactly these - but whether all four entries
-  are hostile is unestablished. `src/records.h` calls the layout an
-  ACTOR record: a non-player animated thing the game ticks, which is
-  all that is known. The player is definitely elsewhere, on its own
-  stride.
+  regression displaced exactly these - but the ROM calls them TYPE 4,
+  and `src/board.c` calling the shared movement tables "enemy" tables
+  is the same porter's framing: **the player and the marbles are
+  types in the SAME system**, so it is an object system, not an enemy
+  one. `src/records.h` calls the layout an ACTOR record.
 
 Renaming the code is its own commit and has not happened, so the
 source still says ghost and foe everywhere. **Where this document and
@@ -68,20 +67,69 @@ code - the same six fields appear at the same offsets:
 | `+$24` | byte | frame counter |
 | `+$25` | byte | the counter's limit |
 
-Confirmed in three kinds that share no code:
+Confirmed in three kinds whose TICK routines share no code - they do
+meet later, in `sis_extents`:
 
-- **foes**, `sis_foetick`: returns on `+$18` of 0, bumps `+$24`,
+- **type 4**, `sis_foetick`: returns on `+$18` of 0, bumps `+$24`,
   compares it against `+$25`, dispatches on `+$1A`, folds `+$00`
   into `+$0C` and `+$04` into `+$10`
-- **`$17230`'s records**, `sis_1725a`: the same five, with its own
-  stride and its own walker
-- **player slots**, `sis_setup`: writes `+$0C`, `+$10`, `+$14` and
-  `+$18`
+- **type `$0E`**, `sis_1725a`: the same five, with its own stride
+  and its own walker
+- **type 1**, the player slots, `sis_setup`: writes `+$0C`, `+$10`,
+  `+$14` and `+$18`
 
 `+$18` is the one to know. **Every tick routine tests it first and
 returns on zero**, which is why a table of dead records costs nothing
 and why an A/B row over such a table witnesses nothing - the whole of
 `$14966`'s near-vacuous row came down to this byte.
+
+## THE ROM CLASSIFIES BY TYPE NUMBER
+
+This is the organizing fact, and it was reached late. A record carries
+a TYPE, and `$1B12A` (`sis_extents`) dispatches on it to find that
+record's bounding box. Every type's record pointers live in a table in
+ROM, and **the tables are adjacent in ROM while the record arrays they
+point at are adjacent in work RAM**, so each one's end is the next
+one's start - two chains that corroborate each other, which is how
+`tools/memmap.py` measured them.
+
+| type | pointer table | record base | stride | count |
+|---|---|---|---|---|
+| 1 | `$1EFF6` | `$400018` | `$E2` | 2 |
+| 2 | `$1EFFE` | `$4009A4` | `$7C` | 2 |
+| 4 | `$1F006` | `$401302` | `$60` | 4 |
+| `$0E` | `$1F07A` | `$401482` | `$42` | 7 |
+| 7, 8, 9 | `$1F096` | `$401890` | `$28` | 9 |
+| `$0F` | `$1F0BA` | `$4019F8` | `$38` | 10 |
+
+Two things to take from it:
+
+- **a type is not one-to-one with an array.** Types 7, 8 and 9 share
+  one set of nine record pointers.
+- **types 1 and 2 are the player slots and the marbles.** Whatever the
+  system is for, it is not enemies.
+
+`sis_extents` has further cases past this table - `$29` and `$2A`
+among them - so the types above are the ones with pointer tables, not
+the whole set.
+
+### Types 4 and `$0E` are one branch
+
+`sis_extents` handles them in a SHARED case that differs in exactly
+three constants, which is the strongest evidence that they are two
+flavors of one thing:
+
+| | type 4 | type `$0E` |
+|---|---|---|
+| sequence cursor it reads | `+$58` | `+$3A` |
+| z base | `0` | `-8` |
+| z size | `$10` | `0` |
+
+The sequence offsets are the same divergence this document records
+below, arrived at independently. **The geometry says type 4 stands 16
+tall at the surface and type `$0E` is FLAT and sits 8 below it** -
+which is a physical description of each, and is as close as this port
+has come to saying what they are.
 
 ## The kinds
 
@@ -89,19 +137,18 @@ and why an A/B row over such a table witnesses nothing - the whole of
 |---|---|---|---|---|
 | player slots | `$400018` | `$E2` | 2, count at `$400396` | many |
 | marbles | `$4009A4` | `$7C` | 2 | `$158CC` |
-| actors (hold the Munchers) | `$401302` | `$60` | 4 | `$1493C` |
+| type 4, holds the Munchers | `$401302` | `$60` | 4 | `$1493C` |
 | `$401890`'s records | `$401890` | `$28` | 9 | `$18FFA` and others |
-| `$17230`'s records | UNKNOWN | `$42` | 7 | `$17230` |
+| type `$0E` | `$401482` | `$42` | 7 | `$17230` |
 | `$19BAA`'s records | `$4019F8` | `$38` | 10 | `$19BAA` |
 | wave records | `$401650` | `$10` | 36, in 3 groups of 12 | `$1844A` |
-| spawn records | `$4001DC` | `$0E` | UNKNOWN | `$18E6C` |
+| object-list slots | `$4001DC` | `$0E` | 31 | `$18E6C` |
 | HUD records | `$40098C` | `$0C` | 2 | the type `$2A` path |
 
 The strides come from the port's own headers, each of which cites the
 instruction that establishes it - `src/slots.h` and `src/dchain.h`
-carry them. `$17230`'s base has no board instance: `struct sis_17346`
-is declared and nothing in `board.c` or `board_rsp.c` wires one, so
-the array's address is not established here.
+carry them, and the type table above corroborates every one of them
+from the ROM side.
 
 **The stride is the sanity check.** A walk whose step does not match
 its array's stride is a bug, the same way a seventh entry means a
@@ -113,13 +160,13 @@ to look first.
 ## Where the kinds diverge
 
 Past the prefix, each kind adds its own. The clearest example is the
-animation sequence pointer, which exists in both `$401302`'s records
-and `$17230`'s at DIFFERENT offsets:
+animation sequence pointer, which exists in both type 4 and type
+`$0E` at DIFFERENT offsets:
 
 | kind | sequence cursor | rewind target |
 |---|---|---|
 | foes | `+$58` | `+$5C` |
-| `$17230`'s | `+$3A` | `+$3E` |
+| type `$0E` | `+$3A` | `+$3E` |
 
 Both walk a list of longs and rewind on `$FFFFFFFF`; only the offsets
 move. Fields known to be foe-specific:
@@ -137,7 +184,7 @@ on, packed with a hop height in its high word.
 ## `+$3E` IS A POINTER IN ONE KIND
 
 The one trap worth its own heading, because it has cost real bugs
-twice. On one of `$17230`'s records `+$3E` is the rewind target - a
+twice. On a type `$0E` record `+$3E` is the rewind target - a
 POINTER - and `$13344` tests the long it points AT against -1, not
 the pointer itself. A port that compared the pointer never took the
 early exit. `test_slots` had the same misreading and passed either
@@ -160,12 +207,15 @@ at single reads where that is the honest answer.
 
 Not established:
 
-- `$17230`'s array base, and what its seven records are
-- whether `$E2` player slots are a superset of `$7C` marbles, or two
-  layouts that happen to share a prefix
+- whether type 1's `$E2` slots are a superset of type 2's `$7C`, or
+  two layouts that happen to share a prefix
+- WHAT each type is in the game. The numbers are the ROM's and the
+  geometry is measured, but no type has been matched to a thing on
+  screen except type 4, which play-testing tied to the Marble
+  Munchers
+- why types 7, 8 and 9 share one array, and what distinguishes them
 - why the strides are the sizes they are - whether each is the exact
   extent of its fields or carries slack
-- the spawn record count at `$4001DC`
 - every field past the prefix in the kinds other than foes
 - what `$401890`'s nine records are for; `src/board.c` spells the base
   `B_FOERECS` while `src/dchain.h` calls them seed records, which is
