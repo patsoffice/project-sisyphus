@@ -27,9 +27,11 @@ like established facts:
 
 - **there are no ghosts in this game.** `sis_1725a`, `sis_ghostall`,
   `struct sis_ghostmove` and some 470 references across src/ and
-  tests/ carry a name that persisted from an early guess. **The ROM's
-  own name for them is TYPE `$0E`** - see the type table below - and
-  this document uses that.
+  tests/ carry a name that persisted from an early guess. The ROM
+  calls them TYPE `$0E`, and **they are the MOVING ACID POOLS** on
+  level 6 - identified from play and corroborated by their extent
+  constants, which describe something flat and sunken rather than a
+  creature. See the type table below.
 - **"foe" was a guess that happened to land.** It is kept out of the
   names anyway, and the distinction is worth keeping straight. The
   ROM calls `$401302`'s four records TYPE 4, and every live one
@@ -228,16 +230,24 @@ though - the animation sequences differ:
 
 Same region of the animation table, different sequences.
 
-**It is most likely an ACID BLOB**, and the geometry is what makes
-that more than a guess from the color. A type `$0E` box has ZERO
-HEIGHT and sits 8 BELOW the surface, where type 4 stands `$10` tall
-on it - which is the difference between a POOL and a creature. A
-green, flat, slightly sunken thing on the Ultimate Race that slides
-cell to cell is an acid blob; the extent constants said "flat and
-below" before anything had been seen on screen, and that reading was
-arrived at independently. Still short of proof: no ROM text names
-it, and this document does not claim identifications it cannot
-source.
+**TYPE `$0E` IS THE MOVING ACID POOL**, identified from play and
+corroborated by every structural fact independently:
+
+| what the code says | what an acid pool is |
+|---|---|
+| zero height, sits 8 BELOW the surface | a POOL, not a creature standing on one |
+| renders green | green |
+| mode 0, whole-cell velocity | slides cell to cell |
+| seven records, live only on level 6 | the Ultimate Race's hazard |
+
+The geometry is the part worth keeping. Type 4 stands `$10` tall ON
+the surface; type `$0E` has no vertical extent and sits below it.
+Those two constants said "flat and sunken" before anything had been
+seen on screen, which is why the identification is recorded here
+rather than held open: the extent table and the screen agree.
+
+The one honest caveat: no ROM text names it, so this is an
+identification from observation, not a string in the dump.
 
 ### How to drive any level, which is how the above was measured
 
