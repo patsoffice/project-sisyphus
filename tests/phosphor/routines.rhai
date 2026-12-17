@@ -1683,6 +1683,38 @@ fn routines(AT, LEN) {
         "warmup": 370,
         // Void: $18A86 rts with D0 holding the packed long's residue.
         "answer": false
+    },
+    #{
+        // $28F28, THE SPACE CUT: two stack arguments, no literals, no
+        // calls, and at most ONE byte written - the NUL that replaces
+        // the first space, when that space falls inside the limit.
+        //
+        // IT WITNESSES THE WRITE ARM ONLY, which is the third routine
+        // running to come out that way, so take it as the expectation
+        // rather than the exception. Both teeth tests were run:
+        //
+        //   NUL suppressed          row FAILS - control writes $00 at
+        //                           offset 1 where ours leaves $20
+        //   guard dropped entirely  row still PASSES
+        //
+        // So all twelve calls stop on a space inside the limit, and
+        // the arm that leaves a string ALONE - no space in range - is
+        // never taken here. What the row proves is that the NUL lands
+        // where the ROM puts it; diff_28f28's vectors carry the rest.
+        //
+        // `outputs` reads eight bytes off the string the argument
+        // names, because the NUL's position is what the routine
+        // decides and a single byte would only catch it in one place.
+        "name": "28F28",
+        "control": 0x28F28,
+        "port": "sis_spcterm",
+        "nargs": 2,
+        "inputs": [],
+        "outputs": [[0, 4, 0x00], [0, 4, 0x04]],
+        "after": [],
+        // First fire is frame 377, measured in attract.
+        "warmup": 370,
+        "answer": false
     }
     // $180BE IS SUBSTITUTED AND HAS NO ROW, the fourth after $1216A,
     // $1A7A8 and $1605C, and src/rom3.c carries the measurements. The

@@ -94,6 +94,7 @@ int32_t rom3_12dae(uint32_t rec);
 void rom3_180be(void);
 void rom3_18a1e(uint32_t rec);
 void rom3_26b2a(int32_t level);
+void rom3_28f28(uint32_t str, int32_t n);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1615,4 +1616,29 @@ __attribute__((section(".rom3_shim"))) void rom3_18a1e(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_26b2a(int32_t level)
 {
     sis_lvltable(level);
+}
+
+/* $28F28: cut a string at its first space, if the space fits.
+ *
+ * Twenty-five instructions, two stack arguments, no answer. Walk from
+ * the string until a space or until the byte counter reaches the
+ * limit; if it stopped on a space that is still within the limit, NUL
+ * it. A string with no space in range is left exactly as it was.
+ *
+ * BORN AS A JUMP, and it is the plainest case yet: $28F28 has NO
+ * INSTRUCTION LITERALS AT ALL. Both the string and the count come off
+ * its frame at $28F2A and $28F2E, so the context's three fields were
+ * two of the ROM's arguments plus a base that only the host needs.
+ * sis_spcterm walks a pointer from SIS_AT now and the shim marshals
+ * nothing.
+ *
+ * THE COUNTER IS A BYTE READ AS A SIGNED LONG. $28F3C ext.w's and then
+ * ext.l's it before `cmp.l D1,D0`, so a limit above $7F ends the walk
+ * by the counter going NEGATIVE at $80 rather than by reaching the
+ * limit - the port keeps the int8_t for that reason and diff_28f28
+ * pins it. */
+__attribute__((section(".rom3_shim"))) void rom3_28f28(uint32_t str,
+                                                       int32_t n)
+{
+    sis_spcterm(str, n);
 }

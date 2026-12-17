@@ -1059,13 +1059,7 @@ static void base_str(const uint8_t *text)
 
 static void run_spcterm(int32_t n)
 {
-    struct sis_spcterm t;
-
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.str_addr = ST_STR;
-    t.n = n;
-    sis_spcterm(&t);
+    sis_spcterm(ST_STR, n);
 }
 
 /* BIOS-seam fixture map, mirroring tests/models/setup_model.py:

@@ -530,13 +530,11 @@ int32_t sis_ptrmatch(uint32_t rec);
  * leaving the string alone when none fits. The counter
  * is a byte compared as a signed long; the string
  * address is a mem offset. */
-struct sis_spcterm {
-    uint8_t *mem;
-    uint32_t str_addr;
-    int32_t n;
-};
-
-void sis_spcterm(struct sis_spcterm *t);
+/* TWO ARGUMENTS, WHICH ARE BOTH THE ROM'S OWN: $28F28 reads
+ * the string and the count off its frame and carries no
+ * instruction literals at all, so the context held nothing but
+ * the base. The shim is a single jmp as a result. */
+void sis_spcterm(uint32_t str, int32_t n);
 
 /* Descriptor-and-blit pair (FUN_00028F62 and FUN_00028FA0).
  * Both stage the two position bytes of a text descriptor and

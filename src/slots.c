@@ -980,23 +980,33 @@ void sis_transplant(struct sis_transplant *t)
  * long limit, stopping at the first space, then NUL it
  * when it still fits. Lands in .text.setup with the other
  * setup leaves. */
+/* TWO ARGUMENTS, WHICH ARE BOTH THE ROM'S OWN, and no third thing to
+ * drop but the base. $28F2A and $28F2E read the string and the count
+ * off the frame as longs and the routine has NO instruction literals
+ * at all - nothing in it is a fact about the board - so the context
+ * carried exactly one field that was ours. Reaching the string through
+ * SIS_AT leaves rom3_28f28 a bare jump.
+ *
+ * THE COUNTER IS A BYTE COMPARED AS A SIGNED LONG, which is the one
+ * thing worth keeping explicit: $28F3C through $28F42 sign-extend the
+ * byte twice before `cmp.l`, so a count above $7F stops the walk by
+ * going NEGATIVE rather than by running out. */
 SIS_PLACE(".text.setup")
-void sis_spcterm(struct sis_spcterm *t)
+void sis_spcterm(uint32_t str, int32_t n)
 {
-    uint8_t *mem = t->mem;
-    uint32_t p = t->str_addr;
+    uint8_t *p = SIS_AT(str);
     int8_t c = 0;
 
     for (;;) {
-        if (mem[p] == 0x20u)
+        if (*p == 0x20u)
             break;
-        if ((int32_t)c >= t->n)
+        if ((int32_t)c >= n)
             break;
         p++;
         c = (int8_t)(c + 1);
     }
-    if ((int32_t)c < t->n && mem[p] == 0x20u)
-        mem[p] = 0;
+    if ((int32_t)c < n && *p == 0x20u)
+        *p = 0;
 }
 
 /* The shared body of $28F62 and $28FA0: the two differ only in
@@ -1040,14 +1050,8 @@ static void textfield(uint8_t *mem, const struct sis_textblit *t, int32_t value,
                  (uint8_t)width);
 
     /* $28E6E: a word compare, unlike the byte the formatter saw. */
-    if (flags == 2) {
-        struct sis_spcterm st;
-
-        st.mem = mem;
-        st.str_addr = setup_u32(mem, t->desc + 2u);
-        st.n = width;
-        sis_spcterm(&st);
-    }
+    if (flags == 2)
+        sis_spcterm(setup_u32(mem, t->desc + 2u), width);
 
     textblit(mem, t, x, y, attr, entry);
 }
