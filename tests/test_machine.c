@@ -3078,7 +3078,6 @@ static void t_10fce(void)
     static struct sis_158cc marb;
     static struct sis_19baa pub;
     static struct sis_12fd0 helper;
-    static struct sis_scoreup score;
     /* A zeroed context is NOT inert where a routine reads through
      * its own pointers: sis_12fd0 loads through helper.mem, which
      * is a null load under UBSan until it is set. */
@@ -3101,13 +3100,11 @@ static void t_10fce(void)
     memset(&marb, 0, sizeof marb);
     memset(&pub, 0, sizeof pub);
     memset(&helper, 0, sizeof helper);
-    memset(&score, 0, sizeof score);
 
     memset(&drive, 0, sizeof drive);
     memset(&blit, 0, sizeof blit);
     helper.mem = mem;
     helper.drive = &drive;
-    score.stage = &blit;
     /* marb's four leaf contexts stay null on purpose: a zeroed
      * image makes both slots status-0, which slots.h says the
      * dispatcher skips before it reads any of them. */
@@ -3118,7 +3115,9 @@ static void t_10fce(void)
     fce.marb = &marb;
     fce.pub = &pub;
     fce.helper = &helper;
-    fce.score = &score;
+    /* $28624 reads its addresses in place now, so the frame hands
+     * it the blit witness rather than a context. */
+    fce.score = &blit;
     fce.foes = M_FOES;
     fce.foe = &ftick;
 

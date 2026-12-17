@@ -1180,21 +1180,27 @@ void sis_286ee(uint8_t *mem, const struct sis_slotword *t, uint32_t wordaddr,
 }
 
 SIS_PLACE(".text.setup")
-void sis_28624(uint8_t *mem, const struct sis_scoreup *t)
+/* `mem` IS A FORWARDING HANDLE HERE, as in $13068. Every access is
+ * absolute through SIS_AT, which is what the ROM does and what
+ * `mem[addr]` cannot be: with mem a runtime parameter that is
+ * `A0 + const` indexed addressing on every read. The parameter
+ * survives only for sis_28e3c, which still takes one. */
+void sis_28624(uint8_t *mem, struct bios_blit *stage)
 {
     struct sis_textblit tb;
-    uint32_t slot = t->slots;
+    uint32_t slot = SIS_SLOTS_ADDR;
     uint8_t b = 0;
 
-    tb.desc = t->desc;
-    tb.stage = t->stage;
+    tb.desc = SIS_TEXTDESC_ADDR;
+    tb.stage = stage;
 
     /* $28698: the condition is tested first, and it compares the
      * sign-extended counter byte against the count word. */
-    while ((uint16_t)(int16_t)(int8_t)b != setup_u16(mem, t->count)) {
+    while ((uint16_t)(int16_t)(int8_t)b != at_u16(SIS_NSLOTS_ADDR)) {
         /* $2863A: the request byte is sign-extended to a long
          * before the mask, so bit 7 reads as bits 7 and up. */
-        uint32_t mask = (uint32_t)(int32_t)(int8_t)mem[t->flag];
+        uint32_t mask =
+            (uint32_t)(int32_t)(int8_t)at_b(SIS_SCORE_REQUEST_ADDR);
         /* $28638: an ASL.L by a byte count is zero at 32 and up,
          * which cpuops.h spells so the loop pays no branch. */
         uint32_t bit = asl_l(1u, b);
@@ -1204,19 +1210,19 @@ void sis_28624(uint8_t *mem, const struct sis_scoreup *t)
              * index too. The loop's own compare keeps the count
              * inside -128..127, so the counter stays under 128
              * here and the extension is the identity. */
-            int8_t x = (int8_t)mem[t->xtab + b];
+            int8_t x = (int8_t)at_b(SIS_SCOREX_ADDR + b);
 
-            sis_28e3c(mem, &tb, (int32_t)setup_u32(mem, slot + 0xBCu), 2, x, 2,
+            sis_28e3c(mem, &tb, (int32_t)at_u32(slot + 0xBCu), 2, x, 2,
                       7, b == 0 ? 0x2000 : 0x2400);
         }
         /* $2868C: the slot advances whether or not the bit was
          * set. */
-        slot += t->stride;
+        slot += SIS_PLAYER_STRIDE;
         ++b;
     }
 
     /* $286A4: cleared as a byte. */
-    mem[t->flag] = 0;
+    *SIS_AT(SIS_SCORE_REQUEST_ADDR) = 0;
 }
 
 /* The six word offsets $283C2 blanks on every row: the first

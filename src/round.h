@@ -102,7 +102,7 @@ struct sis_round_prep {
     uint16_t *count;                   /* $26F3E's entry count */
     unsigned opt_ae;                   /* $26F3E's option word */
     struct sis_curseed *cur;           /* $26E14 */
-    const struct sis_scoreup *score;   /* $28624 */
+    struct bios_blit *score;           /* $28624's witness */
     const struct sis_slotword *sword;  /* $286EE */
     struct sis_lvltable *lvl;          /* $26B2A */
     uint32_t snd_dis;                  /* $158AC's disable byte */

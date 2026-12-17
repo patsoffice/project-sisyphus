@@ -577,7 +577,7 @@ struct sis_10fce {
     const struct sis_158cc *marb;     /* $158CC */
     const struct sis_19baa *pub;      /* $19BAA */
     const struct sis_12fd0 *helper;   /* $12FD0 */
-    const struct sis_scoreup *score;  /* $28624 */
+    struct bios_blit *score;          /* $28624's blit witness */
     uint32_t foes;                    /* $401302, the four foe slots */
     const struct sis_foetick *foe;    /* $1493C through $14966 */
     uint32_t acids;                  /* $401482, the seven acids */

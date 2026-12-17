@@ -1059,17 +1059,17 @@ void sis_286ee(uint8_t *mem, const struct sis_slotword *t, uint32_t wordaddr,
  * The slot pointer advances whether or not the bit was set, the
  * attribute is $2000 for slot 0 and $2400 otherwise, and the x
  * column comes from the ROM table at $23D3A. */
-struct sis_scoreup {
-    uint32_t slots;
-    uint32_t stride;
-    uint32_t count;
-    uint32_t flag;
-    uint32_t xtab;
-    uint32_t desc;
-    struct bios_blit *stage;
-};
-
-void sis_28624(uint8_t *mem, const struct sis_scoreup *t);
+/* COLLAPSED: this took a struct sis_scoreup of six addresses and
+ * reads them in place now, the way $18DCA and sis_dampen already
+ * do. Every one is a map cell - sis_slots, sis_nslots,
+ * sis_score_request, sis_textdesc, sis_scorex - or the player
+ * struct's own size, so the context bought an indirection per
+ * access and no safety: the ROM holds all of them as immediates.
+ * Measured at 1.99x on the body before, 1.37x after.
+ *
+ * `stage` SURVIVES AS A PARAMETER because it is the one thing that
+ * cannot be a map cell: a writable per-board blit witness. */
+void sis_28624(uint8_t *mem, struct bios_blit *stage);
 
 /* Pen-table init (FUN_000283C2). Blanks six words on each of 30
  * rows, the first three and the last three, then paints a run of

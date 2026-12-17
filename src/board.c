@@ -609,15 +609,6 @@ static const struct sis_11654 board_loader = {
  * counter is compared against, $40039C the request byte,
  * $23D3A the x-column table, and $40041C the descriptor the
  * blit is staged through. */
-static const struct sis_scoreup board_scoreup = {
-    .slots = B_SLOTS,
-    .stride = SIS_PLAYER_STRIDE,
-    .count = B_F396,
-    .flag = B_F39C,
-    .xtab = B_SCOREX,
-    .desc = B_TEXTDESC,
-    .stage = &board_blit
-};
 
 /* The three display cells every packer in the frame publishes
  * its point through: $400690 and $400692 take the slot's x and
@@ -831,7 +822,7 @@ static const struct sis_10fce board_frame = {
     .pub = &board_19baa, /* $19BAA, wired: flag word stays 1 */
 
     .helper = &board_helper,
-    .score = &board_scoreup,
+    .score = &board_blit,
     .foes = B_FOES,
     .foe = &board_foetick, /* $1493C, wired; its fold is declined */
     .sup = &board_251de,   /* $251DE, wired; its respawn is declined */

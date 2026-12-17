@@ -36,6 +36,7 @@
 #include "memmap.h"
 #include "respawn.h"
 #include "round.h"
+#include "records.h"
 #include "slots.h"
 
 #define SLOT_BASE 0x100u
@@ -1173,11 +1174,21 @@ static void run_28eb2(int32_t value, int32_t flags, int32_t x, int32_t y,
 #define SG_PTR 0x4280u
 #define SG_SRC 0x4290u
 #define SW_XTAB 0x42B0u
-#define SU_XTAB 0x42C0u
-#define SU_COUNT 0x42D0u
-#define SU_FLAG 0x42D4u
-#define SU_SLOTS 0x4300u
-#define SU_STRIDE 0xE2u
+/* THE REAL ADDRESSES, not fixture ones. $28624 reads every address
+ * in place from the map now, so a vector cannot point it at a
+ * convenient corner of the image the way it used to. The 11MB
+ * mem_image already spans them; what does NOT reach them is
+ * base_mem's clear, which covers only the low MEM_IMAGE_SIZE - so
+ * base_su below zeroes each region itself, or a block would read
+ * what the previous one left. */
+#define SU_XTAB SIS_SCOREX_ADDR
+#define SU_COUNT SIS_NSLOTS_ADDR
+#define SU_FLAG SIS_SCORE_REQUEST_ADDR
+#define SU_SLOTS SIS_SLOTS_ADDR
+#define SU_STRIDE SIS_PLAYER_STRIDE
+/* The descriptor $28624 fills is the map's, not TB_DESC: the two
+ * are different cells and only the text-blit vectors own TB_DESC. */
+#define SU_DESC SIS_TEXTDESC_ADDR
 
 static const uint8_t sw_tab[4] = { 0x13, 0x0D, 0x19, 0x13 };
 static const uint8_t su_tab[2] = { 0x03, 0x20 };
@@ -1222,6 +1233,18 @@ static void run_286ee(int32_t idx)
 static void base_su(int32_t count, int32_t flag, int32_t s0, int32_t s1)
 {
     base_tf();
+    /* Every region below sits ABOVE MEM_IMAGE_SIZE, so base_mem's
+     * clear does not touch it and this block would otherwise
+     * inherit the last one's state. Cleared in full, then staged. */
+    memset(mem_image + SU_SLOTS, 0, (size_t)2u * SU_STRIDE);
+    memset(mem_image + SU_DESC, 0, SIS_TEXTDESC_LEN);
+    memset(mem_image + SU_XTAB, 0, SIS_SCOREX_LEN);
+    put16(mem_image, SU_COUNT, 0);
+    mem_image[SU_FLAG] = 0;
+
+    /* The descriptor's string pointer reaches the fixture field, so
+     * the assertions can keep reading TB_FIELD. */
+    put32(mem_image, SU_DESC + 2u, TB_FIELD);
     memcpy(mem_image + SU_XTAB, su_tab, sizeof su_tab);
     put16(mem_image, SU_COUNT, (uint16_t)count);
     mem_image[SU_FLAG] = (uint8_t)flag;
@@ -1231,17 +1254,7 @@ static void base_su(int32_t count, int32_t flag, int32_t s0, int32_t s1)
 
 static void run_28624(void)
 {
-    struct sis_scoreup t;
-
-    memset(&t, 0, sizeof t);
-    t.slots = SU_SLOTS;
-    t.stride = SU_STRIDE;
-    t.count = SU_COUNT;
-    t.flag = SU_FLAG;
-    t.xtab = SU_XTAB;
-    t.desc = TB_DESC;
-    t.stage = &tb_stage;
-    sis_28624(mem_image, &t);
+    sis_28624(mem_image, &tb_stage);
 }
 
 /* $283C2 fixture map, mirroring tests/models/setup_model.py: a
@@ -2410,7 +2423,6 @@ static struct sis_setup r_setup;
 static struct sis_btables r_build;
 static struct sis_ext_tables r_ext;
 static struct sis_bpage r_pages[2];
-static struct sis_scoreup r_score;
 static struct sis_slotword r_sword;
 static uint8_t r_qlist[8];
 static uint16_t r_bcount;
@@ -2467,7 +2479,6 @@ static void base_rleaves(void)
     memset(&r_setup, 0, sizeof r_setup);
     memset(&r_build, 0, sizeof r_build);
     memset(&r_ext, 0, sizeof r_ext);
-    memset(&r_score, 0, sizeof r_score);
     memset(&r_sword, 0, sizeof r_sword);
     memset(&r_cur, 0, sizeof r_cur);
     memset(r_pages, 0, sizeof r_pages);
@@ -2498,14 +2509,9 @@ static void base_rleaves(void)
     /* $26B2A and $28624 get the same addresses run_lvl and
      * run_28624 use above, so they work on memory those fixtures
      * already stage. The driver's own assertions read neither. */
-    r_score.slots = SU_SLOTS;
-    r_score.stride = SU_STRIDE;
-    r_score.count = SU_COUNT;
-    r_score.flag = SU_FLAG;
-    r_score.xtab = SU_XTAB;
-    r_score.desc = TB_DESC;
-    /* Its own record, so the slot-word count stays clean. */
-    r_score.stage = &r_scblit;
+    /* $28624 reads its addresses in place, so the driver hands it
+     * only the witness - its own record, so the slot-word count
+     * stays clean. */
     r_tiles.mem = mem_image;
     r_tiles.tA = mem_image + RP_SCRATCH;
     r_tiles.tB = mem_image + RP_SCRATCH;
@@ -2642,7 +2648,7 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
     tp->count = &r_bcount;
     tp->opt_ae = 8;
     tp->cur = &r_cur;
-    tp->score = &r_score;
+    tp->score = &r_scblit;
     tp->sword = &r_sword;
     tp->snd_dis = RP_SNDDIS;
     tp->snd_latch = RP_SNDLATCH;
@@ -5771,8 +5777,8 @@ int main(void)
         check((mem[TB_FIELD + 3u] == 0x33u), "su0 byte 3");
         check((mem[TB_FIELD + 4u] == 0x34u), "su0 byte 4");
         check((mem[TB_FIELD + 5u] == 0), "su0 nul");
-        check((mem[TB_DESC] == 0x03u), "su0 column");
-        check((mem[TB_DESC + 1u] == 0x02u), "su0 row");
+        check((mem[SU_DESC] == 0x03u), "su0 column");
+        check((mem[SU_DESC + 1u] == 0x02u), "su0 row");
         check((mem[SU_FLAG] == 0), "su0 cleared");
     }
 
@@ -5788,8 +5794,8 @@ int main(void)
         check((mem[TB_FIELD + 3u] == 0x39u), "su1 byte 3");
         check((mem[TB_FIELD + 4u] == 0x39u), "su1 byte 4");
         check((mem[TB_FIELD + 5u] == 0), "su1 nul");
-        check((mem[TB_DESC] == 0x20u), "su1 column");
-        check((mem[TB_DESC + 1u] == 0x02u), "su1 row");
+        check((mem[SU_DESC] == 0x20u), "su1 column");
+        check((mem[SU_DESC + 1u] == 0x02u), "su1 row");
         check((mem[SU_FLAG] == 0), "su1 cleared");
     }
 
@@ -5805,8 +5811,8 @@ int main(void)
         check((mem[TB_FIELD + 3u] == 0x39u), "su2 byte 3");
         check((mem[TB_FIELD + 4u] == 0x39u), "su2 byte 4");
         check((mem[TB_FIELD + 5u] == 0), "su2 nul");
-        check((mem[TB_DESC] == 0x20u), "su2 column");
-        check((mem[TB_DESC + 1u] == 0x02u), "su2 row");
+        check((mem[SU_DESC] == 0x20u), "su2 column");
+        check((mem[SU_DESC + 1u] == 0x02u), "su2 row");
         check((mem[SU_FLAG] == 0), "su2 cleared");
     }
 
@@ -5846,8 +5852,8 @@ int main(void)
         check((mem[TB_FIELD + 7u] == 0x36u), "su5 byte 7");
         check((mem[TB_FIELD + 8u] == 0x37u), "su5 byte 8");
         check((mem[TB_FIELD + 9u] == 0), "su5 nul");
-        check((mem[TB_DESC] == 0x03u), "su5 column");
-        check((mem[TB_DESC + 1u] == 0x02u), "su5 row");
+        check((mem[SU_DESC] == 0x03u), "su5 column");
+        check((mem[SU_DESC + 1u] == 0x02u), "su5 row");
         check((mem[SU_FLAG] == 0), "su5 cleared");
     }
 

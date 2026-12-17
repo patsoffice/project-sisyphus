@@ -2059,17 +2059,8 @@ __attribute__((section(".rom3_shim"))) void rom3_12fd0(void)
  * request byte is sign-extended before the mask so bit 7 reads as
  * every bit from 7 up, and the shift is an ASL.L by a byte count,
  * which gives zero at 32 rather than wrapping. */
-static const struct sis_scoreup rom3_scoreup = {
-    .slots = SIS_SLOTS_ADDR,
-    .stride = SIS_PLAYER_STRIDE,
-    .count = SIS_NSLOTS_ADDR,
-    .flag = SIS_SCORE_REQUEST_ADDR, /* $2863A */
-    .xtab = SIS_SCOREX_ADDR,
-    .desc = SIS_TEXTDESC_ADDR,
-    .stage = &rom3_blit
-};
 
 __attribute__((section(".rom3_shim"))) void rom3_28624(void)
 {
-    sis_28624(ROM3_MEM, &rom3_scoreup);
+    sis_28624(ROM3_MEM, &rom3_blit);
 }
