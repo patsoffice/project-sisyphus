@@ -20,13 +20,35 @@ places in 8KB of work RAM that the genuine ROM reads and writes in the
 same frame. A substituted routine has to write `$400996` and not
 `$40098C` because Atari's code is reading the same bytes.
 
+## TWO NAMES IN THE SOURCE ARE WRONG
+
+Said first, because both are the porter's inventions and both read
+like established facts:
+
+- **there are no ghosts in this game.** `sis_1725a`, `sis_ghostall`,
+  `struct sis_ghostmove` and some 470 references across src/ and
+  tests/ carry a name that persisted from an early guess. What the
+  array IS has not been established. This document calls it
+  `$17230`'s records, which is the convention it already uses for
+  `$401890`'s and `$19BAA`'s.
+- **"foe" asserts hostility that nothing checks.** `$401302`'s four
+  records demonstrably hold the Marble Munchers - a collision
+  regression displaced exactly these - but whether all four entries
+  are hostile is unestablished. `src/records.h` calls the layout an
+  ACTOR record: a non-player animated thing the game ticks, which is
+  all that is known. The player is definitely elsewhere, on its own
+  stride.
+
+Renaming the code is its own commit and has not happened, so the
+source still says ghost and foe everywhere. **Where this document and
+the source disagree, this document is the one that checked.**
+
 ## "record" and "slot" mean the same thing
 
-Said first because the inconsistency is in the source and will
-mislead. `sis_foetick(uint32_t slot, ...)` operates on a FOE record;
-`sis_1725a(uint32_t rec, ...)` on a ghost one. The parameter name is
-whatever the porter reached for, not a type distinction. Where this
-document needs to be specific it says which KIND.
+`sis_foetick(uint32_t slot, ...)` and `sis_1725a(uint32_t rec, ...)`
+operate on the same sort of thing. The parameter name is whatever the
+porter reached for, not a type distinction. Where this document needs
+to be specific it says which KIND.
 
 ## The shared prefix
 
@@ -51,8 +73,8 @@ Confirmed in three kinds that share no code:
 - **foes**, `sis_foetick`: returns on `+$18` of 0, bumps `+$24`,
   compares it against `+$25`, dispatches on `+$1A`, folds `+$00`
   into `+$0C` and `+$04` into `+$10`
-- **ghosts**, `sis_1725a`: the same five, with its own stride and
-  its own walker
+- **`$17230`'s records**, `sis_1725a`: the same five, with its own
+  stride and its own walker
 - **player slots**, `sis_setup`: writes `+$0C`, `+$10`, `+$14` and
   `+$18`
 
@@ -67,9 +89,9 @@ and why an A/B row over such a table witnesses nothing - the whole of
 |---|---|---|---|---|
 | player slots | `$400018` | `$E2` | 2, count at `$400396` | many |
 | marbles | `$4009A4` | `$7C` | 2 | `$158CC` |
-| foes (Marble Munchers) | `$401302` | `$60` | 4 | `$1493C` |
+| actors (hold the Munchers) | `$401302` | `$60` | 4 | `$1493C` |
 | `$401890`'s records | `$401890` | `$28` | 9 | `$18FFA` and others |
-| ghosts | UNKNOWN | `$42` | 7 | `$17230` |
+| `$17230`'s records | UNKNOWN | `$42` | 7 | `$17230` |
 | `$19BAA`'s records | `$4019F8` | `$38` | 10 | `$19BAA` |
 | wave records | `$401650` | `$10` | 36, in 3 groups of 12 | `$1844A` |
 | spawn records | `$4001DC` | `$0E` | UNKNOWN | `$18E6C` |
@@ -77,7 +99,7 @@ and why an A/B row over such a table witnesses nothing - the whole of
 
 The strides come from the port's own headers, each of which cites the
 instruction that establishes it - `src/slots.h` and `src/dchain.h`
-carry them. The ghost base has no board instance: `struct sis_17346`
+carry them. `$17230`'s base has no board instance: `struct sis_17346`
 is declared and nothing in `board.c` or `board_rsp.c` wires one, so
 the array's address is not established here.
 
@@ -91,13 +113,13 @@ to look first.
 ## Where the kinds diverge
 
 Past the prefix, each kind adds its own. The clearest example is the
-animation sequence pointer, which exists in both foes and ghosts at
-DIFFERENT offsets:
+animation sequence pointer, which exists in both `$401302`'s records
+and `$17230`'s at DIFFERENT offsets:
 
 | kind | sequence cursor | rewind target |
 |---|---|---|
 | foes | `+$58` | `+$5C` |
-| ghosts | `+$3A` | `+$3E` |
+| `$17230`'s | `+$3A` | `+$3E` |
 
 Both walk a list of longs and rewind on `$FFFFFFFF`; only the offsets
 move. Fields known to be foe-specific:
@@ -115,7 +137,7 @@ on, packed with a hop height in its high word.
 ## `+$3E` IS A POINTER IN ONE KIND
 
 The one trap worth its own heading, because it has cost real bugs
-twice. On a ghost record `+$3E` is the sequence rewind target - a
+twice. On one of `$17230`'s records `+$3E` is the rewind target - a
 POINTER - and `$13344` tests the long it points AT against -1, not
 the pointer itself. A port that compared the pointer never took the
 early exit. `test_slots` had the same misreading and passed either
@@ -138,7 +160,7 @@ at single reads where that is the honest answer.
 
 Not established:
 
-- the ghost array's base address
+- `$17230`'s array base, and what its seven records are
 - whether `$E2` player slots are a superset of `$7C` marbles, or two
   layouts that happen to share a prefix
 - why the strides are the sizes they are - whether each is the exact
