@@ -499,7 +499,8 @@ romset: $(ROMSET)
 ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c src/machine.c \
             src/phys.c src/interp.c src/extents.c \
             src/overlap.c src/respawn.c src/tile.c src/frame.c src/olist.c \
-            src/text.c src/boardsight.c
+            src/text.c src/boardsight.c \
+            src/dchain.c src/t6g.c src/script.c src/rand.c
 ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS))
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin

@@ -243,6 +243,26 @@ CELLS = [
         "is the four bytes being compared and nothing more.",
     ),
     (
+        "sis_foehop",
+        0x2255A,
+        0x20,
+        ROM,
+        "THE MARBLE MUNCHERS' HOP, and it reads as one: 00 05 0A 0F 12 "
+        "16 18 1A 1C 1D 1E 1E 1F 1F 20 20 1F 1F 1E 1E 1D 1C 1A 18 16 11 "
+        "0D 08 02 FA, which rises to $20, comes back down and finishes "
+        "at -6. $14A60 indexes it by the chase counter at the foe's "
+        "+$27 LESS SIX and shifts the byte into the high word of +$14, "
+        "where the low word is the ground sis_rground just answered - "
+        "so the arc is a height above whatever the foe is standing on. "
+        "ONE REFERENCE IN THE WHOLE ROM, from $14A60, which is what "
+        "makes it this routine's own table rather than shared.\n"
+        "THE LENGTH IS THE GATE'S REACH, not a measured extent: $14A28 "
+        "accepts a +$27 of 6 through $25 and rejects both edges, so the "
+        "index runs 0 through $1F and the last two bytes it can reach "
+        "are the 00 00 after the arc. The pointer table at $2257A "
+        "begins immediately above.",
+    ),
+    (
         "sis_pentab",
         0x24C7A,
         0x1AD,
@@ -648,6 +668,13 @@ CELLS = [
         "  +$00  the 8-bit support mask ($1C676 builds, $160F6 rides)\n"
         "  +$02 +$04 +$06 +$08  the four direction codes, a byte each\n"
         "  +$0A through +$18  eight height words\n"
+        "  +$1A +$1E  the saved position pair, two longs. $14966 writes "
+        "them at $14B74/$14B7C before the chase moves a foe and reads "
+        "them back at $14BAA/$14BB2 to UNDO the move when the ground "
+        "changed under it. Nine routines reach them, $121B8 and $14E92 "
+        "among them, which is why they sit in the shared block rather "
+        "than in any one context - the map refusing an overlapping cell "
+        "is how they were found to be in here at all\n"
         "  +$26 +$28  the publish words (board.c's B_G690, B_G692)\n"
         "  +$2A  the height the normalization subtracts\n"
         "  +$2C +$2E  the tile indices\n"
@@ -783,7 +810,10 @@ CELLS = [
         "view of the same bytes rather than a contradiction: $1B12A "
         "indexes one array per record type, each on its own stride, "
         "and they are laid end to end across this block - $56 from the "
-        "base for sis_drivetab's 25, then $60 x 4, $42 x 7, the $10 "
+        "base for sis_drivetab's 25, then THE FOUR MARBLE MUNCHERS on "
+        "a $60 stride at +$866 - which is where 25 x $56 ends, and is "
+        "the $401302 $14940 holds as an immediate and board_rsp.c wired "
+        "as .foes before it had a name - then $42 x 7, the $10 "
         "row records at +$BB4, $28 x 9 and $38 x 10, ending at "
         "$401C27 just inside this cell. The row records are the one "
         "the type $29 path needs and they cannot be their own cell: "

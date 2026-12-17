@@ -28,6 +28,12 @@
  */
 #include <stdint.h>
 
+/* board.h for sis_board_sight and dchain.h for the two contexts that
+ * point at it: $14966's closure reaches $150D0 and $1BB08, and this
+ * file is the board wiring for the ROM3 image the way board_rsp.c is
+ * for the cartridge. */
+#include "board.h"
+#include "dchain.h"
 #include "extents.h"
 #include "frame.h"
 #include "machine.h"
@@ -96,6 +102,8 @@ void rom3_18a1e(uint32_t rec);
 void rom3_26b2a(int32_t level);
 void rom3_28f28(uint32_t str, int32_t n);
 void rom3_10456(void);
+void rom3_14966(uint32_t slot);
+void rom3_1493c(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1678,4 +1686,131 @@ __attribute__((section(".rom3_shim"))) void rom3_28f28(uint32_t str,
 __attribute__((section(".rom3_shim"))) void rom3_10456(void)
 {
     sis_slotreset();
+}
+
+/* $14966: tick one Marble Muncher.
+ *
+ * 616 bytes, one stack argument and no answer - `movea.l (0x18,SP),A2`
+ * at $1496A after five registers go down, and an rts at $14BCC that
+ * sets nothing. One call site, $14950 inside $1493C, so the entry patch
+ * is a single JSR.
+ *
+ * THE BIGGEST CLOSURE SUBSTITUTED, 333 addresses by wirecheck's count,
+ * and that is the reason this took wiring rather than a shim. ROM3 does
+ * not carry board_rsp.c and must not, so the three contexts below are
+ * written here: $1BB08's publish pair, $150D0's pack, and $15148's
+ * thirteen fields. rom3_rsp already serves rom3_1cc62, which is the
+ * same sis_rground the chase asks twice, so the 49-field respawn
+ * context did not have to be written a second time.
+ *
+ * THE ARITHMETIC WAS PINNED FIRST, and it had to be. diff_14966's J8
+ * only ever staged a target that FAILS the five-part match, so the
+ * forty-five instructions behind a success had nothing on them; J11 to
+ * J18 went in before this shim and caught a real divergence on the
+ * way - `divs.w` leaves its destination alone on overflow where a C
+ * `/` truncates. See 2bb5754. $1D06A is the reason for that order: a
+ * correct differential sat beside a wrong port for two days because
+ * nothing compared them.
+ *
+ * ITS ROW IS NEARLY VACUOUS AND SAYS SO. 60 calls agree, and all 60
+ * return at $1496E's dead-slot test, because ATTRACT HAS NO LIVE
+ * MARBLE MUNCHERS. Four teeth tests establish that rather than one:
+ * breaking the chase blend, the no-match arm, the sequence advance
+ * and the counter bump each PASSES, and only breaking the +$18 test
+ * itself fails - on call 0, with the control writing nothing. So the
+ * ratio below measures an early exit, the row guards one branch, and
+ * the arithmetic's real witness is diff_14966's J11 to J18. That is
+ * also why those vectors went in first.
+ *
+ * TWO FIELDS STAY DECLINED AND ARE COUNTED. `.d` is NULL, which
+ * declines the $25E7C fold that a mode of 2 runs, and
+ * rom3_foe_declined records each time the gate is reached - the same
+ * shape board_rsp.c uses, for the same reason: that one field costs a
+ * whole sis_121b8. A live foe is the only thing that reaches it, since
+ * $1496E returns on a +$18 of 0 before anything else is read. */
+static const struct sis_1bb08 rom3_foepub = {
+    .g690 = SIS_DISPBLOCK_ADDR + 0x26u,
+    .g692 = SIS_DISPBLOCK_ADDR + 0x28u,
+    /* The publish family counts from +$16, not from the block's base;
+     * memmap.py says why, and board_rsp.c spells it the same way. */
+    .disp = SIS_DISPBLOCK_ADDR + 0x16u
+};
+
+static const struct sis_150d0 rom3_foepack = {
+    .g690 = SIS_DISPBLOCK_ADDR + 0x26u,
+    .g692 = SIS_DISPBLOCK_ADDR + 0x28u,
+    .h97e = SIS_H97E_ADDR,
+    .sight = &sis_board_sight
+};
+
+/* The decline witness. In .bss rather than initialised, because
+ * rom3.ld forbids an initialised writable object - the same reason
+ * rom3_paint_bank above is assigned in its shim. */
+static struct sis_121b8_decline rom3_foe_declined;
+
+static const struct sis_foestep rom3_foestep = {
+    .mem = ROM3_MEM,
+    .eff6 = SIS_EXTAB_T1_ADDR, /* four target pointers */
+    .slots = SIS_SLOTS_ADDR,
+    .count = SIS_NSLOTS_ADDR,
+    /* The byte beside the count word, and $15670 reads it as its own
+     * literal at $15688 - which is why wirecheck calls it DISPLACED
+     * against $15148 and clears at its real consumer. slots.h says it
+     * is that word's own low byte. */
+    .avail = SIS_NSLOTS_ADDR + 1u,
+    .foes = SIS_CELLS_ADDR + 0x866u,
+    .sdis = SIS_SND_DISABLE_ADDR,
+    .slatch = SIS_SND_LATCH_ADDR,
+    .lvl = SIS_TILT_STATE_ADDR,
+    .none = 0u, /* sis_waynear ignores it */
+    .bb = &rom3_foepub,
+    .rsp = &rom3_rsp,
+    .d = NULL,
+    .declined = &rom3_foe_declined
+};
+
+static const struct sis_foetick rom3_foetick = {
+    .step = &rom3_foestep,
+    /* All three were "UNCONFIRMED by harvest" in board_rsp.c and are
+     * confirmed by xref now: $2255A has exactly ONE reference in the
+     * whole ROM, from $14A60 in this routine, and the save pair is
+     * written at $14B74/$14B7C and read back at $14BAA/$14BB2, all
+     * four inside it. The pair turned out to live INSIDE
+     * sis_dispblock, which is how the map found them - an overlapping
+     * cell is refused. */
+    .tab = SIS_FOEHOP_ADDR,
+    .savex = SIS_DISPBLOCK_ADDR + 0x1Au,
+    .savey = SIS_DISPBLOCK_ADDR + 0x1Eu,
+    .pack = &rom3_foepack
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_14966(uint32_t slot)
+{
+    sis_foetick(slot, &rom3_foetick);
+}
+
+/* $1493C: walk the four Marble Munchers.
+ *
+ * Fourteen instructions and 40 bytes, and it takes NOTHING: $14940 is
+ * `move.l #0x401302,D3`, so the base is the ROM's own immediate, and
+ * the stride is `moveq 0x60,D0` four times against a byte counter.
+ * One call site, no answer, no state. diff_1493c pins the whole of
+ * it in five vectors - four calls at $401302 + k*$60, each returning
+ * to $14956, and then an rts rather than a fifth.
+ *
+ * SO THE SHIM HAS NO ARGUMENTS EITHER, which is the point of taking
+ * it with $14966: the entry's signature matches the ROM's exactly and
+ * both of the port's arguments are supplied here. The base is spelled
+ * as an offset into sis_cells because that is where the map says it
+ * lives - 25 records of $56 end at exactly +$866 - rather than as the
+ * bare $401302, which the map refuses as an overlapping cell.
+ *
+ * ITS CLOSURE IS $14966's, so everything that note says about the
+ * wiring, the near-vacuous row and the arithmetic's witness applies
+ * here one level up. No row of its own: what it owns is which four
+ * addresses reach the callee, and diff_1493c already asserts that
+ * against Atari on every one of them. */
+__attribute__((section(".rom3_shim"))) void rom3_1493c(void)
+{
+    sis_foeall(SIS_CELLS_ADDR + 0x866u, &rom3_foetick);
 }

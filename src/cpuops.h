@@ -68,6 +68,46 @@ static inline uint16_t divu_w(uint32_t num, uint16_t den)
 #endif
 }
 
+/* `divs.w`, the signed twin, and it exists for CORRECTNESS as much as
+ * for the cycles. $14966's chase divides a 32-bit delta by a 16-bit
+ * score at $14B32, and the two things a C `/` gets wrong there are
+ * the libcall - `make audit` fails on __divsi3 - and the OVERFLOW:
+ * the 68010 sets V and leaves the DESTINATION UNCHANGED when the
+ * quotient will not fit in sixteen bits, so the caller reads the low
+ * word of the DIVIDEND where a truncating divide hands it the
+ * quotient's. The asm arm gets that for free; the portable arm has to
+ * say it. diff_14966's J11 to J18 pin both halves on the board, and
+ * J14 is the overflow itself. */
+static inline int16_t divs_w(int32_t num, int16_t den)
+{
+#ifdef __m68k__
+    int32_t q = num;
+
+    /* Quotient in the low word, remainder in the high one, which is
+     * why the operand is read-write - and why an overflow leaves the
+     * dividend's low word sitting there to be read. */
+    __asm__("divs.w %1,%0" : "+d"(q) : "dmi"(den));
+    return (int16_t)q;
+#else
+    int32_t q;
+
+    /* A DIVISOR OF -1 IS ITS OWN ARM, and only because C cannot spell
+     * the answer: num / -1 is -num, which has no value for the one
+     * dividend whose negation does not fit. The instruction overflows
+     * there, which is a value rather than a fault. */
+    if (den == -1) {
+        if (num == -2147483647 - 1)
+            return (int16_t)(uint16_t)((uint32_t)num & 0xFFFFu);
+        q = -num;
+    } else {
+        q = num / den;
+    }
+    if (q > 32767 || q < -32768)
+        return (int16_t)(uint16_t)((uint32_t)num & 0xFFFFu);
+    return (int16_t)q;
+#endif
+}
+
 /* Pin a local to a named register where the target has one to pin.
  *
  * WHY A HINT IS NOT ENOUGH. Plain `register` has meant nothing to GCC's

@@ -1754,6 +1754,28 @@ fn routines(AT, LEN) {
         "warmup": 300,
         "answer": false
     }
+    // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
+    // the pair is the reason: $14950 inside $1493C is $14966's ONLY
+    // call site, so once the caller is ours too the genuine entry is
+    // never entered and ab_sub says so outright - "the substituted set
+    // never reached rom3_14966". A callee's row cannot outlive the
+    // substitution of its caller.
+    //
+    // THE ROW EXISTED AND WAS RUN FIRST, which is how its worth is
+    // known: 60 calls agreed, and FOUR teeth tests showed they agreed
+    // about almost nothing. Breaking the chase blend, the no-match arm,
+    // the sequence advance and the counter bump each PASSED; only
+    // breaking the +$18 dead-slot test itself failed, on call 0, with
+    // the control writing nothing at all. Attract has no live Marble
+    // Muncher, so every call returned at $1496E and the row witnessed
+    // that one branch.
+    //
+    // SO THE COVERAGE IS WHERE IT BELONGS. diff_14966's J0 to J18 pin
+    // all three blocks against Atari - J11 to J18 added before the shim
+    // for exactly this reason, and J14 caught a real divergence in the
+    // divide - and diff_1493c pins the four addresses and the count.
+    // src/rom3.c carries the measurements.
+
     // $180BE IS SUBSTITUTED AND HAS NO ROW, the fourth after $1216A,
     // $1A7A8 and $1605C, and src/rom3.c carries the measurements. The
     // row was written and run rather than reasoned away: it fails on
