@@ -1699,6 +1699,19 @@ void sis_emitpen(int pen, const struct sis_emitpen *t);
  * narrowing first spends 26 cycles masking bits nobody reads. */
 void sis_qpush(uint32_t qc, uint32_t cap, int32_t v);
 
+/* $26B66 specialized to its own queue: the cursor and cap it
+ * carries as instruction literals, with only the value on the
+ * stack (FUN_00026b66).
+ *
+ * A DELIBERATE SPLIT WITH sis_qpush, which is why coverage.py's
+ * SHARED_OK names this routine. sis_qpush is the push the other
+ * five call sites share and cannot be specialized - the board
+ * wires two different queues through it - and this is the
+ * routine Atari actually wrote. Both are honestly $26B66's
+ * subject, the same way sis_16f6c and sis_paint_rows are
+ * $16F6C's; the definition says what it buys. */
+int32_t sis_26b66(int32_t v);
+
 /* Publish quantize: split the published point into tile
  * indices and sub-tiles (FUN_0001bb50). */
 void sis_pubsplit(uint32_t disp);

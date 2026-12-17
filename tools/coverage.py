@@ -149,6 +149,14 @@ SHARED_OK = {
         "a deliberate split: sis_paint_rows is the painter's inner "
         "loop and sis_16f6c the wrapper around it, both in tile.h",
     ),
+    0x26B66: (
+        {"sis_26b66", "sis_qpush"},
+        "a deliberate split: sis_qpush is the push five other call "
+        "sites share, and cannot be specialized because the board "
+        "wires two different queues through it; sis_26b66 carries "
+        "$26B66's own cursor and cap the way the ROM does, which is "
+        "what lets rom3_26b66 be a tail jump",
+    ),
 }
 
 

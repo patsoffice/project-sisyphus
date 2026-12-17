@@ -150,23 +150,29 @@ __attribute__((section(".rom3_shim"))) void rom3_1a9cc(uint32_t dst,
 
 /* $26B66: push a byte at the queue cursor and advance it, clamped.
  *
- * THE SHIM RE-SPECIALISES, and this one cannot be a bare jmp. The ROM
- * has a separate routine per queue with the cursor and cap as
- * instruction literals; this port has one function and a context per
- * queue, which is the right shape for our code and the wrong shape for
- * being called by Atari's. So the shim supplies $26B66's own pair -
- * sis_dispq, whose cursor is at 0 and whose cap is its last byte - and
- * that is exactly what a shim is for.
+ * IT USED TO RE-SPECIALIZE HERE, and that was the worst wrapper in the
+ * table. The ROM has a separate routine per queue with the cursor and
+ * cap as instruction literals, while the port had one generalized
+ * sis_qpush and a context per queue, so this shim re-pushed two longs
+ * it was never handed: 113 cycles of wrapper on a 97-cycle routine,
+ * which is most of the 2.23x it reported, against a body already at
+ * 1.07x.
+ *
+ * THE FIX WAS NOT TO GENERALIZE LESS. sis_qpush has to keep taking its
+ * pair - wirecheck settles that the board wires two different queues
+ * through its six call sites, $400408 and the $4003BC one $18F52
+ * hardcodes, so no map constant serves them all. What moved is the
+ * SPECIALIZATION: sis_26b66 carries $26B66's own pair the way the ROM
+ * carries it, in the same translation unit as the push so it inlines,
+ * and this becomes one instruction.
  *
  * It returns int32_t only because the ROM leaves D0 holding the byte
  * it was passed; nothing reads it, and ab_sub compares the CELL and the
- * byte written rather than D0. */
+ * byte written rather than D0. The type has to match the port's for the
+ * jump to be bare, which is $177F8's rule again. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_26b66(int32_t v)
 {
-    /* No cast: sis_qpush takes the long and narrows at its own store,
-     * which is what the ROM does too. */
-    sis_qpush(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 7u, v);
-    return v;
+    return sis_26b66(v);
 }
 
 /* $158AC: play a sound, unless suppressed.

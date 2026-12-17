@@ -2902,7 +2902,17 @@ void sis_emitpen(int pen, const struct sis_emitpen *t)
     }
 }
 
-void sis_qpush(uint32_t qc, uint32_t cap, int32_t v)
+/* The push itself, shared by the general entry below and $26B66's own
+ * specialization after it.
+ *
+ * `static inline` AND NOT A PLAIN CALL, which is the difference between
+ * the wrapper going away and merely moving. sis_26b66 first called
+ * sis_qpush directly; at -Os GCC left that as a call and emitted three
+ * pushes and a jsr inside it, so the 113 cycles the shim used to spend
+ * reappeared one frame deeper and the routine was no faster for any of
+ * it. A static body both entries expand lets the specialization fold
+ * its two constants into the stores. */
+static inline void qpush_into(uint32_t qc, uint32_t cap, int32_t v)
 {
     uint8_t *cell = SIS_AT(qc);
     uint32_t cur = rd_be32(cell);
@@ -2917,11 +2927,51 @@ void sis_qpush(uint32_t qc, uint32_t cap, int32_t v)
      * masking the value first is 26 cycles spent on bits nobody reads.
      * Taking an int32_t and narrowing at the store is what lets the
      * byte store do it for free. */
+    /* ONE STORE, FED BY A TERNARY. Written as a store after an `if`,
+     * GCC hoisted a store of the UNCLAMPED cursor above the branch and
+     * then overwrote it on the clamping path - two writes to the cell
+     * where the ROM makes one (its other write is the transient clear
+     * above). Cheap to fix and worth 20-odd cycles on a 97-cycle
+     * routine. */
     *SIS_AT(cur) = (uint8_t)v;
-    cur += 1u;
-    if (cur > cap)
-        cur = cap;
-    wr_be32(cell, cur);
+    if (cur >= cap)
+        wr_be32(cell, cap);
+    else
+        wr_be32(cell, cur + 1u);
+}
+
+void sis_qpush(uint32_t qc, uint32_t cap, int32_t v)
+{
+    qpush_into(qc, cap, v);
+}
+
+/* $26B66 ITSELF, which is the SPECIALIZATION rather than the general
+ * push, and the distinction is the whole point of this function
+ * existing beside sis_qpush.
+ *
+ * THE QUEUE IS THE ROUTINE'S OWN, not a caller's. $26B6A is
+ * `movea.l #0x400408,A0` and $26B76 is `cmpa.l #0x40040f,A1`: both
+ * addresses are instruction literals inside $26B66, and the only thing
+ * on its stack is the value, read at $26B66 as `move.w (0x6,SP),D0w` -
+ * the low word of one pushed long.
+ *
+ * WHICH IS WHY THE SHIM COULD NOT COLLAPSE AND NOW CAN. sis_qpush is a
+ * generalization over SIX call sites, and wirecheck settles that it has
+ * to stay one: the board wires two genuinely different queues through
+ * it, $400408 with its cap at $40040F and the $4003BC one $18F52
+ * hardcodes, so no map constant serves them all. The shim therefore
+ * re-pushed two longs it did not receive - 113 cycles of wrapper on a
+ * 97-cycle routine, most of its 2.23x. Moving the specialization HERE
+ * leaves rom3_26b66 a bare jump and lets the push inline, because both
+ * are in this translation unit.
+ *
+ * IT RETURNS THE VALUE because the ROM leaves D0 holding the byte it
+ * was handed and the shim's signature has to line up for the jump.
+ * Nothing reads it: ab_sub compares the cell and the written byte. */
+int32_t sis_26b66(int32_t v)
+{
+    qpush_into(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 7u, v);
+    return v;
 }
 
 void sis_pubsplit(uint32_t disp)
