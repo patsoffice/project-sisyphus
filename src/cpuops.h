@@ -47,7 +47,24 @@ static inline uint16_t divu_w(uint32_t num, uint16_t den)
     __asm__("divu.w %1,%0" : "+d"(q) : "dmi"(den));
     return (uint16_t)q;
 #else
-    return (uint16_t)(num / den);
+    /* THE TWO ARMS HAVE TO AGREE ON OVERFLOW, and a plain `/` does
+     * not. `divu.w` sets V and leaves the DESTINATION UNCHANGED when
+     * the quotient will not fit in a word, so the arm above returns
+     * the low word of the DIVIDEND while a truncating divide returns
+     * the quotient's. That is the same divergence $14966's chase had
+     * against $14B32 - see sis_foetick's chase_divs and
+     * diff_14966's j14 - and here it would show up as a host test
+     * passing where the board does something else.
+     *
+     * NOT A LIVE BUG TODAY, which is why this is a guard rather than
+     * a fix: the one caller divides thresh << 6 by u2 >> 8 under a
+     * `thresh < u2` test, which bounds the quotient at 16384. The
+     * next caller will not necessarily carry that guard. */
+    uint32_t q = num / den;
+
+    if (q > 0xFFFFu)
+        return (uint16_t)num;
+    return (uint16_t)q;
 #endif
 }
 
