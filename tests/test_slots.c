@@ -302,6 +302,33 @@ static void fs_foe(uint8_t *mem, uint8_t mode)
     put16(mem, FS_CNT, 0);
 }
 
+/* A foe inside the chase window, the staging j11 and after share:
+ * a mode the chase accepts, a +$27 of 6 so the hop byte is index 0,
+ * and a +$56 of 0 so $1EFF6[0] names the target. */
+static void fs_chase(uint8_t *mem, uint8_t mode)
+{
+    fs_foe(mem, mode);
+    mem[FS_FOE + 0x25u] = 10;
+    mem[FS_FOE + 0x27u] = 6;
+    put16(mem, FS_FOE + 0x56u, 0);
+}
+
+/* A target that passes all five gates of the match, at the deltas
+ * asked for. The foe's own position longs are zero out of fs_foe, so
+ * the target's ARE the deltas. */
+static void fs_target(uint8_t *mem, uint32_t ground, uint32_t dx,
+                      uint32_t dy)
+{
+    memset(mem + FS_PLAY, 0, 0xE2);
+    mem[FS_PLAY + 0x18u] = 1;
+    mem[FS_PLAY + 0x1Au] = 0;
+    mem[FS_PLAY + 0x1Bu] = 0;
+    mem[FS_PLAY + 0x36u] = 0;
+    put32(mem, FS_PLAY + 0x14u, ground);
+    put32(mem, FS_PLAY + 0x0Cu, dx);
+    put32(mem, FS_PLAY + 0x10u, dy);
+}
+
 /* A waypoint entry: x, y, and the signed link the advance
  * scales by 4 from the head. */
 static void fs_way(uint8_t *mem, unsigned int i, int8_t x, int8_t y,
@@ -1584,6 +1611,7 @@ int main(void)
              * sis_board_sight is const and board-wired. A fixture
              * stages mem and eaca, so it needs a mutable one. */
             struct sis_sight fssight;
+            uint32_t ground;
             unsigned int k;
 
             memset(&fssight, 0, sizeof fssight);
@@ -1742,6 +1770,103 @@ int main(void)
             check(get32(mem, FS_FOE) == 0x1234u,
                   "foetick j10 mode 4 skips the chase");
             check(mem[FS_FOE + 0x27u] == 6, "foetick j10 +0x27 not bumped");
+
+            /* j11 to j18: the chase ARITHMETIC, which j8 and j9
+             * only ever watched FAIL. Every expected value below is
+             * the board's, out of diff_14966 - the same deltas and
+             * the same answers that script asserts against Atari.
+             *
+             * THE GROUND IS MEASURED, not predicted, the way the
+             * script measures it: a failed match clears the
+             * velocity longs so the foe cannot move, and with a
+             * +$27 of 6 the hop byte is index 0 of a table this
+             * fixture leaves at zero, so +$14 is left holding the
+             * ground by itself. */
+            fs_chase(mem, 1);
+            memset(mem + FS_PLAY, 0, 0xE2);
+            sis_foetick(FS_FOE, &ft);
+            ground = get32(mem, FS_FOE + 0x14u);
+
+            /* j11: the whole chain. dx $10000 and dy $8000 seed
+             * $1000 and $800, magnitudes $10 and 8, and a score of
+             * $10 + 3*(8>>3) = 19 - the other arm would say 14, so
+             * this case decides the formula on its own. */
+            fs_chase(mem, 1);
+            fs_target(mem, ground, 0x10000u, 0x8000u);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 17764u,
+                  "foetick j11 blends the x velocity");
+            check(get32(mem, FS_FOE + 4u) == 8880u,
+                  "foetick j11 blends the y velocity");
+
+            /* j12: the other arm, where the y magnitude wins and
+             * the score is $18 + 3*(8>>3) = 27. */
+            fs_chase(mem, 1);
+            fs_target(mem, ground, 0x8000u, 0x18000u);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 6836u,
+                  "foetick j12 takes the y arm of the score");
+            check(get32(mem, FS_FOE + 4u) == 20512u,
+                  "foetick j12 y arm, y velocity");
+
+            /* j13: a score of ZERO does not zero the velocity. The
+             * quotients clear and the blend STILL RUNS, so each
+             * long becomes seed + ((0 - seed) >> 5). A port that
+             * zeroed here would pass j8 and fail the game. */
+            fs_chase(mem, 1);
+            fs_target(mem, ground, 0x800u, 0x400u);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 124u,
+                  "foetick j13 a zero score still blends");
+            check(get32(mem, FS_FOE + 4u) == 62u,
+                  "foetick j13 zero score, y");
+
+            /* j14: THE DIVIDE OVERFLOWS. $14B32 is a `divs.w` - 32
+             * bits over 16 - and the 68010 leaves the destination
+             * ALONE when the quotient will not fit, which
+             * diff_14966's j14 measured on the board. A dx of
+             * $10000000 shifts to $10000 and reads as a magnitude
+             * of zero through the word truncation at $14B00, so the
+             * y delta sets the score to 5 by itself and $10000000/5
+             * needs 26 bits. */
+            fs_chase(mem, 1);
+            fs_target(mem, ground, 0x10000000u, 0x5000u);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 0xF80000u,
+                  "foetick j14 an overflowing divide keeps the dividend");
+            check(get32(mem, FS_FOE + 4u) == 17624u,
+                  "foetick j14 the y side still divides");
+
+            /* j15 to j18: the other four ways to fail the match.
+             * j8 breaks it on +$18 alone, so a port that dropped
+             * any of the rest would still pass it. */
+            fs_chase(mem, 1);
+            fs_target(mem, ground, 0x10000u, 0x8000u);
+            mem[FS_PLAY + 0x1Bu] = 1; /* the foe's is 0 */
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 0,
+                  "foetick j15 a +$1B mismatch fails the match");
+
+            fs_chase(mem, 1);
+            fs_target(mem, ground, 0x10000u, 0x8000u);
+            mem[FS_PLAY + 0x36u] = 1;
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 0,
+                  "foetick j16 a set +$36 fails the match");
+
+            fs_chase(mem, 1);
+            fs_target(mem, ground, 0x10000u, 0x8000u);
+            put32(mem, FS_PLAY + 0x14u, ground + 1u);
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 0,
+                  "foetick j17 a ground mismatch fails the match");
+
+            fs_chase(mem, 1);
+            fs_target(mem, ground, 0x10000u, 0x8000u);
+            mem[FS_PLAY + 0x1Au] = 2; /* 0, 1, 5 and 7 pass */
+            sis_foetick(FS_FOE, &ft);
+            check(get32(mem, FS_FOE) == 0,
+                  "foetick j18 a +$1A of 2 fails the match");
 
             /* The table walk: all four stride-$60 slots live and
              * under their limit, so every one of them comes back

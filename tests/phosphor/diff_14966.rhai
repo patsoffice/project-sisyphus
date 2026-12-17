@@ -204,4 +204,167 @@ want(h::rd16(m, FOE + 0x26) & 0xFF, 6, "j10 +0x27 not bumped");
 vectors += 1;
 print("j10 ok");
 
+// ---- the chase ARITHMETIC, which J8 and J9 never reach ----
+//
+// Everything above stops at the five-part match. J8 stages a target
+// that FAILS it and sees the velocity longs cleared; the forty-five
+// instructions from $14AD6 to $14B6C, which run when it succeeds,
+// had nothing on them. These vectors are that block.
+//
+// THE MATCH WANTS FIVE THINGS, all read off the target $1EFF6[+0x56]
+// names: live at +0x18, a +0x1B equal to the foe's, a clear +0x36, a
+// +0x14 equal to the ground sis_rground just answered, and a +0x1A
+// of 0, 1, 5 or 7.
+//
+// THE GROUND IS MEASURED AND NOT PREDICTED. $14A6E writes
+// (hop << 16) + ground to the foe's +0x14 BEFORE the match is
+// tested, and with a +0x27 of 6 the hop byte is sis_foehop[0], which
+// is 0 - so the long it leaves there IS the ground. A failed match
+// clears the velocity longs, so the foe cannot move and the probe is
+// repeatable.
+stage_foe(m, FOE, SEQ, 1);
+h::poke8(m, FOE + 0x27, 6);
+h::poke8(m, TGT + 0x18, 0);
+call_14966(m, FOE, "ground probe");
+let ground = h::rd32(m, FOE + 0x14);
+
+print("ground reads $" + ground.to_hex());
+
+// A target that passes all five, at the deltas asked for. The foe's
+// own +0x0C/+0x10 are zero out of stage_foe, so the target's are the
+// deltas themselves.
+// The addresses come in as arguments because a Rhai fn cannot see
+// the script's consts - which is why stage_foe above takes `foe` and
+// `seq` rather than reading FOE and SEQ.
+fn stage_target(m, tgt, ground, dx, dy) {
+    h::poke8(m, tgt + 0x18, 1);
+    h::poke8(m, tgt + 0x1A, 0);
+    h::poke8(m, tgt + 0x1B, 0);
+    h::poke8(m, tgt + 0x36, 0);
+    h::poke32(m, tgt + 0x14, ground);
+    h::poke32(m, tgt + 0x0C, dx);
+    h::poke32(m, tgt + 0x10, dy);
+}
+
+fn stage_chase(m, foe, seq, mode) {
+    stage_foe(m, foe, seq, mode);
+    h::poke8(m, foe + 0x27, 6);
+    h::poke16(m, foe + 0x56, 0);
+}
+
+// J11: the whole chain, on deltas chosen so every step divides out.
+// dx $10000 and dy $8000 give seeds of $1000 and $800, magnitudes of
+// $10 and 8 on the >>12, and - since $10 beats 8 UNSIGNED - a score
+// of $10 + 3*(8>>3) = 19. The wrong arm would answer 8 + 3*($10>>3)
+// = 14, so this vector alone decides the formula.
+//
+// $10000/19 is 3449 and $8000/19 is 1724; scaled by $800 and shifted
+// down 4 those are 441472 and 220672, and the >>5 blend onto the
+// seeds gives 4096 + 13668 and 2048 + 6832.
+stage_chase(m, FOE, SEQ, 1);
+stage_target(m, TGT, ground, 0x10000, 0x8000);
+call_14966(m, FOE, "j11");
+want(h::rd32(m, FOE), 17764, "j11 blends the x velocity");
+want(h::rd32(m, FOE + 4), 8880, "j11 blends the y velocity");
+vectors += 1;
+print("j11 ok");
+
+// J12: the other arm of the score, where the y magnitude wins. dx
+// $8000 and dy $18000 give 8 and $18, so the score is
+// $18 + 3*(8>>3) = 27 - a different number from J11's, deliberately,
+// so the two cases cannot agree by symmetry.
+//
+// $8000/27 is 1213 and $18000/27 is 3640, scaling to 155264 and
+// 465920, blending onto seeds of 2048 and 6144.
+stage_chase(m, FOE, SEQ, 1);
+stage_target(m, TGT, ground, 0x8000, 0x18000);
+call_14966(m, FOE, "j12");
+want(h::rd32(m, FOE), 6836, "j12 takes the y arm of the score");
+want(h::rd32(m, FOE + 4), 20512, "j12 y arm, y velocity");
+vectors += 1;
+print("j12 ok");
+
+// J13: a score of ZERO, and the thing to know is that it does not
+// zero the velocity. $14B3E clears the quotients and FALLS INTO the
+// blend, so the longs become seed + ((0 - seed) >> 5) rather than 0.
+// Deltas under $1000 put both magnitudes at 0 and the score with
+// them: $800 and $400 seed $80 and $40, and -$80>>5 is -4 exactly.
+//
+// This is why it is its own vector. J8 also ends with the longs not
+// equal to their seeds, but by CLEARING them - a port that zeroed
+// here would pass J8 and fail the game.
+stage_chase(m, FOE, SEQ, 1);
+stage_target(m, TGT, ground, 0x800, 0x400);
+call_14966(m, FOE, "j13");
+want(h::rd32(m, FOE), 124, "j13 a zero score still blends");
+want(h::rd32(m, FOE + 4), 62, "j13 zero score, y");
+vectors += 1;
+print("j13 ok");
+
+// J14: THE DIVIDE OVERFLOWS, and this vector exists to ask the board
+// what the ROM does about it rather than to argue from the port.
+//
+// $14B32 is `divs.w D1w,D0` - a 32-bit dividend over a 16-bit
+// divisor - and the 68010 leaves the destination UNAFFECTED when the
+// quotient will not fit in 16 bits. Our C is
+// (int16_t)((int32_t)dx / (int16_t)sc), which computes the whole
+// quotient and truncates it, so the two cannot agree there.
+//
+// IT IS REACHABLE BECAUSE OF A TRUNCATION THE PORT COPIES FAITHFULLY.
+// $14B00 keeps only the low WORD of |dx| >> 12, so a dx of $10000000
+// shifts to $10000 and reads as a magnitude of ZERO while the delta
+// is enormous. The y delta then sets the score by itself: $5000 >> 12
+// is 5, the x magnitude of 0 does not beat it, and the score is
+// 5 + 3*(0>>3) = 5.
+//
+// $10000000/5 is $3333333, which needs 26 bits. If the ROM leaves D0
+// alone the quotient reads as its low word, 0, the x velocity scales
+// to 0 and the blend gives $1000000 - $1000000>>5 = $F80000. A
+// truncating divide would make the quotient $3333 instead and land
+// on 16305356. The y side divides cleanly either way: $5000/5 is
+// $1000, scaling to 524288 and blending onto 1280.
+stage_chase(m, FOE, SEQ, 1);
+stage_target(m, TGT, ground, 0x10000000, 0x5000);
+call_14966(m, FOE, "j14");
+want(h::rd32(m, FOE), 0xF80000, "j14 an overflowing divide keeps D0");
+want(h::rd32(m, FOE + 4), 17624, "j14 the y side still divides");
+vectors += 1;
+print("j14 ok");
+
+// J15 to J18: the other four ways to fail the match. J8 fails it on
+// +0x18 alone, so a port that dropped any of the rest would still
+// pass it. Each of these is J11's staging with ONE gate broken, and
+// each expects the cleared longs rather than J11's blend.
+stage_chase(m, FOE, SEQ, 1);
+stage_target(m, TGT, ground, 0x10000, 0x8000);
+h::poke8(m, TGT + 0x1B, 1); // the foe's is 0
+call_14966(m, FOE, "j15");
+want(h::rd32(m, FOE), 0, "j15 a +0x1B mismatch fails the match");
+vectors += 1;
+print("j15 ok");
+
+stage_chase(m, FOE, SEQ, 1);
+stage_target(m, TGT, ground, 0x10000, 0x8000);
+h::poke8(m, TGT + 0x36, 1);
+call_14966(m, FOE, "j16");
+want(h::rd32(m, FOE), 0, "j16 a set +0x36 fails the match");
+vectors += 1;
+print("j16 ok");
+
+stage_chase(m, FOE, SEQ, 1);
+stage_target(m, TGT, ground, 0x10000, 0x8000);
+h::poke32(m, TGT + 0x14, ground + 1);
+call_14966(m, FOE, "j17");
+want(h::rd32(m, FOE), 0, "j17 a ground mismatch fails the match");
+vectors += 1;
+print("j17 ok");
+
+stage_chase(m, FOE, SEQ, 1);
+stage_target(m, TGT, ground, 0x10000, 0x8000);
+h::poke8(m, TGT + 0x1A, 2); // 0, 1, 5 and 7 pass; 2 does not
+call_14966(m, FOE, "j18");
+want(h::rd32(m, FOE), 0, "j18 a +0x1A of 2 fails the match");
+vectors += 1;
+print("j18 ok");
+
 print("diff_14966: " + vectors + " vectors ok");

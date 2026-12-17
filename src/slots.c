@@ -3686,6 +3686,40 @@ void sis_foestep(uint32_t slot, const struct sis_foestep *t)
     }
 }
 
+/* $14B32's `divs.w`, which is NOT what C's `/` does. The 68010
+ * divides a 32-bit dividend by a 16-bit divisor, and when the
+ * quotient will not fit in sixteen bits it sets V and leaves the
+ * DESTINATION UNCHANGED. The ROM reads the register's low word
+ * either way, so an overflow hands it the low word of the DIVIDEND
+ * where a truncating divide would hand it the quotient's.
+ *
+ * IT IS REACHED THROUGH A TRUNCATION THE PORT ALREADY COPIES.
+ * $14B00 keeps only the low word of |dx| >> 12, so a delta of
+ * $10000000 reads as a magnitude of ZERO while the delta is
+ * enormous, and the other axis then sets a tiny score for it to
+ * divide by. diff_14966's j14 measures both halves on the board;
+ * before it the port answered 16305356 where the ROM answers
+ * $F80000, and nothing in the tree disagreed. */
+static int16_t chase_divs(int32_t num, int16_t den)
+{
+    int32_t q;
+
+    /* A DIVISOR OF -1 IS ITS OWN ARM, and only because C cannot
+     * spell the answer: num / -1 is -num, which has no value for the
+     * one dividend whose negation does not fit. The ROM overflows
+     * there, which is a value and not a fault. */
+    if (den == -1) {
+        if (num == -2147483647 - 1)
+            return (int16_t)(uint16_t)((uint32_t)num & 0xFFFFu);
+        q = -num;
+    } else {
+        q = num / den;
+    }
+    if (q > 32767 || q < -32768)
+        return (int16_t)(uint16_t)((uint32_t)num & 0xFFFFu);
+    return (int16_t)q;
+}
+
 /* The chase half of sis_foetick: aim at the target, take the
  * step, and put the position back when the ground changed. */
 static void foe_ground(uint32_t slot, const struct sis_foetick *t)
@@ -3739,8 +3773,8 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
             qx = 0;
             qy = 0;
         } else {
-            qx = (int16_t)((int32_t)dx / (int16_t)sc);
-            qy = (int16_t)((int32_t)dy / (int16_t)sc);
+            qx = chase_divs((int32_t)dx, (int16_t)sc);
+            qy = chase_divs((int32_t)dy, (int16_t)sc);
         }
         vx = (int32_t)(0x800 * qx) >> 4;
         vy = (int32_t)(0x800 * qy) >> 4;
