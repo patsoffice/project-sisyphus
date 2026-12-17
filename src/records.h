@@ -1,0 +1,206 @@
+/* Sisyphus record layouts: game state in work RAM, named.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * docs/record-format.md is the prose; this is the layout the compiler
+ * can check. A record is a fixed-stride struct in work RAM holding one
+ * animated thing's state, and this port has reached it as
+ * `mem[slot + 0x18u]` throughout - six hundred of those across src/,
+ * with the meanings living in struct comments and differential
+ * headers. Two bugs this month were an offset read as the wrong
+ * thing, so the offsets are worth a name.
+ *
+ * THE MEMBERS ARE BYTE ARRAYS ON PURPOSE, which is the whole design:
+ *
+ *   - NOTHING CAN READ A FIELD DIRECTLY. A record is big-endian in
+ *     work RAM; the host tests build without SIS_NATIVE_MEMBUS and
+ *     assemble each long byte by byte, so a `uint32_t pos_x` read
+ *     through a cast would be right on the board and backwards in
+ *     every host test - which is where the differentials run. Byte
+ *     arrays make the accessors below the only way in.
+ *   - `sizeof` CHECKS THE STRIDE. docs/record-format.md calls the
+ *     stride the sanity check; declaring the members in order and
+ *     asserting the total makes the compiler enforce it. A field put
+ *     at the wrong offset, or a gap miscounted, breaks the build.
+ *   - NOTHING IS EVER CAST to one of these. No pointer of this type is
+ *     formed, so there is no strict-aliasing question and no
+ *     -Wcast-align pragma of the kind sis_spawnrec used to carry.
+ *
+ * THE ACCESSORS KEEP `mem`, which is deliberate. The port reaches
+ * records both ways - `mem[rec + n]` with a zero base on a board, and
+ * SIS_AT elsewhere - and keeping the base in the signature makes a
+ * migration a pure rename with NO change to the access path, which is
+ * what lets a differential-pinned routine move safely. Dropping `mem`
+ * is what a routine does when it enters ROM3; it is a separate step
+ * from naming the field.
+ *
+ * SIS_ACTOR_AT IS STILL EXPORTED for the one read that cannot take a
+ * `mem`: $1496E tests `+$18` BEFORE loading the context, so
+ * sis_foetick spells it `at_b(slot + SIS_ACTOR_AT(status))` and must
+ * keep doing so. That lazy read is worth 30 cycles and reverting it to
+ * an accessor would quietly undo the $1706C-shaped fix.
+ *
+ * SCOPE IS WHAT ROM3 REACHES. Of the kinds docs/record-format.md
+ * tabulates, only some are in the substituted image - foes, player
+ * slots, HUD records, spawn records and cells - and the set grows as
+ * routines land. A kind earns a struct here when it enters ROM3, not
+ * before.
+ */
+#ifndef SISYPHUS_RECORDS_H
+#define SISYPHUS_RECORDS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "membus.h"
+
+/* A compile-time assert that -std=c99 accepts: C11's _Static_assert is
+ * not available and -Wpedantic would object to it as an extension. The
+ * negative array size is the classic idiom; __LINE__ keeps the typedef
+ * names distinct and nothing ever refers to them. */
+#define SIS_CT_JOIN2(a, b) a##b
+#define SIS_CT_JOIN(a, b) SIS_CT_JOIN2(a, b)
+#define SIS_CT_ASSERT(cond) \
+    typedef char SIS_CT_JOIN(sis_ct_assert_, __LINE__)[(cond) ? 1 : -1]
+
+/* ---- the actor record: four on a $60 stride at $401302 ----
+ *
+ * $1493C holds the base as an immediate and steps it by $60 four
+ * times, so both the count and the stride are the ROM's.
+ *
+ * "ACTOR" AND NOT "FOE", which is what the port's own routine names
+ * say. The array demonstrably holds the Marble Munchers - the
+ * collision regression displaced exactly these records - but nothing
+ * establishes that all four entries are hostile, and "foe" asserts
+ * it. The ROM distinguishes the player: player slots are a separate
+ * kind at $400018 on a $E2 stride and marbles another at $4009A4 on
+ * $7C, so this array is non-player animated things, which is all the
+ * name should claim. sis_foetick and the rest keep their names for
+ * now - tools/memmap.py, routines.rhai and redirects.txt key on them,
+ * and a rename is its own commit.
+ *
+ * Fields marked unk are untraced; they are declared so the members sum
+ * to the stride and are NOT given accessors - naming a field nobody
+ * has read is how a plausible guess gets into a header. */
+struct sis_actor_rec {
+    uint8_t vel_x[4];   /* +$00  folded into pos_x */
+    uint8_t vel_y[4];   /* +$04 */
+    uint8_t unk_08[4];
+    uint8_t pos_x[4];   /* +$0C */
+    uint8_t pos_y[4];   /* +$10 */
+    uint8_t ground[4];  /* +$14  the hop arc in the high word */
+    uint8_t status;     /* +$18  ZERO IS DEAD; every tick tests it */
+    uint8_t unk_19;
+    uint8_t mode;       /* +$1A  drives the dispatch */
+    /* +$1B is COPIED FROM SPAWN ELEMENT BYTE 6, by $1B2xx for this
+     * kind and from the same byte by the walker of $17230's records,
+     * so it is a per-spawn attribute out of level data and not a type
+     * the code assigns. It takes 0, 1, 4, 5 and 6 across the readers, and the
+     * chase requires the actor's to EQUAL the target's. What it
+     * selects is not established, so the name says where it came
+     * from. */
+    uint8_t spawn_attr; /* +$1B */
+    uint8_t anim[4];    /* +$1C  animation script pointer */
+    uint8_t unk_20[4];
+    uint8_t counter;    /* +$24  bumped every tick */
+    uint8_t limit;      /* +$25  the counter's limit */
+    uint8_t step;       /* +$26  signed, scaled by 4 onto seq_cur */
+    uint8_t chase;      /* +$27  the chase runs on 6 through $25 */
+    uint8_t unk_28[0x22];
+    uint8_t way_head[4];/* +$4A */
+    uint8_t way_cur[4]; /* +$4E */
+    uint8_t unk_52[4];
+    uint8_t target[2];  /* +$56  index into $1EFF6's four pointers */
+    uint8_t seq_cur[4]; /* +$58  walks longs, rewinds on $FFFFFFFF */
+    uint8_t seq_head[4];/* +$5C  the rewind target */
+};
+
+/* The offsets docs/record-format.md documents, and the stride $1493C
+ * establishes. If one of these fails, either the table in that
+ * document or the padding above is wrong. */
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, vel_x) == 0x00);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, vel_y) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_y) == 0x10);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, ground) == 0x14);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, mode) == 0x1A);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, spawn_attr) == 0x1B);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, counter) == 0x24);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, limit) == 0x25);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, step) == 0x26);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, chase) == 0x27);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, way_head) == 0x4A);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, way_cur) == 0x4E);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, target) == 0x56);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, seq_cur) == 0x58);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, seq_head) == 0x5C);
+SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
+
+#define SIS_ACTOR_AT(f) ((uint32_t)offsetof(struct sis_actor_rec, f))
+
+/* The stride, so a walk can say what it steps by. */
+#define SIS_ACTOR_STRIDE ((uint32_t)sizeof(struct sis_actor_rec))
+
+/* ---- the accessors ----
+ *
+ * Unprefixed, matching slots.c's own file-local foe_target/foe_ground
+ * rather than the sis_ exported names: these generate no code of their
+ * own and exist to keep an offset from being spelled twice.
+ *
+ * `rec` is the record BASE. Every long goes through rd_be32/wr_be32
+ * because a record is big-endian in work RAM and the host build has no
+ * SIS_NATIVE_MEMBUS. */
+
+#define SIS_ACTOR_GET32(f)                                            \
+    static inline uint32_t act_##f(const uint8_t *mem, uint32_t rec)  \
+    {                                                                 \
+        return rd_be32(mem + rec + SIS_ACTOR_AT(f));                   \
+    }                                                                 \
+    static inline void act_set_##f(uint8_t *mem, uint32_t rec,        \
+                                   uint32_t v)                        \
+    {                                                                 \
+        wr_be32(mem + rec + SIS_ACTOR_AT(f), v);                       \
+    }
+
+#define SIS_ACTOR_GET8(f)                                             \
+    static inline uint8_t act_##f(const uint8_t *mem, uint32_t rec)   \
+    {                                                                 \
+        return mem[rec + SIS_ACTOR_AT(f)];                             \
+    }                                                                 \
+    static inline void act_set_##f(uint8_t *mem, uint32_t rec,        \
+                                   uint8_t v)                         \
+    {                                                                 \
+        mem[rec + SIS_ACTOR_AT(f)] = v;                                \
+    }
+
+SIS_ACTOR_GET32(vel_x)
+SIS_ACTOR_GET32(vel_y)
+SIS_ACTOR_GET32(pos_x)
+SIS_ACTOR_GET32(pos_y)
+SIS_ACTOR_GET32(ground)
+SIS_ACTOR_GET32(seq_cur)
+SIS_ACTOR_GET32(seq_head)
+SIS_ACTOR_GET8(status)
+SIS_ACTOR_GET8(mode)
+SIS_ACTOR_GET8(spawn_attr)
+SIS_ACTOR_GET8(counter)
+SIS_ACTOR_GET8(limit)
+SIS_ACTOR_GET8(step)
+SIS_ACTOR_GET8(chase)
+
+/* The two signed reads the tick routine makes. $14996 and $149A6 load
+ * these with `move.b` into a byte and compare SIGNED, so the sign
+ * extension is the ROM's and not a convenience. */
+static inline int8_t act_step_s(const uint8_t *mem, uint32_t rec)
+{
+    return (int8_t)act_step(mem, rec);
+}
+
+static inline int8_t act_chase_s(const uint8_t *mem, uint32_t rec)
+{
+    return (int8_t)act_chase(mem, rec);
+}
+
+#endif /* SISYPHUS_RECORDS_H */
