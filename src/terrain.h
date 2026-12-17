@@ -42,7 +42,7 @@
 /* One staged bank request: the entry, its argument, and how many
  * requests a call made, so a vector can assert that a routine
  * asked once and with what. */
-struct sis_bankreq {
+struct sis_accessreq {
     uint32_t entry;
     uint16_t arg;
     unsigned int n;
@@ -60,7 +60,7 @@ struct sis_bankreq {
     void (*perform)(uint32_t entry, uint16_t arg);
 };
 
-void sis_stage_bank(struct sis_bankreq *stage, uint32_t entry,
+void sis_stage_access(struct sis_accessreq *stage, uint32_t entry,
                     uint16_t arg);
 
 /* $1A9CC: pack a terrain strip into the playfield's bitplane
@@ -224,7 +224,7 @@ struct sis_paint {
     uint32_t lvlrec;
     const uint8_t *steps;     /* ROM table: a symbol on a board */
     uint32_t cells;
-    struct sis_bankreq *bank;
+    struct sis_accessreq *bank;
 };
 
 void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
@@ -295,7 +295,7 @@ struct sis_build {
     uint32_t beat;
     struct sis_paint paint;
     struct sis_tclass tclass;
-    struct sis_bankreq *bank;
+    struct sis_accessreq *bank;
 };
 
 void sis_1a444(uint8_t *mem, const struct sis_build *b);
@@ -354,7 +354,7 @@ struct sis_level {
     uint32_t cell664;
     uint32_t srchbase;
     uint32_t total;
-    struct sis_bankreq *bank;
+    struct sis_accessreq *bank;
 };
 
 void sis_16ec6(uint8_t *mem, const struct sis_level *s,

@@ -269,7 +269,7 @@ static void rom3_bank_perform(uint32_t entry, uint16_t arg)
  * before first use and there is no startup path here - the shims are
  * entered cold by a ROM that knows nothing about us. So the hook is
  * assigned in the shim, once per call, which costs one store. */
-static struct sis_bankreq rom3_paint_bank;
+static struct sis_accessreq rom3_paint_bank;
 
 /* The painter's three addresses, all from the map. SIS_STEPS_ADDR is
  * the ROM kind, and this is the target it exists for: the genuine

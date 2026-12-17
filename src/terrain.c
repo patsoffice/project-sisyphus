@@ -33,7 +33,7 @@ static uint32_t orw(uint32_t d, uint16_t s)
     return (d & 0xFFFF0000u) | (uint16_t)((uint16_t)d | s);
 }
 
-void sis_stage_bank(struct sis_bankreq *stage, uint32_t entry,
+void sis_stage_access(struct sis_accessreq *stage, uint32_t entry,
                     uint16_t arg)
 {
     stage->entry = entry;
@@ -528,7 +528,7 @@ void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
     }
 
     /* $1B120: ceremony - the answer is discarded. */
-    sis_stage_bank(p->bank, SIS_ACCESS_SEQ,
+    sis_stage_access(p->bank, SIS_ACCESS_SEQ,
                    (uint16_t)(((uint16_t)top & 0x60u) | flags));
 }
 
@@ -579,7 +579,7 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
          * by the level word. The table is a pointer now, so the index
          * is added to it rather than both being folded into one mem
          * offset. */
-        sis_stage_bank(b->bank, SIS_ACCESS_IDX,
+        sis_stage_access(b->bank, SIS_ACCESS_IDX,
                        (uint16_t)(int16_t)(int8_t)b->armtab[
                            (int32_t)(int16_t)rd_w(mem, b->armsel)]);
 
@@ -616,7 +616,7 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
         }
 
         /* $1A5A6: armed again, this time from RAM. */
-        sis_stage_bank(b->bank, SIS_ACCESS_IDX, rd_w(mem, b->armword));
+        sis_stage_access(b->bank, SIS_ACCESS_IDX, rd_w(mem, b->armword));
 
         for (i = 0; i < (int32_t)rows; i++) {
             mem[b->beat] = (uint8_t)(mem[b->beat] + 1u);
@@ -659,12 +659,12 @@ void sis_16ec6(uint8_t *mem, const struct sis_level *s,
          rd_be16(s->tab662 + (size_t)((int32_t)level * 2)));
 
     /* $16F02: armed with the word just published. */
-    sis_stage_bank(s->bank, SIS_ACCESS_IDX, rd_w(mem, s->cell662));
+    sis_stage_access(s->bank, SIS_ACCESS_IDX, rd_w(mem, s->cell662));
 
     /* $16F0A: the fixed switch takes the PREVIOUS cell664 - this
      * call rewrites it only below, so the switch runs one level
      * behind. */
-    sis_stage_bank(s->bank, SIS_ACCESS_FIXED, rd_w(mem, s->cell664));
+    sis_stage_access(s->bank, SIS_ACCESS_FIXED, rd_w(mem, s->cell664));
 
     wr_w(mem, s->cell664,
          rd_be16(s->tab664 + (size_t)((int32_t)level * 2)));

@@ -244,7 +244,7 @@ UNTAGGED_OK = {
     "sis_scroll",
     "sis_spawn",
     "sis_stack_mark",
-    "sis_stage_bank",
+    "sis_stage_access",
     "sis_stamp_slots",
     "sis_table_lookup",
     "sis_walk",

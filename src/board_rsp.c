@@ -332,7 +332,7 @@ static const struct sis_tilemem board_tiles = {
 
 /* $2FFB8's bank word, the pair the paint half brackets itself
  * with. The window read is discarded; only the table matters. */
-static const struct sis_bankword board_scrollbank = {
+static const struct sis_accessword board_scrollbank = {
     .mem = 0x00000000u,
     .window = 0x080000u,
     .table = 0x080080u

@@ -333,7 +333,7 @@ void sis_11452(const struct sis_11452 *t);
  * entry addresses, so a record says plainly what is missing.
  *
  * This is the same witness pattern as bios_stage_blit and
- * sis_stage_bank, used for a different reason: there the board's
+ * sis_stage_access, used for a different reason: there the board's
  * own ROM performs the work, here nothing performs it yet.
  *
  * Six of the seven arms are complete regardless, because most of
@@ -759,8 +759,18 @@ struct sis_1464a {
 
 void sis_1464a(const struct sis_1464a *t);
 
-/* The three bank switchers (FUN_0002FF28, FUN_0002FF40 and
+/* The three $080000 accessors (FUN_0002FF28, FUN_0002FF40 and
  * FUN_0002FFB8).
+ *
+ * THEY ARE NOT BANK SWITCHERS and the name they used to carry said
+ * they were, which cost real time: a reader took `sis_stage_bank` at
+ * its word and concluded that a per-level byte handed to $2FFB8
+ * selected part of that ROM, then wrote it into
+ * docs/level-format.md. Nothing in this port switches anything. The
+ * $08xxxx region is the hardware's and the emulator's business and is
+ * transparent here, which the paragraph below has always said - so the
+ * names now agree with it, and with the SIS_ACCESS_* entries they are
+ * recorded under.
  *
  * THEY EXIST FOR THEIR ADDRESSES, NOT THEIR DATA. Each touches
  * the window at $080000, and on the board the touch is the
@@ -782,21 +792,21 @@ void sis_1464a(const struct sis_1464a *t);
  * in a long but used as the low word of it - so the index wraps
  * every $800 arguments instead of running off the table, and a
  * large or negative argument reaches backwards. */
-struct sis_bankcopy {
+struct sis_accesscopy {
     uint8_t *mem;
     uint32_t src;  /* $87A28 */
     uint32_t dst;  /* $87A48 */
 };
 
-struct sis_bankword {
+struct sis_accessword {
     const uint8_t *mem;
     uint32_t window;  /* $080000, read and discarded */
     uint32_t table;   /* $80080 */
 };
 
-void sis_2ff28(const struct sis_bankcopy *t);
-void sis_2ff40(const struct sis_bankcopy *t, int16_t sel);
-uint16_t sis_2ffb8(const struct sis_bankword *t, int16_t sel);
+void sis_2ff28(const struct sis_accesscopy *t);
+void sis_2ff40(const struct sis_accesscopy *t, int16_t sel);
+uint16_t sis_2ffb8(const struct sis_accessword *t, int16_t sel);
 
 /* The scroll driver (FUN_00013EE6): two halves. The first
  * paints a tile row when `rowreq` asks for one; the second
@@ -867,7 +877,7 @@ struct sis_13ee6 {
     uint32_t bits;     /* $800E4, the tile bit base */
     uint32_t pens;     /* $2BE18, the pen base */
     uint32_t vram;     /* $A00000 */
-    const struct sis_bankword *bank;
+    const struct sis_accessword *bank;
     const struct sis_tilemem *tiles;
     const struct sis_144e4 *trans;
     struct sis_13ee6_calls *calls;
@@ -1125,7 +1135,7 @@ struct sis_2bc5c {
     uint32_t window;  /* $080000 */
     uint32_t alt;     /* $086984 */
     uint32_t table;   /* $80080 */
-    const struct sis_bankcopy *copy;
+    const struct sis_accesscopy *copy;
 };
 
 uint16_t sis_2bc5c(const struct sis_2bc5c *t, int16_t flags);

@@ -92,11 +92,20 @@ writing down.
 | `+$1C` | long | `$02BFD2` | `$1A4D0` | a table of 8-byte strip records, `+$1A` of them |
 | `+$20` | long | `$02BFA2` | `$1AE44` | a table of 12 stream pointers, indexed by a strip's `top & $1F` |
 | `+$24` | word | `$A0` | `$1A470` | a count, doubled and added to `$40065A` |
+| `+$26` | long | `$081874` | board.c | a pointer into the `$080000` ROM |
 
-Past `+$24` the slicing is not settled. Reading the bytes alone
-suggests a stride-`$14` pointer table starting near `+$2E`, which is
-NOT asserted here: no consumer has been traced to it, and a plausible
-alignment is exactly the kind of thing this document exists to avoid.
+`src/board.c` settles which fields are pointers, and says so in those
+words: "+$08, +$0C, +$1C and +$20 are in-blob, +$00 and +$26 are
+bank-window" - in-blob meaning inside the cartridge image the
+relocator rewrites, and the other two outside it. That list is this
+table's second source and it agrees with it, `+$26` included, which
+the first draft of this document had refused to slice at all.
+
+`+$04` is NOT in that list despite looking like a window pointer, so
+either nothing in the port reads it or it is not a pointer. Past
+`+$26` the slicing is still unsettled: the bytes suggest a stride-`$14`
+table, no consumer has been traced to it, and a plausible alignment is
+exactly what this document exists to avoid asserting.
 
 ### `+$0C`: the reference stream, and its encoding
 
@@ -196,7 +205,7 @@ and passes it to `$2FFB8`. What `$2FFB8` DOES is not established here,
 and an earlier draft of this section guessed that it selected part of
 the `$080000` ROM - which the tree contradicts. `src/board.c` records
 that `$16EC6`, `$1A444` and `$1AD54` all stage through `$2FFB8` and
-`$2FF28`, that `sis_stage_bank` only WITNESSES the call, and that the
+`$2FF28`, that `sis_stage_access` only WITNESSES the call, and that the
 performing step is "a dispatch, not a model". So the byte is an
 argument to a routine, and naming the routine's job needs the routine
 read.

@@ -1076,11 +1076,11 @@ static void t_tclass(void)
 #define M_STEPS 0x5200u
 #define M_PCELLS 0x5400u
 
-static struct sis_bankreq paint_bank;
+static struct sis_accessreq paint_access;
 /* NOT const, for the same reason as tcctx above: `steps` is a pointer
  * and `mem` is a variable, so it is filled at staging time. */
 static struct sis_paint pnctx = {
-    M_LVL, NULL, M_PCELLS, &paint_bank
+    M_LVL, NULL, M_PCELLS, &paint_access
 };
 
 /* The eight direction pairs, as the board's $1ECEA holds them. */
@@ -1095,7 +1095,7 @@ static void paint_stage(uint16_t w0, uint16_t w1, uint16_t w2, uint16_t w3,
     unsigned int i;
 
     memset(mem, 0, 0x18000u);
-    memset(&paint_bank, 0, sizeof paint_bank);
+    memset(&paint_access, 0, sizeof paint_access);
     put16(M_HDR + 0u, w0);
     put16(M_HDR + 2u, w1);
     put16(M_HDR + 4u, w2);
@@ -1122,33 +1122,33 @@ static void t_paint(void)
     /* The flag word handed to the staged bank request. */
     paint_stage(0x0400, 0, 0, 0, 0);
     sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
-    check((paint_bank.arg & 1u) == 1, "1ad54 an even start column sets bit 0");
-    check(paint_bank.n == 1, "1ad54 stages one bank request");
+    check((paint_access.arg & 1u) == 1, "1ad54 an even start column sets bit 0");
+    check(paint_access.n == 1, "1ad54 stages one bank request");
 
     paint_stage(0x0500, 0, 0, 0, 0);
     sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
-    check((paint_bank.arg & 1u) == 0, "1ad54 an odd start column clears it");
+    check((paint_access.arg & 1u) == 0, "1ad54 an odd start column clears it");
 
     paint_stage(0, 0x0200, 0, 0, 0);
     sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
-    check((paint_bank.arg & 2u) == 0, "1ad54 spans of 2 and 0 clear bit 1");
+    check((paint_access.arg & 2u) == 0, "1ad54 spans of 2 and 0 clear bit 1");
 
     paint_stage(0, 0x0202, 0, 0, 0);
     sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
-    check((paint_bank.arg & 2u) == 2, "1ad54 spans of 2 and 2 set bit 1");
+    check((paint_access.arg & 2u) == 2, "1ad54 spans of 2 and 2 set bit 1");
 
     paint_stage(0, 0, 0x000E, 0, 0);
     sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
-    check((paint_bank.arg & 0x3Cu) == 0x1C,
+    check((paint_access.arg & 0x3Cu) == 0x1C,
           "1ad54 word 2 bit 1 brings in 10 with bits 2 and 3");
 
     paint_stage(0, 0, 0, 0x8000, 0);
     sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
-    check((paint_bank.arg & 0x80u) == 0x80, "1ad54 word 3 bit 15 sets 80");
+    check((paint_access.arg & 0x80u) == 0x80, "1ad54 word 3 bit 15 sets 80");
 
     paint_stage(0, 0, 0, 0x6000, 0);
     sis_1ad54(&pnctx, M_HDR, 0, 0, 0, 0);
-    check((paint_bank.arg & 0x60u) == 0x60, "1ad54 bits 5 and 6 pass through");
+    check((paint_access.arg & 0x60u) == 0x60, "1ad54 bits 5 and 6 pass through");
 
     /* A zero last argument paints nothing. */
     paint_stage(0x0000, 0x0101, 0, 0, 7);
@@ -1224,8 +1224,8 @@ static void t_paint(void)
  * not follow it, which is itself a vector below. */
 #define M_BSHORT (M_BCELLS + 0x400u)
 
-static struct sis_bankreq build_bank;
-static struct sis_bankreq build_paint;
+static struct sis_accessreq build_access;
+static struct sis_accessreq build_paint;
 static struct sis_build bdctx;
 
 static void build_stage(uint16_t height, uint16_t runs, uint16_t count,
@@ -1235,7 +1235,7 @@ static void build_stage(uint16_t height, uint16_t runs, uint16_t count,
     unsigned int i;
 
     memset(mem, 0, 0x18000u);
-    memset(&build_bank, 0, sizeof build_bank);
+    memset(&build_access, 0, sizeof build_access);
     memset(&build_paint, 0, sizeof build_paint);
 
     bdctx.lvlrec = M_BLVL;
@@ -1256,7 +1256,7 @@ static void build_stage(uint16_t height, uint16_t runs, uint16_t count,
     bdctx.tclass.difftab = mem + M_DIFF;
     /* The bounds are sis_tsearch_bounds now, not a context field - so
        the staging writes the cell rather than naming two addresses. */
-    bdctx.bank = &build_bank;
+    bdctx.bank = &build_access;
 
     put32(M_BLVL, M_BREC);
     /* the record's +$00 is the key table $1AA38 walks - on the
@@ -1398,13 +1398,13 @@ static void t_build(void)
     build_stage(24, 0, 2, s_stop, 1, M_BCEND);
     put16(M_BARMWORD, 0x0005);
     sis_1a444(mem, &bdctx);
-    check(build_bank.n == 2, "1a444 arms the window twice a band");
-    check(build_bank.entry == SIS_ACCESS_IDX, "1a444 and names the arm entry");
-    check(build_bank.arg == 0x0005, "1a444 the last arm takes the armword");
+    check(build_access.n == 2, "1a444 arms the window twice a band");
+    check(build_access.entry == SIS_ACCESS_IDX, "1a444 and names the arm entry");
+    check(build_access.arg == 0x0005, "1a444 the last arm takes the armword");
 
     build_stage(48, 0, 2, s_band, 2, M_BCEND);
     sis_1a444(mem, &bdctx);
-    check(build_bank.n == 4, "1a444 two bands arm four times");
+    check(build_access.n == 4, "1a444 two bands arm four times");
 
     /* One run is one paint, whether or not its bit is set: the
      * flags reach $2BC5C either way and only the painting is
@@ -1432,7 +1432,7 @@ static void t_build(void)
 #define M_STOTAL 0x7E8Cu
 #define M_SREC 0x7F00u
 
-static struct sis_bankreq setup_bank;
+static struct sis_accessreq setup_access;
 static struct sis_level lvctx;
 
 /* One record serves both halves, the way $400474 does on the
@@ -1449,7 +1449,7 @@ static void setup_stage(uint16_t level, uint16_t w662, uint16_t w664,
      * zero keeps sis_1a444 to its clears, which is what lets the
      * staging above the block survive the call. */
     build_stage(0, 0, 2, s_stop, 1, M_BSHORT);
-    memset(&setup_bank, 0, sizeof setup_bank);
+    memset(&setup_access, 0, sizeof setup_access);
 
     lvctx.level = M_SLEVEL;
     /* These three are pointers now, not mem offsets: a board supplies
@@ -1462,7 +1462,7 @@ static void setup_stage(uint16_t level, uint16_t w662, uint16_t w664,
     lvctx.cell664 = M_S664;
     lvctx.srchbase = M_SBASE;
     lvctx.total = M_STOTAL;
-    lvctx.bank = &setup_bank;
+    lvctx.bank = &setup_access;
 
     /* the build fields, so the record the setup publishes is one
      * sis_1a444 can also drive from */
@@ -1509,10 +1509,10 @@ static void t_setup(void)
      * is the count, the order, and that one-behind value. */
     setup_stage(0, 0x0011, 0x0022, 0x0099, 7, 0, 0);
     sis_16ec6(mem, &lvctx, &bdctx);
-    check(setup_bank.n == 2, "16ec6 stages two window requests");
-    check(setup_bank.entry == SIS_ACCESS_FIXED,
+    check(setup_access.n == 2, "16ec6 stages two window requests");
+    check(setup_access.entry == SIS_ACCESS_FIXED,
           "16ec6 and the fixed switch goes last");
-    check(setup_bank.arg == 0x0099, "16ec6 which takes the OLD 664");
+    check(setup_access.arg == 0x0099, "16ec6 which takes the OLD 664");
     check(get16(M_S664) == 0x0022, "16ec6 having rewritten it afterwards");
 
     /* The total, from a sign-extended word. */
@@ -4143,8 +4143,8 @@ static void t_1a286(void)
 
 static void t_banks(void)
 {
-    struct sis_bankcopy cp;
-    struct sis_bankword bw;
+    struct sis_accesscopy cp;
+    struct sis_accessword bw;
 
     memset(mem, 0, MEM_BYTES);
     cp.mem = mem;

@@ -28,7 +28,7 @@ struct sis_1bb08;
 struct sis_150d0;
 struct sis_spawn;
 struct sis_18972;
-struct sis_bankreq;
+struct sis_accessreq;
 
 /* Mover work context: work-RAM slot base and count, the live
  * count seed, the waypoint table, the rescale table, the

@@ -217,7 +217,7 @@ routine the writer diff names as the real machine's playfield painter.
 | `srchbase` | `$40065A` | `$16F34`, from `lvlrec+$26` |
 | `total` | `$40097C` | `$16F4A`, from `lvlrec+$10` |
 
-Its `bank` is a `sis_bankreq` staging witness - 12 bytes, which is
+Its `bank` is a `sis_accessreq` staging witness - 12 bytes, which is
 inside the 20 `.bss` has left.
 
 **`sis_build` is four of thirteen.** `lvlrec` is `$400474` (`$1A44C`),

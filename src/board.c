@@ -462,8 +462,8 @@ static const struct sis_vbl_entry board_vbl_entry = {
 /* Both defined below, next to the contexts they need; declared here
  * because the entry arms the staged accesses before anything can
  * reach one. */
-extern struct sis_bankreq sis_board_bank;
-static void board_bank_perform(uint32_t entry, uint16_t arg);
+extern struct sis_accessreq sis_board_access;
+static void board_access_perform(uint32_t entry, uint16_t arg);
 
 void sis_board_entry(uint32_t sp)
 {
@@ -485,7 +485,7 @@ void sis_board_entry(uint32_t sp)
      * initialiser because the record lives in .bss - see its comment
      * - and here rather than later because $100E0 below is already
      * past the point where a staged access could be reached. */
-    sis_board_bank.perform = board_bank_perform;
+    sis_board_access.perform = board_access_perform;
     sis_100e0(SIS_MEM, &board_boot, &board_vmode);
 }
 
@@ -855,50 +855,50 @@ static const struct sis_1101e board_master = {
 
 /* ONE bank staging record for all three contexts below, because the
  * board has one bank register. $16EC6, $1A444 and $1AD54 each stage
- * through $2FFB8 and $2FF28, and sis_stage_bank only witnesses the
+ * through $2FFB8 and $2FF28, and sis_stage_access only witnesses the
  * call, so three separate records would be three views of one piece
  * of hardware - and .bss has 20 bytes free, not 36. */
 /* The three routines the staged entries name, and their contexts.
  * All const, so they land in ROM and cost no work RAM. Addresses are
  * the ones machine.h's own field comments give. */
-static const struct sis_bankcopy board_bankcopy = {
+static const struct sis_accesscopy board_accesscopy = {
     .mem = SIS_MEM,
     .src = 0x087A28u,
     .dst = 0x087A48u
 };
 
-static const struct sis_bankword board_bankword = {
+static const struct sis_accessword board_accessword = {
     .mem = SIS_MEM,
     .window = 0x080000u,
     .table = 0x080080u
 };
 
-static const struct sis_2bc5c board_bankmulti = {
+static const struct sis_2bc5c board_accessmulti = {
     .mem = SIS_MEM,
     .window = 0x080000u,
     .alt = 0x086984u,
     .table = 0x080080u,
-    .copy = &board_bankcopy
+    .copy = &board_accesscopy
 };
 
-/* Perform the access sis_stage_bank just recorded. The entry says
+/* Perform the access sis_stage_access just recorded. The entry says
  * which routine the ROM reaches at that point, and these are our
  * ports of exactly those three - so this is a dispatch, not a model.
  *
  * $2FF28 is the one that matters most to get right: it STORES, where
  * the other two only read, so declining it left a write the ROM makes
  * and we did not. */
-static void board_bank_perform(uint32_t entry, uint16_t arg)
+static void board_access_perform(uint32_t entry, uint16_t arg)
 {
     switch (entry) {
     case SIS_ACCESS_IDX:
-        (void)sis_2ffb8(&board_bankword, (int16_t)arg);
+        (void)sis_2ffb8(&board_accessword, (int16_t)arg);
         break;
     case SIS_ACCESS_FIXED:
-        sis_2ff28(&board_bankcopy);
+        sis_2ff28(&board_accesscopy);
         break;
     case SIS_ACCESS_SEQ:
-        (void)sis_2bc5c(&board_bankmulti, (int16_t)arg);
+        (void)sis_2bc5c(&board_accessmulti, (int16_t)arg);
         break;
     default:
         break;
@@ -909,7 +909,7 @@ static void board_bank_perform(uint32_t entry, uint16_t arg)
  * here: an initialiser would move this into .data, which sys1.ld
  * gives no region precisely so a mutable initialised global cannot
  * appear. */
-struct sis_bankreq sis_board_bank;
+struct sis_accessreq sis_board_access;
 
 /* $16EC6's level set. Every field cited to the instruction in $16EC6
  * that names it, not to the field's own name.
@@ -946,7 +946,7 @@ const struct sis_level board_level = {
     .cell664 = 0x400664u,   /* $16F24 */
     .srchbase = 0x40065Au,  /* $16F34, from lvlrec+$26 */
     .total = 0x40097Cu,     /* $16F4A, from lvlrec+$10 */
-    .bank = &sis_board_bank
+    .bank = &sis_board_access
 };
 
 /* $1A444's build set, the one that paints. Its loop is the point:
@@ -983,7 +983,7 @@ const struct sis_build board_build = {
               /* $1AD54's only ROM table */
               .steps = sis_cartdata_1d35f + (0x1ECEAu - 0x1D35Fu),
               .cells = SIS_CELLS_ADDR,
-              .bank = &sis_board_bank},
+              .bank = &sis_board_access},
     .tclass = {.keyptr = SIS_LVLREC_ADDR,
                /* $1AA38's only ROM table */
                /* The search bounds that used to sit here, $40065A and
@@ -991,7 +991,7 @@ const struct sis_build board_build = {
                   the ROM reads them absolutely and a context field
                   cannot be an absolute address. $1A47A and $1A484. */
                .difftab = sis_cartdata_1d35f + (0x1EC28u - 0x1D35Fu)},
-    .bank = &sis_board_bank
+    .bank = &sis_board_access
 };
 
 /* ---- $11452, arm 1's setup pass ---- */
@@ -1147,7 +1147,7 @@ const struct sis_11452 board_setupm = {
      * at $155F0 and its table reads $156D2, $15D3C, $1658E, $16E38,
      * each the symbol plus its delta. What faults now is the BANK.
      *
-     * sis_stage_bank only RECORDS: entry, arg, n++, and no call. So
+     * sis_stage_access only RECORDS: entry, arg, n++, and no call. So
      * $16EC6's two stagings and $1A444's and $1AD54's never switch
      * the Slapstic, and the level record's bank-window pointers -
      * $819B4 at +$00 and $81874 at +$26 - read whichever bank happens
@@ -1156,7 +1156,7 @@ const struct sis_11452 board_setupm = {
      *
      * The fix is for staging to ACT on a board while still only
      * witnessing on a host, which is the null-gate idiom this file is
-     * full of - except that sis_bankreq is 12 bytes of .bss and the
+     * full of - except that sis_accessreq is 12 bytes of .bss and the
      * two contexts it would carry are 8 more, against 8 left. So it
      * wants a design pass, not a patch. */
     /* Traced, not guessed this time. Attaching these faults at frame
@@ -1177,7 +1177,7 @@ const struct sis_11452 board_setupm = {
      *
      * The earlier note here blamed $16EC6's own staged bank calls.
      * That was inference; this is the trail. The staging is still
-     * only a witness - sis_stage_bank records and never calls - so
+     * only a witness - sis_stage_access records and never calls - so
      * the conclusion lands in the same place, but by the route the
      * machine actually took.
      *
@@ -1355,7 +1355,7 @@ static const struct sis_117b2 board_117b2 = {
 /* The bank word $1ACF4 asks for each pass. Same shape as
  * board_rsp.c's: the window read is discarded and the table read
  * carries the bank. */
-static const struct sis_bankword board_selfbank = {
+static const struct sis_accessword board_selfbank = {
     .mem = 0x00000000u,
     .window = 0x080000u,
     .table = 0x080080u
