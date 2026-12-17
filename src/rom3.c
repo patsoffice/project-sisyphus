@@ -108,6 +108,7 @@ void rom3_1493c(void);
 void rom3_18e6c(int32_t a, int32_t b);
 void rom3_286ee(uint32_t wordaddr, int32_t idx);
 void rom3_10392(void);
+void rom3_25b40(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1932,4 +1933,30 @@ static const struct sis_armreset rom3_arms = {
 __attribute__((section(".rom3_shim"))) void rom3_10392(void)
 {
     sis_armreset(&rom3_arms);
+}
+
+/* $25B40: seed a slot's windrose.
+ *
+ * Clear the selector at +$CA, then fill the x and y component
+ * arrays at +$74 and +$84 from two ROM tables, eight words each,
+ * and zero the z array at +$94. The rose starts FLAT and $1771E's
+ * rotation - built by orient_tilt off the sine table - tilts it
+ * into the plane of the surface the marble is on. So this is the
+ * tile's tilt, held per slot as eight direction vectors.
+ *
+ * ONE LONG ARGUMENT, the record: `movem.l {D3 D2}` saves eight
+ * bytes and $25B44 reads `(0xc,SP)`. Both tables are the ROM's own
+ * immediates, `movea.l #0x1d3f4,A0` at $25B52 and $1D3FC at $25B66,
+ * so there is no context to carry.
+ *
+ * IT SHIMS TO sis_windrose, WHICH IS THE POINT OF THE COMMIT. This
+ * routine had been ported TWICE - sis_25b40 in slots.c and
+ * sis_windrose in phys.c - and the slots.c copy had no caller but
+ * its own host test. The duplicate is gone; respawn.c and slots.c
+ * already call the survivor, and phys.c was already in ROM3. */
+__attribute__((section(".rom3_shim"))) void rom3_25b40(uint32_t rec)
+{
+    sis_windrose(ROM3_SLOT(rec),
+                 (const int8_t *)ROM3_SLOT(0x1D3F4u),
+                 (const int8_t *)ROM3_SLOT(0x1D3FCu));
 }

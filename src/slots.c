@@ -4772,27 +4772,6 @@ void sis_28e00(const struct sis_28e00 *t, uint32_t a, int16_t b,
     sis_28fde(t->mem, t->tb, x, y);
 }
 
-void sis_25b40(uint32_t rec, const struct sis_25b40 *t)
-{
-    uint8_t *mem = t->mem;
-    int i;
-
-    mem[rec + 0xCAu] = 0;
-    for (i = 0; i < 8; i++) {
-        uint32_t o = (uint32_t)(i * 2);
-        uint16_t a = (uint16_t)((uint16_t)(int16_t)(int8_t)
-                                    mem[t->tab0 + (uint32_t)i]
-                                << 11);
-        uint16_t b = (uint16_t)((uint16_t)(int16_t)(int8_t)
-                                    mem[t->tab1 + (uint32_t)i]
-                                << 11);
-
-        setup_put16(mem, rec + 0x74u + o, a);
-        setup_put16(mem, rec + 0x84u + o, b);
-        setup_put16(mem, rec + 0x94u + o, 0);
-    }
-}
-
 void sis_28232(const struct sis_28232 *t)
 {
     uint8_t *mem = t->mem;

@@ -1931,6 +1931,60 @@ fn routines(AT, LEN) {
         // First fire is frame 245, from the census.
         "warmup": 240,
         "answer": false
+    },
+    #{
+        // $25B40 seeds a slot's windrose: clear the selector at
+        // +$CA, fill the x and y component arrays at +$74 and +$84
+        // from two ROM tables and zero the z array at +$94. Eight
+        // words each. The rose starts FLAT and $1771E's rotation
+        // tilts it into the surface, so this is a tile's tilt held
+        // per slot as eight direction vectors.
+        //
+        // ONE LONG ARGUMENT, the record, at (0xc,SP) past the two
+        // longs `movem.l {D3 D2}` saves. Both tables are the ROM's
+        // own immediates, so there is nothing else to pass.
+        //
+        // THE WITNESSES ARE THE WRITTEN ARRAYS, through the
+        // argument, so they follow the record wherever it is. Two
+        // words of each array rather than all eight: entries 0 and
+        // 1 are the ones the seed supplies, and $1771E derives the
+        // other six from them.
+        //
+        // THE SIGN EXTENSION CANNOT BE WITNESSED, which is worth
+        // knowing before someone writes a row believing it can.
+        // slots.h warned that a byte with bit 4 set must arrive
+        // negative before the shift - but at SIXTEEN BITS the two
+        // spellings agree: `<< 11` carries only bits 0 to 4 into
+        // the result, so bit 4 lands on bit 15 and the word comes
+        // out negative either way. $FE signed is -2 << 11 = $F000;
+        // unsigned it is 254 << 11 = $7F000, truncated to $F000.
+        // MEASURED, by a teeth test that dropped the extension and
+        // PASSED. Atari sign extends at $25B5C and the port
+        // matches it, but no output can tell. The host block in
+        // tests/test_slots.c is the honest place for that
+        // assertion and it keeps it.
+        //
+        // WHAT THIS ROW DOES CATCH is the shift and the table: a
+        // `<< 10` fails it on every word.
+        "name": "25B40",
+        "control": 0x25B40,
+        "port": "sis_windrose",
+        "nargs": 1,
+        "inputs": [],
+        // +$7A IS THERE FOR THE SIGN, and the ROM tables say why.
+        // $1D3F4 reads 02 02 00 fe fc fe 00 04, so its first two
+        // entries are both POSITIVE and a window over +$74 alone
+        // cannot see a dropped sign extension - measured, by a
+        // teeth test that passed when it should not have. Entries
+        // 3 and 4 at +$7A are $FE and $FC. $1D3FC reads 02 fe fc
+        // fe ..., so +$84 already covers a negative.
+        "outputs": [[0, 4, 0x74], [0, 4, 0x7A],
+                    [0, 4, 0x84], [0, 4, 0x94],
+                    [0, 1, 0xCA]],
+        "after": [],
+        // First fire is frame 374, from the census.
+        "warmup": 370,
+        "answer": false
     }
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
     // the pair is the reason: $14950 inside $1493C is $14966's ONLY

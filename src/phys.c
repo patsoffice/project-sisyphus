@@ -8,6 +8,7 @@
 #include <stddef.h>
 
 #include "phys.h"
+#include "records.h"
 
 #include "membus.h"
 #include "interp.h"
@@ -188,22 +189,33 @@ int32_t sis_ground(struct sis_pstate *st, int rebuild,
         (int32_t)c[13] * 0x10000;
 }
 
+/* $25B40: seed the windrose. Clear the selector, then fill the x
+ * and y component arrays from the two ROM tables and zero the z -
+ * eight words each, so the rose starts flat and $1771E's rotation
+ * tilts it.
+ *
+ * THE SIGN EXTENSION IS THE PART A PORT DROPS. Each table byte has
+ * to arrive NEGATIVE before the shift, not after: an entry with bit
+ * 4 set is a negative component, and shifting an unsigned byte left
+ * eleven loses that. slots.h's header flagged it and the cast chain
+ * below is what keeps it. */
 void sis_windrose(uint8_t *slot, const int8_t *d4,
                   const int8_t *d5)
 {
     int i;
 
-    slot[0xCA] = 0;
+    slot[SIS_PLAYER_AT(rose_sel)] = 0;
     for (i = 0; i < 8; ++i) {
         int16_t a = (int16_t)((int16_t)d4[i] << 11);
         int16_t b = (int16_t)((int16_t)d5[i] << 11);
+        unsigned int o = (unsigned int)i * 2u;
 
-        slot[0x74 + (unsigned)i * 2u] = (uint8_t)(a >> 8);
-        slot[0x75 + (unsigned)i * 2u] = (uint8_t)a;
-        slot[0x84 + (unsigned)i * 2u] = (uint8_t)(b >> 8);
-        slot[0x85 + (unsigned)i * 2u] = (uint8_t)b;
-        slot[0x94 + (unsigned)i * 2u] = 0;
-        slot[0x95 + (unsigned)i * 2u] = 0;
+        slot[SIS_PLAYER_AT(rose_x) + o] = (uint8_t)(a >> 8);
+        slot[SIS_PLAYER_AT(rose_x) + o + 1u] = (uint8_t)a;
+        slot[SIS_PLAYER_AT(rose_y) + o] = (uint8_t)(b >> 8);
+        slot[SIS_PLAYER_AT(rose_y) + o + 1u] = (uint8_t)b;
+        slot[SIS_PLAYER_AT(rose_z) + o] = 0;
+        slot[SIS_PLAYER_AT(rose_z) + o + 1u] = 0;
     }
 }
 

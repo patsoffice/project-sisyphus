@@ -117,6 +117,58 @@ SIS_CT_ASSERT(sizeof(struct sis_rec_head) == 0x1C);
 
 #define SIS_REC_AT(f) ((uint32_t)offsetof(struct sis_rec_head, f))
 
+/* ---- the player slot: two on a $E2 stride at $400018 ----
+ *
+ * TYPE 1, the largest kind. Only what has been READ is named; the
+ * rest is unk so the members sum to the stride and `sizeof` can
+ * check it.
+ *
+ * THE WINDROSE IS THE TILE'S TILT, held as eight direction vectors.
+ * Three parallel arrays, not three unrelated tables: $25B40 seeds
+ * +$74 from $1D3F4 and +$84 from $1D3FC, each byte sign extended
+ * then shifted left eleven, and zeroes +$94. $1771E then takes one
+ * entry from each as v0, v1, v2 and puts the triple through a 3x3
+ * rotation - which is what says they are the X, Y and Z COMPONENTS
+ * of the same eight vectors.
+ *
+ * THE ROTATION IS THE SURFACE ORIENTATION. It is built by
+ * orient_tilt off the sine table at $1EDA2, and the seed leaves z
+ * at ZERO - so the rose starts flat and the tilt is what lifts it
+ * out of the horizontal. Each entry ends up a direction along the
+ * surface the marble is standing on, which is what rolling a marble
+ * on a slope needs.
+ *
+ * EIGHT DIRECTIONS FROM TWO BASIS VECTORS: $1771E derives entries 2
+ * through 7 of each array from entries 0 and 1 as -a, -c, a+c, -c-a
+ * and a-c. The seed supplies the first two and the compass follows.
+ *
+ * PER SLOT, NOT PER TILE, which is the part the name hides. It is
+ * recomputed for whatever tile that marble is on - respawn.c seeds
+ * it when a marble arrives somewhere new. */
+struct sis_player_rec {
+    struct sis_rec_head h;   /* +$00..+$1B */
+    uint8_t unk_1C[0x58];
+    uint8_t rose_x[16];      /* +$74  eight words, seeded from $1D3F4 */
+    uint8_t rose_y[16];      /* +$84  eight words, seeded from $1D3FC */
+    uint8_t rose_z[16];      /* +$94  eight words, seeded to zero */
+    uint8_t unk_A4[0x26];
+    /* +$CA picks WHICH of the two basis vectors gets renormalized:
+     * $1771E rescales a vector only when `slot[0xCA] == i`, and
+     * $25B40 clears it so the choice starts at the first. */
+    uint8_t rose_sel;        /* +$CA */
+    uint8_t unk_CB[0x17];
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, h) == 0x00);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_x) == 0x74);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_y) == 0x84);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_z) == 0x94);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_sel) == 0xCA);
+SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
+
+#define SIS_PLAYER_AT(f) ((uint32_t)offsetof(struct sis_player_rec, f))
+#define SIS_PLAYER_STRIDE ((uint32_t)sizeof(struct sis_player_rec))
+
 /* ---- the actor record: four on a $60 stride at $401302 ----
  *
  * $1493C holds the base as an immediate and steps it by $60 four

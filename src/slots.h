@@ -423,21 +423,10 @@ struct sis_28232 {
 
 void sis_28232(const struct sis_28232 *t);
 
-/* Three-array seed (FUN_00025B40): clear the byte at +0xCA,
- * then fill three eight-word arrays in the record. The words at
- * +0x74 come from `tab0` and those at +0x84 from `tab1`, each
- * byte SIGN EXTENDED and then shifted left eleven in sixteen
- * bits, and the array at +0x94 is zeroed.
- *
- * The sign extension is what a port drops: an entry with bit 4
- * set has to arrive negative before the shift, not after. */
-struct sis_25b40 {
-    uint8_t *mem;
-    uint32_t tab0;   /* $1D3F4 */
-    uint32_t tab1;   /* $1D3FC */
-};
-
-void sis_25b40(uint32_t rec, const struct sis_25b40 *t);
+/* $25B40 WAS PORTED TWICE and sis_25b40 was the dead copy: it had
+ * no caller but its own host test, while sis_windrose in src/phys.c
+ * is the one respawn.c and this file actually call. The duplicate is
+ * gone and rom3_25b40 shims to sis_windrose; see src/phys.h. */
 
 /* Record planter (FUN_00012D46): take the first free record
  * from the table, or do nothing when none is clear; plant it
