@@ -227,7 +227,8 @@ void sis_armreset(const struct sis_armreset *t)
      * immediate $1493C holds, so a stride that drifted from the
      * layout would not build. The other five have no struct yet. */
     static const uint8_t stride[6] = {
-        0x38, 0x28, 0x42, (uint8_t)SIS_ACTOR_STRIDE, 0x7C, 0x56
+        0x38, 0x28, 0x42, (uint8_t)SIS_ACTOR_STRIDE, 0x7C,
+        (uint8_t)SIS_DRIVE_STRIDE
     };
     static const uint8_t count[6] = { 10, 9, 7, 4, 2, 25 };
     uint8_t *mem = t->mem;
@@ -263,16 +264,14 @@ void sis_armreset(const struct sis_armreset *t)
             mem[r + SIS_REC_AT(status)] = 0;
             setup_put32(mem, r + SIS_REC_AT(pos_y), 0);
             setup_put32(mem, r + SIS_REC_AT(pos_x), 0);
-            /* +$1F IS NOT IN THE SHARED PREFIX and deliberately
-             * stays a literal. The prefix ends at +$1B because this
-             * very loop clears +$1F as a BYTE, where type 4 has a
-             * four-byte animation pointer covering +$1C to +$1F -
-             * so whatever this kind keeps there, it is its own and
-             * not something the six arrays agree on. It earns a
-             * name when this kind earns a struct. */
-            mem[r + 0x1Fu] = 0;
+            /* +$1F IS THIS KIND'S FLAVOR, which is why only this
+             * loop clears it: $13068 dispatches on (0x1F,A2)
+             * against 3, 6 and $19. The prefix still ends at +$1B,
+             * since type 4 has an animation pointer over +$1C to
+             * +$1F - the byte is the drive record's own. */
+            mem[r + SIS_DRIVE_AT(flavor)] = 0;
             mem[r + SIS_REC_AT(index)] = (uint8_t)i;
-            r += 0x56u;
+            r += SIS_DRIVE_STRIDE;
         }
     }
 }

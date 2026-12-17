@@ -239,6 +239,10 @@ static struct bios_vmode board_vmode;
  * That is the linker script's own prescription for .bss growing
  * into the stack's headroom, and it is what made room for the
  * witnesses the wired arms need. */
+/* $13068's closure: its own eight cells plus the two tables it
+ * shares with the script interpreter. See board.h. */
+static const struct sis_13068 board_drive = BOARD_DRIVE;
+
 static const struct sis_armreset board_arms = {
     .mem = SIS_MEM,
     /* The six arm-record arrays, contiguous and in the order
@@ -747,10 +751,20 @@ static const struct sis_1844a board_wave = {
  * pair, and a $42-word copy from $1D370 to $40076E - the same
  * redirect table the ground probe reads.
  *
- * `drive` stays null. The 25-entry drive loop reaches $13068,
- * whose own closure is the publish-request and script tables,
- * and those are not transcribed yet; the declines are counted so
- * the gap is visible rather than silent.
+ * `drive` IS WIRED NOW, and the note that said otherwise was
+ * stale by the time anyone read it twice. It claimed "the
+ * publish-request and script tables are not transcribed yet";
+ * both were, elsewhere - rom3.c has carried a complete
+ * sis_pubreq since $13334, and boardrespawn.c a complete
+ * sis_script with every field cited. What was genuinely missing
+ * was only $13068's OWN EIGHT CELLS, and those are read off its
+ * entry in BOARD_DRIVE.
+ *
+ * SO THE SHARED PARTS ARE MACROS, the way BOARD_EMIT and
+ * BOARD_SPAWN_BOX already were: BOARD_PUBREQ and BOARD_SCRIPT in
+ * board.h, used here and in boardrespawn.c rather than spelled
+ * twice. The declines stay in the signature because a board may
+ * still want to opt out; this one no longer does.
  *
  * It is const and lives in ROM like the rest. $12FD0 and its two
  * leaves used to take non-const contexts although none of the
@@ -783,7 +797,7 @@ static const struct sis_12fd0 board_helper = {
     .plant = {SIS_MEM, 0x1D854u, 0x1F016u},
     /* $11AC2's dbf runs its $41 immediate one past, so $42. */
     .copy = {SIS_MEM, 0x40076Eu, 0x1D370u, 0x42u},
-    .drive = NULL,
+    .drive = &board_drive,
     .declined = &sis_board_drive_declined
 };
 

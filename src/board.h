@@ -80,6 +80,72 @@ extern const struct sis_respawn sis_board_respawn;
         .buf = 0x40076Eu /* $1D0BC output cursor */                      \
     }
 
+/* The $13334 publish-request tables, as boardrespawn.c carries
+ * them. Here for the same reason BOARD_EMIT and BOARD_SPAWN_BOX
+ * are: the const that held them is file-static and more than one
+ * TU needs the same addresses. */
+#define BOARD_PUBREQ                                                    \
+    {                                                                   \
+        .disp = SIS_DISPBLOCK_ADDR + 0x16u,                             \
+        .req970 = 0x400970u, /* $13380 */                               \
+        .req974 = 0x400974u, /* $13388 */                               \
+        .h97e = 0x40097Eu,   /* $133B2 */                               \
+        /* $26B6A's cursor and $26B76's clamp, as the map's run. */     \
+        .q = SIS_DISPQ_ADDR,                                            \
+        .qcap = SIS_DISPQ_ADDR + 7u,                                    \
+        .aw = 0x1DF18u,      /* $1342E award map */                     \
+        .p92 = 0x21192u,     /* $13418 identity */                      \
+        .emit = BOARD_EMIT                                              \
+    }
+
+/* The $12896 script interpreter's tables. */
+#define BOARD_SCRIPT                                                    \
+    {                                                                   \
+        .rom0 = 0x20C14u,   /* $12954 anim base */                      \
+        .dis = 0x4003B8u,                                               \
+        .latch = 0x401C48u, /* our stand-in sound latch */              \
+        .cnt75c = 0x40075Cu, /* $129D6 flavor-6 */                      \
+        .clr75e = 0x40075Eu, /* $129D0 */                               \
+        /* Never read in script.c; display convention. */               \
+        .disp = SIS_DISPBLOCK_ADDR + 0x16u,                             \
+        .base = 0x400018u,  /* $12AE6 */                                \
+        .nslots = 0x400396u, /* $12B4C */                               \
+        .stab = 0x1EF5Au,   /* $12D1C opcode $12 */                     \
+        .w44a = 0x40044Au,  /* $129F0 flavor-3 */                       \
+        .w456 = 0x400456u,  /* $129FA */                                \
+        .w44e = 0x40044Eu,  /* $12A02 */                                \
+        .w458 = 0x400458u,  /* $12A0C */                                \
+        .w452 = 0x400452u,  /* $12A14 */                                \
+        .w45a = 0x40045Au,  /* $12A1E */                                \
+        .pub = BOARD_PUBREQ,                                            \
+        .spawn = {.ext = BOARD_SPAWN_BOX,                               \
+                  .q = 0x4003BCu,                                       \
+                  .qend = 0x4003DBu,                                    \
+                  .spawn = 0x4001DCu,                                   \
+                  .send = 0x40038Eu,                                    \
+                  .btab = 0x1F0E2u}                                     \
+    }
+
+/* $13068's own eight cells, every one read off its entry: the
+ * THREE COUNTDOWN PAIRS it steps - a byte that counts down and a
+ * long it advances by four when the byte reaches zero - plus the
+ * flag and the word. Verified as immediates rather than inferred
+ * from the field names, which name their addresses because what
+ * the cells are FOR is not established. */
+#define BOARD_DRIVE                                                     \
+    {                                                                   \
+        .c456 = 0x400456u, /* $13070 `movea.l #0x400456,A3` */          \
+        .p44a = 0x40044Au, /* $13076 */                                 \
+        .c458 = 0x400458u, /* $130D6 */                                 \
+        .p44e = 0x40044Eu, /* $130EC */                                 \
+        .c45a = 0x40045Au, /* $1310C */                                 \
+        .p452 = 0x400452u, /* $13122 */                                 \
+        .f75e = 0x40075Eu, /* $13252 */                                 \
+        .w45c = 0x40045Cu, /* $13272 */                                 \
+        .pub = BOARD_PUBREQ,                                            \
+        .scr = BOARD_SCRIPT                                             \
+    }
+
 /* NOT YET ENABLED, and the reason is concrete rather than a
  * worry: $1464A reads cartridge-ROM DATA TABLES that our image
  * does not carry. $26B2A walks a table of $C3 destination

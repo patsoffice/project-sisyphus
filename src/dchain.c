@@ -1,4 +1,5 @@
 #include "dchain.h"
+#include "records.h"
 
 #include <stddef.h>
 
@@ -418,7 +419,8 @@ void sis_12fd0(const struct sis_12fd0 *t)
         sis_wordcopy(&t->copy);
     for (k = 0; k < 25; k++) {
         if (t->drive != NULL)
-            sis_13068(mem, t->base9c + (uint32_t)k * 0x56u, t->drive);
+            sis_13068(mem, t->base9c + (uint32_t)k * SIS_DRIVE_STRIDE,
+                      t->drive);
         else
             ++t->declined->n;
     }

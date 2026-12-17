@@ -117,6 +117,59 @@ SIS_CT_ASSERT(sizeof(struct sis_rec_head) == 0x1C);
 
 #define SIS_REC_AT(f) ((uint32_t)offsetof(struct sis_rec_head, f))
 
+/* ---- the drive record: 25 on a $56 stride at $400A9C ----
+ *
+ * The sixth array $10392 clears, and the one $13068 walks -
+ * dchain.c steps `base9c + k * $56` twenty-five times. Every field
+ * below is read off $13068 or its leaf $132E0.
+ *
+ * THE NAME IS THE PORT'S, NOT THE ROM'S. dchain.c calls this "the
+ * drive loop" while tools/memmap.py calls the base sis_cells, which
+ * is two names for one array and the same disagreement "foe" and
+ * "ghost" were. What these 25 records ARE is not established; the
+ * struct describes the layout and claims nothing else.
+ *
+ * +$1F IS WHY $10392 TREATS THIS KIND SPECIALLY. Its sixth loop
+ * clears +$0C, +$10 and +$1F where the other five clear only the
+ * status and the index - and +$1F is the byte $13068 dispatches on,
+ * `cmpi.b #0x3`, `#0x6` and `#0x19` against (0x1F,A2). The reset
+ * clears a selector the driver reads. */
+struct sis_drive_rec {
+    struct sis_rec_head h;   /* +$00..+$1B */
+    uint8_t countdown[2];    /* +$1C  word, $13068 counts it down */
+    uint8_t unk_1E;
+    uint8_t flavor;          /* +$1F  dispatched on: 3, 6, $19 */
+    uint8_t unk_20;
+    uint8_t unk_21;
+    uint8_t counter;         /* +$22  bumped, compared against +$23 */
+    uint8_t limit;           /* +$23 */
+    uint8_t unk_24;
+    uint8_t tick;            /* +$25  counts to $1E, then sets $40075E */
+    uint8_t unk_26[0x10];
+    uint8_t script[4];       /* +$36  the pointer $12896 runs */
+    uint8_t script_src[4];   /* +$3A  copied into +$36 */
+    uint8_t cursor[4];       /* +$3E  $132E0 advances it */
+    uint8_t unk_42[4];
+    uint8_t head[4];         /* +$46  one reload target at a -1 entry */
+    uint8_t head_alt[4];     /* +$4A  the other; $13186 seeds $20C14 */
+    uint8_t unk_4E[8];
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, countdown) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, counter) == 0x22);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, limit) == 0x23);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, tick) == 0x25);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script) == 0x36);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_src) == 0x3A);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, cursor) == 0x3E);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, head) == 0x46);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, head_alt) == 0x4A);
+SIS_CT_ASSERT(sizeof(struct sis_drive_rec) == 0x56);
+
+#define SIS_DRIVE_AT(f) ((uint32_t)offsetof(struct sis_drive_rec, f))
+#define SIS_DRIVE_STRIDE ((uint32_t)sizeof(struct sis_drive_rec))
+
 /* ---- the player slot: two on a $E2 stride at $400018 ----
  *
  * TYPE 1, the largest kind. Only what has been READ is named; the
