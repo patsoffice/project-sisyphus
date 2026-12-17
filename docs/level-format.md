@@ -83,13 +83,13 @@ writing down.
 |---|---|---|---|---|
 | `+$00` | long | `$0819B4` | - | UNKNOWN. Outside the cartridge window, in the `$08xxxx` region |
 | `+$04` | long | `$08079C` | - | UNKNOWN, same region |
-| `+$08` | long | `$02C1EA` | `$1A462` | a stream the level-entry walk loads into A4 |
+| `+$08` | long | `$02C1EA` | `$1A462` | a BITSTREAM, one bit per strip, sixteen to a word |
 | `+$0C` | long | `$02C26E` | `$18FD2` | the run-length reference stream, expanded by `$18FD0` |
 | `+$10` | long | `$C0F00168` | - | UNKNOWN. Not a pointer - the high byte rules it out |
 | `+$14` | 4 bytes | `11 11 10 12` | - | UNKNOWN. Four bytes, not obviously a long |
-| `+$18` | word | `$A0` | `$1A4AA`, `$1A4BA` | the reference word COUNT, 160 |
-| `+$1A` | word | `$42` | `$1A45A` | UNKNOWN count, 66 |
-| `+$1C` | long | `$02BFD2` | `$1A4D0` | a stream the level-entry walk keeps as a local |
+| `+$18` | word | `$A0` | `$1A4AA`, `$17806` | the level's HEIGHT in rows, 160, and one reference word per row |
+| `+$1A` | word | `$42` | `$1A45A` | the STRIP count, 66 - one painter call each |
+| `+$1C` | long | `$02BFD2` | `$1A4D0` | a table of 8-byte strip records, `+$1A` of them |
 | `+$20` | long | `$02BFA2` | `$1AE44` | the height streams, ADDED to a pointer rather than dereferenced |
 | `+$24` | word | `$A0` | `$1A470` | a count, doubled and added to `$40065A` |
 
@@ -136,17 +136,85 @@ painter has already built, so it biases a stream rather than naming
 one. Worth separating from the `+$08`, `+$0C` and `+$1C` longs, which
 are loaded with `movea.l` and are addresses outright.
 
-### `+$18` is the reference count, and two things agree
+### The shape of a level: bands of rows, strips across
 
-`$1A4AA` reads `(0x18,A0)` and compares it against a walk index, and
-`$1A4BA` reads it again to subtract that index. Independently,
-`tools/memmap.py`'s `sis_refs` entry records the attract level's
-run-length stream as summing to **160 words**, measured by reading the
-stream at `$18FD0`'s entry without letting it run. Level 1's `+$18` is
-`$A0`, which is 160. Two readings, one number.
+`$1A444` is the level-entry setup and `src/terrain.c`'s `sis_1a444` is
+our port of it. Between them the geometry falls out:
 
-That is the strongest field in the table. The rest of the counts are
-named by width and by the instruction that reads them, not by meaning.
+```c
+rec   = at_u32(SIS_LVLREC_ADDR);     /* the header */
+runs  = at_s16(rec + 0x1A);          /* strips across, 66 */
+cur   = at_u32(rec + 0x08);          /* the bitstream */
+top   = -0x18;
+
+do {
+    height = at_s16(rec + 0x18);     /* rows tall, 160 */
+    rows   = 0x18;
+    top   += 0x18;                   /* next band of 24 rows */
+    if (top > height - 0x18)
+        rows = height - top;         /* the last band is short */
+
+    clear_longs(cells, 0x420);
+    hdr = at_u32(rec + 0x1C);        /* strip records, 8 bytes each */
+
+    for (i = 0; i < runs; i++) {
+        if ((i & 15) == 0) {         /* $1A506: 16 strips per word */
+            word = at_u16(cur);
+            cur += 2;
+        }
+        bit = (word >> (i & 15)) & 1;
+        sis_1ad54(hdr, top + 0x15, (top >> 1) + 0x15, rows, bit);
+        hdr += 8;
+    }
+    ...
+} while (...);
+```
+
+So a level is **`+$18` rows tall, walked in bands of `$18`**, and each
+band paints **`+$1A` strips across**. Every strip takes one bit from
+the `+$08` bitstream and one 8-byte record from the `+$1C` table, and
+the painter gets the band's `top` twice - once whole and once halved,
+each biased by `$15`, which is the isometric pair.
+
+Two details the loop settles that the field table cannot. `hdr` is
+re-read from `+$1C` at the top of EVERY band, so the same `+$1A`
+strip records are painted at each height with `rows` clamping; the
+strips describe column profiles rather than per-band content. `cur`
+is read ONCE before the loop and advances through it, so the
+bitstream is consumed continuously across bands - 7 bands of 66 is
+462 bits, 29 words.
+
+### `+$18` is the row count, and three things agree
+
+Three independent readings land on 160, which is why this is the field
+to trust:
+
+1. `$1A4AA` reads `(0x18,A0)` as the band walk's bound, clamping the
+   last band to `height - top`.
+2. `$17806` - the guard at `$177F8`'s entry, which `src/phys.c` quotes
+   as `moveal $400474,%a0` then `cmpw %a0@(24),%d2` - returns 0 when
+   the index is not below it, and that same routine indexes the
+   reference array by that index. So `+$18` bounds the array.
+3. The `+$0C` stream EXPANDS to exactly that many words. Level 1's
+   stream at `$2C26E` is three pairs - 5 copies of `$0080`, 125 of
+   `$4000`, 30 of `$0080`, then the `$0000` terminator - and
+   5 + 125 + 30 is 160.
+
+So the level is 160 rows tall and carries **one reference word per
+row**. `memmap.py`'s `sis_refs` entry had already measured the stream
+at 160 words without knowing why that number; this is why.
+
+### What `+$1A` is NOT
+
+It is tempting to read `+$1A` as the run count of the `+$0C` stream,
+and it is worth recording that the guess is wrong, because the
+arithmetic nearly works: 66 runs averaging 2.4 words would reach 160.
+The stream has **three** runs. `+$1A` is the strip count: `$1A45A`
+takes it into a local - `move.w (0x1a,A0),(-0xe,A6)` - and the band
+loop runs that many painter calls, one per strip.
+
+Summing the actual stream is what refused the guess. The bytes
+supported it; the data did not.
 
 ### What the level entry does with them
 
@@ -226,10 +294,16 @@ step. `$1CAF4` picks between them on the parity of the cell index, and
 - `$2BE18`-`$2BEE1`, between the directory and the first header
 - the height stream format at `+$20` - the painter reads it, so
   `$1AD54` and `diff_1ad54`'s 21 vectors are where to start
-- what the reference words MEAN once expanded. The encoding is
-  settled above; the array at `$400478` is spelled `.refs`, `.sums`,
-  `.extb` and `.lanes` by four different contexts, which `memmap.py`
-  records as the duplication that named the cell
+- what a reference word MEANS. The encoding is settled, the count is
+  settled, and `src/phys.c`'s height query adds `sums[row]` to a
+  per-cell delta - so a word is that row's BASE HEIGHT. What the two
+  values level 1 uses mean, `$0080` and `$4000`, is not established;
+  the array is also spelled `.refs`, `.extb` and `.lanes` by three
+  other contexts, which `memmap.py` records as the duplication that
+  named the cell
+- the 8-byte strip record at `+$1C`, which is the next thing worth
+  doing: `$1AD54` takes one per call and `diff_1ad54`'s 21 vectors
+  already pin the painter's arithmetic around it
 - the key table `$1AA38` reaches through `sis_lvlrec`
 - what `$2FFB8` does with `$24994`'s per-level byte
 
