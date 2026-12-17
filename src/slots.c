@@ -4375,7 +4375,7 @@ void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
         return;
     }
     if (setup_u16(mem, t->twop) == 1u) {
-        sis_180be(t->eff);
+        sis_180be();
     } else {
         mem[t->outa] = mem[slot + 0xC6u];
         mem[t->outb] = mem[slot + 0xC7u];
@@ -4438,18 +4438,35 @@ static uint16_t effort(const uint8_t *mem, uint32_t slot)
     return (uint16_t)(x + y);
 }
 
-void sis_180be(const struct sis_180be *t)
+/* NO ARGUMENTS AT ALL, which is what the ROM has. $180BE reads nothing
+ * off its frame: `movem.l {D3 D2},-(SP)` and then every address is an
+ * immediate - $180C2 loads $400018 into A0, $180C8 loads $4000FA into
+ * A1, and the two stores at $18132 and $1813A name $4006AA and
+ * $4006A8 outright. The context held all four plus a base, so dropping
+ * it leaves `void` in and `void` out and rom3_180be is a bare jmp with
+ * nothing to marshal, like $121A6 and $1CABA.
+ *
+ * THE TWO SLOTS ARE THE PLAYER PAIR, $400018 and $400018+$E2, which is
+ * the same identity sis_dampen tests - so the stride is the map's
+ * rather than this routine's invention.
+ *
+ * IT ALSO RETIRES A NULL DEREFERENCE. Both callers passed `t->eff`,
+ * and NOTHING on the board ever wired that field: board.c and
+ * board_rsp.c have no `.eff =` at all, so any board arm reaching
+ * either call site would have read four addresses off a null pointer.
+ * There is no field left to leave unwired. */
+void sis_180be(void)
 {
-    uint8_t *mem = t->mem;
+    const uint8_t *s0 = SIS_AT(SIS_SLOTS_ADDR);
+    const uint8_t *s1 = SIS_AT(SIS_SLOTS_ADDR + 0xE2u);
     /* Signed, and the LARGER wins: slot 1 only when slot 0 is
      * strictly less, so a tie keeps slot 0. */
-    uint32_t win = (int16_t)effort(mem, t->slot0)
-                           < (int16_t)effort(mem, t->slot1)
-                       ? t->slot1
-                       : t->slot0;
+    const uint8_t *win = (int16_t)effort(s0, 0) < (int16_t)effort(s1, 0)
+                             ? s1
+                             : s0;
 
-    mem[t->outa] = mem[win + 0xC6u];
-    mem[t->outb] = mem[win + 0xC7u];
+    *SIS_AT(SIS_EFFORTPAIR_ADDR + 2u) = win[0xC6];
+    *SIS_AT(SIS_EFFORTPAIR_ADDR) = win[0xC7];
 }
 
 /* NO `mem`, AND NO WAY TO MEASURE IT. The $1C61E row in routines.rhai

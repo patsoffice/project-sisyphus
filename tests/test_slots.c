@@ -3038,7 +3038,11 @@ int main(void)
          * read: 402 folded steps is $324 bytes from $1EDA2, where the
          * offsets are eight pairs from $1EF32. Sizing to the offsets
          * alone left the sine reads off the end, and ASan said so. */
-        static uint8_t mem[SIS_SINETAB_ADDR + 0x400u];
+        /* SPANS THE EFFORT PAIR as well as the sine table, because the
+         * $180BE vectors below stage the player slots and $4006AA /
+         * $4006A8 at their real addresses - sis_180be takes no context
+         * and reads all four from the map. */
+        static uint8_t mem[SIS_EFFORTPAIR_ADDR + 0x10u];
         unsigned int k;
         int r;
 
@@ -3211,26 +3215,23 @@ int main(void)
         {
             /* Effort pick: the LARGER total wins, a tie keeps
              * slot 0, and the destinations are crossed. */
-#define EF_S0 0x080u
-#define EF_S1 0x180u
-#define EF_A 0x280u
-#define EF_B 0x282u
-            struct sis_180be ef;
-
-            memset(&ef, 0, sizeof ef);
-            ef.mem = mem;
-            ef.slot0 = EF_S0;
-            ef.slot1 = EF_S1;
-            ef.outa = EF_A;
-            ef.outb = EF_B;
-
+            /* AT THE REAL CELLS NOW, because sis_180be takes no
+             * context: all four addresses are instruction literals
+             * inside $180BE and the port reads them from the map. The
+             * slots were a host-local $080/$180 pair and the outputs
+             * $280/$282; they are the player pair and the effort pair
+             * the board actually has, and `ef_mem` spans them. */
+#define EF_S0 SIS_SLOTS_ADDR
+#define EF_S1 (SIS_SLOTS_ADDR + 0xE2u)
+#define EF_A (SIS_EFFORTPAIR_ADDR + 2u)
+#define EF_B SIS_EFFORTPAIR_ADDR
             memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            sis_host_image = mem;
             mem[EF_S0 + 0xC6u] = 3;
             mem[EF_S0 + 0xC7u] = 4;
             mem[EF_S1 + 0xC6u] = 40;
             mem[EF_S1 + 0xC7u] = 41;
-            sis_180be(&ef);
+            sis_180be();
             check(mem[EF_A] == 40, "180be the larger total wins");
             check(mem[EF_B] == 41, "180be and its second byte");
 
@@ -3238,7 +3239,7 @@ int main(void)
             mem[EF_S0 + 0xC7u] = 41;
             mem[EF_S1 + 0xC6u] = 7;
             mem[EF_S1 + 0xC7u] = 9;
-            sis_180be(&ef);
+            sis_180be();
             check(mem[EF_A] == 40, "180be slot 0 can win too");
             check(mem[EF_B] == 41, "180be and the crossing holds");
 
@@ -3246,7 +3247,7 @@ int main(void)
             mem[EF_S0 + 0xC7u] = 20;
             mem[EF_S1 + 0xC6u] = 20;
             mem[EF_S1 + 0xC7u] = 10;
-            sis_180be(&ef);
+            sis_180be();
             check(mem[EF_A] == 10, "180be a tie keeps slot 0");
 
             /* Slot 1's bytes are negative but tiny, so slot 0
@@ -3255,7 +3256,7 @@ int main(void)
             mem[EF_S0 + 0xC7u] = 0x51;
             mem[EF_S1 + 0xC6u] = 0xFE;
             mem[EF_S1 + 0xC7u] = 0xFF;
-            sis_180be(&ef);
+            sis_180be();
             check(mem[EF_A] == 0x50,
                   "180be absolute values decide, not raw bytes");
         }
@@ -3332,7 +3333,19 @@ int main(void)
 #define WP_PTR 0x040u
 #define WP_TIMER 0x050u
 #define WP_SNDTAB 0x080u
-            static uint8_t wmem[0x400];
+            /* SPANS THE EFFORT PAIR, because sis_180be reads $4006AA
+             * and $4006A8 from the map rather than from a context, and
+             * $17F66 reads them back as literals too ($18018, $18022).
+             * The driver's own fixtures stay at their small offsets;
+             * only the array had to reach. */
+            static uint8_t wmem[SIS_EFFORTPAIR_ADDR + 0x10u];
+            /* AND THE BASE HAS TO POINT HERE. This block never set
+             * sis_host_image, which cost nothing while every address
+             * arrived through a context; the moment sis_180be started
+             * reading the map, SIS_AT resolved into whichever image the
+             * PREVIOUS block left behind and the effort pair came back
+             * zero from an array this test never touches. */
+            sis_host_image = wmem;
             struct sis_2b50_call wsnd;
             struct sis_mover wmv;
             struct sis_1815a wp;
@@ -3452,20 +3465,17 @@ int main(void)
 #define DR_TWOP 0x062u
             {
                 struct sis_17f66 dr;
-                struct sis_180be ef;
 
-                memset(&ef, 0, sizeof ef);
-                ef.mem = wmem;
-                ef.outa = WP_SNDTAB;
-                ef.outb = WP_SNDTAB + 1u;
                 memset(&dr, 0, sizeof dr);
                 dr.mem = wmem;
                 dr.mode = DR_MODE;
                 dr.twop = DR_TWOP;
-                dr.outa = WP_SNDTAB;
-                dr.outb = WP_SNDTAB + 1u;
+                /* The real cells, which is where sis_180be publishes
+                 * and where $17F66 reads back: +$C6 goes to the HIGHER
+                 * address. These were WP_SNDTAB and WP_SNDTAB+1. */
+                dr.outa = SIS_EFFORTPAIR_ADDR + 2u;
+                dr.outb = SIS_EFFORTPAIR_ADDR;
                 dr.attract = &wp;
-                dr.eff = &ef;
                 dr.damp = &wmv;
 
                 /* A +0x18 of 2 or 3 returns before anything, the
@@ -3501,7 +3511,8 @@ int main(void)
                 wmem[WP_SLOT + 0xC6] = 5;
                 wmem[WP_SLOT + 0xC7] = 7;
                 sis_17f66(WP_SLOT, &dr);
-                check(wmem[WP_SNDTAB] == 5 && wmem[WP_SNDTAB + 1] == 7,
+                check(wmem[SIS_EFFORTPAIR_ADDR + 2u] == 5 &&
+                      wmem[SIS_EFFORTPAIR_ADDR] == 7,
                       "17f66 the pair copies out crossed");
                 check((int32_t)get32(wmem, WP_SLOT) == 7 * 0x160,
                       "17f66 the first long takes $4006A8");
@@ -3539,12 +3550,14 @@ int main(void)
                  * pick wins here, and it is a different pair. */
                 memset(wmem, 0, sizeof wmem);
                 put16(wmem, DR_TWOP, 1);
-                ef.slot0 = 0x000u;
-                ef.slot1 = 0x100u;
+                /* The pick walks the REAL player pair now, so player 0
+                 * is left at zero and player 1 carries (2,3) - slot 1
+                 * still wins on total, and it is still a different
+                 * pair from the driven slot's own (5,7). */
                 wmem[WP_SLOT + 0xC6] = 5;
                 wmem[WP_SLOT + 0xC7] = 7;
-                wmem[0x100 + 0xC6] = 2;
-                wmem[0x100 + 0xC7] = 3;
+                wmem[SIS_SLOTS_ADDR + 0xE2u + 0xC6] = 2;
+                wmem[SIS_SLOTS_ADDR + 0xE2u + 0xC7] = 3;
                 sis_17f66(WP_SLOT, &dr);
                 check((int32_t)get32(wmem, WP_SLOT) == 3 * 0x160 &&
                       (int32_t)get32(wmem, WP_SLOT + 4) == -(2 * 0x160),

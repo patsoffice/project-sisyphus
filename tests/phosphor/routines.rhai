@@ -1638,5 +1638,10 @@ fn routines(AT, LEN) {
         "warmup": 360,
         "answer": true
     }
+    // $180BE IS SUBSTITUTED AND HAS NO ROW, the fourth after $1216A,
+    // $1A7A8 and $1605C, and src/rom3.c carries the measurements. The
+    // row was written and run rather than reasoned away: it fails on
+    // the INPUTS, which is drift, not the port. See that note before
+    // writing another one.
     ]
 }

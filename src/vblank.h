@@ -604,7 +604,7 @@ struct sis_28468 {
     uint32_t fold;  /* $4003AA */
     const struct sis_input *in;
     const struct sis_ball *ball;
-    const struct sis_180be *eff;
+    /* No `eff`: sis_180be reads its four cells from the map. */
 };
 
 int32_t sis_28468(const struct sis_28468 *t);

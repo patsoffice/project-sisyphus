@@ -833,7 +833,7 @@ int32_t sis_28468(const struct sis_28468 *t)
     if ((mem[t->fold] & 2u) == 0u)
         flags = (uint16_t)(flags & 0xFFFDu);
     sis_1ac18(mem, t->ball);
-    sis_180be(t->eff);
+    sis_180be();
 
     /* The rotation: one word takes -(a+b) and the other a-b,
      * both as byte arithmetic that wraps mod 256. */

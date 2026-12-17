@@ -1559,14 +1559,20 @@ static void t_10116(void)
  * pick from a staged slot rather than being poked in. */
 #define T_W0 0x0E00u
 #define T_W1 0x0E02u
-#define T_DB 0x0E04u
-#define T_DA 0x0E06u
-#define T_S0 0x1000u
-#define T_S1 0x1100u
+/* THE REAL EFFORT CELLS AND THE REAL PLAYER PAIR, because sis_180be
+ * takes no context: all four are instruction literals inside $180BE
+ * and the port reads them from the map. These were a host-local
+ * $E04/$E06 and $1000/$1100, and $28468 reads the pick back through
+ * its own `db`/`da` fields, so the write and the read have to meet at
+ * the same addresses. The image is calloc'd past SIS_CELLS_ADDR, which
+ * is above both, so nothing had to grow. */
+#define T_DB SIS_EFFORTPAIR_ADDR
+#define T_DA (SIS_EFFORTPAIR_ADDR + 2u)
+#define T_S0 SIS_SLOTS_ADDR
+#define T_S1 (SIS_SLOTS_ADDR + 0xE2u)
 
-static struct sis_180be effctx = {NULL, T_S0, T_S1, T_DA, T_DB};
 static struct sis_28468 tiltctx = {
-    NULL, T_W0, T_W1, T_DB, T_DA, V_STATE, &ictx, &bctx, &effctx
+    NULL, T_W0, T_W1, T_DB, T_DA, V_STATE, &ictx, &bctx
 };
 
 static int32_t tilt(int16_t w0, int16_t w1, uint8_t a, uint8_t b,
@@ -1591,7 +1597,6 @@ static void t_28468(void)
 {
     int32_t f;
 
-    effctx.mem = mem;
     tiltctx.mem = mem;
 
     /* The clamp and the wrap both fire, in that order: $100 is

@@ -91,6 +91,7 @@ void rom3_1605c(uint32_t slot);
 void rom3_160ae(uint32_t slot, int32_t idx);
 int32_t rom3_15c46(uint32_t slot);
 int32_t rom3_12dae(uint32_t rec);
+void rom3_180be(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1185,14 +1186,8 @@ static const struct sis_ball rom3_ball = {
     .port = SIS_TRACKBALL_ADDR
 };
 
-static const struct sis_180be rom3_effort = {
-    .mem = ROM3_MEM,
-    .slot0 = SIS_SLOTS_ADDR,
-    .slot1 = SIS_SLOTS_ADDR + 0xE2u,
-    .outa = SIS_EFFORTPAIR_ADDR + 2u,
-    .outb = SIS_EFFORTPAIR_ADDR
-};
-
+/* rom3_effort is gone: sis_180be reads those same four cells out of
+ * the map itself now, so there is no context left to hand it. */
 static const struct sis_28468 rom3_tilt = {
     .mem = ROM3_MEM,
     .w0 = SIS_DISPBLOCK_ADDR + 0x3Au,
@@ -1201,8 +1196,7 @@ static const struct sis_28468 rom3_tilt = {
     .da = SIS_EFFORTPAIR_ADDR + 2u,
     .fold = SIS_INPUTDBNC_ADDR + 2u,
     .in = &rom3_dbnc,
-    .ball = &rom3_ball,
-    .eff = &rom3_effort
+    .ball = &rom3_ball
 };
 
 __attribute__((section(".rom3_shim"))) int32_t rom3_28468(void)
@@ -1508,4 +1502,60 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_15c46(uint32_t slot)
 __attribute__((section(".rom3_shim"))) int32_t rom3_12dae(uint32_t rec)
 {
     return sis_ptrmatch(rec);
+}
+
+/* $180BE: publish the busier player's effort pair.
+ *
+ * It sums |+$C6| and |+$C7| for each of the two player slots, signed
+ * and in a word, and copies the winner's two bytes to $4006AA and
+ * $4006A8 - crossed, the first byte to the higher address. A tie keeps
+ * slot 0, because slot 1 wins only on a strict `blt` at $18130.
+ *
+ * NO ARGUMENTS AT ALL, in or out, which makes this the third shim of
+ * that shape after $121A6 and $1CABA. $180BE reads nothing off its
+ * frame: $180C2 and $180C8 load $400018 and $4000FA as immediates and
+ * the four stores name $4006AA and $4006A8 outright, so every address
+ * is a fact about the board rather than something a caller chose.
+ *
+ * THE CONTEXT IT SHED WAS NEVER WIRED. sis_180be took a struct of five
+ * - a base and those four cells - and BOTH of its callers passed it
+ * from a field called `eff` that board.c and board_rsp.c never fill:
+ * there is no `.eff =` anywhere in either file. So a board arm that
+ * reached sis_17f66's two-player branch or sis_28468 would have read
+ * four addresses through a null pointer. Dropping the parameter
+ * removes the field, the struct type and that hazard together.
+ *
+ * ITS CALLER IS NOT SUBSTITUTED, which is worth stating against
+ * $160AE's note: $18000's `jsr $180BE` sits inside $17F66, and $17F66
+ * is still Atari's. So unlike that one, this entry patch puts our C on
+ * a path the ROM actually walks - three call sites, plus the entry.
+ *
+ * AND NO ROW, WHICH WAS MEASURED RATHER THAN ARGUED. Three findings,
+ * in the order they corrected each other:
+ *
+ *   - ATTRACT NEVER ENTERS IT, so `make candidates` does not list the
+ *     routine at all. The branch is gated on $400396 at $17FF8.
+ *   - THE TWO-PLAYER RECORDING DOES NOT EITHER. Censused over its full
+ *     2369 frames, $17F66 fires 8+ times from frame 548 and $180BE
+ *     never does - so whatever that word selects, "two players" is not
+ *     the reading, and a second recording was not the missing piece.
+ *   - THE TRACKED GAME MOVIE DOES: 8+ hits from frame 587. So the row
+ *     was written against it and run, and it FAILS ON THE INPUTS. At
+ *     call 0 the control reads $FE00 for player 0's pair where ours
+ *     reads $0000, and by the sixtieth call the two runs sit two
+ *     frames apart, 705 against 703. That is the open-loop drift
+ *     ab_sub.rhai's note describes and $1216A hit first; it says
+ *     nothing about this port.
+ *
+ * The row is therefore gone rather than kept green by loosening it. A
+ * two-player row would need state pairing, not another recording.
+ *
+ * SO WHAT GATES IT is diff_180be's five vectors on the board and the
+ * host block in test_slots.c, which pins the signed comparison, the
+ * tie keeping slot 0, and the crossed destinations. Those vectors now
+ * stage at the real $400018 and $4006A8, since there is no context
+ * left to point them anywhere else. */
+__attribute__((section(".rom3_shim"))) void rom3_180be(void)
+{
+    sis_180be();
 }

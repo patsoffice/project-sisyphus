@@ -670,15 +670,13 @@ int32_t sis_1c61e(uint32_t tab, int16_t v);
  * The destinations are CROSSED: +0xC6 goes to `outa` and +0xC7
  * to `outb`, which on the board are $4006AA and $4006A8, the
  * higher source to the higher address. */
-struct sis_180be {
-    uint8_t *mem;
-    uint32_t slot0;  /* $400018 */
-    uint32_t slot1;  /* $4000FA */
-    uint32_t outa;   /* $4006AA, takes +0xC6 */
-    uint32_t outb;   /* $4006A8, takes +0xC7 */
-};
-
-void sis_180be(const struct sis_180be *t);
+/* NO ARGUMENTS, WHICH ARE THE ROM'S OWN. All four cells are
+ * instruction literals inside $180BE - the player pair at
+ * $400018 and +$E2, and the $4006AA/$4006A8 destinations - so
+ * the context is gone and the shim is a bare jmp. The
+ * definition records that nothing on the board ever wired the
+ * `eff` pointer this replaced. */
+void sis_180be(void);
 
 /* Banked ROM checksum (FUN_0001ACE0): for each of four banks,
  * sum the bytes at window+4 through window+$7B and window+$E4
@@ -796,7 +794,7 @@ struct sis_17f66 {
     uint32_t outa;   /* $4006AA */
     uint32_t outb;   /* $4006A8 */
     const struct sis_1815a *attract;
-    const struct sis_180be *eff;
+    /* No `eff`: sis_180be reads its four cells from the map. */
     const struct sis_mover *damp;
 };
 
