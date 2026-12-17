@@ -741,17 +741,46 @@ void sis_palclear(void)
  * and at -O2 it reached 1063 cycles either way. So the source stays as
  * it reads best and the flag does the work, which is the same answer
  * the palette clear's header reports for its own rewrites. */
+/* NO ARGUMENTS, WHICH THE ROM HAS NONE OF EITHER. $26B10 reads nothing
+ * off its frame: $26B10 loads $B00000 into A1 and $26B16 loads $1FBD0
+ * into A0, both immediates, and the trip count is a byte compared
+ * against $20. The context carried a base and those two addresses, so
+ * dropping it leaves `void` in and out and rom3_26b10 a bare jmp -
+ * 53 cycles of wrapper gone.
+ *
+ * IT ALSO FREES TWO CALLERS' FIELDS. sis_lvltable and sis_tablecopy
+ * each embedded a `tail` sub-struct purely to hand it over, and
+ * sis_lvltable's context was NON-CONST and in .bss partly because of
+ * what it had to carry. Neither needs the member now.
+ *
+ * AND no-tree-loop-distribute-patterns IS NOT OPTIONAL HERE. The
+ * moment both addresses became compile-time constants, GCC recognized
+ * the loop as a block copy and emitted a call to `memcpy` - which the
+ * ROM3 link has no libc to satisfy, so the image failed to link. It is
+ * also the wrong instruction stream: $26B1E is `move.w (A0)+,(A1)+`
+ * under a byte counter, which is what the word loop compiles to with
+ * the pattern off. Taking the addresses as parameters had hidden this
+ * because GCC could not prove the ranges did not overlap. */
 SIS_PLACE(".text.setup")
-__attribute__((optimize("O2")))
-void sis_tabtail(const struct sis_tabtail *t)
+__attribute__((optimize("O2", "no-tree-loop-distribute-patterns")))
+void sis_tabtail(void)
 {
-    uint8_t *mem = t->mem;
-    uint32_t d = t->dst_addr;
-    uint32_t s = t->src_addr;
+    /* PINNED, because the constants let GCC merge the two cursors into
+     * one with an indexed destination - `move.w %a0@,%a0@(0,%d0:l)` -
+     * and that mode costs the body 27 cycles a call over the ROM's
+     * `move.w (A0)+,(A1)+`. Two address registers is the ROM's own
+     * shape and tile.c's painter pins the same way for the same
+     * reason.
+     *
+     * BOTH PINS ARE NEEDED, measured: pinning only the destination
+     * lets the allocator merge the cursors again and the body goes
+     * straight back to 1625. With both, 1389. */
+    SIS_REG(const uint8_t *, s, "a0") = SIS_AT(SIS_PALTAB_ADDR);
+    SIS_REG(uint8_t *, d, "a1") = SIS_AT(SIS_PALETTE_ADDR);
     unsigned int i;
 
     for (i = 0; i < 32u; i++) {
-        setup_put16(mem, d, setup_u16(mem, s));
+        setup_put16(d, 0, setup_u16(s, 0));
         d += 2u;
         s += 2u;
     }
@@ -776,7 +805,7 @@ void sis_lvltable(struct sis_lvltable *t)
         p += 4u;
         s += 2u;
     }
-    sis_tabtail(&t->tail);
+    sis_tabtail();
 }
 
 /* Fixed-table copy: $C0-word ascending copy from the
@@ -797,7 +826,7 @@ void sis_tablecopy(struct sis_tablecopy *t)
         p += 4u;
         s += 2u;
     }
-    sis_tabtail(&t->tail);
+    sis_tabtail();
 }
 
 /* Record clearer: clear +0x18 over the 9 records, then

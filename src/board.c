@@ -1449,9 +1449,8 @@ void sis_board_boot(void)
     board_lvl.tab_addr = B_LVL_TAB;
     board_lvl.lvl_base = B_LVL_SLICE;
     board_lvl.level = 0;
-    board_lvl.tail.mem = SIS_MEM;
-    board_lvl.tail.dst_addr = B_PALETTE;
-    board_lvl.tail.src_addr = B_TAIL_SRC;
+    /* No `.tail`: sis_tabtail reads $B00000 and $1FBD0 out of the map,
+     * which is where $26B10 has them as immediates. */
 
     /* No stack copy any more: with the latch at a fixed address
      * every field of board_cold is a compile-time constant, so the

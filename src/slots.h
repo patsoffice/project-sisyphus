@@ -462,17 +462,17 @@ void sis_plantrec(const struct sis_plantrec *t);
  * states once - sis_palette, with its own LEN giving the count. */
 void sis_palclear(void);
 
-/* Table tail (FUN_00026B10): copy 32 words from src to
- * dst, ascending (MOVE.W post-increment pair with a
- * byte-counter BNE). The trip count is fixed in the ROM;
- * both addresses are mem offsets. */
-struct sis_tabtail {
-    uint8_t *mem;
-    uint32_t dst_addr;
-    uint32_t src_addr;
-};
-
-void sis_tabtail(const struct sis_tabtail *t);
+/* Table tail (FUN_00026B10): copy 32 words from the palette
+ * table to the palette, ascending (MOVE.W post-increment pair
+ * with a byte-counter BNE).
+ *
+ * NO ARGUMENTS, WHICH ARE THE ROM'S OWN. The trip count is
+ * fixed in the ROM and so are both addresses - $B00000 and
+ * $1FBD0 are instruction literals at $26B10 and $26B16, which
+ * the map names SIS_PALETTE_ADDR and SIS_PALTAB_ADDR. The shim
+ * is a single jmp as a result, and the two callers that used to
+ * embed a `tail` sub-struct for it carry nothing. */
+void sis_tabtail(void);
 
 /* Level-table copy (FUN_00026B2A): copy $C3 words from the
  * level slice through the pointer table, ascending, then
@@ -483,7 +483,7 @@ struct sis_lvltable {
     uint32_t tab_addr;
     uint32_t lvl_base;
     uint16_t level;
-    struct sis_tabtail tail;
+    /* No `tail`: sis_tabtail reads its two addresses from the map. */
 };
 
 /* NOT const: callers set `level` through the context before each
@@ -499,7 +499,7 @@ struct sis_tablecopy {
     uint8_t *mem;
     uint32_t tab_addr;
     uint32_t base_addr;
-    struct sis_tabtail tail;
+    /* No `tail`: sis_tabtail reads its two addresses from the map. */
 };
 
 void sis_tablecopy(struct sis_tablecopy *t);

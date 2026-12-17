@@ -569,15 +569,12 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_12d6e(void)
  * memory. Measured instead - the destination is all zero on the way in
  * and holds the table on the way out, because $121A6 clears that base
  * immediately before. So the one call in the window is a real one. */
-static const struct sis_tabtail rom3_tabtail = {
-    .mem = ROM3_MEM,
-    .dst_addr = SIS_PALETTE_ADDR,
-    .src_addr = SIS_PALTAB_ADDR
-};
-
+/* rom3_tabtail is gone: sis_tabtail reads SIS_PALETTE_ADDR and
+ * SIS_PALTAB_ADDR itself now, which is where $26B10 has them as
+ * immediates, so this went from pea/jsr/addq/rts to one jmp. */
 __attribute__((section(".rom3_shim"))) void rom3_26b10(void)
 {
-    sis_tabtail(&rom3_tabtail);
+    sis_tabtail();
 }
 
 /* $1C61E: interpolate a 25-word table, the argument's top six bits

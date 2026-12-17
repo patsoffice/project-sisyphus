@@ -893,8 +893,13 @@ static void run_place(int c1, int c2, int full)
 
 /* $26B10 fixture map, mirroring tests/models/setup_model.py:
  * fixed 32-word copy with guard words. */
-#define TB_SRC 0xA00u
-#define TB_DST 0xA80u
+/* THE REAL PALETTE AND ITS TABLE, because sis_tabtail takes no context
+ * now: $26B10 and $26B16 carry $B00000 and $1FBD0 as immediates and
+ * the port reads them from the map. These were a host-local $A00/$A80
+ * pair; the image is calloc'd to SIS_PALETTE_ADDR + SIS_PALETTE_LEN,
+ * so both are already in range. */
+#define TB_SRC SIS_PALTAB_ADDR
+#define TB_DST SIS_PALETTE_ADDR
 #define TB_N 32u
 
 /* $26B2A fixture map, mirroring tests/models/setup_model.py:
@@ -1009,13 +1014,7 @@ static void base_tabcopy(int down)
 
 static void run_tabcopy(void)
 {
-    struct sis_tabtail t;
-
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.dst_addr = TB_DST;
-    t.src_addr = TB_SRC;
-    sis_tabtail(&t);
+    sis_tabtail();
 }
 
 static void base_lvl(unsigned int level)
@@ -1041,9 +1040,7 @@ static void run_lvl(uint16_t level)
     t.tab_addr = L_TAB;
     t.lvl_base = L_BASE;
     t.level = level;
-    t.tail.mem = mem_image;
-    t.tail.dst_addr = TB_DST;
-    t.tail.src_addr = TB_SRC;
+    /* No `.tail`: its callee reads both addresses from the map. */
     sis_lvltable(&t);
 }
 
@@ -1355,9 +1352,7 @@ static void run_mtbl(void)
     t.mem = mem_image;
     t.tab_addr = M_TAB;
     t.base_addr = M_SRC;
-    t.tail.mem = mem_image;
-    t.tail.dst_addr = TB_DST;
-    t.tail.src_addr = TB_SRC;
+    /* No `.tail`: its callee reads both addresses from the map. */
     sis_tablecopy(&t);
 }
 
@@ -2522,9 +2517,7 @@ static void base_rleaves(void)
     r_lvl.mem = mem_image;
     r_lvl.tab_addr = L_TAB;
     r_lvl.lvl_base = L_BASE;
-    r_lvl.tail.mem = mem_image;
-    r_lvl.tail.dst_addr = TB_DST;
-    r_lvl.tail.src_addr = TB_SRC;
+    /* No `.tail`: its callee reads both addresses from the map. */
     r_score.slots = SU_SLOTS;
     r_score.stride = SU_STRIDE;
     r_score.count = SU_COUNT;

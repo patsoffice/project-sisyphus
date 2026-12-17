@@ -1936,9 +1936,9 @@ static void stage_lvltable(void)
     qlvl.tab_addr = Q_PTAB;
     qlvl.lvl_base = Q_LSLICE;
     qlvl.level = 0;
-    qlvl.tail.mem = mem;
-    qlvl.tail.dst_addr = Q_TTD;
-    qlvl.tail.src_addr = Q_TTS;
+    /* No `.tail`: sis_tabtail reads $B00000 and $1FBD0 from the map,
+     * which is where $26B10 has them as immediates. Q_TTD and Q_TTS
+     * were this file's stand-ins for that pair. */
 }
 
 static void stage_scatter(void)
@@ -3016,11 +3016,8 @@ static void t_1a236(void)
     cp.mem = mem;
     cp.tab_addr = A_CTAB;
     cp.base_addr = A_CBASE;
-    /* The tail carries its own mem POINTER, not an offset, so a
-     * zeroed one is a null load rather than a quiet skip. */
-    cp.tail.mem = mem;
-    cp.tail.dst_addr = A_CBASE + 0x40u;
-    cp.tail.src_addr = A_CBASE + 0x80u;
+    /* No `.tail`: its callee reads both addresses from the map now, so
+     * there is no sub-context to hand a mem pointer to. */
 
     memset(&a, 0, sizeof a);
     a.mem = mem;
@@ -4078,7 +4075,6 @@ static void t_1a286(void)
     rcopy.mem = mem;
     rcopy.tab_addr = 0x0D00u;
     rcopy.base_addr = 0x0E00u;
-    rcopy.tail.mem = mem;
 
     memset(&rs, 0, sizeof rs);
     rs.mem = mem;
