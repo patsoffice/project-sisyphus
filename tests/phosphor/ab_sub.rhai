@@ -220,8 +220,28 @@ fn record(set, r, shim, elf, calls, warmup, label) {
             // address it was handed.
             for spec in r.after { wrote.push(rd(m, spec[0], spec[1])); }
         }
+        // THE ARGUMENTS COMPARED, which is not always the arguments
+        // PASSED. A routine handed a pointer to its CALLER's stack
+        // frame cannot match once that caller is ported: Atari's
+        // $18E6C opens `link.w A6,-0xe` and a C frame has its own
+        // size, so the box address differs by a fixed amount while
+        // every byte in it agrees. `stackargs` names those indices
+        // and they are masked out of the signature - the same
+        // reasoning `answer: false` already uses for a void
+        // routine's D0, and narrower, since it names the argument.
+        //
+        // IT IS NOT A WAY TO SILENCE A DIFFERENCE. The value is
+        // still PRINTED on a failure, and a masked argument should
+        // be paired with a `before` or `outputs` spec reading the
+        // region it points at, which compares the bytes instead of
+        // the pointer - a stronger check than the one it replaces.
+        let cmpargs = args;
+        if r.stackargs != () {
+            for ix in r.stackargs { cmpargs[ix] = -1; }
+        }
         out.push(#{
             "args": args,
+            "cmpargs": cmpargs,
             "reads": reads,
             "wrote": wrote,
             "d0": if back && r.answer { m.regs(0)["D0"] } else { -1 },
@@ -302,7 +322,7 @@ for r in ROUTINES {
             let j = -1;
             let k = 0;
             while k < b.len() {
-                if !used[k] && same(x.args, b[k].args) &&
+                if !used[k] && same(x.cmpargs, b[k].cmpargs) &&
                    same(x.reads, b[k].reads) { j = k; break; }
                 k += 1;
             }
@@ -320,7 +340,7 @@ for r in ROUTINES {
     while i < n {
         let x = pairs[i][0];
         let y = pairs[i][1];
-        if !same(x.args, y.args) || !same(x.reads, y.reads) ||
+        if !same(x.cmpargs, y.cmpargs) || !same(x.reads, y.reads) ||
            !same(x.wrote, y.wrote) || x.d0 != y.d0 ||
            x.returned != y.returned {
             bad += 1;

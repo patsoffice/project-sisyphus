@@ -105,6 +105,7 @@ void rom3_28f28(uint32_t str, int32_t n);
 void rom3_10456(void);
 void rom3_14966(uint32_t slot);
 void rom3_1493c(void);
+void rom3_18e6c(int32_t a, int32_t b);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1818,4 +1819,40 @@ __attribute__((section(".rom3_shim"))) void rom3_14966(uint32_t slot)
 __attribute__((section(".rom3_shim"))) void rom3_1493c(void)
 {
     sis_foeall(SIS_CELLS_ADDR + 0x866u, &rom3_foetick);
+}
+
+/* $18E6C: queue a spawn record for a flavor and index.
+ *
+ * THIRTEEN CALL SITES, the most of any routine left, which is why
+ * tools/candidates.py ranks it first - and the game enters it, from
+ * frame 374. Both halves matter: that tool exists because a routine
+ * with five call sites attract never enters gives a differential
+ * nothing to compare.
+ *
+ * TWO LONG ARGUMENTS, EACH USED A BYTE AT A TIME. $18E74 and $18E78
+ * read `(0xB,A6)` and `(0xF,A6)` - the low bytes of longs at +8 and
+ * +$C, so the ROM pushes two longs and looks at one byte of each.
+ * The pair is (type, index), the object handle described in
+ * docs/record-format.md, and $18E88 writes the two bytes into
+ * `(-$E,A6)`/`(-$D,A6)` before `pea`ing that address to $1B12A. The
+ * port builds the same two bytes in its own stack local, which is
+ * what the $1B12A call wants and what Atari does.
+ *
+ * THE TABLES ARE BOARD_SPAWN_BOX, the initializer board.c and
+ * boardrespawn.c already share, so this is the third USER and not a
+ * third transcription. The five scalars beside it are literals here
+ * because they are literals in board.c too - tools/memmap.py names
+ * the queue and the id map and nothing else in the group. */
+static const struct sis_spawn rom3_spawn = {
+    .ext = BOARD_SPAWN_BOX,
+    .q = SIS_DLIST_ADDR,
+    .qend = 0x4003DBu,
+    .spawn = 0x4001DCu,
+    .send = 0x40038Eu,
+    .btab = SIS_IDMAP_ADDR
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_18e6c(int32_t a, int32_t b)
+{
+    sis_spawnrec(ROM3_MEM, (int)a, (int)b, &rom3_spawn);
 }

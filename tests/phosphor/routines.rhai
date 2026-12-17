@@ -49,6 +49,16 @@
 //            whatever else the record churns. `before` takes it too.
 //   after    fixed addresses read AFTER the call, for a routine whose
 //            effect is not at an address it was handed.
+//   stackargs argument indices holding a pointer into the CALLER's
+//            stack frame, masked out of the comparison. A ported
+//            caller cannot reproduce Atari's frame layout - $18E6C
+//            opens `link.w A6,-0xe` and a C frame has its own size -
+//            so the address differs by a fixed amount while every
+//            byte at it agrees. Same reasoning as `answer: false`,
+//            and narrower, since it names the argument. PAIR IT WITH
+//            a `before` or `outputs` spec on the same index, so the
+//            bytes are compared where the pointer no longer is; the
+//            value is still printed when a call fails.
 //   answer   whether D0 carries a result. FALSE FOR A VOID ROUTINE:
 //            our C and the ROM leave different scratch there when
 //            nothing is returned, so comparing it would fail a
@@ -692,11 +702,30 @@ fn routines(AT, LEN) {
         // 60 of 60: the game's calls never get that far. So this entry
         // pins the shallow verdicts and says nothing about the rest,
         // which the host test covers instead.
+        // WATCHED AT OUR OWN SYMBOL, since $18E6C was substituted.
+        // That was sis_boxover's last genuine caller to reach this
+        // entry - $1A7A8's calls already went C to C - so rom3_1a80a
+        // is now entered ZERO times while sis_boxover still runs
+        // from inside our own code. The control still watches
+        // Atari's entry, so the two sequences correspond call for
+        // call. Climbing the call graph does this every time.
+        //
+        // ARGUMENT 1 IS THE CALLER'S STACK BOX. sis_spawnrec builds
+        // it as a local, exactly as $18E6C does at `(-$E,A6)`, and a
+        // C frame is not Atari's: the address comes out $10 lower
+        // while all twelve bytes agree. So the pointer is masked and
+        // the BYTES are compared in its place, which is the stronger
+        // of the two checks - a wrong box would now fail where a
+        // matching pointer would have passed.
         "name": "1A80A",
         "control": 0x1A80A,
-        "port": "sis_boxover",
+        "watch": "sis_boxover",
         "nargs": 2,
+        "stackargs": [1],
         "inputs": [],
+        /* both boxes' twelve bytes, arg 1 standing in for its
+           masked pointer */
+        "before": [[0, 12], [1, 12]],
         "outputs": [],
         "after": [],
         // First fire is frame 1018, from the census.
@@ -853,10 +882,27 @@ fn routines(AT, LEN) {
         // because an unknown type is not comparable: the ROM sets only
         // the first size and leaves the other two as the registers it
         // was called with.
+        // WATCHED AT OUR OWN SYMBOL, since $18E6C was substituted,
+        // and this one MISALIGNED rather than going to zero. The
+        // entry is still reached from elsewhere, so the row kept 60
+        // calls - but sis_spawnrec's call to it went C to C and
+        // vanished from this side only. ab_sub compares call N with
+        // call N, so the sequences stopped describing the same
+        // events: call 0 read $401DBC against $4001DC and 57 of 60
+        // "differed" by comparing different calls. THAT FAILURE IS
+        // NOT A PORT BUG and must not be read as one. Watching
+        // sis_extents puts sis_spawnrec's call back on this side and
+        // the sequences correspond again.
+        //
+        // ARGUMENT 0 IS A CALLER'S STACK BOX on the sis_spawnrec
+        // path, for the same reason and with the same remedy: the
+        // pointer is masked and the bytes at it are already compared
+        // by `before` and `outputs` below, which read through it.
         "name": "1B12A",
         "control": 0x1B12A,
-        "port": "sis_extents",
+        "watch": "sis_extents",
         "nargs": 1,
+        "stackargs": [0],
         "inputs": [],
         /* the type and index bytes, which decide everything else */
         "before": [[0, 2, 0]],
@@ -1752,6 +1798,64 @@ fn routines(AT, LEN) {
                   [AT.sis_ram_654, 6]],
         // First fire is frame 311, measured in attract.
         "warmup": 300,
+        "answer": false
+    },
+    #{
+        // $18E6C: queue a spawn record for a (type, index) pair.
+        //
+        // THIRTEEN CALL SITES, the most of any routine left, which is
+        // why tools/candidates.py ranks it first - and the census
+        // says the game enters it, which is the half that bites.
+        //
+        // TWO STACK LONGS, EACH READ A BYTE AT A TIME. $18E74 and
+        // $18E78 take (0xB,A6) and (0xF,A6), the low bytes of the
+        // longs at +8 and +$C. The pair is the (type, index) object
+        // handle docs/record-format.md describes.
+        //
+        // THE WITNESSES ARE THE TWO THINGS IT WRITES: the chosen
+        // spawn record's first two bytes, and the queue, which the
+        // routine SHIFTS up to make room. The queue is the stronger
+        // of the two - a port that picked the right slot and shifted
+        // wrongly would still differ there.
+        "name": "18E6C",
+        "control": 0x18E6C,
+        "port": "sis_spawnrec",
+        "nargs": 2,
+        // $4001DC is where type 1's two $E2 player slots end, which
+        // is how tools/memmap.py bounds them, so it is derived and
+        // not invented. The queue runs $4003BC through $4003DB, the
+        // $20 the port carries as qend.
+        // Read in 4-byte pieces because `rd` accumulates bytes into
+        // one integer and a wider region overflows it.
+        "inputs": [[AT.sis_dlist, 4], [AT.sis_dlist + 4, 4],
+                   [AT.sis_dlist + 8, 4], [AT.sis_dlist + 0xC, 4],
+                   [AT.sis_dlist + 0x10, 4], [AT.sis_dlist + 0x14, 4],
+                   [AT.sis_dlist + 0x18, 4], [AT.sis_dlist + 0x1C, 4],
+                   [AT.sis_slots + 0x1C4, 2],
+                   [AT.sis_slots + 0x1C4 + 0x0E, 2],
+                   [AT.sis_slots + 0x1C4 + 0x1C, 2],
+                   [AT.sis_slots + 0x1C4 + 0x2A, 2]],
+        "outputs": [],
+        "after": [[AT.sis_dlist, 4], [AT.sis_dlist + 4, 4],
+                  [AT.sis_dlist + 8, 4], [AT.sis_dlist + 0xC, 4],
+                  [AT.sis_dlist + 0x10, 4], [AT.sis_dlist + 0x14, 4],
+                  [AT.sis_dlist + 0x18, 4], [AT.sis_dlist + 0x1C, 4],
+                  [AT.sis_slots + 0x1C4, 2],
+                  [AT.sis_slots + 0x1C4 + 0x0E, 2],
+                  [AT.sis_slots + 0x1C4 + 0x1C, 2],
+                  [AT.sis_slots + 0x1C4 + 0x2A, 2]],
+        // First fire is frame 374, from the census, and ONE CALL is
+        // all attract makes - a thin row, said plainly. diff_18e6c
+        // is where this routine's coverage actually lives.
+        //
+        // A LATER WARMUP WAS TRIED AND FAILED, which is worth the
+        // lines so it is not tried again. A read watch on the entry
+        // appears to count 48 hits over frames 1900-2700, but a read
+        // watch catches INSTRUCTION PREFETCH as well as execution,
+        // and the control run settles it: warmed to 1900 it reaches
+        // the entry zero times. The census counts entries and is the
+        // number to trust; an entry-address read watch is not.
+        "warmup": 360,
         "answer": false
     }
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
