@@ -249,7 +249,12 @@ struct sis_19baa {
     uint32_t rec;
     struct sis_19a40 a40;
     struct sis_1bb08 pub;
-    struct sis_respawn ground;
+    /* A POINTER, so the 528-byte table is one object. Three contexts
+     * in board_rsp.c reached into this member for its address and
+     * rom3.c carried a second copy of it; they name sis_board_respawn
+     * now. The other three structs that embed a sis_respawn by value
+     * have no board instance at all, so they are left alone. */
+    const struct sis_respawn *ground;
     struct sis_19e42 e42;
     uint32_t unq;
     uint32_t unt1;

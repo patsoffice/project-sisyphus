@@ -459,6 +459,11 @@ static void gent(uint32_t base, uint32_t off, const uint8_t *es,
  * the publish words alias the display block, the tile
  * and fraction cells alias its quantize block, and the
  * cache cells point into the zeroed OUT block. */
+/* sis_19baa takes ground by POINTER now, and sis_board_respawn is
+ * const and board-wired, so this file keeps its own for the fixtures
+ * to fill - the same shape dc_sight above took. */
+static struct sis_respawn dc_ground;
+
 static void make_ground(struct sis_respawn *r, struct sis_1bb08 *pub)
 {
     pub->g690 = FDISP + 0x10u;
@@ -1351,7 +1356,8 @@ int main(void)
         t.lo10 = 0x0F04u;
         t.rec = EREC;
         t.randcell = 0x0F08u;
-        make_ground(&t.ground, &t.pub);
+        make_ground(&dc_ground, &t.pub);
+        t.ground = &dc_ground;
         sbase();
         ebase();
         fbase();
@@ -1385,7 +1391,8 @@ int main(void)
         t.lo10 = 0x0F04u;
         t.rec = EREC;
         t.randcell = 0x0F08u;
-        make_ground(&t.ground, &t.pub);
+        make_ground(&dc_ground, &t.pub);
+        t.ground = &dc_ground;
         sbase();
         ebase();
         fbase();

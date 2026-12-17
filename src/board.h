@@ -34,6 +34,52 @@
  * dchain.h takes the field by pointer now and they share this. */
 extern const struct sis_sight sis_board_sight;
 
+/* The $19BAA ground table, as ONE OBJECT in boardrespawn.c. Two images
+ * read it and it used to be written twice - embedded in board_19baa
+ * and copied into rom3.c - so dchain.h takes the member by pointer
+ * now. See that file for why sharing costs the window nothing. */
+extern const struct sis_respawn sis_board_respawn;
+
+/* STILL MACROS, AND THEY SHOULD NOT BE - named here so the next
+ * reader finds the list rather than the symptom. sis_ext_tables and
+ * the pen-init shape are CONSTANTS, so the thing to share is an
+ * object, and board_rsp.c already proves it: board_ext is a const
+ * that one context points AT. These two stayed text because the same
+ * structs are embedded BY VALUE at three other sites, which is the
+ * same cascade sis_board_sight and sis_board_respawn have already
+ * come out of - sight first, then respawn, these two next. They moved
+ * here only because boardrespawn.c needs them to initialize, and
+ * moving text is neither better nor worse than leaving it. */
+/* The $18E6C spawn tables, as board_spawn in board.c carries
+ * them. Duplicated here because that const is file-static and
+ * this TU links into .text_c. */
+#define BOARD_SPAWN_BOX                                                 \
+    {                                                                   \
+        .eff6 = SIS_EXTAB_T1_ADDR, .effe = SIS_EXTAB_T2_ADDR,           \
+        .f006 = SIS_EXTAB_T4_ADDR, .f07a = SIS_EXTAB_T0E_ADDR,          \
+        .f096 = SIS_EXTAB_T789_ADDR, .f0ba = SIS_EXTAB_T0F_ADDR,        \
+        .f016 = SIS_DRIVETAB_ADDR,                                      \
+        .w1658 = SIS_CELLS_ADDR + 0xBB8u, .w098c = SIS_HUDREC_ADDR      \
+    }
+
+/* The $13334 publish-request emitter tables ($1D06A shapes). */
+#define BOARD_EMIT                                                      \
+    {                                                                   \
+        .map = 0x24E1Au, /* $1D086 */                                   \
+        .col = 0x24C98u, /* $1D0A6 */                                   \
+        .row = 0x24C7Au, /* $1D0C8 */                                   \
+        .w0 = 0x24D10u, /* $1D0E4 A4 */                                  \
+        .w1 = 0x24CC4u, /* $1D0F2 D2 */                                 \
+        .w2 = 0x24D5Cu, /* $1D0FE row 0 */                              \
+        .w3a = 0x24DA8u, /* $1D132 row 1 */                             \
+        .w3b = 0x24DCEu, /* $1D166 row 2 */                              \
+        .w3c = 0x24DF4u, /* $1D19A row 3 */                             \
+        .welse = 0x24D36u, /* $1D1AC else */                            \
+        .w3e = 0x24CEAu, /* $1D1BC else */                              \
+        .w3f = 0x24D82u, /* $1D1CC else */                              \
+        .buf = 0x40076Eu /* $1D0BC output cursor */                      \
+    }
+
 /* NOT YET ENABLED, and the reason is concrete rather than a
  * worry: $1464A reads cartridge-ROM DATA TABLES that our image
  * does not carry. $26B2A walks a table of $C3 destination

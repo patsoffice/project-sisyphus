@@ -122,9 +122,19 @@ ROM_IMAGE = os.path.join(REPO, "atari-assets", "marble_program.bin")
 ROM_FUNCTIONS = os.path.join(REPO, "tools", "rom_functions.txt")
 MEMMAP_H = os.path.join(REPO, "build", "memmap.h")
 REDIRECTS = os.path.join(REPO, "build", "redirects.txt")
+# EVERY FILE THAT HOLDS A WIRED CONTEXT, and the list grows when one
+# moves. Pulling the 49-field respawn out of board_rsp.c into its own
+# translation unit - so both images could share one object instead of
+# writing the addresses twice - took 97 addresses out of this tool's
+# view and the proven count fell from 430 to 333 without a single
+# finding to show for it. A refactor that silently narrows the check is
+# worse than the duplication it removed, so a new board TU belongs here
+# in the same commit that creates it.
 BOARD_SRCS = [
     os.path.join(REPO, "src", "board.c"),
     os.path.join(REPO, "src", "board_rsp.c"),
+    os.path.join(REPO, "src", "boardsight.c"),
+    os.path.join(REPO, "src", "boardrespawn.c"),
 ]
 
 CART_BASE = 0x10000
@@ -187,6 +197,20 @@ ENTRY_OVERRIDE = {
     # instruction stream to check them against.
     "board_btables": None,
     "board_ext": None,
+    # The sight tables, bound rather than excused. They became their
+    # own object so two images could share them, which left them
+    # without a context to be checked inside - and `None` here would
+    # have quietly dropped twenty addresses. $264AA is the kind-3
+    # scan that reads them; the binding is not asserted but TESTED,
+    # since a wrong one answers ABSENT on every field and a right one
+    # answers LITERAL.
+    # $19BAA and not $19E42 or $264AA, both of which also read these
+    # tables: a pure refactor must not change the verdict, and the
+    # sight's fields were checked inside board_19baa before they became
+    # their own object. The narrower bindings answer ABSENT on $1EABF
+    # and $1ED36 where the wider one does not, which is a fact about
+    # closure reach rather than about the addresses.
+    "sis_board_sight": 0x19BAA,
     "board_build": None,
     "board_level": None,
 }
@@ -200,6 +224,55 @@ OURS_NOT_ATARIS = {
     0x401C48: "our stand-in sound latch - src/board.c says so at B_SND_LATCH "
     "and tools/memmap.py owns the address; the ROM hands its id to "
     "a sound driver instead",
+    # ADJUDICATED 2026-12-17, and the ROM settles it rather than
+    # memory: $18E6C's scratch box is a STACK LOCAL. `link.w A6,-0xe`
+    # opens a 14-byte frame, $18E88/$18E8C write the two bytes to
+    # (-0xe,A6) and (-0xd,A6), and $18E90 pushes `pea (-0xe,A6)` into
+    # $1B12A. There is no fixed address to name, which is why the
+    # whole ROM has ZERO references to this one.
+    #
+    # WE INVENTED IT BECAUSE THE PORT'S SHAPE NEEDED AN ADDRESS: every
+    # context field is a mem offset so a host fixture can place things,
+    # and sis_spawnrec reaches the box as `mem + t->scratch`. A local
+    # would need no wiring and no entry here. Worth knowing as a class:
+    # an ABSENT address with no xrefs anywhere is as likely to be a
+    # stack frame we flattened as a transcription slip.
+    #
+    # TWO CONTEXTS SHARE IT and the ROM's two callers would not have:
+    # each of its calls gets its own frame where ours get one buffer.
+    # Harmless while nothing re-enters $18E6C, which nothing does - no
+    # recursion and one thread - and recorded because that is the
+    # assumption, not a proof.
+    0x400A00: "our stand-in for $18E6C's STACK scratch box - `link.w "
+    "A6,-0xe` and (-0xe,A6), so the ROM names no address for it at all; "
+    "the port needs one because the box arrives as a mem offset",
+}
+
+
+# ADDRESSES THE ROM COMPUTES RATHER THAN NAMES, as base plus an offset
+# an instruction applies at runtime. The port stores the RESOLVED
+# pointer because it indexes from it, so no operand will ever carry the
+# exact value - but the BASE is Atari's and must still be proven, which
+# is what separates this from an excuse. Each entry names the base, the
+# instruction that applies the offset, and the port's reader.
+#
+# A reason is required for OURS_NOT_ATARIS's reason: this is the other
+# place a transcription bug would hide. And unlike the displacement
+# tiers, an entry here is only honoured when the base comes back
+# referenced - a wrong base falls straight through to ABSENT.
+DERIVED_FROM = {
+    0x1EABF: (
+        0x1EABA,
+        "$1EABA plus the 5 that $26692's `addq.l #5,(-0x10,A6)` adds - "
+        "a BYTE branch table, so the offset is odd by design; phys.c "
+        "reads it as the row table at t->eabf",
+    ),
+    0x1ED36: (
+        0x1ED0A,
+        "$1ED0A plus the $2C that $1785A folds onto it, which $1CB50 "
+        "reaches the same way; phys.c indexes t->ed36 + s3 and "
+        "t->hed36 + s3, so the port needs the resolved base",
+    ),
 }
 
 
@@ -521,7 +594,21 @@ def resolve_entries(ctx, entries, consumers, funcmap):
     """The routines this context wires, as a set, with how it was found."""
     name = ctx["name"]
     if name in ENTRY_OVERRIDE:
-        return ([], "override")
+        # A NON-None VALUE BINDS, which the dict's own error message has
+        # promised all along - "with None and a reason if it wires no
+        # single routine" only means anything if an address means the
+        # other thing. It did not: every entry returned the empty set
+        # and was excused, so sis_board_sight's twenty addresses would
+        # have gone unchecked under a value that looked like a binding.
+        addr = ENTRY_OVERRIDE[name]
+        if addr is None:
+            return ([], "override")
+        if addr not in entries:
+            fail(
+                f"{name}: ENTRY_OVERRIDE names ${addr:05X}, which is "
+                f"not an entry in rom_functions.txt"
+            )
+        return ([addr], "override")
 
     found = set()
     how = []
@@ -776,6 +863,14 @@ def classify(val, ops, img):
         return ("OURS", 0)
     if referenced(val, ops, img):
         return ("LITERAL", 0)
+    # BEFORE the displacement tiers, because it is the richer answer:
+    # those say "a nearby address is named and here is the arithmetic
+    # that WOULD explain it", while this names the instruction that
+    # does. The base still has to be referenced or this falls through.
+    if val in DERIVED_FROM:
+        base = DERIVED_FROM[val][0]
+        if referenced(base, ops, img):
+            return ("DERIVED", base - val)
     # BOTH DIRECTIONS, because a declared address plays two roles. As a
     # CELL it is `base + d` off something the ROM loads, so `val - d` is
     # the literal to look for. As the BASE OF A RUN it is the other way
@@ -783,7 +878,14 @@ def classify(val, ops, img):
     # that the rest are +2, +4 and +6 off it, and $11654 names $400392
     # absolutely while never naming $400390 at all. Checking downward
     # only reported that run's base as missing.
-    for disp in range(2, MAX_DISP + 1, 2):
+    # STEP BY ONE AND NOT TWO. The step of 2 came from word-aligned
+    # runs and it meant an ODD displacement could never be tested at
+    # all: $1EABF sits 5 above a referenced $1EABA and reported ABSENT,
+    # which reads as a wrong address rather than as a question never
+    # asked. Byte tables are reached at odd offsets by design. The cost
+    # is review noise and not a false clearance, since DISPLACED and
+    # RUN-BASE are review items either way.
+    for disp in range(1, MAX_DISP + 1):
         if referenced(val - disp, ops, img):
             return ("DISPLACED", -disp)
         if referenced(val + disp, ops, img):
@@ -882,7 +984,7 @@ def check_context(ctx, env):
 
 
 REVIEW_TIERS = ("DISPLACED", "RUN-BASE")
-ADDR_TIERS = ("ABSENT", "DISPLACED", "RUN-BASE", "LITERAL", "OURS")
+ADDR_TIERS = ("ABSENT", "DISPLACED", "RUN-BASE", "LITERAL", "OURS", "DERIVED")
 QUIET_TIERS = ("NON-ADDRESS", "SCALAR", "LITERAL")
 
 
@@ -894,6 +996,8 @@ def explain(val, tier, dsp):
         return f" (${val + dsp:06X}, +${dsp:X} into the run, is referenced)"
     if tier == "OURS":
         return f" ({OURS_NOT_ATARIS[val]})"
+    if tier == "DERIVED":
+        return f" ({DERIVED_FROM[val][1]})"
     return ""
 
 

@@ -816,7 +816,7 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t)
                 dchain_put32(mem, r + 0x10u,
                              dchain_u32(mem, r + 0x04u) + y);
                 sis_1bb08(mem, r, &t->pub);
-                g = sis_rground(1, &t->ground);
+                g = sis_rground(1, t->ground);
                 if ((int32_t)dchain_u32(mem, r + 0x14u) < g) {
                     dchain_put32(mem, r + 0x10u, y & 0xFFFC0000u);
                     dchain_put32(mem, r + 0x1Cu, 0x224E2u);

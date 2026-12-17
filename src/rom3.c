@@ -857,40 +857,24 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
  * Twenty-one fields and no new addresses: every one of them is a cell
  * this map already names, or an offset into one. The four extent words
  * are sis_cells + $118C's table, which $1C676 reads too. */
-static const struct sis_respawn rom3_rsp = {
-    /* $1CC62 itself: the flag, the four extent words, the two deltas
-     * it writes, and the pair of scales it multiplies by. */
-    .g6a2 = SIS_DISPBLOCK_ADDR + 0x38u,
-    .g6a4 = SIS_DISPBLOCK_ADDR + 0x3Au,
-    .g6a6 = SIS_DISPBLOCK_ADDR + 0x3Cu,
-    .m69e = SIS_DISPBLOCK_ADDR + 0x34u,
-    .c2c = SIS_CELLS_ADDR + 0x1190u,
-    .c36 = SIS_CELLS_ADDR + 0x119Au,
-    .c38 = SIS_CELLS_ADDR + 0x119Cu,
-    .c42 = SIS_CELLS_ADDR + 0x11A6u,
-    /* $1CABA, the rebuild: the two tile indices it starts from, the
-     * tables it walks, and the block it fills. */
-    .g696 = SIS_DISPBLOCK_ADDR + 0x2Cu,
-    .g698 = SIS_DISPBLOCK_ADDR + 0x2Eu,
-    .stp0 = SIS_RSTEP0_ADDR,
-    .stp1 = SIS_RSTEP1_ADDR,
-    .extb = SIS_REFS_ADDR,
-    .pib = SIS_LVLREC_ADDR,
-    .outb = SIS_CELLS_ADDR + 0x118Cu,
-    .t76e = SIS_RLINKS_ADDR,
-    .t65a = SIS_TSEARCH_BOUNDS_ADDR,
-    .win = SIS_PLAYFIELD_ADDR,
-    .eb3a = SIS_RWINDOW_ADDR,
-    .ed0a = SIS_RSHIFT_ADDR,
-    .ed62 = SIS_RBIAS_ADDR
-};
+/* rom3_rsp IS GONE AND sis_board_respawn TOOK ITS PLACE. It held
+ * twenty-one of the struct's forty-nine fields, board_19baa carried
+ * all forty-nine, and where the two overlapped they AGREED - checked
+ * field by field. One address in two files is the disease memmap.py
+ * describes, so boardrespawn.c holds the one object both images link.
+ *
+ * SIZE-NEUTRAL, which is the thing that looked like an objection and
+ * was not: the "subset" was the whole 528-byte struct with 28 members
+ * left zero. Those 28 are real addresses here now for the first time,
+ * and they are inert - a zero field READ as an address would have
+ * faulted, and nothing faults, so none is on this path. */
 
 __attribute__((section(".rom3_shim"))) int32_t rom3_1cc62(int32_t rebuild)
 {
     /* The ROM reads the LOW BYTE of the stack long - `char param_1` -
      * so a caller that left rubbish in the upper three bytes still
      * takes the no-rebuild path when the byte is zero. */
-    return sis_rground((int)(rebuild & 0xFF), &rom3_rsp);
+    return sis_rground((int)(rebuild & 0xFF), &sis_board_respawn);
 }
 
 /* $13334: publish a slot's request and its packed screen pair.
@@ -1064,7 +1048,7 @@ __attribute__((section(".rom3_shim"))) int16_t rom3_177f8(int32_t lane,
  * $400474 into A0, $1ED62 into A2. Nothing is read off the frame, so
  * the shim has nothing to marshal and compiles to pea/jsr/addq/rts.
  *
- * IT REUSES rom3_rsp AND ADDS NO WIRING. Every field this needs is
+ * IT REUSES sis_board_respawn AND ADDS NO WIRING. Every field it needs
  * already in the struct $1CC62 was given, and the prologue's own
  * immediates confirm the three that are checkable by eye: $400474 is
  * .pib, $1ED62 is .ed62, and $401C28 is .outb, which is sis_cells plus
@@ -1080,7 +1064,7 @@ __attribute__((section(".rom3_shim"))) int16_t rom3_177f8(int32_t lane,
  * guarded by a host fixture and nothing else. */
 __attribute__((section(".rom3_shim"))) void rom3_1caba(void)
 {
-    sis_rcaba(&rom3_rsp);
+    sis_rcaba(&sis_board_respawn);
 }
 
 /* $1216A: the cartridge's SECOND copy of absolute-value-of-a-long.
@@ -1700,9 +1684,9 @@ __attribute__((section(".rom3_shim"))) void rom3_10456(void)
  * and that is the reason this took wiring rather than a shim. ROM3 does
  * not carry board_rsp.c and must not, so the three contexts below are
  * written here: $1BB08's publish pair, $150D0's pack, and $15148's
- * thirteen fields. rom3_rsp already serves rom3_1cc62, which is the
- * same sis_rground the chase asks twice, so the 49-field respawn
- * context did not have to be written a second time.
+ * thirteen fields. sis_board_respawn already serves rom3_1cc62, which
+ * is the same sis_rground the chase asks twice, so the 49-field
+ * respawn context did not have to be written a second time.
  *
  * THE ARITHMETIC WAS PINNED FIRST, and it had to be. diff_14966's J8
  * only ever staged a target that FAILS the five-part match, so the
@@ -1782,7 +1766,7 @@ static const struct sis_foestep rom3_foestep = {
     .lvl = SIS_TILT_STATE_ADDR,
     .none = 0u, /* sis_waynear ignores it */
     .bb = &rom3_foepub,
-    .rsp = &rom3_rsp,
+    .rsp = &sis_board_respawn,
     .d = &rom3_foefold,
     .declined = &rom3_foe_declined
 };
