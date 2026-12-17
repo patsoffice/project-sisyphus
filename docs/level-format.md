@@ -79,20 +79,34 @@ rather than a reading of the bytes; the "level 1" column is that
 header's own value, included because a constant we understand is worth
 writing down.
 
-| off | width | level 1 | from | what |
-|---|---|---|---|---|
-| `+$00` | long | `$0819B4` | `$1AA4A` | a pointer TO a pointer: the tile-class key table |
-| `+$04` | long | `$08079C` | - | UNKNOWN, same window |
-| `+$08` | long | `$02C1EA` | `$1A462` | a BITSTREAM, one bit per strip, sixteen to a word |
-| `+$0C` | long | `$02C26E` | `$18FD2` | the run-length reference stream, expanded by `$18FD0` |
-| `+$10` | long | `$C0F00168` | - | UNKNOWN. Not a pointer - the high byte rules it out |
-| `+$14` | 4 bytes | `11 11 10 12` | - | UNKNOWN. Four bytes, not obviously a long |
-| `+$18` | word | `$A0` | `$1A4AA`, `$17806` | the level's HEIGHT in rows, 160, and one reference word per row |
-| `+$1A` | word | `$42` | `$1A45A` | the STRIP count, 66 - one painter call each |
-| `+$1C` | long | `$02BFD2` | `$1A4D0` | a table of 8-byte strip records, `+$1A` of them |
-| `+$20` | long | `$02BFA2` | `$1AE44` | a table of 12 stream pointers, indexed by a strip's `top & $1F` |
-| `+$24` | word | `$A0` | `$1A470` | a count, doubled and added to `$40065A` |
-| `+$26` | long | `$081874` | board.c | a pointer into the `$080000` ROM |
+TWO LEVELS RATHER THAN ONE, because a single header cannot tell a
+field from a coincidence. Level 1's `+$18` and `+$24` are both `$A0`,
+which reads like one number used twice until level 5 shows `$EE`
+against `$3D6`.
+
+LEVEL 5 IS THE ONE TO COMPARE AGAINST, and not by accident: it is the
+race the marble travels UPWARD where the other five go downward, so it
+is where a field that encodes direction or extent is most likely to
+differ from level 1. It is also the only level the playfield writer
+branches on.
+
+| off | width | level 1 | level 5 | from | what |
+|---|---|---|---|---|---|
+| `+$00` | long | `$0819B4` | `$0812AA` | `$1AA4A` | a pointer TO a pointer: the tile-class key table |
+| `+$04` | long | `$08079C` | `$081C30` | `$16F98` | a `$080000` pointer the playfield writer walks |
+| `+$08` | long | `$02C1EA` | `$02E28A` | `$1A462` | a BITSTREAM, one bit per strip, sixteen to a word |
+| `+$0C` | long | `$02C26E` | `$02E32A` | `$18FD2` | the run-length reference stream, expanded by `$18FD0` |
+| `+$10` | word | `$C0F0` | `$C114` | - | UNKNOWN. `$C0`/`$C1` high byte in both |
+| `+$12` | word | `$0168` | `$0380` | `$16FB8` | a count, taken as `(v >> 3) - 1`, on a LEVEL 5 ONLY path |
+| `+$14` | 4 bytes | `11 11 10 12` | `7D 7C 7B 7E` | - | UNKNOWN. Four related-looking bytes |
+| `+$18` | word | `$A0` | `$EE` | `$1A4AA`, `$17806` | the level's HEIGHT in rows, and one reference word per row |
+| `+$1A` | word | `$42` | `$6E` | `$1A45A` | the STRIP count - one painter call each |
+| `+$1C` | long | `$02BFD2` | `$02DF1A` | `$1A4D0` | a table of 8-byte strip records, `+$1A` of them |
+| `+$20` | long | `$02BFA2` | `$02DEDE` | `$1AE44` | a table of stream pointers, indexed by a strip's `top & $1F` |
+| `+$24` | word | `$A0` | `$3D6` | `$1A470` | a count, doubled and added to `$40065A` |
+| `+$26` | long | `$081874` | `$08087E` | board.c | a pointer into the `$080000` ROM |
+| `+$2A` | long | `$080832` | `$081DCE` | `$16F9E` | a `$080000` pointer the playfield writer adds to |
+| `+$2E` | long | `$02C27C` | `$02E358` | - | first of a run of in-blob pointers, stride PER LEVEL |
 
 `src/board.c` settles which fields are pointers, and says so in those
 words: "+$08, +$0C, +$1C and +$20 are in-blob, +$00 and +$26 are
@@ -101,11 +115,48 @@ relocator rewrites, and the other two outside it. That list is this
 table's second source and it agrees with it, `+$26` included, which
 the first draft of this document had refused to slice at all.
 
-`+$04` is NOT in that list despite looking like a window pointer, so
-either nothing in the port reads it or it is not a pointer. Past
-`+$26` the slicing is still unsettled: the bytes suggest a stride-`$14`
-table, no consumer has been traced to it, and a plausible alignment is
-exactly what this document exists to avoid asserting.
+`+$04` is absent from that list and IS read, at `$16F98` - so the list
+is the fields the port reads THROUGH `sis_lvlrec`'s relocation, not
+every field with a reader.
+
+### The run at `+$2E`, and why its stride is not a fact
+
+Four consecutive in-blob longs follow `+$2A` in both headers, but the
+spacing differs: level 1 steps `$14` - `$02C27C`, `$02C290`,
+`$02C2A4`, `$02C2B8` - and level 5 steps `$1E` - `$02E358`,
+`$02E376`, `$02E394`, `$02E3B2`.
+
+A fixed-stride table cannot have two strides, so one of three things
+is true and nothing read so far separates them: the entries point at
+variable-length data and the spacing is incidental, the stride is
+itself a field, or the run is not a table at all. The first draft of
+this document asserted `$14` off level 1 alone, which is exactly the
+error a second header catches.
+
+### `$16F6C`, the playfield writer
+
+The routine that closes `+$04`, `+$12` and `+$2A` is worth naming
+because it also explains two cells the level entry sets. It passes
+`$400664` to `$2FFB8` and `$400662` to `$2FF40` - the pair `$1A236`
+clears and sets - then loads `#$A00006`, six into the playfield at
+`$A00000`, and walks `+$04` and `+$2A` against it, stepping `$80` at a
+time back toward `$A00000`.
+
+`+$12` is read only on a path gated by `cmp.w ($400394),D0` against 4,
+so **level 5 alone** - and that gate is not an arbitrary special case.
+Level 5 is the race the marble travels UPWARD; every other race runs
+downward. So the one level-specific branch in the playfield writer is
+the one level whose traversal is inverted, which is the reading to
+start from rather than treating `== 4` as a magic number.
+
+`(v >> 3) - 1` gives 111 there against a strip count of 110, which is
+suggestive and not asserted. Level 1's `$168` would give 44 against 66
+strips, and that path never runs for it anyway - so the two values are
+not comparable and only level 5's is in use.
+
+The level word is ZERO-BASED, which is what makes `== 4` the fifth
+race: `$1A236` starts a run with `clr.w ($400394)`, and the directory
+indexes from there.
 
 ### `+$00`: the tile-class key table, two loads deep
 
