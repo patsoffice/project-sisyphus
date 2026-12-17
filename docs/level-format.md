@@ -449,6 +449,92 @@ The six bytes are `02 02 01 02 00 00`: three distinct values across
 the six races, two races sharing each. The port reads them through
 `(int8_t)`, which these values do not exercise.
 
+## The layout as C
+
+Everything above, collected. **These are a DESCRIPTION and not usable
+declarations**, and the distinction matters enough to put before them
+rather than after:
+
+- the fields are **big-endian**, so on a little-endian host a cast
+  reads every multi-byte field backwards. The port never casts; it
+  reads each field through `rd_be16`, `rd_be32`, `at_u16`, `at_u32`,
+  which is why `src/terrain.c` says `rd_be16(h + 2)` where this says
+  `cspan`.
+- the ROM has no padding rules to honour, so a compiler is free to
+  insert what the data does not have.
+- `sis_level_header` is OPEN at the end: the run of pointers from
+  `+$2E` has a per-level stride, so it cannot be an array of anything.
+
+With that said, the shape:
+
+```c
+/* $2BE00. Six, one per race, each the address of a header. */
+typedef uint32_t sis_level_dir[6];
+
+/* The header a directory entry points at. Offsets verified against
+ * the instruction that reads each field; see the table above. */
+struct sis_level_header {
+    uint32_t keytab_ptr;   /* +$00 -> a long -> the tile-class table */
+    uint32_t pf_src;       /* +$04  $080000, the playfield writer's   */
+    uint32_t strip_bits;   /* +$08  one bit per strip, 16 to a word   */
+    uint32_t ref_stream;   /* +$0C  (count,value) pairs, 0-terminated */
+    uint16_t unknown_10;   /* +$10  $C0F0 / $C114                     */
+    uint16_t pf_count;     /* +$12  used as (v >> 3) - 1, LEVEL 5     */
+    uint8_t  unknown_14[4];/* +$14  11 11 10 12 / 7D 7C 7B 7E         */
+    uint16_t rows;         /* +$18  height, and the reference count   */
+    uint16_t strips;       /* +$1A  painter calls per band            */
+    uint32_t strip_recs;   /* +$1C -> strips * sis_level_strip        */
+    uint32_t stream_tab;   /* +$20 -> longs, indexed by top & $1F     */
+    uint16_t search_count; /* +$24  doubled onto $40065A              */
+    uint32_t pf_b;         /* +$26  $080000                           */
+    uint32_t pf_c;         /* +$2A  $080000                           */
+    /* +$2E: a run of in-blob pointers, stride PER LEVEL. Not an
+     * array, not sized, and deliberately not declared. */
+};
+
+/* +$1C's entries. Eight bytes, and the four words are not four
+ * fields - the first two each split into a pair of bytes. */
+struct sis_level_strip {
+    int8_t   col0;    /* +0 */
+    uint8_t  row0;    /* +1 */
+    int8_t   cspan;   /* +2  colN = (col0 - 1) + cspan */
+    uint8_t  rspan;   /* +3  rowN = (row0 - 1) + rspan */
+    uint16_t base;    /* +4  added to every height; bit 1 and bits
+                       *     2-3 also become painter flags */
+    int8_t   top;     /* +6  bit 7 is a flag; bits 0-4 pick a stream
+                       *     out of the header's +$20 table */
+    uint8_t  mode;    /* +7  & 7 a direction, & 8 negates the height */
+};
+
+/* $1EF1A, and its lists. The terminator is an ENTRY, not a byte:
+ * FF FF FF then a pad, so it occupies a whole record. */
+typedef uint32_t sis_spawn_dir[6];
+
+struct sis_spawn_point {
+    uint8_t x;       /* tile, used as x * 8 + 4 */
+    uint8_t y;       /* tile, used as y * 8 + 4 */
+    uint8_t cls;     /* $2637A's "same class"; not `class`, which
+                      * is legal C99 and a C++ keyword, and this
+                      * block is the kind of thing that gets copied */
+    uint8_t pad;
+};
+
+/* What the painter fills, at sis_cells. 22 per row, 21 on an odd
+ * row, 24 rows to a band - which is the $420 longs $1A4C4 clears. */
+struct sis_level_cell {
+    uint16_t corner_cn_rn;  /* +0  (colN, rowN) */
+    uint16_t corner_cn_r0;  /* +2  (colN, row0) */
+    uint16_t corner_c0_r0;  /* +4  (col0, row0) */
+    uint16_t corner_c0_rn;  /* +6  (col0, rowN) */
+};
+```
+
+The two streams are not structs at all, which is worth saying in the
+same place. The reference stream at `+$0C` is a sequence of word
+pairs ended by a count of zero; the height streams the `+$20` table
+names are a flat run of `int8_t` ended by `$80`, which RESTARTS rather
+than terminates. Neither has a header or a length.
+
 ## What is not here yet
 
 - the header past `+$24`, and `+$00`, `+$04`, `+$10`, `+$14`
