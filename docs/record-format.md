@@ -28,21 +28,22 @@ like established facts:
 - **there are no ghosts in this game.** `sis_1725a`, `sis_ghostall`,
   `struct sis_ghostmove` and some 470 references across src/ and
   tests/ carry a name that persisted from an early guess. The ROM
-  calls them TYPE `$0E`, and **they are the MOVING ACID POOLS** on
-  level 6 - identified from play and corroborated by their extent
-  constants, which describe something flat and sunken rather than a
-  creature. See the type table below.
+  calls them TYPE `$0E`, and **they are the MOVING ACID POOLS** -
+  seen on levels 3 and 6, identified from play and corroborated by
+  their extent constants, which describe something flat and sunken
+  rather than a creature. See the type table below.
 - **"foe" was a guess that happened to land.** It is kept out of the
   names anyway, and the distinction is worth keeping straight. The
   ROM calls `$401302`'s four records TYPE 4, and every live one
   measured in attract IS hostile - two Marble Munchers and the enemy
   marble - so hostility is now established for this type rather than
   assumed. But the TYPE SYSTEM is not about enemies: the player slots
-  and the marbles are types in it too, and type 4's layout is shared
-  with type `$0E`, which nothing has identified. `src/records.h`
-  therefore calls the layout an ACTOR record, naming what the array
-  provably is - non-player things the game ticks - rather than what
-  three of its four entries happened to be in one demo.
+  and the marbles are types in it too, and type 4 shares its layout
+  with type `$0E`, the acid pools, which are a hazard rather than a
+  creature. `src/records.h` therefore calls the layout an ACTOR
+  record, naming what the array provably is - non-player things the
+  game ticks - rather than what three of its four entries happened
+  to be in one demo.
 
 Renaming the code is its own commit and has not happened, so the
 source still says ghost and foe everywhere. **Where this document and
@@ -213,9 +214,10 @@ anything suggesting a kind.
 ### Type `$0E` IS A LEVEL 6 OBJECT
 
 It is dead throughout attract, which is why it stayed unidentified so
-long. Driven to **level 6, the Ultimate Race**, two of its seven
-records come alive - records 5 and 6, `+$18` of 1, carrying ids 5 and
-6. Both are in MODE 0 with whole-cell velocities (`$FFF80000` and
+long. Driven to **level 6**, two of its seven records come alive -
+records 5 and 6, `+$18` of 1, carrying ids 5 and 6. The pools are on
+**level 3** as well, plainly visible as flat green patches lying
+across the paths in a recorded game. Both are in MODE 0 with whole-cell velocities (`$FFF80000` and
 `$00080000`), so they move in discrete cell steps exactly as a Muncher
 does, not as the enemy marble does.
 
@@ -238,7 +240,7 @@ corroborated by every structural fact independently:
 | zero height, sits 8 BELOW the surface | a POOL, not a creature standing on one |
 | renders green | green |
 | mode 0, whole-cell velocity | slides cell to cell |
-| seven records, live only on level 6 | the Ultimate Race's hazard |
+| seven records, live on levels 3 and 6 | where the pools are |
 
 The geometry is the part worth keeping. Type 4 stands `$10` tall ON
 the surface; type `$0E` has no vertical extent and sits below it.
@@ -269,6 +271,21 @@ The transition writes it and reads it back immediately, so:
 3. run on - setup builds that level
 
 Attract then demos it, with no coin and no play.
+
+**ITS LIMIT, which cost a wrong conclusion.** Attract's demo inputs
+are canned for levels 1 and 2. Poke a different level and the
+geometry changes but the inputs do not, so the marble barely moves
+and never descends to where most objects spawn. A type `$0E` sweep
+on a poked level 3 therefore read all-dead, and "live only on level
+6" went into this document - wrong, and corrected above.
+
+So the poke answers "does this level's setup build any of these",
+and nothing about what appears later in a level. **For that, replay
+a recorded movie**: `disasm replay --movie <file> --frames N -o
+out.png` against the real ROM set renders any frame of an actual
+played game. It emits a PNG rather than memory, so it settles what
+is ON SCREEN; combine it with the poke when a record dump is what is
+wanted.
 
 ### Types 4 and `$0E` are one branch
 
