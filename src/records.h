@@ -294,6 +294,109 @@ SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
 /* The stride, so a walk can say what it steps by. */
 #define SIS_ACTOR_STRIDE ((uint32_t)sizeof(struct sis_actor_rec))
 
+/* ---- the mem-free accessors ----
+ *
+ * These take ONLY the record address and reach it through SIS_AT:
+ * absolute on a board, sis_host_image + a on a host. They are what a
+ * routine uses once it is in ROM3, because `mem[rec + n]` with a
+ * NULL base is arithmetic on a null pointer - undefined however
+ * reliably it has worked, and what ROM3_SLOT exists to avoid.
+ *
+ * A HOST TEST MUST SET sis_host_image to the same buffer it stages,
+ * or a routine that mixes these with a `mem` parameter reads two
+ * different memories. tests/test_dchain.c does, and says so.
+ *
+ * The `mem`-taking family below stays for routines not yet moved:
+ * converting a call site to one of these changes the ACCESS PATH,
+ * where the others are a pure rename. */
+
+#define SIS_REC_GET8(f)                                               \
+    static inline uint8_t rec_##f(uint32_t rec)                       \
+    {                                                                 \
+        return at_b(rec + SIS_REC_AT(f));                             \
+    }                                                                 \
+    static inline void rec_set_##f(uint32_t rec, uint8_t v)           \
+    {                                                                 \
+        *SIS_AT(rec + SIS_REC_AT(f)) = v;                             \
+    }
+
+SIS_REC_GET8(status)
+SIS_REC_GET8(index)
+SIS_REC_GET8(mode)
+
+#define SIS_DRV_GET8(f)                                               \
+    static inline uint8_t drv_##f(uint32_t rec)                       \
+    {                                                                 \
+        return at_b(rec + SIS_DRIVE_AT(f));                           \
+    }                                                                 \
+    static inline void drv_set_##f(uint32_t rec, uint8_t v)           \
+    {                                                                 \
+        *SIS_AT(rec + SIS_DRIVE_AT(f)) = v;                           \
+    }
+
+#define SIS_DRV_GET32(f)                                              \
+    static inline uint32_t drv_##f(uint32_t rec)                      \
+    {                                                                 \
+        return at_u32(rec + SIS_DRIVE_AT(f));                         \
+    }                                                                 \
+    static inline void drv_set_##f(uint32_t rec, uint32_t v)          \
+    {                                                                 \
+        at_put32(rec + SIS_DRIVE_AT(f), v);                           \
+    }
+
+SIS_DRV_GET8(flag1e)
+SIS_DRV_GET8(flavor)
+SIS_DRV_GET8(count_a)
+SIS_DRV_GET8(limit_a)
+SIS_DRV_GET8(count_b)
+SIS_DRV_GET8(limit_b)
+SIS_DRV_GET8(tick)
+SIS_DRV_GET32(script)
+SIS_DRV_GET32(script_src)
+SIS_DRV_GET32(cursor)
+SIS_DRV_GET32(head)
+SIS_DRV_GET32(head_alt)
+
+static inline uint16_t drv_countdown(uint32_t rec)
+{
+    return at_u16(rec + SIS_DRIVE_AT(countdown));
+}
+
+static inline void drv_set_countdown(uint32_t rec, uint16_t v)
+{
+    at_put16(rec + SIS_DRIVE_AT(countdown), v);
+}
+
+static inline uint32_t rec_vel_x(uint32_t rec)
+{
+    return at_u32(rec + SIS_REC_AT(vel_x));
+}
+
+static inline uint32_t rec_vel_y(uint32_t rec)
+{
+    return at_u32(rec + SIS_REC_AT(vel_y));
+}
+
+static inline uint32_t rec_pos_x(uint32_t rec)
+{
+    return at_u32(rec + SIS_REC_AT(pos_x));
+}
+
+static inline void rec_set_pos_x(uint32_t rec, uint32_t v)
+{
+    at_put32(rec + SIS_REC_AT(pos_x), v);
+}
+
+static inline uint32_t rec_pos_y(uint32_t rec)
+{
+    return at_u32(rec + SIS_REC_AT(pos_y));
+}
+
+static inline void rec_set_pos_y(uint32_t rec, uint32_t v)
+{
+    at_put32(rec + SIS_REC_AT(pos_y), v);
+}
+
 /* ---- the accessors ----
  *
  * Unprefixed, matching slots.c's own file-local foe_target/foe_ground

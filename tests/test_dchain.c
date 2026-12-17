@@ -821,7 +821,7 @@ int main(void)
     put32(DCUR, 5);
     put32(SLOT + 0x3Eu, DCUR);
     mem[SLOT + 0x1Eu] = 0;
-    check(sis_132e0(mem, SLOT) == 0, "E1 hit");
+    check(sis_132e0(SLOT) == 0, "E1 hit");
     check(get32(SLOT + 0x3Eu) == 0x00000F14ul, "E1 cursor");
 
     memset(mem, 0, MEMSZ);
@@ -832,7 +832,7 @@ int main(void)
     put32(SLOT + 0x4Au, C4AX);
     mem[SLOT + 0x1Au] = 1;
     put16(SLOT + 0x1Cu, 2);
-    check(sis_132e0(mem, SLOT) == 0, "E2 hit");
+    check(sis_132e0(SLOT) == 0, "E2 hit");
     check(get32(SLOT + 0x3Eu) == 0x00000F30ul, "E2 reload");
     check(get16(SLOT + 0x1Cu) == 1, "E2 count");
 
@@ -844,7 +844,7 @@ int main(void)
     put32(SLOT + 0x46u, C46X);
     mem[SLOT + 0x1Au] = 2;
     put16(SLOT + 0x1Cu, 1);
-    check(sis_132e0(mem, SLOT) == 1, "E3 hit");
+    check(sis_132e0(SLOT) == 1, "E3 hit");
     check(get32(SLOT + 0x3Eu) == 0x00000F20ul, "E3 reload");
     check(get16(SLOT + 0x1Cu) == 0, "E3 count");
 
@@ -856,7 +856,7 @@ int main(void)
     put32(SLOT + 0x4Au, C4AX);
     mem[SLOT + 0x1Au] = 1;
     put16(SLOT + 0x1Cu, 1);
-    check(sis_132e0(mem, SLOT) == 1, "E4 hit");
+    check(sis_132e0(SLOT) == 1, "E4 hit");
     check(get32(SLOT + 0x3Eu) == 0x00000F30ul, "E4 reload");
     check(get16(SLOT + 0x1Cu) == 0, "E4 count");
 
@@ -865,7 +865,7 @@ int main(void)
     put32(DCUR + 4u, 8);
     put32(SLOT + 0x3Eu, DCUR);
     mem[SLOT + 0x1Eu] = 1;
-    check(sis_132e0(mem, SLOT) == 0, "E5 hit");
+    check(sis_132e0(SLOT) == 0, "E5 hit");
     check(get32(SLOT + 0x3Eu) == 0x00000F18ul, "E5 double");
 
     {

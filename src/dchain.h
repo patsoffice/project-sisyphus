@@ -101,7 +101,7 @@ struct sis_13068 {
  * past the flag word, reload it from +0x46 or +0x4A at
  * a -1 entry, and count the +0x1C word down, reporting
  * 1 only when the count reaches zero on a -1 entry. */
-int sis_132e0(uint8_t *mem, uint32_t slot);
+int sis_132e0(uint32_t slot);
 
 /* $13068: publish-request driver. Run the flavor-3
  * countdown trio, dispatch the slot mode through the
