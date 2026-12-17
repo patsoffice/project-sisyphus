@@ -96,7 +96,7 @@ one's start - two chains that corroborate each other, which is how
 | type | pointer table | record base | stride | count |
 |---|---|---|---|---|
 | 1 | `$1EFF6` | `$400018` | `$E2` | 2 |
-| 2 | `$1EFFE` | `$4009A4` | `$7C` | 2 |
+| 2 | `$1EFFE` | `$4009A4` | `$7C` | 2, FIXED |
 | 4 | `$1F006` | `$401302` | `$60` | 4 |
 | `$0E` | `$1F07A` | `$401482` | `$42` | 7 |
 | 7, 8, 9 | `$1F096` | `$401890` | `$28` | 9 |
@@ -151,12 +151,19 @@ about boxes.
 Dispatch on MODE, the `+$1A` byte, is a different mechanism; `$1605C`
 is the one that does it.
 
-### Two things to take from the table
+### What to take from the table
 
 - **a type is not one-to-one with an array.** Types 7, 8 and 9 share
   one set of nine record pointers.
 - **types 1 and 2 are the player slots and the marbles.** Whatever the
   system is for, it is not enemies.
+- **type 2's count of 2 is HARDCODED, and type 1's is not.** Every
+  walker over the player slots takes the count at `$400396`, while
+  `sis_158cc` is a literal `for (i = 0; i < 2; i++)` whose context
+  struct has no count field at all. So the two marbles exist whatever
+  the player count is, and are NOT one per player. The game has an
+  enemy marble, and type 2's second record is where it would live -
+  which is a hypothesis with a mechanism, not an identification.
 
 `sis_extents` has further cases past this table - `$29` and `$2A`
 among them - so the types above are the ones with pointer tables, not
@@ -253,11 +260,33 @@ static uint32_t foe_target(const uint8_t *mem, uint32_t slot,
 having a name for. It also explains `$1D242`, which scans the player
 table to decide which one a given record chases.
 
-Two cautions on that code. The index is read as a SIGNED word and is
-not bounds-checked, and type 2's table at `$1EFFE` is immediately
-adjacent - so an index of 2 or 3 resolves to a MARBLE rather than a
-player. Whether the game ever uses such an index is not established,
-and it may be where the "four pointers" reading came from.
+### `+$56` HOLDS AN ID, NOT A POSITION
+
+A refinement that matters, because it is what makes the resolution
+safe. `$15794` does not store the slot's position in the table; it
+stores the chosen record's `+$19` ID BYTE, sign extended:
+
+```c
+/* $15794: `pick` is the chosen target, `rec` the actor */
+setup_put16(mem, rec + 0x56u,
+            (uint16_t)(int16_t)(int8_t)mem[pick + 0x19u]);
+```
+
+`+$19` is an identity: the same byte `way_taken()` compares to decide
+whether a candidate is already spoken for, and the same one
+`$17346`'s header calls "the id byte, staged input". So `+$56` names
+WHICH OBJECT, and `$1EFF6` is what turns an id back into an address.
+
+**The candidates are players only.** `$15794` walks
+`t->slots + i * $E2` for the player count, so only a type 1 record can
+ever be picked, and the id stored is a player's. That is why indexing
+type 1's two-pointer table is correct and why nothing here reaches
+type 2.
+
+The index is nonetheless a SIGNED word and unchecked, and type 2's
+table is immediately adjacent, so an id of 2 or 3 WOULD resolve to a
+marble. Nothing establishes that any object carries such an id - this
+is a note about the shape of the lookup, not a claim about the game.
 
 ## `+$3E` IS A POINTER IN ONE KIND
 
