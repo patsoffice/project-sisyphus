@@ -663,7 +663,28 @@ static const struct sis_1725a board_ghost = {
  * table itself. The three ROM tables are the collision bitmap at
  * $24496, which $19460 indexes by cell row and tests by column
  * bit, and the two step tables $19976 walks. */
-#define B_FOERECS 0x401890u
+/* TYPES 7, 8 AND 9's nine records on a $28 stride, which were
+ * B_FOERECS - a second thing called "foe" when the Marble Munchers
+ * are TYPE 4 at $401302 and this array is not them. The three types
+ * share one set of record pointers at $1F096, so the name says the
+ * types rather than guessing what they hold; dchain.h's "seed
+ * records" is $18FFA's framing of the same bytes.
+ *
+ * IT STAYS A LITERAL, and that was measured rather than assumed.
+ * Spelling it SIS_CELLS_ADDR + $DF4 reads better - $401890 does lie
+ * inside that $11AC region, the way type 4 sits at +$866 - but
+ * wirecheck took 446 proven literals to 444 and raised NOTHING: it
+ * cannot evaluate the sum, so both fields left the count without
+ * becoming review items. Only an exact literal clears a field, so
+ * a prettier spelling that costs two verified addresses is a bad
+ * trade. The name was the problem; the literal never was.
+ *
+ * The chain is worth recording even unspelled, since every step is
+ * a stride times a count: from sis_cells at $400A9C, 25 x $56
+ * drive records reach $401302, 4 x $60 reach $401482, 7 x $42
+ * reach $401650, 36 x $10 wave records reach $401890 - and 9 x $28
+ * from here lands on $4019F8, type $0F's base. */
+#define B_T789RECS 0x401890u
 #define B_RNG 0x4003A6u
 
 static const struct sis_foe board_foe = {
@@ -671,7 +692,7 @@ static const struct sis_foe board_foe = {
     .rng = B_RNG,
     .base = B_SLOTS,
     .cnt = B_F396,
-    .rec = B_FOERECS,
+    .rec = B_T789RECS,
     .t0 = 0x24496u,
     .t1 = 0x244B6u,
     .t2 = 0x244D6u
@@ -684,7 +705,7 @@ static const struct sis_1912c board_recwalk = {
     .gate = SIS_LEVEL_ADDR,
     .play = B_SLOTS,
     .count = B_F396,
-    .recs = B_FOERECS,
+    .recs = B_T789RECS,
     .foe = &board_foe,
     .pub = {B_G690, B_G692, B_H97E}
 };
