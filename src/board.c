@@ -241,7 +241,7 @@ static struct bios_vmode board_vmode;
  * witnesses the wired arms need. */
 /* $13068's closure: its own eight cells plus the two tables it
  * shares with the script interpreter. See board.h. */
-static const struct sis_13068 board_drive = BOARD_DRIVE;
+static const struct sis_13068 board_drive = BOARD_DRIVE(SIS_MEM);
 
 static const struct sis_armreset board_arms = {
     .mem = SIS_MEM,

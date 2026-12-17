@@ -294,9 +294,9 @@ static void dchain_count(uint32_t cnt, uint32_t ptr,
  * sis_script still takes one. It goes when $12896 does - the
  * signature cannot drop it first, since SIS_AT(0) as a base is
  * exactly the thing being avoided. */
-void sis_13068(uint8_t *mem, uint32_t slot,
-               const struct sis_13068 *t)
+void sis_13068(uint32_t slot, const struct sis_13068 *t)
 {
+    uint8_t *mem = t->mem;
     int entry;
     int tail = 0;
 
@@ -418,9 +418,9 @@ void sis_12fd0(const struct sis_12fd0 *t)
     }
     if (mem[t->f75c_addr] != 0)
         sis_wordcopy(&t->copy);
-    for (k = 0; k < 25; k++) {
+    for (k = 0; k < SIS_DRIVE_COUNT; k++) {
         if (t->drive != NULL)
-            sis_13068(mem, t->base9c + (uint32_t)k * SIS_DRIVE_STRIDE,
+            sis_13068(t->base9c + (uint32_t)k * SIS_DRIVE_STRIDE,
                       t->drive);
         else
             ++t->declined->n;

@@ -173,6 +173,9 @@ SIS_CT_ASSERT(sizeof(struct sis_drive_rec) == 0x56);
 
 #define SIS_DRIVE_AT(f) ((uint32_t)offsetof(struct sis_drive_rec, f))
 #define SIS_DRIVE_STRIDE ((uint32_t)sizeof(struct sis_drive_rec))
+/* Twenty-five of them, which $10392's sixth loop and $12FD0's drive
+ * loop both count to and neither derives. */
+#define SIS_DRIVE_COUNT 25
 
 /* ---- the player slot: two on a $E2 stride at $400018 ----
  *

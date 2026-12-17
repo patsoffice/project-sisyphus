@@ -2009,9 +2009,16 @@ fn routines(AT, LEN) {
         // the countdown, both counter pairs, the flavor, and the
         // cursor triple at +$3E. A port that took the wrong arm of
         // the dispatch lands somewhere different in all of them.
+        // WATCHED AT OUR OWN SYMBOL, since $12FD0 landed right
+        // after this did. Its 25-entry drive loop was the only
+        // thing reaching this entry, so rom3_13068 runs zero times
+        // while sis_13068 still runs from inside our own $12FD0.
+        // The control still watches Atari's entry and the sequences
+        // correspond call for call - the sixty calls below survived
+        // the change intact, which is the point of `watch`.
         "name": "13068",
         "control": 0x13068,
-        "port": "sis_13068",
+        "watch": "sis_13068",
         "nargs": 1,
         "inputs": [],
         /* mode and the countdown on the way in, since the dispatch
@@ -2021,6 +2028,32 @@ fn routines(AT, LEN) {
         "outputs": [[0, 2, 0x1A], [0, 2, 0x1C], [0, 4, 0x20],
                     [0, 4, 0x3E], [0, 4, 0x46]],
         "after": [],
+        // First fire is frame 371, from the census.
+        "warmup": 365,
+        "answer": false
+    },
+    #{
+        // $12FD0, the setup helper that drives all 25. Gate on the
+        // level word holding 2, sweep the player slots, plant a
+        // record and copy $42 words into the redirect table, then
+        // run $13068 over every drive record at $400A9C.
+        //
+        // NO ARGUMENTS: `movem.l {D4 D3 D2}` then straight to
+        // `cmp.w (0x00400394).l`. Everything is its own literal, so
+        // every witness here is a fixed address.
+        //
+        // THE WITNESSES ARE THE TWO CELLS IT CLEARS and the head of
+        // the redirect table it copies into. The 25-entry drive
+        // loop's effects are $13068's, and $13068 has its own row
+        // of sixty calls - this row's job is the gate, the sweep
+        // and the copy, not to re-prove the callee.
+        "name": "12FD0",
+        "control": 0x12FD0,
+        "port": "sis_12fd0",
+        "nargs": 0,
+        "inputs": [[AT.sis_tilt_state, 2]],
+        "outputs": [],
+        "after": [[AT.sis_rlinks, 4], [AT.sis_rlinks + 4, 4]],
         // First fire is frame 371, from the census.
         "warmup": 365,
         "answer": false

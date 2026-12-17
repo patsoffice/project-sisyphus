@@ -85,6 +85,15 @@ void sis_17934(uint8_t *mem, uint32_t slot,
  * cells, the $40075E flag byte, the $40045C word, and
  * the publish-request and script tables. */
 struct sis_13068 {
+    /* The base, so the routine takes the RECORD FIRST like every
+     * other record walker - sis_foetick, sis_pubreq, sis_windrose.
+     * A WATCHED ROW DEPENDS ON IT: ab_sub reads the port's
+     * arguments off the stack and compares them against the ROM's,
+     * so a port whose first argument is not the ROM's first
+     * argument reports every call as differing. $13068's used to be
+     * `mem`, which reads as the NULL base. It is here only to
+     * forward to sis_script and goes when $12896 drops its own. */
+    uint8_t *mem;
     uint32_t c456;
     uint32_t p44a;
     uint32_t c458;
@@ -108,8 +117,7 @@ int sis_132e0(uint32_t slot);
  * request, cursor, and script calls with the mode-1
  * re-loop, then run the trailing request on a set tail
  * unless the record flag holds 1. */
-void sis_13068(uint8_t *mem, uint32_t slot,
-               const struct sis_13068 *t);
+void sis_13068(uint32_t slot, const struct sis_13068 *t);
 
 /* Setup helper (FUN_00012FD0): in state 2 scan the player
  * slots for a live class-10 or class-9 slot with the flag

@@ -132,8 +132,9 @@ extern const struct sis_respawn sis_board_respawn;
  * flag and the word. Verified as immediates rather than inferred
  * from the field names, which name their addresses because what
  * the cells are FOR is not established. */
-#define BOARD_DRIVE                                                     \
+#define BOARD_DRIVE(base)                                               \
     {                                                                   \
+        .mem = (base),                                                  \
         .c456 = 0x400456u, /* $13070 `movea.l #0x400456,A3` */          \
         .p44a = 0x40044Au, /* $13076 */                                 \
         .c458 = 0x400458u, /* $130D6 */                                 \

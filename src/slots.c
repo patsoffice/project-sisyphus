@@ -260,7 +260,7 @@ void sis_armreset(const struct sis_armreset *t)
         uint32_t r = base[5];
         unsigned int i;
 
-        for (i = 0; i < count[5]; i++) {
+        for (i = 0; i < SIS_DRIVE_COUNT; i++) {
             mem[r + SIS_REC_AT(status)] = 0;
             setup_put32(mem, r + SIS_REC_AT(pos_y), 0);
             setup_put32(mem, r + SIS_REC_AT(pos_x), 0);

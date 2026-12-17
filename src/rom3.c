@@ -110,6 +110,7 @@ void rom3_286ee(uint32_t wordaddr, int32_t idx);
 void rom3_10392(void);
 void rom3_25b40(uint32_t rec);
 void rom3_13068(uint32_t rec);
+void rom3_12fd0(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1981,9 +1982,50 @@ __attribute__((section(".rom3_shim"))) void rom3_25b40(uint32_t rec)
  * the same initializers board.c and boardrespawn.c take, so ROM3
  * is the third USER rather than a third transcription. board.c's
  * note that they "are not transcribed yet" was stale for both. */
-static const struct sis_13068 rom3_drive = BOARD_DRIVE;
+static const struct sis_13068 rom3_drive = BOARD_DRIVE(ROM3_MEM);
 
 __attribute__((section(".rom3_shim"))) void rom3_13068(uint32_t rec)
 {
-    sis_13068(ROM3_MEM, rec, &rom3_drive);
+    sis_13068(rec, &rom3_drive);
+}
+
+/* $12FD0: the setup helper, and the one that drives all 25.
+ *
+ * Gate on the level word holding 2, sweep the player slots, plant a
+ * record and copy $42 words into the redirect table, then run
+ * $13068 over every drive record at $400A9C.
+ *
+ * NO ARGUMENTS AT ALL: `movem.l {D4 D3 D2}` and then straight to
+ * `cmp.w (0x00400394).l` at $12FD6, with $400018 an immediate at
+ * $12FE0. Everything it touches is one of its own literals.
+ *
+ * THE DRIVE POINTER IS WHY THIS WAITED. board.c carried `.drive =
+ * NULL` and counted the declines, so the 25-entry loop did nothing
+ * - a substituted $12FD0 would have skipped work Atari does, which
+ * no row of its own would have shown. BOARD_DRIVE fixed that two
+ * commits ago and this is the routine that needed it.
+ *
+ * `declined` still points somewhere real even though the branch
+ * that counts is now unreachable: a null there would be a trap
+ * waiting for anyone who sets .drive back. */
+static struct sis_13068_decline rom3_drive_declined;
+
+static const struct sis_12fd0 rom3_helper = {
+    .mem = ROM3_MEM,
+    .state_addr = SIS_TILT_STATE_ADDR, /* $12FD6, the level word */
+    .slot_base = SIS_SLOTS_ADDR,       /* $12FE0 */
+    .count_addr = SIS_NSLOTS_ADDR,
+    .f75e_addr = 0x40075Eu,
+    .f75c_addr = 0x40075Cu,
+    .base9c = SIS_CELLS_ADDR,
+    .plant = {ROM3_MEM, 0x1D854u, SIS_DRIVETAB_ADDR},
+    /* $11AC2's dbf runs its $41 immediate one past, so $42. */
+    .copy = {ROM3_MEM, 0x40076Eu, 0x1D370u, 0x42u},
+    .drive = &rom3_drive,
+    .declined = &rom3_drive_declined
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_12fd0(void)
+{
+    sis_12fd0(&rom3_helper);
 }

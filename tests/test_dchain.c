@@ -266,6 +266,9 @@ static struct sis_13068 make_driver(void)
 
     for (i = 0; i < (unsigned int)sizeof(t); i++)
         ((uint8_t *)&t)[i] = 0;
+    /* The base lives in the context now, so sis_13068 can take the
+     * record first the way every other walker does. */
+    t.mem = mem;
     t.c456 = C456;
     t.p44a = P44A;
     t.c458 = C458;
@@ -887,7 +890,7 @@ int main(void)
         put32(SLOT + 0x3Eu, DCUR);
         put32(SLOT + 0x4Eu, 0xA5A5A5A5ul);
         put32(SLOT + 0x42u, 0x5A5A5A5Aul);
-        sis_13068(mem, SLOT, &t);
+        sis_13068(SLOT, &t);
         check(get32(REQ970) == 0x00000F10ul, "R1 plant970");
         check(get32(REQ974) == 0x00000100ul, "R1 plant974");
         check(get32(SLOT + 0x0Cu) == 11, "R1 accum");
@@ -909,7 +912,7 @@ int main(void)
         mem[SLOT + 0x22u] = 0;
         put32(DCUR, 3);
         put32(SLOT + 0x3Eu, DCUR);
-        sis_13068(mem, SLOT, &t);
+        sis_13068(SLOT, &t);
         check(get32(REQ970) == 0x00000F10ul, "R2 plant970");
         check(get32(SLOT + 0x4Eu) == 0x00880094ul, "R2 pack");
         check(get32(SLOT + 0x42u) == 0x00000F10ul, "R2 cur");
@@ -936,7 +939,7 @@ int main(void)
         put16(SCRX, 3);
         put16(SCRX + 2u, 7);
         put32(SLOT + 0x36u, SCRX);
-        sis_13068(mem, SLOT, &t);
+        sis_13068(SLOT, &t);
         check(get32(SLOT + 0x3Eu) == 0x00000F30ul, "R3 cursor");
         check(get16(SLOT + 0x1Cu) == 7, "R3 count");
         check(mem[SLOT + 0x1Au] == 0, "R3 mode");
@@ -968,7 +971,7 @@ int main(void)
         put16(SCRX, 3);
         put16(SCRX + 2u, 9);
         put32(SLOT + 0x3Au, SCRX);
-        sis_13068(mem, SLOT, &t);
+        sis_13068(SLOT, &t);
         check(mem[C456] == 0x11u, "R4 c456");
         check(get32(P44A) == 0x0002121Eul, "R4 p44a");
         check(mem[C458] == 3, "R4 c458");
@@ -995,7 +998,7 @@ int main(void)
         put32(0x0F20u, 0xE8ul);
         put32(SLOT + 0x3Eu, 0x0F10u);
         put32(SLOT + 0x46u, 0x0F20u);
-        sis_13068(mem, SLOT, &t);
+        sis_13068(SLOT, &t);
         check(get16(W45C) == 0xFEE0u, "R5 fold");
         check(get32(SLOT + 0x42u) == 0x00000F10ul, "R5 cur");
         check(get32(SLOT + 0x3Eu) == 0x00000F14ul, "R5 cursor");
@@ -1016,7 +1019,7 @@ int main(void)
         mem[EROW + 6u] = 0xFFu;
         put32(DCUR, 5);
         put32(SLOT + 0x3Eu, DCUR);
-        sis_13068(mem, SLOT, &t);
+        sis_13068(SLOT, &t);
         check(mem[SLOT + 0x25u] == 0x1E, "R6 count");
         check(mem[F75E] == 1, "R6 flag");
         check(get32(EBUF) == 0, "R6 buf0");
@@ -1036,7 +1039,7 @@ int main(void)
         put16(SLOT + 0x0Cu, 0x30u);
         put16(SLOT + 0x10u, 0x40u);
         put16(SLOT + 0x14u, 0x50u);
-        sis_13068(mem, SLOT, &t);
+        sis_13068(SLOT, &t);
         check(get32(SLOT + 0x3Eu) == 0x00020C14ul, "R7 cursor");
         check(get32(SLOT + 0x42u) == 0x00020C14ul, "R7 cur");
         check(get32(SLOT + 0x4Eu) == 0x009800ACul, "R7 pack");
@@ -1057,7 +1060,7 @@ int main(void)
         put32(SLOT + 0x36u, SCRX);
         put32(C4AX, 5);
         put32(SLOT + 0x4Au, C4AX);
-        sis_13068(mem, SLOT, &t);
+        sis_13068(SLOT, &t);
         check(mem[SLOT + 0x1Au] == 1, "R8 mode");
         check(get32(SLOT + 0x3Eu) == 0x00000F34ul, "R8 cursor");
         check(get32(SLOT + 0x42u) == 0x00000F34ul, "R8 cur");
@@ -1078,7 +1081,7 @@ int main(void)
         mem[SLOT + 0x1Fu] = 0;
         mem[SLOT + 0x18u] = 0;
         put32(SLOT + 0x20u, 0x12345678ul);
-        sis_13068(mem, SLOT, &t);
+        sis_13068(SLOT, &t);
         check(get32(SLOT + 0x20u) == 0x12345678ul, "R10 calm");
         check(mem[SLOT + 0x1Au] == 1, "R10 mode");
     }
