@@ -35,6 +35,10 @@
 
 #include <stdint.h>
 
+/* t6g.h for struct sis_121b8, which board_foefold below completes:
+ * board.h reaches the rest of the wiring but not that one. */
+#include "t6g.h"
+
 /* The $18E6C spawn tables, as board_spawn in board.c carries
  * them. Duplicated here because that const is file-static and
  * this TU links into .text_c. */
@@ -336,6 +340,30 @@ static const struct sis_150d0 board_foepack = {
     .sight = &sis_board_sight
 };
 
+/* $25E7C's fold, and ONE FIELD IS THE WHOLE CONTEXT. struct
+ * sis_121b8 is 33 fields with an embedded sis_t6g and sis_29cce, which
+ * is why `.d` was declined and stayed declined - but sis_25e7c reads
+ * exactly `eef8` out of all of it and calls nothing that takes the
+ * struct further. Everything else in that routine is arithmetic on the
+ * slot. $1EEF8 is referenced at $25EE4 and $25EF6, both inside
+ * FUN_00025e7c and matching the port's two reads at eef8 + u1*2 and
+ * eef8 + (u1+1)*2, and the map already carries it as the rescale curve
+ * because $261BC reads the same table.
+ *
+ * THE OTHER THIRTY-TWO FIELDS STAY ZERO ON PURPOSE. A zero that is
+ * never read is not a wrong address; a zero that IS read faults
+ * visibly rather than drifting. `.d` reaches sis_25e7c and nothing
+ * else - foe_step is its only reader in the tree.
+ *
+ * AND DECLINING IT WAS A REAL BUG, not a tidy gap. $14E92's catch scan
+ * copies the marble's own velocity into a foe and sets mode 2, so the
+ * next tick ran foe_step, skipped this fold, and left the foe carrying
+ * undamped marble velocity: Marble Munchers flew. It cost the $14966
+ * substitution a revert (212e44a) before the field was looked at. */
+static const struct sis_121b8 board_foefold = {
+    .eef8 = SIS_RESCALE_CURVE_ADDR
+};
+
 const struct sis_foestep board_foestep = {
     .mem = 0x00000000u,
     .eff6 = 0x1EFF6u,   /* four target pointers */
@@ -349,7 +377,7 @@ const struct sis_foestep board_foestep = {
     .none = 0u,         /* sis_waynear ignores it */
     .bb = &board_19baa.pub,
     .rsp = &board_19baa.ground,
-    .d = NULL,          /* declined; see the witness above */
+    .d = &board_foefold, /* WIRED; see board_foefold above */
     .declined = &sis_board_foe_declined
 };
 
