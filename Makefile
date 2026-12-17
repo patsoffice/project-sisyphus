@@ -500,8 +500,12 @@ ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c src/machine.c \
             src/phys.c src/interp.c src/extents.c \
             src/overlap.c src/respawn.c src/tile.c src/frame.c src/olist.c \
             src/text.c src/boardsight.c src/boardrespawn.c \
-            src/dchain.c src/t6g.c src/script.c src/rand.c
-ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS))
+            src/dchain.c src/t6g.c src/script.c src/rand.c src/bios.c
+# src/biosabi.S comes with it: bios.c's staged services call
+# bios_perform on m68k, and a blit nobody performs draws nothing.
+# --gc-sections keeps only what the shims reach, as above.
+ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS)) \
+            $(BUILD)/rom3/biosabi.o
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin
 
@@ -514,6 +518,11 @@ $(BUILD)/rom3:
 # .text.setup drags the whole group and everything it references into
 # the window - which is what stopped $12D6E being substituted.
 $(BUILD)/rom3/%.o: src/%.c $(MEMMAP_H) $(MAKEDEPS) | $(BUILD)/rom3
+	$(CC) $(CFLAGS) -DSIS_ROM3 -ffunction-sections -fdata-sections \
+		$(DEPFLAGS) -c $< -o $@
+
+$(BUILD)/rom3/%.o: src/%.S $(MEMMAP_H) $(MEMMAP_CARTDIR) $(MAKEDEPS) \
+		| $(BUILD)/rom3
 	$(CC) $(CFLAGS) -DSIS_ROM3 -ffunction-sections -fdata-sections \
 		$(DEPFLAGS) -c $< -o $@
 

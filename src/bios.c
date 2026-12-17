@@ -18,6 +18,13 @@
  * its jump table; on the host they only keep the record. */
 #include "biosabi.h"
 
+#ifndef __m68k__
+/* THE MODEL'S OWN WORKINGS, host-only now that bios_fmt_dec calls
+ * $112 on the cartridge. They are the divisor table and separator
+ * rule $3874 uses, and nothing else reaches them, so on m68k they
+ * would be an unused table and an unused function - which -Werror
+ * catches rather than quietly carrying. */
+
 /* The $3850 divisor table, 1e9 down to 10. The units digit has no
  * divisor: it is the remainder the loop leaves behind. */
 static const int32_t BIOS_POW10[9] = {
@@ -33,10 +40,36 @@ static int bios_is_sep(int idx)
 {
     return idx == 0 || idx == 3 || idx == 6;
 }
+#endif /* !__m68k__ */
 
 void bios_fmt_dec(uint8_t *mem, uint32_t buf, int32_t value,
                   uint8_t flags, uint8_t width)
 {
+#ifdef __m68k__
+    /* $3874 IS NOT A DECIMAL FORMATTER, it is a printf-like one, and
+     * that is why this call has an argument the model does not: a
+     * CONVERSION CHARACTER at index 2, which $3890 compares against
+     * 'd' and then 's' - and 's' adds one to the width at $389C.
+     * bios_fmt_dec is the 'd' specialization, so the literal belongs
+     * here and nowhere else.
+     *
+     * THE LAYOUT IS READ OFF $3874 ITSELF, which saves four longs
+     * before touching its arguments: value at (0x14,SP), buf at
+     * (0x18,SP), then three bytes taken from the LOW ends of longs
+     * at (0x1C,SP), (0x20,SP) and (0x24,SP). $286EE's call site
+     * pushes exactly that and pops $14.
+     *
+     * IT REPLACES THE MODEL rather than adding to it: $112 does the
+     * whole job, and a second formatting would be a second answer.
+     * `mem` is NULL on the cartridge, so `buf` is already absolute
+     * and is handed over as it stands. */
+    const uint32_t args[5] = {
+        (uint32_t)value, buf, (uint32_t)'d', flags, width
+    };
+
+    (void)mem;
+    bios_perform(BIOS_THUNK_3874, 5u, args);
+#else
     /* $38A4: the width picks the first divisor rather than
      * bounding the field. Widths below 2 send the ROM off the
      * front of its own table, so they are out of domain. */
@@ -106,6 +139,7 @@ void bios_fmt_dec(uint8_t *mem, uint32_t buf, int32_t value,
     /* $39E4: the units digit is whatever the divisors left, added
      * into the low byte the way the ROM's addi.b does. */
     mem[at] = (uint8_t)(0x30u + (uint32_t)value);
+#endif /* __m68k__ */
 }
 
 void bios_desc(uint8_t *mem, uint32_t desc, uint8_t x, uint8_t y)
