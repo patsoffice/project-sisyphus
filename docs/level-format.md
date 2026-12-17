@@ -203,8 +203,8 @@ clears and sets - then loads `#$A00006`, six into the playfield at
 `$A00000`, and walks `+$04` and `+$2A` against it, stepping `$80` at a
 time back toward `$A00000`.
 
-`+$12` is read only on a path gated by `cmp.w ($400394),D0` against 4,
-so **level 5 alone** - and that gate is not an arbitrary special case.
+`+$12` is read only on a path gated by
+`rd_be16(SIS_AT(0x400394)) == 4`, so **level 5 alone** - and that gate is not an arbitrary special case.
 Level 5 is the race the marble travels UPWARD; every other race runs
 downward. So the one level-specific branch in the playfield writer is
 the one level whose traversal is inverted, which is the reading to
@@ -280,8 +280,8 @@ mistaking it for `asr.w #1` in a hand decode.
 
 ### `+$00`: the tile-class key table, two loads deep
 
-`$1AA44` and `$1AA4A` are `movea.l ($400474),A0` then
-`move.l (A0),D6`, and `src/terrain.c` spells the pair as three
+`$1AA44` reads the long at `$400474`, and `$1AA4A` reads the long
+that one points at - so `src/terrain.c` spells the pair as three
 dereferences:
 
 ```c
@@ -382,10 +382,12 @@ stream = at_u32(at_u32(at_u32(SIS_LVLREC_ADDR) + 0x20u)
                 + (uint32_t)(top & 0x1Fu) * 4u);
 ```
 
-`$1AE44`'s `adda.l (0x20,A1),A0` is how the ROM spells the outer
-addition, with A0 already holding the scaled index - so `+$20` is the
-table's ADDRESS, and the earlier reading of it as a bias was the
-`adda.l` seen without its other operand.
+`$1AE44` is the outer addition, and it adds the long at `+$20` to a
+register ALREADY HOLDING the scaled index - so the shape is
+`tab + idx * 4`, not `base + bias`, and `+$20` is the table's
+ADDRESS. (This one keeps its mnemonic, `adda.l (0x20,A1),A0`, because
+the mistake it records is specifically that instruction read without
+its other operand. Everywhere else this document uses C.)
 
 The table has **12 longs** for level 1, which is what the gap to
 `+$1C`'s records allows: `$2BFA2` to `$2BFD2` is `$30`. `top & $1F`

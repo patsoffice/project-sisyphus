@@ -110,7 +110,11 @@ struct sis_actor_rec {
     uint8_t way_head[4];/* +$4A */
     uint8_t way_cur[4]; /* +$4E */
     uint8_t unk_52[4];
-    uint8_t target[2];  /* +$56  index into $1EFF6's four pointers */
+    /* +$56 indexes TYPE 1's table at $1EFF6, which holds the two
+     * PLAYER slots - so an actor's target is a player. Read as a
+     * signed word and not bounds-checked, and type 2's table is
+     * adjacent, so 2 or 3 would reach a marble. */
+    uint8_t target[2];  /* +$56 */
     uint8_t seq_cur[4]; /* +$58  walks longs, rewinds on $FFFFFFFF */
     uint8_t seq_head[4];/* +$5C  the rewind target */
 };

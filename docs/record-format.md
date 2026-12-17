@@ -105,22 +105,42 @@ one's start - two chains that corroborate each other, which is how
 ### They hold DATA pointers, and `(type, index)` is a handle
 
 Said explicitly because "a table of pointers per type" invites the
-reading that these are function pointers, and they are not. `$1F07A`
-reads `00401482 004014C4 00401506 00401548 0040158A 004015CC 0040160E`
-- seven work-RAM addresses exactly `$42` apart, which is the record
-array itself.
+reading that these are function pointers. **They are not, and none of
+these addresses is code.** Read straight out of the ROM, `$1EFF6`
+begins
 
-Nor is the type dispatch a jump table. `$1B12A` opens with a CHAIN OF
-BYTE COMPARES - `tst.b (A0)`, `cmpi.b #1,(A0)`, `cmpi.b #2,(A0)` - and
-each arm loads its own table as an immediate. So resolution is two
-levels, and both land on data:
+```
+00400018 004000FA  004009A4 00400A20  00401302 00401362 ...
+```
 
-- byte 0 of the argument is the TYPE, and the compare chain picks
-  which table
-- byte 1 is the INDEX, scaled by 4 at `asl.l #$2,D1` and indexed into
-  that table at `movea.l (0,A4,D1),A1`
-- `A1` is then a record base, used at `+$3A` or `+$58` for the
-  sequence cursor
+which is work RAM, and every stride matches the table above: `$E2`
+between type 1's two, `$7C` between type 2's, `$60` between type 4's
+four. `$1F07A` likewise reads seven addresses exactly `$42` apart.
+
+Nor is the type dispatch a jump table. `$1B12A` opens with a chain of
+byte compares, and each arm loads its own table as an immediate:
+
+```c
+/* $1B12A's front end, which is the whole of the mechanism */
+uint32_t sis_resolve(const struct sis_extent_head *h)
+{
+    uint32_t tab;
+
+    if (h->type == 0)         return 0;        /* the empty box */
+    else if (h->type == 1)    tab = 0x1EFF6u;  /* player slots */
+    else if (h->type == 2)    tab = 0x1EFFEu;  /* marbles */
+    else if (h->type == 4)    tab = 0x1F006u;
+    else if (h->type == 0x0E) tab = 0x1F07Au;
+    /* ... and so on, one compare per type */
+
+    return rd_be32(SIS_AT(tab + (uint32_t)h->index * 4u));
+}
+```
+
+So resolution is two levels and both land on data: the TYPE picks a
+table through the compare chain, the INDEX picks a record within it,
+and the result is used as a record base - at `+$3A` or `+$58` for the
+sequence cursor, depending on which type it was.
 
 **`(type, index)` is therefore an OBJECT HANDLE**, and these tables are
 what turn one into an address. That is what `struct sis_extent_head`
@@ -131,7 +151,7 @@ about boxes.
 Dispatch on MODE, the `+$1A` byte, is a different mechanism; `$1605C`
 is the one that does it.
 
-Two things to take from it:
+### Two things to take from the table
 
 - **a type is not one-to-one with an array.** Types 7, 8 and 9 share
   one set of nine record pointers.
@@ -204,11 +224,40 @@ move. Fields known to be foe-specific:
 |---|---|
 | `+$26` | the signed step the sequence advances by, scaled by 4 |
 | `+$27` | the chase gate - the chase runs only on 6 through `$25` |
-| `+$56` | the target index, into `$1EFF6`'s four pointers |
+| `+$56` | the target index, into type 1's table - see below |
 | `+$57` | a request byte: `$64`, `$65` and `$66` reseed rather than count |
 
 And on player slots, `+$14` holds the ground the record is standing
 on, packed with a hop height in its high word.
+
+### `+$56` TARGETS A PLAYER
+
+An earlier draft of this document called `$1EFF6` "four pointers",
+which was wrong twice over and is worth correcting in place because
+the right answer is the interesting one. `$1EFF6` is TYPE 1's table
+and holds TWO pointers, the two player slots, so:
+
+```c
+/* $14A1C, and foe_target() in src/slots.c */
+static uint32_t foe_target(const uint8_t *mem, uint32_t slot,
+                           const struct sis_foestep *t)
+{
+    uint32_t i = (uint32_t)(int32_t)(int16_t)setup_u16(mem,
+                                                      slot + 0x56u);
+
+    return setup_u32(mem, t->eff6 + (i << 2));
+}
+```
+
+**an actor's target is a PLAYER**, which is what makes `+$56` worth
+having a name for. It also explains `$1D242`, which scans the player
+table to decide which one a given record chases.
+
+Two cautions on that code. The index is read as a SIGNED word and is
+not bounds-checked, and type 2's table at `$1EFFE` is immediately
+adjacent - so an index of 2 or 3 resolves to a MARBLE rather than a
+player. Whether the game ever uses such an index is not established,
+and it may be where the "four pointers" reading came from.
 
 ## `+$3E` IS A POINTER IN ONE KIND
 
