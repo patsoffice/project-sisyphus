@@ -773,7 +773,6 @@ static void atl_scat_init(struct sis_18cd2 *t)
     t->ptab0 = A_PTAB0;
     t->ptab1 = A_PTAB1;
     t->count = A_COUNT;
-    t->spawn.scratch = A_SCR;
     t->spawn.q = A_QTAB;
     t->spawn.qend = A_QEND;
     t->spawn.spawn = A_SPAWN;
@@ -957,7 +956,6 @@ static void base17346(struct sis_17346 *t)
     t->pack.g690 = H_PUB + 0x10u;
     t->pack.g692 = H_PUB + 0x12u;
     t->pack.h97e = H97E;
-    t->spawn.scratch = A_SCR;
     memset(&t->spawn.ext, 0, sizeof t->spawn.ext);
     t->spawn.ext.f07a = H_M12;
     t->spawn.q = A_QTAB;

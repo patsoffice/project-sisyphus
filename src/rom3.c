@@ -626,7 +626,10 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1c61e(int32_t v)
 __attribute__((section(".rom3_shim"))) int32_t rom3_1a80a(uint32_t a,
                                                           uint32_t b)
 {
-    return sis_boxover(a, b);
+    /* The ROM hands over two record ADDRESSES on the stack, so the
+     * conversion the body used to do happens here. SIS_AT is nothing
+     * on a board. */
+    return sis_boxover(SIS_AT(a), SIS_AT(b));
 }
 
 /* $1A7A8: one bubble pass over the display queue, the sort $26F3E runs

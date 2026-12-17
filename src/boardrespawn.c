@@ -129,8 +129,7 @@ const struct sis_respawn sis_board_respawn = {
                                .aw = 0x1DF18u, /* $1342E award map */
                                .p92 = 0x21192u, /* $13418 identity */
                                .emit = BOARD_EMIT},
-                       .spawn = {.scratch = 0x400A00u,
-                                 .ext = BOARD_SPAWN_BOX,
+                       .spawn = {.ext = BOARD_SPAWN_BOX,
                                  .q = 0x4003BCu,
                                  .qend = 0x4003DBu,
                                  .spawn = 0x4001DCu,

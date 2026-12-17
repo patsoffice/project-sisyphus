@@ -224,28 +224,6 @@ OURS_NOT_ATARIS = {
     0x401C48: "our stand-in sound latch - src/board.c says so at B_SND_LATCH "
     "and tools/memmap.py owns the address; the ROM hands its id to "
     "a sound driver instead",
-    # ADJUDICATED 2026-12-17, and the ROM settles it rather than
-    # memory: $18E6C's scratch box is a STACK LOCAL. `link.w A6,-0xe`
-    # opens a 14-byte frame, $18E88/$18E8C write the two bytes to
-    # (-0xe,A6) and (-0xd,A6), and $18E90 pushes `pea (-0xe,A6)` into
-    # $1B12A. There is no fixed address to name, which is why the
-    # whole ROM has ZERO references to this one.
-    #
-    # WE INVENTED IT BECAUSE THE PORT'S SHAPE NEEDED AN ADDRESS: every
-    # context field is a mem offset so a host fixture can place things,
-    # and sis_spawnrec reaches the box as `mem + t->scratch`. A local
-    # would need no wiring and no entry here. Worth knowing as a class:
-    # an ABSENT address with no xrefs anywhere is as likely to be a
-    # stack frame we flattened as a transcription slip.
-    #
-    # TWO CONTEXTS SHARE IT and the ROM's two callers would not have:
-    # each of its calls gets its own frame where ours get one buffer.
-    # Harmless while nothing re-enters $18E6C, which nothing does - no
-    # recursion and one thread - and recorded because that is the
-    # assumption, not a proof.
-    0x400A00: "our stand-in for $18E6C's STACK scratch box - `link.w "
-    "A6,-0xe` and (-0xe,A6), so the ROM names no address for it at all; "
-    "the port needs one because the box arrives as a mem offset",
 }
 
 

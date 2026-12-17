@@ -588,7 +588,6 @@ static void base18ffa(struct sis_18ffa *t)
     t->pub.g690 = G690;
     t->pub.g692 = G692;
     t->pub.h97e = H97E;
-    t->spawn.scratch = NSCR18;
     t->spawn.ext.eff6 = 0;
     t->spawn.ext.effe = 0;
     t->spawn.ext.f006 = 0;
@@ -1303,7 +1302,6 @@ int main(void)
         for (i = 0; i < (unsigned int)sizeof(t); i++)
             ((uint8_t *)&t)[i] = 0;
         t.e42 = make_19e42();
-        t.spawn.scratch = ESPX;
         t.spawn.q = EQ;
         t.spawn.qend = EQEND;
         t.dis = EDIS;

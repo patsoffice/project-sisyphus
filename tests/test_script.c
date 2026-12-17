@@ -140,7 +140,6 @@ static void base_script(struct sis_script *t)
     t->pub.req970 = REQ970;
     t->pub.req974 = REQ974;
     t->pub.h97e = H97E;
-    t->spawn.scratch = SCRATCH;
     t->spawn.q = Q;
     t->spawn.qend = QEND;
     t->spawn.spawn = SPAWN;
@@ -234,8 +233,12 @@ static void v_op0_flavor5(void)
     check(mem[SPAWN] == 5, "v1 spawn0");
     check(mem[SPAWN + 1] == 7, "v1 spawn1");
     check(mem[Q] == 0, "v1 q0");
-    check(mem[SCRATCH] == 5, "v1 box0");
-    check(mem[SCRATCH + 1] == 7, "v1 box1");
+    /* The two box checks that were here are gone with the address
+     * they read. sis_spawnrec's box is a LOCAL now, the way $18E6C
+     * keeps it on the stack, so nothing outside the call can see it -
+     * which is also true of the ROM's. They asserted 5 and 7, the
+     * same pair "v1 spawn0" and "v1 spawn1" above already take from
+     * the real spawn record, so no coverage goes with them. */
     check(get16(mem, SLOT + 0x1C) == 0xBE01u, "v1 s1c");
     check(mem[LATCH] == 0xFF, "v1 quiet");
 }

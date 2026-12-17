@@ -532,7 +532,6 @@ static void base_foeplace(void)
     pack150.h97e = Z_H97E;
     pack150.sight = &sight;
     hbox.f006 = Z_M10;
-    spawn.scratch = Z_SPX;
     spawn.ext = hbox;
     spawn.q = Z_SQ;
     spawn.qend = Z_SQ + 3u;
@@ -831,7 +830,6 @@ static void base_place(void)
     rsp.stp1 = P_STP;
     rsp.extb = P_OUT;
     hbox.effe = P_M8;
-    spawn.scratch = P_SPX;
     spawn.ext = hbox;
     spawn.q = P_SQ;
     spawn.qend = P_SQ + 3u;
@@ -2053,7 +2051,6 @@ static void base_qcy(void)
     q_rsp_m.stp1 = P_STP;
     q_rsp_m.extb = P_OUT;
     q_hbox_m.effe = P_M8;
-    q_spn_m.scratch = P_SPX;
     q_spn_m.ext = q_hbox_m;
     q_spn_m.q = P_SQ;
     q_spn_m.qend = P_SQ + 3u;
@@ -2099,7 +2096,6 @@ static void base_qcy(void)
     q_pk_f.h97e = Z_H97E;
     q_pk_f.sight = &q_sight_f;
     q_hbox_f.f006 = Z_M10;
-    q_spn_f.scratch = Z_SPX;
     q_spn_f.ext = q_hbox_f;
     q_spn_f.q = Z_SQ;
     q_spn_f.qend = Z_SQ + 3u;
@@ -2118,7 +2114,6 @@ static void base_qcy(void)
     q_mv_g.base = Q_18T0;
     q_mv_g.cnt_addr = Q_LVL;
     q_hbox_g.f07a = Q_18M;
-    q_spn_g.scratch = Q_SEND;
     q_spn_g.ext = q_hbox_g;
     q_spn_g.q = Q_Q;
     q_spn_g.qend = Q_QPUSH;
@@ -2137,7 +2132,6 @@ static void base_qcy(void)
     q_pub_s.g692 = Z_DISP + 0x12u;
     q_pub_s.h97e = Z_H97E;
     q_hbox_s.f096 = Q_18M;
-    q_spn_s.scratch = Q_SEND;
     q_spn_s.ext = q_hbox_s;
     q_spn_s.q = Q_Q;
     q_spn_s.qend = Q_QPUSH;
@@ -3518,7 +3512,11 @@ int main(void)
     check((mem_image[V_BASE + V_STRIDE + 0x1Au] == 0x20), "p0 mode");
     check((get16(mem_image, V_BASE + V_STRIDE + 0x6Cu) == 0xFFFF), "p0 timer");
     check((get32(mem_image, V_BASE + V_STRIDE + 0x1Eu) == 0x90002Cul), "p0 pack");
-    check((get16(mem_image, P_SPX + 2u) == 0x1D), "p0 box");
+    /* "p0 box" read the scratch box at P_SPX + 2 and is gone with the
+     * address: the box is sis_spawnrec's own local now, unobservable
+     * from outside exactly as the ROM's stack frame is. The extent it
+     * computed still decides which queue slot wins, which "p0 spawn"
+     * and "p0 queue" below assert. */
     check((mem_image[P_SSP] == 2), "p0 spawn");
     check((mem_image[P_SQ] == 0), "p0 queue");
     check((mem_image[V_BASE + 0x18] == 0), "p0 kept");
@@ -3916,7 +3914,9 @@ int main(void)
     check((mem_image[J_BASE + 3u * J_STRIDE + 0x26u] == 1), "z0 cell");
     check((get32(mem_image, J_BASE + 3u * J_STRIDE + 0x58u) == Z_SEQ), "z0 seq");
     check((get32(mem_image, J_BASE + 3u * J_STRIDE + 0x28u) == 0xC), "z0 pack");
-    check((get16(mem_image, Z_SPX + 2u) == 0x1C), "z0 box");
+    /* "z0 box" is gone for "p0 box"'s reason: the scratch box is a
+     * local now and no address observes it. "z0 spawn" and "z0 queue"
+     * below still take the decision its extent drove. */
     check((mem_image[Z_SSP] == 4), "z0 spawn");
     check((mem_image[Z_SQ] == 0), "z0 queue");
     check((mem_image[J_BASE + 0x18] == 0), "z0 kept");

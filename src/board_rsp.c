@@ -49,8 +49,7 @@ const struct sis_19baa board_19baa = {
                 .g692 = 0x400692u, /* $19E50 publish cell */
                 .h97e = 0x40097Eu, /* $19E70 scroll reference */
                 .sight = &sis_board_sight},
-        .spawn = {.scratch = 0x400A00u,
-                  .ext = BOARD_SPAWN_BOX,
+        .spawn = {.ext = BOARD_SPAWN_BOX,
                   .q = 0x4003BCu, /* $18F52 hardcoded queue */
                   .qend = 0x4003DBu,
                   .spawn = 0x4001DCu,

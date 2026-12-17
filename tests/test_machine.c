@@ -1954,7 +1954,6 @@ static void stage_scatter(void)
     qscat.ptab0 = Q_PTB0;
     qscat.ptab1 = Q_PTB1;
     qscat.count = Q_CNT;
-    qscat.spawn.scratch = Q_SCRB;
     qscat.spawn.q = Q_QTAB;
     qscat.spawn.qend = Q_QEND;
     qscat.spawn.spawn = Q_SPWN;

@@ -2024,7 +2024,8 @@ int main(void)
             unsigned int n;
 
             memset(&spawn, 0, sizeof spawn);
-            spawn.scratch = WSCRATCH;
+            /* No scratch: the box is sis_spawnrec's own local now,
+             * the way $18E6C keeps it on the stack. */
             spawn.q = WSCRATCH + 0x40u;
             spawn.qend = WSCRATCH + 0x80u;
             spawn.spawn = WSCRATCH + 0x100u;
@@ -5568,7 +5569,7 @@ int main(void)
                 put16(mem, 0x502 + k * 2, rows[i].a[k]);
                 put16(mem, 0x522 + k * 2, rows[i].b[k]);
             }
-            check(sis_boxover(0x500, 0x520) ==
+            check(sis_boxover(SIS_AT(0x500), SIS_AT(0x520)) ==
                   rows[i].exp, rows[i].tag);
         }
     }
@@ -6170,8 +6171,9 @@ int main(void)
         static uint8_t mem[0x1000];
         /* Nine table fields now, not ten: the row base is carried
          * once and read at +2. */
+        /* No leading scratch address: the box is a local now. */
         static const struct sis_spawn sp = {
-            0x100, { 0x200, 0, 0, 0, 0, 0, 0, 0, 0 },
+            { 0x200, 0, 0, 0, 0, 0, 0, 0, 0 },
             0x510, 0x52F, 0x600, 0x62A, 0x500,
         };
         unsigned int k;

@@ -140,8 +140,9 @@ void sis_sort_by(int32_t pass)
         /* NO CAST NEEDED ANY MORE, which took a -Wcast-align pragma
          * with it: the words are loaded big-endian rather than
          * reinterpreted where they lie. */
-        if (sis_boxover(rd_be32(SIS_AT(tab + (uint32_t)list[p] * 4u)),
-                        rd_be32(SIS_AT(tab + (uint32_t)list[q] * 4u)))
+        if (sis_boxover(
+                SIS_AT(rd_be32(SIS_AT(tab + (uint32_t)list[p] * 4u))),
+                SIS_AT(rd_be32(SIS_AT(tab + (uint32_t)list[q] * 4u))))
             != 0) {
             uint8_t t = list[p];
 

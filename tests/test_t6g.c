@@ -446,7 +446,6 @@ static void base_121b8w(struct sis_121b8 *d)
     d->kil.clear = 1;
     d->kil.grant = 1;
     memset(&d->spn, 0, sizeof d->spn);
-    d->spn.scratch = SSCR;
     d->spn.q = SCRQ;
     d->spn.qend = SCRQ + 0x10u;
     d->spn.spawn = SSPN;

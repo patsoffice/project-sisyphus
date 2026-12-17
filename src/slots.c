@@ -3262,22 +3262,29 @@ void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
 void sis_spawnrec(uint8_t *mem, int a, int b,
                   const struct sis_spawn *t)
 {
-    uint8_t *box = mem + t->scratch;
+    /* A LOCAL, THE WAY $18E6C KEEPS IT. `link.w A6,-0xe` opens
+     * fourteen bytes, which is this struct exactly, and $18E90 pushes
+     * `pea (-0xe,A6)` into $1B12A - so the ROM names no address for
+     * this box at all. The port used to need one because it reached
+     * the box as `mem + t->scratch`, and the address we invented for
+     * it, $400A00, lands $5C inside Atari's marble records at
+     * $4009A4. Neither was a map cell, so the overlap check could not
+     * see the collision.
+     *
+     * AND THE CAST GOES WITH IT. Casting a byte pointer to this struct
+     * is what needed the -Wcast-align pragma that used to sit here; a
+     * declared object is aligned by construction. */
+    struct sis_extent_head box;
     uint32_t q = t->q;
 
-    box[0] = (uint8_t)a;
-    box[1] = (uint8_t)b;
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-align"
-    /* The scratch record is even-aligned, the same way machine.c's
-     * pre-pass and display.c's walk are. */
-    sis_extents((struct sis_extent_head *)box, &t->ext);
-#pragma GCC diagnostic pop
+    box.type = (uint8_t)a;
+    box.index = (uint8_t)b;
+    sis_extents(&box, &t->ext);
     while (q < t->qend && (int8_t)mem[q] != -1 &&
            sis_boxover(
-                       setup_u32(mem, t->btab +
-                                 (uint32_t)(int8_t)mem[q] * 4u),
-                       t->scratch) == 0)
+                       SIS_AT(setup_u32(mem, t->btab +
+                                        (uint32_t)(int8_t)mem[q] * 4u)),
+                       (const uint8_t *)&box) == 0)
         q++;
     if (q >= t->qend)
         return;

@@ -63,7 +63,7 @@ int sis_overlap(const int16_t a[6], const int16_t b[6])
  * small routines pay ($28608 at 2.40x, $28C38 at 2.74x) and the reason
  * a routine entering ROM3 drops `mem` as part of arriving. */
 __attribute__((optimize("O2")))
-int sis_boxover(uint32_t a, uint32_t b)
+int sis_boxover(const uint8_t *a, const uint8_t *b)
 {
     /* Both arguments are RECORD bases with the box at +2, which
      * is what $1A80A does: A1 is read at +2 through +$C at
@@ -77,8 +77,11 @@ int sis_boxover(uint32_t a, uint32_t b)
      * and which GCC acted on once it could see the constant: the
      * substituted $1A7A8 stopped matching the ROM. Reading through
      * SIS_AT has neither problem. */
-    const uint8_t *pa = SIS_AT(a);
-    const uint8_t *pb = SIS_AT(b);
+    /* The SIS_AT pair moved OUT to the callers, so that a caller with
+     * a local can hand one over - see overlap.h. The two that hold real
+     * record addresses do exactly what these two lines did. */
+    const uint8_t *pa = a;
+    const uint8_t *pb = b;
     int16_t x1 = (int16_t)rd_be16(pa + 2);
     int16_t y1 = (int16_t)rd_be16(pa + 4);
     int16_t z1 = (int16_t)rd_be16(pa + 6);

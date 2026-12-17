@@ -243,6 +243,27 @@ CELLS = [
         "is the four bytes being compared and nothing more.",
     ),
     (
+        "sis_marbrec",
+        0x4009A4,
+        0xF8,
+        RAM,
+        "The two marble records $158CC walks on a $7C stride. Both the "
+        "base and the stride are the ROM's: $158CE is "
+        "`move.l #$004009A4,D3`, and harvest.rhai names $4009A4 and "
+        "nothing else in that frame.\n"
+        "IT IS HERE BECAUSE IT WAS NOT, which is the whole point of the "
+        "cell. The records were a bare #define B_MARB in board.c and "
+        "nothing else, so when the port invented $400A00 for $18E6C's "
+        "scratch box the overlap check had no way to notice that the "
+        "address lands $5C inside record 0 - two unmapped regions "
+        "cannot collide as far as this file is concerned. The box is a "
+        "local now and the address is gone; the cell stays so the next "
+        "one is refused.\n"
+        "THE LENGTH IS THE WALK'S AND IT ABUTS BOTH NEIGHBOURS: "
+        "sis_hudrec's 24 bytes end at $4009A3 and two times $7C ends at "
+        "$400A9C, where sis_cells begins.",
+    ),
+    (
         "sis_foehop",
         0x2255A,
         0x20,

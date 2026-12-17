@@ -694,7 +694,6 @@ static const struct sis_1912c board_recwalk = {
 #define B_BTAB SIS_IDMAP_ADDR
 
 static const struct sis_spawn board_spawn = {
-    .scratch = 0x400A00u,
     /* The record-box tables $1B12A picks between on the record's
      * TYPE byte: types 1, 2, 4, $E, 7-9, $F, then everything
      * else, and last the three RAM ones. $401654 and $401656 are

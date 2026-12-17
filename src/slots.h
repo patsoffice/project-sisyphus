@@ -1762,10 +1762,15 @@ struct sis_spawn3 {
  * nothing. */
 void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t);
 
-/* Spawn-record tables: scratch box, box tables, byte queue,
- * spawn records, and the box pointer table (FUN_00018e6c). */
+/* Spawn-record tables: box tables, byte queue, spawn records,
+ * and the box pointer table (FUN_00018e6c).
+ *
+ * NO `scratch`, because $18E6C's box is a STACK LOCAL - fourteen
+ * bytes of `link.w A6,-0xe`, which is a sis_extent_head exactly.
+ * This carried an address for it and the one we invented, $400A00,
+ * landed inside Atari's marble records at $4009A4; sis_spawnrec
+ * declares the box now and sis_boxover takes a pointer. */
 struct sis_spawn {
-    uint32_t scratch;
     /* $1B12A's tables, which this used to carry as a `struct
      * sis_hitbox` - a second port of that routine, now gone. */
     struct sis_ext_tables ext;
