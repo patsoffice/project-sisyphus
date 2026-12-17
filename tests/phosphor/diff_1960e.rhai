@@ -50,7 +50,7 @@ import "mach" as h;
 
 const SLOT = 0x400900;
 const RNG = 0x4003A6;
-const GHOSTS = 0x401890;
+const T789RECS = 0x401890;
 
 fn s8(v) {
     let b = v & 0xFF;

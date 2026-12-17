@@ -625,9 +625,9 @@ static const struct sis_scoreup board_scoreup = {
 #define B_G690 (SIS_DISPBLOCK_ADDR + 0x26u)
 #define B_G692 (SIS_DISPBLOCK_ADDR + 0x28u)
 #define B_H97E 0x40097Eu
-/* The seven stride-$42 ghost records: the same table $10392's
+/* The seven stride-$42 acid records: the same table $10392's
  * arm reset knows as f07a. */
-#define B_GHOSTS 0x401482u
+#define B_ACIDS 0x401482u
 
 /* $189E2's text walk. The gate is INVERTED from $1912C's, which
  * reads the same $400394 word: this one runs only while that
@@ -643,15 +643,15 @@ static const struct sis_189e2 board_textwalk = {
      * board_recwalk's `.pub` triple still take them. */
 };
 
-/* $17230's ghost walk, over the seven stride-$42 records at
+/* $17230's acid walk, over the seven stride-$42 records at
  * $401482 - the same table $10392's arm reset knows as f07a.
  *
  * `move.slot` is left zero on purpose: the ROM hands the record
  * itself to the mover, so sis_1725a fills that field per call.
  * The mover's own base and count are the PLAYER table and its
- * count, not the ghosts': $1D242 scans the players to decide
- * which one a ghost chases. */
-static const struct sis_1725a board_ghost = {
+ * count, not the acids': $1D242 scans the players to decide
+ * which one a acid chases. */
+static const struct sis_1725a board_acid = {
     .mem = SIS_MEM,
     .move = {SIS_MEM, 0, B_SLOTS, B_F396},
     .pack = {B_G690, B_G692, B_H97E}
@@ -837,8 +837,8 @@ static const struct sis_10fce board_frame = {
     /* $13EE6, wired; its decode and transition are both declined
      * and its ramp reads the data hole. See board_rsp.c. */
     .scroll = &board_13ee6,
-    .ghosts = B_GHOSTS,
-    .ghost = &board_ghost,
+    .acids = B_ACIDS,
+    .acid = &board_acid,
     .recs = &board_recwalk,
     .wave = &board_wave
 };

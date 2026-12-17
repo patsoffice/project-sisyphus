@@ -408,13 +408,13 @@ int32_t sis_foeheld(const struct sis_foeheld *t)
     return 0;
 }
 
-/* Ghost holder check: 7 stride-$42 records, a live
+/* Acid holder check: 7 stride-$42 records, a live
  * record holding the caller long reports 1, else 0. The
  * BNE counter makes 7 the exact trip total, with an early
  * return on a hit. Lands in .text.setup with the other
  * setup leaves. */
 SIS_PLACE(".text.setup")
-int32_t sis_ghostheld(const struct sis_ghostheld *t)
+int32_t sis_acidheld(const struct sis_acidheld *t)
 {
     const uint8_t *mem = t->mem;
     uint32_t want = setup_u32(mem, t->rec_addr + 2u);
@@ -429,12 +429,12 @@ int32_t sis_ghostheld(const struct sis_ghostheld *t)
     return 0;
 }
 
-/* Ghost free-slot scan: 7 stride-$42 records, last
+/* Acid free-slot scan: 7 stride-$42 records, last
  * clear +0x18 byte wins, -1 when none does. The byte BNE
  * counter makes 7 the exact trip total. Lands in
  * .text.setup with the other setup leaves. */
 SIS_PLACE(".text.setup")
-int32_t sis_ghostfree(const struct sis_ghostfree *t)
+int32_t sis_acidfree(const struct sis_acidfree *t)
 {
     const uint8_t *mem = t->mem;
     int32_t found = -1;
@@ -470,13 +470,13 @@ void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t)
     setup_put32(mem, slot + 0x28u, v);
 }
 
-/* Ghost stepper: velocity step toward the target
+/* Acid stepper: velocity step toward the target
  * record, direction frame stamp, follow-cell link, and
  * player-slot index flag. The byte BNE counter makes the
  * scan length exact. Lands in .text.setup with the other
  * setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_ghoststep(const struct sis_ghoststep *t)
+void sis_acidstep(const struct sis_acidstep *t)
 {
     uint8_t *mem = t->mem;
     uint32_t slot = t->slot;
@@ -534,20 +534,20 @@ void sis_ghoststep(const struct sis_ghoststep *t)
     }
 }
 
-/* Ghost mover: advance the target record on arrival,
+/* Acid mover: advance the target record on arrival,
  * then step toward it. The advance compares the slot tile
  * against the record head bytes, indexing the record table
  * by the record index byte. Lands in .text.setup with the
  * other setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_ghostmove(const struct sis_ghostmove *t)
+void sis_acidmove(const struct sis_acidmove *t)
 {
     uint8_t *mem = t->mem;
     uint32_t slot = t->slot;
     uint32_t rec = setup_u32(mem, slot + 0x2Cu);
     int16_t x = (int16_t)((int32_t)setup_u32(mem, slot + 0x0Cu) >> 19);
     int16_t y = (int16_t)((int32_t)setup_u32(mem, slot + 0x10u) >> 19);
-    struct sis_ghoststep step;
+    struct sis_acidstep step;
 
     if ((int16_t)(int8_t)mem[rec] == x && (int16_t)(int8_t)mem[rec + 1u] == y)
         setup_put32(mem, slot + 0x2Cu,
@@ -557,7 +557,7 @@ void sis_ghostmove(const struct sis_ghostmove *t)
     step.slot = slot;
     step.base = t->base;
     step.cnt_addr = t->cnt_addr;
-    sis_ghoststep(&step);
+    sis_acidstep(&step);
 }
 
 /* Marble placer: level-table straddle planting plus the
@@ -3891,7 +3891,7 @@ void sis_1725a(uint32_t rec, const struct sis_1725a *t)
         s = setup_u32(mem, rec + 0x3Au) + 4u;
         setup_put32(mem, rec + 0x3Au, s);
         if (setup_u32(mem, s) == 0xFFFFFFFFu) {
-            struct sis_ghostmove mv = t->move;
+            struct sis_acidmove mv = t->move;
 
             setup_put32(mem, rec + 0x3Au, setup_u32(mem, rec + 0x3Eu));
             setup_put32(mem, rec + 0x0Cu,
@@ -3900,7 +3900,7 @@ void sis_1725a(uint32_t rec, const struct sis_1725a *t)
                         setup_u32(mem, rec + 0x10u)
                             + setup_u32(mem, rec + 4u));
             mv.slot = rec;
-            sis_ghostmove(&mv);
+            sis_acidmove(&mv);
         }
     }
     sis_1778e(mem, rec, &t->pack);
@@ -4841,7 +4841,7 @@ void sis_1844a(const struct sis_1844a *t)
     }
 }
 
-void sis_ghostall(uint32_t recs, const struct sis_1725a *t)
+void sis_acidall(uint32_t recs, const struct sis_1725a *t)
 {
     int i;
 

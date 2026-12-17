@@ -1,5 +1,5 @@
-// diff_1730c.rhai - ROM-vs-C differential for the $1730C ghost
-// holder check, ported as sis_ghostheld. Stages the seven ghost
+// diff_1730c.rhai - ROM-vs-C differential for the $1730C acid
+// holder check, ported as sis_acidheld. Stages the seven acid
 // records and a caller record, calls the entry, then asserts
 // D0. Throws on mismatch.
 //

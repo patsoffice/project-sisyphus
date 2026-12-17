@@ -126,7 +126,7 @@ SIS_CT_ASSERT(sizeof(struct sis_rec_head) == 0x1C);
  * THE NAME IS THE PORT'S, NOT THE ROM'S. dchain.c calls this "the
  * drive loop" while tools/memmap.py calls the base sis_cells, which
  * is two names for one array and the same disagreement "foe" and
- * "ghost" were. What these 25 records ARE is not established; the
+ * "acid" were. What these 25 records ARE is not established; the
  * struct describes the layout and claims nothing else.
  *
  * +$1F IS WHY $10392 TREATS THIS KIND SPECIALLY. Its sixth loop

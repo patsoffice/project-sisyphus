@@ -1888,7 +1888,7 @@ int main(void)
         }
 
         {
-            /* The ghost record tick: the six cases
+            /* The acid record tick: the six cases
              * diff_1725a.rhai runs on the board. */
 #define GREC 0x2A00u
 #define GSEQ 0x2B00u
@@ -1997,10 +1997,10 @@ int main(void)
             }
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_ghostall(GREC, &g);
+            sis_acidall(GREC, &g);
             for (n = 0; n < 7u; n++) {
                 check(mem[GREC + n * 0x42u + 0x24u] == 1,
-                      "ghostall ticks every record once");
+                      "acidall ticks every record once");
             }
         }
 

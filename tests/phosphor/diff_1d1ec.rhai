@@ -1,5 +1,5 @@
 // diff_1d1ec.rhai - ROM-vs-C differential for the $1D1EC
-// ghost mover. Stages a scratch slot, its target record,
+// acid mover. Stages a scratch slot, its target record,
 // and the advance tables, calls the entry, then asserts
 // the advanced record link, the velocity longs, and the
 // stamped frame. Throws on mismatch.

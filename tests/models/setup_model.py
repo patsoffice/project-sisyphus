@@ -179,7 +179,7 @@ Z_PTR2 = 0x3B51  # second pointer record, past the sight cells
 Z_NULLBOX = 0xFFFFFFFF  # null box pointer taking the flat arm
 
 # $1730C fixture map. Caller entry plus seven stride-$42
-# ghost records; the check compares the caller +0x2 long
+# acid records; the check compares the caller +0x2 long
 # against each live record +0x30 long. The tail past
 # 0x3C00 grows the image to 0x3E00 here.
 Y_BASE = 0x3B5C
@@ -3371,7 +3371,7 @@ def v_foeheld():
     v_k3()
 
 
-def ghostheld1730c(mem, e):
+def acidheld1730c(mem, e):
     """Run $1730C."""
     want = S.u32(mem, e["rec"] + 2)
     for k in range(Y_N):
@@ -3381,7 +3381,7 @@ def ghostheld1730c(mem, e):
     return 0
 
 
-def stage_ghost(mem, want):
+def stage_acid(mem, want):
     S.put32(mem, Y_REC + 2, want)
     for k in range(Y_N):
         s = Y_BASE + k * Y_STRIDE
@@ -3389,7 +3389,7 @@ def stage_ghost(mem, want):
         S.put32(mem, s + 0x30, 0)
 
 
-def live_ghost(mem, k, ptr):
+def live_acid(mem, k, ptr):
     mem[Y_BASE + k * Y_STRIDE + 0x18] = 1
     S.put32(mem, Y_BASE + k * Y_STRIDE + 0x30, ptr)
 
@@ -3397,53 +3397,53 @@ def live_ghost(mem, k, ptr):
 def v_l0():
     # L0: first holder reports 1.
     mem = fresh()
-    stage_ghost(mem, Y_WANT)
-    live_ghost(mem, 0, Y_WANT)
-    assert ghostheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 1
+    stage_acid(mem, Y_WANT)
+    live_acid(mem, 0, Y_WANT)
+    assert acidheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 1
     print("    /* L0: first holder reports 1 */")
-    ck("l0 hit", "run_ghostheld() == 1")
+    ck("l0 hit", "run_acidheld() == 1")
 
 
 def v_l1():
     # L1: last holder reports 1.
     mem = fresh()
-    stage_ghost(mem, Y_WANT)
-    live_ghost(mem, 6, Y_WANT)
-    assert ghostheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 1
+    stage_acid(mem, Y_WANT)
+    live_acid(mem, 6, Y_WANT)
+    assert acidheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 1
     print("    /* L1: last holder reports 1 */")
-    ck("l1 hit", "run_ghostheld() == 1")
+    ck("l1 hit", "run_acidheld() == 1")
 
 
 def v_l2():
     # L2: live records holding other pointers report 0.
     mem = fresh()
-    stage_ghost(mem, Y_WANT)
+    stage_acid(mem, Y_WANT)
     for k in range(Y_N):
-        live_ghost(mem, k, Y_WANT + k + 1)
-    assert ghostheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 0
+        live_acid(mem, k, Y_WANT + k + 1)
+    assert acidheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 0
     print("    /* L2: live miss reports 0 */")
-    ck("l2 miss", "run_ghostheld() == 0")
+    ck("l2 miss", "run_acidheld() == 0")
 
 
 def v_l3():
     # L3: matching but dead records report 0.
     mem = fresh()
-    stage_ghost(mem, Y_WANT)
+    stage_acid(mem, Y_WANT)
     S.put32(mem, Y_BASE + 0x30, Y_WANT)
-    live_ghost(mem, 3, Y_WANT + 1)
-    assert ghostheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 0
+    live_acid(mem, 3, Y_WANT + 1)
+    assert acidheld1730c(mem, {"rec": Y_REC, "base": Y_BASE}) == 0
     print("    /* L3: dead match reports 0 */")
-    ck("l3 dead", "run_ghostheld() == 0")
+    ck("l3 dead", "run_acidheld() == 0")
 
 
-def v_ghostheld():
+def v_acidheld():
     v_l0()
     v_l1()
     v_l2()
     v_l3()
 
 
-def ghoststepx1d242(tx, ty, x, y):
+def acidstepx1d242(tx, ty, x, y):
     """X-first step pair."""
     if x > tx:
         return (-8, 0)
@@ -3456,7 +3456,7 @@ def ghoststepx1d242(tx, ty, x, y):
     return (0, 0)
 
 
-def ghoststepy1d242(tx, ty, x, y):
+def acidstepy1d242(tx, ty, x, y):
     """Y-first step pair."""
     if y > ty:
         return (0, -8)
@@ -3469,7 +3469,7 @@ def ghoststepy1d242(tx, ty, x, y):
     return (0, 0)
 
 
-def ghoststep1d242(mem, e):
+def acidstep1d242(mem, e):
     """Run $1D242."""
     slot = e["slot"]
     x = s16v((S.s32(mem, slot + 0x0C) >> 19) & 0xFFFF)
@@ -3478,9 +3478,9 @@ def ghoststep1d242(mem, e):
     tx = S.s8(mem, rec)
     ty = S.s8(mem, rec + 1)
     if S.u32(mem, slot) == 0:
-        dx, dy = ghoststepx1d242(tx, ty, x, y)
+        dx, dy = acidstepx1d242(tx, ty, x, y)
     else:
-        dx, dy = ghoststepy1d242(tx, ty, x, y)
+        dx, dy = acidstepy1d242(tx, ty, x, y)
     if dy > 0:
         S.put32(mem, slot + 0x3E, 0x20EC4)
     elif dy < 0:
@@ -3494,10 +3494,10 @@ def ghoststep1d242(mem, e):
     S.put32(mem, slot + 0x3A, S.u32(mem, slot + 0x3E))
     mem[slot + 0x24] = 0
     mem[slot + 0x25] = 2
-    ghostscan1d242(mem, e)
+    acidscan1d242(mem, e)
 
 
-def ghostscan1d242(mem, e):
+def acidscan1d242(mem, e):
     """Run the $1D242 player-slot scan."""
     slot = e["slot"]
     n = S.u16(mem, e["cnt"])
@@ -3522,7 +3522,7 @@ def v_a0():
     mem[A_REC] = 5
     mem[A_REC + 1] = 7
     S.put16(mem, COUNT, 2)
-    ghoststep1d242(mem, e)
+    acidstep1d242(mem, e)
     assert S.u32(mem, A_SLOT) == A_V8
     assert S.u32(mem, A_SLOT + 4) == 0
     assert S.u32(mem, A_SLOT + 0x3E) == A_FEA4
@@ -3547,7 +3547,7 @@ def v_a1():
     S.put16(mem, COUNT, 2)
     mem[SLOT + 0x18] = 1
     mem[SLOT + 0x1B] = 6
-    ghoststep1d242(mem, e)
+    acidstep1d242(mem, e)
     assert S.u32(mem, A_SLOT + 4) == A_V8
     assert S.u32(mem, A_SLOT) == 0
     assert S.u32(mem, A_SLOT + 0x3E) == A_FEC4
@@ -3568,7 +3568,7 @@ def v_a2():
     mem[A_REC] = 0
     mem[A_REC + 1] = 3
     S.put16(mem, COUNT, 0)
-    ghoststep1d242(mem, e)
+    acidstep1d242(mem, e)
     assert S.u32(mem, A_SLOT + 4) == A_VN8
     assert S.u32(mem, A_SLOT) == 0
     assert S.u32(mem, A_SLOT + 0x3E) == A_FEE4
@@ -3588,7 +3588,7 @@ def v_a3():
     S.put16(mem, COUNT, 2)
     mem[SLOT + 0x18] = 1
     mem[SLOT + 0x1B] = 6
-    ghoststep1d242(mem, e)
+    acidstep1d242(mem, e)
     assert S.u32(mem, A_SLOT) == 0
     assert S.u32(mem, A_SLOT + 4) == 0
     assert S.u32(mem, A_SLOT + 0x3E) == A_FF24
@@ -3599,14 +3599,14 @@ def v_a3():
     ck("a3 kept", "mem[A_SLOT + 0x25] == 2")
 
 
-def v_ghoststep():
+def v_acidstep():
     v_a0()
     v_a1()
     v_a2()
     v_a3()
 
 
-def ghostmove1d1ec(mem, e):
+def acidmove1d1ec(mem, e):
     """Run $1D1EC."""
     slot = e["slot"]
     rec = S.u32(mem, slot + 0x2C)
@@ -3618,7 +3618,7 @@ def ghostmove1d1ec(mem, e):
             slot + 0x2C,
             (S.u32(mem, slot + 0x30) + S.s8(mem, rec + 2) * 4) & 0xFFFFFFFF,
         )
-    ghoststep1d242(mem, e)
+    acidstep1d242(mem, e)
 
 
 def v_gm0():
@@ -3635,7 +3635,7 @@ def v_gm0():
     mem[A_REC2] = A_TX2
     mem[A_REC2 + 1] = A_TY2
     S.put16(mem, COUNT, 0)
-    ghostmove1d1ec(mem, e)
+    acidmove1d1ec(mem, e)
     assert S.u32(mem, A_SLOT + 0x2C) == A_REC2
     assert S.u32(mem, A_SLOT) == A_VN8
     assert S.u32(mem, A_SLOT + 4) == 0
@@ -3663,7 +3663,7 @@ def v_gm1():
     mem[A_REC + 1] = A_MY
     mem[A_REC + 2] = A_NEXT
     S.put16(mem, COUNT, 0)
-    ghostmove1d1ec(mem, e)
+    acidmove1d1ec(mem, e)
     assert S.u32(mem, A_SLOT + 0x2C) == A_REC
     assert S.u32(mem, A_SLOT) == A_V8
     assert S.u32(mem, A_SLOT + 4) == 0
@@ -3690,7 +3690,7 @@ def v_gm2():
     mem[A_REC3] = 10
     mem[A_REC3 + 1] = 30
     S.put16(mem, COUNT, 0)
-    ghostmove1d1ec(mem, e)
+    acidmove1d1ec(mem, e)
     assert S.u32(mem, A_SLOT + 0x2C) == A_REC3
     assert S.u32(mem, A_SLOT) == 0
     assert S.u32(mem, A_SLOT + 4) == A_V8
@@ -3702,13 +3702,13 @@ def v_gm2():
     ck("gm2 frame", "get32(mem, A_SLOT + 0x3Eu) == 0x20EC4u")
 
 
-def v_ghostmove():
+def v_acidmove():
     v_gm0()
     v_gm1()
     v_gm2()
 
 
-def ghostfree172c2(mem, base):
+def acidfree172c2(mem, base):
     """Run $172C2."""
     found = JMISS
     for c in range(Y_N):
@@ -3718,7 +3718,7 @@ def ghostfree172c2(mem, base):
     return found
 
 
-def stage_ghostfree(mem, statuses):
+def stage_acidfree(mem, statuses):
     for k, st in enumerate(statuses):
         mem[Y_BASE + k * Y_STRIDE + 0x18] = st
 
@@ -3726,40 +3726,40 @@ def stage_ghostfree(mem, statuses):
 def v_x0():
     # X0: all clear, the later entry wins.
     mem = fresh()
-    stage_ghostfree(mem, (0, 0, 0, 0, 0, 0, 0))
-    assert ghostfree172c2(mem, Y_BASE) == Y_BASE + 6 * Y_STRIDE
+    stage_acidfree(mem, (0, 0, 0, 0, 0, 0, 0))
+    assert acidfree172c2(mem, Y_BASE) == Y_BASE + 6 * Y_STRIDE
     print("    /* X0: all clear, later wins */")
-    ck("x0 last", "run_ghostfree() == Y_BASE + 6 * Y_STRIDE")
+    ck("x0 last", "run_acidfree() == Y_BASE + 6 * Y_STRIDE")
 
 
 def v_x1():
     # X1: first clear only.
     mem = fresh()
-    stage_ghostfree(mem, (0, 1, 2, 3, 4, 5, 6))
-    assert ghostfree172c2(mem, Y_BASE) == Y_BASE
+    stage_acidfree(mem, (0, 1, 2, 3, 4, 5, 6))
+    assert acidfree172c2(mem, Y_BASE) == Y_BASE
     print("    /* X1: first clear only */")
-    ck("x1 first", "run_ghostfree() == Y_BASE")
+    ck("x1 first", "run_acidfree() == Y_BASE")
 
 
 def v_x2():
     # X2: none clear returns -1.
     mem = fresh()
-    stage_ghostfree(mem, (1, 2, 3, 4, 5, 6, 7))
-    assert ghostfree172c2(mem, Y_BASE) == JMISS
+    stage_acidfree(mem, (1, 2, 3, 4, 5, 6, 7))
+    assert acidfree172c2(mem, Y_BASE) == JMISS
     print("    /* X2: none clear */")
-    ck("x2 miss", "run_ghostfree() == -1")
+    ck("x2 miss", "run_acidfree() == -1")
 
 
 def v_x3():
     # X3: scattered clears, the last one wins.
     mem = fresh()
-    stage_ghostfree(mem, (1, 0, 1, 0, 1, 0, 1))
-    assert ghostfree172c2(mem, Y_BASE) == Y_BASE + 5 * Y_STRIDE
+    stage_acidfree(mem, (1, 0, 1, 0, 1, 0, 1))
+    assert acidfree172c2(mem, Y_BASE) == Y_BASE + 5 * Y_STRIDE
     print("    /* X3: scattered clears, last wins */")
-    ck("x3 last", "run_ghostfree() == Y_BASE + 5 * Y_STRIDE")
+    ck("x3 last", "run_acidfree() == Y_BASE + 5 * Y_STRIDE")
 
 
-def v_ghostfree():
+def v_acidfree():
     v_x0()
     v_x1()
     v_x2()
@@ -3823,7 +3823,7 @@ def v_1778e():
     v_w2()
 
 
-# $17346 ghost transition spawner. Fixture addresses match
+# $17346 acid transition spawner. Fixture addresses match
 # tests/test_respawn.c; the terrain cells reuse the h0c
 # ground layout, but the height-table cap word is 0, so
 # every rcaba pass takes the zero arm and the rebuild
@@ -3835,7 +3835,7 @@ def v_1778e():
 # $1BB08 fold, $1CC62 via P.ground, $1D1EC, $1778E via
 # D.spack, $1B12A type-0x0E arm, $1A80A, $18E6C, $18F46,
 # $17346).
-H_GHOST = 0x2ED0  # seven stride-$42 ghost records
+H_ACID = 0x2ED0  # seven stride-$42 acid records
 H_GSTRIDE = 0x42
 H_LVLTAB = 0x2D00  # level table, 8 longs
 H_LV0 = 0x2D20  # fixed-arm entries mirroring L5[0:2]
@@ -3869,7 +3869,7 @@ H_SEED_RAND = 0x48D1  # seed after the single rand(2) draw
 
 def hitbox0e17346(mem, e, rec):
     """Run the $1B12A type-0x0E arm. Other types fall outside
-    the ghost fixtures and fail loudly. Width and height
+    the acid fixtures and fail loudly. Width and height
     stay zero in this arm, exactly like the ROM."""
     if S.s8(mem, rec) != H_BANK:
         raise AssertionError("unstaged hitbox type")
@@ -3916,7 +3916,7 @@ def unqueue17346(mem, e, bank, ident):
 
 
 def plant17346(mem, e, el, rec, pj):
-    """Plant one ghost record: the shared random/fixed
+    """Plant one acid record: the shared random/fixed
     body ($1BB08, $1CC62, $1D1EC, $1778E, $18E6C)."""
     S.put32(mem, rec + 0x2C, pj)
     S.put32(mem, rec + 0x30, pj)
@@ -3937,12 +3937,12 @@ def plant17346(mem, e, el, rec, pj):
     mem[rec + 0x1A] = 0
     S.put32(mem, rec + 0x28, 0)
     e["move"]["slot"] = rec
-    ghostmove1d1ec(mem, e["move"])
+    acidmove1d1ec(mem, e["move"])
     D.spack(mem, rec, rec + 0x28, e["pack"])
     spawnrec15a12(mem, e, H_BANK, S.s8(mem, rec + 0x19), hitbox0e17346)
 
 
-def ghostsweep17346(mem, e, c1, c2):
+def acidsweep17346(mem, e, c1, c2):
     """Run the $17346 stale-holder sweep. Returns the clear
     count so the vectors prove the sweep arm ran."""
     clears = 0
@@ -3959,7 +3959,7 @@ def ghostsweep17346(mem, e, c1, c2):
     return clears
 
 
-def ghostplace17346(mem, e, c1, c2):
+def acidplace17346(mem, e, c1, c2):
     """Run $17346. Entries whose window straddles the class
     pair plant through the random or fixed arm; anything
     the free scan refuses ends planting and runs the
@@ -3968,7 +3968,7 @@ def ghostplace17346(mem, e, c1, c2):
     el = S.u32(mem, e["lvl_tab"] + idx * 4)
     while S.s8(mem, el) != -1:
         if (
-            ghostheld1730c(mem, {"rec": el, "base": e["rec"]}) == 0
+            acidheld1730c(mem, {"rec": el, "base": e["rec"]}) == 0
             and (c2 == S.s8(mem, el) or c2 == S.s8(mem, el + 1))
             and (c1 < S.s8(mem, el) or S.s8(mem, el + 1) < c1)
         ):
@@ -3984,17 +3984,17 @@ def ghostplace17346(mem, e, c1, c2):
                 n = 1 if S.s8(mem, el + 6) == H_KIND5 else H_COPIES6
                 for j in range(n):
                     pj = S.u32(mem, tab + j * 4)
-                    rec = ghostfree172c2(mem, e["rec"])
+                    rec = acidfree172c2(mem, e["rec"])
                     if rec == JMISS:
-                        return ghostsweep17346(mem, e, c1, c2)
+                        return acidsweep17346(mem, e, c1, c2)
                     plant17346(mem, e, el, rec, pj)
             else:
-                rec = ghostfree172c2(mem, e["rec"])
+                rec = acidfree172c2(mem, e["rec"])
                 if rec == JMISS:
-                    return ghostsweep17346(mem, e, c1, c2)
+                    return acidsweep17346(mem, e, c1, c2)
                 plant17346(mem, e, el, rec, ptr)
         el += 8
-    return ghostsweep17346(mem, e, c1, c2)
+    return acidsweep17346(mem, e, c1, c2)
 
 
 def genv17346():
@@ -4027,7 +4027,7 @@ def genv17346():
 def env17346():
     mem = fresh()
     e = {
-        "rec": H_GHOST,
+        "rec": H_ACID,
         "lvl_tab": H_LVLTAB,
         "lvl_idx": H_LVIDX,
         "rand": H_RAND,
@@ -4062,7 +4062,7 @@ def base17346(mem, e):
     S.put16(mem, H_LVIDX, 0)
     S.put16(mem, H_RAND, H_SEED)
     for k in range(7):
-        r = H_GHOST + k * H_GSTRIDE
+        r = H_ACID + k * H_GSTRIDE
         mem[r + 0x19] = H_ID
     for k in range(0x20):
         mem[0x1300 + k] = NQTERM
@@ -4127,12 +4127,12 @@ def stage17346fixed(mem, e):
     mem[H_C1 + 6] = 2
     mem[H_C1 + 7] = 0
     S.put16(mem, H_LVIDX, 5)
-    r0 = H_GHOST
+    r0 = H_ACID
     mem[r0 + 0x18] = 1
     S.put16(mem, r0 + 0x34, 0x1A)
     mem[r0 + 0x19] = H_VID0
     S.put32(mem, r0 + 0x30, 0x00FF0000)
-    r1 = H_GHOST + H_GSTRIDE
+    r1 = H_ACID + H_GSTRIDE
     mem[r1 + 0x18] = 1
     S.put16(mem, r1 + 0x34, 0x05)
     S.put16(mem, r1 + 0x36, 0x20)
@@ -4155,12 +4155,12 @@ def stage17346random(mem, e):
     mem[H_CR + 6] = 2
     mem[H_CR + 7] = 0
     S.put16(mem, H_LVIDX, 2)
-    r0 = H_GHOST
+    r0 = H_ACID
     mem[r0 + 0x18] = 1
     S.put16(mem, r0 + 0x34, 0x25)
     mem[r0 + 0x19] = H_VID0
     S.put32(mem, r0 + 0x30, 0x00FF0000)
-    r1 = H_GHOST + H_GSTRIDE
+    r1 = H_ACID + H_GSTRIDE
     mem[r1 + 0x18] = 1
     S.put16(mem, r1 + 0x34, 0x20)
     mem[r1 + 0x19] = H_VID1
@@ -4168,62 +4168,62 @@ def stage17346random(mem, e):
 
 
 def vec17346(tag, mem, e, c1, c2):
-    clears = ghostplace17346(mem, e, c1, c2)
+    clears = acidplace17346(mem, e, c1, c2)
     assert clears == 1
     print(f"    /* {tag}: {clears} sweep clear */")
     for k in range(7):
-        r = H_GHOST + k * H_GSTRIDE
+        r = H_ACID + k * H_GSTRIDE
         ck(
             f"{tag} live{k}",
-            f"mem[H_GHOST + {k}u * H_GSTRIDE + 0x18u] == {mem[r + 0x18]}",
+            f"mem[H_ACID + {k}u * H_GSTRIDE + 0x18u] == {mem[r + 0x18]}",
         )
         ck(
             f"{tag} kind{k}",
-            f"mem[H_GHOST + {k}u * H_GSTRIDE + 0x1Bu] == {mem[r + 0x1B]}",
+            f"mem[H_ACID + {k}u * H_GSTRIDE + 0x1Bu] == {mem[r + 0x1B]}",
         )
         ck(
             f"{tag} x{k}",
-            f"get16(mem, H_GHOST + {k}u * H_GSTRIDE + 0x0Cu) == {S.u16(mem, r + 0x0C):#06x}",
+            f"get16(mem, H_ACID + {k}u * H_GSTRIDE + 0x0Cu) == {S.u16(mem, r + 0x0C):#06x}",
         )
         ck(
             f"{tag} y{k}",
-            f"get16(mem, H_GHOST + {k}u * H_GSTRIDE + 0x10u) == {S.u16(mem, r + 0x10):#06x}",
+            f"get16(mem, H_ACID + {k}u * H_GSTRIDE + 0x10u) == {S.u16(mem, r + 0x10):#06x}",
         )
         ck(
             f"{tag} v0_{k}",
-            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE) == {S.u32(mem, r):#010x}",
+            f"get32(mem, H_ACID + {k}u * H_GSTRIDE) == {S.u32(mem, r):#010x}",
         )
         ck(
             f"{tag} v1_{k}",
-            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE + 4u) == {S.u32(mem, r + 4):#010x}",
+            f"get32(mem, H_ACID + {k}u * H_GSTRIDE + 4u) == {S.u32(mem, r + 4):#010x}",
         )
         ck(
             f"{tag} gnd{k}",
-            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x14u) == {S.u32(mem, r + 0x14):#010x}",
+            f"get32(mem, H_ACID + {k}u * H_GSTRIDE + 0x14u) == {S.u32(mem, r + 0x14):#010x}",
         )
         ck(
             f"{tag} pk{k}",
-            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x28u) == {S.u32(mem, r + 0x28):#010x}",
+            f"get32(mem, H_ACID + {k}u * H_GSTRIDE + 0x28u) == {S.u32(mem, r + 0x28):#010x}",
         )
         ck(
             f"{tag} m{k}",
-            f"mem[H_GHOST + {k}u * H_GSTRIDE + 0x24u] == {mem[r + 0x24]} && mem[H_GHOST + {k}u * H_GSTRIDE + 0x25u] == {mem[r + 0x25]}",
+            f"mem[H_ACID + {k}u * H_GSTRIDE + 0x24u] == {mem[r + 0x24]} && mem[H_ACID + {k}u * H_GSTRIDE + 0x25u] == {mem[r + 0x25]}",
         )
         ck(
             f"{tag} fr{k}",
-            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x3Eu) == {S.u32(mem, r + 0x3E):#010x} && get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x3Au) == {S.u32(mem, r + 0x3A):#010x}",
+            f"get32(mem, H_ACID + {k}u * H_GSTRIDE + 0x3Eu) == {S.u32(mem, r + 0x3E):#010x} && get32(mem, H_ACID + {k}u * H_GSTRIDE + 0x3Au) == {S.u32(mem, r + 0x3A):#010x}",
         )
         ck(
             f"{tag} bd{k}",
-            f"get16(mem, H_GHOST + {k}u * H_GSTRIDE + 0x34u) == {S.u16(mem, r + 0x34):#06x} && get16(mem, H_GHOST + {k}u * H_GSTRIDE + 0x36u) == {S.u16(mem, r + 0x36):#06x}",
+            f"get16(mem, H_ACID + {k}u * H_GSTRIDE + 0x34u) == {S.u16(mem, r + 0x34):#06x} && get16(mem, H_ACID + {k}u * H_GSTRIDE + 0x36u) == {S.u16(mem, r + 0x36):#06x}",
         )
         ck(
             f"{tag} id{k}",
-            f"mem[H_GHOST + {k}u * H_GSTRIDE + 0x19u] == {mem[r + 0x19]}",
+            f"mem[H_ACID + {k}u * H_GSTRIDE + 0x19u] == {mem[r + 0x19]}",
         )
         ck(
             f"{tag} t{k}",
-            f"get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x2Cu) == {S.u32(mem, r + 0x2C):#010x} && get32(mem, H_GHOST + {k}u * H_GSTRIDE + 0x30u) == {S.u32(mem, r + 0x30):#010x}",
+            f"get32(mem, H_ACID + {k}u * H_GSTRIDE + 0x2Cu) == {S.u32(mem, r + 0x2C):#010x} && get32(mem, H_ACID + {k}u * H_GSTRIDE + 0x30u) == {S.u32(mem, r + 0x30):#010x}",
         )
     ck(
         f"{tag} g690",
@@ -4286,8 +4286,8 @@ def qpush26b66(mem, e, v):
 def qcy_env(c1, c2, level):
     """Build the $144E4 sub-envs for a derived class
     pair and level. Every arm reads the same pair; the
-    transplant, ghost, and seeder draws share one seed
-    cell. Ghost tables and $18FFA fixtures live in the
+    transplant, acid, and seeder draws share one seed
+    cell. Acid tables and $18FFA fixtures live in the
     grown Q_ block; everything else reuses the per-arm
     fixtures above. Transplant's own seed cell stays
     staged but unread."""
@@ -4295,7 +4295,7 @@ def qcy_env(c1, c2, level):
     marb["lvl_idx"] = Q_LVL
     foe = foeplace_env(c1, c2)
     foe["lvl_idx"] = Q_LVL
-    ghost = {
+    acid = {
         "rec": Y_BASE,
         "lvl_tab": Q_GTAB,
         "lvl_idx": Q_LVL,
@@ -4336,7 +4336,7 @@ def qcy_env(c1, c2, level):
     return {
         "marb": marb,
         "foe": foe,
-        "ghost": ghost,
+        "acid": acid,
         "drive": drive,
         "seed": seed,
         "clear": recclr_env(),
@@ -4356,7 +4356,7 @@ def qcy_pair(mem, p1, p2):
 
 def base144e4(mem):
     """Stage the $144E4 shared cells: pointer holder and
-    table, level word, flag byte, qpush queue, ghost
+    table, level word, flag byte, qpush queue, acid
     tables, and the full $18FFA fixture block."""
     S.put32(mem, Q_PTR474, Q_PIB)
     S.put16(mem, Q_PIB + 0x18, 0)
@@ -4414,7 +4414,7 @@ def qcy144e4(mem, e, p1, p2):
         return c1, c2
     marbplace15a12(mem, e["marb"])
     foeplace14c46(mem, e["foe"])
-    ghostplace17346(mem, e["ghost"], c1, c2)
+    acidplace17346(mem, e["acid"], c1, c2)
     transplant12dfa(mem, e["drive"])
     lvl = S.u16(mem, e["lvl"])
     if lvl == QC_LVL3:
@@ -4510,7 +4510,7 @@ def stage_qc0(mem):
 
 def check_qc0(mem):
     # Q0 checks: marble plants slot 1 and sweeps slot 0,
-    # foe and ghost sweeps hit, drive plants and sweeps,
+    # foe and acid sweeps hit, drive plants and sweeps,
     # push 8 lands.
     s = V_BASE + V_STRIDE
     assert S.u32(mem, s + 0x6E) == P_PTR
@@ -4565,7 +4565,7 @@ def emit_qc0():
     ck("q0 slot", "mem[P_SSP + 1u] == 1")
     ck("q0 foe", "mem[J_BASE + 0x18] == 0")
     ck("q0 fentry", "mem[Z_KE] == 0")
-    ck("q0 ghost", "mem[Y_BASE + 0x18] == 0")
+    ck("q0 acid", "mem[Y_BASE + 0x18] == 0")
     ck("q0 gentry", "mem[Q_GE] == 0")
     ck("q0 drive", "get32(mem, D_REC + 0x3Au) == 0x1E000u")
     ck("q0 dswept", "mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0")
@@ -4589,7 +4589,7 @@ def v_qc0():
 def stage_qc1(mem):
     # Q1 staging: level 3 with a straddling marble entry
     # past a sweep miss, a hitting foe sweep, a missing
-    # ghost sweep, and a missing drive sweep.
+    # acid sweep, and a missing drive sweep.
     S.put16(mem, Q_LVL, QC_LVL3)
     stage_place_common(mem)
     S.put32(mem, P_LVL + QC_LVL3 * 4, Q_MLV)
@@ -4627,7 +4627,7 @@ def stage_qc1(mem):
 
 def check_qc1(mem):
     # Q1 checks: marble plants slot 1 past a sweep miss,
-    # the foe sweep hits around ghost and drive misses,
+    # the foe sweep hits around acid and drive misses,
     # push 9 lands.
     s = V_BASE + V_STRIDE
     assert S.u32(mem, s + 0x6E) == P_PTR
@@ -4664,7 +4664,7 @@ def check_qc1(mem):
     ck("q1 slot", "mem[P_SSP + 1u] == 1")
     ck("q1 foe", "mem[J_BASE + 0x18] == 0")
     ck("q1 fentry", "mem[Z_KE] == 0")
-    ck("q1 ghost", "mem[Y_BASE + 0x18] == 1")
+    ck("q1 acid", "mem[Y_BASE + 0x18] == 1")
     ck("q1 gqueue", "mem[Q_GQ] == 0xFF")
     ck("q1 drive", "get32(mem, D_REC + 0x3Au) == 0x1E000u")
     ck("q1 dmiss", "mem[H_BASE + 3u * H_STRIDE + 0x18u] == 1")
@@ -4879,7 +4879,7 @@ def check_qc4(mem):
     print("    /* Q4: equal pair, total no-op */")
     ck("q4 marble", "mem[V_BASE + 0x18] == 1")
     ck("q4 foe", "mem[J_BASE + 0x18] == 1")
-    ck("q4 ghost", "mem[Y_BASE + 0x18] == 1")
+    ck("q4 acid", "mem[Y_BASE + 0x18] == 1")
     ck("q4 drive", "mem[H_BASE + 3u * H_STRIDE + 0x18u] == 1")
     ck("q4 record", "mem[N_REC + 0x18] == 1")
     ck("q4 queue", "mem[N_Q] == 0")
@@ -4909,12 +4909,12 @@ def v_qcy():
 
 # $144E4 transition dispatcher. Fixture addresses match
 # tests/test_setup.c: the per-arm tables reuse that
-# file's fixtures, while the ghost tables, the $18FFA
+# file's fixtures, while the acid tables, the $18FFA
 # records, the shared queue and spawn table, the $26B66
 # cells, and the level/pointer/flag cells live in the
 # grown Q_ block. No stubs: every arm reuses its own
 # verified mirror, and the level gates transcribe $144E4.
-Q_GTAB = 0x3E00  # ghost level table, 8 empty lists
+Q_GTAB = 0x3E00  # acid level table, 8 empty lists
 Q_GTERM = 0x3E20  # empty entry terminator
 Q_GRAND = 0x3E22  # shared RNG seed word
 Q_18R = 0x3E24  # $18FFA nine stride-$28 records
@@ -4939,9 +4939,9 @@ Q_PTR474 = 0x4192  # $400474 holder cell
 Q_PIB = 0x4196  # height-table pointer target
 Q_LVL = 0x41B6  # $400394 level word
 Q_FLAG = 0x41B8  # $400762 flag byte
-Q_GQ = 0x41B9  # ghost sweep queue: index plus terminator
-Q_GT1 = 0x41BC  # ghost queue order table, one long
-Q_GE = 0x41C0  # ghost queue entry cell: bank plus id
+Q_GQ = 0x41B9  # acid sweep queue: index plus terminator
+Q_GT1 = 0x41BC  # acid queue order table, one long
+Q_GE = 0x41C0  # acid queue entry cell: bank plus id
 Q_MLV = 0x41C2  # vector marble entry block, clear of P_LVL
 Q_DLV = 0x41CC  # vector drive entry block, clear of D_LVL
 Q_SEED = 0x1234  # shared RNG seed
@@ -5661,12 +5661,12 @@ def run_vectors():
     v_foefree()
     v_foeheld()
     v_foeplace()
-    v_ghostheld()
-    v_ghostfree()
+    v_acidheld()
+    v_acidfree()
     v_17346()
     v_1778e()
-    v_ghoststep()
-    v_ghostmove()
+    v_acidstep()
+    v_acidmove()
     v_plantrec()
     v_helper()
     v_tabcopy()

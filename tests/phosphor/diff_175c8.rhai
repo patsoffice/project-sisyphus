@@ -1,5 +1,5 @@
 // diff_175c8.rhai - ROM-vs-C differential for the $175C8
-// ghost-home leaf. Pokes fixtures into work RAM, calls
+// acid-home leaf. Pokes fixtures into work RAM, calls
 // the entry, then asserts registers and memory. Throws on
 // mismatch.
 //

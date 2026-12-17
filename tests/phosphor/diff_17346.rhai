@@ -1,6 +1,6 @@
 // diff_17346.rhai - ROM-vs-C differential for the $17346
-// ghost transition spawner. Stages the seven stride-$42
-// ghost records at $401482 (dead, plus sweep victims),
+// acid transition spawner. Stages the seven stride-$42
+// acid records at $401482 (dead, plus sweep victims),
 // the level word $400394, the RNG seed $4003A6, the
 // ground cells, a zero-cap height table, an empty queue
 // at $4003BC, and a zeroed spawn table at $4001DC, calls
@@ -32,7 +32,7 @@
 
 import "mach" as h;
 
-// Stage the seven ghost records: all dead with id 7,
+// Stage the seven acid records: all dead with id 7,
 // record 0 live with the given sweep words and id,
 // record 1 live with idle words and id.
 fn stage_recs(m, w0, w136, id0, id1) {

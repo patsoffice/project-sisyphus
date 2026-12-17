@@ -18,7 +18,7 @@
 //   nslots  the word at $400396, re-read every iteration
 //   go      $400760          go64     $400764
 //   rec     $401650, stride $10 for $24 records, running to
-//           $401890 where the ghost table starts
+//           $401890 where the acid table starts
 //   t6      $243E6    t7   $242C6    t8   $24406
 //   t9      $2442A    t11  $2444E    t9b  $243F6
 //   rng     the word at $4003A6, inside $13A98

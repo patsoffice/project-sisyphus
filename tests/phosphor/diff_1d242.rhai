@@ -1,5 +1,5 @@
 // diff_1d242.rhai - ROM-vs-C differential for the $1D242
-// ghost stepper. Stages a scratch slot, its target
+// acid stepper. Stages a scratch slot, its target
 // record, and the player scan pair, calls the entry, then
 // asserts the velocity longs, the stamped frame, the
 // link, and the flag byte. Throws on mismatch.

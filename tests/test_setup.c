@@ -621,14 +621,14 @@ static int32_t run_fheld(void)
 }
 
 /* $1730C fixture map, mirroring tests/models/setup_model.py:
- * caller entry plus seven stride-$42 ghost records. */
+ * caller entry plus seven stride-$42 acid records. */
 #define Y_BASE 0x3B5Cu
 #define Y_STRIDE 0x42u
 #define Y_N 7u
 #define Y_REC 0x3D24u
 #define Y_WANT 0x1F000u
 
-static void base_ghost(uint32_t want)
+static void base_acid(uint32_t want)
 {
     unsigned int k;
 
@@ -641,24 +641,24 @@ static void base_ghost(uint32_t want)
     }
 }
 
-static void live_ghost(unsigned int k, uint32_t ptr)
+static void live_acid(unsigned int k, uint32_t ptr)
 {
     mem_image[Y_BASE + k * Y_STRIDE + 0x18u] = 1;
     put32(mem_image, Y_BASE + k * Y_STRIDE + 0x30u, ptr);
 }
 
-static int32_t run_ghostheld(void)
+static int32_t run_acidheld(void)
 {
-    struct sis_ghostheld t;
+    struct sis_acidheld t;
 
     memset(&t, 0, sizeof t);
     t.mem = mem_image;
     t.rec_addr = Y_REC;
     t.base_addr = Y_BASE;
-    return sis_ghostheld(&t);
+    return sis_acidheld(&t);
 }
 
-static void base_ghostfree(uint8_t s0, uint8_t s1, uint8_t s2, uint8_t s3,
+static void base_acidfree(uint8_t s0, uint8_t s1, uint8_t s2, uint8_t s3,
                           uint8_t s4, uint8_t s5, uint8_t s6)
 {
     uint8_t s[7];
@@ -678,14 +678,14 @@ static void base_ghostfree(uint8_t s0, uint8_t s1, uint8_t s2, uint8_t s3,
     }
 }
 
-static int32_t run_ghostfree(void)
+static int32_t run_acidfree(void)
 {
-    struct sis_ghostfree t;
+    struct sis_acidfree t;
 
     memset(&t, 0, sizeof t);
     t.mem = mem_image;
     t.base_addr = Y_BASE;
-    return sis_ghostfree(&t);
+    return sis_acidfree(&t);
 }
 
 /* $1D242 fixture map, mirroring tests/models/setup_model.py:
@@ -705,7 +705,7 @@ static int32_t run_ghostfree(void)
 #define A_TBL2 0x3DD8u
 #define A_REC3 0x3DD0u
 
-static struct sis_ghoststep gstep;
+static struct sis_acidstep gstep;
 
 static void base_gstep(void)
 {
@@ -718,10 +718,10 @@ static void base_gstep(void)
 
 static void run_gstep(void)
 {
-    sis_ghoststep(&gstep);
+    sis_acidstep(&gstep);
 }
 
-static struct sis_ghostmove gmove;
+static struct sis_acidmove gmove;
 
 static void base_gmove(void)
 {
@@ -734,7 +734,7 @@ static void base_gmove(void)
 
 static void run_gmove(void)
 {
-    sis_ghostmove(&gmove);
+    sis_acidmove(&gmove);
 }
 
 /* $1778E fixture map, mirroring tests/models/setup_model.py:
@@ -1934,7 +1934,7 @@ static void check_region(const char *label, uint32_t base,
 }
 
 /* $144E4 fixture map, mirroring tests/models/setup_model.py:
- * ghost tables, $18FFA records, shared queue and spawn,
+ * acid tables, $18FFA records, shared queue and spawn,
  * $26B66 cells, level/pointer/flag cells, and the vector
  * entry blocks clear of the per-arm tables. The image
  * grows to 0x4500 for the Q_ block ending at 0x41D3. */
@@ -1982,7 +1982,7 @@ static struct sis_ext_tables q_hbox_f;
 static struct sis_1bb08 q_pub_g;
 static struct sis_respawn q_rsp_g;
 static struct sis_1778e q_pk_g;
-static struct sis_ghostmove q_mv_g;
+static struct sis_acidmove q_mv_g;
 static struct sis_spawn q_spn_g;
 static struct sis_ext_tables q_hbox_g;
 static struct sis_foe q_foe_s;
@@ -2278,21 +2278,21 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level, int c1,
     t.foe.spawn = &q_spn_f;
     t.foe.unq = Z_KQ;
     t.foe.unt1 = Z_KT1;
-    t.ghost.rec = Y_BASE;
-    t.ghost.lvl_tab = Q_GTAB;
-    t.ghost.lvl_idx = Q_LVL;
-    t.ghost.randcell = Q_GRAND;
-    t.ghost.t62 = Q_GTERM;
-    t.ghost.t66 = Q_GTERM;
-    t.ghost.t6a = Q_GTERM;
-    t.ghost.t82 = Q_GTERM;
-    t.ghost.pub = q_pub_g;
-    t.ghost.ground = q_rsp_g;
-    t.ghost.move = q_mv_g;
-    t.ghost.pack = q_pk_g;
-    t.ghost.spawn = q_spn_g;
-    t.ghost.unq = Q_GQ;
-    t.ghost.unt1 = Q_GT1;
+    t.acid.rec = Y_BASE;
+    t.acid.lvl_tab = Q_GTAB;
+    t.acid.lvl_idx = Q_LVL;
+    t.acid.randcell = Q_GRAND;
+    t.acid.t62 = Q_GTERM;
+    t.acid.t66 = Q_GTERM;
+    t.acid.t6a = Q_GTERM;
+    t.acid.t82 = Q_GTERM;
+    t.acid.pub = q_pub_g;
+    t.acid.ground = q_rsp_g;
+    t.acid.move = q_mv_g;
+    t.acid.pack = q_pk_g;
+    t.acid.spawn = q_spn_g;
+    t.acid.unq = Q_GQ;
+    t.acid.unt1 = Q_GT1;
     t.drive.mem = mem_image;
     t.drive.lvl_tab = D_LVL;
     t.drive.level = (uint16_t)level;
@@ -3713,54 +3713,54 @@ int main(void)
 
     /* L0: first holder reports 1 */
     base_mem(1);
-    base_ghost(Y_WANT);
-    live_ghost(0, Y_WANT);
-    check((run_ghostheld() == 1), "l0 hit");
+    base_acid(Y_WANT);
+    live_acid(0, Y_WANT);
+    check((run_acidheld() == 1), "l0 hit");
 
     /* L1: last holder reports 1 */
     base_mem(1);
-    base_ghost(Y_WANT);
-    live_ghost(6, Y_WANT);
-    check((run_ghostheld() == 1), "l1 hit");
+    base_acid(Y_WANT);
+    live_acid(6, Y_WANT);
+    check((run_acidheld() == 1), "l1 hit");
 
     /* L2: live miss reports 0 */
     base_mem(1);
-    base_ghost(Y_WANT);
-    live_ghost(0, Y_WANT + 1u);
-    live_ghost(1, Y_WANT + 2u);
-    live_ghost(2, Y_WANT + 3u);
-    live_ghost(3, Y_WANT + 4u);
-    live_ghost(4, Y_WANT + 5u);
-    live_ghost(5, Y_WANT + 6u);
-    live_ghost(6, Y_WANT + 7u);
-    check((run_ghostheld() == 0), "l2 miss");
+    base_acid(Y_WANT);
+    live_acid(0, Y_WANT + 1u);
+    live_acid(1, Y_WANT + 2u);
+    live_acid(2, Y_WANT + 3u);
+    live_acid(3, Y_WANT + 4u);
+    live_acid(4, Y_WANT + 5u);
+    live_acid(5, Y_WANT + 6u);
+    live_acid(6, Y_WANT + 7u);
+    check((run_acidheld() == 0), "l2 miss");
 
     /* L3: dead match reports 0 */
     base_mem(1);
-    base_ghost(Y_WANT);
+    base_acid(Y_WANT);
     put32(mem_image, Y_BASE + 0x30u, Y_WANT);
-    live_ghost(3, Y_WANT + 1u);
-    check((run_ghostheld() == 0), "l3 dead");
+    live_acid(3, Y_WANT + 1u);
+    check((run_acidheld() == 0), "l3 dead");
 
     /* X0: all clear, the later entry wins */
     base_mem(1);
-    base_ghostfree(0, 0, 0, 0, 0, 0, 0);
-    check((run_ghostfree() == (int32_t)(Y_BASE + 6u * Y_STRIDE)), "x0 last");
+    base_acidfree(0, 0, 0, 0, 0, 0, 0);
+    check((run_acidfree() == (int32_t)(Y_BASE + 6u * Y_STRIDE)), "x0 last");
 
     /* X1: first clear only */
     base_mem(1);
-    base_ghostfree(0, 1, 2, 3, 4, 5, 6);
-    check((run_ghostfree() == (int32_t)Y_BASE), "x1 first");
+    base_acidfree(0, 1, 2, 3, 4, 5, 6);
+    check((run_acidfree() == (int32_t)Y_BASE), "x1 first");
 
     /* X2: none clear */
     base_mem(1);
-    base_ghostfree(1, 2, 3, 4, 5, 6, 7);
-    check((run_ghostfree() == -1), "x2 miss");
+    base_acidfree(1, 2, 3, 4, 5, 6, 7);
+    check((run_acidfree() == -1), "x2 miss");
 
     /* X3: scattered clears, the last one wins */
     base_mem(1);
-    base_ghostfree(1, 0, 1, 0, 1, 0, 1);
-    check((run_ghostfree() == (int32_t)(Y_BASE + 5u * Y_STRIDE)), "x3 last");
+    base_acidfree(1, 0, 1, 0, 1, 0, 1);
+    check((run_acidfree() == (int32_t)(Y_BASE + 5u * Y_STRIDE)), "x3 last");
 
     /* A0: x-first step toward +x */
     base_mem(1);
@@ -4753,7 +4753,7 @@ int main(void)
         check((mem[P_SSP + 1u] == 1), "q0 spawn slot");
         check((mem[J_BASE + 0x18] == 0), "q0 foe");
         check((mem[Z_KE] == 0), "q0 fentry");
-        check((mem[Y_BASE + 0x18] == 0), "q0 ghost");
+        check((mem[Y_BASE + 0x18] == 0), "q0 acid");
         check((mem[Q_GE] == 0), "q0 gentry");
         check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "q0 drive");
         check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0), "q0 dswept");
@@ -4766,7 +4766,7 @@ int main(void)
         const uint8_t *mem = mem_image;
 
         /* Q1: level 3, pair (0, 0x29): marble plants past
-         * a sweep miss, the foe sweep hits around ghost
+         * a sweep miss, the foe sweep hits around acid
          * and drive misses, push 9. */
         base_qcy();
         put16(mem_image, Q_LVL, 3);
@@ -4828,7 +4828,7 @@ int main(void)
         check((mem[P_SSP + 1u] == 1), "q1 spawn slot");
         check((mem[J_BASE + 0x18] == 0), "q1 foe");
         check((mem[Z_KE] == 0), "q1 fentry");
-        check((mem[Y_BASE + 0x18] == 1), "q1 ghost");
+        check((mem[Y_BASE + 0x18] == 1), "q1 acid");
         check((mem[Q_GQ] == 0xFF), "q1 gqueue");
         check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "q1 drive");
         check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 1), "q1 dmiss");
@@ -5051,7 +5051,7 @@ int main(void)
         run_qcy(0x100, 0x100, 3, 0x10, 0x10);
         check((mem[V_BASE + 0x18] == 1), "q4 marble");
         check((mem[J_BASE + 0x18] == 1), "q4 foe");
-        check((mem[Y_BASE + 0x18] == 1), "q4 ghost");
+        check((mem[Y_BASE + 0x18] == 1), "q4 acid");
         check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 1), "q4 drive");
         check((mem[N_REC + 0x18] == 1), "q4 record");
         check((mem[N_Q] == 0), "q4 queue");

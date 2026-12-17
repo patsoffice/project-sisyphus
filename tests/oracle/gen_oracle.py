@@ -205,7 +205,7 @@ def gen_262b2(rom):
             put32(img, 0x400A50 + m * 4, cursor)
             img[cursor - BASE:cursor - BASE + len(tables[m])] = tables[m]
             cursor += len(tables[m])
-        assert cursor <= 0x401482, "tables overflow into the ghost records"
+        assert cursor <= 0x401482, "tables overflow into the acid records"
         if cls == 0:
             put16(img, 0x400396, 0)
         elif cls == 1:

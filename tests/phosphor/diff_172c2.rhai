@@ -1,6 +1,6 @@
 // diff_172c2.rhai - ROM-vs-C differential for the $172C2
-// ghost free-slot scan. Pokes the +0x18 status bytes of
-// the seven ghost slots at $401482, calls the entry, then
+// acid free-slot scan. Pokes the +0x18 status bytes of
+// the seven acid slots at $401482, calls the entry, then
 // asserts D0 holds the last clear slot or -1. Throws on
 // mismatch.
 //

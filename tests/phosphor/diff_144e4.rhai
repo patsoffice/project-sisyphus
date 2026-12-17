@@ -9,7 +9,7 @@
 //
 // The live level lists shape every case, all read out of
 // the ROM above: marble L3 holds one (0x0C, 0x23) entry,
-// marble L4 is empty, foe L3/L4 are empty, ghost L3/L4 are
+// marble L4 is empty, foe L3/L4 are empty, acid L3/L4 are
 // empty, drive L3 has no 0x29 class, drive L4 has no 0x20
 // or 0x10 class. The free tables are ROM ($1EFFE marble,
 // $1F006 foe), so the per-entry free scans cannot fault.
@@ -50,7 +50,7 @@ fn stage_push(m) {
 
 // Stage every sweep record dead: two stride-$7C marble
 // records, four stride-$60 foe records, seven stride-$42
-// ghost records, and twenty-five stride-$56 drive records.
+// acid records, and twenty-five stride-$56 drive records.
 fn stage_dead(m) {
     for k in 0..2 {
         h::poke8(m, 0x4009A4 + k * 0x7C + 0x18, 0);
@@ -135,7 +135,7 @@ if h::rd16(m, 0x4003A6) != 0x1234 {
 print("d0 ok");
 
 // D1: level 3, pair (0, 0x29). The marble (0x0C, 0x23)
-// entry misses, foe and ghost lists are empty, and no
+// entry misses, foe and acid lists are empty, and no
 // drive L3 entry holds 0x29, so nothing plants; the
 // sweeps find every record dead; push 9 lands.
 stage_holder(m);
@@ -167,7 +167,7 @@ if m.read(0, 0x401302 + 0x18) != 0 {
     throw "d1: want foe kept";
 }
 if m.read(0, 0x401482 + 0x18) != 0 {
-    throw "d1: want ghost kept";
+    throw "d1: want acid kept";
 }
 if m.read(0, 0x400A9C + 0x18) != 0 {
     throw "d1: want drive kept";
@@ -268,7 +268,7 @@ if m.read(0, 0x401302 + 0x18) != 0 {
     throw "d2: want foe kept";
 }
 if m.read(0, 0x401482 + 0x18) != 0 {
-    throw "d2: want ghost kept";
+    throw "d2: want acid kept";
 }
 if m.read(0, 0x400A9C + 0x18) != 0 {
     throw "d2: want drive kept";
@@ -315,7 +315,7 @@ if m.read(0, 0x401302 + 0x18) != 0 {
     throw "d3: want foe kept";
 }
 if m.read(0, 0x401482 + 0x18) != 0 {
-    throw "d3: want ghost kept";
+    throw "d3: want acid kept";
 }
 if m.read(0, 0x400A9C + 0x18) != 0 {
     throw "d3: want drive kept";

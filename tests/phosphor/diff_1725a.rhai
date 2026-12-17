@@ -1,4 +1,4 @@
-// diff_1725a.rhai - ROM-vs-C differential for $1725A, the ghost
+// diff_1725a.rhai - ROM-vs-C differential for $1725A, the acid
 // record tick, ported as sis_1725a. Throws on mismatch.
 //
 // Usage:
@@ -12,7 +12,7 @@
 // clears, a limit ABOVE 2 is clamped to 1, and the sequence
 // pointer at +0x3A advances by one long. Landing on the
 // $FFFFFFFF terminator reloads +0x3A from +0x3E, folds the
-// velocity into the position, and runs the ghost mover. The
+// velocity into the position, and runs the acid mover. The
 // packer at the end runs for every live record either way.
 //
 // THE CLAMP IS THE ODD ONE. It rewrites the very limit the
@@ -107,7 +107,7 @@ h::poke32(m, SEQ + 4, 0xFFFFFFFF);
 h::poke32(m, REC, 0x10000);
 h::poke32(m, REC + 0x0C, 0x40000);
 call_1725a(m, REC, "j5");
-// Not +0x3A: $1725A reloads it from +0x3E, but the ghost mover
+// Not +0x3A: $1725A reloads it from +0x3E, but the acid mover
 // it then calls advances that same cell to a ROM sequence of its
 // own, so the reload is not observable from out here. The fold
 // is, and only the terminator branch performs it.

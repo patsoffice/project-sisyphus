@@ -852,14 +852,14 @@ static void v_scatter(void)
 }
 
 /* $17346 fixture map, mirroring
- * tests/models/setup_model.py: the seven stride-$42 ghost
+ * tests/models/setup_model.py: the seven stride-$42 acid
  * records, the level table plus fixed and random entry
  * lists, the fixed spawn tables, the position chains,
  * the RNG cell, the level index, the height-table target,
  * the publish block, the hitbox tables, and the giant
  * overlap box. Terrain, queue, spawn, publish, and
  * player-scan cells reuse the fixtures above. */
-#define H_GHOST 0x2ED0u
+#define H_ACID 0x2ED0u
 #define H_GSTRIDE 0x42u
 #define H_LVLTAB 0x2D00u
 #define H_LV0 0x2D20u
@@ -897,7 +897,7 @@ static void base17346(struct sis_17346 *t)
     put16(mem, H_LVIDX, 0);
     put16(mem, H_RAND, 0x1234u);
     for (k = 0; k < 7; k++)
-        mem[H_GHOST + (uint32_t)k * H_GSTRIDE + 0x19u] = 7;
+        mem[H_ACID + (uint32_t)k * H_GSTRIDE + 0x19u] = 7;
     for (i = 0; i < 0x20u; i++)
         mem[Q3BC + i] = 0xFFu;
     for (i = 0; i < 0x1Cu; i++)
@@ -938,7 +938,7 @@ static void base17346(struct sis_17346 *t)
     put16(mem, H_BOX + 8u, 0x03E8u);
     put16(mem, H_BOX + 10u, 0x03E8u);
     put16(mem, KCNT, 0);
-    t->rec = H_GHOST;
+    t->rec = H_ACID;
     t->lvl_tab = H_LVLTAB;
     t->lvl_idx = H_LVIDX;
     t->randcell = H_RAND;
@@ -979,8 +979,8 @@ static void put_foe_entry(uint32_t e, uint8_t b0, uint8_t b1,
 
 static void stage17346fixed(void)
 {
-    uint32_t r0 = H_GHOST;
-    uint32_t r1 = H_GHOST + H_GSTRIDE;
+    uint32_t r0 = H_ACID;
+    uint32_t r1 = H_ACID + H_GSTRIDE;
 
     put_foe_entry(H_LV0, 0, 0x19u, H_C0, 3);
     put_foe_entry(H_LV0 + 8u, 0, 0x19u, H_C1, 3);
@@ -1015,8 +1015,8 @@ static void stage17346fixed(void)
 static void stage17346random(void)
 {
     unsigned int j;
-    uint32_t r0 = H_GHOST;
-    uint32_t r1 = H_GHOST + H_GSTRIDE;
+    uint32_t r0 = H_ACID;
+    uint32_t r1 = H_ACID + H_GSTRIDE;
 
     put_foe_entry(H_LV2, 0x0Eu, 0x24u, 0, 5);
     for (j = 1; j < 6; j++)
@@ -1042,8 +1042,8 @@ static void stage17346random(void)
     put32(mem, r1 + 0x30u, 0x00FF0000ul);
 }
 
-/* Ghost transition spawner: fixed-arm plant plus sweep. */
-static void v_ghost17346(void)
+/* Acid transition spawner: fixed-arm plant plus sweep. */
+static void v_acid17346(void)
 {
     struct sis_17346 t;
 
@@ -1051,97 +1051,97 @@ static void v_ghost17346(void)
     stage17346fixed();
     sis_17346(mem, 0x1A, 0, &t);
     /* gh0: 1 sweep clear */
-    check((mem[H_GHOST + 0u * H_GSTRIDE + 0x18u] == 0), "gh0 live0");
-    check((mem[H_GHOST + 0u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind0");
-    check((get16(mem, H_GHOST + 0u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh0 x0");
-    check((get16(mem, H_GHOST + 0u * H_GSTRIDE + 0x10u) == 0x0000), "gh0 y0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE) == 0x00000000), "gh0 v0_0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x28u) == 0x00000000), "gh0 pk0");
-    check((mem[H_GHOST + 0u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 0u * H_GSTRIDE + 0x25u] == 0), "gh0 m0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh0 fr0");
-    check((get16(mem, H_GHOST + 0u * H_GSTRIDE + 0x34u) == 0x001a && get16(mem, H_GHOST + 0u * H_GSTRIDE + 0x36u) == 0x0000), "gh0 bd0");
-    check((mem[H_GHOST + 0u * H_GSTRIDE + 0x19u] == 65), "gh0 id0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x30u) == 0x00ff0000), "gh0 t0");
-    check((mem[H_GHOST + 1u * H_GSTRIDE + 0x18u] == 1), "gh0 live1");
-    check((mem[H_GHOST + 1u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind1");
-    check((get16(mem, H_GHOST + 1u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh0 x1");
-    check((get16(mem, H_GHOST + 1u * H_GSTRIDE + 0x10u) == 0x0000), "gh0 y1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE) == 0x00000000), "gh0 v0_1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x28u) == 0x00000000), "gh0 pk1");
-    check((mem[H_GHOST + 1u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 1u * H_GSTRIDE + 0x25u] == 0), "gh0 m1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh0 fr1");
-    check((get16(mem, H_GHOST + 1u * H_GSTRIDE + 0x34u) == 0x0005 && get16(mem, H_GHOST + 1u * H_GSTRIDE + 0x36u) == 0x0020), "gh0 bd1");
-    check((mem[H_GHOST + 1u * H_GSTRIDE + 0x19u] == 66), "gh0 id1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x30u) == 0x00ff0000), "gh0 t1");
-    check((mem[H_GHOST + 2u * H_GSTRIDE + 0x18u] == 0), "gh0 live2");
-    check((mem[H_GHOST + 2u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind2");
-    check((get16(mem, H_GHOST + 2u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh0 x2");
-    check((get16(mem, H_GHOST + 2u * H_GSTRIDE + 0x10u) == 0x0000), "gh0 y2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE) == 0x00000000), "gh0 v0_2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x28u) == 0x00000000), "gh0 pk2");
-    check((mem[H_GHOST + 2u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 2u * H_GSTRIDE + 0x25u] == 0), "gh0 m2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh0 fr2");
-    check((get16(mem, H_GHOST + 2u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_GHOST + 2u * H_GSTRIDE + 0x36u) == 0x0000), "gh0 bd2");
-    check((mem[H_GHOST + 2u * H_GSTRIDE + 0x19u] == 7), "gh0 id2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x30u) == 0x00000000), "gh0 t2");
-    check((mem[H_GHOST + 3u * H_GSTRIDE + 0x18u] == 0), "gh0 live3");
-    check((mem[H_GHOST + 3u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind3");
-    check((get16(mem, H_GHOST + 3u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh0 x3");
-    check((get16(mem, H_GHOST + 3u * H_GSTRIDE + 0x10u) == 0x0000), "gh0 y3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE) == 0x00000000), "gh0 v0_3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x28u) == 0x00000000), "gh0 pk3");
-    check((mem[H_GHOST + 3u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 3u * H_GSTRIDE + 0x25u] == 0), "gh0 m3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh0 fr3");
-    check((get16(mem, H_GHOST + 3u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_GHOST + 3u * H_GSTRIDE + 0x36u) == 0x0000), "gh0 bd3");
-    check((mem[H_GHOST + 3u * H_GSTRIDE + 0x19u] == 7), "gh0 id3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x30u) == 0x00000000), "gh0 t3");
-    check((mem[H_GHOST + 4u * H_GSTRIDE + 0x18u] == 0), "gh0 live4");
-    check((mem[H_GHOST + 4u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind4");
-    check((get16(mem, H_GHOST + 4u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh0 x4");
-    check((get16(mem, H_GHOST + 4u * H_GSTRIDE + 0x10u) == 0x0000), "gh0 y4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE) == 0x00000000), "gh0 v0_4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x28u) == 0x00000000), "gh0 pk4");
-    check((mem[H_GHOST + 4u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 4u * H_GSTRIDE + 0x25u] == 0), "gh0 m4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh0 fr4");
-    check((get16(mem, H_GHOST + 4u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_GHOST + 4u * H_GSTRIDE + 0x36u) == 0x0000), "gh0 bd4");
-    check((mem[H_GHOST + 4u * H_GSTRIDE + 0x19u] == 7), "gh0 id4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x30u) == 0x00000000), "gh0 t4");
-    check((mem[H_GHOST + 5u * H_GSTRIDE + 0x18u] == 1), "gh0 live5");
-    check((mem[H_GHOST + 5u * H_GSTRIDE + 0x1Bu] == 3), "gh0 kind5");
-    check((get16(mem, H_GHOST + 5u * H_GSTRIDE + 0x0Cu) == 0x0190), "gh0 x5");
-    check((get16(mem, H_GHOST + 5u * H_GSTRIDE + 0x10u) == 0x0158), "gh0 y5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE) == 0x00080000), "gh0 v0_5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x28u) == 0x0050ff20), "gh0 pk5");
-    check((mem[H_GHOST + 5u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 5u * H_GSTRIDE + 0x25u] == 2), "gh0 m5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x3Eu) == 0x00020ea4 && get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x3Au) == 0x00020ea4), "gh0 fr5");
-    check((get16(mem, H_GHOST + 5u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_GHOST + 5u * H_GSTRIDE + 0x36u) == 0x0019), "gh0 bd5");
-    check((mem[H_GHOST + 5u * H_GSTRIDE + 0x19u] == 7), "gh0 id5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x2Cu) == 0x00002ddc && get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x30u) == 0x00002dd8), "gh0 t5");
-    check((mem[H_GHOST + 6u * H_GSTRIDE + 0x18u] == 1), "gh0 live6");
-    check((mem[H_GHOST + 6u * H_GSTRIDE + 0x1Bu] == 3), "gh0 kind6");
-    check((get16(mem, H_GHOST + 6u * H_GSTRIDE + 0x0Cu) == 0x0180), "gh0 x6");
-    check((get16(mem, H_GHOST + 6u * H_GSTRIDE + 0x10u) == 0x0140), "gh0 y6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE) == 0xfff80000), "gh0 v0_6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x28u) == 0x0048ff34), "gh0 pk6");
-    check((mem[H_GHOST + 6u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 6u * H_GSTRIDE + 0x25u] == 2), "gh0 m6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x3Eu) == 0x00020f24 && get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x3Au) == 0x00020f24), "gh0 fr6");
-    check((get16(mem, H_GHOST + 6u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_GHOST + 6u * H_GSTRIDE + 0x36u) == 0x0019), "gh0 bd6");
-    check((mem[H_GHOST + 6u * H_GSTRIDE + 0x19u] == 7), "gh0 id6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x2Cu) == 0x00002dd4 && get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x30u) == 0x00002dd0), "gh0 t6");
+    check((mem[H_ACID + 0u * H_GSTRIDE + 0x18u] == 0), "gh0 live0");
+    check((mem[H_ACID + 0u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind0");
+    check((get16(mem, H_ACID + 0u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh0 x0");
+    check((get16(mem, H_ACID + 0u * H_GSTRIDE + 0x10u) == 0x0000), "gh0 y0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE) == 0x00000000), "gh0 v0_0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE + 0x28u) == 0x00000000), "gh0 pk0");
+    check((mem[H_ACID + 0u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 0u * H_GSTRIDE + 0x25u] == 0), "gh0 m0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 0u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh0 fr0");
+    check((get16(mem, H_ACID + 0u * H_GSTRIDE + 0x34u) == 0x001a && get16(mem, H_ACID + 0u * H_GSTRIDE + 0x36u) == 0x0000), "gh0 bd0");
+    check((mem[H_ACID + 0u * H_GSTRIDE + 0x19u] == 65), "gh0 id0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 0u * H_GSTRIDE + 0x30u) == 0x00ff0000), "gh0 t0");
+    check((mem[H_ACID + 1u * H_GSTRIDE + 0x18u] == 1), "gh0 live1");
+    check((mem[H_ACID + 1u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind1");
+    check((get16(mem, H_ACID + 1u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh0 x1");
+    check((get16(mem, H_ACID + 1u * H_GSTRIDE + 0x10u) == 0x0000), "gh0 y1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE) == 0x00000000), "gh0 v0_1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE + 0x28u) == 0x00000000), "gh0 pk1");
+    check((mem[H_ACID + 1u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 1u * H_GSTRIDE + 0x25u] == 0), "gh0 m1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 1u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh0 fr1");
+    check((get16(mem, H_ACID + 1u * H_GSTRIDE + 0x34u) == 0x0005 && get16(mem, H_ACID + 1u * H_GSTRIDE + 0x36u) == 0x0020), "gh0 bd1");
+    check((mem[H_ACID + 1u * H_GSTRIDE + 0x19u] == 66), "gh0 id1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 1u * H_GSTRIDE + 0x30u) == 0x00ff0000), "gh0 t1");
+    check((mem[H_ACID + 2u * H_GSTRIDE + 0x18u] == 0), "gh0 live2");
+    check((mem[H_ACID + 2u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind2");
+    check((get16(mem, H_ACID + 2u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh0 x2");
+    check((get16(mem, H_ACID + 2u * H_GSTRIDE + 0x10u) == 0x0000), "gh0 y2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE) == 0x00000000), "gh0 v0_2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE + 0x28u) == 0x00000000), "gh0 pk2");
+    check((mem[H_ACID + 2u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 2u * H_GSTRIDE + 0x25u] == 0), "gh0 m2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 2u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh0 fr2");
+    check((get16(mem, H_ACID + 2u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_ACID + 2u * H_GSTRIDE + 0x36u) == 0x0000), "gh0 bd2");
+    check((mem[H_ACID + 2u * H_GSTRIDE + 0x19u] == 7), "gh0 id2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 2u * H_GSTRIDE + 0x30u) == 0x00000000), "gh0 t2");
+    check((mem[H_ACID + 3u * H_GSTRIDE + 0x18u] == 0), "gh0 live3");
+    check((mem[H_ACID + 3u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind3");
+    check((get16(mem, H_ACID + 3u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh0 x3");
+    check((get16(mem, H_ACID + 3u * H_GSTRIDE + 0x10u) == 0x0000), "gh0 y3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE) == 0x00000000), "gh0 v0_3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE + 0x28u) == 0x00000000), "gh0 pk3");
+    check((mem[H_ACID + 3u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 3u * H_GSTRIDE + 0x25u] == 0), "gh0 m3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 3u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh0 fr3");
+    check((get16(mem, H_ACID + 3u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_ACID + 3u * H_GSTRIDE + 0x36u) == 0x0000), "gh0 bd3");
+    check((mem[H_ACID + 3u * H_GSTRIDE + 0x19u] == 7), "gh0 id3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 3u * H_GSTRIDE + 0x30u) == 0x00000000), "gh0 t3");
+    check((mem[H_ACID + 4u * H_GSTRIDE + 0x18u] == 0), "gh0 live4");
+    check((mem[H_ACID + 4u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind4");
+    check((get16(mem, H_ACID + 4u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh0 x4");
+    check((get16(mem, H_ACID + 4u * H_GSTRIDE + 0x10u) == 0x0000), "gh0 y4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE) == 0x00000000), "gh0 v0_4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE + 0x28u) == 0x00000000), "gh0 pk4");
+    check((mem[H_ACID + 4u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 4u * H_GSTRIDE + 0x25u] == 0), "gh0 m4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 4u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh0 fr4");
+    check((get16(mem, H_ACID + 4u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_ACID + 4u * H_GSTRIDE + 0x36u) == 0x0000), "gh0 bd4");
+    check((mem[H_ACID + 4u * H_GSTRIDE + 0x19u] == 7), "gh0 id4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 4u * H_GSTRIDE + 0x30u) == 0x00000000), "gh0 t4");
+    check((mem[H_ACID + 5u * H_GSTRIDE + 0x18u] == 1), "gh0 live5");
+    check((mem[H_ACID + 5u * H_GSTRIDE + 0x1Bu] == 3), "gh0 kind5");
+    check((get16(mem, H_ACID + 5u * H_GSTRIDE + 0x0Cu) == 0x0190), "gh0 x5");
+    check((get16(mem, H_ACID + 5u * H_GSTRIDE + 0x10u) == 0x0158), "gh0 y5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE) == 0x00080000), "gh0 v0_5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE + 0x28u) == 0x0050ff20), "gh0 pk5");
+    check((mem[H_ACID + 5u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 5u * H_GSTRIDE + 0x25u] == 2), "gh0 m5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE + 0x3Eu) == 0x00020ea4 && get32(mem, H_ACID + 5u * H_GSTRIDE + 0x3Au) == 0x00020ea4), "gh0 fr5");
+    check((get16(mem, H_ACID + 5u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_ACID + 5u * H_GSTRIDE + 0x36u) == 0x0019), "gh0 bd5");
+    check((mem[H_ACID + 5u * H_GSTRIDE + 0x19u] == 7), "gh0 id5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE + 0x2Cu) == 0x00002ddc && get32(mem, H_ACID + 5u * H_GSTRIDE + 0x30u) == 0x00002dd8), "gh0 t5");
+    check((mem[H_ACID + 6u * H_GSTRIDE + 0x18u] == 1), "gh0 live6");
+    check((mem[H_ACID + 6u * H_GSTRIDE + 0x1Bu] == 3), "gh0 kind6");
+    check((get16(mem, H_ACID + 6u * H_GSTRIDE + 0x0Cu) == 0x0180), "gh0 x6");
+    check((get16(mem, H_ACID + 6u * H_GSTRIDE + 0x10u) == 0x0140), "gh0 y6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE) == 0xfff80000), "gh0 v0_6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE + 4u) == 0x00000000), "gh0 v1_6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE + 0x14u) == 0x00000000), "gh0 gnd6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE + 0x28u) == 0x0048ff34), "gh0 pk6");
+    check((mem[H_ACID + 6u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 6u * H_GSTRIDE + 0x25u] == 2), "gh0 m6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE + 0x3Eu) == 0x00020f24 && get32(mem, H_ACID + 6u * H_GSTRIDE + 0x3Au) == 0x00020f24), "gh0 fr6");
+    check((get16(mem, H_ACID + 6u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_ACID + 6u * H_GSTRIDE + 0x36u) == 0x0019), "gh0 bd6");
+    check((mem[H_ACID + 6u * H_GSTRIDE + 0x19u] == 7), "gh0 id6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE + 0x2Cu) == 0x00002dd4 && get32(mem, H_ACID + 6u * H_GSTRIDE + 0x30u) == 0x00002dd0), "gh0 t6");
     check((get16(mem, H_PUB + 0x10u) == 0x0190 && get16(mem, H_PUB + 0x12u) == 0x0158), "gh0 g690");
     check((get16(mem, H_PUB + 0x16u) == 0x0032 && get16(mem, H_PUB + 0x18u) == 0x002b && get16(mem, H_PUB + 0x1Eu) == 0x0000 && get16(mem, H_PUB + 0x20u) == 0x0000 && get16(mem, H_PUB + 0x22u) == 0x0001), "gh0 fold");
     check((get16(mem, H_RAND) == 0x1234u), "gh0 seed");
@@ -1164,97 +1164,97 @@ static void v_ghost17346(void)
     stage17346random();
     sis_17346(mem, 0x25, 0x24, &t);
     /* gh1: 1 sweep clear */
-    check((mem[H_GHOST + 0u * H_GSTRIDE + 0x18u] == 0), "gh1 live0");
-    check((mem[H_GHOST + 0u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind0");
-    check((get16(mem, H_GHOST + 0u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x0");
-    check((get16(mem, H_GHOST + 0u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE) == 0x00000000), "gh1 v0_0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk0");
-    check((mem[H_GHOST + 0u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 0u * H_GSTRIDE + 0x25u] == 0), "gh1 m0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr0");
-    check((get16(mem, H_GHOST + 0u * H_GSTRIDE + 0x34u) == 0x0025 && get16(mem, H_GHOST + 0u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd0");
-    check((mem[H_GHOST + 0u * H_GSTRIDE + 0x19u] == 65), "gh1 id0");
-    check((get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 0u * H_GSTRIDE + 0x30u) == 0x00ff0000), "gh1 t0");
-    check((mem[H_GHOST + 1u * H_GSTRIDE + 0x18u] == 1), "gh1 live1");
-    check((mem[H_GHOST + 1u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind1");
-    check((get16(mem, H_GHOST + 1u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x1");
-    check((get16(mem, H_GHOST + 1u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE) == 0x00000000), "gh1 v0_1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk1");
-    check((mem[H_GHOST + 1u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 1u * H_GSTRIDE + 0x25u] == 0), "gh1 m1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr1");
-    check((get16(mem, H_GHOST + 1u * H_GSTRIDE + 0x34u) == 0x0020 && get16(mem, H_GHOST + 1u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd1");
-    check((mem[H_GHOST + 1u * H_GSTRIDE + 0x19u] == 66), "gh1 id1");
-    check((get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 1u * H_GSTRIDE + 0x30u) == 0x00ff0000), "gh1 t1");
-    check((mem[H_GHOST + 2u * H_GSTRIDE + 0x18u] == 0), "gh1 live2");
-    check((mem[H_GHOST + 2u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind2");
-    check((get16(mem, H_GHOST + 2u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x2");
-    check((get16(mem, H_GHOST + 2u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE) == 0x00000000), "gh1 v0_2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk2");
-    check((mem[H_GHOST + 2u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 2u * H_GSTRIDE + 0x25u] == 0), "gh1 m2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr2");
-    check((get16(mem, H_GHOST + 2u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_GHOST + 2u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd2");
-    check((mem[H_GHOST + 2u * H_GSTRIDE + 0x19u] == 7), "gh1 id2");
-    check((get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 2u * H_GSTRIDE + 0x30u) == 0x00000000), "gh1 t2");
-    check((mem[H_GHOST + 3u * H_GSTRIDE + 0x18u] == 0), "gh1 live3");
-    check((mem[H_GHOST + 3u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind3");
-    check((get16(mem, H_GHOST + 3u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x3");
-    check((get16(mem, H_GHOST + 3u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE) == 0x00000000), "gh1 v0_3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk3");
-    check((mem[H_GHOST + 3u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 3u * H_GSTRIDE + 0x25u] == 0), "gh1 m3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr3");
-    check((get16(mem, H_GHOST + 3u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_GHOST + 3u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd3");
-    check((mem[H_GHOST + 3u * H_GSTRIDE + 0x19u] == 7), "gh1 id3");
-    check((get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 3u * H_GSTRIDE + 0x30u) == 0x00000000), "gh1 t3");
-    check((mem[H_GHOST + 4u * H_GSTRIDE + 0x18u] == 0), "gh1 live4");
-    check((mem[H_GHOST + 4u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind4");
-    check((get16(mem, H_GHOST + 4u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x4");
-    check((get16(mem, H_GHOST + 4u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE) == 0x00000000), "gh1 v0_4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk4");
-    check((mem[H_GHOST + 4u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 4u * H_GSTRIDE + 0x25u] == 0), "gh1 m4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr4");
-    check((get16(mem, H_GHOST + 4u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_GHOST + 4u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd4");
-    check((mem[H_GHOST + 4u * H_GSTRIDE + 0x19u] == 7), "gh1 id4");
-    check((get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 4u * H_GSTRIDE + 0x30u) == 0x00000000), "gh1 t4");
-    check((mem[H_GHOST + 5u * H_GSTRIDE + 0x18u] == 0), "gh1 live5");
-    check((mem[H_GHOST + 5u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind5");
-    check((get16(mem, H_GHOST + 5u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x5");
-    check((get16(mem, H_GHOST + 5u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE) == 0x00000000), "gh1 v0_5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk5");
-    check((mem[H_GHOST + 5u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 5u * H_GSTRIDE + 0x25u] == 0), "gh1 m5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr5");
-    check((get16(mem, H_GHOST + 5u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_GHOST + 5u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd5");
-    check((mem[H_GHOST + 5u * H_GSTRIDE + 0x19u] == 7), "gh1 id5");
-    check((get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_GHOST + 5u * H_GSTRIDE + 0x30u) == 0x00000000), "gh1 t5");
-    check((mem[H_GHOST + 6u * H_GSTRIDE + 0x18u] == 1), "gh1 live6");
-    check((mem[H_GHOST + 6u * H_GSTRIDE + 0x1Bu] == 5), "gh1 kind6");
-    check((get16(mem, H_GHOST + 6u * H_GSTRIDE + 0x0Cu) == 0x01e8), "gh1 x6");
-    check((get16(mem, H_GHOST + 6u * H_GSTRIDE + 0x10u) == 0x01d8), "gh1 y6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE) == 0xfff80000), "gh1 v0_6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x28u) == 0x0078feb4), "gh1 pk6");
-    check((mem[H_GHOST + 6u * H_GSTRIDE + 0x24u] == 0 && mem[H_GHOST + 6u * H_GSTRIDE + 0x25u] == 2), "gh1 m6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x3Eu) == 0x00020f24 && get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x3Au) == 0x00020f24), "gh1 fr6");
-    check((get16(mem, H_GHOST + 6u * H_GSTRIDE + 0x34u) == 0x000e && get16(mem, H_GHOST + 6u * H_GSTRIDE + 0x36u) == 0x0024), "gh1 bd6");
-    check((mem[H_GHOST + 6u * H_GSTRIDE + 0x19u] == 7), "gh1 id6");
-    check((get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x2Cu) == 0x00002de4 && get32(mem, H_GHOST + 6u * H_GSTRIDE + 0x30u) == 0x00002de0), "gh1 t6");
+    check((mem[H_ACID + 0u * H_GSTRIDE + 0x18u] == 0), "gh1 live0");
+    check((mem[H_ACID + 0u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind0");
+    check((get16(mem, H_ACID + 0u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x0");
+    check((get16(mem, H_ACID + 0u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE) == 0x00000000), "gh1 v0_0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk0");
+    check((mem[H_ACID + 0u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 0u * H_GSTRIDE + 0x25u] == 0), "gh1 m0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 0u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr0");
+    check((get16(mem, H_ACID + 0u * H_GSTRIDE + 0x34u) == 0x0025 && get16(mem, H_ACID + 0u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd0");
+    check((mem[H_ACID + 0u * H_GSTRIDE + 0x19u] == 65), "gh1 id0");
+    check((get32(mem, H_ACID + 0u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 0u * H_GSTRIDE + 0x30u) == 0x00ff0000), "gh1 t0");
+    check((mem[H_ACID + 1u * H_GSTRIDE + 0x18u] == 1), "gh1 live1");
+    check((mem[H_ACID + 1u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind1");
+    check((get16(mem, H_ACID + 1u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x1");
+    check((get16(mem, H_ACID + 1u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE) == 0x00000000), "gh1 v0_1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk1");
+    check((mem[H_ACID + 1u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 1u * H_GSTRIDE + 0x25u] == 0), "gh1 m1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 1u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr1");
+    check((get16(mem, H_ACID + 1u * H_GSTRIDE + 0x34u) == 0x0020 && get16(mem, H_ACID + 1u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd1");
+    check((mem[H_ACID + 1u * H_GSTRIDE + 0x19u] == 66), "gh1 id1");
+    check((get32(mem, H_ACID + 1u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 1u * H_GSTRIDE + 0x30u) == 0x00ff0000), "gh1 t1");
+    check((mem[H_ACID + 2u * H_GSTRIDE + 0x18u] == 0), "gh1 live2");
+    check((mem[H_ACID + 2u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind2");
+    check((get16(mem, H_ACID + 2u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x2");
+    check((get16(mem, H_ACID + 2u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE) == 0x00000000), "gh1 v0_2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk2");
+    check((mem[H_ACID + 2u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 2u * H_GSTRIDE + 0x25u] == 0), "gh1 m2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 2u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr2");
+    check((get16(mem, H_ACID + 2u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_ACID + 2u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd2");
+    check((mem[H_ACID + 2u * H_GSTRIDE + 0x19u] == 7), "gh1 id2");
+    check((get32(mem, H_ACID + 2u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 2u * H_GSTRIDE + 0x30u) == 0x00000000), "gh1 t2");
+    check((mem[H_ACID + 3u * H_GSTRIDE + 0x18u] == 0), "gh1 live3");
+    check((mem[H_ACID + 3u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind3");
+    check((get16(mem, H_ACID + 3u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x3");
+    check((get16(mem, H_ACID + 3u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE) == 0x00000000), "gh1 v0_3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk3");
+    check((mem[H_ACID + 3u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 3u * H_GSTRIDE + 0x25u] == 0), "gh1 m3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 3u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr3");
+    check((get16(mem, H_ACID + 3u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_ACID + 3u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd3");
+    check((mem[H_ACID + 3u * H_GSTRIDE + 0x19u] == 7), "gh1 id3");
+    check((get32(mem, H_ACID + 3u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 3u * H_GSTRIDE + 0x30u) == 0x00000000), "gh1 t3");
+    check((mem[H_ACID + 4u * H_GSTRIDE + 0x18u] == 0), "gh1 live4");
+    check((mem[H_ACID + 4u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind4");
+    check((get16(mem, H_ACID + 4u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x4");
+    check((get16(mem, H_ACID + 4u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE) == 0x00000000), "gh1 v0_4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk4");
+    check((mem[H_ACID + 4u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 4u * H_GSTRIDE + 0x25u] == 0), "gh1 m4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 4u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr4");
+    check((get16(mem, H_ACID + 4u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_ACID + 4u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd4");
+    check((mem[H_ACID + 4u * H_GSTRIDE + 0x19u] == 7), "gh1 id4");
+    check((get32(mem, H_ACID + 4u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 4u * H_GSTRIDE + 0x30u) == 0x00000000), "gh1 t4");
+    check((mem[H_ACID + 5u * H_GSTRIDE + 0x18u] == 0), "gh1 live5");
+    check((mem[H_ACID + 5u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind5");
+    check((get16(mem, H_ACID + 5u * H_GSTRIDE + 0x0Cu) == 0x0000), "gh1 x5");
+    check((get16(mem, H_ACID + 5u * H_GSTRIDE + 0x10u) == 0x0000), "gh1 y5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE) == 0x00000000), "gh1 v0_5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE + 0x28u) == 0x00000000), "gh1 pk5");
+    check((mem[H_ACID + 5u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 5u * H_GSTRIDE + 0x25u] == 0), "gh1 m5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE + 0x3Eu) == 0x00000000 && get32(mem, H_ACID + 5u * H_GSTRIDE + 0x3Au) == 0x00000000), "gh1 fr5");
+    check((get16(mem, H_ACID + 5u * H_GSTRIDE + 0x34u) == 0x0000 && get16(mem, H_ACID + 5u * H_GSTRIDE + 0x36u) == 0x0000), "gh1 bd5");
+    check((mem[H_ACID + 5u * H_GSTRIDE + 0x19u] == 7), "gh1 id5");
+    check((get32(mem, H_ACID + 5u * H_GSTRIDE + 0x2Cu) == 0x00000000 && get32(mem, H_ACID + 5u * H_GSTRIDE + 0x30u) == 0x00000000), "gh1 t5");
+    check((mem[H_ACID + 6u * H_GSTRIDE + 0x18u] == 1), "gh1 live6");
+    check((mem[H_ACID + 6u * H_GSTRIDE + 0x1Bu] == 5), "gh1 kind6");
+    check((get16(mem, H_ACID + 6u * H_GSTRIDE + 0x0Cu) == 0x01e8), "gh1 x6");
+    check((get16(mem, H_ACID + 6u * H_GSTRIDE + 0x10u) == 0x01d8), "gh1 y6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE) == 0xfff80000), "gh1 v0_6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE + 4u) == 0x00000000), "gh1 v1_6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE + 0x14u) == 0x00000000), "gh1 gnd6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE + 0x28u) == 0x0078feb4), "gh1 pk6");
+    check((mem[H_ACID + 6u * H_GSTRIDE + 0x24u] == 0 && mem[H_ACID + 6u * H_GSTRIDE + 0x25u] == 2), "gh1 m6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE + 0x3Eu) == 0x00020f24 && get32(mem, H_ACID + 6u * H_GSTRIDE + 0x3Au) == 0x00020f24), "gh1 fr6");
+    check((get16(mem, H_ACID + 6u * H_GSTRIDE + 0x34u) == 0x000e && get16(mem, H_ACID + 6u * H_GSTRIDE + 0x36u) == 0x0024), "gh1 bd6");
+    check((mem[H_ACID + 6u * H_GSTRIDE + 0x19u] == 7), "gh1 id6");
+    check((get32(mem, H_ACID + 6u * H_GSTRIDE + 0x2Cu) == 0x00002de4 && get32(mem, H_ACID + 6u * H_GSTRIDE + 0x30u) == 0x00002de0), "gh1 t6");
     check((get16(mem, H_PUB + 0x10u) == 0x01e8 && get16(mem, H_PUB + 0x12u) == 0x01d8), "gh1 g690");
     check((get16(mem, H_PUB + 0x16u) == 0x003d && get16(mem, H_PUB + 0x18u) == 0x003b && get16(mem, H_PUB + 0x1Eu) == 0x0000 && get16(mem, H_PUB + 0x20u) == 0x0000 && get16(mem, H_PUB + 0x22u) == 0x0001), "gh1 fold");
     check((get16(mem, H_RAND) == 0x48D1u), "gh1 seed");
@@ -1290,7 +1290,7 @@ int main(void)
     v_scroll();
     v_wind_ground();
     v_scatter();
-    v_ghost17346();
+    v_acid17346();
     if (failures == 0)
         printf("all respawn checks passed\n");
     free(mem);

@@ -223,7 +223,7 @@ void sis_25e7c(uint8_t *mem, uint32_t slot, int mode,
 void sis_25df6(uint8_t *mem, uint32_t slot,
                const struct sis_121b8 *d);
 
-/* $175C8: ghost-home leaf over the $401482 records.
+/* $175C8: acid-home leaf over the $401482 records.
  * Returns 1 when a live record overlaps the marble
  * window, planting the sub-9 respawn and sound $5E.
  * NOTE ($175C8 return): on the no-hit path the ROM

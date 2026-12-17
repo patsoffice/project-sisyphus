@@ -951,8 +951,8 @@ void sis_10fce(const struct sis_10fce *t)
         sis_pend(t->pend, SIS_PEND_1493C);
     /* $10FEC */
     mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
-    if (t->ghost != NULL)
-        sis_ghostall(t->ghosts, t->ghost);
+    if (t->acid != NULL)
+        sis_acidall(t->acids, t->acid);
     else
         sis_pend(t->pend, SIS_PEND_17230);
     if (t->recs != NULL)

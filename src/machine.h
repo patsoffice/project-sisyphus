@@ -580,8 +580,8 @@ struct sis_10fce {
     const struct sis_scoreup *score;  /* $28624 */
     uint32_t foes;                    /* $401302, the four foe slots */
     const struct sis_foetick *foe;    /* $1493C through $14966 */
-    uint32_t ghosts;                  /* $401482, the seven ghosts */
-    const struct sis_1725a *ghost;    /* $17230 through $1725A */
+    uint32_t acids;                  /* $401482, the seven acids */
+    const struct sis_1725a *acid;    /* $17230 through $1725A */
     const struct sis_1912c *recs;     /* $1912C */
     const struct sis_1844a *wave;     /* $1844A */
     const struct sis_251de *sup;      /* $251DE */

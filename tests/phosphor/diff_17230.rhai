@@ -1,11 +1,11 @@
-// diff_17230.rhai - ROM-vs-C differential for $17230, the ghost
-// table walk, ported as sis_ghostall. Throws on mismatch.
+// diff_17230.rhai - ROM-vs-C differential for $17230, the acid
+// table walk, ported as sis_acidall. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_17230.rhai \
 //     --machine marblemadness <roms>
 //
-// The ghost-side twin of $1493C: no state and no answer, just
+// The acid-side twin of $1493C: no state and no answer, just
 // the seven stride-$42 records from $401482 handed to $1725A in
 // order. So the only thing a port can get wrong is WHICH
 // addresses it passes and HOW MANY times.

@@ -57,7 +57,7 @@ static int failures;
  * everything above and of the 0x8000 block t_11452 owns. */
 #define M_FOES 0x5000u
 /* Seven stride-$42 records, left dead so every tick returns. */
-#define M_GHOSTS 0x5400u
+#define M_ACIDS 0x5400u
 
 /* $2A24's four registration slots. M_TAB and M_FLAGS above are
  * already the $401F04/$401F1C pair bios_vinit blanks and bios_dereg
@@ -3143,30 +3143,30 @@ static void t_10fce(void)
     sis_10fce(&fce);
     check(mem[R_F3F0] == 0x14, "10fce bumps twice again on the next call");
 
-    /* And with the text walk and the ghost walk wired, those two
+    /* And with the text walk and the acid walk wired, those two
      * stop being recorded and the list shrinks to four - the same
      * thing check-ourboot sees as a smaller pending count.
      *
      * Both leaf contexts need their mem set even though a zeroed
      * image makes them no-ops: the text walk loads through its own
-     * pointer before it reads the gate, and the ghost mover does
+     * pointer before it reads the gate, and the acid mover does
      * the same. The walks themselves do nothing here - a zeroed
      * count word ends the text walk at once, and seven records
-     * dead at +0x18 end every ghost tick early. */
+     * dead at +0x18 end every acid tick early. */
     {
         static struct sis_189e2 text;
-        static struct sis_1725a ghost;
+        static struct sis_1725a acid;
         static struct sis_1912c recs;
         static struct sis_1844a wave;
 
         memset(&text, 0, sizeof text);
-        memset(&ghost, 0, sizeof ghost);
+        memset(&acid, 0, sizeof acid);
         text.mem = mem;
-        ghost.mem = mem;
-        ghost.move.mem = mem;
+        acid.mem = mem;
+        acid.move.mem = mem;
         fce.text = &text;
-        fce.ghost = &ghost;
-        fce.ghosts = M_GHOSTS;
+        fce.acid = &acid;
+        fce.acids = M_ACIDS;
 
         mpend.n = 0;
         sis_10fce(&fce);

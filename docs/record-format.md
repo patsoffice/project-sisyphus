@@ -25,13 +25,13 @@ same frame. A substituted routine has to write `$400996` and not
 Said first, because both are the porter's inventions and both read
 like established facts:
 
-- **there are no ghosts in this game.** `sis_1725a`, `sis_ghostall`,
-  `struct sis_ghostmove` and some 470 references across src/ and
-  tests/ carry a name that persisted from an early guess. The ROM
-  calls them TYPE `$0E`, and **they are the MOVING ACID POOLS** -
-  seen on levels 3 and 6, identified from play and corroborated by
-  their extent constants, which describe something flat and sunken
-  rather than a creature. See the type table below.
+- **there were no ghosts in this game, and the name is gone now.**
+  Some 470 references across src/ and tests/ carried a name that
+  persisted from an early guess. They are TYPE `$0E`, **the MOVING
+  ACID POOLS** - seen on levels 3 and 6, identified from play and
+  corroborated by their extent constants, which describe something
+  flat and sunken rather than a creature. `sis_ghostall` and the
+  rest are `sis_acidall` and the rest; see the type table below.
 - **"foe" was a guess that happened to land.** It is kept out of the
   names anyway, and the distinction is worth keeping straight. The
   ROM calls `$401302`'s four records TYPE 4, and every live one
@@ -45,9 +45,18 @@ like established facts:
   game ticks - rather than what three of its four entries happened
   to be in one demo.
 
-Renaming the code is its own commit and has not happened, so the
-source still says ghost and foe everywhere. **Where this document and
-the source disagree, this document is the one that checked.**
+**BOTH ARE SETTLED NOW, and differently.** The ghost rename
+happened: no reference remains. The foe rename did NOT, on purpose -
+every live type 4 record measured in attract turned out to be
+hostile, so that name is accurate for the array it names, and
+renaming 1100 references to a more abstract word would have cost
+tooling that keys on the symbols for nothing. What WAS wrong there
+was two arrays sharing the word, and that is fixed: `$401890` is
+`B_T789RECS`, not a second `B_FOERECS`.
+
+The same defect was hiding in the ghost family. Four differentials
+declared `const GHOSTS = 0x401890` - which is types 7, 8 and 9, not
+the acid pools at `$401482`. They say `T789RECS` now.
 
 ## "record" and "slot" mean the same thing
 

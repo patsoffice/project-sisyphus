@@ -1,6 +1,6 @@
 // diff_1924e.rhai - ROM-vs-C differential for the $1924E snatch
 // scan, ported as sis_snatch. Stages the level word, the marble
-// position and the nine ghost records, calls the entry, then
+// position and the nine acid records, calls the entry, then
 // asserts the snatched record and the slot. Throws on mismatch.
 //
 // Usage:
@@ -13,7 +13,7 @@
 // Addresses the port carries as struct fields but the ROM
 // hardcodes: the level cell is $400394, the record table is
 // $401890 ($1926C) at stride $28 for nine records - the same
-// ghost table diff_1937c.rhai stages - and the marble position
+// acid table diff_1937c.rhai stages - and the marble position
 // is the word pair at $400690 and $400692, which are disp+$26
 // and disp+$28 off $40066A, so the port's offsets agree.
 //

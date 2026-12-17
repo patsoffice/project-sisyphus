@@ -250,57 +250,57 @@ struct sis_foeheld {
 
 int32_t sis_foeheld(const struct sis_foeheld *t);
 
-/* Ghost holder check (FUN_0001730C): scan the 7
- * stride-$42 ghost records at base, reporting 1 when a
+/* Acid holder check (FUN_0001730C): scan the 7
+ * stride-$42 acid records at base, reporting 1 when a
  * live (+0x18 nonzero) record holds the caller +0x2 long
  * at +0x30, else 0. The ROM walks the records with a BNE
  * counter, returning early on a hit. All addresses are
  * mem offsets. */
-struct sis_ghostheld {
+struct sis_acidheld {
     const uint8_t *mem;
     uint32_t rec_addr;
     uint32_t base_addr;
 };
 
-int32_t sis_ghostheld(const struct sis_ghostheld *t);
+int32_t sis_acidheld(const struct sis_acidheld *t);
 
-/* Ghost mover (FUN_0001D1EC): advance the slot target
+/* Acid mover (FUN_0001D1EC): advance the slot target
  * record when the slot tile matches its head bytes, then
- * run the ghost stepper. All addresses are mem offsets. */
-struct sis_ghostmove {
+ * run the acid stepper. All addresses are mem offsets. */
+struct sis_acidmove {
     uint8_t *mem;
     uint32_t slot;
     uint32_t base;
     uint32_t cnt_addr;
 };
 
-void sis_ghostmove(const struct sis_ghostmove *t);
+void sis_acidmove(const struct sis_acidmove *t);
 
-/* Ghost free-slot scan (FUN_000172C2): return the last of
- * the 7 stride-$42 ghost records at base whose +0x18 byte
+/* Acid free-slot scan (FUN_000172C2): return the last of
+ * the 7 stride-$42 acid records at base whose +0x18 byte
  * is clear, or -1 when none is. The ROM walks the records
  * directly with a byte BNE counter. All addresses are mem
  * offsets. */
-struct sis_ghostfree {
+struct sis_acidfree {
     const uint8_t *mem;
     uint32_t base_addr;
 };
 
-int32_t sis_ghostfree(const struct sis_ghostfree *t);
+int32_t sis_acidfree(const struct sis_acidfree *t);
 
-/* Ghost stepper (FUN_0001D242): step the slot velocity
+/* Acid stepper (FUN_0001D242): step the slot velocity
  * toward its target record, stamp the direction frame,
  * link the follow cell, and flag a player-slot index
  * match. The axis priority flips on a nonzero x velocity.
  * All addresses are mem offsets. */
-struct sis_ghoststep {
+struct sis_acidstep {
     uint8_t *mem;
     uint32_t slot;
     uint32_t base;
     uint32_t cnt_addr;
 };
 
-void sis_ghoststep(const struct sis_ghoststep *t);
+void sis_acidstep(const struct sis_acidstep *t);
 
 /* Scroll packer (FUN_0001778E): publish the slot X/Y
  * words to the shared cells, then pack the same scroll
@@ -314,14 +314,14 @@ struct sis_1778e {
 
 void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t);
 
-/* Ghost record tick (FUN_0001725A): shaped like sis_foetick and
+/* Acid record tick (FUN_0001725A): shaped like sis_foetick and
  * not identical to it. A dead record at +0x18 returns at once.
  * Otherwise the counter at +0x24 bumps and is compared against
  * the limit at +0x25, and on reaching it three things happen in
  * order: the counter clears, a limit ABOVE 2 is clamped to 1,
  * and the sequence pointer at +0x3A advances by one long.
  * Landing on the $FFFFFFFF terminator reloads +0x3A from +0x3E,
- * folds the velocity into the position, and runs the ghost
+ * folds the velocity into the position, and runs the acid
  * mover. The packer runs for every live record either way.
  *
  * The clamp rewrites the very limit the compare just used, so a
@@ -333,18 +333,18 @@ void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t);
  * the way sis_17346 does for the same callee. */
 struct sis_1725a {
     uint8_t *mem;
-    struct sis_ghostmove move;
+    struct sis_acidmove move;
     struct sis_1778e pack;
 };
 
 void sis_1725a(uint32_t rec, const struct sis_1725a *t);
 
-/* Ghost table walk (FUN_00017230): tick each of the seven
- * stride-$42 ghost records from `recs`, in order. The ghost
+/* Acid table walk (FUN_00017230): tick each of the seven
+ * stride-$42 acid records from `recs`, in order. The acid
  * twin of sis_foeall: the count and the stride are the ROM's,
  * so the only thing it owns is which addresses reach
  * sis_1725a. */
-void sis_ghostall(uint32_t recs, const struct sis_1725a *t);
+void sis_acidall(uint32_t recs, const struct sis_1725a *t);
 
 /* Wave driver (FUN_0001844A): nothing happens unless the word
  * at `gate` holds 3 AND the byte at `arm` is set. Then the 36

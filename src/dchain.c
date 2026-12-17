@@ -934,7 +934,7 @@ void sis_144e4(uint8_t *mem, int p1, int p2,
 
         sis_marbplace(&marb);
         sis_foeplace(&foe);
-        sis_17346(mem, (int)c1, (int)c2, &t->ghost);
+        sis_17346(mem, (int)c1, (int)c2, &t->acid);
         sis_transplant(&drive);
         lvl = dchain_u16(mem, t->lvl);
         if (lvl == 3) {
@@ -959,7 +959,7 @@ void sis_144e4(uint8_t *mem, int p1, int p2,
     }
 }
 
-/* One planted ghost record: position from the table
+/* One planted acid record: position from the table
  * long, publish, ground, mover, packer, spawn. Lives in
  * .text.setup with its caller: the default .text home
  * would overflow chunk F into chunk G. */
@@ -969,7 +969,7 @@ static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
 {
     int8_t px = (int8_t)mem[ptr];
     int8_t py = (int8_t)mem[ptr + 1u];
-    struct sis_ghostmove mv = t->move;
+    struct sis_acidmove mv = t->move;
 
     dchain_put32(mem, rec + 0x2Cu, ptr);
     dchain_put32(mem, rec + 0x30u, ptr);
@@ -987,13 +987,13 @@ static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
     mem[rec + 0x1Au] = 0;
     dchain_put32(mem, rec + 0x28u, 0);
     mv.slot = rec;
-    sis_ghostmove(&mv);
+    sis_acidmove(&mv);
     sis_1778e(mem, rec, &t->pack);
     sis_spawnrec(mem, 0x0E, (int)(int8_t)mem[rec + 0x19u],
                  &t->spawn);
 }
 
-/* Ghost transition spawner: level-table walk, random or
+/* Acid transition spawner: level-table walk, random or
  * fixed planting per entry, then the stale-holder sweep.
  * A refused free slot abandons planting for the sweep,
  * exactly like the ROM goto. Lands in .text.setup with
@@ -1011,9 +1011,9 @@ entry:
     if ((int8_t)mem[el] == -1)
         goto sweep;
     {
-        struct sis_ghostheld held = {mem, el, t->rec};
+        struct sis_acidheld held = {mem, el, t->rec};
 
-        if (sis_ghostheld(&held) == 0 &&
+        if (sis_acidheld(&held) == 0 &&
             (b2 == (int8_t)mem[el] || b2 == (int8_t)mem[el + 1u]) &&
             (b1 < (int8_t)mem[el] || (int8_t)mem[el + 1u] < b1)) {
             if (dchain_u32(mem, el + 2u) == 0) {
@@ -1030,8 +1030,8 @@ entry:
                     tab = (int8_t)mem[el + 6u] == 5 ? t->t66 : t->t82;
                 n = (int8_t)mem[el + 6u] == 5 ? 1 : 6;
                 for (j = 0; j < n; j++) {
-                    struct sis_ghostfree fr = {mem, t->rec};
-                    int32_t rec = sis_ghostfree(&fr);
+                    struct sis_acidfree fr = {mem, t->rec};
+                    int32_t rec = sis_acidfree(&fr);
 
                     if (rec < 0)
                         goto sweep;
@@ -1040,8 +1040,8 @@ entry:
                                t);
                 }
             } else {
-                struct sis_ghostfree fr = {mem, t->rec};
-                int32_t rec = sis_ghostfree(&fr);
+                struct sis_acidfree fr = {mem, t->rec};
+                int32_t rec = sis_acidfree(&fr);
 
                 if (rec < 0)
                     goto sweep;

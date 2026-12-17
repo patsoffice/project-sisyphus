@@ -321,7 +321,7 @@ void sis_1912c(const struct sis_1912c *t);
  * word plus h97e plus $54 minus the averaged point. */
 void sis_199d6(uint8_t *mem, uint32_t rec, const struct sis_199d6 *t);
 
-/* $17346 context: the seven stride-$42 ghost records,
+/* $17346 context: the seven stride-$42 acid records,
  * the level table and level word, the RNG state word,
  * the four fixed spawn tables, the $1BB08 publish
  * triple, the $1CC62 ground context, the $1D1EC mover
@@ -340,14 +340,14 @@ struct sis_17346 {
     uint32_t t82;
     struct sis_1bb08 pub;
     struct sis_respawn ground;
-    struct sis_ghostmove move;
+    struct sis_acidmove move;
     struct sis_1778e pack;
     struct sis_spawn spawn;
     uint32_t unq;
     uint32_t unt1;
 };
 
-/* $17346: ghost transition spawner. For each level-table
+/* $17346: acid transition spawner. For each level-table
  * entry whose window straddles the class pair with no
  * live holder, plant through the random arm (one or six
  * free-slot copies from the fixed tables) or the fixed
@@ -384,7 +384,7 @@ struct sis_18ffa {
 void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t);
 
 /* $144E4 context: the marble placer, the foe placer,
- * the ghost spawner, the drive transplanter, the level-4
+ * the acid spawner, the drive transplanter, the level-4
  * seeder, and the record clearer, plus the $26B66 queue
  * cursor and cap, the $400474 holder cell, the level
  * word cell, and the $400762 flag cell. The two shorts
@@ -392,7 +392,7 @@ void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t);
 struct sis_144e4 {
     struct sis_marbplace marb;
     struct sis_foeplace foe;
-    struct sis_17346 ghost;
+    struct sis_17346 acid;
     struct sis_transplant drive;
     struct sis_18ffa seed;
     struct sis_recclr clear;
@@ -405,7 +405,7 @@ struct sis_144e4 {
 
 /* $144E4: transition dispatcher. Derive the class pair
  * from the two shorts and the $400474 word; when they
- * differ, run the marble, foe, ghost, and drive arms,
+ * differ, run the marble, foe, acid, and drive arms,
  * then the level-gated arms (push on 3; seed, clear, and
  * flag on 4). Ports FUN_000144E4; lands in .text.setup
  * with the other setup leaves. */

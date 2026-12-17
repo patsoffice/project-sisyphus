@@ -1,6 +1,6 @@
 // diff_1937c.rhai - ROM-vs-C differential for the $1937C
 // collision test, ported as sis_collide. Stages a slot and the
-// ghost records, calls the entry, then asserts D0. Throws on
+// acid records, calls the entry, then asserts D0. Throws on
 // mismatch.
 //
 // Usage:
@@ -9,7 +9,7 @@
 //
 // The entry is an OR of two tests over the same point, which it
 // takes from the slot's +0x0C and +0x10 as WORDS, not from the
-// position longs: $193D8 looks for a nearby ghost record, and if
+// position longs: $193D8 looks for a nearby acid record, and if
 // that answers 0 it falls through to $19460's solid-map test.
 // Either answering non-zero gives 1.
 //
@@ -26,10 +26,10 @@
 import "mach" as h;
 
 const SLOT = 0x400900;
-const GHOSTS = 0x401890;
+const T789RECS = 0x401890;
 const TABLE = 0x24496;
 
-// Clear the nine stride-$28 ghost records, then optionally make
+// Clear the nine stride-$28 acid records, then optionally make
 // record `k` a live non-mode-2 record sitting on the point.
 fn stage(m, k, px, py) {
     for i in 0..9 {
