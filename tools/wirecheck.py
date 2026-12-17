@@ -41,6 +41,33 @@ THREE TIERS, BECAUSE "REFERENCED" IS NOT ONE QUESTION.
   OURS         an address WE invented, which no instruction will ever
                name. Adjudicated in OURS_NOT_ATARIS with a reason.
   ABSENT       nothing within the window. --check exits non-zero here.
+  DECLINED     not an address at all: a pointer field left NULL, which
+               is a branch the port does not take. Carried with the
+               DISTANCE from the nearest substituted routine, because
+               that is what decides whether it matters.
+
+AND A DECLINED FIELD IS THE ONE FINDING NO VECTOR CAN DUPLICATE. The
+routine does what it says, and what it says is to skip, so every
+differential and every A/B row passes while the game plays
+differently. $14966 was substituted and reverted on 2026-12-17 for
+exactly this: sis_foestep's `.d` is NULL in every wiring in the tree,
+which declines the $25E7C velocity fold mode 2 runs, and $14E92's
+catch scan copies the marble's own velocity into a foe and sets mode 2
+- so colliding with a Marble Muncher sent it flying. Six unit
+differentials and all nineteen of diff_14966 passed throughout. The
+gate that caught it was Patrick playing the game.
+
+THE DISTANCE IS THE WHOLE DESIGN, and a boolean was tried first and
+measured useless: the union closure at the default depth reaches 335
+of the ROM's 340 routines, so "reachable" was true of all eleven
+declines in the tree and distinguished none of them. The address check
+WANTS that saturation - a wider closure only makes ABSENT more
+conservative, which is why `callees` is pattern-scanned and
+over-inclusive - and liveness wants the opposite, since the same
+over-inclusion invents paths. One tool, two questions, opposite
+depths; --check fails only within LIVE_DEPTH_FAIL hops, where the call
+graph is still worth trusting. Teeth-tested by putting $14966 back
+into redirects.txt: `.d` goes from 8 hops to 1 and --check fails.
 
 AND A NEAR MISS IS NOT A CLEARANCE, which is the distinction that took
 a teeth test to get right. The slip this exists to catch - $401480
@@ -94,6 +121,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROM_IMAGE = os.path.join(REPO, "atari-assets", "marble_program.bin")
 ROM_FUNCTIONS = os.path.join(REPO, "tools", "rom_functions.txt")
 MEMMAP_H = os.path.join(REPO, "build", "memmap.h")
+REDIRECTS = os.path.join(REPO, "build", "redirects.txt")
 BOARD_SRCS = [
     os.path.join(REPO, "src", "board.c"),
     os.path.join(REPO, "src", "board_rsp.c"),
@@ -549,6 +577,75 @@ def closure(entry, entries, img, depth):
     return out, seen
 
 
+def read_redirects():
+    """The ROM addresses our shims have taken over, from the build.
+
+    Absent file is not an error and must not be: a clean tree has no
+    build/ yet, and a wirecheck that refused to run there would be a
+    wirecheck nobody runs. It reports "unknown" instead, which reads as
+    the question not having been asked rather than as a clean answer.
+    """
+    if not os.path.exists(REDIRECTS):
+        return None
+    out = set()
+    with open(REDIRECTS, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line or "=" not in line:
+                continue
+            rom, _shim = line.split("=", 1)
+            try:
+                out.add(int(rom, 16))
+            except ValueError:
+                continue
+    return out
+
+
+def live_depths(subs, entries, img, depth):
+    """How many calls deep each routine sits below a substituted one.
+
+    THE ENTRY ALONE IS NOT THE QUESTION. $14966 was the substituted
+    address; the declined field that broke the game lives in
+    board_foestep, whose entry is $15148 and which appears nowhere in
+    redirects.txt. $14966 calls it DIRECTLY, so the shim list alone
+    would have missed the one bug this was written for.
+
+    BUT A BOOLEAN IS NOT THE ANSWER EITHER, and measuring said so
+    before this shipped. The union closure at the default depth of 12
+    reaches 335 of 340 routines - 99% - so "reachable" would have been
+    true of everything and the check would have fired on all eleven
+    declines in the tree without distinguishing them. The address check
+    WANTS that saturation: a wider closure only makes an ABSENT finding
+    more conservative, and `callees` is pattern-scanned and
+    deliberately over-inclusive for exactly that reason. Liveness wants
+    the opposite, because the same over-inclusion manufactures paths.
+    One tool, two questions, opposite depths.
+
+    So this returns the DISTANCE rather than a verdict: 0 for a
+    substituted routine itself, 1 for one a shim calls directly, and so
+    on. Near the shim the call graph is worth trusting; far from it the
+    number is an artifact of the scan, and the reader can see which
+    they have. The measurements: 52 routines at depth 1, 57 at 2, 89 at
+    4, 294 at 8.
+    """
+    if subs is None:
+        return None
+    seen = {a: 0 for a in subs if a in entries}
+    frontier = list(seen)
+    level = 0
+    while frontier and level < depth:
+        level += 1
+        nxt = []
+        for addr in frontier:
+            lo, hi = extent_of(addr, entries)
+            for callee in callees(lo, hi, img, entries):
+                if callee not in seen:
+                    seen[callee] = level
+                    nxt.append(callee)
+        frontier = nxt
+    return seen
+
+
 def callees(lo, hi, img, entries):
     """Direct calls inside [lo, hi).
 
@@ -756,13 +853,26 @@ def check_context(ctx, env):
         _ext, got = closure(entry, entries, img, depth)
         reached |= got
     ctx["closure"] = sorted(reached)
+    # Whether anything substituted can reach this context's routine, so
+    # a declined field below is a thing that HAPPENS rather than a thing
+    # that would happen if the routine ever ran.
+    if env.live is None:
+        ctx["live_depth"] = None
+    else:
+        hops = [env.live[a] for a in found if a in env.live]
+        ctx["live_depth"] = min(hops) if hops else -1
     ops = set()
     for addr in reached:
         ops |= operands_of(addr, entries, img, workdir)
     for path, text, val in ctx["fields"]:
         shown = name_path(path, ctx["struct"], members)
         if val is None:
-            ctx["rows"].append((shown, text, None, "NON-ADDRESS", 0))
+            # A DECLINED FIELD IS NOT A MISSING ADDRESS, it is a branch
+            # the port does not take, and it used to report as
+            # NON-ADDRESS beside every honest `&foo` - which is to say
+            # it did not report at all, NON-ADDRESS being quiet.
+            tier = "DECLINED" if text.strip() == "NULL" else "NON-ADDRESS"
+            ctx["rows"].append((shown, text, None, tier, 0))
             continue
         if not is_address(val):
             ctx["rows"].append((shown, text, val, "SCALAR", 0))
@@ -787,6 +897,39 @@ def explain(val, tier, dsp):
     return ""
 
 
+# How close to a shim a decline has to sit before --check calls it a
+# finding. Two, because the call graph is worth trusting that far and
+# the saturation measured in live_depths is not.
+LIVE_DEPTH_FAIL = 2
+
+
+def decline_note(ctx):
+    """What a declined field means for THIS context, which is the whole
+    question: the same NULL is a documented non-event in a routine no
+    board reaches and a behavior change in one a shim calls."""
+    depth = ctx.get("live_depth")
+    if depth is None:
+        return "no build/redirects.txt - run make rom3 to answer this"
+    if depth < 0:
+        return "nothing substituted reaches this routine"
+    if depth == 0:
+        return (
+            "THE ROUTINE IS ITSELF SUBSTITUTED - the port takes the skip "
+            "on a board, and no differential or row can see it"
+        )
+    if depth <= LIVE_DEPTH_FAIL:
+        return (
+            f"{depth} call(s) under a substituted routine - the port "
+            f"takes the skip on a board, and no differential or row can "
+            f"see it"
+        )
+    return (
+        f"{depth} calls under a substituted routine, which is far enough "
+        f"out that the pattern-scanned call graph may be inventing the "
+        f"path - confirm it before trusting it either way"
+    )
+
+
 def report_rows(ctx, verbose):
     served = ", ".join(f"${a:05X}" for a in ctx["entries"])
     addrs = [r for r in ctx["rows"] if r[3] in ADDR_TIERS]
@@ -799,18 +942,33 @@ def report_rows(ctx, verbose):
         if tier in QUIET_TIERS and not verbose:
             continue
         shown = f"${val:06X}" if val is not None else text
-        print(f"  {tier:<12} .{path:<22} {shown}{explain(val, tier, dsp)}")
+        note = explain(val, tier, dsp)
+        if tier == "DECLINED":
+            note = f" ({decline_note(ctx)})"
+        print(f"  {tier:<12} .{path:<22} {shown}{note}")
 
 
 def report(contexts, verbose):
     """Print every context's findings and tally them."""
-    tally = {"absent": 0, "review": 0, "literal": 0, "checked": 0}
+    tally = {
+        "absent": 0,
+        "review": 0,
+        "literal": 0,
+        "checked": 0,
+        "declined": 0,
+        "live_declined": 0,
+    }
     for ctx in contexts:
         rows = ctx.get("rows", [])
         bad = [r for r in rows if r[3] == "ABSENT"]
         disp = [r for r in rows if r[3] in REVIEW_TIERS]
+        dec = [r for r in rows if r[3] == "DECLINED"]
         tally["absent"] += len(bad)
         tally["review"] += len(disp)
+        tally["declined"] += len(dec)
+        near = ctx.get("live_depth")
+        if near is not None and 0 <= near <= LIVE_DEPTH_FAIL:
+            tally["live_declined"] += len(dec)
         tally["literal"] += len([r for r in rows if r[3] == "LITERAL"])
         if ctx.get("entries"):
             tally["checked"] += 1
@@ -829,9 +987,73 @@ def report(contexts, verbose):
             if verbose:
                 print(f"{ctx['name']}: skipped, {ctx['note']}")
             continue
-        if bad or disp or verbose:
+        near = ctx.get("live_depth")
+        loud = near is not None and 0 <= near <= LIVE_DEPTH_FAIL
+        if bad or disp or verbose or (dec and loud):
             report_rows(ctx, verbose)
     return tally
+
+
+def verdict(contexts, tally, args):
+    """Print the summary and answer with the exit code.
+
+    Split out of main because the decline tier took it past ruff's
+    branch and statement limits, and a summary is a separable thing
+    from the run that produced it.
+    """
+    absent, review, literal, checked = (
+        tally["absent"],
+        tally["review"],
+        tally["literal"],
+        tally["checked"],
+    )
+    unresolved = [c for c in contexts if c["entry_from"] == "unresolved"]
+
+    declined, live_declined = tally["declined"], tally["live_declined"]
+    print(
+        f"\nwirecheck: {len(contexts)} contexts, {checked} bound to a "
+        f"routine, {literal} proven by a literal, {review} to review, "
+        f"{absent} absent, {len(unresolved)} unresolved, "
+        f"{declined} declined ({live_declined} reachable)"
+    )
+    if live_declined:
+        print(
+            "wirecheck: a REACHABLE decline is the one finding no vector "
+            "can duplicate - the routine does what it says and what it "
+            "says is to skip, so every differential passes while the "
+            "game plays differently. $14966 was reverted for one"
+        )
+    if review:
+        print(
+            "wirecheck: a review item is NOT a clearance - the "
+            "displacement shown is the reading that WOULD explain it, "
+            "and the wrong-by-a-word slip looks exactly the same"
+        )
+
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as handle:
+            json.dump(contexts, handle, indent=2, default=str)
+
+    if args.check and live_declined:
+        print(
+            f"wirecheck: FAIL - {live_declined} declined field(s) sit in "
+            f"a closure something substituted reaches. Wire the field or "
+            f"show the skip cannot be reached before shimming into it"
+        )
+        return 1
+    if args.check and (absent or unresolved):
+        print(
+            "wirecheck: FAIL - an absent address is probably a wrong one, "
+            "and an unresolved context is one nothing checks"
+        )
+        return 1
+    if args.strict and review:
+        print(
+            f"wirecheck: FAIL (strict) - {review} fields rest on a "
+            f"displacement rather than a literal"
+        )
+        return 1
+    return 0
 
 
 def main():
@@ -901,10 +1123,12 @@ def main():
     # A namespace rather than seven parameters threaded through
     # check_context: the list was long enough that transposing two
     # would still typecheck and quietly answer the wrong question.
+    subs = read_redirects()
     env = types.SimpleNamespace(
         entries=ordered,
         img=img,
         depth=args.depth,
+        live=live_depths(subs, ordered, img, args.depth),
         consumers=consumers,
         funcmap=funcmap,
         members=members,
@@ -917,43 +1141,7 @@ def main():
         shutil.rmtree(workdir, ignore_errors=True)
 
     tally = report(contexts, args.verbose)
-    absent, review, literal, checked = (
-        tally["absent"],
-        tally["review"],
-        tally["literal"],
-        tally["checked"],
-    )
-    unresolved = [c for c in contexts if c["entry_from"] == "unresolved"]
-
-    print(
-        f"\nwirecheck: {len(contexts)} contexts, {checked} bound to a "
-        f"routine, {literal} proven by a literal, {review} to review, "
-        f"{absent} absent, {len(unresolved)} unresolved"
-    )
-    if review:
-        print(
-            "wirecheck: a review item is NOT a clearance - the "
-            "displacement shown is the reading that WOULD explain it, "
-            "and the wrong-by-a-word slip looks exactly the same"
-        )
-
-    if args.json:
-        with open(args.json, "w", encoding="utf-8") as handle:
-            json.dump(contexts, handle, indent=2, default=str)
-
-    if args.check and (absent or unresolved):
-        print(
-            "wirecheck: FAIL - an absent address is probably a wrong one, "
-            "and an unresolved context is one nothing checks"
-        )
-        return 1
-    if args.strict and review:
-        print(
-            f"wirecheck: FAIL (strict) - {review} fields rest on a "
-            f"displacement rather than a literal"
-        )
-        return 1
-    return 0
+    return verdict(contexts, tally, args)
 
 
 if __name__ == "__main__":
