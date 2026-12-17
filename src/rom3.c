@@ -95,6 +95,7 @@ void rom3_180be(void);
 void rom3_18a1e(uint32_t rec);
 void rom3_26b2a(int32_t level);
 void rom3_28f28(uint32_t str, int32_t n);
+void rom3_10456(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1641,4 +1642,40 @@ __attribute__((section(".rom3_shim"))) void rom3_28f28(uint32_t str,
                                                        int32_t n)
 {
     sis_spcterm(str, n);
+}
+
+/* $10456: reset the two player slots and the cells around them.
+ *
+ * Forty-three instructions, no arguments, no calls. Per slot it clears
+ * +$BC and +$D2, stamps the index at +$19, and sets +$18 to 3 with
+ * +$1A to 6 while the index is under the slot count - 0 otherwise -
+ * then stamps $FF into the HUD record table. After the pair it sets
+ * $4003A4 to -1 and $4003E8 to 1, clears four more cells, derives
+ * $400398 from $4003DC masked with $30, and zeroes the three tallies.
+ *
+ * BORN AS A JUMP, AND NAMING THE CELLS IS WHAT TOOK THE WORK. $1045A
+ * loads $400018 as an immediate and all thirteen cells after it are
+ * literals too, so the context - the largest left in the port - was
+ * entirely ours. Only two of the thirteen were in the map, so eight
+ * cells went in first, each sized by the instruction that establishes
+ * its width. Two groupings fell out: $4003DC with $4003E0, which
+ * together fill the gap between sis_dlist and sis_bobj_count exactly,
+ * and the three tallies at $400654, whose span ends where
+ * sis_tsearch_bounds begins.
+ *
+ * AND IT FOUND A BUG THAT HAD BEEN THERE ALL ALONG. The port wrote the
+ * HUD table bytes at $40098C and $400998; $104AA is
+ * `move.b #-1,(0xa,A0,D0.l)` and the extension word $080A puts them at
+ * $400996 and $4009A2. Nothing caught it: diff_10456 drives the ROM
+ * entry and has the right pair, while the host vectors staged and
+ * asserted at the port's offset - a fixture written from the port
+ * agrees with the port. Writing the displacement into a map-cell
+ * expression is what made it visible.
+ *
+ * IT IS ALSO NO LONGER DECLINABLE. machine.c guarded the call on its
+ * context being wired and recorded SIS_PEND_10456 when it was not;
+ * with nothing to wire there is no state left in which to decline. */
+__attribute__((section(".rom3_shim"))) void rom3_10456(void)
+{
+    sis_slotreset();
 }

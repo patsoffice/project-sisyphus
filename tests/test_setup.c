@@ -241,19 +241,29 @@ static void run_setup(void)
  * one to one: two slots at stride $E2 plus the count word,
  * the per-index table, and the tail cells, all in free
  * space at 0x800+. */
-#define R_SLOT 0x800u
-#define R_COUNT 0x9D0u
-#define R_TAB 0x9D4u
-#define R_A4 0x9E4u
-#define R_BA 0x9E5u
-#define R_E0 0x9E6u
-#define R_E8 0x9E7u
-#define R_OPT 0x9E8u
-#define R_MODE 0x9E9u
-#define R_C54 0x9EAu
-#define R_C56 0x9EBu
-#define R_C58 0x9ECu
-#define R_W10 0x9F0u
+/* THE REAL CELLS, every one of them, because sis_slotreset takes no
+ * context: $10456 carries all thirteen as instruction literals and the
+ * port reads them from the map. These were host-local $800 and the
+ * $9Dx/$9Ex block.
+ *
+ * R_TAB IS THE HUD RECORD BASE AND THE WRITES ARE AT +$A. $104AA is
+ * `move.b #-1,(0xa,A0,D0.l)`, so the bytes are $400996 and $4009A2 -
+ * the assertions below say +$A explicitly, because staging and
+ * asserting at the base is what let the port's missing displacement
+ * sit here undetected. */
+#define R_SLOT SIS_SLOTS_ADDR
+#define R_COUNT SIS_NSLOTS_ADDR
+#define R_TAB SIS_HUDREC_ADDR
+#define R_A4 SIS_RAM_3A4_ADDR
+#define R_BA SIS_RAM_3BA_ADDR
+#define R_E0 (SIS_RAM_3DC_ADDR + 4u)
+#define R_E8 SIS_RAM_3E8_ADDR
+#define R_OPT SIS_RAM_3DC_ADDR
+#define R_MODE SIS_RAM_398_ADDR
+#define R_C54 SIS_RAM_654_ADDR
+#define R_C56 (SIS_RAM_654_ADDR + 2u)
+#define R_C58 (SIS_RAM_654_ADDR + 4u)
+#define R_W10 SIS_RAM_010_ADDR
 
 /* $11AC2 fixture map, mirroring tests/models/setup_model.py:
  * source and destination in free space with guard words. */
@@ -1895,7 +1905,7 @@ static void base_reset(uint16_t count, uint8_t opt)
         mem_image[s + 0x18] = 0x5A;
         mem_image[s + 0x19] = 0x5A;
         mem_image[s + 0x1A] = 0x5A;
-        mem_image[R_TAB + c * 12u] = 0x5A;
+        mem_image[R_TAB + 0xAu + c * 12u] = 0x5A;
     }
     put16(mem_image, R_COUNT, count);
     mem_image[R_OPT] = opt;
@@ -1912,24 +1922,7 @@ static void base_reset(uint16_t count, uint8_t opt)
 
 static void run_reset(void)
 {
-    struct sis_slotreset t;
-
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.slot_base = R_SLOT;
-    t.count_addr = R_COUNT;
-    t.tab_base = R_TAB;
-    t.w10_addr = R_W10;
-    t.mode_addr = R_MODE;
-    t.opt_addr = R_OPT;
-    t.a4_addr = R_A4;
-    t.ba_addr = R_BA;
-    t.e0_addr = R_E0;
-    t.e8_addr = R_E8;
-    t.c54_addr = R_C54;
-    t.c56_addr = R_C56;
-    t.c58_addr = R_C58;
-    sis_slotreset(&t);
+    sis_slotreset();
 }
 
 static void check_region(const char *label, uint32_t base,
@@ -3316,8 +3309,8 @@ int main(void)
         check((mem[R_C54] == 0), "r0 c54");
         check((mem[R_C56] == 0), "r0 c56");
         check((mem[R_C58] == 0), "r0 c58");
-        check((mem[R_TAB] == 0xFF), "r0 tab0");
-        check((mem[R_TAB + 12] == 0xFF), "r0 tab1");
+        check((mem[R_TAB + 0xA] == 0xFF), "r0 tab0");
+        check((mem[R_TAB + 0xA + 12] == 0xFF), "r0 tab1");
         /* R1: count 2, opt 0x30 */
         base_reset(2, 0x30);
         run_reset();
@@ -3340,8 +3333,8 @@ int main(void)
         check((mem[R_C54] == 0), "r1 c54");
         check((mem[R_C56] == 0), "r1 c56");
         check((mem[R_C58] == 0), "r1 c58");
-        check((mem[R_TAB] == 0xFF), "r1 tab0");
-        check((mem[R_TAB + 12] == 0xFF), "r1 tab1");
+        check((mem[R_TAB + 0xA] == 0xFF), "r1 tab0");
+        check((mem[R_TAB + 0xA + 12] == 0xFF), "r1 tab1");
         /* R2: count 1, opt 0xFF */
         base_reset(1, 0xFF);
         run_reset();
@@ -3364,8 +3357,8 @@ int main(void)
         check((mem[R_C54] == 0), "r2 c54");
         check((mem[R_C56] == 0), "r2 c56");
         check((mem[R_C58] == 0), "r2 c58");
-        check((mem[R_TAB] == 0xFF), "r2 tab0");
-        check((mem[R_TAB + 12] == 0xFF), "r2 tab1");
+        check((mem[R_TAB + 0xA] == 0xFF), "r2 tab0");
+        check((mem[R_TAB + 0xA + 12] == 0xFF), "r2 tab1");
         /* R3: count -1, opt 0xC0 */
         base_reset(0xFFFF, 0xC0);
         run_reset();
@@ -3388,8 +3381,8 @@ int main(void)
         check((mem[R_C54] == 0), "r3 c54");
         check((mem[R_C56] == 0), "r3 c56");
         check((mem[R_C58] == 0), "r3 c58");
-        check((mem[R_TAB] == 0xFF), "r3 tab0");
-        check((mem[R_TAB + 12] == 0xFF), "r3 tab1");
+        check((mem[R_TAB + 0xA] == 0xFF), "r3 tab0");
+        check((mem[R_TAB + 0xA + 12] == 0xFF), "r3 tab1");
     }
 
     {

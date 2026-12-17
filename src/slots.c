@@ -148,15 +148,31 @@ void sis_setup(struct sis_setup *t)
  * .text.atl: chunk B holds the rest of slots.o and is
  * nearly full, so sys1.ld deals this routine a slice of
  * the chunk G slack. */
+/* NO ARGUMENTS AT ALL, WHICH IS WHAT THE ROM HAS. $10456 reads
+ * nothing off its frame: $1045A loads $400018 as an immediate and
+ * every one of the thirteen cells after it is a literal too. The
+ * context was the largest left in the port and ALL of it was ours, so
+ * dropping it leaves `void` in and out and rom3_10456 a bare jmp.
+ *
+ * NAMING THE CELLS IS WHAT MADE THIS POSSIBLE, and it was the work:
+ * only $400018 and $40098C were in the map, so eight cells went in
+ * first, each sized by the instruction that establishes its width and
+ * described by the routines that xref it. Two pairs fell out of that
+ * - $4003DC with $4003E0, and the three at $400654 - because they
+ * abut their neighbours exactly. See tools/memmap.py.
+ *
+ * THE COUNT COMPARES SIGNED, matching $10472's CMP.W, and the dead
+ * arm leaves +$1A alone. Lands in .text.atl: chunk B holds the rest
+ * of slots.o and is nearly full, so sys1.ld deals this routine a
+ * slice of the chunk G slack. */
 SIS_PLACE(".text.atl")
-void sis_slotreset(const struct sis_slotreset *t)
+void sis_slotreset(void)
 {
-    uint8_t *mem = t->mem;
-    int16_t n = (int16_t)setup_u16(mem, t->count_addr);
+    int16_t n = (int16_t)setup_u16(SIS_AT(SIS_NSLOTS_ADDR), 0);
     unsigned int c;
 
     for (c = 0; c < 2; c++) {
-        uint8_t *s = mem + t->slot_base + (size_t)(c * 0xE2u);
+        uint8_t *s = SIS_AT(SIS_SLOTS_ADDR + c * 0xE2u);
 
         setup_put32(s, 0xBC, 0);
         setup_put16(s, 0xD2, 0);
@@ -167,17 +183,27 @@ void sis_slotreset(const struct sis_slotreset *t)
         } else {
             s[0x18] = 0;
         }
-        mem[t->tab_base + (size_t)(c * 12u)] = 0xFF;
+        /* +$A AND NOT +0, WHICH THIS PORT HAD WRONG. $104AA is
+         * `move.b #-1,(0xa,A0,D0.l)` with A0 = $40098C and D0 = c*12,
+         * so the bytes written are $400996 and $4009A2 - the
+         * displacement is in the extension word $080A, which is easy
+         * to read past. The port wrote $40098C and $400998 instead,
+         * and NOTHING CAUGHT IT: diff_10456 drives the ROM entry and
+         * has the right pair, while the host vectors staged and
+         * asserted at the port's offset. A fixture written from the
+         * port agrees with the port. */
+        *SIS_AT(SIS_HUDREC_ADDR + 0xAu + c * 12u) = 0xFF;
     }
-    mem[t->a4_addr] = 0xFF;
-    mem[t->ba_addr] = 0;
-    mem[t->e0_addr] = 0;
-    setup_put32(mem, t->w10_addr, 0);
-    mem[t->e8_addr] = 1;
-    mem[t->mode_addr] = (uint8_t)(mem[t->opt_addr] & 0x30u);
-    mem[t->c54_addr] = 0;
-    mem[t->c56_addr] = 0;
-    mem[t->c58_addr] = 0;
+    *SIS_AT(SIS_RAM_3A4_ADDR) = 0xFF;
+    *SIS_AT(SIS_RAM_3BA_ADDR) = 0;
+    *SIS_AT(SIS_RAM_3DC_ADDR + 4u) = 0;
+    setup_put32(SIS_AT(SIS_RAM_010_ADDR), 0, 0);
+    *SIS_AT(SIS_RAM_3E8_ADDR) = 1;
+    *SIS_AT(SIS_RAM_398_ADDR) =
+        (uint8_t)(*SIS_AT(SIS_RAM_3DC_ADDR) & 0x30u);
+    *SIS_AT(SIS_RAM_654_ADDR) = 0;
+    *SIS_AT(SIS_RAM_654_ADDR + 2u) = 0;
+    *SIS_AT(SIS_RAM_654_ADDR + 4u) = 0;
 }
 
 /* Display-arm record reset (FUN_00010392): six passes, each

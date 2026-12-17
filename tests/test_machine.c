@@ -1922,7 +1922,7 @@ static struct bios_blit qblit;
 static struct bios_blit qloadblit;
 /* qlvl is gone with sis_lvltable's context; stage_lvltable below still
  * stages the memory the routine walks. */
-static struct sis_slotreset qreset;
+/* qreset is gone with sis_slotreset's context. */
 static struct sis_18cd2 qscat;
 static struct sis_11428 qclear;
 static struct sis_11654 qloader;
@@ -1962,24 +1962,9 @@ static void stage_scatter(void)
     qscat.spawn.btab = Q_BTAB;
 }
 
-static void stage_reset(void)
-{
-    memset(&qreset, 0, sizeof qreset);
-    qreset.mem = mem;
-    qreset.slot_base = Q_SLOTS;
-    qreset.count_addr = Q_RESET;
-    qreset.tab_base = Q_RESET + 0x10u;
-    qreset.w10_addr = Q_RESET + 0x20u;
-    qreset.mode_addr = Q_RESET + 0x30u;
-    qreset.opt_addr = Q_RESET + 0x34u;
-    qreset.a4_addr = Q_RESET + 0x38u;
-    qreset.ba_addr = Q_RESET + 0x3Cu;
-    qreset.e0_addr = Q_RESET + 0x40u;
-    qreset.e8_addr = Q_RESET + 0x44u;
-    qreset.c54_addr = Q_RESET + 0x48u;
-    qreset.c56_addr = Q_RESET + 0x4Cu;
-    qreset.c58_addr = Q_RESET + 0x50u;
-}
+/* Nothing to stage: sis_slotreset takes no context and reads all
+ * thirteen of its cells from the map. Q_RESET's twelve tail cells
+ * were this file's stand-ins for them. */
 
 /* The loader, parked so it takes neither flavour. */
 static void stage_loader(void)
@@ -2016,7 +2001,6 @@ static void base_11452(uint16_t state, uint8_t count, uint8_t jingle,
     stage_11428(&qclear);
     stage_lvltable();
     stage_scatter();
-    stage_reset();
     stage_loader();
     base_reg(&qblit);
     memset(&qloadblit, 0, sizeof qloadblit);
@@ -2077,7 +2061,6 @@ static void base_11452(uint16_t state, uint8_t count, uint8_t jingle,
     qctx.rng = &qrng;
     qctx.audit = &qaudit;
     qctx.blit = &qblit;
-    qctx.reset = &qreset;
     qctx.clear = &qclear;
     qctx.scatter = &qscat;
     qctx.hs = &hs;
@@ -2529,7 +2512,6 @@ static void base_1101e(uint16_t state)
     mctx.audit = &maudit;
     mctx.dreg = &mdreg;
     mctx.bios = &mbios;
-    mctx.reset = &qreset;
     mctx.clear = &qclear;
     mctx.desc = &desc;
     mctx.olist = &olist;

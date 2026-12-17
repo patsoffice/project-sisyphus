@@ -519,6 +519,105 @@ CELLS = [
         "$40000A, at 0, 2 and 4. Migrated across both owners, "
         "sis_1101e and sis_1464a.",
     ),
+    # $10456'S CELLS. The slot reset takes no arguments and every
+    # address in it is an instruction literal, so naming them is what
+    # lets it be substituted at all. Each entry below says which
+    # instruction establishes its WIDTH and which routines xref it;
+    # none of them claims a purpose the references do not show, and the
+    # addressed names follow sis_ram_006 above where there is no
+    # established role to name.
+    (
+        "sis_nslots",
+        0x400396,
+        2,
+        RAM,
+        "The active slot count, and the most-read cell in this map: 67 "
+        "references, written by $1464A at $146F6, $11452 at $1153C and "
+        "$28972, and compared against a loop counter by routine after "
+        "routine - $10456 at $10472 is one. The port has always spelled "
+        "it, as board.c's B_F396 and as `count_addr`, `count` and "
+        "`nslots` in six contexts; this names the cell those agree on. "
+        "Two bytes because every access is a word and sis_tilt_state's "
+        "two below it end at $400395.",
+    ),
+    (
+        "sis_ram_398",
+        0x400398,
+        1,
+        RAM,
+        "One byte $10456 derives at $104E4 from $4003DC masked with "
+        "$30, and the round driver $10504 then reads at $10AD4 and "
+        "rewrites at $10B12. A byte because $104E4 is a move.b; no "
+        "wider claim is supported, and sis_score_request sits at "
+        "$40039C.",
+    ),
+    (
+        "sis_ram_3a4",
+        0x4003A4,
+        1,
+        RAM,
+        "Set to -1 by $10456 at $104B8 and then owned by the round "
+        "driver: nine reads in $10504 and a write at $10FA4, plus one "
+        "read in $1365C. The -1 start is what makes it read as an "
+        "index with a none state, but the references do not establish "
+        "more than that. A byte, from $104B8's move.b.",
+    ),
+    (
+        "sis_ram_3ba",
+        0x4003BA,
+        1,
+        RAM,
+        "Cleared by $10456 at $104C0 and otherwise entirely $121B8's: "
+        "it reads and read-writes it three times over, at $1255A, "
+        "$12566 and the two pairs after. A byte, from $104C0's clr.b; "
+        "sis_snd_disable's two end at $4003B9 and sis_dlist starts at "
+        "$4003BC.",
+    ),
+    (
+        "sis_ram_3dc",
+        0x4003DC,
+        6,
+        RAM,
+        "Two cells named together because they ABUT THEIR NEIGHBOURS "
+        "EXACTLY: sis_dlist's 32 bytes end at $4003DB and "
+        "sis_bobj_count begins at $4003E2, so $4003DC through $4003E1 "
+        "is the whole gap. $4003DC is read by $10456 at $104DA and by "
+        "$10504 twice, and written by $1464A at $1489E; $4003E0 is "
+        "cleared by $10456 at $104C6 and read, written and read-"
+        "written by $10504 at $107B4, $10F2A and $10F4E.",
+    ),
+    (
+        "sis_ram_3e8",
+        0x4003E8,
+        1,
+        RAM,
+        "Set to 1 by $10456 at $104D2, read by $11B18 at $11B66 and "
+        "written by $1101E at $113FE - three references and no more. A "
+        "byte, from $104D2's move.b; sis_snd_timer starts at $4003EA.",
+    ),
+    (
+        "sis_ram_654",
+        0x400654,
+        6,
+        RAM,
+        "The three bytes $10456 clears at $104EC, $104F2 and $104F8, "
+        "two apart, and the span ENDS WHERE sis_tsearch_bounds BEGINS "
+        "at $40065A - which is where the 6 comes from rather than from "
+        "the three writes alone. $400654 is also read-written by "
+        "$16A20 at $16B1C and read by $1101E at $1125A.",
+    ),
+    (
+        "sis_ram_010",
+        0x400010,
+        4,
+        RAM,
+        "Cleared as a LONG by $10456 at $104CC, which is where the 4 "
+        "comes from. Read seventeen times, almost all of them from the "
+        "BIOS-region routine at $FA0, and once by $13EE6 at $1411C "
+        "where it is masked with 7 - so the low three bits are a flag "
+        "set the BIOS and the cartridge share. sis_ram_006's six end "
+        "at $40000B.",
+    ),
     (
         "sis_lvlrec",
         0x400474,

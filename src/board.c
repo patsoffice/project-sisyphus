@@ -1025,22 +1025,18 @@ static const struct sis_11428 board_clear = {
  * const, and the signature changed to match: the routine reads all
  * thirteen and writes only THROUGH `mem`, so this lives in ROM. A
  * mutable copy would want 52 bytes of .bss and there are 20. */
-static const struct sis_slotreset board_slotreset = {
-    .mem = SIS_MEM,
-    .slot_base = B_SLOTS,     /* $1045A moveal #$400018,%a1 */
-    .count_addr = B_F396,     /* $10472 cmpw $400396,%d0 */
-    .tab_base = 0x40098Cu,    /* $104A4 moveal #$40098C,%a0, stride 12 */
-    .w10_addr = 0x400010u,    /* $104CC clrl */
-    .mode_addr = 0x400398u,   /* $104E4 moveb %d0,$400398 */
-    .opt_addr = B_F3DC,       /* $104DA moveb $4003DC,%d0 */
-    .a4_addr = B_F3A4,        /* $104B8 moveb #-1 */
-    .ba_addr = 0x4003BAu,     /* $104C0 clrb */
-    .e0_addr = 0x4003E0u,     /* $104C6 clrb */
-    .e8_addr = B_F3E8,        /* $104D2 moveb #1 */
-    .c54_addr = B_T54,        /* and the three tallies, $104EC on */
-    .c56_addr = B_T56,
-    .c58_addr = B_T58
-};
+/* board_slotreset was here, thirteen fields transcribed off $10456's
+ * own instructions. Every one of them is now a map cell that
+ * sis_slotreset reads directly - see tools/memmap.py, where eight were
+ * added for exactly this - so the context, its ROM bytes and the
+ * `.reset` field that pointed at it are all gone.
+ *
+ * ITS `tab_base` CARRIED THE BUG. The comment said "$104A4 moveal
+ * #$40098C,%a0, stride 12" and the port indexed from $40098C, but
+ * $104AA is `move.b #-1,(0xa,A0,D0.l)`: the extension word $080A puts
+ * the writes at $400996 and $4009A2. Naming the cell is what surfaced
+ * it, because the displacement has to be written down somewhere the
+ * field name cannot hide it. */
 
 /* NO AUDIT STAGING RECORD, and the shortfall is SIXTEEN bytes rather
  * than the record's whole size, which an earlier version of this note
@@ -1107,7 +1103,6 @@ const struct sis_11452 board_setupm = {
     .rng = (uint16_t *)B_RNG,
     .audit = NULL,    /* $2A24's fold, declined; see above */
     .blit = &board_blit,
-    .reset = &board_slotreset,
     .clear = &board_clear,
     .scatter = NULL,  /* $18CD2, declined */
     .hs = NULL,       /* $11FF8, declined */

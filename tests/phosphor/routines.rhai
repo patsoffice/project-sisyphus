@@ -1715,6 +1715,44 @@ fn routines(AT, LEN) {
         // First fire is frame 377, measured in attract.
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $10456, THE SLOT RESET: no arguments, no calls, and thirteen
+        // cells it names itself. Per slot it clears +$BC and +$D2,
+        // stamps the index at +$19 and sets +$18/+$1A by the count;
+        // then the tail cells, the mask of $4003DC into $400398, and
+        // the three tallies.
+        //
+        // THIS ROW IS WHAT A FIXTURE COULD NOT BE. The port wrote the
+        // HUD table bytes $A too low for as long as it has existed -
+        // $104AA is `move.b #-1,(0xa,A0,D0.l)` - and nothing caught
+        // it, because diff_10456 drives the ROM entry rather than our
+        // C, and the host vectors staged and asserted at the port's
+        // own offset. Comparing our writes against Atari's on the real
+        // call is the only check that could have. Teeth-tested by
+        // putting the bug back: the row fails on $400996 and $4009A2.
+        "name": "10456",
+        "control": 0x10456,
+        "port": "sis_slotreset",
+        "nargs": 0,
+        /* the count it branches on and the byte it masks into $400398 */
+        "inputs": [[AT.sis_nslots, 2], [AT.sis_ram_3dc, 1]],
+        "outputs": [],
+        /* both slots' touched longs, the two HUD bytes the bug was in,
+           and every tail cell */
+        "after": [[AT.sis_slots + 0xBC, 4], [AT.sis_slots + 0xD2, 2],
+                  [AT.sis_slots + 0x18, 4],
+                  [AT.sis_slots + 0xE2 + 0xBC, 4],
+                  [AT.sis_slots + 0xE2 + 0x18, 4],
+                  [AT.sis_hudrec + 0xA, 1],
+                  [AT.sis_hudrec + 0xA + 12, 1],
+                  [AT.sis_ram_3a4, 1], [AT.sis_ram_3ba, 1],
+                  [AT.sis_ram_3dc + 4, 1], [AT.sis_ram_3e8, 1],
+                  [AT.sis_ram_398, 1], [AT.sis_ram_010, 4],
+                  [AT.sis_ram_654, 6]],
+        // First fire is frame 311, measured in attract.
+        "warmup": 300,
+        "answer": false
     }
     // $180BE IS SUBSTITUTED AND HAS NO ROW, the fourth after $1216A,
     // $1A7A8 and $1605C, and src/rom3.c carries the measurements. The

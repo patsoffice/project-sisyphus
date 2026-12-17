@@ -305,7 +305,8 @@ struct sis_11452 {
     struct bios_blit *blit;
     /* No `lvl`: sis_lvltable takes the level and reads both of its
      * tables from the map, so there is no context to point at. */
-    const struct sis_slotreset *reset;
+    /* No `reset`: sis_slotreset takes nothing and reads all thirteen
+     * of its cells from the map, as $10456 carries them. */
     const struct sis_11428 *clear;
     const struct sis_18cd2 *scatter;
     const struct sis_11ff8 *hs;
@@ -511,7 +512,8 @@ struct sis_1101e {
     const struct bios_state *bios;
     /* No `lvl`: sis_lvltable takes the level and reads both of its
      * tables from the map, so there is no context to point at. */
-    const struct sis_slotreset *reset;
+    /* No `reset`: sis_slotreset takes nothing and reads all thirteen
+     * of its cells from the map, as $10456 carries them. */
     /* No `pal`: sis_palclear takes nothing, like the ROM's $121A6. */
     const struct sis_11428 *clear;
     const struct sis_28580 *desc;

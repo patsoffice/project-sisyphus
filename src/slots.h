@@ -149,10 +149,12 @@ struct sis_slotreset {
     uint32_t c58_addr;
 };
 
-/* const: every field is an address this reads, and the writes all go
- * through `mem`. That is what lets a board hold the thirteen in ROM
- * rather than spending .bss it has not got. */
-void sis_slotreset(const struct sis_slotreset *t);
+/* NO ARGUMENTS, WHICH ARE THE ROM'S OWN. All thirteen cells the
+ * context carried are instruction literals inside $10456, and
+ * eight of them had to be named in the map before this could
+ * collapse; the definition records which instruction sized each.
+ * The shim is a single jmp as a result. */
+void sis_slotreset(void);
 
 /* Word-table copy (FUN_00011AC2): copy count words from src
  * to dst, ascending (MOVE.W post-increment pair with DBF).

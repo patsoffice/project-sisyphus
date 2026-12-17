@@ -394,10 +394,14 @@ static void sis_11452_pass(const struct sis_11452 *t)
     wr_l(mem, t->ptrcell, rd_l(mem, t->ptrtab + (uint32_t)pick * 4u));
     wr_w(mem, t->f396, 1);
 
-    if (t->reset != NULL)
-        sis_slotreset(t->reset);
-    else
-        sis_pend(t->pend, SIS_PEND_10456);
+    /* NO LONGER DECLINABLE, and that is a consequence rather than a
+     * choice. The call was guarded on `t->reset != NULL` so an arm
+     * whose context was not wired recorded itself through sis_pend
+     * instead of running with a null one. sis_slotreset needs nothing
+     * wired now - all thirteen cells come from the map - so there is
+     * no state in which it has to be declined, and SIS_PEND_10456 has
+     * no remaining use here. */
+    sis_slotreset();
     /* $1154A. BOTH are required, which an earlier version of this
      * gate got wrong by testing only `level`: sis_16ec6 dereferences
      * `b->refs` for its $18FD0 call and hands `b` straight to
@@ -690,7 +694,7 @@ static __attribute__((noinline)) void sis_1101e_s5(const struct sis_1101e *restr
                     (rd_w(mem, t->master + 6u) == 1u) ? 0x62u : 0x63u);
     /* $0110C4 sign-extends the ROM byte into the word. */
     wr_w(mem, t->master + 4u, (uint16_t)(int16_t)(int8_t)mem[t->seed]);
-    sis_slotreset(t->reset);
+    sis_slotreset();
     sis_16ec6(mem, t->level, t->build);
     sis_10504(t->prep);
     wr_w(mem, t->master, 0);
