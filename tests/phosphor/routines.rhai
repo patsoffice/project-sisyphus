@@ -1590,6 +1590,53 @@ fn routines(AT, LEN) {
         // No answer: $1722E rts after two moves to (A1), D0 left as the
         // last ext.l's residue and read by nobody.
         "answer": false
+    },
+    #{
+        // $12DAE, THE POINTER MATCHER: one stack argument, the caller's
+        // drive record, and a 1/0 answer in D0. It writes NOTHING, so
+        // the answer is the whole witness and `outputs` and `after` are
+        // both empty - which makes proving the answer VARIES the only
+        // thing standing between this row and a vacuous one.
+        //
+        // NO `inputs`, AND NOT FOR WANT OF TRYING. What the answer rests
+        // on is +$18, +$3A and +$1F of whichever of the 25 records
+        // matches first, and which one that is must not be assumed - so
+        // the honest span is the whole $866-byte table. `inputs` reads
+        // each entry as a NUMBER, so that span overflows the reader
+        // (72057594037927936 * 256), and naming the three fields of all
+        // 25 records instead is 75 entries for a routine of 26
+        // instructions. The caller's own record is reached THROUGH the
+        // argument, so `inputs` could never name it either - $1A7A8's
+        // limitation exactly.
+        //
+        // So the witness is the ANSWER, with `nargs` 1 comparing the
+        // pointer it was handed - and THE ANSWER DOES NOT VARY. All 13
+        // calls in attract answer 0. Both teeth tests were run and they
+        // disagree, which is the useful part:
+        //
+        //   returning 0 on a hit        row still PASSES - vacuous
+        //   returning 1 on a miss       row FAILS on all 13 calls
+        //
+        // So this row witnesses the MISS PATH ONLY, and that is worth
+        // having rather than deleting: a false hit is what a wrong trip
+        // count, a wrong stride or a mis-set field test actually
+        // produces, and all 13 calls walk the full 25 records to answer
+        // 0. What it CANNOT see is a port that misses a real hit, since
+        // attract never hands it one. diff_12dae carries that half on
+        // the board - its r0, r1 and r2 are the hit, the miss and the
+        // null-pointer class case - and anyone widening this row should
+        // know a greener run here does not mean more coverage.
+        "name": "12DAE",
+        "control": 0x12DAE,
+        "port": "sis_ptrmatch",
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        // First fire is frame 371, measured in attract, where it is
+        // entered 13 times.
+        "warmup": 360,
+        "answer": true
     }
     ]
 }

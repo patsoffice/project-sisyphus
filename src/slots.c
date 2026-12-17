@@ -825,21 +825,32 @@ void sis_recclr(struct sis_recclr *t)
 
 /* Pointer matcher: report whether a live drive record
  * holds the caller pointer. Lands in .text.setup with
- * the other setup leaves. */
+ * the other setup leaves.
+ *
+ * ONE ARGUMENT, WHICH IS THE ROM'S OWN. $12DB0 takes the caller
+ * record at (8,SP) behind one pushed D2 and that is the whole of its
+ * frame; the table it walks is an INSTRUCTION LITERAL, `movea.l
+ * #0x400a9c,A1` at $12DB6, which the map already names
+ * SIS_CELLS_ADDR. The context carried all three - a base, the record
+ * and the table - where the ROM is handed one, so the struct is gone
+ * and rom3_12dae is a bare jump.
+ *
+ * THE TABLE GEOMETRY IS THE ROM'S TOO: 25 records of stride $56,
+ * which $12DE4 counts with `cmpi.b #0x19,D1b` against a $56 added to
+ * A1 each pass. The one caller left in src/ supplies nothing but the
+ * record. */
 SIS_PLACE(".text.setup")
-int32_t sis_ptrmatch(const struct sis_ptrmatch *t)
+int32_t sis_ptrmatch(uint32_t rec)
 {
-    const uint8_t *mem = t->mem;
-    uint32_t want = setup_u32(mem, t->rec_addr + 2u);
-    uint32_t base = t->tab_addr;
+    uint32_t want = setup_u32(SIS_AT(rec), 2u);
     unsigned int i;
 
     for (i = 0; i < 25u; i++) {
-        uint32_t s = base + i * 0x56u;
+        const uint8_t *s = SIS_AT(SIS_CELLS_ADDR + i * 0x56u);
 
-        if (mem[s + 0x18u] == 1 &&
-            (setup_u32(mem, s + 0x3Au) == want ||
-             (want == 0 && mem[s + 0x1Fu] == 0x0Cu)))
+        if (s[0x18] == 1 &&
+            (setup_u32(s, 0x3Au) == want ||
+             (want == 0 && s[0x1F] == 0x0Cu)))
             return 1;
     }
     return 0;
@@ -860,17 +871,13 @@ void sis_transplant(struct sis_transplant *t)
     uint32_t k;
 
     while ((int8_t)mem[e] != -1 && !done) {
-        struct sis_ptrmatch find;
         struct sis_freescan scan;
         int8_t b0 = (int8_t)mem[e];
         int8_t b1 = (int8_t)mem[e + 1u];
 
-        find.mem = mem;
-        find.rec_addr = e;
-        find.tab_addr = t->base9c;
         scan.mem = mem;
         scan.tab_addr = t->ptab_addr;
-        if (sis_ptrmatch(&find) == 0 &&
+        if (sis_ptrmatch(e) == 0 &&
             (t->c2 == (int)b0 || t->c2 == (int)b1) &&
             (t->c1 < (int)b0 || (int)b1 < t->c1)) {
             uint32_t ptr = setup_u32(mem, e + 2u);

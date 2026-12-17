@@ -1393,6 +1393,21 @@ static void run_recclr(void)
     sis_recclr(&t);
 }
 
+/* THE MATCHER'S TABLE IS AT ITS REAL ADDRESS, and only the matcher's.
+ * sis_ptrmatch reads sis_cells out of the map now instead of taking a
+ * `tab_addr`, so these vectors stage where $12DB6's literal points
+ * while every other drive fixture here keeps its host-local H_BASE.
+ *
+ * THAT SPLIT IS DELIBERATE AND IT COST A TRY TO GET RIGHT. Defining
+ * H_BASE as SIS_CELLS_ADDR instead - one table, the way the board has
+ * one, since board_helper wires base9c to exactly that - is the
+ * tidier-looking change and it broke six vectors in the d0 and d1
+ * blocks that rest on where the drive records sit. The matcher is the
+ * only reader that moved; moving the whole fixture to follow it is a
+ * separate piece of work, and sis_transplant's own sweep still reads
+ * base9c. */
+#define PTR_BASE SIS_CELLS_ADDR
+
 static void base_ptr(uint32_t want)
 {
     unsigned int k;
@@ -1400,26 +1415,21 @@ static void base_ptr(uint32_t want)
     base_mem(1);
     put32(mem_image, O_REC + 2u, want);
     for (k = 0; k < H_N; k++) {
-        mem_image[H_BASE + k * H_STRIDE + 0x1Fu] = 0;
-        put32(mem_image, H_BASE + k * H_STRIDE + 0x3Au, 0);
+        mem_image[PTR_BASE + k * H_STRIDE + 0x18u] = 0;
+        mem_image[PTR_BASE + k * H_STRIDE + 0x1Fu] = 0;
+        put32(mem_image, PTR_BASE + k * H_STRIDE + 0x3Au, 0);
     }
 }
 
 static void live_ptr(unsigned int k, uint32_t ptr)
 {
-    mem_image[H_BASE + k * H_STRIDE + 0x18u] = 1;
-    put32(mem_image, H_BASE + k * H_STRIDE + 0x3Au, ptr);
+    mem_image[PTR_BASE + k * H_STRIDE + 0x18u] = 1;
+    put32(mem_image, PTR_BASE + k * H_STRIDE + 0x3Au, ptr);
 }
 
 static int32_t run_ptr(void)
 {
-    struct sis_ptrmatch t;
-
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.rec_addr = O_REC;
-    t.tab_addr = H_BASE;
-    return sis_ptrmatch(&t);
+    return sis_ptrmatch(O_REC);
 }
 
 static void base_near(void)
@@ -1455,6 +1465,14 @@ static void base_dfa(void)
     unsigned int j;
 
     base_mem(1);
+    /* THE MATCHER'S TABLE IS CLEARED HERE TOO, because sis_transplant
+     * calls sis_ptrmatch and that reads sis_cells from the map rather
+     * than base9c. Without this, a record armed by an earlier `o`
+     * vector is still live at $400A9C when a `d` vector runs, and the
+     * plant it suppresses is suppressed for no reason the vector
+     * names. Independent of base9c's own records below. */
+    for (k = 0; k < H_N; k++)
+        mem_image[PTR_BASE + k * H_STRIDE + 0x18u] = 0;
     for (k = 0; k < H_N; k++)
         put32(mem_image, D_PTAB + k * 4u,
               D_REC + (k % D_N) * D_STRIDE);
@@ -4267,7 +4285,7 @@ int main(void)
     base_ptr(0);
     live_ptr(2, O_WANT + 2u);
     live_ptr(5, O_WANT + 3u);
-    mem_image[H_BASE + 5u * H_STRIDE + 0x1Fu] = 0x0C;
+    mem_image[PTR_BASE + 5u * H_STRIDE + 0x1Fu] = 0x0C;
     check((run_ptr() == 1), "o1 hit");
 
     /* O2: full miss reports 0 */
@@ -4276,8 +4294,8 @@ int main(void)
 
         base_ptr(O_WANT);
         for (k = 0; k < H_N; k += 2) {
-            mem_image[H_BASE + k * H_STRIDE + 0x18u] = 1;
-            put32(mem_image, H_BASE + k * H_STRIDE + 0x3Au,
+            mem_image[PTR_BASE + k * H_STRIDE + 0x18u] = 1;
+            put32(mem_image, PTR_BASE + k * H_STRIDE + 0x3Au,
                   O_WANT + k + 1u);
         }
         check((run_ptr() == 0), "o2 miss");
@@ -4285,7 +4303,7 @@ int main(void)
 
     /* O3: matching but dead record reports 0 */
     base_ptr(O_WANT);
-    put32(mem_image, H_BASE + 20u * H_STRIDE + 0x3Au, O_WANT);
+    put32(mem_image, PTR_BASE + 20u * H_STRIDE + 0x3Au, O_WANT);
     check((run_ptr() == 0), "o3 dead");
 
     /* O4: null pointer without the flag reports 0 */
@@ -4396,6 +4414,13 @@ int main(void)
         put32(mem_image, H_BASE + 5u * H_STRIDE + 0x3Au, D_E0PTR);
         put16(mem_image, H_BASE + 5u * H_STRIDE + 0x52u, 0x30u);
         put16(mem_image, H_BASE + 5u * H_STRIDE + 0x54u, 0x40u);
+        /* The same record where the MATCHER looks, which is what makes
+         * this a no-plant: sis_ptrmatch reads sis_cells out of the map,
+         * while the +$52/+$54 pair above is read by sis_transplant's
+         * own sweep through base9c. One record on the board, two stores
+         * here, deliberately - see PTR_BASE. */
+        mem_image[PTR_BASE + 5u * H_STRIDE + 0x18u] = 1;
+        put32(mem_image, PTR_BASE + 5u * H_STRIDE + 0x3Au, D_E0PTR);
         run_dfa(0, 0x16, 0x10);
         for (k = 0; k < D_N; k++)
             if (mem[D_REC + k * D_STRIDE + 0x18u] != 0)
@@ -4512,6 +4537,13 @@ int main(void)
         put32(mem_image, H_BASE + 5u * H_STRIDE + 0x3Au, D_E0PTR);
         put16(mem_image, H_BASE + 5u * H_STRIDE + 0x52u, 0x30u);
         put16(mem_image, H_BASE + 5u * H_STRIDE + 0x54u, 0x40u);
+        /* The same record where the MATCHER looks, which is what makes
+         * this a no-plant: sis_ptrmatch reads sis_cells out of the map,
+         * while the +$52/+$54 pair above is read by sis_transplant's
+         * own sweep through base9c. One record on the board, two stores
+         * here, deliberately - see PTR_BASE. */
+        mem_image[PTR_BASE + 5u * H_STRIDE + 0x18u] = 1;
+        put32(mem_image, PTR_BASE + 5u * H_STRIDE + 0x3Au, D_E0PTR);
         run_dfa(0, 0x16, 0x10);
         for (k = 0; k < D_N; k++)
             if (mem[D_REC + k * D_STRIDE + 0x18u] != 0)

@@ -90,6 +90,7 @@ void rom3_1706c(uint32_t slot);
 void rom3_1605c(uint32_t slot);
 void rom3_160ae(uint32_t slot, int32_t idx);
 int32_t rom3_15c46(uint32_t slot);
+int32_t rom3_12dae(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1480,4 +1481,31 @@ __attribute__((section(".rom3_shim"))) void rom3_160ae(uint32_t slot,
 __attribute__((section(".rom3_shim"))) int32_t rom3_15c46(uint32_t slot)
 {
     return sis_waypick(ROM3_SLOT(slot));
+}
+
+/* $12DAE: does any live drive record hold the caller's pointer?
+ *
+ * Twenty-six instructions over 25 records of stride $56, answering 1
+ * on the first live record whose +$3A matches the caller's +2 long, or
+ * whose +$1F is $0C when that long is zero, and 0 after the twenty
+ * fifth. The table is `movea.l #0x400a9c,A1` at $12DB6 and the trip
+ * count `cmpi.b #0x19,D1b` at $12DEA: both are the ROM's own, not a
+ * caller's.
+ *
+ * BORN AS A JUMP, and the context it shed is the reason to mention it.
+ * sis_ptrmatch took a struct of three - a base, the record and the
+ * table - where $12DAE is handed exactly one long. The base was the
+ * zero one and the table is already in the map as SIS_CELLS_ADDR, so
+ * only the record survives as a parameter and the struct type is gone
+ * from slots.h entirely. Its one caller in src/ built that struct on
+ * the stack per iteration of sis_transplant's walk, which is now three
+ * fewer stores a record.
+ *
+ * ENTERED 13 TIMES IN ATTRACT from frame 371, which is why this one
+ * CAN have a row where $1605C could not: the pointer it is handed and
+ * the 25 records it walks are both state the control run and ours
+ * agree on at that point. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_12dae(uint32_t rec)
+{
+    return sis_ptrmatch(rec);
 }

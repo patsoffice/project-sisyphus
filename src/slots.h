@@ -520,15 +520,14 @@ void sis_recclr(struct sis_recclr *t);
 /* Pointer matcher (FUN_00012DAE): scan the 25 stride-$56
  * drive records for a live record holding the caller
  * pointer, or a null caller pointer with +0x1F holding
- * $0C. Reports 1 on a hit, 0 on a miss. All addresses
- * are mem offsets. */
-struct sis_ptrmatch {
-    const uint8_t *mem;
-    uint32_t rec_addr;
-    uint32_t tab_addr;
-};
-
-int32_t sis_ptrmatch(const struct sis_ptrmatch *t);
+ * $0C. Reports 1 on a hit, 0 on a miss.
+ *
+ * ONE ARGUMENT, WHICH IS THE ROM'S OWN. The context held a
+ * base, the record and the table where $12DAE is handed only
+ * the record: its table is the instruction literal $400A9C,
+ * which the map names SIS_CELLS_ADDR, and the base was the
+ * zero one. The shim is a single jmp as a result. */
+int32_t sis_ptrmatch(uint32_t rec);
 
 /* Space-scan terminator (FUN_00028F28): scan up to n
  * bytes for the first space and replace it with NUL,
