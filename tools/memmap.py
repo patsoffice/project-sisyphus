@@ -1199,6 +1199,20 @@ CELLS = [
         "one context and .sp in another.",
     ),
     (
+        "sis_blitdesc",
+        0x400434,
+        7,
+        RAM,
+        "The blit descriptor $286EE fills and hands to the glyph "
+        "blitter, read off its entry as `movea.l #0x400434,A2` at "
+        "$286FA. SEVEN BYTES, which is what the port touches rather "
+        "than a guess at the BIOS structure: bios_desc writes the "
+        "column at +0, the row at +1 and clears the link at +6, and "
+        "bios_fmt_dec formats into the string the LONG at +2 points "
+        "AT - so +2 through +5 is a pointer out of this cell, not "
+        "storage in it. Anything past +6 is unestablished.",
+    ),
+    (
         "sis_snd_disable",
         0x4003B8,
         2,

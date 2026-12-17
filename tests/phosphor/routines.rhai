@@ -1857,6 +1857,40 @@ fn routines(AT, LEN) {
         // number to trust; an entry-address read watch is not.
         "warmup": 360,
         "answer": false
+    },
+    #{
+        // $286EE draws a two-digit HUD count: clamp the word, format
+        // it as two zero-padded decimals into the descriptor's
+        // string, set the column from a ROM table and the row from
+        // the index, and blit. Seven call sites.
+        //
+        // NO `link.w`, so no stack locals and no `stackargs`: the
+        // prologue is `movem.l {A2 D3 D2}` and the two arguments are
+        // read straight off SP at (0x10,SP) and (0x17,SP).
+        //
+        // WHAT THE ROW CAN AND CANNOT SEE. The digits are NOT ours
+        // on the cartridge - bios_fmt_dec calls $112 now - so both
+        // runs format through Atari's own code and the row is
+        // measuring THIS routine: the clamp, the attribute choice,
+        // the column lookup and the descriptor it leaves behind.
+        // The digits land in the string the long at +2 points at,
+        // two indirections away, which no [address, length] witness
+        // can follow.
+        "name": "286EE",
+        "control": 0x286EE,
+        "port": "sis_286ee",
+        "nargs": 2,
+        /* the string pointer, which the routine reads and must not
+           disturb */
+        "inputs": [[AT.sis_blitdesc + 2, 4]],
+        /* the word it formats, at the first argument */
+        "before": [[0, 2]],
+        "outputs": [],
+        /* the column and row it writes, and the link byte it clears */
+        "after": [[AT.sis_blitdesc, 2], [AT.sis_blitdesc + 6, 1]],
+        // First fire is frame 377, from the census.
+        "warmup": 370,
+        "answer": false
     }
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
     // the pair is the reason: $14950 inside $1493C is $14966's ONLY

@@ -106,6 +106,7 @@ void rom3_10456(void);
 void rom3_14966(uint32_t slot);
 void rom3_1493c(void);
 void rom3_18e6c(int32_t a, int32_t b);
+void rom3_286ee(uint32_t wordaddr, int32_t idx);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1855,4 +1856,42 @@ static const struct sis_spawn rom3_spawn = {
 __attribute__((section(".rom3_shim"))) void rom3_18e6c(int32_t a, int32_t b)
 {
     sis_spawnrec(ROM3_MEM, (int)a, (int)b, &rom3_spawn);
+}
+
+/* $286EE: draw a two-digit HUD count.
+ *
+ * Read the word, clamp the TOP only at $28704 and only as a SIGNED
+ * compare, format it as two zero-padded decimals into the
+ * descriptor's string, take the column from a ROM table, and blit.
+ * Seven call sites, the most left once $18E6C landed.
+ *
+ * NO `link.w`, SO NO STACK LOCALS and none of $18E6C's trouble: the
+ * prologue is `movem.l {A2 D3 D2}` and the arguments are read off SP
+ * directly - `(0x10,SP)` the word address and `(0x17,SP)` the low
+ * byte of the index long at `(0x14,SP)`. Nothing it hands onward
+ * points into its own frame, so this row needs no `stackargs`.
+ *
+ * BOTH ADDRESSES ARE THE ROM'S OWN IMMEDIATES, read off the entry
+ * rather than inferred: `movea.l #0x400434,A2` at $286FA is the blit
+ * descriptor and `movea.l #0x23d3c,A0` at $28758 the column table.
+ * The descriptor is a map cell now - the row has to name it to
+ * witness it - and the column table is still a literal, as in
+ * slots.h's header comment.
+ *
+ * THE BLIT WITNESS HAS TO BE WRITABLE. bios_stage_blit records the
+ * request and then, on m68k, actually calls the BIOS. So `stage`
+ * cannot live in ROM beside the rest of the context; it joins
+ * rom3_paint_bank and rom3_foe_declined as a mutable static. */
+static struct bios_blit rom3_blit;
+
+static const struct sis_slotword rom3_slotword = {
+    .desc = SIS_BLITDESC_ADDR,
+    .xtab = 0x23D3Cu,
+    .stage = &rom3_blit
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_286ee(uint32_t wordaddr,
+                                                       int32_t idx)
+{
+    sis_286ee(ROM3_MEM, &rom3_slotword, wordaddr, (int8_t)idx);
 }
