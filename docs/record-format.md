@@ -102,6 +102,35 @@ one's start - two chains that corroborate each other, which is how
 | 7, 8, 9 | `$1F096` | `$401890` | `$28` | 9 |
 | `$0F` | `$1F0BA` | `$4019F8` | `$38` | 10 |
 
+### They hold DATA pointers, and `(type, index)` is a handle
+
+Said explicitly because "a table of pointers per type" invites the
+reading that these are function pointers, and they are not. `$1F07A`
+reads `00401482 004014C4 00401506 00401548 0040158A 004015CC 0040160E`
+- seven work-RAM addresses exactly `$42` apart, which is the record
+array itself.
+
+Nor is the type dispatch a jump table. `$1B12A` opens with a CHAIN OF
+BYTE COMPARES - `tst.b (A0)`, `cmpi.b #1,(A0)`, `cmpi.b #2,(A0)` - and
+each arm loads its own table as an immediate. So resolution is two
+levels, and both land on data:
+
+- byte 0 of the argument is the TYPE, and the compare chain picks
+  which table
+- byte 1 is the INDEX, scaled by 4 at `asl.l #$2,D1` and indexed into
+  that table at `movea.l (0,A4,D1),A1`
+- `A1` is then a record base, used at `+$3A` or `+$58` for the
+  sequence cursor
+
+**`(type, index)` is therefore an OBJECT HANDLE**, and these tables are
+what turn one into an address. That is what `struct sis_extent_head`
+is - the two-byte pair `sis_spawnrec` builds on the stack and hands to
+`sis_boxover` - and why a two-byte struct is the argument to a routine
+about boxes.
+
+Dispatch on MODE, the `+$1A` byte, is a different mechanism; `$1605C`
+is the one that does it.
+
 Two things to take from it:
 
 - **a type is not one-to-one with an array.** Types 7, 8 and 9 share
