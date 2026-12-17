@@ -153,7 +153,13 @@ struct sis_150d0 {
     uint32_t g690;
     uint32_t g692;
     uint32_t h97e;
-    struct sis_sight sight;
+    /* A POINTER AND NOT A VALUE, which is what let BOARD_SIGHT stop
+     * being a macro. Three contexts wired the same twenty addresses
+     * and the macro wrote them into each one, so the board image
+     * carried three copies of a table that is identical in all of
+     * them. sis_board_sight is the one object now; slots.h already
+     * took this field by pointer in two other contexts. */
+    const struct sis_sight *sight;
 };
 
 /* $150D0: publish the slot point, pack the kind-2
@@ -195,7 +201,13 @@ struct sis_19e42 {
     uint32_t g690;
     uint32_t g692;
     uint32_t h97e;
-    struct sis_sight sight;
+    /* A POINTER AND NOT A VALUE, which is what let BOARD_SIGHT stop
+     * being a macro. Three contexts wired the same twenty addresses
+     * and the macro wrote them into each one, so the board image
+     * carried three copies of a table that is identical in all of
+     * them. sis_board_sight is the one object now; slots.h already
+     * took this field by pointer in two other contexts. */
+    const struct sis_sight *sight;
 };
 
 /* $19E42: publish the slot point, pack the kind-3

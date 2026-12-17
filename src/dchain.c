@@ -549,7 +549,7 @@ void sis_150d0(uint8_t *mem, uint32_t slot,
     dchain_pkpack(mem, slot, slot + 0x28u, t->g690, t->g692, t->h97e);
     st.cur = NULL;
     st.parity = 0;
-    sis_sight(mem + slot, 2, NULL, &st, &t->sight);
+    sis_sight(mem + slot, 2, NULL, &st, t->sight);
 }
 
 /* Fold the record's velocity longs into its position longs. */
@@ -635,7 +635,7 @@ void sis_19e42(uint8_t *mem, uint32_t slot,
     if ((cx == 0x39 || cx == 0x31 || cx == 0x29) && cy >= 0x34) {
         st.cur = NULL;
         st.parity = 0;
-        sis_sight(mem + slot, 3, mem + slot, &st, &t->sight);
+        sis_sight(mem + slot, 3, mem + slot, &st, t->sight);
         return;
     }
     {

@@ -157,6 +157,11 @@ static void sbase(void)
     esums[14] = 0x120;
 }
 
+/* The contexts take sight by POINTER now, so this file keeps one
+ * filled instance for them to share - the same shape board_rsp.c
+ * took when BOARD_SIGHT stopped being a macro. */
+static struct sis_sight dc_sight;
+
 static void fill_sight(struct sis_sight *s)
 {
     memset(s, 0, sizeof(*s));
@@ -201,7 +206,8 @@ static struct sis_150d0 make_150d0(void)
     t.g690 = DISP + 0x10u;
     t.g692 = DISP + 0x12u;
     t.h97e = H97E;
-    fill_sight(&t.sight);
+    fill_sight(&dc_sight);
+    t.sight = &dc_sight;
     return t;
 }
 
@@ -215,7 +221,8 @@ static struct sis_19e42 make_19e42(void)
     t.g690 = DISP + 0x10u;
     t.g692 = DISP + 0x12u;
     t.h97e = H97E;
-    fill_sight(&t.sight);
+    fill_sight(&dc_sight);
+    t.sight = &dc_sight;
     return t;
 }
 
@@ -1079,7 +1086,8 @@ int main(void)
         ebase();
         for (unsigned int i = 0; i < (unsigned int)sizeof(t); i++)
             ((uint8_t *)&t)[i] = 0;
-        fill_sight(&t.sight);
+        fill_sight(&dc_sight);
+    t.sight = &dc_sight;
         put32(SLOT + 0x0C, 0x00800000ul);
         put32(SLOT + 0x10, 0x00800000ul);
         put32(SLOT + 0x14, 0x00400000ul);
@@ -1103,7 +1111,8 @@ int main(void)
         ebase();
         for (unsigned int i = 0; i < (unsigned int)sizeof(t); i++)
             ((uint8_t *)&t)[i] = 0;
-        fill_sight(&t.sight);
+        fill_sight(&dc_sight);
+    t.sight = &dc_sight;
         mem[EPC + 2u] = 3;
         put32(SLOT + 0x0C, 0x00800000ul);
         put32(SLOT + 0x10, 0x00800000ul);
@@ -1122,7 +1131,8 @@ int main(void)
         ebase();
         for (unsigned int i = 0; i < (unsigned int)sizeof(t); i++)
             ((uint8_t *)&t)[i] = 0;
-        fill_sight(&t.sight);
+        fill_sight(&dc_sight);
+    t.sight = &dc_sight;
         mem[EPC + 1u] = 0x90u;
         put32(SLOT + 0x0C, 0x00800000ul);
         put32(SLOT + 0x10, 0x00800000ul);
@@ -1141,7 +1151,8 @@ int main(void)
         ebase();
         for (unsigned int i = 0; i < (unsigned int)sizeof(t); i++)
             ((uint8_t *)&t)[i] = 0;
-        fill_sight(&t.sight);
+        fill_sight(&dc_sight);
+    t.sight = &dc_sight;
         put32(SLOT + 0x0C, 0x00800000ul);
         put32(SLOT + 0x10, 0x00800000ul);
         put32(SLOT + 0x14, 0x00400000ul);
@@ -1166,7 +1177,8 @@ int main(void)
         ebase();
         for (unsigned int i = 0; i < (unsigned int)sizeof(t); i++)
             ((uint8_t *)&t)[i] = 0;
-        fill_sight(&t.sight);
+        fill_sight(&dc_sight);
+    t.sight = &dc_sight;
         put16(H97E, 0x0100u);
         put32(SLOT + 0x0C, 0x01C80000ul);
         put32(SLOT + 0x10, 0x01A00000ul);

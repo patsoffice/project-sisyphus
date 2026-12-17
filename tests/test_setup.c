@@ -530,7 +530,7 @@ static void base_foeplace(void)
     pack150.g690 = Z_DISP + 0x10u;
     pack150.g692 = Z_DISP + 0x12u;
     pack150.h97e = Z_H97E;
-    pack150.sight = sight;
+    pack150.sight = &sight;
     hbox.f006 = Z_M10;
     spawn.scratch = Z_SPX;
     spawn.ext = hbox;
@@ -2097,7 +2097,7 @@ static void base_qcy(void)
     q_pk_f.g690 = Z_DISP + 0x10u;
     q_pk_f.g692 = Z_DISP + 0x12u;
     q_pk_f.h97e = Z_H97E;
-    q_pk_f.sight = q_sight_f;
+    q_pk_f.sight = &q_sight_f;
     q_hbox_f.f006 = Z_M10;
     q_spn_f.scratch = Z_SPX;
     q_spn_f.ext = q_hbox_f;

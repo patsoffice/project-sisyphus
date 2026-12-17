@@ -35,67 +35,6 @@
 
 #include <stdint.h>
 
-/* The $19E42/$264AA-kind-3 sight tables, shared by the planter
- * and the record loop. Two instances below; one spelling. */
-#define BOARD_SIGHT                                                     \
-    {                                                                   \
-        .mem = 0x00000000u, /* image base; height reads through it */   \
-        .ea2a = 0x1EA2Au, /* $2676C row directory */                    \
-        .ea6a = 0u, /* never read by the port */                        \
-        .eaca = 0x1EACAu, /* $26892 bitmask */                           \
-        .ead2 = 0x1EAD2u, /* $26A2C emit table */                        \
-        .eaf4 = 0x1EAF4u, /* $26A58 emit table */                        \
-        .eaba = 0x1EABAu, /* $26666 row table */                         \
-        .eabf = 0x1EABFu, /* $26692 +5 branch */                         \
-        .eac4 = 0x1EAC4u, /* $2667A +$A branch */                        \
-        /* ($400474) in the reachable set; writers are declined. */     \
-        .lvl = 0u,                                                      \
-        /* w($40045C); cold boot clears it (t_1464a pins \
-         * get16 == 0); no reachable writer. Revisit on widen. */ \
-        .var45c = 0u, \
-        .hed0a = 0x1ED0Au, /* $1784A */                                  \
-        .heb3a = 0x1EB3Au, /* $1783A */                                  \
-        /* $1785A folds +$2C off hed0a; no C reader. */                 \
-        .hed36 = 0x1ED36u,                                              \
-        .hed62 = 0x1ED62u, /* $17906 */                                  \
-        .h417e = 0x2417Eu, /* $178A0 */                                  \
-        .h4182 = 0x24182u, /* $178A0 +4 use */                           \
-        .h4176 = 0x24176u, /* $178D8 */                                  \
-        /* ($400474) in the reachable set; see lvl. */                  \
-        .tiles = 0u,                                                    \
-        /* ROM longs already complete; the port adds this on top. */    \
-        .terrain = 0u,                                                  \
-        .chain = 0x40076Eu, /* $17890 */                                 \
-        .wbase = 0xA00000u, /* $17840 video base */                      \
-        /* UNCONFIRMED: ROM subtracts w($40097E); unread here. */        \
-        .scroll = 0,                                                    \
-        .lvlscroll = 0, /* never read by the port */                    \
-        /* w($400394), MEASURED 0 ON OUR BOARD AND NOT 1. The note
-         * here used to say "cold boot writes 1", which is true of
-         * the ROM and false of us for the reason the header above
-         * already gives: $400394 reaches 1 through $117B2's
-         * prologue and main.c calls $1464A instead. That
-         * correction was made to the header and never reached
-         * this value. test_sight, test_dchain and the dchain
-         * model all pass 0; this was the only 1 in the tree.
-         *
-         * STILL THE WRONG SHAPE. $1794C loads #$400394 into D4 as
-         * an address and reads through it, so a live read is what
-         * the ROM does; `int opt394` can only ever hold a
-         * snapshot, and this one goes stale the moment $117B2's
-         * prologue is wired. phys.c uses it to index a row table
-         * by two, so a stale 1 reads one word past the right
-         * entry - harmless today only because the sight interiors
-         * are declined on this board. */                              \
-        .opt394 = 0,                                                    \
-        /* No `bound`: sis_height reads it through `lvl` now, off
-         * the record word $17806 compares against. See phys.h. */   \
-        /* UNCONFIRMED: ROM reads ($40098A); unread here. */            \
-        .s98a = 0,                                                      \
-        /* $178CC/$178F2/$17924 word sums over the extent block. */    \
-        .sums = (const int16_t *)0x400478u                              \
-    }
-
 /* The $18E6C spawn tables, as board_spawn in board.c carries
  * them. Duplicated here because that const is file-static and
  * this TU links into .text_c. */
@@ -135,7 +74,7 @@ const struct sis_19baa board_19baa = {
         .e42 = {.g690 = 0x400690u, /* $19E4A publish cell */
                 .g692 = 0x400692u, /* $19E50 publish cell */
                 .h97e = 0x40097Eu, /* $19E70 scroll reference */
-                .sight = BOARD_SIGHT},
+                .sight = &sis_board_sight},
         .spawn = {.scratch = 0x400A00u,
                   .ext = BOARD_SPAWN_BOX,
                   .q = 0x4003BCu, /* $18F52 hardcoded queue */
@@ -292,7 +231,7 @@ const struct sis_19baa board_19baa = {
     .e42 = {.g690 = 0x400690u,
             .g692 = 0x400692u,
             .h97e = 0x40097Eu,
-            .sight = BOARD_SIGHT},
+            .sight = &sis_board_sight},
     .unq = 0x4003BCu, /* $18F52 */
     .unt1 = 0x1F0E2u, /* $18F70 */
     .randcell = 0x4003A6u, /* $13AA2/$13AC2 */
@@ -356,7 +295,10 @@ const struct sis_158cc board_158cc = {
     .rsp = &board_19baa.ground,
     .shell = NULL,
     .sst = &sis_board_marb_sst,
-    .sight = &board_19baa.a40.e42.sight,
+    /* The object, not a reach into another context's innards: this
+     * used to borrow board_19baa.a40.e42's embedded copy because the
+     * macro left no object to name. */
+    .sight = &sis_board_sight,
     .declined = &sis_board_shell_declined
 };
 
@@ -391,7 +333,7 @@ static const struct sis_150d0 board_foepack = {
     .g690 = 0x400690u, /* harvest */
     .g692 = 0x400692u, /* harvest */
     .h97e = 0x40097Eu, /* harvest */
-    .sight = BOARD_SIGHT
+    .sight = &sis_board_sight
 };
 
 const struct sis_foestep board_foestep = {

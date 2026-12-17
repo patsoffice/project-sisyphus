@@ -27,6 +27,13 @@
 #include "machine.h"
 #include "memmap.h"
 
+/* The $19E42/$264AA-kind-3 sight tables, as ONE OBJECT in
+ * boardsight.c rather than the macro this used to be. Three
+ * contexts read the same twenty addresses; sharing the text wrote
+ * them into each one and put three copies in the image, so
+ * dchain.h takes the field by pointer now and they share this. */
+extern const struct sis_sight sis_board_sight;
+
 /* NOT YET ENABLED, and the reason is concrete rather than a
  * worry: $1464A reads cartridge-ROM DATA TABLES that our image
  * does not carry. $26B2A walks a table of $C3 destination

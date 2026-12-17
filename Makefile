@@ -110,7 +110,7 @@ OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
        $(BUILD)/phys.o $(BUILD)/script.o $(BUILD)/text.o \
        $(BUILD)/respawn.o $(BUILD)/t6g.o $(BUILD)/w121b8.o \
-       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o $(BUILD)/machine.o $(BUILD)/terrain.o $(BUILD)/boot.o $(BUILD)/vblank.o $(BUILD)/sysctl.o $(BUILD)/board.o $(BUILD)/board_rsp.o $(BUILD)/cartdata.o $(BUILD)/biosabi.o
+       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o $(BUILD)/machine.o $(BUILD)/terrain.o $(BUILD)/boot.o $(BUILD)/vblank.o $(BUILD)/sysctl.o $(BUILD)/board.o $(BUILD)/board_rsp.o $(BUILD)/boardsight.o $(BUILD)/cartdata.o $(BUILD)/biosabi.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
 TEST = $(BUILD)/sisyphus-test.bin
@@ -499,7 +499,7 @@ romset: $(ROMSET)
 ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c src/machine.c \
             src/phys.c src/interp.c src/extents.c \
             src/overlap.c src/respawn.c src/tile.c src/frame.c src/olist.c \
-            src/text.c
+            src/text.c src/boardsight.c
 ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS))
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin

@@ -1580,8 +1580,13 @@ int main(void)
              * does not land on the +0x58 store they assert. */
             struct sis_foetick ft;
             struct sis_150d0 pack;
+            /* Its own sight, because the field is a POINTER now and
+             * sis_board_sight is const and board-wired. A fixture
+             * stages mem and eaca, so it needs a mutable one. */
+            struct sis_sight fssight;
             unsigned int k;
 
+            memset(&fssight, 0, sizeof fssight);
             memset(&pack, 0, sizeof pack);
             pack.g690 = FS_PK;
             pack.g692 = FS_PK + 2u;
@@ -1591,8 +1596,9 @@ int main(void)
              * it indexes from 0 and takes a SEGV. Its scan also
              * wants a $FF at +3, the way the attract fixtures
              * stage A_SIGHTB. */
-            pack.sight.mem = mem;
-            pack.sight.eaca = FS_SIGHT;
+            fssight.mem = mem;
+            fssight.eaca = FS_SIGHT;
+            pack.sight = &fssight;
             mem[FS_SIGHT + 3u] = 0xFF;
 
             memset(&ft, 0, sizeof ft);
