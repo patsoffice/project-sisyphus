@@ -303,7 +303,8 @@ struct sis_11452 {
     uint16_t *rng;     /* $13A98's generator state */
     struct bios_audit *audit;
     struct bios_blit *blit;
-    struct sis_lvltable *lvl;
+    /* No `lvl`: sis_lvltable takes the level and reads both of its
+     * tables from the map, so there is no context to point at. */
     const struct sis_slotreset *reset;
     const struct sis_11428 *clear;
     const struct sis_18cd2 *scatter;
@@ -508,7 +509,8 @@ struct sis_1101e {
     struct bios_audit *audit;
     const struct bios_dereg *dreg;
     const struct bios_state *bios;
-    struct sis_lvltable *lvl;
+    /* No `lvl`: sis_lvltable takes the level and reads both of its
+     * tables from the map, so there is no context to point at. */
     const struct sis_slotreset *reset;
     /* No `pal`: sis_palclear takes nothing, like the ROM's $121A6. */
     const struct sis_11428 *clear;
@@ -743,7 +745,8 @@ struct sis_1464a {
     const struct bios_reg *reg;
     const struct bios_dereg *dreg;
     const struct bios_counter *ctr;
-    struct sis_lvltable *lvl;
+    /* No `lvl`: sis_lvltable takes the level and reads both of its
+     * tables from the map, so there is no context to point at. */
     const struct sis_armreset *arms;
     /* No `pal`: sis_palclear takes nothing, like the ROM's $121A6. */
     const struct sis_28580 *desc;

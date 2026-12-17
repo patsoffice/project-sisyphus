@@ -142,8 +142,9 @@ void sis_round_prep(const struct sis_round_prep *t)
     }
 
     sis_frame_wait(t->tick, t->counter);
-    t->lvl->level = rd_w(mem, t->at.w394);
-    sis_lvltable(t->lvl);
+    /* The only caller that passes a level other than zero: the six in
+     * machine.c all load the table for level 0. */
+    sis_lvltable((int32_t)rd_w(mem, t->at.w394));
 
     /* $1073C: level 0 gets its own jingle, whose id sits as a long
      * at $1EF7A. */

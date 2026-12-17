@@ -333,8 +333,7 @@ static void sis_11452_clear(const struct sis_11452 *t)
         sis_11428(t->clear);
     else
         sis_pend(t->pend, SIS_PEND_11428);
-    t->lvl->level = 0;
-    sis_lvltable(t->lvl);
+    sis_lvltable(0);
     sis_qpush(t->qc, t->qcap, 0x13);
 
     /* $011586: two words then three bytes, all zero. */
@@ -372,8 +371,7 @@ static void sis_11452_copies(const struct sis_11452 *t)
 {
     uint8_t *mem = t->mem;
 
-    t->lvl->level = 0;
-    sis_lvltable(t->lvl);
+    sis_lvltable(0);
     bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->copy0, 0x3000);
     bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->copy1, 0x3400);
     wr_w(mem, t->timer, 200);
@@ -525,8 +523,7 @@ static void sis_1464a_state0(const struct sis_1464a *t, int full)
     uint8_t *mem = t->mem;
 
     wr_w(mem, t->master, 0);
-    t->lvl->level = 0;
-    sis_lvltable(t->lvl);
+    sis_lvltable(0);
 
     /* $014794: a non-zero byte skips the registration. */
     if (full != 0) {
@@ -559,8 +556,7 @@ static void sis_1464a_drain(const struct sis_1464a *t)
 {
     uint8_t *mem = t->mem;
 
-    t->lvl->level = 0;
-    sis_lvltable(t->lvl);
+    sis_lvltable(0);
     (void)bios_register(mem, t->reg, t->blit, t->desc1, 0x3400, 0x28);
 
     while (rd_w(mem, t->f3b8) != 0u) {
@@ -804,8 +800,7 @@ static __attribute__((noinline)) void sis_1101e_s2(const struct sis_1101e *restr
         sis_11428(t->clear);
     else
         sis_pend(t->pend, SIS_PEND_11428);
-    t->lvl->level = 0;
-    sis_lvltable(t->lvl);
+    sis_lvltable(0);
 
     /* The two $4686 answers feed only the block at $0112B6, which
      * $0112AE's compare against 9 makes unreachable. The calls are
@@ -878,8 +873,7 @@ static __attribute__((noinline)) void sis_1101e_s6(const struct sis_1101e *restr
     sis_ram_006[0] = 0;
     sis_ram_006[4] = 0;
     sis_12174(mem, t->play);
-    t->lvl->level = 0;
-    sis_lvltable(t->lvl);
+    sis_lvltable(0);
     (void)sis_sound(t->snd_dis, t->snd_latch, 0x1B);
     mem[t->f3e2 + 6u] = 0;
     sis_pend(t->pend, SIS_PEND_18A88);

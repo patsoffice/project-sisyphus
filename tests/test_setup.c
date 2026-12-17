@@ -905,9 +905,20 @@ static void run_place(int c1, int c2, int full)
 /* $26B2A fixture map, mirroring tests/models/setup_model.py:
  * pointer table, two level slices a $186 stride apart,
  * and a distinct destination block. */
-#define L_TAB 0x2400u
-#define L_BASE 0x2710u
-#define L_DST 0x2A20u
+#define L_TAB SIS_LVLTAB_ADDR
+#define L_BASE SIS_LVLSLICE_ADDR
+/* ABOVE MEM_IMAGE_SIZE, AND THAT IS THE WHOLE POINT. base_mem clears
+ * only the first $8000 of an 11MB image, so anything staged above it
+ * PERSISTS for the rest of the process - including the pointer table
+ * this fixture now puts at the real $20534. Every later sis_lvltable
+ * call therefore copies $C3 words through it, and with the
+ * destination at the old $2A20 those words landed in live fixture
+ * memory inside that first $8000: the round driver then read an
+ * offset of $30300000 - ASCII "00" - and sis_16f6c faulted on it,
+ * three routines from the cause. A destination above the clear bound
+ * makes the persistent copies as harmless as they were when the table
+ * was zeroed. */
+#define L_DST 0x00300000u
 #define L_N 0xC3u
 #define L_ST 0x186u
 
@@ -1033,15 +1044,7 @@ static void base_lvl(unsigned int level)
 
 static void run_lvl(uint16_t level)
 {
-    struct sis_lvltable t;
-
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.tab_addr = L_TAB;
-    t.lvl_base = L_BASE;
-    t.level = level;
-    /* No `.tail`: its callee reads both addresses from the map. */
-    sis_lvltable(&t);
+    sis_lvltable((int32_t)level);
 }
 
 static void base_str(const uint8_t *text)
@@ -2410,7 +2413,8 @@ static struct bios_blit r_blit;
 static struct bios_blit r_swblit;
 static struct bios_blit r_scblit;
 static struct sis_curseed r_cur;
-static struct sis_lvltable r_lvl;
+/* r_lvl is gone with sis_lvltable's context. The level the driver
+ * passes is witnessed by which slice gets copied - see run_round. */
 /* No r_pal: sis_palclear takes nothing. */
 static struct sis_peninit r_pen;
 static struct sis_armreset r_arm;
@@ -2485,7 +2489,6 @@ static void base_rleaves(void)
     memset(&r_score, 0, sizeof r_score);
     memset(&r_sword, 0, sizeof r_sword);
     memset(&r_cur, 0, sizeof r_cur);
-    memset(&r_lvl, 0, sizeof r_lvl);
     memset(r_pages, 0, sizeof r_pages);
     memset(r_qlist, 0xFF, sizeof r_qlist);
     memset(r_play, 0, sizeof r_play);
@@ -2514,10 +2517,6 @@ static void base_rleaves(void)
     /* $26B2A and $28624 get the same addresses run_lvl and
      * run_28624 use above, so they work on memory those fixtures
      * already stage. The driver's own assertions read neither. */
-    r_lvl.mem = mem_image;
-    r_lvl.tab_addr = L_TAB;
-    r_lvl.lvl_base = L_BASE;
-    /* No `.tail`: its callee reads both addresses from the map. */
     r_score.slots = SU_SLOTS;
     r_score.stride = SU_STRIDE;
     r_score.count = SU_COUNT;
@@ -2577,6 +2576,7 @@ static struct sis_round_prep rp_ctx;
 static void run_round(uint16_t menu, uint16_t count, uint16_t master)
 {
     struct sis_round_prep *tp = &rp_ctx;
+    unsigned int k;
 
     /* $144E4 reads the records base_qcy stages, all of them below
      * $1000, so it goes first and the round cells at $7000 follow
@@ -2584,6 +2584,24 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
     base_qcy();
     base_rleaves();
     base_round(menu, count, master);
+    /* ZERO THE LEVEL POINTER TABLE, because base_mem cannot. It clears
+     * only the first $8000 of an 11MB image, and the table sits at the
+     * real $20534 - so a table staged by an earlier run_lvl PERSISTS
+     * into this driver, and every sis_lvltable call here then copies
+     * $C3 words through it. The round fixtures have always run with it
+     * zeroed; this keeps that true no matter what ran before. */
+    memset(mem_image + L_TAB, 0, (size_t)L_N * 4u);
+    /* THEN ONE ENTRY AND A MARKER PER SLICE, which is the witness that
+     * replaces `r_lvl.level`: that was a context FIELD and the level is
+     * an argument now, so the only way to see which level the driver
+     * passed is which SLICE got copied. Entry 0 alone is pointed at a
+     * cell above the clear bound, so exactly one word lands somewhere
+     * readable and the remaining $C2 go through the zeroed entries to
+     * mem_image[0] - which is what this driver has always done with an
+     * unstaged table. */
+    put32(mem_image, L_TAB, L_DST);
+    for (k = 0; k < 6u; k++)
+        put16(mem_image, L_BASE + k * L_ST, (uint16_t)(0xA000u + k));
     memset(tp, 0, sizeof *tp);
     tp->mem = mem_image;
     tp->at.w394 = RP_W394;
@@ -2645,7 +2663,6 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
     tp->cur = &r_cur;
     tp->score = &r_score;
     tp->sword = &r_sword;
-    tp->lvl = &r_lvl;
     tp->snd_dis = RP_SNDDIS;
     tp->snd_latch = RP_SNDLATCH;
     sis_round_prep(tp);
@@ -6922,7 +6939,8 @@ int main(void)
             check((r_blit.n == 2u), "rp0 two banners");
             check((r_blit.desc == RP_B1 && r_blit.arg == 0x2000),
                   "rp0 second banner");
-            check((r_lvl.level == 0), "rp0 level word passed");
+            check((get16(mem_image, L_DST) == 0xA000u),
+                  "rp0 level word passed");
             check((get16(mem_image, RP_W000) == 0), "rp0 scrolled home");
             check((r_cur.param == 2), "rp0 last scroll step");
             check((r_counter == 72u), "rp0 frame count");
@@ -6950,12 +6968,14 @@ int main(void)
             check((get16(mem_image, RP_W000) == 0),
                   "rp3 no off-screen start");
             check((r_counter == 4u), "rp3 frame count");
-            check((r_lvl.level == 2), "rp3 level word passed");
+            check((get16(mem_image, L_DST) == 0xA002u),
+                  "rp3 level word passed");
 
             /* RP4: menu 4 frames $144E4 from the other side. */
             run_round(4, 1, 0);
             check((r_counter == 4u), "rp4 frame count");
-            check((r_lvl.level == 4), "rp4 level word passed");
+            check((get16(mem_image, L_DST) == 0xA004u),
+                  "rp4 level word passed");
 
             /* RC0: the gate. Two players, the byte at 2, and an
              * index that is not $FF - all three or nothing. */

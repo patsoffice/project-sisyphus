@@ -144,8 +144,9 @@ extern volatile unsigned char frame_count;
 #define B_CFG 0x10072u
 #define B_SIG 0x10000u
 #define B_CTRCFG 0x1006Fu
-#define B_LVL_SLICE 0x1FC10u
-#define B_LVL_TAB 0x20534u
+/* B_LVL_SLICE and B_LVL_TAB were $1FC10 and $20534 here. The map names
+ * them SIS_LVLSLICE_ADDR and SIS_LVLTAB_ADDR now, and sis_lvltable
+ * reads them there, which is where $26B2A has them as immediates. */
 #define B_TAIL_SRC 0x1FBD0u
 #define B_DESC0 0x22A1Au
 #define B_DESC1 0x228E2u
@@ -224,7 +225,10 @@ static struct bios_vmode board_vmode;
  * $11452 and its siblings write `level` through this context
  * before each call, so the struct is an argument as well as a
  * table. It keeps its boot fill below. */
-static struct sis_lvltable board_lvl;
+/* board_lvl was here: the last wiring context that had to be MUTABLE,
+ * because callers set its `level` field before each call. sis_lvltable
+ * takes the level as an argument now and reads both tables from the
+ * map, so the context is gone. */
 
 /* The other two used to sit beside it in .bss for no reason at
  * all: their routines took non-const pointers although neither
@@ -297,7 +301,11 @@ static const struct sis_1464a board_cold = {
     B_BIOS_CTL, B_BIOS_REC,
     &sis_board_pending, &board_blit, &board_vmode,
     &board_reg, &board_dereg, &board_ctr,
-    &board_lvl, &board_arms,
+    /* board_lvl was the entry before board_arms, matching the `lvl`
+     * field removed from struct sis_1464a. A POSITIONAL list and a
+     * struct have to be kept in step by hand: drop one without the
+     * other and every field after it shifts silently. */
+    &board_arms,
     &board_desc, &board_boot,
     (volatile uint8_t *)B_TICK, (volatile uint8_t *)B_HEART
 };
@@ -830,7 +838,6 @@ static const struct sis_1101e board_master = {
     .pend = &sis_board_pending,
     .dreg = &board_dereg,
     .bios = &board_bios,
-    .lvl = &board_lvl,
     .desc = &board_desc,
     .sndpick = &board_sndpick,
     .loader = &board_loader,
@@ -1100,7 +1107,6 @@ const struct sis_11452 board_setupm = {
     .rng = (uint16_t *)B_RNG,
     .audit = NULL,    /* $2A24's fold, declined; see above */
     .blit = &board_blit,
-    .lvl = &board_lvl,
     .reset = &board_slotreset,
     .clear = &board_clear,
     .scatter = NULL,  /* $18CD2, declined */
@@ -1445,10 +1451,11 @@ void sis_board_boot(void)
 {
     /* Only the level table is built here now; the arm reset and
      * the palette clear are ROM initializers. */
-    board_lvl.mem = SIS_MEM;
-    board_lvl.tab_addr = B_LVL_TAB;
-    board_lvl.lvl_base = B_LVL_SLICE;
-    board_lvl.level = 0;
+    /* NOTHING IS BUILT HERE ANY MORE. This assembled board_lvl, and
+     * that context is gone: sis_lvltable takes the level and reads
+     * both of its tables out of the map, the way $26B2A carries them
+     * as immediates. The arm reset and the palette clear were already
+     * ROM initializers. */
     /* No `.tail`: sis_tabtail reads $B00000 and $1FBD0 out of the map,
      * which is where $26B10 has them as immediates. */
 

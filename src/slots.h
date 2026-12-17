@@ -478,18 +478,14 @@ void sis_tabtail(void);
  * level slice through the pointer table, ascending, then
  * run the fixed table tail. The slice is the base plus
  * level * $186; both addresses are mem offsets. */
-struct sis_lvltable {
-    uint8_t *mem;
-    uint32_t tab_addr;
-    uint32_t lvl_base;
-    uint16_t level;
-    /* No `tail`: sis_tabtail reads its two addresses from the map. */
-};
-
-/* NOT const: callers set `level` through the context before each
- * call, which is why this one still lives in .bss while its two
- * siblings moved to ROM. */
-void sis_lvltable(struct sis_lvltable *t);
+/* ONE ARGUMENT, WHICH IS THE ROM'S OWN. Both tables are
+ * instruction literals inside $26B2A, which the map names
+ * SIS_LVLSLICE_ADDR and SIS_LVLTAB_ADDR, so the level is all a
+ * caller ever chose - and threading it through a context FIELD
+ * is what kept that context non-const and in .bss while its two
+ * siblings sat in ROM. The shim is a single jmp, and there is no
+ * context left to place. */
+void sis_lvltable(int32_t level);
 
 /* Fixed-table copy (FUN_0001A41E): copy $C0 words from
  * the fixed base through the pointer table, ascending,

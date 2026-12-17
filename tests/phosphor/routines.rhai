@@ -596,35 +596,41 @@ fn routines(AT, LEN) {
         "warmup": 360,
         "answer": true
     },
-    #{
-        // $26B10 copies 32 words into the color RAM base. Zero
-        // arguments; both addresses are instruction literals, so the
-        // shim re-specialises the way $26B66's does.
-        //
-        // A FIXED-SOURCE COPY IS THE VACUOUS SHAPE, since the
-        // destination usually already holds what is being copied and a
-        // port writing nothing would agree - which is exactly how
-        // $121A6's clear passes over already-zero memory. Measured
-        // instead: the destination is all zero going in and holds the
-        // table coming out, because $121A6 clears that base
-        // immediately before this runs. The one call in the window is
-        // therefore a real one.
-        //
-        // Four longs spread across the 64 bytes, plus the long just
-        // past them to catch a copy that runs long.
-        "name": "26B10",
-        "control": 0x26B10,
-        "port": "sis_tabtail",
-        "nargs": 0,
-        "inputs": [],
-        "outputs": [],
-        "after": [[AT.sis_palette, 4], [AT.sis_palette + 0x14, 4],
-                  [AT.sis_palette + 0x28, 4], [AT.sis_palette + 0x3C, 4],
-                  [AT.sis_palette + 0x40, 4]],
-        // First fire is frame 378, from the census.
-        "warmup": 370,
-        "answer": false
-    },
+    // $26B10 IS SUBSTITUTED AND HAS NO ROW, RETIRED BY ITS OWN CALLER.
+    // It copies 32 words into the color RAM base with zero arguments,
+    // and since 8db6711 its shim is a bare jmp. The row below is kept
+    // as a comment rather than deleted because the reasoning in it is
+    // still true and still cost something to establish - what changed
+    // is only REACHABILITY: $26B2A is substituted now, and the sole
+    // path to $26B10 in this window was the `jsr $26B10` at $26B5C
+    // inside it. Our port reaches sis_tabtail as a C call, so the shim
+    // is entered zero times and ab_sub says so outright - "the
+    // substituted set never reached rom3_26b10". $160AE and $15C46
+    // went the same way when $1605C was substituted ahead of them.
+    // What gates the port now is diff_26b10 and test_setup's vectors.
+    //
+    //     // $26B10 copies 32 words into the color RAM base. Zero
+    //     // arguments; both addresses are instruction literals.
+    //     //
+    //     // A FIXED-SOURCE COPY IS THE VACUOUS SHAPE, since the
+    //     // destination usually already holds what is being copied
+    //     // and a port writing nothing would agree - exactly how
+    //     // $121A6's clear passes over already-zero memory. Measured
+    //     // instead: the destination is all zero going in and holds
+    //     // the table coming out, because $121A6 clears that base
+    //     // immediately before. The one call was a real one.
+    //     //
+    //     // Four longs across the 64 bytes, plus the long just past
+    //     // them to catch a copy that runs long.
+    //     "name": "26B10", "control": 0x26B10,
+    //     "port": "sis_tabtail", "nargs": 0,
+    //     "inputs": [], "outputs": [],
+    //     "after": [[AT.sis_palette, 4], [AT.sis_palette + 0x14, 4],
+    //               [AT.sis_palette + 0x28, 4],
+    //               [AT.sis_palette + 0x3C, 4],
+    //               [AT.sis_palette + 0x40, 4]],
+    //     "warmup": 370,   // first fire was frame 378
+    //     "answer": false
     #{
         // $1C61E interpolates a 25-word table: the argument's top six
         // bits pick the entry, its low ten the fraction. A PURE

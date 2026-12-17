@@ -792,16 +792,32 @@ void sis_tabtail(void)
  * matching the ROM's MULU plus ADD pair; the word counter
  * makes $C3 the exact trip total. Lands in .text.setup
  * with the other setup leaves. */
+/* ONE ARGUMENT, WHICH IS THE ROM'S OWN, and it used to travel as a
+ * context FIELD. $26B2C reads the level as a word off the frame and
+ * both tables are instruction literals - `movea.l #0x1fc10,A0` at
+ * $26B3A and `move.l #0x20534,D1` at $26B44 - so the only thing a
+ * caller ever chose was the level. Threading it through `t->level` is
+ * what kept this context non-const and in .bss while its siblings sat
+ * in ROM.
+ *
+ * THE LEVEL NARROWS TO A WORD because $26B2C is `move.w (0xa,SP),D0w`
+ * on a pushed long, and the stride is derived the ROM's way: an
+ * unsigned word multiply by $C3 then a doubling, not a multiply by
+ * $186. */
 SIS_PLACE(".text.setup")
-void sis_lvltable(struct sis_lvltable *t)
+void sis_lvltable(int32_t level)
 {
-    uint8_t *mem = t->mem;
-    uint32_t p = t->tab_addr;
-    uint32_t s = t->lvl_base + (uint32_t)t->level * 0xC3u * 2u;
+    uint32_t p = SIS_LVLTAB_ADDR;
+    uint32_t s = SIS_LVLSLICE_ADDR +
+                 (uint32_t)(uint16_t)(int16_t)level * 0xC3u * 2u;
     unsigned int i;
 
     for (i = 0; i < 0xC3u; i++) {
-        setup_put16(mem, setup_u32(mem, p), setup_u16(mem, s));
+        /* The destination is whatever the table names, so it is
+         * reached through SIS_AT per word rather than off a base. */
+        uint32_t dst = setup_u32(SIS_AT(p), 0);
+
+        setup_put16(SIS_AT(dst), 0, setup_u16(SIS_AT(s), 0));
         p += 4u;
         s += 2u;
     }

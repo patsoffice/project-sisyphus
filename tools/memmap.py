@@ -820,6 +820,36 @@ CELLS = [
         "is what makes the copy observable at all. Read by the "
         "substituted $26B10 at Atari's address.",
     ),
+    # $26B2A'S TWO TABLES, and their extents corroborate each other the
+    # way the $1B12A set below does. The slice base is where sis_paltab
+    # ends: $1FBD0 plus 64 is $1FC10 exactly. The slices run to the
+    # pointer table at $20534, which is $924 of gap - and $924 is six
+    # slices of $186, where $186 is the routine's own stride
+    # (`mulu.w #0xc3` then `add.l D0,D0`, so $C3 words). Six is the
+    # game's level count. Two independent facts landing on one number.
+    (
+        "sis_lvlslice",
+        0x1FC10,
+        0x924,
+        ROM,
+        "The six $C3-word level slices $26B2A copies through the "
+        "pointer table below, indexed by the level it is handed. "
+        "$26B32 and $26B36 derive the stride as $C3 words, which is "
+        "where $186 comes from, and six of those reach exactly the "
+        "table at $20534. Read by the substituted $26B2A at Atari's "
+        "address.",
+    ),
+    (
+        "sis_lvltab",
+        0x20534,
+        0x30C,
+        ROM,
+        "The $C3 destination pointers $26B2A walks, one long per word "
+        "of the slice: $26B4C through $26B5A read a pointer, store one "
+        "word through it and step the table by four until the counter "
+        "trips at $C3. The length is the routine's own bound, the way "
+        "sis_paltab's 64 bytes are.",
+    ),
     # $1B12A'S RECORD TABLES, one per record type, and the set is
     # measured by TWO CHAINS THAT CORROBORATE EACH OTHER. The tables
     # are adjacent in ROM, so each one's end is the next one's start;

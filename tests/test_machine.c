@@ -1863,8 +1863,12 @@ static void t_11654(void)
  * under path with a master of 2, which is the arm that SKIPS
  * $10504 - $011552's gate itself is asserted on the board. */
 
-#define Q_PTAB 0x8000u   /* $C3 longs for sis_lvltable */
-#define Q_LSLICE 0x8400u /* its $C3-word source slice */
+/* THE REAL TABLES, because sis_lvltable takes only the level now and
+ * reads both from the map. These were host-local $8000 and $8400, and
+ * staging there would simply never be read. Q_LDST stays local: the
+ * destinations are whatever the pointer table names. */
+#define Q_PTAB SIS_LVLTAB_ADDR
+#define Q_LSLICE SIS_LVLSLICE_ADDR
 #define Q_LDST 0x8600u   /* every pointer in the table aims here */
 #define Q_TTD 0x8610u    /* sis_tabtail's 32-word destination */
 #define Q_TTS 0x8660u    /* and its source */
@@ -1916,7 +1920,8 @@ static struct sis_11452 qctx;
 static struct bios_audit qaudit;
 static struct bios_blit qblit;
 static struct bios_blit qloadblit;
-static struct sis_lvltable qlvl;
+/* qlvl is gone with sis_lvltable's context; stage_lvltable below still
+ * stages the memory the routine walks. */
 static struct sis_slotreset qreset;
 static struct sis_18cd2 qscat;
 static struct sis_11428 qclear;
@@ -1931,11 +1936,10 @@ static void stage_lvltable(void)
 
     for (i = 0; i < 0xC3u; i++)
         put32(Q_PTAB + i * 4u, Q_LDST);
-    memset(&qlvl, 0, sizeof qlvl);
-    qlvl.mem = mem;
-    qlvl.tab_addr = Q_PTAB;
-    qlvl.lvl_base = Q_LSLICE;
-    qlvl.level = 0;
+    /* No context to fill: sis_lvltable takes the level and reads both
+     * tables from the map, and its callee sis_tabtail reads $B00000
+     * and $1FBD0 the same way. The pointer table above is still staged
+     * because the routine walks it. */
     /* No `.tail`: sis_tabtail reads $B00000 and $1FBD0 from the map,
      * which is where $26B10 has them as immediates. Q_TTD and Q_TTS
      * were this file's stand-ins for that pair. */
@@ -2073,7 +2077,6 @@ static void base_11452(uint16_t state, uint8_t count, uint8_t jingle,
     qctx.rng = &qrng;
     qctx.audit = &qaudit;
     qctx.blit = &qblit;
-    qctx.lvl = &qlvl;
     qctx.reset = &qreset;
     qctx.clear = &qclear;
     qctx.scatter = &qscat;
@@ -2526,7 +2529,6 @@ static void base_1101e(uint16_t state)
     mctx.audit = &maudit;
     mctx.dreg = &mdreg;
     mctx.bios = &mbios;
-    mctx.lvl = &qlvl;
     mctx.reset = &qreset;
     mctx.clear = &qclear;
     mctx.desc = &desc;
@@ -2951,7 +2953,6 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
     jctx.reg = &rctx;
     jctx.dreg = &mdreg;
     jctx.ctr = &kctx;
-    jctx.lvl = &qlvl;
     jctx.arms = &jarms;
     jctx.desc = &desc;
     jctx.boot = &jboot;

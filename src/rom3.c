@@ -93,6 +93,7 @@ int32_t rom3_15c46(uint32_t slot);
 int32_t rom3_12dae(uint32_t rec);
 void rom3_180be(void);
 void rom3_18a1e(uint32_t rec);
+void rom3_26b2a(int32_t level);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1583,4 +1584,35 @@ __attribute__((section(".rom3_shim"))) void rom3_180be(void)
 __attribute__((section(".rom3_shim"))) void rom3_18a1e(uint32_t rec)
 {
     sis_textpos(rec);
+}
+
+/* $26B2A: load one level's table, then the fixed palette tail.
+ *
+ * Twenty-one instructions: scale the level by $C3 words, add the slice
+ * base, copy $C3 words through a pointer table one long per word, then
+ * tail into $26B10.
+ *
+ * BORN AS A JUMP, and the context it shed was the LAST MUTABLE ONE.
+ * Both tables are immediates - `movea.l #0x1fc10,A0` at $26B3A and
+ * `move.l #0x20534,D1` at $26B44, now SIS_LVLSLICE_ADDR and
+ * SIS_LVLTAB_ADDR - so the level is all a caller ever chose, and it
+ * traveled as a context FIELD. That is what kept board_lvl non-const
+ * and in .bss while every other wiring context sat in ROM. Six of the
+ * seven call sites did `t->lvl->level = 0; sis_lvltable(t->lvl);`,
+ * which is now `sis_lvltable(0)`; the seventh, in round.c, is the only
+ * one that ever passed a level other than zero.
+ *
+ * ITS CALLEE WAS COLLAPSED FIRST, deliberately. $26B10 is substituted
+ * and took a context until 8db6711; with that gone, sis_lvltable had
+ * no sub-struct left to carry and the type could go entirely.
+ * Bottom-up is why this one is three lines.
+ *
+ * AND IT RETIRES $26B10'S ROW. The only path to $26B10 in the window
+ * was the `jsr $26B10` at $26B5C inside this routine, so our port
+ * reaches sis_tabtail as a C call and that shim is entered zero times
+ * - ab_sub says exactly that. $160AE and $15C46 went the same way when
+ * $1605C was substituted ahead of them. */
+__attribute__((section(".rom3_shim"))) void rom3_26b2a(int32_t level)
+{
+    sis_lvltable(level);
 }
