@@ -171,7 +171,7 @@ The destination is a flat word array, so the expanded size is the sum
 of the counts - which is where the 160 below comes from and why that
 number can be read two ways.
 
-## The strip record, and where the pixels live
+## The strip record
 
 The 8-byte record at `+$1C` is what the painter is handed, and
 `sis_1ad54` takes it apart into six fields, four of which are BYTES
@@ -201,7 +201,7 @@ sums are a diagonal and the step between groups is 6, which is the
 shape an isometric field gives. `cspan` and `rspan` are 7 throughout
 these, and `w3`'s high bit alternates - `$41` against `$C1`.
 
-### `+$20`, and where the pixels are
+### `+$20`, and what the streams are
 
 `top`'s low five bits index the `+$20` table, two dereferences deep:
 
@@ -227,9 +227,101 @@ would reach 32, so the mask is wider than the data.
 ROM - the hardware and the emulator deal with that region, and nothing
 in our code has to. Header `+$00` and `+$04` point there too.
 
+## There are no pixels in the level data
+
+Worth stating plainly, because two headings in an earlier draft of this
+document promised them and the format does not have any.
+
+What a level carries is a HEIGHT FIELD. The chain is:
+
+1. the header names strips (`+$1C`) and streams (`+$20`)
+2. a strip's `top & $1F` picks a stream out of the `$080000` ROM
+3. the stream is signed bytes, one per cell, biased by the strip's
+   `base` and negated on `w3 & 8`, restarting at `$80`
+4. each byte lands in one or more of a cell's four CORNER words
+5. the key table at `+$00` classifies a cell by those four corners and
+   answers with a displacement
+
+That displacement is a tile class. **The pixels are in the tile
+graphics**, which the playfield hardware draws and which this format
+never touches - so no amount of reading the level data will produce an
+image, and looking for an encoding in it is looking for the wrong
+thing.
+
 So the division is: the cartridge carries the level's GEOMETRY - rows,
-strips, spans, heights - and the `$080000` ROM carries what fills
-it.
+strips, spans, corner heights - the `$080000` ROM carries the height
+STREAMS those strips tile from, and neither holds a pixel.
+
+### The stream is signed height bytes, and it LOOPS
+
+The streams `+$20` names are not pixels. `paint_cell` in
+`src/terrain.c` is the decoder and it takes **one signed byte per cell
+visited**:
+
+```c
+v = (int16_t)(int8_t)*SIS_AT(c->cur);
+if (c->neg != 0)
+    v = (int16_t)(-v);
+v = (int16_t)(c->base + (uint16_t)v);
+...
+c->cur++;
+if ((int8_t)*SIS_AT(c->cur) == -128)
+    c->cur = c->stream;
+```
+
+So a byte is a height, negated when the strip record's `w3 & 8` is
+set and biased by its `base` word. `$80` is a **restart**, not a
+terminator: reaching it rewinds `cur` to the stream's head, so a
+short stream tiles across a long strip and the pattern repeats.
+
+The cursor advances once per cell VISITED whether or not the cell
+lands in range, which `src/terrain.c` records as the reason its bounds
+test cannot be hoisted into the caller: the routine owns the stream
+position.
+
+### A cell is four corner heights
+
+The height goes into a cell of **8 bytes - four words - and the words
+are the four CORNERS**:
+
+| word | corner |
+|---|---|
+| `+0` | `(colN, rowN)` |
+| `+2` | `(colN, row0)` |
+| `+4` | `(col0, row0)` |
+| `+6` | `(col0, rowN)` |
+
+`paint_cell` picks which to write from where the cell sits in the
+strip. An interior cell gets all four; a cell on one edge gets the two
+corners that lie on it; a cell at a corner of the strip gets one. That
+is how overlapping strips build a continuous field without fighting -
+each strip writes only the corners it owns and the neighbour writes
+the rest.
+
+Which also closes the loop with `+$00`: the key table classifies a
+tile BY its four corner heights, and this is what puts them there.
+
+### The grid is 22 wide, and the band proves it
+
+The cell address is built isometrically:
+
+```c
+sum = (int32_t)x + (int32_t)y - (int32_t)c->origin;   /* the row */
+r   = (c->skew - x) + (int16_t)((int16_t)sum >> 1);   /* the column */
+if (r >= 0 && r < 22 - (sum & 1))
+    at = c->cells + (r + sum * 22) * 8;
+```
+
+`sum` is the diagonal the painter was handed as `top + $15`, `r` the
+cross axis from `(top >> 1) + $15`, and a row holds **22 columns, or
+21 on an odd `sum`** - the parity narrowing that an isometric lattice
+needs.
+
+The arithmetic closes against something already known. A band is `$18`
+= 24 rows; 24 rows of 22 cells is 528 cells; 528 cells of 8 bytes is
+4224 bytes, which is **`$420` longs** - exactly the count `$1A4C4`
+clears at the top of every band. Three numbers derived separately, one
+answer.
 
 ### `$24994` is per level, and that is as far as it goes
 
@@ -262,8 +354,9 @@ the six races, two races sharing each. The port reads them through
   named the cell
 - what a strip's `base` word means beyond the flag bits `$1ADF2`
   takes out of it, and what `w3`'s direction and negate select
-- the stream format in the `$080000` ROM, which is where the actual
-  pixels are and which nothing here has read
+- how a tile class becomes a TILE: the key table's displacement is the
+  classification, and what consumes it to pick graphics is the other
+  side of this seam and not documented here
 - `+$04`, `+$10` and `+$14`, now the only header fields with no
   reader traced. `+$04` looks like a `$080000` pointer and is
   conspicuously absent from board.c's list of the ones this port
