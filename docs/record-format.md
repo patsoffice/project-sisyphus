@@ -208,8 +208,57 @@ Note `+$1B` does NOT separate them - records 2 and 3 both carry 3 -
 which is one reason that field is called `spawn_attr` rather than
 anything suggesting a kind.
 
-What type `$0E` is remains open: it is dead throughout attract, so
-identifying it needs a played game.
+### Type `$0E` IS A LEVEL 6 OBJECT
+
+It is dead throughout attract, which is why it stayed unidentified so
+long. Driven to **level 6, the Ultimate Race**, two of its seven
+records come alive - records 5 and 6, `+$18` of 1, carrying ids 5 and
+6. Both are in MODE 0 with whole-cell velocities (`$FFF80000` and
+`$00080000`), so they move in discrete cell steps exactly as a Muncher
+does, not as the enemy marble does.
+
+Teleporting record 5 next to the player confirms it draws: a GREEN
+object appears beside the marble. It is not a recolored Muncher
+though - the animation sequences differ:
+
+| | sequence cursor | rewind target |
+|---|---|---|
+| type 4, a Muncher | `$20C90` | `$20C90` |
+| type `$0E`, record 5 | `$20F00` | `$20EE4` |
+
+Same region of the animation table, different sequences.
+
+**It is most likely an ACID BLOB**, and the geometry is what makes
+that more than a guess from the color. A type `$0E` box has ZERO
+HEIGHT and sits 8 BELOW the surface, where type 4 stands `$10` tall
+on it - which is the difference between a POOL and a creature. A
+green, flat, slightly sunken thing on the Ultimate Race that slides
+cell to cell is an acid blob; the extent constants said "flat and
+below" before anything had been seen on screen, and that reading was
+arrived at independently. Still short of proof: no ROM text names
+it, and this document does not claim identifications it cannot
+source.
+
+### How to drive any level, which is how the above was measured
+
+Worth writing down, because it turns "needs a played game" into a
+three-step recipe and attract reaches only levels 1 and 2.
+
+`$400394` IS THE ZERO-BASED LEVEL INDEX. Measured: it holds 0 during
+attract's level 1 demo and 1 during level 2. Note the port spells this
+cell four different ways - `SIS_TILT_STATE_ADDR` in `build/memmap.h`,
+`B_TOGGLE` in `board.c`, `flag394` and `.lvl` in `board_rsp.c` - and
+only the last is right.
+
+The transition writes it and reads it back immediately, so:
+
+1. watch `$400394` for a write and run until it hits. It fires at
+   `$01151C`, with `$011524` the `MOVE.W $00400394.L,D1` that reads
+   it straight back
+2. poke the level you want at that stop
+3. run on - setup builds that level
+
+Attract then demos it, with no coin and no play.
 
 ### Types 4 and `$0E` are one branch
 
