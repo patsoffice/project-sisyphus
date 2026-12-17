@@ -12,6 +12,7 @@
 #include "text.h"
 
 #include "membus.h"
+#include "memmap.h"
 
 /* Thin wrappers over src/membus.h, matching the moves in t6g,
  * dchain, slots, respawn, script and bios: the byte assembly used
@@ -68,37 +69,54 @@ void sis_18972(uint8_t *mem, uint32_t rec, const struct sis_18972 *t)
 
 void sis_189e2(const struct sis_189e2 *t)
 {
-    uint8_t *mem = t->mem;
+    /* const since sis_textpos stopped taking a base: this walk only
+     * READS now - the gate, the count, and nothing else. */
+    const uint8_t *mem = t->mem;
     uint8_t i = 0;
 
     if (text_u16(mem, t->gate) != 0u)
         return;
     while ((int16_t)(int8_t)i != (int16_t)text_u16(mem, t->count)) {
-        sis_textpos(mem, t->recs + (uint32_t)i * 0x0Cu, &t->pos);
+        sis_textpos(t->recs + (uint32_t)i * 0x0Cu);
         i = (uint8_t)(i + 1u);
     }
 }
 
-void sis_textpos(uint8_t *mem, uint32_t rec,
-                 const struct sis_textpos *t)
+/* ONE ARGUMENT, WHICH IS THE ROM'S OWN, and no calls at all - this is
+ * the cleanest leaf substituted so far. $18A22 takes the record at
+ * (0x10,SP) behind three pushed registers and that is its whole frame;
+ * $18A26 and $18A2C load $400692 and $400690 as immediates and $18A4C
+ * reads $40097E absolutely. The context carried exactly those three
+ * and nothing else, so dropping it leaves rom3_18a1e a bare jmp.
+ *
+ * THE TWO POSITION CELLS ARE WRITTEN AND THEN READ BACK, which is not
+ * a redundancy to optimize away: the ROM stores the record's words to
+ * $400690/$400692 and then reads those cells rather than the registers
+ * it had them in, so a caller watching the pair sees them land. The
+ * read-back is kept for that reason. */
+void sis_textpos(uint32_t rec)
 {
+    uint8_t *r = SIS_AT(rec);
+    uint8_t *ga = SIS_AT(SIS_DISPBLOCK_ADDR + 0x26u);
+    uint8_t *gb = SIS_AT(SIS_DISPBLOCK_ADDR + 0x28u);
     uint16_t a;
     uint16_t b;
     uint16_t hi;
     int32_t avg;
     uint16_t lo;
 
-    if ((int8_t)mem[rec + 10] == -1)
+    if ((int8_t)r[10] == -1)
         return;
-    text_put16(mem, t->g690, text_u16(mem, rec));
-    text_put16(mem, t->g692, text_u16(mem, rec + 2));
-    a = text_u16(mem, t->g690);
-    b = text_u16(mem, t->g692);
+    text_put16(ga, 0, text_u16(r, 0));
+    text_put16(gb, 0, text_u16(r, 2));
+    a = text_u16(ga, 0);
+    b = text_u16(gb, 0);
     hi = (uint16_t)((uint16_t)(b - a) + 0x88u);
     avg = ((int32_t)(int16_t)a + (int32_t)(int16_t)b) >> 1;
-    lo = (uint16_t)(text_u16(mem, rec + 4) + text_u16(mem, t->h97e) +
+    lo = (uint16_t)(text_u16(r, 4) +
+                    text_u16(SIS_AT(SIS_H97E_ADDR), 0) +
                     0x54u - (uint16_t)avg);
-    text_put32(mem, rec + 6, ((uint32_t)hi << 16) | lo);
+    text_put32(r, 6, ((uint32_t)hi << 16) | lo);
 }
 
 /* Attrition path: queue the respawn request, stage the award,

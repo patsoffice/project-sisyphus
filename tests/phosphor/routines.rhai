@@ -1637,6 +1637,46 @@ fn routines(AT, LEN) {
         // entered 13 times.
         "warmup": 360,
         "answer": true
+    },
+    #{
+        // $18A1E, THE TRIPLET PACKER: one stack argument, no calls, and
+        // a witness on both sides of the boundary. A guard byte of -1
+        // at the record's +$A returns with nothing written; otherwise
+        // the record's two words go to $400690/$400692 and the long at
+        // +6 is built from them and $40097E.
+        //
+        // IT WITNESSES THE GUARD AND NOT THE PACKING, which took three
+        // teeth tests to pin down and is worth knowing before anyone
+        // reads this row as full coverage:
+        //
+        //   guard inverted          row FAILS on every call
+        //   `hi` +$88 to +$89       row still PASSES
+        //   `lo` +$54 to +$55       row still PASSES
+        //
+        // So all 60 compared calls take the EARLY RETURN - the guard
+        // byte at the record's +$A is -1 throughout this window - and
+        // what the row proves is that our port returns on exactly the
+        // records the ROM returns on, writing nothing where it writes
+        // nothing. That is a real defect class and worth the row; the
+        // arithmetic behind the guard is not covered by it at all.
+        // diff_18a1e's eight vectors and test_text.c's "e0 pack" carry
+        // that half. A greener run here does not mean more coverage.
+        //
+        // `outputs` and `inputs` are kept for the shape rather than
+        // for what they caught: the record's +6 long is behind the
+        // argument so only `outputs` can name it, and $40097E is at a
+        // fixed address so only `inputs` can.
+        "name": "18A1E",
+        "control": 0x18A1E,
+        "port": "sis_textpos",
+        "nargs": 1,
+        "inputs": [[AT.sis_h97e, 2]],
+        "outputs": [[0, 4, 0x06]],
+        "after": [[AT.sis_dispblock + 0x26, 4]],
+        // First fire is frame 378, measured in attract.
+        "warmup": 370,
+        // Void: $18A86 rts with D0 holding the packed long's residue.
+        "answer": false
     }
     // $180BE IS SUBSTITUTED AND HAS NO ROW, the fourth after $1216A,
     // $1A7A8 and $1605C, and src/rom3.c carries the measurements. The

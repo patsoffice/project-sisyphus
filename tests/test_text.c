@@ -30,9 +30,13 @@
 #define AWT 0x1380u
 #define AWL 0x13B0u
 #define TPREC 0x1400u
-#define G690 0x1420u
-#define G692 0x1422u
-#define H97E 0x1424u
+/* THE REAL CELLS, because sis_textpos takes no context: all three are
+ * instruction literals inside $18A1E and the port reads them from the
+ * map. These were host-local $1420/$1422/$1424; IMGSZ already spans
+ * $40097E, so nothing had to grow. */
+#define G690 (SIS_DISPBLOCK_ADDR + 0x26u)
+#define G692 (SIS_DISPBLOCK_ADDR + 0x28u)
+#define H97E SIS_H97E_ADDR
 #define STAB2 0x1500u
 #define SCRB2 0x1520u
 #define SCRD2 0x1540u
@@ -165,6 +169,13 @@ static void fresh(void)
 {
     memset(mem, 0, MEMSZ);
     /* The sis_recctl cells sit past MEMSZ at their real addresses. */
+    /* AND SO DO sis_textpos's THREE, since it stopped taking them as a
+     * context. Without clearing them here, "e0 pack" leaves $400690
+     * holding $0100 and the guard vector that follows reads it back -
+     * "e1 skip" asserts the early return wrote NOTHING, so a stale
+     * cell from the previous vector fails it. */
+    memset(mem + G690, 0, 4);
+    memset(mem + H97E, 0, 2);
     memset(mem + TREQ, 0, 8);
     memset(mem + TRECT, 0, 8);
     mem[TRECC] = 0;
@@ -192,9 +203,7 @@ static void w_stage(struct sis_189e2 *w)
     w->gate = WGATE;
     w->recs = WRECS;
     w->count = WCNT;
-    w->pos.g690 = G690;
-    w->pos.g692 = G692;
-    w->pos.h97e = H97E;
+    /* No `pos`: the walk's callee reads those three from the map. */
     fresh();
     for (k = 0; k < 3u; k++) {
         uint32_t r = WRECS + k * 0x0Cu;
@@ -312,19 +321,13 @@ static void v_iso18972(void)
 
 static void v_pos(void)
 {
-    struct sis_textpos t;
-
-    memset(&t, 0, sizeof t);
-    t.g690 = G690;
-    t.g692 = G692;
-    t.h97e = H97E;
     fresh();
     put16(mem, TPREC, 0x0100);
     put16(mem, TPREC + 2, 0x0200);
     put16(mem, TPREC + 4, 0x0030);
     mem[TPREC + 10] = 0;
     put16(mem, H97E, 0x0040);
-    sis_textpos(mem, TPREC, &t);
+    sis_textpos(TPREC);
     check(get16(mem, G690) == 0x0100u, "e0 g0");
     check(get16(mem, G692) == 0x0200u, "e0 g2");
     check(get32(mem, TPREC + 6) == 0x0188FF44u, "e0 pack");
@@ -332,7 +335,7 @@ static void v_pos(void)
     fresh();
     put16(mem, TPREC, 0x0100);
     mem[TPREC + 10] = 0xFF;
-    sis_textpos(mem, TPREC, &t);
+    sis_textpos(TPREC);
     check(get16(mem, G690) == 0 && get32(mem, TPREC + 6) == 0,
           "e1 skip");
 }

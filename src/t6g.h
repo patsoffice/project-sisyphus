@@ -195,7 +195,8 @@ struct sis_121b8 {
     struct sis_foe foe;
     struct sis_holes hol;
     struct sis_text txt;
-    struct sis_textpos tpos;
+    /* `tpos` was here and nothing ever read it; sis_textpos takes no
+     * context now, so the type it named is gone too. */
     struct sis_kill kil;
     struct sis_spawn spn;
     struct sis_sight sgt;

@@ -625,8 +625,11 @@ static const struct sis_189e2 board_textwalk = {
     .mem = SIS_MEM,
     .gate = B_TOGGLE,
     .recs = 0x40098Cu,
-    .count = B_F396,
-    .pos = {B_G690, B_G692, B_H97E}
+    .count = B_F396
+    /* `.pos` is gone: sis_textpos reads $400690, $400692 and $40097E
+     * out of the map, which is where $18A1E has them as literals. The
+     * B_G690/B_G692/B_H97E macros stay - board_isopack and
+     * board_recwalk's `.pub` triple still take them. */
 };
 
 /* $17230's ghost walk, over the seven stride-$42 records at

@@ -57,19 +57,16 @@ struct sis_text {
 void sis_text(uint8_t *mem, uint32_t slot,
               const struct sis_text *t);
 
-/* Text position tables: the two position word cells and the
- * height word cell (FUN_00018A1E). */
-struct sis_textpos {
-    uint32_t g690;
-    uint32_t g692;
-    uint32_t h97e;
-};
-
 /* Pack one triplet record into the display word at rec + 6,
  * unless the guard byte at rec + 10 holds -1
- * (FUN_00018A1E). */
-void sis_textpos(uint8_t *mem, uint32_t rec,
-                 const struct sis_textpos *t);
+ * (FUN_00018A1E).
+ *
+ * ONE ARGUMENT, WHICH IS THE ROM'S OWN. The three cells the
+ * context used to carry - the two position words and the height
+ * word - are all instruction literals inside $18A1E, so they
+ * come from the map and the record is the only thing a caller
+ * supplies. The shim is a single jmp as a result. */
+void sis_textpos(uint32_t rec);
 
 /* Text position walk (FUN_000189E2): unless the word at `gate`
  * is ZERO the routine returns, and otherwise it hands each
@@ -84,7 +81,7 @@ struct sis_189e2 {
     uint32_t gate;   /* $400394, zero to run */
     uint32_t recs;   /* $40098C, stride $C */
     uint32_t count;  /* $400396 */
-    struct sis_textpos pos;
+    /* No `pos`: sis_textpos reads its three cells from the map. */
 };
 
 void sis_189e2(const struct sis_189e2 *t);

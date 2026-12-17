@@ -64,7 +64,13 @@
  * before, every family here counts from one base. */
 #define DISP SIS_DISPBLOCK_ADDR
 #define RSTATE 0x10C0u
-#define H97E 0x10C4u
+/* THE REAL HEIGHT WORD, which it always was on the board: board.c
+ * wires B_H97E to $40097E for the respawn context too. It was a
+ * host-local $10C4, and that cost nothing while every reader took it
+ * as a field - but sis_textpos reads it from the map now, so the pack
+ * in "s6p pack" read zero from $40097E while the vector staged $0300
+ * at $10C4. One address serves both readers again. */
+#define H97E SIS_H97E_ADDR
 #define TABE 0x10C8u
 #define G462 0x10CCu
 #define G466 0x10D0u
@@ -112,11 +118,18 @@
 #define SLVL 0x1E64u
 #define SRSTAB 0x1E70u
 
-/* Spans the display block, which is at $40066A: four megabytes of
- * calloc, demand-paged, with the low region this file actually
- * stages still in the first few KB. The redzones the note below
- * wants are still there, at the ends. */
-#define MEMSZ (SIS_DISPBLOCK_ADDR + 0x100u)
+/* Spans the display block at $40066A AND the height word at $40097E:
+ * four megabytes of calloc, demand-paged, with the low region this
+ * file actually stages still in the first few KB. The redzones the
+ * note below wants are still there, at the ends.
+ *
+ * IT USED TO STOP AT $40076A, which covered the two position words
+ * $18A1E writes and not the height word it reads. sis_textpos takes
+ * no context now and reads all three from the map, so the shorter
+ * span met an ASan redzone inside sis_121b8's text branch rather than
+ * returning a wrong answer - which is exactly what the heap image is
+ * here for. */
+#define MEMSZ (SIS_H97E_ADDR + 0x20u)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -420,10 +433,8 @@ static void base_121b8w(struct sis_121b8 *d)
     d->txt.attr = ATTRC;
     d->txt.tab = TEXTAB;
     d->txt.req.state = RSTATE;
-    memset(&d->tpos, 0, sizeof d->tpos);
-    d->tpos.g690 = G690;
-    d->tpos.g692 = G692;
-    d->tpos.h97e = H97E;
+    /* No tpos staging: sis_textpos reads its three cells from the map
+     * now, so there is no context member left to fill. */
     memset(&d->kil, 0, sizeof d->kil);
     d->kil.q = QTAB;
     d->kil.t1 = T1TAB;

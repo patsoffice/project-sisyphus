@@ -92,6 +92,7 @@ void rom3_160ae(uint32_t slot, int32_t idx);
 int32_t rom3_15c46(uint32_t slot);
 int32_t rom3_12dae(uint32_t rec);
 void rom3_180be(void);
+void rom3_18a1e(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1558,4 +1559,31 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_12dae(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_180be(void)
 {
     sis_180be();
+}
+
+/* $18A1E: pack one text record into its display long.
+ *
+ * Thirty-five instructions, one stack argument, NO CALLS AT ALL - the
+ * cleanest leaf in the table. A guard byte of -1 at the record's +$A
+ * returns immediately; otherwise the record's first two words go to
+ * $400690 and $400692, and the long at +6 is built from their
+ * difference plus $88 in the high half and the record's +4 plus
+ * $40097E plus $54 less their average in the low.
+ *
+ * BORN AS A JUMP, and it shed the whole context to get there. All
+ * three cells are instruction literals - `movea.l #0x400692,A2` at
+ * $18A26, `movea.l #0x400690,A1` at $18A2C, `move.w (0x0040097e).l`
+ * at $18A4C - so the struct held nothing the ROM does not carry
+ * itself, and $18A22's (0x10,SP) record is the only real argument.
+ * `struct sis_textpos` is gone from text.h, and with it a `tpos`
+ * member of t6g.h's bundle that NOTHING ever read.
+ *
+ * THE WRITE-THEN-READ OF THE PAIR IS FAITHFUL, not redundant. The ROM
+ * stores both words to the cells and then reads them back out rather
+ * than keeping them in registers, so the pair is observable to anyone
+ * watching those addresses between the store and the use. The port
+ * does the same for that reason. */
+__attribute__((section(".rom3_shim"))) void rom3_18a1e(uint32_t rec)
+{
+    sis_textpos(rec);
 }
