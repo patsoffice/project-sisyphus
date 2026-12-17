@@ -736,9 +736,10 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_13ade(uint32_t rec)
  * are long immediates at $1C5D4 and $1C5F4, and sis_sinetab is the same
  * quadrant $13ADE folds through, loaded into a3 at $1C020.
  *
- * `state` IS A CELL, NOT A CONSTANT. Our port spells it as an int the
- * caller supplies, but the ROM reads it: `moveq #4,%d0` then
- * `cmpw sis_tilt_state,%d0` at $1C08C and again at $1C1BC. So the shim
+ * `state` IS A CELL, NOT A CONSTANT, and it is THE LEVEL. Our port
+ * spells it as an int the caller supplies, but the ROM reads it:
+ * `moveq #4,%d0` then `cmpw sis_level,%d0` at $1C08C and again at
+ * $1C1BC - which is asking "is this level 5", not a tilt mode. So the shim
  * reads the word per call, which is why the context is .bss and
  * assigned here rather than a const initialiser - and rom3.ld forbids
  * the initialised writable object that the other spelling would need.
@@ -1772,7 +1773,7 @@ static const struct sis_foestep rom3_foestep = {
     .foes = SIS_CELLS_ADDR + 0x866u,
     .sdis = SIS_SND_DISABLE_ADDR,
     .slatch = SIS_SND_LATCH_ADDR,
-    .lvl = SIS_TILT_STATE_ADDR,
+    .lvl = SIS_LEVEL_ADDR,
     .none = 0u, /* sis_waynear ignores it */
     .bb = &rom3_foepub,
     .rsp = &sis_board_respawn,
@@ -2012,7 +2013,7 @@ static struct sis_13068_decline rom3_drive_declined;
 
 static const struct sis_12fd0 rom3_helper = {
     .mem = ROM3_MEM,
-    .state_addr = SIS_TILT_STATE_ADDR, /* $12FD6, the level word */
+    .state_addr = SIS_LEVEL_ADDR, /* $12FD6, the level word */
     .slot_base = SIS_SLOTS_ADDR,       /* $12FE0 */
     .count_addr = SIS_NSLOTS_ADDR,
     .f75e_addr = 0x40075Eu,

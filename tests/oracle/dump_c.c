@@ -19,7 +19,7 @@
 
 #define IMG_SIZE 0x402000u
 #define SLOT_OFF 0x1200u
-#define GM_OFF SIS_TILT_STATE_ADDR
+#define GM_OFF SIS_LEVEL_ADDR
 #define REC_IN 214
 #define REC_OUT 73
 

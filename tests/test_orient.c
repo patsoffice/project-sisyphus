@@ -25,7 +25,7 @@
 #define ETABLE_OFF SIS_INTERPTAB_ADDR
 #define ADE_OFF SIS_ORITAB_ADDR
 #define B2C_OFF SIS_ORIBIAS_ADDR
-#define IMG_BYTES (SIS_TILT_STATE_ADDR + 4u)
+#define IMG_BYTES (SIS_LEVEL_ADDR + 4u)
 
 static int failures = 0;
 
@@ -103,7 +103,7 @@ static void base_tables(void)
      * every page the calloc left untouched on purpose. */
     memset(mem_image + EDA2_OFF, 0, 0x400u);
     memset(mem_image + ADE_OFF, 0, 0x100u);
-    memset(mem_image + SIS_TILT_STATE_ADDR, 0, 4u);
+    memset(mem_image + SIS_LEVEL_ADDR, 0, 4u);
     unpack(mem_image + EDA2_OFF, eda2_hex, 298);
     unpack(mem_image + ETABLE_OFF, etable_hex, 82);
     unpack(mem_image + ADE_OFF, ade_hex, 78);
@@ -135,8 +135,8 @@ static void run_case(const char *label, uint8_t *slot, int state,
 
     /* The level word where the ROM keeps it, which is where the port
      * reads it now that there is no `state` field to hand it. */
-    mem_image[SIS_TILT_STATE_ADDR] = (uint8_t)((unsigned)state >> 8);
-    mem_image[SIS_TILT_STATE_ADDR + 1] = (uint8_t)state;
+    mem_image[SIS_LEVEL_ADDR] = (uint8_t)((unsigned)state >> 8);
+    mem_image[SIS_LEVEL_ADDR + 1] = (uint8_t)state;
     sis_orient(slot);
     unpack(want, want_hex, sizeof want);
     check(memcmp(slot + 0x74, want, sizeof want) == 0, label);

@@ -251,7 +251,7 @@ void sis_19a40(uint8_t *mem, const struct sis_19a40 *t);
  * query tables, the 19e42 sight tables, the unqueue
  * tables, and the rand state cell. */
 struct sis_19baa {
-    uint32_t flag394;
+    uint32_t lvl;
     uint32_t gate762;
     uint32_t lo10;
     uint32_t rec;

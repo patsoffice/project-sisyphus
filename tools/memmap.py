@@ -578,7 +578,7 @@ CELLS = [
         "routine - $10456 at $10472 is one. The port has always spelled "
         "it, as board.c's B_F396 and as `count_addr`, `count` and "
         "`nslots` in six contexts; this names the cell those agree on. "
-        "Two bytes because every access is a word and sis_tilt_state's "
+        "Two bytes because every access is a word and sis_level's "
         "two below it end at $400395.",
     ),
     (
@@ -947,16 +947,21 @@ CELLS = [
         "at $24B39 is unrelated. Loaded as a long immediate at $1C5F4.",
     ),
     (
-        "sis_tilt_state",
+        "sis_level",
         0x400394,
         2,
         RAM,
-        "The word $1C014 tests against 4 to decide whether a STILL "
-        "marble still gets a tilt: at 4 it takes the $10/$10 diagonal "
-        "and reverses its ramp, otherwise a zero velocity skips "
-        "straight to the descriptors. Read at $1C08C and $1C1BC, the "
-        "two sites our port spells as `t->state`. board.c has reached "
-        "the same cell as B_TOGGLE since before it had a name here.",
+        "THE LEVEL, ZERO BASED, which is what every reader of this "
+        "cell is really asking. Measured on the genuine ROM: it holds "
+        "0 through attract's level 1 demo and 1 through level 2, and "
+        "poking 5 at the transition builds level 6. It was called "
+        "sis_level because $1C014 tests it against 4 to decide "
+        "whether a STILL marble gets a tilt - but that test is "
+        "`is this level 5`, not a tilt mode, and src/phys.c's own "
+        "comment already called it the level word while the macro "
+        "said otherwise. $1912C gates on 4 and $1844A on 3 the same "
+        "way. board.c reached it as B_TOGGLE and board_rsp.c spells "
+        "it .lvl, which was the only name that was right.",
     ),
     (
         "sis_paltab",

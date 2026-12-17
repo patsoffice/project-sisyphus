@@ -790,7 +790,7 @@ fn routines(AT, LEN) {
         // 1546 bytes, the biggest routine substituted, and the first
         // whose CONTEXT had never been wired anywhere - the host test
         // zeroes the struct and sets only `mem`, so sis_oritab,
-        // sis_oribias and sis_tilt_state were all measured for this.
+        // sis_oribias and sis_level were all measured for this.
         //
         // MEASURED BEFORE THE SHIM, in attract and with no movie: 40
         // calls from frame 374, every one of them changed the region,
@@ -814,7 +814,7 @@ fn routines(AT, LEN) {
         "port": "sis_orient",
         "nargs": 1,
         /* the word the ROM tests against 4 at $1C08C and $1C1BC */
-        "inputs": [[AT.sis_tilt_state, 2]],
+        "inputs": [[AT.sis_level, 2]],
         /* the region it rewrites in place, then everything that
          * decides what it writes: the two velocity longs, the state
          * byte at +$58, the +$1A/+$CC pair behind the scale choice,
@@ -2051,7 +2051,7 @@ fn routines(AT, LEN) {
         "control": 0x12FD0,
         "port": "sis_12fd0",
         "nargs": 0,
-        "inputs": [[AT.sis_tilt_state, 2]],
+        "inputs": [[AT.sis_level, 2]],
         "outputs": [],
         "after": [[AT.sis_rlinks, 4], [AT.sis_rlinks + 4, 4]],
         // First fire is frame 371, from the census.

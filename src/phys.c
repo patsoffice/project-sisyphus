@@ -707,7 +707,7 @@ void sis_orient(uint8_t *slot)
      * never sets $400394 to 4, which docs/reachability-census.md
      * records as gating thirteen dark routines - and is caught by this
      * routine's own F4-state4-fill fixture instead. */
-    const int state = (int)at_s16(SIS_TILT_STATE_ADDR);
+    const int state = (int)at_s16(SIS_LEVEL_ADDR);
     const uint8_t *etable = SIS_AT(SIS_INTERPTAB_ADDR);
 
     uint16_t u1;

@@ -1352,7 +1352,7 @@ int main(void)
         for (i = 0; i < (unsigned int)sizeof(t); i++)
             ((uint8_t *)&t)[i] = 0;
         t.e42 = make_19e42();
-        t.flag394 = 0x0F00u;
+        t.lvl = 0x0F00u;
         t.gate762 = 0x0F02u;
         t.lo10 = 0x0F04u;
         t.rec = EREC;
@@ -1387,7 +1387,7 @@ int main(void)
         for (i = 0; i < (unsigned int)sizeof(t); i++)
             ((uint8_t *)&t)[i] = 0;
         t.e42 = make_19e42();
-        t.flag394 = 0x0F00u;
+        t.lvl = 0x0F00u;
         t.gate762 = 0x0F02u;
         t.lo10 = 0x0F04u;
         t.rec = EREC;

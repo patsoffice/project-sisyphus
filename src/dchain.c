@@ -745,7 +745,7 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t)
     uint32_t r;
     uint8_t k;
 
-    if (dchain_u16(mem, t->flag394) != 4)
+    if (dchain_u16(mem, t->lvl) != 4)
         return;
     if (mem[t->gate762] != 0 && (dchain_u32(mem, t->lo10) & 7u) == 0)
         sis_19a40(mem, &t->a40);

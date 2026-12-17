@@ -547,7 +547,7 @@ def d19baa_reset(mem, e, r):
 
 
 def d19baa(mem, e):
-    if u16(mem, e["flag394"]) != GATE_FLAG:
+    if u16(mem, e["lvl"]) != GATE_FLAG:
         return
     if mem[e["gate762"]] != 0 and (u32(mem, e["lo10"]) & LO_MASK) == 0:
         d19a40(mem, e)
@@ -1781,7 +1781,7 @@ def eenv():
     e["m16"] = 0x0EA0
     e["q"] = 0x0EC0
     e["qend"] = 0x0EC0
-    e["flag394"] = 0x0F00
+    e["lvl"] = 0x0F00
     e["gate762"] = 0x0F02
     e["lo10"] = 0x0F04
     e["randcell"] = 0x0F08
@@ -1936,7 +1936,7 @@ print(
 # F1: countdown tick only, gate shut, mode held.
 mem, sums, e = eenv()
 ebase(mem, sums, e)
-put16(mem, e["flag394"], 4)
+put16(mem, e["lvl"], 4)
 mem[e["gate762"]] = 0
 put32(mem, e["lo10"], 0)
 r = e["rec"]
@@ -1960,7 +1960,7 @@ print(
 # F2: reset past -1 with re-arm, sight on the plant.
 mem, sums, e = eenv()
 ebase(mem, sums, e)
-put16(mem, e["flag394"], 4)
+put16(mem, e["lvl"], 4)
 mem[e["gate762"]] = 0
 put32(mem, e["lo10"], 0)
 put16(mem, e["randcell"], 0)

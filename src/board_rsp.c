@@ -40,7 +40,7 @@
 #include "t6g.h"
 
 const struct sis_19baa board_19baa = {
-    .flag394 = 0x400394u, /* $19BB0 gates the whole worker on 4 */
+    .lvl = 0x400394u, /* $19BB0 gates the whole worker on 4 */
     .gate762 = 0x400762u, /* $19BBA planter gate byte */
     .lo10 = 0x400010u, /* $19BC2 low-bits long, & 7 */
     .rec = 0x4019F8u, /* $19BD4 ten stride-$38 records */

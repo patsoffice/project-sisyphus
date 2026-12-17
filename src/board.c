@@ -67,7 +67,6 @@ extern volatile unsigned char frame_count;
 #define B_SLOTS 0x400018u
 #define B_MASTER 0x400390u
 #define B_SETUP 0x400392u
-#define B_TOGGLE 0x400394u
 #define B_F396 0x400396u
 #define B_F39A 0x40039Au
 #define B_F39C SIS_SCORE_REQUEST_ADDR
@@ -635,7 +634,7 @@ static const struct sis_scoreup board_scoreup = {
  * word is zero, so it is live in attract and dead in a round. */
 static const struct sis_189e2 board_textwalk = {
     .mem = SIS_MEM,
-    .gate = B_TOGGLE,
+    .gate = SIS_LEVEL_ADDR,
     .recs = 0x40098Cu,
     .count = B_F396
     /* `.pos` is gone: sis_textpos reads $400690, $400692 and $40097E
@@ -682,7 +681,7 @@ static const struct sis_foe board_foe = {
  * of the text walk above, so the two are never both live. */
 static const struct sis_1912c board_recwalk = {
     .mem = SIS_MEM,
-    .gate = B_TOGGLE,
+    .gate = SIS_LEVEL_ADDR,
     .play = B_SLOTS,
     .count = B_F396,
     .recs = B_FOERECS,
@@ -724,7 +723,7 @@ static const struct sis_18972 board_isopack = {B_G690, B_G692, B_H97E};
  * tables above read at +4 and +6. */
 static const struct sis_1844a board_wave = {
     .mem = SIS_MEM,
-    .gate = B_TOGGLE,
+    .gate = SIS_LEVEL_ADDR,
     .arm = 0x400760u,
     .recs = 0x401650u,
     .idtab = 0x242F6u,
@@ -785,7 +784,7 @@ extern const struct sis_13ee6 board_13ee6;
 
 static const struct sis_12fd0 board_helper = {
     .mem = SIS_MEM,
-    .state_addr = B_TOGGLE,
+    .state_addr = SIS_LEVEL_ADDR,
     .slot_base = B_SLOTS,
     .count_addr = B_F396,
     .f75e_addr = 0x40075Eu,
@@ -830,7 +829,7 @@ extern const struct sis_11452 board_setupm;
 
 static const struct sis_1101e board_master = {
     .mem = SIS_MEM,
-    /* One field for the $400390 run: B_SETUP, B_TOGGLE, B_F396,
+    /* One field for the $400390 run: B_SETUP, SIS_LEVEL_ADDR, B_F396,
      * B_F39A, B_F3A4 and B_F3AC are +2, +4, +6, +$A, +$14 and +$1C
      * off it, and the code reaches them by displacement. */
     .master = B_MASTER, .timer = B_TIMER,
@@ -944,7 +943,7 @@ extern const uint8_t sis_level_data[];
 extern const uint8_t sis_cartdata_1d35f[];
 
 const struct sis_level board_level = {
-    .level = B_TOGGLE,      /* $16ECA */
+    .level = SIS_LEVEL_ADDR,      /* $16ECA */
     /* The relocated table, by name. Not $2BE00 - that is our own code
      * now - and not a cast either: the field is a pointer, so this is
      * an ordinary address constant. */
@@ -988,7 +987,7 @@ const struct sis_build board_build = {
     /* The four ROM tables by symbol plus delta; the rest are work
      * RAM and stay offsets. */
     .armtab = sis_cartdata_1d35f + (0x24994u - 0x1D35Fu),  /* $1A4DC */
-    .armsel = B_TOGGLE,     /* $1A4D6, the level word as index */
+    .armsel = SIS_LEVEL_ADDR,     /* $1A4D6, the level word as index */
     .armword = 0x400662u,   /* $1A5A6 */
     .rowtab = sis_cartdata_1d35f + (0x1EB3Au - 0x1D35Fu),  /* $1A60C */
     .playfield = B_PLAY,    /* $1A618, added before the painter */
@@ -1098,7 +1097,7 @@ const struct sis_11452 board_setupm = {
     .jingle = B_F3E6,
     .e2 = B_F3E2,
     .f460 = B_F460,
-    .toggle = B_TOGGLE,
+    .toggle = SIS_LEVEL_ADDR,
     .ptrcell = 0x400446u,
     .f396 = B_F396,
     .master = B_MASTER,
@@ -1317,7 +1316,7 @@ static const struct sis_117b2 board_117b2 = {
     .heart = B_HEART,
     .attract = B_MASTER,
     .f3e4 = B_F3E4,
-    .round = B_TOGGLE,
+    .round = SIS_LEVEL_ADDR,
     .f392 = B_SETUP,
     .c16 = B_TICK,
     .c14 = B_C14,

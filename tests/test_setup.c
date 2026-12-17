@@ -194,7 +194,7 @@ static void base_mem(uint16_t state)
      * to be handed goes where the ROM keeps it. $400394 is above
      * MEM_IMAGE_SIZE and so survives base_mem's clear, which is why it
      * is written here on every staging rather than once. */
-    put16(mem_image, SIS_TILT_STATE_ADDR, state);
+    put16(mem_image, SIS_LEVEL_ADDR, state);
     /* sis_recctl's four cells, also past MEM_IMAGE_SIZE and so also
      * survivors of the clear above. */
     memset(mem_image + SIS_PUBREQ_CELLS_ADDR, 0, 0x20u);
