@@ -844,6 +844,18 @@ census:
 coverage:
 	python3 tools/coverage.py
 
+# Board wiring audit: every address a context in src/board.c and
+# src/board_rsp.c declares, checked against the operands the ROM
+# routine that reads it actually names. Report-only for now, and
+# deliberately so: three absent addresses and seven near misses on the
+# current tree need adjudicating one way or the other before a gate
+# that fails on them is honest. `--check` fails on an absent address
+# or an unbound context; `--strict` also fails on a near miss, which
+# is the goal state. See tools/wirecheck.py's header for what the
+# tiers mean and why a near miss is not a clearance.
+wirecheck:
+	python3 tools/wirecheck.py
+
 # GCC static analyzer over the game sources with the
 # cross compiler: path-sensitive null, uninitialized,
 # and out-of-bounds checks on the target build itself.
@@ -1040,6 +1052,6 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
 .PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
-	check-membus clean-tests callsites candidates census \
+	check-membus clean-tests callsites candidates census wirecheck \
 	test-image clean lint-python romelf sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
