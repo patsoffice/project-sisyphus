@@ -39,6 +39,7 @@
 #include "machine.h"
 #include "memmap.h"
 #include "phys.h"
+#include "records.h"
 #include "respawn.h"
 #include "slots.h"
 #include "t6g.h"
@@ -111,6 +112,7 @@ void rom3_10392(void);
 void rom3_25b40(uint32_t rec);
 void rom3_13068(uint32_t rec);
 void rom3_12fd0(void);
+void rom3_28624(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2029,4 +2031,45 @@ static const struct sis_12fd0 rom3_helper = {
 __attribute__((section(".rom3_shim"))) void rom3_12fd0(void)
 {
     sis_12fd0(&rom3_helper);
+}
+
+/* $28624: upload the scores.
+ *
+ * Walk the player slots while a counter byte differs from the
+ * count word, and for each slot whose request bit is set, format
+ * the +$BC score long and blit it, then clear the request byte.
+ *
+ * NO ARGUMENTS: `movem.l {A2 D3 D2}` then `movea.l #0x400018,A2`
+ * at $28628. Every address is one of its own literals, $40039C for
+ * the request byte at $2863A among them.
+ *
+ * THE STRIDE IS THE PLAYER STRUCT'S OWN SIZE rather than a fourth
+ * spelling of $E2: this walks TYPE 1, and records.h asserts
+ * sizeof(struct sis_player_rec) against it, so a layout that
+ * drifted from the stride would not build.
+ *
+ * IT SHARES rom3_blit WITH $286EE, which costs nothing: on a board
+ * bios_stage_blit records the request and then actually calls the
+ * BIOS, so the witness is only a witness and nothing in ROM3 reads
+ * it back. Two routines recording into one is a conflated count
+ * nobody consults.
+ *
+ * THREE ROM DETAILS THE PORT KEEPS, all in slots.h's header: the
+ * counter is a byte compared sign-extended against a word, the
+ * request byte is sign-extended before the mask so bit 7 reads as
+ * every bit from 7 up, and the shift is an ASL.L by a byte count,
+ * which gives zero at 32 rather than wrapping. */
+static const struct sis_scoreup rom3_scoreup = {
+    .slots = SIS_SLOTS_ADDR,
+    .stride = SIS_PLAYER_STRIDE,
+    .count = SIS_NSLOTS_ADDR,
+    .flag = SIS_SCORE_REQUEST_ADDR, /* $2863A */
+    .xtab = 0x23D3Au,               /* the score column table */
+    .desc = SIS_TEXTDESC_ADDR,
+    .stage = &rom3_blit
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_28624(void)
+{
+    sis_28624(ROM3_MEM, &rom3_scoreup);
 }

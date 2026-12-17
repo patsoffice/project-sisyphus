@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "frame.h"
+#include "records.h"
 
 /* THE FRAME PACER'S TWO CELLS ARE THE BOARD'S, NOT OURS. $28DEA,
  * which sis_frame_wait models, is five instructions:
@@ -610,7 +611,7 @@ static const struct sis_11654 board_loader = {
  * blit is staged through. */
 static const struct sis_scoreup board_scoreup = {
     .slots = B_SLOTS,
-    .stride = B_SLOTSTRIDE,
+    .stride = SIS_PLAYER_STRIDE,
     .count = B_F396,
     .flag = B_F39C,
     .xtab = B_SCOREX,

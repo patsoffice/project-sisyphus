@@ -1204,6 +1204,18 @@ CELLS = [
         "one context and .sp in another.",
     ),
     (
+        "sis_textdesc",
+        0x40041C,
+        7,
+        RAM,
+        "The blit descriptor the TEXT path fills, distinct from "
+        "sis_blitdesc at $400434 which $286EE uses. src/board.c "
+        "reached it as B_TEXTDESC. Seven bytes on the same shape as "
+        "the other: a column at +0, a row at +1, a cleared link at "
+        "+6, and a POINTER at +2 to the string, which is storage "
+        "elsewhere. $28624's score upload is one filler.",
+    ),
+    (
         "sis_blitdesc",
         0x400434,
         7,

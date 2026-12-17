@@ -1758,9 +1758,18 @@ fn routines(AT, LEN) {
         // `outputs` reads eight bytes off the string the argument
         // names, because the NUL's position is what the routine
         // decides and a single byte would only catch it in one place.
+        // WATCHED AT OUR OWN SYMBOL, since $28624 was substituted
+        // and its text blit was what reached this entry. rom3_28f28
+        // runs zero times now while sis_spcterm still runs from
+        // inside our own code.
+        //
+        // The arguments line up without help, unlike $13068's:
+        // sis_spcterm takes (str, n) and so does the ROM, with no
+        // `mem` in front to shift them. That is the condition a
+        // watched row needs.
         "name": "28F28",
         "control": 0x28F28,
-        "port": "sis_spcterm",
+        "watch": "sis_spcterm",
         "nargs": 2,
         "inputs": [],
         "outputs": [[0, 4, 0x00], [0, 4, 0x04]],
@@ -2056,6 +2065,37 @@ fn routines(AT, LEN) {
         "after": [[AT.sis_rlinks, 4], [AT.sis_rlinks + 4, 4]],
         // First fire is frame 371, from the census.
         "warmup": 365,
+        "answer": false
+    },
+    #{
+        // $28624 uploads the scores: walk the player slots while a
+        // counter byte differs from the count word, and for each
+        // slot whose request bit is set format the +$BC score long
+        // and blit it, then clear the request byte.
+        //
+        // NO ARGUMENTS: `movem.l {A2 D3 D2}` then
+        // `movea.l #0x400018,A2`. Every address is its own literal.
+        //
+        // THE REQUEST BYTE IS THE WITNESS WITH TEETH. The routine
+        // CLEARS it, so a run that formatted nothing and a run that
+        // formatted everything differ there, and it is read on the
+        // way in as well - the bit mask decides which slots act, so
+        // comparing the output without the input cannot tell a
+        // wrong answer from a differently-phased one.
+        //
+        // The descriptor is sis_textdesc, which is NOT the
+        // sis_blitdesc $286EE fills: two descriptors, $40041C and
+        // $400434, and the map names both now.
+        "name": "28624",
+        "control": 0x28624,
+        "port": "sis_28624",
+        "nargs": 0,
+        "inputs": [[AT.sis_score_request, 1], [AT.sis_nslots, 2]],
+        "outputs": [],
+        "after": [[AT.sis_score_request, 1],
+                  [AT.sis_textdesc, 2], [AT.sis_textdesc + 6, 1]],
+        // First fire is frame 376, from the census.
+        "warmup": 370,
         "answer": false
     }
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
