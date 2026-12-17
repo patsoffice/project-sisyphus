@@ -81,7 +81,7 @@ writing down.
 
 | off | width | level 1 | from | what |
 |---|---|---|---|---|
-| `+$00` | long | `$0819B4` | - | UNKNOWN, but into the `$080000` ROM |
+| `+$00` | long | `$0819B4` | `$1AA4A` | a pointer TO a pointer: the tile-class key table |
 | `+$04` | long | `$08079C` | - | UNKNOWN, same window |
 | `+$08` | long | `$02C1EA` | `$1A462` | a BITSTREAM, one bit per strip, sixteen to a word |
 | `+$0C` | long | `$02C26E` | `$18FD2` | the run-length reference stream, expanded by `$18FD0` |
@@ -106,6 +106,39 @@ either nothing in the port reads it or it is not a pointer. Past
 `+$26` the slicing is still unsettled: the bytes suggest a stride-`$14`
 table, no consumer has been traced to it, and a plausible alignment is
 exactly what this document exists to avoid asserting.
+
+### `+$00`: the tile-class key table, two loads deep
+
+`$1AA44` and `$1AA4A` are `movea.l ($400474),A0` then
+`move.l (A0),D6`, and `src/terrain.c` spells the pair as three
+dereferences:
+
+```c
+base = SIS_AT(rd_be32(SIS_AT(rd_be32(SIS_AT(t->keyptr)))));
+```
+
+`keyptr` is `sis_lvlrec`, so that is the cell, then the header's
+`+$00`, then the long AT `$0819B4` - the table's own address. The
+field is a pointer to a pointer, which is why `memmap.py` records the
+cell being spelled `.lvlrec` in one context and `.keyptr` in another.
+
+What the table classifies is a tile by its FOUR CORNER HEIGHTS.
+`tclass_general` (`$1AB7C`) rebases each non-zero corner by
+`128 - ref`, packs them two to a word, and scans for the result:
+
+```c
+key  = (uint32_t)(uint16_t)(((uint16_t)v1 << 8) + (uint16_t)v2) << 16;
+key |= (uint32_t)(uint16_t)(((uint16_t)v3 << 8) + (uint16_t)v0);
+```
+
+Note the corner ORDER - `v1:v2` into the high word and `v3:v0` over
+the low one, which `$1AB9A` does as a swap rather than in sequence.
+
+The scan is a flat array of longs, terminated by `$FFFFFFFF`, and it
+reads each long twice over two iterations: once as the terminator test
+and once, a step later, as the key comparison. The answer is **the
+matching long's byte displacement from the base**, not a value the
+table holds - so the table IS the classification, by position.
 
 ### `+$0C`: the reference stream, and its encoding
 
@@ -231,8 +264,12 @@ the six races, two races sharing each. The port reads them through
   takes out of it, and what `w3`'s direction and negate select
 - the stream format in the `$080000` ROM, which is where the actual
   pixels are and which nothing here has read
-- whether `+$00` and `+$04` are two more streams in that window or
-  something else; they are the last two header longs unaccounted for
+- `+$04`, `+$10` and `+$14`, now the only header fields with no
+  reader traced. `+$04` looks like a `$080000` pointer and is
+  conspicuously absent from board.c's list of the ones this port
+  reads, so it may have none
+- `$2BE18`-`$2BEE1`, the 202 bytes between the directory and the
+  first header
 - the key table `$1AA38` reaches through `sis_lvlrec`
 - what `$2FFB8` does with `$24994`'s per-level byte
 
