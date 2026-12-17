@@ -238,24 +238,24 @@ int sis_132e0(uint8_t *mem, uint32_t slot)
     uint32_t cur;
     int hit = 0;
 
-    cur = dchain_u32(mem, slot + 0x3Eu) + 4u;
-    if (mem[slot + 0x1Eu] != 0)
+    cur = dchain_u32(mem, slot + SIS_DRIVE_AT(cursor)) + 4u;
+    if (mem[slot + SIS_DRIVE_AT(flag1e)] != 0)
         cur += 4u;
-    dchain_put32(mem, slot + 0x3Eu, cur);
+    dchain_put32(mem, slot + SIS_DRIVE_AT(cursor), cur);
     if ((int32_t)dchain_u32(mem, cur) == -1) {
         hit = 1;
-        if (mem[slot + 0x1Au] == 2)
-            dchain_put32(mem, slot + 0x3Eu,
-                         dchain_u32(mem, slot + 0x46u));
+        if (mem[slot + SIS_REC_AT(mode)] == 2)
+            dchain_put32(mem, slot + SIS_DRIVE_AT(cursor),
+                         dchain_u32(mem, slot + SIS_DRIVE_AT(head)));
         else
-            dchain_put32(mem, slot + 0x3Eu,
-                         dchain_u32(mem, slot + 0x4Au));
-        if (dchain_u16(mem, slot + 0x1Cu) == 0) {
+            dchain_put32(mem, slot + SIS_DRIVE_AT(cursor),
+                         dchain_u32(mem, slot + SIS_DRIVE_AT(head_alt)));
+        if (dchain_u16(mem, slot + SIS_DRIVE_AT(countdown)) == 0) {
             hit = 0;
         } else {
-            dchain_put16(mem, slot + 0x1Cu,
-                         (uint16_t)(dchain_u16(mem, slot + 0x1Cu) - 1u));
-            if (dchain_u16(mem, slot + 0x1Cu) != 0)
+            dchain_put16(mem, slot + SIS_DRIVE_AT(countdown),
+                         (uint16_t)(dchain_u16(mem, slot + SIS_DRIVE_AT(countdown)) - 1u));
+            if (dchain_u16(mem, slot + SIS_DRIVE_AT(countdown)) != 0)
                 hit = 0;
         }
     }
@@ -295,43 +295,43 @@ void sis_13068(uint8_t *mem, uint32_t slot,
     int entry;
     int tail = 0;
 
-    if (mem[slot + 0x18u] == 0)
+    if (mem[slot + SIS_REC_AT(status)] == 0)
         return;
-    entry = (int)(int8_t)mem[slot + 0x1Au];
-    if (mem[slot + 0x1Fu] == 3) {
+    entry = (int)(int8_t)mem[slot + SIS_REC_AT(mode)];
+    if (mem[slot + SIS_DRIVE_AT(flavor)] == 3) {
         dchain_count(mem, t->c456, t->p44a, 2, 0x211FEu, 1);
         dchain_count(mem, t->c458, t->p44e, 3, 0x2126Eu, 0);
         dchain_count(mem, t->c45a, t->p452, 3, 0x212B2u, 0);
     }
     for (;;) {
-        int mode = (int)(int8_t)mem[slot + 0x1Au];
+        int mode = (int)(int8_t)mem[slot + SIS_REC_AT(mode)];
 
         switch (mode) {
         case 0:
-            if (dchain_u16(mem, slot + 0x1Cu) != 0) {
-                dchain_put16(mem, slot + 0x1Cu,
-                             (uint16_t)(dchain_u16(mem, slot + 0x1Cu) -
+            if (dchain_u16(mem, slot + SIS_DRIVE_AT(countdown)) != 0) {
+                dchain_put16(mem, slot + SIS_DRIVE_AT(countdown),
+                             (uint16_t)(dchain_u16(mem, slot + SIS_DRIVE_AT(countdown)) -
                                         1u));
-                if (dchain_u16(mem, slot + 0x1Cu) == 0 &&
-                    mem[slot + 0x18u] == 1)
+                if (dchain_u16(mem, slot + SIS_DRIVE_AT(countdown)) == 0 &&
+                    mem[slot + SIS_REC_AT(status)] == 1)
                     sis_script(mem, slot, &t->scr);
             }
             tail = 1;
             break;
         case 1:
-            if (mem[slot + 0x21u] != 0)
-                mem[slot + 0x20u]++;
-            if (mem[slot + 0x21u] == mem[slot + 0x20u]) {
+            if (mem[slot + SIS_DRIVE_AT(limit_a)] != 0)
+                mem[slot + SIS_DRIVE_AT(count_a)]++;
+            if (mem[slot + SIS_DRIVE_AT(limit_a)] == mem[slot + SIS_DRIVE_AT(count_a)]) {
                 uint32_t v0;
                 uint32_t v4;
 
-                mem[slot + 0x20u] = 0;
+                mem[slot + SIS_DRIVE_AT(count_a)] = 0;
                 v0 = dchain_u32(mem, slot);
-                dchain_put32(mem, slot + 0x0Cu,
-                             dchain_u32(mem, slot + 0x0Cu) + v0);
+                dchain_put32(mem, slot + SIS_REC_AT(pos_x),
+                             dchain_u32(mem, slot + SIS_REC_AT(pos_x)) + v0);
                 v4 = dchain_u32(mem, slot + 4u);
-                dchain_put32(mem, slot + 0x10u,
-                             dchain_u32(mem, slot + 0x10u) + v4);
+                dchain_put32(mem, slot + SIS_REC_AT(pos_y),
+                             dchain_u32(mem, slot + SIS_REC_AT(pos_y)) + v4);
                 sis_pubreq(slot, &t->pub);
                 if (sis_132e0(mem, slot) != 0)
                     sis_script(mem, slot, &t->scr);
@@ -340,18 +340,18 @@ void sis_13068(uint8_t *mem, uint32_t slot,
             }
             break;
         case 2:
-            if (mem[slot + 0x23u] != 0)
-                mem[slot + 0x22u]++;
-            if (mem[slot + 0x23u] == mem[slot + 0x22u]) {
-                mem[slot + 0x22u] = 0;
-                if (mem[slot + 0x1Fu] == 6) {
-                    mem[slot + 0x25u]++;
-                    if (mem[slot + 0x25u] == 0x1E)
+            if (mem[slot + SIS_DRIVE_AT(limit_b)] != 0)
+                mem[slot + SIS_DRIVE_AT(count_b)]++;
+            if (mem[slot + SIS_DRIVE_AT(limit_b)] == mem[slot + SIS_DRIVE_AT(count_b)]) {
+                mem[slot + SIS_DRIVE_AT(count_b)] = 0;
+                if (mem[slot + SIS_DRIVE_AT(flavor)] == 6) {
+                    mem[slot + SIS_DRIVE_AT(tick)]++;
+                    if (mem[slot + SIS_DRIVE_AT(tick)] == 0x1E)
                         mem[t->f75e] = 1;
                 }
-                if (mem[slot + 0x1Fu] == 0x19) {
-                    uint32_t d = dchain_u32(mem, slot + 0x3Eu) -
-                                 dchain_u32(mem, slot + 0x46u);
+                if (mem[slot + SIS_DRIVE_AT(flavor)] == 0x19) {
+                    uint32_t d = dchain_u32(mem, slot + SIS_DRIVE_AT(cursor)) -
+                                 dchain_u32(mem, slot + SIS_DRIVE_AT(head));
                     uint16_t w = (uint16_t)(d >> 3);
                     w = (uint16_t)((int32_t)(int16_t)w * 0x90);
                     dchain_put16(mem, t->w45c, w);
@@ -364,28 +364,28 @@ void sis_13068(uint8_t *mem, uint32_t slot,
             }
             break;
         case 3:
-            dchain_put32(mem, slot + 0x36u,
-                         dchain_u32(mem, slot + 0x3Au));
-            dchain_put32(mem, slot + 0x4Au, 0x20C14u);
-            dchain_put32(mem, slot + 0x46u, 0x20C14u);
-            dchain_put32(mem, slot + 0x3Eu, 0x20C14u);
+            dchain_put32(mem, slot + SIS_DRIVE_AT(script),
+                         dchain_u32(mem, slot + SIS_DRIVE_AT(script_src)));
+            dchain_put32(mem, slot + SIS_DRIVE_AT(head_alt), 0x20C14u);
+            dchain_put32(mem, slot + SIS_DRIVE_AT(head), 0x20C14u);
+            dchain_put32(mem, slot + SIS_DRIVE_AT(cursor), 0x20C14u);
             sis_script(mem, slot, &t->scr);
             break;
         case 4:
-            dchain_put32(mem, slot + 0x3Eu, 0x20C14u);
+            dchain_put32(mem, slot + SIS_DRIVE_AT(cursor), 0x20C14u);
             tail = 1;
             break;
         default:
             break;
         }
-        if (entry == (int)(int8_t)mem[slot + 0x1Au])
+        if (entry == (int)(int8_t)mem[slot + SIS_REC_AT(mode)])
             break;
-        if ((int)(int8_t)mem[slot + 0x1Au] != 1 ||
-            mem[slot + 0x21u] != 0)
+        if ((int)(int8_t)mem[slot + SIS_REC_AT(mode)] != 1 ||
+            mem[slot + SIS_DRIVE_AT(limit_a)] != 0)
             break;
-        entry = (int)(int8_t)mem[slot + 0x1Au];
+        entry = (int)(int8_t)mem[slot + SIS_REC_AT(mode)];
     }
-    if (mem[slot + 0x1Eu] == 1)
+    if (mem[slot + SIS_DRIVE_AT(flag1e)] == 1)
         return;
     if (tail != 0)
         sis_pubreq(slot, &t->pub);

@@ -109,6 +109,7 @@ void rom3_18e6c(int32_t a, int32_t b);
 void rom3_286ee(uint32_t wordaddr, int32_t idx);
 void rom3_10392(void);
 void rom3_25b40(uint32_t rec);
+void rom3_13068(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -1959,4 +1960,30 @@ __attribute__((section(".rom3_shim"))) void rom3_25b40(uint32_t rec)
     sis_windrose(ROM3_SLOT(rec),
                  (const int8_t *)ROM3_SLOT(0x1D3F4u),
                  (const int8_t *)ROM3_SLOT(0x1D3FCu));
+}
+
+/* $13068: the publish-request driver.
+ *
+ * Walks one drive record - the $56-stride kind at $400A9C, 25 of
+ * them - and takes it down a mode dispatch: count a word down and
+ * run the script when it reaches zero, bump one of two
+ * counter/limit pairs, advance the request cursor, and run the
+ * trailing request unless the record's flag holds 1. Flavor 3
+ * first runs three countdown pairs that live in work RAM rather
+ * than in the record.
+ *
+ * ONE LONG ARGUMENT, the record: `movem.l {A5 A4 A3 A2 D4 D3 D2}`
+ * saves seven longs and $1306C reads `(0x20,SP)`.
+ *
+ * THE CLOSURE IS BOARD_DRIVE, which is the point of the commit
+ * before this one. Its eight cells are $13068's own immediates and
+ * the two tables beneath them are BOARD_PUBREQ and BOARD_SCRIPT -
+ * the same initializers board.c and boardrespawn.c take, so ROM3
+ * is the third USER rather than a third transcription. board.c's
+ * note that they "are not transcribed yet" was stale for both. */
+static const struct sis_13068 rom3_drive = BOARD_DRIVE;
+
+__attribute__((section(".rom3_shim"))) void rom3_13068(uint32_t rec)
+{
+    sis_13068(ROM3_MEM, rec, &rom3_drive);
 }

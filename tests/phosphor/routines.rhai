@@ -1082,9 +1082,16 @@ fn routines(AT, LEN) {
         // 40 tries from frame 360. Its thirteen tables were checked
         // against the ROM's own instructions instead, which is the
         // best available and is not a test.
+        // WATCHED AT OUR OWN SYMBOL, since $13068 was substituted.
+        // It calls $13334 twice, at $1328A and $132D2, and those
+        // were the calls reaching this entry - rom3_13334 now runs
+        // zero times while sis_pubreq still runs from inside our
+        // own code. The control still watches Atari's entry, so the
+        // two sequences correspond call for call. Climbing the call
+        // graph does this every time.
         "name": "13334",
         "control": 0x13334,
-        "port": "sis_pubreq",
+        "watch": "sis_pubreq",
         "nargs": 1,
         "inputs": [[AT.sis_dispblock + 0x26, 2],
                    [AT.sis_dispblock + 0x28, 2],
@@ -1984,6 +1991,38 @@ fn routines(AT, LEN) {
         "after": [],
         // First fire is frame 374, from the census.
         "warmup": 370,
+        "answer": false
+    },
+    #{
+        // $13068 drives one record of the $56-stride kind at
+        // $400A9C through a mode dispatch: count the +$1C word down
+        // and run the script at zero, bump one of two counter/limit
+        // pairs, advance the +$3E cursor, and run the trailing
+        // request unless +$1E holds 1. Flavor 3 first steps three
+        // countdown pairs that live in work RAM, not in the record.
+        //
+        // ONE LONG ARGUMENT, the record, at (0x20,SP) past the
+        // seven longs `movem.l {A5 A4 A3 A2 D4 D3 D2}` saves.
+        //
+        // THE WITNESSES GO THROUGH THE ARGUMENT, so they follow the
+        // record rather than naming an address: the mode it leaves,
+        // the countdown, both counter pairs, the flavor, and the
+        // cursor triple at +$3E. A port that took the wrong arm of
+        // the dispatch lands somewhere different in all of them.
+        "name": "13068",
+        "control": 0x13068,
+        "port": "sis_13068",
+        "nargs": 1,
+        "inputs": [],
+        /* mode and the countdown on the way in, since the dispatch
+           reads them and a differently-phased record would answer
+           differently without the port being wrong */
+        "before": [[0, 2, 0x1A], [0, 2, 0x1C]],
+        "outputs": [[0, 2, 0x1A], [0, 2, 0x1C], [0, 4, 0x20],
+                    [0, 4, 0x3E], [0, 4, 0x46]],
+        "after": [],
+        // First fire is frame 371, from the census.
+        "warmup": 365,
         "answer": false
     }
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and

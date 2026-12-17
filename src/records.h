@@ -137,12 +137,15 @@ SIS_CT_ASSERT(sizeof(struct sis_rec_head) == 0x1C);
 struct sis_drive_rec {
     struct sis_rec_head h;   /* +$00..+$1B */
     uint8_t countdown[2];    /* +$1C  word, $13068 counts it down */
-    uint8_t unk_1E;
+    uint8_t flag1e;          /* +$1E  tested against 1 at $132CA */
     uint8_t flavor;          /* +$1F  dispatched on: 3, 6, $19 */
-    uint8_t unk_20;
-    uint8_t unk_21;
-    uint8_t counter;         /* +$22  bumped, compared against +$23 */
-    uint8_t limit;           /* +$23 */
+    /* TWO COUNTER/LIMIT PAIRS OF THE SAME SHAPE, one per mode: bump
+     * the counter while the limit is non-zero, act when they meet,
+     * clear. Mode 1 uses the first, mode 2 the second. */
+    uint8_t count_a;         /* +$20 */
+    uint8_t limit_a;         /* +$21 */
+    uint8_t count_b;         /* +$22 */
+    uint8_t limit_b;         /* +$23 */
     uint8_t unk_24;
     uint8_t tick;            /* +$25  counts to $1E, then sets $40075E */
     uint8_t unk_26[0x10];
@@ -157,8 +160,9 @@ struct sis_drive_rec {
 
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, countdown) == 0x1C);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, counter) == 0x22);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, limit) == 0x23);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, count_a) == 0x20);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, count_b) == 0x22);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, limit_b) == 0x23);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, tick) == 0x25);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_src) == 0x3A);
