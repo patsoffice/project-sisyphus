@@ -3549,11 +3549,13 @@ int main(void)
             sis_host_image = wmem;
             struct sis_2b50_call wsnd;
             struct sis_1815a wp;
-            /* THE RECORD. $1815A reaches the velocity and position
-             * pairs, flag36 and def_cur's first byte, so the slot it
-             * is handed is a marble's. */
-            struct sis_marble_rec *wrec =
-                (struct sis_marble_rec *)(wmem + WP_SLOT);
+            /* THE RECORD IS A PLAYER'S, NOT A MARBLE'S, which is what
+             * $1815A's two callers settle: $17F66 and $253EC both come
+             * off $400018 on the $E2 stride, and $251DE is what walks
+             * them. It was typed sis_marble_rec here on the strength of
+             * reaching def_cur, which the player record carries too. */
+            struct sis_player_rec *wrec =
+                (struct sis_player_rec *)(wmem + WP_SLOT);
 
             memset(&wp, 0, sizeof wp);
             wp.mem = wmem;
@@ -3663,20 +3665,18 @@ int main(void)
             /* The marble driver, which picks between that chaser,
              * the steering, and the drop. The eight cases are the
              * ones the board script pins. */
-#define DR_MODE 0x060u
-#define DR_TWOP 0x062u
             {
+                /* THE ATTRACT WORD AND THE PLAYER COUNT ARE REAL CELLS
+                 * NOW, as the effort pair already was: they were
+                 * DR_MODE and DR_TWOP at $60 and $62 here, and the
+                 * routine reaches them at SIS_MASTER_ADDR and
+                 * SIS_NSLOTS_ADDR. Both fall inside wmem, so the only
+                 * change is which address this block stages. */
+                struct sis_player_rec *drec =
+                    (struct sis_player_rec *)(wmem + WP_SLOT);
                 struct sis_17f66 dr;
 
                 memset(&dr, 0, sizeof dr);
-                dr.mem = wmem;
-                dr.mode = DR_MODE;
-                dr.twop = DR_TWOP;
-                /* The real cells, which is where sis_180be publishes
-                 * and where $17F66 reads back: +$C6 goes to the HIGHER
-                 * address. These were WP_SNDTAB and WP_SNDTAB+1. */
-                dr.outa = SIS_EFFORTPAIR_ADDR + 2u;
-                dr.outb = SIS_EFFORTPAIR_ADDR;
                 dr.attract = &wp;
 
                 /* A +0x18 of 2 or 3 returns before anything, the
@@ -3685,9 +3685,9 @@ int main(void)
                 put32(wmem, WP_PTR, WP_SCRIPT);
                 wmem[WP_SLOT + 0x18] = 2;
                 wmem[WP_SLOT + 0x36] = 1;
-                sis_17f66(WP_SLOT, &dr);
+                sis_17f66(drec, &dr);
                 wmem[WP_SLOT + 0x18] = 3;
-                sis_17f66(WP_SLOT, &dr);
+                sis_17f66(drec, &dr);
                 check(get32(wmem, WP_SLOT) == 0 &&
                       get32(wmem, WP_SLOT + 8) == 0,
                       "17f66 a dead slot is untouched");
@@ -3698,9 +3698,9 @@ int main(void)
                  * itself does nothing visible. */
                 memset(wmem, 0, sizeof wmem);
                 put32(wmem, WP_PTR, WP_SCRIPT);
-                put16(wmem, DR_MODE, 1);
+                put16(wmem, SIS_MASTER_ADDR, 1);
                 wmem[WP_SLOT + 0x36] = 1;
-                sis_17f66(WP_SLOT, &dr);
+                sis_17f66(drec, &dr);
                 check(get32(wmem, WP_SLOT) == 0 &&
                       get32(wmem, WP_SLOT + 8) == 0,
                       "17f66 attract mode drives nothing else");
@@ -3711,7 +3711,7 @@ int main(void)
                 memset(wmem, 0, sizeof wmem);
                 wmem[WP_SLOT + 0xC6] = 5;
                 wmem[WP_SLOT + 0xC7] = 7;
-                sis_17f66(WP_SLOT, &dr);
+                sis_17f66(drec, &dr);
                 check(wmem[SIS_EFFORTPAIR_ADDR + 2u] == 5 &&
                       wmem[SIS_EFFORTPAIR_ADDR] == 7,
                       "17f66 the pair copies out crossed");
@@ -3727,7 +3727,7 @@ int main(void)
                 wmem[WP_SLOT + 0xC7] = 7;
                 wmem[WP_SLOT + 0x1A] = 1;
                 wmem[WP_SLOT + 0x56] = 0x0F;
-                sis_17f66(WP_SLOT, &dr);
+                sis_17f66(drec, &dr);
                 check((int32_t)get32(wmem, WP_SLOT) == 9 * 0x10 * 8,
                       "17f66 the rescale uses $1F less +0x56");
                 check((int32_t)get32(wmem, WP_SLOT + 4) == -7 * 0x10 * 8,
@@ -3740,7 +3740,7 @@ int main(void)
                 wmem[WP_SLOT + 0xC7] = 7;
                 wmem[WP_SLOT + 0x1A] = 5;
                 wmem[WP_SLOT + 0x56] = 0x40;
-                sis_17f66(WP_SLOT, &dr);
+                sis_17f66(drec, &dr);
                 check((int32_t)get32(wmem, WP_SLOT) == 9 * 4 * 8,
                       "17f66 mode 5 floors the factor at 4");
                 check((int32_t)get32(wmem, WP_SLOT + 4) == -7 * 4 * 8,
@@ -3750,7 +3750,7 @@ int main(void)
                  * own bytes are not what drives it. Slot 1 of that
                  * pick wins here, and it is a different pair. */
                 memset(wmem, 0, sizeof wmem);
-                put16(wmem, DR_TWOP, 1);
+                put16(wmem, SIS_NSLOTS_ADDR, 1);
                 /* The pick walks the REAL player pair now, so player 0
                  * is left at zero and player 1 carries (2,3) - slot 1
                  * still wins on total, and it is still a different
@@ -3759,7 +3759,7 @@ int main(void)
                 wmem[WP_SLOT + 0xC7] = 7;
                 wmem[SIS_SLOTS_ADDR + 0xE2u + 0xC6] = 2;
                 wmem[SIS_SLOTS_ADDR + 0xE2u + 0xC7] = 3;
-                sis_17f66(WP_SLOT, &dr);
+                sis_17f66(drec, &dr);
                 check((int32_t)get32(wmem, WP_SLOT) == 3 * 0x160 &&
                       (int32_t)get32(wmem, WP_SLOT + 4) == -(2 * 0x160),
                       "17f66 two players take the effort pick");
@@ -3772,7 +3772,7 @@ int main(void)
                 wmem[WP_SLOT + 0x58] = 0x32;
                 wmem[WP_SLOT + 0x36] = 1;
                 put32(wmem, WP_SLOT + 8, 0xFFFB0000u);
-                sis_17f66(WP_SLOT, &dr);
+                sis_17f66(drec, &dr);
                 check(get32(wmem, WP_SLOT) == 0,
                       "17f66 an unlisted mode byte does not steer");
                 check(get32(wmem, WP_SLOT + 8) == 0xFFFB0000u,
@@ -3785,7 +3785,7 @@ int main(void)
                 wmem[WP_SLOT + 0xC7] = 7;
                 wmem[WP_SLOT + 0x58] = 0x2D;
                 wmem[WP_SLOT + 0x36] = 2;
-                sis_17f66(WP_SLOT, &dr);
+                sis_17f66(drec, &dr);
                 check(get32(wmem, WP_SLOT) == 0,
                       "17f66 a +0x36 of 2 outranks the mode byte");
                 check((int32_t)get32(wmem, WP_SLOT + 8) == -0x6000,

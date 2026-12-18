@@ -540,11 +540,36 @@ struct sis_player_rec {
      * which is where $160F6 also leaves it. */
     uint8_t support_state;   /* +$36 */
     uint8_t support_mask;    /* +$37 */
-    uint8_t unk_38[0x20];
+    uint8_t unk_38[0x1E];
+    /* WHAT HOLDS THE STEERING BACK, signed, and only in modes 1 and 5.
+     * $18056 and $15xxx both form `0x1F - this` and multiply the
+     * velocity delta by it, so a bigger byte moves the marble less; in
+     * mode 5 the factor floors at 4, and sis_mover clamps it at 0
+     * instead. THE NAME IS THE PORT'S - what sets the byte is not
+     * established, only what reading it does.
+     *
+     * NOT THE ACTOR RECORD'S +$56, which is a TARGET ID: $15794 stores
+     * a chosen record's index byte there and $14A1C resolves it through
+     * $1EFF6. Same offset, different array, and docs/record-format.md
+     * argues that one at length - worth saying here so the two are not
+     * read as one field. */
+    uint8_t drag;            /* +$56 */
+    uint8_t unk_57;
     /* The class byte the gate reads, signed: $160F6 takes it as
      * `int c` and w121b8.c tests it against 0. */
     uint8_t cls;             /* +$58 */
-    uint8_t unk_59[0x1B];
+    uint8_t unk_59[0x15];
+    /* THE SAME NAVIGATION CURSOR THE MARBLE RECORD CARRIES, and the
+     * name is deliberately the marble record's. $1815A walks the
+     * attract script through a PLAYER record - both its callers,
+     * $17F66 and $253EC, come off $400018 on the $E2 stride - and
+     * writes $FF over this field's FIRST BYTE at $181D0 to terminate
+     * the chase in place. $251DE zeroes the same byte when it respawns
+     * a player. The two arrays agree here and part company at +$74,
+     * where the windrose below starts and the marble record's ext_idx
+     * does not fit. */
+    uint8_t def_cur[4];      /* +$6E */
+    uint8_t unk_72[2];
     uint8_t rose_x[16];      /* +$74  eight words, seeded from $1D3F4 */
     uint8_t rose_y[16];      /* +$84  eight words, seeded from $1D3FC */
     uint8_t rose_z[16];      /* +$94  eight words, seeded to zero */
@@ -561,7 +586,14 @@ struct sis_player_rec {
      * $A0 and credits `score` by 10. The name is for that mechanism,
      * not for what the meter means to a player. */
     uint8_t score_acc[2];    /* +$C4 */
-    uint8_t unk_C6[4];
+    /* THE STEERING PAIR, signed, and NOTE THE ORDER: $18008 moves +$C6
+     * to sis_effortpair+$2 and $18010 moves +$C7 to sis_effortpair+$0,
+     * so the pair arrives at the cell crossed over. $17F66 then reads
+     * the cell back rather than these, which is why it is the cell and
+     * not the record that $180BE writes in the two-player case. */
+    uint8_t steer_y;         /* +$C6  -> sis_effortpair+$2 */
+    uint8_t steer_x;         /* +$C7  -> sis_effortpair+$0 */
+    uint8_t unk_C8[2];
     /* +$CA picks WHICH of the two basis vectors gets renormalized:
      * $1771E rescales a vector only when `slot[0xCA] == i`, and
      * $25B40 clears it so the choice starts at the first. */
@@ -572,14 +604,18 @@ struct sis_player_rec {
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, h) == 0x00);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_x) == 0x2E);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_y) == 0x30);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_mask) == 0x37);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, def_cur) == 0x6E);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_x) == 0x74);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_y) == 0x84);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_z) == 0x94);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score) == 0xBC);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, steer_y) == 0xC6);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, steer_x) == 0xC7);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_sel) == 0xCA);
 SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
 

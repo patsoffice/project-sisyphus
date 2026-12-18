@@ -592,6 +592,24 @@ CELLS = [
     # addressed names follow sis_ram_006 above where there is no
     # established role to name.
     (
+        "sis_master",
+        0x400390,
+        2,
+        RAM,
+        "THE MASTER WORD, and the port has spelled it eight different "
+        "ways without ever naming the cell: board.c's B_MASTER, "
+        "machine.h's w390 twice, `master` twice and `attract` once, "
+        "board_rsp.c's `.state`, and delay.h's prose. Those names "
+        "disagree because the cell does two jobs at once - $1101E "
+        "dispatches the whole machine on it, and $17F84 reads it as "
+        "`is this ATTRACT`, comparing against 1 to send the player "
+        "slot to the chaser instead of the trackball. Both are the "
+        "same state number; attract is one of its states.\n"
+        "TWO BYTES, from $17F84's `cmp.w (0x00400390).l,D0w`, and "
+        "$400392 below sis_level is left unclaimed because nothing "
+        "establishes it.",
+    ),
+    (
         "sis_nslots",
         0x400396,
         2,

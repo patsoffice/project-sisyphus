@@ -4276,7 +4276,7 @@ static void ring_fold(uint32_t tab, int16_t d3, int16_t *c, int16_t *s)
 }
 
 SIS_PLACE(".text.setup")
-void sis_1815a(struct sis_marble_rec *slot, const struct sis_1815a *t)
+void sis_1815a(struct sis_player_rec *slot, const struct sis_1815a *t)
 {
     uint8_t *mem = t->mem;
 
@@ -4354,7 +4354,7 @@ void sis_1815a(struct sis_marble_rec *slot, const struct sis_1815a *t)
         wr_be32(slot->h.vel_y,
                 rd_be32(slot->h.vel_y)
                     + (uint32_t)((dy - (int32_t)rd_be32(slot->h.vel_y)) >> 3));
-        if (slot->flag36 != 0u) {
+        if (slot->support_state != 0u) {
             int32_t z = (int32_t)rd_be32(slot->h.unk_08) - 0x6000;
 
             if (z < -0x50000)
@@ -4660,50 +4660,53 @@ static int steers(uint8_t mode)
 }
 
 SIS_PLACE(".text.setup")
-void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
+void sis_17f66(struct sis_player_rec *slot, const struct sis_17f66 *t)
 {
-    uint8_t *mem = t->mem;
     int32_t vx;
     int32_t vy;
 
-    if (mem[slot + 0x18u] == 2u || mem[slot + 0x18u] == 3u)
+    if (slot->h.status == 2u || slot->h.status == 3u)
         return;
-    if (setup_u16(mem, t->mode) == 1u) {
-        sis_1815a((struct sis_marble_rec *)(mem + slot), t->attract);
+    if (at_u16(SIS_MASTER_ADDR) == 1u) {
+        sis_1815a(slot, t->attract);
         return;
     }
-    if (mem[slot + 0x36u] == 2u || !steers(mem[slot + 0x58u])) {
+    if (slot->support_state == 2u || !steers(slot->cls)) {
         /* Falling. The drop is the same one the chaser applies,
          * and the clamp is the floor of the whole game. */
-        if (mem[slot + 0x36u] != 0u) {
-            int32_t z = (int32_t)setup_u32(mem, slot + 8u) - 0x6000;
+        if (slot->support_state != 0u) {
+            int32_t z = (int32_t)rd_be32(slot->h.unk_08) - 0x6000;
 
             if (z < -0x50000)
                 z = -0x50000;
-            setup_put32(mem, slot + 8u, (uint32_t)z);
+            wr_be32(slot->h.unk_08, (uint32_t)z);
         }
-        sis_dampen((struct sis_rec_head *)(mem + slot));
+        sis_dampen(&slot->h);
         return;
     }
-    if (setup_u16(mem, t->twop) == 1u) {
+    if (at_u16(SIS_NSLOTS_ADDR) == 1u) {
         sis_180be();
     } else {
-        mem[t->outa] = mem[slot + 0xC6u];
-        mem[t->outb] = mem[slot + 0xC7u];
+        SIS_AT(SIS_EFFORTPAIR_ADDR + 2u)[0] = slot->steer_y;
+        SIS_AT(SIS_EFFORTPAIR_ADDR)[0] = slot->steer_x;
     }
-    vx = (int32_t)(int16_t)(int8_t)mem[t->outb] * 0x160;
-    vy = -(int32_t)(int16_t)(int8_t)mem[t->outa] * 0x160;
-    if (mem[slot + 0x1Au] == 1u || mem[slot + 0x1Au] == 5u) {
-        int16_t f = (int16_t)(0x1F - (int16_t)(int8_t)mem[slot + 0x56u]);
+    /* READ BACK FROM THE CELL, NOT FROM THE RECORD. $18018 and $18022
+     * re-read sis_effortpair, which is the only way the two-player arm
+     * above can feed this at all - sis_180be writes the cell and never
+     * the record. */
+    vx = (int32_t)(int16_t)(int8_t)SIS_AT(SIS_EFFORTPAIR_ADDR)[0] * 0x160;
+    vy = -(int32_t)(int16_t)(int8_t)SIS_AT(SIS_EFFORTPAIR_ADDR + 2u)[0] * 0x160;
+    if (slot->h.mode == 1u || slot->h.mode == 5u) {
+        int16_t f = (int16_t)(0x1F - (int16_t)(int8_t)slot->drag);
 
-        if (mem[slot + 0x1Au] == 5u && f < 4)
+        if (slot->h.mode == 5u && f < 4)
             f = 4;
         vx = (int32_t)(int16_t)(vx >> 8) * f * 8;
         vy = (int32_t)(int16_t)(vy >> 8) * f * 8;
     }
-    setup_put32(mem, slot, setup_u32(mem, slot) + (uint32_t)vx);
-    setup_put32(mem, slot + 4u, setup_u32(mem, slot + 4u) + (uint32_t)vy);
-    sis_dampen((struct sis_rec_head *)(mem + slot));
+    wr_be32(slot->h.vel_x, rd_be32(slot->h.vel_x) + (uint32_t)vx);
+    wr_be32(slot->h.vel_y, rd_be32(slot->h.vel_y) + (uint32_t)vy);
+    sis_dampen(&slot->h);
 }
 
 SIS_PLACE(".text.setup")
@@ -5289,7 +5292,7 @@ static void arm0(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
 
     sis_syncpos(mem + slot);
     if (t->chase != NULL)
-        sis_17f66(slot, t->chase);
+        sis_17f66((struct sis_player_rec *)(mem + slot), t->chase);
     else if (t->calls != NULL)
         ++t->calls->chase_declined;
     if (t->shell != NULL)
@@ -5312,7 +5315,7 @@ static void arm15_pre(uint8_t *mem, uint32_t slot,
         ++t->calls->step_declined;
     sis_syncpos(mem + slot);
     if (t->chase != NULL)
-        sis_17f66(slot, t->chase);
+        sis_17f66((struct sis_player_rec *)(mem + slot), t->chase);
     else if (t->calls != NULL)
         ++t->calls->chase_declined;
     if (t->shell != NULL)

@@ -2061,7 +2061,7 @@ static const struct sis_1815a rom3_chase = {
 
 __attribute__((section(".rom3_shim"))) void rom3_1815a(uint32_t slot)
 {
-    sis_1815a((struct sis_marble_rec *)ROM3_SLOT(slot), &rom3_chase);
+    sis_1815a((struct sis_player_rec *)ROM3_SLOT(slot), &rom3_chase);
 }
 
 /* $17F66: the marble driver.
@@ -2081,24 +2081,21 @@ __attribute__((section(".rom3_shim"))) void rom3_1815a(uint32_t slot)
  * THE EFFORT PAIR IS ONE CELL, NOT TWO. $18008 and $18010 write a
  * slot's +$C6 to $4006AA and its +$C7 to $4006A8, which is exactly
  * what sis_effortpair describes - "+$C7 at +$0 and +$C6 at +$2" -
- * so the context names the cell and the offset into it rather than
- * two unrelated literals.
+ * and the routine reaches it absolutely now rather than through two
+ * context fields. The attract word went the same way: naming it
+ * sis_master in the map is what let the last four fields go, leaving
+ * a context that holds only sis_1815a's own.
  *
  * IT IS THE CALLER OF BOTH ROUTINES SUBSTITUTED BEFORE IT: $1815A
  * at $17F8E and $26196 at $180B0, so both lose their entries to
  * this and are watched at their own symbols. */
 static const struct sis_17f66 rom3_marbdrive = {
-    .mem = ROM3_MEM,
-    .mode = 0x400390u,  /* $17F84, the attract word */
-    .twop = SIS_NSLOTS_ADDR, /* $17FF8 */
-    .outa = SIS_EFFORTPAIR_ADDR + 2u, /* $18008, from +$C6 */
-    .outb = SIS_EFFORTPAIR_ADDR,      /* $18010, from +$C7 */
     .attract = &rom3_chase
 };
 
 __attribute__((section(".rom3_shim"))) void rom3_17f66(uint32_t slot)
 {
-    sis_17f66(slot, &rom3_marbdrive);
+    sis_17f66((struct sis_player_rec *)ROM3_SLOT(slot), &rom3_marbdrive);
 }
 
 /* $283C2: initialise the pen table.

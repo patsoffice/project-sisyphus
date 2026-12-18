@@ -754,7 +754,15 @@ struct sis_1815a {
     struct sis_2b50_call *snd;
 };
 
-void sis_1815a(struct sis_marble_rec *slot, const struct sis_1815a *t);
+/* THE PLAYER RECORD, settled from the callers rather than from the
+ * fields. $1815A reaches the head, support_state at +$36 and def_cur's
+ * first byte at +$6E, and def_cur is why this took sis_marble_rec - but
+ * the player record carries that cell too, and the ARRAY is what
+ * decides. Both callers walk $400018 on the $E2 stride: $17F66 is
+ * reached from $253EC, which $251DE drives down the player slots. The
+ * $7C-stride array at $4009A4 goes through $158CC and $158F6 instead,
+ * and never reaches here. */
+void sis_1815a(struct sis_player_rec *slot, const struct sis_1815a *t);
 
 /* The marble driver (FUN_00017F66): take one slot down one of
  * four paths - dead, attract, steered, or falling - and dampen
@@ -780,17 +788,20 @@ void sis_1815a(struct sis_marble_rec *slot, const struct sis_1815a *t);
  * word ops with an ARITHMETIC shift, so the negative axis
  * rounds down rather than toward zero. On mode 5 alone that
  * factor is floored at 4. */
+/* ONE FIELD LEFT, AND IT IS A PORT STRUCT, NOT A CELL. `mem` went with
+ * the slot - $17F66 takes the PLAYER record, which is what +$C6 and
+ * +$C7 say: the steering bytes live past the marble record's +$7C end.
+ * The four cells went with it, all four now named in the map: the
+ * attract word is SIS_MASTER_ADDR, the two-player test is
+ * SIS_NSLOTS_ADDR, and the pair it writes is sis_effortpair, read back
+ * from the cell the way $18018 reads it. `attract` stays because it is
+ * sis_1815a's own context and not an address of ours. */
 struct sis_17f66 {
-    uint8_t *mem;
-    uint32_t mode;   /* $400390, the attract word */
-    uint32_t twop;   /* $400396 */
-    uint32_t outa;   /* $4006AA */
-    uint32_t outb;   /* $4006A8 */
     const struct sis_1815a *attract;
     /* No `eff`: sis_180be reads its four cells from the map. */
 };
 
-void sis_17f66(uint32_t slot, const struct sis_17f66 *t);
+void sis_17f66(struct sis_player_rec *slot, const struct sis_17f66 *t);
 
 /* The player supervisor (FUN_000251DE): once per frame, walk the
  * player slots tallying the idle and the finished, respawn the
