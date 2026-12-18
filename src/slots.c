@@ -2161,10 +2161,16 @@ static int16_t sup_interp(int16_t dx, int16_t sub)
  * routines.rhai gives for what its row does not prove. A call that
  * takes four branches and lights mask bits has not been measured. */
 __attribute__((optimize("O2")))
-void sis_supflags(uint32_t disp, uint32_t ext)
+void sis_supflags(void)
 {
-    const uint8_t *e = SIS_AT(ext);
-    uint8_t *d = SIS_AT(disp);
+    /* NO ARGUMENTS, so rom3_1c676 is one jmp. Both cells are facts
+     * about the board rather than anything a caller chooses: $1C67C
+     * loads the display block absolutely and $1C682 the extents at
+     * $401C28, which is SIS_CELLS_ADDR + $118C and the same table
+     * sis_support reaches as its `t0`. The wrapper was 73 cycles of
+     * pushing two constants a callee already knew. */
+    const uint8_t *e = SIS_AT(SIS_CELLS_ADDR + 0x118Cu);
+    uint8_t *d = SIS_AT(SIS_DISPBLOCK_ADDR);
     int16_t e28 = (int16_t)rd_be16(e);
     int16_t e2a = (int16_t)rd_be16(e + 0x02);
     int16_t e2c = (int16_t)rd_be16(e + 0x04);

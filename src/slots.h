@@ -1310,7 +1310,7 @@ void sis_support(struct sis_player_rec *slot, int32_t ground,
  * heights from the extent table into the display block, with
  * per-direction interpolation and a final normalization
  * against the height at disp+0x2A (FUN_0001c676). */
-void sis_supflags(uint32_t disp, uint32_t ext);
+void sis_supflags(void);
 
 /* Velocity swap: exchange the first two longs of a slot
  * (FUN_00012886). */

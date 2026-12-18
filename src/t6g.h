@@ -180,7 +180,6 @@ struct sis_121b8 {
     uint32_t state390;
     uint32_t ba3ba;
     uint32_t hud98c;
-    uint32_t extc;
     /* $121B8 shell tables, matching the sibling ports.
      * The caught/snatch/holes level cells name the
      * $400394 word (all three gates read it in the

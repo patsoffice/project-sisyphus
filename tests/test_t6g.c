@@ -384,7 +384,6 @@ static void base_121b8w(struct sis_121b8 *d)
     d->state390 = STATE390;
     d->ba3ba = BA3BA;
     d->hud98c = HUD;
-    d->extc = EXTC;
     memset(&d->sup, 0, sizeof d->sup);
     d->sup.disp = DISP;
     d->sup.dis = DISQ;

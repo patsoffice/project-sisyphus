@@ -853,7 +853,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1b12a(uint32_t rec)
  * base $16 low and overlapped the very heights this routine writes. */
 __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
 {
-    sis_supflags(SIS_DISPBLOCK_ADDR, SIS_CELLS_ADDR + 0x118Cu);
+    sis_supflags();
 }
 
 /* $1CC62: the ground height under the marble.

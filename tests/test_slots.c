@@ -12,6 +12,17 @@
 #include "slots.h"
 #include "t6g.h"
 
+/* THE PRESUPPORT BASES. sis_supflags takes no arguments, so its two
+ * cells are wherever the map puts them: the display block, and the
+ * extents at SIS_CELLS_ADDR + $118C, which is $401C28 and the same
+ * table sis_support reaches as `t0`. SF_ORDER is the support order
+ * table, which sis_support still takes as an argument and which the
+ * integration block below stages just above the extents. */
+#define SF_DISP SIS_DISPBLOCK_ADDR
+#define SF_EXT (SIS_CELLS_ADDR + 0x118Cu)
+#define SF_ORDER (SF_EXT + 0x20u)
+#define SF_IMAGE (SF_ORDER + 0x20u)
+
 static int failures = 0;
 
 static void check(int cond, const char *label)
@@ -762,7 +773,6 @@ static void atl_shell_init(struct sis_121b8 *d)
     d->state390 = H_STATE390;
     d->ba3ba = H_BA3BA;
     d->hud98c = H_HUD;
-    d->extc = H_EXTC;
     d->eef8 = H_EEF8;
     d->w29 = (struct sis_29cce){ 0 };
     d->w29.t = d->t;
@@ -2944,7 +2954,15 @@ int main(void)
     }
     {
         /* Presupport flags and heights from the extents. */
-        static uint8_t mem[0x500];
+        /* REAL ADDRESSES NOW, because sis_supflags takes no arguments
+         * and reaches both cells through SIS_AT. The image is calloc'd
+         * and sized from the map for the reason every other block here
+         * gives: a static would have to span $401C68 of mostly
+         * untouched .bss, and `sizeof` on a pointer would silently
+         * turn each per-case clear into eight bytes. SF_DISP and
+         * SF_EXT replace the bare 0x100 and 0x200 so the two bases are
+         * named once rather than spelled into thirty-odd offsets. */
+        uint8_t *mem = calloc(SF_IMAGE, 1u);
         static const struct {
             const char *tag;
             uint16_t ext[16];
@@ -2990,26 +3008,37 @@ int main(void)
         unsigned int i;
         unsigned int k;
 
-        for (i = 0; i < 7; i++) {
-            memset(mem, 0, sizeof mem);
+        if (mem == NULL) {
+            printf("FAIL no memory for the presupport image\n");
+            failures++;
+            return failures;
+        }
         sis_host_image = mem;
+        for (i = 0; i < 7; i++) {
+            /* Only the two staged spans, not the whole image: a
+             * four-megabyte memset per row would touch every page the
+             * calloc deliberately left alone. */
+            memset(mem + SF_DISP, 0, 0x40u);
+            memset(mem + SF_EXT, 0, 0x20u);
             for (k = 0; k < 8; k++)
-                put16(mem, 0x100 + 0x0A + k * 2, 100);
-            put16(mem, 0x100 + 0x2A, 7);
-            put16(mem, 0x100 + 0x34, 0);
-            put16(mem, 0x100 + 0x36, 4);
+                put16(mem, SF_DISP + 0x0A + k * 2, 100);
+            put16(mem, SF_DISP + 0x2A, 7);
+            put16(mem, SF_DISP + 0x34, 0);
+            put16(mem, SF_DISP + 0x36, 4);
             for (k = 0; k < 16; k++)
-                put16(mem, 0x200 + k * 2, rows[i].ext[k]);
-            sis_supflags(0x100, 0x200);
-            check(mem[0x100] == rows[i].flags[0], rows[i].tag);
-            check(mem[0x102] == rows[i].flags[1], rows[i].tag);
-            check(mem[0x104] == rows[i].flags[2], rows[i].tag);
-            check(mem[0x106] == rows[i].flags[3], rows[i].tag);
-            check(mem[0x108] == rows[i].flags[4], rows[i].tag);
+                put16(mem, SF_EXT + k * 2, rows[i].ext[k]);
+            sis_supflags();
+            check(mem[SF_DISP + 0x00] == rows[i].flags[0], rows[i].tag);
+            check(mem[SF_DISP + 0x02] == rows[i].flags[1], rows[i].tag);
+            check(mem[SF_DISP + 0x04] == rows[i].flags[2], rows[i].tag);
+            check(mem[SF_DISP + 0x06] == rows[i].flags[3], rows[i].tag);
+            check(mem[SF_DISP + 0x08] == rows[i].flags[4], rows[i].tag);
             for (k = 0; k < 8; k++)
-                check(get16(mem, 0x100 + 0x0A + k * 2) ==
+                check(get16(mem, SF_DISP + 0x0A + k * 2) ==
                       rows[i].hs[k], rows[i].tag);
         }
+        free(mem);
+        sis_host_image = NULL;
     }
     {
         /* Velocity swap exchanges the first two longs. */
@@ -4123,52 +4152,61 @@ int main(void)
         sis_host_image = NULL;
     }
     {
-        /* Presupport output feeds the support anchor. */
-        static uint8_t mem[0x600];
+        /* Presupport output feeds the support anchor. REAL ADDRESSES,
+         * for the same reason the rows block above uses them: the
+         * routine takes no arguments now. sis_support still takes its
+         * display block and order table as arguments, so those are
+         * pointed at the same staged cells rather than at 0x100 and
+         * 0x400. */
+        uint8_t *mem = calloc(SF_IMAGE, 1u);
         static uint8_t slot[0x100];
         static const uint8_t order[8] = { 0, 0, 1, 2, 4, 0, 0x60, 0 };
         struct sis_support sp;
         unsigned int k;
 
-        memset(mem, 0, sizeof mem);
+        if (mem == NULL) {
+            printf("FAIL no memory for the presupport image\n");
+            failures++;
+            return failures;
+        }
         sis_host_image = mem;
         memset(slot, 0, sizeof slot);
         for (k = 0; k < 8; k++)
-            put16(mem, 0x100 + 0x0A + k * 2, 100);
-        put16(mem, 0x100 + 0x2C, 100);
-        put16(mem, 0x100 + 0x2E, 200);
-        put16(mem, 0x100 + 0x30, 100);
-        put16(mem, 0x100 + 0x32, 200);
-        put16(mem, 0x100 + 0x34, 2);
-        put16(mem, 0x100 + 0x36, 4);
-        put16(mem, 0x100 + 0x2A, 24);
-        put16(mem, 0x200, 5);
-        put16(mem, 0x202, 10);
-        put16(mem, 0x204, 10);
-        put16(mem, 0x206, 20);
-        put16(mem, 0x208, 50);
-        put16(mem, 0x20A, 50);
-        put16(mem, 0x20C, 50);
-        put16(mem, 0x20E, 50);
-        put16(mem, 0x210, 50);
-        put16(mem, 0x212, 50);
-        put16(mem, 0x214, 50);
-        put16(mem, 0x216, 50);
-        put16(mem, 0x218, 30);
-        put16(mem, 0x21A, 40);
-        put16(mem, 0x21C, 40);
-        put16(mem, 0x21E, 5);
-        sis_supflags(0x100, 0x200);
-        check(mem[0x102] == 1, "integ flag");
-        check(get16(mem, 0x10A) == 1, "integ height");
+            put16(mem, SF_DISP + 0x0A + k * 2, 100);
+        put16(mem, SF_DISP + 0x2C, 100);
+        put16(mem, SF_DISP + 0x2E, 200);
+        put16(mem, SF_DISP + 0x30, 100);
+        put16(mem, SF_DISP + 0x32, 200);
+        put16(mem, SF_DISP + 0x34, 2);
+        put16(mem, SF_DISP + 0x36, 4);
+        put16(mem, SF_DISP + 0x2A, 24);
+        put16(mem, SF_EXT + 0x00, 5);
+        put16(mem, SF_EXT + 0x02, 10);
+        put16(mem, SF_EXT + 0x04, 10);
+        put16(mem, SF_EXT + 0x06, 20);
+        put16(mem, SF_EXT + 0x08, 50);
+        put16(mem, SF_EXT + 0x0A, 50);
+        put16(mem, SF_EXT + 0x0C, 50);
+        put16(mem, SF_EXT + 0x0E, 50);
+        put16(mem, SF_EXT + 0x10, 50);
+        put16(mem, SF_EXT + 0x12, 50);
+        put16(mem, SF_EXT + 0x14, 50);
+        put16(mem, SF_EXT + 0x16, 50);
+        put16(mem, SF_EXT + 0x18, 30);
+        put16(mem, SF_EXT + 0x1A, 40);
+        put16(mem, SF_EXT + 0x1C, 40);
+        put16(mem, SF_EXT + 0x1E, 5);
+        sis_supflags();
+        check(mem[SF_DISP + 0x02] == 1, "integ flag");
+        check(get16(mem, SF_DISP + 0x0A) == 1, "integ height");
         for (k = 0; k < 8; k++)
-            mem[0x400 + k] = order[k];
+            mem[SF_ORDER + k] = order[k];
         slot[0x58] = 0x12;
         put32(slot, 0x14, 0x100000u);
-        sp.disp = 0x100;
+        sp.disp = SF_DISP;
         sp.dis = 0x10;
         sp.latch = 0x11;
-        sp.t0 = 0x400;
+        sp.t0 = SF_ORDER;
         sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
         check(slot[0x37] == 1, "integ mask");
         check(slot[0x36] == 1, "integ state");
@@ -4177,6 +4215,8 @@ int main(void)
         check(get32(slot, 0x14) == 0x100000u, "integ height kept");
         check(get32(slot, 0x08) == 0xFFFFA000u, "integ addr");
         check(mem[0x11] == 0, "integ quiet");
+        free(mem);
+        sis_host_image = NULL;
     }
     {
         /* Sequence stepper across all modes. */
