@@ -942,7 +942,7 @@ void sis_10fce(const struct sis_10fce *t)
     else
         sis_pend(t->pend, SIS_PEND_189E2);
     if (t->marb != NULL)
-        sis_158cc(mem, 1, t->marb);
+        sis_158cc(1, t->marb);
     else
         sis_pend(t->pend, SIS_PEND_158CC);
     if (t->foe != NULL)

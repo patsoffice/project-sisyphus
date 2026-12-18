@@ -115,6 +115,7 @@ struct sis_121b8_decline sis_board_shell_declined;
  * closure board_19baa already carries, so one transcription
  * serves both and a correction to either reaches both. */
 const struct sis_158cc board_158cc = {
+    .mem = 0x00000000u,
     .marb = 0x4009A4u, /* $158CE, and the harvest */
     .mv = {
         .mem = 0x00000000u,

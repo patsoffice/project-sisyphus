@@ -3122,6 +3122,10 @@ static void t_10fce(void)
     fce.mem = mem;
     fce.heart = R_F3F0;
     fce.pend = &mpend;
+    /* .mem IS NOT OPTIONAL ANY MORE. The dispatcher takes the slot
+     * first now, so the base rides in the context and is read
+     * before the status byte that lets it skip. */
+    marb.mem = mem;
     fce.marb = &marb;
     fce.pub = &pub;
     fce.helper = &helper;

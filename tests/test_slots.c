@@ -6251,11 +6251,12 @@ int main(void)
         for (pass = 0; pass < 2; pass++) {
             memset(atl_mem, 0, sizeof atl_mem);
             memset(&at, 0, sizeof at);
+            at.mem = atl_mem;
             at.marb = A_MARB0;
             atl_mem[A_MARB0 + 0x1A] = 0x21;
             atl_mem[A_MARB1 + 0x18] = 0;
             sis_host_image = atl_mem;
-            sis_158cc(atl_mem, pass, &at);
+            sis_158cc(pass, &at);
             check(atl_mem[A_MARB0] == 0, "d0 skip");
             check(atl_mem[A_MARB0 + 0x1A] == 0x21, "d0 mode");
         }
@@ -6280,6 +6281,7 @@ int main(void)
         memset(&dec, 0, sizeof dec);
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
+        at.mem = atl_mem;
         at.marb = A_MARB0;
         at.mv = mv;
         at.shell = NULL;
@@ -6288,14 +6290,14 @@ int main(void)
         /* Both records dead: the dispatcher returns on +0x18
          * before it reads the shell, so nothing is declined. */
         sis_host_image = atl_mem;
-        sis_158cc(atl_mem, 1, &at);
+        sis_158cc(1, &at);
         check(dec.n == 0, "d0b a dead table declines nothing");
 
         /* One live record on the plain path reaches the call and
          * declines it, naming the slot it was for. */
         atl_trio_stage(atl_mem);
         sis_host_image = atl_mem;
-        sis_158cc(atl_mem, 1, &at);
+        sis_158cc(1, &at);
         check(dec.n == 1 && dec.slot == A_MARB0,
               "d0b a live record declines the shell by slot");
     }
@@ -6318,12 +6320,13 @@ int main(void)
         atl_shell_init(&shell, atl_mem);
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
+        at.mem = atl_mem;
         at.marb = A_MARB0;
         at.mv = mv;
         at.shell = &shell;
         atl_trio_stage(atl_mem);
         sis_host_image = atl_mem;
-        sis_158cc(atl_mem, 1, &at);
+        sis_158cc(1, &at);
         check(atl_mem[0x201A] == 0x23, "d1 mode");
         check(get32(atl_mem, 0x2000) == 0x00001F35u, "d1 vel");
         check(get32(atl_mem, 0x2004) == 0x00002C4Bu, "d1 vely");
@@ -6353,6 +6356,7 @@ int main(void)
         atl_shell_init(&shell, atl_mem);
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
+        at.mem = atl_mem;
         at.marb = A_MARB0;
         at.mv = mv;
         at.shell = &shell;
@@ -6360,7 +6364,7 @@ int main(void)
         atl_mem[A_MARB0 + 0x1A] = 0x24;
         atl_mem[A_MARB0 + 0x56] = 2;
         sis_host_image = atl_mem;
-        sis_158cc(atl_mem, 1, &at);
+        sis_158cc(1, &at);
         check(atl_mem[0x201A] == 0x20, "d3 mode");
         check(atl_mem[0x2056] == 1, "d3 count");
         check(get32(atl_mem, 0x2068) == 0x00070000u, "d3 push");
@@ -6391,6 +6395,7 @@ int main(void)
         sight.mem = atl_mem;
         sight.eaca = A_SIGHTB;
         memset(&at, 0, sizeof at);
+        at.mem = atl_mem;
         at.marb = A_MARB0;
         at.rsp = &rsp;
         at.sst = &sst;
@@ -6425,7 +6430,7 @@ int main(void)
         atl_mem[0x0101] = 1;
         atl_mem[0x0002] = 1;
         sis_host_image = atl_mem;
-        sis_158cc(atl_mem, 1, &at);
+        sis_158cc(1, &at);
         check(atl_mem[0x205F] == 0x01, "d2 tick");
         check(get16(atl_mem, 0x1350) == 0x0080u, "d2 pub");
         check(get16(atl_mem, 0x1352) == 0x0080u, "d2 puby");
@@ -6468,6 +6473,7 @@ int main(void)
         sight.mem = atl_mem;
         sight.eaca = A_SIGHTB;
         memset(&at, 0, sizeof at);
+        at.mem = atl_mem;
         at.marb = A_MARB0;
         at.rsp = &rsp;
         at.sst = &sst;
@@ -6498,7 +6504,7 @@ int main(void)
         atl_mem[0x0101] = 1;
         atl_mem[0x0002] = 1;
         sis_host_image = atl_mem;
-        sis_158cc(atl_mem, 0, &at);
+        sis_158cc(0, &at);
         check(atl_mem[0x205F] == 0x01, "d2f tick");
         check(get16(atl_mem, 0x1356) == 0, "d2f tile");
         check(get16(atl_mem, 0x1358) == 0, "d2f tile2");

@@ -381,34 +381,19 @@ fn routines(AT, LEN) {
         "pairing": "state",
         "answer": true
     },
-    #{
-        // $1B5A6, abs of a long, and the first PURE function here: no
-        // memory, no context, one argument and one answer, so D0 is the
-        // entire comparison and there is nothing else to witness.
-        //
-        // Its argument is always NEGATIVE where the game reaches it -
-        // checked before the shim was written, every call from frame
-        // 562 on arriving with the sign bit set - so the negate runs on
-        // every call and a port that returned its argument unchanged
-        // would fail immediately. That check is why this entry is worth
-        // having: on a two-instruction routine the alternative is a
-        // comparison that cannot fail.
-        //
-        // Thin on calls: about seven in the window, since the game
-        // reaches it rarely. The recorder compares the shorter run, so
-        // that is honest rather than broken, but it is not a regression
-        // guard with much reach.
-        "name": "1B5A6",
-        "control": 0x1B5A6,
-        "port": "sis_abs32",
-        "nargs": 1,
-        "inputs": [],
-        "outputs": [],
-        "after": [],
-        // First fire is frame 562, from the census.
-        "warmup": 550,
-        "answer": true
-    },
+    // $1B5A6 HAD A ROW AND IT IS GONE, removed when $1B5C2 was
+    // substituted. Its entry is unreachable now and a watch cannot
+    // rescue it, which is $12F44's situation exactly.
+    //
+    // ALL SIX CALL SITES ARE INSIDE $1B5C2 - $1B656, $1B738,
+    // $1B794, $1B842, $1B89E and $1B8A8 - so once the caller is
+    // ours the genuine entry is never entered. And our sis_bounce
+    // INLINES both abs helpers: it makes exactly one call, to
+    // sis_sound, so neither sis_abs32 nor sis_negabs32 is entered
+    // either. $1B5B4, the other helper, never had a row.
+    //
+    // THE FOLD IS WITNESSED THROUGH $1B5C2's ROW instead, which
+    // compares the velocity pair the abs calls produce.
     #{
         // $12886 swaps the two longs at the head of a slot record. Five
         // instructions, one stack argument, no context, and the only
@@ -2322,6 +2307,43 @@ fn routines(AT, LEN) {
                   [AT.sis_cells + 0xAC + 0x52, 4]],
         // The first plant is frame 371, measured on the ROM.
         "warmup": 365,
+        "answer": false
+    },
+    #{
+        // $1B5C2 folds a slot's velocity through the support flags:
+        // each component goes through abs or negative abs depending
+        // on which way the slot is supported, a changed component
+        // is published with its position snapshot, and if anything
+        // changed at all the bounce sound is requested.
+        //
+        // ONE ARGUMENT, the slot, which the port already took first.
+        //
+        // THE WITNESSES ARE THE VELOCITY PAIR the fold rewrites and
+        // THE TWO CHANGED FLAGS at $400666 and $400668, which are
+        // the only things it sets outside the slot. The flags are
+        // what the sound request keys on, so a fold that moved a
+        // component without recording it would show up there and
+        // not in the velocities.
+        //
+        // THE SUPPORT FLAGS GO IN ON THE WAY IN. They live in the
+        // display block and decide which way each component folds,
+        // so two runs that disagreed about them would look like a
+        // velocity bug rather than a different input.
+        "name": "1B5C2",
+        "control": 0x1B5C2,
+        "port": "sis_bounce",
+        "nargs": 1,
+        "inputs": [[AT.sis_dispblock + 0x02, 2]],
+        "before": [[0, 4, 0], [0, 4, 4]],
+        "outputs": [[0, 4, 0], [0, 4, 4]],
+        "after": [[0x400666, 1], [0x400668, 1]],
+        // WARMED TO 555, NOT 370, and the teeth test is why. At
+        // 370 the marble is not touching anything: disabling the X
+        // publish OUTRIGHT still passed on all 60 calls, so no fold
+        // fired and the row witnessed nothing. Measured on the ROM,
+        // the X changed flag at $400666 is first set at frame 562
+        // by $1B8B6, which is the first real bounce in attract.
+        "warmup": 555,
         "answer": false
     }
     // $1BBAA HAS NO ROW, and a row was written and then removed

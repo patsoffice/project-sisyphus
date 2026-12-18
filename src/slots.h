@@ -88,6 +88,12 @@ struct sis_121b8_decline {
 };
 
 struct sis_158cc {
+    /* THE BASE RIDES IN THE CONTEXT so the routine can take the
+     * slot first, which is what the ROM passes: $158F8 is
+     * `movea.l $8(A7),A2` and there is no second argument. An A/B
+     * row compares arguments positionally, so a `mem` parameter in
+     * front would read as $0 against the record. */
+    uint8_t *mem;
     uint32_t marb;
     struct sis_mover mv;
     const struct sis_respawn *rsp;
@@ -107,13 +113,12 @@ struct sis_158cc {
  * pushes only the slot, so $1B9CC reads the residue,
  * which is the pushed slot low byte on the marble path
  * (0xA4/0x20 for the two slots), always nonzero. */
-void sis_158f6(uint8_t *mem, uint32_t slot, int flag,
+void sis_158f6(uint32_t slot, int flag,
                const struct sis_158cc *t);
 
 /* Marble table walk: run the dispatcher over the two
  * stride-0x7C entries at marb (FUN_000158cc). */
-void sis_158cc(uint8_t *mem, int flag,
-               const struct sis_158cc *t);
+void sis_158cc(int flag, const struct sis_158cc *t);
 
 struct sis_slot_bank {
     uint8_t *base;

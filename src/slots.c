@@ -5051,9 +5051,10 @@ void sis_holes(uint8_t *slot, const struct sis_holes *t)
  * sys1.ld deals these two a slice of the first-pass
  * slack. */
 SIS_PLACE(".text.atl")
-void sis_158f6(uint8_t *mem, uint32_t slot, int flag,
+void sis_158f6(uint32_t slot, int flag,
                const struct sis_158cc *t)
 {
+    uint8_t *mem = t->mem;
     uint8_t *s = mem + slot;
 
     if (s[0x18] == 0)
@@ -5091,15 +5092,17 @@ void sis_158f6(uint8_t *mem, uint32_t slot, int flag,
 }
 
 SIS_PLACE(".text.atl")
-void sis_158cc(uint8_t *mem, int flag,
-               const struct sis_158cc *t)
+void sis_158cc(int flag, const struct sis_158cc *t)
 {
     uint32_t slot = t->marb;
     int i;
 
-    for (i = 0; i < 2; i++) {
-        sis_158f6(mem, slot, flag, t);
-        slot += 0x7Cu;
+    /* TWO ON A $7C STRIDE, which records.h already names: these are
+     * the steel marbles, and $158CC hardcodes the count rather than
+     * reading $400396 the way every player walk does. */
+    for (i = 0; i < (int)SIS_MARBLE_COUNT; i++) {
+        sis_158f6(slot, flag, t);
+        slot += SIS_MARBLE_STRIDE;
     }
 }
 

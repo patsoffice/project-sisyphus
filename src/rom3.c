@@ -121,6 +121,7 @@ void rom3_14c46(int p1, int p2);
 void rom3_17346(int p1, int p2);
 void rom3_12dfa(int p1, int p2);
 void rom3_1bbaa(void);
+void rom3_1b5c2(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2422,4 +2423,38 @@ static const struct sis_1bbaa rom3_arm = {
 __attribute__((section(".rom3_shim"))) void rom3_1bbaa(void)
 {
     sis_1bbaa(ROM3_MEM, &rom3_arm);
+}
+
+/* $1B5C2: fold a slot's velocity through the support flags and ask
+ * for the bounce sound when anything changed.
+ *
+ * ONE ARGUMENT, the slot: $1B5C6 is `movea.l $24(A7),A2` behind a
+ * `movem.l D2-D6/A2-A4`, which is eight longs, so the displacement
+ * is the saved registers plus the return address and nothing else.
+ * The port already took the slot first, so nothing had to move.
+ *
+ * $40066A IS THE DISPLAY BLOCK and the routine reaches the support
+ * flags, sub-tiles, heights and position snapshots as displacements
+ * off it - $1B5CA loads it into A3 and keeps it there. The two
+ * velocity-changed flags are $40069E and $4006A0, which $1B5D6 and
+ * $1B708 name, and the sound pair is the one board_rsp.c already
+ * proved at $158AC. */
+static const struct sis_bounce rom3_bounce = {
+    ROM3_MEM,
+    SIS_DISPBLOCK_ADDR,  /* $1B5CA */
+    0x4003B8u,           /* $158AC disable word */
+    SIS_SND_LATCH_ADDR,
+    /* THE CHANGED FLAGS ARE $400666 AND $400668, which $1B8CE
+     * writes and $1B8E2/$1B8EC test before the $158AC request.
+     * NOT $40069E/$4006A0 - those are the fold's comparison
+     * inputs, read with CMP.W at $1B708 and written as WORDS by
+     * $1BB5A/$1BB6A. Wiring them here was wrong and the row could
+     * not catch it, because the publish never fired at warmup. */
+    0x400666u,           /* $1B8E2 */
+    0x400668u            /* $1B8CE, $1B8EC */
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_1b5c2(uint32_t slot)
+{
+    sis_bounce(ROM3_SLOT(slot), &rom3_bounce);
 }
