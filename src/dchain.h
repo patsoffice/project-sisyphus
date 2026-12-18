@@ -85,14 +85,14 @@ struct sis_13068 {
      * `mem`, which reads as the NULL base. It is here only to
      * forward to sis_script and goes when $12896 drops its own. */
     uint8_t *mem;
-    uint32_t c456;
-    uint32_t p44a;
-    uint32_t c458;
-    uint32_t p44e;
-    uint32_t c45a;
-    uint32_t p452;
-    uint32_t f75e;
-    uint32_t w45c;
+    /* THE EIGHT CELLS ARE GONE. The flavor-3 trio's counters and
+     * cursors are sis_drive_counts and sis_drive_cursors, two arrays on
+     * a two and a four stride, and the flag and word are sis_ram_75e
+     * and sis_ram_45c. They were SIX FIELDS SPELLED TWICE - BOARD_DRIVE
+     * held c456/p44a/c458/p44e/c45a/p452 and BOARD_SCRIPT holds
+     * w456/w44a/w458/w44e/w45a/w452, the same addresses under other
+     * names - which is why naming them in the map was worth doing
+     * before anything else here. */
     struct sis_script scr;
 };
 

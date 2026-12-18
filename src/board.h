@@ -122,17 +122,14 @@ extern const struct sis_respawn sis_board_respawn;
  * flag and the word. Verified as immediates rather than inferred
  * from the field names, which name their addresses because what
  * the cells are FOR is not established. */
+/* EIGHT FIELDS GONE, all eight cells now named in the map:
+ * sis_drive_counts and sis_drive_cursors for the flavor-3 trio,
+ * sis_ram_75e and sis_ram_45c for the flag and the word. `mem` is the
+ * only field left and it is a forwarding handle for sis_script, which
+ * is why this is still a macro rather than a constant. */
 #define BOARD_DRIVE(base)                                               \
     {                                                                   \
         .mem = (base),                                                  \
-        .c456 = 0x400456u, /* $13070 `movea.l #0x400456,A3` */          \
-        .p44a = 0x40044Au, /* $13076 */                                 \
-        .c458 = 0x400458u, /* $130D6 */                                 \
-        .p44e = 0x40044Eu, /* $130EC */                                 \
-        .c45a = 0x40045Au, /* $1310C */                                 \
-        .p452 = 0x400452u, /* $13122 */                                 \
-        .f75e = 0x40075Eu, /* $13252 */                                 \
-        .w45c = 0x40045Cu, /* $13272 */                                 \
         .scr = BOARD_SCRIPT                                             \
     }
 

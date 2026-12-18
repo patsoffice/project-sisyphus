@@ -592,6 +592,58 @@ CELLS = [
     # addressed names follow sis_ram_006 above where there is no
     # established role to name.
     (
+        "sis_drive_cursors",
+        0x40044A,
+        12,
+        RAM,
+        "THREE SCRIPT CURSORS ON A FOUR STRIDE, one per countdown in "
+        "sis_drive_counts below. $13068's flavor-3 trio advances each "
+        "by four when its counter expires - $130A4 `addq.l #0x4,(A1)` "
+        "with A1 the first, then $130EC and $13122 on the other two "
+        "absolutely - and reloads it from a literal at a -1 entry: "
+        "$211F2/$2121E/$211FE for the first, $2126E for the second, "
+        "$212B2 for the third.\n"
+        "TWELVE BYTES BECAUSE THE THIRD ENDS AT $400455, where "
+        "sis_drive_counts begins. The port spelled these six cells "
+        "TWICE, as BOARD_SCRIPT's w44a/w44e/w452 and BOARD_DRIVE's "
+        "p44a/p44e/p452, which is the duplication naming them once "
+        "removes.",
+    ),
+    (
+        "sis_drive_counts",
+        0x400456,
+        6,
+        RAM,
+        "THE THREE COUNTDOWNS THAT DRIVE sis_drive_cursors, and ONE "
+        "BYTE EVERY TWO ADDRESSES the way sis_inputdbnc is: $1309A, "
+        "$130D6 and $1310C are each `subq.b #0x1` at $400456, $400458 "
+        "and $40045A, so the odd halves are not part of it. Each "
+        "reloads to a small constant when it hits zero - 2 for the "
+        "first (plus $0F or $1E depending which literal the cursor "
+        "reloaded), 3 for the other two.",
+    ),
+    (
+        "sis_ram_45c",
+        0x40045C,
+        2,
+        RAM,
+        "One word $13272 derives from a flavor-$19 record's cursor "
+        "distance: `(cursor - head) >> 3` put through the word, then "
+        "re-read at $13278 and multiplied by $90. A word because all "
+        "three accesses are `move.w`. What reads it afterwards is not "
+        "established, so the name says where it is and no more; "
+        "board.c reached it as B_F45C.",
+    ),
+    (
+        "sis_ram_75e",
+        0x40075E,
+        1,
+        RAM,
+        "One byte $13252 sets to 1 when a flavor-6 record's +$25 tick "
+        "reaches $1E, and $129D0 clears. A byte because both are "
+        "`move.b`; what consumes the flag is not established.",
+    ),
+    (
         "sis_master",
         0x400390,
         2,

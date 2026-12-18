@@ -249,14 +249,20 @@ static void ebase(void)
     mem[EPC + 3u] = 0;
 }
 
-#define C456 0x0E00u
-#define P44A 0x0E04u
-#define C458 0x0E20u
-#define P44E 0x0E24u
-#define C45A 0x0E40u
-#define P452 0x0E44u
-#define F75E 0x0E60u
-#define W45C 0x0E62u
+/* THE REAL CELLS, as the publish request below already is. These were
+ * eight scattered fixture addresses from $0E00 to $0E62, chosen when
+ * the context carried them; the two strides are the machine's now - a
+ * counter every TWO addresses and a cursor every FOUR - so a fixture
+ * that staged them any other way would have been staging a layout the
+ * board does not have. */
+#define C456 SIS_DRIVE_COUNTS_ADDR
+#define P44A SIS_DRIVE_CURSORS_ADDR
+#define C458 (SIS_DRIVE_COUNTS_ADDR + 2u)
+#define P44E (SIS_DRIVE_CURSORS_ADDR + 4u)
+#define C45A (SIS_DRIVE_COUNTS_ADDR + 4u)
+#define P452 (SIS_DRIVE_CURSORS_ADDR + 8u)
+#define F75E SIS_RAM_75E_ADDR
+#define W45C SIS_RAM_45C_ADDR
 /* THE REAL CELLS. sis_pubreq takes only a slot now, so the publish
  * request lands at the map's addresses rather than wherever this
  * fixture chose to point a context. */
@@ -284,14 +290,6 @@ static struct sis_13068 make_driver(void)
     /* The base lives in the context now, so sis_13068 can take the
      * record first the way every other walker does. */
     t.mem = mem;
-    t.c456 = C456;
-    t.p44a = P44A;
-    t.c458 = C458;
-    t.p44e = P44E;
-    t.c45a = C45A;
-    t.p452 = P452;
-    t.f75e = F75E;
-    t.w45c = W45C;
     return t;
 }
 

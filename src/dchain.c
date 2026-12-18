@@ -320,9 +320,18 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
         return;
     entry = (int)(int8_t)rec_mode(slot);
     if (drv_flavor(slot) == 3) {
-        dchain_count(t->c456, t->p44a, 2, 0x211FEu, 1);
-        dchain_count(t->c458, t->p44e, 3, 0x2126Eu, 0);
-        dchain_count(t->c45a, t->p452, 3, 0x212B2u, 0);
+        /* THE TRIO IS TWO ARRAYS ON TWO STRIDES, which is what naming
+         * the cells made visible: a byte counter every TWO addresses
+         * from sis_drive_counts and a long cursor every FOUR from
+         * sis_drive_cursors. The six used to arrive as six context
+         * fields spelled twice over, once here and once in the script
+         * closure. */
+        dchain_count(SIS_DRIVE_COUNTS_ADDR, SIS_DRIVE_CURSORS_ADDR,
+                     2, 0x211FEu, 1);
+        dchain_count(SIS_DRIVE_COUNTS_ADDR + 2u, SIS_DRIVE_CURSORS_ADDR + 4u,
+                     3, 0x2126Eu, 0);
+        dchain_count(SIS_DRIVE_COUNTS_ADDR + 4u, SIS_DRIVE_CURSORS_ADDR + 8u,
+                     3, 0x212B2u, 0);
     }
     for (;;) {
         int mode = (int)(int8_t)rec_mode(slot);
@@ -365,14 +374,14 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
                 if (drv_flavor(slot) == 6) {
                     drv_set_tick(slot, (uint8_t)(drv_tick(slot) + 1u));
                     if (drv_tick(slot) == 0x1E)
-                        *SIS_AT(t->f75e) = 1;
+                        *SIS_AT(SIS_RAM_75E_ADDR) = 1;
                 }
                 if (drv_flavor(slot) == 0x19) {
                     uint32_t d = drv_cursor(slot) -
                                  drv_head(slot);
                     uint16_t w = (uint16_t)(d >> 3);
                     w = (uint16_t)((int32_t)(int16_t)w * 0x90);
-                    at_put16(t->w45c, w);
+                    at_put16(SIS_RAM_45C_ADDR, w);
                 }
                 sis_pubreq((struct sis_drive_rec *)SIS_AT(slot));
                 if (sis_132e0(slot) != 0)
