@@ -1200,22 +1200,27 @@ int main(void)
             { 2, 2, 0, 0, 0, 0 },
             { 0, 5, 0, 0, 0, 0 },
         };
+        /* THE RECORD, so the staging names the three fields the
+         * routine reads rather than the offsets it reaches them at -
+         * and so the cursor and the base cannot be confused, which
+         * they were in records.h until these were typed. */
+        struct sis_marble_rec *rec = (struct sis_marble_rec *)slot;
         unsigned int i;
 
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
         memset(slot, 0, sizeof slot);
         put32(mem, SIS_EXTAB_T1_ADDR, 0x300);
-        put32(slot, 0x7A, 0);
-        put32(slot, 0x72, 0x200);
-        put32(slot, 0x6E, 0x400);
+        wr_be16(rec->ext_idx, 0);
+        wr_be32(rec->def_base, 0x200);
+        wr_be32(rec->def_cur, 0x400);
         mem[0x402] = 0;
         mem[0x403] = 6;
         mem[0x404] = 12;
         mem[0x405] = 18;
         for (i = 0; i < 4; i++)
             memcpy(mem + 0x200 + (size_t)((0 + i * 6) * 1u), recs[i], 6);
-        check(sis_waypick(slot) == 1, "waypick best");
+        check(sis_waypick(rec) == 1, "waypick best");
         /* THE TABLE INDEX SCALES BY FOUR, which no vector reached
          * while `eff6` was a parameter and the answer never moved
          * off slot 0. +0x7A of 1 reads the SECOND table slot, whose
@@ -1228,8 +1233,8 @@ int main(void)
         put32(mem, 0x350, 0x00A00000u);
         mem[0x248] = 20;
         mem[0x249] = 20;
-        put16(slot, 0x7A, 1);
-        check(sis_waypick(slot) == 2, "waypick table index");
+        wr_be16(rec->ext_idx, 1);
+        check(sis_waypick(rec) == 2, "waypick table index");
     }
     {
         /* Nearest waypoint over the slot's own list: the ten
@@ -2219,22 +2224,26 @@ int main(void)
         /* Record advance by the indexed byte times six. */
         static uint8_t mem[0x500];
         static uint8_t slot[0x100];
+        /* THE RECORD, and here it earns its keep twice over: the
+         * routine advances def_cur FROM def_base, which is the pair
+         * records.h had named the wrong way round. */
+        struct sis_marble_rec *rec = (struct sis_marble_rec *)slot;
 
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
         memset(slot, 0, sizeof slot);
-        put32(slot, 0x72, 0x200);
-        put32(slot, 0x6E, 0x400);
+        wr_be32(rec->def_base, 0x200);
+        wr_be32(rec->def_cur, 0x400);
         mem[0x404] = 12;
-        sis_recadv(slot, 2);
-        check(get32(slot, 0x6E) == 0x248, "recadv step");
+        sis_recadv(rec, 2);
+        check(rd_be32(rec->def_cur) == 0x248, "recadv step");
         /* The index reaches a different byte, which diff_160ae's R5
          * pins on the board and no host row did: with no `mem` to
          * pass, the staged image is the only thing the call reads. */
         mem[0x407] = 3;
-        put32(slot, 0x6E, 0x400);
-        sis_recadv(slot, 5);
-        check(get32(slot, 0x6E) == 0x212, "recadv index");
+        wr_be32(rec->def_cur, 0x400);
+        sis_recadv(rec, 5);
+        check(rd_be32(rec->def_cur) == 0x212, "recadv index");
     }
     {
         /* Mode dispatcher: 0x20 steps, 0x22 picks best
@@ -2254,13 +2263,15 @@ int main(void)
             { 2, 2, 0, 0, 0, 0 },
             { 0, 5, 0, 0, 0, 0 },
         };
+        /* THE RECORD, as the waypick block above holds one. */
+        struct sis_marble_rec *rec = (struct sis_marble_rec *)slot;
         unsigned int i;
 
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
         memset(slot, 0, sizeof slot);
         put32(mem, SIS_EXTAB_T1_ADDR, 0x300);
-        put32(slot, 0x7A, 0);
+        wr_be16(rec->ext_idx, 0);
         put32(slot, 0x72, 0x200);
         put32(slot, 0x6E, 0x400);
         mem[0x402] = 0;
@@ -2269,26 +2280,26 @@ int main(void)
         mem[0x405] = 18;
         for (i = 0; i < 4; i++)
             memcpy(mem + 0x200 + (size_t)((0 + i * 6) * 1u), recs[i], 6);
-        slot[0x1A] = 0x20;
-        sis_modeset(slot);
-        check(get32(slot, 0x6E) == 0x200, "modeset space");
-        put32(slot, 0x6E, 0x400);
-        slot[0x1A] = 0x22;
-        sis_modeset(slot);
-        check(get32(slot, 0x6E) == 0x224, "modeset quote");
-        put32(slot, 0x6E, 0x400);
-        slot[0x1A] = 0x23;
-        sis_modeset(slot);
-        check(get32(slot, 0x6E) == 0x400, "modeset other");
+        rec->h.mode = 0x20;
+        sis_modeset(rec);
+        check(rd_be32(rec->def_cur) == 0x200, "modeset space");
+        wr_be32(rec->def_cur, 0x400);
+        rec->h.mode = 0x22;
+        sis_modeset(rec);
+        check(rd_be32(rec->def_cur) == 0x224, "modeset quote");
+        wr_be32(rec->def_cur, 0x400);
+        rec->h.mode = 0x23;
+        sis_modeset(rec);
+        check(rd_be32(rec->def_cur) == 0x400, "modeset other");
         /* THE NEGATIVE ARM, which the three rows above never
          * reached: $1606C compares the SIGN-EXTENDED byte, so a
          * mode of $80 is less than $20 and holds still, where an
          * unsigned read would see 128 and fall through to the
          * $22 test. Cheap to add and it pins the int8_t. */
-        put32(slot, 0x6E, 0x400);
-        slot[0x1A] = 0x80;
-        sis_modeset(slot);
-        check(get32(slot, 0x6E) == 0x400, "modeset negative");
+        wr_be32(rec->def_cur, 0x400);
+        rec->h.mode = 0x80;
+        sis_modeset(rec);
+        check(rd_be32(rec->def_cur) == 0x400, "modeset negative");
     }
     {
         /* Chase: single live slot sets 0x21, the s5 slot,

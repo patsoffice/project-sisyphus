@@ -225,17 +225,33 @@ struct sis_marble_rec {
     uint8_t flag67;          /* +$67  $15B22 clears it */
     uint8_t unk_68[4];
     uint8_t word6C[2];       /* +$6C  $15AFA writes $FFFF */
-    /* THE NAVIGATION GRAPH, stored twice: a fixed base and a cursor
-     * that moves through it. $15A74 writes the same pointer to both.
-     * The blocks are lists of sis_spawn_node, $FF-terminated. */
-    uint8_t def_base[4];     /* +$6E */
-    uint8_t def_cur[4];      /* +$72 */
+    /* THE NAVIGATION GRAPH, stored twice: a cursor that moves through
+     * it and the fixed base it moves relative to. $15A74 writes the
+     * same pointer to both. The blocks are lists of sis_spawn_node,
+     * $FF-terminated.
+     *
+     * THE TWO WERE NAMED THE WRONG WAY ROUND until the records were
+     * typed. $160AE advances +$6E and computes it FROM +$72
+     * (`*(+$6E) = *(+$72) + step * 6`), $15C46 takes +$72 as the base
+     * for every candidate address, and $15B72's identity compares read
+     * +$72 - so +$6E is what moves and +$72 is what does not. The acid
+     * record had the convention right all along, with def_cur the
+     * LOWER of its pair at +$2C; this one had them inverted. */
+    uint8_t def_cur[4];      /* +$6E  the one navigation advances */
+    uint8_t def_base[4];     /* +$72  set once at spawn */
     /* THE TRIGGER SPAN, copied from the list entry's first two
      * bytes. $15B72 walks the live records asking whether a tile
      * falls inside it, so it is a query key, not a position. */
     uint8_t span_lo[2];      /* +$76 */
     uint8_t span_hi[2];      /* +$78 */
-    uint8_t unk_7A[2];
+    /* AN INDEX INTO THE TYPE-1 EXTENT TABLE, and SIGNED: $15C52
+     * sign-extends it and $15C54 shifts left two, so a negative value
+     * reads BELOW $1EFF6 and the wrap is the 68000's own. $15C46
+     * follows the long it selects to a record and takes that record's
+     * +$0C and +$10 as the reference point for picking a waypoint, so
+     * the name says which table it indexes rather than guessing at
+     * what the selected record means. */
+    uint8_t ext_idx[2];      /* +$7A */
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_1E) == 0x1E);
@@ -246,10 +262,11 @@ SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag56) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag58) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag67) == 0x67);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, word6C) == 0x6C);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, def_base) == 0x6E);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, def_cur) == 0x72);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, def_cur) == 0x6E);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, def_base) == 0x72);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, span_lo) == 0x76);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, span_hi) == 0x78);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, ext_idx) == 0x7A);
 SIS_CT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);
 
 #define SIS_MARBLE_AT(f) ((uint32_t)offsetof(struct sis_marble_rec, f))

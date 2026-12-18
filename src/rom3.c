@@ -1365,7 +1365,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1706c(uint32_t slot)
  * compare, which no vector reached before this commit. */
 __attribute__((section(".rom3_shim"))) void rom3_1605c(uint32_t slot)
 {
-    sis_modeset(ROM3_SLOT(slot));
+    sis_modeset((struct sis_marble_rec *)ROM3_SLOT(slot));
 }
 
 /* $160AE: step a slot's +$6E record pointer. Eleven instructions,
@@ -1403,7 +1403,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1605c(uint32_t slot)
 __attribute__((section(".rom3_shim"))) void rom3_160ae(uint32_t slot,
                                                        int32_t idx)
 {
-    sis_recadv(ROM3_SLOT(slot), idx);
+    sis_recadv((struct sis_marble_rec *)ROM3_SLOT(slot), idx);
 }
 
 /* $15C46: pick the nearest of four waypoints. Eighty-one
@@ -1441,7 +1441,7 @@ __attribute__((section(".rom3_shim"))) void rom3_160ae(uint32_t slot,
  * the waypick block. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_15c46(uint32_t slot)
 {
-    return sis_waypick(ROM3_SLOT(slot));
+    return sis_waypick((const struct sis_marble_rec *)ROM3_SLOT(slot));
 }
 
 /* $12DAE: does any live drive record hold the caller's pointer?

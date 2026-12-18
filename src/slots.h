@@ -1131,6 +1131,12 @@ void sis_rescale(uint8_t *slot, uint32_t eef8,
  * it. The shim is a single jmp as a result. */
 void sis_dampen(uint8_t *slot);
 
+/* The marble record, forward-declared for the three navigation
+ * routines below: $15C46, $160AE and $1605C reach def_cur, def_base
+ * and ext_idx, which live past +$6E and so exist only here. Declared
+ * rather than included for the reason given at sis_player_rec. */
+struct sis_marble_rec;
+
 /* Waypoint pick: best of four byte-indexed records against
  * the 1EFF6 pointer-table position (FUN_00015c46).
  *
@@ -1139,7 +1145,7 @@ void sis_dampen(uint8_t *slot);
  * so neither is threaded any more; the definition says what the
  * signed table index does with that address. The shim is a
  * single jmp as a result. */
-int sis_waypick(const uint8_t *slot);
+int sis_waypick(const struct sis_marble_rec *slot);
 
 /* Nearest waypoint: walk the four-byte entries of the list the
  * slot points to at +0x4E, scoring each signed x/y pair against
@@ -1166,13 +1172,13 @@ void sis_waynear(uint8_t *slot, const uint8_t *mem, uint32_t none);
  * the ROM is handed a long and reads only its low word, which
  * is what makes the shim a single jmp; the definition says why
  * the narrowing is signed. */
-void sis_recadv(uint8_t *slot, int32_t idx);
+void sis_recadv(struct sis_marble_rec *slot, int32_t idx);
 
 /* Mode dispatcher: space steps the record, quote picks the
  * best waypoint first (FUN_0001605c). TAKES ONLY THE SLOT,
  * which is all the ROM passes: the base is SIS_AT(0) and the
  * target table is sis_extab_t1, a literal inside $15C46. */
-void sis_modeset(uint8_t *slot);
+void sis_modeset(struct sis_marble_rec *slot);
 
 /* Sound trigger: unless the disable byte is set, stage the id
  * at latch and report 1, else report 0 with no write. The ROM

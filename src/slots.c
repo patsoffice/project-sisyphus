@@ -604,8 +604,8 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                 int32_t g;
                 unsigned int j;
 
-                setup_put32(mem, s + SIS_MARBLE_AT(def_base), ptr);
                 setup_put32(mem, s + SIS_MARBLE_AT(def_cur), ptr);
+                setup_put32(mem, s + SIS_MARBLE_AT(def_base), ptr);
                 mem[s + SIS_REC_AT(spawn_attr)] = mem[e + SIS_SPAWN_AT(attr)];
                 setup_put16(mem, s + SIS_MARBLE_AT(span_lo),
                             (uint16_t)(int16_t)b0);
@@ -613,7 +613,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                             (uint16_t)(int16_t)b1);
                 /* ONE GRAPH IS SPECIAL-CASED BY ADDRESS at $15A9A,
                  * level 2's first entry and no other. */
-                if (setup_u32(mem, s + SIS_MARBLE_AT(def_cur)) == 0x2276Eu) {
+                if (setup_u32(mem, s + SIS_MARBLE_AT(def_base)) == 0x2276Eu) {
                     int16_t w78 =
                         (int16_t)((int)setup_u16(mem,
                                                  s + SIS_MARBLE_AT(span_hi)) -
@@ -693,7 +693,7 @@ int32_t sis_marbmatch(const struct sis_marbmatch *t)
         uint32_t s = t->base_addr + i * SIS_MARBLE_STRIDE;
 
         if (mem[s + SIS_REC_AT(status)] != 0 &&
-            setup_u32(mem, s + SIS_MARBLE_AT(def_cur)) == want)
+            setup_u32(mem, s + SIS_MARBLE_AT(def_base)) == want)
             return 1;
     }
     return 0;
@@ -1456,7 +1456,7 @@ tail:
      * one duplicated condition (2al verdict). */
     // cppcheck-suppress duplicateCondition
     if (flag)
-        sis_modeset(slot);
+        sis_modeset((struct sis_marble_rec *)slot);
 }
 
 void sis_match(uint8_t *slot, const struct sis_mover *t)
@@ -1744,12 +1744,12 @@ void sis_dampen(uint8_t *slot)
  * loop writes the slot, so the reads are invariant and hoisting them
  * is not a behavior difference; it is also not measurable here,
  * because this routine can have no cycle row - see rom3.c. */
-int sis_waypick(const uint8_t *slot)
+int sis_waypick(const struct sis_marble_rec *slot)
 {
-    uint32_t base = setup_u32(slot, 0x72);
-    const uint8_t *sel = SIS_AT(setup_u32(slot, 0x6E) + 2u);
+    uint32_t base = rd_be32(slot->def_base);
+    const uint8_t *sel = SIS_AT(rd_be32(slot->def_cur) + 2u);
     const uint8_t *tab = SIS_AT(SIS_EXTAB_T1_ADDR +
-                                (uint32_t)(int16_t)setup_u16(slot, 0x7A) * 4u);
+                                (uint32_t)(int16_t)rd_be16(slot->ext_idx) * 4u);
     const uint8_t *e = SIS_AT(setup_u32(tab, 0));
     int16_t x = (int16_t)((int32_t)setup_u32(e, 0x0Cu) >> 19);
     int16_t y = (int16_t)((int32_t)setup_u32(e, 0x10u) >> 19);
@@ -1810,16 +1810,16 @@ void sis_waynear(uint8_t *slot, const uint8_t *mem, uint32_t none)
  * vector may stage it either, because a negative index reads behind
  * the staged record and ASan is right to stop it. The instruction is
  * the authority for this one, not a vector. */
-void sis_recadv(uint8_t *slot, int32_t idx)
+void sis_recadv(struct sis_marble_rec *slot, int32_t idx)
 {
-    const uint8_t *sel = SIS_AT(setup_u32(slot, 0x6E) + 2u);
+    const uint8_t *sel = SIS_AT(rd_be32(slot->def_cur) + 2u);
     uint16_t step = (uint16_t)(int16_t)(int8_t)sel[(int16_t)idx];
-    uint32_t base = setup_u32(slot, 0x72);
+    uint32_t base = rd_be32(slot->def_base);
 
-    setup_put32(slot, 0x6E, base + (uint32_t)step * 6u);
+    wr_be32(slot->def_cur, base + (uint32_t)step * 6u);
 }
 
-void sis_modeset(uint8_t *slot)
+void sis_modeset(struct sis_marble_rec *slot)
 {
     /* THE SLOT IS ALL THE ROM PASSES, at (8,SP) behind one pushed
      * A2. It holds no address of its own: `mem` was the zero base,
@@ -1830,7 +1830,7 @@ void sis_modeset(uint8_t *slot)
      * longer carries a base at all: nothing is handed the null that
      * `mem` used to be, which is the state AGENTS asks for and the
      * reason all three of these shims are single jumps. */
-    int8_t mode = (int8_t)slot[0x1A];
+    int8_t mode = (int8_t)slot->h.mode;
 
     if (0x1F < mode) {
         if (mode < 0x21) {
