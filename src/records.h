@@ -363,6 +363,100 @@ SIS_CT_ASSERT(sizeof(struct sis_acid_node) == 0x4);
 #define SIS_ACID_NODE_AT(f) ((uint32_t)offsetof(struct sis_acid_node, f))
 #define SIS_ACID_NODE_STRIDE ((uint32_t)sizeof(struct sis_acid_node))
 
+/* ---- the display block: one of them, at sis_dispblock ----
+ *
+ * NOT A RECORD ARRAY but the same problem, which is why it lives
+ * here: FIVE routines share this block and every one of them
+ * reaches it by a bare displacement off an absolute base - $160F6
+ * the support scan, $1C676 the presupport scan, $1706C the tilt,
+ * $1B5C2 the bounce and $1BB50 the quantize. tools/memmap.py's
+ * sis_dispblock cell carries the field list this type is built
+ * from, and the cell's $3E length is measured.
+ *
+ * IT EXPLAINS THE PORTS' OWN VARIABLE NAMES. sis_bounce reads
+ * `g9e` and `ga0`, which are $40069E and $4006A0 spelled as
+ * addresses - they are the SUB-TILES at +$34 and +$36, the pair
+ * $1BB50 writes and $1C676 reads as interpolation scales. Its
+ * `h7c`, `h7e`, `h80` and `h82` are height words at +$12, +$14,
+ * +$16 and +$18. A displacement named after its address tells you
+ * nothing twice.
+ *
+ * THESE NAMES ARE THE SUPPORT CHAIN'S READING, NOT THE ONLY ONE.
+ * The block is polysemous and memmap.py says so for the sub-tiles -
+ * "one pair of cells, two routines". respawn.c is the known second
+ * reader and uses it as a position decomposition instead: +$10 and
+ * +$12 are an x,y pair, +$16 and +$18 the tile indices, +$1E and
+ * +$20 the sub-tiles, +$22 a compare flag. Under these names those
+ * would read as height[3], height[6] and save_y, which is false, so
+ * respawn.c KEEPS ITS BARE DISPLACEMENTS on purpose. Convert a
+ * routine only after checking that it reads the block this way.
+ *
+ * THE OVERLAP IS REAL, not a modelling slip: a long at +$1E spans
+ * +$1E through +$21, so respawn.c's word write at +$20 lands inside
+ * what the chase-undo reads as one value. They are different uses
+ * of the same cells at different times.
+ *
+ * THE TWO CHANGED FLAGS ARE NOT IN HERE. $400666 and $400668 sit
+ * FOUR AND TWO BYTES BELOW the base, so no field of this struct can
+ * reach them; sis_bounce keeps taking them as addresses. They were
+ * found by reading $1B8CE and the TST.B pair at $1B8E2/$1B8EC. */
+struct sis_dispblock {
+    uint8_t support;      /* +$00  the 8-bit support mask */
+    uint8_t unk_01;
+    uint8_t dir0;         /* +$02  four direction codes, a byte each */
+    uint8_t unk_03;
+    uint8_t dir1;         /* +$04 */
+    uint8_t unk_05;
+    uint8_t dir2;         /* +$06 */
+    uint8_t unk_07;
+    uint8_t dir3;         /* +$08 */
+    uint8_t unk_09;
+    uint8_t height[8][2]; /* +$0A..+$19  eight height words */
+    /* $14966 writes the pair at $14B74/$14B7C before the chase
+     * moves a foe and reads it back at $14BAA/$14BB2 to UNDO the
+     * move when the ground changed under it. Nine routines reach
+     * them, which is why they are in the shared block. */
+    uint8_t save_x[4];    /* +$1A */
+    uint8_t save_y[4];    /* +$1E */
+    uint8_t unk_22[4];
+    uint8_t pub_x[2];     /* +$26  board.c's B_G690 */
+    uint8_t pub_y[2];     /* +$28  B_G692 */
+    uint8_t norm[2];      /* +$2A  the height normalization subtracts */
+    uint8_t tile_x[2];    /* +$2C */
+    uint8_t tile_y[2];    /* +$2E */
+    uint8_t disp_30[2];   /* +$30  two more words $160F6 reads */
+    uint8_t disp_32[2];   /* +$32 */
+    uint8_t sub_x[2];     /* +$34  $1BB50 writes, $1C676 reads */
+    uint8_t sub_y[2];     /* +$36 */
+    uint8_t slope;        /* +$38  $1CC62 picks its pair on this */
+    uint8_t unk_39;
+    uint8_t gdelta_0[2];  /* +$3A  the two ground deltas $1CC62 writes */
+    uint8_t gdelta_1[2];  /* +$3C */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, dir0) == 0x02);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, dir3) == 0x08);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, height) == 0x0A);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, save_x) == 0x1A);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, save_y) == 0x1E);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, pub_x) == 0x26);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, pub_y) == 0x28);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, norm) == 0x2A);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, tile_x) == 0x2C);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, tile_y) == 0x2E);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, sub_x) == 0x34);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, sub_y) == 0x36);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, slope) == 0x38);
+SIS_CT_ASSERT(offsetof(struct sis_dispblock, gdelta_0) == 0x3A);
+/* The cell's own length, which memmap.py measured and had WRONG
+ * once. If this fails, one of them moved. */
+SIS_CT_ASSERT(sizeof(struct sis_dispblock) == 0x3E);
+
+#define SIS_DISP_AT(f) ((uint32_t)offsetof(struct sis_dispblock, f))
+/* A height word by index, since the eight are walked as a table. */
+#define SIS_DISP_HEIGHT(i) \
+    ((uint32_t)(SIS_DISP_AT(height) + (uint32_t)(i) * 2u))
+
 /* ---- the player slot: two on a $E2 stride at $400018 ----
  *
  * TYPE 1, the largest kind. Only what has been READ is named; the
