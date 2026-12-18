@@ -521,7 +521,7 @@ Not established:
   the steel marbles, both settled 2026-12-17 by matching per-level
   spawn-list entry counts against a played game; the rest are open
 - why types 7, 8 and 9 share one array, and what distinguishes them
-- WHAT CREATES types 7, 8, 9 and `$0F`. Five arrays have a per-level
+- WHAT CREATES types 7, 8, 9 and `$0F`. Four arrays have a per-level
   spawner of one recognisable shape and these two do not, so they are
   made some other way entirely
 - why the strides are the sizes they are - whether each is the exact
@@ -702,12 +702,13 @@ NAMED.
 
 Not in the level data. The level directory at `$2BE00` holds six
 longs - `$2BEE2`, `$2C54C`, `$2CD9E`, `$2D648`, `$2DE1E`, `$2E790` -
-so every level blob begins at `$2BEE2` or later, while ALL FIVE spawn
-tables - `$1DEC0`, `$2257A`, `$22706`, `$23D4A`, `$24AAE`, listed in
+so every level blob begins at `$2BEE2` or later, while all four
+spawn tables - `$1DEC0`, `$2257A`, `$22706` and `$23D4A`, listed in
 the next section - sit below all of them and are reached by a
-hardcoded immediate rather than through the directory. They are
-per-level data, indexed by the level number, but they are not part of
-the level geometry.
+hardcoded immediate rather than through the directory. So do
+`$24A94` and `$24AAE`, which belong to the guard leaf rather than to
+a spawner. All of them are per-level data, indexed by the level
+number, but none is part of the level geometry.
 
 
 ## Every per-level spawner, and where each object starts
@@ -723,7 +724,6 @@ not to be a spawner at all:
 | `$14C46` | `$2257A` | `$401302` | type 4, Munchers | 8 bytes |
 | `$15A12` | `$22706` | `$4009A4` | type 2, steel marbles | 8 bytes |
 | `$17346` | `$23D4A` | `$401482` | type `$0E`, acid pools | 8 bytes |
-
 
 **FOUR SPAWNERS, NOT FIVE.** The search also matched `$1BBAA`, which
 was listed here as the players' spawner and is NOT one: it indexes
