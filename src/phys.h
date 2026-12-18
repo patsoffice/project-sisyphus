@@ -200,6 +200,6 @@ void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
  *
  * The slot stays a POINTER: the ROM passes one long, a pointer
  * is that long on this target, so the signatures already agree. */
-void sis_orient(uint8_t *slot);
+void sis_orient(struct sis_player_rec *slot);
 
 #endif

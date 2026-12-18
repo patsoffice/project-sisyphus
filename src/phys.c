@@ -674,7 +674,7 @@ static int16_t orient_tilt(uint32_t base, int32_t idx, int32_t frac)
     return (int16_t)((int32_t)lo + ((frac * d) >> 6));
 }
 
-void sis_orient(uint8_t *slot)
+void sis_orient(struct sis_player_rec *slot)
 {
     /* THE SIX CONTEXT FIELDS ARE GONE, and that is what makes this
      * routine's shim one `jmp`. They were a `mem` base, three table
@@ -685,10 +685,12 @@ void sis_orient(uint8_t *slot)
      * tables are map cells read through the at_ accessors now, and the
      * level word is read where the ROM reads it.
      *
-     * THE SLOT STAYS A POINTER, deliberately. The ROM passes one long
-     * and a pointer IS that long on this target, so one pointer
-     * parameter already matches the ROM's signature; turning it into
-     * an address would rewrite a hundred slot accesses for no gain.
+     * THE SLOT IS THE PLAYER RECORD. The ROM passes one long and a
+     * pointer IS that long on this target, so the parameter already
+     * matched the ROM's signature as a bare uint8_t *; what it did not
+     * carry was WHICH RECORD. The reach settles it - rose_x, rose_y
+     * and rose_z, rose_sel, shape at +$CC and the four descriptors at
+     * +$A4 all live past the marble record's +$7C end.
      *
      * THE BODY GOT FASTER TOO, by more than the wrapper explains: 6849
      * cycles to 6301 where the wrapper was only 297 of it. Reading a
@@ -718,12 +720,12 @@ void sis_orient(uint8_t *slot)
     int i;
     int j;
 
-    if (slot[0x58] == 0x0A) {
+    if (slot->cls == 0x0A) {
         u1 = 0;
         u6 = 0;
     } else {
-        u1 = (uint16_t)(slot_s32(slot, 0x00) >> 4);
-        u6 = (uint16_t)(slot_s32(slot, 0x04) >> 4);
+        u1 = (uint16_t)((int32_t)rd_be32(slot->h.vel_x) >> 4);
+        u6 = (uint16_t)((int32_t)rd_be32(slot->h.vel_y) >> 4);
     }
     u2 = (uint16_t)((int16_t)u1 < 0 ? -(int32_t)(int16_t)u1 : (int32_t)(int16_t)u1);
     u3 = (uint16_t)((int16_t)u6 < 0 ? -(int32_t)(int16_t)u6 : (int32_t)(int16_t)u6);
@@ -815,9 +817,9 @@ void sis_orient(uint8_t *slot)
         local_18 = (int16_t)(-(int32_t)local_14);
         local_16 = s18;
         for (i = 0; i < 2; i++) {
-            int16_t v0 = (int16_t)p_be16(slot + (uint32_t)(0x74 + i * 2));
-            int16_t v1 = (int16_t)p_be16(slot + (uint32_t)(0x84 + i * 2));
-            int16_t v2 = (int16_t)p_be16(slot + (uint32_t)(0x94 + i * 2));
+            int16_t v0 = (int16_t)rd_be16(slot->rose_x + (size_t)i * 2u);
+            int16_t v1 = (int16_t)rd_be16(slot->rose_y + (size_t)i * 2u);
+            int16_t v2 = (int16_t)rd_be16(slot->rose_z + (size_t)i * 2u);
             int16_t n0 = (int16_t)(((int32_t)(int16_t)(s9 + (int16_t)((int32_t)s18 * (int32_t)s5 >> 14)) * (int32_t)v0 +
                                     (int32_t)s12 * (int32_t)v1 + (int32_t)local_12 * (int32_t)v2) >> 14);
             int16_t n1 = (int16_t)(((int32_t)local_1c * (int32_t)v0 +
@@ -826,7 +828,7 @@ void sis_orient(uint8_t *slot)
             int16_t n2 = (int16_t)(((int32_t)local_1a * (int32_t)v0 + (int32_t)local_18 * (int32_t)v1 +
                                     (int32_t)local_16 * (int32_t)v2) >> 14);
 
-            if (slot[0xCA] == (uint8_t)i) {
+            if (slot->rose_sel == (uint8_t)i) {
                 uint32_t len = (uint32_t)((int32_t)n0 * (int32_t)n0 +
                                           (int32_t)n1 * (int32_t)n1 + (int32_t)n2 * (int32_t)n2);
 
@@ -838,36 +840,43 @@ void sis_orient(uint8_t *slot)
                     n2 = (int16_t)((int32_t)(int16_t)g * (int32_t)n2 >> 14);
                 }
             }
-            slot_put16(slot, (uint32_t)(0x74 + i * 2), (uint16_t)n0);
-            slot_put16(slot, (uint32_t)(0x84 + i * 2), (uint16_t)n1);
-            slot_put16(slot, (uint32_t)(0x94 + i * 2), (uint16_t)n2);
+            wr_be16(slot->rose_x + (size_t)i * 2u, (uint16_t)n0);
+            wr_be16(slot->rose_y + (size_t)i * 2u, (uint16_t)n1);
+            wr_be16(slot->rose_z + (size_t)i * 2u, (uint16_t)n2);
         }
+        /* THE ROM WALKS THESE AS ONE BLOCK, advancing `b` by 16 from
+         * $74 through $84 to $94, and the three arrays really are
+         * contiguous - the assertions below their declarations say so.
+         * SELECTING THE ARRAY RATHER THAN STRIDING OUT OF rose_x is
+         * clang-tidy's doing and it is right: a stride that leaves a
+         * declared field is out of bounds whatever the layout happens
+         * to be. MEASURED COST: 32 cycles on 6333, 0.85x to 0.86x. */
         for (i = 0; i < 3; i++) {
-            uint32_t b = (uint32_t)(0x74 + i * 16);
-            int16_t a = (int16_t)p_be16(slot + b);
-            int16_t c = (int16_t)p_be16(slot + b + 2u);
+            uint8_t *b = i == 0 ? slot->rose_x
+                                : (i == 1 ? slot->rose_y : slot->rose_z);
+            int16_t a = (int16_t)rd_be16(b);
+            int16_t c = (int16_t)rd_be16(b + 2);
 
-            slot_put16(slot, b + 4u, (uint16_t)(-(int32_t)a));
-            slot_put16(slot, b + 6u, (uint16_t)(-(int32_t)c));
-            slot_put16(slot, b + 8u, (uint16_t)((int32_t)a + (int32_t)c));
-            slot_put16(slot, b + 10u, (uint16_t)(-(int32_t)c - (int32_t)a));
-            slot_put16(slot, b + 12u, (uint16_t)((int32_t)a - (int32_t)c));
-            slot_put16(slot, b + 14u, (uint16_t)((int32_t)c - (int32_t)a));
+            wr_be16(b + 4, (uint16_t)(-(int32_t)a));
+            wr_be16(b + 6, (uint16_t)(-(int32_t)c));
+            wr_be16(b + 8, (uint16_t)((int32_t)a + (int32_t)c));
+            wr_be16(b + 10, (uint16_t)(-(int32_t)c - (int32_t)a));
+            wr_be16(b + 12, (uint16_t)((int32_t)a - (int32_t)c));
+            wr_be16(b + 14, (uint16_t)((int32_t)c - (int32_t)a));
         }
-        slot[0xCA] = (uint8_t)(slot[0xCA] + 1u);
-        if (slot[0xCA] == 8)
-            slot[0xCA] = 0;
+        slot->rose_sel = (uint8_t)(slot->rose_sel + 1u);
+        if (slot->rose_sel == 8)
+            slot->rose_sel = 0;
     }
 descs:
     {
         uint32_t dd[8];
-        int16_t local_1e = (int16_t)p_be16(slot + 0x1E);
-        int16_t s7b = (int16_t)p_be16(slot + 0x20);
+        int16_t local_1e = (int16_t)rd_be16(slot->scr_x);
+        int16_t s7b = (int16_t)rd_be16(slot->scr_y);
         int c10 = 0;
-        uint32_t pi = 0xA4u;
 
-        if (slot[0x1A] == 0x08) {
-            uint32_t p = (uint32_t)slot_s32(slot, 0xCC);
+        if (slot->h.mode == 0x08) {
+            uint32_t p = rd_be32(slot->shape);
             /* The slot's +$CC holds an ABSOLUTE address and this reads
              * the long there as two words, the way the ROM does. */
             uint32_t v = ((uint32_t)at_u16(p) << 16) | (uint32_t)at_u16(p + 2u);
@@ -878,9 +887,9 @@ descs:
                 c10 = 2;
         }
         for (j = 0; j < 8; j++) {
-            int16_t a = (int16_t)p_be16(slot + (uint32_t)(0x74 + j * 2));
-            int16_t b = (int16_t)p_be16(slot + (uint32_t)(0x84 + j * 2));
-            int16_t c = (int16_t)p_be16(slot + (uint32_t)(0x94 + j * 2));
+            int16_t a = (int16_t)rd_be16(slot->rose_x + (size_t)j * 2u);
+            int16_t b = (int16_t)rd_be16(slot->rose_y + (size_t)j * 2u);
+            int16_t c = (int16_t)rd_be16(slot->rose_z + (size_t)j * 2u);
             int16_t hi;
             int16_t lo;
 
@@ -922,15 +931,13 @@ descs:
                 s8b = (int16_t)(s9 - 6 + s8b);
                 s11b = (int16_t)(s12 + s11b);
             }
-            slot_put16(slot, pi, (uint16_t)s18);
-            slot_put16(slot, pi + 2u,
-                       (uint16_t)s8b);
-            slot_put16(slot, pi + 4u,
-                       (uint16_t)((int32_t)s11b +
-                                  (int32_t)(int8_t)at_b(
-                                      (uint32_t)((int32_t)SIS_ORIBIAS_ADDR +
-                                                 s5))));
-            pi += 6u;
+            wr_be16(slot->desc[j], (uint16_t)s18);
+            wr_be16(slot->desc[j] + 2, (uint16_t)s8b);
+            wr_be16(slot->desc[j] + 4,
+                    (uint16_t)((int32_t)s11b +
+                               (int32_t)(int8_t)at_b(
+                                   (uint32_t)((int32_t)SIS_ORIBIAS_ADDR +
+                                              s5))));
         }
     }
 }

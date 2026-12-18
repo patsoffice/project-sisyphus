@@ -110,7 +110,7 @@ int main(int argc, char **argv)
         image[GM_OFF] = rec[212];
         image[GM_OFF + 1] = rec[213];
         slot = image + SLOT_OFF;
-        sis_orient(slot);
+        sis_orient((struct sis_player_rec *)slot);
         for (k = 0; k < 48; k++)
             out[k] = slot[0x74 + k];
         for (k = 0; k < 24; k++)

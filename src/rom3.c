@@ -780,7 +780,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_13ade(uint32_t rec)
  * there is nothing to assign. */
 __attribute__((section(".rom3_shim"))) void rom3_1c014(uint32_t slot)
 {
-    sis_orient(ROM3_SLOT(slot));
+    sis_orient((struct sis_player_rec *)ROM3_SLOT(slot));
 }
 
 /* $1B12A: write a record's six extent words from its type byte.

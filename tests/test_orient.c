@@ -137,7 +137,7 @@ static void run_case(const char *label, uint8_t *slot, int state,
      * reads it now that there is no `state` field to hand it. */
     mem_image[SIS_LEVEL_ADDR] = (uint8_t)((unsigned)state >> 8);
     mem_image[SIS_LEVEL_ADDR + 1] = (uint8_t)state;
-    sis_orient(slot);
+    sis_orient((struct sis_player_rec *)slot);
     unpack(want, want_hex, sizeof want);
     check(memcmp(slot + 0x74, want, sizeof want) == 0, label);
     check(slot[0xCA] == want_ca, label);

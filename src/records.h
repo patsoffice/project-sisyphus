@@ -525,7 +525,15 @@ SIS_CT_ASSERT(sizeof(struct sis_dispblock) == 0x3E);
  * it when a marble arrives somewhere new. */
 struct sis_player_rec {
     struct sis_rec_head h;   /* +$00..+$1B */
-    uint8_t unk_1C[0x12];
+    uint8_t unk_1C[2];
+    /* WHERE THE SLOT IS ON SCREEN, signed, and two readers agree:
+     * $1C014 biases each of its four descriptors by these two, and
+     * sis_gate tests scr_y against -$10..$100, which is a ROW WINDOW
+     * and not a world coordinate. They are not the anchored tile
+     * below, which is in tile units. */
+    uint8_t scr_x[2];        /* +$1E */
+    uint8_t scr_y[2];        /* +$20 */
+    uint8_t unk_22[0x0C];
     /* THE ANCHORED TILE: $160F6 stamps tile_x and tile_y here when
      * the slot settles, then compares the live tile against them to
      * decide whether it has moved off. */
@@ -573,7 +581,13 @@ struct sis_player_rec {
     uint8_t rose_x[16];      /* +$74  eight words, seeded from $1D3F4 */
     uint8_t rose_y[16];      /* +$84  eight words, seeded from $1D3FC */
     uint8_t rose_z[16];      /* +$94  eight words, seeded to zero */
-    uint8_t unk_A4[0x18];
+    /* THE FOUR DIRECTION DESCRIPTORS $1C014 SORTS THE WINDROSE INTO,
+     * and the width is exactly right rather than nearly: its last loop
+     * starts at +$A4 and advances by SIX four times, writing three
+     * words each, which lands on +$BC - the score below - with nothing
+     * to spare. Word 0 is an angle out of SIS_ORITAB_ADDR, words 1 and
+     * 2 a screen pair biased by scr_x and scr_y. */
+    uint8_t desc[4][6];      /* +$A4..+$BB */
     /* THE PER-PLAYER SCORE, and the evidence is the pair of routines
      * that move it: $28608 adds a delta here and then sets a bit in
      * SIS_SCORE_REQUEST_ADDR indexed by this record's own +$19, which
@@ -598,10 +612,19 @@ struct sis_player_rec {
      * $1771E rescales a vector only when `slot[0xCA] == i`, and
      * $25B40 clears it so the choice starts at the first. */
     uint8_t rose_sel;        /* +$CA */
-    uint8_t unk_CB[0x17];
+    uint8_t unk_CB;
+    /* AN ABSOLUTE ADDRESS, not a slot offset, and read as two words the
+     * way the ROM reads it. Only mode 8 looks at it: $1C014 fetches the
+     * long AT the target and recognises $215C6 and $215EA, each scaling
+     * rose_z differently. $2571A is what plants $216AA here. The name
+     * says what the target is used to tell apart and no more. */
+    uint8_t shape[4];        /* +$CC */
+    uint8_t unk_D0[0x12];
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, h) == 0x00);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, scr_x) == 0x1E);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, scr_y) == 0x20);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_x) == 0x2E);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_y) == 0x30);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
@@ -616,7 +639,9 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, score) == 0xBC);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, steer_y) == 0xC6);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, steer_x) == 0xC7);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, desc) == 0xA4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_sel) == 0xCA);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, shape) == 0xCC);
 SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
 
 #define SIS_PLAYER_AT(f) ((uint32_t)offsetof(struct sis_player_rec, f))
