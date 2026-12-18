@@ -273,6 +273,21 @@ static inline void wr_be32(uint8_t *p, uint32_t v)
  * They are NOT a replacement for the pointer forms. Walk a record or a
  * table with a cursor and use rd_be16 on it: an address recomputed per
  * access is the indexed-mode cost $18FD0 and $1ABD4 both measured. */
+/* An ACCESS at an absolute address whose value is thrown away, for
+ * the Slapstic window: the chip has no data pins, so the address is
+ * the event. Volatile because -Os deletes a plain read whose result
+ * is unused, which is how $2FFB8 lost its first instruction and how
+ * a substituted $2BC5C stopped performing its sequence at all. */
+static inline void at_rd16_io(uint32_t a)
+{
+#ifdef SIS_NATIVE_MEMBUS
+    (void)*(const volatile sis_u16_alias *)(const void *)SIS_AT(a);
+#else
+    (void)*(const volatile uint8_t *)SIS_AT(a);
+    (void)*(const volatile uint8_t *)(SIS_AT(a) + 1);
+#endif
+}
+
 static inline uint16_t at_u16(uint32_t a)
 {
     return rd_be16(SIS_AT(a));

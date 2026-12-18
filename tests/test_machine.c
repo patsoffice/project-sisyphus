@@ -29,7 +29,17 @@
 /* Heap image: an out-of-range offset meets an ASan redzone
  * and aborts instead of landing in .bss padding. calloc keeps
  * the old zeroed-array start state. */
-#define MEM_BYTES 0x18000u
+/* $88000 AND NOT $18000, which is the Slapstic window's doing.
+ * $2BC5C, $2FF28 and $2FF40 take their addresses as CONSTANTS now,
+ * the way the ROM holds them as instruction literals, so the host
+ * arm reaches $080000, $080080, $086984, $087A28 and $087A48
+ * through SIS_AT - and the image has to be big enough to contain
+ * them. The fixture used to relocate the window into a few hundred
+ * bytes; that is what forced the port to pass a context, and the
+ * context is what put register loads BETWEEN the window accesses
+ * on the board. The image is calloc'd, so this costs address
+ * space and a longer memset, not resident memory. */
+#define MEM_BYTES 0x88000u
 static uint8_t *mem;
 static int failures;
 
@@ -4142,35 +4152,37 @@ static void t_1a286(void)
 
 static void t_banks(void)
 {
-    struct sis_accesscopy cp;
     struct sis_accessword bw;
 
     memset(mem, 0, MEM_BYTES);
-    cp.mem = mem;
-    cp.src = L_SRC;
-    cp.dst = L_DST;
+    sis_host_image = mem;
     bw.mem = mem;
     bw.window = L_WIN;
     bw.table = L_TAB;
 
-    put16(L_SRC, 0xBEEF);
-    sis_2ff28(&cp);
-    check(get16(L_DST) == 0xBEEF, "2ff28 copies the one word");
+    /* THE REAL ADDRESSES, not relocated ones. $2FF28 and $2FF40
+     * hold $87A28 and $87A48 as literals, so the fixture must meet
+     * them where they are. */
+    put16(SIS_SLAP_SRC, 0xBEEF);
+    sis_2ff28();
+    check(get16(SIS_SLAP_DST) == 0xBEEF, "2ff28 copies the one word");
 
     /* The argument moves the destination by TWO per step, and
      * only the destination: zero lands where $2FF28 does. */
-    put16(L_DST, 0);
-    sis_2ff40(&cp, 0);
-    check(get16(L_DST) == 0xBEEF, "2ff40 with zero copies in place");
-    sis_2ff40(&cp, 3);
-    check(get16(L_DST + 6) == 0xBEEF, "2ff40 steps the destination by two");
-    check(get16(L_DST + 2) == 0 && get16(L_DST + 4) == 0,
+    put16(SIS_SLAP_DST, 0);
+    sis_2ff40(0);
+    check(get16(SIS_SLAP_DST) == 0xBEEF, "2ff40 with zero copies in place");
+    sis_2ff40(3);
+    check(get16(SIS_SLAP_DST + 6) == 0xBEEF,
+          "2ff40 steps the destination by two");
+    check(get16(SIS_SLAP_DST + 2) == 0 && get16(SIS_SLAP_DST + 4) == 0,
           "2ff40 and writes nothing in between");
 
     /* A negative argument reaches backwards, the index being a
      * plain signed word. */
-    sis_2ff40(&cp, -2);
-    check(get16(L_DST - 4) == 0xBEEF, "2ff40 a negative argument reaches back");
+    sis_2ff40(-2);
+    check(get16(SIS_SLAP_DST - 4) == 0xBEEF,
+          "2ff40 a negative argument reaches back");
 
     /* $2FFB8 answers the table word 32 bytes per argument. */
     put16(L_TAB, 0x1111);
@@ -4194,42 +4206,42 @@ static void t_banks(void)
      * what this pins is the rest: the mask pair, the answer's
      * index, and which bits reach $2FF40. */
     {
-        struct sis_2bc5c sq;
-
-        sq.mem = mem;
-        sq.window = L_WIN;
-        sq.alt = L_WIN + 0x40u;
-        sq.table = L_TAB;
-        sq.copy = &cp;
-
-        put16(L_TAB + 0x60, 0x5555);
+        /* NO CONTEXT ANY MORE. The window, the alternate address and
+         * the answer table are constants, so the fixture meets them
+         * at $080000, $086984 and $080080 rather than relocating
+         * them. The discarded reads at $080000 and $086984 still
+         * cannot be witnessed from a host, which is what the
+         * disassembly check in rom3.c is for. */
+        put16(SIS_SLAP_TABLE, 0x1111);
+        put16(SIS_SLAP_TABLE + 0x60, 0x5555);
+        put16(SIS_SLAP_TABLE + 0x20, 0x6666);
         sis_irq_mask_count = 0;
         sis_irq_unmask_count = 0;
-        check(sis_2bc5c(&sq, 0) == 0x1111,
+        check(sis_2bc5c(0) == 0x1111,
               "2bc5c with no flags answers the table's own word");
         check(sis_irq_mask_count == 1 && sis_irq_unmask_count == 1,
               "2bc5c masks once and unmasks once");
 
         /* Bits 5 and 6 are the index, used WHERE THEY SIT: $60
          * means $60 bytes along, not six words. */
-        check(sis_2bc5c(&sq, 0x60) == 0x5555,
+        check(sis_2bc5c(0x60) == 0x5555,
               "2bc5c bits 5 and 6 index by their own value");
-        check(sis_2bc5c(&sq, 0x20) == get16(L_TAB + 0x20),
+        check(sis_2bc5c(0x20) == 0x6666,
               "2bc5c and bit 5 alone is $20 along");
 
         /* Bit 4 is the only one that reaches $2FF40, and the
          * argument is bits 2 and 3 shifted down. */
-        put16(L_SRC, 0xBEEF);
-        memset(mem + L_DST, 0, 0x10u);
-        (void)sis_2bc5c(&sq, 0x0C);
-        check(get16(L_DST) == 0 && get16(L_DST + 6) == 0,
+        put16(SIS_SLAP_SRC, 0xBEEF);
+        memset(mem + SIS_SLAP_DST, 0, 0x10u);
+        (void)sis_2bc5c(0x0C);
+        check(get16(SIS_SLAP_DST) == 0 && get16(SIS_SLAP_DST + 6) == 0,
               "2bc5c without bit 4 nothing is copied");
-        (void)sis_2bc5c(&sq, 0x1C);
-        check(get16(L_DST + 6) == 0xBEEF,
+        (void)sis_2bc5c(0x1C);
+        check(get16(SIS_SLAP_DST + 6) == 0xBEEF,
               "2bc5c bit 4 copies, bits 2 and 3 shifted down");
-        memset(mem + L_DST, 0, 0x10u);
-        (void)sis_2bc5c(&sq, 0x14);
-        check(get16(L_DST + 2) == 0xBEEF, "2bc5c bit 2 alone is 1");
+        memset(mem + SIS_SLAP_DST, 0, 0x10u);
+        (void)sis_2bc5c(0x14);
+        check(get16(SIS_SLAP_DST + 2) == 0xBEEF, "2bc5c bit 2 alone is 1");
     }
 }
 

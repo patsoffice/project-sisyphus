@@ -275,7 +275,7 @@ __attribute__((section(".rom3_shim"))) void rom3_121a6(void)
  * sound. */
 static void rom3_bank_perform(uint32_t entry, uint16_t arg)
 {
-    /* `entry` is the ROM address itself - SIS_BANK_MULTI is $2BC5C -
+    /* `entry` is the ROM address itself - sis_access_seq is $2BC5C -
      * and the routine reads only the low word of its one long. */
     ((void (*)(int32_t))(uintptr_t)entry)((int32_t)arg);
 }

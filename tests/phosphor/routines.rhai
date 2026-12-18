@@ -2324,7 +2324,6 @@ fn routines(AT, LEN) {
         "warmup": 365,
         "answer": false
     }
-
     // $1BBAA HAS NO ROW, and a row was written and then removed
     // rather than guessed at. It agreed on 60 calls and then a
     // teeth test showed the agreement was EMPTY: inverting its

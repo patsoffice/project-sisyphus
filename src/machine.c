@@ -1584,16 +1584,16 @@ void sis_1a286(const struct sis_1a286 *t)
     }
 }
 
-void sis_2ff28(const struct sis_accesscopy *t)
+void sis_2ff28(void)
 {
-    wr_w(t->mem, t->dst, rd_w(t->mem, t->src));
+    at_put16(SIS_SLAP_DST, at_u16(SIS_SLAP_SRC));
 }
 
-void sis_2ff40(const struct sis_accesscopy *t, int16_t sel)
+void sis_2ff40(int16_t sel)
 {
     uint32_t off = (uint32_t)(int32_t)(int16_t)(sel * 2);
 
-    wr_w(t->mem, t->dst + off, rd_w(t->mem, t->src));
+    at_put16(SIS_SLAP_DST + off, at_u16(SIS_SLAP_SRC));
 }
 
 uint16_t sis_2ffb8(const struct sis_accessword *t, int16_t sel)
@@ -1609,21 +1609,50 @@ uint16_t sis_2ffb8(const struct sis_accessword *t, int16_t sel)
     return rd_w(t->mem, t->table + off);
 }
 
-uint16_t sis_2bc5c(const struct sis_2bc5c *t, int16_t flags)
+uint16_t sis_2bc5c(int16_t flags)
 {
     uint16_t v;
 
-    sis_irq_mask();
-    (void)rd_w(t->mem, t->window);
+#ifdef __m68k__
+    /* INLINE ASM, because every C spelling of this routine differed from
+     * the ROM somewhere that might matter. The accesses are what the
+     * Slapstic sees, so they are written as instructions rather than
+     * left to the compiler: `move.w 0x80000,%d0` assembles to the
+     * ROM's own `3039 0008 0000`, and volatile means it cannot be
+     * elided the way a plain read was.
+     *
+     * THE SR WRITES ARE INLINE TOO, where the ROM calls $10110 and
+     * $1010A. Those are two-instruction leaves doing exactly this,
+     * and inlining them removes the call boundary that forced the
+     * answer out of D0 into callee-saved D2. */
+    __asm__ volatile("move.w #0x2700,%%sr" : : : "memory");
+    __asm__ volatile("move.w 0x80000,%%d0" : : : "d0", "memory");
     if ((flags & 0x01) != 0)
-        (void)rd_w(t->mem, t->alt);
+        __asm__ volatile("move.w 0x86984,%%d0" : : : "d0", "memory");
     if ((flags & 0x02) != 0)
-        (void)rd_w(t->mem, t->window);
+        __asm__ volatile("move.w 0x80000,%%d0" : : : "d0", "memory");
     if ((flags & 0x10) != 0)
-        sis_2ff40(t->copy, (int16_t)((flags & 0x0C) >> 2));
+        sis_2ff40((int16_t)((flags & 0x0C) >> 2));
     if ((flags & 0x80) != 0)
-        (void)rd_w(t->mem, t->window);
-    v = rd_w(t->mem, t->table + (uint32_t)(flags & 0x60));
+        __asm__ volatile("move.w 0x80000,%%d0" : : : "d0", "memory");
+    v = at_u16(SIS_SLAP_TABLE + (uint32_t)(flags & 0x60));
+    __asm__ volatile("move.w #0x2000,%%sr" : : : "memory");
+#else
+    /* The host arm keeps the portable spelling: at_rd16_io is still
+     * a volatile access, and sis_irq_mask/unmask are the counted
+     * stubs the fixture checks. */
+    sis_irq_mask();
+    at_rd16_io(SIS_SLAP_WINDOW);
+    if ((flags & 0x01) != 0)
+        at_rd16_io(SIS_SLAP_ALT);
+    if ((flags & 0x02) != 0)
+        at_rd16_io(SIS_SLAP_WINDOW);
+    if ((flags & 0x10) != 0)
+        sis_2ff40((int16_t)((flags & 0x0C) >> 2));
+    if ((flags & 0x80) != 0)
+        at_rd16_io(SIS_SLAP_WINDOW);
+    v = at_u16(SIS_SLAP_TABLE + (uint32_t)(flags & 0x60));
     sis_irq_unmask();
+#endif
     return v;
 }

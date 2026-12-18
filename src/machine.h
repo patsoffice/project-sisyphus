@@ -792,11 +792,25 @@ void sis_1464a(const struct sis_1464a *t);
  * in a long but used as the low word of it - so the index wraps
  * every $800 arguments instead of running off the table, and a
  * large or negative argument reaches backwards. */
-struct sis_accesscopy {
-    uint8_t *mem;
-    uint32_t src;  /* $87A28 */
-    uint32_t dst;  /* $87A48 */
-};
+/* THE WINDOW ADDRESSES ARE INSTRUCTION LITERALS IN THE ROM, so
+ * they are constants here too and there is no context to pass.
+ * $2FF2E and $2FF46 both `lea $00087A28.l,A1`, $2FF34 and $2FF4C
+ * both `lea $00087A48.l,A2`; $2BC68 reads $080000 absolute, $2BC74
+ * $086984, and $2BCB4 adds $80080. struct sis_accesscopy and
+ * struct sis_2bc5c held exactly those values in every instance
+ * board.c and board_rsp.c ever built, and only the host fixture
+ * varied them.
+ *
+ * IT MATTERS THAT THEY ARE CONSTANTS. Taken from a struct they
+ * compile to address-register indirect, which means loading the
+ * fields BETWEEN the window accesses and stretching the
+ * interrupt-masked region; as constants GCC emits the ROM's own
+ * `move.w ($080000).l`, with no other bus traffic in between. */
+#define SIS_SLAP_WINDOW 0x080000u  /* $2BC68 */
+#define SIS_SLAP_ALT 0x086984u     /* $2BC74 */
+#define SIS_SLAP_TABLE 0x080080u   /* $2BCB4 */
+#define SIS_SLAP_SRC 0x087A28u     /* $2FF2E, $2FF46 */
+#define SIS_SLAP_DST 0x087A48u     /* $2FF34, $2FF4C */
 
 struct sis_accessword {
     const uint8_t *mem;
@@ -804,8 +818,8 @@ struct sis_accessword {
     uint32_t table;   /* $80080 */
 };
 
-void sis_2ff28(const struct sis_accesscopy *t);
-void sis_2ff40(const struct sis_accesscopy *t, int16_t sel);
+void sis_2ff28(void);
+void sis_2ff40(int16_t sel);
 uint16_t sis_2ffb8(const struct sis_accessword *t, int16_t sel);
 
 /* The scroll driver (FUN_00013EE6): two halves. The first
@@ -1112,7 +1126,7 @@ struct sis_1a286 {
 
 void sis_1a286(const struct sis_1a286 *t);
 
-/* The bank select sequencer (FUN_0002BC5C): one flag word in,
+/* The access sequencer (FUN_0002BC5C): one flag word in,
  * one word out. It masks interrupts, reads the window at
  * `window` and `alt` in an order the flag bits choose, hands
  * bits 2 and 3 to $2FF40 when bit 4 is set, reads `table` plus
@@ -1130,14 +1144,10 @@ void sis_1a286(const struct sis_1a286 *t);
  *
  * $2FF40's ARGUMENT IS BITS 2 AND 3 SHIFTED DOWN, not the flag
  * word. */
-struct sis_2bc5c {
-    const uint8_t *mem;
-    uint32_t window;  /* $080000 */
-    uint32_t alt;     /* $086984 */
-    uint32_t table;   /* $80080 */
-    const struct sis_accesscopy *copy;
-};
 
-uint16_t sis_2bc5c(const struct sis_2bc5c *t, int16_t flags);
+/* THE FLAG WORD COMES FIRST because it is the ROM's only
+ * argument - `move.w (0xa,SP),D2w` reads the low word of one
+ * stack long - and an A/B row compares arguments positionally. */
+uint16_t sis_2bc5c(int16_t flags);
 
 #endif /* SISYPHUS_MACHINE_H */

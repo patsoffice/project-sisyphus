@@ -887,11 +887,6 @@ static const struct sis_1101e board_master = {
 /* The three routines the staged entries name, and their contexts.
  * All const, so they land in ROM and cost no work RAM. Addresses are
  * the ones machine.h's own field comments give. */
-static const struct sis_accesscopy board_accesscopy = {
-    .mem = SIS_MEM,
-    .src = 0x087A28u,
-    .dst = 0x087A48u
-};
 
 static const struct sis_accessword board_accessword = {
     .mem = SIS_MEM,
@@ -899,13 +894,6 @@ static const struct sis_accessword board_accessword = {
     .table = 0x080080u
 };
 
-static const struct sis_2bc5c board_accessmulti = {
-    .mem = SIS_MEM,
-    .window = 0x080000u,
-    .alt = 0x086984u,
-    .table = 0x080080u,
-    .copy = &board_accesscopy
-};
 
 /* Perform the access sis_stage_access just recorded. The entry says
  * which routine the ROM reaches at that point, and these are our
@@ -921,10 +909,10 @@ static void board_access_perform(uint32_t entry, uint16_t arg)
         (void)sis_2ffb8(&board_accessword, (int16_t)arg);
         break;
     case SIS_ACCESS_FIXED:
-        sis_2ff28(&board_accesscopy);
+        sis_2ff28();
         break;
     case SIS_ACCESS_SEQ:
-        (void)sis_2bc5c(&board_accessmulti, (int16_t)arg);
+        (void)sis_2bc5c((int16_t)arg);
         break;
     default:
         break;
