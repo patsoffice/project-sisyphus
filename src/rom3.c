@@ -2478,3 +2478,145 @@ __attribute__((section(".rom3_shim"))) void rom3_160f6(uint32_t slot,
     sis_support((struct sis_player_rec *)ROM3_SLOT(slot), ground,
                 &rom3_support);
 }
+
+/* THE CALIBRATION SHIM, and not a port of anything. $160F6's own code,
+ * reached after burning 100 nops - 4 cycles each on the 68010, so about
+ * +400 against the ROM's 755. SEMANTICALLY IDENTICAL BY CONSTRUCTION
+ * and CYCLE-DIFFERENT BY CONSTRUCTION, which is what the snapshot
+ * oracle needs to validate its masks rather than its plumbing:
+ * oracle_null.rhai compares the ROM against itself, so both sides cost
+ * the same and nothing in the cycle-derived category ever differs. Run
+ * against this instead, every must-match category must stay green
+ * while clock, the clock tree, the watchdog and command_pending all
+ * move. If a RAM byte or a callee-saved register differs, the mask is
+ * wrong - there is no other candidate, because the code that ran is
+ * the ROM's.
+ *
+ * WRITTEN AS FILE-SCOPE ASM because it must not build a frame: the
+ * oracle plants a call with the ROM's own stack - sentinel return
+ * address, then the two arguments - and the jump has to reach $160F6
+ * with A7 exactly as it found it. Nops rather than a dbra loop so the
+ * burn has no register effects at all; a counter would land in a
+ * register the ABI tiering has an opinion about and muddy the one
+ * thing this instrument exists to isolate.
+ *
+ * NOT SUBSTITUTED, AND IT CANNOT BE: the redirect list is cut from
+ * `nm` matching rom3_[0-9a-f]*$, and `slow160f6` is not hex, so this
+ * symbol is invisible to tools/substitute.py by construction. It is
+ * reachable only by a planted call.
+ *
+ * THE SECTION NAME CARRIES A SUFFIX ON PURPOSE. rom3.ld gathers
+ * `KEEP(*(.rom3_shim))` BEFORE `KEEP(*(.rom3_shim.*))`, and the C
+ * shims all force the unsuffixed name, so a raw `.section .rom3_shim`
+ * here sorted ahead of every one of them and took $30000 - the window
+ * base, which exists to hold an rts so that a stray jump there
+ * returns instead of landing inside a shim. With the suffix this is
+ * gathered last and the base keeps its rts. */
+__asm__(
+    ".section .rom3_shim.slow160f6,\"ax\"\n"
+    ".globl rom3_slow160f6\n"
+    ".type rom3_slow160f6,@function\n"
+    "rom3_slow160f6:\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    nop\n"
+    "    jmp 0x160f6:l\n"
+    ".size rom3_slow160f6,.-rom3_slow160f6\n"
+);
