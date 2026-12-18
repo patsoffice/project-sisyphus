@@ -327,7 +327,7 @@ static void v_pos(void)
     put16(mem, TPREC + 4, 0x0030);
     mem[TPREC + 10] = 0;
     put16(mem, H97E, 0x0040);
-    sis_textpos(TPREC);
+    sis_textpos((struct sis_hud_rec *)SIS_AT(TPREC));
     check(get16(mem, G690) == 0x0100u, "e0 g0");
     check(get16(mem, G692) == 0x0200u, "e0 g2");
     check(get32(mem, TPREC + 6) == 0x0188FF44u, "e0 pack");
@@ -335,7 +335,7 @@ static void v_pos(void)
     fresh();
     put16(mem, TPREC, 0x0100);
     mem[TPREC + 10] = 0xFF;
-    sis_textpos(TPREC);
+    sis_textpos((struct sis_hud_rec *)SIS_AT(TPREC));
     check(get16(mem, G690) == 0 && get32(mem, TPREC + 6) == 0,
           "e1 skip");
 }

@@ -647,6 +647,48 @@ SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
 #define SIS_PLAYER_AT(f) ((uint32_t)offsetof(struct sis_player_rec, f))
 #define SIS_PLAYER_STRIDE ((uint32_t)sizeof(struct sis_player_rec))
 
+/* ---- the HUD record: two on a $0C stride at sis_hudrec ----
+ *
+ * NO PREFIX. This kind does NOT embed sis_rec_head - it is twelve
+ * bytes with its own shape, which is why it is declared here rather
+ * than composed. The map already knew the array: sis_hudrec says "two
+ * HUD records type $2A indexes on a $0C stride", and $189E2 walks the
+ * same base against sis_nslots, so there is one per player.
+ *
+ * EVERY FIELD IS READ OFF $18A1E, which is the whole of what touches
+ * it, and every width is an instruction rather than an inference:
+ * $18A3A and $18A3C are `move.w` out of +$0 and +$2, $18A48 a `move.w`
+ * out of +$4, $18A7E a `move.l` into +$6, and $18A32 a `cmpi.b` on +$A.
+ * The twelfth byte is not touched by anything.
+ *
+ * THE ORDER PAIR IS THE GAME'S ONE SHAPE FOR THIS, computed the same
+ * way in three places: hi is (pos_y - pos_x) + $88 and lo is
+ * sis_h97e + height + $54 - (pos_x + pos_y)/2. sis_pubreq writes it to
+ * a drive record's +$4E and $18972 to its own record's +$0C. */
+struct sis_hud_rec {
+    /* THE PAIR THE DISPLAY GLOBALS TAKE: $18A3A copies these two
+     * straight to sis_dispblock's +$26 and +$28, the same cells
+     * sis_pubreq's pub_x and pub_y are. */
+    uint8_t pos_x[2];        /* +$0 */
+    uint8_t pos_y[2];        /* +$2 */
+    uint8_t height[2];       /* +$4  added to sis_h97e for lo */
+    uint8_t order[4];        /* +$6  hi<<16 | lo */
+    /* MINUS ONE IS DEAD, and it is the routine's first test - a record
+     * holding $FF is skipped before the display globals are touched at
+     * all, so a dead entry cannot disturb the pair. */
+    uint8_t live;            /* +$A */
+    uint8_t pad;             /* +$B  nothing reads it */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_hud_rec, pos_y) == 0x2);
+SIS_CT_ASSERT(offsetof(struct sis_hud_rec, height) == 0x4);
+SIS_CT_ASSERT(offsetof(struct sis_hud_rec, order) == 0x6);
+SIS_CT_ASSERT(offsetof(struct sis_hud_rec, live) == 0xA);
+SIS_CT_ASSERT(sizeof(struct sis_hud_rec) == 0x0C);
+
+#define SIS_HUD_AT(f) ((uint32_t)offsetof(struct sis_hud_rec, f))
+#define SIS_HUD_STRIDE ((uint32_t)sizeof(struct sis_hud_rec))
+
 /* ---- the actor record: four on a $60 stride at $401302 ----
  *
  * $1493C holds the base as an immediate and steps it by $60 four

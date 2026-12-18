@@ -13,6 +13,7 @@
 
 #include "membus.h"
 #include "memmap.h"
+#include "records.h"
 
 /* Thin wrappers over src/membus.h, matching the moves in t6g,
  * dchain, slots, respawn, script and bios: the byte assembly used
@@ -77,7 +78,7 @@ void sis_189e2(const struct sis_189e2 *t)
     if (text_u16(mem, t->gate) != 0u)
         return;
     while ((int16_t)(int8_t)i != (int16_t)text_u16(mem, t->count)) {
-        sis_textpos(t->recs + (uint32_t)i * 0x0Cu);
+        sis_textpos((struct sis_hud_rec *)SIS_AT(t->recs) + i);
         i = (uint8_t)(i + 1u);
     }
 }
@@ -94,9 +95,8 @@ void sis_189e2(const struct sis_189e2 *t)
  * $400690/$400692 and then reads those cells rather than the registers
  * it had them in, so a caller watching the pair sees them land. The
  * read-back is kept for that reason. */
-void sis_textpos(uint32_t rec)
+void sis_textpos(struct sis_hud_rec *r)
 {
-    uint8_t *r = SIS_AT(rec);
     uint8_t *ga = SIS_AT(SIS_DISPBLOCK_ADDR + 0x26u);
     uint8_t *gb = SIS_AT(SIS_DISPBLOCK_ADDR + 0x28u);
     uint16_t a;
@@ -105,18 +105,18 @@ void sis_textpos(uint32_t rec)
     int32_t avg;
     uint16_t lo;
 
-    if ((int8_t)r[10] == -1)
+    if ((int8_t)r->live == -1)
         return;
-    text_put16(ga, 0, text_u16(r, 0));
-    text_put16(gb, 0, text_u16(r, 2));
+    text_put16(ga, 0, rd_be16(r->pos_x));
+    text_put16(gb, 0, rd_be16(r->pos_y));
     a = text_u16(ga, 0);
     b = text_u16(gb, 0);
     hi = (uint16_t)((uint16_t)(b - a) + 0x88u);
     avg = ((int32_t)(int16_t)a + (int32_t)(int16_t)b) >> 1;
-    lo = (uint16_t)(text_u16(r, 4) +
+    lo = (uint16_t)(rd_be16(r->height) +
                     text_u16(SIS_AT(SIS_H97E_ADDR), 0) +
                     0x54u - (uint16_t)avg);
-    text_put32(r, 6, ((uint32_t)hi << 16) | lo);
+    wr_be32(r->order, ((uint32_t)hi << 16) | lo);
 }
 
 /* Attrition path: queue the respawn request, stage the award,

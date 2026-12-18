@@ -1553,7 +1553,7 @@ __attribute__((section(".rom3_shim"))) void rom3_180be(void)
  * does the same for that reason. */
 __attribute__((section(".rom3_shim"))) void rom3_18a1e(uint32_t rec)
 {
-    sis_textpos(rec);
+    sis_textpos((struct sis_hud_rec *)ROM3_SLOT(rec));
 }
 
 /* $26B2A: load one level's table, then the fixed palette tail.

@@ -20,6 +20,11 @@
 
 #include "script.h"
 
+/* A FORWARD DECLARATION, not an include, for the reason slots.h and
+ * phys.h both give: pulling records.h in drags membus.h with it, and a
+ * pointer parameter needs only the tag. */
+struct sis_hud_rec;
+
 /* Transition tables: the state word cell, the current and
  * next scroll pair cells, the attr byte cell, the
  * state-indexed text table, the velocity byte tables, the
@@ -66,7 +71,11 @@ void sis_text(uint8_t *mem, uint32_t slot,
  * word - are all instruction literals inside $18A1E, so they
  * come from the map and the record is the only thing a caller
  * supplies. The shim is a single jmp as a result. */
-void sis_textpos(uint32_t rec);
+/* THE HUD RECORD, twelve bytes at sis_hudrec, which the map already
+ * named: "two HUD records type $2A indexes on a $0C stride". This kind
+ * does not embed sis_rec_head - it has its own shape, and records.h
+ * carries the instruction behind every one of its widths. */
+void sis_textpos(struct sis_hud_rec *r);
 
 /* Text position walk (FUN_000189E2): unless the word at `gate`
  * is ZERO the routine returns, and otherwise it hands each

@@ -228,7 +228,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                             mem[rec + 10u] = 0;
                             if (cls == 3)
                                 mem[rec + 10u] = 1;
-                            sis_textpos(rec);
+                            sis_textpos((struct sis_hud_rec *)SIS_AT(rec));
                             sis_spawnrec(mem, 0x2A,
                                          (int)(int8_t)mem[slot + 0x19u],
                                          &d->spn);
