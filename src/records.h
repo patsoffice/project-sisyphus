@@ -177,6 +177,118 @@ SIS_CT_ASSERT(sizeof(struct sis_drive_rec) == 0x56);
  * loop both count to and neither derives. */
 #define SIS_DRIVE_COUNT 25
 
+/* ---- the marble record: two on a $7C stride at sis_marbrec ----
+ *
+ * TYPE 2, AND THE STEEL MARBLES. Settled 2026-12-17 by replaying a
+ * full game: both records go live only on levels 2, 4 and 6, which
+ * is exactly where their per-level spawn lists have entries, and
+ * level 1's list is empty - the reason this array read dead for so
+ * long. docs/record-format.md carries the measurement. The map cell
+ * was already called sis_marbrec, which turns out to have been
+ * right.
+ *
+ * EVERY FIELD HERE IS WRITTEN BY ONE ROUTINE, the spawner at $15A12
+ * (sis_marbplace), and that is where the citations point. It is the
+ * best-attested record in this header for that reason: one writer,
+ * read straight off the ROM.
+ *
+ * THE HEAD IS CONFIRMED FROM THE OTHER SIDE. The spawner writes the
+ * spawn position to +$0C and +$10, which sis_rec_head already calls
+ * pos_x and pos_y, and the list entry's attr byte to +$1B, which it
+ * already calls spawn_attr. Neither name was chosen with this
+ * routine in view. */
+struct sis_marble_rec {
+    struct sis_rec_head h;   /* +$00..+$1B */
+    uint8_t unk_1C[2];
+    uint8_t clear_1E[4];     /* +$1E  $15B1E zeroes it */
+    uint8_t clear_22[4];     /* +$22  $15B1A zeroes it */
+    uint8_t unk_26[0x10];
+    uint8_t flag36;          /* +$36  $15B0E clears it */
+    uint8_t unk_37;
+    /* FIVE SLOTS ON THE SAME STRIDE 6 AS A GRAPH NODE, which is why
+     * $15B32 clears them with `mulu #6`. Only each slot's leading
+     * word is cleared, not all six bytes. */
+    uint8_t trail[5][6];     /* +$38..+$55 */
+    uint8_t flag56;          /* +$56  $15B26 clears it */
+    uint8_t unk_57;
+    uint8_t flag58;          /* +$58  $15B2A clears it */
+    uint8_t unk_59[0x0E];
+    uint8_t flag67;          /* +$67  $15B22 clears it */
+    uint8_t unk_68[4];
+    uint8_t word6C[2];       /* +$6C  $15AFA writes $FFFF */
+    /* THE NAVIGATION GRAPH, stored twice: a fixed base and a cursor
+     * that moves through it. $15A74 writes the same pointer to both.
+     * The blocks are lists of sis_spawn_node, $FF-terminated. */
+    uint8_t def_base[4];     /* +$6E */
+    uint8_t def_cur[4];      /* +$72 */
+    /* THE TRIGGER SPAN, copied from the list entry's first two
+     * bytes. $15B72 walks the live records asking whether a tile
+     * falls inside it, so it is a query key, not a position. */
+    uint8_t span_lo[2];      /* +$76 */
+    uint8_t span_hi[2];      /* +$78 */
+    uint8_t unk_7A[2];
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_1E) == 0x1E);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_22) == 0x22);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag36) == 0x36);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, trail) == 0x38);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag56) == 0x56);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag58) == 0x58);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag67) == 0x67);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, word6C) == 0x6C);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, def_base) == 0x6E);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, def_cur) == 0x72);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, span_lo) == 0x76);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, span_hi) == 0x78);
+SIS_CT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);
+
+#define SIS_MARBLE_AT(f) ((uint32_t)offsetof(struct sis_marble_rec, f))
+#define SIS_MARBLE_STRIDE ((uint32_t)sizeof(struct sis_marble_rec))
+/* Two of them, which $158CC hardcodes rather than reading the player
+ * count - and which is also the most entries any level's spawn list
+ * holds. The array is sized to its busiest level. */
+#define SIS_MARBLE_COUNT 2
+
+/* ---- the spawn list, which is ROM data and not RAM ----
+ *
+ * FIVE ARRAYS ARE POPULATED THIS WAY, by near-identical routines
+ * that index a per-level table with `$400394 * 4` and walk an
+ * $FF-terminated list: the drive records, the Munchers, the marbles
+ * here, the acid pools and the players. Only the drive records use a
+ * 6-byte entry; the rest use this one. docs/record-format.md tables
+ * the five. */
+struct sis_spawn_entry {
+    uint8_t lo;              /* +$0  trigger span, -> +$76 */
+    uint8_t hi;              /* +$1  trigger span, -> +$78 */
+    uint8_t def[4];          /* +$2  the graph, -> +$6E and +$72 */
+    uint8_t attr;            /* +$6  -> +$1B spawn_attr */
+    uint8_t pad;             /* +$7  always zero in every list */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_spawn_entry, def) == 0x2);
+SIS_CT_ASSERT(offsetof(struct sis_spawn_entry, attr) == 0x6);
+SIS_CT_ASSERT(sizeof(struct sis_spawn_entry) == 0x8);
+
+#define SIS_SPAWN_AT(f) ((uint32_t)offsetof(struct sis_spawn_entry, f))
+#define SIS_SPAWN_STRIDE ((uint32_t)sizeof(struct sis_spawn_entry))
+
+/* A NODE OF THE GRAPH a spawn entry points at: a tile and FOUR exits
+ * back into the same list, $FF-terminated. Node 0 is where the
+ * object appears - $15AAC turns its x and y into a position with
+ * `<< $13` plus $40000, which centres it in the cell - and the rest
+ * is the network it then roams. */
+struct sis_spawn_node {
+    uint8_t x;               /* +$0 */
+    uint8_t y;               /* +$1 */
+    uint8_t exit[4];         /* +$2 */
+};
+
+SIS_CT_ASSERT(sizeof(struct sis_spawn_node) == 0x6);
+
+#define SIS_NODE_AT(f) ((uint32_t)offsetof(struct sis_spawn_node, f))
+#define SIS_NODE_STRIDE ((uint32_t)sizeof(struct sis_spawn_node))
+
 /* ---- the player slot: two on a $E2 stride at $400018 ----
  *
  * TYPE 1, the largest kind. Only what has been READ is named; the
