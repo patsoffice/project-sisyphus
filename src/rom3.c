@@ -1470,7 +1470,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_15c46(uint32_t slot)
  * agree on at that point. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_12dae(uint32_t rec)
 {
-    return sis_ptrmatch(rec);
+    return sis_ptrmatch((const struct sis_spawn_entry *)ROM3_SLOT(rec));
 }
 
 /* $180BE: publish the busier player's effort pair.

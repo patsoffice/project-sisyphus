@@ -1434,7 +1434,7 @@ static void live_ptr(unsigned int k, uint32_t ptr)
 
 static int32_t run_ptr(void)
 {
-    return sis_ptrmatch(O_REC);
+    return sis_ptrmatch((const struct sis_spawn_entry *)SIS_AT(O_REC));
 }
 
 static void base_near(void)

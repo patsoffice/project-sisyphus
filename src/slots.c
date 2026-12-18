@@ -960,19 +960,36 @@ void sis_recclr(struct sis_recclr *t)
  * THE TABLE GEOMETRY IS THE ROM'S TOO: 25 records of stride $56,
  * which $12DE4 counts with `cmpi.b #0x19,D1b` against a $56 added to
  * A1 each pass. The one caller left in src/ supplies nothing but the
- * record. */
+ * record.
+ *
+ * BOTH SIDES ARE TYPED, and they are DIFFERENT kinds, which is the
+ * whole of what this routine does. What it scans is the drive array -
+ * SIS_DRIVE_COUNT and the $56 stride are that record's own sizeof, so
+ * the geometry above is now asserted rather than restated. What it is
+ * HANDED is a SPAWN LIST ENTRY, not a record at all: `rec` was a name
+ * for the thing $12DFA walks, and the only field read is its `def`
+ * pointer at +$2, the same one sis_transplant reaches through
+ * SIS_SPAWN_AT(def) two routines down.
+ *
+ * SIX BYTES, NOT EIGHT, on this one list. sis_spawn_entry is declared
+ * $8 because every other spawner's entries are, and $12DFA's carry no
+ * attr - so only the first six bytes of what this points at exist.
+ * Reading `def` stays inside them; reading `attr` would not, and
+ * nothing here does. */
 SIS_PLACE(".text.setup")
-int32_t sis_ptrmatch(uint32_t rec)
+int32_t sis_ptrmatch(const struct sis_spawn_entry *e)
 {
-    uint32_t want = setup_u32(SIS_AT(rec), 2u);
+    uint32_t want = rd_be32(e->def);
+    const struct sis_drive_rec *tab =
+        (const struct sis_drive_rec *)SIS_AT(SIS_CELLS_ADDR);
     unsigned int i;
 
-    for (i = 0; i < 25u; i++) {
-        const uint8_t *s = SIS_AT(SIS_CELLS_ADDR + i * 0x56u);
+    for (i = 0; i < SIS_DRIVE_COUNT; i++) {
+        const struct sis_drive_rec *s = tab + i;
 
-        if (s[0x18] == 1 &&
-            (setup_u32(s, 0x3Au) == want ||
-             (want == 0 && s[0x1F] == 0x0Cu)))
+        if (s->h.status == 1 &&
+            (rd_be32(s->script_src) == want ||
+             (want == 0 && s->flavor == 0x0Cu)))
             return 1;
     }
     return 0;
@@ -1007,7 +1024,7 @@ void sis_transplant(int c1, int c2)
         int8_t b0 = (int8_t)at_b(e);
         int8_t b1 = (int8_t)at_b(e + 1u);
 
-        if (sis_ptrmatch(e) == 0 &&
+        if (sis_ptrmatch((const struct sis_spawn_entry *)SIS_AT(e)) == 0 &&
             (c2 == (int)b0 || c2 == (int)b1) &&
             (c1 < (int)b0 || (int)b1 < c1)) {
             /* SIX-BYTE ENTRIES, the only spawner's that are: two

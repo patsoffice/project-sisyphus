@@ -24,6 +24,7 @@
 struct sis_rec_head;
 struct sis_player_rec;
 struct sis_drive_rec;
+struct sis_spawn_entry;
 struct sis_marble_rec;
 
 /* Marble dispatch context structs owned elsewhere: the
@@ -524,7 +525,10 @@ void sis_recclr(struct sis_recclr *t);
  * the record: its table is the instruction literal $400A9C,
  * which the map names SIS_CELLS_ADDR, and the base was the
  * zero one. The shim is a single jmp as a result. */
-int32_t sis_ptrmatch(uint32_t rec);
+/* A SPAWN LIST ENTRY, not a record: the only field read is `def`, and
+ * what the routine SCANS is the drive array. The two kinds were both
+ * spelled as addresses before. */
+int32_t sis_ptrmatch(const struct sis_spawn_entry *e);
 
 /* Space-scan terminator (FUN_00028F28): scan up to n
  * bytes for the first space and replace it with NUL,
