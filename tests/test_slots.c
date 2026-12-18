@@ -3885,17 +3885,14 @@ int main(void)
 #define SV_STATE 0x024u
         static uint8_t vmem[0x400];
         struct sis_251de_calls vcalls;
-        struct sis_1bbaa varm;
         struct sis_251de sv;
 
-        memset(&varm, 0, sizeof varm);
         memset(&sv, 0, sizeof sv);
         sv.mem = vmem;
         sv.slots = SV_SLOTS;
         sv.nplay = SV_NPLAY;
         sv.level = SV_LEVEL;
         sv.state = SV_STATE;
-        sv.arm = &varm;
         sv.calls = &vcalls;
 
         /* Two idle slots and nobody finished: nothing reaches

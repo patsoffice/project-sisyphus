@@ -876,7 +876,6 @@ struct sis_251de_calls {
 
 /* Defined in dchain.h and respawn.h, which this header does not
  * include; slots.c has both by the time it uses them. */
-struct sis_1bbaa;
 struct sis_17934;
 struct sis_respawn;
 
@@ -896,7 +895,6 @@ struct sis_251de {
     uint32_t accflag;  /* the award's flag byte */
     uint32_t awtab2;   /* and its two tables */
     uint32_t awtab3;
-    const struct sis_1bbaa *arm;
     const struct sis_17934 *land;
     const struct sis_respawn *rsp;
     struct sis_251de_calls *calls;

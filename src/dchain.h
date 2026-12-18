@@ -41,22 +41,13 @@ void sis_1bb08(uint8_t *mem, uint32_t slot,
  * threshold byte table, the class-list long table, the
  * slot count word, the compare byte, and the slot base
  * (stride $E2). */
-struct sis_1bbaa {
-    uint32_t state;
-    uint32_t flag;
-    uint32_t thresh;
-    uint32_t classes;
-    uint32_t count;
-    uint32_t cmp;
-    uint32_t base;
-};
 
 /* $1BBAA: slot-loop guard leaf. When the flag is armed,
  * the state threshold clears the compare byte, and a
  * live mode-0 slot in the 2 < word < 7 window names a
  * listed class, disarm the flag and mark every live slot
  * at +0xCB. */
-void sis_1bbaa(uint8_t *mem, const struct sis_1bbaa *t);
+void sis_1bbaa(void);
 
 /* $17934 context: the respawn tables for the extent
  * rebuild, the ground fold, and the proximity scan,

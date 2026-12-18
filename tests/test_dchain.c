@@ -26,15 +26,20 @@
  * leaving it at 0x082A staged a byte the routine no longer looks at
  * and the packed order pair came out of a zero instead. */
 #define H97E SIS_H97E_ADDR
-#define THRESH 0x0300u
-#define CLASSES 0x0310u
+/* THE REAL CELLS, because sis_1bbaa lost both its context and its
+ * `mem` and reaches all seven through SIS_AT. These names are shared
+ * with the other fixtures in this file, which wire them into contexts
+ * that are still passed - repointing them keeps the staging and the
+ * wiring consistent rather than splitting them. */
+#define THRESH 0x24A94u            /* $1BBD0, a byte per state */
+#define CLASSES 0x24AAEu           /* $1BBB6, a long per state */
 #define LIST 0x0320u
 #define LIST2 0x0330u
-#define SBASE 0x0400u
-#define STATE 0x0500u
-#define FLAG 0x0502u
-#define COUNT 0x0504u
-#define CMP 0x0506u
+#define SBASE SIS_SLOTS_ADDR       /* $1BBEC, stride $E2 */
+#define STATE SIS_LEVEL_ADDR       /* $1BBAE, and again at $1BBCA */
+#define FLAG 0x40076Cu             /* $1BBC0 tst, $1BC32 clear */
+#define COUNT SIS_NSLOTS_ADDR      /* $1BC60 and $1BC78 bounds */
+#define CMP 0x400444u              /* $1BBDA compare byte */
 
 /* SIZED TO THE REAL CELLS, as test_script.c already is. sis_pubreq
  * lost its context and reaches the publish-request pair through
@@ -81,10 +86,6 @@ static void put32(uint32_t off, uint32_t v)
 
 static const struct sis_1bb08 PUB = {
     G690, G692, DISP,
-};
-
-static const struct sis_1bbaa GUARD = {
-    STATE, FLAG, THRESH, CLASSES, COUNT, CMP, SBASE,
 };
 
 #define SEA2A 0x0700u
@@ -656,7 +657,7 @@ int main(void)
     base_fixture();
     poke_slot(0, 1, 0, 0x09u, 5);
     poke_slot(1, 1, 0, 0x0Bu, 3);
-    sis_1bbaa(mem, &GUARD);
+    sis_1bbaa();
     check(mem[FLAG] == 0, "A1 disarm");
     check(mem[SBASE + 0xCBu] == 1, "A1 mark0");
     check(mem[SBASE + 0xE2u + 0xCBu] == 1, "A1 sweep1");
@@ -666,7 +667,7 @@ int main(void)
     mem[FLAG] = 0;
     poke_slot(0, 1, 0, 0x09u, 5);
     poke_slot(1, 1, 0, 0x0Au, 3);
-    sis_1bbaa(mem, &GUARD);
+    sis_1bbaa();
     check(mem[FLAG] == 0, "A2 flag stays");
     check(mem[SBASE + 0xCBu] == 0, "A2 no mark");
 
@@ -674,7 +675,7 @@ int main(void)
     base_fixture();
     mem[THRESH + 1u] = 0x00u;
     poke_slot(0, 1, 0, 0x09u, 5);
-    sis_1bbaa(mem, &GUARD);
+    sis_1bbaa();
     check(mem[FLAG] == 1, "A3 gated");
     check(mem[SBASE + 0xCBu] == 0, "A3 no mark");
 
@@ -682,7 +683,7 @@ int main(void)
     base_fixture();
     put32(CLASSES + 4u, LIST2);
     poke_slot(0, 1, 0, 0x09u, 5);
-    sis_1bbaa(mem, &GUARD);
+    sis_1bbaa();
     check(mem[FLAG] == 1, "A4 empty list");
     check(mem[SBASE + 0xCBu] == 0, "A4 no mark");
 
@@ -690,7 +691,7 @@ int main(void)
     base_fixture();
     poke_slot(0, 1, 0, 0x09u, 7);
     poke_slot(1, 1, 0, 0x0Au, 2);
-    sis_1bbaa(mem, &GUARD);
+    sis_1bbaa();
     check(mem[FLAG] == 1, "A5 bounds miss");
     check(mem[SBASE + 0xCBu] == 0, "A5 no mark0");
     check(mem[SBASE + 0xE2u + 0xCBu] == 0, "A5 no mark1");
@@ -699,7 +700,7 @@ int main(void)
     base_fixture();
     poke_slot(0, 0, 0, 0x09u, 5);
     poke_slot(1, 1, 3, 0x0Au, 5);
-    sis_1bbaa(mem, &GUARD);
+    sis_1bbaa();
     check(mem[FLAG] == 1, "A6 status mode miss");
     check(mem[SBASE + 0xCBu] == 0, "A6 no mark0");
     check(mem[SBASE + 0xE2u + 0xCBu] == 0, "A6 no mark1");
@@ -709,7 +710,7 @@ int main(void)
     put16(COUNT, 1);
     poke_slot(0, 1, 0, 0x0Bu, 5);
     poke_slot(1, 1, 0, 0x09u, 5);
-    sis_1bbaa(mem, &GUARD);
+    sis_1bbaa();
     check(mem[FLAG] == 1, "A7 count trip");
     check(mem[SBASE + 0xE2u + 0xCBu] == 0, "A7 unscanned");
 

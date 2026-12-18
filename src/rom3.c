@@ -2386,19 +2386,10 @@ __attribute__((section(".rom3_shim"))) void rom3_12dfa(int p1, int p2)
  * them off a live board and read the other three out of the
  * listing. Spelled again here rather than shared because that
  * object is the board image's. */
-static const struct sis_1bbaa rom3_arm = {
-    SIS_LEVEL_ADDR,      /* $1BBAE, and again at $1BBCA */
-    0x40076Cu,           /* $1BBC0 tst, $1BC32 clear */
-    0x24A94u,            /* $1BBD0, a byte per state */
-    0x24AAEu,            /* $1BBB6, a long per state */
-    SIS_NSLOTS_ADDR,     /* $1BC60 and $1BC78 loop bounds */
-    0x400444u,           /* $1BBDA compare byte */
-    SIS_SLOTS_ADDR       /* $1BBEC, stride $E2 */
-};
 
 __attribute__((section(".rom3_shim"))) void rom3_1bbaa(void)
 {
-    sis_1bbaa(ROM3_MEM, &rom3_arm);
+    sis_1bbaa();
 }
 
 /* $1B5C2: fold a slot's velocity through the support flags and ask

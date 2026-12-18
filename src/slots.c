@@ -4525,7 +4525,7 @@ void sis_251de(const struct sis_251de *t)
     uint8_t done = 0;
     uint8_t p = 0;
 
-    sis_1bbaa(mem, t->arm);
+    sis_1bbaa();
     while ((int16_t)(int8_t)p != (int16_t)setup_u16(mem, t->nplay)) {
         uint32_t s = t->slots + (uint32_t)p * 0xE2u;
 

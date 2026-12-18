@@ -239,15 +239,6 @@ struct sis_251de_calls sis_board_251de_calls;
  * flag is clear on a cold board, so only `state`, `classes`,
  * `flag` and `base` show up there; the other three come from
  * the listing. */
-static const struct sis_1bbaa board_arm = {
-    .state = 0x400394u,   /* $1BBAE, and again at $1BBCA */
-    .flag = 0x40076Cu,    /* $1BBC0 tst, $1BC32 clear */
-    .thresh = 0x24A94u,   /* $1BBD0, a byte per state */
-    .classes = 0x24AAEu,  /* $1BBB6, a long per state */
-    .count = 0x400396u,   /* $1BC60 and $1BC78 loop bounds */
-    .cmp = 0x400444u,     /* $1BBDA compare byte */
-    .base = 0x400018u     /* $1BBEC, stride $E2 */
-};
 
 /* $251DE walks the player slots once a frame. Its guard leaf
  * runs unconditionally, so THAT part is exercised on this board
@@ -287,7 +278,8 @@ const struct sis_251de board_251de = {
     .accflag = 0x40039Cu, /* $2861C, as the kill block has it */
     .awtab2 = 0x23CD4u,   /* $285C2 award deltas */
     .awtab3 = 0x23CF6u,   /* $285DE award longs */
-    .arm = &board_arm,
+    /* .arm is gone with board_arm: sis_1bbaa names its seven cells
+     * itself now, so sis_251de has nothing to hand it. */
     .land = NULL,         /* declined; the slots are dead */
     .rsp = board_19baa.ground,
     .calls = &sis_board_251de_calls

@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "membus.h"
+#include "memmap.h"
 #include "rand.h"
 #include "script.h"
 #include "slots.h"
@@ -48,39 +49,54 @@ void sis_1bb08(uint8_t *mem, uint32_t slot,
     sis_pubsplit(t->disp);
 }
 
-void sis_1bbaa(uint8_t *mem, const struct sis_1bbaa *t)
+/* $1BBAA's seven cells. NO CONTEXT and NO `mem`, so rom3_1bbaa is one
+ * jmp: every one is a fact about the board, and the proof is that
+ * board_rsp.c's board_arm held the SAME seven as rom3.c's rom3_arm,
+ * spelled as literals where the other spelled them as map names -
+ * 0x400394 against SIS_LEVEL_ADDR, 0x400396 against SIS_NSLOTS_ADDR,
+ * 0x400018 against SIS_SLOTS_ADDR, and the four ROM tables identical
+ * in both. */
+#define ARM_STATE SIS_LEVEL_ADDR      /* $1BBAE, and again at $1BBCA */
+#define ARM_FLAG 0x40076Cu            /* $1BBC0 tst, $1BC32 clear */
+#define ARM_THRESH 0x24A94u           /* $1BBD0, a byte per state */
+#define ARM_CLASSES 0x24AAEu          /* $1BBB6, a long per state */
+#define ARM_COUNT SIS_NSLOTS_ADDR     /* $1BC60 and $1BC78 bounds */
+#define ARM_CMP 0x400444u             /* $1BBDA compare byte */
+#define ARM_BASE SIS_SLOTS_ADDR       /* $1BBEC, stride $E2 */
+
+void sis_1bbaa(void)
 {
-    uint32_t state = (uint32_t)dchain_u16(mem, t->state);
+    uint32_t state = (uint32_t)at_u16(ARM_STATE);
     uint32_t head;
     int n;
     int i;
     int fired = 0;
 
-    if (mem[t->flag] == 0)
+    if (at_b(ARM_FLAG) == 0)
         return;
     /* Unsigned gate: the ROM branches away on lower-or-same. */
-    if (mem[t->thresh + state] <= mem[t->cmp])
+    if (at_b(ARM_THRESH + state) <= at_b(ARM_CMP))
         return;
-    head = dchain_u32(mem, t->classes + state * 4u);
-    if (mem[head] == 0xFFu)
+    head = at_u32(ARM_CLASSES + state * 4u);
+    if (at_b(head) == 0xFFu)
         return;
     /* The ROM walks a wrapping byte counter against the count
      * word, so counts past a byte wrap hang it the way the
      * $15BD0 count does; the port iterates the count and
      * terminates instead. */
-    n = (int)(int16_t)dchain_u16(mem, t->count);
+    n = (int)(int16_t)at_u16(ARM_COUNT);
     for (i = 0; i < n; i++) {
-        uint32_t s = t->base + (uint32_t)i * 0xE2u;
+        uint32_t s = ARM_BASE + (uint32_t)i * 0xE2u;
         uint32_t q;
 
-        if (mem[s + 0x18u] != 1 || mem[s + 0x1Au] != 0)
+        if (at_b(s + 0x18u) != 1 || at_b(s + 0x1Au) != 0)
             continue;
-        if (!((int16_t)dchain_u16(mem, s + 0x6Au) > 2 &&
-              (int16_t)dchain_u16(mem, s + 0x6Au) < 7))
+        if (!((int16_t)at_u16(s + 0x6Au) > 2 &&
+              (int16_t)at_u16(s + 0x6Au) < 7))
             continue;
         q = head;
-        while (mem[q] != 0xFFu) {
-            if (mem[q] == mem[s + 0x1Bu]) {
+        while (at_b(q) != 0xFFu) {
+            if (at_b(q) == at_b(s + 0x1Bu)) {
                 fired = 1;
                 break;
             }
@@ -89,12 +105,12 @@ void sis_1bbaa(uint8_t *mem, const struct sis_1bbaa *t)
     }
     if (!fired)
         return;
-    mem[t->flag] = 0;
+    *SIS_AT(ARM_FLAG) = 0;
     for (i = 0; i < n; i++) {
-        uint32_t s = t->base + (uint32_t)i * 0xE2u;
+        uint32_t s = ARM_BASE + (uint32_t)i * 0xE2u;
 
-        if (mem[s + 0x18u] == 1)
-            mem[s + 0xCBu] = 1;
+        if (at_b(s + 0x18u) == 1)
+            *SIS_AT(s + 0xCBu) = 1;
     }
 }
 
