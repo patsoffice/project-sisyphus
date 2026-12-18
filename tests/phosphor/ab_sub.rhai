@@ -278,6 +278,29 @@ for r in ROUTINES {
     // exercised than before and less visible, which is a property of
     // climbing the call graph rather than a fault. `watch` names the
     // port symbol to break on when that has happened.
+    // RETIRED ROWS. Pairing by call index assumes the nth call on one
+    // machine is the nth on the other, and that holds only while a
+    // routine's entry state is stable across the frame our cycle cost
+    // shifts the substituted run by. For a routine fed by a CONTINUOUS
+    // quantity - $160F6 takes the ground height, a ramp falling $8000
+    // a frame - it never holds: the control's call N carries the value
+    // of our call N-1, so every call differs with nothing wrong, and
+    // the cells such a routine writes are that same trajectory one
+    // step along. `pairing: "state"` does not help, because it matches
+    // on the reads too and the reads are the drifting state.
+    //
+    // THE DRIFT ONLY GROWS as more routines are substituted, so this
+    // list is expected to grow with it. A retired row is still
+    // MEASURED by ab_cycles, which compares cost and not state and so
+    // does not care when the two machines are; what it loses is the
+    // correctness oracle, and the host differential is what carries
+    // that routine instead. Retiring is not silencing: the reason
+    // belongs in the row, and `make check-sub` prints the name.
+    if r.abtest == false {
+        print("  $" + r.name + " retired: not ab-testable under drift");
+        checked.push("$" + r.name);
+        continue;
+    }
     let shim = if r.watch == () { "rom3_" + r.name.to_lower() } else { r.watch };
     let warm = if r.warmup == () { WARMUP } else { r.warmup };
     let a = record(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm,

@@ -37,6 +37,8 @@ SPREAD_RE = re.compile(r"^\s*spread: ")
 BODY_RE = re.compile(r"^\s*body (\d+) cycles -- ([0-9.]+)x")
 BODY_NOTE_RE = re.compile(r"^\s*body is the whole window: ")
 NOTE_RE = re.compile(r"^\s*note: ")
+# A row the drift has made uncomparable: reported, but not a result.
+RETIRED_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) retired: ")
 
 
 def read_logs(paths):
@@ -66,9 +68,22 @@ def report_sub(expect, logs):
                 print(f"  ${name} ok: {m.group(2)} calls agree")
             elif NOTE_RE.match(line):
                 print(line)
-    return seen, (
+    retired = []
+    for name in expect:
+        for line in logs.get(name, []):
+            m = RETIRED_RE.match(line)
+            if m and m.group(1).upper() == name:
+                retired.append("$" + name)
+                print(line)
+    tail = ""
+    if retired:
+        tail = (
+            f"; {len(retired)} retired as not ab-testable under drift "
+            f"({shown(retired)}), checked by their host differentials"
+        )
+    return seen + retired, (
         f"ab_sub ok: {len(seen)} routines ({shown(seen)}), {total} "
-        "calls, agreeing on arguments, reads, writes and answer"
+        "calls, agreeing on arguments, reads, writes and answer" + tail
     )
 
 
