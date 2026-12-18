@@ -102,7 +102,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     }
     *f666 = 0;
     *f668 = 0;
-    sis_bounce(mem + slot, &d->bnc);
+    sis_bounce(mem + slot);
     /* sis_bounce sets these two through its own mem pointer,
      * which is why they are cleared first and read here;
      * cppcheck's value flow does not follow the aliasing and

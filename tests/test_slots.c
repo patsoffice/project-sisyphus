@@ -23,6 +23,15 @@
 #define SF_ORDER (SF_EXT + 0x20u)
 #define SF_IMAGE (SF_ORDER + 0x20u)
 
+/* The cells sis_bounce reaches besides the display block: the sound
+ * pair, and the two velocity-changed flags. $400666 and $400668 have
+ * no map name - they are two bare bytes below the block - so they are
+ * spelled here the way src/slots.c spells them. */
+#define BNC_DIS SIS_SND_DISABLE_ADDR
+#define BNC_LATCH SIS_SND_LATCH_ADDR
+#define BNC_F66 0x400666u
+#define BNC_F68 0x400668u
+
 static int failures = 0;
 
 static void check(int cond, const char *label)
@@ -784,11 +793,6 @@ static void atl_shell_init(struct sis_121b8 *d)
     d->sup.dis = H_DISQ;
     d->sup.latch = H_LATCH;
     d->sup.t0 = H_SUPT0;
-    d->bnc.disp = H_DISP;
-    d->bnc.dis = H_DISQ;
-    d->bnc.latch = H_LATCH;
-    d->bnc.f66 = H_F666;
-    d->bnc.f68 = H_F668;
 }
 
 /* Mover tables: the slots stay non-primary on every path
@@ -4532,7 +4536,7 @@ int main(void)
     {
         /* Each bounce direction, the quiet floor, and the
          * sign noop that sets no flags. */
-        static uint8_t mem[0x500];
+        uint8_t *mem = calloc(SF_IMAGE, 1u);
         static uint8_t slot[0x20];
         static const struct {
             const char *tag;
@@ -4597,34 +4601,45 @@ int main(void)
             { "bnc noop", 0x02, 1, 2, 7, 0, 0, 100, 50,
               100u, 50u, 0u, 0u, 0, 0, 0 },
         };
-        struct sis_bounce sp;
         unsigned int i;
 
-        for (i = 0; i < 18; i++) {
-            memset(mem, 0, sizeof mem);
+        /* REAL ADDRESSES, because sis_bounce takes no context now and
+         * reaches all five cells through SIS_AT. Same calloc-from-the-
+         * map pattern the presupport blocks use, and the same bases:
+         * the display block is SF_DISP, and the sound pair and the two
+         * velocity-changed flags are where the board keeps them. */
+        if (mem == NULL) {
+            printf("FAIL no memory for the bounce image\n");
+            failures++;
+            return failures;
+        }
         sis_host_image = mem;
-            bnc_base(mem, 0x100, slot, rows[i].vx, rows[i].vy);
-            mem[0x100 + rows[i].foff] = rows[i].fval;
-            put16(mem, 0x100 + 0x34, rows[i].g9e);
-            put16(mem, 0x100 + 0x36, rows[i].ga0);
-            put16(mem, 0x100 + 0x30,
+        for (i = 0; i < 18; i++) {
+            memset(mem + SF_DISP, 0, 0x40u);
+            mem[BNC_DIS] = 0;
+            mem[BNC_DIS + 1] = 0;
+            mem[BNC_LATCH] = 0;
+            mem[BNC_F66] = 0;
+            mem[BNC_F68] = 0;
+            bnc_base(mem, SF_DISP, slot, rows[i].vx, rows[i].vy);
+            mem[SF_DISP + rows[i].foff] = rows[i].fval;
+            put16(mem, SF_DISP + 0x34, rows[i].g9e);
+            put16(mem, SF_DISP + 0x36, rows[i].ga0);
+            put16(mem, SF_DISP + 0x30,
                   (uint16_t)(100 + rows[i].d69a));
-            put16(mem, 0x100 + 0x32,
+            put16(mem, SF_DISP + 0x32,
                   (uint16_t)(200 + rows[i].d69c));
-            sp.disp = 0x100;
-            sp.dis = 0x10;
-            sp.latch = 0x11;
-            sp.f66 = 0x20;
-            sp.f68 = 0x21;
-            sis_bounce(slot, &sp);
+            sis_bounce(slot);
             check(get32(slot, 0) == rows[i].ex, rows[i].tag);
             check(get32(slot, 4) == rows[i].ey, rows[i].tag);
             check(get32(slot, 0x0C) == rows[i].ec, rows[i].tag);
             check(get32(slot, 0x10) == rows[i].ed, rows[i].tag);
-            check(mem[0x20] == rows[i].f66, rows[i].tag);
-            check(mem[0x21] == rows[i].f68, rows[i].tag);
-            check(mem[0x11] == rows[i].latch, rows[i].tag);
+            check(mem[BNC_F66] == rows[i].f66, rows[i].tag);
+            check(mem[BNC_F68] == rows[i].f68, rows[i].tag);
+            check(mem[BNC_LATCH] == rows[i].latch, rows[i].tag);
         }
+        free(mem);
+        sis_host_image = NULL;
     }
 
     {

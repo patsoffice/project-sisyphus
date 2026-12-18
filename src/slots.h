@@ -1354,21 +1354,18 @@ int32_t sis_negabs32(int32_t v);
  * carries the support flags, tile positions, sub-tiles,
  * heights, and position snapshots at 0x66A-relative offsets
  * (FUN_0001b5c2). */
-struct sis_bounce {
-    /* NO `mem`: sis_bounce reaches every cell absolutely. `disp`
-     * stays so the host fixture can relocate the block. */
-    uint32_t disp;
-    uint32_t dis;
-    uint32_t latch;
-    uint32_t f66;
-    uint32_t f68;
-};
-
 /* Velocity bounce: fold each velocity component through abs
  * or negative abs per the support flags, publish changed
  * components with position snapshots, and request the bounce
- * sound when anything changed (FUN_0001b5c2). */
-void sis_bounce(uint8_t *slot, const struct sis_bounce *t);
+ * sound when anything changed (FUN_0001b5c2).
+ *
+ * NO CONTEXT. struct sis_bounce held five addresses and every one was
+ * a fact about the board - the display block, the sound pair, and the
+ * two velocity-changed flags - so rom3_1b5c2 is a bare jmp and the
+ * wrapper went from 77 cycles to 12. `disp` was the last field with a
+ * reason to exist, and the reason was that one host fixture relocated
+ * the block to $100; that block stages the real address now. */
+void sis_bounce(uint8_t *slot);
 
 /* Sequence stepper: pick the sprite sequence pointer from the
  * slot mode, movement direction, and nearby waypoint target,

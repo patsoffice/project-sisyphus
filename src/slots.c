@@ -2349,7 +2349,17 @@ int32_t sis_negabs32(int32_t v)
     return v;
 }
 
-void sis_bounce(uint8_t *slot, const struct sis_bounce *t)
+/* THE VELOCITY-CHANGED FLAGS, and they have no map name because they
+ * are two bare bytes below the display block. $1B8CE writes them and
+ * $1B8E2/$1B8EC test them before the $158AC request. NOT $40069E and
+ * $4006A0, which are the fold's comparison inputs, read with CMP.W at
+ * $1B708 and written as WORDS by $1BB5A/$1BB6A - wiring those here was
+ * wrong once and the A/B row could not catch it, because the publish
+ * never fired at the warmup the row used. */
+#define BOUNCE_F66 0x400666u
+#define BOUNCE_F68 0x400668u
+
+void sis_bounce(uint8_t *slot)
 {
     /* THE LOCALS ARE NAMED FOR THEIR FIELDS NOW, not their addresses.
      * They were g9a, g96, g9e, h74 and so on - a letter plus the low
@@ -2363,12 +2373,15 @@ void sis_bounce(uint8_t *slot, const struct sis_bounce *t)
      *
      * d_x AND d_y ARE DELTAS, disp_1a less tile_x and disp_1c less
      * tile_y, and the folds below test them against 1, -1 and 0. */
-    /* NO `mem`. Every cell this touches is absolute - disp is
-     * $40066A on a board, f66 and f68 are $400666 and $400668 -
-     * so the at_ family reaches them directly and the context
-     * carries no image pointer. disp STAYS a field because the
-     * host fixture relocates the block to $100. */
-    uint32_t disp = t->disp;
+    /* NO CONTEXT AT ALL, so rom3_1b5c2 is one jmp. Every cell this
+     * touches is a fact about the board rather than a caller's choice:
+     * the display block at $40066A, which $1B5CA loads into A3 and
+     * keeps there, and the two velocity-changed flags at $400666 and
+     * $400668. The host fixture used to relocate the block to $100 and
+     * that was the only reason `disp` stayed a field; it stages the
+     * real addresses now, the way every other absolute-reading block
+     * in the suite does. */
+    uint32_t disp = SIS_DISPBLOCK_ADDR;
     int16_t disp_1a = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1A));
     int16_t disp_1c = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1C));
     int16_t tile_x = (int16_t)at_u16(disp + SIS_DISP_AT(pub.tile_x));
@@ -2430,17 +2443,17 @@ void sis_bounce(uint8_t *slot, const struct sis_bounce *t)
         vx = sis_abs32(vx);
     }
     if (vx != (int32_t)setup_u32(slot, 0)) {
-        *SIS_AT(t->f66) = 1;
+        *SIS_AT(BOUNCE_F66) = 1;
         setup_put32(slot, 0x0C, at_u32(disp + SIS_DISP_AT(pub.save_x)));
         setup_put32(slot, 0, (uint32_t)vx);
     }
     if (vy != (int32_t)setup_u32(slot, 4)) {
-        *SIS_AT(t->f68) = 1;
+        *SIS_AT(BOUNCE_F68) = 1;
         setup_put32(slot, 0x10, at_u32(disp + SIS_DISP_AT(pub.save_y)));
         setup_put32(slot, 4, (uint32_t)vy);
     }
-    if (at_b(t->f66) != 0 || at_b(t->f68) != 0)
-        sis_sound(t->dis, t->latch, 0x34);
+    if (at_b(BOUNCE_F66) != 0 || at_b(BOUNCE_F68) != 0)
+        sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x34);
 }
 
 /* Enemy movement implementation. The pattern below is probe,

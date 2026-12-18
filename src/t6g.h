@@ -188,7 +188,6 @@ struct sis_121b8 {
      * cross-call state beyond the RAM the scan itself
      * threads. */
     struct sis_support sup;
-    struct sis_bounce bnc;
     struct sis_caught cat;
     struct sis_snatch snt;
     struct sis_foe foe;

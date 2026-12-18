@@ -2437,26 +2437,17 @@ __attribute__((section(".rom3_shim"))) void rom3_1bbaa(void)
  * $40066A IS THE DISPLAY BLOCK and the routine reaches the support
  * flags, sub-tiles, heights and position snapshots as displacements
  * off it - $1B5CA loads it into A3 and keeps it there. The two
- * velocity-changed flags are $40069E and $4006A0, which $1B5D6 and
- * $1B708 name, and the sound pair is the one board_rsp.c already
- * proved at $158AC. */
-static const struct sis_bounce rom3_bounce = {
-    SIS_DISPBLOCK_ADDR,  /* $1B5CA */
-    0x4003B8u,           /* $158AC disable word */
-    SIS_SND_LATCH_ADDR,
-    /* THE CHANGED FLAGS ARE $400666 AND $400668, which $1B8CE
-     * writes and $1B8E2/$1B8EC test before the $158AC request.
-     * NOT $40069E/$4006A0 - those are the fold's comparison
-     * inputs, read with CMP.W at $1B708 and written as WORDS by
-     * $1BB5A/$1BB6A. Wiring them here was wrong and the row could
-     * not catch it, because the publish never fired at warmup. */
-    0x400666u,           /* $1B8E2 */
-    0x400668u            /* $1B8CE, $1B8EC */
-};
-
+ * velocity-changed flags are $400666 and $400668, and the sound pair
+ * is the one board_rsp.c already proved at $158AC.
+ *
+ * NO CONTEXT, so this is a bare jmp: all five cells were facts about
+ * the board and src/slots.c names them itself now, which took the
+ * wrapper from 77 cycles to 12. The note about which pair of flags is
+ * the right one moved there with them, since that is where a future
+ * reader will be standing. */
 __attribute__((section(".rom3_shim"))) void rom3_1b5c2(uint32_t slot)
 {
-    sis_bounce(ROM3_SLOT(slot), &rom3_bounce);
+    sis_bounce(ROM3_SLOT(slot));
 }
 
 /* $160F6's four wired cells. The extent table it indexes is $401C28,

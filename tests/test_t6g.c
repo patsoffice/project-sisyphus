@@ -389,12 +389,6 @@ static void base_121b8w(struct sis_121b8 *d)
     d->sup.dis = DISQ;
     d->sup.latch = LATCH;
     d->sup.t0 = SUPT0;
-    memset(&d->bnc, 0, sizeof d->bnc);
-    d->bnc.disp = DISP;
-    d->bnc.dis = DISQ;
-    d->bnc.latch = LATCH;
-    d->bnc.f66 = W666;
-    d->bnc.f68 = W668;
     memset(&d->cat, 0, sizeof d->cat);
     d->cat.mem = mem;
     d->cat.dis = DISQ;
