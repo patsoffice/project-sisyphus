@@ -573,14 +573,10 @@ __attribute__((section(".rom3_shim"))) void rom3_1bb50(void)
  * Zero arguments; the table is an instruction literal, sis_drivetab in
  * the map. `mem` is a field of this context rather than an argument,
  * which is why the struct carries ROM3_MEM. */
-static const struct sis_freescan rom3_freescan = {
-    .mem = ROM3_MEM,
-    .tab_addr = SIS_DRIVETAB_ADDR
-};
 
 __attribute__((section(".rom3_shim"))) int32_t rom3_12d6e(void)
 {
-    return sis_freescan(&rom3_freescan);
+    return sis_freescan(SIS_DRIVETAB_ADDR);
 }
 
 /* $26B10: copy 32 words into the color RAM base.

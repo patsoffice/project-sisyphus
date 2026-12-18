@@ -326,12 +326,10 @@ static void base_scan(uint8_t s0, uint8_t s1, uint8_t s2)
 
 static int32_t run_scan(void)
 {
-    struct sis_freescan t;
-
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.tab_addr = F_TAB;
-    return sis_freescan(&t);
+    /* sis_freescan takes the table base and nothing else now; the
+     * image it reads through is sis_host_image, which this file arms
+     * once. */
+    return sis_freescan(F_TAB);
 }
 
 /* $1599A fixture map, mirroring tests/models/setup_model.py:

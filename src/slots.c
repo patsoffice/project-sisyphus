@@ -330,15 +330,20 @@ void sis_curseed(struct sis_curseed *t)
  * trip count. Lands in .text.setup with the other setup
  * leaves. */
 SIS_PLACE(".text.setup")
-int32_t sis_freescan(const struct sis_freescan *t)
+/* NO CONTEXT AND NO `mem`. The struct held exactly two members and one
+ * was the image pointer; the other, the table base, VARIES by caller -
+ * $12D6E scans the drive table and sis_plantrec whichever its own
+ * context names - so it stays, as the argument it always was in
+ * substance. A two-member context whose only real member is a
+ * parameter is a parameter with extra steps. */
+int32_t sis_freescan(uint32_t tab_addr)
 {
-    const uint8_t *mem = t->mem;
     unsigned int c = 0;
 
     for (;;) {
-        uint32_t rec = setup_u32(mem, t->tab_addr + c * 4u);
+        uint32_t rec = at_u32(tab_addr + c * 4u);
 
-        if (mem[rec + 0x18u] == 0)
+        if (at_b(rec + 0x18u) == 0)
             return (int32_t)rec;
         c++;
         if (c == 25u)
@@ -700,12 +705,8 @@ int32_t sis_marbmatch(const struct sis_marbmatch *t)
 SIS_PLACE(".text.setup")
 void sis_plantrec(const struct sis_plantrec *t)
 {
-    struct sis_freescan find;
-    int32_t rec;
+    int32_t rec = sis_freescan(t->ftab_addr);
 
-    find.mem = t->mem;
-    find.tab_addr = t->ftab_addr;
-    rec = sis_freescan(&find);
     if (rec != -1)
         sis_recctl((uint32_t)rec, 0, t->ptr_addr);
 }
@@ -993,12 +994,9 @@ void sis_transplant(int c1, int c2, const struct sis_transplant *t)
     uint32_t k;
 
     while ((int8_t)mem[e] != -1 && !done) {
-        struct sis_freescan scan;
         int8_t b0 = (int8_t)mem[e];
         int8_t b1 = (int8_t)mem[e + 1u];
 
-        scan.mem = mem;
-        scan.tab_addr = t->ptab_addr;
         if (sis_ptrmatch(e) == 0 &&
             (c2 == (int)b0 || c2 == (int)b1) &&
             (c1 < (int)b0 || (int)b1 < c1)) {
@@ -1018,7 +1016,7 @@ void sis_transplant(int c1, int c2, const struct sis_transplant *t)
 
                 setup_put16(mem, t->randcell, st);
                 for (j = 0; j < 4u; j++) {
-                    int32_t rec = sis_freescan(&scan);
+                    int32_t rec = sis_freescan(t->ptab_addr);
 
                     if (rec == -1) {
                         done = 1;
@@ -1034,7 +1032,7 @@ void sis_transplant(int c1, int c2, const struct sis_transplant *t)
                                setup_u32(mem, sub + (uint32_t)j * 4u));
                 }
             } else {
-                int32_t rec = sis_freescan(&scan);
+                int32_t rec = sis_freescan(t->ptab_addr);
 
                 if (rec == -1) {
                     done = 1;
