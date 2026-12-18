@@ -1645,24 +1645,10 @@ void sis_recctl(uint32_t rec, int32_t sub, uint32_t ptr);
  * records through the rand-indexed sub-table when its
  * pointer is null), then unplant stale drive records
  * through sub 1. All addresses are mem offsets. */
-struct sis_transplant {
-    uint8_t *mem;
-    uint32_t lvl_tab;
-    /* AN ADDRESS, NOT A VALUE. $12E06 reads $400394 itself, as all
-     * four sibling spawners do, so holding the level as a uint16_t
-     * meant a caller had to keep it fresh and nothing did. */
-    uint32_t lvl_idx;
-    uint32_t sub_tab;
-    uint32_t base9c;
-    uint32_t ptab_addr;
-    uint32_t randcell;
-    /* sis_recctl's four cells were a struct here. They are map cells
-     * read in place now, which is what collapsed its shim. */
-};
 
 /* THE CLASS PAIR IS AN ARGUMENT, as it is for sis_marbplace and
  * sis_foeplace: $12DFE and $12E02 take it off the stack. */
-void sis_transplant(int c1, int c2, const struct sis_transplant *t);
+void sis_transplant(int c1, int c2);
 
 /* The neighbour scan used to be ported a SECOND time here, as
  * sis_nearscan over a context struct. It is gone: sis_foe_overlap

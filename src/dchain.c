@@ -963,7 +963,7 @@ void sis_144e4(uint8_t *mem, int p1, int p2,
         sis_marbplace((int)c1, (int)c2, &t->marb);
         sis_foeplace((int)c1, (int)c2, &t->foe);
         sis_17346(mem, (int)c1, (int)c2, &t->acid);
-        sis_transplant((int)c1, (int)c2, &t->drive);
+        sis_transplant((int)c1, (int)c2);
         lvl = dchain_u16(mem, t->lvl);
         if (lvl == 3) {
             if (c1 < 0x29 && 0x28 < c2)

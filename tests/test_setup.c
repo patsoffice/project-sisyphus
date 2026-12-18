@@ -283,7 +283,12 @@ static void run_setup(void)
 #define H_COUNT 0x23C2u
 #define H_F75E 0x23C4u
 #define H_F75C 0x23C5u
-#define H_BASE 0x1A40u
+/* THE REAL RECORD BLOCK, because sis_transplant lost its context
+ * and reaches the 25 drive records through SIS_AT. H_N and
+ * H_STRIDE still describe it - 25 at a $56 stride - and every
+ * fixture here that stages a record through H_BASE follows along,
+ * which keeps the base and the routines reading it in step. */
+#define H_BASE SIS_CELLS_ADDR
 #define H_N 25u
 #define H_STRIDE 0x56u
 #define H_COPY_DST 0x22A0u
@@ -963,15 +968,15 @@ static void run_place(int c1, int c2, int full)
 /* $12DFA fixture map, mirroring tests/models/setup_model.py:
  * pointer table, four plant records, two-level table,
  * two entry tables, and the rand-indexed sub-table. */
-#define D_PTAB 0x3400u
+#define D_PTAB 0x1F016u    /* $12D7C free-scan pointers */
 #define D_REC 0x3464u
 #define D_STRIDE 0x56u
 #define D_N 4u
-#define D_LVL 0x35BCu
+#define D_LVL 0x1DEC0u     /* $12E0E per-level lists */
 #define D_LV0 0x35C4u
 #define D_LV1 0x35D0u
-#define D_SUB 0x35D2u
-#define D_RCELL 0x3612u
+#define D_SUB 0x1DED8u     /* $12E5E sub-tables */
+#define D_RCELL 0x4003A6u  /* the LFSR seed */
 /* The level word $12E06 reads. It used to ride in the context as a
  * uint16_t; the routine takes an ADDRESS now, like its four sibling
  * spawners, so the fixture needs a cell to put it in. First free
@@ -983,15 +988,15 @@ static void run_place(int c1, int c2, int full)
 /* $12DFA fixture map, mirroring tests/models/setup_model.py:
  * pointer table, four plant records, two-level table,
  * two entry tables, and the rand-indexed sub-table. */
-#define D_PTAB 0x3400u
+#define D_PTAB 0x1F016u    /* $12D7C free-scan pointers */
 #define D_REC 0x3464u
 #define D_STRIDE 0x56u
 #define D_N 4u
-#define D_LVL 0x35BCu
+#define D_LVL 0x1DEC0u     /* $12E0E per-level lists */
 #define D_LV0 0x35C4u
 #define D_LV1 0x35D0u
-#define D_SUB 0x35D2u
-#define D_RCELL 0x3612u
+#define D_SUB 0x1DED8u     /* $12E5E sub-tables */
+#define D_RCELL 0x4003A6u  /* the LFSR seed */
 #define D_SEED 0x1234u
 #define D_E0PTR 0x1E000u
 
@@ -1739,20 +1744,13 @@ static void run_2678(void)
 
 static void run_dfa(unsigned int level, int c1, int c2)
 {
-    struct sis_transplant t;
-
-    memset(&t, 0, sizeof t);
-    t.mem = mem_image;
-    t.lvl_tab = D_LVL;
-    put16(mem_image, D_LVIDX, (uint16_t)level);
-    t.lvl_idx = D_LVIDX;
-    t.sub_tab = D_SUB;
-    t.base9c = H_BASE;
-    t.ptab_addr = D_PTAB;
-    t.randcell = D_RCELL;
-    /* ctl's four cells were wired here; sis_recctl reads them out of
-     * the map now. */
-    sis_transplant(c1, c2, &t);
+    /* NOTHING TO WIRE. sis_transplant lost its context with its
+     * `mem`, so the only thing this still has to do is put the level
+     * where the routine reads it - the map's cell, like the four
+     * sibling spawners. ctl's four cells went the same way earlier;
+     * sis_recctl reads them out of the map too. */
+    put16(mem_image, SIS_LEVEL_ADDR, (uint16_t)level);
+    sis_transplant(c1, c2);
 }
 
 /* The $12FD0 context, shared by run_helper and the round-prep
@@ -1951,7 +1949,7 @@ static void check_region(const char *label, uint32_t base,
  * grows to 0x4500 for the Q_ block ending at 0x41D3. */
 #define Q_GTAB 0x3E00u
 #define Q_GTERM 0x3E20u
-#define Q_GRAND 0x3E22u
+#define Q_GRAND 0x4003A6u  /* the LFSR seed, shared */
 #define Q_18R 0x3E24u
 #define Q_18STRIDE 0x28u
 #define Q_18T0 0x3F8Cu
@@ -2304,16 +2302,10 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.acid.spawn = &q_spn_g;
     t.acid.unq = Q_GQ;
     t.acid.unt1 = Q_GT1;
-    t.drive.mem = mem_image;
-    t.drive.lvl_tab = D_LVL;
-    put16(mem_image, D_LVIDX, (uint16_t)level);
-    t.drive.lvl_idx = D_LVIDX;
-    t.drive.sub_tab = D_SUB;
-    t.drive.base9c = H_BASE;
-    t.drive.ptab_addr = D_PTAB;
-    t.drive.randcell = Q_GRAND;
-    /* drive's four recctl cells were wired here; the routine reads
-     * them out of the map now. */
+    /* .drive is gone with sis_transplant's context; only the level
+     * still needs placing, and it goes in the map's cell. drive's
+     * four recctl cells went the same way earlier. */
+    put16(mem_image, SIS_LEVEL_ADDR, (uint16_t)level);
     t.seed.rec = Q_18R;
     t.seed.randcell = Q_GRAND;
     t.seed.foe = q_foe_s;

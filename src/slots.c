@@ -984,63 +984,73 @@ int32_t sis_ptrmatch(uint32_t rec)
  * 25 the exact sweep trip total. Lands in .text.setup
  * with the other setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_transplant(int c1, int c2, const struct sis_transplant *t)
+/* $12DFA's cells, named here rather than carried. The level word is
+ * the map's, as all four sibling spawners read it; the three ROM
+ * tables and the LFSR seed are the addresses rom3.c and board.c both
+ * spelled. `mem` goes with the context - sis_freescan losing its own
+ * is what made that possible, since this routine built one per
+ * iteration of the walk. */
+#define TRANS_LVLTAB 0x1DEC0u   /* $12E0E, the per-level spawn lists */
+#define TRANS_SUBTAB 0x1DED8u   /* $12E5E, four sixteen-byte tables */
+#define TRANS_PTAB 0x1F016u     /* $12D7C, the free scan's pointers */
+#define TRANS_RAND 0x4003A6u    /* the LFSR seed, as $17346 has it */
+
+void sis_transplant(int c1, int c2)
 {
-    uint8_t *mem = t->mem;
     uint16_t lvoff =
-        (uint16_t)((unsigned int)setup_u16(mem, t->lvl_idx) * 4u);
-    uint32_t e = setup_u32(mem, t->lvl_tab + lvoff);
+        (uint16_t)((unsigned int)at_u16(SIS_LEVEL_ADDR) * 4u);
+    uint32_t e = at_u32(TRANS_LVLTAB + lvoff);
     int done = 0;
     uint32_t k;
 
-    while ((int8_t)mem[e] != -1 && !done) {
-        int8_t b0 = (int8_t)mem[e];
-        int8_t b1 = (int8_t)mem[e + 1u];
+    while ((int8_t)at_b(e) != -1 && !done) {
+        int8_t b0 = (int8_t)at_b(e);
+        int8_t b1 = (int8_t)at_b(e + 1u);
 
         if (sis_ptrmatch(e) == 0 &&
             (c2 == (int)b0 || c2 == (int)b1) &&
             (c1 < (int)b0 || (int)b1 < c1)) {
             /* SIX-BYTE ENTRIES, the only spawner's that are: two
              * span bytes and a pointer, with no attr. */
-            uint32_t ptr = setup_u32(mem, e + SIS_SPAWN_AT(def));
+            uint32_t ptr = at_u32(e + SIS_SPAWN_AT(def));
 
             if (ptr == 0) {
                 /* A NULL POINTER TAKES THE RANDOM ARM: the flip
                  * picks one of FOUR sixteen-byte sub-tables and the
                  * loop plants all four of its longs, so one entry
                  * arms four scripts at once. */
-                uint16_t st = setup_u16(mem, t->randcell);
+                uint16_t st = at_u16(TRANS_RAND);
                 uint32_t sub =
-                    t->sub_tab + (uint32_t)sis_rand(&st, 4u) * 16u;
+                    TRANS_SUBTAB + (uint32_t)sis_rand(&st, 4u) * 16u;
                 unsigned int j;
 
-                setup_put16(mem, t->randcell, st);
+                at_put16(TRANS_RAND, st);
                 for (j = 0; j < 4u; j++) {
-                    int32_t rec = sis_freescan(t->ptab_addr);
+                    int32_t rec = sis_freescan(TRANS_PTAB);
 
                     if (rec == -1) {
                         done = 1;
                         break;
                     }
-                    setup_put16(mem,
+                    at_put16(
                                 (uint32_t)rec + SIS_DRIVE_AT(span_lo),
                                 (uint16_t)(int16_t)b0);
-                    setup_put16(mem,
+                    at_put16(
                                 (uint32_t)rec + SIS_DRIVE_AT(span_hi),
                                 (uint16_t)(int16_t)b1);
                     sis_recctl((uint32_t)rec, 0,
-                               setup_u32(mem, sub + (uint32_t)j * 4u));
+                               at_u32(sub + (uint32_t)j * 4u));
                 }
             } else {
-                int32_t rec = sis_freescan(t->ptab_addr);
+                int32_t rec = sis_freescan(TRANS_PTAB);
 
                 if (rec == -1) {
                     done = 1;
                 } else {
-                    setup_put16(mem,
+                    at_put16(
                                 (uint32_t)rec + SIS_DRIVE_AT(span_lo),
                                 (uint16_t)(int16_t)b0);
-                    setup_put16(mem,
+                    at_put16(
                                 (uint32_t)rec + SIS_DRIVE_AT(span_hi),
                                 (uint16_t)(int16_t)b1);
                     sis_recctl((uint32_t)rec, 0, ptr);
@@ -1051,11 +1061,11 @@ void sis_transplant(int c1, int c2, const struct sis_transplant *t)
     }
     /* The sweep: sub-op 1 unplants what the marble has left. */
     for (k = 0; k < SIS_DRIVE_COUNT; k++) {
-        uint32_t s = t->base9c + k * SIS_DRIVE_STRIDE;
-        int lo = (int)(int16_t)setup_u16(mem, s + SIS_DRIVE_AT(span_lo));
-        int hi = (int)(int16_t)setup_u16(mem, s + SIS_DRIVE_AT(span_hi));
+        uint32_t s = SIS_CELLS_ADDR + k * SIS_DRIVE_STRIDE;
+        int lo = (int)(int16_t)at_u16(s + SIS_DRIVE_AT(span_lo));
+        int hi = (int)(int16_t)at_u16(s + SIS_DRIVE_AT(span_hi));
 
-        if (mem[s + SIS_REC_AT(status)] == 1 &&
+        if (at_b(s + SIS_REC_AT(status)) == 1 &&
             ((c1 == lo && c2 < lo) || (c1 == hi && hi < c2)))
             sis_recctl(s, 1, 0);
     }

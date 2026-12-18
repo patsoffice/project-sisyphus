@@ -2344,19 +2344,10 @@ __attribute__((section(".rom3_shim"))) void rom3_17346(int p1, int p2)
  * EVERY LEVEL HAS ENTRIES, level 1 included with thirteen, so this
  * one needs no unusual warmup - unlike $17346, whose pools exist
  * only on levels 3 and 6. */
-static const struct sis_transplant rom3_transplant = {
-    ROM3_MEM,
-    0x1DEC0u,            /* $12E0E, the per-level spawn lists */
-    SIS_LEVEL_ADDR,      /* $12E06 */
-    0x1DED8u,            /* $12E5E, the four sixteen-byte sub-tables */
-    SIS_CELLS_ADDR,      /* $12EE6, the 25 drive records */
-    0x1F016u,            /* $12D7C, the free scan's pointer table */
-    0x4003A6u            /* the LFSR seed, as $17346 has it */
-};
 
 __attribute__((section(".rom3_shim"))) void rom3_12dfa(int p1, int p2)
 {
-    sis_transplant(p1, p2, &rom3_transplant);
+    sis_transplant(p1, p2);
 }
 
 /* $1BBAA: the slot-loop guard leaf.

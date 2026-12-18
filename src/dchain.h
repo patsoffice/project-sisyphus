@@ -393,7 +393,6 @@ struct sis_144e4 {
     struct sis_marbplace marb;
     struct sis_foeplace foe;
     struct sis_17346 acid;
-    struct sis_transplant drive;
     struct sis_18ffa seed;
     struct sis_recclr clear;
     uint32_t qpush_qc;
