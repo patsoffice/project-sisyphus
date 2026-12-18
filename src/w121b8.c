@@ -91,7 +91,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         uint32_t sum = t6g_u32(mem, slot) + t6g_u32(mem, slot + 4u);
         int32_t avg = (int32_t)sum >> 1;
 
-        sis_swapvel(mem + slot);
+        sis_swapvel((struct sis_rec_head *)(mem + slot));
         t6g_put32(mem, slot + 0x0Cu, t6g_u32(mem, d->t.g684));
         t6g_put32(mem, slot + 0x10u, t6g_u32(mem, d->t.g688));
         t6g_put32(mem, slot + 0x0Cu,
@@ -102,7 +102,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     }
     *f666 = 0;
     *f668 = 0;
-    sis_bounce(mem + slot);
+    sis_bounce((struct sis_rec_head *)(mem + slot));
     /* sis_bounce sets these two through its own mem pointer,
      * which is why they are cleared first and read here;
      * cppcheck's value flow does not follow the aliasing and
@@ -259,7 +259,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         sst.parity = d->sst.parity;
         sis_gate(mem + slot, primary, &sst, &d->sgt);
     }
-    sis_tilt(mem + slot);
+    sis_tilt((struct sis_rec_head *)(mem + slot));
     if (mem[slot + 0x36u] == 0) {
         int mc = shell_mode(mem[slot + 0x58u]);
 

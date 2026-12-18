@@ -2343,13 +2343,13 @@ void sis_supflags(void)
         wr_be16(d + o, (uint16_t)(int16_t)((int16_t)rd_be16(d + o) - p94));
 }
 
-void sis_swapvel(uint8_t *slot)
+void sis_swapvel(struct sis_rec_head *slot)
 {
-    uint32_t v0 = setup_u32(slot, 0);
-    uint32_t v1 = setup_u32(slot, 4);
+    uint32_t v0 = rd_be32(slot->vel_x);
+    uint32_t v1 = rd_be32(slot->vel_y);
 
-    setup_put32(slot, 0, v1);
-    setup_put32(slot, 4, v0);
+    wr_be32(slot->vel_x, v1);
+    wr_be32(slot->vel_y, v0);
 }
 
 void sis_turnvel(uint8_t *slot)
@@ -2387,7 +2387,7 @@ int32_t sis_negabs32(int32_t v)
 #define BOUNCE_F66 0x400666u
 #define BOUNCE_F68 0x400668u
 
-void sis_bounce(uint8_t *slot)
+void sis_bounce(struct sis_rec_head *slot)
 {
     /* THE LOCALS ARE NAMED FOR THEIR FIELDS NOW, not their addresses.
      * They were g9a, g96, g9e, h74 and so on - a letter plus the low
@@ -2427,8 +2427,8 @@ void sis_bounce(uint8_t *slot)
     int support = (int)at_b(disp);
     int16_t d_x = (int16_t)(disp_1a - tile_x);
     int16_t d_y = (int16_t)(disp_1c - tile_y);
-    int32_t vx = (int32_t)setup_u32(slot, 0);
-    int32_t vy = (int32_t)setup_u32(slot, 4);
+    int32_t vx = (int32_t)rd_be32(slot->vel_x);
+    int32_t vy = (int32_t)rd_be32(slot->vel_y);
 
     if ((at_b(disp + SIS_DISP_AT(dir0)) != 0 && at_b(disp + SIS_DISP_AT(dir0)) < 3 &&
          sub_x < 4 && 3 < height0) ||
@@ -2470,15 +2470,15 @@ void sis_bounce(uint8_t *slot)
         vy = sis_abs32(vy);
         vx = sis_abs32(vx);
     }
-    if (vx != (int32_t)setup_u32(slot, 0)) {
+    if (vx != (int32_t)rd_be32(slot->vel_x)) {
         *SIS_AT(BOUNCE_F66) = 1;
-        setup_put32(slot, 0x0C, at_u32(disp + SIS_DISP_AT(pub.save_x)));
-        setup_put32(slot, 0, (uint32_t)vx);
+        wr_be32(slot->pos_x, at_u32(disp + SIS_DISP_AT(pub.save_x)));
+        wr_be32(slot->vel_x, (uint32_t)vx);
     }
-    if (vy != (int32_t)setup_u32(slot, 4)) {
+    if (vy != (int32_t)rd_be32(slot->vel_y)) {
         *SIS_AT(BOUNCE_F68) = 1;
-        setup_put32(slot, 0x10, at_u32(disp + SIS_DISP_AT(pub.save_y)));
-        setup_put32(slot, 4, (uint32_t)vy);
+        wr_be32(slot->pos_y, at_u32(disp + SIS_DISP_AT(pub.save_y)));
+        wr_be32(slot->vel_y, (uint32_t)vy);
     }
     if (at_b(BOUNCE_F66) != 0 || at_b(BOUNCE_F68) != 0)
         sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x34);
@@ -5021,7 +5021,7 @@ static inline int16_t tilt_h(uint32_t off)
     return at_s16(SIS_DISPBLOCK_ADDR + off);
 }
 
-void sis_tilt(uint8_t *slot)
+void sis_tilt(struct sis_rec_head *slot)
 {
     /* THE ONLY THING THE ROM PASSES IS THE SLOT, at (8,A6) behind
      * the link.w. Both of the addresses this used to be handed are
@@ -5067,8 +5067,8 @@ void sis_tilt(uint8_t *slot)
     int16_t s6 =
         (int16_t)(-(int32_t)at_s16(SIS_TILTTAB_ADDR + (uint32_t)c4 * 2u));
     int16_t s2 = at_s16(SIS_TILTTAB_ADDR + (uint32_t)fa1 * 2u);
-    int32_t vx = (int32_t)setup_u32(slot, 0);
-    int32_t vy = (int32_t)setup_u32(slot, 4);
+    int32_t vx = (int32_t)rd_be32(slot->vel_x);
+    int32_t vy = (int32_t)rd_be32(slot->vel_y);
 
     /* EACH GATE READS WHAT IT NEEDS, WHEN IT NEEDS IT, and the order
      * is the ROM's: $170E6 is tst.b/beq on the flag, $170EE the
@@ -5110,8 +5110,8 @@ void sis_tilt(uint8_t *slot)
         vy += s2;
         vx += s1;
     }
-    setup_put32(slot, 0, (uint32_t)vx);
-    setup_put32(slot, 4, (uint32_t)vy);
+    wr_be32(slot->vel_x, (uint32_t)vx);
+    wr_be32(slot->vel_y, (uint32_t)vy);
 }
 
 void sis_holes(uint8_t *slot, const struct sis_holes *t)

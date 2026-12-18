@@ -461,7 +461,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1b5a6(int32_t v)
  * argument IS the pointer. */
 __attribute__((section(".rom3_shim"))) void rom3_12886(uint32_t slot)
 {
-    sis_swapvel(ROM3_SLOT(slot));
+    sis_swapvel((struct sis_rec_head *)ROM3_SLOT(slot));
 }
 
 /* $18DCA: advance the bouncing objects, reflecting them off the edges.
@@ -1317,7 +1317,7 @@ __attribute__((section(".rom3_shim"))) void rom3_12f44(uint32_t rec,
  * moving into the port. */
 __attribute__((section(".rom3_shim"))) void rom3_1706c(uint32_t slot)
 {
-    sis_tilt(ROM3_SLOT(slot));
+    sis_tilt((struct sis_rec_head *)ROM3_SLOT(slot));
 }
 
 /* $1605C: dispatch on a slot's mode byte. Thirty instructions, one
@@ -2368,7 +2368,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1bbaa(void)
  * reader will be standing. */
 __attribute__((section(".rom3_shim"))) void rom3_1b5c2(uint32_t slot)
 {
-    sis_bounce(ROM3_SLOT(slot));
+    sis_bounce((struct sis_rec_head *)ROM3_SLOT(slot));
 }
 
 /* $160F6's four wired cells. The extent table it indexes is $401C28,

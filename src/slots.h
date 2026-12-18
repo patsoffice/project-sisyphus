@@ -1242,6 +1242,15 @@ void sis_killslot(uint8_t *slot, uint8_t *mem,
  * and wr_w. A pointer parameter needs only the tag. */
 struct sis_player_rec;
 
+/* THE SHARED HEAD, for the routines that touch NOTHING ELSE. Six of
+ * the ones in ROM3 reach only +$00 to +$1B - the two velocity longs,
+ * the two position longs, the ground and the mode - which is the
+ * prefix every record type composes. `struct sis_rec_head *` is the
+ * honest type for them and a better one than naming a record would
+ * be: it says they work on ANY record, which is why the ROM calls
+ * them across types. */
+struct sis_rec_head;
+
 /* Support scan (FUN_000160f6): WHAT THE MARBLE IS RESTING ON.
  *
  * It reads the display block - the four direction codes, the two
@@ -1288,7 +1297,7 @@ void sis_supflags(void);
 
 /* Velocity swap: exchange the first two longs of a slot
  * (FUN_00012886). */
-void sis_swapvel(uint8_t *slot);
+void sis_swapvel(struct sis_rec_head *slot);
 
 /* Velocity quarter-turn: swap the first two longs of a slot AND
  * negate both, so (vx, vy) becomes (-vy, -vx) (FUN_0001286E).
@@ -1339,7 +1348,7 @@ int32_t sis_negabs32(int32_t v);
  * wrapper went from 77 cycles to 12. `disp` was the last field with a
  * reason to exist, and the reason was that one host fixture relocated
  * the block to $100; that block stages the real address now. */
-void sis_bounce(uint8_t *slot);
+void sis_bounce(struct sis_rec_head *slot);
 
 /* Sequence stepper: pick the sprite sequence pointer from the
  * slot mode, movement direction, and nearby waypoint target,
@@ -1801,7 +1810,7 @@ void sis_marbplace(int c1, int c2, const struct sis_marbplace *t);
  * TAKES ONLY THE SLOT, which is all the ROM passes: both
  * addresses are instruction literals there and map cells
  * here, so a caller has nothing left to supply. */
-void sis_tilt(uint8_t *slot);
+void sis_tilt(struct sis_rec_head *slot);
 
 /* Hole-trigger context: display-global block base, level
  * byte, hole-record table base, and the sound disable and

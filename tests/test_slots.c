@@ -3054,7 +3054,7 @@ int main(void)
         memset(slot, 0, sizeof slot);
         put32(slot, 0, 0x11111111u);
         put32(slot, 4, 0x22222222u);
-        sis_swapvel(slot);
+        sis_swapvel((struct sis_rec_head *)slot);
         check(get32(slot, 0) == 0x22222222u, "swapvel first");
         check(get32(slot, 4) == 0x11111111u, "swapvel second");
     }
@@ -4403,7 +4403,7 @@ int main(void)
             mem[SIS_DISPBLOCK_ADDR + 0x35] = rows[i].f9f;
             mem[SIS_DISPBLOCK_ADDR + 0x37] = rows[i].fa1;
             put16(mem, SIS_DISPBLOCK_ADDR + 0x0A, rows[i].h0a);
-            sis_tilt(slot);
+            sis_tilt((struct sis_rec_head *)slot);
             check(get32(slot, 0) == rows[i].ex, rows[i].tag);
             check(get32(slot, 4) == rows[i].ey, rows[i].tag);
         }
@@ -4618,7 +4618,7 @@ int main(void)
                   (uint16_t)(100 + rows[i].d69a));
             put16(mem, SF_DISP + 0x32,
                   (uint16_t)(200 + rows[i].d69c));
-            sis_bounce(slot);
+            sis_bounce((struct sis_rec_head *)slot);
             check(get32(slot, 0) == rows[i].ex, rows[i].tag);
             check(get32(slot, 4) == rows[i].ey, rows[i].tag);
             check(get32(slot, 0x0C) == rows[i].ec, rows[i].tag);
