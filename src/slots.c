@@ -1964,8 +1964,13 @@ static int support_marble_class(int c)
  * has 34K of its 128K. game.elf will not link at this size, which
  * is project-sisyphus-d5wu and not this function's problem. */
 __attribute__((optimize("O2")))
-void sis_support(struct sis_player_rec *slot, int32_t ground,
-                 const struct sis_support *t)
+/* The extent table, which $16112 loads into A1 and then takes +$8,
+ * +$10 and +$18 off for the three sibling scans. The SAME table
+ * sis_supflags reads, which is why both spell it this way rather than
+ * as a bare $401C28. */
+#define SUPPORT_T0 (SIS_CELLS_ADDR + 0x118Cu)
+
+void sis_support(struct sis_player_rec *slot, int32_t ground)
 {
     /* const: the only write through it went to the sound latch, which
        sis_sound reaches itself now. */
@@ -1976,8 +1981,14 @@ void sis_support(struct sis_player_rec *slot, int32_t ground,
      * at_ family reaches them. The locals are named for their
      * fields now rather than for the low digits of their addresses;
      * memmap.py called out this very routine for naming them h74 to
-     * h82 after the cells they land on. */
-    uint32_t disp = t->disp;
+     * h82 after the cells they land on.
+     *
+     * NO CONTEXT EITHER, so rom3_160f6 is one jmp. The remaining four
+     * cells were all facts about the board: the display block, the
+     * $158AC sound pair, and the extent table at $401C28 that $16112
+     * loads into A1 - the same table sis_supflags reads, which is why
+     * both spell it SIS_CELLS_ADDR + $118C. */
+    uint32_t disp = SIS_DISPBLOCK_ADDR;
     int16_t disp_1a = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1A));
     int16_t disp_1c = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1C));
     int16_t tile_x = (int16_t)at_u16(disp + SIS_DISP_AT(pub.tile_x));
@@ -2032,7 +2043,7 @@ void sis_support(struct sis_player_rec *slot, int32_t ground,
                 wr_be16(slot->anchor_y, (uint16_t)tile_y);
                 wr_be32(slot->h.unk_08, 0xFFFFA000u);
                 if (c != 0x12 && c != 0x20)
-                    sis_sound(t->dis, t->latch, 0x45);
+                    sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x45);
             }
         }
     } else {
@@ -2109,9 +2120,9 @@ void sis_support(struct sis_player_rec *slot, int32_t ground,
                     int cv;
 
                     if ((s6 < s4 && s4 < 5) || 4 < s6)
-                        cv = (int)(int8_t)at_b(t->t0 + (uint32_t)s4);
+                        cv = (int)(int8_t)at_b(SUPPORT_T0 + (uint32_t)s4);
                     else
-                        cv = (int)(int8_t)at_b(t->t0 + (uint32_t)s6);
+                        cv = (int)(int8_t)at_b(SUPPORT_T0 + (uint32_t)s6);
                     if (best == -1 || cv < best) {
                         besth = h;
                         best = (int16_t)cv;
@@ -2123,7 +2134,7 @@ void sis_support(struct sis_player_rec *slot, int32_t ground,
             slot->support_state = 2;
             wr_be32(slot->h.unk_08, 0xFFFFA000u);
             if (c != 0x12 && c != 0x20)
-                sis_sound(t->dis, t->latch, 0x45);
+                sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x45);
         } else if (0 < (int)besth - (int)best) {
             wr_be32(slot->h.ground,
                     (uint32_t)((int32_t)(besth - best) * 0x10000 +

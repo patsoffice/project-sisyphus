@@ -136,18 +136,15 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         sis_text(mem, slot, &d->txt);
     }
     {
-        struct sis_support sup;
         int32_t g2;
         int32_t dz;
 
-        sup.disp = d->sup.disp;
-        sup.dis = d->sup.dis;
-        sup.latch = d->sup.latch;
-        sup.t0 = d->sup.t0;
         /* GROUND IS THE ARGUMENT NOW, as $16102 takes it. It was
-         * the one context member this had to refill per call. */
+         * the one context member this had to refill per call, and
+         * the context itself is gone: sis_support names its four
+         * cells directly, so there is nothing left to copy. */
         g2 = sis_rground(0, r);
-        sis_support((struct sis_player_rec *)(mem + slot), g2, &sup);
+        sis_support((struct sis_player_rec *)(mem + slot), g2);
         dz = sis_abs32(t6g_wrap32(t6g_u32(mem, slot + 0x14u) -
                                   t6g_u32(mem, d->t.g68C)));
         if (dz > 0x80000 && mem[slot + 0x58u] == 0 &&

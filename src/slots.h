@@ -1252,16 +1252,6 @@ void sis_killslot(uint8_t *slot, uint8_t *mem,
  * so the shell could pass its const context directly cost 124
  * bytes, because dropping the local struct is what talks GCC
  * out of a frame pointer there. The copy stays. */
-struct sis_support {
-    /* NO `mem`: every cell is absolute. NO `ground` either - it is
-     * the ROM's second argument, at $C(A6), and the one member that
-     * changed per call. */
-    uint32_t disp;
-    uint32_t dis;
-    uint32_t latch;
-    uint32_t t0;
-};
-
 /* A FORWARD DECLARATION, not an include: pulling records.h in here
  * drags membus.h with it, and test_vblank.c defines its own rd_w
  * and wr_w. A pointer parameter needs only the tag. */
@@ -1303,8 +1293,7 @@ struct sis_player_rec;
  * guard. Substituting it retired $18DCA, $1A80A and $13ADE by the same
  * mechanism, none of them by a fault of their own. The host
  * differential below is what checks this routine. */
-void sis_support(struct sis_player_rec *slot, int32_t ground,
-                 const struct sis_support *t);
+void sis_support(struct sis_player_rec *slot, int32_t ground);
 
 /* Presupport scan: derive the directional support flags and
  * heights from the extent table into the display block, with

@@ -187,7 +187,6 @@ struct sis_121b8 {
      * scroll state copies by value: the ROM keeps no
      * cross-call state beyond the RAM the scan itself
      * threads. */
-    struct sis_support sup;
     struct sis_caught cat;
     struct sis_snatch snt;
     struct sis_foe foe;
