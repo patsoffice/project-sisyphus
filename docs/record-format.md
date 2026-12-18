@@ -714,7 +714,8 @@ the level geometry.
 
 Found 2026-12-17 by searching the ROM for the shape both known
 spawners share - `MOVE.W $400394,D0`, `ASL.W #2`, `MOVEA.L #imm,A0` -
-which is five sites, not two:
+which is five sites, not two - though one of the five turns out
+not to be a spawner at all:
 
 | entry | table | array | what | list entry |
 |---|---|---|---|---|
@@ -722,7 +723,15 @@ which is five sites, not two:
 | `$14C46` | `$2257A` | `$401302` | type 4, Munchers | 8 bytes |
 | `$15A12` | `$22706` | `$4009A4` | type 2, steel marbles | 8 bytes |
 | `$17346` | `$23D4A` | `$401482` | type `$0E`, acid pools | 8 bytes |
-| `$1BBAA` | `$24AAE` | `$400018` | type 1, the players | - |
+
+
+**FOUR SPAWNERS, NOT FIVE.** The search also matched `$1BBAA`, which
+was listed here as the players' spawner and is NOT one: it indexes
+two per-level tables the same way - `$24A94` thresholds and `$24AAE`
+class lists - but it ALLOCATES NOTHING. It is the slot-loop guard
+leaf, which disarms a flag and stamps `+$CB` on live player slots
+when one of them matches that level's class list. Matching the
+search's shape is not the same as being a spawner.
 
 **THESE ARE ENTRIES, AND THE FIRST VERSION OF THIS TABLE WAS NOT.**
 The search that found these matches `MOVE.W $400394,D0`, which sits

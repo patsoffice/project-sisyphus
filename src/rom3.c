@@ -120,6 +120,7 @@ void rom3_15a12(int p1, int p2);
 void rom3_14c46(int p1, int p2);
 void rom3_17346(int p1, int p2);
 void rom3_12dfa(int p1, int p2);
+void rom3_1bbaa(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2383,4 +2384,42 @@ static const struct sis_transplant rom3_transplant = {
 __attribute__((section(".rom3_shim"))) void rom3_12dfa(int p1, int p2)
 {
     sis_transplant(p1, p2, &rom3_transplant);
+}
+
+/* $1BBAA: the slot-loop guard leaf.
+ *
+ * NOT A SPAWNER, despite sharing the shape. It was found by the same
+ * `$400394 * 4` search and it indexes two per-level tables the same
+ * way, but it ALLOCATES NOTHING. When the armed flag is set and the
+ * level's threshold byte beats the compare byte, it walks the player
+ * slots for a live mode-0 one whose window word is 2 < w < 7 and
+ * whose spawn_attr appears in that level's class list; one match
+ * disarms the flag and stamps +$CB on every live slot.
+ *
+ * ZERO ARGUMENTS: $1BBAA is `movem.l D2-D3/A2` and then straight to
+ * the level word, with no class pair taken off the stack. It is the
+ * one routine of the five that takes none.
+ *
+ * IT ARMS AT FRAME 378 AND NEVER FIRES IN ATTRACT, measured:
+ * $40076C goes to 1 at $10FAC and is still 1 at frame 2800, so the
+ * flag check passes from 378 on and the deeper gate always refuses.
+ * A row can witness the gate, not the firing arm.
+ *
+ * EVERY ADDRESS IS board_rsp.c's board_arm, which harvested four of
+ * them off a live board and read the other three out of the
+ * listing. Spelled again here rather than shared because that
+ * object is the board image's. */
+static const struct sis_1bbaa rom3_arm = {
+    SIS_LEVEL_ADDR,      /* $1BBAE, and again at $1BBCA */
+    0x40076Cu,           /* $1BBC0 tst, $1BC32 clear */
+    0x24A94u,            /* $1BBD0, a byte per state */
+    0x24AAEu,            /* $1BBB6, a long per state */
+    SIS_NSLOTS_ADDR,     /* $1BC60 and $1BC78 loop bounds */
+    0x400444u,           /* $1BBDA compare byte */
+    SIS_SLOTS_ADDR       /* $1BBEC, stride $E2 */
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_1bbaa(void)
+{
+    sis_1bbaa(ROM3_MEM, &rom3_arm);
 }

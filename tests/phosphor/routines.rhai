@@ -2324,6 +2324,22 @@ fn routines(AT, LEN) {
         "warmup": 365,
         "answer": false
     }
+
+    // $1BBAA HAS NO ROW, and a row was written and then removed
+    // rather than guessed at. It agreed on 60 calls and then a
+    // teeth test showed the agreement was EMPTY: inverting its
+    // flag test - which flips the control flow on every one of
+    // those calls - still passed.
+    //
+    // THE REASON IS THAT IT WRITES NOTHING IN ATTRACT. $10FAC arms
+    // $40076C at frame 378 and nothing clears it through frame
+    // 2800, so the deeper gate always refuses and the stamping arm
+    // never runs. A routine that takes no arguments, returns void
+    // and writes nothing has no window an A/B row can compare, so
+    // no warmup rescues this one.
+    //
+    // diff_1bbaa.rhai drives it directly instead, which is the
+    // arrangement $17346 has for the same kind of reason.
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
     // the pair is the reason: $14950 inside $1493C is $14966's ONLY
     // call site, so once the caller is ours too the genuine entry is
