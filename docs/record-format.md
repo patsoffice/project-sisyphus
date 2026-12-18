@@ -437,6 +437,44 @@ move. Fields known to be foe-specific:
 And on player slots, `+$14` holds the ground the record is standing
 on, packed with a hop height in its high word.
 
+### WHICH KIND A ROUTINE WORKS ON IS SETTLED BY THE WALKER
+
+Measured 2026-12-18, from the entry xrefs, after typing `$1815A`
+wrong. **The fields a routine reaches tell you how wide the record is,
+not which one it is.** `$1815A` writes `+$6E`, which only the marble
+record had a name for, so it was typed as a marble's — and both its
+callers turn out to walk the player array. The player record carries
+that cell too; nobody had looked.
+
+There are two walkers and everything hangs off one of them:
+
+| walker | base | stride | count | body |
+|---|---|---|---|---|
+| `$251DE` | `$400018` | `$E2` | `sis_nslots` | `$253EC` |
+| `$158CC` | `$4009A4` | `$7C` | 2, a literal | `$158F6` |
+
+So `$17F66`, `$253BC`, `$1815A` and `$26196` are reached through
+`$253EC` and see PLAYER records, while `$1605C`, `$160AE` and `$15C46`
+come through `$158F6` and see marble records. Chase the xrefs up to one
+of those two before choosing a type.
+
+**Two routines are reached from both**, and they are not the same
+case as each other:
+
+- `$261BC` reaches the player-only cells at `+$BC` and `+$C4` ONLY
+  inside the arm its `primary` flag opens, and that flag is the ROM's
+  own identity test at `$261D4` against the two player bases. The test
+  is what makes the player view sound, so the port takes the prefix and
+  recovers the player record inside that arm.
+- `$253BC` reaches `+$1D`, `+$2A`, `+$32`, `+$34` and `+$36`
+  unconditionally on both, with no test to hang that on. It is the one
+  routine the current types cannot express, which is the argument for a
+  shared body wider than the prefix: comparing the two declarations
+  field by field, they never CONFLICT below `+$74` — they only name
+  different subsets, and several pairs are plainly one cell under two
+  names. They part company at `+$74`, where the player's windrose
+  starts and the marble's `+$7A` cannot fit.
+
 ### `+$56` TARGETS A PLAYER
 
 An earlier draft of this document called `$1EFF6` "four pointers",
