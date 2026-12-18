@@ -358,10 +358,10 @@ int32_t sis_marbfree(const struct sis_marbfree *t)
     int32_t found = -1;
     unsigned int c;
 
-    for (c = 0; c < 2u; c++) {
+    for (c = 0; c < SIS_MARBLE_COUNT; c++) {
         uint32_t rec = setup_u32(mem, t->tab_addr + c * 4u);
 
-        if (mem[rec + 0x18u] == 0)
+        if (mem[rec + SIS_REC_AT(status)] == 0)
             found = (int32_t)rec;
     }
     return found;
@@ -593,58 +593,76 @@ void sis_marbplace(struct sis_marbplace *t)
 
             if ((c2 == b0 || c2 == b1) && (c1 < b0 || b1 < c1)) {
                 uint32_t s = (uint32_t)rec;
-                uint32_t ptr = setup_u32(mem, e + 2u);
-                int8_t px = (int8_t)mem[ptr];
-                int8_t py = (int8_t)mem[ptr + 1u];
+                uint32_t ptr = setup_u32(mem, e + SIS_SPAWN_AT(def));
+                int8_t px = (int8_t)mem[ptr + SIS_NODE_AT(x)];
+                int8_t py = (int8_t)mem[ptr + SIS_NODE_AT(y)];
                 int32_t g;
                 unsigned int j;
 
-                setup_put32(mem, s + 0x6Eu, ptr);
-                setup_put32(mem, s + 0x72u, ptr);
-                mem[s + 0x1Bu] = mem[e + 6u];
-                setup_put16(mem, s + 0x76u, (uint16_t)(int16_t)b0);
-                setup_put16(mem, s + 0x78u, (uint16_t)(int16_t)b1);
-                if (setup_u32(mem, s + 0x72u) == 0x2276Eu) {
-                    int16_t w78 = (int16_t)((int)setup_u16(mem, s + 0x78u) -
-                                            0x10);
+                setup_put32(mem, s + SIS_MARBLE_AT(def_base), ptr);
+                setup_put32(mem, s + SIS_MARBLE_AT(def_cur), ptr);
+                mem[s + SIS_REC_AT(spawn_attr)] = mem[e + SIS_SPAWN_AT(attr)];
+                setup_put16(mem, s + SIS_MARBLE_AT(span_lo),
+                            (uint16_t)(int16_t)b0);
+                setup_put16(mem, s + SIS_MARBLE_AT(span_hi),
+                            (uint16_t)(int16_t)b1);
+                /* ONE GRAPH IS SPECIAL-CASED BY ADDRESS at $15A9A,
+                 * level 2's first entry and no other. */
+                if (setup_u32(mem, s + SIS_MARBLE_AT(def_cur)) == 0x2276Eu) {
+                    int16_t w78 =
+                        (int16_t)((int)setup_u16(mem,
+                                                 s + SIS_MARBLE_AT(span_hi)) -
+                                  0x10);
 
-                    setup_put16(mem, s + 0x78u, (uint16_t)w78);
+                    setup_put16(mem, s + SIS_MARBLE_AT(span_hi),
+                                (uint16_t)w78);
                 }
-                setup_put32(mem, s + 0x0Cu,
+                /* `<< $13` plus $40000 at $15AAC: the node's tile
+                 * becomes a position centred in its cell. */
+                setup_put32(mem, s + SIS_REC_AT(pos_x),
                             (uint32_t)((int32_t)px * 0x80000 + 0x40000));
-                setup_put32(mem, s + 0x10u,
+                setup_put32(mem, s + SIS_REC_AT(pos_y),
                             (uint32_t)((int32_t)py * 0x80000 + 0x40000));
                 setup_put16(mem, t->hi_addr, 0xFFFFu);
                 setup_put16(mem, t->lo_addr, 0xFFFFu);
                 sis_rbab2(mem, s, t->rsp);
                 g = sis_rground(0, t->rsp);
-                setup_put32(mem, s + 0x14u, (uint32_t)g);
-                setup_put16(mem, s + 0x6Cu, 0xFFFFu);
-                setup_put32(mem, s + 0x04u, 0);
-                setup_put32(mem, s + 0x00u, 0);
-                mem[s + 0x18u] = 1;
-                mem[s + 0x36u] = 0;
-                mem[s + 0x1Au] = 0x20;
-                setup_put32(mem, s + 0x22u, 0);
-                setup_put32(mem, s + 0x1Eu, 0);
-                mem[s + 0x67u] = 0;
-                mem[s + 0x56u] = 0;
-                mem[s + 0x58u] = 0;
+                setup_put32(mem, s + SIS_REC_AT(ground), (uint32_t)g);
+                setup_put16(mem, s + SIS_MARBLE_AT(word6C), 0xFFFFu);
+                setup_put32(mem, s + SIS_REC_AT(vel_y), 0);
+                setup_put32(mem, s + SIS_REC_AT(vel_x), 0);
+                mem[s + SIS_REC_AT(status)] = 1;
+                mem[s + SIS_MARBLE_AT(flag36)] = 0;
+                mem[s + SIS_REC_AT(mode)] = 0x20;
+                setup_put32(mem, s + SIS_MARBLE_AT(clear_22), 0);
+                setup_put32(mem, s + SIS_MARBLE_AT(clear_1E), 0);
+                mem[s + SIS_MARBLE_AT(flag67)] = 0;
+                mem[s + SIS_MARBLE_AT(flag56)] = 0;
+                mem[s + SIS_MARBLE_AT(flag58)] = 0;
+                /* FIVE SLOTS ON A GRAPH NODE'S STRIDE, leading word
+                 * only, which is what `mulu #6` at $15B32 does. */
                 for (j = 0; j < 5u; j++)
-                    setup_put16(mem, s + 0x38u + j * 6u, 0);
+                    setup_put16(mem,
+                                s + SIS_MARBLE_AT(trail) + j * SIS_NODE_STRIDE,
+                                0);
                 sis_rscroll(mem, s, 0, t->rsp);
-                sis_spawnrec(mem, 2, (int)(int8_t)mem[s + 0x19u],
+                sis_spawnrec(mem, 2,
+                             (int)(int8_t)mem[s + SIS_REC_AT(index)],
                              t->spawn);
             }
         }
-        e += 8u;
+        e += SIS_SPAWN_STRIDE;
     }
-    for (k = 0; k < 2u; k++) {
-        uint32_t s = t->marb_base + k * 0x7Cu;
+    /* $15B72: the span is a QUERY KEY, not a position - sweep the
+     * live records and kill the one the marble has walked out of. */
+    for (k = 0; k < SIS_MARBLE_COUNT; k++) {
+        uint32_t s = t->marb_base + k * SIS_MARBLE_STRIDE;
 
-        if (mem[s + 0x18u] != 0) {
-            int16_t w76 = (int16_t)setup_u16(mem, s + 0x76u);
-            int16_t w78 = (int16_t)setup_u16(mem, s + 0x78u);
+        if (mem[s + SIS_REC_AT(status)] != 0) {
+            int16_t w76 =
+                (int16_t)setup_u16(mem, s + SIS_MARBLE_AT(span_lo));
+            int16_t w78 =
+                (int16_t)setup_u16(mem, s + SIS_MARBLE_AT(span_hi));
             int16_t q1 = (int16_t)c1;
             int16_t q2 = (int16_t)c2;
 
@@ -663,13 +681,14 @@ SIS_PLACE(".text.setup")
 int32_t sis_marbmatch(const struct sis_marbmatch *t)
 {
     const uint8_t *mem = t->mem;
-    uint32_t want = setup_u32(mem, t->rec_addr + 2u);
+    uint32_t want = setup_u32(mem, t->rec_addr + SIS_SPAWN_AT(def));
     unsigned int i;
 
-    for (i = 0; i < 2u; i++) {
-        uint32_t s = t->base_addr + i * 0x7Cu;
+    for (i = 0; i < SIS_MARBLE_COUNT; i++) {
+        uint32_t s = t->base_addr + i * SIS_MARBLE_STRIDE;
 
-        if (mem[s + 0x18u] != 0 && setup_u32(mem, s + 0x72u) == want)
+        if (mem[s + SIS_REC_AT(status)] != 0 &&
+            setup_u32(mem, s + SIS_MARBLE_AT(def_cur)) == want)
             return 1;
     }
     return 0;

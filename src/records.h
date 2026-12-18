@@ -439,6 +439,68 @@ SIS_REC_GET8(status)
 SIS_REC_GET8(index)
 SIS_REC_GET8(mode)
 
+/* The marble record's own fields, mem-free like drv_*. The head's
+ * status, index, mode, spawn_attr, pos_x and pos_y come from rec_*
+ * above and are NOT repeated here. */
+#define SIS_MRB_GET32(f)                                              \
+    static inline uint32_t mrb_##f(uint32_t rec)                      \
+    {                                                                 \
+        return at_u32(rec + SIS_MARBLE_AT(f));                        \
+    }                                                                 \
+    static inline void mrb_set_##f(uint32_t rec, uint32_t v)          \
+    {                                                                 \
+        at_put32(rec + SIS_MARBLE_AT(f), v);                          \
+    }
+
+#define SIS_MRB_GET16(f)                                              \
+    static inline uint16_t mrb_##f(uint32_t rec)                      \
+    {                                                                 \
+        return at_u16(rec + SIS_MARBLE_AT(f));                        \
+    }                                                                 \
+    static inline void mrb_set_##f(uint32_t rec, uint16_t v)          \
+    {                                                                 \
+        at_put16(rec + SIS_MARBLE_AT(f), v);                          \
+    }
+
+SIS_MRB_GET32(def_base)
+SIS_MRB_GET32(def_cur)
+SIS_MRB_GET16(span_lo)
+SIS_MRB_GET16(span_hi)
+
+/* The list entry and the graph node are ROM data, so these are reads
+ * only. A node's x and y are SIGNED - $15AAC sign-extends both
+ * before shifting - and so are an entry's span bytes, which $15A5A
+ * compares against a signed coordinate. */
+static inline int8_t spn_lo(uint32_t e)
+{
+    return (int8_t)at_b(e + SIS_SPAWN_AT(lo));
+}
+
+static inline int8_t spn_hi(uint32_t e)
+{
+    return (int8_t)at_b(e + SIS_SPAWN_AT(hi));
+}
+
+static inline uint32_t spn_def(uint32_t e)
+{
+    return at_u32(e + SIS_SPAWN_AT(def));
+}
+
+static inline uint8_t spn_attr(uint32_t e)
+{
+    return at_b(e + SIS_SPAWN_AT(attr));
+}
+
+static inline int8_t nod_x(uint32_t n)
+{
+    return (int8_t)at_b(n + SIS_NODE_AT(x));
+}
+
+static inline int8_t nod_y(uint32_t n)
+{
+    return (int8_t)at_b(n + SIS_NODE_AT(y));
+}
+
 #define SIS_DRV_GET8(f)                                               \
     static inline uint8_t drv_##f(uint32_t rec)                       \
     {                                                                 \
