@@ -524,7 +524,7 @@ void sis_foeplace(int p1, int p2, const struct sis_foeplace *t)
                 mem[s + SIS_ACTOR_AT(counter)] = 0;
                 mem[s + SIS_ACTOR_AT(limit)] = 2;
                 sis_150d0(mem, s, t->pack);
-                sis_spawnrec(mem, 4,
+                sis_spawnrec(4,
                              (int)(int8_t)mem[s + SIS_ACTOR_AT(h.index)],
                              t->spawn);
             }
@@ -767,8 +767,7 @@ void sis_19a40(uint8_t *mem, const struct sis_19a40 *t)
             dchain_put32(mem, r + 0x1Cu, 0x224CAu);
             dchain_put32(mem, r + 0x04u, 0xFFFC0000u);
             sis_19e42(mem, r, &t->e42);
-            sis_spawnrec(mem, 0x0F, (int)(int8_t)mem[r + 0x19u],
-                         &t->spawn);
+            sis_spawnrec(0x0F, (int)(int8_t)mem[r + 0x19u], &t->spawn);
             sis_sound(t->dis, t->latch,
                       (uint8_t)dchain_u32(mem, t->snd +
                                          (uint32_t)pair * 4u));
@@ -941,7 +940,7 @@ void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t)
         mem[r + 0x1Bu] = 0;
         sis_facing(mem + r, &t->foe);
         sis_199d6(mem, r, &t->pub);
-        sis_spawnrec(mem, (int)(int8_t)mem[r + 0x25u],
+        sis_spawnrec((int)(int8_t)mem[r + 0x25u],
                      (int)(int8_t)mem[r + 0x19u], &t->spawn);
     }
 }
@@ -1037,7 +1036,7 @@ static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
     mv.cnt_addr = t->move.cnt_addr;
     sis_acidmove(&mv);
     sis_1778e(mem, rec, t->pack);
-    sis_spawnrec(mem, 0x0E, (int)(int8_t)mem[rec + SIS_ACID_AT(h.index)],
+    sis_spawnrec(0x0E, (int)(int8_t)mem[rec + SIS_ACID_AT(h.index)],
                  t->spawn);
 }
 

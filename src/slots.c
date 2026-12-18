@@ -651,8 +651,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                                 s + SIS_MARBLE_AT(trail) + j * SIS_NODE_STRIDE,
                                 0);
                 sis_rscroll(mem, s, 0, t->rsp);
-                sis_spawnrec(mem, 2,
-                             (int)(int8_t)mem[s + SIS_REC_AT(index)],
+                sis_spawnrec(2, (int)(int8_t)mem[s + SIS_REC_AT(index)],
                              t->spawn);
             }
         }
@@ -3466,8 +3465,14 @@ void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
     }
 }
 
-void sis_spawnrec(uint8_t *mem, int a, int b,
-                  const struct sis_spawn *t)
+/* NO `mem`, which the box note below already half-argued: every
+ * remaining access went through a CONTEXT FIELD HOLDING AN ABSOLUTE
+ * ADDRESS, so `mem[t->go]` on the board was `NULL[0x400xxx]` - null
+ * pointer arithmetic dressed as indexing. The at_ accessors say the
+ * same thing and compile to the ROM's own absolute moves. The only
+ * reader that already knew this was the sis_boxover call, which was
+ * forming SIS_AT itself while everything around it threaded a base. */
+void sis_spawnrec(int a, int b, const struct sis_spawn *t)
 {
     /* A LOCAL, THE WAY $18E6C KEEPS IT. `link.w A6,-0xe` opens
      * fourteen bytes, which is this struct exactly, and $18E90 pushes
@@ -3487,10 +3492,10 @@ void sis_spawnrec(uint8_t *mem, int a, int b,
     box.type = (uint8_t)a;
     box.index = (uint8_t)b;
     sis_extents(&box, &t->ext);
-    while (q < t->qend && (int8_t)mem[q] != -1 &&
+    while (q < t->qend && (int8_t)at_b(q) != -1 &&
            sis_boxover(
-                       SIS_AT(setup_u32(mem, t->btab +
-                                        (uint32_t)(int8_t)mem[q] * 4u)),
+                       SIS_AT(at_u32(t->btab +
+                                     (uint32_t)(int8_t)at_b(q) * 4u)),
                        (const uint8_t *)&box) == 0)
         q++;
     if (q >= t->qend)
@@ -3499,29 +3504,29 @@ void sis_spawnrec(uint8_t *mem, int a, int b,
         uint32_t s = t->spawn;
         uint32_t n = 0;
 
-        while (s < t->send && mem[s] != 0) {
+        while (s < t->send && at_b(s) != 0) {
             s += 0x0Eu;
             n++;
         }
         if (s >= t->send)
             return;
-        mem[s] = (uint8_t)a;
-        mem[s + 1u] = (uint8_t)b;
-        if ((int8_t)mem[q] != -1) {
+        *SIS_AT(s) = (uint8_t)a;
+        *SIS_AT(s + 1u) = (uint8_t)b;
+        if ((int8_t)at_b(q) != -1) {
             uint32_t p = q;
 
-            while (p < t->qend && (int8_t)mem[p] != -1)
+            while (p < t->qend && (int8_t)at_b(p) != -1)
                 p++;
             p--;
             while (p >= q) {
                 if (p < t->qend - 1u)
-                    mem[p + 1u] = mem[p];
+                    *SIS_AT(p + 1u) = at_b(p);
                 if (p == q)
                     break;
                 p--;
             }
         }
-        mem[q] = (uint8_t)n;
+        *SIS_AT(q) = (uint8_t)n;
     }
 }
 
@@ -4127,8 +4132,7 @@ static int wave_rec(uint8_t *mem, uint32_t r, int i,
         if (w <= 0) {
             setup_put32(mem, r + 8u, t->seq0);
             setup_put16(mem, r + 2u, 0xFFFFu);
-            sis_spawnrec(mem, 0x29, (int)(int16_t)(int8_t)mem[r],
-                         t->spawn);
+            sis_spawnrec(0x29, (int)(int16_t)(int8_t)mem[r], t->spawn);
             fired = i < 0x0C ? 0 : (i < 0x18 ? 1 : 2);
             sis_18972(mem, r, t->pack);
         }

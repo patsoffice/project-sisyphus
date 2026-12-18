@@ -844,7 +844,7 @@ static void v_scatter(void)
     atl_scat_init(&t);
     for (i = 0; i < 0x1C; i++)
         mem[A_QTAB + i] = 1;
-    sis_spawnrec(mem, 0x2C, 7, &t.spawn);
+    sis_spawnrec(0x2C, 7, &t.spawn);
     check(mem[A_SPAWN] == 0, "e1 kept");
 
     /* E2: full table drops the spawn; the stride leaves
@@ -854,7 +854,7 @@ static void v_scatter(void)
     mem[A_QTAB] = 0xFF;
     for (i = 0; i < 0x100; i++)
         mem[A_SPAWN + i] = 1;
-    sis_spawnrec(mem, 0x2C, 7, &t.spawn);
+    sis_spawnrec(0x2C, 7, &t.spawn);
     check(mem[A_QTAB] == 0xFF, "e2 kept");
 }
 

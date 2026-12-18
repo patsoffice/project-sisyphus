@@ -93,7 +93,7 @@ static void scr_spawn(uint8_t *mem, uint32_t slot,
         sis_pubreq((struct sis_drive_rec *)SIS_AT(slot));
     } else {
         scr_put32(mem, slot + 0x3E, t->rom0);
-        sis_spawnrec(mem, (int)(int8_t)mem[slot + 0x1F],
+        sis_spawnrec((int)(int8_t)mem[slot + 0x1F],
                      (int)(int8_t)mem[slot + 0x19], &t->spawn);
         if ((int8_t)mem[slot + 0x1F] == 6) {
             scr_put16(mem, slot + 0x52, 0);

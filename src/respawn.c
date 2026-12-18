@@ -689,7 +689,7 @@ void sis_18cd2(uint8_t *mem, int count, int flavor,
             rsp_put16(mem, rec + 8u,
                       (uint16_t)((uint16_t)flavor << 11));
         }
-        sis_spawnrec(mem, 0x2C, i, &t->spawn);
+        sis_spawnrec(0x2C, i, &t->spawn);
         rec += 10u;
     }
     rsp_put16(mem, t->randst, state);

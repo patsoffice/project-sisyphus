@@ -1808,8 +1808,7 @@ struct sis_spawn {
  * then queue the spawn slot at the first overlapping or empty
  * entry (FUN_00018e6c). A full scan or a full table does
  * nothing. */
-void sis_spawnrec(uint8_t *mem, int a, int b,
-                  const struct sis_spawn *t);
+void sis_spawnrec(int a, int b, const struct sis_spawn *t);
 
 /* Marble placer (FUN_00015a12): walk the level pointer
  * table at the level index; for each entry straddling the

@@ -1825,7 +1825,7 @@ static const struct sis_spawn rom3_spawn = {
 
 __attribute__((section(".rom3_shim"))) void rom3_18e6c(int32_t a, int32_t b)
 {
-    sis_spawnrec(ROM3_MEM, (int)a, (int)b, &rom3_spawn);
+    sis_spawnrec((int)a, (int)b, &rom3_spawn);
 }
 
 /* $286EE: draw a two-digit HUD count.

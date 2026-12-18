@@ -6292,14 +6292,14 @@ int main(void)
         memset(mem + 0x510, 0, 0x20);
         memset(mem + 0x600, 0, 0x30);
         mem[0x510] = 0xFF;
-        sis_spawnrec(mem, 1, 0, &sp);
+        sis_spawnrec(1, 0, &sp);
         check(mem[0x510] == 0, "sp empty");
         check(mem[0x600] == 1 && mem[0x601] == 0, "sp wrote");
         memset(mem + 0x510, 0, 0x20);
         memset(mem + 0x600, 0, 0x30);
         mem[0x510] = 1;
         mem[0x511] = 0xFF;
-        sis_spawnrec(mem, 1, 0, &sp);
+        sis_spawnrec(1, 0, &sp);
         check(mem[0x510] == 1 && mem[0x511] == 0, "sp adv");
         check(mem[0x600] == 1 && mem[0x601] == 0, "sp advw");
         memset(mem + 0x510, 0, 0x20);
@@ -6309,7 +6309,7 @@ int main(void)
         mem[0x512] = 0xFF;
         mem[0x600] = 9;
         mem[0x601] = 8;
-        sis_spawnrec(mem, 1, 0, &sp);
+        sis_spawnrec(1, 0, &sp);
         check(mem[0x510] == 1, "sp ins0");
         check(mem[0x511] == 0, "sp ins1");
         check(mem[0x512] == 2, "sp ins2");
@@ -6320,7 +6320,7 @@ int main(void)
         mem[0x511] = 0xFF;
         for (k = 0; k < 0x2A; k++)
             mem[0x600 + k] = 7;
-        sis_spawnrec(mem, 1, 0, &sp);
+        sis_spawnrec(1, 0, &sp);
         check(mem[0x510] == 0, "sp fullq");
         check(mem[0x511] == 0xFF, "sp fullq2");
         check(mem[0x600] == 7, "sp fullrec");
