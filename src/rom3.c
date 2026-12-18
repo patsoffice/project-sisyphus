@@ -114,6 +114,7 @@ void rom3_13068(uint32_t rec);
 void rom3_12fd0(void);
 void rom3_28624(void);
 void rom3_1815a(uint32_t slot);
+void rom3_17f66(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2100,4 +2101,41 @@ static const struct sis_1815a rom3_chase = {
 __attribute__((section(".rom3_shim"))) void rom3_1815a(uint32_t slot)
 {
     sis_1815a(slot, &rom3_chase);
+}
+
+/* $17F66: the marble driver.
+ *
+ * Takes one slot down one of four paths - dead, attract, steered or
+ * falling - and dampens it on the way out. A +$18 of 2 or 3 returns
+ * IMMEDIATELY, before even the dampener, so a dead slot does not so
+ * much as fall: $17F6E and $17F78 are those two compares.
+ *
+ * THE ATTRACT WORD OUTRANKS EVERYTHING BELOW IT. When $400390 holds
+ * 1 the chaser at $1815A drives the slot and this routine does
+ * nothing else, which $17F84 tests and $17F8E acts on.
+ *
+ * ONE LONG ARGUMENT at (0x10,SP), past the three longs
+ * `movem.l {A2 D3 D2}` saves.
+ *
+ * THE EFFORT PAIR IS ONE CELL, NOT TWO. $18008 and $18010 write a
+ * slot's +$C6 to $4006AA and its +$C7 to $4006A8, which is exactly
+ * what sis_effortpair describes - "+$C7 at +$0 and +$C6 at +$2" -
+ * so the context names the cell and the offset into it rather than
+ * two unrelated literals.
+ *
+ * IT IS THE CALLER OF BOTH ROUTINES SUBSTITUTED BEFORE IT: $1815A
+ * at $17F8E and $26196 at $180B0, so both lose their entries to
+ * this and are watched at their own symbols. */
+static const struct sis_17f66 rom3_marbdrive = {
+    .mem = ROM3_MEM,
+    .mode = 0x400390u,  /* $17F84, the attract word */
+    .twop = SIS_NSLOTS_ADDR, /* $17FF8 */
+    .outa = SIS_EFFORTPAIR_ADDR + 2u, /* $18008, from +$C6 */
+    .outb = SIS_EFFORTPAIR_ADDR,      /* $18010, from +$C7 */
+    .attract = &rom3_chase
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_17f66(uint32_t slot)
+{
+    sis_17f66(slot, &rom3_marbdrive);
 }

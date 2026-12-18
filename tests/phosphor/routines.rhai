@@ -2122,14 +2122,51 @@ fn routines(AT, LEN) {
         // what let this be substituted at all. The row cannot see
         // that: $012A is Atari's own code on both sides and leaves
         // nothing in work RAM this can read.
+        // WATCHED AT OUR OWN SYMBOL, one commit after this row was
+        // written: $17F66 calls it at $17F8E and is substituted
+        // now, so rom3_1815a is entered zero times while sis_1815a
+        // still runs from inside our own driver. One long argument
+        // in both, so the sequences line up.
         "name": "1815A",
         "control": 0x1815A,
-        "port": "sis_1815a",
+        "watch": "sis_1815a",
         "nargs": 1,
         "inputs": [[AT.sis_chasecur, 4]],
         /* the velocity pair the steering writes */
         "outputs": [[0, 4, 0], [0, 4, 4]],
         "after": [[AT.sis_chasecur, 4], [AT.sis_chasetimer, 2]],
+        // First fire is frame 378, from the census.
+        "warmup": 370,
+        "answer": false
+    },
+    #{
+        // $17F66, the marble driver: one slot down one of four
+        // paths - dead, attract, steered or falling - dampened on
+        // the way out. A +$18 of 2 or 3 returns IMMEDIATELY, before
+        // even the dampener, which $17F6E and $17F78 test.
+        //
+        // THE ATTRACT WORD OUTRANKS EVERYTHING BELOW IT: when
+        // $400390 holds 1 the chaser drives the slot and this
+        // routine does nothing else. In attract that is the arm
+        // the row sees, so what it witnesses is mostly the
+        // chaser's effect reached through here.
+        //
+        // ONE LONG ARGUMENT at (0x10,SP).
+        //
+        // THE WITNESSES ARE THE SLOT'S VELOCITY PAIR, which every
+        // live arm writes at +$00 and +$04, and the effort pair at
+        // $4006A8 that the steered arm leaves. The status byte goes
+        // in on the way IN because it decides the early return, and
+        // a differently-phased slot would otherwise read as a
+        // disagreement.
+        "name": "17F66",
+        "control": 0x17F66,
+        "port": "sis_17f66",
+        "nargs": 1,
+        "inputs": [[AT.sis_effortpair, 4]],
+        "before": [[0, 1, 0x18], [0, 1, 0x1A]],
+        "outputs": [[0, 4, 0], [0, 4, 4]],
+        "after": [[AT.sis_effortpair, 4]],
         // First fire is frame 378, from the census.
         "warmup": 370,
         "answer": false
