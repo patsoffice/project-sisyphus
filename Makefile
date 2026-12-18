@@ -708,6 +708,19 @@ $(BUILD)/cycles/%.log: tests/phosphor/ab_cycles.rhai \
 		$(ROM3_ELF) check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
 	$(call run_routine,ab_cycles)
 
+# THE SNAPSHOT ORACLE'S OWN TESTS, which judge the harness rather than
+# a port. check-sub pairs two machines by call index and cannot judge a
+# routine whose entry state moves; the replacement runs ONE machine and
+# rewinds, and these two files are what say it works before anything
+# trusts it. Not in the default gate list while the design is still
+# landing - phosphor-emulator/docs/designs/snapshot-call-oracle.md,
+# stages 1 and 2.
+check-snapshot: check-roms $(ROMSET_STOCK)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/oracle_mech.rhai \
+		--machine marblemadness $(MAME_ROMS)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/oracle_null.rhai \
+		--machine marblemadness $(MAME_ROMS)
+
 # Is the port correct, judged by the real game? Throws on any call
 # whose arguments, memory reads or answer differ.
 check-sub: $(SUB_LOGS)
@@ -1089,7 +1102,7 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
+.PHONY: all check check-oracle check-snapshot check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
 	check-membus clean-tests callsites candidates census wirecheck \
 	test-image clean lint-python romelf romelf-code sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world
