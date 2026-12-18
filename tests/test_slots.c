@@ -775,7 +775,6 @@ static void atl_shell_init(struct sis_121b8 *d, uint8_t *mem)
     d->sup.dis = H_DISQ;
     d->sup.latch = H_LATCH;
     d->sup.t0 = H_SUPT0;
-    d->bnc.mem = mem;
     d->bnc.disp = H_DISP;
     d->bnc.dis = H_DISQ;
     d->bnc.latch = H_LATCH;
@@ -4556,7 +4555,6 @@ int main(void)
                   (uint16_t)(100 + rows[i].d69a));
             put16(mem, 0x100 + 0x32,
                   (uint16_t)(200 + rows[i].d69c));
-            sp.mem = mem;
             sp.disp = 0x100;
             sp.dis = 0x10;
             sp.latch = 0x11;

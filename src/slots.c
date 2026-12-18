@@ -2332,79 +2332,95 @@ int32_t sis_negabs32(int32_t v)
 
 void sis_bounce(uint8_t *slot, const struct sis_bounce *t)
 {
-    uint8_t *mem = t->mem;
+    /* THE LOCALS ARE NAMED FOR THEIR FIELDS NOW, not their addresses.
+     * They were g9a, g96, g9e, h74 and so on - a letter plus the low
+     * two hex digits of the cell each one loads, which says where the
+     * value came from and nothing about what it is. memmap.py records
+     * the same habit in sis_support, "names its locals h74 to h82 for
+     * the addresses they land on". With struct sis_dispblock in place
+     * the names can say which field instead, and `sub_x`/`sub_y` in
+     * particular stop reading as anonymous globals: they are the
+     * interpolation scales $1BB50 writes and $1C676 reads.
+     *
+     * d_x AND d_y ARE DELTAS, disp_1a less tile_x and disp_1c less
+     * tile_y, and the folds below test them against 1, -1 and 0. */
+    /* NO `mem`. Every cell this touches is absolute - disp is
+     * $40066A on a board, f66 and f68 are $400666 and $400668 -
+     * so the at_ family reaches them directly and the context
+     * carries no image pointer. disp STAYS a field because the
+     * host fixture relocates the block to $100. */
     uint32_t disp = t->disp;
-    int16_t g9a = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.disp_1A));
-    int16_t g9c = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.disp_1C));
-    int16_t g96 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.tile_x));
-    int16_t g98 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.tile_y));
-    int16_t g9e = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.sub_x));
-    int16_t ga0 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.sub_y));
-    int16_t h74 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(0));
-    int16_t h76 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(1));
-    int16_t h78 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(2));
-    int16_t h7a = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(3));
-    int16_t h7c = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(4));
-    int16_t h7e = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(5));
-    int16_t h80 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(6));
-    int16_t h82 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(7));
-    int b6a = (int)mem[disp];
-    int16_t s1 = (int16_t)(g9a - g96);
-    int16_t s2 = (int16_t)(g9c - g98);
+    int16_t disp_1a = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1A));
+    int16_t disp_1c = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1C));
+    int16_t tile_x = (int16_t)at_u16(disp + SIS_DISP_AT(pub.tile_x));
+    int16_t tile_y = (int16_t)at_u16(disp + SIS_DISP_AT(pub.tile_y));
+    int16_t sub_x = (int16_t)at_u16(disp + SIS_DISP_AT(pub.sub_x));
+    int16_t sub_y = (int16_t)at_u16(disp + SIS_DISP_AT(pub.sub_y));
+    int16_t height0 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(0));
+    int16_t height1 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(1));
+    int16_t height2 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(2));
+    int16_t height3 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(3));
+    int16_t height4 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(4));
+    int16_t height5 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(5));
+    int16_t height6 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(6));
+    int16_t height7 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(7));
+    int support = (int)at_b(disp);
+    int16_t d_x = (int16_t)(disp_1a - tile_x);
+    int16_t d_y = (int16_t)(disp_1c - tile_y);
     int32_t vx = (int32_t)setup_u32(slot, 0);
     int32_t vy = (int32_t)setup_u32(slot, 4);
 
-    if ((mem[disp + SIS_DISP_AT(dir0)] != 0 && mem[disp + SIS_DISP_AT(dir0)] < 3 &&
-         g9e < 4 && 3 < h74) ||
-        (2 < (int)mem[disp + SIS_DISP_AT(dir2)] && s1 == 1 && 3 < h78))
+    if ((at_b(disp + SIS_DISP_AT(dir0)) != 0 && at_b(disp + SIS_DISP_AT(dir0)) < 3 &&
+         sub_x < 4 && 3 < height0) ||
+        (2 < (int)at_b(disp + SIS_DISP_AT(dir2)) && d_x == 1 && 3 < height2))
         vx = sis_abs32(vx);
-    if ((mem[disp + SIS_DISP_AT(dir1)] != 0 && mem[disp + SIS_DISP_AT(dir1)] < 3 &&
-         4 < ga0 && 3 < h76) ||
-        (2 < (int)mem[disp + SIS_DISP_AT(dir3)] && s2 == -1 && 3 < h7a))
+    if ((at_b(disp + SIS_DISP_AT(dir1)) != 0 && at_b(disp + SIS_DISP_AT(dir1)) < 3 &&
+         4 < sub_y && 3 < height1) ||
+        (2 < (int)at_b(disp + SIS_DISP_AT(dir3)) && d_y == -1 && 3 < height3))
         vy = sis_negabs32(vy);
-    if ((mem[disp + SIS_DISP_AT(dir2)] != 0 && mem[disp + SIS_DISP_AT(dir2)] < 3 &&
-         4 < g9e && 3 < h78) ||
-        (2 < (int)mem[disp + SIS_DISP_AT(dir0)] && s1 == -1 && 3 < h74))
+    if ((at_b(disp + SIS_DISP_AT(dir2)) != 0 && at_b(disp + SIS_DISP_AT(dir2)) < 3 &&
+         4 < sub_x && 3 < height2) ||
+        (2 < (int)at_b(disp + SIS_DISP_AT(dir0)) && d_x == -1 && 3 < height0))
         vx = sis_negabs32(vx);
-    if ((mem[disp + SIS_DISP_AT(dir3)] != 0 && mem[disp + SIS_DISP_AT(dir3)] < 3 &&
-         ga0 < 4 && 3 < h7a) ||
-        (2 < (int)mem[disp + SIS_DISP_AT(dir1)] && s2 == 1 && 3 < h76))
+    if ((at_b(disp + SIS_DISP_AT(dir3)) != 0 && at_b(disp + SIS_DISP_AT(dir3)) < 3 &&
+         sub_y < 4 && 3 < height3) ||
+        (2 < (int)at_b(disp + SIS_DISP_AT(dir1)) && d_y == 1 && 3 < height1))
         vy = sis_abs32(vy);
-    if (((b6a & 1) != 0 && s1 != -1 && s2 != 1 && g9e < 4 &&
-         4 < ga0 && 3 < h7c) ||
-        (((b6a & 0x40) != 0 && s1 != 0 && s2 != 0) && 3 < h80)) {
+    if (((support & 1) != 0 && d_x != -1 && d_y != 1 && sub_x < 4 &&
+         4 < sub_y && 3 < height4) ||
+        (((support & 0x40) != 0 && d_x != 0 && d_y != 0) && 3 < height6)) {
         vy = sis_negabs32(vy);
         vx = sis_abs32(vx);
     }
-    if (((b6a & 2) != 0 && s1 != 1 && s2 != 1 && 4 < g9e &&
-         4 < ga0 && 3 < h7e) ||
-        (((b6a & 0x80) != 0 && s1 != 0 && s2 != 0) && 3 < h82)) {
+    if (((support & 2) != 0 && d_x != 1 && d_y != 1 && 4 < sub_x &&
+         4 < sub_y && 3 < height5) ||
+        (((support & 0x80) != 0 && d_x != 0 && d_y != 0) && 3 < height7)) {
         vy = sis_negabs32(vy);
         vx = sis_negabs32(vx);
     }
-    if (((b6a & 4) != 0 && s1 != 1 && s2 != -1 && 4 < g9e &&
-         ga0 < 4 && 3 < h80) ||
-        (((b6a & 0x10) != 0 && s1 != 0 && s2 != 0) && 3 < h7c)) {
+    if (((support & 4) != 0 && d_x != 1 && d_y != -1 && 4 < sub_x &&
+         sub_y < 4 && 3 < height6) ||
+        (((support & 0x10) != 0 && d_x != 0 && d_y != 0) && 3 < height4)) {
         vy = sis_abs32(vy);
         vx = sis_negabs32(vx);
     }
-    if (((b6a & 8) != 0 && s1 != -1 && s2 != -1 && g9e < 4 &&
-         ga0 < 4 && 3 < h82) ||
-        (((b6a & 0x20) != 0 && s1 != 0 && s2 != 0) && 3 < h7e)) {
+    if (((support & 8) != 0 && d_x != -1 && d_y != -1 && sub_x < 4 &&
+         sub_y < 4 && 3 < height7) ||
+        (((support & 0x20) != 0 && d_x != 0 && d_y != 0) && 3 < height5)) {
         vy = sis_abs32(vy);
         vx = sis_abs32(vx);
     }
     if (vx != (int32_t)setup_u32(slot, 0)) {
-        mem[t->f66] = 1;
-        setup_put32(slot, 0x0C, setup_u32(mem, disp + SIS_DISP_AT(pub.save_x)));
+        *SIS_AT(t->f66) = 1;
+        setup_put32(slot, 0x0C, at_u32(disp + SIS_DISP_AT(pub.save_x)));
         setup_put32(slot, 0, (uint32_t)vx);
     }
     if (vy != (int32_t)setup_u32(slot, 4)) {
-        mem[t->f68] = 1;
-        setup_put32(slot, 0x10, setup_u32(mem, disp + SIS_DISP_AT(pub.save_y)));
+        *SIS_AT(t->f68) = 1;
+        setup_put32(slot, 0x10, at_u32(disp + SIS_DISP_AT(pub.save_y)));
         setup_put32(slot, 4, (uint32_t)vy);
     }
-    if (mem[t->f66] != 0 || mem[t->f68] != 0)
+    if (at_b(t->f66) != 0 || at_b(t->f68) != 0)
         sis_sound(t->dis, t->latch, 0x34);
 }
 

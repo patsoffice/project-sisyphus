@@ -1316,7 +1316,8 @@ int32_t sis_negabs32(int32_t v);
  * heights, and position snapshots at 0x66A-relative offsets
  * (FUN_0001b5c2). */
 struct sis_bounce {
-    uint8_t *mem;
+    /* NO `mem`: sis_bounce reaches every cell absolutely. `disp`
+     * stays so the host fixture can relocate the block. */
     uint32_t disp;
     uint32_t dis;
     uint32_t latch;

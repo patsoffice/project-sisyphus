@@ -392,7 +392,6 @@ static void base_121b8w(struct sis_121b8 *d)
     d->sup.latch = LATCH;
     d->sup.t0 = SUPT0;
     memset(&d->bnc, 0, sizeof d->bnc);
-    d->bnc.mem = mem;
     d->bnc.disp = DISP;
     d->bnc.dis = DISQ;
     d->bnc.latch = LATCH;

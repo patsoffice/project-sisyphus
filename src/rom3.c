@@ -2440,7 +2440,6 @@ __attribute__((section(".rom3_shim"))) void rom3_1bbaa(void)
  * $1B708 name, and the sound pair is the one board_rsp.c already
  * proved at $158AC. */
 static const struct sis_bounce rom3_bounce = {
-    ROM3_MEM,
     SIS_DISPBLOCK_ADDR,  /* $1B5CA */
     0x4003B8u,           /* $158AC disable word */
     SIS_SND_LATCH_ADDR,
