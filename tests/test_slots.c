@@ -2551,6 +2551,24 @@ int main(void)
         check(sis_sound(0x10, 0x18, 0x45) == 0,
               "sound off on the low half of the word");
         check(mem[0x18] == 0, "sound off low half latch");
+        /* THE ID GOES IN THE EVEN BYTE, and the snapshot oracle's
+         * declared correspondence is aimed there: it compares our
+         * mailbox at $401C48 against the ROM's soundlatch, so an id
+         * that landed in the ODD byte would make that check find
+         * nothing and report agreement. Phosphor hit exactly that
+         * while building the correspondence - a word store of an
+         * 8-bit id lands at +1 - and the generated map declares
+         * sis_snd_latch as one byte at an EVEN address only because
+         * it abuts the word-aligned table at $401C28. So assert the
+         * store's width here: widen the declaration or reach the cell
+         * through wr_be16 and this fails rather than going quiet. */
+        mem[0x18] = 0;
+        mem[0x19] = 0;
+        mem[0x10] = 0;
+        mem[0x11] = 0;
+        check(sis_sound(0x10, 0x18, 0x45) == 1, "sound width ret");
+        check(mem[0x18] == 0x45, "the id is in the even byte");
+        check(mem[0x19] == 0, "the id did not spill into the odd byte");
     }
     {
         /* Death jingle: 0x3A then 0x3B, or 0x3A alone on
