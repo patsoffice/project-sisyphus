@@ -113,6 +113,7 @@ void rom3_25b40(uint32_t rec);
 void rom3_13068(uint32_t rec);
 void rom3_12fd0(void);
 void rom3_28624(void);
+void rom3_1815a(uint32_t slot);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2063,4 +2064,40 @@ __attribute__((section(".rom3_shim"))) void rom3_12fd0(void)
 __attribute__((section(".rom3_shim"))) void rom3_28624(void)
 {
     sis_28624(ROM3_MEM, &rom3_blit);
+}
+
+/* $1815A: the attract chaser.
+ *
+ * Walks a script of four-byte entries through the cursor at
+ * $400446 - an x tile, a y tile, a speed and a sound index - and
+ * steers the slot toward each in turn, asking for a sound when the
+ * index is not negative and arming the timer at $40075A when the
+ * script ends.
+ *
+ * THIS WAS BLOCKED UNTIL THE COMMIT BEFORE THIS ONE. Its sound
+ * request was WITNESSED AND NOT PERFORMED - slots.h said so - so a
+ * substituted $1815A would have run attract in silence. The $012A
+ * service is called now, with the layout read off this routine's
+ * own call site at $181FA.
+ *
+ * ONE LONG ARGUMENT, the slot. Every address is the ROM's own
+ * immediate: $400446 at $18218, $40075A at $1820A and $242AA at
+ * $181F0.
+ *
+ * `damp` IS NOT HERE because it no longer exists: sis_dampen takes
+ * only a slot, and the pointer had been dead in this context since
+ * that collapse. */
+static struct sis_2b50_call rom3_sound;
+
+static const struct sis_1815a rom3_chase = {
+    .mem = ROM3_MEM,
+    .ptr = SIS_CHASECUR_ADDR,   /* $18218 */
+    .timer = SIS_CHASETIMER_ADDR, /* $1820A */
+    .sndtab = 0x242AAu, /* $181F0 */
+    .snd = &rom3_sound
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_1815a(uint32_t slot)
+{
+    sis_1815a(slot, &rom3_chase);
 }

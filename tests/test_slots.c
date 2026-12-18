@@ -3479,18 +3479,14 @@ int main(void)
              * zero from an array this test never touches. */
             sis_host_image = wmem;
             struct sis_2b50_call wsnd;
-            struct sis_mover wmv;
             struct sis_1815a wp;
 
-            memset(&wmv, 0, sizeof wmv);
-            wmv.mem = wmem;
             memset(&wp, 0, sizeof wp);
             wp.mem = wmem;
             wp.ptr = WP_PTR;
             wp.timer = WP_TIMER;
             wp.sndtab = WP_SNDTAB;
             wp.snd = &wsnd;
-            wp.damp = &wmv;
 
             /* A slot sits exactly on tile n at (n << 19) +
              * $40000, which is the bias a port can drop and
@@ -3608,7 +3604,6 @@ int main(void)
                 dr.outa = SIS_EFFORTPAIR_ADDR + 2u;
                 dr.outb = SIS_EFFORTPAIR_ADDR;
                 dr.attract = &wp;
-                dr.damp = &wmv;
 
                 /* A +0x18 of 2 or 3 returns before anything, the
                  * dampener and the drop included. */

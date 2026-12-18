@@ -707,14 +707,8 @@ struct sis_1ace0 {
 
 int sis_1ace0(const struct sis_1ace0 *t);
 
-/* The BIOS service at $012A, which the port does not model, so
- * $1815A's sound requests are WITNESSED rather than performed. */
-struct sis_2b50_call {
-    uint32_t a;
-    uint32_t b;
-    uint32_t c;
-    unsigned int n;
-};
+/* $1815A's sound request is staged and PERFORMED now; the witness
+ * and the stager both live in bios.h beside the blit's. */
 
 /* Attract waypoint chaser (FUN_0001815A): walk a script of
  * four-byte entries through the pointer at `ptr` - an x tile, a
@@ -737,13 +731,18 @@ struct sis_2b50_call {
  * The distance is (tile << 19) less the position plus $40000,
  * so a slot sits exactly on tile n at position (n << 19) +
  * $40000 rather than (n << 19). */
+/* `damp` IS GONE from this and from sis_17f66. sis_dampen collapsed
+ * to a single `slot` argument when its curve and request cell became
+ * map constants - the note at struct sis_mover above records that -
+ * but the pointer stayed behind in both callers' contexts, set by a
+ * host fixture and read by nothing. A field no code reads is a field
+ * a reader has to disprove. */
 struct sis_1815a {
     uint8_t *mem;
     uint32_t ptr;      /* $400446, the script cursor */
     uint32_t timer;    /* $40075A */
     uint32_t sndtab;   /* $242AA */
     struct sis_2b50_call *snd;
-    const struct sis_mover *damp;
 };
 
 void sis_1815a(uint32_t slot, const struct sis_1815a *t);
@@ -780,7 +779,6 @@ struct sis_17f66 {
     uint32_t outb;   /* $4006A8 */
     const struct sis_1815a *attract;
     /* No `eff`: sis_180be reads its four cells from the map. */
-    const struct sis_mover *damp;
 };
 
 void sis_17f66(uint32_t slot, const struct sis_17f66 *t);

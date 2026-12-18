@@ -238,6 +238,31 @@ void bios_stage_audit(struct bios_audit *stage,
 #endif
 }
 
+void bios_stage_sound(struct sis_2b50_call *stage, uint32_t a,
+                      uint32_t b, uint32_t c)
+{
+    stage->a = a;
+    stage->b = b;
+    stage->c = c;
+    ++stage->n;
+
+#ifdef __m68k__
+    /* THE LAYOUT IS READ OFF $1815A'S CALL SITE, which pushes in
+     * reverse and pops twelve: `pea (0x5a).w` then `pea (0x3400).w`
+     * then the long from $242AA, so a is the sound-table entry, b
+     * is $3400 and c is $5A. $181FA is the jsr and $18200 the lea.
+     *
+     * The record is kept on both targets, so every host vector
+     * still asserts the same thing - but a sound nobody performs
+     * plays nothing, which is why this arm exists. */
+    {
+        const uint32_t args[3] = { a, b, c };
+
+        bios_perform(BIOS_THUNK_2B50, 3u, args);
+    }
+#endif
+}
+
 /* Thin wrappers over src/membus.h, matching the moves in t6g,
  * dchain, slots, respawn and script: the byte assembly used to opt
  * this TU out of SIS_NATIVE_MEMBUS at every one of its 35 call

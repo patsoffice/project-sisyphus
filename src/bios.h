@@ -88,6 +88,24 @@ struct bios_blit {
 void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
                      uint32_t desc, uint16_t arg);
 
+/* One staged sound request, the $2B50 service's three longs. Same
+ * shape as bios_blit above and for the same reason: `n` counts the
+ * requests a call made, so a host vector can assert that a routine
+ * asked once and with what. */
+struct sis_2b50_call {
+    uint32_t a;
+    uint32_t b;
+    uint32_t c;
+    unsigned int n;
+};
+
+/* Record a sound request, and on a board make it. $1815A's were
+ * WITNESSED ONLY until this existed, which is what kept that
+ * routine and $17F66 above it out of ROM3: substituting either
+ * would have silenced attract. */
+void bios_stage_sound(struct sis_2b50_call *stage, uint32_t a,
+                      uint32_t b, uint32_t c);
+
 /* Video addressing, BIOS $37E4 and $3784. Both turn a column and
  * row into a video word address, and $3784 then stores one word.
  * These are modeled rather than staged, unlike the blitters

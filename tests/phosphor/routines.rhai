@@ -1453,9 +1453,15 @@ fn routines(AT, LEN) {
         // What the row does hold is the redirect's liveness and the
         // slot pass-through, which is real but is not the selection.
         // The scaling itself is $261BC's row, teeth-tested there.
+        // WATCHED AT OUR OWN SYMBOL, since $1815A was substituted
+        // and dampens the slot on its way out. rom3_26196 runs zero
+        // times now while sis_dampen still runs from inside our own
+        // chaser. The arguments line up without help: sis_dampen
+        // takes the slot and so does the ROM, and on a board the
+        // pointer's value IS the address.
         "name": "26196",
         "control": 0x26196,
-        "port": "sis_dampen",
+        "watch": "sis_dampen",
         "nargs": 1,
         "inputs": [],
         /* the velocity pair, the byte that picks the threshold, and the
@@ -2095,6 +2101,36 @@ fn routines(AT, LEN) {
         "after": [[AT.sis_score_request, 1],
                   [AT.sis_textdesc, 2], [AT.sis_textdesc + 6, 1]],
         // First fire is frame 376, from the census.
+        "warmup": 370,
+        "answer": false
+    },
+    #{
+        // $1815A, the attract chaser: walk a script of four-byte
+        // entries through the cursor at $400446 - x tile, y tile,
+        // speed, sound index - steering the slot toward each, and
+        // arm the timer at $40075A when the script ends.
+        //
+        // ONE LONG ARGUMENT, the slot. Every address is the ROM's
+        // own immediate: $400446 at $18218, $40075A at $1820A.
+        //
+        // THE WITNESSES ARE THE CURSOR AND THE TIMER, which are
+        // fixed cells rather than anything at the argument, plus
+        // the slot's own velocity pair - the steering is what the
+        // routine is for and it lands at +$00 and +$04.
+        //
+        // ITS SOUND IS NOW PERFORMED, not just witnessed, which is
+        // what let this be substituted at all. The row cannot see
+        // that: $012A is Atari's own code on both sides and leaves
+        // nothing in work RAM this can read.
+        "name": "1815A",
+        "control": 0x1815A,
+        "port": "sis_1815a",
+        "nargs": 1,
+        "inputs": [[AT.sis_chasecur, 4]],
+        /* the velocity pair the steering writes */
+        "outputs": [[0, 4, 0], [0, 4, 4]],
+        "after": [[AT.sis_chasecur, 4], [AT.sis_chasetimer, 2]],
+        // First fire is frame 378, from the census.
         "warmup": 370,
         "answer": false
     }

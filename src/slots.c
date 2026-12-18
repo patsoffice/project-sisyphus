@@ -4161,10 +4161,8 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
             if ((int8_t)mem[a3 + 3u] >= 0) {
                 uint32_t i = (uint32_t)(mem[a3 + 3u] * 4u);
 
-                t->snd->a = setup_u32(mem, t->sndtab + i);
-                t->snd->b = 0x3400u;
-                t->snd->c = 0x5Au;
-                ++t->snd->n;
+                bios_stage_sound(t->snd, setup_u32(mem, t->sndtab + i),
+                                 0x3400u, 0x5Au);
             }
             a3 += 4u;
             if (mem[a3] == 0u) {
@@ -4182,8 +4180,17 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
             qx = 0;
             qy = 0;
         } else {
-            qx = (int16_t)(dx / (int16_t)sc);
-            qy = (int16_t)(dy / (int16_t)sc);
+            /* $18242 and $18248 are `divs.w D1w,D0`, so this is
+             * cpuops.h's divs_w and not C's `/`. Two reasons, and
+             * only the first is visible without running anything:
+             * `make audit` fails the libcall, since the 68010 has
+             * the instruction. The second is the OVERFLOW - the
+             * 68010 sets V and leaves the DESTINATION UNCHANGED
+             * when the quotient will not fit in a word, so the
+             * caller reads the dividend's low word where a
+             * truncating divide hands it the quotient's. */
+            qx = divs_w(dx, (int16_t)sc);
+            qy = divs_w(dy, (int16_t)sc);
         }
         if (sc < 0x40u)
             spd = 0xC000;

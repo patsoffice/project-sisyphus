@@ -336,6 +336,30 @@ CELLS = [
         "caller that does get there wants this settled first.",
     ),
     (
+        "sis_chasecur",
+        0x400446,
+        4,
+        RAM,
+        "$1815A's script cursor: a LONG pointing at the current "
+        "four-byte entry - x tile, y tile, speed, sound index - in "
+        "the attract chase script. Read off the routine as "
+        "`move.l A3,(0x00400446).l` at $18218, which is where it "
+        "stores the advanced cursor. src/board_rsp.c spelled it as "
+        "a literal in the $1815A context.",
+    ),
+    (
+        "sis_chasetimer",
+        0x40075A,
+        2,
+        RAM,
+        "The word $1815A sets to 1 when its script runs out, read "
+        "off `move.w #0x1,(0x0040075a).l` at $1820A. TWO BYTES and "
+        "not one: the ROM writes it with move.w. It abuts "
+        "sis_reccount at $40075C, which is a different cell with a "
+        "different owner, and the overlap check proves the two do "
+        "not run together.",
+    ),
+    (
         "sis_reccount",
         0x40075C,
         1,
