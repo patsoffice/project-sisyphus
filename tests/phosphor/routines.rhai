@@ -2225,6 +2225,48 @@ fn routines(AT, LEN) {
         // 21k is about a fifth of one frame. NOT a hot path.
         "warmup": 365,
         "answer": false
+    },
+    #{
+        // $15A12 plants the steel marbles this level calls for and
+        // then sweeps away the one the marble has left behind. Two
+        // byte arguments, a class pair the caller derives from the
+        // scroll position: c1 takes the range test against a list
+        // entry's two span bytes and c2 the equality test, so the
+        // pair together says the marble has just crossed a
+        // boundary the entry names.
+        //
+        // WARMED PAST LEVEL 1 ON PURPOSE. The census says one call
+        // at frame 371 and that call is VACUOUS: level 1's spawn
+        // list at $22706 is empty, so the walk reads the $FF
+        // terminator and returns having done nothing. Measured on
+        // the genuine ROM, attract plants its first marble at frame
+        // 2031 and its second at 2618 - $15B08 writing $400A38 and
+        // then $4009BC - which is the enemy marble appearing in
+        // attract's level 2 demo. A row warmed to 370 would have
+        // agreed about nothing at all.
+        //
+        // THE WITNESSES ARE BOTH RECORDS, four windows each: the
+        // status/index/mode/spawn_attr run at +$18, the position
+        // pair the spawn writes at +$0C, the two graph pointers at
+        // +$6E, and the trigger span at +$76. The span matters
+        // twice over - it is what the kill sweep queries, and
+        // level 2's first entry is the one $15A9A special-cases by
+        // taking $10 off it.
+        "name": "15A12",
+        "control": 0x15A12,
+        "port": "sis_marbplace",
+        "nargs": 2,
+        "inputs": [[AT.sis_level, 2]],
+        "outputs": [],
+        "after": [[AT.sis_marbrec + 0x18, 4], [AT.sis_marbrec + 0x0C, 8],
+                  [AT.sis_marbrec + 0x6E, 8], [AT.sis_marbrec + 0x76, 4],
+                  [AT.sis_marbrec + 0x7C + 0x18, 4],
+                  [AT.sis_marbrec + 0x7C + 0x0C, 8],
+                  [AT.sis_marbrec + 0x7C + 0x6E, 8],
+                  [AT.sis_marbrec + 0x7C + 0x76, 4]],
+        // The first plant is frame 2031, measured on the ROM.
+        "warmup": 2020,
+        "answer": false
     }
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
     // the pair is the reason: $14950 inside $1493C is $14966's ONLY

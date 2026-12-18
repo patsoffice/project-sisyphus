@@ -1790,14 +1790,16 @@ struct sis_marbplace {
     uint32_t marb_base;
     uint32_t hi_addr;
     uint32_t lo_addr;
-    int c1;
-    int c2;
     const struct sis_respawn *rsp;
     const struct sis_spawn *spawn;
     const struct sis_kill *kill;
 };
 
-void sis_marbplace(struct sis_marbplace *t);
+/* THE CLASS PAIR IS AN ARGUMENT, NOT WIRING. $15A12 reads it off
+ * the stack - `move.b $1B(A7),D2` and `move.b $1F(A7),D3` - and
+ * sis_17346 next door already takes it this way. c1 takes the range
+ * test against the entry's span bytes and c2 the equality test. */
+void sis_marbplace(int c1, int c2, const struct sis_marbplace *t);
 
 /* Tilt: add slope velocity from the support flags through
  * the order table at sis_tilttab, keyed by the 0x69F/0x6A1

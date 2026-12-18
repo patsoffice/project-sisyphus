@@ -927,12 +927,15 @@ void sis_144e4(uint8_t *mem, int p1, int p2,
     if (c1 == c2)
         return;
     {
-        struct sis_marbplace marb = t->marb;
         struct sis_foeplace foe = t->foe;
         struct sis_transplant drive = t->drive;
         uint16_t lvl;
 
-        sis_marbplace(&marb);
+        /* THE PAIR COMPUTED ABOVE NOW REACHES IT. It used to ride in
+         * the context, where nothing assigned it, so this routine
+         * ran on whatever the wiring held - never caught because
+         * board_rsp.c declines the whole $144E4. */
+        sis_marbplace((int)c1, (int)c2, &t->marb);
         sis_foeplace(&foe);
         sis_17346(mem, (int)c1, (int)c2, &t->acid);
         sis_transplant(&drive);

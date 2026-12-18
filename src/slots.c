@@ -566,13 +566,13 @@ void sis_acidmove(const struct sis_acidmove *t)
  * the free scan and the sweep. Lands in .text.setup with
  * the other setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_marbplace(struct sis_marbplace *t)
+void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
 {
     uint8_t *mem = t->mem;
     uint16_t idx = setup_u16(mem, t->lvl_idx);
     uint32_t e = setup_u32(mem, t->lvl_tab + (uint32_t)idx * 4u);
-    int8_t c1 = (int8_t)t->c1;
-    int8_t c2 = (int8_t)t->c2;
+    int8_t c1 = (int8_t)p1;
+    int8_t c2 = (int8_t)p2;
     struct sis_marbfree find;
     struct sis_marbmatch held;
     unsigned int k;

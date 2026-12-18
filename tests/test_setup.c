@@ -888,8 +888,6 @@ static void run_place(int c1, int c2, int full)
     t.marb_base = V_BASE;
     t.hi_addr = P_DISP + 0x16u;
     t.lo_addr = P_DISP + 0x18u;
-    t.c1 = c1;
-    t.c2 = c2;
     t.rsp = &rsp;
     t.spawn = &spawn;
     t.kill = &kill;
@@ -897,7 +895,7 @@ static void run_place(int c1, int c2, int full)
         spawn.send = P_SSP;
     else
         spawn.send = P_SSP + 2u * 0x0Eu;
-    sis_marbplace(&t);
+    sis_marbplace(c1, c2, &t);
 }
 
 /* $26B10 fixture map, mirroring tests/models/setup_model.py:
@@ -2272,8 +2270,9 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level, int c1,
     t.marb.marb_base = V_BASE;
     t.marb.hi_addr = P_DISP + 0x16u;
     t.marb.lo_addr = P_DISP + 0x18u;
-    t.marb.c1 = c1;
-    t.marb.c2 = c2;
+    /* NO c1/c2 HERE ANY MORE. Setting them was what hid the bug:
+     * sis_144e4 computes the pair and now passes it, where before
+     * only this fixture ever filled the context fields. */
     t.marb.rsp = &q_rsp_m;
     t.marb.spawn = &q_spn_m;
     t.marb.kill = &q_kill_m;

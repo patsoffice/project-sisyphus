@@ -116,6 +116,7 @@ void rom3_28624(void);
 void rom3_1815a(uint32_t slot);
 void rom3_17f66(uint32_t slot);
 void rom3_283c2(void);
+void rom3_15a12(int p1, int p2);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2181,4 +2182,53 @@ static const struct sis_peninit rom3_peninit = {
 __attribute__((section(".rom3_shim"))) void rom3_283c2(void)
 {
     sis_283c2(ROM3_MEM, &rom3_peninit);
+}
+
+/* $15A12: plant the steel marbles this level calls for, then sweep
+ * away the one the marble has walked away from.
+ *
+ * TWO BYTE ARGUMENTS, a class pair derived by the caller from the
+ * scroll position: `move.b $1B(A7),D2` and `move.b $1F(A7),D3`, so
+ * D2 is c1 and D3 is c2. c1 takes the range test against the entry's
+ * two span bytes and c2 the equality test, which is the straddle -
+ * the marble has just crossed the boundary the entry names.
+ *
+ * THE LEVEL LIST IS AT $22706, indexed by `$400394 * 4`, and it is
+ * one of FIVE such tables; docs/record-format.md has them all.
+ * Level 1's list is empty, which is why this array read dead for so
+ * long. $1EFFE is type 2's two-long pointer table, which the free
+ * scan walks rather than striding the records itself.
+ *
+ * $400696 AND $400698 ARE NOT MAP CELLS. $15ADA and $15AE0 write
+ * $FFFF to both on every plant, which reads as invalidating a
+ * cached pair rather than storing anything, and nothing else in the
+ * port names them yet.
+ *
+ * THE KILL SWEEP IS ALREADY WIRED: sis_board_respawn carries a
+ * struct sis_kill of its own, so this takes its address rather than
+ * standing up a tenth context for nine fields.
+ *
+ * THE CLASS PAIR IS AN ARGUMENT AND NO LONGER A CONTEXT FIELD. It
+ * had to be: a per-call copy of the template compiles to a memcpy
+ * this link has no room for, and a mutable template lands in .data,
+ * which rom3.ld refuses outright. Making it a parameter also fixed
+ * a real bug - dchain.c computed the pair and never stored it, so
+ * sis_marbplace ran on whatever the wiring held, invisible because
+ * board_rsp.c DECLINES the whole $144E4 that reaches here. */
+static const struct sis_marbplace rom3_marbplace = {
+    ROM3_MEM,
+    0x22706u,            /* $15A26, the per-level spawn lists */
+    SIS_LEVEL_ADDR,      /* $15A1E */
+    0x1EFFEu,            /* type 2's two-long pointer table */
+    SIS_MARBREC_ADDR,    /* $4009A4, the two records */
+    0x400698u,           /* $15ADA */
+    0x400696u,           /* $15AE0 */
+    &sis_board_respawn,
+    &rom3_spawn,
+    &sis_board_respawn.kill
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_15a12(int p1, int p2)
+{
+    sis_marbplace(p1, p2, &rom3_marbplace);
 }
