@@ -120,16 +120,23 @@ void bios_stage_sound(struct sis_2b50_call *stage, uint32_t a,
  * mode word doubled: 0 in the row-major layout and 6 in the
  * rotated one.
  *
- * All three addresses are fields so a host fixture can place
- * them in its own image. On the board they are $A03000 for the
- * base, $401F42 for the mode word, and $72A5 for the shift
- * table. Column and row are the low bytes of their arguments,
+ * THE THREE ADDRESSES ARE CONSTANTS, not fields. They were fields
+ * "so a host fixture can place them in its own image", which is the
+ * same reason sis_bounce kept a `disp` and sis_supflags kept its two
+ * bases - and the same reason dissolved the same way: the fixtures
+ * stage the real addresses now, as every absolute-reading block in
+ * the suite already did. Only one struct bios_video was ever built
+ * in shipped code, rom3.c's, so there was one value and it was a
+ * fact about the board.
+ *
+ * Column and row are the low bytes of their arguments,
  * sign-extended, and the value and attribute are words. */
-struct bios_video {
-    uint32_t base;
-    uint32_t mode;
-    uint32_t shtab;
-};
+#define BIOS_VBASE 0xA03000u    /* $37F0, the video window */
+/* Named VMODE_CELL because BIOS_VMODE below is already the mode
+ * -setting ENTRY at $4D98 that $100E0 stages; this is the word
+ * that service leaves behind, which $37F6 reads. */
+#define BIOS_VMODE_CELL 0x401F42u
+#define BIOS_VSHTAB 0x72A5u     /* $3820 reads (0x1,A0,D1) from $72A4 */
 
 /* The BIOS-owned slice at the top of the shared 8 KB work RAM.
  * These three services are MODELLED rather than staged, by the
@@ -179,10 +186,9 @@ int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n);
 uint32_t bios_account(uint8_t *mem, const struct bios_state *s,
                       uint8_t newflags);
 
-uint32_t bios_vaddr(const uint8_t *mem, const struct bios_video *v,
-                    int8_t col, int8_t row);
-void bios_vpoke(uint8_t *mem, const struct bios_video *v, int8_t col,
-                int8_t row, uint16_t value, uint16_t attr);
+uint32_t bios_vaddr(int8_t col, int8_t row);
+void bios_vpoke(int8_t col, int8_t row, uint16_t value,
+                uint16_t attr);
 
 /* BIOS $2ABC: erase every glyph string in a descriptor chain.
  *
@@ -201,7 +207,7 @@ void bios_vpoke(uint8_t *mem, const struct bios_video *v, int8_t col,
  *
  * On the board `adv` is $72A0 and `limit` is $401F00. */
 struct bios_erase {
-    struct bios_video v;
+    /* NO nested video: bios_vaddr names the three cells itself. */
     uint32_t adv;
     uint32_t limit;
 };

@@ -139,6 +139,6 @@ void sis_16f6c(uint16_t *play, const struct sis_tilemem *m,
  * start above $1E wraps the counter all the way around before
  * stopping. The inner count is a do-while, so every visited row
  * gets all 36 words whatever the start. */
-void sis_16e8e(uint8_t *mem, const struct bios_video *v, int8_t start);
+void sis_16e8e(int8_t start);
 
 #endif

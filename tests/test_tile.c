@@ -12,6 +12,9 @@
 
 #include "tile.h"
 
+#include "bios.h"     /* BIOS_VBASE and the two cells beside it */
+#include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
+
 static int failures = 0;
 
 static void put32m(uint8_t *mem, uint32_t off, uint32_t v)
@@ -95,11 +98,13 @@ static const uint16_t twant4[] = {
 /* $16E8E fixture: a video window with the BIOS mode word and
  * shift table beside it. The expected counts and bounds below
  * come from tests/models/tile_model.py, which prints them. */
-#define TZ_VID 0x1000u
+/* THE REAL VIDEO CELLS, since bios_vaddr names them itself now.
+ * The image below is sized from TZ_VID, so it follows. */
+#define TZ_VID BIOS_VBASE
 #define TZ_WIN 2048u
 #define TZ_SENT 0x1111u
-#define TZ_MODE 0x100u
-#define TZ_SHTAB 0x110u
+#define TZ_MODE BIOS_VMODE_CELL
+#define TZ_SHTAB BIOS_VSHTAB
 
 /* Heap images: an out-of-range offset meets an ASan redzone
  * and aborts instead of landing in .bss padding. calloc keeps
@@ -129,12 +134,12 @@ static void tz_base(int32_t mode)
 
 static void tz_run(int32_t start)
 {
-    struct bios_video v;
-
-    v.base = TZ_VID;
-    v.mode = TZ_MODE;
-    v.shtab = TZ_SHTAB;
-    sis_16e8e(tz_mem, &v, (int8_t)start);
+    /* NOTHING TO WIRE: bios_vaddr names the three video cells itself
+     * now, so TZ_VID, TZ_MODE and TZ_SHTAB are the map's addresses
+     * and this block stages them in place. The image pointer has to
+     * be live instead, since SIS_AT resolves through it. */
+    sis_host_image = tz_mem;
+    sis_16e8e((int8_t)start);
 }
 
 /* How many words in the window the call cleared, and where the

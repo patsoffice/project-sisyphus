@@ -277,10 +277,9 @@ static inline uint16_t bios_u16(const uint8_t *mem, uint32_t off)
     return rd_w(mem, off);
 }
 
-uint32_t bios_vaddr(const uint8_t *mem, const struct bios_video *v, int8_t col,
-                    int8_t row)
+uint32_t bios_vaddr(int8_t col, int8_t row)
 {
-    uint16_t mode = bios_u16(mem, v->mode);
+    uint16_t mode = at_u16(BIOS_VMODE_CELL);
     int32_t rterm;
     int32_t cterm;
     uint8_t sh;
@@ -293,22 +292,21 @@ uint32_t bios_vaddr(const uint8_t *mem, const struct bios_video *v, int8_t col,
 
     /* $37C4: the shift byte sits one past the table base, which
      * is why the ROM spells the base as $72A5 rather than $72A4. */
-    sh = mem[v->shtab + (uint32_t)mode * 2u];
+    sh = at_b(BIOS_VSHTAB + (uint32_t)mode * 2u);
     /* An ASL.L by a byte count is zero at 32 and above. */
     cterm = sh < 32u ? (int32_t)((uint32_t)(int32_t)col << sh) : 0;
 
     /* $37D2: the word index doubles into a byte offset. */
-    return v->base + (uint32_t)((rterm + cterm) * 2);
+    return BIOS_VBASE + (uint32_t)((rterm + cterm) * 2);
 }
 
-void bios_vpoke(uint8_t *mem, const struct bios_video *v, int8_t col,
-                int8_t row, uint16_t value, uint16_t attr)
+void bios_vpoke(int8_t col, int8_t row, uint16_t value, uint16_t attr)
 {
-    uint32_t at = bios_vaddr(mem, v, col, row);
+    uint32_t at = bios_vaddr(col, row);
     uint16_t w = (uint16_t)(value | attr);
 
-    mem[at] = (uint8_t)(w >> 8);
-    mem[at + 1u] = (uint8_t)w;
+    *SIS_AT(at) = (uint8_t)(w >> 8);
+    *SIS_AT(at + 1u) = (uint8_t)w;
 }
 
 
@@ -410,9 +408,9 @@ void bios_erase(uint8_t *mem, const struct bios_erase *e, uint32_t desc)
     for (;;) {
         /* $2AD0: the string pointer, before the address is built. */
         uint32_t str = bios_u32(mem, desc + 2u);
-        uint32_t at = bios_vaddr(mem, &e->v, (int8_t)mem[desc], // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+        uint32_t at = bios_vaddr((int8_t)mem[desc], // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
                                  (int8_t)mem[desc + 1u]); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-        uint16_t mode = bios_u16(mem, e->v.mode);
+        uint16_t mode = at_u16(BIOS_VMODE_CELL);
         /* $2B20: a word from the table, then doubled into bytes.
          * The ROM re-reads it every pass; nothing in the loop
          * writes the mode, so hoisting it is the same thing. */

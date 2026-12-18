@@ -422,7 +422,7 @@ void sis_16f6c(uint16_t *play, const struct sis_tilemem *m,
 #define TZ_ROWS 0x1E
 #define TZ_COL 3
 
-void sis_16e8e(uint8_t *mem, const struct bios_video *v, int8_t start)
+void sis_16e8e(int8_t start)
 {
     uint8_t row = (uint8_t)start;
 
@@ -430,13 +430,13 @@ void sis_16e8e(uint8_t *mem, const struct bios_video *v, int8_t start)
      * equality, so the byte counter is what bounds a high
      * start. */
     while (row != TZ_ROWS) {
-        uint32_t at = bios_vaddr(mem, v, TZ_COL, (int8_t)row);
+        uint32_t at = bios_vaddr(TZ_COL, (int8_t)row);
         uint8_t k = 0;
 
         /* $16EB0: a do-while, so all 36 words go either way. */
         do {
-            mem[at] = 0;
-            mem[at + 1u] = 0;
+            *SIS_AT(at) = 0;
+            *SIS_AT(at + 1u) = 0;
             at += 2u;
             ++k;
         } while (k != SIS_TILE_WORDS);

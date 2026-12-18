@@ -1274,7 +1274,16 @@ static const uint8_t PEN_BLANK[6] = { 0, 1, 2, 0x27, 0x28, 0x29 };
 #define PEN_TWO 24
 
 SIS_PLACE(".text.setup")
-void sis_283c2(uint8_t *mem, const struct sis_peninit *t)
+/* $283C2's four tables. The count is the map's slot count and the
+ * rest are ROM tables at the addresses rom3.c spelled; the video
+ * cells went into bios.h, which is what lets this take nothing at all
+ * and rom3_283c2 be a bare jmp. */
+#define PEN_COLS1 0x23C2Cu      /* $2841A, twelve entries */
+#define PEN_COLS2 0x23CA4u      /* $28424, twenty-four */
+#define PEN_ROWS_TAB 0x23C44u   /* $28404 */
+#define PEN_VALS 0x23C74u       /* $2840A */
+
+void sis_283c2(void)
 {
     uint8_t row;
     uint8_t i;
@@ -1284,7 +1293,7 @@ void sis_283c2(uint8_t *mem, const struct sis_peninit *t)
     /* $283C8: thirty rows, six words each, taken as raw word
      * offsets from the row's base rather than as columns. */
     for (row = 0; row != PEN_ROWS; ++row) {
-        uint32_t at = bios_vaddr(mem, &t->video, 0, (int8_t)row);
+        uint32_t at = bios_vaddr(0, (int8_t)row);
         size_t k;
 
         /* wr_w AND NOT A BYTE PAIR: the pair compiled to two byte
@@ -1295,25 +1304,25 @@ void sis_283c2(uint8_t *mem, const struct sis_peninit *t)
          * bios_vaddr returns base + (...)*2 and the table offset
          * doubles - so SIS_EVEN is a free check on the host. */
         for (k = 0; k < sizeof PEN_BLANK; ++k)
-            wr_w(mem, at + (uint32_t)PEN_BLANK[k] * 2u, PEN_FILL);
+            at_put16(at + (uint32_t)PEN_BLANK[k] * 2u, PEN_FILL);
     }
 
     /* $28412: a word compare picks the run and its column table.
      * The rows and values come from the same tables either way. */
-    if (setup_u16(mem, t->count) == 1u) {
-        cols = t->cols1;
+    if (at_u16(SIS_NSLOTS_ADDR) == 1u) {
+        cols = PEN_COLS1;
         n = PEN_ONE;
     } else {
-        cols = t->cols2;
+        cols = PEN_COLS2;
         n = PEN_TWO;
     }
 
     for (i = 0; i != n; ++i) {
         uint32_t k = (uint32_t)i * 2u;
 
-        bios_vpoke(mem, &t->video, (int8_t)setup_u16(mem, cols + k),
-                   (int8_t)setup_u16(mem, t->rows + k),
-                   setup_u16(mem, t->vals + k), PEN_ATTR);
+        bios_vpoke((int8_t)at_u16(cols + k),
+                   (int8_t)at_u16(PEN_ROWS_TAB + k),
+                   at_u16(PEN_VALS + k), PEN_ATTR);
     }
 }
 

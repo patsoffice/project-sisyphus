@@ -36,7 +36,7 @@ void sis_round_prep(const struct sis_round_prep *t)
     uint16_t i;
 
     sis_palclear();
-    sis_283c2(mem, t->pen);
+    sis_283c2();
     sis_armreset(t->arm);
 
     /* $10530 to $105B2. D0 is cleared as a BYTE at $10530 and
@@ -232,7 +232,7 @@ int sis_round_continue(const struct sis_round_cont *t)
     /* $10900 re-picks the string from the same byte, so it is the
      * one just blitted. */
     (void)bios_dereg(mem, t->dereg, t->strings[side]);
-    sis_283c2(mem, t->pen);
+    sis_283c2();
     return 1;
 }
 

@@ -83,7 +83,6 @@ struct sis_round_prep {
     struct bios_blit *blit;
     /* The leaves, in call order. */
     /* No `pal`: sis_palclear takes nothing, like $121A6. */
-    const struct sis_peninit *pen;     /* $283C2 */
     const struct sis_armreset *arm;    /* $10392 */
     struct sis_wordcopy *wcopy;        /* $11AC2 */
     const struct sis_144e4 *trans;     /* $144E4 */
@@ -144,7 +143,6 @@ struct sis_round_cont {
     struct bios_blit *blit;
     const struct sis_textblit *text;
     const struct sis_slotword *sword;
-    const struct sis_peninit *pen;
     const struct bios_dereg *dereg;
 };
 
@@ -285,7 +283,6 @@ struct sis_round_offer {
     struct bios_blit *blit;
     const struct sis_textblit *text;
     const struct bios_dereg *dereg;
-    const struct bios_video *video;
     const struct bios_state *bios;
     struct sis_setup *setup;
     uint32_t snd_dis;

@@ -1085,16 +1085,8 @@ void sis_28624(uint8_t *mem, struct bios_blit *stage);
  * either way. The comparison is on the word, and the table
  * entries are words read as their low bytes for the position
  * pair and whole for the value. */
-struct sis_peninit {
-    struct bios_video video;
-    uint32_t count;
-    uint32_t cols1;
-    uint32_t cols2;
-    uint32_t rows;
-    uint32_t vals;
-};
 
-void sis_283c2(uint8_t *mem, const struct sis_peninit *t);
+void sis_283c2(void);
 
 /* Snapshot position-derived work fields when +0x36 is clear:
  * tile coords from the position longs, ground from +0x14,

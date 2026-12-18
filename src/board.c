@@ -266,9 +266,11 @@ static const struct bios_reg board_reg = {
     B_BIOS_ATTR, B_BIOS_ZERO, B_BIOS_LIVE
 };
 
+/* The nested video triple is gone: bios_vaddr names those three cells
+ * itself now, so bios_erase carries only its own two. */
 static const struct bios_dereg board_dereg = {
     B_BIOS_TAB, B_BIOS_FLAGS,
-    {{B_VIDEO, B_BIOS_MODE, B_SHTAB}, B_ADV, B_BIOS_LIMIT}
+    {B_ADV, B_BIOS_LIMIT}
 };
 
 static const struct bios_counter board_ctr = {

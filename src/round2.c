@@ -183,7 +183,7 @@ int sis_round_offer(const struct sis_round_offer *t)
     }
 
     (void)bios_dereg(mem, t->dereg, shown);
-    sis_16e8e(mem, t->video, 4);
+    sis_16e8e(4);
     if (charged == 0) {
         (void)sis_sound(t->snd_dis, t->snd_latch, 0x62);
         return 0;

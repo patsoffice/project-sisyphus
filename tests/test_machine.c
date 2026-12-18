@@ -2434,9 +2434,8 @@ static void base_1101e(uint16_t state)
     memset(&mdreg, 0, sizeof mdreg);
     mdreg.tab = M_TAB;
     mdreg.flags = M_FLAGS;
-    mdreg.er.v.base = R_EBASE;
-    mdreg.er.v.mode = R_EMODE;
-    mdreg.er.v.shtab = R_ESHTAB;
+    /* .v is gone: bios_vaddr names the three video cells itself, so
+     * R_EBASE, R_EMODE and R_ESHTAB are the map's addresses. */
     mdreg.er.adv = R_EADV;
     mdreg.er.limit = R_ELIMIT;
 

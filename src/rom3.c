@@ -2143,22 +2143,10 @@ __attribute__((section(".rom3_shim"))) void rom3_17f66(uint32_t slot)
  * mode. The shift table is $72A5 and NOT $72A4, because the ROM
  * indexes it as `(0x1,A0,D1)` with A0 at $72A4 - bios.c's own
  * comment records that off-by-one. */
-static const struct sis_peninit rom3_peninit = {
-    .video = {
-        .base = 0xA03000u,  /* $37F0, the video window */
-        .mode = 0x401F42u,  /* $37F6 */
-        .shtab = 0x72A5u    /* $3820 reads (0x1,A0,D1) from $72A4 */
-    },
-    .count = SIS_NSLOTS_ADDR, /* $28412 */
-    .cols1 = 0x23C2Cu,  /* $2841A, twelve entries */
-    .cols2 = 0x23CA4u,  /* $28424, twenty-four */
-    .rows = 0x23C44u,   /* $28404 */
-    .vals = 0x23C74u    /* $2840A */
-};
 
 __attribute__((section(".rom3_shim"))) void rom3_283c2(void)
 {
-    sis_283c2(ROM3_MEM, &rom3_peninit);
+    sis_283c2();
 }
 
 /* $15A12: plant the steel marbles this level calls for, then sweep
