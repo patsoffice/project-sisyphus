@@ -5943,6 +5943,12 @@ int main(void)
          * math, the pen flavor, and the award flavor. */
         uint8_t *mem = host_image();
         uint8_t *slot = mem + 0x400;
+        /* THE RECORD, and `slot` stays beside it because the staging
+         * below is still offset-shaped. "req self" is what proves the
+         * typed pointer still publishes the right long: sis_pubreq
+         * puts SIS_OFF(slot) in the second request cell, which on a
+         * host is this block's own $400. */
+        struct sis_drive_rec *drec = (struct sis_drive_rec *)slot;
         unsigned int k;
 
         /* This block reaches sis_qpush, which takes no `mem` - so the
@@ -6021,7 +6027,7 @@ int main(void)
         put32(slot, 0x3E, 0x900u);
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
-        sis_pubreq(0x400);
+        sis_pubreq(drec);
         check(get32(mem, PT_REQ970) == 0x900u, "req plant");
         check(get32(mem, PT_REQ974) == 0x400u, "req self");
         check(get16(mem, (PT_DISP + 0x10u)) == 0, "req nopub");
@@ -6031,7 +6037,7 @@ int main(void)
         mem[0x400 + 0x1E] = 1;
         put32(slot, 0x3E, 0x908u);
         put16(slot, 0x0C, 100);
-        sis_pubreq(0x400);
+        sis_pubreq(drec);
         check(get32(mem, PT_REQ970) == 0x900u, "req kept");
         check(get16(mem, (PT_DISP + 0x10u)) == 0, "req keptpub");
         /* Sequence mode falls through to publish. */
@@ -6044,7 +6050,7 @@ int main(void)
         put16(slot, 0x14, 300);
         put16(mem, PT_H97E, 400);
         mem[0x400 + 0x1F] = 0;
-        sis_pubreq(0x400);
+        sis_pubreq(drec);
         check(get32(mem, PT_REQ970) == 0x900u, "req replant");
         check(get32(slot, 0x4E) == 0x000EC027Au, "req order");
         check(get32(slot, 0x42) == 0x900u, "req addr");
@@ -6058,7 +6064,7 @@ int main(void)
         put16(slot, 0x14, 300);
         put16(mem, PT_H97E, 400);
         mem[0x400 + 0x1F] = 0;
-        sis_pubreq(0x400);
+        sis_pubreq(drec);
         check(get32(mem, PT_REQ970) == 0x900u, "req skip");
         check(get32(slot, 0x4E) == 0x000EC027Au, "req skiporder");
         /* Pen flavor with an empty row: the buffer stays. */
@@ -6072,7 +6078,7 @@ int main(void)
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
         put16(mem, PT_H97E, 400);
-        sis_pubreq(0x400);
+        sis_pubreq(drec);
         for (k = 0; k < 6; k++)
             check(get16(mem, PT_BUF + k * 2) == 0xBBBB, "req pen");
         /* Award flavor: plain, p92, and below-table reads. */
@@ -6086,7 +6092,7 @@ int main(void)
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
         put16(mem, PT_H97E, 400);
-        sis_pubreq(0x400);
+        sis_pubreq(drec);
         check(get32(mem, PT_Q) == 0x301u, "req award");
         check(mem[0x300] == 1, "req awardbyte");
         check(get32(slot, 0x42) == 0x1008u, "req awardaddr");
@@ -6100,7 +6106,7 @@ int main(void)
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
         put16(mem, PT_H97E, 400);
-        sis_pubreq(0x400);
+        sis_pubreq(drec);
         check(get32(mem, PT_Q) == 0x301u, "req award92");
         check(mem[0x300] == 2, "req award92byte");
         memset(slot, 0, 0x100);
@@ -6126,7 +6132,7 @@ int main(void)
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
         put16(mem, PT_H97E, 400);
-        sis_pubreq(0x400);
+        sis_pubreq(drec);
         check(get32(mem, PT_Q) == 0x301u, "req awardneg");
         check(mem[0x300] == 0xD7, "req awardnegbyte");
         check(get32(slot, 0x42) == 0x1000u, "req awardnegaddr");

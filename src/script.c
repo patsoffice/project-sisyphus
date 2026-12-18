@@ -90,7 +90,7 @@ static void scr_spawn(uint8_t *mem, uint32_t slot,
         scr_put32(mem, slot + 0x46, scr_u32(mem, q));
         scr_put32(mem, slot + 0x36, q + 4);
         scr_put32(mem, slot + 0x3E, scr_u32(mem, slot + 0x46));
-        sis_pubreq(slot);
+        sis_pubreq((struct sis_drive_rec *)SIS_AT(slot));
     } else {
         scr_put32(mem, slot + 0x3E, t->rom0);
         sis_spawnrec(mem, (int)(int8_t)mem[slot + 0x1F],

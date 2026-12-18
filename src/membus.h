@@ -211,6 +211,24 @@ extern uint8_t *sis_host_image;
 #define SIS_AT(a) (sis_host_image + (a))
 #endif
 
+/* SIS_AT BACKWARDS, for the routines that PUBLISH a record's address
+ * rather than only reading through it - $13334 stores the slot it was
+ * handed into sis_pubreq_cells+$4, and a port taking a typed pointer
+ * has to get the board's long back to do that.
+ *
+ * On the board it is the same non-arithmetic a pointer parameter
+ * already is, so the store compiles to the ROM's own `move.l A0,(abs)`.
+ * On a host it is the subtraction that SIS_AT's addition inverts, which
+ * is what makes a fixture's record publish the address the fixture
+ * staged it at. Only for pointers INTO the image: a pointer to a local
+ * struct answers nonsense on a host and a plain address on the board,
+ * which is the asymmetry the typed records exist to avoid. */
+#ifdef __m68k__
+#define SIS_OFF(p) ((uint32_t)(uintptr_t)(const void *)(p))
+#else
+#define SIS_OFF(p) ((uint32_t)((const uint8_t *)(p) - sis_host_image))
+#endif
+
 /* WHERE A ROUTINE LANDS IN THE CARTRIDGE, and nothing at all to the
  * ROM3 build.
  *

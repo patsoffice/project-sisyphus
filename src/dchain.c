@@ -350,7 +350,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
                 rec_set_pos_x(slot, rec_pos_x(slot) + v0);
                 v4 = rec_vel_y(slot);
                 rec_set_pos_y(slot, rec_pos_y(slot) + v4);
-                sis_pubreq(slot);
+                sis_pubreq((struct sis_drive_rec *)SIS_AT(slot));
                 if (sis_132e0(slot) != 0)
                     sis_script(mem, slot, &t->scr);
             } else {
@@ -374,7 +374,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
                     w = (uint16_t)((int32_t)(int16_t)w * 0x90);
                     at_put16(t->w45c, w);
                 }
-                sis_pubreq(slot);
+                sis_pubreq((struct sis_drive_rec *)SIS_AT(slot));
                 if (sis_132e0(slot) != 0)
                     sis_script(mem, slot, &t->scr);
             } else {
@@ -405,7 +405,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
     if (drv_flag1e(slot) == 1)
         return;
     if (tail != 0)
-        sis_pubreq(slot);
+        sis_pubreq((struct sis_drive_rec *)SIS_AT(slot));
 }
 
 /* Setup helper: state-2 plant scan, flagged word copy, and

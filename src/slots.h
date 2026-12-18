@@ -23,6 +23,7 @@
  * declarations belong at the top rather than beside the first user. */
 struct sis_rec_head;
 struct sis_player_rec;
+struct sis_drive_rec;
 struct sis_marble_rec;
 
 /* Marble dispatch context structs owned elsewhere: the
@@ -1749,7 +1750,7 @@ void sis_pubrec(uint8_t *mem, uint32_t rec, uint32_t disp);
 /* Publish request: stage the upload request for sequence
  * records, publish the point and order pair, then run the
  * pen emitter or the award push by flavor (FUN_00013334). */
-void sis_pubreq(uint32_t slot);
+void sis_pubreq(struct sis_drive_rec *slot);
 
 /* Level-3 spawn tables: slot table, level tables, record
  * table, queue, display block, go flag, and RNG seed

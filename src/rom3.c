@@ -914,7 +914,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cc62(int32_t rebuild)
 
 __attribute__((section(".rom3_shim"))) void rom3_13334(uint32_t slot)
 {
-    sis_pubreq(slot);
+    sis_pubreq((struct sis_drive_rec *)ROM3_SLOT(slot));
 }
 
 /* $261BC: rescale a slot's velocity pair, and bleed a player's into

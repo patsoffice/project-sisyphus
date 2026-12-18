@@ -3323,10 +3323,10 @@ static const struct sis_emitpen pubreq_emit = {
 #define PUBREQ_REQ970 SIS_PUBREQ_CELLS_ADDR
 #define PUBREQ_REQ974 (SIS_PUBREQ_CELLS_ADDR + 4u)
 
-void sis_pubreq(uint32_t slot)
+void sis_pubreq(struct sis_drive_rec *slot)
 {
     uint32_t disp = PUBREQ_DISP;
-    int req = (int)(int8_t)at_b(slot + 0x1Eu);
+    int req = (int)(int8_t)slot->flag1e;
 
     if (req == 1 || req == 2) {
         /* TWO DEREFERENCES, which $13344 spells `movea.l` then `cmpi.l
@@ -3337,50 +3337,53 @@ void sis_pubreq(uint32_t slot)
          * had taken the early exit and left the request cells alone
          * while our port overwrote them. Same shape as sis_rcaba's
          * t65a; the only difference is that a test found this one. */
-        if ((int32_t)at_u32(at_u32(slot + 0x3Eu)) == -1)
+        if ((int32_t)at_u32(rd_be32(slot->cursor)) == -1)
             return;
         if (req != 2 ||
-            (int)(int8_t)at_b(slot + 0x1Au) == 2 ||
-            (int)(int8_t)at_b(slot + 0x1Au) == 1) {
-            at_put32(PUBREQ_REQ970, at_u32(slot + 0x3Eu));
-            at_put32(PUBREQ_REQ974, slot);
+            (int)(int8_t)slot->h.mode == 2 ||
+            (int)(int8_t)slot->h.mode == 1) {
+            at_put32(PUBREQ_REQ970, rd_be32(slot->cursor));
+            /* THE SLOT PUBLISHES ITS OWN ADDRESS, which is what SIS_OFF
+             * is for: $1335E stores the A0 it was handed, and a typed
+             * pointer has to go back to the board's long to match. */
+            at_put32(PUBREQ_REQ974, SIS_OFF(slot));
             if (req != 2)
                 return;
         }
     }
-    at_put16(disp + SIS_DISPPUB_AT(pub_x), at_u16(slot + 0x0Cu));
-    at_put16(disp + SIS_DISPPUB_AT(pub_y), at_u16(slot + 0x10u));
+    at_put16(disp + SIS_DISPPUB_AT(pub_x), rd_be16(slot->h.pos_x));
+    at_put16(disp + SIS_DISPPUB_AT(pub_y), rd_be16(slot->h.pos_y));
     {
         int16_t dx = (int16_t)at_u16(disp + SIS_DISPPUB_AT(pub_x));
         int16_t dy = (int16_t)at_u16(disp + SIS_DISPPUB_AT(pub_y));
         int half = ((int)dx + (int)dy) >> 1;
         int16_t hi = (int16_t)(dy - dx + 0x88);
-        int16_t lo = (int16_t)((int16_t)at_u16(slot + 0x14u) +
+        int16_t lo = (int16_t)((int16_t)rd_be16(slot->h.ground) +
                                (int16_t)at_u16(SIS_H97E_ADDR) + 0x54 - half);
 
-        at_put32(slot + 0x4Eu,
-                 ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo);
+        wr_be32(slot->unk_4E,
+                ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo);
     }
-    if ((int)(int8_t)at_b(slot + 0x1Fu) == 6)
-        sis_emitpen((int)(int8_t)at_b(slot + 0x25u), &pubreq_emit);
-    if ((int)(int8_t)at_b(slot + 0x1Fu) == 3) {
+    if ((int)(int8_t)slot->flavor == 6)
+        sis_emitpen((int)(int8_t)slot->tick, &pubreq_emit);
+    if ((int)(int8_t)slot->flavor == 3) {
         /* LOGICAL, NOT ARITHMETIC: $13404 shifts the pointer gap as
          * an unsigned long before truncating, so a slot whose +$46 is
          * above its +$3E indexes from the top of the award map rather
          * than below its base. This read `int32_t sv; sv >>= 3;`,
          * which differs on exactly that case. */
-        uint32_t gap = at_u32(slot + 0x3Eu) - at_u32(slot + 0x46u);
+        uint32_t gap = rd_be32(slot->cursor) - rd_be32(slot->head);
         int16_t sv = (int16_t)(gap >> 3);
         uint32_t idx;
 
-        if (at_u32(slot + 0x46u) == SIS_IDENTITY_ADDR)
+        if (rd_be32(slot->head) == SIS_IDENTITY_ADDR)
             sv = (int16_t)(sv + 7);
         /* Sign-extended then taken modulo 2^32, which is the adda.l
          * the ROM does: a negative index reaches below the map. */
         idx = (uint32_t)(int32_t)sv;
         sis_qpush(SIS_DISPQ_ADDR, (SIS_DISPQ_ADDR + 7u), (int32_t)at_b(SIS_AWARDMAP_ADDR + idx));
     }
-    at_put32(slot + 0x42u, at_u32(slot + 0x3Eu));
+    wr_be32(slot->unk_42, rd_be32(slot->cursor));
 }
 
 void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
