@@ -119,6 +119,7 @@ void rom3_283c2(void);
 void rom3_15a12(int p1, int p2);
 void rom3_14c46(int p1, int p2);
 void rom3_17346(int p1, int p2);
+void rom3_12dfa(int p1, int p2);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2340,4 +2341,46 @@ static const struct sis_17346 rom3_acid = {
 __attribute__((section(".rom3_shim"))) void rom3_17346(int p1, int p2)
 {
     sis_17346(ROM3_MEM, p1, p2, &rom3_acid);
+}
+
+/* $12DFA: arm the scripts this level calls for, then unplant the
+ * ones the marble has left behind.
+ *
+ * THE FIFTH SPAWNER, and the one that plants BEHAVIOUR rather than
+ * a creature. The records at $400A9C are sis_drive_rec - script,
+ * script_src, cursor, countdown, flavor - which $12FD0 ticks every
+ * frame and $12896 runs, so what an entry hands over is a SCRIPT.
+ * Crossing a boundary as the marble descends arms a scripted event.
+ *
+ * SIX-BYTE ENTRIES, the only spawner's that are: two span bytes and
+ * a pointer, with no attr byte to carry.
+ *
+ * A NULL POINTER TAKES A RANDOM ARM, and a different one from the
+ * acid pools': sis_rand picks one of FOUR sixteen-byte sub-tables
+ * at $1DED8 and the loop plants all four of that table's longs, so
+ * one entry arms four scripts at once. The acid spawner picks a
+ * window and plants one or six.
+ *
+ * IT DELEGATES. Where the other four write record fields
+ * themselves, this one writes only the span at +$52/+$54 and calls
+ * sis_recctl - sub-op 0 to plant, sub-op 1 in the sweep to unplant.
+ * sis_recctl reads its own four cells out of the map, which is what
+ * collapsed its shim, so none of them appear here.
+ *
+ * EVERY LEVEL HAS ENTRIES, level 1 included with thirteen, so this
+ * one needs no unusual warmup - unlike $17346, whose pools exist
+ * only on levels 3 and 6. */
+static const struct sis_transplant rom3_transplant = {
+    ROM3_MEM,
+    0x1DEC0u,            /* $12E0E, the per-level spawn lists */
+    SIS_LEVEL_ADDR,      /* $12E06 */
+    0x1DED8u,            /* $12E5E, the four sixteen-byte sub-tables */
+    SIS_CELLS_ADDR,      /* $12EE6, the 25 drive records */
+    0x1F016u,            /* $12D7C, the free scan's pointer table */
+    0x4003A6u            /* the LFSR seed, as $17346 has it */
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_12dfa(int p1, int p2)
+{
+    sis_transplant(p1, p2, &rom3_transplant);
 }

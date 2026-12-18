@@ -716,15 +716,24 @@ Found 2026-12-17 by searching the ROM for the shape both known
 spawners share - `MOVE.W $400394,D0`, `ASL.W #2`, `MOVEA.L #imm,A0` -
 which is five sites, not two:
 
-Each row's code address is the routine's ENTRY, except where noted:
-
-| code | table | array | what | entry |
+| entry | table | array | what | list entry |
 |---|---|---|---|---|
-| `$12E06` | `$1DEC0` | `$400A9C` | the 25 drive records | 6 bytes |
-| `$14C52` | `$2257A` | `$401302` | type 4, Munchers | 8 bytes |
-| `$15A1E` | `$22706` | `$4009A4` | type 2, steel marbles | 8 bytes |
+| `$12DFA` | `$1DEC0` | `$400A9C` | the 25 drive records | 6 bytes |
+| `$14C46` | `$2257A` | `$401302` | type 4, Munchers | 8 bytes |
+| `$15A12` | `$22706` | `$4009A4` | type 2, steel marbles | 8 bytes |
 | `$17346` | `$23D4A` | `$401482` | type `$0E`, acid pools | 8 bytes |
-| `$1BBAE` | `$24AAE` | `$400018` | type 1, the players | - |
+| `$1BBAA` | `$24AAE` | `$400018` | type 1, the players | - |
+
+**THESE ARE ENTRIES, AND THE FIRST VERSION OF THIS TABLE WAS NOT.**
+The search that found these matches `MOVE.W $400394,D0`, which sits
+a few bytes INTO each routine, past the `movem.l` and the two
+`move.b`s that take the class pair off the stack. Every row
+originally named that instruction instead of the entry - `$12E06`
+for `$12DFA`, `$14C52` for `$14C46`, `$15A1E` for `$15A12`,
+`$17352` for `$17346`, `$1BBAE` for `$1BBAA`. A substitution
+against one of those would redirect a JSR to the middle of a
+prologue. If a later search finds a sixth spawner this way, walk
+back to the `movem.l` before believing the address.
 
 **Types 7, 8, 9 (`$401890`) and `$0F` (`$4019F8`) have NO spawner of
 this shape.** Whatever creates them does it some other way, and that
@@ -766,10 +775,7 @@ Levels 1 and 5 spawn neither, and level 4 spawns no Munchers.
 
 ### Acid pools spawn in WAVES, and level 3's are RANDOM
 
-`$17346` is the odd one out twice over. (The table above listed it
-as `$17352` at first, which is the address of the level-index read
-INSIDE it, not the entry - `$17346` is the `movem.l`. The other four
-rows name entries; this one named an instruction.)
+`$17346` is the odd one out twice over.
 
 **One entry spawns several pools.** `$173A4` reads the entry's attr:
 `$05` sets the loop bound to 1, anything else to 6. The body from

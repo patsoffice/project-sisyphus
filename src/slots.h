@@ -1624,10 +1624,11 @@ void sis_recctl(uint32_t rec, int32_t sub, uint32_t ptr);
 struct sis_transplant {
     uint8_t *mem;
     uint32_t lvl_tab;
-    uint16_t level;
+    /* AN ADDRESS, NOT A VALUE. $12E06 reads $400394 itself, as all
+     * four sibling spawners do, so holding the level as a uint16_t
+     * meant a caller had to keep it fresh and nothing did. */
+    uint32_t lvl_idx;
     uint32_t sub_tab;
-    int c1;
-    int c2;
     uint32_t base9c;
     uint32_t ptab_addr;
     uint32_t randcell;
@@ -1635,7 +1636,9 @@ struct sis_transplant {
      * read in place now, which is what collapsed its shim. */
 };
 
-void sis_transplant(struct sis_transplant *t);
+/* THE CLASS PAIR IS AN ARGUMENT, as it is for sis_marbplace and
+ * sis_foeplace: $12DFE and $12E02 take it off the stack. */
+void sis_transplant(int c1, int c2, const struct sis_transplant *t);
 
 /* The neighbour scan used to be ported a SECOND time here, as
  * sis_nearscan over a context struct. It is gone: sis_foe_overlap

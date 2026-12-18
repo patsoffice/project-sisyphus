@@ -974,6 +974,11 @@ static void run_place(int c1, int c2, int full)
 #define D_LV1 0x35D0u
 #define D_SUB 0x35D2u
 #define D_RCELL 0x3612u
+/* The level word $12E06 reads. It used to ride in the context as a
+ * uint16_t; the routine takes an ADDRESS now, like its four sibling
+ * spawners, so the fixture needs a cell to put it in. First free
+ * word past D_RCELL. */
+#define D_LVIDX 0x3614u
 #define D_SEED 0x1234u
 #define D_E0PTR 0x1E000u
 
@@ -1741,16 +1746,15 @@ static void run_dfa(unsigned int level, int c1, int c2)
     memset(&t, 0, sizeof t);
     t.mem = mem_image;
     t.lvl_tab = D_LVL;
-    t.level = (uint16_t)level;
+    put16(mem_image, D_LVIDX, (uint16_t)level);
+    t.lvl_idx = D_LVIDX;
     t.sub_tab = D_SUB;
-    t.c1 = c1;
-    t.c2 = c2;
     t.base9c = H_BASE;
     t.ptab_addr = D_PTAB;
     t.randcell = D_RCELL;
     /* ctl's four cells were wired here; sis_recctl reads them out of
      * the map now. */
-    sis_transplant(&t);
+    sis_transplant(c1, c2, &t);
 }
 
 /* The $12FD0 context, shared by run_helper and the round-prep
@@ -2255,8 +2259,9 @@ static void put_qdrive(uint32_t e, unsigned int b0, unsigned int b1,
 /* The $144E4 context, shared by run_qcy and the round-prep
  * fixture below. $144E4 chases every one of these, so neither
  * caller can get away with a zeroed struct. */
-static void fill_144e4(struct sis_144e4 *tp, unsigned int level, int c1,
-                       int c2)
+/* NO CLASS PAIR ANY MORE: all three sub-contexts take it as an
+ * argument now, so there is nothing here to put it in. */
+static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
 {
     struct sis_144e4 t;
 
@@ -2303,10 +2308,9 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level, int c1,
     t.acid.unt1 = Q_GT1;
     t.drive.mem = mem_image;
     t.drive.lvl_tab = D_LVL;
-    t.drive.level = (uint16_t)level;
+    put16(mem_image, D_LVIDX, (uint16_t)level);
+    t.drive.lvl_idx = D_LVIDX;
     t.drive.sub_tab = D_SUB;
-    t.drive.c1 = c1;
-    t.drive.c2 = c2;
     t.drive.base9c = H_BASE;
     t.drive.ptab_addr = D_PTAB;
     t.drive.randcell = Q_GRAND;
@@ -2329,11 +2333,15 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level, int c1,
     *tp = t;
 }
 
-static void run_qcy(int p1, int p2, unsigned int level, int c1, int c2)
+/* THE CLASS PAIR IS GONE FROM HERE TOO. It used to be passed
+ * alongside p1 and p2, which is what sis_144e4 DERIVES it from, so
+ * the caller was stating the same fact twice. Only the derivation
+ * reaches the spawners now. */
+static void run_qcy(int p1, int p2, unsigned int level)
 {
     struct sis_144e4 t;
 
-    fill_144e4(&t, level, c1, c2);
+    fill_144e4(&t, level);
     sis_144e4(mem_image, p1, p2, &t);
 }
 
@@ -2479,7 +2487,7 @@ static void base_rleaves(void)
     memset(r_pages, 0, sizeof r_pages);
     memset(r_qlist, 0xFF, sizeof r_qlist);
     memset(r_play, 0, sizeof r_play);
-    fill_144e4(&r_trans, 1, 0, 1);
+    fill_144e4(&r_trans, 1);
     fill_12fd0(&r_helper, &r_drive);
     fill_peninit(&r_pen);
     fill_setup(&r_setup);
@@ -4742,7 +4750,7 @@ int main(void)
         mem_image[H_BASE + 3u * H_STRIDE + 0x1Eu] = 0;
         mem_image[H_BASE + 3u * H_STRIDE + 0x19u] = 0;
         mem_image[H_BASE + 3u * H_STRIDE + 0x1Fu] = 6;
-        run_qcy(0x290, 0x230, 3, 0x29, 0x23);
+        run_qcy(0x290, 0x230, 3);
         check((get32(mem, V_BASE + V_STRIDE + 0x6Eu) == P_PTR), "q0 hold");
         check((get16(mem, V_BASE + V_STRIDE + 0x76u) == 0x23), "q0 class");
         check((get32(mem, V_BASE + V_STRIDE + 0x0Cu) == 0x240000ul), "q0 pos");
@@ -4821,7 +4829,7 @@ int main(void)
         mem_image[H_BASE + 3u * H_STRIDE + 0x1Eu] = 0;
         mem_image[H_BASE + 3u * H_STRIDE + 0x19u] = 0;
         mem_image[H_BASE + 3u * H_STRIDE + 0x1Fu] = 6;
-        run_qcy(0, 0x290, 3, 0, 0x29);
+        run_qcy(0, 0x290, 3);
         check((get16(mem, V_BASE + V_STRIDE + 0x76u) == 0x29), "q1 class");
         check((mem[V_BASE + V_STRIDE + 0x18u] == 1), "q1 live");
         check((mem[V_BASE + 0x18] == 1), "q1 miss");
@@ -4900,7 +4908,7 @@ int main(void)
         mem_image[H_BASE + 3u * H_STRIDE + 0x1Eu] = 0;
         mem_image[H_BASE + 3u * H_STRIDE + 0x19u] = 0;
         mem_image[H_BASE + 3u * H_STRIDE + 0x1Fu] = 6;
-        run_qcy(0x100, 0x330, 4, 0x10, 0x33);
+        run_qcy(0x100, 0x330, 4);
         check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "q2 drive");
         check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0), "q2 dswept");
         check((mem[Q_18R + 0x25u] == 7), "q2 kind0");
@@ -4999,7 +5007,7 @@ int main(void)
         put32(mem_image, N_T1, N_ENTRY);
         mem_image[N_ENTRY] = 0x20;
         mem_image[N_ENTRY + 1u] = 0x10;
-        run_qcy(0x350, 0x140, 4, 0x35, 0x14);
+        run_qcy(0x350, 0x140, 4);
         check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "q3 drive");
         check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 0), "q3 dswept");
         check((mem[Q_CNT] == 4), "q3 count");
@@ -5049,7 +5057,7 @@ int main(void)
         mem_image[N_ENTRY + 1u] = 0;
         for (k = 0; k < 9; k++)
             mem_image[N_REC + (uint32_t)k * N_STRIDE + 0x18u] = 1;
-        run_qcy(0x100, 0x100, 3, 0x10, 0x10);
+        run_qcy(0x100, 0x100, 3);
         check((mem[V_BASE + 0x18] == 1), "q4 marble");
         check((mem[J_BASE + 0x18] == 1), "q4 foe");
         check((mem[Y_BASE + 0x18] == 1), "q4 acid");

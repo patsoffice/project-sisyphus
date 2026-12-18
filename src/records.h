@@ -155,7 +155,14 @@ struct sis_drive_rec {
     uint8_t unk_42[4];
     uint8_t head[4];         /* +$46  one reload target at a -1 entry */
     uint8_t head_alt[4];     /* +$4A  the other; $13186 seeds $20C14 */
-    uint8_t unk_4E[8];
+    uint8_t unk_4E[4];
+    /* THE TRIGGER SPAN, which this record carries like every other
+     * kind a per-level list plants: $12DFA copies the entry's two
+     * bytes here and its sweep queries them to decide what the
+     * marble has walked out of. They were inside unk_4E's eight
+     * bytes, which splits 4 + 2 + 2 with nothing left over. */
+    uint8_t span_lo[2];      /* +$52 */
+    uint8_t span_hi[2];      /* +$54 */
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, countdown) == 0x1C);
@@ -169,6 +176,8 @@ SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_src) == 0x3A);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, cursor) == 0x3E);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, head) == 0x46);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, head_alt) == 0x4A);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, span_lo) == 0x52);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, span_hi) == 0x54);
 SIS_CT_ASSERT(sizeof(struct sis_drive_rec) == 0x56);
 
 #define SIS_DRIVE_AT(f) ((uint32_t)offsetof(struct sis_drive_rec, f))

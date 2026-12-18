@@ -595,8 +595,14 @@ fn routines(AT, LEN) {
         // The answer moves, checked before the shim: nine calls from
         // frame 371 gave nine different record pointers, walking
         // $400A9C, $400AF2, $400B48 and up as records fill.
+        // WATCHED AT OUR OWN SYMBOL since $12DFA was substituted:
+        // $12E6C and $12EAA call it from inside the transplant, so
+        // rom3_12d6e is entered zero times while sis_freescan still
+        // runs within our own spawner. Zero arguments on both
+        // sides, so nothing positional can slip.
         "name": "12D6E",
         "control": 0x12D6E,
+        "watch": "sis_freescan",
         "port": "sis_freescan",
         "nargs": 0,
         "inputs": [],
@@ -1517,68 +1523,25 @@ fn routines(AT, LEN) {
         "warmup": 240,
         "answer": false
     },
-    #{
-        // $12F44, the record controller: three stack arguments - the
-        // record, a BYTE sub-op, a pointer - and no answer. Six call
-        // sites, 9 entries from frame 371.
-        //
-        //   sub < 0   nothing
-        //   sub = 0   plant ptr at +$3A, wake the record
-        //   sub = 1   clear the request if it names this record, sleep
-        //             the record, drop the counter, unqueue
-        //
-        // EVERY CALL HERE IS SUB 0, measured rather than hoped. Seven
-        // breaks, two caught:
-        //   sub=0 plants at +$3C instead of +$3A   9 of 9
-        //   sub=0 wakes with 4 instead of 3        9 of 9
-        // and the whole sub=1 arm passes - clearing the request
-        // unconditionally, dropping the counter whatever +$1F holds,
-        // unqueueing whatever +$1E holds, and reversing the ROM's order
-        // on the two request longs. So does the negative guard. This
-        // row covers the PLANT and nothing else; $26196's row is blind
-        // the same way, on its threshold.
-        //
-        // The second of those two was passing at first because
-        // `outputs` spanned 2 bytes from +$18, which is +$18 and +$19 -
-        // the wake writes +$1A. A witness one byte short is a witness
-        // that agrees with the break.
-        //
-        // 2.14x HERE IS ALMOST ALL WRAPPER, and this row is the
-        // clearest case of it on the board. Pointing `watch` at
-        // sis_recctl, so the shim's frame falls outside the window,
-        // gives 173 cycles against the ROM's 155 - 1.11x. The shim
-        // pushes three arguments and a context pointer, which is 160
-        // cycles on a 155-cycle routine: MORE THAN THE ROUTINE. See the
-        // wrapper-tax issue; the ratio in the table is the real cost
-        // and is kept, but it says more about the calling convention
-        // than about this port.
-        //
-        // THE WITNESSES ARE AT THE ARGUMENT where the routine writes
-        // the record - +$18, +$1A and +$3A - and the bytes it BRANCHES
-        // on come in through `before`: +$1E decides the unqueue and
-        // +$1F both the counter and the unqueue's bank.
-        //
-        // The request pair and the counter are fixed cells, so they are
-        // `after`. sis_dlist is deliberately NOT witnessed: $1A7A8
-        // sorts that same list and sis_rbab2 churns its neighbours, and
-        // importing another routine's writes is how $18A1E's row came
-        // to report 10 of 60 differing with a correct port.
-        "name": "12F44",
-        "control": 0x12F44,
-        "port": "sis_recctl",
-        "nargs": 3,
-        "inputs": [[AT.sis_reccount, 1]],
-        /* the two bytes it branches on, and the fields it rewrites */
-        /* +$18 THROUGH +$1A, not two bytes: the wake writes +$18 and
-           +$1A, and a 2-byte span from +$18 covers +$19 instead -
-           which let "wakes with 4 not 3" pass on the first run. */
-        "before": [[0, 3, 0x18], [0, 2, 0x1E], [0, 4, 0x3A]],
-        "outputs": [[0, 3, 0x18], [0, 4, 0x3A]],
-        /* the request pair it clears, and the counter */
-        "after": [[AT.sis_pubreq_cells + 4, 8], [AT.sis_reccount, 1]],
-        "warmup": 370,
-        "answer": false
-    },
+    // $12F44 HAD A ROW AND IT IS GONE, removed when $12DFA was
+    // substituted. Its entry is unreachable now, measured: a
+    // breakpoint on rom3_12f44 across 3000 frames of the modified
+    // romset is entered ZERO times.
+    //
+    // TWO THINGS MADE IT DEAD AT ONCE. $12E96, $12ED6 and $12F28 are
+    // inside the transplant, and GCC INLINES sis_recctl into
+    // sis_transplant - they share slots.c - so those calls reach
+    // neither rom3_12f44 nor the sis_recctl symbol: the status write
+    // lands at $31FE4, inside sis_transplant itself. The three call
+    // sites outside the transplant - $12C74, $12D60 and $138B4 - do
+    // not fire in attract at all. So a watch cannot rescue this row
+    // the way it rescued $12D6E and $12DAE.
+    //
+    // THE COVERAGE MOVED RATHER THAN VANISHED. $12DFA's row
+    // witnesses +$36 and +$3A on three records, which is script and
+    // script_src - exactly what sub-op 0 installs - and the teeth
+    // test confirms they come back as $1DE9E, $1DA22 and $1DA3A.
+    // diff_12f44 still runs the routine directly.
     #{
         // $1706C, THE SLOPE TILT: one stack argument, the slot, and
         // eight gated additions into its two velocity longs. Four slope
@@ -1691,8 +1654,13 @@ fn routines(AT, LEN) {
         // the board - its r0, r1 and r2 are the hit, the miss and the
         // null-pointer class case - and anyone widening this row should
         // know a greener run here does not mean more coverage.
+        // WATCHED AT OUR OWN SYMBOL since $12DFA was substituted:
+        // $12E22 is its ONLY call site in the whole ROM and it sits
+        // inside the transplant, so rom3_12dae is entered zero
+        // times. One argument on both sides, the entry pointer.
         "name": "12DAE",
         "control": 0x12DAE,
+        "watch": "sis_ptrmatch",
         "port": "sis_ptrmatch",
         "nargs": 1,
         "inputs": [],
@@ -2305,6 +2273,55 @@ fn routines(AT, LEN) {
                   [0x401302 + 0x120 + 0x4A, 8], [0x401302 + 0x120 + 0x52, 4]],
         // The double plant is frame 2446, measured on the ROM.
         "warmup": 2435,
+        "answer": false
+    },
+    #{
+        // $12DFA arms the scripts this level calls for and unplants
+        // the ones the marble has left behind. The fifth spawner,
+        // and the one that plants BEHAVIOUR: the records at
+        // $400A9C are sis_drive_rec, which $12FD0 ticks and $12896
+        // runs, so an entry hands over a SCRIPT.
+        //
+        // NO UNUSUAL WARMUP NEEDED, unlike $17346. Every level's
+        // list has entries and level 1's has THIRTEEN, so attract
+        // exercises it immediately: three records plant at frame
+        // 371, measured, all three from $12F76 inside sis_recctl.
+        //
+        // THREE RECORDS WITNESSED, three windows each: the
+        // status/index/mode/flavor run at +$18, the script pair at
+        // +$36 - script and script_src, which is what sis_recctl
+        // sub-op 0 actually installs - and the trigger span at
+        // +$52, which is all THIS routine writes directly before
+        // delegating. A break confined to the span would be
+        // invisible in the first two windows.
+        //
+        // THE RANDOM ARM IS NOT COVERED, and the teeth test is how
+        // that is known: breaking span_hi in the null-pointer arm
+        // PASSED, breaking it in the fixed arm failed on all three
+        // records. Every level 1 entry carries a real pointer, so
+        // attract never takes the arm that picks one of the four
+        // $1DED8 sub-tables. diff_12dfa covers it instead.
+        //
+        // What the fixed arm does witness is exact: the three
+        // records come back with script_src $1DE9E, $1DA22 and
+        // $1DA3A and span $00..$0D, which is level 1's list read
+        // straight out of the ROM at $1DF26.
+        "name": "12DFA",
+        "control": 0x12DFA,
+        "port": "sis_transplant",
+        "nargs": 2,
+        "inputs": [[AT.sis_level, 2]],
+        "outputs": [],
+        "after": [[AT.sis_cells + 0x18, 4], [AT.sis_cells + 0x36, 8],
+                  [AT.sis_cells + 0x52, 4],
+                  [AT.sis_cells + 0x56 + 0x18, 4],
+                  [AT.sis_cells + 0x56 + 0x36, 8],
+                  [AT.sis_cells + 0x56 + 0x52, 4],
+                  [AT.sis_cells + 0xAC + 0x18, 4],
+                  [AT.sis_cells + 0xAC + 0x36, 8],
+                  [AT.sis_cells + 0xAC + 0x52, 4]],
+        // The first plant is frame 371, measured on the ROM.
+        "warmup": 365,
         "answer": false
     }
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
