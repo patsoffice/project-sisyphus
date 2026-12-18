@@ -80,23 +80,14 @@ extern const struct sis_respawn sis_board_respawn;
         .buf = 0x40076Eu /* $1D0BC output cursor */                      \
     }
 
-/* The $13334 publish-request tables, as boardrespawn.c carries
- * them. Here for the same reason BOARD_EMIT and BOARD_SPAWN_BOX
- * are: the const that held them is file-static and more than one
- * TU needs the same addresses. */
-#define BOARD_PUBREQ                                                    \
-    {                                                                   \
-        .disp = SIS_DISPBLOCK_ADDR + 0x16u,                             \
-        .req970 = 0x400970u, /* $13380 */                               \
-        .req974 = 0x400974u, /* $13388 */                               \
-        .h97e = 0x40097Eu,   /* $133B2 */                               \
-        /* $26B6A's cursor and $26B76's clamp, as the map's run. */     \
-        .q = SIS_DISPQ_ADDR,                                            \
-        .qcap = SIS_DISPQ_ADDR + 7u,                                    \
-        .aw = 0x1DF18u,      /* $1342E award map */                     \
-        .p92 = 0x21192u,     /* $13418 identity */                      \
-        .emit = BOARD_EMIT                                              \
-    }
+/* BOARD_PUBREQ IS GONE, and its disappearance is the argument for the
+ * collapse that removed it. It held the SAME nine addresses as
+ * rom3.c's rom3_pubreq, in a different spelling - 0x400970 against
+ * SIS_PUBREQ_CELLS_ADDR, 0x1DF18 against SIS_AWARDMAP_ADDR, and so on
+ * for all of them - which is what a context looks like when every
+ * member is a fact about the board rather than a caller's choice.
+ * src/slots.c names them itself now and sis_pubreq takes only a slot,
+ * so rom3_13334 is a bare jmp. */
 
 /* The $12896 script interpreter's tables. */
 #define BOARD_SCRIPT                                                    \
@@ -117,7 +108,6 @@ extern const struct sis_respawn sis_board_respawn;
         .w458 = 0x400458u,  /* $12A0C */                                \
         .w452 = 0x400452u,  /* $12A14 */                                \
         .w45a = 0x40045Au,  /* $12A1E */                                \
-        .pub = BOARD_PUBREQ,                                            \
         .spawn = {.ext = BOARD_SPAWN_BOX,                               \
                   .q = 0x4003BCu,                                       \
                   .qend = 0x4003DBu,                                    \
@@ -143,7 +133,6 @@ extern const struct sis_respawn sis_board_respawn;
         .p452 = 0x400452u, /* $13122 */                                 \
         .f75e = 0x40075Eu, /* $13252 */                                 \
         .w45c = 0x40045Cu, /* $13272 */                                 \
-        .pub = BOARD_PUBREQ,                                            \
         .scr = BOARD_SCRIPT                                             \
     }
 

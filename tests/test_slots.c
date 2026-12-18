@@ -27,6 +27,35 @@
  * pair, and the two velocity-changed flags. $400666 and $400668 have
  * no map name - they are two bare bytes below the block - so they are
  * spelled here the way src/slots.c spells them. */
+/* The nine cells sis_pubreq reaches, plus the pen emitter's twelve
+ * table slices and its buffer. These replace a staged context whose
+ * bases were chosen for convenience - the queue cursor at 0x130 and
+ * its clamp at 0x310, two hundred bytes apart, where the board has
+ * the clamp SEVEN bytes above the cursor. That spacing was only
+ * possible while a context let the routine be pointed anywhere, which
+ * is the same thing the extents-and-order pair was doing in the
+ * support fixture. */
+#define PT_DISP (SIS_DISPBLOCK_ADDR + 0x16u)
+#define PT_REQ970 SIS_PUBREQ_CELLS_ADDR
+#define PT_REQ974 (SIS_PUBREQ_CELLS_ADDR + 4u)
+#define PT_H97E SIS_H97E_ADDR
+#define PT_Q SIS_DISPQ_ADDR
+#define PT_QCAP (SIS_DISPQ_ADDR + 7u)
+#define PT_AW SIS_AWARDMAP_ADDR
+#define PT_MAP (SIS_PENTAB_ADDR + 0x1A0u)
+#define PT_COL (SIS_PENTAB_ADDR + 0x01Eu)
+#define PT_ROW SIS_PENTAB_ADDR
+#define PT_W0 (SIS_PENTAB_ADDR + 0x096u)
+#define PT_W1 (SIS_PENTAB_ADDR + 0x04Au)
+#define PT_W2 (SIS_PENTAB_ADDR + 0x0E2u)
+#define PT_W3A (SIS_PENTAB_ADDR + 0x12Eu)
+#define PT_W3B (SIS_PENTAB_ADDR + 0x154u)
+#define PT_W3C (SIS_PENTAB_ADDR + 0x17Au)
+#define PT_WELSE (SIS_PENTAB_ADDR + 0x0BCu)
+#define PT_W3E (SIS_PENTAB_ADDR + 0x070u)
+#define PT_W3F (SIS_PENTAB_ADDR + 0x108u)
+#define PT_BUF SIS_RLINKS_ADDR
+
 #define BNC_DIS SIS_SND_DISABLE_ADDR
 #define BNC_LATCH SIS_SND_LATCH_ADDR
 #define BNC_F66 0x400666u
@@ -5894,30 +5923,22 @@ int main(void)
     {
         /* Publish request: the request gate, the publish
          * math, the pen flavor, and the award flavor. */
-        static uint8_t mem[0x1000];
-        static const struct sis_pubreq pt = {
-            0x100, 0x120, 0x124, 0x128, 0x130, 0x310,
-            0x140, 0x21192,
-            { 0x600, 0x620, 0x680, 0x700, 0x740, 0x780,
-              0x7C0, 0x7E0, 0x800, 0x820, 0x840, 0x860,
-              0x880 },
-        };
+        uint8_t *mem = host_image();
         uint8_t *slot = mem + 0x400;
         unsigned int k;
 
         /* This block reaches sis_qpush, which takes no `mem` - so the
            base SIS_AT adds has to be THIS block's image, not whichever
            one an earlier block left behind. */
-        sis_host_image = mem;
         for (k = 0; k < 16; k++)
-            mem[0x140 + k] =
+            mem[PT_AW + k] =
                 (uint8_t)(k == 0 || k == 13 || k == 14 ? 0 :
                           k == 1 || k == 2 || k == 10 ||
                           k == 11 ? 1 :
                           k == 3 || k == 4 || k == 8 ||
                           k == 9 ? 2 :
                           k == 5 || k == 6 || k == 7 ? 3 : 13);
-        put32(mem, 0x130, 0x300u);
+        put32(mem, PT_Q, 0x300u);
         {
             static const uint8_t map[16] = {
                 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 6, 0, 220, 144,
@@ -5949,24 +5970,24 @@ int main(void)
             unsigned int j;
 
             for (j = 0; j < 16; j++)
-                mem[0x600 + j] = map[j];
+                mem[PT_MAP + j] = map[j];
             for (j = 0; j < 21; j++)
-                mem[0x620 + 28 + j] = col[j];
+                mem[PT_COL + 28 + j] = col[j];
             for (j = 0; j < 9; j++)
-                mem[0x680 + j] = row[j];
+                mem[PT_ROW + j] = row[j];
             for (j = 0; j < 33; j++)
-                mem[0x680 + 9 + j] = rowx[j];
+                mem[PT_ROW + 9 + j] = rowx[j];
             for (j = 0; j < 12; j++) {
-                put16(mem, 0x700 + (6 + j) * 2, w0[j]);
-                put16(mem, 0x740 + (6 + j) * 2, w1[j]);
-                put16(mem, 0x780 + (6 + j) * 2, w2[j]);
+                put16(mem, PT_W0 + (6 + j) * 2, w0[j]);
+                put16(mem, PT_W1 + (6 + j) * 2, w1[j]);
+                put16(mem, PT_W2 + (6 + j) * 2, w2[j]);
             }
-            put16(mem, 0x7C0 + 12 * 2, 0x0138);
-            put16(mem, 0x7E0 + 13 * 2, 0x9616);
-            put16(mem, 0x800 + 14 * 2, 0xDF84);
-            put16(mem, 0x820 + 12 * 2, 0x010C);
-            put16(mem, 0x840 + 12 * 2, 0xCF92);
-            put16(mem, 0x860 + 12 * 2, 0x8F92);
+            put16(mem, PT_W3A + 12 * 2, 0x0138);
+            put16(mem, PT_W3B + 13 * 2, 0x9616);
+            put16(mem, PT_W3C + 14 * 2, 0xDF84);
+            put16(mem, PT_WELSE + 12 * 2, 0x010C);
+            put16(mem, PT_W3E + 12 * 2, 0xCF92);
+            put16(mem, PT_W3F + 12 * 2, 0x8F92);
         }
         /* THE SLOT'S +$3E IS A POINTER and the terminator test is on
          * the long it points AT - $13344 does `movea.l` then `cmpi.l
@@ -5982,19 +6003,19 @@ int main(void)
         put32(slot, 0x3E, 0x900u);
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
-        sis_pubreq(0x400, &pt);
-        check(get32(mem, 0x120) == 0x900u, "req plant");
-        check(get32(mem, 0x124) == 0x400u, "req self");
-        check(get16(mem, 0x110) == 0, "req nopub");
+        sis_pubreq(0x400);
+        check(get32(mem, PT_REQ970) == 0x900u, "req plant");
+        check(get32(mem, PT_REQ974) == 0x400u, "req self");
+        check(get16(mem, (PT_DISP + 0x10u)) == 0, "req nopub");
         check(get32(slot, 0x4E) == 0u, "req noorder");
         /* A -1 sequence bails before anything. */
         memset(slot, 0, 0x100);
         mem[0x400 + 0x1E] = 1;
         put32(slot, 0x3E, 0x908u);
         put16(slot, 0x0C, 100);
-        sis_pubreq(0x400, &pt);
-        check(get32(mem, 0x120) == 0x900u, "req kept");
-        check(get16(mem, 0x110) == 0, "req keptpub");
+        sis_pubreq(0x400);
+        check(get32(mem, PT_REQ970) == 0x900u, "req kept");
+        check(get16(mem, (PT_DISP + 0x10u)) == 0, "req keptpub");
         /* Sequence mode falls through to publish. */
         memset(slot, 0, 0x100);
         mem[0x400 + 0x1E] = 2;
@@ -6003,10 +6024,10 @@ int main(void)
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
-        put16(mem, 0x128, 400);
+        put16(mem, PT_H97E, 400);
         mem[0x400 + 0x1F] = 0;
-        sis_pubreq(0x400, &pt);
-        check(get32(mem, 0x120) == 0x900u, "req replant");
+        sis_pubreq(0x400);
+        check(get32(mem, PT_REQ970) == 0x900u, "req replant");
         check(get32(slot, 0x4E) == 0x000EC027Au, "req order");
         check(get32(slot, 0x42) == 0x900u, "req addr");
         /* Other modes skip the request. */
@@ -6017,38 +6038,38 @@ int main(void)
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
-        put16(mem, 0x128, 400);
+        put16(mem, PT_H97E, 400);
         mem[0x400 + 0x1F] = 0;
-        sis_pubreq(0x400, &pt);
-        check(get32(mem, 0x120) == 0x900u, "req skip");
+        sis_pubreq(0x400);
+        check(get32(mem, PT_REQ970) == 0x900u, "req skip");
         check(get32(slot, 0x4E) == 0x000EC027Au, "req skiporder");
         /* Pen flavor with an empty row: the buffer stays. */
         memset(slot, 0, 0x100);
         for (k = 0; k < 6; k++)
-            put16(mem, 0x880 + k * 2, 0xBBBB);
+            put16(mem, PT_BUF + k * 2, 0xBBBB);
         mem[0x400 + 0x1E] = 0;
         mem[0x400 + 0x1F] = 6;
         mem[0x400 + 0x25] = 94;
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
-        put16(mem, 0x128, 400);
-        sis_pubreq(0x400, &pt);
+        put16(mem, PT_H97E, 400);
+        sis_pubreq(0x400);
         for (k = 0; k < 6; k++)
-            check(get16(mem, 0x880 + k * 2) == 0xBBBB, "req pen");
+            check(get16(mem, PT_BUF + k * 2) == 0xBBBB, "req pen");
         /* Award flavor: plain, p92, and below-table reads. */
         memset(slot, 0, 0x100);
         mem[0x400 + 0x1E] = 0;
         mem[0x400 + 0x1F] = 3;
         put32(slot, 0x3E, 0x1008u);
         put32(slot, 0x46, 0x1000u);
-        put32(mem, 0x130, 0x300u);
+        put32(mem, PT_Q, 0x300u);
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
-        put16(mem, 0x128, 400);
-        sis_pubreq(0x400, &pt);
-        check(get32(mem, 0x130) == 0x301u, "req award");
+        put16(mem, PT_H97E, 400);
+        sis_pubreq(0x400);
+        check(get32(mem, PT_Q) == 0x301u, "req award");
         check(mem[0x300] == 1, "req awardbyte");
         check(get32(slot, 0x42) == 0x1008u, "req awardaddr");
         memset(slot, 0, 0x100);
@@ -6056,36 +6077,42 @@ int main(void)
         mem[0x400 + 0x1F] = 3;
         put32(slot, 0x3E, 0x2119Au);
         put32(slot, 0x46, 0x21192u);
-        put32(mem, 0x130, 0x300u);
+        put32(mem, PT_Q, 0x300u);
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
-        put16(mem, 0x128, 400);
-        sis_pubreq(0x400, &pt);
-        check(get32(mem, 0x130) == 0x301u, "req award92");
+        put16(mem, PT_H97E, 400);
+        sis_pubreq(0x400);
+        check(get32(mem, PT_Q) == 0x301u, "req award92");
         check(mem[0x300] == 2, "req award92byte");
         memset(slot, 0, 0x100);
         mem[0x400 + 0x1E] = 0;
         mem[0x400 + 0x1F] = 3;
         put32(slot, 0x3E, 0x1000u);
         put32(slot, 0x46, 0x1010u);
-        put32(mem, 0x130, 0x300u);
-        mem[0x138] = 0;
-        mem[0x139] = 1;
-        mem[0x13A] = 214;
-        mem[0x13B] = 216;
-        mem[0x13C] = 0;
-        mem[0x13D] = 1;
-        mem[0x13E] = 215;
-        mem[0x13F] = 14;
+        put32(mem, PT_Q, 0x300u);
+        /* BELOW the award map on purpose: the index is signed and
+         * this case drives it negative, so these eight bytes are
+         * aw-8 through aw-1. They were written as 0x138..0x13F when
+         * the base was 0x140, which read as eight unrelated cells
+         * rather than as the run beneath the table. */
+        mem[PT_AW - 8] = 0;
+        mem[PT_AW - 7] = 1;
+        mem[PT_AW - 6] = 214;
+        mem[PT_AW - 5] = 216;
+        mem[PT_AW - 4] = 0;
+        mem[PT_AW - 3] = 1;
+        mem[PT_AW - 2] = 215;
+        mem[PT_AW - 1] = 14;
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
         put16(slot, 0x14, 300);
-        put16(mem, 0x128, 400);
-        sis_pubreq(0x400, &pt);
-        check(get32(mem, 0x130) == 0x301u, "req awardneg");
+        put16(mem, PT_H97E, 400);
+        sis_pubreq(0x400);
+        check(get32(mem, PT_Q) == 0x301u, "req awardneg");
         check(mem[0x300] == 0xD7, "req awardnegbyte");
         check(get32(slot, 0x42) == 0x1000u, "req awardnegaddr");
+        host_release(mem);
     }
     {
         /* Level-3 spawner: builds records on a live marble,
@@ -6120,6 +6147,13 @@ int main(void)
         };
         unsigned int i;
 
+        /* ARMS THE IMAGE ITSELF, which it always should have:
+         * sis_spawn3 reaches sis_pubsplit, which takes no `mem` and
+         * resolves through SIS_AT. This block used to work only
+         * because an earlier one left a pointer behind, and the
+         * pubreq block above now releases its image rather than
+         * leaking it, so the borrowed base became a null deref. */
+        sis_host_image = mem;
         memset(mem + 0x500, 0, 0x240);
         memset(mem + 0x800, 0, 0x1E2);
         for (i = 0; i < 4; i++) {

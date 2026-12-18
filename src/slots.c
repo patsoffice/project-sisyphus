@@ -3267,9 +3267,39 @@ void sis_pubrec(uint8_t *mem, uint32_t rec, uint32_t disp)
  * +$3E pointer, compare, store two longs, return - where -Os already
  * emits the straight line and -O2 only spends more on entry. The
  * remaining gap over the ROM is mostly the shim's own call. */
-void sis_pubreq(uint32_t slot, const struct sis_pubreq *t)
+/* The pen emitter's twelve table slices and its buffer. Still a
+ * context because sis_emitpen takes one; a static const here is what
+ * lets sis_pubreq stop carrying it, and the values are the ones
+ * board.h spelled as BOARD_EMIT and rom3.c as rom3_pubreq.emit -
+ * identical, because they are the same tables. */
+static const struct sis_emitpen pubreq_emit = {
+    .map = SIS_PENTAB_ADDR + 0x1A0u,
+    .col = SIS_PENTAB_ADDR + 0x01Eu,
+    .row = SIS_PENTAB_ADDR,
+    .w0 = SIS_PENTAB_ADDR + 0x096u,
+    .w1 = SIS_PENTAB_ADDR + 0x04Au,
+    .w2 = SIS_PENTAB_ADDR + 0x0E2u,
+    .w3a = SIS_PENTAB_ADDR + 0x12Eu,
+    .w3b = SIS_PENTAB_ADDR + 0x154u,
+    .w3c = SIS_PENTAB_ADDR + 0x17Au,
+    .welse = SIS_PENTAB_ADDR + 0x0BCu,
+    .w3e = SIS_PENTAB_ADDR + 0x070u,
+    .w3f = SIS_PENTAB_ADDR + 0x108u,
+    .buf = SIS_RLINKS_ADDR
+};
+
+/* NO CONTEXT, so rom3_13334 is one jmp. All nine cells are facts
+ * about the board, and the proof is that board.h's BOARD_PUBREQ and
+ * rom3.c's rom3_pubreq held the SAME addresses in two spellings -
+ * 0x400970 against SIS_PUBREQ_CELLS_ADDR, 0x1DF18 against
+ * SIS_AWARDMAP_ADDR, and so on for all of them. */
+#define PUBREQ_DISP (SIS_DISPBLOCK_ADDR + 0x16u)
+#define PUBREQ_REQ970 SIS_PUBREQ_CELLS_ADDR
+#define PUBREQ_REQ974 (SIS_PUBREQ_CELLS_ADDR + 4u)
+
+void sis_pubreq(uint32_t slot)
 {
-    uint32_t disp = t->disp;
+    uint32_t disp = PUBREQ_DISP;
     int req = (int)(int8_t)at_b(slot + 0x1Eu);
 
     if (req == 1 || req == 2) {
@@ -3286,8 +3316,8 @@ void sis_pubreq(uint32_t slot, const struct sis_pubreq *t)
         if (req != 2 ||
             (int)(int8_t)at_b(slot + 0x1Au) == 2 ||
             (int)(int8_t)at_b(slot + 0x1Au) == 1) {
-            at_put32(t->req970, at_u32(slot + 0x3Eu));
-            at_put32(t->req974, slot);
+            at_put32(PUBREQ_REQ970, at_u32(slot + 0x3Eu));
+            at_put32(PUBREQ_REQ974, slot);
             if (req != 2)
                 return;
         }
@@ -3300,13 +3330,13 @@ void sis_pubreq(uint32_t slot, const struct sis_pubreq *t)
         int half = ((int)dx + (int)dy) >> 1;
         int16_t hi = (int16_t)(dy - dx + 0x88);
         int16_t lo = (int16_t)((int16_t)at_u16(slot + 0x14u) +
-                               (int16_t)at_u16(t->h97e) + 0x54 - half);
+                               (int16_t)at_u16(SIS_H97E_ADDR) + 0x54 - half);
 
         at_put32(slot + 0x4Eu,
                  ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo);
     }
     if ((int)(int8_t)at_b(slot + 0x1Fu) == 6)
-        sis_emitpen((int)(int8_t)at_b(slot + 0x25u), &t->emit);
+        sis_emitpen((int)(int8_t)at_b(slot + 0x25u), &pubreq_emit);
     if ((int)(int8_t)at_b(slot + 0x1Fu) == 3) {
         /* LOGICAL, NOT ARITHMETIC: $13404 shifts the pointer gap as
          * an unsigned long before truncating, so a slot whose +$46 is
@@ -3317,12 +3347,12 @@ void sis_pubreq(uint32_t slot, const struct sis_pubreq *t)
         int16_t sv = (int16_t)(gap >> 3);
         uint32_t idx;
 
-        if (at_u32(slot + 0x46u) == t->p92)
+        if (at_u32(slot + 0x46u) == SIS_IDENTITY_ADDR)
             sv = (int16_t)(sv + 7);
         /* Sign-extended then taken modulo 2^32, which is the adda.l
          * the ROM does: a negative index reaches below the map. */
         idx = (uint32_t)(int32_t)sv;
-        sis_qpush(t->q, t->qcap, (int32_t)at_b(t->aw + idx));
+        sis_qpush(SIS_DISPQ_ADDR, (SIS_DISPQ_ADDR + 7u), (int32_t)at_b(SIS_AWARDMAP_ADDR + idx));
     }
     at_put32(slot + 0x42u, at_u32(slot + 0x3Eu));
 }

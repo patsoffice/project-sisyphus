@@ -116,19 +116,12 @@ const struct sis_respawn sis_board_respawn = {
                        .w458 = 0x400458u, /* $12A0C */
                        .w452 = 0x400452u, /* $12A14 */
                        .w45a = 0x40045Au, /* $12A1E */
-                       .pub = {.disp = SIS_DISPBLOCK_ADDR + 0x16u,
-                               .req970 = 0x400970u, /* $13380 */
-                               .req974 = 0x400974u, /* $13388 */
-                               .h97e = 0x40097Eu, /* $133B2 */
-                               /* $26B6A's cursor and $26B76's
-                                  clamp: the generated map's run,
-                                  not two literals a comment tied
-                                  to board.c's own macros. */
-                               .q = SIS_DISPQ_ADDR,
-                               .qcap = SIS_DISPQ_ADDR + 7u,
-                               .aw = 0x1DF18u, /* $1342E award map */
-                               .p92 = 0x21192u, /* $13418 identity */
-                               .emit = BOARD_EMIT},
+                       /* .pub HELD NINE ADDRESSES AND IS GONE. Every
+                        * one was a fact about the board, which is why
+                        * board.h's BOARD_PUBREQ carried the same nine
+                        * in a different spelling; src/slots.c names
+                        * them itself now and sis_pubreq takes only a
+                        * slot. */
                        .spawn = {.ext = BOARD_SPAWN_BOX,
                                  .q = 0x4003BCu,
                                  .qend = 0x4003DBu,

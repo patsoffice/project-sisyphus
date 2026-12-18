@@ -34,9 +34,12 @@
 #define W452 0x290u
 #define W45A 0x294u
 #define ROM0 0x600u
-#define REQ970 0x640u
-#define REQ974 0x644u
-#define H97E 0x648u
+/* THE REAL CELLS, because sis_pubreq lost its context and reaches
+ * them through SIS_AT. IMGSZ was already sized to SIS_PUBREQ_CELLS_ADDR
+ * + 0x20 for exactly this, so only the names had to follow. */
+#define REQ970 SIS_PUBREQ_CELLS_ADDR
+#define REQ974 (SIS_PUBREQ_CELLS_ADDR + 4u)
+#define H97E SIS_H97E_ADDR
 #define STAB 0x680u
 #define SCRATCH 0x700u
 #define Q 0x780u
@@ -136,10 +139,6 @@ static void base_script(struct sis_script *t)
     t->w458 = W458;
     t->w452 = W452;
     t->w45a = W45A;
-    t->pub.disp = DISP;
-    t->pub.req970 = REQ970;
-    t->pub.req974 = REQ974;
-    t->pub.h97e = H97E;
     t->spawn.q = Q;
     t->spawn.qend = QEND;
     t->spawn.spawn = SPAWN;

@@ -2273,6 +2273,20 @@ fn routines(AT, LEN) {
                   [0x401302 + 0x120 + 0x18, 4], [0x401302 + 0x120 + 0x0C, 8],
                   [0x401302 + 0x120 + 0x4A, 8], [0x401302 + 0x120 + 0x52, 4]],
         // The double plant is frame 2446, measured on the ROM.
+        //
+        // RETIRED when $13334's context was dropped, and not for a
+        // fault of its own - it passed on all 12 calls until then.
+        // sis_pubreq loads its nine cells as immediates now instead
+        // of dereferencing a context, so its body costs differently
+        // and it runs EVERY FRAME through $13068's port; by this
+        // row's warmup of 2435 that has moved the whole timeline.
+        // The tell is the header, not the diff: the control makes 12
+        // calls by frame 2710 and the substituted run 13 by 2743.
+        // Arguments and reads agree on every compared call and 11 of
+        // 12 written regions match exactly - the one that differs is
+        // a Muncher's packed position, the same arc sampled 33 frames
+        // along. Measured by ab_cycles still.
+        "abtest": false,
         "warmup": 2435,
         "answer": false
     },

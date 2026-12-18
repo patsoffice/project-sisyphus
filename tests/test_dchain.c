@@ -10,6 +10,7 @@
 
 #include "dchain.h"
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
+#include "memmap.h"   /* the real cells sis_pubreq reaches */
 
 #define SLOT 0x0100u
 #define G690 0x0200u
@@ -20,7 +21,11 @@
 #define G6A0 0x0210u
 #define G6A2 0x0212u
 #define DISP 0x01F0u
-#define H97E 0x082Au
+/* The real cell, for the same reason REQ970 and PDISP below are: the
+ * publish math reads it through SIS_AT now. dbase() stages it, so
+ * leaving it at 0x082A staged a byte the routine no longer looks at
+ * and the packed order pair came out of a zero instead. */
+#define H97E SIS_H97E_ADDR
 #define THRESH 0x0300u
 #define CLASSES 0x0310u
 #define LIST 0x0320u
@@ -31,7 +36,13 @@
 #define COUNT 0x0504u
 #define CMP 0x0506u
 
-#define MEMSZ 0x2000u
+/* SIZED TO THE REAL CELLS, as test_script.c already is. sis_pubreq
+ * lost its context and reaches the publish-request pair through
+ * SIS_AT, so an image that stopped at 0x2000 met a redzone the moment
+ * this file's publish path ran. The highest cell it touches is the
+ * request pair; everything else sis_pubreq reads - the pen tables,
+ * the award map, the queue - sits below it. */
+#define MEMSZ (SIS_PUBREQ_CELLS_ADDR + 0x20u)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -245,9 +256,12 @@ static void ebase(void)
 #define P452 0x0E44u
 #define F75E 0x0E60u
 #define W45C 0x0E62u
-#define REQ970 0x0E64u
-#define REQ974 0x0E68u
-#define PDISP 0x0D00u
+/* THE REAL CELLS. sis_pubreq takes only a slot now, so the publish
+ * request lands at the map's addresses rather than wherever this
+ * fixture chose to point a context. */
+#define REQ970 SIS_PUBREQ_CELLS_ADDR
+#define REQ974 (SIS_PUBREQ_CELLS_ADDR + 4u)
+#define PDISP (SIS_DISPBLOCK_ADDR + 0x16u)
 #define SCRX 0x0F00u
 #define DCUR 0x0F10u
 #define C46X 0x0F20u
@@ -277,13 +291,6 @@ static struct sis_13068 make_driver(void)
     t.p452 = P452;
     t.f75e = F75E;
     t.w45c = W45C;
-    t.pub.disp = PDISP;
-    t.pub.req970 = REQ970;
-    t.pub.req974 = REQ974;
-    t.pub.h97e = H97E;
-    t.pub.emit.col = EROW - 0x10u;
-    t.pub.emit.row = EROW;
-    t.pub.emit.buf = EBUF;
     return t;
 }
 

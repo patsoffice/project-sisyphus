@@ -1737,22 +1737,10 @@ void sis_pubrec(uint8_t *mem, uint32_t rec, uint32_t disp);
 /* Publish request tables: display block, request longs,
  * height word, queue and award table, the p92 identity,
  * and the emitter tables (FUN_00013334). */
-struct sis_pubreq {
-    uint32_t disp;
-    uint32_t req970;
-    uint32_t req974;
-    uint32_t h97e;
-    uint32_t q;
-    uint32_t qcap;
-    uint32_t aw;
-    uint32_t p92;
-    struct sis_emitpen emit;
-};
-
 /* Publish request: stage the upload request for sequence
  * records, publish the point and order pair, then run the
  * pen emitter or the award push by flavor (FUN_00013334). */
-void sis_pubreq(uint32_t slot, const struct sis_pubreq *t);
+void sis_pubreq(uint32_t slot);
 
 /* Level-3 spawn tables: slot table, level tables, record
  * table, queue, display block, go flag, and RNG seed

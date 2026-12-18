@@ -914,35 +914,10 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cc62(int32_t rebuild)
  * Every address here is a map cell or an offset into one. `disp` is
  * the publish family's base, $16 into sis_dispblock, which means
  * nothing except that it is where that family counts from. */
-static const struct sis_pubreq rom3_pubreq = {
-    .disp = SIS_DISPBLOCK_ADDR + 0x16u,
-    .req970 = SIS_PUBREQ_CELLS_ADDR,
-    .req974 = SIS_PUBREQ_CELLS_ADDR + 4u,
-    .h97e = SIS_H97E_ADDR,
-    .q = SIS_DISPQ_ADDR,
-    .qcap = SIS_DISPQ_ADDR + 7u,
-    .aw = SIS_AWARDMAP_ADDR,
-    .p92 = SIS_IDENTITY_ADDR,
-    .emit = {
-        .map = SIS_PENTAB_ADDR + 0x1A0u,
-        .col = SIS_PENTAB_ADDR + 0x01Eu,
-        .row = SIS_PENTAB_ADDR,
-        .w0 = SIS_PENTAB_ADDR + 0x096u,
-        .w1 = SIS_PENTAB_ADDR + 0x04Au,
-        .w2 = SIS_PENTAB_ADDR + 0x0E2u,
-        .w3a = SIS_PENTAB_ADDR + 0x12Eu,
-        .w3b = SIS_PENTAB_ADDR + 0x154u,
-        .w3c = SIS_PENTAB_ADDR + 0x17Au,
-        .welse = SIS_PENTAB_ADDR + 0x0BCu,
-        .w3e = SIS_PENTAB_ADDR + 0x070u,
-        .w3f = SIS_PENTAB_ADDR + 0x108u,
-        .buf = SIS_RLINKS_ADDR
-    }
-};
 
 __attribute__((section(".rom3_shim"))) void rom3_13334(uint32_t slot)
 {
-    sis_pubreq(slot, &rom3_pubreq);
+    sis_pubreq(slot);
 }
 
 /* $261BC: rescale a slot's velocity pair, and bleed a player's into

@@ -45,7 +45,6 @@ struct sis_script {
     uint32_t w458;
     uint32_t w452;
     uint32_t w45a;
-    struct sis_pubreq pub;
     struct sis_spawn spawn;
     /* sis_recctl's cells were a struct here; they are map cells read
      * in place now. */

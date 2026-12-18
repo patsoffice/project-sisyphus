@@ -102,7 +102,6 @@ struct sis_13068 {
     uint32_t p452;
     uint32_t f75e;
     uint32_t w45c;
-    struct sis_pubreq pub;
     struct sis_script scr;
 };
 
