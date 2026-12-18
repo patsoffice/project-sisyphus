@@ -208,7 +208,11 @@ the same three records 30 frames apart:
 
 **Mode 0 is a Marble Muncher and mode 1 is the enemy marble**, which
 is what the two motions look like: a marble rolls continuously, a
-Muncher hops cell to cell. The mechanism is already in `sis_foetick`.
+Muncher hops cell to cell. **THE NAMING HERE IS NOW IN DOUBT** - see
+"This casts doubt on mode 1 is the enemy marble" at the end of this
+document. The motions below are measured and stand; what mode 1 IS
+does not, because type 4's spawner clears `+$1A` on every spawn and
+the enemy marble appears to be type 2. The mechanism is already in `sis_foetick`.
 Mode 0 folds velocity into position only on the sequence terminator,
 so movement comes in whole-cell jumps at animation boundaries, while
 modes 1, 5 and 6 run `foe_ground`, the chase, every tick. Record 3's
@@ -513,9 +517,9 @@ Not established:
 - whether type 1's `$E2` slots are a superset of type 2's `$7C`, or
   two layouts that happen to share a prefix
 - WHAT each type is in the game. The numbers are the ROM's and the
-  geometry is measured, but no type has been matched to a thing on
-  screen except type 4, which play-testing tied to the Marble
-  Munchers
+  geometry is measured. Type 4 is the Marble Munchers and type 2 is
+  the steel marbles, both settled 2026-12-17 by matching per-level
+  spawn-list entry counts against a played game; the rest are open
 - why types 7, 8 and 9 share one array, and what distinguishes them
 - why the strides are the sizes they are - whether each is the exact
   extent of its fields or carries slack
@@ -524,3 +528,139 @@ Not established:
   `B_FOERECS` while `src/dchain.h` calls them seed records, which is
   two names for one array and exactly the disagreement
   `tools/memmap.py`'s header describes
+
+
+## Type 2 is alive, and level 1 is why it never looked it
+
+Measured 2026-12-17 by replaying `/tmp/marble_madness_high_score`, a
+complete 13435-frame game reaching level 6, with
+`disasm trace --movie --watch` on both `+$18` bytes. Eight writes in
+the whole game:
+
+| record | `+$18` at | born | died | level |
+|---|---|---|---|---|
+| 0 | `$4009BC` | 2100 | 2627 | 2 |
+| 1 | `$400A38` | 1491 | 2115 | 2 |
+| 1 | `$400A38` | 6832 | 8028 | 4 |
+
+Set to **1** at `$15B08` and cleared at `$15BE4`. Never 2, so the
+respawn path `$158F6` takes on a `+$18` of 2 is not what drives
+these. The level index at `$400394` puts frames 1360..4148 in level
+2 and 6158..9014 in level 4.
+
+**THE REASON THEY WERE NEVER SEEN is that level 1 spawns none.** The
+per-level spawn lists live in a table of longs at `$22706` indexed by
+`$400394 * 4`, and level 1's list is empty - its first byte is the
+`$FF` terminator. Levels 3 and 5 are empty too. So attract and every
+level-1 game could only ever read 0, and did.
+
+| level index | list | entries |
+|---|---|---|
+| 0 (level 1) | `$2271E` | none |
+| 1 (level 2) | `$22726` | 2 |
+| 2 (level 3) | `$2273E` | none |
+| 3 (level 4) | `$22746` | 1 |
+| 4 (level 5) | `$22756` | none |
+| 5 (level 6) | `$2275E` | 1 |
+
+Two entries in level 2 and one in level 4 is exactly the pattern the
+watch saw, and the count of 2 is the most that can be live at once.
+
+### How one is spawned
+
+`$15A12` takes a coordinate pair, picks the level's list, and walks
+it. `$1599A` hands back a free record or -1. Each entry is eight
+bytes, seven used:
+
+```c
+struct sis_spawn_entry {
+    uint8_t  lo;    /* +$0  trigger span, low  */
+    uint8_t  hi;    /* +$1  trigger span, high */
+    uint32_t def;   /* +$2  the node graph     */
+    uint8_t  attr;  /* +$6  -> +$1B spawn_attr */
+    uint8_t  pad;   /* +$7  always 0           */
+};
+```
+
+The entry's `lo`/`hi` become `+$76`/`+$78`, and `$15B72` is the
+reverse query: it walks the live records asking whether a tile falls
+inside that span. `def` is stored at BOTH `+$6E` and `+$72`, which
+reads as a fixed base and a moving cursor. `attr` lands in `+$1B`,
+the `spawn_attr` field `records.h` already names.
+
+`$15B08` then sets `+$18` to 1, `+$1A` to `$20`, clears `+$36`,
+`+$56`, `+$58` and `+$67`, zeroes **five slots of stride 6** at
+`+$38`, and calls `$18E6C` with `(2, +$19)` - the type and index.
+
+### The def is a navigation graph
+
+`def[0]` and `def[1]` are the spawn tile. `$15AAC` turns each into a
+position with `coord << $13` plus `$40000`, so positions are tile
+coordinates in fixed point and the `$40000` centres them in the cell.
+
+The block is a list of 6-byte nodes terminated by `$FF`: an x, a y,
+and **four indices back into the same list**. `$2283A` has 3 nodes
+whose indices are all 0..2; `$2280A` has 7 with indices 0..6. Four
+exits per node is a pursuit network, and the stride of 6 is the same
+6 the record's five `+$38` slots are cleared at.
+
+| level | entry | trigger span | def | spawn tile |
+|---|---|---|---|---|
+| 2 | first | `$00`..`$1F` | `$2276E` | (`$28`,`$23`) |
+| 2 | second | `$0F`..`$28` | `$227C2` | (`$39`,`$45`) |
+| 4 | only | `$0C`..`$23` | `$2280A` | (`$43`,`$35`) |
+| 6 | only | `$10`..`$30` | `$2283A` | (`$4F`,`$53`) |
+
+`$15A9A` special-cases `$2276E` alone, subtracting `$10` from `+$78`
+after the fact - level 2's first entry, and the one born at 1491.
+
+### Type 2 is the steel marbles and type 4 is the Munchers
+
+Type 4 has a spawner of its own at `$14C46`, and it is the SAME CODE
+with different constants: the same `$400394 * 4` index, the same
+8-byte entries, the same `def[0]`/`def[1] << $13` plus `$40000` into
+`+$C`/`+$10`, the same five slots of stride 6. Its table is at
+`$2257A`, its span bytes land at `+$52`/`+$54` rather than
+`+$76`/`+$78`, and `$14D1E` clears `+$1A` where type 2 sets `$20`.
+
+Its per-level entry counts match what the movie shows, exactly:
+
+| level index | type 4 entries | type 4 records live |
+|---|---|---|
+| 0 (level 1) | none | none |
+| 1 (level 2) | 3 | 3, frames 1958..2506 |
+| 2 (level 3) | 2 | 2, frames 4607..5379 |
+| 3 (level 4) | none | none |
+| 4 (level 5) | none | none |
+| 5 (level 6) | 4 | not reached |
+
+Three in level 2 and two in level 3 is the Marble Munchers, which
+play-testing already tied to type 4. And type 2's own counts - two in
+level 2, one in level 4 - match Patrick's report of the movie: a
+steelie at 1491..2115 and another steel marble at 6832..8028, which
+is record 1 in both. So **type 2 holds the steel marbles and type 4
+holds the Munchers**, and level 3 is the proof they are independent:
+two Munchers there, no type 2 record at all.
+
+### This casts doubt on "mode 1 is the enemy marble" above
+
+`$14D1E` clears `+$1A` on EVERY type 4 spawn. No type 4 record is
+ever born in mode 1, so the mode-1 record measured in attract at
+frame 2700 had its mode changed at runtime, and the smooth sub-cell
+motion that reading rests on belongs to a Muncher in some other
+state - not to the enemy marble, which is type 2.
+
+What would settle it is finding the writer of `+$1A` for a type 4
+record, which is project-sisyphus-i19p. Until then treat the mode
+table above as measured motion correctly described and WRONGLY
+NAMED.
+
+### Where the spawn points are, since it comes up
+
+Not in the level data. The level directory at `$2BE00` holds six
+longs - `$2BEE2`, `$2C54C`, `$2CD9E`, `$2D648`, `$2DE1E`, `$2E790` -
+so every level blob begins at `$2BEE2` or later, while both spawn
+tables sit at `$2257A` and `$22706`, below all of them and reached by
+a hardcoded immediate rather than through the directory. They are
+per-level data, indexed by the level number, but they are not part of
+the level geometry.
