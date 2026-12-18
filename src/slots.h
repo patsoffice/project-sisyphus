@@ -1253,19 +1253,58 @@ void sis_killslot(uint8_t *slot, uint8_t *mem,
  * bytes, because dropping the local struct is what talks GCC
  * out of a frame pointer there. The copy stays. */
 struct sis_support {
-    uint8_t *mem;
+    /* NO `mem`: every cell is absolute. NO `ground` either - it is
+     * the ROM's second argument, at $C(A6), and the one member that
+     * changed per call. */
     uint32_t disp;
     uint32_t dis;
     uint32_t latch;
     uint32_t t0;
-    int32_t ground;
 };
 
-/* Support scan: build the 8-bit support mask from the
- * display globals, settle or lift the +0x36 state, and ride
- * the mask toward the support height, falling back to 2
- * (FUN_000160f6). */
-void sis_support(uint8_t *slot, const struct sis_support *t);
+/* A FORWARD DECLARATION, not an include: pulling records.h in here
+ * drags membus.h with it, and test_vblank.c defines its own rd_w
+ * and wr_w. A pointer parameter needs only the tag. */
+struct sis_player_rec;
+
+/* Support scan (FUN_000160f6): WHAT THE MARBLE IS RESTING ON.
+ *
+ * It reads the display block - the four direction codes, the two
+ * sub-tiles, all eight height words and the tile anchors - and
+ * builds an 8-BIT SUPPORT MASK, one bit per direction, by testing
+ * each direction code against the sub-tile and height thresholds.
+ * The mask lands at slot +$37. It then settles or lifts the +$36
+ * state against the tile anchor and rides the slot toward the
+ * support height, falling back to 2, adjusting +$08 and +$14 and
+ * asking for sound $45 on a hard landing.
+ *
+ * `ground` IS THE REFERENCE HEIGHT it compares against, which is
+ * why it is an argument rather than wiring: $16102 takes it at
+ * $C(A6) and w121b8.c refills it from sis_rground on every call.
+ *
+ * IT PAIRS WITH $1B5C2, which READS the mask this WRITES:
+ * sis_bounce's `support` local is the +$00 byte built here, and
+ * its velocity folds test exactly these bits. One says what the
+ * marble is touching, the other which way it rebounds off it. */
+/* -O2 FOR THIS ONE FUNCTION: 1.32x against the ROM at -Os and 1.22x
+ * here, 925 cycles to the ROM's 755, of which 824 is body and 101 the
+ * shim wrapper. A body at 1.09x is close to parity; the tree stays
+ * -Os.
+ *
+ * ITS ROW IS NOT AB-TESTABLE, and `abtest: false` in routines.rhai
+ * says so. The second argument is the ground height, a ramp falling
+ * $8000 a frame, and ANY cycle difference puts the substituted machine
+ * a frame off - so the control's call N carries the value of our call
+ * N-1 and every call mismatches with nothing wrong. The slot cells it
+ * writes are the same trajectory one step along, so +$08 and the +$30
+ * anchor differ for the same reason, and `pairing: "state"` cannot
+ * rescue it either: it matches on arguments AND reads, the reads being
+ * the drifting state, so it would match nothing and trip the vacuity
+ * guard. Substituting it retired $18DCA, $1A80A and $13ADE by the same
+ * mechanism, none of them by a fault of their own. The host
+ * differential below is what checks this routine. */
+void sis_support(struct sis_player_rec *slot, int32_t ground,
+                 const struct sis_support *t);
 
 /* Presupport scan: derive the directional support flags and
  * heights from the extent table into the display block, with

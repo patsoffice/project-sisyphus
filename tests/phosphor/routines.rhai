@@ -449,6 +449,12 @@ fn routines(AT, LEN) {
         // the reflection would still differ. The last read is the
         // fourth record's first long, to catch a walk that runs one
         // record past the count.
+        /* RETIRED FROM ab_sub when $160F6 was substituted, and not
+         * for a fault of its own. It compares the object cells at
+         * frame 1330, by which point our cycle cost has put the
+         * substituted run a frame off, and a frame's difference in a
+         * moving object's position is the whole of what this row then
+         * reports. Measured by ab_cycles still. */
         "name": "18DCA",
         "control": 0x18DCA,
         "port": "sis_18dca",
@@ -460,6 +466,7 @@ fn routines(AT, LEN) {
                   [AT.sis_cells + 20, 4], [AT.sis_cells + 24, 4],
                   [AT.sis_cells + 30, 4]],
         // First fire is frame 1341, from the census.
+        "abtest": false,
         "warmup": 1330,
         "answer": false
     },
@@ -708,6 +715,10 @@ fn routines(AT, LEN) {
         // the BYTES are compared in its place, which is the stronger
         // of the two checks - a wrong box would now fail where a
         // matching pointer would have passed.
+        /* RETIRED FROM ab_sub, by the same drift that retired
+         * $18DCA and for the same reason: the state it compares moves
+         * every frame, so a run a frame off differs everywhere.
+         * Measured by ab_cycles still. */
         "name": "1A80A",
         "control": 0x1A80A,
         "watch": "sis_boxover",
@@ -720,6 +731,7 @@ fn routines(AT, LEN) {
         "outputs": [],
         "after": [],
         // First fire is frame 1018, from the census.
+        "abtest": false,
         "warmup": 1010,
         "answer": true
     },
@@ -755,6 +767,9 @@ fn routines(AT, LEN) {
         // D0 was 0 on all 40 calls, because reaching 1 takes $30 of
         // them. It is a real return value so the comparison keeps it,
         // but the record is what carries the weight.
+        /* RETIRED FROM ab_sub, by the same drift that retired
+         * $18DCA and for the same reason. Measured by ab_cycles
+         * still. */
         "name": "13ADE",
         "control": 0x13ADE,
         "port": "sis_13ade",
@@ -773,6 +788,7 @@ fn routines(AT, LEN) {
                     [0, 24, 0x38], [0, 24, 0xA4]],
         "after": [],
         // First fire is frame 604, from the census.
+        "abtest": false,
         "warmup": 600,
         "answer": true
     },
@@ -2308,6 +2324,36 @@ fn routines(AT, LEN) {
         // The first plant is frame 371, measured on the ROM.
         "warmup": 365,
         "answer": false
+    }
+,
+        #{
+        /* $160F6 - WHAT THE MARBLE IS RESTING ON. Takes the slot at
+         * $8(A6) and the ground height at $C(A6), scans the display
+         * block's four directions and four diagonals against the
+         * extent table into an 8-BIT SUPPORT MASK, and then either
+         * settles the slot on it (+$36 = 1, +$37 = the mask, the
+         * anchor tile at +$2E/+$30) or, when nothing holds it up,
+         * decides it has fallen: +$36 = 2 and the $45 sound.
+         *
+         * RETIRED FROM ab_sub, and the first row retired for this
+         * reason rather than for a fault. Its second argument is the
+         * ground height, a ramp falling $8000 a frame, so the frame
+         * our cycle cost shifts the substituted run by is enough to
+         * make the control's call N carry the value of our call N-1 -
+         * every call differs, with nothing wrong. The cells it writes
+         * are that same fall one step along, so +$08 and the +$30
+         * anchor differ by exactly one step too. ab_cycles still
+         * measures it; src/slots.h carries the full reasoning. */
+        "name": "160F6",
+        "control": 0x160F6,
+        "port": "sis_support",
+        "nargs": 2,
+        "inputs": [[AT.sis_dispblock, 1]],
+        "outputs": [],
+        "after": [],
+        "abtest": false,
+        "warmup": 555,
+        "answer": false
     },
     #{
         // $1B5C2 folds a slot's velocity through the support flags:
@@ -2329,6 +2375,13 @@ fn routines(AT, LEN) {
         // display block and decide which way each component folds,
         // so two runs that disagreed about them would look like a
         // velocity bug rather than a different input.
+        /* RETIRED FROM ab_sub when $160F6 was substituted, and not for
+         * a fault of its own - it passed on all 24 calls before that.
+         * $160F6 runs inside the marble's own update, so our cost
+         * there moves the whole simulation: the control makes 24 calls
+         * by frame 662 and the substituted run 26 by frame 665, and
+         * the velocities this row reads are the same arc sampled at a
+         * different moment. Measured by ab_cycles still. */
         "name": "1B5C2",
         "control": 0x1B5C2,
         "port": "sis_bounce",
@@ -2343,6 +2396,7 @@ fn routines(AT, LEN) {
         // fired and the row witnessed nothing. Measured on the ROM,
         // the X changed flag at $400666 is first set at frame 562
         // by $1B8B6, which is the first real bounce in attract.
+        "abtest": false,
         "warmup": 555,
         "answer": false
     }

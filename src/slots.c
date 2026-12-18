@@ -1959,84 +1959,97 @@ static int support_marble_class(int c)
            c == 0x31;
 }
 
-void sis_support(uint8_t *slot, const struct sis_support *t)
+/* -O2 HERE, as sis_supflags below and four others already do.
+ * 1.36x to 1.26x, 1069 cycles to 989, for 708 bytes of ROM3 - it
+ * has 34K of its 128K. game.elf will not link at this size, which
+ * is project-sisyphus-d5wu and not this function's problem. */
+__attribute__((optimize("O2")))
+void sis_support(struct sis_player_rec *slot, int32_t ground,
+                 const struct sis_support *t)
 {
     /* const: the only write through it went to the sound latch, which
        sis_sound reaches itself now. */
-    const uint8_t *mem = t->mem;
+    /* NO `mem` AND GROUND IS AN ARGUMENT. $160FE takes the slot at
+     * $8(A6) and $16102 takes GROUND at $C(A6) - two arguments, and
+     * the port carried the second in the context where w121b8.c had
+     * to refill it per call. Every cell it reads is absolute, so the
+     * at_ family reaches them. The locals are named for their
+     * fields now rather than for the low digits of their addresses;
+     * memmap.py called out this very routine for naming them h74 to
+     * h82 after the cells they land on. */
     uint32_t disp = t->disp;
-    int16_t g9a = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.disp_1A));
-    int16_t g9c = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.disp_1C));
-    int16_t g96 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.tile_x));
-    int16_t g98 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.tile_y));
-    int16_t g9e = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.sub_x));
-    int16_t ga0 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(pub.sub_y));
-    int16_t h74 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(0));
-    int16_t h76 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(1));
-    int16_t h78 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(2));
-    int16_t h7a = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(3));
-    int16_t h7c = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(4));
-    int16_t h7e = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(5));
-    int16_t h80 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(6));
-    int16_t h82 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(7));
-    int b6a = (int)mem[disp];
-    int c = (int)(int8_t)slot[0x58];
-    int16_t s2 = (int16_t)(g9a - g96);
-    int16_t s3 = (int16_t)(g9c - g98);
+    int16_t disp_1a = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1A));
+    int16_t disp_1c = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1C));
+    int16_t tile_x = (int16_t)at_u16(disp + SIS_DISP_AT(pub.tile_x));
+    int16_t tile_y = (int16_t)at_u16(disp + SIS_DISP_AT(pub.tile_y));
+    int16_t sub_x = (int16_t)at_u16(disp + SIS_DISP_AT(pub.sub_x));
+    int16_t sub_y = (int16_t)at_u16(disp + SIS_DISP_AT(pub.sub_y));
+    int16_t height0 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(0));
+    int16_t height1 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(1));
+    int16_t height2 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(2));
+    int16_t height3 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(3));
+    int16_t height4 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(4));
+    int16_t height5 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(5));
+    int16_t height6 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(6));
+    int16_t height7 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(7));
+    int support = (int)at_b(disp);
+    int c = (int)(int8_t)slot->cls;
+    int16_t s2 = (int16_t)(disp_1a - tile_x);
+    int16_t s3 = (int16_t)(disp_1c - tile_y);
     int u5 = 0;
 
-    if (mem[disp + SIS_DISP_AT(dir0)] != 0 && mem[disp + SIS_DISP_AT(dir0)] < 3 &&
-        g9e < 4 && s2 != 1 && h74 < 4 && -1 < h74)
+    if (at_b(disp + SIS_DISP_AT(dir0)) != 0 && at_b(disp + SIS_DISP_AT(dir0)) < 3 &&
+        sub_x < 4 && s2 != 1 && height0 < 4 && -1 < height0)
         u5 |= 1;
-    if (mem[disp + SIS_DISP_AT(dir1)] != 0 && mem[disp + SIS_DISP_AT(dir1)] < 3 &&
-        4 < ga0 && s3 != -1 && h76 < 4 && -1 < h76)
+    if (at_b(disp + SIS_DISP_AT(dir1)) != 0 && at_b(disp + SIS_DISP_AT(dir1)) < 3 &&
+        4 < sub_y && s3 != -1 && height1 < 4 && -1 < height1)
         u5 |= 2;
-    if (mem[disp + SIS_DISP_AT(dir2)] != 0 && mem[disp + SIS_DISP_AT(dir2)] < 3 &&
-        4 < g9e && s2 != -1 && h78 < 4 && -1 < h78)
+    if (at_b(disp + SIS_DISP_AT(dir2)) != 0 && at_b(disp + SIS_DISP_AT(dir2)) < 3 &&
+        4 < sub_x && s2 != -1 && height2 < 4 && -1 < height2)
         u5 |= 4;
-    if (mem[disp + SIS_DISP_AT(dir3)] != 0 && mem[disp + SIS_DISP_AT(dir3)] < 3 &&
-        ga0 < 4 && s3 != 1 && h7a < 4 && -1 < h7a)
+    if (at_b(disp + SIS_DISP_AT(dir3)) != 0 && at_b(disp + SIS_DISP_AT(dir3)) < 3 &&
+        sub_y < 4 && s3 != 1 && height3 < 4 && -1 < height3)
         u5 |= 8;
-    if ((b6a & 1) != 0 && g9e < 4 && 4 < ga0 && s2 == -1 &&
-        s3 == 1 && h7c < 4)
+    if ((support & 1) != 0 && sub_x < 4 && 4 < sub_y && s2 == -1 &&
+        s3 == 1 && height4 < 4)
         u5 |= 0x10;
-    if ((b6a & 2) != 0 && 4 < g9e && 4 < ga0 && s2 == 1 &&
-        s3 == 1 && h7e < 4)
+    if ((support & 2) != 0 && 4 < sub_x && 4 < sub_y && s2 == 1 &&
+        s3 == 1 && height5 < 4)
         u5 |= 0x20;
-    if ((b6a & 4) != 0 && 4 < g9e && ga0 < 4 && s2 == 1 &&
-        s3 == -1 && h80 < 4)
+    if ((support & 4) != 0 && 4 < sub_x && sub_y < 4 && s2 == 1 &&
+        s3 == -1 && height6 < 4)
         u5 |= 0x40;
-    if ((b6a & 8) != 0 && g9e < 4 && ga0 < 4 && s2 == -1 &&
-        s3 == -1 && h82 < 4)
+    if ((support & 8) != 0 && sub_x < 4 && sub_y < 4 && s2 == -1 &&
+        s3 == -1 && height7 < 4)
         u5 |= 0x80;
     if (u5 == 0 || !support_marble_class(c)) {
-        if (u5 == 0 && (int)(int8_t)slot[0x36] != 2) {
-            slot[0x36] = 0;
-            setup_put32(slot, 8, 0);
-            if (0x60000 < (int32_t)setup_u32(slot, 0x14) - t->ground) {
-                slot[0x36] = 2;
-                setup_put16(slot, 0x2E, (uint16_t)g96);
-                setup_put16(slot, 0x30, (uint16_t)g98);
-                setup_put32(slot, 8, 0xFFFFA000u);
+        if (u5 == 0 && (int)(int8_t)slot->support_state != 2) {
+            slot->support_state = 0;
+            wr_be32(slot->h.unk_08, 0);
+            if (0x60000 < (int32_t)rd_be32(slot->h.ground) - ground) {
+                slot->support_state = 2;
+                wr_be16(slot->anchor_x, (uint16_t)tile_x);
+                wr_be16(slot->anchor_y, (uint16_t)tile_y);
+                wr_be32(slot->h.unk_08, 0xFFFFA000u);
                 if (c != 0x12 && c != 0x20)
                     sis_sound(t->dis, t->latch, 0x45);
             }
         }
     } else {
-        if ((int)(int8_t)slot[0x36] == 0)
-            slot[0x37] = 0;
-        if ((int)(int8_t)slot[0x37] != u5 &&
-            (int)(int8_t)slot[0x36] != 2) {
-            slot[0x36] = 1;
-            setup_put16(slot, 0x2E, (uint16_t)g96);
-            setup_put16(slot, 0x30, (uint16_t)g98);
-            slot[0x37] = (uint8_t)u5;
-            setup_put32(slot, 8, 0xFFFFA000u);
+        if ((int)(int8_t)slot->support_state == 0)
+            slot->support_mask = 0;
+        if ((int)(int8_t)slot->support_mask != u5 &&
+            (int)(int8_t)slot->support_state != 2) {
+            slot->support_state = 1;
+            wr_be16(slot->anchor_x, (uint16_t)tile_x);
+            wr_be16(slot->anchor_y, (uint16_t)tile_y);
+            slot->support_mask = (uint8_t)u5;
+            wr_be32(slot->h.unk_08, 0xFFFFA000u);
         }
     }
-    if ((int)(int8_t)slot[0x36] == 1) {
-        int16_t d2 = (int16_t)(g96 - (int16_t)setup_u16(slot, 0x2E));
-        int16_t d3 = (int16_t)(g98 - (int16_t)setup_u16(slot, 0x30));
+    if ((int)(int8_t)slot->support_state == 1) {
+        int16_t d2 = (int16_t)(tile_x - (int16_t)rd_be16(slot->anchor_x));
+        int16_t d3 = (int16_t)(tile_y - (int16_t)rd_be16(slot->anchor_y));
         int16_t best = -1;
         int16_t besth = 0;
 
@@ -2046,59 +2059,59 @@ void sis_support(uint8_t *slot, const struct sis_support *t)
             d3 = (int16_t)(-(int32_t)d3);
         if (d2 < 2 && d3 < 2) {
             for (int b = 0; b != 8; b++) {
-                int u = (1 << b) & (int)(int8_t)slot[0x37];
+                int u = (1 << b) & (int)(int8_t)slot->support_mask;
                 int16_t h = 0;
                 int s4 = 5;
                 int s6 = 5;
 
                 if (u == 1) {
-                    h = h74;
+                    h = height0;
                     if (d2 == 0)
-                        s4 = (int)g9e;
+                        s4 = (int)sub_x;
                 } else if (u == 2) {
-                    h = h76;
+                    h = height1;
                     if (d3 == 0)
-                        s4 = 7 - (int)ga0;
+                        s4 = 7 - (int)sub_y;
                 } else if (u == 4) {
-                    h = h78;
+                    h = height2;
                     if (d2 == 0)
-                        s4 = 7 - (int)g9e;
+                        s4 = 7 - (int)sub_x;
                 } else if (u == 8) {
-                    h = h7a;
+                    h = height3;
                     if (d3 == 0)
-                        s4 = (int)ga0;
+                        s4 = (int)sub_y;
                 } else if (u == 0x10) {
-                    h = h7c;
+                    h = height4;
                     if (d2 != -1 && d3 != 1) {
-                        s4 = (int)g9e;
-                        s6 = 7 - (int)ga0;
+                        s4 = (int)sub_x;
+                        s6 = 7 - (int)sub_y;
                     }
                 } else if (u == 0x20) {
-                    h = h7e;
+                    h = height5;
                     if (d2 != 1 && d3 != 1) {
-                        s4 = 7 - (int)g9e;
-                        s6 = 7 - (int)ga0;
+                        s4 = 7 - (int)sub_x;
+                        s6 = 7 - (int)sub_y;
                     }
                 } else if (u == 0x40) {
-                    h = h80;
+                    h = height6;
                     if (d2 != 1 && d3 != -1) {
-                        s4 = 7 - (int)g9e;
-                        s6 = (int)ga0;
+                        s4 = 7 - (int)sub_x;
+                        s6 = (int)sub_y;
                     }
                 } else if (u == 0x80) {
-                    h = h82;
+                    h = height7;
                     if (d2 != -1 && d3 != -1) {
-                        s4 = (int)g9e;
-                        s6 = (int)ga0;
+                        s4 = (int)sub_x;
+                        s6 = (int)sub_y;
                     }
                 }
                 if (s4 < 5 || s6 < 5) {
                     int cv;
 
                     if ((s6 < s4 && s4 < 5) || 4 < s6)
-                        cv = (int)(int8_t)mem[t->t0 + (uint32_t)s4];
+                        cv = (int)(int8_t)at_b(t->t0 + (uint32_t)s4);
                     else
-                        cv = (int)(int8_t)mem[t->t0 + (uint32_t)s6];
+                        cv = (int)(int8_t)at_b(t->t0 + (uint32_t)s6);
                     if (best == -1 || cv < best) {
                         besth = h;
                         best = (int16_t)cv;
@@ -2107,14 +2120,14 @@ void sis_support(uint8_t *slot, const struct sis_support *t)
             }
         }
         if (best == -1) {
-            slot[0x36] = 2;
-            setup_put32(slot, 8, 0xFFFFA000u);
+            slot->support_state = 2;
+            wr_be32(slot->h.unk_08, 0xFFFFA000u);
             if (c != 0x12 && c != 0x20)
                 sis_sound(t->dis, t->latch, 0x45);
         } else if (0 < (int)besth - (int)best) {
-            setup_put32(slot, 0x14,
-                        (uint32_t)((int32_t)(besth - best) * 0x10000 +
-                                   (int32_t)setup_u32(slot, 0x14)));
+            wr_be32(slot->h.ground,
+                    (uint32_t)((int32_t)(besth - best) * 0x10000 +
+                               (int32_t)rd_be32(slot->h.ground)));
         }
     }
 }

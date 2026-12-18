@@ -746,7 +746,7 @@ static void atl_hrsp_init(struct sis_respawn *t)
     t->kill.base = H_BASE0;
 }
 
-static void atl_shell_init(struct sis_121b8 *d, uint8_t *mem)
+static void atl_shell_init(struct sis_121b8 *d)
 {
     memset(d, 0, sizeof *d);
     d->t.g684 = H_G684;
@@ -770,7 +770,6 @@ static void atl_shell_init(struct sis_121b8 *d, uint8_t *mem)
     d->w29.nrec = 0;
     d->w29.f666 = H_F666;
     d->w29.f668 = H_F668;
-    d->sup.mem = mem;
     d->sup.disp = H_DISP;
     d->sup.dis = H_DISQ;
     d->sup.latch = H_LATCH;
@@ -2717,7 +2716,7 @@ int main(void)
            sup_base instead. */
         sis_host_image = mem;
         for (i = 0; i < 8; i++) {
-            sup_base(mem, 0x100, slot, 0x300);
+        sup_base(mem, 0x100, slot, 0x300);
             mem[0x100 + bits[i].foff] = bits[i].fval;
             put16(mem, 0x100 + 0x34, bits[i].g9e);
             put16(mem, 0x100 + 0x36, bits[i].ga0);
@@ -2725,13 +2724,11 @@ int main(void)
                   (uint16_t)(100 + bits[i].d69a));
             put16(mem, 0x100 + 0x32,
                   (uint16_t)(200 + bits[i].d69c));
-            sp.mem = mem;
             sp.disp = 0x100;
             sp.dis = 0x10;
             sp.latch = 0x11;
             sp.t0 = 0x300;
-            sp.ground = 0x100000;
-            sis_support(slot, &sp);
+            sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
             check(slot[0x37] == bits[i].mask, bits[i].tag);
             check(slot[0x36] == 1, bits[i].tag);
             check(get32(slot, 0x08) == 0xFFFFA000u, bits[i].tag);
@@ -2744,6 +2741,9 @@ int main(void)
         static uint8_t slot[0x100];
         struct sis_support sp;
 
+        /* sis_support reaches its cells through SIS_AT now that it
+         * has no `mem`, so the image pointer must be live. */
+        sis_host_image = mem;
         sup_base(mem, 0x100, slot, 0x300);
         mem[0x102] = 1;
         mem[0x104] = 1;
@@ -2751,13 +2751,11 @@ int main(void)
         put16(mem, 0x136, 5);
         put16(mem, 0x10A, 3);
         put16(mem, 0x10C, 2);
-        sp.mem = mem;
         sp.disp = 0x100;
         sp.dis = 0x10;
         sp.latch = 0x11;
         sp.t0 = 0x300;
-        sp.ground = 0x100000;
-        sis_support(slot, &sp);
+        sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
         check(slot[0x37] == 3, "sup b01 mask");
         check(slot[0x36] == 1, "sup b01 state");
         check(get32(slot, 0x14) == 0x120000u, "sup b01 ride");
@@ -2768,18 +2766,19 @@ int main(void)
         static uint8_t slot[0x100];
         struct sis_support sp;
 
+        /* sis_support reaches its cells through SIS_AT now that it
+         * has no `mem`, so the image pointer must be live. */
+        sis_host_image = mem;
         sup_base(mem, 0x100, slot, 0x300);
         mem[0x102] = 1;
         put16(mem, 0x134, 2);
         put16(mem, 0x136, 0);
         slot[0x58] = 0;
-        sp.mem = mem;
         sp.disp = 0x100;
         sp.dis = 0x10;
         sp.latch = 0x11;
         sp.t0 = 0x300;
-        sp.ground = 0x100000;
-        sis_support(slot, &sp);
+        sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
         check(slot[0x37] == 1, "sup cls0 mask");
         check(slot[0x36] == 1, "sup cls0 state");
     }
@@ -2789,19 +2788,20 @@ int main(void)
         static uint8_t slot[0x100];
         struct sis_support sp;
 
+        /* sis_support reaches its cells through SIS_AT now that it
+         * has no `mem`, so the image pointer must be live. */
+        sis_host_image = mem;
         sup_base(mem, 0x100, slot, 0x300);
         mem[0x102] = 1;
         put16(mem, 0x134, 2);
         put16(mem, 0x136, 0);
         slot[0x58] = 0x41;
         slot[0x37] = 0xFF;
-        sp.mem = mem;
         sp.disp = 0x100;
         sp.dis = 0x10;
         sp.latch = 0x11;
         sp.t0 = 0x300;
-        sp.ground = 0x100000;
-        sis_support(slot, &sp);
+        sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
         check(slot[0x37] == 0xFF, "sup nmar mask");
         check(slot[0x36] == 0, "sup nmar state");
     }
@@ -2817,13 +2817,11 @@ int main(void)
         slot[0x58] = 0x41;
         put32(slot, 0x14, 0x170000u);
         put32(slot, 0x08, 0xDEAD0000u);
-        sp.mem = mem;
         sp.disp = 0x100;
         sp.dis = 0x10;
         sp.latch = 0x11;
         sp.t0 = 0x300;
-        sp.ground = 0x100000;
-        sis_support(slot, &sp);
+        sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
         check(slot[0x36] == 2, "sup fall state");
         check(get32(slot, 0x08) == 0xFFFFA000u, "sup fall addr");
         check(get16(slot, 0x2E) == 100, "sup fall anchor x");
@@ -2836,17 +2834,18 @@ int main(void)
         static uint8_t slot[0x100];
         struct sis_support sp;
 
+        /* sis_support reaches its cells through SIS_AT now that it
+         * has no `mem`, so the image pointer must be live. */
+        sis_host_image = mem;
         sup_base(mem, 0x100, slot, 0x300);
         slot[0x58] = 0x41;
         put32(slot, 0x14, 0x110000u);
         put32(slot, 0x08, 0xDEAD0000u);
-        sp.mem = mem;
         sp.disp = 0x100;
         sp.dis = 0x10;
         sp.latch = 0x11;
         sp.t0 = 0x300;
-        sp.ground = 0x100000;
-        sis_support(slot, &sp);
+        sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
         check(slot[0x36] == 0, "sup short state");
         check(get32(slot, 0x08) == 0, "sup short addr");
         check(mem[0x11] == 0, "sup short quiet");
@@ -2857,18 +2856,19 @@ int main(void)
         static uint8_t slot[0x100];
         struct sis_support sp;
 
+        /* sis_support reaches its cells through SIS_AT now that it
+         * has no `mem`, so the image pointer must be live. */
+        sis_host_image = mem;
         sup_base(mem, 0x100, slot, 0x300);
         slot[0x58] = 0x41;
         slot[0x36] = 2;
         put32(slot, 0x08, 0x12340000u);
         put32(slot, 0x14, 0x170000u);
-        sp.mem = mem;
         sp.disp = 0x100;
         sp.dis = 0x10;
         sp.latch = 0x11;
         sp.t0 = 0x300;
-        sp.ground = 0x100000;
-        sis_support(slot, &sp);
+        sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
         check(slot[0x36] == 2, "sup st2 state");
         check(get32(slot, 0x08) == 0x12340000u, "sup st2 addr");
         check(mem[0x11] == 0, "sup st2 quiet");
@@ -2879,6 +2879,9 @@ int main(void)
         static uint8_t slot[0x100];
         struct sis_support sp;
 
+        /* sis_support reaches its cells through SIS_AT now that it
+         * has no `mem`, so the image pointer must be live. */
+        sis_host_image = mem;
         sup_base(mem, 0x100, slot, 0x300);
         mem[0x102] = 1;
         put16(mem, 0x134, 2);
@@ -2888,13 +2891,11 @@ int main(void)
         put16(slot, 0x2E, 100);
         put16(slot, 0x30, 200);
         put32(slot, 0x08, 0x12345678u);
-        sp.mem = mem;
         sp.disp = 0x100;
         sp.dis = 0x10;
         sp.latch = 0x11;
         sp.t0 = 0x300;
-        sp.ground = 0x100000;
-        sis_support(slot, &sp);
+        sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
         check(get32(slot, 0x14) == 0x120000u, "sup near ride");
         check(get32(slot, 0x08) == 0x12345678u, "sup near kept");
     }
@@ -2904,6 +2905,9 @@ int main(void)
         static uint8_t slot[0x100];
         struct sis_support sp;
 
+        /* sis_support reaches its cells through SIS_AT now that it
+         * has no `mem`, so the image pointer must be live. */
+        sis_host_image = mem;
         sup_base(mem, 0x100, slot, 0x300);
         mem[0x102] = 1;
         put16(mem, 0x134, 2);
@@ -2913,13 +2917,11 @@ int main(void)
         put16(slot, 0x2E, 100);
         put16(slot, 0x30, 195);
         put32(slot, 0x14, 0x100000u);
-        sp.mem = mem;
         sp.disp = 0x100;
         sp.dis = 0x10;
         sp.latch = 0x11;
         sp.t0 = 0x300;
-        sp.ground = 0x100000;
-        sis_support(slot, &sp);
+        sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
         check(get32(slot, 0x14) == 0x100000u, "sup far kept");
     }
     {
@@ -3208,7 +3210,6 @@ int main(void)
         check(mem[PR_REC + 0x57u] == 0x2F, "13ade $64 reseeds to $30");
 
         memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
         mem[PR_REC + 0x57u] = 0x65;
         (void)sis_13ade(PR_REC);
         check(mem[PR_REC + 0x57u] == 0x17, "13ade $65 reseeds to $18");
@@ -3222,7 +3223,6 @@ int main(void)
         /* Mode $0B runs the radius backwards, which with a zero
          * table shows up as the y offset. */
         memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
         mem[PR_REC + 0x57u] = 0x20;
         mem[PR_REC + 0x1Au] = 0x0B;
         put32(mem, PR_REC + 0x1Eu, 0x00500050u);
@@ -4147,13 +4147,11 @@ int main(void)
             mem[0x400 + k] = order[k];
         slot[0x58] = 0x12;
         put32(slot, 0x14, 0x100000u);
-        sp.mem = mem;
         sp.disp = 0x100;
         sp.dis = 0x10;
         sp.latch = 0x11;
         sp.t0 = 0x400;
-        sp.ground = 0x100000;
-        sis_support(slot, &sp);
+        sis_support((struct sis_player_rec *)slot, 0x100000, &sp);
         check(slot[0x37] == 1, "integ mask");
         check(slot[0x36] == 1, "integ state");
         check(get16(slot, 0x2E) == 100, "integ anchor x");
@@ -6315,7 +6313,7 @@ int main(void)
 
         memset(atl_mem, 0, sizeof atl_mem);
         atl_mem[R_DIS] = 1;
-        atl_shell_init(&shell, atl_mem);
+        atl_shell_init(&shell);
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;
@@ -6351,7 +6349,7 @@ int main(void)
 
         memset(atl_mem, 0, sizeof atl_mem);
         atl_mem[R_DIS] = 1;
-        atl_shell_init(&shell, atl_mem);
+        atl_shell_init(&shell);
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;

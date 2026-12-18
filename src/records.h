@@ -508,7 +508,26 @@ SIS_CT_ASSERT(sizeof(struct sis_dispblock) == 0x3E);
  * it when a marble arrives somewhere new. */
 struct sis_player_rec {
     struct sis_rec_head h;   /* +$00..+$1B */
-    uint8_t unk_1C[0x58];
+    uint8_t unk_1C[0x12];
+    /* THE ANCHORED TILE: $160F6 stamps tile_x and tile_y here when
+     * the slot settles, then compares the live tile against them to
+     * decide whether it has moved off. */
+    uint8_t anchor_x[2];     /* +$2E */
+    uint8_t anchor_y[2];     /* +$30 */
+    uint8_t unk_32[4];
+    /* WHAT THE MARBLE IS RESTING ON, both written by $160F6 and
+     * asserted by the host suite: +$37 is the 8-BIT SUPPORT MASK,
+     * one bit per direction, and +$36 the settle state it rides -
+     * 1 once settled, 2 when the shell lifts it. $1B5C2 does not
+     * read these: it takes the mask from the display block's +$00,
+     * which is where $160F6 also leaves it. */
+    uint8_t support_state;   /* +$36 */
+    uint8_t support_mask;    /* +$37 */
+    uint8_t unk_38[0x20];
+    /* The class byte the gate reads, signed: $160F6 takes it as
+     * `int c` and w121b8.c tests it against 0. */
+    uint8_t cls;             /* +$58 */
+    uint8_t unk_59[0x1B];
     uint8_t rose_x[16];      /* +$74  eight words, seeded from $1D3F4 */
     uint8_t rose_y[16];      /* +$84  eight words, seeded from $1D3FC */
     uint8_t rose_z[16];      /* +$94  eight words, seeded to zero */
@@ -521,6 +540,11 @@ struct sis_player_rec {
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, h) == 0x00);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_x) == 0x2E);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_y) == 0x30);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls) == 0x58);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_mask) == 0x37);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_x) == 0x74);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_y) == 0x84);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_z) == 0x94);

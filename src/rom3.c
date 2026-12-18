@@ -122,6 +122,7 @@ void rom3_17346(int p1, int p2);
 void rom3_12dfa(int p1, int p2);
 void rom3_1bbaa(void);
 void rom3_1b5c2(uint32_t slot);
+void rom3_160f6(uint32_t slot, int32_t ground);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2456,4 +2457,24 @@ static const struct sis_bounce rom3_bounce = {
 __attribute__((section(".rom3_shim"))) void rom3_1b5c2(uint32_t slot)
 {
     sis_bounce(ROM3_SLOT(slot), &rom3_bounce);
+}
+
+/* $160F6's four wired cells. The extent table it indexes is $401C28,
+ * which $16112 loads into A1 and then takes +$8, +$10 and +$18 off for
+ * the three sibling scans; the display block is the usual $40066A,
+ * named here by the pair $16106 and $1610C load as A4 and A3 - the
+ * block's sub_x and sub_y at $40069E and $4006A0. The sound pair is
+ * $158AC's, as everywhere else. */
+static const struct sis_support rom3_support = {
+    SIS_DISPBLOCK_ADDR,  /* $16106/$1610C name +$34 and +$36 of it */
+    0x4003B8u,           /* $158AC disable word */
+    SIS_SND_LATCH_ADDR,
+    0x401C28u,           /* $16112 */
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_160f6(uint32_t slot,
+                                                       int32_t ground)
+{
+    sis_support((struct sis_player_rec *)ROM3_SLOT(slot), ground,
+                &rom3_support);
 }

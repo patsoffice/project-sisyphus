@@ -140,14 +140,14 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         int32_t g2;
         int32_t dz;
 
-        sup.mem = d->sup.mem;
         sup.disp = d->sup.disp;
         sup.dis = d->sup.dis;
         sup.latch = d->sup.latch;
         sup.t0 = d->sup.t0;
-        sup.ground = sis_rground(0, r);
-        sis_support(mem + slot, &sup);
-        g2 = sup.ground;
+        /* GROUND IS THE ARGUMENT NOW, as $16102 takes it. It was
+         * the one context member this had to refill per call. */
+        g2 = sis_rground(0, r);
+        sis_support((struct sis_player_rec *)(mem + slot), g2, &sup);
         dz = sis_abs32(t6g_wrap32(t6g_u32(mem, slot + 0x14u) -
                                   t6g_u32(mem, d->t.g68C)));
         if (dz > 0x80000 && mem[slot + 0x58u] == 0 &&
