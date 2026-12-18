@@ -113,14 +113,17 @@ void sis_288f8(const uint8_t *mem, const struct sis_sndpick *s);
  * On the board the port is $F60001 and the three cells are $4003A8,
  * $4003AA and $4003AC. The port does not answer a debug read, so
  * diff_288f8.rhai measures it by staging the folds to collapse. */
-struct sis_input {
-    uint32_t port;
-    uint32_t prev;
-    uint32_t state;
-    uint32_t edges;
-};
+/* THE FOUR DEBOUNCE CELLS, constants rather than a context. Both
+ * shipped initialisers held the same addresses - board.c spelled them
+ * B_INPORT/B_F3A8/B_F3AA/B_F3AC and rom3.c spelled them against the
+ * map - which is what a context looks like when every member is a
+ * fact about the board. */
+#define SIS_IN_PORT SIS_INPORT_ADDR
+#define SIS_IN_PREV SIS_INPUTDBNC_ADDR
+#define SIS_IN_STATE (SIS_INPUTDBNC_ADDR + 2u)
+#define SIS_IN_EDGES (SIS_INPUTDBNC_ADDR + 4u)
 
-void sis_2893c(uint8_t *mem, const struct sis_input *in);
+void sis_2893c(void);
 
 /* $28C38: a three-level countdown over a record.
  *
@@ -258,12 +261,12 @@ void sis_26b88(void);
  * stride and the port is $F20000. The port does not answer a debug
  * read, so diff_1ac18.rhai recovers the live sample from the cell
  * the routine stores it in. */
-struct sis_ball {
-    uint32_t rec;
-    uint32_t port;
-};
+/* The trackball pair: the records it steps and the port it reads.
+ * board.c's B_SLOTS and B_BALLPORT are the same two addresses. */
+#define SIS_BALL_REC SIS_SLOTS_ADDR
+#define SIS_BALL_PORT SIS_TRACKBALL_ADDR
 
-void sis_1ac18(uint8_t *mem, const struct sis_ball *b);
+void sis_1ac18(void);
 
 /* $18DCA: the bouncing object updater.
  *
@@ -445,7 +448,6 @@ void sis_28a96(uint8_t *mem, const struct sis_pclock *p);
  * On the board: state word $400390, count $400396, records
  * $400018, flag byte $4003B2, watchdog $880000. */
 struct sis_svc {
-    struct sis_input in;
     uint32_t statew;
     uint32_t nplay;
     uint32_t rec;
@@ -532,7 +534,6 @@ struct sis_vblank {
     /* `patch` went with sis_26b88's context: it reads its four cells
      * out of the map, so there is nothing to hand it. */
     const struct sis_pclock *pclock;
-    const struct sis_ball *ball;
     const struct sis_svc *svc;
     const struct sis_boot *boot;
     /* `bobj` went with sis_18dca's context. */
@@ -595,18 +596,15 @@ void sis_10116(uint8_t *mem, const struct sis_vbl_entry *e);
  * THE FLAG WORD IS CLEARED, NEVER SET. It starts $F003; bits 0
  * and 1 follow `fold`'s low two bits, bits 15 and 14 `w1`'s
  * wrap up and down, and bits 12 and 13 `w0`'s. */
-struct sis_28468 {
-    uint8_t *mem;
-    uint32_t w0;    /* $4006A4 */
-    uint32_t w1;    /* $4006A6 */
-    uint32_t db;    /* $4006A8 */
-    uint32_t da;    /* $4006AA */
-    uint32_t fold;  /* $4003AA */
-    const struct sis_input *in;
-    const struct sis_ball *ball;
-    /* No `eff`: sis_180be reads its four cells from the map. */
-};
+/* $28468's own five cells. With the debounce and trackball pairs
+ * named above there is nothing left to hand it, so rom3_28468 is a
+ * bare jmp - the same end sis_180be reached when rom3_effort went. */
+#define SIS_TILT_W0 (SIS_DISPBLOCK_ADDR + 0x3Au)   /* $4006A4 */
+#define SIS_TILT_W1 (SIS_DISPBLOCK_ADDR + 0x3Cu)   /* $4006A6 */
+#define SIS_TILT_DB SIS_EFFORTPAIR_ADDR            /* $4006A8 */
+#define SIS_TILT_DA (SIS_EFFORTPAIR_ADDR + 2u)     /* $4006AA */
+#define SIS_TILT_FOLD (SIS_INPUTDBNC_ADDR + 2u)    /* $4003AA */
 
-int32_t sis_28468(const struct sis_28468 *t);
+int32_t sis_28468(void);
 
 #endif /* SISYPHUS_VBLANK_H */

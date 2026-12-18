@@ -1161,34 +1161,14 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1216a(int32_t v)
  * 3200 the movie is navigating, and eight of ten are caught with the
  * whole rotation and snap at 60 of 60. Only fold bit 1 and the two
  * wraps' bit pairs are left to diff_28468 and the host tests. */
-static const struct sis_input rom3_dbnc = {
-    .port = SIS_INPORT_ADDR,
-    .prev = SIS_INPUTDBNC_ADDR,
-    .state = SIS_INPUTDBNC_ADDR + 2u,
-    .edges = SIS_INPUTDBNC_ADDR + 4u
-};
 
-static const struct sis_ball rom3_ball = {
-    .rec = SIS_SLOTS_ADDR,
-    .port = SIS_TRACKBALL_ADDR
-};
 
 /* rom3_effort is gone: sis_180be reads those same four cells out of
  * the map itself now, so there is no context left to hand it. */
-static const struct sis_28468 rom3_tilt = {
-    .mem = ROM3_MEM,
-    .w0 = SIS_DISPBLOCK_ADDR + 0x3Au,
-    .w1 = SIS_DISPBLOCK_ADDR + 0x3Cu,
-    .db = SIS_EFFORTPAIR_ADDR,
-    .da = SIS_EFFORTPAIR_ADDR + 2u,
-    .fold = SIS_INPUTDBNC_ADDR + 2u,
-    .in = &rom3_dbnc,
-    .ball = &rom3_ball
-};
 
 __attribute__((section(".rom3_shim"))) int32_t rom3_28468(void)
 {
-    return sis_28468(&rom3_tilt);
+    return sis_28468();
 }
 
 /* $26196: pick the damping threshold and tail into $261BC.

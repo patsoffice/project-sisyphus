@@ -381,9 +381,6 @@ static const struct sis_pclock board_pclock = {
     .out_lo = B_ANIMB_OUT_LO, .out_hi = B_ANIMB_OUT_HI
 };
 
-static const struct sis_ball board_ball = {
-    .rec = B_SLOTS, .port = B_BALLPORT
-};
 
 static const struct bios_state board_bios = {
     B_BIOS_CTL, B_BIOS_CRED, B_BIOS_SPARE,
@@ -392,7 +389,6 @@ static const struct bios_state board_bios = {
 
 /* seam stays null: only reached while SERVICE is held. */
 static const struct sis_svc board_svc = {
-    .in = {B_INPORT, B_F3A8, B_F3AA, B_F3AC},
     .statew = B_MASTER, .nplay = B_F396, .rec = B_SLOTS,
     .flagb = B_F3B2, .watchdog = B_WDOG,
     .bios = &board_bios
@@ -421,7 +417,7 @@ static const struct sis_vblank board_vbl = {
     .scroll = &board_scroll,
     .anim_a = &board_anim_a, .anim_b = &board_anim_b,
     .tick = &board_vtick,
-    .pclock = &board_pclock, .ball = &board_ball,
+    .pclock = &board_pclock,
     .svc = &board_svc, .boot = &board_boot,
     .sndpick = &board_sndpick, .bios = &board_bios,
     .vstage = &board_blit

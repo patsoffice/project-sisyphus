@@ -217,14 +217,16 @@ static void t_26c78(void)
 #define V_TIMER 0x0700u
 #define V_DIS 0x0702u
 #define V_LATCH 0x0704u
-#define V_PORT 0x0710u
-#define V_PREV 0x0711u
-#define V_STATE 0x0712u
-#define V_EDGES 0x0713u
+/* THE REAL CELLS: sis_2893c, sis_1ac18 and sis_28468 lost their
+ * contexts, so every one of these is the map's address and the
+ * image below is sized to reach the two hardware ports. */
+#define V_PORT SIS_IN_PORT
+#define V_PREV SIS_IN_PREV
+#define V_STATE SIS_IN_STATE
+#define V_EDGES SIS_IN_EDGES
 #define V_CREC 0x0720u
 
 static const struct sis_sndpick sctx = {V_TIMER, V_DIS, V_LATCH};
-static const struct sis_input ictx = {V_PORT, V_PREV, V_STATE, V_EDGES};
 
 /* $158AC drops the sound when its suppression word is non-zero, so
  * every vector here leaves V_DIS clear and reads the latch. */
@@ -265,7 +267,7 @@ static void debounce(uint8_t port, uint8_t prev, uint8_t state,
     mem[V_PREV] = prev;
     mem[V_STATE] = state;
     mem[V_EDGES] = edges;
-    sis_2893c(mem, &ictx);
+    sis_2893c();
 }
 
 static void t_2893c(void)
@@ -595,10 +597,9 @@ static void t_26b88(void)
 
 /* ---------------- $1AC18 ---------------- */
 
-#define V_BREC 0x0000u
-#define V_BPORT 0x0D00u
+#define V_BREC SIS_BALL_REC
+#define V_BPORT SIS_BALL_PORT
 
-static const struct sis_ball bctx = {V_BREC, V_BPORT};
 
 /* Stage both players' four cells and the four port bytes, then run.
  * Unlike the board, the host CAN place the port bytes. */
@@ -618,7 +619,7 @@ static void ball(uint8_t sx, uint8_t sy, uint8_t px, uint8_t py,
         mem[V_BPORT + p * 4u + 1u] = sx;
         mem[V_BPORT + p * 4u + 3u] = sy;
     }
-    sis_1ac18(mem, &bctx);
+    sis_1ac18();
 }
 
 static void t_1ac18(void)
@@ -681,7 +682,7 @@ static void t_1ac18(void)
     memset(mem, 0, 0x10000u);
     mem[V_BPORT + 1u] = 30;
     mem[V_BPORT + 3u] = 60;
-    sis_1ac18(mem, &bctx);
+    sis_1ac18();
     check(mem[V_BREC + 201u] == 30, "1ac18 x reads port+1");
     check(mem[V_BREC + 200u] == 60, "1ac18 y reads port+3");
 }
@@ -1038,10 +1039,16 @@ static void t_28a96(void)
 /* ---------------- $28972 ---------------- */
 
 #define V_SREC 0x0000u
-#define V_SPORT 0x3400u
-#define V_SPREV 0x3401u
-#define V_SSTATE 0x3402u
-#define V_SEDGES 0x3403u
+/* THE SAME FOUR CELLS the tilt path uses, because sis_2893c lost its
+ * context and there is only one debounce quad on the board. Staging
+ * these apart was possible only while a context could point the
+ * routine at a second copy - and leaving them apart hung the suite:
+ * $28A1E spins on the port byte, so a fixture staging 0x3400 while
+ * the routine reads $F60001 waits forever. */
+#define V_SPORT SIS_IN_PORT
+#define V_SPREV SIS_IN_PREV
+#define V_SSTATE SIS_IN_STATE
+#define V_SEDGES SIS_IN_EDGES
 #define V_SSTATEW 0x3410u
 #define V_SNPLAY 0x3412u
 #define V_SFLAGB 0x3414u
@@ -1058,7 +1065,6 @@ static const struct bios_state svc_bios = {
     V_SCTL, V_SCRED, V_SSPARE, V_STICKS, V_SSTAMP, V_SFLAGS
 };
 static const struct sis_svc svcctx = {
-    {V_SPORT, V_SPREV, V_SSTATE, V_SEDGES},
     V_SSTATEW, V_SNPLAY, V_SREC, V_SFLAGB, V_SDOG,
     &svc_bios, &smctx
 };
@@ -1272,7 +1278,7 @@ static const struct sis_vblank vbctx = {
     V_SNDW, V_SNDF, V_HEART, V_SEEN, V_DEAD, V_BUILD,
     V_VSTATEW, V_W392, V_W75A,
     V_SCRARM, V_SCRDIR, V_SCRTICK, V_DIS, V_LATCH,
-    &scctx, &actx, &actx, &tctx, &clkctx, &bctx, &svcctx,
+    &scctx, &actx, &actx, &tctx, &clkctx, &svcctx,
     &vbootctx, &sctx, &svc_bios, &v_stage,
     &vb_t, &vb_xt, vb_pg, vb_list, &vb_count
 };
@@ -1557,8 +1563,8 @@ static void t_10116(void)
  * fixture stages the port and the collapse that lands the byte
  * it wants there, and the two deltas arrive through the effort
  * pick from a staged slot rather than being poked in. */
-#define T_W0 0x0E00u
-#define T_W1 0x0E02u
+#define T_W0 SIS_TILT_W0
+#define T_W1 SIS_TILT_W1
 /* THE REAL EFFORT CELLS AND THE REAL PLAYER PAIR, because sis_180be
  * takes no context: all four are instruction literals inside $180BE
  * and the port reads them from the map. These were a host-local
@@ -1571,9 +1577,6 @@ static void t_10116(void)
 #define T_S0 SIS_SLOTS_ADDR
 #define T_S1 (SIS_SLOTS_ADDR + 0xE2u)
 
-static struct sis_28468 tiltctx = {
-    NULL, T_W0, T_W1, T_DB, T_DA, V_STATE, &ictx, &bctx
-};
 
 static int32_t tilt(int16_t w0, int16_t w1, uint8_t a, uint8_t b,
                     uint8_t fold)
@@ -1586,18 +1589,35 @@ static int32_t tilt(int16_t w0, int16_t w1, uint8_t a, uint8_t b,
     mem[V_PREV] = 0;
     mem[V_STATE] = 0xFF;
     mem[V_EDGES] = 0;
-    mem[T_S0 + 0xC6u] = a;
-    mem[T_S0 + 0xC7u] = b;
+    /* THE DELTAS COME FROM THE TRACKBALL PORT, as they do on the
+     * board. Staging +$C6 and +$C7 directly no longer works and never
+     * should have: sis_1ac18 runs first and WRITES those two cells,
+     * and it reaches them at SIS_SLOTS_ADDR - the same block
+     * sis_180be then reads. This fixture used to put the ball records
+     * at 0x0000, a second block the machine does not have, so the
+     * clobber never happened and the arithmetic was measured against
+     * a layout that cannot occur.
+     *
+     * ball_axis takes sample less prev into the delta cell, so with
+     * the prevs clear a port byte lands unchanged: +$3 feeds +$C6 and
+     * +$1 feeds +$C7. */
+    mem[T_S0 + 0xC8u] = 0;
+    mem[T_S0 + 0xC9u] = 0;
+    mem[V_BPORT + 1u] = b;
+    mem[V_BPORT + 3u] = a;
     mem[T_S1 + 0xC6u] = 0;
     mem[T_S1 + 0xC7u] = 0;
-    return sis_28468(&tiltctx);
+    mem[T_S1 + 0xC8u] = 0;
+    mem[T_S1 + 0xC9u] = 0;
+    mem[V_BPORT + 5u] = 0;
+    mem[V_BPORT + 7u] = 0;
+    return sis_28468();
 }
 
 static void t_28468(void)
 {
     int32_t f;
 
-    tiltctx.mem = mem;
 
     /* The clamp and the wrap both fire, in that order: $100 is
      * clamped to $40 and then wrapped down to $28, and -$100 the
@@ -1653,7 +1673,11 @@ int main(void)
      * display queue at $400408 that sis_26b88 does. Demand-paged, so
      * the untouched middle costs nothing and the per-case clears still
      * cover only the low 0x10000 plus the named cells. */
-    mem = calloc(SIS_CELLS_ADDR + 0x1000u, 1u);
+    /* PAST THE HARDWARE PORTS, not just the records: the debounce
+     * and trackball reads are at $F60001 and $F20000 now that
+     * their contexts are gone. calloc, so the untouched pages
+     * cost address space rather than memory. */
+    mem = calloc(SIS_INPORT_ADDR + 0x10u, 1u);
     /* The base SIS_AT adds for a routine that takes no `mem`. */
     sis_host_image = mem;
     if (mem == NULL) {

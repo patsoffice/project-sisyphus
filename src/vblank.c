@@ -119,24 +119,24 @@ void sis_288f8(const uint8_t *mem, const struct sis_sndpick *s)
     (void)sis_sound(s->snd_dis, s->snd_latch, id);
 }
 
-void sis_2893c(uint8_t *mem, const struct sis_input *in)
+void sis_2893c(void)
 {
-    uint8_t cur = mem[in->port];
-    uint8_t prev = mem[in->prev];
-    uint8_t old = mem[in->state];
+    uint8_t cur = at_b(SIS_IN_PORT);
+    uint8_t prev = at_b(SIS_IN_PREV);
+    uint8_t old = at_b(SIS_IN_STATE);
     uint8_t now = old;
 
     /* $28954 to $2895C. Both folds read the SAME prev: the new
      * sample is not stored until $2895E, after both. */
     now = (uint8_t)(now | (uint8_t)(prev & cur));
     now = (uint8_t)(now & (uint8_t)(prev | cur));
-    mem[in->state] = now;
-    mem[in->prev] = cur;
+    *SIS_AT(SIS_IN_STATE) = now;
+    *SIS_AT(SIS_IN_PREV) = cur;
 
     /* $28964 and $28966: bits that changed, masked by the OLD
      * state, so only set-to-clear counts. */
-    mem[in->edges] = (uint8_t)(mem[in->edges] |
-                               (uint8_t)((uint8_t)(now ^ old) & old));
+    *SIS_AT(SIS_IN_EDGES) = (uint8_t)(at_b(SIS_IN_EDGES) |
+                                      (uint8_t)((uint8_t)(now ^ old) & old));
 }
 
 /* NO `mem` ARGUMENT, and that is the point of this shape: 2.74x
@@ -342,39 +342,39 @@ void sis_26b88(void)
 /* One axis of $1AC18: delta against the previous sample, then the
  * wrap correction. Both axes are the same code in the ROM, once at
  * $1AC34 and once at $1AC86. */
-static void ball_axis(uint8_t *mem, uint32_t prevcell, uint32_t deltacell,
+static void ball_axis(uint32_t prevcell, uint32_t deltacell,
                       uint8_t sample)
 {
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-    int8_t d = (int8_t)(uint8_t)(sample - mem[prevcell]);
+    int8_t d = (int8_t)(uint8_t)(sample - at_b(prevcell));
 
-    mem[prevcell] = sample;
+    *SIS_AT(prevcell) = sample;
 
     /* $1AC4A and $1AC52: the window is inclusive at both ends. */
     if (d > 96 || d < -96) {
         /* $1AC5E: bit 7 of the XOR, so "the signs differ". */
         // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-        if ((int8_t)(uint8_t)(mem[deltacell] ^ (uint8_t)d) < 0) {
+        if ((int8_t)(uint8_t)(at_b(deltacell) ^ (uint8_t)d) < 0) {
             /* $1AC64 sends a NON-negative delta to -128. */
             d = (d >= 0) ? (int8_t)-128 : (int8_t)127;
         }
     }
 
-    mem[deltacell] = (uint8_t)d;
+    *SIS_AT(deltacell) = (uint8_t)d;
 }
 
-void sis_1ac18(uint8_t *mem, const struct sis_ball *b)
+void sis_1ac18(void)
 {
     uint8_t p;
 
     /* $1ACD2 compares against a literal 2: the player count word
      * has no say here. */
     for (p = 0; p != 2u; p++) {
-        uint32_t r = b->rec + (uint32_t)p * SIS_ANIM_STRIDE;
-        uint32_t port = b->port + (uint32_t)p * 4u;
+        uint32_t r = SIS_BALL_REC + (uint32_t)p * SIS_ANIM_STRIDE;
+        uint32_t port = SIS_BALL_PORT + (uint32_t)p * 4u;
 
-        ball_axis(mem, r + 201u, r + 199u, mem[port + 1u]);
-        ball_axis(mem, r + 200u, r + 198u, mem[port + 3u]);
+        ball_axis(r + 201u, r + 199u, at_b(port + 1u));
+        ball_axis(r + 200u, r + 198u, at_b(port + 3u));
     }
 }
 
@@ -618,12 +618,12 @@ static void pclock_pass2(uint8_t *mem, const struct sis_pclock *p,
 static void svc_start(uint8_t *mem, const struct sis_svc *s, uint8_t bit,
                       int32_t n)
 {
-    if ((mem[s->in.edges] & bit) == 0)
+    if ((mem[SIS_IN_EDGES] & bit) == 0)
         return;
     if ((int16_t)rd_w(mem, s->statew) != 1)
         return;
 
-    mem[s->in.edges] = (uint8_t)(mem[s->in.edges] & (uint8_t)~bit);
+    mem[SIS_IN_EDGES] = (uint8_t)(mem[SIS_IN_EDGES] & (uint8_t)~bit);
     if (bios_startgame(mem, s->bios, n) == 0)
         return;
 
@@ -635,31 +635,31 @@ void sis_28972(uint8_t *mem, const struct sis_svc *s)
 {
     uint8_t i;
 
-    sis_2893c(mem, &s->in);
+    sis_2893c();
 
     svc_start(mem, s, 1u, 1);
     svc_start(mem, s, 2u, 2);
 
     /* $289E6 reads the LIVE port, not the debounced state. A set
      * bit means service is released. */
-    if ((mem[s->in.port] & 0x40u) != 0)
+    if ((mem[SIS_IN_PORT] & 0x40u) != 0)
         return;
 
     /* $289F2 and $289FA: both start bits SET means neither is
      * held, which is the reset-into-self-test case. */
-    if ((mem[s->in.state] & 1u) != 0 && (mem[s->in.state] & 2u) != 0) {
+    if ((mem[SIS_IN_STATE] & 1u) != 0 && (mem[SIS_IN_STATE] & 2u) != 0) {
         sis_halt();
         return;
     }
 
     /* $28A02: the seam is stamped only while START1 is held. */
-    if ((mem[s->in.state] & 1u) == 0)
+    if ((mem[SIS_IN_STATE] & 1u) == 0)
         sis_28d02(mem, s->seam, 1);
 
     sis_irq_mask();
     /* $28A1A: spin on the live port, petting the watchdog every
      * pass - which is exactly what sis_halt does not do. */
-    while ((mem[s->in.port] & 0x40u) == 0)
+    while ((mem[SIS_IN_PORT] & 0x40u) == 0)
         sis_watchdog_pet(mem, s->watchdog);
     sis_irq_unmask();
 
@@ -677,7 +677,7 @@ void sis_28972(uint8_t *mem, const struct sis_svc *s)
         }
     }
 
-    if ((mem[s->in.state] & 1u) == 0)
+    if ((mem[SIS_IN_STATE] & 1u) == 0)
         sis_28d02(mem, s->seam, 0);
 
     mem[s->flagb] = 64;
@@ -710,7 +710,7 @@ void sis_28788(uint8_t *mem, const struct sis_vblank *v)
     bios_stage_blit(v->vstage, BIOS_VBL_A, 0, 0);
     bios_stage_blit(v->vstage, BIOS_VBL_B, 0, 0);
     sis_28a96(mem, v->pclock);
-    sis_1ac18(mem, v->ball);
+    sis_1ac18();
     sis_28972(mem, v->svc);
 
     /* $28830 */
@@ -789,56 +789,55 @@ void sis_10116(uint8_t *mem, const struct sis_vbl_entry *e)
 }
 
 /* A tilt word's clamp: one step toward the range, not a loop. */
-static void tiltclamp(uint8_t *mem, uint32_t cell)
+static void tiltclamp(uint32_t cell)
 {
-    int16_t v = (int16_t)rd_w(mem, cell);
+    int16_t v = (int16_t)at_u16(cell);
 
     if (v > 0x40)
-        wr_w(mem, cell, 0x40);
+        at_put16(cell, 0x40);
     else if (v < -0x40)
-        wr_w(mem, cell, (uint16_t)-0x40);
+        at_put16(cell, (uint16_t)-0x40);
 }
 
 /* And its wrap, which clears a flag bit when it fires. Bit `up`
  * answers a word over $18 and bit `down` one under -$18. */
-static uint16_t tiltwrap(uint8_t *mem, uint32_t cell, uint16_t flags,
+static uint16_t tiltwrap(uint32_t cell, uint16_t flags,
                          uint16_t up, uint16_t down)
 {
-    int16_t v = (int16_t)rd_w(mem, cell);
+    int16_t v = (int16_t)at_u16(cell);
 
     if (v > 0x18) {
-        wr_w(mem, cell, (uint16_t)(v - 0x18));
+        at_put16(cell, (uint16_t)(v - 0x18));
         flags = (uint16_t)(flags & ~up);
     } else if (v < -0x18) {
-        wr_w(mem, cell, (uint16_t)(v + 0x18));
+        at_put16(cell, (uint16_t)(v + 0x18));
         flags = (uint16_t)(flags & ~down);
     }
     return flags;
 }
 
-int32_t sis_28468(const struct sis_28468 *t)
+int32_t sis_28468(void)
 {
-    uint8_t *mem = t->mem;
     uint16_t flags = 0xF003u;
     int8_t d1;
     int8_t d2;
     uint8_t m1;
     uint8_t m2;
 
-    tiltclamp(mem, t->w0);
-    tiltclamp(mem, t->w1);
-    sis_2893c(mem, t->in);
-    if ((mem[t->fold] & 1u) == 0u)
+    tiltclamp(SIS_TILT_W0);
+    tiltclamp(SIS_TILT_W1);
+    sis_2893c();
+    if ((at_b(SIS_TILT_FOLD) & 1u) == 0u)
         flags = (uint16_t)(flags & 0xFFFEu);
-    if ((mem[t->fold] & 2u) == 0u)
+    if ((at_b(SIS_TILT_FOLD) & 2u) == 0u)
         flags = (uint16_t)(flags & 0xFFFDu);
-    sis_1ac18(mem, t->ball);
+    sis_1ac18();
     sis_180be();
 
     /* The rotation: one word takes -(a+b) and the other a-b,
      * both as byte arithmetic that wraps mod 256. */
-    d1 = (int8_t)((uint8_t)(0u - mem[t->da]) - mem[t->db]);
-    d2 = (int8_t)(mem[t->da] - mem[t->db]);
+    d1 = (int8_t)((uint8_t)(0u - at_b(SIS_TILT_DA)) - at_b(SIS_TILT_DB));
+    d2 = (int8_t)(at_b(SIS_TILT_DA) - at_b(SIS_TILT_DB));
     m1 = d1 < 0 ? (uint8_t)(0u - (uint8_t)d1) : (uint8_t)d1;
     m2 = d2 < 0 ? (uint8_t)(0u - (uint8_t)d2) : (uint8_t)d2;
     /* The snap. Both doublings are byte shifts, so a magnitude
@@ -851,10 +850,10 @@ int32_t sis_28468(const struct sis_28468 *t)
         else
             d1 = 0;
     }
-    wr_w(mem, t->w0, (uint16_t)((int16_t)rd_w(mem, t->w0) + d1));
-    wr_w(mem, t->w1, (uint16_t)((int16_t)rd_w(mem, t->w1) + d2));
+    at_put16(SIS_TILT_W0, (uint16_t)((int16_t)at_u16(SIS_TILT_W0) + d1));
+    at_put16(SIS_TILT_W1, (uint16_t)((int16_t)at_u16(SIS_TILT_W1) + d2));
 
-    flags = tiltwrap(mem, t->w1, flags, 0x8000u, 0x4000u);
-    flags = tiltwrap(mem, t->w0, flags, 0x1000u, 0x2000u);
+    flags = tiltwrap(SIS_TILT_W1, flags, 0x8000u, 0x4000u);
+    flags = tiltwrap(SIS_TILT_W0, flags, 0x1000u, 0x2000u);
     return (int32_t)(int16_t)flags;
 }
