@@ -199,23 +199,20 @@ int32_t sis_ground(struct sis_pstate *st, int rebuild,
  * 4 set is a negative component, and shifting an unsigned byte left
  * eleven loses that. slots.h's header flagged it and the cast chain
  * below is what keeps it. */
-void sis_windrose(uint8_t *slot, const int8_t *d4,
+void sis_windrose(struct sis_player_rec *slot, const int8_t *d4,
                   const int8_t *d5)
 {
     int i;
 
-    slot[SIS_PLAYER_AT(rose_sel)] = 0;
+    slot->rose_sel = 0;
     for (i = 0; i < 8; ++i) {
         int16_t a = (int16_t)((int16_t)d4[i] << 11);
         int16_t b = (int16_t)((int16_t)d5[i] << 11);
         unsigned int o = (unsigned int)i * 2u;
 
-        slot[SIS_PLAYER_AT(rose_x) + o] = (uint8_t)(a >> 8);
-        slot[SIS_PLAYER_AT(rose_x) + o + 1u] = (uint8_t)a;
-        slot[SIS_PLAYER_AT(rose_y) + o] = (uint8_t)(b >> 8);
-        slot[SIS_PLAYER_AT(rose_y) + o + 1u] = (uint8_t)b;
-        slot[SIS_PLAYER_AT(rose_z) + o] = 0;
-        slot[SIS_PLAYER_AT(rose_z) + o + 1u] = 0;
+        wr_be16(slot->rose_x + o, (uint16_t)a);
+        wr_be16(slot->rose_y + o, (uint16_t)b);
+        wr_be16(slot->rose_z + o, 0);
     }
 }
 

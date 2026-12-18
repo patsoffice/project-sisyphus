@@ -427,7 +427,8 @@ void sis_rsetup(uint8_t *mem, uint32_t slot,
     mem[slot + 0x58] = 0;
     rsp_put32(mem, slot + 0x26, 0);
     rsp_put32(mem, slot + 0x22, 0);
-    sis_windrose(mem + slot, (const int8_t *)(mem + t->d3f4),
+    sis_windrose((struct sis_player_rec *)(mem + slot),
+                 (const int8_t *)(mem + t->d3f4),
                  (const int8_t *)(mem + t->d3fc));
     sis_rscroll(mem, slot, 0, t);
     sis_scriptereq(mem, slot, &t->req);

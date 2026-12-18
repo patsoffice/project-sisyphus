@@ -14,6 +14,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* A FORWARD DECLARATION, not an include, for the same reason slots.h
+ * gives: pulling records.h in drags membus.h with it and test_vblank.c
+ * defines its own rd_w and wr_w. A pointer parameter needs only the
+ * tag. */
+struct sis_player_rec;
+
 struct sis_pstate {
     int16_t x;
     int16_t y;
@@ -72,7 +78,12 @@ int sis_publish(const uint8_t *slot, struct sis_pstate *st,
                 const struct sis_wtables *t);
 int32_t sis_ground(struct sis_pstate *st, int rebuild,
                    const struct sis_wtables *t);
-void sis_windrose(uint8_t *slot, const int8_t *d4,
+/* THE EIGHT DIRECTION VECTORS, and the record is a player's: this
+ * seeds rose_x, rose_y and rose_z and clears rose_sel, all of which
+ * live past +$74 and so exist only in sis_player_rec. It already
+ * reached them through SIS_PLAYER_AT, which named the offsets without
+ * naming the type - the halfway state $160F6 was in. */
+void sis_windrose(struct sis_player_rec *slot, const int8_t *d4,
                   const int8_t *d5);
 void sis_scroll(uint8_t *slot, int flag, struct sis_pstate *st,
                 int16_t ref, const struct sis_wtables *t);

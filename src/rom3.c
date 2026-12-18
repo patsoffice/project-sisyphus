@@ -1922,7 +1922,7 @@ __attribute__((section(".rom3_shim"))) void rom3_10392(void)
  * already call the survivor, and phys.c was already in ROM3. */
 __attribute__((section(".rom3_shim"))) void rom3_25b40(uint32_t rec)
 {
-    sis_windrose(ROM3_SLOT(rec),
+    sis_windrose((struct sis_player_rec *)ROM3_SLOT(rec),
                  (const int8_t *)ROM3_SLOT(0x1D3F4u),
                  (const int8_t *)ROM3_SLOT(0x1D3FCu));
 }

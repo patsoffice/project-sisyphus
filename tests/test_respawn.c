@@ -699,7 +699,8 @@ static void v_wind_ground(void)
         mem[D3F4 + i] = d4[i];
         mem[D3FC + i] = d5[i];
     }
-    sis_windrose(mem + SLOT, (const int8_t *)(mem + D3F4),
+    sis_windrose((struct sis_player_rec *)(mem + SLOT),
+                 (const int8_t *)(mem + D3F4),
                  (const int8_t *)(mem + D3FC));
     check(get16(mem, SLOT + 0x74) == 0x1000u, "w0 a");
     check(get16(mem, SLOT + 0x84) == 0x1000u, "w0 b");

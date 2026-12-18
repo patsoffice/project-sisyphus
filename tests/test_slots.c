@@ -3183,7 +3183,8 @@ int main(void)
          * routine ported twice and the duplicate is gone. This
          * block kept its assertions - the negative entry below is
          * the one that matters - and only the call changed. */
-        sis_windrose(mem + SD_REC, (const int8_t *)(mem + SD_T0),
+        sis_windrose((struct sis_player_rec *)(mem + SD_REC),
+                     (const int8_t *)(mem + SD_T0),
                      (const int8_t *)(mem + SD_T1));
         check(mem[SD_REC + 0xCAu] == 0, "windrose the +0xCA byte clears");
         for (k = 0; k < 8u; k++) {

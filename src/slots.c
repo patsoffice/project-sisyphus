@@ -125,7 +125,7 @@ void sis_setup(struct sis_setup *t)
             pu[0xD1] = 0;
             setup_put32(pu, 0x26, 0);
             setup_put32(pu, 0x22, 0);
-            sis_windrose(pu, t->d4, t->d5);
+            sis_windrose((struct sis_player_rec *)pu, t->d4, t->d5);
             sis_scroll(pu, 0, t->pst, t->scroll_ref, t->wt);
             sis_orient(pu);
             sis_gate(pu, s < 2, t->sst, t->sight);

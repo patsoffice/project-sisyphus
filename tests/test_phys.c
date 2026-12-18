@@ -125,7 +125,7 @@ int main(void)
         static const int8_t d5[8] = { 2, -2, -4, -2, 0, 2, 4, 0 };
 
         memset(slot, 0xAA, sizeof slot);
-        sis_windrose(slot, d4, d5);
+        sis_windrose((struct sis_player_rec *)slot, d4, d5);
         check(slot[0xCA] == 0, "windrose mode clear");
         check(slot[0x74] == 0x10 && slot[0x75] == 0x00,
               "windrose vec0 x");
