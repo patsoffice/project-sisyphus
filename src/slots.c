@@ -1965,36 +1965,36 @@ void sis_support(uint8_t *slot, const struct sis_support *t)
        sis_sound reaches itself now. */
     const uint8_t *mem = t->mem;
     uint32_t disp = t->disp;
-    int16_t g9a = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(disp_30));
-    int16_t g9c = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(disp_32));
-    int16_t g96 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(tile_x));
-    int16_t g98 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(tile_y));
-    int16_t g9e = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(sub_x));
-    int16_t ga0 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(sub_y));
-    int16_t h74 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(0));
-    int16_t h76 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(1));
-    int16_t h78 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(2));
-    int16_t h7a = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(3));
-    int16_t h7c = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(4));
-    int16_t h7e = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(5));
-    int16_t h80 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(6));
-    int16_t h82 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(7));
+    int16_t g9a = (int16_t)setup_u16(mem, disp + 0x30u);
+    int16_t g9c = (int16_t)setup_u16(mem, disp + 0x32u);
+    int16_t g96 = (int16_t)setup_u16(mem, disp + 0x2Cu);
+    int16_t g98 = (int16_t)setup_u16(mem, disp + 0x2Eu);
+    int16_t g9e = (int16_t)setup_u16(mem, disp + 0x34u);
+    int16_t ga0 = (int16_t)setup_u16(mem, disp + 0x36u);
+    int16_t h74 = (int16_t)setup_u16(mem, disp + 0x0Au);
+    int16_t h76 = (int16_t)setup_u16(mem, disp + 0x0Cu);
+    int16_t h78 = (int16_t)setup_u16(mem, disp + 0x0Eu);
+    int16_t h7a = (int16_t)setup_u16(mem, disp + 0x10u);
+    int16_t h7c = (int16_t)setup_u16(mem, disp + 0x12u);
+    int16_t h7e = (int16_t)setup_u16(mem, disp + 0x14u);
+    int16_t h80 = (int16_t)setup_u16(mem, disp + 0x16u);
+    int16_t h82 = (int16_t)setup_u16(mem, disp + 0x18u);
     int b6a = (int)mem[disp];
     int c = (int)(int8_t)slot[0x58];
     int16_t s2 = (int16_t)(g9a - g96);
     int16_t s3 = (int16_t)(g9c - g98);
     int u5 = 0;
 
-    if (mem[disp + SIS_DISP_AT(dir0)] != 0 && mem[disp + SIS_DISP_AT(dir0)] < 3 &&
+    if (mem[disp + 0x02u] != 0 && mem[disp + 0x02u] < 3 &&
         g9e < 4 && s2 != 1 && h74 < 4 && -1 < h74)
         u5 |= 1;
-    if (mem[disp + SIS_DISP_AT(dir1)] != 0 && mem[disp + SIS_DISP_AT(dir1)] < 3 &&
+    if (mem[disp + 0x04u] != 0 && mem[disp + 0x04u] < 3 &&
         4 < ga0 && s3 != -1 && h76 < 4 && -1 < h76)
         u5 |= 2;
-    if (mem[disp + SIS_DISP_AT(dir2)] != 0 && mem[disp + SIS_DISP_AT(dir2)] < 3 &&
+    if (mem[disp + 0x06u] != 0 && mem[disp + 0x06u] < 3 &&
         4 < g9e && s2 != -1 && h78 < 4 && -1 < h78)
         u5 |= 4;
-    if (mem[disp + SIS_DISP_AT(dir3)] != 0 && mem[disp + SIS_DISP_AT(dir3)] < 3 &&
+    if (mem[disp + 0x08u] != 0 && mem[disp + 0x08u] < 3 &&
         ga0 < 4 && s3 != 1 && h7a < 4 && -1 < h7a)
         u5 |= 8;
     if ((b6a & 1) != 0 && g9e < 4 && 4 < ga0 && s2 == -1 &&
@@ -2334,41 +2334,41 @@ void sis_bounce(uint8_t *slot, const struct sis_bounce *t)
 {
     uint8_t *mem = t->mem;
     uint32_t disp = t->disp;
-    int16_t g9a = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(disp_30));
-    int16_t g9c = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(disp_32));
-    int16_t g96 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(tile_x));
-    int16_t g98 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(tile_y));
-    int16_t g9e = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(sub_x));
-    int16_t ga0 = (int16_t)setup_u16(mem, disp + SIS_DISP_AT(sub_y));
-    int16_t h74 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(0));
-    int16_t h76 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(1));
-    int16_t h78 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(2));
-    int16_t h7a = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(3));
-    int16_t h7c = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(4));
-    int16_t h7e = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(5));
-    int16_t h80 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(6));
-    int16_t h82 = (int16_t)setup_u16(mem, disp + SIS_DISP_HEIGHT(7));
+    int16_t g9a = (int16_t)setup_u16(mem, disp + 0x30u);
+    int16_t g9c = (int16_t)setup_u16(mem, disp + 0x32u);
+    int16_t g96 = (int16_t)setup_u16(mem, disp + 0x2Cu);
+    int16_t g98 = (int16_t)setup_u16(mem, disp + 0x2Eu);
+    int16_t g9e = (int16_t)setup_u16(mem, disp + 0x34u);
+    int16_t ga0 = (int16_t)setup_u16(mem, disp + 0x36u);
+    int16_t h74 = (int16_t)setup_u16(mem, disp + 0x0Au);
+    int16_t h76 = (int16_t)setup_u16(mem, disp + 0x0Cu);
+    int16_t h78 = (int16_t)setup_u16(mem, disp + 0x0Eu);
+    int16_t h7a = (int16_t)setup_u16(mem, disp + 0x10u);
+    int16_t h7c = (int16_t)setup_u16(mem, disp + 0x12u);
+    int16_t h7e = (int16_t)setup_u16(mem, disp + 0x14u);
+    int16_t h80 = (int16_t)setup_u16(mem, disp + 0x16u);
+    int16_t h82 = (int16_t)setup_u16(mem, disp + 0x18u);
     int b6a = (int)mem[disp];
     int16_t s1 = (int16_t)(g9a - g96);
     int16_t s2 = (int16_t)(g9c - g98);
     int32_t vx = (int32_t)setup_u32(slot, 0);
     int32_t vy = (int32_t)setup_u32(slot, 4);
 
-    if ((mem[disp + SIS_DISP_AT(dir0)] != 0 && mem[disp + SIS_DISP_AT(dir0)] < 3 &&
+    if ((mem[disp + 0x02u] != 0 && mem[disp + 0x02u] < 3 &&
          g9e < 4 && 3 < h74) ||
-        (2 < (int)mem[disp + SIS_DISP_AT(dir2)] && s1 == 1 && 3 < h78))
+        (2 < (int)mem[disp + 0x06u] && s1 == 1 && 3 < h78))
         vx = sis_abs32(vx);
-    if ((mem[disp + SIS_DISP_AT(dir1)] != 0 && mem[disp + SIS_DISP_AT(dir1)] < 3 &&
+    if ((mem[disp + 0x04u] != 0 && mem[disp + 0x04u] < 3 &&
          4 < ga0 && 3 < h76) ||
-        (2 < (int)mem[disp + SIS_DISP_AT(dir3)] && s2 == -1 && 3 < h7a))
+        (2 < (int)mem[disp + 0x08u] && s2 == -1 && 3 < h7a))
         vy = sis_negabs32(vy);
-    if ((mem[disp + SIS_DISP_AT(dir2)] != 0 && mem[disp + SIS_DISP_AT(dir2)] < 3 &&
+    if ((mem[disp + 0x06u] != 0 && mem[disp + 0x06u] < 3 &&
          4 < g9e && 3 < h78) ||
-        (2 < (int)mem[disp + SIS_DISP_AT(dir0)] && s1 == -1 && 3 < h74))
+        (2 < (int)mem[disp + 0x02u] && s1 == -1 && 3 < h74))
         vx = sis_negabs32(vx);
-    if ((mem[disp + SIS_DISP_AT(dir3)] != 0 && mem[disp + SIS_DISP_AT(dir3)] < 3 &&
+    if ((mem[disp + 0x08u] != 0 && mem[disp + 0x08u] < 3 &&
          ga0 < 4 && 3 < h7a) ||
-        (2 < (int)mem[disp + SIS_DISP_AT(dir1)] && s2 == 1 && 3 < h76))
+        (2 < (int)mem[disp + 0x04u] && s2 == 1 && 3 < h76))
         vy = sis_abs32(vy);
     if (((b6a & 1) != 0 && s1 != -1 && s2 != 1 && g9e < 4 &&
          4 < ga0 && 3 < h7c) ||
@@ -2396,12 +2396,12 @@ void sis_bounce(uint8_t *slot, const struct sis_bounce *t)
     }
     if (vx != (int32_t)setup_u32(slot, 0)) {
         mem[t->f66] = 1;
-        setup_put32(slot, 0x0C, setup_u32(mem, disp + SIS_DISP_AT(save_x)));
+        setup_put32(slot, 0x0C, setup_u32(mem, disp + 0x1Au));
         setup_put32(slot, 0, (uint32_t)vx);
     }
     if (vy != (int32_t)setup_u32(slot, 4)) {
         mem[t->f68] = 1;
-        setup_put32(slot, 0x10, setup_u32(mem, disp + SIS_DISP_AT(save_y)));
+        setup_put32(slot, 0x10, setup_u32(mem, disp + 0x1Eu));
         setup_put32(slot, 4, (uint32_t)vy);
     }
     if (mem[t->f66] != 0 || mem[t->f68] != 0)
@@ -2776,11 +2776,11 @@ void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
         if (mem[r + 0x18u] == 0 || mem[r + 0x1Au] == 2)
             continue;
         c = mem[r + 0x25u] == 7 ? 5 : 4;
-        ux = (uint16_t)((int16_t)setup_u16(mem, t->disp + SIS_DISP_AT(pub_x)) -
+        ux = (uint16_t)((int16_t)setup_u16(mem, t->disp + 0x26u) -
                         (int16_t)setup_u16(mem, r + 0x0Cu));
         if ((int16_t)ux < 0)
             ux = (uint16_t)(0u - ux);
-        uy = (uint16_t)((int16_t)setup_u16(mem, t->disp + SIS_DISP_AT(pub_y)) -
+        uy = (uint16_t)((int16_t)setup_u16(mem, t->disp + 0x28u) -
                         (int16_t)setup_u16(mem, r + 0x10u));
         if ((int16_t)uy < 0)
             uy = (uint16_t)(0u - uy);
@@ -3193,10 +3193,10 @@ void sis_pubsplit(uint32_t disp)
 
 void sis_pubrec(uint8_t *mem, uint32_t rec, uint32_t disp)
 {
-    setup_put16(mem, disp + SIS_DISP_HEIGHT(3),
+    setup_put16(mem, disp + 0x10u,
                 (uint16_t)(int16_t)((int16_t)(int8_t)mem[rec + 4u]
                                     << 3));
-    setup_put16(mem, disp + SIS_DISP_HEIGHT(4),
+    setup_put16(mem, disp + 0x12u,
                 (uint16_t)(int16_t)((int16_t)(int8_t)mem[rec + 5u]
                                     << 3));
     sis_pubsplit(disp);
@@ -3233,11 +3233,11 @@ void sis_pubreq(uint32_t slot, const struct sis_pubreq *t)
                 return;
         }
     }
-    at_put16(disp + SIS_DISP_HEIGHT(3), at_u16(slot + 0x0Cu));
-    at_put16(disp + SIS_DISP_HEIGHT(4), at_u16(slot + 0x10u));
+    at_put16(disp + 0x10u, at_u16(slot + 0x0Cu));
+    at_put16(disp + 0x12u, at_u16(slot + 0x10u));
     {
-        int16_t dx = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(3));
-        int16_t dy = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(4));
+        int16_t dx = (int16_t)at_u16(disp + 0x10u);
+        int16_t dy = (int16_t)at_u16(disp + 0x12u);
         int half = ((int)dx + (int)dy) >> 1;
         int16_t hi = (int16_t)(dy - dx + 0x88);
         int16_t lo = (int16_t)((int16_t)at_u16(slot + 0x14u) +
@@ -5011,8 +5011,8 @@ void sis_tilt(uint8_t *slot)
 void sis_holes(uint8_t *slot, const struct sis_holes *t)
 {
     uint8_t *mem = t->mem;
-    int16_t px = (int16_t)setup_u16(mem, t->disp + SIS_DISP_AT(pub_x));
-    int16_t py = (int16_t)setup_u16(mem, t->disp + SIS_DISP_AT(pub_y));
+    int16_t px = (int16_t)setup_u16(mem, t->disp + 0x26u);
+    int16_t py = (int16_t)setup_u16(mem, t->disp + 0x28u);
     uint8_t i;
 
     /* $19D9E compares the $400394 WORD against 4, not its high
