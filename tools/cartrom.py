@@ -37,7 +37,7 @@ def read_verified(archive, label, name, want_size, want_crc):
     return data
 
 
-def collect(mame_roms, program="build/game.bin"):
+def collect(mame_roms):
     """Read and verify the source set; return (chunks, copied).
 
     chunks maps every output entry name to its bytes: the eight
@@ -74,6 +74,18 @@ def collect(mame_roms, program="build/game.bin"):
             fail(f"no {name} in marble.zip or atarisy1.zip")
         if crc is not None:
             copied += 1
+    return chunks, copied
+
+
+def add_program(chunks, program):
+    """Split our own cartridge into the eight program chips.
+
+    SEPARATE FROM collect() because --check-only does not want it:
+    that path verifies the MAME set and writes nothing, so reading
+    build/game.bin only coupled every caller to a cartridge link
+    that need not succeed. check-sub and check-cycles run against
+    the ROM3 window and reached this through check-roms.
+    """
     # Normally our own cartridge. The substitution experiment hands it
     # the GENUINE cartridge instead, patched to call one of our
     # routines in the ROM3 window - see tools/substitute.py.
@@ -91,7 +103,6 @@ def collect(mame_roms, program="build/game.bin"):
         base = n * 0x8000
         chunks[odd] = bytes(image[base + i * 2] for i in range(0x4000))
         chunks[even] = bytes(image[base + i * 2 + 1] for i in range(0x4000))
-    return chunks, copied
 
 
 def add_rom3(chunks, path):
@@ -143,7 +154,9 @@ def main():
     args = parser.parse_args()
     if not args.check_only and not args.out:
         parser.error("--out is required without --check-only")
-    chunks, copied = collect(args.mame_roms, args.program)
+    chunks, copied = collect(args.mame_roms)
+    if not args.check_only:
+        add_program(chunks, args.program)
     if args.check_only:
         print(f"marble.zip verified ({copied} entries)")
         return

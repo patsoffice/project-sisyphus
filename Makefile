@@ -153,7 +153,16 @@ ORACLECFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=address -Isrc -I$(BUILD)
 # rebuilt the whole ROM3 image.
 MAKEDEPS = $(filter-out $(ROUTINES_MK),$(MAKEFILE_LIST))
 
-all: $(ELF) $(BIN)
+# WHAT A DEFAULT BUILD IS: the ROM3 window, which is where the work
+# happens. NOT $(ELF), and so not $(BIN) either, which is cut from it.
+# game.elf is the whole-program link; it dispatches two master states,
+# is known broken, and sys1.ld places its sections at fixed LMAs - so a
+# routine that grows for a good reason (-O2 on sis_support, worth 1.32x
+# to 1.22x against the ROM) collides .rodata with .fixup1 and stops a
+# build that had no business depending on it. ROM3 substitutes into the
+# ATARI program and needs neither file. `make game.elf` still builds it
+# for anyone who wants to see where that stands.
+all: rom3
 
 # sys1.ld INCLUDEs the generated map and its assertions, so both are
 # prerequisites of the LINK as well as of the objects.
@@ -733,12 +742,13 @@ check-cycles: $(CYCLE_LOGS)
 # so a swapped MAME_ROMS cannot hide behind an up-to-date romset/
 # and skip verification: check-ourboot opens with --no-verify.
 .PHONY: check-roms
-# $(BIN) BECAUSE cartrom.py READS IT. The recipe says --check-only and
-# verifies the MAME set, but collect() opens our own cartridge too, so
-# a run before the image exists dies on build/game.bin. Serially it
-# never did: something else had always built it first. Under the
-# default -j8 this target can start before `all` has got there.
-check-roms: $(BIN)
+# NO $(BIN) ANY MORE. It was here because collect() opened our own
+# cartridge even under --check-only, so a run before the image
+# existed died on build/game.bin. cartrom.py skips the image for
+# --check-only now, which decouples check-sub and check-cycles from
+# a cartridge link they never needed: they run against the ROM3
+# window, and game.elf is over budget (project-sisyphus-d5wu).
+check-roms:
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --check-only
 
 check-ourboot: check-roms $(ROMSET) $(ELF)
