@@ -16,6 +16,15 @@
 #include "olist.h"
 #include "phys.h"
 
+/* THE RECORD TAGS, forward-declared here rather than included: pulling
+ * records.h in drags membus.h with it and test_vblank.c defines its own
+ * rd_w and wr_w. A pointer parameter needs only the tag, and the
+ * prototypes below that take one are spread through the file, so the
+ * declarations belong at the top rather than beside the first user. */
+struct sis_rec_head;
+struct sis_player_rec;
+struct sis_marble_rec;
+
 /* Marble dispatch context structs owned elsewhere: the
  * stepper tables and the per-frame shell. Declared here
  * so the $158CC context can thread them by pointer
@@ -745,7 +754,7 @@ struct sis_1815a {
     struct sis_2b50_call *snd;
 };
 
-void sis_1815a(uint32_t slot, const struct sis_1815a *t);
+void sis_1815a(struct sis_marble_rec *slot, const struct sis_1815a *t);
 
 /* The marble driver (FUN_00017F66): take one slot down one of
  * four paths - dead, attract, steered, or falling - and dampen
@@ -1131,11 +1140,10 @@ void sis_rescale(uint8_t *slot, uint32_t eef8,
  * it. The shim is a single jmp as a result. */
 void sis_dampen(uint8_t *slot);
 
-/* The marble record, forward-declared for the three navigation
- * routines below: $15C46, $160AE and $1605C reach def_cur, def_base
- * and ext_idx, which live past +$6E and so exist only here. Declared
- * rather than included for the reason given at sis_player_rec. */
-struct sis_marble_rec;
+/* The three navigation routines below take the MARBLE record: $15C46,
+ * $160AE and $1605C reach def_cur, def_base and ext_idx, which live
+ * past +$6E and so exist only there. The tag is declared at the top of
+ * this header with the others. */
 
 /* Waypoint pick: best of four byte-indexed records against
  * the 1EFF6 pointer-table position (FUN_00015c46).
@@ -1243,19 +1251,13 @@ void sis_killslot(uint8_t *slot, uint8_t *mem,
  * so the shell could pass its const context directly cost 124
  * bytes, because dropping the local struct is what talks GCC
  * out of a frame pointer there. The copy stays. */
-/* A FORWARD DECLARATION, not an include: pulling records.h in here
- * drags membus.h with it, and test_vblank.c defines its own rd_w
- * and wr_w. A pointer parameter needs only the tag. */
-struct sis_player_rec;
-
-/* THE SHARED HEAD, for the routines that touch NOTHING ELSE. Six of
- * the ones in ROM3 reach only +$00 to +$1B - the two velocity longs,
- * the two position longs, the ground and the mode - which is the
- * prefix every record type composes. `struct sis_rec_head *` is the
- * honest type for them and a better one than naming a record would
- * be: it says they work on ANY record, which is why the ROM calls
- * them across types. */
-struct sis_rec_head;
+/* THE SHARED HEAD is what $12886, $1706C and $1B5C2 take, because they
+ * reach only +$00 to +$1B - the two velocity longs, the two position
+ * longs, the ground and the mode - which is the prefix every record
+ * type composes. It is a better type for them than naming a record
+ * would be: it says they work on ANY record, which is why the ROM
+ * calls them across types. Both tags are declared at the top of this
+ * header with the others. */
 
 /* Support scan (FUN_000160f6): WHAT THE MARBLE IS RESTING ON.
  *

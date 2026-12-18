@@ -4267,7 +4267,7 @@ static void ring_fold(uint32_t tab, int16_t d3, int16_t *c, int16_t *s)
 }
 
 SIS_PLACE(".text.setup")
-void sis_1815a(uint32_t slot, const struct sis_1815a *t)
+void sis_1815a(struct sis_marble_rec *slot, const struct sis_1815a *t)
 {
     uint8_t *mem = t->mem;
 
@@ -4288,9 +4288,9 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
         /* (tile << 19) less the position plus $40000, so a slot
          * on tile n sits at (n << 19) + $40000. */
         dx = (int32_t)((uint32_t)((int32_t)(int8_t)mem[a3] << 19)
-                       - setup_u32(mem, slot + 0x0Cu) + 0x40000u);
+                       - rd_be32(slot->h.pos_x) + 0x40000u);
         dy = (int32_t)((uint32_t)((int32_t)(int8_t)mem[a3 + 1u] << 19)
-                       - setup_u32(mem, slot + 0x10u) + 0x40000u);
+                       - rd_be32(slot->h.pos_y) + 0x40000u);
         spd = (int32_t)(int8_t)mem[a3 + 2u] << 16;
         m1 = mag12(dx);
         m2 = mag12(dy);
@@ -4306,7 +4306,10 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
             a3 += 4u;
             if (mem[a3] == 0u) {
                 setup_put16(mem, t->timer, 1);
-                mem[slot + 0x6Eu] = 0xFF;
+                /* A BYTE, terminating the cursor in place: $181D0
+                 * writes $FF over def_cur's first byte rather than
+                 * clearing the long. */
+                slot->def_cur[0] = 0xFF;
             }
             setup_put32(mem, t->ptr, a3);
             continue;
@@ -4336,23 +4339,20 @@ void sis_1815a(uint32_t slot, const struct sis_1815a *t)
         k = (int16_t)(spd >> 8);
         dx = ((int32_t)k * qx) >> 4;
         dy = ((int32_t)k * qy) >> 4;
-        setup_put32(mem, slot,
-                    setup_u32(mem, slot)
-                        + (uint32_t)((dx - (int32_t)setup_u32(mem, slot))
-                                     >> 3));
-        setup_put32(mem, slot + 4u,
-                    setup_u32(mem, slot + 4u)
-                        + (uint32_t)((dy
-                                      - (int32_t)setup_u32(mem, slot + 4u))
-                                     >> 3));
-        if (mem[slot + 0x36u] != 0u) {
-            int32_t z = (int32_t)setup_u32(mem, slot + 8u) - 0x6000;
+        wr_be32(slot->h.vel_x,
+                rd_be32(slot->h.vel_x)
+                    + (uint32_t)((dx - (int32_t)rd_be32(slot->h.vel_x)) >> 3));
+        wr_be32(slot->h.vel_y,
+                rd_be32(slot->h.vel_y)
+                    + (uint32_t)((dy - (int32_t)rd_be32(slot->h.vel_y)) >> 3));
+        if (slot->flag36 != 0u) {
+            int32_t z = (int32_t)rd_be32(slot->h.unk_08) - 0x6000;
 
             if (z < -0x50000)
                 z = -0x50000;
-            setup_put32(mem, slot + 8u, (uint32_t)z);
+            wr_be32(slot->h.unk_08, (uint32_t)z);
         }
-        sis_dampen(mem + slot);
+        sis_dampen((uint8_t *)slot);
         return;
     }
 }
@@ -4660,7 +4660,7 @@ void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
     if (mem[slot + 0x18u] == 2u || mem[slot + 0x18u] == 3u)
         return;
     if (setup_u16(mem, t->mode) == 1u) {
-        sis_1815a(slot, t->attract);
+        sis_1815a((struct sis_marble_rec *)(mem + slot), t->attract);
         return;
     }
     if (mem[slot + 0x36u] == 2u || !steers(mem[slot + 0x58u])) {

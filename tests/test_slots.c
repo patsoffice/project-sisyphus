@@ -3549,6 +3549,11 @@ int main(void)
             sis_host_image = wmem;
             struct sis_2b50_call wsnd;
             struct sis_1815a wp;
+            /* THE RECORD. $1815A reaches the velocity and position
+             * pairs, flag36 and def_cur's first byte, so the slot it
+             * is handed is a marble's. */
+            struct sis_marble_rec *wrec =
+                (struct sis_marble_rec *)(wmem + WP_SLOT);
 
             memset(&wp, 0, sizeof wp);
             wp.mem = wmem;
@@ -3565,7 +3570,7 @@ int main(void)
             put32(wmem, WP_PTR, WP_SCRIPT);
             put16(wmem, WP_TIMER, 0x5A5A);
             wmem[WP_SLOT + 0x6E] = 0x5A;
-            sis_1815a(WP_SLOT, &wp);
+            sis_1815a(wrec, &wp);
             check(wmem[WP_SLOT + 0x6E] == 0x5A &&
                   get16(wmem, WP_TIMER) == 0x5A5A &&
                   get32(wmem, WP_PTR) == WP_SCRIPT,
@@ -3588,7 +3593,7 @@ int main(void)
             wmem[WP_SCRIPT + 5] = 9;
             wmem[WP_SCRIPT + 6] = 8;
             wmem[WP_SCRIPT + 7] = 0xFF;
-            sis_1815a(WP_SLOT, &wp);
+            sis_1815a(wrec, &wp);
             check(wsnd.n == 1 && wsnd.a == 0xCAFEF00Du &&
                   wsnd.b == 0x3400u && wsnd.c == 0x5Au,
                   "1815a arrival fires the entry's sound");
@@ -3605,7 +3610,7 @@ int main(void)
             put32(wmem, WP_SLOT + 0x0C, 0xC0000u);
             put32(wmem, WP_SLOT + 0x10, 0xC0000u);
             wmem[WP_SCRIPT + 3] = 0x80;
-            sis_1815a(WP_SLOT, &wp);
+            sis_1815a(wrec, &wp);
             check(wsnd.n == 0, "1815a a negative sound is silence");
             check(get32(wmem, WP_PTR) == WP_SCRIPT + 4u,
                   "1815a and it still advances");
@@ -3624,7 +3629,7 @@ int main(void)
             wmem[WP_SCRIPT + 1] = 1;
             wmem[WP_SCRIPT + 2] = 8;
             wmem[WP_SCRIPT + 3] = 0x80;
-            sis_1815a(WP_SLOT, &wp);
+            sis_1815a(wrec, &wp);
             check(get16(wmem, WP_TIMER) == 1,
                   "1815a the terminator sets the timer");
             check(wmem[WP_SLOT + 0x6E] == 0xFF,
@@ -3641,7 +3646,7 @@ int main(void)
             wmem[WP_SCRIPT + 1] = 1;
             wmem[WP_SCRIPT + 2] = 8;
             wmem[WP_SCRIPT + 3] = 0x80;
-            sis_1815a(WP_SLOT, &wp);
+            sis_1815a(wrec, &wp);
             check(get32(wmem, WP_PTR) == WP_SCRIPT,
                   "1815a a chase does not advance");
             check(get32(wmem, WP_SLOT) != 0 &&
@@ -3651,7 +3656,7 @@ int main(void)
             /* The +0x36 flag adds the downward push, clamped. */
             put32(wmem, WP_SLOT + 8, 0xFFFB0000u);
             wmem[WP_SLOT + 0x36] = 1;
-            sis_1815a(WP_SLOT, &wp);
+            sis_1815a(wrec, &wp);
             check(get32(wmem, WP_SLOT + 8) == 0xFFFB0000u,
                   "1815a the push is clamped at -$50000");
 

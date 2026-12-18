@@ -2059,7 +2059,7 @@ static const struct sis_1815a rom3_chase = {
 
 __attribute__((section(".rom3_shim"))) void rom3_1815a(uint32_t slot)
 {
-    sis_1815a(slot, &rom3_chase);
+    sis_1815a((struct sis_marble_rec *)ROM3_SLOT(slot), &rom3_chase);
 }
 
 /* $17F66: the marble driver.
