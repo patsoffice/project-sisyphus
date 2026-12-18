@@ -10,6 +10,7 @@
 
 #include "dchain.h"
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
+#include "records.h"  /* the record types, for fixtures that hold one */
 #include "respawn.h"
 
 #define SLOT 0x100u
@@ -699,14 +700,19 @@ static void v_wind_ground(void)
         mem[D3F4 + i] = d4[i];
         mem[D3FC + i] = d5[i];
     }
-    sis_windrose((struct sis_player_rec *)(mem + SLOT),
-                 (const int8_t *)(mem + D3F4),
-                 (const int8_t *)(mem + D3FC));
-    check(get16(mem, SLOT + 0x74) == 0x1000u, "w0 a");
-    check(get16(mem, SLOT + 0x84) == 0x1000u, "w0 b");
-    check(get16(mem, SLOT + 0x74 + 14) == 0x2000u &&
-          get16(mem, SLOT + 0x94) == 0 && mem[SLOT + 0xCA] == 0,
-          "w0 z");
+    {
+        /* THE RECORD, so the checks name fields rather than the same
+         * offsets the routine reaches. */
+        struct sis_player_rec *rec = (struct sis_player_rec *)(mem + SLOT);
+
+        sis_windrose(rec, (const int8_t *)(mem + D3F4),
+                     (const int8_t *)(mem + D3FC));
+        check(rd_be16(rec->rose_x) == 0x1000u, "w0 a");
+        check(rd_be16(rec->rose_y) == 0x1000u, "w0 b");
+        check(rd_be16(rec->rose_x + 14) == 0x2000u &&
+              rd_be16(rec->rose_z) == 0 && rec->rose_sel == 0,
+              "w0 z");
+    }
 
     fresh();
     base_respawn(&t);

@@ -813,26 +813,31 @@ static inline void rec_set_pos_y(uint32_t rec, uint32_t v)
  * because a record is big-endian in work RAM and the host build has no
  * SIS_NATIVE_MEMBUS. */
 
+/* `img` RATHER THAN `mem` for the image parameter, and that is not
+ * cosmetic: several test files hold a file-scope `static uint8_t *mem`,
+ * so an inline helper in a HEADER taking `mem` shadows it in every one
+ * of them the moment they include this. cppcheck says so, and it is
+ * right - a header cannot use a name its includers own. */
 #define SIS_ACTOR_GET32(f, d)                                         \
-    static inline uint32_t act_##f(const uint8_t *mem, uint32_t rec)  \
+    static inline uint32_t act_##f(const uint8_t *img, uint32_t rec)  \
     {                                                                 \
-        return rd_be32(mem + rec + SIS_ACTOR_AT(d));                   \
+        return rd_be32(img + rec + SIS_ACTOR_AT(d));                   \
     }                                                                 \
-    static inline void act_set_##f(uint8_t *mem, uint32_t rec,        \
+    static inline void act_set_##f(uint8_t *img, uint32_t rec,        \
                                    uint32_t v)                        \
     {                                                                 \
-        wr_be32(mem + rec + SIS_ACTOR_AT(d), v);                       \
+        wr_be32(img + rec + SIS_ACTOR_AT(d), v);                       \
     }
 
 #define SIS_ACTOR_GET8(f, d)                                          \
-    static inline uint8_t act_##f(const uint8_t *mem, uint32_t rec)   \
+    static inline uint8_t act_##f(const uint8_t *img, uint32_t rec)   \
     {                                                                 \
-        return mem[rec + SIS_ACTOR_AT(d)];                             \
+        return img[rec + SIS_ACTOR_AT(d)];                             \
     }                                                                 \
-    static inline void act_set_##f(uint8_t *mem, uint32_t rec,        \
+    static inline void act_set_##f(uint8_t *img, uint32_t rec,        \
                                    uint8_t v)                         \
     {                                                                 \
-        mem[rec + SIS_ACTOR_AT(d)] = v;                                \
+        img[rec + SIS_ACTOR_AT(d)] = v;                                \
     }
 
 SIS_ACTOR_GET32(vel_x, h.vel_x)
@@ -853,14 +858,14 @@ SIS_ACTOR_GET8(chase, chase)
 /* The two signed reads the tick routine makes. $14996 and $149A6 load
  * these with `move.b` into a byte and compare SIGNED, so the sign
  * extension is the ROM's and not a convenience. */
-static inline int8_t act_step_s(const uint8_t *mem, uint32_t rec)
+static inline int8_t act_step_s(const uint8_t *img, uint32_t rec)
 {
-    return (int8_t)act_step(mem, rec);
+    return (int8_t)act_step(img, rec);
 }
 
-static inline int8_t act_chase_s(const uint8_t *mem, uint32_t rec)
+static inline int8_t act_chase_s(const uint8_t *img, uint32_t rec)
 {
-    return (int8_t)act_chase(mem, rec);
+    return (int8_t)act_chase(img, rec);
 }
 
 #endif /* SISYPHUS_RECORDS_H */

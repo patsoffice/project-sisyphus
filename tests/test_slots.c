@@ -8,6 +8,7 @@
 
 #include "dchain.h"
 #include "memmap.h"
+#include "records.h"   /* the record types, for fixtures that hold one */
 #include "respawn.h"
 #include "slots.h"
 #include "t6g.h"
@@ -3174,6 +3175,10 @@ int main(void)
         static uint8_t mem[0x400];
         static const uint8_t t0[8] = { 0, 1, 2, 0x10, 0x7F, 0x80, 0xFF, 3 };
         static const uint8_t t1[8] = { 7, 0xF0, 0, 1, 0x40, 0xC0, 2, 0 };
+        /* THE RECORD, so the checks name fields rather than the same
+         * offsets the routine reaches - a wrong one was invisible on
+         * both sides before. */
+        struct sis_player_rec *rec = (struct sis_player_rec *)(mem + SD_REC);
         unsigned int k;
 
         memset(mem, 0x5A, sizeof mem);
@@ -3183,20 +3188,19 @@ int main(void)
          * routine ported twice and the duplicate is gone. This
          * block kept its assertions - the negative entry below is
          * the one that matters - and only the call changed. */
-        sis_windrose((struct sis_player_rec *)(mem + SD_REC),
-                     (const int8_t *)(mem + SD_T0),
+        sis_windrose(rec, (const int8_t *)(mem + SD_T0),
                      (const int8_t *)(mem + SD_T1));
-        check(mem[SD_REC + 0xCAu] == 0, "windrose the +0xCA byte clears");
+        check(rec->rose_sel == 0, "windrose rose_sel clears");
         for (k = 0; k < 8u; k++) {
             uint16_t a = (uint16_t)((uint16_t)(int16_t)(int8_t)t0[k] << 11);
             uint16_t b = (uint16_t)((uint16_t)(int16_t)(int8_t)t1[k] << 11);
 
-            check(get16(mem, SD_REC + 0x74u + k * 2u) == a,
-                  "windrose the +0x74 word");
-            check(get16(mem, SD_REC + 0x84u + k * 2u) == b,
-                  "windrose the +0x84 word");
-            check(get16(mem, SD_REC + 0x94u + k * 2u) == 0,
-                  "windrose the +0x94 word is zeroed");
+            check(rd_be16(rec->rose_x + (size_t)k * 2u) == a,
+                  "windrose rose_x");
+            check(rd_be16(rec->rose_y + (size_t)k * 2u) == b,
+                  "windrose rose_y");
+            check(rd_be16(rec->rose_z + (size_t)k * 2u) == 0,
+                  "windrose rose_z is zeroed");
         }
         /* $FF sign-extends to -1, so its word is $F800 rather
          * than the $7F800 a wider shift would truncate from. */

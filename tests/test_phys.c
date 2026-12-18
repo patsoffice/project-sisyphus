@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "phys.h"
+#include "records.h"   /* sis_player_rec and the be accessors */
 
 static int failures = 0;
 
@@ -123,18 +124,19 @@ int main(void)
         static uint8_t slot[0x100];
         static const int8_t d4[8] = { 2, 2, 0, -2, -4, -2, 0, 4 };
         static const int8_t d5[8] = { 2, -2, -4, -2, 0, 2, 4, 0 };
+        /* THE RECORD, not an image and an offset. Every check below
+         * named a bare offset into the same bytes the routine was
+         * already reaching through SIS_PLAYER_AT, so a wrong one here
+         * was invisible on both sides. */
+        struct sis_player_rec *rec = (struct sis_player_rec *)slot;
 
         memset(slot, 0xAA, sizeof slot);
-        sis_windrose((struct sis_player_rec *)slot, d4, d5);
-        check(slot[0xCA] == 0, "windrose mode clear");
-        check(slot[0x74] == 0x10 && slot[0x75] == 0x00,
-              "windrose vec0 x");
-        check(slot[0x84] == 0x10 && slot[0x85] == 0x00,
-              "windrose vec0 y");
-        check(slot[0x74 + 3 * 2] == 0xF0 &&
-              slot[0x75 + 3 * 2] == 0x00, "windrose vec3 x");
-        check(slot[0x94] == 0 && slot[0x95] == 0,
-              "windrose zero pair");
+        sis_windrose(rec, d4, d5);
+        check(rec->rose_sel == 0, "windrose mode clear");
+        check(rd_be16(rec->rose_x) == 0x1000, "windrose vec0 x");
+        check(rd_be16(rec->rose_y) == 0x1000, "windrose vec0 y");
+        check(rd_be16(rec->rose_x + 6) == 0xF000, "windrose vec3 x");
+        check(rd_be16(rec->rose_z) == 0, "windrose zero pair");
     }
 
     /* Publish plus the modeled height walk. */
