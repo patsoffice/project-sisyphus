@@ -433,13 +433,13 @@ void sis_12fd0(const struct sis_12fd0 *t)
  * scan and the sweep. Lands in .text.setup with the other
  * setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_foeplace(struct sis_foeplace *t)
+void sis_foeplace(int p1, int p2, const struct sis_foeplace *t)
 {
     uint8_t *mem = t->mem;
     uint16_t idx = dchain_u16(mem, t->lvl_idx);
     uint32_t e = dchain_u32(mem, t->lvl_tab + (uint32_t)idx * 4u);
-    int8_t c1 = (int8_t)t->c1;
-    int8_t c2 = (int8_t)t->c2;
+    int8_t c1 = (int8_t)p1;
+    int8_t c2 = (int8_t)p2;
     struct sis_foefree find;
     struct sis_foeheld held;
     unsigned int k;
@@ -460,43 +460,54 @@ void sis_foeplace(struct sis_foeplace *t)
 
             if ((c2 == b0 || c2 == b1) && (c1 < b0 || b1 < c1)) {
                 uint32_t s = (uint32_t)rec;
-                uint32_t ptr = dchain_u32(mem, e + 2u);
-                int8_t px = (int8_t)mem[ptr];
-                int8_t py = (int8_t)mem[ptr + 1u];
+                uint32_t ptr = dchain_u32(mem, e + SIS_SPAWN_AT(def));
+                int8_t px = (int8_t)mem[ptr + SIS_NODE_AT(x)];
+                int8_t py = (int8_t)mem[ptr + SIS_NODE_AT(y)];
                 int32_t g;
                 unsigned int j;
 
-                dchain_put32(mem, s + 0x4Au, ptr);
-                dchain_put32(mem, s + 0x4Eu, ptr);
-                mem[s + 0x1Bu] = mem[e + 6u];
-                dchain_put16(mem, s + 0x52u, (uint16_t)(int16_t)b0);
-                dchain_put16(mem, s + 0x54u, (uint16_t)(int16_t)b1);
-                dchain_put32(mem, s + 0x0Cu,
+                dchain_put32(mem, s + SIS_ACTOR_AT(way_head), ptr);
+                dchain_put32(mem, s + SIS_ACTOR_AT(way_cur), ptr);
+                mem[s + SIS_ACTOR_AT(h.spawn_attr)] =
+                    mem[e + SIS_SPAWN_AT(attr)];
+                dchain_put16(mem, s + SIS_ACTOR_AT(span_lo),
+                             (uint16_t)(int16_t)b0);
+                dchain_put16(mem, s + SIS_ACTOR_AT(span_hi),
+                             (uint16_t)(int16_t)b1);
+                /* The node's tile, centred in its cell. */
+                dchain_put32(mem, s + SIS_ACTOR_AT(h.pos_x),
                              (uint32_t)((int32_t)px * 0x80000 + 0x40000));
-                dchain_put32(mem, s + 0x10u,
+                dchain_put32(mem, s + SIS_ACTOR_AT(h.pos_y),
                              (uint32_t)((int32_t)py * 0x80000 + 0x40000));
                 sis_1bb08(mem, s, t->pub);
                 g = sis_rground(1, t->rsp);
-                dchain_put32(mem, s + 0x14u, (uint32_t)g);
-                dchain_put32(mem, s + 0x04u, 0);
-                dchain_put32(mem, s + 0x00u, 0);
-                mem[s + 0x18u] = 1;
-                mem[s + 0x1Au] = 0;
-                dchain_put32(mem, s + 0x28u, 0);
+                dchain_put32(mem, s + SIS_ACTOR_AT(h.ground), (uint32_t)g);
+                dchain_put32(mem, s + SIS_ACTOR_AT(h.vel_y), 0);
+                dchain_put32(mem, s + SIS_ACTOR_AT(h.vel_x), 0);
+                mem[s + SIS_ACTOR_AT(h.status)] = 1;
+                /* MODE 0 ON EVERY PLANT, which is why no type 4
+                 * record is ever BORN in mode 1 - see i19p. */
+                mem[s + SIS_ACTOR_AT(h.mode)] = 0;
+                dchain_put32(mem, s + SIS_ACTOR_AT(clear_28), 0);
                 for (j = 0; j < 5u; j++)
-                    dchain_put16(mem, s + 0x2Cu + j * 6u, 0);
-                dchain_put32(mem, s + 0x5Cu, t->seq_addr);
-                dchain_put32(mem, s + 0x58u, t->seq_addr);
-                mem[s + 0x26u] = 1;
-                mem[s + 0x24u] = 0;
-                mem[s + 0x25u] = 2;
+                    dchain_put16(mem,
+                                 s + SIS_ACTOR_AT(trail) + j * SIS_NODE_STRIDE,
+                                 0);
+                dchain_put32(mem, s + SIS_ACTOR_AT(seq_head), t->seq_addr);
+                dchain_put32(mem, s + SIS_ACTOR_AT(seq_cur), t->seq_addr);
+                mem[s + SIS_ACTOR_AT(step)] = 1;
+                mem[s + SIS_ACTOR_AT(counter)] = 0;
+                mem[s + SIS_ACTOR_AT(limit)] = 2;
                 sis_150d0(mem, s, t->pack);
-                sis_spawnrec(mem, 4, (int)(int8_t)mem[s + 0x19u],
+                sis_spawnrec(mem, 4,
+                             (int)(int8_t)mem[s + SIS_ACTOR_AT(h.index)],
                              t->spawn);
             }
         }
-        e += 8u;
+        e += SIS_SPAWN_STRIDE;
     }
+    /* $14D8A: the span is a query key - sweep the live records and
+     * clear the one the marble has walked away from. */
     for (k = 0; k < 4u; k++) {
         uint32_t s = t->foe_base + k * 0x60u;
 
@@ -927,7 +938,6 @@ void sis_144e4(uint8_t *mem, int p1, int p2,
     if (c1 == c2)
         return;
     {
-        struct sis_foeplace foe = t->foe;
         struct sis_transplant drive = t->drive;
         uint16_t lvl;
 
@@ -936,7 +946,7 @@ void sis_144e4(uint8_t *mem, int p1, int p2,
          * ran on whatever the wiring held - never caught because
          * board_rsp.c declines the whole $144E4. */
         sis_marbplace((int)c1, (int)c2, &t->marb);
-        sis_foeplace(&foe);
+        sis_foeplace((int)c1, (int)c2, &t->foe);
         sis_17346(mem, (int)c1, (int)c2, &t->acid);
         sis_transplant(&drive);
         lvl = dchain_u16(mem, t->lvl);

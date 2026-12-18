@@ -2267,6 +2267,45 @@ fn routines(AT, LEN) {
         // The first plant is frame 2031, measured on the ROM.
         "warmup": 2020,
         "answer": false
+    },
+    #{
+        // $14C46 plants the Marble Munchers this level calls for and
+        // then sweeps away the one the marble has left behind. It is
+        // $15A12's routine with different constants - same level
+        // index, same $FF-terminated list of 8-byte entries, same
+        // node tile shifted into the head's position pair - and the
+        // two rows are deliberately shaped alike.
+        //
+        // WARMED PAST LEVEL 1, same trap as $15A12: level 1's list
+        // at $2257A is empty, so an early call walks to the $FF and
+        // returns. Measured on the genuine ROM, attract plants TWO
+        // Munchers at frame 2446 and a third at 2462, which is
+        // $14D18 writing $40143A and $4013DA together and then
+        // $40137A. Warming to 2435 catches the double plant, so one
+        // call witnesses two records being built.
+        //
+        // THREE OF THE FOUR RECORDS ARE WITNESSED, which is what
+        // level 2's list holds. Four windows each: the
+        // status/index/mode/spawn_attr run at +$18, the position
+        // pair at +$0C, the two graph pointers at +$4A, and the
+        // trigger span at +$52. MODE IS PART OF THE FIRST WINDOW on
+        // purpose - $14D1E clears it on every plant, and that is the
+        // measurement i19p turns on.
+        "name": "14C46",
+        "control": 0x14C46,
+        "port": "sis_foeplace",
+        "nargs": 2,
+        "inputs": [[AT.sis_level, 2]],
+        "outputs": [],
+        "after": [[0x401302 + 0x60 + 0x18, 4], [0x401302 + 0x60 + 0x0C, 8],
+                  [0x401302 + 0x60 + 0x4A, 8], [0x401302 + 0x60 + 0x52, 4],
+                  [0x401302 + 0xC0 + 0x18, 4], [0x401302 + 0xC0 + 0x0C, 8],
+                  [0x401302 + 0xC0 + 0x4A, 8], [0x401302 + 0xC0 + 0x52, 4],
+                  [0x401302 + 0x120 + 0x18, 4], [0x401302 + 0x120 + 0x0C, 8],
+                  [0x401302 + 0x120 + 0x4A, 8], [0x401302 + 0x120 + 0x52, 4]],
+        // The double plant is frame 2446, measured on the ROM.
+        "warmup": 2435,
+        "answer": false
     }
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
     // the pair is the reason: $14950 inside $1493C is $14966's ONLY

@@ -368,10 +368,22 @@ struct sis_actor_rec {
     uint8_t limit;      /* +$25  the counter's limit */
     uint8_t step;       /* +$26  signed, scaled by 4 onto seq_cur */
     uint8_t chase;      /* +$27  the chase runs on 6 through $25 */
-    uint8_t unk_28[0x22];
+    uint8_t clear_28[4];/* +$28  $14D22 zeroes it on a plant */
+    /* FIVE SLOTS ON A GRAPH NODE'S STRIDE, exactly as the marble
+     * record has at +$38: $14D2E clears them with `mulu #6`. The
+     * padding here used to be one unk_28[$22] blob and it splits
+     * into 4 + 5*6 with nothing left over, which is the check. */
+    uint8_t trail[5][6];/* +$2C..+$49 */
+    /* THE SAME TWO POINTERS THE MARBLE RECORD CALLS def_base AND
+     * def_cur, and they were already named for a waypoint walk
+     * before $14C46 was read. The spawner writes one pointer to
+     * both: a fixed head and a cursor that moves. */
     uint8_t way_head[4];/* +$4A */
     uint8_t way_cur[4]; /* +$4E */
-    uint8_t unk_52[4];
+    /* THE TRIGGER SPAN, from the spawn entry's first two bytes, and
+     * what the kill sweep at $14D8A queries. Not a position. */
+    uint8_t span_lo[2]; /* +$52 */
+    uint8_t span_hi[2]; /* +$54 */
     /* +$56 indexes TYPE 1's table at $1EFF6, which holds the two
      * PLAYER slots - so an actor's target is a player. Read as a
      * signed word and not bounds-checked, and type 2's table is
@@ -397,6 +409,10 @@ SIS_CT_ASSERT(offsetof(struct sis_actor_rec, counter) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, limit) == 0x25);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, step) == 0x26);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, chase) == 0x27);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, clear_28) == 0x28);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, trail) == 0x2C);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, span_lo) == 0x52);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, span_hi) == 0x54);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, way_head) == 0x4A);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, way_cur) == 0x4E);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, target) == 0x56);

@@ -580,15 +580,13 @@ static void run_foeplace(int c1, int c2)
     t.free_tab = J_TAB;
     t.foe_base = J_BASE;
     t.seq_addr = Z_SEQ;
-    t.c1 = c1;
-    t.c2 = c2;
     t.pub = &pub1bb;
     t.rsp = &rsp;
     t.pack = &pack150;
     t.spawn = &spawn;
     t.unq = Z_KQ;
     t.unt1 = Z_KT1;
-    sis_foeplace(&t);
+    sis_foeplace(c1, c2, &t);
 }
 
 static void base_fheld(uint32_t want)
@@ -2282,8 +2280,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level, int c1,
     t.foe.free_tab = J_TAB;
     t.foe.foe_base = J_BASE;
     t.foe.seq_addr = Z_SEQ;
-    t.foe.c1 = c1;
-    t.foe.c2 = c2;
     t.foe.pub = &q_pub_f;
     t.foe.rsp = &q_rsp_f;
     t.foe.pack = &q_pk_f;

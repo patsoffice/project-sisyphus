@@ -191,8 +191,6 @@ struct sis_foeplace {
     uint32_t free_tab;
     uint32_t foe_base;
     uint32_t seq_addr;
-    int c1;
-    int c2;
     const struct sis_1bb08 *pub;
     const struct sis_respawn *rsp;
     const struct sis_150d0 *pack;
@@ -201,7 +199,11 @@ struct sis_foeplace {
     uint32_t unt1;
 };
 
-void sis_foeplace(struct sis_foeplace *t);
+/* THE CLASS PAIR IS AN ARGUMENT, NOT WIRING, for the same reason
+ * sis_marbplace takes it that way: $14C4A reads it off the stack as
+ * `move.b $1B(A7),D2` and `move.b $1F(A7),D3`. c1 takes the range
+ * test against the entry's span bytes and c2 the equality test. */
+void sis_foeplace(int c1, int c2, const struct sis_foeplace *t);
 
 /* $19E42 context: the shared publish words, the
  * scroll reference word, and the $264AA sight tables. */

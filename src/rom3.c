@@ -117,6 +117,7 @@ void rom3_1815a(uint32_t slot);
 void rom3_17f66(uint32_t slot);
 void rom3_283c2(void);
 void rom3_15a12(int p1, int p2);
+void rom3_14c46(int p1, int p2);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2231,4 +2232,49 @@ static const struct sis_marbplace rom3_marbplace = {
 __attribute__((section(".rom3_shim"))) void rom3_15a12(int p1, int p2)
 {
     sis_marbplace(p1, p2, &rom3_marbplace);
+}
+
+/* $14C46: plant the Marble Munchers this level calls for, then sweep
+ * away the one the marble has left behind.
+ *
+ * THE SAME ROUTINE AS $15A12 WITH DIFFERENT CONSTANTS, which is the
+ * point: same `$400394 * 4` index, same $FF-terminated list of
+ * 8-byte entries, same `def[0]`/`def[1] << $13` plus $40000 into the
+ * head's pos_x and pos_y, same five slots on a node's stride 6. Only
+ * the table, the array and a handful of fields differ. The span
+ * lands at +$52 rather than +$76 and the graph at +$4A rather than
+ * +$6E, and records.h had already called those way_head and way_cur
+ * before this routine was read.
+ *
+ * MODE 0 ON EVERY PLANT - $14D1E clears it where $15B12 writes $20.
+ * No type 4 record is ever BORN in mode 1, which is what casts doubt
+ * on docs/record-format.md calling mode 1 the enemy marble; i19p.
+ *
+ * $1F006 IS TYPE 4'S FOUR-LONG POINTER TABLE, read at $14BDC, which
+ * the free scan walks instead of striding the records. $401302 is
+ * the array itself, which $14940 holds as an immediate and memmap
+ * already describes as the four Marble Munchers.
+ *
+ * THE UNQUEUE PAIR IS NOT NEW WIRING. $4003BC and $1F0E2 are what
+ * boardrespawn.c already proved at $18F52 and $18F70; they are
+ * spelled as literals here only because a static initialiser cannot
+ * read another object's members. */
+static const struct sis_foeplace rom3_foeplace = {
+    ROM3_MEM,
+    0x2257Au,            /* $14C5A, the per-level spawn lists */
+    SIS_LEVEL_ADDR,      /* $14C52 */
+    0x1F006u,            /* $14BDC, type 4's four-long table */
+    0x401302u,           /* $14940, the four records */
+    0x20C18u,            /* $14D42, the sequence both cursors get */
+    &rom3_foepub,
+    &sis_board_respawn,
+    &rom3_foepack,
+    &rom3_spawn,
+    0x4003BCu,           /* $18F52, as boardrespawn.c has it */
+    0x1F0E2u             /* $18F70 */
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_14c46(int p1, int p2)
+{
+    sis_foeplace(p1, p2, &rom3_foeplace);
 }
