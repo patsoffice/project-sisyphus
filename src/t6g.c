@@ -578,7 +578,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x58u] = 0x0Au;
             mem[slot + 0x59u] = 0x0Fu;
             t6g_put32(mem, rec + 0x36u, d->scr0a);
-            sis_script(mem, rec, &d->script);
+            sis_script(rec, &d->script);
             break;
         }
         case 0x0B: {

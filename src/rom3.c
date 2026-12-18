@@ -1948,7 +1948,7 @@ __attribute__((section(".rom3_shim"))) void rom3_25b40(uint32_t rec)
  * the same initializers board.c and boardrespawn.c take, so ROM3
  * is the third USER rather than a third transcription. board.c's
  * note that they "are not transcribed yet" was stale for both. */
-static const struct sis_13068 rom3_drive = BOARD_DRIVE(ROM3_MEM);
+static const struct sis_13068 rom3_drive = BOARD_DRIVE;
 
 __attribute__((section(".rom3_shim"))) void rom3_13068(uint32_t rec)
 {

@@ -75,24 +75,24 @@ void sis_17934(uint8_t *mem, uint32_t slot,
 /* $13068 context: the three countdown bytes and pointer
  * cells, the $40075E flag byte, the $40045C word, and
  * the publish-request and script tables. */
+/* ONE FIELD, AND IT IS A PORT STRUCT RATHER THAN AN ADDRESS.
+ *
+ * THE EIGHT CELLS WENT FIRST. The flavor-3 trio's counters and cursors
+ * are sis_drive_counts and sis_drive_cursors, two arrays on a two and a
+ * four stride, and the flag and word are sis_ram_75e and sis_ram_45c.
+ * They were SIX FIELDS SPELLED TWICE - BOARD_DRIVE held
+ * c456/p44a/c458/p44e/c45a/p452 and BOARD_SCRIPT held
+ * w456/w44a/w458/w44e/w45a/w452, the same addresses under other names.
+ *
+ * AND THEN `mem` WENT WITH $12896's. It was here only to forward to
+ * sis_script, which this note used to say, and sis_script reaches
+ * memory absolutely now. The record is still the FIRST argument, which
+ * a watched row depends on: ab_sub reads the port's arguments off the
+ * stack and compares them against the ROM's, so a port whose first
+ * argument is not the ROM's reports every call as differing. That was
+ * the reason `mem` moved into this struct in the first place, and it
+ * holds without it. */
 struct sis_13068 {
-    /* The base, so the routine takes the RECORD FIRST like every
-     * other record walker - sis_foetick, sis_pubreq, sis_windrose.
-     * A WATCHED ROW DEPENDS ON IT: ab_sub reads the port's
-     * arguments off the stack and compares them against the ROM's,
-     * so a port whose first argument is not the ROM's first
-     * argument reports every call as differing. $13068's used to be
-     * `mem`, which reads as the NULL base. It is here only to
-     * forward to sis_script and goes when $12896 drops its own. */
-    uint8_t *mem;
-    /* THE EIGHT CELLS ARE GONE. The flavor-3 trio's counters and
-     * cursors are sis_drive_counts and sis_drive_cursors, two arrays on
-     * a two and a four stride, and the flag and word are sis_ram_75e
-     * and sis_ram_45c. They were SIX FIELDS SPELLED TWICE - BOARD_DRIVE
-     * held c456/p44a/c458/p44e/c45a/p452 and BOARD_SCRIPT holds
-     * w456/w44a/w458/w44e/w45a/w452, the same addresses under other
-     * names - which is why naming them in the map was worth doing
-     * before anything else here. */
     struct sis_script scr;
 };
 

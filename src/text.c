@@ -181,7 +181,7 @@ static void text_loop4(uint8_t *mem, const struct sis_text *t)
             sis_sound(t->loop.dis, t->loop.latch,
                       (uint8_t)text_u32(mem, t->stab2 +
                                              (cls - 0x1E) * 4u));
-            sis_script(mem, r, &t->loop);
+            sis_script(r, &t->loop);
         }
     }
 }

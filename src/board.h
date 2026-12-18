@@ -122,14 +122,15 @@ extern const struct sis_respawn sis_board_respawn;
  * flag and the word. Verified as immediates rather than inferred
  * from the field names, which name their addresses because what
  * the cells are FOR is not established. */
-/* EIGHT FIELDS GONE, all eight cells now named in the map:
- * sis_drive_counts and sis_drive_cursors for the flavor-3 trio,
- * sis_ram_75e and sis_ram_45c for the flag and the word. `mem` is the
- * only field left and it is a forwarding handle for sis_script, which
- * is why this is still a macro rather than a constant. */
-#define BOARD_DRIVE(base)                                               \
+/* NINE FIELDS GONE AND NO PARAMETER LEFT. Eight were cells, all eight
+ * named in the map now: sis_drive_counts and sis_drive_cursors for the
+ * flavor-3 trio, sis_ram_75e and sis_ram_45c for the flag and the word.
+ * The ninth was `mem`, a forwarding handle for sis_script, which
+ * reaches memory absolutely now - so the `base` this took is no longer
+ * a thing the closure can spend, and both users pass the same empty
+ * closure. It stays a macro because BOARD_SCRIPT still has fields. */
+#define BOARD_DRIVE                                                     \
     {                                                                   \
-        .mem = (base),                                                  \
         .scr = BOARD_SCRIPT                                             \
     }
 

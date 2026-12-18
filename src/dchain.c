@@ -302,17 +302,14 @@ static void dchain_count(uint32_t cnt, uint32_t ptr,
         *SIS_AT(cnt) = 0x20u;
 }
 
-/* `mem` IS A FORWARDING HANDLE AND NOTHING ELSE NOW. Every access
- * this routine makes goes through the mem-free accessors in
- * records.h or through SIS_AT, because `mem[x]` with the NULL base
- * a board passes is arithmetic on a null pointer. The parameter
- * survives for one reason: the four sis_script calls below, and
- * sis_script still takes one. It goes when $12896 does - the
- * signature cannot drop it first, since SIS_AT(0) as a base is
- * exactly the thing being avoided. */
+/* AND NOW THERE IS NO `mem` AT ALL. It was a forwarding handle for the
+ * four sis_script calls below and nothing else - every other access
+ * already went through the mem-free accessors in records.h or through
+ * SIS_AT, because `mem[x]` with the NULL base a board passes is
+ * arithmetic on a null pointer. The note here used to say it goes when
+ * $12896 does, and $12896 has gone. */
 void sis_13068(uint32_t slot, const struct sis_13068 *t)
 {
-    uint8_t *mem = t->mem;
     int entry;
     int tail = 0;
 
@@ -343,7 +340,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
                                         1u));
                 if (drv_countdown(slot) == 0 &&
                     rec_status(slot) == 1)
-                    sis_script(mem, slot, &t->scr);
+                    sis_script(slot, &t->scr);
             }
             tail = 1;
             break;
@@ -361,7 +358,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
                 rec_set_pos_y(slot, rec_pos_y(slot) + v4);
                 sis_pubreq((struct sis_drive_rec *)SIS_AT(slot));
                 if (sis_132e0(slot) != 0)
-                    sis_script(mem, slot, &t->scr);
+                    sis_script(slot, &t->scr);
             } else {
                 tail = 1;
             }
@@ -385,7 +382,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
                 }
                 sis_pubreq((struct sis_drive_rec *)SIS_AT(slot));
                 if (sis_132e0(slot) != 0)
-                    sis_script(mem, slot, &t->scr);
+                    sis_script(slot, &t->scr);
             } else {
                 tail = 1;
             }
@@ -395,7 +392,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
             drv_set_head_alt(slot, 0x20C14u);
             drv_set_head(slot, 0x20C14u);
             drv_set_cursor(slot, 0x20C14u);
-            sis_script(mem, slot, &t->scr);
+            sis_script(slot, &t->scr);
             break;
         case 4:
             drv_set_cursor(slot, 0x20C14u);

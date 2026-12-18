@@ -287,9 +287,10 @@ static struct sis_13068 make_driver(void)
 
     for (i = 0; i < (unsigned int)sizeof(t); i++)
         ((uint8_t *)&t)[i] = 0;
-    /* The base lives in the context now, so sis_13068 can take the
-     * record first the way every other walker does. */
-    t.mem = mem;
+    /* NOTHING TO STAGE BUT THE SCRIPT CLOSURE. The base used to live
+     * here so sis_13068 could take the record first the way every other
+     * walker does; it takes the record first and has no base at all
+     * now. The zero fill above is the whole of the setup. */
     return t;
 }
 

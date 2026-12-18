@@ -52,8 +52,7 @@ struct sis_script {
 
 /* Run the script at the slot +0x36 pointer against the slot at
  * the given mem offset (FUN_00012896). */
-void sis_script(uint8_t *mem, uint32_t slot,
-                const struct sis_script *t);
+void sis_script(uint32_t slot, const struct sis_script *t);
 
 /* Requester tables: the state word cell, the once-flags byte,
  * the entry timer word, the 25-record table base, the class

@@ -195,7 +195,7 @@ static void v_op0_flavor1(void)
     put32(mem, SLOT + 0x4A, 0x00005678u);
     wscript(SCRIPT, prog, 12);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get32(mem, SLOT + 0x0C) == 0x00100000u, "v0 x");
     check(get32(mem, SLOT + 0x10) == 0x00200000u, "v0 y");
     check(get32(mem, SLOT + 0x14) == 0x00080000u, "v0 z");
@@ -227,7 +227,7 @@ static void v_op0_flavor5(void)
     mem[SLOT + 0x19] = 7;
     wscript(SCRIPT, prog, 8);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get32(mem, SLOT + 0x3E) == ROM0, "v1 t3e");
     check(mem[SPAWN] == 5, "v1 spawn0");
     check(mem[SPAWN + 1] == 7, "v1 spawn1");
@@ -255,7 +255,7 @@ static void v_op0_flavor6(void)
     mem[CLR75E] = 0xFF;
     wscript(SCRIPT, prog, 8);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get16(mem, SLOT + 0x52) == 0, "v1b p52");
     check(get16(mem, SLOT + 0x54) == 0x0500u, "v1b p54");
     check(mem[CLR75E] == 0, "v1b clr");
@@ -274,7 +274,7 @@ static void v_op0_flavor3(void)
     base_script(&t);
     wscript(SCRIPT, prog, 8);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get32(mem, SLOT + 0x4E) == 0xFFFFFE00u, "v1c p4e");
     check(get32(mem, W44A) == 0x000211FEu, "v1c w44a");
     check(mem[W456] == 2, "v1c w456");
@@ -296,7 +296,7 @@ static void v_op1_op2(void)
     put32(mem, SLOT + 0x4A, 0x0000ABCDu);
     wscript(SCRIPT, p1, 3);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get16(mem, SLOT + 0x1C) == 0x1234u, "v2 1c");
     check(mem[SLOT + 0x21] == 0x56, "v2 21");
     check(get32(mem, SLOT + 0x3E) == 0x0000ABCDu, "v2 3e");
@@ -310,7 +310,7 @@ static void v_op1_op2(void)
     put32(mem, SLOT + 0x46, 0x0000DCBAu);
     wscript(SCRIPT, p2, 3);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(mem[LATCH] == 0x60, "v2b sfx");
     check(get16(mem, SLOT + 0x1C) == 0x2345u, "v2b 1c");
     check(mem[SLOT + 0x23] == 0x67, "v2b 23");
@@ -329,7 +329,7 @@ static void v_op4_op5(void)
     base_script(&t);
     wscript(SCRIPT, prog, 8);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(mem[SLOT + 0x24] == 0, "v3 cnt");
     check(get32(mem, SLOT + 0x2A) == SCRIPT + 4u, "v3 tgt");
     check(get32(mem, SLOT + 0x00) == 0x00001000u, "v3 v0");
@@ -351,7 +351,7 @@ static void v_op5_zero(void)
     put32(mem, SLOT + 0x24, 0);
     put32(mem, SLOT + 0x2A, SCRIPT + 2);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get16(mem, SLOT + 0x1C) == 0xBE05u, "v3b 1c");
 }
 
@@ -366,7 +366,7 @@ static void v_op6_op7(void)
     base_script(&t);
     wscript(SCRIPT, prog, 8);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(mem[SLOT + 0x25] == 0, "v4 c25");
     check(get16(mem, SLOT + 0x1C) == 0xBE06u, "v4 s1c");
 }
@@ -385,7 +385,7 @@ static void v_jumps(void)
     wscript(SCRIPT, p9, 8);
     put32(mem, SCRIPT + 2, SCRIPT + 12);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get16(mem, SLOT + 0x1C) == 0xBE07u, "v5 1c");
     check(get32(mem, SLOT + 0x36) == SCRIPT + 16u, "v5 end");
 
@@ -394,7 +394,7 @@ static void v_jumps(void)
     wscript(SCRIPT, pa, 5);
     put32(mem, SCRIPT + 2, SCRIPT + 6);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get32(mem, SLOT + 0x32) == SCRIPT + 6u, "v5b s32");
     check(get16(mem, SLOT + 0x1C) == 0xBE08u, "v5b 1c");
 
@@ -404,7 +404,7 @@ static void v_jumps(void)
     wscript(SCRIPT + 2, pc, 2);
     put32(mem, SLOT + 0x32, SCRIPT + 2);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get16(mem, SLOT + 0x1C) == 0xBE09u, "v5c 1c");
 }
 
@@ -420,7 +420,7 @@ static void v_tables(void)
     base_script(&t);
     wscript(SCRIPT, pcd, 8);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get32(mem, SLOT + 0x46) == 0x11112222u, "v6 46");
     check(get32(mem, SLOT + 0x4A) == 0x33334444u, "v6 4a");
     check(get32(mem, SLOT + 0x3E) == 0x33334444u, "v6 3e");
@@ -429,7 +429,7 @@ static void v_tables(void)
     base_script(&t);
     wscript(SCRIPT, pe, 5);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get32(mem, SLOT + 0x00) == 0x00001200u, "v6b v0");
     check(get32(mem, SLOT + 0x04) == 0xFFFF3400u, "v6b v4");
 }
@@ -458,7 +458,7 @@ static void v_op0f(void)
     put32(mem, RECT1 + 4, 0xFFFFFFFFu);
     wscript(SCRIPT, prog, 1);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(mem[SLOT + 0x18] == 0, "v7 18");
     check(mem[SLOT + 0x1A] == 0, "v7 1a");
     check(get32(mem, RECQ) == 0 && get32(mem, RECQ + 4) == 0,
@@ -479,7 +479,7 @@ static void v_op10(void)
     put32(mem, SLOT + 0x10, 0x00200000u);
     wscript(SCRIPT, prog, 3);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get32(mem, SLOT + 0x0C) == 0x00110000u, "v8 x");
     check(get32(mem, SLOT + 0x10) == 0x00220000u, "v8 y");
     check(get16(mem, SLOT + 0x1C) == 0xBE0Cu, "v8 s1c");
@@ -495,7 +495,7 @@ static void v_op11(void)
     base_script(&t);
     wscript(SCRIPT, prog, 4);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get32(mem, SLOT + 0x32) == SCRIPT, "v9 s32");
     check(mem[SLOT + 0x1A] == 4, "v9 mode");
     check(mem[SLOT + 0x1B] == 0x2E, "v9 cls");
@@ -522,7 +522,7 @@ static void v_op8_hit(void)
     wscript(SCRIPT, prog, 6);
     put32(mem, SCRIPT + 4, SCRIPT + 8);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(mem[LATCH] == 0x31, "v10 sfx");
     check(get16(mem, SLOT + 0x1C) == 0xBE0Eu, "v10 1c");
 }
@@ -544,7 +544,7 @@ static void v_op8_miss(void)
     mem[BASE + 0x18] = 1;
     wscript(SCRIPT, pm, 5);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get16(mem, SLOT + 0x1C) == 0xBE0Fu, "v10b 1c");
     check(mem[LATCH] == 0xFF, "v10b quiet");
 
@@ -552,7 +552,7 @@ static void v_op8_miss(void)
     base_script(&t);
     wscript(SCRIPT, pz, 5);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get16(mem, SLOT + 0x1C) == 0xBE10u, "v10c 1c");
 }
 
@@ -575,7 +575,7 @@ static void v_op12(void)
     wscript(SCRIPT, pp, 5);
     put32(mem, SCRIPT + 2, SCRIPT + 6);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(mem[LATCH] == 0x4D, "v11 sfx");
     check(get16(mem, SLOT + 0x1C) == 0xBE11u, "v11 1c");
 
@@ -588,7 +588,7 @@ static void v_op12(void)
     put32(mem, STAB + (0x20 - 0x1E) * 4u, 0x0000004Du);
     wscript(SCRIPT, pb, 5);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get16(mem, SLOT + 0x1C) == 0xBE12u, "v11b 1c");
     check(mem[LATCH] == 0xFF, "v11b quiet");
 }
@@ -603,7 +603,7 @@ static void v_unknown(void)
     base_script(&t);
     wscript(SCRIPT, prog, 1);
     put32(mem, SLOT + 0x36, SCRIPT);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get32(mem, SLOT + 0x36) == SCRIPT + 2u, "v12 end");
 }
 
@@ -725,7 +725,7 @@ static void r_real(void)
     put32(mem, SLOT + 0x46, 0x00007777u);
     put32(mem, SLOT + 0x4A, 0x00008888u);
     put32(mem, SLOT + 0x36, RSCR);
-    sis_script(mem, SLOT, &t);
+    sis_script(SLOT, &t);
     check(get32(mem, SLOT + 0x46) == 0x00021FC2u, "r4 t46");
     check(get32(mem, SLOT + 0x3E) == 0x00021FC2u, "r4 t3e");
     check(get16(mem, SLOT + 0x1C) == 0x0001u, "r4 s1c");
