@@ -34,6 +34,36 @@
 
 static int failures = 0;
 
+/* THE FULL HOST IMAGE, which every routine that lost its context now
+ * needs: with no base to relocate, SIS_AT resolves to the real map
+ * address and a small staged array cannot span it. calloc rather than
+ * a static so `sizeof` is never tempting and the untouched pages cost
+ * address space instead of memory, which is the reasoning the other
+ * test files already write out.
+ *
+ * ABORTS ON FAILURE rather than returning. A per-block NULL check was
+ * seven lines of boilerplate repeated a dozen times, and two of those
+ * copies went in wrong on the way here - one into a struct
+ * declaration, one into the wrong block entirely. A test binary that
+ * cannot get four megabytes has nothing useful to report anyway. */
+static uint8_t *host_image(void)
+{
+    uint8_t *m = calloc(SF_IMAGE, 1u);
+
+    if (m == NULL) {
+        printf("FAIL no memory for the host image\n");
+        exit(1);
+    }
+    sis_host_image = m;
+    return m;
+}
+
+static void host_release(uint8_t *m)
+{
+    free(m);
+    sis_host_image = NULL;
+}
+
 static void check(int cond, const char *label)
 {
     if (cond) {
@@ -2713,7 +2743,7 @@ int main(void)
     }
     {
         /* Each support bit through anchor and ride. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
         static const struct {
             const char *tag;
@@ -2741,12 +2771,6 @@ int main(void)
            base SIS_AT adds has to be this block's fixture. Blocks that
            zero theirs with memset set it there; this one stages with
            sup_base instead. */
-        if (mem == NULL) {
-            printf("FAIL no memory for the support image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         for (i = 0; i < 8; i++) {
         sup_base(mem, SF_DISP, slot, SF_EXT);
             mem[SF_DISP + bits[i].foff] = bits[i].fval;
@@ -2762,22 +2786,15 @@ int main(void)
             check(get32(slot, 0x08) == 0xFFFFA000u, bits[i].tag);
             check(get32(slot, 0x14) == bits[i].h14, bits[i].tag);
         }
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* Bits 0 and 1 together pick the lower ride cost. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        if (mem == NULL) {
-            printf("FAIL no memory for the support image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         sup_base(mem, SF_DISP, slot, SF_EXT);
         mem[SF_DISP + 0x02] = 1;
         mem[SF_DISP + 0x04] = 1;
@@ -2789,22 +2806,15 @@ int main(void)
         check(slot[0x37] == 3, "sup b01 mask");
         check(slot[0x36] == 1, "sup b01 state");
         check(get32(slot, 0x14) == 0x120000u, "sup b01 ride");
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* Class 0x00 takes the marble branch. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        if (mem == NULL) {
-            printf("FAIL no memory for the support image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         sup_base(mem, SF_DISP, slot, SF_EXT);
         mem[SF_DISP + 0x02] = 1;
         put16(mem, SF_DISP + 0x34, 2);
@@ -2813,22 +2823,15 @@ int main(void)
         sis_support((struct sis_player_rec *)slot, 0x100000);
         check(slot[0x37] == 1, "sup cls0 mask");
         check(slot[0x36] == 1, "sup cls0 state");
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* A non-marble class with support is a no-op. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        if (mem == NULL) {
-            printf("FAIL no memory for the support image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         sup_base(mem, SF_DISP, slot, SF_EXT);
         mem[SF_DISP + 0x02] = 1;
         put16(mem, SF_DISP + 0x34, 2);
@@ -2838,21 +2841,14 @@ int main(void)
         sis_support((struct sis_player_rec *)slot, 0x100000);
         check(slot[0x37] == 0xFF, "sup nmar mask");
         check(slot[0x36] == 0, "sup nmar state");
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* Empty sky with a tall fall lifts to 2 with sound. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
 
         /* sis_support reaches sis_sound, which takes no `mem`. */
-        if (mem == NULL) {
-            printf("FAIL no memory for the support image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         sup_base(mem, SF_DISP, slot, SF_EXT);
         slot[0x58] = 0x41;
         put32(slot, 0x14, 0x170000u);
@@ -2863,22 +2859,15 @@ int main(void)
         check(get16(slot, 0x2E) == 100, "sup fall anchor x");
         check(get16(slot, 0x30) == 200, "sup fall anchor y");
         check(mem[BNC_LATCH] == 0x45, "sup fall sound");
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* A short fall stays grounded with no sound. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        if (mem == NULL) {
-            printf("FAIL no memory for the support image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         sup_base(mem, SF_DISP, slot, SF_EXT);
         slot[0x58] = 0x41;
         put32(slot, 0x14, 0x110000u);
@@ -2887,22 +2876,15 @@ int main(void)
         check(slot[0x36] == 0, "sup short state");
         check(get32(slot, 0x08) == 0, "sup short addr");
         check(mem[0x11] == 0, "sup short quiet");
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* State 2 under empty sky is untouched. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        if (mem == NULL) {
-            printf("FAIL no memory for the support image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         sup_base(mem, SF_DISP, slot, SF_EXT);
         slot[0x58] = 0x41;
         slot[0x36] = 2;
@@ -2912,22 +2894,15 @@ int main(void)
         check(slot[0x36] == 2, "sup st2 state");
         check(get32(slot, 0x08) == 0x12340000u, "sup st2 addr");
         check(mem[BNC_LATCH] == 0, "sup st2 quiet");
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* Anchored near support rides without re-anchoring. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        if (mem == NULL) {
-            printf("FAIL no memory for the support image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         sup_base(mem, SF_DISP, slot, SF_EXT);
         mem[SF_DISP + 0x02] = 1;
         put16(mem, SF_DISP + 0x34, 2);
@@ -2940,22 +2915,15 @@ int main(void)
         sis_support((struct sis_player_rec *)slot, 0x100000);
         check(get32(slot, 0x14) == 0x120000u, "sup near ride");
         check(get32(slot, 0x08) == 0x12345678u, "sup near kept");
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* An anchor two or more off skips the ride. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        if (mem == NULL) {
-            printf("FAIL no memory for the support image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         sup_base(mem, SF_DISP, slot, SF_EXT);
         mem[SF_DISP + 0x02] = 1;
         put16(mem, SF_DISP + 0x34, 2);
@@ -2967,8 +2935,7 @@ int main(void)
         put32(slot, 0x14, 0x100000u);
         sis_support((struct sis_player_rec *)slot, 0x100000);
         check(get32(slot, 0x14) == 0x100000u, "sup far kept");
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* Presupport flags and heights from the extents. */
@@ -2980,7 +2947,7 @@ int main(void)
          * turn each per-case clear into eight bytes. SF_DISP and
          * SF_EXT replace the bare 0x100 and 0x200 so the two bases are
          * named once rather than spelled into thirty-odd offsets. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static const struct {
             const char *tag;
             uint16_t ext[16];
@@ -3026,12 +2993,6 @@ int main(void)
         unsigned int i;
         unsigned int k;
 
-        if (mem == NULL) {
-            printf("FAIL no memory for the presupport image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         for (i = 0; i < 7; i++) {
             /* Only the two staged spans, not the whole image: a
              * four-megabyte memset per row would touch every page the
@@ -3055,8 +3016,7 @@ int main(void)
                 check(get16(mem, SF_DISP + 0x0A + k * 2) ==
                       rows[i].hs[k], rows[i].tag);
         }
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* Velocity swap exchanges the first two longs. */
@@ -4176,17 +4136,11 @@ int main(void)
          * display block and order table as arguments, so those are
          * pointed at the same staged cells rather than at 0x100 and
          * 0x400. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
         static const uint8_t order[8] = { 0, 0, 1, 2, 4, 0, 0x60, 0 };
         unsigned int k;
 
-        if (mem == NULL) {
-            printf("FAIL no memory for the presupport image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         memset(slot, 0, sizeof slot);
         for (k = 0; k < 8; k++)
             put16(mem, SF_DISP + 0x0A + k * 2, 100);
@@ -4235,8 +4189,7 @@ int main(void)
         check(get32(slot, 0x14) == 0x100000u, "integ height kept");
         check(get32(slot, 0x08) == 0xFFFFA000u, "integ addr");
         check(mem[BNC_LATCH] == 0, "integ quiet");
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
     {
         /* Sequence stepper across all modes. */
@@ -4552,7 +4505,7 @@ int main(void)
     {
         /* Each bounce direction, the quiet floor, and the
          * sign noop that sets no flags. */
-        uint8_t *mem = calloc(SF_IMAGE, 1u);
+        uint8_t *mem = host_image();
         static uint8_t slot[0x20];
         static const struct {
             const char *tag;
@@ -4624,12 +4577,6 @@ int main(void)
          * map pattern the presupport blocks use, and the same bases:
          * the display block is SF_DISP, and the sound pair and the two
          * velocity-changed flags are where the board keeps them. */
-        if (mem == NULL) {
-            printf("FAIL no memory for the bounce image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
         for (i = 0; i < 18; i++) {
             memset(mem + SF_DISP, 0, 0x40u);
             mem[BNC_DIS] = 0;
@@ -4654,8 +4601,7 @@ int main(void)
             check(mem[BNC_F68] == rows[i].f68, rows[i].tag);
             check(mem[BNC_LATCH] == rows[i].latch, rows[i].tag);
         }
-        free(mem);
-        sis_host_image = NULL;
+        host_release(mem);
     }
 
     {
