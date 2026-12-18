@@ -512,7 +512,8 @@ __attribute__((section(".rom3_shim"))) void rom3_18dca(void)
 __attribute__((section(".rom3_shim"))) void rom3_28608(uint32_t slot,
                                                        int32_t delta)
 {
-    sis_accum(ROM3_SLOT(slot), delta, SIS_SCORE_REQUEST_ADDR);
+    sis_accum((struct sis_player_rec *)ROM3_SLOT(slot), delta,
+              SIS_SCORE_REQUEST_ADDR);
 }
 
 /* $253BC: snapshot a slot's position-derived work fields.
@@ -938,7 +939,8 @@ __attribute__((section(".rom3_shim"))) void rom3_261bc(uint32_t slot,
     int primary = slot == SIS_SLOTS_ADDR ||
                   slot == SIS_SLOTS_ADDR + 0xE2u;
 
-    sis_rescale(ROM3_SLOT(slot), SIS_RESCALE_CURVE_ADDR, primary,
+    sis_rescale((struct sis_rec_head *)ROM3_SLOT(slot),
+                SIS_RESCALE_CURVE_ADDR, primary,
                 (uint32_t)thresh, SIS_SCORE_REQUEST_ADDR);
 }
 
@@ -1195,7 +1197,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_28468(void)
  * derivation, which is what made it safe rather than merely possible. */
 __attribute__((section(".rom3_shim"))) void rom3_26196(uint32_t slot)
 {
-    sis_dampen(ROM3_SLOT(slot));
+    sis_dampen((struct sis_rec_head *)ROM3_SLOT(slot));
 }
 
 /* $28DEA: the frame pacer, and the widest reach left on the board -

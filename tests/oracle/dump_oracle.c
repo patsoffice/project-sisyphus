@@ -50,7 +50,8 @@ static void run_15bd0(void)
 
 static void run_28608(void)
 {
-    uint8_t *slot = image + 0x400018u;
+    struct sis_player_rec *slot =
+        (struct sis_player_rec *)(image + 0x400018u);
     int32_t delta = (int32_t)(((uint32_t)image[0x400400u] << 24) |
                               ((uint32_t)image[0x400401u] << 16) |
                               ((uint32_t)image[0x400402u] << 8) |

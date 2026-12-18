@@ -1089,7 +1089,7 @@ int main(void)
         put32(slot, 0xBC, 100);
         slot[0x19] = 3;
         mem[0x20] = 0xF0;
-        sis_accum(slot, 10, 0x20);
+        sis_accum((struct sis_player_rec *)slot, 10, 0x20);
         check(get32(slot, 0xBC) == 110, "accum sum");
         check(mem[0x20] == 0xF8, "accum flag bit");
     }
@@ -1109,7 +1109,7 @@ int main(void)
         put32(slot, 0x00, 0x00010000u);
         put16(slot, 0xC4, 0x0090u);
         slot[0x19] = 3;
-        sis_rescale(slot, 0x300,1, 0x100000u, 0x20);
+        sis_rescale((struct sis_rec_head *)slot, 0x300,1, 0x100000u, 0x20);
         check(get16(slot, 0xC4) == 0x99, "rescale table");
         check(get32(slot, 0x00) == 0x00010000u, "rescale untouched");
     }
@@ -1129,7 +1129,7 @@ int main(void)
         put32(slot, 0x00, 0x00041000u);
         put16(slot, 0xC4, 0x00A0u);
         slot[0x19] = 5;
-        sis_rescale(slot, 0x300,1, 0x40000u, 0x20);
+        sis_rescale((struct sis_rec_head *)slot, 0x300,1, 0x40000u, 0x20);
         check(get16(slot, 0xC4) == 0x0C, "rescale over");
         check(get32(slot, 0xBC) == 10, "rescale accum");
         check(mem[0x20] == 0x20, "rescale flag");
@@ -1151,7 +1151,7 @@ int main(void)
         put32(slot, 0x00, 0x00041000u);
         put16(slot, 0xC4, 0x0055u);
         put32(slot, 0xBC, 7);
-        sis_rescale(slot, 0x300,0, 0x40000u, 0x20);
+        sis_rescale((struct sis_rec_head *)slot, 0x300,0, 0x40000u, 0x20);
         check(get16(slot, 0xC4) == 0x55, "rescale noprimary");
         check(get32(slot, 0xBC) == 7, "rescale noaccum");
         check(get32(slot, 0x00) == 0x0003FFF0u, "rescale clamp2");
@@ -1174,12 +1174,12 @@ int main(void)
          * cells now; neither is read on this path, because sis_rescale
          * touches both only under the identity test and `slot` is no
          * player base. */
-        sis_dampen(slot);
+        sis_dampen((struct sis_rec_head *)slot);
         check(get32(slot, 0x00) == 0x0003FFF0u, "dampen mode0");
         memset(slot, 0, sizeof slot);
         put32(slot, 0x00, 0x00060000u);
         slot[0x1A] = 5;
-        sis_dampen(slot);
+        sis_dampen((struct sis_rec_head *)slot);
         check(get32(slot, 0x00) == 0x0004FFF8u, "dampen mode5");
     }
     {
@@ -6657,7 +6657,7 @@ int main(void)
          * test, so the image base has to be bound even on a path that
          * dereferences nothing through it. */
         sis_host_image = atl_mem;
-        sis_dampen(atl_mem + slot);
+        sis_dampen((struct sis_rec_head *)(atl_mem + slot));
         check(get32(atl_mem, 0x2000) == 0x00050000u, "m1 vx");
         check(get32(atl_mem, 0x2004) == 0xFFFB0000u, "m1 vy");
     }

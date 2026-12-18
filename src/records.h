@@ -548,7 +548,20 @@ struct sis_player_rec {
     uint8_t rose_x[16];      /* +$74  eight words, seeded from $1D3F4 */
     uint8_t rose_y[16];      /* +$84  eight words, seeded from $1D3FC */
     uint8_t rose_z[16];      /* +$94  eight words, seeded to zero */
-    uint8_t unk_A4[0x26];
+    uint8_t unk_A4[0x18];
+    /* THE PER-PLAYER SCORE, and the evidence is the pair of routines
+     * that move it: $28608 adds a delta here and then sets a bit in
+     * SIS_SCORE_REQUEST_ADDR indexed by this record's own +$19, which
+     * is the upload request. */
+    uint8_t score[4];        /* +$BC */
+    uint8_t unk_C0[4];
+    /* THE METER THAT PAYS INTO IT, signed. $261BC interpolates the
+     * curve at SIS_RESCALE_CURVE_ADDR by the speed magnitude and adds
+     * the result here; every time the total passes $A0 it subtracts
+     * $A0 and credits `score` by 10. The name is for that mechanism,
+     * not for what the meter means to a player. */
+    uint8_t score_acc[2];    /* +$C4 */
+    uint8_t unk_C6[4];
     /* +$CA picks WHICH of the two basis vectors gets renormalized:
      * $1771E rescales a vector only when `slot[0xCA] == i`, and
      * $25B40 clears it so the choice starts at the first. */
@@ -565,6 +578,8 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_mask) == 0x37);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_x) == 0x74);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_y) == 0x84);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_z) == 0x94);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, score) == 0xBC);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_sel) == 0xCA);
 SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
 

@@ -1117,17 +1117,27 @@ void sis_retarget(uint8_t *slot, const uint8_t *mem);
  * smaller +0x1B outright (FUN_00015fe6). */
 int sis_paircmp(const uint8_t *a, const uint8_t *b);
 
-/* Accumulate into the +0xBC long and set the flag byte bit
- * selected by slot+0x19 (FUN_00028608). */
+/* THE SCORING CHAIN SPLITS ON `primary`, and so does its typing. $28608
+ * only ever runs on a player record - it reaches `score` at +$BC, past
+ * the marble record's +$7C end - so it takes one. $261BC and $26196 run
+ * on EVERY record: the marble mover walks marble slots through them and
+ * the chaser passes its own, and on those the player-only cells are
+ * never touched, because reaching them is gated on the identity test
+ * against the two player bases. They take the head, and sis_rescale
+ * recovers the player view inside the arm that test opens. Typing them
+ * player_rec instead would have made every marble caller lie. */
+
+/* Accumulate into `score` and set the flag byte bit selected by the
+ * record's own `index` (FUN_00028608). */
 /* `delta` is SECOND because $28608's is: a row watching this symbol
  * reads two stack longs and must find the ROM's pair there. */
-void sis_accum(uint8_t *slot, int32_t delta, uint32_t flag);
+void sis_accum(struct sis_player_rec *slot, int32_t delta, uint32_t flag);
 
 /* Velocity rescale: weighted speed through the 1EEF8 two-word
- * window onto +0xC4 (primary slots only, minus 0xA0 past it
- * with an accum(10)), then clamp toward thresh
- * (FUN_000261bc). Table address and flag are mem offsets. */
-void sis_rescale(uint8_t *slot, uint32_t eef8,
+ * window onto `score_acc` (primary slots only, minus 0xA0 past it
+ * with an accum(10)), then clamp the head's velocity pair toward
+ * thresh (FUN_000261bc). Table address and flag are mem offsets. */
+void sis_rescale(struct sis_rec_head *slot, uint32_t eef8,
                  int primary, uint32_t thresh, uint32_t flag);
 
 /* Threshold damp: 0x40000 in mode 0, 0x50000 otherwise, then
@@ -1138,7 +1148,7 @@ void sis_rescale(uint8_t *slot, uint32_t eef8,
  * $261D4 makes, derived here rather than by the caller; the long
  * note at the definition says why that moved and what agreed to
  * it. The shim is a single jmp as a result. */
-void sis_dampen(uint8_t *slot);
+void sis_dampen(struct sis_rec_head *slot);
 
 /* The three navigation routines below take the MARBLE record: $15C46,
  * $160AE and $1605C reach def_cur, def_base and ext_idx, which live

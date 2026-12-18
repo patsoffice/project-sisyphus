@@ -1547,7 +1547,7 @@ void sis_mover(uint8_t *slot, const struct sis_mover *t)
         setup_put32(slot, 0x00, (uint32_t)((int32_t)setup_u32(slot, 0x00) + i2));
         setup_put32(slot, 0x04, (uint32_t)((int32_t)setup_u32(slot, 0x04) + i9));
     }
-    sis_dampen(slot);
+    sis_dampen((struct sis_rec_head *)slot);
 }
 
 int sis_paircmp(const uint8_t *a, const uint8_t *b)
@@ -1582,7 +1582,7 @@ int sis_paircmp(const uint8_t *a, const uint8_t *b)
  * what blinded $28608's row the moment $261BC was substituted and its
  * own call site stopped executing - the same ABI trap sis_1c61e has
  * and sis_table_lookup does not. */
-void sis_accum(uint8_t *slot, int32_t delta, uint32_t flag)
+void sis_accum(struct sis_player_rec *slot, int32_t delta, uint32_t flag)
 {
     uint8_t *f = SIS_AT(flag);
     /* ONLY BITS 0 TO 7 CAN REACH THE CELL, and saying so outright is
@@ -1597,9 +1597,9 @@ void sis_accum(uint8_t *slot, int32_t delta, uint32_t flag)
      * build, running the C rather than that instruction, agreed with
      * the ROM, which is why the oracle never saw it and the game, whose
      * index is 0, never provoked it. */
-    unsigned int idx = slot[0x19] & 0x3Fu;
+    unsigned int idx = slot->h.index & 0x3Fu;
 
-    setup_put32(slot, 0xBC, setup_u32(slot, 0xBC) + (uint32_t)delta);
+    wr_be32(slot->score, rd_be32(slot->score) + (uint32_t)delta);
     if (idx < 8u)
         *f = (uint8_t)(*f | (unsigned int)(1u << idx));
 }
@@ -1628,11 +1628,11 @@ void sis_accum(uint8_t *slot, int32_t delta, uint32_t flag)
  * pattern across four routines is that -O2 earns its place on a LOOP
  * ($18FD0, $1A9CC, the painter) and loses on straight-line
  * arithmetic, where it spends more on entry than it saves. */
-void sis_rescale(uint8_t *slot, uint32_t eef8,
+void sis_rescale(struct sis_rec_head *slot, uint32_t eef8,
                  int primary, uint32_t thresh, uint32_t flag)
 {
-    uint32_t v0 = setup_u32(slot, 0x00);
-    uint32_t v1 = setup_u32(slot, 0x04);
+    uint32_t v0 = rd_be32(slot->vel_x);
+    uint32_t v1 = rd_be32(slot->vel_y);
     uint32_t u2 = (int32_t)v0 < 0 ? -v0 : v0;
     uint32_t u3 = (int32_t)v1 < 0 ? -v1 : v1;
 
@@ -1641,8 +1641,16 @@ void sis_rescale(uint8_t *slot, uint32_t eef8,
     else
         u2 = u3 + ((u2 >> 3) & 0xFFFFu) * 3u;
     if (primary) {
+        /* THE PLAYER VIEW IS WHAT `primary` PROVES. score_acc and score
+         * live at +$C4 and +$BC, past the marble record's +$7C end, so
+         * only a player base has them - and `primary` IS the identity
+         * test against the two player bases, which is why the cast is
+         * sound exactly here and nowhere else in this routine. Every
+         * marble caller passes 0 and never enters this arm; the note
+         * above sis_dampen records how that was confirmed. */
+        struct sis_player_rec *p = (struct sis_player_rec *)slot;
         uint16_t k = (uint16_t)((u2 >> 15) & 0xFu);
-        int16_t cur = (int16_t)setup_u16(slot, 0xC4);
+        int16_t cur = (int16_t)rd_be16(p->score_acc);
         int16_t t0 = (int16_t)at_u16(eef8 + (uint32_t)k * 2u);
         int16_t t1 = (int16_t)at_u16(eef8 + (uint32_t)k * 2u + 2u);
         int16_t fr = (int16_t)((u2 >> 12) & 7u);
@@ -1656,10 +1664,10 @@ void sis_rescale(uint8_t *slot, uint32_t eef8,
         int16_t d = (int16_t)(t1 - t0);
 
         cur = (int16_t)((((int32_t)t0 + (muls_w(d, fr) >> 3)) >> 9) + cur);
-        setup_put16(slot, 0xC4, (uint16_t)cur);
+        wr_be16(p->score_acc, (uint16_t)cur);
         if (cur > 0xA0) {
-            setup_put16(slot, 0xC4, (uint16_t)(cur - 0xA0));
-            sis_accum(slot, 10, flag);
+            wr_be16(p->score_acc, (uint16_t)(cur - 0xA0));
+            sis_accum(p, 10, flag);
         }
     }
     if (thresh < u2) {
@@ -1668,11 +1676,11 @@ void sis_rescale(uint8_t *slot, uint32_t eef8,
          * overflows above a word of quotient and the types cannot
          * rule that out. src/cpuops.h carries both arms. */
         int16_t s = (int16_t)divu_w(thresh << 6, (uint16_t)(u2 >> 8));
-        int16_t h0 = (int16_t)(setup_u32(slot, 0x00) >> 8);
-        int16_t h1 = (int16_t)(setup_u32(slot, 0x04) >> 8);
+        int16_t h0 = (int16_t)(rd_be32(slot->vel_x) >> 8);
+        int16_t h1 = (int16_t)(rd_be32(slot->vel_y) >> 8);
 
-        setup_put32(slot, 0x00, (uint32_t)(muls_w(h0, s) >> 6));
-        setup_put32(slot, 0x04, (uint32_t)(muls_w(h1, s) >> 6));
+        wr_be32(slot->vel_x, (uint32_t)(muls_w(h0, s) >> 6));
+        wr_be32(slot->vel_y, (uint32_t)(muls_w(h1, s) >> 6));
     }
 }
 
@@ -1716,11 +1724,12 @@ void sis_rescale(uint8_t *slot, uint32_t eef8,
  * inside the routine, so the old split read 788 cycles of body at
  * 0.97x against a ROM that was doing more work. Both sides include it
  * now: 823 at 1.01x. The total still fell, 995 to 835. */
-void sis_dampen(uint8_t *slot)
+void sis_dampen(struct sis_rec_head *slot)
 {
-    int primary = slot == SIS_AT(SIS_SLOTS_ADDR) ||
-                  slot == SIS_AT(SIS_SLOTS_ADDR + 0xE2u);
-    uint32_t thresh = slot[0x1A] == 0 ? 0x40000u : 0x50000u;
+    int primary = slot == (struct sis_rec_head *)SIS_AT(SIS_SLOTS_ADDR) ||
+                  slot == (struct sis_rec_head *)SIS_AT(SIS_SLOTS_ADDR +
+                                                        0xE2u);
+    uint32_t thresh = slot->mode == 0 ? 0x40000u : 0x50000u;
 
     sis_rescale(slot, SIS_RESCALE_CURVE_ADDR, primary, thresh,
                 SIS_SCORE_REQUEST_ADDR);
@@ -1936,7 +1945,7 @@ void sis_award(uint8_t *slot, const uint8_t *mem, uint32_t accflag,
 {
     int16_t delta = (int16_t)setup_u16(mem, t2 + (uint32_t)idx * 2u);
 
-    sis_accum(slot, (int32_t)delta, accflag);
+    sis_accum((struct sis_player_rec *)slot, (int32_t)delta, accflag);
     setup_put32(slot, 0xD4, setup_u32(mem, t3 + (uint32_t)idx * 4u));
     slot[0x70] = 0;
     slot[0x68] = 0;
@@ -2878,7 +2887,7 @@ void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
         setup_put16(slot, 0x6A,
                     (uint16_t)((int16_t)setup_u16(slot, 0x6A) + 3));
         sis_award(slot, mem, t->accflag, t->t2, t->t3, 0xE);
-        sis_accum(slot, 500, t->accflag);
+        sis_accum((struct sis_player_rec *)slot, 500, t->accflag);
         /* No early exit: $19364's stack adjust falls through to
          * the loop advance at $19368, so every record in range
          * snatches in one call, each adding its own 3 to +0x6A
@@ -4352,7 +4361,7 @@ void sis_1815a(struct sis_marble_rec *slot, const struct sis_1815a *t)
                 z = -0x50000;
             wr_be32(slot->h.unk_08, (uint32_t)z);
         }
-        sis_dampen((uint8_t *)slot);
+        sis_dampen(&slot->h);
         return;
     }
 }
@@ -4673,7 +4682,7 @@ void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
                 z = -0x50000;
             setup_put32(mem, slot + 8u, (uint32_t)z);
         }
-        sis_dampen(mem + slot);
+        sis_dampen((struct sis_rec_head *)(mem + slot));
         return;
     }
     if (setup_u16(mem, t->twop) == 1u) {
@@ -4694,7 +4703,7 @@ void sis_17f66(uint32_t slot, const struct sis_17f66 *t)
     }
     setup_put32(mem, slot, setup_u32(mem, slot) + (uint32_t)vx);
     setup_put32(mem, slot + 4u, setup_u32(mem, slot + 4u) + (uint32_t)vy);
-    sis_dampen(mem + slot);
+    sis_dampen((struct sis_rec_head *)(mem + slot));
 }
 
 SIS_PLACE(".text.setup")
