@@ -115,6 +115,7 @@ void rom3_12fd0(void);
 void rom3_28624(void);
 void rom3_1815a(uint32_t slot);
 void rom3_17f66(uint32_t slot);
+void rom3_283c2(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2138,4 +2139,46 @@ static const struct sis_17f66 rom3_marbdrive = {
 __attribute__((section(".rom3_shim"))) void rom3_17f66(uint32_t slot)
 {
     sis_17f66(slot, &rom3_marbdrive);
+}
+
+/* $283C2: initialise the pen table.
+ *
+ * Two loops. The first blanks six words on each of THIRTY rows -
+ * the first three and the last three, $4E apart - by asking the
+ * BIOS at $224 for each row's address and writing $3400. The
+ * second paints a run of characters at positions taken from three
+ * live ROM tables, through the BIOS at $218.
+ *
+ * NO ARGUMENTS: `movem.l {A3 A2 D4 D3 D2}` and then straight to
+ * `clr.b D2b`. Every address is its own literal.
+ *
+ * THE COLUMN TABLE DEPENDS ON THE PLAYER COUNT, which is the only
+ * branch in it: $28412 compares $400396 against 1, taking $23C2C
+ * and TWELVE entries for one player or $23CA4 and TWENTY-FOUR for
+ * two. The host fixture's PN_C1 and PN_C2 are sized 12 and 24,
+ * which is the same fact reached from the other side.
+ *
+ * THE VIDEO CELLS WERE NEVER ESTABLISHED IN THE PORT - no
+ * production struct bios_video existed, only test fixtures - so
+ * they are read off $37E4, the routine bios_vaddr models:
+ * `move.l #0xa03000,D3` is the window, `tst.w (0x00401f42).l` the
+ * mode. The shift table is $72A5 and NOT $72A4, because the ROM
+ * indexes it as `(0x1,A0,D1)` with A0 at $72A4 - bios.c's own
+ * comment records that off-by-one. */
+static const struct sis_peninit rom3_peninit = {
+    .video = {
+        .base = 0xA03000u,  /* $37F0, the video window */
+        .mode = 0x401F42u,  /* $37F6 */
+        .shtab = 0x72A5u    /* $3820 reads (0x1,A0,D1) from $72A4 */
+    },
+    .count = SIS_NSLOTS_ADDR, /* $28412 */
+    .cols1 = 0x23C2Cu,  /* $2841A, twelve entries */
+    .cols2 = 0x23CA4u,  /* $28424, twenty-four */
+    .rows = 0x23C44u,   /* $28404 */
+    .vals = 0x23C74u    /* $2840A */
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_283c2(void)
+{
+    sis_283c2(ROM3_MEM, &rom3_peninit);
 }

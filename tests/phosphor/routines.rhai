@@ -2170,6 +2170,61 @@ fn routines(AT, LEN) {
         // First fire is frame 378, from the census.
         "warmup": 370,
         "answer": false
+    },
+    #{
+        // $283C2 initialises the pen table: blank six words on each
+        // of thirty rows, the first three and the last three $4E
+        // apart, then paint a run of characters at positions from
+        // three ROM tables. Both halves go through the BIOS, $224
+        // for the row address and $218 for the poke.
+        //
+        // NO ARGUMENTS. The one branch in it is the player count at
+        // $28412, which picks a twelve-entry column table or a
+        // twenty-four-entry one.
+        //
+        // THE WITNESS IS THE VIDEO WINDOW, which is the only place
+        // this routine's work lands - it writes nothing to work RAM
+        // at all. $A03000 is the base and a row is $80 bytes on, so
+        // the four six-byte pieces are the near three and the far
+        // three blanked columns on row 0 and again on ROW 29. The
+        // last row matters: with row 0 alone, dropping a whole row
+        // from the loop PASSED, which is how these were chosen.
+        //
+        // THE PAINTED RUN IS A BOX PER PLAYER drawn in line
+        // characters - $5F along the top, $DF down the side, $FF
+        // and $1B at the corners, $5E along the bottom - at cols
+        // $13..$17 for one player and at $D..$11 and $19..$1D for
+        // two. THOSE COLUMN SETS ARE DISJOINT, so no single address
+        // is painted under both arms. The control reads $1 from
+        // $400396 here, so the ONE-PLAYER arm is the one that runs
+        // and its box is covered whole: the top run, both sides,
+        // and the bottom run. The four single words after it are
+        // the two-player boxes' corners, so that arm is not blind
+        // if a later frame takes it. A window packs into an integer
+        // in ab_sub, so EIGHT BYTES IS THE CAP on one entry.
+        "name": "283C2",
+        "control": 0x283C2,
+        "port": "sis_283c2",
+        "nargs": 0,
+        "inputs": [[AT.sis_nslots, 2]],
+        "outputs": [],
+        "after": [[0xA03000, 6], [0xA03000 + 0x4E, 6],
+                  [0xA03000 + 0xE80, 6], [0xA03000 + 0xECE, 6],
+                  [0xA03000 + 0x026, 8], [0xA03000 + 0x02E, 2],
+                  [0xA03000 + 0x0AE, 2], [0xA03000 + 0x12E, 2],
+                  [0xA03000 + 0x1A6, 8], [0xA03000 + 0x1AE, 2],
+                  [0xA03000 + 0x022, 2], [0xA03000 + 0x03A, 2],
+                  [0xA03000 + 0x1A2, 2], [0xA03000 + 0x1BA, 2]],
+        // It fires ONCE, at frame 430, measured.
+        //
+        // 2.07x, THE WORST RATIO IN THE TABLE, and deliberately left
+        // there: ROM 19873 cycles against our 41252, which is ~215
+        // against ~103 per BIOS call across 180 blanks and 12 pokes.
+        // That is C bios_vaddr against the ROM's own, not a wrong
+        // shape - and this routine runs ONCE per game, so the whole
+        // 21k is about a fifth of one frame. NOT a hot path.
+        "warmup": 365,
+        "answer": false
     }
     // $14966 AND $1493C ARE SUBSTITUTED AND NEITHER HAS A ROW, and
     // the pair is the reason: $14950 inside $1493C is $14966's ONLY

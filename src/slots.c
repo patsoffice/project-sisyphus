@@ -1249,12 +1249,15 @@ void sis_283c2(uint8_t *mem, const struct sis_peninit *t)
         uint32_t at = bios_vaddr(mem, &t->video, 0, (int8_t)row);
         size_t k;
 
-        for (k = 0; k < sizeof PEN_BLANK; ++k) {
-            uint32_t w = at + (uint32_t)PEN_BLANK[k] * 2u;
-
-            mem[w] = (uint8_t)(PEN_FILL >> 8);
-            mem[w + 1u] = (uint8_t)PEN_FILL;
-        }
+        /* wr_w AND NOT A BYTE PAIR: the pair compiled to two byte
+         * stores through (d8,An,Xn.L) twice over, ten instructions
+         * a word and 180 words, which was the whole of this
+         * routine's 2x against the ROM. wr_w has a native arm that
+         * is one move.w, and the offsets here are always even -
+         * bios_vaddr returns base + (...)*2 and the table offset
+         * doubles - so SIS_EVEN is a free check on the host. */
+        for (k = 0; k < sizeof PEN_BLANK; ++k)
+            wr_w(mem, at + (uint32_t)PEN_BLANK[k] * 2u, PEN_FILL);
     }
 
     /* $28412: a word compare picks the run and its column table.
