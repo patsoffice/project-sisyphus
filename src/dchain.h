@@ -340,11 +340,19 @@ struct sis_17346 {
     uint32_t t66;
     uint32_t t6a;
     uint32_t t82;
-    struct sis_1bb08 pub;
-    struct sis_respawn ground;
+    /* POINTERS, NOT MEMBERS, which is how sis_marbplace and
+     * sis_foeplace already hold the same four and this one did not.
+     * The respawn struct alone is 528 bytes and sis_board_respawn
+     * is the one wired instance both images link; embedding it by
+     * value means restating 49 fields in a second file, which
+     * memmap.py's header calls the disease. struct sis_19baa
+     * already holds it this way. `move` stays a member because the
+     * caller copies it and assigns slot. */
+    const struct sis_1bb08 *pub;
+    const struct sis_respawn *ground;
     struct sis_acidmove move;
-    struct sis_1778e pack;
-    struct sis_spawn spawn;
+    const struct sis_1778e *pack;
+    const struct sis_spawn *spawn;
     uint32_t unq;
     uint32_t unt1;
 };

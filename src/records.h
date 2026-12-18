@@ -273,11 +273,16 @@ SIS_CT_ASSERT(sizeof(struct sis_spawn_entry) == 0x8);
 #define SIS_SPAWN_AT(f) ((uint32_t)offsetof(struct sis_spawn_entry, f))
 #define SIS_SPAWN_STRIDE ((uint32_t)sizeof(struct sis_spawn_entry))
 
-/* A NODE OF THE GRAPH a spawn entry points at: a tile and FOUR exits
+/* A NODE OF THE GRAPH types 2 AND 4 point at: a tile and FOUR exits
  * back into the same list, $FF-terminated. Node 0 is where the
  * object appears - $15AAC turns its x and y into a position with
  * `<< $13` plus $40000, which centres it in the cell - and the rest
- * is the network it then roams. */
+ * is the network it then roams.
+ *
+ * NOT EVERY SPAWNER'S NODE. The acid pools point at a FOUR-byte
+ * entry instead; see struct sis_acid_node below. A spawn entry's
+ * `def` says which format by which routine read it, so neither type
+ * can be inferred from the entry alone. */
 struct sis_spawn_node {
     uint8_t x;               /* +$0 */
     uint8_t y;               /* +$1 */
@@ -288,6 +293,66 @@ SIS_CT_ASSERT(sizeof(struct sis_spawn_node) == 0x6);
 
 #define SIS_NODE_AT(f) ((uint32_t)offsetof(struct sis_spawn_node, f))
 #define SIS_NODE_STRIDE ((uint32_t)sizeof(struct sis_spawn_node))
+
+/* ---- the acid pool: seven on a $42 stride at $401482 ----
+ *
+ * TYPE $0E, the moving acid pools, which $17346 plants and
+ * sis_acidmove walks. They appear on LEVELS 3 AND 6 ONLY, which is
+ * why attract never shows one and no A/B row can witness a plant -
+ * docs/record-format.md carries that and the differential covers
+ * the path instead.
+ *
+ * SPAWNED IN WAVES. One list entry plants ONE pool when its attr is
+ * $05 and SIX otherwise, and on level 3, where the entry's def is
+ * zero, each pool's position is drawn from a pointer array by a
+ * $13A98(2) COIN FLIP. So these records do not have fixed places.
+ *
+ * NO $40000 HERE. $15AAC and $14CDA centre a marble and a Muncher
+ * in their cell by adding it after the shift; this one shifts and
+ * stops, so a pool sits on the cell's corner. */
+struct sis_acid_rec {
+    struct sis_rec_head h;  /* +$00..+$1B */
+    uint8_t unk_1C[0x0C];
+    uint8_t clear_28[4];    /* +$28  zeroed on a plant */
+    /* THE SAME PAIR EVERY SPAWNER WRITES, a fixed base and a cursor,
+     * but over FOUR-byte nodes: sis_acidmove advances the cursor to
+     * base + node[2] * 4. */
+    uint8_t def_cur[4];     /* +$2C */
+    uint8_t def_base[4];    /* +$30 */
+    uint8_t span_lo[2];     /* +$34  the sweep's query key */
+    uint8_t span_hi[2];     /* +$36 */
+    uint8_t unk_38[0x0A];
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, clear_28) == 0x28);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, def_cur) == 0x2C);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, def_base) == 0x30);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, span_lo) == 0x34);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, span_hi) == 0x36);
+SIS_CT_ASSERT(sizeof(struct sis_acid_rec) == 0x42);
+
+#define SIS_ACID_AT(f) ((uint32_t)offsetof(struct sis_acid_rec, f))
+#define SIS_ACID_STRIDE ((uint32_t)sizeof(struct sis_acid_rec))
+/* Seven, which is also the most entries any level's acid list holds
+ * - level 3's one-plus-six wave fills the array exactly. */
+#define SIS_ACID_COUNT 7
+
+/* THE ACID POOL'S NODE, four bytes and not six. sis_acidmove reads
+ * the tile at +$0 and +$1 and takes +$2 as an INDEX, advancing the
+ * cursor to base + that * 4, which is what fixes the stride. The
+ * level 6 blocks read `30 28 01 00 / 2f 27 02 00`, so +$3 is unused
+ * padding and +$2 counts 1, 2, 3 up the list. */
+struct sis_acid_node {
+    uint8_t x;              /* +$0  node 0's is the spawn tile */
+    uint8_t y;              /* +$1 */
+    uint8_t next;           /* +$2  index, scaled by 4 */
+    uint8_t pad;            /* +$3 */
+};
+
+SIS_CT_ASSERT(sizeof(struct sis_acid_node) == 0x4);
+
+#define SIS_ACID_NODE_AT(f) ((uint32_t)offsetof(struct sis_acid_node, f))
+#define SIS_ACID_NODE_STRIDE ((uint32_t)sizeof(struct sis_acid_node))
 
 /* ---- the player slot: two on a $E2 stride at $400018 ----
  *

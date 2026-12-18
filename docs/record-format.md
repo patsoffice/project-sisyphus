@@ -585,6 +585,14 @@ struct sis_spawn_entry {
 };
 ```
 
+**`src/records.h` IS THE AUTHORITY, NOT THIS BLOCK.** It carries the
+same type with `SIS_CT_ASSERT`s on every offset and the size, so a
+layout error fails the build rather than the reading. It spells `def`
+as `uint8_t def[4]` and not a `uint32_t`, because this is ROM data
+read big-endian and the host builds without `SIS_NATIVE_MEMBUS` - a
+plain integer member would come back byte-swapped there. The block
+above is the logical shape; the header is the one that compiles.
+
 The entry's `lo`/`hi` become `+$76`/`+$78`, and `$15B72` is the
 reverse query: it walks the live records asking whether a tile falls
 inside that span. `def` is stored at BOTH `+$6E` and `+$72`, which
@@ -601,11 +609,43 @@ the `spawn_attr` field `records.h` already names.
 position with `coord << $13` plus `$40000`, so positions are tile
 coordinates in fixed point and the `$40000` centres them in the cell.
 
-The block is a list of 6-byte nodes terminated by `$FF`: an x, a y,
-and **four indices back into the same list**. `$2283A` has 3 nodes
-whose indices are all 0..2; `$2280A` has 7 with indices 0..6. Four
-exits per node is a pursuit network, and the stride of 6 is the same
-6 the record's five `+$38` slots are cleared at.
+The block is a list of 6-byte nodes terminated by `$FF`:
+
+```c
+struct sis_spawn_node {
+    uint8_t x;       /* +$0  node 0's is the spawn tile */
+    uint8_t y;       /* +$1 */
+    uint8_t exit[4]; /* +$2  indices back into this list */
+};
+```
+
+`$2283A` has 3 nodes whose indices are all 0..2; `$2280A` has 7 with
+indices 0..6. Four exits per node is a pursuit network, and the
+stride of 6 is the same 6 the record's five `+$38` slots are cleared
+at - `records.h` spells that tie as `SIS_NODE_STRIDE` in both
+spawners rather than a bare 6.
+
+### The records the spawners build
+
+Both record layouts are in `src/records.h`, each composing the shared
+`struct sis_rec_head`, and each is asserted field by field:
+
+| type | struct | stride | the spawner's own fields |
+|---|---|---|---|
+| 2 | `sis_marble_rec` | `$7C` | `def_base` +$6E, `def_cur` +$72, `span_lo` +$76, `span_hi` +$78, `trail` +$38 |
+| 4 | `sis_actor_rec` | `$60` | `way_head` +$4A, `way_cur` +$4E, `span_lo` +$52, `span_hi` +$54, `trail` +$2C |
+| `$0E` | `sis_acid_rec` | `$42` | `def_cur` +$2C, `def_base` +$30, `span_lo` +$34, `span_hi` +$36, NO trail |
+
+The acid record differs from the other two in two ways that matter.
+It has no trail array, and its def points at a FOUR-byte
+`struct sis_acid_node` - x, y, an index scaled by 4, and padding -
+not the six-byte `sis_spawn_node` types 2 and 4 walk. And `$17346`
+writes the position as `<< 19` with NO `+ $40000`, so an acid pool
+sits on its cell's corner where a marble or a Muncher is centred.
+
+The names differ because type 4's predate this work - `way_head` and
+`way_cur` were already named for a waypoint walk before `$14C46` was
+read, which is independent agreement rather than a tidy-up.
 
 | level | entry | trigger span | def | spawn tile |
 |---|---|---|---|---|
@@ -676,12 +716,14 @@ Found 2026-12-17 by searching the ROM for the shape both known
 spawners share - `MOVE.W $400394,D0`, `ASL.W #2`, `MOVEA.L #imm,A0` -
 which is five sites, not two:
 
+Each row's code address is the routine's ENTRY, except where noted:
+
 | code | table | array | what | entry |
 |---|---|---|---|---|
 | `$12E06` | `$1DEC0` | `$400A9C` | the 25 drive records | 6 bytes |
 | `$14C52` | `$2257A` | `$401302` | type 4, Munchers | 8 bytes |
 | `$15A1E` | `$22706` | `$4009A4` | type 2, steel marbles | 8 bytes |
-| `$17352` | `$23D4A` | `$401482` | type `$0E`, acid pools | 8 bytes |
+| `$17346` | `$23D4A` | `$401482` | type `$0E`, acid pools | 8 bytes |
 | `$1BBAE` | `$24AAE` | `$400018` | type 1, the players | - |
 
 **Types 7, 8, 9 (`$401890`) and `$0F` (`$4019F8`) have NO spawner of
@@ -724,7 +766,10 @@ Levels 1 and 5 spawn neither, and level 4 spawns no Munchers.
 
 ### Acid pools spawn in WAVES, and level 3's are RANDOM
 
-`$17352` is the odd one out twice over.
+`$17346` is the odd one out twice over. (The table above listed it
+as `$17352` at first, which is the address of the level-index read
+INSIDE it, not the entry - `$17346` is the `movem.l`. The other four
+rows name entries; this one named an instruction.)
 
 **One entry spawns several pools.** `$173A4` reads the entry's attr:
 `$05` sets the loop bound to 1, anything else to 6. The body from

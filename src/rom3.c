@@ -118,6 +118,7 @@ void rom3_17f66(uint32_t slot);
 void rom3_283c2(void);
 void rom3_15a12(int p1, int p2);
 void rom3_14c46(int p1, int p2);
+void rom3_17346(int p1, int p2);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2277,4 +2278,66 @@ static const struct sis_foeplace rom3_foeplace = {
 __attribute__((section(".rom3_shim"))) void rom3_14c46(int p1, int p2)
 {
     sis_foeplace(p1, p2, &rom3_foeplace);
+}
+
+/* The scroll packer the acid plant calls, which is $1778E and not
+ * $150D0 - a different routine from the foe pack above, on the same
+ * three cells. */
+static const struct sis_1778e rom3_acidpack = {
+    SIS_DISPBLOCK_ADDR + 0x26u,
+    SIS_DISPBLOCK_ADDR + 0x28u,
+    SIS_H97E_ADDR
+};
+
+/* $17346: plant the acid pools this level calls for, then sweep away
+ * the one the marble has left behind.
+ *
+ * THE ODD ONE OF THE FIVE SPAWNERS, twice over.
+ *
+ * ONE ENTRY PLANTS A WAVE. $173A4 reads the entry's attr: $05 sets
+ * the loop bound to 1, anything else to 6, and the body allocates a
+ * record per iteration. Level 3's list is one $05 entry and six
+ * others, so the first two fill all seven records and the rest are
+ * LATER waves, spawning as earlier pools die. $172C2 returning -1
+ * is what cuts a wave short.
+ *
+ * LEVEL 3'S POSITIONS ARE RANDOM. When the entry's def is zero the
+ * code picks a window into the pointer array at $23D62 by a
+ * $13A98(2) coin flip - the bounded random helper on the LFSR at
+ * $4003A6 that docs/decomp-inventory.md already documents. Level
+ * 6's entries name their own def and are fixed.
+ *
+ * NO A/B ROW IS POSSIBLE. Acid pools exist on LEVELS 3 AND 6 ONLY
+ * and attract runs 1 and 2, so this walks an empty list and returns
+ * every time the harness could watch it. Measured, not assumed:
+ * watching the first four type $0E status bytes across 2800 attract
+ * frames gives ZERO byte writes. The coverage is diff_17346.rhai,
+ * which pokes the level word, the seed and the records and drives
+ * the plant for real, plus play-testing - $14966 and $1493C are the
+ * precedent for a substitution carried by its differential.
+ *
+ * $4003A6 HAS NO MAP CELL and is a literal here; the four windows
+ * and the list are ROM addresses. The unqueue pair is
+ * boardrespawn.c's, as $14C46's is. */
+static const struct sis_17346 rom3_acid = {
+    0x401482u,           /* $172D8, the seven records */
+    0x23D4Au,            /* $1735A, the per-level spawn lists */
+    SIS_LEVEL_ADDR,      /* $17352 */
+    0x4003A6u,           /* the LFSR seed the coin flip steps */
+    0x23D62u,            /* attr $05, coin 0 */
+    0x23D66u,            /* attr $05, coin 1 */
+    0x23D6Au,            /* otherwise, coin 0 */
+    0x23D82u,            /* otherwise, coin 1 */
+    &rom3_foepub,
+    &sis_board_respawn,
+    {ROM3_MEM, 0u, SIS_SLOTS_ADDR, SIS_NSLOTS_ADDR}, /* $1D310, $1D352 */
+    &rom3_acidpack,
+    &rom3_spawn,
+    0x4003BCu,           /* $18F52, as boardrespawn.c has it */
+    0x1F0E2u             /* $18F70 */
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_17346(int p1, int p2)
+{
+    sis_17346(ROM3_MEM, p1, p2, &rom3_acid);
 }

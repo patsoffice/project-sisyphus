@@ -2294,11 +2294,11 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level, int c1,
     t.acid.t66 = Q_GTERM;
     t.acid.t6a = Q_GTERM;
     t.acid.t82 = Q_GTERM;
-    t.acid.pub = q_pub_g;
-    t.acid.ground = q_rsp_g;
+    t.acid.pub = &q_pub_g;
+    t.acid.ground = &q_rsp_g;
     t.acid.move = q_mv_g;
-    t.acid.pack = q_pk_g;
-    t.acid.spawn = q_spn_g;
+    t.acid.pack = &q_pk_g;
+    t.acid.spawn = &q_spn_g;
     t.acid.unq = Q_GQ;
     t.acid.unt1 = Q_GT1;
     t.drive.mem = mem_image;

@@ -882,6 +882,14 @@ static void v_scatter(void)
 #define H_BOX 0x2E98u
 #define H_BTAB 0x2EA4u
 
+/* The four sub-contexts sis_17346 now POINTS at rather than holds.
+ * File scope so the context can take their addresses; base17346
+ * fills them exactly as it used to fill the members. */
+static struct sis_1bb08 h_pub_g;
+static struct sis_respawn h_rsp_g;
+static struct sis_1778e h_pack_g;
+static struct sis_spawn h_spawn_g;
+
 static void base17346(struct sis_17346 *t)
 {
     unsigned int i;
@@ -889,7 +897,8 @@ static void base17346(struct sis_17346 *t)
 
     memset(mem, 0, MEMSZ);
     mem[LATCH] = 0xFF;
-    base_respawn(&t->ground);
+    base_respawn(&h_rsp_g);
+    t->ground = &h_rsp_g;
     for (i = 0; i < 8; i++)
         put32(mem, H_LVLTAB + i * 4u, H_TERM);
     put32(mem, H_LVLTAB + 2u * 4u, H_LV2);
@@ -946,23 +955,26 @@ static void base17346(struct sis_17346 *t)
     t->t66 = H_T66;
     t->t6a = H_T6A;
     t->t82 = H_T82;
-    t->pub.g690 = H_PUB + 0x10u;
-    t->pub.g692 = H_PUB + 0x12u;
-    t->pub.disp = H_PUB;
+    h_pub_g.g690 = H_PUB + 0x10u;
+    h_pub_g.g692 = H_PUB + 0x12u;
+    h_pub_g.disp = H_PUB;
+    t->pub = &h_pub_g;
     t->move.mem = mem;
     t->move.slot = 0;
     t->move.base = BASE0;
     t->move.cnt_addr = KCNT;
-    t->pack.g690 = H_PUB + 0x10u;
-    t->pack.g692 = H_PUB + 0x12u;
-    t->pack.h97e = H97E;
-    memset(&t->spawn.ext, 0, sizeof t->spawn.ext);
-    t->spawn.ext.f07a = H_M12;
-    t->spawn.q = A_QTAB;
-    t->spawn.qend = A_QEND;
-    t->spawn.spawn = A_SPAWN;
-    t->spawn.send = A_SEND;
-    t->spawn.btab = H_BTAB;
+    h_pack_g.g690 = H_PUB + 0x10u;
+    h_pack_g.g692 = H_PUB + 0x12u;
+    h_pack_g.h97e = H97E;
+    t->pack = &h_pack_g;
+    memset(&h_spawn_g.ext, 0, sizeof h_spawn_g.ext);
+    h_spawn_g.ext.f07a = H_M12;
+    h_spawn_g.q = A_QTAB;
+    h_spawn_g.qend = A_QEND;
+    h_spawn_g.spawn = A_SPAWN;
+    h_spawn_g.send = A_SEND;
+    h_spawn_g.btab = H_BTAB;
+    t->spawn = &h_spawn_g;
     t->unq = Q3BC;
     t->unt1 = T1E2;
 }
