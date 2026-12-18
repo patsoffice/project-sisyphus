@@ -557,7 +557,7 @@ void sis_28a96(uint8_t *mem, const struct sis_pclock *p)
         if (pub_slot) {
             int32_t idx = (int32_t)rd_w(mem, p->nplay) + (int32_t)i - 1;
 
-            sis_286ee(mem, p->sword, last, (int8_t)idx);
+            sis_286ee(p->sword, last, (int8_t)idx);
         }
     }
 
@@ -579,7 +579,7 @@ void sis_28a96(uint8_t *mem, const struct sis_pclock *p)
     if ((bits & 2) != 0 &&
         (int16_t)rd_w(mem, p->aux) < 11 &&
         (int16_t)rd_w(mem, p->statew) == 2)
-        sis_286ee(mem, p->sword, p->aux, 3);
+        sis_286ee(p->sword, p->aux, 3);
 }
 
 /* The second record walk, run only when pass 1 expired somebody.
@@ -607,7 +607,7 @@ static void pclock_pass2(uint8_t *mem, const struct sis_pclock *p,
             int32_t idx = (int32_t)rd_w(mem, p->nplay) + (int32_t)i - 1;
 
             wr_w(mem, r + 106u, 5);
-            sis_286ee(mem, p->sword, r + 106u, (int8_t)idx);
+            sis_286ee(p->sword, r + 106u, (int8_t)idx);
         }
     }
 }

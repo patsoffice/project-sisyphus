@@ -1127,30 +1127,30 @@ void sis_spcterm(uint32_t str, int32_t n)
  * chunk B is full: adding them to it overflows the $1FFFE
  * checksum fixup and fails the link. */
 SIS_PLACE(".text.setup")
-static void textblit(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+static void textblit(const struct sis_textblit *t, int16_t x,
                      int16_t y, int16_t attr, uint32_t entry)
 {
-    bios_desc(mem, t->desc, (uint8_t)x, (uint8_t)y);
+    bios_desc(t->desc, (uint8_t)x, (uint8_t)y);
     bios_stage_blit(t->stage, entry, t->desc, (uint16_t)attr);
 }
 
 SIS_PLACE(".text.setup")
-void sis_28f62(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+void sis_28f62(const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr)
 {
-    textblit(mem, t, x, y, attr, BIOS_BLIT_WORDS);
+    textblit(t, x, y, attr, BIOS_BLIT_WORDS);
 }
 
 SIS_PLACE(".text.setup")
-void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+void sis_28fa0(const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr)
 {
-    textblit(mem, t, x, y, attr, BIOS_BLIT_GLYPH);
+    textblit(t, x, y, attr, BIOS_BLIT_GLYPH);
 }
 
 /* The shared body of $28E3C and $28EB2. */
 SIS_PLACE(".text.setup")
-static void textfield(uint8_t *mem, const struct sis_textblit *t, int32_t value,
+static void textfield(const struct sis_textblit *t, int32_t value,
                       int16_t flags, int16_t x, int16_t y, int16_t width,
                       int16_t attr, uint32_t entry)
 {
@@ -1158,63 +1158,63 @@ static void textfield(uint8_t *mem, const struct sis_textblit *t, int32_t value,
      * The ROM reads that cell again for the terminate step, which
      * the formatter cannot have changed, so read it twice here
      * too rather than cache what the ROM does not. */
-    bios_fmt_dec(mem, setup_u32(mem, t->desc + 2u), value, (uint8_t)flags,
+    bios_fmt_dec(at_u32(t->desc + 2u), value, (uint8_t)flags,
                  (uint8_t)width);
 
     /* $28E6E: a word compare, unlike the byte the formatter saw. */
     if (flags == 2)
-        sis_spcterm(setup_u32(mem, t->desc + 2u), width);
+        sis_spcterm(at_u32(t->desc + 2u), width);
 
-    textblit(mem, t, x, y, attr, entry);
+    textblit(t, x, y, attr, entry);
 }
 
 SIS_PLACE(".text.setup")
-void sis_28e3c(uint8_t *mem, const struct sis_textblit *t, int32_t value,
+void sis_28e3c(const struct sis_textblit *t, int32_t value,
                int16_t flags, int16_t x, int16_t y, int16_t width,
                int16_t attr)
 {
-    textfield(mem, t, value, flags, x, y, width, attr, BIOS_BLIT_WORDS);
+    textfield(t, value, flags, x, y, width, attr, BIOS_BLIT_WORDS);
 }
 
 SIS_PLACE(".text.setup")
-void sis_28eb2(uint8_t *mem, const struct sis_textblit *t, int32_t value,
+void sis_28eb2(const struct sis_textblit *t, int32_t value,
                int16_t flags, int16_t x, int16_t y, int16_t width,
                int16_t attr)
 {
-    textfield(mem, t, value, flags, x, y, width, attr, BIOS_BLIT_GLYPH);
+    textfield(t, value, flags, x, y, width, attr, BIOS_BLIT_GLYPH);
 }
 
 SIS_PLACE(".text.setup")
-void sis_286b0(uint8_t *mem, const struct sis_textblit *t, uint32_t srcptr,
+void sis_286b0(const struct sis_textblit *t, uint32_t srcptr,
                int16_t x, int16_t y, int16_t attr)
 {
-    uint32_t src = setup_u32(mem, srcptr);
-    uint32_t dst = setup_u32(mem, t->desc + 2u);
+    uint32_t src = at_u32(srcptr);
+    uint32_t dst = at_u32(t->desc + 2u);
     uint8_t c;
 
     /* $286CA: a MOVE.B/BNE pair, so the terminator is copied and
      * the loop ends on it. Nothing bounds the length. */
     do {
-        c = mem[src++];
-        mem[dst++] = c;
+        c = at_b(src++);
+        *SIS_AT(dst++) = c;
     } while (c != 0);
 
-    bios_desc(mem, t->desc, (uint8_t)x, (uint8_t)y);
+    bios_desc(t->desc, (uint8_t)x, (uint8_t)y);
     bios_stage_blit(t->stage, BIOS_BLIT_WORDS, t->desc, (uint16_t)attr);
 }
 
 SIS_PLACE(".text.setup")
-void sis_286ee(uint8_t *mem, const struct sis_slotword *t, uint32_t wordaddr,
+void sis_286ee(const struct sis_slotword *t, uint32_t wordaddr,
                int8_t idx)
 {
-    int16_t v = (int16_t)setup_u16(mem, wordaddr);
+    int16_t v = (int16_t)at_u16(wordaddr);
     int16_t attr;
     int8_t x;
 
     /* $28704: a signed word compare, clamping only the top. */
     if (v > 99)
         v = 99;
-    bios_fmt_dec(mem, setup_u32(mem, t->desc + 2u), v, BIOS_FMT_ZEROS, 2);
+    bios_fmt_dec(at_u32(t->desc + 2u), v, BIOS_FMT_ZEROS, 2);
 
     if (idx == 2)
         attr = 0x2C00;
@@ -1229,18 +1229,19 @@ void sis_286ee(uint8_t *mem, const struct sis_slotword *t, uint32_t wordaddr,
      * identity, so the add stays unsigned here rather than
      * casting past the host build's sign-conversion check. A
      * negative index is out of domain on both sides. */
-    x = (int8_t)mem[t->xtab + (uint8_t)idx];
-    bios_desc(mem, t->desc, (uint8_t)x, (uint8_t)(idx == 3 ? 0 : 1));
+    x = (int8_t)at_b(t->xtab + (uint8_t)idx);
+    bios_desc(t->desc, (uint8_t)x, (uint8_t)(idx == 3 ? 0 : 1));
     bios_stage_blit(t->stage, BIOS_BLIT_GLYPH, t->desc, (uint16_t)attr);
 }
 
 SIS_PLACE(".text.setup")
-/* `mem` IS A FORWARDING HANDLE HERE, as in $13068. Every access is
- * absolute through SIS_AT, which is what the ROM does and what
- * `mem[addr]` cannot be: with mem a runtime parameter that is
- * `A0 + const` indexed addressing on every read. The parameter
- * survives only for sis_28e3c, which still takes one. */
-void sis_28624(uint8_t *mem, struct bios_blit *stage)
+/* THE FORWARDING HANDLE IS GONE. Every access here was already
+ * absolute through SIS_AT, and the parameter survived only for
+ * sis_28e3c - which has lost its own now, along with the rest of the
+ * text-blit family. The root was bios_desc and bios_fmt_dec: those two
+ * were what the whole family threaded a base down to, and `mem[desc]`
+ * with the NULL base a board passes is arithmetic on a null pointer. */
+void sis_28624(struct bios_blit *stage)
 {
     struct sis_textblit tb;
     uint32_t slot = SIS_SLOTS_ADDR;
@@ -1267,7 +1268,7 @@ void sis_28624(uint8_t *mem, struct bios_blit *stage)
              * here and the extension is the identity. */
             int8_t x = (int8_t)at_b(SIS_SCOREX_ADDR + b);
 
-            sis_28e3c(mem, &tb, (int32_t)at_u32(slot + 0xBCu), 2, x, 2,
+            sis_28e3c(&tb, (int32_t)at_u32(slot + 0xBCu), 2, x, 2,
                       7, b == 0 ? 0x2000 : 0x2400);
         }
         /* $2868C: the slot advances whether or not the bit was
@@ -4163,10 +4164,10 @@ static void banner_frac(uint8_t *mem, uint32_t buf, int16_t rem)
     mem[buf + 3u] = 0;
 }
 
-void sis_28fde(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+void sis_28fde(const struct sis_textblit *t, int16_t x,
                int16_t y)
 {
-    sis_28f62(mem, t, x, y, 0x3400);
+    sis_28f62(t, x, y, 0x3400);
 }
 
 /* .text.setup: chunk B filled up when the two particle
@@ -4953,7 +4954,7 @@ void sis_28e00(const struct sis_28e00 *t, uint32_t a, int16_t b,
     t->svc->b = setup_u32(t->mem, t->cell);
     t->svc->c = (uint32_t)(int32_t)b;
     ++t->svc->n;
-    sis_28fde(t->mem, t->tb, x, y);
+    sis_28fde(t->tb, x, y);
 }
 
 void sis_28232(const struct sis_28232 *t)
@@ -4984,12 +4985,12 @@ void sis_28232(const struct sis_28232 *t)
     bios_stage_blit(t->stage, BIOS_THUNK_2572, t->str1, (uint16_t)attr);
     n = (int16_t)((int16_t)rd_w(mem, t->frac) / 12);
     rem = (int16_t)((int16_t)rd_w(mem, t->frac) % 12);
-    sis_28e3c(mem, &tb, (int32_t)n, 0, 0x21, 0x1C, 2, attr);
+    sis_28e3c(&tb, (int32_t)n, 0, 0x21, 0x1C, 2, attr);
     /* Through the pointer the descriptor holds, not into it. */
     buf = rd_l(mem, t->desc + 2u);
     mem[buf] = 0x20;
     banner_frac(mem, buf + 1u, rem);
-    sis_28f62(mem, &tb, 0x23, 0x1C, attr);
+    sis_28f62(&tb, 0x23, 0x1C, attr);
 }
 
 void sis_1844a(const struct sis_1844a *t)

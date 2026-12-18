@@ -59,12 +59,12 @@
  * handling (that belongs to the 's' format), so it would emit the
  * low byte of the value plus '0'. Every cartridge call site feeds
  * it a clamped non-negative count. */
-void bios_fmt_dec(uint8_t *mem, uint32_t buf, int32_t value,
+void bios_fmt_dec(uint32_t buf, int32_t value,
                   uint8_t flags, uint8_t width);
 
 /* BIOS $255A: stage the two position bytes of the descriptor at
  * `desc` and clear its +6 link byte. */
-void bios_desc(uint8_t *mem, uint32_t desc, uint8_t x, uint8_t y);
+void bios_desc(uint32_t desc, uint8_t x, uint8_t y);
 
 /* Which blitter a staged request names. The values are the BIOS
  * entry addresses, so a staged record says plainly which service

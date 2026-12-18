@@ -224,7 +224,7 @@ void sis_11ff8(const struct sis_11ff8 *t, uint8_t rank)
     if (matched && !two) {
         bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->hdr_ok, 0x1400);
     } else {
-        sis_286b0(mem, t->text, t->hdr_no, 0x0F, two ? 3 : 9,
+        sis_286b0(t->text, t->hdr_no, 0x0F, two ? 3 : 9,
                   (int16_t)0x1400);
     }
     /* $120A4: where the ten rows start. */
@@ -267,8 +267,8 @@ void sis_11ff8(const struct sis_11ff8 *t, uint8_t rank)
                 mem[buf++] = ch;
             } while (ch != 0);
         }
-        sis_28f62(mem, t->text, 0x0D, row, (int16_t)0x1000);
-        sis_28e3c(mem, t->text, (int32_t)rd_l(mem, got), 0, 0x14, row, 7,
+        sis_28f62(t->text, 0x0D, row, (int16_t)0x1000);
+        sis_28e3c(t->text, (int32_t)rd_l(mem, got), 0, 0x14, row, 7,
                   (int16_t)0x1000);
         row = (int16_t)(row + 1);
     }
@@ -974,7 +974,7 @@ void sis_10fce(const struct sis_10fce *t)
     /* $11010 */
     mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
     if (t->score != NULL)
-        sis_28624(mem, t->score);
+        sis_28624(t->score);
     else
         sis_pend(t->pend, SIS_PEND_28624);
 }
@@ -1301,7 +1301,7 @@ void sis_18a88(const struct sis_18a88 *t)
         bios_stage_blit(t->blit, BIOS_THUNK_3520, t->desc_a, a1);
         bios_stage_blit(t->blit, BIOS_THUNK_2572, t->desc_b, a2);
         if (rd_w(mem, t->nplay) == 2u)
-            sis_286b0(mem, t->text,
+            sis_286b0(t->text,
                       rd_l(mem, t->strtab + (uint32_t)p * 4u), 0x0C, 5,
                       (int16_t)(p != 0u ? 0x2400u : 0x2000u));
 
@@ -1309,20 +1309,20 @@ void sis_18a88(const struct sis_18a88 *t)
         v = (int16_t)rd_w(mem, s + 0x6Au);
         if (v > 0x63)
             v = 0x63;
-        sis_28e3c(mem, t->text, v, 1, 0x0A, 0x0F, 2, (int16_t)a1);
+        sis_28e3c(t->text, v,1, 0x0A, 0x0F, 2, (int16_t)a1);
         bonus += (int32_t)v * 0x3E8;
-        sis_28e3c(mem, t->text, (int32_t)v * 0x3E8, 0, 0x21, 0x0F, 5,
+        sis_28e3c(t->text, (int32_t)v * 0x3E8, 0, 0x21, 0x0F, 5,
                   (int16_t)a2);
         mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
 
         v = (int16_t)rd_w(mem, s + 0xD2u);
         if (v > 0x14)
             v = 0x14;
-        sis_28e3c(mem, t->text, v, 0, 0x0C, 0x11, 2, (int16_t)a1);
+        sis_28e3c(t->text, v,0, 0x0C, 0x11, 2, (int16_t)a1);
         bonus -= (int32_t)v * 0x3E8;
-        sis_28e3c(mem, t->text, (int32_t)v * 0x3E8, 0, 0x21, 0x11, 5,
+        sis_28e3c(t->text, (int32_t)v * 0x3E8, 0, 0x21, 0x11, 5,
                   (int16_t)a2);
-        sis_28e3c(mem, t->text, bonus, 0, 0x20, 0x13, 6, (int16_t)a2);
+        sis_28e3c(t->text, bonus,0, 0x20, 0x13, 6, (int16_t)a2);
         mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
         bios_stage_blit(t->blit, BIOS_THUNK_3520, t->desc_c, a1);
         bios_stage_blit(t->blit, BIOS_THUNK_3520, t->desc_d, a1);
@@ -1331,8 +1331,8 @@ void sis_18a88(const struct sis_18a88 *t)
         while (bonus > 0) {
             bonus -= 250;
             sis_accum((struct sis_player_rec *)(mem + s), 250, t->accflag);
-            sis_28e3c(mem, t->text, bonus, 0, 0x20, 0x13, 6, (int16_t)a2);
-            sis_28eb2(mem, t->text, (int32_t)rd_l(mem, s + 0xBCu), 0, 0x17,
+            sis_28e3c(t->text, bonus,0, 0x20, 0x13, 6, (int16_t)a2);
+            sis_28eb2(t->text, (int32_t)rd_l(mem, s + 0xBCu), 0, 0x17,
                       0x18, 7, (int16_t)a1);
             sis_delay(2, t->tick, t->counter, t->master);
         }
@@ -1387,7 +1387,7 @@ void sis_118d2(const struct sis_118d2 *t)
         /* Two locals, two scores: see the header on the third. */
         if (p < 2u)
             score[p] = sc;
-        sis_28e3c(mem, t->text, sc, 0,
+        sis_28e3c(t->text, sc,0,
                   (int16_t)(int8_t)mem[t->coltab + (uint32_t)p], 4, 5,
                   (int16_t)attr);
     }

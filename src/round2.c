@@ -104,21 +104,21 @@ int sis_round_offer(const struct sis_round_offer *t)
 
     /* $10BA8 to $10CCE: nine rows at the side's own column, with
      * the set's prompt line blitted after the first of them. */
-    sis_286b0(mem, t->text, t->rows[0], t->cols[side], 0x0B, 0x3400);
+    sis_286b0(t->text, t->rows[0], t->cols[side], 0x0B, 0x3400);
     shown = t->sets[side].prompt;
     bios_stage_blit(t->blit, BIOS_BLIT_WORDS, shown, 0x3400);
     for (k = 1; k < 8u; k++) {
         static const int16_t row[7] = {0x0D, 0x0F, 0x10, 0x11, 0x12,
                                        0x13, 0x14};
 
-        sis_286b0(mem, t->text, t->rows[k], t->cols[side], row[k - 1u],
+        sis_286b0(t->text, t->rows[k], t->cols[side], row[k - 1u],
                   0x3400);
     }
     /* $10C92: the other player's score, seven rows below the
      * layout column. */
-    sis_28eb2(mem, t->text, score, 1,
+    sis_28eb2(t->text, score, 1,
               (int16_t)(t->cols[side] + 7), 0x13, 2, 0x3000);
-    sis_286b0(mem, t->text, t->rows[8], t->cols[side], 0x15, 0x3400);
+    sis_286b0(t->text, t->rows[8], t->cols[side], 0x15, 0x3400);
 
     /* $10CD4 to $10CE4. */
     wr_w(mem, t->w39e, 15);

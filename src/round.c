@@ -127,7 +127,7 @@ void sis_round_prep(const struct sis_round_prep *t)
         mem[t->at.f39c] = (uint8_t)((uint8_t)(lo - 1u) | lo);
     }
 
-    sis_28624(mem, t->score);
+    sis_28624(t->score);
 
     /* $106EE: one slot word per player, walking $400018 at stride
      * $E2. The index is the count plus the loop counter less one,
@@ -136,7 +136,7 @@ void sis_round_prep(const struct sis_round_prep *t)
     for (i = 0; i != count; i++) {
         uint32_t slot = t->at.slots + (uint32_t)i * 0xE2u;
 
-        sis_286ee(mem, t->sword, slot + 0x6Au,
+        sis_286ee(t->sword, slot + 0x6Au,
                   (int8_t)(int32_t)((int32_t)(int16_t)count +
                                     (int32_t)(int16_t)i - 1));
     }
@@ -177,7 +177,7 @@ void sis_round_prep(const struct sis_round_prep *t)
 static void draw_count(const struct sis_round_cont *t, int32_t n,
                        unsigned int side, uint16_t pen)
 {
-    sis_28eb2(t->mem, t->text, n, 2,
+    sis_28eb2(t->text, n, 2,
               (int16_t)(int8_t)t->mem[t->xtab + side], // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
               3, 1, (int16_t)pen);
 }
@@ -222,7 +222,7 @@ int sis_round_continue(const struct sis_round_cont *t)
         /* $10870: the player's own +$6A word, one per tick. */
         wr_w(mem, rec + 0x6Au, (uint16_t)(rd_w(mem, rec + 0x6Au) + 1u));
         draw_count(t, n, side, pen);
-        sis_286ee(mem, t->sword, rec + 0x6Au,
+        sis_286ee(t->sword, rec + 0x6Au,
                   (int8_t)(int32_t)((int32_t)(int16_t)rd_w(mem, t->w396) +
                                     (int32_t)side - 1));
         sis_delay(0x14, t->tick, t->counter, mem + t->w390);
@@ -267,7 +267,7 @@ void sis_round_tail(const struct sis_round_tail *t)
             wr_l(mem, slot, 0);
             mem[t->e0] = (uint8_t)(mem[t->e0] + 1u);
         }
-        sis_286ee(mem, t->sword, slot + 0x6Au,
+        sis_286ee(t->sword, slot + 0x6Au,
                   (int8_t)(int32_t)((int32_t)(int16_t)count +
                                     (int32_t)(int16_t)i - 1));
     }
@@ -295,7 +295,7 @@ static uint32_t level_banner(const struct sis_round_text *t,
 /* $109A8 and $109E0: the same six arguments both times. */
 static void draw_bonus(const struct sis_round_text *t, int8_t n)
 {
-    sis_28eb2(t->mem, t->text, n, 0, 0x1D, 9, 2, (int16_t)0x3400);
+    sis_28eb2(t->text, n, 0, 0x1D, 9, 2, (int16_t)0x3400);
 }
 
 SIS_PLACE(".text.setup")
@@ -343,7 +343,7 @@ void sis_round_text(const struct sis_round_text *t)
                 continue;
             wr_w(mem, rec + 0x6Au,
                  (uint16_t)(rd_w(mem, rec + 0x6Au) + 5u));
-            sis_286ee(mem, t->sword, rec + 0x6Au,
+            sis_286ee(t->sword, rec + 0x6Au,
                       (int8_t)(int32_t)((int32_t)(int16_t)count +
                                         (int32_t)(int16_t)i - 1));
         }

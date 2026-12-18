@@ -1863,7 +1863,7 @@ static const struct sis_slotword rom3_slotword = {
 __attribute__((section(".rom3_shim"))) void rom3_286ee(uint32_t wordaddr,
                                                        int32_t idx)
 {
-    sis_286ee(ROM3_MEM, &rom3_slotword, wordaddr, (int8_t)idx);
+    sis_286ee(&rom3_slotword, wordaddr, (int8_t)idx);
 }
 
 /* $10392: clear every object array.
@@ -2025,7 +2025,7 @@ __attribute__((section(".rom3_shim"))) void rom3_12fd0(void)
 
 __attribute__((section(".rom3_shim"))) void rom3_28624(void)
 {
-    sis_28624(ROM3_MEM, &rom3_blit);
+    sis_28624(&rom3_blit);
 }
 
 /* $1815A: the attract chaser.

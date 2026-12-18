@@ -42,7 +42,11 @@ static int bios_is_sep(int idx)
 }
 #endif /* !__m68k__ */
 
-void bios_fmt_dec(uint8_t *mem, uint32_t buf, int32_t value,
+/* NO `mem` HERE EITHER, and the cartridge arm never wanted one - it
+ * carried `(void)mem;` because `buf` was already absolute, which is the
+ * clue that the parameter was only ever the host arm's. Both arms reach
+ * the buffer through SIS_AT now. */
+void bios_fmt_dec(uint32_t buf, int32_t value,
                   uint8_t flags, uint8_t width)
 {
 #ifdef __m68k__
@@ -67,7 +71,6 @@ void bios_fmt_dec(uint8_t *mem, uint32_t buf, int32_t value,
         (uint32_t)value, buf, (uint32_t)'d', flags, width
     };
 
-    (void)mem;
     bios_perform(BIOS_THUNK_3874, 5u, args);
 #else
     /* $38A4: the width picks the first divisor rather than
@@ -93,9 +96,9 @@ void bios_fmt_dec(uint8_t *mem, uint32_t buf, int32_t value,
     }
 
     /* $38CE: NUL first, then the pad from the last column down. */
-    mem[buf + fw] = 0;
+    *SIS_AT(buf + fw) = 0;
     for (i = fw; i != 0; --i)
-        mem[buf + i - 1u] = pad;
+        *SIS_AT(buf + i - 1u) = pad;
 
     at = buf;
     do {
@@ -130,24 +133,31 @@ void bios_fmt_dec(uint8_t *mem, uint32_t buf, int32_t value,
         /* $39B2: once a digit lands, later zeros are no longer
          * leading ones. */
         latched = (uint8_t)(latched | 4u);
-        mem[at++] = (uint8_t)(0x30u + digit);
+        *SIS_AT(at++) = (uint8_t)(0x30u + digit);
         if ((latched & 1u) == 0 && bios_is_sep(idx))
-            mem[at++] = 0x2C;
+            *SIS_AT(at++) = 0x2C;
         ++idx;
     } while (idx < BIOS_POW10_N);
 
     /* $39E4: the units digit is whatever the divisors left, added
      * into the low byte the way the ROM's addi.b does. */
-    mem[at] = (uint8_t)(0x30u + (uint32_t)value);
+    *SIS_AT(at) = (uint8_t)(0x30u + (uint32_t)value);
 #endif /* __m68k__ */
 }
 
-void bios_desc(uint8_t *mem, uint32_t desc, uint8_t x, uint8_t y)
+/* NO `mem`. The descriptor address is absolute on both arms and always
+ * was: every caller passes a map cell or a context field holding one,
+ * and on the cartridge `mem` is NULL, so `mem[desc]` was arithmetic on
+ * a null pointer - the exact thing SIS_AT exists to avoid, and what
+ * cppcheck calls when it sees it. Three call sites, all in the
+ * text-blit family, and dropping it here is what lets that family drop
+ * its own: it is the root they all thread `mem` down to. */
+void bios_desc(uint32_t desc, uint8_t x, uint8_t y)
 {
     /* $2566: two position bytes, then the +6 link byte cleared. */
-    mem[desc] = x;
-    mem[desc + 1u] = y;
-    mem[desc + 6u] = 0;
+    *SIS_AT(desc) = x;
+    *SIS_AT(desc + 1u) = y;
+    *SIS_AT(desc + 6u) = 0;
 }
 
 #ifdef __m68k__

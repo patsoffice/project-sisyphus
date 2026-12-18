@@ -557,7 +557,7 @@ struct sis_textblit {
     struct bios_blit *stage;
 };
 
-void sis_28f62(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+void sis_28f62(const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 
 /* Fixed text blit (FUN_00028FDE): $28F62's shape with both the
@@ -565,7 +565,7 @@ void sis_28f62(uint8_t *mem, const struct sis_textblit *t, int16_t x,
  * and $3400. Its own two arguments arrive as the LOW WORDS of
  * longs and are sign extended before being handed on, so a high
  * half is ignored and $FFFB means -5. */
-void sis_28fde(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+void sis_28fde(const struct sis_textblit *t, int16_t x,
                int16_t y);
 
 /* The BIOS service at $010C, which the port does not model, so
@@ -1003,7 +1003,7 @@ void sis_176d2(uint32_t slot, const struct sis_176d2 *t);
  * ROM reads only the low word of each, so narrowing at entry is exact
  * however the caller left the upper half. */
 int16_t sis_177f8(int32_t lane, int32_t row, int32_t dir);
-void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
+void sis_28fa0(const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 
 /* Format-and-blit pair (FUN_00028E3C and FUN_00028EB2). Each
@@ -1021,10 +1021,10 @@ void sis_28fa0(uint8_t *mem, const struct sis_textblit *t, int16_t x,
  * step but reaches the formatter as a byte, so a value like
  * $102 formats left-aligned without terminating. `width` is the
  * formatter's width and doubles as the terminate scan count. */
-void sis_28e3c(uint8_t *mem, const struct sis_textblit *t, int32_t value,
+void sis_28e3c(const struct sis_textblit *t, int32_t value,
                int16_t flags, int16_t x, int16_t y, int16_t width,
                int16_t attr);
-void sis_28eb2(uint8_t *mem, const struct sis_textblit *t, int32_t value,
+void sis_28eb2(const struct sis_textblit *t, int32_t value,
                int16_t flags, int16_t x, int16_t y, int16_t width,
                int16_t attr);
 
@@ -1038,7 +1038,7 @@ void sis_28eb2(uint8_t *mem, const struct sis_textblit *t, int32_t value,
  * The copy moves the terminator too, and it is unbounded: the
  * ROM's loop ends on the NUL it just wrote and nothing caps the
  * length, so the caller owns the buffer size. */
-void sis_286b0(uint8_t *mem, const struct sis_textblit *t, uint32_t srcptr,
+void sis_286b0(const struct sis_textblit *t, uint32_t srcptr,
                int16_t x, int16_t y, int16_t attr);
 
 /* Slot-word uploader (FUN_000286EE). Reads a word, clamps it to
@@ -1061,7 +1061,7 @@ struct sis_slotword {
     struct bios_blit *stage;
 };
 
-void sis_286ee(uint8_t *mem, const struct sis_slotword *t, uint32_t wordaddr,
+void sis_286ee(const struct sis_slotword *t, uint32_t wordaddr,
                int8_t idx);
 
 /* Score uploader (FUN_00028624). Walks the player slots while
@@ -1090,7 +1090,7 @@ void sis_286ee(uint8_t *mem, const struct sis_slotword *t, uint32_t wordaddr,
  *
  * `stage` SURVIVES AS A PARAMETER because it is the one thing that
  * cannot be a map cell: a writable per-board blit witness. */
-void sis_28624(uint8_t *mem, struct bios_blit *stage);
+void sis_28624(struct bios_blit *stage);
 
 /* Pen-table init (FUN_000283C2). Blanks six words on each of 30
  * rows, the first three and the last three, then paints a run of

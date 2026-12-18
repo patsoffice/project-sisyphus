@@ -754,7 +754,7 @@ static int last_row_is(uint32_t score)
 
     memcpy(seen, mem + H_ROWBUF, sizeof seen);
     fill(H_ROWBUF, 0x40, 0x5A);
-    sis_28e3c(mem, &htext, (int32_t)score, 0, 0x14, 0, 7,
+    sis_28e3c(&htext, (int32_t)score, 0, 0x14, 0, 7,
               (int16_t)0x1000);
     return memcmp(seen, mem + H_ROWBUF, sizeof seen) == 0;
 }

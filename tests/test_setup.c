@@ -1095,7 +1095,7 @@ static void base_fmt(void)
 
 static void run_fmt(int32_t value, uint8_t flags, uint8_t width)
 {
-    bios_fmt_dec(mem_image, BF_BUF, value, flags, width);
+    bios_fmt_dec(BF_BUF, value, flags, width);
 }
 
 static void base_tb(void)
@@ -1115,9 +1115,9 @@ static void tb_call(uint32_t entry, int16_t x, int16_t y, int16_t attr)
     t.desc = TB_DESC;
     t.stage = &tb_stage;
     if (entry == BIOS_BLIT_WORDS)
-        sis_28f62(mem_image, &t, x, y, attr);
+        sis_28f62(&t, x, y, attr);
     else
-        sis_28fa0(mem_image, &t, x, y, attr);
+        sis_28fa0(&t, x, y, attr);
 }
 
 static void run_28f62(int32_t x, int32_t y, int32_t attr)
@@ -1151,10 +1151,10 @@ static void tf_call(uint32_t entry, int32_t value, int32_t flags, int32_t x,
     t.desc = TB_DESC;
     t.stage = &tb_stage;
     if (entry == BIOS_BLIT_WORDS)
-        sis_28e3c(mem_image, &t, value, (int16_t)flags, (int16_t)x, (int16_t)y,
+        sis_28e3c(&t, value, (int16_t)flags, (int16_t)x, (int16_t)y,
                   (int16_t)width, (int16_t)attr);
     else
-        sis_28eb2(mem_image, &t, value, (int16_t)flags, (int16_t)x, (int16_t)y,
+        sis_28eb2(&t, value, (int16_t)flags, (int16_t)x, (int16_t)y,
                   (int16_t)width, (int16_t)attr);
 }
 
@@ -1213,7 +1213,7 @@ static void run_286b0(int32_t x, int32_t y, int32_t attr)
     memset(&t, 0, sizeof t);
     t.desc = TB_DESC;
     t.stage = &tb_stage;
-    sis_286b0(mem_image, &t, SG_PTR, (int16_t)x, (int16_t)y, (int16_t)attr);
+    sis_286b0(&t, SG_PTR, (int16_t)x, (int16_t)y, (int16_t)attr);
 }
 
 static void base_sw(int32_t v)
@@ -1231,7 +1231,7 @@ static void run_286ee(int32_t idx)
     t.desc = TB_DESC;
     t.xtab = SW_XTAB;
     t.stage = &tb_stage;
-    sis_286ee(mem_image, &t, SG_PTR, (int8_t)idx);
+    sis_286ee(&t, SG_PTR, (int8_t)idx);
 }
 
 static void base_su(int32_t count, int32_t flag, int32_t s0, int32_t s1)
@@ -1258,7 +1258,7 @@ static void base_su(int32_t count, int32_t flag, int32_t s0, int32_t s1)
 
 static void run_28624(void)
 {
-    sis_28624(mem_image, &tb_stage);
+    sis_28624(&tb_stage);
 }
 
 /* $283C2 fixture map, mirroring tests/models/setup_model.py: a
@@ -5290,7 +5290,7 @@ int main(void)
         memset(&t, 0, sizeof t);
         t.desc = TB_DESC;
         t.stage = &tb_stage;
-        sis_28fde(mem_image, &t, 5, 7);
+        sis_28fde(&t, 5, 7);
         check((mem[TB_DESC] == 0x05u), "tb0b x");
         check((mem[TB_DESC + 1u] == 0x07u), "tb0b y");
         check((tb_stage.entry == 0x2572u), "tb0b entry");
@@ -5304,7 +5304,7 @@ int main(void)
         memset(&t, 0, sizeof t);
         t.desc = TB_DESC;
         t.stage = &tb_stage;
-        sis_28fde(mem_image, &t, -5, 7);
+        sis_28fde(&t, -5, 7);
         check((mem[TB_DESC] == 0xFBu), "tb0b a negative x narrows");
         check((tb_stage.arg == 0x3400u), "tb0b and still $3400");
     }
