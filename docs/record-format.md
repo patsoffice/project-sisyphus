@@ -521,6 +521,9 @@ Not established:
   the steel marbles, both settled 2026-12-17 by matching per-level
   spawn-list entry counts against a played game; the rest are open
 - why types 7, 8 and 9 share one array, and what distinguishes them
+- WHAT CREATES types 7, 8, 9 and `$0F`. Five arrays have a per-level
+  spawner of one recognisable shape and these two do not, so they are
+  made some other way entirely
 - why the strides are the sizes they are - whether each is the exact
   extent of its fields or carries slack
 - every field past the prefix in the kinds other than foes
@@ -659,8 +662,107 @@ NAMED.
 
 Not in the level data. The level directory at `$2BE00` holds six
 longs - `$2BEE2`, `$2C54C`, `$2CD9E`, `$2D648`, `$2DE1E`, `$2E790` -
-so every level blob begins at `$2BEE2` or later, while both spawn
-tables sit at `$2257A` and `$22706`, below all of them and reached by
-a hardcoded immediate rather than through the directory. They are
+so every level blob begins at `$2BEE2` or later, while ALL FIVE spawn
+tables - `$1DEC0`, `$2257A`, `$22706`, `$23D4A`, `$24AAE`, listed in
+the next section - sit below all of them and are reached by a
+hardcoded immediate rather than through the directory. They are
 per-level data, indexed by the level number, but they are not part of
 the level geometry.
+
+
+## Every per-level spawner, and where each object starts
+
+Found 2026-12-17 by searching the ROM for the shape both known
+spawners share - `MOVE.W $400394,D0`, `ASL.W #2`, `MOVEA.L #imm,A0` -
+which is five sites, not two:
+
+| code | table | array | what | entry |
+|---|---|---|---|---|
+| `$12E06` | `$1DEC0` | `$400A9C` | the 25 drive records | 6 bytes |
+| `$14C52` | `$2257A` | `$401302` | type 4, Munchers | 8 bytes |
+| `$15A1E` | `$22706` | `$4009A4` | type 2, steel marbles | 8 bytes |
+| `$17352` | `$23D4A` | `$401482` | type `$0E`, acid pools | 8 bytes |
+| `$1BBAE` | `$24AAE` | `$400018` | type 1, the players | - |
+
+**Types 7, 8, 9 (`$401890`) and `$0F` (`$4019F8`) have NO spawner of
+this shape.** Whatever creates them does it some other way, and that
+is still open.
+
+### The arrays are dimensioned to their busiest level
+
+Each array holds exactly as many records as its worst level spawns,
+which is a useful check on any future reading of these tables:
+
+| type | records | busiest level | entries there |
+|---|---|---|---|
+| 2 | 2 | level 2 | 2 |
+| 4 | 4 | level 6 | 4 |
+| `$0E` | 7 | level 3 | 1 + 6 in one wave |
+
+### Steel marbles and Munchers, which are static
+
+`def[0]`/`def[1]` is the spawn tile, and for these two the def comes
+straight from the entry, so the positions are fixed.
+
+| type | level | trigger span | def | spawn tile |
+|---|---|---|---|---|
+| 2 | 2 | `$00`..`$1F` | `$2276E` | (40,35) |
+| 2 | 2 | `$0F`..`$28` | `$227C2` | (57,69) |
+| 2 | 4 | `$0C`..`$23` | `$2280A` | (67,53) |
+| 2 | 6 | `$10`..`$30` | `$2283A` | (79,83) |
+| 4 | 2 | `$05`..`$1E` | `$2260A` | (51,45) |
+| 4 | 2 | `$05`..`$1F` | `$22642` | (45,51) |
+| 4 | 2 | `$06`..`$22` | `$2267A` | (61,51) |
+| 4 | 3 | `$01`..`$18` | `$22696` | (44,33) |
+| 4 | 3 | `$01`..`$18` | `$226AA` | (32,45) |
+| 4 | 6 | `$00`..`$19` | `$226BE` | (40,48) |
+| 4 | 6 | `$00`..`$19` | `$226DA` | (41,57) |
+| 4 | 6 | `$06`..`$20` | `$226EE` | (58,52) |
+| 4 | 6 | `$06`..`$20` | `$226FA` | (64,49) |
+
+Levels 1 and 5 spawn neither, and level 4 spawns no Munchers.
+
+### Acid pools spawn in WAVES, and level 3's are RANDOM
+
+`$17352` is the odd one out twice over.
+
+**One entry spawns several pools.** `$173A4` reads the entry's attr:
+`$05` sets the loop bound to 1, anything else to 6. The body from
+`$173F2` allocates a record per iteration and registers each with
+`$18E6C` type `$000E`, so a single entry fills a whole wave. Level 3
+has one `attr $05` entry and six `attr $06` ones; the first two fill
+all seven records, and the remaining five are LATER WAVES that spawn
+as earlier pools die and free a record - `$172C2` returning -1 is
+what stops a wave short.
+
+**Level 6's defs come from the entry**, at `+2`, through the second
+path at `$174AC`, which stores the pointer at `+$2C` and `+$30`:
+
+| level | trigger span | attr | spawn tile |
+|---|---|---|---|
+| 6 | `$00`..`$19` | `03` | (48,40) |
+| 6 | `$00`..`$19` | `03` | (50,43) |
+| 6 | `$06`..`$20` | `1E` | (50,59) |
+| 6 | `$06`..`$20` | `1E` | (56,66) |
+
+**Level 3's entries carry `+2 == 0`**, and take the first path, which
+picks a window into the pointer array at `$23D62` and walks it by
+index. The window depends on the attr AND ON A COIN FLIP:
+`$13A98(2)`, the bounded random helper documented in
+`docs/decomp-inventory.md` as an LFSR on the seed at `$4003A6`. So
+**level 3's acid pools are not in fixed places**:
+
+| attr | pools | coin 0 | coin 1 |
+|---|---|---|---|
+| `$05` | 1 | (62,60) | (61,59) |
+| `$06` | 6 | (71,66) (63,69) (64,68) (61,68) (67,70) (73,72) | (74,71) (73,70) (71,70) (61,67) (62,68) (64,68) |
+
+The flip is per entry, so a wave is internally consistent but two
+waves in one game need not agree.
+
+### What these tables do NOT give you
+
+The spawn tile is where an object APPEARS. The remaining nodes of its
+def graph are the network it then roams, so where something is at a
+given frame still needs the live record - `trace --movie` on
+`+$C`/`+$10`, not these tables.
