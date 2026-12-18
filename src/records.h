@@ -689,6 +689,38 @@ SIS_CT_ASSERT(sizeof(struct sis_hud_rec) == 0x0C);
 #define SIS_HUD_AT(f) ((uint32_t)offsetof(struct sis_hud_rec, f))
 #define SIS_HUD_STRIDE ((uint32_t)sizeof(struct sis_hud_rec))
 
+/* ---- the clock: a five-byte SUB-record, not an array entry ----
+ *
+ * $28C38's whole subject, and it appears TWO WAYS: embedded at +$6A of
+ * each animation record, where $28AB2's walk reaches it as `rec + 106`,
+ * and standing alone as the aux clock $28BF0 ticks. So this kind has no
+ * stride of its own and nothing indexes it - which is why the assert
+ * below pins sizeof at FIVE rather than rounding to six. Five is what
+ * is established; a sixth byte would be a guess about whatever follows,
+ * and the two instances have different things after them.
+ *
+ * A CASCADE OF THREE, read off $28C3E through $28C76: `tick` counts
+ * down and reloads to 5, carrying into `tenths`, which counts 9 down to
+ * 0 and carries into `count`. Each test is on SIGN and not zero, so a
+ * reload of 5 gives SIX steps - $28C4E is `bmi`, not `beq`. */
+struct sis_clock {
+    /* THE DISPLAYED COUNTER. Reaching -1 is what sets the expiry bit;
+     * $28C6E ORs bit 0 and FALLS THROUGH to bit 1, so an expiry
+     * reports both. */
+    uint8_t count[2];        /* +$0 */
+    uint8_t tenths;          /* +$2  9 down to 0 */
+    uint8_t unk_3;
+    /* $FF DISABLES THE WHOLE CASCADE, tested first at $28C3E, which is
+     * how both callers park a finished clock. */
+    uint8_t tick;            /* +$4 */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_clock, tenths) == 0x2);
+SIS_CT_ASSERT(offsetof(struct sis_clock, tick) == 0x4);
+SIS_CT_ASSERT(sizeof(struct sis_clock) == 0x5);
+
+#define SIS_CLOCK_AT(f) ((uint32_t)offsetof(struct sis_clock, f))
+
 /* ---- the actor record: four on a $60 stride at $401302 ----
  *
  * $1493C holds the base as an immediate and steps it by $60 four

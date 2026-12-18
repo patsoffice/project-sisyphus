@@ -314,7 +314,10 @@ static int32_t clock_tick(uint16_t w, uint8_t b2, uint8_t b4)
     wr_w(V_CREC, w);
     mem[V_CREC + 2u] = b2;
     mem[V_CREC + 4u] = b4;
-    return sis_28c38(V_CREC);
+    /* `mem + V_CREC`, not SIS_AT: this file defines its own rd_w and
+     * wr_w and so never includes membus.h - which is the same reason
+     * vblank.h forward-declares the record instead of including it. */
+    return sis_28c38((struct sis_clock *)(mem + V_CREC));
 }
 
 static void t_28c38(void)

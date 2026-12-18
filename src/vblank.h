@@ -19,6 +19,10 @@
 #include "slots.h"
 #include "sysctl.h"
 
+/* A FORWARD DECLARATION, not an include, for the reason slots.h gives:
+ * a pointer parameter needs only the tag. */
+struct sis_clock;
+
 /* The per-player record walk both animation publishers share. On
  * the board the records start at $400018 on a 226-byte stride and
  * the count is the word at $400396.
@@ -140,7 +144,11 @@ void sis_2893c(void);
  * Answers a bit mask: 2 when the word moved, and 3 when the word
  * reached -1. $28C68 ORs in bit 0 and then FALLS THROUGH to the
  * bit 1 OR, so -1 always carries both. */
-int32_t sis_28c38(uint32_t rec);
+/* THE CLOCK SUB-RECORD, five bytes, which records.h declares with the
+ * instruction behind each field. It is not an array entry: the walk
+ * reaches one embedded at +$6A of an animation record and $28BF0 ticks
+ * a standalone one, so nothing indexes it and it has no stride. */
+int32_t sis_28c38(struct sis_clock *r);
 
 /* $26D4E: a two-level counter that pushes onto the $26B66 queue
  * each time it carries.

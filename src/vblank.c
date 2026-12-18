@@ -5,6 +5,7 @@
 
 #include "membus.h"
 #include "memmap.h"
+#include "records.h"
 
 #include "slots.h"
 
@@ -155,28 +156,27 @@ void sis_2893c(void)
  * one is a loud SEGV under ASan; a STALE one left by an earlier block
  * is a quiet wrong answer, which is why the blocks say so in a comment.
  */
-int32_t sis_28c38(uint32_t rec)
+int32_t sis_28c38(struct sis_clock *r)
 {
-    uint8_t *r = SIS_AT(rec);
     uint8_t flags = 0;
 
     /* $28C3E: $FF disables the whole countdown. */
-    if (r[4] != 0xFFu) {
-        r[4] = (uint8_t)(r[4] - 1u);
+    if (r->tick != 0xFFu) {
+        r->tick = (uint8_t)(r->tick - 1u);
 
         /* $28C4E tests for SIGN, not zero, so 5 gives six steps. */
         // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-        if ((int8_t)r[4] < 0) {
-            r[4] = 5;
-            r[2] = (uint8_t)(r[2] - 1u);
+        if ((int8_t)r->tick < 0) {
+            r->tick = 5;
+            r->tenths = (uint8_t)(r->tenths - 1u);
 
             // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-            if ((int8_t)r[2] < 0) {
-                r[2] = 9;
-                wr_be16(r, (uint16_t)(rd_be16(r) - 1u));
+            if ((int8_t)r->tenths < 0) {
+                r->tenths = 9;
+                wr_be16(r->count, (uint16_t)(rd_be16(r->count) - 1u));
 
                 /* $28C6E ORs bit 0 and FALLS THROUGH to bit 1. */
-                if ((int16_t)rd_be16(r) == -1)
+                if ((int16_t)rd_be16(r->count) == -1)
                     flags = (uint8_t)(flags | 1u);
                 flags = (uint8_t)(flags | 2u);
             }
@@ -529,7 +529,7 @@ void sis_28a96(uint8_t *mem, const struct sis_pclock *p)
         if (mem[r + 26u] == 8u) {
             pub_slot = 1;
         } else {
-            bits = sis_28c38(last);
+            bits = sis_28c38((struct sis_clock *)SIS_AT(last));
 
             if ((bits & 1) != 0) {
                 mem[r + 24u] = 2;
@@ -573,7 +573,7 @@ void sis_28a96(uint8_t *mem, const struct sis_pclock *p)
     }
 
     /* $28BF0: one more clock, on its own record. */
-    bits = sis_28c38(p->aux);
+    bits = sis_28c38((struct sis_clock *)SIS_AT(p->aux));
     if ((bits & 1) != 0)
         mem[p->aux + 4u] = 0xFF;
     if ((bits & 2) != 0 &&
