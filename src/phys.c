@@ -633,19 +633,37 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                     if (s7 + 0x10 < (int)h) {
                         goto fallback;
                     }
-                    /* THE DIVERGENCE IS THIS TEST, proven rather than
-                     * inferred: on record $401A68 our operands are
-                     * local_c 267 and h -448, so 251 <= -448 is false
-                     * and the arm is skipped on all three rows, while
-                     * the ROM's $26972 BLT falls through on all three.
-                     * For Atari, h >= local_c - $10.
+                    /* THIS TEST IS WHERE $19E42's LAST BYTE LIVES: our
+                     * side never enters the arm, where the ROM's
+                     * $26972 BLT falls through on all three rows. That
+                     * much is counted, not reasoned - see
+                     * oracle_effects.rhai.
                      *
-                     * h IS THE SUSPECT, being sis_height's answer minus
-                     * s19 - a table lookup and a scroll - where local_c
-                     * is carried in. $26940's `sub.w -$C(A6),D7` then
-                     * `move.w D7,-$A(A6)` is the ROM's own h, so D7 is
-                     * what sis_height should be returning.
-                     * project-sisyphus-zuc7. */
+                     * THE ROM'S SIDE IS MEASURED. Stepping its planted
+                     * call to $26600 and $26970: A1 is the record
+                     * itself ($401A68), w(+$20) is $00D0 and w(+$22)
+                     * $0146, giving local_c 318 and h 310, and the arm
+                     * is taken all three rows.
+                     *
+                     * OURS IS NOT YET COMPARABLE, and that is the trap
+                     * to avoid repeating. Probed values of local_c 267
+                     * and h -448 were read at the effects oracle's
+                     * probe 3, which counts only calls that WRITE - a
+                     * different call instance in a different game
+                     * state. Setting them beside the ROM's as though
+                     * paired is what produced a "both operands differ"
+                     * reading that the oracle contradicts: it reports
+                     * only $40098B, so rec+$22 AGREES, so the packs
+                     * agree, so 267 was simply measured somewhere else.
+                     *
+                     * THE FORMULAS ARE RIGHT either way - $265FE..
+                     * $26612 is count 3, s7base $10, s8 = w(rec+$20)+3,
+                     * local_c = w(rec+$22)-8, exactly the kind-3 block
+                     * above.
+                     *
+                     * NEXT: take both operands from ONE snapshot, the
+                     * way the oracle takes its writes. Anything else
+                     * compares two moments. project-sisyphus-zuc7. */
                     if ((int)local_c - 0x10 <= (int)h) {
                         int16_t h2;
                         int i15;
