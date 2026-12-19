@@ -394,20 +394,15 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
      * four bytes unwritten, which is half of what a planted $19E42
      * disagreed with the ROM about. */
     at_put32(SIS_SIGHT_CUR_ADDR, SIS_OFF(cur));
-    /* SEEDED FROM THE CELL, not from the caller's zero. The ROM has no
-     * local to initialise - $264C0 puts $400988's address in the frame
-     * and every read and write of parity goes through it - so a call
-     * STARTS from whatever the last one left there. sis_19e42 and
-     * sis_150d0 both build `st` fresh with parity 0, which is only
-     * right when the previous scan happened to end on 0, and $264AA
-     * has several callers.
-     *
-     * IT DID NOT CLOSE $19E42's REMAINING BYTE either - that was the
-     * fourth theory about it and the fourth to be wrong. Kept on the
-     * same ground as the two writes above: the cell IS the storage,
-     * $264C0 stores its address and nothing initialises it, so a local
-     * starting at zero is the port's invention and not the ROM's. */
-    st->parity = (int)at_u32(SIS_SIGHT_PARITY_ADDR);
+    /* NOT SEEDED FROM THE CELL, and that was tried. Reading $400988
+     * into st->parity at entry is arguably the faithful thing - the ROM
+     * has no local, $264C0 puts that cell's address in the frame and
+     * nothing initialises it - but it closed nothing, and it makes the
+     * cell an INPUT, which cost a diagnosis: probing the write sequence
+     * by writing marker values into it then fed those markers back as
+     * the next call's parity, and the row window moved between runs
+     * because of it. A cell the port only ever writes cannot confound a
+     * probe through it; one it reads can. */
     /* ONE WORD PER ENTRY, STEPPING SIX, and the ROM says so at $264F6:
      * `clr.w (A0)` then `addq.l #6,A0`. emit3(&cur, 0, 0, 0) cleared
      * all THREE words of each triple, which wrote the 2nd and 3rd of
@@ -638,6 +633,19 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                     if (s7 + 0x10 < (int)h) {
                         goto fallback;
                     }
+                    /* THE DIVERGENCE IS THIS TEST, proven rather than
+                     * inferred: on record $401A68 our operands are
+                     * local_c 267 and h -448, so 251 <= -448 is false
+                     * and the arm is skipped on all three rows, while
+                     * the ROM's $26972 BLT falls through on all three.
+                     * For Atari, h >= local_c - $10.
+                     *
+                     * h IS THE SUSPECT, being sis_height's answer minus
+                     * s19 - a table lookup and a scroll - where local_c
+                     * is carried in. $26940's `sub.w -$C(A6),D7` then
+                     * `move.w D7,-$A(A6)` is the ROM's own h, so D7 is
+                     * what sis_height should be returning.
+                     * project-sisyphus-zuc7. */
                     if ((int)local_c - 0x10 <= (int)h) {
                         int16_t h2;
                         int i15;
@@ -672,10 +680,9 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                         st->parity ^= 1;
                         at_put32(SIS_SIGHT_PARITY_ADDR,
                                  (uint32_t)st->parity);
-                        s19 = (int16_t)(s19 + 4);
                         h2 = sis_height(t, (uint16_t)(l6 + 1u),
                                         (int16_t)r, 2, st->parity);
-                        i15 = (int)h2 - (int)s19;
+                        i15 = (int)h2 - ((int)s19 + 4);
 
                         if ((int)local_c < i15 ||
                             (int)local_c < (int)h) {

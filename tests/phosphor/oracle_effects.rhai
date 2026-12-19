@@ -499,13 +499,30 @@ let rows = [
 // half as many assign/flip pairs, and the record writes agree anyway
 // because the rows it skips emit nothing.
 //
-// NEXT STEP is therefore to count ITERATIONS, not to reason about the
-// flip: mark the two sites apart (different values, or -fno-crossjump
-// on this one function) so the sequence says which fired, then compare
-// against $26900..$26AC2's loop structure. Four theories have been
-// wrong here - a carried cursor, the flip's position, the sound
-// delivery, a seeded parity - and each was wrong because it was
-// reasoned rather than counted.
+// COUNTED, AND THE TEST IS FOUND. Marking the two sites apart by VALUE
+// - the PC cannot do it, because at_put32 is a static inline and the
+// traced PC is its own store, shared by every caller at every -O level
+// - shows our side running the assignment three times and THE FLIP NOT
+// ONCE. So the arm behind `local_c - 0x10 <= h` is never entered where
+// the ROM's $26972 BLT falls through on all three rows.
+//
+// THE OPERANDS, probed whole: local_c 267 and h -448, so 251 <= -448 is
+// false. For Atari, h >= local_c - $10. h is the suspect - it is
+// sis_height's answer minus s19, a table lookup and a scroll, where
+// local_c is carried in - and $26940's `sub.w -$C(A6),D7` then
+// `move.w D7,-$A(A6)` is the ROM's own h, so D7 is what sis_height
+// should return. src/phys.c carries this at the test.
+//
+// TWO TRAPS COST A RUN EACH, noted so the next probe avoids them:
+// seeding st->parity from the cell makes it an INPUT, so marker values
+// written through it come back as the next call's parity and the row
+// window moves between runs; and two adjacent at_put32 calls to one
+// address lose the first to dead-store elimination, so a probe can
+// carry ONE value per point.
+//
+// Five theories were wrong before this - a carried cursor, the flip's
+// position, the sound delivery, a seeded parity, a persisting s19 -
+// and every one was reasoned rather than counted.
 //
 // The rest of what is known, read off the board:
 //
