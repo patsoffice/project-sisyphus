@@ -2500,7 +2500,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  *
  * rom3_foepub serves the $1BB08 publish and sis_board_respawn the
  * ground query, both already here for the foe chain. */
-/* BOTH SHIMS ARE WITHHELD, and this is the THIRD first-board-run in a
+/* BOTH SHIMS WERE WITHHELD, and this is the THIRD first-board-run in a
  * row to diverge - after $28232 and $1844A. $19E42's row reported 33 of
  * 60 probes differing, 20 bytes each, and the shape says the two sides
  * take DIFFERENT ARMS rather than computing a different value: on the

@@ -419,28 +419,37 @@ let rows = [
     },
 ];
 
+// NO `unreachable` HERE: unlike ab_sub, this oracle resolves the shim
+// before anything else, so a row for an unsubstituted routine throws
+// rather than being skipped. A withheld routine has to be a note.
+
 // THE TYPE $0F PAIR IS NOT HERE, and the rows were written and run
 // rather than reasoned away. A call census found the window first this
 // time: $19E42 takes 0 calls in the whole of attract against 6398 under
 // the recording, first at frame 10736, and $19BAA 5367 from frame 179
 // with its body live only inside the level 5 window.
 //
-// $19E42's row reported 33 of 60 probes differing, 20 bytes each, and
-// THE ADDRESSES NAMED THE CAUSE. The ROM writes 4 bytes at $40074E and
-// 4 at $400988 and ours writes neither; phys.h says what those are -
-// "the $40074E build cursor it advances three words at a time, and the
-// $400988 parity bit". struct sis_sstate holds both IN A LOCAL that
-// sis_19e42 resets per call, so our cursor restarts where the ROM's
-// carries across, the two scans emit a different number of rows, and
-// our record writes land at +$28, +$2E and +$34 where the ROM's do not.
+// $19E42's ROW FOUND THREE REAL PORT BUGS before it was taken out, and
+// that is the record worth keeping. It opened at 33 of 60 probes
+// differing on 20 bytes each, and each round of addresses named the
+// next cause - every one read off $264AA's own instructions:
 //
-// A PORT-INVENTED CELL CANNOT BE COMPARED against a ROM that writes a
-// real one, which is the general shape of this and worth recognising
-// before reading a diff as a logic bug. The arm test and the record
-// typing were both checked and are faithful.
+//   20 -> 3   the emit cursor belongs in $40074E and the parity in
+//             $400988 ($264BA, $264C0), which the port held only in a
+//             local, and the zero prologue clears ONE word per
+//             six-byte triple ($264F6) where emit3(&cur, 0, 0, 0)
+//             cleared three.
+//    3 -> 1   the parity cell is a LONG, not a word: ours put the 1 at
+//             $400989 where the ROM puts it at $40098B.
 //
-// SO NEITHER IS SUBSTITUTED and neither has a shim to plant, which is
-// why the rows are a note instead. Filed as project-sisyphus-zuc7.
+// ONE BYTE IS STILL OPEN. 23 of 60 probes differ on $40098B alone - the
+// ROM leaving 0 and ours 1 - and only on the SECOND record: probes 3,
+// 7, 11 and so on, never 1, 5, 9. So the parity our scan ends on
+// differs from the ROM's for that record and the cause is not found.
+//
+// SO NEITHER IS SUBSTITUTED, and the three fixes are in and green
+// without them. Filed as project-sisyphus-zuc7. Put the row back the
+// moment that byte is understood: it is written and it works.
 //
 // $19A40, the planter, would not have earned a row either way: 86 calls,
 // and it writes only when it finds a free record, which is $14C46's

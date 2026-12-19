@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
 #include "phys.h"
 
 static int failures = 0;
@@ -171,8 +172,13 @@ static void check_trips(const char *label, const uint8_t *slot,
 int main(void)
 {
     /* Heap image: an out-of-range offset meets an ASan redzone
-     * and aborts instead of landing in .bss padding. */
-    uint8_t *mem = calloc(0x2000u, 1u);
+     * and aborts instead of landing in .bss padding.
+     *
+     * SIZED TO THE REAL CELLS NOW. sis_sight writes its emit cursor to
+     * $40074E and its parity to $400988, the two $264AA keeps in RAM,
+     * so a 0x2000 image met SIS_AT with a null base and took a SEGV.
+     * Demand-paged, so the untouched middle costs nothing. */
+    uint8_t *mem = calloc(0x400990u + 0x10u, 1u);
     static int16_t sums[128];
     static uint8_t slot[0x100];
     struct sis_sight t;
@@ -182,6 +188,8 @@ int main(void)
         printf("no memory for image\n");
         return 1;
     }
+    /* The base SIS_AT adds for the two cells sis_sight reaches. */
+    sis_host_image = mem;
     static const uint16_t wantA[][3] = {
         { 0x0077, 0x0000, 0x0000 },
         { 0x0077, 0x0008, 0x0000 },

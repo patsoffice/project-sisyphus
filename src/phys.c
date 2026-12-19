@@ -356,6 +356,12 @@ int16_t sis_height(const struct sis_sight *t, uint16_t x,
     return 0;
 }
 
+/* $264AA's own two state cells, both ROM immediates in its prologue:
+ * $264BA loads the cursor's address into A3 and $264C0 stores the
+ * parity cell's address into the frame. Neither has a map cell. */
+#define SIS_SIGHT_CUR_ADDR 0x40074Eu
+#define SIS_SIGHT_PARITY_ADDR 0x400988u
+
 void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                struct sis_sstate *st, const struct sis_sight *t)
 {
@@ -382,8 +388,27 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
         cur = (uint8_t *)rec + 0x26;
     }
     count = kind > 2 ? 3 : 5;
+    /* THE CURSOR IS A RAM CELL, not a register: $264BA loads $40074E
+     * into A3 and $264D4, $264E4 and $264EC each store the chosen
+     * destination through it. Holding it only in a local left those
+     * four bytes unwritten, which is half of what a planted $19E42
+     * disagreed with the ROM about. */
+    at_put32(SIS_SIGHT_CUR_ADDR, SIS_OFF(cur));
+    /* ONE WORD PER ENTRY, STEPPING SIX, and the ROM says so at $264F6:
+     * `clr.w (A0)` then `addq.l #6,A0`. emit3(&cur, 0, 0, 0) cleared
+     * all THREE words of each triple, which wrote the 2nd and 3rd of
+     * each - bytes the ROM never touches, and what a planted $19E42
+     * disagreed with it about.
+     *
+     * STILL ADVANCING `cur`, and that was checked rather than assumed:
+     * the ROM's zero loop leaves A0 past the run too, and the emits
+     * below continue from there. Zeroing through a COPY and leaving
+     * `cur` at the start was tried first and took every emit row in
+     * test_sight to zero, which is the port telling you the same
+     * thing. */
     for (r = 0; r < count; ++r) {
-        emit3(&cur, 0, 0, 0);
+        wr_be16(cur, 0);
+        cur += 6;
     }
     if (kind == 0) {
         uint8_t mode = slot[0x1A];
@@ -576,6 +601,20 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                         l6 = (uint16_t)(l6 + 1u);
                     }
                     st->parity = (int)((l6 ^ (uint16_t)r) & 1u);
+                    /* THE PARITY IS A RAM CELL TOO - $264C0 puts
+                     * $400988's address in the frame and the ROM works
+                     * through it, so every change to it lands in RAM.
+                     * `st->parity` stays the working copy; this keeps
+                     * the cell in step with it.
+                     *
+                     * A LONG, AND THE BOARD SAID SO: written as a word
+                     * first, the row still differed on three bytes -
+                     * the ROM writing $400989 where ours wrote nothing
+                     * and $40098B where ours put the 1. Four bytes at
+                     * $400988 with the value in the last of them is a
+                     * long, which is also what `int parity` is. */
+                    at_put32(SIS_SIGHT_PARITY_ADDR,
+                             (uint32_t)st->parity);
                     s19 = (int16_t)((int16_t)l6 * 4 - t->scroll);
                 }
                 {
@@ -600,7 +639,17 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                                 int16_t le = h;
                                 int16_t se = (int16_t)i15;
 
+                                /* The toggle lands in the cell too, on
+                                 * the same reading as above - the ROM
+                                 * works through the frame pointer, so
+                                 * every change to parity is a store.
+                                 * TAKING THIS WRITE OUT CHANGED NOTHING
+                                 * on the board, which means no probe in
+                                 * the window reaches this arm and the
+                                 * question is open, not settled. */
                                 st->parity ^= 1;
+                                at_put32(SIS_SIGHT_PARITY_ADDR,
+                                         (uint32_t)st->parity);
                                 if (st->parity == 0) {
                                     le = (int16_t)i15;
                                     se = h;
