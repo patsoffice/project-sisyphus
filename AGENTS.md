@@ -175,10 +175,21 @@ something is FAILING run only the failing thing:
 - THE WHOLE GATE SET IS UNDER A MINUTE NOW, so running it before
   a commit costs little: `make all check check-oracle
   check-snapshot check-effects audit analyze lint-c lint-python
-  check-phosphor check-sub check-cycles MAME_ROMS=...` is about
-  two minutes as ONE invocation. The Makefile defaults to `-j8`,
-  so no flag is needed; pass `-j1` to serialize a parallel
-  failure for reading.
+  check-phosphor check-sub check-cycles check-cycles-planted
+  MAME_ROMS=...` is about four minutes as ONE invocation. The
+  Makefile defaults to `-j8`, so no flag is needed; pass `-j1` to
+  serialize a parallel failure for reading.
+- check-cycles-planted COSTS WHAT check-cycles CANNOT REACH. A
+  routine gated on the level word - $1912C at 4, $1844A at 3 -
+  runs in neither attract nor the diagnostic menu, and driving two
+  machines from the all-levels recording puts them on DIFFERENT
+  LEVELS, so their costs are of different work: $1912C first read
+  0.03x that way, our gate check against Atari's full walk. This
+  plants both calls from one snapshot of the stock set, which
+  carries Atari's unpatched entry and the ROM3 chips at once.
+  Unlike check-cycles it can FAIL, because a planted call that
+  misses its sentinel is a broken measurement and a broken
+  measurement that prints a number is worse than none.
 - check-effects is the SNAPSHOT-CALL ORACLE: it plants the call
   from the ROM's own snapshot so both runs see identical input,
   and compares EVERY write below the stack floor rather than the

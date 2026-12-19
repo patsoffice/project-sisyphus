@@ -1953,6 +1953,27 @@ fn routines(AT, LEN) {
         "warmup": 400,
         "answer": false
     },
+    // $1912C AND $1844A CANNOT BE COSTED HERE, and cost-only rows for
+    // them were written, run and taken out rather than reasoned away.
+    // Both are gated on the level word - 4 and 3 - so neither runs in
+    // attract or the diagnostic menu, and the all-levels recording was
+    // the obvious way in. `abtest: false` looked like the right shape
+    // too: ab_cycles has no abtest check because cost does not need the
+    // two runs to agree.
+    //
+    // IT DOES NEED THEM ON THE SAME LEVEL. Warmed 9040 frames, the
+    // control machine reads level word 4 and the SUBSTITUTED machine
+    // reads 1 - the open-loop drift in a played game is wide enough to
+    // put the two builds in different levels entirely. So our port
+    // returned on its gate while Atari's walked nine records, and the
+    // row reported $1912C at 0.03x: a gate check against a full walk,
+    // which is a vacuous number and worse than none.
+    //
+    // THE TOLERANCE HAS A LIMIT, and this is where it is: drift that
+    // only shifts WHEN a routine runs is survivable for cost, and drift
+    // that changes WHICH BRANCH runs is not. Costing these needs an
+    // instrument that plants both calls from one snapshot, the way
+    // make check-effects does. project-sisyphus-bb80 carries it.
     #{
         "name": "189E2",
         "control": 0x189E2,

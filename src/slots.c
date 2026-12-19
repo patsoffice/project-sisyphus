@@ -5103,6 +5103,13 @@ void sis_28232(const struct sis_28232 *t)
  * so attract never enters it and no row in routines.rhai can - the same
  * shape as $1912C on level 5. oracle_effects covers it from the
  * recording. */
+/* -O2 IS WRONG HERE, measured against the ROM's 205 cycles: 281 at the
+ * file's -Os and 313 with it. Both lose to Atari on a routine that is
+ * mostly a 36-record scan finding nothing to do, and -O2 loses by more.
+ *
+ * MEASURED AT ALL ONLY BY cycles_planted.rhai: this is gated on the
+ * level word holding 3, so ab_cycles cannot reach it and the figure did
+ * not exist when the routine shipped. */
 void sis_1844a(const struct sis_1844a *t)
 {
     uint8_t *mem = t->mem;

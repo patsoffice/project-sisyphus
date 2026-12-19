@@ -135,8 +135,28 @@ fn cycles_at(m, at, port, calls, ceiling, label) {
     let seen = [];
     let wrap = [];
     while seen.len() < calls {
+        // IN 60-FRAME HOPS, because run_until will not take a larger
+        // max_frames - it throws above 60, which is filed as mzw1 - and
+        // a routine can be sparser than that. A single wait reported
+        // $1912C as "not reached" when its first call after a 9040
+        // warmup is at frame 9332, nearly 300 frames out.
+        //
+        // NO ROW NEEDS THIS TODAY, which is worth saying: it was added
+        // for $1912C and that row is gone, for a reason routines.rhai
+        // gives. It stays because "not reached" on a merely SPARSE
+        // routine is a wrong answer, and the next one will hit it.
+        //
+        // The budget is eight hops, about 480 frames - bounded, so an
+        // unreachable row still reports "not reached" rather than
+        // spinning to the end of the recording.
         let ok = true;
-        try { m.run_until(0, [at], 60); } catch { ok = false; }
+        let hops = 0;
+        while hops < 8 {
+            ok = true;
+            try { m.run_until(0, [at], 60); } catch { ok = false; }
+            hops += 1;
+            if ok && m.regs(0)["PC"] == at { break; }
+        }
         if !ok || m.regs(0)["PC"] != at { break; }
         let ret = rd_l(m, m.regs(0)["A7"]);
         let n = 0;
@@ -283,10 +303,31 @@ fn diag_movie() {
     "tests/phosphor/movies/marblemadness-diag-7450.phmi"
 }
 
+// THE WHOLE GAME, AND IT DOES NOT SERVE A LEVEL-GATED ROUTINE. This was
+// added to cost $1912C and $1844A, which are gated on the level word at
+// 4 and 3 and so run in neither attract nor the diagnostic menu, and it
+// does not work: warmed 9040 frames the control machine reads level
+// word 4 and the substituted machine reads 1. The open-loop drift in a
+// played game is wide enough to put the two builds in DIFFERENT LEVELS,
+// so our port returns on its gate while Atari's walks nine records and
+// the ratio compares a gate check with a full walk.
+//
+// That is where the `abtest: false` tolerance ends: drift that shifts
+// WHEN a routine runs is survivable for cost, drift that changes WHICH
+// BRANCH runs is not. Kept because the loader is correct and harmless
+// and a future row may want a recording for a reason other than a level
+// gate; routines.rhai says why no row uses it today.
+// project-sisyphus-bb80.
+fn game_movie() {
+    "tests/phosphor/movies/marblemadness-all-levels-highscore.phmi"
+}
+
 fn measure(set, r, shim, elf, calls, warmup, ceiling) {
     let m = open_lenient("marblemadness", set);
     if r.movie == "diag" {
         m.load_movie_lenient(diag_movie());
+    } else if r.movie == "all_levels" {
+        m.load_movie_lenient(game_movie());
     }
     let at = r.control;
     let port = ();

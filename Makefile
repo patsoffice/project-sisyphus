@@ -787,6 +787,24 @@ check-cycles: $(CYCLE_LOGS)
 	@python3 tools/ab_summary.py --kind cycles --expect "$(SUB_SEL)" \
 		$(CYCLE_LOGS)
 
+# The cost of a routine check-cycles CANNOT REACH. A routine gated on
+# the level word runs in neither attract nor the diagnostic menu, and
+# driving two machines from the all-levels recording puts them on
+# different levels - so their costs are of different work, which is how
+# $1912C first read 0.03x. This plants both calls from ONE snapshot of
+# the stock set, which carries Atari's unpatched entry and the ROM3
+# chips at once, so the gate resolves the same way for both.
+#
+# NOT report-only, unlike check-cycles: this one can FAIL, because a
+# planted call that never reaches its sentinel or a routine whose
+# snapshot is on the wrong level is a broken measurement rather than a
+# slow one, and a broken measurement that prints a number is worse than
+# none. The ratios themselves are still information, not a threshold.
+.PHONY: check-cycles-planted
+check-cycles-planted: $(ROM3_ELF) $(ROMSET_STOCK)
+	phosphor-script run tests/phosphor/cycles_planted.rhai \
+		--machine marblemadness $(MAME_ROMS)
+
 # Boot the port as a cartridge. Separate from check-phosphor because
 # it is the only check that runs OUR image rather than planting calls
 # into the real ROM, and because our eight chips carry our CRCs, so

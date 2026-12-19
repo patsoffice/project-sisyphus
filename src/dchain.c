@@ -641,6 +641,16 @@ static int walk_step(struct sis_t789_rec *r)
  * level and this wants 4, so the whole routine runs on LEVEL 5 and
  * nowhere else. Attract never reaches it, which is why it had no board
  * coverage of any kind until a recorded game supplied one. */
+/* -O2 EARNS ITS PLACE, measured against the ROM's 5735 cycles: 4863 at
+ * the file's -Os and 3439 with it, so 0.85x becomes 0.59x. Nine records
+ * with a three-way split each is enough body for it to work on.
+ *
+ * MEASURED AT ALL ONLY BY cycles_planted.rhai, which plants both calls
+ * from one snapshot. This routine is gated on the level word holding 4,
+ * so ab_cycles cannot reach it - it shipped with no figure, and the
+ * first attempt at one read 0.03x by costing our gate check against
+ * Atari's full walk. */
+__attribute__((optimize("O2")))
 void sis_1912c(const struct sis_1912c *t)
 {
     struct sis_t789_rec *tab =
