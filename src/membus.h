@@ -336,4 +336,13 @@ static inline void at_put32(uint32_t a, uint32_t v)
     wr_be32(SIS_AT(a), v);
 }
 
+/* at_b's other half, which was missing: the read side had all four
+ * widths and the write side had only two, so a routine writing a BYTE
+ * absolutely had no way to say so. $28232's banner buffer is the first
+ * to need it. */
+static inline void at_putb(uint32_t a, uint8_t v)
+{
+    *SIS_AT(a) = v;
+}
+
 #endif /* SISYPHUS_MEMBUS_H */

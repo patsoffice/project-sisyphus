@@ -1890,6 +1890,69 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        // $28232, THE FRACTION BANNER: read the index word, blit two
+        // table-chosen strings and two fixed ones, then render the
+        // $4003EA word as N and N-twelfths into the buffer the
+        // descriptor at $400428 points at.
+        //
+        // NO ARGUMENTS, and all eight of its addresses are ROM
+        // immediates in the routine - $2823C, $28242, $2824A, $2826C,
+        // $28290, $282AE, $282C6 and $282CE - so there is nothing on
+        // the stack for `inputs` to read and nothing a caller chose.
+        //
+        // DENSE IN ATTRACT, unlike the last two routines done: 313
+        // calls by frame 1001 and thousands across the demo, measured
+        // with a call census, so an ordinary row works where $1912C
+        // and $1844A needed a recorded game.
+        //
+        // WITNESSED AT THE FRACTION BUFFER, which is where the only
+        // work that lands in RAM goes - the blits leave through the
+        // BIOS, which a row cannot see. `after` reads the five bytes
+        // the banner writes: the leading space, the three the remainder
+        // spells, and the terminator.
+        //
+        // $4006E2 IS THAT BUFFER, AND IT IS READ OFF THE BOARD, not
+        // derived: the routine reaches it as at_u32($400428 + 2), a
+        // pointer an `after` spec cannot follow, so the address had to
+        // come from somewhere. At frame 600 the descriptor holds
+        // `23 1C 00 40 | 00 40 06 E2`, so +2 is $4006E2 - inside the
+        // display block, at +$78. Teeth-tested, which is what makes the
+        // address trustworthy rather than the reading: changing the
+        // leading space from $20 to $21 FAILS the row, so the window
+        // reaches the write and $4006E2 is where it lands.
+        //
+        // THE FRACTION TABLE ITSELF IS NOT COVERED HERE, and the second
+        // teeth test is why it is said rather than assumed: rewriting
+        // the `1/2` entry as `1/3` leaves the row GREEN. So no call in
+        // this window has a remainder of 6, and probably none has any
+        // of the five the table spells - the banner shows three spaces
+        // throughout attract. diff_28232's vectors and the eight host
+        // cases are what carry the table.
+        //
+        // THE ROW IS HERE AND THE ROUTINE IS NOT SUBSTITUTED, which is
+        // not the usual pairing. Substituting it turned $28624's row
+        // red - 55 of its 60 calls - on a written region that reads
+        // $211C under Atari and $302 under ours, with the arguments,
+        // the reads and the answer all identical on both. So our
+        // $28232 writes something Atari's does not, somewhere
+        // $28624 can see, and THIS row cannot see it: the buffer at
+        // $4006E2 agrees on all 60. Filed as project-sisyphus-bs3w.
+        //
+        // Kept because it is worth having the moment the port is
+        // fixed, and because a neighbouring row catching what a
+        // routine's own row missed is the useful part of the story.
+        "name": "28232",
+        "control": 0x28232,
+        "port": "sis_28232",
+        "unreachable": true,
+        "nargs": 0,
+        "inputs": [[AT.sis_snd_timer, 2]],
+        "outputs": [],
+        "after": [[0x4006E2, 5]],
+        "warmup": 400,
+        "answer": false
+    },
+    #{
         "name": "189E2",
         "control": 0x189E2,
         "watch": "sis_189e2",

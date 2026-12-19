@@ -435,16 +435,10 @@ void sis_1844a(const struct sis_1844a *t);
  * spaces for anything else. The string is written through the
  * POINTER the descriptor holds at +2, after a leading space,
  * which is the convention every text descriptor here uses. */
+/* ONE FIELD, and it is not an address: all eight cells this held were
+ * ROM immediates in $28232 itself, so src/slots.c names them and the
+ * routine reaches them. The blit witness is ours. */
 struct sis_28232 {
-    uint8_t *mem;
-    uint32_t setup;   /* $400392 */
-    uint32_t idx;     /* $4003DE */
-    uint32_t frac;    /* $4003EA */
-    uint32_t desc;    /* $400428 */
-    uint32_t tab0;    /* $23C04 */
-    uint32_t tab1;    /* $23C18 */
-    uint32_t str0;    /* $228CA */
-    uint32_t str1;    /* $228D6 */
     struct bios_blit *stage;
 };
 

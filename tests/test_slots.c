@@ -3149,14 +3149,20 @@ int main(void)
          * sequence and the two gates; these own the fraction
          * strings, which it cannot reach without staging a BIOS
          * descriptor it has no business staging. */
-#define BN_SETUP 0x100u
-#define BN_IDX 0x102u
-#define BN_FRAC 0x104u
-#define BN_DESC 0x110u
+/* THE REAL ADDRESSES, every one: sis_28232 reaches all eight itself
+ * now, so a fixture alias would be read by nothing. The two tables are
+ * in ROM at $23C04 and $23C18, which this image spans because it is the
+ * 4MB one - a 0x400 array could not hold a $40xxxx cell at all. BN_BUF
+ * stays a low scratch address because it is only ever reached through
+ * the pointer the descriptor holds. */
+#define BN_SETUP 0x400392u
+#define BN_IDX 0x4003DEu
+#define BN_FRAC 0x4003EAu
+#define BN_DESC 0x400428u
 #define BN_BUF 0x140u
-#define BN_TAB0 0x200u
-#define BN_TAB1 0x240u
-        static uint8_t mem[0x400];
+#define BN_TAB0 0x23C04u
+#define BN_TAB1 0x23C18u
+        uint8_t *mem = host_image();
         struct sis_28232 bn;
         struct bios_blit st;
         static const struct { int16_t rem; const char *s; } want[] = {
@@ -3167,19 +3173,18 @@ int main(void)
         unsigned int k;
 
         for (k = 0; k < sizeof want / sizeof want[0]; k++) {
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            /* Clears only the cells this case uses: the image is 4MB
+             * and demand-paged, so zeroing the whole of it per case
+             * would cost more than the test. */
+            put16(mem, BN_SETUP, 0);
+            put16(mem, BN_IDX, 0);
+            put16(mem, BN_FRAC, 0);
+            put32(mem, BN_DESC + 2u, 0);
+            memset(mem + BN_BUF, 0, 0x10);
             memset(&st, 0, sizeof st);
             memset(&bn, 0, sizeof bn);
-            bn.mem = mem;
-            bn.setup = BN_SETUP;
-            bn.idx = BN_IDX;
-            bn.frac = BN_FRAC;
-            bn.desc = BN_DESC;
-            bn.tab0 = BN_TAB0;
-            bn.tab1 = BN_TAB1;
-            bn.str0 = 0x228CAu;
-            bn.str1 = 0x228D6u;
+            /* The eight addresses are the routine's own now; the blit
+             * witness is all that is left to wire. */
             bn.stage = &st;
             put32(mem, BN_DESC + 2u, BN_BUF);
             put16(mem, BN_IDX, 0);
@@ -3197,8 +3202,6 @@ int main(void)
 
         /* The setup word of 2 drops the attribute by $2000 and
          * suppresses the $1800 blits, so four calls become two. */
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
         memset(&st, 0, sizeof st);
         put32(mem, BN_DESC + 2u, BN_BUF);
         put16(mem, BN_IDX, 0xFFFFu);
@@ -3210,6 +3213,7 @@ int main(void)
         put16(mem, BN_SETUP, 2);
         sis_28232(&bn);
         check(st.n == 1u, "28232 and a setup word of 2 leaves one");
+        host_release(mem);
     }
     {
         /* Three-array seed. The tables carry a negative entry so

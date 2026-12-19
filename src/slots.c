@@ -4191,8 +4191,12 @@ static int wave_rec(uint8_t *mem, struct sis_row_rec *r, int i,
     return fired;
 }
 
-/* The three characters a remainder spells, or three spaces. */
-static void banner_frac(uint8_t *mem, uint32_t buf, int16_t rem)
+/* The three characters a remainder spells, or three spaces. Takes the
+ * buffer ADDRESS rather than a base and an offset: its one caller
+ * reaches that buffer through a pointer the descriptor holds, which is
+ * an address either way, and passing SIS_AT(0) as a base to keep the
+ * old shape is exactly the thing that is not done here. */
+static void banner_frac(uint32_t buf, int16_t rem)
 {
     static const char tab[5][4] = {
         { 3, '1', '/', '4' }, { 4, '1', '/', '3' },
@@ -4203,17 +4207,17 @@ static void banner_frac(uint8_t *mem, uint32_t buf, int16_t rem)
 
     for (k = 0; k < 5; k++) {
         if (rem == (int16_t)tab[k][0]) {
-            mem[buf] = (uint8_t)tab[k][1];
-            mem[buf + 1u] = (uint8_t)tab[k][2];
-            mem[buf + 2u] = (uint8_t)tab[k][3];
-            mem[buf + 3u] = 0;
+            at_putb(buf, (uint8_t)tab[k][1]);
+            at_putb(buf + 1u, (uint8_t)tab[k][2]);
+            at_putb(buf + 2u, (uint8_t)tab[k][3]);
+            at_putb(buf + 3u, 0);
             return;
         }
     }
-    mem[buf] = 0x20;
-    mem[buf + 1u] = 0x20;
-    mem[buf + 2u] = 0x20;
-    mem[buf + 3u] = 0;
+    at_putb(buf, 0x20);
+    at_putb(buf + 1u, 0x20);
+    at_putb(buf + 2u, 0x20);
+    at_putb(buf + 3u, 0);
 }
 
 void sis_28fde(const struct sis_textblit *t, int16_t x,
@@ -5009,12 +5013,41 @@ void sis_28e00(const struct sis_28e00 *t, uint32_t a, int16_t b,
     sis_28fde(t->tb, x, y);
 }
 
+/* $28232's eight addresses, each read off the routine's own
+ * instructions. Only the fraction word has a map cell, under another
+ * name - sis_snd_timer - and the two readings CORROBORATE rather than
+ * collide: that note has $288F8 thresholding it at 24 and 12 to pick a
+ * sound id, and this divides it by 12 to render N and N-twelfths. One
+ * cell counted in twelfths, read by both. Which makes "timer" the part
+ * that is not established; see the map's note. */
+#define SIS_BANNER_SETUP_ADDR 0x400392u  /* $2824A cmp.w */
+#define SIS_BANNER_IDX_ADDR 0x4003DEu    /* $2823C into A4 */
+#define SIS_BANNER_FRAC_ADDR 0x4003EAu   /* $282CE, divs.w #12 */
+#define SIS_BANNER_DESC_ADDR 0x400428u   /* $28242 into A3 */
+#define SIS_BANNER_TAB0_ADDR 0x23C04u    /* $2826C into A0 */
+#define SIS_BANNER_TAB1_ADDR 0x23C18u    /* $28290 into A0 */
+#define SIS_BANNER_STR0_ADDR 0x228CAu    /* $282AE pea */
+#define SIS_BANNER_STR1_ADDR 0x228D6u    /* $282C6 pea */
+
+/* NO `mem` AND NO CELLS. All eight addresses are ROM immediates, read
+ * off $28232 itself rather than inherited: $2823C loads $4003DE into
+ * A4, $28242 loads $400428 into A3, $2824A compares $400392, $2826C and
+ * $28290 load the two tables, $282AE and $282C6 push the two strings,
+ * and $282CE reads $4003EA. What is left in the context is the blit
+ * witness, which is ours and not an address at all. */
+/* -O2 EARNS ITS PLACE, measured against the ROM's 18503 cycles: 9665 at
+ * the file's -Os and 8931 with it, so 0.52x becomes 0.48x. Both are
+ * comfortably under Atari, which is what a routine that spends its time
+ * in four BIOS blits looks like - the win is in the arithmetic around
+ * them, not the blits. */
+__attribute__((optimize("O2")))
 void sis_28232(const struct sis_28232 *t)
 {
-    uint8_t *mem = t->mem;
     struct sis_textblit tb;
-    int16_t base = rd_w(mem, t->setup) == 2u ? (int16_t)0x2000 : (int16_t)0;
-    int16_t v = (int16_t)rd_w(mem, t->idx);
+    int16_t base = at_u16(SIS_BANNER_SETUP_ADDR) == 2u
+                       ? (int16_t)0x2000
+                       : (int16_t)0;
+    int16_t v = (int16_t)at_u16(SIS_BANNER_IDX_ADDR);
     /* The scale is a WORD shift, so the index wraps in 16 bits
      * rather than growing. */
     uint32_t off = (uint32_t)(uint16_t)(int16_t)((int16_t)(v + 1) * 4);
@@ -5023,25 +5056,27 @@ void sis_28232(const struct sis_28232 *t)
     int16_t rem;
     uint32_t buf;
 
-    tb.desc = t->desc;
+    tb.desc = SIS_BANNER_DESC_ADDR;
     tb.stage = t->stage;
     if (base == 0)
         bios_stage_blit(t->stage, BIOS_THUNK_2572,
-                        rd_l(mem, t->tab0 + off), 0x1800u);
-    bios_stage_blit(t->stage, BIOS_THUNK_2572, rd_l(mem, t->tab1 + off),
-                    (uint16_t)attr);
+                        at_u32(SIS_BANNER_TAB0_ADDR + off), 0x1800u);
+    bios_stage_blit(t->stage, BIOS_THUNK_2572,
+                    at_u32(SIS_BANNER_TAB1_ADDR + off), (uint16_t)attr);
     if (v == -1)
         return;
     if (base == 0)
-        bios_stage_blit(t->stage, BIOS_THUNK_2572, t->str0, 0x1800u);
-    bios_stage_blit(t->stage, BIOS_THUNK_2572, t->str1, (uint16_t)attr);
-    n = (int16_t)((int16_t)rd_w(mem, t->frac) / 12);
-    rem = (int16_t)((int16_t)rd_w(mem, t->frac) % 12);
+        bios_stage_blit(t->stage, BIOS_THUNK_2572,
+                        SIS_BANNER_STR0_ADDR, 0x1800u);
+    bios_stage_blit(t->stage, BIOS_THUNK_2572, SIS_BANNER_STR1_ADDR,
+                    (uint16_t)attr);
+    n = (int16_t)((int16_t)at_u16(SIS_BANNER_FRAC_ADDR) / 12);
+    rem = (int16_t)((int16_t)at_u16(SIS_BANNER_FRAC_ADDR) % 12);
     sis_28e3c(&tb, (int32_t)n, 0, 0x21, 0x1C, 2, attr);
     /* Through the pointer the descriptor holds, not into it. */
-    buf = rd_l(mem, t->desc + 2u);
-    mem[buf] = 0x20;
-    banner_frac(mem, buf + 1u, rem);
+    buf = at_u32(SIS_BANNER_DESC_ADDR + 2u);
+    at_putb(buf, 0x20);
+    banner_frac(buf + 1u, rem);
     sis_28f62(&tb, 0x23, 0x1C, attr);
 }
 

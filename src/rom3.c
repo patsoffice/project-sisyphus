@@ -127,6 +127,7 @@ void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
 void rom3_17230(void);
 void rom3_1912c(void);
+void rom3_28232(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2484,6 +2485,37 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
 {
     sis_1912c(&rom3_recwalk);
 }
+
+/* $28232, THE FRACTION BANNER. All eight of its addresses are ROM
+ * immediates in the routine itself, so the context is the blit witness
+ * and nothing else - the same `stage` every blitting shim here carries.
+ *
+ * Called constantly in attract: 313 calls by frame 1001 and thousands
+ * across the demo, which is why this one gets an ordinary row where the
+ * last two needed a recorded game. */
+/* THE SHIM IS WITHHELD, and it was written, substituted and measured
+ * before being taken out - 18503 ROM cycles against our 8931, 0.48x,
+ * which is why it is worth coming back to. Substituting it turned
+ * $28624's row red on 55 of 60 calls: a written region reading $211C
+ * under Atari and $302 under ours, with arguments, reads and answer
+ * identical. $28232's own row agrees on all 60, so whatever differs is
+ * not the banner buffer.
+ *
+ * THIS ROUTINE HAD NEVER RUN ON THE BOARD, which is the context that
+ * makes a first-run divergence unsurprising: there was no closure for
+ * it in board.c, so the shim is the first caller it has ever had and
+ * nothing had compared it. Filed as project-sisyphus-bs3w.
+ *
+ * The closure went with the shim rather than being left behind: a
+ * `static const` with no reader is a -Werror=unused-const-variable in
+ * this build, so there is no such thing as leaving one ready. It was
+ * one line - the blit witness and nothing else.
+ *
+ * SHARING rom3_blit FOR THAT WITNESS WAS TRIED AND IS ALSO WRONG, noted
+ * so the next attempt does not repeat it: bios_stage_blit advances the
+ * witness's own counter and $28624's row reads it, so two shims on one
+ * witness is a second bug on top of this one. A witness is per-routine
+ * state, not a scratch buffer. */
 
 /* $1844A IS NOT SUBSTITUTED, and the shim was written and then taken
  * out rather than never attempted. Its port is ready - the records are

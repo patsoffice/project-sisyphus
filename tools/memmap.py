@@ -891,11 +891,22 @@ CELLS = [
         0x4003EA,
         2,
         RAM,
-        "The timer word $288F8 thresholds to pick one of three sound "
+        "The word $288F8 thresholds to pick one of three sound "
         "ids: 24 and over asks for $67, 12 to 23 for $65, under 12 for "
         "$61, compared SIGNED. Two bytes because the ROM reads it as a "
         "word; it sits two cells above sis_snd_disable, which $158AC "
-        "tests on the way past.",
+        "tests on the way past.\n"
+        "IT IS COUNTED IN TWELFTHS, and a SECOND reader settles that: "
+        "$282CE divides this same word by 12 and renders the quotient "
+        "and the remainder as a banner reading N and N-twelfths - "
+        "src/slots.c, sis_28232. Two independent readers both treating "
+        "12 as the unit is what makes the unit real, and $288F8's "
+        "thresholds are 24 and 12, which is two units and one. "
+        "SO THE NAME IS THE UNSETTLED PART: a quantity the banner "
+        "SHOWS is not obviously a timer, and nothing here establishes "
+        "what it counts. Kept as sis_snd_timer because the sound "
+        "threshold was the first reader found, not because it is "
+        "right.",
     ),
     (
         "sis_refs",
