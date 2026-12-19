@@ -720,12 +720,15 @@ check-snapshot: check-roms $(ROMSET_STOCK)
 		--machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/oracle_null.rhai \
 		--machine marblemadness $(MAME_ROMS)
-# THE ROUTINES ab_sub HAD TO RETIRE, asked again with the drift removed:
-# the call is planted from the ROM's own snapshot, so both runs see
-# identical input by construction. Four of the six are covered.
+# DOES OUR ROUTINE LEAVE THE MACHINE AS ATARI'S DOES, from the same
+# input? The call is planted from the ROM's own snapshot, so both runs
+# see identical state by construction - which is what gives four of the
+# six drift-retired rows a board oracle again - and EVERY write below
+# the stack floor is compared, where an ab_sub row compares only the
+# regions it declared.
 # It needs ROMSET_STOCK rebuilt rather than just the ELF - the chips are
 # what execute, which is how a teeth test comes back falsely green.
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/oracle_retired.rhai \
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/oracle_effects.rhai \
 		--machine marblemadness $(MAME_ROMS)
 
 # Is the port correct, judged by the real game? Throws on any call

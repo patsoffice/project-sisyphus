@@ -1,15 +1,27 @@
-// oracle_retired.rhai - the snapshot-call oracle over the routines
-// ab_sub had to retire.
+// oracle_effects.rhai - the snapshot-call oracle: does our routine
+// leave the machine in the state Atari's does, from the same input?
 //
-//   phosphor-script run tests/phosphor/oracle_retired.rhai \
+//   phosphor-script run tests/phosphor/oracle_effects.rhai \
 //     --machine marblemadness <roms>
 //
-// Six rows carry `abtest: false` because ab_sub pairs two machines by
-// call index, our cycles put their timelines apart, and the entry state
-// a physics routine is handed is itself a moving quantity. Each kept a
-// host differential and lost its BOARD oracle. This asks the question
-// retirement gave up on, by REMOVING the drift instead of tolerating
-// it.
+// IT ANSWERS TWO QUESTIONS ab_sub CANNOT, and it does not replace it.
+//
+// FIRST, THE RETIRED ROWS. Six carry `abtest: false` because ab_sub
+// pairs two machines by call index, our cycles put their timelines
+// apart, and the entry state a physics routine is handed is itself a
+// moving quantity. Each kept a host differential and lost its BOARD
+// oracle. Four are back here.
+//
+// SECOND, THE UNDECLARED WRITE. ab_sub compares only the regions a row
+// NAMED - $1706C's names the velocity pair and nothing else - so a
+// routine writing a byte nobody declared passes it. This compares
+// EVERY write below the stack floor, which is the same gap image-diff
+// work keeps meeting from the other side.
+//
+// WHAT ab_sub STILL HAS THAT THIS DOES NOT: it runs on the SUBSTITUTED
+// image, so it proves the call site is patched and the redirect works,
+// and it compares the return value. This runs on the unpatched stock
+// set. Keep both.
 //
 // BOTH ROUTINES LIVE IN ONE MACHINE, which is what makes that possible.
 // build/romset-stock carries the ROM3 chips in the empty sockets with
@@ -120,7 +132,59 @@ let rows = [
         "nargs": 1, "from": 555, "probes": 60,
         "density": "7 of 300 calls write from frame 562",
     },
+
+    // ---- rows ab_sub still carries, asked a STRICTER question ----
+    //
+    // These are not retired. ab_sub pairs them live and they pass. The
+    // reason they are here too is that ab_sub compares only the regions
+    // a row DECLARED - $1706C's row names the velocity pair at +$00 and
+    // +$04 and nothing else - while this compares EVERY write below the
+    // stack floor. A routine that wrote a byte no row thought to
+    // declare would pass there and fail here, which is the gap
+    // image-diff work keeps running into from the other direction.
+    //
+    // ALL SIX AGREE ON EVERY WRITE, which is the result worth recording:
+    // it establishes that these ports write nothing outside what their
+    // rows declare, which ab_sub structurally cannot establish.
+    #{
+        "name": "1706C", "at": 0x1706C, "port": "sis_tilt",
+        "nargs": 1, "from": 370, "probes": 40,
+        "density": "ab_sub declares only +$00 and +$04",
+    },
+    #{
+        "name": "26196", "at": 0x26196, "port": "sis_dampen",
+        "nargs": 1, "from": 370, "probes": 40,
+        "density": "ab_sub declares +$00..$07 and +$C4",
+    },
+    #{
+        "name": "13334", "at": 0x13334, "port": "sis_pubreq",
+        "nargs": 1, "from": 370, "probes": 40,
+        "density": "sparse: 1 writing call in 9 at this warmup",
+    },
+    #{
+        "name": "1C014", "at": 0x1C014, "port": "sis_orient",
+        "nargs": 1, "from": 370, "probes": 40,
+        "density": "ab_sub declares +$74..$BB and +$CA",
+    },
+    #{
+        "name": "253BC", "at": 0x253BC, "port": "sis_syncpos",
+        "nargs": 1, "from": 370, "probes": 40,
+        "density": "ab_sub declares +$1D and +$2A..$35",
+    },
+    #{
+        // THE ROUTINE THAT CAUGHT THE HARNESS BUG. Its port takes a
+        // third argument the shim supplies, so planting the PORT left
+        // it zero and the routine wrote address $0; planting the shim
+        // is what fixed it. Kept first in mind when adding a row.
+        "name": "28608", "at": 0x28608, "port": "sis_accum",
+        "nargs": 2, "from": 410, "probes": 40,
+        "density": "ab_sub declares +$BC and the request byte",
+    },
 ];
+
+// $18A1E IS NOT HERE: it is called 21 times from frame 370 and writes
+// below the stack floor in none of them, so it needs a window hunt of
+// its own the way the retired rows each did.
 
 // NOT HERE, AND THE REASONS ARE DIFFERENT. $1A80A is the sort COMPARE:
 // its effect is its RETURN VALUE and it writes nothing of its own, so a
@@ -221,7 +285,19 @@ for r in rows {
     m.trace(true);
     m.detect_hangs();
 
-    let port = m.address(0, r.port);
+    // PLANT THE SHIM, NOT THE PORT, and that is a correctness fix
+    // rather than a preference. A port's signature is not the ROM's:
+    // sis_accum takes (slot, delta, FLAG) where $28608's frame holds
+    // only the first two, because the score-request cell is a map
+    // constant the SHIM supplies. Planting straight to the port left
+    // that argument zero and the routine wrote address $0 instead of
+    // $40039C - which the live-routine trial caught on 35 of 40 probes
+    // and which looked exactly like a port bug.
+    //
+    // It also closes the one gap this oracle had against ab_sub: the
+    // shim's argument marshalling is now on the path, so a shim that
+    // passed the wrong constant would show here too.
+    let shim = m.address(0, "rom3_" + r.name.to_lower());
     m.run_frames(r.from);
 
     let probes = 0;
@@ -272,7 +348,7 @@ for r in rows {
         for a in args { bytes += belong(a); }
         if bytes.len() > 0 { m.write_bytes(0, CALL_SP + 4, bytes); }
         let c = m.plant_call(#{
-            "entry": port,
+            "entry": shim,
             "stack": CALL_SP,
             "sentinel": SENTINEL,
             "max_frames": 300,
@@ -308,9 +384,9 @@ for r in rows {
 }
 
 for s in summary { print("  " + s); }
-print("retired-row oracle: " + rows.len() + " routines, " +
+print("effect oracle: " + rows.len() + " routines, " +
       fails.len() + " findings");
 for f in fails { print("  " + f); }
 if fails.len() != 0 {
-    throw "retired-row oracle: " + fails.len() + " findings";
+    throw "effect oracle: " + fails.len() + " findings";
 }
