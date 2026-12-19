@@ -462,8 +462,17 @@ SIS_CT_ASSERT(sizeof(struct sis_row_rec) == 0x10);
  * The array docs/record-format.md's type table gives as "7, 8, 9"
  * sharing one base, and the one $1912C walks nine times.
  *
- * +$25 IS THE TYPE NUMBER, AND THE PORT ALREADY KNEW. sis_18ffa, the
- * seeder, assigns it straight from $18FFA: `k < 3 ? 7 : (k < 6 ? 8 : 9)`
+ * +$25 IS THE TYPE NUMBER HERE, AND ONLY HERE. The caution is worth
+ * more than the fact, and type $0F's record below is why: that one's
+ * planter writes 8 into the same offset while passing $0F to
+ * sis_spawnrec as its type. So this is not a shared "type byte" at a
+ * fixed offset across the record kinds - the acid record's +$25 is its
+ * `limit` and the actor record's is too. What makes it the type in THIS
+ * record is that its seeder writes 7, 8 or 9 and then hands that same
+ * byte to sis_spawnrec; nothing about the offset says so.
+ *
+ * THE PORT ALREADY KNEW. sis_18ffa, the seeder, assigns it straight
+ * from $18FFA: `k < 3 ? 7 : (k < 6 ? 8 : 9)`
  * - three of each at fixed slots, in index order. So the array being
  * shared means it is three arrays of three laid end to end and
  * partitioned by position, not a free list, and that was readable in
@@ -517,6 +526,59 @@ SIS_CT_ASSERT(sizeof(struct sis_t789_rec) == 0x28);
 #define SIS_T789_STRIDE ((uint32_t)sizeof(struct sis_t789_rec))
 /* Nine: three of each kind, and the walk's own `cmpi #9`. */
 #define SIS_T789_COUNT 9
+
+/* ---- type $0F: ten on a $38 stride at $4019F8 ----
+ *
+ * THE LAST ARRAY IN docs/record-format.md's TYPE TABLE to get a struct.
+ * $10392's clear states the geometry - `clear(0x4019F8u, 0x38u, 10)` -
+ * and three ports reach it: $19A40 plants into it, $19BAA walks it, and
+ * $19E42 publishes one record.
+ *
+ * EVERY FIELD IS WRITTEN BY THE PLANTER, which is what makes this one
+ * cheap to be sure of. $19A40's plant sets, in order: +$04 to
+ * $FFFC0000, +$0C and +$10 from the pair table shifted left 19 plus
+ * $40000, +$14 to $3FD80000, +$18 to 1, +$1A to 1, +$1B to 0, +$1C to
+ * $224CA, +$24 to 0 and +$25 to 8. The walk then tests +$18 for 1 and
+ * reads +$0C as a tile by shifting right 3.
+ *
+ * THE TAIL IS $19E42's, and it fills the stride exactly: the pack lands
+ * at +$20, and the three words it zeroes at +$26, +$2C and +$32 are the
+ * first word of three SIX-byte entries, so $26 plus $12 is $38 with
+ * nothing left over.
+ *
+ * IT IS sis_t789_rec's SHAPE ON A WIDER STRIDE - head, a sequence
+ * cursor at +$1C, a counter at +$24 - which is the kind of near-match
+ * worth saying out loud rather than folding: the two differ by this
+ * one's +$20 pack and +$26 triple, and by $10 of stride. */
+struct sis_f0f_rec {
+    struct sis_rec_head h;  /* +$00 through +$1B */
+    uint8_t seq_cur[4];     /* +$1C  planted as $224CA */
+    /* The hi<<16|lo pack, as the row record's `order` is. $19E42
+     * builds it through dchain_pkpack. */
+    uint8_t order[4];       /* +$20 */
+    uint8_t counter;        /* +$24  planted as 0 */
+    /* +$25 IS NOT THE TYPE HERE, and that is the point of naming it
+     * apart from sis_t789_rec's `kind`: the planter writes 8 into it
+     * while passing $0F to sis_spawnrec as the type. So the byte that
+     * happens to BE the type for types 7, 8 and 9 - because their
+     * seeder writes 7, 8 or 9 and hands that same byte on - is
+     * something else at this offset in this record. What it selects is
+     * not established. */
+    uint8_t class_25;       /* +$25 */
+    uint8_t unk_26[18];     /* +$26  three six-byte entries, to +$37 */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, seq_cur) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, order) == 0x20);
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, counter) == 0x24);
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, class_25) == 0x25);
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, unk_26) == 0x26);
+SIS_CT_ASSERT(sizeof(struct sis_f0f_rec) == 0x38);
+
+#define SIS_F0F_AT(f) ((uint32_t)offsetof(struct sis_f0f_rec, f))
+#define SIS_F0F_STRIDE ((uint32_t)sizeof(struct sis_f0f_rec))
+/* Ten, and $19A40's walk counts to it twice per pair. */
+#define SIS_F0F_COUNT 10
 
 /* ---- the display block: one of them, at sis_dispblock ----
  *

@@ -788,6 +788,26 @@ which is why the shape search missed it. It takes no spawn list at all -
 it early-outs if any of the nine records is already live, then plants
 all nine itself with random collide-checked positions.
 
+### Every array in the table above now has a struct
+
+`src/records.h` types all six: type 1 `sis_player_rec`, type 2
+`sis_marble_rec`, type 4 `sis_actor_rec`, `$0E` `sis_acid_rec`,
+7/8/9 `sis_t789_rec` and `$0F` `sis_f0f_rec`. The two that landed on
+2026-12-19 were the last of them.
+
+`$0F`'s geometry needed no new reading - `$10392`'s clear states it -
+and its fields came free, because `$19A40`'s planter writes every one:
+`+$04`, `+$0C`, `+$10`, `+$14`, `+$18`, `+$1A`, `+$1B`, `+$1C`, `+$24`
+and `+$25` in order. `$19E42` fills the tail: the pack at `+$20` and
+three six-byte entries from `+$26`, which reaches `+$38` exactly.
+
+**`+$25` is not a shared type byte**, and the two new structs are what
+settle that. For 7/8/9 it holds the type because `$18FFA` writes 7, 8
+or 9 and hands that same byte to `sis_spawnrec`. For `$0F` the planter
+writes **8** into it and passes `$0F` as the type. The acid and actor
+records call the same offset `limit`. Nothing about the offset says
+which it is; the writer does.
+
 ### Types 7, 8 and 9: `+$25` holds the type, three records each
 
 `$18FFA` assigns it directly - `k < 3 ? 7 : (k < 6 ? 8 : 9)` - so the
