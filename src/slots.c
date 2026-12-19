@@ -5349,28 +5349,37 @@ void sis_holes(uint8_t *slot, const struct sis_holes *t)
  * sys1.ld deals these two a slice of the first-pass
  * slack. */
 SIS_PLACE(".text.atl")
-void sis_158f6(uint32_t slot, int flag,
+/* TYPED ON THE MARBLE RECORD, which is the one the caller walks: two on
+ * a $7C stride at sis_marbrec, the steel marbles. Every offset this
+ * reached by hand is a field - +$18 and +$1A out of the shared head,
+ * +$6C the countdown and +$56 the other one.
+ *
+ * `mem` STAYS a forwarding handle: sis_retarget, sis_rstep, sis_rscroll
+ * and sis_121b8 are each their own port and each still takes a base. */
+void sis_158f6(struct sis_marble_rec *rec, int flag,
                const struct sis_158cc *t)
 {
     uint8_t *mem = t->mem;
-    uint8_t *s = mem + slot;
+    uint8_t *s = (uint8_t *)rec;
 
-    if (s[0x18] == 0)
+    if (rec->h.status == 0u)
         return;
-    if ((int16_t)setup_u16(s, 0x6C) > 0) {
+    if ((int16_t)rd_be16(rec->word6C) > 0) {
         uint16_t left =
-            (uint16_t)((int16_t)setup_u16(s, 0x6C) - 1);
+            (uint16_t)((int16_t)rd_be16(rec->word6C) - 1);
 
-        setup_put16(s, 0x6C, left);
-        if (left == 0 && (s[0x1A] == 0x21 || s[0x1A] == 0x22))
+        wr_be16(rec->word6C, left);
+        if (left == 0 && (rec->h.mode == 0x21u || rec->h.mode == 0x22u))
             sis_retarget(s, mem);
     }
-    if (s[0x1A] == 0x24) {
-        if (s[0x56] != 0)
-            s[0x56]--;
-        if (s[0x56] == 0)
+    if (rec->h.mode == 0x24u) {
+        if (rec->flag56 != 0)
+            rec->flag56--;
+        if (rec->flag56 == 0)
             sis_retarget(s, mem);
-    } else if ((int8_t)s[0x18] == 2) {
+    } else if ((int8_t)rec->h.status == 2) {
+        uint32_t slot = SIS_OFF(rec);
+
         sis_rstep(mem, slot, t->rsp);
         sis_rscroll(mem, slot, flag, t->rsp);
         /* Primary stays 0: marble slots never equal the
@@ -5382,26 +5391,29 @@ void sis_158f6(uint32_t slot, int flag,
     sis_syncpos(s);
     sis_mover(s, &t->mv);
     if (t->shell != NULL) {
-        sis_121b8(mem, slot, t->shell);
+        sis_121b8(mem, SIS_OFF(rec), t->shell);
     } else {
-        t->declined->slot = slot;
+        t->declined->slot = SIS_OFF(rec);
         ++t->declined->n;
     }
 }
 
 SIS_PLACE(".text.atl")
+/* NO `marb`: the base is sis_marbrec, a map cell, and the records are
+ * reached rather than handed over - which is also what makes the walk
+ * read as a walk over an ARRAY instead of pointer arithmetic on a
+ * long. */
 void sis_158cc(int flag, const struct sis_158cc *t)
 {
-    uint32_t slot = t->marb;
+    struct sis_marble_rec *tab =
+        (struct sis_marble_rec *)SIS_AT(SIS_MARBREC_ADDR);
     int i;
 
     /* TWO ON A $7C STRIDE, which records.h already names: these are
      * the steel marbles, and $158CC hardcodes the count rather than
      * reading $400396 the way every player walk does. */
-    for (i = 0; i < (int)SIS_MARBLE_COUNT; i++) {
-        sis_158f6(slot, flag, t);
-        slot += SIS_MARBLE_STRIDE;
-    }
+    for (i = 0; i < (int)SIS_MARBLE_COUNT; i++)
+        sis_158f6(tab + i, flag, t);
 }
 
 /* $253EC's oscillator, $25440 to $2548A. Both clamps are INCLUSIVE:

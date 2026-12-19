@@ -112,7 +112,8 @@ struct sis_121b8_decline sis_board_shell_declined;
  * serves both and a correction to either reaches both. */
 const struct sis_158cc board_158cc = {
     .mem = 0x00000000u,
-    .marb = 0x4009A4u, /* $158CE, and the harvest */
+    /* No `.marb`: $158CE's $4009A4 is sis_marbrec, and the walk reaches
+     * its two records rather than being handed the base. */
     .mv = {
         .mem = 0x00000000u,
         .wbase = 0x400018u,  /* $18444 walks the PLAYER slots */

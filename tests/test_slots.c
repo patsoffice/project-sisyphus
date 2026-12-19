@@ -691,8 +691,11 @@ static void check_bank(const char *label, const uint8_t *base,
 #define H_F666 0x1E90u
 #define H_F668 0x1E92u
 
-#define A_MARB0 0x2000u
-#define A_MARB1 0x207Cu
+/* THE REAL BASE: sis_158cc reaches its two records at sis_marbrec now
+ * rather than taking the base, so a fixture address would be staged for
+ * nothing. ATL_MEMSZ spans it. */
+#define A_MARB0 SIS_MARBREC_ADDR
+#define A_MARB1 (SIS_MARBREC_ADDR + 0x7Cu)
 #define A_WBASE 0x2700u
 #define A_MEFF6 0x2B00u
 #define A_MEEF8 0x2B20u
@@ -713,7 +716,10 @@ static void check_bank(const char *label, const uint8_t *base,
  * a pointer would silently make each one 8. The staged cells all
  * sit under $4000 and do not move, and a zeroed block means the
  * tilt's gates all shut, so no vector here changes. */
-#define ATL_MEMSZ (SIS_DISPBLOCK_ADDR + 0x40u)
+/* The top is the MARBLE RECORDS' now, not the display block's:
+ * sis_158cc reaches its two $7C records at sis_marbrec, which end where
+ * sis_cells begins. */
+#define ATL_MEMSZ (SIS_MARBREC_ADDR + 2u * 0x7Cu + 0x10u)
 
 static void atl_rsp_init(struct sis_respawn *t)
 {
@@ -6381,7 +6387,6 @@ int main(void)
             memset(atl_mem, 0, sizeof atl_mem);
             memset(&at, 0, sizeof at);
             at.mem = atl_mem;
-            at.marb = A_MARB0;
             atl_mem[A_MARB0 + 0x1A] = 0x21;
             atl_mem[A_MARB1 + 0x18] = 0;
             sis_host_image = atl_mem;
@@ -6411,7 +6416,6 @@ int main(void)
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;
-        at.marb = A_MARB0;
         at.mv = mv;
         at.shell = NULL;
         at.declined = &dec;
@@ -6450,22 +6454,21 @@ int main(void)
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;
-        at.marb = A_MARB0;
         at.mv = mv;
         at.shell = &shell;
         atl_trio_stage(atl_mem);
         sis_host_image = atl_mem;
         sis_158cc(1, &at);
-        check(atl_mem[0x201A] == 0x23, "d1 mode");
-        check(get32(atl_mem, 0x2000) == 0x00001F35u, "d1 vel");
-        check(get32(atl_mem, 0x2004) == 0x00002C4Bu, "d1 vely");
-        check(get32(atl_mem, 0x206E) == 0x00002400u, "d1 rec");
-        check(get16(atl_mem, 0x2020) == 0xFF00u, "d1 y");
-        check(get32(atl_mem, 0x201E) == 0x0088FF00u, "d1 hist");
-        check(get32(atl_mem, 0x2022) == 0x00000200u, "d1 hist2");
-        check(atl_mem[0x201C] == 0, "d1 gate");
-        check(get32(atl_mem, 0x2068) == 0x00070000u, "d1 push");
-        check(atl_mem[0x201D] == 7, "d1 dir");
+        check(atl_mem[A_MARB0 + 0x1A] == 0x23, "d1 mode");
+        check(get32(atl_mem, A_MARB0 + 0x00) == 0x00001F35u, "d1 vel");
+        check(get32(atl_mem, A_MARB0 + 0x04) == 0x00002C4Bu, "d1 vely");
+        check(get32(atl_mem, A_MARB0 + 0x6E) == 0x00002400u, "d1 rec");
+        check(get16(atl_mem, A_MARB0 + 0x20) == 0xFF00u, "d1 y");
+        check(get32(atl_mem, A_MARB0 + 0x1E) == 0x0088FF00u, "d1 hist");
+        check(get32(atl_mem, A_MARB0 + 0x22) == 0x00000200u, "d1 hist2");
+        check(atl_mem[A_MARB0 + 0x1C] == 0, "d1 gate");
+        check(get32(atl_mem, A_MARB0 + 0x68) == 0x00070000u, "d1 push");
+        check(atl_mem[A_MARB0 + 0x1D] == 7, "d1 dir");
     }
     {
         /* D3: '$' countdown ticks without firing, then
@@ -6486,7 +6489,6 @@ int main(void)
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;
-        at.marb = A_MARB0;
         at.mv = mv;
         at.shell = &shell;
         atl_trio_stage(atl_mem);
@@ -6494,9 +6496,9 @@ int main(void)
         atl_mem[A_MARB0 + 0x56] = 2;
         sis_host_image = atl_mem;
         sis_158cc(1, &at);
-        check(atl_mem[0x201A] == 0x20, "d3 mode");
-        check(atl_mem[0x2056] == 1, "d3 count");
-        check(get32(atl_mem, 0x2068) == 0x00070000u, "d3 push");
+        check(atl_mem[A_MARB0 + 0x1A] == 0x20, "d3 mode");
+        check(atl_mem[A_MARB0 + 0x56] == 1, "d3 count");
+        check(get32(atl_mem, A_MARB0 + 0x68) == 0x00070000u, "d3 push");
     }
     {
         /* D2: status-2 stepper ticks, the scroll
@@ -6525,7 +6527,6 @@ int main(void)
         sight.eaca = A_SIGHTB;
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;
-        at.marb = A_MARB0;
         at.rsp = &rsp;
         at.sst = &sst;
         at.sight = &sight;
@@ -6560,7 +6561,7 @@ int main(void)
         atl_mem[0x0002] = 1;
         sis_host_image = atl_mem;
         sis_158cc(1, &at);
-        check(atl_mem[0x205F] == 0x01, "d2 tick");
+        check(atl_mem[A_MARB0 + 0x5F] == 0x01, "d2 tick");
         check(get16(atl_mem, 0x1350) == 0x0080u, "d2 pub");
         check(get16(atl_mem, 0x1352) == 0x0080u, "d2 puby");
         check(get16(atl_mem, 0x13B6) == 16, "d2 quant");
@@ -6571,12 +6572,12 @@ int main(void)
          * model output prints == 0 for this line. */
         check(get32(atl_mem, 0x1500) == 0xFFFFFFFFu, "d2 out");
         check(get32(atl_mem, 0x1520) == 0, "d2 out tail");
-        check(get32(atl_mem, 0x201E) == 0x00880054u, "d2 hist");
-        check(get16(atl_mem, 0x2020) == 0x0054u, "d2 y");
-        check(atl_mem[0x201C] == 1, "d2 gate");
-        check(get32(atl_mem, 0x2008) == 0, "d2 vel");
-        check(get32(atl_mem, 0x2014) == 0x00400000u, "d2 z");
-        check(atl_mem[0x201A] == 0x20, "d2 mode");
+        check(get32(atl_mem, A_MARB0 + 0x1E) == 0x00880054u, "d2 hist");
+        check(get16(atl_mem, A_MARB0 + 0x20) == 0x0054u, "d2 y");
+        check(atl_mem[A_MARB0 + 0x1C] == 1, "d2 gate");
+        check(get32(atl_mem, A_MARB0 + 0x08) == 0, "d2 vel");
+        check(get32(atl_mem, A_MARB0 + 0x14) == 0x00400000u, "d2 z");
+        check(atl_mem[A_MARB0 + 0x1A] == 0x20, "d2 mode");
     }
     {
         /* D2 flag-clear arm: without the invalidate the
@@ -6603,7 +6604,6 @@ int main(void)
         sight.eaca = A_SIGHTB;
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;
-        at.marb = A_MARB0;
         at.rsp = &rsp;
         at.sst = &sst;
         at.sight = &sight;
@@ -6634,12 +6634,12 @@ int main(void)
         atl_mem[0x0002] = 1;
         sis_host_image = atl_mem;
         sis_158cc(0, &at);
-        check(atl_mem[0x205F] == 0x01, "d2f tick");
+        check(atl_mem[A_MARB0 + 0x5F] == 0x01, "d2f tick");
         check(get16(atl_mem, 0x1356) == 0, "d2f tile");
         check(get16(atl_mem, 0x1358) == 0, "d2f tile2");
-        check(get32(atl_mem, 0x201E) == 0x00880054u, "d2f hist");
-        check(get16(atl_mem, 0x2020) == 0x0054u, "d2f y");
-        check(atl_mem[0x201C] == 1, "d2f gate");
+        check(get32(atl_mem, A_MARB0 + 0x1E) == 0x00880054u, "d2f hist");
+        check(get16(atl_mem, A_MARB0 + 0x20) == 0x0054u, "d2f y");
+        check(atl_mem[A_MARB0 + 0x1C] == 1, "d2f gate");
     }
     {
         /* M0: unmatched chase keeps the mode, the mover
@@ -6670,10 +6670,10 @@ int main(void)
         atl_mem[A_MOVETAB + 1] = 0;
         atl_mem[A_MOVETAB + 2] = 0xFF;
         sis_mover(atl_mem + slot, &mv);
-        check(atl_mem[0x201A] == 0x20, "m0 mode");
-        check(get32(atl_mem, 0x2000) == 0, "m0 vx");
-        check(get32(atl_mem, 0x2004) == 0, "m0 vy");
-        check(get32(atl_mem, 0x206E) == 0, "m0 rec");
+        check(atl_mem[A_MARB0 + 0x1A] == 0x20, "m0 mode");
+        check(get32(atl_mem, A_MARB0 + 0x00) == 0, "m0 vx");
+        check(get32(atl_mem, A_MARB0 + 0x04) == 0, "m0 vy");
+        check(get32(atl_mem, A_MARB0 + 0x6E) == 0, "m0 rec");
     }
     {
         /* M1: dampen clamps a hot velocity toward the
@@ -6704,8 +6704,8 @@ int main(void)
          * dereferences nothing through it. */
         sis_host_image = atl_mem;
         sis_dampen((struct sis_rec_head *)(atl_mem + slot));
-        check(get32(atl_mem, 0x2000) == 0x00050000u, "m1 vx");
-        check(get32(atl_mem, 0x2004) == 0xFFFB0000u, "m1 vy");
+        check(get32(atl_mem, A_MARB0 + 0x00) == 0x00050000u, "m1 vx");
+        check(get32(atl_mem, A_MARB0 + 0x04) == 0xFFFB0000u, "m1 vy");
     }
 
     /* $253EC's structural half, the same ground diff_253ec pins on

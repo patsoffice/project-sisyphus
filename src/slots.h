@@ -99,14 +99,14 @@ struct sis_121b8_decline {
     unsigned int n;
 };
 
+/* No `marb`: the two records are at sis_marbrec, a map cell, and the
+ * walk reaches them. The note that stood here explained why the base
+ * rode in the context rather than in front of the slot - $158F8 is
+ * `movea.l $8(A7),A2` with no second argument, so a `mem` parameter
+ * first would read as $0 against the record in an A/B row. That still
+ * holds for `mem`, which is why it is the one address left. */
 struct sis_158cc {
-    /* THE BASE RIDES IN THE CONTEXT so the routine can take the
-     * slot first, which is what the ROM passes: $158F8 is
-     * `movea.l $8(A7),A2` and there is no second argument. An A/B
-     * row compares arguments positionally, so a `mem` parameter in
-     * front would read as $0 against the record. */
     uint8_t *mem;
-    uint32_t marb;
     struct sis_mover mv;
     const struct sis_respawn *rsp;
     const struct sis_121b8 *shell;
@@ -125,7 +125,7 @@ struct sis_158cc {
  * pushes only the slot, so $1B9CC reads the residue,
  * which is the pushed slot low byte on the marble path
  * (0xA4/0x20 for the two slots), always nonzero. */
-void sis_158f6(uint32_t slot, int flag,
+void sis_158f6(struct sis_marble_rec *rec, int flag,
                const struct sis_158cc *t);
 
 /* Marble table walk: run the dispatcher over the two
