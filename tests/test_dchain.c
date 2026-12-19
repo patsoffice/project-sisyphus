@@ -59,10 +59,12 @@
  * this file's publish path ran. The highest cell it touches is the
  * request pair; everything else sis_pubreq reads - the pen tables,
  * the award map, the queue - sits below it. */
-/* The top is the type 7/8/9 array's now, not the publish cells': the
- * $1912C walk reaches nine $28 records from sis_cells+$DF4, which ends
- * at +$F5C. */
-#define MEMSZ (SIS_CELLS_ADDR + 0xF60u)
+/* The top is the TYPE $0F array's now. sis_cells holds four record
+ * arrays end to end and this file reaches the last two: the nine $28
+ * records from +$DF4 end at +$F5C, which is where the ten $38 records
+ * begin, and those end at +$11AC - the whole region, so the image spans
+ * all of it. */
+#define MEMSZ (SIS_CELLS_ADDR + 0x11ACu)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -124,7 +126,10 @@ static const struct sis_1bb08 PUB = {
 #define EPAIRS 0x0D00u
 #define EBOX 0x0D20u
 #define ESND 0x0D40u
-#define EREC 0x0E00u
+/* THE REAL BASE: the type $0F walks reach their ten records
+ * absolutely, at sis_cells+$F5C, so a fixture address would be staged
+ * for nothing. MEMSZ already spans past it. */
+#define EREC (SIS_CELLS_ADDR + 0xF5Cu)
 #define EDIS 0x0E80u
 #define ELATCH 0x0E82u
 #define ESPX 0x0E90u
@@ -230,9 +235,8 @@ static struct sis_150d0 make_150d0(void)
 
     for (i = 0; i < (unsigned int)sizeof(t); i++)
         ((uint8_t *)&t)[i] = 0;
-    t.g690 = DISP + 0x10u;
-    t.g692 = DISP + 0x12u;
-    t.h97e = H97E;
+    /* No publish cells: dchain_pkpack reaches all three absolutely,
+     * and G690/G692/H97E above are already the real addresses. */
     fill_sight(&dc_sight);
     t.sight = &dc_sight;
     return t;
@@ -245,9 +249,8 @@ static struct sis_19e42 make_19e42(void)
 
     for (i = 0; i < (unsigned int)sizeof(t); i++)
         ((uint8_t *)&t)[i] = 0;
-    t.g690 = DISP + 0x10u;
-    t.g692 = DISP + 0x12u;
-    t.h97e = H97E;
+    /* No publish cells: dchain_pkpack reaches all three absolutely,
+     * and G690/G692/H97E above are already the real addresses. */
     fill_sight(&dc_sight);
     t.sight = &dc_sight;
     return t;
@@ -1188,8 +1191,14 @@ int main(void)
         put16(SLOT + 0x2A, 0xBEEFu);
         put16(SLOT + 0x2C, 0xBEEFu);
         put16(SLOT + 0x32, 0xBEEFu);
-        sis_19e42(mem, SLOT, &t);
-        check(get32(SLOT + 0x20) == 0x00880094ul, "Q1 pack");
+        sis_19e42(mem, (struct sis_f0f_rec *)(mem + SLOT), &t);
+        /* WAS 0x00880094, AND THAT VECTOR ENCODED A BUG. This block
+         * builds its own zeroed context and never set `t.h97e`, so the
+         * port read the word at address 0 and the expectation was
+         * fitted to whatever sat there. The height word is reached
+         * absolutely now - $40097E, which ebase() stages to $40 - so
+         * lo is $40 + $40 + $54 - $80 = $54. */
+        check(get32(SLOT + 0x20) == 0x00880054ul, "Q1 pack");
         check(get16(SLOT + 0x26) == 0, "Q1 z0");
         check(get16(SLOT + 0x28) == 0xBEEFu, "Q1 keep1");
         check(get16(SLOT + 0x2A) == 0xBEEFu, "Q1 keep2");
@@ -1210,7 +1219,7 @@ int main(void)
         put32(SLOT + 0x0C, 0x01C80000ul);
         put32(SLOT + 0x10, 0x01A00000ul);
         put32(SLOT + 0x14, 0x00500000ul);
-        sis_19e42(mem, SLOT, &t);
+        sis_19e42(mem, (struct sis_f0f_rec *)(mem + SLOT), &t);
         check(get16(SLOT + 0x38) == 0, "Q2 t0a");
         check(get16(SLOT + 0x3A) == 0, "Q2 t0b");
         check(get16(SLOT + 0x3C) == 0, "Q2 t0c");
@@ -1288,7 +1297,7 @@ int main(void)
         put16(SLOT + 0x2A, 0xBEEFu);
         put16(SLOT + 0x2C, 0xBEEFu);
         put16(SLOT + 0x32, 0xBEEFu);
-        sis_19e42(mem, SLOT, &t);
+        sis_19e42(mem, (struct sis_f0f_rec *)(mem + SLOT), &t);
         check(get32(SLOT + 0x20) == 0x00880054ul, "Q1 pack");
         check(get16(SLOT + 0x26) == 0, "Q1 z0");
         check(get16(SLOT + 0x28) == 0xBEEFu, "Q1 keep1");
@@ -1306,7 +1315,7 @@ int main(void)
         put32(SLOT + 0x0C, 0x01C80000ul);
         put32(SLOT + 0x10, 0x01A00000ul);
         put32(SLOT + 0x14, 0x00500000ul);
-        sis_19e42(mem, SLOT, &t);
+        sis_19e42(mem, (struct sis_f0f_rec *)(mem + SLOT), &t);
         check(get16(SLOT + 0x38) == 0, "Q2 t0a");
         check(get16(SLOT + 0x3A) == 0, "Q2 t0b");
         check(get16(SLOT + 0x3C) == 0, "Q2 t0c");
@@ -1332,7 +1341,7 @@ int main(void)
         t.pairs = EPAIRS;
         t.box = EBOX;
         t.snd = ESND;
-        t.rec = EREC;
+        /* No `rec`: reached absolutely, and EREC is that address. */
         sbase();
         ebase();
         for (i = 0; i < 10; i++) {
@@ -1375,7 +1384,7 @@ int main(void)
         t.lvl = 0x0F00u;
         t.gate762 = 0x0F02u;
         t.lo10 = 0x0F04u;
-        t.rec = EREC;
+        /* No `rec`: reached absolutely, and EREC is that address. */
         t.randcell = 0x0F08u;
         make_ground(&dc_ground, &t.pub);
         t.ground = &dc_ground;
@@ -1410,7 +1419,7 @@ int main(void)
         t.lvl = 0x0F00u;
         t.gate762 = 0x0F02u;
         t.lo10 = 0x0F04u;
-        t.rec = EREC;
+        /* No `rec`: reached absolutely, and EREC is that address. */
         t.randcell = 0x0F08u;
         make_ground(&dc_ground, &t.pub);
         t.ground = &dc_ground;

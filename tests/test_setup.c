@@ -539,9 +539,7 @@ static void base_foeplace(void)
     sight.lvl = Z_SLVL;
     sight.var45c = Z_VAR;
     sight.sums = sums;
-    pack150.g690 = Z_DISP + 0x10u;
-    pack150.g692 = Z_DISP + 0x12u;
-    pack150.h97e = Z_H97E;
+    /* No publish cells: dchain_pkpack reaches all three absolutely. */
     pack150.sight = &sight;
     hbox.f006 = Z_M10;
     spawn.ext = hbox;
@@ -2093,9 +2091,7 @@ static void base_qcy(void)
     q_sight_f.lvl = Z_SLVL;
     q_sight_f.var45c = Z_VAR;
     q_sight_f.sums = sums;
-    q_pk_f.g690 = Z_DISP + 0x10u;
-    q_pk_f.g692 = Z_DISP + 0x12u;
-    q_pk_f.h97e = Z_H97E;
+    /* No publish cells: dchain_pkpack reaches all three absolutely. */
     q_pk_f.sight = &q_sight_f;
     q_hbox_f.f006 = Z_M10;
     q_spn_f.ext = q_hbox_f;

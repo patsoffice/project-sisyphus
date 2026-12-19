@@ -419,6 +419,33 @@ let rows = [
     },
 ];
 
+// THE TYPE $0F PAIR IS NOT HERE, and the rows were written and run
+// rather than reasoned away. A call census found the window first this
+// time: $19E42 takes 0 calls in the whole of attract against 6398 under
+// the recording, first at frame 10736, and $19BAA 5367 from frame 179
+// with its body live only inside the level 5 window.
+//
+// $19E42's row reported 33 of 60 probes differing, 20 bytes each, and
+// THE ADDRESSES NAMED THE CAUSE. The ROM writes 4 bytes at $40074E and
+// 4 at $400988 and ours writes neither; phys.h says what those are -
+// "the $40074E build cursor it advances three words at a time, and the
+// $400988 parity bit". struct sis_sstate holds both IN A LOCAL that
+// sis_19e42 resets per call, so our cursor restarts where the ROM's
+// carries across, the two scans emit a different number of rows, and
+// our record writes land at +$28, +$2E and +$34 where the ROM's do not.
+//
+// A PORT-INVENTED CELL CANNOT BE COMPARED against a ROM that writes a
+// real one, which is the general shape of this and worth recognising
+// before reading a diff as a logic bug. The arm test and the record
+// typing were both checked and are faithful.
+//
+// SO NEITHER IS SUBSTITUTED and neither has a shim to plant, which is
+// why the rows are a note instead. Filed as project-sisyphus-zuc7.
+//
+// $19A40, the planter, would not have earned a row either way: 86 calls,
+// and it writes only when it finds a free record, which is $14C46's
+// problem over again.
+
 // $1844A IS NOT HERE YET, AND THE REASON IS THE WINDOW RATHER THAN THE
 // PORT. The row was written and run: level 4, `from` 6200, 40 probes.
 // 37 agreed and 3 - probes 1, 16 and 21 - reported 16 bytes each where

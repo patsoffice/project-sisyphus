@@ -801,12 +801,17 @@ and its fields came free, because `$19A40`'s planter writes every one:
 and `+$25` in order. `$19E42` fills the tail: the pack at `+$20` and
 three six-byte entries from `+$26`, which reaches `+$38` exactly.
 
-**`+$25` is not a shared type byte**, and the two new structs are what
-settle that. For 7/8/9 it holds the type because `$18FFA` writes 7, 8
-or 9 and hands that same byte to `sis_spawnrec`. For `$0F` the planter
-writes **8** into it and passes `$0F` as the type. The acid and actor
-records call the same offset `limit`. Nothing about the offset says
-which it is; the writer does.
+**`+$24`/`+$25` is the counter/limit pair, and types 7/8/9 are the
+exception.** Three of the four records that reach those offsets use them
+the same way - bump `+$24`, test `+$25 <= +$24`, clear - the actor, the
+acid pool and `$0F`, whose walk at `$19BAA` also rewrites the limit to 1
+or 4 as it runs. The planter's `8` is an initial limit.
+
+Types 7, 8 and 9 are the ones that differ: `$1912C` takes its limit from
+the **mode** (1 for mode 1, 3 otherwise) and reads `+$25` as the type
+instead, which `$18FFA` wrote there and hands to `sis_spawnrec`. So
+nothing about the offset says which it is - the writer does, and the
+odd one out is the record whose seeder puts a type there.
 
 ### Types 7, 8 and 9: `+$25` holds the type, three records each
 

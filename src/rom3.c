@@ -1702,10 +1702,8 @@ static const struct sis_1bb08 rom3_foepub = {
     .disp = SIS_DISPBLOCK_ADDR + 0x16u
 };
 
+/* The three publish cells are gone - dchain_pkpack reaches them. */
 static const struct sis_150d0 rom3_foepack = {
-    .g690 = SIS_DISPBLOCK_ADDR + 0x26u,
-    .g692 = SIS_DISPBLOCK_ADDR + 0x28u,
-    .h97e = SIS_H97E_ADDR,
     .sight = &sis_board_sight
 };
 
@@ -2493,6 +2491,42 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  * Called constantly in attract: 313 calls by frame 1001 and thousands
  * across the demo, which is why this one gets an ordinary row where the
  * last two needed a recorded game. */
+/* THE TYPE $0F PAIR, both on the record records.h now names and both
+ * reachable only from a recorded game: $19BAA's gate wants the level
+ * word at 4, so its body runs on LEVEL 5 alone. A call census ran
+ * BEFORE the port rather than after - 0 calls to $19E42 in the whole of
+ * attract against 6398 under the recording - which is the check the
+ * last two routines earned the hard way.
+ *
+ * rom3_foepub serves the $1BB08 publish and sis_board_respawn the
+ * ground query, both already here for the foe chain. */
+/* BOTH SHIMS ARE WITHHELD, and this is the THIRD first-board-run in a
+ * row to diverge - after $28232 and $1844A. $19E42's row reported 33 of
+ * 60 probes differing, 20 bytes each, and the shape says the two sides
+ * take DIFFERENT ARMS rather than computing a different value: on the
+ * probes that differ the ROM writes $40074E..$400751 and
+ * $400988..$40098B and touches the record not at all, which is the
+ * sight-scan path, while ours writes three runs inside the record at
+ * +$28, +$2E and +$34 that the ROM does not.
+ *
+ * THE CAUSE IS struct sis_sstate, A PORT INVENTION, and the two cells
+ * the ROM wrote name it outright. phys.h says what its members are:
+ * "the $40074E build cursor it advances three words at a time, and the
+ * $400988 parity bit". Those are REAL RAM. sis_19e42 declares a local
+ * sis_sstate and resets it per call, so our build cursor restarts where
+ * the ROM's carries across in $40074E, the two scans emit a different
+ * number of rows, and neither cell is ever written by us.
+ *
+ * NOT THE ARM TEST AND NOT THE RECORD TYPING, both of which were
+ * checked against $19EAC..$19ED2 and the CT_ASSERTs. The fix has to
+ * move sis_sstate onto those two cells, which changes sis_sight's
+ * contract for every caller, so it is its own change.
+ * project-sisyphus-zuc7 carries it.
+ *
+ * The closures go with the shims, because an unreferenced static const
+ * is -Werror here; records.h and dchain.c keep the typing, which
+ * `make check` and diff_19e42's vectors do cover. */
+
 /* THE SHIM IS WITHHELD, and it was written, substituted and measured
  * before being taken out - 18503 ROM cycles against our 8931, 0.48x,
  * which is why it is worth coming back to. Substituting it turned

@@ -25,6 +25,7 @@
 /* The record types this header's prototypes take. records.h defines
  * them; naming the tag here keeps the include graph one-way. */
 struct sis_t789_rec;
+struct sis_f0f_rec;
 
 /* $1BB08 context: the two shared publish words and the
  * $400680 quantize block (+0x10/+0x12 publish words,
@@ -148,12 +149,11 @@ struct sis_12fd0 {
 
 void sis_12fd0(const struct sis_12fd0 *t);
 
-/* $150D0 context: the shared publish words, the
- * scroll reference word, and the $264AA sight tables. */
+/* $150D0 context: the $264AA sight tables, and nothing else now. The
+ * three publish cells went with dchain_pkpack's - they were the display
+ * pair and the height word, which five other ports already reach
+ * absolutely. */
 struct sis_150d0 {
-    uint32_t g690;
-    uint32_t g692;
-    uint32_t h97e;
     /* A POINTER AND NOT A VALUE, which is what let BOARD_SIGHT stop
      * being a macro. Three contexts wired the same twenty addresses
      * and the macro wrote them into each one, so the board image
@@ -198,12 +198,9 @@ struct sis_foeplace {
  * test against the entry's span bytes and c2 the equality test. */
 void sis_foeplace(int c1, int c2, const struct sis_foeplace *t);
 
-/* $19E42 context: the shared publish words, the
- * scroll reference word, and the $264AA sight tables. */
+/* $19E42 context: the $264AA sight tables, and nothing else now - the
+ * three publish cells went with dchain_pkpack's. */
 struct sis_19e42 {
-    uint32_t g690;
-    uint32_t g692;
-    uint32_t h97e;
     /* A POINTER AND NOT A VALUE, which is what let BOARD_SIGHT stop
      * being a macro. Three contexts wired the same twenty addresses
      * and the macro wrote them into each one, so the board image
@@ -216,13 +213,13 @@ struct sis_19e42 {
 /* $19E42: publish the slot point, pack the kind-3
  * scroll long, and run the sight scan for the matching
  * class pair, else zero the three kind-3 triplets. */
-void sis_19e42(uint8_t *mem, uint32_t slot,
+void sis_19e42(uint8_t *mem, struct sis_f0f_rec *rec,
                const struct sis_19e42 *t);
 
 /* $19A40 context: the sight tables for the $19E42 call,
  * the spawn tables for the $18E6C call, the sound seam,
- * the pair, box, and sound tables, and the ten
- * stride-$38 spawn records. */
+ * and the pair, box and sound tables. No `rec`: the ten
+ * stride-$38 records are reached absolutely now. */
 struct sis_19a40 {
     struct sis_19e42 e42;
     struct sis_spawn spawn;
@@ -231,7 +228,6 @@ struct sis_19a40 {
     uint32_t pairs;
     uint32_t box;
     uint32_t snd;
-    uint32_t rec;
 };
 
 /* $19A40: spawner-sight worker. Run the pair table twice
@@ -241,15 +237,15 @@ struct sis_19a40 {
 void sis_19a40(uint8_t *mem, const struct sis_19a40 *t);
 
 /* $19BAA context: the entry flag word, the 19a40 gate
- * byte and low-bits long, the ten stride-$38 records,
- * the 19a40 planter, the 1bb08 publish block, the ground
- * query tables, the 19e42 sight tables, the unqueue
- * tables, and the rand state cell. */
+ * byte and low-bits long, the 19a40 planter, the 1bb08
+ * publish block, the ground query tables, the 19e42 sight
+ * tables, the unqueue tables, and the rand state cell.
+ * No `rec`: the ten stride-$38 records are reached
+ * absolutely, as records.h's SIS_F0F_ADDR note says. */
 struct sis_19baa {
     uint32_t lvl;
     uint32_t gate762;
     uint32_t lo10;
-    uint32_t rec;
     struct sis_19a40 a40;
     struct sis_1bb08 pub;
     /* A POINTER, so the 528-byte table is one object. Three contexts

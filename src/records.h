@@ -527,6 +527,36 @@ SIS_CT_ASSERT(sizeof(struct sis_t789_rec) == 0x28);
 /* Nine: three of each kind, and the walk's own `cmpi #9`. */
 #define SIS_T789_COUNT 9
 
+/* ---- the sight triple: six bytes, and an ARRAY wherever it lands ----
+ *
+ * NOT A RECORD ARRAY of its own, and named here because three different
+ * records hold a run of these and one RAM cell points into them.
+ * phys.h describes $264AA as emitting "a triple - value, row, height"
+ * through a cursor "it advances three words at a time", and three words
+ * is this.
+ *
+ * WHERE THE RUNS ARE, from that same note: `kind` below 2 builds at
+ * slot+$38 for five, at 2 at slot+$2C for five, and above 2 at rec+$26
+ * for THREE - which is 18 bytes, and is exactly what closes type $0F's
+ * $38 stride below.
+ *
+ * $40074E IS THE CURSOR, a pointer into whichever run is active, and
+ * $400988 the parity bit beside it. struct sis_sstate holds both as a
+ * caller's local today, which is why a planted $19E42 and the ROM's
+ * disagree: ours restarts the cursor every call where the ROM's carries
+ * across in RAM. See project-sisyphus-zuc7; naming the triple is the
+ * first half of fixing it, because a cursor into an array of six-byte
+ * entries is what the ROM is actually keeping there. */
+struct sis_sight_entry {
+    uint8_t value[2];       /* +$0  the word $19E42's loop zeroes */
+    uint8_t row[2];         /* +$2 */
+    uint8_t height[2];      /* +$4  sis_height's answer */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_sight_entry, row) == 0x2);
+SIS_CT_ASSERT(offsetof(struct sis_sight_entry, height) == 0x4);
+SIS_CT_ASSERT(sizeof(struct sis_sight_entry) == 0x6);
+
 /* ---- type $0F: ten on a $38 stride at $4019F8 ----
  *
  * THE LAST ARRAY IN docs/record-format.md's TYPE TABLE to get a struct.
@@ -557,22 +587,28 @@ struct sis_f0f_rec {
      * builds it through dchain_pkpack. */
     uint8_t order[4];       /* +$20 */
     uint8_t counter;        /* +$24  planted as 0 */
-    /* +$25 IS NOT THE TYPE HERE, and that is the point of naming it
-     * apart from sis_t789_rec's `kind`: the planter writes 8 into it
-     * while passing $0F to sis_spawnrec as the type. So the byte that
-     * happens to BE the type for types 7, 8 and 9 - because their
-     * seeder writes 7, 8 or 9 and hands that same byte on - is
-     * something else at this offset in this record. What it selects is
-     * not established. */
-    uint8_t class_25;       /* +$25 */
-    uint8_t unk_26[18];     /* +$26  three six-byte entries, to +$37 */
+    /* +$25 IS THE LIMIT, not a type, and $19BAA's walk is what says so:
+     * it bumps +$24 and tests `+$25 <= +$24`, then clears the counter -
+     * the same counter/limit pair the actor and the acid records carry
+     * at these two offsets, and it rewrites this byte to 1 or 4 as it
+     * goes. The planter's 8 is an initial limit.
+     *
+     * WHICH MAKES sis_t789_rec's `kind` THE ODD ONE OUT, and that is
+     * now the right way round: three of the four records that reach
+     * +$24/+$25 use them as counter and limit, and types 7, 8 and 9 do
+     * not - their walk takes its limit from the MODE (1 for mode 1, 3
+     * otherwise) and reads +$25 as the type instead. */
+    uint8_t limit;          /* +$25 */
+    /* THE KIND-3 SIGHT RUN, and naming it is what closes the stride:
+     * three six-byte triples is 18 bytes, $26 + $12 = $38 exactly. */
+    struct sis_sight_entry sight[3];   /* +$26 */
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, seq_cur) == 0x1C);
 SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, order) == 0x20);
 SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, counter) == 0x24);
-SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, class_25) == 0x25);
-SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, unk_26) == 0x26);
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, limit) == 0x25);
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, sight) == 0x26);
 SIS_CT_ASSERT(sizeof(struct sis_f0f_rec) == 0x38);
 
 #define SIS_F0F_AT(f) ((uint32_t)offsetof(struct sis_f0f_rec, f))

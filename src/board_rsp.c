@@ -43,12 +43,12 @@ const struct sis_19baa board_19baa = {
     .lvl = 0x400394u, /* $19BB0 gates the whole worker on 4 */
     .gate762 = 0x400762u, /* $19BBA planter gate byte */
     .lo10 = 0x400010u, /* $19BC2 low-bits long, & 7 */
-    .rec = 0x4019F8u, /* $19BD4 ten stride-$38 records */
+    /* No `.rec` here or in `.a40`: $19BD4 and $19A48 both named the ten
+     * stride-$38 records at $4019F8, and the walks reach them. */
     .a40 = {
-        .e42 = {.g690 = 0x400690u, /* $19E4A publish cell */
-                .g692 = 0x400692u, /* $19E50 publish cell */
-                .h97e = 0x40097Eu, /* $19E70 scroll reference */
-                .sight = &sis_board_sight},
+        /* $19E4A, $19E50 and $19E70's three cells are gone: the
+         * display pair and the scroll reference, reached absolutely. */
+        .e42 = {.sight = &sis_board_sight},
         .spawn = {.ext = BOARD_SPAWN_BOX,
                   .q = 0x4003BCu, /* $18F52 hardcoded queue */
                   .qend = 0x4003DBu,
@@ -61,7 +61,6 @@ const struct sis_19baa board_19baa = {
         .pairs = 0x244F6u, /* $19A52 pair table, 5 pairs */
         .box = 0x1F0BAu, /* $19AAC record-pointer table */
         .snd = 0x24500u, /* $19B76 class sound table */
-        .rec = 0x4019F8u, /* $19A48 same ten records */
     },
     .pub = {.g690 = 0x400690u, /* $1BAB2 X publish */
             .g692 = 0x400692u, /* $1BAB2 Y publish */
@@ -71,10 +70,7 @@ const struct sis_19baa board_19baa = {
              * above. */
             .disp = SIS_DISPBLOCK_ADDR + 0x16u},
     .ground = &sis_board_respawn,
-    .e42 = {.g690 = 0x400690u,
-            .g692 = 0x400692u,
-            .h97e = 0x40097Eu,
-            .sight = &sis_board_sight},
+    .e42 = {.sight = &sis_board_sight},
     .unq = 0x4003BCu, /* $18F52 */
     .unt1 = 0x1F0E2u, /* $18F70 */
     .randcell = 0x4003A6u, /* $13AA2/$13AC2 */
@@ -170,13 +166,11 @@ struct sis_121b8_decline sis_board_foe_declined;
  * `savex` and `savey` are the three fields no harvest reached,
  * so they carry what the header records and are the first
  * things to re-read if this walk ever goes live. */
-/* $150D0's packer: the two publish cells, the scroll reference,
- * and the sight tables. All four came out of the harvest except
- * the sight, which is board_19baa's spelling. */
+/* $150D0's packer: the sight tables, and nothing else. The three
+ * harvested cells - $400690, $400692, $40097E - are the display pair
+ * and the scroll reference, which dchain_pkpack reaches absolutely now
+ * along with the five other ports that build the same pack. */
 static const struct sis_150d0 board_foepack = {
-    .g690 = 0x400690u, /* harvest */
-    .g692 = 0x400692u, /* harvest */
-    .h97e = 0x40097Eu, /* harvest */
     .sight = &sis_board_sight
 };
 

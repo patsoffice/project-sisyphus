@@ -1703,10 +1703,11 @@ int main(void)
             unsigned int k;
 
             memset(&fssight, 0, sizeof fssight);
+            /* No publish cells: dchain_pkpack reaches the display pair
+             * and the height word absolutely, so FS_PK stages nothing
+             * for sis_150d0 either - the real cells carry it, and this
+             * block's mem spans them. */
             memset(&pack, 0, sizeof pack);
-            pack.g690 = FS_PK;
-            pack.g692 = FS_PK + 2u;
-            pack.h97e = FS_PK + 4u;
             /* sis_150d0 ends in sis_sight, whose context holds a
              * real mem POINTER rather than an offset; left null
              * it indexes from 0 and takes a SEGV. Its scan also
