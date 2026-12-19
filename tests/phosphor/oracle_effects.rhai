@@ -305,23 +305,112 @@ let rows = [
         "probes": 60,
         "density": "all 7 records live from frame 5200",
     },
+    #{
+        // THE HUD WALK, which the note below this table had out of the
+        // oracle entirely: 477 calls across attract and not one write
+        // below the stack floor, because both records' `live` byte at
+        // +$A holds $FF and sis_textpos returns on its first test.
+        //
+        // THE RECORDING FIXES IT OUTRIGHT. Record 0 goes live - the
+        // byte reads 1, not $FF - at frame 1140 and stays live until
+        // 13620, which is the whole played game. There is no narrow
+        // window to hunt here; any `from` inside the game works, and
+        // 1200 is just past the transition.
+        //
+        // RECORD 1 STAYS DEAD throughout, so the walk's second entry is
+        // still only ever the skip. That is the game's doing and not
+        // the window's - this is a one-player recording - and it is
+        // worth knowing before reading the `live` arm as covered.
+        //
+        // TEETH-TESTED: the order word's bias changed from $88 to $89
+        // in sis_textpos fails all 60 probes here and all 60 on the
+        // leaf's row below, so both windows reach the arithmetic and
+        // not merely the walk.
+        "name": "189E2",
+        "at": 0x189E2,
+        "port": "sis_189e2",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 1200,
+        "probes": 60,
+        "density": "record 0 live from frame 1140 to 13620",
+    },
+    #{
+        // ITS LEAF, the per-record publish, and the reason it was out
+        // was the same one: 21 calls from frame 370 writing nothing.
+        // Live record, live leaf.
+        //
+        // ab_sub CANNOT REACH THIS ONE AT ALL - $189E2 is substituted,
+        // so the ROM's walk never runs and nothing enters rom3_18a1e,
+        // which is why routines.rhai carries it as unreachable. This
+        // oracle plants the shim rather than waiting to be called, so
+        // being unreachable on the board does not put a routine beyond
+        // comparison. It is the only instrument that reaches it.
+        "name": "18A1E",
+        "at": 0x18A1E,
+        "port": "sis_textpos",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 1200,
+        "probes": 60,
+        "density": "record 0 live from frame 1140 to 13620",
+    },
+    #{
+        // THE FOE PLANT, the third routine written off for want of a
+        // window: 22 calls between frames 300 and 1628 in attract,
+        // writing below the stack floor in none of them. It is also one
+        // of the six ab_sub retired under drift, so until now nothing
+        // on the board compared it at all - only diff_14c46's vectors.
+        //
+        // THE WINDOW WAS HUNTED, NOT GUESSED, and the first two guesses
+        // were wrong. A call census over the played span found 230
+        // calls - against attract's 22 - bunched rather than spread:
+        //
+        //   from 4200   1 call reached, 0 wrote     (a sparse stretch)
+        //   from 5000   43 calls reached, 1 wrote   (level 3)
+        //   from 2000   46 calls reached, 3 wrote   (level 1, kept)
+        //
+        // So THREE PROBES is what the recording actually supplies, and
+        // the scan cap is not the binding constraint - the loop stops
+        // when the next call is more than 300 frames away, which is
+        // what ends all three of those windows. Writing is rare here
+        // because a plant only writes when it finds a free slot to
+        // plant into; the other 43 calls scan and find none.
+        //
+        // THREE IS STILL INFINITELY MORE THAN NONE. ab_sub retired this
+        // one under drift and no window had ever been found where it
+        // does anything, so until now diff_14c46's vectors were the
+        // whole of its coverage and nothing compared it on the board at
+        // all. Kept at 40 probes so a denser recording raises the count
+        // without an edit.
+        "name": "14C46",
+        "at": 0x14C46,
+        "port": "sis_foeplace",
+        "nargs": 2,
+        "movie": "all_levels",
+        "from": 2000,
+        "probes": 40,
+        "density": "3 of 46 calls write from frame 2000",
+    },
 ];
 
-// $189E2 AND ITS LEAF $18A1E ARE BOTH OUT, for one reason: the HUD
-// records at sis_hudrec are DEAD for the whole of attract. Measured -
-// 477 calls to $189E2 between frames 300 and 1630 and not one write
-// below the stack floor, because every record's `live` byte holds $FF
-// and sis_textpos returns on its first test. The walk runs constantly
-// and does nothing, which is the vacuous window in its purest form.
-// diff_189e2's five staged vectors and diff_18a1e's eight are what
-// carry those two, and they stage live records precisely because the
-// board will not supply any.
+// $189E2 AND ITS LEAF $18A1E WERE BOTH OUT, and the note that said so
+// stood here. It was right about attract and wrong about the board: the
+// HUD records at sis_hudrec are dead for the whole of attract - 477
+// calls to $189E2 between frames 300 and 1630 with not one write below
+// the stack floor, every record's `live` byte holding $FF and
+// sis_textpos returning on its first test - but "attract" was never the
+// same thing as "the board". Both are rows above now, driven from the
+// recording, where record 0 is live for the entire played game. The
+// staged vectors did not become wrong; they stopped being all there is.
+//
+// THE LESSON IS WORTH MORE THAN THE TWO ROWS. A routine written off as
+// having no live window may only have no window IN ATTRACT, and every
+// such verdict in this file was reached before a movie could drive it.
+// $14C46 was the third and is a row above too. Re-ask the question
+// before trusting one of these notes.
 
-// $18A1E IS NOT HERE: it is called 21 times from frame 370 and writes
-// below the stack floor in none of them, so it needs a window hunt of
-// its own the way the retired rows each did.
-
-// NOT HERE, AND THE REASONS ARE DIFFERENT. $1A80A is the sort COMPARE:
+// NOT HERE, AND THE REASON IS STRUCTURAL. $1A80A is the sort COMPARE:
 // its effect is its RETURN VALUE and it writes nothing of its own, so a
 // write-trace oracle is the wrong instrument - 2 of 300 scanned calls
 // recorded writes and both were the VBLANK handler's, picked up because
