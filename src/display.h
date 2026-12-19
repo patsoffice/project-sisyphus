@@ -85,9 +85,31 @@ struct sis_bpage {
 /* Compile one frame (FUN_00026F3E): pre-pass extents, optional
  * sort passes, page select from the option byte, then the
  * per-entry switch. Returns the ROM status word (0x3C when
- * nothing emitted). The ROM threads the emitter's residue
- * through that return and no caller reads it, so emits leave the
- * status alone.
+ * nothing emitted).
+ *
+ * THE RETURN IS UNSPECIFIED AFTER AN EMIT, and that is now traced
+ * rather than assumed. $26F3E has no deliberate return value at all:
+ * its tail at $2821E restores the registers and rts with whatever D0
+ * the last queue entry's arm happened to leave. The port models that D0
+ * EXACTLY where the sprite is CULLED - the $3C cap check, the
+ * -$10/-$20/-$30/-$40 window bounds, and counted()'s 0x4000 | count -
+ * and not after an emit, where the ROM overwrites D0 with the pushed
+ * coordinate ($27A5E does `move.w D5,D0; ext.l D0` for type 3) and
+ * then with later pushes.
+ *
+ * WHY THAT IS SAFE, which took following the one caller that forwards
+ * it. Five of $26F3E's six callers discard D0 on the next instruction.
+ * The sixth, $288EC inside $28788, is followed by `movem.l (SP)+` and
+ * `rts`, so $28788 FORWARDS this value as its own - and $28788 has
+ * exactly ONE caller, $1012C inside $10116, WHICH IS THE VBLANK
+ * INTERRUPT HANDLER. It opens with `movem.l {A1 A0 D1 D0},-(SP)`,
+ * calls, compares SP against $400440, and then RESTORES D0 FROM THE
+ * STACK with `movem.l (SP)+,{D0 D1 A0 A1}` before its rte. So the value
+ * is not merely unread: the one path that could carry it out overwrites
+ * it with the interrupted code's own D0. Nothing can observe it.
+ *
+ * Do not "fix" the cull values to match an emitting arm - they are
+ * right where they are modelled, and that is what the host test pins.
  *
  * The sort passes are the ROM's $1A7A8, which $26F3E runs three
  * times: it walks the 32-entry queue at $4003BC, compares two
