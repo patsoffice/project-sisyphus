@@ -128,6 +128,7 @@ void rom3_1725a(uint32_t rec);
 void rom3_17230(void);
 void rom3_1912c(void);
 void rom3_28232(void);
+void rom3_1844a(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2559,16 +2560,37 @@ __attribute__((section(".rom3_shim"))) void rom3_28232(void)
  * and $28624's row reads it, so two shims on one witness is a bug of
  * its own. A witness is per-routine state, not a scratch buffer. */
 
-/* $1844A IS NOT SUBSTITUTED, and the shim was written and then taken
- * out rather than never attempted. Its port is ready - the records are
- * typed, the gate, the arm byte and the record base are reached
- * absolutely - but NOTHING CAN CLEAR IT on the board. Its gate is the
- * level word holding 3 plus the arm byte at $400760, so it runs on
- * level 4 only: attract never enters it, so ab_sub cannot pair it, and
- * the one instrument that can reach it reports three false divergences
- * out of forty from a window that over-runs the return. See
- * oracle_effects.rhai's note at the foot of its table, and
- * project-sisyphus-7sbj. Substituting it would ship unverified. */
+/* $1844A, THE LEVEL 4 WAVE DRIVER, over the 36 row records records.h
+ * names. Its gate is the level word holding 3 plus the arm byte at
+ * $400760, so it runs on level 4 only - attract never enters it and
+ * ab_sub cannot pair it. oracle_effects covers it from the recording.
+ *
+ * `mem` IS A FORWARDING HANDLE for sis_unqueue alone. The gate, the arm
+ * byte and the record base are reached absolutely. */
+static const struct sis_1844a rom3_wave = {
+    ROM3_MEM,
+    /* THE DELIVERING PATH. The ROM's wave driver jsr's $158AC and that
+     * ends in BIOS $23C; without this the substituted driver would be
+     * silent on level 4. It is NOT what fixed this routine's probes -
+     * those were the vblank handler's writes - and that was checked
+     * rather than assumed. */
+    rom3_158ac,
+    0x242F6u,            /* the id table for ids under $18 */
+    0x400764u,           /* the pointer cell naming the table for $18+ */
+    0x21342u,            /* the sequence head a fired record is given */
+    0x1EFB6u, 0x1EFD6u,  /* the near and far sound tables */
+    0x4003B8u, SIS_SND_LATCH_ADDR,
+    SIS_DLIST_ADDR, SIS_IDMAP_ADDR,
+    /* An integer-to-pointer cast, as board.c's is and for the same
+     * reason: going through a byte base would trip -Wcast-align. */
+    (uint16_t *)0x4003A6u,
+    &rom3_spawn
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_1844a(void)
+{
+    sis_1844a(&rom3_wave);
+}
 
 /* THE CALIBRATION SHIM, and not a port of anything. $160F6's own code,
  * reached after burning 100 nops - 4 cycles each on the 68010, so about

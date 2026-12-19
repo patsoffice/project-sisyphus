@@ -5133,10 +5133,18 @@ void sis_1844a(const struct sis_1844a *t)
             int16_t d = (int16_t)at_u16(lo[g] + 0x0Eu);
             uint32_t tab2 = (d < -0x17 || d > 0xE0) ? t->snd_hi : t->snd_lo;
 
-            (void)sis_sound(t->sdis, t->slatch,
-                            (uint8_t)at_u32(tab2 + ((uint32_t)rv
-                                                    + (uint32_t)(g * 2))
-                                                       * 4u));
+            uint8_t id = (uint8_t)at_u32(tab2 + ((uint32_t)rv
+                                                 + (uint32_t)(g * 2))
+                                                    * 4u);
+
+            /* THROUGH `play` WHERE THERE IS ONE, because the ROM's own
+             * jsr to $158AC ends in the BIOS and writes the sound cells
+             * behind it. sis_sound alone stages the latch and stops.
+             * See the field's note in slots.h. */
+            if (t->play != NULL)
+                (void)t->play((int32_t)(int8_t)id);
+            else
+                (void)sis_sound(t->sdis, t->slatch, id);
         }
     }
 }

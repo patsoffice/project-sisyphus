@@ -398,9 +398,30 @@ void sis_acidall(const struct sis_1725a *t);
  * the record's +0x0E word is under -$17 or over $E0 and
  * `snd_lo` otherwise. */
 /* `mem` IS A FORWARDING HANDLE for sis_unqueue alone; the gate, the arm
- * byte and the record base went absolute with the record typing. */
+ * byte and the record base went absolute with the record typing.
+ *
+ * `play` IS THE SOUND CALL, and it exists because the ROM MAKES ONE:
+ * $18452 loads $158AC into A3 and the wave driver jsr's it, and on a
+ * real machine that routine ends in BIOS slot $23C, which is what
+ * reaches the 6502 board and what writes the sound cells at $4003A8 and
+ * up. sis_sound cannot do that - src/slots.c compiles for hosts, which
+ * have no BIOS - so it stages the latch and answers whether the id was
+ * suppressed, and rom3_158ac turns that answer into a real sound.
+ *
+ * A port that calls sis_sound DIRECTLY therefore stages the latch and
+ * stops, so a substituted wave driver would be SILENT on level 4 where
+ * the ROM plays. That is the reason for this field, and it is the only
+ * one: it was added believing it explained 16 bytes a planted $1844A
+ * disagreed on, and it explained none of them - those were the vblank
+ * handler's, see oracle_effects.rhai. The delivery contract in
+ * sis_sound's own note is what justifies it.
+ *
+ * Left NULL - by the board model and every host fixture - the behaviour
+ * is exactly what it was. A varying callee by pointer is how `sight`
+ * and `foe` already ride. */
 struct sis_1844a {
     uint8_t *mem;
+    int32_t (*play)(int32_t id);
     uint32_t idtab;    /* $242F6, for ids under $18 */
     uint32_t ptr764;   /* $400764, names the table for the rest */
     uint32_t seq0;     /* $21342 */

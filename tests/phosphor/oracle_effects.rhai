@@ -441,6 +441,20 @@ let rows = [
         "probes": 40,
         "density": "313 calls by frame 1001, from a census",
     },
+    #{
+        // $1844A, the level 4 wave driver. Gated on the level word
+        // holding 3 AND the arm byte at $400760, so attract never
+        // enters it and no row in routines.rhai can reach it.
+        //
+        "name": "1844A",
+        "at": 0x1844A,
+        "port": "sis_1844a",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 6200,
+        "probes": 40,
+        "density": "level 4 runs frames 6160 to 9020",
+    },
 ];
 
 // NO `unreachable` HERE: unlike ab_sub, this oracle resolves the shim
@@ -665,6 +679,8 @@ for r in rows {
     let probes = 0;
     let agreed = 0;
     let silent = 0;
+    let overran = 0;
+    let crossed = 0;
     let scanned = 0;
 
     // THE SCAN CAP IS WHAT A SPARSE ROUTINE NEEDS. A probe costs about
@@ -688,7 +704,66 @@ for r in rows {
 
         // ATARI'S RUN. run_until_observed brackets the trace itself;
         // bracketing by hand is what inflates a witness.
+        let f0 = m.frame_count();
         let w = m.run_until_observed(0, [ret], 300);
+
+        // DID A VBLANK LAND INSIDE THE WINDOW? If one did, the trace
+        // holds everything the HANDLER did as well, and our planted
+        // call - which runs with interrupts masked - holds none of it.
+        // Every such byte reads as "the ROM wrote this and we did not".
+        //
+        // THE IRQ_LO/IRQ_HI FILTER CANNOT CATCH THAT, which is what
+        // $1844A took three wrong theories to establish. It drops
+        // writes whose PC is in the handler's own 48 bytes, and the
+        // handler CALLS things: the disputed bytes on its probes were
+        // written from $26DB2, $28C46, $1AC46, $28956 and $28844, none
+        // of them inside $1844A and none inside the filtered span.
+        // Widening the filter to cover them would mask real writes by
+        // the routine to the same cells.
+        //
+        // A ROUTINE LONG ENOUGH TO SPAN A FRAME is the case this
+        // affects, which is why $1844A hit it and the short leaves
+        // never did: 36 records and four callees. Dropping the probe
+        // is right - the window is simply not readable - and a routine
+        // that cannot finish inside one frame will report no probes,
+        // which is the honest answer rather than a false green.
+        // THE HANDLER'S OWN WRITES ARE THE SIGNAL, not the frame count:
+        // $10116 bumps $400016 and $400014 on EVERY interrupt, so a
+        // write from inside IRQ_LO..IRQ_HI appearing in the trace is
+        // proof one ran, whether or not the frame counter ticked. The
+        // frame-count test caught three of $1844A's four bad probes and
+        // this catches the fourth - an interrupt inside a frame rather
+        // than at its boundary.
+        let irq = false;
+        for x in w.writes() {
+            if x.pc >= global::IRQ_LO && x.pc < global::IRQ_HI {
+                irq = true;
+            }
+        }
+        if m.frame_count() != f0 || irq {
+            m.restore(base);
+            try { m.run_until(0, [ret], 300); } catch { }
+            if m.pc(0) == r.at { m.step(); }
+            crossed += 1;
+            continue;
+        }
+
+        // DID IT ACTUALLY STOP AT THE RETURN? An observed run that ran
+        // out of frames instead leaves the PC somewhere else and its
+        // witness holds whatever the main loop did meanwhile, which a
+        // comparison cannot tell from a divergence.
+        //
+        // Nothing has ever been observed to over-run - this was written
+        // for $1844A and fired on none of its probes - but it is cheap
+        // and the failure it describes is real and silent.
+        if m.pc(0) != ret {
+            m.restore(base);
+            try { m.run_until(0, [ret], 300); } catch { }
+            if m.pc(0) == r.at { m.step(); }
+            overran += 1;
+            continue;
+        }
+
         let rom_fx = final_state(w);
         let rom_n = witness(w);
 
@@ -743,6 +818,17 @@ for r in rows {
     if silent > 0 {
         summary.push("  note: $" + r.name + " saw " + silent +
                      " calls that wrote nothing, not counted as probes");
+    }
+    if overran > 0 {
+        summary.push("  note: $" + r.name + " dropped " + overran +
+                     " calls whose window ran past the return, not" +
+                     " counted as probes");
+    }
+    if crossed > 0 {
+        summary.push("  note: $" + r.name + " dropped " + crossed +
+                     " calls whose window crossed a frame, not counted" +
+                     " as probes - the handler's own writes are not" +
+                     " the routine's");
     }
     if probes == 0 {
         fails.push(r.name + ": no probe ran - the window at frame " +
