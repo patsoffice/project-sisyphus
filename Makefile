@@ -720,6 +720,13 @@ check-snapshot: check-roms $(ROMSET_STOCK)
 		--machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/oracle_null.rhai \
 		--machine marblemadness $(MAME_ROMS)
+# THE FIRST ORACLE OVER A RETIRED ROUTINE. $160F6 lost its ab_sub row to
+# drift; this asks the same question with the drift removed, by planting
+# the call from the ROM's own snapshot so both runs see identical input
+# by construction. It needs ROMSET_STOCK rebuilt rather than just the
+# ELF - the chips are what execute.
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/oracle_160f6.rhai \
+		--machine marblemadness $(MAME_ROMS)
 
 # Is the port correct, judged by the real game? Throws on any call
 # whose arguments, memory reads or answer differ.
