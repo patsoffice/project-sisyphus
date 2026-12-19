@@ -479,6 +479,11 @@ let rows = [
 //             cleared three.
 //    3 -> 1   the parity cell is a LONG, not a word: ours put the 1 at
 //             $400989 where the ROM puts it at $40098B.
+//    1 -> 1   the parity FLIP belongs at the top of the inner arm,
+//             $26976 right after $26972's test, where the port had it
+//             two conditions deeper and so fed the second height call
+//             an un-toggled parity. Right on the ROM's listing, green
+//             on make check, and it moved this byte NOT AT ALL.
 //
 // ONE BYTE IS STILL OPEN, and it is bounded. 23 of 60 probes differ on
 // $40098B alone, the ROM leaving 0 and ours 1, on record $401A68 -

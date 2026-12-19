@@ -625,10 +625,43 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                         goto fallback;
                     }
                     if ((int)local_c - 0x10 <= (int)h) {
-                        int16_t h2 = sis_height(t, (uint16_t)(l6 + 1u),
-                                                (int16_t)r, 2,
-                                                st->parity);
-                        int i15 = (int)h2 - ((int)s19 + 4);
+                        int16_t h2;
+                        int i15;
+
+                        /* THE TOGGLE BELONGS HERE, unconditionally, and
+                         * the ROM is unambiguous: $26972's BLT is this
+                         * very test, and $26976 through $2697C flip the
+                         * parity through the frame pointer immediately
+                         * after it, before anything else. The port had
+                         * it two conditions deeper, inside the
+                         * `local_c < i15` arm and past the fallback
+                         * test, so on any row that took neither it
+                         * never happened.
+                         *
+                         * AND IT FEEDS THE SECOND HEIGHT CALL. $26982
+                         * computes h2 AFTER the flip, so the ROM passes
+                         * the TOGGLED parity where the port passed the
+                         * old one.
+                         *
+                         * IT DID NOT MOVE $19E42's REMAINING BYTE, and
+                         * that is worth recording: this was changed
+                         * expecting to close $40098B holding 1 against
+                         * the ROM's 0, and the row reported the same
+                         * byte on the same probes afterwards. The ROM's
+                         * instruction order is what justifies this, not
+                         * the probe.
+                         *
+                         * $2697E's `addq.w #4` raises s19 itself rather
+                         * than the port's inline `s19 + 4`, which is the
+                         * same arithmetic here and is spelled the ROM's
+                         * way so the two read alike. */
+                        st->parity ^= 1;
+                        at_put32(SIS_SIGHT_PARITY_ADDR,
+                                 (uint32_t)st->parity);
+                        s19 = (int16_t)(s19 + 4);
+                        h2 = sis_height(t, (uint16_t)(l6 + 1u),
+                                        (int16_t)r, 2, st->parity);
+                        i15 = (int)h2 - (int)s19;
 
                         if ((int)local_c < i15 ||
                             (int)local_c < (int)h) {
@@ -639,17 +672,9 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                                 int16_t le = h;
                                 int16_t se = (int16_t)i15;
 
-                                /* The toggle lands in the cell too, on
-                                 * the same reading as above - the ROM
-                                 * works through the frame pointer, so
-                                 * every change to parity is a store.
-                                 * TAKING THIS WRITE OUT CHANGED NOTHING
-                                 * on the board, which means no probe in
-                                 * the window reaches this arm and the
-                                 * question is open, not settled. */
-                                st->parity ^= 1;
-                                at_put32(SIS_SIGHT_PARITY_ADDR,
-                                         (uint32_t)st->parity);
+                                /* The flip happened on entry, where the
+                                 * ROM puts it - see the note above.
+                                 * This arm only READS it. */
                                 if (st->parity == 0) {
                                     le = (int16_t)i15;
                                     se = h;
