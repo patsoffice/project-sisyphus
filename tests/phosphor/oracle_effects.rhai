@@ -417,6 +417,30 @@ let rows = [
         "probes": 60,
         "density": "all 9 records live from about frame 9400",
     },
+    #{
+        // $28232, the fraction banner. ADDED TO LOCALISE A DIVERGENCE
+        // $28624's row could only point at, and it did so in one run.
+        // That row declares three cells and saw sis_textdesc's first
+        // word come out $211C under Atari and $0302 under ours, which
+        // says something is wrong and not what. This compares every
+        // write below the stack floor, and the first run showed the
+        // ROM writing SIX BYTES WE DID NOT - $40041C, $400422 and
+        // $4006D0 - with $40041C holding sis_28e3c's own (0x21, 0x1C)
+        // arguments. Two descriptors, one per text call, where the port
+        // shared one `tb`. src/slots.c has it.
+        //
+        // KEPT AFTER THE FIX, because three declared cells plus a
+        // neighbour's three could not see this and every-write could.
+        //
+        // Dense in attract - 313 calls by frame 1001 - so no movie.
+        "name": "28232",
+        "at": 0x28232,
+        "port": "sis_28232",
+        "nargs": 0,
+        "from": 400,
+        "probes": 40,
+        "density": "313 calls by frame 1001, from a census",
+    },
 ];
 
 // NO `unreachable` HERE: unlike ab_sub, this oracle resolves the shim
@@ -442,10 +466,28 @@ let rows = [
 //    3 -> 1   the parity cell is a LONG, not a word: ours put the 1 at
 //             $400989 where the ROM puts it at $40098B.
 //
-// ONE BYTE IS STILL OPEN. 23 of 60 probes differ on $40098B alone - the
-// ROM leaving 0 and ours 1 - and only on the SECOND record: probes 3,
-// 7, 11 and so on, never 1, 5, 9. So the parity our scan ends on
-// differs from the ROM's for that record and the cause is not found.
+// ONE BYTE IS STILL OPEN, and it is bounded. 23 of 60 probes differ on
+// $40098B alone, the ROM leaving 0 and ours 1, on record $401A68 -
+// probes 3, 7, 11 and so on. What IS known, read off the board:
+//
+//   - the ROM writes that long at exactly two PCs, $26902 for the
+//     `(l6 ^ r) & 1` assignment and $2697C for the `^= 1` toggle, both
+//     through the frame pointer $264C0 set up. The port does both.
+//   - the arm is not the problem. Per record the class bytes are
+//     $4019F8 cx $39, $401A30 cx $37, $401A68 cx $31, $401AA0 cx $2F,
+//     so only the first and third take the sight arm - which is what
+//     the port computes too, and why the failing probes are the third
+//     record and not the second.
+//   - EVERY OTHER WRITE IN THE CALL AGREES, the emitted rows included.
+//     The ROM's three inner iterations end on 0 and ours on 1, so our
+//     scan runs one fewer toggle on a path whose output is identical.
+//
+// Closing it means comparing $26900..$26AC2 against the loop in
+// sis_sight instruction by instruction; the guard before the ROM's
+// toggle is a single CMP.L/BLT where the port has two tests. Note also
+// that this byte cannot change the game: the ROM recomputes parity from
+// (l6 ^ r) before each use, so the cell's carried value is never read.
+// It is still a byte, which is why nothing is substituted on it.
 //
 // SO NEITHER IS SUBSTITUTED, and the three fixes are in and green
 // without them. Filed as project-sisyphus-zuc7. Put the row back the

@@ -1929,22 +1929,23 @@ fn routines(AT, LEN) {
         // throughout attract. diff_28232's vectors and the eight host
         // cases are what carry the table.
         //
-        // THE ROW IS HERE AND THE ROUTINE IS NOT SUBSTITUTED, which is
-        // not the usual pairing. Substituting it turned $28624's row
-        // red - 55 of its 60 calls - on a written region that reads
-        // $211C under Atari and $302 under ours, with the arguments,
-        // the reads and the answer all identical on both. So our
-        // $28232 writes something Atari's does not, somewhere
-        // $28624 can see, and THIS row cannot see it: the buffer at
-        // $4006E2 agrees on all 60. Filed as project-sisyphus-bs3w.
+        // A NEIGHBOUR'S ROW CAUGHT WHAT THIS ONE COULD NOT, and the
+        // sequence is worth keeping. Substituting $28232 first turned
+        // $28624's row red on 55 of its 60 calls, on a written region
+        // reading $211C under Atari and $302 under ours, while THIS row
+        // agreed on all 60 - the buffer at $4006E2 was never the
+        // problem. Three declared cells could say that something was
+        // wrong and not what.
         //
-        // Kept because it is worth having the moment the port is
-        // fixed, and because a neighbouring row catching what a
-        // routine's own row missed is the useful part of the story.
+        // make check-effects named it in one run, because it compares
+        // EVERY write: the ROM wrote six bytes we did not, and $40041C
+        // among them is sis_28e3c's own (0x21, 0x1C) arguments landing
+        // in a descriptor the port never touched. Two descriptors, one
+        // per text call. Fixed; src/slots.c carries the detail and
+        // project-sisyphus-bs3w the history.
         "name": "28232",
         "control": 0x28232,
         "port": "sis_28232",
-        "unreachable": true,
         "nargs": 0,
         "inputs": [[AT.sis_snd_timer, 2]],
         "outputs": [],

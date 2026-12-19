@@ -5056,7 +5056,20 @@ void sis_28232(const struct sis_28232 *t)
     int16_t rem;
     uint32_t buf;
 
-    tb.desc = SIS_BANNER_DESC_ADDR;
+    /* TWO DESCRIPTORS, ONE PER CALL, and the board is what established
+     * it. The ROM writes $40041C with $21/$1C and $400428 with $23/$1C
+     * - which are sis_28e3c's own (0x21, 0x1C) arguments and
+     * sis_28f62's (0x23, 0x1C). They are consecutive twelve-byte
+     * entries in one array, and $400428 is also the record whose +2
+     * holds the fraction buffer.
+     *
+     * The port shared ONE `tb` across both calls, so whichever address
+     * it held, one of the two descriptors went unwritten: with $400428
+     * the ROM's $40041C and $4006D0 writes were missing entirely, and
+     * with $40041C the second call overwrote the first's $21 with its
+     * own $23 and $400428 stayed untouched. `tb.desc` moves between
+     * the calls instead. */
+    tb.desc = SIS_TEXTDESC_ADDR;
     tb.stage = t->stage;
     if (base == 0)
         bios_stage_blit(t->stage, BIOS_THUNK_2572,
@@ -5077,6 +5090,8 @@ void sis_28232(const struct sis_28232 *t)
     buf = at_u32(SIS_BANNER_DESC_ADDR + 2u);
     at_putb(buf, 0x20);
     banner_frac(buf + 1u, rem);
+    /* The second descriptor, per the note at tb.desc above. */
+    tb.desc = SIS_BANNER_DESC_ADDR;
     sis_28f62(&tb, 0x23, 0x1C, attr);
 }
 

@@ -2527,29 +2527,37 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  * is -Werror here; records.h and dchain.c keep the typing, which
  * `make check` and diff_19e42's vectors do cover. */
 
-/* THE SHIM IS WITHHELD, and it was written, substituted and measured
- * before being taken out - 18503 ROM cycles against our 8931, 0.48x,
- * which is why it is worth coming back to. Substituting it turned
- * $28624's row red on 55 of 60 calls: a written region reading $211C
- * under Atari and $302 under ours, with arguments, reads and answer
- * identical. $28232's own row agrees on all 60, so whatever differs is
- * not the banner buffer.
+static struct bios_blit rom3_banner_blit;
+
+static const struct sis_28232 rom3_banner = {
+    &rom3_banner_blit
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_28232(void)
+{
+    sis_28232(&rom3_banner);
+}
+
+/* THE SHIM WAS WITHHELD ONCE AND IS BACK, which took finding a real port
+ * bug. Substituting it first turned $28624's row red on 55 of 60 calls -
+ * a written region reading $211C under Atari and $302 under ours - and
+ * $28232's own row agreed on all 60, so the routine's own witness could
+ * not see it and the neighbour's three declared cells could not say
+ * what wrote it.
  *
- * THIS ROUTINE HAD NEVER RUN ON THE BOARD, which is the context that
- * makes a first-run divergence unsurprising: there was no closure for
- * it in board.c, so the shim is the first caller it has ever had and
- * nothing had compared it. Filed as project-sisyphus-bs3w.
+ * THE EFFECTS ORACLE NAMED IT IN ONE RUN, because it compares every
+ * write rather than a declared few: the ROM wrote six bytes we did not
+ * - $40041C, $400422 and $4006D0 - and $40041C is sis_28e3c's own
+ * (0x21, 0x1C) arguments landing in a descriptor the port never
+ * touched. TWO DESCRIPTORS, one per text call; src/slots.c has the
+ * detail. Fixed, and 40 probes now agree on every write.
  *
- * The closure went with the shim rather than being left behind: a
- * `static const` with no reader is a -Werror=unused-const-variable in
- * this build, so there is no such thing as leaving one ready. It was
- * one line - the blit witness and nothing else.
+ * 18503 ROM cycles against our 8931, 0.48x.
  *
- * SHARING rom3_blit FOR THAT WITNESS WAS TRIED AND IS ALSO WRONG, noted
- * so the next attempt does not repeat it: bios_stage_blit advances the
- * witness's own counter and $28624's row reads it, so two shims on one
- * witness is a second bug on top of this one. A witness is per-routine
- * state, not a scratch buffer. */
+ * SHARING rom3_blit FOR THE WITNESS WAS TRIED AND IS WRONG, noted so it
+ * is not repeated: bios_stage_blit advances the witness's own counter
+ * and $28624's row reads it, so two shims on one witness is a bug of
+ * its own. A witness is per-routine state, not a scratch buffer. */
 
 /* $1844A IS NOT SUBSTITUTED, and the shim was written and then taken
  * out rather than never attempted. Its port is ready - the records are
