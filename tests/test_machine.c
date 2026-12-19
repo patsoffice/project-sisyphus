@@ -3179,7 +3179,8 @@ static void t_10fce(void)
         static struct sis_1844a wave;
 
         memset(&acid, 0, sizeof acid);
-        acid.mem = mem;
+        /* No `acid.mem`: sis_1725a reads no base now that sis_1778e
+         * takes none. `move.mem` stays - sis_acidmove has its own. */
         acid.move.mem = mem;
         /* No `text`: sis_189e2 takes nothing and is no longer
          * declinable, so there is no context to stage. The zeroed

@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "dchain.h"
+#include "memmap.h"   /* the real addresses the absolute cells sit at */
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
 #include "records.h"  /* the record types, for fixtures that hold one */
 #include "respawn.h"
@@ -26,7 +27,11 @@
 #define G694 0x1354u
 #define G696 0x1356u
 #define G698 0x1358u
-#define H97E 0x135Au
+/* THE REAL ADDRESS, not a fixture one: sis_1778e reads the height word
+ * absolutely now, and the closures that still carry it as a cell
+ * ($1BB08's, $1BAB2's) have to name the same cell or the two readers
+ * see different heights. */
+#define H97E SIS_H97E_ADDR
 #define S394 0x0A00u
 #define IDX 0x135Eu
 #define TABE 0x1360u
@@ -220,6 +225,12 @@ static void base_respawn(struct sis_respawn *t)
 static void fresh(void)
 {
     memset(mem, 0, MEMSZ);
+    /* The absolute cells sit far above MEMSZ, so the block memset does
+     * not reach them and a staged height word would outlive its test.
+     * Cleared by hand, which is the whole list: sis_1778e's height read
+     * and the display pair it publishes. */
+    put16(mem, SIS_H97E_ADDR, 0);
+    put32(mem, SIS_DISPBLOCK_ADDR + 0x26u, 0);
     mem[LATCH] = 0xFF;
 }
 
@@ -894,7 +905,6 @@ static void v_scatter(void)
  * fills them exactly as it used to fill the members. */
 static struct sis_1bb08 h_pub_g;
 static struct sis_respawn h_rsp_g;
-static struct sis_1778e h_pack_g;
 static struct sis_spawn h_spawn_g;
 
 static void base17346(struct sis_17346 *t)
@@ -970,10 +980,8 @@ static void base17346(struct sis_17346 *t)
     t->move.slot = 0;
     t->move.base = BASE0;
     t->move.cnt_addr = KCNT;
-    h_pack_g.g690 = H_PUB + 0x10u;
-    h_pack_g.g692 = H_PUB + 0x12u;
-    h_pack_g.h97e = H97E;
-    t->pack = &h_pack_g;
+    /* No pack: sis_1778e reaches the display pair and the height word
+     * absolutely now, so there is nothing here to point it at. */
     memset(&h_spawn_g.ext, 0, sizeof h_spawn_g.ext);
     h_spawn_g.ext.f07a = H_M12;
     h_spawn_g.q = A_QTAB;
@@ -1285,7 +1293,12 @@ static void v_acid17346(void)
 
 int main(void)
 {
-    mem = calloc(MEMSZ, 1u);
+    /* The image has to reach the real addresses now, not just the
+     * MEMSZ fixture window: sis_1778e - reached from sis_17346 below -
+     * publishes the display pair at $400690 absolutely. Sized like
+     * test_setup's, demand-paged, so the untouched middle costs
+     * nothing, and `fresh()` still zeroes only the low MEMSZ. */
+    mem = calloc(SIS_PALETTE_ADDR + SIS_PALETTE_LEN + 8u, 1u);
     /* The base SIS_AT adds for a routine that takes no `mem`. */
     sis_host_image = mem;
     if (mem == NULL) {

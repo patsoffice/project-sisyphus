@@ -124,6 +124,7 @@ void rom3_1bbaa(void);
 void rom3_1b5c2(uint32_t slot);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
+void rom3_1725a(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2220,14 +2221,11 @@ __attribute__((section(".rom3_shim"))) void rom3_14c46(int p1, int p2)
     sis_foeplace(p1, p2, &rom3_foeplace);
 }
 
-/* The scroll packer the acid plant calls, which is $1778E and not
- * $150D0 - a different routine from the foe pack above, on the same
- * three cells. */
-static const struct sis_1778e rom3_acidpack = {
-    SIS_DISPBLOCK_ADDR + 0x26u,
-    SIS_DISPBLOCK_ADDR + 0x28u,
-    SIS_H97E_ADDR
-};
+/* rom3_acidpack IS GONE. It held the three cells $1778E uses - the
+ * display pair and the height word - and board.c's own closure held the
+ * same three under the B_G690/B_G692/B_H97E spelling, which is the tell
+ * that they were facts rather than a caller's choice. sis_1778e reaches
+ * them absolutely now and takes only the record. */
 
 /* $17346: plant the acid pools this level calls for, then sweep away
  * the one the marble has left behind.
@@ -2271,7 +2269,6 @@ static const struct sis_17346 rom3_acid = {
     &rom3_foepub,
     &sis_board_respawn,
     {ROM3_MEM, 0u, SIS_SLOTS_ADDR, SIS_NSLOTS_ADDR}, /* $1D310, $1D352 */
-    &rom3_acidpack,
     &rom3_spawn,
     0x4003BCu,           /* $18F52, as boardrespawn.c has it */
     0x1F0E2u             /* $18F70 */
@@ -2401,6 +2398,40 @@ __attribute__((section(".rom3_shim"))) void rom3_160f6(uint32_t slot,
 __attribute__((section(".rom3_shim"))) void rom3_189e2(void)
 {
     sis_189e2();
+}
+
+/* $1725A: one acid pool's tick - bump the counter, and on reaching the
+ * limit advance the animation cursor, rewinding and stepping the
+ * position when it hits the terminator.
+ *
+ * THE DENSEST ROUTINE IN THE CANDIDATE SET, 119 entries in attract,
+ * which is why it was taken first: a row and an oracle both get real
+ * material from it.
+ *
+ * ITS RECORD IS NAMED IN FULL NOW, and naming it is most of what this
+ * substitution was. Four cells had no name: +$24 and +$25 turn out to
+ * be the ACTOR record's counter and limit at the same two offsets, and
+ * +$3A and +$3E are the animation cursor and head that
+ * docs/record-format.md's divergence table had already placed for type
+ * $0E - documented for months with nothing in records.h naming them.
+ * They are NOT the +$2C/+$30 pair beside them: those move the pool
+ * along its graph, these animate it in place.
+ *
+ * THE CONTEXT KEEPS `mem` AND `move`, and both are honest. sis_1778e
+ * still takes a base and sis_acidmove carries one of its own, so this
+ * routine forwards rather than reaching; `move` is a template whose
+ * `.slot` this fills per call, which is why it cannot be a constant. */
+static const struct sis_1725a rom3_acidtick = {
+    /* `.slot` is filled per call by sis_1725a itself, which is why this
+     * is a template rather than a constant: $1725A hands the mover the
+     * record it was given. The other three are the player table and its
+     * count - what the mover's step chases - and they are map cells. */
+    .move = {ROM3_MEM, 0, SIS_SLOTS_ADDR, SIS_NSLOTS_ADDR}
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_1725a(uint32_t rec)
+{
+    sis_1725a((struct sis_acid_rec *)ROM3_SLOT(rec), &rom3_acidtick);
 }
 
 /* THE CALIBRATION SHIM, and not a port of anything. $160F6's own code,

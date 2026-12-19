@@ -26,6 +26,7 @@ struct sis_player_rec;
 struct sis_drive_rec;
 struct sis_spawn_entry;
 struct sis_marble_rec;
+struct sis_acid_rec;
 
 /* Marble dispatch context structs owned elsewhere: the
  * stepper tables and the per-frame shell. Declared here
@@ -313,17 +314,16 @@ struct sis_acidstep {
 
 void sis_acidstep(const struct sis_acidstep *t);
 
-/* Scroll packer (FUN_0001778E): publish the slot X/Y
- * words to the shared cells, then pack the same scroll
- * long the $150D0 packer emits into the slot, without the
- * sight walk. All addresses are mem offsets. */
-struct sis_1778e {
-    uint32_t g690;
-    uint32_t g692;
-    uint32_t h97e;
-};
-
-void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t);
+/* Scroll packer (FUN_0001778E): publish the slot X/Y words to the
+ * shared cells, then pack the same scroll long the $150D0 packer emits
+ * into the slot, without the sight walk.
+ *
+ * NO CONTEXT AND NO BASE. Its three cells are the display pair and the
+ * height word, and every shipped closure passed the SAME three -
+ * board.c's {B_G690, B_G692, B_H97E} and rom3.c's rom3_acidpack being
+ * one set of addresses in two spellings. It takes the record PREFIX,
+ * because both kinds it runs on carry +$28 past the head. */
+void sis_1778e(const struct sis_rec_head *slot);
 
 /* Acid record tick (FUN_0001725A): shaped like sis_foetick and
  * not identical to it. A dead record at +0x18 returns at once.
@@ -342,13 +342,30 @@ void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t);
  * `move` carries the mover's context with its slot field unset:
  * the ROM passes the record itself, so this fills it per call,
  * the way sis_17346 does for the same callee. */
+/* ONE MEMBER LEFT, and it is a TEMPLATE rather than an address: $1725A
+ * hands the mover the record it was itself given, so `.slot` is filled
+ * per call and the struct cannot become a constant.
+ *
+ * `mem` AND `pack` ARE BOTH GONE. sis_1778e reaches its three cells
+ * absolutely now - every closure had been passing the same three - and
+ * with that call no longer taking a base, nothing in sis_1725a read
+ * `mem` at all. A field no code reads is a field a reader has to
+ * disprove.
+ *
+ * WHAT STILL COSTS: `move` keeps a base and two cells of its own, so
+ * the shim must push this pointer and that wrapper is 77 cycles on a
+ * routine the ROM does in 69. Collapsing it needs sis_acidmove's own
+ * context to go, which is its own change. */
 struct sis_1725a {
-    uint8_t *mem;
     struct sis_acidmove move;
-    struct sis_1778e pack;
 };
 
-void sis_1725a(uint32_t rec, const struct sis_1725a *t);
+/* THE ACID RECORD, which records.h now names in full: this routine's
+ * four previously-unnamed cells are the counter/limit pair the ACTOR
+ * record shares at +$24 and +$25, and the animation cursor and head at
+ * +$3A and +$3E that docs/record-format.md's divergence table had
+ * placed for type $0E without anything naming them. */
+void sis_1725a(struct sis_acid_rec *rec, const struct sis_1725a *t);
 
 /* Acid table walk (FUN_00017230): tick each of the seven
  * stride-$42 acid records from `recs`, in order. The acid

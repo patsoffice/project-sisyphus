@@ -340,7 +340,7 @@ struct sis_17346 {
     const struct sis_1bb08 *pub;
     const struct sis_respawn *ground;
     struct sis_acidmove move;
-    const struct sis_1778e *pack;
+    /* No `pack`: sis_1778e reaches its three cells absolutely now. */
     const struct sis_spawn *spawn;
     uint32_t unq;
     uint32_t unt1;

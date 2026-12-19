@@ -751,24 +751,26 @@ static void run_gmove(void)
  * scratch slot plus the shared publish cells. */
 #define Q_SLOT 0x3D2Au
 
-static struct sis_1778e pack1778;
+/* THE REAL CELLS, because sis_1778e lost its context: the display pair
+ * and the height word were Z_DISP+$10, Z_DISP+$12 and Z_H97E while a
+ * closure could choose them, and every shipped closure chose the same
+ * three anyway. */
+#define P1778_G690 (SIS_DISPBLOCK_ADDR + 0x26u)
+#define P1778_G692 (SIS_DISPBLOCK_ADDR + 0x28u)
+#define P1778_H97E SIS_H97E_ADDR
 
 static void base_1778(unsigned int gx, unsigned int gy, uint32_t ground,
                       unsigned int h)
 {
-    memset(&pack1778, 0, sizeof pack1778);
-    pack1778.g690 = Z_DISP + 0x10u;
-    pack1778.g692 = Z_DISP + 0x12u;
-    pack1778.h97e = Z_H97E;
     put16(mem_image, Q_SLOT + 0x0Cu, (uint16_t)gx);
     put16(mem_image, Q_SLOT + 0x10u, (uint16_t)gy);
     put32(mem_image, Q_SLOT + 0x14u, ground);
-    put16(mem_image, Z_H97E, (uint16_t)h);
+    put16(mem_image, P1778_H97E, (uint16_t)h);
 }
 
 static void run_1778(void)
 {
-    sis_1778e(mem_image, Q_SLOT, &pack1778);
+    sis_1778e((struct sis_rec_head *)(mem_image + Q_SLOT));
 }
 
 /* $15A12 fixture map, mirroring tests/models/setup_model.py:
@@ -1982,7 +1984,6 @@ static struct sis_spawn q_spn_f;
 static struct sis_ext_tables q_hbox_f;
 static struct sis_1bb08 q_pub_g;
 static struct sis_respawn q_rsp_g;
-static struct sis_1778e q_pk_g;
 static struct sis_acidmove q_mv_g;
 static struct sis_spawn q_spn_g;
 static struct sis_ext_tables q_hbox_g;
@@ -2023,7 +2024,6 @@ static void base_qcy(void)
     memset(&q_hbox_f, 0, sizeof q_hbox_f);
     memset(&q_pub_g, 0, sizeof q_pub_g);
     memset(&q_rsp_g, 0, sizeof q_rsp_g);
-    memset(&q_pk_g, 0, sizeof q_pk_g);
     memset(&q_mv_g, 0, sizeof q_mv_g);
     memset(&q_spn_g, 0, sizeof q_spn_g);
     memset(&q_hbox_g, 0, sizeof q_hbox_g);
@@ -2107,9 +2107,7 @@ static void base_qcy(void)
     q_pub_g.g692 = Z_DISP + 0x12u;
     q_pub_g.disp = Z_DISP;
     q_rsp_g = q_rsp_f;
-    q_pk_g.g690 = Z_DISP + 0x10u;
-    q_pk_g.g692 = Z_DISP + 0x12u;
-    q_pk_g.h97e = Z_H97E;
+    /* No pack: sis_1778e reaches its three cells absolutely now. */
     q_mv_g.mem = mem_image;
     q_mv_g.slot = Y_BASE;
     q_mv_g.base = Q_18T0;
@@ -2290,7 +2288,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.acid.pub = &q_pub_g;
     t.acid.ground = &q_rsp_g;
     t.acid.move = q_mv_g;
-    t.acid.pack = &q_pk_g;
     t.acid.spawn = &q_spn_g;
     t.acid.unq = Q_GQ;
     t.acid.unt1 = Q_GT1;
@@ -3855,14 +3852,16 @@ int main(void)
     base_1778(0x24, 0x2C, 0, 0);
     run_1778();
     check((get32(mem_image, Q_SLOT + 0x28u) == 0x90002Cul), "w0 pack");
-    check((get16(mem_image, Z_DISP + 0x10u) == 0x24), "w0 pub");
+    /* The display pair is absolute now - $400690, which is DISPBLOCK
+     * +$26 and the address every shipped closure's `g690` held. */
+    check((get16(mem_image, SIS_DISPBLOCK_ADDR + 0x26u) == 0x24), "w0 pub");
 
     /* W1: wrapped hi pack */
     base_mem(1);
     base_1778(0x3FC, 0x04, 0, 0);
     run_1778();
     check((get32(mem_image, Q_SLOT + 0x28u) == 0xFC90FE54ul), "w1 pack");
-    check((get16(mem_image, Z_DISP + 0x10u) == 0x3FC), "w1 pub");
+    check((get16(mem_image, SIS_DISPBLOCK_ADDR + 0x26u) == 0x3FC), "w1 pub");
 
     /* W2: ground-fed pack */
     base_mem(1);

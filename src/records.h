@@ -338,19 +338,44 @@ SIS_CT_ASSERT(sizeof(struct sis_spawn_node) == 0x6);
  * stops, so a pool sits on the cell's corner. */
 struct sis_acid_rec {
     struct sis_rec_head h;  /* +$00..+$1B */
-    uint8_t unk_1C[0x0C];
+    uint8_t unk_1C[8];
+    /* THE TICK PAIR, and it is the ACTOR RECORD'S at the same two
+     * offsets: $1725A bumps the counter, compares it against the limit,
+     * and on a match clears the counter and advances the sequence -
+     * which is what sis_actor_rec's +$24 and +$25 do under these names.
+     * Two kinds sharing a field pair is worth saying out loud; the
+     * alternative is two names for one mechanism. */
+    uint8_t counter;        /* +$24  bumped every tick */
+    uint8_t limit;          /* +$25  the counter's limit, clamped to 1
+                             * when it exceeds 2 */
+    uint8_t unk_26[2];
     uint8_t clear_28[4];    /* +$28  zeroed on a plant */
-    /* THE SAME PAIR EVERY SPAWNER WRITES, a fixed base and a cursor,
-     * but over FOUR-byte nodes: sis_acidmove advances the cursor to
-     * base + node[2] * 4. */
+    /* THE MOVEMENT GRAPH, a fixed base and a cursor over FOUR-byte
+     * nodes: sis_acidmove matches the node's tile against the record's
+     * own and advances the cursor to base + node[2] * 4. NOT the pair
+     * below - these two move the pool, those two animate it. */
     uint8_t def_cur[4];     /* +$2C */
     uint8_t def_base[4];    /* +$30 */
     uint8_t span_lo[2];     /* +$34  the sweep's query key */
     uint8_t span_hi[2];     /* +$36 */
-    uint8_t unk_38[0x0A];
+    uint8_t unk_38[2];
+    /* THE ANIMATION SEQUENCE, which docs/record-format.md had already
+     * placed and nothing had named: its "Where the kinds diverge" table
+     * gives type $0E a sequence cursor at +$3A and a rewind target at
+     * +$3E, against the actor record's +$58 and +$5C. $1725A is what
+     * walks it - the cursor advances by FOUR and reloads from the head
+     * on a $FFFFFFFF terminator, and reaching that terminator is what
+     * triggers the position step and the sis_acidmove call. Same two
+     * names the actor record uses for the same two jobs. */
+    uint8_t seq_cur[4];     /* +$3A */
+    uint8_t seq_head[4];    /* +$3E */
 };
 
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, counter) == 0x24);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, limit) == 0x25);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, clear_28) == 0x28);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, seq_cur) == 0x3A);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, seq_head) == 0x3E);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, def_cur) == 0x2C);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, def_base) == 0x30);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, span_lo) == 0x34);

@@ -368,8 +368,14 @@ static void tlt_base(uint8_t *mem, uint8_t *slot, int32_t vx, int32_t vy)
  * the slot, and sis_150d0's sight scan follows one as a mem
  * offset, so this image has to span that far or the follow runs
  * off the end. The bytes there are zero rather than the ROM's
- * table, which the scan reads without complaint. */
-#define FS_MEMSZ 0x21000u
+ * table, which the scan reads without complaint.
+ *
+ * Past $400000 as well, because sis_1778e - reached here from
+ * sis_1725a - publishes the display pair absolutely, and this block
+ * arms sis_host_image with this array. Same shape as the $1983C
+ * fixture's mem below: .bss, so the untouched middle is never paged
+ * in, and the one memset is at block entry. */
+#define FS_MEMSZ (SIS_DISPBLOCK_ADDR + 0x40u)
 
 /* A foe slot with nothing set but the fields an arm reads. */
 static void fs_foe(uint8_t *mem, uint8_t mode)
@@ -1967,19 +1973,24 @@ int main(void)
 #define GSEQ 0x2B00u
 #define GALT 0x2B40u
             struct sis_1725a g;
+            /* The record, typed. The offsets below stay literal on
+             * purpose: a fixture written from the port's field names
+             * would confirm the port rather than the layout. */
+            struct sis_acid_rec *grec = (struct sis_acid_rec *)(mem + GREC);
             unsigned int n;
 
             memset(&g, 0, sizeof g);
-            g.mem = mem;
+            /* No `mem` and no `pack`: sis_1778e reaches the display
+             * pair and the height word absolutely now, so FS_PK stages
+             * nothing for it and the real cells carry the publish - and
+             * with that call no longer taking a base, sis_1725a read no
+             * base either. `move.mem` stays: sis_acidmove has its own. */
             g.move.mem = mem;
-            g.pack.g690 = FS_PK;
-            g.pack.g692 = FS_PK + 2u;
-            g.pack.h97e = FS_PK + 4u;
 
             /* j0: a dead record does not tick. */
             memset(mem + GREC, 0, 0x44);
             mem[GREC + 0x24u] = 7;
-            sis_1725a(GREC, &g);
+            sis_1725a(grec, &g);
             check(mem[GREC + 0x24u] == 7,
                   "1725a a dead record does not tick");
 
@@ -1992,7 +2003,7 @@ int main(void)
             put32(mem, GREC + 0x3Eu, GALT);
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_1725a(GREC, &g);
+            sis_1725a(grec, &g);
             check(mem[GREC + 0x24u] == 2, "1725a the counter bumps");
             check(get32(mem, GREC + 0x3Au) == GSEQ,
                   "1725a the pointer stays put");
@@ -2006,7 +2017,7 @@ int main(void)
             put32(mem, GREC + 0x3Eu, GALT);
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_1725a(GREC, &g);
+            sis_1725a(grec, &g);
             check(mem[GREC + 0x24u] == 0, "1725a the counter clears");
             check(get32(mem, GREC + 0x3Au) == GSEQ + 4u,
                   "1725a the pointer advances");
@@ -2021,7 +2032,7 @@ int main(void)
             put32(mem, GREC + 0x3Eu, GALT);
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_1725a(GREC, &g);
+            sis_1725a(grec, &g);
             check(mem[GREC + 0x25u] == 1, "1725a a limit over 2 clamps to 1");
 
             memset(mem + GREC, 0, 0x44);
@@ -2032,7 +2043,7 @@ int main(void)
             put32(mem, GREC + 0x3Eu, GALT);
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_1725a(GREC, &g);
+            sis_1725a(grec, &g);
             check(mem[GREC + 0x25u] == 2, "1725a a limit of 2 is kept");
 
             /* j5: the terminator folds the velocity in. The
@@ -2049,7 +2060,7 @@ int main(void)
             put32(mem, GSEQ + 4u, 0xFFFFFFFFul);
             put32(mem, GREC, 0x10000u);
             put32(mem, GREC + 0x0Cu, 0x40000u);
-            sis_1725a(GREC, &g);
+            sis_1725a(grec, &g);
             check(get32(mem, GREC + 0x0Cu) == 0x50000u,
                   "1725a the velocity folds in");
             check(get32(mem, GREC + 0x3Au) != GSEQ + 4u,

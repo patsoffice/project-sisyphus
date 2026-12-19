@@ -1778,6 +1778,34 @@ fn routines(AT, LEN) {
         // it does NOT establish is the walk's effect; diff_189e2's five
         // staged vectors do that, and they stage live records precisely
         // because the board never supplies any.
+        // $1725A, ONE ACID POOL'S TICK, and the densest routine in the
+        // candidate set: 119 entries in attract against the next
+        // candidate's 34.
+        //
+        // ONE LONG ARGUMENT, the record, which $17244 pushes from the
+        // walk above it. $17230 holds the base $401482 as an immediate
+        // and the $42 stride as a moveq, so the record it hands over is
+        // one of the seven the map calls sis_acidrecs.
+        //
+        // WITNESSED THROUGH THE RECORD, which is where everything this
+        // routine does lands: the counter and limit at +$24 and +$25,
+        // and the animation cursor at +$3A that the limit advances. The
+        // position pair at +$0C and +$10 only moves on the terminator,
+        // so `outputs` spans +$0C through +$41 in one run rather than
+        // naming the cells apart - a cheaper way to say "the whole tail
+        // of the record" and one that cannot miss a cell.
+        "name": "1725A",
+        "control": 0x1725A,
+        "port": "sis_1725a",
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [[0, 4, 0x0C], [0, 4, 0x10], [0, 2, 0x24],
+                    [0, 8, 0x3A]],
+        "after": [],
+        "warmup": 370,
+        "answer": false
+    },
+    #{
         "name": "189E2",
         "control": 0x189E2,
         "watch": "sis_189e2",

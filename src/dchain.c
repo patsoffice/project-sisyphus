@@ -1037,7 +1037,7 @@ static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
     mv.base = t->move.base;
     mv.cnt_addr = t->move.cnt_addr;
     sis_acidmove(&mv);
-    sis_1778e(mem, rec, t->pack);
+    sis_1778e((struct sis_rec_head *)SIS_AT(rec));
     sis_spawnrec(0x0E, (int)(int8_t)mem[rec + SIS_ACID_AT(h.index)],
                  t->spawn);
 }

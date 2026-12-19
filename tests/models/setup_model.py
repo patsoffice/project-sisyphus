@@ -3766,6 +3766,11 @@ def v_acidfree():
     v_x3()
 
 
+# The port reaches all three of these absolutely now, so the emitted
+# checks name the real cells ($400690 is DISPBLOCK+$26, the address
+# every shipped closure's `g690` held) while the model keeps computing
+# at its own fixture addresses - MEMSZ here is 0x7000 and cannot hold a
+# $40xxxx one. Same values either way; only the spelling differs.
 def pack1778e_env():
     return {
         "g690": Z_DISP + 0x10,
@@ -3786,7 +3791,7 @@ def v_w0():
     assert S.u16(mem, Z_DISP + 0x12) == Q_Y0
     print("    /* W0: zero-ground pack */")
     ck("w0 pack", "get32(mem, Q_SLOT + 0x28u) == 0x90002Cul")
-    ck("w0 pub", "get16(mem, Z_DISP + 0x10u) == 0x24")
+    ck("w0 pub", "get16(mem, SIS_DISPBLOCK_ADDR + 0x26u) == 0x24")
 
 
 def v_w1():
@@ -3800,7 +3805,7 @@ def v_w1():
     assert S.u16(mem, Z_DISP + 0x10) == Q_X1
     print("    /* W1: wrapped hi pack */")
     ck("w1 pack", "get32(mem, Q_SLOT + 0x28u) == 0xFC90FE54ul")
-    ck("w1 pub", "get16(mem, Z_DISP + 0x10u) == 0x3FC")
+    ck("w1 pub", "get16(mem, SIS_DISPBLOCK_ADDR + 0x26u) == 0x3FC")
 
 
 def v_w2():

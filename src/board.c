@@ -640,9 +640,11 @@ static const struct sis_11654 board_loader = {
  * count, not the acids': $1D242 scans the players to decide
  * which one a acid chases. */
 static const struct sis_1725a board_acid = {
-    .mem = SIS_MEM,
-    .move = {SIS_MEM, 0, B_SLOTS, B_F396},
-    .pack = {B_G690, B_G692, B_H97E}
+    /* No `.pack` and no `.mem`: sis_1778e reaches the display pair and
+     * the height word absolutely now - rom3.c had been spelling the
+     * same three addresses in its own closure - and with that call no
+     * longer taking a base, nothing in sis_1725a read one. */
+    .move = {SIS_MEM, 0, B_SLOTS, B_F396}
 };
 
 /* The shared enemy-movement tables, wanted by every mover the

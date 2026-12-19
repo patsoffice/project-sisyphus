@@ -460,19 +460,36 @@ int32_t sis_acidfree(const struct sis_acidfree *t)
  * the caller's job. Lands in .text.setup with the other
  * setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_1778e(uint8_t *mem, uint32_t slot, const struct sis_1778e *t)
+/* NO `mem` AND NO CONTEXT. Its three cells were the display pair and
+ * the height word, and EVERY shipped closure passed the same three:
+ * board.c's {B_G690, B_G692, B_H97E} and rom3.c's rom3_acidpack are the
+ * same addresses in two spellings, which is the tell that they are
+ * facts about the board rather than a caller's choice. The order pair
+ * this computes is the game's one shape for it, the same hi/lo that
+ * sis_textpos and $18972 build - see sis_hud_rec's `order`. */
+void sis_1778e(const struct sis_rec_head *slot)
 {
-    uint16_t gx = setup_u16(mem, slot + 0x0Cu);
-    uint16_t gy = setup_u16(mem, slot + 0x10u);
+    uint16_t gx = rd_be16(slot->pos_x);
+    uint16_t gy = rd_be16(slot->pos_y);
     int16_t hi = (int16_t)(uint16_t)((int)(int16_t)gy - (int)(int16_t)gx + 0x88);
     int16_t avg = (int16_t)(((int32_t)(int16_t)gx + (int32_t)(int16_t)gy) >> 1);
-    int16_t lo = (int16_t)(uint16_t)((int)setup_u16(mem, slot + 0x14u) +
-                                     (int)setup_u16(mem, t->h97e) + 0x54 - avg);
+    int16_t lo = (int16_t)(uint16_t)((int)rd_be16(slot->ground) +
+                                     (int)at_u16(SIS_H97E_ADDR) + 0x54 - avg);
     uint32_t v = ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo;
 
-    setup_put16(mem, t->g690, gx);
-    setup_put16(mem, t->g692, gy);
-    setup_put32(mem, slot + 0x28u, v);
+    at_put16(SIS_DISPBLOCK_ADDR + 0x26u, gx);
+    at_put16(SIS_DISPBLOCK_ADDR + 0x28u, gy);
+    /* +$28 IS PAST THE HEAD, and it is `clear_28` in both the acid and
+     * the actor record - both kinds this routine runs on carry it at
+     * that offset, which is why the parameter is the PREFIX and the
+     * write is an offset from it.
+     *
+     * Written as an address rather than as wr_be32((uint8_t *)slot +
+     * 0x28). The two say the same thing and measure the same, but the
+     * pointer form is a write 40 bytes into a 28-byte field as far as
+     * the analyzer can see, and it is right to say so: only the
+     * CALLER's record type knows the cell is there. */
+    at_put32(SIS_OFF(slot) + 0x28u, v);
 }
 
 /* Acid stepper: velocity step toward the target
@@ -4055,36 +4072,56 @@ void sis_foetick(uint32_t slot, const struct sis_foetick *t)
     sis_150d0(mem, slot, t->pack);
 }
 
-void sis_1725a(uint32_t rec, const struct sis_1725a *t)
+/* THE ACID POOL'S TICK, on the record records.h now names in full. Its
+ * four previously-unnamed cells are the actor record's counter/limit
+ * pair at +$24 and +$25, and the animation cursor/head at +$3A and
+ * +$3E that docs/record-format.md's divergence table had already placed
+ * for type $0E without anything naming them.
+ *
+ * NO `mem`: this routine's own reads are all through the record, and
+ * sis_1778e takes no base any more either. What is left in the context
+ * is sis_acidmove's own - a base and two cells - and that is the whole
+ * reason the shim still has to push a pointer. The wrapper is 77 cycles
+ * on a routine the ROM does in 69; collapsing it needs sis_acidmove's
+ * context to go, which is its own change. */
+/* -O2 EARNS ITS PLACE, measured: 233 cycles without it and 219 with,
+ * against the ROM's 69. */
+__attribute__((optimize("O2")))
+void sis_1725a(struct sis_acid_rec *rec, const struct sis_1725a *t)
 {
-    uint8_t *mem = t->mem;
-
-    if (mem[rec + 0x18u] == 0u)
+    if (rec->h.status == 0u)
         return;
-    mem[rec + 0x24u] = (uint8_t)(mem[rec + 0x24u] + 1u);
-    if ((int8_t)mem[rec + 0x25u] <= (int8_t)mem[rec + 0x24u]) {
+    rec->counter = (uint8_t)(rec->counter + 1u);
+    if ((int8_t)rec->limit <= (int8_t)rec->counter) {
         uint32_t s;
 
-        mem[rec + 0x24u] = 0;
+        rec->counter = 0;
         /* The clamp rewrites the limit the compare just used. */
-        if ((int8_t)mem[rec + 0x25u] > 2)
-            mem[rec + 0x25u] = 1;
-        s = setup_u32(mem, rec + 0x3Au) + 4u;
-        setup_put32(mem, rec + 0x3Au, s);
-        if (setup_u32(mem, s) == 0xFFFFFFFFu) {
-            struct sis_acidmove mv = t->move;
+        if ((int8_t)rec->limit > 2)
+            rec->limit = 1;
+        s = rd_be32(rec->seq_cur) + 4u;
+        wr_be32(rec->seq_cur, s);
+        if (at_u32(s) == 0xFFFFFFFFu) {
+            /* FIELD BY FIELD, NOT `mv = t->move`. The struct copy lowered
+             * to a memcpy call once the record became typed, and the
+             * freestanding link has no libc to resolve it - `make audit`
+             * would have caught the libcall even if the link had not. */
+            struct sis_acidmove mv;
 
-            setup_put32(mem, rec + 0x3Au, setup_u32(mem, rec + 0x3Eu));
-            setup_put32(mem, rec + 0x0Cu,
-                        setup_u32(mem, rec + 0x0Cu) + setup_u32(mem, rec));
-            setup_put32(mem, rec + 0x10u,
-                        setup_u32(mem, rec + 0x10u)
-                            + setup_u32(mem, rec + 4u));
-            mv.slot = rec;
+            mv.mem = t->move.mem;
+            mv.base = t->move.base;
+            mv.cnt_addr = t->move.cnt_addr;
+
+            wr_be32(rec->seq_cur, rd_be32(rec->seq_head));
+            wr_be32(rec->h.pos_x,
+                    rd_be32(rec->h.pos_x) + rd_be32(rec->h.vel_x));
+            wr_be32(rec->h.pos_y,
+                    rd_be32(rec->h.pos_y) + rd_be32(rec->h.vel_y));
+            mv.slot = SIS_OFF(rec);
             sis_acidmove(&mv);
         }
     }
-    sis_1778e(mem, rec, &t->pack);
+    sis_1778e(&rec->h);
 }
 
 void sis_foeall(uint32_t foes, const struct sis_foetick *t)
@@ -5033,10 +5070,14 @@ void sis_1844a(const struct sis_1844a *t)
 
 void sis_acidall(uint32_t recs, const struct sis_1725a *t)
 {
+    struct sis_acid_rec *tab = (struct sis_acid_rec *)SIS_AT(recs);
     int i;
 
-    for (i = 0; i < 7; i++)
-        sis_1725a(recs + (uint32_t)i * 0x42u, t);
+    /* THE COUNT AND THE STRIDE ARE THE RECORD'S OWN NOW, where they
+     * were a 7 and a $42 beside each other: $1723E's `moveq #0x42,D0`
+     * is sizeof and $1724E's `cmpi.b #0x7,D2b` is SIS_ACID_COUNT. */
+    for (i = 0; i < SIS_ACID_COUNT; i++)
+        sis_1725a(tab + i, t);
 }
 
 /* The three display-block reads $1706C's gates make, named so each
