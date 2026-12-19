@@ -107,12 +107,13 @@ void sis_189e2(void);
  * is SIGNED, the shift on the sum is ARITHMETIC on the 32-bit
  * total, and the low word is masked to $FFFF before the high
  * word is added in, so a negative one cannot borrow into it. */
-struct sis_18972 {
-    uint32_t g690;   /* $400690 */
-    uint32_t g692;   /* $400692 */
-    uint32_t h97e;   /* $40097E */
-};
+/* The record type the publish below takes; records.h defines it. */
+struct sis_row_rec;
 
-void sis_18972(uint8_t *mem, uint32_t rec, const struct sis_18972 *t);
+/* struct sis_18972 IS GONE: its three cells were $400690, $400692 and
+ * $40097E - the display pair and the height word - which three other
+ * ports already reach absolutely. Takes the row record and nothing
+ * else, and writes the pack into that record's own `order`. */
+void sis_18972(struct sis_row_rec *rec);
 
 #endif

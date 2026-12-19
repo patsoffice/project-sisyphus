@@ -4134,49 +4134,60 @@ void sis_foeall(uint32_t foes, const struct sis_foetick *t)
 
 /* One wave record's own step. Returns the group it fired in,
  * or -1 when it did not fire. */
-static int wave_rec(uint8_t *mem, uint32_t r, int i,
+/* The 36 row records and the byte that arms their walk. The base is
+ * inside sis_cells at +$BB4, which is the offset that note already
+ * gives for them, and 36 x $10 from there ends exactly at the type
+ * 7/8/9 array. $400760 has no map cell of its own. */
+#define SIS_ROW_ADDR (SIS_CELLS_ADDR + 0xBB4u)
+#define SIS_ROW_ARM_ADDR 0x400760u
+
+/* TYPED ON THE ROW RECORD, and `mem` is only still here for
+ * sis_unqueue, which is its own port with its own base. Every cell this
+ * reaches through the record is now a field, and the two tables it
+ * resolves an id through are the context's. */
+static int wave_rec(uint8_t *mem, struct sis_row_rec *r, int i,
                     const struct sis_1844a *t)
 {
-    int16_t w = (int16_t)setup_u16(mem, r + 2u);
+    int16_t w = (int16_t)rd_be16(r->timer);
     int fired = -1;
 
     if (w < 0) {
         if (w == -1) {
-            uint32_t s = setup_u32(mem, r + 8u) + 4u;
+            uint32_t s = rd_be32(r->seq_cur) + 4u;
 
-            setup_put32(mem, r + 8u, s);
-            if (setup_u32(mem, s) == 0xFFFFFFFFu) {
-                int id = (int)(int16_t)(int8_t)mem[r];
+            wr_be32(r->seq_cur, s);
+            /* The sequence is in ROM - seq0 is $21342 - so the
+             * terminator read is absolute. */
+            if (at_u32(s) == 0xFFFFFFFFu) {
+                int id = (int)(int16_t)(int8_t)r->id;
 
                 (void)sis_unqueue(mem, t->q, t->t1, 0x29, id);
                 /* Under $18 the id indexes the ROM table; at $18
                  * and over it indexes the pointed-to one, LESS
                  * $18, which is the easy bias to drop. */
-                if ((int8_t)mem[r] < 0x18)
-                    setup_put16(mem, r + 2u,
-                                setup_u16(mem, t->idtab
-                                                   + (uint32_t)(id * 2)));
+                if ((int8_t)r->id < 0x18)
+                    wr_be16(r->timer,
+                            at_u16(t->idtab + (uint32_t)(id * 2)));
                 else
-                    setup_put16(mem, r + 2u,
-                                setup_u16(mem,
-                                          setup_u32(mem, t->ptr764)
-                                              + (uint32_t)((id - 0x18) * 2)));
+                    wr_be16(r->timer,
+                            at_u16(at_u32(t->ptr764)
+                                   + (uint32_t)((id - 0x18) * 2)));
             }
         }
     } else {
         w = (int16_t)(w - 1);
-        setup_put16(mem, r + 2u, (uint16_t)w);
+        wr_be16(r->timer, (uint16_t)w);
         if (w <= 0) {
-            setup_put32(mem, r + 8u, t->seq0);
-            setup_put16(mem, r + 2u, 0xFFFFu);
-            sis_spawnrec(0x29, (int)(int16_t)(int8_t)mem[r], t->spawn);
+            wr_be32(r->seq_cur, t->seq0);
+            wr_be16(r->timer, 0xFFFFu);
+            sis_spawnrec(0x29, (int)(int16_t)(int8_t)r->id, t->spawn);
             fired = i < 0x0C ? 0 : (i < 0x18 ? 1 : 2);
-            sis_18972(mem, r, t->pack);
+            sis_18972(r);
         }
     }
     /* And again, because firing just made this true. */
-    if ((int16_t)setup_u16(mem, r + 2u) == -1)
-        sis_18972(mem, r, t->pack);
+    if ((int16_t)rd_be16(r->timer) == -1)
+        sis_18972(r);
     return fired;
 }
 
@@ -5034,36 +5045,48 @@ void sis_28232(const struct sis_28232 *t)
     sis_28f62(&tb, 0x23, 0x1C, attr);
 }
 
+/* `mem` STAYS A FORWARDING HANDLE and nothing more: sis_unqueue is the
+ * only reader left, through wave_rec. The gate, the arm byte and the
+ * record base are map cells and are reached absolutely.
+ *
+ * LEVEL 4 ONLY, gated on the level word holding 3 AND on the arm byte,
+ * so attract never enters it and no row in routines.rhai can - the same
+ * shape as $1912C on level 5. oracle_effects covers it from the
+ * recording. */
 void sis_1844a(const struct sis_1844a *t)
 {
     uint8_t *mem = t->mem;
+    struct sis_row_rec *tab =
+        (struct sis_row_rec *)SIS_AT(SIS_ROW_ADDR);
     uint32_t lo[3];
     int g;
     int i;
 
-    if (setup_u16(mem, t->gate) != 3u || mem[t->arm] == 0u)
+    if (at_u16(SIS_LEVEL_ADDR) != 3u || at_b(SIS_ROW_ARM_ADDR) == 0u)
         return;
     for (g = 0; g < 3; g++)
         lo[g] = 0x402000u;
-    for (i = 0; i < 36; i++) {
-        uint32_t r = t->recs + (uint32_t)i * 0x10u;
+    for (i = 0; i < SIS_ROW_COUNT; i++) {
+        struct sis_row_rec *r = tab + i;
         int fired = wave_rec(mem, r, i, t);
 
         /* The ROM compares the addresses unsigned. */
-        if (fired >= 0 && r < lo[fired])
-            lo[fired] = r;
+        if (fired >= 0 && SIS_OFF(r) < lo[fired])
+            lo[fired] = SIS_OFF(r);
     }
     for (g = 0; g < 3; g++) {
         if (lo[g] != 0x402000u) {
             uint16_t rv = sis_rand(t->rng, 2);
-            int16_t d = (int16_t)setup_u16(mem, lo[g] + 0x0Eu);
-            uint32_t tab = (d < -0x17 || d > 0xE0) ? t->snd_hi : t->snd_lo;
+            /* +$0E IS `order`'s LOW HALF, not a field of its own: the
+             * sound table is chosen on the packed scroll low word
+             * sis_18972 just wrote. */
+            int16_t d = (int16_t)at_u16(lo[g] + 0x0Eu);
+            uint32_t tab2 = (d < -0x17 || d > 0xE0) ? t->snd_hi : t->snd_lo;
 
             (void)sis_sound(t->sdis, t->slatch,
-                            (uint8_t)setup_u32(mem,
-                                               tab + ((uint32_t)rv
-                                                      + (uint32_t)(g * 2))
-                                                         * 4u));
+                            (uint8_t)at_u32(tab2 + ((uint32_t)rv
+                                                    + (uint32_t)(g * 2))
+                                                       * 4u));
         }
     }
 }

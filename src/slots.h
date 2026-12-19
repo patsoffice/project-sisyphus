@@ -397,11 +397,10 @@ void sis_acidall(const struct sis_1725a *t);
  * sis_rand of 2, biased by the group, indexing `snd_hi` when
  * the record's +0x0E word is under -$17 or over $E0 and
  * `snd_lo` otherwise. */
+/* `mem` IS A FORWARDING HANDLE for sis_unqueue alone; the gate, the arm
+ * byte and the record base went absolute with the record typing. */
 struct sis_1844a {
     uint8_t *mem;
-    uint32_t gate;     /* $400394, 3 to run */
-    uint32_t arm;      /* $400760 */
-    uint32_t recs;     /* $401650, 36 on a $10 stride */
     uint32_t idtab;    /* $242F6, for ids under $18 */
     uint32_t ptr764;   /* $400764, names the table for the rest */
     uint32_t seq0;     /* $21342 */
@@ -412,12 +411,12 @@ struct sis_1844a {
     uint32_t q;        /* the unqueue queue */
     uint32_t t1;       /* and its table */
     uint16_t *rng;
-    /* Both ride by pointer, the way sis_158cc carries its own
-     * leaves: sis_spawn is declared further down this header and
-     * sis_18972 lives in text.h, so neither can be held here by
-     * value without reordering the include graph. */
+    /* Rides by pointer, the way sis_158cc carries its own leaves:
+     * sis_spawn is declared further down this header and cannot be held
+     * here by value without reordering the include graph. `pack` sat
+     * beside it for the same reason and is gone - struct sis_18972 does
+     * not exist any more. */
     const struct sis_spawn *spawn;
-    const struct sis_18972 *pack;
 };
 
 void sis_1844a(const struct sis_1844a *t);

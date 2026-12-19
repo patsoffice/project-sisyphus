@@ -419,6 +419,22 @@ let rows = [
     },
 ];
 
+// $1844A IS NOT HERE YET, AND THE REASON IS THE WINDOW RATHER THAN THE
+// PORT. The row was written and run: level 4, `from` 6200, 40 probes.
+// 37 agreed and 3 - probes 1, 16 and 21 - reported 16 bytes each where
+// the ROM wrote and ours wrote NOTHING. All three name the same cells,
+// and none of them is a cell this routine touches: $4003A8 is
+// sis_inputdbnc, $4003F2 and $4003F4 sit on sis_heartbeat, and the rest
+// are scroll and player bytes. That is the signature of a ROM-side
+// window that ran PAST the return and swept up the main loop's own
+// work, not of a divergence - and $10FEC's heartbeat bump is outside
+// the IRQ_LO/IRQ_HI filter, so nothing catches it.
+//
+// SO THE ROUTINE STAYS UNSUBSTITUTED. A row that cannot tell an
+// over-run from a divergence cannot clear a substitution, and $1844A
+// has no other board instrument - attract never enters it. Filed as
+// project-sisyphus-7sbj with the probe numbers and the cell list.
+
 // $189E2 AND ITS LEAF $18A1E WERE BOTH OUT, and the note that said so
 // stood here. It was right about attract and wrong about the board: the
 // HUD records at sis_hudrec are dead for the whole of attract - 477

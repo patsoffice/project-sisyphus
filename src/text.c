@@ -43,29 +43,38 @@ static inline void text_put32(uint8_t *mem, uint32_t off, uint32_t v)
     wr_l(mem, off, v);
 }
 
-void sis_18972(uint8_t *mem, uint32_t rec, const struct sis_18972 *t)
+/* THE FOURTH ROUTINE TO BUILD THIS PACK, and the fourth to stop being
+ * handed the cells. {$400690, $400692, $40097E} is the display pair and
+ * the height word; sis_1778e, sis_textpos and sis_199d6 all reach them
+ * absolutely, and this one's context held nothing else, so struct
+ * sis_18972 is gone the way struct sis_199d6 went.
+ *
+ * TYPED ON THE ROW RECORD, whose `order` at +$C is what the pack lands
+ * in - and whose low half at +$E the caller reads straight back to pick
+ * a sound table. */
+void sis_18972(struct sis_row_rec *rec)
 {
-    int16_t x = (int16_t)((uint16_t)(int16_t)(int8_t)mem[rec + 4u] << 3);
-    int16_t y = (int16_t)((uint16_t)(int16_t)(int8_t)mem[rec + 5u] << 3);
+    int16_t x = (int16_t)((uint16_t)(int16_t)(int8_t)rec->tile_x << 3);
+    int16_t y = (int16_t)((uint16_t)(int16_t)(int8_t)rec->tile_y << 3);
     int16_t hi;
     int16_t lo;
     int32_t half;
 
-    text_put16(mem, t->g690, (uint16_t)x);
-    text_put16(mem, t->g692, (uint16_t)y);
+    at_put16(SIS_DISPBLOCK_ADDR + 0x26u, (uint16_t)x);
+    at_put16(SIS_DISPBLOCK_ADDR + 0x28u, (uint16_t)y);
     /* The ROM reads the two cells back rather than reusing the
      * registers, which comes to the same thing. */
     hi = (int16_t)((uint16_t)y - (uint16_t)x + 0x88u);
     /* Arithmetic, and on the 32-bit sum: a negative total has to
      * halve toward minus infinity the way ASR.L does. */
     half = ((int32_t)y + (int32_t)x) >> 1;
-    lo = (int16_t)((uint16_t)text_u16(mem, t->h97e)
-                   + (uint16_t)text_u16(mem, rec + 6u) + 0x54u
+    lo = (int16_t)((uint16_t)at_u16(SIS_H97E_ADDR)
+                   + (uint16_t)rd_be16(rec->height) + 0x54u
                    - (uint16_t)(int16_t)half);
     /* The low word is masked before the high word is added, so a
      * negative one cannot borrow into it. */
-    text_put32(mem, rec + 0x0Cu,
-               ((uint32_t)(uint16_t)hi << 16) | (uint32_t)(uint16_t)lo);
+    wr_be32(rec->order,
+            ((uint32_t)(uint16_t)hi << 16) | (uint32_t)(uint16_t)lo);
 }
 
 /* NO ARGUMENTS AT ALL, which is what $189E2 itself takes: its prologue

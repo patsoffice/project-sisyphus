@@ -405,6 +405,58 @@ SIS_CT_ASSERT(sizeof(struct sis_acid_node) == 0x4);
 #define SIS_ACID_NODE_AT(f) ((uint32_t)offsetof(struct sis_acid_node, f))
 #define SIS_ACID_NODE_STRIDE ((uint32_t)sizeof(struct sis_acid_node))
 
+/* ---- the row records: 36 on a $10 stride at $401650 ----
+ *
+ * The array tools/memmap.py's sis_cells note calls "the $10 row records
+ * at +$BB4" and ABUTS the one below: 36 times $10 is $240, so $401650
+ * plus that is $401890 exactly, which is where types 7, 8 and 9 begin.
+ * Two chains corroborating each other, the way that note describes the
+ * whole block.
+ *
+ * TYPE $29, which the code states rather than the layout: both spawn
+ * calls in the walk pass $29 as the type - sis_unqueue(.., 0x29, id)
+ * and sis_spawnrec(0x29, ..) - so these records' own type number is not
+ * in the record, it is in the two call sites. That is why +$0 is an
+ * `id` and not a `kind`: it is the index WITHIN the type, and the walk
+ * compares it against $18 to pick which table resolves it.
+ *
+ * THE $1844A WALK RUNS ON LEVEL 4 ONLY, gated on the level word at
+ * $400394 holding 3 and on an arm byte at $400760. Like the type 7/8/9
+ * walk, attract never enters it.
+ *
+ * +$0E IS NOT ITS OWN FIELD, and that is worth stating because the
+ * caller reads it as one: $1844A takes the word at the record's +$0E to
+ * pick a sound table, and that word is the LOW HALF of the `order` pack
+ * at +$C. So the sound choice is made on the packed scroll low word -
+ * the same `lo` sis_18972 just computed - not on a separate cell. */
+struct sis_row_rec {
+    uint8_t id;             /* +$0  index within type $29, vs $18 */
+    uint8_t pad_1;          /* +$1 */
+    /* Counts down while positive; the walk writes $FFFF when it fires
+     * and then treats $FFFF as "the sequence at +$8 is running". */
+    uint8_t timer[2];       /* +$2 */
+    uint8_t tile_x;         /* +$4  shifted left 3 for pixels */
+    uint8_t tile_y;         /* +$5 */
+    uint8_t height[2];      /* +$6  added to sis_h97e for lo */
+    uint8_t seq_cur[4];     /* +$8  advanced a long at a time */
+    /* hi<<16 | lo, the pack sis_18972 builds. Its low half at +$E is
+     * what the caller reads back. */
+    uint8_t order[4];       /* +$C */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_row_rec, timer) == 0x2);
+SIS_CT_ASSERT(offsetof(struct sis_row_rec, tile_x) == 0x4);
+SIS_CT_ASSERT(offsetof(struct sis_row_rec, height) == 0x6);
+SIS_CT_ASSERT(offsetof(struct sis_row_rec, seq_cur) == 0x8);
+SIS_CT_ASSERT(offsetof(struct sis_row_rec, order) == 0xC);
+SIS_CT_ASSERT(sizeof(struct sis_row_rec) == 0x10);
+
+#define SIS_ROW_AT(f) ((uint32_t)offsetof(struct sis_row_rec, f))
+#define SIS_ROW_STRIDE ((uint32_t)sizeof(struct sis_row_rec))
+/* Thirty-six, and the walk splits them in three twelves: the sound
+ * group is `i < $0C ? 0 : (i < $18 ? 1 : 2)`. */
+#define SIS_ROW_COUNT 36
+
 /* ---- types 7, 8 and 9: nine on a $28 stride at $401890 ----
  *
  * The array docs/record-format.md's type table gives as "7, 8, 9"

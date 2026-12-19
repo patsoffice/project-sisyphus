@@ -2485,6 +2485,17 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
     sis_1912c(&rom3_recwalk);
 }
 
+/* $1844A IS NOT SUBSTITUTED, and the shim was written and then taken
+ * out rather than never attempted. Its port is ready - the records are
+ * typed, the gate, the arm byte and the record base are reached
+ * absolutely - but NOTHING CAN CLEAR IT on the board. Its gate is the
+ * level word holding 3 plus the arm byte at $400760, so it runs on
+ * level 4 only: attract never enters it, so ab_sub cannot pair it, and
+ * the one instrument that can reach it reports three false divergences
+ * out of forty from a window that over-runs the return. See
+ * oracle_effects.rhai's note at the foot of its table, and
+ * project-sisyphus-7sbj. Substituting it would ship unverified. */
+
 /* THE CALIBRATION SHIM, and not a port of anything. $160F6's own code,
  * reached after burning 100 nops - 4 cycles each on the 68010, so about
  * +400 against the ROM's 755. SEMANTICALLY IDENTICAL BY CONSTRUCTION

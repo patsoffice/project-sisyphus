@@ -722,16 +722,18 @@ static const struct sis_spawn board_spawn = {
     .btab = B_BTAB
 };
 
-static const struct sis_18972 board_isopack = {B_G690, B_G692, B_H97E};
+/* board_isopack stood here with {B_G690, B_G692, B_H97E}. struct
+ * sis_18972 is gone: those are the display pair and the height word,
+ * and sis_18972 is the fourth routine to stop being handed them. */
 
 /* $1844A's wave driver, gated on $400394 holding 3. The 36
  * stride-$10 records at $401650 are the same ones the hitbox
  * tables above read at +4 and +6. */
+/* No `.gate`, `.arm` or `.recs`: the level word, the arm byte and the
+ * 36 row records are reached absolutely now. `.mem` stays for
+ * sis_unqueue, and `.pack` is gone with struct sis_18972. */
 static const struct sis_1844a board_wave = {
     .mem = SIS_MEM,
-    .gate = SIS_LEVEL_ADDR,
-    .arm = 0x400760u,
-    .recs = 0x401650u,
     .idtab = 0x242F6u,
     .ptr764 = 0x400764u,
     .seq0 = 0x21342u,
@@ -745,8 +747,7 @@ static const struct sis_1844a board_wave = {
      * through the byte base would widen a uint8_t* to a uint16_t*
      * and trip -Wcast-align. Same idiom as the latch writes. */
     .rng = (uint16_t *)B_RNG,
-    .spawn = &board_spawn,
-    .pack = &board_isopack
+    .spawn = &board_spawn
 };
 
 /* $12FD0's setup helper, wired as far as its addresses are

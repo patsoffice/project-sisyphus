@@ -376,11 +376,15 @@ static void tlt_base(uint8_t *mem, uint8_t *slot, int32_t vx, int32_t vy)
  * fixture's mem below: .bss, so the untouched middle is never paged
  * in, and the one memset is at block entry.
  *
- * The top is sis_acidall's reach, not the display block's: it walks
- * seven $42 records from sis_cells+$9E6, and the walk test stages an
- * eighth to prove it stops. That eighth starts at +$BB4 and the
- * staging clears $44 from it, which is +$BF8. */
-#define FS_MEMSZ (SIS_CELLS_ADDR + 0xC00u)
+ * The top is the ROW RECORDS' reach: sis_1844a walks 36 $10 records
+ * from sis_cells+$BB4, ending at +$DF4 - which is exactly where the
+ * type 7/8/9 array begins, the two arrays abutting as the map's note
+ * for this region describes.
+ *
+ * sis_acidall's seven $42 records from +$9E6 end at +$BB4, so the
+ * eighth its walk test stages to prove the walk STOPS is the first row
+ * record. The two tests share that cell and each stages it. */
+#define FS_MEMSZ (SIS_CELLS_ADDR + 0xE00u)
 
 /* A foe slot with nothing set but the fields an arm reads. */
 static void fs_foe(uint8_t *mem, uint8_t mode)
@@ -2115,16 +2119,18 @@ int main(void)
              * runs on the board. The sound picks are not
              * asserted, as on the board: they reach the latch
              * rather than work RAM. */
-#define WRECS 0x3000u
+/* THE REAL ADDRESSES for the three sis_1844a reaches itself. The
+ * records are 36 x $10 from sis_cells+$BB4, which is inside this
+ * block's mem - it already spans to +$C00 for the acid walk. */
+#define WRECS (SIS_CELLS_ADDR + 0xBB4u)
 #define WIDTAB 0x3300u
 #define WPTR 0x3400u
 #define WHTAB 0x3420u
 #define WSEQ 0x3500u
-#define WGATE 0x3600u
-#define WARM 0x3602u
+#define WGATE SIS_LEVEL_ADDR
+#define WARM 0x400760u
 #define WSCRATCH 0x3700u
             static struct sis_spawn spawn;
-            static struct sis_18972 wpack;
             static uint16_t wrng;
             struct sis_1844a w;
             unsigned int n;
@@ -2137,17 +2143,14 @@ int main(void)
             spawn.spawn = WSCRATCH + 0x100u;
             spawn.send = WSCRATCH + 0x200u;
             spawn.btab = WSCRATCH + 0x280u;
-            memset(&wpack, 0, sizeof wpack);
-            wpack.g690 = WSCRATCH + 0x300u;
-            wpack.g692 = WSCRATCH + 0x302u;
-            wpack.h97e = WSCRATCH + 0x304u;
+            /* No wpack: struct sis_18972 is gone and sis_18972 reaches
+             * the display pair and the height word absolutely. */
             wrng = 1;
 
             memset(&w, 0, sizeof w);
             w.mem = mem;
-            w.gate = WGATE;
-            w.arm = WARM;
-            w.recs = WRECS;
+            /* No gate, arm or recs: all three are reached absolutely
+             * now, so WGATE/WARM/WRECS below are the real addresses. */
             w.idtab = WIDTAB;
             w.ptr764 = WPTR;
             w.seq0 = 0x21342u;
@@ -2159,7 +2162,6 @@ int main(void)
             w.t1 = WSCRATCH + 0x80u;
             w.rng = &wrng;
             w.spawn = &spawn;
-            w.pack = &wpack;
 
             /* Park every record in the -1 state pointing at a
              * long that is not the terminator. */
