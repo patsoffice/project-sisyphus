@@ -558,10 +558,9 @@ Not established:
   geometry is measured. Type 4 is the Marble Munchers and type 2 is
   the steel marbles, both settled 2026-12-17 by matching per-level
   spawn-list entry counts against a played game; the rest are open
-- why types 7, 8 and 9 share one array, and what distinguishes them
-- WHAT CREATES types 7, 8, 9 and `$0F`. Four arrays have a per-level
-  spawner of one recognisable shape and these two do not, so they are
-  made some other way entirely
+- WHAT CREATES `$0F`. Four arrays have a per-level spawner of one
+  recognisable shape and this one does not, so it is made some other
+  way entirely
 - why the strides are the sizes they are - whether each is the exact
   extent of its fields or carries slack
 - every field past the prefix in the kinds other than foes
@@ -783,8 +782,36 @@ prologue. If a later search finds a sixth spawner this way, walk
 back to the `movem.l` before believing the address.
 
 **Types 7, 8, 9 (`$401890`) and `$0F` (`$4019F8`) have NO spawner of
-this shape.** Whatever creates them does it some other way, and that
-is still open.
+this shape.** For `$0F` that is still open. For types 7, 8 and 9 it is
+not: `$18FFA` creates them, and it is a *seeder* rather than a spawner,
+which is why the shape search missed it. It takes no spawn list at all -
+it early-outs if any of the nine records is already live, then plants
+all nine itself with random collide-checked positions.
+
+### Types 7, 8 and 9: `+$25` holds the type, three records each
+
+`$18FFA` assigns it directly - `k < 3 ? 7 : (k < 6 ? 8 : 9)` - so the
+shared array is **three arrays of three laid end to end and partitioned
+by index**, not a free list. Each record's own `+$25` says which kind it
+is, which makes `$1912C`'s `!= 7` test a *type* test: types 8 and 9
+advance their sequence and fold on its terminator, type 7 either
+advances (mode 2) or folds every tick and turns every fourth.
+
+This was readable in the port the whole time. It was **confirmed on a
+live machine** on 2026-12-19 by reading the array during the all-levels
+recording, which also fixed the frame window: `$1912C` is gated on the
+level word at `$400394` holding 4, so it runs on **level 5 and nowhere
+else** and attract never enters it. Before the level seeds them these
+bytes are cell-block paint - the base is inside `sis_cells` - so a dump
+taken in attract shows nine "live" records full of noise.
+
+Patrick's reading is that they are the small squashable creatures of
+level 5, one kind per type. That fits nine records, three kinds of
+three, live only on that level, and coming up together then
+disappearing one at a time - but it is **a hypothesis and is labelled
+one** in `src/records.h`. The struct is named `sis_t789_rec`, for the
+type numbers, until something settles it. See the note above on
+"ghost" and "foe".
 
 ### The arrays are dimensioned to their busiest level
 

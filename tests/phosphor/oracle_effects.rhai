@@ -392,6 +392,31 @@ let rows = [
         "probes": 40,
         "density": "3 of 46 calls write from frame 2000",
     },
+    #{
+        // THE LEVEL 5 RECORD WALK, and this oracle is the ONLY
+        // instrument that can reach it. Its gate is the level word at
+        // $400394 wanting 4, so it runs on level 5 and nowhere else:
+        // attract never enters it, the diag menu never enters it, and
+        // ab_sub drives from one or the other. There is no row for it
+        // in routines.rhai and there cannot be one.
+        //
+        // The recording holds that level from frame 9020 to 13310 -
+        // measured off the same word - and all nine type 7/8/9 records
+        // are live together from about 9400. `from` is 9040, just
+        // inside the transition.
+        "name": "1912C",
+        "at": 0x1912C,
+        "port": "sis_1912c",
+        "nargs": 0,
+        // TEETH-TESTED ON THE TYPE TEST, which is the arm worth
+        // checking: `kind != 7` changed to `!= 8` fails 20 of the 60
+        // probes, 89 bytes on one of them. So this window reaches the
+        // three-way split and not just the counter.
+        "movie": "all_levels",
+        "from": 9040,
+        "probes": 60,
+        "density": "all 9 records live from about frame 9400",
+    },
 ];
 
 // $189E2 AND ITS LEAF $18A1E WERE BOTH OUT, and the note that said so

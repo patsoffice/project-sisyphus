@@ -593,75 +593,98 @@ void sis_150d0(uint8_t *mem, uint32_t slot,
     sis_sight(mem + slot, 2, NULL, &st, t->sight);
 }
 
-/* Fold the record's velocity longs into its position longs. */
-static void walk_fold(uint8_t *mem, uint32_t r)
+/* The nine type 7/8/9 records. $10392's clear states the base, the
+ * stride and the count in one line - `clear(0x401890u, 0x28u, 9)` - and
+ * board.c held the same long as B_T789RECS before this reached it.
+ * Spelled off sis_cells because that is the region it lives in, at
+ * +$DF4, the way $1B12A's row records are spelled. */
+#define SIS_T789_ADDR (SIS_CELLS_ADDR + 0xDF4u)
+
+/* Fold the record's velocity longs into its position longs. Typed, so
+ * the walk below needs no base of its own: the two helpers were the
+ * only reason it held one. */
+static void walk_fold(struct sis_t789_rec *r)
 {
-    dchain_put32(mem, r + 0x0Cu,
-                 dchain_u32(mem, r + 0x0Cu) + dchain_u32(mem, r));
-    dchain_put32(mem, r + 0x10u,
-                 dchain_u32(mem, r + 0x10u) + dchain_u32(mem, r + 4u));
+    wr_be32(r->h.pos_x, rd_be32(r->h.pos_x) + rd_be32(r->h.vel_x));
+    wr_be32(r->h.pos_y, rd_be32(r->h.pos_y) + rd_be32(r->h.vel_y));
 }
 
 /* Advance the +0x1C sequence pointer by one long and report
  * whether it landed on the $FFFFFFFF terminator. */
-static int walk_step(uint8_t *mem, uint32_t r)
+static int walk_step(struct sis_t789_rec *r)
 {
-    uint32_t s = dchain_u32(mem, r + 0x1Cu) + 4u;
+    uint32_t s = rd_be32(r->seq_cur) + 4u;
 
-    dchain_put32(mem, r + 0x1Cu, s);
-    return dchain_u32(mem, s) == 0xFFFFFFFFu;
+    wr_be32(r->seq_cur, s);
+    /* The sequence lives in ROM - $2197E to $21F8A across the three
+     * kinds - so the terminator read is absolute, not through a base. */
+    return at_u32(s) == 0xFFFFFFFFu;
 }
 
+/* NO `mem` AND NO CELLS. The level word, the player array and its count
+ * are map constants, and the record base is the array records.h now
+ * names - $401890, nine on a $28 stride, which is $10392's own
+ * `clear(0x401890, 0x28, 9)`.
+ *
+ * THE GATE IS A LEVEL TEST, and naming it is the point: $400394 is the
+ * level and this wants 4, so the whole routine runs on LEVEL 5 and
+ * nowhere else. Attract never reaches it, which is why it had no board
+ * coverage of any kind until a recorded game supplied one. */
 void sis_1912c(const struct sis_1912c *t)
 {
-    uint8_t *mem = t->mem;
+    struct sis_t789_rec *tab =
+        (struct sis_t789_rec *)SIS_AT(SIS_T789_ADDR);
     uint8_t flag = 0;
     uint8_t i = 0;
     int k;
 
-    if (dchain_u16(mem, t->gate) != 4u)
+    if (at_u16(SIS_LEVEL_ADDR) != 4u)
         return;
     /* The scan counts in a BYTE against a WORD, as $15670's walk
      * does, so a count past 127 never matches. */
-    while ((int16_t)(int8_t)i != (int16_t)dchain_u16(mem, t->count)) {
-        uint32_t p = t->play + (uint32_t)i * 0xE2u;
+    while ((int16_t)(int8_t)i != (int16_t)at_u16(SIS_NSLOTS_ADDR)) {
+        const struct sis_player_rec *p =
+            (const struct sis_player_rec *)SIS_AT(SIS_SLOTS_ADDR) + i;
 
-        if (mem[p + 0x18u] == 1u
-            && dchain_u16(mem, p + 0x14u) == 0x3F6Eu
-            && mem[p + 0x1Bu] == 1u)
+        if (p->h.status == 1u && rd_be16(p->h.ground) == 0x3F6Eu
+            && p->h.spawn_attr == 1u)
             flag = 1;
         i = (uint8_t)(i + 1u);
     }
-    for (k = 0; k < 9; k++) {
-        uint32_t r = t->recs + (uint32_t)k * 0x28u;
+    for (k = 0; k < SIS_T789_COUNT; k++) {
+        struct sis_t789_rec *r = tab + k;
         int limit;
 
-        if (mem[r + 0x18u] == 0u)
+        if (r->h.status == 0u)
             continue;
-        mem[r + 0x24u] = (uint8_t)(mem[r + 0x24u] + 1u);
-        if (mem[r + 0x1Au] != 2u)
-            mem[r + 0x1Au] = flag;
-        limit = mem[r + 0x1Au] == 1u ? 1 : 3;
-        if (limit <= (int)(int8_t)mem[r + 0x24u]) {
-            mem[r + 0x24u] = 0;
-            if (mem[r + 0x25u] != 7u) {
-                if (walk_step(mem, r)) {
-                    walk_fold(mem, r);
-                    sis_facing(mem + r, t->foe);
+        r->counter = (uint8_t)(r->counter + 1u);
+        if (r->h.mode != 2u)
+            r->h.mode = flag;
+        limit = r->h.mode == 1u ? 1 : 3;
+        if (limit <= (int)(int8_t)r->counter) {
+            r->counter = 0;
+            /* `kind != 7` IS A TYPE TEST. +$25 holds the record's own
+             * type number - 7, 8 or 9, three records each, assigned by
+             * sis_18ffa - so this arm is "types 8 and 9" and the two
+             * below are type 7's. See records.h. */
+            if (r->kind != 7u) {
+                if (walk_step(r)) {
+                    walk_fold(r);
+                    sis_facing((uint8_t *)r, t->foe);
                 }
-            } else if (mem[r + 0x1Au] == 2u) {
-                if (walk_step(mem, r))
-                    sis_facing(mem + r, t->foe);
+            } else if (r->h.mode == 2u) {
+                if (walk_step(r))
+                    sis_facing((uint8_t *)r, t->foe);
             } else {
-                walk_fold(mem, r);
-                mem[r + 0x1Bu] = (uint8_t)(mem[r + 0x1Bu] + 1u);
-                if ((int8_t)mem[r + 0x1Bu] >= 4) {
-                    sis_facing(mem + r, t->foe);
-                    mem[r + 0x1Bu] = 0;
+                walk_fold(r);
+                r->h.spawn_attr = (uint8_t)(r->h.spawn_attr + 1u);
+                if ((int8_t)r->h.spawn_attr >= 4) {
+                    sis_facing((uint8_t *)r, t->foe);
+                    r->h.spawn_attr = 0;
                 }
             }
         }
-        sis_199d6(mem, r, &t->pub);
+        sis_199d6(r);
     }
 }
 
@@ -882,21 +905,30 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t)
  * shared cells, then pack the scroll long from the
  * word difference and the averaged point. Lands in
  * .text with the other display-chain ports. */
-void sis_199d6(uint8_t *mem, uint32_t rec, const struct sis_199d6 *t)
+/* TYPED, AND BOTH CALLERS ARE THE SAME ARRAY: this walk and sis_18ffa's
+ * seeder both run over the nine type 7/8/9 records, so there was never
+ * a second record shape for it to serve. +$20 is `order`, the hi<<16|lo
+ * pack sis_1778e and sis_textpos build at their own records' offsets.
+ *
+ * NO CONTEXT AT ALL, and the three cells it held are why: {B_G690,
+ * B_G692, B_H97E} is the display pair and the height word, the SAME
+ * three sis_1778e carried until they were shown to be board facts in
+ * two spellings rather than a caller's choice. This is the third
+ * routine that publishes that pair; all three reach it absolutely now. */
+void sis_199d6(struct sis_t789_rec *rec)
 {
-    uint16_t gx = dchain_u16(mem, rec + 0x0Cu);
-    uint16_t gy = dchain_u16(mem, rec + 0x10u);
+    uint16_t gx = rd_be16(rec->h.pos_x);
+    uint16_t gy = rd_be16(rec->h.pos_y);
     uint16_t hi = (uint16_t)((uint16_t)(gy - gx) + 0x88u);
-    int16_t lo = dchain_wrap((int)(int16_t)dchain_u16(mem, rec + 0x14u) +
-                             (int)(int16_t)dchain_u16(mem, t->h97e) + 0x54);
+    int16_t lo = dchain_wrap((int)(int16_t)rd_be16(rec->h.ground) +
+                             (int)(int16_t)at_u16(SIS_H97E_ADDR) + 0x54);
     int32_t avg =
         ((int32_t)(int16_t)gy + (int32_t)(int16_t)gx) >> 1;
 
-    dchain_put16(mem, t->g690, gx);
-    dchain_put16(mem, t->g692, gy);
+    at_put16(SIS_DISPBLOCK_ADDR + 0x26u, gx);
+    at_put16(SIS_DISPBLOCK_ADDR + 0x28u, gy);
     lo = dchain_wrap((int)lo - (int)(int16_t)avg);
-    dchain_put32(mem, rec + 0x20u,
-                 ((uint32_t)hi << 16) | (uint16_t)lo);
+    wr_be32(rec->order, ((uint32_t)hi << 16) | (uint16_t)lo);
 }
 
 /* Level-4 record seeder: early out when any of the nine
@@ -941,7 +973,7 @@ void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t)
         dchain_put32(mem, r, 0);
         mem[r + 0x1Bu] = 0;
         sis_facing(mem + r, &t->foe);
-        sis_199d6(mem, r, &t->pub);
+        sis_199d6((struct sis_t789_rec *)(mem + r));
         sis_spawnrec((int)(int8_t)mem[r + 0x25u],
                      (int)(int8_t)mem[r + 0x19u], &t->spawn);
     }

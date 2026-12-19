@@ -1988,7 +1988,9 @@ static struct sis_acidmove q_mv_g;
 static struct sis_spawn q_spn_g;
 static struct sis_ext_tables q_hbox_g;
 static struct sis_foe q_foe_s;
-static struct sis_199d6 q_pub_s;
+/* No q_pub_s: sis_199d6 reaches the display pair and the height word
+ * absolutely, so struct sis_199d6 is gone and there is nothing to
+ * stage. The height word is staged at SIS_H97E_ADDR with the rest. */
 static struct sis_spawn q_spn_s;
 static struct sis_ext_tables q_hbox_s;
 
@@ -2028,7 +2030,6 @@ static void base_qcy(void)
     memset(&q_spn_g, 0, sizeof q_spn_g);
     memset(&q_hbox_g, 0, sizeof q_hbox_g);
     memset(&q_foe_s, 0, sizeof q_foe_s);
-    memset(&q_pub_s, 0, sizeof q_pub_s);
     memset(&q_spn_s, 0, sizeof q_spn_s);
     memset(&q_hbox_s, 0, sizeof q_hbox_s);
     q_rsp_m.disp = P_DISP;
@@ -2127,9 +2128,6 @@ static void base_qcy(void)
     q_foe_s.t0 = Q_18T0;
     q_foe_s.t1 = Q_18T1;
     q_foe_s.t2 = Q_18T2;
-    q_pub_s.g690 = Z_DISP + 0x10u;
-    q_pub_s.g692 = Z_DISP + 0x12u;
-    q_pub_s.h97e = Z_H97E;
     q_hbox_s.f096 = Q_18M;
     q_spn_s.ext = q_hbox_s;
     q_spn_s.q = Q_Q;
@@ -2298,7 +2296,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.seed.rec = Q_18R;
     t.seed.randcell = Q_GRAND;
     t.seed.foe = q_foe_s;
-    t.seed.pub = q_pub_s;
     t.seed.spawn = q_spn_s;
     t.clear.mem = mem_image;
     t.clear.base_addr = N_REC;
@@ -4911,8 +4908,13 @@ int main(void)
         check((mem[Q_Q] == 0), "q2 queue head");
         check((mem[Q_Q + 1u] == 1), "q2 queue next");
         check((mem[Q_Q + 2u] == 2), "q2 queue third");
-        check((get16(mem, Z_DISP + 0x10u) == 0x0336u), "q2 g690");
-        check((get16(mem, Z_DISP + 0x12u) == 0x02EEu), "q2 g692");
+        /* sis_199d6 publishes the pair absolutely now - $400690 and
+         * $400692, DISPBLOCK +$26 and +$28, which is where the three
+         * routines that build this pack all write. */
+        check((get16(mem, SIS_DISPBLOCK_ADDR + 0x26u) == 0x0336u),
+              "q2 g690");
+        check((get16(mem, SIS_DISPBLOCK_ADDR + 0x28u) == 0x02EEu),
+              "q2 g692");
         check((mem[Q_FLAG] == 0), "q2 flag");
         check((mem[Q_QPUSHQ] == 0xFF), "q2 push");
     }

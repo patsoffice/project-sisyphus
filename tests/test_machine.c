@@ -3208,7 +3208,9 @@ static void t_10fce(void)
          * which calls are MADE, not what they do. */
         memset(&recs, 0, sizeof recs);
         memset(&wave, 0, sizeof wave);
-        recs.mem = mem;
+        /* No `recs.mem`: sis_1912c reaches the level word, the player
+         * array, its count and the record base absolutely, so its
+         * context is one `foe` pointer and nothing to stage. */
         wave.mem = mem;
         fce.recs = &recs;
         fce.wave = &wave;

@@ -13,14 +13,26 @@
 #include "memmap.h"   /* the real cells sis_pubreq reaches */
 
 #define SLOT 0x0100u
-#define G690 0x0200u
-#define G692 0x0202u
-#define G696 0x0206u
-#define G698 0x0208u
-#define G69E 0x020Eu
-#define G6A0 0x0210u
-#define G6A2 0x0212u
-#define DISP 0x01F0u
+/* THE REAL CELLS, not fixture ones: sis_199d6 and sis_1778e both reach
+ * the display pair absolutely now, so a staged alias would be written
+ * by neither. */
+#define G690 (SIS_DISPBLOCK_ADDR + 0x26u)
+#define G692 (SIS_DISPBLOCK_ADDR + 0x28u)
+/* THE WHOLE GROUP GOES WITH THEM, and the names were right all along:
+ * these were a relative layout at 0x01F0 with G690 at DISP+$10, which
+ * is exactly DISPBLOCK+$16 with G690 at +$26. Each name already stated
+ * its real address, so each is now spelled as one. Mixing the two -
+ * the pair absolute and the rest relative - is what broke B1's fx/fy
+ * and tx/ty: the writes went through DISP into the fixture region and
+ * the checks read the real cells. */
+#define G696 0x400696u
+#define G698 0x400698u
+#define G69E 0x40069Eu
+#define G6A0 0x4006A0u
+#define G6A2 0x4006A2u
+/* The publish family's base: $40066A + $16, which records.h records as
+ * the second base in play for this block. */
+#define DISP (SIS_DISPBLOCK_ADDR + 0x16u)
 /* The real cell, for the same reason REQ970 and PDISP below are: the
  * publish math reads it through SIS_AT now. dbase() stages it, so
  * leaving it at 0x082A staged a byte the routine no longer looks at
@@ -47,7 +59,10 @@
  * this file's publish path ran. The highest cell it touches is the
  * request pair; everything else sis_pubreq reads - the pen tables,
  * the award map, the queue - sits below it. */
-#define MEMSZ (SIS_PUBREQ_CELLS_ADDR + 0x20u)
+/* The top is the type 7/8/9 array's now, not the publish cells': the
+ * $1912C walk reaches nine $28 records from sis_cells+$DF4, which ends
+ * at +$F5C. */
+#define MEMSZ (SIS_CELLS_ADDR + 0xF60u)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -595,9 +610,7 @@ static void base18ffa(struct sis_18ffa *t)
     t->foe.t0 = NT018;
     t->foe.t1 = NT118;
     t->foe.t2 = NT218;
-    t->pub.g690 = G690;
-    t->pub.g692 = G692;
-    t->pub.h97e = H97E;
+    /* No `pub`: sis_199d6 reaches all three absolutely. */
     t->spawn.ext.eff6 = 0;
     t->spawn.ext.effe = 0;
     t->spawn.ext.f006 = 0;
@@ -1432,45 +1445,39 @@ int main(void)
     }
 
     {
-        static const struct sis_199d6 t = {G690, G692, H97E};
-
         /* P0: small positive point packs through. */
         memset(mem, 0, MEMSZ);
         put16(SLOT + 0x0Cu, 0x0100u);
         put16(SLOT + 0x10u, 0x0200u);
         put16(SLOT + 0x14u, 0x0010u);
         put16(H97E, 0x0000u);
-        sis_199d6(mem, SLOT, &t);
+        sis_199d6((struct sis_t789_rec *)(mem + SLOT));
         check(get32(SLOT + 0x20u) == 0x0188FEE4ul, "P0 pack");
         check(get16(G690) == 0x0100u, "P0 gx");
         check(get16(G692) == 0x0200u, "P0 gy");
     }
 
     {
-        static const struct sis_199d6 t = {G690, G692, H97E};
-
         /* P1: negative point exercises the sign extension. */
         memset(mem, 0, MEMSZ);
         put16(SLOT + 0x0Cu, 0xFFF0u);
         put16(SLOT + 0x10u, 0x0008u);
         put16(SLOT + 0x14u, 0xFF00u);
         put16(H97E, 0x0010u);
-        sis_199d6(mem, SLOT, &t);
+        sis_199d6((struct sis_t789_rec *)(mem + SLOT));
         check(get32(SLOT + 0x20u) == 0x00A0FF68ul, "P1 pack");
         check(get16(G690) == 0xFFF0u, "P1 gx");
         check(get16(G692) == 0x0008u, "P1 gy");
     }
 
     {
-        static const struct sis_199d6 t = {G690, G692, H97E};
-
         /* P2: large point wraps the low word. */
         memset(mem, 0, MEMSZ);
         put16(SLOT + 0x0Cu, 0x1000u);
         put16(SLOT + 0x10u, 0x0000u);
         put16(SLOT + 0x14u, 0x0000u);
         put16(H97E, 0x0000u);
-        sis_199d6(mem, SLOT, &t);
+        sis_199d6((struct sis_t789_rec *)(mem + SLOT));
         check(get32(SLOT + 0x20u) == 0xF088F854ul, "P2 pack");
         check(get16(G690) == 0x1000u, "P2 gx");
         check(get16(G692) == 0x0000u, "P2 gy");
@@ -1560,12 +1567,18 @@ int main(void)
 
     {
         /* Record walk: the nine cases diff_1912c.rhai runs on
-         * the board, same order and same numbers. MEMSZ is
-         * 0x2000, so the whole layout sits inside it. */
-#define XGATE 0x100u
-#define XPLAY 0x200u
-#define XCNT 0x400u
-#define XRECS 0x500u
+         * the board, same order and same numbers.
+         *
+         * THE REAL ADDRESSES NOW, because sis_1912c reaches all four
+         * absolutely - the level word, the player array, its count and
+         * the type 7/8/9 record base. XSEQ stays a fixture address: it
+         * stands in for the ROM sequences at $2197E and up, which this
+         * image cannot hold, and the walk follows the pointer the
+         * record carries rather than a base of its own. */
+#define XGATE SIS_LEVEL_ADDR
+#define XPLAY SIS_SLOTS_ADDR
+#define XCNT SIS_NSLOTS_ADDR
+#define XRECS (SIS_CELLS_ADDR + 0xDF4u)
 #define XSEQ 0x700u
         static struct sis_foe foe;
         static struct sis_1912c w;
@@ -1574,15 +1587,7 @@ int main(void)
         memset(&foe, 0, sizeof foe);
         foe.mem = mem;
         memset(&w, 0, sizeof w);
-        w.mem = mem;
-        w.gate = XGATE;
-        w.play = XPLAY;
-        w.count = XCNT;
-        w.recs = XRECS;
         w.foe = &foe;
-        w.pub.g690 = G690;
-        w.pub.g692 = G692;
-        w.pub.h97e = H97E;
 
         /* j0: a shut gate touches nothing, counter included. */
         memset(mem, 0, MEMSZ);

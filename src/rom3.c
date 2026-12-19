@@ -126,6 +126,7 @@ void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
 void rom3_17230(void);
+void rom3_1912c(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2443,6 +2444,45 @@ __attribute__((section(".rom3_shim"))) void rom3_1725a(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_17230(void)
 {
     sis_acidall(&rom3_acidtick);
+}
+
+/* THE LEVEL 5 RECORD WALK, over the nine type 7/8/9 records records.h
+ * now names. One field survives in its context and it is not ours to
+ * drop: sis_facing is its own port and still carries a base, an RNG
+ * cell and three tables. Everything that was $1912C's own - the level
+ * word, the player array and its count, the record base, and
+ * sis_199d6's three publish cells - is reached absolutely.
+ *
+ * ITS GATE IS A LEVEL TEST, which is what makes this routine unusual to
+ * verify: $400394 must hold 4, so it runs on LEVEL 5 and nowhere else.
+ * attract never enters it and neither does the diag menu, so ab_sub and
+ * ab_cycles - which drive from one or the other - cannot reach it at
+ * all. There is no row for it in routines.rhai and there cannot be one.
+ * oracle_effects covers it instead, from the all-levels recording,
+ * because a planted call does not need the ROM to make the call.
+ *
+ * SO THIS ONE SHIPPED UNMEASURED, and that is a gap rather than a
+ * decision: the standing rule is to measure a substitution and then try
+ * -O2, and no instrument here can time a level-5 routine. -Os stands
+ * because nothing established an alternative. Filed as
+ * project-sisyphus-bb80, which proposes teaching ab_cycles the same
+ * `movie` field oracle_effects now takes. */
+static const struct sis_foe rom3_recfoe = {
+    ROM3_MEM,
+    /* $4003A6 HAS NO MAP CELL, the same literal rom3_coinflip above
+     * carries and for the same reason. */
+    0x4003A6u,
+    SIS_SLOTS_ADDR, SIS_NSLOTS_ADDR,
+    SIS_CELLS_ADDR + 0xDF4u, 0x24496u, 0x244B6u, 0x244D6u
+};
+
+static const struct sis_1912c rom3_recwalk = {
+    .foe = &rom3_recfoe
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_1912c(void)
+{
+    sis_1912c(&rom3_recwalk);
 }
 
 /* THE CALIBRATION SHIM, and not a port of anything. $160F6's own code,

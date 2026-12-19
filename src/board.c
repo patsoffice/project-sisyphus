@@ -687,14 +687,12 @@ static const struct sis_foe board_foe = {
 
 /* $1912C's record walk, gated on $400394 holding 4 - the inverse
  * of the text walk above, so the two are never both live. */
+/* ONE FIELD. The level word, the player array and its count, and the
+ * record base are all reached absolutely now, and sis_199d6's three
+ * publish cells went the same way - they were the display pair and the
+ * height word, which two other ports had already stopped being handed. */
 static const struct sis_1912c board_recwalk = {
-    .mem = SIS_MEM,
-    .gate = SIS_LEVEL_ADDR,
-    .play = B_SLOTS,
-    .count = B_F396,
-    .recs = B_T789RECS,
-    .foe = &board_foe,
-    .pub = {B_G690, B_G692, B_H97E}
+    .foe = &board_foe
 };
 
 /* The spawn-record tables. The queue is the same $4003BC the

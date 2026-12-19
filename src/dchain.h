@@ -22,6 +22,10 @@
 #include "respawn.h"
 #include "slots.h"
 
+/* The record types this header's prototypes take. records.h defines
+ * them; naming the tag here keeps the include graph one-way. */
+struct sis_t789_rec;
+
 /* $1BB08 context: the two shared publish words and the
  * $400680 quantize block (+0x10/+0x12 publish words,
  * +0x16/+0x18 tile indices, +0x1E/+0x20 sub-tiles,
@@ -270,47 +274,43 @@ struct sis_19baa {
  * omits it. */
 void sis_19baa(uint8_t *mem, const struct sis_19baa *t);
 
-/* $199D6 context: the two shared publish words and the
- * h97e word the scroll pack folds in. */
-struct sis_199d6 {
-    uint32_t g690;
-    uint32_t g692;
-    uint32_t h97e;
-};
+/* $199D6's CONTEXT IS GONE: its three cells were {B_G690, B_G692,
+ * B_H97E}, the display pair and the height word, which sis_1778e and
+ * sis_textpos already reach absolutely. Three routines publish that
+ * pair and none of them is handed it. */
 
-/* Record walk (FUN_0001912C): gated entirely on the word at
- * `gate` holding 4, so nothing moves otherwise. First the
- * player slots at `play` are scanned on a $E2 stride against
- * the count word, looking for one live at +0x18 that holds
- * $3F6E in the word at +0x14 and 1 at +0x1B; finding one sets
- * a single flag. That flag is then written into EVERY live
- * record's +0x1A, except a record already in mode 2, which
- * keeps it.
+/* Record walk (FUN_0001912C): gated entirely on the LEVEL word at
+ * $400394 holding 4, so it runs on LEVEL 5 AND NOWHERE ELSE and
+ * attract never reaches it at all. First the player slots are scanned
+ * on a $E2 stride against the count word, looking for one live at +0x18
+ * that holds $3F6E in the word at +0x14 and 1 at +0x1B; finding one
+ * sets a single flag. That flag is then written into EVERY live
+ * record's +0x1A, except a record already in mode 2, which keeps it.
  *
- * Each of the nine stride-$28 records at `recs` then ticks its
- * counter at +0x24 against a limit the mode just written picks:
- * 1 for mode 1, 3 otherwise. On reaching it the counter clears
- * and the record splits three ways on +0x25 and the mode, each
- * either advancing the +0x1C sequence pointer by 4 or folding
- * the velocity into the position, and all three end in
- * sis_199d6 whether or not the limit was reached. */
+ * Each of the nine stride-$28 type 7/8/9 records then ticks its counter
+ * at +0x24 against a limit the mode just written picks: 1 for mode 1, 3
+ * otherwise. On reaching it the counter clears and the record splits
+ * three ways on its KIND and the mode - records.h has +0x25 as the type
+ * number, so the split is types 8-and-9 against type 7 - each either
+ * advancing the +0x1C sequence pointer by 4 or folding the velocity
+ * into the position, and all three end in sis_199d6 whether or not the
+ * limit was reached.
+ *
+ * ONE FIELD LEFT. The level word, the player array and its count, and
+ * the record base are all map constants reached absolutely; `foe` stays
+ * because sis_facing is its own port with its own context. */
 struct sis_1912c {
-    uint8_t *mem;
-    uint32_t gate;    /* $400394 */
-    uint32_t play;    /* $400018 */
-    uint32_t count;   /* $400396 */
-    uint32_t recs;    /* $401890, nine on a $28 stride */
     const struct sis_foe *foe;    /* sis_facing */
-    struct sis_199d6 pub;
 };
 
 void sis_1912c(const struct sis_1912c *t);
 
 /* $199D6: publish the record point words to the shared
- * cells, then pack the scroll long: the high word is the
- * point difference plus $88, the low word is the +$14
- * word plus h97e plus $54 minus the averaged point. */
-void sis_199d6(uint8_t *mem, uint32_t rec, const struct sis_199d6 *t);
+ * cells, then pack the scroll long into the record's own
+ * `order`: the high word is the point difference plus $88,
+ * the low word is the ground word plus h97e plus $54 minus
+ * the averaged point. Takes the record and nothing else. */
+void sis_199d6(struct sis_t789_rec *rec);
 
 /* $17346 context: the seven stride-$42 acid records,
  * the level table and level word, the RNG state word,
@@ -369,7 +369,8 @@ struct sis_18ffa {
     uint32_t rec;
     uint32_t randcell;
     struct sis_foe foe;
-    struct sis_199d6 pub;
+    /* No `pub`: sis_199d6 reaches the display pair and the height word
+     * absolutely, so there is nothing to point it at. */
     struct sis_spawn spawn;
 };
 

@@ -405,6 +405,67 @@ SIS_CT_ASSERT(sizeof(struct sis_acid_node) == 0x4);
 #define SIS_ACID_NODE_AT(f) ((uint32_t)offsetof(struct sis_acid_node, f))
 #define SIS_ACID_NODE_STRIDE ((uint32_t)sizeof(struct sis_acid_node))
 
+/* ---- types 7, 8 and 9: nine on a $28 stride at $401890 ----
+ *
+ * The array docs/record-format.md's type table gives as "7, 8, 9"
+ * sharing one base, and the one $1912C walks nine times.
+ *
+ * +$25 IS THE TYPE NUMBER, AND THE PORT ALREADY KNEW. sis_18ffa, the
+ * seeder, assigns it straight from $18FFA: `k < 3 ? 7 : (k < 6 ? 8 : 9)`
+ * - three of each at fixed slots, in index order. So the array being
+ * shared means it is three arrays of three laid end to end and
+ * partitioned by position, not a free list, and that was readable in
+ * dchain.c before this struct existed. The open question in
+ * record-format.md - "what distinguishes them" - was answerable from the
+ * code the whole time.
+ *
+ * WHAT THE PLAYED GAME ADDED IS CONFIRMATION, not the fact: reading the
+ * live array on level 5 shows all nine live at once with +$25 holding
+ * 7,7,7,8,8,8,9,9,9 against index 0 to 8, which is the seeder's
+ * assignment observed rather than inferred. It also fixes a trap - the
+ * base is INSIDE sis_cells, so before a level seeds them these bytes
+ * are cell-block paint and a dump taken in attract looks like nine live
+ * records full of noise.
+ *
+ * WHAT THEY ARE IS A HYPOTHESIS AND IS LABELLED ONE. Patrick's reading
+ * is that these are the small squashable creatures of level 5, one kind
+ * per type - which fits what the array does without establishing it:
+ * nine of them, three kinds of three, live only on that level, and in
+ * the recording they come up together around frame 9400 and are all
+ * dead by 11040, which is what being squashed one at a time would look
+ * like. The struct is named for the type NUMBERS on purpose until
+ * something settles it. See docs/record-format.md on "ghost" and "foe",
+ * which are both porter inventions this project is still unpicking.
+ *
+ * THE VALUE HERE IS THAT $1912C's `!= 7` BECOMES A TYPE TEST rather
+ * than a magic number. Types 8 and 9 move by advancing the sequence and
+ * folding on its terminator; type 7 either advances (mode 2) or folds
+ * every tick and turns every fourth. The sequences are per-kind too,
+ * read off the live window: kind 7 runs in $21F72..$21F8A, kind 8 in
+ * $2197E..$21A62 and kind 9 in $21DCE..$21F1A. */
+struct sis_t789_rec {
+    struct sis_rec_head h;  /* +$00 through +$1B */
+    uint8_t seq_cur[4];     /* +$1C  advanced a long at a time */
+    /* +$20 IS THE PUBLISH PACK, hi<<16 | lo - the same shape
+     * sis_1778e writes at an acid record's +$28 and sis_textpos writes
+     * at a HUD record's `order`. sis_199d6 is what fills it here. */
+    uint8_t order[4];       /* +$20 */
+    uint8_t counter;        /* +$24  bumped every tick, limit 1 or 3 */
+    /* +$25 IS THE TYPE NUMBER: 7, 8 or 9, three records each. */
+    uint8_t kind;           /* +$25 */
+    uint8_t unk_26[2];
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_t789_rec, seq_cur) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_t789_rec, counter) == 0x24);
+SIS_CT_ASSERT(offsetof(struct sis_t789_rec, kind) == 0x25);
+SIS_CT_ASSERT(sizeof(struct sis_t789_rec) == 0x28);
+
+#define SIS_T789_AT(f) ((uint32_t)offsetof(struct sis_t789_rec, f))
+#define SIS_T789_STRIDE ((uint32_t)sizeof(struct sis_t789_rec))
+/* Nine: three of each kind, and the walk's own `cmpi #9`. */
+#define SIS_T789_COUNT 9
+
 /* ---- the display block: one of them, at sis_dispblock ----
  *
  * NOT A RECORD ARRAY but the same problem, which is why it lives
