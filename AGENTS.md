@@ -159,8 +159,8 @@ committing: `make` (cross build, warnings are errors),
 `make check` (host tests under UBSan+ASan), `make
 check-oracle`, `make lint-python`, `make audit`, `make analyze`,
 `make lint-c` (cppcheck plus clang-tidy, both legs fail on
-new findings), and `make check-phosphor MAME_ROMS=...`
-(needs a ROM dir passed explicitly). A green run you did not
+new findings), and `make check-phosphor check-effects
+MAME_ROMS=...` (needs a ROM dir passed explicitly). A green run you did not
 watch yourself in this session is not evidence: re-run the
 suite after the last edit.
 
@@ -170,16 +170,26 @@ something is FAILING run only the failing thing:
 
 - `make run-test_<name>` runs one host binary; `make check`
   runs all 19 groups and takes about three minutes.
-- `make check-sub ONLY=<name>` and `make check-cycles
-  ONLY=<name>` run one routine's row.
+- `make check-sub ONLY=<name>`, `make check-cycles ONLY=<name>`
+  and `make check-effects ONLY=<name>` run one routine's row.
 - THE WHOLE GATE SET IS UNDER A MINUTE NOW, so running it before
-  a commit costs little: `make all check check-oracle audit
-  analyze lint-c lint-python check-phosphor check-sub
-  check-cycles MAME_ROMS=...` is about 54 seconds as ONE
-  invocation. The Makefile defaults to `-j8`, so no flag is
-  needed; pass `-j1` to serialize a parallel failure for reading.
-- check-sub and check-cycles run one phosphor process per
-  routine: 25 seconds where the serial run was two and a half
+  a commit costs little: `make all check check-oracle
+  check-snapshot check-effects audit analyze lint-c lint-python
+  check-phosphor check-sub check-cycles MAME_ROMS=...` is about
+  two minutes as ONE invocation. The Makefile defaults to `-j8`,
+  so no flag is needed; pass `-j1` to serialize a parallel
+  failure for reading.
+- check-effects is the SNAPSHOT-CALL ORACLE: it plants the call
+  from the ROM's own snapshot so both runs see identical input,
+  and compares EVERY write below the stack floor rather than the
+  regions a row declared. It is what gives the drift-retired rows
+  a board oracle again. Its table is its own, in
+  tests/phosphor/oracle_effects.rhai, with a MEASURED warmup per
+  row - an ab_sub warmup only had to reach the routine, this has
+  to reach a call that does something.
+- check-sub, check-cycles and check-effects run one phosphor
+  process per routine: 25 seconds where the serial run was two
+  and a half
   minutes. Per-routine output lands in `build/sub/<NAME>.log` and
   `build/cycles/<NAME>.log`, which is where a failing routine's
   backtrace and the cycle gate's per-call arrays are.

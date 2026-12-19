@@ -29,6 +29,7 @@ import re
 import sys
 
 SUB_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) ok: (\d+) calls agree")
+EFFECT_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) ok: (\d+) probes agree")
 CYC_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+): ROM .* -- ([0-9.]+)x")
 SPREAD_RE = re.compile(r"^\s*spread: ")
 # The body/wrapper split, which belongs in the summary rather than the
@@ -79,11 +80,39 @@ def report_sub(expect, logs):
     if retired:
         tail = (
             f"; {len(retired)} retired as not ab-testable under drift "
-            f"({shown(retired)}), checked by their host differentials"
+            f"({shown(retired)}), checked by their host differentials "
+            "and, where a live window was found, by make check-effects"
         )
     return seen + retired, (
         f"ab_sub ok: {len(seen)} routines ({shown(seen)}), {total} "
         "calls, agreeing on arguments, reads, writes and answer" + tail
+    )
+
+
+def report_effects(expect, logs):
+    """The snapshot oracle's per-routine logs.
+
+    Shaped like report_sub because the question is the same - did every
+    routine asked for actually report a result - and the completeness
+    check in main() is the point of both. What differs is the unit: a
+    PROBE is one planted call compared against Atari's own, where a
+    check-sub `call` is one pairing of two machines.
+    """
+    total = 0
+    seen = []
+    for name in expect:
+        for line in logs.get(name, []):
+            m = EFFECT_RE.match(line)
+            if m and m.group(1).upper() == name:
+                total += int(m.group(2))
+                seen.append("$" + name)
+                print(f"  ${name} ok: {m.group(2)} probes agree")
+            elif NOTE_RE.match(line):
+                print(line)
+    return seen, (
+        f"effect oracle ok: {len(seen)} routines ({shown(seen)}), {total} "
+        "probes, agreeing on every write below the stack floor from "
+        "byte-identical input"
     )
 
 
@@ -129,7 +158,7 @@ def report_cycles(expect, logs):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--kind", choices=("sub", "cycles"), required=True)
+    ap.add_argument("--kind", choices=("sub", "cycles", "effects"), required=True)
     ap.add_argument(
         "--expect", required=True, help="space-separated routine names make asked for"
     )
@@ -144,6 +173,8 @@ def main():
     logs = read_logs(args.logs)
     if args.kind == "sub":
         seen, aggregate = report_sub(expect, logs)
+    elif args.kind == "effects":
+        seen, aggregate = report_effects(expect, logs)
     else:
         seen, aggregate = report_cycles(expect, logs)
 

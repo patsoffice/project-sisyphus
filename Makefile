@@ -667,11 +667,25 @@ $(ROUTINES_MK): tests/phosphor/routines.rhai tools/routine_names.py | $(BUILD)
 
 -include $(ROUTINES_MK)
 
+# The effect oracle keeps its OWN table, because it is a different list:
+# four of the rows ab_sub retired are here and most of ab_sub's are not,
+# and each row carries a measured warmup that its ab_sub row cannot
+# supply. Same extractor, different variable.
+ORACLES_MK = $(BUILD)/oracles.mk
+
+$(ORACLES_MK): tests/phosphor/oracle_effects.rhai tools/routine_names.py | $(BUILD)
+	@python3 tools/routine_names.py tests/phosphor/oracle_effects.rhai \
+		--var ORACLE_NAMES > $@.$$$$.tmp && mv $@.$$$$.tmp $@
+
+-include $(ORACLES_MK)
+
 # ONLY names one routine; otherwise the whole table. Upper-cased so
 # `ONLY=1a80a` finds the same log the table's `1A80A` names.
 SUB_SEL = $(if $(ONLY),$(shell echo $(ONLY) | tr a-z A-Z),$(ROUTINE_NAMES))
 SUB_LOGS = $(patsubst %,$(BUILD)/sub/%.log,$(SUB_SEL))
 CYCLE_LOGS = $(patsubst %,$(BUILD)/cycles/%.log,$(SUB_SEL))
+EFFECT_SEL = $(if $(ONLY),$(shell echo $(ONLY) | tr a-z A-Z),$(ORACLE_NAMES))
+EFFECT_LOGS = $(patsubst %,$(BUILD)/effects/%.log,$(EFFECT_SEL))
 
 # The script's own output goes to the log and is shown only when the
 # routine fails, because twenty-three interleaved progress streams are
@@ -708,6 +722,15 @@ $(BUILD)/cycles/%.log: tests/phosphor/ab_cycles.rhai \
 		$(ROM3_ELF) check-roms $(ROMSET_STOCK) $(ROMSET_MOD)
 	$(call run_routine,ab_cycles)
 
+# ONLY THE STOCK SET: the oracle plants its call into the UNPATCHED
+# image, where Atari's entry and our shim are both present and neither
+# has displaced the other. ROMSET_MOD is deliberately not a dependency -
+# needing it would make this gate wait on the substitution it does not
+# use.
+$(BUILD)/effects/%.log: tests/phosphor/oracle_effects.rhai \
+		$(ROM3_ELF) check-roms $(ROMSET_STOCK)
+	$(call run_routine,oracle_effects)
+
 # THE SNAPSHOT ORACLE'S OWN TESTS, which judge the harness rather than
 # a port. check-sub pairs two machines by call index and cannot judge a
 # routine whose entry state moves; the replacement runs ONE machine and
@@ -720,16 +743,24 @@ check-snapshot: check-roms $(ROMSET_STOCK)
 		--machine marblemadness $(MAME_ROMS)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/oracle_null.rhai \
 		--machine marblemadness $(MAME_ROMS)
+
 # DOES OUR ROUTINE LEAVE THE MACHINE AS ATARI'S DOES, from the same
 # input? The call is planted from the ROM's own snapshot, so both runs
 # see identical state by construction - which is what gives four of the
 # six drift-retired rows a board oracle again - and EVERY write below
 # the stack floor is compared, where an ab_sub row compares only the
 # regions it declared.
-# It needs ROMSET_STOCK rebuilt rather than just the ELF - the chips are
+#
+# ONE PROCESS PER ROUTINE, like check-sub and for the same reason: each
+# row boots its own machine and warms to its own frame, so serially the
+# table is a minute and in parallel it is seconds. A probe itself costs
+# about 62ms; the warmups are the cost.
+#
+# IT NEEDS ROMSET_STOCK REBUILT rather than just the ELF - the chips are
 # what execute, which is how a teeth test comes back falsely green.
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/oracle_effects.rhai \
-		--machine marblemadness $(MAME_ROMS)
+check-effects: $(EFFECT_LOGS)
+	@python3 tools/ab_summary.py --kind effects --expect "$(EFFECT_SEL)" \
+		$(EFFECT_LOGS)
 
 # Is the port correct, judged by the real game? Throws on any call
 # whose arguments, memory reads or answer differ.
@@ -1112,7 +1143,7 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-snapshot check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
+.PHONY: all check check-oracle check-snapshot check-effects check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
 	check-membus clean-tests callsites candidates census wirecheck \
 	test-image clean lint-python romelf romelf-code sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world

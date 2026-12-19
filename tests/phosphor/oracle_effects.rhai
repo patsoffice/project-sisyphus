@@ -147,37 +147,61 @@ let rows = [
     // it establishes that these ports write nothing outside what their
     // rows declare, which ab_sub structurally cannot establish.
     #{
-        "name": "1706C", "at": 0x1706C, "port": "sis_tilt",
-        "nargs": 1, "from": 370, "probes": 40,
+        "name": "1706C",
+        "at": 0x1706C,
+        "port": "sis_tilt",
+        "nargs": 1,
+        "from": 370,
+        "probes": 40,
         "density": "ab_sub declares only +$00 and +$04",
     },
     #{
-        "name": "26196", "at": 0x26196, "port": "sis_dampen",
-        "nargs": 1, "from": 370, "probes": 40,
+        "name": "26196",
+        "at": 0x26196,
+        "port": "sis_dampen",
+        "nargs": 1,
+        "from": 370,
+        "probes": 40,
         "density": "ab_sub declares +$00..$07 and +$C4",
     },
     #{
-        "name": "13334", "at": 0x13334, "port": "sis_pubreq",
-        "nargs": 1, "from": 370, "probes": 40,
+        "name": "13334",
+        "at": 0x13334,
+        "port": "sis_pubreq",
+        "nargs": 1,
+        "from": 370,
+        "probes": 40,
         "density": "sparse: 1 writing call in 9 at this warmup",
     },
     #{
-        "name": "1C014", "at": 0x1C014, "port": "sis_orient",
-        "nargs": 1, "from": 370, "probes": 40,
+        "name": "1C014",
+        "at": 0x1C014,
+        "port": "sis_orient",
+        "nargs": 1,
+        "from": 370,
+        "probes": 40,
         "density": "ab_sub declares +$74..$BB and +$CA",
     },
     #{
-        "name": "253BC", "at": 0x253BC, "port": "sis_syncpos",
-        "nargs": 1, "from": 370, "probes": 40,
+        "name": "253BC",
+        "at": 0x253BC,
+        "port": "sis_syncpos",
+        "nargs": 1,
+        "from": 370,
+        "probes": 40,
         "density": "ab_sub declares +$1D and +$2A..$35",
     },
     #{
         // THE ROUTINE THAT CAUGHT THE HARNESS BUG. Its port takes a
         // third argument the shim supplies, so planting the PORT left
         // it zero and the routine wrote address $0; planting the shim
-        // is what fixed it. Kept first in mind when adding a row.
-        "name": "28608", "at": 0x28608, "port": "sis_accum",
-        "nargs": 2, "from": 410, "probes": 40,
+        // is what fixed it. Keep it in mind when adding a row.
+        "name": "28608",
+        "at": 0x28608,
+        "port": "sis_accum",
+        "nargs": 2,
+        "from": 410,
+        "probes": 40,
         "density": "ab_sub declares +$BC and the request byte",
     },
 ];
@@ -273,10 +297,25 @@ fn joined(xs) {
     s
 }
 
+// ONE ROUTINE, FOR THE DEVELOPMENT LOOP, and the whole table as the
+// gate - the same contract ab_sub.rhai has, for the same reason: each
+// row boots its own machine and warms to its own frame, so the table is
+// slow serially and trivially parallel per routine.
+//
+// Unset, empty or absent means all of them, so a build that forgets the
+// flag checks everything rather than nothing.
+let ONLY = "";
+try { if params.only != () { ONLY = "" + params.only; } } catch { ONLY = ""; }
+if ONLY != "" { print("effects: ONLY " + ONLY); }
+
 let fails = [];
 let summary = [];
 
+let ran = 0;
+
 for r in rows {
+    if ONLY != "" && r.name != ONLY { continue; }
+    ran += 1;
     let m = open_lenient("marblemadness", SET);
     m.load_elf(ELF);
     // THE WITNESS IS BUILT ON THE TRACE, so this is not optional:
@@ -373,9 +412,15 @@ for r in rows {
         if m.pc(0) == r.at { m.step(); }
     }
 
-    summary.push(r.name + ": " + agreed + "/" + probes + " agreed" +
-                 (if silent > 0 { ", " + silent + " calls wrote nothing" }
-                  else { "" }));
+    // THE LINE tools/ab_summary.py READS, shaped like ab_sub's so the
+    // two gates report the same way: "$NAME ok: N probes agree".
+    if probes > 0 && agreed == probes {
+        summary.push("  $" + r.name + " ok: " + probes + " probes agree");
+    }
+    if silent > 0 {
+        summary.push("  note: $" + r.name + " saw " + silent +
+                     " calls that wrote nothing, not counted as probes");
+    }
     if probes == 0 {
         fails.push(r.name + ": no probe ran - the window at frame " +
                    r.from + " supplied no call that writes (" +
@@ -383,10 +428,12 @@ for r in rows {
     }
 }
 
-for s in summary { print("  " + s); }
-print("effect oracle: " + rows.len() + " routines, " +
-      fails.len() + " findings");
+for s in summary { print(s); }
+print("effect oracle: " + ran + " routines, " + fails.len() + " findings");
 for f in fails { print("  " + f); }
+if ran == 0 {
+    throw "effect oracle: ONLY " + ONLY + " matched no row in the table";
+}
 if fails.len() != 0 {
     throw "effect oracle: " + fails.len() + " findings";
 }
