@@ -66,8 +66,8 @@ static int failures;
 /* The four stride-$60 foe slots the $10FCE walk ticks, clear of
  * everything above and of the 0x8000 block t_11452 owns. */
 #define M_FOES 0x5000u
-/* Seven stride-$42 records, left dead so every tick returns. */
-#define M_ACIDS 0x5400u
+/* No M_ACIDS: sis_acidall reaches its seven stride-$42 records at
+ * $401482 absolutely, and they are dead in a fresh image. */
 
 /* $2A24's four registration slots. M_TAB and M_FLAGS above are
  * already the $401F04/$401F1C pair bios_vinit blanks and bios_dereg
@@ -3185,8 +3185,11 @@ static void t_10fce(void)
         /* No `text`: sis_189e2 takes nothing and is no longer
          * declinable, so there is no context to stage. The zeroed
          * count word still ends its walk at once. */
+        /* No `fce.acids`: sis_acidall reaches the array absolutely
+         * now. The seven records there are zero in a fresh image, so
+         * every tick returns on the status byte, which is the same
+         * nothing this staged at M_ACIDS. */
         fce.acid = &acid;
-        fce.acids = M_ACIDS;
 
         mpend.n = 0;
         sis_10fce(&fce);

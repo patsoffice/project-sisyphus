@@ -374,8 +374,13 @@ static void tlt_base(uint8_t *mem, uint8_t *slot, int32_t vx, int32_t vy)
  * sis_1725a - publishes the display pair absolutely, and this block
  * arms sis_host_image with this array. Same shape as the $1983C
  * fixture's mem below: .bss, so the untouched middle is never paged
- * in, and the one memset is at block entry. */
-#define FS_MEMSZ (SIS_DISPBLOCK_ADDR + 0x40u)
+ * in, and the one memset is at block entry.
+ *
+ * The top is sis_acidall's reach, not the display block's: it walks
+ * seven $42 records from sis_cells+$9E6, and the walk test stages an
+ * eighth to prove it stops. That eighth starts at +$BB4 and the
+ * staging clears $44 from it, which is +$BF8. */
+#define FS_MEMSZ (SIS_CELLS_ADDR + 0xC00u)
 
 /* A foe slot with nothing set but the fields an arm reads. */
 static void fs_foe(uint8_t *mem, uint8_t mode)
@@ -1972,6 +1977,10 @@ int main(void)
 #define GREC 0x2A00u
 #define GSEQ 0x2B00u
 #define GALT 0x2B40u
+/* The array's real base, which sis_acidall reaches rather than taking:
+ * $17234 is `move.l #0x401482,D3`. Spelled off sis_cells because that
+ * is the region it lives in, at +$9E6. */
+#define GACID (SIS_CELLS_ADDR + 0x9E6u)
             struct sis_1725a g;
             /* The record, typed. The offsets below stay literal on
              * purpose: a fixture written from the port's field names
@@ -2068,9 +2077,20 @@ int main(void)
 
             /* The table walk: all seven stride-$42 records live
              * and under their limit, so every one comes back
-             * with its counter bumped exactly once. */
-            for (n = 0; n < 7u; n++) {
-                uint32_t r = GREC + n * 0x42u;
+             * with its counter bumped exactly once.
+             *
+             * STAGED AT THE REAL BASE, because sis_acidall reaches it
+             * rather than being handed it - $17234's own immediate.
+             * THIS IS THE ONLY PROOF OF THE WALK THERE IS: the board
+             * never makes an acid pool live, so ab_sub's $17230 row
+             * agrees on seven dead records and still agrees with the
+             * count set to 1. Teeth-tested, with the ROM rebuilt and
+             * the loop confirmed unrolled in the objdump. The eighth
+             * read below is the stop: 7 x $42 from +$9E6 is exactly
+             * +$BB4, the first of the $10 row records, which a walk
+             * that ran one too far would bump. */
+            for (n = 0; n < 8u; n++) {
+                uint32_t r = GACID + n * 0x42u;
 
                 memset(mem + r, 0, 0x44);
                 mem[r + 0x18u] = 1;
@@ -2081,11 +2101,13 @@ int main(void)
             }
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_acidall(GREC, &g);
+            sis_acidall(&g);
             for (n = 0; n < 7u; n++) {
-                check(mem[GREC + n * 0x42u + 0x24u] == 1,
+                check(mem[GACID + n * 0x42u + 0x24u] == 1,
                       "acidall ticks every record once");
             }
+            check(mem[GACID + 7u * 0x42u + 0x24u] == 0,
+                  "acidall stops at seven");
         }
 
         {

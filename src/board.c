@@ -615,9 +615,6 @@ static const struct sis_11654 board_loader = {
 #define B_G690 (SIS_DISPBLOCK_ADDR + 0x26u)
 #define B_G692 (SIS_DISPBLOCK_ADDR + 0x28u)
 #define B_H97E 0x40097Eu
-/* The seven stride-$42 acid records: the same table $10392's
- * arm reset knows as f07a. */
-#define B_ACIDS 0x401482u
 
 /* $189E2's text walk WIRES NOTHING NOW. The gate is INVERTED from
  * $1912C's, which reads the same $400394 word: this one runs only while
@@ -822,7 +819,8 @@ static const struct sis_10fce board_frame = {
     /* $13EE6, wired; its decode and transition are both declined
      * and its ramp reads the data hole. See board_rsp.c. */
     .scroll = &board_13ee6,
-    .acids = B_ACIDS,
+    /* No `.acids`: sis_acidall reaches the array at the address
+     * $17234 states as an immediate. */
     .acid = &board_acid,
     .recs = &board_recwalk,
     .wave = &board_wave

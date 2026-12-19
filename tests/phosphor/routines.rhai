@@ -1785,7 +1785,7 @@ fn routines(AT, LEN) {
         // ONE LONG ARGUMENT, the record, which $17244 pushes from the
         // walk above it. $17230 holds the base $401482 as an immediate
         // and the $42 stride as a moveq, so the record it hands over is
-        // one of the seven the map calls sis_acidrecs.
+        // one of the seven that live inside sis_cells, at +$9E6.
         //
         // WITNESSED THROUGH THE RECORD, which is where everything this
         // routine does lands: the counter and limit at +$24 and +$25,
@@ -1794,14 +1794,93 @@ fn routines(AT, LEN) {
         // so `outputs` spans +$0C through +$41 in one run rather than
         // naming the cells apart - a cheaper way to say "the whole tail
         // of the record" and one that cannot miss a cell.
+        // UNREACHABLE, AND A WATCH CANNOT SAVE IT. Two things happened
+        // at once when the row below substituted $17230, this
+        // routine's only call site: the ROM's copy of that walk stopped
+        // running, so rom3_1725a is never entered, and sis_acidall's
+        // -O2 inlines this body seven times, so sis_1725a has no
+        // runtime callers either. ab_sub says both outright rather
+        // than quietly passing - first that it never reached the shim,
+        // then that it never reached our symbol.
+        //
+        // THAT WAS A PRICED TRADE, not an accident: holding the leaf
+        // out of line keeps the symbol and costs 908 cycles a call,
+        // 1755 against 847, which is the difference between losing to
+        // Atari and beating it. src/slots.c carries the three
+        // measurements.
+        //
+        // WHAT STILL COVERS IT. The row below runs the same inlined
+        // code over all seven records and compares two cells of each,
+        // so the board coverage this row had is not lost - and what it
+        // had was only ever the dead-record sweep, since no acid pool
+        // is ever live in attract. The live arms were never this
+        // row's: diff_1725a's six vectors stage live records for
+        // exactly that reason, and test_slots adds ten cases.
         "name": "1725A",
         "control": 0x1725A,
-        "port": "sis_1725a",
+        "watch": "sis_1725a",
+        "unreachable": true,
         "nargs": 1,
         "inputs": [],
         "outputs": [[0, 4, 0x0C], [0, 4, 0x10], [0, 2, 0x24],
                     [0, 8, 0x3A]],
         "after": [],
+        "warmup": 370,
+        "answer": false
+    },
+    #{
+        // $17230, THE WALK OVER THOSE SEVEN, and the whole routine is
+        // four instructions of loop: a base immediate, a $42 moveq, a
+        // push, and a count compare against 7.
+        //
+        // NO ARGUMENTS AT ALL, which is why this row witnesses
+        // absolutely. The base is $17234's own immediate, so there is
+        // nothing a caller could have handed it and nothing for
+        // `inputs` to read off the stack.
+        //
+        // THIS ROW DOES NOT PROVE THE WALK, and that was teeth-tested
+        // rather than assumed. With SIS_ACID_COUNT set to 1 - the ROM
+        // rebuilt, the loop confirmed unrolled to a single jsr in the
+        // objdump - the row still reported 60 calls agreeing. The
+        // reason is the one the $1725A note above gives: the board
+        // never makes an acid pool live. Read at frame 400 and again
+        // at frame 3000, all seven records are zero but for the index
+        // byte at +$19, which runs 0 to 6 on the $42 stride and is the
+        // ROM's own confirmation of base, stride and count.
+        //
+        // SO WHAT IT PROVES IS THE SWEEP OVER DEAD RECORDS: that ours
+        // leaves every one of them exactly as the ROM does, reading
+        // two cells per record on the stride. The count and the stop
+        // are proved in test_slots, which stages eight live records
+        // and checks that the eighth never ticks. Kept rather than
+        // dropped because the sweep is what runs on the board, and a
+        // row that reads nothing would not notice us writing there.
+        //
+        // The eighth read is +$BB4, the first of the $10 row records
+        // and exactly 7 x $42 from +$9E6, so a walk that ran one too
+        // far would show up here. A span is folded into one integer,
+        // which is why this is cells and not one run.
+        "name": "17230",
+        "control": 0x17230,
+        "port": "sis_acidall",
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "after": [[AT.sis_cells + 0x9E6 + 0 * 0x42 + 0x24, 2],
+                  [AT.sis_cells + 0x9E6 + 0 * 0x42 + 0x3A, 8],
+                  [AT.sis_cells + 0x9E6 + 1 * 0x42 + 0x24, 2],
+                  [AT.sis_cells + 0x9E6 + 1 * 0x42 + 0x3A, 8],
+                  [AT.sis_cells + 0x9E6 + 2 * 0x42 + 0x24, 2],
+                  [AT.sis_cells + 0x9E6 + 2 * 0x42 + 0x3A, 8],
+                  [AT.sis_cells + 0x9E6 + 3 * 0x42 + 0x24, 2],
+                  [AT.sis_cells + 0x9E6 + 3 * 0x42 + 0x3A, 8],
+                  [AT.sis_cells + 0x9E6 + 4 * 0x42 + 0x24, 2],
+                  [AT.sis_cells + 0x9E6 + 4 * 0x42 + 0x3A, 8],
+                  [AT.sis_cells + 0x9E6 + 5 * 0x42 + 0x24, 2],
+                  [AT.sis_cells + 0x9E6 + 5 * 0x42 + 0x3A, 8],
+                  [AT.sis_cells + 0x9E6 + 6 * 0x42 + 0x24, 2],
+                  [AT.sis_cells + 0x9E6 + 6 * 0x42 + 0x3A, 8],
+                  [AT.sis_cells + 0xBB4, 8]],
         "warmup": 370,
         "answer": false
     },

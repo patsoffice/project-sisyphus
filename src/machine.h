@@ -582,7 +582,8 @@ struct sis_10fce {
     struct bios_blit *score;          /* $28624's blit witness */
     uint32_t foes;                    /* $401302, the four foe slots */
     const struct sis_foetick *foe;    /* $1493C through $14966 */
-    uint32_t acids;                  /* $401482, the seven acids */
+    /* No `acids`: $17234 states that base as an immediate, so
+     * sis_acidall reaches it rather than being handed it. */
     const struct sis_1725a *acid;    /* $17230 through $1725A */
     const struct sis_1912c *recs;     /* $1912C */
     const struct sis_1844a *wave;     /* $1844A */

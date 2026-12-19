@@ -125,6 +125,7 @@ void rom3_1b5c2(uint32_t slot);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
+void rom3_17230(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2417,9 +2418,9 @@ __attribute__((section(".rom3_shim"))) void rom3_189e2(void)
  * They are NOT the +$2C/+$30 pair beside them: those move the pool
  * along its graph, these animate it in place.
  *
- * THE CONTEXT KEEPS `mem` AND `move`, and both are honest. sis_1778e
- * still takes a base and sis_acidmove carries one of its own, so this
- * routine forwards rather than reaching; `move` is a template whose
+ * THE CONTEXT IS `move` AND NOTHING ELSE, and that one is honest:
+ * sis_acidmove still carries a base of its own, so this routine
+ * forwards rather than reaching, and `move` is a template whose
  * `.slot` this fills per call, which is why it cannot be a constant. */
 static const struct sis_1725a rom3_acidtick = {
     /* `.slot` is filled per call by sis_1725a itself, which is why this
@@ -2432,6 +2433,16 @@ static const struct sis_1725a rom3_acidtick = {
 __attribute__((section(".rom3_shim"))) void rom3_1725a(uint32_t rec)
 {
     sis_1725a((struct sis_acid_rec *)ROM3_SLOT(rec), &rom3_acidtick);
+}
+
+/* THE WALK OVER THEM, and it takes nothing: $17234 states the array's
+ * base as an immediate and sis_acidall reaches it, so the shim is the
+ * context pointer and nothing else. Shares rom3_acidtick with the leaf
+ * above - the two are the same walk - which is why this sits here
+ * rather than with its own closure. */
+__attribute__((section(".rom3_shim"))) void rom3_17230(void)
+{
+    sis_acidall(&rom3_acidtick);
 }
 
 /* THE CALIBRATION SHIM, and not a port of anything. $160F6's own code,

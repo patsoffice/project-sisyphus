@@ -1099,7 +1099,16 @@ $(BUILD):
 # one after `make clean` - is simply absent: make never goes looking
 # for a rule to create one, and the compile that writes it is the
 # same compile that did not need it.
--include $(wildcard $(BUILD)/*.d)
+#
+# BOTH LEVELS, and the second one is not decoration. The ROM3 objects
+# compile into $(BUILD)/rom3/ and write their .d beside themselves, so
+# a glob of $(BUILD) alone read none of them: an edit to a header -
+# records.h, say - rebuilt every host test and left rom3.elf alone.
+# That is silent and it invalidates measurements rather than failing:
+# $17230's first cycle figure was taken against a ROM still holding a
+# teeth-test SIS_ACID_COUNT of 1, and read 283 where the real number
+# is 1793.
+-include $(wildcard $(BUILD)/*.d) $(wildcard $(BUILD)/*/*.d)
 
 clean:
 	rm -rf $(BUILD)

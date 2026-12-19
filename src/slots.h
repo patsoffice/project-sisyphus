@@ -372,7 +372,7 @@ void sis_1725a(struct sis_acid_rec *rec, const struct sis_1725a *t);
  * twin of sis_foeall: the count and the stride are the ROM's,
  * so the only thing it owns is which addresses reach
  * sis_1725a. */
-void sis_acidall(uint32_t recs, const struct sis_1725a *t);
+void sis_acidall(const struct sis_1725a *t);
 
 /* Wave driver (FUN_0001844A): nothing happens unless the word
  * at `gate` holds 3 AND the byte at `arm` is set. Then the 36

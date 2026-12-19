@@ -5068,9 +5068,42 @@ void sis_1844a(const struct sis_1844a *t)
     }
 }
 
-void sis_acidall(uint32_t recs, const struct sis_1725a *t)
+/* NO BASE EITHER: $17234 is `move.l #0x401482,D3`, an immediate, so the
+ * array's address is the ROM's own statement and not a caller's choice -
+ * the three callers all passed that same long. Spelled as an offset
+ * from sis_cells because that is where it lives: the map's note for
+ * that region already lists this run as "$42 x 7", between type 4's
+ * four Munchers at +$866 and the $10 row records at +$BB4. */
+#define SIS_ACIDS_ADDR (SIS_CELLS_ADDR + 0x9E6u)
+
+/* -O2 EARNS ITS PLACE, measured against the ROM's 1189 cycles:
+ *
+ *   -Os                     1793   1.50x   loses to Atari
+ *   -O2, leaf noinline      1755   1.47x   loses to Atari
+ *   -O2                      847   0.71x   beats it
+ *
+ * THE WIN IS ENTIRELY THE INLINING, which the middle row is there to
+ * prove: hold the leaf out of line and -O2 buys 38 cycles out of 946.
+ *
+ * AND THE INLINING COSTS $1725A ITS BOARD ROW, which is a real trade
+ * and not an oversight. With the leaf inlined seven times nothing ever
+ * enters sis_1725a, so ab_sub reports it unreachable rather than
+ * passing - routines.rhai marks it so and says what still covers it.
+ * Taken because that row was already vacuous: no acid pool is ever
+ * live in attract, so what it witnessed was ours leaving seven dead
+ * records alone, and $17230's row witnesses exactly that through the
+ * same inlined code. The live arms were never the row's to prove -
+ * diff_1725a's six vectors and ten host cases carry those.
+ *
+ * ALL THREE NUMBERS WERE RE-MEASURED after a first pass read 283,
+ * which was a stale ROM: SIS_ACID_COUNT had been set to 1 for the
+ * teeth test and a records.h edit did not rebuild rom3.elf. The
+ * Makefile's -include now reads the rom3 .d files, which is what let
+ * that through. */
+__attribute__((optimize("O2")))
+void sis_acidall(const struct sis_1725a *t)
 {
-    struct sis_acid_rec *tab = (struct sis_acid_rec *)SIS_AT(recs);
+    struct sis_acid_rec *tab = (struct sis_acid_rec *)SIS_AT(SIS_ACIDS_ADDR);
     int i;
 
     /* THE COUNT AND THE STRIDE ARE THE RECORD'S OWN NOW, where they
