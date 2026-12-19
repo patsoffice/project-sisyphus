@@ -279,10 +279,18 @@ static void run_setup(void)
 
 /* $12FD0 fixture map, mirroring tests/models/setup_model.py:
  * scan cells, copy areas, and the 25 drive slots. */
-#define H_STATE 0x23C0u
-#define H_COUNT 0x23C2u
-#define H_F75E 0x23C4u
-#define H_F75C 0x23C5u
+/* THE REAL CELLS, as H_BASE below already was. These were $23C0 to
+ * $23C5, chosen when the context carried them; $12FD0 reaches all four
+ * absolutely now. H_F75C is sis_reccount rather than a new name - the
+ * generator's overlap check refused a second one for $40075C. The
+ * names stay so the four staging blocks read unchanged. */
+#define H_STATE SIS_LEVEL_ADDR
+#define H_COUNT SIS_NSLOTS_ADDR
+#define H_F75E SIS_RAM_75E_ADDR
+#define H_F75C SIS_RECCOUNT_ADDR
+/* The slot the scan walks is the REAL base too, where this file's
+ * SLOT_BASE at $100 is still sis_armreset's. */
+#define H_SLOT SIS_SLOTS_ADDR
 /* THE REAL RECORD BLOCK, because sis_transplant lost its context
  * and reaches the 25 drive records through SIS_AT. H_N and
  * H_STRIDE still describe it - 25 at a $56 stride - and every
@@ -1750,13 +1758,9 @@ static void fill_12fd0(struct sis_12fd0 *t2, struct sis_13068 *drive)
 
     memset(&t, 0, sizeof t);
     memset(drive, 0, sizeof *drive);
-    t.mem = mem_image;
-    t.state_addr = H_STATE;
-    t.slot_base = SLOT_BASE;
-    t.count_addr = H_COUNT;
-    t.f75e_addr = H_F75E;
-    t.f75c_addr = H_F75C;
-    t.base9c = H_BASE;
+    /* The six cells went with `mem`: the routine reaches the level
+     * word, the slot base and count, the drive base and the two flags
+     * absolutely. Only the port structs are staged here now. */
     t.plant.mem = mem_image;
     t.plant.ptr_addr = G_PTR;
     t.plant.ftab_addr = F_TAB;
@@ -3991,8 +3995,8 @@ int main(void)
         base_drive(24);
         put16(mem_image, H_STATE, 2);
         put16(mem_image, H_COUNT, 2);
-        mem_image[SLOT_BASE + 0x18] = 1;
-        mem_image[SLOT_BASE + 0x1B] = 10;
+        mem_image[H_SLOT + 0x18] = 1;
+        mem_image[H_SLOT + 0x1B] = 10;
         mem_image[H_F75E] = 1;
         mem_image[H_F75C] = 1;
         base_scan(1, 2, 0);
@@ -4015,8 +4019,8 @@ int main(void)
         base_drive(24);
         put16(mem_image, H_STATE, 2);
         put16(mem_image, H_COUNT, 2);
-        mem_image[SLOT_BASE + 0x18] = 1;
-        mem_image[SLOT_BASE + 0x1B] = 5;
+        mem_image[H_SLOT + 0x18] = 1;
+        mem_image[H_SLOT + 0x1B] = 5;
         mem_image[H_F75E] = 1;
         mem_image[H_F75C] = 0;
         base_scan(1, 2, 0);

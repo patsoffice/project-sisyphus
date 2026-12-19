@@ -419,30 +419,35 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
  * like the ROM's BNE, and the drive walk always runs all 25.
  * Lands in .text.setup with the other setup leaves. */
 SIS_PLACE(".text.setup")
+/* NO `mem` AND NO CELLS. All six were map cells already or named in
+ * this run: the level word, the slot base and count, the drive array
+ * base, sis_ram_75e, and sis_reccount - which the overlap check is what
+ * found, by refusing a second name for $40075C when one was proposed.
+ * The closure holds only the four PORT STRUCTS now. */
 void sis_12fd0(const struct sis_12fd0 *t)
 {
-    uint8_t *mem = t->mem;
     int k;
 
-    if (dchain_u16(mem, t->state_addr) == 2) {
-        uint16_t n = dchain_u16(mem, t->count_addr);
+    if (at_u16(SIS_LEVEL_ADDR) == 2) {
+        uint16_t n = at_u16(SIS_NSLOTS_ADDR);
         uint16_t i;
 
         for (i = 0; i != n; i++) {
-            const uint8_t *s = mem + t->slot_base + (size_t)i * 0xE2u;
+            const struct sis_player_rec *s =
+                (const struct sis_player_rec *)SIS_AT(SIS_SLOTS_ADDR) + i;
 
-            if (s[0x18] == 1 && mem[t->f75e_addr] != 0 &&
-                (s[0x1B] == 10 || s[0x1B] == 9)) {
+            if (s->h.status == 1 && at_b(SIS_RAM_75E_ADDR) != 0 &&
+                (s->h.spawn_attr == 10 || s->h.spawn_attr == 9)) {
                 sis_plantrec(&t->plant);
                 break;
             }
         }
     }
-    if (mem[t->f75c_addr] != 0)
+    if (at_b(SIS_RECCOUNT_ADDR) != 0)
         sis_wordcopy(&t->copy);
     for (k = 0; k < SIS_DRIVE_COUNT; k++) {
         if (t->drive != NULL)
-            sis_13068(t->base9c + (uint32_t)k * SIS_DRIVE_STRIDE,
+            sis_13068(SIS_CELLS_ADDR + (uint32_t)k * SIS_DRIVE_STRIDE,
                       t->drive);
         else
             ++t->declined->n;

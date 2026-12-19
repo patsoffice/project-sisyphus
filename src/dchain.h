@@ -129,14 +129,13 @@ struct sis_13068_decline {
     unsigned int n;
 };
 
+/* FOUR PORT STRUCTS AND NOTHING ELSE. The six cells this carried - the
+ * level word, the slot base and count, the drive base, and the two
+ * flags at $40075E and $40075C - are all map cells now, and `mem` went
+ * with them. $40075C turned out to be ALREADY NAMED as sis_reccount,
+ * which is what the generator's overlap check is for: it refused a
+ * second name for the cell rather than letting the port carry two. */
 struct sis_12fd0 {
-    uint8_t *mem;
-    uint32_t state_addr;
-    uint32_t slot_base;
-    uint32_t count_addr;
-    uint32_t f75e_addr;
-    uint32_t f75c_addr;
-    uint32_t base9c;
     struct sis_plantrec plant;
     struct sis_wordcopy copy;
     const struct sis_13068 *drive;

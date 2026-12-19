@@ -1977,13 +1977,10 @@ __attribute__((section(".rom3_shim"))) void rom3_13068(uint32_t rec)
 static struct sis_13068_decline rom3_drive_declined;
 
 static const struct sis_12fd0 rom3_helper = {
-    .mem = ROM3_MEM,
-    .state_addr = SIS_LEVEL_ADDR, /* $12FD6, the level word */
-    .slot_base = SIS_SLOTS_ADDR,       /* $12FE0 */
-    .count_addr = SIS_NSLOTS_ADDR,
-    .f75e_addr = 0x40075Eu,
-    .f75c_addr = 0x40075Cu,
-    .base9c = SIS_CELLS_ADDR,
+    /* SIX CELLS AND `mem` GONE: the level word $12FD6 reads, the slot
+     * base at $12FE0 and its count, the drive array base, and the two
+     * flag bytes - $40075E and $40075C, the second of which was already
+     * sis_reccount in the map. The routine reaches all six absolutely. */
     .plant = {ROM3_MEM, 0x1D854u, SIS_DRIVETAB_ADDR},
     /* $11AC2's dbf runs its $41 immediate one past, so $42. */
     .copy = {ROM3_MEM, 0x40076Eu, 0x1D370u, 0x42u},

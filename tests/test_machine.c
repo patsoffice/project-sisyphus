@@ -3112,7 +3112,6 @@ static void t_10fce(void)
 
     memset(&drive, 0, sizeof drive);
     memset(&blit, 0, sizeof blit);
-    helper.mem = mem;
     helper.drive = &drive;
     /* marb's four leaf contexts stay null on purpose: a zeroed
      * image makes both slots status-0, which slots.h says the

@@ -794,16 +794,11 @@ extern const struct sis_251de board_251de;
 extern const struct sis_13ee6 board_13ee6;
 
 static const struct sis_12fd0 board_helper = {
-    .mem = SIS_MEM,
-    .state_addr = SIS_LEVEL_ADDR,
-    .slot_base = B_SLOTS,
-    .count_addr = B_F396,
-    .f75e_addr = 0x40075Eu,
-    .f75c_addr = 0x40075Cu,
-    .base9c = SIS_CELLS_ADDR,
     /* The four recctl cells used to follow here - $400974, $40075C,
      * B_QUEUE and B_BTAB, the first two as literals. sis_recctl reads
-     * all four out of the map now. */
+     * all four out of the map now, and so do the SIX this closure
+     * carried above them: the level word, B_SLOTS, B_F396, the drive
+     * base, and the two flags. `mem` went with them. */
     .plant = {SIS_MEM, 0x1D854u, 0x1F016u},
     /* $11AC2's dbf runs its $41 immediate one past, so $42. */
     .copy = {SIS_MEM, 0x40076Eu, 0x1D370u, 0x42u},
