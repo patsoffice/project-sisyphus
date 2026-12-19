@@ -301,6 +301,19 @@ for r in ROUTINES {
         checked.push("$" + r.name);
         continue;
     }
+    // A DIFFERENT DEATH, and worth telling apart from the one above: a
+    // retired row is a routine whose two machines are at different
+    // TIMES, and ab_cycles still costs it. An unreachable row is one
+    // NOTHING ENTERS - its only caller was substituted, so the ROM
+    // never reaches the shim, and if our port is inlined into that
+    // caller the symbol is not entered either. Neither gate can see it,
+    // so both skip it and say so.
+    if r.unreachable == true {
+        print("  $" + r.name + " unreachable: neither the shim nor the " +
+              "port symbol is entered once its caller is substituted");
+        checked.push("$" + r.name);
+        continue;
+    }
     let shim = if r.watch == () { "rom3_" + r.name.to_lower() } else { r.watch };
     let warm = if r.warmup == () { WARMUP } else { r.warmup };
     let a = record(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm,

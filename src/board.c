@@ -619,19 +619,17 @@ static const struct sis_11654 board_loader = {
  * arm reset knows as f07a. */
 #define B_ACIDS 0x401482u
 
-/* $189E2's text walk. The gate is INVERTED from $1912C's, which
- * reads the same $400394 word: this one runs only while that
- * word is zero, so it is live in attract and dead in a round. */
-static const struct sis_189e2 board_textwalk = {
-    .mem = SIS_MEM,
-    .gate = SIS_LEVEL_ADDR,
-    .recs = 0x40098Cu,
-    .count = B_F396
-    /* `.pos` is gone: sis_textpos reads $400690, $400692 and $40097E
-     * out of the map, which is where $18A1E has them as literals. The
-     * B_G690/B_G692/B_H97E macros stay - board_isopack and
-     * board_recwalk's `.pub` triple still take them. */
-};
+/* $189E2's text walk WIRES NOTHING NOW. The gate is INVERTED from
+ * $1912C's, which reads the same $400394 word: this one runs only while
+ * that word is zero, so it is live in attract and dead in a round -
+ * worth keeping written down even though no closure carries it any
+ * more. The three cells it took are the level word, sis_hudrec and
+ * B_F396, all map cells the ROM holds as immediates.
+ *
+ * `.pos` had gone earlier: sis_textpos reads $400690, $400692 and
+ * $40097E out of the map, which is where $18A1E has them as literals.
+ * The B_G690/B_G692/B_H97E macros stay - board_isopack and
+ * board_recwalk's `.pub` triple still take them. */
 
 /* $17230's acid walk, over the seven stride-$42 records at
  * $401482 - the same table $10392's arm reset knows as f07a.
@@ -810,7 +808,7 @@ static const struct sis_10fce board_frame = {
     .mem = SIS_MEM,
     .heart = B_HEART,
     .pend = &sis_board_pending,
-    .text = &board_textwalk,
+    /* No `.text`: sis_189e2 wires nothing now. */
     .marb = &board_158cc, /* $158CC, wired; its shell is declined */
     .pub = &board_19baa, /* $19BAA, wired: flag word stays 1 */
 

@@ -573,7 +573,9 @@ struct sis_10fce {
     uint8_t *mem;
     uint32_t heart;                   /* $4003F0, bumped twice */
     struct sis_pending *pend;
-    const struct sis_189e2 *text;     /* $189E2 */
+    /* No `text`: sis_189e2 takes nothing and reads its three cells
+     * from the map, so there is no context to wire and nothing to
+     * decline - the same move sis_slotreset's field made. */
     const struct sis_158cc *marb;     /* $158CC */
     const struct sis_19baa *pub;      /* $19BAA */
     const struct sis_12fd0 *helper;   /* $12FD0 */

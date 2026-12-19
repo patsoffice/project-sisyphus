@@ -85,15 +85,12 @@ void sis_textpos(struct sis_hud_rec *r);
  *
  * The gate is inverted from sis_1912c's, which reads the same
  * $400394 word and runs only when it holds 4. */
-struct sis_189e2 {
-    uint8_t *mem;
-    uint32_t gate;   /* $400394, zero to run */
-    uint32_t recs;   /* $40098C, stride $C */
-    uint32_t count;  /* $400396 */
-    /* No `pos`: sis_textpos reads its three cells from the map. */
-};
-
-void sis_189e2(const struct sis_189e2 *t);
+/* NO CONTEXT. The three cells it carried - the level word, the HUD
+ * record base and the slot count - are all map cells, and `mem` went
+ * with them, so there is nothing left for a caller to supply. The
+ * struct is gone rather than left empty: an empty context is a thing a
+ * reader has to go and disprove. */
+void sis_189e2(void);
 
 /* Isometric pack (FUN_00018972): a leaf, and pure arithmetic.
  * The signed bytes at +4 and +5 are scaled left by three into

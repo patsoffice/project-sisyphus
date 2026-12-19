@@ -2563,15 +2563,19 @@ static void t_1101e(void)
     check(mpend.n == 0, "1101e state 7 reaches no leaf");
 
     /* State 0 is the frame driver and nothing else, and it RUNS
-     * it now. None of the driver's five ported callees is wired
-     * in this fixture, so all eleven record themselves: the
+     * it now. None of the driver's ported callees is wired in
+     * this fixture, so every declinable one records itself: the
      * record holds the first eight and n counts every attempt.
      * The two heartbeat bumps are the unambiguous witness that
-     * the body ran rather than just the first pend. */
+     * the body ran rather than just the first pend.
+     *
+     * TEN, DOWN FROM ELEVEN, because $189E2 stopped being
+     * declinable: its three cells are all map cells, so it takes
+     * no context and runs here rather than recording itself. */
     base_1101e(0);
     mem[R_F3F0] = 0x10;
     sis_1101e(&mctx);
-    check(mpend.n == 11u && mpend.entry[0] == SIS_PEND_13EE6,
+    check(mpend.n == 10u && mpend.entry[0] == SIS_PEND_13EE6,
           "1101e state 0 runs the frame driver");
     check(mem[R_F3F0] == 0x12, "1101e state 0 bumps the heartbeat twice");
     check(get16(R_MASTER) == 0, "1101e state 0 leaves the master word");
@@ -2638,8 +2642,10 @@ static void t_1101e(void)
     sis_1101e(&mctx);
     check(get16(R_SETUP) == 0, "1101e a setup word of 2 rotates to 0");
     /* With the word back at 0 and the master word still 1, the
-     * frame driver is reached as well. */
-    check(mpend.n == 12u && mpend.entry[1] == SIS_PEND_13EE6,
+     * frame driver is reached as well. Eleven, down from twelve,
+     * for the same reason the state-0 count fell: $189E2 is no
+     * longer declinable. */
+    check(mpend.n == 11u && mpend.entry[1] == SIS_PEND_13EE6,
           "1101e the rotation to 0 reaches the frame driver");
 
     base_1101e(1);
@@ -3136,14 +3142,17 @@ static void t_10fce(void)
     mem[R_F3F0] = 0x10;
     sis_10fce(&fce);
 
-    /* Six, not seven: call 5 is sis_foeall now. */
-    check(mpend.n == 6u, "10fce records six unported callees");
+    /* FIVE, and the count is the assertion. It was six until $189E2
+     * stopped being declinable: that routine takes no context now - the
+     * level word, sis_hudrec and the slot count are all map cells - so
+     * there is no state in which it has to be declined and call 3 is
+     * simply made. Seven before that, when call 5 became sis_foeall. */
+    check(mpend.n == 5u, "10fce records five unported callees");
     check(mpend.entry[0] == SIS_PEND_13EE6, "10fce call 1 is 13EE6");
     check(mpend.entry[1] == SIS_PEND_251DE, "10fce call 2 is 251DE");
-    check(mpend.entry[2] == SIS_PEND_189E2, "10fce call 3 is 189E2");
-    check(mpend.entry[3] == SIS_PEND_17230, "10fce call 6 is 17230");
-    check(mpend.entry[4] == SIS_PEND_1912C, "10fce call 7 is 1912C");
-    check(mpend.entry[5] == SIS_PEND_1844A, "10fce call 9 is 1844A");
+    check(mpend.entry[2] == SIS_PEND_17230, "10fce call 6 is 17230");
+    check(mpend.entry[3] == SIS_PEND_1912C, "10fce call 7 is 1912C");
+    check(mpend.entry[4] == SIS_PEND_1844A, "10fce call 9 is 1844A");
     /* Two bumps, not one and not three: the deadman reads this cell
      * and a dropped bump is a reboot twenty-one frames later. */
     check(mem[R_F3F0] == 0x12, "10fce bumps the heartbeat twice");
@@ -3165,17 +3174,16 @@ static void t_10fce(void)
      * count word ends the text walk at once, and seven records
      * dead at +0x18 end every acid tick early. */
     {
-        static struct sis_189e2 text;
         static struct sis_1725a acid;
         static struct sis_1912c recs;
         static struct sis_1844a wave;
 
-        memset(&text, 0, sizeof text);
         memset(&acid, 0, sizeof acid);
-        text.mem = mem;
         acid.mem = mem;
         acid.move.mem = mem;
-        fce.text = &text;
+        /* No `text`: sis_189e2 takes nothing and is no longer
+         * declinable, so there is no context to stage. The zeroed
+         * count word still ends its walk at once. */
         fce.acid = &acid;
         fce.acids = M_ACIDS;
 

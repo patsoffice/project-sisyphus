@@ -123,6 +123,7 @@ void rom3_12dfa(int p1, int p2);
 void rom3_1bbaa(void);
 void rom3_1b5c2(uint32_t slot);
 void rom3_160f6(uint32_t slot, int32_t ground);
+void rom3_189e2(void);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2377,6 +2378,29 @@ __attribute__((section(".rom3_shim"))) void rom3_160f6(uint32_t slot,
                                                        int32_t ground)
 {
     sis_support((struct sis_player_rec *)ROM3_SLOT(slot), ground);
+}
+
+/* $189E2: walk the HUD records and pack each one's screen position.
+ *
+ * NOTHING TO SHIM, which is the cleanest a shim gets. $189E2 takes no
+ * arguments - its prologue is `movem.l {D3 D2}` and then straight to
+ * work - and all three addresses it uses are instruction immediates
+ * that the map already names: `tst.w (0x00400394).l` at $189E6 is the
+ * level word, `move.l #0x40098c,D3` at $189F0 is sis_hudrec, and
+ * `cmp.w (0x00400396).l,D0w` at $18A10 is the slot count. So this is a
+ * bare jmp and the port takes void.
+ *
+ * ITS LEAF WAS SUBSTITUTED FIRST, which is why this one is cheap:
+ * $18A1E went in with the sis_hud_rec record, so the walk had nothing
+ * left to establish but its own three cells and the $0C stride, which
+ * is that record's sizeof.
+ *
+ * THE GATE IS INVERTED from $1912C's, which reads the same $400394
+ * word: this runs only while that word is ZERO, so it is live in
+ * attract and dead in a round. */
+__attribute__((section(".rom3_shim"))) void rom3_189e2(void)
+{
+    sis_189e2();
 }
 
 /* THE CALIBRATION SHIM, and not a port of anything. $160F6's own code,

@@ -64,7 +64,12 @@
  * cells live out past work RAM; clearing all of that per case would
  * touch pages the calloc leaves alone on purpose. */
 #define MEMSZ 0x2000u
-#define IMGSZ (SIS_PUBREQ_CELLS_ADDR + 0x20u)
+/* PAST sis_hudrec'S END, because the text walk reaches it at its real
+ * address now: $40098C + 24 lands on $4009A4, where the map says the
+ * marble records begin. The old bound was SIS_PUBREQ_CELLS_ADDR + $20,
+ * which stops at $400990 - inside the first HUD record, which ASan
+ * caught the moment the fixture staged there. */
+#define IMGSZ (SIS_HUDREC_ADDR + SIS_HUDREC_LEN + 0x10u)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -190,22 +195,25 @@ static void fresh(void)
  * +0x0A byte is not $FF, so poisoning those two cells says
  * whether a call happened, and the LAST call winning is what
  * pins the stride and the count together. */
-#define WGATE 0x1800u
-#define WRECS 0x1820u
-#define WCNT 0x1860u
+/* THE REAL CELLS, because sis_189e2 lost its context: the three it
+ * carried are the level word, sis_hudrec and the slot count, all of
+ * which the ROM holds as immediates. These were $1800, $1820 and $1860
+ * while the fixture could choose them. */
+#define WGATE SIS_LEVEL_ADDR
+#define WRECS SIS_HUDREC_ADDR
+#define WCNT SIS_NSLOTS_ADDR
 
-static void w_stage(struct sis_189e2 *w)
+static void w_stage(void)
 {
     unsigned int k;
 
-    memset(w, 0, sizeof *w);
-    w->mem = mem;
-    w->gate = WGATE;
-    w->recs = WRECS;
-    w->count = WCNT;
-    /* No `pos`: the walk's callee reads those three from the map. */
     fresh();
-    for (k = 0; k < 3u; k++) {
+    /* TWO RECORDS, WHICH IS HOW MANY THERE ARE. sis_hudrec is 24 bytes
+     * on a $0C stride and the map says $4009A4 - the byte after it - is
+     * where the marble records begin, so a third record would be
+     * staging a layout the machine cannot have. The walk's own bound is
+     * sis_nslots, which holds 1 or 2. */
+    for (k = 0; k < SIS_HUDREC_LEN / 0x0Cu; k++) {
         uint32_t r = WRECS + k * 0x0Cu;
 
         put16(mem, r, (uint16_t)(0x1100u + k));
@@ -218,45 +226,46 @@ static void w_stage(struct sis_189e2 *w)
 
 static void v_walk189e2(void)
 {
-    struct sis_189e2 w;
-
     /* j0: a nonzero gate walks nothing. */
-    w_stage(&w);
+    w_stage();
     put16(mem, WGATE, 4);
-    put16(mem, WCNT, 3);
-    sis_189e2(&w);
+    put16(mem, WCNT, 2);
+    sis_189e2();
     check(get16(mem, G690) == 0x5A5A, "189e2 a nonzero gate walks nothing");
 
     /* j1: a count of 0 walks nothing either. */
-    w_stage(&w);
+    w_stage();
     put16(mem, WGATE, 0);
     put16(mem, WCNT, 0);
-    sis_189e2(&w);
+    sis_189e2();
     check(get16(mem, G690) == 0x5A5A, "189e2 a count of 0 walks nothing");
 
     /* j2: one record publishes its two words. */
-    w_stage(&w);
+    w_stage();
     put16(mem, WGATE, 0);
     put16(mem, WCNT, 1);
-    sis_189e2(&w);
+    sis_189e2();
     check(get16(mem, G690) == 0x1100, "189e2 record 0 published");
     check(get16(mem, G692) == 0x2200, "189e2 record 0 second word");
 
-    /* j3: three records, and the last one wins. */
-    w_stage(&w);
+    /* j3: BOTH records, and the last one wins - which is what proves
+     * the walk advances at all. Two rather than three because two is
+     * how many sis_hudrec holds; the count word itself only ever holds
+     * 1 or 2. */
+    w_stage();
     put16(mem, WGATE, 0);
-    put16(mem, WCNT, 3);
-    sis_189e2(&w);
-    check(get16(mem, G690) == 0x1102, "189e2 the third record wins");
-    check(get16(mem, G692) == 0x2202, "189e2 its second word too");
+    put16(mem, WCNT, 2);
+    sis_189e2();
+    check(get16(mem, G690) == 0x1101, "189e2 the second record wins");
+    check(get16(mem, G692) == 0x2201, "189e2 its second word too");
 
     /* j4: $18A1E's own gate, so j2 cannot be read as "any call
      * publishes". */
-    w_stage(&w);
+    w_stage();
     put16(mem, WGATE, 0);
     put16(mem, WCNT, 1);
     mem[WRECS + 0x0Au] = 0xFF;
-    sis_189e2(&w);
+    sis_189e2();
     check(get16(mem, G690) == 0x5A5A,
           "189e2 a skipped record publishes nothing");
 }

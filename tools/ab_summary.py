@@ -40,6 +40,9 @@ BODY_NOTE_RE = re.compile(r"^\s*body is the whole window: ")
 NOTE_RE = re.compile(r"^\s*note: ")
 # A row the drift has made uncomparable: reported, but not a result.
 RETIRED_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) retired: ")
+# A row NOTHING ENTERS, which both gates skip rather than only check-sub:
+# a retired routine is still costed, an unreachable one cannot be.
+UNREACH_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) unreachable: ")
 
 
 def read_logs(paths):
@@ -70,11 +73,16 @@ def report_sub(expect, logs):
             elif NOTE_RE.match(line):
                 print(line)
     retired = []
+    unreach = []
     for name in expect:
         for line in logs.get(name, []):
             m = RETIRED_RE.match(line)
             if m and m.group(1).upper() == name:
                 retired.append("$" + name)
+                print(line)
+            u = UNREACH_RE.match(line)
+            if u and u.group(1).upper() == name:
+                unreach.append("$" + name)
                 print(line)
     tail = ""
     if retired:
@@ -83,7 +91,13 @@ def report_sub(expect, logs):
             f"({shown(retired)}), checked by their host differentials "
             "and, where a live window was found, by make check-effects"
         )
-    return seen + retired, (
+    if unreach:
+        tail += (
+            f"; {len(unreach)} unreachable once their caller was "
+            f"substituted ({shown(unreach)}), checked by their host "
+            "differentials"
+        )
+    return seen + retired + unreach, (
         f"ab_sub ok: {len(seen)} routines ({shown(seen)}), {total} "
         "calls, agreeing on arguments, reads, writes and answer" + tail
     )
@@ -127,6 +141,7 @@ def report_cycles(expect, logs):
         for line in logs.get(name, []):
             m = CYC_RE.match(line)
             b = BODY_RE.match(line)
+            u = UNREACH_RE.match(line)
             if m and m.group(1).upper() == name:
                 seen.append("$" + name)
                 ratio = float(m.group(2))
@@ -134,6 +149,11 @@ def report_cycles(expect, logs):
                 if ratio > worst:
                     worst = ratio
                     worst_name = "$" + name
+            elif u and u.group(1).upper() == name:
+                # Counted as reported so the completeness check passes,
+                # but it contributes no ratio: there is nothing to cost.
+                seen.append("$" + name)
+                print(line)
             elif SPREAD_RE.match(line):
                 print(line)
             elif b:

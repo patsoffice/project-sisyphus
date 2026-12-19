@@ -318,6 +318,17 @@ let worst_body_name = "";
 
 for r in ROUTINES {
     if ONLY != "" && r.name.to_upper() != ONLY.to_upper() { continue; }
+    // UNREACHABLE, WHICH IS NOT THE SAME AS RETIRED. A drift-retired
+    // row is still costed here, because cost does not care when the two
+    // machines are - that is why this gate has no `abtest` check. A row
+    // nothing ENTERS cannot be costed at all: its only caller was
+    // substituted, so the ROM never reaches the shim, and an inlined
+    // port is not entered either.
+    if r.unreachable == true {
+        print("  $" + r.name + " unreachable: neither the shim nor the " +
+              "port symbol is entered once its caller is substituted");
+        continue;
+    }
     // The shim, unless the row names a symbol to watch instead: once a
     // routine's caller is substituted too, its shim is no longer the
     // entry anyone reaches and the port symbol is. ab_sub.rhai carries

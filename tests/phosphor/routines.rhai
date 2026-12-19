@@ -1700,9 +1700,35 @@ fn routines(AT, LEN) {
         // for what they caught: the record's +6 long is behind the
         // argument so only `outputs` can name it, and $40097E is at a
         // fixed address so only `inputs` can.
+        // RETIRED, AND NOT UNDER DRIFT - this one has NOTHING LEFT TO
+        // WATCH, which is a different death worth telling apart.
+        //
+        // ITS ONLY CALLER IS SUBSTITUTED. $189E2 is the one routine
+        // that calls $18A1E, at $18A02, and it went into ROM3 above;
+        // with that site redirected the ROM never reaches $18A1E at
+        // all, so rom3_18a1e is unreachable however the port is built.
+        // A row watching the shim therefore reports zero calls.
+        //
+        // AND THE WATCH FALLBACK IS GONE TOO, which is what makes this
+        // terminal rather than a `watch:` edit like $1ABD4's. sis_189e2
+        // carries -O2 and GCC INLINES sis_textpos into it outright -
+        // verified in the image, where sis_189e2 at $362D6 open-codes
+        // the whole pack with no jsr - so our symbol is never entered
+        // either. That inlining is most of why the walk runs at 0.63x,
+        // so it is a thing to keep, not to defeat with noinline.
+        //
+        // WHAT CARRIES IT: diff_18a1e's eight staged vectors, which are
+        // the real coverage anyway - the HUD records are dead for the
+        // whole of attract, so even when this row was live its witness
+        // never moved. See the note on $189E2's row below.
         "name": "18A1E",
         "control": 0x18A1E,
         "port": "sis_textpos",
+        // NOT `abtest: false`, which means "the two machines are at
+        // different times". This row cannot be MEASURED either, because
+        // neither entry is executed at all - so ab_cycles skips it too,
+        // where a drift-retired row is still costed.
+        "unreachable": true,
         "nargs": 1,
         "inputs": [[AT.sis_h97e, 2]],
         "outputs": [[0, 4, 0x06]],
@@ -1710,6 +1736,56 @@ fn routines(AT, LEN) {
         // First fire is frame 378, measured in attract.
         "warmup": 370,
         // Void: $18A86 rts with D0 holding the packed long's residue.
+        "answer": false
+    },
+    #{
+        // $189E2, THE WALK OVER $18A1E ABOVE: for each HUD record, pack
+        // its screen position. Its leaf went in first, which is what
+        // makes this one cheap - sis_hud_rec and the $0C stride were
+        // established there, so nothing was left to settle but the
+        // walk's own three cells.
+        //
+        // NO ARGUMENTS AT ALL, and three immediates: `tst.w
+        // (0x00400394).l` at $189E6 is the level word, `move.l
+        // #0x40098c,D3` at $189F0 is sis_hudrec, and `cmp.w
+        // (0x00400396).l,D0w` at $18A10 is the slot count. All three
+        // are map cells, so the port takes void and the shim is a bare
+        // jmp.
+        //
+        // WATCHED AT OUR OWN SYMBOL, because its leaf is substituted
+        // too: $18A02 jsr's $18A1E, and with that site patched our walk
+        // reaches sis_textpos directly, so rom3_189e2 is entered from
+        // the ROM's own call site while the inner one never goes
+        // through a shim. The control still watches Atari's entry, so
+        // the two sequences correspond call for call.
+        //
+        // THE GATE IS INVERTED from $1912C's on the same word: this
+        // runs only while $400394 is ZERO, so it is live in attract and
+        // dead in a round - which is why a warmup of 370 reaches it.
+        //
+        // WITNESSED BY THE DISPLAY PAIR, which is the only thing a walk
+        // with no arguments can leave where a row can see it: $400690
+        // and $400692 are where every record's position lands, so the
+        // LAST record of the walk is what `after` holds.
+        //
+        // AND THAT WITNESS IS VACUOUS IN ATTRACT, which this row should
+        // not be read as hiding. The HUD records are DEAD for the whole
+        // demo - 477 calls between frames 300 and 1630 write nothing at
+        // all, because every record's `live` byte holds $FF and the
+        // leaf returns on its first test. So what this row establishes
+        // is that the redirect works and the routine is entered, with
+        // the same arguments and reads, at the same call indices. What
+        // it does NOT establish is the walk's effect; diff_189e2's five
+        // staged vectors do that, and they stage live records precisely
+        // because the board never supplies any.
+        "name": "189E2",
+        "control": 0x189E2,
+        "watch": "sis_189e2",
+        "nargs": 0,
+        "inputs": [[AT.sis_h97e, 2], [AT.sis_nslots, 2]],
+        "outputs": [],
+        "after": [[AT.sis_dispblock + 0x26, 4]],
+        "warmup": 370,
         "answer": false
     },
     #{

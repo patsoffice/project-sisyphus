@@ -206,6 +206,16 @@ let rows = [
     },
 ];
 
+// $189E2 AND ITS LEAF $18A1E ARE BOTH OUT, for one reason: the HUD
+// records at sis_hudrec are DEAD for the whole of attract. Measured -
+// 477 calls to $189E2 between frames 300 and 1630 and not one write
+// below the stack floor, because every record's `live` byte holds $FF
+// and sis_textpos returns on its first test. The walk runs constantly
+// and does nothing, which is the vacuous window in its purest form.
+// diff_189e2's five staged vectors and diff_18a1e's eight are what
+// carry those two, and they stage live records precisely because the
+// board will not supply any.
+
 // $18A1E IS NOT HERE: it is called 21 times from frame 370 and writes
 // below the stack floor in none of them, so it needs a window hunt of
 // its own the way the retired rows each did.

@@ -68,17 +68,30 @@ void sis_18972(uint8_t *mem, uint32_t rec, const struct sis_18972 *t)
                ((uint32_t)(uint16_t)hi << 16) | (uint32_t)(uint16_t)lo);
 }
 
-void sis_189e2(const struct sis_189e2 *t)
+/* NO ARGUMENTS AT ALL, which is what $189E2 itself takes: its prologue
+ * is `movem.l {D3 D2}` and then straight to work. All three addresses
+ * are instruction immediates - `tst.w (0x00400394).l` at $189E6 for the
+ * gate, `move.l #0x40098c,D3` at $189F0 for the record base, and
+ * `cmp.w (0x00400396).l,D0w` at $18A10 for the count - and all three
+ * are map cells, so the context had nothing in it that was not already
+ * named. rom3_189e2 is a bare jmp as a result.
+ *
+ * THE RECORDS ARE sis_hud_rec, indexed rather than stepped by a $0C
+ * literal: $189FC adds 12 to D3 each pass, which is that record's own
+ * sizeof. */
+/* -O2 EARNS ITS PLACE HERE, measured both ways: 411 cycles at -Os
+ * against the ROM's 385, and 245 with this - 1.06x to 0.63x. That fits
+ * the pattern the other four record: -O2 pays on a LOOP and loses on
+ * straight-line arithmetic, and this is a loop whose body is one call. */
+__attribute__((optimize("O2")))
+void sis_189e2(void)
 {
-    /* const since sis_textpos stopped taking a base: this walk only
-     * READS now - the gate, the count, and nothing else. */
-    const uint8_t *mem = t->mem;
     uint8_t i = 0;
 
-    if (text_u16(mem, t->gate) != 0u)
+    if (at_u16(SIS_LEVEL_ADDR) != 0u)
         return;
-    while ((int16_t)(int8_t)i != (int16_t)text_u16(mem, t->count)) {
-        sis_textpos((struct sis_hud_rec *)SIS_AT(t->recs) + i);
+    while ((int16_t)(int8_t)i != (int16_t)at_u16(SIS_NSLOTS_ADDR)) {
+        sis_textpos((struct sis_hud_rec *)SIS_AT(SIS_HUDREC_ADDR) + i);
         i = (uint8_t)(i + 1u);
     }
 }

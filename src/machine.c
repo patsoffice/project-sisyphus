@@ -937,10 +937,14 @@ void sis_10fce(const struct sis_10fce *t)
         sis_251de(t->sup);
     else
         sis_pend(t->pend, SIS_PEND_251DE);
-    if (t->text != NULL)
-        sis_189e2(t->text);
-    else
-        sis_pend(t->pend, SIS_PEND_189E2);
+    /* NO LONGER DECLINABLE, the same consequence sis_slotreset's call
+     * above records: the guard existed so an arm whose context was not
+     * wired reported itself through sis_pend rather than running with a
+     * null one, and sis_189e2 has no context to wire. Its three cells -
+     * the level word, sis_hudrec and the slot count - are all map cells
+     * the ROM holds as immediates, so there is no state in which it has
+     * to be declined. SIS_PEND_189E2 has no remaining use here. */
+    sis_189e2();
     if (t->marb != NULL)
         sis_158cc(1, t->marb);
     else
