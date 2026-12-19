@@ -85,6 +85,50 @@ const STACK_FLOOR = 0x401B00;
 const IRQ_LO = 0x10116;
 const IRQ_HI = 0x10146;
 
+// A RECORDED GAME, for the state attract cannot reach. Some routines
+// only do anything on a level attract never plays: the seven acid pools
+// at $401482 are dead in every frame of attract, read at 400 and again
+// at 3000, so a window there compares a routine against itself returning
+// on its status gate.
+//
+// ONE RECORDING, A WHOLE GAME, and it is meant to be reused: it plays
+// every level through to the high-score entry, so it is the window for
+// anything behind a coin, not just for acid. The HUD records at
+// sis_hudrec are the obvious next one - the note at the foot of this
+// table has $189E2 and $18A1E out for exactly the reason this fixes.
+//
+// AND A MOVIE CAN DRIVE THIS ORACLE WHERE IT CANNOT DRIVE AB_SUB, which
+// is the point. ab_sub.rhai's note explains at length why a played game
+// breaks a row: the two builds replay open-loop, ours costs different
+// cycles, and a marble in motion amplifies that into different
+// decisions. NOTHING OF THAT APPLIES HERE. This oracle replays ONE
+// machine, snapshots it, and plants both calls from that single state -
+// the ROM's routine and ours see byte-identical memory by construction,
+// so there is no second run to drift from. The movie is only ever a way
+// to GET somewhere; it never has to stay in step with anything.
+//
+// Lenient for the same reason ab_sub is: the recording was made on the
+// stock set and this runs with the ROM3 chips in the empty sockets.
+//
+// WHAT THE RECORDING COVERS, measured off the level word at $400395 so
+// a future row can pick its own window rather than rediscovering this:
+//
+//   frame    20   level 0        frame  6160   level 3
+//   frame  1380   level 1        frame  9020   level 4
+//   frame  4160   level 2        frame 13320   game over, high score
+//
+// Past about 13320 the word oscillates 1/0, which is attract cycling
+// again - the played game is frames 20 to 13320 and the high-score
+// entry sits at the end of it. A row wanting state behind a coin
+// should look in that span and NOT past it.
+fn movie_path(name) {
+    if name == "all_levels" {
+        "tests/phosphor/movies/marblemadness-all-levels-highscore.phmi"
+    } else {
+        throw "unknown movie " + name;
+    }
+}
+
 // THE WARMUPS ARE MEASURED, NOT INHERITED. A row's ab_sub warmup only
 // had to reach the routine; this has to reach a call that DOES
 // something, which is a different and stricter question. Each `from`
@@ -203,6 +247,63 @@ let rows = [
         "from": 410,
         "probes": 40,
         "density": "ab_sub declares +$BC and the request byte",
+    },
+
+    // ---- rows only a recorded game can reach ----
+    #{
+        // THE ACID POOL TICK, ON LIVE POOLS AT LAST. Every board row
+        // this routine ever had was vacuous: no pool is live in any
+        // frame of attract, so each of its 119 calls there returns on
+        // the status byte and the comparison establishes nothing but
+        // the gate. The recording reaches level 3, where all SEVEN
+        // records go live together - measured across frames 5200 to
+        // 5600, with 6 still live at 5700 - which is the array full.
+        //
+        // This is the first board coverage of the arms records.h was
+        // typed for: the counter/limit pair at +$24, the movement graph
+        // at +$2C and the animation sequence at +$3A.
+        //
+        // TEETH-TESTED, AND ONE ARM IS STILL OUT. Bumping the counter
+        // by 2 instead of 1 fails 32 of the 60 probes - and the 28 that
+        // survive are the tell rather than a weakness: a record whose
+        // limit is 1 resets the counter to 0 in the same call, so both
+        // bumps leave the same byte. The clamp behind `limit > 2`
+        // changed to `> 3` passes all 60, so no pool here carries a
+        // limit above 2 and that arm is still diff_1725a's alone. Say
+        // so rather than let the next reader assume live means
+        // complete.
+        "name": "1725A",
+        "at": 0x1725A,
+        "port": "sis_1725a",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 5200,
+        "probes": 60,
+        "density": "all 7 records live from frame 5200",
+    },
+    #{
+        // THE WALK, over those same seven. Its board row cannot see the
+        // count - with SIS_ACID_COUNT set to 6 it still passed, because
+        // six dead records and seven dead records leave the same
+        // memory. Here the records are live, so a walk that visited the
+        // wrong number of them writes a different set of bytes and the
+        // comparison is against every write below the stack floor
+        // rather than against cells a row declared.
+        //
+        // IT IS ALSO THE ONLY THING THAT SEES THE INLINED LEAF ON THE
+        // BOARD. sis_acidall's -O2 inlines sis_1725a seven times, which
+        // is what took $17230 under the ROM and what left $1725A
+        // unreachable to ab_sub; the row above plants our shim and so
+        // reaches the out-of-line copy, this one reaches the inlined
+        // one. Both are in the cartridge and only one of them runs.
+        "name": "17230",
+        "at": 0x17230,
+        "port": "sis_acidall",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 5200,
+        "probes": 60,
+        "density": "all 7 records live from frame 5200",
     },
 ];
 
@@ -347,6 +448,10 @@ for r in rows {
     // shim's argument marshalling is now on the path, so a shim that
     // passed the wrong constant would show here too.
     let shim = m.address(0, "rom3_" + r.name.to_lower());
+    // A row that names a movie replays it to reach `from`; one that does
+    // not warms through attract as before. See movie_path's note for why
+    // a played game is safe here and is not in ab_sub.
+    if r.movie != () { m.load_movie_lenient(movie_path(r.movie)); }
     m.run_frames(r.from);
 
     let probes = 0;

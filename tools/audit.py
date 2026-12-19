@@ -52,6 +52,12 @@ MOVIES = (
     # recording that drives an A/B row: a menu replays the same on both
     # builds where a played game does not. See ab_sub.rhai.
     "tests/phosphor/movies/marblemadness-diag-7450.phmi",
+    # A whole game: every level through to the high-score entry, the
+    # played span being frames 20 to about 13320. Cannot drive an A/B
+    # row either, but it drives oracle_effects, which plants both calls
+    # from one snapshot and so has no second run to drift from. The
+    # window for anything behind a coin. See oracle_effects.rhai.
+    "tests/phosphor/movies/marblemadness-all-levels-highscore.phmi",
 )
 
 # The only binaries the tree may track, relative to the root.

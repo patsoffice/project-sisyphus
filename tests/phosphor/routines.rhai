@@ -1809,13 +1809,18 @@ fn routines(AT, LEN) {
         // Atari and beating it. src/slots.c carries the three
         // measurements.
         //
-        // WHAT STILL COVERS IT. The row below runs the same inlined
-        // code over all seven records and compares two cells of each,
-        // so the board coverage this row had is not lost - and what it
-        // had was only ever the dead-record sweep, since no acid pool
-        // is ever live in attract. The live arms were never this
-        // row's: diff_1725a's six vectors stage live records for
-        // exactly that reason, and test_slots adds ten cases.
+        // WHAT STILL COVERS IT, and it is now MORE than this row had.
+        // The row below runs the same inlined code over all seven
+        // records on the board, so the dead-record sweep is not lost -
+        // and that sweep was all this row ever had, since no acid pool
+        // is live in any frame of attract. The live arms are covered
+        // for the first time by oracle_effects, which replays a
+        // recorded game to level 3 where all seven records go live and
+        // compares every write below the stack floor; a planted call
+        // needs no second run to stay in step with, which is why a
+        // movie can drive that oracle and cannot drive a row here.
+        // diff_1725a's six vectors still carry the clamp, which even
+        // level 3 does not reach.
         "name": "1725A",
         "control": 0x1725A,
         "watch": "sis_1725a",
