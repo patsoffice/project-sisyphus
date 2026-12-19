@@ -485,9 +485,29 @@ let rows = [
 //             an un-toggled parity. Right on the ROM's listing, green
 //             on make check, and it moved this byte NOT AT ALL.
 //
-// ONE BYTE IS STILL OPEN, and it is bounded. 23 of 60 probes differ on
-// $40098B alone, the ROM leaving 0 and ours 1, on record $401A68 -
-// probes 3, 7, 11 and so on. What IS known, read off the board:
+// ONE BYTE IS STILL OPEN, AND THE WRITE SEQUENCE IS NOW KNOWN. Both
+// sides were printed from one snapshot on record $401A68:
+//
+//   ROM   $26902->1  $2697c->0   x3, alternating, ending 0
+//   OURS  $35baa->1  $35baa->0  $35baa->1, ending 1
+//
+// SIX WRITES FROM TWO PCs AGAINST THREE FROM ONE. The single PC is
+// GCC tail-merging the two identical at_put32 sites - the assignment's
+// and the flip's - into one block, which is why ours cannot be told
+// apart by address. The count is the finding: our loop reaches the
+// parity path three times where the ROM reaches it six, so it runs
+// half as many assign/flip pairs, and the record writes agree anyway
+// because the rows it skips emit nothing.
+//
+// NEXT STEP is therefore to count ITERATIONS, not to reason about the
+// flip: mark the two sites apart (different values, or -fno-crossjump
+// on this one function) so the sequence says which fired, then compare
+// against $26900..$26AC2's loop structure. Four theories have been
+// wrong here - a carried cursor, the flip's position, the sound
+// delivery, a seeded parity - and each was wrong because it was
+// reasoned rather than counted.
+//
+// The rest of what is known, read off the board:
 //
 //   - the ROM writes that long at exactly two PCs, $26902 for the
 //     `(l6 ^ r) & 1` assignment and $2697C for the `^= 1` toggle, both

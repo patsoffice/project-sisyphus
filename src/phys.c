@@ -394,6 +394,20 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
      * four bytes unwritten, which is half of what a planted $19E42
      * disagreed with the ROM about. */
     at_put32(SIS_SIGHT_CUR_ADDR, SIS_OFF(cur));
+    /* SEEDED FROM THE CELL, not from the caller's zero. The ROM has no
+     * local to initialise - $264C0 puts $400988's address in the frame
+     * and every read and write of parity goes through it - so a call
+     * STARTS from whatever the last one left there. sis_19e42 and
+     * sis_150d0 both build `st` fresh with parity 0, which is only
+     * right when the previous scan happened to end on 0, and $264AA
+     * has several callers.
+     *
+     * IT DID NOT CLOSE $19E42's REMAINING BYTE either - that was the
+     * fourth theory about it and the fourth to be wrong. Kept on the
+     * same ground as the two writes above: the cell IS the storage,
+     * $264C0 stores its address and nothing initialises it, so a local
+     * starting at zero is the port's invention and not the ROM's. */
+    st->parity = (int)at_u32(SIS_SIGHT_PARITY_ADDR);
     /* ONE WORD PER ENTRY, STEPPING SIX, and the ROM says so at $264F6:
      * `clr.w (A0)` then `addq.l #6,A0`. emit3(&cur, 0, 0, 0) cleared
      * all THREE words of each triple, which wrote the 2nd and 3rd of
