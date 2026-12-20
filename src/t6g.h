@@ -208,7 +208,8 @@ struct sis_121b8 {
     uint32_t n1881;
     uint32_t tab175c;
     uint32_t n175c;
-    uint32_t eef8;
+    /* `eef8` stood here. sis_25e7c reaches the rescale curve itself;
+     * it was this struct's only reason to exist for two closures. */
     uint32_t g6a4;
     uint32_t g6a6;
     /* $121B8 shell: the $29CCE record walk as its own
@@ -261,11 +262,20 @@ int sis_1881c(uint8_t *mem, uint32_t slot,
               const struct sis_121b8 *d);
 
 /* $25E7C: velocity fold over the slot pair through the
- * $1EEF8 curve table. Mode 2/3/4 pick the response
+ * sis_rescale_curve table. Mode 2/3/4 pick the response
  * blend, anything else takes the plain difference
- * (FUN_00025e7c). */
-void sis_25e7c(uint8_t *mem, uint32_t slot, int mode,
-               const struct sis_121b8 *d);
+ * (FUN_00025e7c).
+ *
+ * TWO ARGUMENTS, A RECORD AND A MODE: `FUN_00025e7c(uint *param_1,
+ * char param_2)`. The port took four. `mem` and the slot offset were
+ * one record, and `d` - a whole struct sis_121b8 - existed so this
+ * routine could reach $1EEF8, which $25EE4 and $25EF6 reference as an
+ * immediate. ONE FIELD OF THIRTY-THREE, and declining the pointer
+ * that carried it had already caused a real bug once.
+ *
+ * A HEAD AND NOT A FULL RECORD: it touches +$00 and +$04 and nothing
+ * else, and both marble and player records agree there. */
+void sis_25e7c(struct sis_rec_head *rec, int mode);
 
 /* $25DF6: slope push over the $4006A4/$4006A6
  * words. Quadruples a word past 11, then adds the words

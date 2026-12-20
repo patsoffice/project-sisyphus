@@ -213,6 +213,16 @@ let rows = [
         "name": "1BC88", "at": 0x1BC88, "shim": "rom3_1bc88",
         "from": 9040, "args": [0x400018],
     },
+    #{
+        /* The velocity fold. MODE 3 and not 2, because 3 is the only
+         * arm that computes two different scale factors - every other
+         * mode shares one - so it exercises both divides. The record
+         * is player slot 0, whose velocity pair is non-zero in a
+         * running game; a zero pair would clamp the magnitude to $100
+         * and cost the same on both sides for the wrong reason. */
+        "name": "25E7C", "at": 0x25E7C, "shim": "rom3_25e7c",
+        "from": 9040, "args": [0x400018, 3],
+    },
 ];
 
 let ONLY = "";

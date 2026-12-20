@@ -429,6 +429,28 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        // $25E7C, the velocity fold. TWO ARGUMENTS, a record and a
+        // mode, against a port that took four - the fourth being a
+        // whole struct sis_121b8 carrying the one $1EEF8 it reads.
+        //
+        // THE WITNESS IS THE VELOCITY PAIR IT REWRITES, +$00 and
+        // +$04, which is the routine's entire effect. `inputs` is
+        // empty on purpose: the only cell it reads besides the record
+        // is the rescale curve, and that is ROM - comparing a
+        // constant proves nothing and makes the row look stronger
+        // than it is. The two arguments ARE the inputs.
+        "name": "25E7C",
+        "control": 0x25E7C,
+        "port": "sis_25e7c",
+        "nargs": 2,
+        "inputs": [],
+        "outputs": [],
+        "after": [[AT.sis_slots, 4], [AT.sis_slots + 4, 4]],
+        // First fire is frame 378, from the census.
+        "warmup": 370,
+        "answer": false
+    },
+    #{
         // $1BC88, the proximity swap. ONE ARGUMENT, a record: the
         // decompile is `FUN_0001bc88(int *param_1)` returning a word,
         // where the port took five. The other four were its own reads

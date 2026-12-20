@@ -126,6 +126,7 @@ void rom3_160d4(uint32_t rec);
 void rom3_15884(void);
 void rom3_15bd0(uint32_t rec, int32_t grant, int32_t clear);
 int32_t rom3_1bc88(uint32_t rec);
+void rom3_25e7c(uint32_t rec, int32_t mode);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
@@ -1728,26 +1729,14 @@ static const struct sis_150d0 rom3_foepack = {
     .sight = &sis_board_sight
 };
 
-/* The decline witness. In .bss rather than initialised, because
- * rom3.ld forbids an initialised writable object - the same reason
- * rom3_paint_bank above is assigned in its shim. */
-static struct sis_121b8_decline rom3_foe_declined;
-
-/* $25E7C's fold, and ONE FIELD IS THE WHOLE CONTEXT - board_rsp.c's
- * board_foefold says why at length. sis_25e7c reads exactly `eef8` out
- * of struct sis_121b8's thirty-three and calls nothing that takes the
- * struct further; $1EEF8 is named at $25EE4 and $25EF6, both inside
- * FUN_00025e7c, and the map already carries it because $261BC reads
- * the same table.
- *
- * THIS IS THE FIELD THAT COST THE FIRST ATTEMPT. Declining it skipped
- * the velocity fold mode 2 runs, and $14E92's catch scan sets mode 2
- * with the marble's own velocity already copied in - so a collision
- * sent Marble Munchers flying, every differential passed, and the
- * substitution was reverted in 212e44a. */
-static const struct sis_121b8 rom3_foefold = {
-    .eef8 = SIS_RESCALE_CURVE_ADDR
-};
+/* `rom3_foe_declined` AND `rom3_foefold` STOOD HERE, a .bss decline
+ * witness and a 33-field struct whose ONE read field was `eef8`.
+ * board_rsp.c's note says why at length; the short version is that
+ * $1EEF8 is named at $25EE4 and $25EF6, both inside FUN_00025e7c, and
+ * declining the pointer that carried it sent Marble Munchers flying
+ * past every green differential and cost the $14966 substitution a
+ * revert (212e44a). sis_25e7c takes a record and a mode now, so there
+ * is no context to wire and no decline to witness. */
 
 static const struct sis_foestep rom3_foestep = {
     .mem = ROM3_MEM,
@@ -1765,9 +1754,7 @@ static const struct sis_foestep rom3_foestep = {
     .lvl = SIS_LEVEL_ADDR,
     .none = 0u, /* sis_waynear ignores it */
     .bb = &rom3_foepub,
-    .rsp = &sis_board_respawn,
-    .d = &rom3_foefold,
-    .declined = &rom3_foe_declined
+    .rsp = &sis_board_respawn
 };
 
 static const struct sis_foetick rom3_foetick = {
@@ -3193,4 +3180,30 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1bc88(uint32_t rec)
 {
     return sis_bc88((struct sis_marble_rec *)ROM3_SLOT(rec), ROM3_MEM,
                     &sis_board_respawn);
+}
+
+/* $25E7C: the velocity fold, and the end of a decline.
+ *
+ * TWO ARGUMENTS: `FUN_00025e7c(uint *param_1, char param_2)`, a record
+ * and a mode. The port took four, and the fourth was a WHOLE struct
+ * sis_121b8 - thirty-three fields - carrying the single `eef8` this
+ * routine reads. $25EE4 and $25EF6 both reference $1EEF8 as an
+ * immediate and the map already had it as the rescale curve, because
+ * $261BC reads the same table.
+ *
+ * THE CONTEXT WAS DECLINED AND THE DECLINE WAS A BUG. Wiring thirty-
+ * three fields for one was expensive enough that board_rsp.c and this
+ * file both carried `.d = NULL` at first, which skipped the fold
+ * entirely; $14E92's catch scan sets mode 2 with the marble's own
+ * velocity already copied in, so a collision sent Marble Munchers
+ * flying past every green differential and the $14966 substitution was
+ * reverted in 212e44a. Dropping the argument deletes the pointer, both
+ * decline witnesses, the null guard in foe_step and the host case that
+ * asserted the decline - there is nothing left that can be declined.
+ *
+ * A HEAD AND NOT A FULL RECORD: +$00 and +$04 are all it touches. */
+__attribute__((section(".rom3_shim"))) void rom3_25e7c(uint32_t rec,
+                                                       int32_t mode)
+{
+    sis_25e7c((struct sis_rec_head *)ROM3_SLOT(rec), (int)mode);
 }

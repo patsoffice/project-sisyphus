@@ -4049,12 +4049,16 @@ static void foe_chase(uint8_t *mem, uint32_t slot,
 static void foe_step(uint8_t *mem, uint32_t slot,
                      const struct sis_foestep *t)
 {
-    if (t->d != NULL) {
-        sis_25e7c(mem, slot, 2, t->d);
-    } else {
-        t->declined->slot = slot;
-        ++t->declined->n;
-    }
+    /* THERE IS NOTHING LEFT TO DECLINE. This stood behind
+     * `if (t->d != NULL)` with an else that counted the decline,
+     * because reaching $25E7C meant wiring a whole struct sis_121b8 -
+     * thirty-three fields for the one that carried $1EEF8. The
+     * routine reaches the curve itself now, so the guard, the counter
+     * and the pointer are all gone, and with them the bug the decline
+     * caused: $14E92's catch scan copies the marble's velocity into a
+     * foe and sets mode 2, so a declined fold left the foe carrying
+     * undamped marble velocity and Marble Munchers flew. */
+    sis_25e7c((struct sis_rec_head *)(mem + slot), 2);
     if (setup_u32(mem, slot) == 0 && setup_u32(mem, slot + 4u) == 0) {
         mem[slot + 0x1Au] = 4;
     } else {

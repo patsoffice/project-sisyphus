@@ -399,7 +399,8 @@ static void tlt_base(uint8_t *mem, uint8_t *slot, int32_t vx, int32_t vy)
 #define FS_EFF6 0x2400u
 #define FS_WAY 0x2420u
 #define FS_CNT 0x2440u
-#define FS_EEF8 0x2460u
+/* FS_EEF8 stood here at $2460 and nothing ever wrote it; sis_25e7c
+ * reads $1EEF8 for itself. */
 #define FS_SDIS 0x24A0u
 #define FS_SLATCH 0x24A2u
 #define FS_LVL 0x24A4u
@@ -895,7 +896,8 @@ static void atl_shell_init(struct sis_121b8 *d)
     d->state390 = H_STATE390;
     d->ba3ba = H_BA3BA;
     d->hud98c = H_HUD;
-    d->eef8 = H_EEF8;
+    /* No eef8: the field left struct sis_121b8 with sis_25e7c's
+     * context. H_EEF8 stayed zero here too. */
     d->w29 = (struct sis_29cce){ 0 };
     d->w29.t = d->t;
     d->w29.rec = 0x0A00u;
@@ -1536,14 +1538,19 @@ int main(void)
          * runs on the board, same order and same numbers. */
         static uint8_t mem[FS_MEMSZ];
         struct sis_foestep fs;
-        struct sis_121b8 shell;
         struct sis_respawn rsp;
         struct sis_1bb08 bb;
 
-        memset(&shell, 0, sizeof shell);
         atl_rsp_init(&rsp);
         memset(&bb, 0, sizeof bb);
-        shell.eef8 = FS_EEF8;
+        /* NO CURVE STAGING, AND THERE NEVER WAS ANY. `shell.eef8 =
+         * FS_EEF8` stood here with a whole struct sis_121b8 behind
+         * it, pointing at $2460 - and nothing in this file ever wrote
+         * a word there, so the fold has always run against a table of
+         * zeros. sis_25e7c reads $1EEF8 now, which this image spans
+         * (FS_MEMSZ reaches $40189C) and which is equally zero, so
+         * these assertions measure the same arithmetic they always
+         * did. sis_host_image is armed with this array below. */
 
         memset(&fs, 0, sizeof fs);
         fs.mem = mem;
@@ -1558,7 +1565,6 @@ int main(void)
         fs.none = 0;
         fs.bb = &bb;
         fs.rsp = &rsp;
-        fs.d = &shell;
 
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
@@ -1712,24 +1718,14 @@ int main(void)
         check(mem[FS_FOE + 0x1Au] == 3, "foestep j13 arm 6 ends in mode 3");
         check(mem[FS_PLAY + 0x57u] == 0, "foestep j13 arm 6 does not stamp");
 
-        /* j14: a null shell DECLINES the fold mode 2 runs and
-         * names the slot, rather than dereferencing it. The arm
-         * still reaches its own tail, so the mode still moves;
-         * only the fold is missing. That is what lets the board
-         * wire this walk without a sis_121b8. */
-        {
-            struct sis_121b8_decline dec;
-
-            memset(&dec, 0, sizeof dec);
-            fs.d = NULL;
-            fs.declined = &dec;
-            fs_foe(mem, 2);
-            sis_foestep(FS_FOE, &fs);
-            check(dec.n == 1 && dec.slot == FS_FOE,
-                  "foestep j14 a null shell declines the fold by slot");
-            fs.d = &shell;
-            fs.declined = NULL;
-        }
+        /* j14 ASSERTED THE DECLINE AND IS GONE WITH IT. It checked
+         * that a null `d` counted the slot rather than dereferencing
+         * it, which is what let the board wire this walk without a
+         * sis_121b8. sis_25e7c reaches $1EEF8 itself now, so there is
+         * no pointer, no null to check, and nothing to count - and
+         * the decline this case blessed is exactly the one that sent
+         * Marble Munchers flying. A test can be correct about a
+         * mechanism that should not exist. */
 
         {
             /* Per-foe driver: the eleven cases diff_14966.rhai

@@ -145,9 +145,10 @@ const struct sis_158cc board_158cc = {
 
 /* ---- $1493C's foe walk ---- */
 
-/* The witness for the fold mode 2 would run. Separate from the
- * marble one so a decline names which walk reached it. */
-struct sis_121b8_decline sis_board_foe_declined;
+/* `sis_board_foe_declined` STOOD HERE - the witness for the fold mode
+ * 2 would run, kept separate from the marble one so a decline named
+ * which walk reached it. Nothing declines that fold any more; see the
+ * note on board_foestep below. */
 
 /* $1493C ticks the four stride-$60 slots at $401302 in order,
  * and owns nothing else: the count and the stride are the
@@ -175,30 +176,28 @@ static const struct sis_150d0 board_foepack = {
     .sight = &sis_board_sight
 };
 
-/* $25E7C's fold, and ONE FIELD IS THE WHOLE CONTEXT. struct
- * sis_121b8 is 33 fields with an embedded sis_t6g and sis_29cce, which
- * is why `.d` was declined and stayed declined - but sis_25e7c reads
- * exactly `eef8` out of all of it and calls nothing that takes the
- * struct further. Everything else in that routine is arithmetic on the
- * slot. $1EEF8 is referenced at $25EE4 and $25EF6, both inside
- * FUN_00025e7c and matching the port's two reads at eef8 + u1*2 and
- * eef8 + (u1+1)*2, and the map already carries it as the rescale curve
- * because $261BC reads the same table.
+/* $25E7C's FOLD NEEDS NO WIRING AT ALL NOW, and the history is worth
+ * keeping because it is the clearest case in this file of a context
+ * costing more than it carried.
  *
- * THE OTHER THIRTY-TWO FIELDS STAY ZERO ON PURPOSE. A zero that is
- * never read is not a wrong address; a zero that IS read faults
- * visibly rather than drifting. `.d` reaches sis_25e7c and nothing
- * else - foe_step is its only reader in the tree.
+ * `.d` WAS A WHOLE struct sis_121b8 - 33 fields with an embedded
+ * sis_t6g and sis_29cce - and sis_25e7c read exactly ONE of them,
+ * `eef8`. $1EEF8 is referenced at $25EE4 and $25EF6, both inside
+ * FUN_00025e7c, and the map already carried it as the rescale curve
+ * because $261BC reads the same table. Everything else in that
+ * routine is arithmetic on the record.
  *
- * AND DECLINING IT WAS A REAL BUG, not a tidy gap. $14E92's catch scan
- * copies the marble's own velocity into a foe and sets mode 2, so the
- * next tick ran foe_step, skipped this fold, and left the foe carrying
- * undamped marble velocity: Marble Munchers flew. It cost the $14966
- * substitution a revert (212e44a) before the field was looked at. */
-static const struct sis_121b8 board_foefold = {
-    .eef8 = SIS_RESCALE_CURVE_ADDR
-};
-
+ * BECAUSE IT COST A WHOLE sis_121b8 IT WAS DECLINED, AND DECLINING IT
+ * WAS A REAL BUG. $14E92's catch scan copies the marble's own
+ * velocity into a foe and sets mode 2, so the next tick ran foe_step,
+ * skipped this fold, and left the foe carrying undamped marble
+ * velocity: Marble Munchers flew. It cost the $14966 substitution a
+ * revert (212e44a) before the field was looked at.
+ *
+ * SO THE DECLINE WAS NEVER A TIDY GAP - it was 32 unread fields
+ * hiding one that mattered. The routine takes a record and a mode
+ * now; there is no pointer to wire, nothing optional, and nothing to
+ * count. */
 const struct sis_foestep board_foestep = {
     .mem = 0x00000000u,
     .eff6 = 0x1EFF6u,   /* four target pointers */
@@ -211,9 +210,11 @@ const struct sis_foestep board_foestep = {
     .lvl = 0x400394u,
     .none = 0u,         /* sis_waynear ignores it */
     .bb = &board_19baa.pub,
-    .rsp = board_19baa.ground,
-    .d = &board_foefold, /* WIRED; see board_foefold above */
-    .declined = &sis_board_foe_declined
+    .rsp = board_19baa.ground
+    /* `.d` AND `.declined` STOOD HERE. See the note above: the one
+     * field of thirty-three that mattered was $1EEF8, and sis_25e7c
+     * reaches it itself now, so there is no pointer to wire and no
+     * decline to count. */
 };
 
 const struct sis_foetick board_foetick = {

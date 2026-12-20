@@ -130,7 +130,10 @@
 #define G697 0x1D42u
 #define G699 0x1D43u
 #define TAB175C 0x1B40u
-#define EEF8 0x1D10u
+/* THE REAL CURVE: sis_25e7c reads $1EEF8 as its own immediate at
+ * $25EE4 and $25EF6, so a fixture table at $1D10 would be read by
+ * nothing. The image spans it - it is ROM, below the staged RAM. */
+#define EEF8 SIS_RESCALE_CURVE_ADDR
 #define GA4 0x1D36u
 #define GA6 0x1D38u
 #define SCR062 0x1D34u
@@ -343,7 +346,7 @@ static void base_121b8(struct sis_121b8 *d)
     d->n1881 = 1;
     d->tab175c = TAB175C;
     d->n175c = 7;
-    d->eef8 = EEF8;
+    /* No eef8 staging: the field is gone with sis_25e7c's context. */
     d->g6a4 = GA4;
     d->g6a6 = GA6;
     d->t.rsp.scr062 = SCR062;
@@ -1871,7 +1874,7 @@ static void v_g0(void)
     poke_eef8();
     put32(mem, SLOT, 0x00010000u);
     put32(mem, SLOT + 4, 0x00004000u);
-    sis_25e7c(mem, SLOT, 0, &d);
+    sis_25e7c((struct sis_rec_head *)(mem + SLOT), 0);
     check(get32(mem, SLOT) == 0x0000F904u && get32(mem, SLOT + 4) == 0x00003E41u, "g0 fold");
 }
 
@@ -1885,7 +1888,7 @@ static void v_g1(void)
     poke_eef8();
     put32(mem, SLOT, 0x00010000u);
     put32(mem, SLOT + 4, 0);
-    sis_25e7c(mem, SLOT, 2, &d);
+    sis_25e7c((struct sis_rec_head *)(mem + SLOT), 2);
     check(get32(mem, SLOT) == 0x0000E400u && get32(mem, SLOT + 4) == 0, "g1 fold");
 }
 
@@ -1899,7 +1902,7 @@ static void v_g2(void)
     poke_eef8();
     put32(mem, SLOT, 0x00000100u);
     put32(mem, SLOT + 4, 0x00000100u);
-    sis_25e7c(mem, SLOT, 4, &d);
+    sis_25e7c((struct sis_rec_head *)(mem + SLOT), 4);
     check(get32(mem, SLOT) == 0x000001E0u && get32(mem, SLOT + 4) == 0x000001E0u, "g2 add");
 }
 
@@ -1914,7 +1917,7 @@ static void v_g3(void)
     poke_eef8();
     put32(mem, SLOT, 0x01010000u);
     put32(mem, SLOT + 4, 0);
-    sis_25e7c(mem, SLOT, 0, &d);
+    sis_25e7c((struct sis_rec_head *)(mem + SLOT), 0);
     check(get32(mem, SLOT) == 0x00010000u && get32(mem, SLOT + 4) == 0, "g3 over");
 }
 

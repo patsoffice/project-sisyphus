@@ -9,6 +9,7 @@
  */
 #include "t6g.h"
 
+#include "cpuops.h"  /* divu_w, for $25F5A and $25F74 */
 #include "memmap.h"
 #include "rand.h"   /* sis_rand, which replaced this file's sis_randb */
 #include "records.h"
@@ -1298,11 +1299,10 @@ int sis_1881c(uint8_t *mem, uint32_t slot,
     return found;
 }
 
-void sis_25e7c(uint8_t *mem, uint32_t slot, int mode,
-               const struct sis_121b8 *d)
+void sis_25e7c(struct sis_rec_head *rec, int mode)
 {
-    uint32_t u6 = t6g_u32(mem, slot);
-    uint32_t u3 = t6g_u32(mem, slot + 4u);
+    uint32_t u6 = rd_be32(rec->vel_x);
+    uint32_t u3 = rd_be32(rec->vel_y);
     uint32_t m;
     uint32_t u1;
     int16_t e0;
@@ -1313,8 +1313,6 @@ void sis_25e7c(uint8_t *mem, uint32_t slot, int mode,
     uint32_t dvs;
     uint32_t i4u;
     uint32_t i7u;
-    uint32_t dvd;
-    uint32_t q;
     int16_t s2;
     int16_t s5;
     int32_t v0;
@@ -1334,8 +1332,13 @@ void sis_25e7c(uint8_t *mem, uint32_t slot, int mode,
         m = u3 + t * 3u;
     }
     u1 = (m >> 15u) & 0xFu;
-    e0 = t6g_s16(mem, d->eef8 + u1 * 2u);
-    e1 = t6g_s16(mem, d->eef8 + (u1 + 1u) * 2u);
+    /* $25EE4 AND $25EF6 BOTH REFERENCE $1EEF8 DIRECTLY, which the map
+     * already carries as the rescale curve because $261BC reads the
+     * same table. It arrived here as `d->eef8`, the ONE field of
+     * struct sis_121b8's thirty-three that this routine ever read -
+     * see the decline note that used to stand in board_rsp.c. */
+    e0 = at_s16(SIS_RESCALE_CURVE_ADDR + u1 * 2u);
+    e1 = at_s16(SIS_RESCALE_CURVE_ADDR + (u1 + 1u) * 2u);
     df = (int32_t)(int16_t)(e1 - e0);
     k = (int32_t)((m >> 12u) & 0x7u);
     u3s = (int32_t)e0 + (df * k >> 3);
@@ -1376,27 +1379,23 @@ void sis_25e7c(uint8_t *mem, uint32_t slot, int mode,
             i4u = m - u3;
         i7u = i4u;
     }
-    dvd = i4u << 6u;
-    q = dvd / dvs;
-    if (q > 0xFFFFu)
-        s2 = (int16_t)(uint16_t)dvd;
+    /* divu_w, NOT `/`, AND IT IS THE SAME THING THIS CODE SPELLED OUT.
+     * $25F5A and $25F74 are `divu.w`, which answers the low word of
+     * the quotient and leaves the DESTINATION UNCHANGED on overflow -
+     * so the `q > 0xFFFF ? low word of the dividend : low word of the
+     * quotient` dance here was divu.w's contract written longhand.
+     * cpuops.h has it, and writing it as a C `/` on a uint32_t is
+     * what made this 1.57x: GCC cannot prove the quotient fits a
+     * word, so it emitted __udivsi3 twice. */
+    s2 = (int16_t)divu_w(i4u << 6u, (uint16_t)dvs);
+    if (mode == 3)
+        s5 = (int16_t)divu_w(i7u << 6u, (uint16_t)dvs);
     else
-        s2 = (int16_t)(uint16_t)q;
-    if (mode == 3) {
-        uint32_t dvd7 = i7u << 6u;
-        uint32_t q7 = dvd7 / dvs;
-
-        if (q7 > 0xFFFFu)
-            s5 = (int16_t)(uint16_t)dvd7;
-        else
-            s5 = (int16_t)(uint16_t)q7;
-    } else {
         s5 = s2;
-    }
-    v0 = (int32_t)(int16_t)(uint16_t)(t6g_u32(mem, slot) >> 8u);
-    v1 = (int32_t)(int16_t)(uint16_t)(t6g_u32(mem, slot + 4u) >> 8u);
-    t6g_put32(mem, slot, (uint32_t)(v0 * (int32_t)s2 >> 6));
-    t6g_put32(mem, slot + 4u, (uint32_t)(v1 * (int32_t)s5 >> 6));
+    v0 = (int32_t)(int16_t)(uint16_t)(rd_be32(rec->vel_x) >> 8u);
+    v1 = (int32_t)(int16_t)(uint16_t)(rd_be32(rec->vel_y) >> 8u);
+    wr_be32(rec->vel_x, (uint32_t)(v0 * (int32_t)s2 >> 6));
+    wr_be32(rec->vel_y, (uint32_t)(v1 * (int32_t)s5 >> 6));
 }
 
 void sis_25df6(uint8_t *mem, uint32_t slot,
