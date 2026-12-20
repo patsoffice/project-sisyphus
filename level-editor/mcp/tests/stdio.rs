@@ -124,11 +124,13 @@ fn every_tool_registers() {
             "get_heights".to_string(),
             "lattice_info".to_string(),
             "load".to_string(),
+            "mirror".to_string(),
             "new_level".to_string(),
             "ramp".to_string(),
             "render".to_string(),
             "render_image".to_string(),
             "rim".to_string(),
+            "ring".to_string(),
             "save".to_string(),
             "set_heights".to_string(),
             "undo".to_string(),
@@ -542,4 +544,44 @@ fn an_unknown_axis_is_refused_by_name() {
     );
     let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
     assert!(failed, "expected a refusal, got {reply}");
+}
+
+#[test]
+fn ring_frames_a_rectangle_and_mirror_is_idempotent() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 28}));
+
+    let out = s.call_ok(
+        "ring",
+        serde_json::json!({
+            "from_row": 2, "from_col": 2, "rows": 20, "cols": 16,
+            "thickness": 2, "height": 16384
+        }),
+    );
+    assert!(out["corners_written"].as_u64().unwrap() > 0);
+    // The band is ground and the middle is not.
+    let band = s.call_ok("cell_at", serde_json::json!({"row": 2, "col": 2}));
+    assert_eq!(band["occupied"], true);
+    let middle = s.call_ok("cell_at", serde_json::json!({"row": 11, "col": 9}));
+    assert_eq!(middle["occupied"], false, "a ring filled its middle");
+
+    // Something asymmetric on the left, then mirror.
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 6, "from_col": 3, "rows": 4, "cols": 2, "height": 16560}),
+    );
+    let region = serde_json::json!({
+        "from_row": 2, "from_col": 2, "rows": 20, "cols": 16
+    });
+    s.call_ok("mirror", region.clone());
+
+    // RUNNING IT TWICE MUST CHANGE NOTHING. A full reflection is not
+    // reversible here, since the mirror line snaps to the lattice;
+    // copying left onto right leaves the source alone, so it is.
+    let before = s.call_ok("lattice_info", serde_json::json!({}));
+    s.call_ok("mirror", region);
+    let after = s.call_ok("lattice_info", serde_json::json!({}));
+    assert_eq!(before["solid_cells"], after["solid_cells"]);
+    assert_eq!(before["edge_cells"], after["edge_cells"]);
+    assert_eq!(before["void_cells"], after["void_cells"]);
 }

@@ -475,3 +475,145 @@ impl Level {
         })
     }
 }
+
+/// How a corner's position along the column axis is numbered.
+///
+/// For a corner at `(row, k)` the world column coordinate is
+/// `y - x`, and substituting `corner_world` gives
+///
+/// ```text
+/// c = 2k - 1 + (row mod 2)
+/// ```
+///
+/// so the stagger shows up as a one-unit offset between even and odd
+/// rows, and `k` recovers from `c` as `(c + 1 - row mod 2) / 2`. That
+/// pair is what makes a mirror expressible at all.
+fn column_coord(corner: Corner) -> i32 {
+    2 * corner.k - 1 + corner.row.rem_euclid(2)
+}
+
+fn corner_at_column(row: i32, c: i32) -> Option<Corner> {
+    let num = c + 1 - row.rem_euclid(2);
+    // Only an even numerator lands on a real corner; an odd one names
+    // a point half a column off the lattice.
+    if num.rem_euclid(2) != 0 {
+        return None;
+    }
+    Some(Corner { row, k: num / 2 })
+}
+
+impl Level {
+    /// Reflect a region left to right, about its own center.
+    ///
+    /// THE SHAPE MARBLE MADNESS II IS BUILT ON. Nearly every maze in
+    /// it is bilaterally symmetric, so the way to author one is to
+    /// build half and mirror it, and that is not something the other
+    /// primitives compose into.
+    ///
+    /// THE MIRROR LINE SNAPS, and it has to. A corner's column
+    /// coordinate is `2k - 1 + (row mod 2)`, so corners on even and
+    /// odd rows sit on opposite parities; a reflection about an
+    /// arbitrary line would send half of them to points half a column
+    /// off the lattice. Rounding the line to an even sum of
+    /// coordinates keeps every corner landing on a corner, at the cost
+    /// of moving the axis by at most half a cell. Answers how many
+    /// corners it wrote.
+    pub fn mirror(&mut self, region: Region) -> Result<usize, LevelError> {
+        let corners = region.corners(self);
+        if corners.is_empty() {
+            return Ok(0);
+        }
+
+        let mut lo = i32::MAX;
+        let mut hi = i32::MIN;
+        for c in &corners {
+            let v = column_coord(*c);
+            lo = lo.min(v);
+            hi = hi.max(v);
+        }
+        // The sum that defines the axis: c + c' = sum. Rounded to even
+        // so every reflection lands on the lattice.
+        let sum = {
+            let raw = lo + hi;
+            raw - raw.rem_euclid(2)
+        };
+
+        // ONE WAY, LEFT ONTO RIGHT, which is what makes this usable
+        // and what makes it idempotent. A full reflection is not an
+        // involution here: the parity snap moves the axis by up to
+        // half a cell, so reflecting the whole set maps it onto a
+        // SHIFTED set and a second pass gives a third answer. Copying
+        // the near half onto the far one leaves the source untouched,
+        // so running it twice writes the same values twice.
+        //
+        // Near is the lower column coordinate, which an isometric
+        // camera puts on the left, so this is "author the left half
+        // and reflect it".
+        let axis = sum / 2;
+        let mut writes = Vec::new();
+        for corner in &corners {
+            let c = column_coord(*corner);
+            if c >= axis {
+                continue;
+            }
+            let Some(target) = corner_at_column(corner.row, sum - c) else {
+                continue;
+            };
+            if self.height(target).is_err() {
+                continue;
+            }
+            writes.push((target, self.height(*corner)?));
+        }
+
+        let mut wrote = 0;
+        for (target, height) in writes {
+            self.set_height(target, height)?;
+            wrote += 1;
+        }
+        Ok(wrote)
+    }
+
+    /// Fill only the border of a rectangle, leaving the inside alone.
+    ///
+    /// The frame a maze is made of, and what the concentric rings in
+    /// Marble Madness II's Astral maze are: a few of these at
+    /// decreasing size. `thickness` is how many cells deep the band
+    /// is; a thickness that swallows the rectangle is just a fill.
+    ///
+    /// Height zero clears the band to void, which is how a moat or a
+    /// gap in a floor gets cut.
+    pub fn ring(
+        &mut self,
+        region: Region,
+        thickness: i32,
+        height: i16,
+    ) -> Result<usize, LevelError> {
+        if region.rows < 1 || region.cols < 1 || thickness < 1 {
+            return Ok(0);
+        }
+        let inner = Region {
+            from: Cell {
+                row: region.from.row + thickness,
+                col: region.from.col + thickness,
+            },
+            rows: region.rows - 2 * thickness,
+            cols: region.cols - 2 * thickness,
+        };
+
+        let mut filled = 0;
+        for row in region.from.row..region.from.row.saturating_add(region.rows) {
+            for col in region.from.col..region.from.col.saturating_add(region.cols) {
+                let cell = Cell { row, col };
+                if inner.rows > 0 && inner.cols > 0 && inner.contains(cell) {
+                    continue;
+                }
+                if !self.has_cell(cell) {
+                    continue;
+                }
+                self.set_cell(cell, height)?;
+                filled += 1;
+            }
+        }
+        Ok(filled)
+    }
+}

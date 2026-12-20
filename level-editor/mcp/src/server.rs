@@ -511,6 +511,41 @@ impl LevelServer {
             info,
         })
     }
+
+    #[tool(
+        description = "Fill only the border of a rectangle, leaving its middle alone: the frame a maze is made of, and what Marble Madness II's concentric rings are, a few of these at decreasing size. Height zero clears the band to void, which is how a moat or a gap in a floor gets cut."
+    )]
+    async fn ring(&self, Parameters(a): Parameters<RingArgs>) -> Result<CallToolResult, ErrorData> {
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        let wrote = level
+            .ring(a.region.to_region(), a.thickness, a.height)
+            .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        let info = self.info(&level);
+        Self::json(&ShapeOut {
+            corners_written: wrote,
+            info,
+        })
+    }
+
+    #[tool(
+        description = "Reflect a region's left half onto its right, about its own center. Nearly every Marble Madness II maze is bilaterally symmetric, so the way to author one is to build half and mirror it. ONE WAY on purpose: a full reflection is not reversible here, because the mirror line snaps to the lattice and moves by up to half a cell, so reflecting everything maps the corners onto a shifted set and a second pass gives a third answer. Copying left onto right leaves the source alone, so running it twice is the same as running it once."
+    )]
+    async fn mirror(
+        &self,
+        Parameters(a): Parameters<RegionArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        let wrote = level
+            .mirror(a.to_region())
+            .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        let info = self.info(&level);
+        Self::json(&ShapeOut {
+            corners_written: wrote,
+            info,
+        })
+    }
 }
 
 /// "row" or "col", refused by name rather than silently defaulted: a
@@ -664,4 +699,16 @@ struct ConnectOut {
     grade: f64,
     #[serde(flatten)]
     info: LatticeInfo,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RingArgs {
+    #[serde(flatten)]
+    pub region: RegionArgs,
+    /// How many cells deep the band is. A thickness that swallows the
+    /// rectangle is just a fill.
+    pub thickness: i32,
+    /// Height for the band. Zero clears it to void, which is how a
+    /// moat or a gap in a floor gets cut.
+    pub height: i16,
 }

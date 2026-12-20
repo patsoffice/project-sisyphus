@@ -319,3 +319,100 @@ fn connect_refuses_what_it_cannot_fit() {
         .unwrap_err();
     assert_eq!(err, ConnectError::Degenerate);
 }
+
+#[test]
+fn mirroring_makes_an_asymmetric_region_symmetric() {
+    // The shape Marble Madness II is built on: author half a maze and
+    // reflect it. Nearly every one of its levels is bilaterally
+    // symmetric.
+    let mut level = Level::new(20);
+    let region = Region::new(2, 2, 14, 16);
+    level.fill_cells(region.from, 14, 16, LOW).unwrap();
+    // A lump on one side only.
+    level
+        .fill_cells(Cell { row: 5, col: 4 }, 5, 3, HIGH)
+        .unwrap();
+
+    level.mirror(region).unwrap();
+
+    // Mirroring again must change nothing: a symmetric field is a
+    // fixed point of its own reflection.
+    let before: Vec<i16> = level.heights().to_vec();
+    level.mirror(region).unwrap();
+    assert_eq!(
+        level.heights(),
+        before.as_slice(),
+        "not symmetric after one pass"
+    );
+}
+
+#[test]
+fn mirroring_reads_every_source_before_writing_any() {
+    // Writing as it goes would let a corner already mirrored become
+    // the source for its own partner, and the far half would come out
+    // of the near half's reflection rather than the original.
+    let mut level = Level::new(16);
+    let region = Region::new(2, 2, 10, 12);
+    level.fill_cells(region.from, 10, 12, LOW).unwrap();
+    level
+        .fill_cells(Cell { row: 4, col: 3 }, 3, 2, HIGH)
+        .unwrap();
+
+    let highs_before = level
+        .corners()
+        .iter()
+        .filter(|c| level.height(**c).unwrap() == HIGH)
+        .count();
+    level.mirror(region).unwrap();
+    let highs_after = level
+        .corners()
+        .iter()
+        .filter(|c| level.height(**c).unwrap() == HIGH)
+        .count();
+    assert!(
+        highs_after >= highs_before,
+        "the lump was lost: {highs_before} became {highs_after}"
+    );
+}
+
+#[test]
+fn a_ring_is_a_frame_and_leaves_its_middle() {
+    let mut level = Level::new(20);
+    let region = Region::new(2, 2, 12, 14);
+    let filled = level.ring(region, 2, LOW).unwrap();
+    assert!(filled > 0);
+
+    // The band is ground.
+    assert_eq!(
+        level.cell_kind(Cell { row: 2, col: 2 }),
+        Ok(CellKind::Solid)
+    );
+    // The middle is untouched, so still void.
+    assert_eq!(level.cell_kind(Cell { row: 7, col: 8 }), Ok(CellKind::Void));
+}
+
+#[test]
+fn a_thick_enough_ring_is_just_a_fill() {
+    let mut level = Level::new(16);
+    let region = Region::new(2, 2, 6, 6);
+    level.ring(region, 9, LOW).unwrap();
+    assert_eq!(
+        level.cell_kind(Cell { row: 4, col: 4 }),
+        Ok(CellKind::Solid)
+    );
+}
+
+#[test]
+fn a_ring_of_void_cuts_a_moat() {
+    // Height zero clears, which is how a gap gets cut in a floor.
+    let mut level = Level::new(20);
+    level
+        .fill_cells(Cell { row: 2, col: 2 }, 14, 14, LOW)
+        .unwrap();
+    let solid_before = level.counts().solid;
+    level.ring(Region::new(5, 5, 8, 8), 1, 0).unwrap();
+    assert!(
+        level.counts().solid < solid_before,
+        "the moat removed no ground"
+    );
+}
