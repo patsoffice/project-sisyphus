@@ -858,8 +858,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x59u] = 0x12u;
             cl_put32(mem, slot, 0x40000u);
             cl_put32(mem, slot + 4u, 0);
-            prox = sis_rprox(mem, slot, 0x20C, 0x264, 0x70,
-                             r);
+            prox = sis_rprox(mem, slot, 0x20C, 0x264, 0x70);
             pick = prox != 0 ? 0x204 : 0x20C;
             cl_put32(mem, slot + 0x0Cu,
                       (uint32_t)((int32_t)pick << 16));
@@ -890,8 +889,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x59u] = 0x12u;
             cl_put32(mem, slot, 0);
             cl_put32(mem, slot + 4u, 0x40000u);
-            prox = sis_rprox(mem, slot, 0x29C, 0x2E4, 0x70,
-                             r);
+            prox = sis_rprox(mem, slot, 0x29C, 0x2E4, 0x70);
             pick = prox != 0 ? 0x2DC : 0x2E4;
             cl_put32(mem, slot + 0x0Cu, 0x29C0000u);
             cl_put32(mem, slot + 0x10u,
@@ -1034,8 +1032,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x59u] = 0x12u;
             cl_put32(mem, slot, 0);
             cl_put32(mem, slot + 4u, 0xFFFC0000u);
-            prox = sis_rprox(mem, slot, 0x26C, 0x254, 0x70,
-                             r);
+            prox = sis_rprox(mem, slot, 0x26C, 0x254, 0x70);
             pick = prox != 0 ? 0x25C : 0x254;
             cl_put32(mem, slot + 0x0Cu, 0x26C0000u);
             cl_put32(mem, slot + 0x10u,
@@ -1088,11 +1085,11 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             at_put16(SIS_RNG_ADDR, st);
             if (rr == 0) {
                 prox = sis_rprox(mem, slot, 0x2AC, 0x2B0,
-                                 0x70, r);
+                                 0x70);
                 pick = prox != 0 ? 0x2DC : 0x2AC;
             } else {
                 prox = sis_rprox(mem, slot, 0x2DC, 0x2B0,
-                                 0x70, r);
+                                 0x70);
                 pick = prox != 0 ? 0x2AC : 0x2DC;
             }
             cl_put32(mem, slot + 0x0Cu,
@@ -1135,11 +1132,11 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             at_put16(SIS_RNG_ADDR, st);
             if (rr == 0) {
                 prox = sis_rprox(mem, slot, 0xF0, 0x140,
-                                 0x70, r);
+                                 0x70);
                 pick = prox != 0 ? 0x100 : 0x140;
             } else {
                 prox = sis_rprox(mem, slot, 0xF0, 0x100,
-                                 0x70, r);
+                                 0x70);
                 pick = prox != 0 ? 0x140 : 0x100;
             }
             cl_put32(mem, slot + 0x0Cu, 0xF00000u);

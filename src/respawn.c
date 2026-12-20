@@ -108,37 +108,46 @@ static int rsp_hit(const uint8_t *mem, uint32_t q, int x, int y,
     return m < r;
 }
 
-int sis_rprox(uint8_t *mem, uint32_t slot, int x, int y,
-              int r, const struct sis_respawn *t)
+/* THE THREE ARRAYS ARE $17CB8's OWN, which is why five fields left
+ * this signature at once. `nslots` and `base0` are $400396 and
+ * $400018, `r2b` is sis_marbrec, `r3b` the four type-4 records inside
+ * sis_cells at +$866 - the same base rom3.c has spelled that way for
+ * board_rsp's `.foes` - and `idx` is the witness cell this commit
+ * named sis_prox_idx. Each array keeps its own stride because each is
+ * a different record type; records.h asserts all three sizes. */
+/* `mem` IS CONST NOW, which it could not be before: the only write
+ * this routine made through it was the index, and that goes to
+ * sis_prox_idx absolutely. Everything left is a read. */
+int sis_rprox(const uint8_t *mem, uint32_t slot, int x, int y, int r)
 {
-    unsigned int n = rsp_u16(mem, t->nslots);
+    unsigned int n = at_u16(SIS_NSLOTS_ADDR);
     unsigned int i;
     uint32_t q;
 
     for (i = 0; i < n; i++) {
-        q = t->base0 + i * 0xE2u;
+        q = SIS_SLOTS_ADDR + i * SIS_PLAYER_STRIDE;
         if (q == slot || mem[q + 0x18] == 0)
             continue;
         if (rsp_hit(mem, q, x, y, (uint32_t)r)) {
-            rsp_put32(mem, t->idx, i);
+            at_put32(SIS_PROX_IDX_ADDR, i);
             return 1;
         }
     }
     for (i = 0; i < 2; i++) {
-        q = t->r2b + i * 0x7Cu;
+        q = SIS_MARBREC_ADDR + i * SIS_MARBLE_STRIDE;
         if (mem[q + 0x18] == 0)
             continue;
         if (rsp_hit(mem, q, x, y, (uint32_t)r)) {
-            rsp_put32(mem, t->idx, i);
+            at_put32(SIS_PROX_IDX_ADDR, i);
             return 2;
         }
     }
     for (i = 0; i < 4; i++) {
-        q = t->r3b + i * 0x60u;
+        q = SIS_CELLS_ADDR + 0x866u + i * 0x60u;
         if (mem[q + 0x18] == 0)
             continue;
         if (rsp_hit(mem, q, x, y, (uint32_t)r)) {
-            rsp_put32(mem, t->idx, i);
+            at_put32(SIS_PROX_IDX_ADDR, i);
             return 4;
         }
     }
@@ -381,11 +390,16 @@ void sis_rscroll(uint8_t *mem, uint32_t slot, int flag,
     }
 }
 
-void sis_rnear(uint8_t *mem, uint32_t slot,
-               const struct sis_respawn *t)
+/* THE PER-LEVEL RESPAWN TABLE IS THIS ROUTINE'S OWN, like $262B2's:
+ * the level word selects a pointer out of sis_respawntab and the
+ * three result cells are sis_respawn_x, sis_respawn_y and
+ * sis_respawn_attr. `state`, `tab1e`, `g462`, `g466` and `g472` were
+ * those five. */
+void sis_rnear(const uint8_t *mem, uint32_t slot)
 {
-    int16_t s = rsp_s16(mem, t->state);
-    uint32_t tab = rsp_u32(mem, t->tab1e + ((uint32_t)(uint16_t)(s * 4)));
+    int16_t s = at_s16(SIS_LEVEL_ADDR);
+    uint32_t tab = at_u32(SIS_RESPAWNTAB_ADDR +
+                          ((uint32_t)(uint16_t)(s * 4)));
     /* The ROM byte is a deliberately signed group id, matching the
      * 68010's move.b/ext.w read of the same field. */
     int16_t c1 = (int8_t)mem[slot + 0x1D]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
@@ -409,11 +423,13 @@ void sis_rnear(uint8_t *mem, uint32_t slot,
             else
                 m = (int32_t)xp + 3 * (int32_t)(uint16_t)(xq >> 3);
             if (sis_rprox(mem, slot, (int)(mem[a3] * 8u + 4u),
-                          (int)(mem[a3 + 1] * 8u + 4u), 0x180, t) == 0 &&
+                          (int)(mem[a3 + 1] * 8u + 4u), 0x180) == 0 &&
                 m < best) {
-                rsp_put32(mem, t->g462, (uint32_t)(mem[a3] * 8u + 4u));
-                rsp_put32(mem, t->g466, (uint32_t)(mem[a3 + 1] * 8u + 4u));
-                mem[t->g472] = mem[a3 + 2];
+                at_put32(SIS_RESPAWN_X_ADDR,
+                         (uint32_t)(mem[a3] * 8u + 4u));
+                at_put32(SIS_RESPAWN_Y_ADDR,
+                         (uint32_t)(mem[a3 + 1] * 8u + 4u));
+                at_putb(SIS_RESPAWN_ATTR_ADDR, mem[a3 + 2]);
                 best = m;
             }
         }
@@ -421,19 +437,22 @@ void sis_rnear(uint8_t *mem, uint32_t slot,
     }
 }
 
-void sis_rfind(uint8_t *mem, uint32_t slot,
-               const struct sis_respawn *t)
+void sis_rfind(const uint8_t *mem, uint32_t slot)
 {
-    int16_t s = rsp_s16(mem, t->state);
-    uint32_t tab = rsp_u32(mem, t->tab1e + ((uint32_t)(uint16_t)(s * 4)));
+    int16_t s = at_s16(SIS_LEVEL_ADDR);
+    uint32_t tab = at_u32(SIS_RESPAWNTAB_ADDR +
+                          ((uint32_t)(uint16_t)(s * 4)));
     uint32_t pb = tab;
     uint8_t u5;
 
-    rsp_put32(mem, t->g462, 0);
-    rsp_put32(mem, t->g466, 0);
-    mem[t->g472] = 0xFF;
-    sis_rnear(mem, slot, t);
-    if (mem[t->g472] != 0xFF)
+    at_put32(SIS_RESPAWN_X_ADDR, 0);
+    at_put32(SIS_RESPAWN_Y_ADDR, 0);
+    /* $FF IS THE SENTINEL, cleared before the search and tested
+     * after: $262CE writes it through A4 and $262DA compares against
+     * it to decide whether sis_rnear already found a point. */
+    at_putb(SIS_RESPAWN_ATTR_ADDR, 0xFF);
+    sis_rnear(mem, slot);
+    if (at_b(SIS_RESPAWN_ATTR_ADDR) != 0xFF)
         return;
     while (mem[pb] != 0xFF)
         pb += 4u;
@@ -442,11 +461,12 @@ void sis_rfind(uint8_t *mem, uint32_t slot,
         u5 = (uint8_t)(u5 - 1u);
     while (pb != tab - 4u) {
         if (sis_rprox(mem, slot, (int)(mem[pb] * 8u + 4u),
-                      (int)(mem[pb + 1] * 8u + 4u), 0x180, t) == 0 &&
+                      (int)(mem[pb + 1] * 8u + 4u), 0x180) == 0 &&
             mem[pb + 2] == u5) {
-            rsp_put32(mem, t->g462, (uint32_t)(mem[pb] * 8u + 4u));
-            rsp_put32(mem, t->g466, (uint32_t)(mem[pb + 1] * 8u + 4u));
-            mem[t->g472] = mem[pb + 2];
+            at_put32(SIS_RESPAWN_X_ADDR, (uint32_t)(mem[pb] * 8u + 4u));
+            at_put32(SIS_RESPAWN_Y_ADDR,
+                     (uint32_t)(mem[pb + 1] * 8u + 4u));
+            at_putb(SIS_RESPAWN_ATTR_ADDR, mem[pb + 2]);
             return;
         }
         pb -= 4u;
@@ -456,7 +476,7 @@ void sis_rfind(uint8_t *mem, uint32_t slot,
 void sis_rsetup(uint8_t *mem, uint32_t slot,
                 const struct sis_respawn *t)
 {
-    sis_rfind(mem, slot, t);
+    sis_rfind(mem, slot);
     rsp_put32(mem, slot + 0x0C, rsp_u32(mem, t->g462) << 16);
     rsp_put32(mem, slot + 0x10, rsp_u32(mem, t->g466) << 16);
     rsp_put16(mem, t->g698, 0xFFFFu);

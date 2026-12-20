@@ -695,6 +695,73 @@ CELLS = [
         "board.c reached it as B_F45C.",
     ),
     (
+        "sis_respawn_x",
+        0x400462,
+        4,
+        RAM,
+        "The x the respawn search settles on, a long: $262C2 and "
+        "$2635A both write it with `move.l`, and $25928 reads it back "
+        "as the long $2591A shifts into a slot's pos_x. Ten xrefs "
+        "across five routines - $2591A, $262B2, $2637A, $17934 and "
+        "$251DE - so it is a real handoff cell and not scratch. The "
+        "value written is a TILE INDEX TIMES 8 PLUS 4, which is the "
+        "tile's centre; boardrespawn.c wired it as `.g462`.",
+    ),
+    (
+        "sis_respawn_y",
+        0x400466,
+        4,
+        RAM,
+        "The y twin of sis_respawn_x, written by the same two "
+        "instructions one after the other and read by the same "
+        "$2591A. `.g466` in the wiring.",
+    ),
+    (
+        "sis_prox_idx",
+        0x40046A,
+        4,
+        RAM,
+        "Which record the proximity scan hit, a long: $17CB8 writes it "
+        "three times - once per array it sweeps, players then marbles "
+        "then type 4 - through an address register, `move.l D0,(A2)`. "
+        "THREE WRITES AND NO READ in the whole cartridge, which reads "
+        "as a witness the caller is expected to look at rather than "
+        "something the scan itself consumes; $17CB8 answers WHICH "
+        "array through its return value, so the index is the only way "
+        "to learn which entry. `.idx` in the wiring.",
+    ),
+    (
+        "sis_respawn_attr",
+        0x400472,
+        1,
+        RAM,
+        "The spawn attribute the respawn search found, one byte: "
+        "$262BA holds the address in A4 and $262CE writes $FF through "
+        "it, $2636A copies the table entry's third byte in, and "
+        "$262DA tests it against $FF to decide whether the search "
+        "already succeeded. $FF IS THE SENTINEL, which is why the "
+        "routine clears it before searching and the caller tests it "
+        "after. $2591A copies it to the slot's +$1B, which "
+        "records.h already calls spawn_attr - the same byte the "
+        "spawn list carries. `.g472` in the wiring.",
+    ),
+    (
+        "sis_respawntab",
+        0x1EF1A,
+        24,
+        ROM,
+        "Six per-level pointers to respawn-point lists, indexed by the "
+        "level word times four: $262EE is `movea.l #0x1ef1a,A0` and "
+        "$262F4 indexes it. Each list is (tile_x, tile_y, attr, pad) "
+        "on a four-byte stride terminated by an $FF first byte, and "
+        "both $262B2 and $2637A walk it from the terminator BACKWARDS "
+        "to the entry before the base. 24 bytes is six longs and ends "
+        "exactly at $1EF32 where sis_ringoffs begins, which is the "
+        "same two-tables-meeting evidence sis_dsttab and sis_rectab "
+        "give each other. NOT the per-level spawn lists at $22706 - "
+        "those are a different table for a different walker.",
+    ),
+    (
         "sis_ram_75e",
         0x40075E,
         1,

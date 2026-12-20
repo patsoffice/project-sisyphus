@@ -109,13 +109,17 @@ void sis_ranim(uint8_t *mem, uint32_t slot, int d,
 void sis_rsetup(uint8_t *mem, uint32_t slot,
                 const struct sis_respawn *t);
 
-/* Spawn-point search, reverse table walk (FUN_000262B2). */
-void sis_rfind(uint8_t *mem, uint32_t slot,
-               const struct sis_respawn *t);
+/* Spawn-point search, reverse table walk (FUN_000262B2).
+ *
+ * ONE ARGUMENT ON THE MACHINE: `FUN_000262b2(int param_1)`. `state`
+ * and `tab1e` were the level word and sis_respawntab, and `g462`,
+ * `g466` and `g472` the three result cells this commit named. `mem`
+ * stays only because the slot is still an offset here. */
+void sis_rfind(const uint8_t *mem, uint32_t slot);
 
-/* Nearest same-class entry search (FUN_0002637A). */
-void sis_rnear(uint8_t *mem, uint32_t slot,
-               const struct sis_respawn *t);
+/* Nearest same-class entry search (FUN_0002637A). Same five cells as
+ * sis_rfind above, walking the same table forwards. */
+void sis_rnear(const uint8_t *mem, uint32_t slot);
 
 /* Scroll tracker: invalidate, publish, pack, and shift the
  * history (FUN_0001B9CC). */
@@ -131,9 +135,13 @@ int32_t sis_rground(int rebuild);
 void sis_rcaba(void);
 
 /* Proximity scan over the three record tables, reporting
- * 1, 2, 4, or 0 (FUN_00017CB8). */
-int sis_rprox(uint8_t *mem, uint32_t slot, int x, int y,
-              int r, const struct sis_respawn *t);
+ * 1, 2, 4, or 0 (FUN_00017CB8).
+ *
+ * FIVE FIELDS LEFT AT ONCE and all three arrays are the routine's
+ * own: $400396 and $400018 for the players, sis_marbrec for the two
+ * marbles, and sis_cells + $866 for the four type-4 records. `idx`
+ * is sis_prox_idx, the witness cell it writes and nothing reads. */
+int sis_rprox(const uint8_t *mem, uint32_t slot, int x, int y, int r);
 
 /* Publish entry: snapshot the scroll pair into the display
  * block and rebuild the extents when it moves

@@ -28,7 +28,9 @@
  * is the first real cell above it. A third slot would alias the level
  * word. boardrespawn.c wires `.base0 = 0x400018` and has all along. */
 #define BASE0 SIS_SLOTS_ADDR
-#define R2B 0x1800u
+/* sis_rprox sweeps the marble records too, at their real base; this
+ * was $1800. */
+#define R2B SIS_MARBREC_ADDR
 /* THE REAL ADDRESSES, because the routines now reach them absolutely.
  * These seven were fixture offsets - $1300 through $1514 - handed to
  * struct sis_rsp_fwd, which is collapsed. The staging code below is
@@ -94,8 +96,9 @@
  * `&DAT_0001eff6`. This was $0D00. */
 #define EFF SIS_EXTAB_T1_ADDR
 #define TABY 0x0E00u
-#define NSL 0x0E20u
-#define IDX 0x0E24u
+/* sis_rprox's own count and witness cell; these were $0E20/$0E24. */
+#define NSL SIS_NSLOTS_ADDR
+#define IDX SIS_PROX_IDX_ADDR
 /* THE REAL RNG STATE. This was $0E28; $13A98 reads and writes $4003A6
  * absolutely, so both $1881C and $29CCE reach it there. */
 #define RST SIS_RNG_ADDR
@@ -105,7 +108,9 @@
 #define A5P 0x0E60u
 #define A1P 0x0E70u
 #define TABM 0x0E80u
-#define R3B 0x0E40u
+/* And the four type-4 records inside sis_cells at +$866; this was
+ * $0E40. */
+#define R3B (SIS_CELLS_ADDR + 0x866u)
 /* THE REAL BLOCK, because sis_tilt reads sis_dispblock absolutely
  * now instead of taking a base. Leaving this at 0x1000 would give the
  * fixture TWO display blocks - the contexts' and the tilt's - and a
@@ -116,7 +121,13 @@
  * which memmap.py records as this plus $16 and leaves alone: as
  * before, every family here counts from one base. */
 #define DISP SIS_DISPBLOCK_ADDR
-#define RSTATE 0x10C0u
+/* RSTATE AND CNT394 ARE ONE CELL, and this fixture had them as two.
+ * boardrespawn.c wires `.state = 0x400394` with the citation $262E4,
+ * which is the same level word CNT394 already names - so staging
+ * CNT394 and reading RSTATE reached different addresses, and a case
+ * that set the level did not move the respawn table index at all.
+ * f6 caught it the moment sis_rfind started reading the real cell. */
+#define RSTATE SIS_LEVEL_ADDR
 /* THE REAL HEIGHT WORD, which it always was on the board: board.c
  * wires B_H97E to $40097E for the respawn context too. It was a
  * host-local $10C4, and that cost nothing while every reader took it
@@ -124,10 +135,13 @@
  * in "s6p pack" read zero from $40097E while the vector staged $0300
  * at $10C4. One address serves both readers again. */
 #define H97E SIS_H97E_ADDR
-#define TABE 0x10C8u
-#define G462 0x10CCu
-#define G466 0x10D0u
-#define G472 0x10D4u
+/* THE RESPAWN SEARCH'S OWN CELLS, named this commit. $262B2 and
+ * $2637A reach the table and all three result cells as absolutes.
+ * These were $10C8 through $10D4. */
+#define TABE SIS_RESPAWNTAB_ADDR
+#define G462 SIS_RESPAWN_X_ADDR
+#define G466 SIS_RESPAWN_Y_ADDR
+#define G472 SIS_RESPAWN_ATTR_ADDR
 /* THE $1CC62 CLOSURE'S CELLS, REAL NOW. sis_rground stopped taking a
  * context, so these five staged at $10D6..$10E4 were read by nothing:
  * the routine reads pub.slope, the four height words inside sis_cells
@@ -376,7 +390,16 @@ static void base_29cce(struct sis_29cce *d)
 
 static void poke_29base(void)
 {
-    put32(mem, TABE, TABY);
+    unsigned int lv;
+
+    /* ALL SIX LEVEL SLOTS, not just index 0. The table is indexed by
+     * the level word times four, and this used to stage only the
+     * first pointer - which was invisible while RSTATE and CNT394
+     * were separate cells, because the index was always zero. The
+     * board has six real lists; this fixture has one and points every
+     * level at it, so a case is free to set whatever level it needs. */
+    for (lv = 0; lv < 6u; lv++)
+        put32(mem, TABE + lv * 4u, TABY);
     mem[TABY] = 0xFF;
     mem[SCRX] = 0x00;
     mem[SCRX + 1] = 0xFF;

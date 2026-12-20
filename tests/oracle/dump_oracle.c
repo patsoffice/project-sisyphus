@@ -25,6 +25,10 @@
 #define WORK_BASE 0x400000u
 #define WORK_SIZE 0x2000u
 #define IMG_SIZE 0x40C000u
+/* marble_program.bin's own size: a flat image of $0..$87FFF, which is
+ * the BIOS, the cartridge and the banked window. test_machine sizes
+ * its image the same way and for the same reason. */
+#define PROGRAM_SIZE 0x88000u
 
 static uint8_t *image;
 
@@ -47,51 +51,21 @@ static void run_15bd0(void)
      * $15BD0 does - they are its own instruction literals. The staging
      * below stays because it feeds the CALLEES, sis_unqueue and
      * sis_award, not this routine. */
-    /* THE INTERFACE SEAM IS CLOSED, and this stages what closing it
-     * costs. gen_oracle.py's header describes `t2` and `t3` as a seam:
-     * the C port read RAM tables at $400410/$400418 where the TS reads
-     * the live ROM, so the generator pinned t2[3] and t3[3] to the real
-     * $23CD4/$23CF6 values. sis_award now reads those ROM addresses
-     * directly, which is the seam gone - both sides read the same two
-     * cells - but this replayer builds its image from the 8 KB record
-     * and nothing else, so the ROM bytes have to be planted.
+    /* NOTHING IS PLANTED HERE ANY MORE, because main() loads the real
+     * cartridge and the ROM these routines read is simply present.
      *
-     * INDEX 3 ONLY, because that is the only index $15BD0 passes:
-     * $15C1A pushes `pea $0003`. Both values read off the running ROM
-     * at $23CDA and $23D02, and they are the same two the host fixtures
-     * assert. This is the "ROM-derived seam constants are baked into
-     * the staging spec with their ROM addresses" the file header
-     * already promises. */
-    /* THE ENTRY TABLE AT ITS REAL ADDRESS, for the same reason: $18F70
-     * is `movea.l #$0001F0E2,a0`, so sis_unqueue reads sis_idmap rather
-     * than the $400440 RAM replica gen_oracle.py stages.
+     * TWO STAND-INS STOOD HERE AND BOTH ARE GONE. The first wrote the
+     * award delta and award long for index 3 - `$03E8` at $23CD4+6 and
+     * `$000223AA` at $23CF6+12, "read off the running ROM", which is
+     * exactly what the ROM now supplies. The second SYNTHESISED
+     * sis_idmap's 31 pointers as `$4001DC + k * $0E`; checked against
+     * the image, $1F0E2 really holds $4001DC, $4001EA, $4001F8,
+     * $400206 and so on, so the loop was computing data the ROM
+     * already had.
      *
-     * SPELLED AS THE ARRAY IT IS. gen_oracle.py writes these as
-     * `$4001DC + k * 0x0E` and calls the stride verified, but a $0E
-     * stride is a TYPE - Atari's ROM came from C - and the type
-     * already existed: struct sis_extent_head, 31 of them at the
-     * sis_olist cell, which src/display.c has been casting
-     * idmap-resolved records to all along. Written through its sizeof
-     * so the stride cannot drift from the record. */
-    {
-        unsigned int e;
-
-        for (e = 0; e < SIS_OLIST_NSLOTS; e++) {
-            uint32_t v = SIS_OLIST_ADDR + e * SIS_OLIST_STRIDE;
-            uint32_t at = SIS_IDMAP_ADDR + e * 4u;
-
-            image[at] = (uint8_t)(v >> 24);
-            image[at + 1u] = (uint8_t)(v >> 16);
-            image[at + 2u] = (uint8_t)(v >> 8);
-            image[at + 3u] = (uint8_t)v;
-        }
-    }
-    image[0x23CD4u + 3u * 2u] = 0x03;
-    image[0x23CD4u + 3u * 2u + 1u] = 0xE8;
-    image[0x23CF6u + 3u * 4u] = 0x00;
-    image[0x23CF6u + 3u * 4u + 1u] = 0x02;
-    image[0x23CF6u + 3u * 4u + 2u] = 0x23;
-    image[0x23CF6u + 3u * 4u + 3u] = 0xAA;
+     * That both stand-ins turned out to agree with the ROM byte for
+     * byte is the good case. It is still better not to compute what
+     * can be read. */
     /* The two modes are arguments now, so the staged bytes go straight
      * to the call rather than through the context. */
     sis_killslot(&slot->h, (int)image[0x400401u],
@@ -113,22 +87,27 @@ static void run_28608(void)
 
 static void run_262b2(void)
 {
-    struct sis_respawn t;
-
-    memset(&t, 0, sizeof t);
-    t.state = 0x400394u;
-    /* RAM dispatch copy staged by the generator from the
-     * live ROM tables; the TS reads the ROM directly. */
-    t.tab1e = 0x400A50u;
-    t.g462 = 0x400462u;
-    t.g466 = 0x400466u;
-    t.g472 = 0x400472u;
-    t.nslots = 0x400396u;
-    t.base0 = 0x400018u;
-    t.idx = 0x40046Au;
-    t.r2b = 0x4009A4u;
-    t.r3b = 0x401302u;
-    sis_rfind(image, 0x400018u, &t);
+    /* THE CONTEXT IS GONE: sis_rfind reached eleven addresses through
+     * it and reaches all eleven absolutely now - the level word, the
+     * three result cells, the three swept arrays, the slot count, the
+     * witness cell and the per-level table. Ten are RAM inside the
+     * $400000..$401FFF record this replayer loads, so they stage
+     * themselves.
+     *
+     * THE TABLE IS THE ONE THAT MOVED, and the relocation it used to
+     * go through is worth recording. `t.tab1e` pointed at $400A50 -
+     * inside the record - where the generator had packed a copy of
+     * the ROM table AND its six lists contiguously. That copy is
+     * genuine: its six pointers are $400A68, $400B58, $400C98,
+     * $400DF8, $401078 and $40121C, whose gaps are $F0, $140, $160,
+     * $280 and $1A4, exactly the gaps between the ROM's $1F1D8,
+     * $1F2C8, $1F408, $1F568, $1F7E8 and $1F98C. Same data, rebased,
+     * because the record is all this replayer carries.
+     *
+     * NOW THE ROUTINE READS $1EF1A, which the record cannot reach, so
+     * main() loads the actual cartridge image under the record and
+     * the real table is simply there. See the note on the load. */
+    sis_rfind(image, 0x400018u);
 }
 
 int main(int argc, char **argv)
@@ -139,8 +118,9 @@ int main(int argc, char **argv)
     FILE *fout;
     long n = 0;
 
-    if (argc != 4) {
-        printf("usage: dump_oracle <routine> <inputs> <outputs>\n");
+    if (argc != 5) {
+        printf("usage: dump_oracle <routine> <inputs> <outputs> "
+               "<program.bin>\n");
         return 1;
     }
     image = calloc(IMG_SIZE, 1);
@@ -149,6 +129,38 @@ int main(int argc, char **argv)
     if (!image) {
         printf("oom\n");
         return 1;
+    }
+    /* THE ACTUAL CARTRIDGE, UNDER THE RECORD. marble_program.bin is a
+     * flat image of the low address space indexed by Atari address -
+     * $88000 of it, BIOS and cartridge and the banked window - so
+     * loading it at offset 0 puts every ROM table a ported routine
+     * reads exactly where the ROM puts it. Checked: offset $1EF1A in
+     * the file is `00 01 f1 d8 00 01 f2 c8 ...`, the six respawn
+     * pointers Ghidra reports.
+     *
+     * THIS REPLACES PLANTING SEAM CONSTANTS BY HAND. The award delta
+     * and award long run_15bd0 used to write in, the idmap pointers
+     * it used to synthesise, and the relocated respawn table the
+     * record carried were each a stand-in for ROM this program did
+     * not have. It has the ROM now, so they come from the ROM.
+     *
+     * The record is copied over $400000 afterwards and the two are
+     * disjoint, so RAM staging still wins where it should. */
+    {
+        FILE *from = fopen(argv[4], "rb");
+        size_t got;
+
+        if (!from) {
+            printf("no program image: %s\n", argv[4]);
+            return 1;
+        }
+        got = fread(image, 1, PROGRAM_SIZE, from);
+        (void)fclose(from);
+        if (got != PROGRAM_SIZE) {
+            printf("short program image: %zu of %u\n", got,
+                   (unsigned int)PROGRAM_SIZE);
+            return 1;
+        }
     }
     fin = fopen(argv[2], "rb");
     fout = fopen(argv[3], "wb");

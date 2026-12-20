@@ -16,15 +16,24 @@
 
 #define SLOT 0x100u
 #define ANIM0 0x1100u
-#define BASE0 0x0800u
+/* THE PLAYER ARRAY AT ITS REAL BASE, because sis_rprox sweeps
+ * $400018 for $400396 records as its own literals. This was $0800.
+ * SLOT above stays a fixture address: it is the record the caller
+ * hands in, not one of the swept arrays, and the cases that pass
+ * SLOT + $E2 are testing the `q == slot` skip against the array. */
+#define BASE0 SIS_SLOTS_ADDR
 /* THE REAL QUEUE AND ENTRY TABLE: sis_unqueue dropped `mem`, `q` and
  * `t1`, which $18F52 and $18F70 load as immediates. The image runs to
  * sis_palette at $B00000, so both are spanned. */
 #define Q3BC SIS_DLIST_ADDR
 #define T1E2 SIS_IDMAP_ADDR
-#define G462 0x1340u
-#define G466 0x1344u
-#define G472 0x1348u
+/* THE THREE RESPAWN RESULT CELLS, named this commit. $262B2 and
+ * $2637A write them as absolutes - two longs and a byte, which is
+ * what `move.l`/`move.l`/`move.b` say - and $2591A reads all three
+ * back. These were $1340, $1344 and $1348. */
+#define G462 SIS_RESPAWN_X_ADDR
+#define G466 SIS_RESPAWN_Y_ADDR
+#define G472 SIS_RESPAWN_ATTR_ADDR
 /* THE PUBLISH TRIPLE MOVES WITH THE TILE PAIR, because on the machine
  * all five are one block: $400690, $400692, $400694, $400696 and
  * $400698 are the display block's pub_x, pub_y, norm, tile_x and
@@ -48,9 +57,13 @@
  * ($1BB08's, $1BAB2's) have to name the same cell or the two readers
  * see different heights. */
 #define H97E SIS_H97E_ADDR
-#define S394 0x0A00u
-#define IDX 0x135Eu
-#define TABE 0x1360u
+/* The level word, the proximity witness and the per-level respawn
+ * table, all three reached absolutely now. S394 was $0A00, IDX $135E
+ * and TABE $1360. TABE is ROM and holds six pointers; the fixture
+ * writes one of them and points it at its own list. */
+#define S394 SIS_LEVEL_ADDR
+#define IDX SIS_PROX_IDX_ADDR
+#define TABE SIS_RESPAWNTAB_ADDR
 #define C38 (E1C28 + 0x10u)
 #define C42 (E1C28 + 0x1Au)
 #define C36 (E1C28 + 0x0Eu)
@@ -60,7 +73,10 @@
  * spanned it - the allocation reaches the palette. */
 #define WIN SIS_PLAYFIELD_ADDR
 #define DISPZ 0x1C20u
-#define NSL 0x1AA2u
+/* The slot count, which sis_rprox reads as its own literal. Defined
+ * twice at the same value; this is the live one and the duplicate
+ * below is gone. */
+#define NSL SIS_NSLOTS_ADDR
 #define D3F4 0x1380u
 #define D3FC 0x1390u
 /* And the publish base those three sit inside: the family counts from
@@ -108,8 +124,12 @@
 #define PIB SIS_LVLREC_ADDR
 /* WIN was defined twice at the same value; the live one is above, now
  * SIS_PLAYFIELD_ADDR. */
-#define R2B 0x1800u
-#define R3B 0x1900u
+/* The other two arrays sis_rprox sweeps, also its own: the two
+ * marble records and the four type-4 records inside sis_cells at
+ * +$866, which rom3.c has spelled that way for board_rsp's `.foes`.
+ * These were $1800 and $1900. */
+#define R2B SIS_MARBREC_ADDR
+#define R3B (SIS_CELLS_ADDR + 0x866u)
 /* The real cells, as Q3BC above. */
 #define KQ SIS_DLIST_ADDR
 #define KT1 SIS_IDMAP_ADDR
@@ -119,7 +139,6 @@
 #define KT3 0x1A60u
 #define KBASE 0x1A80u
 #define LVL 0x1AA0u
-#define NSL 0x1AA2u
 /* The display block again: $4006A2 is pub.slope at outer +$38,
  * $4006A4/$4006A6 the gdelta pair at +$3A/+$3C that $25DF6 also
  * reads, and $40069E pub.sub_x at +$34 with sub_y the word after -
@@ -299,7 +318,7 @@ static void v_prox(void)
     mem[BASE0 + 0x18] = 1;
     put16(mem, BASE0 + 0x0C, 0x0010);
     put16(mem, BASE0 + 0x10, 0x0020);
-    check(sis_rprox(mem, SLOT + 0xE2, 0x10, 0x20, 0x180, &t) == 1,
+    check(sis_rprox(mem, SLOT + 0xE2, 0x10, 0x20, 0x180) == 1,
           "p0 one");
     check(get32(mem, IDX) == 0, "p0 idx");
 
@@ -308,7 +327,7 @@ static void v_prox(void)
     mem[R2B + 0x18] = 1;
     put16(mem, R2B + 0x0C, 0x0030);
     put16(mem, R2B + 0x10, 0x0040);
-    check(sis_rprox(mem, SLOT, 0x30, 0x40, 0x180, &t) == 2,
+    check(sis_rprox(mem, SLOT, 0x30, 0x40, 0x180) == 2,
           "p0b two");
 
     fresh();
@@ -316,12 +335,12 @@ static void v_prox(void)
     mem[R3B + 2 * 0x60 + 0x18] = 1;
     put16(mem, R3B + 2 * 0x60 + 0x0C, 0x0050);
     put16(mem, R3B + 2 * 0x60 + 0x10, 0x0060);
-    check(sis_rprox(mem, SLOT, 0x50, 0x60, 0x180, &t) == 4,
+    check(sis_rprox(mem, SLOT, 0x50, 0x60, 0x180) == 4,
           "p0c four");
 
     fresh();
     base_respawn(&t);
-    check(sis_rprox(mem, SLOT, 0x10, 0x20, 0x180, &t) == 0,
+    check(sis_rprox(mem, SLOT, 0x10, 0x20, 0x180) == 0,
           "p0d none");
 }
 
@@ -673,7 +692,7 @@ static void v_find_back(void)
     put16(mem, BASE0 + 0x0C, 0x0024);
     put16(mem, BASE0 + 0x10, 0x002C);
     put16(mem, NSL, 1);
-    sis_rfind(mem, SLOT, &t);
+    sis_rfind(mem, SLOT);
     check(get32(mem, G462) == 0x84u, "f0 x");
     check(get32(mem, G466) == 0x84u, "f0 y");
     check(mem[G472] == 7, "f0 cls");

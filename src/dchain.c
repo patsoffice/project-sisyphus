@@ -193,7 +193,7 @@ void sis_17934(uint8_t *mem, uint32_t slot,
                     (uint16_t)((uint16_t)mem[a3 + 1u] * 8u + 4u);
 
                 s = gprox_fold(mem, a3, t);
-                if (sis_rprox(mem, slot, (int)gx, (int)gy, 0x180, r) == 0 &&
+                if (sis_rprox(mem, slot, (int)gx, (int)gy, 0x180) == 0 &&
                     s < upper && lower < s) {
                     dchain_put32(mem, r->g462, (uint32_t)(int32_t)(int16_t)gx);
                     dchain_put32(mem, r->g466, (uint32_t)(int32_t)(int16_t)gy);
@@ -231,7 +231,7 @@ void sis_17934(uint8_t *mem, uint32_t slot,
                     l10 = gy;
                     cl = mem[a3 + 2u];
                 }
-                if (sis_rprox(mem, slot, (int)gx, (int)gy, 0x180, r) == 0 &&
+                if (sis_rprox(mem, slot, (int)gx, (int)gy, 0x180) == 0 &&
                     s < upper && lower < s && hit) {
                     dchain_put32(mem, r->g462, (uint32_t)(int32_t)(int16_t)gx);
                     dchain_put32(mem, r->g466, (uint32_t)(int32_t)(int16_t)gy);
