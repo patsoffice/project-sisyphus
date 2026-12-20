@@ -271,7 +271,10 @@ rom3: 2 substituted, 2 in the closure
 ```
 
 The closure is what `--gc-sections` had to keep. Equal to the shim
-count means every substituted routine is still a true leaf.
+count means every substituted routine is still a true leaf; the two
+numbers diverge once a substituted routine calls a ported one, which
+is the normal state now that the frontier has moved inward. That
+example is from when there were two shims -- there are 97.
 
 No assembly is needed for the hand-off: the ROM passes arguments as
 longs on the stack, which is already the m68k C convention, and the
@@ -487,17 +490,39 @@ skips itself with a warning.
 Run the full gates with a ROM dir and watch them pass:
 
 ```sh
+make all check audit analyze lint-c lint-python coverage \
+     check-oracle check-snapshot check-effects check-sub \
+     check-phosphor wirecheck check-cycles check-cycles-planted \
+     MAME_ROMS=/path/to/roms
+```
+
+That one line is what actually runs before a commit; the legs
+individually are:
+
+```sh
 make                    # cross build, warnings are errors
 make check              # host unit tests, UBSan+ASan
 make check-oracle       # ROM differential oracle
 make lint-python        # ruff
-make audit              # provenance tripwires
+make audit              # provenance tripwires, and the libcall ban
 make analyze            # GCC static analyzer
 make lint-c             # cppcheck + clang-tidy, fail on new findings
+make coverage           # ported and ROM-verified counts
 make check-phosphor MAME_ROMS=/path/to/roms
 make rom3               # the ROM3 image, and what it substitutes
 make check-sub MAME_ROMS=/path/to/roms   # judged by the real game
+make check-effects MAME_ROMS=/path/to/roms       # snapshot-call oracle
+make check-cycles-planted MAME_ROMS=/path/to/roms # cost, movie-safe
+make wirecheck          # declined fields in substituted closures
 ```
+
+`audit` is worth singling out: it bans libcalls in the cartridge,
+so a 32-bit `/` that GCC lowers to `__udivsi3` fails the build.
+The 68010 has `divu.w` and `divs.w` and `src/cpuops.h` wraps both
+with their overflow contract -- the instruction leaves the
+destination unchanged when the quotient will not fit a word,
+where C truncates. Two routines in this tree were 1.5x slower
+than the ROM until that was used instead of `/`.
 
 That is the set to watch before a commit. During an edit it is
 the wrong set: run `make run-test_<name>` for one host binary,
@@ -557,7 +582,19 @@ disassembly says so. `tests/phosphor/census.rhai` answers it by
 stopping on whichever candidate comes next, and reports the
 first-fire frame a row's `warmup` needs as well.
 
-Of 119 substitutable candidates, 55 are entered.
+Today it reports 58 substitutable candidates not yet done: 17
+that attract enters, so `ab_sub` can pair them; 31 more the
+movie enters and attract does not, where `check-effects` is the
+instrument because `ab_sub` is barred from a played game; and 10
+that neither enters.
+
+A row also retires once its CALLER is substituted, and that is
+by design rather than a loss. `ab_sub` pairs at the ROM entry,
+so when a caller lands it reaches its callees as C calls inside
+ROM3 and the callee's entry stops being entered -- the control
+still enters it, we do not. Coverage migrates to the caller.
+`docs/board-instruments.md` works the mechanism through with
+`$15D10` retiring when `$160D4` landed.
 
 ### What a passing differential does not prove
 
@@ -646,28 +683,32 @@ contains `use flake`).
 
 ## Status
 
-Two thirds of the way by routine count. The tree boots in
-Phosphor, and 146 of the cartridge's 221 ROM routines are
-ported to C, 138 of them ROM-verified against the board, with
-a host-test harness of about 3,817 checks under `make check`
-and 134 ROM differentials under `make check-phosphor`.
-Ghidra's inventory also lists 119 motherboard BIOS routines
-below `$10000`; eleven are modelled in `src/bios.c` and none
-are counted here, since that seam is not work the cartridge
-owes.
+**Porting is essentially done; substitution is the work now.**
+219 of the cartridge's 221 ROM routines are ported to C
+(99.1%), 207 of them ROM-verified against the board (94.5% of
+ported), with a host-test harness of 5,168 checks under
+`make check` and 220 ROM differentials under
+`make check-phosphor`. Ghidra's inventory also lists 119
+motherboard BIOS routines below `$10000`; fifteen are modelled
+in `src/bios.c` and none are counted here, since that seam is
+not work the cartridge owes.
 
 Nothing in that count is partial: `$10504`, the round-setup
 driver and the largest routine ported so far at 768
 instructions, is complete across all five of its phases.
 
-By code volume the remainder is smaller than the routine
-count suggests: 47,325 of the cartridge's 72,744 bytes of ROM
-code are ported, leaving 25,419. The C runs about 1.59x the
-ROM it replaces, so the rest should compile to roughly 40K
-against 56K free -- which fits, but the free space is
-fragmented into eleven gaps by the checksum layout and the
-largest is 16K, so placement will get tighter than the total
-implies.
+**The live number is 97 redirects.** A ported routine still
+runs Atari's code until it is *substituted* -- a shim in
+`src/rom3.c` whose name carries the ROM address, which the
+build turns into a JMP at the original entry. 97 are
+substituted today and ROM3 occupies 44,022 bytes of its 128K.
+`make candidates` reports 58 substitutable routines not yet
+done, which is the real backlog; the gap between 219 ported
+and 97 substituted is not a correctness hole, because an
+unsubstituted entry is Atari's own code still running.
+
+Two routines remain unported, and the rest of the cartridge
+count is closed.
 
 The cartridge is compiled at `-Os`. At `-O2` the expansion was
 about 2.6x and the image had filled 122K of 128K with 40% of
@@ -677,34 +718,39 @@ rest. Frame timing on a real 68010 is unmeasured either way.
 | Area | State | Next |
 |---|---|---|
 | Boot and cartridge | Done | Keep green |
-| Slot update path | Mostly ported | Gameplay integration |
+| Porting to C | 219 of 221 | Close the last two |
+| Substitution into ROM3 | 97 redirects | The 58 candidates |
 | Display pipeline | Builder and seeder verified | Board behaviour |
 | Sound | Triggers ported | Real driver delivery |
 | Validation | Done | Keep green |
-| Machines, levels, hardware | Open | Setup machine, master FSM, cold boot |
+| Hardware | Open | Nothing has run on a board |
 
-Why two fifths and not the tenth the function
-count suggests:
-the finished work covers the foundations (bootable image,
-checksum pipeline, host-test harness, the whole slot update
-path), and reusing existing assets removes the asset side
-entirely (level data, graphics, and sound ROMs all come from
-the originals). What inflates the remainder is integration
-risk, not bulk: the display-list builder and sound driver
-touch real hardware behavior the emulator barely exercises,
-the master and setup machines are unmapped, and nothing has
-run on a physical board, where Slapstic banking, the 6502
-sound board, and interrupt timing can each hide a week of
-work.
+What is left is not bulk. Reusing existing assets removes the
+asset side entirely -- level data, graphics and sound ROMs all
+come from the originals -- and the foundations are finished:
+bootable image, checksum pipeline, host harness, the slot
+update path, the display chain, the respawn chain and the
+`$29CCE` collision family. What remains is integration risk:
+the sound driver's real delivery, and a physical board, where
+Slapstic banking, the 6502 sound board and interrupt timing can
+each hide a week.
 
-The critical path from here is the 11452/11654 setup machine, then the 1101E master FSM
-and the 1464A cold boot, then the sound driver, then a
-full-game boot, then hardware. The 121B8 subtree, the
-158F6 dispatch, the display-list builder and cursor seeder,
-the setup pair, the T1 layers, the text path, the respawn chain, and the
-$29CCE worker leaves are done; after that the work gets
-less predictable, so treat the two fifths as a midpoint
-with wide error bars rather than a schedule.
+**The shape of the remaining work is contexts, not code.** Most
+of the 58 candidates are ported routines whose C signature
+still takes a `uint8_t *mem`, a slot offset and a wiring struct
+where the machine takes one or two arguments. Those surplus
+arguments are the routine's own instruction literals threaded
+in from outside, and they are what stops a shim: a context that
+embeds a struct by value cannot be statically initialised in
+ROM3, and a struct assignment lowers to `memcpy`, which the
+cartridge has no libc to resolve. Converting a routine to take
+records and reach named cells is therefore the substitution
+work, not preparation for it. `docs/collide-remaining.md` is a
+worked example of one such subtree.
+
+Treat the counts as a midpoint with wide error bars rather than
+a schedule: the port is nearly complete, the substitution is
+mechanical but not small, and the board is unmeasured.
 
 The image constraint that forced the `-Os` move is worth
 knowing about: the data run at `$1D35F-$251DD` splits the
