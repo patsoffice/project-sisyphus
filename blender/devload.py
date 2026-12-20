@@ -1,21 +1,34 @@
 """Run the addon out of the repo, with nothing installed.
 
+In a RUNNING Blender: open this file in the Text Editor and press Run
+Script (Alt+P). The panel appears in the 3D view sidebar (N) under
+"Sisyphus Level", in the "Marble" tab.
+
+From a terminal instead:
+
     blender --python blender/devload.py
     blender --python blender/devload.py -- --demo
 
 NOT AN INSTALL. It puts this directory on sys.path and calls
-register(), so the panel appears in a normal Blender session while the
-files stay where git keeps them and an edit needs only a relaunch.
-Installing it properly means zipping sisyphus_level/ and using
-Preferences > Add-ons > Install from Disk, which copies the files and
-takes them out of the edit loop.
+register(), so the files stay where git keeps them. Installing properly
+means zipping sisyphus_level/ and using Preferences > Add-ons > Install
+from Disk, which copies the files and takes them out of the edit loop.
 
-`--demo` also builds a lattice and terraces it, which is the one check
-a headless test cannot make: that the Geometry Nodes displacement
-actually moves the surface, and in visible integer steps. The base mesh
-stays flat either way, since the heights live in the attribute.
+SAFE TO RUN AGAIN, which is the point in a live session: it unregisters
+first, then RELOADS every submodule, then registers. So editing
+lattice.py and pressing Run Script again picks the edit up, where a
+plain re-run would quietly keep Python's cached copy and leave you
+debugging code that is no longer on disk.
+
+The demo terraces a lattice, which is the one check a headless test
+cannot make: that the Geometry Nodes displacement really moves the
+surface, in visible integer steps, while the base mesh stays flat. From
+the Python Console:
+
+    import devload; devload.demo()
 """
 
+import importlib
 import os
 import sys
 
@@ -31,10 +44,13 @@ from sisyphus_level import lattice, mesh  # noqa: E402
 # Short enough to orbit around while checking the shape by eye.
 DEMO_ROWS = 48
 
-# A terrace every few rows, so the quantization is visible rather than
-# reading as a smooth ramp.
+# A terrace every few rows, so the quantization reads as steps rather
+# than as a smooth ramp.
 DEMO_ROWS_PER_STEP = 4
 DEMO_STEP_HEIGHT = 2
+
+# Dependency order: each reloads before anything that imports it.
+SUBMODULES = ("lattice", "mesh", "nodes", "props", "ops", "panels")
 
 
 def demo():
@@ -51,10 +67,28 @@ def demo():
     ]
     mesh.write_heights(obj, heights)
     print(f"devload: demo built, {len(obj.data.polygons)} cells terraced")
+    return obj
+
+
+def reload_addon():
+    """Unregister, pick up edits from disk, register again.
+
+    UNREGISTER BEFORE RELOADING. The package tracks its registered
+    classes in a module-level list, and reloading it first would throw
+    that list away while the classes were still registered, so the next
+    register() would hit Blender's duplicate-class error.
+    """
+    sisyphus_level.unregister()
+    for name in SUBMODULES:
+        module = sys.modules.get(f"sisyphus_level.{name}")
+        if module is not None:
+            importlib.reload(module)
+    importlib.reload(sisyphus_level)
+    sisyphus_level.register()
 
 
 def main():
-    sisyphus_level.register()
+    reload_addon()
     print("devload: registered. 3D view sidebar (N) -> Sisyphus Level")
 
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
