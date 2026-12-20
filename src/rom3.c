@@ -131,6 +131,7 @@ void rom3_28232(void);
 void rom3_1844a(void);
 void rom3_15d10(uint32_t rec);
 void rom3_1953e(uint32_t rec);
+void rom3_285b0(uint32_t slot, int32_t idx);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2665,6 +2666,35 @@ __attribute__((section(".rom3_shim"))) void rom3_15d10(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_1953e(uint32_t rec)
 {
     sis_seqpick((struct sis_t789_rec *)ROM3_SLOT(rec));
+}
+
+/* $285B0: grant an award - accumulate the indexed delta, copy the
+ * indexed long into the player's `award`, and park three flags.
+ *
+ * EIGHT CALL SITES, the most of anything substituted so far, and the
+ * shim is two arguments because THAT IS WHAT THE ROM TAKES. The port
+ * had six: a `mem` base, three addresses and the index. $15C1A settles
+ * it - `pea $0003`, the slot, and nothing else - and $285C2/$285DE then
+ * load the two tables as immediates. The third address, `accflag`, was
+ * not even this routine's: $285D2 pushes only the delta and the slot,
+ * so the flag is sis_accum's and sis_accum already names it.
+ *
+ * SO FOUR OF SIX ARGUMENTS WERE FICTION, carried through four separate
+ * wiring contexts. tools/memmap.py names the tables now, which is what
+ * let them go: sis_awarddelta and sis_awardlong, bounded by each other
+ * and by an index that reaches 15.
+ *
+ * THE RECORD WAS ALREADY KNOWN - the body cast its `uint8_t *slot` to
+ * struct sis_player_rec * on the first line - so the bare-slot rule
+ * cost nothing here but the signature, and the three parked flags got
+ * names for the first time: flag68, flag69 and flag_d8.
+ *
+ * +$70 IS INSIDE def_cur and is written as def_cur[2] rather than
+ * given a field of its own; see the note at the write. */
+__attribute__((section(".rom3_shim"))) void rom3_285b0(uint32_t slot,
+                                                       int32_t idx)
+{
+    sis_award((struct sis_player_rec *)ROM3_SLOT(slot), (unsigned int)idx);
 }
 
 /* $2BC5C IS NOT A CANDIDATE, AND NOT FOR ANY OF THE USUAL REASONS. It

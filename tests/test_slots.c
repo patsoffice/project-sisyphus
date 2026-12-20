@@ -208,6 +208,28 @@ static void foe_tables(uint8_t *mem)
         0x00, 0x00, 0xFE, 0x78, 0xFD, 0x33, 0xFC, 0x4D,
         0xFC, 0x00, 0xFC, 0x4D, 0xFD, 0x33, 0xFE, 0x78,
     };
+    unsigned int i;
+
+    for (i = 0; i < 32; i++)
+        mem[0x200 + i] = t0[i];
+    for (i = 0; i < 32; i++) {
+        mem[0x220 + i] = t1[i];
+        mem[0x240 + i] = t2[i];
+    }
+}
+
+/* The award tables AT THEIR REAL ADDRESSES, split out of foe_tables
+ * because only the blocks that reach sis_award need them and those are
+ * the only ones that have to carry the four-megabyte image.
+ *
+ * They used to ride at $260 and $280, reached through struct sis_foe's
+ * and struct sis_snatch's `.t2` and `.t3`. sis_award dropped `mem` and
+ * its three address arguments - $15C1A pushes only an index and a slot,
+ * and $285C2/$285DE load the tables as immediates - so a fixture
+ * staging anywhere but $23CD4 and $23CF6 tests nothing about which
+ * table the routine reads, which is the point of having moved them. */
+static void award_tables(uint8_t *mem)
+{
     static const uint8_t aw2[32] = {
         0x00, 0xFA, 0x01, 0xF4, 0x02, 0xEE, 0x03, 0xE8,
         0x05, 0xDC, 0x07, 0xD0, 0x09, 0xC4, 0x0B, 0xB8,
@@ -223,14 +245,9 @@ static void foe_tables(uint8_t *mem)
     unsigned int i;
 
     for (i = 0; i < 32; i++)
-        mem[0x200 + i] = t0[i];
-    for (i = 0; i < 32; i++) {
-        mem[0x220 + i] = t1[i];
-        mem[0x240 + i] = t2[i];
-        mem[0x260 + i] = aw2[i];
-    }
+        mem[SIS_AWARDDELTA_ADDR + i] = aw2[i];
     for (i = 0; i < 16; i++)
-        put32(mem, 0x280 + i * 4, aw3[i]);
+        put32(mem, SIS_AWARDLONG_ADDR + i * 4, aw3[i]);
 }
 
 /* Catch-scan fixture: display longs, published marble point,
@@ -2749,40 +2766,50 @@ int main(void)
     }
     {
         /* Award: table delta into +0xBC with the flag bit,
-         * table long into +0xD4, status bytes set. */
-        static uint8_t mem[0x800];
+         * table long into `award`, status bytes set.
+         *
+         * THE REAL ADDRESSES NOW, because sis_award dropped `mem` and
+         * its three address arguments: the two tables are immediates in
+         * $285B0 and the flag is sis_accum's. So the fixture stages
+         * sis_awarddelta, sis_awardlong and the score-request cell
+         * where the routine actually reads them, which needs the
+         * four-megabyte host image rather than a 2K scratch buffer -
+         * the fake $310/$340/$300 could not have caught a wrong table
+         * address, and that is the whole point of the move. */
+        uint8_t *mem = host_image();
         static uint8_t slot[0x100];
 
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
         memset(slot, 0, sizeof slot);
-        put16(mem, 0x310 + 3 * 2, 0x03E8);
-        put16(mem, 0x310 + 10 * 2, 0x0DAC);
-        put32(mem, 0x340 + 3 * 4, 0x223AAu);
-        put32(mem, 0x340 + 10 * 4, 0x223FEu);
+        put16(mem, SIS_AWARDDELTA_ADDR + 3 * 2, 0x03E8);
+        put16(mem, SIS_AWARDDELTA_ADDR + 10 * 2, 0x0DAC);
+        put32(mem, SIS_AWARDLONG_ADDR + 3 * 4, 0x223AAu);
+        put32(mem, SIS_AWARDLONG_ADDR + 10 * 4, 0x223FEu);
         slot[0x19] = 5;
-        sis_award(slot, mem, 0x300, 0x310, 0x340, 3);
+        sis_award((struct sis_player_rec *)slot, 3);
         check(get32(slot, 0xBC) == 0x3E8u, "award accum");
-        check(mem[0x300] == 0x20, "award flag");
+        check(mem[SIS_SCORE_REQUEST_ADDR] == 0x20, "award flag");
         check(get32(slot, 0xD4) == 0x223AAu, "award addr");
         check(slot[0x68] == 0 && slot[0x69] == 0xFF &&
               slot[0x70] == 0 && slot[0xD8] == 1,
               "award status");
         memset(slot, 0, sizeof slot);
         slot[0x19] = 2;
-        sis_award(slot, mem, 0x300, 0x310, 0x340, 10);
+        sis_award((struct sis_player_rec *)slot, 10);
         check(get32(slot, 0xBC) == 0xDACu, "award accum10");
         check(get32(slot, 0xD4) == 0x223FEu, "award addr10");
+        host_release(mem);
     }
     {
         /* Slot kill: clear zeroes the mode and unqueues
          * (2, id); grant awards index 3 to live non-mode-2
-         * slots only; an empty count is a no-op. */
-        static uint8_t mem[0x800];
+         * slots only; an empty count is a no-op.
+         *
+         * THE BIG IMAGE, because the grant arm reaches sis_award, which
+         * reads sis_awarddelta and sis_awardlong at their real
+         * addresses now. A 2K buffer cannot hold them. */
+        uint8_t *mem = host_image();
         struct sis_kill k;
 
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
         memset(&k, 0, sizeof k);
         put32(mem, 0x40, 0x100);
         mem[0x100] = 2;
@@ -2796,20 +2823,20 @@ int main(void)
         mem[0x400 + 0xE2 + 0x19] = 2;
         mem[0x400 + 2 * 0xE2 + 0x18] = 1;
         mem[0x400 + 2 * 0xE2 + 0x19] = 3;
-        put16(mem, 0x310 + 3 * 2, 0x03E8);
-        put32(mem, 0x340 + 3 * 4, 0x223AAu);
+        /* The real tables and the real flag, since sis_award reaches
+         * them itself now - see the award block above. `k.accflag`,
+         * `k.t2` and `k.t3` carried them here and are dead. */
+        put16(mem, SIS_AWARDDELTA_ADDR + 3 * 2, 0x03E8);
+        put32(mem, SIS_AWARDLONG_ADDR + 3 * 4, 0x223AAu);
         k.q = 0x20;
         k.t1 = 0x40;
         k.cnt = 0x700;
-        k.accflag = 0x300;
-        k.t2 = 0x310;
-        k.t3 = 0x340;
         k.base = 0x400;
         sis_killslot(mem + 0x400, mem, &k, 1, 1);
         check(mem[0x400 + 0x18] == 0, "killslot clear");
         check(mem[0x100] == 0, "killslot unqueue");
         check(mem[0x20] == 0xFF, "killslot queue");
-        check(mem[0x300] == 0x08, "killslot flag");
+        check(mem[SIS_SCORE_REQUEST_ADDR] == 0x08, "killslot flag");
         check(get32(mem, 0x400 + 0xE2 + 0xBC) == 0,
               "killslot skip");
         check(get32(mem, 0x400 + 2 * 0xE2 + 0xBC) == 0x3E8u,
@@ -2820,6 +2847,7 @@ int main(void)
         sis_killslot(mem + 0x400, mem, &k, 0, 1);
         check(get32(mem, 0x400 + 2 * 0xE2 + 0xBC) == 0,
               "killslot empty");
+        host_release(mem);
     }
     {
         /* Each support bit through anchor and ride. */
@@ -5175,8 +5203,11 @@ int main(void)
     {
         /* Marble capture: on level 4 a catcher takes the first
          * live record in reach, stamps it mode 2, sounds the
-         * catch, and scores index 0xE plus 500. */
-        static uint8_t mem[0x1000];
+         * catch, and scores index 0xE plus 500.
+         *
+         * THE BIG IMAGE, because scoring reaches sis_award, which reads
+         * sis_awarddelta and sis_awardlong where they really are. */
+        uint8_t *mem = host_image();
         /* Field order follows the ROM offsets each column reads,
          * not packed layout; this struct is local test data,
          * never memcpy'd or put on a hot path, so the extra
@@ -5234,9 +5265,13 @@ int main(void)
                                     0x10, 0x11, 0x300,
                                     0x260, 0x280 };
 
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            /* The low region only: the award tables live out at $23CD4
+             * and are restaged below, and clearing four megabytes per
+             * case would touch pages the calloc leaves alone. */
+            memset(mem, 0, 0x1000u);
+            mem[SIS_SCORE_REQUEST_ADDR] = 0;
             foe_tables(mem);
+            award_tables(mem);
             put16(mem, 0x500, rows[i].lvl);
             slot[0x1B] = 1;
             slot[0x19] = 3;
@@ -5268,7 +5303,8 @@ int main(void)
                   rows[i].tag);
             check(get32(slot, 0xD4) == rows[i].ed4,
                   rows[i].tag);
-            check(mem[0x300] == rows[i].eflag, rows[i].tag);
+            check(mem[SIS_SCORE_REQUEST_ADDR] == rows[i].eflag,
+                  rows[i].tag);
             check(mem[0x11] == rows[i].elatch, rows[i].tag);
         }
         /* The snatch does NOT end the scan: $19364's stack
@@ -5285,9 +5321,10 @@ int main(void)
                                     0x260, 0x280 };
             unsigned int k;
 
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            memset(mem, 0, 0x1000u);
+            mem[SIS_SCORE_REQUEST_ADDR] = 0;
             foe_tables(mem);
+            award_tables(mem);
             put16(mem, 0x500, 4);
             slot[0x1B] = 1;
             slot[0x19] = 3;
@@ -5312,6 +5349,7 @@ int main(void)
             check(get16(slot, 0x6A) == 9, "take all 6a");
             check(get32(slot, 0xBC) == 1500u, "take all bc");
         }
+        host_release(mem);
     }
 
     {

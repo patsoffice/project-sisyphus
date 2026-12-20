@@ -234,6 +234,31 @@ CELLS = [
         "that indexing's reach, not a measured extent.",
     ),
     (
+        "sis_awarddelta",
+        0x23CD4,
+        0x22,
+        ROM,
+        "The score deltas $285B0 indexes, one word per award index, as "
+        "$285C2's `movea.l #$00023CD4,a0` states outright. THE EXTENT IS "
+        "THE NEXT TABLE: sis_awardlong begins at $23CF6, $22 further on, "
+        "so this holds at most 17 words. The indexing only reaches 15 - "
+        "$F is the largest index any caller passes, from sis_253ec - "
+        "which leaves the seventeenth word spoken for by nothing ported.",
+    ),
+    (
+        "sis_awardlong",
+        0x23CF6,
+        0x40,
+        ROM,
+        "The award longs $285B0 copies to a player's +$D4, one per award "
+        "index, from $285DE's `movea.l #$00023CF6,a0`. Sixteen longs "
+        "because the indexing reaches 15 and no further: 3 from "
+        "sis_killslot, $E and $F from sis_253ec, up to $D from sis_121b8, "
+        "and state*2+3 from the text path, where state is the level word "
+        "and so tops out at 13. The length is that reach, not a measured "
+        "extent.",
+    ),
+    (
         "sis_identity",
         0x21192,
         4,

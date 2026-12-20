@@ -460,6 +460,27 @@ let rows = [
         "density": "the nine t789 records, live from about frame 9400",
     },
     #{
+        // $285B0's award grant. Its ab_sub row exists but gets ONE call,
+        // at frame 1320 - attract grants almost nothing - so this is
+        // where the routine is actually covered, and the movie reaches
+        // it from frame 1129.
+        //
+        // AND THIS ORACLE SEES WHAT THE ab_sub ROW DECLARES PLUS THE
+        // REST. The declared witness is +$BC, +$D4 and the +$68 pair;
+        // what it cannot see is sis_accum's own write to the score
+        // request cell outside the record, which is below the stack
+        // floor and compared here. A wrong `accflag` would be invisible
+        // to the other row and caught by this one.
+        "name": "285B0",
+        "at": 0x285B0,
+        "port": "sis_award",
+        "nargs": 2,
+        "movie": "all_levels",
+        "from": 1100,
+        "probes": 40,
+        "density": "attract grants once; the movie grants throughout",
+    },
+    #{
         // $28232, the fraction banner. ADDED TO LOCALISE A DIVERGENCE
         // $28624's row could only point at, and it did so in one run.
         // That row declares three cells and saw sis_textdesc's first

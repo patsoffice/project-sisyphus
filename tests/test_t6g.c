@@ -32,9 +32,15 @@
 #define CNT396 0x151Eu
 #define QTAB 0x1520u
 #define T1TAB 0x1540u
-#define T2TAB 0x1560u
-#define T3TAB 0x1580u
-#define CNT39C 0x15A0u
+/* THE REAL CELLS. sis_award dropped `mem` and its three address
+ * arguments - the two tables are $285B0's own immediates and the flag
+ * is sis_accum's - so staging at $1560/$1580/$15A0 would test nothing
+ * about which addresses the routine reaches. All three sit below
+ * sis_h97e, so MEMSZ already spans them. The `.t2`, `.t3` and
+ * `.accflag` fields that carried them here are dead. */
+#define T2TAB SIS_AWARDDELTA_ADDR
+#define T3TAB SIS_AWARDLONG_ADDR
+#define CNT39C SIS_SCORE_REQUEST_ADDR
 #define FDE 0x15C0u
 #define TAB 0x0600u
 #define ENT 0x0700u

@@ -247,8 +247,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                         if (s6 > 0x0D)
                             s6 = 0x0D;
                         if (s6 > 6)
-                            sis_award(mem + slot, mem, d->kil.accflag,
-                                      d->kil.t2, d->kil.t3,
+                            sis_award((struct sis_player_rec *)(mem + slot),
                                       (unsigned int)s6);
                     }
                 }

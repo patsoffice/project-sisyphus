@@ -467,6 +467,37 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        // $285B0 grants an award: accumulate the indexed delta, copy the
+        // indexed long into the player's `award` at +$D4, and park
+        // flag68, flag69 and def_cur's third byte.
+        //
+        // A ONE-CALL ROW, SAID PLAINLY. Attract enters this exactly once,
+        // at frame 1320 - measured solo, because the 76-address batch
+        // census reported none at all and that is what project-
+        // sisyphus-fjtb is about. One call is thin, the way $18E6C's is;
+        // the real coverage is the oracle_effects row on the movie,
+        // which gets eight or more.
+        //
+        // WITNESSED AT TWO OFFSETS, because the effect is split. +$D4 is
+        // the award long and +$68 is the flag pair, and they are 108
+        // bytes apart, so without the offset form the only way to see
+        // both would be to read the whole record and report whatever
+        // else it churns. +$BC rides along: sis_accum folds the delta
+        // into the score there, and an award that accumulated the wrong
+        // table entry would show up nowhere else.
+        "name": "285B0",
+        "control": 0x285B0,
+        "port": "sis_award",
+        "nargs": 2,
+        "inputs": [],
+        "before": [[0, 8, 0xBC], [0, 4, 0xD4], [0, 2, 0x68]],
+        "outputs": [[0, 8, 0xBC], [0, 4, 0xD4], [0, 2, 0x68]],
+        "after": [],
+        // First fire is frame 1320, from a solo census.
+        "warmup": 1300,
+        "answer": false
+    },
+    #{
         // $18DCA advances the bouncing objects and reflects them off
         // the edges, mutating ten-byte records in place. Zero
         // arguments: the record base and the count are both instruction

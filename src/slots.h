@@ -1284,11 +1284,20 @@ void sis_diesound(const uint8_t *mem, uint32_t dis, uint32_t latch,
 int sis_unqueue(uint8_t *mem, uint32_t q, uint32_t t1, int bank,
                 int iden);
 
-/* Award: accumulate the indexed table short, set the +0xD4
- * long from the indexed table long, and set the status bytes
- * (FUN_000285b0). The index is caller-clamped to the tables. */
-void sis_award(uint8_t *slot, const uint8_t *mem, uint32_t accflag,
-               uint32_t t2, uint32_t t3, unsigned int idx);
+/* Award: accumulate the indexed delta, set `award` from the indexed
+ * long, and park the status bytes (FUN_000285b0). The index is
+ * caller-clamped to the tables, reaching 15 at most.
+ *
+ * TWO ARGUMENTS, WHICH IS WHAT THE ROM TAKES. $15C1A pushes `pea
+ * $0003` and the slot and nothing else, and $285C2 and $285DE then
+ * load $23CD4 and $23CF6 as immediates. They travelled as `t2` and
+ * `t3` through four wiring contexts and a `mem` base that none of
+ * them needed; sis_awarddelta and sis_awardlong name them now.
+ * `accflag` was never even this routine's - $285D2 pushes only the
+ * delta and the slot, so the flag is sis_accum's and sis_accum says
+ * it. The call sites all hand over a player record on the $E2
+ * stride, which the body was already casting to. */
+void sis_award(struct sis_player_rec *slot, unsigned int idx);
 
 /* Slot-kill context: queue, entry table, slot count, accum
  * flag, award tables, slot base, and the two behavior flags

@@ -26,9 +26,15 @@
 #define QCUR 0x1340u
 #define QBUF 0x1350u
 #define QCAPV 0x136Fu
-#define ACC 0x1370u
-#define AWT 0x1380u
-#define AWL 0x13B0u
+/* THE REAL CELLS, for the reason the sis_textpos block below gives:
+ * sis_award dropped `mem` and its three address arguments, so the two
+ * tables are $285B0's own immediates and the flag is sis_accum's. A
+ * fixture staging at $1370/$1380/$13B0 could not have caught a wrong
+ * table address, which is exactly what moving them is for. All three
+ * sit below sis_hudrec, so IMGSZ already spans them. */
+#define ACC SIS_SCORE_REQUEST_ADDR
+#define AWT SIS_AWARDDELTA_ADDR
+#define AWL SIS_AWARDLONG_ADDR
 #define TPREC 0x1400u
 /* THE REAL CELLS, because sis_textpos takes no context: all three are
  * instruction literals inside $18A1E and the port reads them from the

@@ -38,10 +38,28 @@ static void run_15bd0(void)
     k.q = 0x4003BCu;
     k.t1 = 0x400440u;
     k.cnt = 0x400396u;
-    k.accflag = 0x40039Cu;
-    k.t2 = 0x400410u;
-    k.t3 = 0x400418u;
     k.base = 0x400018u;
+    /* THE INTERFACE SEAM IS CLOSED, and this stages what closing it
+     * costs. gen_oracle.py's header describes `t2` and `t3` as a seam:
+     * the C port read RAM tables at $400410/$400418 where the TS reads
+     * the live ROM, so the generator pinned t2[3] and t3[3] to the real
+     * $23CD4/$23CF6 values. sis_award now reads those ROM addresses
+     * directly, which is the seam gone - both sides read the same two
+     * cells - but this replayer builds its image from the 8 KB record
+     * and nothing else, so the ROM bytes have to be planted.
+     *
+     * INDEX 3 ONLY, because that is the only index $15BD0 passes:
+     * $15C1A pushes `pea $0003`. Both values read off the running ROM
+     * at $23CDA and $23D02, and they are the same two the host fixtures
+     * assert. This is the "ROM-derived seam constants are baked into
+     * the staging spec with their ROM addresses" the file header
+     * already promises. */
+    image[0x23CD4u + 3u * 2u] = 0x03;
+    image[0x23CD4u + 3u * 2u + 1u] = 0xE8;
+    image[0x23CF6u + 3u * 4u] = 0x00;
+    image[0x23CF6u + 3u * 4u + 1u] = 0x02;
+    image[0x23CF6u + 3u * 4u + 2u] = 0x23;
+    image[0x23CF6u + 3u * 4u + 3u] = 0xAA;
     /* The two modes are arguments now, so the staged bytes go straight
      * to the call rather than through the context. */
     sis_killslot(slot, image, &k, (int)image[0x400401u],

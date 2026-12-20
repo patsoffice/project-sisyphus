@@ -1990,17 +1990,45 @@ int sis_unqueue(uint8_t *mem, uint32_t q, uint32_t t1, int bank,
     return 1;
 }
 
-void sis_award(uint8_t *slot, const uint8_t *mem, uint32_t accflag,
-               uint32_t t2, uint32_t t3, unsigned int idx)
+/* -O2, AND THIS IS THE ONE WHERE IT MATTERED. At -Os the port is
+ * SLOWER than Atari - 465 cycles against 419, 1.10x - and -O2 takes it
+ * to 307, 0.73x, for FOUR bytes of rom3.elf (38002 against 37998). The
+ * standing rule to try -O2 after measuring earned its keep here: three
+ * routines in a row before this one gained nothing from it, and this
+ * one would have shipped as a regression without it.
+ *
+ * Where it goes is the sis_accum call: -Os leaves it a real call with
+ * the delta widened and pushed, and -O2 is free to keep the index in a
+ * register across both table reads. */
+__attribute__((optimize("O2")))
+void sis_award(struct sis_player_rec *slot, unsigned int idx)
 {
-    int16_t delta = (int16_t)setup_u16(mem, t2 + (uint32_t)idx * 2u);
+    /* BOTH TABLES ARE IMMEDIATES IN THE ROM, not context, which is what
+     * the call sites settle: $15C1A pushes `pea $0003` and the slot and
+     * nothing else, so $285B0 takes TWO arguments. $285C2 and $285DE
+     * then load $23CD4 and $23CF6 with `movea.l #imm`. They rode as
+     * `t2` and `t3` through four wiring contexts that had no business
+     * carrying them. `accflag` went the same way and was never even
+     * this routine's - $285D2 pushes only the delta and the slot, so
+     * the flag belongs to sis_accum, which names it itself. */
+    int16_t delta =
+        (int16_t)at_u16(SIS_AWARDDELTA_ADDR + (uint32_t)idx * 2u);
 
-    sis_accum((struct sis_player_rec *)slot, (int32_t)delta, accflag);
-    setup_put32(slot, 0xD4, setup_u32(mem, t3 + (uint32_t)idx * 4u));
-    slot[0x70] = 0;
-    slot[0x68] = 0;
-    slot[0x69] = 0xFF;
-    slot[0xD8] = 1;
+    sis_accum(slot, (int32_t)delta, SIS_SCORE_REQUEST_ADDR);
+    wr_be32(slot->award, at_u32(SIS_AWARDLONG_ADDR + (uint32_t)idx * 4u));
+    /* +$70 IS THE THIRD BYTE OF def_cur, AND THAT IS NOT A SLIP. $285EC
+     * writes `move.b d0,$70(a2)` with D0 zero, and def_cur spans +$6E
+     * through +$71, so the ROM is clearing one byte inside the
+     * navigation cursor rather than a field of its own. A player's
+     * def_cur bytes are already known to be touched individually -
+     * $181D0 writes $FF over the FIRST one to terminate a chase in
+     * place - so this is consistent with that, not against it. Spelled
+     * as the index it is, because inventing a `flag70` beside def_cur
+     * would hide an overlap that the next reader needs to see. */
+    slot->def_cur[2] = 0;
+    slot->flag68 = 0;
+    slot->flag69 = 0xFF;
+    slot->flag_d8 = 1;
 }
 
 void sis_killslot(uint8_t *slot, uint8_t *mem, const struct sis_kill *k,
@@ -2021,7 +2049,7 @@ void sis_killslot(uint8_t *slot, uint8_t *mem, const struct sis_kill *k,
             uint8_t *s = mem + k->base + (size_t)((uint32_t)i * 0xE2u);
 
             if (s[0x18] != 2 && s[0x18] != 0)
-                sis_award(s, mem, k->accflag, k->t2, k->t3, 3);
+                sis_award((struct sis_player_rec *)s, 3);
         }
     }
 }
@@ -2948,7 +2976,7 @@ void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
         }
         setup_put16(slot, 0x6A,
                     (uint16_t)((int16_t)setup_u16(slot, 0x6A) + 3));
-        sis_award(slot, mem, t->accflag, t->t2, t->t3, 0xE);
+        sis_award((struct sis_player_rec *)slot, 0xE);
         sis_accum((struct sis_player_rec *)slot, 500, t->accflag);
         /* No early exit: $19364's stack adjust falls through to
          * the loop advance at $19368, so every record in range
@@ -4630,7 +4658,7 @@ static void respawn_slot(uint32_t slot, const struct sis_251de *t)
     setup_put16(mem, slot + 0xD2u,
                 (uint16_t)(setup_u16(mem, slot + 0xD2u) + 1u));
     mem[slot + 0x57u] = 0x65;
-    sis_award(mem + slot, mem, t->accflag, t->awtab2, t->awtab3, 0x0F);
+    sis_award((struct sis_player_rec *)(mem + slot), 0x0F);
 }
 
 /* The gate: past $EC off level 4, or below -8 on it. Not a

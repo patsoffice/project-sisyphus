@@ -802,7 +802,16 @@ struct sis_player_rec {
     /* The class byte the gate reads, signed: $160F6 takes it as
      * `int c` and w121b8.c tests it against 0. */
     uint8_t cls;             /* +$58 */
-    uint8_t unk_59[0x15];
+    uint8_t unk_59[0x0F];
+    /* THE TWO BYTES $285B0 PARKS when it grants an award: +$68 to 0 and
+     * +$69 to $FF, by $285EC and $285F4. The $FF is the same
+     * terminator-shaped value def_cur's first byte takes at $181D0, so
+     * these read as "engine fields parked, nothing in progress" rather
+     * than as counters. What consumes them is not established; the
+     * names say which routine writes them. */
+    uint8_t flag68;          /* +$68 */
+    uint8_t flag69;          /* +$69 */
+    uint8_t unk_6A[4];
     /* THE SAME NAVIGATION CURSOR THE MARBLE RECORD CARRIES, and the
      * name is deliberately the marble record's. $1815A walks the
      * attract script through a PLAYER record - both its callers,
@@ -855,7 +864,16 @@ struct sis_player_rec {
      * rose_z differently. $2571A is what plants $216AA here. The name
      * says what the target is used to tell apart and no more. */
     uint8_t shape[4];        /* +$CC */
-    uint8_t unk_D0[0x12];
+    uint8_t unk_D0[4];
+    /* THE AWARD LONG, copied straight out of sis_awardlong by $285E4's
+     * `move.l $0(a0,d0.w),$d4(a2)` - one long per award index, and the
+     * only thing $285B0 writes that is not a flag. */
+    uint8_t award[4];        /* +$D4 */
+    /* Set to 1 by $285FA at the end of the same routine, which is the
+     * last thing it does. A request bit for whatever consumes `award`;
+     * sis_accum writes its own +$BC request separately. */
+    uint8_t flag_d8;         /* +$D8 */
+    uint8_t unk_D9[9];
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, h) == 0x00);
@@ -867,7 +885,11 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_mask) == 0x37);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag68) == 0x68);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag69) == 0x69);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, def_cur) == 0x6E);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, award) == 0xD4);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag_d8) == 0xD8);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_x) == 0x74);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_y) == 0x84);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_z) == 0x94);
