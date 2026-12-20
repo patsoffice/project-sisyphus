@@ -984,30 +984,8 @@ analyze: $(MEMMAP_H)
 # under the complexity caps, so the full set holds.
 # Needs ruff on PATH (the dev shell provides it).
 lint-python:
-	ruff format --check tests/models tools blender
-	ruff check --select F,EXE001,RUF059,SIM108,PLR1730,UP034,SIM115,UP031,UP032,PLR2004,PLR0912,PLR0913,PLR0915,PLR0917,SIM102,SIM103,SIM109,SIM113 tests/models tools blender
-
-# The authoring lattice, with no Blender in the loop. The geometry is
-# derived from paint_cell in src/terrain.c, and these assert the
-# derivation against what the painter does: the row widths it narrows,
-# the count it walks, and that neighboring cells agree about the corner
-# between them. sisyphus_level/lattice.py is bpy-free so this can run
-# under plain python3, and importing through the package tests that the
-# addon's __init__ has not reached for bpy either.
-check-lattice:
-	python3 blender/tests/test_lattice.py
-
-# The half of the addon the above cannot reach: the mesh really gets
-# built, the attributes really exist and the node group really links.
-# Skips itself rather than failing when blender is absent, the way the
-# other optional-tool legs do - the dev shell does not provide it.
-check-blender:
-	@if command -v blender >/dev/null 2>&1; then \
-		blender --background --factory-startup \
-			--python blender/tests/smoke_addon.py; \
-	else \
-		echo "check-blender: skipped, no blender on PATH"; \
-	fi
+	ruff format --check tests/models tools
+	ruff check --select F,EXE001,RUF059,SIM108,PLR1730,UP034,SIM115,UP031,UP032,PLR2004,PLR0912,PLR0913,PLR0915,PLR0917,SIM102,SIM103,SIM109,SIM113 tests/models tools
 
 # Provenance audit: tripwires for the reimplementation policy
 # stated in the README. Fails on pasted decompiler output in
@@ -1210,5 +1188,4 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 .PHONY: all check check-oracle check-snapshot check-effects check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
 	check-membus clean-tests callsites candidates census wirecheck \
 	test-image clean lint-python romelf romelf-code sizediff \
-	lint-c lint-cppcheck lint-tidy analyze audit world \
-	check-lattice check-blender
+	lint-c lint-cppcheck lint-tidy analyze audit world
