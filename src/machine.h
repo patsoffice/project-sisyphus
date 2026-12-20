@@ -585,7 +585,9 @@ struct sis_10fce {
     /* No `acids`: $17234 states that base as an immediate, so
      * sis_acidall reaches it rather than being handed it. */
     const struct sis_1725a *acid;    /* $17230 through $1725A */
-    const struct sis_1912c *recs;     /* $1912C */
+    /* `.recs` STOOD HERE for $1912C and is gone with struct
+     * sis_1912c: that routine takes no context, so there was nothing
+     * for a board to wire and nothing to decline. */
     const struct sis_1844a *wave;     /* $1844A */
     const struct sis_251de *sup;      /* $251DE */
     const struct sis_13ee6 *scroll;   /* $13EE6 */

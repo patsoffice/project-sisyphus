@@ -1161,6 +1161,18 @@ CELLS = [
         "at $1A7C0 and read by the sort's compare.",
     ),
     (
+        "sis_rng",
+        0x4003A6,
+        2,
+        RAM,
+        "The LFSR seed, read and written by the rand routine itself: "
+        "$13AA2 is `move.w $004003A6.L,d0` and the store comes back to "
+        "the same absolute. Two bytes because the routine reads and "
+        "writes a WORD there. Every caller that looked like it carried "
+        "this cell - struct sis_foe's `rng`, the wave contexts - was "
+        "carrying something the callee already owns.",
+    ),
+    (
         "sis_stepx",
         0x244B6,
         0x20,

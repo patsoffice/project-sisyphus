@@ -687,13 +687,11 @@ static const struct sis_foe board_foe = {
 
 /* $1912C's record walk, gated on $400394 holding 4 - the inverse
  * of the text walk above, so the two are never both live. */
-/* ONE FIELD. The level word, the player array and its count, and the
- * record base are all reached absolutely now, and sis_199d6's three
- * publish cells went the same way - they were the display pair and the
- * height word, which two other ports had already stopped being handed. */
-static const struct sis_1912c board_recwalk = {
-    .foe = &board_foe
-};
+/* `board_recwalk` HELD ITS LAST FIELD AND IS GONE. It had come down to
+ * one - a `const struct sis_foe *` for sis_facing - and sis_facing
+ * takes no context now, every field of struct sis_foe having turned
+ * out to be a callee's own immediate or an already-named cell. So
+ * $1912C is wired by nothing and declined by nobody. */
 
 /* The spawn-record tables. The queue is the same $4003BC the
  * display list sorts and $18F46 unqueues from, so a spawn that
@@ -821,7 +819,6 @@ static const struct sis_10fce board_frame = {
     /* No `.acids`: sis_acidall reaches the array at the address
      * $17234 states as an immediate. */
     .acid = &board_acid,
-    .recs = &board_recwalk,
     .wave = &board_wave
 };
 

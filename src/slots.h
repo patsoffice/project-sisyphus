@@ -1688,19 +1688,19 @@ void sis_retry9(struct sis_t789_rec *rec);
  * whether the enemy is stopped plus a stop roll. A subtype 9
  * enemy can roll a full stop, then probe for room with the
  * twelve-try search (FUN_0001960e). */
-void sis_jitter(uint8_t *slot, const struct sis_foe *t);
+void sis_jitter(struct sis_t789_rec *rec);
 
 /* Chase: for mode 1 enemies, find the closest live slot in the
  * slot table, face toward it with the direction ladder, then
  * probe the move with the nine-try search (FUN_0001973c). The
  * count byte limits how many slots are scanned, and subtype 7
  * uses the finer quadrant ladder. */
-void sis_seek(uint8_t *slot, const struct sis_foe *t);
+void sis_seek(struct sis_t789_rec *rec);
 
 /* Behavior switch: run wander plus animation for mode 0, chase
  * plus animation for mode 1, or a fixed animation for mode 2;
  * negative modes do nothing (FUN_000194ba). */
-void sis_facing(uint8_t *slot, const struct sis_foe *t);
+void sis_facing(struct sis_t789_rec *rec);
 
 /* Marble-capture tables: display block, level byte, enemy record
  * table, sound control bytes, accumulator flag, and the two
@@ -1721,10 +1721,10 @@ struct sis_snatch {
  * first live enemy record in reach. Mark that record caught,
  * refresh its animation, play the capture sound, count the catch
  * on the marble, and award score index 0xE plus 500 points
- * (FUN_0001924e). The enemy context is needed because the caught
- * record gets fresh facing behavior. */
-void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
-                const struct sis_foe *f);
+ * (FUN_0001924e). The caught record still gets fresh facing
+ * behaviour; what changed is that sis_facing needs no context to give
+ * it, so the second parameter is gone. */
+void sis_snatch(uint8_t *slot, const struct sis_snatch *t);
 
 /* Marble-catch tables: sound control bytes, enemy record
  * table, display-global block, and level byte. */

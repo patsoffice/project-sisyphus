@@ -2761,12 +2761,16 @@ void sis_stepvel(struct sis_t789_rec *rec)
     wr_be32(rec->h.vel_y, (uint32_t)i1);
 }
 
-static uint16_t foe_rand(uint8_t *mem, uint32_t rng, uint16_t n)
+/* THE SEED IS THE RAND ROUTINE'S OWN. $13AA2 is `move.w
+ * $004003A6.L,d0` and the store comes back to the same absolute, so
+ * every context that carried an `rng` address was carrying a cell the
+ * callee already owns. sis_rng names it. */
+static uint16_t foe_rand(uint16_t n)
 {
-    uint16_t seed = setup_u16(mem, rng);
+    uint16_t seed = at_u16(SIS_RNG_ADDR);
     uint16_t r = sis_rand(&seed, n);
 
-    setup_put16(mem, rng, seed);
+    at_put16(SIS_RNG_ADDR, seed);
     return r;
 }
 
@@ -2857,9 +2861,12 @@ void sis_retry9(struct sis_t789_rec *rec)
     setup_put32(slot, 0x10, u2);
 }
 
-void sis_jitter(uint8_t *slot, const struct sis_foe *t)
+/* NO CONTEXT. $19612 reads one record off the stack and $19616 loads
+ * the rand routine as an immediate, whose seed is its own - so the
+ * `mem` and `rng` this took were both ours. */
+void sis_jitter(struct sis_t789_rec *rec)
 {
-    uint8_t *mem = t->mem;
+    uint8_t *slot = (uint8_t *)rec;
     uint16_t r;
 
     /* No mode test: $1961C goes straight to the subtype compare
@@ -2867,17 +2874,17 @@ void sis_jitter(uint8_t *slot, const struct sis_foe *t)
      * real but it lives in the caller, $194BA, which only routes
      * mode 0 here. */
     if (slot[0x25] == 7) {
-        r = foe_rand(mem, t->rng, 5);
+        r = foe_rand(5);
         slot[0x26] = (uint8_t)((slot[0x26] + r - 2) & 0xF);
     } else {
         if ((int32_t)setup_u32(slot, 0) == 0) {
-            r = foe_rand(mem, t->rng, 2);
+            r = foe_rand(2);
             slot[0x26] = (uint8_t)((r << 3) & 0xFF);
         } else {
-            r = foe_rand(mem, t->rng, 2);
+            r = foe_rand(2);
             slot[0x26] = (uint8_t)(r * 8u + 4u);
         }
-        r = foe_rand(mem, t->rng, 4);
+        r = foe_rand(4);
         if (r == 0 && slot[0x25] == 9) {
             slot[0x26] = 0x10;
             setup_put32(slot, 4, 0);
@@ -2887,22 +2894,26 @@ void sis_jitter(uint8_t *slot, const struct sis_foe *t)
     sis_retry12((struct sis_t789_rec *)slot);
 }
 
-void sis_seek(uint8_t *slot, const struct sis_foe *t)
+/* NO CONTEXT. `cnt` was $400396 and `base` was $400018, both already
+ * named, and `mem` had no other reader - so all three were ours. */
+__attribute__((optimize("O2")))
+void sis_seek(struct sis_t789_rec *rec)
 {
-    uint8_t *mem = t->mem;
+    uint8_t *slot = (uint8_t *)rec;
     uint16_t best = 0x140;
     uint8_t bi = 0;
     /* $197D0 compares the counter against the WORD at $400396
      * with a bne, which is the same cell and the same loop shape
      * sis_chase uses. A byte read here would see the word's high
      * half. */
-    uint16_t n = setup_u16(mem, t->cnt);
+    uint16_t n = at_u16(SIS_NSLOTS_ADDR);
     uint8_t i;
     int16_t sdx;
     int16_t sdy;
 
     for (i = 0; (uint16_t)i != n; i++) {
-        const uint8_t *s = mem + t->base + (size_t)((uint32_t)i * 0xE2u);
+        const uint8_t *s =
+            SIS_AT(SIS_SLOTS_ADDR + (uint32_t)i * SIS_PLAYER_STRIDE);
         uint16_t ux;
         uint16_t uy;
         uint16_t ax;
@@ -2931,7 +2942,8 @@ void sis_seek(uint8_t *slot, const struct sis_foe *t)
         }
     }
     {
-        const uint8_t *bs = mem + t->base + (size_t)((uint32_t)bi * 0xE2u);
+        const uint8_t *bs =
+            SIS_AT(SIS_SLOTS_ADDR + (uint32_t)bi * SIS_PLAYER_STRIDE);
 
         sdx = (int16_t)((int16_t)setup_u16(slot, 0x0C) -
                         (int16_t)setup_u16(bs, 0x0C));
@@ -2976,20 +2988,27 @@ void sis_seek(uint8_t *slot, const struct sis_foe *t)
     sis_retry9((struct sis_t789_rec *)slot);
 }
 
-void sis_facing(uint8_t *slot, const struct sis_foe *t)
+/* NO CONTEXT, and struct sis_foe IS GONE WITH IT. $194BC reads one
+ * record off the stack and this routine only routes by mode; the
+ * context it carried was for sis_jitter and sis_seek, which both empty
+ * out, and before that for sis_stepvel, sis_collide, sis_retry12 and
+ * sis_retry9. Eight fields, none of them this family's. */
+__attribute__((optimize("O2")))
+void sis_facing(struct sis_t789_rec *rec)
 {
-    int mode = (int)(int8_t)slot[0x1A];
+    uint8_t *slot = (uint8_t *)rec;
+    int mode = (int)(int8_t)rec->h.mode;
 
     if (mode < 0)
         return;
     if (mode == 0) {
-        sis_jitter(slot, t);
-        sis_seqpick((struct sis_t789_rec *)slot);
+        sis_jitter(rec);
+        sis_seqpick(rec);
     } else if (mode == 1) {
-        sis_seek(slot, t);
-        sis_seqpick((struct sis_t789_rec *)slot);
+        sis_seek(rec);
+        sis_seqpick(rec);
     } else if (mode == 2) {
-        int sub = (int)(int8_t)slot[0x25];
+        int sub = (int)(int8_t)rec->kind;
 
         if (sub == 7)
             setup_put32(slot, 0x1C, 0x00021F8Au);
@@ -3000,8 +3019,9 @@ void sis_facing(uint8_t *slot, const struct sis_foe *t)
     }
 }
 
-void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
-                const struct sis_foe *f)
+/* THE `f` PARAMETER IS GONE: it was a struct sis_foe for sis_facing,
+ * which takes no context now. Its own `t` stays. */
+void sis_snatch(uint8_t *slot, const struct sis_snatch *t)
 {
     uint8_t *mem = t->mem;
     uint8_t i;
@@ -3032,7 +3052,7 @@ void sis_snatch(uint8_t *slot, const struct sis_snatch *t,
         mem[r + 0x1Au] = 2;
         setup_put32(mem, r, 0);
         setup_put32(mem, r + 4, 0);
-        sis_facing(mem + r, f);
+        sis_facing((struct sis_t789_rec *)(mem + r));
         if (mem[r + 0x25u] == 9) {
             setup_put32(mem, r + 0x1Cu, 0x00021EFEu);
             sis_sound(t->dis, t->latch, 0x5C);
@@ -3563,7 +3583,7 @@ void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
             }
         }
         if (mem[t->go] == 0 && found) {
-            int r = (int)foe_rand(mem, t->rng, 4);
+            int r = (int)foe_rand(4);
 
             setup_put32(mem, t->go64,
                         setup_u32(mem, t->t6 + (uint32_t)r * 4u));

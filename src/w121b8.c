@@ -135,7 +135,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
             sis_rbab2(mem, slot, r);
         if (sis_1881c(mem, slot, d) != 0)
             sis_rbab2(mem, slot, r);
-        sis_snatch(mem + slot, &d->snt, &d->foe);
+        sis_snatch(mem + slot, &d->snt);
         sis_holes(mem + slot, &d->hol);
         if (mem[slot + 0x1Au] == 0x0Bu)
             return;

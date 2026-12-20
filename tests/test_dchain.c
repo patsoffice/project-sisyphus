@@ -392,7 +392,10 @@ static void dbase(void)
 #define NT018 SIS_SOLIDMAP_ADDR
 #define NT118 SIS_STEPX_ADDR
 #define NT218 SIS_STEPY_ADDR
-#define NRAND18 0x13D0u
+/* The real seed: $13AA2 reads $4003A6 as an absolute inside the rand
+ * routine, so no context carries it and a copy here is read by
+ * nothing. sis_rng names it. */
+#define NRAND18 SIS_RNG_ADDR
 #define NSCR18 0x13D2u
 #define NM1418 0x13E0u
 #define NHREC18 0x1408u
@@ -1598,21 +1601,19 @@ int main(void)
 #define XCNT SIS_NSLOTS_ADDR
 #define XRECS (SIS_CELLS_ADDR + 0xDF4u)
 #define XSEQ 0x700u
-        static struct sis_foe foe;
-        static struct sis_1912c w;
+        /* NO CONTEXTS. struct sis_1912c held one field, a struct
+         * sis_foe * for sis_facing, and struct sis_foe held eight that
+         * all turned out to be callees' own - so both are gone and
+         * this routine takes nothing, which is what $1912C takes. Note
+         * XRECS above was ALREADY the real base. */
         unsigned int k;
-
-        memset(&foe, 0, sizeof foe);
-        foe.mem = mem;
-        memset(&w, 0, sizeof w);
-        w.foe = &foe;
 
         /* j0: a shut gate touches nothing, counter included. */
         memset(mem, 0, MEMSZ);
         put16(XCNT, 1);
         mem[XRECS + 0x18u] = 1;
         mem[XRECS + 0x24u] = 5;
-        sis_1912c(&w);
+        sis_1912c();
         check(mem[XRECS + 0x24u] == 5, "X0 a shut gate touches nothing");
 
         /* j1: open, but a dead record is skipped. */
@@ -1620,7 +1621,7 @@ int main(void)
         put16(XGATE, 4);
         put16(XCNT, 1);
         mem[XRECS + 0x24u] = 5;
-        sis_1912c(&w);
+        sis_1912c();
         check(mem[XRECS + 0x24u] == 5, "X1 a dead record is skipped");
 
         /* j2 and j3: the scan's one flag reaches +0x1A, clear
@@ -1631,7 +1632,7 @@ int main(void)
         mem[XRECS + 0x18u] = 1;
         mem[XRECS + 0x1Au] = 5;
         put32(XRECS + 0x1Cu, XSEQ);
-        sis_1912c(&w);
+        sis_1912c();
         check(mem[XRECS + 0x1Au] == 0, "X2 no match clears the mode");
         check(mem[XRECS + 0x24u] == 1, "X2 the counter bumps");
 
@@ -1644,7 +1645,7 @@ int main(void)
         mem[XRECS + 0x18u] = 1;
         mem[XRECS + 0x1Au] = 5;
         put32(XRECS + 0x1Cu, XSEQ);
-        sis_1912c(&w);
+        sis_1912c();
         check(mem[XRECS + 0x1Au] == 1, "X3 a match sets the mode");
 
         /* j4: mode 2 keeps itself whatever the scan said. */
@@ -1657,7 +1658,7 @@ int main(void)
         mem[XRECS + 0x18u] = 1;
         mem[XRECS + 0x1Au] = 2;
         put32(XRECS + 0x1Cu, XSEQ);
-        sis_1912c(&w);
+        sis_1912c();
         check(mem[XRECS + 0x1Au] == 2, "X4 mode 2 is kept");
 
         /* j5: mode 1's limit is 1, so the counter clears at
@@ -1671,7 +1672,7 @@ int main(void)
         mem[XRECS + 0x18u] = 1;
         mem[XRECS + 0x1Au] = 1;
         put32(XRECS + 0x1Cu, XSEQ);
-        sis_1912c(&w);
+        sis_1912c();
         check(mem[XRECS + 0x24u] == 0, "X5 mode 1 clears the counter");
 
         /* j6: +0x25 of 7 with mode 2 only advances the pointer. */
@@ -1683,7 +1684,7 @@ int main(void)
         mem[XRECS + 0x24u] = 3;
         mem[XRECS + 0x25u] = 7;
         put32(XRECS + 0x1Cu, XSEQ);
-        sis_1912c(&w);
+        sis_1912c();
         check(get32(XRECS + 0x1Cu) == XSEQ + 4u,
               "X6 mode 2 advances the pointer");
 
@@ -1698,7 +1699,7 @@ int main(void)
         put32(XRECS + 0x1Cu, XSEQ);
         put32(XRECS, 0x10000u);
         put32(XRECS + 0x0Cu, 0x40000u);
-        sis_1912c(&w);
+        sis_1912c();
         check(get32(XRECS + 0x0Cu) == 0x50000u,
               "X7 the fold moves the position");
         check(get32(XRECS + 0x1Cu) == XSEQ, "X7 the pointer stays put");
@@ -1713,7 +1714,7 @@ int main(void)
         mem[XRECS + k * 0x28u + 0x18u] = 1;
         mem[XRECS + k * 0x28u + 0x1Au] = 5;
         put32(XRECS + k * 0x28u + 0x1Cu, XSEQ);
-        sis_1912c(&w);
+        sis_1912c();
         check(mem[XRECS + k * 0x28u + 0x24u] == 1,
               "X8 the ninth record is walked");
     }

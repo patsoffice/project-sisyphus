@@ -650,7 +650,7 @@ static int walk_step(struct sis_t789_rec *r)
  * first attempt at one read 0.03x by costing our gate check against
  * Atari's full walk. */
 __attribute__((optimize("O2")))
-void sis_1912c(const struct sis_1912c *t)
+void sis_1912c(void)
 {
     struct sis_t789_rec *tab =
         (struct sis_t789_rec *)SIS_AT(SIS_T789_ADDR);
@@ -690,16 +690,16 @@ void sis_1912c(const struct sis_1912c *t)
             if (r->kind != 7u) {
                 if (walk_step(r)) {
                     walk_fold(r);
-                    sis_facing((uint8_t *)r, t->foe);
+                    sis_facing(r);
                 }
             } else if (r->h.mode == 2u) {
                 if (walk_step(r))
-                    sis_facing((uint8_t *)r, t->foe);
+                    sis_facing(r);
             } else {
                 walk_fold(r);
                 r->h.spawn_attr = (uint8_t)(r->h.spawn_attr + 1u);
                 if ((int8_t)r->h.spawn_attr >= 4) {
-                    sis_facing((uint8_t *)r, t->foe);
+                    sis_facing(r);
                     r->h.spawn_attr = 0;
                 }
             }
@@ -1016,7 +1016,7 @@ void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t)
         dchain_put32(mem, r + 0x04u, 0);
         dchain_put32(mem, r, 0);
         mem[r + 0x1Bu] = 0;
-        sis_facing(mem + r, &t->foe);
+        sis_facing((struct sis_t789_rec *)(mem + r));
         sis_199d6((struct sis_t789_rec *)(mem + r));
         sis_spawnrec((int)(int8_t)mem[r + 0x25u],
                      (int)(int8_t)mem[r + 0x19u], &t->spawn);

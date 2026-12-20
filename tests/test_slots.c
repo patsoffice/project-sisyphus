@@ -5049,10 +5049,14 @@ int main(void)
     }
 
     {
-        /* Wander: subtype 7 turns narrowly, other subtypes pick
-         * a facing pair by motion, and subtype 9 can roll a
-         * full stop. The seed walks are pinned too. */
-        static uint8_t mem[0x1000];
+        /* Wander: kind 7 turns narrowly, other kinds pick a facing
+         * pair by motion, and kind 9 can roll a full stop. The seed
+         * walks are pinned too.
+         *
+         * NO CONTEXT: struct sis_foe is gone, every field of it having
+         * been a callee's own. The RNG seed is sis_rng, the rand
+         * routine's own absolute at $13AA2. */
+        uint8_t *mem = host_image();
         /* NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) */
         static const struct {
             const char *tag;
@@ -5088,19 +5092,17 @@ int main(void)
 
         for (i = 0; i < 6; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
-                                 0x800, 0x200, 0x220, 0x240 };
 
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            memset(mem, 0, 0x1000u);
+            memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
             foe_tables(mem);
-            put16(mem, 0x600, rows[i].seed);
+            put16(mem, SIS_RNG_ADDR, rows[i].seed);
             slot[0x1A] = rows[i].mode;
             slot[0x25] = rows[i].sub;
             put32(slot, 0, rows[i].vx);
             put32(slot, 0x0C, 0x02D00000u);
             put32(slot, 0x10, 0x02D80000u);
-            sis_jitter(slot, &f);
+            sis_jitter((struct sis_t789_rec *)slot);
             check(slot[0x26] == rows[i].eidx, rows[i].tag);
             check(get32(slot, 0) == rows[i].evx, rows[i].tag);
             check(get32(slot, 4) == rows[i].evy, rows[i].tag);
@@ -5108,14 +5110,16 @@ int main(void)
                   rows[i].tag);
             check(get32(slot, 0x10) == 0x02D80000u,
                   rows[i].tag);
-            check(get16(mem, 0x600) == rows[i].eseed,
+            check(get16(mem, SIS_RNG_ADDR) == rows[i].eseed,
                   rows[i].tag);
         }
+        host_release(mem);
     }
     {
         /* Chase: the closest live slot sets the facing ladder,
-         * then the nine-try search probes the move. */
-        static uint8_t mem[0x1000];
+         * then the nine-try search probes the move. The big image:
+         * sis_seek reads the slot base and count absolutely. */
+        uint8_t *mem = host_image();
         static const struct {
             const char *tag;
             uint8_t sub;
@@ -5135,26 +5139,28 @@ int main(void)
 
         for (i = 0; i < 3; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
-                                 0x800, 0x200, 0x220, 0x240 };
 
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            memset(mem, 0, 0x1000u);
+            memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
+            memset(mem + SIS_SLOTS_ADDR, 0,
+                   (size_t)2u * SIS_PLAYER_STRIDE);
             foe_tables(mem);
-            /* A WORD: $197D0 compares the walk's
-             * counter against the whole $400396
-             * cell with a bne. */
-            put16(mem, 0x610, 3);
-            mem[0x700 + 0x18] = 1;
-            put32(mem, 0x700 + 0x0C, rows[i].s0x);
-            put32(mem, 0x700 + 0x10, rows[i].s0y);
-            mem[0x700 + 0xE2 + 0x18] = 1;
-            put32(mem, 0x700 + 0xE2 + 0x0C, 0x02E00000u);
-            put32(mem, 0x700 + 0xE2 + 0x10, 0x02E00000u);
+            /* A WORD: $197D0 compares the walk's counter against the
+             * whole $400396 cell with a bne. The count and the slot
+             * base are the real cells - sis_seek reads them itself. */
+            put16(mem, SIS_NSLOTS_ADDR, 3);
+            mem[SIS_SLOTS_ADDR + 0x18] = 1;
+            put32(mem, SIS_SLOTS_ADDR + 0x0C, rows[i].s0x);
+            put32(mem, SIS_SLOTS_ADDR + 0x10, rows[i].s0y);
+            mem[SIS_SLOTS_ADDR + SIS_PLAYER_STRIDE + 0x18] = 1;
+            put32(mem, SIS_SLOTS_ADDR + SIS_PLAYER_STRIDE + 0x0C,
+                  0x02E00000u);
+            put32(mem, SIS_SLOTS_ADDR + SIS_PLAYER_STRIDE + 0x10,
+                  0x02E00000u);
             slot[0x25] = rows[i].sub;
             put32(slot, 0x0C, 0x02D00000u);
             put32(slot, 0x10, 0x02D80000u);
-            sis_seek(slot, &f);
+            sis_seek((struct sis_t789_rec *)slot);
             check(slot[0x26] == rows[i].eidx, rows[i].tag);
             check(get32(slot, 0) == rows[i].evx, rows[i].tag);
             check(get32(slot, 4) == 0u, rows[i].tag);
@@ -5163,13 +5169,14 @@ int main(void)
             check(get32(slot, 0x10) == 0x02D80000u,
                   rows[i].tag);
         }
+        host_release(mem);
     }
 
     {
         /* Behavior switch: negative modes rest, mode 0
          * wanders, mode 1 chases, and mode 2 writes the
-         * subtype sequence directly. */
-        static uint8_t mem[0x1000];
+         * kind's sequence directly. No context. */
+        uint8_t *mem = host_image();
         /* Field order follows the prose comment above, not packed
          * layout; this struct is local test data, never memcpy'd or
          * put on a hot path, so the extra padding costs nothing.
@@ -5204,13 +5211,14 @@ int main(void)
 
         for (i = 0; i < 7; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
-                                 0x800, 0x200, 0x220, 0x240 };
 
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            memset(mem, 0, 0x1000u);
+            memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
+            memset(mem + SIS_SLOTS_ADDR, 0,
+                   (size_t)2u * SIS_PLAYER_STRIDE);
+            put16(mem, SIS_NSLOTS_ADDR, 0);
             foe_tables(mem);
-            put16(mem, 0x600, rows[i].seed);
+            put16(mem, SIS_RNG_ADDR, rows[i].seed);
             slot[0x1A] = (uint8_t)rows[i].mode;
             slot[0x25] = rows[i].sub;
             put32(slot, 0, rows[i].vx);
@@ -5218,17 +5226,18 @@ int main(void)
             put32(slot, 0x10, 0x02D80000u);
             put32(slot, 0x1C, 0x1234u);
             if (rows[i].chase) {
-                put16(mem, 0x610, 1);
-                mem[0x700 + 0x18] = 1;
-                put32(mem, 0x700 + 0x0C, 0x02D50000u);
-                put32(mem, 0x700 + 0x10, 0x02DA0000u);
+                put16(mem, SIS_NSLOTS_ADDR, 1);
+                mem[SIS_SLOTS_ADDR + 0x18] = 1;
+                put32(mem, SIS_SLOTS_ADDR + 0x0C, 0x02D50000u);
+                put32(mem, SIS_SLOTS_ADDR + 0x10, 0x02DA0000u);
             }
-            sis_facing(slot, &f);
+            sis_facing((struct sis_t789_rec *)slot);
             check(slot[0x26] == rows[i].eidx, rows[i].tag);
             check(get32(slot, 0x1C) == rows[i].eseq,
                   rows[i].tag);
             check(get32(slot, 0) == rows[i].evx, rows[i].tag);
         }
+        host_release(mem);
     }
     {
         /* Marble capture: on level 4 a catcher takes the first
@@ -5289,9 +5298,10 @@ int main(void)
 
         for (i = 0; i < 8; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
-                                 0x800, 0x200, 0x220, 0x240 };
-            struct sis_snatch s = { mem, 0x100, 0x500, 0x800,
+            /* No struct sis_foe: sis_facing takes no context. `.rec`
+             * is the real t789 base, since sis_snatch's own walk has
+             * to agree with the one sis_collide does. */
+            struct sis_snatch s = { mem, 0x100, 0x500, F_T789,
                                     0x10, 0x11, 0x300,
                                     0x260, 0x280 };
 
@@ -5310,24 +5320,27 @@ int main(void)
             mem[0x300] = 0;
             put16(mem, 0x100 + 0x26, rows[i].p90);
             put16(mem, 0x100 + 0x28, rows[i].p92);
-            mem[0x800 + 0x18] = rows[i].live;
-            mem[0x800 + 0x1A] = rows[i].mode;
-            mem[0x800 + 0x25] = rows[i].sub;
-            put16(mem, 0x800 + 0x0C, 100);
-            put16(mem, 0x800 + 0x10, 200);
-            mem[0x800 + 0x19] = 0x20;
+            memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
+            mem[F_T789 + 0x18] = rows[i].live;
+            mem[F_T789 + 0x1A] = rows[i].mode;
+            mem[F_T789 + 0x25] = rows[i].sub;
+            put16(mem, F_T789 + 0x0C, 100);
+            put16(mem, F_T789 + 0x10, 200);
+            mem[F_T789 + 0x19] = 0x20;
             if (rows[i].second) {
-                mem[0x828 + 0x18] = 1;
-                mem[0x828 + 0x1A] = 0;
-                mem[0x828 + 0x25] = 9;
-                put16(mem, 0x828 + 0x0C, 100);
-                put16(mem, 0x828 + 0x10, 200);
-                mem[0x828 + 0x19] = 0x20;
+                uint32_t r2 = F_T789 + SIS_T789_STRIDE;
+
+                mem[r2 + 0x18] = 1;
+                mem[r2 + 0x1A] = 0;
+                mem[r2 + 0x25] = 9;
+                put16(mem, r2 + 0x0C, 100);
+                put16(mem, r2 + 0x10, 200);
+                mem[r2 + 0x19] = 0x20;
             }
-            sis_snatch(slot, &s, &f);
-            check(mem[0x800 + 0x1A] == rows[i].emode,
+            sis_snatch(slot, &s);
+            check(mem[F_T789 + 0x1A] == rows[i].emode,
                   rows[i].tag);
-            check(get32(mem, 0x800 + 0x1C) == rows[i].eseq,
+            check(get32(mem, F_T789 + 0x1C) == rows[i].eseq,
                   rows[i].tag);
             check(get32(slot, 0xBC) == rows[i].ebc,
                   rows[i].tag);
@@ -5344,9 +5357,10 @@ int main(void)
          * its first catch, so the two scans differ.) */
         {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
-                                 0x800, 0x200, 0x220, 0x240 };
-            struct sis_snatch s = { mem, 0x100, 0x500, 0x800,
+            /* No struct sis_foe: sis_facing takes no context. `.rec`
+             * is the real t789 base, since sis_snatch's own walk has
+             * to agree with the one sis_collide does. */
+            struct sis_snatch s = { mem, 0x100, 0x500, F_T789,
                                     0x10, 0x11, 0x300,
                                     0x260, 0x280 };
             unsigned int k;
@@ -5362,8 +5376,9 @@ int main(void)
             put32(slot, 0xBC, 0);
             put16(mem, 0x100 + 0x26, 102);
             put16(mem, 0x100 + 0x28, 203);
+            memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
             for (k = 0; k < 3; k++) {
-                uint32_t r = 0x800u + k * 0x28u;
+                uint32_t r = F_T789 + k * SIS_T789_STRIDE;
 
                 mem[r + 0x18u] = 1;
                 mem[r + 0x1Au] = 0;
@@ -5372,10 +5387,12 @@ int main(void)
                 put16(mem, r + 0x10u, 200);
                 mem[r + 0x19u] = 0x20;
             }
-            sis_snatch(slot, &s, &f);
-            check(mem[0x800 + 0x1A] == 2, "take all 0");
-            check(mem[0x828 + 0x1A] == 2, "take all 1");
-            check(mem[0x850 + 0x1A] == 2, "take all 2");
+            sis_snatch(slot, &s);
+            check(mem[F_T789 + 0x1A] == 2, "take all 0");
+            check(mem[F_T789 + SIS_T789_STRIDE + 0x1A] == 2,
+                  "take all 1");
+            check(mem[F_T789 + 2u * SIS_T789_STRIDE + 0x1A] == 2,
+                  "take all 2");
             check(get16(slot, 0x6A) == 9, "take all 6a");
             check(get32(slot, 0xBC) == 1500u, "take all bc");
         }
@@ -6329,7 +6346,10 @@ int main(void)
         mem[0x800 + 0x1B] = 4;
         mem[0x800 + 0xE2 + 0x18] = 1;
         mem[0x800 + 0xE2 + 0x1B] = 2;
-        put16(mem, 0x100, 0x1234);
+        /* The real seed: this routine draws through the same wrapper
+         * sis_jitter does, and the rand routine owns $4003A6. `.rng`
+         * in the context below is dead. */
+        put16(mem, SIS_RNG_ADDR, 0x1234);
         sis_spawn3(mem, &st);
         check(mem[0x340] == 1, "sw go");
         check(get32(mem, 0x344) == 0x9C0u, "sw go64");
@@ -6341,7 +6361,7 @@ int main(void)
         check(get16(mem, 0x292) == 0x268, "sw puby");
         check(get16(mem, 0x500 + 7 * 0x10 + 2) == 0x50,
               "sw w7");
-        check(get16(mem, 0x100) == 0x91A2, "sw seed");
+        check(get16(mem, SIS_RNG_ADDR) == 0x91A2, "sw seed");
         check(get16(mem, 0x500 + 24 * 0x10 + 2) == 0xFFFFu,
               "sw ovf");
         /* With no live marble the table tears down. */

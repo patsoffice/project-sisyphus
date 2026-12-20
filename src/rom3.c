@@ -137,6 +137,11 @@ int32_t rom3_19460(int32_t x, int32_t y);
 int32_t rom3_193d8(uint32_t rec, int32_t x, int32_t y);
 int32_t rom3_1937c(uint32_t rec);
 void rom3_19976(uint32_t rec);
+void rom3_1960e(uint32_t rec);
+void rom3_19692(uint32_t rec);
+void rom3_1973c(uint32_t rec);
+void rom3_198bc(uint32_t rec);
+void rom3_194ba(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2475,22 +2480,26 @@ __attribute__((section(".rom3_shim"))) void rom3_17230(void)
  * because nothing established an alternative. Filed as
  * project-sisyphus-bb80, which proposes teaching ab_cycles the same
  * `movie` field oracle_effects now takes. */
-static const struct sis_foe rom3_recfoe = {
-    ROM3_MEM,
-    /* $4003A6 HAS NO MAP CELL, the same literal rom3_coinflip above
-     * carries and for the same reason. */
-    0x4003A6u,
-    SIS_SLOTS_ADDR, SIS_NSLOTS_ADDR,
-    SIS_CELLS_ADDR + 0xDF4u, 0x24496u, 0x244B6u, 0x244D6u
-};
-
-static const struct sis_1912c rom3_recwalk = {
-    .foe = &rom3_recfoe
-};
-
+/* `rom3_recfoe` AND `rom3_recwalk` ARE GONE, and what they held is the
+ * best evidence that struct sis_foe was never this family's. The eight
+ * fields were spelled out here as literals - $4003A6, SIS_SLOTS_ADDR,
+ * SIS_NSLOTS_ADDR, SIS_CELLS_ADDR + $DF4, $24496, $244B6 and $244D6 -
+ * and every one has since been shown to be a CALLEE's own operand or a
+ * cell that was already named:
+ *
+ *   $4003A6              the rand routine's absolute at $13AA2, and it
+ *                        has a map cell now, sis_rng
+ *   SIS_SLOTS_ADDR       already named; sis_seek reads it directly
+ *   SIS_NSLOTS_ADDR      likewise, the count word
+ *   SIS_CELLS_ADDR+$DF4  $193E8's immediate, the nine t789 records
+ *   $24496               $1949C's, now sis_solidmap
+ *   $244B6, $244D6       $19984's and $1999C's, now sis_stepx/stepy
+ *
+ * So the wiring was right about the ADDRESSES all along and wrong only
+ * about whose they were. */
 __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
 {
-    sis_1912c(&rom3_recwalk);
+    sis_1912c();
 }
 
 /* $28232, THE FRACTION BANNER. All eight of its addresses are ROM
@@ -2767,6 +2776,84 @@ __attribute__((section(".rom3_shim"))) void rom3_19976(uint32_t rec)
 {
     sis_stepvel((struct sis_t789_rec *)ROM3_SLOT(rec));
 }
+
+/* $1960E, $1973C AND $194BA: wander, chase, and the mode switch that
+ * routes between them. The rest of the t789 movement family, and the
+ * three that emptied struct sis_foe out completely.
+ *
+ * EIGHT FIELDS, NONE OF THEM THIS FAMILY'S. The two step tables and
+ * the solid map are $19976's and $19460's immediates; the record array
+ * is $193E8's; the slot base and the count word were already named
+ * cells that sis_seek now reads directly; and the RNG seed is the rand
+ * routine's own absolute at $13AA2, which sis_rng names. rom3.c's own
+ * wiring had every one of those addresses written out as a literal -
+ * so the wiring was right about the addresses all along and wrong only
+ * about whose they were.
+ *
+ * AND IT COST $1912C ITS CONTEXT. struct sis_1912c held exactly one
+ * field, a struct sis_foe * for sis_facing, so that routine - already
+ * substituted - now takes nothing and can no longer be DECLINED. The
+ * pending list in sis_10fce is one shorter, which is the second time
+ * that has happened for this reason after $189E2. */
+__attribute__((section(".rom3_shim"))) void rom3_1960e(uint32_t rec)
+{
+    sis_jitter((struct sis_t789_rec *)ROM3_SLOT(rec));
+}
+
+/* $198BC READ 2.15x AND THE PORT WAS INNOCENT. Worth keeping because
+ * of how the figure was cleared rather than because of the figure.
+ *
+ * $198BC came in at 2.15x against its sibling $19692's 0.79x - the
+ * same search with a nine-round budget instead of twelve. -O2 moved it
+ * by 22 cycles, so not codegen. Reading $0198C4 through $019974 beside
+ * sis_retry9 found no structural difference either: the $10 facing
+ * guard, the position save, the kind-7 step of 1 or 4, the `subq.b
+ * #4`, the `(b & 3)` gate, the `& $0F` wrap, the compare against the
+ * saved facing, the `#$09` bound, and the position restore on EVERY
+ * exit including success - $019968 and $32C44 store the same two
+ * longs. And $19692 ruled out the shared callees by using them at
+ * 0.79x.
+ *
+ * COUNTING THE ROUNDS IS WHAT FOUND IT, which reading more code never
+ * would have: 20 rounds for Atari against 0 for ours, with the record
+ * pointer printing as $0. cycles_planted.rhai planted a return sentinel
+ * and NO ARGUMENTS - correct for $1912C and $1844A, which take none,
+ * and silently wrong for every routine here that takes a record. Both
+ * sides got the same garbage, so the harness looked honest; a ratio
+ * between two garbage paths is still not a measurement.
+ *
+ * WITH A REAL RECORD PLANTED, $198BC is 0.80x, $1973C 0.82x and $194BA
+ * 0.88x. The harness takes `args` now. The general lesson is the one
+ * the fixtures keep teaching from the other direction: a measurement
+ * that both sides agree on can still be measuring nothing. */
+
+/* THE TWO PLACEMENT SEARCHES, substituted to find out where $1973C's
+ * cost is. sis_seek measured 1.89x and -O2 moved it by 22 cycles, so
+ * the figure is structural rather than codegen - and its whole body
+ * past the slot scan is one call to sis_retry9, whose own body is nine
+ * rounds of sis_stepvel and sis_collide. Measuring these two separates
+ * the scan from the search. Both take one record and no context,
+ * which $19696 and $198BE confirm. */
+__attribute__((section(".rom3_shim"))) void rom3_19692(uint32_t rec)
+{
+    sis_retry12((struct sis_t789_rec *)ROM3_SLOT(rec));
+}
+
+__attribute__((section(".rom3_shim"))) void rom3_198bc(uint32_t rec)
+{
+    sis_retry9((struct sis_t789_rec *)ROM3_SLOT(rec));
+}
+
+__attribute__((section(".rom3_shim"))) void rom3_1973c(uint32_t rec)
+{
+    sis_seek((struct sis_t789_rec *)ROM3_SLOT(rec));
+}
+
+__attribute__((section(".rom3_shim"))) void rom3_194ba(uint32_t rec)
+{
+    sis_facing((struct sis_t789_rec *)ROM3_SLOT(rec));
+}
+
 
 /* $2BC5C IS NOT A CANDIDATE, AND NOT FOR ANY OF THE USUAL REASONS. It
  * is the densest unsubstituted entry in the set - 462 attract calls

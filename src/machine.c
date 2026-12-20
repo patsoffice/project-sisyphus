@@ -959,10 +959,12 @@ void sis_10fce(const struct sis_10fce *t)
         sis_acidall(t->acid);
     else
         sis_pend(t->pend, SIS_PEND_17230);
-    if (t->recs != NULL)
-        sis_1912c(t->recs);
-    else
-        sis_pend(t->pend, SIS_PEND_1912C);
+    /* NO GATE: sis_1912c takes no context, so there is nothing left to
+     * decline. The `recs` pointer existed to be NULL on a board that
+     * had not wired struct sis_1912c's one field, and that field went
+     * when sis_facing stopped needing one. Called the way sis_palclear
+     * is. */
+    sis_1912c();
     if (t->pub != NULL)
         sis_19baa(mem, t->pub);
     else

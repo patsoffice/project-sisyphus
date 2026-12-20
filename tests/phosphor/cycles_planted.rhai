@@ -21,6 +21,27 @@
 // and no cycle count, and the machine exposes no cycle counter either.
 // m.step() steps ONE CYCLE - ab_cycles.rhai's own wrapper split depends
 // on that - so counting steps to the sentinel IS the cost.
+//
+// THE ARGUMENTS ARE PLANTED TOO, AND THEY DID NOT USED TO BE. This file
+// began with $1912C and $1844A, which take NO arguments, so planting a
+// return sentinel and nothing else was complete - and the omission was
+// invisible. The t789 movement family then arrived, every one of which
+// takes a record pointer, and each read its argument from whatever the
+// snapshot left at CALL_SP+4. That was ZERO, so nine routines were
+// costed walking a record at address 0.
+//
+// IT LOOKED LIKE A PORT BUG, which is how it was found: $198BC read
+// 2.15x against its sibling $19692's 0.79x, the two being the same
+// search with a different budget. Reading both disassemblies side by
+// side ruled out the loop - same guard, same `(b & 3)` gate, same
+// `& $0F` wrap, same `#$09` bound, same restore on every exit - and
+// $19692 ruled out the shared callees. Counting the rounds is what
+// found it: 20 for Atari and 0 for ours from the same plant, with the
+// record pointer printing as $0. A ratio between two garbage paths is
+// not a measurement, however equal the garbage.
+//
+// So a row carries `args`, a list of longs pushed above the sentinel in
+// call order, and a row that takes none says so by leaving it out.
 
 const SET_STOCK = "build/romset-stock";
 const SET_MOD = "build/romset-mod";
@@ -37,6 +58,11 @@ const SENTINEL = 0x3FFFFE;
 // longest costed here is under 6000 cycles; 200000 is four frames of
 // 68010 and leaves no doubt.
 const CEILING = 200000;
+
+// Record 0 of the nine t789 records, sis_cells + $DF4. $193E8 loads
+// that base as an immediate, and the memmap overlap check is what
+// established it lives inside sis_cells rather than owning a cell.
+const T789_REC = 0x401890;
 
 let rows = [
     #{
@@ -59,8 +85,11 @@ let rows = [
         // the demo plays level 1 and these enemies are not there. Same
         // consequence either way: no pairing, so no ab_cycles row.
         // Shares $1912C's window, firing from frame 9183.
+        // ITS 0.82x WAS MEASURED WITHOUT AN ARGUMENT and is withdrawn:
+        // this routine takes a record and got whatever was at CALL_SP+4,
+        // which was zero. The figure below is from a real record.
         "name": "1953E", "at": 0x1953E, "shim": "rom3_1953e",
-        "from": 9040,
+        "from": 9040, "args": [global::T789_REC],
     },
     #{
         // The display-queue splice. Movie-only like $1953E, and the
@@ -69,24 +98,51 @@ let rows = [
         "name": "18F46", "at": 0x18F46, "shim": "rom3_18f46",
         "from": 2110,
     },
-    /* The t789 movement family, all four movie-only on $1953E's
-     * window. Measured here for the same reason $1953E is: attract
-     * never enters them, so ab_cycles has no pair of builds to run. */
+    /* THE t789 MOVEMENT FAMILY, all movie-only on $1953E's window, and
+     * all of them take a RECORD - which is what forced `args` into this
+     * file. T789_REC is record 0 of the nine, at sis_cells + $DF4,
+     * which the movie has live from about frame 9400; the level word
+     * reads 4 at the 9040 warmup these rows use.
+     *
+     * The two coordinates for $19460 and $193D8 are a map point inside
+     * the 16-by-16 grid rather than outside it, so the solid test takes
+     * its computed arm and not the range-check shortcut - the same
+     * check routines.rhai makes before trusting a row. */
     #{
         "name": "19460", "at": 0x19460, "shim": "rom3_19460",
-        "from": 9040,
+        "from": 9040, "args": [0x2D0, 0x2D8],
     },
     #{
         "name": "193D8", "at": 0x193D8, "shim": "rom3_193d8",
-        "from": 9040,
+        "from": 9040, "args": [global::T789_REC, 0x2D0, 0x2D8],
     },
     #{
         "name": "1937C", "at": 0x1937C, "shim": "rom3_1937c",
-        "from": 9040,
+        "from": 9040, "args": [global::T789_REC],
     },
     #{
         "name": "19976", "at": 0x19976, "shim": "rom3_19976",
-        "from": 9040,
+        "from": 9040, "args": [global::T789_REC],
+    },
+    #{
+        "name": "1960E", "at": 0x1960E, "shim": "rom3_1960e",
+        "from": 9040, "args": [global::T789_REC],
+    },
+    #{
+        "name": "19692", "at": 0x19692, "shim": "rom3_19692",
+        "from": 9040, "args": [global::T789_REC],
+    },
+    #{
+        "name": "198BC", "at": 0x198BC, "shim": "rom3_198bc",
+        "from": 9040, "args": [global::T789_REC],
+    },
+    #{
+        "name": "1973C", "at": 0x1973C, "shim": "rom3_1973c",
+        "from": 9040, "args": [global::T789_REC],
+    },
+    #{
+        "name": "194BA", "at": 0x194BA, "shim": "rom3_194ba",
+        "from": 9040, "args": [global::T789_REC],
     },
 ];
 
@@ -100,8 +156,15 @@ fn belong(v) {
 
 // Plant one call and return the cycles it took, or -1 if it never
 // reached the sentinel.
-fn cost(m, entry) {
-    m.write_bytes(0, global::CALL_SP, belong(global::SENTINEL));
+fn cost(m, entry, args) {
+    /* The sentinel is the return address at 0(A7); the arguments follow
+     * it in call order, which is where the m68k C convention puts them
+     * and where every one of these routines reads them from. */
+    let frame = belong(global::SENTINEL);
+    for a in args {
+        for b in belong(a) { frame.push(b); }
+    }
+    m.write_bytes(0, global::CALL_SP, frame);
     m.set_reg(0, "A7", global::CALL_SP);
     m.set_reg(0, "PC", entry);
     let n = 0;
@@ -138,10 +201,16 @@ for r in rows {
     let lvl = m.read(0, 0x400394) * 256 + m.read(0, 0x400395);
     let shim = m.address(0, r.shim);
 
+    /* A row with no `args` takes none - $1912C and $1844A are both
+     * context-only - and gets an empty frame, which is what this file
+     * planted for everything before the t789 family arrived. */
+    let args = [];
+    try { if r.args != () { args = r.args; } } catch { args = []; }
+
     let base = m.snapshot();
-    let rom = cost(m, r.at);
+    let rom = cost(m, r.at, args);
     m.restore(base);
-    let our = cost(m, shim);
+    let our = cost(m, shim, args);
 
     if rom < 0 || our < 0 {
         fails.push(r.name + ": a planted call did not reach the sentinel" +

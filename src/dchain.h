@@ -295,11 +295,15 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t);
  * ONE FIELD LEFT. The level word, the player array and its count, and
  * the record base are all map constants reached absolutely; `foe` stays
  * because sis_facing is its own port with its own context. */
-struct sis_1912c {
-    const struct sis_foe *foe;    /* sis_facing */
-};
-
-void sis_1912c(const struct sis_1912c *t);
+/* `struct sis_1912c` HELD ONE FIELD AND IS GONE. It carried a
+ * `const struct sis_foe *` for sis_facing, and sis_facing takes no
+ * context now - every one of struct sis_foe's eight fields turned out
+ * to belong to a callee: the two step tables and the solid map are
+ * $19976's and $19460's immediates, the record array is $193D8's, the
+ * slot base and count were already named cells, and the RNG seed is
+ * the rand routine's own absolute at $13AA2. So this routine takes
+ * nothing, which is what $1912C takes. */
+void sis_1912c(void);
 
 /* $199D6: publish the record point words to the shared
  * cells, then pack the scroll long into the record's own
