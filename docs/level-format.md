@@ -414,6 +414,8 @@ What a level carries is a HEIGHT FIELD. The chain is:
 4. each byte lands in one or more of a cell's four CORNER words
 5. the key table at `+$00` classifies a cell by those four corners and
    answers with a displacement
+6. the displacement is written over the cell's own first word and
+   packed into the playfield, where the hardware draws a predrawn tile
 
 That displacement is a tile class. **The pixels are in the tile
 graphics**, which the playfield hardware draws and which this format
@@ -424,6 +426,40 @@ thing.
 So the division is: the cartridge carries the level's GEOMETRY - rows,
 strips, spans, corner heights - the `$080000` ROM carries the height
 STREAMS those strips tile from, and neither holds a pixel.
+
+### Where the classification goes
+
+An earlier draft of this document listed "how a tile class becomes a
+TILE" as the other side of a seam it did not cross. It is crossed, and
+by code already in this tree: there is no further software stage.
+
+`$1A5FE` calls `sis_1a9cc` once per PAIR of rows, handing it the band's
+cell block and a playfield offset out of the row table:
+
+```c
+sis_1a9cc(b->playfield + off, b->cells + (uint32_t)i * 0x160u);
+```
+
+`$160` is 352 bytes, the 44 cells of two rows at 8 bytes each.
+`sis_1a9cc` reads eight words at a stride of 8, so what it takes is
+each cell's FIRST word: the one `sis_1aa38` wrote its answer over,
+since that routine classifies twenty-two groups of four corner values
+per row and writes each answer back over the group's first word. It
+writes 54 bytes for those 44 cells.
+
+So the displacement IS the playfield entry. Nothing between the
+classifier and the playfield transforms it, which also means the key
+table's ORDER is the tile index mapping: an entry's position in the
+table, times four, is the index its art has to sit at.
+
+54 bytes for 44 cells is about TEN BITS an entry, which would bound the
+index space at 1024 and a table of 4-byte entries at 256. That is
+arithmetic off two byte counts rather than a measurement, and it does
+not sit easily beside the classifier's other paths: a band code carries
+corner flags at `$1000` through `$8000`, above ten bits. So either the
+pack truncates those or they are consumed before it, and which one is
+open. Anyone sizing a tile budget needs it pinned first, and
+`docs/level-editor.md` records why.
 
 ### The stream is signed height bytes, and it LOOPS
 
@@ -613,9 +649,11 @@ than terminates. Neither has a header or a length.
   named the cell
 - what a strip's `base` word means beyond the flag bits `$1ADF2`
   takes out of it, and what `w3`'s direction and negate select
-- how a tile class becomes a TILE: the key table's displacement is the
-  classification, and what consumes it to pick graphics is the other
-  side of this seam and not documented here
+- how WIDE a playfield entry is, and whether the band codes'
+  `$1000`-`$8000` corner flags survive the pack. Where the
+  classification GOES is settled (see "Where the classification goes");
+  its width is arithmetic off two byte counts, and a tile budget needs
+  it measured
 - `$2BE18`-`$2BEE1`, the 202 bytes between the directory and the
   first header, which nothing references
 - the run of in-blob pointers from `+$2E`, whose stride differs per
