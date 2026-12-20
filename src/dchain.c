@@ -1007,7 +1007,7 @@ void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t)
             ry = (uint16_t)((uint32_t)ry * 4u + 0x2D2u);
             dchain_put32(mem, r + 0x0Cu, (uint32_t)rx << 16);
             dchain_put32(mem, r + 0x10u, (uint32_t)ry << 16);
-            if (sis_collide(mem + r, mem, t->foe.rec, t->foe.t0) == 0)
+            if (sis_collide((const struct sis_t789_rec *)(mem + r)) == 0)
                 break;
         }
         dchain_put16(mem, t->randcell, st);

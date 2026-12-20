@@ -1001,8 +1001,12 @@ static void run_place(int c1, int c2, int full)
 /* $190EE fixture map, mirroring tests/models/setup_model.py:
  * nine stride-$28 records, a one-entry queue, and a
  * one-long entry table. */
-#define N_REC 0x3200u
-#define N_STRIDE 0x28u
+/* THE REAL ARRAY. sis_foe_overlap dropped `mem` and `rec`: $193E8
+ * loads $401890 as an immediate, and that base falls inside sis_cells,
+ * so it is spelled cells-relative. The stride comes off the record
+ * rather than from a literal, which is the point of having the type. */
+#define N_REC (SIS_CELLS_ADDR + 0xDF4u)
+#define N_STRIDE SIS_T789_STRIDE
 #define N_N 9u
 /* sis_recctl's queue and compare table, AT THEIR REAL ADDRESSES: the
  * routine reads them out of the map rather than off a context. All
@@ -1514,7 +1518,7 @@ static void live_near(unsigned int k, uint16_t x, uint16_t y)
  * here, which match when the base does. */
 static int32_t run_near(uint32_t rec, int x, int y)
 {
-    return sis_foe_overlap(mem_image + rec, mem_image, N_REC,
+    return sis_foe_overlap((const struct sis_t789_rec *)(mem_image + rec),
                            (int16_t)x, (int16_t)y);
 }
 
@@ -1989,11 +1993,16 @@ static void check_region(const char *label, uint32_t base,
 #define Q_GTAB 0x3E00u
 #define Q_GTERM 0x3E20u
 #define Q_GRAND 0x4003A6u  /* the LFSR seed, shared */
-#define Q_18R 0x3E24u
-#define Q_18STRIDE 0x28u
-#define Q_18T0 0x3F8Cu
-#define Q_18T1 0x3FACu
-#define Q_18T2 0x3FCCu
+/* The real array, as N_REC above: $193E8 loads $401890 and the walkers
+ * no longer take a base. The stride comes off struct sis_t789_rec. */
+#define Q_18R (SIS_CELLS_ADDR + 0xDF4u)
+#define Q_18STRIDE SIS_T789_STRIDE
+/* The real grid and step tables: sis_bitmap and sis_stepvel load
+ * $24496, $244B6 and $244D6 as immediates now, so a copy staged here
+ * would be read by nothing. See N_REC above. */
+#define Q_18T0 SIS_SOLIDMAP_ADDR
+#define Q_18T1 SIS_STEPX_ADDR
+#define Q_18T2 SIS_STEPY_ADDR
 #define Q_18M 0x3FECu
 #define Q_18H 0x4010u
 #define Q_18BP 0x4050u
@@ -2225,6 +2234,13 @@ static void base_qcy(void)
         put16(mem_image, Q_18T1 + i * 2u, st1[i]);
         put16(mem_image, Q_18T2 + i * 2u, st2[i]);
     }
+    /* CLEAR THE ARRAY FIRST. N_REC and Q_18R are the SAME nine records
+     * now - both are $401890, which is what they always stood for - so
+     * whichever block stages second used to be writing a private copy
+     * and is now writing over the other's. The same shape as the four
+     * display queues: a fixture cannot own an array the routine
+     * reaches by itself. Each block stages the whole array it needs. */
+    memset(mem_image + Q_18R, 0, (size_t)9u * Q_18STRIDE);
     for (k = 0; k < 9; k++) {
         uint32_t r = Q_18R + (uint32_t)k * Q_18STRIDE;
 

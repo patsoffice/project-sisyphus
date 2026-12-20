@@ -530,7 +530,15 @@ struct sis_t789_rec {
     uint8_t counter;        /* +$24  bumped every tick, limit 1 or 3 */
     /* +$25 IS THE TYPE NUMBER: 7, 8 or 9, three records each. */
     uint8_t kind;           /* +$25 */
-    uint8_t unk_26[2];
+    /* +$26 IS THE FACING, and $19976 is the citation: it reads this
+     * byte TWICE and uses it to index two word tables - sis_stepx at
+     * $244B6 and sis_stepy at $244D6, both loaded as immediates - then
+     * adds each entry shifted left 8 to pos_x and pos_y. So it selects
+     * a direction, not a distance; the shift is what turns a table word
+     * into a position delta. sis_facing is what sets it, and
+     * sis_retry12 writes 4 into it when a charge fails. */
+    uint8_t facing;         /* +$26 */
+    uint8_t unk_27;
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_t789_rec, seq_cur) == 0x1C);

@@ -1626,28 +1626,32 @@ void sis_seqpick(struct sis_t789_rec *rec);
  * -$8000 - the value negation cannot flip - is LARGER than $C and
  * misses. A signed compare calls it a hit.
  *
- * `rec` is the table base, which the ROM carries as the constant
- * $401890: the nine records sis_extab_t789 points at, measured
- * from the other end while $1B12A was being substituted. */
-int sis_foe_overlap(const uint8_t *slot, const uint8_t *mem, uint32_t rec,
-                    int16_t x, int16_t y);
+ * THREE ARGUMENTS, WHICH IS WHAT $193D8 TAKES. `rec` was the table
+ * base, $401890, which $193E8 loads as an immediate - and that base is
+ * INSIDE sis_cells ($400A9C + $11AC), which the memmap overlap check
+ * is what established when a separate cell was attempted for it. It is
+ * spelled cells-relative now. */
+int sis_foe_overlap(const struct sis_t789_rec *slot, int16_t x, int16_t y);
 
 /* Solid-map test: tell whether a map point is inside a wall. The
  * point selects one bit from a 16 by 16 collision grid; points
- * outside that grid count as solid (FUN_00019460). */
-int sis_bitmap(const uint8_t *mem, uint32_t t0, int16_t x, int16_t y);
+ * outside that grid count as solid (FUN_00019460). Two arguments:
+ * $1949C loads the grid as an immediate, and sis_solidmap names it. */
+int sis_bitmap(int16_t x, int16_t y);
 
 /* Blocked test: true when the enemy would overlap another record
- * or enter a solid map cell (FUN_0001937c). */
-int sis_collide(const uint8_t *slot, const uint8_t *mem, uint32_t rec,
-                uint32_t t0);
+ * or enter a solid map cell (FUN_0001937c). ONE argument - $19380
+ * reads the record and nothing else comes off the stack. The `mem`,
+ * `rec` and `t0` it used to take were its two callees' tables
+ * threaded through it, and both callees load them themselves. */
+int sis_collide(const struct sis_t789_rec *rec);
 
-/* One enemy step: add the table displacement for facing index
- * +0x26 to the position, and store that same displacement as
- * velocity. Subtype 7 moves in quarter steps (FUN_00019976).
- * Callers keep the facing index in the range 0..15. */
-void sis_stepvel(uint8_t *slot, const uint8_t *mem, uint32_t t1,
-                 uint32_t t2);
+/* One enemy step: add the table displacement for `facing` to the
+ * position, and store that same displacement as velocity. Kind 7
+ * moves in quarter steps (FUN_00019976). One argument; sis_stepx and
+ * sis_stepy name the two tables $19984 and $1999C load as immediates,
+ * and `facing` indexing BOTH is what says that byte is a direction. */
+void sis_stepvel(struct sis_t789_rec *rec);
 
 /* Shared enemy-movement tables: RAM, RNG seed cell, slot table
  * base and count, enemy record table, collision bitmap, and step
@@ -1670,12 +1674,12 @@ struct sis_foe {
  * and try again. The stored position is restored after probing.
  * After twelve misses, set facing to 0x10 and stop the enemy
  * (FUN_00019692). */
-void sis_retry12(uint8_t *slot, const struct sis_foe *t);
+void sis_retry12(struct sis_t789_rec *rec);
 
 /* Placement search, nine tries: the same idea with a smaller
  * budget. When the facing index wraps back to its starting
  * value, skip retesting that direction (FUN_000198bc). */
-void sis_retry9(uint8_t *slot, const struct sis_foe *t);
+void sis_retry9(struct sis_t789_rec *rec);
 
 /* Wander: pick a nearby facing direction at random. The mode
  * gate is the CALLER's: $1960E itself never reads +0x1A, and

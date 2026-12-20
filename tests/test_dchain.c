@@ -11,6 +11,7 @@
 #include "dchain.h"
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
 #include "memmap.h"   /* the real cells sis_pubreq reaches */
+#include "records.h"  /* SIS_T789_STRIDE, off the record itself */
 
 #define SLOT 0x0100u
 /* THE REAL CELLS, not fixture ones: sis_199d6 and sis_1778e both reach
@@ -378,11 +379,19 @@ static void dbase(void)
  * step, hitbox, queue, and spawn tables. The grid and
  * step words copy ROM $24496/$244B6/$244D6, same as the
  * tests/models/dchain_model.py vectors. */
-#define NREC18 0x1200u
-#define NSTR18 0x28u
-#define NT018 0x1370u
-#define NT118 0x1390u
-#define NT218 0x13B0u
+/* THE REAL ADDRESSES NOW, which the comment above already named: the
+ * grid and step words were COPIES of ROM $24496/$244B6/$244D6 staged
+ * at $1370/$1390/$13B0, and sis_bitmap and sis_stepvel load the
+ * originals themselves - $1949C, $19984 and $1999C, all immediates. So
+ * the copies tested only that each routine reads whatever table it was
+ * handed. The records move with them: $193E8 loads $401890, which
+ * falls inside sis_cells, so the base is cells-relative and the stride
+ * comes off struct sis_t789_rec. MEMSZ already spans all of it. */
+#define NREC18 (SIS_CELLS_ADDR + 0xDF4u)
+#define NSTR18 SIS_T789_STRIDE
+#define NT018 SIS_SOLIDMAP_ADDR
+#define NT118 SIS_STEPX_ADDR
+#define NT218 SIS_STEPY_ADDR
 #define NRAND18 0x13D0u
 #define NSCR18 0x13D2u
 #define NM1418 0x13E0u

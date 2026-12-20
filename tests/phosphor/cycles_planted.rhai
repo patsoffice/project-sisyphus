@@ -69,6 +69,25 @@ let rows = [
         "name": "18F46", "at": 0x18F46, "shim": "rom3_18f46",
         "from": 2110,
     },
+    /* The t789 movement family, all four movie-only on $1953E's
+     * window. Measured here for the same reason $1953E is: attract
+     * never enters them, so ab_cycles has no pair of builds to run. */
+    #{
+        "name": "19460", "at": 0x19460, "shim": "rom3_19460",
+        "from": 9040,
+    },
+    #{
+        "name": "193D8", "at": 0x193D8, "shim": "rom3_193d8",
+        "from": 9040,
+    },
+    #{
+        "name": "1937C", "at": 0x1937C, "shim": "rom3_1937c",
+        "from": 9040,
+    },
+    #{
+        "name": "19976", "at": 0x19976, "shim": "rom3_19976",
+        "from": 9040,
+    },
 ];
 
 let ONLY = "";

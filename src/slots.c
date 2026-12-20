@@ -2654,16 +2654,33 @@ void sis_seqpick(struct sis_t789_rec *rec)
     }
 }
 
-int sis_foe_overlap(const uint8_t *slot, const uint8_t *mem, uint32_t rec,
-                    int16_t x, int16_t y)
+/* THREE ARGUMENTS AND A TYPED RECORD. $193DC reads the record pointer,
+ * $193E0 and $193E4 the two coordinates, and $193E8 loads the array as
+ * `movea.l #$00401890,a1` - so `mem` and `rec` were ours. The array is
+ * the nine t789 records, which is why the walk is a struct pointer and
+ * the $28 stride comes from sizeof rather than a literal: sis_facing
+ * reaches this through sis_collide with a record of that array, the
+ * same one sis_seqpick takes.
+ *
+ * $401890 IS NOT ITS OWN MAP CELL, and the overlap check is what said
+ * so: it falls inside sis_cells, $400A9C + $11AC, so the base is spelled
+ * cells-relative the way sis_support's extent table is. */
+#define SIS_T789_BASE (SIS_CELLS_ADDR + 0xDF4u)
+
+/* -O2: 1.03x to 0.90x, 845 cycles to 741 against the ROM's 817. The
+ * nine-record walk is where it goes - -O2 keeps the record address in a
+ * register across the two absdiff compares. */
+__attribute__((optimize("O2")))
+int sis_foe_overlap(const struct sis_t789_rec *slot, int16_t x, int16_t y)
 {
     uint8_t i;
 
     for (i = 0; i < 9; i++) {
-        uint32_t r = rec + (uint32_t)i * 0x28u;
+        uint32_t r = SIS_T789_BASE + (uint32_t)i * SIS_T789_STRIDE;
 
-        if (slot == mem + r || mem[r + 0x18u] == 0 ||
-            mem[r + 0x1Au] == 2)
+        if (slot == (const struct sis_t789_rec *)SIS_AT(r) ||
+            at_b(r + SIS_REC_AT(status)) == 0 ||
+            at_b(r + SIS_REC_AT(mode)) == 2)
             continue;
         /* UNSIGNED AT THE COMPARE, which is what the ROM does and
          * what this spelled out wrongly. It took the difference into
@@ -2674,14 +2691,20 @@ int sis_foe_overlap(const uint8_t *slot, const uint8_t *mem, uint32_t rec,
          * where $8000 is the larger and the record misses. absdiff
          * is that, and the second port of this routine had it right
          * while this one did not. */
-        if (absdiff((int16_t)setup_u16(mem, r + 0x0Cu), x) < 0x0Cu &&
-            absdiff((int16_t)setup_u16(mem, r + 0x10u), y) < 0x0Cu)
+        if (absdiff((int16_t)at_u16(r + SIS_REC_AT(pos_x)), x) < 0x0Cu &&
+            absdiff((int16_t)at_u16(r + SIS_REC_AT(pos_y)), y) < 0x0Cu)
             return 1;
     }
     return 0;
 }
 
-int sis_bitmap(const uint8_t *mem, uint32_t t0, int16_t x, int16_t y)
+/* TWO ARGUMENTS, WHICH IS WHAT THE ROM TAKES: $19462 and $19466 read
+ * the two coordinates and $1949C loads the map as `movea.l
+ * #$00024496,a0`. `mem` and `t0` were ours; sis_solidmap names it. */
+/* -O2: 1.12x to 0.97x, 157 cycles to 135 against the ROM's 139. At -Os
+ * the port was slower than Atari, the same way sis_award was. */
+__attribute__((optimize("O2")))
+int sis_bitmap(int16_t x, int16_t y)
 {
     int8_t bx = (int8_t)((int8_t)(x >> 3) + 0xA7);
     int8_t by = (int8_t)((int8_t)(y >> 3) - 0x5A);
@@ -2689,41 +2712,53 @@ int sis_bitmap(const uint8_t *mem, uint32_t t0, int16_t x, int16_t y)
     if (bx < 0 || bx > 0x0F || by < 0 || by > 0x0F)
         return 1;
     if ((uint16_t)(1u << (unsigned int)bx) &
-        setup_u16(mem, t0 + (uint32_t)(uint16_t)by * 2u))
+        at_u16(SIS_SOLIDMAP_ADDR + (uint32_t)(uint16_t)by * 2u))
         return 1;
     return 0;
 }
 
-int sis_collide(const uint8_t *slot, const uint8_t *mem, uint32_t rec,
-                uint32_t t0)
+/* ONE ARGUMENT. $19380 reads the record from $10(A7) and nothing else
+ * comes off the stack; `mem`, `rec` and `t0` were the two callees'
+ * tables threaded through this one, and both callees load them as
+ * immediates themselves. So dropping them here was forced by dropping
+ * theirs, which is the whole shape of this change. */
+int sis_collide(const struct sis_t789_rec *rec)
 {
-    int16_t s1 = (int16_t)setup_u16(slot, 0x0C);
-    int16_t s2 = (int16_t)setup_u16(slot, 0x10);
+    int16_t s1 = (int16_t)rd_be16(rec->h.pos_x);
+    int16_t s2 = (int16_t)rd_be16(rec->h.pos_y);
 
-    if (sis_foe_overlap(slot, mem, rec, s1, s2) != 0)
+    if (sis_foe_overlap(rec, s1, s2) != 0)
         return 1;
-    if (sis_bitmap(mem, t0, s1, s2) != 0)
+    if (sis_bitmap(s1, s2) != 0)
         return 1;
     return 0;
 }
 
-void sis_stepvel(uint8_t *slot, const uint8_t *mem, uint32_t t1,
-                 uint32_t t2)
+void sis_stepvel(struct sis_t789_rec *rec)
 {
-    int16_t idx = (int16_t)(int8_t)slot[0x26];
-    int32_t i2 = (int32_t)(int16_t)setup_u16(mem, t1 + (uint32_t)idx * 2u) * 0x100;
-    int32_t i1 = (int32_t)(int16_t)setup_u16(mem, t2 + (uint32_t)idx * 2u) * 0x100;
+    /* ONE ARGUMENT AND A TYPED RECORD. $19978 reads the record from
+     * $8(A7) and that is the whole stack; $19984 and $1999C load the
+     * two tables as `movea.l #$000244B6,a1` and `#$000244D6,a1`, which
+     * sis_stepx and sis_stepy name. `facing` indexes BOTH, which is
+     * what says the byte is a direction - and `kind` below is the same
+     * +$25 type number sis_seqpick switches on, so the record is a
+     * t789 one on both counts. */
+    int16_t idx = (int16_t)(int8_t)rec->facing;
+    int32_t i2 =
+        (int32_t)(int16_t)at_u16(SIS_STEPX_ADDR + (uint32_t)idx * 2u) * 0x100;
+    int32_t i1 =
+        (int32_t)(int16_t)at_u16(SIS_STEPY_ADDR + (uint32_t)idx * 2u) * 0x100;
 
-    setup_put32(slot, 0x0C,
-                (uint32_t)((int32_t)setup_u32(slot, 0x0C) + i2));
-    setup_put32(slot, 0x10,
-                (uint32_t)((int32_t)setup_u32(slot, 0x10) + i1));
-    if ((int8_t)slot[0x25] == 7) {
+    wr_be32(rec->h.pos_x, (uint32_t)((int32_t)rd_be32(rec->h.pos_x) + i2));
+    wr_be32(rec->h.pos_y, (uint32_t)((int32_t)rd_be32(rec->h.pos_y) + i1));
+    /* Type 7 moves at a quarter of the table's step; $199B8 is the
+     * `cmpi.b #$07,$25(a0)` that says so. */
+    if ((int8_t)rec->kind == 7) {
         i2 >>= 2;
         i1 >>= 2;
     }
-    setup_put32(slot, 0, (uint32_t)i2);
-    setup_put32(slot, 4, (uint32_t)i1);
+    wr_be32(rec->h.vel_x, (uint32_t)i2);
+    wr_be32(rec->h.vel_y, (uint32_t)i1);
 }
 
 static uint16_t foe_rand(uint8_t *mem, uint32_t rng, uint16_t n)
@@ -2735,9 +2770,16 @@ static uint16_t foe_rand(uint8_t *mem, uint32_t rng, uint16_t n)
     return r;
 }
 
-void sis_retry12(uint8_t *slot, const struct sis_foe *t)
+/* NO CONTEXT AT ALL NOW, and the compiler is what proved it: once
+ * sis_stepvel and sis_collide stopped taking tables, `t->mem` went
+ * unread and then `t` itself went unused. $19696 agrees - it reads the
+ * record from $18(A7) and that is the whole stack.
+ *
+ * The body keeps a byte cursor, the way sis_158f6 does, so the API is
+ * typed without rewriting every offset in one go. */
+void sis_retry12(struct sis_t789_rec *rec)
 {
-    const uint8_t *mem = t->mem;
+    uint8_t *slot = (uint8_t *)rec;
     uint32_t u1 = setup_u32(slot, 0x0C);
     uint32_t u2 = setup_u32(slot, 0x10);
     int c;
@@ -2746,8 +2788,8 @@ void sis_retry12(uint8_t *slot, const struct sis_foe *t)
     if (slot[0x26] == 0x10)
         return;
     c = slot[0x25] == 7 ? 1 : 4;
-    sis_stepvel(slot, mem, t->t1, t->t2);
-    if (sis_collide(slot, mem, t->rec, t->t0) == 0) {
+    sis_stepvel((struct sis_t789_rec *)slot);
+    if (sis_collide((const struct sis_t789_rec *)slot) == 0) {
         setup_put32(slot, 0x0C, u1);
         setup_put32(slot, 0x10, u2);
         return;
@@ -2758,8 +2800,8 @@ void sis_retry12(uint8_t *slot, const struct sis_foe *t)
             setup_put32(slot, 0x0C, u1);
             setup_put32(slot, 0x10, u2);
             slot[0x26] = (uint8_t)((c + slot[0x26]) & 0xF);
-            sis_stepvel(slot, mem, t->t1, t->t2);
-            if (sis_collide(slot, mem, t->rec, t->t0) == 0)
+            sis_stepvel((struct sis_t789_rec *)slot);
+            if (sis_collide((const struct sis_t789_rec *)slot) == 0)
                 break;
         }
         b++;
@@ -2774,9 +2816,11 @@ void sis_retry12(uint8_t *slot, const struct sis_foe *t)
     setup_put32(slot, 0x10, u2);
 }
 
-void sis_retry9(uint8_t *slot, const struct sis_foe *t)
+/* Same as sis_retry12: the context emptied out and $198BC takes one
+ * argument. */
+void sis_retry9(struct sis_t789_rec *rec)
 {
-    const uint8_t *mem = t->mem;
+    uint8_t *slot = (uint8_t *)rec;
     uint32_t u1 = setup_u32(slot, 0x0C);
     uint32_t u2 = setup_u32(slot, 0x10);
     int c6;
@@ -2784,8 +2828,8 @@ void sis_retry9(uint8_t *slot, const struct sis_foe *t)
     if (slot[0x26] == 0x10)
         return;
     c6 = slot[0x25] == 7 ? 1 : 4;
-    sis_stepvel(slot, mem, t->t1, t->t2);
-    if (sis_collide(slot, mem, t->rec, t->t0) != 0) {
+    sis_stepvel((struct sis_t789_rec *)slot);
+    if (sis_collide((const struct sis_t789_rec *)slot) != 0) {
         int8_t c3 = (int8_t)slot[0x26];
         unsigned int b = 0;
         slot[0x26] = (uint8_t)((int8_t)slot[0x26] - 4);
@@ -2795,8 +2839,8 @@ void sis_retry9(uint8_t *slot, const struct sis_foe *t)
                 setup_put32(slot, 0x10, u2);
                 slot[0x26] = (uint8_t)((c6 + slot[0x26]) & 0xF);
                 if ((int8_t)slot[0x26] != c3) {
-                    sis_stepvel(slot, mem, t->t1, t->t2);
-                    if (sis_collide(slot, mem, t->rec, t->t0) == 0)
+                    sis_stepvel((struct sis_t789_rec *)slot);
+                    if (sis_collide((const struct sis_t789_rec *)slot) == 0)
                         break;
                 }
             }
@@ -2840,7 +2884,7 @@ void sis_jitter(uint8_t *slot, const struct sis_foe *t)
             setup_put32(slot, 0, 0);
         }
     }
-    sis_retry12(slot, t);
+    sis_retry12((struct sis_t789_rec *)slot);
 }
 
 void sis_seek(uint8_t *slot, const struct sis_foe *t)
@@ -2929,7 +2973,7 @@ void sis_seek(uint8_t *slot, const struct sis_foe *t)
             slot[0x26] = 4;
         }
     }
-    sis_retry9(slot, t);
+    sis_retry9((struct sis_t789_rec *)slot);
 }
 
 void sis_facing(uint8_t *slot, const struct sis_foe *t)

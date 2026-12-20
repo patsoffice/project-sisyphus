@@ -1161,6 +1161,40 @@ CELLS = [
         "at $1A7C0 and read by the sort's compare.",
     ),
     (
+        "sis_stepx",
+        0x244B6,
+        0x20,
+        ROM,
+        "The x deltas $19976 indexes by a t789 record's facing byte, "
+        "loaded as `movea.l #$000244B6,a1` and read as a word that the "
+        "routine shifts left 8 before adding to pos_x. Sixteen words, "
+        "the facing being a byte the game keeps in 0 through $F - the "
+        "same indexing sis_solidmap above is bounded by - and $244D6 "
+        "begins exactly $20 further on, which bounds it from the other "
+        "side.",
+    ),
+    (
+        "sis_stepy",
+        0x244D6,
+        0x20,
+        ROM,
+        "The y deltas for the same index, from $1999C's `movea.l "
+        "#$000244D6,a1`. The pair is read together in one routine and "
+        "nothing else reaches either.",
+    ),
+    (
+        "sis_solidmap",
+        0x24496,
+        0x20,
+        ROM,
+        "The 16 words $19460 tests a map point against, loaded as "
+        "`movea.l #$00024496,a0` and indexed by the tile row - the "
+        "routine range-checks both coordinates to 0 through $F first "
+        "and answers solid outside that, so sixteen words is the "
+        "indexing's whole reach rather than a measured extent. One bit "
+        "per column; the row is read as a word and shifted by x.",
+    ),
+    (
         "sis_olist",
         0x4001DC,
         31 * 0x0E,

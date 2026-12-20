@@ -188,6 +188,13 @@ static void bnc_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
  * award tables at fixed offsets. Layout: disp 0x100,
  * bitmap 0x200, step X 0x220, step Y 0x240, award shorts
  * 0x260, award longs 0x280. */
+/* THE NINE t789 RECORDS AT THEIR REAL BASE. $193E8 loads $401890 as an
+ * immediate, so sis_foe_overlap and sis_collide no longer take the
+ * array and a fixture cannot put it at $800. The base falls inside
+ * sis_cells, which the memmap overlap check established when a
+ * separate cell was tried for it, so it is spelled cells-relative. */
+#define F_T789 (SIS_CELLS_ADDR + 0xDF4u)
+
 static void foe_tables(uint8_t *mem)
 {
     static const uint8_t t0[32] = {
@@ -210,11 +217,17 @@ static void foe_tables(uint8_t *mem)
     };
     unsigned int i;
 
+    /* THE REAL CELLS. All three were $19460's and $19976's own
+     * immediates, which those routines load themselves now: the solid
+     * map at $24496 and the two step tables at $244B6 and $244D6,
+     * named sis_solidmap, sis_stepx and sis_stepy. Staging at
+     * $200/$220/$240 proved only that each routine reads whatever
+     * table the fixture handed it. Callers need the big host image. */
     for (i = 0; i < 32; i++)
-        mem[0x200 + i] = t0[i];
+        mem[SIS_SOLIDMAP_ADDR + i] = t0[i];
     for (i = 0; i < 32; i++) {
-        mem[0x220 + i] = t1[i];
-        mem[0x240 + i] = t2[i];
+        mem[SIS_STEPX_ADDR + i] = t1[i];
+        mem[SIS_STEPY_ADDR + i] = t2[i];
     }
 }
 
@@ -4766,8 +4779,13 @@ int main(void)
     }
     {
         /* Close-enemy test: live neighbors within 12 hit;
-         * dead, caught, missing, and self records do not. */
-        static uint8_t mem[0x1000];
+         * dead, caught, missing, and self records do not.
+         *
+         * THE BIG IMAGE AND THE REAL ARRAY, since sis_foe_overlap
+         * dropped `mem` and `rec` - $193E8 loads $401890 itself, and
+         * the fixture can no longer choose where the nine records
+         * live. F_T789 is that base, cells-relative. */
+        uint8_t *mem = host_image();
         static const struct {
             const char *tag;
             uint8_t live;
@@ -4811,29 +4829,31 @@ int main(void)
                 px = INT16_MIN;
                 py = 200;
             }
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-            mem[0x800 + 0x18] = rows[i].live;
-            mem[0x800 + 0x1A] = rows[i].mode;
-            put16(mem, 0x800 + 0x0C, rows[i].x);
-            put16(mem, 0x800 + 0x10, rows[i].y);
+            memset(mem, 0, 0x1000u);
+            memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
+            mem[F_T789 + 0x18] = rows[i].live;
+            mem[F_T789 + 0x1A] = rows[i].mode;
+            put16(mem, F_T789 + 0x0C, rows[i].x);
+            put16(mem, F_T789 + 0x10, rows[i].y);
             if (rows[i].second) {
-                mem[0x828 + 0x18] = 1;
-                put16(mem, 0x828 + 0x0C, 50);
-                put16(mem, 0x828 + 0x10, 60);
+                mem[F_T789 + SIS_T789_STRIDE + 0x18] = 1;
+                put16(mem, F_T789 + SIS_T789_STRIDE + 0x0C, 50);
+                put16(mem, F_T789 + SIS_T789_STRIDE + 0x10, 60);
                 px = 55;
                 py = 62;
             }
             if (rows[i].self)
-                slot = mem + 0x800;
-            got = sis_foe_overlap(slot, mem, 0x800, px, py);
+                slot = mem + F_T789;
+            got = sis_foe_overlap((const struct sis_t789_rec *)slot, px, py);
             check(got == rows[i].exp, rows[i].tag);
         }
+        host_release(mem);
     }
     {
         /* Solid-map test: open cells pass, wall bits and
-         * out-of-range points read solid. */
-        static uint8_t mem[0x1000];
+         * out-of-range points read solid. The big image because
+         * foe_tables stages the grid at sis_solidmap now. */
+        uint8_t *mem = host_image();
         static const struct {
             const char *tag;
             int16_t x;
@@ -4847,17 +4867,17 @@ int main(void)
         };
         unsigned int i;
 
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
         foe_tables(mem);
         for (i = 0; i < 4; i++)
-            check(sis_bitmap(mem, 0x200, rows[i].x, rows[i].y) ==
+            check(sis_bitmap(rows[i].x, rows[i].y) ==
                   rows[i].exp, rows[i].tag);
+        host_release(mem);
     }
     {
         /* Blocked test: a record or a wall blocks, an open
-         * cell with no neighbor is clear. */
-        static uint8_t mem[0x1000];
+         * cell with no neighbor is clear. The big image: both of this
+         * routine's callees reach their tables themselves now. */
+        uint8_t *mem = host_image();
         static const struct {
             const char *tag;
             uint8_t live;
@@ -4876,22 +4896,24 @@ int main(void)
         for (i = 0; i < 3; i++) {
             uint8_t *slot = mem + 0x400;
 
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            memset(mem, 0, 0x1000u);
+            memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
             foe_tables(mem);
-            mem[0x800 + 0x18] = rows[i].live;
-            put16(mem, 0x800 + 0x0C, rows[i].rx);
-            put16(mem, 0x800 + 0x10, rows[i].ry);
+            mem[F_T789 + 0x18] = rows[i].live;
+            put16(mem, F_T789 + 0x0C, rows[i].rx);
+            put16(mem, F_T789 + 0x10, rows[i].ry);
             put16(slot, 0x0C, rows[i].px);
             put16(slot, 0x10, rows[i].py);
-            check(sis_collide(slot, mem, 0x800, 0x200) ==
+            check(sis_collide((const struct sis_t789_rec *)slot) ==
                   rows[i].exp, rows[i].tag);
         }
+        host_release(mem);
     }
     {
         /* One step: the table displacement moves the position
-         * and becomes the velocity, quartered for subtype 7. */
-        static uint8_t mem[0x1000];
+         * and becomes the velocity, quartered for kind 7. The big
+         * image: sis_stepx and sis_stepy are the routine's own. */
+        uint8_t *mem = host_image();
         static const struct {
             const char *tag;
             uint8_t idx;
@@ -4913,26 +4935,30 @@ int main(void)
         for (i = 0; i < 3; i++) {
             uint8_t *slot = mem + 0x400;
 
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            memset(mem, 0, 0x1000u);
             foe_tables(mem);
             slot[0x26] = rows[i].idx;
             slot[0x25] = rows[i].sub;
             put32(slot, 0x0C, 0x100000u);
             put32(slot, 0x10, 0x200000u);
-            sis_stepvel(slot, mem, 0x220, 0x240);
+            sis_stepvel((struct sis_t789_rec *)slot);
             check(get32(slot, 0) == rows[i].evx, rows[i].tag);
             check(get32(slot, 4) == rows[i].evy, rows[i].tag);
             check(get32(slot, 0x0C) == rows[i].epx, rows[i].tag);
             check(get32(slot, 0x10) == rows[i].epy, rows[i].tag);
         }
+        host_release(mem);
     }
 
     {
         /* Placement search, twelve tries: a clear first step
          * keeps its facing, a boxed enemy stops at 0x10, and a
-         * blocked start turns until a free cell is found. */
-        static uint8_t mem[0x1000];
+         * blocked start turns until a free cell is found.
+         *
+         * NO CONTEXT AT ALL NOW - struct sis_foe went unused here once
+         * sis_stepvel and sis_collide stopped taking tables, which is
+         * what $19696 says too: one argument off the stack. */
+        uint8_t *mem = host_image();
         static const struct {
             const char *tag;
             uint8_t idx;
@@ -4957,29 +4983,29 @@ int main(void)
 
         for (i = 0; i < 3; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
-                                 0x800, 0x200, 0x220, 0x240 };
 
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            memset(mem, 0, 0x1000u);
+            memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
             foe_tables(mem);
             slot[0x26] = rows[i].idx;
             slot[0x25] = 0;
             put32(slot, 0x0C, rows[i].px);
             put32(slot, 0x10, rows[i].py);
-            sis_retry12(slot, &f);
+            sis_retry12((struct sis_t789_rec *)slot);
             check(slot[0x26] == rows[i].eidx, rows[i].tag);
             check(get32(slot, 0) == rows[i].evx, rows[i].tag);
             check(get32(slot, 4) == rows[i].evy, rows[i].tag);
             check(get32(slot, 0x0C) == rows[i].epx, rows[i].tag);
             check(get32(slot, 0x10) == rows[i].epy, rows[i].tag);
         }
+        host_release(mem);
     }
     {
         /* Placement search, nine tries: same outcomes with a
          * smaller budget, plus the revisit skip when the
-         * facing index cycles back to its start. */
-        static uint8_t mem[0x1000];
+         * facing index cycles back to its start. No context, as
+         * sis_retry12 above. */
+        uint8_t *mem = host_image();
         static const struct {
             const char *tag;
             uint8_t idx;
@@ -5004,23 +5030,22 @@ int main(void)
 
         for (i = 0; i < 3; i++) {
             uint8_t *slot = mem + 0x400;
-            struct sis_foe f = { mem, 0x600, 0x700, 0x610,
-                                 0x800, 0x200, 0x220, 0x240 };
 
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
+            memset(mem, 0, 0x1000u);
+            memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
             foe_tables(mem);
             slot[0x26] = rows[i].idx;
             slot[0x25] = 0;
             put32(slot, 0x0C, rows[i].px);
             put32(slot, 0x10, rows[i].py);
-            sis_retry9(slot, &f);
+            sis_retry9((struct sis_t789_rec *)slot);
             check(slot[0x26] == rows[i].eidx, rows[i].tag);
             check(get32(slot, 0) == rows[i].evx, rows[i].tag);
             check(get32(slot, 4) == rows[i].evy, rows[i].tag);
             check(get32(slot, 0x0C) == rows[i].epx, rows[i].tag);
             check(get32(slot, 0x10) == rows[i].epy, rows[i].tag);
         }
+        host_release(mem);
     }
 
     {

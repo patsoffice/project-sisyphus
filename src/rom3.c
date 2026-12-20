@@ -133,6 +133,10 @@ void rom3_15d10(uint32_t rec);
 void rom3_1953e(uint32_t rec);
 void rom3_285b0(uint32_t slot, int32_t idx);
 int32_t rom3_18f46(int32_t bank, int32_t iden);
+int32_t rom3_19460(int32_t x, int32_t y);
+int32_t rom3_193d8(uint32_t rec, int32_t x, int32_t y);
+int32_t rom3_1937c(uint32_t rec);
+void rom3_19976(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2721,6 +2725,47 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_18f46(int32_t bank,
                                                           int32_t iden)
 {
     return sis_unqueue((int)bank, (int)iden);
+}
+
+/* THE t789 MOVEMENT FAMILY: $19460, $193D8, $1937C and $19976. All four
+ * are movie-only - zero attract entries, the window from frame 9183,
+ * the same one $1953E uses - so none gets a routines.rhai row and the
+ * cost comes from cycles_planted.
+ *
+ * ONE CHANGE, NOT FOUR, because the arguments cascade. $1937C passes
+ * `rec` and `t0` down to the other two, and both of those load their
+ * tables as immediates ($193E8, $1949C), so dropping theirs forced
+ * dropping its. Then sis_retry12 and sis_retry9 lost `t->mem` and
+ * finally `t` itself - the compiler found both, -Wunused-parameter
+ * first - and struct sis_foe is now unread by either.
+ *
+ * WHAT IT ADDED TO THE RECORD: `facing` at +$26, which $19976 reads
+ * TWICE to index sis_stepx and sis_stepy. Indexing two tables is what
+ * says the byte is a direction rather than a distance, and $1969A's
+ * `cmpi.b #$10,$26(a2)` is the stopped sentinel sis_retry12 writes
+ * after twelve misses. +$27 is still unknown. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_19460(int32_t x,
+                                                          int32_t y)
+{
+    return sis_bitmap((int16_t)x, (int16_t)y);
+}
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_193d8(uint32_t rec,
+                                                          int32_t x,
+                                                          int32_t y)
+{
+    return sis_foe_overlap((const struct sis_t789_rec *)ROM3_SLOT(rec),
+                           (int16_t)x, (int16_t)y);
+}
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_1937c(uint32_t rec)
+{
+    return sis_collide((const struct sis_t789_rec *)ROM3_SLOT(rec));
+}
+
+__attribute__((section(".rom3_shim"))) void rom3_19976(uint32_t rec)
+{
+    sis_stepvel((struct sis_t789_rec *)ROM3_SLOT(rec));
 }
 
 /* $2BC5C IS NOT A CANDIDATE, AND NOT FOR ANY OF THE USUAL REASONS. It

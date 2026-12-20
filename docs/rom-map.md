@@ -27,6 +27,34 @@ jump. Handler slots, checksum format, and the cartridge contract are
 in [project-skyhook](../project-skyhook)'s `docs/system1-bios.md`,
 traced from this same set.
 
+### Tables inside the program ROM
+
+`tools/memmap.py` is the authority and the generated `build/memmap.h`
+is what the C reads; this table is the human index, and it was BEHIND -
+these five went into the map while routines were being substituted and
+none of them reached this file until someone asked.
+
+Each was found the same way: the routine loads it with `movea.l #imm`,
+so the address is the ROM's own operand rather than anything inferred.
+A length given as an indexing reach is the furthest index any caller
+passes, not a measured extent.
+
+| Cell | Address | Len | Read by | What |
+|---|---|---|---|---|
+| `sis_awarddelta` | `$23CD4` | `$22` | `$285C2` | score deltas, one word per award index; bounded by `sis_awardlong` starting `$22` later |
+| `sis_awardlong` | `$23CF6` | `$40` | `$285DE` | award longs copied to a player's `+$D4`; sixteen, the indexing reaching 15 |
+| `sis_solidmap` | `$24496` | `$20` | `$1949C` | the 16-word collision grid, one bit per column; both coordinates range-checked to `0..$F` first |
+| `sis_stepx` | `$244B6` | `$20` | `$19984` | x deltas indexed by a t789 record's `facing`, shifted left 8 before use |
+| `sis_stepy` | `$244D6` | `$20` | `$1999C` | y deltas for the same index; `sis_stepx` ends exactly where this begins |
+
+`sis_olist` at `$4001DC` went in at the same time and is work RAM, not
+ROM: 31 records on a `$0E` stride, which is `struct sis_extent_head`.
+Its pointer table `sis_idmap` is ROM at `$1F0E2`.
+
+A base that turns out to be INSIDE an existing cell is not a new entry.
+`$401890`, the nine t789 records, is `sis_cells + $DF4`; the overlap
+check refused it as a cell of its own, which is how that was settled.
+
 ## Rest of the set
 
 - Audio CPU (6502): `136033.421` at `$8000`, `136033.422` at `$C000`.
