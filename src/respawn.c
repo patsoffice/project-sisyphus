@@ -493,7 +493,7 @@ void sis_ranim(uint8_t *mem, uint32_t slot, int d,
             int16_t w = rsp_s16(mem, slot + 0x20);
 
             if (saved == 1 || saved == 5) {
-                sis_diesound(mem, t->dis, t->latch, t->state);
+                sis_diesound();
                 mem[slot + 0x5F] = 0;
                 mem[slot + 0x56] = 1;
                 mem[slot + 0x60] = 2;
@@ -593,7 +593,7 @@ void sis_rstep(uint8_t *mem, uint32_t slot,
                 rsp_put32(mem, slot + 0x5A, t->scr_fd2);
                 mem[slot + 0x56] = 1;
             } else if (f == 1) {
-                sis_diesound(mem, t->dis, t->latch, t->state);
+                sis_diesound();
                 sis_rspawn(mem, slot, 2, t);
             } else {
                 int is_player = slot == t->base0 ||

@@ -33,12 +33,11 @@
 #define T6G_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
 #define T6G_UNK_0C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.unk_0C))
 
-void sis_2648c(uint8_t *mem, uint32_t slot, uint32_t g684,
-               uint32_t g688, uint32_t g68c)
+void sis_2648c(struct sis_rec_head *rec)
 {
-    t6g_put32(mem, slot + 0x0Cu, g684);
-    t6g_put32(mem, slot + 0x10u, g688);
-    t6g_put32(mem, slot + 0x14u, g68c);
+    wr_be32(rec->pos_x, at_u32(T6G_SAVE_X));
+    wr_be32(rec->pos_y, at_u32(T6G_SAVE_Y));
+    wr_be32(rec->ground, at_u32(T6G_UNK_0C));
 }
 
 /* `sis_randb` STOOD HERE AND WAS A SECOND PORT OF $13A98, which
@@ -187,7 +186,7 @@ int sis_bc88(uint8_t *mem, uint32_t slot, const struct sis_t6g *t)
             mem[cand + 0x18u] = 2;
             sis_rspawn(mem, cand, 2, r);
         } else {
-            sis_diesound(mem, r->dis, r->latch, SIS_LEVEL_ADDR);
+            sis_diesound();
             sis_rspawn(mem, cand, 2, r);
         }
     }
@@ -345,8 +344,7 @@ int sis_cd00(uint8_t *mem, uint32_t slot, uint32_t rec, uint32_t flag,
                                   t6g_u32(mem, T6G_UNK_0C));
                         return 0;
                     }
-                    sis_diesound(mem, r->dis, r->latch,
-                                 SIS_LEVEL_ADDR);
+                    sis_diesound();
                     sis_sound(r->dis, r->latch, 0x46u);
                     if (slot == r->base0 ||
                         slot == r->base0 + 0xE2u) {
@@ -533,10 +531,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
 
                 if (mem[ent + 0x18u] == 1 &&
                     mem[ent + 0x58u] == 0x0Au) {
-                    sis_2648c(mem, slot,
-                              t6g_u32(mem, T6G_SAVE_X),
-                              t6g_u32(mem, T6G_SAVE_Y),
-                              t6g_u32(mem, T6G_UNK_0C));
+                    sis_2648c((struct sis_rec_head *)(mem + slot));
                     t6g_put32(mem, slot + 4u, 0);
                     t6g_put32(mem, slot, 0);
                     break;
@@ -561,8 +556,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             }
             t6g_put16(mem, d->randst, st);
             mem[slot + 0x36u] = 2;
-            sis_diesound(mem, r->dis, r->latch,
-                         SIS_LEVEL_ADDR);
+            sis_diesound();
             mem[slot + 0x1Au] = 3;
             mem[slot + 0x58u] = 0x0Au;
             mem[slot + 0x59u] = 0x0Fu;
@@ -758,8 +752,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             t6g_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
-            sis_diesound(mem, r->dis, r->latch,
-                         SIS_LEVEL_ADDR);
+            sis_diesound();
             sis_sound(r->dis, r->latch, 0x35u);
             break;
         }
@@ -792,8 +785,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             t6g_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
-            sis_diesound(mem, r->dis, r->latch,
-                         SIS_LEVEL_ADDR);
+            sis_diesound();
             sis_sound(r->dis, r->latch, 0x35u);
             break;
         }
@@ -937,8 +929,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             t6g_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
-            sis_diesound(mem, r->dis, r->latch,
-                         SIS_LEVEL_ADDR);
+            sis_diesound();
             sis_sound(r->dis, r->latch, 0x35u);
             break;
         }
@@ -997,8 +988,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             t6g_put32(mem, T6G_UNK_0C, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
-            sis_diesound(mem, r->dis, r->latch,
-                         SIS_LEVEL_ADDR);
+            sis_diesound();
             sis_sound(r->dis, r->latch, 0x36u);
             break;
         }
@@ -1044,8 +1034,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             t6g_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
-            sis_diesound(mem, r->dis, r->latch,
-                         SIS_LEVEL_ADDR);
+            sis_diesound();
             sis_sound(r->dis, r->latch, 0x35u);
             break;
         }

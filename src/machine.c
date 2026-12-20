@@ -835,7 +835,7 @@ static __attribute__((noinline)) void sis_1101e_s3(const struct sis_1101e *restr
     uint8_t *mem = t->mem;
     uint16_t n;
 
-    sis_diesound(mem, t->snd_dis, t->snd_latch, t->lvl3);
+    sis_diesound();
     wr_w(mem, t->f768, 0xFFFF);
     /* $011342: exactly 3 adds the $11 jingle. */
     if (rd_w(mem, t->master + 4u) == 3u)

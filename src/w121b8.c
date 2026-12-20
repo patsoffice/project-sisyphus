@@ -79,7 +79,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     if (t6g_wrap32((uint32_t)ground - t6g_u32(mem, slot + 0x14u)) >
         0x100000) {
         if (primary) {
-            sis_diesound(mem, r->dis, r->latch, SIS_LEVEL_ADDR);
+            sis_diesound();
             sis_sound(r->dis, r->latch, 0x46u);
             mem[slot + 0x57u] = 0x65u;
             sis_rspawn(mem, slot, 4, r);
@@ -181,8 +181,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
 
                 if (dd > 0x800000) {
                     if (primary) {
-                        sis_diesound(mem, r->dis, r->latch,
-                                     SIS_LEVEL_ADDR);
+                        sis_diesound();
                         sis_sound(r->dis, r->latch, 0x46u);
                         mem[slot + 0x57u] = 0x64u;
                         sis_rspawn(mem, slot, 4, r);

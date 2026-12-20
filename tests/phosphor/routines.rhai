@@ -428,6 +428,29 @@ fn routines(AT, LEN) {
         "warmup": 520,
         "answer": false
     },
+    /* $15884 HAS NO ROW HERE, AND THE REASON IS THE STAND-IN LATCH.
+     * A row was written and withdrawn: it witnessed $401C48 and
+     * reported control $0 against substituted $3B on the first call,
+     * with identical reads. That is not a divergence - $401C48 is OUR
+     * cell. memmap.py calls it "the stand-in sound latch", and
+     * Atari's $158AC writes no RAM at all: it tests $4003B8 and hands
+     * the id to a BIOS thunk. Our port stages into the latch instead
+     * and rom3.c's shim performs the delivery, which that shim's note
+     * records as a deliberate split.
+     *
+     * SO THERE IS NO RAM CELL BOTH SIDES WRITE, by design, and a
+     * witness on one of them compares the design rather than the
+     * port. diff_15884.rhai is the board instrument for this routine
+     * and covers the three arms that matter: $3A then $3B, $3A alone
+     * on level 2, and nothing while suppressed. */
+    /* $2648C HAS NO ROW AND CANNOT HAVE ONE. It is entered zero times
+     * in attract and zero times in 15457 frames of a full
+     * playthrough, so a row here reports "0 calls" at any warmup -
+     * tried at 370, measured by `make census ONLY=2648C`. Its only
+     * call site is $29CCE's spawn-4 arm, behind `+$18 == 1 &&
+     * +$58 == $0A`, which nothing we can drive satisfies. The host
+     * vector covers it; see src/rom3.c for why it is not
+     * substituted. */
     #{
         // $15D10 picks the nearest entry in a marble's target table and
         // stores its address in the record. One stack argument and no

@@ -2741,21 +2741,26 @@ int main(void)
     }
     {
         /* Death jingle: 0x3A then 0x3B, or 0x3A alone on
-         * level 2; nothing when disabled. */
-        static uint8_t mem[0x20];
+         * level 2; nothing when disabled.
+         *
+         * ON THE REAL CELLS. sis_diesound takes no arguments now -
+         * the sound pair and the level word are its own absolutes, as
+         * they are in $15884 - so the fixture stages them where the
+         * routine reads them. That needs the full image: the level
+         * word is at $400394, which a 32-byte array cannot hold. */
+        uint8_t *mem = host_image();
 
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        sis_diesound(mem, 0x10, 0x18, 0x12);
-        check(mem[0x18] == 0x3B, "diesound lvl0");
-        put16(mem, 0x12, 2);
-        sis_diesound(mem, 0x10, 0x18, 0x12);
-        check(mem[0x18] == 0x3A, "diesound lvl2");
-        mem[0x18] = 0;
-        mem[0x10] = 1;
-        mem[0x12] = 0;
-        sis_diesound(mem, 0x10, 0x18, 0x12);
-        check(mem[0x18] == 0, "diesound disabled");
+        sis_diesound();
+        check(mem[SIS_SND_LATCH_ADDR] == 0x3B, "diesound lvl0");
+        put16(mem, SIS_LEVEL_ADDR, 2);
+        sis_diesound();
+        check(mem[SIS_SND_LATCH_ADDR] == 0x3A, "diesound lvl2");
+        mem[SIS_SND_LATCH_ADDR] = 0;
+        mem[SIS_SND_DISABLE_ADDR] = 1;
+        put16(mem, SIS_LEVEL_ADDR, 0);
+        sis_diesound();
+        check(mem[SIS_SND_LATCH_ADDR] == 0, "diesound disabled");
+        host_release(mem);
     }
     {
         /* Queue delete: hit zeroes the entry and shifts

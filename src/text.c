@@ -158,7 +158,7 @@ static void text_attrish(uint8_t *mem, uint32_t slot,
     }
     mem[slot + 0x6D] = mem[slot + 0x6E];
     mem[slot + 0x6E] = 0xFF;
-    sis_diesound(mem, t->loop.dis, t->loop.latch, t->state);
+    sis_diesound();
     mem[slot + 0x1A] = 6;
     if (state == 0 && (saved == 3 || saved == 4)) {
         text_put32(mem, slot, 0);

@@ -1989,13 +1989,12 @@ int sis_sound(uint32_t dis, uint32_t latch, uint8_t id)
 
 /* `mem` is const: the writes went through sis_sound, which reaches the
  * latch itself now. */
-void sis_diesound(const uint8_t *mem, uint32_t dis, uint32_t latch,
-                  uint32_t lvl)
+void sis_diesound(void)
 {
     /* $15884 compares the $400394 word, not its high byte. */
-    sis_sound(dis, latch, 0x3A);
-    if (setup_u16(mem, lvl) != 2u)
-        sis_sound(dis, latch, 0x3B);
+    sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x3A);
+    if (at_u16(SIS_LEVEL_ADDR) != 2u)
+        sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x3B);
 }
 
 /* THIS ROUTINE IS WHY THE BUILD CARRIES -fno-tree-loop-distribute-
@@ -4084,7 +4083,7 @@ static void foe_snap(uint8_t *mem, uint32_t slot,
     if (mem[slot + 0x1Au] == 5u) {
         uint32_t tgt = foe_target(mem, slot, t);
 
-        sis_diesound(mem, t->sdis, t->slatch, t->lvl);
+        sis_diesound();
         mem[tgt + 0x57u] = 0x65;
         sis_rspawn(mem, tgt, 4, t->rsp);
     }
@@ -5719,13 +5718,18 @@ static void arm15_pre(uint8_t *mem, uint32_t slot,
 }
 
 SIS_PLACE(".text.setup")
-static void arm15_down(uint8_t *mem, uint32_t slot,
-                       const struct sis_253ec *t)
+/* NO CONTEXT, NO `mem` AND NO SLOT OFFSET. Its only reach through `t`
+ * was the sound pair and the level word it handed sis_diesound, which
+ * reads all three itself now; with that gone the remaining two
+ * arguments were a base and an offset for a record sis_orient already
+ * wanted as a record. The two cells it clears are the mode out of the
+ * shared head and the long at +$5A. */
+static void arm15_down(struct sis_player_rec *rec)
 {
-    sis_diesound(mem, t->snd_dis, t->snd_latch, t->lvl);
-    mem[slot + 0x1Au] = 0;
-    setup_put32(mem, slot + 0x5Au, 0);
-    sis_orient((struct sis_player_rec *)(mem + slot));
+    sis_diesound();
+    rec->h.mode = 0;
+    wr_be32(rec->script_5A, 0);
+    sis_orient(rec);
 }
 
 /* $2574C and $257BA. The mode is RE-READ after the prologue and the
@@ -5752,7 +5756,7 @@ static void arm1(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
     mem[slot + 0x56u] = (uint8_t)(mem[slot + 0x56u] - 1u);
     if (mem[slot + 0x56u] != 0u)
         return;
-    arm15_down(mem, slot, t);
+    arm15_down((struct sis_player_rec *)(mem + slot));
 }
 
 SIS_PLACE(".text.setup")
@@ -5765,7 +5769,7 @@ static void arm5(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
         mem[slot + 0x56u] = (uint8_t)(mem[slot + 0x56u] - 1u);
     if (mem[slot + 0x56u] != 0u)
         return;
-    arm15_down(mem, slot, t);
+    arm15_down((struct sis_player_rec *)(mem + slot));
 }
 
 SIS_PLACE(".text.setup")

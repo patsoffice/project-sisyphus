@@ -1278,10 +1278,17 @@ void sis_modeset(struct sis_marble_rec *slot);
  * where a machine exists - see the note on the body. */
 int sis_sound(uint32_t dis, uint32_t latch, uint8_t id);
 
-/* Death jingle: request 0x3A, then 0x3B unless the level byte
- * holds 2 (FUN_00015884). */
-void sis_diesound(const uint8_t *mem, uint32_t dis, uint32_t latch,
-                  uint32_t lvl);
+/* Death jingle: request 0x3A, then 0x3B unless the level word
+ * holds 2 (FUN_00015884).
+ *
+ * NO ARGUMENTS, WHICH IS EXACTLY WHAT THE ROM TAKES. The decompile is
+ * `FUN_00015884(void)`: two calls to $158AC around a compare of
+ * $400394 as an absolute. The port asked for four - `mem`, `dis`,
+ * `latch` and `lvl` - and every one of them is a cell the map already
+ * names: SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR and
+ * SIS_LEVEL_ADDR. Eighteen call sites were each fetching the
+ * routine's own constants to hand back to it. */
+void sis_diesound(void);
 
 /* Queue delete: drop the (bank, id) entry addressed through
  * the ROM long table from the -1-terminated byte queue,

@@ -2334,6 +2334,13 @@ static void t_counter(void)
  * would be describing a layout no board has. A wrong displacement in
  * the port still fails here - it writes a cell no assertion below
  * expects, and the one that should have changed did not. */
+/* R_MASTER STAYS A FIXTURE ADDRESS, AND THAT WAS MEASURED. Pointing
+ * it at SIS_MASTER_ADDR so R_F394 would be the real level word made
+ * test_machine HANG - it ran past 90 seconds, stopping after the
+ * $1A236 block, where it had taken about fifteen. Fifteen uses move
+ * at once that way and one of them lands on a cell some routine reads
+ * as a loop bound. Worth doing, but as its own change with the hang
+ * diagnosed rather than as a rider on the sis_diesound conversion. */
 #define R_MASTER 0xC100u
 #define R_SETUP (R_MASTER + 2u)
 #define R_TIMER 0xC108u
@@ -2371,8 +2378,9 @@ static void t_counter(void)
 #define R_T58 0xC136u
 #define R_SEED 0xC138u
 #define R_LVL3 0xC13Au
-#define R_SNDDIS 0xC13Cu
-#define R_SNDLAT 0xC140u
+/* The sound pair likewise: sis_diesound reaches both absolutely. */
+#define R_SNDDIS SIS_SND_DISABLE_ADDR
+#define R_SNDLAT SIS_SND_LATCH_ADDR
 #define R_SNDT 0xC144u
 #define R_SLOTS 0xC200u /* +$6E, +$BC and +$19E all live here */
 #define R_DEREG 0xC400u /* three descriptors, $20 apart */

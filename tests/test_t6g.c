@@ -35,8 +35,13 @@
 #define G694 0x1510u
 #define G698 0x1512u
 #define CNT394 SIS_LEVEL_ADDR
-#define LATCH 0x151Au
-#define DISQ 0x151Cu
+/* THE REAL SOUND PAIR. sis_diesound takes no arguments now and reaches
+ * these absolutely, so a fixture latch at $151A would be written by
+ * the sis_sound calls that still take an address and NOT by the death
+ * jingle - two latches in one test, which is how "d4 latch" first
+ * failed. Both point at the cells the routines use. */
+#define LATCH SIS_SND_LATCH_ADDR
+#define DISQ SIS_SND_DISABLE_ADDR
 #define CNT396 0x151Eu
 /* THE REAL QUEUE AND ENTRY TABLE: sis_unqueue dropped `mem`, `q` and
  * `t1`, which $18F52 and $18F70 load as immediates. ENT stays low - the
@@ -145,8 +150,17 @@
  * no context now and reads all three from the map, so the shorter
  * span met an ASan redzone inside sis_121b8's text branch rather than
  * returning a wrong answer - which is exactly what the heap image is
- * here for. */
-#define MEMSZ (SIS_H97E_ADDR + 0x20u)
+ * here for.
+ *
+ * AND IT STOPPED AT $40099E FOR THE SAME REASON ONE ROUTINE LATER.
+ * LATCH became the real SIS_SND_LATCH_ADDR when sis_diesound dropped
+ * its four arguments, and $401C48 sits $12AA past sis_h97e, so every
+ * `mem[LATCH]` in this file wrote off the end. The suite still
+ * passed - the writes landed in calloc slack - and it was
+ * clang-analyzer's ArrayBound, not a test, that said so. The bound
+ * is now the highest cell the file stages, not the highest cell it
+ * staged when the bound was last touched. */
+#define MEMSZ (SIS_SND_LATCH_ADDR + 0x20u)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -491,8 +505,10 @@ static void v_c0(void)
     put32(mem, G684, 0x11111111u);
     put32(mem, G688, 0x22222222u);
     put32(mem, G68C, 0x33333333u);
-    sis_2648c(mem, SLOT, get32(mem, G684), get32(mem, G688),
-              get32(mem, G68C));
+    /* The three longs are the routine's own reads now, not the
+     * caller's arguments, so staging them above is the whole of the
+     * input and the call takes the record. */
+    sis_2648c((struct sis_rec_head *)(mem + SLOT));
     check(get32(mem, SLOT + 0x0C) == 0x11111111u, "c0 x");
     check(get32(mem, SLOT + 0x10) == 0x22222222u, "c0 y");
     check(get32(mem, SLOT + 0x14) == 0x33333333u, "c0 z");

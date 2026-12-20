@@ -826,7 +826,16 @@ struct sis_player_rec {
     /* The class byte the gate reads, signed: $160F6 takes it as
      * `int c` and w121b8.c tests it against 0. */
     uint8_t cls;             /* +$58 */
-    uint8_t unk_59[0x0F];
+    uint8_t unk_59;
+    /* A LONG, AND IT HOLDS A SCRIPT POINTER. Three writers agree on
+     * the width: src/t6g.c plants `scr0c` here, and both death paths
+     * in src/slots.c clear it with a 32-bit store. Named when
+     * arm15_down stopped taking a bare slot offset and needed a field
+     * to write instead of `slot + 0x5A`. What READS it is not
+     * established, so the name says where it lives rather than
+     * claiming a role. */
+    uint8_t script_5A[4];    /* +$5A */
+    uint8_t unk_5E[0x0A];
     /* THE TWO BYTES $285B0 PARKS when it grants an award: +$68 to 0 and
      * +$69 to $FF, by $285EC and $285F4. The $FF is the same
      * terminator-shaped value def_cur's first byte takes at $181D0, so
@@ -907,6 +916,7 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_x) == 0x2E);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_y) == 0x30);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls) == 0x58);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_5A) == 0x5A);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_mask) == 0x37);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag68) == 0x68);

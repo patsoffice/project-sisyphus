@@ -123,6 +123,7 @@ void rom3_12dfa(int p1, int p2);
 void rom3_1bbaa(void);
 void rom3_1b5c2(uint32_t slot);
 void rom3_160d4(uint32_t rec);
+void rom3_15884(void);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
@@ -3089,4 +3090,41 @@ __asm__(
 __attribute__((section(".rom3_shim"))) void rom3_160d4(uint32_t rec)
 {
     sis_retarget((struct sis_marble_rec *)ROM3_SLOT(rec));
+}
+
+/* $2648C IS NOT SUBSTITUTED, AND THE CENSUS IS WHY. A shim stood here
+ * and was taken out again: the routine is entered ZERO times in
+ * attract and zero times in 15457 frames of a full playthrough, so an
+ * ab_sub row reports "0 calls" and no check-effects window exists
+ * either. Its one call site is live code - inside $29CCE's spawn-4
+ * arm, behind `+$18 == 1 && +$58 == $0A` - that nothing we can drive
+ * ever takes.
+ *
+ * SUBSTITUTING IT WOULD HAVE BEEN UNVERIFIABLE: a redirect on a path
+ * no gate can reach is a change nothing checks. The port itself is
+ * cleaned up regardless - it takes a record now instead of `mem`, a
+ * slot offset and the three longs the ROM reads for itself - and the
+ * host vector is what covers it. Substitute it when a recording
+ * reaches it. */
+
+/* $15884: the death jingle.
+ *
+ * NO ARGUMENTS AT ALL, which is rare enough to say plainly: the
+ * decompile is `FUN_00015884(void)` - two calls to $158AC around a
+ * compare of $400394 as an absolute - so the shim is a bare jsr with
+ * nothing to pass. The port asked for four, `mem`, `dis`, `latch` and
+ * `lvl`, and every one was a cell the map names.
+ *
+ * EIGHTEEN CALL SITES, the most of any candidate, and each was
+ * fetching this routine's own constants to hand back to it. Dropping
+ * them cascaded once: arm15_down in slots.c lost its context, and
+ * with the context gone its remaining `mem` and slot offset were a
+ * base and an offset for a record sis_orient already wanted typed.
+ *
+ * IT IS ALSO WHAT $1BC88 WAS WAITING ON. That routine cannot drop
+ * `mem` while it calls something that still takes one, and ROM3 drops
+ * mem - so this had to land first. */
+__attribute__((section(".rom3_shim"))) void rom3_15884(void)
+{
+    sis_diesound();
 }

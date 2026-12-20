@@ -117,10 +117,20 @@ struct sis_t6g {
  * routines and 1463 lines sat outside every ranking. The tags below
  * are the prerequisite for converting any of them. */
 
-/* $2648C: publish the G684/688/68C longs into
- * slot+0x0C/+0x10/+0x14 (FUN_0002648c). */
-void sis_2648c(uint8_t *mem, uint32_t slot, uint32_t g684,
-               uint32_t g688, uint32_t g68c);
+/* $2648C: publish the three display-block longs into a record's
+ * pos_x, pos_y and ground (FUN_0002648c).
+ *
+ * ONE ARGUMENT, WHICH IS ALL THE ROM TAKES. The decompile is four
+ * lines over `param_1` with $400684, $400688 and $40068C as
+ * absolutes, so the three longs this used to be HANDED are the
+ * routine's own reads. `mem` went with them - every address here is
+ * absolute - and the port took five arguments where the machine takes
+ * one.
+ *
+ * A RECORD, NOT A SLOT OFFSET. It writes +$0C, +$10 and +$14, which
+ * are pos_x, pos_y and ground out of the shared head, so the
+ * parameter says so. */
+void sis_2648c(struct sis_rec_head *rec);
 
 /* `sis_randb` IS GONE. It was a second port of $13A98 - src/rand.h
  * claims that routine for sis_rand - and the two differed only in the
