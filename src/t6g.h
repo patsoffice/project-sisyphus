@@ -139,11 +139,32 @@ void sis_2648c(struct sis_rec_head *rec);
 
 /* $1BC88: proximity slot swap. Returns the found flag.
  * Publishes, swaps slot/candidate position longs,
- * exchanges velocity through the $24AD6 table, and runs
- * the retarget, sound, and killspawn tails
- * (FUN_0001bc88). */
-int sis_bc88(uint8_t *mem, uint32_t slot,
-             const struct sis_t6g *t);
+ * exchanges velocity through the sis_proxvel table, and
+ * runs the retarget, sound, and killspawn tails
+ * (FUN_0001bc88).
+ *
+ * ONE REAL ARGUMENT: `FUN_0001bc88(int *param_1)`, a record. The
+ * port took five. `g690`, `g692` and `g694` are $1BC8A..$1BC96's
+ * absolute reads of the display block's pub_x, pub_y and norm;
+ * `base0` is the `#$00400018` and `#$004000FA` immediates at $1BD24
+ * and $1BD36; `dis` and `latch` are sis_sound's own pair; and the
+ * $24AC6 and $24AD6 tables are `#$00024AC6` and `#$00024AD6`. `mem`
+ * went with all of them.
+ *
+ * A MARBLE RECORD, AND THE TABLE SAYS WHY. $24AC6 holds four longs -
+ * $400018, $4000FA, $4009A4 and $400A20 - so the walk is over the
+ * two PLAYER records and the two MARBLE records, mixed, which is
+ * what the identity tests against the player bases are for. Every
+ * field this routine touches is at the same offset in both arrays
+ * (the shared head, plus +$36, +$56, +$58 and +$6C), and the marble
+ * record is the one that names all four, so that is the type. The
+ * retarget tail wants it anyway.
+ *
+ * `mem` AND `rsp` SURVIVE ONLY AS A FORWARD to sis_rspawn, whose own
+ * machine takes `FUN_00025bae(record, sub)`. They are $25BAE's
+ * arguments, not this routine's, and they go when it is converted. */
+int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
+             const struct sis_respawn *rsp);
 
 /* $29CCE context: the t6g leaf context plus the record
  * table, the $400666/$400668 flag cells, the $1EFF6

@@ -18,6 +18,7 @@
 #include "memmap.h"   /* sis_olist, sis_idmap and the award tables */
 #include "olist.h"    /* SIS_OLIST_NSLOTS */
 #include "extents.h"  /* SIS_OLIST_STRIDE, off sis_extent_head */
+#include "records.h"  /* struct sis_marble_rec, the $4009A4 record */
 #include "slots.h"
 #include "respawn.h"
 
@@ -34,8 +35,12 @@ static uint16_t get16(uint32_t off)
 
 static void run_15bd0(void)
 {
-    struct sis_player_rec *slot =
-        (struct sis_player_rec *)(image + 0x4009A4u);
+    /* $4009A4 IS A MARBLE RECORD, which is what sis_killslot's first
+     * argument became a head for: this staged it as a
+     * struct sis_player_rec and only +$18 and +$19 are touched, so
+     * the cast was harmless and still wrong. */
+    struct sis_marble_rec *slot =
+        (struct sis_marble_rec *)(image + 0x4009A4u);
 
     /* THE CONTEXT IS GONE: `k.cnt = 0x400396` and `k.base = 0x400018`
      * stood here and sis_killslot reaches both itself, which is what
@@ -89,7 +94,8 @@ static void run_15bd0(void)
     image[0x23CF6u + 3u * 4u + 3u] = 0xAA;
     /* The two modes are arguments now, so the staged bytes go straight
      * to the call rather than through the context. */
-    sis_killslot(slot, (int)image[0x400401u], (int)image[0x400400u]);
+    sis_killslot(&slot->h, (int)image[0x400401u],
+                 (int)image[0x400400u]);
     (void)get16;
 }
 

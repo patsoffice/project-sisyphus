@@ -1352,8 +1352,17 @@ void sis_award(struct sis_player_rec *slot, unsigned int idx);
 
 /* Slot kill: with clear, zero the mode and unqueue the (2, id)
  * entry; with grant, award index 3 to every live non-mode-2
- * player slot in the count (FUN_00015bd0). */
-void sis_killslot(struct sis_player_rec *rec, int clear, int grant);
+ * player slot in the count (FUN_00015bd0).
+ *
+ * THE CLEARED RECORD IS A HEAD AND THE SWEPT ONES ARE PLAYERS, which
+ * are two different things and the signature now says so. This took
+ * `struct sis_player_rec *` and $1BC88 showed that to be a type lie:
+ * its `cVar10 == 0` arm reaches here with a MARBLE record, one of the
+ * two $7C records in the $24AC6 table. Only +$18 and +$19 are touched
+ * on this argument and both arrays agree there, so the head is the
+ * honest width; the $E2 sweep stays typed inside the body, where it
+ * genuinely is the player array. */
+void sis_killslot(struct sis_rec_head *rec, int clear, int grant);
 
 /* Support-scan context: display-global block base, sound
  * disable and latch, order table, and the 1CC62(0) height

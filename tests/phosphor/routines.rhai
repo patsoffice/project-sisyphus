@@ -428,6 +428,49 @@ fn routines(AT, LEN) {
         "warmup": 520,
         "answer": false
     },
+    #{
+        // $1BC88, the proximity swap. ONE ARGUMENT, a record: the
+        // decompile is `FUN_0001bc88(int *param_1)` returning a word,
+        // where the port took five. The other four were its own reads
+        // - the published triple at $400690..$400694, the two player
+        // bases as immediates, the sound pair, and the $24AC6/$24AD6
+        // tables.
+        //
+        // THE ANSWER IS THE FOUND FLAG and it is worth comparing on
+        // its own: every one of the eight early `continue`s returns 0
+        // through it, so a port that mis-ordered the gates still
+        // writes nothing and would pass a writes-only check.
+        //
+        // `inputs` CARRIES THE PUBLISHED TRIPLE because those three
+        // words are what every candidate is measured against - the
+        // same answer from a different triple is not agreement - and
+        // the level word because it picks 4 candidates or 2.
+        "name": "1BC88",
+        "control": 0x1BC88,
+        "port": "sis_bc88",
+        "nargs": 1,
+        "inputs": [[AT.sis_level, 2], [AT.sis_dispblock + 0x26, 2],
+                   [AT.sis_dispblock + 0x28, 2],
+                   [AT.sis_dispblock + 0x2A, 2]],
+        "outputs": [],
+        // THE FIVE LONGS THE SWAP MOVES, on both player records: the
+        // velocity pair at +$00 and +$04 that it exchanges and then
+        // steps through sis_proxvel, and the position triple at +$0C,
+        // +$10 and +$14 it republishes from the save cells. Declared
+        // as separate longs and not one $1C window because ab_sub's
+        // `rd` folds a region into a single integer, and $1C bytes
+        // overflow it - the harness said so rather than quietly
+        // truncating.
+        "after": [[AT.sis_slots, 4], [AT.sis_slots + 4, 4],
+                  [AT.sis_slots + 0x0C, 4], [AT.sis_slots + 0x10, 4],
+                  [AT.sis_slots + 0x14, 4],
+                  [AT.sis_slots + 0xE2, 4], [AT.sis_slots + 0xE6, 4],
+                  [AT.sis_slots + 0xEE, 4], [AT.sis_slots + 0xF2, 4],
+                  [AT.sis_slots + 0xF6, 4]],
+        // First fire is frame 378, from the census.
+        "warmup": 370,
+        "answer": true
+    },
     /* $15884 HAS NO ROW HERE, AND THE REASON IS THE STAND-IN LATCH.
      * A row was written and withdrawn: it witnessed $401C48 and
      * reported control $0 against substituted $3B on the first call,

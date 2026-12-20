@@ -32,6 +32,14 @@
 #define T6G_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
 #define T6G_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
 #define T6G_UNK_0C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.unk_0C))
+/* AND THE PUBLISHED TRIPLE, the same block three fields along:
+ * $400690, $400692 and $400694 are outer +$26, +$28 and +$2A, which
+ * records.h names pub_x, pub_y and norm. $1BC88 reads all three as
+ * absolutes at $1BC8A..$1BC96, so the `g690`, `g692` and `g694` the
+ * port was handed were its own reads. */
+#define T6G_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
+#define T6G_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
+#define T6G_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
 
 void sis_2648c(struct sis_rec_head *rec)
 {
@@ -62,133 +70,164 @@ static uint16_t t6g_metric(uint16_t ax, uint16_t ay)
     return (uint16_t)(x + 3u * (uint16_t)(y >> 3));
 }
 
-/* Velocity step through the $24AD6 byte table. Both
- * halves compare the slot +0x0C/+0x10 against the
- * candidate: above means the negated table impulse,
- * otherwise the plain table impulse. */
-static int32_t t6g_step(const uint8_t *mem, uint32_t base,
-                        uint32_t slot, uint32_t cand,
-                        uint32_t coff, uint32_t ad6t, int differ)
+/* Velocity step through the sis_proxvel byte table, which $1BD5C
+ * reaches as `#$00024AD6` - the table is the routine's, not an
+ * argument, and `ad6t` carried it here.
+ *
+ * THE SIGN COMES FROM THE SLOT PAIR AND NOT FROM `vel`. All four
+ * calls compare the SAME two position fields, the slot's against the
+ * candidate's, whichever record's velocity is being stepped: $1BD72
+ * and $1BDA6 both test the candidate's below the slot's. Passing the two
+ * positions separately from the velocity is what makes that visible;
+ * a single record argument would have hidden it. */
+static int32_t t6g_step(const uint8_t vel[4], const uint8_t a_pos[4],
+                        const uint8_t b_pos[4], int differ)
 {
-    uint16_t w = (uint16_t)t6g_u16(mem, base);
+    uint16_t w = rd_be16(vel);
     int32_t mag;
 
     w = (uint16_t)(w >= 0x8000u ? 0x10000u - w : w);
-    mag = (int32_t)(int8_t)mem[ad6t + w] << 12;
+    mag = (int32_t)(int8_t)*SIS_AT(SIS_PROXVEL_ADDR + w) << 12;
     if (differ)
         mag *= 4;
-    if (t6g_s32(mem, slot + coff) > t6g_s32(mem, cand + coff))
+    if ((int32_t)rd_be32(a_pos) > (int32_t)rd_be32(b_pos))
         return -mag;
     return mag;
 }
 
-int sis_bc88(uint8_t *mem, uint32_t slot, const struct sis_t6g *t)
+/* Is this one of the two PLAYER records? $1BD24 and $1BD36 compare
+ * against `#$00400018` and `#$004000FA` as immediates - the player
+ * base and the base plus one $E2 record - which is what the port's
+ * `base0` carried. */
+static int t6g_isplayer(const struct sis_marble_rec *rec)
 {
-    const struct sis_respawn *r = &t->rsp;
-    uint16_t cnt = t6g_u16(mem, SIS_LEVEL_ADDR);
-    unsigned int n = (cnt == 1 || cnt == 3 || cnt == 5) ? 4u : 2u;
-    int16_t g690 = t6g_s16(mem, r->g690);
-    int16_t g692 = t6g_s16(mem, r->g692);
-    int16_t g694 = t6g_s16(mem, r->g694);
+    const uint8_t *p = (const uint8_t *)rec;
+
+    return p == SIS_AT(SIS_SLOTS_ADDR) ||
+           p == SIS_AT(SIS_SLOTS_ADDR + sizeof(struct sis_player_rec));
+}
+
+/* -O2 HERE, as five routines in slots.c already do. 1.12x to 1.01x,
+ * 805 cycles to 727 against the ROM's 713, measured by cycles_planted
+ * at frame 9040 on player slot 0. The win is the candidate loop: -Os
+ * reloads the published triple and the two player bases inside it,
+ * and -O2 keeps them in registers across all four iterations. ROM3
+ * grows to 38,878 bytes of 128K. */
+__attribute__((optimize("O2")))
+int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
+             const struct sis_respawn *rsp)
+{
+    uint16_t lvl = at_u16(SIS_LEVEL_ADDR);
+    unsigned int n = (lvl == 1 || lvl == 3 || lvl == 5) ? 4u : 2u;
+    int16_t g690 = (int16_t)at_u16(T6G_PUB_X);
+    int16_t g692 = (int16_t)at_u16(T6G_PUB_Y);
+    int16_t g694 = (int16_t)at_u16(T6G_NORM);
+    int d3 = t6g_isplayer(rec);
     int found = 0;
     unsigned int i;
 
     for (i = 0; i < n; i++) {
-        uint32_t cand = t6g_u32(mem, SIS_PROXRECS_ADDR + i * 4u);
+        /* A POINTER TABLE, NOT A STRIDE. $24AC6 holds exactly four
+         * longs - $400018, $4000FA, $4009A4 and $400A20 - so the two
+         * player records and the two marble records, read off the ROM.
+         * That mix is why the routine tests identity against the
+         * player bases rather than carrying a kind flag. */
+        struct sis_marble_rec *cnd = (struct sis_marble_rec *)
+            SIS_AT(at_u32(SIS_PROXRECS_ADDR + i * 4u));
         int16_t dx;
         int16_t dy;
         int16_t dz;
-        int d3;
         int d2;
         int32_t d0;
         int32_t d1;
 
-        if (cand == slot)
+        if (cnd == rec)
             continue;
-        if (mem[cand + 0x18u] != 1)
+        if (cnd->h.status != 1)
             continue;
-        dx = t6g_wrap((int)g690 - (int)t6g_s16(mem, cand + 0x0Cu));
-        dy = t6g_wrap((int)g692 - (int)t6g_s16(mem, cand + 0x10u));
-        dz = t6g_wrap((int)g694 - (int)t6g_s16(mem, cand + 0x14u));
+        dx = t6g_wrap((int)g690 - (int)(int16_t)rd_be16(cnd->h.pos_x));
+        dy = t6g_wrap((int)g692 - (int)(int16_t)rd_be16(cnd->h.pos_y));
+        dz = t6g_wrap((int)g694 - (int)(int16_t)rd_be16(cnd->h.ground));
         if (dx < -7 || dx > 7)
             continue;
         if (dy < -7 || dy > 7)
             continue;
         if (dz < -14 || dz > 14)
             continue;
-        if (mem[cand + 0x1Au] == 4 || mem[cand + 0x1Au] == 2 ||
-            mem[cand + 0x1Au] == 0xBu)
+        if (cnd->h.mode == 4 || cnd->h.mode == 2 || cnd->h.mode == 0xBu)
             continue;
-        if (mem[slot + 0x58u] == 0xAu)
+        if (rec->flag58 == 0xAu)
             continue;
         if (t6g_metric((uint16_t)(dx < 0 ? -dx : dx),
                        (uint16_t)(dy < 0 ? -dy : dy)) >= 0x70u)
             continue;
         found = 1;
-        d3 = (slot == r->base0 || slot == r->base0 + 0xE2u);
-        d2 = (cand == r->base0 || cand == r->base0 + 0xE2u);
-        t6g_put32(mem, slot + 0x0Cu,
-                  t6g_u32(mem, T6G_SAVE_X));
-        t6g_put32(mem, slot + 0x10u,
-                  t6g_u32(mem, T6G_SAVE_Y));
-        t6g_put32(mem, slot + 0x14u,
-                  t6g_u32(mem, T6G_UNK_0C));
+        d2 = t6g_isplayer(cnd);
+        wr_be32(rec->h.pos_x, at_u32(T6G_SAVE_X));
+        wr_be32(rec->h.pos_y, at_u32(T6G_SAVE_Y));
+        wr_be32(rec->h.ground, at_u32(T6G_UNK_0C));
         {
-            uint32_t s0 = t6g_u32(mem, slot);
-            uint32_t s4 = t6g_u32(mem, slot + 4u);
+            uint32_t s0 = rd_be32(rec->h.vel_x);
+            uint32_t s4 = rd_be32(rec->h.vel_y);
 
-            t6g_put32(mem, slot, t6g_u32(mem, cand));
-            t6g_put32(mem, slot + 4u, t6g_u32(mem, cand + 4u));
-            t6g_put32(mem, cand, s0);
-            t6g_put32(mem, cand + 4u, s4);
+            wr_be32(rec->h.vel_x, rd_be32(cnd->h.vel_x));
+            wr_be32(rec->h.vel_y, rd_be32(cnd->h.vel_y));
+            wr_be32(cnd->h.vel_x, s0);
+            wr_be32(cnd->h.vel_y, s4);
         }
-        d0 = t6g_step(mem, slot, slot, cand, 0x0Cu,
-                      SIS_PROXVEL_ADDR, d3 != d2);
-        t6g_put32(mem, slot, t6g_u32(mem, slot) - (uint32_t)d0);
-        d1 = t6g_step(mem, slot + 4u, slot, cand, 0x10u,
-                      SIS_PROXVEL_ADDR, d3 != d2);
-        t6g_put32(mem, slot + 4u,
-                  t6g_u32(mem, slot + 4u) - (uint32_t)d1);
-        d0 = t6g_step(mem, cand, slot, cand, 0x0Cu,
-                      SIS_PROXVEL_ADDR, d3 != d2);
-        t6g_put32(mem, cand, t6g_u32(mem, cand) + (uint32_t)d0);
-        d1 = t6g_step(mem, cand + 4u, slot, cand, 0x10u,
-                      SIS_PROXVEL_ADDR, d3 != d2);
-        t6g_put32(mem, cand + 4u,
-                  t6g_u32(mem, cand + 4u) + (uint32_t)d1);
+        d0 = t6g_step(rec->h.vel_x, rec->h.pos_x, cnd->h.pos_x, d3 != d2);
+        wr_be32(rec->h.vel_x, rd_be32(rec->h.vel_x) - (uint32_t)d0);
+        d1 = t6g_step(rec->h.vel_y, rec->h.pos_y, cnd->h.pos_y, d3 != d2);
+        wr_be32(rec->h.vel_y, rd_be32(rec->h.vel_y) - (uint32_t)d1);
+        d0 = t6g_step(cnd->h.vel_x, rec->h.pos_x, cnd->h.pos_x, d3 != d2);
+        wr_be32(cnd->h.vel_x, rd_be32(cnd->h.vel_x) + (uint32_t)d0);
+        d1 = t6g_step(cnd->h.vel_y, rec->h.pos_y, cnd->h.pos_y, d3 != d2);
+        wr_be32(cnd->h.vel_y, rd_be32(cnd->h.vel_y) + (uint32_t)d1);
         if (!d3) {
-            if (t6g_s16(mem, slot + 0x6Cu) == -1)
-                t6g_put16(mem, slot + 0x6Cu, 0x96u);
-            mem[slot + 0x1Au] = 0x24u;
-            mem[slot + 0x56u] =
-                (uint8_t)(mem[slot + 0x56u] + 0x14u);
-            sis_retarget((struct sis_marble_rec *)(mem + slot));
+            if ((int16_t)rd_be16(rec->word6C) == -1)
+                wr_be16(rec->word6C, 0x96u);
+            rec->h.mode = 0x24u;
+            rec->flag56 = (uint8_t)(rec->flag56 + 0x14u);
+            sis_retarget(rec);
         }
         if (!d2) {
-            if (t6g_s16(mem, cand + 0x6Cu) == -1)
-                t6g_put16(mem, cand + 0x6Cu, 0x96u);
-            mem[cand + 0x1Au] = 0x24u;
-            mem[cand + 0x56u] =
-                (uint8_t)(mem[cand + 0x56u] + 0x14u);
-            sis_retarget((struct sis_marble_rec *)(mem + cand));
+            if ((int16_t)rd_be16(cnd->word6C) == -1)
+                wr_be16(cnd->word6C, 0x96u);
+            cnd->h.mode = 0x24u;
+            cnd->flag56 = (uint8_t)(cnd->flag56 + 0x14u);
+            sis_retarget(cnd);
         }
         if (!d3 || !d2)
-            sis_sound(r->dis, r->latch, 0x32u);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x32u);
         else
-            sis_sound(r->dis, r->latch, 0x37u);
-        if (t6g_wrap((int)t6g_s16(mem, r->g694) -
-                     (int)t6g_s16(mem, cand + 0x14u)) < 0)
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x37u);
+        /* THE CACHED Z DELTA, which is what the ROM tests. $1BC96
+         * reads $400694 once and $1BD0C keeps the difference in a
+         * register across the swap, the retargets and the sound, then
+         * $1BE3C tests that register. The port re-read both cells
+         * here instead; it agreed, because nothing between writes
+         * either - sis_retarget writes only h.mode and unk_68 - but
+         * agreeing by inspection is not the same as reading what the
+         * ROM reads. */
+        if (dz < 0)
             continue;
-        if (!mem[slot + 0x36u])
+        if (!rec->flag36)
             continue;
         if (!d2) {
-            sis_killslot((struct sis_player_rec *)(mem + cand), 0, 1);
-            mem[cand + 0x18u] = 2;
-            sis_rspawn(mem, cand, 2, r);
+            sis_killslot(&cnd->h, 0, 1);
+            cnd->h.status = 2;
         } else {
             sis_diesound();
-            sis_rspawn(mem, cand, 2, r);
         }
+        /* `mem` AND `rsp` ARE $25BAE's, NOT THIS ROUTINE'S, and they
+         * are the only two arguments left. The ROM's tail passes the
+         * CANDIDATE and the literal 2 to $25BAE - a record and a
+         * sub-op, which is all $25BAE takes on the machine - so
+         * sis_rspawn's `mem` and its 49-field context are both port
+         * inventions, and they go when $25BAE is converted. That is
+         * the board-wiring track, not this one. SIS_OFF is the named
+         * inverse of SIS_AT rather than ad-hoc pointer arithmetic. */
+        sis_rspawn(mem, SIS_OFF(cnd), 2, rsp);
     }
     return found;
 }
@@ -355,7 +394,7 @@ int sis_cd00(uint8_t *mem, uint32_t slot, uint32_t rec, uint32_t flag,
                         /* $15BD0 takes the live slot, not
                          * the $400684 velocity source. */
                         sis_killslot(
-                            (struct sis_player_rec *)(mem + slot), 1, 1);
+                            (struct sis_rec_head *)(mem + slot), 1, 1);
                         return 1;
                     }
                 }
@@ -739,7 +778,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             }
             if (slot != r->base0 &&
                 slot != r->base0 + 0xE2u) {
-                sis_killslot((struct sis_player_rec *)(mem + slot), 1, 1);
+                sis_killslot((struct sis_rec_head *)(mem + slot), 1, 1);
                 break;
             }
             mem[slot + 0x36u] = 0;

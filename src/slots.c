@@ -724,7 +724,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                  * whatever the board happened to set - which was 0, 0 -
                  * and never modelled its own modes at all. The host
                  * fixture set clear = 1, grant = 0 and was right. */
-                sis_killslot((struct sis_player_rec *)(mem + s), 1, 0);
+                sis_killslot((struct sis_rec_head *)(mem + s), 1, 0);
         }
     }
 }
@@ -2090,11 +2090,11 @@ void sis_award(struct sis_player_rec *slot, unsigned int idx)
     slot->flag_d8 = 1;
 }
 
-void sis_killslot(struct sis_player_rec *rec, int clear, int grant)
+void sis_killslot(struct sis_rec_head *rec, int clear, int grant)
 {
     if (clear) {
-        rec->h.status = 0;
-        sis_unqueue(2, (int)(int8_t)rec->h.index);
+        rec->status = 0;
+        sis_unqueue(2, (int)(int8_t)rec->index);
     }
     if (grant) {
         /* THE SWEPT ARRAY IS THE PLAYER SLOTS AND NOT A CONTEXT

@@ -41,9 +41,13 @@
 #define G684 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
 #define G688 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
 #define G68C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.unk_0C))
-#define G690 0x150Cu
-#define G692 0x150Eu
-#define G694 0x1510u
+/* AND THE PUBLISHED TRIPLE, three fields along the same block. These
+ * were $150C, $150E and $1510 and came in through struct sis_respawn's
+ * g690/g692/g694; $1BC8A..$1BC96 read $400690, $400692 and $400694 as
+ * absolutes, which are outer +$26, +$28 and +$2A. */
+#define G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
+#define G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
+#define G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
 #define G698 0x1512u
 #define CNT394 SIS_LEVEL_ADDR
 /* THE REAL SOUND PAIR. sis_diesound takes no arguments now and reaches
@@ -221,6 +225,18 @@ static void fresh(void)
 {
     memset(mem, 0, MEMSZ);
     mem[LATCH] = 0xFF;
+}
+
+/* sis_bc88 TAKES A RECORD NOW, and these six cases stage theirs by
+ * offset, so this is where the offset becomes the pointer. Keeping
+ * the conversion in one place rather than six casts is deliberate:
+ * the record kind is the table's business, not each case's.
+ *
+ * `rsp` RATHER THAN THE WHOLE SHELL, because the two arguments past
+ * the record are sis_rspawn's. See t6g.h. */
+static int bc88_at(uint8_t *img, uint32_t off, const struct sis_t6g *t)
+{
+    return sis_bc88((struct sis_marble_rec *)(img + off), img, &t->rsp);
 }
 
 static void base_t6g(struct sis_t6g *t)
@@ -589,7 +605,7 @@ static void v_b0(void)
     put16(mem, G690, 0);
     put16(mem, G692, 0);
     put16(mem, G694, 0);
-    check(sis_bc88(mem, SLOT, &t) == 0, "b0 ret");
+    check(bc88_at(mem, SLOT, &t) == 0, "b0 ret");
     check(mem[LATCH] == 0xFF, "b0 latch");
     check(get32(mem, SLOT) == 0, "b0 slot");
 }
@@ -621,7 +637,7 @@ static void v_b1(void)
     mem[BASE0 + 0xE2u + 0x1A] = 0;
     put32(mem, BASE0 + 0xE2u, 7);
     put32(mem, BASE0 + 0xE2u + 4, 8);
-    check(sis_bc88(mem, BASE0, &t) == 1, "b1 ret");
+    check(bc88_at(mem, BASE0, &t) == 1, "b1 ret");
     check(mem[LATCH] == 0x37, "b1 latch");
     check(get32(mem, BASE0 + 0x68) == 0 &&
           mem[BASE0 + 0x1A] == 0, "b1 calm");
@@ -671,7 +687,7 @@ static void v_b2(void)
     mem[BASE0 + 0x1A] = 0;
     put32(mem, BASE0, 7);
     put32(mem, BASE0 + 4, 8);
-    check(sis_bc88(mem, SLOT, &t) == 1, "b2 ret");
+    check(bc88_at(mem, SLOT, &t) == 1, "b2 ret");
     check(mem[LATCH] == 0x32, "b2 latch");
     check(get32(mem, SLOT + 0x68) == 0x70000u &&
           get32(mem, SLOT + 0x6E) == 0x0600u &&
@@ -726,7 +742,7 @@ static void v_b3(void)
     put32(mem, BASE0 + 4, 8);
     mem[DISQ] = 0;
     mem[LATCH] = 0xFF;
-    check(sis_bc88(mem, SLOT, &t) == 1, "b3 ret");
+    check(bc88_at(mem, SLOT, &t) == 1, "b3 ret");
     check(mem[LATCH] == 0x38, "b3 latch");
     check(get32(mem, SLOT) == 0x00020007u &&
           get32(mem, SLOT + 4) == 0x00020008u, "b3 vel");
@@ -786,7 +802,7 @@ static void v_b4(void)
     mem[CNT39C] = 0;
     put16(mem, T2TAB + 6, 1000);
     put32(mem, T3TAB + 12, 0x0002233Au);
-    check(sis_bc88(mem, BASE0, &t) == 1, "b4 ret");
+    check(bc88_at(mem, BASE0, &t) == 1, "b4 ret");
     check(mem[LATCH] == 0x38, "b4 latch");
     check(get32(mem, BASE0) == 0x00020007u &&
           get32(mem, BASE0 + 4) == 0x00020008u, "b4 vel");
@@ -835,7 +851,7 @@ static void v_b5(void)
     put32(mem, BASE0 + 0xE2u, 7);
     put32(mem, BASE0 + 0xE2u + 4, 8);
     mem[LATCH] = 0xFF;
-    check(sis_bc88(mem, BASE0, &t) == 1, "b5 ret");
+    check(bc88_at(mem, BASE0, &t) == 1, "b5 ret");
     check(mem[LATCH] == 0x37, "b5 latch");
     check(get32(mem, BASE0) == 0xFFFF8007u &&
           get32(mem, BASE0 + 4) == 0xFFFF8008u &&

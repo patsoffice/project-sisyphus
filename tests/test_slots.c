@@ -2863,7 +2863,7 @@ int main(void)
         put16(mem, SIS_AWARDDELTA_ADDR + 3 * 2, 0x03E8);
         put32(mem, SIS_AWARDLONG_ADDR + 3 * 4, 0x223AAu);
         /* `.q` and `.t1` are dead - sis_unqueue reaches both itself. */
-        sis_killslot((struct sis_player_rec *)(mem + sl), 1, 1);
+        sis_killslot((struct sis_rec_head *)(mem + sl),1, 1);
         check(mem[sl + 0x18] == 0, "killslot clear");
         check(mem[0x100] == 0, "killslot unqueue");
         check(mem[SIS_DLIST_ADDR] == 0xFF, "killslot queue");
@@ -2875,7 +2875,7 @@ int main(void)
         put16(mem, SIS_NSLOTS_ADDR, 0);
         mem[sl + 2 * st + 0x18] = 1;
         put32(mem, sl + 2 * st + 0xBC, 0);
-        sis_killslot((struct sis_player_rec *)(mem + sl), 0, 1);
+        sis_killslot((struct sis_rec_head *)(mem + sl),0, 1);
         check(get32(mem, sl + 2 * st + 0xBC) == 0,
               "killslot empty");
         host_release(mem);

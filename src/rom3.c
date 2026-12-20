@@ -125,6 +125,7 @@ void rom3_1b5c2(uint32_t slot);
 void rom3_160d4(uint32_t rec);
 void rom3_15884(void);
 void rom3_15bd0(uint32_t rec, int32_t grant, int32_t clear);
+int32_t rom3_1bc88(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
@@ -3163,6 +3164,33 @@ __attribute__((section(".rom3_shim"))) void rom3_15bd0(uint32_t rec,
                                                        int32_t grant,
                                                        int32_t clear)
 {
-    sis_killslot((struct sis_player_rec *)ROM3_SLOT(rec), (int)clear,
+    sis_killslot((struct sis_rec_head *)ROM3_SLOT(rec), (int)clear,
                  (int)grant);
+}
+
+/* $1BC88: the proximity swap, and what $15884 and $15BD0 were for.
+ *
+ * ONE ARGUMENT, A RECORD. `FUN_0001bc88(int *param_1)` returning a
+ * word, against a port that took five. The other four were all this
+ * routine's own reads: the published triple at $400690..$400694 as
+ * absolutes, the two player bases as `#$00400018` and `#$004000FA`
+ * immediates, the sound pair, and the $24AC6/$24AD6 tables as
+ * `#$00024AC6` and `#$00024AD6`.
+ *
+ * THE SHIM STILL PASSES TWO. sis_bc88's tail hands the candidate
+ * record and a literal 2 to $25BAE, which is all $25BAE takes on the
+ * machine, and sis_rspawn has not been converted, so
+ * `mem` and the respawn context travel one more hop to reach it. They
+ * are $25BAE's arguments; ROM3_MEM is zero on the board, which is why
+ * the record pointer and the offset sis_rspawn wants are the same
+ * number there. sis_board_respawn is the same wiring rom3_15a12 takes.
+ *
+ * THIS IS WHY THE OTHER TWO WENT FIRST. $1BC88 calls $15884, $15BD0,
+ * $158AC and $160D4, and a routine cannot drop `mem` while a callee
+ * still takes one - ROM3 drops mem, so the leaves had to land first.
+ * All four are substituted now and this one reaches them as C calls. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_1bc88(uint32_t rec)
+{
+    return sis_bc88((struct sis_marble_rec *)ROM3_SLOT(rec), ROM3_MEM,
+                    &sis_board_respawn);
 }

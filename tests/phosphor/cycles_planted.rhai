@@ -199,6 +199,20 @@ let rows = [
         "name": "15BD0", "at": 0x15BD0, "shim": "rom3_15bd0",
         "from": 9040, "args": [0x400018, 1, 1],
     },
+    #{
+        /* The proximity swap. It IS attract-reachable - the census
+         * reports >=8 hits from frame 378 - so this is a second
+         * reading beside the ab_sub row rather than the only one.
+         * Planted cost is the drift-proof half.
+         *
+         * THE ARGUMENT IS PLAYER SLOT 0, one of the four records in
+         * the $24AC6 table and the one the identity tests recognise,
+         * so the `cVar9 == 1` arm is the one taken. A record outside
+         * the table would still walk all four candidates; using one
+         * inside it is what makes the `cnd == rec` skip reachable. */
+        "name": "1BC88", "at": 0x1BC88, "shim": "rom3_1bc88",
+        "from": 9040, "args": [0x400018],
+    },
 ];
 
 let ONLY = "";
