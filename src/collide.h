@@ -104,8 +104,14 @@ static inline int32_t cl_wrap32(uint32_t v)
  * to address 0. These fields were not merely redundant on the board;
  * they were wrong there, and no vector could see it because the host
  * fixtures stage their own values into them. */
+/* A POINTER, NOT A COPY, and that is what unblocked ROM3. While this
+ * held a struct sis_respawn BY VALUE no static initialiser could fill
+ * it - sis_board_respawn is not a constant expression - and a struct
+ * assignment was no way out either, because it lowers to memcpy and
+ * rom3.ld has no libc to resolve. A forward should be a pointer; it
+ * only ever was one in effect. */
 struct sis_rsp_fwd {
-    struct sis_respawn rsp;
+    const struct sis_respawn *rsp;
 };
 
 /* NOT ONE ROUTINE IN THIS FILE CARRIED A SUBJECT TAG, and that is why

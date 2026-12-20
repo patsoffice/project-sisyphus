@@ -429,6 +429,39 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        // $29CCE, the collision dispatch. ONE ARGUMENT on the machine
+        // and the port still takes `mem` and a context, because it
+        // forwards to five routines that want a base - see rom3.c.
+        //
+        // THE WITNESS IS THE TWO REFLECT FLAGS AND THE VELOCITY
+        // TRIPLE. Those flags are the routine's real output: it
+        // raises them from its cases and its own tail consumes them,
+        // restoring position from the save cells and negating the
+        // matching velocity long. The position pair goes in too,
+        // because that restore is the visible half.
+        //
+        // `inputs` CARRIES THE FIVE DISPLAY-BLOCK WORDS it reads
+        // once at entry - the published triple plus the tile pair -
+        // and the level word. Forty cases branch on those.
+        "name": "29CCE",
+        "control": 0x29CCE,
+        "port": "sis_29cce",
+        "nargs": 1,
+        "inputs": [[AT.sis_level, 2], [AT.sis_dispblock + 0x26, 2],
+                   [AT.sis_dispblock + 0x28, 2],
+                   [AT.sis_dispblock + 0x2A, 2],
+                   [AT.sis_dispblock + 0x2C, 2],
+                   [AT.sis_dispblock + 0x2E, 2]],
+        "outputs": [],
+        "after": [[AT.sis_bounce_x, 1], [AT.sis_bounce_y, 1],
+                  [AT.sis_slots, 4], [AT.sis_slots + 4, 4],
+                  [AT.sis_slots + 8, 4],
+                  [AT.sis_slots + 0x0C, 4], [AT.sis_slots + 0x10, 4]],
+        // First fire is frame 378, from the census.
+        "warmup": 370,
+        "answer": false
+    },
+    #{
         // $25E7C, the velocity fold. TWO ARGUMENTS, a record and a
         // mode, against a port that took four - the fourth being a
         // whole struct sis_121b8 carrying the one $1EEF8 it reads.

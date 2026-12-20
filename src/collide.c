@@ -294,7 +294,7 @@ int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
 #define CL_CD00(off, drv_off, idx) \
     sis_cd00((struct sis_marble_rec *)(mem + (off)), \
              (const struct sis_rec_head *)(mem + (drv_off)), (idx), \
-             mem, &d->t.rsp)
+             mem, d->t.rsp)
 
 /* $1CD00 bound window: lo <= v <= hi, signed bytes. */
 static int cl_win(int v, int lo, int hi)
@@ -533,8 +533,15 @@ static void s29_steer(uint8_t *mem, uint32_t slot, int d6,
             dvd0 = (int32_t)(0u - (uint32_t)dvd0);
             dvd1 = (int32_t)(0u - (uint32_t)dvd1);
         }
-        s19 = (int16_t)(dvd0 / dvs);
-        s23 = (int16_t)(dvd1 / dvs);
+        /* divs_w, NOT `/`. These are `divs.w` on the machine - a
+         * 32-bit dividend over a 16-bit divisor, answering the low
+         * word - and a C `/` on int32_t compiles to __udivsi3, which
+         * `make audit` rejects outright and the cartridge has no libc
+         * for. cpuops.h also carries the overflow contract: divs.w
+         * leaves the destination ALONE when the quotient will not fit
+         * a word, where `/` truncates. */
+        s19 = divs_w(dvd0, (int16_t)dvs);
+        s23 = divs_w(dvd1, (int16_t)dvs);
     }
     cl_put32(mem, slot,
               cl_u32(mem, slot) + ((uint32_t)(int32_t)s19 << sh));
@@ -561,7 +568,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
      * survives because sis_rbab2, sis_rground, sis_ranim, s29_spawn4
      * and $1CD00 still take the respawn context, and it goes when
      * $25BAE does. */
-    const struct sis_respawn *r = &d->t.rsp;
+    const struct sis_respawn *r = d->t.rsp;
     int16_t g690 = at_s16(CL_PUB_X);
     int16_t g692 = at_s16(CL_PUB_Y);
     int16_t g694 = at_s16(CL_NORM);
@@ -757,8 +764,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                                                   << 16u));
                     int32_t dvs = (int32_t)(int16_t)m;
 
-                    s19 = (int16_t)(dvd0 / dvs);
-                    s23 = (int16_t)(dvd1 / dvs);
+                    /* divs.w again; see the pair above. */
+                    s19 = divs_w(dvd0, (int16_t)dvs);
+                    s23 = divs_w(dvd1, (int16_t)dvs);
                 }
                 cl_put32(mem, slot,
                           (uint32_t)((int32_t)s19 << 6));
@@ -1458,16 +1466,28 @@ void sis_25e7c(struct sis_rec_head *rec, int mode)
     wr_be32(rec->vel_y, (uint32_t)(v1 * (int32_t)s5 >> 6));
 }
 
+/* NOT -O2: it makes this WORSE, 1.28x to 1.34x, measured. The win was
+ * arithmetic width instead. The magnitude test used to read
+ * `(uint16_t)(a < 0 ? -(int32_t)a : (int32_t)a)`, which promotes to
+ * 32 bits and negates there; $25E02 and $25E1A are `tst.w` and
+ * `neg.w`, so the whole comparison belongs in a word. 1.28x to 1.19x,
+ * 427 cycles to 399 against the ROM's 333. The remaining 66 are the
+ * three absolute accesses a C function makes where the ROM's are
+ * inline, and are not worth more than this note. */
 void sis_25df6(struct sis_rec_head *rec)
 {
     int16_t a = at_s16(CL_GDELTA_0);
     int16_t b = at_s16(CL_GDELTA_1);
+    uint16_t ma = (uint16_t)(a < 0 ? (uint16_t)(0u - (uint16_t)a)
+                                   : (uint16_t)a);
+    uint16_t mb = (uint16_t)(b < 0 ? (uint16_t)(0u - (uint16_t)b)
+                                   : (uint16_t)b);
     int32_t da;
     int32_t db;
 
-    if ((uint16_t)(a < 0 ? -(int32_t)a : (int32_t)a) > 11u)
+    if (ma > 11u)
         a = (int16_t)(uint16_t)((uint16_t)a << 2);
-    if ((uint16_t)(b < 0 ? -(int32_t)b : (int32_t)b) > 11u)
+    if (mb > 11u)
         b = (int16_t)(uint16_t)((uint16_t)b << 2);
     at_put16(CL_GDELTA_0, (uint16_t)a);
     at_put16(CL_GDELTA_1, (uint16_t)b);

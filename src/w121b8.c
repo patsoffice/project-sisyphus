@@ -29,7 +29,7 @@
  * respawn base. */
 static int shell_primary(uint32_t slot, const struct sis_rsp_fwd *t)
 {
-    return slot == t->rsp.base0 || slot == t->rsp.base0 + 0xE2u;
+    return slot == t->rsp->base0 || slot == t->rsp->base0 + 0xE2u;
 }
 
 /* $121B8 mode character: the slot +0x58 byte to a
@@ -51,7 +51,7 @@ static int shell_mode(uint8_t c)
 
 void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
 {
-    const struct sis_respawn *r = &d->t.rsp;
+    const struct sis_respawn *r = d->t.rsp;
     /* The $400666/$400668 retarget flags, as pointers rather
      * than offsets. The shell clears them four times and folds
      * them three, and each of those ten accesses through an
@@ -139,13 +139,13 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     *f666 = 0;
     *f668 = 0;
     if (sis_bc88((struct sis_marble_rec *)(mem + slot), mem,
-                 &d->t.rsp) != 0)
+                 d->t.rsp) != 0)
         sis_rbab2(mem, slot, r);
     if (primary) {
         if (sis_caught(mem + slot, &d->cat) != 0)
             sis_rbab2(mem, slot, r);
         if (sis_175c8((struct sis_marble_rec *)(mem + slot), mem,
-                      &d->t.rsp) != 0)
+                      d->t.rsp) != 0)
             sis_rbab2(mem, slot, r);
         if (sis_1881c((struct sis_marble_rec *)(mem + slot)) != 0)
             sis_rbab2(mem, slot, r);

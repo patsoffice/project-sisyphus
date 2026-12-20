@@ -223,6 +223,34 @@ let rows = [
         "name": "25E7C", "at": 0x25E7C, "shim": "rom3_25e7c",
         "from": 9040, "args": [0x400018, 3],
     },
+    #{
+        /* The trackball impulse. ATTRACT CANNOT REACH IT - its one
+         * call site is behind `primary`, and attract has nobody at
+         * the controls - but PLANTING DOES NOT NEED REACH. The
+         * routine reads the gdelta pair and rewrites the velocity on
+         * every call, so this is a real reading of a routine no row
+         * can cover. */
+        "name": "25DF6", "at": 0x25DF6, "shim": "rom3_25df6",
+        "from": 9040, "args": [0x400018],
+    },
+    #{
+        /* The plane collision, tube-gated. Same argument as $25DF6:
+         * no session on disk dispatches into it, and planting still
+         * costs it honestly. Index 0 is a real plane group - $FF is
+         * the early return - and the drive record is the first of the
+         * 25 at the base of sis_cells, which is what $29CCE's walk
+         * hands it. */
+        "name": "1CD00", "at": 0x1CD00, "shim": "rom3_1cd00",
+        "from": 9040, "args": [0x400018, 0x400A9C, 0],
+    },
+    #{
+        /* The collision dispatch, and the most expensive thing in
+         * this family: ~40 cases over 25 drive records, calling
+         * $1CD00 from six of them. Player slot 0, which is what the
+         * shell passes. */
+        "name": "29CCE", "at": 0x29CCE, "shim": "rom3_29cce",
+        "from": 9040, "args": [0x400018],
+    },
 ];
 
 let ONLY = "";

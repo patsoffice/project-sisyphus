@@ -274,7 +274,7 @@ static void fresh(void)
  * the record are sis_rspawn's. See collide.h. */
 static int bc88_at(uint8_t *img, uint32_t off, const struct sis_rsp_fwd *t)
 {
-    return sis_bc88((struct sis_marble_rec *)(img + off), img, &t->rsp);
+    return sis_bc88((struct sis_marble_rec *)(img + off), img, t->rsp);
 }
 
 /* $1CD00 by offsets, the same way: the record, the drive record the
@@ -284,7 +284,7 @@ static int cd00_at(uint8_t *img, uint32_t off, uint32_t drv_off,
 {
     return sis_cd00((struct sis_marble_rec *)(img + off),
                     (const struct sis_rec_head *)(img + drv_off), idx,
-                    img, &t->rsp);
+                    img, t->rsp);
 }
 
 /* Same shape for $175C8: the record by offset, and the two
@@ -293,22 +293,38 @@ static int w175c8_at(uint8_t *img, uint32_t off,
                      const struct sis_121b8 *d)
 {
     return sis_175c8((struct sis_marble_rec *)(img + off), img,
-                     &d->t.rsp);
+                     d->t.rsp);
 }
+
+/* THE RESPAWN THE FORWARD POINTS AT. struct sis_rsp_fwd carries a
+ * pointer now rather than a copy - see collide.h for why ROM3 needed
+ * that - so the fixture needs somewhere for it to point. One object
+ * serves every staging path here: base_29cce chains through
+ * base_collide on the same `d->t`, and poke_29core stages the shell's
+ * w29 copy from the same defines, which is what `d->w29.t = d->t` in
+ * test_slots.c says outright. A `memset(d, 0, sizeof *d)` no longer
+ * clears these fields, so base_collide clears them itself. */
+static struct sis_respawn fx_rsp;
 
 static void base_collide(struct sis_rsp_fwd *t)
 {
+    /* THE ORDER MATTERS NOW. `memset(t, ...)` clears the forward, so
+     * the pointer has to be planted AFTER it - setting it first and
+     * then zeroing the struct is what made every one of these cases
+     * hand sis_rspawn a NULL. */
     memset(t, 0, sizeof *t);
-    t->rsp.base0 = BASE0;
-    t->rsp.g690 = G690;
-    t->rsp.g692 = G692;
-    t->rsp.g694 = G694;
-    t->rsp.g696 = G698;
-    t->rsp.g698 = G698;
-    t->rsp.dis = DISQ;
-    t->rsp.latch = LATCH;
+    memset(&fx_rsp, 0, sizeof fx_rsp);
+    t->rsp = &fx_rsp;
+    fx_rsp.base0 = BASE0;
+    fx_rsp.g690 = G690;
+    fx_rsp.g692 = G692;
+    fx_rsp.g694 = G694;
+    fx_rsp.g696 = G698;
+    fx_rsp.g698 = G698;
+    fx_rsp.dis = DISQ;
+    fx_rsp.latch = LATCH;
     /* No kill staging: struct sis_kill is gone. See slots.h. */
-    t->rsp.anim0 = FDE;
+    fx_rsp.anim0 = FDE;
     /* THE SEVEN CELLS ARE GONE FROM struct sis_rsp_fwd and the routines
      * reach them absolutely. They were staged at $1300 through $1514
      * here and nothing wrote data at any of them, so this handed over
@@ -324,28 +340,28 @@ static void base_29cce(struct sis_29cce *d)
 {
     memset(d, 0, sizeof *d);
     base_collide(&d->t);
-    d->t.rsp.nslots = NSL;
-    d->t.rsp.idx = IDX;
-    d->t.rsp.r2b = R2B;
-    d->t.rsp.r3b = R3B;
-    d->t.rsp.disp = DISP;
-    d->t.rsp.state = RSTATE;
-    d->t.rsp.h97e = H97E;
-    d->t.rsp.tab1e = TABE;
-    d->t.rsp.g462 = G462;
-    d->t.rsp.g466 = G466;
-    d->t.rsp.g472 = G472;
-    d->t.rsp.g6a2 = G6A2;
-    d->t.rsp.g6a4 = G6A4;
-    d->t.rsp.g6a6 = G6A6;
-    d->t.rsp.c38 = C38;
-    d->t.rsp.c42 = C42;
-    d->t.rsp.c36 = C36;
-    d->t.rsp.c2c = C2C;
-    d->t.rsp.m69e = M69E;
-    d->t.rsp.d3f4 = D3F4;
-    d->t.rsp.d3fc = D3FC;
-    d->t.rsp.req.state = RSTATE;
+    fx_rsp.nslots = NSL;
+    fx_rsp.idx = IDX;
+    fx_rsp.r2b = R2B;
+    fx_rsp.r3b = R3B;
+    fx_rsp.disp = DISP;
+    fx_rsp.state = RSTATE;
+    fx_rsp.h97e = H97E;
+    fx_rsp.tab1e = TABE;
+    fx_rsp.g462 = G462;
+    fx_rsp.g466 = G466;
+    fx_rsp.g472 = G472;
+    fx_rsp.g6a2 = G6A2;
+    fx_rsp.g6a4 = G6A4;
+    fx_rsp.g6a6 = G6A6;
+    fx_rsp.c38 = C38;
+    fx_rsp.c42 = C42;
+    fx_rsp.c36 = C36;
+    fx_rsp.c2c = C2C;
+    fx_rsp.m69e = M69E;
+    fx_rsp.d3f4 = D3F4;
+    fx_rsp.d3fc = D3FC;
+    fx_rsp.req.state = RSTATE;
     /* EIGHT FIELDS LEFT struct sis_29cce AT ONCE and the names below
      * now resolve to the addresses the routine actually reaches, so
      * the staging code is unchanged. `nrec` was 1 and the port walks
@@ -367,27 +383,35 @@ static void base_121b8(struct sis_121b8 *d)
 {
     memset(d, 0, sizeof *d);
     base_collide(&d->t);
-    d->t.rsp.nslots = NSL;
-    d->t.rsp.idx = IDX;
-    d->t.rsp.r2b = R2B;
-    d->t.rsp.r3b = R3B;
-    d->t.rsp.disp = DISP;
-    d->t.rsp.state = RSTATE;
-    d->t.rsp.h97e = H97E;
-    d->t.rsp.tab1e = TABE;
-    d->t.rsp.g462 = G462;
-    d->t.rsp.g466 = G466;
-    d->t.rsp.g472 = G472;
-    d->t.rsp.g6a2 = G6A2;
-    d->t.rsp.g6a4 = G6A4;
-    d->t.rsp.g6a6 = G6A6;
-    d->t.rsp.c38 = C38;
-    d->t.rsp.c42 = C42;
-    d->t.rsp.c36 = C36;
-    d->t.rsp.c2c = C2C;
-    d->t.rsp.m69e = M69E;
-    d->t.rsp.d3f4 = D3F4;
-    d->t.rsp.d3fc = D3FC;
+    /* THE SHELL'S OWN FORWARD, and it has to be set here rather than
+     * only in poke_29core. sis_121b8 passes &d->w29 to sis_29cce on
+     * every path; while the forward held a struct BY VALUE the memset
+     * above left it a block of zeros, which read as address 0 and
+     * went unnoticed. As a pointer the same zero is a NULL deref, and
+     * UBSan said so from sis_rspawn. Pointing it at the staged object
+     * is also closer to the board than zeros ever were. */
+    d->w29.t.rsp = &fx_rsp;
+    fx_rsp.nslots = NSL;
+    fx_rsp.idx = IDX;
+    fx_rsp.r2b = R2B;
+    fx_rsp.r3b = R3B;
+    fx_rsp.disp = DISP;
+    fx_rsp.state = RSTATE;
+    fx_rsp.h97e = H97E;
+    fx_rsp.tab1e = TABE;
+    fx_rsp.g462 = G462;
+    fx_rsp.g466 = G466;
+    fx_rsp.g472 = G472;
+    fx_rsp.g6a2 = G6A2;
+    fx_rsp.g6a4 = G6A4;
+    fx_rsp.g6a6 = G6A6;
+    fx_rsp.c38 = C38;
+    fx_rsp.c42 = C42;
+    fx_rsp.c36 = C36;
+    fx_rsp.c2c = C2C;
+    fx_rsp.m69e = M69E;
+    fx_rsp.d3f4 = D3F4;
+    fx_rsp.d3fc = D3FC;
     d->randst = RST;
     /* `en760`, `g697`, `g699`, `tab1881` and `n1881` went with
      * sis_1881c's context - all five are the routine's own
@@ -400,49 +424,50 @@ static void base_121b8(struct sis_121b8 *d)
     /* No eef8 staging: the field is gone with sis_25e7c's context. */
     d->g6a4 = GA4;
     d->g6a6 = GA6;
-    d->t.rsp.scr062 = SCR062;
+    fx_rsp.scr062 = SCR062;
 }
 
 /* Mirror the leaf core into the shell record walk:
  * the dispatcher reads the same cells through w29. */
 static void poke_29core(struct sis_121b8 *d)
 {
-    d->w29.t.rsp.base0 = BASE0;
-    d->w29.t.rsp.dis = DISQ;
-    d->w29.t.rsp.latch = LATCH;
-    d->w29.t.rsp.g462 = G462;
-    d->w29.t.rsp.g466 = G466;
-    d->w29.t.rsp.g472 = G472;
-    d->w29.t.rsp.tab1e = TABE;
-    d->w29.t.rsp.d3f4 = D3F4;
-    d->w29.t.rsp.d3fc = D3FC;
-    d->w29.t.rsp.disp = DISP;
-    d->w29.t.rsp.g690 = G690;
-    d->w29.t.rsp.g692 = G692;
-    d->w29.t.rsp.g694 = G694;
-    d->w29.t.rsp.g696 = G698;
-    d->w29.t.rsp.g698 = G698;
-    d->w29.t.rsp.h97e = H97E;
-    d->w29.t.rsp.state = RSTATE;
-    d->w29.t.rsp.idx = IDX;
-    d->w29.t.rsp.r2b = R2B;
-    d->w29.t.rsp.r3b = R3B;
-    d->w29.t.rsp.nslots = NSL;
-    d->w29.t.rsp.g6a2 = G6A2;
-    d->w29.t.rsp.g6a4 = GA4;
-    d->w29.t.rsp.g6a6 = GA6;
-    d->w29.t.rsp.c38 = C38;
-    d->w29.t.rsp.c42 = C42;
-    d->w29.t.rsp.c36 = C36;
-    d->w29.t.rsp.c2c = C2C;
-    d->w29.t.rsp.m69e = M69E;
-    d->w29.t.rsp.scr062 = SCR062;
+    d->w29.t.rsp = &fx_rsp;
+    fx_rsp.base0 = BASE0;
+    fx_rsp.dis = DISQ;
+    fx_rsp.latch = LATCH;
+    fx_rsp.g462 = G462;
+    fx_rsp.g466 = G466;
+    fx_rsp.g472 = G472;
+    fx_rsp.tab1e = TABE;
+    fx_rsp.d3f4 = D3F4;
+    fx_rsp.d3fc = D3FC;
+    fx_rsp.disp = DISP;
+    fx_rsp.g690 = G690;
+    fx_rsp.g692 = G692;
+    fx_rsp.g694 = G694;
+    fx_rsp.g696 = G698;
+    fx_rsp.g698 = G698;
+    fx_rsp.h97e = H97E;
+    fx_rsp.state = RSTATE;
+    fx_rsp.idx = IDX;
+    fx_rsp.r2b = R2B;
+    fx_rsp.r3b = R3B;
+    fx_rsp.nslots = NSL;
+    fx_rsp.g6a2 = G6A2;
+    fx_rsp.g6a4 = GA4;
+    fx_rsp.g6a6 = GA6;
+    fx_rsp.c38 = C38;
+    fx_rsp.c42 = C42;
+    fx_rsp.c36 = C36;
+    fx_rsp.c2c = C2C;
+    fx_rsp.m69e = M69E;
+    fx_rsp.scr062 = SCR062;
     /* No kill staging: struct sis_kill is gone. See slots.h. */
-    d->w29.t.rsp.req.state = RSTATE;
-    d->w29.t.rsp.req.flags = SFLAG;
-    d->w29.t.rsp.req.timer = STIMER;
-    d->w29.t.rsp.req.rec = RCT;
-    d->w29.t.rsp.req.rstab = SRSTAB;
+    fx_rsp.req.state = RSTATE;
+    fx_rsp.req.flags = SFLAG;
+    fx_rsp.req.timer = STIMER;
+    fx_rsp.req.rec = RCT;
+    fx_rsp.req.rstab = SRSTAB;
     /* No collide cells: see collide_init above. */
     memset(&d->w29.script, 0, sizeof d->w29.script);
     /* Same eight fields gone here. `nrec = 0` switched the walk off
@@ -462,8 +487,8 @@ static void base_121b8w(struct sis_121b8 *d)
     base_121b8(d);
     /* The shell threads ground output into the slope
      * push: both ride the leaf g6a4/g6a6 cells. */
-    d->t.rsp.g6a4 = GA4;
-    d->t.rsp.g6a6 = GA6;
+    fx_rsp.g6a4 = GA4;
+    fx_rsp.g6a6 = GA6;
     poke_29core(d);
     /* `n1881 = 0` and `n175c = 0` stood here, which switched both
      * sweeps OFF for the shell cases. The counts are the routines'
@@ -535,12 +560,12 @@ static void base_121b8w(struct sis_121b8 *d)
     memset(&d->sgt, 0, sizeof d->sgt);
     d->sgt.mem = mem;
     memset(&d->sst, 0, sizeof d->sst);
-    memset(&d->t.rsp.req, 0, sizeof d->t.rsp.req);
-    d->t.rsp.req.state = RSTATE;
-    d->t.rsp.req.flags = SFLAG;
-    d->t.rsp.req.timer = STIMER;
-    d->t.rsp.req.rec = RCT;
-    d->t.rsp.req.rstab = SRSTAB;
+    memset(&fx_rsp.req, 0, sizeof fx_rsp.req);
+    fx_rsp.req.state = RSTATE;
+    fx_rsp.req.flags = SFLAG;
+    fx_rsp.req.timer = STIMER;
+    fx_rsp.req.rec = RCT;
+    fx_rsp.req.rstab = SRSTAB;
 }
 
 /* Miss-table poke for the gated $1CD00 calls: one live

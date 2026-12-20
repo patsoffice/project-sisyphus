@@ -851,6 +851,9 @@ static void atl_rsp_init(struct sis_respawn *t)
  * caba tables stay zero; the fixtures never reach a
  * rebuild, matching the H world where those keys do not
  * exist. */
+/* What the H shell's forward points at. */
+static struct sis_respawn atl_hrsp;
+
 static void atl_hrsp_init(struct sis_respawn *t)
 {
     memset(t, 0, sizeof *t);
@@ -899,7 +902,10 @@ static void atl_shell_init(struct sis_121b8 *d)
      * through them. src/t6g.c reaches all seven absolutely now, at the
      * display block, SIS_LEVEL_ADDR and the three named tables, which
      * this image spans. */
-    atl_hrsp_init(&d->t.rsp);
+    /* The forward is a pointer now, so this fixture owns the object
+     * it points at; see collide.h for why ROM3 needed that. */
+    atl_hrsp_init(&atl_hrsp);
+    d->t.rsp = &atl_hrsp;
     d->g69a = H_W69A;
     d->g69c = H_W69C;
     d->state390 = H_STATE390;

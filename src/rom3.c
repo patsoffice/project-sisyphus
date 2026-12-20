@@ -129,6 +129,9 @@ int32_t rom3_1bc88(uint32_t rec);
 void rom3_25e7c(uint32_t rec, int32_t mode);
 int32_t rom3_175c8(uint32_t rec);
 int32_t rom3_1881c(uint32_t rec);
+void rom3_25df6(uint32_t rec);
+int32_t rom3_1cd00(uint32_t rec, uint32_t drv, int32_t idx);
+void rom3_29cce(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
@@ -3272,26 +3275,64 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1881c(uint32_t rec)
  * assignment is not an option because it lowers to memcpy, which
  * rom3.ld has no libc to resolve.
  *
- * SO THIS IS UNSTARTED WORK ON THE BOARD-WIRING TRACK, not a judgment
- * that the routine should stay in the ROM. Converting $25BAE removes
- * both halves at once, and with them the `mem`/`rsp` pass-throughs
- * sis_bc88, sis_175c8 and sis_cd00 are each carrying.
+ * THE SECOND HALF IS FIXED AND THE FIRST IS HARMLESS. Making the
+ * forward a POINTER - which is all it ever was in effect - costs
+ * nothing and turns the wiring into two lines; see collide.h. `mem`
+ * stays until $25BAE is converted, and ROM3_MEM is zero, so the
+ * record pointer and the offset the forwards want are the same number
+ * here. */
+static const struct sis_script rom3_s29_script = BOARD_SCRIPT;
+
+static const struct sis_29cce rom3_s29 = {
+    .t = { .rsp = &sis_board_respawn },
+    .script = rom3_s29_script
+};
+
+__attribute__((section(".rom3_shim"))) void rom3_29cce(uint32_t rec)
+{
+    sis_29cce(ROM3_MEM, rec, &rom3_s29);
+}
+
+/* $25DF6: the trackball impulse.
  *
- * $25DF6 HAS NO SHIM, AND THE REASON IS INPUT, NOT DIFFICULTY.
+ * ONE ARGUMENT: `FUN_00025df6(int *param_1)`. `g6a4` and `g6a6` are
+ * the display block's gdelta_0 and gdelta_1, and the level word -
+ * which picks whether the impulse is added or subtracted - is $400394
+ * read as an absolute.
  *
- * The port is converted - `FUN_00025df6(int *param_1)`, one argument,
- * with `g6a4`/`g6a6` resolved to the display block's gdelta pair and
- * the level word read as an absolute - but the redirect is withheld.
+ * ATTRACT CANNOT REACH IT, AND THAT IS NOT A REASON TO WITHHOLD THE
+ * REDIRECT. Its one caller is $121B8 at $1280E, behind
+ * `primary && state390 != 1`: attract enters $121B8 113 times by
+ * frame 662 and this routine zero times, because attract has nobody
+ * at the controls. So there is no ab_sub row to write and a planted
+ * cost row would time an arm no frame on this path takes. The host
+ * vectors cover both signs of the level branch, and the game itself
+ * covers the rest - an unmeasured redirect on a converted routine is
+ * not the same thing as an unverified one. */
+__attribute__((section(".rom3_shim"))) void rom3_25df6(uint32_t rec)
+{
+    sis_25df6((struct sis_rec_head *)ROM3_SLOT(rec));
+}
+
+/* $1CD00: the plane collision, tube-gated.
  *
- * IT HAS EXACTLY ONE CALLER, $121B8 at $1280E, and that call sits
- * behind `primary && state390 != 1`. The census over attract reports
- * $121B8 entered 113 times by frame 662 and $25DF6 entered ZERO
- * times, which fits what the routine does: it applies the TRACKBALL
- * impulse, and attract has no player at the controls. This is not a
- * rare branch, it is a branch attract structurally cannot take.
+ * THREE ARGUMENTS: `FUN_0001cd00(int *param_1, int param_2,
+ * char param_3)` - the record, the drive record the caller's walk is
+ * on, and the plane-group index. `mem` and `rsp` ride on to $25BAE,
+ * the way rom3_1bc88's do.
  *
- * SO A REDIRECT HERE WOULD BE A CHANGE NOTHING CHECKS - the same
- * standard $1A80A is held to above. The host vectors cover the
- * arithmetic including both signs of the level branch. Substitute it
- * when a recording with input reaches it; docs/t6g-cleanup.md tracks
- * the recording. */
+ * ITS REACH IS A TUBE, which docs/reachability-census.md settled: the
+ * only caller is $29CCE, which runs in every session from frame 378,
+ * but all eight call sites sit behind a marble going THROUGH a plane
+ * group of its own, and none of the recordings on disk leaves level
+ * 1. The census reports zero attract entries. f0 through f6 drive the
+ * bounce, slide and destroy arms on the host; the board will have
+ * something to say when a tube recording exists. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_1cd00(uint32_t rec,
+                                                          uint32_t drv,
+                                                          int32_t idx)
+{
+    return sis_cd00((struct sis_marble_rec *)ROM3_SLOT(rec),
+                    (const struct sis_rec_head *)ROM3_SLOT(drv),
+                    (uint32_t)idx, ROM3_MEM, &sis_board_respawn);
+}
