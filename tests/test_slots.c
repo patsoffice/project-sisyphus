@@ -1035,7 +1035,7 @@ int main(void)
         for (i = 0; i < 6; i++)
             memcpy(mem + 0x40 + (size_t)(i * 6), rec[i], 6);
         put32(slot, 0x72, 0x40);
-        sis_nearest(slot, mem);
+        sis_nearest((struct sis_marble_rec *)slot);
         check(get32(slot, 0x6E) == 0x4C, "nearest picks third");
     }
     {
@@ -1051,7 +1051,7 @@ int main(void)
         mem[0x41] = 0xFB;
         mem[0x46] = 0xFF;
         put32(slot, 0x72, 0x40);
-        sis_nearest(slot, mem);
+        sis_nearest((struct sis_marble_rec *)slot);
         check(get32(slot, 0x6E) == 0x40, "nearest signed bytes");
     }
     {

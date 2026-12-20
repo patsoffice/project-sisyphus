@@ -1380,17 +1380,27 @@ void sis_syncpos(uint8_t *slot)
     slot[0x1D] = slot[0x1B];
 }
 
-void sis_nearest(uint8_t *slot, const uint8_t *mem)
+/* -Os, AND -O2 WAS TRIED AND LOST on both axes: 3145 cycles against
+ * 3079, with rom3.elf 210 bytes larger. The loop is already a tight
+ * compare-and-branch over a 6-byte stride, so there is nothing for the
+ * unroller to buy and it only lengthens the body. Measured at 0.69x
+ * against the ROM's 4455 cycles - faster than Atari before any tuning,
+ * because the ROM recomputes the shifted position pair nowhere but
+ * pays for `movem.l d2-d6` on every call. */
+void sis_nearest(struct sis_marble_rec *rec)
 {
-    uint32_t p = setup_u32(slot, 0x72);
-    int16_t x = (int16_t)((int32_t)setup_u32(slot, 0x0C) >> 19);
-    int16_t y = (int16_t)((int32_t)setup_u32(slot, 0x10) >> 19);
+    uint32_t p = rd_be32(rec->def_base);
+    int16_t x = (int16_t)((int32_t)rd_be32(rec->h.pos_x) >> 19);
+    int16_t y = (int16_t)((int32_t)rd_be32(rec->h.pos_y) >> 19);
     uint16_t best = 0x400u;
-    uint32_t at = 0; /* empty table: the ROM leaves stack garbage here */
+    /* The ROM's D6 is UNINITIALISED on this path - see sis_nearest's
+     * header for the 24-call measurement that says the window never
+     * reaches it. */
+    uint32_t at = 0;
 
     for (;;) {
-        int16_t rx = (int16_t)(int8_t)mem[p];
-        int16_t ry = (int16_t)(int8_t)mem[p + 1u];
+        int16_t rx = (int16_t)(int8_t)at_b(p);
+        int16_t ry = (int16_t)(int8_t)at_b(p + 1u);
         uint16_t d1;
         uint16_t d2;
         uint16_t d;
@@ -1409,13 +1419,14 @@ void sis_nearest(uint8_t *slot, const uint8_t *mem)
         }
         p += 6u;
     }
-    setup_put32(slot, 0x6E, at);
+    wr_be32(rec->def_cur, at);
 }
 
 void sis_retarget(uint8_t *slot, const uint8_t *mem)
 {
+    (void)mem;
     slot[0x1A] = 0x23;
-    sis_nearest(slot, mem);
+    sis_nearest((struct sis_marble_rec *)slot);
     setup_put32(slot, 0x68, 0x70000u);
 }
 
@@ -1511,7 +1522,7 @@ void sis_match(uint8_t *slot, const struct sis_mover *t)
         u = 1;
     }
     if (slot[0x1A] == 0x23)
-        sis_nearest(slot, mem);
+        sis_nearest((struct sis_marble_rec *)slot);
     else
         sis_chase(slot, u, t);
 }

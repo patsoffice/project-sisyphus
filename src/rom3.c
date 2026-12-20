@@ -129,6 +129,7 @@ void rom3_17230(void);
 void rom3_1912c(void);
 void rom3_28232(void);
 void rom3_1844a(void);
+void rom3_15d10(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2617,6 +2618,27 @@ static const struct sis_1844a rom3_wave = {
 __attribute__((section(".rom3_shim"))) void rom3_1844a(void)
 {
     sis_1844a(&rom3_wave);
+}
+
+/* $15D10: pick the nearest entry in a marble's target table and store
+ * its address in the record.
+ *
+ * NO CONTEXT AT ALL, which makes it the cheapest shim since $121A6 -
+ * one stack argument and everything else reached through the record.
+ * The ROM takes it the same way: `movem.l d2-d6` saves 20 bytes and
+ * $15D14 reads the pointer from $18(A7), so the single long is the
+ * record.
+ *
+ * THE TABLE IS NOT A CONTEXT CELL EITHER. It is def_base, a pointer
+ * living in the record, so dropping `mem` cost nothing - the walk was
+ * already indirect and only the base it was added to was a fiction.
+ *
+ * A MARBLE RECORD BY THE ARRAY, not by the offsets it touches: both
+ * ROM callers sit under $158F6, whose argument is a marble record, and
+ * marble_rec already asserted def_cur at +$6E and def_base at +$72. */
+__attribute__((section(".rom3_shim"))) void rom3_15d10(uint32_t rec)
+{
+    sis_nearest((struct sis_marble_rec *)ROM3_SLOT(rec));
 }
 
 /* THE CALIBRATION SHIM, and not a port of anything. $160F6's own code,

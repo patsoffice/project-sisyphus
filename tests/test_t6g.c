@@ -829,7 +829,7 @@ static void v_n0(void)
     mem[TAB + 6] = 20;
     mem[TAB + 7] = 20;
     mem[TAB + 12] = 0xFF;
-    sis_nearest(mem + SLOT, mem);
+    sis_nearest((struct sis_marble_rec *)(mem + SLOT));
     check(get32(mem, SLOT + 0x6E) == 0x0600u, "n0 at");
 }
 

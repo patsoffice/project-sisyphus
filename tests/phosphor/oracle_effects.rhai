@@ -248,6 +248,22 @@ let rows = [
         "probes": 40,
         "density": "ab_sub declares +$BC and the request byte",
     },
+    #{
+        // $15D10's ab_sub row declares exactly one long, def_cur at
+        // +$6E, and agreeing on a declared witness is the weaker claim:
+        // it cannot see a byte written anywhere else in the record. The
+        // routine walks a 6-byte table with no bound but the $FF
+        // terminator, so a walk that ran one entry long would write
+        // nothing at all and still pass - this is the instrument that
+        // would catch it writing somewhere unexpected instead.
+        "name": "15D10",
+        "at": 0x15D10,
+        "port": "sis_nearest",
+        "nargs": 1,
+        "from": 2270,
+        "probes": 24,
+        "density": "24 attract calls from frame 2284, the whole window",
+    },
 
     // ---- rows only a recorded game can reach ----
     #{

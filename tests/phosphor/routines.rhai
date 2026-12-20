@@ -429,6 +429,44 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        // $15D10 picks the nearest entry in a marble's target table and
+        // stores its address in the record. One stack argument and no
+        // context at all - the table is def_base, a pointer in the
+        // record, so there was never a context cell to carry.
+        //
+        // THE WITNESS IS THE ONE LONG IT WRITES, def_cur at +$6E, and
+        // +$6E is in `before` as well so a port that wrote nothing is
+        // distinguishable from one that wrote the right answer. The
+        // inputs it actually consumes ride with it: the position pair
+        // at +$0C and the table pointer at +$72, because the same
+        // answer to a differently-phased input is not agreement.
+        //
+        // AND THE ANSWER MOVES, checked before the shim was written.
+        // Over the 24 attract calls from frame 2284 the stored long is
+        // $22786 for the first nineteen and $22780 for the last five,
+        // so the search genuinely re-picks and a port that latched
+        // either value would differ.
+        //
+        // THE ROM LEAVES D6 UNINITIALISED on the arm where no entry
+        // beats the $400 seed - Ghidra reports `unaff_D6` for the
+        // stored value - and that arm cannot be written in C, which
+        // makes it the one thing that could have made this row lie.
+        // The same 24 calls say it never fires here: none hit an empty
+        // table, and the incoming D6 was $2 throughout while every
+        // stored value was a real entry pointer.
+        "name": "15D10",
+        "control": 0x15D10,
+        "port": "sis_nearest",
+        "nargs": 1,
+        "inputs": [],
+        "before": [[0, 8, 0x0C], [0, 4, 0x6E], [0, 4, 0x72]],
+        "outputs": [[0, 4, 0x6E]],
+        "after": [],
+        // First fire is frame 2284, from the census.
+        "warmup": 2270,
+        "answer": false
+    },
+    #{
         // $18DCA advances the bouncing objects and reflects them off
         // the edges, mutating ten-byte records in place. Zero
         // arguments: the record base and the count are both instruction

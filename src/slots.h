@@ -1149,11 +1149,25 @@ void sis_283c2(void);
  * mode from +0x1B (FUN_000253bc). */
 void sis_syncpos(uint8_t *slot);
 
-/* Nearest-record search over the +0x72 table (6-byte stride,
+/* Nearest-record search over the def_base table (6-byte stride,
  * ends when either of the first two bytes is -1): weighted
- * distance picks the record whose address lands in +0x6E
- * (FUN_00015d10). The table address is a mem offset. */
-void sis_nearest(uint8_t *slot, const uint8_t *mem);
+ * distance picks the entry whose address lands in def_cur
+ * (FUN_00015d10).
+ *
+ * A MARBLE RECORD, NOT A SLOT, and the array says so rather than the
+ * field reach: both ROM callers are reached from $158F6, whose first
+ * argument is a struct sis_marble_rec *, and marble_rec already
+ * asserts def_cur at +$6E and def_base at +$72. `mem` is gone with
+ * it - def_base holds an absolute address, so the walk goes through
+ * SIS_AT like every other absolute read.
+ *
+ * $15D10 LEAVES D6 UNINITIALISED on a table that never beats its
+ * $400 seed, so the ROM stores the CALLER'S D6 there and we store 0.
+ * That arm cannot be written in C. Measured before substituting: over
+ * the 24 attract calls from frame 2284, none took it and none saw an
+ * empty table - every call stored a real entry pointer ($22780 or
+ * $22786) while the incoming D6 was $2 throughout. */
+void sis_nearest(struct sis_marble_rec *rec);
 
 /* Re-target a slot: mode 0x23, nearest-record refresh, and
  * the +0x68 long set to 0x70000 (FUN_000160d4). */
