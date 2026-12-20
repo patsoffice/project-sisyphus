@@ -1,0 +1,213 @@
+//! The cell and corner lattice a level is authored on.
+//!
+//! Everything here is derived from `paint_cell` in `src/terrain.c`,
+//! which is the routine that decides where a height lands:
+//!
+//! ```text
+//! sum = x + y - origin
+//! r   = (skew - x) + (sum >> 1)
+//! if (r >= 0 && r < 22 - (sum & 1))
+//!     at = cells + (r + sum * 22) * 8
+//! ```
+//!
+//! So a row holds 22 cells, 21 on an odd row, and a cell is eight
+//! bytes of four words. Which word a sample lands in is chosen by
+//! where the cell sits in the painting strip, and the four corner
+//! cases spell out the geometry:
+//!
+//! ```text
+//! x == col0 && y == row0   ->  +$4 alone
+//! x == colN && y == rowN   ->  +$0 alone
+//! x == colN && y == row0   ->  +$2 alone
+//! x == col0 && y == rowN   ->  +$6 alone
+//! ```
+//!
+//! Reading those as (low, high) on each axis puts `+$4` and `+$0` on
+//! opposite corners and `+$2` and `+$6` on the other two, which makes
+//! a cell a DIAMOND on screen with one word per point.
+//!
+//! CORNERS ARE SHARED, which is why overlapping strips build a
+//! continuous surface: a strip writes only the corners it owns and its
+//! neighbor writes the rest. So the authored height field lives on the
+//! CORNERS, not the cells, and a corner is shared by up to four cells.
+//!
+//! WORLD SPACE, NOT SCREEN SPACE. A cell is a unit SQUARE here and the
+//! diamonds belong to the projection. An earlier version of this laid
+//! cells out as diamonds directly, which drew correctly from straight
+//! above and was wrong for everything else: a pre-projected grid is
+//! sheared, so its face normals are not the terrain's, and anything
+//! shading it shades a surface the game does not have.
+
+use std::collections::HashMap;
+
+/// Cells in an even row. `src/terrain.c`'s `r < 22 - (sum & 1)`.
+pub const COLUMNS: i32 = 22;
+
+/// The four words of a cell, in the order `src/terrain.c` writes them.
+/// Index 0 is `+$0` and index 3 is `+$6`, so a caller writing heights
+/// back into a cell can use the position directly.
+pub const WORD_SOUTH: usize = 0;
+pub const WORD_WEST: usize = 1;
+pub const WORD_NORTH: usize = 2;
+pub const WORD_EAST: usize = 3;
+
+/// Walking the diamond's rim, for anything that needs a polygon rather
+/// than word order.
+pub const FACE_ORDER: [usize; 4] = [WORD_NORTH, WORD_EAST, WORD_SOUTH, WORD_WEST];
+
+/// A cell, by the painter's own `(sum, r)` indexing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Cell {
+    pub row: i32,
+    pub col: i32,
+}
+
+/// A corner, named for the cell whose WEST corner it is. Ordered by
+/// row then k, which is the order `Lattice::corners` returns and the
+/// order every index into it assumes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Corner {
+    pub row: i32,
+    pub k: i32,
+}
+
+/// The lattice's shape.
+///
+/// READ THESE FROM THE LEVEL FILE rather than spelling them in a
+/// caller. `rows` is the header's `+$18` and varies per level;
+/// `columns` comes from the painter's range test and would change only
+/// if the port's reading of it changed, which is the churn this
+/// indirection absorbs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lattice {
+    pub rows: i32,
+    pub columns: i32,
+}
+
+impl Lattice {
+    pub fn new(rows: i32) -> Self {
+        Self {
+            rows,
+            columns: COLUMNS,
+        }
+    }
+
+    /// Cells in `row`: 22, or 21 where the painter narrows an odd row.
+    ///
+    /// `rem_euclid`, NOT `%`. Rust's remainder takes the sign of the
+    /// dividend, so `-1 % 2` is `-1` where Python gives `1`, and a
+    /// corner row of -1 is an ordinary case here rather than an edge
+    /// one. Every parity and halving in this module uses the Euclidean
+    /// form for that reason.
+    pub fn row_width(&self, row: i32) -> i32 {
+        self.columns - row.rem_euclid(2)
+    }
+
+    /// Every `(row, col)` the painter can write, in storage order.
+    pub fn cells(&self) -> impl Iterator<Item = Cell> + '_ {
+        (0..self.rows)
+            .flat_map(move |row| (0..self.row_width(row)).map(move |col| Cell { row, col }))
+    }
+
+    /// How many cells a level of this height has.
+    ///
+    /// The painter's own count, which makes it a check rather than a
+    /// restatement: 160 rows alternate 22 and 21, so level 1 holds
+    /// 3440.
+    pub fn cell_count(&self) -> usize {
+        (0..self.rows).map(|row| self.row_width(row) as usize).sum()
+    }
+
+    /// Every corner some cell names, ordered by `(row, k)`.
+    ///
+    /// DERIVED FROM THE CELLS, not from a width formula, and that is a
+    /// correction rather than a preference. A formula of
+    /// `columns + 1 - (row % 2)` over-generated on the last row: for
+    /// 160 rows the final cell row is odd, 21 wide with a stagger of
+    /// one, so its south corners occupy k 1 through 21 of the row
+    /// below while the formula produced 0 through 22. The two extra
+    /// corners belonged to no cell, and an exporter would have written
+    /// them as phantom heights.
+    pub fn corners(&self) -> Vec<Corner> {
+        let mut seen: Vec<Corner> = self
+            .cells()
+            .flat_map(|cell| cell_corners(cell).into_iter())
+            .collect();
+        seen.sort_unstable();
+        seen.dedup();
+        seen
+    }
+
+    /// A corner to its position in `corners`, for indexing heights.
+    pub fn corner_index(&self) -> HashMap<Corner, usize> {
+        self.corners()
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| (c, i))
+            .collect()
+    }
+}
+
+/// A cell's four corners, in WORD order.
+///
+/// The sharing falls out of this and is what the tests check: the cell
+/// to the east must agree about the corner between them, and so must
+/// the cell two rows down.
+pub fn cell_corners(cell: Cell) -> [Corner; 4] {
+    let stagger = cell.row.rem_euclid(2);
+    let mut out = [Corner { row: 0, k: 0 }; 4];
+    out[WORD_SOUTH] = Corner {
+        row: cell.row + 1,
+        k: cell.col + stagger,
+    };
+    out[WORD_WEST] = Corner {
+        row: cell.row,
+        k: cell.col,
+    };
+    out[WORD_NORTH] = Corner {
+        row: cell.row - 1,
+        k: cell.col + stagger,
+    };
+    out[WORD_EAST] = Corner {
+        row: cell.row,
+        k: cell.col + 1,
+    };
+    out
+}
+
+/// A cell's center in WORLD space, where the grid is square.
+///
+/// The painter indexes cells by `(sum, r)`, which is a sheared storage
+/// layout and not a shape. Inverting its own arithmetic recovers the
+/// square grid underneath:
+///
+/// ```text
+/// sum = x + y - origin        ->  x + y = row + origin
+/// r   = (skew - x) + sum>>1   ->  x = skew + (row >> 1) - r
+/// ```
+///
+/// with `origin` and `skew` both the band top plus 21, which cancels
+/// to a constant translation and is dropped here. So increasing the
+/// row walks the world diagonal `(1, 1)` and increasing the column
+/// walks `(-1, 1)`: the two diagonals a 45 degree orthographic camera
+/// turns into screen down and screen right.
+pub fn cell_world(cell: Cell) -> (i32, i32) {
+    (
+        cell.row.div_euclid(2) - cell.col,
+        (cell.row + 1).div_euclid(2) + cell.col,
+    )
+}
+
+/// A corner's position in world space, in cell units.
+///
+/// A corner is named for the cell whose WEST corner it is, so this is
+/// that cell's center offset by `(+1/2, -1/2)`. The identity holds for
+/// corners reached as a north, south or east corner instead, which the
+/// tests check directly.
+pub fn corner_world(corner: Corner) -> (f64, f64) {
+    let (cx, cy) = cell_world(Cell {
+        row: corner.row,
+        col: corner.k,
+    });
+    (f64::from(cx) + 0.5, f64::from(cy) - 0.5)
+}

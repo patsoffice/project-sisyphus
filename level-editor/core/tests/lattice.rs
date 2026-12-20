@@ -1,0 +1,219 @@
+//! Checks for the authoring lattice.
+//!
+//! The geometry is derived from `paint_cell` in `src/terrain.c` rather
+//! than guessed, so these assert the derivation against what the
+//! painter does: the row widths it narrows, the cell count it walks,
+//! and above all that neighboring cells AGREE about the corner between
+//! them. That last one is the property overlapping strips depend on,
+//! and the one a wrong stagger would break.
+//!
+//! Teeth-tested in the Python these were carried from: forcing the
+//! stagger to zero failed the sharing checks and nothing else.
+
+use std::collections::HashMap;
+
+use level_editor_core::lattice::{
+    self, Cell, Corner, Lattice, WORD_EAST, WORD_NORTH, WORD_SOUTH, WORD_WEST,
+};
+
+/// Level 1's own height, the header's `+$18`. `docs/level-format.md`.
+const LEVEL1_ROWS: i32 = 0xA0;
+
+/// 160 rows alternating 22 and 21.
+const LEVEL1_CELLS: usize = 3440;
+
+const EPSILON: f64 = 1e-9;
+
+fn level1() -> Lattice {
+    Lattice::new(LEVEL1_ROWS)
+}
+
+#[test]
+fn row_widths_match_the_painters_range_test() {
+    let l = level1();
+    assert_eq!(l.row_width(0), lattice::COLUMNS);
+    assert_eq!(l.row_width(1), lattice::COLUMNS - 1);
+}
+
+#[test]
+fn negative_rows_use_euclidean_parity() {
+    // Rust's `%` takes the sign of the dividend, so a naive port of the
+    // Python would give row -1 a parity of -1 and a half of 0 instead
+    // of 1 and -1. Corner row -1 is an ordinary case, not an edge one,
+    // so this would be wrong everywhere the overhang is touched.
+    assert_eq!((-1_i32).rem_euclid(2), 1);
+    assert_eq!((-1_i32).div_euclid(2), -1);
+    let (x, y) = lattice::cell_world(Cell { row: -1, col: 0 });
+    assert_eq!((x, y), (-1, 0));
+}
+
+#[test]
+fn level_one_holds_the_count_the_painter_walks() {
+    let l = level1();
+    assert_eq!(l.cell_count(), LEVEL1_CELLS);
+    assert_eq!(l.cells().count(), LEVEL1_CELLS);
+}
+
+#[test]
+fn every_cell_corner_exists_and_no_corner_goes_unused() {
+    let l = level1();
+    let index = l.corner_index();
+
+    for cell in l.cells() {
+        for corner in lattice::cell_corners(cell) {
+            assert!(
+                index.contains_key(&corner),
+                "{cell:?} names a missing {corner:?}"
+            );
+        }
+    }
+
+    // THE CONVERSE, and it is the half that was missing first time
+    // round. A width formula that over-generated left two corners no
+    // cell referenced, which an exporter would have written as phantom
+    // heights and nothing would have said so.
+    let used: std::collections::HashSet<Corner> = l
+        .cells()
+        .flat_map(|cell| lattice::cell_corners(cell).into_iter())
+        .collect();
+    for corner in index.keys() {
+        assert!(used.contains(corner), "{corner:?} belongs to no cell");
+    }
+}
+
+#[test]
+fn neighbors_agree_about_the_corner_between_them() {
+    let l = level1();
+    for cell in l.cells() {
+        let here = lattice::cell_corners(cell);
+
+        if cell.col + 1 < l.row_width(cell.row) {
+            let east = lattice::cell_corners(Cell {
+                col: cell.col + 1,
+                ..cell
+            });
+            assert_eq!(here[WORD_EAST], east[WORD_WEST], "east/west at {cell:?}");
+        }
+
+        if cell.row + 2 < l.rows && cell.col < l.row_width(cell.row + 2) {
+            let below = lattice::cell_corners(Cell {
+                row: cell.row + 2,
+                ..cell
+            });
+            assert_eq!(
+                here[WORD_SOUTH], below[WORD_NORTH],
+                "south/north at {cell:?}"
+            );
+        }
+
+        // The corner on the row BETWEEN two such cells: a south corner
+        // is also the west corner of a cell on the next row.
+        let next_col = cell.col + cell.row.rem_euclid(2);
+        if cell.row + 1 < l.rows && next_col < l.row_width(cell.row + 1) {
+            let next = lattice::cell_corners(Cell {
+                row: cell.row + 1,
+                col: next_col,
+            });
+            assert_eq!(next[WORD_WEST], here[WORD_SOUTH], "side at {cell:?}");
+        }
+    }
+}
+
+#[test]
+fn no_corner_serves_more_than_four_cells() {
+    let l = level1();
+    let mut users: HashMap<Corner, usize> = HashMap::new();
+    for cell in l.cells() {
+        for corner in lattice::cell_corners(cell) {
+            *users.entry(corner).or_insert(0) += 1;
+        }
+    }
+    assert_eq!(users.values().copied().max(), Some(4));
+}
+
+#[test]
+fn a_cell_is_a_unit_square_in_world_space() {
+    // The diamonds are the projection's job. A sheared, pre-projected
+    // grid draws correctly from straight above and carries the wrong
+    // face normals, so anything shading it shades a surface the game
+    // does not have.
+    for cell in [
+        Cell { row: 0, col: 0 },
+        Cell { row: 1, col: 0 },
+        Cell { row: 7, col: 3 },
+        Cell { row: 40, col: 21 },
+    ] {
+        let pts: Vec<(f64, f64)> = lattice::cell_corners(cell)
+            .into_iter()
+            .map(lattice::corner_world)
+            .collect();
+        let xs: Vec<f64> = dedup_sorted(pts.iter().map(|p| p.0));
+        let ys: Vec<f64> = dedup_sorted(pts.iter().map(|p| p.1));
+        assert_eq!(xs.len(), 2, "{cell:?} spans {xs:?} in x");
+        assert_eq!(ys.len(), 2, "{cell:?} spans {ys:?} in y");
+        assert!((xs[1] - xs[0] - 1.0).abs() < EPSILON);
+        assert!((ys[1] - ys[0] - 1.0).abs() < EPSILON);
+    }
+}
+
+#[test]
+fn every_corner_role_agrees_on_its_position() {
+    // `corner_world` is defined through the cell a corner is the WEST
+    // corner of, so the north, south and east roles are the ones that
+    // could disagree. A wrong world mapping shows up here rather than
+    // in any index check.
+    let l = level1();
+    let offsets = [
+        (WORD_WEST, 0.5, -0.5),
+        (WORD_EAST, -0.5, 0.5),
+        (WORD_NORTH, -0.5, -0.5),
+        (WORD_SOUTH, 0.5, 0.5),
+    ];
+    for cell in l.cells() {
+        let here = lattice::cell_corners(cell);
+        let (cx, cy) = lattice::cell_world(cell);
+        for (word, dx, dy) in offsets {
+            let want = (f64::from(cx) + dx, f64::from(cy) + dy);
+            let got = lattice::corner_world(here[word]);
+            assert!(
+                (got.0 - want.0).abs() < EPSILON && (got.1 - want.1).abs() < EPSILON,
+                "{cell:?} word {word}: got {got:?}, want {want:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn rows_walk_one_world_diagonal_and_columns_the_other() {
+    // Two rows on, because one row moves half a step on each axis in
+    // turn. These are the diagonals a 45 degree orthographic camera
+    // turns into screen down and screen right.
+    let here = lattice::cell_world(Cell { row: 10, col: 4 });
+    let down = lattice::cell_world(Cell { row: 12, col: 4 });
+    let right = lattice::cell_world(Cell { row: 10, col: 5 });
+    assert_eq!((down.0 - here.0, down.1 - here.1), (1, 1));
+    assert_eq!((right.0 - here.0, right.1 - here.1), (-1, 1));
+}
+
+#[test]
+fn word_names_index_the_right_points() {
+    // `cell_corners` fills by word index, so the correspondence is
+    // positional and a reordering would survive the sharing checks if
+    // the constants moved with it. Pin it against geometry instead.
+    let c = lattice::cell_corners(Cell { row: 2, col: 5 });
+    let north = lattice::corner_world(c[WORD_NORTH]);
+    let south = lattice::corner_world(c[WORD_SOUTH]);
+    let west = lattice::corner_world(c[WORD_WEST]);
+    let east = lattice::corner_world(c[WORD_EAST]);
+    // Screen down is world (1, 1), so south is further along both.
+    assert!(south.0 > north.0 && south.1 > north.1);
+    // Screen right is world (-1, 1), so east is lower in x, higher in y.
+    assert!(east.0 < west.0 && east.1 > west.1);
+}
+
+fn dedup_sorted(vals: impl Iterator<Item = f64>) -> Vec<f64> {
+    let mut v: Vec<f64> = vals.map(|x| (x * 1e6).round() / 1e6).collect();
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    v.dedup();
+    v
+}
