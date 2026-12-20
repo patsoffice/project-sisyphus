@@ -100,22 +100,30 @@ struct sis_t6g {
     uint32_t c5et;
 };
 
+/* NOT ONE ROUTINE IN THIS FILE CARRIED A SUBJECT TAG, and that is why
+ * the family was never once offered as a candidate. coverage.py claims
+ * a routine by finding `(FUN_00xxxxxx)` in the doc comment above the
+ * declaration - slots.h has 116 of them and this header had none - and
+ * its own note says an untagged port "is invisible to every count
+ * here". No claim means no row in tools/candidates.py, so nine
+ * routines and 1463 lines sat outside every ranking. The tags below
+ * are the prerequisite for converting any of them. */
+
 /* $2648C: publish the G684/688/68C longs into
- * slot+0x0C/+0x10/+0x14. */
+ * slot+0x0C/+0x10/+0x14 (FUN_0002648c). */
 void sis_2648c(uint8_t *mem, uint32_t slot, uint32_t g684,
                uint32_t g688, uint32_t g68c);
 
-/* $13A98: bounded RNG over an explicit state word.
- * Differs from sis_rand: the bound-0 call returns the
- * stepped state instead of 0, and the reduction loop
- * uses a signed greater-than compare. D0 high word is
- * zero at every in-tree call site and is not modeled. */
-uint16_t sis_randb(uint16_t *state, uint16_t n);
+/* `sis_randb` IS GONE. It was a second port of $13A98 - src/rand.h
+ * claims that routine for sis_rand - and the two differed only in the
+ * zero bound and the signedness of the reduction compare, both of
+ * which sis_rand now models. This family calls sis_rand directly. */
 
 /* $1BC88: proximity slot swap. Returns the found flag.
  * Publishes, swaps slot/candidate position longs,
  * exchanges velocity through the $24AD6 table, and runs
- * the retarget, sound, and killspawn tails. */
+ * the retarget, sound, and killspawn tails
+ * (FUN_0001bc88). */
 int sis_bc88(uint8_t *mem, uint32_t slot,
              const struct sis_t6g *t);
 
@@ -142,7 +150,8 @@ struct sis_29cce {
  * nrec records at rec (stride 0x56, skipping cleared
  * +0x18 cells) and runs the type switch at +0x1F,
  * breaking to the sound tail and flag fold when the
- * slot +0x58 byte leaves the continue set. */
+ * slot +0x58 byte leaves the continue set
+ * (FUN_00029cce). */
 void sis_29cce(uint8_t *mem, uint32_t slot,
                const struct sis_29cce *d);
 
@@ -206,20 +215,22 @@ struct sis_121b8 {
 /* $1881C: marble gate leaf over the $401650 records.
  * Returns the matched flag: on a full match it plants
  * the response velocities and sound $45, otherwise it
- * folds the velocities when the height word is close. */
+ * folds the velocities when the height word is close
+ * (FUN_0001881c). */
 int sis_1881c(uint8_t *mem, uint32_t slot,
               const struct sis_121b8 *d);
 
 /* $25E7C: velocity fold over the slot pair through the
  * $1EEF8 curve table. Mode 2/3/4 pick the response
- * blend, anything else takes the plain difference. */
+ * blend, anything else takes the plain difference
+ * (FUN_00025e7c). */
 void sis_25e7c(uint8_t *mem, uint32_t slot, int mode,
                const struct sis_121b8 *d);
 
 /* $25DF6: slope push over the $4006A4/$4006A6
  * words. Quadruples a word past 11, then adds the words
  * scaled by $800 to the slot pair, or subtracts them
- * when the $400394 word is not 4. */
+ * when the $400394 word is not 4 (FUN_00025df6). */
 void sis_25df6(uint8_t *mem, uint32_t slot,
                const struct sis_121b8 *d);
 
@@ -231,7 +242,7 @@ void sis_25df6(uint8_t *mem, uint32_t slot,
  * returns the last live record's window low byte (or
  * the entry scratch when no record is live, which the
  * port reports as 0). The RHAI differential pins the
- * live behavior. */
+ * live behavior (FUN_000175c8). */
 int sis_175c8(uint8_t *mem, uint32_t slot,
               const struct sis_121b8 *d);
 
@@ -241,13 +252,14 @@ int sis_175c8(uint8_t *mem, uint32_t slot,
  * sequence, the primary-leaf block, the fall/land
  * section, and the scroll/gate/tilt/fold tail. Leaf
  * behavior stays covered by the leaf tests; the RHAI
- * differential pins the live dispatch. */
+ * differential pins the live dispatch (FUN_000121b8). */
 void sis_121b8(uint8_t *mem, uint32_t slot,
                const struct sis_121b8 *d);
 
 /* $1CD00: plane projection over the entry table.
  * Returns 0 or 1. The killspawn/spawn-4 sub-branch
- * reuses the respawn tables through t->rsp. */
+ * reuses the respawn tables through t->rsp
+ * (FUN_0001cd00). */
 int sis_cd00(uint8_t *mem, uint32_t slot, uint32_t rec,
              uint32_t flag, const struct sis_t6g *t);
 

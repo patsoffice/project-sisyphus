@@ -36,7 +36,13 @@ int main(void)
     check(0x100, 0x99E2, 0xEC, 0xC5EC, "chain-256");
     check(0x07, 0xC5EC, 0x02, 0x2F62, "chain-7");
     check(0x01, 0x2F62, 0x00, 0x5EC5, "chain-1");
-    check(0x00, 0x5EC5, 0x00, 0xBD8A, "chain-0");
+    /* A ZERO BOUND RETURNS THE STEPPED STATE, which is what the ROM
+     * does and what this vector used to deny: it wanted 0, matching a
+     * divergence rand.h called unreachable while src/t6g.c carried a
+     * second, faithful port that modelled it. The ports are merged and
+     * the expectation follows the machine. The state half of the
+     * vector is unchanged, which says the step itself did not move. */
+    check(0x00, 0x5EC5, 0xBD8A, 0xBD8A, "chain-0");
     check(0x7FFF, 0xBD8A, 0x37E5, 0x37E5, "chain-32767");
 
     /* Bound 1 always yields 0 while still stepping the state. */

@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "memmap.h"
+#include "rand.h"   /* sis_rand, since this file's sis_randb is gone */
 #include "t6g.h"
 
 #define SLOT 0x0100u
@@ -506,12 +507,17 @@ static void v_a0(void)
           "a0 min");
 }
 
-/* R0: $13A98 bounded RNG. */
+/* R0: $13A98 bounded RNG. These vectors were written against
+ * sis_randb, this file's own port of $13A98, and they now run against
+ * sis_rand - the single surviving port, which took sis_randb's two
+ * faithful corners with it. The expectations are unchanged, which is
+ * the point: if the merge had altered either corner, these would say
+ * so. */
 static void rcheck(uint16_t n, uint16_t seed, uint16_t want_r,
                    uint16_t want_s, const char *label)
 {
     uint16_t state = seed;
-    uint16_t got = sis_randb(&state, n);
+    uint16_t got = sis_rand(&state, n);
 
     if (got != want_r || state != want_s) {
         printf("FAIL %s: n=%u seed=%u: got r=%u s=%u, want r=%u s=%u\n",

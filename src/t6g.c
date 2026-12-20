@@ -9,6 +9,7 @@
  */
 #include "t6g.h"
 
+#include "rand.h"   /* sis_rand, which replaced this file's sis_randb */
 #include "slots.h"
 
 void sis_2648c(uint8_t *mem, uint32_t slot, uint32_t g684,
@@ -19,40 +20,15 @@ void sis_2648c(uint8_t *mem, uint32_t slot, uint32_t g684,
     t6g_put32(mem, slot + 0x14u, g68c);
 }
 
-uint16_t sis_randb(uint16_t *state, uint16_t n)
-{
-    uint32_t mask = 0xFFFF0000u;
-    uint16_t work = n;
-
-    for (;;) {
-        uint16_t mixed;
-        uint16_t shifted;
-        mixed = (uint16_t)(((uint16_t)(*state & 0xFFu) ^
-                            (uint16_t)((*state >> 8) & 0xFFu)) &
-                           0xFFu);
-        if (mixed == 0)
-            mixed = 0x40u;
-        *state = (uint16_t)(((uint16_t)(*state << 1)) |
-                            (uint16_t)((mixed >> 6) & 1u));
-        mask = (mask << 1) | (mask >> 31);
-        shifted = (uint16_t)(work >> 1);
-        work = shifted;
-        if (shifted == 0)
-            break;
-    }
-
-    if (n == 0)
-        return *state;
-
-    {
-        uint16_t r =
-            (uint16_t)((uint16_t)(mask & 0xFFFFu) & *state);
-
-        while ((int16_t)r >= (int16_t)n)
-            r = (uint16_t)(r - n);
-        return r;
-    }
-}
+/* `sis_randb` STOOD HERE AND WAS A SECOND PORT OF $13A98, which
+ * src/rand.h already claimed for sis_rand. The two differed in exactly
+ * the two places rand.h listed as unreachable divergences: a zero
+ * bound, and whether the reduction compares signed.
+ *
+ * ONE OF THOSE CORNERS IS REACHED RIGHT HERE. The call below passes
+ * n = $A000, which is negative as a word, so the signed compare is
+ * not a corner at all on this path - it is the behaviour. sis_rand
+ * carries both now and this copy is gone; see src/rand.c. */
 
 /* Proximity metric shared with the $17CB8 scan: max +
  * 3 * (min >> 3) on the word-wrapped (|d| << 4) values. */
@@ -553,12 +529,12 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                       t6g_u32(mem, slot + 0x14u) - 0x30000u);
             t6g_put32(mem, slot + 8u, 0xA0000u);
             {
-                uint16_t r0 = sis_randb(&st, 0x2000u);
+                uint16_t r0 = sis_rand(&st, 0x2000u);
                 uint16_t r1;
 
                 t6g_put32(mem, slot,
                           (uint32_t)((int32_t)r0 - 0x1000));
-                r1 = sis_randb(&st, 0xA000u);
+                r1 = sis_rand(&st, 0xA000u);
                 t6g_put32(mem, slot + 4u,
                           (uint32_t)(-0x25000 - (int32_t)r1));
             }
@@ -980,7 +956,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x59u] = 0x12u;
             t6g_put32(mem, slot, 0);
             t6g_put32(mem, slot + 4u, 0xFFFC0000u);
-            rr = sis_randb(&st, 2);
+            rr = sis_rand(&st, 2);
             t6g_put16(mem, d->randst, st);
             if (rr == 0) {
                 prox = sis_rprox(mem, slot, 0x2AC, 0x2B0,
@@ -1028,7 +1004,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x59u] = 0x12u;
             t6g_put32(mem, slot, 0x40000u);
             t6g_put32(mem, slot + 4u, 0);
-            rr = sis_randb(&st, 2);
+            rr = sis_rand(&st, 2);
             t6g_put16(mem, d->randst, st);
             if (rr == 0) {
                 prox = sis_rprox(mem, slot, 0xF0, 0x140,
@@ -1235,8 +1211,8 @@ int sis_1881c(uint8_t *mem, uint32_t slot,
             t6g_s16(mem, rec + 6u) ==
                 t6g_s16(mem, slot + 0x14u)) {
             uint16_t st = t6g_u16(mem, d->randst);
-            uint16_t r0 = sis_randb(&st, 2);
-            uint16_t r1 = sis_randb(&st, 2);
+            uint16_t r0 = sis_rand(&st, 2);
+            uint16_t r1 = sis_rand(&st, 2);
             int32_t h0 = t6g_s32(mem, slot) >> 1;
             int32_t h1 = t6g_s32(mem, slot + 4u) >> 1;
 
