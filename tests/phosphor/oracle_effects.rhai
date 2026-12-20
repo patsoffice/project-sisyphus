@@ -69,13 +69,78 @@ const ELF = "build/rom3.elf";
 const CALL_SP = 0x401C00;
 const SENTINEL = 0x3FFFFE;
 
-// WRITES AT OR ABOVE THIS ARE EACH RUN'S OWN STACK FRAME and are not
-// comparable: Atari's call sits near $401BD0 and the planted one at
-// $401C00 by construction, so the frames cannot coincide and their
-// spills are not an effect of the routine. Everything the routines are
-// FOR - the slot records from $400018, the drive array at $400A9C, the
-// display block - is below.
-const STACK_FLOOR = 0x401B00;
+// THE STACK IS A WINDOW, NOT A FLOOR, AND THAT DISTINCTION COST A BUG.
+// Each run's own frame is not comparable: Atari's call sits near
+// $401BD0 and the planted one at $401C00 by construction, so the frames
+// cannot coincide and their spills are not an effect of the routine.
+// Everything the routines are FOR - the slot records from $400018, the
+// drive array at $400A9C, the display block - is below that.
+//
+// IT WAS WRITTEN AS "BELOW $401B00", WHICH ALSO DISCARDED THE SCREEN.
+// Video RAM is at $A03000 and the sprite cells at $B002C2, both far
+// above that line, so every write a routine made to the DISPLAY fell
+// outside the comparison - the one place a rendering bug can actually
+// show. $28232 passed this oracle on 40 probes while putting 1680 wrong
+// pixels on the attract screen, and an image diff is what caught it. A
+// gate that cannot see the screen cannot see a graphics regression,
+// however many probes it runs.
+//
+// THE UPPER RAM BAND STAYS EXCLUDED, AND NOT OUT OF CAUTION. The first
+// attempt made this a narrow window, $401B00 to $401C80, on the theory
+// that only the planted frame near CALL_SP was incomparable. $28232
+// then reported 240 bytes differing at $401DC8 upwards, every one of
+// them "rom wrote, we did not" - which is Atari's OWN stack during
+// attract, living above the planted call rather than below it. The
+// ROM's routine runs on the game's stack wherever that happens to be,
+// so the whole band above the floor has to go; only the video and
+// sprite ranges are safe to add, being nowhere near either stack.
+// THE DISPLAY IS BOUNDED RANGES, NOT "EVERYTHING HIGH". The second
+// attempt said `addr >= 0xA00000`, which also swept in the hardware at
+// the top of the bus: $1B5C2 then reported $FE0000 as a difference, an
+// I/O register the ROM's call touches and a planted call has no reason
+// to. Writing I/O has side effects that are an artefact of HOW the
+// routine was reached, not an effect of the routine.
+//
+// THE RANGES COME FROM THE BOARD'S OWN REGION TABLE rather than from
+// what our sources happen to name - phosphor-emulator's
+// machines/src/atari_system1.rs, which maps exactly five RAM regions:
+//
+//   $A00000 +$2000  Playfield
+//   $A02000 +$1000  Mob      - the motion objects, ie the SPRITES
+//   $A03000 +$1000  Alpha    - the text layer the coin message is on
+//   $B00000 + $800  Palette
+//   $900000 +$100000 CartRam - cartridge external RAM
+//
+// THE THREE $A0 REGIONS ARE CONTIGUOUS, so one span covers them and
+// ends where the map ends: reading $A04000 and $B00800 on the live
+// machine returns unmapped, which is what fixes both ceilings.
+//
+// MOB IS WHY THIS IS WORTH SPELLING OUT. src/board.c calls $A02000
+// B_SCR_PAGE and $A02180 B_SCR_LIST, as though they were scroll state;
+// the board says $A02000 is the motion-object list. Had the ranges been
+// built from our own names, the sprites would have been left out of the
+// comparison by believing a porter-invented label.
+const STACK_LO = 0x401B00;
+const PLAY_LO = 0xA00000;
+const PLAY_HI = 0xA04000;
+const PAL_LO = 0xB00000;
+const PAL_HI = 0xB00800;
+const CART_LO = 0x900000;
+const CART_HI = 0xA00000;
+
+// True for an address whose writes are an EFFECT of the routine rather
+// than an artefact of how it was called: the game's RAM below both
+// stacks, the display the routine is ultimately FOR, and the cartridge
+// RAM. CartRam is in because it is plain backed RAM - a stray write
+// there is an effect like any other - and because including a region
+// nothing writes costs nothing, while leaving one out is exactly how
+// the screen went unwatched.
+fn comparable(addr) {
+    addr < global::STACK_LO ||
+    (addr >= global::CART_LO && addr < global::CART_HI) ||
+    (addr >= global::PLAY_LO && addr < global::PLAY_HI) ||
+    (addr >= global::PAL_LO && addr < global::PAL_HI)
+}
 
 // THE VBLANK HANDLER'S OWN WRITES ARE NOT THE ROUTINE'S. $10116 bumps
 // $400016 and $400014 on every interrupt, and a window that crosses one
@@ -790,7 +855,7 @@ fn belong(v) {
 fn final_state(outcome) {
     let st = #{};
     for w in outcome.writes() {
-        if w.addr < global::STACK_FLOOR &&
+        if comparable(w.addr) &&
            !(w.pc >= global::IRQ_LO && w.pc < global::IRQ_HI) {
             // Big-endian, most significant byte first, which is how the
             // 68000 lays a word or a long down.
@@ -811,7 +876,7 @@ fn final_state(outcome) {
 fn witness(outcome) {
     let n = 0;
     for w in outcome.writes() {
-        if w.addr < global::STACK_FLOOR &&
+        if comparable(w.addr) &&
            !(w.pc >= global::IRQ_LO && w.pc < global::IRQ_HI) { n += 1; }
     }
     n

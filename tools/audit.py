@@ -91,6 +91,37 @@ def tracked(pattern):
     return done.stdout.split()
 
 
+def scan_blit_entries(errors):
+    """Flag a BIOS thunk ADDRESS passed where an entry ID belongs.
+
+    bios_stage_blit takes a logical id - BIOS_BLIT_WORDS ($2572) or
+    BIOS_BLIT_GLYPH ($3520) - which bios_thunk_for maps to the thunk the
+    cartridge calls, BIOS_THUNK_2572 ($142) or BIOS_THUNK_3520 ($200).
+    The two are named after the same BIOS routines, so passing the thunk
+    reads right and is wrong: no case matches, bios_thunk_for returns 0,
+    and the blit is staged but never performed.
+
+    NOTHING ELSE CATCHES IT. The staged record is identical either way,
+    so every host vector passes; the board simply draws nothing. $28232
+    shipped like that - the attract screen lost "1 COIN PER PLAY" and
+    "CREDITS:", 1680 pixels, while its host tests passed and the effects
+    oracle reported agreement on 40 probes. Eleven call sites had it.
+    """
+    bad = ("BIOS_THUNK_2572", "BIOS_THUNK_3520", "BIOS_THUNK_2E18", "BIOS_THUNK_4CA0")
+    for path in sorted(ROOT.glob("src/*.c")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for lineno, line in enumerate(lines, start=1):
+            if "bios_stage_blit(" not in line and "bios_stage_vbl(" not in line:
+                continue
+            for marker in bad:
+                if marker in line:
+                    errors.append(
+                        f"{path}:{lineno}: {marker} is a thunk address, not"
+                        f" an entry id - the blit will never be performed"
+                    )
+    return errors
+
+
 def scan_text(errors):
     """Flag decompiler markers and long hex runs in shipped text."""
     for pattern in TEXT_SCAN_GLOBS:
@@ -132,6 +163,7 @@ def main():
     """Run every tripwire and report."""
     errors = []
     scan_text(errors)
+    scan_blit_entries(errors)
     scan_binaries(errors)
     scan_reference(errors)
     for error in errors:

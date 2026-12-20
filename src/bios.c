@@ -181,6 +181,28 @@ static uint32_t bios_nargs_for(uint32_t entry)
     }
 }
 
+/* `entry` IS A LOGICAL ID, NOT AN ADDRESS, and the two are easy to
+ * confuse because they are named after the same routines: the id for
+ * the word blitter is BIOS_BLIT_WORDS ($2572, where it lives in the
+ * BIOS) and its thunk is BIOS_THUNK_2572 ($142, where the cartridge
+ * calls it). Passing the THUNK here matches no case, returns 0, and
+ * bios_stage_blit then skips the call - the record is still staged, so
+ * every host vector still passes while the board draws nothing.
+ *
+ * THAT IS NOT HYPOTHETICAL. Eleven call sites passed BIOS_THUNK_2572
+ * and BIOS_THUNK_3520 as `entry`. $28232 was the one of them already
+ * substituted, and it put 1680 wrong pixels on the attract screen -
+ * the "1 COIN PER PLAY" and "CREDITS:" strings missing, their blits
+ * staged and never performed - while its host tests passed and the
+ * effects oracle reported 40 probes in agreement, because the oracle
+ * compared no address above $401B00 and video RAM is at $A03000.
+ *
+ * THE GUARD IS IN audit.py RATHER THAN HERE, because every `entry` at
+ * every call site is a compile-time constant: a source check sees all
+ * eleven at once, including the sites not yet substituted, where a
+ * runtime trap would wait for a substitution to fire and a shipping
+ * ROM would carry the trap. The silent 0 stays for a genuinely unknown
+ * id; what is no longer silent is spelling the id as a thunk. */
 static uint32_t bios_thunk_for(uint32_t entry)
 {
     switch (entry) {

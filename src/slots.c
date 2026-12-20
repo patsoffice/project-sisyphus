@@ -5245,16 +5245,16 @@ void sis_28232(const struct sis_28232 *t)
     tb.desc = SIS_TEXTDESC_ADDR;
     tb.stage = t->stage;
     if (base == 0)
-        bios_stage_blit(t->stage, BIOS_THUNK_2572,
+        bios_stage_blit(t->stage, BIOS_BLIT_WORDS,
                         at_u32(SIS_BANNER_TAB0_ADDR + off), 0x1800u);
-    bios_stage_blit(t->stage, BIOS_THUNK_2572,
+    bios_stage_blit(t->stage, BIOS_BLIT_WORDS,
                     at_u32(SIS_BANNER_TAB1_ADDR + off), (uint16_t)attr);
     if (v == -1)
         return;
     if (base == 0)
-        bios_stage_blit(t->stage, BIOS_THUNK_2572,
+        bios_stage_blit(t->stage, BIOS_BLIT_WORDS,
                         SIS_BANNER_STR0_ADDR, 0x1800u);
-    bios_stage_blit(t->stage, BIOS_THUNK_2572, SIS_BANNER_STR1_ADDR,
+    bios_stage_blit(t->stage, BIOS_BLIT_WORDS, SIS_BANNER_STR1_ADDR,
                     (uint16_t)attr);
     n = (int16_t)((int16_t)at_u16(SIS_BANNER_FRAC_ADDR) / 12);
     rem = (int16_t)((int16_t)at_u16(SIS_BANNER_FRAC_ADDR) % 12);

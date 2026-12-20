@@ -1305,8 +1305,8 @@ void sis_18a88(const struct sis_18a88 *t)
         /* Swapped by +0x19, not chosen by it. */
         a1 = mem[s + 0x19u] != 0u ? 0x1400u : 0x1000u;
         a2 = mem[s + 0x19u] != 0u ? 0x1000u : 0x1400u;
-        bios_stage_blit(t->blit, BIOS_THUNK_3520, t->desc_a, a1);
-        bios_stage_blit(t->blit, BIOS_THUNK_2572, t->desc_b, a2);
+        bios_stage_blit(t->blit, BIOS_BLIT_GLYPH, t->desc_a, a1);
+        bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->desc_b, a2);
         if (rd_w(mem, t->nplay) == 2u)
             sis_286b0(t->text,
                       rd_l(mem, t->strtab + (uint32_t)p * 4u), 0x0C, 5,
@@ -1331,8 +1331,8 @@ void sis_18a88(const struct sis_18a88 *t)
                   (int16_t)a2);
         sis_28e3c(t->text, bonus,0, 0x20, 0x13, 6, (int16_t)a2);
         mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
-        bios_stage_blit(t->blit, BIOS_THUNK_3520, t->desc_c, a1);
-        bios_stage_blit(t->blit, BIOS_THUNK_3520, t->desc_d, a1);
+        bios_stage_blit(t->blit, BIOS_BLIT_GLYPH, t->desc_c, a1);
+        bios_stage_blit(t->blit, BIOS_BLIT_GLYPH, t->desc_d, a1);
 
         /* Subtract first, credit the full 250 either way. */
         while (bonus > 0) {
@@ -1385,7 +1385,7 @@ void sis_118d2(const struct sis_118d2 *t)
         mem[s + 0xD8u] = 0;
         mem[s + 0x71u] = 0xFF;
         mem[s + 0x70u] = 0;
-        bios_stage_blit(t->blit, BIOS_THUNK_2572,
+        bios_stage_blit(t->blit, BIOS_BLIT_WORDS,
                         p != 0u ? t->desc1 : t->desc0, attr);
         v = (int16_t)rd_w(mem, s + 0x6Au);
         if (v > 0x63)
@@ -1563,8 +1563,8 @@ void sis_1a286(const struct sis_1a286 *t)
     }
     sis_28c7e(mem, t->textbase, 0);
     sis_tablecopy(t->copy);
-    bios_stage_blit(t->blit, BIOS_THUNK_2572, t->desc0, 0x2000u);
-    bios_stage_blit(t->blit, BIOS_THUNK_2572, t->desc1, 0x2000u);
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->desc0, 0x2000u);
+    bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->desc1, 0x2000u);
     /* Pointers, not trampolines: the words BEHIND $1D8 and $1DC
      * are what gets cleared. */
     wr_w(mem, rd_l(mem, t->cell1dc), 0);

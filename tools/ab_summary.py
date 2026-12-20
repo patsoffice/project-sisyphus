@@ -125,8 +125,9 @@ def report_effects(expect, logs):
                 print(line)
     return seen, (
         f"effect oracle ok: {len(seen)} routines ({shown(seen)}), {total} "
-        "probes, agreeing on every write below the stack floor from "
-        "byte-identical input"
+        "probes, agreeing on every write to RAM below the stack, to cart "
+        "RAM, and to the playfield, motion objects, alpha and palette, "
+        "from byte-identical input"
     )
 
 
