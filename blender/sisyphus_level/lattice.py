@@ -80,13 +80,12 @@ class LatticeParams:
 
     rows: int
     columns: int = COLUMNS
-    # Display only. col_pitch is a cell's width; a 2:1 isometric diamond
-    # wants a height of half that, and a cell spans two row pitches, so
-    # row_pitch is a quarter of col_pitch.
-    col_pitch: float = 1.0
-    row_pitch: float = 0.25
-    # Display only. Heights are bytes, so an unscaled 255 dwarfs a
-    # 22-wide field and nothing would be legible.
+    # A cell is a SQUARE of this size in world space. The diamonds come
+    # from the camera, not from the lattice: see corner_position.
+    cell_size: float = 1.0
+    # How tall one height step stands, relative to cell_size. A GUESS,
+    # and one of the things project-sisyphus-hame has to measure: the
+    # ratio of a height unit to a cell's footprint is not established.
     height_scale: float = 0.125
 
 
@@ -163,13 +162,47 @@ def cell_corners(row, col):
     )
 
 
-def corner_position(params, row, k, height=0):
-    """Where a corner sits in Blender, as (x, y, z).
+def cell_world(row, col):
+    """A cell's center in WORLD space, where the grid is square.
 
-    Corner rows carry the same y as the cell row they share, and sit
-    half a column off the cell centers, which is what staggers the odd
-    rows into a quincunx rather than a square grid.
+    The painter indexes cells by (sum, r), which is a sheared storage
+    layout, not a shape. Inverting its own arithmetic recovers the
+    square grid underneath:
+
+        sum = x + y - origin       ->  x + y = row + origin
+        r   = (skew - x) + sum>>1  ->  x = skew + (row >> 1) - r
+
+    with origin and skew both the band top plus 21, which cancels to a
+    constant translation and is dropped here. So increasing the row
+    walks the world diagonal (1, 1) and increasing the column walks
+    (-1, 1): the two diagonals an isometric camera turns into screen
+    down and screen right.
     """
-    x = (k - 0.5 + 0.5 * (row % 2)) * params.col_pitch
-    y = -row * params.row_pitch
-    return (x, y, height * params.height_scale)
+    return (row // 2 - col, (row + 1) // 2 + col)
+
+
+def corner_position(params, row, k, height=0):
+    """Where a corner sits in world space, as (x, y, z).
+
+    WORLD SPACE, NOT SCREEN SPACE, and the distinction is the whole
+    reason this function was rewritten. An earlier version laid the
+    cells out as diamonds directly, staggering odd rows into a
+    quincunx, which drew correctly from straight above and was wrong
+    for every other purpose: a pre-projected grid is SHEARED, so its
+    face normals are not the terrain's normals, and anything that
+    lights it is lighting a shape the game does not have.
+
+    The diamonds belong to the camera. Here a cell is a unit square and
+    its corners sit at half-integers, so a sun lamp computes the same
+    shading Atari's renderer would have, and the 2:1 projection is the
+    orthographic camera's business: see view.py.
+
+    A corner is identified by the cell whose WEST corner it is, which
+    is `cell_corners`'s own naming, so this is that cell's center
+    offset by (+1/2, -1/2). The identity holds for corners reached as a
+    north, south or east corner instead, which the tests check.
+    """
+    cx, cy = cell_world(row, k)
+    x = (cx + 0.5) * params.cell_size
+    y = (cy - 0.5) * params.cell_size
+    return (x, y, height * params.height_scale * params.cell_size)

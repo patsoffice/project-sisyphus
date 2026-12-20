@@ -17,10 +17,24 @@ GROUP_NAME = "sis_height_displace"
 MODIFIER_NAME = "sis_height"
 
 
+def _set_scale(group, height_scale):
+    """Write the multiplier into an existing group.
+
+    SEPARATE, because returning a cached group unchanged was a bug:
+    changing Height Scale after the first generate did nothing at all,
+    silently, since the group already existed and kept whatever scale
+    it was built with. A setting that looks live and is not is worse
+    than one that is absent.
+    """
+    node = next(n for n in group.nodes if n.type == "MATH")
+    node.inputs[1].default_value = height_scale
+
+
 def ensure_group(height_scale):
-    """Create the displacement node group, or return the existing one."""
+    """Create the displacement node group, or refresh the existing one."""
     existing = bpy.data.node_groups.get(GROUP_NAME)
     if existing is not None:
+        _set_scale(existing, height_scale)
         return existing
 
     group = bpy.data.node_groups.new(GROUP_NAME, "GeometryNodeTree")

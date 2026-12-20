@@ -1,14 +1,16 @@
 """The level's own parameters, as scene properties.
 
 READ, DO NOT HARDCODE. The port is still moving, so the lattice shape
-is data the addon is given rather than a constant it carries. `rows`
-is per level (the header's +$18), and `columns` comes from the
-painter's range test and would change only if the port's reading of it
-changed, which is exactly the churn worth absorbing here.
+is data the addon is given rather than a constant it carries. `rows` is
+per level (the header's +$18), and `columns` comes from the painter's
+range test and would change only if the port's reading of it changed,
+which is exactly the churn worth absorbing here.
 
-The pitches and the height scale are DISPLAY ONLY and never reach an
-export. The real pixel footprint of a cell is unmeasured; see
-project-sisyphus-hame.
+`cell_size` is a world unit and `height_scale` is how tall one height
+step stands beside it. That RATIO is a guess: how a height unit relates
+to a cell's footprint is not established, and is part of what
+project-sisyphus-hame has to measure. Nothing exported depends on
+either, since the exported height is the integer in the attribute.
 """
 
 import bpy
@@ -31,15 +33,15 @@ class SisLevelProps(bpy.types.PropertyGroup):
         min=2,
         soft_max=64,
     )
-    col_pitch: bpy.props.FloatProperty(
-        name="Column Pitch", description="Display only", default=1.0, min=0.01
-    )
-    row_pitch: bpy.props.FloatProperty(
-        name="Row Pitch", description="Display only", default=0.25, min=0.01
+    cell_size: bpy.props.FloatProperty(
+        name="Cell Size",
+        description="A cell is a square of this size in world space",
+        default=1.0,
+        min=0.01,
     )
     height_scale: bpy.props.FloatProperty(
         name="Height Scale",
-        description="Display only; never reaches an export",
+        description="How tall one height step stands; unmeasured, a guess",
         default=0.125,
         min=0.001,
     )
@@ -49,8 +51,7 @@ class SisLevelProps(bpy.types.PropertyGroup):
         return lattice.LatticeParams(
             rows=self.rows,
             columns=self.columns,
-            col_pitch=self.col_pitch,
-            row_pitch=self.row_pitch,
+            cell_size=self.cell_size,
             height_scale=self.height_scale,
         )
 

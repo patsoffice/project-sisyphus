@@ -34,6 +34,11 @@ def check(name, got, want):
         failures.append(f"{name}: got {got!r}, want {want!r}")
 
 
+def check_true(name, cond):
+    if not cond:
+        failures.append(name)
+
+
 def main():
     addon.register()
 
@@ -82,6 +87,37 @@ def main():
         len([g for g in bpy.data.node_groups if g.name.startswith(nodes.GROUP_NAME)]),
         1,
     )
+
+    # The view: an orthographic 2:1 dimetric camera and a sun whose
+    # shadows are OFF. A cast shadow makes a cell's pixels depend on
+    # its neighbors, and the tile slice stops deduping, so this is a
+    # correctness setting and belongs in a gate.
+    import math
+
+    from sisyphus_level import view
+
+    bpy.ops.sis.setup_view()
+    cam = bpy.data.objects.get(view.CAMERA_NAME)
+    sun = bpy.data.objects.get(view.SUN_NAME)
+    check("camera exists", cam is not None, True)
+    check("sun exists", sun is not None, True)
+    if cam is not None:
+        check("camera is orthographic", cam.data.type, "ORTHO")
+        check("scene camera", bpy.context.scene.camera, cam)
+        degs = [round(math.degrees(a), 3) for a in cam.rotation_euler]
+        check("dimetric angles", degs, [view.DIMETRIC_X_DEG, 0.0, view.DIMETRIC_Z_DEG])
+        check_true("object fits the frame", cam.data.ortho_scale > 0.0)
+    if sun is not None:
+        check("sun casts no shadow", sun.data.use_shadow, False)
+
+    # THE HEIGHT SCALE MUST REACH THE NODE GROUP. Returning a cached
+    # group unchanged meant changing the scale did nothing, silently,
+    # and a setting that looks live and is not is worse than none.
+    nodes.ensure_group(0.25)
+    math_node = next(
+        n for n in bpy.data.node_groups[nodes.GROUP_NAME].nodes if n.type == "MATH"
+    )
+    check("scale reaches the group", round(math_node.inputs[1].default_value, 6), 0.25)
 
     addon.unregister()
 

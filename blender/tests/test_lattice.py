@@ -112,35 +112,60 @@ def check_sharing(p):
 
 
 def check_geometry(p):
-    """A cell is a 2:1 diamond, and odd rows stagger half a column."""
-    north = lattice.corner_position(p, -1, 0)
-    south = lattice.corner_position(p, 1, 0)
-    west = lattice.corner_position(p, 0, 0)
-    east = lattice.corner_position(p, 0, 1)
-    width = east[0] - west[0]
-    height = north[1] - south[1]
-    check("cell width", round(width, 6), round(p.col_pitch, 6))
-    check("cell is 2:1", round(height, 6), round(width / 2.0, 6))
+    """World space: a cell is a unit SQUARE, not a pre-projected diamond.
 
-    stagger = lattice.corner_position(p, 1, 0)[0] - lattice.corner_position(p, 0, 0)[0]
-    check_true(
-        "odd rows stagger half a column",
-        abs(stagger - 0.5 * p.col_pitch) < EPSILON,
-    )
+    The diamonds are the camera's job. A sheared, pre-projected grid
+    draws correctly from straight above and carries the wrong face
+    normals, so anything lighting it lights a shape the game does not
+    have.
+    """
+    for row, col in ((0, 0), (1, 0), (7, 3), (40, 21)):
+        pts = [
+            lattice.corner_position(p, *c)[:2] for c in lattice.cell_corners(row, col)
+        ]
+        xs = sorted({round(x, 6) for x, _y in pts})
+        ys = sorted({round(y, 6) for _x, y in pts})
+        check(f"cell ({row},{col}) spans two x", len(xs), 2)
+        check(f"cell ({row},{col}) spans two y", len(ys), 2)
+        check_true(
+            f"cell ({row},{col}) is square",
+            abs((xs[1] - xs[0]) - p.cell_size) < EPSILON
+            and abs((ys[1] - ys[0]) - p.cell_size) < EPSILON,
+        )
 
-    # THE WORD NAMES MUST INDEX THE RIGHT POINTS. cell_corners builds a
-    # tuple in word order, so the correspondence is positional and a
-    # reordering would survive the sharing checks if the constants moved
-    # with it. Pin it against geometry instead.
-    c = lattice.cell_corners(2, 5)
-    y_north = lattice.corner_position(p, *c[lattice.WORD_NORTH])[1]
-    y_south = lattice.corner_position(p, *c[lattice.WORD_SOUTH])[1]
-    x_west = lattice.corner_position(p, *c[lattice.WORD_WEST])[0]
-    x_east = lattice.corner_position(p, *c[lattice.WORD_EAST])[0]
-    check_true("north is above south", y_north > y_south)
-    check_true("west is left of east", x_west < x_east)
+    # THE SHARED CORNER MUST AGREE ON ITS POSITION whichever cell names
+    # it. corner_position is defined through the cell a corner is the
+    # WEST corner of, so the north, south and east roles are the ones
+    # that could disagree, and a wrong world mapping would show here
+    # rather than in the index checks.
+    disagree = []
+    for row, col in lattice.cells(p):
+        here = lattice.cell_corners(row, col)
+        geom = {
+            lattice.WORD_WEST: (0.5, -0.5),
+            lattice.WORD_EAST: (-0.5, 0.5),
+            lattice.WORD_NORTH: (-0.5, -0.5),
+            lattice.WORD_SOUTH: (0.5, 0.5),
+        }
+        cx, cy = lattice.cell_world(row, col)
+        for word, (dx, dy) in geom.items():
+            want = ((cx + dx) * p.cell_size, (cy + dy) * p.cell_size)
+            got = lattice.corner_position(p, *here[word])[:2]
+            if abs(got[0] - want[0]) > EPSILON or abs(got[1] - want[1]) > EPSILON:
+                disagree.append((row, col, word))
+    check("every corner role agrees on its position", disagree[:3], [])
 
-    # Height is display scaling only and must not round away a step.
+    # Rows walk the world diagonal (1, 1) and columns walk (-1, 1),
+    # which is what an isometric camera turns into screen down and
+    # screen right. Two rows on, because one row moves half a step on
+    # each axis in turn.
+    here = lattice.cell_world(10, 4)
+    down = lattice.cell_world(12, 4)
+    right = lattice.cell_world(10, 5)
+    check("two rows step (1, 1)", (down[0] - here[0], down[1] - here[1]), (1, 1))
+    check("a column steps (-1, 1)", (right[0] - here[0], right[1] - here[1]), (-1, 1))
+
+    # Height is scaling only and must not round away a step.
     a = lattice.corner_position(p, 0, 0, height=1)[2]
     b = lattice.corner_position(p, 0, 0, height=2)[2]
     check_true("one height step is visible", b - a > 0.0)

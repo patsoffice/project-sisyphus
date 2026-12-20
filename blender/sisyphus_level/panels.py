@@ -1,4 +1,4 @@
-"""The N-panel. Deliberately thin: parameters, then the one operator."""
+"""The N-panel. Deliberately thin: parameters, then the operators."""
 
 import bpy
 
@@ -19,13 +19,13 @@ class SIS_PT_level(bpy.types.Panel):
         col.prop(props, "columns")
 
         box = layout.box()
-        box.label(text="Display only")
+        box.label(text="Scale (unmeasured)")
         col = box.column(align=True)
-        col.prop(props, "col_pitch")
-        col.prop(props, "row_pitch")
+        col.prop(props, "cell_size")
         col.prop(props, "height_scale")
 
         layout.operator("sis.generate_lattice", icon="GRID")
+        layout.operator("sis.setup_view", icon="CAMERA_DATA")
 
 
 CLASSES = (SIS_PT_level,)
