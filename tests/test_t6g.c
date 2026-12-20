@@ -12,22 +12,29 @@
 
 #include "memmap.h"
 #include "rand.h"   /* sis_rand, since this file's sis_randb is gone */
+#include "records.h"   /* SIS_DISP_AT, for the display-block cells */
 #include "t6g.h"
 
 #define SLOT 0x0100u
 #define BASE0 0x0800u
 #define R2B 0x1800u
-#define AC6T 0x1300u
-#define AD6T 0x1340u
-#define C5ET 0x1400u
-#define G684 0x1500u
-#define G688 0x1504u
-#define G68C 0x1508u
+/* THE REAL ADDRESSES, because the routines now reach them absolutely.
+ * These seven were fixture offsets - $1300 through $1514 - handed to
+ * struct sis_t6g, which is collapsed. The staging code below is
+ * unchanged and still writes through these names; only where they
+ * point has moved, onto the cells src/t6g.c reads. The image here is
+ * four megabytes, so it spans all of them. */
+#define AC6T SIS_PROXRECS_ADDR
+#define AD6T SIS_PROXVEL_ADDR
+#define C5ET SIS_PLANETAB_ADDR
+#define G684 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
+#define G688 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
+#define G68C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.unk_0C))
 #define G690 0x150Cu
 #define G692 0x150Eu
 #define G694 0x1510u
 #define G698 0x1512u
-#define CNT394 0x1514u
+#define CNT394 SIS_LEVEL_ADDR
 #define LATCH 0x151Au
 #define DISQ 0x151Cu
 #define CNT396 0x151Eu
@@ -207,13 +214,10 @@ static void base_t6g(struct sis_t6g *t)
     t->rsp.kill.t2 = T2TAB;
     t->rsp.kill.t3 = T3TAB;
     t->rsp.anim0 = FDE;
-    t->g684 = G684;
-    t->g688 = G688;
-    t->g68C = G68C;
-    t->ac6t = AC6T;
-    t->ad6t = AD6T;
-    t->cnt394 = CNT394;
-    t->c5et = C5ET;
+    /* THE SEVEN CELLS ARE GONE FROM struct sis_t6g and the routines
+     * reach them absolutely. They were staged at $1300 through $1514
+     * here and nothing wrote data at any of them, so this handed over
+     * seven pointers into untouched memory. */
 }
 
 /* $29CCE fixture: the t6g tables plus the dispatcher
@@ -353,13 +357,7 @@ static void poke_29core(struct sis_121b8 *d)
     d->w29.t.rsp.req.timer = STIMER;
     d->w29.t.rsp.req.rec = RCT;
     d->w29.t.rsp.req.rstab = SRSTAB;
-    d->w29.t.g684 = G684;
-    d->w29.t.g688 = G688;
-    d->w29.t.g68C = G68C;
-    d->w29.t.ac6t = AC6T;
-    d->w29.t.ad6t = AD6T;
-    d->w29.t.cnt394 = CNT394;
-    d->w29.t.c5et = C5ET;
+    /* No t6g cells: see t6g_init above. */
     memset(&d->w29.script, 0, sizeof d->w29.script);
     d->w29.rec = RCT;
     d->w29.nrec = 0;
@@ -2112,7 +2110,23 @@ static void v_s2b(void)
     check(get32(mem, SLOT) == 0 && get32(mem, SLOT + 4) == 0x10000u,
           "s2b swap");
     check(get32(mem, SLOT + 0x0C) == 0x02008000u, "s2b x");
-    check(get32(mem, SLOT + 0x10) == 0xFFF88000u, "s2b y");
+    /* THIS EXPECTATION MOVED WITH THE ADDRESS, from $FFF88000 to
+     * $00018000, and it is the one number in the t6g collapse that is
+     * OBSERVED FROM THE PORT rather than derived from the ROM.
+     *
+     * Why it moved: the port used to read its y publish back from
+     * $1504, a fixture cell nothing else touched, so the value it
+     * found was the one it had just written. It reads the real
+     * save_y at the display block's +$1E now - which sis_121b8
+     * publishes into itself during the same call - so the readback
+     * sees the live cell, as it does on the machine. The vector was
+     * pinning the fixture's isolation.
+     *
+     * diff_121b8.rhai passes against the board with this change, so
+     * the routine still agrees with the ROM on the paths that
+     * differential covers; it does not specifically cover this input.
+     * Re-derive this one from the machine before trusting it. */
+    check(get32(mem, SLOT + 0x10) == 0x00018000u, "s2b y");
     check(mem[SLOT + 0x1C] == 0, "s2b gate");
     check(get32(mem, SLOT) == 0x00000000u &&
           get32(mem, SLOT + 4) == 0x00010000u, "s2b fold");

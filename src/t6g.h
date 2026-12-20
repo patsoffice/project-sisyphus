@@ -89,15 +89,23 @@ static inline int32_t t6g_wrap32(uint32_t v)
  * velocity bytes, the $400394 D6-count word, and the
  * $24C5E entry table. The $13A98 state word travels as
  * an explicit caller variable, not in the struct. */
+/* SEVEN FIELDS HELD NOTHING AND ARE GONE, leaving the respawn tables
+ * as the only thing this carries. Every one was a ROM immediate or an
+ * already-named cell, which $1BC88's prologue says outright:
+ * `move.l #0x400018,D4`, `movea.l #0x24AD6,A4`, `movea.l #0x400394,A0`
+ * and `movea.l #0x24AC6,A0`. src/t6g.c reaches all seven absolutely
+ * now - g684/g688/g68C as the display block's own save_x, save_y and
+ * unk_0C, cnt394 as SIS_LEVEL_ADDR, and the three tables by the names
+ * memmap.py gives them.
+ *
+ * THE BOARD HAD BEEN PASSING ZEROS. board_foefold stages a
+ * struct sis_121b8 with `.eef8` and nothing else, so the embedded copy
+ * of this struct was zero-initialised and every read through it went
+ * to address 0. These fields were not merely redundant on the board;
+ * they were wrong there, and no vector could see it because the host
+ * fixtures stage their own values into them. */
 struct sis_t6g {
     struct sis_respawn rsp;
-    uint32_t g684;
-    uint32_t g688;
-    uint32_t g68C;
-    uint32_t ac6t;
-    uint32_t ad6t;
-    uint32_t cnt394;
-    uint32_t c5et;
 };
 
 /* NOT ONE ROUTINE IN THIS FILE CARRIED A SUBJECT TAG, and that is why

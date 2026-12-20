@@ -688,19 +688,18 @@ static void check_bank(const char *label, const uint8_t *base,
 #define R_ANIM0 0x1100u
 
 #define H_BASE0 0x0800u
-#define H_AC6T 0x1300u
-#define H_AD6T 0x1340u
-#define H_C5ET 0x1400u
-#define H_G684 0x1500u
-#define H_G688 0x1504u
-#define H_G68C 0x1508u
+/* H_AC6T, H_AD6T, H_C5ET, H_G684, H_G688 and H_G68C stood here at
+ * $1300 through $1508. They named nothing: the fixture handed them to
+ * struct sis_t6g and never wrote a byte at any of them. The struct is
+ * collapsed and src/t6g.c reaches the real cells. */
 #define H_G690 0x150Cu
 #define H_G692 0x150Eu
 #define H_G694 0x1510u
 #define H_G696 0x1512u
 #define H_DISQ 0x151Cu
 #define H_LATCH 0x151Au
-#define H_CNT394 0x1514u
+/* H_CNT394 stood at $1514 and went the same way: the level word is
+ * SIS_LEVEL_ADDR and the routines read it there. */
 #define H_CNT396 0x151Eu
 #define H_QTAB 0x1520u
 #define H_T1TAB 0x1540u
@@ -896,13 +895,12 @@ static void atl_hrsp_init(struct sis_respawn *t)
 static void atl_shell_init(struct sis_121b8 *d)
 {
     memset(d, 0, sizeof *d);
-    d->t.g684 = H_G684;
-    d->t.g688 = H_G688;
-    d->t.g68C = H_G68C;
-    d->t.ac6t = H_AC6T;
-    d->t.ad6t = H_AD6T;
-    d->t.cnt394 = H_CNT394;
-    d->t.c5et = H_C5ET;
+    /* THE SEVEN struct sis_t6g CELLS ARE NOT STAGED HERE ANY MORE.
+     * They were pointed at fixture addresses - $1300, $1500, $1514 -
+     * and nothing ever wrote data there, so the routines read zeros
+     * through them. src/t6g.c reaches all seven absolutely now, at the
+     * display block, SIS_LEVEL_ADDR and the three named tables, which
+     * this image spans. */
     atl_hrsp_init(&d->t.rsp);
     d->g69a = H_W69A;
     d->g69c = H_W69C;

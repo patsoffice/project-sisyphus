@@ -13,6 +13,18 @@
  */
 #include "t6g.h"
 
+#include "memmap.h"
+#include "records.h"
+
+/* THE SAME THREE DISPLAY-BLOCK FIELDS struct sis_t6g used to hand
+ * over. $400684, $400688 and $40068C are the block's own save_x,
+ * save_y and unk_0C at outer +$1A, +$1E and +$22; this file reached
+ * them through `T6G_SAVE_X` and friends, which the board left zeroed.
+ * See the note on struct sis_t6g in t6g.h. */
+#define T6G_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
+#define T6G_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
+#define T6G_UNK_0C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.unk_0C))
+
 /* $121B8 primary test: the two player slots at the
  * respawn base. */
 static int shell_primary(uint32_t slot, const struct sis_t6g *t)
@@ -52,13 +64,13 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     int32_t ground;
     int16_t svar;
 
-    t6g_put32(mem, d->t.g684, t6g_u32(mem, slot + 0x0Cu));
-    t6g_put32(mem, d->t.g688, t6g_u32(mem, slot + 0x10u));
-    t6g_put32(mem, d->t.g68C, t6g_u32(mem, slot + 0x14u));
+    t6g_put32(mem, T6G_SAVE_X, t6g_u32(mem, slot + 0x0Cu));
+    t6g_put32(mem, T6G_SAVE_Y, t6g_u32(mem, slot + 0x10u));
+    t6g_put32(mem, T6G_UNK_0C, t6g_u32(mem, slot + 0x14u));
     t6g_put16(mem, d->g69a,
-              (uint16_t)((int32_t)t6g_u32(mem, d->t.g684) >> 19));
+              (uint16_t)((int32_t)t6g_u32(mem, T6G_SAVE_X) >> 19));
     t6g_put16(mem, d->g69c,
-              (uint16_t)((int32_t)t6g_u32(mem, d->t.g688) >> 19));
+              (uint16_t)((int32_t)t6g_u32(mem, T6G_SAVE_Y) >> 19));
     t6g_put16(mem, r->g696, 0xFFFFu);
     t6g_put16(mem, r->g698, 0xFFFFu);
     primary = shell_primary(slot, &d->t);
@@ -67,7 +79,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     if (t6g_wrap32((uint32_t)ground - t6g_u32(mem, slot + 0x14u)) >
         0x100000) {
         if (primary) {
-            sis_diesound(mem, r->dis, r->latch, d->t.cnt394);
+            sis_diesound(mem, r->dis, r->latch, SIS_LEVEL_ADDR);
             sis_sound(r->dis, r->latch, 0x46u);
             mem[slot + 0x57u] = 0x65u;
             sis_rspawn(mem, slot, 4, r);
@@ -98,8 +110,8 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         int32_t avg = (int32_t)sum >> 1;
 
         sis_swapvel((struct sis_rec_head *)(mem + slot));
-        t6g_put32(mem, slot + 0x0Cu, t6g_u32(mem, d->t.g684));
-        t6g_put32(mem, slot + 0x10u, t6g_u32(mem, d->t.g688));
+        t6g_put32(mem, slot + 0x0Cu, t6g_u32(mem, T6G_SAVE_X));
+        t6g_put32(mem, slot + 0x10u, t6g_u32(mem, T6G_SAVE_Y));
         t6g_put32(mem, slot + 0x0Cu,
                   t6g_u32(mem, slot + 0x0Cu) + (uint32_t)avg);
         t6g_put32(mem, slot + 0x10u,
@@ -152,7 +164,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         g2 = sis_rground(0, r);
         sis_support((struct sis_player_rec *)(mem + slot), g2);
         dz = sis_abs32(t6g_wrap32(t6g_u32(mem, slot + 0x14u) -
-                                  t6g_u32(mem, d->t.g68C)));
+                                  t6g_u32(mem, T6G_UNK_0C)));
         if (dz > 0x80000 && mem[slot + 0x58u] == 0 &&
             t6g_s32(mem, slot + 8u) < 1) {
             mem[slot + 0x36u] = 2;
@@ -170,7 +182,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                 if (dd > 0x800000) {
                     if (primary) {
                         sis_diesound(mem, r->dis, r->latch,
-                                     d->t.cnt394);
+                                     SIS_LEVEL_ADDR);
                         sis_sound(r->dis, r->latch, 0x46u);
                         mem[slot + 0x57u] = 0x64u;
                         sis_rspawn(mem, slot, 4, r);
@@ -194,10 +206,10 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                 sis_ranim(mem, slot, (int32_t)w, r);
                 sis_sound(r->dis, r->latch, 0x46u);
                 sis_sound(r->dis, r->latch, 0x5Du);
-                if (t6g_u16(mem, d->t.cnt394) == 3 &&
+                if (t6g_u16(mem, SIS_LEVEL_ADDR) == 3 &&
                     mem[slot + 0x1Bu] == 4)
                     sis_sound(r->dis, r->latch, 0x10u);
-                if (t6g_u16(mem, d->t.cnt394) == 0) {
+                if (t6g_u16(mem, SIS_LEVEL_ADDR) == 0) {
                     int cls = (int)(int8_t)mem[slot + 0x1Bu];
 
                     if (cls == 1 || cls == 2 || cls == 3) {
