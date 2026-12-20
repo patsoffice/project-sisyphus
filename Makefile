@@ -1187,7 +1187,7 @@ clean:
 # Fit comes after correctness. project-sisyphus-d5wu is the fit
 # problem and it is the thing being deferred, on purpose.
 world: check check-oracle check-phosphor check-sub lint-c lint-python \
-	analyze audit
+	analyze audit check-editor
 
 # run-% and check-phosphor-% stay out of this list: GNU Make
 # resolves a .PHONY name against its own empty stub before trying

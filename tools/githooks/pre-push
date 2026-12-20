@@ -14,6 +14,10 @@ fail=0
 make || fail=1
 LSAN_OPTIONS=detect_leaks=0 make check || fail=1
 LSAN_OPTIONS=detect_leaks=0 make check-oracle || fail=1
+# The level editor is a host tool in its own cargo workspace, so it is
+# reached by none of the legs above. Seconds, and it carries its own
+# fmt and clippy, so there is no reason to let it drift.
+make check-editor || fail=1
 roms="${MAME_ROMS:-$HOME/ws/mame-runtime/roms}"
 if [ -d "$roms" ]; then
   make check-phosphor MAME_ROMS="$roms" || fail=1
