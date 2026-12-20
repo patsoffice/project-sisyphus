@@ -153,3 +153,59 @@ fn the_png_encoder_refuses_a_miscounted_buffer() {
     let r = std::panic::catch_unwind(|| png::rgb(4, 4, &[0u8; 10]));
     assert!(r.is_err(), "a short buffer is a caller bug worth hearing");
 }
+
+#[test]
+fn flipping_the_light_changes_the_picture() {
+    // THE TWO-SIDED REGRESSION, and the check is chosen because the
+    // broken version CANNOT pass it. Shading once took the magnitude
+    // of N . L, which lights a surface from both sides; |N . L| is
+    // unchanged by negating L, so the two renders below were byte
+    // identical. The symptom was faces turned away from the sun coming
+    // out bright, which a cast shadow then darkened again, so the
+    // picture looked right and the shading was wrong.
+    let level = built();
+
+    let mut from_one_side = small();
+    from_one_side.shadows = false;
+    from_one_side.light = raycast::Vec3::new(1.0, 0.2, 0.25);
+
+    let mut from_the_other = from_one_side;
+    from_the_other.light = raycast::Vec3::new(-1.0, -0.2, -0.25);
+
+    let a = raycast::render(&level, &from_one_side);
+    let b = raycast::render(&level, &from_the_other);
+    assert_ne!(
+        a.pixels, b.pixels,
+        "the sun moved to the opposite side and nothing changed"
+    );
+}
+
+#[test]
+fn a_raised_block_casts_a_shadow() {
+    // Shadows must actually darken something. Nothing else here
+    // asserts that they do anything at all, so a shadow pass that
+    // silently found no occluders would have gone unnoticed.
+    let mut level = Level::new(24);
+    level
+        .fill_cells(Cell { row: 2, col: 2 }, 18, 16, H)
+        .unwrap();
+    level
+        .fill_cells(Cell { row: 6, col: 6 }, 6, 5, H + 640)
+        .unwrap();
+
+    let mut lit = small();
+    // Raking, so the block throws a long shadow across the base.
+    lit.light = raycast::Vec3::new(-1.0, -0.8, 0.45);
+    let mut plain = lit;
+    plain.shadows = false;
+
+    let with = raycast::render(&level, &lit);
+    let without = raycast::render(&level, &plain);
+    assert_ne!(with.pixels, without.pixels, "shadows changed nothing");
+
+    let sum = |img: &raycast::Image| -> u64 { img.pixels.iter().map(|p| u64::from(*p)).sum() };
+    assert!(
+        sum(&with) < sum(&without),
+        "shadows must darken the scene, not lighten it"
+    );
+}

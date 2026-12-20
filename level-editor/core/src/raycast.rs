@@ -218,7 +218,15 @@ pub fn render(level: &Level, opts: &Options) -> Image {
                 .sub(cam.forward.scale(1e6));
 
             let color = match view.trace(&tris, origin, cam.forward) {
-                Some((t, point)) => shade(&tris[t], point, light, opts, &tris, shadow.as_ref()),
+                Some((t, point)) => shade(
+                    &tris[t],
+                    point,
+                    light,
+                    cam.forward,
+                    opts,
+                    &tris,
+                    shadow.as_ref(),
+                ),
                 None => BACKGROUND,
             };
 
@@ -250,13 +258,26 @@ fn shade(
     tri: &Tri,
     point: Vec3,
     light: Vec3,
+    view: Vec3,
     opts: &Options,
     tris: &[Tri],
     shadow: Option<&Index>,
 ) -> [f64; 3] {
-    // The normal may face away from the camera on a back face; shade
-    // by its magnitude so a wall seen from behind is not black.
-    let mut diffuse = tri.normal.dot(light).abs().min(1.0);
+    // TWO SIDED, BUT ORIENTED TO THE CAMERA AND NOT THE LIGHT. A
+    // triangle's winding decides its normal's sign, and a wall's can
+    // point either way, so the normal has to be flipped to face the
+    // viewer before it means anything.
+    //
+    // An earlier version took the magnitude of N . L instead, which
+    // lights a surface from BOTH sides: with the sun behind a
+    // platform, the faces turned away from it came out bright. The
+    // shadow ray then darkened them again and the picture looked
+    // right, which is how the bug survived being looked at once.
+    let mut n = tri.normal;
+    if n.dot(view) > 0.0 {
+        n = n.scale(-1.0);
+    }
+    let mut diffuse = n.dot(light).max(0.0);
 
     if let Some(index) = shadow
         && diffuse > 0.0
