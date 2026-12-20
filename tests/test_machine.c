@@ -2580,7 +2580,7 @@ static void t_1101e(void)
     base_1101e(0);
     mem[R_F3F0] = 0x10;
     sis_1101e(&mctx);
-    check(mpend.n == 9u && mpend.entry[0] == SIS_PEND_13EE6,
+    check(mpend.n == 8u && mpend.entry[0] == SIS_PEND_13EE6,
           "1101e state 0 runs the frame driver");
     check(mem[R_F3F0] == 0x12, "1101e state 0 bumps the heartbeat twice");
     check(get16(R_MASTER) == 0, "1101e state 0 leaves the master word");
@@ -2650,7 +2650,7 @@ static void t_1101e(void)
      * frame driver is reached as well. Ten, down from eleven and
      * twelve before that, for the same reason the state-0 count
      * fell twice: $189E2 and now $1912C are no longer declinable. */
-    check(mpend.n == 10u && mpend.entry[1] == SIS_PEND_13EE6,
+    check(mpend.n == 9u && mpend.entry[1] == SIS_PEND_13EE6,
           "1101e the rotation to 0 reaches the frame driver");
 
     base_1101e(1);
@@ -3154,11 +3154,10 @@ static void t_10fce(void)
      * no context has no state in which it can be declined, so its call
      * is simply made - and $1912C's last field was a struct sis_foe *
      * for sis_facing, which needs none now. */
-    check(mpend.n == 4u, "10fce records four unported callees");
+    check(mpend.n == 3u, "10fce records three unported callees");
     check(mpend.entry[0] == SIS_PEND_13EE6, "10fce call 1 is 13EE6");
     check(mpend.entry[1] == SIS_PEND_251DE, "10fce call 2 is 251DE");
-    check(mpend.entry[2] == SIS_PEND_17230, "10fce call 6 is 17230");
-    check(mpend.entry[3] == SIS_PEND_1844A, "10fce call 9 is 1844A");
+    check(mpend.entry[2] == SIS_PEND_1844A, "10fce call 9 is 1844A");
     /* Two bumps, not one and not three: the deadman reads this cell
      * and a dropped bump is a reboot twenty-one frames later. */
     check(mem[R_F3F0] == 0x12, "10fce bumps the heartbeat twice");
@@ -3180,17 +3179,14 @@ static void t_10fce(void)
      * count word ends the text walk at once, and seven records
      * dead at +0x18 end every acid tick early. */
     {
-        static struct sis_1725a acid;
-        /* `recs` IS GONE: struct sis_1912c had one field, sis_facing
-         * needs no context, and so $1912C is neither wired nor
-         * declined - sis_10fce calls it the way it calls
-         * sis_palclear. */
+        /* `recs` AND `acid` ARE BOTH GONE, and for one reason twice
+         * over: struct sis_1912c held a struct sis_foe * and struct
+         * sis_1725a held a struct sis_acidmove, and both of those
+         * emptied out when their callees stopped taking tables. A
+         * routine with no context is neither wired nor declined -
+         * sis_10fce calls these the way it calls sis_palclear. */
         static struct sis_1844a wave;
 
-        memset(&acid, 0, sizeof acid);
-        /* No `acid.mem`: sis_1725a reads no base now that sis_1778e
-         * takes none. `move.mem` stays - sis_acidmove has its own. */
-        acid.move.mem = mem;
         /* No `text`: sis_189e2 takes nothing and is no longer
          * declinable, so there is no context to stage. The zeroed
          * count word still ends its walk at once. */
@@ -3198,7 +3194,6 @@ static void t_10fce(void)
          * now. The seven records there are zero in a fresh image, so
          * every tick returns on the status byte, which is the same
          * nothing this staged at M_ACIDS. */
-        fce.acid = &acid;
 
         mpend.n = 0;
         sis_10fce(&fce);

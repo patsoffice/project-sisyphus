@@ -1161,6 +1161,50 @@ CELLS = [
         "at $1A7C0 and read by the sort's compare.",
     ),
     (
+        "sis_acidseq_xpos",
+        0x20EA4,
+        0x20,
+        ROM,
+        "The animation script $1D242 picks when an acid record's x step "
+        "is positive, which the Ghidra decompile shows as "
+        "PTR_DAT_00020EA4. A script is a list of longs ending in "
+        "$FFFFFFFF - sis_1725a walks it until that terminator - and this "
+        "one holds seven entries plus the terminator, read off the "
+        "running ROM. NAMED FOR THE SIGN THAT SELECTS IT and not for a "
+        "direction: dx > 0 is not 'right' in an isometric game, and "
+        "docs/record-format.md is still unpicking two porter-invented "
+        "names. The four scripts are contiguous - $20EA4 + $20 is "
+        "$20EC4, + $20 is $20EE4, + $40 is $20F24, + $40 ends the run - "
+        "so each extent is bounded by its neighbour as well as by its "
+        "own terminator. All four begin with the same $21786 entry.",
+    ),
+    (
+        "sis_acidseq_ypos",
+        0x20EC4,
+        0x20,
+        ROM,
+        "The dy > 0 script, seven entries plus the terminator. Taken "
+        "before the x arm: $1D242 tests dy first.",
+    ),
+    (
+        "sis_acidseq_yneg",
+        0x20EE4,
+        0x40,
+        ROM,
+        "The dy < 0 script, and twice the length of the two above - "
+        "fifteen entries plus the terminator. Why two of the four are "
+        "long and two short is not established.",
+    ),
+    (
+        "sis_acidseq_rest",
+        0x20F24,
+        0x40,
+        ROM,
+        "The script taken when neither arm fires, fifteen entries plus "
+        "the terminator. The port reaches it through a plain `else`, so "
+        "'rest' describes the selector and not an observed behaviour.",
+    ),
+    (
         "sis_rng",
         0x4003A6,
         2,

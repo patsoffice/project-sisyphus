@@ -292,9 +292,8 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t);
  * into the position, and all three end in sis_199d6 whether or not the
  * limit was reached.
  *
- * ONE FIELD LEFT. The level word, the player array and its count, and
- * the record base are all map constants reached absolutely; `foe` stays
- * because sis_facing is its own port with its own context. */
+ * NO CONTEXT AT ALL. The level word, the player array and its count,
+ * and the record base are all map constants reached absolutely. */
 /* `struct sis_1912c` HELD ONE FIELD AND IS GONE. It carried a
  * `const struct sis_foe *` for sis_facing, and sis_facing takes no
  * context now - every one of struct sis_foe's eight fields turned out
@@ -302,7 +301,11 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t);
  * $19976's and $19460's immediates, the record array is $193D8's, the
  * slot base and count were already named cells, and the RNG seed is
  * the rand routine's own absolute at $13AA2. So this routine takes
- * nothing, which is what $1912C takes. */
+ * nothing, which is what $1912C takes.
+ *
+ * STRUCT SIS_FOE ITSELF IS NOW GONE TOO - this was its second-to-last
+ * reader, `struct sis_18ffa` below held a dead copy, and `board_foe`
+ * staged eight addresses for neither of them. */
 void sis_1912c(void);
 
 /* $199D6: publish the record point words to the shared
@@ -335,11 +338,12 @@ struct sis_17346 {
      * is the one wired instance both images link; embedding it by
      * value means restating 49 fields in a second file, which
      * memmap.py's header calls the disease. struct sis_19baa
-     * already holds it this way. `move` stays a member because the
-     * caller copies it and assigns slot. */
+     * already holds it this way. `move` USED TO STAY A MEMBER because
+     * the caller copied it and assigned slot - and it is gone now that
+     * sis_acidmove takes a record and nothing else, so there is nothing
+     * to copy and nothing to assign. */
     const struct sis_1bb08 *pub;
     const struct sis_respawn *ground;
-    struct sis_acidmove move;
     /* No `pack`: sis_1778e reaches its three cells absolutely now. */
     const struct sis_spawn *spawn;
     uint32_t unq;
@@ -359,16 +363,19 @@ void sis_17346(uint8_t *mem, int c1, int c2,
                const struct sis_17346 *t);
 
 /* $18FFA context: the nine stride-$28 seed records, the
- * RNG state word, the foe context for the collide and
- * facing calls, the $199D6 publish cells, and the $18E6C
- * spawn tables. The +$19 id byte is staged input: the
- * ROM reads its stale value into the spawn slot. The
- * foe base and count ride along unused; mode 0 never
- * runs the chase arm. */
+ * RNG state word, and the $18E6C spawn tables. The +$19
+ * id byte is staged input: the ROM reads its stale value
+ * into the spawn slot. */
 struct sis_18ffa {
     uint32_t rec;
     uint32_t randcell;
-    struct sis_foe foe;
+    /* No `foe`: this held a `struct sis_foe` for the collide and
+     * facing calls, and its own note said "the foe base and count ride
+     * along unused; mode 0 never runs the chase arm". That was the
+     * whole field, not half of it - sis_18ffa's body reads `rec`,
+     * `randcell` and `spawn` and never once reads this one, so the
+     * member was dead from both ends and struct sis_foe is now gone
+     * entirely. See slots.h for where its eight fields went. */
     /* No `pub`: sis_199d6 reaches the display pair and the height word
      * absolutely, so there is nothing to point it at. */
     struct sis_spawn spawn;

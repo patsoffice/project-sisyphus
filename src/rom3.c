@@ -143,6 +143,8 @@ void rom3_1973c(uint32_t rec);
 void rom3_198bc(uint32_t rec);
 void rom3_194ba(uint32_t rec);
 void rom3_1778e(uint32_t rec);
+void rom3_1d1ec(uint32_t rec);
+void rom3_1d242(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2284,7 +2286,9 @@ static const struct sis_17346 rom3_acid = {
     0x23D82u,            /* otherwise, coin 1 */
     &rom3_foepub,
     &sis_board_respawn,
-    {ROM3_MEM, 0u, SIS_SLOTS_ADDR, SIS_NSLOTS_ADDR}, /* $1D310, $1D352 */
+    /* `.move` STOOD HERE with ROM3_MEM, a slot template, and the player
+     * base and count - the four fields of struct sis_acidmove. All four
+     * were the callees' own, so the field and the struct are gone. */
     &rom3_spawn,
     0x4003BCu,           /* $18F52, as boardrespawn.c has it */
     0x1F0E2u             /* $18F70 */
@@ -2433,21 +2437,17 @@ __attribute__((section(".rom3_shim"))) void rom3_189e2(void)
  * They are NOT the +$2C/+$30 pair beside them: those move the pool
  * along its graph, these animate it in place.
  *
- * THE CONTEXT IS `move` AND NOTHING ELSE, and that one is honest:
- * sis_acidmove still carries a base of its own, so this routine
- * forwards rather than reaching, and `move` is a template whose
- * `.slot` this fills per call, which is why it cannot be a constant. */
-static const struct sis_1725a rom3_acidtick = {
-    /* `.slot` is filled per call by sis_1725a itself, which is why this
-     * is a template rather than a constant: $1725A hands the mover the
-     * record it was given. The other three are the player table and its
-     * count - what the mover's step chases - and they are map cells. */
-    .move = {ROM3_MEM, 0, SIS_SLOTS_ADDR, SIS_NSLOTS_ADDR}
-};
-
+ * AND THE CONTEXT IS GONE. It read "THE CONTEXT IS `move` AND NOTHING
+ * ELSE, and that one is honest: sis_acidmove still carries a base of
+ * its own, so this routine forwards rather than reaching, and `move` is
+ * a template whose `.slot` this fills per call, which is why it cannot
+ * be a constant." Every part of that was true and none of it is now:
+ * sis_acidmove takes a record, so there is no template to fill, no
+ * pointer to push, and no wrapper - slots.h's own note put the cost of
+ * that wrapper at 77 cycles on a routine the ROM does in 69. */
 __attribute__((section(".rom3_shim"))) void rom3_1725a(uint32_t rec)
 {
-    sis_1725a((struct sis_acid_rec *)ROM3_SLOT(rec), &rom3_acidtick);
+    sis_1725a((struct sis_acid_rec *)ROM3_SLOT(rec));
 }
 
 /* THE WALK OVER THEM, and it takes nothing: $17234 states the array's
@@ -2457,7 +2457,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1725a(uint32_t rec)
  * rather than with its own closure. */
 __attribute__((section(".rom3_shim"))) void rom3_17230(void)
 {
-    sis_acidall(&rom3_acidtick);
+    sis_acidall();
 }
 
 /* THE LEVEL 5 RECORD WALK, over the nine type 7/8/9 records records.h
@@ -2872,6 +2872,35 @@ __attribute__((section(".rom3_shim"))) void rom3_194ba(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_1778e(uint32_t rec)
 {
     sis_1778e((const struct sis_rec_head *)ROM3_SLOT(rec));
+}
+
+/* $1D1EC AND $1D242: the acid mover and its stepper, the pair whose
+ * contexts emptied out and took four other structs with them.
+ *
+ * WHAT WENT. struct sis_acidmove and struct sis_acidstep held the same
+ * four fields: `mem` was ours, `slot` is the record $1D1EE and $1D246
+ * read off the stack, and `base`/`cnt_addr` are the PLAYER table and
+ * its count, which the Ghidra decompile of $1D242 shows as
+ * `&DAT_00400018` and `_DAT_00400396` - absolutes inside the routine.
+ * Several fixtures were already spelling those two as SIS_SLOTS_ADDR
+ * and SIS_NSLOTS_ADDR, which is how sure the addresses were.
+ *
+ * AND WHAT WENT WITH THEM: struct sis_1725a held one sis_acidmove, so
+ * $1725A's shim lost its pointer and its wrapper - slots.h had the
+ * cost of that wrapper at 77 cycles on a routine the ROM does in 69 -
+ * sis_acidall and $17230 stopped being declinable, struct sis_17346's
+ * `.move` member went, and TWO hand-written fieldwise copies written
+ * to dodge the struct-copy memcpy could simply be deleted. The better
+ * fix for a copy that must happen is for the thing being copied to
+ * stop existing. */
+__attribute__((section(".rom3_shim"))) void rom3_1d1ec(uint32_t rec)
+{
+    sis_acidmove((struct sis_acid_rec *)ROM3_SLOT(rec));
+}
+
+__attribute__((section(".rom3_shim"))) void rom3_1d242(uint32_t rec)
+{
+    sis_acidstep((struct sis_acid_rec *)ROM3_SLOT(rec));
 }
 
 

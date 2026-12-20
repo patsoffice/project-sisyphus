@@ -1084,9 +1084,10 @@ static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
 {
     int8_t px = (int8_t)mem[ptr];
     int8_t py = (int8_t)mem[ptr + 1u];
-    /* FIELDWISE AND NOT A COPY: a struct assignment compiles to
-     * memcpy, which the freestanding ROM3 link does not carry. */
-    struct sis_acidmove mv;
+    /* THE SECOND FIELDWISE COPY TO GO. It read "FIELDWISE AND NOT A
+     * COPY: a struct assignment compiles to memcpy, which the
+     * freestanding ROM3 link does not carry" - true, and beside the
+     * point once the struct being copied stopped existing. */
 
     dchain_put32(mem, rec + SIS_ACID_AT(def_cur), ptr);
     dchain_put32(mem, rec + SIS_ACID_AT(def_base), ptr);
@@ -1109,11 +1110,7 @@ static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
     mem[rec + SIS_ACID_AT(h.status)] = 1;
     mem[rec + SIS_ACID_AT(h.mode)] = 0;
     dchain_put32(mem, rec + SIS_ACID_AT(clear_28), 0);
-    mv.mem = t->move.mem;
-    mv.slot = rec;
-    mv.base = t->move.base;
-    mv.cnt_addr = t->move.cnt_addr;
-    sis_acidmove(&mv);
+    sis_acidmove((struct sis_acid_rec *)SIS_AT(rec));
     sis_1778e((struct sis_rec_head *)SIS_AT(rec));
     sis_spawnrec(0x0E, (int)(int8_t)mem[rec + SIS_ACID_AT(h.index)],
                  t->spawn);

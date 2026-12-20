@@ -280,14 +280,13 @@ int32_t sis_acidheld(const struct sis_acidheld *t);
 /* Acid mover (FUN_0001D1EC): advance the slot target
  * record when the slot tile matches its head bytes, then
  * run the acid stepper. All addresses are mem offsets. */
-struct sis_acidmove {
-    uint8_t *mem;
-    uint32_t slot;
-    uint32_t base;
-    uint32_t cnt_addr;
-};
-
-void sis_acidmove(const struct sis_acidmove *t);
+/* `struct sis_acidmove` HELD FOUR FIELDS AND IS GONE, every one of them
+ * a callee's own: `mem` was ours, `slot` is the argument $1D1EE reads
+ * from $8(A7), and `base` and `cnt_addr` are SIS_SLOTS_ADDR and
+ * SIS_NSLOTS_ADDR, which the Ghidra decompile of $1D242 shows as
+ * `&DAT_00400018` and `_DAT_00400396` - absolutes inside the routine.
+ * The same pair struct sis_foe was carrying for sis_seek. */
+void sis_acidmove(struct sis_acid_rec *rec);
 
 /* Acid free-slot scan (FUN_000172C2): return the last of
  * the 7 stride-$42 acid records at base whose +0x18 byte
@@ -306,14 +305,9 @@ int32_t sis_acidfree(const struct sis_acidfree *t);
  * link the follow cell, and flag a player-slot index
  * match. The axis priority flips on a nonzero x velocity.
  * All addresses are mem offsets. */
-struct sis_acidstep {
-    uint8_t *mem;
-    uint32_t slot;
-    uint32_t base;
-    uint32_t cnt_addr;
-};
-
-void sis_acidstep(const struct sis_acidstep *t);
+/* Gone with struct sis_acidmove, and for the same reasons - these were
+ * the four fields sis_acidmove copied across to stage this call. */
+void sis_acidstep(struct sis_acid_rec *rec);
 
 /* Scroll packer (FUN_0001778E): publish the slot X/Y words to the
  * shared cells, then pack the same scroll long the $150D0 packer emits
@@ -353,27 +347,27 @@ void sis_1778e(const struct sis_rec_head *slot);
  * `mem` at all. A field no code reads is a field a reader has to
  * disprove.
  *
- * WHAT STILL COSTS: `move` keeps a base and two cells of its own, so
- * the shim must push this pointer and that wrapper is 77 cycles on a
- * routine the ROM does in 69. Collapsing it needs sis_acidmove's own
- * context to go, which is its own change. */
-struct sis_1725a {
-    struct sis_acidmove move;
-};
+ * AND THAT CHANGE HAPPENED. The note here used to read "`move` keeps a
+ * base and two cells of its own, so the shim must push this pointer
+ * and that wrapper is 77 cycles on a routine the ROM does in 69.
+ * Collapsing it needs sis_acidmove's own context to go, which is its
+ * own change." sis_acidmove takes a record and nothing else now, so
+ * `struct sis_1725a` held its last field and is gone: the shim pushes
+ * nothing and there is no wrapper left to pay for. */
 
 /* THE ACID RECORD, which records.h now names in full: this routine's
  * four previously-unnamed cells are the counter/limit pair the ACTOR
  * record shares at +$24 and +$25, and the animation cursor and head at
  * +$3A and +$3E that docs/record-format.md's divergence table had
  * placed for type $0E without anything naming them. */
-void sis_1725a(struct sis_acid_rec *rec, const struct sis_1725a *t);
+void sis_1725a(struct sis_acid_rec *rec);
 
 /* Acid table walk (FUN_00017230): tick each of the seven
- * stride-$42 acid records from `recs`, in order. The acid
- * twin of sis_foeall: the count and the stride are the ROM's,
- * so the only thing it owns is which addresses reach
- * sis_1725a. */
-void sis_acidall(const struct sis_1725a *t);
+ * stride-$42 acid records from the array, in order. The acid
+ * twin of sis_foeall - the count, the stride and the base are
+ * all the ROM's, and with sis_1725a's context gone there is
+ * nothing left for this one to own either. */
+void sis_acidall(void);
 
 /* Wave driver (FUN_0001844A): nothing happens unless the word
  * at `gate` holds 3 AND the byte at `arm` is set. Then the 36
@@ -1653,21 +1647,21 @@ int sis_collide(const struct sis_t789_rec *rec);
  * and `facing` indexing BOTH is what says that byte is a direction. */
 void sis_stepvel(struct sis_t789_rec *rec);
 
-/* Shared enemy-movement tables: RAM, RNG seed cell, slot table
- * base and count, enemy record table, collision bitmap, and step
- * tables. `cnt` names the $400396 slot-count WORD, the same cell
- * sis_chase reads, and the walks compare a byte counter against
- * it with a bne. */
-struct sis_foe {
-    uint8_t *mem;
-    uint32_t rng;
-    uint32_t base;
-    uint32_t cnt;
-    uint32_t rec;
-    uint32_t t0;
-    uint32_t t1;
-    uint32_t t2;
-};
+/* `struct sis_foe` HELD EIGHT FIELDS AND IS GONE. It had been the
+ * shared enemy-movement tables - RAM, the RNG seed cell, the slot
+ * table base and count, the enemy record table, the collision bitmap,
+ * and the two step tables - threaded down through every mover above.
+ * One routine at a time, each field turned out to be something the
+ * callee already loads for itself: $1949C, $19984 and $1999C take the
+ * solid map and the step tables as immediates, which is what gave
+ * sis_solidmap, sis_stepx and sis_stepy their names, and $193D8 takes
+ * the record array the same way. `base` and `cnt` were the slot table
+ * and the $400396 count word, both long since named cells.
+ *
+ * THE EIGHT FIELDS WERE NEVER THE ROM'S. Every one was a port
+ * invention: the ROM's routines reach these tables absolutely, and
+ * threading them through a context is precisely what let their
+ * addresses drift from the map. */
 
 /* Placement search, twelve tries: probe the faced step; when the
  * cell is blocked, return to the start, turn the facing index,

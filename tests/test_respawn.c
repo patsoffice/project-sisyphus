@@ -980,10 +980,10 @@ static void base17346(struct sis_17346 *t)
     h_pub_g.g692 = H_PUB + 0x12u;
     h_pub_g.disp = H_PUB;
     t->pub = &h_pub_g;
-    t->move.mem = mem;
-    t->move.slot = 0;
-    t->move.base = BASE0;
-    t->move.cnt_addr = KCNT;
+    /* `.move` left struct sis_17346 with struct sis_acidmove: its four
+     * fields were a base we supplied, a slot the ROM reads off the
+     * stack, and the player table and count, which $1D242 holds as
+     * absolutes. Nothing to stage. */
     /* No pack: sis_1778e reaches the display pair and the height word
      * absolutely now, so there is nothing here to point it at. */
     memset(&h_spawn_g.ext, 0, sizeof h_spawn_g.ext);

@@ -759,36 +759,30 @@ static int32_t run_acidfree(void)
 #define A_TBL2 0x3DD8u
 #define A_REC3 0x3DD0u
 
-static struct sis_acidstep gstep;
-
+/* NO CONTEXTS. struct sis_acidstep and struct sis_acidmove held the
+ * same four fields and every one was a callee's own: `mem` was ours,
+ * `slot` is the record the ROM reads off the stack, and `base` and
+ * `cnt_addr` were R_SLOT and R_COUNT - which this file ALREADY spelled
+ * as SIS_SLOTS_ADDR and SIS_NSLOTS_ADDR, because the Ghidra decompile
+ * of $1D242 shows them as `&DAT_00400018` and `_DAT_00400396`,
+ * absolutes inside the routine. So the fixture was staging the right
+ * addresses into fields nothing needed. */
 static void base_gstep(void)
 {
-    memset(&gstep, 0, sizeof gstep);
-    gstep.mem = mem_image;
-    gstep.slot = A_SLOT;
-    gstep.base = R_SLOT;
-    gstep.cnt_addr = R_COUNT;
 }
 
 static void run_gstep(void)
 {
-    sis_acidstep(&gstep);
+    sis_acidstep((struct sis_acid_rec *)(mem_image + A_SLOT));
 }
-
-static struct sis_acidmove gmove;
 
 static void base_gmove(void)
 {
-    memset(&gmove, 0, sizeof gmove);
-    gmove.mem = mem_image;
-    gmove.slot = A_SLOT;
-    gmove.base = R_SLOT;
-    gmove.cnt_addr = R_COUNT;
 }
 
 static void run_gmove(void)
 {
-    sis_acidmove(&gmove);
+    sis_acidmove((struct sis_acid_rec *)(mem_image + A_SLOT));
 }
 
 /* $1778E fixture map, mirroring tests/models/setup_model.py:
@@ -2038,10 +2032,17 @@ static struct sis_spawn q_spn_f;
 static struct sis_ext_tables q_hbox_f;
 static struct sis_1bb08 q_pub_g;
 static struct sis_respawn q_rsp_g;
-static struct sis_acidmove q_mv_g;
+/* `q_mv_g` IS GONE with struct sis_acidmove - all four of its fields
+ * were callees' own, and the player base and count it staged were
+ * already the real cells. */
 static struct sis_spawn q_spn_g;
 static struct sis_ext_tables q_hbox_g;
-static struct sis_foe q_foe_s;
+/* No q_foe_s: sis_18ffa never read the `foe` member it filled, so the
+ * eight addresses it staged went nowhere. The three TABLES it named are
+ * still staged below at Q_18T0/Q_18T1/Q_18T2 - which are the real
+ * SIS_SOLIDMAP/STEPX/STEPY cells - because the callees that own them
+ * read them absolutely. Staging the bytes is the part that mattered;
+ * handing over their addresses never was. */
 /* No q_pub_s: sis_199d6 reaches the display pair and the height word
  * absolutely, so struct sis_199d6 is gone and there is nothing to
  * stage. The height word is staged at SIS_H97E_ADDR with the rest. */
@@ -2080,10 +2081,8 @@ static void base_qcy(void)
     memset(&q_hbox_f, 0, sizeof q_hbox_f);
     memset(&q_pub_g, 0, sizeof q_pub_g);
     memset(&q_rsp_g, 0, sizeof q_rsp_g);
-    memset(&q_mv_g, 0, sizeof q_mv_g);
     memset(&q_spn_g, 0, sizeof q_spn_g);
     memset(&q_hbox_g, 0, sizeof q_hbox_g);
-    memset(&q_foe_s, 0, sizeof q_foe_s);
     memset(&q_spn_s, 0, sizeof q_spn_s);
     memset(&q_hbox_s, 0, sizeof q_hbox_s);
     q_rsp_m.disp = P_DISP;
@@ -2160,10 +2159,6 @@ static void base_qcy(void)
     q_pub_g.disp = Z_DISP;
     q_rsp_g = q_rsp_f;
     /* No pack: sis_1778e reaches its three cells absolutely now. */
-    q_mv_g.mem = mem_image;
-    q_mv_g.slot = Y_BASE;
-    q_mv_g.base = Q_18T0;
-    q_mv_g.cnt_addr = Q_LVL;
     q_hbox_g.f07a = Q_18M;
     q_spn_g.ext = q_hbox_g;
     q_spn_g.q = Q_Q;
@@ -2171,14 +2166,6 @@ static void base_qcy(void)
     q_spn_g.spawn = Q_SPAWN;
     q_spn_g.send = Q_SEND;
     q_spn_g.btab = Q_18BT;
-    q_foe_s.mem = mem_image;
-    q_foe_s.rng = Q_GRAND;
-    q_foe_s.base = 0;
-    q_foe_s.cnt = 0;
-    q_foe_s.rec = Q_18R;
-    q_foe_s.t0 = Q_18T0;
-    q_foe_s.t1 = Q_18T1;
-    q_foe_s.t2 = Q_18T2;
     q_hbox_s.f096 = Q_18M;
     q_spn_s.ext = q_hbox_s;
     q_spn_s.q = Q_Q;
@@ -2343,7 +2330,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.acid.t82 = Q_GTERM;
     t.acid.pub = &q_pub_g;
     t.acid.ground = &q_rsp_g;
-    t.acid.move = q_mv_g;
     t.acid.spawn = &q_spn_g;
     t.acid.unq = Q_GQ;
     t.acid.unt1 = Q_GT1;
@@ -2353,7 +2339,7 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     put16(mem_image, SIS_LEVEL_ADDR, (uint16_t)level);
     t.seed.rec = Q_18R;
     t.seed.randcell = Q_GRAND;
-    t.seed.foe = q_foe_s;
+    /* No `.foe`: sis_18ffa never read that member. */
     t.seed.spawn = q_spn_s;
     t.clear.mem = mem_image;
     t.clear.base_addr = N_REC;

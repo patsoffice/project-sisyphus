@@ -617,14 +617,10 @@ static void base18ffa(struct sis_18ffa *t)
     put16(NRAND18, 0x1234u);
     t->rec = NREC18;
     t->randcell = NRAND18;
-    t->foe.mem = mem;
-    t->foe.rng = NRAND18;
-    t->foe.base = 0;
-    t->foe.cnt = 0;
-    t->foe.rec = NREC18;
-    t->foe.t0 = NT018;
-    t->foe.t1 = NT118;
-    t->foe.t2 = NT218;
+    /* No `foe`: the eight fields staged here reached a member sis_18ffa
+     * never read, so every one of them was this fixture talking to
+     * itself. struct sis_foe is gone; the tables it named are reached
+     * absolutely by the callees that own them. */
     /* No `pub`: sis_199d6 reaches all three absolutely. */
     t->spawn.ext.eff6 = 0;
     t->spawn.ext.effe = 0;

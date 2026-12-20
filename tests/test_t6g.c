@@ -408,8 +408,8 @@ static void base_121b8w(struct sis_121b8 *d)
     d->snt.accflag = CNT39C;
     d->snt.t2 = T2TAB;
     d->snt.t3 = T3TAB;
-    memset(&d->foe, 0, sizeof d->foe);
-    d->foe.mem = mem;
+    /* No `foe`: sis_121b8's copy of struct sis_foe had no reader in
+     * w121b8.c at all, so zeroing it and setting `mem` moved nothing. */
     memset(&d->hol, 0, sizeof d->hol);
     d->hol.mem = mem;
     d->hol.lvl = CNT394;

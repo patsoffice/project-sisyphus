@@ -2022,25 +2022,22 @@ int main(void)
  * $17234 is `move.l #0x401482,D3`. Spelled off sis_cells because that
  * is the region it lives in, at +$9E6. */
 #define GACID (SIS_CELLS_ADDR + 0x9E6u)
-            struct sis_1725a g;
             /* The record, typed. The offsets below stay literal on
              * purpose: a fixture written from the port's field names
              * would confirm the port rather than the layout. */
             struct sis_acid_rec *grec = (struct sis_acid_rec *)(mem + GREC);
             unsigned int n;
 
-            memset(&g, 0, sizeof g);
-            /* No `mem` and no `pack`: sis_1778e reaches the display
-             * pair and the height word absolutely now, so FS_PK stages
-             * nothing for it and the real cells carry the publish - and
-             * with that call no longer taking a base, sis_1725a read no
-             * base either. `move.mem` stays: sis_acidmove has its own. */
-            g.move.mem = mem;
+            /* NO CONTEXT AT ALL. struct sis_1725a held one field, a
+             * struct sis_acidmove, whose own four were the callees' -
+             * `mem` was ours and the player base and count are
+             * absolutes inside $1D242. The last thing staged here was
+             * `g.move.mem = mem`, and there is nothing left to stage. */
 
             /* j0: a dead record does not tick. */
             memset(mem + GREC, 0, 0x44);
             mem[GREC + 0x24u] = 7;
-            sis_1725a(grec, &g);
+            sis_1725a(grec);
             check(mem[GREC + 0x24u] == 7,
                   "1725a a dead record does not tick");
 
@@ -2053,7 +2050,7 @@ int main(void)
             put32(mem, GREC + 0x3Eu, GALT);
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_1725a(grec, &g);
+            sis_1725a(grec);
             check(mem[GREC + 0x24u] == 2, "1725a the counter bumps");
             check(get32(mem, GREC + 0x3Au) == GSEQ,
                   "1725a the pointer stays put");
@@ -2067,7 +2064,7 @@ int main(void)
             put32(mem, GREC + 0x3Eu, GALT);
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_1725a(grec, &g);
+            sis_1725a(grec);
             check(mem[GREC + 0x24u] == 0, "1725a the counter clears");
             check(get32(mem, GREC + 0x3Au) == GSEQ + 4u,
                   "1725a the pointer advances");
@@ -2082,7 +2079,7 @@ int main(void)
             put32(mem, GREC + 0x3Eu, GALT);
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_1725a(grec, &g);
+            sis_1725a(grec);
             check(mem[GREC + 0x25u] == 1, "1725a a limit over 2 clamps to 1");
 
             memset(mem + GREC, 0, 0x44);
@@ -2093,7 +2090,7 @@ int main(void)
             put32(mem, GREC + 0x3Eu, GALT);
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_1725a(grec, &g);
+            sis_1725a(grec);
             check(mem[GREC + 0x25u] == 2, "1725a a limit of 2 is kept");
 
             /* j5: the terminator folds the velocity in. The
@@ -2110,7 +2107,7 @@ int main(void)
             put32(mem, GSEQ + 4u, 0xFFFFFFFFul);
             put32(mem, GREC, 0x10000u);
             put32(mem, GREC + 0x0Cu, 0x40000u);
-            sis_1725a(grec, &g);
+            sis_1725a(grec);
             check(get32(mem, GREC + 0x0Cu) == 0x50000u,
                   "1725a the velocity folds in");
             check(get32(mem, GREC + 0x3Au) != GSEQ + 4u,
@@ -2142,7 +2139,7 @@ int main(void)
             }
             for (n = 0; n < 8u; n++)
                 put32(mem, GSEQ + n * 4u, 0x1000u + n);
-            sis_acidall(&g);
+            sis_acidall();
             for (n = 0; n < 7u; n++) {
                 check(mem[GACID + n * 0x42u + 0x24u] == 1,
                       "acidall ticks every record once");

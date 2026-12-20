@@ -154,6 +154,17 @@ let rows = [
         "name": "1778E", "at": 0x1778E, "shim": "rom3_1778e",
         "from": 5080, "args": [0x401482],
     },
+    /* The acid mover and its stepper, on the same level-3 window and
+     * with the same acid record. $1725A is costed by ab_cycles already;
+     * these two are its callees and are movie-only. */
+    #{
+        "name": "1D1EC", "at": 0x1D1EC, "shim": "rom3_1d1ec",
+        "from": 5080, "args": [0x401482],
+    },
+    #{
+        "name": "1D242", "at": 0x1D242, "shim": "rom3_1d242",
+        "from": 5080, "args": [0x401482],
+    },
 ];
 
 let ONLY = "";

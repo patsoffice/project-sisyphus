@@ -582,9 +582,11 @@ struct sis_10fce {
     struct bios_blit *score;          /* $28624's blit witness */
     uint32_t foes;                    /* $401302, the four foe slots */
     const struct sis_foetick *foe;    /* $1493C through $14966 */
-    /* No `acids`: $17234 states that base as an immediate, so
-     * sis_acidall reaches it rather than being handed it. */
-    const struct sis_1725a *acid;    /* $17230 through $1725A */
+    /* NO `acids` AND NO `acid` EITHER. $17234 states the array base as
+     * an immediate so sis_acidall reaches it, and struct sis_1725a held
+     * one field - a struct sis_acidmove whose four were all callees'
+     * own - so there is nothing to wire and nothing to decline. The
+     * same shape `.recs` took for $1912C. */
     /* `.recs` STOOD HERE for $1912C and is gone with struct
      * sis_1912c: that routine takes no context, so there was nothing
      * for a board to wire and nothing to decline. */

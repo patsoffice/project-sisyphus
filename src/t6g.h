@@ -189,7 +189,10 @@ struct sis_121b8 {
      * threads. */
     struct sis_caught cat;
     struct sis_snatch snt;
-    struct sis_foe foe;
+    /* `foe` was here and NOTHING EVER READ IT - w121b8.c does not
+     * mention the name, and board_foefold stages only `.eef8`. It was
+     * the third dead copy of struct sis_foe, which is gone now; see
+     * slots.h for where its eight fields went. */
     struct sis_holes hol;
     struct sis_text txt;
     /* `tpos` was here and nothing ever read it; sis_textpos takes no

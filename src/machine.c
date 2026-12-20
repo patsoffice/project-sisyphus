@@ -955,10 +955,11 @@ void sis_10fce(const struct sis_10fce *t)
         sis_pend(t->pend, SIS_PEND_1493C);
     /* $10FEC */
     mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
-    if (t->acid != NULL)
-        sis_acidall(t->acid);
-    else
-        sis_pend(t->pend, SIS_PEND_17230);
+    /* NO GATE, as for sis_1912c just below: sis_acidall takes no
+     * context now - the array base, the count and the stride are all
+     * $17230's and $1725A's own - so there is nothing a board could
+     * fail to wire and nothing to decline. */
+    sis_acidall();
     /* NO GATE: sis_1912c takes no context, so there is nothing left to
      * decline. The `recs` pointer existed to be NULL on a board that
      * had not wired struct sis_1912c's one field, and that field went

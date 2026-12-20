@@ -510,21 +510,25 @@ void sis_1778e(const struct sis_rec_head *slot)
  * scan length exact. Lands in .text.setup with the other
  * setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_acidstep(const struct sis_acidstep *t)
+/* ONE ARGUMENT, WHICH IS WHAT $1D242 TAKES: $1D246 reads the record
+ * from $18(A7) and that is the whole stack. `mem` was ours, and so were
+ * `base` and `cnt_addr` - the decompile shows `&DAT_00400018` and
+ * `_DAT_00400396` as absolutes inside the routine, which are
+ * SIS_SLOTS_ADDR and SIS_NSLOTS_ADDR. The same pair sis_seek was
+ * carrying, found the same way. */
+void sis_acidstep(struct sis_acid_rec *rec)
 {
-    uint8_t *mem = t->mem;
-    uint32_t slot = t->slot;
-    int16_t x = (int16_t)((int32_t)setup_u32(mem, slot + 0x0Cu) >> 19);
-    int16_t y = (int16_t)((int32_t)setup_u32(mem, slot + 0x10u) >> 19);
-    uint32_t rec = setup_u32(mem, slot + 0x2Cu);
-    int16_t tx = (int16_t)(int8_t)mem[rec];
-    int16_t ty = (int16_t)(int8_t)mem[rec + 1u];
+    int16_t x = (int16_t)((int32_t)rd_be32(rec->h.pos_x) >> 19);
+    int16_t y = (int16_t)((int32_t)rd_be32(rec->h.pos_y) >> 19);
+    uint32_t tgt = rd_be32(rec->def_cur);
+    int16_t tx = (int16_t)(int8_t)at_b(tgt);
+    int16_t ty = (int16_t)(int8_t)at_b(tgt + 1u);
     int8_t dx = 0;
     int8_t dy = 0;
-    uint16_t n = setup_u16(mem, t->cnt_addr);
+    uint16_t n = at_u16(SIS_NSLOTS_ADDR);
     uint8_t c = 0;
 
-    if (setup_u32(mem, slot) == 0) {
+    if (rd_be32(rec->h.vel_x) == 0) {
         if (x > tx)
             dx = -8;
         else if (x < tx)
@@ -543,25 +547,37 @@ void sis_acidstep(const struct sis_acidstep *t)
         else if (x < tx)
             dx = 8;
     }
+    /* THE FOUR SCRIPTS ARE THE ROM'S OWN - the decompile shows each as a
+     * pointer to a fixed ROM address, so they are immediates and not
+     * context. They were four bare literals here until somebody asked
+     * what $20EC4 was; each is a list of longs ending in $FFFFFFFF, and
+     * memmap.py names all four with the extents read off the running
+     * ROM. They are named for the SIGN that selects them rather than
+     * for a direction, because dx > 0 is not "right" in an isometric
+     * game.
+     *
+     * The script goes to `seq_head` and is copied into `seq_cur` after,
+     * which is the order $1D242 does it in. */
     if (dy > 0)
-        setup_put32(mem, slot + 0x3Eu, 0x20EC4u);
+        wr_be32(rec->seq_head, SIS_ACIDSEQ_YPOS_ADDR);
     else if (dy < 0)
-        setup_put32(mem, slot + 0x3Eu, 0x20EE4u);
+        wr_be32(rec->seq_head, SIS_ACIDSEQ_YNEG_ADDR);
     else if (dx > 0)
-        setup_put32(mem, slot + 0x3Eu, 0x20EA4u);
+        wr_be32(rec->seq_head, SIS_ACIDSEQ_XPOS_ADDR);
     else
-        setup_put32(mem, slot + 0x3Eu, 0x20F24u);
-    setup_put32(mem, slot, (uint32_t)(int32_t)dx << 16);
-    setup_put32(mem, slot + 0x04u, (uint32_t)(int32_t)dy << 16);
-    setup_put32(mem, slot + 0x3Au, setup_u32(mem, slot + 0x3Eu));
-    mem[slot + 0x24u] = 0;
-    mem[slot + 0x25u] = 2;
+        wr_be32(rec->seq_head, SIS_ACIDSEQ_REST_ADDR);
+    wr_be32(rec->h.vel_x, (uint32_t)(int32_t)dx << 16);
+    wr_be32(rec->h.vel_y, (uint32_t)(int32_t)dy << 16);
+    wr_be32(rec->seq_cur, rd_be32(rec->seq_head));
+    rec->counter = 0;
+    rec->limit = 2;
     while ((uint16_t)c != n) {
-        uint32_t s = t->base + (uint32_t)c * 0xE2u;
+        uint32_t s = SIS_SLOTS_ADDR + (uint32_t)c * SIS_PLAYER_STRIDE;
 
-        if (mem[s + 0x18u] == 1 && mem[s + 0x1Bu] == mem[slot + 0x1Bu] &&
-            mem[s + 0x1Bu] == 6) {
-            mem[slot + 0x25u] = 1;
+        if (at_b(s + SIS_REC_AT(status)) == 1 &&
+            at_b(s + SIS_REC_AT(spawn_attr)) == rec->h.spawn_attr &&
+            at_b(s + SIS_REC_AT(spawn_attr)) == 6) {
+            rec->limit = 1;
             break;
         }
         c++;
@@ -574,24 +590,27 @@ void sis_acidstep(const struct sis_acidstep *t)
  * by the record index byte. Lands in .text.setup with the
  * other setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_acidmove(const struct sis_acidmove *t)
+/* ONE ARGUMENT, as $1D1EE's `movea.l $8(a7),a0` says, and the sub-call
+ * needs no context either - sis_acidstep reads SIS_SLOTS_ADDR and
+ * SIS_NSLOTS_ADDR itself now. So `struct sis_acidmove` and `struct
+ * sis_acidstep` are both gone, and so is the four-field copy that used
+ * to stage the second from the first. */
+void sis_acidmove(struct sis_acid_rec *rec)
 {
-    uint8_t *mem = t->mem;
-    uint32_t slot = t->slot;
-    uint32_t rec = setup_u32(mem, slot + 0x2Cu);
-    int16_t x = (int16_t)((int32_t)setup_u32(mem, slot + 0x0Cu) >> 19);
-    int16_t y = (int16_t)((int32_t)setup_u32(mem, slot + 0x10u) >> 19);
-    struct sis_acidstep step;
+    uint32_t tgt = rd_be32(rec->def_cur);
+    int16_t x = (int16_t)((int32_t)rd_be32(rec->h.pos_x) >> 19);
+    int16_t y = (int16_t)((int32_t)rd_be32(rec->h.pos_y) >> 19);
 
-    if ((int16_t)(int8_t)mem[rec] == x && (int16_t)(int8_t)mem[rec + 1u] == y)
-        setup_put32(mem, slot + 0x2Cu,
-                    setup_u32(mem, slot + 0x30u) +
-                    (uint32_t)((int32_t)(int8_t)mem[rec + 2u] * 4));
-    step.mem = mem;
-    step.slot = slot;
-    step.base = t->base;
-    step.cnt_addr = t->cnt_addr;
-    sis_acidstep(&step);
+    /* ON ARRIVAL, ADVANCE THE CURSOR. The third byte of the entry is a
+     * signed step scaled by 4 off `def_base`, which is the same
+     * base-plus-cursor pair the marble records carry under these
+     * names. */
+    if ((int16_t)(int8_t)at_b(tgt) == x &&
+        (int16_t)(int8_t)at_b(tgt + 1u) == y)
+        wr_be32(rec->def_cur,
+                rd_be32(rec->def_base) +
+                (uint32_t)((int32_t)(int8_t)at_b(tgt + 2u) * 4));
+    sis_acidstep(rec);
 }
 
 /* Marble placer: level-table straddle planting plus the
@@ -4241,7 +4260,7 @@ void sis_foetick(uint32_t slot, const struct sis_foetick *t)
 /* -O2 EARNS ITS PLACE, measured: 233 cycles without it and 219 with,
  * against the ROM's 69. */
 __attribute__((optimize("O2")))
-void sis_1725a(struct sis_acid_rec *rec, const struct sis_1725a *t)
+void sis_1725a(struct sis_acid_rec *rec)
 {
     if (rec->h.status == 0u)
         return;
@@ -4256,23 +4275,20 @@ void sis_1725a(struct sis_acid_rec *rec, const struct sis_1725a *t)
         s = rd_be32(rec->seq_cur) + 4u;
         wr_be32(rec->seq_cur, s);
         if (at_u32(s) == 0xFFFFFFFFu) {
-            /* FIELD BY FIELD, NOT `mv = t->move`. The struct copy lowered
-             * to a memcpy call once the record became typed, and the
-             * freestanding link has no libc to resolve it - `make audit`
-             * would have caught the libcall even if the link had not. */
-            struct sis_acidmove mv;
-
-            mv.mem = t->move.mem;
-            mv.base = t->move.base;
-            mv.cnt_addr = t->move.cnt_addr;
-
+            /* THE FIELD-BY-FIELD COPY IS GONE WITH THE CONTEXT. It read
+             * "FIELD BY FIELD, NOT `mv = t->move`. The struct copy
+             * lowered to a memcpy call once the record became typed,
+             * and the freestanding link has no libc to resolve it."
+             * That was the right fix for a copy that had to happen;
+             * the better one was for the thing being copied to stop
+             * existing, which is what sis_acidmove taking a record
+             * did. */
             wr_be32(rec->seq_cur, rd_be32(rec->seq_head));
             wr_be32(rec->h.pos_x,
                     rd_be32(rec->h.pos_x) + rd_be32(rec->h.vel_x));
             wr_be32(rec->h.pos_y,
                     rd_be32(rec->h.pos_y) + rd_be32(rec->h.vel_y));
-            mv.slot = SIS_OFF(rec);
-            sis_acidmove(&mv);
+            sis_acidmove(rec);
         }
     }
     sis_1778e(&rec->h);
@@ -5348,7 +5364,7 @@ void sis_1844a(const struct sis_1844a *t)
  * Makefile's -include now reads the rom3 .d files, which is what let
  * that through. */
 __attribute__((optimize("O2")))
-void sis_acidall(const struct sis_1725a *t)
+void sis_acidall(void)
 {
     struct sis_acid_rec *tab = (struct sis_acid_rec *)SIS_AT(SIS_ACIDS_ADDR);
     int i;
@@ -5357,7 +5373,7 @@ void sis_acidall(const struct sis_1725a *t)
      * were a 7 and a $42 beside each other: $1723E's `moveq #0x42,D0`
      * is sizeof and $1724E's `cmpi.b #0x7,D2b` is SIS_ACID_COUNT. */
     for (i = 0; i < SIS_ACID_COUNT; i++)
-        sis_1725a(tab + i, t);
+        sis_1725a(tab + i);
 }
 
 /* The three display-block reads $1706C's gates make, named so each

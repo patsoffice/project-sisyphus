@@ -628,21 +628,17 @@ static const struct sis_11654 board_loader = {
  * The B_G690/B_G692/B_H97E macros stay - board_isopack and
  * board_recwalk's `.pub` triple still take them. */
 
-/* $17230's acid walk, over the seven stride-$42 records at
- * $401482 - the same table $10392's arm reset knows as f07a.
+/* `board_acid` HELD ITS LAST FIELD AND IS GONE. It read: "`move.slot`
+ * is left zero on purpose: the ROM hands the record itself to the
+ * mover, so sis_1725a fills that field per call. The mover's own base
+ * and count are the PLAYER table and its count, not the acids': $1D242
+ * scans the players to decide which one a acid chases."
  *
- * `move.slot` is left zero on purpose: the ROM hands the record
- * itself to the mover, so sis_1725a fills that field per call.
- * The mover's own base and count are the PLAYER table and its
- * count, not the acids': $1D242 scans the players to decide
- * which one a acid chases. */
-static const struct sis_1725a board_acid = {
-    /* No `.pack` and no `.mem`: sis_1778e reaches the display pair and
-     * the height word absolutely now - rom3.c had been spelling the
-     * same three addresses in its own closure - and with that call no
-     * longer taking a base, nothing in sis_1725a read one. */
-    .move = {SIS_MEM, 0, B_SLOTS, B_F396}
-};
+ * All of that was true and all of it was ALSO the mover's own: $1D242
+ * holds the player base and count as absolutes, which the Ghidra
+ * decompile shows as `&DAT_00400018` and `_DAT_00400396`. So the board
+ * was staging B_SLOTS and B_F396 into fields nothing read, and $17230
+ * through $1725A is now wired by nobody. */
 
 /* The shared enemy-movement tables, wanted by every mover the
  * frame reaches. `base` and `cnt` are the PLAYER table and its
@@ -650,48 +646,41 @@ static const struct sis_1725a board_acid = {
  * table itself. The three ROM tables are the collision bitmap at
  * $24496, which $19460 indexes by cell row and tests by column
  * bit, and the two step tables $19976 walks. */
-/* TYPES 7, 8 AND 9's nine records on a $28 stride, which were
- * B_FOERECS - a second thing called "foe" when the Marble Munchers
- * are TYPE 4 at $401302 and this array is not them. The three types
- * share one set of record pointers at $1F096, so the name says the
- * types rather than guessing what they hold; dchain.h's "seed
- * records" is $18FFA's framing of the same bytes.
+/* `board_foe` AND B_T789RECS ARE GONE, and with them the last mention
+ * of struct sis_foe anywhere. It had held eight fields and lost every
+ * one to a callee's own immediate or an already-named cell: the solid
+ * map and the two step tables are sis_solidmap/sis_stepx/sis_stepy,
+ * which $1949C, $19984 and $1999C each load for themselves; the record
+ * array is $193D8's; `base` and `cnt` were the long-named slot table
+ * and its count word; and the RNG seed is the rand routine's own
+ * absolute at $13AA2.
  *
- * IT STAYS A LITERAL, and that was measured rather than assumed.
- * Spelling it SIS_CELLS_ADDR + $DF4 reads better - $401890 does lie
- * inside that $11AC region, the way type 4 sits at +$866 - but
- * wirecheck took 446 proven literals to 444 and raised NOTHING: it
- * cannot evaluate the sum, so both fields left the count without
- * becoming review items. Only an exact literal clears a field, so
- * a prettier spelling that costs two verified addresses is a bad
- * trade. The name was the problem; the literal never was.
+ * IT WENT UNREFERENCED BEFORE IT WENT AWAY, which is the part worth
+ * recording: `board_recwalk` had been its only reader, and when that
+ * went the descriptor stayed behind staging eight addresses for
+ * nobody. The build never said so - a `static const` struct that
+ * nothing reads draws no warning under -Wall - and wirecheck DID,
+ * every run, as "NO ROM ENTRY". That report was right and sat unread.
  *
- * The chain is worth recording even unspelled, since every step is
- * a stride times a count: from sis_cells at $400A9C, 25 x $56
- * drive records reach $401302, 4 x $60 reach $401482, 7 x $42
- * reach $401650, 36 x $10 wave records reach $401890 - and 9 x $28
- * from here lands on $4019F8, type $0F's base. */
-#define B_T789RECS 0x401890u
+ * TYPES 7, 8 AND 9's nine records on a $28 stride were what B_T789RECS
+ * named, after being B_FOERECS - a second thing called "foe" when the
+ * Marble Munchers are TYPE 4 at $401302 and this array is not them.
+ * The three types share one set of record pointers at $1F096, so the
+ * name said the types rather than guessing what they hold; dchain.h's
+ * "seed records" is $18FFA's framing of the same bytes, and
+ * cycles_planted.rhai's T789_REC is the same $401890 again.
+ *
+ * The chain is worth recording even now that nothing here spells it,
+ * since every step is a stride times a count: from sis_cells at
+ * $400A9C, 25 x $56 drive records reach $401302, 4 x $60 reach
+ * $401482, 7 x $42 reach $401650, 36 x $10 wave records reach $401890
+ * - and 9 x $28 from there lands on $4019F8, type $0F's base. */
 #define B_RNG 0x4003A6u
 
-static const struct sis_foe board_foe = {
-    .mem = SIS_MEM,
-    .rng = B_RNG,
-    .base = B_SLOTS,
-    .cnt = B_F396,
-    .rec = B_T789RECS,
-    .t0 = 0x24496u,
-    .t1 = 0x244B6u,
-    .t2 = 0x244D6u
-};
-
 /* $1912C's record walk, gated on $400394 holding 4 - the inverse
- * of the text walk above, so the two are never both live. */
-/* `board_recwalk` HELD ITS LAST FIELD AND IS GONE. It had come down to
- * one - a `const struct sis_foe *` for sis_facing - and sis_facing
- * takes no context now, every field of struct sis_foe having turned
- * out to be a callee's own immediate or an already-named cell. So
- * $1912C is wired by nothing and declined by nobody. */
+ * of the text walk above, so the two are never both live. It is
+ * wired by nothing and declined by nobody: see sis_1912c's own note
+ * in dchain.h for why it takes no context at all. */
 
 /* The spawn-record tables. The queue is the same $4003BC the
  * display list sorts and $18F46 unqueues from, so a spawn that
@@ -818,7 +807,6 @@ static const struct sis_10fce board_frame = {
     .scroll = &board_13ee6,
     /* No `.acids`: sis_acidall reaches the array at the address
      * $17234 states as an immediate. */
-    .acid = &board_acid,
     .wave = &board_wave
 };
 

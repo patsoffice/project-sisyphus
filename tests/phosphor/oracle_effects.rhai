@@ -517,6 +517,35 @@ let rows = [
         "density": "acid records live on level 3, from about frame 5099",
     },
     #{
+        // The acid mover and its stepper. Same window and same records
+        // as $1778E above - $1725A calls all three on one acid tick.
+        //
+        // THE STEPPER IS WHERE THE WRITES ARE: it sets both velocity
+        // longs, the sequence head and cursor, the counter and the
+        // limit. The mover's own write is conditional - it only
+        // advances `def_cur` when the record has ARRIVED at its target
+        // tile - so a window where nothing arrives would make that row
+        // vacuous, and the probe count is what says whether it did.
+        "name": "1D242",
+        "at": 0x1D242,
+        "port": "sis_acidstep",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 5080,
+        "probes": 40,
+        "density": "the seven acid records, live on level 3",
+    },
+    #{
+        "name": "1D1EC",
+        "at": 0x1D1EC,
+        "port": "sis_acidmove",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 5080,
+        "probes": 40,
+        "density": "same tick as the stepper; it calls it",
+    },
+    #{
         // $28232, the fraction banner. ADDED TO LOCALISE A DIVERGENCE
         // $28624's row could only point at, and it did so in one run.
         // That row declares three cells and saw sis_textdesc's first
