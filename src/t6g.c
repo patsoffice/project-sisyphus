@@ -42,6 +42,21 @@
 #define T6G_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
 #define T6G_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
 
+/* THE SEVEN TYPE-$0E RECORDS, which $175C8 holds as the flat literal
+ * $401482 and strides by $42. They are NOT their own map cell and
+ * cannot be: they live inside sis_cells, which memmap.py says at
+ * length - $56 x 25 of drive records from the base, then the four
+ * Marble Munchers on a $60 stride at +$866, and $866 + 4 * $60 is
+ * $9E6. rom3.c already spells $401302 as SIS_CELLS_ADDR + $866 for
+ * exactly this reason.
+ *
+ * sis_extab_t0e, the ROM pointer table at $1F07A, is the independent
+ * witness for both ends: seven pointers, "$401482 through $40160E on
+ * a $42 stride". $42 is sizeof(struct sis_acid_rec), which records.h
+ * asserts, so this is an array and not a stride. */
+#define T6G_ACIDREC (SIS_CELLS_ADDR + 0x9E6u)
+#define T6G_NACIDREC 7u
+
 void sis_2648c(struct sis_rec_head *rec)
 {
     wr_be32(rec->pos_x, at_u32(T6G_SAVE_X));
@@ -1427,27 +1442,26 @@ void sis_25df6(uint8_t *mem, uint32_t slot,
     }
 }
 
-int sis_175c8(uint8_t *mem, uint32_t slot,
-              const struct sis_121b8 *d)
+int sis_175c8(struct sis_marble_rec *rec, uint8_t *mem,
+              const struct sis_respawn *rsp)
 {
-    const struct sis_respawn *r = &d->t.rsp;
+    uint16_t lvl = at_u16(SIS_LEVEL_ADDR);
+    struct sis_acid_rec *a;
     uint32_t i;
     int16_t gx;
     int16_t gy;
     uint8_t stb = 0;
 
-    if (t6g_u16(mem, SIS_LEVEL_ADDR) != 2 && t6g_u16(mem, SIS_LEVEL_ADDR) != 5)
+    if (lvl != 2 && lvl != 5)
         return 0;
-    gx = (int16_t)(t6g_s16(mem, d->t.rsp.g690) - 3);
-    gy = (int16_t)(t6g_s16(mem, d->t.rsp.g692) - 3);
-    for (i = 0; i < d->n175c; i++) {
-        uint32_t rec = d->tab175c + i * 0x42u;
-
-        if (mem[rec + 0x18u] == 0)
+    gx = (int16_t)(at_s16(T6G_PUB_X) - 3);
+    gy = (int16_t)(at_s16(T6G_PUB_Y) - 3);
+    a = (struct sis_acid_rec *)SIS_AT(T6G_ACIDREC);
+    for (i = 0; i < T6G_NACIDREC; i++, a++) {
+        if (a->h.status == 0)
             continue;
         {
-            uint32_t pb = t6g_u32(mem, rec + 0x3Au);
-            uint32_t q = t6g_u32(mem, pb);
+            uint32_t q = at_u32(rd_be32(a->seq_cur));
             int16_t b4;
             int16_t b5;
             int16_t s6;
@@ -1463,14 +1477,14 @@ int sis_175c8(uint8_t *mem, uint32_t slot,
                 s6 = 12;
                 s18 = 12;
             } else {
-                b4 = (int16_t)(int8_t)mem[q + 4u];
-                b5 = (int16_t)(int8_t)mem[q + 5u];
-                s6 = (int16_t)(int8_t)mem[q + 6u];
-                s18 = (int16_t)(int8_t)mem[q + 7u];
+                b4 = (int16_t)(int8_t)at_b(q + 4u);
+                b5 = (int16_t)(int8_t)at_b(q + 5u);
+                s6 = (int16_t)(int8_t)at_b(q + 6u);
+                s18 = (int16_t)(int8_t)at_b(q + 7u);
             }
-            s7 = (int)b4 + (int)t6g_s16(mem, rec + 0x0Cu);
+            s7 = (int)b4 + (int)(int16_t)rd_be16(a->h.pos_x);
             d2 = s7 + (int)s6;
-            s9 = (int)b5 + (int)t6g_s16(mem, rec + 0x10u);
+            s9 = (int)b5 + (int)(int16_t)rd_be16(a->h.pos_y);
             d3 = s9 + (int)s18;
             stb = (uint8_t)(((uint32_t)d2 & 0xFFFFu) & 0xFFu);
             if (((int16_t)s7 <= gx && gx <= (int16_t)d2) ||
@@ -1479,10 +1493,12 @@ int sis_175c8(uint8_t *mem, uint32_t slot,
                 if ((((int16_t)s9 <= gy && gy <= (int16_t)d3) ||
                      ((int16_t)s9 <= (int16_t)(gy + 6) &&
                       (int16_t)(gy + 6) <= (int16_t)d3))) {
-                    sis_rspawn(mem, slot, 9, r);
-                    sis_sound(r->dis, r->latch, 0x5Eu);
-                    mem[slot + 0x58u] = mem[rec + 0x19u];
-                    mem[rec + 0x25u] = 0x1Cu;
+                    /* `mem` and `rsp` are $25BAE's; see sis_bc88. */
+                    sis_rspawn(mem, SIS_OFF(rec), 9, rsp);
+                    sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR,
+                              0x5Eu);
+                    rec->flag58 = a->h.index;
+                    a->limit = 0x1Cu;
                     return 1;
                 }
             }

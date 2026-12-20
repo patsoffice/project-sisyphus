@@ -493,6 +493,24 @@ fn routines(AT, LEN) {
         "warmup": 370,
         "answer": true
     },
+    /* $175C8 HAS NO ROW, AND THE CENSUS IS WHY THAT IS NOT OBVIOUS.
+     * It reports >=8 hits from frame 378, so the routine is plainly
+     * ENTERED under attract - but entry is not work. $175C8 opens on
+     * `level == 2 || level == 5` and returns 0 otherwise, and attract
+     * never leaves level 0 or 1: measured at frames 400, 1000 and
+     * 3000, the level word reads 0, 0, 1 and the seven type-$0E
+     * records are ALL DEAD at every one of them (+$18 zero, 0 of 7).
+     *
+     * SO A ROW WOULD COMPARE SIXTY COPIES OF "read the level word and
+     * return 0". It would pass, it would look like coverage, and it
+     * would not touch the sweep, the def-record span bytes, the
+     * window tests or the spawn tail. cycles_planted is no better for
+     * the same reason: its frames are on level 4.
+     *
+     * THE HOST VECTORS ARE THE INSTRUMENT HERE - h0 through h3 stage
+     * a live record and drive the hit and miss paths - and the board
+     * will only have something to say when a recording reaches level
+     * 2 or 5. docs/t6g-cleanup.md tracks that. */
     /* $15884 HAS NO ROW HERE, AND THE REASON IS THE STAND-IN LATCH.
      * A row was written and withdrawn: it witnessed $401C48 and
      * reported control $0 against substituted $3B on the first call,

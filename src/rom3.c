@@ -127,6 +127,7 @@ void rom3_15884(void);
 void rom3_15bd0(uint32_t rec, int32_t grant, int32_t clear);
 int32_t rom3_1bc88(uint32_t rec);
 void rom3_25e7c(uint32_t rec, int32_t mode);
+int32_t rom3_175c8(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
@@ -3206,4 +3207,25 @@ __attribute__((section(".rom3_shim"))) void rom3_25e7c(uint32_t rec,
                                                        int32_t mode)
 {
     sis_25e7c((struct sis_rec_head *)ROM3_SLOT(rec), (int)mode);
+}
+
+/* $175C8: the type-$0E sweep.
+ *
+ * ONE REAL ARGUMENT: `FUN_000175c8(int param_1)` returning a word.
+ * `tab175c` and `n175c` were the flat literal $401482 and the trip
+ * count 7; `g690` and `g692` the display block's pub_x and pub_y read
+ * as absolutes; `lvl` the level word that gates the whole routine.
+ *
+ * THE SWEPT ARRAY IS INSIDE sis_cells AND CANNOT BE ITS OWN CELL -
+ * memmap.py says so - so t6g.c spells it SIS_CELLS_ADDR + $9E6, which
+ * is where $56 x 25 drive records and four $60 Marble Munchers end.
+ * sis_extab_t0e, the ROM pointer table at $1F07A, independently
+ * attests both ends: seven pointers, $401482 through $40160E on a $42
+ * stride, and $42 is sizeof(struct sis_acid_rec).
+ *
+ * `mem` and `rsp` ride one more hop to sis_rspawn; see rom3_1bc88. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_175c8(uint32_t rec)
+{
+    return sis_175c8((struct sis_marble_rec *)ROM3_SLOT(rec), ROM3_MEM,
+                     &sis_board_respawn);
 }

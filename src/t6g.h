@@ -293,8 +293,14 @@ void sis_25df6(uint8_t *mem, uint32_t slot,
  * the entry scratch when no record is live, which the
  * port reports as 0). The RHAI differential pins the
  * live behavior (FUN_000175c8). */
-int sis_175c8(uint8_t *mem, uint32_t slot,
-              const struct sis_121b8 *d);
+/* ONE REAL ARGUMENT: `FUN_000175c8(int param_1)`. `tab175c` and
+ * `n175c` were the flat literal $401482 and the trip count 7 - the
+ * seven type-$0E records, which live inside sis_cells and whose extent
+ * sis_extab_t0e attests from the ROM side. `g690`/`g692` are the
+ * display block's pub_x and pub_y, read as absolutes, and the level
+ * word gates the whole routine. `mem` and `rsp` are $25BAE's. */
+int sis_175c8(struct sis_marble_rec *rec, uint8_t *mem,
+              const struct sis_respawn *rsp);
 
 /* $121B8: the per-frame marble worker shell over the
  * ported leaves. Snapshots velocity, integrates near

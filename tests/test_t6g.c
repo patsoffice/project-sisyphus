@@ -129,7 +129,12 @@
 #define EN760 0x1D40u
 #define G697 0x1D42u
 #define G699 0x1D43u
-#define TAB175C 0x1B40u
+/* THE REAL TYPE-$0E RECORDS. This was $1B40, a fixture address, and
+ * $175C8 holds $401482 as a flat literal - which is SIS_CELLS_ADDR +
+ * $9E6, the seven $42-stride records that sit after the four Marble
+ * Munchers inside the cell block. Only ONE record is staged here
+ * (`n175c` was 1), so the span is $42 and nothing beyond it moves. */
+#define TAB175C (SIS_CELLS_ADDR + 0x9E6u)
 /* THE REAL CURVE: sis_25e7c reads $1EEF8 as its own immediate at
  * $25EE4 and $25EF6, so a fixture table at $1D10 would be read by
  * nothing. The image spans it - it is ROM, below the staged RAM. */
@@ -242,6 +247,15 @@ static int bc88_at(uint8_t *img, uint32_t off, const struct sis_t6g *t)
     return sis_bc88((struct sis_marble_rec *)(img + off), img, &t->rsp);
 }
 
+/* Same shape for $175C8: the record by offset, and the two
+ * pass-through arguments sis_rspawn still wants. */
+static int w175c8_at(uint8_t *img, uint32_t off,
+                     const struct sis_121b8 *d)
+{
+    return sis_175c8((struct sis_marble_rec *)(img + off), img,
+                     &d->t.rsp);
+}
+
 static void base_t6g(struct sis_t6g *t)
 {
     memset(t, 0, sizeof *t);
@@ -344,8 +358,10 @@ static void base_121b8(struct sis_121b8 *d)
     d->g699 = G699;
     d->tab1881 = TAB1881;
     d->n1881 = 1;
-    d->tab175c = TAB175C;
-    d->n175c = 7;
+    /* `tab175c` and `n175c` went with sis_175c8's context: the base is
+     * the routine's own literal and the count is its trip count. The
+     * fixture staged n175c = 1 and stages only record 0; the other six
+     * are zero in a fresh() image, so the +$18 test skips them. */
     /* No eef8 staging: the field is gone with sis_25e7c's context. */
     d->g6a4 = GA4;
     d->g6a6 = GA6;
@@ -1807,7 +1823,7 @@ static void v_h0(void)
 
     fresh();
     base_121b8(&d);
-    check(sis_175c8(mem, SLOT, &d) == 0, "h0 shut");
+    check(w175c8_at(mem, SLOT, &d) == 0, "h0 shut");
 }
 
 /* H1: no live record returns 0. */
@@ -1818,7 +1834,7 @@ static void v_h1(void)
     fresh();
     base_121b8(&d);
     put16(mem, CNT394, 2);
-    check(sis_175c8(mem, SLOT, &d) == 0, "h1 dead");
+    check(w175c8_at(mem, SLOT, &d) == 0, "h1 dead");
 }
 
 /* H2: live -1 record overlaps the marble window. */
@@ -1834,7 +1850,7 @@ static void v_h2(void)
     put32(mem, A1P, 0xFFFFFFFFu);
     mem[TAB175C + 0x19] = 0x0B;
     mem[DISQ] = 0;
-    check(sis_175c8(mem, SLOT, &d) == 1, "h2 hit");
+    check(w175c8_at(mem, SLOT, &d) == 1, "h2 hit");
     check(mem[SLOT + 0x58] == 0x0B && mem[SLOT + 0x1A] == 9 && mem[LATCH] == 0x5E, "h2 plant");
     check(mem[TAB175C + 0x25] == 0x1C, "h2 rec");
 }
@@ -1851,7 +1867,7 @@ static void v_h3(void)
     put32(mem, TAB175C + 0x3A, A1P);
     put32(mem, A1P, 0xFFFFFFFFu);
     put16(mem, TAB175C + 0x0C, 100);
-    check(sis_175c8(mem, SLOT, &d) == 0x6E, "h3 miss");
+    check(w175c8_at(mem, SLOT, &d) == 0x6E, "h3 miss");
 }
 
 /* $1EEF8 curve poke: the live table words. */

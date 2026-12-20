@@ -49,6 +49,19 @@ not repeating.
    when `-Os` reloads constants inside a loop.
 8. **Full gates, then one commit per routine.**
 
+### A flake worth watching
+
+`test_machine`'s **"1464a the drain registers the second descriptor"**
+failed once during the `$175C8` run and did not reproduce: the same
+gate set passed immediately afterwards, and stashing the change under
+test left the failure gone and the pass unchanged, so it was not that
+change. `J_DESC1` is `$10720` and nothing in the t6g tree reaches it.
+
+Noted rather than chased, because a gate that fails one run in ten is
+worse than one that fails every time - it teaches you to re-run. If it
+shows up again, that is the second data point and it is worth the
+bisect.
+
 ### Two traps this queue has already hit
 
 - `tools/audit.py` rejects pasted decompiler variable names **in
