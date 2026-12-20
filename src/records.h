@@ -292,37 +292,21 @@ struct sis_spawn_entry {
     uint8_t pad;             /* +$7  always zero in every list */
 };
 
-/* ---- the object-slot record: 31 on a $0E stride at sis_olist ----
+/* NO RECORD IS DECLARED HERE FOR sis_olist, AND ONE WAS - WRONGLY.
  *
- * THE ARRAY sis_idmap POINTS INTO, one pointer per slot. Read live, the
- * table holds $4001DC, $4001EA, $4001F8, $400206 and on - an exact $0E
- * stride - and memmap.py's note on sis_idmap measures the same 31
- * entries, 31 being SIS_OLIST_NSLOTS, which olist.h already had.
+ * The 31 records at $4001DC on a $0E stride, the ones sis_idmap's
+ * pointer table indexes, ARE struct sis_extent_head in src/extents.h:
+ * `{uint8_t type; uint8_t index; int16_t v[6];}` is exactly 14 bytes,
+ * and src/display.c casts an idmap-resolved record straight to it. A
+ * `struct sis_olist_entry` went in here first with the same two bytes
+ * and `unk_02[12]` where the existing type already names six words -
+ * strictly worse, and a second name for one layout.
  *
- * A $0E STRIDE IS A STRUCT, because Atari's ROM was compiled from C:
- * an array walked on a 14-byte stride is an array of a 14-byte type,
- * not an address with a magic number added to it. This declares the
- * two bytes that are known and says so about the rest.
- *
- * THE FIRST TWO BYTES ARE A (type, index) HANDLE, which is what
- * $18F46 reads: `cmp.b (a3),d1` against the bank and `cmp.b $1(a3),d2`
- * against the id, with no third comparison. The same pair every caller
- * of sis_unqueue passes - 1 and 2 for players, 4, $E, $F and $29 for
- * the other kinds, and an index that is a record's own +$19. */
-struct sis_olist_entry {
-    uint8_t type;            /* +$0  the bank, $18F7A */
-    uint8_t index;           /* +$1  within that type, $18F7E */
-    /* NOT ESTABLISHED. $1A7A8's sort reaches these through the pointer
-     * table and nothing ported reads them yet; the stride is what says
-     * they are twelve rather than the two above. */
-    uint8_t unk_02[12];
-};
-
-SIS_CT_ASSERT(offsetof(struct sis_olist_entry, index) == 0x1);
-SIS_CT_ASSERT(sizeof(struct sis_olist_entry) == 0x0E);
-
-#define SIS_OLIST_AT(f) ((uint32_t)offsetof(struct sis_olist_entry, f))
-#define SIS_OLIST_STRIDE ((uint32_t)sizeof(struct sis_olist_entry))
+ * SO THE RULE IS NOT JUST "A STRIDE IS A STRUCT". It is: a stride is a
+ * struct, AND the struct may already exist. Search the strides and the
+ * field pairs before declaring, which here would have meant noticing
+ * that 1 + 1 + 12 is the shape extents.h had all along. extents.h now
+ * carries the size assert this nearly duplicated the type to get. */
 
 SIS_CT_ASSERT(offsetof(struct sis_spawn_entry, def) == 0x2);
 SIS_CT_ASSERT(offsetof(struct sis_spawn_entry, attr) == 0x6);

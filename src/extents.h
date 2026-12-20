@@ -39,11 +39,28 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* THE sis_olist RECORD, which is worth saying here because it was
+ * nearly declared a second time under another name. The 31 records at
+ * $4001DC that sis_idmap's pointer table indexes are these: 1 + 1 + 12
+ * is exactly the $0E stride the live table shows ($4001DC, $4001EA,
+ * $4001F8, ...), and sis_display resolves a queue byte through the map
+ * and casts the result to this type. $18F46 compares the first two
+ * bytes as a (type, index) handle and nothing else. */
 struct sis_extent_head {
     uint8_t type;
     uint8_t index;
     int16_t v[6];
 };
+
+/* THE STRIDE IS THE POINT, so assert it: a wrong size here would put
+ * every sis_olist walk on the wrong record and nothing else checks the
+ * number. Spelled out rather than through records.h's SIS_CT_ASSERT,
+ * because this header does not include that one and the type belongs
+ * here - the same negative-array trick, named for what it checks. */
+typedef char
+    sis_ct_extent_head_stride[(sizeof(struct sis_extent_head) == 0x0E) ? 1 : -1];
+
+#define SIS_OLIST_STRIDE ((uint32_t)sizeof(struct sis_extent_head))
 
 /* The seven pointer tables $1B12A indexes by record type, and the two
  * record bases it reads directly. Each is the address of the table,

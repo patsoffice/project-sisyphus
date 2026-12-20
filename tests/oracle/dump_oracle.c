@@ -17,7 +17,7 @@
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds */
 #include "memmap.h"   /* sis_olist, sis_idmap and the award tables */
 #include "olist.h"    /* SIS_OLIST_NSLOTS */
-#include "records.h"  /* struct sis_olist_entry's stride */
+#include "extents.h"  /* SIS_OLIST_STRIDE, off sis_extent_head */
 #include "slots.h"
 #include "respawn.h"
 
@@ -63,10 +63,11 @@ static void run_15bd0(void)
      *
      * SPELLED AS THE ARRAY IT IS. gen_oracle.py writes these as
      * `$4001DC + k * 0x0E` and calls the stride verified, but a $0E
-     * stride is a TYPE - Atari's ROM came from C - and it is
-     * sis_olist_entry, 31 of them at sis_olist, bounded below by
-     * sis_extab_t1's end and above by sis_spawn's send cell. Written
-     * through the struct so the stride cannot drift from the record. */
+     * stride is a TYPE - Atari's ROM came from C - and the type
+     * already existed: struct sis_extent_head, 31 of them at the
+     * sis_olist cell, which src/display.c has been casting
+     * idmap-resolved records to all along. Written through its sizeof
+     * so the stride cannot drift from the record. */
     {
         unsigned int e;
 
