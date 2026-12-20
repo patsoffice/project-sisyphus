@@ -2641,6 +2641,26 @@ __attribute__((section(".rom3_shim"))) void rom3_15d10(uint32_t rec)
     sis_nearest((struct sis_marble_rec *)ROM3_SLOT(rec));
 }
 
+/* $2BC5C IS NOT A CANDIDATE, AND NOT FOR ANY OF THE USUAL REASONS. It
+ * is the densest unsubstituted entry in the set - 462 attract calls
+ * from frame 312 - it takes one word and no context, and it was
+ * written, substituted and measured here before being backed out: 60
+ * calls agreed on arguments, reads, writes and answer, at 0.86x, 259
+ * cycles against the ROM's 303. None of that was the problem.
+ *
+ * ITS OWN ADDRESS IS PART OF WHAT IT DOES. The routine drives the
+ * Slapstic, and the chip switches the bank the routine itself lives
+ * in, so moving the body to $3042A changes what is mapped while it
+ * runs. Every other substitution so far has been address-indifferent,
+ * which is exactly why this one is worth a note rather than a retry -
+ * nothing in substitute.py, the census or ab_sub can see the
+ * difference, and all three said yes.
+ *
+ * The routine is also expected to MOVE later for reasons of its own, so
+ * even a correct substitution would be relocated out from under. Revisit
+ * after that move, not before; the port itself is understood and the
+ * measurement above is the one that will be wanted. */
+
 /* THE CALIBRATION SHIM, and not a port of anything. $160F6's own code,
  * reached after burning 100 nops - 4 cycles each on the 68010, so about
  * +400 against the ROM's 755. SEMANTICALLY IDENTICAL BY CONSTRUCTION

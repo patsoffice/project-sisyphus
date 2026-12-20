@@ -336,6 +336,16 @@ static const struct sis_accessword board_scrollbank = {
  * them, which is not a wiring question. `tiles` is wired, so the
  * decode runs for real on this board.
  *
+ * AND THE DECLINED `trans` IS REACHED, CONSTANTLY, which is what makes
+ * $13EE6 unsubstitutable rather than merely expensive. $14460 is the
+ * `jsr $144E4` inside it - the `move.w d5,$400000` right after it is
+ * machine.c's `wr_w(mem, t->scroll, d5)` - and the census enters it
+ * 404 times from frame 532, against $13EE6's own 611 entries. Two
+ * calls in three take the transition. wirecheck lists this decline
+ * among its nine and says "confirm it before trusting it either way";
+ * the summary's "(0 reachable)" means none PROVEN reachable by the
+ * static walk, not none reachable. This is the measurement.
+ *
  * THE RAMP IS REAL DATA AND IT IS IN OUR IMAGE. $1F1CA falls
  * inside the $1D35F-$251DD run tools/extents.py cuts and
  * cartdata.S .incbin's, so the linked ROM carries the ROM's own
