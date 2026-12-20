@@ -7,7 +7,7 @@
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later.
  */
-#include "t6g.h"
+#include "collide.h"
 
 #include "cpuops.h"  /* divu_w, for $25F5A and $25F74 */
 #include "memmap.h"
@@ -15,7 +15,7 @@
 #include "records.h"
 #include "slots.h"
 
-/* THE SEVEN CELLS struct sis_t6g CARRIED, REACHED ABSOLUTELY. Every
+/* THE SEVEN CELLS struct sis_rsp_fwd CARRIED, REACHED ABSOLUTELY. Every
  * one was a ROM immediate or an already-named cell, which $1BC88's
  * prologue states outright: `move.l #0x400018,D4` at $1BC94,
  * `movea.l #0x24AD6,A4` at $1BC9A, `movea.l #0x400394,A0` at $1BCA0,
@@ -23,24 +23,24 @@
  *
  * THE BOARD WAS PASSING ZEROS FOR ALL OF THEM. board_foefold stages a
  * struct sis_121b8 with `.eef8` and nothing else, so the embedded
- * sis_t6g was zero-initialised and every `T6G_SAVE_X` on the board read
+ * sis_rsp_fwd was zero-initialised and every `CL_SAVE_X` on the board read
  * address 0. Collapsing the struct does not just remove indirection -
  * it replaces a zero with the address the ROM uses.
  *
  * The first three are the DISPLAY BLOCK's own fields rather than
  * loose cells: $400684, $400688 and $40068C are outer +$1A, +$1E and
  * +$22, which records.h already names save_x, save_y and unk_0C. */
-#define T6G_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
-#define T6G_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
-#define T6G_UNK_0C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.unk_0C))
+#define CL_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
+#define CL_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
+#define CL_UNK_0C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.unk_0C))
 /* AND THE PUBLISHED TRIPLE, the same block three fields along:
  * $400690, $400692 and $400694 are outer +$26, +$28 and +$2A, which
  * records.h names pub_x, pub_y and norm. $1BC88 reads all three as
  * absolutes at $1BC8A..$1BC96, so the `g690`, `g692` and `g694` the
  * port was handed were its own reads. */
-#define T6G_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
-#define T6G_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
-#define T6G_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
+#define CL_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
+#define CL_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
+#define CL_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
 
 /* THE SEVEN TYPE-$0E RECORDS, which $175C8 holds as the flat literal
  * $401482 and strides by $42. They are NOT their own map cell and
@@ -54,8 +54,8 @@
  * witness for both ends: seven pointers, "$401482 through $40160E on
  * a $42 stride". $42 is sizeof(struct sis_acid_rec), which records.h
  * asserts, so this is an array and not a stride. */
-#define T6G_ACIDREC (SIS_CELLS_ADDR + 0x9E6u)
-#define T6G_NACIDREC 7u
+#define CL_ACIDREC (SIS_CELLS_ADDR + 0x9E6u)
+#define CL_NACIDREC 7u
 
 /* THE $10 ROW RECORDS, inside the same block at +$BB4 - memmap.py
  * names that offset where it lists the seven arrays - and $1881C
@@ -67,11 +67,11 @@
  * $1881C reads them as bytes - `DAT_00400697`, not a word - which is
  * what a tile index fits in; $29CCE reads the same two cells as whole
  * words. The `g697` and `g699` the port was handed were these. */
-#define T6G_ROWREC (SIS_CELLS_ADDR + 0xBB4u)
-#define T6G_NROWREC 0x24u
-#define T6G_TILE_X_LO \
+#define CL_ROWREC (SIS_CELLS_ADDR + 0xBB4u)
+#define CL_NROWREC 0x24u
+#define CL_TILE_X_LO \
     (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x) + 1u)
-#define T6G_TILE_Y_LO \
+#define CL_TILE_Y_LO \
     (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y) + 1u)
 
 /* AND THE GROUND-DELTA PAIR, which is the same block again: $4006A4
@@ -80,27 +80,27 @@
  * INSIDE sis_dispblock" when it described $28468's accumulators, so
  * the `g6a4` and `g6a6` the port was handed were fields all along.
  * The pub.slope assert at outer +$38 is the corroborating anchor. */
-#define T6G_GDELTA_0 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_0))
-#define T6G_GDELTA_1 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
+#define CL_GDELTA_0 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_0))
+#define CL_GDELTA_1 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
 
 /* The tile pair as WHOLE WORDS. $29CCE reads $400696 and $400698 the
  * wide way and compares them against a position shifted right by 3;
  * $1881C reads the low byte of each. Same two cells, two widths, and
  * both are in the ROM's own instructions. */
-#define T6G_TILE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
-#define T6G_TILE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
+#define CL_TILE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
+#define CL_TILE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
 
 /* THE 25 DRIVE RECORDS AT THE BASE OF sis_cells, which $29CCE holds
  * as `&DAT_00400a9c` and strides by $56 - sizeof(struct
  * sis_drive_rec), which records.h asserts. memmap.py's note on
  * sis_cells lists this as the first of the seven record arrays. */
-#define T6G_NDRIVEREC 0x19u
+#define CL_NDRIVEREC 0x19u
 
 void sis_2648c(struct sis_rec_head *rec)
 {
-    wr_be32(rec->pos_x, at_u32(T6G_SAVE_X));
-    wr_be32(rec->pos_y, at_u32(T6G_SAVE_Y));
-    wr_be32(rec->ground, at_u32(T6G_UNK_0C));
+    wr_be32(rec->pos_x, at_u32(CL_SAVE_X));
+    wr_be32(rec->pos_y, at_u32(CL_SAVE_Y));
+    wr_be32(rec->ground, at_u32(CL_UNK_0C));
 }
 
 /* `sis_randb` STOOD HERE AND WAS A SECOND PORT OF $13A98, which
@@ -115,7 +115,7 @@ void sis_2648c(struct sis_rec_head *rec)
 
 /* Proximity metric shared with the $17CB8 scan: max +
  * 3 * (min >> 3) on the word-wrapped (|d| << 4) values. */
-static uint16_t t6g_metric(uint16_t ax, uint16_t ay)
+static uint16_t cl_metric(uint16_t ax, uint16_t ay)
 {
     uint16_t x = (uint16_t)(ax << 4);
     uint16_t y = (uint16_t)(ay << 4);
@@ -135,7 +135,7 @@ static uint16_t t6g_metric(uint16_t ax, uint16_t ay)
  * and $1BDA6 both test the candidate's below the slot's. Passing the two
  * positions separately from the velocity is what makes that visible;
  * a single record argument would have hidden it. */
-static int32_t t6g_step(const uint8_t vel[4], const uint8_t a_pos[4],
+static int32_t cl_step(const uint8_t vel[4], const uint8_t a_pos[4],
                         const uint8_t b_pos[4], int differ)
 {
     uint16_t w = rd_be16(vel);
@@ -154,7 +154,7 @@ static int32_t t6g_step(const uint8_t vel[4], const uint8_t a_pos[4],
  * against `#$00400018` and `#$004000FA` as immediates - the player
  * base and the base plus one $E2 record - which is what the port's
  * `base0` carried. */
-static int t6g_isplayer(const struct sis_marble_rec *rec)
+static int cl_isplayer(const struct sis_marble_rec *rec)
 {
     const uint8_t *p = (const uint8_t *)rec;
 
@@ -174,10 +174,10 @@ int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
 {
     uint16_t lvl = at_u16(SIS_LEVEL_ADDR);
     unsigned int n = (lvl == 1 || lvl == 3 || lvl == 5) ? 4u : 2u;
-    int16_t g690 = (int16_t)at_u16(T6G_PUB_X);
-    int16_t g692 = (int16_t)at_u16(T6G_PUB_Y);
-    int16_t g694 = (int16_t)at_u16(T6G_NORM);
-    int d3 = t6g_isplayer(rec);
+    int16_t g690 = (int16_t)at_u16(CL_PUB_X);
+    int16_t g692 = (int16_t)at_u16(CL_PUB_Y);
+    int16_t g694 = (int16_t)at_u16(CL_NORM);
+    int d3 = cl_isplayer(rec);
     int found = 0;
     unsigned int i;
 
@@ -200,9 +200,9 @@ int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
             continue;
         if (cnd->h.status != 1)
             continue;
-        dx = t6g_wrap((int)g690 - (int)(int16_t)rd_be16(cnd->h.pos_x));
-        dy = t6g_wrap((int)g692 - (int)(int16_t)rd_be16(cnd->h.pos_y));
-        dz = t6g_wrap((int)g694 - (int)(int16_t)rd_be16(cnd->h.ground));
+        dx = cl_wrap((int)g690 - (int)(int16_t)rd_be16(cnd->h.pos_x));
+        dy = cl_wrap((int)g692 - (int)(int16_t)rd_be16(cnd->h.pos_y));
+        dz = cl_wrap((int)g694 - (int)(int16_t)rd_be16(cnd->h.ground));
         if (dx < -7 || dx > 7)
             continue;
         if (dy < -7 || dy > 7)
@@ -213,14 +213,14 @@ int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
             continue;
         if (rec->flag58 == 0xAu)
             continue;
-        if (t6g_metric((uint16_t)(dx < 0 ? -dx : dx),
+        if (cl_metric((uint16_t)(dx < 0 ? -dx : dx),
                        (uint16_t)(dy < 0 ? -dy : dy)) >= 0x70u)
             continue;
         found = 1;
-        d2 = t6g_isplayer(cnd);
-        wr_be32(rec->h.pos_x, at_u32(T6G_SAVE_X));
-        wr_be32(rec->h.pos_y, at_u32(T6G_SAVE_Y));
-        wr_be32(rec->h.ground, at_u32(T6G_UNK_0C));
+        d2 = cl_isplayer(cnd);
+        wr_be32(rec->h.pos_x, at_u32(CL_SAVE_X));
+        wr_be32(rec->h.pos_y, at_u32(CL_SAVE_Y));
+        wr_be32(rec->h.ground, at_u32(CL_UNK_0C));
         {
             uint32_t s0 = rd_be32(rec->h.vel_x);
             uint32_t s4 = rd_be32(rec->h.vel_y);
@@ -230,13 +230,13 @@ int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
             wr_be32(cnd->h.vel_x, s0);
             wr_be32(cnd->h.vel_y, s4);
         }
-        d0 = t6g_step(rec->h.vel_x, rec->h.pos_x, cnd->h.pos_x, d3 != d2);
+        d0 = cl_step(rec->h.vel_x, rec->h.pos_x, cnd->h.pos_x, d3 != d2);
         wr_be32(rec->h.vel_x, rd_be32(rec->h.vel_x) - (uint32_t)d0);
-        d1 = t6g_step(rec->h.vel_y, rec->h.pos_y, cnd->h.pos_y, d3 != d2);
+        d1 = cl_step(rec->h.vel_y, rec->h.pos_y, cnd->h.pos_y, d3 != d2);
         wr_be32(rec->h.vel_y, rd_be32(rec->h.vel_y) - (uint32_t)d1);
-        d0 = t6g_step(cnd->h.vel_x, rec->h.pos_x, cnd->h.pos_x, d3 != d2);
+        d0 = cl_step(cnd->h.vel_x, rec->h.pos_x, cnd->h.pos_x, d3 != d2);
         wr_be32(cnd->h.vel_x, rd_be32(cnd->h.vel_x) + (uint32_t)d0);
-        d1 = t6g_step(cnd->h.vel_y, rec->h.pos_y, cnd->h.pos_y, d3 != d2);
+        d1 = cl_step(cnd->h.vel_y, rec->h.pos_y, cnd->h.pos_y, d3 != d2);
         wr_be32(cnd->h.vel_y, rd_be32(cnd->h.vel_y) + (uint32_t)d1);
         if (!d3) {
             if ((int16_t)rd_be16(rec->word6C) == -1)
@@ -291,13 +291,13 @@ int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
  * record and the drive record the walk is on. Until $29CCE itself
  * stops thinking in `mem` plus offsets this is where the two casts
  * live, in one place rather than six. */
-#define T6G_CD00(off, drv_off, idx) \
+#define CL_CD00(off, drv_off, idx) \
     sis_cd00((struct sis_marble_rec *)(mem + (off)), \
              (const struct sis_rec_head *)(mem + (drv_off)), (idx), \
              mem, &d->t.rsp)
 
 /* $1CD00 bound window: lo <= v <= hi, signed bytes. */
-static int t6g_win(int v, int lo, int hi)
+static int cl_win(int v, int lo, int hi)
 {
     return lo <= v && v <= hi;
 }
@@ -306,7 +306,7 @@ static int t6g_win(int v, int lo, int hi)
  * long. A 16-by-16 product always fits, so the multiply itself
  * is plain int; the result comes back unsigned because the sums
  * built from it wrap like add.l instead of overflowing. */
-static uint32_t t6g_muls(int16_t a, int16_t b)
+static uint32_t cl_muls(int16_t a, int16_t b)
 {
     return (uint32_t)((int32_t)a * (int32_t)b);
 }
@@ -314,7 +314,7 @@ static uint32_t t6g_muls(int16_t a, int16_t b)
 /* The magnitude of a metric input, through unsigned so the
  * negation is defined at every value rather than only away
  * from the end of the range. */
-static uint16_t t6g_absw(int v)
+static uint16_t cl_absw(int v)
 {
     return (uint16_t)(v < 0 ? 0u - (unsigned int)v : (unsigned int)v);
 }
@@ -325,9 +325,9 @@ static uint16_t t6g_absw(int v)
  * after deciding the move hit a plane. */
 static void cd00_republish(struct sis_marble_rec *rec)
 {
-    wr_be32(rec->h.pos_x, at_u32(T6G_SAVE_X));
-    wr_be32(rec->h.pos_y, at_u32(T6G_SAVE_Y));
-    wr_be32(rec->h.ground, at_u32(T6G_UNK_0C));
+    wr_be32(rec->h.pos_x, at_u32(CL_SAVE_X));
+    wr_be32(rec->h.pos_y, at_u32(CL_SAVE_Y));
+    wr_be32(rec->h.ground, at_u32(CL_UNK_0C));
 }
 
 /* Negate the velocity triple, then republish. Both of $1CD00's
@@ -343,16 +343,16 @@ static void cd00_bounce(struct sis_marble_rec *rec)
 int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
              uint32_t flag, uint8_t *mem, const struct sis_respawn *rsp)
 {
-    int16_t s11 = t6g_wrap((int)(int16_t)rd_be16(drv->pos_x) + 8);
-    int16_t s12 = t6g_wrap((int)(int16_t)rd_be16(drv->pos_y) + 8);
-    int16_t x1 = t6g_wrap((int)s11 - (int)at_s16(T6G_PUB_X));
-    int16_t y1 = t6g_wrap((int)s12 - (int)at_s16(T6G_PUB_Y));
-    int16_t z1 = t6g_wrap((int)(int16_t)rd_be16(drv->ground) -
-                          (int)at_s16(T6G_NORM));
-    int16_t x2 = t6g_wrap((int)s11 - (int)at_s16(T6G_SAVE_X));
-    int16_t y2 = t6g_wrap((int)s12 - (int)at_s16(T6G_SAVE_Y));
-    int16_t z2 = t6g_wrap((int)(int16_t)rd_be16(drv->ground) -
-                          (int)at_s16(T6G_UNK_0C));
+    int16_t s11 = cl_wrap((int)(int16_t)rd_be16(drv->pos_x) + 8);
+    int16_t s12 = cl_wrap((int)(int16_t)rd_be16(drv->pos_y) + 8);
+    int16_t x1 = cl_wrap((int)s11 - (int)at_s16(CL_PUB_X));
+    int16_t y1 = cl_wrap((int)s12 - (int)at_s16(CL_PUB_Y));
+    int16_t z1 = cl_wrap((int)(int16_t)rd_be16(drv->ground) -
+                          (int)at_s16(CL_NORM));
+    int16_t x2 = cl_wrap((int)s11 - (int)at_s16(CL_SAVE_X));
+    int16_t y2 = cl_wrap((int)s12 - (int)at_s16(CL_SAVE_Y));
+    int16_t z2 = cl_wrap((int)(int16_t)rd_be16(drv->ground) -
+                          (int)at_s16(CL_UNK_0C));
     uint32_t a0;
 
     if ((flag & 0xFFu) == 0xFFu)
@@ -367,32 +367,32 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
         int in2;
 
         if (word > 0x800) {
-            word = t6g_wrap(word - 0x1000);
+            word = cl_wrap(word - 0x1000);
             e6 = 1;
         }
-        in1 = t6g_win(x1, (int8_t)p->x_lo, (int8_t)p->x_hi) &&
-              t6g_win(y1, (int8_t)p->y_lo, (int8_t)p->y_hi) &&
-              t6g_win(z1, (int8_t)p->z_lo, (int8_t)p->z_hi);
-        in2 = t6g_win(x2, (int8_t)p->x_lo, (int8_t)p->x_hi) &&
-              t6g_win(y2, (int8_t)p->y_lo, (int8_t)p->y_hi) &&
-              t6g_win(z2, (int8_t)p->z_lo, (int8_t)p->z_hi);
+        in1 = cl_win(x1, (int8_t)p->x_lo, (int8_t)p->x_hi) &&
+              cl_win(y1, (int8_t)p->y_lo, (int8_t)p->y_hi) &&
+              cl_win(z1, (int8_t)p->z_lo, (int8_t)p->z_hi);
+        in2 = cl_win(x2, (int8_t)p->x_lo, (int8_t)p->x_hi) &&
+              cl_win(y2, (int8_t)p->y_lo, (int8_t)p->y_hi) &&
+              cl_win(z2, (int8_t)p->z_lo, (int8_t)p->z_hi);
         if (in1 || in2) {
             /* Every factor is a 16-bit muls.w operand;
              * the sum wraps the low 32 bits like add.l. */
-            int32_t d5 = t6g_wrap32(
-                t6g_muls((int16_t)rd_be16(p->nz),
-                         t6g_wrap(z1 - (int)(int8_t)p->oz)) +
-                t6g_muls((int16_t)rd_be16(p->ny),
-                         t6g_wrap(y1 - (int)(int8_t)p->oy)) +
-                t6g_muls(word,
-                         t6g_wrap(x1 - (int)(int8_t)p->ox)));
-            int32_t d6 = t6g_wrap32(
-                t6g_muls((int16_t)rd_be16(p->nz),
-                         t6g_wrap(z2 - (int)(int8_t)p->oz)) +
-                t6g_muls((int16_t)rd_be16(p->ny),
-                         t6g_wrap(y2 - (int)(int8_t)p->oy)) +
-                t6g_muls(word,
-                         t6g_wrap(x2 - (int)(int8_t)p->ox)));
+            int32_t d5 = cl_wrap32(
+                cl_muls((int16_t)rd_be16(p->nz),
+                         cl_wrap(z1 - (int)(int8_t)p->oz)) +
+                cl_muls((int16_t)rd_be16(p->ny),
+                         cl_wrap(y1 - (int)(int8_t)p->oy)) +
+                cl_muls(word,
+                         cl_wrap(x1 - (int)(int8_t)p->ox)));
+            int32_t d6 = cl_wrap32(
+                cl_muls((int16_t)rd_be16(p->nz),
+                         cl_wrap(z2 - (int)(int8_t)p->oz)) +
+                cl_muls((int16_t)rd_be16(p->ny),
+                         cl_wrap(y2 - (int)(int8_t)p->oy)) +
+                cl_muls(word,
+                         cl_wrap(x2 - (int)(int8_t)p->ox)));
             int32_t a5 = sis_abs32(d5);
             int32_t a6 = sis_abs32(d6);
 
@@ -407,28 +407,28 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                         ((int32_t)rd_be32(rec->h.vel_y) >> 7);
                     int16_t v2 = (int16_t)(uint16_t)(uint32_t)
                         ((int32_t)rd_be32(rec->h.unk_08) >> 7);
-                    int32_t s = t6g_wrap32(
-                        t6g_muls(v0, word) +
-                        t6g_muls(v1, (int16_t)rd_be16(p->ny)) +
-                        t6g_muls(v2, (int16_t)rd_be16(p->nz)));
+                    int32_t s = cl_wrap32(
+                        cl_muls(v0, word) +
+                        cl_muls(v1, (int16_t)rd_be16(p->ny)) +
+                        cl_muls(v2, (int16_t)rd_be16(p->nz)));
                     int16_t sw;
 
                     sw = (int16_t)(uint16_t)(uint32_t)(s >> 8);
                     cd00_republish(rec);
                     wr_be32(rec->h.vel_x,
-                            rd_be32(rec->h.vel_x) - t6g_muls(word, sw));
+                            rd_be32(rec->h.vel_x) - cl_muls(word, sw));
                     wr_be32(rec->h.vel_y,
                             rd_be32(rec->h.vel_y) -
-                                t6g_muls((int16_t)rd_be16(p->ny), sw));
+                                cl_muls((int16_t)rd_be16(p->ny), sw));
                     wr_be32(rec->h.unk_08,
                             rd_be32(rec->h.unk_08) -
-                                t6g_muls((int16_t)rd_be16(p->nz), sw));
+                                cl_muls((int16_t)rd_be16(p->nz), sw));
                 } else if (rec->flag36 != 2) {
                     cd00_bounce(rec);
                     return 0;
                 } else {
                     int32_t dd = sis_abs32(
-                        t6g_wrap32(rd_be32(rec->h.ground) -
+                        cl_wrap32(rd_be32(rec->h.ground) -
                                    rd_be32(rec->unk_2A)));
 
                     if (dd <= 0x100000) {
@@ -438,7 +438,7 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                     sis_diesound();
                     sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR,
                               0x46u);
-                    if (t6g_isplayer(rec)) {
+                    if (cl_isplayer(rec)) {
                         rec->unk_57 = 0x64u;
                         /* `mem` and `rsp` are $25BAE's; see sis_bc88. */
                         sis_rspawn(mem, SIS_OFF(rec), 4, rsp);
@@ -518,7 +518,7 @@ static int s29_sndset(uint8_t c)
 static void s29_steer(uint8_t *mem, uint32_t slot, int d6,
                       int a0y, int neg, int sh)
 {
-    uint16_t m = t6g_metric(t6g_absw(d6), t6g_absw(a0y));
+    uint16_t m = cl_metric(cl_absw(d6), cl_absw(a0y));
     int16_t s19 = 0;
     int16_t s23 = 0;
 
@@ -536,10 +536,10 @@ static void s29_steer(uint8_t *mem, uint32_t slot, int d6,
         s19 = (int16_t)(dvd0 / dvs);
         s23 = (int16_t)(dvd1 / dvs);
     }
-    t6g_put32(mem, slot,
-              t6g_u32(mem, slot) + ((uint32_t)(int32_t)s19 << sh));
-    t6g_put32(mem, slot + 4u,
-              t6g_u32(mem, slot + 4u) + ((uint32_t)(int32_t)s23 << sh));
+    cl_put32(mem, slot,
+              cl_u32(mem, slot) + ((uint32_t)(int32_t)s19 << sh));
+    cl_put32(mem, slot + 4u,
+              cl_u32(mem, slot + 4u) + ((uint32_t)(int32_t)s23 << sh));
 }
 
 /* $29CCE spawn-4 gate shared by the $0B/$0D inner arms:
@@ -562,17 +562,17 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
      * and $1CD00 still take the respawn context, and it goes when
      * $25BAE does. */
     const struct sis_respawn *r = &d->t.rsp;
-    int16_t g690 = at_s16(T6G_PUB_X);
-    int16_t g692 = at_s16(T6G_PUB_Y);
-    int16_t g694 = at_s16(T6G_NORM);
-    int16_t g696 = at_s16(T6G_TILE_X);
-    int16_t g698 = at_s16(T6G_TILE_Y);
-    int16_t g68c = at_s16(T6G_UNK_0C);
+    int16_t g690 = at_s16(CL_PUB_X);
+    int16_t g692 = at_s16(CL_PUB_Y);
+    int16_t g694 = at_s16(CL_NORM);
+    int16_t g696 = at_s16(CL_TILE_X);
+    int16_t g698 = at_s16(CL_TILE_Y);
+    int16_t g68c = at_s16(CL_UNK_0C);
     uint8_t saved = mem[slot + 0x58u];
     uint32_t i;
 
     mem[slot + 0x58u] = 0;
-    for (i = 0; i < T6G_NDRIVEREC; i++) {
+    for (i = 0; i < CL_NDRIVEREC; i++) {
         uint32_t rec = SIS_CELLS_ADDR + i * SIS_DRIVE_STRIDE;
         int16_t rc;
         int16_t r10;
@@ -584,16 +584,16 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
 
         if (mem[rec + 0x18u] == 0)
             continue;
-        rc = t6g_s16(mem, rec + 0x0Cu);
-        r10 = t6g_s16(mem, rec + 0x10u);
-        d6 = (int)t6g_wrap((int)rc - (int)g690);
-        a0y = (int)t6g_wrap((int)r10 - (int)g692);
-        d1 = (int)t6g_wrap((rc >> 3) - (int)g696);
-        d2 = (int)t6g_wrap((r10 >> 3) - (int)g698);
+        rc = cl_s16(mem, rec + 0x0Cu);
+        r10 = cl_s16(mem, rec + 0x10u);
+        d6 = (int)cl_wrap((int)rc - (int)g690);
+        a0y = (int)cl_wrap((int)r10 - (int)g692);
+        d1 = (int)cl_wrap((rc >> 3) - (int)g696);
+        d2 = (int)cl_wrap((r10 >> 3) - (int)g698);
         s10 = (int)g694;
         switch (mem[rec + 0x1Fu]) {
         case 0x05: {
-            uint16_t m = t6g_metric(t6g_absw(d6), t6g_absw(a0y));
+            uint16_t m = cl_metric(cl_absw(d6), cl_absw(a0y));
 
             if (m < 0x38u) {
                 at_putb(SIS_BOUNCE_Y_ADDR, 1);
@@ -606,27 +606,27 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             uint16_t st;
 
             if (mem[rec + 0x1Au] == 0) {
-                t6g_put32(mem, slot + 0x0Cu,
-                          t6g_u32(mem, T6G_SAVE_X));
-                t6g_put32(mem, slot + 0x10u,
-                          t6g_u32(mem, T6G_SAVE_Y));
+                cl_put32(mem, slot + 0x0Cu,
+                          cl_u32(mem, CL_SAVE_X));
+                cl_put32(mem, slot + 0x10u,
+                          cl_u32(mem, CL_SAVE_Y));
                 break;
             }
             if (d6 < -8 || 8 <= d6 || a0y < -8 || 8 <= a0y)
                 break;
-            if (t6g_s32(mem, slot + 8u) != 0)
+            if (cl_s32(mem, slot + 8u) != 0)
                 break;
-            if (t6g_u32(mem, rec + 0x3Eu) !=
-                t6g_u32(mem, rec + 0x46u))
+            if (cl_u32(mem, rec + 0x3Eu) !=
+                cl_u32(mem, rec + 0x46u))
                 break;
-            if (t6g_s16(mem, rec + 0x1Cu) != 0)
+            if (cl_s16(mem, rec + 0x1Cu) != 0)
                 break;
             st = at_u16(SIS_RNG_ADDR);
             /* The player count, which reached here through `kill.cnt`
              * and is $400396 either way - `r->nslots` holds the same
              * cell. Named rather than wired now that struct sis_kill
              * is gone. */
-            if (t6g_u16(mem, SIS_NSLOTS_ADDR) == 2) {
+            if (cl_u16(mem, SIS_NSLOTS_ADDR) == 2) {
                 int id = 1 - (int)(int8_t)mem[slot + 0x19u];
                 /* sis_extab_t1, the four type-1 target pointers,
                  * which $29CCE reaches as the immediate $1EFF6. */
@@ -637,26 +637,26 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 if (mem[ent + 0x18u] == 1 &&
                     mem[ent + 0x58u] == 0x0Au) {
                     sis_2648c((struct sis_rec_head *)(mem + slot));
-                    t6g_put32(mem, slot + 4u, 0);
-                    t6g_put32(mem, slot, 0);
+                    cl_put32(mem, slot + 4u, 0);
+                    cl_put32(mem, slot, 0);
                     break;
                 }
             }
-            t6g_put32(mem, slot + 0x0Cu,
-                      t6g_u32(mem, rec + 0x0Cu));
-            t6g_put32(mem, slot + 0x10u,
-                      t6g_u32(mem, rec + 0x10u));
-            t6g_put32(mem, slot + 0x14u,
-                      t6g_u32(mem, slot + 0x14u) - 0x30000u);
-            t6g_put32(mem, slot + 8u, 0xA0000u);
+            cl_put32(mem, slot + 0x0Cu,
+                      cl_u32(mem, rec + 0x0Cu));
+            cl_put32(mem, slot + 0x10u,
+                      cl_u32(mem, rec + 0x10u));
+            cl_put32(mem, slot + 0x14u,
+                      cl_u32(mem, slot + 0x14u) - 0x30000u);
+            cl_put32(mem, slot + 8u, 0xA0000u);
             {
                 uint16_t r0 = sis_rand(&st, 0x2000u);
                 uint16_t r1;
 
-                t6g_put32(mem, slot,
+                cl_put32(mem, slot,
                           (uint32_t)((int32_t)r0 - 0x1000));
                 r1 = sis_rand(&st, 0xA000u);
-                t6g_put32(mem, slot + 4u,
+                cl_put32(mem, slot + 4u,
                           (uint32_t)(-0x25000 - (int32_t)r1));
             }
             at_put16(SIS_RNG_ADDR, st);
@@ -668,24 +668,24 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             /* $2A4E8 plants `#$0001DB80` here - a ROM script pointer
              * the routine carries as an immediate, the way slots.c
              * already writes $20FAA as a literal. */
-            t6g_put32(mem, rec + 0x36u, 0x0001DB80u);
+            cl_put32(mem, rec + 0x36u, 0x0001DB80u);
             sis_script(rec, &d->script);
             break;
         }
         case 0x0B: {
             if (mem[rec + 0x1Au] == 0)
                 break;
-            if (t6g_u32(mem, rec + 0x46u) != 0x22016u)
+            if (cl_u32(mem, rec + 0x46u) != 0x22016u)
                 break;
             if (d6 < -12 || 27 < d6 || a0y < -32 ||
                 -9 < a0y) {
                 if (d6 < -12 || 27 < d6 || a0y < -8 ||
                     15 < a0y || 0x3FC4 <= s10)
                     break;
-                int l16 = (int)t6g_wrap((int)rc -
-                                        (int)t6g_s16(mem, T6G_SAVE_X));
-                int l18 = (int)t6g_wrap((int)r10 -
-                                        (int)t6g_s16(mem, T6G_SAVE_Y));
+                int l16 = (int)cl_wrap((int)rc -
+                                        (int)cl_s16(mem, CL_SAVE_X));
+                int l18 = (int)cl_wrap((int)r10 -
+                                        (int)cl_s16(mem, CL_SAVE_Y));
                 if (l16 < -12 || 27 < l16 || l18 < -8 ||
                     15 < l18 || 0x3FC3 < g68c) {
                     at_putb(SIS_BOUNCE_X_ADDR, 1);
@@ -707,8 +707,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             break;
         }
         case 0x0C: {
-            uint32_t a5 = t6g_u32(mem, rec + 0x3Eu);
-            uint32_t a1 = t6g_u32(mem, a5);
+            uint32_t a5 = cl_u32(mem, rec + 0x3Eu);
+            uint32_t a1 = cl_u32(mem, a5);
             int s16;
             int s17;
             int s6;
@@ -730,10 +730,10 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 at_putb(SIS_BOUNCE_Y_ADDR, 1);
                 break;
             }
-            l16 = (int)t6g_wrap((int)rc -
-                                (int)t6g_s16(mem, T6G_SAVE_X));
-            l18 = (int)t6g_wrap((int)r10 -
-                                (int)t6g_s16(mem, T6G_SAVE_Y));
+            l16 = (int)cl_wrap((int)rc -
+                                (int)cl_s16(mem, CL_SAVE_X));
+            l18 = (int)cl_wrap((int)r10 -
+                                (int)cl_s16(mem, CL_SAVE_Y));
             if (l16 < s6 || s16 <= l16 || l18 < s18 ||
                 s17 <= l18) {
                 at_putb(SIS_BOUNCE_X_ADDR, 1);
@@ -743,7 +743,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             {
                 int e6 = d6 + 4;
                 int e0 = a0y + 4;
-                uint16_t m = t6g_metric(t6g_absw(e6), t6g_absw(e0));
+                uint16_t m = cl_metric(cl_absw(e6), cl_absw(e0));
                 int16_t s19;
                 int16_t s23;
 
@@ -760,9 +760,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                     s19 = (int16_t)(dvd0 / dvs);
                     s23 = (int16_t)(dvd1 / dvs);
                 }
-                t6g_put32(mem, slot,
+                cl_put32(mem, slot,
                           (uint32_t)((int32_t)s19 << 6));
-                t6g_put32(mem, slot + 4u,
+                cl_put32(mem, slot + 4u,
                           (uint32_t)((int32_t)s23 << 6));
             }
             if (mem[slot + 0x1Au] != 1) {
@@ -770,7 +770,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 mem[slot + 0x60u] = 2;
                 /* `#$00020FAA`, the other script immediate; slots.c
                  * plants the same long at the same +$5A. */
-                t6g_put32(mem, slot + 0x5Au, 0x00020FAAu);
+                cl_put32(mem, slot + 0x5Au, 0x00020FAAu);
                 sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x39u);
             }
             mem[slot + 0x1Au] = 1;
@@ -782,17 +782,17 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         case 0x0D: {
             if (mem[rec + 0x1Au] == 0)
                 break;
-            if (t6g_u32(mem, rec + 0x46u) != 0x220A6u)
+            if (cl_u32(mem, rec + 0x46u) != 0x220A6u)
                 break;
             if (d6 < -32 || -9 < d6 || a0y < -12 ||
                 27 < a0y) {
                 if (d6 < -8 || 15 < d6 || a0y < -12 ||
                     27 < a0y || 0x3FC4 <= s10)
                     break;
-                int l16 = (int)t6g_wrap((int)rc -
-                                        (int)t6g_s16(mem, T6G_SAVE_X));
-                int l18 = (int)t6g_wrap((int)r10 -
-                                        (int)t6g_s16(mem, T6G_SAVE_Y));
+                int l16 = (int)cl_wrap((int)rc -
+                                        (int)cl_s16(mem, CL_SAVE_X));
+                int l18 = (int)cl_wrap((int)r10 -
+                                        (int)cl_s16(mem, CL_SAVE_Y));
                 if (l16 < -12 || 27 < l16 || l18 < -8 ||
                     15 < l18 || 0x3FC3 < g68c) {
                     at_putb(SIS_BOUNCE_X_ADDR, 1);
@@ -833,32 +833,32 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 mem[slot + 0x59u] = 0xFFu;
             }
             if (s10 > 0x3F77 &&
-                T6G_CD00(slot, rec, 0) != 0)
+                CL_CD00(slot, rec, 0) != 0)
                 return;
             if (d1 < 0)
                 break;
             if (s10 >= 0x3F60) {
-                t6g_put32(mem, slot + 4u, 0);
-                t6g_put32(mem, slot, 0);
+                cl_put32(mem, slot + 4u, 0);
+                cl_put32(mem, slot, 0);
                 break;
             }
-            if (!t6g_isplayer((struct sis_marble_rec *)(mem + slot))) {
+            if (!cl_isplayer((struct sis_marble_rec *)(mem + slot))) {
                 sis_killslot((struct sis_rec_head *)(mem + slot), 1, 1);
                 break;
             }
             mem[slot + 0x36u] = 0;
             mem[slot + 0x59u] = 0x12u;
-            t6g_put32(mem, slot, 0x40000u);
-            t6g_put32(mem, slot + 4u, 0);
+            cl_put32(mem, slot, 0x40000u);
+            cl_put32(mem, slot + 4u, 0);
             prox = sis_rprox(mem, slot, 0x20C, 0x264, 0x70,
                              r);
             pick = prox != 0 ? 0x204 : 0x20C;
-            t6g_put32(mem, slot + 0x0Cu,
+            cl_put32(mem, slot + 0x0Cu,
                       (uint32_t)((int32_t)pick << 16));
-            t6g_put32(mem, slot + 0x10u, 0x2640000u);
+            cl_put32(mem, slot + 0x10u, 0x2640000u);
             sis_rbab2(mem, slot, r);
             gnd = sis_rground(0, r);
-            t6g_put32(mem, slot + 0x14u, (uint32_t)gnd);
+            cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
             sis_diesound();
@@ -875,22 +875,22 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 23 < a0y)
                 break;
             if (d2 != 0 || d1 < 0 || 2 < d1) {
-                if (T6G_CD00(slot, rec, 2) != 0)
+                if (CL_CD00(slot, rec, 2) != 0)
                     return;
                 break;
             }
             mem[slot + 0x59u] = 0x12u;
-            t6g_put32(mem, slot, 0);
-            t6g_put32(mem, slot + 4u, 0x40000u);
+            cl_put32(mem, slot, 0);
+            cl_put32(mem, slot + 4u, 0x40000u);
             prox = sis_rprox(mem, slot, 0x29C, 0x2E4, 0x70,
                              r);
             pick = prox != 0 ? 0x2DC : 0x2E4;
-            t6g_put32(mem, slot + 0x0Cu, 0x29C0000u);
-            t6g_put32(mem, slot + 0x10u,
+            cl_put32(mem, slot + 0x0Cu, 0x29C0000u);
+            cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
             sis_rbab2(mem, slot, r);
             gnd = sis_rground(0, r);
-            t6g_put32(mem, slot + 0x14u, (uint32_t)gnd);
+            cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
             sis_diesound();
@@ -901,14 +901,14 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             if (d6 < -24 || 39 < d6 || a0y < -24 ||
                 39 < a0y || 0x3F40 <= s10)
                 break;
-            if (T6G_CD00(slot, rec, 1) != 0)
+            if (CL_CD00(slot, rec, 1) != 0)
                 return;
             break;
         case 0x16:
             if (d6 < -16 || 31 < d6 || a0y < -16 ||
                 23 < a0y)
                 break;
-            if (T6G_CD00(slot, rec, 3) != 0)
+            if (CL_CD00(slot, rec, 3) != 0)
                 return;
             break;
         case 0x17:
@@ -924,7 +924,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x59u] = 0xFFu;
             break;
         case 0x1A: {
-            int32_t p1 = t6g_s32(mem, slot + 4u);
+            int32_t p1 = cl_s32(mem, slot + 4u);
 
             if (a0y < -7 || 31 < a0y || d6 < -11 ||
                 -1 < d6)
@@ -937,7 +937,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             break;
         }
         case 0x1B: {
-            int32_t p0 = t6g_s32(mem, slot);
+            int32_t p0 = cl_s32(mem, slot);
 
             if (d6 < -7 || 31 < d6 || a0y < -11 ||
                 -1 < a0y)
@@ -950,7 +950,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             break;
         }
         case 0x1C: {
-            int32_t p0 = t6g_s32(mem, slot);
+            int32_t p0 = cl_s32(mem, slot);
 
             if (d6 < -7 || 31 < d6 || a0y < -7 || 3 < a0y)
                 break;
@@ -962,7 +962,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             break;
         }
         case 0x1D: {
-            int32_t p1 = t6g_s32(mem, slot + 4u);
+            int32_t p1 = cl_s32(mem, slot + 4u);
 
             if (a0y < -7 || 31 < a0y || d6 < -7 || 3 < d6)
                 break;
@@ -974,7 +974,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             break;
         }
         case 0x1E: {
-            int32_t p0 = t6g_s32(mem, slot);
+            int32_t p0 = cl_s32(mem, slot);
 
             if (d6 < -11 || 93 < d6 || a0y < -13 ||
                 -1 < a0y)
@@ -987,7 +987,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             break;
         }
         case 0x1F: {
-            int32_t p1 = t6g_s32(mem, slot + 4u);
+            int32_t p1 = cl_s32(mem, slot + 4u);
 
             if (a0y < -11 || 83 < a0y || d6 < -13 ||
                 -1 < d6)
@@ -1013,28 +1013,28 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 mem[slot + 0x59u] = 0xFFu;
             }
             if (s10 > 0x3FAF &&
-                T6G_CD00(slot, rec, 0) != 0)
+                CL_CD00(slot, rec, 0) != 0)
                 return;
             if (d1 < 0)
                 break;
             if (s10 >= 0x3FA0) {
-                t6g_put32(mem, slot + 4u, 0);
-                t6g_put32(mem, slot, 0);
+                cl_put32(mem, slot + 4u, 0);
+                cl_put32(mem, slot, 0);
                 break;
             }
             mem[slot + 0x36u] = 0;
             mem[slot + 0x59u] = 0x12u;
-            t6g_put32(mem, slot, 0);
-            t6g_put32(mem, slot + 4u, 0xFFFC0000u);
+            cl_put32(mem, slot, 0);
+            cl_put32(mem, slot + 4u, 0xFFFC0000u);
             prox = sis_rprox(mem, slot, 0x26C, 0x254, 0x70,
                              r);
             pick = prox != 0 ? 0x25C : 0x254;
-            t6g_put32(mem, slot + 0x0Cu, 0x26C0000u);
-            t6g_put32(mem, slot + 0x10u,
+            cl_put32(mem, slot + 0x0Cu, 0x26C0000u);
+            cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
             sis_rbab2(mem, slot, r);
             gnd = sis_rground(0, r);
-            t6g_put32(mem, slot + 0x14u, (uint32_t)gnd);
+            cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
             sis_diesound();
@@ -1045,7 +1045,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             if (d1 < -1 || 3 < d1 || d2 < -1 || 2 < d2 ||
                 0x3F60 <= s10)
                 break;
-            if (T6G_CD00(slot, rec, 4) != 0)
+            if (CL_CD00(slot, rec, 4) != 0)
                 return;
             break;
         case 0x22: {
@@ -1058,24 +1058,24 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             if (d1 != 1 || d2 != 1)
                 break;
             if (s10 >= 0x3F95) {
-                /* Faithful-dead: the independent t6g_model.py
+                /* Faithful-dead: the independent cl_model.py
                  * d29_arm_22 reproduces this same dead nesting
                  * from the ROM, so the port keeps it. */
                 // cppcheck-suppress oppositeInnerCondition
                 if (s10 == 0x3F74)
-                    t6g_put32(mem, slot + 0x14u,
-                              t6g_u32(mem, slot + 0x14u) + 0x20000u);
-                t6g_put32(mem, slot + 8u,
-                          t6g_u32(mem, slot + 8u) + 0x9000u);
-                t6g_put32(mem, slot + 4u, 0);
-                t6g_put32(mem, slot, 0);
+                    cl_put32(mem, slot + 0x14u,
+                              cl_u32(mem, slot + 0x14u) + 0x20000u);
+                cl_put32(mem, slot + 8u,
+                          cl_u32(mem, slot + 8u) + 0x9000u);
+                cl_put32(mem, slot + 4u, 0);
+                cl_put32(mem, slot, 0);
                 mem[slot + 0x36u] = 2;
                 break;
             }
             mem[slot + 0x36u] = 0;
             mem[slot + 0x59u] = 0x12u;
-            t6g_put32(mem, slot, 0);
-            t6g_put32(mem, slot + 4u, 0xFFFC0000u);
+            cl_put32(mem, slot, 0);
+            cl_put32(mem, slot + 4u, 0xFFFC0000u);
             rr = sis_rand(&st, 2);
             at_put16(SIS_RNG_ADDR, st);
             if (rr == 0) {
@@ -1087,13 +1087,13 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                                  0x70, r);
                 pick = prox != 0 ? 0x2AC : 0x2DC;
             }
-            t6g_put32(mem, slot + 0x0Cu,
+            cl_put32(mem, slot + 0x0Cu,
                       (uint32_t)((int32_t)pick << 16));
-            t6g_put32(mem, slot + 0x10u, 0x2B00000u);
+            cl_put32(mem, slot + 0x10u, 0x2B00000u);
             sis_rbab2(mem, slot, r);
             gnd = sis_rground(0, r);
-            t6g_put32(mem, slot + 0x14u, (uint32_t)gnd);
-            t6g_put32(mem, T6G_UNK_0C, (uint32_t)gnd);
+            cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
+            cl_put32(mem, CL_UNK_0C, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
             sis_diesound();
@@ -1105,7 +1105,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             if (d6 < -16 || 31 < d6 || a0y < -24 ||
                 39 < a0y)
                 break;
-            if (T6G_CD00(slot, rec, 5) != 0)
+            if (CL_CD00(slot, rec, 5) != 0)
                 return;
             break;
         case 0x25: {
@@ -1121,8 +1121,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x36u] = 0;
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x46u);
             mem[slot + 0x59u] = 0x12u;
-            t6g_put32(mem, slot, 0x40000u);
-            t6g_put32(mem, slot + 4u, 0);
+            cl_put32(mem, slot, 0x40000u);
+            cl_put32(mem, slot + 4u, 0);
             rr = sis_rand(&st, 2);
             at_put16(SIS_RNG_ADDR, st);
             if (rr == 0) {
@@ -1134,12 +1134,12 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                                  0x70, r);
                 pick = prox != 0 ? 0x140 : 0x100;
             }
-            t6g_put32(mem, slot + 0x0Cu, 0xF00000u);
-            t6g_put32(mem, slot + 0x10u,
+            cl_put32(mem, slot + 0x0Cu, 0xF00000u);
+            cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
             sis_rbab2(mem, slot, r);
             gnd = sis_rground(0, r);
-            t6g_put32(mem, slot + 0x14u, (uint32_t)gnd);
+            cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
             sis_diesound();
@@ -1151,14 +1151,14 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             if (d6 < -24 || 39 < d6 || a0y < -24 ||
                 39 < a0y)
                 break;
-            if (T6G_CD00(slot, rec, 6) != 0)
+            if (CL_CD00(slot, rec, 6) != 0)
                 return;
             break;
         case 0x2D:
             if (d1 < 0 || 19 < d1 || d2 < 0 || 13 < d2)
                 break;
-            if (t6g_u32(mem, rec + 0x14u) !=
-                t6g_u32(mem, slot + 0x14u))
+            if (cl_u32(mem, rec + 0x14u) !=
+                cl_u32(mem, slot + 0x14u))
                 break;
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x59u] = 0xFFu;
@@ -1166,8 +1166,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         case 0x2E:
             if (d1 < 0 || 1 < d1 || d2 < 0 || 2 < d2)
                 break;
-            if (t6g_u32(mem, rec + 0x14u) !=
-                t6g_u32(mem, slot + 0x14u))
+            if (cl_u32(mem, rec + 0x14u) !=
+                cl_u32(mem, slot + 0x14u))
                 break;
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x59u] = 0xFFu;
@@ -1175,8 +1175,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         case 0x2F:
             if (d1 < 0 || 9 < d1 || d2 < 0 || 19 < d2)
                 break;
-            if (t6g_u32(mem, rec + 0x14u) !=
-                t6g_u32(mem, slot + 0x14u))
+            if (cl_u32(mem, rec + 0x14u) !=
+                cl_u32(mem, slot + 0x14u))
                 break;
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x59u] = 0xFFu;
@@ -1184,8 +1184,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         case 0x30:
             if (d1 < 0 || 18 < d1 || d2 < 0 || 8 < d2)
                 break;
-            if (t6g_u32(mem, rec + 0x14u) !=
-                t6g_u32(mem, slot + 0x14u))
+            if (cl_u32(mem, rec + 0x14u) !=
+                cl_u32(mem, slot + 0x14u))
                 break;
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x59u] = 0xFFu;
@@ -1193,8 +1193,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         case 0x31:
             if (d1 < 0 || 1 < d1 || d2 < 0 || 5 < d2)
                 break;
-            if (t6g_u32(mem, rec + 0x14u) !=
-                t6g_u32(mem, slot + 0x14u))
+            if (cl_u32(mem, rec + 0x14u) !=
+                cl_u32(mem, slot + 0x14u))
                 break;
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x59u] = 0xFFu;
@@ -1238,8 +1238,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         case 0x38:
             if (d1 < 0 || 19 < d1 || d2 < 0 || 13 < d2)
                 break;
-            if (t6g_u32(mem, rec + 0x14u) !=
-                t6g_u32(mem, slot + 0x14u))
+            if (cl_u32(mem, rec + 0x14u) !=
+                cl_u32(mem, slot + 0x14u))
                 break;
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x59u] = 0xFFu;
@@ -1247,8 +1247,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         case 0x39:
             if (d1 < 0 || 11 < d1 || d2 < 0 || 13 < d2)
                 break;
-            if (t6g_u32(mem, rec + 0x14u) !=
-                t6g_u32(mem, slot + 0x14u))
+            if (cl_u32(mem, rec + 0x14u) !=
+                cl_u32(mem, slot + 0x14u))
                 break;
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x59u] = 0xFFu;
@@ -1256,8 +1256,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         case 0x3A:
             if (d1 < 0 || 3 < d1 || d2 < 0 || 1 < d2)
                 break;
-            if (t6g_u32(mem, rec + 0x14u) !=
-                t6g_u32(mem, slot + 0x14u))
+            if (cl_u32(mem, rec + 0x14u) !=
+                cl_u32(mem, slot + 0x14u))
                 break;
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x59u] = 0xFFu;
@@ -1265,8 +1265,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         case 0x3B:
             if (d1 < 0 || 1 < d1 || d2 < 0 || 2 < d2)
                 break;
-            if (t6g_u32(mem, rec + 0x14u) !=
-                t6g_u32(mem, slot + 0x14u))
+            if (cl_u32(mem, rec + 0x14u) !=
+                cl_u32(mem, slot + 0x14u))
                 break;
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x59u] = 0xFFu;
@@ -1287,40 +1287,40 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x44u);
         }
         if (at_b(SIS_BOUNCE_X_ADDR) != 0) {
-            t6g_put32(mem, slot + 0x0Cu,
-                      t6g_u32(mem, T6G_SAVE_X));
-            t6g_put32(mem, slot,
-                      (uint32_t)(0u - t6g_u32(mem, slot)));
+            cl_put32(mem, slot + 0x0Cu,
+                      cl_u32(mem, CL_SAVE_X));
+            cl_put32(mem, slot,
+                      (uint32_t)(0u - cl_u32(mem, slot)));
         }
         if (at_b(SIS_BOUNCE_Y_ADDR) != 0) {
-            t6g_put32(mem, slot + 0x10u,
-                      t6g_u32(mem, T6G_SAVE_Y));
-            t6g_put32(mem, slot + 4u,
+            cl_put32(mem, slot + 0x10u,
+                      cl_u32(mem, CL_SAVE_Y));
+            cl_put32(mem, slot + 4u,
                       (uint32_t)(0u -
-                                 t6g_u32(mem, slot + 4u)));
+                                 cl_u32(mem, slot + 4u)));
         }
     }
 }
 
 int sis_1881c(struct sis_marble_rec *rec)
 {
-    uint8_t i1 = (uint8_t)(at_u32(T6G_SAVE_X) >> 19u);
-    uint8_t i2 = (uint8_t)(at_u32(T6G_SAVE_Y) >> 19u);
+    uint8_t i1 = (uint8_t)(at_u32(CL_SAVE_X) >> 19u);
+    uint8_t i2 = (uint8_t)(at_u32(CL_SAVE_Y) >> 19u);
     struct sis_row_rec *row;
     uint32_t i;
     int found = 0;
 
     if (at_u16(SIS_LEVEL_ADDR) != 3 || at_b(SIS_RAM_760_ADDR) == 0)
         return 0;
-    row = (struct sis_row_rec *)SIS_AT(T6G_ROWREC);
-    for (i = 0; i < T6G_NROWREC; i++, row++) {
+    row = (struct sis_row_rec *)SIS_AT(CL_ROWREC);
+    for (i = 0; i < CL_NROWREC; i++, row++) {
         if ((int16_t)rd_be16(row->timer) != -1)
             continue;
-        if (at_b(T6G_TILE_X_LO) != row->tile_x ||
-            at_b(T6G_TILE_Y_LO) != row->tile_y)
+        if (at_b(CL_TILE_X_LO) != row->tile_x ||
+            at_b(CL_TILE_Y_LO) != row->tile_y)
             continue;
-        wr_be32(rec->h.pos_x, at_u32(T6G_SAVE_X));
-        wr_be32(rec->h.pos_y, at_u32(T6G_SAVE_Y));
+        wr_be32(rec->h.pos_x, at_u32(CL_SAVE_X));
+        wr_be32(rec->h.pos_y, at_u32(CL_SAVE_Y));
         if (i1 == row->tile_x && i2 == row->tile_y &&
             (int16_t)rd_be16(row->height) ==
                 (int16_t)rd_be16(rec->h.ground)) {
@@ -1460,8 +1460,8 @@ void sis_25e7c(struct sis_rec_head *rec, int mode)
 
 void sis_25df6(struct sis_rec_head *rec)
 {
-    int16_t a = at_s16(T6G_GDELTA_0);
-    int16_t b = at_s16(T6G_GDELTA_1);
+    int16_t a = at_s16(CL_GDELTA_0);
+    int16_t b = at_s16(CL_GDELTA_1);
     int32_t da;
     int32_t db;
 
@@ -1469,8 +1469,8 @@ void sis_25df6(struct sis_rec_head *rec)
         a = (int16_t)(uint16_t)((uint16_t)a << 2);
     if ((uint16_t)(b < 0 ? -(int32_t)b : (int32_t)b) > 11u)
         b = (int16_t)(uint16_t)((uint16_t)b << 2);
-    at_put16(T6G_GDELTA_0, (uint16_t)a);
-    at_put16(T6G_GDELTA_1, (uint16_t)b);
+    at_put16(CL_GDELTA_0, (uint16_t)a);
+    at_put16(CL_GDELTA_1, (uint16_t)b);
     da = (int32_t)a << 11;
     db = (int32_t)b << 11;
     /* THE LEVEL PICKS THE SIGN, which is the whole branch: level 4
@@ -1497,10 +1497,10 @@ int sis_175c8(struct sis_marble_rec *rec, uint8_t *mem,
 
     if (lvl != 2 && lvl != 5)
         return 0;
-    gx = (int16_t)(at_s16(T6G_PUB_X) - 3);
-    gy = (int16_t)(at_s16(T6G_PUB_Y) - 3);
-    a = (struct sis_acid_rec *)SIS_AT(T6G_ACIDREC);
-    for (i = 0; i < T6G_NACIDREC; i++, a++) {
+    gx = (int16_t)(at_s16(CL_PUB_X) - 3);
+    gy = (int16_t)(at_s16(CL_PUB_Y) - 3);
+    a = (struct sis_acid_rec *)SIS_AT(CL_ACIDREC);
+    for (i = 0; i < CL_NACIDREC; i++, a++) {
         if (a->h.status == 0)
             continue;
         {

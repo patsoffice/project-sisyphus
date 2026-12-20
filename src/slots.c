@@ -12,7 +12,7 @@
 #include "records.h"
 #include "respawn.h"
 #include "sysctl.h"
-#include "t6g.h"
+#include "collide.h"
 #include "text.h"
 
 /* Thin wrappers over src/membus.h, matching the dchain move:

@@ -42,7 +42,7 @@
 #include "records.h"
 #include "respawn.h"
 #include "slots.h"
-#include "t6g.h"
+#include "collide.h"
 #include "terrain.h"
 #include "tile.h"
 #include "vblank.h"

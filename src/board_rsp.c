@@ -35,9 +35,9 @@
 
 #include <stdint.h>
 
-/* t6g.h for struct sis_121b8, which board_foefold below completes:
+/* collide.h for struct sis_121b8, which the note below completes:
  * board.h reaches the rest of the wiring but not that one. */
-#include "t6g.h"
+#include "collide.h"
 
 const struct sis_19baa board_19baa = {
     .lvl = 0x400394u, /* $19BB0 gates the whole worker on 4 */

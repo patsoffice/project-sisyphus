@@ -1,6 +1,6 @@
-/* Host tests for src/t6g.c: the $29CCE worker leaves,
+/* Host tests for src/collide.c: the $29CCE worker leaves,
  * the $1BC88 slot swap, and the $1CD00 plane projection.
- * Fixture layout matches tests/models/t6g_model.py; every
+ * Fixture layout matches tests/models/collide_model.py; every
  * expected value below is a model vector from that file,
  * except the spawn-4 arm, which the dispatcher slice
  * covers.
@@ -13,7 +13,7 @@
 #include "memmap.h"
 #include "rand.h"   /* sis_rand, since this file's sis_randb is gone */
 #include "records.h"   /* SIS_DISP_AT, for the display-block cells */
-#include "t6g.h"
+#include "collide.h"
 
 #define SLOT 0x0100u
 /* THE PLAYER SLOT BASE AT ITS REAL ADDRESS. This was $0800, and
@@ -31,9 +31,9 @@
 #define R2B 0x1800u
 /* THE REAL ADDRESSES, because the routines now reach them absolutely.
  * These seven were fixture offsets - $1300 through $1514 - handed to
- * struct sis_t6g, which is collapsed. The staging code below is
+ * struct sis_rsp_fwd, which is collapsed. The staging code below is
  * unchanged and still writes through these names; only where they
- * point has moved, onto the cells src/t6g.c reads. The image here is
+ * point has moved, onto the cells src/collide.c reads. The image here is
  * four megabytes, so it spans all of them. */
 #define AC6T SIS_PROXRECS_ADDR
 #define AD6T SIS_PROXVEL_ADDR
@@ -271,8 +271,8 @@ static void fresh(void)
  * the record kind is the table's business, not each case's.
  *
  * `rsp` RATHER THAN THE WHOLE SHELL, because the two arguments past
- * the record are sis_rspawn's. See t6g.h. */
-static int bc88_at(uint8_t *img, uint32_t off, const struct sis_t6g *t)
+ * the record are sis_rspawn's. See collide.h. */
+static int bc88_at(uint8_t *img, uint32_t off, const struct sis_rsp_fwd *t)
 {
     return sis_bc88((struct sis_marble_rec *)(img + off), img, &t->rsp);
 }
@@ -280,7 +280,7 @@ static int bc88_at(uint8_t *img, uint32_t off, const struct sis_t6g *t)
 /* $1CD00 by offsets, the same way: the record, the drive record the
  * caller's walk is on, and the plane-group index. */
 static int cd00_at(uint8_t *img, uint32_t off, uint32_t drv_off,
-                   uint32_t idx, const struct sis_t6g *t)
+                   uint32_t idx, const struct sis_rsp_fwd *t)
 {
     return sis_cd00((struct sis_marble_rec *)(img + off),
                     (const struct sis_rec_head *)(img + drv_off), idx,
@@ -296,7 +296,7 @@ static int w175c8_at(uint8_t *img, uint32_t off,
                      &d->t.rsp);
 }
 
-static void base_t6g(struct sis_t6g *t)
+static void base_collide(struct sis_rsp_fwd *t)
 {
     memset(t, 0, sizeof *t);
     t->rsp.base0 = BASE0;
@@ -309,13 +309,13 @@ static void base_t6g(struct sis_t6g *t)
     t->rsp.latch = LATCH;
     /* No kill staging: struct sis_kill is gone. See slots.h. */
     t->rsp.anim0 = FDE;
-    /* THE SEVEN CELLS ARE GONE FROM struct sis_t6g and the routines
+    /* THE SEVEN CELLS ARE GONE FROM struct sis_rsp_fwd and the routines
      * reach them absolutely. They were staged at $1300 through $1514
      * here and nothing wrote data at any of them, so this handed over
      * seven pointers into untouched memory. */
 }
 
-/* $29CCE fixture: the t6g tables plus the dispatcher
+/* $29CCE fixture: the collide tables plus the dispatcher
  * cells. The rsetup chain reads zeroed tables, so the
  * spawn arms land on the early return with g462/466
  * clear; the shared G696 cell aliases G698 the way the
@@ -323,7 +323,7 @@ static void base_t6g(struct sis_t6g *t)
 static void base_29cce(struct sis_29cce *d)
 {
     memset(d, 0, sizeof *d);
-    base_t6g(&d->t);
+    base_collide(&d->t);
     d->t.rsp.nslots = NSL;
     d->t.rsp.idx = IDX;
     d->t.rsp.r2b = R2B;
@@ -360,13 +360,13 @@ static void poke_29base(void)
     mem[SCRX + 1] = 0xFF;
 }
 
-/* $121B8 fixture: the t6g tables plus the leaf cells.
+/* $121B8 fixture: the collide tables plus the leaf cells.
  * Counts stay short while the live game passes the ROM
  * counts. */
 static void base_121b8(struct sis_121b8 *d)
 {
     memset(d, 0, sizeof *d);
-    base_t6g(&d->t);
+    base_collide(&d->t);
     d->t.rsp.nslots = NSL;
     d->t.rsp.idx = IDX;
     d->t.rsp.r2b = R2B;
@@ -443,7 +443,7 @@ static void poke_29core(struct sis_121b8 *d)
     d->w29.t.rsp.req.timer = STIMER;
     d->w29.t.rsp.req.rec = RCT;
     d->w29.t.rsp.req.rstab = SRSTAB;
-    /* No t6g cells: see t6g_init above. */
+    /* No collide cells: see collide_init above. */
     memset(&d->w29.script, 0, sizeof d->w29.script);
     /* Same eight fields gone here. `nrec = 0` switched the walk off
      * for the shell cases; it is a trip count now and the 25 records
@@ -568,10 +568,10 @@ static void poke_29miss(uint32_t flag)
 /* C0: $2648C publish. */
 static void v_c0(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     put32(mem, G684, 0x11111111u);
     put32(mem, G688, 0x22222222u);
     put32(mem, G68C, 0x33333333u);
@@ -645,10 +645,10 @@ static void poke_ad6(void)
 /* B0: miss, nothing written, returns 0. */
 static void v_b0(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_ad6();
     put32(mem, AC6T, R2B);
     put32(mem, AC6T + 4, R2B + 0x7Cu);
@@ -667,10 +667,10 @@ static void v_b0(void)
 /* B1: player hit. Publish, swap, velocity, sfx 0x37. */
 static void v_b1(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_ad6();
     put32(mem, AC6T, BASE0);
     put32(mem, AC6T + 4, BASE0 + 0xE2u);
@@ -709,10 +709,10 @@ static void v_b1(void)
  * plant, sfx 0x32. */
 static void v_b2(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_ad6();
     put32(mem, AC6T, BASE0);
     put32(mem, AC6T + 4, R2B + 0x7Cu);
@@ -761,10 +761,10 @@ static void v_b2(void)
  * jingle and the sub-2 plant. Latch ends at 0x38. */
 static void v_b3(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_ad6();
     put16(mem, CNT394, 1);
     put32(mem, AC6T, BASE0);
@@ -814,10 +814,10 @@ static void v_b3(void)
  * mode 2, and plants sub-2. Latch ends at 0x38. */
 static void v_b4(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_ad6();
     put16(mem, CNT394, 1);
     put32(mem, AC6T, R2B);
@@ -879,10 +879,10 @@ static void v_b4(void)
  * candidate, so both halves take the plain impulse. */
 static void v_b5(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_ad6();
     put16(mem, CNT394, 0);
     put32(mem, AC6T, BASE0);
@@ -916,10 +916,10 @@ static void v_b5(void)
 /* N0: nearest pick. */
 static void v_n0(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     put32(mem, SLOT + 0x0C, 0x00100000u);
     put32(mem, SLOT + 0x10, 0x00200000u);
     put32(mem, SLOT + 0x72, TAB);
@@ -959,10 +959,10 @@ static void poke_c5et0(void)
 /* F0: flag -1 exits at once. */
 static void v_f0(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     check(cd00_at(mem, SLOT, R2B, 0xFF, &t) == 0, "f0 ret");
     check(get32(mem, SLOT) == 0, "f0 slot");
 }
@@ -970,10 +970,10 @@ static void v_f0(void)
 /* F1: bounds miss on both entries, returns 0. */
 static void v_f1(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     put32(mem, C5ET, TAB);
     put16(mem, TAB, 0x100);
     put16(mem, TAB + 2, 0x100);
@@ -1006,10 +1006,10 @@ static void v_f1(void)
 /* F2: match, negate and publish, returns 0. */
 static void v_f2(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_c5et0();
     put32(mem, G684, 0x00300000u);
     put32(mem, G688, 0x00400000u);
@@ -1030,10 +1030,10 @@ static void v_f2(void)
 /* F3: match, project, loop ends on the next entry. */
 static void v_f3(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_c5et0();
     put16(mem, TAB + 0x10, 0x900);
     mem[TAB + 0x16] = 16;
@@ -1055,10 +1055,10 @@ static void v_f3(void)
 /* F4: match, small delta folds to negate. */
 static void v_f4(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_c5et0();
     put32(mem, G684, 0x00080000u);
     put32(mem, G688, 0x00080000u);
@@ -1077,10 +1077,10 @@ static void v_f4(void)
 /* F4b: project then killspawn on the next entry. */
 static void v_f4b(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_c5et0();
     put32(mem, G684, 0x00300000u);
     put32(mem, G688, 0x00400000u);
@@ -1104,10 +1104,10 @@ static void v_f4b(void)
 /* F5: killspawn with an empty queue and no grant. */
 static void v_f5(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_c5et0();
     put32(mem, G684, 0x00300000u);
     put32(mem, G688, 0x00400000u);
@@ -1136,10 +1136,10 @@ static void v_f5(void)
 /* F5b: killspawn with a queue splice. */
 static void v_f5b(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_c5et0();
     put32(mem, G684, 0x00300000u);
     put32(mem, G688, 0x00400000u);
@@ -1172,7 +1172,7 @@ static void v_f5b(void)
 static void v_f6(void)
 {
     struct sis_29cce d;
-    const struct sis_t6g *t;
+    const struct sis_rsp_fwd *t;
 
     fresh();
     base_29cce(&d);
@@ -1206,10 +1206,10 @@ static void v_f6(void)
 /* F5c: killspawn with one grant award. */
 static void v_f5c(void)
 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
 
     fresh();
-    base_t6g(&t);
+    base_collide(&t);
     poke_c5et0();
     put32(mem, G684, 0x00300000u);
     put32(mem, G688, 0x00400000u);
@@ -2205,7 +2205,7 @@ static void v_s2b(void)
           "s2b swap");
     check(get32(mem, SLOT + 0x0C) == 0x02008000u, "s2b x");
     /* THIS EXPECTATION MOVED WITH THE ADDRESS, from $FFF88000 to
-     * $00018000, and it is the one number in the t6g collapse that is
+     * $00018000, and it is the one number in the collide collapse that is
      * OBSERVED FROM THE PORT rather than derived from the ROM.
      *
      * Why it moved: the port used to read its y publish back from
@@ -2478,11 +2478,11 @@ int main(void)
     v_s5b();
     v_s6p();
     if (failures != 0) {
-        printf("%d t6g checks failed\n", failures);
+        printf("%d collide checks failed\n", failures);
         free(mem);
         return 1;
     }
-    printf("all t6g checks passed\n");
+    printf("all collide checks passed\n");
     free(mem);
     return 0;
 }

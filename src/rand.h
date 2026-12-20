@@ -13,7 +13,7 @@
  * while the ROM returns the stepped state, and the reduction compares
  * unsigned while the ROM compares signed", holding both unreachable.
  * They were unreachable; they were also exactly the two things
- * src/t6g.c modelled in sis_randb, a FAITHFUL port of the same $13A98
+ * src/collide.c modelled in sis_randb, a FAITHFUL port of the same $13A98
  * this one claims. make coverage calls that TWO PORTS OF ONE ROUTINE
  * and it is right - the pair can only drift. sis_randb is gone and
  * this one matches the ROM in both corners, including the hang at

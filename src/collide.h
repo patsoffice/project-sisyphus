@@ -11,8 +11,8 @@
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later.
  */
-#ifndef SISYPHUS_T6G_H
-#define SISYPHUS_T6G_H
+#ifndef SISYPHUS_CL_H
+#define SISYPHUS_CL_H
 
 #include <stdint.h>
 
@@ -37,38 +37,38 @@
  * The image parameter is `img` for the reason membus.h
  * gives: this is a header, so `mem` here would shadow the
  * file-scope `mem` the tests declare. */
-static inline uint16_t t6g_u16(const uint8_t *img, uint32_t off)
+static inline uint16_t cl_u16(const uint8_t *img, uint32_t off)
 {
     return rd_w(img, off);
 }
 
-static inline int16_t t6g_s16(const uint8_t *img, uint32_t off)
+static inline int16_t cl_s16(const uint8_t *img, uint32_t off)
 {
     return (int16_t)rd_w(img, off);
 }
 
-static inline uint32_t t6g_u32(const uint8_t *img, uint32_t off)
+static inline uint32_t cl_u32(const uint8_t *img, uint32_t off)
 {
     return rd_l(img, off);
 }
 
-static inline int32_t t6g_s32(const uint8_t *img, uint32_t off)
+static inline int32_t cl_s32(const uint8_t *img, uint32_t off)
 {
     return (int32_t)rd_l(img, off);
 }
 
-static inline void t6g_put16(uint8_t *img, uint32_t off, uint16_t v)
+static inline void cl_put16(uint8_t *img, uint32_t off, uint16_t v)
 {
     wr_w(img, off, v);
 }
 
-static inline void t6g_put32(uint8_t *img, uint32_t off, uint32_t v)
+static inline void cl_put32(uint8_t *img, uint32_t off, uint32_t v)
 {
     wr_l(img, off, v);
 }
 
 /* Wrap a computed value to a signed word, as add.w/sub.w do. */
-static inline int16_t t6g_wrap(int v)
+static inline int16_t cl_wrap(int v)
 {
     return (int16_t)(uint16_t)v;
 }
@@ -79,7 +79,7 @@ static inline int16_t t6g_wrap(int v)
  * by the 64-bit detour this used to take. The target has no
  * 64-bit anything, so that detour bought a __muldi3 call per
  * product where __mulsi3, or a bare muls.w, says the same. */
-static inline int32_t t6g_wrap32(uint32_t v)
+static inline int32_t cl_wrap32(uint32_t v)
 {
     return (int32_t)v;
 }
@@ -93,7 +93,7 @@ static inline int32_t t6g_wrap32(uint32_t v)
  * as the only thing this carries. Every one was a ROM immediate or an
  * already-named cell, which $1BC88's prologue says outright:
  * `move.l #0x400018,D4`, `movea.l #0x24AD6,A4`, `movea.l #0x400394,A0`
- * and `movea.l #0x24AC6,A0`. src/t6g.c reaches all seven absolutely
+ * and `movea.l #0x24AC6,A0`. src/collide.c reaches all seven absolutely
  * now - g684/g688/g68C as the display block's own save_x, save_y and
  * unk_0C, cnt394 as SIS_LEVEL_ADDR, and the three tables by the names
  * memmap.py gives them.
@@ -104,7 +104,7 @@ static inline int32_t t6g_wrap32(uint32_t v)
  * to address 0. These fields were not merely redundant on the board;
  * they were wrong there, and no vector could see it because the host
  * fixtures stage their own values into them. */
-struct sis_t6g {
+struct sis_rsp_fwd {
     struct sis_respawn rsp;
 };
 
@@ -182,7 +182,7 @@ struct sis_29cce {
      *
      * `t` SURVIVES ONLY TO REACH $1CD00, which needs it to reach
      * $25BAE. `script` is sis_script's own context. */
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
     struct sis_script script;
 };
 
@@ -200,7 +200,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
  * leaves read. Counts ride along so tests can use short
  * tables while the live game passes the ROM counts. */
 struct sis_121b8 {
-    struct sis_t6g t;
+    struct sis_rsp_fwd t;
     uint32_t randst;
     uint32_t en760;
     uint32_t g697;
@@ -331,11 +331,11 @@ void sis_121b8(uint8_t *mem, uint32_t slot,
 /* THREE REAL ARGUMENTS: `FUN_0001cd00(int *param_1, int param_2,
  * char param_3)` - the record, the drive record the caller's walk is
  * on, and the plane-group index. The port took five, and `t` was the
- * LAST holder of a struct sis_t6g.
+ * LAST holder of a struct sis_rsp_fwd.
  *
  * `g690`/`g692`/`g694` are the display block's pub triple and the
  * save triple is the same block three fields earlier; `base0` is the
- * `#$00400018`/`#$004000FA` pair, which t6g_isplayer answers; the
+ * `#$00400018`/`#$004000FA` pair, which cl_isplayer answers; the
  * sound pair is sis_sound's own; and $24C5E is sis_planetab, already
  * a map cell. `mem` and `rsp` ride on to $25BAE.
  *

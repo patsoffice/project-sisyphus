@@ -139,7 +139,7 @@ OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
        $(BUILD)/extents.o $(BUILD)/interp.o $(BUILD)/slots.o \
        $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
        $(BUILD)/phys.o $(BUILD)/script.o $(BUILD)/text.o \
-       $(BUILD)/respawn.o $(BUILD)/t6g.o $(BUILD)/w121b8.o \
+       $(BUILD)/respawn.o $(BUILD)/collide.o $(BUILD)/w121b8.o \
        $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o $(BUILD)/machine.o $(BUILD)/terrain.o $(BUILD)/boot.o $(BUILD)/vblank.o $(BUILD)/sysctl.o $(BUILD)/board.o $(BUILD)/board_rsp.o $(BUILD)/boardsight.o $(BUILD)/boardrespawn.o $(BUILD)/cartdata.o $(BUILD)/biosabi.o
 ELF  = $(BUILD)/game.elf
 BIN  = $(BUILD)/game.bin
@@ -263,7 +263,7 @@ endef
 TESTS = test_rand test_frame test_delay test_overlap test_extents \
 	test_interp test_slots test_olist test_display test_build \
 	test_tile test_phys test_sight test_orient test_setup \
-	test_script test_text test_respawn test_t6g test_dchain \
+	test_script test_text test_respawn test_collide test_dchain \
 	test_machine test_boot test_vblank
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
@@ -306,7 +306,7 @@ $(BUILD)/test_interp: tests/test_interp.c src/interp.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_slots: tests/test_slots.c src/slots.c src/w121b8.c \
-	src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c \
+	src/collide.c src/respawn.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
@@ -339,7 +339,7 @@ $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/interp.c \
 	$(call hostlink)
 
 $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
-	src/boot.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c \
+	src/boot.c src/slots.c src/w121b8.c src/collide.c src/respawn.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/olist.c \
 	src/extents.c src/overlap.c src/rand.c src/bios.c src/display.c \
 	src/dchain.c src/frame.c | $(BUILD)
@@ -347,14 +347,14 @@ $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
 
 $(BUILD)/test_boot: tests/test_boot.c src/boot.c src/bios.c \
 	src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c \
-	src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c \
+	src/w121b8.c src/collide.c src/respawn.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c \
 	src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	src/terrain.c src/bios.c src/display.c src/extents.c src/overlap.c \
-	src/olist.c src/slots.c src/w121b8.c src/t6g.c src/respawn.c \
+	src/olist.c src/slots.c src/w121b8.c src/collide.c src/respawn.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/rand.c \
 	src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c \
 	src/tile.c src/vblank.c src/sysctl.c src/boot.c \
@@ -362,7 +362,7 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	$(call hostlink,-pthread)
 
 $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
-	src/t6g.c src/respawn.c src/script.c src/phys.c src/text.c \
+	src/collide.c src/respawn.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/round.c src/round2.c src/display.c \
 	src/tile.c src/frame.c src/delay.c src/sysctl.c \
@@ -370,31 +370,31 @@ $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
 	$(call hostlink,-pthread)
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c \
-	src/w121b8.c src/t6g.c src/respawn.c src/phys.c src/text.c \
+	src/w121b8.c src/collide.c src/respawn.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_text: tests/test_text.c src/text.c src/script.c \
-	src/slots.c src/w121b8.c src/t6g.c src/respawn.c src/phys.c \
+	src/slots.c src/w121b8.c src/collide.c src/respawn.c src/phys.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c src/script.c \
-	src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c src/interp.c \
+	src/slots.c src/w121b8.c src/collide.c src/phys.c src/text.c src/interp.c \
 	src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c \
 	src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
-$(BUILD)/test_t6g: tests/test_t6g.c src/t6g.c src/w121b8.c \
+$(BUILD)/test_collide: tests/test_collide.c src/collide.c src/w121b8.c \
 	src/respawn.c src/script.c src/slots.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/respawn.c \
-	src/script.c src/slots.c src/w121b8.c src/t6g.c src/phys.c src/text.c \
+	src/script.c src/slots.c src/w121b8.c src/collide.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
@@ -422,7 +422,7 @@ $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
 # same reason the object rule gives: a first build has no .d to record
 # it and would compile against a stale header.
 $(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c \
-	src/w121b8.c src/t6g.c src/respawn.c src/script.c src/phys.c \
+	src/w121b8.c src/collide.c src/respawn.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c \
 	src/rand.c src/dchain.c src/bios.c src/sysctl.c $(MEMMAP_C) \
 	$(MEMMAP_H) | $(BUILD)
@@ -449,7 +449,7 @@ PHOSPHOR_SCRIPT ?= phosphor-script
 MAME_ROMS ?=
 
 PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
-	diff_caba diff_scroll diff_t6g_leaves diff_cd00 diff_bc88 \
+	diff_caba diff_scroll diff_collide_leaves diff_cd00 diff_bc88 \
 	s2n_attract s2n_coined s2n_movement diff_15bd0 boot_ram \
 	diff_29cce diff_1881c diff_175c8 diff_25e7c diff_25df6 diff_121b8 \
 	diff_1bb08 diff_1bbaa diff_17934 diff_132e0 diff_13068 \
@@ -539,7 +539,7 @@ ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c src/machine.c \
             src/phys.c src/interp.c src/extents.c \
             src/overlap.c src/respawn.c src/tile.c src/frame.c src/olist.c \
             src/text.c src/boardsight.c src/boardrespawn.c \
-            src/dchain.c src/t6g.c src/script.c src/rand.c src/bios.c
+            src/dchain.c src/collide.c src/script.c src/rand.c src/bios.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

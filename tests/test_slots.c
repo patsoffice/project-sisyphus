@@ -11,7 +11,7 @@
 #include "records.h"   /* the record types, for fixtures that hold one */
 #include "respawn.h"
 #include "slots.h"
-#include "t6g.h"
+#include "collide.h"
 
 /* THE PRESUPPORT BASES. sis_supflags takes no arguments, so its two
  * cells are wherever the map puts them: the display block, and the
@@ -691,7 +691,7 @@ static void check_bank(const char *label, const uint8_t *base,
 #define H_BASE0 0x0800u
 /* H_AC6T, H_AD6T, H_C5ET, H_G684, H_G688 and H_G68C stood here at
  * $1300 through $1508. They named nothing: the fixture handed them to
- * struct sis_t6g and never wrote a byte at any of them. The struct is
+ * struct sis_rsp_fwd and never wrote a byte at any of them. The struct is
  * collapsed and src/t6g.c reaches the real cells. */
 #define H_G690 0x150Cu
 #define H_G692 0x150Eu
@@ -893,7 +893,7 @@ static void atl_hrsp_init(struct sis_respawn *t)
 static void atl_shell_init(struct sis_121b8 *d)
 {
     memset(d, 0, sizeof *d);
-    /* THE SEVEN struct sis_t6g CELLS ARE NOT STAGED HERE ANY MORE.
+    /* THE SEVEN struct sis_rsp_fwd CELLS ARE NOT STAGED HERE ANY MORE.
      * They were pointed at fixture addresses - $1300, $1500, $1514 -
      * and nothing ever wrote data there, so the routines read zeros
      * through them. src/t6g.c reaches all seven absolutely now, at the
