@@ -131,7 +131,7 @@ static int16_t gprox_fold(uint8_t *mem, uint32_t a3,
     dchain_put16(mem, r->g690, gx);
     dchain_put16(mem, r->g692, gy);
     sis_pubsplit(t->disp);
-    ground = sis_rground(1, r);
+    ground = sis_rground(1);
     ghi = (int16_t)(ground >> 16);
     avg = (int16_t)(((int32_t)(int16_t)gx + (int32_t)(int16_t)gy) >> 1);
     s = dchain_wrap((int)ghi + (int)dchain_u16(mem, r->h97e));
@@ -507,7 +507,7 @@ void sis_foeplace(int p1, int p2, const struct sis_foeplace *t)
                 dchain_put32(mem, s + SIS_ACTOR_AT(h.pos_y),
                              (uint32_t)((int32_t)py * 0x80000 + 0x40000));
                 sis_1bb08(mem, s, t->pub);
-                g = sis_rground(1, t->rsp);
+                g = sis_rground(1);
                 dchain_put32(mem, s + SIS_ACTOR_AT(h.ground), (uint32_t)g);
                 dchain_put32(mem, s + SIS_ACTOR_AT(h.vel_y), 0);
                 dchain_put32(mem, s + SIS_ACTOR_AT(h.vel_x), 0);
@@ -920,7 +920,7 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t)
 
                 wr_be32(r->h.pos_y, rd_be32(r->h.vel_y) + y);
                 sis_1bb08(mem, SIS_OFF(r), &t->pub);
-                g = sis_rground(1, t->ground);
+                g = sis_rground(1);
                 if ((int32_t)rd_be32(r->h.ground) < g) {
                     wr_be32(r->h.pos_y, y & 0xFFFC0000u);
                     wr_be32(r->seq_cur, 0x224E2u);
@@ -1104,7 +1104,7 @@ static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
                  (uint32_t)(int32_t)py << 19);
     sis_1bb08(mem, rec, t->pub);
     dchain_put32(mem, rec + SIS_ACID_AT(h.ground),
-                 (uint32_t)sis_rground(1, t->ground));
+                 (uint32_t)sis_rground(1));
     dchain_put32(mem, rec + SIS_ACID_AT(h.vel_y), 0);
     dchain_put32(mem, rec, 0);
     mem[rec + SIS_ACID_AT(h.status)] = 1;

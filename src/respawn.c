@@ -8,9 +8,34 @@
 #include "respawn.h"
 
 #include "membus.h"
+#include "memmap.h"
 #include "phys.h"
 #include "rand.h"
+#include "records.h"
 #include "slots.h"
+
+/* THE CELLS struct sis_respawn CARRIED FOR $1CABA AND $1CC62, reached
+ * absolutely. Every one is an instruction literal in the routine that
+ * reads it, and boardrespawn.c had already cited the instruction for
+ * each - this only stops threading them.
+ *
+ * THE TILE PAIR IS THE DISPLAY BLOCK'S. $400696 and $400698 are outer
+ * +$2C and +$2E, which records.h names tile_x and tile_y; $29CCE
+ * reads the same two as whole words and $1881C as low bytes.
+ *
+ * $401C28 IS INSIDE sis_cells AND IS WRITTEN, NOT READ. It is
+ * SIS_CELLS_ADDR + $118C, which is worth naming carefully: the same
+ * expression was once used as the SUPPORT RANK TABLE base, where it
+ * pointed at RAM instead of the $2398C ROM table and killed a marble
+ * that should have ridden a tube down. Here it is correct - $1CABE
+ * writes the four height words there and $1CC62 reads them back. */
+#define RSP_TILE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
+#define RSP_TILE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
+#define RSP_SLOPE (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.slope))
+#define RSP_SUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x))
+#define RSP_GDELTA_0 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_0))
+#define RSP_GDELTA_1 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
+#define RSP_HEIGHTS (SIS_CELLS_ADDR + 0x118Cu)
 
 /* Thin wrappers over src/membus.h, matching the dchain move:
  * the byte assembly used to opt this TU out of
@@ -149,34 +174,34 @@ void sis_rbab2(uint8_t *mem, uint32_t slot,
     rsp_put16(mem, t->g694, rsp_u16(mem, slot + 0x14));
     rsp_publish(mem, slot, t->disp);
     if (a1 != rsp_s16(mem, t->g696) || a4 != rsp_s16(mem, t->g698))
-        sis_rcaba(t);
+        sis_rcaba();
 }
 
 /* One extent word: follow links at $800 and up until the
  * value drops below $1000. */
-static uint16_t rcaba_word(const struct sis_respawn *t, uint16_t w)
+static uint16_t rcaba_word(uint16_t w)
 {
     for (;;) {
         if (w >= 0x1000)
             break;
         if (w < 0x800)
             break;
-        w = at_u16(t->t76e + (uint32_t)(w & 0x7FEu));
+        w = at_u16(SIS_RLINKS_ADDR + (uint32_t)(w & 0x7FEu));
     }
     return w;
 }
 
-void sis_rcaba(const struct sis_respawn *t)
+void sis_rcaba(void)
 {
-    int16_t s = rsp_wrap((int)at_s16(t->g698) + 1 +
-                         (int)at_s16(t->g696) - 0x15);
-    int16_t s9 = rsp_wrap(((int)s >> 1) + (0x15 - (int)at_s16(t->g696)));
+    int16_t s = rsp_wrap((int)at_s16(RSP_TILE_Y) + 1 +
+                         (int)at_s16(RSP_TILE_X) - 0x15);
+    int16_t s9 = rsp_wrap(((int)s >> 1) + (0x15 - (int)at_s16(RSP_TILE_X)));
     uint32_t u = (uint32_t)(int32_t)s;
-    uint32_t steps = (u & 1u) ? t->stp1 : t->stp0;
-    uint32_t a4 = (t->extb + (uint32_t)((int32_t)s * 2)) & 0xFFFFFFFFu;
-    uint32_t pi = at_u32(t->pib);
+    uint32_t steps = (u & 1u) ? SIS_RSTEP1_ADDR : SIS_RSTEP0_ADDR;
+    uint32_t a4 = (SIS_REFS_ADDR + (uint32_t)((int32_t)s * 2)) & 0xFFFFFFFFu;
+    uint32_t pi = at_u32(SIS_LVLREC_ADDR);
     int16_t smax = at_s16(pi + 0x18);
-    uint32_t out = t->outb;
+    uint32_t out = RSP_HEIGHTS;
     int d3;
 
     for (d3 = 0; d3 < 4; d3++) {
@@ -195,22 +220,29 @@ void sis_rcaba(const struct sis_respawn *t)
 
             if (u8 & 1u)
                 s3 = rsp_wrap((int)s3 + 0x16);
-            a3 = (t->win + at_u16(t->eb3a + (uint32_t)(u8 & 0xFEu))) &
+            a3 = (SIS_PLAYFIELD_ADDR +
+                  at_u16(SIS_RWINDOW_ADDR + (uint32_t)(u8 & 0xFEu))) &
                  0xFFFFFFFFu;
-            db = at_b((uint32_t)((int32_t)t->ed0a + (int32_t)s3) &
+            db = at_b((uint32_t)((int32_t)SIS_RSHIFT_ADDR + (int32_t)s3) &
                       0xFFFFFFFFu);
             a3 = (a3 + (uint32_t)db - 2u) & 0xFFFFFFFFu;
             v = at_u32(a3);
-            db = at_b((uint32_t)((int32_t)t->ed0a + 0x2C + (int32_t)s3) &
+            /* +$2C off the shift table is what boardrespawn.c wired
+             * as `ed36` and noted had "no C reader" - it is this
+             * expression, and $1ED0A + $2C is $1ED36. The field was
+             * dead and is gone. */
+            db = at_b((uint32_t)((int32_t)SIS_RSHIFT_ADDR + 0x2C +
+                                 (int32_t)s3) &
                       0xFFFFFFFFu);
             v = (v >> (db & 63u)) & 0x7FEu;
-            w = at_u16(at_u32(t->t65a) + v);
-            w = rcaba_word(t, w);
+            w = at_u16(at_u32(SIS_TSEARCH_BOUNDS_ADDR) + v);
+            w = rcaba_word(w);
             if (w >= 0x1000 && w < 0xF000) {
                 int16_t d0 = rsp_wrap((int)(w & 0x7Fu) - 0x40 +
                                       (int)at_s16(a4));
                 int16_t d1 = (int16_t)(((int16_t)w >> 6) & 0x3E);
-                uint16_t tv = at_u16(t->ed62 + (uint32_t)(uint16_t)d1);
+                uint16_t tv = at_u16(SIS_RBIAS_ADDR +
+                                     (uint32_t)(uint16_t)d1);
                 unsigned int k;
 
                 if (tv == 0x1000)
@@ -272,26 +304,40 @@ void sis_rcaba(const struct sis_respawn *t)
     }
 }
 
-int32_t sis_rground(int rebuild, const struct sis_respawn *t)
+/* THE FOUR HEIGHT WORDS $1CC62 READS BACK, each spelled as its own
+ * offset into sis_cells because that is how the ROM holds them -
+ * four flat literals - and NOT as displacements off RSP_HEIGHTS.
+ * They do fall inside the block $1CABE writes, but that routine
+ * advances its pointer by `*psVar14 + 8` between groups rather than
+ * striding a flat array, so deriving these from the base would be
+ * inventing a structure the writer does not have. */
+#define RSP_H_C2C (SIS_CELLS_ADDR + 0x1190u) /* $401C2C */
+#define RSP_H_C36 (SIS_CELLS_ADDR + 0x119Au) /* $401C36 */
+#define RSP_H_C38 (SIS_CELLS_ADDR + 0x119Cu) /* $401C38 */
+#define RSP_H_C42 (SIS_CELLS_ADDR + 0x11A6u) /* $401C42 */
+
+int32_t sis_rground(int rebuild)
 {
     int16_t g4;
     int16_t g6;
     int32_t c13;
 
     if (rebuild)
-        sis_rcaba(t);
-    if (at_s16(t->g6a2) == 0) {
-        g4 = rsp_wrap((int)at_s16(t->c38) - (int)at_s16(t->c42));
-        g6 = rsp_wrap((int)at_s16(t->c36) - (int)at_s16(t->c38));
+        sis_rcaba();
+    if (at_s16(RSP_SLOPE) == 0) {
+        g4 = rsp_wrap((int)at_s16(RSP_H_C38) - (int)at_s16(RSP_H_C42));
+        g6 = rsp_wrap((int)at_s16(RSP_H_C36) - (int)at_s16(RSP_H_C38));
     } else {
-        g4 = rsp_wrap((int)at_s16(t->c36) - (int)at_s16(t->c2c));
-        g6 = rsp_wrap((int)at_s16(t->c2c) - (int)at_s16(t->c42));
+        g4 = rsp_wrap((int)at_s16(RSP_H_C36) - (int)at_s16(RSP_H_C2C));
+        g6 = rsp_wrap((int)at_s16(RSP_H_C2C) - (int)at_s16(RSP_H_C42));
     }
-    at_put16(t->g6a4, (uint16_t)g4);
-    at_put16(t->g6a6, (uint16_t)g6);
-    c13 = (int32_t)at_s16(t->c42) << 16;
-    return (int32_t)(((int32_t)g4 * (int32_t)at_s16(t->m69e) +
-                      (int32_t)g6 * (int32_t)at_s16(t->m69e + 2u)) *
+    at_put16(RSP_GDELTA_0, (uint16_t)g4);
+    at_put16(RSP_GDELTA_1, (uint16_t)g6);
+    c13 = (int32_t)at_s16(RSP_H_C42) << 16;
+    /* `m69e` and `m69e + 2` are the display block's sub_x and sub_y,
+     * which is why the port only ever needed one of them. */
+    return (int32_t)(((int32_t)g4 * (int32_t)at_s16(RSP_SUB_X) +
+                      (int32_t)g6 * (int32_t)at_s16(RSP_SUB_X + 2u)) *
                          0x2000 +
                      c13);
 }
@@ -417,7 +463,7 @@ void sis_rsetup(uint8_t *mem, uint32_t slot,
     rsp_put16(mem, t->g696, 0xFFFFu);
     sis_rbab2(mem, slot, t);
     rsp_put32(mem, slot + 0x14,
-              (uint32_t)sis_rground(0, t));
+              (uint32_t)sis_rground(0));
     mem[slot + 0x1B] = mem[t->g472];
     rsp_put32(mem, slot + 0x08, 0);
     rsp_put32(mem, slot + 0x04, 0);

@@ -75,7 +75,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     cl_put16(mem, r->g698, 0xFFFFu);
     primary = shell_primary(slot, &d->t);
     sis_rbab2(mem, slot, r);
-    ground = sis_rground(0, r);
+    ground = sis_rground(0);
     if (cl_wrap32((uint32_t)ground - cl_u32(mem, slot + 0x14u)) >
         0x100000) {
         if (primary) {
@@ -163,7 +163,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
          * the one context member this had to refill per call, and
          * the context itself is gone: sis_support names its four
          * cells directly, so there is nothing left to copy. */
-        g2 = sis_rground(0, r);
+        g2 = sis_rground(0);
         sis_support((struct sis_player_rec *)(mem + slot), g2);
         dz = sis_abs32(cl_wrap32(cl_u32(mem, slot + 0x14u) -
                                   cl_u32(mem, CL_UNK_0C)));

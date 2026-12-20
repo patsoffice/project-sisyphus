@@ -128,14 +128,20 @@
 #define G462 0x10CCu
 #define G466 0x10D0u
 #define G472 0x10D4u
-#define G6A2 0x10D6u
+/* THE $1CC62 CLOSURE'S CELLS, REAL NOW. sis_rground stopped taking a
+ * context, so these five staged at $10D6..$10E4 were read by nothing:
+ * the routine reads pub.slope, the four height words inside sis_cells
+ * and pub.sub_x as absolutes. Twelve assertions in this file went red
+ * the moment the context went, which is the fixture saying it had
+ * been staging beside the routine. */
+#define G6A2 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.slope))
 #define G6A4 0x10D8u
 #define G6A6 0x10DAu
-#define C38 0x10DCu
-#define C42 0x10DEu
-#define C36 0x10E0u
-#define C2C 0x10E2u
-#define M69E 0x10E4u
+#define C38 (SIS_CELLS_ADDR + 0x119Cu) /* $401C38 */
+#define C42 (SIS_CELLS_ADDR + 0x11A6u) /* $401C42 */
+#define C36 (SIS_CELLS_ADDR + 0x119Au) /* $401C36 */
+#define C2C (SIS_CELLS_ADDR + 0x1190u) /* $401C2C */
+#define M69E (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x))
 #define D3F4 0x10E8u
 #define D3FC 0x10F0u
 /* THE REAL ROW RECORDS AND THE REAL GATE BYTES. These were $1900,

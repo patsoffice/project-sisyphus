@@ -124,11 +124,11 @@ void sis_rscroll(uint8_t *mem, uint32_t slot, int flag,
 
 /* Ground query: rebuild when asked, fold the extent words
  * (FUN_0001CC62). */
-int32_t sis_rground(int rebuild, const struct sis_respawn *t);
+int32_t sis_rground(int rebuild);
 
 /* Extent rebuild over the terrain tables
  * (FUN_0001CABA). */
-void sis_rcaba(const struct sis_respawn *t);
+void sis_rcaba(void);
 
 /* Proximity scan over the three record tables, reporting
  * 1, 2, 4, or 0 (FUN_00017CB8). */

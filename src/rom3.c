@@ -925,7 +925,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cc62(int32_t rebuild)
     /* The ROM reads the LOW BYTE of the stack long - `char param_1` -
      * so a caller that left rubbish in the upper three bytes still
      * takes the no-rebuild path when the byte is zero. */
-    return sis_rground((int)(rebuild & 0xFF), &sis_board_respawn);
+    return sis_rground((int)(rebuild & 0xFF));
 }
 
 /* $13334: publish a slot's request and its packed screen pair.
@@ -1091,7 +1091,7 @@ __attribute__((section(".rom3_shim"))) int16_t rom3_177f8(int32_t lane,
  * guarded by a host fixture and nothing else. */
 __attribute__((section(".rom3_shim"))) void rom3_1caba(void)
 {
-    sis_rcaba(&sis_board_respawn);
+    sis_rcaba();
 }
 
 /* $1216A: the cartridge's SECOND copy of absolute-value-of-a-long.

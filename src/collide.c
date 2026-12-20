@@ -865,7 +865,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                       (uint32_t)((int32_t)pick << 16));
             cl_put32(mem, slot + 0x10u, 0x2640000u);
             sis_rbab2(mem, slot, r);
-            gnd = sis_rground(0, r);
+            gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
@@ -897,7 +897,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
             sis_rbab2(mem, slot, r);
-            gnd = sis_rground(0, r);
+            gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
@@ -1041,7 +1041,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
             sis_rbab2(mem, slot, r);
-            gnd = sis_rground(0, r);
+            gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
@@ -1099,7 +1099,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                       (uint32_t)((int32_t)pick << 16));
             cl_put32(mem, slot + 0x10u, 0x2B00000u);
             sis_rbab2(mem, slot, r);
-            gnd = sis_rground(0, r);
+            gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             cl_put32(mem, CL_UNK_0C, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
@@ -1146,7 +1146,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
             sis_rbab2(mem, slot, r);
-            gnd = sis_rground(0, r);
+            gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;

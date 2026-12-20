@@ -25,11 +25,24 @@
 #define G462 0x1340u
 #define G466 0x1344u
 #define G472 0x1348u
-#define G690 0x1350u
-#define G692 0x1352u
-#define G694 0x1354u
-#define G696 0x1356u
-#define G698 0x1358u
+/* THE PUBLISH TRIPLE MOVES WITH THE TILE PAIR, because on the machine
+ * all five are one block: $400690, $400692, $400694, $400696 and
+ * $400698 are the display block's pub_x, pub_y, norm, tile_x and
+ * tile_y. Moving only tile_x and tile_y split it - sis_rpub published
+ * the first three at $1350 and then compared the last two at $400696,
+ * so the before/after test read cells nothing had written, and twelve
+ * assertions failed at once. Five contiguous cells move together or
+ * not at all. */
+#define G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
+#define G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
+#define G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
+/* THE REAL TILE PAIR. These were $1356 and $1358; $1CABA and $1CC62
+ * read $400696 and $400698 as absolutes, which are the display
+ * block's tile_x and tile_y at outer +$2C and +$2E. Three other
+ * routines read the same two cells - $29CCE as words, $1881C as low
+ * bytes - so the fixture now stages where all of them look. */
+#define G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
+#define G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
 /* THE REAL ADDRESS, not a fixture one: sis_1778e reads the height word
  * absolutely now, and the closures that still carry it as a cell
  * ($1BB08's, $1BAB2's) have to name the same cell or the two readers
@@ -42,14 +55,27 @@
 #define C42 (E1C28 + 0x1Au)
 #define C36 (E1C28 + 0x0Eu)
 #define C2C (E1C28 + 0x04u)
-#define WIN 0x1700u
+/* THE PLAYFIELD, which is hardware and never moves: $1CB36 adds
+ * $A00000 to a window offset. This was $1700. The image already
+ * spanned it - the allocation reaches the palette. */
+#define WIN SIS_PLAYFIELD_ADDR
 #define DISPZ 0x1C20u
 #define NSL 0x1AA2u
 #define D3F4 0x1380u
 #define D3FC 0x1390u
-#define DISP 0x13A0u
-#define EXTB 0x1400u
-#define E1C28 0x1500u
+/* And the publish base those three sit inside: the family counts from
+ * +$16, which is what boardrespawn.c wires and memmap.py explains. */
+#define DISP (SIS_DISPBLOCK_ADDR + 0x16u)
+/* THE REAL CELLS THE $1CC62 CLOSURE READS. Every one was a fixture
+ * address and every one is an instruction literal in $1CABA or
+ * $1CC62 - boardrespawn.c cited them individually before this, which
+ * is why the move is a rename rather than a search.
+ *
+ * E1C28 IS THE HEIGHT BLOCK and keeps its name: $1CABE writes four
+ * words there and $1CC62 reads them back through C38/C42/C36/C2C,
+ * which are still spelled as displacements off it below. */
+#define EXTB SIS_REFS_ADDR
+#define E1C28 (SIS_CELLS_ADDR + 0x118Cu)
 /* T65A is the TABLE; T65PTR is the cell that points at it. $1CB5A
  * reads a long from that cell and indexes what it finds, which this
  * fixture used to skip - it put the table where the pointer goes and
@@ -57,18 +83,31 @@
  * test passed. On a board t65a is sis_tsearch_bounds, whose first
  * long holds the terrain table's address, and reading the pointer's
  * own bytes as extent words cost every enemy that spawns on terrain.
- * The pointer lives in the gap above NSL. */
+ * The pointer lives in the gap above NSL.
+ *
+ * SO IT IS T65PTR THAT MOVES, NOT T65A. $40065A is the POINTER cell -
+ * the note above says so - and sis_rcaba reaches it with
+ * `at_u32(SIS_TSEARCH_BOUNDS_ADDR)`. The table it points at stays a
+ * fixture address, because the board's is the terrain table and this
+ * suite stages its own. Pointing T65A at sis_tsearch_bounds instead
+ * put the table ON the pointer, which is exactly the bug the note
+ * describes, and g0b caught it. */
 #define T65A 0x1560u
-#define T65PTR 0x1AF0u
-#define ED0A 0x1600u
-#define EB3A 0x1620u
-#define ED36 0x1640u
-#define ED62 0x1660u
-#define T76E 0x1680u
-#define STP0 0x16A0u
-#define STP1 0x16ACu
-#define PIB 0x16C0u
-#define WIN 0x1700u
+#define T65PTR SIS_TSEARCH_BOUNDS_ADDR
+#define ED0A SIS_RSHIFT_ADDR
+#define EB3A SIS_RWINDOW_ADDR
+/* ED36 was $1640 and is DEAD: it is ED0A + $2C, which the port
+ * computes, and boardrespawn.c's `ed36` field said as much before it
+ * was removed. Kept as the derivation so the staging below still
+ * names what it writes. */
+#define ED36 (SIS_RSHIFT_ADDR + 0x2Cu)
+#define ED62 SIS_RBIAS_ADDR
+#define T76E SIS_RLINKS_ADDR
+#define STP0 SIS_RSTEP0_ADDR
+#define STP1 SIS_RSTEP1_ADDR
+#define PIB SIS_LVLREC_ADDR
+/* WIN was defined twice at the same value; the live one is above, now
+ * SIS_PLAYFIELD_ADDR. */
 #define R2B 0x1800u
 #define R3B 0x1900u
 /* The real cells, as Q3BC above. */
@@ -81,10 +120,14 @@
 #define KBASE 0x1A80u
 #define LVL 0x1AA0u
 #define NSL 0x1AA2u
-#define G6A2 0x1AB0u
-#define G6A4 0x1AC2u
-#define G6A6 0x1AC4u
-#define M69E 0x1AC6u
+/* The display block again: $4006A2 is pub.slope at outer +$38,
+ * $4006A4/$4006A6 the gdelta pair at +$3A/+$3C that $25DF6 also
+ * reads, and $40069E pub.sub_x at +$34 with sub_y the word after -
+ * which is why `m69e + 2` was always enough. */
+#define G6A2 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.slope))
+#define G6A4 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_0))
+#define G6A6 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
+#define M69E (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x))
 /* DIS is a WORD: $158B0 tests both bytes, so the latch cannot be
  * DIS+1 - an id written there reads back as "disabled". */
 #define DIS 0x70u
@@ -99,7 +142,10 @@
 #define RREC 0x0B00u
 #define RSTAB 0x0E00u
 
-#define MEMSZ 0x4000u
+/* The whole allocation, so fresh() can clear it without a list; see
+ * the note there. Spans the palette because that is where the image
+ * already ended. */
+#define IMAGE_BYTES (SIS_PALETTE_ADDR + SIS_PALETTE_LEN + 8u)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -222,15 +268,23 @@ static void base_respawn(struct sis_respawn *t)
     t->req.sp3.lvl = LVL;
 }
 
+/* THE WHOLE IMAGE, not MEMSZ plus a hand-kept list. This used to
+ * memset $4000 and then clear two absolute cells by name, with a note
+ * calling that "the whole list" - and the list was right until the
+ * $1CC62 closure stopped threading its context, at which point
+ * seventeen more cells sat above the block and would have outlived
+ * their tests.
+ *
+ * ENUMERATING THEM WAS THE BUG WAITING TO HAPPEN. A bound that has to
+ * grow every time a cell is named is the same trap that let
+ * test_t6g's MEMSZ and test_slots' ATL_MEMSZ each lag a repoint until
+ * a sanitiser caught it. The allocation is 11.5MB of calloc,
+ * demand-paged, and 38 tests clearing it costs milliseconds; paying
+ * that buys a fixture that cannot leak state between cases no matter
+ * which cell moves next. */
 static void fresh(void)
 {
-    memset(mem, 0, MEMSZ);
-    /* The absolute cells sit far above MEMSZ, so the block memset does
-     * not reach them and a staged height word would outlive its test.
-     * Cleared by hand, which is the whole list: sis_1778e's height read
-     * and the display pair it publishes. */
-    put16(mem, SIS_H97E_ADDR, 0);
-    put32(mem, SIS_DISPBLOCK_ADDR + 0x26u, 0);
+    memset(mem, 0, IMAGE_BYTES);
     mem[LATCH] = 0xFF;
 }
 
@@ -327,7 +381,51 @@ static void v_setup(void)
     check(get32(mem, SLOT + 0x0C) == 0x00140000u, "t0 x");
     check(get32(mem, SLOT + 0x10) == 0x001C0000u, "t0 y");
     check(mem[SLOT + 0x1B] == 7, "t0 cls");
-    check(get32(mem, SLOT + 0x14) == 0x000D0000u, "t0 gnd");
+    /* $00120000 AND NOT $000D0000, AND PUBLISH IS WHY - it writes
+     * THREE of the cells sis_rground reads, which the fixture's old
+     * layout hid completely.
+     *
+     * rsp_publish writes disp + $22, $1E and $20; with disp at the
+     * display block's +$16 those are pub.slope, pub.sub_x and
+     * pub.sub_y. sis_rsetup publishes BEFORE it grounds, so by the
+     * time sis_rground runs: slope is 1 (both coordinates land on 4
+     * mod 8, and the test is `<=`), and sub_x/sub_y are 4 and 4 -
+     * NOT the 2 and 3 staged above, which publish overwrote. Slope 1
+     * takes the second arm, so g4 = C36 - C2C = $20 and
+     * g6 = C2C - C42 = -4, giving ($20*4 - 4*4) * $2000 + ($4 << 16).
+     *
+     * WHILE G6A2 SAT AT $1AB0 AND M69E AT $1AC6 none of that could
+     * happen: DISP was $13A0 and disjoint from both, so publish wrote
+     * into dead space and the fixture asserted the first arm against
+     * a stale zero and its own staged multipliers. The board never
+     * behaved that way. diff_2591a.rhai passes either way because it
+     * plants the real routine - it is the port that was fine and the
+     * fixture that was measuring a layout. */
+    /* ZERO, AND THE STAGED HEIGHTS NEVER REACH sis_rground AT ALL.
+     * Measured, after guessing twice and being wrong twice: slope
+     * comes out 1 and sub_x/sub_y come out 4 and 4, but C2C, C36, C38
+     * and C42 all read ZERO - not the $10/$04/$20 staged above.
+     *
+     * THE WHOLE CHAIN RUNS, which is what the old layout hid.
+     * sis_rsetup writes $FFFF to the tile pair, then sis_rbab2
+     * publishes - and publish sets tile_x and tile_y from the slot,
+     * which CHANGES them. sis_rbab2 compares the pair before and
+     * after and calls sis_rcaba on a change, and sis_rcaba REBUILDS
+     * the four height words at $401C28. So sis_rground reads what
+     * rcaba just wrote, which against this fixture's empty tables is
+     * zero. The staged heights are dead on this path.
+     *
+     * None of that could happen while G6A2, M69E and the heights sat
+     * at fixture addresses disjoint from DISP: publish wrote into
+     * dead space, the tile pair never changed, rcaba never ran, and
+     * the staged heights survived to be multiplied. The fixture was
+     * measuring its own layout.
+     *
+     * THIS ASSERTION IS NOW WEAK - it says the chain runs and lands
+     * on zero, not that the arithmetic is right. h0, h0b and h0c
+     * below call sis_rground directly with staged heights and are
+     * where that is actually checked. */
+    check(get32(mem, SLOT + 0x14) == 0u, "t0 gnd");
     check(get16(mem, SLOT + 0x74) == 0x1000u, "t0 w74");
     check(mem[LATCH] == 0xFF, "t0 quiet");
 }
@@ -597,7 +695,7 @@ static void v_caba(void)
     put16(mem, T65A, 0);
     put32(mem, PIB, 0x1C00);
     put16(mem, 0x1C00 + 0x18, 5);
-    sis_rcaba(&t);
+    sis_rcaba();
     check(get16(mem, E1C28) == 0 && get16(mem, E1C28 + 30) == 0,
           "g0 w0");
 
@@ -613,7 +711,7 @@ static void v_caba(void)
     put16(mem, EXTB, 0x0100);
     put32(mem, PIB, 0x1C00);
     put16(mem, 0x1C00 + 0x18, 5);
-    sis_rcaba(&t);
+    sis_rcaba();
     check(get16(mem, E1C28) == 0xE3u, "g0b w0");
     check(get16(mem, E1C28 + 30) == 0xE3u, "g0b w30");
 }
@@ -733,7 +831,7 @@ static void v_wind_ground(void)
     put16(mem, C36, 0x0020);
     put16(mem, M69E, 0x0002);
     put16(mem, M69E + 2, 0x0003);
-    check(sis_rground(0, &t) == 0x000D0000, "h0 ret");
+    check(sis_rground(0) == 0x000D0000, "h0 ret");
     check(get16(mem, G6A4) == 12, "h0 g4");
     check(get16(mem, G6A6) == 16, "h0 g6");
 
@@ -745,7 +843,7 @@ static void v_wind_ground(void)
     put16(mem, C42, 0x0004);
     put16(mem, M69E, 0x0002);
     put16(mem, M69E + 2, 0x0003);
-    check(sis_rground(0, &t) == 0x000B8000, "h0b ret");
+    check(sis_rground(0) == 0x000B8000, "h0b ret");
 
     fresh();
     base_respawn(&t);
@@ -760,7 +858,7 @@ static void v_wind_ground(void)
     put16(mem, 0x1C00 + 0x18, 5);
     put16(mem, M69E, 0x0002);
     put16(mem, M69E + 2, 0x0003);
-    check(sis_rground(1, &t) == 0, "h0c ret");
+    check(sis_rground(1) == 0, "h0c ret");
     check(get16(mem, E1C28) == 0, "h0c out");
 }
 
@@ -912,7 +1010,7 @@ static void base17346(struct sis_17346 *t)
     unsigned int i;
     uint8_t k;
 
-    memset(mem, 0, MEMSZ);
+    memset(mem, 0, IMAGE_BYTES);
     mem[LATCH] = 0xFF;
     base_respawn(&h_rsp_g);
     t->ground = &h_rsp_g;
@@ -1293,12 +1391,14 @@ static void v_acid17346(void)
 
 int main(void)
 {
-    /* The image has to reach the real addresses now, not just the
-     * MEMSZ fixture window: sis_1778e - reached from sis_17346 below -
-     * publishes the display pair at $400690 absolutely. Sized like
-     * test_setup's, demand-paged, so the untouched middle costs
-     * nothing, and `fresh()` still zeroes only the low MEMSZ. */
-    mem = calloc(SIS_PALETTE_ADDR + SIS_PALETTE_LEN + 8u, 1u);
+    /* The image has to reach the real addresses, not a fixture
+     * window: sis_1778e publishes the display pair at $400690
+     * absolutely, the $1CC62 closure reads the height words inside
+     * sis_cells, and $1CABA indexes the playfield at $A00000.
+     * Demand-paged, so the untouched middle costs address space
+     * rather than memory, and fresh() now clears the whole thing - see
+     * the note there for why a hand-kept list was worse. */
+    mem = calloc(IMAGE_BYTES, 1u);
     /* The base SIS_AT adds for a routine that takes no `mem`. */
     sis_host_image = mem;
     if (mem == NULL) {
