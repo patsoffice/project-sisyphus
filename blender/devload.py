@@ -61,8 +61,12 @@ def demo():
 
     obj = bpy.context.view_layer.objects.active
     params = scene.sis_level.as_params()
+    # CLAMPED AT ZERO because the corner rows overhang the cells by one
+    # at each end, so the first is row -1, and Python floors -1 // 4 to
+    # -1 rather than toward zero. Unclamped, the demo grew a lip hanging
+    # below the field, which looked like a lattice bug and was not one.
     heights = [
-        (row // DEMO_ROWS_PER_STEP) * DEMO_STEP_HEIGHT
+        max(0, (row // DEMO_ROWS_PER_STEP) * DEMO_STEP_HEIGHT)
         for row, _k in lattice.corners(params)
     ]
     mesh.write_heights(obj, heights)
