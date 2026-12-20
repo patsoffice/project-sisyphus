@@ -15,12 +15,19 @@
 
 /* THE PRESUPPORT BASES. sis_supflags takes no arguments, so its two
  * cells are wherever the map puts them: the display block, and the
- * extents at SIS_CELLS_ADDR + $118C, which is $401C28 and the same
- * table sis_support reaches as `t0`. SF_ORDER is the support order
- * table, which sis_support still takes as an argument and which the
- * integration block below stages just above the extents. */
+ * extents at SIS_CELLS_ADDR + $118C, which is $401C28.
+ *
+ * SF_T0 IS A ROM ADDRESS AND THAT IS THE POINT. sis_support ranks a
+ * direction by a byte from the table $165C6 and $165D6 load as the
+ * immediate $2398C. This fixture used to stage those eight bytes at
+ * SF_EXT instead, because the port read them from there - so the
+ * fixture and the port agreed with each other and not with the ROM,
+ * and every `sup` vector passed while the board read scratch memory.
+ * Staging at the ROM's own address is what stops the pair agreeing
+ * privately. */
 #define SF_DISP SIS_DISPBLOCK_ADDR
 #define SF_EXT (SIS_CELLS_ADDR + 0x118Cu)
+#define SF_T0 SIS_SUPPORT_RANK_ADDR
 #define SF_ORDER (SF_EXT + 0x20u)
 #define SF_IMAGE (SF_ORDER + 0x20u)
 
@@ -2895,7 +2902,7 @@ int main(void)
            zero theirs with memset set it there; this one stages with
            sup_base instead. */
         for (i = 0; i < 8; i++) {
-        sup_base(mem, SF_DISP, slot, SF_EXT);
+        sup_base(mem, SF_DISP, slot, SF_T0);
             mem[SF_DISP + bits[i].foff] = bits[i].fval;
             put16(mem, SF_DISP + 0x34, bits[i].g9e);
             put16(mem, SF_DISP + 0x36, bits[i].ga0);
@@ -2918,7 +2925,7 @@ int main(void)
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        sup_base(mem, SF_DISP, slot, SF_EXT);
+        sup_base(mem, SF_DISP, slot, SF_T0);
         mem[SF_DISP + 0x02] = 1;
         mem[SF_DISP + 0x04] = 1;
         put16(mem, SF_DISP + 0x34, 2);
@@ -2938,7 +2945,7 @@ int main(void)
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        sup_base(mem, SF_DISP, slot, SF_EXT);
+        sup_base(mem, SF_DISP, slot, SF_T0);
         mem[SF_DISP + 0x02] = 1;
         put16(mem, SF_DISP + 0x34, 2);
         put16(mem, SF_DISP + 0x36, 0);
@@ -2955,7 +2962,7 @@ int main(void)
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        sup_base(mem, SF_DISP, slot, SF_EXT);
+        sup_base(mem, SF_DISP, slot, SF_T0);
         mem[SF_DISP + 0x02] = 1;
         put16(mem, SF_DISP + 0x34, 2);
         put16(mem, SF_DISP + 0x36, 0);
@@ -2972,7 +2979,7 @@ int main(void)
         static uint8_t slot[0x100];
 
         /* sis_support reaches sis_sound, which takes no `mem`. */
-        sup_base(mem, SF_DISP, slot, SF_EXT);
+        sup_base(mem, SF_DISP, slot, SF_T0);
         slot[0x58] = 0x41;
         put32(slot, 0x14, 0x170000u);
         put32(slot, 0x08, 0xDEAD0000u);
@@ -2991,7 +2998,7 @@ int main(void)
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        sup_base(mem, SF_DISP, slot, SF_EXT);
+        sup_base(mem, SF_DISP, slot, SF_T0);
         slot[0x58] = 0x41;
         put32(slot, 0x14, 0x110000u);
         put32(slot, 0x08, 0xDEAD0000u);
@@ -3008,7 +3015,7 @@ int main(void)
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        sup_base(mem, SF_DISP, slot, SF_EXT);
+        sup_base(mem, SF_DISP, slot, SF_T0);
         slot[0x58] = 0x41;
         slot[0x36] = 2;
         put32(slot, 0x08, 0x12340000u);
@@ -3026,7 +3033,7 @@ int main(void)
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        sup_base(mem, SF_DISP, slot, SF_EXT);
+        sup_base(mem, SF_DISP, slot, SF_T0);
         mem[SF_DISP + 0x02] = 1;
         put16(mem, SF_DISP + 0x34, 2);
         put16(mem, SF_DISP + 0x36, 0);
@@ -3047,7 +3054,7 @@ int main(void)
 
         /* sis_support reaches its cells through SIS_AT now that it
          * has no `mem`, so the image pointer must be live. */
-        sup_base(mem, SF_DISP, slot, SF_EXT);
+        sup_base(mem, SF_DISP, slot, SF_T0);
         mem[SF_DISP + 0x02] = 1;
         put16(mem, SF_DISP + 0x34, 2);
         put16(mem, SF_DISP + 0x36, 0);
@@ -4303,15 +4310,18 @@ int main(void)
         sis_supflags();
         check(mem[SF_DISP + 0x02] == 1, "integ flag");
         check(get16(mem, SF_DISP + 0x0A) == 1, "integ height");
-        /* THE ORDER BYTES GO OVER THE EXTENTS, because on the board
-         * they ARE the extents: $16112 loads $401C28 into A1 and
-         * sis_supflags reads the same cell. This block used to stage
-         * them apart only because the context let sis_support be
-         * pointed somewhere else, and nothing on a real machine does
-         * that. Written after supflags has read the words, which is
-         * the order the ROM reaches them in too. */
+        /* THE ORDER BYTES GO AT $2398C, WHERE THE ROM KEEPS THEM, and
+         * NOT over the extents. This block used to write them to
+         * SF_EXT under the claim that "on the board they ARE the
+         * extents: $16112 loads $401C28 into A1". That was wrong twice:
+         * $165C6 and $165D6 load the rank table as the immediate
+         * $2398C, and A1 in this routine holds `best` - `movea.w D7w,A1`
+         * at $16484 - never a table. Staging over the extents made the
+         * fixture agree with a port that read $401C28, which is RAM the
+         * stack spills into, so the vector passed and the board read
+         * scratch. */
         for (k = 0; k < 8; k++)
-            mem[SF_EXT + k] = order[k];
+            mem[SF_T0 + k] = order[k];
         slot[0x58] = 0x12;
         put32(slot, 0x14, 0x100000u);
         sis_support((struct sis_player_rec *)slot, 0x100000);

@@ -234,6 +234,41 @@ CELLS = [
         "that indexing's reach, not a measured extent.",
     ),
     (
+        "sis_support_rank",
+        0x2398C,
+        6,
+        ROM,
+        "SHAPE: const int8_t[6] = { 0, 0, 1, 2, 4, 0 }, read one signed "
+        "byte at a time and sign-extended with an ext.w. The port has to "
+        "carry these bytes verbatim, because our cartridge supplies its "
+        "own ROM and nothing else in the image produces them. "
+        "The support rank $160F6 ranks a direction by, SMALLEST WINS: "
+        "the loop keeps the candidate whose byte is lowest and then "
+        "takes the chosen edge's height less that byte as the amount to "
+        "raise the record's +$14. So 0 is a sub-tile dead on an edge's "
+        "centre and 4 is the furthest off it, which is why the live "
+        "values ramp 0,0,1,2,4. "
+        "ONE READER, BOTH ITS OWN IMMEDIATES: $165C6 and $165D6 each do "
+        "`movea.l #$0002398C,a0` then `move.b (0,a0,d0w)`, and no other "
+        "function in the cartridge references the address - a private "
+        "lookup table rather than a shared one, which is also why it is "
+        "not a struct: a scalar sub-tile indexes it, there is no stride "
+        "and no record. "
+        "THE EXTENT IS SIX AND THE INDEXING REACHES FIVE. Both arms of "
+        "the pick index a value already proven under 5, so only $2398C "
+        "through $23990 can be read; Ghidra attributes a read to $23991 "
+        "as well, and the sixth byte is taken here rather than argued "
+        "away, since a read off the end costs more than a spare byte. "
+        "The word run at $23992 is NOT part of this: it has no xref at "
+        "all and belongs to something else. "
+        "WHY IT IS WRITTEN DOWN AT ALL: slots.c spelled this table as "
+        "SIS_CELLS_ADDR + $118C, which is $401C28 - RAM, and the block "
+        "$1CABA writes - so the rank came from whatever the stack had "
+        "left there. test_slots.c staged the same eight bytes at the "
+        "same wrong address, so the fixture and the port agreed with "
+        "each other and not with the ROM.",
+    ),
+    (
         "sis_awarddelta",
         0x23CD4,
         0x22,

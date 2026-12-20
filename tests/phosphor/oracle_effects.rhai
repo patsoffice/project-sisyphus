@@ -120,6 +120,18 @@ const SENTINEL = 0x3FFFFE;
 // the board says $A02000 is the motion-object list. Had the ranges been
 // built from our own names, the sprites would have been left out of the
 // comparison by believing a porter-invented label.
+// $401C28 IS NOT SAFE TO COMPARE, AND IT WAS TRIED. $1CABA's output
+// block lives there - boardrespawn.c's `.outb`, which $1CC62 reads to
+// produce the ground a record is placed at - so a window for it was
+// added here to give the height walker a row at all; without one it
+// reported 1796 calls that "wrote nothing".
+//
+// THE GAME'S STACK REACHES INTO IT. A $286EE probe spilled from
+// $401D0C down to $401C96 on an ordinary call chain, and both sides of
+// a comparison run on that stack, so two runs' differing spills read
+// as a divergence. There is no fixed window that separates the block
+// from the stack, and a gate that cries wolf is worse than one that is
+// quiet: the band above $401B00 stays excluded whole.
 const STACK_LO = 0x401B00;
 const PLAY_LO = 0xA00000;
 const PLAY_HI = 0xA04000;
@@ -245,6 +257,16 @@ let rows = [
         // The display-list sort's per-record publish. The densest of
         // the six: six cells in the drive array at $400A9C on every
         // call, 300 of 300 scanned.
+        //
+        // $1CABA HAS NO ROW HERE AND CANNOT HAVE ONE. The height walker
+        // writes nothing but its output block at $401C28 - above the
+        // stack floor - so a window was opened for it and had to be
+        // closed again: the game's stack spills into that same block
+        // ($286EE reached $401C96 from $401D0C), and both sides of this
+        // comparison run on that stack. Its correctness was established
+        // the other way instead, by planting Atari's entry against ours
+        // on a --no-entry-patch image, where neither side's spills are
+        // compared. See the note at STACK_LO.
         "name": "18DCA", "at": 0x18DCA, "port": "sis_18dca",
         "nargs": 0, "from": 1330, "probes": 60,
         "density": "300 of 300 calls write from frame 1341",

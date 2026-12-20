@@ -2124,11 +2124,26 @@ static int support_marble_class(int c)
  * has 34K of its 128K. game.elf will not link at this size, which
  * is project-sisyphus-d5wu and not this function's problem. */
 __attribute__((optimize("O2")))
-/* The extent table, which $16112 loads into A1 and then takes +$8,
- * +$10 and +$18 off for the three sibling scans. The SAME table
- * sis_supflags reads, which is why both spell it this way rather than
- * as a bare $401C28. */
-#define SUPPORT_T0 (SIS_CELLS_ADDR + 0x118Cu)
+/* THE SUPPORT-RANK TABLE IS IN ROM, AND THIS NAMED THE WRONG THING.
+ * $165C6 and $165D6 each load it as an immediate - `movea.l #0x2398c,A0`
+ * followed by `move.b (0,A0,D0w)` - so the byte the loop ranks a
+ * direction by comes from $2398C in the cartridge, indexed by the
+ * sub-tile 0 to 7.
+ *
+ * IT USED TO READ `SIS_CELLS_ADDR + $118C`, which is $401C28: RAM, and
+ * specifically the $1CABA height block. The note here claimed that was
+ * "the extent table $16112 loads into A1", but A1 in this routine holds
+ * `best` - `movea.w D7w,A1` at $16484 - and never a table. So the rank
+ * lookup indexed scratch memory whose contents depend on how deep the
+ * stack happened to be.
+ *
+ * WHAT IT COST: at frame 2155 of the tube recording the garbage byte
+ * read -120 where the ROM's table gives a value that loses the compare,
+ * so `besth - best` came out +120 instead of <= 0 and the marble's
+ * ground at +$14 jumped $3F88 -> $4000 - up, by the height of the tube
+ * it should have gone down. The ROM leaves the cell alone on that call.
+ * Every host vector passed because they stage this table themselves. */
+#define SUPPORT_T0 SIS_SUPPORT_RANK_ADDR
 
 void sis_support(struct sis_player_rec *slot, int32_t ground)
 {
