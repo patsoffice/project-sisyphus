@@ -13,7 +13,7 @@ This file is what did not finish.
 | routine | redirect | planted cost | ab_sub row |
 | --- | --- | --- | --- |
 | `$29CCE` | yes | **0.77x** | **60 calls agree** |
-| `$1CD00` | yes | **0.84x** | no — see below |
+| `$1CD00` | yes | **0.84x** | none possible — caller migrated |
 | `$15BD0` | yes | **0.97x** | no — stand-in latch |
 | `$25E7C` | yes | **0.98x** | **60 calls agree** |
 | `$1BC88` | yes | **1.01x** | **60 calls agree** |
@@ -78,21 +78,42 @@ write the level word (and `sis_ram_760`) before planting, both become
 measurable without any recording at all. That is a harness change, not
 a port change, and it is the cheapest remaining win in this file.
 
-## What a recording would add
+## A row dies when its caller migrates, and that is the design
 
-Not a blocker for anything now — every routine here is substituted and
-cost-measured except where the gate above prevents it — but an
-`ab_sub` row is still the strongest instrument available, and four
-routines cannot have one until a session reaches them:
+`ab_sub` pairs calls at the ROM entry. Once a CALLER is substituted it
+reaches its callees as C calls inside ROM3, so the callee's shim entry
+stops being entered and there is nothing left to pair — the control
+still enters it, our side does not. **That is coverage migrating to
+the caller, not coverage lost**, and a row going to zero calls on a
+routine whose callers have landed is the expected outcome rather than
+a regression. `docs/board-instruments.md` has the mechanism at length
+under "Why ab_sub rows retire"; `$15D10` retiring when `$160D4` landed
+is the worked example.
 
-- **A tube run** would reach `$1CD00`. Its only caller runs in every
-  session, but all eight call sites sit behind a marble going through
-  a tube, and `docs/reachability-census.md` records that none of the
-  four recordings on disk leaves level 1 — it also says a run reaching
-  a state none of them do is the next one worth making.
-- **Any run with input** reaches `$25DF6`, which is behind
+Two routines here are already past that line, and no recording changes
+either:
+
+- **`$1CD00`** — its only caller is `$29CCE`, substituted. A tube run
+  would let the control enter it and give our side nothing to pair.
+  `$29CCE`'s own row covers this code now.
+- **`$2648C`** — same caller, same reason, which is why it has no
+  redirect at all.
+
+## What a recording would still add
+
+Not a blocker — every routine here is substituted and cost-measured
+except where the level gate prevents it — but three routines could
+carry an `ab_sub` row once a session reaches them, because their
+caller `$121B8` is NOT substituted and still enters them at the ROM
+entry:
+
+- **Any run with input** reaches `$25DF6`, behind
   `primary && state390 != 1`.
-- **A level 2, 3 or 5 run** reaches `$175C8` and `$1881C` doing work.
+- **A level 2 or 5 run** reaches `$175C8` doing work; **a level 3 run
+  with `sis_ram_760` armed** reaches `$1881C`.
+
+When `$121B8` is itself substituted, those three rows go away too, and
+by then its row is the one that matters.
 
 No Marble Madness recording is on disk — `**/*.inp` across `~/ws`
 finds only `gyruss.inp`.
