@@ -50,10 +50,24 @@
               toolchain.gcc
               toolchain.binutils
               pkgs.gnumake
-              # Rust toolchain for running Phosphor harnesses
-              # (flat-poke boot checks) from this shell.
+              # Rust toolchain. Two consumers now: running Phosphor
+              # harnesses (flat-poke boot checks) from this shell, and
+              # building level-editor/, the standalone level tool,
+              # which has its own cargo workspace at the top level.
+              #
+              # rustfmt and clippy are SEPARATE PACKAGES and both are
+              # required, because `make check-editor` runs
+              # `cargo fmt --check` and `cargo clippy -D warnings` as
+              # part of the gate. Without them here the gate passes
+              # only on a machine whose ambient profile happens to
+              # carry them, which is how it first passed for us: cargo
+              # and rustc came from the store while fmt and clippy came
+              # from /etc/profiles. They track the same nixpkgs pin as
+              # rustc, which is what keeps clippy's driver compatible.
               pkgs.cargo
               pkgs.rustc
+              pkgs.rustfmt
+              pkgs.clippy
               (pkgs.python3.withPackages (ps: [ ps.pillow ]))
               # Node for running marble-love's differential parity
               # harness as a third-signal oracle (its engines need
