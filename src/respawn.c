@@ -73,6 +73,30 @@ static inline void rsp_put32(uint8_t *mem, uint32_t off, uint32_t v)
  * no `mem` and reaches its 21 context cells through membus.h's at_*
  * accessors. The rest of this file still threads a base. */
 
+/* THE LEVEL'S RESPAWN LIST, TYPED. sis_respawntab is six big-endian
+ * ROM longs indexed by the level word, and each points at an array of
+ * struct sis_respawn_pt terminated by a tile_x of $FF.
+ *
+ * WHY THE TABLE ITSELF IS NOT A C ARRAY OF POINTERS. It would be the
+ * better declaration - `const struct sis_respawn_pt *const
+ * sis_respawntab[6]` - and on the board it would even be correct,
+ * because m68k is big-endian and ROM addresses are flat. It does not
+ * survive the host: there the six entries are still big-endian bytes
+ * in a loaded image and an address means an offset into
+ * sis_host_image, so a C pointer read straight out of them would be
+ * byte-swapped and rebased. The entries have to go through rd_be32
+ * and SIS_AT, which is what this does once instead of at each use.
+ *
+ * The LISTS have no such problem - they are plain bytes - so from
+ * here down the walk is a typed record array and not byte indexing. */
+static const struct sis_respawn_pt *rsp_points(int16_t level)
+{
+    uint32_t at = at_u32(SIS_RESPAWNTAB_ADDR +
+                         (uint32_t)(uint16_t)(level * 4));
+
+    return (const struct sis_respawn_pt *)SIS_AT(at);
+}
+
 /* Wrap a computed value to a signed word, as add.w/sub.w do. */
 static int16_t rsp_wrap(int v)
 {
@@ -398,20 +422,18 @@ void sis_rscroll(uint8_t *mem, uint32_t slot, int flag,
 void sis_rnear(const uint8_t *mem, uint32_t slot)
 {
     int16_t s = at_s16(SIS_LEVEL_ADDR);
-    uint32_t tab = at_u32(SIS_RESPAWNTAB_ADDR +
-                          ((uint32_t)(uint16_t)(s * 4)));
     /* The ROM byte is a deliberately signed group id, matching the
      * 68010's move.b/ext.w read of the same field. */
     int16_t c1 = (int8_t)mem[slot + 0x1D]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
     int32_t best = 0x300;
-    uint32_t a3 = tab;
+    const struct sis_respawn_pt *p = rsp_points(s);
 
-    while (mem[a3] != 0xFF) {
-        if ((int16_t)mem[a3 + 2] == c1) {
+    for (; p->tile_x != 0xFF; p++) {
+        if ((int16_t)p->attr == c1) {
             int16_t u5 = rsp_wrap((int)rsp_s16(mem, slot + 0x32) -
-                                  (int)mem[a3]);
+                                  (int)p->tile_x);
             int16_t u6 = rsp_wrap((int)rsp_s16(mem, slot + 0x34) -
-                                  (int)mem[a3 + 1]);
+                                  (int)p->tile_y);
             int32_t m;
             uint16_t up = (uint16_t)(u5 < 0 ? -(int32_t)u5 : u5);
             uint16_t uq = (uint16_t)(u6 < 0 ? -(int32_t)u6 : u6);
@@ -422,27 +444,25 @@ void sis_rnear(const uint8_t *mem, uint32_t slot)
                 m = (int32_t)xq + 3 * (int32_t)(uint16_t)(xp >> 3);
             else
                 m = (int32_t)xp + 3 * (int32_t)(uint16_t)(xq >> 3);
-            if (sis_rprox(mem, slot, (int)(mem[a3] * 8u + 4u),
-                          (int)(mem[a3 + 1] * 8u + 4u), 0x180) == 0 &&
+            if (sis_rprox(mem, slot, (int)(p->tile_x * 8u + 4u),
+                          (int)(p->tile_y * 8u + 4u), 0x180) == 0 &&
                 m < best) {
                 at_put32(SIS_RESPAWN_X_ADDR,
-                         (uint32_t)(mem[a3] * 8u + 4u));
+                         (uint32_t)(p->tile_x * 8u + 4u));
                 at_put32(SIS_RESPAWN_Y_ADDR,
-                         (uint32_t)(mem[a3 + 1] * 8u + 4u));
-                at_putb(SIS_RESPAWN_ATTR_ADDR, mem[a3 + 2]);
+                         (uint32_t)(p->tile_y * 8u + 4u));
+                at_putb(SIS_RESPAWN_ATTR_ADDR, p->attr);
                 best = m;
             }
         }
-        a3 += 4u;
     }
 }
 
 void sis_rfind(const uint8_t *mem, uint32_t slot)
 {
     int16_t s = at_s16(SIS_LEVEL_ADDR);
-    uint32_t tab = at_u32(SIS_RESPAWNTAB_ADDR +
-                          ((uint32_t)(uint16_t)(s * 4)));
-    uint32_t pb = tab;
+    const struct sis_respawn_pt *first = rsp_points(s);
+    const struct sis_respawn_pt *p = first;
     uint8_t u5;
 
     at_put32(SIS_RESPAWN_X_ADDR, 0);
@@ -454,22 +474,27 @@ void sis_rfind(const uint8_t *mem, uint32_t slot)
     sis_rnear(mem, slot);
     if (at_b(SIS_RESPAWN_ATTR_ADDR) != 0xFF)
         return;
-    while (mem[pb] != 0xFF)
-        pb += 4u;
+    /* FORWARD TO THE TERMINATOR, THEN BACKWARDS PAST THE FIRST ENTRY.
+     * $262FC..$26304 find the $FF and $26312 compares against
+     * `first - 1`, so the walk visits every entry in reverse and ends
+     * one BEFORE the array - which is why the bound is a pointer
+     * comparison and not a count. */
+    while (p->tile_x != 0xFF)
+        p++;
     u5 = mem[slot + 0x1D];
     if (u5 != 0)
         u5 = (uint8_t)(u5 - 1u);
-    while (pb != tab - 4u) {
-        if (sis_rprox(mem, slot, (int)(mem[pb] * 8u + 4u),
-                      (int)(mem[pb + 1] * 8u + 4u), 0x180) == 0 &&
-            mem[pb + 2] == u5) {
-            at_put32(SIS_RESPAWN_X_ADDR, (uint32_t)(mem[pb] * 8u + 4u));
+    for (; p != first - 1; p--) {
+        if (sis_rprox(mem, slot, (int)(p->tile_x * 8u + 4u),
+                      (int)(p->tile_y * 8u + 4u), 0x180) == 0 &&
+            p->attr == u5) {
+            at_put32(SIS_RESPAWN_X_ADDR,
+                     (uint32_t)(p->tile_x * 8u + 4u));
             at_put32(SIS_RESPAWN_Y_ADDR,
-                     (uint32_t)(mem[pb + 1] * 8u + 4u));
-            at_putb(SIS_RESPAWN_ATTR_ADDR, mem[pb + 2]);
+                     (uint32_t)(p->tile_y * 8u + 4u));
+            at_putb(SIS_RESPAWN_ATTR_ADDR, p->attr);
             return;
         }
-        pb -= 4u;
     }
 }
 

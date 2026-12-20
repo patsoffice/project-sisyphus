@@ -455,6 +455,30 @@ SIS_CT_ASSERT(sizeof(struct sis_acid_node) == 0x4);
  * pick a sound table, and that word is the LOW HALF of the `order` pack
  * at +$C. So the sound choice is made on the packed scroll low word -
  * the same `lo` sis_18972 just computed - not on a separate cell. */
+/* A RESPAWN POINT. sis_respawntab holds one pointer per level and
+ * each points at an array of these, terminated by a tile_x of $FF.
+ * $262B2 walks one backwards from the terminator and $2637A walks the
+ * same array forwards looking for the nearest match.
+ *
+ * READ OFF THE ROM: the level-0 list at $1F1D8 starts
+ * `0a 16 00 00  16 0a 00 00  0c 1c 00 00`, which is the shape - two
+ * tile coordinates, an attribute and a pad - and every entry in every
+ * list follows it. The coordinates are TILE INDICES: both readers
+ * compute `index * 8 + 4` to get the tile's centre in world units.
+ *
+ * THE ATTRIBUTE IS THE RECORD'S spawn_attr. $2591A copies this byte
+ * to the respawning record's +$1B, which sis_rec_head already calls
+ * spawn_attr, and $262B2 only accepts an entry whose attribute
+ * matches the record's own +$1D less one. */
+struct sis_respawn_pt {
+    uint8_t tile_x;         /* +$0  $FF terminates the array */
+    uint8_t tile_y;         /* +$1 */
+    uint8_t attr;           /* +$2  -> the record's spawn_attr */
+    uint8_t pad;            /* +$3  zero in every entry read */
+};
+
+SIS_CT_ASSERT(sizeof(struct sis_respawn_pt) == 4);
+
 /* A PLANE, and $1CD00 is the only reader. sis_planetab holds one
  * pointer per group and the groups are arrays of these on a $10
  * stride, walked until the terminator bit in the first word.
