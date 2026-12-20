@@ -7,10 +7,11 @@
 
 use std::sync::{Arc, Mutex};
 
+use base64::Engine as _;
 use level_editor_core::format;
 use level_editor_core::lattice::{self, Cell, Corner};
 use level_editor_core::level::Level;
-use level_editor_core::render;
+use level_editor_core::{png, raycast, render};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, ServerCapabilities, ServerConfig};
@@ -385,6 +386,59 @@ impl LevelServer {
         *level = loaded;
         Self::json(&self.info(&level))
     }
+
+    #[tool(
+        description = "Ray cast the level to a PNG and return the image: an orthographic 2:1 dimetric view, one directional light, and ambient so a shadow is dark rather than black. Solid cells become surfaces and a skirt wall drops from every rim, since void is absence and the terrain simply stops there. This is a PREVIEW, not the tile pipeline: the eventual atlas renderer may have no cast shadows, because a cell's pixels must be a pure function of its own corner heights or the tile slice cannot dedup."
+    )]
+    async fn render_image(
+        &self,
+        Parameters(a): Parameters<RenderImageArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut opts = raycast::Options::default();
+        if let Some(w) = a.width {
+            opts.width = w;
+        }
+        if let Some(h) = a.height {
+            opts.height = h;
+        }
+        if let Some(v) = a.ambient {
+            opts.ambient = v;
+        }
+        if let Some(v) = a.shadows {
+            opts.shadows = v;
+        }
+        if let Some(v) = a.height_unit {
+            opts.height_unit = v;
+        }
+        if let Some(v) = a.skirt {
+            opts.skirt = v;
+        }
+        if let Some(v) = a.light {
+            if v.len() != 3 {
+                return Err(ErrorData::invalid_params(
+                    format!("light needs three components, got {}", v.len()),
+                    None,
+                ));
+            }
+            opts.light = raycast::Vec3::new(v[0], v[1], v[2]);
+        }
+        // A cap, because the cost is per pixel and a careless request
+        // would otherwise park the server for minutes.
+        if opts.width == 0 || opts.height == 0 || opts.width > 2048 || opts.height > 2048 {
+            return Err(ErrorData::invalid_params(
+                format!("{}x{} is outside 1..2048", opts.width, opts.height),
+                None,
+            ));
+        }
+
+        let level = self.level.lock().unwrap();
+        let image = raycast::render(&level, &opts);
+        let png = png::rgb(image.width, image.height, &image.pixels);
+        Ok(CallToolResult::success(vec![ContentBlock::image(
+            base64::engine::general_purpose::STANDARD.encode(&png),
+            "image/png",
+        )]))
+    }
 }
 
 #[tool_handler(router = self.tool_router)]
@@ -434,4 +488,26 @@ struct SaveOut {
     bytes: usize,
     #[serde(flatten)]
     info: LatticeInfo,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RenderImageArgs {
+    /// Image width in pixels. Default 640.
+    pub width: Option<u32>,
+    /// Image height in pixels. Default 480.
+    pub height: Option<u32>,
+    /// Light with the sun behind a surface, 0 to 1. Default 0.35, and
+    /// not zero: with one light, everything facing away would be the
+    /// background color and the level would read as holes.
+    pub ambient: Option<f64>,
+    /// Cast shadows. Default true.
+    pub shadows: Option<bool>,
+    /// Where the light comes FROM, as x, y, z in world space.
+    pub light: Option<Vec<f64>>,
+    /// World height one unit of the format's height makes. Default 64,
+    /// the classifier's own band width, and a guess: the real ratio is
+    /// unmeasured.
+    pub height_unit: Option<f64>,
+    /// How far a platform's side wall drops, in cells. Default 3.
+    pub skirt: Option<f64>,
 }

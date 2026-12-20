@@ -125,6 +125,7 @@ fn every_tool_registers() {
             "load".to_string(),
             "new_level".to_string(),
             "render".to_string(),
+            "render_image".to_string(),
             "save".to_string(),
             "set_heights".to_string(),
             "undo".to_string(),
@@ -360,4 +361,70 @@ fn loading_a_file_it_cannot_account_for_is_refused() {
     assert_eq!(info["rows"], 6);
 
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn render_image_returns_a_png() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 14}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({
+            "from_row": 2, "from_col": 4, "rows": 6, "cols": 8, "height": 16384
+        }),
+    );
+
+    let reply = s.call(
+        "render_image",
+        serde_json::json!({"width": 96, "height": 72}),
+    );
+    assert!(reply.get("error").is_none(), "{reply}");
+    let block = &reply["result"]["content"][0];
+    assert_eq!(block["type"], "image");
+    assert_eq!(block["mimeType"], "image/png");
+
+    // The protocol carries it base64; check it decodes to a real PNG
+    // rather than trusting the label.
+    let b64 = block["data"].as_str().expect("image data");
+    let bytes = decode_b64(b64);
+    assert_eq!(&bytes[0..8], b"\x89PNG\r\n\x1a\n", "not a PNG");
+    assert_eq!(&bytes[16..20], &96u32.to_be_bytes());
+    assert_eq!(&bytes[20..24], &72u32.to_be_bytes());
+}
+
+#[test]
+fn an_unreasonable_render_size_is_refused() {
+    // The cost is per pixel, so a careless request would otherwise
+    // park the server for minutes.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 4}));
+    for size in [
+        serde_json::json!({"width": 0}),
+        serde_json::json!({"height": 9000}),
+    ] {
+        let reply = s.call("render_image", size.clone());
+        let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
+        assert!(failed, "expected a refusal for {size}, got {reply}");
+    }
+}
+
+/// Standard base64, decoded without taking a dependency for one test.
+fn decode_b64(text: &str) -> Vec<u8> {
+    const SET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let mut acc: u32 = 0;
+    let mut bits = 0;
+    for ch in text
+        .bytes()
+        .filter(|c| !c.is_ascii_whitespace() && *c != b'=')
+    {
+        let v = SET.iter().position(|c| *c == ch).expect("base64 alphabet") as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    out
 }

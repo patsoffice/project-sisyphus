@@ -1,0 +1,155 @@
+//! Checks for the preview renderer and the PNG it comes out as.
+
+use level_editor_core::lattice::Cell;
+use level_editor_core::level::Level;
+use level_editor_core::{png, raycast};
+
+const H: i16 = 16384;
+
+fn small() -> raycast::Options {
+    raycast::Options {
+        width: 120,
+        height: 90,
+        ..raycast::Options::default()
+    }
+}
+
+fn built() -> Level {
+    let mut level = Level::new(16);
+    level
+        .fill_cells(Cell { row: 2, col: 2 }, 10, 10, H)
+        .unwrap();
+    level
+}
+
+fn brightest(img: &raycast::Image) -> u32 {
+    img.pixels
+        .chunks(3)
+        .map(|p| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]))
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn an_empty_level_renders_as_background() {
+    let img = raycast::render(&Level::new(8), &small());
+    assert_eq!(img.pixels.len(), 120 * 90 * 3);
+    // Every pixel the same, and dark: there is nothing to draw.
+    let first = &img.pixels[0..3];
+    assert!(img.pixels.chunks(3).all(|p| p == first));
+    assert!(
+        first.iter().all(|c| *c < 40),
+        "background is dark: {first:?}"
+    );
+}
+
+#[test]
+fn a_level_with_terrain_draws_something() {
+    let img = raycast::render(&built(), &small());
+    let background = &img.pixels[0..3];
+    let drawn = img.pixels.chunks(3).filter(|p| *p != background).count();
+    assert!(drawn > 500, "only {drawn} pixels drawn");
+}
+
+#[test]
+fn shadows_do_not_darken_every_lit_surface() {
+    // THE REGRESSION, and what it does and does not cover. The bug had
+    // two halves: the top triangles were wound so their normal pointed
+    // DOWN, and the shadow ray was offset along that normal, so the
+    // origin landed inside the surface and every lit pixel shadowed
+    // itself. The whole image fell to exactly the ambient term.
+    //
+    // Teeth-tested, and the result is worth recording: reverting the
+    // offset ALONE leaves this passing, because the corrected winding
+    // makes a normal offset harmless for a top face. Only reverting
+    // both fails it. So this guards the symptom, not each half, and
+    // the offset now runs along the light because that direction is
+    // right whichever way a triangle happens to be wound.
+    let level = built();
+    let lit = raycast::render(&level, &small());
+
+    let mut no_shadow = small();
+    no_shadow.shadows = false;
+    let plain = raycast::render(&level, &no_shadow);
+
+    assert_eq!(
+        brightest(&lit),
+        brightest(&plain),
+        "a surface facing the light must be as bright with shadows on"
+    );
+}
+
+#[test]
+fn ambient_sets_the_floor_and_is_not_black() {
+    // With one light, a surface facing away would otherwise be the
+    // background color and the level would read as holes.
+    let level = built();
+    let mut dim = small();
+    dim.ambient = 0.0;
+    let dark = raycast::render(&level, &dim);
+    let normal = raycast::render(&level, &small());
+    assert!(
+        brightest(&normal) > brightest(&dark),
+        "ambient lifts the image"
+    );
+
+    let mut flat = small();
+    flat.ambient = 1.0;
+    let full = raycast::render(&level, &flat);
+    assert!(
+        brightest(&full) > brightest(&normal),
+        "full ambient is brightest"
+    );
+}
+
+#[test]
+fn a_taller_level_is_not_clipped_by_the_framing() {
+    // The camera frames in its own basis, since a world bounding box
+    // overestimates what an orthographic view must fit for a long
+    // diagonal field, which is the shape a level is.
+    let mut level = Level::new(40);
+    level
+        .fill_cells(Cell { row: 1, col: 1 }, 38, 20, H)
+        .unwrap();
+    let img = raycast::render(&level, &small());
+    let background = img.pixels[0..3].to_vec();
+
+    // Nothing drawn in the outermost ring, so the geometry fits.
+    let w = 120usize;
+    let edge: Vec<&[u8]> = (0..w)
+        .map(|x| &img.pixels[x * 3..x * 3 + 3])
+        .chain((0..w).map(|x| {
+            let at = (89 * w + x) * 3;
+            &img.pixels[at..at + 3]
+        }))
+        .collect();
+    assert!(
+        edge.iter().all(|p| *p == background.as_slice()),
+        "geometry touches the top or bottom edge"
+    );
+}
+
+#[test]
+fn the_png_is_well_formed() {
+    let img = raycast::render(&built(), &small());
+    let bytes = png::rgb(img.width, img.height, &img.pixels);
+
+    assert_eq!(&bytes[0..8], b"\x89PNG\r\n\x1a\n");
+    assert_eq!(&bytes[12..16], b"IHDR");
+    assert_eq!(&bytes[16..20], &120u32.to_be_bytes());
+    assert_eq!(&bytes[20..24], &90u32.to_be_bytes());
+    // 8 bits per channel, color type 2 (truecolor RGB).
+    assert_eq!(&bytes[24..29], &[8, 2, 0, 0, 0]);
+    assert_eq!(&bytes[bytes.len() - 8..bytes.len() - 4], b"IEND");
+
+    // The zlib stream stores rather than compresses, so the payload is
+    // a little larger than the raw scanlines and never smaller.
+    let raw = 90 * (1 + 120 * 3);
+    assert!(bytes.len() > raw, "{} bytes for {raw} raw", bytes.len());
+}
+
+#[test]
+fn the_png_encoder_refuses_a_miscounted_buffer() {
+    let r = std::panic::catch_unwind(|| png::rgb(4, 4, &[0u8; 10]));
+    assert!(r.is_err(), "a short buffer is a caller bug worth hearing");
+}

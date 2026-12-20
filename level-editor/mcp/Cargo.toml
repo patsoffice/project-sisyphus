@@ -30,6 +30,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1"
 clap = { version = "4", features = ["derive"] }
+# Only to hand a rendered PNG back over the protocol, which carries
+# images as base64. The encoder itself is in core and has no deps.
+base64 = "0.22"
 
 [dev-dependencies]
 serde_json = "1"
