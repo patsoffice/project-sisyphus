@@ -211,7 +211,16 @@ struct sis_marble_rec {
     uint8_t unk_1C[2];
     uint8_t clear_1E[4];     /* +$1E  $15B1E zeroes it */
     uint8_t clear_22[4];     /* +$22  $15B1A zeroes it */
-    uint8_t unk_26[0x10];
+    uint8_t unk_26[4];
+    /* A LONG, AND $1CD00 IS THE READER THAT FORCED THE SPLIT. Its
+     * destroy arm takes |ground - this| and compares it against
+     * $100000, so it is a height held in the same units as +$14
+     * rather than a flag or a counter. What WRITES it is not
+     * established, which is why the name says where it lives: the
+     * split exists so the read is a field access instead of an
+     * offset into unk_26. */
+    uint8_t unk_2A[4];       /* +$2A */
+    uint8_t unk_2E[8];
     uint8_t flag36;          /* +$36  $15B0E clears it */
     uint8_t unk_37;
     /* FIVE SLOTS ON THE SAME STRIDE 6 AS A GRAPH NODE, which is why
@@ -256,6 +265,7 @@ struct sis_marble_rec {
 
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_1E) == 0x1E);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_22) == 0x22);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, unk_2A) == 0x2A);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag36) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, trail) == 0x38);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag56) == 0x56);
@@ -445,6 +455,42 @@ SIS_CT_ASSERT(sizeof(struct sis_acid_node) == 0x4);
  * pick a sound table, and that word is the LOW HALF of the `order` pack
  * at +$C. So the sound choice is made on the packed scroll low word -
  * the same `lo` sis_18972 just computed - not on a separate cell. */
+/* A PLANE, and $1CD00 is the only reader. sis_planetab holds one
+ * pointer per group and the groups are arrays of these on a $10
+ * stride, walked until the terminator bit in the first word.
+ *
+ * THE FIRST WORD CARRIES TWO THINGS, which is why it is not just
+ * `nx`. $1CD00 tests `word > 0x800` and, when set, subtracts $1000 to
+ * recover the component and treats the entry as the LAST of its
+ * group - so bit $800 is a terminator flag riding in the x component,
+ * and the component itself is only 12 bits wide. The port keeps the
+ * raw word and does that arithmetic where the ROM does.
+ *
+ * THE THREE COMPONENTS ARE WORDS AND THE REST ARE SIGNED BYTES: the
+ * dot product multiplies the three words by (delta - origin) through
+ * `muls.w`, and the six bounds and three origin offsets are read with
+ * sign-extending byte loads. Widths come from the instructions, not
+ * from guessing. */
+struct sis_plane_rec {
+    uint8_t nx[2];          /* +$00  x component, with bit $800 */
+    uint8_t ny[2];          /* +$02 */
+    uint8_t nz[2];          /* +$04 */
+    uint8_t x_lo;           /* +$06  the three inclusive windows */
+    uint8_t x_hi;           /* +$07 */
+    uint8_t y_lo;           /* +$08 */
+    uint8_t y_hi;           /* +$09 */
+    uint8_t z_lo;           /* +$0A */
+    uint8_t z_hi;           /* +$0B */
+    uint8_t ox;             /* +$0C  the origin the deltas subtract */
+    uint8_t oy;             /* +$0D */
+    uint8_t oz;             /* +$0E */
+    uint8_t unk_0F;
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_plane_rec, x_lo) == 0x06);
+SIS_CT_ASSERT(offsetof(struct sis_plane_rec, ox) == 0x0C);
+SIS_CT_ASSERT(sizeof(struct sis_plane_rec) == 0x10);
+
 struct sis_row_rec {
     uint8_t id;             /* +$0  index within type $29, vs $18 */
     uint8_t pad_1;          /* +$1 */

@@ -327,7 +327,21 @@ void sis_121b8(uint8_t *mem, uint32_t slot,
  * Returns 0 or 1. The killspawn/spawn-4 sub-branch
  * reuses the respawn tables through t->rsp
  * (FUN_0001cd00). */
-int sis_cd00(uint8_t *mem, uint32_t slot, uint32_t rec,
-             uint32_t flag, const struct sis_t6g *t);
+/* THREE REAL ARGUMENTS: `FUN_0001cd00(int *param_1, int param_2,
+ * char param_3)` - the record, the drive record the caller's walk is
+ * on, and the plane-group index. The port took five, and `t` was the
+ * LAST holder of a struct sis_t6g.
+ *
+ * `g690`/`g692`/`g694` are the display block's pub triple and the
+ * save triple is the same block three fields earlier; `base0` is the
+ * `#$00400018`/`#$004000FA` pair, which t6g_isplayer answers; the
+ * sound pair is sis_sound's own; and $24C5E is sis_planetab, already
+ * a map cell. `mem` and `rsp` ride on to $25BAE.
+ *
+ * THE DRIVE RECORD IS READ THROUGH ITS HEAD ONLY - pos_x, pos_y and
+ * ground - which is why the parameter is a head and not the full
+ * struct sis_drive_rec its caller walks. */
+int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
+             uint32_t flag, uint8_t *mem, const struct sis_respawn *rsp);
 
 #endif

@@ -260,6 +260,16 @@ static int bc88_at(uint8_t *img, uint32_t off, const struct sis_t6g *t)
     return sis_bc88((struct sis_marble_rec *)(img + off), img, &t->rsp);
 }
 
+/* $1CD00 by offsets, the same way: the record, the drive record the
+ * caller's walk is on, and the plane-group index. */
+static int cd00_at(uint8_t *img, uint32_t off, uint32_t drv_off,
+                   uint32_t idx, const struct sis_t6g *t)
+{
+    return sis_cd00((struct sis_marble_rec *)(img + off),
+                    (const struct sis_rec_head *)(img + drv_off), idx,
+                    img, &t->rsp);
+}
+
 /* Same shape for $175C8: the record by offset, and the two
  * pass-through arguments sis_rspawn still wants. */
 static int w175c8_at(uint8_t *img, uint32_t off,
@@ -944,7 +954,7 @@ static void v_f0(void)
 
     fresh();
     base_t6g(&t);
-    check(sis_cd00(mem, SLOT, R2B, 0xFF, &t) == 0, "f0 ret");
+    check(cd00_at(mem, SLOT, R2B, 0xFF, &t) == 0, "f0 ret");
     check(get32(mem, SLOT) == 0, "f0 slot");
 }
 
@@ -980,7 +990,7 @@ static void v_f1(void)
     put32(mem, R2B + 0x0C, 0);
     put32(mem, R2B + 0x10, 0);
     put32(mem, R2B + 0x14, 0);
-    check(sis_cd00(mem, SLOT, R2B, 0, &t) == 0, "f1 ret");
+    check(cd00_at(mem, SLOT, R2B, 0, &t) == 0, "f1 ret");
     check(get32(mem, SLOT) == 0, "f1 slot");
 }
 
@@ -999,7 +1009,7 @@ static void v_f2(void)
     put32(mem, SLOT + 4, 6);
     put32(mem, SLOT + 8, 7);
     mem[SLOT + 0x36] = 0;
-    check(sis_cd00(mem, SLOT, R2B, 0, &t) == 0, "f2 ret");
+    check(cd00_at(mem, SLOT, R2B, 0, &t) == 0, "f2 ret");
     check(get32(mem, SLOT) == 0xFFFFFFFBu &&
           get32(mem, SLOT + 4) == 0xFFFFFFFAu &&
           get32(mem, SLOT + 8) == 0xFFFFFFF9u, "f2 neg");
@@ -1024,7 +1034,7 @@ static void v_f3(void)
     put32(mem, SLOT + 4, 0x00200000u);
     put32(mem, SLOT + 8, 0x00300000u);
     mem[SLOT + 0x36] = 0;
-    check(sis_cd00(mem, SLOT, R2B, 0, &t) == 0, "f3 ret");
+    check(cd00_at(mem, SLOT, R2B, 0, &t) == 0, "f3 ret");
     check(get32(mem, SLOT + 0x0C) == 0x01000000u &&
           get32(mem, SLOT + 0x10) == 0 &&
           get32(mem, SLOT + 0x14) == 0, "f3 pub");
@@ -1050,7 +1060,7 @@ static void v_f4(void)
     put32(mem, SLOT + 0x14, 0x100);
     put32(mem, SLOT + 0x2A, 0x100);
     mem[SLOT + 0x36] = 2;
-    check(sis_cd00(mem, SLOT, R2B, 0, &t) == 0, "f4 ret");
+    check(cd00_at(mem, SLOT, R2B, 0, &t) == 0, "f4 ret");
     check(get32(mem, SLOT) == 0xFFFFFFFBu, "f4 neg");
     check(get32(mem, SLOT + 0x0C) == 0x00080000u, "f4 pub");
 }
@@ -1077,7 +1087,7 @@ static void v_f4b(void)
     put16(mem, CNT396, 0);
     put16(mem, CNT394, 5);
     mem[SLOT + 0x19] = 0;
-    check(sis_cd00(mem, SLOT, R2B, 0, &t) == 1, "f4b ret");
+    check(cd00_at(mem, SLOT, R2B, 0, &t) == 1, "f4b ret");
     check(mem[LATCH] == 0x46, "f4b latch");
     check(mem[SLOT + 0x18] == 0, "f4b clear");
 }
@@ -1108,7 +1118,7 @@ static void v_f5(void)
     put16(mem, CNT396, 0);
     put16(mem, CNT394, 5);
     mem[SLOT + 0x19] = 0;
-    check(sis_cd00(mem, SLOT, R2B, 0, &t) == 1, "f5 ret");
+    check(cd00_at(mem, SLOT, R2B, 0, &t) == 1, "f5 ret");
     check(mem[LATCH] == 0x46, "f5 latch");
     check(mem[SLOT + 0x18] == 0, "f5 clear");
     check(mem[QTAB] == 0xFF, "f5 queue");
@@ -1144,7 +1154,7 @@ static void v_f5b(void)
     put16(mem, CNT396, 0);
     put16(mem, CNT394, 5);
     mem[SLOT + 0x19] = 20;
-    check(sis_cd00(mem, SLOT, R2B, 0, &t) == 1, "f5b ret");
+    check(cd00_at(mem, SLOT, R2B, 0, &t) == 1, "f5b ret");
     check(mem[QTAB] == 0xFF && mem[ENT] == 0, "f5b splice");
     check(mem[LATCH] == 0x46, "f5b latch");
 }
@@ -1176,7 +1186,7 @@ static void v_f6(void)
     put32(mem, R2B + 0x10, 0);
     put32(mem, R2B + 0x14, 0);
     put16(mem, CNT394, 5);
-    check(sis_cd00(mem, BASE0, R2B, 0, t) == 1, "f6 ret");
+    check(cd00_at(mem, BASE0, R2B, 0, t) == 1, "f6 ret");
     check(mem[BASE0 + 0x57] == 0x64 && mem[BASE0 + 0x1A] == 4 && get16(mem, BASE0 + 0xD2) == 1u, "f6 spawn");
     check(mem[LATCH] == 0x3D, "f6 latch");
     check(get32(mem, BASE0 + 0x0C) == 0x07FC0000u && get32(mem, BASE0 + 0x10) == 0x00040000u && get32(mem, BASE0 + 0x14) == 0 && mem[BASE0 + 0x18] == 1 && mem[BASE0 + 0x36] == 0, "f6 setup");
@@ -1216,7 +1226,7 @@ static void v_f5c(void)
     put32(mem, T3TAB + 12, 0x0002233Au);
     put16(mem, CNT394, 5);
     mem[SLOT + 0x19] = 0;
-    check(sis_cd00(mem, SLOT, R2B, 0, &t) == 1, "f5c ret");
+    check(cd00_at(mem, SLOT, R2B, 0, &t) == 1, "f5c ret");
     check(get32(mem, BASE0 + 0xBC) == 1000u &&
           mem[CNT39C] == 0x20 &&
           get32(mem, BASE0 + 0xD4) == 0x0002233Au &&
