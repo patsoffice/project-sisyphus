@@ -477,8 +477,14 @@ void sis_1778e(const struct sis_rec_head *slot)
                                      (int)at_u16(SIS_H97E_ADDR) + 0x54 - avg);
     uint32_t v = ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo;
 
-    at_put16(SIS_DISPBLOCK_ADDR + 0x26u, gx);
-    at_put16(SIS_DISPBLOCK_ADDR + 0x28u, gy);
+    /* THROUGH THE STRUCT, NOT THE OFFSET. $400690 and $400692 are
+     * `pub.pub_x` and `pub.pub_y` of struct sis_dispblock, which
+     * records.h annotates as "outer +$26" and "outer +$28" - the two
+     * cells a HUD record's pos pair is copied to and the two sis_pubreq
+     * writes. Spelling them as $26 and $28 said where they are; this
+     * says what they are, and a block that moves takes them with it. */
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), gx);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), gy);
     /* +$28 IS PAST THE HEAD, and it is `clear_28` in both the acid and
      * the actor record - both kinds this routine runs on carry it at
      * that offset, which is why the parameter is the PREFIX and the
@@ -488,8 +494,14 @@ void sis_1778e(const struct sis_rec_head *slot)
      * 0x28). The two say the same thing and measure the same, but the
      * pointer form is a write 40 bytes into a 28-byte field as far as
      * the analyzer can see, and it is right to say so: only the
-     * CALLER's record type knows the cell is there. */
-    at_put32(SIS_OFF(slot) + 0x28u, v);
+     * CALLER's record type knows the cell is there.
+     *
+     * THE OFFSET STILL COMES FROM A STRUCT, which is the part a bare
+     * $28 was getting wrong. records.h asserts clear_28 at $28 in BOTH
+     * kinds this runs on - acid_rec and actor_rec - so naming it here
+     * is what ties the write to the field, and either assert failing
+     * would stop the build rather than moving the write. */
+    at_put32(SIS_OFF(slot) + SIS_ACID_AT(clear_28), v);
 }
 
 /* Acid stepper: velocity step toward the target

@@ -496,6 +496,27 @@ let rows = [
         "density": "attract grants once; the movie grants throughout",
     },
     #{
+        // $1778E publishes a record's point to the display pair and
+        // packs the scroll long into the record's own +$28. Movie-only,
+        // from frame 5099 - the acid records it runs on are a level-3
+        // thing and attract never gets there.
+        //
+        // THREE WRITES AND ALL THREE ARE WITNESSED: the two display
+        // words at sis_dispblock +$26 and +$28, and the long at the
+        // record's +$28. The first two are outside the record, so an
+        // argument-relative witness alone would miss them - which is
+        // exactly what this oracle covers that a routines.rhai row
+        // would not.
+        "name": "1778E",
+        "at": 0x1778E,
+        "port": "sis_1778e",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 5080,
+        "probes": 40,
+        "density": "acid records live on level 3, from about frame 5099",
+    },
+    #{
         // $28232, the fraction banner. ADDED TO LOCALISE A DIVERGENCE
         // $28624's row could only point at, and it did so in one run.
         // That row declares three cells and saw sis_textdesc's first

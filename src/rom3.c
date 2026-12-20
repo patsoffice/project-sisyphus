@@ -142,6 +142,7 @@ void rom3_19692(uint32_t rec);
 void rom3_1973c(uint32_t rec);
 void rom3_198bc(uint32_t rec);
 void rom3_194ba(uint32_t rec);
+void rom3_1778e(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2852,6 +2853,25 @@ __attribute__((section(".rom3_shim"))) void rom3_1973c(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_194ba(uint32_t rec)
 {
     sis_facing((struct sis_t789_rec *)ROM3_SLOT(rec));
+}
+
+/* $1778E: publish a record's point to the display pair and pack the
+ * scroll long back into the record's own +$28.
+ *
+ * THE CHEAPEST SHIM SINCE $121A6, AND NONE OF THE WORK WAS HERE. The
+ * port was already typed on struct sis_rec_head, already took no base,
+ * and already reached sis_dispblock and sis_h97e absolutely - all of
+ * that happened while other routines were being substituted. $17792
+ * agrees on the shape: one record off the stack, and $17796/$1779C
+ * load $400692 and $400690, which are sis_dispblock + $28 and + $26.
+ *
+ * THE PARAMETER IS THE PREFIX ON PURPOSE. It runs on acid records and
+ * on actor records, and +$28 is `clear_28` in both - so the argument is
+ * what the two kinds share and the write is an offset from it, which is
+ * the note at the write itself. */
+__attribute__((section(".rom3_shim"))) void rom3_1778e(uint32_t rec)
+{
+    sis_1778e((const struct sis_rec_head *)ROM3_SLOT(rec));
 }
 
 

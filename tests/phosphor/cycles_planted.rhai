@@ -144,6 +144,16 @@ let rows = [
         "name": "194BA", "at": 0x194BA, "shim": "rom3_194ba",
         "from": 9040, "args": [global::T789_REC],
     },
+    #{
+        /* The point publish. Movie-only, from frame 5099, and the
+         * argument is an ACID record - $401482, seven on a $42 stride -
+         * because that is what dchain.c's caller passes and acid is
+         * live on level 3 where attract never goes. The routine runs on
+         * actor records too; both carry clear_28 at +$28, which is why
+         * its parameter is the shared prefix. */
+        "name": "1778E", "at": 0x1778E, "shim": "rom3_1778e",
+        "from": 5080, "args": [0x401482],
+    },
 ];
 
 let ONLY = "";
