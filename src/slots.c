@@ -2548,44 +2548,55 @@ void sis_bounce(struct sis_rec_head *slot)
  * restore, and remember: a step function moves the slot, the
  * collision test inspects that stepped position, and a retry loop
  * restores the stored position before trying another facing. */
-void sis_seqpick(uint8_t *slot)
+/* -Os, AND -O2 MADE NO DIFFERENCE AT ALL: the same 105 cycles, for 28
+ * more bytes of rom3.elf - 38036 against 38008. The
+ * body is a decision tree over three scalars with one store per leaf,
+ * so there is no loop to unroll and nothing to hoist. 0.82x against the
+ * ROM's 127, measured by check-cycles-planted rather than ab_cycles -
+ * attract never enters this routine, so there is no pair of builds to
+ * run side by side. */
+void sis_seqpick(struct sis_t789_rec *rec)
 {
-    int16_t s1 = (int16_t)setup_u16(slot, 0);
-    int16_t s2 = (int16_t)setup_u16(slot, 4);
-    int c = (int)(int8_t)slot[0x25];
+    /* THE HIGH WORDS OF THE TWO VELOCITIES, which is what picks the
+     * facing: $19546 reads a word at the record base and $1954C a word
+     * at +$4, and rec_head puts vel_x at +$0 and vel_y at +$4. Only the
+     * sign is consulted, three ways each - negative, zero, positive. */
+    int16_t s1 = (int16_t)rd_be16(rec->h.vel_x);
+    int16_t s2 = (int16_t)rd_be16(rec->h.vel_y);
+    int c = (int)(int8_t)rec->kind;
 
     if (c > 6) {
         if (c < 8)
-            setup_put32(slot, 0x1C, 0x00021F72u);
+            wr_be32(rec->seq_cur, 0x00021F72u);
         else if (c == 8) {
             if (s2 < 1) {
                 if (s2 < 0)
-                    setup_put32(slot, 0x1C, 0x00021A32u);
+                    wr_be32(rec->seq_cur, 0x00021A32u);
                 else if (s1 < 1) {
                     if (s1 < 0)
-                        setup_put32(slot, 0x1C, 0x000219EAu);
+                        wr_be32(rec->seq_cur, 0x000219EAu);
                     else
-                        setup_put32(slot, 0x1C, 0x0002194Eu);
+                        wr_be32(rec->seq_cur, 0x0002194Eu);
                 } else {
-                    setup_put32(slot, 0x1C, 0x0002197Au);
+                    wr_be32(rec->seq_cur, 0x0002197Au);
                 }
             } else {
-                setup_put32(slot, 0x1C, 0x000219B2u);
+                wr_be32(rec->seq_cur, 0x000219B2u);
             }
         } else if (c == 9) {
             if (s2 < 1) {
                 if (s2 < 0)
-                    setup_put32(slot, 0x1C, 0x00021EB6u);
+                    wr_be32(rec->seq_cur, 0x00021EB6u);
                 else if (s1 < 1) {
                     if (s1 < 0)
-                        setup_put32(slot, 0x1C, 0x00021DC6u);
+                        wr_be32(rec->seq_cur, 0x00021DC6u);
                     else
-                        setup_put32(slot, 0x1C, 0x00021F06u);
+                        wr_be32(rec->seq_cur, 0x00021F06u);
                 } else {
-                    setup_put32(slot, 0x1C, 0x00021D4Eu);
+                    wr_be32(rec->seq_cur, 0x00021D4Eu);
                 }
             } else {
-                setup_put32(slot, 0x1C, 0x00021E3Eu);
+                wr_be32(rec->seq_cur, 0x00021E3Eu);
             }
         }
     }
@@ -2877,10 +2888,10 @@ void sis_facing(uint8_t *slot, const struct sis_foe *t)
         return;
     if (mode == 0) {
         sis_jitter(slot, t);
-        sis_seqpick(slot);
+        sis_seqpick((struct sis_t789_rec *)slot);
     } else if (mode == 1) {
         sis_seek(slot, t);
-        sis_seqpick(slot);
+        sis_seqpick((struct sis_t789_rec *)slot);
     } else if (mode == 2) {
         int sub = (int)(int8_t)slot[0x25];
 

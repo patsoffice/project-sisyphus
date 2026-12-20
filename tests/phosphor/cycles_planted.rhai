@@ -53,6 +53,15 @@ let rows = [
         "name": "1844A", "at": 0x1844A, "shim": "rom3_1844a",
         "from": 6200,
     },
+    #{
+        // The enemy facing pick. Here not because a level gate hides it
+        // from ab_cycles but because ATTRACT NEVER ENTERS IT AT ALL -
+        // the demo plays level 1 and these enemies are not there. Same
+        // consequence either way: no pairing, so no ab_cycles row.
+        // Shares $1912C's window, firing from frame 9183.
+        "name": "1953E", "at": 0x1953E, "shim": "rom3_1953e",
+        "from": 9040,
+    },
 ];
 
 let ONLY = "";

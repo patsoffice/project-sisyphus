@@ -434,6 +434,32 @@ let rows = [
         "density": "all 9 records live from about frame 9400",
     },
     #{
+        // $1953E picks an enemy's facing animation from its kind and
+        // the signs of its two velocities, writing seq_cur at +$1C.
+        //
+        // THE FIRST ROUTINE SUBSTITUTED THAT ATTRACT NEVER ENTERS, so
+        // this row is not a supplement to an ab_sub row - it is the
+        // only board instrument it has. ab_sub needs two builds on the
+        // same frames and ab_cycles needs the same pairing, which a
+        // played game cannot give; cost comes from cycles_planted.
+        //
+        // ONE LONG, WRITTEN OR NOT WRITTEN. Kind 6 and below returns
+        // without touching the record ($1955C branches out), so a
+        // probe on a type-7-or-below record writes nothing and is not
+        // counted - the window has to reach kinds 8 and 9 for the
+        // three-way velocity split to be exercised at all. Same window
+        // as $1912C, whose row records all nine records live from
+        // about frame 9400, and the same $28-stride array.
+        "name": "1953E",
+        "at": 0x1953E,
+        "port": "sis_seqpick",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 9040,
+        "probes": 60,
+        "density": "the nine t789 records, live from about frame 9400",
+    },
+    #{
         // $28232, the fraction banner. ADDED TO LOCALISE A DIVERGENCE
         // $28624's row could only point at, and it did so in one run.
         // That row declares three cells and saw sis_textdesc's first

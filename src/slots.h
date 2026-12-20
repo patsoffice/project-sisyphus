@@ -27,6 +27,7 @@ struct sis_drive_rec;
 struct sis_spawn_entry;
 struct sis_marble_rec;
 struct sis_acid_rec;
+struct sis_t789_rec;
 
 /* Marble dispatch context structs owned elsewhere: the
  * stepper tables and the per-frame shell. Declared here
@@ -1579,12 +1580,21 @@ void sis_foeall(uint32_t foes, const struct sis_foetick *t);
  * stored position stays put; the accepted step is kept as
  * velocity. ROM names stay in parentheses for traceability. */
 
-/* Animation choice: write the enemy animation pointer at +0x1C
- * from the enemy subtype at +0x25 and the sign of the current
- * velocity (FUN_0001953e). Subtype 7 uses one fixed animation;
- * subtypes 8 and 9 choose by movement direction; other subtypes
- * keep the existing pointer. */
-void sis_seqpick(uint8_t *slot);
+/* Animation choice: write seq_cur from the record's `kind` and the
+ * sign of the current velocity (FUN_0001953e). Kind 7 uses one fixed
+ * animation; kinds 8 and 9 choose by movement direction; anything 6 or
+ * below keeps the existing pointer - $1955C branches out.
+ *
+ * A t789 RECORD, settled by all three of sis_facing's call sites
+ * rather than by the offsets: dchain.c casts the same pointer to
+ * struct sis_t789_rec * on the next line, slots.c reads +$25 as a kind
+ * of 7 or 9 right after, and sis_foe_overlap walks the array on a $28
+ * stride. THE TYPE IS NOT OPTIONAL HERE - f0f_rec also embeds rec_head
+ * and also has a byte at +$25, but there it is `limit`, so a f0f
+ * record reaching this routine would be read as a kind and silently
+ * pick an animation from a counter. Nothing in the old `uint8_t *slot`
+ * spelling could have said which array it came from. */
+void sis_seqpick(struct sis_t789_rec *rec);
 
 /* Close-enemy test: tell whether another live enemy record is
  * near a map point. This scans the nine stride-$28 records, skips

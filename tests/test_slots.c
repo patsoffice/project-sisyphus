@@ -4727,7 +4727,7 @@ int main(void)
             put16(slot, 0, (uint16_t)(int16_t)rows[i].vx);
             put16(slot, 4, (uint16_t)(int16_t)rows[i].vy);
             put32(slot, 0x1C, 0x1234u);
-            sis_seqpick(slot);
+            sis_seqpick((struct sis_t789_rec *)slot);
             check(get32(slot, 0x1C) == rows[i].exp, rows[i].tag);
         }
     }

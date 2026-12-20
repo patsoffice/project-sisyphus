@@ -130,6 +130,7 @@ void rom3_1912c(void);
 void rom3_28232(void);
 void rom3_1844a(void);
 void rom3_15d10(uint32_t rec);
+void rom3_1953e(uint32_t rec);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2639,6 +2640,31 @@ __attribute__((section(".rom3_shim"))) void rom3_1844a(void)
 __attribute__((section(".rom3_shim"))) void rom3_15d10(uint32_t rec)
 {
     sis_nearest((struct sis_marble_rec *)ROM3_SLOT(rec));
+}
+
+/* $1953E: pick an enemy's facing animation from its kind and the sign
+ * of its two velocities.
+ *
+ * THE FIRST MOVIE-ONLY SUBSTITUTION. Attract never enters it - the
+ * demo plays level 1 and these enemies are not there - and the only
+ * reason it is here is that tools/candidates.py now censuses the
+ * six-level recording too. Under the movie it fires from frame 9183.
+ *
+ * WHICH CHANGES THE INSTRUMENTS, and that is the whole shape of this
+ * one. ab_sub needs two builds stepping the same frames and a played
+ * game drifts them apart, so there is no routines.rhai row; ab_cycles
+ * needs the same pairing and is out for the same reason, which is the
+ * lesson $1912C and $1844A paid for. What is left is the effect oracle,
+ * which plants both calls from ONE snapshot, and check-cycles-planted
+ * for the number. Both are movie-driven already.
+ *
+ * ONE ARGUMENT, NO CONTEXT, and the record is typed: $19540 takes the
+ * pointer from $8(A7) and every cell is inside it - a word at +$0 and
+ * one at +$4 for the velocity signs, the kind byte at +$25, and
+ * seq_cur at +$1C for the answer. */
+__attribute__((section(".rom3_shim"))) void rom3_1953e(uint32_t rec)
+{
+    sis_seqpick((struct sis_t789_rec *)ROM3_SLOT(rec));
 }
 
 /* $2BC5C IS NOT A CANDIDATE, AND NOT FOR ANY OF THE USUAL REASONS. It
