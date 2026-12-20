@@ -1,0 +1,167 @@
+//! A level being authored: the lattice, and a height per corner.
+//!
+//! HEIGHTS LIVE ON CORNERS, not cells. A cell's four words are its
+//! four corners, shared with its neighbors, which is how overlapping
+//! strips build one continuous surface in the ROM. Storing one value
+//! per corner makes that sharing structural: a caller cannot set two
+//! disagreeing values for the same point, because there is only one.
+//!
+//! ZERO MEANS VOID, not ground, and that is read off the classifier
+//! rather than assumed. In `sis_1aa38`, four equal corners classify to
+//! code 0 when they are zero; the band test exempts a zero corner
+//! outright; `tclass_general` rebases only non-zero corners; and a
+//! cell mixing zero with a real height takes a dedicated path. Zero is
+//! a sentinel everywhere it appears, so a corner at 0 is absent rather
+//! than low.
+//!
+//! `i16` because the ROM reads these words as `int16_t`. The authoring
+//! range within that is not settled: real heights sit far above the
+//! classifier's `< 4096` quick exit, which passes a small non-zero
+//! value through as a literal code. Nothing here enforces that yet,
+//! deliberately, since the validator is where such a rule belongs and
+//! the `+$26` search table has not been read.
+
+use crate::lattice::{self, Cell, Corner, Lattice};
+
+/// A corner height of zero: the cell is not there.
+pub const VOID: i16 = 0;
+
+/// What went wrong with a corner or cell a caller named.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LevelError {
+    /// No cell names this corner, so it is not part of the lattice.
+    NoSuchCorner(Corner),
+    /// Outside the lattice's rows, or past the row's narrowed width.
+    NoSuchCell(Cell),
+}
+
+impl std::fmt::Display for LevelError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoSuchCorner(c) => {
+                write!(f, "no cell names corner (row {}, k {})", c.row, c.k)
+            }
+            Self::NoSuchCell(c) => {
+                write!(f, "no cell at (row {}, col {})", c.row, c.col)
+            }
+        }
+    }
+}
+
+impl std::error::Error for LevelError {}
+
+/// A level under edit.
+#[derive(Clone, Debug)]
+pub struct Level {
+    lattice: Lattice,
+    corners: Vec<Corner>,
+    /// Indexed the same as `corners`, which is sorted by (row, k).
+    heights: Vec<i16>,
+}
+
+impl Level {
+    /// An empty level: every corner void, so nothing is there yet.
+    ///
+    /// Void rather than flat ground on purpose. A level is platforms
+    /// over emptiness, so starting from emptiness means the author
+    /// adds what exists instead of carving away what does not.
+    pub fn new(rows: i32) -> Self {
+        let lattice = Lattice::new(rows);
+        let corners = lattice.corners();
+        let heights = vec![VOID; corners.len()];
+        Self {
+            lattice,
+            corners,
+            heights,
+        }
+    }
+
+    pub fn lattice(&self) -> Lattice {
+        self.lattice
+    }
+
+    pub fn corners(&self) -> &[Corner] {
+        &self.corners
+    }
+
+    pub fn corner_count(&self) -> usize {
+        self.corners.len()
+    }
+
+    pub fn cell_count(&self) -> usize {
+        self.lattice.cell_count()
+    }
+
+    /// Every height, in corner order. The authored field, as stored.
+    pub fn heights(&self) -> &[i16] {
+        &self.heights
+    }
+
+    fn slot(&self, corner: Corner) -> Result<usize, LevelError> {
+        self.corners
+            .binary_search(&corner)
+            .map_err(|_| LevelError::NoSuchCorner(corner))
+    }
+
+    pub fn height(&self, corner: Corner) -> Result<i16, LevelError> {
+        Ok(self.heights[self.slot(corner)?])
+    }
+
+    pub fn set_height(&mut self, corner: Corner, height: i16) -> Result<(), LevelError> {
+        let slot = self.slot(corner)?;
+        self.heights[slot] = height;
+        Ok(())
+    }
+
+    /// Is this a cell the painter can actually write?
+    pub fn has_cell(&self, cell: Cell) -> bool {
+        cell.row >= 0
+            && cell.row < self.lattice.rows
+            && cell.col >= 0
+            && cell.col < self.lattice.row_width(cell.row)
+    }
+
+    /// A cell's four heights, in WORD order: `+$0`, `+$2`, `+$4`, `+$6`.
+    pub fn cell_heights(&self, cell: Cell) -> Result<[i16; 4], LevelError> {
+        if !self.has_cell(cell) {
+            return Err(LevelError::NoSuchCell(cell));
+        }
+        let corners = lattice::cell_corners(cell);
+        let mut out = [VOID; 4];
+        for (slot, corner) in out.iter_mut().zip(corners) {
+            *slot = self.height(corner)?;
+        }
+        Ok(out)
+    }
+
+    /// Set all four of a cell's corners at once.
+    ///
+    /// A convenience with a sharp edge worth naming: corners are
+    /// SHARED, so this also moves the neighboring cells that use them.
+    /// That is the format's own behavior and not a flaw here, but a
+    /// caller expecting a cell to be independent will be surprised.
+    pub fn set_cell(&mut self, cell: Cell, height: i16) -> Result<(), LevelError> {
+        if !self.has_cell(cell) {
+            return Err(LevelError::NoSuchCell(cell));
+        }
+        for corner in lattice::cell_corners(cell) {
+            self.set_height(corner, height)?;
+        }
+        Ok(())
+    }
+
+    /// Cells with at least one corner that is not void.
+    ///
+    /// The count that says how much of a level exists, as against how
+    /// much the lattice could hold.
+    pub fn occupied_cells(&self) -> usize {
+        self.lattice
+            .cells()
+            .filter(|cell| {
+                self.cell_heights(*cell)
+                    .map(|h| h.iter().any(|v| *v != VOID))
+                    .unwrap_or(false)
+            })
+            .count()
+    }
+}

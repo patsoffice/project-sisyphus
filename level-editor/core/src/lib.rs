@@ -11,3 +11,5 @@
 //! constants. See `docs/level-editor.md`.
 
 pub mod lattice;
+
+pub mod level;
