@@ -1274,6 +1274,64 @@ CELLS = [
         "nothing else reaches either.",
     ),
     (
+        "sis_proxrecs",
+        0x24AC6,
+        0x10,
+        ROM,
+        "SHAPE: const uint32_t[4] = { $400018, $4000FA, $4009A4, "
+        "$400A20 } - the two PLAYER slots on the $E2 stride and the two "
+        "MARBLE records on $7C, read off the live ROM. $1BC88 walks it "
+        "with `asl.w #2` then `movea.l (0,a0,d0w),a3` and tests the "
+        "fetched record's +$18 status, which is what says the entries "
+        "are records rather than tables. "
+        "THE SCAN IS LEVEL-GATED AND THAT BOUNDS IT: $1BCA6 seeds the "
+        "count at 4 and $1BCBA drops it to 2 unless the level word is "
+        "1, 3 or 5, so four entries is the most the ROM ever reaches. "
+        "ADJACENT: $10 bytes ends exactly at $24AD6 where sis_proxvel "
+        "begins, which bounds it from the other side too. "
+        "The port carried this as `ac6t` on struct sis_t6g; $1BCE6 "
+        "loads it as `movea.l #$00024AC6,a0`, so it was never a "
+        "caller's choice.",
+    ),
+    (
+        "sis_proxvel",
+        0x24AD6,
+        8,
+        ROM,
+        "SHAPE: const int8_t[8] = { 8, 8, 9, 9, $0A, $0B, $0C, $0D }. "
+        "$1BC88 holds the base in A4 from $1BC9A's `movea.l "
+        "#$00024AD6,a4` and reads it at four sites as `move.b "
+        "(0,a0,d0w),d0` followed by ext.w/ext.l, then shifts the result "
+        "left twelve into a velocity. "
+        "THE INDEX IS AN ABSOLUTE VELOCITY WORD, not a bounded one: "
+        "$1BE36 takes the record's +$00 high word and negates it when "
+        "negative, so a fast enough marble indexes past the end and the "
+        "ROM reads whatever follows. The extent here is the NEIGHBOUR "
+        "rather than the indexing - the eight bytes end at $24ADE where "
+        "an unrelated word ramp ($000D, $000E, $000F ...) starts. "
+        "The port carried this as `ad6t`.",
+    ),
+    (
+        "sis_planetab",
+        0x24C5E,
+        0x1C,
+        ROM,
+        "SHAPE: const uint32_t[7] = { $24B5E, $24B6E, $24B9E, $24BBE, "
+        "$24BEE, $24BFE, $24C2E }, every pointer landing in the block "
+        "immediately below the table. "
+        "$1CD00 indexes it with a SIGN-EXTENDED BYTE scaled by four - "
+        "`move.b d1b,d0b; ext.w; asl.w #2` at $1CDBC - against "
+        "$1CDC2's `movea.l #$00024C5E,a0`, then reads the first word of "
+        "the entry and compares it with $800. "
+        "THE NEIGHBOUR SET THE EXTENT, AND IT CORRECTED A GUESS. The "
+        "bytes after the seventh pointer read as a zero long, so $20 "
+        "looked right and would have taken a terminator in; the "
+        "generator refused it as overlapping sis_pentab at $24C7A. "
+        "That zero is sis_pentab's first long, not this table's end, "
+        "so seven pointers and $1C is the whole of it. The port "
+        "carried this as `c5et`.",
+    ),
+    (
         "sis_solidmap",
         0x24496,
         0x20,
