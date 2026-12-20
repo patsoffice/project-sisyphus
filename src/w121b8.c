@@ -72,7 +72,13 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
             mem[slot + 0x57u] = 0x65u;
             sis_rspawn(mem, slot, 4, r);
         } else {
-            sis_killslot(mem + slot, mem, &d->kil);
+            /* 1, 1 FROM THE ROM, not from the old context. $12294 and
+             * $126DE both push `pea $0001` twice before the jsr to
+             * $15BD0, so both of this routine's kills clear AND grant.
+             * The shell's `kil` had nobody wiring clear or grant, so on
+             * the board they were zero and this kill did neither - the
+             * host fixture set them to 1 and was right. */
+            sis_killslot(mem + slot, mem, &d->kil, 1, 1);
         }
         return;
     }
@@ -169,7 +175,9 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                         mem[slot + 0x57u] = 0x64u;
                         sis_rspawn(mem, slot, 4, r);
                     } else {
-                        sis_killslot(mem + slot, mem, &d->kil);
+                        /* 1, 1, as at the sibling call above: $126DE
+                         * pushes `pea $0001` twice too. */
+                        sis_killslot(mem + slot, mem, &d->kil, 1, 1);
                     }
                     return;
                 }

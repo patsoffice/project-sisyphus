@@ -2501,6 +2501,33 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  *
  * rom3_foepub serves the $1BB08 publish and sis_board_respawn the
  * ground query, both already here for the foe chain. */
+/* THE MARBLE PAIR, $158F6 and $158CC, IS BLOCKED BY THE LINK AND NOT BY
+ * THE WIRING, which is the opposite of what project-sisyphus-7jin
+ * assumed and was established by trying it.
+ *
+ * THE DECLINE IS NOT THE PROBLEM. sis_158f6 calls sis_121b8 only when
+ * `shell` is non-NULL and the wiring declines it, so 7jin read as "wire
+ * struct sis_121b8's 33 fields first". A census says the decline costs
+ * nothing on this path: $121B8 is entered 113 times by frame 662 and
+ * NOT ONCE from the marble walk ($158F6..$15A12).
+ *
+ * THE LINK WAS THE BLOCKER AND THE BLOCKER IS GONE. A shim for $158CC
+ * used to fail with `undefined reference to sis_121b8` - w121b8.c is
+ * not in ROM3_SRCS, and --gc-sections only dropped the reference while
+ * nothing reached sis_158f6. Adding w121b8.c linked that and dragged
+ * sis_29cce, sis_bc88, sis_cd00 and sis_ranim live, whose struct copies
+ * lowered to memcpy, which a freestanding link has no libc for.
+ *
+ * ALL FOUR OF THOSE COPIES WERE `struct sis_kill k = r->kill` tweaking
+ * two ints, and `clear` and `grant` left struct sis_kill to become
+ * arguments. w121b8.o, t6g.o and respawn.o now carry no libc relocation
+ * at all, and ROM3 links with `-u sis_121b8` forcing the whole subtree
+ * live: 50,482 bytes of 128K against 37,844 without it, so the closure
+ * costs 12,638 bytes and the cartridge has the room.
+ *
+ * SO THE COST WAS NEVER CONTEXT and is no longer closure either. The
+ * pair is ready to substitute; it is unstarted work, not withheld. */
+
 /* BOTH SHIMS WERE WITHHELD, and this is the THIRD first-board-run in a
  * row to diverge - after $28232 and $1844A. $19E42's row reported 33 of
  * 60 probes differing, 20 bytes each, and the shape says the two sides

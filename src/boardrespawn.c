@@ -89,9 +89,11 @@ const struct sis_respawn sis_board_respawn = {
              .accflag = 0x40039Cu, /* $2861C accum bit */
              .t2 = 0x23CD4u, /* $285C2 award deltas */
              .t3 = 0x23CF6u, /* $285DE award longs */
-             .base = 0x400018u, /* $15C02 player base */
-             .clear = 0,
-             .grant = 0}, /* rstep never arms kill */
+             .base = 0x400018u}, /* $15C02 player base */
+             /* `.clear = 0, .grant = 0` stood here with the note "rstep
+              * never arms kill". Both left struct sis_kill and became
+              * arguments, so the caller says 0, 0 rather than the
+              * wiring asserting it. */
     .req = {.state = 0x400394u, /* $1397C diff_13966 */
             .flags = 0x40076Au, /* $1396E once-flags */
             .timer = 0x400768u, /* $13A0C entry timer */

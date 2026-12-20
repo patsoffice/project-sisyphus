@@ -1278,6 +1278,23 @@ void sis_award(uint8_t *slot, const uint8_t *mem, uint32_t accflag,
 /* Slot-kill context: queue, entry table, slot count, accum
  * flag, award tables, slot base, and the two behavior flags
  * (FUN_00015bd0). */
+/* `clear` AND `grant` LEFT THIS STRUCT AND BECAME ARGUMENTS, because
+ * that is what they always were. Every caller that wanted a mode copied
+ * the whole context to set two ints - `struct sis_kill k = r->kill;
+ * k.clear = 1; k.grant = 1;` in four places - and a struct assignment
+ * on a freestanding target lowers to MEMCPY, which this build has no
+ * libc to resolve. The copies were not a style problem; they were the
+ * reason substituting $158F6 would not link.
+ *
+ * The board wiring set both to 0 with "rstep never arms kill", and
+ * moving them FOUND TWO BUGS the fields had been hiding. $15BD4..$15BDC
+ * fixes the order - $10(A7) is the slot, $17(A7) (second push) gates
+ * the award sweep, $1B(A7) (first push) gates `clr.b $18(a0)` - so the
+ * FIRST push is clear. By that order sis_ranim had its pair reversed
+ * ($25DD0 is byte-identical to $1BFCA, which sis_bc88 reads the other
+ * way), and sis_marbplace passed the wiring through untweaked, so
+ * $15BAC's 1, 0 arrived as the board's 0, 0. Both host fixtures had
+ * the right values all along; nothing wired them to the board. */
 struct sis_kill {
     uint32_t q;
     uint32_t t1;
@@ -1286,15 +1303,13 @@ struct sis_kill {
     uint32_t t2;
     uint32_t t3;
     uint32_t base;
-    int clear;
-    int grant;
 };
 
 /* Slot kill: with clear, zero the mode and unqueue the (2, id)
  * entry; with grant, award index 3 to every live non-mode-2
  * slot in the count (FUN_00015bd0). */
 void sis_killslot(uint8_t *slot, uint8_t *mem,
-                  const struct sis_kill *k);
+                  const struct sis_kill *k, int clear, int grant);
 
 /* Support-scan context: display-global block base, sound
  * disable and latch, order table, and the 1CC62(0) height

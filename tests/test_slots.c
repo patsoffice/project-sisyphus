@@ -2805,9 +2805,7 @@ int main(void)
         k.t2 = 0x310;
         k.t3 = 0x340;
         k.base = 0x400;
-        k.clear = 1;
-        k.grant = 1;
-        sis_killslot(mem + 0x400, mem, &k);
+        sis_killslot(mem + 0x400, mem, &k, 1, 1);
         check(mem[0x400 + 0x18] == 0, "killslot clear");
         check(mem[0x100] == 0, "killslot unqueue");
         check(mem[0x20] == 0xFF, "killslot queue");
@@ -2819,8 +2817,7 @@ int main(void)
         put16(mem, 0x700, 0);
         mem[0x400 + 2 * 0xE2 + 0x18] = 1;
         put32(mem, 0x400 + 2 * 0xE2 + 0xBC, 0);
-        k.clear = 0;
-        sis_killslot(mem + 0x400, mem, &k);
+        sis_killslot(mem + 0x400, mem, &k, 0, 1);
         check(get32(mem, 0x400 + 2 * 0xE2 + 0xBC) == 0,
               "killslot empty");
     }

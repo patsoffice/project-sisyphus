@@ -848,8 +848,9 @@ static void base_place(void)
     spawn.btab = P_BT;
     kill.q = P_KQ;
     kill.t1 = P_KT1;
-    kill.clear = 1;
-    kill.grant = 0;
+    /* `.clear = 1; .grant = 0` stood here and WAS RIGHT - it is what
+     * $15BAC pushes. They are arguments now and sis_marbplace says
+     * them at the call, which is where the board was losing them. */
     put32(mem_image, P_LVL, P_LV0);
     put32(mem_image, P_LVL + 4u, P_LV0);
     put32(mem_image, P_PIB, P_PI);
@@ -2059,8 +2060,7 @@ static void base_qcy(void)
     q_spn_m.btab = P_BT;
     q_kill_m.q = P_KQ;
     q_kill_m.t1 = P_KT1;
-    q_kill_m.clear = 1;
-    q_kill_m.grant = 0;
+    /* Same as the P-image above: 1, 0 moved to the call. */
     q_rsp_f.disp = Z_DISP;
     q_rsp_f.g690 = Z_DISP + 0x10u;
     q_rsp_f.g692 = Z_DISP + 0x12u;

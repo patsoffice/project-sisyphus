@@ -42,9 +42,10 @@ static void run_15bd0(void)
     k.t2 = 0x400410u;
     k.t3 = 0x400418u;
     k.base = 0x400018u;
-    k.clear = (int)image[0x400401u];
-    k.grant = (int)image[0x400400u];
-    sis_killslot(slot, image, &k);
+    /* The two modes are arguments now, so the staged bytes go straight
+     * to the call rather than through the context. */
+    sis_killslot(slot, image, &k, (int)image[0x400401u],
+                 (int)image[0x400400u]);
     (void)get16;
 }
 

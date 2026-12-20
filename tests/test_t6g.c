@@ -338,8 +338,6 @@ static void poke_29core(struct sis_121b8 *d)
     d->w29.t.rsp.kill.t2 = T2TAB;
     d->w29.t.rsp.kill.t3 = T3TAB;
     d->w29.t.rsp.kill.base = BASE0;
-    d->w29.t.rsp.kill.clear = 1;
-    d->w29.t.rsp.kill.grant = 1;
     d->w29.t.rsp.req.state = RSTATE;
     d->w29.t.rsp.req.flags = SFLAG;
     d->w29.t.rsp.req.timer = STIMER;
@@ -429,8 +427,10 @@ static void base_121b8w(struct sis_121b8 *d)
     d->kil.t2 = T2TAB;
     d->kil.t3 = T3TAB;
     d->kil.base = BASE0;
-    d->kil.clear = 1;
-    d->kil.grant = 1;
+    /* `.clear` and `.grant` left struct sis_kill - they are arguments,
+     * which is what $12294 and $126DE always pushed. This fixture set
+     * both to 1 and was RIGHT: the board wired neither, so on the board
+     * the shell's kill did neither, and sis_121b8 passes 1, 1 now. */
     memset(&d->spn, 0, sizeof d->spn);
     d->spn.q = SCRQ;
     d->spn.qend = SCRQ + 0x10u;

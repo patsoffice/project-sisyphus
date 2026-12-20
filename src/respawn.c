@@ -523,11 +523,13 @@ void sis_ranim(uint8_t *mem, uint32_t slot, int d,
             (uint8_t)((uint32_t)mem[slot + 0x56] + (uint32_t)(uint8_t)d);
         if ((int8_t)mem[slot + 0x56] > 0x50 ||
             (int16_t)(uint16_t)d > 0x1F) {
-            struct sis_kill k = t->kill;
-
-            k.clear = 1;
-            k.grant = 0;
-            sis_killslot(mem + slot, mem, &k);
+            /* 0, 1 AND THE PORT HAD IT BACKWARDS. $25DD0 pushes
+             * `clr.l` then `pea $0001`, byte for byte the same pair as
+             * $1BFCA, which sis_bc88 reads as 0, 1. The first push is
+             * the one $15BDC tests before `clr.b $18(a0)`, so it is
+             * clear; this site does not clear - the `= 2` below is what
+             * sets the status - and it DOES grant. */
+            sis_killslot(mem + slot, mem, &t->kill, 0, 1);
             mem[slot + 0x18] = 2;
             sis_rspawn(mem, slot, 2, t);
         }

@@ -688,7 +688,12 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
             int16_t q2 = (int16_t)c2;
 
             if ((q1 == w76 && q2 < w76) || (q1 == w78 && w78 < q2))
-                sis_killslot(mem + s, mem, t->kill);
+                /* 1, 0 from $15BAC's `pea $0001` / `clr.l`. This site
+                 * used the wiring's fields untweaked, so it inherited
+                 * whatever the board happened to set - which was 0, 0 -
+                 * and never modelled its own modes at all. The host
+                 * fixture set clear = 1, grant = 0 and was right. */
+                sis_killslot(mem + s, mem, t->kill, 1, 0);
         }
     }
 }
@@ -1987,13 +1992,14 @@ void sis_award(uint8_t *slot, const uint8_t *mem, uint32_t accflag,
     slot[0xD8] = 1;
 }
 
-void sis_killslot(uint8_t *slot, uint8_t *mem, const struct sis_kill *k)
+void sis_killslot(uint8_t *slot, uint8_t *mem, const struct sis_kill *k,
+                  int clear, int grant)
 {
-    if (k->clear) {
+    if (clear) {
         slot[0x18] = 0;
         sis_unqueue(mem, k->q, k->t1, 2, (int)(int8_t)slot[0x19]);
     }
-    if (k->grant) {
+    if (grant) {
         /* $15BD0 exits when its wrapping byte counter hits
          * the count word, so every reachable word value is
          * just a trip count. */

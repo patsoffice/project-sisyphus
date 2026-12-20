@@ -186,11 +186,7 @@ int sis_bc88(uint8_t *mem, uint32_t slot, const struct sis_t6g *t)
         if (!mem[slot + 0x36u])
             continue;
         if (!d2) {
-            struct sis_kill k = r->kill;
-
-            k.clear = 0;
-            k.grant = 1;
-            sis_killslot(mem + cand, mem, &k);
+            sis_killslot(mem + cand, mem, &r->kill, 0, 1);
             mem[cand + 0x18u] = 2;
             sis_rspawn(mem, cand, 2, r);
         } else {
@@ -363,11 +359,7 @@ int sis_cd00(uint8_t *mem, uint32_t slot, uint32_t rec, uint32_t flag,
                     } else {
                         /* $15BD0 takes the live slot, not
                          * the $400684 velocity source. */
-                        struct sis_kill k = r->kill;
-
-                        k.clear = 1;
-                        k.grant = 1;
-                        sis_killslot(mem + slot, mem, &k);
+                        sis_killslot(mem + slot, mem, &r->kill, 1, 1);
                         return 1;
                     }
                 }
@@ -727,7 +719,6 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x59u] = 0xFFu;
             break;
         case 0x12: {
-            struct sis_kill k;
             int prox;
             int pick;
             int32_t gnd;
@@ -752,10 +743,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             }
             if (slot != r->base0 &&
                 slot != r->base0 + 0xE2u) {
-                k = r->kill;
-                k.clear = 1;
-                k.grant = 1;
-                sis_killslot(mem + slot, mem, &k);
+                sis_killslot(mem + slot, mem, &r->kill, 1, 1);
                 break;
             }
             mem[slot + 0x36u] = 0;
