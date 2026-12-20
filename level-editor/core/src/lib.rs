@@ -21,3 +21,5 @@ pub mod format;
 pub mod png;
 
 pub mod raycast;
+
+pub mod shapes;

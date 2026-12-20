@@ -119,13 +119,16 @@ fn every_tool_registers() {
         tools,
         vec![
             "cell_at".to_string(),
+            "connect".to_string(),
             "fill_cells".to_string(),
             "get_heights".to_string(),
             "lattice_info".to_string(),
             "load".to_string(),
             "new_level".to_string(),
+            "ramp".to_string(),
             "render".to_string(),
             "render_image".to_string(),
+            "rim".to_string(),
             "save".to_string(),
             "set_heights".to_string(),
             "undo".to_string(),
@@ -427,4 +430,116 @@ fn decode_b64(text: &str) -> Vec<u8> {
         }
     }
     out
+}
+
+#[test]
+fn connect_fits_a_run_and_reports_what_it_made() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 30}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 2, "from_col": 3, "rows": 5, "cols": 6, "height": 16384}),
+    );
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 22, "from_col": 3, "rows": 5, "cols": 6, "height": 16544}),
+    );
+
+    let made = s.call_ok(
+        "connect",
+        serde_json::json!({
+            "from_row": 4, "from_col": 5, "to_row": 24, "to_col": 5, "width": 3
+        }),
+    );
+    assert_eq!(made["from_height"], 16384);
+    assert_eq!(made["to_height"], 16544);
+    assert_eq!(made["width"], 3);
+    assert!(made["grade"].as_f64().unwrap() > 0.0);
+
+    // The gap is ground now, so the level grew solid cells.
+    assert!(made["solid_cells"].as_u64().unwrap() > 60);
+}
+
+#[test]
+fn a_run_that_will_not_fit_says_why_and_by_how_much() {
+    // Refusing beats drawing a cliff, and the numbers are the useful
+    // part: they say how much further apart the endpoints must be.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 16}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 2, "from_col": 2, "rows": 3, "cols": 4, "height": 16384}),
+    );
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 8, "from_col": 2, "rows": 3, "cols": 4, "height": 20384}),
+    );
+
+    let reply = s.call(
+        "connect",
+        serde_json::json!({"from_row": 3, "from_col": 3, "to_row": 9, "to_col": 3}),
+    );
+    let text = format!("{reply}");
+    assert!(
+        text.contains("per cell"),
+        "no numbers in the refusal: {text}"
+    );
+
+    // A diagonal is refused too, and says what to do about it.
+    let reply = s.call(
+        "connect",
+        serde_json::json!({"from_row": 3, "from_col": 3, "to_row": 9, "to_col": 4}),
+    );
+    assert!(format!("{reply}").contains("neither a row"), "{reply}");
+}
+
+#[test]
+fn ramp_and_steps_and_rim_reach_the_level() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 24}));
+
+    let out = s.call_ok(
+        "ramp",
+        serde_json::json!({
+            "from_row": 2, "from_col": 4, "rows": 12, "cols": 6,
+            "start": 16384, "end": 16544, "axis": "row"
+        }),
+    );
+    assert!(out["corners_written"].as_u64().unwrap() > 0);
+    assert!(out["solid_cells"].as_u64().unwrap() > 0);
+
+    // Treads turn the same call into terraces.
+    let out = s.call_ok(
+        "ramp",
+        serde_json::json!({
+            "from_row": 2, "from_col": 12, "rows": 12, "cols": 6,
+            "start": 16384, "end": 16544, "axis": "row", "treads": 4
+        }),
+    );
+    assert!(out["corners_written"].as_u64().unwrap() > 0);
+
+    let out = s.call_ok(
+        "rim",
+        serde_json::json!({
+            "from_row": 2, "from_col": 4, "rows": 12, "cols": 6, "delta": 40
+        }),
+    );
+    assert!(out["corners_written"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn an_unknown_axis_is_refused_by_name() {
+    // A run laid along the wrong axis looks like a bug in the
+    // lattice, so a typo must not quietly pick one.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    let reply = s.call(
+        "ramp",
+        serde_json::json!({
+            "from_row": 2, "from_col": 2, "rows": 4, "cols": 4,
+            "start": 16384, "end": 16440, "axis": "diagonal"
+        }),
+    );
+    let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
+    assert!(failed, "expected a refusal, got {reply}");
 }

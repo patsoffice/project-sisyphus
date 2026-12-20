@@ -103,6 +103,10 @@ pub struct Options {
     pub light: Vec3,
     pub height_unit: f64,
     pub skirt: f64,
+    /// Draw tiles as outlined diamonds and skirts as banded, which is
+    /// what the arcade art does and what makes a render read as
+    /// terrain rather than as a smooth sheet.
+    pub pattern: bool,
 }
 
 impl Default for Options {
@@ -118,6 +122,7 @@ impl Default for Options {
             light: Vec3::new(-0.4, -0.5, 1.0),
             height_unit: HEIGHT_UNIT,
             skirt: SKIRT,
+            pattern: true,
         }
     }
 }
@@ -129,6 +134,18 @@ pub struct Image {
     pub pixels: Vec<u8>,
 }
 
+/// Which part of the terrain a triangle is, which decides the pattern
+/// drawn on it as well as its color.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Face {
+    /// A cell's walkable surface. Drawn as a diamond with an outlined
+    /// rim, which is what the arcade art's platforms are.
+    Top,
+    /// The skirt hanging from a rim. Drawn with vertical banding, as
+    /// the art's own skirts are.
+    Wall,
+}
+
 /// One triangle of terrain, with the color it was built with.
 #[derive(Clone, Copy)]
 struct Tri {
@@ -137,6 +154,7 @@ struct Tri {
     ac: Vec3,
     normal: Vec3,
     base: [f64; 3],
+    face: Face,
 }
 
 /// The camera's basis. Orthographic, so there is no eye point that
@@ -297,7 +315,13 @@ fn shade(
     // facing away would otherwise be the background color and the
     // level would read as holes rather than as relief.
     let lit = opts.ambient + (1.0 - opts.ambient) * diffuse;
-    [tri.base[0] * lit, tri.base[1] * lit, tri.base[2] * lit]
+    let mark = if opts.pattern {
+        pattern(tri.face, point, n)
+    } else {
+        1.0
+    };
+    let k = lit * mark;
+    [tri.base[0] * k, tri.base[1] * k, tri.base[2] * k]
 }
 
 /// Any two axes perpendicular to `forward`, for an index's own basis.
@@ -375,8 +399,8 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
         // through the abs() below and broke shadows, since the ray
         // was then offset INTO the surface it started on.
         let (s, w, n, e) = (p[0], p[1], p[2], p[3]);
-        push(&mut tris, n, w, s, TOP);
-        push(&mut tris, n, s, e, TOP);
+        push(&mut tris, n, w, s, Face::Top);
+        push(&mut tris, n, s, e, Face::Top);
     }
 
     // The skirt: a wall on every edge the terrain stops at.
@@ -402,25 +426,76 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
             }
             let fa = Vec3::new(a.x, a.y, base);
             let fb = Vec3::new(b.x, b.y, base);
-            push(&mut tris, a, b, fb, WALL);
-            push(&mut tris, a, fb, fa, WALL);
+            push(&mut tris, a, b, fb, Face::Wall);
+            push(&mut tris, a, fb, fa, Face::Wall);
         }
     }
 
     tris
 }
 
-fn push(tris: &mut Vec<Tri>, a: Vec3, b: Vec3, c: Vec3, base: [f64; 3]) {
+fn push(tris: &mut Vec<Tri>, a: Vec3, b: Vec3, c: Vec3, face: Face) {
     let ab = b.sub(a);
     let ac = c.sub(a);
     let normal = ab.cross(ac).norm();
+    let base = match face {
+        Face::Top => TOP,
+        Face::Wall => WALL,
+    };
     tris.push(Tri {
         a,
         ab,
         ac,
         normal,
         base,
+        face,
     });
+}
+
+/// How much darker an outline or a band is than the face it sits on.
+const OUTLINE: f64 = 0.62;
+
+/// How wide a tile's outline is, as a fraction of a cell.
+const OUTLINE_WIDTH: f64 = 0.07;
+
+/// The pattern a face carries, as a multiplier on its color.
+///
+/// TILES ARE DIAMONDS WITH AN OUTLINE, which is what the arcade art's
+/// platforms are and what makes a render read as terrain rather than
+/// as a sheet. A cell is a unit square in world space centered on
+/// integer coordinates, so how far a point sits from its own cell's
+/// edge is just the distance to the nearest half-integer: no lattice
+/// arithmetic, and it comes out as a diamond on screen because the
+/// projection turns the square into one.
+///
+/// A wall gets vertical banding instead, as the art's skirts do.
+/// Which horizontal axis to band along depends on which way the wall
+/// faces, since the other one does not vary across it.
+fn pattern(face: Face, point: Vec3, normal: Vec3) -> f64 {
+    match face {
+        Face::Top => {
+            let dx = (point.x - point.x.round()).abs();
+            let dy = (point.y - point.y.round()).abs();
+            let to_edge = 0.5 - dx.max(dy);
+            if to_edge < OUTLINE_WIDTH {
+                OUTLINE
+            } else {
+                1.0
+            }
+        }
+        Face::Wall => {
+            let along = if normal.x.abs() > normal.y.abs() {
+                point.y
+            } else {
+                point.x
+            };
+            if along.rem_euclid(1.0) < 0.5 {
+                OUTLINE
+            } else {
+                1.0
+            }
+        }
+    }
 }
 
 /// Pixels to a bucket, so a ray tests a handful of triangles instead

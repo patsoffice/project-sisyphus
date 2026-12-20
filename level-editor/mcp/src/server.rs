@@ -11,7 +11,7 @@ use base64::Engine as _;
 use level_editor_core::format;
 use level_editor_core::lattice::{self, Cell, Corner};
 use level_editor_core::level::Level;
-use level_editor_core::{png, raycast, render};
+use level_editor_core::{png, raycast, render, shapes};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, ServerCapabilities, ServerConfig};
@@ -439,6 +439,91 @@ impl LevelServer {
             "image/png",
         )]))
     }
+
+    #[tool(
+        description = "Grade a rectangle from one height to another: a ramp, which is how a marble gets between platforms. Pass `treads` for flat terraces instead of a smooth slope, as the Aerial Race's descents are. Grades the CORNERS, so the surface really slopes; setting each cell to its own height would leave a staircase, since neighbors overwrite the corners they share. `axis` is \"row\" to run down the screen or \"col\" to run across it."
+    )]
+    async fn ramp(&self, Parameters(a): Parameters<RampArgs>) -> Result<CallToolResult, ErrorData> {
+        let axis = parse_axis(&a.axis)?;
+        let region = a.region.to_region();
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        let wrote = match a.treads {
+            Some(treads) => level.steps(region, a.start, a.end, treads, axis),
+            None => level.ramp(region, a.start, a.end, axis),
+        }
+        .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        let info = self.info(&level);
+        Self::json(&ShapeOut {
+            corners_written: wrote,
+            info,
+        })
+    }
+
+    #[tool(
+        description = "Raise the edge of a rectangle by `delta`, leaving its inside alone: the lip a platform carries so a marble does not roll off. A void corner stays void, since a rim is a lip on terrain that exists and raising nothing would conjure a cell out of the surrounding emptiness. Relative, so it works on a ramp as readily as on a flat."
+    )]
+    async fn rim(&self, Parameters(a): Parameters<RimArgs>) -> Result<CallToolResult, ErrorData> {
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        let wrote = level
+            .rim(a.region.to_region(), a.delta)
+            .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        let info = self.info(&level);
+        Self::json(&ShapeOut {
+            corners_written: wrote,
+            info,
+        })
+    }
+
+    #[tool(
+        description = "Fit a run between two platforms, taking their OWN heights so it meets what is already there. Walks out to each platform's edge first, so an endpoint can be any cell on it rather than the exact edge, and ramps only the gap, leaving both platforms flat. REFUSES rather than drawing a cliff: if the drop is too sharp for the distance it reports what the run would need and what it was allowed, so you can move an endpoint, level a platform, or raise max_grade knowing by how much. The endpoints must share a row or a column, since a run follows one of the lattice's two world diagonals; turn a corner with two connections."
+    )]
+    async fn connect(
+        &self,
+        Parameters(a): Parameters<ConnectArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let from = Cell {
+            row: a.from_row,
+            col: a.from_col,
+        };
+        let to = Cell {
+            row: a.to_row,
+            col: a.to_col,
+        };
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        let made = level
+            .connect(
+                from,
+                to,
+                a.width.unwrap_or(1),
+                a.max_grade.unwrap_or(shapes::MAX_GRADE),
+            )
+            .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        let info = self.info(&level);
+        Self::json(&ConnectOut {
+            length: made.length,
+            width: made.width,
+            from_height: made.from_height,
+            to_height: made.to_height,
+            grade: made.grade,
+            info,
+        })
+    }
+}
+
+/// "row" or "col", refused by name rather than silently defaulted: a
+/// run laid along the wrong axis looks like a bug in the lattice.
+fn parse_axis(word: &str) -> Result<shapes::Axis, ErrorData> {
+    match word.to_ascii_lowercase().as_str() {
+        "row" | "rows" => Ok(shapes::Axis::Row),
+        "col" | "cols" | "column" | "columns" => Ok(shapes::Axis::Col),
+        other => Err(ErrorData::invalid_params(
+            format!("axis must be \"row\" or \"col\", got \"{other}\""),
+            None,
+        )),
+    }
 }
 
 #[tool_handler(router = self.tool_router)]
@@ -510,4 +595,73 @@ pub struct RenderImageArgs {
     pub height_unit: Option<f64>,
     /// How far a platform's side wall drops, in cells. Default 3.
     pub skirt: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RegionArgs {
+    pub from_row: i32,
+    pub from_col: i32,
+    pub rows: i32,
+    pub cols: i32,
+}
+
+impl RegionArgs {
+    fn to_region(&self) -> shapes::Region {
+        shapes::Region::new(self.from_row, self.from_col, self.rows, self.cols)
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RampArgs {
+    #[serde(flatten)]
+    pub region: RegionArgs,
+    /// Height at the near end of the run.
+    pub start: i16,
+    /// Height at the far end.
+    pub end: i16,
+    /// "row" grades down the screen, "col" across it.
+    pub axis: String,
+    /// Flat treads instead of a smooth slope, as the Aerial Race's
+    /// descents are. Omit for a ramp.
+    pub treads: Option<i32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RimArgs {
+    #[serde(flatten)]
+    pub region: RegionArgs,
+    /// How much to lift the edge by, relative to what is there.
+    pub delta: i16,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ConnectArgs {
+    pub from_row: i32,
+    pub from_col: i32,
+    pub to_row: i32,
+    pub to_col: i32,
+    /// Cells across the run. Default 1.
+    pub width: Option<i32>,
+    /// Steepest height per cell allowed. Default 64, the classifier's
+    /// own band width, which is a plausible ceiling and not a
+    /// measured one.
+    pub max_grade: Option<f64>,
+}
+
+#[derive(Serialize)]
+struct ShapeOut {
+    corners_written: usize,
+    #[serde(flatten)]
+    info: LatticeInfo,
+}
+
+#[derive(Serialize)]
+struct ConnectOut {
+    length: i32,
+    width: i32,
+    from_height: i16,
+    to_height: i16,
+    grade: f64,
+    #[serde(flatten)]
+    info: LatticeInfo,
 }
