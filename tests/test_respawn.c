@@ -208,13 +208,9 @@ static void base_respawn(struct sis_respawn *t)
     t->r2b = R2B;
     t->r3b = R3B;
     t->nslots = NSL;
-    t->kill.q = KQ;
-    t->kill.t1 = KT1;
-    t->kill.cnt = KCNT;
-    t->kill.accflag = KACC;
-    t->kill.t2 = KT2;
-    t->kill.t3 = KT3;
-    t->kill.base = KBASE;
+    /* No kill staging: struct sis_kill is gone. See slots.h for where
+     * its seven fields went - the last two were $15BD0's own player
+     * base and count word. */
     t->req.state = RSTATE;
     t->req.flags = RFLAGS;
     t->req.timer = RTIMER;

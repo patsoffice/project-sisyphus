@@ -543,7 +543,6 @@ static struct sis_sight sight;
 static struct sis_respawn rsp;
 static struct sis_spawn spawn;
 static struct sis_ext_tables hbox;
-static struct sis_kill kill;
 
 static void base_foeplace(void)
 {
@@ -551,7 +550,6 @@ static void base_foeplace(void)
     memset(&rsp, 0, sizeof rsp);
     memset(&spawn, 0, sizeof spawn);
     memset(&hbox, 0, sizeof hbox);
-    memset(&kill, 0, sizeof kill);
     memset(&pub1bb, 0, sizeof pub1bb);
     memset(&pack150, 0, sizeof pack150);
     memset(&sight, 0, sizeof sight);
@@ -850,7 +848,6 @@ static void run_1778(void)
 static struct sis_respawn rsp;
 static struct sis_spawn spawn;
 static struct sis_ext_tables hbox;
-static struct sis_kill kill;
 
 static void base_place(void)
 {
@@ -858,7 +855,6 @@ static void base_place(void)
     memset(&rsp, 0, sizeof rsp);
     memset(&spawn, 0, sizeof spawn);
     memset(&hbox, 0, sizeof hbox);
-    memset(&kill, 0, sizeof kill);
     rsp.disp = P_DISP;
     rsp.g690 = P_DISP + 0x10u;
     rsp.g692 = P_DISP + 0x12u;
@@ -886,11 +882,12 @@ static void base_place(void)
     spawn.spawn = P_SSP;
     spawn.send = P_SSP + 2u * 0x0Eu;
     spawn.btab = P_BT;
-    kill.q = P_KQ;
-    kill.t1 = P_KT1;
-    /* `.clear = 1; .grant = 0` stood here and WAS RIGHT - it is what
-     * $15BAC pushes. They are arguments now and sis_marbplace says
-     * them at the call, which is where the board was losing them. */
+    /* THE KILL CONTEXT IS GONE ENTIRELY. `.clear = 1; .grant = 0`
+     * stood here and WAS RIGHT - it is what $15BAC pushes - and they
+     * became arguments, which is where the board had been losing them.
+     * `.q` and `.t1` followed when sis_unqueue reached its own
+     * immediates, and `.cnt` and `.base` when sis_killslot reached
+     * $400396 and $400018. Nothing is left to wire. */
     put32(mem_image, P_LVL, P_LV0);
     put32(mem_image, P_LVL + 4u, P_LV0);
     put32(mem_image, P_PIB, P_PI);
@@ -940,7 +937,6 @@ static void run_place(int c1, int c2, int full)
     t.lo_addr = P_DISP + 0x18u;
     t.rsp = &rsp;
     t.spawn = &spawn;
-    t.kill = &kill;
     if (full)
         spawn.send = P_SSP;
     else
@@ -2023,7 +2019,6 @@ static void check_region(const char *label, uint32_t base,
 static struct sis_respawn q_rsp_m;
 static struct sis_spawn q_spn_m;
 static struct sis_ext_tables q_hbox_m;
-static struct sis_kill q_kill_m;
 static struct sis_1bb08 q_pub_f;
 static struct sis_respawn q_rsp_f;
 static struct sis_sight q_sight_f;
@@ -2072,7 +2067,6 @@ static void base_qcy(void)
     memset(&q_rsp_m, 0, sizeof q_rsp_m);
     memset(&q_spn_m, 0, sizeof q_spn_m);
     memset(&q_hbox_m, 0, sizeof q_hbox_m);
-    memset(&q_kill_m, 0, sizeof q_kill_m);
     memset(&q_pub_f, 0, sizeof q_pub_f);
     memset(&q_rsp_f, 0, sizeof q_rsp_f);
     memset(&q_sight_f, 0, sizeof q_sight_f);
@@ -2112,9 +2106,8 @@ static void base_qcy(void)
     q_spn_m.spawn = P_SSP;
     q_spn_m.send = P_SSP + 2u * 0x0Eu;
     q_spn_m.btab = P_BT;
-    q_kill_m.q = P_KQ;
-    q_kill_m.t1 = P_KT1;
-    /* Same as the P-image above: 1, 0 moved to the call. */
+    /* Same as the P-image above: 1, 0 moved to the call, and the rest
+     * of struct sis_kill followed it out of existence. */
     q_rsp_f.disp = Z_DISP;
     q_rsp_f.g690 = Z_DISP + 0x10u;
     q_rsp_f.g692 = Z_DISP + 0x12u;
@@ -2307,7 +2300,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
      * only this fixture ever filled the context fields. */
     t.marb.rsp = &q_rsp_m;
     t.marb.spawn = &q_spn_m;
-    t.marb.kill = &q_kill_m;
     t.foe.mem = mem_image;
     t.foe.lvl_tab = Z_LVL;
     t.foe.lvl_idx = Q_LVL;

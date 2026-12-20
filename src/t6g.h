@@ -224,7 +224,8 @@ struct sis_121b8 {
     struct sis_text txt;
     /* `tpos` was here and nothing ever read it; sis_textpos takes no
      * context now, so the type it named is gone too. */
-    struct sis_kill kil;
+    /* `kil` was here; struct sis_kill is gone, its last two fields
+     * having been $15BD0's own player base and count word. */
     struct sis_spawn spn;
     struct sis_sight sgt;
     struct sis_sstate sst;

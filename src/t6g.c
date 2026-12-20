@@ -182,7 +182,7 @@ int sis_bc88(uint8_t *mem, uint32_t slot, const struct sis_t6g *t)
         if (!mem[slot + 0x36u])
             continue;
         if (!d2) {
-            sis_killslot(mem + cand, mem, &r->kill, 0, 1);
+            sis_killslot((struct sis_player_rec *)(mem + cand), 0, 1);
             mem[cand + 0x18u] = 2;
             sis_rspawn(mem, cand, 2, r);
         } else {
@@ -354,7 +354,8 @@ int sis_cd00(uint8_t *mem, uint32_t slot, uint32_t rec, uint32_t flag,
                     } else {
                         /* $15BD0 takes the live slot, not
                          * the $400684 velocity source. */
-                        sis_killslot(mem + slot, mem, &r->kill, 1, 1);
+                        sis_killslot(
+                            (struct sis_player_rec *)(mem + slot), 1, 1);
                         return 1;
                     }
                 }
@@ -523,7 +524,11 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             if (t6g_s16(mem, rec + 0x1Cu) != 0)
                 break;
             st = t6g_u16(mem, d->randst);
-            if (t6g_u16(mem, r->kill.cnt) == 2) {
+            /* The player count, which reached here through `kill.cnt`
+             * and is $400396 either way - `r->nslots` holds the same
+             * cell. Named rather than wired now that struct sis_kill
+             * is gone. */
+            if (t6g_u16(mem, SIS_NSLOTS_ADDR) == 2) {
                 int id = 1 - (int)(int8_t)mem[slot + 0x19u];
                 uint32_t ent =
                     t6g_u32(mem, d->eff6 +
@@ -734,7 +739,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             }
             if (slot != r->base0 &&
                 slot != r->base0 + 0xE2u) {
-                sis_killslot(mem + slot, mem, &r->kill, 1, 1);
+                sis_killslot((struct sis_player_rec *)(mem + slot), 1, 1);
                 break;
             }
             mem[slot + 0x36u] = 0;

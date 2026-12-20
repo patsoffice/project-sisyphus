@@ -82,7 +82,9 @@ struct sis_respawn {
     uint32_t r2b;
     uint32_t r3b;
     uint32_t nslots;
-    struct sis_kill kill;
+    /* `kill` stood here. sis_killslot reaches the player base and the
+     * count word itself now - $15BD0 holds both as literals - and
+     * that emptied struct sis_kill of its last two readers. */
     struct sis_scriptereq req;
 };
 

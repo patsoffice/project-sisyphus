@@ -16,7 +16,18 @@
 #include "t6g.h"
 
 #define SLOT 0x0100u
-#define BASE0 0x0800u
+/* THE PLAYER SLOT BASE AT ITS REAL ADDRESS. This was $0800, and
+ * sis_killslot's grant arm walks $400018 for $400396 records as
+ * instruction literals now, so a fixture base tested nothing about
+ * which array $15BD0 sweeps - seven assertions failed the moment the
+ * context went, which is the fixture admitting it had been staging
+ * beside the routine rather than under it.
+ *
+ * TWO SLOTS IS THE WHOLE SPAN: only BASE0 and BASE0 + 0xE2 are
+ * staged, so this reaches $4001FC and stays clear of $400394, which
+ * is the first real cell above it. A third slot would alias the level
+ * word. boardrespawn.c wires `.base0 = 0x400018` and has all along. */
+#define BASE0 SIS_SLOTS_ADDR
 #define R2B 0x1800u
 /* THE REAL ADDRESSES, because the routines now reach them absolutely.
  * These seven were fixture offsets - $1300 through $1514 - handed to
@@ -42,7 +53,10 @@
  * failed. Both point at the cells the routines use. */
 #define LATCH SIS_SND_LATCH_ADDR
 #define DISQ SIS_SND_DISABLE_ADDR
-#define CNT396 0x151Eu
+/* The slot count at its real address, for the same reason as BASE0:
+ * $15BD0 reads $400396 as an absolute. It sits two bytes above
+ * SIS_LEVEL_ADDR and nothing else here stages it. */
+#define CNT396 SIS_NSLOTS_ADDR
 /* THE REAL QUEUE AND ENTRY TABLE: sis_unqueue dropped `mem`, `q` and
  * `t1`, which $18F52 and $18F70 load as immediates. ENT stays low - the
  * table holds pointers. */
@@ -220,13 +234,7 @@ static void base_t6g(struct sis_t6g *t)
     t->rsp.g698 = G698;
     t->rsp.dis = DISQ;
     t->rsp.latch = LATCH;
-    t->rsp.kill.q = QTAB;
-    t->rsp.kill.t1 = T1TAB;
-    t->rsp.kill.base = BASE0;
-    t->rsp.kill.cnt = CNT396;
-    t->rsp.kill.accflag = CNT39C;
-    t->rsp.kill.t2 = T2TAB;
-    t->rsp.kill.t3 = T3TAB;
+    /* No kill staging: struct sis_kill is gone. See slots.h. */
     t->rsp.anim0 = FDE;
     /* THE SEVEN CELLS ARE GONE FROM struct sis_t6g and the routines
      * reach them absolutely. They were staged at $1300 through $1514
@@ -359,13 +367,7 @@ static void poke_29core(struct sis_121b8 *d)
     d->w29.t.rsp.c2c = C2C;
     d->w29.t.rsp.m69e = M69E;
     d->w29.t.rsp.scr062 = SCR062;
-    d->w29.t.rsp.kill.q = QTAB;
-    d->w29.t.rsp.kill.t1 = T1TAB;
-    d->w29.t.rsp.kill.cnt = CNT396;
-    d->w29.t.rsp.kill.accflag = CNT39C;
-    d->w29.t.rsp.kill.t2 = T2TAB;
-    d->w29.t.rsp.kill.t3 = T3TAB;
-    d->w29.t.rsp.kill.base = BASE0;
+    /* No kill staging: struct sis_kill is gone. See slots.h. */
     d->w29.t.rsp.req.state = RSTATE;
     d->w29.t.rsp.req.flags = SFLAG;
     d->w29.t.rsp.req.timer = STIMER;
@@ -441,18 +443,16 @@ static void base_121b8w(struct sis_121b8 *d)
     d->txt.req.state = RSTATE;
     /* No tpos staging: sis_textpos reads its three cells from the map
      * now, so there is no context member left to fill. */
-    memset(&d->kil, 0, sizeof d->kil);
-    d->kil.q = QTAB;
-    d->kil.t1 = T1TAB;
-    d->kil.cnt = CNT396;
-    d->kil.accflag = CNT39C;
-    d->kil.t2 = T2TAB;
-    d->kil.t3 = T3TAB;
-    d->kil.base = BASE0;
-    /* `.clear` and `.grant` left struct sis_kill - they are arguments,
-     * which is what $12294 and $126DE always pushed. This fixture set
-     * both to 1 and was RIGHT: the board wired neither, so on the board
-     * the shell's kill did neither, and sis_121b8 passes 1, 1 now. */
+    /* NO KILL STAGING AT ALL: struct sis_kill is gone. `.clear` and
+     * `.grant` left it first - they are arguments, which is what
+     * $12294 and $126DE always pushed, and this fixture set both to 1
+     * and was RIGHT: the board wired neither, so on the board the
+     * shell's kill did neither. `.q`, `.t1`, `.accflag`, `.t2` and
+     * `.t3` left with sis_unqueue and sis_award, and `.cnt` and
+     * `.base` last, when sis_killslot reached $400396 and $400018 -
+     * which is where $15BD0 reads them, as literals. The CNT396 and
+     * BASE0 the fixture put in those two fields were the right cells
+     * all along, which is why nothing moves here. */
     memset(&d->spn, 0, sizeof d->spn);
     d->spn.q = SCRQ;
     d->spn.qend = SCRQ + 0x10u;

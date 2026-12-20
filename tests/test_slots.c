@@ -818,13 +818,7 @@ static void atl_rsp_init(struct sis_respawn *t)
     t->r2b = R_R2B;
     t->r3b = R_R3B;
     t->nslots = R_NSL;
-    t->kill.q = R_KQ;
-    t->kill.t1 = R_KT1;
-    t->kill.cnt = R_KCNT;
-    t->kill.accflag = R_KACC;
-    t->kill.t2 = R_KT2;
-    t->kill.t3 = R_KT3;
-    t->kill.base = R_KBASE;
+    /* No kill staging: struct sis_kill is gone. See slots.h. */
     t->req.state = R_RSTATE;
     t->req.flags = R_RFLAGS;
     t->req.timer = R_RTIMER;
@@ -883,13 +877,7 @@ static void atl_hrsp_init(struct sis_respawn *t)
     t->r2b = 0x1800u;
     t->r3b = 0x1C10u;
     t->nslots = H_NSL;
-    t->kill.q = H_QTAB;
-    t->kill.t1 = H_T1TAB;
-    t->kill.cnt = H_CNT396;
-    t->kill.accflag = H_CNT39C;
-    t->kill.t2 = H_T2TAB;
-    t->kill.t3 = H_T3TAB;
-    t->kill.base = H_BASE0;
+    /* No kill staging: struct sis_kill is gone. See slots.h. */
 }
 
 static void atl_shell_init(struct sis_121b8 *d)
@@ -2846,9 +2834,15 @@ int main(void)
          * reads sis_awarddelta and sis_awardlong at their real
          * addresses now. A 2K buffer cannot hold them. */
         uint8_t *mem = host_image();
-        struct sis_kill k;
+        /* THE SWEPT ARRAY IS AT ITS REAL ADDRESS NOW. `k.base = 0x400`
+         * and `k.cnt = 0x700` stood here, and staging the player slots
+         * at a fixture offset tested nothing about WHICH array $15BD0
+         * walks - it walks $400018 for $400396 records, both as
+         * instruction literals. Spelled through the record's sizeof so
+         * the stride cannot drift from records.h. */
+        const uint32_t sl = SIS_SLOTS_ADDR;
+        const uint32_t st = (uint32_t)sizeof(struct sis_player_rec);
 
-        memset(&k, 0, sizeof k);
         /* The real queue and entry table too: sis_unqueue dropped its
          * base and both addresses the same way sis_award did. */
         put32(mem, SIS_IDMAP_ADDR, 0x100);
@@ -2856,35 +2850,33 @@ int main(void)
         mem[0x101] = 7;
         mem[SIS_DLIST_ADDR] = 0;
         mem[SIS_DLIST_ADDR + 1] = 0xFF;
-        put16(mem, 0x700, 3);
-        mem[0x400 + 0x18] = 1;
-        mem[0x400 + 0x19] = 7;
-        mem[0x400 + 0xE2 + 0x18] = 2;
-        mem[0x400 + 0xE2 + 0x19] = 2;
-        mem[0x400 + 2 * 0xE2 + 0x18] = 1;
-        mem[0x400 + 2 * 0xE2 + 0x19] = 3;
+        put16(mem, SIS_NSLOTS_ADDR, 3);
+        mem[sl + 0x18] = 1;
+        mem[sl + 0x19] = 7;
+        mem[sl + st + 0x18] = 2;
+        mem[sl + st + 0x19] = 2;
+        mem[sl + 2 * st + 0x18] = 1;
+        mem[sl + 2 * st + 0x19] = 3;
         /* The real tables and the real flag, since sis_award reaches
          * them itself now - see the award block above. `k.accflag`,
          * `k.t2` and `k.t3` carried them here and are dead. */
         put16(mem, SIS_AWARDDELTA_ADDR + 3 * 2, 0x03E8);
         put32(mem, SIS_AWARDLONG_ADDR + 3 * 4, 0x223AAu);
         /* `.q` and `.t1` are dead - sis_unqueue reaches both itself. */
-        k.cnt = 0x700;
-        k.base = 0x400;
-        sis_killslot(mem + 0x400, mem, &k, 1, 1);
-        check(mem[0x400 + 0x18] == 0, "killslot clear");
+        sis_killslot((struct sis_player_rec *)(mem + sl), 1, 1);
+        check(mem[sl + 0x18] == 0, "killslot clear");
         check(mem[0x100] == 0, "killslot unqueue");
         check(mem[SIS_DLIST_ADDR] == 0xFF, "killslot queue");
         check(mem[SIS_SCORE_REQUEST_ADDR] == 0x08, "killslot flag");
-        check(get32(mem, 0x400 + 0xE2 + 0xBC) == 0,
+        check(get32(mem, sl + st + 0xBC) == 0,
               "killslot skip");
-        check(get32(mem, 0x400 + 2 * 0xE2 + 0xBC) == 0x3E8u,
+        check(get32(mem, sl + 2 * st + 0xBC) == 0x3E8u,
               "killslot grant");
-        put16(mem, 0x700, 0);
-        mem[0x400 + 2 * 0xE2 + 0x18] = 1;
-        put32(mem, 0x400 + 2 * 0xE2 + 0xBC, 0);
-        sis_killslot(mem + 0x400, mem, &k, 0, 1);
-        check(get32(mem, 0x400 + 2 * 0xE2 + 0xBC) == 0,
+        put16(mem, SIS_NSLOTS_ADDR, 0);
+        mem[sl + 2 * st + 0x18] = 1;
+        put32(mem, sl + 2 * st + 0xBC, 0);
+        sis_killslot((struct sis_player_rec *)(mem + sl), 0, 1);
+        check(get32(mem, sl + 2 * st + 0xBC) == 0,
               "killslot empty");
         host_release(mem);
     }

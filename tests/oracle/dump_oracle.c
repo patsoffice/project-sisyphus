@@ -34,14 +34,14 @@ static uint16_t get16(uint32_t off)
 
 static void run_15bd0(void)
 {
-    struct sis_kill k;
-    uint8_t *slot = image + 0x4009A4u;
+    struct sis_player_rec *slot =
+        (struct sis_player_rec *)(image + 0x4009A4u);
 
-    memset(&k, 0, sizeof k);
-    k.q = 0x4003BCu;
-    k.t1 = 0x400440u;
-    k.cnt = 0x400396u;
-    k.base = 0x400018u;
+    /* THE CONTEXT IS GONE: `k.cnt = 0x400396` and `k.base = 0x400018`
+     * stood here and sis_killslot reaches both itself, which is what
+     * $15BD0 does - they are its own instruction literals. The staging
+     * below stays because it feeds the CALLEES, sis_unqueue and
+     * sis_award, not this routine. */
     /* THE INTERFACE SEAM IS CLOSED, and this stages what closing it
      * costs. gen_oracle.py's header describes `t2` and `t3` as a seam:
      * the C port read RAM tables at $400410/$400418 where the TS reads
@@ -89,8 +89,7 @@ static void run_15bd0(void)
     image[0x23CF6u + 3u * 4u + 3u] = 0xAA;
     /* The two modes are arguments now, so the staged bytes go straight
      * to the call rather than through the context. */
-    sis_killslot(slot, image, &k, (int)image[0x400401u],
-                 (int)image[0x400400u]);
+    sis_killslot(slot, (int)image[0x400401u], (int)image[0x400400u]);
     (void)get16;
 }
 

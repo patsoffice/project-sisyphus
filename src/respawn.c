@@ -529,7 +529,7 @@ void sis_ranim(uint8_t *mem, uint32_t slot, int d,
              * the one $15BDC tests before `clr.b $18(a0)`, so it is
              * clear; this site does not clear - the `= 2` below is what
              * sets the status - and it DOES grant. */
-            sis_killslot(mem + slot, mem, &t->kill, 0, 1);
+            sis_killslot((struct sis_player_rec *)(mem + slot), 0, 1);
             mem[slot + 0x18] = 2;
             sis_rspawn(mem, slot, 2, t);
         }

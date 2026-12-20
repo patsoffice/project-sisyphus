@@ -724,7 +724,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                  * whatever the board happened to set - which was 0, 0 -
                  * and never modelled its own modes at all. The host
                  * fixture set clear = 1, grant = 0 and was right. */
-                sis_killslot(mem + s, mem, t->kill, 1, 0);
+                sis_killslot((struct sis_player_rec *)(mem + s), 1, 0);
         }
     }
 }
@@ -2090,25 +2090,32 @@ void sis_award(struct sis_player_rec *slot, unsigned int idx)
     slot->flag_d8 = 1;
 }
 
-void sis_killslot(uint8_t *slot, uint8_t *mem, const struct sis_kill *k,
-                  int clear, int grant)
+void sis_killslot(struct sis_player_rec *rec, int clear, int grant)
 {
     if (clear) {
-        slot[0x18] = 0;
-        sis_unqueue(2, (int)(int8_t)slot[0x19]);
+        rec->h.status = 0;
+        sis_unqueue(2, (int)(int8_t)rec->h.index);
     }
     if (grant) {
-        /* $15BD0 exits when its wrapping byte counter hits
-         * the count word, so every reachable word value is
-         * just a trip count. */
-        int n = (int)(int16_t)setup_u16(mem, k->cnt);
+        /* THE SWEPT ARRAY IS THE PLAYER SLOTS AND NOT A CONTEXT
+         * FIELD. $15BD0 holds both ends as instruction literals -
+         * `&DAT_00400018` for the base and `_DAT_00400396` for the
+         * count - which are SIS_SLOTS_ADDR and SIS_NSLOTS_ADDR. The
+         * `cnt` and `base` fields that carried them were the last two
+         * struct sis_kill ever had a reader for.
+         *
+         * $15BD0 exits when its wrapping byte counter hits the count
+         * word, so every reachable word value is just a trip count. */
+        struct sis_player_rec *s =
+            (struct sis_player_rec *)SIS_AT(SIS_SLOTS_ADDR);
+        int n = (int)(int16_t)at_u16(SIS_NSLOTS_ADDR);
         int i;
 
-        for (i = 0; i < n; i++) {
-            uint8_t *s = mem + k->base + (size_t)((uint32_t)i * 0xE2u);
-
-            if (s[0x18] != 2 && s[0x18] != 0)
-                sis_award((struct sis_player_rec *)s, 3);
+        /* $15C2A is `addi.l #0xe2,D3`, and $E2 is sizeof *s - records.h
+         * asserts it - so this is the array it always was. */
+        for (i = 0; i < n; i++, s++) {
+            if (s->h.status != 2 && s->h.status != 0)
+                sis_award(s, 3);
         }
     }
 }

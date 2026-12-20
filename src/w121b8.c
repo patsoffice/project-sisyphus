@@ -90,7 +90,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
              * The shell's `kil` had nobody wiring clear or grant, so on
              * the board they were zero and this kill did neither - the
              * host fixture set them to 1 and was right. */
-            sis_killslot(mem + slot, mem, &d->kil, 1, 1);
+            sis_killslot((struct sis_player_rec *)(mem + slot), 1, 1);
         }
         return;
     }
@@ -188,7 +188,8 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                     } else {
                         /* 1, 1, as at the sibling call above: $126DE
                          * pushes `pea $0001` twice too. */
-                        sis_killslot(mem + slot, mem, &d->kil, 1, 1);
+                        sis_killslot(
+                            (struct sis_player_rec *)(mem + slot), 1, 1);
                     }
                     return;
                 }

@@ -1322,41 +1322,38 @@ int sis_unqueue(int bank, int iden);
  * stride, which the body was already casting to. */
 void sis_award(struct sis_player_rec *slot, unsigned int idx);
 
-/* Slot-kill context: queue, entry table, slot count, accum
- * flag, award tables, slot base, and the two behavior flags
- * (FUN_00015bd0). */
-/* `clear` AND `grant` LEFT THIS STRUCT AND BECAME ARGUMENTS, because
- * that is what they always were. Every caller that wanted a mode copied
- * the whole context to set two ints - `struct sis_kill k = r->kill;
- * k.clear = 1; k.grant = 1;` in four places - and a struct assignment
- * on a freestanding target lowers to MEMCPY, which this build has no
- * libc to resolve. The copies were not a style problem; they were the
- * reason substituting $158F6 would not link.
+/* STRUCT SIS_KILL IS GONE, and the history is worth keeping because
+ * the struct emptied one field at a time rather than all at once.
+ *
+ * `clear` AND `grant` LEFT IT FIRST, because that is what they always
+ * were. Every caller that wanted a mode copied the whole context to
+ * set two ints - `struct sis_kill k = r->kill; k.clear = 1; k.grant =
+ * 1;` in four places - and a struct assignment on a freestanding
+ * target lowers to MEMCPY, which this build has no libc to resolve.
+ * The copies were not a style problem; they were the reason
+ * substituting $158F6 would not link.
  *
  * The board wiring set both to 0 with "rstep never arms kill", and
- * moving them FOUND TWO BUGS the fields had been hiding. $15BD4..$15BDC
- * fixes the order - $10(A7) is the slot, $17(A7) (second push) gates
- * the award sweep, $1B(A7) (first push) gates `clr.b $18(a0)` - so the
- * FIRST push is clear. By that order sis_ranim had its pair reversed
- * ($25DD0 is byte-identical to $1BFCA, which sis_bc88 reads the other
- * way), and sis_marbplace passed the wiring through untweaked, so
- * $15BAC's 1, 0 arrived as the board's 0, 0. Both host fixtures had
- * the right values all along; nothing wired them to the board. */
-struct sis_kill {
-    uint32_t q;
-    uint32_t t1;
-    uint32_t cnt;
-    uint32_t accflag;
-    uint32_t t2;
-    uint32_t t3;
-    uint32_t base;
-};
+ * moving them FOUND TWO BUGS the fields had been hiding. $15BD4..
+ * $15BDC fixes the order - $10(A7) is the slot, $17(A7) (second push)
+ * gates the award sweep, $1B(A7) (first push) gates `clr.b $18(a0)` -
+ * so the FIRST push is clear. By that order sis_ranim had its pair
+ * reversed ($25DD0 is byte-identical to $1BFCA, which sis_bc88 reads
+ * the other way), and sis_marbplace passed the wiring through
+ * untweaked, so $15BAC's 1, 0 arrived as the board's 0, 0. Both host
+ * fixtures had the right values all along; nothing wired them to the
+ * board.
+ *
+ * `q`, `t1`, `accflag`, `t2` AND `t3` LEFT WITH THEIR CALLEES: once
+ * sis_unqueue and sis_award reached their own immediates, nothing
+ * read them here. `cnt` and `base` were the last two, and $15BD0
+ * holds both as literals too. A seven-field context for a routine
+ * whose every address is its own. */
 
 /* Slot kill: with clear, zero the mode and unqueue the (2, id)
  * entry; with grant, award index 3 to every live non-mode-2
- * slot in the count (FUN_00015bd0). */
-void sis_killslot(uint8_t *slot, uint8_t *mem,
-                  const struct sis_kill *k, int clear, int grant);
+ * player slot in the count (FUN_00015bd0). */
+void sis_killslot(struct sis_player_rec *rec, int clear, int grant);
 
 /* Support-scan context: display-global block base, sound
  * disable and latch, order table, and the 1CC62(0) height
@@ -1933,7 +1930,6 @@ struct sis_marbplace {
     uint32_t lo_addr;
     const struct sis_respawn *rsp;
     const struct sis_spawn *spawn;
-    const struct sis_kill *kill;
 };
 
 /* THE CLASS PAIR IS AN ARGUMENT, NOT WIRING. $15A12 reads it off

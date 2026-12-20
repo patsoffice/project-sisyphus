@@ -83,17 +83,14 @@ const struct sis_respawn sis_board_respawn = {
     .r2b = 0x4009A4u, /* $17DB8 marble records */
     .r3b = 0x401302u, /* $17E8C foe records */
     .nslots = 0x400396u, /* $17DAE count word */
-    .kill = {.q = 0x4003BCu, /* $18F52 */
-             .t1 = 0x1F0E2u, /* $18F70 */
-             .cnt = 0x400396u, /* $15C38 count word */
-             .accflag = 0x40039Cu, /* $2861C accum bit */
-             .t2 = 0x23CD4u, /* $285C2 award deltas */
-             .t3 = 0x23CF6u, /* $285DE award longs */
-             .base = 0x400018u}, /* $15C02 player base */
-             /* `.clear = 0, .grant = 0` stood here with the note "rstep
-              * never arms kill". Both left struct sis_kill and became
-              * arguments, so the caller says 0, 0 rather than the
-              * wiring asserting it. */
+    /* `.kill` STOOD HERE WITH SEVEN WIRED ADDRESSES and is gone, one
+     * field at a time rather than all at once. `.clear` and `.grant`
+     * went first, as arguments. `.q`, `.t1`, `.accflag`, `.t2` and
+     * `.t3` went with their callees, once sis_unqueue and sis_award
+     * reached their own immediates. `.cnt` and `.base` - $400396 and
+     * $400018 - were the last pair, and $15BD0 holds both as
+     * instruction literals, so the wiring was transcribing what the
+     * routine already knew. */
     .req = {.state = 0x400394u, /* $1397C diff_13966 */
             .flags = 0x40076Au, /* $1396E once-flags */
             .timer = 0x400768u, /* $13A0C entry timer */

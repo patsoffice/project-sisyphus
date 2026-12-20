@@ -124,6 +124,7 @@ void rom3_1bbaa(void);
 void rom3_1b5c2(uint32_t slot);
 void rom3_160d4(uint32_t rec);
 void rom3_15884(void);
+void rom3_15bd0(uint32_t rec, int32_t grant, int32_t clear);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
@@ -2167,9 +2168,10 @@ __attribute__((section(".rom3_shim"))) void rom3_283c2(void)
  * cached pair rather than storing anything, and nothing else in the
  * port names them yet.
  *
- * THE KILL SWEEP IS ALREADY WIRED: sis_board_respawn carries a
- * struct sis_kill of its own, so this takes its address rather than
- * standing up a tenth context for nine fields.
+ * THE KILL SWEEP TAKES NO WIRING AT ALL NOW. This used to pass
+ * &sis_board_respawn.kill rather than stand up a tenth context for
+ * nine fields; sis_killslot reaches the player base and the count
+ * word itself, so there is nothing to pass.
  *
  * THE CLASS PAIR IS AN ARGUMENT AND NO LONGER A CONTEXT FIELD. It
  * had to be: a per-call copy of the template compiles to a memcpy
@@ -2187,8 +2189,7 @@ static const struct sis_marbplace rom3_marbplace = {
     0x400698u,           /* $15ADA */
     0x400696u,           /* $15AE0 */
     &sis_board_respawn,
-    &rom3_spawn,
-    &sis_board_respawn.kill
+    &rom3_spawn
 };
 
 __attribute__((section(".rom3_shim"))) void rom3_15a12(int p1, int p2)
@@ -2539,8 +2540,10 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  * lowered to memcpy, which a freestanding link has no libc for.
  *
  * ALL FOUR OF THOSE COPIES WERE `struct sis_kill k = r->kill` tweaking
- * two ints, and `clear` and `grant` left struct sis_kill to become
- * arguments. w121b8.o, t6g.o and respawn.o now carry no libc relocation
+ * two ints, and `clear` and `grant` left that struct to become
+ * arguments - the struct itself is gone now, its last two fields being
+ * $15BD0's own player base and count word, so there is nothing left to
+ * copy. w121b8.o, t6g.o and respawn.o now carry no libc relocation
  * at all, and ROM3 links with `-u sis_121b8` forcing the whole subtree
  * live: 50,482 bytes of 128K against 37,844 without it, so the closure
  * costs 12,638 bytes and the cartridge has the room.
@@ -3127,4 +3130,39 @@ __attribute__((section(".rom3_shim"))) void rom3_160d4(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_15884(void)
 {
     sis_diesound();
+}
+
+/* $15BD0: the slot kill, and the end of struct sis_kill.
+ *
+ * THREE ARGUMENTS, READ OFF THE STACK, and the disassembly fixes both
+ * the order and the widths. After `movem.l {A2 D3 D2}` pushes three
+ * longs, $15BD4 takes the record from `(0x10,SP)`, $15BD8 takes the
+ * GRANT flag from `(0x17,SP)` and $15BDC the CLEAR flag from
+ * `(0x1B,SP)` - the low byte of each of two longs - so the order is
+ * (record, grant, clear) and this shim's is too. sis_killslot takes
+ * them the other way round because that is the order its body uses.
+ *
+ * SEVEN WIRED ADDRESSES BECAME ZERO. The context carried `q`, `t1`,
+ * `accflag`, `t2`, `t3`, `cnt` and `base`; the first five left with
+ * sis_unqueue and sis_award when those reached their own immediates,
+ * and the last two are right here in the instruction stream -
+ * `movea.l #0x400018,A2` at $15C02 and `cmp.w (0x00400396).l` at
+ * $15C38. Four wiring sites and five fixtures were transcribing what
+ * the routine already knew.
+ *
+ * THE SWEEP IS AN ARRAY WALK, NOT A STRIDE. $15C2A adds $E2, which is
+ * sizeof(struct sis_player_rec) - records.h asserts it - so the port
+ * increments a typed pointer and the arithmetic goes away.
+ *
+ * THE BYTE COUNTER IS WHY THIS IS NOT `i != n`. $15C32 is `addq.b`,
+ * ext.w'd at $15C36 before the compare, so the ROM's counter spans
+ * -128..127 and a count above 127 would never terminate. `i < n`
+ * agrees on every value the count word actually takes and terminates
+ * on the rest; n = 0 falls straight through in both. */
+__attribute__((section(".rom3_shim"))) void rom3_15bd0(uint32_t rec,
+                                                       int32_t grant,
+                                                       int32_t clear)
+{
+    sis_killslot((struct sis_player_rec *)ROM3_SLOT(rec), (int)clear,
+                 (int)grant);
 }
