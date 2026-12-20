@@ -3088,20 +3088,25 @@ __attribute__((section(".rom3_shim"))) void rom3_160d4(uint32_t rec)
     sis_retarget((struct sis_marble_rec *)ROM3_SLOT(rec));
 }
 
-/* $2648C IS NOT SUBSTITUTED, AND THE CENSUS IS WHY. A shim stood here
- * and was taken out again: the routine is entered ZERO times in
- * attract and zero times in 15457 frames of a full playthrough, so an
- * ab_sub row reports "0 calls" and no check-effects window exists
- * either. Its one call site is live code - inside $29CCE's spawn-4
- * arm, behind `+$18 == 1 && +$58 == $0A` - that nothing we can drive
- * ever takes.
+/* $2648C IS NOT SUBSTITUTED AND NOW CANNOT USEFULLY BE, which is a
+ * better reason than the one that used to stand here.
  *
- * SUBSTITUTING IT WOULD HAVE BEEN UNVERIFIABLE: a redirect on a path
- * no gate can reach is a change nothing checks. The port itself is
- * cleaned up regardless - it takes a record now instead of `mem`, a
- * slot offset and the three longs the ROM reads for itself - and the
- * host vector is what covers it. Substitute it when a recording
- * reaches it. */
+ * IT HAS EXACTLY ONE CALLER: $29CCE, at $29E94, inside the spawn-4
+ * arm behind `+$18 == 1 && +$58 == $0A`. $29CCE is substituted, so
+ * that call is a C call to sis_2648c and the ROM's $2648C entry is
+ * STRUCTURALLY UNREACHABLE - coverage migrated to the caller, the way
+ * it does whenever a caller lands. A redirect here would patch an
+ * entry nothing can arrive at.
+ *
+ * THE OLD NOTE SAID "UNVERIFIABLE" and cited the census: zero entries
+ * in attract and zero in 15457 frames of a full playthrough. That was
+ * true and is no longer the point. Reach is not the only way to
+ * validate a port - planting proves cost without it, and the host
+ * vector covers the arithmetic - but an unreachable ENTRY is a
+ * different thing from an unmeasured one, and this is the former.
+ *
+ * The port is clean regardless: it takes a struct sis_rec_head and
+ * reads the three longs the ROM reads for itself. */
 
 /* $15884: the death jingle.
  *
