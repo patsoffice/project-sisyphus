@@ -125,10 +125,18 @@
 #define M69E 0x10E4u
 #define D3F4 0x10E8u
 #define D3FC 0x10F0u
-#define TAB1881 0x1900u
-#define EN760 0x1D40u
-#define G697 0x1D42u
-#define G699 0x1D43u
+/* THE REAL ROW RECORDS AND THE REAL GATE BYTES. These were $1900,
+ * $1D40, $1D42 and $1D43. $1881C holds $401650 as a flat literal and
+ * strides by $10 - SIS_CELLS_ADDR + $BB4, where memmap.py puts the
+ * row records - and reads the gate from sis_ram_760 and the two tile
+ * bytes from the LOW halves of the display block's tile_x and tile_y
+ * words. The fixture stages ONE record (`n1881` was 1); the port
+ * walks $24, and the other $23 are zero in a fresh() image, so their
+ * +$2 timer fails the -1 test and they are skipped. */
+#define TAB1881 (SIS_CELLS_ADDR + 0xBB4u)
+#define EN760 SIS_RAM_760_ADDR
+#define G697 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x) + 1u)
+#define G699 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y) + 1u)
 /* THE REAL TYPE-$0E RECORDS. This was $1B40, a fixture address, and
  * $175C8 holds $401482 as a flat literal - which is SIS_CELLS_ADDR +
  * $9E6, the seven $42-stride records that sit after the four Marble
@@ -353,11 +361,10 @@ static void base_121b8(struct sis_121b8 *d)
     d->t.rsp.d3f4 = D3F4;
     d->t.rsp.d3fc = D3FC;
     d->randst = RST;
-    d->en760 = EN760;
-    d->g697 = G697;
-    d->g699 = G699;
-    d->tab1881 = TAB1881;
-    d->n1881 = 1;
+    /* `en760`, `g697`, `g699`, `tab1881` and `n1881` went with
+     * sis_1881c's context - all five are the routine's own
+     * absolutes. The names above now resolve to those addresses, so
+     * the staging below is unchanged. */
     /* `tab175c` and `n175c` went with sis_175c8's context: the base is
      * the routine's own literal and the count is its trip count. The
      * fixture staged n175c = 1 and stages only record 0; the other six
@@ -434,8 +441,12 @@ static void base_121b8w(struct sis_121b8 *d)
     d->t.rsp.g6a4 = GA4;
     d->t.rsp.g6a6 = GA6;
     poke_29core(d);
-    d->n1881 = 0;
-    d->n175c = 0;
+    /* `n1881 = 0` and `n175c = 0` stood here, which switched both
+     * sweeps OFF for the shell cases. The counts are the routines'
+     * own trip counts now and cannot be zeroed from outside; both
+     * sweeps still do nothing here, but for the reason the BOARD has
+     * - sis_1881c wants level 3 and a non-zero sis_ram_760, sis_175c8
+     * wants level 2 or 5, and the shell cases set neither. */
     d->g69a = W69A;
     d->g69c = W69C;
     d->state390 = STATE390;
@@ -1751,7 +1762,8 @@ static void v_e0(void)
 
     fresh();
     base_121b8(&d);
-    check(sis_1881c(mem, SLOT, &d) == 0, "e0 shut");
+    check(sis_1881c((struct sis_marble_rec *)(mem + SLOT)) == 0,
+          "e0 shut");
 }
 
 /* E1: no column match returns 0. */
@@ -1763,7 +1775,8 @@ static void v_e1(void)
     base_121b8(&d);
     put16(mem, CNT394, 3);
     mem[EN760] = 1;
-    check(sis_1881c(mem, SLOT, &d) == 0, "e1 miss");
+    check(sis_1881c((struct sis_marble_rec *)(mem + SLOT)) == 0,
+          "e1 miss");
 }
 
 /* E2: column match with a far height folds. */
@@ -1784,7 +1797,8 @@ static void v_e2(void)
     put32(mem, SLOT, 5);
     put32(mem, SLOT + 4, 6);
     put32(mem, SLOT + 0x14, 0x00090000u);
-    check(sis_1881c(mem, SLOT, &d) == 1, "e2 hit");
+    check(sis_1881c((struct sis_marble_rec *)(mem + SLOT)) == 1,
+          "e2 hit");
     check(get32(mem, SLOT) == 0xFFFFFFFBu && get32(mem, SLOT + 4) == 0xFFFFFFFAu, "e2 fold");
 }
 
@@ -1810,7 +1824,8 @@ static void v_e3(void)
     put32(mem, SLOT + 0x14, 0x00090000u);
     put16(mem, RST, 0);
     mem[DISQ] = 0;
-    check(sis_1881c(mem, SLOT, &d) == 1, "e3 hit");
+    check(sis_1881c((struct sis_marble_rec *)(mem + SLOT)) == 1,
+          "e3 hit");
     check(get32(mem, SLOT + 0x0C) == 0x00280000u && get32(mem, SLOT + 0x10) == 0x00380000u, "e3 pub");
     check(get32(mem, SLOT) == 0x00002000u && get32(mem, SLOT + 4) == 0x0000A000u, "e3 vel");
     check(mem[SLOT + 0x36] == 2 && mem[LATCH] == 0x45, "e3 mode");

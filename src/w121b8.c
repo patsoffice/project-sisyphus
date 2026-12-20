@@ -147,7 +147,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         if (sis_175c8((struct sis_marble_rec *)(mem + slot), mem,
                       &d->t.rsp) != 0)
             sis_rbab2(mem, slot, r);
-        if (sis_1881c(mem, slot, d) != 0)
+        if (sis_1881c((struct sis_marble_rec *)(mem + slot)) != 0)
             sis_rbab2(mem, slot, r);
         sis_snatch(mem + slot, &d->snt);
         sis_holes(mem + slot, &d->hol);

@@ -128,6 +128,7 @@ void rom3_15bd0(uint32_t rec, int32_t grant, int32_t clear);
 int32_t rom3_1bc88(uint32_t rec);
 void rom3_25e7c(uint32_t rec, int32_t mode);
 int32_t rom3_175c8(uint32_t rec);
+int32_t rom3_1881c(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
@@ -3228,4 +3229,27 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_175c8(uint32_t rec)
 {
     return sis_175c8((struct sis_marble_rec *)ROM3_SLOT(rec), ROM3_MEM,
                      &sis_board_respawn);
+}
+
+/* $1881C: the level-3 tile match, and the first of these with NOTHING
+ * left to pass but the record.
+ *
+ * `FUN_0001881c(int *param_1)` returning a byte. The port took three
+ * and the third carried five fields, every one an absolute: `tab1881`
+ * and `n1881` were the literal $401650 and the trip count $24 - the
+ * $10 row records inside sis_cells at +$BB4, which struct sis_row_rec
+ * types exactly (timer at +$2, tile_x/tile_y at +$4/+$5, height at
+ * +$6); `g697` and `g699` the LOW BYTES of the display block's tile_x
+ * and tile_y words; `en760` the byte this commit named sis_ram_760,
+ * whose seven xrefs all agree it is one byte.
+ *
+ * `randst` IS $4003A6 AND IT CALLS sis_rand, NOT A LOCAL COPY. $13A98
+ * reads and writes that cell absolutely, so the state round-trips
+ * through the map rather than through a context field.
+ *
+ * IT NEEDS NO `mem`: $25BAE is not on its call list - only $13A98 and
+ * $158AC are, and both are substituted. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_1881c(uint32_t rec)
+{
+    return sis_1881c((struct sis_marble_rec *)ROM3_SLOT(rec));
 }

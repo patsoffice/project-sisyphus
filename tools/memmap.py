@@ -704,6 +704,21 @@ CELLS = [
         "`move.b`; what consumes the flag is not established.",
     ),
     (
+        "sis_ram_760",
+        0x400760,
+        1,
+        RAM,
+        "A byte, and seven xrefs agree on the width: $10596, $187C2 and "
+        "$18814 write it with `move.b` and $1846A, $18708, $187CC and "
+        "$18830 read it the same way. $186AC both reads and writes it, "
+        "which reads as a latch that routine owns. $1881C gates its "
+        "whole body on this byte being non-zero AND the level word "
+        "holding 3, so whatever arms it is level-3 state; "
+        "boardrespawn.c wired it as `.go` from $186B0 before it had a "
+        "name. What it MEANS is not established - the name says where "
+        "it lives, and the readers say it is one byte.",
+    ),
+    (
         "sis_master",
         0x400390,
         2,

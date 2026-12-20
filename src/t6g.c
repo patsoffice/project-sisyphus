@@ -57,6 +57,23 @@
 #define T6G_ACIDREC (SIS_CELLS_ADDR + 0x9E6u)
 #define T6G_NACIDREC 7u
 
+/* THE $10 ROW RECORDS, inside the same block at +$BB4 - memmap.py
+ * names that offset where it lists the seven arrays - and $1881C
+ * holds $401650 as a flat literal and strides by $10, which is
+ * sizeof(struct sis_row_rec). The count is $24.
+ *
+ * AND THE TWO TILE BYTES: $400697 and $400699 are the LOW BYTES of
+ * the display block's tile_x and tile_y words at outer +$2C and +$2E.
+ * $1881C reads them as bytes - `DAT_00400697`, not a word - which is
+ * what a tile index fits in; $29CCE reads the same two cells as whole
+ * words. The `g697` and `g699` the port was handed were these. */
+#define T6G_ROWREC (SIS_CELLS_ADDR + 0xBB4u)
+#define T6G_NROWREC 0x24u
+#define T6G_TILE_X_LO \
+    (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x) + 1u)
+#define T6G_TILE_Y_LO \
+    (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y) + 1u)
+
 void sis_2648c(struct sis_rec_head *rec)
 {
     wr_be32(rec->pos_x, at_u32(T6G_SAVE_X));
@@ -1254,59 +1271,56 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
     }
 }
 
-int sis_1881c(uint8_t *mem, uint32_t slot,
-              const struct sis_121b8 *d)
+int sis_1881c(struct sis_marble_rec *rec)
 {
-    const struct sis_respawn *r = &d->t.rsp;
-    uint8_t i1 = (uint8_t)(t6g_u32(mem, T6G_SAVE_X) >> 19u);
-    uint8_t i2 = (uint8_t)(t6g_u32(mem, T6G_SAVE_Y) >> 19u);
+    uint8_t i1 = (uint8_t)(at_u32(T6G_SAVE_X) >> 19u);
+    uint8_t i2 = (uint8_t)(at_u32(T6G_SAVE_Y) >> 19u);
+    struct sis_row_rec *row;
     uint32_t i;
     int found = 0;
 
-    if (t6g_u16(mem, SIS_LEVEL_ADDR) != 3 || mem[d->en760] == 0)
+    if (at_u16(SIS_LEVEL_ADDR) != 3 || at_b(SIS_RAM_760_ADDR) == 0)
         return 0;
-    for (i = 0; i < d->n1881; i++) {
-        uint32_t rec = d->tab1881 + i * 0x10u;
-
-        if (t6g_s16(mem, rec + 2u) != -1)
+    row = (struct sis_row_rec *)SIS_AT(T6G_ROWREC);
+    for (i = 0; i < T6G_NROWREC; i++, row++) {
+        if ((int16_t)rd_be16(row->timer) != -1)
             continue;
-        if (mem[d->g697] != mem[rec + 4u] ||
-            mem[d->g699] != mem[rec + 5u])
+        if (at_b(T6G_TILE_X_LO) != row->tile_x ||
+            at_b(T6G_TILE_Y_LO) != row->tile_y)
             continue;
-        t6g_put32(mem, slot + 0x0Cu,
-                  t6g_u32(mem, T6G_SAVE_X));
-        t6g_put32(mem, slot + 0x10u,
-                  t6g_u32(mem, T6G_SAVE_Y));
-        if (i1 == mem[rec + 4u] && i2 == mem[rec + 5u] &&
-            t6g_s16(mem, rec + 6u) ==
-                t6g_s16(mem, slot + 0x14u)) {
-            uint16_t st = t6g_u16(mem, d->randst);
+        wr_be32(rec->h.pos_x, at_u32(T6G_SAVE_X));
+        wr_be32(rec->h.pos_y, at_u32(T6G_SAVE_Y));
+        if (i1 == row->tile_x && i2 == row->tile_y &&
+            (int16_t)rd_be16(row->height) ==
+                (int16_t)rd_be16(rec->h.ground)) {
+            /* THE RNG STATE IS $4003A6, which $13A98 reads and writes
+             * as an absolute - `move.w $004003A6.L,d0` and the store
+             * comes back to the same cell. `randst` carried it. */
+            uint16_t st = at_u16(SIS_RNG_ADDR);
             uint16_t r0 = sis_rand(&st, 2);
             uint16_t r1 = sis_rand(&st, 2);
-            int32_t h0 = t6g_s32(mem, slot) >> 1;
-            int32_t h1 = t6g_s32(mem, slot + 4u) >> 1;
+            int32_t h0 = (int32_t)rd_be32(rec->h.vel_x) >> 1;
+            int32_t h1 = (int32_t)rd_be32(rec->h.vel_y) >> 1;
 
-            t6g_put16(mem, d->randst, st);
-            t6g_put32(mem, slot + 8u, 0x70000u);
-            t6g_put32(mem, slot + 0x14u,
-                      t6g_u32(mem, slot + 0x14u) + 0xC0000u);
-            t6g_put32(mem, slot,
-                      (uint32_t)(r0 == 0 ? -0x6000 : 0x6000) +
-                          (uint32_t)h0);
-            t6g_put32(mem, slot + 4u,
-                      (uint32_t)(r1 == 0 ? -0x6000 : 0x6000) +
-                          (uint32_t)h1);
-            mem[slot + 0x36u] = 2;
-            sis_sound(r->dis, r->latch, 0x45u);
+            at_put16(SIS_RNG_ADDR, st);
+            wr_be32(rec->h.unk_08, 0x70000u);
+            wr_be32(rec->h.ground,
+                    rd_be32(rec->h.ground) + 0xC0000u);
+            wr_be32(rec->h.vel_x,
+                    (uint32_t)(r0 == 0 ? -0x6000 : 0x6000) +
+                        (uint32_t)h0);
+            wr_be32(rec->h.vel_y,
+                    (uint32_t)(r1 == 0 ? -0x6000 : 0x6000) +
+                        (uint32_t)h1);
+            rec->flag36 = 2;
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x45u);
         } else {
-            int32_t dd = (int32_t)t6g_s16(mem, slot + 0x14u) -
-                         (int32_t)t6g_s16(mem, rec + 6u);
+            int32_t dd = (int32_t)(int16_t)rd_be16(rec->h.ground) -
+                         (int32_t)(int16_t)rd_be16(row->height);
 
             if (dd < 12) {
-                t6g_put32(mem, slot,
-                          (uint32_t)(0u - t6g_u32(mem, slot)));
-                t6g_put32(mem, slot + 4u,
-                          (uint32_t)(0u - t6g_u32(mem, slot + 4u)));
+                wr_be32(rec->h.vel_x, 0u - rd_be32(rec->h.vel_x));
+                wr_be32(rec->h.vel_y, 0u - rd_be32(rec->h.vel_y));
             }
         }
         found = 1;

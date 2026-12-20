@@ -258,8 +258,15 @@ struct sis_121b8 {
  * the response velocities and sound $45, otherwise it
  * folds the velocities when the height word is close
  * (FUN_0001881c). */
-int sis_1881c(uint8_t *mem, uint32_t slot,
-              const struct sis_121b8 *d);
+/* ONE ARGUMENT: `FUN_0001881c(int *param_1)` returning a byte, and
+ * nothing else. `tab1881` and `n1881` were the flat literal $401650
+ * and the trip count $24 - the $10 row records inside sis_cells at
+ * +$BB4, typed by struct sis_row_rec, whose timer/tile_x/tile_y/
+ * height are exactly the four fields read. `g697` and `g699` are the
+ * LOW BYTES of the display block's tile_x and tile_y words, `en760`
+ * is sis_ram_760, and `randst` is $4003A6, which $13A98 reads and
+ * writes absolutely. It calls nothing that needs `mem`. */
+int sis_1881c(struct sis_marble_rec *rec);
 
 /* $25E7C: velocity fold over the slot pair through the
  * sis_rescale_curve table. Mode 2/3/4 pick the response

@@ -493,6 +493,22 @@ fn routines(AT, LEN) {
         "warmup": 370,
         "answer": true
     },
+    /* $1881C HAS NO ROW FOR THE SAME REASON AS $175C8 BELOW, and the
+     * measurement is the same shape. The census reports >=8 hits from
+     * frame 378, and the routine opens on `level == 3 AND
+     * sis_ram_760 != 0`. At frames 400, 1000 and 3000 the level word
+     * reads 0, 0, 1 and sis_ram_760 reads 0 at every one, so BOTH
+     * halves of the gate fail and every attract call returns 0 before
+     * touching a row record.
+     *
+     * A PLANTED COST ROW IS NO BETTER HERE: cycles_planted's frames
+     * are on level 4, so it would time the early return on both sides
+     * and report a ratio near 1.00 that means nothing. Measuring the
+     * gate and calling it the routine is worse than not measuring.
+     *
+     * e0 through e3 in tests/test_t6g.c are the instrument: they open
+     * the gate, stage a row record, and drive both the match arm with
+     * its two sis_rand draws and the near-height bounce. */
     /* $175C8 HAS NO ROW, AND THE CENSUS IS WHY THAT IS NOT OBVIOUS.
      * It reports >=8 hits from frame 378, so the routine is plainly
      * ENTERED under attract - but entry is not work. $175C8 opens on
