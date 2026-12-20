@@ -62,7 +62,22 @@ WARNFLAGS = -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow \
 # not need -fno-strict-aliasing; GCC folds it to a single
 # instruction at -Os.
 # -I$(BUILD) is for the generated memmap.h; see MEMMAP_H below.
-CFLAGS  = -m68010 -ffreestanding -Os -DSIS_NATIVE_MEMBUS -I$(BUILD) $(WARNFLAGS)
+# -fno-tree-loop-distribute-patterns BECAUSE A FREESTANDING TARGET HAS
+# NO libc TO CALL. -ffreestanding stops GCC assuming the library exists,
+# but it does NOT stop the loop-distribution pass recognising a
+# hand-written byte loop and rewriting it as a call to memcpy, memmove
+# or memset - the standard lets a freestanding implementation still
+# require those four. There is no libc here and nothing to provide them,
+# so the call is simply an undefined reference at link time.
+#
+# FOUND BY sis_unqueue AT -O2: its queue shift is `for (p2 = e; p2 < p1;
+# p2++) *SIS_AT(p2) = at_b(p2 + 1);`, which the pass turned into memmove
+# and which then failed to link. The flag keeps hand-written loops as
+# loops. It does NOT cover struct assignment, which the front end lowers
+# to memcpy on its own - that is the $158CC blocker, and the cure there
+# is to not copy structs.
+CFLAGS  = -m68010 -ffreestanding -Os -fno-tree-loop-distribute-patterns \
+          -DSIS_NATIVE_MEMBUS -I$(BUILD) $(WARNFLAGS)
 LDFLAGS = -T sys1.ld -nostdlib -nostartfiles
 LDLIBS  = -lgcc
 
@@ -988,7 +1003,7 @@ lint-python:
 audit: $(ROM3_ELF)
 	python3 tools/audit.py
 	python3 tools/coverage.py --ports-only
-	python3 tools/libcalls.py $(ROM3_ELF)
+	python3 tools/libcalls.py $(ROM3_ELF) --objects $(ROM3_OBJS)
 
 # C static analysis: cppcheck plus clang-tidy over the game
 # sources and the host-side C tests (both already host-only,

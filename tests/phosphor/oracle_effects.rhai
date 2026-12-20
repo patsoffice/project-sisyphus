@@ -459,6 +459,21 @@ let rows = [
         "probes": 60,
         "density": "the nine t789 records, live from about frame 9400",
     },
+    // $18F46 HAS NO ROW, AND NOT FOR WANT OF TRYING. It is substituted
+    // and it is movie-only - zero attract entries, eight or more under
+    // the recording from frame 2115 - so this oracle was its only
+    // candidate board instrument. Three windows were tried, at frames
+    // 2110, 2100 and 9040, and none supplied a single call that writes:
+    // the routine returns without touching anything whenever the (bank,
+    // id) pair is not in the queue, and the one call the window did
+    // catch crossed a frame and was dropped by the interrupt guard,
+    // correctly.
+    //
+    // SO ITS COVERAGE IS tests/phosphor/diff_18f46.rhai AND THE HOST
+    // SUITE, said plainly rather than dressed up with a row that would
+    // report "ok: 0 probes". The shape of the substitution is not in
+    // doubt - $18F52 and $18F70 load both addresses as immediates - but
+    // nothing on the board compares it.
     #{
         // $285B0's award grant. Its ab_sub row exists but gets ONE call,
         // at frame 1320 - attract grants almost nothing - so this is

@@ -1161,6 +1161,22 @@ CELLS = [
         "at $1A7C0 and read by the sort's compare.",
     ),
     (
+        "sis_olist",
+        0x4001DC,
+        31 * 0x0E,
+        RAM,
+        "The object-slot records sis_idmap above points into, one per "
+        "slot. The extent is not inferred: the live table holds $4001DC, "
+        "$4001EA, $4001F8 and on, an exact $0E stride, and sis_idmap's "
+        "own note measures 31 of them ending at $40038D - which is one "
+        "byte before sis_spawn's send cell at $40038E, so the array is "
+        "bounded on both sides. A $0E stride is struct "
+        "sis_olist_entry in records.h: Atari's ROM came from C, so an "
+        "array walked on a 14-byte stride is an array of a 14-byte "
+        "type. $18F46 reads the first two bytes of one as a (type, "
+        "index) handle and nothing ported reads the other twelve.",
+    ),
+    (
         "sis_dlist",
         0x4003BC,
         32,

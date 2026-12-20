@@ -62,6 +62,13 @@ let rows = [
         "name": "1953E", "at": 0x1953E, "shim": "rom3_1953e",
         "from": 9040,
     },
+    #{
+        // The display-queue splice. Movie-only like $1953E, and the
+        // ONLY board measurement it has: oracle_effects found no window
+        // supplying a call that writes, so the cost is all there is.
+        "name": "18F46", "at": 0x18F46, "shim": "rom3_18f46",
+        "from": 2110,
+    },
 ];
 
 let ONLY = "";

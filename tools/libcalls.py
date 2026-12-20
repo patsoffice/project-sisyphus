@@ -58,12 +58,62 @@ def owner(syms, addr):
     return f"${addr:06X}"
 
 
+# THE libc NAMES A FREESTANDING TARGET MAY STILL BE ASKED FOR. The C
+# standard lets a freestanding implementation require memcpy, memmove,
+# memset and memcmp, and GCC emits calls to them from code that never
+# names them: the loop-distribution pass rewrites a hand-written byte
+# loop as one, and the front end lowers struct assignment to memcpy.
+# There is no libc in this image and nothing provides them.
+LIBC = ("memcpy", "memmove", "memset", "memcmp", "strlen", "strcpy")
+
+
+def undefined_libc(objs, nm):
+    """Objects asking for a libc symbol, as {object: {symbol, ...}}.
+
+    CHECKED ON THE OBJECTS, NOT THE ELF, because the link is what fails
+    first: a synthesised memmove is an undefined reference and
+    build/rom3.elf never gets written, so the disassembly pass below
+    cannot report it. That is how one reached a developer as a raw
+    linker error rather than as a finding.
+    """
+    out = {}
+    for obj in objs:
+        got = subprocess.run(
+            [nm, "-u", obj], capture_output=True, text=True, check=True
+        ).stdout
+        want = {
+            line.split()[-1]
+            for line in got.splitlines()
+            if line.strip() and line.split()[-1] in LIBC
+        }
+        if want:
+            out[obj] = want
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("elf", nargs="?", default="build/rom3.elf")
     ap.add_argument("--objdump", default="m68k-none-elf-objdump")
     ap.add_argument("--nm", default="m68k-none-elf-nm")
+    ap.add_argument(
+        "--objects",
+        nargs="*",
+        default=(),
+        help="the ROM3 objects, checked for undefined libc symbols "
+        "before the link gets a chance to fail on them",
+    )
     args = ap.parse_args()
+
+    libc = undefined_libc(args.objects, args.nm)
+    for obj, want in sorted(libc.items()):
+        print(
+            f"libcalls: {obj} wants {', '.join(sorted(want))} - there is "
+            "no libc in this image. A hand-written loop became one of "
+            "these (the loop-distribution pass; see CFLAGS) or a struct "
+            "was assigned (the front end; assign the fields instead).",
+            file=sys.stderr,
+        )
 
     syms = symbols(args.elf, args.nm)
     dis = subprocess.run(
@@ -101,9 +151,9 @@ def main():
     total = sum(len(v) for v in found.values())
     print(
         f"libcalls: {total} helper call(s) in {len(found)} routine(s), "
-        f"{len(bad)} not allowed"
+        f"{len(bad)} not allowed; {len(libc)} object(s) want libc"
     )
-    return 1 if bad or stale else 0
+    return 1 if bad or stale or libc else 0
 
 
 if __name__ == "__main__":

@@ -546,8 +546,7 @@ void sis_foeplace(int p1, int p2, const struct sis_foeplace *t)
 
             if ((q1 == w52 && q2 < w52) || (q1 == w54 && w54 < q2)) {
                 mem[s + 0x18u] = 0;
-                sis_unqueue(mem, t->unq, t->unt1, 4,
-                            (int)(int8_t)mem[s + 0x19u]);
+                sis_unqueue(4, (int)(int8_t)mem[s + 0x19u]);
             }
         }
     }
@@ -912,8 +911,7 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t)
                 } else if ((int32_t)at_u32(link) == -1 &&
                            r->h.mode == 2u) {
                     r->h.status = 0;
-                    sis_unqueue(mem, t->unq, t->unt1, 0x0F,
-                                (int)(int8_t)r->h.index);
+                    sis_unqueue(0x0F, (int)(int8_t)r->h.index);
                 }
             }
             if (r->h.mode == 0u) {
@@ -1063,9 +1061,10 @@ void sis_144e4(uint8_t *mem, int p1, int p2,
             if ((c1 < 0x1D || 0x38 < c1) && 0x1C < c2 && c2 < 0x39)
                 sis_18ffa(mem, &t->seed);
             if (0x1C < c1 && c1 < 0x39 && (c2 < 0x1D || 0x38 < c2)) {
-                struct sis_recclr clear = t->clear;
-
-                sis_recclr(&clear);
+                /* No copy: sis_recclr takes a const pointer now, so
+                 * the sub-context goes straight through. The copy was
+                 * only here to drop const and it cost a memcpy. */
+                sis_recclr(&t->clear);
             }
             if ((c1 < 0x03 || 0x1B < c1) && 0x02 < c2 && c2 < 0x1C)
                 mem[t->flag762] = 1;
@@ -1201,8 +1200,7 @@ sweep:
                 (((int16_t)b1 == w34 && (int16_t)b2 < w34) ||
                  ((int16_t)b1 == w36 && w36 < (int16_t)b2))) {
                 mem[r + 0x18u] = 0;
-                sis_unqueue(mem, t->unq, t->unt1, 0x0E,
-                            (int)(int8_t)mem[r + 0x19u]);
+                sis_unqueue(0x0E, (int)(int8_t)mem[r + 0x19u]);
             }
         }
     }

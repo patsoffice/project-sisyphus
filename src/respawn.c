@@ -604,8 +604,7 @@ void sis_rstep(uint8_t *mem, uint32_t slot,
                     rsp_put16(mem, slot + 0xA4, 0);
                 if ((int8_t)mem[slot + 0x18] == 2) {
                     mem[slot + 0x18] = 0;
-                    sis_unqueue(mem, t->q3bc, t->t1e2,
-                                is_player ? 1 : 2,
+                    sis_unqueue(is_player ? 1 : 2,
                                 (int)(int8_t)mem[slot + 0x19]);
                 } else {
                     mem[slot + 0x57] = 0x65;

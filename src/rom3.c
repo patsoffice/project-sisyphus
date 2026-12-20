@@ -132,6 +132,7 @@ void rom3_1844a(void);
 void rom3_15d10(uint32_t rec);
 void rom3_1953e(uint32_t rec);
 void rom3_285b0(uint32_t slot, int32_t idx);
+int32_t rom3_18f46(int32_t bank, int32_t iden);
 
 /* The image base, as board.c spells it: NULL, with every address
  * absolute, which is what makes our C run on a board at all. */
@@ -2695,6 +2696,31 @@ __attribute__((section(".rom3_shim"))) void rom3_285b0(uint32_t slot,
                                                        int32_t idx)
 {
     sis_award((struct sis_player_rec *)ROM3_SLOT(slot), (unsigned int)idx);
+}
+
+/* $18F46: find a (bank, id) entry in the display queue, clear it, and
+ * close the gap behind it.
+ *
+ * TEN CALL SITES AND NOT ONE ATTRACT ENTRY. Zero in the demo loop,
+ * eight or more under the six-level movie from frame 2115, so it takes
+ * $1953E's shape: no routines.rhai row, an oracle_effects row on the
+ * movie, and cycles_planted for the cost.
+ *
+ * THREE ARGUMENTS WENT, as with $285B0: $18F52 loads $4003BC and
+ * $18F70 loads $1F0E2, both immediates, and only the bank and the id
+ * are pushed. Both cells were already in the map.
+ *
+ * AND THE FIXTURES WERE WRONG, which is what this cost to land.
+ * test_setup.c staged FOUR separate display queues where the machine
+ * has one, each holding index 0 with its own table pointing slot 0 at
+ * its own entry record. That only worked because sis_unqueue took the
+ * queue as an argument and could be handed a private copy per caller -
+ * the exact tautology dropping a base removes. See the note in
+ * tests/test_setup.c. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_18f46(int32_t bank,
+                                                          int32_t iden)
+{
+    return sis_unqueue((int)bank, (int)iden);
 }
 
 /* $2BC5C IS NOT A CANDIDATE, AND NOT FOR ANY OF THE USUAL REASONS. It

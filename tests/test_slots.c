@@ -2730,39 +2730,43 @@ int main(void)
     }
     {
         /* Queue delete: hit zeroes the entry and shifts
-         * the tail; miss and full-queue edges included. */
-        static uint8_t mem[0x800];
+         * the tail; miss and full-queue edges included.
+         *
+         * THE REAL QUEUE AND ENTRY TABLE, since sis_unqueue dropped
+         * `mem`, `q` and `t1` - $18F52 and $18F70 load $4003BC and
+         * $1F0E2 as immediates. The old $20/$40 staging proved only
+         * that the routine walks whatever queue it is handed. The entry
+         * records stay in the low region: the table holds POINTERS and
+         * the fixture still chooses where they point. */
+        uint8_t *mem = host_image();
         unsigned int i;
 
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        put32(mem, 0x40, 0x100);
-        put32(mem, 0x44, 0x110);
-        put32(mem, 0x40 + 5 * 4, 0x120);
+        put32(mem, SIS_IDMAP_ADDR, 0x100);
+        put32(mem, SIS_IDMAP_ADDR + 4, 0x110);
+        put32(mem, SIS_IDMAP_ADDR + 5 * 4, 0x120);
         mem[0x100] = 2;
         mem[0x101] = 7;
         mem[0x110] = 1;
         mem[0x111] = 3;
         mem[0x120] = 2;
         mem[0x121] = 5;
-        mem[0x20] = 0;
-        mem[0x21] = 1;
-        mem[0x22] = 0xFF;
-        check(sis_unqueue(mem, 0x20, 0x40, 2, 7) == 1,
-              "unqueue hit");
+        mem[SIS_DLIST_ADDR] = 0;
+        mem[SIS_DLIST_ADDR + 1] = 1;
+        mem[SIS_DLIST_ADDR + 2] = 0xFF;
+        check(sis_unqueue(2, 7) == 1, "unqueue hit");
         check(mem[0x100] == 0, "unqueue entry zero");
-        check(mem[0x20] == 1 && mem[0x21] == 0xFF,
+        check(mem[SIS_DLIST_ADDR] == 1 && mem[SIS_DLIST_ADDR + 1] == 0xFF,
               "unqueue shift");
-        check(sis_unqueue(mem, 0x20, 0x40, 9, 9) == 0,
-              "unqueue miss");
-        check(mem[0x20] == 1 && mem[0x21] == 0xFF,
+        check(sis_unqueue(9, 9) == 0, "unqueue miss");
+        check(mem[SIS_DLIST_ADDR] == 1 && mem[SIS_DLIST_ADDR + 1] == 0xFF,
               "unqueue miss kept");
         for (i = 0; i < 31; i++)
-            mem[0x20 + i] = (uint8_t)(i % 16);
-        check(sis_unqueue(mem, 0x20, 0x40, 2, 5) == 1,
-              "unqueue full");
-        check(mem[0x25] == 6 && mem[0x3D] == 0x0E &&
-              mem[0x3E] == 0xFF, "unqueue full shift");
+            mem[SIS_DLIST_ADDR + i] = (uint8_t)(i % 16);
+        check(sis_unqueue(2, 5) == 1, "unqueue full");
+        check(mem[SIS_DLIST_ADDR + 5] == 6 &&
+              mem[SIS_DLIST_ADDR + 0x1D] == 0x0E &&
+              mem[SIS_DLIST_ADDR + 0x1E] == 0xFF, "unqueue full shift");
+        host_release(mem);
     }
     {
         /* Award: table delta into +0xBC with the flag bit,
@@ -2811,11 +2815,13 @@ int main(void)
         struct sis_kill k;
 
         memset(&k, 0, sizeof k);
-        put32(mem, 0x40, 0x100);
+        /* The real queue and entry table too: sis_unqueue dropped its
+         * base and both addresses the same way sis_award did. */
+        put32(mem, SIS_IDMAP_ADDR, 0x100);
         mem[0x100] = 2;
         mem[0x101] = 7;
-        mem[0x20] = 0;
-        mem[0x21] = 0xFF;
+        mem[SIS_DLIST_ADDR] = 0;
+        mem[SIS_DLIST_ADDR + 1] = 0xFF;
         put16(mem, 0x700, 3);
         mem[0x400 + 0x18] = 1;
         mem[0x400 + 0x19] = 7;
@@ -2828,14 +2834,13 @@ int main(void)
          * `k.t2` and `k.t3` carried them here and are dead. */
         put16(mem, SIS_AWARDDELTA_ADDR + 3 * 2, 0x03E8);
         put32(mem, SIS_AWARDLONG_ADDR + 3 * 4, 0x223AAu);
-        k.q = 0x20;
-        k.t1 = 0x40;
+        /* `.q` and `.t1` are dead - sis_unqueue reaches both itself. */
         k.cnt = 0x700;
         k.base = 0x400;
         sis_killslot(mem + 0x400, mem, &k, 1, 1);
         check(mem[0x400 + 0x18] == 0, "killslot clear");
         check(mem[0x100] == 0, "killslot unqueue");
-        check(mem[0x20] == 0xFF, "killslot queue");
+        check(mem[SIS_DLIST_ADDR] == 0xFF, "killslot queue");
         check(mem[SIS_SCORE_REQUEST_ADDR] == 0x08, "killslot flag");
         check(get32(mem, 0x400 + 0xE2 + 0xBC) == 0,
               "killslot skip");
@@ -6221,8 +6226,12 @@ int main(void)
     }
     {
         /* Level-3 spawner: builds records on a live marble,
-         * tears them down when none, idles otherwise. */
-        static uint8_t mem[0x1000];
+         * tears them down when none, idles otherwise.
+         *
+         * THE BIG IMAGE, because the teardown reaches sis_unqueue,
+         * which reads sis_dlist and sis_idmap at their real addresses
+         * now - `.q` and `.t1` in the context below are dead. */
+        uint8_t *mem = host_image();
         static const struct sis_spawn3 st = {
             0x348, 0x800, 0x80, 0x120, 0x140, 0x180, 0x1C0,
             0x200, 0x130, 0x500, 0x2C0, 0x2D0, 0x280,
@@ -6318,17 +6327,19 @@ int main(void)
         put16(mem, 0x500 + 5 * 0x10 + 2, 0x1234u);
         put16(mem, 0x500 + 2 * 0x10 + 2, 7);
         mem[0x500] = 0x29;
-        mem[0x2C0] = 7;
-        mem[0x2C1] = 0xFF;
-        put32(mem, 0x2D0 + 7 * 4, 0x600u);
+        /* The real queue and entry table; the entry record stays low. */
+        mem[SIS_DLIST_ADDR] = 7;
+        mem[SIS_DLIST_ADDR + 1] = 0xFF;
+        put32(mem, SIS_IDMAP_ADDR + 7 * 4, 0x600u);
         mem[0x600] = 0x29;
         mem[0x601] = 0x29;
         sis_spawn3(mem, &st);
         check(mem[0x340] == 0, "sw stop");
-        check(mem[0x2C0] == 0xFF, "sw unqueued");
+        check(mem[SIS_DLIST_ADDR] == 0xFF, "sw unqueued");
         check(mem[0x600] == 0, "sw entryhead");
         check(get16(mem, 0x502) == 0, "sw zeroed");
         check(get16(mem, 0x552) == 0, "sw zeroed2");
+        host_release(mem);
     }
     {
         /* Spawn insert: the box scan picks the queue slot

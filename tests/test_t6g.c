@@ -30,8 +30,11 @@
 #define LATCH 0x151Au
 #define DISQ 0x151Cu
 #define CNT396 0x151Eu
-#define QTAB 0x1520u
-#define T1TAB 0x1540u
+/* THE REAL QUEUE AND ENTRY TABLE: sis_unqueue dropped `mem`, `q` and
+ * `t1`, which $18F52 and $18F70 load as immediates. ENT stays low - the
+ * table holds pointers. */
+#define QTAB SIS_DLIST_ADDR
+#define T1TAB SIS_IDMAP_ADDR
 /* THE REAL CELLS. sis_award dropped `mem` and its three address
  * arguments - the two tables are $285B0's own immediates and the flag
  * is sis_accum's - so staging at $1560/$1580/$15A0 would test nothing

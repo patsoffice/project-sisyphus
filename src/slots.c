@@ -948,7 +948,15 @@ void sis_tablecopy(struct sis_tablecopy *t)
  * the exact trip total. Lands in .text.setup with the
  * other setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_recclr(struct sis_recclr *t)
+/* `const`, AND THAT IS WHAT KILLED A memcpy. This routine never writes
+ * through `t` - it reads two fields - but the parameter was mutable, so
+ * dchain.c's one caller held a `const struct sis_...*` and could only
+ * reach it by COPYING the sub-context to a local to drop the const.
+ * That copy lowered to memcpy, which a freestanding link cannot
+ * resolve; it survived only because --gc-sections drops this routine
+ * while nothing reaches it. Found by tools/libcalls.py's object pass,
+ * added the same day. */
+void sis_recclr(const struct sis_recclr *t)
 {
     uint8_t *mem = t->mem;
     uint32_t s = t->base_addr;
@@ -961,7 +969,7 @@ void sis_recclr(struct sis_recclr *t)
         mem[s + 0x18u] = 0;
         bank = (int)(int8_t)mem[s + 0x25u];
         iden = (int)(int8_t)mem[s + 0x19u];
-        sis_unqueue(mem, t->q_addr, t->t1_addr, bank, iden);
+        sis_unqueue(bank, iden);
         s += 0x28u;
     }
 }
@@ -1954,39 +1962,55 @@ void sis_diesound(const uint8_t *mem, uint32_t dis, uint32_t latch,
         sis_sound(dis, latch, 0x3B);
 }
 
-int sis_unqueue(uint8_t *mem, uint32_t q, uint32_t t1, int bank,
-                int iden)
+/* THIS ROUTINE IS WHY THE BUILD CARRIES -fno-tree-loop-distribute-
+ * patterns. At -O2 the loop-distribution pass recognised the queue
+ * shift at the bottom as a move and emitted a call to memmove, which a
+ * freestanding link has no libc to resolve - see the Makefile note.
+ * The fix is the flag, not a worse spelling of the loop.
+ *
+ * MEASURED BY cycles_planted ONLY: attract never enters this routine,
+ * so ab_cycles cannot pair two builds on it. */
+__attribute__((optimize("O2")))
+int sis_unqueue(int bank, int iden)
 {
-    uint32_t e = q;
+    /* BOTH ADDRESSES ARE IMMEDIATES, so `mem`, `q` and `t1` are gone:
+     * $18F52 is `movea.l #$004003BC,a2` and $18F70 is `movea.l
+     * #$0001F0E2,a0`, and the two stack arguments at $13(A7) and
+     * $17(A7) are the only things the caller supplies. Both cells were
+     * already in the map - sis_dlist and sis_idmap - so unlike
+     * sis_award's tables this needed no new names. */
+    uint32_t e = SIS_DLIST_ADDR;
     uint32_t entry;
     uint32_t p1;
     uint32_t p2;
     uint32_t p3;
 
     for (;;) {
-        int qb = (int)(int8_t)mem[e];
+        int qb = (int)(int8_t)at_b(e);
 
-        if (qb == -1 || e >= q + 0x1Fu)
+        /* $18F60's `lea $1F(a2),a0`: the scan stops one byte short of
+         * the queue's end, so the bound is that literal. */
+        if (qb == -1 || e >= SIS_DLIST_ADDR + 0x1Fu)
             return 0;
-        entry = setup_u32(mem, t1 + (uint32_t)((int32_t)qb * 4));
-        if (bank == (int)(int8_t)mem[entry] &&
-            iden == (int)(int8_t)mem[entry + 1])
+        entry = at_u32(SIS_IDMAP_ADDR + (uint32_t)((int32_t)qb * 4));
+        if (bank == (int)(int8_t)at_b(entry) &&
+            iden == (int)(int8_t)at_b(entry + 1))
             break;
         e++;
     }
-    mem[entry] = 0;
+    *SIS_AT(entry) = 0;
     p3 = e;
     for (;;) {
         p1 = p3;
         p3 = p1 + 1;
-        if ((int8_t)mem[p3] == -1)
+        if ((int8_t)at_b(p3) == -1)
             break;
-        if (!(p3 < q + 0x1Fu))
+        if (!(p3 < SIS_DLIST_ADDR + 0x1Fu))
             break;
     }
     for (p2 = e; p2 < p1; p2++)
-        mem[p2] = mem[p2 + 1];
-    mem[p2] = 0xFF;
+        *SIS_AT(p2) = at_b(p2 + 1);
+    *SIS_AT(p2) = 0xFF;
     return 1;
 }
 
@@ -2036,7 +2060,7 @@ void sis_killslot(uint8_t *slot, uint8_t *mem, const struct sis_kill *k,
 {
     if (clear) {
         slot[0x18] = 0;
-        sis_unqueue(mem, k->q, k->t1, 2, (int)(int8_t)slot[0x19]);
+        sis_unqueue(2, (int)(int8_t)slot[0x19]);
     }
     if (grant) {
         /* $15BD0 exits when its wrapping byte counter hits
@@ -3167,8 +3191,7 @@ void sis_recctl(uint32_t rec, int32_t sub, uint32_t ptr)
             c[0] = (uint8_t)(c[0] - 1u);
         }
         if ((int8_t)r[0x1E] != 1)
-            sis_unqueue(SIS_AT(0), SIS_DLIST_ADDR, SIS_IDMAP_ADDR,
-                        (int)(int8_t)r[0x1F], (int)(int8_t)r[0x19]);
+            sis_unqueue((int)(int8_t)r[0x1F], (int)(int8_t)r[0x19]);
     }
 }
 
@@ -3528,8 +3551,7 @@ void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
                 unsigned int k;
 
                 if ((int16_t)setup_u16(mem, rec + 2u) == -1)
-                    sis_unqueue(mem, t->q, t->t1, 0x29,
-                                (int)(int8_t)mem[rec]);
+                    sis_unqueue(0x29, (int)(int8_t)mem[rec]);
                 for (k = 2u; k < 8u; k++)
                     mem[rec + k] = 0;
             }
@@ -4201,7 +4223,10 @@ void sis_foeall(uint32_t foes, const struct sis_foetick *t)
  * sis_unqueue, which is its own port with its own base. Every cell this
  * reaches through the record is now a field, and the two tables it
  * resolves an id through are the context's. */
-static int wave_rec(uint8_t *mem, struct sis_row_rec *r, int i,
+/* `mem` IS GONE, and the compiler proved it was never needed: once
+ * sis_unqueue stopped taking a base, -Wunused-parameter flagged this
+ * immediately. The note about a forwarding handle was exactly right. */
+static int wave_rec(struct sis_row_rec *r, int i,
                     const struct sis_1844a *t)
 {
     int16_t w = (int16_t)rd_be16(r->timer);
@@ -4217,7 +4242,7 @@ static int wave_rec(uint8_t *mem, struct sis_row_rec *r, int i,
             if (at_u32(s) == 0xFFFFFFFFu) {
                 int id = (int)(int16_t)(int8_t)r->id;
 
-                (void)sis_unqueue(mem, t->q, t->t1, 0x29, id);
+                (void)sis_unqueue(0x29, id);
                 /* Under $18 the id indexes the ROM table; at $18
                  * and over it indexes the pointed-to one, LESS
                  * $18, which is the easy bias to drop. */
@@ -5168,7 +5193,9 @@ void sis_28232(const struct sis_28232 *t)
  * not exist when the routine shipped. */
 void sis_1844a(const struct sis_1844a *t)
 {
-    uint8_t *mem = t->mem;
+    /* `t->mem` IS NO LONGER READ: it was here to reach sis_unqueue,
+     * which takes no base now. The field stays in struct sis_1844a for
+     * a later sweep. */
     struct sis_row_rec *tab =
         (struct sis_row_rec *)SIS_AT(SIS_ROW_ADDR);
     uint32_t lo[3];
@@ -5181,7 +5208,7 @@ void sis_1844a(const struct sis_1844a *t)
         lo[g] = 0x402000u;
     for (i = 0; i < SIS_ROW_COUNT; i++) {
         struct sis_row_rec *r = tab + i;
-        int fired = wave_rec(mem, r, i, t);
+        int fired = wave_rec(r, i, t);
 
         /* The ROM compares the addresses unsigned. */
         if (fired >= 0 && SIS_OFF(r) < lo[fired])

@@ -17,8 +17,11 @@
 #define SLOT 0x100u
 #define ANIM0 0x1100u
 #define BASE0 0x0800u
-#define Q3BC 0x1300u
-#define T1E2 0x1320u
+/* THE REAL QUEUE AND ENTRY TABLE: sis_unqueue dropped `mem`, `q` and
+ * `t1`, which $18F52 and $18F70 load as immediates. The image runs to
+ * sis_palette at $B00000, so both are spanned. */
+#define Q3BC SIS_DLIST_ADDR
+#define T1E2 SIS_IDMAP_ADDR
 #define G462 0x1340u
 #define G466 0x1344u
 #define G472 0x1348u
@@ -68,8 +71,9 @@
 #define WIN 0x1700u
 #define R2B 0x1800u
 #define R3B 0x1900u
-#define KQ 0x1A00u
-#define KT1 0x1A20u
+/* The real cells, as Q3BC above. */
+#define KQ SIS_DLIST_ADDR
+#define KT1 SIS_IDMAP_ADDR
 #define KCNT 0x1A40u
 #define KACC 0x1A42u
 #define KT2 0x1A44u

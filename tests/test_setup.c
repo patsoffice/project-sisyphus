@@ -302,6 +302,46 @@ static void run_setup(void)
 #define H_COPY_DST 0x22A0u
 #define H_COPY_SRC 0x2330u
 
+/* ---- the one display queue ----
+ *
+ * THIS FILE USED TO STAGE FOUR. A cycle block would set P_KQ, Z_KQ,
+ * Q_GQ and N_Q each to a queue holding index 0, and point each one's
+ * table slot 0 at its own entry record. The machine has ONE queue at
+ * sis_dlist and ONE entry table at sis_idmap, and every routine in a
+ * cycle splices that same one; four private copies only worked while
+ * sis_unqueue took the queue as an argument and each caller could be
+ * handed its own. Dropping that argument - $18F52 and $18F70 load both
+ * addresses as immediates - made the four collide, which is how the
+ * modelling error surfaced at all.
+ *
+ * SO THE QUEUE IS BUILT ONCE AND SHARED. Each routine gets its own
+ * index and its own table slot. Removal order does not matter: every
+ * lookup re-walks the queue and matches through the table by (bank,
+ * id), never by position, so after the last removal the head is $FF -
+ * which is what each block's "queue" assertion checks.
+ *
+ * THE (bank, id) PAIRS ARE MEASURED, NOT GUESSED. A fixture staged on
+ * a guessed pair passes while proving nothing, which is the failure
+ * this whole change exists to end. The method is a temporary printf in
+ * sis_unqueue against build/test_setup. */
+static unsigned int qcy_n;
+
+static void qcy_queue_reset(void)
+{
+    qcy_n = 0;
+    mem_image[SIS_DLIST_ADDR] = 0xFF;
+}
+
+static void qcy_entry(uint32_t entry, uint8_t bank, uint8_t id)
+{
+    mem_image[SIS_DLIST_ADDR + qcy_n] = (uint8_t)qcy_n;
+    mem_image[SIS_DLIST_ADDR + qcy_n + 1u] = 0xFF;
+    put32(mem_image, SIS_IDMAP_ADDR + qcy_n * 4u, entry);
+    mem_image[entry] = bank;
+    mem_image[entry + 1u] = id;
+    qcy_n++;
+}
+
 static void base_drive(int live)
 {
     unsigned int k;
@@ -479,8 +519,14 @@ static int32_t run_foefree(void)
  * +0x58 and read back through - so an odd one models an access the
  * 68010 would fault on. Each moved up by one, which keeps every gap
  * between them unchanged. check-membus is what proves it. */
-#define Z_KQ 0x3B2Eu
-#define Z_KT1 0x3B30u
+/* THE REAL QUEUE AND ENTRY TABLE, and the same two cells P_KQ, Q_GQ
+ * and N_Q name. THIS FILE USED TO DESCRIBE ONE QUEUE FOUR WAYS: N_Q and
+ * N_T1 were already spelled with the map names while these, P_KQ and
+ * Q_GQ were invented addresses, and every cycle staged its own private
+ * copy. That only worked while sis_unqueue took the queue as an
+ * argument - the tautology dropping a base removes. See qcy_queue(). */
+#define Z_KQ SIS_DLIST_ADDR
+#define Z_KT1 SIS_IDMAP_ADDR
 #define Z_KE 0x3B3Au
 #define Z_SEQ 0x3B3Cu
 #define Z_SEQREC 0x3B40u
@@ -803,8 +849,8 @@ static void run_1778(void)
 /* A record base: the box occupies +2 through +$D, so this must
  * leave $0E bytes before P_KQ. */
 #define P_BX 0x3844u
-#define P_KQ 0x3852u
-#define P_KT1 0x3856u
+#define P_KQ SIS_DLIST_ADDR
+#define P_KT1 SIS_IDMAP_ADDR
 #define P_KE 0x385Eu
 
 static struct sis_respawn rsp;
@@ -1402,8 +1448,8 @@ static void run_recclr(void)
     memset(&t, 0, sizeof t);
     t.mem = mem_image;
     t.base_addr = N_REC;
-    t.q_addr = N_Q;
-    t.t1_addr = N_T1;
+    /* `.q_addr` and `.t1_addr` left struct sis_recclr with
+     * sis_unqueue's arguments; it reaches both cells itself. */
     sis_recclr(&t);
 }
 
@@ -1962,8 +2008,8 @@ static void check_region(const char *label, uint32_t base,
 #define Q_PIB 0x4196u
 #define Q_LVL 0x41B6u
 #define Q_FLAG 0x41B8u
-#define Q_GQ 0x41B9u
-#define Q_GT1 0x41BCu
+#define Q_GQ SIS_DLIST_ADDR
+#define Q_GT1 SIS_IDMAP_ADDR
 #define Q_GE 0x41C0u
 #define Q_MLV 0x41C2u
 #define Q_DLV 0x41CCu
@@ -2295,8 +2341,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.seed.spawn = q_spn_s;
     t.clear.mem = mem_image;
     t.clear.base_addr = N_REC;
-    t.clear.q_addr = N_Q;
-    t.clear.t1_addr = N_T1;
     t.qpush_qc = Q_QPUSH;
     t.qpush_cap = Q_QPUSHQ + 7u;
     t.ptr474 = Q_PTR474;
@@ -4658,11 +4702,11 @@ int main(void)
         mem_image[V_BASE + 0x19u] = 5;
         mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
         mem_image[P_SQ] = 0xFF;
-        mem_image[P_KQ] = 0;
-        mem_image[P_KQ + 1u] = 0xFF;
-        put32(mem_image, P_KT1, P_KE);
-        mem_image[P_KE] = 2;
-        mem_image[P_KE + 1u] = 5;
+        /* ONE QUEUE, FOUR ENTRIES. The four pairs this cycle removes
+         * were measured, not guessed: (2,5), (4,6), ($E,7) and (6,0),
+         * in that order. See qcy_entry's note. */
+        qcy_queue_reset();
+        qcy_entry(P_KE, 2, 5);
         put32(mem_image, Z_LVL + 3u * 4u, Q_GTERM);
         put32(mem_image, J_TAB, J_BASE);
         put32(mem_image, J_TAB + 4u, J_BASE + J_STRIDE);
@@ -4675,29 +4719,17 @@ int main(void)
         put16(mem_image, J_BASE + 0x52u, 0x29);
         put16(mem_image, J_BASE + 0x54u, 0x29);
         mem_image[J_BASE + 0x19u] = 6;
-        mem_image[Z_KQ] = 0;
-        mem_image[Z_KQ + 1u] = 0xFF;
-        put32(mem_image, Z_KT1, Z_KE);
-        mem_image[Z_KE] = 4;
-        mem_image[Z_KE + 1u] = 6;
+        qcy_entry(Z_KE, 4, 6);
         mem_image[Y_BASE + 0x18u] = 1;
         put16(mem_image, Y_BASE + 0x34u, 0x29);
         put16(mem_image, Y_BASE + 0x36u, 0x29);
         mem_image[Y_BASE + 0x19u] = 7;
-        mem_image[Q_GQ] = 0;
-        mem_image[Q_GQ + 1u] = 0xFF;
-        put32(mem_image, Q_GT1, Q_GE);
-        mem_image[Q_GE] = Q_BANK;
-        mem_image[Q_GE + 1u] = 7;
+        qcy_entry(Q_GE, Q_BANK, 7);
         put32(mem_image, D_LVL + 3u * 4u, Q_DLV);
         put_qdrive(Q_DLV, 0x23, 0x10, 0x1E000u);
         put32(mem_image, Q_REQ, 0x999u);
         mem_image[Q_CNT] = 5;
-        mem_image[N_Q] = 0;
-        mem_image[N_Q + 1u] = 0xFF;
-        put32(mem_image, N_T1, N_ENTRY);
-        mem_image[N_ENTRY] = 6;
-        mem_image[N_ENTRY + 1u] = 0;
+        qcy_entry(N_ENTRY, 6, 0);
         mem_image[H_BASE + 3u * H_STRIDE + 0x18u] = 1;
         put16(mem_image, H_BASE + 3u * H_STRIDE + 0x52u, 0x29);
         put16(mem_image, H_BASE + 3u * H_STRIDE + 0x54u, 0x29);
@@ -4759,11 +4791,13 @@ int main(void)
         put16(mem_image, J_BASE + 0x52u, 0x77);
         put16(mem_image, J_BASE + 0x54u, 0x00);
         mem_image[J_BASE + 0x19u] = 6;
-        mem_image[Z_KQ] = 0;
-        mem_image[Z_KQ + 1u] = 0xFF;
-        put32(mem_image, Z_KT1, Z_KE);
-        mem_image[Z_KE] = 4;
-        mem_image[Z_KE + 1u] = 6;
+        /* ONE QUEUE. This cycle removes exactly one pair - (4,6),
+         * measured - so the ground entry is queued alongside and must
+         * come back untouched, which is a stronger claim than the old
+         * "the private ground queue stayed empty". */
+        qcy_queue_reset();
+        qcy_entry(Z_KE, 4, 6);
+        qcy_entry(Q_GE, Q_BANK, 7);
         mem_image[Y_BASE + 0x18u] = 1;
         put16(mem_image, Y_BASE + 0x34u, 0x29);
         put16(mem_image, Y_BASE + 0x36u, 0x29);
@@ -4772,11 +4806,7 @@ int main(void)
         put_qdrive(Q_DLV, 0x29, 0x05, 0x1E000u);
         put32(mem_image, Q_REQ, 0x999u);
         mem_image[Q_CNT] = 5;
-        mem_image[N_Q] = 0;
-        mem_image[N_Q + 1u] = 0xFF;
-        put32(mem_image, N_T1, N_ENTRY);
-        mem_image[N_ENTRY] = 6;
-        mem_image[N_ENTRY + 1u] = 0;
+        qcy_entry(N_ENTRY, 6, 0);
         mem_image[H_BASE + 3u * H_STRIDE + 0x18u] = 1;
         put16(mem_image, H_BASE + 3u * H_STRIDE + 0x52u, 0x77);
         put16(mem_image, H_BASE + 3u * H_STRIDE + 0x54u, 0x78);
@@ -4792,7 +4822,9 @@ int main(void)
         check((mem[J_BASE + 0x18] == 0), "q1 foe");
         check((mem[Z_KE] == 0), "q1 fentry");
         check((mem[Y_BASE + 0x18] == 1), "q1 acid");
-        check((mem[Q_GQ] == 0xFF), "q1 gqueue");
+        /* The ground entry SURVIVES: this cycle unqueues only (4,6),
+         * so a ground path that spliced anything would clear it. */
+        check((mem[Q_GE] == Q_BANK), "q1 gqueue");
         check((get32(mem, D_REC + 0x3Au) == 0x1E000u), "q1 drive");
         check((mem[H_BASE + 3u * H_STRIDE + 0x18u] == 1), "q1 dmiss");
         check((mem[Q_QPUSHQ] == 9), "q1 push");

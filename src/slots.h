@@ -541,11 +541,12 @@ void sis_tablecopy(struct sis_tablecopy *t);
 struct sis_recclr {
     uint8_t *mem;
     uint32_t base_addr;
-    uint32_t q_addr;
-    uint32_t t1_addr;
+    /* `q_addr` and `t1_addr` STOOD HERE and are gone with sis_unqueue's
+     * arguments: $18F52 and $18F70 load $4003BC and $1F0E2 as
+     * immediates, so nothing needed to carry them. */
 };
 
-void sis_recclr(struct sis_recclr *t);
+void sis_recclr(const struct sis_recclr *t);
 
 /* Pointer matcher (FUN_00012DAE): scan the 25 stride-$56
  * drive records for a live record holding the caller
@@ -1281,8 +1282,17 @@ void sis_diesound(const uint8_t *mem, uint32_t dis, uint32_t latch,
  * zeroing the entry head and shifting the tail left. Queue
  * bytes are table indices or -1; reports 1 when removed
  * (FUN_00018f46). */
-int sis_unqueue(uint8_t *mem, uint32_t q, uint32_t t1, int bank,
-                int iden);
+/* TWO ARGUMENTS, WHICH IS WHAT THE ROM TAKES. $18F52 loads the queue
+ * with `movea.l #$004003BC,a2` and $18F70 the entry table with
+ * `movea.l #$0001F0E2,a0`, so only the bank at $13(A7) and the id at
+ * $17(A7) come from the caller. Both cells were already named -
+ * sis_dlist and sis_idmap.
+ *
+ * NINE CALL SITES LOST THREE ARGUMENTS EACH, and several of their
+ * routines were keeping a `mem` parameter for this call and nothing
+ * else. One was passing SIS_AT(0) as the base to get around exactly
+ * this, which is the shape the standing rule warns about. */
+int sis_unqueue(int bank, int iden);
 
 /* Award: accumulate the indexed delta, set `award` from the indexed
  * long, and park the status bytes (FUN_000285b0). The index is

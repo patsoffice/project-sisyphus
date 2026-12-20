@@ -15,6 +15,9 @@
 #include <string.h>
 
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds */
+#include "memmap.h"   /* sis_olist, sis_idmap and the award tables */
+#include "olist.h"    /* SIS_OLIST_NSLOTS */
+#include "records.h"  /* struct sis_olist_entry's stride */
 #include "slots.h"
 #include "respawn.h"
 
@@ -54,6 +57,29 @@ static void run_15bd0(void)
      * assert. This is the "ROM-derived seam constants are baked into
      * the staging spec with their ROM addresses" the file header
      * already promises. */
+    /* THE ENTRY TABLE AT ITS REAL ADDRESS, for the same reason: $18F70
+     * is `movea.l #$0001F0E2,a0`, so sis_unqueue reads sis_idmap rather
+     * than the $400440 RAM replica gen_oracle.py stages.
+     *
+     * SPELLED AS THE ARRAY IT IS. gen_oracle.py writes these as
+     * `$4001DC + k * 0x0E` and calls the stride verified, but a $0E
+     * stride is a TYPE - Atari's ROM came from C - and it is
+     * sis_olist_entry, 31 of them at sis_olist, bounded below by
+     * sis_extab_t1's end and above by sis_spawn's send cell. Written
+     * through the struct so the stride cannot drift from the record. */
+    {
+        unsigned int e;
+
+        for (e = 0; e < SIS_OLIST_NSLOTS; e++) {
+            uint32_t v = SIS_OLIST_ADDR + e * SIS_OLIST_STRIDE;
+            uint32_t at = SIS_IDMAP_ADDR + e * 4u;
+
+            image[at] = (uint8_t)(v >> 24);
+            image[at + 1u] = (uint8_t)(v >> 16);
+            image[at + 2u] = (uint8_t)(v >> 8);
+            image[at + 3u] = (uint8_t)v;
+        }
+    }
     image[0x23CD4u + 3u * 2u] = 0x03;
     image[0x23CD4u + 3u * 2u + 1u] = 0xE8;
     image[0x23CF6u + 3u * 4u] = 0x00;
