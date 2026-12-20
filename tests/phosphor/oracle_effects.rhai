@@ -862,10 +862,21 @@ let rows = [
 // its effect is its RETURN VALUE and it writes nothing of its own, so a
 // write-trace oracle is the wrong instrument - 2 of 300 scanned calls
 // recorded writes and both were the VBLANK handler's, picked up because
-// the window crossed an interrupt. It needs the answer compared, not
-// the writes. $14C46 is called 22 times between frames 300 and 1628 and
-// writes below the stack in NONE of them, so no window has been found
-// where it does anything. Both are filed.
+// the window crossed an interrupt. IT NEEDS THE ANSWER COMPARED, NOT
+// THE WRITES, and no row here can ever do that.
+//
+// THAT MATTERS MORE THAN IT USED TO. ab_sub was the only board
+// instrument that compared d0, and $1A80A has now retired from it under
+// drift - substituting more of its neighbours moved the two machines
+// apart. So this routine is down to its host differential alone, and it
+// is the concrete case for an instrument that plants the ROM's entry
+// against ours on ONE machine and compares the answer.
+//
+// $14C46 WAS NAMED HERE TOO AND NO LONGER BELONGS. The note read that
+// it writes below the stack in none of its 22 calls between frames 300
+// and 1628, so no window had been found - which was the attract-only
+// verdict the paragraph above warns about. The movie overturned it and
+// it has had a row of its own since.
 
 fn rd(m, at, width) {
     let v = 0;

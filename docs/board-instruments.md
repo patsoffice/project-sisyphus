@@ -1,0 +1,126 @@
+# Board instruments: what each one can see
+
+Four things check a substituted routine against the ROM on real
+hardware, and they fail in different directions. This records what each
+compares, where each is blind, and one technique that is deliberately
+NOT a gate.
+
+Date: 2026-12-20.
+
+## The instruments
+
+| gate | runs | compares | blind to |
+|---|---|---|---|
+| `check-sub` (`ab_sub`) | two machines, stock vs mod | arguments, reads, writes, **answer** | anything once the timelines drift |
+| `check-effects` (`oracle_effects`) | one machine, stock, ours planted | every write in the compared ranges | the answer; states only our build reaches |
+| `check-cycles` / `check-cycles-planted` | cost only | cycles | correctness |
+| host differentials (`make check`) | no machine | whatever the vector asserts | whatever the fixture stages wrongly |
+
+`check-sub` is the only one that compares the **answer** in `d0`, and
+the only one that proves the call-site redirect actually fired - it is
+the one gate that runs the substituted image.
+
+`check-effects` is the only one that cannot drift: it snapshots, runs
+Atari's routine, restores the same bytes and plants ours, so there is no
+second timeline to diverge from.
+
+## Why ab_sub rows retire, and why that is mostly fine
+
+`ab_sub` pairs calls **by index** across two machines. Our cycle costs
+differ, so the two runs separate and call N in one stops being call N in
+the other. Nine of fifty-seven rows have gone this way.
+
+`$15D10` is the clearest example, retired when `$160D4` was substituted:
+the control run had 24 calls at frame 2420 and the substituted run 22,
+and the READINGS WERE IDENTICAL ONE CALL APART - substituted call 1 read
+what control call 2 read, and so on down the window. The values agreed;
+only the phase differed.
+
+Two distinct causes, worth telling apart:
+
+- **drift** - our build is faster, so a window lands elsewhere. The
+  reading sequences still match, offset by a call or two.
+- **entry theft** - a substituted CALLER reaches its callee as a direct
+  C call inside ROM3, so the callee's ROM entry is never executed. The
+  call COUNT drops.
+
+**Coverage migrates upward.** When `$160D4` took `$15D10`'s entries,
+those invocations did not vanish; they moved inside `rom3_160d4`, whose
+`check-effects` row compares every write below the stack floor -
+including `sis_nearest`'s `def_cur` store. A callee's row is redundant
+once its caller has one. The thing to guard is that the CALLER gets a
+row, not that the callee keeps its old one.
+
+Of the seven rows retired to drift, six have a `check-effects` row. The
+seventh, `$1A80A`, cannot have one and does not need one: see below.
+
+## $1A80A, the routine no board gate can reach
+
+`$1A80A` is the display-list sort COMPARE. Its entire effect is its
+return value - 2 of 300 scanned calls recorded writes and both were the
+VBLANK handler's - so a write-trace oracle is structurally the wrong
+instrument.
+
+It is also unreachable on the substituted image: **both** its callers,
+`$1A7A8` and `$18E6C`, are themselves substituted, so the compare only
+ever runs as a C call inside our code and its ROM entry is never
+entered. No board instrument can trigger on it.
+
+Its coverage is its two callers' rows, which witness the ORDER the
+compare produces, plus its host differential. That is the correct
+answer, not a gap.
+
+## The mirrored planting technique (not a gate)
+
+`check-effects` runs the STOCK image and plants ours. The reverse - run
+OUR image and plant ATARI'S - is possible and occasionally the only way
+to answer a question:
+
+```sh
+python3 tools/substitute.py --image atari-assets/marble_program.bin \
+    --out /tmp/noentry.bin --redirects-from build/redirects.txt \
+    --no-entry-patch
+python3 tools/cartrom.py --mame-roms "$MAME_ROMS" \
+    --out /tmp/romset-noentry/marble.zip \
+    --program /tmp/noentry.bin --rom3 build/rom3.bin
+```
+
+`--no-entry-patch` rewrites every call site to ROM3 but leaves Atari's
+ENTRIES intact. The game runs our code - it replays a recording to the
+same frame hash as the mod set - while `$160D4` and the rest stay
+callable at their own addresses. A probe then:
+
+1. `m.trace(true)` - **mandatory**, or `run_until_observed` returns an
+   outcome whose `writes()` is empty and every routine reads as silent;
+2. `m.run_until(0, [shim], n)` - the trigger is OUR shim being called,
+   so the real arguments and return address are already on the stack;
+3. snapshot, run ours to the return address, record the writes;
+4. restore, `m.set_reg(0, "PC", rom_entry)` - same stack, same memory,
+   only the PC changes - run again, compare.
+
+Nothing is rebuilt onto a scratch stack, so there is no `nargs` to get
+wrong. This found a write divergence in `$12FD0` that `ab_sub` cannot
+see, and it works on a recording made against the substituted cartridge,
+which will not replay on the stock set at all.
+
+**Why it is not a gate.** It was built as one, measured, and withdrawn:
+
+- **It is `check-effects` in reverse.** Same one-machine snapshot
+  mechanism, roles swapped - not a new kind of evidence.
+- **Shared callees cancel.** Every call site inside Atari's own bodies
+  is rewritten too (`JSR at $0160E2 operand rewritten` is the
+  `jsr $15D10` inside `$160D4`), so planting Atari's routine still runs
+  OUR callees. It compares a routine; `check-effects` compares a
+  subtree.
+- **Comparing `d0` needs per-routine metadata.** Most substituted
+  routines return void, where `d0` is scratch: a blanket comparison
+  reported `$12FD0`, `$15A12` and `$17346` as "answer differs" purely
+  from register residue. `ab_sub` carries an explicit `"answer":`
+  flag per row for exactly this reason - which is a hand-kept table,
+  the rot the automatic version was meant to avoid.
+- **The numbers did not justify it.** 36 of 88 routines probed, 18 of
+  those silent, 52 never called in any window, 5m08s - against
+  `check-effects`' 25 routines and 937 probes in 90s.
+
+Keep it as a debugging recipe. Reach for it when a routine's state is
+only reachable on our own build, or when a planted argument is in doubt.
