@@ -12,6 +12,7 @@
 #include "phys.h"
 #include "rand.h"
 #include "records.h"
+#include "romdata.h"
 #include "slots.h"
 
 /* THE CELLS struct sis_respawn CARRIED FOR $1CABA AND $1CC62, reached
@@ -73,28 +74,30 @@ static inline void rsp_put32(uint8_t *mem, uint32_t off, uint32_t v)
  * no `mem` and reaches its 21 context cells through membus.h's at_*
  * accessors. The rest of this file still threads a base. */
 
-/* THE LEVEL'S RESPAWN LIST, TYPED. sis_respawntab is six big-endian
- * ROM longs indexed by the level word, and each points at an array of
- * struct sis_respawn_pt terminated by a tile_x of $FF.
+/* THE LEVEL'S RESPAWN LIST, OUT OF OUR OWN DATA. sis_respawntab is a
+ * C array of arrays now - see romdata.h - so this is an index and
+ * nothing else.
  *
- * WHY THE TABLE ITSELF IS NOT A C ARRAY OF POINTERS. It would be the
- * better declaration - `const struct sis_respawn_pt *const
- * sis_respawntab[6]` - and on the board it would even be correct,
- * because m68k is big-endian and ROM addresses are flat. It does not
- * survive the host: there the six entries are still big-endian bytes
+ * IT USED TO BE SIX BIG-ENDIAN LONGS AT $1EF1A, and the note that
+ * stood here explained at length why the table could not be a C
+ * pointer array: on the host those six entries are big-endian bytes
  * in a loaded image and an address means an offset into
- * sis_host_image, so a C pointer read straight out of them would be
- * byte-swapped and rebased. The entries have to go through rd_be32
- * and SIS_AT, which is what this does once instead of at each use.
+ * sis_host_image, so a pointer read straight out of them would be
+ * byte-swapped and rebased. All true, and all beside the point once
+ * the data is C: then the compiler emits the pointers for whichever
+ * target and there is no decode and no rebase to do. The constraint
+ * was real only while we were reading Atari's bytes.
  *
- * The LISTS have no such problem - they are plain bytes - so from
- * here down the walk is a typed record array and not byte indexing. */
+ * THE LEVEL WORD IS STILL A READ, because it is RAM the game keeps.
+ * The clamp is ours: the ROM indexes six longs with whatever the word
+ * holds, and a C array deserves a bound that says so. */
 static const struct sis_respawn_pt *rsp_points(int16_t level)
 {
-    uint32_t at = at_u32(SIS_RESPAWNTAB_ADDR +
-                         (uint32_t)(uint16_t)(level * 4));
+    unsigned int lv = (unsigned int)(uint16_t)level;
 
-    return (const struct sis_respawn_pt *)SIS_AT(at);
+    if (lv >= SIS_RESPAWN_LEVELS)
+        lv = 0;
+    return sis_respawntab[lv];
 }
 
 /* Wrap a computed value to a signed word, as add.w/sub.w do. */

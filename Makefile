@@ -217,6 +217,33 @@ EXTENT_RUNS = $(ATARI_ASSETS)/extent_1d35f.bin
 $(EXTENT_RUNS): tools/extents.py $(ATARI_ASSETS)/marble_program.bin
 	python3 tools/extents.py
 
+# The data tables that have a RECORD TYPE, emitted as C rather than cut
+# out as bytes. tools/romdata.py follows each table in the staged image
+# and writes typed arrays into atari-assets/ (gitignored, since
+# generated C is still ROM data), verifying every list by re-encoding
+# it against the image it came from.
+#
+# A C array needs no address, so unlike EXTENT_RUNS nothing here is
+# placed by sys1.ld and no map cell survives it - which is the whole
+# reason to prefer this form where a type exists.
+ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h
+
+$(ROMDATA_SRC): tools/romdata.py $(ATARI_ASSETS)/marble_program.bin
+	python3 tools/romdata.py
+
+# src/romdata.c is the committed wrapper and #includes the generated
+# file, so every object and host binary that compiles it needs the
+# generator to have run. Declared once here rather than threaded
+# through a dozen prerequisite lists.
+# ORDER-ONLY, with the bar. The host rules link $^, so a normal
+# prerequisite would hand the generated file to cc as a translation
+# unit of its own - and it has no includes, because src/romdata.c
+# supplies them, so it fails with an incomplete element type. The bar
+# says "exist first" without joining the source list.
+$(BUILD)/romdata.o $(BUILD)/rom3/romdata.o: | $(ROMDATA_SRC)
+$(BUILD)/test_%: | $(ROMDATA_SRC)
+$(BUILD)/dump_oracle: | $(ROMDATA_SRC)
+
 $(BUILD)/cartdata.o: src/cartdata.S $(EXTENT_RUNS) $(MAKEDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) $(DEPFLAGS) -I. -c $< -o $@
 
@@ -306,7 +333,7 @@ $(BUILD)/test_interp: tests/test_interp.c src/interp.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_slots: tests/test_slots.c src/slots.c src/w121b8.c \
-	src/collide.c src/respawn.c src/script.c src/phys.c src/text.c \
+	src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
@@ -339,7 +366,7 @@ $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/interp.c \
 	$(call hostlink)
 
 $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
-	src/boot.c src/slots.c src/w121b8.c src/collide.c src/respawn.c \
+	src/boot.c src/slots.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/olist.c \
 	src/extents.c src/overlap.c src/rand.c src/bios.c src/display.c \
 	src/dchain.c src/frame.c | $(BUILD)
@@ -347,14 +374,14 @@ $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
 
 $(BUILD)/test_boot: tests/test_boot.c src/boot.c src/bios.c \
 	src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c \
-	src/w121b8.c src/collide.c src/respawn.c src/script.c src/phys.c \
+	src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c \
 	src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	src/terrain.c src/bios.c src/display.c src/extents.c src/overlap.c \
-	src/olist.c src/slots.c src/w121b8.c src/collide.c src/respawn.c \
+	src/olist.c src/slots.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/rand.c \
 	src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c \
 	src/tile.c src/vblank.c src/sysctl.c src/boot.c \
@@ -362,7 +389,7 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	$(call hostlink,-pthread)
 
 $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
-	src/collide.c src/respawn.c src/script.c src/phys.c src/text.c \
+	src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/round.c src/round2.c src/display.c \
 	src/tile.c src/frame.c src/delay.c src/sysctl.c \
@@ -370,30 +397,40 @@ $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
 	$(call hostlink,-pthread)
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c \
-	src/w121b8.c src/collide.c src/respawn.c src/phys.c src/text.c \
+	src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_text: tests/test_text.c src/text.c src/script.c \
-	src/slots.c src/w121b8.c src/collide.c src/respawn.c src/phys.c \
+	src/slots.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/phys.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
-$(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c src/script.c \
+# CONTROLLED LISTS, NOT THE CARTRIDGE'S. This suite drives sis_rfind's
+# two arms - the forward near scan and the backward fallback - which
+# real level data cannot arrange, so it links its own definition of
+# sis_respawntab in place of src/romdata.c. See the note in the
+# fixture for why a second translation unit rather than staged bytes.
+$(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c \
+	tests/romdata_fixture.c src/script.c \
 	src/slots.c src/w121b8.c src/collide.c src/phys.c src/text.c src/interp.c \
 	src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c \
 	src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
+# The controlled lists again: these cases exercise $29CCE's and
+# $1CD00's arms, not the real level layout, and several of them want a
+# level whose list is EMPTY so the respawn search finds nothing. The
+# fixture's levels 2 to 5 are bare terminators for exactly that.
 $(BUILD)/test_collide: tests/test_collide.c src/collide.c src/w121b8.c \
-	src/respawn.c src/script.c src/slots.c src/phys.c src/text.c \
+	src/respawn.c tests/romdata_fixture.c src/script.c src/slots.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
-$(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/respawn.c \
+$(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/respawn.c src/romdata.c \
 	src/script.c src/slots.c src/w121b8.c src/collide.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/bios.c src/sysctl.c | $(BUILD)
@@ -422,7 +459,7 @@ $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
 # same reason the object rule gives: a first build has no .d to record
 # it and would compile against a stale header.
 $(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c \
-	src/w121b8.c src/collide.c src/respawn.c src/script.c src/phys.c \
+	src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c \
 	src/rand.c src/dchain.c src/bios.c src/sysctl.c $(MEMMAP_C) \
 	$(MEMMAP_H) | $(BUILD)
@@ -537,7 +574,7 @@ romset: $(ROMSET)
 # the shims: adding a file here costs only what the shims reach in it.
 ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c src/machine.c \
             src/phys.c src/interp.c src/extents.c \
-            src/overlap.c src/respawn.c src/tile.c src/frame.c src/olist.c \
+            src/overlap.c src/respawn.c src/romdata.c src/tile.c src/frame.c src/olist.c \
             src/text.c src/boardsight.c src/boardrespawn.c \
             src/dchain.c src/collide.c src/script.c src/rand.c src/bios.c
 # src/biosabi.S comes with it: bios.c's staged services call

@@ -13,6 +13,7 @@
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
 #include "records.h"  /* the record types, for fixtures that hold one */
 #include "respawn.h"
+#include "romdata.h"  /* sis_respawntab, which tests/romdata_fixture.c defines */
 
 #define SLOT 0x100u
 #define ANIM0 0x1100u
@@ -368,13 +369,13 @@ static void v_spawn(void)
 /* Full level-entry setup through the table search. */
 static void setup_base(struct sis_respawn *t)
 {
-    put16(mem, RSTATE, 0);
-    put32(mem, TABE, 0x1600);
-    mem[0x1600] = 2;
-    mem[0x1601] = 3;
-    mem[0x1602] = 7;
-    mem[0x1603] = 0;
-    mem[0x1604] = 0xFF;
+    /* LEVEL 0 SELECTS THE LIST, which is how the machine selects it
+     * too. The five bytes that used to be poked at $1600 with the
+     * table pointed at them are fx_lvl0 in tests/romdata_fixture.c -
+     * one point, attribute 7, then the terminator - because
+     * sis_respawntab is a C array now and there is no table in the
+     * image to repoint. */
+    put16(mem, S394, 0);
     mem[SLOT + 0x1D] = 7;
     put16(mem, SLOT + 0x32, 2);
     put16(mem, SLOT + 0x34, 3);
@@ -675,16 +676,12 @@ static void v_find_back(void)
 
     fresh();
     base_respawn(&t);
-    put32(mem, TABE, 0x1600);
-    mem[0x1600] = 4;
-    mem[0x1601] = 5;
-    mem[0x1602] = 9;
-    mem[0x1603] = 0;
-    mem[0x1604] = 0x10;
-    mem[0x1605] = 0x10;
-    mem[0x1606] = 7;
-    mem[0x1607] = 0;
-    mem[0x1608] = 0xFF;
+    /* LEVEL 1 SELECTS fx_lvl1: two points, attributes 9 and 7. A
+     * record with +$1D of 8 gives the near scan a c1 of 8, which
+     * neither carries, so it leaves the sentinel and this routine
+     * walks back from the terminator with u5 = 7 - taking the LAST
+     * entry, which is the one the reverse order exists to prefer. */
+    put16(mem, S394, 1);
     mem[SLOT + 0x1D] = 8;
     put16(mem, SLOT + 0x32, 2);
     put16(mem, SLOT + 0x34, 3);
