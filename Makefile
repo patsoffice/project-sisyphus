@@ -73,9 +73,24 @@ WARNFLAGS = -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow \
 # FOUND BY sis_unqueue AT -O2: its queue shift is `for (p2 = e; p2 < p1;
 # p2++) *SIS_AT(p2) = at_b(p2 + 1);`, which the pass turned into memmove
 # and which then failed to link. The flag keeps hand-written loops as
-# loops. It does NOT cover struct assignment, which the front end lowers
-# to memcpy on its own - that is the $158CC blocker, and the cure there
-# is to not copy structs.
+# loops.
+#
+# IT DOES NOT COVER STRUCT ASSIGNMENT AND NO FLAG DOES, which was tested
+# rather than assumed: a 1KB `g_dst = g_src` compiled -ffreestanding for
+# m68k emits a memcpy relocation at -Os and at -O2, with
+# -fno-tree-loop-distribute-patterns, with -fno-builtin, and with
+# -fno-builtin-memcpy - all four spellings, same result. The front end
+# lowers a block move too large to expand into a call and that is not
+# optional; the standard lets a freestanding implementation require
+# memcpy, memmove, memset and memcmp precisely so it can.
+#
+# SO THERE ARE TWO CURES, not three. Either do not copy structs, which
+# is the rule here and which has earned itself twice - the four
+# `struct sis_kill k = r->kill` copies hid the reversed clear/grant
+# pair, and sis_recclr's mutable-pointer-it-never-writes-through made
+# its caller copy a sub-context to launder const - or supply the four
+# functions. tools/libcalls.py checks the OBJECTS for them, so the
+# signal no longer costs a link failure to collect.
 CFLAGS  = -m68010 -ffreestanding -Os -fno-tree-loop-distribute-patterns \
           -DSIS_NATIVE_MEMBUS -I$(BUILD) $(WARNFLAGS)
 LDFLAGS = -T sys1.ld -nostdlib -nostartfiles
