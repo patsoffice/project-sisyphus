@@ -447,19 +447,45 @@ since that routine classifies twenty-two groups of four corner values
 per row and writes each answer back over the group's first word. It
 writes 54 bytes for those 44 cells.
 
-So the displacement IS the playfield entry. Nothing between the
-classifier and the playfield transforms it, which also means the key
-table's ORDER is the tile index mapping: an entry's position in the
-table, times four, is the index its art has to sit at.
+AN EARLIER DRAFT OF THIS SECTION SAID THE DISPLACEMENT IS THE
+PLAYFIELD ENTRY, AND IT IS NOT. The last line of `sis_1aa38` is the
+one that settles it:
+
+```c
+wr_be16(at - 8, (uint16_t)sis_1abd4((int32_t)code));   /* $1AB70 */
+```
+
+So the classifier's `code` is not what gets stored. It is the KEY to a
+search, and `sis_1abd4`'s answer - a word INDEX into a sorted table -
+is what lands in the cell and then in the playfield. The error is worth
+recording rather than quietly fixing, because it is the difference
+between one table and two, and the tile budget rests on which.
+
+That search closes `+$24` and `+$26` as well. `sis_1abd4` takes its
+bounds from the longs at `$40065A` and `$40065E`, the first and last
+entry's addresses, and `$16EC6` fills `$40065A` from the header's
+`+$26` while `+$24` counts the entries. So the chain has two tables and
+not one:
+
+| step | from | to |
+|---|---|---|
+| classify | four corner heights, `ref`, parity | a `code` |
+| search | `code` in the `+$26` table | a word index |
+| pack | the index, eight cells at a time | the playfield |
+
+The `code` is reached by several paths, only one of which touches the
+key table at `+$00`, so a tile's identity is NOT a position in that
+table. It is a position in the per-level `+$26` table, which is what
+"the search table" has meant all along.
 
 54 bytes for 44 cells is about TEN BITS an entry, which would bound the
-index space at 1024 and a table of 4-byte entries at 256. That is
-arithmetic off two byte counts rather than a measurement, and it does
-not sit easily beside the classifier's other paths: a band code carries
-corner flags at `$1000` through `$8000`, above ten bits. So either the
-pack truncates those or they are consumed before it, and which one is
-open. Anyone sizing a tile budget needs it pinned first, and
-`docs/level-editor.md` records why.
+index space at 1024. The classifier's band codes carry corner flags at
+`$1000` through `$8000`, well above ten bits, and that is no longer a
+contradiction once the search sits in between: the wide code is the
+search KEY and the narrow index is the stored value. What a band code
+means is still open, and so is whether distinct codes can search to the
+same index. Anyone sizing a tile budget needs the `+$26` table read
+first.
 
 ### The stream is signed height bytes, and it LOOPS
 
@@ -649,20 +675,28 @@ than terminates. Neither has a header or a length.
   named the cell
 - what a strip's `base` word means beyond the flag bits `$1ADF2`
   takes out of it, and what `w3`'s direction and negate select
-- how WIDE a playfield entry is, and whether the band codes'
-  `$1000`-`$8000` corner flags survive the pack. Where the
-  classification GOES is settled (see "Where the classification goes");
-  its width is arithmetic off two byte counts, and a tile budget needs
-  it measured
+- what the `+$26` SEARCH TABLE holds. It is the one that turns a
+  classifier code into the stored index, so it is the tile vocabulary
+  itself, and reading it is the prerequisite for adding a tile. `+$24`
+  counts it; `sis_1abd4` searches it; the entries are words, sorted
+  unsigned, since the search compares that way
+- how WIDE a playfield entry is. 54 bytes for 44 cells reads as ten
+  bits, which is arithmetic off two byte counts rather than a
+  measurement, and a tile budget needs it measured
+- what a band code MEANS, and whether two distinct codes can search to
+  the same index. The wide `$1000`-`$8000` corner flags are a search
+  key rather than a stored value, so they no longer contradict a ten
+  bit entry, but nothing says what the flags select
 - `$2BE18`-`$2BEE1`, the 202 bytes between the directory and the
   first header, which nothing references
 - the run of in-blob pointers from `+$2E`, whose stride differs per
   level so it is not an array
 - what `$2FFB8` does with `$24994`'s per-level byte, and what the
   `$239A0`/`$239AC` words mean once it has them
-- what `+$04`, `+$26` and `+$2A` point AT. Their readers are known -
-  the playfield writer and the search-table copy - but the data at
-  the far end has not been read
+- what `+$04` and `+$2A` point AT. Their reader is known, the
+  playfield writer, but the data at the far end has not been read.
+  `+$26` was in this bullet and has moved up: it is the search table,
+  and what it is FOR is now settled even though its contents are not
 
 ## Method, for whoever extends this
 
