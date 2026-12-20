@@ -7,6 +7,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use level_editor_core::format;
 use level_editor_core::lattice::{self, Cell, Corner};
 use level_editor_core::level::Level;
 use level_editor_core::render;
@@ -352,6 +353,38 @@ impl LevelServer {
         *level = previous;
         Self::json(&self.info(&level))
     }
+
+    #[tool(
+        description = "Write the level to a file in the interchange format: line-oriented text, one line per corner row, so a changed corner is a changed line and a level is reviewable in a diff. This is the committed artifact; the editor's own state is not."
+    )]
+    async fn save(&self, Parameters(a): Parameters<PathArgs>) -> Result<CallToolResult, ErrorData> {
+        let level = self.level.lock().unwrap();
+        let text = format::write(&level);
+        let bytes = text.len();
+        std::fs::write(&a.path, &text)
+            .map_err(|e| ErrorData::invalid_params(format!("{}: {e}", a.path), None))?;
+        let info = self.info(&level);
+        Self::json(&SaveOut {
+            path: a.path,
+            bytes,
+            info,
+        })
+    }
+
+    #[tool(
+        description = "Read a level file, replacing the level under edit. Refuses anything it cannot fully account for: a wrong format version, an unknown key, a corner the declared lattice does not have, or a corner the file omits. An omitted corner cannot default to void, because void is a height and not an absence. Undoable."
+    )]
+    async fn load(&self, Parameters(a): Parameters<PathArgs>) -> Result<CallToolResult, ErrorData> {
+        let text = std::fs::read_to_string(&a.path)
+            .map_err(|e| ErrorData::invalid_params(format!("{}: {e}", a.path), None))?;
+        let loaded = format::parse(&text)
+            .map_err(|e| ErrorData::invalid_params(format!("{}: {e}", a.path), None))?;
+
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        *level = loaded;
+        Self::json(&self.info(&level))
+    }
 }
 
 #[tool_handler(router = self.tool_router)]
@@ -383,6 +416,22 @@ pub struct FillCellsArgs {
 #[derive(Serialize)]
 struct FillOut {
     filled_cells: usize,
+    #[serde(flatten)]
+    info: LatticeInfo,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PathArgs {
+    /// Absolute path. A relative one resolves against the server's
+    /// working directory, which the client chooses, so it is rarely
+    /// what the caller meant.
+    pub path: String,
+}
+
+#[derive(Serialize)]
+struct SaveOut {
+    path: String,
+    bytes: usize,
     #[serde(flatten)]
     info: LatticeInfo,
 }

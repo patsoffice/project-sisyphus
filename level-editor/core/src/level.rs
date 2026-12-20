@@ -262,3 +262,23 @@ impl Level {
         Ok(filled)
     }
 }
+
+impl Level {
+    /// An empty level on a lattice with a stated column count.
+    ///
+    /// For the reader, which takes the lattice from the FILE rather
+    /// than from a constant here. That indirection is the whole point
+    /// of writing `columns` out: a revision to the port's reading of
+    /// the painter's range test should cost a format version, not a
+    /// recompile.
+    pub fn new_with_columns(rows: i32, columns: i32) -> Self {
+        let lattice = Lattice { rows, columns };
+        let corners = lattice.corners();
+        let heights = vec![VOID; corners.len()];
+        Self {
+            lattice,
+            corners,
+            heights,
+        }
+    }
+}

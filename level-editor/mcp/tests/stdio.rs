@@ -122,8 +122,10 @@ fn every_tool_registers() {
             "fill_cells".to_string(),
             "get_heights".to_string(),
             "lattice_info".to_string(),
+            "load".to_string(),
             "new_level".to_string(),
             "render".to_string(),
+            "save".to_string(),
             "set_heights".to_string(),
             "undo".to_string(),
         ]
@@ -300,4 +302,62 @@ fn undo_steps_back_and_refuses_when_there_is_nothing_to_step_back_to() {
     let reply = s.call("undo", serde_json::json!({}));
     let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
     assert!(failed, "expected a refusal, got {reply}");
+}
+
+#[test]
+fn a_level_survives_save_and_load_through_a_file() {
+    let dir = std::env::temp_dir().join(format!("level-editor-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("round-trip.level");
+    let path_s = path.to_str().unwrap().to_string();
+
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 14}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({
+            "from_row": 2, "from_col": 4, "rows": 4, "cols": 5, "height": 16384
+        }),
+    );
+    let before = s.call_ok("lattice_info", serde_json::json!({}));
+
+    let saved = s.call_ok("save", serde_json::json!({"path": path_s}));
+    assert!(saved["bytes"].as_u64().unwrap() > 0);
+
+    // A fresh level, then load it back over the top.
+    s.call_ok("new_level", serde_json::json!({"rows": 4}));
+    let after = s.call_ok("load", serde_json::json!({"path": path_s}));
+    assert_eq!(after["rows"], before["rows"]);
+    assert_eq!(after["solid_cells"], before["solid_cells"]);
+    assert_eq!(after["edge_cells"], before["edge_cells"]);
+    assert_eq!(after["void_cells"], before["void_cells"]);
+
+    // The file is text a human can read, one line per corner row.
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("sisyphus-level 1"), "{text}");
+    assert!(text.contains("rows 14"));
+    assert!(text.lines().any(|l| l.starts_with("2 0 ")), "a heights row");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn loading_a_file_it_cannot_account_for_is_refused() {
+    let dir = std::env::temp_dir().join(format!("level-editor-bad-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("not-a-level");
+    std::fs::write(&path, "hello\n").unwrap();
+    let path_s = path.to_str().unwrap().to_string();
+
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 6}));
+    let reply = s.call("load", serde_json::json!({"path": path_s}));
+    let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
+    assert!(failed, "expected a refusal, got {reply}");
+
+    // And the level under edit is untouched by the failed load.
+    let info = s.call_ok("lattice_info", serde_json::json!({}));
+    assert_eq!(info["rows"], 6);
+
+    std::fs::remove_dir_all(&dir).ok();
 }
