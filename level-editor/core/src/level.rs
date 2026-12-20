@@ -165,3 +165,100 @@ impl Level {
             .count()
     }
 }
+
+/// What a cell is, by how many of its corners exist.
+///
+/// THE DISTINCTION MATTERS and conflating it was the first thing
+/// driving the tool exposed. Setting 28 corners to make a 4x4 block
+/// left 42 cells with a non-void corner: 16 solid and 26 EDGE, which
+/// picked up one or two corners through sharing. Counting them
+/// together reports a number that is true and answers nothing.
+///
+/// An edge cell is not a mistake. It is the platform rim, and the
+/// classifier gives it a path of its own: a cell mixing zero with a
+/// real height takes the band-31 case rather than any height code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CellKind {
+    /// Every corner absent.
+    Void,
+    /// Some corners absent, some present. The rim.
+    Edge,
+    /// Every corner present. Flat when all four agree, sloped when not.
+    Solid,
+}
+
+/// How many cells of each kind a level holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub void: usize,
+    pub edge: usize,
+    pub solid: usize,
+}
+
+impl Level {
+    /// Whether a cell is void, rim or solid.
+    pub fn cell_kind(&self, cell: Cell) -> Result<CellKind, LevelError> {
+        let heights = self.cell_heights(cell)?;
+        let present = heights.iter().filter(|h| **h != VOID).count();
+        Ok(match present {
+            0 => CellKind::Void,
+            4 => CellKind::Solid,
+            _ => CellKind::Edge,
+        })
+    }
+
+    /// A solid cell whose four corners all agree.
+    pub fn is_flat(&self, cell: Cell) -> Result<bool, LevelError> {
+        let heights = self.cell_heights(cell)?;
+        Ok(heights[0] != VOID && heights.iter().all(|h| *h == heights[0]))
+    }
+
+    /// The three counts in one pass.
+    pub fn counts(&self) -> Counts {
+        let mut counts = Counts::default();
+        for cell in self.lattice.cells() {
+            match self.cell_kind(cell) {
+                Ok(CellKind::Void) | Err(_) => counts.void += 1,
+                Ok(CellKind::Edge) => counts.edge += 1,
+                Ok(CellKind::Solid) => counts.solid += 1,
+            }
+        }
+        counts
+    }
+
+    /// Set every corner named by the cells in a rectangle.
+    ///
+    /// EVERY CORNER THE REGION'S CELLS NAME, which makes those cells
+    /// solid and necessarily leaves a rim of edge cells around them,
+    /// because the boundary corners are shared outward. That is the
+    /// format's own behavior rather than a leak: a platform HAS a rim,
+    /// and the alternative - setting only the corners interior to the
+    /// region - leaves the cells the caller asked for ragged.
+    ///
+    /// Clipped to the lattice rather than refused, so a rectangle
+    /// running off a narrowed odd row does the sensible thing. Answers
+    /// how many cells it covered.
+    pub fn fill_cells(
+        &mut self,
+        from: Cell,
+        rows: i32,
+        cols: i32,
+        height: i16,
+    ) -> Result<usize, LevelError> {
+        if rows < 1 || cols < 1 {
+            return Ok(0);
+        }
+        let mut filled = 0;
+        for row in from.row..from.row.saturating_add(rows) {
+            for col in from.col..from.col.saturating_add(cols) {
+                let cell = Cell { row, col };
+                if !self.has_cell(cell) {
+                    continue;
+                }
+                self.set_cell(cell, height)?;
+                filled += 1;
+            }
+        }
+        Ok(filled)
+    }
+}

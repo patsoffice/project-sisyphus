@@ -108,7 +108,10 @@ impl Drop for Server {
 }
 
 #[test]
-fn the_five_tools_register() {
+fn every_tool_registers() {
+    // The exact list, not a subset: a tool added without a test here
+    // should fail this and get one, and a tool quietly lost should
+    // fail it too.
     let mut s = Server::start();
     let mut tools = s.list_tools();
     tools.sort();
@@ -116,10 +119,13 @@ fn the_five_tools_register() {
         tools,
         vec![
             "cell_at".to_string(),
+            "fill_cells".to_string(),
             "get_heights".to_string(),
             "lattice_info".to_string(),
             "new_level".to_string(),
+            "render".to_string(),
             "set_heights".to_string(),
+            "undo".to_string(),
         ]
     );
 }
@@ -131,7 +137,9 @@ fn a_new_level_reports_the_painters_own_counts() {
     let info = s.call_ok("new_level", serde_json::json!({"rows": 160}));
     assert_eq!(info["cells"], 3440);
     assert_eq!(info["corners"], 3643);
-    assert_eq!(info["occupied_cells"], 0);
+    assert_eq!(info["void_cells"], 3440, "a new level is entirely void");
+    assert_eq!(info["solid_cells"], 0);
+    assert_eq!(info["edge_cells"], 0);
     // Corner rows overhang the cells by one at each end.
     assert_eq!(info["first_corner_row"], -1);
     assert_eq!(info["last_corner_row"], 160);
@@ -203,6 +211,93 @@ fn a_cell_outside_the_narrowed_row_is_refused() {
     // An even row holds 22 cells, an odd row 21.
     s.call_ok("cell_at", serde_json::json!({"row": 0, "col": 21}));
     let reply = s.call("cell_at", serde_json::json!({"row": 1, "col": 21}));
+    let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
+    assert!(failed, "expected a refusal, got {reply}");
+}
+
+#[test]
+fn the_second_round_of_tools_register_too() {
+    let mut s = Server::start();
+    let tools = s.list_tools();
+    for want in ["render", "fill_cells", "undo"] {
+        assert!(
+            tools.contains(&want.to_string()),
+            "{want} missing: {tools:?}"
+        );
+    }
+}
+
+#[test]
+fn fill_cells_does_the_stagger_arithmetic_for_you() {
+    // The hand-written version of this took 28 corners spelled out
+    // from the stagger rule, which is what the primitive removes.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    let out = s.call_ok(
+        "fill_cells",
+        serde_json::json!({
+            "from_row": 4, "from_col": 8, "rows": 4, "cols": 4, "height": 16384
+        }),
+    );
+    assert_eq!(out["filled_cells"], 16);
+    assert_eq!(out["solid_cells"], 16, "exactly the cells asked for");
+    assert!(
+        out["edge_cells"].as_u64().unwrap() > 0,
+        "a platform has a rim"
+    );
+    assert_eq!(
+        out["solid_cells"].as_u64().unwrap()
+            + out["edge_cells"].as_u64().unwrap()
+            + out["void_cells"].as_u64().unwrap(),
+        out["cells"].as_u64().unwrap(),
+        "every cell is exactly one kind"
+    );
+}
+
+#[test]
+fn render_shows_the_shape_with_the_stagger_resolved() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({
+            "from_row": 4, "from_col": 8, "rows": 4, "cols": 4, "height": 16384
+        }),
+    );
+
+    let reply = s.call("render", serde_json::json!({}));
+    let map = reply["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(map.contains("16384"), "the legend names the height:\n{map}");
+    assert!(map.contains("16 solid"), "{map}");
+    assert!(map.contains(':'), "the rim shows:\n{map}");
+    // An odd row is indented one character; without that the map is a
+    // lie, since a column of characters would not be a column of cells.
+    let lines: Vec<&str> = map.lines().collect();
+    let row5 = lines.iter().find(|l| l.starts_with("   5 ")).unwrap();
+    assert_eq!(&row5[5..6], " ", "an odd row is indented:\n{map}");
+}
+
+#[test]
+fn undo_steps_back_and_refuses_when_there_is_nothing_to_step_back_to() {
+    let mut s = Server::start();
+    let fresh = s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    assert_eq!(fresh["solid_cells"], 0);
+
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({
+            "from_row": 4, "from_col": 8, "rows": 4, "cols": 4, "height": 16384
+        }),
+    );
+    let back = s.call_ok("undo", serde_json::json!({}));
+    assert_eq!(back["solid_cells"], 0, "the fill is gone");
+    assert_eq!(back["edge_cells"], 0);
+
+    // One more undo reaches the level new_level replaced; the one
+    // after that has nowhere to go and must say so rather than
+    // quietly doing nothing.
+    s.call_ok("undo", serde_json::json!({}));
+    let reply = s.call("undo", serde_json::json!({}));
     let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
     assert!(failed, "expected a refusal, got {reply}");
 }

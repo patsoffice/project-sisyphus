@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use level_editor_core::lattice::{self, Cell, Corner};
 use level_editor_core::level::Level;
+use level_editor_core::render;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, ServerCapabilities, ServerConfig};
@@ -32,10 +33,19 @@ const DEFAULT_ROWS: i32 = 0xA0;
 
 const WORD_NAMES: [&str; 4] = ["+$0 south", "+$2 west", "+$4 north", "+$6 east"];
 
-/// The MCP server. One level under edit.
+/// How many edits `undo` can walk back.
+///
+/// A bounded stack rather than one step, because poking at a level is
+/// exploratory and a single step is rarely where the mistake was. A
+/// 160-row level is about 7KB of heights, so the cap costs little.
+const HISTORY: usize = 32;
+
+/// The MCP server. One level under edit, and what it looked like
+/// before the last few changes.
 #[derive(Clone)]
 pub struct LevelServer {
     level: Arc<Mutex<Level>>,
+    history: Arc<Mutex<Vec<Level>>>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -79,9 +89,16 @@ struct LatticeInfo {
     columns: i32,
     cells: usize,
     corners: usize,
-    occupied_cells: usize,
+    /// THREE COUNTS, not one. An earlier version reported a single
+    /// "occupied" that summed solid and edge cells, which is true and
+    /// answers nothing: filling a 4x4 reported 42 because 16 cells
+    /// went solid and 26 picked up a shared corner and became rim.
+    solid_cells: usize,
+    edge_cells: usize,
+    void_cells: usize,
     first_corner_row: i32,
     last_corner_row: i32,
+    undo_depth: usize,
 }
 
 #[derive(Serialize)]
@@ -114,6 +131,7 @@ impl LevelServer {
     pub fn new() -> Self {
         Self {
             level: Arc::new(Mutex::new(Level::new(DEFAULT_ROWS))),
+            history: Arc::new(Mutex::new(Vec::new())),
             tool_router: Self::tool_router(),
         }
     }
@@ -124,16 +142,33 @@ impl LevelServer {
         Ok(CallToolResult::success(vec![ContentBlock::text(text)]))
     }
 
-    fn info(level: &Level) -> LatticeInfo {
+    /// Remember the level as it stands, before changing it.
+    ///
+    /// Called by every mutating tool BEFORE it writes, and only once
+    /// it has decided the call is going to succeed, so a refused edit
+    /// does not spend a history slot on a no-op.
+    fn remember(&self, level: &Level) {
+        let mut history = self.history.lock().unwrap();
+        if history.len() == HISTORY {
+            history.remove(0);
+        }
+        history.push(level.clone());
+    }
+
+    fn info(&self, level: &Level) -> LatticeInfo {
         let corners = level.corners();
+        let counts = level.counts();
         LatticeInfo {
             rows: level.lattice().rows,
             columns: level.lattice().columns,
             cells: level.cell_count(),
             corners: level.corner_count(),
-            occupied_cells: level.occupied_cells(),
+            solid_cells: counts.solid,
+            edge_cells: counts.edge,
+            void_cells: counts.void,
             first_corner_row: corners.first().map(|c| c.row).unwrap_or(0),
             last_corner_row: corners.last().map(|c| c.row).unwrap_or(0),
+            undo_depth: self.history.lock().unwrap().len(),
         }
     }
 }
@@ -160,8 +195,9 @@ impl LevelServer {
             ));
         }
         let mut level = self.level.lock().unwrap();
+        self.remember(&level);
         *level = Level::new(a.rows);
-        Self::json(&Self::info(&level))
+        Self::json(&self.info(&level))
     }
 
     #[tool(
@@ -169,7 +205,7 @@ impl LevelServer {
     )]
     async fn lattice_info(&self) -> Result<CallToolResult, ErrorData> {
         let level = self.level.lock().unwrap();
-        Self::json(&Self::info(&level))
+        Self::json(&self.info(&level))
     }
 
     #[tool(
@@ -254,13 +290,67 @@ impl LevelServer {
                 .height(corner)
                 .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
         }
+        self.remember(&level);
         for c in &a.corners {
             let corner = Corner { row: c.row, k: c.k };
             level
                 .set_height(corner, c.height)
                 .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
         }
-        Self::json(&Self::info(&level))
+        Self::json(&self.info(&level))
+    }
+
+    #[tool(
+        description = "The level as an ASCII map, in world space with the stagger resolved, which is the only way to see its shape: a raw height dump cannot be read down a column because each row's k=0 sits at a different world x. One character per cell: '.' void, ':' edge (the platform rim), '*' solid but sloped, and 0-9A-Z a flat cell at the height the legend names."
+    )]
+    async fn render(&self) -> Result<CallToolResult, ErrorData> {
+        let level = self.level.lock().unwrap();
+        Ok(CallToolResult::success(vec![ContentBlock::text(
+            render::ascii(&level),
+        )]))
+    }
+
+    #[tool(
+        description = "Set every corner named by the cells in a rectangle, which makes those cells solid. Works in CELL space, so the caller does not do the stagger arithmetic. A rim of edge cells necessarily appears around the rectangle, because boundary corners are shared outward: that is the format's behavior and a platform has a rim. Clipped to the lattice rather than refused, so a rectangle running off a narrowed odd row does the sensible thing. Height zero clears to void."
+    )]
+    async fn fill_cells(
+        &self,
+        Parameters(a): Parameters<FillCellsArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        let filled = level
+            .fill_cells(
+                Cell {
+                    row: a.from_row,
+                    col: a.from_col,
+                },
+                a.rows,
+                a.cols,
+                a.height,
+            )
+            .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        let info = self.info(&level);
+        Self::json(&FillOut {
+            filled_cells: filled,
+            info,
+        })
+    }
+
+    #[tool(
+        description = "Step back one edit, restoring the level as it stood before the last new_level, set_heights or fill_cells. Up to 32 steps are kept. Refuses when there is nothing to undo rather than silently doing nothing."
+    )]
+    async fn undo(&self) -> Result<CallToolResult, ErrorData> {
+        let previous = self.history.lock().unwrap().pop();
+        let Some(previous) = previous else {
+            return Err(ErrorData::invalid_params(
+                "nothing to undo".to_string(),
+                None,
+            ));
+        };
+        let mut level = self.level.lock().unwrap();
+        *level = previous;
+        Self::json(&self.info(&level))
     }
 }
 
@@ -270,4 +360,29 @@ impl ServerHandler for LevelServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_instructions(INSTRUCTIONS)
     }
+}
+
+// ---------------------------------------------------------------
+// The second round of primitives, found by driving the first five.
+// ---------------------------------------------------------------
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct FillCellsArgs {
+    /// First cell row of the rectangle.
+    pub from_row: i32,
+    /// First cell column.
+    pub from_col: i32,
+    /// How many rows of cells.
+    pub rows: i32,
+    /// How many columns of cells.
+    pub cols: i32,
+    /// Height for every corner those cells name. Zero clears to void.
+    pub height: i16,
+}
+
+#[derive(Serialize)]
+struct FillOut {
+    filled_cells: usize,
+    #[serde(flatten)]
+    info: LatticeInfo,
 }
