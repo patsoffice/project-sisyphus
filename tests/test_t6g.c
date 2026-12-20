@@ -147,8 +147,13 @@
  * $25EE4 and $25EF6, so a fixture table at $1D10 would be read by
  * nothing. The image spans it - it is ROM, below the staged RAM. */
 #define EEF8 SIS_RESCALE_CURVE_ADDR
-#define GA4 0x1D36u
-#define GA6 0x1D38u
+/* THE REAL GROUND-DELTA PAIR, which $25DF6 reads and writes back as
+ * absolutes. These were $1D36 and $1D38; $4006A4 and $4006A6 are the
+ * display block's gdelta_0 and gdelta_1. sis_rground writes the same
+ * two cells through struct sis_respawn's g6a4/g6a6, so the fixture is
+ * now staging where BOTH readers look. */
+#define GA4 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_0))
+#define GA6 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
 #define SCR062 0x1D34u
 #define W69A 0x1D44u
 #define W69C 0x1D46u
@@ -1964,7 +1969,7 @@ static void v_j0(void)
     put16(mem, GA6, 0xFFFB);
     put32(mem, SLOT, 0x00010000u);
     put32(mem, SLOT + 4, 0x00020000u);
-    sis_25df6(mem, SLOT, &d);
+    sis_25df6((struct sis_rec_head *)(mem + SLOT));
     check(get32(mem, SLOT) == 0x0000E800u && get32(mem, SLOT + 4) == 0x00022800u, "j0 sub");
     check(get16(mem, GA4) == 0x0003 && get16(mem, GA6) == 0xFFFB, "j0 cells");
 }
@@ -1981,7 +1986,7 @@ static void v_j1(void)
     put16(mem, GA6, 0xFFF3);
     put32(mem, SLOT, 0);
     put32(mem, SLOT + 4, 0);
-    sis_25df6(mem, SLOT, &d);
+    sis_25df6((struct sis_rec_head *)(mem + SLOT));
     check(get32(mem, SLOT) == 0x00018000u && get32(mem, SLOT + 4) == 0xFFFE6000u, "j1 add");
     check(get16(mem, GA4) == 0x0030 && get16(mem, GA6) == 0xFFCC, "j1 cells");
 }
@@ -1998,7 +2003,7 @@ static void v_j2(void)
     put16(mem, GA6, 0xFFF5);
     put32(mem, SLOT, 0x00010000u);
     put32(mem, SLOT + 4, 0x00010000u);
-    sis_25df6(mem, SLOT, &d);
+    sis_25df6((struct sis_rec_head *)(mem + SLOT));
     check(get32(mem, SLOT) == 0x00015800u && get32(mem, SLOT + 4) == 0x0000A800u, "j2 add");
     check(get16(mem, GA4) == 0x000B && get16(mem, GA6) == 0xFFF5, "j2 cells");
 }
@@ -2015,7 +2020,7 @@ static void v_j3(void)
     put16(mem, GA6, 5);
     put32(mem, SLOT, 0);
     put32(mem, SLOT + 4, 0);
-    sis_25df6(mem, SLOT, &d);
+    sis_25df6((struct sis_rec_head *)(mem + SLOT));
     check(get32(mem, SLOT) == 0x00018000u && get32(mem, SLOT + 4) == 0xFFFFD800u, "j3 sub");
     check(get16(mem, GA4) == 0xFFD0 && get16(mem, GA6) == 0x0005, "j3 cells");
 }

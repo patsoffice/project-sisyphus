@@ -3253,3 +3253,22 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1881c(uint32_t rec)
 {
     return sis_1881c((struct sis_marble_rec *)ROM3_SLOT(rec));
 }
+
+/* $25DF6 HAS NO SHIM, AND THE REASON IS INPUT, NOT DIFFICULTY.
+ *
+ * The port is converted - `FUN_00025df6(int *param_1)`, one argument,
+ * with `g6a4`/`g6a6` resolved to the display block's gdelta pair and
+ * the level word read as an absolute - but the redirect is withheld.
+ *
+ * IT HAS EXACTLY ONE CALLER, $121B8 at $1280E, and that call sits
+ * behind `primary && state390 != 1`. The census over attract reports
+ * $121B8 entered 113 times by frame 662 and $25DF6 entered ZERO
+ * times, which fits what the routine does: it applies the TRACKBALL
+ * impulse, and attract has no player at the controls. This is not a
+ * rare branch, it is a branch attract structurally cannot take.
+ *
+ * SO A REDIRECT HERE WOULD BE A CHANGE NOTHING CHECKS - the same
+ * standard $1A80A is held to above. The host vectors cover the
+ * arithmetic including both signs of the level branch. Substitute it
+ * when a recording with input reaches it; docs/t6g-cleanup.md tracks
+ * the recording. */

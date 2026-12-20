@@ -288,8 +288,12 @@ void sis_25e7c(struct sis_rec_head *rec, int mode);
  * words. Quadruples a word past 11, then adds the words
  * scaled by $800 to the slot pair, or subtracts them
  * when the $400394 word is not 4 (FUN_00025df6). */
-void sis_25df6(uint8_t *mem, uint32_t slot,
-               const struct sis_121b8 *d);
+/* ONE ARGUMENT: `FUN_00025df6(int *param_1)`. `g6a4` and `g6a6` are
+ * the display block's gdelta_0 and gdelta_1 - memmap.py already noted
+ * that $4006A4 and $4006A6 fall inside sis_dispblock - and the level
+ * word, which picks whether the impulse is added or subtracted, is
+ * $400394 read as an absolute. A head: +$00 and +$04 only. */
+void sis_25df6(struct sis_rec_head *rec);
 
 /* $175C8: acid-home leaf over the $401482 records.
  * Returns 1 when a live record overlaps the marble

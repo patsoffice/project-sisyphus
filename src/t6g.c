@@ -74,6 +74,15 @@
 #define T6G_TILE_Y_LO \
     (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y) + 1u)
 
+/* AND THE GROUND-DELTA PAIR, which is the same block again: $4006A4
+ * and $4006A6 are outer +$3A and +$3C, which are pub +$24 and +$26 -
+ * gdelta_0 and gdelta_1. memmap.py already said these two "fall
+ * INSIDE sis_dispblock" when it described $28468's accumulators, so
+ * the `g6a4` and `g6a6` the port was handed were fields all along.
+ * The pub.slope assert at outer +$38 is the corroborating anchor. */
+#define T6G_GDELTA_0 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_0))
+#define T6G_GDELTA_1 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
+
 void sis_2648c(struct sis_rec_head *rec)
 {
     wr_be32(rec->pos_x, at_u32(T6G_SAVE_X));
@@ -1427,11 +1436,10 @@ void sis_25e7c(struct sis_rec_head *rec, int mode)
     wr_be32(rec->vel_y, (uint32_t)(v1 * (int32_t)s5 >> 6));
 }
 
-void sis_25df6(uint8_t *mem, uint32_t slot,
-               const struct sis_121b8 *d)
+void sis_25df6(struct sis_rec_head *rec)
 {
-    int16_t a = t6g_s16(mem, d->g6a4);
-    int16_t b = t6g_s16(mem, d->g6a6);
+    int16_t a = at_s16(T6G_GDELTA_0);
+    int16_t b = at_s16(T6G_GDELTA_1);
     int32_t da;
     int32_t db;
 
@@ -1439,20 +1447,19 @@ void sis_25df6(uint8_t *mem, uint32_t slot,
         a = (int16_t)(uint16_t)((uint16_t)a << 2);
     if ((uint16_t)(b < 0 ? -(int32_t)b : (int32_t)b) > 11u)
         b = (int16_t)(uint16_t)((uint16_t)b << 2);
-    t6g_put16(mem, d->g6a4, (uint16_t)a);
-    t6g_put16(mem, d->g6a6, (uint16_t)b);
+    at_put16(T6G_GDELTA_0, (uint16_t)a);
+    at_put16(T6G_GDELTA_1, (uint16_t)b);
     da = (int32_t)a << 11;
     db = (int32_t)b << 11;
-    if (t6g_u16(mem, SIS_LEVEL_ADDR) == 4) {
-        t6g_put32(mem, slot,
-                  t6g_u32(mem, slot) + (uint32_t)da);
-        t6g_put32(mem, slot + 4u,
-                  t6g_u32(mem, slot + 4u) + (uint32_t)db);
+    /* THE LEVEL PICKS THE SIGN, which is the whole branch: level 4
+     * ADDS the impulse and every other level subtracts it. A fixture
+     * that drives one level cannot see the other. */
+    if (at_u16(SIS_LEVEL_ADDR) == 4) {
+        wr_be32(rec->vel_x, rd_be32(rec->vel_x) + (uint32_t)da);
+        wr_be32(rec->vel_y, rd_be32(rec->vel_y) + (uint32_t)db);
     } else {
-        t6g_put32(mem, slot,
-                  t6g_u32(mem, slot) - (uint32_t)da);
-        t6g_put32(mem, slot + 4u,
-                  t6g_u32(mem, slot + 4u) - (uint32_t)db);
+        wr_be32(rec->vel_x, rd_be32(rec->vel_x) - (uint32_t)da);
+        wr_be32(rec->vel_y, rd_be32(rec->vel_y) - (uint32_t)db);
     }
 }
 

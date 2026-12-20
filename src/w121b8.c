@@ -287,6 +287,6 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         if (mc >= 0)
             sis_25e7c((struct sis_rec_head *)(mem + slot), mc);
         if (primary && t6g_u16(mem, d->state390) != 1)
-            sis_25df6(mem, slot, d);
+            sis_25df6((struct sis_rec_head *)(mem + slot));
     }
 }
