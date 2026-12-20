@@ -454,6 +454,20 @@ fn routines(AT, LEN) {
         // The same 24 calls say it never fires here: none hit an empty
         // table, and the incoming D6 was $2 throughout while every
         // stored value was a real entry pointer.
+        // RETIRED FROM AB_SUB WHEN $160D4 WAS SUBSTITUTED, and it is
+        // the timelines that parted rather than the answers. At frame
+        // 2420 the control run has 24 calls and the substituted 22, and
+        // the sequences are the SAME readings one call apart:
+        // substituted call 1 reads what control call 2 reads, call 2
+        // what control 3 reads, and so on down the window. A port that
+        // computed something else would differ in the VALUES for one
+        // set of inputs; this differs only in where the window lands,
+        // which is what a faster build does to a demo it does not drive.
+        //
+        // IT KEEPS ITS OTHER TWO INSTRUMENTS. $15D10 has an
+        // oracle_effects row, which plants both calls from one snapshot
+        // and so cannot drift, and the nearest vectors in
+        // tests/test_slots.c check the search itself.
         "name": "15D10",
         "control": 0x15D10,
         "port": "sis_nearest",
@@ -463,6 +477,7 @@ fn routines(AT, LEN) {
         "outputs": [[0, 4, 0x6E]],
         "after": [],
         // First fire is frame 2284, from the census.
+        "abtest": false,
         "warmup": 2270,
         "answer": false
     },

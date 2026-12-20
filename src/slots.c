@@ -1461,12 +1461,17 @@ void sis_nearest(struct sis_marble_rec *rec)
     wr_be32(rec->def_cur, at);
 }
 
-void sis_retarget(uint8_t *slot, const uint8_t *mem)
+/* -Os, AND -O2 CHANGED NOTHING: 2857 cycles either way against the
+ * ROM's 3797, which is 0.75x. Three statements leave the optimiser
+ * nothing to do, and the cost is almost entirely sis_nearest's walk
+ * over the def_base table - which has its own measurement saying -Os
+ * wins there too. The attribute is left off rather than carried for a
+ * tie. */
+void sis_retarget(struct sis_marble_rec *rec)
 {
-    (void)mem;
-    slot[0x1A] = 0x23;
-    sis_nearest((struct sis_marble_rec *)slot);
-    setup_put32(slot, 0x68, 0x70000u);
+    rec->h.mode = 0x23;
+    sis_nearest(rec);
+    wr_be32(rec->unk_68, 0x70000u);
 }
 
 void sis_chase(uint8_t *slot, int flag, const struct sis_mover *t)
@@ -1526,7 +1531,7 @@ void sis_chase(uint8_t *slot, int flag, const struct sis_mover *t)
 tail:
     if (c1 != (int8_t)slot[0x1A]) {
         if (c1 == 0x21)
-            sis_retarget(slot, mem);
+            sis_retarget((struct sis_marble_rec *)slot);
         else
             flag = 1;
     }
@@ -5567,13 +5572,13 @@ void sis_158f6(struct sis_marble_rec *rec, int flag,
 
         wr_be16(rec->word6C, left);
         if (left == 0 && (rec->h.mode == 0x21u || rec->h.mode == 0x22u))
-            sis_retarget(s, mem);
+            sis_retarget(rec);
     }
     if (rec->h.mode == 0x24u) {
         if (rec->flag56 != 0)
             rec->flag56--;
         if (rec->flag56 == 0)
-            sis_retarget(s, mem);
+            sis_retarget(rec);
     } else if ((int8_t)rec->h.status == 2) {
         uint32_t slot = SIS_OFF(rec);
 

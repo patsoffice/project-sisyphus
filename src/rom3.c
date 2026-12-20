@@ -122,6 +122,7 @@ void rom3_17346(int p1, int p2);
 void rom3_12dfa(int p1, int p2);
 void rom3_1bbaa(void);
 void rom3_1b5c2(uint32_t slot);
+void rom3_160d4(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
 void rom3_1725a(uint32_t rec);
@@ -3065,3 +3066,27 @@ __asm__(
     "    jmp 0x160f6:l\n"
     ".size rom3_slow160f6,.-rom3_slow160f6\n"
 );
+
+/* $160D4: re-target a marble. Nine instructions, one stack argument,
+ * no answer.
+ *
+ * ONE LONG AND NO BASE: `move.l A2,-(SP)` then `movea.l (0x8,SP),A2`
+ * at $160D6, and every cell it touches is inside that record - the
+ * mode byte at +$1A, and the +$68 long it sets to $70000. The port
+ * already ignored the `mem` it was handed, with a `(void)mem` as the
+ * first line of the body, so dropping it removed a parameter nothing
+ * had ever read and left a bare jmp.
+ *
+ * NOT A LEAF: it calls $15D10, which is substituted too, so this puts
+ * sis_retarget AND sis_nearest on the path at one call site. That is
+ * the same arrangement $1605C has with its two callees, and it means a
+ * defect in either surfaces here.
+ *
+ * MOVIE-ONLY, MEASURED: the census over the 15457-frame playthrough
+ * reports attract none, movie 6 from frame 1595. So no ab_sub row is
+ * possible - attract never enters it, and two builds drift on a played
+ * game - and check-effects plus check-cycles-planted are its gates. */
+__attribute__((section(".rom3_shim"))) void rom3_160d4(uint32_t rec)
+{
+    sis_retarget((struct sis_marble_rec *)ROM3_SLOT(rec));
+}

@@ -165,6 +165,20 @@ let rows = [
         "name": "1D242", "at": 0x1D242, "shim": "rom3_1d242",
         "from": 5080, "args": [0x401482],
     },
+    #{
+        /* The marble re-target. Movie-only and not by a level gate:
+         * the census over the 15457-frame playthrough reports attract
+         * none and six calls from frame 1595, so ab_sub has nothing to
+         * pair and this is the only cost it can have.
+         *
+         * THE ARGUMENT IS A MARBLE RECORD - $4009A4, the first of the
+         * two on a $7C stride that $15A12's sweep walks. It has to be a
+         * real one: the routine's work is almost all sis_nearest's walk
+         * over the def_base table at +$72, so a zero record would cost
+         * the walk nothing and compare two empty paths. */
+        "name": "160D4", "at": 0x160D4, "shim": "rom3_160d4",
+        "from": 9040, "args": [0x4009A4],
+    },
 ];
 
 let ONLY = "";

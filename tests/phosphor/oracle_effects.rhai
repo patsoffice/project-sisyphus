@@ -649,6 +649,27 @@ let rows = [
         "density": "the seven acid records, live on level 3",
     },
     #{
+        // The marble re-target, and the first row to take the longer
+        // recording. ATTRACT NEVER ENTERS IT: the census reports none
+        // in the demo and six calls from frame 1595 of the 15457-frame
+        // playthrough, which is also why the probe count is 6 rather
+        // than the usual 40 - the window simply has no more.
+        //
+        // Three writes a call, all inside the marble record: the mode
+        // byte at +$1A, the $70000 long at +$68, and def_cur at +$6E
+        // from sis_nearest, which this reaches through the SAME
+        // substitution - $15D10's call site is patched too, so the row
+        // witnesses both ports at once.
+        "name": "160D4",
+        "at": 0x160D4,
+        "port": "sis_retarget",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 1590,
+        "probes": 6,
+        "density": "attract none, 6 calls from frame 1595",
+    },
+    #{
         "name": "1D1EC",
         "at": 0x1D1EC,
         "port": "sis_acidmove",

@@ -1165,9 +1165,21 @@ void sis_syncpos(uint8_t *slot);
  * $22786) while the incoming D6 was $2 throughout. */
 void sis_nearest(struct sis_marble_rec *rec);
 
-/* Re-target a slot: mode 0x23, nearest-record refresh, and
- * the +0x68 long set to 0x70000 (FUN_000160d4). */
-void sis_retarget(uint8_t *slot, const uint8_t *mem);
+/* Re-target a marble: mode 0x23, nearest-record refresh, and
+ * the +0x68 long set to 0x70000 (FUN_000160d4).
+ *
+ * ONE ARGUMENT, AND THE ROM ONLY EVER PASSED ONE: $160D4 is four
+ * instructions over `param_1` and takes no base at all. `mem` was
+ * already dead here - the body opened with `(void)mem` - so dropping it
+ * removes a parameter no code had read, and the shim is a single jmp.
+ *
+ * A MARBLE RECORD, NOT A BARE SLOT. It sets the mode out of the shared
+ * head, hands the same pointer to sis_nearest - which takes a
+ * struct sis_marble_rec * and reaches def_cur and def_base through it -
+ * and writes the record's own +$68. Spelling the parameter as the type
+ * is what stops the three callers passing whatever they happen to
+ * hold. */
+void sis_retarget(struct sis_marble_rec *rec);
 
 /* Slot-pair comparison for target selection: both live with
  * matching +0x1B and a smaller tile sum on the second, or a

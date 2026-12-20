@@ -28,6 +28,15 @@
 #define SF_DISP SIS_DISPBLOCK_ADDR
 #define SF_EXT (SIS_CELLS_ADDR + 0x118Cu)
 #define SF_T0 SIS_SUPPORT_RANK_ADDR
+
+/* The graph head the def_base walks start from. $2276E is a REAL one -
+ * level 2's first entry, the address sis_marbplace singles out at
+ * $15A9A - and the nearest/retarget blocks below stage their synthetic
+ * six-byte entries there rather than at a fixture offset. They used to
+ * use $40 inside a 256-byte array standing in for the whole address
+ * space, which cannot tell a routine that reaches an absolute from one
+ * that truncates it to a byte. */
+#define SF_NODES 0x2276Eu
 #define SF_ORDER (SF_EXT + 0x20u)
 #define SF_IMAGE (SF_ORDER + 0x20u)
 
@@ -1054,8 +1063,6 @@ int main(void)
         /* Nearest record wins; ties keep the earliest; a -1
          * in either leading byte ends the scan. Distances:
          * A 220, B 338, C 22, E 22 (tie), D 338. */
-        static uint8_t mem[0x100];
-        static uint8_t slot[0x100];
         static const uint8_t rec[6][6] = {
             { 10, 10, 0, 0, 0, 0 },
             { 3, 20, 0, 0, 0, 0 },
@@ -1064,52 +1071,59 @@ int main(void)
             { 20, 3, 0, 0, 0, 0 },
             { 0xFF, 5, 0, 0, 0, 0 },
         };
+        uint8_t *mem = host_image();
+        struct sis_marble_rec *m =
+            (struct sis_marble_rec *)(mem + SIS_MARBREC_ADDR);
         unsigned int i;
 
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        memset(slot, 0, sizeof slot);
         for (i = 0; i < 6; i++)
-            memcpy(mem + 0x40 + (size_t)(i * 6), rec[i], 6);
-        put32(slot, 0x72, 0x40);
-        sis_nearest((struct sis_marble_rec *)slot);
-        check(get32(slot, 0x6E) == 0x4C, "nearest picks third");
+            memcpy(mem + SF_NODES + (size_t)(i * 6), rec[i], 6);
+        wr_be32(m->def_base, SF_NODES);
+        sis_nearest(m);
+        check(rd_be32(m->def_cur) == SF_NODES + 12u, "nearest picks third");
+        host_release(mem);
     }
     {
         /* Signed record bytes: (-5,-5) at the origin scores
          * 110 and wins a one-record table. */
-        static uint8_t mem[0x100];
-        static uint8_t slot[0x100];
+        uint8_t *mem = host_image();
+        struct sis_marble_rec *m =
+            (struct sis_marble_rec *)(mem + SIS_MARBREC_ADDR);
 
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        memset(slot, 0, sizeof slot);
-        mem[0x40] = 0xFB;
-        mem[0x41] = 0xFB;
-        mem[0x46] = 0xFF;
-        put32(slot, 0x72, 0x40);
-        sis_nearest((struct sis_marble_rec *)slot);
-        check(get32(slot, 0x6E) == 0x40, "nearest signed bytes");
+        mem[SF_NODES] = 0xFB;
+        mem[SF_NODES + 1u] = 0xFB;
+        mem[SF_NODES + 6u] = 0xFF;
+        wr_be32(m->def_base, SF_NODES);
+        sis_nearest(m);
+        check(rd_be32(m->def_cur) == SF_NODES, "nearest signed bytes");
+        host_release(mem);
     }
     {
-        /* Mode 0x23, refreshed record, +0x68 set. */
-        static uint8_t mem[0x100];
-        static uint8_t slot[0x100];
+        /* Mode 0x23, refreshed record, +0x68 set.
+         *
+         * THROUGH THE RECORD, NOT THROUGH OFFSETS. sis_retarget takes a
+         * struct sis_marble_rec * now, so the fixture holds one and the
+         * checks name the fields - mode, unk_68, def_cur - rather than
+         * $1A, $68 and $6E. An offset in a check is a second place the
+         * layout is written down, and it is the place nothing verifies:
+         * records.h already asserts every one of these. */
+        uint8_t *mem = host_image();
+        struct sis_marble_rec *rec =
+            (struct sis_marble_rec *)(mem + SIS_MARBREC_ADDR);
 
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        memset(slot, 0xAA, sizeof slot);
-        mem[0x40] = 4;
-        mem[0x41] = 4;
-        mem[0x46] = 0xFF;
-        put32(slot, 0x72, 0x40);
-        put32(slot, 0x0C, 0);
-        put32(slot, 0x10, 0);
-        slot[0x1A] = 0;
-        sis_retarget(slot, mem);
-        check(slot[0x1A] == 0x23, "retarget mode");
-        check(get32(slot, 0x68) == 0x70000u, "retarget long");
-        check(get32(slot, 0x6E) == 0x40, "retarget record");
+        memset(rec, 0xAA, sizeof *rec);
+        mem[SF_NODES] = 4;
+        mem[SF_NODES + 1u] = 4;
+        mem[SF_NODES + 6u] = 0xFF;
+        wr_be32(rec->def_base, SF_NODES);
+        wr_be32(rec->h.pos_x, 0);
+        wr_be32(rec->h.pos_y, 0);
+        rec->h.mode = 0;
+        sis_retarget(rec);
+        check(rec->h.mode == 0x23, "retarget mode");
+        check(rd_be32(rec->unk_68) == 0x70000u, "retarget long");
+        check(rd_be32(rec->def_cur) == SF_NODES, "retarget record");
+        host_release(mem);
     }
     {
         /* Pair comparison: equal tile sums tie at 0, a smaller

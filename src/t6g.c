@@ -166,7 +166,7 @@ int sis_bc88(uint8_t *mem, uint32_t slot, const struct sis_t6g *t)
             mem[slot + 0x1Au] = 0x24u;
             mem[slot + 0x56u] =
                 (uint8_t)(mem[slot + 0x56u] + 0x14u);
-            sis_retarget(mem + slot, mem);
+            sis_retarget((struct sis_marble_rec *)(mem + slot));
         }
         if (!d2) {
             if (t6g_s16(mem, cand + 0x6Cu) == -1)
@@ -174,7 +174,7 @@ int sis_bc88(uint8_t *mem, uint32_t slot, const struct sis_t6g *t)
             mem[cand + 0x1Au] = 0x24u;
             mem[cand + 0x56u] =
                 (uint8_t)(mem[cand + 0x56u] + 0x14u);
-            sis_retarget(mem + cand, mem);
+            sis_retarget((struct sis_marble_rec *)(mem + cand));
         }
         if (!d3 || !d2)
             sis_sound(r->dis, r->latch, 0x32u);
