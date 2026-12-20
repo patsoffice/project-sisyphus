@@ -20,11 +20,29 @@ next commit, and only one of them is visible in the source:
   it by running tests/phosphor/census.rhai, which also reports the
   first-fire frame a row's warmup needs.
 
+ATTRACT ALONE WAS RANKING THE WRONG ROUTINES, which is why --census
+now runs the movie too. The demo loop only ever plays level 1, so
+every routine that needs a later level reads as dead: $15884 is
+entered twice in attract and eight or more times under the six-level
+movie, and $18F46 - ten call sites - is entered ZERO times in attract
+and eight or more under the movie. Ranking on attract buried both.
+
+THE TWO COUNTS ARE NOT INTERCHANGEABLE, and the report keeps them
+apart because they buy different instruments. A routine attract
+enters can be checked by ab_sub, which needs both builds stepping the
+same frames and is therefore barred from a played movie - two builds
+drift. A routine only the movie enters can still be checked by
+check-effects, which plants both calls from ONE snapshot. So an
+attract count is the stronger currency and a movie-only count is a
+real but narrower one; "NEVER ENTERED" now means neither found it.
+
 Usage:
     python3 tools/candidates.py [--census MAME_ROMS] [--limit N]
+                                [--movie PATH] [--movie-frames N]
+                                [--no-movie]
 
-Without --census it is static and instant. With it, the emulator
-runs once over every candidate at once.
+Without --census it is static and instant. With it, the emulator runs
+once over every candidate in attract and once under the movie.
 """
 
 import argparse
@@ -40,6 +58,20 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REDIRECTS = os.path.join(REPO, "build", "redirects.txt")
 STOCK = os.path.join(REPO, "atari-assets", "marble_stock.bin")
 CENSUS = os.path.join(REPO, "tests", "phosphor", "census.rhai")
+MOVIE_CENSUS = os.path.join(REPO, "tests", "phosphor", "movie_census.rhai")
+# The six-level movie, the same one tools/audit.py tracks. Every level
+# and the high-score entry, so it reaches what attract cannot.
+MOVIE = os.path.join(
+    REPO,
+    "tests",
+    "phosphor",
+    "movies",
+    "marblemadness-all-levels-highscore.phmi",
+)
+# The movie's own span. Passing a bound longer than the recording makes
+# a routine past the end look dead rather than unreached, which is the
+# failure movie_census.rhai's header warns about.
+MOVIE_FRAMES = 13400
 CART_BASE = 0x10000
 JSR_ABS_L = 0x4EB9
 JMP_ABS_L = 0x4EF9
@@ -48,7 +80,10 @@ JMP_BYTES = 6
 PROTO_RE = re.compile(
     r"(?m)^[A-Za-z_][\w \t\*]*?\b((?:sis|bios|board)_[a-z0-9_]+)\s*\(([^;]*)\);"
 )
-CENSUS_RE = re.compile(r"^census ([0-9a-f]+) (\d+) (-?\d+)$")
+# The count field is ">=N" when the script's stop budget ran out before
+# the address stopped firing, so it is not always an integer. A capped
+# count is still a floor, which is all the ranking needs.
+CENSUS_RE = re.compile(r"^census ([0-9a-f]+) (>=)?(\d+) (-?\d+)$")
 
 
 def fail(msg):
@@ -103,30 +138,44 @@ def room(addr, inventory):
     return (min(above) if above else addr + JMP_BYTES) - addr
 
 
-def run_census(addrs, roms):
-    """first-fire frame and entry count per address, from the emulator."""
+def run_census(addrs, roms, movie=None, frames=MOVIE_FRAMES):
+    """first-fire frame and entry count per address, from the emulator.
+
+    With `movie`, drives movie_census.rhai over that recording instead
+    of the attract loop. One --define carries one string and
+    phosphor-script honours one, so the path and the frame bound are
+    appended after colons - the addresses are bare hex and cannot
+    contain one, which is what makes that unambiguous.
+    """
     if not addrs:
         return {}
+    spec = ",".join(f"{a:x}" for a in addrs)
+    script = CENSUS
+    if movie is not None:
+        script = MOVIE_CENSUS
+        spec = f"{spec}:{movie}:{frames}"
     args = [
         "phosphor-script",
         "run",
-        CENSUS,
+        script,
         "--machine",
         "marblemadness",
         roms,
         "--define",
-        "addrs=" + ",".join(f"{a:x}" for a in addrs),
+        "addrs=" + spec,
     ]
     done = subprocess.run(args, capture_output=True, text=True, check=False)
     if done.returncode != 0:
-        fail(f"census failed:\n{done.stderr.strip()}")
+        where = "movie census" if movie is not None else "census"
+        fail(f"{where} failed:\n{done.stderr.strip()}")
     out = {}
     for line in done.stdout.splitlines():
         match = CENSUS_RE.match(line.strip())
         if match is not None:
             out[int(match.group(1), 16)] = (
-                int(match.group(2)),
                 int(match.group(3)),
+                int(match.group(4)),
+                match.group(2) is not None,
             )
     return out
 
@@ -160,6 +209,50 @@ def collect_rows(inventory, claims, refs, protos, done):
     return rows
 
 
+def census_mark(row, census, movie):
+    """One candidate's reachability, as the report spells it."""
+    if not census:
+        return ""
+
+    def count(n, capped):
+        return f"{'>=' if capped else ''}{n}"
+
+    if row["entries"]:
+        mark = f"  attract {count(row['entries'], row['capped'])} @{row['first']}"
+    elif row["mentries"]:
+        mark = "  attract none"
+    else:
+        mark = "  NEVER ENTERED"
+    if movie and row["mentries"]:
+        mark += f", movie {count(row['mentries'], row['mcapped'])} @{row['mfirst']}"
+    elif movie and row["entries"]:
+        mark += ", movie none"
+    return mark
+
+
+def report(rows, census, movie, limit):
+    """Print the ranking, with what each count buys spelled out."""
+    print(f"{len(rows)} substitutable candidates not yet done")
+    if census:
+        live = sum(1 for r in rows if r["entries"])
+        print(f"{live} of them attract enters, so ab_sub can pair them")
+    if census and movie:
+        only = sum(1 for r in rows if not r["entries"] and r["mentries"])
+        print(
+            f"{only} more the movie enters and attract does not - "
+            "check-effects only, ab_sub is barred from a played game"
+        )
+        dead = sum(1 for r in rows if not r["entries"] and not r["mentries"])
+        print(f"{dead} neither one enters")
+    print()
+    for row in rows[:limit]:
+        print(
+            f"  ${row['addr']:05X}  {row['sites']} site(s), "
+            f"{row['ctx']} struct(s){census_mark(row, census, movie)}"
+        )
+        print(f"      {row['name']}({row['sig']})")
+
+
 def main():
     """Print the ranked candidates."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -172,6 +265,24 @@ def main():
     parser.add_argument(
         "--limit", type=int, default=20, help="how many to print (default 20)"
     )
+    parser.add_argument(
+        "--movie",
+        default=MOVIE,
+        help="movie to census as well as attract (default: the six-level "
+        "high-score movie)",
+    )
+    parser.add_argument(
+        "--movie-frames",
+        type=int,
+        default=MOVIE_FRAMES,
+        help=f"the movie's own span (default {MOVIE_FRAMES}); too long a "
+        "bound makes a routine past the end look dead",
+    )
+    parser.add_argument(
+        "--no-movie",
+        action="store_true",
+        help="census attract only, as this did before the movie existed",
+    )
     args = parser.parse_args()
 
     inventory = coverage.load_inventory(coverage.ROM_FUNCTIONS)
@@ -183,35 +294,47 @@ def main():
     rows = collect_rows(inventory, claims, (sites, movea, bsr), protos, done)
 
     census = {}
+    movie = {}
     if args.census:
-        census = run_census([r["addr"] for r in rows], args.census)
+        addrs = [r["addr"] for r in rows]
+        census = run_census(addrs, args.census)
+        if not args.no_movie:
+            if not os.path.isfile(args.movie):
+                fail(f"no movie at {args.movie}")
+            movie = run_census(addrs, args.census, args.movie, args.movie_frames)
         for row in rows:
-            row["entries"], row["first"] = census.get(row["addr"], (0, -1))
-        # Reached first, then cheapest shim, then best connected.
+            row["entries"], row["first"], row["capped"] = census.get(
+                row["addr"], (0, -1, False)
+            )
+            row["mentries"], row["mfirst"], row["mcapped"] = movie.get(
+                row["addr"], (0, -1, False)
+            )
+        # ATTRACT WINS THE TIE because it buys the stronger instrument:
+        # ab_sub can pair two builds there and cannot on a movie. A
+        # movie-only routine still ranks above a dead one - check-effects
+        # plants both calls from one snapshot - so it sorts second.
+        #
+        # THEN BY ENTRY COUNT, NOT BY CALL SITES, and ranking those the
+        # wrong way round is what buried $2BC5C: one site, no context
+        # and 462 attract entries, sorted below $15884's eighteen sites
+        # and TWO entries. Sites say how much of the game a substitution
+        # redirects; entries say whether the differential has anything
+        # to compare, and a row with two calls has almost nothing.
         rows.sort(
-            key=lambda r: (-min(r["entries"], 1), r["ctx"], -r["sites"], r["addr"])
+            key=lambda r: (
+                -min(r["entries"], 1),
+                -min(r["mentries"], 1),
+                r["ctx"],
+                -r["entries"],
+                -r["mentries"],
+                -r["sites"],
+                r["addr"],
+            )
         )
     else:
         rows.sort(key=lambda r: (r["ctx"], -r["sites"], r["addr"]))
 
-    print(f"{len(rows)} substitutable candidates not yet done")
-    if census:
-        live = sum(1 for r in rows if r["entries"])
-        print(f"{live} of them the game actually enters")
-    print()
-    for row in rows[: args.limit]:
-        mark = ""
-        if census:
-            mark = (
-                (f"  {row['entries']:4} entries, first frame {row['first']}")
-                if row["entries"]
-                else "  NEVER ENTERED"
-            )
-        print(
-            f"  ${row['addr']:05X}  {row['sites']} site(s), "
-            f"{row['ctx']} struct(s){mark}"
-        )
-        print(f"      {row['name']}({row['sig']})")
+    report(rows, census, movie, args.limit)
     return 0
 
 
