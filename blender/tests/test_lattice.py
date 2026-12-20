@@ -60,6 +60,15 @@ def check_counts(p):
         if c not in index
     ]
     check("every cell corner exists", missing[:3], [])
+
+    # THE CONVERSE, and it is the half that was missing. Every generated
+    # corner must also be USED. A width formula that over-generated left
+    # two corners no cell referenced; Blender called them loose vertices
+    # and an exporter would have written them as phantom heights.
+    used = set()
+    for row, col in lattice.cells(p):
+        used.update(lattice.cell_corners(row, col))
+    check("no corner goes unused", sorted(set(index) - used)[:3], [])
     return index
 
 

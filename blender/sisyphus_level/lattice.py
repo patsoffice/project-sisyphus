@@ -113,33 +113,30 @@ def cell_count(params):
     return sum(row_width(params, row) for row in range(params.rows))
 
 
-def corner_rows(params):
-    """The corner rows, which overhang the cells by one at each end.
-
-    A cell's north corner sits on the row above it and its south corner
-    on the row below, so row 0's north corners live at -1 and the last
-    row's south corners one past the end.
-    """
-    return range(-1, params.rows + 1)
-
-
-def corner_width(params, row):
-    """Corners on a corner row.
-
-    One more than the cells on an even row, because the west corner of
-    the first cell and the east corner of the last are both outside the
-    cell span.
-    """
-    return params.columns + 1 - (row % 2)
-
-
 def corners(params):
-    """Every (row, k) corner, in a stable order the mesh indexes by."""
-    return [
-        (row, k)
-        for row in corner_rows(params)
-        for k in range(corner_width(params, row))
-    ]
+    """Every corner some cell names, in a stable order the mesh indexes by.
+
+    DERIVED FROM THE CELLS, not from a width formula, and that is a
+    correction rather than a preference. The formula was
+    `columns + 1 - (row % 2)`, which over-generated on the last row: for
+    160 rows the final cell row is odd, 21 wide with a stagger of one,
+    so its south corners occupy k 1 through 21 of the row below, while
+    the formula produced 0 through 22. The two extra corners belonged to
+    no cell. Blender reported them as loose vertices and an exporter
+    would have written them as phantom heights.
+
+    Corner rows overhang the cells by one at each end, since a cell's
+    north corner sits on the row above and its south corner on the row
+    below. Deriving gets that right without stating it twice: a corner
+    exists exactly when a cell names it.
+
+    Sorted, so the order is (row, k) and a vertex index is stable across
+    runs. The mesh, the exporter and the validator all index by it.
+    """
+    seen = set()
+    for row, col in cells(params):
+        seen.update(cell_corners(row, col))
+    return sorted(seen)
 
 
 def corner_index(params):
