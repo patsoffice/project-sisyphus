@@ -1,0 +1,363 @@
+//! Drive the server over real stdio, the way a client does.
+//!
+//! Calling the handler methods directly would test the engine twice
+//! and the protocol never. This spawns the binary, speaks JSON-RPC at
+//! it, and asserts on what comes back, so a tool that fails to
+//! register or a schema that fails to derive is caught here rather
+//! than by a client refusing to list it.
+
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+struct Server {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    next_id: i64,
+}
+
+impl Server {
+    fn start() -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_level-editor-mcp"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn level-editor-mcp");
+        let stdin = child.stdin.take().unwrap();
+        let stdout = BufReader::new(child.stdout.take().unwrap());
+        let mut server = Self {
+            child,
+            stdin,
+            stdout,
+            next_id: 1,
+        };
+        server.handshake();
+        server
+    }
+
+    fn send(&mut self, line: &str) {
+        writeln!(self.stdin, "{line}").unwrap();
+        self.stdin.flush().unwrap();
+    }
+
+    fn recv(&mut self) -> serde_json::Value {
+        let mut line = String::new();
+        self.stdout.read_line(&mut line).expect("read a reply");
+        assert!(!line.is_empty(), "server closed stdout");
+        serde_json::from_str(&line).expect("reply is JSON")
+    }
+
+    fn handshake(&mut self) {
+        self.send(
+            r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}"#,
+        );
+        let reply = self.recv();
+        assert!(reply["result"].is_object(), "initialize failed: {reply}");
+        self.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    }
+
+    fn call(&mut self, tool: &str, args: serde_json::Value) -> serde_json::Value {
+        let id = self.next_id;
+        self.next_id += 1;
+        let req = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": args},
+        });
+        self.send(&req.to_string());
+        self.recv()
+    }
+
+    /// A tool's reply, parsed back from the JSON text it returns.
+    fn call_ok(&mut self, tool: &str, args: serde_json::Value) -> serde_json::Value {
+        let reply = self.call(tool, args);
+        assert!(
+            reply.get("error").is_none(),
+            "{tool} errored: {}",
+            reply["error"]
+        );
+        let text = reply["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{tool} returned no text: {reply}"));
+        serde_json::from_str(text).expect("tool text is JSON")
+    }
+
+    fn list_tools(&mut self) -> Vec<String> {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.send(&format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/list","params":{{}}}}"#
+        ));
+        let reply = self.recv();
+        reply["result"]["tools"]
+            .as_array()
+            .expect("a tools array")
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect()
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn every_tool_registers() {
+    // The exact list, not a subset: a tool added without a test here
+    // should fail this and get one, and a tool quietly lost should
+    // fail it too.
+    let mut s = Server::start();
+    let mut tools = s.list_tools();
+    tools.sort();
+    assert_eq!(
+        tools,
+        vec![
+            "cell_at".to_string(),
+            "fill_cells".to_string(),
+            "get_heights".to_string(),
+            "lattice_info".to_string(),
+            "load".to_string(),
+            "new_level".to_string(),
+            "render".to_string(),
+            "save".to_string(),
+            "set_heights".to_string(),
+            "undo".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn a_new_level_reports_the_painters_own_counts() {
+    let mut s = Server::start();
+    // Level 1's height. 160 rows alternating 22 and 21 cells.
+    let info = s.call_ok("new_level", serde_json::json!({"rows": 160}));
+    assert_eq!(info["cells"], 3440);
+    assert_eq!(info["corners"], 3643);
+    assert_eq!(info["void_cells"], 3440, "a new level is entirely void");
+    assert_eq!(info["solid_cells"], 0);
+    assert_eq!(info["edge_cells"], 0);
+    // Corner rows overhang the cells by one at each end.
+    assert_eq!(info["first_corner_row"], -1);
+    assert_eq!(info["last_corner_row"], 160);
+}
+
+#[test]
+fn setting_a_shared_corner_moves_both_cells() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 16}));
+
+    let cell = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 5}));
+    assert_eq!(cell["occupied"], false);
+    // The east corner of (4,5) is the west corner of (4,6).
+    let east = &cell["corners"][3];
+    assert_eq!(east["word"], "+$6 east");
+
+    s.call_ok(
+        "set_heights",
+        serde_json::json!({"corners": [
+            {"row": east["row"], "k": east["k"], "height": 300}
+        ]}),
+    );
+
+    let again = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 5}));
+    assert_eq!(again["heights"][3], 300);
+    assert_eq!(again["occupied"], true);
+    let neighbor = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 6}));
+    assert_eq!(neighbor["heights"][1], 300, "the shared corner is its west");
+}
+
+#[test]
+fn get_heights_reports_rows_by_increasing_k() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 8}));
+    s.call_ok(
+        "set_heights",
+        serde_json::json!({"corners": [{"row": 2, "k": 3, "height": 777}]}),
+    );
+    let rows = s.call_ok("get_heights", serde_json::json!({"from_row": 2, "rows": 1}));
+    assert_eq!(rows[0]["row"], 2);
+    assert_eq!(rows[0]["heights"][3], 777);
+    assert_eq!(rows[0]["heights"][2], 0, "the rest is still void");
+}
+
+#[test]
+fn a_bad_corner_fails_the_whole_write() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 8}));
+    // The good one first, so a server writing as it goes would commit
+    // it before reaching the bad one. It must not.
+    let reply = s.call(
+        "set_heights",
+        serde_json::json!({"corners": [
+            {"row": 2, "k": 3, "height": 111},
+            {"row": 9999, "k": 0, "height": 222}
+        ]}),
+    );
+    let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
+    assert!(failed, "expected a refusal, got {reply}");
+
+    let rows = s.call_ok("get_heights", serde_json::json!({"from_row": 2, "rows": 1}));
+    assert_eq!(rows[0]["heights"][3], 0, "the good write must not stick");
+}
+
+#[test]
+fn a_cell_outside_the_narrowed_row_is_refused() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 8}));
+    // An even row holds 22 cells, an odd row 21.
+    s.call_ok("cell_at", serde_json::json!({"row": 0, "col": 21}));
+    let reply = s.call("cell_at", serde_json::json!({"row": 1, "col": 21}));
+    let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
+    assert!(failed, "expected a refusal, got {reply}");
+}
+
+#[test]
+fn the_second_round_of_tools_register_too() {
+    let mut s = Server::start();
+    let tools = s.list_tools();
+    for want in ["render", "fill_cells", "undo"] {
+        assert!(
+            tools.contains(&want.to_string()),
+            "{want} missing: {tools:?}"
+        );
+    }
+}
+
+#[test]
+fn fill_cells_does_the_stagger_arithmetic_for_you() {
+    // The hand-written version of this took 28 corners spelled out
+    // from the stagger rule, which is what the primitive removes.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    let out = s.call_ok(
+        "fill_cells",
+        serde_json::json!({
+            "from_row": 4, "from_col": 8, "rows": 4, "cols": 4, "height": 16384
+        }),
+    );
+    assert_eq!(out["filled_cells"], 16);
+    assert_eq!(out["solid_cells"], 16, "exactly the cells asked for");
+    assert!(
+        out["edge_cells"].as_u64().unwrap() > 0,
+        "a platform has a rim"
+    );
+    assert_eq!(
+        out["solid_cells"].as_u64().unwrap()
+            + out["edge_cells"].as_u64().unwrap()
+            + out["void_cells"].as_u64().unwrap(),
+        out["cells"].as_u64().unwrap(),
+        "every cell is exactly one kind"
+    );
+}
+
+#[test]
+fn render_shows_the_shape_with_the_stagger_resolved() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({
+            "from_row": 4, "from_col": 8, "rows": 4, "cols": 4, "height": 16384
+        }),
+    );
+
+    let reply = s.call("render", serde_json::json!({}));
+    let map = reply["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(map.contains("16384"), "the legend names the height:\n{map}");
+    assert!(map.contains("16 solid"), "{map}");
+    assert!(map.contains(':'), "the rim shows:\n{map}");
+    // An odd row is indented one character; without that the map is a
+    // lie, since a column of characters would not be a column of cells.
+    let lines: Vec<&str> = map.lines().collect();
+    let row5 = lines.iter().find(|l| l.starts_with("   5 ")).unwrap();
+    assert_eq!(&row5[5..6], " ", "an odd row is indented:\n{map}");
+}
+
+#[test]
+fn undo_steps_back_and_refuses_when_there_is_nothing_to_step_back_to() {
+    let mut s = Server::start();
+    let fresh = s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    assert_eq!(fresh["solid_cells"], 0);
+
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({
+            "from_row": 4, "from_col": 8, "rows": 4, "cols": 4, "height": 16384
+        }),
+    );
+    let back = s.call_ok("undo", serde_json::json!({}));
+    assert_eq!(back["solid_cells"], 0, "the fill is gone");
+    assert_eq!(back["edge_cells"], 0);
+
+    // One more undo reaches the level new_level replaced; the one
+    // after that has nowhere to go and must say so rather than
+    // quietly doing nothing.
+    s.call_ok("undo", serde_json::json!({}));
+    let reply = s.call("undo", serde_json::json!({}));
+    let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
+    assert!(failed, "expected a refusal, got {reply}");
+}
+
+#[test]
+fn a_level_survives_save_and_load_through_a_file() {
+    let dir = std::env::temp_dir().join(format!("level-editor-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("round-trip.level");
+    let path_s = path.to_str().unwrap().to_string();
+
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 14}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({
+            "from_row": 2, "from_col": 4, "rows": 4, "cols": 5, "height": 16384
+        }),
+    );
+    let before = s.call_ok("lattice_info", serde_json::json!({}));
+
+    let saved = s.call_ok("save", serde_json::json!({"path": path_s}));
+    assert!(saved["bytes"].as_u64().unwrap() > 0);
+
+    // A fresh level, then load it back over the top.
+    s.call_ok("new_level", serde_json::json!({"rows": 4}));
+    let after = s.call_ok("load", serde_json::json!({"path": path_s}));
+    assert_eq!(after["rows"], before["rows"]);
+    assert_eq!(after["solid_cells"], before["solid_cells"]);
+    assert_eq!(after["edge_cells"], before["edge_cells"]);
+    assert_eq!(after["void_cells"], before["void_cells"]);
+
+    // The file is text a human can read, one line per corner row.
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("sisyphus-level 1"), "{text}");
+    assert!(text.contains("rows 14"));
+    assert!(text.lines().any(|l| l.starts_with("2 0 ")), "a heights row");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn loading_a_file_it_cannot_account_for_is_refused() {
+    let dir = std::env::temp_dir().join(format!("level-editor-bad-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("not-a-level");
+    std::fs::write(&path, "hello\n").unwrap();
+    let path_s = path.to_str().unwrap().to_string();
+
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 6}));
+    let reply = s.call("load", serde_json::json!({"path": path_s}));
+    let failed = reply.get("error").is_some() || reply["result"]["isError"] == true;
+    assert!(failed, "expected a refusal, got {reply}");
+
+    // And the level under edit is untouched by the failed load.
+    let info = s.call_ok("lattice_info", serde_json::json!({}));
+    assert_eq!(info["rows"], 6);
+
+    std::fs::remove_dir_all(&dir).ok();
+}

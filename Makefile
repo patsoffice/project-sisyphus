@@ -1002,6 +1002,16 @@ lint-python:
 	ruff format --check tests/models tools
 	ruff check --select F,EXE001,RUF059,SIM108,PLR1730,UP034,SIM115,UP031,UP032,PLR2004,PLR0912,PLR0913,PLR0915,PLR0917,SIM102,SIM103,SIM109,SIM113 tests/models tools
 
+# The level editor: a host tool, its own cargo workspace, sharing
+# nothing with the cartridge build. The flake already provides cargo
+# and rustc for the Phosphor harnesses, so this needs no new
+# toolchain. fmt and clippy are part of the gate rather than a
+# separate leg, since there is no reason to let either drift.
+check-editor:
+	cd level-editor && cargo fmt --check
+	cd level-editor && cargo clippy --all-targets -- -D warnings
+	cd level-editor && cargo test
+
 # Provenance audit: tripwires for the reimplementation policy
 # stated in the README. Fails on pasted decompiler output in
 # shipped sources and models, on tracked binaries outside the
@@ -1192,7 +1202,7 @@ clean:
 # Fit comes after correctness. project-sisyphus-d5wu is the fit
 # problem and it is the thing being deferred, on purpose.
 world: check check-oracle check-phosphor check-sub lint-c lint-python \
-	analyze audit
+	analyze audit check-editor
 
 # run-% and check-phosphor-% stay out of this list: GNU Make
 # resolves a .PHONY name against its own empty stub before trying
@@ -1203,4 +1213,4 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 .PHONY: all check check-oracle check-snapshot check-effects check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
 	check-membus clean-tests callsites candidates census wirecheck \
 	test-image clean lint-python romelf romelf-code sizediff \
-	lint-c lint-cppcheck lint-tidy analyze audit world
+	lint-c lint-cppcheck lint-tidy analyze audit world check-editor

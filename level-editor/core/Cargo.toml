@@ -1,0 +1,10 @@
+[package]
+name = "level-editor-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# NO DEPENDENCIES YET, and that is worth keeping as long as it holds.
+# The lattice is arithmetic and the level model is bytes; neither needs
+# a crate. Serde arrives with the interchange format and not before.
+[dependencies]

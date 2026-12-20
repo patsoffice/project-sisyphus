@@ -1,0 +1,14 @@
+[workspace]
+members = ["core", "mcp"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+
+# The editor is a host tool and shares nothing with the cartridge
+# build, which is m68k C under its own Makefile. Its own workspace, so
+# a cargo update here cannot touch anything the ROM depends on.
+[profile.release]
+opt-level = 2

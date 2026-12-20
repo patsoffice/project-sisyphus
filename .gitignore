@@ -38,3 +38,6 @@ result-*
 # Python bytecode caches from running the models directly.
 __pycache__/
 *.py[cod]
+
+# Rust build output for the level editor (its own workspace).
+level-editor/target/
