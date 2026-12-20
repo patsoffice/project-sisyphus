@@ -121,9 +121,35 @@ const IRQ_HI = 0x10146;
 // again - the played game is frames 20 to 13320 and the high-score
 // entry sits at the end of it. A row wanting state behind a coin
 // should look in that span and NOT past it.
+//
+// THERE ARE TWO RECORDINGS NOW, AND NEITHER REPLACES THE OTHER. Adding
+// "full_playthrough" rather than swapping the path was deliberate: every
+// `from` below was measured against all_levels, and repointing the name
+// would have invalidated all of them silently - the rows would still
+// run, still warm to a frame, and still compare writes, just at the
+// wrong moment in a different game. A row names the recording it was
+// measured against, and a new row picks whichever one reaches its state.
+//
+// WHAT full_playthrough ADDS is LEVEL WORD 5 AND 6, which all_levels
+// never reaches - it tops out at 4 and ends on the high-score entry.
+// Measured off the same level word at 100-frame resolution, so each
+// transition below is bracketed to +/-100 and is where a row's own scan
+// should START, not a frame to warm to blind:
+//
+//   frame   100   level 0        frame  8500   level 4
+//   frame  1100   level 1        frame 10900   level 5
+//   frame  2600   level 2        frame 13700   level 6
+//   frame  5100   level 3        frame 15000   back to attract
+//
+// THE PLAYED SPAN IS 100 TO 15000 and a row must stay inside it. From
+// 15000 the word oscillates 1/0 out to 22000 where the probe stopped,
+// which is attract cycling and not a game - the same trap all_levels
+// has past 13320, just further along.
 fn movie_path(name) {
     if name == "all_levels" {
         "tests/phosphor/movies/marblemadness-all-levels-highscore.phmi"
+    } else if name == "full_playthrough" {
+        "tests/phosphor/movies/marblemadness-full-playthrough.phmi"
     } else {
         throw "unknown movie " + name;
     }

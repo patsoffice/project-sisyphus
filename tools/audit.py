@@ -58,6 +58,12 @@ MOVIES = (
     # from one snapshot and so has no second run to drift from. The
     # window for anything behind a coin. See oracle_effects.rhai.
     "tests/phosphor/movies/marblemadness-all-levels-highscore.phmi",
+    # A fuller game than the one above: it reaches LEVEL WORD 6, which
+    # all-levels-highscore never does, and runs past 20000 frames
+    # against its 13320. Added ALONGSIDE that recording rather than over
+    # it - oracle_effects.rhai names its movie per row, so repointing
+    # one name would have moved every measured warmup frame at once.
+    "tests/phosphor/movies/marblemadness-full-playthrough.phmi",
 )
 
 # The only binaries the tree may track, relative to the root.
