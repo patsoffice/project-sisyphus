@@ -764,8 +764,17 @@ static void check_bank(const char *label, const uint8_t *base,
  * tilt's gates all shut, so no vector here changes. */
 /* The top is the MARBLE RECORDS' now, not the display block's:
  * sis_158cc reaches its two $7C records at sis_marbrec, which end where
- * sis_cells begins. */
-#define ATL_MEMSZ (SIS_MARBREC_ADDR + 2u * 0x7Cu + 0x10u)
+ * sis_cells begins.
+ *
+ * AND THEN THE DRIVE RECORDS', one routine later. sis_29cce dropped
+ * its `rec`/`nrec` pair and walks its own 25 records from the base of
+ * sis_cells on a $56 stride, which reaches $40130A - about 2.2KB past
+ * a top that stopped at $400AAC. ASan caught it as a
+ * global-buffer-overflow in sis_29cce under sis_121b8 under
+ * sis_158cc, which is the third time this bound has lagged a repoint
+ * and the reason the span is now written as "the highest thing any
+ * reader reaches" rather than as the last one that moved. */
+#define ATL_MEMSZ (SIS_CELLS_ADDR + 0x19u * 0x56u + 0x10u)
 
 static void atl_rsp_init(struct sis_respawn *t)
 {
@@ -900,10 +909,13 @@ static void atl_shell_init(struct sis_121b8 *d)
      * context. H_EEF8 stayed zero here too. */
     d->w29 = (struct sis_29cce){ 0 };
     d->w29.t = d->t;
-    d->w29.rec = 0x0A00u;
-    d->w29.nrec = 0;
-    d->w29.f666 = H_F666;
-    d->w29.f668 = H_F668;
+    /* `rec`, `nrec`, `f666` and `f668` went with sis_29cce's context:
+     * the record array is $400A9C on a $56 stride and the two reflect
+     * flags are sis_bounce_x and sis_bounce_y, all four the routine's
+     * own absolutes. `nrec = 0` used to switch the walk OFF for these
+     * shell cases; it is a trip count now, and the records at the base
+     * of sis_cells are dead in this image, so the +$18 test skips all
+     * twenty-five. */
 }
 
 /* Mover tables: the slots stay non-primary on every path

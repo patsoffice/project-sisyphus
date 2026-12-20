@@ -58,8 +58,8 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
      * offset in the struct is a load of the offset plus an
      * indexed byte op: eight bytes where a held pointer is
      * two. */
-    uint8_t *f666 = mem + d->w29.f666;
-    uint8_t *f668 = mem + d->w29.f668;
+    uint8_t *f666 = SIS_AT(SIS_BOUNCE_X_ADDR);
+    uint8_t *f668 = SIS_AT(SIS_BOUNCE_Y_ADDR);
     int primary;
     int32_t ground;
     int16_t svar;

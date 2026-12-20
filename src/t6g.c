@@ -83,6 +83,19 @@
 #define T6G_GDELTA_0 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_0))
 #define T6G_GDELTA_1 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
 
+/* The tile pair as WHOLE WORDS. $29CCE reads $400696 and $400698 the
+ * wide way and compares them against a position shifted right by 3;
+ * $1881C reads the low byte of each. Same two cells, two widths, and
+ * both are in the ROM's own instructions. */
+#define T6G_TILE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
+#define T6G_TILE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
+
+/* THE 25 DRIVE RECORDS AT THE BASE OF sis_cells, which $29CCE holds
+ * as `&DAT_00400a9c` and strides by $56 - sizeof(struct
+ * sis_drive_rec), which records.h asserts. memmap.py's note on
+ * sis_cells lists this as the first of the seven record arrays. */
+#define T6G_NDRIVEREC 0x19u
+
 void sis_2648c(struct sis_rec_head *rec)
 {
     wr_be32(rec->pos_x, at_u32(T6G_SAVE_X));
@@ -541,19 +554,26 @@ static void s29_spawn4(uint8_t *mem, uint32_t slot,
 void sis_29cce(uint8_t *mem, uint32_t slot,
                const struct sis_29cce *d)
 {
+    /* `r` IS A FORWARD, NOT WIRING. Nothing in this routine reads a
+     * field of it any more - the five display-block words, the two
+     * reflect flags, the record array, the target table, the RNG
+     * state and both script pointers are all absolutes now. It
+     * survives because sis_rbab2, sis_rground, sis_ranim, s29_spawn4
+     * and $1CD00 still take the respawn context, and it goes when
+     * $25BAE does. */
     const struct sis_respawn *r = &d->t.rsp;
-    int16_t g690 = t6g_s16(mem, r->g690);
-    int16_t g692 = t6g_s16(mem, r->g692);
-    int16_t g694 = t6g_s16(mem, r->g694);
-    int16_t g696 = t6g_s16(mem, r->g696);
-    int16_t g698 = t6g_s16(mem, r->g698);
-    int16_t g68c = t6g_s16(mem, T6G_UNK_0C);
+    int16_t g690 = at_s16(T6G_PUB_X);
+    int16_t g692 = at_s16(T6G_PUB_Y);
+    int16_t g694 = at_s16(T6G_NORM);
+    int16_t g696 = at_s16(T6G_TILE_X);
+    int16_t g698 = at_s16(T6G_TILE_Y);
+    int16_t g68c = at_s16(T6G_UNK_0C);
     uint8_t saved = mem[slot + 0x58u];
     uint32_t i;
 
     mem[slot + 0x58u] = 0;
-    for (i = 0; i < d->nrec; i++) {
-        uint32_t rec = d->rec + i * 0x56u;
+    for (i = 0; i < T6G_NDRIVEREC; i++) {
+        uint32_t rec = SIS_CELLS_ADDR + i * SIS_DRIVE_STRIDE;
         int16_t rc;
         int16_t r10;
         int d6;
@@ -576,9 +596,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             uint16_t m = t6g_metric(t6g_absw(d6), t6g_absw(a0y));
 
             if (m < 0x38u) {
-                mem[d->f668] = 1;
-                mem[d->f666] = 1;
-                sis_sound(r->dis, r->latch, 0x42u);
+                at_putb(SIS_BOUNCE_Y_ADDR, 1);
+                at_putb(SIS_BOUNCE_X_ADDR, 1);
+                sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x42u);
             }
             break;
         }
@@ -601,16 +621,18 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 break;
             if (t6g_s16(mem, rec + 0x1Cu) != 0)
                 break;
-            st = t6g_u16(mem, d->randst);
+            st = at_u16(SIS_RNG_ADDR);
             /* The player count, which reached here through `kill.cnt`
              * and is $400396 either way - `r->nslots` holds the same
              * cell. Named rather than wired now that struct sis_kill
              * is gone. */
             if (t6g_u16(mem, SIS_NSLOTS_ADDR) == 2) {
                 int id = 1 - (int)(int8_t)mem[slot + 0x19u];
+                /* sis_extab_t1, the four type-1 target pointers,
+                 * which $29CCE reaches as the immediate $1EFF6. */
                 uint32_t ent =
-                    t6g_u32(mem, d->eff6 +
-                                 (uint32_t)((int32_t)id * 4));
+                    at_u32(SIS_EXTAB_T1_ADDR +
+                           (uint32_t)((int32_t)id * 4));
 
                 if (mem[ent + 0x18u] == 1 &&
                     mem[ent + 0x58u] == 0x0Au) {
@@ -637,13 +659,16 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 t6g_put32(mem, slot + 4u,
                           (uint32_t)(-0x25000 - (int32_t)r1));
             }
-            t6g_put16(mem, d->randst, st);
+            at_put16(SIS_RNG_ADDR, st);
             mem[slot + 0x36u] = 2;
             sis_diesound();
             mem[slot + 0x1Au] = 3;
             mem[slot + 0x58u] = 0x0Au;
             mem[slot + 0x59u] = 0x0Fu;
-            t6g_put32(mem, rec + 0x36u, d->scr0a);
+            /* $2A4E8 plants `#$0001DB80` here - a ROM script pointer
+             * the routine carries as an immediate, the way slots.c
+             * already writes $20FAA as a literal. */
+            t6g_put32(mem, rec + 0x36u, 0x0001DB80u);
             sis_script(rec, &d->script);
             break;
         }
@@ -663,8 +688,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                                         (int)t6g_s16(mem, T6G_SAVE_Y));
                 if (l16 < -12 || 27 < l16 || l18 < -8 ||
                     15 < l18 || 0x3FC3 < g68c) {
-                    mem[d->f666] = 1;
-                    mem[d->f668] = 1;
+                    at_putb(SIS_BOUNCE_X_ADDR, 1);
+                    at_putb(SIS_BOUNCE_Y_ADDR, 1);
                 } else {
                     s29_spawn4(mem, slot, r);
                 }
@@ -701,8 +726,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                     (int)(int8_t)mem[a1 + 7u] + 3);
             if (d6 < s6 || s16 <= d6 || a0y < s18 ||
                 s17 <= a0y) {
-                mem[d->f666] = 1;
-                mem[d->f668] = 1;
+                at_putb(SIS_BOUNCE_X_ADDR, 1);
+                at_putb(SIS_BOUNCE_Y_ADDR, 1);
                 break;
             }
             l16 = (int)t6g_wrap((int)rc -
@@ -711,8 +736,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                                 (int)t6g_s16(mem, T6G_SAVE_Y));
             if (l16 < s6 || s16 <= l16 || l18 < s18 ||
                 s17 <= l18) {
-                mem[d->f666] = 1;
-                mem[d->f668] = 1;
+                at_putb(SIS_BOUNCE_X_ADDR, 1);
+                at_putb(SIS_BOUNCE_Y_ADDR, 1);
                 break;
             }
             {
@@ -743,8 +768,10 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             if (mem[slot + 0x1Au] != 1) {
                 mem[slot + 0x5Fu] = 0;
                 mem[slot + 0x60u] = 2;
-                t6g_put32(mem, slot + 0x5Au, d->scr0c);
-                sis_sound(r->dis, r->latch, 0x39u);
+                /* `#$00020FAA`, the other script immediate; slots.c
+                 * plants the same long at the same +$5A. */
+                t6g_put32(mem, slot + 0x5Au, 0x00020FAAu);
+                sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x39u);
             }
             mem[slot + 0x1Au] = 1;
             sis_ranim(mem, slot, 0, r);
@@ -768,8 +795,8 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                                         (int)t6g_s16(mem, T6G_SAVE_Y));
                 if (l16 < -12 || 27 < l16 || l18 < -8 ||
                     15 < l18 || 0x3FC3 < g68c) {
-                    mem[d->f666] = 1;
-                    mem[d->f668] = 1;
+                    at_putb(SIS_BOUNCE_X_ADDR, 1);
+                    at_putb(SIS_BOUNCE_Y_ADDR, 1);
                 } else {
                     s29_spawn4(mem, slot, r);
                 }
@@ -815,8 +842,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 t6g_put32(mem, slot, 0);
                 break;
             }
-            if (slot != r->base0 &&
-                slot != r->base0 + 0xE2u) {
+            if (!t6g_isplayer((struct sis_marble_rec *)(mem + slot))) {
                 sis_killslot((struct sis_rec_head *)(mem + slot), 1, 1);
                 break;
             }
@@ -836,7 +862,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
             sis_diesound();
-            sis_sound(r->dis, r->latch, 0x35u);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x35u);
             break;
         }
         case 0x13:
@@ -868,7 +894,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
             sis_diesound();
-            sis_sound(r->dis, r->latch, 0x35u);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x35u);
             break;
         }
         case 0x15:
@@ -905,9 +931,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 break;
             if (((a0y >= -7 && a0y <= -1) && p1 < 0) ||
                 ((a0y >= 25 && a0y <= 31) && p1 > 0))
-                mem[d->f668] = 1;
-            mem[d->f666] = 1;
-            sis_sound(r->dis, r->latch, 0x42u);
+                at_putb(SIS_BOUNCE_Y_ADDR, 1);
+            at_putb(SIS_BOUNCE_X_ADDR, 1);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x42u);
             break;
         }
         case 0x1B: {
@@ -918,9 +944,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 break;
             if (((d6 >= -7 && d6 <= -1) && p0 < 0) ||
                 ((d6 >= 25 && d6 <= 31) && p0 > 0))
-                mem[d->f666] = 1;
-            mem[d->f668] = 1;
-            sis_sound(r->dis, r->latch, 0x42u);
+                at_putb(SIS_BOUNCE_X_ADDR, 1);
+            at_putb(SIS_BOUNCE_Y_ADDR, 1);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x42u);
             break;
         }
         case 0x1C: {
@@ -930,9 +956,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 break;
             if (((d6 >= -7 && d6 <= -1) && p0 < 0) ||
                 ((d6 >= 25 && d6 <= 31) && p0 > 0))
-                mem[d->f666] = 1;
-            mem[d->f668] = 1;
-            sis_sound(r->dis, r->latch, 0x42u);
+                at_putb(SIS_BOUNCE_X_ADDR, 1);
+            at_putb(SIS_BOUNCE_Y_ADDR, 1);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x42u);
             break;
         }
         case 0x1D: {
@@ -942,9 +968,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 break;
             if (((a0y >= -7 && a0y <= -1) && p1 < 0) ||
                 ((a0y >= 25 && a0y <= 31) && p1 > 0))
-                mem[d->f668] = 1;
-            mem[d->f666] = 1;
-            sis_sound(r->dis, r->latch, 0x42u);
+                at_putb(SIS_BOUNCE_Y_ADDR, 1);
+            at_putb(SIS_BOUNCE_X_ADDR, 1);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x42u);
             break;
         }
         case 0x1E: {
@@ -955,9 +981,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 break;
             if (((d6 >= -11 && d6 <= -5) && p0 < 0) ||
                 ((d6 >= 87 && d6 <= 93) && p0 > 0))
-                mem[d->f666] = 1;
-            mem[d->f668] = 1;
-            sis_sound(r->dis, r->latch, 0x42u);
+                at_putb(SIS_BOUNCE_X_ADDR, 1);
+            at_putb(SIS_BOUNCE_Y_ADDR, 1);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x42u);
             break;
         }
         case 0x1F: {
@@ -968,9 +994,9 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 break;
             if (((a0y >= -11 && a0y <= -5) && p1 < 0) ||
                 ((a0y >= 77 && a0y <= 83) && p1 > 0))
-                mem[d->f668] = 1;
-            mem[d->f666] = 1;
-            sis_sound(r->dis, r->latch, 0x42u);
+                at_putb(SIS_BOUNCE_Y_ADDR, 1);
+            at_putb(SIS_BOUNCE_X_ADDR, 1);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x42u);
             break;
         }
         case 0x20: {
@@ -1012,7 +1038,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
             sis_diesound();
-            sis_sound(r->dis, r->latch, 0x35u);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x35u);
             break;
         }
         case 0x21:
@@ -1023,7 +1049,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 return;
             break;
         case 0x22: {
-            uint16_t st = t6g_u16(mem, d->randst);
+            uint16_t st = at_u16(SIS_RNG_ADDR);
             uint16_t rr;
             int prox;
             int pick;
@@ -1051,7 +1077,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             t6g_put32(mem, slot, 0);
             t6g_put32(mem, slot + 4u, 0xFFFC0000u);
             rr = sis_rand(&st, 2);
-            t6g_put16(mem, d->randst, st);
+            at_put16(SIS_RNG_ADDR, st);
             if (rr == 0) {
                 prox = sis_rprox(mem, slot, 0x2AC, 0x2B0,
                                  0x70, r);
@@ -1071,7 +1097,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
             sis_diesound();
-            sis_sound(r->dis, r->latch, 0x36u);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x36u);
             break;
         }
         case 0x23:
@@ -1083,7 +1109,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 return;
             break;
         case 0x25: {
-            uint16_t st = t6g_u16(mem, d->randst);
+            uint16_t st = at_u16(SIS_RNG_ADDR);
             uint16_t rr;
             int prox;
             int pick;
@@ -1093,12 +1119,12 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 0x3FE0 <= s10)
                 break;
             mem[slot + 0x36u] = 0;
-            sis_sound(r->dis, r->latch, 0x46u);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x46u);
             mem[slot + 0x59u] = 0x12u;
             t6g_put32(mem, slot, 0x40000u);
             t6g_put32(mem, slot + 4u, 0);
             rr = sis_rand(&st, 2);
-            t6g_put16(mem, d->randst, st);
+            at_put16(SIS_RNG_ADDR, st);
             if (rr == 0) {
                 prox = sis_rprox(mem, slot, 0xF0, 0x140,
                                  0x70, r);
@@ -1117,7 +1143,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x1Au] = 3;
             sis_diesound();
-            sis_sound(r->dis, r->latch, 0x35u);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x35u);
             break;
         }
         case 0x26:
@@ -1256,17 +1282,17 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
 
         if (s29_sndset(cur)) {
             if (!s29_sndset(saved))
-                sis_sound(r->dis, r->latch, 0x43u);
+                sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x43u);
         } else if (s29_sndset(saved)) {
-            sis_sound(r->dis, r->latch, 0x44u);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x44u);
         }
-        if (mem[d->f666] != 0) {
+        if (at_b(SIS_BOUNCE_X_ADDR) != 0) {
             t6g_put32(mem, slot + 0x0Cu,
                       t6g_u32(mem, T6G_SAVE_X));
             t6g_put32(mem, slot,
                       (uint32_t)(0u - t6g_u32(mem, slot)));
         }
-        if (mem[d->f668] != 0) {
+        if (at_b(SIS_BOUNCE_Y_ADDR) != 0) {
             t6g_put32(mem, slot + 0x10u,
                       t6g_u32(mem, T6G_SAVE_Y));
             t6g_put32(mem, slot + 4u,

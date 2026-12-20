@@ -704,6 +704,31 @@ CELLS = [
         "`move.b`; what consumes the flag is not established.",
     ),
     (
+        "sis_bounce_x",
+        0x400666,
+        1,
+        RAM,
+        "The X reflect request $29CCE raises and $121B8 consumes, one "
+        "byte: every writer is `move.b #1` and every reader a `tst.b`. "
+        "$29CCE's own tail is the proof of what it MEANS - when this "
+        "byte is set it restores pos_x from sis_dispblock's save_x and "
+        "negates the velocity's x long, which is a bounce off a wall "
+        "perpendicular to X. $121B8 clears both this and sis_bounce_y "
+        "before each leaf and calls $1BAB2 when either came back set. "
+        "The block above says $400668 and below are not sis_dispblock's, "
+        "which is what leaves these two their own cells.",
+    ),
+    (
+        "sis_bounce_y",
+        0x400668,
+        1,
+        RAM,
+        "The Y twin of sis_bounce_x, and the same evidence: $29CCE "
+        "restores pos_y from save_y and negates the velocity's y long "
+        "when it is set. Several of $29CCE's cases raise BOTH, which is "
+        "a corner rather than a contradiction.",
+    ),
+    (
         "sis_ram_760",
         0x400760,
         1,

@@ -78,17 +78,30 @@
 #define FDE 0x15C0u
 #define TAB 0x0600u
 #define ENT 0x0700u
-#define RCT 0x0A00u
-#define SCRX 0x0C00u
-#define SCR0C 0x0C40u
+/* THE 25 DRIVE RECORDS AT THEIR REAL BASE. This was $0A00; $29CCE
+ * holds `&DAT_00400a9c` and strides by $56, which is the base of
+ * sis_cells and sizeof(struct sis_drive_rec). The fixture stages
+ * record 0 only; the other 24 are zero in a fresh() image. */
+#define RCT SIS_CELLS_ADDR
+/* THE TWO SCRIPT POINTERS ARE THE ROM'S OWN IMMEDIATES, not fixture
+ * addresses: $29CCE plants `#$0001DB80` into the drive record's +$36
+ * and `#$00020FAA` into the slot's +$5A. These were $0C00 and $0C40,
+ * and the d4/d9 assertions below move with them. */
+#define SCRX 0x0001DB80u
+#define SCR0C 0x00020FAAu
 #define ENT2 0x0C80u
-#define EFF 0x0D00u
+/* sis_extab_t1, the four type-1 target pointers $29CCE reaches as
+ * `&DAT_0001eff6`. This was $0D00. */
+#define EFF SIS_EXTAB_T1_ADDR
 #define TABY 0x0E00u
 #define NSL 0x0E20u
 #define IDX 0x0E24u
-#define RST 0x0E28u
-#define F666 0x0E30u
-#define F668 0x0E32u
+/* THE REAL RNG STATE. This was $0E28; $13A98 reads and writes $4003A6
+ * absolutely, so both $1881C and $29CCE reach it there. */
+#define RST SIS_RNG_ADDR
+/* The two reflect flags at their real addresses, named this commit. */
+#define F666 SIS_BOUNCE_X_ADDR
+#define F668 SIS_BOUNCE_Y_ADDR
 #define A5P 0x0E60u
 #define A1P 0x0E70u
 #define TABM 0x0E80u
@@ -167,8 +180,12 @@
 #define HOLREC 0x1DA4u
 #define ATTRC 0x1DACu
 #define SUPT0 0x1DB0u
-#define W666 0x1E90u
-#define W668 0x1E92u
+/* The shell's view of the same two cells: one pair, not two. The
+ * fixture had $0E30/$0E32 for the leaf and $1E90/$1E92 for the shell,
+ * which is exactly the sort of split a context makes possible and a
+ * named cell does not. */
+#define W666 SIS_BOUNCE_X_ADDR
+#define W668 SIS_BOUNCE_Y_ADDR
 #define SCRQ 0x1E10u
 #define SSCR 0x1E20u
 #define SSPN 0x1E30u
@@ -329,14 +346,10 @@ static void base_29cce(struct sis_29cce *d)
     d->t.rsp.d3f4 = D3F4;
     d->t.rsp.d3fc = D3FC;
     d->t.rsp.req.state = RSTATE;
-    d->rec = RCT;
-    d->nrec = 1;
-    d->f666 = F666;
-    d->f668 = F668;
-    d->eff6 = EFF;
-    d->scr0a = SCRX;
-    d->scr0c = SCR0C;
-    d->randst = RST;
+    /* EIGHT FIELDS LEFT struct sis_29cce AT ONCE and the names below
+     * now resolve to the addresses the routine actually reaches, so
+     * the staging code is unchanged. `nrec` was 1 and the port walks
+     * 25; the other 24 are dead in a fresh() image. */
 }
 
 static void poke_29base(void)
@@ -432,14 +445,10 @@ static void poke_29core(struct sis_121b8 *d)
     d->w29.t.rsp.req.rstab = SRSTAB;
     /* No t6g cells: see t6g_init above. */
     memset(&d->w29.script, 0, sizeof d->w29.script);
-    d->w29.rec = RCT;
-    d->w29.nrec = 0;
-    d->w29.f666 = W666;
-    d->w29.f668 = W668;
-    d->w29.eff6 = T1TAB;
-    d->w29.scr0a = SCR062;
-    d->w29.scr0c = SCR062;
-    d->w29.randst = RSTATE;
+    /* Same eight fields gone here. `nrec = 0` switched the walk off
+     * for the shell cases; it is a trip count now and the 25 records
+     * at the base of sis_cells are dead in this image, so the +$18
+     * test skips every one. */
     d->randst = RSTATE;
 }
 
@@ -1319,7 +1328,9 @@ static void v_d4(void)
     check(get32(mem, SLOT + 0x0C) == 0x00050000u && get32(mem, SLOT + 0x10) == 0x00060000u, "d4 pub");
     check(get32(mem, SLOT) == 0x0000033Cu && get32(mem, SLOT + 4) == 0xFFFD113Bu, "d4 vel");
     check(mem[SLOT + 0x36] == 2 && mem[SLOT + 0x1A] == 3 && mem[SLOT + 0x58] == 0x0A && mem[SLOT + 0x59] == 0x0F, "d4 misc");
-    check(get32(mem, RCT + 0x36) == 0x0C02u, "d4 script");
+    /* SCRX + 2: $29CCE plants the pointer and sis_script advances it
+     * by a word before this is read. */
+    check(get32(mem, RCT + 0x36) == SCRX + 2u, "d4 script");
     check(mem[LATCH] == 0x3B, "d4 latch");
 }
 
@@ -1431,7 +1442,7 @@ static void v_d9(void)
     mem[DISQ] = 0;
     sis_29cce(mem, SLOT, &d);
     check(get32(mem, SLOT) == 0xFFFD1780u && get32(mem, SLOT + 4) == 0xFFFD1780u, "d9 proj");
-    check(get32(mem, SLOT + 0x5A) == 0x0C40u && mem[SLOT + 0x57] == 0x3C && mem[SLOT + 0x56] == 0 && mem[SLOT + 0x1A] == 0x24, "d9 plant");
+    check(get32(mem, SLOT + 0x5A) == SCR0C && mem[SLOT + 0x57] == 0x3C && mem[SLOT + 0x56] == 0 && mem[SLOT + 0x1A] == 0x24, "d9 plant");
     check(mem[LATCH] == 0x39 && mem[SLOT + 0x5F] == 0 && mem[SLOT + 0x60] == 2, "d9 latch");
 }
 
@@ -1691,7 +1702,9 @@ static void v_d23(void)
     fresh();
     base_29cce(&d);
     poke_29base();
-    d.nrec = 2;
+    /* `d.nrec = 2` stood here. The trip count is the routine's own
+     * $19 now; records 2 through 24 are dead in a fresh() image, so
+     * the walk still sees exactly the two this case stages. */
     mem[RCT + 0x18] = 1;
     mem[RCT + 0x1F] = 0x0D;
     mem[RCT + 0x1A] = 1;
@@ -2253,7 +2266,7 @@ static void v_s4(void)
 
     fresh();
     base_121b8w(&d);
-    d.w29.nrec = 1;
+    /* `d.w29.nrec = 1` stood here; the count is the routine's. */
     mem[BASE0 + 0x18] = 1;
     mem[BASE0 + 0x1A] = 1;
     poke_near(BASE0);
@@ -2274,7 +2287,7 @@ static void v_s4b(void)
 
     fresh();
     base_121b8w(&d);
-    d.w29.nrec = 1;
+    /* `d.w29.nrec = 1` stood here; the count is the routine's. */
     mem[BASE0 + 0x18] = 1;
     mem[BASE0 + 0x1A] = 1;
     poke_near(BASE0);

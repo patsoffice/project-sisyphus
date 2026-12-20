@@ -3254,7 +3254,30 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1881c(uint32_t rec)
     return sis_1881c((struct sis_marble_rec *)ROM3_SLOT(rec));
 }
 
-/* $25DF6 HAS NO SHIM, AND THE REASON IS INPUT, NOT DIFFICULTY.
+/* $29CCE HAS NO SHIM, AND IT IS THE ONE THAT IS NOT ABOUT REACH.
+ *
+ * It is the most reachable routine in this family - the census puts it
+ * at >=8 hits from frame 378 under attract, and every session runs it
+ * - so unlike $1CD00 and $25DF6 a redirect here WOULD be checked. The
+ * port is converted: eight fields left struct sis_29cce for the
+ * absolutes they always were, and only `t` and `script` remain.
+ *
+ * TWO THINGS BLOCK IT AND BOTH ARE $25BAE's. First, sis_29cce still
+ * takes `mem` because it forwards to sis_rbab2, sis_rground,
+ * sis_ranim, s29_spawn4 and $1CD00, every one of which still wants a
+ * base and a respawn context. Second, the context it would have to
+ * wire holds a struct sis_respawn BY VALUE, and a static initialiser
+ * cannot copy sis_board_respawn into it - the fix is a BOARD_RESPAWN
+ * initialiser macro, the way $13068 got BOARD_DRIVE, and a struct
+ * assignment is not an option because it lowers to memcpy, which
+ * rom3.ld has no libc to resolve.
+ *
+ * SO THIS IS UNSTARTED WORK ON THE BOARD-WIRING TRACK, not a judgment
+ * that the routine should stay in the ROM. Converting $25BAE removes
+ * both halves at once, and with them the `mem`/`rsp` pass-throughs
+ * sis_bc88, sis_175c8 and sis_cd00 are each carrying.
+ *
+ * $25DF6 HAS NO SHIM, AND THE REASON IS INPUT, NOT DIFFICULTY.
  *
  * The port is converted - `FUN_00025df6(int *param_1)`, one argument,
  * with `g6a4`/`g6a6` resolved to the display block's gdelta pair and

@@ -173,16 +173,17 @@ int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
  * record count rides along so tests can use short
  * tables while the live game passes 0x19. */
 struct sis_29cce {
+    /* EIGHT FIELDS LEFT THIS STRUCT AT ONCE, every one an absolute
+     * $29CCE reaches for itself: `rec` and `nrec` were $400A9C and
+     * 25, the drive records at the base of sis_cells on a $56 stride;
+     * `f666` and `f668` are sis_bounce_x and sis_bounce_y; `eff6` is
+     * sis_extab_t1; `randst` is $4003A6; and `scr0a`/`scr0c` were the
+     * `#$0001DB80` and `#$00020FAA` script immediates.
+     *
+     * `t` SURVIVES ONLY TO REACH $1CD00, which needs it to reach
+     * $25BAE. `script` is sis_script's own context. */
     struct sis_t6g t;
     struct sis_script script;
-    uint32_t rec;
-    uint32_t nrec;
-    uint32_t f666;
-    uint32_t f668;
-    uint32_t eff6;
-    uint32_t scr0a;
-    uint32_t scr0c;
-    uint32_t randst;
 };
 
 /* $29CCE: the marble proximity worker dispatcher. Walks
