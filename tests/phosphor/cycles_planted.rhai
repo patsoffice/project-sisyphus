@@ -200,56 +200,124 @@ fn cost(m, entry, args) {
 let fails = [];
 let lines = [];
 
+/* ROWS ARE GROUPED BY WARMUP FRAME, AND THE REPLAY IS WHY. Costing a
+ * planted call is cheap - the ceiling is 200000 cycles and the longest
+ * row here spends under 10000 - but GETTING to the state costs a movie
+ * replay, and this file used to pay one per row. Ten of the sixteen
+ * rows warm to frame 9040, so the gate replayed 9040 frames ten times
+ * over: 123290 frames against the 31770 the five distinct warmups
+ * actually need. It ran for minutes with nothing printed, which reads
+ * exactly like a hang - it was interrupted as one - and a gate nobody
+ * wants to run is a gate that stops being run.
+ *
+ * THE GROUPING STRENGTHENS THE COMPARISON RATHER THAN WEAKENING IT. A
+ * row's two costs still come from one snapshot; now every row sharing a
+ * warmup comes from the SAME snapshot, so two rows on frame 9040 are
+ * costed against provably identical memory instead of two replays that
+ * merely ought to have matched. */
+let warmups = [];
 for r in rows {
     if ONLY != "" && r.name.to_upper() != ONLY.to_upper() { continue; }
+    let seen = false;
+    for w in warmups { if w == r.from { seen = true; break; } }
+    if !seen { warmups.push(r.from); }
+}
 
-    // ONE MACHINE, ONE SNAPSHOT, BOTH COSTS, and the STOCK set is what
-    // makes that possible: it carries the ROM3 chips in the empty
-    // sockets but NOT the patched entries, so Atari's $1912C is still
-    // Atari's and rom3_1912c is still resolvable. Planting the first
-    // runs the ROM and planting the second runs ours, from memory that
-    // is byte-identical because the snapshot is the same one.
-    //
-    // TWO MACHINES WAS THE FIRST ATTEMPT AND IT CANNOT WORK. Warmed to
-    // the same frame, the stock set read level word 4 and the mod set 1
-    // - so the gate resolved differently and the costs were of
-    // different work. That is the same failure ab_cycles has, moved.
-    let m = open_lenient("marblemadness", global::SET_STOCK);
-    m.load_elf(global::ELF);
-    m.load_movie_lenient(global::MOVIE);
-    m.detect_hangs();
-    m.run_frames(r.from);
-    let lvl = m.read(0, 0x400394) * 256 + m.read(0, 0x400395);
-    let shim = m.address(0, r.shim);
-
-    /* A row with no `args` takes none - $1912C and $1844A are both
-     * context-only - and gets an empty frame, which is what this file
-     * planted for everything before the t789 family arrived. */
-    let args = [];
-    try { if r.args != () { args = r.args; } } catch { args = []; }
-
-    let base = m.snapshot();
-    let rom = cost(m, r.at, args);
-    m.restore(base);
-    let our = cost(m, shim, args);
-
-    if rom < 0 || our < 0 {
-        fails.push(r.name + ": a planted call did not reach the sentinel" +
-                   " (rom " + rom + ", ours " + our + ")");
-        continue;
+/* ASCENDING, BECAUSE THE WARMUPS ARE NESTED AND ONE REPLAY PASSES ALL
+ * OF THEM. Grouping by frame cut sixteen replays to five, but those
+ * five still started from frame 0 apiece - 2110, 5080, 6200, 9040 and
+ * 9340, which is 31770 frames to reach a deepest mark of 9340. Frame
+ * 2110 was replayed five times over.
+ *
+ * So the movie is replayed ONCE, monotonically, snapshotting as it
+ * passes each mark: 9340 frames total, and every later mark is reached
+ * by CONTINUING rather than restarting. Nothing about a snapshot's
+ * contents changes - frame 9040 reached by running 9040 frames is the
+ * same machine either way, because a movie replay is deterministic and
+ * these are the same frames in the same order. Sorted by hand; the
+ * list is five long and a sort predicate is one more thing to be
+ * wrong about. */
+for i in 0..warmups.len() {
+    for j in 0..(warmups.len() - 1 - i) {
+        if warmups[j] > warmups[j + 1] {
+            let t = warmups[j];
+            warmups[j] = warmups[j + 1];
+            warmups[j + 1] = t;
+        }
     }
+}
 
-    // Hundredths, printed as a whole part and a padded fraction. The
-    // first version was `"0." + ratio`, which read 281 against 205 as
-    // 0.137x instead of 1.37x - every ratio over parity came out ten
-    // times too small, and $1844A is over parity.
-    let ratio = (our * 100) / rom;
-    let whole = ratio / 100;
-    let frac = ratio % 100;
-    lines.push("  $" + r.name + ": ROM " + rom + " cycles, ours " + our +
-               " -- " + whole + "." +
-               (if frac < 10 { "0" } else { "" }) + frac +
-               "x   (planted, level word " + lvl + ")");
+// ONE MACHINE, ONE SNAPSHOT PER MARK, BOTH COSTS, and the STOCK set is
+// what makes that possible: it carries the ROM3 chips in the empty
+// sockets but NOT the patched entries, so Atari's $1912C is still
+// Atari's and rom3_1912c is still resolvable. Planting the first runs
+// the ROM and planting the second runs ours, from memory that is
+// byte-identical because the snapshot is the same one.
+//
+// TWO MACHINES WAS THE FIRST ATTEMPT AND IT CANNOT WORK. Warmed to the
+// same frame, the stock set read level word 4 and the mod set 1 - so
+// the gate resolved differently and the costs were of different work.
+// That is the same failure ab_cycles has, moved.
+let m = open_lenient("marblemadness", global::SET_STOCK);
+m.load_elf(global::ELF);
+m.load_movie_lenient(global::MOVIE);
+m.detect_hangs();
+
+let bases = [];
+let base_lvls = [];
+let at = 0;
+for warm in warmups {
+    m.run_frames(warm - at);
+    at = warm;
+    base_lvls.push(m.read(0, 0x400394) * 256 + m.read(0, 0x400395));
+    bases.push(m.snapshot());
+}
+
+for wi in 0..warmups.len() {
+    let warm = warmups[wi];
+    let base = bases[wi];
+    let lvl = base_lvls[wi];
+
+    for r in rows {
+        if ONLY != "" && r.name.to_upper() != ONLY.to_upper() { continue; }
+        if r.from != warm { continue; }
+
+        let shim = m.address(0, r.shim);
+
+        /* A row with no `args` takes none - $1912C and $1844A are both
+         * context-only - and gets an empty frame, which is what this
+         * file planted for everything before the t789 family arrived. */
+        let args = [];
+        try { if r.args != () { args = r.args; } } catch { args = []; }
+
+        /* BOTH COSTS RESTORE FIRST NOW. The old code let the ROM's call
+         * run straight off the warmed machine and restored only before
+         * ours, which is correct for one row per machine and wrong the
+         * moment a second row follows on the same one: it would have
+         * inherited whatever the previous row's shim wrote. */
+        m.restore(base);
+        let rom = cost(m, r.at, args);
+        m.restore(base);
+        let our = cost(m, shim, args);
+
+        if rom < 0 || our < 0 {
+            fails.push(r.name + ": a planted call did not reach the" +
+                       " sentinel (rom " + rom + ", ours " + our + ")");
+            continue;
+        }
+
+        // Hundredths, printed as a whole part and a padded fraction. The
+        // first version was `"0." + ratio`, which read 281 against 205 as
+        // 0.137x instead of 1.37x - every ratio over parity came out ten
+        // times too small, and $1844A is over parity.
+        let ratio = (our * 100) / rom;
+        let whole = ratio / 100;
+        let frac = ratio % 100;
+        lines.push("  $" + r.name + ": ROM " + rom + " cycles, ours " +
+                   our + " -- " + whole + "." +
+                   (if frac < 10 { "0" } else { "" }) + frac +
+                   "x   (planted, level word " + lvl + ")");
+    }
 }
 
 for l in lines { print(l); }
