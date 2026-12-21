@@ -24,6 +24,12 @@
 
 #include "script.h"
 
+/* The record types this header's prototypes take. records.h defines
+ * them; naming the tags here keeps the include graph one-way, the
+ * same way dchain.h does it. */
+struct sis_rec_head;
+struct sis_scroll_rec;
+
 /* Respawn chain tables: the animation script base, the
  * script plants, the player slot base, the unqueue queue
  * and entry table, the sound seam, the spawn-point state
@@ -124,9 +130,18 @@ void sis_rfind(const uint8_t *mem, uint32_t slot);
 void sis_rnear(const uint8_t *mem, uint32_t slot);
 
 /* Scroll tracker: invalidate, publish, pack, and shift the
- * history (FUN_0001B9CC). */
-void sis_rscroll(uint8_t *mem, uint32_t slot, int flag,
-                 const struct sis_respawn *t);
+ * history (FUN_0001B9CC).
+ *
+ * TWO ARGUMENTS ON THE MACHINE: the record at $1B9D0 and the flag
+ * BYTE at $1B9D4, read as `move.b (0x1f,SP),D0b`. Its five cells -
+ * the publish pair, the tile pair and the height word - are
+ * instruction literals, $1B9D8 loading $400690 into A3.
+ *
+ * struct sis_scroll_rec IS THE TYPE because the routine reaches past
+ * the shared prefix, to the history triple at +$1E and the class byte
+ * at +$58, and its callers hand it two different kinds. records.h
+ * carries the cross-kind asserts that make the overlay honest. */
+void sis_rscroll(struct sis_scroll_rec *r, int flag);
 
 /* Ground query: rebuild when asked, fold the extent words
  * (FUN_0001CC62). */

@@ -133,6 +133,7 @@ void rom3_25df6(uint32_t rec);
 int32_t rom3_1cd00(uint32_t rec, uint32_t drv, int32_t idx);
 void rom3_1bab2(uint32_t rec);
 void rom3_1bb08(uint32_t rec);
+void rom3_1b9cc(uint32_t rec, int32_t flag);
 void rom3_29cce(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
@@ -3364,4 +3365,26 @@ __attribute__((section(".rom3_shim"))) void rom3_1bab2(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_1bb08(uint32_t rec)
 {
     sis_1bb08((const struct sis_rec_head *)ROM3_SLOT(rec));
+}
+
+/* $1B9CC: the scroll tracker - invalidate the tile pair on the flag,
+ * publish, pack the display delta over the height fold, and shift the
+ * three-entry history when the pair is new.
+ *
+ * TWO ARGUMENTS AND THE SECOND IS A BYTE. $1B9D0 reads the record off
+ * the frame and $1B9D4 reads `move.b (0x1f,SP),D0b` - the low byte of
+ * the pushed long - so the shim takes a long and the port a plain
+ * int, with the truncation where the ROM does it.
+ *
+ * ITS FIVE CELLS ARE LITERALS, $1B9D8 loading $400690 straight into
+ * A3, so there is no context. struct sis_scroll_rec is the argument
+ * type because the routine reaches the history triple at +$1E and the
+ * class byte at +$58, both past the shared prefix; records.h carries
+ * the cross-kind asserts that make that overlay honest, because
+ * $15A12 hands it a marble record and five other callers a player. */
+__attribute__((section(".rom3_shim"))) void rom3_1b9cc(uint32_t rec,
+                                                       int32_t flag)
+{
+    sis_rscroll((struct sis_scroll_rec *)ROM3_SLOT(rec),
+                (int)(uint8_t)flag);
 }

@@ -799,7 +799,7 @@ static void v_scroll(void)
     put32(mem, SLOT + 0x1E, 0x11111111u);
     put32(mem, SLOT + 0x22, 0x22222222u);
     put32(mem, SLOT + 0x26, 0x33333333u);
-    sis_rscroll(mem, SLOT, 0, &t);
+    sis_rscroll((struct sis_scroll_rec *)(mem + SLOT), 0);
     check(get16(mem, G696) == 0 && get16(mem, G698) == 0,
           "sc0 same");
     check(get32(mem, SLOT + 0x1E) == 0x008800A4u, "sc0 new");
@@ -816,7 +816,7 @@ static void v_scroll(void)
     put32(mem, SLOT + 0x1E, 0x11111111u);
     put32(mem, SLOT + 0x22, 0x22222222u);
     put32(mem, SLOT + 0x26, 0x33333333u);
-    sis_rscroll(mem, SLOT, 0, &t);
+    sis_rscroll((struct sis_scroll_rec *)(mem + SLOT), 0);
     check(get32(mem, SLOT + 0x1E) == 0x008700A6u, "sc0b new");
 }
 

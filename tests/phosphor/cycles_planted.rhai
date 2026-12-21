@@ -270,6 +270,15 @@ let rows = [
         "name": "1BB08", "at": 0x1BB08, "shim": "rom3_1bb08",
         "from": 9040, "args": [0x400018],
     },
+    #{
+        /* The scroll tracker, which is $1BAB2 plus the pack and the
+         * history shift. FLAG 0, the arm that does NOT invalidate the
+         * tile pair first: with the pair left alone the publish
+         * usually finds it unmoved, so the rebuild stays out of the
+         * reading and what is costed is the pack. Player slot 0. */
+        "name": "1B9CC", "at": 0x1B9CC, "shim": "rom3_1b9cc",
+        "from": 9040, "args": [0x400018, 0],
+    },
 ];
 
 let ONLY = "";

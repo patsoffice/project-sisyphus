@@ -115,6 +115,41 @@ SIS_CT_ASSERT(offsetof(struct sis_rec_head, index) == 0x19);
 SIS_CT_ASSERT(offsetof(struct sis_rec_head, spawn_attr) == 0x1B);
 SIS_CT_ASSERT(sizeof(struct sis_rec_head) == 0x1C);
 
+/* ---- the scroll history and the class byte, for the kinds $1B9CC
+ * ---- is handed
+ *
+ * A SECOND SHARED SHAPE, NARROWER THAN sis_rec_head'S. $1B9CC packs
+ * the display pair into one long and, when it matches neither of the
+ * two entries above it, shifts the triple at +$1E down and stores the
+ * new one at the head; before that it tests a class byte at +$58
+ * against $2F, $30 and $31. Both offsets are outside the prefix, and
+ * +$1C onward is NOT shared by all six kinds - $10392 settles that -
+ * so this cannot be a rec_head.
+ *
+ * BUT IT IS SHARED BY THE KINDS THAT REACH IT, and the asserts below
+ * are the proof rather than the claim: $15A12 hands it a marble
+ * record and $121B8, $251DE, $2591A, $259B4 and $253EC hand it player
+ * records, and both kinds already placed these three positions where
+ * this struct puts them, named independently. sis_marble_rec calls
+ * the triple clear_1E, clear_22 and unk_26; sis_player_rec names the
+ * head long's two halves scr_x and scr_y, which is exactly the d4 and
+ * d2 that $1BA6A packs - the high word is the display delta and the
+ * low word the height fold.
+ *
+ * THE MIDDLE IS SKIPPED, NOT CLAIMED. `body` spans +$2A to +$57 and
+ * the two kinds disagree all through it; naming it would be inventing
+ * agreement. Nothing reads it through this type. */
+struct sis_scroll_rec {
+    struct sis_rec_head h;   /* +$00..+$1B */
+    uint8_t unk_1C[2];
+    uint8_t hist[3][4];      /* +$1E, +$22, +$26 */
+    uint8_t body[0x2E];      /* +$2A..+$57, NOT shared - see above */
+    uint8_t cls;             /* +$58 */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_scroll_rec, hist) == 0x1E);
+SIS_CT_ASSERT(offsetof(struct sis_scroll_rec, cls) == 0x58);
+
 #define SIS_REC_AT(f) ((uint32_t)offsetof(struct sis_rec_head, f))
 
 /* ---- the drive record: 25 on a $56 stride at $400A9C ----
@@ -1005,6 +1040,29 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, desc) == 0xA4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_sel) == 0xCA);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, shape) == 0xCC);
 SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
+
+/* ---- struct sis_scroll_rec's claim, checked against both kinds ----
+ *
+ * THESE ARE THE PROOF, AND THEY FAIL IF EITHER KIND MOVES. $1B9CC is
+ * handed a marble record by $15A12 and a player record by five other
+ * callers, so the overlay is only honest while all three positions
+ * line up in both - and both were named independently, before this
+ * struct existed. The marble's triple is clear_1E/clear_22/unk_26;
+ * the player's head long is scr_x over scr_y, which is the pair
+ * $1BA6A packs. */
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_1E) ==
+              offsetof(struct sis_scroll_rec, hist));
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag58) ==
+              offsetof(struct sis_scroll_rec, cls));
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, scr_x) ==
+              offsetof(struct sis_scroll_rec, hist));
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls) ==
+              offsetof(struct sis_scroll_rec, cls));
+/* And the overlay never reaches past either kind. */
+SIS_CT_ASSERT(sizeof(struct sis_scroll_rec) <=
+              sizeof(struct sis_marble_rec));
+SIS_CT_ASSERT(sizeof(struct sis_scroll_rec) <=
+              sizeof(struct sis_player_rec));
 
 #define SIS_PLAYER_AT(f) ((uint32_t)offsetof(struct sis_player_rec, f))
 #define SIS_PLAYER_STRIDE ((uint32_t)sizeof(struct sis_player_rec))

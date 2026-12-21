@@ -385,8 +385,13 @@ int32_t sis_rground(int rebuild)
                      c13);
 }
 
-void sis_rscroll(uint8_t *mem, uint32_t slot, int flag,
-                 const struct sis_respawn *t)
+/* -O2 AND IT IS EARNED, unlike sis_rbab2's: 0.86x to 0.78x, 90
+ * cycles. The difference between the two is the pack - six signed
+ * word reads off the same two cells, folded into one expression -
+ * where -O2 keeps the display pair in registers instead of reloading
+ * each absolute. sis_rbab2 has nothing of the kind and got worse. */
+__attribute__((optimize("O2")))
+void sis_rscroll(struct sis_scroll_rec *r, int flag)
 {
     int16_t s2;
     int16_t d4;
@@ -395,32 +400,29 @@ void sis_rscroll(uint8_t *mem, uint32_t slot, int flag,
     uint32_t i;
 
     if (flag) {
-        rsp_put16(mem, t->g698, 0xFFFFu);
-        rsp_put16(mem, t->g696, 0xFFFFu);
+        at_put16(RSP_TILE_Y, 0xFFFFu);
+        at_put16(RSP_TILE_X, 0xFFFFu);
     }
-    sis_rbab2((const struct sis_rec_head *)(mem + slot));
-    s2 = rsp_s16(mem, slot + 0x14);
-    if ((mem[slot + 0x58] == 0x2F || mem[slot + 0x58] == 0x30 ||
-         mem[slot + 0x58] == 0x31) &&
-        (rsp_s16(mem, t->g690) & 1)) {
-        int32_t d0 = (int32_t)rsp_u32(mem, slot);
+    sis_rbab2(&r->h);
+    s2 = (int16_t)rd_be16(r->h.ground);
+    if ((r->cls == 0x2F || r->cls == 0x30 || r->cls == 0x31) &&
+        (at_s16(RSP_PUB_X) & 1)) {
+        int32_t d0 = (int32_t)rd_be32(r->h.vel_x);
 
         if (d0 < 0)
             d0 = -d0;
         if (d0 > 0x4000)
             s2 = rsp_wrap((int)s2 + 2);
     }
-    d4 = rsp_wrap((int)rsp_s16(mem, t->g692) -
-                  (int)rsp_s16(mem, t->g690) + 0x88);
-    avg = ((int32_t)rsp_s16(mem, t->g690) +
-           (int32_t)rsp_s16(mem, t->g692)) >> 1;
-    d2 = rsp_wrap((int)rsp_s16(mem, t->h97e) + (int)s2 + 0x54 -
+    d4 = rsp_wrap((int)at_s16(RSP_PUB_Y) - (int)at_s16(RSP_PUB_X) + 0x88);
+    avg = ((int32_t)at_s16(RSP_PUB_X) + (int32_t)at_s16(RSP_PUB_Y)) >> 1;
+    d2 = rsp_wrap((int)at_s16(SIS_H97E_ADDR) + (int)s2 + 0x54 -
                   (int)(uint16_t)avg);
     i = ((uint32_t)(uint16_t)d4 << 16) | (uint32_t)(uint16_t)d2;
-    if (i != rsp_u32(mem, slot + 0x1E) && i != rsp_u32(mem, slot + 0x22)) {
-        rsp_put32(mem, slot + 0x26, rsp_u32(mem, slot + 0x22));
-        rsp_put32(mem, slot + 0x22, rsp_u32(mem, slot + 0x1E));
-        rsp_put32(mem, slot + 0x1E, i);
+    if (i != rd_be32(r->hist[0]) && i != rd_be32(r->hist[1])) {
+        wr_be32(r->hist[2], rd_be32(r->hist[1]));
+        wr_be32(r->hist[1], rd_be32(r->hist[0]));
+        wr_be32(r->hist[0], i);
     }
 }
 
@@ -531,7 +533,7 @@ void sis_rsetup(uint8_t *mem, uint32_t slot,
     sis_windrose((struct sis_player_rec *)(mem + slot),
                  (const int8_t *)(mem + t->d3f4),
                  (const int8_t *)(mem + t->d3fc));
-    sis_rscroll(mem, slot, 0, t);
+    sis_rscroll((struct sis_scroll_rec *)(mem + slot), 0);
     sis_scriptereq(mem, slot, &t->req);
 }
 

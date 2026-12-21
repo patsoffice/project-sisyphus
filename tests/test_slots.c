@@ -646,7 +646,13 @@ static void check_bank(const char *label, const uint8_t *base,
 #define R_G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
 #define R_G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
 #define R_G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
-#define R_H97E 0x135Au
+/* THE REAL HEIGHT WORD, which was $135A. sis_rscroll reads $40097E
+ * absolutely now, so a fixture cell here would be staged and never
+ * read - and the fold would run against whatever the real cell holds,
+ * which is how a stale $10C4 sent sis_sight off the end of its walk.
+ * sis_1778e already reached it this way; test_respawn names it
+ * SIS_H97E_ADDR for the same reason. */
+#define R_H97E SIS_H97E_ADDR
 #define R_IDX 0x135Eu
 #define R_TABE 0x1360u
 #define R_C38 0x1510u
@@ -718,7 +724,8 @@ static void check_bank(const char *label, const uint8_t *base,
 #define H_CNT39C 0x15A0u
 #define H_TABE 0x10C8u
 #define H_RSTATE 0x10C0u
-#define H_H97E 0x10C4u
+/* The real height word again; see R_H97E. This was $10C4. */
+#define H_H97E SIS_H97E_ADDR
 #define H_G462 0x10CCu
 #define H_G466 0x10D0u
 #define H_G472 0x10D4u

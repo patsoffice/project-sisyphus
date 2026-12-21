@@ -278,7 +278,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
             cl_put32(mem, slot + 0x14u, (uint32_t)g2);
         }
     }
-    sis_rscroll(mem, slot, 0, r);
+    sis_rscroll((struct sis_scroll_rec *)hd, 0);
     if (primary && mem[slot + 0x1Au] != 1 && mem[slot + 0x1Au] != 5)
         sis_orient((struct sis_player_rec *)(mem + slot));
     {

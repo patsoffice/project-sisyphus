@@ -797,44 +797,64 @@ fn routines(AT, LEN) {
      * WHAT COVERS IT NOW: the two rows below, which reach the
      * quantize through the same C call the board takes and witness
      * its five outputs, and cycles_planted, which costs both. */
+    /* $1BAB2 HAD A ROW FOR ONE COMMIT AND IT RETIRED THE NEXT, in a
+     * SHARPER WAY THAN $1BB50's ABOVE and worth distinguishing.
+     * $1BB50's shim stopped being entered at all. This one is still
+     * entered - it ran 60 calls on both sides - but the two sides no
+     * longer see the SAME 60.
+     *
+     * SUBSTITUTING ONE CALLER REMOVES ITS CALLS FROM ONE SIDE ONLY.
+     * $1B9CC used to reach $1BAB2 through the patched entry, so the
+     * control counts those calls and the substituted set does not -
+     * ROM3 reaches sis_rbab2 as a C call from inside the image. The
+     * control hit 60 by frame 406 and the substituted set by 415, and
+     * ab_sub pairs BY CALL INDEX, so from call 2 on it was comparing
+     * the control's Nth call against the substituted set's N-minus-
+     * something'th. The reads showed it exactly: control call 2 read
+     * what substituted call 1 read, both answering the same thing.
+     * That is a population mismatch, not a divergence - the first
+     * calls agreed and the witnessed cells never disagreed on any
+     * pair that lined up.
+     *
+     * SO A ROW NEEDS ITS SUBSTITUTED CALLERS TO CONTRIBUTE NOTHING in
+     * the window, which is a stronger condition than "some caller is
+     * still Atari's". docs/board-instruments.md records both forms.
+     *
+     * WHAT COVERS IT NOW: the $1B9CC row below. Its first act is this
+     * publish, and its `after` reads the publish triple and the tile
+     * pair - $1BAB2's whole effect bar the rebuild, which only the
+     * tile pair can trigger and which that row therefore witnesses
+     * the trigger for. cycles_planted costs it at 0.93x. */
     #{
-        // $1BAB2 publishes a record's point into the display block
-        // and rebuilds the height block when the quantize moved the
-        // tile the point lands on.
+        // $1B9CC is $1BAB2 plus two things: it invalidates the tile
+        // pair first when its flag byte is set, and after publishing
+        // it packs the display delta over the height fold into one
+        // long and shifts a three-entry history at +$1E when that
+        // long matches neither of the two above it.
         //
-        // ONE STACK ARGUMENT, the record, and it reads only pos_x,
-        // pos_y and ground - the shared prefix - so `before` covers
-        // $0C through $17 and nothing else. The six cells it writes
-        // are instruction literals, hence `after` rather than
-        // `outputs`: the three publish words, then the five the
-        // quantize derives from them.
+        // TWO STACK ARGUMENTS AND THE SECOND IS A BYTE, read as
+        // `move.b (0x1f,SP),D0b` - the low byte of the pushed long.
+        // ab_sub pushes longs, which is what the ROM's caller does.
         //
-        // IT CAN STILL PAIR, unlike the $1BB50 row above, because
-        // four of its six callers are Atari's - $1B9CC, $2591A,
-        // $259B4 and $251DE - and each of those still JSRs the
-        // patched entry. $15A12 and $29CCE are substituted and reach
-        // the port directly.
+        // `before` COVERS BOTH INPUTS IT TAKES OFF THE RECORD: the
+        // prefix's velocity and position through ground, and the
+        // class byte at +$58 that gates the odd-column bump.
+        // `outputs` is the history triple it rewrites. The five cells
+        // it reaches are literals, so `after` carries the publish
+        // triple and the tile pair.
         //
-        // THE HEIGHT BLOCK IS DELIBERATELY NOT WITNESSED. sis_rcaba
-        // writes sixteen words from $401C28 and ab_sub's reader
-        // overflows on a window wider than a few bytes. This row
-        // INHERITED the rebuild's coverage, though: substituting
-        // $1BAB2 took the last Atari caller off $1CABA and retired
-        // that row, and the eight cells below move only on the calls
-        // where the rebuild ran.
-        "name": "1BAB2",
-        "control": 0x1BAB2,
-        "port": "sis_rbab2",
-        "nargs": 1,
+        // IT PAIRS BECAUSE FOUR OF ITS SEVEN CALLERS ARE ATARI'S -
+        // $259B4, $2591A, $158F6 and $253EC - while $15A12, $121B8
+        // and $251DE are substituted and reach the port directly.
+        "name": "1B9CC",
+        "control": 0x1B9CC,
+        "port": "sis_rscroll",
+        "nargs": 2,
         "inputs": [],
-        "before": [[0, 12, 0x0C]],
-        "outputs": [],
-        /* the publish triple, then the quantize's five */
+        "before": [[0, 24, 0x00], [0, 1, 0x58]],
+        "outputs": [[0, 12, 0x1E]],
         "after": [[AT.sis_dispblock + 0x26, 2], [AT.sis_dispblock + 0x28, 2],
-                  [AT.sis_dispblock + 0x2A, 2], [AT.sis_dispblock + 0x2C, 2],
-                  [AT.sis_dispblock + 0x2E, 2], [AT.sis_dispblock + 0x34, 2],
-                  [AT.sis_dispblock + 0x36, 2], [AT.sis_dispblock + 0x38, 2]],
-        // Same first fire as the quantize it calls, frame 374.
+                  [AT.sis_dispblock + 0x2C, 2], [AT.sis_dispblock + 0x2E, 2]],
         "warmup": 370,
         "answer": false
     },

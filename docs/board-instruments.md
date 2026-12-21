@@ -44,6 +44,25 @@ Two distinct causes, worth telling apart:
   C call inside ROM3, so the callee's ROM entry is never executed. The
   call COUNT drops.
 
+Entry theft comes in two strengths, and the weaker one is the trap:
+
+- **total** - every caller is substituted, so the shim is never entered
+  and `ab_sub` says so outright ("the substituted set never reached
+  rom3_X"). `$1BB50` and `$1CABA` went this way when `$1BAB2` migrated.
+  Nothing to diagnose; the row is simply gone.
+- **partial** - SOME callers are substituted. The shim is still entered,
+  the row still RUNS, and both sides reach the full window - but they no
+  longer see the same calls, because one side counts the substituted
+  caller's invocations and the other does not. `$1BAB2` lasted exactly
+  one commit this way: 60 calls on both sides, control complete at frame
+  406 and substituted at 415, agreeing on call 0 and 1 and then reading
+  one call out of step for the rest. It looks like a divergence and is
+  not.
+
+So the condition for a row to survive is not "some caller is still
+Atari's" but **"every substituted caller contributes no calls in the
+window"**. Check the call/frame header before reading the diff.
+
 **Coverage migrates upward.** When `$160D4` took `$15D10`'s entries,
 those invocations did not vanish; they moved inside `rom3_160d4`, whose
 `check-effects` row compares every write below the stack floor -

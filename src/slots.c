@@ -698,7 +698,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                     setup_put16(mem,
                                 s + SIS_MARBLE_AT(trail) + j * SIS_NODE_STRIDE,
                                 0);
-                sis_rscroll(mem, s, 0, t->rsp);
+                sis_rscroll((struct sis_scroll_rec *)(mem + s), 0);
                 sis_spawnrec(2, (int)(int8_t)mem[s + SIS_REC_AT(index)],
                              t->spawn);
             }
@@ -4796,7 +4796,7 @@ static void respawn_slot(uint32_t slot, const struct sis_251de *t)
     mem[slot + 0x58u] = 0;
     setup_put32(mem, slot + 0x26u, 0);
     setup_put32(mem, slot + 0x22u, 0);
-    sis_rscroll(mem, slot, 0, t->rsp);
+    sis_rscroll((struct sis_scroll_rec *)(mem + slot), 0);
 
     /* Written back BEFORE it is tested, so the floor is a second
      * write and not a clamp on the first. */
@@ -5601,7 +5601,7 @@ void sis_158f6(struct sis_marble_rec *rec, int flag,
         uint32_t slot = SIS_OFF(rec);
 
         sis_rstep(mem, slot, t->rsp);
-        sis_rscroll(mem, slot, flag, t->rsp);
+        sis_rscroll((struct sis_scroll_rec *)rec, flag);
         /* Primary stays 0: marble slots never equal the
          * player bases, so the ROM slot-identity test
          * never fires on this path. */
