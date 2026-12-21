@@ -122,16 +122,20 @@ struct sis_sight {
     const int16_t *sums;
 };
 
-struct sis_sstate {
-    uint16_t *cur;
-    int parity;
-};
+/* `struct sis_sstate` STOOD HERE. It held the $40074E build cursor and
+ * the $400988 parity bit as a CALLER'S OBJECT, which the ROM has no
+ * equivalent of - $264BA and $264C0 reach both cells directly - and
+ * neither half survived contact: `cur` was never read by anything, and
+ * no caller needs to carry the parity because both sides recompute it
+ * per row before any use. sis_sight keeps a local and writes both
+ * cells through; src/phys.c has the citations. */
 
 int16_t sis_height(const struct sis_sight *t, uint16_t x,
                    int16_t row, int flag, int parity);
 
 /* The sight builder (FUN_000264AA): walk the rows a record can see
- * and emit a triple - value, row, height - per hit through `st`.
+ * and emit a triple - value, row, height - per hit, through a cursor
+ * it keeps in $40074E.
  *
  * THE TAG IS THE POINT OF THIS COMMENT. This port carried no subject
  * at all, so coverage.py counted $264AA among the three cartridge
@@ -149,11 +153,12 @@ int16_t sis_height(const struct sis_sight *t, uint16_t x,
  * stack-argument shim could ever substitute the kind-3 entry -
  * $19E42's path - without reading a register C cannot name.
  *
- * `st` is the ROM's two pieces of loop state: the $40074E build
- * cursor it advances three words at a time, and the $400988 parity
- * bit it recomputes per row and hands to sis_height. */
+ * THE ROM'S TWO PIECES OF LOOP STATE ARE RAM CELLS, not arguments:
+ * the $40074E build cursor it advances three words at a time, and the
+ * $400988 parity bit it recomputes per row and hands to sis_height.
+ * This routine writes both and takes neither. */
 void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
-               struct sis_sstate *st, const struct sis_sight *t);
+               const struct sis_sight *t);
 /* The shadow gate (FUN_0001281C): clear the slot's +$1C, and if its
  * +$20 word falls inside a lopsided window set +$1C back to 1 and hand
  * the slot to the sight builder with an INVERTED player flag - 1 for a
@@ -174,8 +179,7 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
  * coverage.py's UNTAGGED_OK, so the duplicate check had only one
  * claimant to see and never fired. That is the hole described at the
  * head of coverage.py, for the third time in one day. */
-void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
-              const struct sis_sight *t);
+void sis_gate(uint8_t *slot, int primary, const struct sis_sight *t);
 
 /* Marble orientation from velocity (FUN_0001C014): the slot's two
  * velocity longs at +0x00 and +0x04, shifted down by four, give a

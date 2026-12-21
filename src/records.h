@@ -683,12 +683,13 @@ SIS_CT_ASSERT(sizeof(struct sis_t789_rec) == 0x28);
  * $38 stride below.
  *
  * $40074E IS THE CURSOR, a pointer into whichever run is active, and
- * $400988 the parity bit beside it. struct sis_sstate holds both as a
- * caller's local today, which is why a planted $19E42 and the ROM's
- * disagree: ours restarts the cursor every call where the ROM's carries
- * across in RAM. See project-sisyphus-zuc7; naming the triple is the
- * first half of fixing it, because a cursor into an array of six-byte
- * entries is what the ROM is actually keeping there. */
+ * $400988 the parity bit beside it. BOTH ARE WRITTEN BY sis_sight NOW
+ * and struct sis_sstate, which used to hold them as a caller's local,
+ * is gone - see src/phys.h. The note here used to call that the cause
+ * of $19E42's divergence; it was not, and src/rom3.c records what
+ * replaced the diagnosis. Naming this triple was still the right first
+ * half, because a cursor into an array of six-byte entries is what the
+ * ROM keeps at $40074E. */
 struct sis_sight_entry {
     uint8_t value[2];       /* +$0  the word $19E42's loop zeroes */
     uint8_t row[2];         /* +$2 */

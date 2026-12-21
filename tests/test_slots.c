@@ -6711,7 +6711,6 @@ int main(void)
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_respawn rsp;
-        struct sis_sstate sst;
         struct sis_sight sight;
         unsigned int a;
         uint32_t slot = A_MARB0;
@@ -6719,14 +6718,12 @@ int main(void)
         memset(atl_mem, 0, sizeof atl_mem);
         atl_mem[R_DIS] = 1;
         atl_rsp_init(&rsp);
-        memset(&sst, 0, sizeof sst);
         memset(&sight, 0, sizeof sight);
         sight.mem = atl_mem;
         sight.eaca = A_SIGHTB;
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;
         at.rsp = &rsp;
-        at.sst = &sst;
         at.sight = &sight;
         atl_scroll_stage(atl_mem);
         atl_mem[slot + 0x18] = 2;
@@ -6794,7 +6791,6 @@ int main(void)
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_respawn rsp;
-        struct sis_sstate sst;
         struct sis_sight sight;
         unsigned int a;
         uint32_t slot = A_MARB0;
@@ -6802,14 +6798,12 @@ int main(void)
         memset(atl_mem, 0, sizeof atl_mem);
         atl_mem[R_DIS] = 1;
         atl_rsp_init(&rsp);
-        memset(&sst, 0, sizeof sst);
         memset(&sight, 0, sizeof sight);
         sight.mem = atl_mem;
         sight.eaca = A_SIGHTB;
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;
         at.rsp = &rsp;
-        at.sst = &sst;
         at.sight = &sight;
         atl_scroll_stage(atl_mem);
         atl_mem[slot + 0x18] = 2;

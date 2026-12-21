@@ -362,10 +362,33 @@ int16_t sis_height(const struct sis_sight *t, uint16_t x,
 #define SIS_SIGHT_CUR_ADDR 0x40074Eu
 #define SIS_SIGHT_PARITY_ADDR 0x400988u
 
+/* `struct sis_sstate *st` STOOD HERE AND WAS A PORT INVENTION TWICE
+ * OVER, which is why it is a local now and not a parameter.
+ *
+ * ITS `cur` FIELD WAS WRITE-ONLY. Nothing in this file ever read it:
+ * the working pointer is the `cur` local below and the cell at $40074E
+ * takes it through SIS_OFF, so the field recorded a value no code
+ * consulted. Three callers set it to NULL and one copied it.
+ *
+ * AND NO CALLER NEEDS TO CARRY THE PARITY. The ROM has no such object
+ * - $264C0 puts $400988's address in the frame and works through it -
+ * and the carried value is never read on either side, because both
+ * recompute `(l6 ^ r) & 1` at the top of the row ($26902, and the
+ * assignment below) before any use. A fresh local and a carried cell
+ * are therefore indistinguishable to the game, which is what makes
+ * dropping the parameter a no-op rather than a change.
+ *
+ * STILL WRITE-THROUGH, AND THAT IS DELIBERATE. Both stores to the
+ * cells stay, because $19E42's row proved they belong in RAM. What
+ * does NOT happen is a read back: seeding the parity from $400988 at
+ * entry was tried and rejected, and the note at the store below has
+ * the reason - a cell the port only writes cannot confound a probe
+ * through it, and one it reads can. */
 void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
-               struct sis_sstate *st, const struct sis_sight *t)
+               const struct sis_sight *t)
 {
     const uint8_t *mem = t->mem;
+    int parity = 0;
     uint8_t *cur;
     int count;
     int s7base;
@@ -395,7 +418,7 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
      * disagreed with the ROM about. */
     at_put32(SIS_SIGHT_CUR_ADDR, SIS_OFF(cur));
     /* NOT SEEDED FROM THE CELL, and that was tried. Reading $400988
-     * into st->parity at entry is arguably the faithful thing - the ROM
+     * into parity at entry is arguably the faithful thing - the ROM
      * has no local, $264C0 puts that cell's address in the frame and
      * nothing initialises it - but it closed nothing, and it makes the
      * cell an INPUT, which cost a diagnosis: probing the write sequence
@@ -609,11 +632,11 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                          u16 = (uint16_t)(u16 << 1)) {
                         l6 = (uint16_t)(l6 + 1u);
                     }
-                    st->parity = (int)((l6 ^ (uint16_t)r) & 1u);
+                    parity = (int)((l6 ^ (uint16_t)r) & 1u);
                     /* THE PARITY IS A RAM CELL TOO - $264C0 puts
                      * $400988's address in the frame and the ROM works
                      * through it, so every change to it lands in RAM.
-                     * `st->parity` stays the working copy; this keeps
+                     * `parity` stays the working copy; this keeps
                      * the cell in step with it.
                      *
                      * A LONG, AND THE BOARD SAID SO: written as a word
@@ -623,12 +646,12 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                      * $400988 with the value in the last of them is a
                      * long, which is also what `int parity` is. */
                     at_put32(SIS_SIGHT_PARITY_ADDR,
-                             (uint32_t)st->parity);
+                             (uint32_t)parity);
                     s19 = (int16_t)((int16_t)l6 * 4 - t->scroll);
                 }
                 {
                     int16_t h = (int16_t)(sis_height(t, l6, (int16_t)r, 0,
-                                                      st->parity) - s19);
+                                                      parity) - s19);
 
                     if (s7 + 0x10 < (int)h) {
                         goto fallback;
@@ -695,11 +718,11 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                          * than the port's inline `s19 + 4`, which is the
                          * same arithmetic here and is spelled the ROM's
                          * way so the two read alike. */
-                        st->parity ^= 1;
+                        parity ^= 1;
                         at_put32(SIS_SIGHT_PARITY_ADDR,
-                                 (uint32_t)st->parity);
+                                 (uint32_t)parity);
                         h2 = sis_height(t, (uint16_t)(l6 + 1u),
-                                        (int16_t)r, 2, st->parity);
+                                        (int16_t)r, 2, parity);
                         i15 = (int)h2 - ((int)s19 + 4);
 
                         if ((int)local_c < i15 ||
@@ -714,7 +737,7 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                                 /* The flip happened on entry, where the
                                  * ROM puts it - see the note above.
                                  * This arm only READS it. */
-                                if (st->parity == 0) {
+                                if (parity == 0) {
                                     le = (int16_t)i15;
                                     se = h;
                                 }
@@ -763,8 +786,9 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
     }
 }
 
-void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
-              const struct sis_sight *t)
+/* `st` WAS A PURE PASS-THROUGH HERE, forwarded to sis_sight and
+ * touched by nothing in between, so it went with that routine's. */
+void sis_gate(uint8_t *slot, int primary, const struct sis_sight *t)
 {
     int16_t y;
 
@@ -772,7 +796,7 @@ void sis_gate(uint8_t *slot, int primary, struct sis_sstate *st,
     y = p_s16(slot + 0x20);
     if (-0x10 < y && y < 0x100) {
         slot[0x1C] = 1;
-        sis_sight(slot, primary ? 0 : 1, NULL, st, t);
+        sis_sight(slot, primary ? 0 : 1, NULL, t);
     }
 }
 

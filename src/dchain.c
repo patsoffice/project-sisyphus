@@ -603,12 +603,8 @@ static uint32_t dchain_pkpack(uint8_t *mem, uint32_t slot, uint32_t dst)
 void sis_150d0(uint8_t *mem, uint32_t slot,
                const struct sis_150d0 *t)
 {
-    struct sis_sstate st;
-
     dchain_pkpack(mem, slot, slot + 0x28u);
-    st.cur = NULL;
-    st.parity = 0;
-    sis_sight(mem + slot, 2, NULL, &st, t->sight);
+    sis_sight(mem + slot, 2, NULL, t->sight);
 }
 
 /* SIS_T789_ADDR AND SIS_F0F_ADDR STOOD HERE and are in records.h now,
@@ -725,16 +721,21 @@ void sis_1912c(void)
 void sis_19e42(uint8_t *mem, struct sis_f0f_rec *rec,
                const struct sis_19e42 *t)
 {
-    struct sis_sstate st;
     uint32_t slot = SIS_OFF(rec);
     int8_t cx = dchain_class(rd_be16(rec->h.pos_x));
     int8_t cy = dchain_class(rd_be16(rec->h.pos_y));
 
     dchain_pkpack(mem, slot, slot + SIS_F0F_AT(order));
     if ((cx == 0x39 || cx == 0x31 || cx == 0x29) && cy >= 0x34) {
-        st.cur = NULL;
-        st.parity = 0;
-        sis_sight((uint8_t *)rec, 3, (uint8_t *)rec, &st, t->sight);
+        /* THE PER-CALL RESET WENT WITH THE STRUCT. `st.cur = NULL;
+         * st.parity = 0;` stood here and is what rom3.c's note called
+         * the cause of this routine's divergence - our cursor
+         * restarting where the ROM's carries across in RAM. It is not
+         * the cause: both sides recompute the parity from `(l6 ^ r)`
+         * before every use, so the carried value is read by neither.
+         * See src/phys.c and oracle_effects.rhai's $19E42 note, which
+         * counts the remaining byte rather than reasoning about it. */
+        sis_sight((uint8_t *)rec, 3, (uint8_t *)rec, t->sight);
         return;
     }
     {

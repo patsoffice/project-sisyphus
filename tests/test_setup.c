@@ -142,7 +142,6 @@ static uint8_t *mem_image;
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
 static struct sis_pstate pst;
-static struct sis_sstate sst;
 static int16_t sums[128];
 static struct sis_wtables wt;
 
@@ -166,7 +165,6 @@ static void base_mem(uint16_t state)
     memset(slots, 0, sizeof slots);
     memset(list, 0, sizeof list);
     memset(&pst, 0, sizeof pst);
-    memset(&sst, 0, sizeof sst);
     memset(sums, 0, sizeof sums);
     pst.tx = 99;
     pst.ty = 99;
@@ -222,7 +220,6 @@ static void fill_setup(struct sis_setup *tp)
     t.d4 = d4;
     t.d5 = d5;
     t.scroll_ref = 0x200;
-    t.sst = &sst;
     t.sight = NULL;
     t.slots = slots;
     t.list = list;

@@ -2558,19 +2558,35 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  * sight-scan path, while ours writes three runs inside the record at
  * +$28, +$2E and +$34 that the ROM does not.
  *
- * THE CAUSE IS struct sis_sstate, A PORT INVENTION, and the two cells
- * the ROM wrote name it outright. phys.h says what its members are:
- * "the $40074E build cursor it advances three words at a time, and the
- * $400988 parity bit". Those are REAL RAM. sis_19e42 declares a local
- * sis_sstate and resets it per call, so our build cursor restarts where
- * the ROM's carries across in $40074E, the two scans emit a different
- * number of rows, and neither cell is ever written by us.
+ * THAT WAS DIAGNOSED AS struct sis_sstate AND THE DIAGNOSIS IS SPENT.
+ * The paragraph here used to say the cause was a port invention
+ * holding $40074E and $400988 in a local, and that the fix was to
+ * "move sis_sstate onto those two cells, which changes sis_sight's
+ * contract for every caller, so it is its own change". BOTH HALVES ARE
+ * DONE AND NEITHER CLOSED THE ROW:
+ *
+ *   - sis_sight has written both cells since the three fixes
+ *     oracle_effects.rhai lists, which took the row from 20 differing
+ *     bytes to 1. Those were the cells belonging in RAM at all, the
+ *     parity being a LONG, and the flip's position.
+ *   - struct sis_sstate itself is GONE now, and it cost nothing to
+ *     remove: `cur` was never read by anything and no caller needs to
+ *     carry the parity, because both sides recompute `(l6 ^ r) & 1`
+ *     per row before any use. A carried cell and a fresh local are
+ *     indistinguishable to the game.
+ *
+ * SO THE REMAINING BYTE IS NOT A STATE PROBLEM. It is $40098B's final
+ * resting value, ours 1 against the ROM's 0, because our inner loop
+ * reaches the parity path three times where the ROM reaches it six.
+ * The guard is instruction-exact - $26960..$26972 is
+ * `h >= local_c - $10` on sign-extended WORD operands and src/phys.c
+ * compares the same two the same way - so the divergence is upstream
+ * in `h`, which is sis_height's answer minus s19. ANYONE PICKING THIS
+ * UP SHOULD START IN sis_height, not here. project-sisyphus-zuc7
+ * carries it, and oracle_effects.rhai carries the write counts.
  *
  * NOT THE ARM TEST AND NOT THE RECORD TYPING, both of which were
- * checked against $19EAC..$19ED2 and the CT_ASSERTs. The fix has to
- * move sis_sstate onto those two cells, which changes sis_sight's
- * contract for every caller, so it is its own change.
- * project-sisyphus-zuc7 carries it.
+ * checked against $19EAC..$19ED2 and the CT_ASSERTs.
  *
  * The closures go with the shims, because an unreferenced static const
  * is -Werror here; records.h and dchain.c keep the typing, which

@@ -281,13 +281,12 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     sis_rscroll((struct sis_scroll_rec *)hd, 0);
     if (primary && mem[slot + 0x1Au] != 1 && mem[slot + 0x1Au] != 5)
         sis_orient((struct sis_player_rec *)(mem + slot));
-    {
-        struct sis_sstate sst;
-
-        sst.cur = d->sst.cur;
-        sst.parity = d->sst.parity;
-        sis_gate(mem + slot, primary, &sst, &d->sgt);
-    }
+    /* A DEAD COPY STOOD HERE. It copied `d->sst` into a local, handed
+     * the local to sis_gate, and threw the result away - so the
+     * shell's own copy was updated by nothing and read by nothing.
+     * struct sis_sstate is gone and sis_gate keeps the state in the
+     * two RAM cells the ROM uses. */
+    sis_gate(mem + slot, primary, &d->sgt);
     sis_tilt(hd);
     if (mem[slot + 0x36u] == 0) {
         int mc = shell_mode(mem[slot + 0x58u]);

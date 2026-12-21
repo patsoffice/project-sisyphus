@@ -264,7 +264,9 @@ struct sis_121b8 {
      * having been $15BD0's own player base and count word. */
     struct sis_spawn spn;
     struct sis_sight sgt;
-    struct sis_sstate sst;
+    /* `sst` was here and w121b8.c copied it into a local, handed the
+     * local to sis_gate and discarded it - updated by nothing, read by
+     * nothing. struct sis_sstate is gone; see src/phys.h. */
 };
 
 /* $1881C: marble gate leaf over the $401650 records.

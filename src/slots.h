@@ -113,7 +113,9 @@ struct sis_158cc {
     struct sis_mover mv;
     const struct sis_respawn *rsp;
     const struct sis_121b8 *shell;
-    struct sis_sstate *sst;
+    /* `sst` was here: sis_gate forwarded it to sis_sight and touched
+     * nothing, and sis_sight never read half of it. Both cells are
+     * RAM on the board; see src/phys.h. */
     const struct sis_sight *sight;
     struct sis_121b8_decline *declined;
 };
@@ -1983,7 +1985,7 @@ struct sis_setup {
     const int8_t *d4;
     const int8_t *d5;
     int16_t scroll_ref;
-    struct sis_sstate *sst;
+    /* `sst` was here too, for the one sis_gate call below. */
     const struct sis_sight *sight;
     struct sis_extent_head *slots;
     uint8_t *list;

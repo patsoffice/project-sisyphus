@@ -43,6 +43,31 @@ static uint16_t get16(const uint8_t *mem, uint32_t off)
     return (uint16_t)((uint16_t)((uint16_t)mem[off] << 8) | mem[off + 1]);
 }
 
+/* THE PARITY IS A RAM CELL AND THE TEST NOW READS IT THERE. These five
+ * cases used to assert on `struct sis_sstate`'s copy, which is gone -
+ * sis_sight keeps a local and writes $400988 through. Reading the cell
+ * is the better check anyway: it is what a board holds and what the
+ * effects oracle compares, where the port-side copy was neither.
+ *
+ * CLEARED BEFORE EACH CALL, which is what the `memset(&st, ...)` it
+ * replaces was for: the cell is written only on rows that reach the
+ * parity path, so without the clear a fixture that never reaches it
+ * would read the previous case's answer. */
+#define SGT_PARITY 0x400988u
+
+static void parity_clear(uint8_t *mem)
+{
+    put32(mem, SGT_PARITY, 0);
+}
+
+static int parity_now(const uint8_t *mem)
+{
+    return (int)((uint32_t)((uint32_t)mem[SGT_PARITY] << 24) |
+                 (uint32_t)((uint32_t)mem[SGT_PARITY + 1] << 16) |
+                 (uint32_t)((uint32_t)mem[SGT_PARITY + 2] << 8) |
+                 (uint32_t)mem[SGT_PARITY + 3]);
+}
+
 static void put_slot32(uint8_t *slot, uint32_t off, uint32_t v)
 {
     slot[off] = (uint8_t)(v >> 24);
@@ -182,7 +207,6 @@ int main(void)
     static int16_t sums[128];
     static uint8_t slot[0x100];
     struct sis_sight t;
-    struct sis_sstate st;
 
     if (mem == NULL) {
         printf("no memory for image\n");
@@ -219,25 +243,25 @@ int main(void)
     /* Fixture A: row-table normal emit, visibility kept. */
     base_tables(mem, sums, &t);
     base_slot(slot);
-    memset(&st, 0, sizeof st);
-    sis_sight(slot, 0, NULL, &st, &t);
+    parity_clear(mem);
+    sis_sight(slot, 0, NULL, &t);
     /* Emits land past the five cleared triplets, which is also
      * what the model vectors index. */
     check_trips("A normal emit", slot, 0x38 + 5 * 6, wantA, 3);
     check(slot[0x1C] == 9, "A keeps visibility");
-    check(st.parity == 0, "A parity");
+    check(parity_now(mem) == 0, "A parity");
 
     /* Gate on the fixture-A image: off-frame clears, on-frame
      * binds and scans. */
     base_slot(slot);
     put16(slot, 0x20, (uint16_t)-0x20);
-    memset(&st, 0, sizeof st);
-    sis_gate(slot, 1, &st, &t);
+    parity_clear(mem);
+    sis_gate(slot, 1, &t);
     check(slot[0x1C] == 0, "gate hides off-frame slot");
     base_slot(slot);
     put16(slot, 0x20, 0x50);
-    memset(&st, 0, sizeof st);
-    sis_gate(slot, 1, &st, &t);
+    parity_clear(mem);
+    sis_gate(slot, 1, &t);
     check(slot[0x1C] == 1, "gate shows on-frame slot");
     check(get16(slot, 0x38 + 5 * 6) == 0x77, "gate runs scan");
 
@@ -247,11 +271,11 @@ int main(void)
     put32(mem, 0x708, 0x810);
     sums[0] = 0x1100;
     base_slot(slot);
-    memset(&st, 0, sizeof st);
-    sis_sight(slot, 0, NULL, &st, &t);
+    parity_clear(mem);
+    sis_sight(slot, 0, NULL, &t);
     check_trips("B fallback emit", slot, 0x38 + 5 * 6, wantB, 3);
     check(slot[0x1C] == 0, "B clears visibility");
-    check(st.parity == 0, "B parity");
+    check(parity_now(mem) == 0, "B parity");
 
     /* Fixture C: slope-shaped emit, visibility kept. */
     sums[0] = 0x0FF1;
@@ -259,19 +283,19 @@ int main(void)
     put16(mem, 0x670, 0x200);
     put16(mem, 0x6B0, 0x30);
     base_slot(slot);
-    memset(&st, 0, sizeof st);
-    sis_sight(slot, 0, NULL, &st, &t);
+    parity_clear(mem);
+    sis_sight(slot, 0, NULL, &t);
     check_trips("C slope emit", slot, 0x38 + 5 * 6, wantC, 3);
     check(slot[0x1C] == 9, "C keeps visibility");
-    check(st.parity == 1, "C parity");
+    check(parity_now(mem) == 1, "C parity");
 
     /* Fixture D: kind 1 runs two rows then clears. */
     base_slot(slot);
-    memset(&st, 0, sizeof st);
-    sis_sight(slot, 1, NULL, &st, &t);
+    parity_clear(mem);
+    sis_sight(slot, 1, NULL, &t);
     check_trips("D kind-1 emit", slot, 0x38 + 5 * 6, wantD, 2);
     check(slot[0x1C] == 0, "D clears visibility");
-    check(st.parity == 1, "D parity");
+    check(parity_now(mem) == 1, "D parity");
 
     /* Fixture E: kind 2 through the referenced record. */
     put32(mem, 0x940, 0x950);
@@ -282,25 +306,25 @@ int main(void)
     base_slot(slot);
     slot[0x1C] = 7;
     put_slot32(slot, 0x58, 0x940);
-    memset(&st, 0, sizeof st);
-    sis_sight(slot, 2, NULL, &st, &t);
+    parity_clear(mem);
+    sis_sight(slot, 2, NULL, &t);
     check_trips("E referenced emit", slot, 0x2C + 5 * 6, wantE, 3);
     check(slot[0x1C] == 7, "E leaves visibility to caller");
-    check(st.parity == 0, "E parity");
+    check(parity_now(mem) == 0, "E parity");
 
     /* Gate early-outs: full house clears, mode 4 keeps. */
     base_slot(slot);
     put16(slot, 0x20, 0x50);
     slot[0x58] = 1;
     slot[0x59] = 0;
-    memset(&st, 0, sizeof st);
-    sis_gate(slot, 1, &st, &t);
+    parity_clear(mem);
+    sis_gate(slot, 1, &t);
     check(slot[0x1C] == 0, "gate clears on full record");
     base_slot(slot);
     put16(slot, 0x20, 0x50);
     slot[0x1A] = 4;
-    memset(&st, 0, sizeof st);
-    sis_gate(slot, 1, &st, &t);
+    parity_clear(mem);
+    sis_gate(slot, 1, &t);
     check(slot[0x1C] == 1, "gate keeps mode-4 visibility");
     check(get16(slot, 0x38) == 0, "gate skips scan on mode 4");
 
@@ -321,27 +345,27 @@ int main(void)
     base_slot(slot);
     put16(slot, 0x20, (uint16_t)-0x10);
     put16(slot, 0x38, 0x77);
-    memset(&st, 0, sizeof st);
-    sis_gate(slot, 1, &st, &t);
+    parity_clear(mem);
+    sis_gate(slot, 1, &t);
     check(get16(slot, 0x38) == 0x77 && slot[0x1C] == 0,
           "gate -$10 is outside: no scan, and +0x1C cleared");
     base_slot(slot);
     put16(slot, 0x20, (uint16_t)-0x0F);
     put16(slot, 0x38, 0x77);
-    memset(&st, 0, sizeof st);
-    sis_gate(slot, 1, &st, &t);
+    parity_clear(mem);
+    sis_gate(slot, 1, &t);
     check(get16(slot, 0x38) != 0x77, "gate -$F is inside: the scan runs");
     base_slot(slot);
     put16(slot, 0x20, 0xFF);
     put16(slot, 0x38, 0x77);
-    memset(&st, 0, sizeof st);
-    sis_gate(slot, 1, &st, &t);
+    parity_clear(mem);
+    sis_gate(slot, 1, &t);
     check(get16(slot, 0x38) != 0x77, "gate $FF is inside: the scan runs");
     base_slot(slot);
     put16(slot, 0x20, 0x100);
     put16(slot, 0x38, 0x77);
-    memset(&st, 0, sizeof st);
-    sis_gate(slot, 1, &st, &t);
+    parity_clear(mem);
+    sis_gate(slot, 1, &t);
     check(get16(slot, 0x38) == 0x77 && slot[0x1C] == 0,
           "gate $100 is outside: no scan, and +0x1C cleared");
 
@@ -355,8 +379,8 @@ int main(void)
     put16(slot, 0x20, 0x50);
     slot[0x58] = 1;
     slot[0x59] = 0;
-    memset(&st, 0, sizeof st);
-    sis_gate(slot, 0, &st, &t);
+    parity_clear(mem);
+    sis_gate(slot, 0, &t);
     check(slot[0x1C] == 1, "gate non-player skips the kind-0 guard");
 
     /* Direct height: pair path, then chain/ed62 path. */

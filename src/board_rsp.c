@@ -76,12 +76,14 @@ const struct sis_19baa board_19baa = {
 
 /* ---- $158CC's marble walk ---- */
 
-/* The dispatcher's working state for the sight scan. Mutable,
- * so .bss rather than ROM; the ROM threads the same pair
- * through its own registers. */
-struct sis_sstate sis_board_marb_sst;
+/* `sis_board_marb_sst` STOOD HERE, in .bss, holding the sight scan's
+ * two pieces of state for the dispatcher. The ROM holds them in RAM at
+ * $40074E and $400988 and sis_sight writes both; this object was the
+ * port's parallel copy, and its comment claiming the ROM "threads the
+ * same pair through its own registers" was the mistake - $264BA and
+ * $264C0 load the two CELLS' addresses. */
 
-/* And the witness for the one field this context cannot serve.
+/* The witness for the one field this context cannot serve.
  * See struct sis_121b8_decline. */
 struct sis_121b8_decline sis_board_shell_declined;
 
@@ -133,7 +135,6 @@ const struct sis_158cc board_158cc = {
     },
     .rsp = board_19baa.ground,
     .shell = NULL,
-    .sst = &sis_board_marb_sst,
     /* The object, not a reach into another context's innards: this
      * used to borrow board_19baa.a40.e42's embedded copy because the
      * macro left no object to name. */
