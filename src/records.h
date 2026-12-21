@@ -969,7 +969,28 @@ struct sis_player_rec {
      * names say which routine writes them. */
     uint8_t flag68;          /* +$68 */
     uint8_t flag69;          /* +$69 */
-    uint8_t unk_6A[4];
+    /* THE END-OF-LEVEL BONUS COUNT, IN THOUSANDS, and the name comes
+     * from what renders it rather than from what feeds it. $18A88 - the
+     * bonus screen - reads this WORD, clamps it at $63, renders the
+     * clamped count on one line and `count * $3E8` on another, and adds
+     * that product to a $4E20 base. 99 and 1000 are what make it a
+     * count of thousands rather than a score.
+     *
+     * FOUR READERS AND TWO WRITERS, all of them through a player record
+     * at the $E2 stride, so this is one field and not four coincidences
+     * at one offset:
+     *
+     *   $1924E   adds 3 for every enemy the marble snatches
+     *   $10870   adds 1 per tick while the count-up animates, five
+     *            times for the five it draws
+     *   $18A88   the bonus render above, twice
+     *   $1BBAA   gates its arm on `2 < this < 7`, which is to say the
+     *            screen after one snatch or two but not three
+     *
+     * Every one of them reaches it as a WORD; the two bytes after it
+     * are separate and still unnamed. */
+    uint8_t bonus_units[2];  /* +$6A */
+    uint8_t unk_6C[2];
     /* THE SAME NAVIGATION CURSOR THE MARBLE RECORD CARRIES, and the
      * name is deliberately the marble record's. $1815A walks the
      * attract script through a PLAYER record - both its callers,
@@ -1040,6 +1061,7 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, scr_y) == 0x20);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_x) == 0x2E);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_y) == 0x30);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, respawn_group) == 0x1D);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, bonus_units) == 0x6A);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, search_x) == 0x32);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, search_y) == 0x34);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);

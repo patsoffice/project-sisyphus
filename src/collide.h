@@ -244,7 +244,10 @@ struct sis_121b8 {
      * cross-call state beyond the RAM the scan itself
      * threads. */
     struct sis_caught cat;
-    struct sis_snatch snt;
+    /* `snt` was here and NOTHING OUTSIDE THE HOST TEST EVER FILLED IT -
+     * no board_* staging names a single member, so every live call read
+     * a zeroed struct. struct sis_snatch is gone; sis_snatch takes the
+     * player record and reaches its own cells. */
     /* `foe` was here and NOTHING EVER READ IT - w121b8.c does not
      * mention the name, and board_foefold stages only `.eef8`. It was
      * the third dead copy of struct sis_foe, which is gone now; see

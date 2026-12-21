@@ -314,6 +314,23 @@ let rows = [
         "name": "1BB28", "at": 0x1BB28, "shim": "rom3_1bb28",
         "from": 9040, "args": [0x401650],
     },
+    #{
+        /* The level-4 marble capture scan. Nine records, each one two
+         * byte tests and, past those, two absolute differences against
+         * the display pair - so the cost is the walk, and the walk runs
+         * to nine whether or not anything is in reach.
+         *
+         * 9620, NOT THE 9040 THE ROWS ABOVE USE, and the frame is the
+         * whole measurement. $19262 gates on the record's spawn_attr
+         * being 1 and at 9040 that byte is $0C, so the planted call
+         * returned in 185 ROM cycles having tested two things - a
+         * number that says nothing about the walk. A watch on $400033
+         * for the value 1 across the recording fires at 1801, 4930,
+         * 9615 and 9617; 9620 is inside the last window with the level
+         * word still 4 and all nine records live at $401890. */
+        "name": "1924E", "at": 0x1924E, "shim": "rom3_1924e",
+        "from": 9620, "args": [0x400018],
+    },
 ];
 
 let ONLY = "";

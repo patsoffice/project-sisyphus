@@ -1117,6 +1117,42 @@ let rows = [
         "probes": 40,
         "density": "36 probes from 7231, every call writing",
     },
+    #{
+        // $1924E, the level-4 marble capture scan. One player record,
+        // and when it takes something it writes the enemy record's mode,
+        // its two position longs, its sequence pointer, the facing work
+        // sis_facing does under it, and the catch tally plus the score
+        // pair on the marble - all of it below the floor.
+        //
+        // THE WINDOW IS THE WHOLE PROBLEM HERE and a census could not
+        // give it. `make census` reports entry from frame 179 with the
+        // hit counter capped, because every tick on every level enters
+        // the routine; the gate at $19258 then sends almost all of them
+        // straight back out. A row at 179 would have scanned attract and
+        // found nothing that writes.
+        //
+        // TWO WATCHES FOUND IT INSTEAD. A write watch on $400033 for the
+        // value 1 - the record's spawn_attr, which $19262 demands - fires
+        // at 1801, 4930, 9615 and 9617, and only the last pair lands with
+        // the level word at 4. Breaking on $192E2, the `move.b #2,(0x1a,
+        // A3)` inside the arm, then gives the frames a capture actually
+        // happens on: 9634, 9732 and 9842, roughly one per hundred
+        // frames. That is well inside the oracle's 300-frame miss bound,
+        // so the scan runs on from 9630 rather than stopping at the first
+        // quiet stretch.
+        //
+        // Left at 40 probes: the window supplies far fewer, and the row
+        // only fails on none at all.
+        "name": "1924E",
+        "at": 0x1924E,
+        "port": "sis_snatch",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 9630,
+        "probes": 40,
+        "density": "captures at 9634, 9732 and 9842; every other call" +
+                   " returns on the gate and writes nothing",
+    },
 ];
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was

@@ -138,6 +138,7 @@ int32_t rom3_17cb8(uint32_t rec, int32_t x, int32_t y, int32_t r);
 void rom3_2637a(uint32_t rec);
 void rom3_262b2(uint32_t rec);
 void rom3_1bb28(uint32_t rec);
+void rom3_1924e(uint32_t rec);
 void rom3_29cce(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
@@ -3498,4 +3499,23 @@ __attribute__((section(".rom3_shim"))) void rom3_262b2(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_1bb28(uint32_t rec)
 {
     sis_pubrec((const struct sis_row_rec *)ROM3_SLOT(rec));
+}
+
+/* $1924E: the level-4 marble capture scan.
+ *
+ * ONE ARGUMENT, A PLAYER RECORD, read at $19252 as
+ * `movea.l (0x18,SP),A2` - $18 because the prologue pushed five
+ * registers. +$1B is spawn_attr, +$6A is the catch tally that $19348
+ * bumps by three, and $19350/$1935C push A2 itself straight on to
+ * sis_award and sis_accum, so there is no slot offset and no `mem`.
+ *
+ * ALL NINE CONTEXT FIELDS WENT WITH IT, and six of them named cells
+ * the routine loads as immediates or the map already names: $400394
+ * at $19258, $401890 at $1926C, the $400690/$400692 display pair at
+ * $19292 and $192B0, the sound seam and the score-request flag. The
+ * last two, the award tables, had no reader in the body at all -
+ * sis_award and sis_accum reach their own. */
+__attribute__((section(".rom3_shim"))) void rom3_1924e(uint32_t rec)
+{
+    sis_snatch((struct sis_player_rec *)ROM3_SLOT(rec));
 }

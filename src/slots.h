@@ -1718,29 +1718,18 @@ void sis_seek(struct sis_t789_rec *rec);
  * negative modes do nothing (FUN_000194ba). */
 void sis_facing(struct sis_t789_rec *rec);
 
-/* Marble-capture tables: display block, level byte, enemy record
- * table, sound control bytes, accumulator flag, and the two
- * award tables (FUN_0001924e). */
-struct sis_snatch {
-    uint8_t *mem;
-    uint32_t disp;
-    uint32_t lvl;
-    uint32_t rec;
-    uint32_t dis;
-    uint32_t latch;
-    uint32_t accflag;
-    uint32_t t2;
-    uint32_t t3;
-};
-
-/* Marble capture: on level 4, let a catching marble take the
- * first live enemy record in reach. Mark that record caught,
- * refresh its animation, play the capture sound, count the catch
- * on the marble, and award score index 0xE plus 500 points
- * (FUN_0001924e). The caught record still gets fresh facing
- * behaviour; what changed is that sis_facing needs no context to give
- * it, so the second parameter is gone. */
-void sis_snatch(uint8_t *slot, const struct sis_snatch *t);
+/* Marble capture: on level 4, let a catching marble take EVERY live
+ * enemy record in reach. Mark each caught, refresh its animation, play
+ * the capture sound, count the catch on the marble, and award score
+ * index 0xE plus 500 points (FUN_0001924e).
+ *
+ * `struct sis_snatch` STOOD HERE and is gone. Its nine fields named
+ * the display block, the level word, the enemy record table, the two
+ * sound cells, the score-request flag and two award tables - and the
+ * routine reaches all of those as immediates or map constants, with
+ * the award tables belonging to sis_award and sis_accum rather than
+ * to this scan. See slots.c for the instruction citations. */
+void sis_snatch(struct sis_player_rec *rec);
 
 /* Marble-catch tables: sound control bytes, enemy record
  * table, display-global block, and level byte. */

@@ -201,7 +201,9 @@
 #define TEXTAB 0x1D60u
 #define EXTC 0x1D70u
 #define CATREC 0x1D94u
-#define SNTREC 0x1D9Cu
+/* SNTREC stood here: struct sis_snatch's `.rec`, and the one thing it
+ * ever proved was that the shell could point the snatch scan somewhere
+ * the ROM's own `movea.l #0x401890,A3` never would. */
 #define HOLREC 0x1DA4u
 #define ATTRC 0x1DACu
 #define SUPT0 0x1DB0u
@@ -538,16 +540,11 @@ static void base_121b8w(struct sis_121b8 *d)
     d->cat.rec = CATREC;
     d->cat.disp = DISP;
     d->cat.lvl = CNT394;
-    memset(&d->snt, 0, sizeof d->snt);
-    d->snt.mem = mem;
-    d->snt.lvl = CNT394;
-    d->snt.disp = DISP;
-    d->snt.rec = SNTREC;
-    d->snt.dis = DISQ;
-    d->snt.latch = LATCH;
-    d->snt.accflag = CNT39C;
-    d->snt.t2 = T2TAB;
-    d->snt.t3 = T3TAB;
+    /* No `snt`: sis_snatch takes the player record and reaches its own
+     * cells, so `struct sis_snatch` is gone. Nothing but this staging
+     * ever filled it - no board_* path wrote a member - so the nine
+     * values here were the only ones the port had seen, which is why
+     * the addresses in slots.c come from the disassembly instead. */
     /* No `foe`: sis_121b8's copy of struct sis_foe had no reader in
      * w121b8.c at all, so zeroing it and setting `mem` moved nothing. */
     memset(&d->hol, 0, sizeof d->hol);

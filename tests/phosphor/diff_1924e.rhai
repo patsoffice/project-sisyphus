@@ -1,6 +1,8 @@
 // diff_1924e.rhai - ROM-vs-C differential for the $1924E snatch
 // scan, ported as sis_snatch. Stages the level word, the marble
-// position and the nine acid records, calls the entry, then
+// position and the nine t789 records - NOT acid records, which is
+// what this line used to call them; they share a diff script with
+// diff_1937c.rhai, not a type - calls the entry, then
 // asserts the snatched record and the slot. Throws on mismatch.
 //
 // Usage:
@@ -30,8 +32,13 @@
 // 7 and 4 otherwise, and the test is |px - rec+$0C| < radius and
 // |py - rec+$10| < radius. A hit parks the record, sets its +$1A
 // to 2, plants a sequence pointer and sound by +$25, adds 3 to
-// the slot's +$6A, awards, accumulates 500 into +$BC and
-// RETURNS - one snatch per call.
+// the slot's +$6A, awards and accumulates 500 into +$BC - and
+// then CARRIES ON. This comment used to say "RETURNS - one snatch
+// per call" and that was wrong: $19364's stack adjust falls
+// through to the loop advance at $19368, so every record in reach
+// is taken in one call, each adding its own 3 and 500. ($14E92
+// does stop at its first catch, which is where the belief came
+// from; the two scans genuinely differ.)
 //
 // Scope. +$1C is asserted only for a +$25 of 9 or 7, where the
 // $192F8 branch writes it. $194BA, called just before at

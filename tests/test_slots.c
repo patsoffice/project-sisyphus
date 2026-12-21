@@ -5287,7 +5287,10 @@ int main(void)
          * catch, and scores index 0xE plus 500.
          *
          * THE BIG IMAGE, because scoring reaches sis_award, which reads
-         * sis_awarddelta and sis_awardlong where they really are. */
+         * sis_awarddelta and sis_awardlong where they really are - and
+         * now because sis_snatch itself names $400690, $400394 and the
+         * t789 base rather than taking them from a context. */
+#define SN_SLOT 0x400u
         uint8_t *mem = host_image();
         /* Field order follows the ROM offsets each column reads,
          * not packed layout; this struct is local test data,
@@ -5339,29 +5342,30 @@ int main(void)
         unsigned int i;
 
         for (i = 0; i < 8; i++) {
-            uint8_t *slot = mem + 0x400;
-            /* No struct sis_foe: sis_facing takes no context. `.rec`
-             * is the real t789 base, since sis_snatch's own walk has
-             * to agree with the one sis_collide does. */
-            struct sis_snatch s = { mem, 0x100, 0x500, F_T789,
-                                    0x10, 0x11, 0x300,
-                                    0x260, 0x280 };
+            uint8_t *slot = mem + SN_SLOT;
 
-            /* The low region only: the award tables live out at $23CD4
-             * and are restaged below, and clearing four megabytes per
-             * case would touch pages the calloc leaves alone. */
-            memset(mem, 0, 0x1000u);
-            mem[SIS_SCORE_REQUEST_ADDR] = 0;
+            /* THE REAL CELLS NOW, not a shim's choices: sis_snatch
+             * takes the record alone and reads $400394, $400690,
+             * $400692, $4003B8, $401C48, $40039C and the t789 base
+             * itself. The old struct pointed the first six at low
+             * scratch; staging them there would now test nothing. */
+            memset(slot, 0, sizeof(struct sis_player_rec));
             foe_tables(mem);
             award_tables(mem);
-            put16(mem, 0x500, rows[i].lvl);
+            put16(mem, SIS_LEVEL_ADDR, rows[i].lvl);
             slot[0x1B] = 1;
             slot[0x19] = 3;
             put16(slot, 0x6A, 0);
             put32(slot, 0xBC, 0);
-            mem[0x300] = 0;
-            put16(mem, 0x100 + 0x26, rows[i].p90);
-            put16(mem, 0x100 + 0x28, rows[i].p92);
+            mem[SIS_SCORE_REQUEST_ADDR] = 0;
+            /* A WORD: $158B0 tests the whole cell, so both bytes
+             * have to be clear for the sound to be allowed out. */
+            put16(mem, SIS_SND_DISABLE_ADDR, 0);
+            mem[SIS_SND_LATCH_ADDR] = 0;
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x),
+                  rows[i].p90);
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y),
+                  rows[i].p92);
             memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
             mem[F_T789 + 0x18] = rows[i].live;
             mem[F_T789 + 0x1A] = rows[i].mode;
@@ -5379,7 +5383,7 @@ int main(void)
                 put16(mem, r2 + 0x10, 200);
                 mem[r2 + 0x19] = 0x20;
             }
-            sis_snatch(slot, &s);
+            sis_snatch((struct sis_player_rec *)slot);
             check(mem[F_T789 + 0x1A] == rows[i].emode,
                   rows[i].tag);
             check(get32(mem, F_T789 + 0x1C) == rows[i].eseq,
@@ -5390,7 +5394,8 @@ int main(void)
                   rows[i].tag);
             check(mem[SIS_SCORE_REQUEST_ADDR] == rows[i].eflag,
                   rows[i].tag);
-            check(mem[0x11] == rows[i].elatch, rows[i].tag);
+            check(mem[SIS_SND_LATCH_ADDR] == rows[i].elatch,
+                  rows[i].tag);
         }
         /* The snatch does NOT end the scan: $19364's stack
          * adjust falls through to the loop advance, so every
@@ -5398,26 +5403,22 @@ int main(void)
          * own 3 to +0x6A and 500 to +0xBC. ($14E92 does stop at
          * its first catch, so the two scans differ.) */
         {
-            uint8_t *slot = mem + 0x400;
-            /* No struct sis_foe: sis_facing takes no context. `.rec`
-             * is the real t789 base, since sis_snatch's own walk has
-             * to agree with the one sis_collide does. */
-            struct sis_snatch s = { mem, 0x100, 0x500, F_T789,
-                                    0x10, 0x11, 0x300,
-                                    0x260, 0x280 };
+            uint8_t *slot = mem + SN_SLOT;
             unsigned int k;
 
-            memset(mem, 0, 0x1000u);
-            mem[SIS_SCORE_REQUEST_ADDR] = 0;
+            memset(slot, 0, sizeof(struct sis_player_rec));
             foe_tables(mem);
             award_tables(mem);
-            put16(mem, 0x500, 4);
+            put16(mem, SIS_LEVEL_ADDR, 4);
             slot[0x1B] = 1;
             slot[0x19] = 3;
             put16(slot, 0x6A, 0);
             put32(slot, 0xBC, 0);
-            put16(mem, 0x100 + 0x26, 102);
-            put16(mem, 0x100 + 0x28, 203);
+            mem[SIS_SCORE_REQUEST_ADDR] = 0;
+            put16(mem, SIS_SND_DISABLE_ADDR, 0);
+            mem[SIS_SND_LATCH_ADDR] = 0;
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), 102);
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), 203);
             memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
             for (k = 0; k < 3; k++) {
                 uint32_t r = F_T789 + k * SIS_T789_STRIDE;
@@ -5429,7 +5430,7 @@ int main(void)
                 put16(mem, r + 0x10u, 200);
                 mem[r + 0x19u] = 0x20;
             }
-            sis_snatch(slot, &s);
+            sis_snatch((struct sis_player_rec *)slot);
             check(mem[F_T789 + 0x1A] == 2, "take all 0");
             check(mem[F_T789 + SIS_T789_STRIDE + 0x1A] == 2,
                   "take all 1");

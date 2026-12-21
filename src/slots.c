@@ -3109,53 +3109,87 @@ void sis_facing(struct sis_t789_rec *rec)
     }
 }
 
-/* THE `f` PARAMETER IS GONE: it was a struct sis_foe for sis_facing,
- * which takes no context now. Its own `t` stays. */
-void sis_snatch(uint8_t *slot, const struct sis_snatch *t)
+/* NO CONTEXT AND NO `mem`: struct sis_snatch's nine fields are gone,
+ * and the ROM names every cell they were carrying. $19258 is
+ * `cmp.w (0x00400394).l,D0w` for the level word and $1926C is
+ * `movea.l #0x401890,A3` for the enemy record table - both IMMEDIATES
+ * inside the routine, so no caller ever chose them. $19292 and $192B0
+ * are `move.w (0x00400690).l` and `(0x00400692).l`, which is the
+ * display block's pub_x/pub_y pair, and the sound seam and the
+ * score-request cell are map constants too.
+ *
+ * `t2` and `t3` WERE ALREADY DEAD - the two award tables they named
+ * had no reader left in the body at all, because $19352 and $1935E
+ * hand the record to sis_award and sis_accum and those two reach
+ * their own tables. The staging confirms it from the other side:
+ * NOTHING OUTSIDE THE HOST TEST EVER FILLED `.snt`. $121B8's
+ * container declares it, w121b8.c passes it, and no board_* staging
+ * writes a single member - so every live call was reading a zeroed
+ * struct, and the test's own values were the only ones the port had
+ * ever seen. The addresses above come from the disassembly, not from
+ * tests/test_collide.c.
+ *
+ * THE ARGUMENT IS THE PLAYER RECORD, not a slot: A2 is the caller's
+ * pointer, +$1B is spawn_attr, +$6A is bonus_units, and $19350/$1935C
+ * push A2 itself to sis_award and sis_accum.
+ *
+ * NO -O2 HERE, AND IT WAS MEASURED BOTH WAYS: 1.08x at the default and
+ * 1.22x at -O2, 4279 cycles against 4805 on the ROM's 3929. -O2 makes
+ * this one WORSE, which is the opposite of the t789 walk next door, so
+ * the attribute is left off deliberately rather than forgotten.
+ *
+ * THE 350 CYCLES THAT REMAIN ARE NOT THE LOOP. The generated advance
+ * is three instructions against the ROM's five, and the two absolute
+ * differences are shorter too; what costs is sis_sound, which performs
+ * the delivery now and reaches $23C through bios_perform, and that
+ * saves ten registers around the JSR where the ROM's $158AC just
+ * jumps. Every substituted routine that raises a sound pays it. */
+void sis_snatch(struct sis_player_rec *rec)
 {
-    uint8_t *mem = t->mem;
     uint8_t i;
 
     /* $19258 compares the $400394 WORD against 4, not its high
      * byte - same read as sis_holes and sis_caught. */
-    if (setup_u16(mem, t->lvl) != 4u || slot[0x1B] != 1)
+    if (at_u16(SIS_LEVEL_ADDR) != 4u || rec->h.spawn_attr != 1)
         return;
     for (i = 0; i < 9; i++) {
-        uint32_t r = t->rec + (uint32_t)i * 0x28u;
+        uint32_t r = SIS_T789_BASE + (uint32_t)i * SIS_T789_STRIDE;
         uint16_t ux;
         uint16_t uy;
         uint8_t c;
 
-        if (mem[r + 0x18u] == 0 || mem[r + 0x1Au] == 2)
+        if (at_b(r + 0x18u) == 0 || at_b(r + 0x1Au) == 2)
             continue;
-        c = mem[r + 0x25u] == 7 ? 5 : 4;
-        ux = (uint16_t)((int16_t)setup_u16(mem, t->disp + SIS_DISP_AT(pub.pub_x)) -
-                        (int16_t)setup_u16(mem, r + 0x0Cu));
+        c = at_b(r + 0x25u) == 7 ? 5 : 4;
+        ux = (uint16_t)((int16_t)at_u16(SIS_DISPBLOCK_ADDR +
+                                        SIS_DISP_AT(pub.pub_x)) -
+                        (int16_t)at_u16(r + 0x0Cu));
         if ((int16_t)ux < 0)
             ux = (uint16_t)(0u - ux);
-        uy = (uint16_t)((int16_t)setup_u16(mem, t->disp + SIS_DISP_AT(pub.pub_y)) -
-                        (int16_t)setup_u16(mem, r + 0x10u));
+        uy = (uint16_t)((int16_t)at_u16(SIS_DISPBLOCK_ADDR +
+                                        SIS_DISP_AT(pub.pub_y)) -
+                        (int16_t)at_u16(r + 0x10u));
         if ((int16_t)uy < 0)
             uy = (uint16_t)(0u - uy);
         if (ux >= c || uy >= c)
             continue;
-        mem[r + 0x1Au] = 2;
-        setup_put32(mem, r, 0);
-        setup_put32(mem, r + 4, 0);
-        sis_facing((struct sis_t789_rec *)(mem + r));
-        if (mem[r + 0x25u] == 9) {
-            setup_put32(mem, r + 0x1Cu, 0x00021EFEu);
-            sis_sound(t->dis, t->latch, 0x5C);
-        } else if (mem[r + 0x25u] == 7) {
-            setup_put32(mem, r + 0x1Cu, 0x00021F7Au);
-            sis_sound(t->dis, t->latch, 0x5B);
+        *SIS_AT(r + 0x1Au) = 2;
+        at_put32(r, 0);
+        at_put32(r + 4, 0);
+        sis_facing((struct sis_t789_rec *)SIS_AT(r));
+        if (at_b(r + 0x25u) == 9) {
+            at_put32(r + 0x1Cu, 0x00021EFEu);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x5C);
+        } else if (at_b(r + 0x25u) == 7) {
+            at_put32(r + 0x1Cu, 0x00021F7Au);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x5B);
         } else {
-            sis_sound(t->dis, t->latch, 0x5A);
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x5A);
         }
-        setup_put16(slot, 0x6A,
-                    (uint16_t)((int16_t)setup_u16(slot, 0x6A) + 3));
-        sis_award((struct sis_player_rec *)slot, 0xE);
-        sis_accum((struct sis_player_rec *)slot, 500, t->accflag);
+        wr_be16(rec->bonus_units,
+                (uint16_t)((int16_t)rd_be16(rec->bonus_units) + 3));
+        sis_award(rec, 0xE);
+        sis_accum(rec, 500, SIS_SCORE_REQUEST_ADDR);
         /* No early exit: $19364's stack adjust falls through to
          * the loop advance at $19368, so every record in range
          * snatches in one call, each adding its own 3 to +0x6A
