@@ -37,6 +37,7 @@ struct sis_t789_rec;
  * phys.h. */
 struct sis_respawn;
 struct sis_121b8;
+struct sis_row_rec;
 struct sis_1bb08;
 struct sis_150d0;
 struct sis_spawn;
@@ -1855,10 +1856,14 @@ int32_t sis_26b66(int32_t v);
  * instruction literals in the display block. */
 void sis_pubsplit(void);
 
-/* Publish record: publish a record position, then quantize
+/* Publish record: publish a row record's tile pair, then quantize
  * (FUN_0001bb28). The block is the one display block, so `disp`
- * went with sis_pubsplit's. */
-void sis_pubrec(uint8_t *mem, uint32_t rec);
+ * went with sis_pubsplit's.
+ *
+ * A ROW RECORD, and the offsets settle it: $1BB2C and $1BB3A read +$4
+ * and +$5, which records.h names tile_x and tile_y on struct
+ * sis_row_rec and asserts there. `mem` went with them. */
+void sis_pubrec(const struct sis_row_rec *rec);
 
 /* Publish request tables: display block, request longs,
  * height word, queue and award table, the p92 identity,

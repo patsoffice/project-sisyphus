@@ -306,6 +306,14 @@ let rows = [
         "name": "262B2", "at": 0x262B2, "shim": "rom3_262b2",
         "from": 9040, "args": [0x400018],
     },
+    #{
+        /* The row-record publish. $401650 is the 36-record block on a
+         * $10 stride that $18714 and $187D0 fill, so record 0 is the
+         * argument. Two byte reads, two shifts and the quantize - the
+         * shortest of the publish family. */
+        "name": "1BB28", "at": 0x1BB28, "shim": "rom3_1bb28",
+        "from": 9040, "args": [0x401650],
+    },
 ];
 
 let ONLY = "";

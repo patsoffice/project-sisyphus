@@ -3548,14 +3548,32 @@ void sis_pubsplit(void)
             (uint16_t)((x & 7) <= (y & 7) ? 1 : 0));
 }
 
-void sis_pubrec(uint8_t *mem, uint32_t rec)
+/* `mem` IS GONE AND THE RECORD IS A ROW RECORD. $1BB2C and $1BB3A read
+ * `move.b (0x4,A0)` and `(0x5,A0)` off the one pointer on the frame,
+ * sign-extend each through ext.w and shift left 3 - and records.h
+ * already calls those two bytes tile_x and tile_y, at exactly +$4 and
+ * +$5 of struct sis_row_rec, with a CT_ASSERT on each. The caller
+ * agrees from the other side: sis_spawn3 fills +$4 and +$5 from its t8
+ * and t9 tables before calling, on a $10 stride, which is this record's
+ * size.
+ *
+ * THE SHIFT IS WHY THE BYTES ARE SIGNED. `ext.w` then `asl.w #3`
+ * means a tile at $F0 publishes as a negative pixel coordinate, which
+ * is what puts a row off the left edge rather than at $780. */
+/* -O2 AND A LARGE WIN FOR THREE STATEMENTS: 0.91x to 0.61x, 351
+ * cycles down to 237 against the ROM's 383. The gain is not in the
+ * arithmetic, which is two byte reads and two shifts - it is that -O2
+ * INLINES sis_pubsplit into this, removing a call and letting the
+ * publish words it writes be reused by the quantize that reads them
+ * back. sis_pubsplit measured no gain on its own; the win only exists
+ * where the two meet. */
+__attribute__((optimize("O2")))
+void sis_pubrec(const struct sis_row_rec *rec)
 {
-    setup_put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x),
-                (uint16_t)(int16_t)((int16_t)(int8_t)mem[rec + 4u]
-                                    << 3));
-    setup_put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y),
-                (uint16_t)(int16_t)((int16_t)(int8_t)mem[rec + 5u]
-                                    << 3));
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x),
+             (uint16_t)(int16_t)((int16_t)(int8_t)rec->tile_x << 3));
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y),
+             (uint16_t)(int16_t)((int16_t)(int8_t)rec->tile_y << 3));
     sis_pubsplit();
 }
 
@@ -3697,7 +3715,7 @@ void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
                 }
                 mem[rec + 4u] = mem[t->t8 + i];
                 mem[rec + 5u] = mem[t->t9 + i];
-                sis_pubrec(mem, rec);
+                sis_pubrec((const struct sis_row_rec *)(mem + rec));
                 setup_put16(mem, rec + 6u,
                             setup_u16(mem, t->t11 + i * 2u));
             }

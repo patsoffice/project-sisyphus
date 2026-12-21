@@ -1101,6 +1101,22 @@ let rows = [
         // Same single call and the same teeth result as $262B2 above.
         "density": "1 call in frame 943",
     },
+    #{
+        // $1BB28, the row-record publish. One pointer, and it writes
+        // the publish pair plus the quantize's five - all seven in the
+        // display block, far below the floor - on every call, so no
+        // density problem.
+        //
+        // Movie-only, first entered at frame 7231.
+        "name": "1BB28",
+        "at": 0x1BB28,
+        "port": "sis_pubrec",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 7231,
+        "probes": 40,
+        "density": "36 probes from 7231, every call writing",
+    },
 ];
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was

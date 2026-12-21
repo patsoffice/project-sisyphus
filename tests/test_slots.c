@@ -5965,7 +5965,7 @@ int main(void)
         sis_host_image = mem;
         mem[0x404] = 10;
         mem[0x405] = 20;
-        sis_pubrec(mem, 0x400);
+        sis_pubrec((const struct sis_row_rec *)(mem + 0x400));
         check(get16(mem, px) == 0x50, "pub recx");
         check(get16(mem, py) == 0xA0, "pub recy");
         check(get16(mem, tx) == 0x0A, "pub rectile");

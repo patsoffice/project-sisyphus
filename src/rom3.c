@@ -137,6 +137,7 @@ void rom3_1b9cc(uint32_t rec, int32_t flag);
 int32_t rom3_17cb8(uint32_t rec, int32_t x, int32_t y, int32_t r);
 void rom3_2637a(uint32_t rec);
 void rom3_262b2(uint32_t rec);
+void rom3_1bb28(uint32_t rec);
 void rom3_29cce(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
@@ -3481,4 +3482,20 @@ __attribute__((section(".rom3_shim"))) void rom3_2637a(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_262b2(uint32_t rec)
 {
     sis_rfind((const struct sis_player_rec *)ROM3_SLOT(rec));
+}
+
+/* $1BB28: publish a row record's tile pair, then quantize.
+ *
+ * ONE POINTER AND TWO BYTES OFF IT. $1BB28 reads the pointer from the
+ * frame and $1BB2C and $1BB3A take `move.b (0x4,A0)` and `(0x5,A0)`,
+ * each sign-extended and shifted left 3 - so it is a struct
+ * sis_row_rec, whose tile_x and tile_y records.h already asserts at
+ * exactly those offsets. sis_spawn3 agrees from the caller's side: it
+ * fills +$4 and +$5 from its t8 and t9 tables on a $10 stride.
+ *
+ * `disp` WENT EARLIER, with sis_pubsplit's argument: the quantize
+ * below it names all seven of its cells itself. */
+__attribute__((section(".rom3_shim"))) void rom3_1bb28(uint32_t rec)
+{
+    sis_pubrec((const struct sis_row_rec *)ROM3_SLOT(rec));
 }
