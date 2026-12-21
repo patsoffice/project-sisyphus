@@ -569,6 +569,12 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
      * and $1CD00 still take the respawn context, and it goes when
      * $25BAE does. */
     const struct sis_respawn *r = d->t.rsp;
+    /* THE RECORD, ONCE, for the reason sis_121b8 holds one: fourteen
+     * call sites in here cast `mem + slot` to the shared prefix -
+     * sis_rbab2 five times, sis_rprox seven and the rest - and the
+     * cast said nothing after the first. The kind-specific calls keep
+     * their own, because they want a kind. */
+    struct sis_rec_head *hd = (struct sis_rec_head *)(mem + slot);
     int16_t g690 = at_s16(CL_PUB_X);
     int16_t g692 = at_s16(CL_PUB_Y);
     int16_t g694 = at_s16(CL_NORM);
@@ -664,7 +670,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
 
                 if (mem[ent + 0x18u] == 1 &&
                     mem[ent + 0x58u] == 0x0Au) {
-                    sis_2648c((struct sis_rec_head *)(mem + slot));
+                    sis_2648c(hd);
                     cl_put32(mem, slot + 4u, 0);
                     cl_put32(mem, slot, 0);
                     break;
@@ -894,19 +900,19 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 break;
             }
             if (!cl_isplayer((struct sis_marble_rec *)(mem + slot))) {
-                sis_killslot((struct sis_rec_head *)(mem + slot), 1, 1);
+                sis_killslot(hd, 1, 1);
                 break;
             }
             mem[slot + 0x36u] = 0;
             mem[slot + 0x59u] = 0x12u;
             cl_put32(mem, slot, 0x40000u);
             cl_put32(mem, slot + 4u, 0);
-            prox = sis_rprox(mem, slot, 0x20C, 0x264, 0x70);
+            prox = sis_rprox(hd, 0x20C, 0x264, 0x70);
             pick = prox != 0 ? 0x204 : 0x20C;
             cl_put32(mem, slot + 0x0Cu,
                       (uint32_t)((int32_t)pick << 16));
             cl_put32(mem, slot + 0x10u, 0x2640000u);
-            sis_rbab2((const struct sis_rec_head *)(mem + slot));
+            sis_rbab2(hd);
             gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
@@ -932,12 +938,12 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x59u] = 0x12u;
             cl_put32(mem, slot, 0);
             cl_put32(mem, slot + 4u, 0x40000u);
-            prox = sis_rprox(mem, slot, 0x29C, 0x2E4, 0x70);
+            prox = sis_rprox(hd, 0x29C, 0x2E4, 0x70);
             pick = prox != 0 ? 0x2DC : 0x2E4;
             cl_put32(mem, slot + 0x0Cu, 0x29C0000u);
             cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
-            sis_rbab2((const struct sis_rec_head *)(mem + slot));
+            sis_rbab2(hd);
             gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
@@ -1075,12 +1081,12 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x59u] = 0x12u;
             cl_put32(mem, slot, 0);
             cl_put32(mem, slot + 4u, 0xFFFC0000u);
-            prox = sis_rprox(mem, slot, 0x26C, 0x254, 0x70);
+            prox = sis_rprox(hd, 0x26C, 0x254, 0x70);
             pick = prox != 0 ? 0x25C : 0x254;
             cl_put32(mem, slot + 0x0Cu, 0x26C0000u);
             cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
-            sis_rbab2((const struct sis_rec_head *)(mem + slot));
+            sis_rbab2(hd);
             gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
@@ -1128,18 +1134,18 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             rr = sis_rand(&st, 2);
             at_put16(SIS_RNG_ADDR, st);
             if (rr == 0) {
-                prox = sis_rprox(mem, slot, 0x2AC, 0x2B0,
+                prox = sis_rprox(hd, 0x2AC, 0x2B0,
                                  0x70);
                 pick = prox != 0 ? 0x2DC : 0x2AC;
             } else {
-                prox = sis_rprox(mem, slot, 0x2DC, 0x2B0,
+                prox = sis_rprox(hd, 0x2DC, 0x2B0,
                                  0x70);
                 pick = prox != 0 ? 0x2AC : 0x2DC;
             }
             cl_put32(mem, slot + 0x0Cu,
                       (uint32_t)((int32_t)pick << 16));
             cl_put32(mem, slot + 0x10u, 0x2B00000u);
-            sis_rbab2((const struct sis_rec_head *)(mem + slot));
+            sis_rbab2(hd);
             gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             cl_put32(mem, CL_UNK_0C, (uint32_t)gnd);
@@ -1175,18 +1181,18 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             rr = sis_rand(&st, 2);
             at_put16(SIS_RNG_ADDR, st);
             if (rr == 0) {
-                prox = sis_rprox(mem, slot, 0xF0, 0x140,
+                prox = sis_rprox(hd, 0xF0, 0x140,
                                  0x70);
                 pick = prox != 0 ? 0x100 : 0x140;
             } else {
-                prox = sis_rprox(mem, slot, 0xF0, 0x100,
+                prox = sis_rprox(hd, 0xF0, 0x100,
                                  0x70);
                 pick = prox != 0 ? 0x140 : 0x100;
             }
             cl_put32(mem, slot + 0x0Cu, 0xF00000u);
             cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
-            sis_rbab2((const struct sis_rec_head *)(mem + slot));
+            sis_rbab2(hd);
             gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];

@@ -134,6 +134,7 @@ int32_t rom3_1cd00(uint32_t rec, uint32_t drv, int32_t idx);
 void rom3_1bab2(uint32_t rec);
 void rom3_1bb08(uint32_t rec);
 void rom3_1b9cc(uint32_t rec, int32_t flag);
+int32_t rom3_17cb8(uint32_t rec, int32_t x, int32_t y, int32_t r);
 void rom3_29cce(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
@@ -3421,3 +3422,31 @@ __attribute__((section(".rom3_shim"))) void rom3_1b9cc(uint32_t rec,
  * FOR. $2BC5C is the only routine in the inventory that qualifies.
  * The port stays, with its own host vectors and 1.00x measured; the
  * entry stays Atari's. */
+
+/* $17CB8: the proximity scan over the three record arrays.
+ *
+ * FOUR LONGS AND THE FIRST ONE IS AN IDENTITY. $17CBC reads it whole
+ * into D4 and $17CDA is `cmpa.l D4,A1`, which is the routine's ONLY
+ * use of it: the player walk skips the entry whose address matches and
+ * no field of the record is ever read. So the port takes a bare
+ * struct sis_rec_head * - enough to say which kinds may be passed,
+ * without claiming the routine looks inside one.
+ *
+ * THE OTHER THREE ARE LOW WORDS of pushed longs - $17CC0 and $17CC4
+ * read `move.w (0x26,SP)` and `(0x2a,SP)` - so the shim takes longs
+ * and the port narrows, which is where the ROM narrows.
+ *
+ * TWELVE CALL SITES, the most of any candidate, and no context at all:
+ * the three arrays were always this routine's own, reached as
+ * $400018 on the player stride, sis_marbrec on the marble stride and
+ * sis_cells + $866 on $60 for the four type-4 records. The five
+ * context fields those used to arrive as went when the map named
+ * them. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_17cb8(uint32_t rec,
+                                                          int32_t x,
+                                                          int32_t y,
+                                                          int32_t r)
+{
+    return sis_rprox((const struct sis_rec_head *)ROM3_SLOT(rec),
+                     (int)(int16_t)x, (int)(int16_t)y, (int)(int16_t)r);
+}

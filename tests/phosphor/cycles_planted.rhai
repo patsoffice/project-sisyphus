@@ -279,6 +279,17 @@ let rows = [
         "name": "1B9CC", "at": 0x1B9CC, "shim": "rom3_1b9cc",
         "from": 9040, "args": [0x400018, 0],
     },
+    #{
+        /* The proximity scan, and its cost is the WALK: up to 25
+         * players, 2 marbles and 4 type-4 records, each a status byte
+         * and a position pair. Player slot 0 is the identity argument,
+         * which the walk skips - so this times the full sweep rather
+         * than an early hit. The point is far enough from everything
+         * that no record matches, which is the expensive path and the
+         * one worth measuring. */
+        "name": "17CB8", "at": 0x17CB8, "shim": "rom3_17cb8",
+        "from": 9040, "args": [0x400018, 0x7FFF, 0x7FFF, 0x180],
+    },
 ];
 
 let ONLY = "";

@@ -1018,6 +1018,47 @@ let rows = [
         "probes": 40,
         "density": "40 probes from 1700, every call writing",
     },
+    #{
+        // $17CB8, the proximity scan, and THE ROW THAT MADE `answer`
+        // EXIST. Four arguments, the first an identity - $17CDA's
+        // `cmpa.l D4,A1` is the only use the routine makes of it, so
+        // the walk skips itself and reads no field.
+        //
+        // IT WRITES ONLY ON A HIT, to sis_prox_idx, a witness cell
+        // nothing reads back. And probe_entry answers twelve entries
+        // ALL IN FRAME 943, the respawn moment, with nothing after -
+        // so the one window it has is one where the walk never
+        // matches, and a write-only oracle saw 25 calls and counted no
+        // probes. There was no second window to find; the fix had to
+        // be to the gate.
+        //
+        // WHAT THE ANSWER BUYS, AND WHAT IT DOES NOT. The mechanism is
+        // teeth-tested: `+ 1` on the shim's return fails all twelve
+        // probes with "0 bytes differ, answer $0 against $1", so the
+        // comparison is wired and a wrong return path cannot hide.
+        //
+        // BUT ALL TWELVE ANSWER ZERO, and four further breaks could
+        // not change that - dropping the self-skip, `<=` for `<` on
+        // the radius, a 4x radius, and widening the early-exit bound
+        // from 3 to 300. At frame 943 the records are not live yet, so
+        // the walk finds nothing to test and the answer is 0 whatever
+        // the arithmetic does. THIS ROW CHECKS THE RETURN PATH AND THE
+        // SHIM'S MARSHALLING, not the walk.
+        //
+        // The walk is covered instead by cycles_planted, which plants
+        // the full sweep - 707 ROM cycles against our 705 - and by the
+        // host vectors, which drive all three arrays and each of the
+        // 1, 2, 4 and 0 answers.
+        "name": "17CB8",
+        "at": 0x17CB8,
+        "port": "sis_rprox",
+        "nargs": 4,
+        "answer": true,
+        "movie": "all_levels",
+        "from": 943,
+        "probes": 12,
+        "density": "12 calls in frame 943, all answering 0, none writing",
+    },
 ];
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was
@@ -1276,6 +1317,13 @@ let ran = 0;
 for r in rows {
     if ONLY != "" && r.name != ONLY { continue; }
     ran += 1;
+    // OPTIONAL, AND OFF BY DEFAULT. A row that sets `answer` has its
+    // D0 compared as well as its writes, and a call that wrote nothing
+    // still counts as a probe - which is the only way a routine whose
+    // whole effect is its return value can be covered here. Rows
+    // without it behave exactly as before.
+    let WANT_ANSWER = false;
+    if r.answer != () { WANT_ANSWER = r.answer; }
     let m = open_lenient("marblemadness", SET);
     m.load_elf(ELF);
     // THE WITNESS IS BUILT ON THE TRACE, so this is not optional:
@@ -1393,8 +1441,23 @@ for r in rows {
 
         let rom_fx = final_state(w);
         let rom_n = witness(w);
+        // THE ANSWER, FOR ROWS THAT DECLARE ONE. The run stopped AT the
+        // return address, so D0 holds what the routine is handing back.
+        // Captured before the rewind below, which discards it.
+        let rom_d0 = if WANT_ANSWER { m.regs(0)["D0"] } else { 0 };
 
-        if rom_n == 0 {
+        // A WRITE-LESS CALL IS STILL A PROBE WHEN THE ANSWER IS THE
+        // EFFECT. $17CB8 is the case that forced this: twelve calls,
+        // all in frame 943, every one of them missing and so writing
+        // nothing to sis_prox_idx - yet each returns 1, 2, 4 or 0, and
+        // a walk that tested the wrong array would answer differently.
+        // Without this the routine has no row at all, and the same was
+        // true of every `int32_t` port over a record.
+        //
+        // A ROW WITHOUT `answer` IS UNCHANGED, which matters: the
+        // write-less skip is what keeps a vacuous window from reading
+        // as agreement, and thirty-five rows depend on it.
+        if rom_n == 0 && !WANT_ANSWER {
             // A call that did nothing is not a probe. Rewind, let the
             // ROM's own run stand, and look for the next one.
             m.restore(base);
@@ -1418,12 +1481,27 @@ for r in rows {
             "max_frames": 300,
         });
         let our_fx = final_state(c);
+        let our_d0 = if WANT_ANSWER { m.regs(0)["D0"] } else { 0 };
 
         probes += 1;
         let d = diff_state(rom_fx, our_fx);
-        if d.len() != 0 {
+        // THE ANSWER IS COMPARED AS A WORD, because that is the width
+        // the ROM's callers test: $17CB8's result reaches `tst.w` and
+        // the high half of D0 is whatever the routine last left there.
+        // Comparing the long would report a difference in bits no
+        // caller reads.
+        let ans_bad = WANT_ANSWER &&
+                      (rom_d0 & 0xFFFF) != (our_d0 & 0xFFFF);
+        if d.len() != 0 || ans_bad {
+            let why = if ans_bad {
+                ", answer $" + (rom_d0 & 0xFFFF).to_hex() + " against $" +
+                (our_d0 & 0xFFFF).to_hex()
+            } else {
+                ""
+            };
             fails.push(r.name + " probe " + probes + " args " + args +
-                       ", " + d.len() + " bytes differ\n      " + joined(d));
+                       ", " + d.len() + " bytes differ" + why +
+                       (if d.len() != 0 { "\n      " + joined(d) } else { "" }));
         } else {
             agreed += 1;
         }

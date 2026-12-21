@@ -318,7 +318,8 @@ static void v_prox(void)
     mem[BASE0 + 0x18] = 1;
     put16(mem, BASE0 + 0x0C, 0x0010);
     put16(mem, BASE0 + 0x10, 0x0020);
-    check(sis_rprox(mem, SLOT + 0xE2, 0x10, 0x20, 0x180) == 1,
+    check(sis_rprox((const struct sis_rec_head *)(mem + SLOT + 0xE2),
+               0x10, 0x20, 0x180) == 1,
           "p0 one");
     check(get32(mem, IDX) == 0, "p0 idx");
 
@@ -327,7 +328,8 @@ static void v_prox(void)
     mem[R2B + 0x18] = 1;
     put16(mem, R2B + 0x0C, 0x0030);
     put16(mem, R2B + 0x10, 0x0040);
-    check(sis_rprox(mem, SLOT, 0x30, 0x40, 0x180) == 2,
+    check(sis_rprox((const struct sis_rec_head *)(mem + SLOT),
+               0x30, 0x40, 0x180) == 2,
           "p0b two");
 
     fresh();
@@ -335,12 +337,14 @@ static void v_prox(void)
     mem[R3B + 2 * 0x60 + 0x18] = 1;
     put16(mem, R3B + 2 * 0x60 + 0x0C, 0x0050);
     put16(mem, R3B + 2 * 0x60 + 0x10, 0x0060);
-    check(sis_rprox(mem, SLOT, 0x50, 0x60, 0x180) == 4,
+    check(sis_rprox((const struct sis_rec_head *)(mem + SLOT),
+               0x50, 0x60, 0x180) == 4,
           "p0c four");
 
     fresh();
     base_respawn(&t);
-    check(sis_rprox(mem, SLOT, 0x10, 0x20, 0x180) == 0,
+    check(sis_rprox((const struct sis_rec_head *)(mem + SLOT),
+               0x10, 0x20, 0x180) == 0,
           "p0d none");
 }
 

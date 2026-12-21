@@ -157,8 +157,13 @@ void sis_rcaba(void);
  * FIVE FIELDS LEFT AT ONCE and all three arrays are the routine's
  * own: $400396 and $400018 for the players, sis_marbrec for the two
  * marbles, and sis_cells + $866 for the four type-4 records. `idx`
- * is sis_prox_idx, the witness cell it writes and nothing reads. */
-int sis_rprox(const uint8_t *mem, uint32_t slot, int x, int y, int r);
+ * is sis_prox_idx, the witness cell it writes and nothing reads.
+ *
+ * `mem` AND THE SLOT ARE GONE. The arrays were always reached
+ * absolutely, and the record is an IDENTITY rather than a subject:
+ * $17CDA's `cmpa.l D4,A1` is the only use its first argument has, so
+ * the walk skips itself and reads no field of it. */
+int sis_rprox(const struct sis_rec_head *self, int x, int y, int r);
 
 /* Publish entry: snapshot the record point into the display block and
  * rebuild the extents when the tile it lands on moves (FUN_0001BAB2).

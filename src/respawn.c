@@ -108,10 +108,9 @@ static int16_t rsp_wrap(int v)
 
 /* Proximity metric: max + 3 * (min >> 3) on the word-wrapped
  * scaled gaps, compared unsigned against the radius. */
-static int rsp_hit(const uint8_t *mem, uint32_t q, int x, int y,
-                   uint32_t r)
+static int rsp_hit(uint32_t q, int x, int y, uint32_t r)
 {
-    int16_t dx = (int16_t)(uint16_t)(rsp_u16(mem, q + 0x0C) - (uint16_t)x);
+    int16_t dx = (int16_t)(uint16_t)(at_u16(q + 0x0C) - (uint16_t)x);
     int16_t dy;
     uint16_t ax;
     uint16_t ay;
@@ -121,7 +120,7 @@ static int rsp_hit(const uint8_t *mem, uint32_t q, int x, int y,
         dx = (int16_t)(-(int32_t)dx);
     if ((uint16_t)dx >> 3 > 3)
         return 0;
-    dy = (int16_t)(uint16_t)(rsp_u16(mem, q + 0x10) - (uint16_t)y);
+    dy = (int16_t)(uint16_t)(at_u16(q + 0x10) - (uint16_t)y);
     if (dy < 0)
         dy = (int16_t)(-(int32_t)dy);
     if ((uint16_t)dy >> 3 > 3)
@@ -142,38 +141,57 @@ static int rsp_hit(const uint8_t *mem, uint32_t q, int x, int y,
  * board_rsp's `.foes` - and `idx` is the witness cell this commit
  * named sis_prox_idx. Each array keeps its own stride because each is
  * a different record type; records.h asserts all three sizes. */
-/* `mem` IS CONST NOW, which it could not be before: the only write
- * this routine made through it was the index, and that goes to
- * sis_prox_idx absolutely. Everything left is a read. */
-int sis_rprox(const uint8_t *mem, uint32_t slot, int x, int y, int r)
+/* `mem` IS GONE AND THE RECORD IS A TYPE. Every array here was already
+ * this routine's own and reached absolutely; `mem` survived only as
+ * the base for the status byte and the position pair, which at_b and
+ * at_u16 reach the same way.
+ *
+ * THE RECORD IS AN IDENTITY AND NOTHING ELSE, which is the unusual
+ * part and the reason the argument is a bare prefix pointer. $17CDA is
+ * `cmpa.l D4,A1` and that is the ONLY use the routine makes of its
+ * first argument: it walks the player array and skips the one entry
+ * whose address matches, so no field of it is ever read. Taking a
+ * struct sis_rec_head * says which kinds may be passed without
+ * claiming the routine looks inside one.
+ *
+ * $17CBC reads it as a long and $17CC0, $17CC4 and the fourth read the
+ * LOW WORDS of three more pushed longs, which is why the shim's x, y
+ * and r are int32_t and narrow here. */
+/* 0.99x planted - 707 ROM cycles against our 705 - and -O2 WAS
+ * MEASURED AND REJECTED at 719, fourteen cycles worse. Three short
+ * counted loops over absolute bases is a shape -Os already does well;
+ * -O2 unrolls the status test and pays for it in the common case,
+ * which is an early miss rather than a sweep to the end. */
+int sis_rprox(const struct sis_rec_head *self, int x, int y, int r)
 {
     unsigned int n = at_u16(SIS_NSLOTS_ADDR);
+    uint32_t me = SIS_OFF(self);
     unsigned int i;
     uint32_t q;
 
     for (i = 0; i < n; i++) {
         q = SIS_SLOTS_ADDR + i * SIS_PLAYER_STRIDE;
-        if (q == slot || mem[q + 0x18] == 0)
+        if (q == me || at_b(q + 0x18) == 0)
             continue;
-        if (rsp_hit(mem, q, x, y, (uint32_t)r)) {
+        if (rsp_hit(q, x, y, (uint32_t)r)) {
             at_put32(SIS_PROX_IDX_ADDR, i);
             return 1;
         }
     }
     for (i = 0; i < 2; i++) {
         q = SIS_MARBREC_ADDR + i * SIS_MARBLE_STRIDE;
-        if (mem[q + 0x18] == 0)
+        if (at_b(q + 0x18) == 0)
             continue;
-        if (rsp_hit(mem, q, x, y, (uint32_t)r)) {
+        if (rsp_hit(q, x, y, (uint32_t)r)) {
             at_put32(SIS_PROX_IDX_ADDR, i);
             return 2;
         }
     }
     for (i = 0; i < 4; i++) {
         q = SIS_CELLS_ADDR + 0x866u + i * 0x60u;
-        if (mem[q + 0x18] == 0)
+        if (at_b(q + 0x18) == 0)
             continue;
-        if (rsp_hit(mem, q, x, y, (uint32_t)r)) {
+        if (rsp_hit(q, x, y, (uint32_t)r)) {
             at_put32(SIS_PROX_IDX_ADDR, i);
             return 4;
         }
@@ -456,7 +474,8 @@ void sis_rnear(const uint8_t *mem, uint32_t slot)
                 m = (int32_t)xq + 3 * (int32_t)(uint16_t)(xp >> 3);
             else
                 m = (int32_t)xp + 3 * (int32_t)(uint16_t)(xq >> 3);
-            if (sis_rprox(mem, slot, (int)(p->tile_x * 8u + 4u),
+            if (sis_rprox((const struct sis_rec_head *)(mem + slot),
+                          (int)(p->tile_x * 8u + 4u),
                           (int)(p->tile_y * 8u + 4u), 0x180) == 0 &&
                 m < best) {
                 at_put32(SIS_RESPAWN_X_ADDR,
@@ -497,7 +516,8 @@ void sis_rfind(const uint8_t *mem, uint32_t slot)
     if (u5 != 0)
         u5 = (uint8_t)(u5 - 1u);
     for (; p != first - 1; p--) {
-        if (sis_rprox(mem, slot, (int)(p->tile_x * 8u + 4u),
+        if (sis_rprox((const struct sis_rec_head *)(mem + slot),
+                      (int)(p->tile_x * 8u + 4u),
                       (int)(p->tile_y * 8u + 4u), 0x180) == 0 &&
             p->attr == u5) {
             at_put32(SIS_RESPAWN_X_ADDR,
