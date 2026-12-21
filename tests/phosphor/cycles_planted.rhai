@@ -251,6 +251,25 @@ let rows = [
         "name": "29CCE", "at": 0x29CCE, "shim": "rom3_29cce",
         "from": 9040, "args": [0x400018],
     },
+    #{
+        /* The publish entry. Player slot 0, the record $251DE and
+         * $29CCE both hand it. COSTED HERE RATHER THAN BY ab_cycles
+         * because the branch that dominates it - sis_rcaba, run only
+         * when the quantize moved the tile the point sits on - fires
+         * on whether the slot crossed an eight-unit boundary this
+         * frame, so two machines timing their own calls would not be
+         * timing the same work. From one snapshot both sides see the
+         * same tile pair and resolve the compare the same way. */
+        "name": "1BAB2", "at": 0x1BAB2, "shim": "rom3_1bab2",
+        "from": 9040, "args": [0x400018],
+    },
+    #{
+        /* The same publish without the Z word or the rebuild, so this
+         * one is the straight line: three word moves and the
+         * quantize. Same record, for a comparable reading. */
+        "name": "1BB08", "at": 0x1BB08, "shim": "rom3_1bb08",
+        "from": 9040, "args": [0x400018],
+    },
 ];
 
 let ONLY = "";

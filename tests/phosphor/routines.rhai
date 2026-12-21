@@ -777,40 +777,79 @@ fn routines(AT, LEN) {
         "warmup": 370,
         "answer": false
     },
+    /* $1BB50 HAD A ROW AND IT RETIRED WHEN ITS CALLERS MIGRATED.
+     * The row compared the two publish words before and the five
+     * derived words after - tile indices, sub-tiles and the slope
+     * flag - and it was a good one: 29 of 40 calls from frame 374
+     * left the block different from the call before even though the
+     * point itself sat still at $8C,$8C, the first call of each frame
+     * answering $FFFF where the later ones answer $11.
+     *
+     * IT CANNOT PAIR NOW. $1BAB2 and $1BB08 are substituted, so in
+     * ROM3 they reach the quantize as a C call to sis_pubsplit and
+     * never enter rom3_1bb50. Its other two callers, $1BB28 and
+     * $17934, are not substituted and would still arrive through the
+     * patched entry - but neither is called in the measured window,
+     * which is why ab_sub reports the substituted set never reaching
+     * the shim at all. docs/board-instruments.md carries the general
+     * case under "Why ab_sub rows retire".
+     *
+     * WHAT COVERS IT NOW: the two rows below, which reach the
+     * quantize through the same C call the board takes and witness
+     * its five outputs, and cycles_planted, which costs both. */
     #{
-        // $1BB50 splits the published point into tile indices and
-        // sub-tiles. Zero arguments; the quantize block is an
-        // instruction literal, sis_quantize in the map.
+        // $1BAB2 publishes a record's point into the display block
+        // and rebuilds the height block when the quantize moved the
+        // tile the point lands on.
         //
-        // The two publish words are read before and the five derived
-        // words after, all at fixed addresses, so `inputs` and `after`
-        // carry the whole comparison. Reading the inputs matters here
-        // beyond the usual: 29 of 40 calls left the block different
-        // from the call before even though the point itself sat still
-        // at $8C,$8C, the first call of each frame answering $FFFF
-        // where the later ones answer $11. Whatever drives that is the
-        // same on both machines, and pairing the inputs with the
-        // outputs is what keeps a divergence in it from reading as a
-        // wrong answer.
-        "name": "1BB50",
-        "control": 0x1BB50,
-        "port": "sis_pubsplit",
-        "nargs": 0,
-        /* The publish words. Named off sis_dispblock, which replaced
-           sis_pubblock: the offsets are $16 larger because that cell's
-           base was invented $16 low, and the ADDRESSES are unchanged -
-           $400690 and $400692, as before. */
-        "inputs": [[AT.sis_dispblock + 0x26, 2],
-                   [AT.sis_dispblock + 0x28, 2]],
+        // ONE STACK ARGUMENT, the record, and it reads only pos_x,
+        // pos_y and ground - the shared prefix - so `before` covers
+        // $0C through $17 and nothing else. The six cells it writes
+        // are instruction literals, hence `after` rather than
+        // `outputs`: the three publish words, then the five the
+        // quantize derives from them.
+        //
+        // IT CAN STILL PAIR, unlike the $1BB50 row above, because
+        // four of its six callers are Atari's - $1B9CC, $2591A,
+        // $259B4 and $251DE - and each of those still JSRs the
+        // patched entry. $15A12 and $29CCE are substituted and reach
+        // the port directly.
+        //
+        // THE HEIGHT BLOCK IS DELIBERATELY NOT WITNESSED. sis_rcaba
+        // writes sixteen words from $401C28 and ab_sub's reader
+        // overflows on a window wider than a few bytes. This row
+        // INHERITED the rebuild's coverage, though: substituting
+        // $1BAB2 took the last Atari caller off $1CABA and retired
+        // that row, and the eight cells below move only on the calls
+        // where the rebuild ran.
+        "name": "1BAB2",
+        "control": 0x1BAB2,
+        "port": "sis_rbab2",
+        "nargs": 1,
+        "inputs": [],
+        "before": [[0, 12, 0x0C]],
         "outputs": [],
-        /* tile indices, sub-tiles, and the slope flag */
-        "after": [[AT.sis_dispblock + 0x2C, 2], [AT.sis_dispblock + 0x2E, 2],
-                  [AT.sis_dispblock + 0x34, 2], [AT.sis_dispblock + 0x36, 2],
-                  [AT.sis_dispblock + 0x38, 2]],
-        // First fire is frame 374, from the census.
+        /* the publish triple, then the quantize's five */
+        "after": [[AT.sis_dispblock + 0x26, 2], [AT.sis_dispblock + 0x28, 2],
+                  [AT.sis_dispblock + 0x2A, 2], [AT.sis_dispblock + 0x2C, 2],
+                  [AT.sis_dispblock + 0x2E, 2], [AT.sis_dispblock + 0x34, 2],
+                  [AT.sis_dispblock + 0x36, 2], [AT.sis_dispblock + 0x38, 2]],
+        // Same first fire as the quantize it calls, frame 374.
         "warmup": 370,
         "answer": false
     },
+    /* $1BB08 HAS NO ROW, AND ATTRACT IS WHY. A row was written and
+     * withdrawn: it reported ZERO CALLS ON BOTH SIDES by frame 430,
+     * so there was nothing to pair rather than anything to disagree
+     * about. Its callers are the level-3 spawner $186AC and $19A40,
+     * neither of which attract reaches, and its third caller $17346
+     * is substituted and reaches the port directly.
+     *
+     * WHAT COVERS IT: cycles_planted, which costs it at 0.85x from a
+     * planted call because planting does not need reach, and the
+     * $1BAB2 row above, which exercises the same quantize through the
+     * same C call - the two routines differ only in the Z publish and
+     * the rebuild. */
     #{
         // $12D6E answers the first drive record whose +$18 byte is
         // clear, or -1. THE ROUTINE THAT PROVES SIS_PLACE: it could not
@@ -1517,7 +1556,6 @@ fn routines(AT, LEN) {
         "warmup": 370,
         "answer": true
     },
-    #{
         // $1CABA: rebuild the four corner extents over the terrain
         // tables. NO ARGUMENTS and no answer - every address in it is
         // an immediate, so there is nothing on the frame to read.
@@ -1580,26 +1618,25 @@ fn routines(AT, LEN) {
         // of breaks aimed at the corner-select arm all PASSED and read
         // as "not reached" until the uniform output said which arm to
         // aim at instead.
-        "name": "1CABA",
-        "control": 0x1CABA,
-        "port": "sis_rcaba",
-        "nargs": 0,
-        /* the two extent words s is built from, and the record pointer
-           whose +$18 bounds it */
-        "inputs": [[AT.sis_dispblock + 0x2C, 2],
-                   [AT.sis_dispblock + 0x2E, 2],
-                   [AT.sis_lvlrec, 4]],
-        "before": [],
-        "outputs": [],
-        /* the whole written span as longs, plus the long below it */
-        "after": [[AT.sis_cells + 0x1188, 4],
-                  [AT.sis_cells + 0x118C, 4], [AT.sis_cells + 0x1190, 4],
-                  [AT.sis_cells + 0x1194, 4], [AT.sis_cells + 0x1198, 4],
-                  [AT.sis_cells + 0x119C, 4], [AT.sis_cells + 0x11A0, 4],
-                  [AT.sis_cells + 0x11A4, 4], [AT.sis_cells + 0x11A8, 4]],
-        "warmup": 370,
-        "answer": false
-    },
+        // AND THE ROW RETIRED WHEN $1BAB2 MIGRATED. Everything above
+        // is what it measured and what the teeth found while it ran;
+        // it is kept because the arm analysis is the expensive part
+        // and the next instrument for this routine starts from it.
+        //
+        // $1CABA HAS EXACTLY TWO CALLERS, $1BAB2 and $1CC62, and both
+        // are substituted now - $1CC62 already was, $1BAB2 joined it.
+        // So in ROM3 the rebuild is a direct C call from inside the
+        // image and rom3_1caba is never entered, which is what ab_sub
+        // reports. docs/board-instruments.md has the general case
+        // under "Why ab_sub rows retire".
+        //
+        // WHAT COVERS IT NOW: the $1BAB2 row, whose witnessed cells
+        // move only when this routine runs, and diff_1cc62.rhai,
+        // which plants the other caller with rebuild set. The host
+        // vectors cover the four arms.
+        /* The row stood here, witnessing the two extent words s is
+           built from plus the level record pointer, and the whole
+           written span from sis_cells + $1188 as nine longs. */
     #{
         // $28468: the diagnostic mode's input handler, and THE ONLY ROW
         // DRIVEN BY A RECORDING. It is entered in no other session -

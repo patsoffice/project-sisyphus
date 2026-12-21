@@ -495,7 +495,13 @@ static int32_t run_foefree(void)
 #define Z_LV0 0x3A00u
 #define Z_LIDX 0x3A18u
 #define Z_PTR 0x3A1Au
-#define Z_DISP 0x3A1Eu
+/* THE REAL PUBLISH BASE, which was $3A1E. sis_pubsplit's seven cells
+ * are instruction literals, so the quantize writes $400690 through
+ * $4006A2 whatever a fixture stages; pointing the readers at a block
+ * of our own would split the publish from the routines that read it.
+ * The +$10, +$16 and +$22 displacements below are unchanged - they
+ * are offsets from the publish base either way. */
+#define Z_DISP (SIS_DISPBLOCK_ADDR + 0x16u)
 #define Z_C38 0x3A46u
 #define Z_C42 0x3A48u
 #define Z_C36 0x3A4Au
@@ -537,7 +543,7 @@ static int32_t run_foefree(void)
 #define Z_VAR 0x3B4Eu
 #define Z_PTR2 0x3B52u
 
-static struct sis_1bb08 pub1bb;
+/* `pub1bb` STOOD HERE. sis_1bb08 takes a record and nothing else. */
 static struct sis_150d0 pack150;
 static struct sis_sight sight;
 static struct sis_respawn rsp;
@@ -550,10 +556,8 @@ static void base_foeplace(void)
     memset(&rsp, 0, sizeof rsp);
     memset(&spawn, 0, sizeof spawn);
     memset(&hbox, 0, sizeof hbox);
-    memset(&pub1bb, 0, sizeof pub1bb);
     memset(&pack150, 0, sizeof pack150);
     memset(&sight, 0, sizeof sight);
-    rsp.disp = Z_DISP;
     rsp.g690 = Z_DISP + 0x10u;
     rsp.g692 = Z_DISP + 0x12u;
     rsp.g694 = Z_DISP + 0x14u;
@@ -573,9 +577,6 @@ static void base_foeplace(void)
     rsp.stp0 = Z_STP;
     rsp.stp1 = Z_STP;
     rsp.extb = Z_OUT;
-    pub1bb.g690 = Z_DISP + 0x10u;
-    pub1bb.g692 = Z_DISP + 0x12u;
-    pub1bb.disp = Z_DISP;
     sight.mem = mem_image;
     sight.eaba = Z_EABA;
     sight.eabf = Z_EABF;
@@ -633,7 +634,6 @@ static void run_foeplace(int c1, int c2)
     t.free_tab = J_TAB;
     t.foe_base = J_BASE;
     t.seq_addr = Z_SEQ;
-    t.pub = &pub1bb;
     t.rsp = &rsp;
     t.pack = &pack150;
     t.spawn = &spawn;
@@ -821,7 +821,8 @@ static void run_1778(void)
 #define P_LIDX 0x3758u
 #define P_PTR 0x375Au
 #define P_PTR2 0x375Eu
-#define P_DISP 0x3762u
+/* The real publish base again; see Z_DISP. This was $3762. */
+#define P_DISP (SIS_DISPBLOCK_ADDR + 0x16u)
 #define P_C38 0x378Au
 #define P_C42 0x378Cu
 #define P_C36 0x378Eu
@@ -855,7 +856,6 @@ static void base_place(void)
     memset(&rsp, 0, sizeof rsp);
     memset(&spawn, 0, sizeof spawn);
     memset(&hbox, 0, sizeof hbox);
-    rsp.disp = P_DISP;
     rsp.g690 = P_DISP + 0x10u;
     rsp.g692 = P_DISP + 0x12u;
     rsp.g694 = P_DISP + 0x14u;
@@ -2019,13 +2019,12 @@ static void check_region(const char *label, uint32_t base,
 static struct sis_respawn q_rsp_m;
 static struct sis_spawn q_spn_m;
 static struct sis_ext_tables q_hbox_m;
-static struct sis_1bb08 q_pub_f;
+/* `q_pub_f` and `q_pub_g` STOOD HERE, both struct sis_1bb08. */
 static struct sis_respawn q_rsp_f;
 static struct sis_sight q_sight_f;
 static struct sis_150d0 q_pk_f;
 static struct sis_spawn q_spn_f;
 static struct sis_ext_tables q_hbox_f;
-static struct sis_1bb08 q_pub_g;
 static struct sis_respawn q_rsp_g;
 /* `q_mv_g` IS GONE with struct sis_acidmove - all four of its fields
  * were callees' own, and the player base and count it staged were
@@ -2067,19 +2066,16 @@ static void base_qcy(void)
     memset(&q_rsp_m, 0, sizeof q_rsp_m);
     memset(&q_spn_m, 0, sizeof q_spn_m);
     memset(&q_hbox_m, 0, sizeof q_hbox_m);
-    memset(&q_pub_f, 0, sizeof q_pub_f);
     memset(&q_rsp_f, 0, sizeof q_rsp_f);
     memset(&q_sight_f, 0, sizeof q_sight_f);
     memset(&q_pk_f, 0, sizeof q_pk_f);
     memset(&q_spn_f, 0, sizeof q_spn_f);
     memset(&q_hbox_f, 0, sizeof q_hbox_f);
-    memset(&q_pub_g, 0, sizeof q_pub_g);
     memset(&q_rsp_g, 0, sizeof q_rsp_g);
     memset(&q_spn_g, 0, sizeof q_spn_g);
     memset(&q_hbox_g, 0, sizeof q_hbox_g);
     memset(&q_spn_s, 0, sizeof q_spn_s);
     memset(&q_hbox_s, 0, sizeof q_hbox_s);
-    q_rsp_m.disp = P_DISP;
     q_rsp_m.g690 = P_DISP + 0x10u;
     q_rsp_m.g692 = P_DISP + 0x12u;
     q_rsp_m.g694 = P_DISP + 0x14u;
@@ -2108,7 +2104,6 @@ static void base_qcy(void)
     q_spn_m.btab = P_BT;
     /* Same as the P-image above: 1, 0 moved to the call, and the rest
      * of struct sis_kill followed it out of existence. */
-    q_rsp_f.disp = Z_DISP;
     q_rsp_f.g690 = Z_DISP + 0x10u;
     q_rsp_f.g692 = Z_DISP + 0x12u;
     q_rsp_f.g694 = Z_DISP + 0x14u;
@@ -2128,9 +2123,6 @@ static void base_qcy(void)
     q_rsp_f.stp0 = Z_STP;
     q_rsp_f.stp1 = Z_STP;
     q_rsp_f.extb = Z_OUT;
-    q_pub_f.g690 = Z_DISP + 0x10u;
-    q_pub_f.g692 = Z_DISP + 0x12u;
-    q_pub_f.disp = Z_DISP;
     q_sight_f.mem = mem_image;
     q_sight_f.eaba = Z_EABA;
     q_sight_f.eabf = Z_EABF;
@@ -2147,9 +2139,6 @@ static void base_qcy(void)
     q_spn_f.spawn = Z_SSP;
     q_spn_f.send = Z_SSP + 0x0Eu;
     q_spn_f.btab = Z_BT;
-    q_pub_g.g690 = Z_DISP + 0x10u;
-    q_pub_g.g692 = Z_DISP + 0x12u;
-    q_pub_g.disp = Z_DISP;
     q_rsp_g = q_rsp_f;
     /* No pack: sis_1778e reaches its three cells absolutely now. */
     q_hbox_g.f07a = Q_18M;
@@ -2306,7 +2295,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.foe.free_tab = J_TAB;
     t.foe.foe_base = J_BASE;
     t.foe.seq_addr = Z_SEQ;
-    t.foe.pub = &q_pub_f;
     t.foe.rsp = &q_rsp_f;
     t.foe.pack = &q_pk_f;
     t.foe.spawn = &q_spn_f;
@@ -2320,7 +2308,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.acid.t66 = Q_GTERM;
     t.acid.t6a = Q_GTERM;
     t.acid.t82 = Q_GTERM;
-    t.acid.pub = &q_pub_g;
     t.acid.ground = &q_rsp_g;
     t.acid.spawn = &q_spn_g;
     t.acid.unq = Q_GQ;

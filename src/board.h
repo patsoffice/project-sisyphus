@@ -97,8 +97,6 @@ extern const struct sis_respawn sis_board_respawn;
         .latch = 0x401C48u, /* our stand-in sound latch */              \
         .cnt75c = 0x40075Cu, /* $129D6 flavor-6 */                      \
         .clr75e = 0x40075Eu, /* $129D0 */                               \
-        /* Never read in script.c; display convention. */               \
-        .disp = SIS_DISPBLOCK_ADDR + 0x16u,                             \
         .base = 0x400018u,  /* $12AE6 */                                \
         .nslots = 0x400396u, /* $12B4C */                               \
         .stab = 0x1EF5Au,   /* $12D1C opcode $12 */                     \

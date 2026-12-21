@@ -26,7 +26,6 @@
 #define LATCH 0x78u
 #define CNT75C 0x72u
 #define CLR75E 0x73u
-#define DISP 0x200u
 #define W44A 0x280u
 #define W456 0x284u
 #define W44E 0x288u
@@ -129,7 +128,6 @@ static void base_script(struct sis_script *t)
     t->latch = LATCH;
     t->cnt75c = CNT75C;
     t->clr75e = CLR75E;
-    t->disp = DISP;
     t->base = BASE;
     t->nslots = NSLOTS;
     t->stab = STAB;

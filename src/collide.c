@@ -863,7 +863,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             cl_put32(mem, slot + 0x0Cu,
                       (uint32_t)((int32_t)pick << 16));
             cl_put32(mem, slot + 0x10u, 0x2640000u);
-            sis_rbab2(mem, slot, r);
+            sis_rbab2((const struct sis_rec_head *)(mem + slot));
             gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
@@ -894,7 +894,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             cl_put32(mem, slot + 0x0Cu, 0x29C0000u);
             cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
-            sis_rbab2(mem, slot, r);
+            sis_rbab2((const struct sis_rec_head *)(mem + slot));
             gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
@@ -1037,7 +1037,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             cl_put32(mem, slot + 0x0Cu, 0x26C0000u);
             cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
-            sis_rbab2(mem, slot, r);
+            sis_rbab2((const struct sis_rec_head *)(mem + slot));
             gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
@@ -1095,7 +1095,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             cl_put32(mem, slot + 0x0Cu,
                       (uint32_t)((int32_t)pick << 16));
             cl_put32(mem, slot + 0x10u, 0x2B00000u);
-            sis_rbab2(mem, slot, r);
+            sis_rbab2((const struct sis_rec_head *)(mem + slot));
             gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             cl_put32(mem, CL_UNK_0C, (uint32_t)gnd);
@@ -1142,7 +1142,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             cl_put32(mem, slot + 0x0Cu, 0xF00000u);
             cl_put32(mem, slot + 0x10u,
                       (uint32_t)((int32_t)pick << 16));
-            sis_rbab2(mem, slot, r);
+            sis_rbab2((const struct sis_rec_head *)(mem + slot));
             gnd = sis_rground(0);
             cl_put32(mem, slot + 0x14u, (uint32_t)gnd);
             mem[slot + 0x58u] = mem[rec + 0x1Fu];

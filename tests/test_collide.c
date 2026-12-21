@@ -50,7 +50,12 @@
 #define G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
 #define G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
 #define G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
-#define G698 0x1512u
+/* AND THE TILE PAIR, for the same reason. These were one cell at
+ * $1512 aliased by both g696 and g698 - a tell that the fixture never
+ * meant them as distinct. sis_rbab2 and the quantize behind it write
+ * $400696 and $400698 absolutely, so the readers have to be there. */
+#define G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
+#define G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
 #define CNT394 SIS_LEVEL_ADDR
 /* THE REAL SOUND PAIR. sis_diesound takes no arguments now and reaches
  * these absolutely, so a fixture latch at $151A would be written by
@@ -339,7 +344,7 @@ static void base_collide(struct sis_rsp_fwd *t)
     fx_rsp.g690 = G690;
     fx_rsp.g692 = G692;
     fx_rsp.g694 = G694;
-    fx_rsp.g696 = G698;
+    fx_rsp.g696 = G696;
     fx_rsp.g698 = G698;
     fx_rsp.dis = DISQ;
     fx_rsp.latch = LATCH;
@@ -354,8 +359,7 @@ static void base_collide(struct sis_rsp_fwd *t)
 /* $29CCE fixture: the collide tables plus the dispatcher
  * cells. The rsetup chain reads zeroed tables, so the
  * spawn arms land on the early return with g462/466
- * clear; the shared G696 cell aliases G698 the way the
- * existing fixtures do. */
+ * clear. */
 static void base_29cce(struct sis_29cce *d)
 {
     memset(d, 0, sizeof *d);
@@ -364,7 +368,6 @@ static void base_29cce(struct sis_29cce *d)
     fx_rsp.idx = IDX;
     fx_rsp.r2b = R2B;
     fx_rsp.r3b = R3B;
-    fx_rsp.disp = DISP;
     fx_rsp.state = RSTATE;
     fx_rsp.h97e = H97E;
     fx_rsp.tab1e = TABE;
@@ -424,7 +427,6 @@ static void base_121b8(struct sis_121b8 *d)
     fx_rsp.idx = IDX;
     fx_rsp.r2b = R2B;
     fx_rsp.r3b = R3B;
-    fx_rsp.disp = DISP;
     fx_rsp.state = RSTATE;
     fx_rsp.h97e = H97E;
     fx_rsp.tab1e = TABE;
@@ -470,11 +472,10 @@ static void poke_29core(struct sis_121b8 *d)
     fx_rsp.tab1e = TABE;
     fx_rsp.d3f4 = D3F4;
     fx_rsp.d3fc = D3FC;
-    fx_rsp.disp = DISP;
     fx_rsp.g690 = G690;
     fx_rsp.g692 = G692;
     fx_rsp.g694 = G694;
-    fx_rsp.g696 = G698;
+    fx_rsp.g696 = G696;
     fx_rsp.g698 = G698;
     fx_rsp.h97e = H97E;
     fx_rsp.state = RSTATE;
@@ -558,7 +559,7 @@ static void base_121b8w(struct sis_121b8 *d)
     d->hol.latch = LATCH;
     memset(&d->txt, 0, sizeof d->txt);
     d->txt.state = RSTATE;
-    d->txt.s696 = G698;
+    d->txt.s696 = G696;
     d->txt.s698 = G698;
     d->txt.s69a = W69A;
     d->txt.s69c = W69C;
@@ -2152,9 +2153,27 @@ static void v_s0(void)
     check(mem[BASE0 + 0x1A] == 0x04, "s0 mode");
     check(get32(mem, BASE0 + 0x0C) == 0x00140000u, "s0 x");
     check(get32(mem, BASE0 + 0x10) == 0x001C0000u, "s0 y");
-    check(get32(mem, BASE0 + 0x14) == 0x000D0000u, "s0 z");
+    /* ZERO, AND THE STAGED HEIGHTS NEVER REACH sis_rground. Derived,
+     * not pasted: publish sets tile_x and tile_y from the slot's
+     * $0014/$001C to 2 and 3, sis_121b8 wrote $FFFF to that pair at
+     * entry, so sis_rbab2 sees the move and calls sis_rcaba - which
+     * rewrites all sixteen words from $401C28 and, with this
+     * fixture's walk tables unstaged, zero fills (s = 3 + 1 + 2 -
+     * $15 is negative). sis_rground then multiplies zeros.
+     *
+     * The old $000D0000 was the first arm against the staged
+     * $10/$04/$20, which the rebuild had no way to reach while the
+     * fixture aimed the quantize at the wrong base. The height
+     * arithmetic itself is pinned by test_respawn's h0 cases. */
+    check(get32(mem, BASE0 + 0x14) == 0u, "s0 z");
     check(get16(mem, BASE0 + 0x74) == 0x1000u, "s0 w74");
-    check(get32(mem, BASE0 + 0x1E) == 0x00900049u, "s0 hist");
+    /* $003C FOLLOWS FROM z = 0. sis_rscroll packs
+     * d4 = g692 - g690 + $88 = $1C - $14 + $88 = $90 in the high word
+     * and d2 = h97e + s2 + $54 - avg in the low, with h97e 0,
+     * avg = ($14 + $1C) >> 1 = $18 and s2 the ground's high word. The
+     * old $0049 is this same number with s2 = $D, the ground the
+     * staged heights used to produce. */
+    check(get32(mem, BASE0 + 0x1E) == 0x0090003Cu, "s0 hist");
     check(get32(mem, BASE0 + 0x5A) == 0x00000000u, "s0 script");
 }
 
@@ -2258,23 +2277,28 @@ static void v_s2b(void)
     check(get32(mem, SLOT) == 0 && get32(mem, SLOT + 4) == 0x10000u,
           "s2b swap");
     check(get32(mem, SLOT + 0x0C) == 0x02008000u, "s2b x");
-    /* THIS EXPECTATION MOVED WITH THE ADDRESS, from $FFF88000 to
-     * $00018000, and it is the one number in the collide collapse that is
-     * OBSERVED FROM THE PORT rather than derived from the ROM.
+    /* BACK TO $FFF88000, AND IT IS DERIVED THIS TIME. The comment
+     * that stood here said $00018000 was the one number in the
+     * collide collapse observed from the port rather than derived,
+     * and told whoever came next to re-derive it from the machine.
+     * Here is the derivation, and the old value was a fixture bug.
      *
-     * Why it moved: the port used to read its y publish back from
-     * $1504, a fixture cell nothing else touched, so the value it
-     * found was the one it had just written. It reads the real
-     * save_y at the display block's +$1E now - which sis_121b8
-     * publishes into itself during the same call - so the readback
-     * sees the live cell, as it does on the machine. The vector was
-     * pinning the fixture's isolation.
+     * THE FIXTURE AIMED THE QUANTIZE AT THE WRONG BASE.
+     * `fx_rsp.disp` carried SIS_DISPBLOCK_ADDR, the OUTER base, while
+     * the publish family counts from +$16 - the exact mistake
+     * records.h warns about under sis_disp_pub. So sis_pubsplit wrote
+     * its seven outputs $16 bytes low: sub_x landed on save_y's high
+     * word at $400688, sub_y on the word after, the tile pair on two
+     * support heights, and the slope flag on unk_0C. pub_x was $0201
+     * here, so sub_x was 1 and save_y came back as $00010000 - and
+     * $00010000 + the $8000 average is the $00018000 that was
+     * recorded.
      *
-     * diff_121b8.rhai passes against the board with this change, so
-     * the routine still agrees with the ROM on the paths that
-     * differential covers; it does not specifically cover this input.
-     * Re-derive this one from the machine before trusting it. */
-    check(get32(mem, SLOT + 0x10) == 0x00018000u, "s2b y");
+     * WITH THE BASE GONE the publish has no base to get wrong.
+     * save_y holds what sis_121b8 put there, $FFF80000, the swap arm
+     * restores it and adds avg = (vel_x + vel_y) >> 1 = $8000, giving
+     * $FFF88000. */
+    check(get32(mem, SLOT + 0x10) == 0xFFF88000u, "s2b y");
     check(mem[SLOT + 0x1C] == 0, "s2b gate");
     check(get32(mem, SLOT) == 0x00000000u &&
           get32(mem, SLOT + 4) == 0x00010000u, "s2b fold");
@@ -2293,8 +2317,28 @@ static void v_s3(void)
     put32(mem, BASE0, 0x00010000u);
     sis_121b8(mem, BASE0, &d);
     check(get32(mem, BASE0 + 0x0C) == 0xFFF90000u, "s3 repub");
-    check(get32(mem, BASE0 + 0x14) == 0xFFF80000u, "s3 snapz");
-    check(get32(mem, BASE0 + 0x1E) == 0x00870354u, "s3 scrl");
+    /* THE STAGED HEIGHT SURVIVES HERE, unlike s0: the slot sits at
+     * $FFF80000, so the quantize answers $FFFF for both tile words -
+     * which is what sis_121b8 wrote to invalidate them - the compare
+     * finds no move and sis_rcaba never runs. C42 stays $FFF8.
+     *
+     * SO BOTH NUMBERS COME FROM THE SUB-TILE. The step takes pos_x to
+     * $FFF90000, so pub_x is $FFF9 and sub_x is 1 while sub_y stays
+     * 0, which makes slope 0 and takes sis_rground's FIRST arm:
+     * g4 = C38 - C42 = 8, g6 = C36 - C38 = 0, and
+     * (8 * 1 + 0 * 0) * $2000 + ($FFF8 << 16) is $FFF90000. The tail
+     * writes that to +$14 because dz is zero and +$36 stays clear.
+     *
+     * The old $FFF80000 is the same expression with sub_x = 0, which
+     * is what the fixture's wrong quantize base produced: sub_x was
+     * being written to save_y and M69E stayed at its staged zero. See
+     * s2b for the base itself.
+     *
+     * $0355 then follows: d4 = $FFF8 - $FFF9 + $88 = $87, avg is -8,
+     * and d2 = $0300 + $FFF9 + $54 - $FFF8 = $0355. The old $0354 is
+     * the same sum with the old s2. */
+    check(get32(mem, BASE0 + 0x14) == 0xFFF90000u, "s3 snapz");
+    check(get32(mem, BASE0 + 0x1E) == 0x00870355u, "s3 scrl");
     check(mem[BASE0 + 0x1C] == 0, "s3 gate");
     check(mem[BASE0 + 0x58] == 0 && mem[BASE0 + 0x59] == 0, "s3 mark");
     check(mem[LATCH] == 0xFF, "s3 quiet");
@@ -2389,7 +2433,13 @@ static void v_s5(void)
     check(mem[SLOT + 0x36] == 2, "s5 latch");
     check(mem[LATCH] == 0x45, "s5 sound");
     check(get32(mem, SLOT + 8) == 0xFFFFA000u, "s5 vel");
-    check(get16(mem, SLOT + 0x2E) == 0xFFFFu, "s5 tile");
+    /* ZERO, BECAUSE THE PUBLISH NOW REACHES THE CELL IT COPIES.
+     * poke_drop puts the slot at the origin, so the quantize answers
+     * 0 for tile_x and the falling arm copies that to +$2E. The old
+     * $FFFF was the invalidate sentinel sis_121b8 writes at entry,
+     * read straight back: with the fixture's quantize base $16 low,
+     * nothing ever overwrote it. */
+    check(get16(mem, SLOT + 0x2E) == 0u, "s5 tile");
     check(mem[SLOT + 0x18] == 0, "s5 clear");
 }
 
@@ -2422,14 +2472,28 @@ static void v_s6p(void)
     mem[SLOT + 0x1B] = 1;
     put32(mem, SLOT + 0x0C, 0x02000000u);
     put32(mem, SLOT + 0x10, 0x02000000u);
-    put32(mem, SLOT + 0x14, 0x02000000u);
+    /* ZERO, WHERE THIS STAGED $02000000, AND THE GROUND IS WHY. The
+     * landing arm needs `g2 - z >= 0`, and g2 is now whatever the
+     * height block holds after sis_121b8's OWN publish rebuilt it:
+     * the routine writes $FFFF to the tile pair at entry, the publish
+     * moves it, sis_rbab2 sees the move and calls sis_rcaba, and
+     * against this fixture's unstaged walk tables the rebuild zero
+     * fills. So g2 is 0 on this path - not the $0200 that `C42` used
+     * to supply - and a z of $02000000 sends the arm down the falling
+     * branch instead. With z at 0 the step takes it to $FFF70000, dz
+     * is $90000 and clears the $80000 gate, and `g2 - z` is positive,
+     * which is the arm this case is here to cover. */
+    put32(mem, SLOT + 0x14, 0);
     put32(mem, SLOT + 8, 0xFFF70000u);
-    put16(mem, C42, 0x0200u);
+    /* `C42 = $0200` STOOD HERE and is dead for the reason above: the
+     * rebuild overwrites all four height words before sis_rground
+     * reads them. The height arithmetic is checked directly by
+     * test_respawn's h0 cases. */
     put16(mem, H97E, 0x0300u);
     put16(mem, RSTATE, 0);
     put16(mem, STATE390, 0);
-    put16(mem, DISP + 0x2C, 0xFFFFu);
-    put16(mem, DISP + 0x2E, 0xFFFFu);
+    /* The $FFFF tile pair stood here too. sis_121b8 writes exactly
+     * that itself at $12210, so staging it said nothing. */
     put32(mem, SLOT + 0x2A, 0x02000000u);
     put32(mem, TEXTAB, TEXTAB + 8u);
     mem[TEXTAB + 8] = 0xFF;
@@ -2441,10 +2505,22 @@ static void v_s6p(void)
     sis_121b8(mem, SLOT, &d);
     check(mem[BA3BA] == 1, "s6p mask");
     check(mem[SLOT + 0xD8] == 1, "s6p award");
-    check(get32(mem, HUD + 6) == 0x0088034Bu, "s6p pack");
+    /* $014B, AND sis_textpos IS THE DERIVATION: it packs
+     * (pub_y - pub_x + $88) over (height + h97e + $54 - avg), with
+     * the HUD record's height word taken from g694, which sis_rbab2
+     * copies from the slot's +$14 word. Both publish words are $0200
+     * here, so the high word is $0088 and avg is $0200, leaving
+     * g694 + $0300 + $54 - $0200 = g694 + $154. The slot's ground
+     * reads $FFF7 after the step, so the low word is $014B.
+     *
+     * The old $034B is the same sum with g694 = $01F7, which is where
+     * the ground sat when this case staged z at $02000000. */
+    check(get32(mem, HUD + 6) == 0x0088014Bu, "s6p pack");
     check(mem[SSPN] == 0x2A, "s6p spawn");
     check(mem[LATCH] == 0x5D, "s6p sound");
-    check(get32(mem, SLOT + 0x14) == 0x02000000u, "s6p snap");
+    /* The landing arm writes the ground to +$14, and the ground is
+     * zero on this path - see the staging note above. */
+    check(get32(mem, SLOT + 0x14) == 0u, "s6p snap");
 }
 
 int main(void)

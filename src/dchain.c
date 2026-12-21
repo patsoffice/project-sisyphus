@@ -41,12 +41,24 @@ static inline void dchain_put32(uint8_t *mem, uint32_t off, uint32_t v)
     wr_l(mem, off, v);
 }
 
-void sis_1bb08(uint8_t *mem, uint32_t slot,
-               const struct sis_1bb08 *t)
+/* NO CONTEXT AND NO `mem`, and the routine is seven instructions:
+ * $1BB08 takes one record pointer off the stack, moves its pos_x and
+ * pos_y words to $400690 and $400692 - both instruction literals, the
+ * same two $1BAB2 and $1BB28 write - and calls the quantize. The
+ * `g690`/`g692` a context was handing it could only ever have been
+ * those two cells, and four test fixtures were pointing them
+ * somewhere else while the quantize behind them read the real
+ * block. */
+/* 0.85x against the ROM from a planted call, and -O2 CHANGED NOTHING
+ * AT ALL - the same 311 cycles - so there is no attribute here. Two
+ * word moves and a call leave it nothing to do. */
+void sis_1bb08(const struct sis_rec_head *h)
 {
-    dchain_put16(mem, t->g690, dchain_u16(mem, slot + 0x0Cu));
-    dchain_put16(mem, t->g692, dchain_u16(mem, slot + 0x10u));
-    sis_pubsplit(t->disp);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x),
+             rd_be16(h->pos_x));
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y),
+             rd_be16(h->pos_y));
+    sis_pubsplit();
 }
 
 /* $1BBAA's seven cells. NO CONTEXT and NO `mem`, so rom3_1bbaa is one
@@ -130,7 +142,7 @@ static int16_t gprox_fold(uint8_t *mem, uint32_t a3,
 
     dchain_put16(mem, r->g690, gx);
     dchain_put16(mem, r->g692, gy);
-    sis_pubsplit(t->disp);
+    sis_pubsplit();
     ground = sis_rground(1);
     ghi = (int16_t)(ground >> 16);
     avg = (int16_t)(((int32_t)(int16_t)gx + (int32_t)(int16_t)gy) >> 1);
@@ -506,7 +518,7 @@ void sis_foeplace(int p1, int p2, const struct sis_foeplace *t)
                              (uint32_t)((int32_t)px * 0x80000 + 0x40000));
                 dchain_put32(mem, s + SIS_ACTOR_AT(h.pos_y),
                              (uint32_t)((int32_t)py * 0x80000 + 0x40000));
-                sis_1bb08(mem, s, t->pub);
+                sis_1bb08(&((const struct sis_actor_rec *)(mem + s))->h);
                 g = sis_rground(1);
                 dchain_put32(mem, s + SIS_ACTOR_AT(h.ground), (uint32_t)g);
                 dchain_put32(mem, s + SIS_ACTOR_AT(h.vel_y), 0);
@@ -919,7 +931,7 @@ void sis_19baa(uint8_t *mem, const struct sis_19baa *t)
                 int32_t g;
 
                 wr_be32(r->h.pos_y, rd_be32(r->h.vel_y) + y);
-                sis_1bb08(mem, SIS_OFF(r), &t->pub);
+                sis_1bb08(&r->h);
                 g = sis_rground(1);
                 if ((int32_t)rd_be32(r->h.ground) < g) {
                     wr_be32(r->h.pos_y, y & 0xFFFC0000u);
@@ -1102,7 +1114,7 @@ static void plant17346(uint8_t *mem, uint32_t el, uint32_t rec,
                  (uint32_t)(int32_t)px << 19);
     dchain_put32(mem, rec + SIS_ACID_AT(h.pos_y),
                  (uint32_t)(int32_t)py << 19);
-    sis_1bb08(mem, rec, t->pub);
+    sis_1bb08(&((const struct sis_acid_rec *)(mem + rec))->h);
     dchain_put32(mem, rec + SIS_ACID_AT(h.ground),
                  (uint32_t)sis_rground(1));
     dchain_put32(mem, rec + SIS_ACID_AT(h.vel_y), 0);

@@ -50,7 +50,9 @@ struct sis_respawn {
     uint32_t tab1e;
     uint32_t d3f4;
     uint32_t d3fc;
-    uint32_t disp;
+    /* `disp` stood here. sis_rbab2 was its last reader in this
+     * chain, and it reaches the display block absolutely now -
+     * the quantize behind it takes no argument at all. */
     uint32_t g690;
     uint32_t g692;
     uint32_t g694;
@@ -143,11 +145,15 @@ void sis_rcaba(void);
  * is sis_prox_idx, the witness cell it writes and nothing reads. */
 int sis_rprox(const uint8_t *mem, uint32_t slot, int x, int y, int r);
 
-/* Publish entry: snapshot the scroll pair into the display
- * block and rebuild the extents when it moves
- * (FUN_0001BAB2). */
-void sis_rbab2(uint8_t *mem, uint32_t slot,
-               const struct sis_respawn *t);
+/* Publish entry: snapshot the record point into the display block and
+ * rebuild the extents when the tile it lands on moves (FUN_0001BAB2).
+ *
+ * ONE ARGUMENT ON THE MACHINE, a record pointer in A1, and it reads
+ * only pos_x, pos_y and ground - the shared prefix - so the head is
+ * the type and not any one kind. The six publish cells it wrote
+ * through the context are instruction literals in the display block;
+ * see respawn.c. */
+void sis_rbab2(const struct sis_rec_head *h);
 
 /* $18CD2 scatter context: the RNG state word, the
  * scatter record base (stride 10), the palette block

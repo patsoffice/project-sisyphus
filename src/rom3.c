@@ -131,6 +131,8 @@ int32_t rom3_175c8(uint32_t rec);
 int32_t rom3_1881c(uint32_t rec);
 void rom3_25df6(uint32_t rec);
 int32_t rom3_1cd00(uint32_t rec, uint32_t drv, int32_t idx);
+void rom3_1bab2(uint32_t rec);
+void rom3_1bb08(uint32_t rec);
 void rom3_29cce(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
@@ -584,7 +586,7 @@ __attribute__((section(".rom3_shim"))) void rom3_253bc(uint32_t slot)
  * same on both sides, and it is the outputs this compares. */
 __attribute__((section(".rom3_shim"))) void rom3_1bb50(void)
 {
-    sis_pubsplit(SIS_DISPBLOCK_ADDR + 0x16u);
+    sis_pubsplit();
 }
 
 /* $12D6E: the first drive record with a clear +$18 byte, or -1.
@@ -1721,13 +1723,9 @@ __attribute__((section(".rom3_shim"))) void rom3_10456(void)
  * thing to read. `make wirecheck` reports a declined field in a
  * substituted closure as its own tier now, with the distance from the
  * nearest shim, so this is checkable rather than remembered. */
-static const struct sis_1bb08 rom3_foepub = {
-    .g690 = SIS_DISPBLOCK_ADDR + 0x26u,
-    .g692 = SIS_DISPBLOCK_ADDR + 0x28u,
-    /* The publish family counts from +$16, not from the block's base;
-     * memmap.py says why, and board_rsp.c spells it the same way. */
-    .disp = SIS_DISPBLOCK_ADDR + 0x16u
-};
+/* `rom3_foepub` STOOD HERE, a struct sis_1bb08 of three cells.
+ * sis_1bb08 names all three itself now - they are instruction
+ * literals in $1BB08 and $1BB50 - so there is nothing to wire. */
 
 /* The three publish cells are gone - dchain_pkpack reaches them. */
 static const struct sis_150d0 rom3_foepack = {
@@ -1758,7 +1756,6 @@ static const struct sis_foestep rom3_foestep = {
     .slatch = SIS_SND_LATCH_ADDR,
     .lvl = SIS_LEVEL_ADDR,
     .none = 0u, /* sis_waynear ignores it */
-    .bb = &rom3_foepub,
     .rsp = &sis_board_respawn
 };
 
@@ -2222,7 +2219,6 @@ static const struct sis_foeplace rom3_foeplace = {
     0x1F006u,            /* $14BDC, type 4's four-long table */
     0x401302u,           /* $14940, the four records */
     0x20C18u,            /* $14D42, the sequence both cursors get */
-    &rom3_foepub,
     &sis_board_respawn,
     &rom3_foepack,
     &rom3_spawn,
@@ -2280,7 +2276,6 @@ static const struct sis_17346 rom3_acid = {
     0x23D66u,            /* attr $05, coin 1 */
     0x23D6Au,            /* otherwise, coin 0 */
     0x23D82u,            /* otherwise, coin 1 */
-    &rom3_foepub,
     &sis_board_respawn,
     /* `.move` STOOD HERE with ROM3_MEM, a slot template, and the player
      * base and count - the four fields of struct sis_acidmove. All four
@@ -3340,4 +3335,33 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cd00(uint32_t rec,
     return sis_cd00((struct sis_marble_rec *)ROM3_SLOT(rec),
                     (const struct sis_rec_head *)ROM3_SLOT(drv),
                     (uint32_t)idx, ROM3_MEM, &sis_board_respawn);
+}
+
+/* $1BAB2: publish a record's point and rebuild the heights when the
+ * tile under it moved.
+ *
+ * ONE ARGUMENT, a record pointer at $1BAB6 (`movea.l (0xc,SP),A1`),
+ * and the six cells the port threaded through struct sis_respawn are
+ * instruction literals in the display block. No `mem`, no context,
+ * and the publish helper below it takes nothing at all - so this
+ * shim is the stack-to-pointer conversion and nothing else.
+ *
+ * THE RECORD HEAD IS THE TYPE because the routine only reads pos_x,
+ * pos_y and ground. Its six ROM callers hand it three different
+ * kinds - $15A12 a marble, $251DE a player, $29CCE whichever the
+ * type switch is on - and the shared prefix is what they agree on. */
+__attribute__((section(".rom3_shim"))) void rom3_1bab2(uint32_t rec)
+{
+    sis_rbab2((const struct sis_rec_head *)ROM3_SLOT(rec));
+}
+
+/* $1BB08: the same publish without the Z word or the rebuild.
+ *
+ * SEVEN INSTRUCTIONS, and every address in them is a literal. struct
+ * sis_1bb08 is gone with this one: its `g690`, `g692` and `disp` were
+ * $400690, $400692 and the quantize block, which $1BB10, $1BB1A and
+ * $1BB50 name themselves. */
+__attribute__((section(".rom3_shim"))) void rom3_1bb08(uint32_t rec)
+{
+    sis_1bb08((const struct sis_rec_head *)ROM3_SLOT(rec));
 }

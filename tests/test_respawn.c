@@ -241,7 +241,6 @@ static void base_respawn(struct sis_respawn *t)
     t->tab1e = TABE;
     t->d3f4 = D3F4;
     t->d3fc = D3FC;
-    t->disp = DISP;
     t->g690 = G690;
     t->g692 = G692;
     t->g694 = G694;
@@ -401,26 +400,22 @@ static void v_setup(void)
     check(get32(mem, SLOT + 0x0C) == 0x00140000u, "t0 x");
     check(get32(mem, SLOT + 0x10) == 0x001C0000u, "t0 y");
     check(mem[SLOT + 0x1B] == 7, "t0 cls");
-    /* $00120000 AND NOT $000D0000, AND PUBLISH IS WHY - it writes
-     * THREE of the cells sis_rground reads, which the fixture's old
-     * layout hid completely.
+    /* PUBLISH WRITES THREE OF THE CELLS sis_rground READS, which the
+     * fixture's old layout hid completely: sis_pubsplit sets
+     * pub.slope, pub.sub_x and pub.sub_y, all three absolutely, and
+     * sis_rsetup publishes BEFORE it grounds. While G6A2 sat at $1AB0
+     * and M69E at $1AC6 none of that could happen - DISP was $13A0
+     * and disjoint from both, so publish wrote into dead space and
+     * the fixture asserted the first arm against a stale zero and its
+     * own staged multipliers. The board never behaved that way.
+     * diff_2591a.rhai passes either way because it plants the real
+     * routine - it is the port that was fine and the fixture that was
+     * measuring a layout.
      *
-     * rsp_publish writes disp + $22, $1E and $20; with disp at the
-     * display block's +$16 those are pub.slope, pub.sub_x and
-     * pub.sub_y. sis_rsetup publishes BEFORE it grounds, so by the
-     * time sis_rground runs: slope is 1 (both coordinates land on 4
-     * mod 8, and the test is `<=`), and sub_x/sub_y are 4 and 4 -
-     * NOT the 2 and 3 staged above, which publish overwrote. Slope 1
-     * takes the second arm, so g4 = C36 - C2C = $20 and
-     * g6 = C2C - C42 = -4, giving ($20*4 - 4*4) * $2000 + ($4 << 16).
-     *
-     * WHILE G6A2 SAT AT $1AB0 AND M69E AT $1AC6 none of that could
-     * happen: DISP was $13A0 and disjoint from both, so publish wrote
-     * into dead space and the fixture asserted the first arm against
-     * a stale zero and its own staged multipliers. The board never
-     * behaved that way. diff_2591a.rhai passes either way because it
-     * plants the real routine - it is the port that was fine and the
-     * fixture that was measuring a layout. */
+     * THE ANSWER IS ZERO, NOT THE $00120000 AN EARLIER PASS DERIVED
+     * HERE, and the paragraph below says why: the publish also moves
+     * the tile pair, which rebuilds the heights the multipliers would
+     * have used. */
     /* ZERO, AND THE STAGED HEIGHTS NEVER REACH sis_rground AT ALL.
      * Measured, after guessing twice and being wrong twice: slope
      * comes out 1 and sub_x/sub_y come out 4 and 4, but C2C, C36, C38
@@ -732,28 +727,43 @@ static void v_caba(void)
     check(get16(mem, E1C28 + 30) == 0xE3u, "g0b w30");
 }
 
-/* Publish with and without the scroll move. */
+/* Publish with and without the scroll move.
+ *
+ * THE STAGED TILE PAIR IS THE ONLY DIFFERENCE between the two cases
+ * now. $1BAB2 latches tile_x and tile_y, quantizes, and rebuilds the
+ * heights only when the quantize moved them - so staging the pair at
+ * exactly `pos >> 3` is the calm case and staging it anywhere else is
+ * the moving one. The old fixture manufactured that difference by
+ * handing the quantize A DIFFERENT BLOCK BASE through `t.disp`, which
+ * it can no longer do: $1BB50's seven cells are instruction literals
+ * and it takes no argument at all.
+ *
+ * THE HEIGHT SENTINEL MAKES BOTH CHECKS OBSERVATIONS. Without it the
+ * calm case would be asserting against a freshly cleared image, which
+ * a rebuild that zero-fills would also satisfy. */
 static void v_publish(void)
 {
     struct sis_respawn t;
 
     fresh();
     base_respawn(&t);
-    t.disp = DISPZ;
     put16(mem, SLOT + 0x0C, 0x0018);
     put16(mem, SLOT + 0x10, 0x0028);
     put16(mem, SLOT + 0x14, 0x0038);
-    put16(mem, G696, 5);
-    put16(mem, G698, 7);
-    sis_rbab2(mem, SLOT, &t);
+    /* $18 >> 3 and $28 >> 3: the pair the quantize is about to
+     * write, so the compare at $1BAEA finds it unmoved. */
+    put16(mem, G696, 3);
+    put16(mem, G698, 5);
+    put16(mem, E1C28, 0xA5A5);
+    sis_rbab2((const struct sis_rec_head *)(mem + SLOT));
     check(get16(mem, G690) == 0x18u && get16(mem, G692) == 0x28u,
           "b0a pub");
-    check(get16(mem, DISPZ + 0x16) == 3, "b0a idx");
-    check(get16(mem, G696) == 5, "b0a calm");
+    check(get16(mem, G694) == 0x38u, "b0a norm");
+    check(get16(mem, G696) == 3 && get16(mem, G698) == 5, "b0a idx");
+    check(get16(mem, E1C28) == 0xA5A5u, "b0a calm");
 
     fresh();
     base_respawn(&t);
-    t.disp = G696 - 0x16u;
     put16(mem, SLOT + 0x0C, 0x0018);
     put16(mem, SLOT + 0x10, 0x0028);
     put16(mem, SLOT + 0x14, 0x0038);
@@ -766,7 +776,8 @@ static void v_publish(void)
     put16(mem, T65A, 0);
     put32(mem, PIB, 0x1C00);
     put16(mem, 0x1C00 + 0x18, 5);
-    sis_rbab2(mem, SLOT, &t);
+    put16(mem, E1C28, 0xA5A5);
+    sis_rbab2((const struct sis_rec_head *)(mem + SLOT));
     check(get16(mem, G696) == 3, "b0b scroll");
     check(get16(mem, E1C28) == 0 && get16(mem, E1C28 + 6) == 0,
           "b0b out");
@@ -779,7 +790,6 @@ static void v_scroll(void)
 
     fresh();
     base_respawn(&t);
-    t.disp = DISPZ;
     put16(mem, SLOT + 0x14, 0x0010);
     mem[SLOT + 0x58] = 0;
     put32(mem, SLOT, 0);
@@ -798,7 +808,6 @@ static void v_scroll(void)
 
     fresh();
     base_respawn(&t);
-    t.disp = DISPZ;
     put16(mem, SLOT + 0x0C, 0x0001);
     put16(mem, SLOT + 0x14, 0x0010);
     mem[SLOT + 0x58] = 0x30;
@@ -1007,17 +1016,24 @@ static void v_scatter(void)
 #define H_RAND 0x2DE8u
 #define H_LVIDX 0x2DEAu
 #define H_PI 0x2DECu
-#define H_PUB 0x2E0Cu
+/* THE REAL PUBLISH BASE, which was $2E0C. sis_1bb08 writes $400690
+ * and $400692 as instruction literals and the quantize behind it does
+ * the same for the other five, so the assertions below have to read
+ * the block the routines write. The +$10 and +$16 displacements are
+ * unchanged - they are offsets from the publish base either way. */
+#define H_PUB (SIS_DISPBLOCK_ADDR + 0x16u)
 #define H_M12 0x2E30u
 #define H_M12R 0x2E50u
 #define H_BP 0x2E90u
 #define H_BOX 0x2E98u
 #define H_BTAB 0x2EA4u
 
-/* The four sub-contexts sis_17346 now POINTS at rather than holds.
+/* The sub-contexts sis_17346 now POINTS at rather than holds.
  * File scope so the context can take their addresses; base17346
- * fills them exactly as it used to fill the members. */
-static struct sis_1bb08 h_pub_g;
+ * fills them exactly as it used to fill the members.
+ *
+ * `h_pub_g` STOOD HERE, a struct sis_1bb08: sis_1bb08 takes a record
+ * and nothing else. */
 static struct sis_respawn h_rsp_g;
 static struct sis_spawn h_spawn_g;
 
@@ -1086,10 +1102,6 @@ static void base17346(struct sis_17346 *t)
     t->t66 = H_T66;
     t->t6a = H_T6A;
     t->t82 = H_T82;
-    h_pub_g.g690 = H_PUB + 0x10u;
-    h_pub_g.g692 = H_PUB + 0x12u;
-    h_pub_g.disp = H_PUB;
-    t->pub = &h_pub_g;
     /* `.move` left struct sis_17346 with struct sis_acidmove: its four
      * fields were a base we supplied, a slot the ROM reads off the
      * stack, and the player table and count, which $1D242 holds as

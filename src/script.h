@@ -35,7 +35,10 @@ struct sis_script {
     uint32_t latch;
     uint32_t cnt75c;
     uint32_t clr75e;
-    uint32_t disp;
+    /* `disp` STOOD HERE WITH NO READER AT ALL - script.c never
+     * touched it, and the board's own comment said so while wiring it
+     * anyway, "display convention like rsp_publish". rsp_publish is
+     * gone and the convention with it. */
     uint32_t base;
     uint32_t nslots;
     uint32_t stab;

@@ -635,11 +635,17 @@ static void check_bank(const char *label, const uint8_t *base,
 #define R_G462 0x1340u
 #define R_G466 0x1344u
 #define R_G472 0x1348u
-#define R_G690 0x1350u
-#define R_G692 0x1352u
-#define R_G694 0x1354u
-#define R_G696 0x1356u
-#define R_G698 0x1358u
+/* THE REAL PUBLISH CELLS, not fixture ones. sis_rbab2 and the
+ * quantize behind it write $400690 through $4006A2 absolutely, so a
+ * fixture that staged the readers somewhere else would have the
+ * publish and its readers looking at two different blocks - which is
+ * the split test_respawn.c's own note describes. R_G690 through
+ * R_G698 were $1350..$1358. */
+#define R_G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
+#define R_G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
+#define R_G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
+#define R_G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
+#define R_G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
 #define R_H97E 0x135Au
 #define R_IDX 0x135Eu
 #define R_TABE 0x1360u
@@ -648,7 +654,6 @@ static void check_bank(const char *label, const uint8_t *base,
 #define R_C36 0x150Eu
 #define R_C2C 0x1504u
 #define R_WIN 0x1700u
-#define R_DISP 0x13A0u
 #define R_EXTB 0x1400u
 #define R_E1C28 0x1500u
 #define R_T65A 0x1560u
@@ -693,10 +698,14 @@ static void check_bank(const char *label, const uint8_t *base,
  * $1300 through $1508. They named nothing: the fixture handed them to
  * struct sis_rsp_fwd and never wrote a byte at any of them. The struct is
  * collapsed and src/t6g.c reaches the real cells. */
-#define H_G690 0x150Cu
-#define H_G692 0x150Eu
-#define H_G694 0x1510u
-#define H_G696 0x1512u
+/* THE REAL PUBLISH CELLS here too, for the reason R_G690 gives.
+ * These were $150C..$1512, with g698 aliased onto g696 - a tell that
+ * the fixture never meant them as distinct cells. */
+#define H_G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
+#define H_G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
+#define H_G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
+#define H_G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
+#define H_G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
 #define H_DISQ 0x151Cu
 #define H_LATCH 0x151Au
 /* H_CNT394 stood at $1514 and went the same way: the level word is
@@ -708,7 +717,6 @@ static void check_bank(const char *label, const uint8_t *base,
 #define H_T3TAB 0x1580u
 #define H_CNT39C 0x15A0u
 #define H_TABE 0x10C8u
-#define H_DISP 0x1000u
 #define H_RSTATE 0x10C0u
 #define H_H97E 0x10C4u
 #define H_G462 0x10CCu
@@ -796,7 +804,6 @@ static void atl_rsp_init(struct sis_respawn *t)
     t->tab1e = R_TABE;
     t->d3f4 = 0x1380u;
     t->d3fc = 0x1390u;
-    t->disp = R_DISP;
     t->g690 = R_G690;
     t->g692 = R_G692;
     t->g694 = R_G694;
@@ -868,13 +875,14 @@ static void atl_hrsp_init(struct sis_respawn *t)
     t->tab1e = H_TABE;
     t->d3f4 = H_D3F4;
     t->d3fc = H_D3FC;
-    t->disp = H_DISP;
     t->g690 = H_G690;
     t->g692 = H_G692;
     t->g694 = H_G694;
     t->g696 = H_G696;
-    /* The shell aliases both tile words to one cell. */
-    t->g698 = H_G696;
+    /* The shell used to alias both tile words to one cell. They are
+     * the display block's tile_x and tile_y now, which are adjacent
+     * and distinct - the same two the quantize writes. */
+    t->g698 = H_G698;
     t->h97e = H_H97E;
     t->state = H_RSTATE;
     t->pib = 0x1C00u;
@@ -994,8 +1002,8 @@ static void atl_trio_stage(uint8_t *mem)
 static void atl_scroll_stage(uint8_t *mem)
 {
     put16(mem, R_H97E, 0x40);
-    put16(mem, R_DISP + 0x10, 0x0080);
-    put16(mem, R_DISP + 0x12, 0x0080);
+    put16(mem, R_G690, 0x0080);
+    put16(mem, R_G692, 0x0080);
     put16(mem, R_G696, 0);
     put16(mem, R_G698, 0);
     put32(mem, R_PIB, A_PIBREC);
@@ -1557,10 +1565,8 @@ int main(void)
         static uint8_t mem[FS_MEMSZ];
         struct sis_foestep fs;
         struct sis_respawn rsp;
-        struct sis_1bb08 bb;
 
         atl_rsp_init(&rsp);
-        memset(&bb, 0, sizeof bb);
         /* NO CURVE STAGING, AND THERE NEVER WAS ANY. `shell.eef8 =
          * FS_EEF8` stood here with a whole struct sis_121b8 behind
          * it, pointing at $2460 - and nothing in this file ever wrote
@@ -1581,7 +1587,6 @@ int main(void)
         fs.slatch = FS_SLATCH;
         fs.lvl = FS_LVL;
         fs.none = 0;
-        fs.bb = &bb;
         fs.rsp = &rsp;
 
         memset(mem, 0, sizeof mem);
@@ -5912,37 +5917,51 @@ int main(void)
     }
     {
         /* Publish and quantize: split the point into tile
-         * indices, sub-tiles, and the compare bit. */
-        static uint8_t mem[0x1000];
+         * indices, sub-tiles, and the compare bit.
+         *
+         * THE REAL CELLS, and the image has to reach them. $1BB50
+         * takes no argument at all - its seven addresses are
+         * instruction literals - so the old `sis_pubsplit(0x100)`
+         * against a 4KB array could not survive the conversion. Same
+         * arithmetic, same expected values, read where the ROM
+         * writes them. */
+        static uint8_t mem[SIS_DISPBLOCK_ADDR + 0x40u];
+        const uint32_t px = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x);
+        const uint32_t py = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y);
+        const uint32_t tx = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x);
+        const uint32_t ty = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y);
+        const uint32_t sx = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x);
+        const uint32_t sy = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_y);
+        const uint32_t sl = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.slope);
 
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
-        put16(mem, 0x110, 0x123);
-        put16(mem, 0x112, 0x456);
-        sis_pubsplit(0x100);
-        check(get16(mem, 0x11E) == 3, "pub quo");
-        check(get16(mem, 0x120) == 6, "pub quo2");
-        check(get16(mem, 0x116) == 0x24, "pub tile");
-        check(get16(mem, 0x118) == 0x8A, "pub tile2");
-        check(get16(mem, 0x122) == 1, "pub cmp");
+        put16(mem, px, 0x123);
+        put16(mem, py, 0x456);
+        sis_pubsplit();
+        check(get16(mem, sx) == 3, "pub quo");
+        check(get16(mem, sy) == 6, "pub quo2");
+        check(get16(mem, tx) == 0x24, "pub tile");
+        check(get16(mem, ty) == 0x8A, "pub tile2");
+        check(get16(mem, sl) == 1, "pub cmp");
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
-        put16(mem, 0x110, 0xFFF8);
-        put16(mem, 0x112, 0xFFF1);
-        sis_pubsplit(0x100);
-        check(get16(mem, 0x11E) == 0, "pub negquo");
-        check(get16(mem, 0x120) == 1, "pub negquo2");
-        check(get16(mem, 0x116) == 0xFFFF, "pub negtile");
-        check(get16(mem, 0x118) == 0xFFFE, "pub negtile2");
-        check(get16(mem, 0x122) == 1, "pub negcmp");
+        put16(mem, px, 0xFFF8);
+        put16(mem, py, 0xFFF1);
+        sis_pubsplit();
+        check(get16(mem, sx) == 0, "pub negquo");
+        check(get16(mem, sy) == 1, "pub negquo2");
+        check(get16(mem, tx) == 0xFFFF, "pub negtile");
+        check(get16(mem, ty) == 0xFFFE, "pub negtile2");
+        check(get16(mem, sl) == 1, "pub negcmp");
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
         mem[0x404] = 10;
         mem[0x405] = 20;
-        sis_pubrec(mem, 0x400, 0x100);
-        check(get16(mem, 0x110) == 0x50, "pub recx");
-        check(get16(mem, 0x112) == 0xA0, "pub recy");
-        check(get16(mem, 0x116) == 0x0A, "pub rectile");
+        sis_pubrec(mem, 0x400);
+        check(get16(mem, px) == 0x50, "pub recx");
+        check(get16(mem, py) == 0xA0, "pub recy");
+        check(get16(mem, tx) == 0x0A, "pub rectile");
     }
     {
         /* Triplet emitter: the pen maps through live ROM
@@ -6306,7 +6325,7 @@ int main(void)
         uint8_t *mem = host_image();
         static const struct sis_spawn3 st = {
             0x348, 0x800, 0x80, 0x120, 0x140, 0x180, 0x1C0,
-            0x200, 0x130, 0x500, 0x2C0, 0x2D0, 0x280,
+            0x200, 0x130, 0x500, 0x2C0, 0x2D0,
             0x340, 0x344, 0x100,
         };
         static const uint16_t t7[24] = {
@@ -6387,8 +6406,15 @@ int main(void)
         check(get16(mem, 0x502) == 0, "sw w0");
         check(mem[0x504] == 69, "sw b0");
         check(mem[0x505] == 55, "sw b1");
-        check(get16(mem, 0x290) == 0x270, "sw pubx");
-        check(get16(mem, 0x292) == 0x268, "sw puby");
+        /* THE REAL PUBLISH WORDS, which were $290 and $292 - the old
+         * `.disp` of $280 plus $10 and $12. sis_pubrec writes
+         * $400690 and $400692 absolutely now. The values are
+         * unchanged: the last record built carries t8[35] = 78 and
+         * t9[35] = 77, and the routine publishes each byte << 3. */
+        check(get16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x)) ==
+              0x270, "sw pubx");
+        check(get16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y)) ==
+              0x268, "sw puby");
         check(get16(mem, 0x500 + 7 * 0x10 + 2) == 0x50,
               "sw w7");
         check(get16(mem, SIS_RNG_ADDR) == 0x91A2, "sw seed");
@@ -6498,8 +6524,9 @@ int main(void)
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
          * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
-         * stale base left by another block is what ASan caught - H_DISP
-         * is $1000, which is one past the end of a 4KB fixture. */
+         * stale base left by another block is what ASan caught - the
+         * fixture's old H_DISP was $1000, one past the end of a 4KB
+         * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         int pass;
@@ -6525,8 +6552,9 @@ int main(void)
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
          * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
-         * stale base left by another block is what ASan caught - H_DISP
-         * is $1000, which is one past the end of a 4KB fixture. */
+         * stale base left by another block is what ASan caught - the
+         * fixture's old H_DISP was $1000, one past the end of a 4KB
+         * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_121b8_decline dec;
@@ -6562,8 +6590,9 @@ int main(void)
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
          * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
-         * stale base left by another block is what ASan caught - H_DISP
-         * is $1000, which is one past the end of a 4KB fixture. */
+         * stale base left by another block is what ASan caught - the
+         * fixture's old H_DISP was $1000, one past the end of a 4KB
+         * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_121b8 shell;
@@ -6597,8 +6626,9 @@ int main(void)
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
          * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
-         * stale base left by another block is what ASan caught - H_DISP
-         * is $1000, which is one past the end of a 4KB fixture. */
+         * stale base left by another block is what ASan caught - the
+         * fixture's old H_DISP was $1000, one past the end of a 4KB
+         * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_121b8 shell;
@@ -6629,8 +6659,9 @@ int main(void)
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
          * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
-         * stale base left by another block is what ASan caught - H_DISP
-         * is $1000, which is one past the end of a 4KB fixture. */
+         * stale base left by another block is what ASan caught - the
+         * fixture's old H_DISP was $1000, one past the end of a 4KB
+         * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_respawn rsp;
@@ -6683,10 +6714,15 @@ int main(void)
         sis_host_image = atl_mem;
         sis_158cc(1, &at);
         check(atl_mem[A_MARB0 + 0x5F] == 0x01, "d2 tick");
-        check(get16(atl_mem, 0x1350) == 0x0080u, "d2 pub");
-        check(get16(atl_mem, 0x1352) == 0x0080u, "d2 puby");
-        check(get16(atl_mem, 0x13B6) == 16, "d2 quant");
-        check(get16(atl_mem, 0x13B8) == 16, "d2 quanty");
+        /* THE REAL CELLS, which were $1350/$1352 for the publish pair
+         * and $13B6/$13B8 for the quantized tiles - the old R_DISP of
+         * $13A0 plus $16 and $18. The numbers are unchanged; only the
+         * addresses the routines write have stopped being the
+         * fixture's. */
+        check(get16(atl_mem, R_G690) == 0x0080u, "d2 pub");
+        check(get16(atl_mem, R_G692) == 0x0080u, "d2 puby");
+        check(get16(atl_mem, R_G696) == 16, "d2 quant");
+        check(get16(atl_mem, R_G698) == 16, "d2 quanty");
         /* The fill survives: the published tiles match
          * the staged cells, so no extent rebuild fires.
          * Running the model leaves 0xFFFFFFFF here; the
@@ -6706,8 +6742,9 @@ int main(void)
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
          * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
-         * stale base left by another block is what ASan caught - H_DISP
-         * is $1000, which is one past the end of a 4KB fixture. */
+         * stale base left by another block is what ASan caught - the
+         * fixture's old H_DISP was $1000, one past the end of a 4KB
+         * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
         struct sis_respawn rsp;
@@ -6768,8 +6805,9 @@ int main(void)
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
          * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
-         * stale base left by another block is what ASan caught - H_DISP
-         * is $1000, which is one past the end of a 4KB fixture. */
+         * stale base left by another block is what ASan caught - the
+         * fixture's old H_DISP was $1000, one past the end of a 4KB
+         * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_mover mv;
         uint32_t slot = A_MARB0;
@@ -6802,8 +6840,9 @@ int main(void)
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
          * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
-         * stale base left by another block is what ASan caught - H_DISP
-         * is $1000, which is one past the end of a 4KB fixture. */
+         * stale base left by another block is what ASan caught - the
+         * fixture's old H_DISP was $1000, one past the end of a 4KB
+         * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         uint32_t slot = A_MARB0;
 

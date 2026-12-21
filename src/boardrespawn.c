@@ -45,10 +45,9 @@ const struct sis_respawn sis_board_respawn = {
     .tab1e = 0x1EF1Au, /* $262EE state-indexed table */
     .d3f4 = 0x1D3F4u, /* $25B52 windrose table */
     .d3fc = 0x1D3FCu, /* $25B66 windrose table */
-    /* +$10/+$12/+$16/+$18/+$1E/+$20/+$22 land exactly on
-     * the g690..g6a2 cells below; readers at
-     * $1C676/$1B5C2/$160F6 confirm the block. */
-    .disp = SIS_DISPBLOCK_ADDR + 0x16u,
+    /* `.disp` STOOD HERE. sis_rbab2 was its last reader and the
+     * quantize behind it takes no argument at all, so there is no
+     * block base for a board to supply. */
     .g690 = 0x400690u, /* $1B9D8 A3 */
     .g692 = 0x400692u, /* $1BA34 */
     .g694 = 0x400694u, /* $1BADE third publish word */
@@ -103,9 +102,6 @@ const struct sis_respawn sis_board_respawn = {
                        .latch = 0x401C48u,
                        .cnt75c = 0x40075Cu, /* $129D6 flavor-6 */
                        .clr75e = 0x40075Eu, /* $129D0 */
-                       /* Never read in script.c; display
-                        * convention like rsp_publish. */
-                       .disp = SIS_DISPBLOCK_ADDR + 0x16u,
                        .base = 0x400018u, /* $12AE6 */
                        .nslots = 0x400396u, /* $12B4C */
                        .stab = 0x1EF5Au, /* $12D1C opcode $12 */
@@ -144,7 +140,7 @@ const struct sis_respawn sis_board_respawn = {
                     .rec = 0x401650u, /* $18714/$187D0 36x$10 */
                     .q = 0x4003BCu, /* $18F52 */
                     .t1 = 0x1F0E2u, /* $18F70 */
-                    .disp = SIS_DISPBLOCK_ADDR + 0x16u, /* $1BB28 */
+                    /* `.disp` went with sis_pubrec's argument. */
                     .go = 0x400760u, /* $186B0 */
                     .go64 = 0x400764u, /* $186B6 */
                     .rng = 0x4003A6u}}, /* $13AA2 */

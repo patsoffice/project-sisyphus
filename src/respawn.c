@@ -181,35 +181,42 @@ int sis_rprox(const uint8_t *mem, uint32_t slot, int x, int y, int r)
     return 0;
 }
 
-/* Publish the slot point into the display block (1BB50). */
-static void rsp_publish(uint8_t *mem, uint32_t slot, uint32_t disp)
+/* $1BAB2's own publish cells, the three words it writes before the
+ * quantize. They are instruction literals in the routine - $1BACA is
+ * `move.w (A0),(0x00400690).l` and the next two are the same shape -
+ * and all three are display-block fields: $400690 is outer +$26,
+ * which records.h's CT_ASSERT pins as pub.pub_x. */
+#define RSP_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
+#define RSP_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
+#define RSP_PUB_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
+
+/* THE RECORD HEAD IS THE WHOLE ARGUMENT. $1BAB6 reads one long off
+ * the stack into A1 and touches +$0C, +$10 and +$14 of it - pos_x,
+ * pos_y and ground, every one inside the shared prefix - so this is
+ * polymorphic over the kinds by construction, which is what its six
+ * callers need: $15A12 hands it a marble, $251DE a player, $29CCE
+ * whichever record the type switch is on.
+ *
+ * THE LATCH ORDER IS THE POINT, not an optimization. The tile pair is
+ * read BEFORE sis_pubsplit and compared after, so the rebuild fires
+ * exactly when the quantize moved the tile the point sits on. Fusing
+ * the quantize in here - which this port did, as a private copy of
+ * $1BB50 - would have made that comparison read our own arithmetic
+ * instead of the shared cells the ROM compares. */
+/* 0.93x against the ROM from a planted call, and -O2 WAS MEASURED AND
+ * REJECTED: it takes it to 0.95x, ten cycles worse. There is no loop
+ * here for it to work on - three word moves, a call and a compare -
+ * and -Os already emits that straight line. */
+void sis_rbab2(const struct sis_rec_head *h)
 {
-    rsp_put16(mem, disp + 0x10u, rsp_u16(mem, slot + 0x0Cu));
-    rsp_put16(mem, disp + 0x12u, rsp_u16(mem, slot + 0x10u));
-    {
-        int16_t x = rsp_s16(mem, disp + 0x10u);
-        int16_t y = rsp_s16(mem, disp + 0x12u);
+    int16_t a1 = at_s16(RSP_TILE_X);
+    int16_t a4 = at_s16(RSP_TILE_Y);
 
-        rsp_put16(mem, disp + 0x1Eu, (uint16_t)(x & 7));
-        rsp_put16(mem, disp + 0x20u, (uint16_t)(y & 7));
-        rsp_put16(mem, disp + 0x16u, (uint16_t)(x >> 3));
-        rsp_put16(mem, disp + 0x18u, (uint16_t)(y >> 3));
-        rsp_put16(mem, disp + 0x22u,
-                  (uint16_t)((x & 7) <= (y & 7) ? 1 : 0));
-    }
-}
-
-void sis_rbab2(uint8_t *mem, uint32_t slot,
-               const struct sis_respawn *t)
-{
-    int16_t a1 = rsp_s16(mem, t->g696);
-    int16_t a4 = rsp_s16(mem, t->g698);
-
-    rsp_put16(mem, t->g690, rsp_u16(mem, slot + 0x0C));
-    rsp_put16(mem, t->g692, rsp_u16(mem, slot + 0x10));
-    rsp_put16(mem, t->g694, rsp_u16(mem, slot + 0x14));
-    rsp_publish(mem, slot, t->disp);
-    if (a1 != rsp_s16(mem, t->g696) || a4 != rsp_s16(mem, t->g698))
+    at_put16(RSP_PUB_X, rd_be16(h->pos_x));
+    at_put16(RSP_PUB_Y, rd_be16(h->pos_y));
+    at_put16(RSP_PUB_NORM, rd_be16(h->ground));
+    sis_pubsplit();
+    if (a1 != at_s16(RSP_TILE_X) || a4 != at_s16(RSP_TILE_Y))
         sis_rcaba();
 }
 
@@ -391,7 +398,7 @@ void sis_rscroll(uint8_t *mem, uint32_t slot, int flag,
         rsp_put16(mem, t->g698, 0xFFFFu);
         rsp_put16(mem, t->g696, 0xFFFFu);
     }
-    sis_rbab2(mem, slot, t);
+    sis_rbab2((const struct sis_rec_head *)(mem + slot));
     s2 = rsp_s16(mem, slot + 0x14);
     if ((mem[slot + 0x58] == 0x2F || mem[slot + 0x58] == 0x30 ||
          mem[slot + 0x58] == 0x31) &&
@@ -509,7 +516,7 @@ void sis_rsetup(uint8_t *mem, uint32_t slot,
     rsp_put32(mem, slot + 0x10, rsp_u32(mem, t->g466) << 16);
     rsp_put16(mem, t->g698, 0xFFFFu);
     rsp_put16(mem, t->g696, 0xFFFFu);
-    sis_rbab2(mem, slot, t);
+    sis_rbab2(&((const struct sis_player_rec *)(mem + slot))->h);
     rsp_put32(mem, slot + 0x14,
               (uint32_t)sis_rground(0));
     mem[slot + 0x1B] = mem[t->g472];

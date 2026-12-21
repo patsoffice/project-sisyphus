@@ -52,6 +52,15 @@ static int shell_mode(uint8_t c)
 void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
 {
     const struct sis_respawn *r = d->t.rsp;
+    /* THE RECORD, ONCE. Seventeen call sites in this routine cast
+     * `mem + slot` to the shared prefix - sis_rbab2 nine times, then
+     * sis_killslot twice, sis_swapvel, sis_bounce, sis_tilt,
+     * sis_25e7c and sis_25df6 - and spelling the cast at each of
+     * them said nothing the first one did not. The kind-specific
+     * calls below keep their own casts because they want a kind:
+     * sis_bc88 and sis_175c8 a marble record, sis_support a
+     * player. */
+    struct sis_rec_head *hd = (struct sis_rec_head *)(mem + slot);
     /* The $400666/$400668 retarget flags, as pointers rather
      * than offsets. The shell clears them four times and folds
      * them three, and each of those ten accesses through an
@@ -74,7 +83,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     cl_put16(mem, r->g696, 0xFFFFu);
     cl_put16(mem, r->g698, 0xFFFFu);
     primary = shell_primary(slot, &d->t);
-    sis_rbab2(mem, slot, r);
+    sis_rbab2(hd);
     ground = sis_rground(0);
     if (cl_wrap32((uint32_t)ground - cl_u32(mem, slot + 0x14u)) >
         0x100000) {
@@ -90,7 +99,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
              * The shell's `kil` had nobody wiring clear or grant, so on
              * the board they were zero and this kill did neither - the
              * host fixture set them to 1 and was right. */
-            sis_killslot((struct sis_rec_head *)(mem + slot), 1, 1);
+            sis_killslot(hd, 1, 1);
         }
         return;
     }
@@ -100,7 +109,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
               cl_u32(mem, slot + 0x10u) + cl_u32(mem, slot + 4u));
     cl_put32(mem, slot + 0x14u,
               cl_u32(mem, slot + 0x14u) + cl_u32(mem, slot + 8u));
-    sis_rbab2(mem, slot, r);
+    sis_rbab2(hd);
     sis_supflags();
     svar = cl_wrap((int)cl_s16(mem, r->g692) -
                     (int)cl_s16(mem, r->g690) + 0x88);
@@ -109,25 +118,25 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         uint32_t sum = cl_u32(mem, slot) + cl_u32(mem, slot + 4u);
         int32_t avg = (int32_t)sum >> 1;
 
-        sis_swapvel((struct sis_rec_head *)(mem + slot));
+        sis_swapvel(hd);
         cl_put32(mem, slot + 0x0Cu, cl_u32(mem, CL_SAVE_X));
         cl_put32(mem, slot + 0x10u, cl_u32(mem, CL_SAVE_Y));
         cl_put32(mem, slot + 0x0Cu,
                   cl_u32(mem, slot + 0x0Cu) + (uint32_t)avg);
         cl_put32(mem, slot + 0x10u,
                   cl_u32(mem, slot + 0x10u) + (uint32_t)avg);
-        sis_rbab2(mem, slot, r);
+        sis_rbab2(hd);
     }
     *f666 = 0;
     *f668 = 0;
-    sis_bounce((struct sis_rec_head *)(mem + slot));
+    sis_bounce(hd);
     /* sis_bounce sets these two through its own mem pointer,
      * which is why they are cleared first and read here;
      * cppcheck's value flow does not follow the aliasing and
      * calls the cleared value the only one. Same below. */
     // cppcheck-suppress knownConditionTrueFalse
     if (*f666 != 0 || *f668 != 0)
-        sis_rbab2(mem, slot, r);
+        sis_rbab2(hd);
     *f666 = 0;
     *f668 = 0;
     sis_29cce(mem, slot, &d->w29);
@@ -135,20 +144,20 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         return;
     // cppcheck-suppress knownConditionTrueFalse
     if (*f666 != 0 || *f668 != 0)
-        sis_rbab2(mem, slot, r);
+        sis_rbab2(hd);
     *f666 = 0;
     *f668 = 0;
     if (sis_bc88((struct sis_marble_rec *)(mem + slot), mem,
                  d->t.rsp) != 0)
-        sis_rbab2(mem, slot, r);
+        sis_rbab2(hd);
     if (primary) {
         if (sis_caught(mem + slot, &d->cat) != 0)
-            sis_rbab2(mem, slot, r);
+            sis_rbab2(hd);
         if (sis_175c8((struct sis_marble_rec *)(mem + slot), mem,
                       d->t.rsp) != 0)
-            sis_rbab2(mem, slot, r);
+            sis_rbab2(hd);
         if (sis_1881c((struct sis_marble_rec *)(mem + slot)) != 0)
-            sis_rbab2(mem, slot, r);
+            sis_rbab2(hd);
         sis_snatch(mem + slot, &d->snt);
         sis_holes(mem + slot, &d->hol);
         if (mem[slot + 0x1Au] == 0x0Bu)
@@ -190,8 +199,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                     } else {
                         /* 1, 1, as at the sibling call above: $126DE
                          * pushes `pea $0001` twice too. */
-                        sis_killslot(
-                            (struct sis_rec_head *)(mem + slot), 1, 1);
+                        sis_killslot(hd, 1, 1);
                     }
                     return;
                 }
@@ -280,13 +288,13 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         sst.parity = d->sst.parity;
         sis_gate(mem + slot, primary, &sst, &d->sgt);
     }
-    sis_tilt((struct sis_rec_head *)(mem + slot));
+    sis_tilt(hd);
     if (mem[slot + 0x36u] == 0) {
         int mc = shell_mode(mem[slot + 0x58u]);
 
         if (mc >= 0)
-            sis_25e7c((struct sis_rec_head *)(mem + slot), mc);
+            sis_25e7c(hd, mc);
         if (primary && cl_u16(mem, d->state390) != 1)
-            sis_25df6((struct sis_rec_head *)(mem + slot));
+            sis_25df6(hd);
     }
 }

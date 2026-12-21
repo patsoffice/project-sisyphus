@@ -62,13 +62,11 @@ const struct sis_19baa board_19baa = {
         .box = 0x1F0BAu, /* $19AAC record-pointer table */
         .snd = 0x24500u, /* $19B76 class sound table */
     },
-    .pub = {.g690 = 0x400690u, /* $1BAB2 X publish */
-            .g692 = 0x400692u, /* $1BAB2 Y publish */
-            /* The publish family counts from $16 into sis_dispblock,
-             * not from its base; memmap.py says why that is so and
-             * why it has not been unified. +$10/+$12 hit the cells
-             * above. */
-            .disp = SIS_DISPBLOCK_ADDR + 0x16u},
+    /* `.pub` STOOD HERE, a struct sis_1bb08 of $400690, $400692 and
+     * the quantize base. sis_1bb08 names all three itself - they are
+     * instruction literals at $1BB10, $1BB1A and inside $1BB50 - so
+     * the base the publish family counted from $16 into sis_dispblock
+     * is nobody's to supply any more. */
     .ground = &sis_board_respawn,
     .e42 = {.sight = &sis_board_sight},
     .unq = 0x4003BCu, /* $18F52 */
@@ -209,7 +207,6 @@ const struct sis_foestep board_foestep = {
     .slatch = SIS_SND_LATCH_ADDR, /* stand-in */
     .lvl = 0x400394u,
     .none = 0u,         /* sis_waynear ignores it */
-    .bb = &board_19baa.pub,
     .rsp = board_19baa.ground
     /* `.d` AND `.declined` STOOD HERE. See the note above: the one
      * field of thirty-three that mattered was $1EEF8, and sis_25e7c

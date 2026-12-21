@@ -27,20 +27,15 @@
 struct sis_t789_rec;
 struct sis_f0f_rec;
 
-/* $1BB08 context: the two shared publish words and the
- * $400680 quantize block (+0x10/+0x12 publish words,
- * +0x16/+0x18 tile indices, +0x1E/+0x20 sub-tiles,
- * +0x22 slope flag). */
-struct sis_1bb08 {
-    uint32_t g690;
-    uint32_t g692;
-    uint32_t disp;
-};
-
-/* $1BB08: publish the slot X/Y words to the shared cells,
- * then quantize (no Z publish, no extent rebuild). */
-void sis_1bb08(uint8_t *mem, uint32_t slot,
-               const struct sis_1bb08 *t);
+/* $1BB08: publish the record's X/Y words to the shared cells, then
+ * quantize (no Z publish, no extent rebuild).
+ *
+ * struct sis_1bb08 stood here with g690, g692 and disp in it. All
+ * three are instruction literals - $1BB10 is
+ * `move.w (A0),(0x00400690).l` - so there was nothing for a board to
+ * choose, and the record head is the whole argument: it reads pos_x
+ * and pos_y and nothing else. */
+void sis_1bb08(const struct sis_rec_head *h);
 
 /* $1BBAA context: the state word, the armed flag byte, the
  * threshold byte table, the class-list long table, the
@@ -56,12 +51,11 @@ void sis_1bbaa(void);
 
 /* $17934 context: the respawn tables for the extent
  * rebuild, the ground fold, and the proximity scan,
- * plus the quantize block, the record pointer table,
- * the two class-list tables, the clamp words, and the
- * entry table. */
+ * plus the record pointer table, the two class-list
+ * tables, the clamp words, and the entry table. `disp`
+ * went with sis_pubsplit's argument. */
 struct sis_17934 {
     struct sis_respawn rsp;
-    uint32_t disp;
     uint32_t eff6;
     uint32_t d62;
     uint32_t d92;
@@ -184,7 +178,7 @@ struct sis_foeplace {
     uint32_t free_tab;
     uint32_t foe_base;
     uint32_t seq_addr;
-    const struct sis_1bb08 *pub;
+    /* No `pub`: sis_1bb08 takes a record and nothing else. */
     const struct sis_respawn *rsp;
     const struct sis_150d0 *pack;
     const struct sis_spawn *spawn;
@@ -247,7 +241,7 @@ struct sis_19baa {
     uint32_t gate762;
     uint32_t lo10;
     struct sis_19a40 a40;
-    struct sis_1bb08 pub;
+    /* No `pub`: sis_1bb08 takes a record and nothing else. */
     /* A POINTER, so the 528-byte table is one object. Three contexts
      * in board_rsp.c reached into this member for its address and
      * rom3.c carried a second copy of it; they name sis_board_respawn
@@ -342,7 +336,7 @@ struct sis_17346 {
      * the caller copied it and assigned slot - and it is gone now that
      * sis_acidmove takes a record and nothing else, so there is nothing
      * to copy and nothing to assign. */
-    const struct sis_1bb08 *pub;
+    /* No `pub`: sis_1bb08 takes a record and nothing else. */
     const struct sis_respawn *ground;
     /* No `pack`: sis_1778e reaches its three cells absolutely now. */
     const struct sis_spawn *spawn;

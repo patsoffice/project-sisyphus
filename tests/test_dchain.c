@@ -102,9 +102,8 @@ static void put32(uint32_t off, uint32_t v)
     mem[off + 3u] = (uint8_t)v;
 }
 
-static const struct sis_1bb08 PUB = {
-    G690, G692, DISP,
-};
+/* `PUB` STOOD HERE, a struct sis_1bb08 of G690, G692 and DISP.
+ * sis_1bb08 names all three itself now. */
 
 #define SEA2A 0x0700u
 #define SEACA 0x0620u
@@ -332,7 +331,11 @@ static void dbase(void)
 #define HI 0x09A2u
 #define E1A 0x09B0u
 #define ENT 0x0A00u
-#define CDISP 0x07F0u
+/* THE REAL PUBLISH BASE, which was $07F0 - the same base DISP above
+ * already names. sis_pubsplit's seven cells are instruction literals,
+ * so staging the readers anywhere else splits the publish from them.
+ * The +$10, +$16 and +$1E displacements below are unchanged. */
+#define CDISP DISP
 #define G462 0x0820u
 #define G466 0x0824u
 #define G472 0x0828u
@@ -355,11 +358,12 @@ static void dbase(void)
 #define C38 0x08C6u
 #define C42 0x08CAu
 #define C2C 0x08CEu
-/* F scratch: the 19baa publish display block, the
- * ground proximity cells, and the zero-fill walk
- * tables (smax 0, so the rebuild leaves the OUT
- * block zeroed and the query returns 0). */
-#define FDISP 0x0B00u
+/* F scratch: the ground proximity cells and the
+ * zero-fill walk tables (smax 0, so the rebuild
+ * leaves the OUT block zeroed and the query returns
+ * 0). The publish block is the real one; see CDISP.
+ * FDISP was $0B00. */
+#define FDISP DISP
 #define FG462 0x0B30u
 #define FG466 0x0B34u
 #define FG472 0x0B38u
@@ -445,7 +449,6 @@ static struct sis_17934 make_gprox(void)
     r->base0 = CBASE0;
     r->r2b = CR2B;
     r->r3b = CR3B;
-    t.disp = CDISP;
     t.eff6 = EFF6;
     t.d62 = D62;
     t.d92 = D92;
@@ -504,11 +507,8 @@ static void gent(uint32_t base, uint32_t off, const uint8_t *es,
  * to fill - the same shape dc_sight above took. */
 static struct sis_respawn dc_ground;
 
-static void make_ground(struct sis_respawn *r, struct sis_1bb08 *pub)
+static void make_ground(struct sis_respawn *r)
 {
-    pub->g690 = FDISP + 0x10u;
-    pub->g692 = FDISP + 0x12u;
-    pub->disp = FDISP;
     r->g690 = FDISP + 0x10u;
     r->g692 = FDISP + 0x12u;
     r->g696 = FDISP + 0x16u;
@@ -649,7 +649,7 @@ int main(void)
     }
     put16(SLOT + 0x0Cu, 0x1234u);
     put16(SLOT + 0x10u, 0xFFECu);
-    sis_1bb08(mem, SLOT, &PUB);
+    sis_1bb08((const struct sis_rec_head *)(mem + SLOT));
     check(get16(G690) == 0x1234u, "B1 g690");
     check(get16(G692) == 0xFFECu, "B1 g692");
     check(get16(G69E) == 0x0004u, "B1 fx");
@@ -661,7 +661,7 @@ int main(void)
     memset(mem, 0, MEMSZ);
     put16(SLOT + 0x0Cu, 0xFFF7u);
     put16(SLOT + 0x10u, 0x0008u);
-    sis_1bb08(mem, SLOT, &PUB);
+    sis_1bb08((const struct sis_rec_head *)(mem + SLOT));
     check(get16(G69E) == 0x0007u, "B2 fx");
     check(get16(G6A0) == 0x0000u, "B2 fy");
     check(get16(G696) == 0xFFFEu, "B2 tx");
@@ -671,7 +671,7 @@ int main(void)
     memset(mem, 0, MEMSZ);
     put16(SLOT + 0x0Cu, 0x0007u);
     put16(SLOT + 0x10u, 0x0007u);
-    sis_1bb08(mem, SLOT, &PUB);
+    sis_1bb08((const struct sis_rec_head *)(mem + SLOT));
     check(get16(G6A2) == 0x0001u, "B3 slope tie");
     check(get16(G696) == 0x0000u, "B3 tx");
     check(get16(G698) == 0x0000u, "B3 ty");
@@ -1394,7 +1394,7 @@ int main(void)
         t.lo10 = 0x0F04u;
         /* No `rec`: reached absolutely, and EREC is that address. */
         t.randcell = 0x0F08u;
-        make_ground(&dc_ground, &t.pub);
+        make_ground(&dc_ground);
         t.ground = &dc_ground;
         sbase();
         ebase();
@@ -1429,7 +1429,7 @@ int main(void)
         t.lo10 = 0x0F04u;
         /* No `rec`: reached absolutely, and EREC is that address. */
         t.randcell = 0x0F08u;
-        make_ground(&dc_ground, &t.pub);
+        make_ground(&dc_ground);
         t.ground = &dc_ground;
         sbase();
         ebase();

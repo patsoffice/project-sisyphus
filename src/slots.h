@@ -1554,7 +1554,7 @@ struct sis_foestep {
     uint32_t slatch;  /* sound latch */
     uint32_t lvl;     /* $400394 */
     uint32_t none;    /* passed through to sis_waynear */
-    const struct sis_1bb08 *bb;
+    /* No `bb`: sis_1bb08 takes a record and nothing else. */
     const struct sis_respawn *rsp;
     /* `d` AND `declined` STOOD HERE AND ARE GONE. `d` was a whole
      * struct sis_121b8 - thirty-three fields - wired so the $25E7C
@@ -1849,12 +1849,16 @@ void sis_qpush(uint32_t qc, uint32_t cap, int32_t v);
 int32_t sis_26b66(int32_t v);
 
 /* Publish quantize: split the published point into tile
- * indices and sub-tiles (FUN_0001bb50). */
-void sis_pubsplit(uint32_t disp);
+ * indices and sub-tiles (FUN_0001bb50).
+ *
+ * NO ARGUMENTS, because the ROM has none: all seven cells are
+ * instruction literals in the display block. */
+void sis_pubsplit(void);
 
 /* Publish record: publish a record position, then quantize
- * (FUN_0001bb28). */
-void sis_pubrec(uint8_t *mem, uint32_t rec, uint32_t disp);
+ * (FUN_0001bb28). The block is the one display block, so `disp`
+ * went with sis_pubsplit's. */
+void sis_pubrec(uint8_t *mem, uint32_t rec);
 
 /* Publish request tables: display block, request longs,
  * height word, queue and award table, the p92 identity,
@@ -1881,7 +1885,8 @@ struct sis_spawn3 {
     uint32_t rec;
     uint32_t q;
     uint32_t t1;
-    uint32_t disp;
+    /* `disp` stood here. sis_pubrec was its only reader and that
+     * routine reaches the display block absolutely now. */
     uint32_t go;
     uint32_t go64;
     uint32_t rng;

@@ -678,7 +678,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                             (uint32_t)((int32_t)py * 0x80000 + 0x40000));
                 setup_put16(mem, t->hi_addr, 0xFFFFu);
                 setup_put16(mem, t->lo_addr, 0xFFFFu);
-                sis_rbab2(mem, s, t->rsp);
+                sis_rbab2(&((const struct sis_marble_rec *)(mem + s))->h);
                 g = sis_rground(0);
                 setup_put32(mem, s + SIS_REC_AT(ground), (uint32_t)g);
                 setup_put16(mem, s + SIS_MARBLE_AT(word6C), 0xFFFFu);
@@ -3461,7 +3461,7 @@ int32_t sis_26b66(int32_t v)
     return v;
 }
 
-void sis_pubsplit(uint32_t disp)
+void sis_pubsplit(void)
 {
     /* THE BLOCK BASE ONCE, not an offset per field. Reaching each of
      * the seven words as (mem, disp + k) compiled every one of them to
@@ -3493,32 +3493,37 @@ void sis_pubsplit(uint32_t disp)
      * CELLS, the publish word and the height h7a. Both reach the right
      * address and the disagreement cancels out.
      *
-     * $400680 was never a base in the ROM: $1C676 writes it as the
-     * seventh support height, and tools/memmap.py carries the whole
-     * story under sis_dispblock. Unifying the seven offsets here onto
-     * that base is worth doing and is not done: it moves three ports
-     * and their vectors across five test files, where the cell this
-     * comment describes is the defect that mattered. */
-    uint8_t *p = SIS_AT(disp);
-    int16_t x = (int16_t)rd_be16(p + 0x10);
-    int16_t y = (int16_t)rd_be16(p + 0x12);
+     * `disp` IS GONE NOW, AND SO IS $400680. The ROM takes no argument
+     * at all here - every one of these seven cells is an instruction
+     * literal, $1BB50 reads $400690 and $400692 and writes $400696,
+     * $400698, $40069E, $4006A0 and $4006A2 - so the base the four
+     * contexts were threading was never anything but the one display
+     * block, offset by $16. Reaching it through sis_dispblock's own
+     * fields puts a true address under a true name: $400690 is
+     * pub.pub_x at outer +$26 and the CT_ASSERTs in records.h hold
+     * that, where the old +$10 was a publish word wearing a height's
+     * offset. */
+    uint8_t *p = SIS_AT(SIS_DISPBLOCK_ADDR);
+    int16_t x = (int16_t)rd_be16(p + SIS_DISP_AT(pub.pub_x));
+    int16_t y = (int16_t)rd_be16(p + SIS_DISP_AT(pub.pub_y));
 
-    wr_be16(p + 0x1E, (uint16_t)(x & 7));
-    wr_be16(p + 0x20, (uint16_t)(y & 7));
-    wr_be16(p + 0x16, (uint16_t)(int16_t)(x >> 3));
-    wr_be16(p + 0x18, (uint16_t)(int16_t)(y >> 3));
-    wr_be16(p + 0x22, (uint16_t)((x & 7) <= (y & 7) ? 1 : 0));
+    wr_be16(p + SIS_DISP_AT(pub.sub_x), (uint16_t)(x & 7));
+    wr_be16(p + SIS_DISP_AT(pub.sub_y), (uint16_t)(y & 7));
+    wr_be16(p + SIS_DISP_AT(pub.tile_x), (uint16_t)(int16_t)(x >> 3));
+    wr_be16(p + SIS_DISP_AT(pub.tile_y), (uint16_t)(int16_t)(y >> 3));
+    wr_be16(p + SIS_DISP_AT(pub.slope),
+            (uint16_t)((x & 7) <= (y & 7) ? 1 : 0));
 }
 
-void sis_pubrec(uint8_t *mem, uint32_t rec, uint32_t disp)
+void sis_pubrec(uint8_t *mem, uint32_t rec)
 {
-    setup_put16(mem, disp + SIS_DISPPUB_AT(pub_x),
+    setup_put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x),
                 (uint16_t)(int16_t)((int16_t)(int8_t)mem[rec + 4u]
                                     << 3));
-    setup_put16(mem, disp + SIS_DISPPUB_AT(pub_y),
+    setup_put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y),
                 (uint16_t)(int16_t)((int16_t)(int8_t)mem[rec + 5u]
                                     << 3));
-    sis_pubsplit(disp);
+    sis_pubsplit();
 }
 
 /* 1.67x against the ROM, and -O2 was MEASURED AND REJECTED: it takes
@@ -3659,7 +3664,7 @@ void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
                 }
                 mem[rec + 4u] = mem[t->t8 + i];
                 mem[rec + 5u] = mem[t->t9 + i];
-                sis_pubrec(mem, rec, t->disp);
+                sis_pubrec(mem, rec);
                 setup_put16(mem, rec + 6u,
                             setup_u16(mem, t->t11 + i * 2u));
             }
@@ -4045,9 +4050,12 @@ static void foe_chase(uint8_t *mem, uint32_t slot,
 }
 
 /* Mode 2: fold velocity, take the step, and keep it only when
- * the ground under the slot did not change. */
-static void foe_step(uint8_t *mem, uint32_t slot,
-                     const struct sis_foestep *t)
+ * the ground under the slot did not change.
+ *
+ * NO CONTEXT LEFT. `t` carried exactly one thing by the end - the
+ * publish cells sis_1bb08 names itself now - so the arm reaches
+ * everything it touches through the record. */
+static void foe_step(uint8_t *mem, uint32_t slot)
 {
     /* THERE IS NOTHING LEFT TO DECLINE. This stood behind
      * `if (t->d != NULL)` with an else that counted the decline,
@@ -4069,7 +4077,7 @@ static void foe_step(uint8_t *mem, uint32_t slot,
 
         setup_put32(mem, slot + 0x0Cu, x + setup_u32(mem, slot));
         setup_put32(mem, slot + 0x10u, y + setup_u32(mem, slot + 4u));
-        sis_1bb08(mem, slot, t->bb);
+        sis_1bb08(&((const struct sis_actor_rec *)(mem + slot))->h);
         g = sis_rground(1);
         setup_put32(mem, slot + 0x14u, (uint32_t)g);
         if ((int32_t)z != g) {
@@ -4119,7 +4127,7 @@ void sis_foestep(uint32_t slot, const struct sis_foestep *t)
         foe_chase(mem, slot, t);
         break;
     case 2:
-        foe_step(mem, slot, t);
+        foe_step(mem, slot);
         break;
     case 4:
         mem[slot + 0x1Au] = 1;
@@ -4141,7 +4149,7 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
     int32_t b;
     uint32_t tgt;
 
-    sis_1bb08(mem, slot, s->bb);
+    sis_1bb08(&((const struct sis_actor_rec *)(mem + slot))->h);
     g = sis_rground(1);
     /* The ROM indexes with the WORD, so the table offset is the
      * low half of the counter less 6. */
@@ -4205,7 +4213,7 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
     setup_put32(mem, t->savey, act_pos_y(mem, slot));
     act_set_pos_x(mem, slot, act_pos_x(mem, slot) + act_vel_x(mem, slot));
     act_set_pos_y(mem, slot, act_pos_y(mem, slot) + act_vel_y(mem, slot));
-    sis_1bb08(mem, slot, s->bb);
+    sis_1bb08(&((const struct sis_actor_rec *)(mem + slot))->h);
     if (g != sis_rground(1)) {
         act_set_pos_x(mem, slot, setup_u32(mem, t->savex));
         act_set_pos_y(mem, slot, setup_u32(mem, t->savey));
@@ -4776,7 +4784,7 @@ static void respawn_slot(uint32_t slot, const struct sis_251de *t)
     setup_put32(mem, slot + 0x10u, setup_u32(mem, t->scrolly) << 16);
     setup_put16(mem, t->g698, 0xFFFFu);
     setup_put16(mem, t->g696, 0xFFFFu);
-    sis_rbab2(mem, slot, t->rsp);
+    sis_rbab2(&((const struct sis_player_rec *)(mem + slot))->h);
     setup_put32(mem, slot + 0x14u, (uint32_t)sis_rground(0));
     mem[slot + 0x1Bu] = mem[t->f472];
     setup_put32(mem, slot + 8u, 0);
