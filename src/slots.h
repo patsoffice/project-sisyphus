@@ -1735,23 +1735,17 @@ void sis_facing(struct sis_t789_rec *rec);
  * to this scan. See slots.c for the instruction citations. */
 void sis_snatch(struct sis_player_rec *rec);
 
-/* Marble-catch tables: sound control bytes, enemy record
- * table, display-global block, and level byte. */
-struct sis_caught {
-    uint8_t *mem;
-    uint32_t dis;
-    uint32_t latch;
-    uint32_t rec;
-    uint32_t disp;
-    uint32_t lvl;
-};
-
 /* Caught-by-enemy scan: on levels 1, 2, and 5, test the marble
- * against four stride-0x60 records (FUN_00014e92). A catch
- * copies the marble velocity into the record and parks the
- * marble with zeroed velocity; other levels return 5 and a
- * fully dead table returns 0. */
-int sis_caught(uint8_t *slot, const struct sis_caught *t);
+ * against the four stride-$60 actor records (FUN_00014e92). A catch
+ * copies the marble velocity into the record and parks the marble with
+ * zeroed velocity; other levels return 5 and a fully dead table
+ * returns 0.
+ *
+ * `struct sis_caught` STOOD HERE and is gone. Its `disp` was $400684 -
+ * save_x, not a block base - which is exactly the false name
+ * records.h's two-bases note warns about; slots.c names all five
+ * display cells as fields now. */
+int sis_caught(struct sis_player_rec *rec);
 
 /* $1B12A's record-box tables and its box computer used to live here,
  * as `struct sis_hitbox` and sis_hitbox - a SECOND port of a routine

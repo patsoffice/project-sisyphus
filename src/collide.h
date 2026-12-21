@@ -243,7 +243,8 @@ struct sis_121b8 {
      * scroll state copies by value: the ROM keeps no
      * cross-call state beyond the RAM the scan itself
      * threads. */
-    struct sis_caught cat;
+    /* `cat` went the same way as `snt` and `hol` below: sis_caught
+     * takes the player record and reaches its own six cells. */
     /* `snt` was here and NOTHING OUTSIDE THE HOST TEST EVER FILLED IT -
      * no board_* staging names a single member, so every live call read
      * a zeroed struct. struct sis_snatch is gone; sis_snatch takes the

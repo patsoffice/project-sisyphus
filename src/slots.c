@@ -3205,11 +3205,37 @@ void sis_snatch(struct sis_player_rec *rec)
  * zeroed velocity. A fully dead table returns 0; the ROM
  * instead returns whatever the stack holds, which no caller
  * can use deterministically. */
-int sis_caught(uint8_t *slot, const struct sis_caught *t)
+/* NO CONTEXT AND NO `mem`, the third of this shape in a row and the
+ * one with the most cells to account for. $14E9E is
+ * `movea.l #0x400394,A0` for the level word, $14EE8 is
+ * `movea.l #0x401302,A3` for the four actor records, $14EB8, $14EC4
+ * and $14ED4 read $400690, $400692 and $400694 absolutely, and
+ * $1503A/$15042 are `move.l (0x00400684).l` and `(0x00400688).l` -
+ * which is save_x and save_y, the display block's own pair.
+ *
+ * SO `disp` WAS $400684 AND NOT A BLOCK BASE. The context's six
+ * offsets were counted from there - +$0C, +$0E, +$10 reaching the
+ * publish pair and norm - which is the trap records.h warns about:
+ * a true address under a false name. Every one of the five is a
+ * SIS_DISP_AT field now.
+ *
+ * THE RETURN IS A BYTE SIGN-EXTENDED TWICE, by $150C2's
+ * `move.b D2b,D0b; ext.w; ext.l`, and D2 is either the 1 a catch
+ * sets or the low byte of the last record's ground word. A fully
+ * dead table leaves it 0.
+ *
+ * 0.82x, 1337 cycles against the ROM's 1615, AND -O2 WAS MEASURED:
+ * 1331, which is six cycles and the same ratio. So the attribute buys
+ * nothing here - unlike sis_snatch and sis_holes next door, where it
+ * cost - and it is left off because there is no gain to carry it. */
+#define CAUGHT_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
+#define CAUGHT_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
+#define CAUGHT_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
+#define CAUGHT_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
+#define CAUGHT_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
+
+int sis_caught(struct sis_player_rec *rec)
 {
-    uint8_t *mem = t->mem;
-    uint32_t rec = t->rec;
-    uint32_t disp = t->disp;
     int16_t x0;
     int16_t y0;
     int16_t x1;
@@ -3226,24 +3252,24 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
      * The 5 is faithful, not a guess: $14EB4 branches past the
      * return at $150C2 straight to the epilogue, with D0 still
      * holding the 5 that $14EB0's moveq put there. */
-    if (setup_u16(mem, t->lvl) != 1u && setup_u16(mem, t->lvl) != 2u &&
-        setup_u16(mem, t->lvl) != 5u)
+    if (at_u16(SIS_LEVEL_ADDR) != 1u && at_u16(SIS_LEVEL_ADDR) != 2u &&
+        at_u16(SIS_LEVEL_ADDR) != 5u)
         return 5;
-    x0 = (int16_t)((int16_t)setup_u16(mem, disp + 12u) - 3);
-    y0 = (int16_t)((int16_t)setup_u16(mem, disp + 14u) - 3);
+    x0 = (int16_t)((int16_t)at_u16(CAUGHT_PUB_X) - 3);
+    y0 = (int16_t)((int16_t)at_u16(CAUGHT_PUB_Y) - 3);
     x1 = (int16_t)(x0 + 6);
     y1 = (int16_t)(y0 + 6);
-    z0 = (int16_t)setup_u16(mem, disp + 16u);
+    z0 = (int16_t)at_u16(CAUGHT_NORM);
     z = 0;
-    for (i = 0; i < 4; i++) {
-        uint32_t r = rec + (uint32_t)i * 0x60u;
+    for (i = 0; i < SIS_ACTOR_COUNT; i++) {
+        struct sis_actor_rec *a =
+            (struct sis_actor_rec *)SIS_AT(SIS_ACTOR_ADDR) + i;
 
-        if (mem[r + 0x18u] != 0) {
+        if (a->h.status != 0) {
             /* +$58 is a pointer TO A POINTER: $14EF8 loads it
              * and $14EFC loads again through the result. Only
              * that second value is tested against -1. */
-            int32_t idx = (int32_t)setup_u32(
-                mem, setup_u32(mem, r + 0x58u));
+            int32_t idx = (int32_t)at_u32(rd_be32(a->seq_cur));
             int16_t bx;
             int16_t by;
             int16_t bw;
@@ -3258,14 +3284,14 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
                 bw = 8;
                 bh = 8;
             } else {
-                bx = (int16_t)(int8_t)mem[(uint32_t)idx + 4u];
-                by = (int16_t)(int8_t)mem[(uint32_t)idx + 5u];
-                bw = (int16_t)(int8_t)mem[(uint32_t)idx + 6u];
-                bh = (int16_t)(int8_t)mem[(uint32_t)idx + 7u];
+                bx = (int16_t)(int8_t)at_b((uint32_t)idx + 4u);
+                by = (int16_t)(int8_t)at_b((uint32_t)idx + 5u);
+                bw = (int16_t)(int8_t)at_b((uint32_t)idx + 6u);
+                bh = (int16_t)(int8_t)at_b((uint32_t)idx + 7u);
             }
-            qx = (int16_t)((int16_t)setup_u16(mem, r + 0x0Cu) + bx);
-            qy = (int16_t)((int16_t)setup_u16(mem, r + 0x10u) + by);
-            qz = (int16_t)setup_u16(mem, r + 0x14u);
+            qx = (int16_t)((int16_t)rd_be16(a->h.pos_x) + bx);
+            qy = (int16_t)((int16_t)rd_be16(a->h.pos_y) + by);
+            qz = (int16_t)rd_be16(a->h.ground);
             z = qz;
             if (((qx <= x0 && x0 <= (int16_t)(qx + bw)) ||
                  (qx <= x1 && x1 <= (int16_t)(qx + bw))) &&
@@ -3274,46 +3300,47 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
                 ((qz <= z0 && z0 <= (int16_t)(qz + 0x10)) ||
                  (qz <= (int16_t)(z0 + 0x0E) &&
                   (int16_t)(z0 + 0x0E) <= (int16_t)(qz + 0x10)))) {
-                uint8_t rmode = mem[r + 0x1Au];
-                int smode = (int)(int8_t)slot[0x1A];
-                int16_t sidx = (int16_t)(int8_t)slot[0x19];
+                uint8_t rmode = a->h.mode;
+                int smode = (int)(int8_t)rec->h.mode;
+                int16_t sidx = (int16_t)(int8_t)rec->h.index;
 
                 /* The four velocity copies are INSIDE this
                  * block. $14FBC branches past them to $14FE2
-                 * for every mode that is neither 0 nor 3. */
+                 * for every mode that is neither 0 nor 3.
+                 *
+                 * +$1C AND +$20 TAKE THE SAME TWO LONGS, which is
+                 * where sis_seqstep's mode-4 arm reads them from. */
                 if (rmode == 0 || rmode == 3) {
-                    mem[r + 0x1Au] = 2;
-                    sis_seqstep((struct sis_actor_rec *)(mem + r));
-                    setup_put32(mem, r, setup_u32(slot, 0));
-                    setup_put32(mem, r + 0x1Cu, setup_u32(slot, 0));
-                    setup_put32(mem, r + 4u, setup_u32(slot, 4));
-                    setup_put32(mem, r + 0x20u, setup_u32(slot, 4));
+                    a->h.mode = 2;
+                    sis_seqstep(a);
+                    wr_be32(a->h.vel_x, rd_be32(rec->h.vel_x));
+                    wr_be32(a->anim, rd_be32(rec->h.vel_x));
+                    wr_be32(a->h.vel_y, rd_be32(rec->h.vel_y));
+                    wr_be32(a->unk_20, rd_be32(rec->h.vel_y));
                 }
                 if (((rmode == 1 || rmode == 5 || rmode == 6) &&
-                     sidx != (int16_t)setup_u16(mem, r + 0x56u)) ||
+                     sidx != (int16_t)rd_be16(a->target)) ||
                     (rmode != 1 && rmode != 6)) {
                     if (smode != 5 && rmode != 5)
-                        setup_put16(mem, r + 0x56u,
-                                    (uint16_t)sidx);
-                    setup_put32(slot, 0x0C,
-                                setup_u32(mem, disp));
-                    setup_put32(slot, 0x10,
-                                setup_u32(mem, disp + 4u));
-                    setup_put32(slot, 4, 0);
-                    setup_put32(slot, 0, 0);
+                        wr_be16(a->target, (uint16_t)sidx);
+                    wr_be32(rec->h.pos_x, at_u32(CAUGHT_SAVE_X));
+                    wr_be32(rec->h.pos_y, at_u32(CAUGHT_SAVE_Y));
+                    wr_be32(rec->h.vel_y, 0);
+                    wr_be32(rec->h.vel_x, 0);
                     if (smode == 1) {
-                        slot[0x5F] = 0;
-                        slot[0x60] = 2;
-                        setup_put32(slot, 0x5A, 0x00020FB6u);
+                        rec->script_count = 0;
+                        rec->script_limit = 2;
+                        wr_be32(rec->script_5A, 0x00020FB6u);
                     } else if (smode != 5) {
-                        sis_sound(t->dis, t->latch, 0x39);
-                        slot[0x5F] = 0;
-                        slot[0x60] = 2;
-                        setup_put32(slot, 0x5A, 0x00020FAAu);
+                        sis_sound(SIS_SND_DISABLE_ADDR,
+                                  SIS_SND_LATCH_ADDR, 0x39);
+                        rec->script_count = 0;
+                        rec->script_limit = 2;
+                        wr_be32(rec->script_5A, 0x00020FAAu);
                     }
                     if (smode != 5 && smode != 7) {
-                        slot[0x1A] = 5;
-                        slot[0x56] = 0x32;
+                        rec->h.mode = 5;
+                        rec->drag = 0x32;
                     }
                 }
                 return 1;

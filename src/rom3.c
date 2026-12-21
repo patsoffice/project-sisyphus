@@ -140,6 +140,7 @@ void rom3_262b2(uint32_t rec);
 void rom3_1bb28(uint32_t rec);
 void rom3_1924e(uint32_t rec);
 void rom3_19d94(uint32_t rec);
+int rom3_14e92(uint32_t rec);
 void rom3_29cce(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
@@ -3534,4 +3535,24 @@ __attribute__((section(".rom3_shim"))) void rom3_1924e(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_19d94(uint32_t rec)
 {
     sis_holes((struct sis_player_rec *)ROM3_SLOT(rec));
+}
+
+/* $14E92: the caught-by-enemy scan, the third of this family.
+ *
+ * ONE ARGUMENT, read at $14E9A as `movea.l (0x8,A6),A2` - off A6
+ * rather than SP because this one LINKS, reserving eight bytes of
+ * frame for the four box edges it compares against. The frame is the
+ * routine's own and no caller sees it.
+ *
+ * ITS SIX FIELDS WERE ALL CONSTANTS: $14E9E holds $400394, $14EE8
+ * holds $401302, $14EB8/$14EC4/$14ED4 read $400690, $400692 and
+ * $400694, and $1503A/$15042 read $400684 and $400688 - which is
+ * save_x and save_y, the pair the context called `disp` and pointed
+ * at a block base instead.
+ *
+ * IT RETURNS A VALUE AND THE CALLER USES IT: w121b8.c calls
+ * sis_rbab2 on a nonzero, so the shim forwards D0. */
+__attribute__((section(".rom3_shim"))) int rom3_14e92(uint32_t rec)
+{
+    return sis_caught((struct sis_player_rec *)ROM3_SLOT(rec));
 }

@@ -151,7 +151,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                  d->t.rsp) != 0)
         sis_rbab2(hd);
     if (primary) {
-        if (sis_caught(mem + slot, &d->cat) != 0)
+        if (sis_caught((struct sis_player_rec *)(mem + slot)) != 0)
             sis_rbab2(hd);
         if (sis_175c8((struct sis_marble_rec *)(mem + slot), mem,
                       d->t.rsp) != 0)

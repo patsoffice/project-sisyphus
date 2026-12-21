@@ -346,6 +346,21 @@ let rows = [
         "name": "19D94", "at": 0x19D94, "shim": "rom3_19d94",
         "from": 10800, "args": [0x400018],
     },
+    #{
+        /* The caught-by-enemy scan. Four actor records, and the cost
+         * past the status test is a double pointer dereference per
+         * record and then three box compares in x, y and z - the
+         * widest of the three catch scans.
+         *
+         * 2000 AND THE LEVEL WORD IS 1. A breakpoint on $14EF8, the
+         * `movea.l (0x58,A3),A0` that only runs for a live record, is
+         * first reached at frame 1959 - which is the attract stretch
+         * where the type-4 records are planted. At 2000 record 1 is
+         * live in mode 0 with its box pointer at $20C30, so the walk
+         * does the full dereference and box test. */
+        "name": "14E92", "at": 0x14E92, "shim": "rom3_14e92",
+        "from": 2000, "args": [0x400018],
+    },
 ];
 
 let ONLY = "";

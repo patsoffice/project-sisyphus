@@ -977,7 +977,19 @@ struct sis_player_rec {
      * established, so the name says where it lives rather than
      * claiming a role. */
     uint8_t script_5A[4];    /* +$5A */
-    uint8_t unk_5E[0x0A];
+    uint8_t unk_5E;
+    /* THE PACING PAIR FOR THE SCRIPT ABOVE, and sis_rstep is the whole
+     * citation: it bumps +$5F, returns while `+$60 > +$5F` as SIGNED
+     * bytes, and otherwise clears +$5F and advances script_5A by four.
+     * So this is the counter/limit shape the object records carry at
+     * +$24/+$25, applied to a player's animation script.
+     *
+     * Every writer sets all three together: $15052 and $15076 in
+     * $14E92 park 0 and 2 beside $20FB6 or $20FAA, and sis_rclass does
+     * the same with 2 or 4. */
+    uint8_t script_count;    /* +$5F */
+    uint8_t script_limit;    /* +$60 */
+    uint8_t unk_61[0x07];
     /* THE TWO BYTES $285B0 PARKS when it grants an award: +$68 to 0 and
      * +$69 to $FF, by $285EC and $285F4. The $FF is the same
      * terminator-shaped value def_cur's first byte takes at $181D0, so
@@ -1084,6 +1096,8 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, search_y) == 0x34);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_5A) == 0x5A);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_count) == 0x5F);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_limit) == 0x60);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_mask) == 0x37);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag68) == 0x68);
@@ -1286,6 +1300,14 @@ SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
 
 /* The stride, so a walk can say what it steps by. */
 #define SIS_ACTOR_STRIDE ((uint32_t)sizeof(struct sis_actor_rec))
+/* FOUR, AND THE BASE. Two routines load it as an immediate - $14EE8
+ * and $1494E both `movea.l #0x401302,A3` - and they are the only
+ * references the ROM has to the address at all. $10392's clear states
+ * the geometry the usual way and board.c held the same long as
+ * B_FOES. Spelled off sis_cells at +$866, which is where 25 x $56 of
+ * drive records ends. */
+#define SIS_ACTOR_COUNT 4
+#define SIS_ACTOR_ADDR (SIS_CELLS_ADDR + 0x866u)
 
 /* ---- the mem-free accessors ----
  *

@@ -200,7 +200,8 @@
 #define HUD 0x1D50u
 #define TEXTAB 0x1D60u
 #define EXTC 0x1D70u
-#define CATREC 0x1D94u
+/* CATREC stood here, struct sis_caught's `.rec`, the third and last of
+ * these: the ROM's $14EE8 is `movea.l #0x401302,A3`. */
 /* SNTREC stood here: struct sis_snatch's `.rec`, and the one thing it
  * ever proved was that the shell could point the snatch scan somewhere
  * the ROM's own `movea.l #0x401890,A3` never would. */
@@ -534,13 +535,10 @@ static void base_121b8w(struct sis_121b8 *d)
     d->state390 = STATE390;
     d->ba3ba = BA3BA;
     d->hud98c = HUD;
-    memset(&d->cat, 0, sizeof d->cat);
-    d->cat.mem = mem;
-    d->cat.dis = DISQ;
-    d->cat.latch = LATCH;
-    d->cat.rec = CATREC;
-    d->cat.disp = DISP;
-    d->cat.lvl = CNT394;
+    /* No `cat`: struct sis_caught is gone, six fields, every one of
+     * them a cell $14E92 reaches absolutely. Its `.disp` was the worst
+     * of the three - the fixture pointed it at a block base, where the
+     * ROM's own reads count from save_x. */
     /* No `snt`: sis_snatch takes the player record and reaches its own
      * cells, so `struct sis_snatch` is gone. Nothing but this staging
      * ever filled it - no board_* path wrote a member - so the nine

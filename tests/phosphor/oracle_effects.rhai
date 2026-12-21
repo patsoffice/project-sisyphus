@@ -1166,6 +1166,38 @@ let rows = [
         "density": "captures at 9634, 9732 and 9842; every other call" +
                    " returns on the gate and writes nothing",
     },
+    #{
+        // $14E92, the caught-by-enemy scan. One player record, and a
+        // catch writes the actor's mode, its two velocity longs and
+        // their +$1C/+$20 copies, its target word, plus the marble's
+        // position pair, velocity pair, script pointer and pacing
+        // bytes - all of it below the floor.
+        //
+        // AN ANSWER ROW TOO, because the return is used: w121b8.c
+        // calls sis_rbab2 on a nonzero, and the value is a byte
+        // sign-extended twice at $150C2 - either the 1 a catch sets or
+        // the low byte of the last record's ground word. Comparing it
+        // catches a divergence in the scan that writes nothing.
+        //
+        // THE WINDOW, from two breakpoints rather than a census. The
+        // gate wants level 1, 2 or 5 AND a live record: $14EF8, the
+        // `movea.l (0x58,A3),A0` that only a live record reaches, is
+        // first hit at frame 1959, which is the attract stretch where
+        // the type-4 records get planted. $14FBE, the catch arm, is
+        // hit at 4953 and nowhere else between 2000 and 9453 - one
+        // catch in the whole window, which is what makes the answer
+        // comparison worth having.
+        "name": "14E92",
+        "at": 0x14E92,
+        "port": "sis_caught",
+        "nargs": 1,
+        "answer": true,
+        "movie": "all_levels",
+        "from": 4940,
+        "probes": 40,
+        "density": "one catch at 4953; the answer accepts the" +
+                   " write-less calls around it as probes",
+    },
 ];
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was

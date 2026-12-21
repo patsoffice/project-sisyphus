@@ -280,23 +280,46 @@ static void award_tables(uint8_t *mem)
 }
 
 /* Catch-scan fixture: display longs, published marble point,
- * level byte, and one live record with a box table. */
+ * level byte, and one live record with a box table.
+ *
+ * THE REAL CELLS, as tlt_base below already does. sis_caught reaches
+ * $400394, the five display cells and the four records at $401302
+ * absolutely now, so the old $100/$500/$10 scratch would be staging
+ * addresses nothing reads. The box descriptor stays in low scratch
+ * because the record's own seq_cur is what points at it - that one IS
+ * the fixture's choice, which is the whole difference. */
+#define SNR_REC0 SIS_ACTOR_ADDR
+#define SNR_SLOT 0x800u
+#define SNR_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
+#define SNR_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
+#define SNR_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
+#define SNR_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
+#define SNR_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
+
 static void snr_base(uint8_t *mem, uint16_t lvl)
 {
-    memset(mem, 0, 0x1000);
-    put32(mem, 0x100, 0x11111111u);
-    put32(mem, 0x104, 0x22222222u);
-    put16(mem, 0x10C, 403);
-    put16(mem, 0x10E, 403);
-    put16(mem, 0x110, 505);
+    memset(mem + SIS_DISPBLOCK_ADDR, 0, sizeof(struct sis_dispblock));
+    memset(mem + SNR_REC0, 0,
+           (size_t)SIS_ACTOR_COUNT * SIS_ACTOR_STRIDE);
+    memset(mem + SNR_SLOT, 0, sizeof(struct sis_player_rec));
+    memset(mem, 0, 0x400);
+    put32(mem, SNR_SAVE_X, 0x11111111u);
+    put32(mem, SNR_SAVE_Y, 0x22222222u);
+    put16(mem, SNR_PUB_X, 403);
+    put16(mem, SNR_PUB_Y, 403);
+    put16(mem, SNR_NORM, 505);
+    /* A WORD: $158B0 tests the whole disable cell, so both bytes
+     * have to be clear for a staged sound to come out. */
+    put16(mem, SIS_SND_DISABLE_ADDR, 0);
+    mem[SIS_SND_LATCH_ADDR] = 0;
     /* $14E9E compares the whole $400394 word, so the level
      * cell is a word here too. */
-    put16(mem, 0x10, lvl);
+    put16(mem, SIS_LEVEL_ADDR, lvl);
 }
 
 static void snr_marble(uint8_t *mem, uint8_t mode, uint8_t idx)
 {
-    uint8_t *slot = mem + 0x800;
+    uint8_t *slot = mem + SNR_SLOT;
 
     slot[0x1A] = mode;
     slot[0x19] = idx;
@@ -338,7 +361,7 @@ static void snr_rec(uint8_t *mem, unsigned int i, uint8_t live,
                     uint8_t mode, uint16_t px, uint16_t py,
                     uint16_t pz, uint32_t box, uint16_t l56)
 {
-    uint32_t r = 0x500u + (uint32_t)i * 0x60u;
+    uint32_t r = SNR_REC0 + (uint32_t)i * SIS_ACTOR_STRIDE;
 
     mem[r + 0x18u] = live;
     mem[r + 0x1Au] = mode;
@@ -5454,48 +5477,47 @@ int main(void)
         /* Caught-by-enemy scan: levels outside 1, 2, and 5
          * return 5; a dead table returns 0; a z miss returns
          * the low z byte. */
-        static uint8_t mem[0x1000];
-        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
-                                0x100, 0x10 };
-        uint8_t *slot = mem + 0x800;
+        uint8_t *mem = host_image();
+        uint8_t *slot = mem + SNR_SLOT;
+        struct sis_player_rec *prec = (struct sis_player_rec *)slot;
 
         snr_base(mem, 0);
-        check(sis_caught(slot, &t) == 5, "catch level");
+        check(sis_caught(prec) == 5, "catch level");
         /* $0100 is the byte 1 in the HIGH half, which is what a
          * byte read of the level cell would have seen. The word
          * compare rejects it. */
         snr_base(mem, 0x100);
-        check(sis_caught(slot, &t) == 5, "catch levelhi");
+        check(sis_caught(prec) == 5, "catch levelhi");
         snr_base(mem, 0x0001);
-        check(sis_caught(slot, &t) == 0, "catch levelword");
+        check(sis_caught(prec) == 0, "catch levelword");
         snr_base(mem, 1);
-        check(sis_caught(slot, &t) == 0, "catch dead");
+        check(sis_caught(prec) == 0, "catch dead");
         snr_base(mem, 1);
         snr_marble(mem, 1, 3);
         snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 0, 400, 400, 0x1234, 0x300, 7);
-        check(sis_caught(slot, &t) == 52, "catch miss");
+        check(sis_caught(prec) == 52, "catch miss");
+        host_release(mem);
     }
     {
         /* Catch on a mode-0 record: the record takes mode 2
          * and the marble velocity, and the marble parks with
          * the sequence pointer and mode 5. */
-        static uint8_t mem[0x1000];
-        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
-                                0x100, 0x10 };
-        uint8_t *slot = mem + 0x800;
+        uint8_t *mem = host_image();
+        uint8_t *slot = mem + SNR_SLOT;
+        struct sis_player_rec *prec = (struct sis_player_rec *)slot;
 
         snr_base(mem, 1);
         snr_marble(mem, 1, 3);
         snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 0, 400, 400, 500, 0x300, 7);
-        check(sis_caught(slot, &t) == 1, "catch hit");
-        check(mem[0x500 + 0x1A] == 2, "catch mode");
-        check(get32(mem, 0x500) == 0x10000u, "catch vx0");
-        check(get32(mem, 0x51C) == 0x10000u, "catch vx1c");
-        check(get32(mem, 0x504) == 0x20000u, "catch vy4");
-        check(get32(mem, 0x520) == 0x20000u, "catch vy20");
-        check(get16(mem, 0x556) == 3, "catch idx");
+        check(sis_caught(prec) == 1, "catch hit");
+        check(mem[SNR_REC0 + 0x1A] == 2, "catch mode");
+        check(get32(mem, SNR_REC0) == 0x10000u, "catch vx0");
+        check(get32(mem, SNR_REC0 + 0x1C) == 0x10000u, "catch vx1c");
+        check(get32(mem, SNR_REC0 + 4) == 0x20000u, "catch vy4");
+        check(get32(mem, SNR_REC0 + 0x20) == 0x20000u, "catch vy20");
+        check(get16(mem, SNR_REC0 + 0x56) == 3, "catch idx");
         check(get32(slot, 0) == 0u, "catch stopx");
         check(get32(slot, 4) == 0u, "catch stopy");
         check(get32(slot, 0x0C) == 0x11111111u, "catch posx");
@@ -5505,58 +5527,58 @@ int main(void)
         check(slot[0x60] == 2, "catch s60");
         check(get32(slot, 0x5A) == 0x20FB6u, "catch seq");
         check(slot[0x56] == 0x32, "catch s56");
-        check(mem[0x21] == 0, "catch quiet");
+        check(mem[SIS_SND_LATCH_ADDR] == 0, "catch quiet");
+        host_release(mem);
     }
     {
         /* A mode-1 record already carrying this marble only
          * copies the velocity and reports the catch. */
-        static uint8_t mem[0x1000];
-        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
-                                0x100, 0x10 };
-        uint8_t *slot = mem + 0x800;
+        uint8_t *mem = host_image();
+        uint8_t *slot = mem + SNR_SLOT;
+        struct sis_player_rec *prec = (struct sis_player_rec *)slot;
 
         snr_base(mem, 1);
         snr_marble(mem, 1, 3);
         snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 1, 400, 400, 500, 0x300, 3);
-        check(sis_caught(slot, &t) == 1, "catch riding");
-        check(mem[0x500 + 0x1A] == 1, "catch kept");
+        check(sis_caught(prec) == 1, "catch riding");
+        check(mem[SNR_REC0 + 0x1A] == 1, "catch kept");
         check(get32(slot, 0) == 0x10000u, "catch keptvx");
         check(slot[0x1A] == 1, "catch keptmode");
-        check(get16(mem, 0x556) == 3, "catch keptidx");
+        check(get16(mem, SNR_REC0 + 0x56) == 3, "catch keptidx");
         /* The four velocity copies sit inside the mode-0-or-3
          * block, so a mode-1 record does NOT take them. */
-        check(get32(mem, 0x500) == 0u, "catch keptnovx");
-        check(get32(mem, 0x51C) == 0u, "catch keptnov1c");
-        check(get32(mem, 0x504) == 0u, "catch keptnovy");
-        check(mem[0x21] == 0, "catch keptquiet");
+        check(get32(mem, SNR_REC0) == 0u, "catch keptnovx");
+        check(get32(mem, SNR_REC0 + 0x1C) == 0u, "catch keptnov1c");
+        check(get32(mem, SNR_REC0 + 4) == 0u, "catch keptnovy");
+        check(mem[SIS_SND_LATCH_ADDR] == 0, "catch keptquiet");
+        host_release(mem);
     }
     {
         /* A mode-1 record carrying another marble captures
          * this one through the sequence-pointer branch. */
-        static uint8_t mem[0x1000];
-        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
-                                0x100, 0x10 };
-        uint8_t *slot = mem + 0x800;
+        uint8_t *mem = host_image();
+        uint8_t *slot = mem + SNR_SLOT;
+        struct sis_player_rec *prec = (struct sis_player_rec *)slot;
 
         snr_base(mem, 1);
         snr_marble(mem, 1, 3);
         snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 1, 400, 400, 500, 0x300, 9);
-        check(sis_caught(slot, &t) == 1, "catch steal");
+        check(sis_caught(prec) == 1, "catch steal");
         check(get32(slot, 0) == 0u, "catch stealvx");
         check(slot[0x1A] == 5, "catch stealmode");
         check(get32(slot, 0x5A) == 0x20FB6u, "catch stealseq");
-        check(get16(mem, 0x556) == 3, "catch stealidx");
-        check(mem[0x21] == 0, "catch stealquiet");
+        check(get16(mem, SNR_REC0 + 0x56) == 3, "catch stealidx");
+        check(mem[SIS_SND_LATCH_ADDR] == 0, "catch stealquiet");
+        host_release(mem);
     }
     {
         /* A non-sequence marble mode takes the sound branch:
          * the catch stages 0x39 and plants the other pointer. */
-        static uint8_t mem[0x1000];
-        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
-                                0x100, 0x10 };
-        uint8_t *slot = mem + 0x800;
+        uint8_t *mem = host_image();
+        uint8_t *slot = mem + SNR_SLOT;
+        struct sis_player_rec *prec = (struct sis_player_rec *)slot;
 
         /* sis_caught reaches sis_sound, which takes no `mem`. */
         sis_host_image = mem;
@@ -5564,45 +5586,46 @@ int main(void)
         snr_marble(mem, 4, 3);
         snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 0, 400, 400, 500, 0x300, 7);
-        check(sis_caught(slot, &t) == 1, "catch sound");
-        check(mem[0x21] == 0x39, "catch staged");
+        check(sis_caught(prec) == 1, "catch sound");
+        check(mem[SIS_SND_LATCH_ADDR] == 0x39, "catch staged");
         check(get32(slot, 0x5A) == 0x20FAAu, "catch altseq");
         check(slot[0x1A] == 5, "catch sndmode");
+        host_release(mem);
     }
     {
         /* A mode-5 marble keeps its state: the record still
          * takes the velocity, but no pointer or mode moves. */
-        static uint8_t mem[0x1000];
-        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
-                                0x100, 0x10 };
-        uint8_t *slot = mem + 0x800;
+        uint8_t *mem = host_image();
+        uint8_t *slot = mem + SNR_SLOT;
+        struct sis_player_rec *prec = (struct sis_player_rec *)slot;
 
         snr_base(mem, 1);
         snr_marble(mem, 5, 3);
         snr_desc(mem, 0, 0, 8, 8);
         snr_rec(mem, 0, 1, 0, 400, 400, 500, 0x300, 9);
-        check(sis_caught(slot, &t) == 1, "catch parked");
+        check(sis_caught(prec) == 1, "catch parked");
         check(slot[0x1A] == 5, "catch staymode");
-        check(get16(mem, 0x556) == 9, "catch stayidx");
-        check(mem[0x21] == 0, "catch stayquiet");
+        check(get16(mem, SNR_REC0 + 0x56) == 9, "catch stayidx");
+        check(mem[SIS_SND_LATCH_ADDR] == 0, "catch stayquiet");
         check(slot[0x56] == 0, "catch stay56");
         check(get32(slot, 0) == 0u, "catch stayvx");
+        host_release(mem);
     }
     {
         /* A -1 box pointer means the default 8x8 box at -4. */
-        static uint8_t mem[0x1000];
-        struct sis_caught t = { mem, 0x20, 0x21, 0x500,
-                                0x100, 0x10 };
-        uint8_t *slot = mem + 0x800;
+        uint8_t *mem = host_image();
+        uint8_t *slot = mem + SNR_SLOT;
+        struct sis_player_rec *prec = (struct sis_player_rec *)slot;
 
         snr_base(mem, 1);
         snr_marble(mem, 1, 3);
         snr_nodesc(mem);
         snr_rec(mem, 0, 1, 1, 400, 400, 500, 0x300, 3);
-        check(sis_caught(slot, &t) == 1, "catch defbox");
-        check(mem[0x500 + 0x1A] == 1, "catch defkept");
+        check(sis_caught(prec) == 1, "catch defbox");
+        check(mem[SNR_REC0 + 0x1A] == 1, "catch defkept");
         check(get32(slot, 0) == 0x10000u, "catch defvx");
         check(slot[0x1A] == 1, "catch defmode");
+        host_release(mem);
     }
 
     {
