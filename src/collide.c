@@ -612,22 +612,43 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
         case 0x0A: {
             uint16_t st;
 
-            if (mem[rec + 0x1Au] == 0) {
+            /* THE RESTORE IS THE "STILL BEING HELD" ARM, and getting
+             * that wrong froze the game on level 4 for ever. $29E24
+             * through $29E3E are these four range tests and they come
+             * FIRST, so the player's position is only ever put back
+             * while the marble is within eight of the thing. $29E42
+             * is the +$8 test. Then $29E52 branches to the restore at
+             * $29F2C when the record's cursor is not at its head, and
+             * $29E5A when its countdown has not run out - the two
+             * ways of saying the suck is still in progress.
+             *
+             * WHAT STOOD HERE INSTEAD was `if (rec+$1A == 0) restore`
+             * ahead of everything, and a mode test appears nowhere in
+             * Atari's arm: get_xrefs_to $29F2C answers $29E52 and
+             * $29E5A and nothing else. The vacuum's own script ends on
+             * `opcode 3, operand 0`, which sets countdown 0 and mode
+             * 0 deliberately, so that guard turned a finished vacuum
+             * into a permanent, position-independent freeze - the
+             * marble stopped integrating while its velocity carried on
+             * being recomputed, which is how it showed up.
+             *
+             * AND THE TWO REAL TESTS WERE INVERTED, breaking out where
+             * the ROM restores. With the invented guard gone they have
+             * to restore, or the swallow below would run on a vacuum
+             * that is mid-cycle. */
+            if (d6 < -8 || 8 <= d6 || a0y < -8 || 8 <= a0y)
+                break;
+            if (cl_s32(mem, slot + 8u) != 0)
+                break;
+            if (cl_u32(mem, rec + 0x3Eu) !=
+                    cl_u32(mem, rec + 0x46u) ||
+                cl_s16(mem, rec + 0x1Cu) != 0) {
                 cl_put32(mem, slot + 0x0Cu,
                           cl_u32(mem, CL_SAVE_X));
                 cl_put32(mem, slot + 0x10u,
                           cl_u32(mem, CL_SAVE_Y));
                 break;
             }
-            if (d6 < -8 || 8 <= d6 || a0y < -8 || 8 <= a0y)
-                break;
-            if (cl_s32(mem, slot + 8u) != 0)
-                break;
-            if (cl_u32(mem, rec + 0x3Eu) !=
-                cl_u32(mem, rec + 0x46u))
-                break;
-            if (cl_s16(mem, rec + 0x1Cu) != 0)
-                break;
             st = at_u16(SIS_RNG_ADDR);
             /* The player count, which reached here through `kill.cnt`
              * and is $400396 either way - `r->nslots` holds the same
@@ -827,6 +848,28 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             mem[slot + 0x58u] = mem[rec + 0x1Fu];
             mem[slot + 0x59u] = 0xFFu;
             break;
+        /* THE ROM TESTS THESE BOUNDS TWICE AND SO DO WE, which
+         * cppcheck reads as fourteen conditions that are always true.
+         * It is right about every one: `d1 < -2 || 2 < d1` breaks
+         * first, so the `d1 <= 2` below cannot fail, and the a0y and
+         * d6 arms have the same shape. The ROM emits both compares -
+         * the gate is a range check and the arm re-tests one edge of
+         * it - so dropping the redundant half would make the C read
+         * better than the 68010 it came from, which is the one thing
+         * this port does not do.
+         *
+         * A BLOCK RATHER THAN FOURTEEN COMMENTS because several of
+         * the findings land on CONTINUATION lines of a wrapped
+         * condition, where an inline suppression cannot be placed at
+         * all. The span is this switch's range-checked arms and
+         * nothing else.
+         *
+         * IT ONLY APPEARED WHEN THE FLAVOUR-$0A ARM LOST A BRANCH.
+         * cppcheck gives up on value flow past a complexity bound and
+         * had been giving up on sis_29cce; removing the invented mode
+         * guard brought it under the bound, so these are pre-existing
+         * and newly visible rather than new. */
+        /* cppcheck-suppress-begin knownConditionTrueFalse */
         case 0x12: {
             int prox;
             int pick;
@@ -1046,6 +1089,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x35u);
             break;
         }
+        /* cppcheck-suppress-end knownConditionTrueFalse */
         case 0x21:
             if (d1 < -1 || 3 < d1 || d2 < -1 || 2 < d2 ||
                 0x3F60 <= s10)

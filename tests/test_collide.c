@@ -1343,7 +1343,28 @@ static void v_d2(void)
     check(mem[LATCH] == 0x42, "d2 latch");
 }
 
-/* D3: $0A with +0x1A clear only publishes. */
+/* D3: $0A restores the position while the suck is still running.
+ *
+ * THIS VECTOR USED TO ASSERT THE BUG. It was written as "$0A with
+ * +0x1A clear only publishes" and staged nothing but a live record
+ * with that flavour - which passed because the port carried an
+ * invented `if (rec+$1A == 0) restore` ahead of every other test. No
+ * such guard exists in the ROM: get_xrefs_to $29F2C answers $29E52
+ * and $29E5A, the cursor-against-head and countdown tests, and
+ * nothing else. The fixture agreed with the port's bug because it was
+ * written from the port, which is the failure docs/record-format.md
+ * warns about in as many words.
+ *
+ * WHAT IT COST: the vacuum's own script ends on `opcode 3, operand 0`,
+ * setting countdown 0 and mode 0 on purpose, so a finished vacuum
+ * restored the player's position on every frame from anywhere on the
+ * level. The marble stopped integrating while its velocity kept being
+ * recomputed - motion frozen, input and music alive - from frame 5951
+ * of a level-4 recording.
+ *
+ * SO THE CONDITION IS STAGED NOW: cursor away from head is one of the
+ * two ways of saying the suck is in progress, and the record sits at
+ * the origin so the four range tests pass. */
 static void v_d3(void)
 {
     struct sis_29cce d;
@@ -1353,10 +1374,50 @@ static void v_d3(void)
     poke_29base();
     mem[RCT + 0x18] = 1;
     mem[RCT + 0x1F] = 0x0A;
+    /* $29E4A: cursor != head, so the arm restores rather than
+     * swallowing. The countdown at +$1C stays 0, which proves the
+     * two tests are an OR and not an AND. */
+    put32(mem, RCT + 0x3E, 1);
+    put32(mem, RCT + 0x46, 0);
     put32(mem, G684, 0x11111111u);
     put32(mem, G688, 0x22222222u);
     sis_29cce(mem, SLOT, &d);
     check(get32(mem, SLOT + 0x0C) == 0x11111111u && get32(mem, SLOT + 0x10) == 0x22222222u, "d3 pub");
+
+    /* AND THE COUNTDOWN HALF, which no vector covered: cursor at head
+     * but a countdown still running restores too, through $29E5A. */
+    fresh();
+    base_29cce(&d);
+    poke_29base();
+    mem[RCT + 0x18] = 1;
+    mem[RCT + 0x1F] = 0x0A;
+    put32(mem, RCT + 0x3E, 0);
+    put32(mem, RCT + 0x46, 0);
+    put16(mem, RCT + 0x1C, 5);
+    put32(mem, G684, 0x33333333u);
+    put32(mem, G688, 0x44444444u);
+    sis_29cce(mem, SLOT, &d);
+    check(get32(mem, SLOT + 0x0C) == 0x33333333u && get32(mem, SLOT + 0x10) == 0x44444444u, "d3 countdown");
+
+    /* AND THE MODE BYTE IS NOT A GUARD. With the suck finished -
+     * cursor at head, countdown run out - a mode of 0 must NOT
+     * restore. This is the case that froze the game. */
+    fresh();
+    base_29cce(&d);
+    poke_29base();
+    mem[RCT + 0x18] = 1;
+    mem[RCT + 0x1F] = 0x0A;
+    mem[RCT + 0x1A] = 0;
+    put32(mem, RCT + 0x3E, 0);
+    put32(mem, RCT + 0x46, 0);
+    put16(mem, RCT + 0x1C, 0);
+    put32(mem, SLOT + 0x0C, 0x55555555u);
+    put32(mem, SLOT + 0x10, 0x66666666u);
+    put32(mem, G684, 0x77777777u);
+    put32(mem, G688, 0x88888888u);
+    sis_29cce(mem, SLOT, &d);
+    check(get32(mem, SLOT + 0x0C) != 0x77777777u ||
+          get32(mem, SLOT + 0x10) != 0x88888888u, "d3 mode is not a guard");
 }
 
 /* D4: $0A full plant with the twin RNG draws. */
