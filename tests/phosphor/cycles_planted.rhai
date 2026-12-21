@@ -331,6 +331,21 @@ let rows = [
         "name": "1924E", "at": 0x1924E, "shim": "rom3_1924e",
         "from": 9620, "args": [0x400018],
     },
+    #{
+        /* The level-4 hole trigger. Ten type-$0F records, each a status
+         * test and then four box compares against the display pair.
+         *
+         * 10800 FOR THE SAME REASON 1924E TOOK 9620: the array has to
+         * be LIVE or the walk is ten `tst.b`s and nothing else. At 9040
+         * every one of the ten status bytes is 0, because $10392 clears
+         * the array at level entry and $19AF4 only plants later. A
+         * write watch on record 0's status for the value 1 fires at
+         * 10737, 10977, 11217, 11473, 11729 and 11985; 10800 is inside
+         * the first window, with the level word still 4 and records 0
+         * and 1 both live and untriggered. */
+        "name": "19D94", "at": 0x19D94, "shim": "rom3_19d94",
+        "from": 10800, "args": [0x400018],
+    },
 ];
 
 let ONLY = "";

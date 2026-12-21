@@ -252,7 +252,8 @@ struct sis_121b8 {
      * mention the name, and board_foefold stages only `.eef8`. It was
      * the third dead copy of struct sis_foe, which is gone now; see
      * slots.h for where its eight fields went. */
-    struct sis_holes hol;
+    /* `hol` was here too, and the same way: sis_holes takes the player
+     * record and reaches the type-$0F array absolutely. */
     struct sis_text txt;
     /* `tpos` was here and nothing ever read it; sis_textpos takes no
      * context now, so the type it named is gone too. */

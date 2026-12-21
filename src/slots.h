@@ -1954,20 +1954,16 @@ void sis_tilt(struct sis_rec_head *slot);
 /* Hole-trigger context: display-global block base, level
  * byte, hole-record table base, and the sound disable and
  * latch (FUN_00019d94). Records have stride 0x38. */
-struct sis_holes {
-    uint8_t *mem;
-    uint32_t disp;
-    uint32_t lvl;
-    uint32_t rec;
-    uint32_t dis;
-    uint32_t latch;
-};
-
-/* Hole trigger: on level 4, capture the marble in the first
- * live untriggered record whose box holds the fine position,
- * stamping the record and reclassing the marble with the
- * capture sound (FUN_00019d94). */
-void sis_holes(uint8_t *slot, const struct sis_holes *t);
+/* Hole trigger: on level 4, capture the marble in EVERY live
+ * untriggered type-$0F record whose box holds the fine position,
+ * stamping the record and reclassing the marble with the capture
+ * sound (FUN_00019d94).
+ *
+ * `struct sis_holes` STOOD HERE and is gone. All six fields were
+ * constants the routine reaches itself: the level word and the array
+ * base are immediates at $19D9E and $19DA8, the display pair is
+ * compared absolutely four times, and the sound seam is a map cell. */
+void sis_holes(struct sis_player_rec *rec);
 
 /* Level-entry slot setup (FUN_000259b4): for every live slot,
  * derive the position from the level table, publish, ground,

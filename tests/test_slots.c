@@ -4562,9 +4562,16 @@ int main(void)
         free(mem);
     }
     {
-        /* Hole trigger captures the marble in the box. */
-        static uint8_t mem[0x700];
-        static uint8_t slot[0x100];
+        /* Hole trigger captures the marble in the box.
+         *
+         * THE BIG IMAGE AND THE REAL CELLS. sis_holes takes the player
+         * record and nothing else now, reading $400394, $400690,
+         * $400692, $4003B8, $401C48 and the type-$0F array at its own
+         * base - so a $700 scratch buffer with the array at $400 would
+         * be staging addresses the routine never looks at. */
+#define HOL_SLOT 0x400u
+        uint8_t *mem = host_image();
+        uint8_t *slot = mem + HOL_SLOT;
         /* Field order follows the ROM offsets each column reads, not
          * packed layout; this struct is local test data, never
          * memcpy'd or put on a hot path, so the extra padding costs
@@ -4607,69 +4614,67 @@ int main(void)
             { "hol lvlword", 0x0004, 1, 0, 100, 200, 102, 203,
               2, 0x22546u, 4, 0, 0x0B, 0x66, 0x3E },
         };
-        struct sis_holes hh;
         unsigned int i;
         unsigned int k;
 
         for (i = 0; i < 7; i++) {
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-            memset(slot, 0, sizeof slot);
-            put16(mem, 0x500, rows[i].lvl);
-            put16(mem, 0x100 + 0x26, (uint16_t)rows[i].p90);
-            put16(mem, 0x100 + 0x28, (uint16_t)rows[i].p92);
-            for (k = 0; k < 10; k++)
-                mem[0x400 + k * 0x38 + 0x18] = 0;
-            mem[0x400 + 0x18] = rows[i].r18;
-            mem[0x400 + 0x1A] = rows[i].r1a;
-            put16(mem, 0x400 + 0x0C, rows[i].rx);
-            put16(mem, 0x400 + 0x10, rows[i].ry);
-            hh.mem = mem;
-            hh.disp = 0x100;
-            hh.lvl = 0x500;
-            hh.rec = 0x400;
-            hh.dis = 0x10;
-            hh.latch = 0x11;
-            sis_holes(slot, &hh);
-            check(mem[0x400 + 0x1A] == rows[i].e1a, rows[i].tag);
-            check(get32(mem, 0x400 + 0x1C) == rows[i].e1c,
+            memset(slot, 0, sizeof(struct sis_player_rec));
+            memset(mem + SIS_F0F_ADDR, 0,
+                   (size_t)SIS_F0F_COUNT * SIS_F0F_STRIDE);
+            put16(mem, SIS_LEVEL_ADDR, rows[i].lvl);
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x),
+                  (uint16_t)rows[i].p90);
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y),
+                  (uint16_t)rows[i].p92);
+            /* A WORD: $158B0 tests the whole disable cell. */
+            put16(mem, SIS_SND_DISABLE_ADDR, 0);
+            mem[SIS_SND_LATCH_ADDR] = 0;
+            mem[SIS_F0F_ADDR + 0x18] = rows[i].r18;
+            mem[SIS_F0F_ADDR + 0x1A] = rows[i].r1a;
+            put16(mem, SIS_F0F_ADDR + 0x0C, rows[i].rx);
+            put16(mem, SIS_F0F_ADDR + 0x10, rows[i].ry);
+            sis_holes((struct sis_player_rec *)slot);
+            check(mem[SIS_F0F_ADDR + 0x1A] == rows[i].e1a, rows[i].tag);
+            check(get32(mem, SIS_F0F_ADDR + 0x1C) == rows[i].e1c,
                   rows[i].tag);
-            check(mem[0x400 + 0x25] == rows[i].e25, rows[i].tag);
-            check(mem[0x400 + 0x24] == rows[i].e24, rows[i].tag);
+            check(mem[SIS_F0F_ADDR + 0x25] == rows[i].e25, rows[i].tag);
+            check(mem[SIS_F0F_ADDR + 0x24] == rows[i].e24, rows[i].tag);
             check(slot[0x1A] == rows[i].m1a, rows[i].tag);
             check(slot[0x57] == rows[i].m57, rows[i].tag);
-            check(mem[0x11] == rows[i].latch, rows[i].tag);
+            check(mem[SIS_SND_LATCH_ADDR] == rows[i].latch, rows[i].tag);
         }
         /* The trigger does NOT end the scan: $19E2C falls
          * through to the loop advance, so every record holding
          * the point fires in one call. Three overlapping boxes,
          * with the middle one already taken so the walk has to
          * step over it and still reach the third. */
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        memset(slot, 0, sizeof slot);
-        put16(mem, 0x500, 4);
-        put16(mem, 0x100 + 0x26, 100);
-        put16(mem, 0x100 + 0x28, 200);
+        memset(slot, 0, sizeof(struct sis_player_rec));
+        memset(mem + SIS_F0F_ADDR, 0,
+               (size_t)SIS_F0F_COUNT * SIS_F0F_STRIDE);
+        put16(mem, SIS_LEVEL_ADDR, 4);
+        put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), 100);
+        put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), 200);
+        put16(mem, SIS_SND_DISABLE_ADDR, 0);
+        mem[SIS_SND_LATCH_ADDR] = 0;
         for (k = 0; k < 3; k++) {
-            mem[0x400 + k * 0x38 + 0x18] = 1;
-            put16(mem, 0x400 + k * 0x38 + 0x0C, (uint16_t)(100 + k));
-            put16(mem, 0x400 + k * 0x38 + 0x10, (uint16_t)(200 - k));
+            uint32_t r = SIS_F0F_ADDR + k * SIS_F0F_STRIDE;
+
+            mem[r + 0x18] = 1;
+            put16(mem, r + 0x0C, (uint16_t)(100 + k));
+            put16(mem, r + 0x10, (uint16_t)(200 - k));
         }
-        mem[0x400 + 0x38 + 0x1A] = 2;
-        hh.mem = mem;
-        hh.disp = 0x100;
-        hh.lvl = 0x500;
-        hh.rec = 0x400;
-        hh.dis = 0x10;
-        hh.latch = 0x11;
-        sis_holes(slot, &hh);
-        check(mem[0x400 + 0x1A] == 2, "hol multi 0");
-        check(get32(mem, 0x400 + 0x1C) == 0x22546u, "hol multi 0");
-        check(get32(mem, 0x400 + 0x38 + 0x1C) == 0u, "hol multi 1");
-        check(mem[0x400 + 0x70 + 0x1A] == 2, "hol multi 2");
-        check(get32(mem, 0x400 + 0x70 + 0x1C) == 0x22546u,
+        mem[SIS_F0F_ADDR + SIS_F0F_STRIDE + 0x1A] = 2;
+        sis_holes((struct sis_player_rec *)slot);
+        check(mem[SIS_F0F_ADDR + 0x1A] == 2, "hol multi 0");
+        check(get32(mem, SIS_F0F_ADDR + 0x1C) == 0x22546u, "hol multi 0");
+        check(get32(mem, SIS_F0F_ADDR + SIS_F0F_STRIDE + 0x1C) == 0u,
+              "hol multi 1");
+        check(mem[SIS_F0F_ADDR + 2u * SIS_F0F_STRIDE + 0x1A] == 2,
               "hol multi 2");
+        check(get32(mem, SIS_F0F_ADDR + 2u * SIS_F0F_STRIDE + 0x1C) ==
+                  0x22546u,
+              "hol multi 2");
+        host_release(mem);
     }
     {
         /* Absolute helpers on both signs and zero. */

@@ -814,6 +814,19 @@ let rows = [
         //           sibling's window is not inheritable, because which
         //           records the walk dispatches to depends on what they
         //           are doing.
+        //   $19D94  sis_holes, THE HOLE TRIGGER, and the answer here is
+        //           NO WINDOW EXISTS IN EITHER RECORDING - not that one
+        //           has not been found. A breakpoint on $19DFC, the
+        //           `move.b #2,(0x1a,A3)` the arm opens with, runs the
+        //           whole of all_levels and the whole of
+        //           full_playthrough, 18000 frames each, and never
+        //           stops. The marble does not fall in one of these
+        //           holes in either playthrough, so the only thing a
+        //           row could witness is ten status tests returning.
+        //           Its coverage is diff_19d94.rhai's 40 staged vectors
+        //           and the host suite; cycles_planted costs the live
+        //           walk from 10800, where the array is planted.
+        //           DO NOT RE-RUN THOSE TWO SCANS: ten minutes each.
         //
         // The first two need a window found by WATCHING the gate cell,
         // which the census cannot answer - it reports entries, not

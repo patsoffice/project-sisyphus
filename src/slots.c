@@ -2754,8 +2754,9 @@ void sis_seqpick(struct sis_t789_rec *rec)
  *
  * $401890 IS NOT ITS OWN MAP CELL, and the overlap check is what said
  * so: it falls inside sis_cells, $400A9C + $11AC, so the base is spelled
- * cells-relative the way sis_support's extent table is. */
-#define SIS_T789_BASE (SIS_CELLS_ADDR + 0xDF4u)
+ * cells-relative the way sis_support's extent table is. SIS_T789_BASE
+ * stood here saying exactly that and duplicating dchain.c's
+ * SIS_T789_ADDR; records.h carries the one spelling now. */
 
 /* -O2: 1.03x to 0.90x, 845 cycles to 741 against the ROM's 817. The
  * nine-record walk is where it goes - -O2 keeps the record address in a
@@ -2766,7 +2767,7 @@ int sis_foe_overlap(const struct sis_t789_rec *slot, int16_t x, int16_t y)
     uint8_t i;
 
     for (i = 0; i < 9; i++) {
-        uint32_t r = SIS_T789_BASE + (uint32_t)i * SIS_T789_STRIDE;
+        uint32_t r = SIS_T789_ADDR + (uint32_t)i * SIS_T789_STRIDE;
 
         if (slot == (const struct sis_t789_rec *)SIS_AT(r) ||
             at_b(r + SIS_REC_AT(status)) == 0 ||
@@ -3153,7 +3154,7 @@ void sis_snatch(struct sis_player_rec *rec)
     if (at_u16(SIS_LEVEL_ADDR) != 4u || rec->h.spawn_attr != 1)
         return;
     for (i = 0; i < 9; i++) {
-        uint32_t r = SIS_T789_BASE + (uint32_t)i * SIS_T789_STRIDE;
+        uint32_t r = SIS_T789_ADDR + (uint32_t)i * SIS_T789_STRIDE;
         uint16_t ux;
         uint16_t uy;
         uint8_t c;
@@ -5611,33 +5612,61 @@ void sis_tilt(struct sis_rec_head *slot)
     wr_be32(slot->vel_y, (uint32_t)vy);
 }
 
-void sis_holes(uint8_t *slot, const struct sis_holes *t)
+/* NO CONTEXT AND NO `mem`, and sis_snatch's citation list applies here
+ * almost line for line - the two are the same scan over a different
+ * array. $19D9E is `cmp.w (0x00400394).l,D0w` for the level word,
+ * $19DA8 is `movea.l #0x4019f8,A3` for the type-$0F array, and $19DDC
+ * through $19DF4 compare against $400690 and $400692 four times, so
+ * every one of struct sis_holes's six fields was a constant the shell
+ * was copying in.
+ *
+ * THE ARRAY IS struct sis_f0f_rec, ten on the $38 stride, which is what
+ * lets the box test name +$0C, +$10, +$18, +$1A, +$1C, +$24 and +$25 as
+ * fields; $10392's `clear(0x4019F8, 0x38, 10)` is the geometry and
+ * records.h carries the rest.
+ *
+ * THE ARGUMENT IS THE PLAYER RECORD, read at $19D98 as
+ * `movea.l (0x18,SP),A2`, and the only two things it writes through it
+ * are the mode at +$1A and the byte at +$57.
+ *
+ * 0.76x AT THE DEFAULT, 1081 cycles against the ROM's 1405, and -O2
+ * takes it to 1.13x - a bigger swing the wrong way than sis_snatch's,
+ * and in the same direction. TWO MEASUREMENTS IS NOT A LAW, but the
+ * generated code suggests the reason: -O2 hoists the callee addresses
+ * into address registers at the top of the function, which widens the
+ * `movem.l` from five registers to seven, and both of these routines
+ * take a gate that sends most calls straight back out through that
+ * same prologue. Measure before reaching for the attribute on the
+ * next one of this shape. */
+void sis_holes(struct sis_player_rec *rec)
 {
-    uint8_t *mem = t->mem;
-    int16_t px = (int16_t)setup_u16(mem, t->disp + SIS_DISP_AT(pub.pub_x));
-    int16_t py = (int16_t)setup_u16(mem, t->disp + SIS_DISP_AT(pub.pub_y));
+    int16_t px;
+    int16_t py;
     uint8_t i;
 
     /* $19D9E compares the $400394 WORD against 4, not its high
      * byte - the same read sis_diesound already gets right. A
      * byte read here sees the high half, which is 0 for level 4,
      * so the gate would never open on the board. */
-    if (setup_u16(mem, t->lvl) != 4u)
+    if (at_u16(SIS_LEVEL_ADDR) != 4u)
         return;
-    for (i = 0; i < 10; i++) {
-        uint32_t r = t->rec + (uint32_t)i * 0x38u;
-        int16_t x0 = (int16_t)setup_u16(mem, r + 0x0Cu);
-        int16_t y0 = (int16_t)setup_u16(mem, r + 0x10u);
+    px = (int16_t)at_u16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x));
+    py = (int16_t)at_u16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y));
+    for (i = 0; i < SIS_F0F_COUNT; i++) {
+        struct sis_f0f_rec *h =
+            (struct sis_f0f_rec *)SIS_AT(SIS_F0F_ADDR) + i;
+        int16_t x0 = (int16_t)rd_be16(h->h.pos_x);
+        int16_t y0 = (int16_t)rd_be16(h->h.pos_y);
 
-        if (mem[r + 0x18u] != 0 && mem[r + 0x1Au] == 0 &&
+        if (h->h.status != 0 && h->h.mode == 0 &&
             x0 - 6 <= px && px < x0 + 6 && y0 - 4 <= py && py < y0 + 8) {
-            mem[r + 0x1Au] = 2;
-            setup_put32(mem, r + 0x1Cu, 0x00022546u);
-            mem[r + 0x25u] = 4;
-            mem[r + 0x24u] = 0;
-            slot[0x1A] = 0x0B;
-            slot[0x57] = 0x66;
-            sis_sound(t->dis, t->latch, 0x3E);
+            h->h.mode = 2;
+            wr_be32(h->seq_cur, 0x00022546u);
+            h->limit = 4;
+            h->counter = 0;
+            rec->h.mode = 0x0B;
+            rec->unk_57 = 0x66;
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x3E);
             /* No early exit: $19E2C falls through to the loop
              * advance at $19E2E, so every one of the ten records
              * is tested and all the ones containing the point

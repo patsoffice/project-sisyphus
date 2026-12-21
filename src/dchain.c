@@ -611,20 +611,12 @@ void sis_150d0(uint8_t *mem, uint32_t slot,
     sis_sight(mem + slot, 2, NULL, &st, t->sight);
 }
 
-/* The nine type 7/8/9 records. $10392's clear states the base, the
- * stride and the count in one line - `clear(0x401890u, 0x28u, 9)` - and
- * board.c held the same long as B_T789RECS before this reached it.
- * Spelled off sis_cells because that is the region it lives in, at
- * +$DF4, the way $1B12A's row records are spelled. */
-#define SIS_T789_ADDR (SIS_CELLS_ADDR + 0xDF4u)
-
-/* The ten type $0F records. $10392's clear states base, stride and
- * count - `clear(0x4019F8u, 0x38u, 10)` - and board.c and board_rsp.c
- * held the same long in three places before this reached them. Spelled
- * off sis_cells at +$F5C, as the two arrays below it are. */
-#define SIS_F0F_ADDR (SIS_CELLS_ADDR + 0xF5Cu)
-
-/* Fold the record's velocity longs into its position longs. Typed, so
+/* SIS_T789_ADDR AND SIS_F0F_ADDR STOOD HERE and are in records.h now,
+ * beside the strides and counts of the two arrays they are the bases
+ * of. Both were first needed in this file; both are needed in slots.c
+ * too, which had grown a second spelling of the first.
+ *
+ * Fold the record's velocity longs into its position longs. Typed, so
  * the walk below needs no base of its own: the two helpers were the
  * only reason it held one. */
 static void walk_fold(struct sis_t789_rec *r)

@@ -159,7 +159,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         if (sis_1881c((struct sis_marble_rec *)(mem + slot)) != 0)
             sis_rbab2(hd);
         sis_snatch((struct sis_player_rec *)(mem + slot));
-        sis_holes(mem + slot, &d->hol);
+        sis_holes((struct sis_player_rec *)(mem + slot));
         if (mem[slot + 0x1Au] == 0x0Bu)
             return;
         sis_text(mem, slot, &d->txt);

@@ -139,6 +139,7 @@ void rom3_2637a(uint32_t rec);
 void rom3_262b2(uint32_t rec);
 void rom3_1bb28(uint32_t rec);
 void rom3_1924e(uint32_t rec);
+void rom3_19d94(uint32_t rec);
 void rom3_29cce(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
@@ -3518,4 +3519,19 @@ __attribute__((section(".rom3_shim"))) void rom3_1bb28(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_1924e(uint32_t rec)
 {
     sis_snatch((struct sis_player_rec *)ROM3_SLOT(rec));
+}
+
+/* $19D94: the level-4 hole trigger, sis_snatch's twin.
+ *
+ * ONE ARGUMENT AND THE SAME SHAPE. $19D98 is `movea.l (0x18,SP),A2`
+ * behind the same five-register prologue, and the two writes it makes
+ * through that pointer are the mode at +$1A and the byte at +$57.
+ *
+ * ITS SIX FIELDS WERE ALL CONSTANTS: $19D9E is
+ * `cmp.w (0x00400394).l,D0w`, $19DA8 is `movea.l #0x4019f8,A3`, the
+ * four box compares at $19DDC through $19DF4 name $400690 and $400692
+ * absolutely, and the sound seam is a map cell. */
+__attribute__((section(".rom3_shim"))) void rom3_19d94(uint32_t rec)
+{
+    sis_holes((struct sis_player_rec *)ROM3_SLOT(rec));
 }

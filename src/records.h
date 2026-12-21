@@ -53,6 +53,14 @@
 #include <stdint.h>
 
 #include "membus.h"
+/* FOR THE ARRAY BASES BELOW, and that is the whole reason. Each record
+ * array's stride and count have always been spelled here, off the
+ * struct, while its BASE sat in whichever .c file first needed it -
+ * dchain.c had SIS_T789_ADDR and SIS_F0F_ADDR, slots.c grew a second
+ * spelling of the first as SIS_T789_BASE, and dchain.h's own comment
+ * already said the note lived "in records.h". Three names for two
+ * addresses is exactly what a geometry macro is supposed to prevent. */
+#include "memmap.h"
 
 /* A compile-time assert that -std=c99 accepts: C11's _Static_assert is
  * not available and -Wpedantic would object to it as an extension. The
@@ -655,6 +663,11 @@ SIS_CT_ASSERT(sizeof(struct sis_t789_rec) == 0x28);
 #define SIS_T789_STRIDE ((uint32_t)sizeof(struct sis_t789_rec))
 /* Nine: three of each kind, and the walk's own `cmpi #9`. */
 #define SIS_T789_COUNT 9
+/* $10392's clear states the base, the stride and the count in one line
+ * - `clear(0x401890u, 0x28u, 9)` - and $1926C loads the same long as an
+ * immediate. Spelled off sis_cells because that is the region it lives
+ * in, at +$DF4, the way $1B12A's row records are spelled. */
+#define SIS_T789_ADDR (SIS_CELLS_ADDR + 0xDF4u)
 
 /* ---- the sight triple: six bytes, and an ARRAY wherever it lands ----
  *
@@ -744,6 +757,10 @@ SIS_CT_ASSERT(sizeof(struct sis_f0f_rec) == 0x38);
 #define SIS_F0F_STRIDE ((uint32_t)sizeof(struct sis_f0f_rec))
 /* Ten, and $19A40's walk counts to it twice per pair. */
 #define SIS_F0F_COUNT 10
+/* $10392's clear states base, stride and count - `clear(0x4019F8u,
+ * 0x38u, 10)` - and $19DA8 loads the same long as an immediate.
+ * Spelled off sis_cells at +$F5C, as the two arrays below it are. */
+#define SIS_F0F_ADDR (SIS_CELLS_ADDR + 0xF5Cu)
 
 /* ---- the display block: one of them, at sis_dispblock ----
  *

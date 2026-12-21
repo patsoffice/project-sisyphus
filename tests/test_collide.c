@@ -204,7 +204,8 @@
 /* SNTREC stood here: struct sis_snatch's `.rec`, and the one thing it
  * ever proved was that the shell could point the snatch scan somewhere
  * the ROM's own `movea.l #0x401890,A3` never would. */
-#define HOLREC 0x1DA4u
+/* HOLREC stood here: struct sis_holes's `.rec`, and the same story as
+ * SNTREC above - the ROM's own `movea.l #0x4019f8,A3` never asks. */
 #define ATTRC 0x1DACu
 #define SUPT0 0x1DB0u
 /* The shell's view of the same two cells: one pair, not two. The
@@ -547,13 +548,8 @@ static void base_121b8w(struct sis_121b8 *d)
      * the addresses in slots.c come from the disassembly instead. */
     /* No `foe`: sis_121b8's copy of struct sis_foe had no reader in
      * w121b8.c at all, so zeroing it and setting `mem` moved nothing. */
-    memset(&d->hol, 0, sizeof d->hol);
-    d->hol.mem = mem;
-    d->hol.lvl = CNT394;
-    d->hol.disp = DISP;
-    d->hol.rec = HOLREC;
-    d->hol.dis = DISQ;
-    d->hol.latch = LATCH;
+    /* No `hol`: struct sis_holes is gone for the same reason - six
+     * fields, every one of them a constant $19D94 loads itself. */
     memset(&d->txt, 0, sizeof d->txt);
     d->txt.state = RSTATE;
     d->txt.s696 = G696;
