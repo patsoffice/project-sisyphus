@@ -3389,3 +3389,35 @@ __attribute__((section(".rom3_shim"))) void rom3_1b9cc(uint32_t rec,
     sis_rscroll((struct sis_scroll_rec *)ROM3_SLOT(rec),
                 (int)(uint8_t)flag);
 }
+
+/* $2BC5C HAS NO REDIRECT, AND IT IS THE ONE ROUTINE WHOSE EFFECT IS
+ * THE BANKING ITSELF. It ranks first on every cheap measure - zero
+ * context, one scalar argument read as `move.w (0xa,SP),D2w`, 462
+ * entries from frame 312, the densest attract window of any candidate
+ * - and `make candidates` offers it ahead of everything for exactly
+ * those reasons. It was substituted, measured, and withdrawn.
+ *
+ * WHAT IT DID TO THE REST OF THE BOARD. The shim worked: 60 ab_sub
+ * calls agreed on arguments, reads, writes and answer, and ab_cycles
+ * read 1.00x, 303 ROM cycles against 305. FOUR UNRELATED ROWS BROKE
+ * AT THE SAME TIME - $1AA38 differed on 1 of 25 calls, $28C38 could
+ * pair only 4 of 60 by state, and $12886 and $26B66 were NEVER
+ * REACHED by the substituted set at all. That last pair is the
+ * telling one: not a divergence in a comparison but the game going
+ * somewhere else. All four pass with the redirect removed, checked
+ * one at a time.
+ *
+ * WHY IT IS DIFFERENT FROM EVERY OTHER PORT. src/membus.h's note is
+ * right that the Slapstic is transparent to C and that a banked read
+ * is an ordinary read - for code that happens to live in a banked
+ * socket. This routine's PURPOSE is the window sequence: $2BC68 reads
+ * $080000, $2BC74 $086984, and which of them it touches depends on
+ * bits 0, 1, 4 and 7 of its argument. Issuing those reads from the
+ * ROM3 chip is not the same act as issuing them from Atari's, and the
+ * four broken rows are what that difference costs.
+ *
+ * SO THE RULE IS NARROW: a routine may live in ROM3 and touch banked
+ * memory freely, and may not live in ROM3 if the banking is what it is
+ * FOR. $2BC5C is the only routine in the inventory that qualifies.
+ * The port stays, with its own host vectors and 1.00x measured; the
+ * entry stays Atari's. */
