@@ -1148,6 +1148,35 @@ $(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h) $(MEMMAP_H)
 		$< -- -std=c99 -Isrc -I$(BUILD)
 	@touch $@
 
+# EVERY STAGED SOUND IS DELIVERED, which is an invariant no other gate
+# can see. sis_snd_latch at $401C48 is OUR cell - Atari's $158AC hands
+# the id to BIOS slot $23C in a register and writes no RAM - so there
+# is nothing on the ROM side for ab_sub to pair with, and the byte sits
+# above check-effects' $401B00 floor, outside every effects row. The
+# only observable is one-sided: how many ids were staged against how
+# many reached the trampoline.
+#
+# IT CAUGHT A REAL ONE. Delivery used to live in rom3_158ac, and a shim
+# is reached only from the patched ROM entry - so the 126 places our
+# own C raises sound staged a byte nobody read. Nine of the thirty-four
+# sound-raising ROM routines are substituted, so deaths, bounces and
+# collisions were silent while the menu and score sounds played. On the
+# recording below that was 75 staged against 69 delivered.
+#
+# NOT IN THE DEFAULT GATE LIST, because it needs a recording that
+# actually plays sound and the one here is a developer artefact rather
+# than a checked-in fixture. Point MOVIE at any recording that reaches
+# gameplay. Teeth-tested: removing the delivery reports 59 staged
+# against 0 and exits non-zero.
+MOVIE ?= /tmp/ps_sound_bug
+SOUND_FRAMES ?= 1400
+
+.PHONY: check-sound
+check-sound: $(ROM3_ELF) check-roms $(ROMSET_MOD)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/watch_latch.rhai \
+		--machine marblemadness $(MAME_ROMS) \
+		--define movie=$(MOVIE) --define frames=$(SOUND_FRAMES)
+
 # A compilation database, so an EDITOR sees what the build sees.
 #
 # WITHOUT ONE, CLANGD CANNOT FIND memmap.h AND EVERY MAP NAME IS AN

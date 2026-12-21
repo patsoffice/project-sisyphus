@@ -1978,13 +1978,46 @@ int sis_sound(uint32_t dis, uint32_t latch, uint8_t id)
      *
      * $23C is a BIOS jump table slot and jumps to $4C6E, which hands
      * the id to the 6502 sound board. Verified by disassembling the
-     * slot in the booted TTL Rev 2 BIOS. THIS ROUTINE DOES NOT CALL IT:
-     * delivery is the board's job, because a host has no BIOS, and
-     * src/rom3.c's shim is what performs it where one exists. */
+     * slot in the booted TTL Rev 2 BIOS.
+     *
+     * THIS ROUTINE PERFORMS THE DELIVERY NOW, AND THAT IS A BUG FIX.
+     * It used to stage the id and stop, leaving the call to src/rom3.c's
+     * shim - and that only works for a sound raised by ATARI's code,
+     * which arrives at the patched $158AC entry and runs the shim. A
+     * sound raised by OUR OWN C never goes near it: there are 126 such
+     * call sites, every one of them a plain `sis_sound(...)` statement
+     * that staged a byte nobody read. Nine of the thirty-four ROM
+     * routines that raise sound are substituted, so deaths, bounces and
+     * collisions went silent while the menu and score sounds kept
+     * playing. biosabi.h wrote the warning for this exact shape: a
+     * staged blit that nobody performs draws nothing.
+     *
+     * THROUGH bios_perform, NOT A FUNCTION POINTER. The shim called the
+     * trampoline directly, which was defensible while it was a leaf -
+     * but this routine is called from inside $29CCE and $160F6, which
+     * hold plenty of state in d2-d7 and a2-a5, and biosabi.S saves
+     * exactly that set around the JSR. Same trampoline, same single
+     * long, same D0 answer; the register save is new and is why the
+     * move is safe rather than merely equivalent.
+     *
+     * THE ANSWER IS D0 ON THE BOARD AND 1 ON A HOST, matching what the
+     * shim returned before: the ROM's enabled path answers whatever the
+     * BIOS left in D0 and its suppressed path answers 0, which $158B8's
+     * moveq sets. Host vectors read the latch, not this. */
     if (d[0] != 0 || d[1] != 0)
         return 0;
     *SIS_AT(latch) = id;
+#ifdef __m68k__
+    {
+        /* Sign-extended as the ROM does it, through ext.w and ext.l,
+         * so an id above $7F reaches the BIOS negative. */
+        const uint32_t args[1] = { (uint32_t)(int32_t)(int8_t)id };
+
+        return (int)bios_perform(BIOS_SLOT_23C_ADDR, 1u, args);
+    }
+#else
     return 1;
+#endif
 }
 
 /* `mem` is const: the writes went through sis_sound, which reaches the
