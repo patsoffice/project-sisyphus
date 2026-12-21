@@ -41,14 +41,13 @@ const struct sis_sight sis_board_sight = {
     /* w($40045C); cold boot clears it (t_1464a pins get16 == 0);
      * no reachable writer. Revisit on widen. */
     .var45c = 0u,
-    .hed0a = 0x1ED0Au, /* $1784A */
-    .heb3a = 0x1EB3Au, /* $1783A */
-    /* $1785A folds +$2C off hed0a; no C reader. */
-    .hed36 = 0x1ED36u,
-    .hed62 = 0x1ED62u, /* $17906 */
-    .h417e = 0x2417Eu, /* $178A0 */
-    .h4182 = 0x24182u, /* $178A0 +4 use */
-    .h4176 = 0x24176u, /* $178D8 */
+    /* EIGHT VALUES WENT WITH sis_height, the second port of $177F8
+     * this file was wiring: hed0a, heb3a, hed36, hed62, h417e, h4182,
+     * h4176 and s98a. sis_177f8 reads $1ED0A, $1EB3A, $1ED36, $1ED62,
+     * $2417E, $24176 and sis_probebias out of the map itself, so there
+     * is nothing for a board to choose. The `.s98a = 0` that went with
+     * them carried its own warning - "UNCONFIRMED: ROM reads
+     * ($40098A); unread here" - and was the bug. */
     /* ($400474) in the reachable set; see lvl. */
     .tiles = 0u,
     /* ROM longs already complete; the port adds this on top. */
@@ -57,7 +56,6 @@ const struct sis_sight sis_board_sight = {
     .wbase = 0xA00000u, /* $17840 video base */
     /* UNCONFIRMED: ROM subtracts w($40097E); unread here. */
     .scroll = 0,
-    .lvlscroll = 0, /* never read by the port */
     /* w($400394), MEASURED 0 ON OUR BOARD AND NOT 1. The note here
      * used to say "cold boot writes 1", which is true of the ROM
      * and false of us: $400394 reaches 1 through $117B2's prologue
@@ -74,10 +72,6 @@ const struct sis_sight sis_board_sight = {
      * word past the right entry - harmless today only because the
      * sight interiors are declined on this board. */
     .opt394 = 0,
-    /* No `bound`: sis_height reads it through `lvl` now, off the
-     * record word $17806 compares against. See phys.h. */
-    /* UNCONFIRMED: ROM reads ($40098A); unread here. */
-    .s98a = 0,
     /* $178CC/$178F2/$17924 word sums over the extent block. */
     .sums = (const int16_t *)0x400478u
 };

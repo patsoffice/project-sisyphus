@@ -278,83 +278,57 @@ static uint32_t sight_u32(const uint8_t *p)
     return p_be32(p);
 }
 
-static void emit3(uint8_t **cur, uint16_t a, uint16_t b, uint16_t c)
+/* THE ENTRY IS A STRUCT, which is the point of this signature. It took
+ * `uint8_t **` and advanced by a literal 6, so every caller was doing
+ * the ROM's `addq.l #6,A0` by hand and nothing connected it to the
+ * five-entry runs the records declare. The three words are value, row
+ * and height - records.h's struct sis_sight_entry - and a cursor over
+ * that array is what Atari's source had. */
+static void emit3(struct sis_sight_entry **cur, uint16_t a, uint16_t b,
+                  uint16_t c)
 {
-    uint8_t *p = *cur;
+    uint8_t *p = (uint8_t *)*cur;
 
     /* Three consecutive WORDS, not six loose bytes, which is why
      * this maps onto the membus form at all. */
     wr_be16(p, a);
     wr_be16(p + 2, b);
     wr_be16(p + 4, c);
-    *cur = p + 6;
+    /* ONE ENTRY, not six bytes: the advance is the array's stride now,
+     * so the literal the ROM spells as `addq.l #6` is `+ 1` here and
+     * cannot drift from sizeof the entry. */
+    *cur = *cur + 1;
 }
 
-int16_t sis_height(const struct sis_sight *t, uint16_t x,
-                   int16_t row, int flag, int parity)
-{
-    const uint8_t *mem = t->mem;
-    int s5;
-    int s3;
-    uint8_t b0;
-    int16_t w1;
-    uint32_t addr;
-    unsigned sh;
-    uint16_t v;
-
-    /* $17806, the guard at FUN_000177F8's entry: `moveal
-     * $400474,%a0` then `cmpw %a0@(24),%d2`, returning 0 when the
-     * argument is not below that word. The bound is a field of the
-     * level record, so it is read through `lvl` rather than
-     * carried - with no record it reads whatever is at $18, which
-     * is the dereference of nothing and the right answer for a
-     * board with no terrain. */
-    if ((int16_t)x >= p_s16(mem + t->lvl + 0x18u)) {
-        return 0;
-    }
-    s5 = (t->s98a + row) >> 1;
-    s3 = s5 + 2 + ((x & 1u) ? 0x16 : 0);
-    b0 = mem[t->hed0a + (unsigned)s3];
-    w1 = p_s16(mem + t->heb3a + (x & 0xFEu));
-    addr = t->wbase + (uint32_t)(b0 + w1);
-    sh = mem[t->hed36 + (unsigned)s3] & 0x3Fu;
-    v = p_be16(mem + t->tiles + ((p_be32(mem + addr) >> sh) & 0x7FEu));
-    for (;;) {
-        if (v & 0xF000u) {
-            break;
-        }
-        if ((v & 0x0FFFu) == 0) {
-            return 0;
-        }
-        if (!(v & 0x0800u)) {
-            unsigned i = (unsigned)(parity + flag) * 8u;
-            uint8_t b1 = mem[sight_u32(mem + t->h417e + i) + v + t->terrain];
-            uint8_t b2 = mem[sight_u32(mem + t->h4182 + i) + v + t->terrain];
-
-            if (b1 < b2) {
-                b1 = b2;
-            }
-            if (b1 == 0) {
-                return 0;
-            }
-            return (int16_t)(t->sums[x] + (int16_t)b1 - 0x80);
-        }
-        v = p_be16(mem + t->chain + (v & 0x7FEu));
-    }
-    if ((p_be16(mem + t->h4176 + (size_t)((unsigned)(parity + flag) * 2u)) & v &
-         0xF000u) != 0) {
-        return (int16_t)(t->sums[x] + (int16_t)(v & 0xFF7Fu) - 0x40);
-    }
-    {
-        int16_t bs = p_s16(mem + t->hed62 + ((v & 0xF80u) >> 6));
-
-        if (bs != 0x1000) {
-            return (int16_t)(t->sums[x] +
-                             (((int16_t)(v & 0xFF7Fu)) - 0x40) - bs);
-        }
-    }
-    return 0;
-}
+/* `sis_height` STOOD HERE AND WAS A SECOND PORT OF $177F8, which
+ * src/slots.c already had as sis_177f8 - the FOURTH time this repo has
+ * carried one routine twice, after sis_1281c beside sis_gate,
+ * sis_hitbox beside sis_extents and sis_25b40 beside sis_windrose. It
+ * is retired the way those three were, and sis_sight below calls the
+ * survivor.
+ *
+ * THE TWO HAD DRIFTED, exactly as the sis_hitbox note warned they do,
+ * and the ROM settles every difference against this one:
+ *
+ *   - THE BIAS. $17818 adds the LONG at sis_probebias to the direction
+ *     and $17822 adds its LOW WORD to the row - one cell read twice.
+ *     This port took the long as a `parity` PARAMETER and the row half
+ *     from `s98a`, a context field wired to 0 everywhere, so on every
+ *     row where sis_sight set the parity to 1 the ROM biased BOTH and
+ *     this biased only the direction. boardsight.c flagged the field
+ *     "UNCONFIRMED: ROM reads ($40098A); unread here" and was right.
+ *   - THE TILE MASK. $178E8 and $17918 are `andi.w #0x7f`; this port
+ *     had `v & 0xFF7F` on both, which keeps the $F000 nibble the test
+ *     above it just matched on.
+ *   - THE CORNER BASE. $1789C is `movea.l (A0),A1`, the level record
+ *     dereferenced, where this port added `terrain` - wired to 0, with
+ *     its own note calling the ROM's longs "already complete".
+ *
+ * SO IT WAS NOT A ONE-BYTE DIFFERENCE and the collapse is the only
+ * thing that could have found that. sis_177f8 reads all eleven of its
+ * addresses out of the map and is the substituted entry, so Atari's
+ * own callers have been getting the faithful one all along; only OUR
+ * sight scan reached this. */
 
 /* $264AA's own two state cells, both ROM immediates in its prologue:
  * $264BA loads the cursor's address into A3 and $264C0 stores the
@@ -389,7 +363,7 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
 {
     const uint8_t *mem = t->mem;
     int parity = 0;
-    uint8_t *cur;
+    struct sis_sight_entry *cur;
     int count;
     int s7base;
     int16_t s8;
@@ -403,12 +377,30 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
     int r;
     uint16_t l1e = 0;
 
+    /* THE THREE RUNS ARE NAMED FIELDS, one per record kind, and `kind`
+     * is the discriminator that says which record the caller handed
+     * over. The ROM picks the same three at $264D0, $264E0 and
+     * $264E8 - `lea (0x38,A2)`, `lea (0x2c,A4)` and `lea (0x26,A1)` -
+     * and every one of them is a `struct sis_sight_entry` array that
+     * records.h declares and asserts:
+     *
+     *   kind < 2   a player or marble record's sight[5] at +$38
+     *   kind == 2  an actor record's sight[5] at +$2C
+     *   kind > 2   a type-$0F record's sight[3] at +$26
+     *
+     * The casts stay because the parameter is still a byte pointer -
+     * four record kinds reach here and only the shared head is common -
+     * but the OFFSET is the field's now, so a run cannot be entered at
+     * the wrong place or walked past its end without the struct saying
+     * so. */
     if (kind < 2) {
-        cur = slot + 0x38;
+        cur = (struct sis_sight_entry *)(slot +
+                                         SIS_MARBLE_AT(sight));
     } else if (kind == 2) {
-        cur = slot + 0x2C;
+        cur = (struct sis_sight_entry *)(slot + SIS_ACTOR_AT(sight));
     } else {
-        cur = (uint8_t *)rec + 0x26;
+        cur = (struct sis_sight_entry *)((uint8_t *)rec +
+                                         SIS_F0F_AT(sight));
     }
     count = kind > 2 ? 3 : 5;
     /* THE CURSOR IS A RAM CELL, not a register: $264BA loads $40074E
@@ -432,15 +424,38 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
      * each - bytes the ROM never touches, and what a planted $19E42
      * disagreed with it about.
      *
-     * STILL ADVANCING `cur`, and that was checked rather than assumed:
-     * the ROM's zero loop leaves A0 past the run too, and the emits
-     * below continue from there. Zeroing through a COPY and leaving
-     * `cur` at the start was tried first and took every emit row in
-     * test_sight to zero, which is the port telling you the same
-     * thing. */
+     * THROUGH A COPY, AND `cur` STAYS AT THE RUN BASE. The note here
+     * used to say the opposite - "the ROM's zero loop leaves A0 past
+     * the run too, and the emits below continue from there" - and
+     * called it checked rather than assumed. It was neither: the ROM
+     * keeps its cursor in the CELL and the clear loop walks a REGISTER
+     * COPY of it.
+     *
+     *   $264D4  move.l A0,(A3)   ; the cell takes the run base
+     *   $264F0  movea.l (A3),A0  ; A0 is a COPY
+     *   $264F6  clr.w (A0) / addq.l #6,A0
+     *
+     * and every emit then re-reads the cell - `move.l (A3),D0` with
+     * `addq.l #0x2,(A3)` per word - so the emits start AT THE BASE and
+     * overwrite the words the clear just zeroed. diff_264aa.rhai
+     * measures exactly that on the board: for kind 0 mode 1 the ROM
+     * writes triples 0 through 3 and leaves the fifth poisoned, with
+     * the cursor ending at base + 24.
+     *
+     * ADVANCING `cur` HERE COST A CRASH. It left the emits starting
+     * thirty bytes past a kind-2 run, so a three-emit scan wrote
+     * slot+$4A through slot+$7D - way_head, target and seq_cur - and
+     * sis_extents' type-4 arm then dereferenced the clobbered seq_cur
+     * at $1B1E4/$1B1E8 and took an address error in attract.
+     *
+     * AND THE EVIDENCE THAT REVERTED IT WAS THE WRONG EVIDENCE. The
+     * old note says zeroing through a copy "took every emit row in
+     * test_sight to zero" - which is true, and which only means the
+     * fixture's rows were staged against a port that read the heights
+     * wrongly. A host fixture cannot adjudicate this; the board can,
+     * and does. */
     for (r = 0; r < count; ++r) {
-        wr_be16(cur, 0);
-        cur += 6;
+        wr_be16(cur[r].value, 0);
     }
     if (kind == 0) {
         uint8_t mode = slot[0x1A];
@@ -650,8 +665,14 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                     s19 = (int16_t)((int16_t)l6 * 4 - t->scroll);
                 }
                 {
-                    int16_t h = (int16_t)(sis_height(t, l6, (int16_t)r, 0,
-                                                      parity) - s19);
+                    /* THE PARITY IS NOT PASSED ANY MORE. sis_177f8
+                     * reads sis_probebias itself, which is what $177F8
+                     * does and what the write above puts there - so
+                     * the direction bias is unchanged and the ROW bias
+                     * the old port dropped now applies. */
+                    int16_t h = (int16_t)(sis_177f8((int32_t)l6,
+                                                    (int32_t)r, 0) -
+                                          s19);
 
                     if (s7 + 0x10 < (int)h) {
                         goto fallback;
@@ -721,8 +742,8 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                         parity ^= 1;
                         at_put32(SIS_SIGHT_PARITY_ADDR,
                                  (uint32_t)parity);
-                        h2 = sis_height(t, (uint16_t)(l6 + 1u),
-                                        (int16_t)r, 2, parity);
+                        h2 = sis_177f8((int32_t)(uint32_t)(l6 + 1u),
+                                       (int32_t)r, 2);
                         i15 = (int)h2 - ((int)s19 + 4);
 
                         if ((int)local_c < i15 ||
@@ -1076,5 +1097,123 @@ descs:
                                    (uint32_t)((int32_t)SIS_ORIBIAS_ADDR +
                                               s5))));
         }
+    }
+}
+
+SIS_PLACE(".text.setup")
+int16_t sis_177f8(int32_t lane32, int32_t row32, int32_t dir32)
+{
+    /* SIS_REG WAS TRIED HERE AND DECLINED. The allocator makes the same
+     * choices it made in the tile decoder - `lane` sits in an ADDRESS
+     * register and is copied to a data register for each use, and
+     * widening the word row index for an address costs a
+     * moveq/move.w/movea round trip - but pinning the lane to D2 and
+     * the direction to D3, as $177F8 itself does, produced BYTE
+     * IDENTICAL code and the same 775 cycles. GCC only guarantees an
+     * explicit register variable's binding for asm operands; elsewhere
+     * it is a hint, honoured in sis_decode_tile and refused here.
+     *
+     * WHERE THE 244-CYCLE GAP ACTUALLY IS, since guessing got it wrong
+     * once: the context struct was the obvious suspect and is 5% of it.
+     * Replacing all thirteen `t->` reads with the map constants gave
+     * 763 against 775, TWELVE cycles - GCC keeps `t` in A2 and a
+     * displacement read costs 16 against movea.l #imm's 12, on about
+     * three taken paths.
+     *
+     * THE WRAPPER WAS 135 CYCLES AND IS NOW 12, which is what this
+     * signature is for. The row used to measure 775 against the ROM's
+     * 531 and the decomposition put 135 of that gap in rom3_177f8: it
+     * re-pushed three narrowed arguments and a struct pointer to call
+     * across a translation unit, where Atari's $177F8 simply IS the
+     * entry. Dropping the struct for map constants and taking longs
+     * made the shim one `jmp`, the way rom3_1b5a6 always was.
+     *
+     * THE STRUCT ITSELF WAS NEVER THE COST, which is worth keeping
+     * straight: replacing all thirteen `t->` reads with map constants
+     * on its own gave 763 against 775, TWELVE cycles, because GCC kept
+     * `t` in A2 and a displacement read costs 16 against movea.l
+     * #imm's 12. The struct had to go to make the SIGNATURE match, not
+     * because reading through it was slow. The collapse landed at 633
+     * against 775, and 19 of that 142 is this effect.
+     *
+     * WHICH GATE WITNESSES WHICH HALF, measured by breaking each:
+     * pointing the column table at SIS_RSHIFT_ADDR fails check-sub on
+     * call 0, so the substitution is what holds the eleven addresses
+     * down. Taking the HIGH word of `dir` instead of the low one does
+     * NOT fail it - all sixty live calls pass direction 0, the same
+     * reason the shim's note gives for the fan-out being unexercised -
+     * and is caught by the host fixture on three vectors instead. The
+     * narrowing is a host-test property; the addresses are a live
+     * one. */
+    int16_t lane = (int16_t)lane32;
+    int16_t row = (int16_t)row32;
+    int16_t dir = (int16_t)dir32;
+    uint32_t a0 = at_u32(SIS_LVLREC_ADDR);
+    int32_t d3;
+    uint16_t ridx;
+    uint32_t spot;
+    uint16_t tile;
+    int16_t h;
+
+    if (lane >= (int16_t)at_u16(a0 + 0x18u))
+        return 0;
+    /* One cell, read twice: the long biases the direction and
+     * its own low word biases the row. */
+    d3 = (int32_t)dir + (int32_t)at_u32(SIS_PROBEBIAS_ADDR);
+    ridx = (uint16_t)(((int16_t)(row + (int16_t)at_u16(SIS_PROBEBIAS_ADDR + 2u))
+                       >> 1) + 2);
+    if ((lane & 1) != 0)
+        ridx = (uint16_t)(ridx + 0x16u);
+    {
+        uint32_t col = (uint32_t)(int32_t)(int16_t)
+                           at_u16(SIS_RWINDOW_ADDR
+                                  + (uint32_t)(uint16_t)(lane & 0xFE));
+
+        spot = SIS_PLAYFIELD_ADDR + col + at_b(SIS_RSHIFT_ADDR + ridx) - 2u;
+    }
+    tile = at_u16(at_u32(SIS_TSEARCH_BOUNDS_ADDR)
+                  + (uint16_t)((at_u32(spot)
+                                >> at_b(SIS_RSHIFT_ADDR + 0x2Cu + ridx))
+                               & 0x7FEu));
+    for (;;) {
+        if ((tile & 0xF000u) != 0u) {
+            uint32_t eo = (uint32_t)(int32_t)(int16_t)(d3 * 2);
+            uint16_t mask = at_u16(SIS_CORNERMASK_ADDR + eo);
+
+            if (((tile & 0xF000u) & mask) != 0u) {
+                h = (int16_t)((tile & 0x7Fu) - 0x40u);
+            } else {
+                uint16_t dr = at_u16(SIS_RBIAS_ADDR
+                                     + (uint32_t)((tile & 0xF80u) >> 6));
+
+                if (dr == 0x1000u)
+                    return 0;
+                h = (int16_t)((tile & 0x7Fu) - 0x40u - dr);
+            }
+            break;
+        }
+        if ((tile & 0x0FFFu) == 0u)
+            return 0;
+        if ((tile & 0x0800u) != 0u) {
+            tile = at_u16(SIS_RLINKS_ADDR + (uint32_t)(tile & 0x7FEu));
+            continue;
+        }
+        {
+            uint32_t base = at_u32(a0) + (uint32_t)tile;
+            uint32_t pr = SIS_CORNERPAIR_ADDR + (uint32_t)d3 * 8u;
+            uint8_t b0 = at_b(base + at_u32(pr));
+            uint8_t b1 = at_b(base + at_u32(pr + 4u));
+            uint8_t mx = b0 >= b1 ? b0 : b1;
+
+            if (mx == 0u)
+                return 0;
+            h = (int16_t)((int16_t)mx - 0x80);
+        }
+        break;
+    }
+    {
+        uint32_t lo = (uint32_t)(int32_t)(int16_t)(lane * 2);
+
+        return (int16_t)(h + (int16_t)at_u16(SIS_REFS_ADDR + lo));
     }
 }

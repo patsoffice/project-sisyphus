@@ -692,11 +692,12 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                 mem[s + SIS_MARBLE_AT(flag67)] = 0;
                 mem[s + SIS_MARBLE_AT(flag56)] = 0;
                 mem[s + SIS_MARBLE_AT(flag58)] = 0;
-                /* FIVE SLOTS ON A GRAPH NODE'S STRIDE, leading word
-                 * only, which is what `mulu #6` at $15B32 does. */
+                /* THE SIGHT RUN'S LEADING WORDS, which is what `mulu
+                 * #6` at $15B32 clears - and the array says so now
+                 * where `trail + j * 6` only implied it. */
                 for (j = 0; j < 5u; j++)
                     setup_put16(mem,
-                                s + SIS_MARBLE_AT(trail) + j * SIS_NODE_STRIDE,
+                                s + SIS_MARBLE_AT(sight[j].value),
                                 0);
                 sis_rscroll((struct sis_scroll_rec *)(mem + s), 0);
                 sis_spawnrec(2, (int)(int8_t)mem[s + SIS_REC_AT(index)],
@@ -4796,123 +4797,12 @@ void sis_1815a(struct sis_player_rec *slot, const struct sis_1815a *t)
     }
 }
 
-SIS_PLACE(".text.setup")
-int16_t sis_177f8(int32_t lane32, int32_t row32, int32_t dir32)
-{
-    /* SIS_REG WAS TRIED HERE AND DECLINED. The allocator makes the same
-     * choices it made in the tile decoder - `lane` sits in an ADDRESS
-     * register and is copied to a data register for each use, and
-     * widening the word row index for an address costs a
-     * moveq/move.w/movea round trip - but pinning the lane to D2 and
-     * the direction to D3, as $177F8 itself does, produced BYTE
-     * IDENTICAL code and the same 775 cycles. GCC only guarantees an
-     * explicit register variable's binding for asm operands; elsewhere
-     * it is a hint, honoured in sis_decode_tile and refused here.
-     *
-     * WHERE THE 244-CYCLE GAP ACTUALLY IS, since guessing got it wrong
-     * once: the context struct was the obvious suspect and is 5% of it.
-     * Replacing all thirteen `t->` reads with the map constants gave
-     * 763 against 775, TWELVE cycles - GCC keeps `t` in A2 and a
-     * displacement read costs 16 against movea.l #imm's 12, on about
-     * three taken paths.
-     *
-     * THE WRAPPER WAS 135 CYCLES AND IS NOW 12, which is what this
-     * signature is for. The row used to measure 775 against the ROM's
-     * 531 and the decomposition put 135 of that gap in rom3_177f8: it
-     * re-pushed three narrowed arguments and a struct pointer to call
-     * across a translation unit, where Atari's $177F8 simply IS the
-     * entry. Dropping the struct for map constants and taking longs
-     * made the shim one `jmp`, the way rom3_1b5a6 always was.
-     *
-     * THE STRUCT ITSELF WAS NEVER THE COST, which is worth keeping
-     * straight: replacing all thirteen `t->` reads with map constants
-     * on its own gave 763 against 775, TWELVE cycles, because GCC kept
-     * `t` in A2 and a displacement read costs 16 against movea.l
-     * #imm's 12. The struct had to go to make the SIGNATURE match, not
-     * because reading through it was slow. The collapse landed at 633
-     * against 775, and 19 of that 142 is this effect.
-     *
-     * WHICH GATE WITNESSES WHICH HALF, measured by breaking each:
-     * pointing the column table at SIS_RSHIFT_ADDR fails check-sub on
-     * call 0, so the substitution is what holds the eleven addresses
-     * down. Taking the HIGH word of `dir` instead of the low one does
-     * NOT fail it - all sixty live calls pass direction 0, the same
-     * reason the shim's note gives for the fan-out being unexercised -
-     * and is caught by the host fixture on three vectors instead. The
-     * narrowing is a host-test property; the addresses are a live
-     * one. */
-    int16_t lane = (int16_t)lane32;
-    int16_t row = (int16_t)row32;
-    int16_t dir = (int16_t)dir32;
-    uint32_t a0 = at_u32(SIS_LVLREC_ADDR);
-    int32_t d3;
-    uint16_t ridx;
-    uint32_t spot;
-    uint16_t tile;
-    int16_t h;
-
-    if (lane >= (int16_t)at_u16(a0 + 0x18u))
-        return 0;
-    /* One cell, read twice: the long biases the direction and
-     * its own low word biases the row. */
-    d3 = (int32_t)dir + (int32_t)at_u32(SIS_PROBEBIAS_ADDR);
-    ridx = (uint16_t)(((int16_t)(row + (int16_t)at_u16(SIS_PROBEBIAS_ADDR + 2u))
-                       >> 1) + 2);
-    if ((lane & 1) != 0)
-        ridx = (uint16_t)(ridx + 0x16u);
-    {
-        uint32_t col = (uint32_t)(int32_t)(int16_t)
-                           at_u16(SIS_RWINDOW_ADDR
-                                  + (uint32_t)(uint16_t)(lane & 0xFE));
-
-        spot = SIS_PLAYFIELD_ADDR + col + at_b(SIS_RSHIFT_ADDR + ridx) - 2u;
-    }
-    tile = at_u16(at_u32(SIS_TSEARCH_BOUNDS_ADDR)
-                  + (uint16_t)((at_u32(spot)
-                                >> at_b(SIS_RSHIFT_ADDR + 0x2Cu + ridx))
-                               & 0x7FEu));
-    for (;;) {
-        if ((tile & 0xF000u) != 0u) {
-            uint32_t eo = (uint32_t)(int32_t)(int16_t)(d3 * 2);
-            uint16_t mask = at_u16(SIS_CORNERMASK_ADDR + eo);
-
-            if (((tile & 0xF000u) & mask) != 0u) {
-                h = (int16_t)((tile & 0x7Fu) - 0x40u);
-            } else {
-                uint16_t dr = at_u16(SIS_RBIAS_ADDR
-                                     + (uint32_t)((tile & 0xF80u) >> 6));
-
-                if (dr == 0x1000u)
-                    return 0;
-                h = (int16_t)((tile & 0x7Fu) - 0x40u - dr);
-            }
-            break;
-        }
-        if ((tile & 0x0FFFu) == 0u)
-            return 0;
-        if ((tile & 0x0800u) != 0u) {
-            tile = at_u16(SIS_RLINKS_ADDR + (uint32_t)(tile & 0x7FEu));
-            continue;
-        }
-        {
-            uint32_t base = at_u32(a0) + (uint32_t)tile;
-            uint32_t pr = SIS_CORNERPAIR_ADDR + (uint32_t)d3 * 8u;
-            uint8_t b0 = at_b(base + at_u32(pr));
-            uint8_t b1 = at_b(base + at_u32(pr + 4u));
-            uint8_t mx = b0 >= b1 ? b0 : b1;
-
-            if (mx == 0u)
-                return 0;
-            h = (int16_t)((int16_t)mx - 0x80);
-        }
-        break;
-    }
-    {
-        uint32_t lo = (uint32_t)(int32_t)(int16_t)(lane * 2);
-
-        return (int16_t)(h + (int16_t)at_u16(SIS_REFS_ADDR + lo));
-    }
-}
+/* `sis_177f8` MOVED TO src/phys.c, where its prototype already
+ * lived once phys.c stopped carrying a second port of it. The
+ * body sat here for the .text.setup placement, which travels with
+ * the function; sys1.ld places by SECTION, not by object file.
+ * Moving it is what lets phys.c call it without slots.c - the
+ * include graph runs slots.h -> phys.h and not back. */
 
 /* One slot's respawn: everything $251DE does past its gate. */
 SIS_PLACE(".text.setup")

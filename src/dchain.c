@@ -530,10 +530,15 @@ void sis_foeplace(int p1, int p2, const struct sis_foeplace *t)
                  * record is ever BORN in mode 1 - see i19p. */
                 mem[s + SIS_ACTOR_AT(h.mode)] = 0;
                 dchain_put32(mem, s + SIS_ACTOR_AT(clear_28), 0);
+                /* THROUGH THE ARRAY, not an offset plus a stride. The
+                 * five six-byte entries at +$2C are the sight run, and
+                 * $14D2E clears each one's LEADING WORD only - which
+                 * `sight[j].value` says and `trail + j * 6` did not. */
                 for (j = 0; j < 5u; j++)
-                    dchain_put16(mem,
-                                 s + SIS_ACTOR_AT(trail) + j * SIS_NODE_STRIDE,
-                                 0);
+                    dchain_put16(
+                        mem,
+                        s + SIS_ACTOR_AT(sight[j].value),
+                        0);
                 dchain_put32(mem, s + SIS_ACTOR_AT(seq_head), t->seq_addr);
                 dchain_put32(mem, s + SIS_ACTOR_AT(seq_cur), t->seq_addr);
                 mem[s + SIS_ACTOR_AT(step)] = 1;

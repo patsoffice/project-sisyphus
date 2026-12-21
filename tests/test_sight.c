@@ -10,6 +10,8 @@
 #include <string.h>
 
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
+#include "memmap.h"   /* the cells sis_177f8 reads, now that it is the
+                       * only height query */
 #include "phys.h"
 
 static int failures = 0;
@@ -76,28 +78,71 @@ static void put_slot32(uint8_t *slot, uint32_t off, uint32_t v)
     slot[off + 3] = (uint8_t)v;
 }
 
+/* SCRATCH FOR THE TWO DEREFERENCES. $177F8 reaches its tile table
+ * through the pointer at $40065A and its corner base through the level
+ * record at $400474, so a fixture has to supply a target for each -
+ * where the old context flattened both into a field. The level record
+ * also carries the bound word at +$18. */
+#define H_TILES 0x1400u
+#define H_LVLREC 0x1800u
+#define H_TERRAIN 0x600u
+
+/* The map destinations are scattered across four megabytes, so clear
+ * them by name rather than memsetting a span that would touch every
+ * page in between. */
+static void hstage_clear(uint8_t *mem)
+{
+    memset(mem + SIS_RSHIFT_ADDR, 0, 0x80);
+    memset(mem + SIS_RWINDOW_ADDR, 0, 0x40);
+    memset(mem + SIS_RBIAS_ADDR, 0, 0x40);
+    memset(mem + SIS_CORNERMASK_ADDR, 0, 0x20);
+    memset(mem + SIS_REFS_ADDR, 0, 0x100);
+    memset(mem + SIS_RLINKS_ADDR, 0, 0x40);
+    memset(mem + SIS_PLAYFIELD_ADDR, 0, 0x40);
+}
+
 static void base_tables(uint8_t *mem, int16_t *sums,
                         struct sis_sight *t)
 {
     memset(mem, 0, 0x2000);
     memset(sums, 0, 128 * sizeof *sums);
     memset(t, 0, sizeof *t);
-    /* Shared extract tables. */
-    mem[0x200 + 7] = 0x10;
-    mem[0x200 + 8] = 0x10;
-    mem[0x200 + 10] = 0x10;
-    put16(mem, 0x210 + 12, 0x20);
-    put16(mem, 0x210 + 14, 0x30);
-    mem[0x230 + 7] = 3;
-    mem[0x230 + 8] = 4;
-    mem[0x230 + 10] = 5;
-    put16(mem, 0x240 + 0x24, 0x50);
-    /* Tile extract words and long sources. */
-    put16(mem, 0x400 + 0x2CE, 0xF07F);
-    put16(mem, 0x400 + 0x2C0, 0xF07F);
-    put32(mem, 0x1000, 0x2C0);
-    put32(mem, 0x1030, 0x12345678);
-    put32(mem, 0x1040, 0xABCDEF01);
+    /* THE HEIGHT TABLES AT THEIR MAP ADDRESSES. These were staged at
+     * $200, $210, $230, $240, $400, $600, $300, $740 and $1000 for the
+     * retired sis_height, which took each as a context field; the
+     * survivor reads the map, so the VALUES are unchanged and only the
+     * destinations move. Two of those destinations were subtly wrong
+     * as separate fields: $230 sat $30 past $200 where the ROM's pair
+     * is $2C apart, and nothing could notice while the fixture chose
+     * both. */
+    hstage_clear(mem);
+    mem[SIS_RSHIFT_ADDR + 7] = 0x10;
+    mem[SIS_RSHIFT_ADDR + 8] = 0x10;
+    mem[SIS_RSHIFT_ADDR + 10] = 0x10;
+    put16(mem, SIS_RWINDOW_ADDR + 12, 0x20);
+    put16(mem, SIS_RWINDOW_ADDR + 14, 0x30);
+    mem[SIS_RSHIFT_ADDR + 0x2C + 7] = 3;
+    mem[SIS_RSHIFT_ADDR + 0x2C + 8] = 4;
+    mem[SIS_RSHIFT_ADDR + 0x2C + 10] = 5;
+    put16(mem, SIS_RBIAS_ADDR + 0x24, 0x50);
+    /* Tile extract words and long sources. The tile table is reached
+     * through the POINTER at $40065A, as $17864 does, and the corner
+     * base through the level record at $400474 - two dereferences the
+     * old context flattened into `tiles` and `terrain`. */
+    put32(mem, SIS_TSEARCH_BOUNDS_ADDR, H_TILES);
+    put16(mem, H_TILES + 0x2CE, 0xF07F);
+    put16(mem, H_TILES + 0x2C0, 0xF07F);
+    put32(mem, SIS_LVLREC_ADDR, H_LVLREC);
+    put32(mem, H_LVLREC, H_TERRAIN);
+    put16(mem, H_LVLREC + 0x18, 0x0040);
+    /* MINUS TWO, which is $17854's `subq.l #0x2,D1` on the shift byte
+     * before it is added to the playfield base - and the FOURTH place
+     * the retired sis_height had drifted: it formed `wbase + (b0 + w1)`
+     * with no subtraction, so this fixture staged the long two bytes
+     * further on and the two agreed with each other. */
+    put32(mem, SIS_PLAYFIELD_ADDR - 2u, 0x2C0);
+    put32(mem, SIS_PLAYFIELD_ADDR + 0x2Eu, 0x12345678);
+    put32(mem, SIS_PLAYFIELD_ADDR + 0x3Eu, 0xABCDEF01);
     /* Row-table directory and records. */
     put32(mem, 0x700, 0x800);
     put32(mem, 0x704, 0x800);
@@ -110,10 +155,13 @@ static void base_tables(uint8_t *mem, int16_t *sums,
     put16(mem, 0x80A, 0x77);
     put16(mem, 0x80C, 0xFFFF);
     put16(mem, 0x810, 0);
-    /* Row-type, mask, and slope tables. */
-    mem[0x600 + 2] = 0x15;
-    mem[0x600 + 3] = 0x15;
-    mem[0x600 + 4] = 0x15;
+    /* Row-type, mask, and slope tables. $600 is BOTH sis_walk's
+     * `terrain` and, through the level record above, the corner base
+     * sis_177f8 reads - the same bytes either way, which is what the
+     * old `terrain = 0x600` was standing in for. */
+    mem[H_TERRAIN + 2] = 0x15;
+    mem[H_TERRAIN + 3] = 0x15;
+    mem[H_TERRAIN + 4] = 0x15;
     mem[0x620 + 0] = 1;
     put32(mem, 0x904, 0xA00);
     put32(mem, 0x908, 0xA10);
@@ -121,14 +169,21 @@ static void base_tables(uint8_t *mem, int16_t *sums,
     mem[0xA00] = 0x01;
     mem[0xA10] = 0x01;
     mem[0xA20] = 0x01;
-    /* Height helper tables. */
-    put32(mem, 0x740, 0x760);
-    put32(mem, 0x744, 0x760);
-    mem[0x760] = 7;
-    put16(mem, 0x748, 0xF000);
-    put16(mem, 0x74A, 0xF000);
+    /* Height helper tables: the corner PAIR at $2417E, two longs that
+     * are displacements onto the corner base, and the MASK at $24176.
+     * Both were `h417e`/`h4182`/`h4176` fields pointed at $740. */
+    put32(mem, SIS_CORNERPAIR_ADDR, 0x760);
+    put32(mem, SIS_CORNERPAIR_ADDR + 4, 0x760);
+    mem[H_TERRAIN + 0x160] = 7;
+    put16(mem, SIS_CORNERMASK_ADDR, 0xF000);
+    put16(mem, SIS_CORNERMASK_ADDR + 2, 0xF000);
+    /* The row bases, in the array sis_walk takes by pointer AND at
+     * $400478 where sis_177f8 reads them. One set of values, two
+     * readers, which is what `sums` was hiding. */
     sums[12] = 0x100;
     sums[14] = 0x120;
+    put16(mem, SIS_REFS_ADDR + 12 * 2, 0x100);
+    put16(mem, SIS_REFS_ADDR + 14 * 2, 0x120);
     t->mem = mem;
     t->ea2a = 0x700;
     t->eaca = 0x620;
@@ -139,26 +194,25 @@ static void base_tables(uint8_t *mem, int16_t *sums,
     t->eac4 = 0x610;
     t->lvl = 0;
     t->var45c = 0x8D6;
-    t->hed0a = 0x200;
-    t->heb3a = 0x210;
-    t->hed36 = 0x230;
-    t->hed62 = 0x240;
-    t->tiles = 0x400;
-    t->terrain = 0x600;
+    /* THE HEIGHT TABLES LEFT WITH sis_height. hed0a, heb3a, hed36,
+     * hed62, h417e, h4182, h4176 and s98a were staged here at low
+     * scratch for the port this file used to drive; sis_177f8 reads
+     * $1ED0A, $1EB3A, $1ED36, $1ED62, $2417E, $24176 and
+     * sis_probebias out of the map, so a fixture cannot choose them
+     * and does not need to. The four below are sis_walk's, which is a
+     * different routine and still takes its tables from here. */
+    t->tiles = H_TILES;
+    t->terrain = H_TERRAIN;
     t->chain = 0x300;
-    t->wbase = 0x1000;
+    t->wbase = SIS_PLAYFIELD_ADDR;
     t->sums = sums;
     t->scroll = 0;
-    t->lvlscroll = 0;
     t->opt394 = 0;
-    /* The bound is the word at lvl + $18 now, not a field. `lvl`
-     * is 0 in this fixture, so $40 goes at $18 - which is where
-     * the board's own harvest accidentally read it from. */
-    put16(mem, t->lvl + 0x18u, 0x0040);
-    t->s98a = 0;
-    t->h417e = 0x740;
-    t->h4182 = 0x744;
-    t->h4176 = 0x748;
+    /* The bound is the word at lvl + $18, and sis_177f8 reaches it
+     * the way $17806 does - through the pointer at $400474. That cell
+     * is zero in this image, so the dereference lands at 0 and the
+     * bound is still the word at $18. */
+    put16(mem, 0x18u, 0x0040);
 }
 
 static void base_slot(uint8_t *slot)
@@ -202,8 +256,12 @@ int main(void)
      * SIZED TO THE REAL CELLS NOW. sis_sight writes its emit cursor to
      * $40074E and its parity to $400988, the two $264AA keeps in RAM,
      * so a 0x2000 image met SIS_AT with a null base and took a SEGV.
-     * Demand-paged, so the untouched middle costs nothing. */
-    uint8_t *mem = calloc(0x400990u + 0x10u, 1u);
+     * Demand-paged, so the untouched middle costs nothing.
+     *
+     * AND IT SPANS THE PLAYFIELD, because sis_177f8 reads the tile word
+     * through $A00000 where the retired sis_height took a `wbase` the
+     * fixture chose. Same reason test_respawn's image is this size. */
+    uint8_t *mem = calloc(SIS_PLAYFIELD_ADDR + 0x2000u, 1u);
     static int16_t sums[128];
     static uint8_t slot[0x100];
     struct sis_sight t;
@@ -224,11 +282,13 @@ int main(void)
         { 0x6CE0, 0x0008, 0xFFF6 },
         { 0x6CE0, 0x0010, 0xFFF6 }
     };
-    static const uint16_t wantC[][3] = {
-        { 0x8200, 0x0000, 0x0040 },
-        { 0x0200, 0x0008, 0x0040 },
-        { 0x8200, 0x0010, 0x0040 }
-    };
+    /* `wantC` STOOD HERE and went with fixture C - see the note at its
+     * old position below. Its three triples were
+     * { $8200, 0, $40 }, { $200, 8, $40 }, { $8200, $10, $40 }, kept in
+     * this comment because they are the only record of what the
+     * retired height query answered: the $8200/$0200 alternation in the
+     * first word is the slope arm, and diff_264aa.rhai's V4 is the same
+     * arm asserted against the ROM instead. */
     static const uint16_t wantD[][3] = {
         { 0x6CE0, 0x0000, 0xFFE4 },
         { 0x6CE0, 0x0008, 0xFFE4 },
@@ -247,7 +307,7 @@ int main(void)
     sis_sight(slot, 0, NULL, &t);
     /* Emits land past the five cleared triplets, which is also
      * what the model vectors index. */
-    check_trips("A normal emit", slot, 0x38 + 5 * 6, wantA, 3);
+    check_trips("A normal emit", slot, 0x38, wantA, 3);
     check(slot[0x1C] == 9, "A keeps visibility");
     check(parity_now(mem) == 0, "A parity");
 
@@ -263,7 +323,11 @@ int main(void)
     parity_clear(mem);
     sis_gate(slot, 1, &t);
     check(slot[0x1C] == 1, "gate shows on-frame slot");
-    check(get16(slot, 0x38 + 5 * 6) == 0x77, "gate runs scan");
+    /* AT THE RUN BASE, not past it. The emits overwrite the words the
+     * clear loop zeroed - the ROM keeps its cursor in $40074E and the
+     * clear walks a register copy - so every read here moved back by
+     * the five triples the old port skipped. See src/phys.c. */
+    check(get16(slot, 0x38) == 0x77, "gate runs scan");
 
     /* Fixture B: mask-path fallback, visibility cleared. */
     put32(mem, 0x700, 0x810);
@@ -273,27 +337,42 @@ int main(void)
     base_slot(slot);
     parity_clear(mem);
     sis_sight(slot, 0, NULL, &t);
-    check_trips("B fallback emit", slot, 0x38 + 5 * 6, wantB, 3);
+    check_trips("B fallback emit", slot, 0x38, wantB, 3);
     check(slot[0x1C] == 0, "B clears visibility");
     check(parity_now(mem) == 0, "B parity");
 
-    /* Fixture C: slope-shaped emit, visibility kept. */
-    sums[0] = 0x0FF1;
-    sums[1] = 0x0FD5;
-    put16(mem, 0x670, 0x200);
-    put16(mem, 0x6B0, 0x30);
-    base_slot(slot);
-    parity_clear(mem);
-    sis_sight(slot, 0, NULL, &t);
-    check_trips("C slope emit", slot, 0x38 + 5 * 6, wantC, 3);
-    check(slot[0x1C] == 9, "C keeps visibility");
-    check(parity_now(mem) == 1, "C parity");
+    /* FIXTURE C IS GONE AND diff_264aa.rhai REPLACED IT, which is the
+     * only honest resolution available for it.
+     *
+     * It asserted three slope-shaped triples and the parity, and it was
+     * GREEN BECAUSE OF A BUG: its expectations were derived against the
+     * retired second port of $177F8, down to that port's `& 0xFF7F`
+     * where $178E8 masks `& 0x7F`. Correcting the height query turned
+     * all five of its assertions red, and the three triples cannot be
+     * re-derived here - C chose its own sight and height TABLES, at
+     * $200 through $748, and on a board those addresses are ROM. A
+     * fixture that invents the tables can only ever be checked against
+     * whatever port wrote its vectors.
+     *
+     * SO THE VECTORS MOVED TO THE BOARD. diff_264aa.rhai plants $264AA
+     * on a machine that has played 600 frames of attract, so the walk
+     * reads the ROM's own terrain, and asserts five vectors including
+     * the slope arm C was reaching for - `local_c` raised from $40 to
+     * $300, which moves every third word from $31 to $2F1. It also
+     * pins two things C could not: that $264F6 clears ONE word per
+     * triple and leaves the other two alone, and that the cursor lands
+     * in $40074E.
+     *
+     * A, B, D and E STAY. Their expectations came from an independent
+     * model rather than from the port, and all four pass against the
+     * corrected height query once the fixture's playfield long moves
+     * the two bytes $17854 subtracts. */
 
     /* Fixture D: kind 1 runs two rows then clears. */
     base_slot(slot);
     parity_clear(mem);
     sis_sight(slot, 1, NULL, &t);
-    check_trips("D kind-1 emit", slot, 0x38 + 5 * 6, wantD, 2);
+    check_trips("D kind-1 emit", slot, 0x38, wantD, 2);
     check(slot[0x1C] == 0, "D clears visibility");
     check(parity_now(mem) == 1, "D parity");
 
@@ -308,7 +387,7 @@ int main(void)
     put_slot32(slot, 0x58, 0x940);
     parity_clear(mem);
     sis_sight(slot, 2, NULL, &t);
-    check_trips("E referenced emit", slot, 0x2C + 5 * 6, wantE, 3);
+    check_trips("E referenced emit", slot, 0x2C, wantE, 3);
     check(slot[0x1C] == 7, "E leaves visibility to caller");
     check(parity_now(mem) == 0, "E parity");
 
@@ -383,52 +462,20 @@ int main(void)
     sis_gate(slot, 0, &t);
     check(slot[0x1C] == 1, "gate non-player skips the kind-0 guard");
 
-    /* Direct height: pair path, then chain/ed62 path. */
-    {
-        static uint8_t hm[0x2000];
-        static int16_t hsums[64];
-        struct sis_sight h;
-        int16_t got;
-
-        memset(hm, 0, sizeof hm);
-        memset(hsums, 0, sizeof hsums);
-        memset(&h, 0, sizeof h);
-        h.mem = hm;
-        h.hed0a = 0x100;
-        h.heb3a = 0x110;
-        h.hed36 = 0x120;
-        h.hed62 = 0x130;
-        h.tiles = 0x400;
-        h.terrain = 0x600;
-        h.chain = 0x300;
-        h.wbase = 0x1000;
-        h.sums = hsums;
-        /* h.lvl is 0 from the memset, so the bound word lands at
-         * $18. See the note in the shared fixture above. */
-        put16(hm, h.lvl + 0x18u, 0x0040);
-        h.s98a = 0;
-        h.h417e = 0x740;
-        h.h4182 = 0x744;
-        h.h4176 = 0x748;
-        hm[0x100 + 2] = 0;
-        put16(hm, 0x110, 0);
-        hm[0x120 + 2] = 0;
-        put32(hm, 0x1000, 0x0100);
-        put16(hm, 0x400 + 0x100, 0x0001);
-        put32(hm, 0x740, 0x760);
-        put32(hm, 0x744, 0x760);
-        hm[0x760] = 7;
-        hm[0xD61] = 0x40;
-        hsums[0] = 0x100;
-        got = sis_height(&h, 0, 0, 0, 0);
-        check(got == 0xC0, "height pair path");
-        put16(hm, 0x400 + 0x100, 0x0800);
-        put16(hm, 0x300, 0x1000);
-        put16(hm, 0x130, 0x10);
-        hsums[0] = (int16_t)0xF080;
-        got = sis_height(&h, 0, 0, 0, 0);
-        check(got == 0x30, "height chain ed62 path");
-    }
+    /* THE TWO DIRECT HEIGHT CASES STOOD HERE and are deleted with the
+     * routine they drove. They staged eleven tables into a private
+     * $2000 buffer and asserted sis_height's pair path and its
+     * chain/ed62 path - and both expectations were derived from that
+     * port, which is why neither caught the three places it had
+     * drifted from $177F8.
+     *
+     * THE SURVIVOR IS BETTER COVERED THAN A FIXTURE COULD MAKE IT:
+     * sis_177f8 has diff_177f8.rhai against the board and an ab_sub row
+     * in routines.rhai with 60 live calls, where this asserted two
+     * hand-staged answers. Re-staging them here would mean putting
+     * eleven MAP addresses and the $A00000 playfield into the image to
+     * reproduce two numbers the board already checks - and deriving
+     * those numbers from the port again. */
 
     if (failures != 0) {
         printf("%d failure(s)\n", failures);

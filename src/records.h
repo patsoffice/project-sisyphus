@@ -71,6 +71,37 @@
 #define SIS_CT_ASSERT(cond) \
     typedef char SIS_CT_JOIN(sis_ct_assert_, __LINE__)[(cond) ? 1 : -1]
 
+/* ---- the sight triple: six bytes, and an ARRAY wherever it lands ----
+ *
+ * NOT A RECORD ARRAY of its own, and named here because three different
+ * records hold a run of these and one RAM cell points into them.
+ * phys.h describes $264AA as emitting "a triple - value, row, height"
+ * through a cursor "it advances three words at a time", and three words
+ * is this.
+ *
+ * WHERE THE RUNS ARE, from that same note: `kind` below 2 builds at
+ * slot+$38 for five, at 2 at slot+$2C for five, and above 2 at rec+$26
+ * for THREE - which is 18 bytes, and is exactly what closes type $0F's
+ * $38 stride below.
+ *
+ * $40074E IS THE CURSOR, a pointer into whichever run is active, and
+ * $400988 the parity bit beside it. BOTH ARE WRITTEN BY sis_sight NOW
+ * and struct sis_sstate, which used to hold them as a caller's local,
+ * is gone - see src/phys.h. The note here used to call that the cause
+ * of $19E42's divergence; it was not, and src/rom3.c records what
+ * replaced the diagnosis. Naming this triple was still the right first
+ * half, because a cursor into an array of six-byte entries is what the
+ * ROM keeps at $40074E. */
+struct sis_sight_entry {
+    uint8_t value[2];       /* +$0  the word $19E42's loop zeroes */
+    uint8_t row[2];         /* +$2 */
+    uint8_t height[2];      /* +$4  sis_height's answer */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_sight_entry, row) == 0x2);
+SIS_CT_ASSERT(offsetof(struct sis_sight_entry, height) == 0x4);
+SIS_CT_ASSERT(sizeof(struct sis_sight_entry) == 0x6);
+
 /* ---- THE SHARED PREFIX, +$00 through +$1B ----
  *
  * EVERY KIND STARTS WITH THIS, and $10392 is the citation: the arm
@@ -266,10 +297,14 @@ struct sis_marble_rec {
     uint8_t unk_2E[8];
     uint8_t flag36;          /* +$36  $15B0E clears it */
     uint8_t unk_37;
-    /* FIVE SLOTS ON THE SAME STRIDE 6 AS A GRAPH NODE, which is why
-     * $15B32 clears them with `mulu #6`. Only each slot's leading
-     * word is cleared, not all six bytes. */
-    uint8_t trail[5][6];     /* +$38..+$55 */
+    /* THE SIGHT RUN, and `trail[5][6]` is what this used to be called.
+     * The old note had the evidence and the wrong conclusion: "$15B32
+     * clears them with `mulu #6`. Only each slot's leading word is
+     * cleared, not all six bytes" is $264F6's `clr.w (A0)` plus
+     * `addq.l #6,A0` exactly, which is the sight builder's prologue.
+     * $264D0 is `lea (0x38,A2),A0` - this field - so the FILLER names
+     * it and the clear only described its shape. */
+    struct sis_sight_entry sight[5];  /* +$38..+$55 */
     uint8_t flag56;          /* +$56  $15B26 clears it */
     uint8_t unk_57;
     uint8_t flag58;          /* +$58  $15B2A clears it */
@@ -310,7 +345,7 @@ SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_1E) == 0x1E);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_22) == 0x22);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, unk_2A) == 0x2A);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag36) == 0x36);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, trail) == 0x38);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, sight) == 0x38);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag56) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag58) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag67) == 0x67);
@@ -669,37 +704,6 @@ SIS_CT_ASSERT(sizeof(struct sis_t789_rec) == 0x28);
  * in, at +$DF4, the way $1B12A's row records are spelled. */
 #define SIS_T789_ADDR (SIS_CELLS_ADDR + 0xDF4u)
 
-/* ---- the sight triple: six bytes, and an ARRAY wherever it lands ----
- *
- * NOT A RECORD ARRAY of its own, and named here because three different
- * records hold a run of these and one RAM cell points into them.
- * phys.h describes $264AA as emitting "a triple - value, row, height"
- * through a cursor "it advances three words at a time", and three words
- * is this.
- *
- * WHERE THE RUNS ARE, from that same note: `kind` below 2 builds at
- * slot+$38 for five, at 2 at slot+$2C for five, and above 2 at rec+$26
- * for THREE - which is 18 bytes, and is exactly what closes type $0F's
- * $38 stride below.
- *
- * $40074E IS THE CURSOR, a pointer into whichever run is active, and
- * $400988 the parity bit beside it. BOTH ARE WRITTEN BY sis_sight NOW
- * and struct sis_sstate, which used to hold them as a caller's local,
- * is gone - see src/phys.h. The note here used to call that the cause
- * of $19E42's divergence; it was not, and src/rom3.c records what
- * replaced the diagnosis. Naming this triple was still the right first
- * half, because a cursor into an array of six-byte entries is what the
- * ROM keeps at $40074E. */
-struct sis_sight_entry {
-    uint8_t value[2];       /* +$0  the word $19E42's loop zeroes */
-    uint8_t row[2];         /* +$2 */
-    uint8_t height[2];      /* +$4  sis_height's answer */
-};
-
-SIS_CT_ASSERT(offsetof(struct sis_sight_entry, row) == 0x2);
-SIS_CT_ASSERT(offsetof(struct sis_sight_entry, height) == 0x4);
-SIS_CT_ASSERT(sizeof(struct sis_sight_entry) == 0x6);
-
 /* ---- type $0F: ten on a $38 stride at $4019F8 ----
  *
  * THE LAST ARRAY IN docs/record-format.md's TYPE TABLE to get a struct.
@@ -951,7 +955,18 @@ struct sis_player_rec {
      * which is where $160F6 also leaves it. */
     uint8_t support_state;   /* +$36 */
     uint8_t support_mask;    /* +$37 */
-    uint8_t unk_38[0x1E];
+    /* THE SIGHT RUN, THIRD COPY, and this is the one that was never
+     * named - thirty unmarked bytes where the other three records
+     * already declared theirs. $264D0's `lea (0x38,A2),A0` reaches it
+     * for every kind under 2, which is the kind sis_gate passes for a
+     * player, and $1E is five six-byte entries with nothing over.
+     *
+     * NAMING IT IS WHAT MAKES THE OVERRUN UNWRITABLE. While it was a
+     * byte blob, tests/test_sight.c could read `0x38 + 5 * 6` and
+     * src/phys.c could advance a cursor past the run, and nothing in
+     * either spelling looked wrong. See the note at sis_sight's clear
+     * loop for what that cost. */
+    struct sis_sight_entry sight[5];  /* +$38..+$55 */
     /* WHAT HOLDS THE STEERING BACK, signed, and only in modes 1 and 5.
      * $18056 and $15xxx both form `0x1F - this` and multiply the
      * velocity delta by it, so a bigger byte moves the marble less; in
@@ -1258,11 +1273,15 @@ struct sis_actor_rec {
     uint8_t step;       /* +$26  signed, scaled by 4 onto seq_cur */
     uint8_t chase;      /* +$27  the chase runs on 6 through $25 */
     uint8_t clear_28[4];/* +$28  $14D22 zeroes it on a plant */
-    /* FIVE SLOTS ON A GRAPH NODE'S STRIDE, exactly as the marble
-     * record has at +$38: $14D2E clears them with `mulu #6`. The
-     * padding here used to be one unk_28[$22] blob and it splits
-     * into 4 + 5*6 with nothing left over, which is the check. */
-    uint8_t trail[5][6];/* +$2C..+$49 */
+    /* THE SIGHT RUN AGAIN, at this record's own offset: $264DE/$264E0
+     * is `movea.l A2,A4` then `lea (0x2c,A4),A0` for kind 2, which is
+     * the kind sis_150d0 passes with an actor record. Called
+     * `trail[5][6]` before, on the same reasoning the marble record's
+     * +$38 carried - $14D2E clearing five six-byte slots - and the
+     * same correction applies: the clear shows the shape, the builder
+     * shows the purpose. The padding here used to be one unk_28[$22]
+     * blob and it splits into 4 + 5*6 with nothing left over. */
+    struct sis_sight_entry sight[5];  /* +$2C..+$49 */
     /* THE SAME TWO POINTERS THE MARBLE RECORD CALLS def_base AND
      * def_cur, and they were already named for a waypoint walk
      * before $14C46 was read. The spawner writes one pointer to
@@ -1299,7 +1318,7 @@ SIS_CT_ASSERT(offsetof(struct sis_actor_rec, limit) == 0x25);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, step) == 0x26);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, chase) == 0x27);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, clear_28) == 0x28);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, trail) == 0x2C);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, sight) == 0x2C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, span_lo) == 0x52);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, span_hi) == 0x54);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, way_head) == 0x4A);

@@ -207,25 +207,18 @@ static void fill_sight(struct sis_sight *s)
     s->eac4 = SEAC4;
     s->lvl = 0;
     s->var45c = 0x08D6u;
-    s->hed0a = SHED0A;
-    s->heb3a = SHEB3A;
-    s->hed36 = SHED36;
-    s->hed62 = SHED62;
+    /* The height tables went with sis_height; sis_177f8 reads them out
+     * of the map. See tests/test_sight.c. */
     s->tiles = STILES;
     s->terrain = STERR;
     s->chain = SCHAIN;
     s->wbase = SWBASE;
     s->sums = esums;
     s->scroll = 0;
-    s->lvlscroll = 0;
     s->opt394 = 0;
-    /* The bound is the word at lvl + $18 now, not a field, and
-     * `lvl` is 0 here - which is why $40 goes at $18. */
-    put16(s->lvl + 0x18u, 0x0040);
-    s->s98a = 0;
-    s->h417e = SH417E;
-    s->h4182 = SH4182;
-    s->h4176 = SH4176;
+    /* The bound is the word at lvl + $18, reached through $400474 -
+     * zero in this image, so $40 still goes at $18. */
+    put16(0x18u, 0x0040);
 }
 
 static struct sis_150d0 make_150d0(void)

@@ -1033,7 +1033,10 @@ void sis_176d2(uint32_t slot, const struct sis_176d2 *t);
  * THE ARGUMENTS ARE LONGS AND NARROW INSIDE, for the same reason. The
  * ROM reads only the low word of each, so narrowing at entry is exact
  * however the caller left the upper half. */
-int16_t sis_177f8(int32_t lane, int32_t row, int32_t dir);
+/* sis_177f8 IS DECLARED IN phys.h, which this header includes: the
+ * height query is phys's subject even though the body sits in slots.c
+ * for its section. A second prototype here was a drift hazard beside
+ * the second PORT phys.c used to carry. */
 void sis_28fa0(const struct sis_textblit *t, int16_t x,
                int16_t y, int16_t attr);
 

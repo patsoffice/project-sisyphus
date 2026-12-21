@@ -226,7 +226,6 @@ UNTAGGED_OK = {
     "sis_deadman",
     "sis_ground",
     "sis_halt",
-    "sis_height",
     "sis_irq_mask",
     "sis_irq_unmask",
     "sis_list_reset",

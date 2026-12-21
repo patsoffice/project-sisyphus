@@ -100,25 +100,28 @@ struct sis_sight {
     uint32_t eac4;
     uint32_t lvl;
     uint32_t var45c;
-    uint32_t hed0a;
-    uint32_t heb3a;
-    uint32_t hed36;
-    uint32_t hed62;
-    uint32_t h417e;
-    uint32_t h4182;
-    uint32_t h4176;
+    /* EIGHT FIELDS WENT WITH sis_height, every one of them read by that
+     * routine and by nothing else: hed0a, heb3a, hed36, hed62, h417e,
+     * h4182, h4176 and s98a. sis_177f8 reads all of their addresses out
+     * of the map, so the board has nothing left to supply here - which
+     * also retires boardsight.c's three self-flagged values, `s98a`
+     * among them ("UNCONFIRMED: ROM reads ($40098A); unread here").
+     *
+     * `lvlscroll` went too, with no reader at all. The `bound` note
+     * that stood here went with sis_height's guard: it is the word at
+     * lvl + $18 and sis_177f8 reaches it through $400474, the way
+     * $17806 does.
+     *
+     * WHAT IS LEFT IS sis_walk's AND sis_sight's. The four below are
+     * the tile lookup sis_walk does for the GROUND cache, which is its
+     * own routine and not a third copy of $177F8 - it builds four rows
+     * of four corners where the height query answers one point. */
     uint32_t tiles;
     uint32_t terrain;
     uint32_t chain;
     uint32_t wbase;
     int16_t scroll;
-    int lvlscroll;
     int opt394;
-    /* No `bound` field: it is the word at lvl + $18, which $17806
-     * reads as `cmpw %a0@(24),%d2` off the $400474 pointer. Held
-     * separately it could disagree with `lvl`, and in every
-     * fixture it did - lvl 0 beside a bound of $40. */
-    int16_t s98a;
     const int16_t *sums;
 };
 
@@ -130,8 +133,13 @@ struct sis_sight {
  * per row before any use. sis_sight keeps a local and writes both
  * cells through; src/phys.c has the citations. */
 
-int16_t sis_height(const struct sis_sight *t, uint16_t x,
-                   int16_t row, int flag, int parity);
+/* $177F8, the height query, DECLARED HERE AND DEFINED IN src/slots.c -
+ * the body is placed there for its section, the subject belongs to
+ * this header. One declaration, because slots.h carried a second copy
+ * and this file carried a second PORT: `sis_height` stood here and is
+ * retired, with src/phys.c holding the three differences the ROM
+ * settled. slots.h includes this one, so the body still sees it. */
+int16_t sis_177f8(int32_t lane, int32_t row, int32_t dir);
 
 /* The sight builder (FUN_000264AA): walk the rows a record can see
  * and emit a triple - value, row, height - per hit, through a cursor

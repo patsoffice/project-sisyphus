@@ -454,7 +454,12 @@ static void tlt_base(uint8_t *mem, uint8_t *slot, int32_t vx, int32_t vy)
  * sis_acidall's seven $42 records from +$9E6 end at +$BB4, so the
  * eighth its walk test stages to prove the walk STOPS is the first row
  * record. The two tests share that cell and each stages it. */
-#define FS_MEMSZ (SIS_CELLS_ADDR + 0xE00u)
+/* PAST THE PLAYFIELD NOW, because sis_150d0 ends in sis_sight and the
+ * height query under it is sis_177f8, which reads the tile word through
+ * $A00000 where the retired sis_height took a base from its context.
+ * Same .bss argument as the rest of this note: the untouched middle is
+ * never paged in. */
+#define FS_MEMSZ (SIS_PLAYFIELD_ADDR + 0x2000u)
 
 /* A foe slot with nothing set but the fields an arm reads. */
 static void fs_foe(uint8_t *mem, uint8_t mode)
@@ -812,7 +817,9 @@ static void check_bank(const char *label, const uint8_t *base,
  * sis_158cc, which is the third time this bound has lagged a repoint
  * and the reason the span is now written as "the highest thing any
  * reader reaches" rather than as the last one that moved. */
-#define ATL_MEMSZ (SIS_CELLS_ADDR + 0x19u * 0x56u + 0x10u)
+/* And past the playfield, for sis_158cc's reach into sis_sight; see
+ * FS_MEMSZ above. */
+#define ATL_MEMSZ (SIS_PLAYFIELD_ADDR + 0x2000u)
 
 static void atl_rsp_init(struct sis_respawn *t)
 {
