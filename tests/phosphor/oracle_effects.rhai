@@ -717,6 +717,165 @@ let rows = [
         "probes": 40,
         "density": "level 4 runs frames 6160 to 9020",
     },
+    #{
+        // $1BAB2, THE PUBLISH ENTRY, AND IT WENT UNCOVERED BY BEING
+        // SUBSTITUTED. Its ab_sub row lasted one commit: $1B9CC is one
+        // of its callers and was substituted next, so the two builds
+        // stopped seeing the same calls and the row mis-paired rather
+        // than failing - routines.rhai carries that story under
+        // "partial entry theft". This oracle does not care: it plants
+        // both sides from one snapshot, so a caller's migration cannot
+        // shift a window it does not have.
+        //
+        // EVERYTHING IT WRITES IS INSIDE THE COMPARED BAND. The three
+        // publish words and the quantize's five live at $400690
+        // through $4006A2, far below the $401B00 floor, so the
+        // every-write comparison sees the whole effect rather than the
+        // eight cells the ab_sub row had to name.
+        //
+        // THE REBUILD IS THE EXCEPTION AND IT IS DELIBERATE. When the
+        // quantize moves the tile, sis_rcaba rewrites sixteen words
+        // from $401C28 - ABOVE the floor, so those bytes are outside
+        // this comparison too. A probe where the rebuild fired still
+        // compares the publish cells correctly; it just cannot see the
+        // heights. That is the same fact the $1CABA note above records,
+        // reached from the other side: substituting this routine took
+        // $1CABA's last Atari caller and retired its ab_sub row, so the
+        // height block now has no instrument at all.
+        // TEETH-TESTED ON THE NORM WORD: adding 1 to what it publishes
+        // to pub.norm fails ALL SIXTY probes and names $400694 and the
+        // byte after it. A one-word error in the middle of three is the
+        // kind the withdrawn ab_sub row would also have caught; the
+        // point of running it was that this row catches it without
+        // naming a cell.
+        "name": "1BAB2",
+        "at": 0x1BAB2,
+        "port": "sis_rbab2",
+        "nargs": 1,
+        "from": 370,
+        "probes": 60,
+        "density": "60 calls by frame 406, from its withdrawn ab_sub row",
+    },
+    #{
+        // $1BB50, THE QUANTIZE, AND THE CLEANEST CASE OF ENTRY THEFT.
+        // Both of the callers that reach it in a measured window -
+        // $1BAB2 and $1BB08 - are substituted, so in ROM3 it is a C
+        // call to sis_pubsplit and rom3_1bb50 is never entered at all.
+        // ab_sub says so outright and there is nothing to pair.
+        //
+        // NO ARGUMENTS, which makes the comparison total: all seven
+        // cells are instruction literals in the display block, so
+        // there is no frame to read and every byte it touches is below
+        // the floor.
+        "name": "1BB50",
+        "at": 0x1BB50,
+        "port": "sis_pubsplit",
+        "nargs": 0,
+        "from": 370,
+        "probes": 60,
+        "density": "first fire frame 374; 29 of 40 calls moved the block",
+    },
+    #{
+        // $1605C, the marble mode set.
+        //
+        // FRAME 1700 AND NOT 690, AND `make census` IS WHY. The first
+        // attempt borrowed $160F6's window above on the reasoning that
+        // a neighbouring address works the same records - and found no
+        // call at all, because $1605C is not entered until frame 1678.
+        // Guessing a window from a sibling's is how three candidates
+        // were lost before the census was asked instead:
+        //
+        //   make census MAME_ROMS=... MOVIE=<all-levels> FRAMES=13300 \
+        //     ONLY=1605C,1973C,...
+        //
+        // prints a first-entry frame and a hit count per routine, and
+        // every `from` here should start from one.
+        //
+        // AND THE FRAME IS THE RECORDING'S, NOT ATTRACT'S. The second
+        // attempt kept 1700 and still found nothing, because a row with
+        // no `movie` warms through attract while the census above was
+        // replaying all_levels - two different timelines with the same
+        // frame numbers. A `from` taken from a census has to come with
+        // the `movie` that census was run against.
+        //
+        // THREE CANDIDATES STOOD HERE AND WERE WITHDRAWN, each measured
+        // rather than assumed, and none of them a dead end:
+        //
+        //   $1BBAA  the slot-loop guard. Entered freely but writes only
+        //           when the flag at $40076C is armed: 373 calls in
+        //           attract from frame 370 and 1679 in a played game
+        //           from 4200, none of them writing.
+        //   $14966  the foe tick, the same shape - 376 calls from frame
+        //           2000 and 2000 from 9040, none writing, because its
+        //           catch scan is rare.
+        //   $1973C  sis_seek. NOT A DENSITY PROBLEM BUT A WINDOW ONE:
+        //           the census puts its first entry at 9620, where the
+        //           two family rows below are entered from 9183. A
+        //           sibling's window is not inheritable, because which
+        //           records the walk dispatches to depends on what they
+        //           are doing.
+        //
+        // The first two need a window found by WATCHING the gate cell,
+        // which the census cannot answer - it reports entries, not
+        // writes. That is separate work from adding a row, and the
+        // measured `density` on every row here exists so that it only
+        // has to be done once.
+        "name": "1605C",
+        "at": 0x1605C,
+        "port": "sis_modeset",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 1700,
+        "probes": 40,
+        "density": "20 probes from frame 1700; 3 calls wrote nothing",
+    },
+    #{
+        // $194BA and $19692, two of the nine type 7/8/9 movement
+        // routines $1912C dispatches. That walk already has a row
+        // above and runs only on level 5, so these inherit its window
+        // and its reasoning: the recording holds the level from frame
+        // 9020 and all nine records are live together from about 9400.
+        //
+        // THEY ARE REACHED HERE, NOT PLANTED. cycles_planted costs all
+        // nine by planting a record pointer at T789_REC, which needs no
+        // reach at all; this oracle runs until Atari's own entry and
+        // reads the argument the game actually passed. So a row here
+        // proves something the cost row cannot - that the dispatch
+        // arrives with the record the ROM chose.
+        //
+        // The records are at $401890 on a $28 stride, nine of them
+        // ending at $4019F7, so the whole array is below the floor.
+        //
+        // THREE OF THE NINE CAN NEVER HAVE A ROW HERE, and the shim
+        // signatures say which: $1937C, $193D8 and $19460 answer
+        // int32_t where the other six are void. $1937C is sis_collide
+        // and its port takes a `const struct sis_t789_rec *` - it
+        // provably writes nothing, so an oracle that compares writes
+        // has nothing to compare. Measured before that was understood:
+        // 26 calls at frame 9400, every one either spanning a frame or
+        // writing nothing. cycles_planted costs them and routines.rhai
+        // can witness their answer; this gate cannot and should not
+        // try.
+        "name": "194BA",
+        "at": 0x194BA,
+        "port": "sis_194ba",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 9040,
+        "probes": 40,
+        "density": "40 probes from frame 9040, all writing",
+    },
+    #{
+        // The search sibling, 8225 ROM cycles.
+        "name": "19692",
+        "at": 0x19692,
+        "port": "sis_retry12",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 9040,
+        "probes": 40,
+        "density": "40 probes from frame 9040; 2 calls wrote nothing",
+    },
 ];
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was
