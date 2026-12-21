@@ -28,6 +28,7 @@ struct sis_spawn_entry;
 struct sis_marble_rec;
 struct sis_acid_rec;
 struct sis_t789_rec;
+struct sis_actor_rec;
 
 /* Marble dispatch context structs owned elsewhere: the
  * stepper tables and the per-frame shell. Declared here
@@ -1489,7 +1490,10 @@ void sis_bounce(struct sis_rec_head *slot);
  * then mirror it to +0x58 and set the step flags. The ROM
  * addresses land in +0x58/+0x5C as table pointers; the
  * waypoint bytes are read through mem (FUN_00015460). */
-void sis_seqstep(uint8_t *slot, const uint8_t *mem);
+/* `mem` IS GONE and the record is typed: the base was read in two
+ * places only, both of them through way_head, where the pointer is
+ * absolute on a board. See slots.c for the citations. */
+void sis_seqstep(struct sis_actor_rec *rec);
 
 /* Foe target selection (FUN_00015670): walk the player slots at
  * `slots` on a $E2 stride and keep the LAST one that is live at

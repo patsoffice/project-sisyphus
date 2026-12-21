@@ -4477,7 +4477,10 @@ int main(void)
             slot[0x26] = rows[i].pre26;
             slot[0x27] = 0xAA;
             slot[0x24] = 0xBB;
-            sis_seqstep(slot, mem);
+            /* `slot` stays its own array: sis_seqstep reaches the
+             * image only for the waypoint pair, and sis_host_image is
+             * armed with `mem` above for exactly that. */
+            sis_seqstep((struct sis_actor_rec *)slot);
             check(get32(slot, 0x5C) == rows[i].ex, rows[i].tag);
             check(get32(slot, 0) == rows[i].evx, rows[i].tag);
             check(get32(slot, 4) == rows[i].evy, rows[i].tag);

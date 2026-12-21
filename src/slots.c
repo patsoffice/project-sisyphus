@@ -3283,7 +3283,7 @@ int sis_caught(uint8_t *slot, const struct sis_caught *t)
                  * for every mode that is neither 0 nor 3. */
                 if (rmode == 0 || rmode == 3) {
                     mem[r + 0x1Au] = 2;
-                    sis_seqstep(mem + r, mem);
+                    sis_seqstep((struct sis_actor_rec *)(mem + r));
                     setup_put32(mem, r, setup_u32(slot, 0));
                     setup_put32(mem, r + 0x1Cu, setup_u32(slot, 0));
                     setup_put32(mem, r + 4u, setup_u32(slot, 4));
@@ -3837,20 +3837,41 @@ void sis_spawnrec(int a, int b, const struct sis_spawn *t)
     }
 }
 
-void sis_seqstep(uint8_t *slot, const uint8_t *mem)
+/* NO `mem`, AND IT WAS THE WHOLE BLOCKER ON $14E92. The base was read
+ * in exactly two places - the waypoint pair at the far end of
+ * way_head - and on a board that pointer is an absolute address, so
+ * `mem` had to be the image base and nothing else. Every one of the
+ * nine call sites passed the same base its first argument was taken
+ * from, which is what makes dropping it a no-op rather than a change.
+ *
+ * TYPED ON struct sis_actor_rec, the four stride-$60 records at
+ * $401302. Every offset this reached by hand is one of that record's
+ * fields, foe_step already cast to it at $1BB08, and the ROM's own
+ * `movea.l #0x401302,A3` in $14E92 and $1493C is the citation for the
+ * array.
+ *
+ * +$1C AND +$20 ARE A VELOCITY PAIR IN MODE 4, not the animation
+ * pointer their names suggest, and that is the record's doing and not
+ * a mistake here: $14FCC through $14FDC copies the caught marble's
+ * vel_x into both +$00 and +$1C and its vel_y into both +$04 and
+ * +$20. Mode 4 then compares the two copies to pick a sequence. The
+ * names stay as records.h has them - the field is `anim` everywhere
+ * else - with this note for why the mode-4 arm reads them as
+ * magnitudes. */
+void sis_seqstep(struct sis_actor_rec *rec)
 {
-    int mode = (int)(int8_t)slot[0x1A];
+    int mode = (int)(int8_t)rec->h.mode;
 
     if (mode == 0 || mode == 3) {
-        int s3 = (int16_t)((int32_t)setup_u32(slot, 0x0C) >> 19);
-        int s4 = (int16_t)((int32_t)setup_u32(slot, 0x10) >> 19);
-        uint32_t tgt = setup_u32(slot, 0x4A);
-        int s7 = (int)(int8_t)mem[tgt];
-        int s5 = (int)(int8_t)mem[tgt + 1];
+        int s3 = (int16_t)((int32_t)rd_be32(rec->h.pos_x) >> 19);
+        int s4 = (int16_t)((int32_t)rd_be32(rec->h.pos_y) >> 19);
+        uint32_t tgt = rd_be32(rec->way_head);
+        int s7 = (int)(int8_t)at_b(tgt);
+        int s5 = (int)(int8_t)at_b(tgt + 1u);
         int c11 = 0;
         int c9 = 0;
 
-        if ((int32_t)setup_u32(slot, 0) == 0) {
+        if ((int32_t)rd_be32(rec->h.vel_x) == 0) {
             if (s7 < s3)
                 c11 = -8;
             else if (s3 < s7)
@@ -3870,62 +3891,64 @@ void sis_seqstep(uint8_t *slot, const uint8_t *mem)
         }
         if (c9 < 1) {
             if (c9 < 0)
-                setup_put32(slot, 0x5C, 0x00020C90u);
+                wr_be32(rec->seq_head, 0x00020C90u);
             else if (c11 < 1) {
                 if (c11 < 0)
-                    setup_put32(slot, 0x5C, 0x00020CB4u);
+                    wr_be32(rec->seq_head, 0x00020CB4u);
                 else
-                    setup_put32(slot, 0x5C, 0x00020C18u);
+                    wr_be32(rec->seq_head, 0x00020C18u);
             } else {
-                setup_put32(slot, 0x5C, 0x00020C48u);
+                wr_be32(rec->seq_head, 0x00020C48u);
             }
         } else {
-            setup_put32(slot, 0x5C, 0x00020C6Cu);
+            wr_be32(rec->seq_head, 0x00020C6Cu);
         }
-        setup_put32(slot, 0, (uint32_t)c11 << 16);
-        setup_put32(slot, 4, (uint32_t)c9 << 16);
-        slot[0x26] = 1;
+        wr_be32(rec->h.vel_x, (uint32_t)c11 << 16);
+        wr_be32(rec->h.vel_y, (uint32_t)c9 << 16);
+        rec->step = 1;
     } else if (mode == 1) {
-        setup_put32(slot, 0x5C, 0x00020CD8u);
-        slot[0x27] = 0;
-        slot[0x26] = 1;
+        wr_be32(rec->seq_head, 0x00020CD8u);
+        rec->chase = 0;
+        rec->step = 1;
     } else if (mode == 2) {
-        if (setup_u32(slot, 0x5C) != 0x00020D64u) {
-            if (setup_u32(slot, 0x58) == setup_u32(slot, 0x5C)) {
-                setup_put32(slot, 0x5C, 0x00020D64u);
-                slot[0x26] = 1;
+        if (rd_be32(rec->seq_head) != 0x00020D64u) {
+            if (rd_be32(rec->seq_cur) == rd_be32(rec->seq_head)) {
+                wr_be32(rec->seq_head, 0x00020D64u);
+                rec->step = 1;
             } else {
-                int16_t d = (int16_t)(((int32_t)setup_u32(slot, 0x58) -
-                                       (int32_t)setup_u32(slot, 0x5C)) >> 2);
+                int16_t d = (int16_t)(((int32_t)rd_be32(rec->seq_cur) -
+                                       (int32_t)rd_be32(rec->seq_head)) >> 2);
 
-                slot[0x26] = (uint8_t)(d < 4 ? 0xFF : 1);
+                rec->step = (uint8_t)(d < 4 ? 0xFF : 1);
             }
         }
     } else if (mode == 4) {
-        int32_t i1 = (int32_t)setup_u32(slot, 0x1C);
-        int32_t i2 = (int32_t)setup_u32(slot, 0x20);
+        /* THE VELOCITY PAIR, see the note above: $14FD0 and $14FDC put
+         * the caught marble's two velocity longs here. */
+        int32_t i1 = (int32_t)rd_be32(rec->anim);
+        int32_t i2 = (int32_t)rd_be32(rec->unk_20);
         int32_t a10 = i1 < 0 ? -i1 : i1;
         int32_t a8 = i2 < 0 ? -i2 : i2;
 
         if (a8 < a10) {
             if (i1 < 1)
-                setup_put32(slot, 0x5C, 0x00020E14u);
+                wr_be32(rec->seq_head, 0x00020E14u);
             else
-                setup_put32(slot, 0x5C, 0x00020DD8u);
+                wr_be32(rec->seq_head, 0x00020DD8u);
         } else if (i2 < 1) {
-            setup_put32(slot, 0x5C, 0x00020E00u);
+            wr_be32(rec->seq_head, 0x00020E00u);
         } else {
-            setup_put32(slot, 0x5C, 0x00020DECu);
+            wr_be32(rec->seq_head, 0x00020DECu);
         }
-        slot[0x26] = 1;
+        rec->step = 1;
     } else if (mode == 5) {
-        setup_put32(slot, 0x5C, 0x00020E28u);
+        wr_be32(rec->seq_head, 0x00020E28u);
     } else if (mode == 6) {
-        setup_put32(slot, 0x5C, 0x00020D6Cu);
+        wr_be32(rec->seq_head, 0x00020D6Cu);
     }
-    setup_put32(slot, 0x58, setup_u32(slot, 0x5C));
-    slot[0x24] = 0;
-    slot[0x25] = (uint8_t)(mode == 0 || mode == 4 ? 2 : 1);
+    wr_be32(rec->seq_cur, rd_be32(rec->seq_head));
+    rec->counter = 0;
+    rec->limit = (uint8_t)(mode == 0 || mode == 4 ? 2 : 1);
 }
 
 /* Is any OTHER live foe already chasing this player index? The
@@ -4017,7 +4040,7 @@ void sis_foetarget(const struct sis_foetarget *t)
                 (uint16_t)(int16_t)(int8_t)mem[pick + 0x19u]);
     if (score > 0x180 && score < 0x280) {
         mem[rec + 0x1Au] = 1u;
-        sis_seqstep(mem + rec, mem);
+        sis_seqstep((struct sis_actor_rec *)(mem + rec));
     }
 }
 
@@ -4062,9 +4085,9 @@ static void foe_walk(uint8_t *mem, uint32_t slot,
         if (mem[slot + 0x1Au] == 3u)
             mem[slot + 0x1Au] = 0;
         setup_put32(mem, slot + 0x4Au, next);
-        sis_seqstep(mem + slot, mem);
+        sis_seqstep((struct sis_actor_rec *)(mem + slot));
     } else {
-        sis_seqstep(mem + slot, mem);
+        sis_seqstep((struct sis_actor_rec *)(mem + slot));
     }
     if (mem[slot + 0x1Au] == 0u) {
         struct sis_foetarget tg;
@@ -4132,7 +4155,7 @@ static void foe_chase(uint8_t *mem, uint32_t slot,
             mem[slot + 0x1Au] = 6;
         }
     }
-    sis_seqstep(mem + slot, mem);
+    sis_seqstep((struct sis_actor_rec *)(mem + slot));
 }
 
 /* Mode 2: fold velocity, take the step, and keep it only when
@@ -4173,7 +4196,7 @@ static void foe_step(uint8_t *mem, uint32_t slot)
             setup_put32(mem, slot + 0x14u, z);
         }
     }
-    sis_seqstep(mem + slot, mem);
+    sis_seqstep((struct sis_actor_rec *)(mem + slot));
 }
 
 /* Modes 5 and 6: snap to the $40000 grid, and from 5 only, run
@@ -4194,7 +4217,7 @@ static void foe_snap(uint8_t *mem, uint32_t slot,
     }
     mem[slot + 0x1Au] = 3;
     sis_waynear(mem + slot, mem, t->none);
-    sis_seqstep(mem + slot, mem);
+    sis_seqstep((struct sis_actor_rec *)(mem + slot));
 }
 
 void sis_foestep(uint32_t slot, const struct sis_foestep *t)
@@ -4217,7 +4240,7 @@ void sis_foestep(uint32_t slot, const struct sis_foestep *t)
         break;
     case 4:
         mem[slot + 0x1Au] = 1;
-        sis_seqstep(mem + slot, mem);
+        sis_seqstep((struct sis_actor_rec *)(mem + slot));
         break;
     default:
         foe_snap(mem, slot, t);
