@@ -1059,6 +1059,48 @@ let rows = [
         "probes": 12,
         "density": "12 calls in frame 943, all answering 0, none writing",
     },
+    #{
+        // $262B2, the reverse respawn search, and it WRITES ON EVERY
+        // CALL - unlike the two leaves beside it. $262CE clears the
+        // three result cells before searching, so sis_respawn_x at
+        // $400462, sis_respawn_y at $400466 and sis_respawn_attr at
+        // $400472 all move whether or not a point is found, and all
+        // three are far below the floor.
+        //
+        // IT IS THE WHOLE SEARCH. The call runs $2637A first and only
+        // walks backwards if that left the $FF sentinel, so one probe
+        // compares both passes - the forward metric, the reverse walk
+        // and the proximity scan under them.
+        "name": "262B2",
+        "at": 0x262B2,
+        "port": "sis_rfind",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 943,
+        "probes": 1,
+        // ONE PROBE, AND THE RESPAWN IS WHY: the search runs once when
+        // a marble is placed, so frame 943 holds the only call. Thin
+        // but not vacuous - teeth-tested by inverting the group
+        // compare at $263B6, which fails it. A narrower break, `best`
+        // from $300 to $200, did NOT fail it: on this one probe the
+        // matching point is already inside the tighter bound.
+        "density": "1 call in frame 943, writing all three result cells",
+    },
+    #{
+        // $2637A, the forward pass on its own. It writes only when it
+        // finds a CLOSER point than the best so far, so it is sparser
+        // than $262B2 above and worth having anyway: the row above
+        // cannot tell which of the two passes produced a result.
+        "name": "2637A",
+        "at": 0x2637A,
+        "port": "sis_rnear",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 943,
+        "probes": 1,
+        // Same single call and the same teeth result as $262B2 above.
+        "density": "1 call in frame 943",
+    },
 ];
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was

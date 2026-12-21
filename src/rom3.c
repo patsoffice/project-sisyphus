@@ -135,6 +135,8 @@ void rom3_1bab2(uint32_t rec);
 void rom3_1bb08(uint32_t rec);
 void rom3_1b9cc(uint32_t rec, int32_t flag);
 int32_t rom3_17cb8(uint32_t rec, int32_t x, int32_t y, int32_t r);
+void rom3_2637a(uint32_t rec);
+void rom3_262b2(uint32_t rec);
 void rom3_29cce(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
@@ -3449,4 +3451,34 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_17cb8(uint32_t rec,
 {
     return sis_rprox((const struct sis_rec_head *)ROM3_SLOT(rec),
                      (int)(int16_t)x, (int)(int16_t)y, (int)(int16_t)r);
+}
+
+/* $2637A: the nearest same-group respawn point, walking forwards.
+ *
+ * ONE ARGUMENT, A PLAYER RECORD, read at $26382 as
+ * `movea.l $8(A6),A2`. The three fields it reaches off it are named
+ * now - respawn_group at +$1D, which $2639A reads signed, and the
+ * search tile pair at +$32 and +$34 - so there is no slot offset and
+ * no `mem`.
+ *
+ * ITS FIVE CONTEXT CELLS WENT EARLIER. The level word and the per-
+ * level table were `state` and `tab1e`, and the three result cells
+ * sis_respawn_x, sis_respawn_y and sis_respawn_attr; the table itself
+ * stopped being six big-endian longs at $1EF1A when the respawn lists
+ * became C. */
+__attribute__((section(".rom3_shim"))) void rom3_2637a(uint32_t rec)
+{
+    sis_rnear((const struct sis_player_rec *)ROM3_SLOT(rec));
+}
+
+/* $262B2: the spawn-point search, walking the same table backwards.
+ *
+ * ONE ARGUMENT AND THE SAME RECORD. It clears the three result cells,
+ * calls $2637A first, and only walks if that left the attr sentinel at
+ * $FF - so the two are one search in two passes and share a shim
+ * shape. The reverse walk ends one BEFORE the array, which is why its
+ * bound is a pointer comparison against `first - 1` and not a count. */
+__attribute__((section(".rom3_shim"))) void rom3_262b2(uint32_t rec)
+{
+    sis_rfind((const struct sis_player_rec *)ROM3_SLOT(rec));
 }

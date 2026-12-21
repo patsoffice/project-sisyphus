@@ -688,7 +688,7 @@ static void v_find_back(void)
     put16(mem, BASE0 + 0x0C, 0x0024);
     put16(mem, BASE0 + 0x10, 0x002C);
     put16(mem, NSL, 1);
-    sis_rfind(mem, SLOT);
+    sis_rfind((const struct sis_player_rec *)(mem + SLOT));
     check(get32(mem, G462) == 0x84u, "f0 x");
     check(get32(mem, G466) == 0x84u, "f0 y");
     check(mem[G472] == 7, "f0 cls");

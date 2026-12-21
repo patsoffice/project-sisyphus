@@ -107,7 +107,7 @@ static void run_262b2(void)
      * NOW THE ROUTINE READS $1EF1A, which the record cannot reach, so
      * main() loads the actual cartridge image under the record and
      * the real table is simply there. See the note on the load. */
-    sis_rfind(image, 0x400018u);
+    sis_rfind((const struct sis_player_rec *)(image + 0x400018u));
 }
 
 int main(int argc, char **argv)

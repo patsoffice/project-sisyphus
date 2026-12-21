@@ -449,20 +449,29 @@ void sis_rscroll(struct sis_scroll_rec *r, int flag)
  * three result cells are sis_respawn_x, sis_respawn_y and
  * sis_respawn_attr. `state`, `tab1e`, `g462`, `g466` and `g472` were
  * those five. */
-void sis_rnear(const uint8_t *mem, uint32_t slot)
+/* -O2 AND IT IS THE BIGGEST WIN ANY ROUTINE HERE HAS TAKEN: 1.06x to
+ * 0.79x planted, 9049 cycles down to 6769 against the ROM's 8473. It
+ * carries $262B2 with it, 0.84x to 0.82x, because that one calls this
+ * one first. The shape is why - a walk over a point list, up to 144
+ * entries, with a group compare and a scaled metric per entry, where
+ * -Os reloads the record's search pair every iteration and -O2 keeps
+ * it in registers across the loop. Same reason it LOST on sis_rprox,
+ * whose loops exit early. */
+__attribute__((optimize("O2")))
+void sis_rnear(const struct sis_player_rec *rec)
 {
     int16_t s = at_s16(SIS_LEVEL_ADDR);
     /* The ROM byte is a deliberately signed group id, matching the
-     * 68010's move.b/ext.w read of the same field. */
-    int16_t c1 = (int8_t)mem[slot + 0x1D]; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+     * 68010's move.b/ext.w read of the same field at $2639A. */
+    int16_t c1 = (int8_t)rec->respawn_group; // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
     int32_t best = 0x300;
     const struct sis_respawn_pt *p = rsp_points(s);
 
     for (; p->tile_x != 0xFF; p++) {
         if ((int16_t)p->attr == c1) {
-            int16_t u5 = rsp_wrap((int)rsp_s16(mem, slot + 0x32) -
+            int16_t u5 = rsp_wrap((int)(int16_t)rd_be16(rec->search_x) -
                                   (int)p->tile_x);
-            int16_t u6 = rsp_wrap((int)rsp_s16(mem, slot + 0x34) -
+            int16_t u6 = rsp_wrap((int)(int16_t)rd_be16(rec->search_y) -
                                   (int)p->tile_y);
             int32_t m;
             uint16_t up = (uint16_t)(u5 < 0 ? -(int32_t)u5 : u5);
@@ -474,8 +483,7 @@ void sis_rnear(const uint8_t *mem, uint32_t slot)
                 m = (int32_t)xq + 3 * (int32_t)(uint16_t)(xp >> 3);
             else
                 m = (int32_t)xp + 3 * (int32_t)(uint16_t)(xq >> 3);
-            if (sis_rprox((const struct sis_rec_head *)(mem + slot),
-                          (int)(p->tile_x * 8u + 4u),
+            if (sis_rprox(&rec->h, (int)(p->tile_x * 8u + 4u),
                           (int)(p->tile_y * 8u + 4u), 0x180) == 0 &&
                 m < best) {
                 at_put32(SIS_RESPAWN_X_ADDR,
@@ -489,7 +497,7 @@ void sis_rnear(const uint8_t *mem, uint32_t slot)
     }
 }
 
-void sis_rfind(const uint8_t *mem, uint32_t slot)
+void sis_rfind(const struct sis_player_rec *rec)
 {
     int16_t s = at_s16(SIS_LEVEL_ADDR);
     const struct sis_respawn_pt *first = rsp_points(s);
@@ -502,7 +510,7 @@ void sis_rfind(const uint8_t *mem, uint32_t slot)
      * after: $262CE writes it through A4 and $262DA compares against
      * it to decide whether sis_rnear already found a point. */
     at_putb(SIS_RESPAWN_ATTR_ADDR, 0xFF);
-    sis_rnear(mem, slot);
+    sis_rnear(rec);
     if (at_b(SIS_RESPAWN_ATTR_ADDR) != 0xFF)
         return;
     /* FORWARD TO THE TERMINATOR, THEN BACKWARDS PAST THE FIRST ENTRY.
@@ -512,12 +520,11 @@ void sis_rfind(const uint8_t *mem, uint32_t slot)
      * comparison and not a count. */
     while (p->tile_x != 0xFF)
         p++;
-    u5 = mem[slot + 0x1D];
+    u5 = rec->respawn_group;
     if (u5 != 0)
         u5 = (uint8_t)(u5 - 1u);
     for (; p != first - 1; p--) {
-        if (sis_rprox((const struct sis_rec_head *)(mem + slot),
-                      (int)(p->tile_x * 8u + 4u),
+        if (sis_rprox(&rec->h, (int)(p->tile_x * 8u + 4u),
                       (int)(p->tile_y * 8u + 4u), 0x180) == 0 &&
             p->attr == u5) {
             at_put32(SIS_RESPAWN_X_ADDR,
@@ -533,7 +540,7 @@ void sis_rfind(const uint8_t *mem, uint32_t slot)
 void sis_rsetup(uint8_t *mem, uint32_t slot,
                 const struct sis_respawn *t)
 {
-    sis_rfind(mem, slot);
+    sis_rfind((const struct sis_player_rec *)(mem + slot));
     rsp_put32(mem, slot + 0x0C, rsp_u32(mem, t->g462) << 16);
     rsp_put32(mem, slot + 0x10, rsp_u32(mem, t->g466) << 16);
     rsp_put16(mem, t->g698, 0xFFFFu);

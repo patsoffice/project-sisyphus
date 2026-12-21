@@ -29,6 +29,7 @@
  * same way dchain.h does it. */
 struct sis_rec_head;
 struct sis_scroll_rec;
+struct sis_player_rec;
 
 /* Respawn chain tables: the animation script base, the
  * script plants, the player slot base, the unqueue queue
@@ -121,13 +122,22 @@ void sis_rsetup(uint8_t *mem, uint32_t slot,
  *
  * ONE ARGUMENT ON THE MACHINE: `FUN_000262b2(int param_1)`. `state`
  * and `tab1e` were the level word and sis_respawntab, and `g462`,
- * `g466` and `g472` the three result cells this commit named. `mem`
- * stays only because the slot is still an offset here. */
-void sis_rfind(const uint8_t *mem, uint32_t slot);
+ * `g466` and `g472` the three result cells this commit named.
+ *
+ * `mem` AND THE SLOT ARE GONE NOW. It is a player record, as $2637A's
+ * is: the only field it reads for itself is respawn_group at +$1D, and
+ * the rest it hands to sis_rnear and sis_rprox. */
+void sis_rfind(const struct sis_player_rec *rec);
 
 /* Nearest same-class entry search (FUN_0002637A). Same five cells as
- * sis_rfind above, walking the same table forwards. */
-void sis_rnear(const uint8_t *mem, uint32_t slot);
+ * sis_rfind above, walking the same table forwards.
+ *
+ * ONE ARGUMENT, A PLAYER RECORD. $26382 is `movea.l $8(A6),A2` and the
+ * three fields it reaches off it are all named now: respawn_group at
+ * +$1D, which $2639A reads signed, and the search tile pair at +$32
+ * and +$34 that $263xx subtracts each point's tile from. `mem` and the
+ * slot offset are gone with them. */
+void sis_rnear(const struct sis_player_rec *rec);
 
 /* Scroll tracker: invalidate, publish, pack, and shift the
  * history (FUN_0001B9CC).

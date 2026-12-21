@@ -890,7 +890,15 @@ SIS_CT_ASSERT(sizeof(struct sis_dispblock) == 0x3E);
  * it when a marble arrives somewhere new. */
 struct sis_player_rec {
     struct sis_rec_head h;   /* +$00..+$1B */
-    uint8_t unk_1C[2];
+    uint8_t unk_1C;
+    /* THE GROUP THE RESPAWN SEARCH MATCHES ON, read signed: $2639A is
+     * `move.b $1D(A2),-$1(A6)` and $262B2 reads the same byte, each
+     * comparing it against a respawn point's attr byte. $262B2
+     * DECREMENTS IT FIRST when it is non-zero, so the stored value is
+     * one above the attr it selects. Nothing in the port writes it -
+     * it arrives from code that is still Atari's - which is why the
+     * name says what reads it rather than what sets it. */
+    uint8_t respawn_group;   /* +$1D */
     /* WHERE THE SLOT IS ON SCREEN, signed, and two readers agree:
      * $1C014 biases each of its four descriptors by these two, and
      * sis_gate tests scr_y against -$10..$100, which is a ROW WINDOW
@@ -904,7 +912,19 @@ struct sis_player_rec {
      * decide whether it has moved off. */
     uint8_t anchor_x[2];     /* +$2E */
     uint8_t anchor_y[2];     /* +$30 */
-    uint8_t unk_32[4];
+    /* A SECOND TILE PAIR, AND THE RESPAWN SEARCH'S ORIGIN. $2637A
+     * subtracts a respawn point's tile_x and tile_y from these two and
+     * scales the gaps by 16 into its distance metric, so they are in
+     * TILE UNITS like the anchor above and not the screen units at
+     * +$1E. Which of the two the search should use is settled by the
+     * instruction: $2637A reads $32 and $34, not $2E and $30.
+     *
+     * NOT THE SAME CELL AS A DRIVE RECORD'S +$32, which script.c
+     * writes as a LONG - the call-save that opcode $0A fills and
+     * opcode $0B returns through. Same offset, different kind, which
+     * is the reason these are named per struct and not per address. */
+    uint8_t search_x[2];     /* +$32 */
+    uint8_t search_y[2];     /* +$34 */
     /* WHAT THE MARBLE IS RESTING ON, both written by $160F6 and
      * asserted by the host suite: +$37 is the 8-BIT SUPPORT MASK,
      * one bit per direction, and +$36 the settle state it rides -
@@ -1019,6 +1039,9 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, scr_x) == 0x1E);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, scr_y) == 0x20);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_x) == 0x2E);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anchor_y) == 0x30);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, respawn_group) == 0x1D);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, search_x) == 0x32);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, search_y) == 0x34);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_5A) == 0x5A);

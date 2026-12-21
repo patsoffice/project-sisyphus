@@ -290,6 +290,22 @@ let rows = [
         "name": "17CB8", "at": 0x17CB8, "shim": "rom3_17cb8",
         "from": 9040, "args": [0x400018, 0x7FFF, 0x7FFF, 0x180],
     },
+    #{
+        /* The forward respawn search. One player record, and the cost
+         * is the walk over that level's point list - 144 entries on
+         * level 5, the longest - each one a group compare and, on a
+         * match, a proximity scan. Level word 4 is in effect at 9040,
+         * so this times the level-4 list. */
+        "name": "2637A", "at": 0x2637A, "shim": "rom3_2637a",
+        "from": 9040, "args": [0x400018],
+    },
+    #{
+        /* The reverse search, which calls the forward one first and
+         * only walks when that found nothing - so this times BOTH
+         * passes, and is the honest cost of a respawn point lookup. */
+        "name": "262B2", "at": 0x262B2, "shim": "rom3_262b2",
+        "from": 9040, "args": [0x400018],
+    },
 ];
 
 let ONLY = "";
