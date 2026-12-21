@@ -104,8 +104,13 @@ void sis_rstep(uint8_t *mem, uint32_t slot,
                const struct sis_respawn *t);
 
 /* Spawn planter: sub-op 2, 9, or the full setup 4
- * (FUN_00025BAE). */
-void sis_rspawn(uint8_t *mem, uint32_t slot, int sub,
+ * (FUN_00025BAE).
+ *
+ * NO `mem` AND NO SLOT OFFSET. $25BB0 reads the record at `(0x8,SP)`
+ * and $25BB4 the sub-op byte at `(0xf,SP)`; the two script pointers
+ * are immediates at $25BF2 and $25C1C and the sound seam is a map
+ * cell. `t` stays for sis_rsetup's forward alone. */
+void sis_rspawn(struct sis_player_rec *rec, int sub,
                 const struct sis_respawn *t);
 
 /* Animation worker: bump the frame counter, run the player
@@ -114,8 +119,13 @@ void sis_ranim(uint8_t *mem, uint32_t slot, int d,
                const struct sis_respawn *t);
 
 /* Level entry: find a spawn point, publish, ground, clear,
- * wind, scroll, and request (FUN_0002591A). */
-void sis_rsetup(uint8_t *mem, uint32_t slot,
+ * wind, scroll, and request (FUN_0002591A).
+ *
+ * NO `mem` AND NO SLOT OFFSET. $2591C reads the record at `(0x8,SP)`
+ * and the five cells the context used to supply - $400462, $400466,
+ * $400698, $400696, $400472 - are absolutes in the routine. `t` stays
+ * for sis_scriptereq's sub-context alone. */
+void sis_rsetup(struct sis_player_rec *rec,
                 const struct sis_respawn *t);
 
 /* Spawn-point search, reverse table walk (FUN_000262B2).

@@ -3738,63 +3738,69 @@ void sis_pubreq(struct sis_drive_rec *slot)
     wr_be32(slot->unk_42, rd_be32(slot->cursor));
 }
 
-void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t)
+/* NO `mem`, the same argument sis_spawnrec's note makes below: every
+ * one of this context's fifteen fields holds an ABSOLUTE ADDRESS, so
+ * `mem[t->go]` on the board was `NULL[0x400xxx]` - null pointer
+ * arithmetic dressed as indexing - and the at_ accessors compile to
+ * the ROM's own absolute moves.
+ *
+ * ITS THREE CALLEES ALREADY TOOK NO BASE, which script.c's note had
+ * stopped being true about: `foe_rand` is a static on the rand state,
+ * sis_unqueue is `(int bank, int iden)`, and sis_pubrec takes a row
+ * record. That note said dropping `mem` here "means dropping it down a
+ * whole tier"; there is no tier left. */
+void sis_spawn3(const struct sis_spawn3 *t)
 {
     /* $186BE compares the $400394 WORD against 3, not its high
      * byte - the last of the five level gates that read this
      * cell. See sis_holes, sis_caught and sis_snatch. */
-    if (setup_u16(mem, t->lvl) != 3u)
+    if (at_u16(t->lvl) != 3u)
         return;
     {
         int found = 0;
 
-        for (unsigned int i = 0; i < (unsigned int)setup_u16(mem, t->nslots); i++) {
+        for (unsigned int i = 0; i < (unsigned int)at_u16(t->nslots); i++) {
             uint32_t s = t->slots + i * 0xE2u;
 
-            if (mem[s + 0x18u] == 1 &&
-                (mem[s + 0x1Bu] == 4 || mem[s + 0x1Bu] == 5)) {
+            if (at_b(s + 0x18u) == 1 &&
+                (at_b(s + 0x1Bu) == 4 || at_b(s + 0x1Bu) == 5)) {
                 found = 1;
                 break;
             }
         }
-        if (mem[t->go] == 0 && found) {
+        if (at_b(t->go) == 0 && found) {
             int r = (int)foe_rand(4);
 
-            setup_put32(mem, t->go64,
-                        setup_u32(mem, t->t6 + (uint32_t)r * 4u));
+            at_put32(t->go64, at_u32(t->t6 + (uint32_t)r * 4u));
             for (unsigned int i = 0; i < 0x24u; i++) {
                 uint32_t rec = t->rec + i * 0x10u;
 
-                mem[rec] = (uint8_t)i;
+                *SIS_AT(rec) = (uint8_t)i;
                 if (i < 0x18u) {
-                    setup_put16(mem, rec + 2u,
-                                setup_u16(mem, t->t7 + i * 2u));
+                    at_put16(rec + 2u, at_u16(t->t7 + i * 2u));
                 } else {
-                    setup_put16(mem, rec + 2u,
-                                setup_u16(mem, setup_u32(mem,
-                                                        t->go64) +
-                                                (i - 0x18u) * 2u));
+                    at_put16(rec + 2u,
+                             at_u16(at_u32(t->go64) +
+                                    (i - 0x18u) * 2u));
                 }
-                mem[rec + 4u] = mem[t->t8 + i];
-                mem[rec + 5u] = mem[t->t9 + i];
-                sis_pubrec((const struct sis_row_rec *)(mem + rec));
-                setup_put16(mem, rec + 6u,
-                            setup_u16(mem, t->t11 + i * 2u));
+                *SIS_AT(rec + 4u) = at_b(t->t8 + i);
+                *SIS_AT(rec + 5u) = at_b(t->t9 + i);
+                sis_pubrec((const struct sis_row_rec *)SIS_AT(rec));
+                at_put16(rec + 6u, at_u16(t->t11 + i * 2u));
             }
-            setup_put32(mem, t->go64,
-                        setup_u32(mem, t->t9b + (uint32_t)r * 4u));
-            mem[t->go] = 1;
-        } else if (!found && mem[t->go] != 0) {
+            at_put32(t->go64, at_u32(t->t9b + (uint32_t)r * 4u));
+            *SIS_AT(t->go) = 1;
+        } else if (!found && at_b(t->go) != 0) {
             for (unsigned int i = 0; i < 0x24u; i++) {
                 uint32_t rec = t->rec + i * 0x10u;
                 unsigned int k;
 
-                if ((int16_t)setup_u16(mem, rec + 2u) == -1)
-                    sis_unqueue(0x29, (int)(int8_t)mem[rec]);
+                if ((int16_t)at_u16(rec + 2u) == -1)
+                    sis_unqueue(0x29, (int)(int8_t)at_b(rec));
                 for (k = 2u; k < 8u; k++)
-                    mem[rec + k] = 0;
+                    *SIS_AT(rec + k) = 0;
             }
-            mem[t->go] = 0;
+            *SIS_AT(t->go) = 0;
         }
     }
 }
@@ -4240,7 +4246,7 @@ static void foe_snap(uint8_t *mem, uint32_t slot,
 
         sis_diesound();
         mem[tgt + 0x57u] = 0x65;
-        sis_rspawn(mem, tgt, 4, t->rsp);
+        sis_rspawn((struct sis_player_rec *)(mem + tgt), 4, t->rsp);
     }
     mem[slot + 0x1Au] = 3;
     sis_waynear(mem + slot, mem, t->none);

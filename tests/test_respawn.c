@@ -149,9 +149,15 @@
 #define G6A6 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
 #define M69E (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x))
 /* DIS is a WORD: $158B0 tests both bytes, so the latch cannot be
- * DIS+1 - an id written there reads back as "disabled". */
-#define DIS 0x70u
-#define LATCH 0x78u
+ * DIS+1 - an id written there reads back as "disabled".
+ *
+ * THE REAL CELLS NOW, $4003B8 and $401C48, which the map already keeps
+ * apart. sis_rspawn raises its three sounds against them directly -
+ * `dis` and `latch` left struct sis_respawn's reach when $25BAE took
+ * the record - and the contexts in this file that still carry the pair
+ * name the same two addresses, so one pair serves both paths. */
+#define DIS SIS_SND_DISABLE_ADDR
+#define LATCH SIS_SND_LATCH_ADDR
 #define ROM0 0x600u
 #define TREQ 0x900u
 #define TRECC 0x980u
@@ -356,16 +362,20 @@ static void v_spawn(void)
     fresh();
     base_respawn(&t);
     mem[SLOT + 0x1A] = 6;
-    sis_rspawn(mem, SLOT, 2, &t);
+    /* THE ROM'S OWN SCRIPT POINTERS NOW, not the fixture's: $25BF2 is
+     * `move.l #0x20fde,(0x5a,A2)` and $25C1C is `#0x21062`, both
+     * immediates, so `.anim0` and `.scr062` stopped being anything a
+     * caller could choose. */
+    sis_rspawn((struct sis_player_rec *)(mem + SLOT), 2, &t);
     check(mem[SLOT + 0x18] == 3, "s0 live");
     check(mem[LATCH] == 0x38, "s0 sfx");
-    check(get32(mem, SLOT + 0x5A) == ANIM0, "s0 ptr");
+    check(get32(mem, SLOT + 0x5A) == 0x20FDEu, "s0 ptr");
     check(mem[SLOT + 0x1A] == 2, "s0 mode");
 
     fresh();
     base_respawn(&t);
-    sis_rspawn(mem, SLOT, 9, &t);
-    check(get32(mem, SLOT + 0x5A) == 0x1B00u, "s1 ptr");
+    sis_rspawn((struct sis_player_rec *)(mem + SLOT), 9, &t);
+    check(get32(mem, SLOT + 0x5A) == 0x21062u, "s1 ptr");
     check(mem[SLOT + 0x1A] == 9, "s1 mode");
 }
 
@@ -390,7 +400,12 @@ static void setup_base(struct sis_respawn *t)
     put32(mem, PIB, 0x1C00);
     put16(mem, 0x1C00 + 0x18, 5);
     put32(mem, 0x1C00 + 0x0C, 0);
-    mem[D3F4] = 0x02;
+    /* THE REAL TABLE, because sis_rsetup reaches $1D3F4 and $1D3FC
+     * itself now - $25B52 and $25B66 are immediates inside $25B40, so
+     * no caller ever chose them. The dedicated windrose test below
+     * still stages its own pair and passes them in, which is what
+     * sis_windrose's two pointer parameters are for. */
+    mem[0x1D3F4u] = 0x02;
     base_respawn(t);
 }
 
@@ -400,7 +415,7 @@ static void v_setup(void)
 
     fresh();
     setup_base(&t);
-    sis_rsetup(mem, SLOT, &t);
+    sis_rsetup((struct sis_player_rec *)(mem + SLOT), &t);
     check(get32(mem, SLOT + 0x0C) == 0x00140000u, "t0 x");
     check(get32(mem, SLOT + 0x10) == 0x001C0000u, "t0 y");
     check(mem[SLOT + 0x1B] == 7, "t0 cls");

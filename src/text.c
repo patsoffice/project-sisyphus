@@ -277,7 +277,9 @@ void sis_text(uint8_t *mem, uint32_t slot,
                 }
                 if (mem[slot + 0x1B] == saved)
                     return;
-                sis_scriptereq(mem, slot, &t->req);
+                sis_scriptereq(
+                    (const struct sis_player_rec *)(mem + slot),
+                    &t->req);
                 return;
             }
         }

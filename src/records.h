@@ -1072,7 +1072,18 @@ struct sis_player_rec {
      * rose_z differently. $2571A is what plants $216AA here. The name
      * says what the target is used to tell apart and no more. */
     uint8_t shape[4];        /* +$CC */
-    uint8_t unk_D0[4];
+    uint8_t unk_D0[2];
+    /* THE RESPAWN COUNT, AND IT IS A PENALTY. $25C6C is
+     * `addq.w #1,(0xd2,A2)` and fires only on sis_rspawn's sub-op 4,
+     * the full respawn; $18A88's bonus screen then reads this WORD,
+     * clamps it at $14, renders the clamped count and `count * $3E8`,
+     * and SUBTRACTS that product from the bonus total it added
+     * bonus_units into above. So twenty respawns is where the penalty
+     * stops growing, at a thousand points each.
+     *
+     * The name is what increments it, not what it costs: $25C6C counts
+     * respawns and the screen decides they are deaths. */
+    uint8_t respawns[2];     /* +$D2 */
     /* THE AWARD LONG, copied straight out of sis_awardlong by $285E4's
      * `move.l $0(a0,d0.w),$d4(a2)` - one long per award index, and the
      * only thing $285B0 writes that is not a flag. */
@@ -1096,6 +1107,7 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, search_y) == 0x34);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_5A) == 0x5A);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, respawns) == 0xD2);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_count) == 0x5F);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_limit) == 0x60);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);

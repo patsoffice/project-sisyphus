@@ -166,10 +166,12 @@ void sis_2648c(struct sis_rec_head *rec);
  * record is the one that names all four, so that is the type. The
  * retarget tail wants it anyway.
  *
- * `mem` AND `rsp` SURVIVE ONLY AS A FORWARD to sis_rspawn, whose own
- * machine takes `FUN_00025bae(record, sub)`. They are $25BAE's
- * arguments, not this routine's, and they go when it is converted. */
-int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
+ * `mem` IS GONE, as the note here said it would be: it survived only
+ * as a forward to sis_rspawn, whose own machine takes
+ * `FUN_00025bae(record, sub)`, and $25BAE is converted now. `rsp`
+ * stays one tier longer - sis_rspawn still forwards it to
+ * sis_rsetup, which keeps it for sis_scriptereq's sub-context. */
+int sis_bc88(struct sis_marble_rec *rec,
              const struct sis_respawn *rsp);
 
 /* $29CCE context: the t6g leaf context plus the record
@@ -321,8 +323,9 @@ void sis_25df6(struct sis_rec_head *rec);
  * seven type-$0E records, which live inside sis_cells and whose extent
  * sis_extab_t0e attests from the ROM side. `g690`/`g692` are the
  * display block's pub_x and pub_y, read as absolutes, and the level
- * word gates the whole routine. `mem` and `rsp` are $25BAE's. */
-int sis_175c8(struct sis_marble_rec *rec, uint8_t *mem,
+ * word gates the whole routine. `rsp` is $25BAE's; `mem` was too, and
+ * went when $25BAE took the record. */
+int sis_175c8(struct sis_marble_rec *rec,
               const struct sis_respawn *rsp);
 
 /* $121B8: the per-frame marble worker shell over the
@@ -348,12 +351,13 @@ void sis_121b8(uint8_t *mem, uint32_t slot,
  * save triple is the same block three fields earlier; `base0` is the
  * `#$00400018`/`#$004000FA` pair, which cl_isplayer answers; the
  * sound pair is sis_sound's own; and $24C5E is sis_planetab, already
- * a map cell. `mem` and `rsp` ride on to $25BAE.
+ * a map cell. `rsp` rides on to $25BAE; `mem` did too, and went when
+ * $25BAE took the record.
  *
  * THE DRIVE RECORD IS READ THROUGH ITS HEAD ONLY - pos_x, pos_y and
  * ground - which is why the parameter is a head and not the full
  * struct sis_drive_rec its caller walks. */
 int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
-             uint32_t flag, uint8_t *mem, const struct sis_respawn *rsp);
+             uint32_t flag, const struct sis_respawn *rsp);
 
 #endif

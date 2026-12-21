@@ -361,6 +361,24 @@ let rows = [
         "name": "14E92", "at": 0x14E92, "shim": "rom3_14e92",
         "from": 2000, "args": [0x400018],
     },
+    #{
+        /* The spawn planter, costed on SUB-OP 4 - the full level-entry
+         * setup, which is the only one of the three that does work
+         * worth timing. Sub-ops 2 and 9 are six stores each.
+         *
+         * TWO ARGUMENTS, and the second is read as a BYTE at
+         * `(0xf,SP)` - the low byte of the pushed long - so a 4 here
+         * is the sub-op the ROM sees.
+         *
+         * 943 is the frame the two respawn rows above use, and for the
+         * same reason: a breakpoint on $25C32, the `jsr $2591A` inside
+         * the sub-op-4 arm, first stops there. The setup underneath
+         * reaches sis_rfind, the windrose seed, the scroll and the
+         * requester, so this is the deepest planted call in the
+         * table. */
+        "name": "25BAE", "at": 0x25BAE, "shim": "rom3_25bae",
+        "from": 943, "args": [0x400018, 4],
+    },
 ];
 
 let ONLY = "";

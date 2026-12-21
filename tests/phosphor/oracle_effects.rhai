@@ -1198,6 +1198,31 @@ let rows = [
         "density": "one catch at 4953; the answer accepts the" +
                    " write-less calls around it as probes",
     },
+    #{
+        // $25BAE, the spawn planter. TWO ARGUMENTS, and the second is
+        // a sub-op byte read at `(0xf,SP)`, so this row is the first
+        // here with nargs 2 - the oracle plants both longs and the
+        // ROM's own byte read picks the low half.
+        //
+        // EVERY CALL WRITES, whichever arm it takes: sub-ops 2 and 9
+        // park the script pointer and the pacing pair, and sub-op 4
+        // runs the whole level-entry setup under it. So no density
+        // problem and no need for `answer` - the routine returns
+        // nothing.
+        //
+        // 943 is $262B2's and $2637A's frame, and for the same reason:
+        // a breakpoint on $25C32, the `jsr $2591A` inside the sub-op-4
+        // arm, first stops in frame 944.
+        "name": "25BAE",
+        "at": 0x25BAE,
+        "port": "sis_rspawn",
+        "nargs": 2,
+        "movie": "all_levels",
+        "from": 943,
+        "probes": 40,
+        "density": "every call writes; the level-entry arm fires in" +
+                   " frame 944",
+    },
 ];
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was

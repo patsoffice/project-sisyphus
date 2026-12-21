@@ -74,10 +74,13 @@ struct sis_scriptereq {
     struct sis_spawn3 sp3;
 };
 
-/* Run the requester for the slot at the given mem offset: the
- * state-gated entry sounds, the level-3 spawn, and the record
- * loop (FUN_00013966). */
-void sis_scriptereq(uint8_t *mem, uint32_t slot,
+/* Run the requester for one player record: the state-gated entry
+ * sounds, the level-3 spawn, and the record loop (FUN_00013966).
+ *
+ * NO `mem`: $259A6 pushes the record and nothing else, and the base
+ * survived only as a forward to sis_spawn3, which no longer takes
+ * one. */
+void sis_scriptereq(const struct sis_player_rec *rec,
                     const struct sis_scriptereq *t);
 
 #endif

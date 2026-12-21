@@ -6418,14 +6418,21 @@ int main(void)
          * $186BE compares the whole $400394 word against 3. */
         put16(mem, 0x348, 2);
         mem[0x500] = 5;
-        sis_spawn3(mem, &st);
+        sis_spawn3(&st);
         check(mem[0x340] == 0, "sw off");
+        /* sis_spawn3 reaches memory through sis_host_image now, not
+         * through a base this function hands it, so cppcheck's value
+         * flow cannot see that the call could have written here and
+         * calls the staged 5 the only possible value. The check is the
+         * point: the gate must leave the byte alone. Same below. */
+        // cppcheck-suppress knownConditionTrueFalse
         check(mem[0x500] == 5, "sw untouched");
         /* $0300 is the byte 3 in the HIGH half, which is what a
          * byte read of the level cell would have seen. */
         put16(mem, 0x348, 0x0300);
-        sis_spawn3(mem, &st);
+        sis_spawn3(&st);
         check(mem[0x340] == 0, "sw offhi");
+        // cppcheck-suppress knownConditionTrueFalse
         check(mem[0x500] == 5, "sw untouchedhi");
         /* A live marble-4 slot builds all records. */
         put16(mem, 0x348, 3);
@@ -6438,7 +6445,7 @@ int main(void)
          * sis_jitter does, and the rand routine owns $4003A6. `.rng`
          * in the context below is dead. */
         put16(mem, SIS_RNG_ADDR, 0x1234);
-        sis_spawn3(mem, &st);
+        sis_spawn3(&st);
         check(mem[0x340] == 1, "sw go");
         check(get32(mem, 0x344) == 0x9C0u, "sw go64");
         check(mem[0x500] == 0, "sw idx");
@@ -6473,7 +6480,7 @@ int main(void)
         put32(mem, SIS_IDMAP_ADDR + 7 * 4, 0x600u);
         mem[0x600] = 0x29;
         mem[0x601] = 0x29;
-        sis_spawn3(mem, &st);
+        sis_spawn3(&st);
         check(mem[0x340] == 0, "sw stop");
         check(mem[SIS_DLIST_ADDR] == 0xFF, "sw unqueued");
         check(mem[0x600] == 0, "sw entryhead");

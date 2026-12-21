@@ -91,7 +91,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
             sis_diesound();
             sis_sound(r->dis, r->latch, 0x46u);
             mem[slot + 0x57u] = 0x65u;
-            sis_rspawn(mem, slot, 4, r);
+            sis_rspawn((struct sis_player_rec *)(mem + slot), 4, r);
         } else {
             /* 1, 1 FROM THE ROM, not from the old context. $12294 and
              * $126DE both push `pea $0001` twice before the jsr to
@@ -147,13 +147,13 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         sis_rbab2(hd);
     *f666 = 0;
     *f668 = 0;
-    if (sis_bc88((struct sis_marble_rec *)(mem + slot), mem,
+    if (sis_bc88((struct sis_marble_rec *)(mem + slot),
                  d->t.rsp) != 0)
         sis_rbab2(hd);
     if (primary) {
         if (sis_caught((struct sis_player_rec *)(mem + slot)) != 0)
             sis_rbab2(hd);
-        if (sis_175c8((struct sis_marble_rec *)(mem + slot), mem,
+        if (sis_175c8((struct sis_marble_rec *)(mem + slot),
                       d->t.rsp) != 0)
             sis_rbab2(hd);
         if (sis_1881c((struct sis_marble_rec *)(mem + slot)) != 0)
@@ -195,7 +195,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                         sis_diesound();
                         sis_sound(r->dis, r->latch, 0x46u);
                         mem[slot + 0x57u] = 0x64u;
-                        sis_rspawn(mem, slot, 4, r);
+                        sis_rspawn((struct sis_player_rec *)(mem + slot), 4, r);
                     } else {
                         /* 1, 1, as at the sibling call above: $126DE
                          * pushes `pea $0001` twice too. */

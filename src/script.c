@@ -10,6 +10,10 @@
 #include "script.h"
 
 #include "membus.h"
+/* FOR struct sis_player_rec, which sis_scriptereq now takes: the one
+ * offset it reached by hand, +$1B, is spawn_attr out of the shared
+ * head. */
+#include "records.h"
 
 /* Thin wrappers over src/membus.h, matching the t6g, dchain, slots
  * and respawn moves: the byte assembly used to opt this TU out of
@@ -348,39 +352,48 @@ void sis_script(uint32_t slot, const struct sis_script *t)
     }
 }
 
-/* `mem` SURVIVES ON THIS ONE ENTRY POINT ONLY, and for one call: the
- * sis_spawn3 below. That routine reaches foe_rand, sis_pubrec and
- * sis_unqueue, each of which still takes a base, so dropping it here
- * means dropping it down a whole tier - a separate commit. Everything
- * else in this file reaches memory absolutely now. */
-void sis_scriptereq(uint8_t *mem, uint32_t slot,
+/* `mem` IS GONE, AND THE TIER THE OLD NOTE WAITED FOR WAS ALREADY
+ * EMPTY. It said the base survived "for one call: the sis_spawn3
+ * below. That routine reaches foe_rand, sis_pubrec and sis_unqueue,
+ * each of which still takes a base" - and none of the three does any
+ * more. foe_rand is a static on the rand state, sis_unqueue is
+ * `(int bank, int iden)`, and sis_pubrec takes a row record, so
+ * sis_spawn3 dropped its base and this followed with nothing left
+ * holding it. Everything else here already reached memory absolutely.
+ *
+ * AND THE SLOT IS A TYPED RECORD. $259A6 pushes A2 and nothing else;
+ * the one offset this reached by hand, +$1B, is spawn_attr out of the
+ * shared head. */
+void sis_scriptereq(const struct sis_player_rec *rec,
                     const struct sis_scriptereq *t)
 {
+    uint8_t attr = rec->h.spawn_attr;
+
     if (scr_u16(t->state) == 4) {
-        if (scr_b(slot + 0x1B) == 5 && !(scr_b(t->flags) & 1)) {
+        if (attr == 5 && !(scr_b(t->flags) & 1)) {
             sis_sound(t->script.dis, t->script.latch, 0x15);
             scr_putb(t->flags, (uint8_t)(scr_b(t->flags) | 1u));
-        } else if (scr_b(slot + 0x1B) == 6 && !(scr_b(t->flags) & 2)) {
+        } else if (attr == 6 && !(scr_b(t->flags) & 2)) {
             sis_sound(t->script.dis, t->script.latch, 0x16);
             scr_putb(t->flags, (uint8_t)(scr_b(t->flags) | 2u));
         }
     }
     if (scr_u16(t->state) == 3) {
-        if (scr_b(slot + 0x1B) == 0x14 && !(scr_b(t->flags) & 1)) {
+        if (attr == 0x14 && !(scr_b(t->flags) & 1)) {
             sis_sound(t->script.dis, t->script.latch, 0x0F);
             scr_putb(t->flags, (uint8_t)(scr_b(t->flags) | 1u));
-        } else if ((scr_b(slot + 0x1B) == 7 || scr_b(slot + 0x1B) == 6) &&
+        } else if ((attr == 7 || attr == 6) &&
                    !(scr_b(t->flags) & 2)) {
             sis_sound(t->script.dis, t->script.latch, 0x12);
             scr_putb(t->flags, (uint8_t)(scr_b(t->flags) | 2u));
             scr_put16(t->timer, 0x3C);
         }
-        sis_spawn3(mem, &t->sp3);
+        sis_spawn3(&t->sp3);
         for (unsigned int i = 0; i < 25; i++) {
             uint32_t r = t->rec + i * 0x56u;
 
             if (scr_b(r + 0x18) == 1 && scr_b(r + 0x1A) == 4 &&
-                scr_b(r + 0x1B) == scr_b(slot + 0x1B)) {
+                scr_b(r + 0x1B) == attr) {
                 /* $13A60 reads the class with move.b then ext.w
                  * and ext.l, so the index is (int8_t)class - $1E
                  * as a SIGNED long. A class under $1E lands on

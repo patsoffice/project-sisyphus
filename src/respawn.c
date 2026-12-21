@@ -537,62 +537,101 @@ void sis_rfind(const struct sis_player_rec *rec)
     }
 }
 
-void sis_rsetup(uint8_t *mem, uint32_t slot,
-                const struct sis_respawn *t)
+/* NO `mem` AND NO SLOT OFFSET, and every address it used to take from
+ * the context is an absolute in the routine itself: $25928 and $25936
+ * are `move.l (0x00400462).l` and `(0x00400466).l`, $25946 and $2594C
+ * write $400698 and $400696, and $25966 is
+ * `move.b (0x00400472).l,(0x1b,A2)`. $2591C reads the record at
+ * `(0x8,SP)` and every one of its callees is handed A2 and nothing
+ * else.
+ *
+ * THE TWO WINDROSE TABLES ARE THE ROM'S TOO, $1D3F4 and $1D3FC as
+ * immediates inside $25B40, which is why they are spelled here the way
+ * rom3_25b40 already spells them rather than taken from the context.
+ *
+ * `t` STAYS FOR ONE FORWARD, sis_scriptereq's `req` sub-context. */
+#define RSP_TILE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
+#define RSP_TILE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
+
+void sis_rsetup(struct sis_player_rec *rec, const struct sis_respawn *t)
 {
-    sis_rfind((const struct sis_player_rec *)(mem + slot));
-    rsp_put32(mem, slot + 0x0C, rsp_u32(mem, t->g462) << 16);
-    rsp_put32(mem, slot + 0x10, rsp_u32(mem, t->g466) << 16);
-    rsp_put16(mem, t->g698, 0xFFFFu);
-    rsp_put16(mem, t->g696, 0xFFFFu);
-    sis_rbab2(&((const struct sis_player_rec *)(mem + slot))->h);
-    rsp_put32(mem, slot + 0x14,
-              (uint32_t)sis_rground(0));
-    mem[slot + 0x1B] = mem[t->g472];
-    rsp_put32(mem, slot + 0x08, 0);
-    rsp_put32(mem, slot + 0x04, 0);
-    rsp_put32(mem, slot + 0x00, 0);
-    mem[slot + 0x56] = 0;
-    mem[slot + 0x36] = 0;
-    mem[slot + 0x58] = 0;
-    rsp_put32(mem, slot + 0x26, 0);
-    rsp_put32(mem, slot + 0x22, 0);
-    sis_windrose((struct sis_player_rec *)(mem + slot),
-                 (const int8_t *)(mem + t->d3f4),
-                 (const int8_t *)(mem + t->d3fc));
-    sis_rscroll((struct sis_scroll_rec *)(mem + slot), 0);
-    sis_scriptereq(mem, slot, &t->req);
+    sis_rfind(rec);
+    wr_be32(rec->h.pos_x, at_u32(SIS_RESPAWN_X_ADDR) << 16);
+    wr_be32(rec->h.pos_y, at_u32(SIS_RESPAWN_Y_ADDR) << 16);
+    /* $400698 AND $400696 ARE THE PUBLISHED TILE PAIR, outer +$2E and
+     * +$2C, which records.h asserts and collide.c spells the same way
+     * as CL_TILE_Y and CL_TILE_X. $FFFF invalidates them so the
+     * quantize below republishes. */
+    at_put16(RSP_TILE_Y, 0xFFFFu);
+    at_put16(RSP_TILE_X, 0xFFFFu);
+    sis_rbab2(&rec->h);
+    wr_be32(rec->h.ground, (uint32_t)sis_rground(0));
+    rec->h.spawn_attr = at_b(SIS_RESPAWN_ATTR_ADDR);
+    wr_be32(rec->h.unk_08, 0);
+    wr_be32(rec->h.vel_y, 0);
+    wr_be32(rec->h.vel_x, 0);
+    rec->drag = 0;
+    rec->support_state = 0;
+    rec->cls = 0;
+    wr_be32(rec->unk_22 + 4, 0);
+    wr_be32(rec->unk_22, 0);
+    sis_windrose(rec, (const int8_t *)SIS_AT(0x1D3F4u),
+                 (const int8_t *)SIS_AT(0x1D3FCu));
+    sis_rscroll((struct sis_scroll_rec *)rec, 0);
+    sis_scriptereq(rec, &t->req);
 }
 
-void sis_rspawn(uint8_t *mem, uint32_t slot, int sub,
+/* NO `mem` AND NO SLOT OFFSET, and the four context fields it read are
+ * two ROM immediates and the sound seam: $25BF2 is
+ * `move.l #0x20fde,(0x5a,A2)` and $25C1C is `#0x21062`, which were
+ * `anim0` and `scr062`, and `dis`/`latch` are map cells. $25BB0 reads
+ * the record at `(0x8,SP)` and $25BB4 the sub-op byte at `(0xf,SP)`.
+ *
+ * `t` STAYS FOR ONE FORWARD, sis_rsetup's, which keeps it for
+ * sis_scriptereq's sub-context alone.
+ *
+ * ONE READ IS MISSING ON PURPOSE: $25BD4 does
+ * `move.w (0x20,A2),D0w; andi.w #-0x1,D0w` and then throws D0 away -
+ * the mask is `#$FFFF`, so it is a dead load of the record's +$20 with
+ * no side effect on a 68010. Reproducing it would add a read the
+ * oracle would have to excuse.
+ *
+ * 0.90x ON SUB-OP 4, 36,597 cycles against the ROM's 40,367 - the
+ * deepest planted call in cycles_planted, since the arm runs the whole
+ * level-entry setup under it. -O2 MEASURED AT 36,603 - six cycles the
+ * WRONG way on 36,597, which is noise either way: the cost is almost
+ * entirely in sis_rsetup's callees, each of which carries its own
+ * attribute decision, and this routine's own body is nine stores and a
+ * three-way compare. Left off. */
+void sis_rspawn(struct sis_player_rec *rec, int sub,
                 const struct sis_respawn *t)
 {
-    rsp_put32(mem, slot + 0x04, 0);
-    rsp_put32(mem, slot + 0x00, 0);
-    if ((int8_t)mem[slot + 0x1A] == 6)
-        mem[slot + 0x18] = 3;
+    wr_be32(rec->h.vel_y, 0);
+    wr_be32(rec->h.vel_x, 0);
+    if ((int8_t)rec->h.mode == 6)
+        rec->h.status = 3;
     if (sub == 2) {
-        sis_sound(t->dis, t->latch, 0x38);
-        mem[slot + 0x5F] = 0;
-        mem[slot + 0x60] = 2;
-        rsp_put32(mem, slot + 0x5A, t->anim0);
-        mem[slot + 0x56] = 2;
-        mem[slot + 0x1A] = 2;
+        sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x38);
+        rec->script_count = 0;
+        rec->script_limit = 2;
+        wr_be32(rec->script_5A, 0x00020FDEu);
+        rec->drag = 2;
+        rec->h.mode = 2;
     } else if (sub == 9) {
-        mem[slot + 0x5F] = 0;
-        mem[slot + 0x60] = 4;
-        rsp_put32(mem, slot + 0x5A, t->scr062);
-        mem[slot + 0x1A] = 9;
+        rec->script_count = 0;
+        rec->script_limit = 4;
+        wr_be32(rec->script_5A, 0x00021062u);
+        rec->h.mode = 9;
     } else if (sub == 4) {
-        sis_rsetup(mem, slot, t);
-        if (mem[slot + 0x57] == 0x65)
-            sis_sound(t->dis, t->latch, 0x3C);
+        sis_rsetup(rec, t);
+        if (rec->unk_57 == 0x65)
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x3C);
         else
-            sis_sound(t->dis, t->latch, 0x3D);
-        rsp_put32(mem, slot + 0x5A, 0);
-        mem[slot + 0x1A] = 4;
-        rsp_put16(mem, slot + 0xD2,
-                  (uint16_t)(rsp_u16(mem, slot + 0xD2) + 1u));
+            sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x3D);
+        wr_be32(rec->script_5A, 0);
+        rec->h.mode = 4;
+        wr_be16(rec->respawns,
+                (uint16_t)(rd_be16(rec->respawns) + 1u));
     }
 }
 
@@ -629,16 +668,16 @@ void sis_ranim(uint8_t *mem, uint32_t slot, int d,
                 mem[slot + 0x60] = 2;
                 rsp_put32(mem, slot + 0x5A, t->scr_fd2);
                 if (w > -0x10 && w < 0xF0)
-                    sis_rspawn(mem, slot, 2, t);
+                    sis_rspawn((struct sis_player_rec *)(mem + slot), 2, t);
                 else {
                     mem[slot + 0x57] = 100;
-                    sis_rspawn(mem, slot, 4, t);
+                    sis_rspawn((struct sis_player_rec *)(mem + slot), 4, t);
                 }
             } else if (w > -0x10 && w < 0xF0) {
-                sis_rspawn(mem, slot, 2, t);
+                sis_rspawn((struct sis_player_rec *)(mem + slot), 2, t);
             } else {
                 mem[slot + 0x57] = 100;
-                sis_rspawn(mem, slot, 4, t);
+                sis_rspawn((struct sis_player_rec *)(mem + slot), 4, t);
             }
         } else {
             if (saved == 1)
@@ -661,7 +700,7 @@ void sis_ranim(uint8_t *mem, uint32_t slot, int d,
              * sets the status - and it DOES grant. */
             sis_killslot((struct sis_rec_head *)(mem + slot), 0, 1);
             mem[slot + 0x18] = 2;
-            sis_rspawn(mem, slot, 2, t);
+            sis_rspawn((struct sis_player_rec *)(mem + slot), 2, t);
         }
     }
 }
@@ -724,7 +763,7 @@ void sis_rstep(uint8_t *mem, uint32_t slot,
                 mem[slot + 0x56] = 1;
             } else if (f == 1) {
                 sis_diesound();
-                sis_rspawn(mem, slot, 2, t);
+                sis_rspawn((struct sis_player_rec *)(mem + slot), 2, t);
             } else {
                 int is_player = slot == t->base0 ||
                                 slot == t->base0 + 0xE2u;
@@ -738,12 +777,12 @@ void sis_rstep(uint8_t *mem, uint32_t slot,
                                 (int)(int8_t)mem[slot + 0x19]);
                 } else {
                     mem[slot + 0x57] = 0x65;
-                    sis_rspawn(mem, slot, 4, t);
+                    sis_rspawn((struct sis_player_rec *)(mem + slot), 4, t);
                 }
             }
         } else {
             mem[slot + 0x57] = 0x65;
-            sis_rspawn(mem, slot, 4, t);
+            sis_rspawn((struct sis_player_rec *)(mem + slot), 4, t);
         }
     }
 }

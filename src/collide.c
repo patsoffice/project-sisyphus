@@ -169,7 +169,7 @@ static int cl_isplayer(const struct sis_marble_rec *rec)
  * and -O2 keeps them in registers across all four iterations. ROM3
  * grows to 38,878 bytes of 128K. */
 __attribute__((optimize("O2")))
-int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
+int sis_bc88(struct sis_marble_rec *rec,
              const struct sis_respawn *rsp)
 {
     uint16_t lvl = at_u16(SIS_LEVEL_ADDR);
@@ -278,11 +278,13 @@ int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
          * are the only two arguments left. The ROM's tail passes the
          * CANDIDATE and the literal 2 to $25BAE - a record and a
          * sub-op, which is all $25BAE takes on the machine - so
-         * sis_rspawn's `mem` and its 49-field context are both port
-         * inventions, and they go when $25BAE is converted. That is
-         * the board-wiring track, not this one. SIS_OFF is the named
-         * inverse of SIS_AT rather than ad-hoc pointer arithmetic. */
-        sis_rspawn(mem, SIS_OFF(cnd), 2, rsp);
+         * sis_rspawn's `mem` was a port invention. $25BAE IS CONVERTED
+         * NOW and `mem` went with it, so this hands over the candidate
+         * record and the sub-op, which is what the ROM's tail pushes.
+         * `rsp` is still $25BAE's rather than this routine's: it
+         * forwards to sis_rsetup, which keeps it for sis_scriptereq's
+         * sub-context alone. */
+        sis_rspawn((struct sis_player_rec *)cnd, 2, rsp);
     }
     return found;
 }
@@ -294,7 +296,7 @@ int sis_bc88(struct sis_marble_rec *rec, uint8_t *mem,
 #define CL_CD00(off, drv_off, idx) \
     sis_cd00((struct sis_marble_rec *)(mem + (off)), \
              (const struct sis_rec_head *)(mem + (drv_off)), (idx), \
-             mem, d->t.rsp)
+             d->t.rsp)
 
 /* $1CD00 bound window: lo <= v <= hi, signed bytes. */
 static int cl_win(int v, int lo, int hi)
@@ -340,8 +342,11 @@ static void cd00_bounce(struct sis_marble_rec *rec)
     cd00_republish(rec);
 }
 
+/* `mem` IS GONE HERE TOO, and for the same one reason sis_bc88's did:
+ * it was a forward to sis_rspawn and nothing else in the body touched
+ * it. $25BAE takes the record now. */
 int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
-             uint32_t flag, uint8_t *mem, const struct sis_respawn *rsp)
+             uint32_t flag, const struct sis_respawn *rsp)
 {
     int16_t s11 = cl_wrap((int)(int16_t)rd_be16(drv->pos_x) + 8);
     int16_t s12 = cl_wrap((int)(int16_t)rd_be16(drv->pos_y) + 8);
@@ -440,8 +445,9 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                               0x46u);
                     if (cl_isplayer(rec)) {
                         rec->unk_57 = 0x64u;
-                        /* `mem` and `rsp` are $25BAE's; see sis_bc88. */
-                        sis_rspawn(mem, SIS_OFF(rec), 4, rsp);
+                        /* `rsp` is $25BAE's; see sis_bc88. */
+                        sis_rspawn((struct sis_player_rec *)rec, 4,
+                                   rsp);
                         return 1;
                     } else {
                         /* $15BD0 takes the live slot, not
@@ -555,7 +561,7 @@ static void s29_spawn4(uint8_t *mem, uint32_t slot,
                        const struct sis_respawn *t)
 {
     mem[slot + 0x57u] = 0x65u;
-    sis_rspawn(mem, slot, 4, t);
+    sis_rspawn((struct sis_player_rec *)(mem + slot), 4, t);
 }
 
 void sis_29cce(uint8_t *mem, uint32_t slot,
@@ -1552,7 +1558,8 @@ void sis_25df6(struct sis_rec_head *rec)
     }
 }
 
-int sis_175c8(struct sis_marble_rec *rec, uint8_t *mem,
+/* And `mem` goes from this one as well: one forward to sis_rspawn. */
+int sis_175c8(struct sis_marble_rec *rec,
               const struct sis_respawn *rsp)
 {
     uint16_t lvl = at_u16(SIS_LEVEL_ADDR);
@@ -1603,8 +1610,8 @@ int sis_175c8(struct sis_marble_rec *rec, uint8_t *mem,
                 if ((((int16_t)s9 <= gy && gy <= (int16_t)d3) ||
                      ((int16_t)s9 <= (int16_t)(gy + 6) &&
                       (int16_t)(gy + 6) <= (int16_t)d3))) {
-                    /* `mem` and `rsp` are $25BAE's; see sis_bc88. */
-                    sis_rspawn(mem, SIS_OFF(rec), 9, rsp);
+                    /* `rsp` is $25BAE's; see sis_bc88. */
+                    sis_rspawn((struct sis_player_rec *)rec, 9, rsp);
                     sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR,
                               0x5Eu);
                     rec->flag58 = a->h.index;

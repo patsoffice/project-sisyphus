@@ -614,11 +614,11 @@ static void r_state4(void)
     base_req(&t);
     put16(mem, RSTATE, 4);
     mem[SLOT + 0x1B] = 5;
-    sis_scriptereq(mem, SLOT, &t);
+    sis_scriptereq((const struct sis_player_rec *)(mem + SLOT), &t);
     check(mem[LATCH] == 0x15, "r0 sfx");
     check(mem[RFLAGS] == 1, "r0 flag");
     mem[LATCH] = 0xFF;
-    sis_scriptereq(mem, SLOT, &t);
+    sis_scriptereq((const struct sis_player_rec *)(mem + SLOT), &t);
     check(mem[LATCH] == 0xFF, "r0 once");
 }
 
@@ -640,7 +640,7 @@ static void r_state3(void)
     mem[r0 + 0x1F] = 0x0B;
     put32(mem, RSTAB + (7u - 0x1E) * 4u, 0x0000004Au);
     wscript(0x1D766u, body, 2);
-    sis_scriptereq(mem, SLOT, &t);
+    sis_scriptereq((const struct sis_player_rec *)(mem + SLOT), &t);
     check(mem[LATCH] == 0x4A, "r1 last");
     check(mem[RFLAGS] == 2, "r1 flag");
     check(get16(mem, RTIMER) == 0x003Cu, "r1 timer");
@@ -653,7 +653,7 @@ static void r_state3(void)
     base_req(&t);
     put16(mem, RSTATE, 3);
     mem[SLOT + 0x1B] = 7;
-    sis_scriptereq(mem, SLOT, &t);
+    sis_scriptereq((const struct sis_player_rec *)(mem + SLOT), &t);
     check(mem[LATCH] == 0x12, "r1 entry");
 
     /* $13A60 reads the class with move.b then ext.w and ext.l,
@@ -674,7 +674,7 @@ static void r_state3(void)
     put32(mem, RSTAB + 392u, 0x0000006Eu);
     put32(mem, r0 + 0x36, 0x1D766u);
     wscript(0x1D766u, body, 2);
-    sis_scriptereq(mem, SLOT, &t);
+    sis_scriptereq((const struct sis_player_rec *)(mem + SLOT), &t);
     check(mem[LATCH] == 0x5D, "r1 signed index");
 }
 
@@ -687,7 +687,7 @@ static void r_class14(void)
     base_req(&t);
     put16(mem, RSTATE, 3);
     mem[SLOT + 0x1B] = 0x14;
-    sis_scriptereq(mem, SLOT, &t);
+    sis_scriptereq((const struct sis_player_rec *)(mem + SLOT), &t);
     check(mem[LATCH] == 0x0F, "r2 sfx");
     check(mem[RFLAGS] == 1, "r2 flag");
 }
@@ -701,7 +701,7 @@ static void r_idle(void)
     base_req(&t);
     put16(mem, RSTATE, 2);
     mem[SLOT + 0x1B] = 5;
-    sis_scriptereq(mem, SLOT, &t);
+    sis_scriptereq((const struct sis_player_rec *)(mem + SLOT), &t);
     check(mem[LATCH] == 0xFF, "r3 quiet");
     check(mem[RFLAGS] == 0, "r3 flag");
 }

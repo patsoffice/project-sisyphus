@@ -141,6 +141,7 @@ void rom3_1bb28(uint32_t rec);
 void rom3_1924e(uint32_t rec);
 void rom3_19d94(uint32_t rec);
 int rom3_14e92(uint32_t rec);
+void rom3_25bae(uint32_t rec, int32_t sub);
 void rom3_29cce(uint32_t rec);
 void rom3_160f6(uint32_t slot, int32_t ground);
 void rom3_189e2(void);
@@ -3192,7 +3193,7 @@ __attribute__((section(".rom3_shim"))) void rom3_15bd0(uint32_t rec,
  * All four are substituted now and this one reaches them as C calls. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_1bc88(uint32_t rec)
 {
-    return sis_bc88((struct sis_marble_rec *)ROM3_SLOT(rec), ROM3_MEM,
+    return sis_bc88((struct sis_marble_rec *)ROM3_SLOT(rec),
                     &sis_board_respawn);
 }
 
@@ -3236,10 +3237,11 @@ __attribute__((section(".rom3_shim"))) void rom3_25e7c(uint32_t rec,
  * attests both ends: seven pointers, $401482 through $40160E on a $42
  * stride, and $42 is sizeof(struct sis_acid_rec).
  *
- * `mem` and `rsp` ride one more hop to sis_rspawn; see rom3_1bc88. */
+ * `rsp` rides one more hop to sis_rspawn; see rom3_1bc88. `mem` did
+ * too and is gone, $25BAE taking the record now. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_175c8(uint32_t rec)
 {
-    return sis_175c8((struct sis_marble_rec *)ROM3_SLOT(rec), ROM3_MEM,
+    return sis_175c8((struct sis_marble_rec *)ROM3_SLOT(rec),
                      &sis_board_respawn);
 }
 
@@ -3343,7 +3345,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cd00(uint32_t rec,
 {
     return sis_cd00((struct sis_marble_rec *)ROM3_SLOT(rec),
                     (const struct sis_rec_head *)ROM3_SLOT(drv),
-                    (uint32_t)idx, ROM3_MEM, &sis_board_respawn);
+                    (uint32_t)idx, &sis_board_respawn);
 }
 
 /* $1BAB2: publish a record's point and rebuild the heights when the
@@ -3555,4 +3557,27 @@ __attribute__((section(".rom3_shim"))) void rom3_19d94(uint32_t rec)
 __attribute__((section(".rom3_shim"))) int rom3_14e92(uint32_t rec)
 {
     return sis_caught((struct sis_player_rec *)ROM3_SLOT(rec));
+}
+
+/* $25BAE: the spawn planter, sub-op 2, 9 or the full setup 4.
+ *
+ * TWO ARGUMENTS AND BOTH ARE READ OFF THE FRAME: $25BB0 takes the
+ * record at `(0x8,SP)` and $25BB4 the sub-op BYTE at `(0xf,SP)` - the
+ * low byte of a pushed long, which is why the shim narrows through
+ * int8_t the way rom3_12f44 does.
+ *
+ * ITS FOUR CONTEXT FIELDS ARE GONE: $25BF2 and $25C1C plant $20FDE
+ * and $21062 as immediates, and `dis`/`latch` are the sound seam's map
+ * cells. What is left of struct sis_respawn here is one forward -
+ * sis_rsetup keeps it for sis_scriptereq's sub-context - which is why
+ * sis_board_respawn still appears.
+ *
+ * FOUR ROUTINES LOST THEIR `mem` BEHIND THIS ONE, each of which had
+ * carried a base for this call and nothing else: sis_bc88, sis_cd00,
+ * sis_175c8 and sis_ranim's callers. Their headers had all said so. */
+__attribute__((section(".rom3_shim"))) void rom3_25bae(uint32_t rec,
+                                                       int32_t sub)
+{
+    sis_rspawn((struct sis_player_rec *)ROM3_SLOT(rec),
+               (int)(int8_t)sub, &sis_board_respawn);
 }

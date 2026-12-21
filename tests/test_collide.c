@@ -303,7 +303,7 @@ static void fresh(void)
  * the record are sis_rspawn's. See collide.h. */
 static int bc88_at(uint8_t *img, uint32_t off, const struct sis_rsp_fwd *t)
 {
-    return sis_bc88((struct sis_marble_rec *)(img + off), img, t->rsp);
+    return sis_bc88((struct sis_marble_rec *)(img + off), t->rsp);
 }
 
 /* $1CD00 by offsets, the same way: the record, the drive record the
@@ -313,7 +313,7 @@ static int cd00_at(uint8_t *img, uint32_t off, uint32_t drv_off,
 {
     return sis_cd00((struct sis_marble_rec *)(img + off),
                     (const struct sis_rec_head *)(img + drv_off), idx,
-                    img, t->rsp);
+                    t->rsp);
 }
 
 /* Same shape for $175C8: the record by offset, and the two
@@ -321,7 +321,7 @@ static int cd00_at(uint8_t *img, uint32_t off, uint32_t drv_off,
 static int w175c8_at(uint8_t *img, uint32_t off,
                      const struct sis_121b8 *d)
 {
-    return sis_175c8((struct sis_marble_rec *)(img + off), img,
+    return sis_175c8((struct sis_marble_rec *)(img + off),
                      d->t.rsp);
 }
 
@@ -851,7 +851,7 @@ static void v_b3(void)
           mem[BASE0 + 0x18] == 1 &&
           mem[BASE0 + 0x1A] == 2 &&
           mem[BASE0 + 0x56] == 2 &&
-          get32(mem, BASE0 + 0x5A) == 0x15C0u &&
+          get32(mem, BASE0 + 0x5A) == 0x20FDEu &&
           mem[BASE0 + 0x5F] == 0 && mem[BASE0 + 0x60] == 2,
           "b3 cand");
 }
@@ -915,7 +915,7 @@ static void v_b4(void)
           mem[R2B + 0x18] == 2 &&
           mem[R2B + 0x1A] == 2 &&
           mem[R2B + 0x56] == 2 &&
-          get32(mem, R2B + 0x5A) == 0x15C0u &&
+          get32(mem, R2B + 0x5A) == 0x20FDEu &&
           get32(mem, R2B + 0x68) == 0x70000u &&
           get32(mem, R2B + 0x6E) == 0x0600u &&
           get16(mem, R2B + 0x6C) == 0x96, "b4 cand");
@@ -2198,7 +2198,9 @@ static void v_s0(void)
     put16(mem, M69E + 2, 0x0003u);
     put32(mem, 0x1C00, 0);
     put16(mem, 0x1C00 + 0x18, 5);
-    mem[D3F4] = 0x02;
+    /* THE REAL TABLE: sis_rsetup reaches $1D3F4 itself now, $25B52
+     * being an immediate inside $25B40. */
+    mem[0x1D3F4u] = 0x02;
     sis_121b8(mem, BASE0, &d);
     check(mem[LATCH] == 0x3C, "s0 latch");
     check(mem[BASE0 + 0x57] == 0x65, "s0 plant");

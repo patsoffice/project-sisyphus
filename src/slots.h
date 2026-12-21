@@ -1888,7 +1888,9 @@ struct sis_spawn3 {
  * spawn records from the level tables; with none, tear
  * them down and unqueue (FUN_000186ac). Other levels do
  * nothing. */
-void sis_spawn3(uint8_t *mem, const struct sis_spawn3 *t);
+/* `mem` IS GONE: all fifteen context fields hold absolute addresses
+ * and the three callees already took no base. See slots.c. */
+void sis_spawn3(const struct sis_spawn3 *t);
 
 /* Spawn-record tables: box tables, byte queue, spawn records,
  * and the box pointer table (FUN_00018e6c).
