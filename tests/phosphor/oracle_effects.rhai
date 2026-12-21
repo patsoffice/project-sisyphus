@@ -876,6 +876,148 @@ let rows = [
         "probes": 40,
         "density": "40 probes from frame 9040; 2 calls wrote nothing",
     },
+    #{
+        // FIVE ROWS CHOSEN BY CENSUS, not by reading the sources. The
+        // run that picked them was
+        //
+        //   make census MAME_ROMS=... MOVIE=<all-levels> FRAMES=13300 \
+        //     ONLY=1A7A8,12F44,1493C,26B2A,160AE,...
+        //
+        // which prints a first-entry frame and a hit count per
+        // routine, and every `from` below is one of those frames with
+        // its own `movie` beside it. The alternative - taking a window
+        // from a routine that looked similar - cost three attempts the
+        // last time five rows went in.
+        //
+        // AND THE SHIM'S RETURN TYPE PICKED THE SHORTLIST. This oracle
+        // compares writes, so a routine that only answers is invisible
+        // to it however reachable: $1937C, $193D8 and $19460 are
+        // `int32_t` over records and $1216A and $1B5A6 are
+        // `int32_t f(int32_t)`, and none can ever have a row here. Nor
+        // can $1CABA, whose output block is above the floor, nor
+        // $15884, whose whole effect is the sound latch at $401C48 -
+        // also above it, and the reason `make check-sound` exists.
+        //
+        // $1A7A8, the display-list sort pass. One argument, entered
+        // from frame 113 with the hit count capped, which makes it the
+        // earliest and densest of the candidates.
+        // FRAME 9100, NOT 150, AND ENTRY WAS NOT THE PROBLEM. The
+        // census put its first entry at 113 and a window there found
+        // 239 calls that wrote NOTHING: a sort pass over a list with
+        // nothing out of order writes nothing, and early in the
+        // recording there is barely a list. This is the vacuous window
+        // the `density` note on every row exists to catch - reach and
+        // effect are different questions, and the census only answers
+        // the first. Level 4 has the objects.
+        "name": "1A7A8",
+        "at": 0x1A7A8,
+        "port": "sis_sort_by",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 9100,
+        "probes": 40,
+        "density": "40 probes from 9100; 22 calls sorted nothing",
+    },
+    #{
+        // $12F44, the record control. Three arguments and it writes
+        // the record it is handed, so the whole effect is inside the
+        // compared band. First entered at frame 173.
+        "name": "12F44",
+        "at": 0x12F44,
+        "port": "sis_recctl",
+        "nargs": 3,
+        "movie": "all_levels",
+        "from": 200,
+        "probes": 40,
+        // NINE AND NOT FORTY, because the scan reaches the end of the
+        // routine's run rather than the probe target. Every call it
+        // found wrote, so the window is honest; it is simply short.
+        "density": "9 probes from 200, every call writing",
+    },
+    #{
+        // $1493C, the type-4 walk. No arguments - the record base and
+        // the tick context are the board's own - and it ticks all four
+        // Munchers, so it writes on most calls. First entered at 179.
+        // $180BE. No arguments, first entered at frame 552.
+        //
+        // $1493C STOOD HERE AND WAS WITHDRAWN, and its failure was
+        // INHERITED rather than its own. It is the type-4 walk, which
+        // does nothing but call sis_foetick for each of the four
+        // Munchers - and sis_foetick was already measured vacuous when
+        // it was a candidate itself, 2000 calls writing nothing because
+        // its catch scan is rare. So $1493C read 2 calls at frame 200
+        // and 83 at 4200 where the Munchers are live, none of them
+        // writing. A walk cannot be denser than the thing it walks,
+        // which is worth checking before spending a window on one.
+        "name": "180BE",
+        "at": 0x180BE,
+        "port": "sis_180be",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 560,
+        "probes": 40,
+        "density": "40 probes from 560, every call writing",
+    },
+    #{
+        // $26B2A, the level-table select. One argument, the level
+        // word, and it publishes the per-level pointers. First entered
+        // at 178, which is the same boot-time burst as the two above.
+        // $19976, the third of the six writing type 7/8/9 movement
+        // routines, on the window its two siblings above already pass
+        // with. probe_entry puts its first call at 9183, which is 143
+        // frames past 9040 and so inside the oracle's first 300-frame
+        // reach.
+        //
+        // TWO CANDIDATES STOOD HERE AND WERE WITHDRAWN, and both say
+        // something about this gate rather than about the routines:
+        //
+        //   $15BD0  the slot kill. It writes whenever it fires, but
+        //           probe_entry answers 2115, 2627 and 8028 - three
+        //           calls, 500 frames apart. The oracle's scan BREAKS
+        //           on the first run_until that misses by 300 frames,
+        //           so a routine this sparse cannot be covered here
+        //           however certainly it writes. That is a property of
+        //           the scan, and worth knowing before picking a rare
+        //           routine: sis_killslot is where this port carried a
+        //           record-type lie and would be well worth a row.
+        //   $26B2A  the level-table select. Entered at 178, 210, 303,
+        //           1496 and on, yet three windows - 200, 1300 and 100
+        //           - all reported NO CALL AT ALL. Entries that
+        //           probe_entry meets and the oracle does not is the
+        //           one shape neither tool explains on its own, and it
+        //           wants a look at run_until rather than a fourth
+        //           guess at a frame.
+        "name": "19976",
+        "at": 0x19976,
+        "port": "sis_stepvel",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 9040,
+        "probes": 40,
+        "density": "40 probes from 9040, every call writing",
+    },
+    #{
+        // $160AE, the marble record advance. Two arguments and it
+        // steps a record, so it writes whenever it runs. First entered
+        // at 1678 - the same frame as $1605C above, which is no
+        // surprise: they are neighbours on the same records, and that
+        // neighbourliness is exactly what misled the $1605C window
+        // before the census settled it.
+        //
+        // TEETH-TESTED ON THE STRIDE: the def_cur advance is
+        // `base + step * 6`, and a 7 there fails 33 of the 40 probes
+        // at one byte each. The seven it does not fail are the calls
+        // where step is 0, which multiply the same either way - a
+        // reminder that a row's probe count is not its coverage.
+        "name": "160AE",
+        "at": 0x160AE,
+        "port": "sis_recadv",
+        "nargs": 2,
+        "movie": "all_levels",
+        "from": 1700,
+        "probes": 40,
+        "density": "40 probes from 1700, every call writing",
+    },
 ];
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was
