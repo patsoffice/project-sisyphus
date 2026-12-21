@@ -1,0 +1,71 @@
+# clangd's view of this tree, so an editor agrees with `make lint-c`.
+#
+# WITHOUT THE INCLUDE PATH, EVERY MAP NAME READS AS UNDECLARED.
+# src/memmap.h does not exist: tools/memmap.py GENERATES build/memmap.h,
+# and the Makefile reaches it with -I$(BUILD). clangd has no compile
+# database here, so it guesses flags, misses that path, and reports
+# `'memmap.h' file not found` followed by one error per SIS_*_ADDR in
+# the file - dozens per translation unit, burying anything real.
+#
+# Measured, not assumed: src/w121b8.c parses with ZERO diagnostics under
+# `-std=c99 -Isrc -Ibuild` and reports exactly that one missing-header
+# error without -Ibuild.
+#
+# THE FLAGS ARE THE MAKEFILE'S. HOSTCFLAGS is
+# `-std=c99 $(WARNFLAGS) -fsanitize=... -Isrc -I$(BUILD)`; the standard
+# and the two include paths are the whole of what clangd needs, and the
+# lint-tidy recipe passes the same three after its `--`.
+#
+# build/memmap.h HAS TO EXIST, so a fresh clone shows the old errors
+# until the first `make`. No config can fix that - the header is derived
+# from tools/memmap.py and the ROM.
+CompileFlags:
+  # NOT `Add: [-Isrc, -Ibuild]`, WHICH DOES NOT WORK. Those are passed
+  # through verbatim, and with no database clangd's working directory
+  # is the SOURCE FILE'S OWN - its cc1 line reads
+  # `-fdebug-compilation-dir=<repo>/src -I src -I build`, so the two
+  # relative paths resolve to src/src and src/build. The database's
+  # `directory` field is the repo root, which is what makes them
+  # resolve. Run `make compdb` after a fresh clone.
+  CompilationDatabase: build
+  # The m68k sources are built -m68010 -ffreestanding. clangd parses
+  # them for the host instead, which is right for navigation and type
+  # checking and wrong only about word size - and the ports are written
+  # in fixed-width types precisely so that does not matter.
+
+# THE SAME CHECKS THE GATE RUNS, so the editor and `make lint-c` cannot
+# disagree. Mirrors the lint-tidy recipe's --checks, including its three
+# exclusions and the reasons the Makefile gives for them: they fire on
+# this project's normal positional-parameter and fixed-address MMIO
+# style rather than on real bugs.
+Diagnostics:
+  ClangTidy:
+    Add:
+      - bugprone-*
+      - cert-*
+      - clang-analyzer-*
+      - performance-*
+    Remove:
+      - bugprone-easily-swappable-parameters
+      - performance-no-int-to-ptr
+      # clangd prints `check 'clang-analyzer-core.FixedAddressDereference'
+      # was not found` at startup and HONOURS IT ANYWAY - it resolves
+      # analyzer checks lazily, so its config validator cannot see the
+      # name. Verified: src/board.c has two of these findings under the
+      # gate's own check set and clangd --check reports 0 errors on it.
+      # Do not "fix" the warning by deleting this line; that puts the
+      # findings back.
+      - clang-analyzer-core.FixedAddressDereference
+  Suppress:
+    # GCC's function-level -O2 switch, on 22 routines where
+    # cycles_planted measured it as a win. Clang has no such attribute
+    # and warns at every one. The gate never sees these because it does
+    # not enable clang-diagnostic-*; clangd always surfaces compiler
+    # diagnostics, which is the whole of the disagreement.
+    - unknown-attributes
+  # The include graph is deliberate and one-way: headers forward declare
+  # record tags instead of including records.h, and several are
+  # umbrellas. clangd's include-cleaner reads both as unused includes.
+  # lint-c is the authority on this tree's includes.
+  UnusedIncludes: None
+  MissingIncludes: None

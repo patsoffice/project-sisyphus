@@ -1148,6 +1148,48 @@ $(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h) $(MEMMAP_H)
 		$< -- -std=c99 -Isrc -I$(BUILD)
 	@touch $@
 
+# A compilation database, so an EDITOR sees what the build sees.
+#
+# WITHOUT ONE, CLANGD CANNOT FIND memmap.h AND EVERY MAP NAME IS AN
+# ERROR. src/memmap.h does not exist - tools/memmap.py generates
+# build/memmap.h - and with no database clangd builds a fallback
+# command whose working directory is the SOURCE FILE'S OWN, so the
+# relative -Isrc -Ibuild it is handed resolve to src/src and src/build.
+# Measured: clangd reported 'memmap.h' file not found plus one
+# undeclared-identifier error per SIS_*_ADDR, 14 for src/w121b8.c
+# alone, while clang-tidy with the same flags from the repo root
+# reported nothing at all. The `directory` field below is what
+# separates those two cases.
+#
+# THE FLAGS ARE THE ONES THE GATE USES, $(WARNFLAGS) and the same two
+# include paths as the lint-tidy recipe above, so the editor cannot
+# disagree with `make lint-c` about what compiles. The sanitizer flags
+# are left out: they change codegen, not parsing.
+#
+# GENERATED, LIKE memmap.h, and into $(BUILD) for the same reason - it
+# is derived, so it is gitignored. .clangd points at this directory.
+COMPDB = $(BUILD)/compile_commands.json
+COMPDB_SRCS = $(wildcard src/*.c) $(wildcard tests/*.c) \
+	$(wildcard tests/oracle/*.c)
+COMPDB_FLAGS = -std=c99 $(WARNFLAGS) -Isrc -I$(BUILD)
+
+$(COMPDB): $(MAKEDEPS) $(COMPDB_SRCS)
+	@mkdir -p $(dir $@)
+	@printf '[\n' > $@
+	@first=1; for f in $(COMPDB_SRCS); do \
+		if [ $$first -eq 0 ]; then printf ',\n' >> $@; fi; \
+		printf '  {"directory": "%s", "file": "%s", ' \
+			"$(CURDIR)" "$$f" >> $@; \
+		printf '"command": "%s -c %s -o /dev/null"}' \
+			"$(HOST_CC) $(COMPDB_FLAGS)" "$$f" >> $@; \
+		first=0; \
+	done
+	@printf '\n]\n' >> $@
+	@echo "wrote $@ ($(words $(COMPDB_SRCS)) entries)"
+
+.PHONY: compdb
+compdb: $(MEMMAP_H) $(COMPDB)
+
 # A symbols-only ELF naming every routine in the Atari ROM, derived
 # from tools/rom_functions.txt. Load it with --elf and a trace of the
 # REAL machine reads as names instead of bare PCs, the way --elf

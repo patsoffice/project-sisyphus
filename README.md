@@ -671,6 +671,13 @@ With [direnv](https://direnv.net) installed, the shell enters `nix develop`
 automatically: run `direnv allow` once in this directory (`.envrc`
 contains `use flake`).
 
+**Editors: run `make compdb` once.** `src/memmap.h` does not exist —
+`tools/memmap.py` generates `build/memmap.h` — so without a compilation
+database clangd cannot resolve it and reports one error per `SIS_*_ADDR`,
+dozens per file. `make compdb` writes `build/compile_commands.json` with
+the gate's own flags, and `.clangd` points at it. Re-run it after adding
+a source file.
+
 ```text
 .
 ├── flake.nix   # dev shell + cross toolchain (m68k-none-elf)
