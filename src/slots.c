@@ -115,7 +115,7 @@ void sis_setup(struct sis_setup *t)
             sis_rscroll((struct sis_scroll_rec *)pu, 0);
             sis_orient((struct sis_player_rec *)pu);
             sis_gate((struct sis_rec_head *)pu, s < 2, t->sight);
-            sis_spawn(t->slots, t->list, 1, pu[0x19], t->ext);
+            sis_spawn(t->slots, t->list, 1, pu[0x19]);
             if ((int16_t)at_u16(t->state_addr) < 2)
                 wr_be16(pu + 0x6A, 0);
             pu[0x6C] = 9;
@@ -3827,7 +3827,7 @@ void sis_spawnrec(int a, int b, const struct sis_spawn *t)
 
     box.type = (uint8_t)a;
     box.index = (uint8_t)b;
-    sis_extents(&box, &t->ext);
+    sis_extents(&box);
     while (q < t->qend && (int8_t)at_b(q) != -1 &&
            sis_boxover(
                        SIS_AT(at_u32(t->btab +

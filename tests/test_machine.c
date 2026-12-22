@@ -405,7 +405,6 @@ static void t_desc(void)
 
 /* ---- $28CA6 and $11428 ------------------------------------- */
 
-static struct sis_ext_tables xt;
 static struct sis_btables bt;
 static struct sis_bpage pg[2];
 /* No `pal`: sis_palclear takes nothing. Note this fixture used to
@@ -428,7 +427,6 @@ static int16_t bib[256];
 static void fill_builder(void)
 {
     memset(&bt, 0, sizeof bt);
-    memset(&xt, 0, sizeof xt);
     memset(pg, 0, sizeof pg);
     memset(qlist, 0xFF, sizeof qlist);
     bt.b0 = M_SCRATCH;
@@ -446,8 +444,6 @@ static void fill_builder(void)
     bt.r444a = M_SCRATCH + 0x10u;
     bt.r444e = M_SCRATCH + 0x10u;
     bt.r4452 = M_SCRATCH + 0x10u;
-    xt.w1658 = M_SCRATCH + 0x10u;
-    xt.w098c = M_SCRATCH + 0x10u;
     pg[0].fa = bfa;
     pg[0].fe = bfe;
     pg[0].f6 = bf6;
@@ -464,7 +460,6 @@ static void fill_olist(void)
     olist.queue = M_QUEUE;
     olist.f3f0 = M_F3F0;
     olist.f39a = M_F39A;
-    olist.ext = &xt;
     olist.build = &bt;
     olist.pages = pg;
     olist.list = qlist;

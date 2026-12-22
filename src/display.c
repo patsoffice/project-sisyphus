@@ -171,7 +171,6 @@ static void triple_loop(struct sis_emit *e, int *status,
  * builder only ever reads it, so the pointer says so. */
 int sis_build(const struct sis_btables *t, const uint8_t *list,
               unsigned opt_ae, int nosort,
-              const struct sis_ext_tables *xt,
               const struct sis_bpage *pg,
               uint16_t *count)
 {
@@ -198,8 +197,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcast-align"
         sis_extents((struct sis_extent_head *)
-                        (SIS_AT(b_rec(SIS_IDMAP_ADDR, (int8_t)list[n]))), // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-                    xt);
+                        (SIS_AT(b_rec(SIS_IDMAP_ADDR, (int8_t)list[n])))); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
 #pragma GCC diagnostic pop
         ++n;
     }

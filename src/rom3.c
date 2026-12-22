@@ -852,16 +852,6 @@ __attribute__((section(".rom3_shim"))) void rom3_1c014(uint32_t slot)
  * sis_extab_t0e's records end, and the ROM reads four past it -
  * $1B272 shifts the index left four and reads `%a1@(4)` - so the port
  * carries $401654 and reads +2 again for the third word. */
-static const struct sis_ext_tables rom3_ext = {
-    .f006 = SIS_EXTAB_T4_ADDR,
-    .f07a = SIS_EXTAB_T0E_ADDR,
-    .f096 = SIS_EXTAB_T789_ADDR,
-    .f0ba = SIS_EXTAB_T0F_ADDR,
-    .f016 = SIS_DRIVETAB_ADDR,
-    /* $401654: the row record array at sis_cells + $BB4, read at +4. */
-    .w1658 = SIS_CELLS_ADDR + 0xBB8u,
-    .w098c = SIS_HUDREC_ADDR
-};
 
 __attribute__((section(".rom3_shim"))) void rom3_1b12a(uint32_t rec)
 {
@@ -872,7 +862,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1b12a(uint32_t rec)
      * pointer cast makes the same pointer and asserts nothing about
      * where it came from. The records are word-aligned because the ROM
      * reads words out of them. */
-    sis_extents((struct sis_extent_head *)(uintptr_t)rec, &rom3_ext);
+    sis_extents((struct sis_extent_head *)(uintptr_t)rec);
 }
 
 /* $1C676: derive the directional support flags and heights from the
@@ -1837,7 +1827,6 @@ __attribute__((section(".rom3_shim"))) void rom3_1493c(void)
  * because they are literals in board.c too - tools/memmap.py names
  * the queue and the id map and nothing else in the group. */
 static const struct sis_spawn rom3_spawn = {
-    .ext = BOARD_SPAWN_BOX,
     .q = SIS_DLIST_ADDR,
     .qend = 0x4003DBu,
     .spawn = 0x4001DCu,

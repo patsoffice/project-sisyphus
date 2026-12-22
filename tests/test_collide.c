@@ -197,7 +197,10 @@
 #define W69C 0x1D46u
 #define STATE390 0x1D48u
 #define BA3BA 0x1D4Au
-#define HUD 0x1D50u
+/* sis_hudrec, which $1B2C8 and the HUD pack both reach
+ * absolutely. This was $1D50, `spn.ext.w098c` - and d->hud98c
+ * named the same cell a second time. */
+#define HUD SIS_HUDREC_ADDR
 #define TEXTAB 0x1D60u
 #define EXTC 0x1D70u
 /* CATREC stood here, struct sis_caught's `.rec`, the third and last of
@@ -575,7 +578,6 @@ static void base_121b8w(struct sis_121b8 *d)
     d->spn.spawn = SSPN;
     d->spn.send = SSEND;
     d->spn.btab = SBTB;
-    d->spn.ext.w098c = HUD;
     /* d->ori went with sis_orient's context: the routine reads its
      * tables and the level word out of the map now. */
     memset(&d->sgt, 0, sizeof d->sgt);

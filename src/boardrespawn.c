@@ -117,7 +117,7 @@ const struct sis_respawn sis_board_respawn = {
                         * in a different spelling; src/slots.c names
                         * them itself now and sis_pubreq takes only a
                         * slot. */
-                       .spawn = {.ext = BOARD_SPAWN_BOX,
+                       .spawn = {
                                  .q = 0x4003BCu,
                                  .qend = 0x4003DBu,
                                  .spawn = 0x4001DCu,

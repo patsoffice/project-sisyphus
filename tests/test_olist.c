@@ -107,9 +107,6 @@ int main(void)
     /* SEVEN ENTRIES, NOT NINE: the first two were $1EFF6 and
      * $1EFFE under this fixture's own addresses, and both are
      * map tables sis_extents reads itself. */
-    static const struct sis_ext_tables tables = {
-        0, 0, 0, 0, 0, 0, 0
-    };
     unsigned int i;
     int s0;
     int s1;
@@ -151,9 +148,9 @@ int main(void)
 
     /* Fresh slots still carry reset extents, so every scan stops
      * at the head and each spawn lands on the next free slot. */
-    s0 = sis_spawn(slots, list, 1, 0, &tables);
+    s0 = sis_spawn(slots, list, 1, 0);
     check(s0 == 0 && list[0] == 0 && list[1] == 0xFF, "first spawn");
-    s1 = sis_spawn(slots, list, 2, 5, &tables);
+    s1 = sis_spawn(slots, list, 2, 5);
     check(s1 == 1 && list[0] == 1 && list[1] == 0 && list[2] == 0xFF,
           "second spawn splices at head");
 
@@ -165,7 +162,7 @@ int main(void)
     set_slot_v(&slots[1], 3, 4);
     set_slot_v(&slots[1], 4, 4);
     set_slot_v(&slots[1], 5, 4);
-    s0 = sis_spawn(slots, list, 2, 5, &tables);
+    s0 = sis_spawn(slots, list, 2, 5);
     check(s0 == 2 && list[0] == 1 && list[1] == 2 && list[2] == 0,
           "spawn scans past separated box");
 

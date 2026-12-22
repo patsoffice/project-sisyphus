@@ -20,21 +20,22 @@ static int failures = 0;
 
 /* The image, and where things sit in it. */
 /* PAST $1EFFE, because the two type tables are not fields any more:
- * $1EFF6 and $1EFFE are sis_extab_t1 and sis_extab_t2, and every one
- * of their seventeen references is an instruction operand. $800
- * covered this fixture's own addresses, which is what $300 and $310
- * below were. */
-#define IMG_SIZE 0x20000u
+ * all nine of $1B12A's tables are its own instruction operands -
+ * $1EFF6, $1EFFE, $1F006, $1F07A, $1F096, $1F0BA, $1F016, $401650
+ * and $40098C. $800 covered this fixture's own addresses, which is
+ * what $300, $310, $320 and $200 below were; the last two reach work
+ * RAM, hence $401000. */
+#define IMG_SIZE 0x401000u
 static uint8_t image[IMG_SIZE];
 
 #define R1 0x100u   /* a type 1 record */
 #define R2 0x140u   /* a type 2 record */
 #define R3 0x180u   /* a type $0F record, +$1A clear */
 #define R4 0x1C0u   /* a type $0F record, +$1A of 2 */
-#define W1 0x200u   /* the type $2A record */
+#define W1 SIS_HUDREC_ADDR   /* $40098C, the type $2A records */
 #define T1 SIS_EXTAB_T1_ADDR   /* $1EFF6, type 1's record pointers */
 #define T2 SIS_EXTAB_T2_ADDR   /* $1EFFE, type 2's */
-#define TF 0x320u   /* f0ba, two entries */
+#define TF SIS_EXTAB_T0F_ADDR   /* $1F0BA, two entries */
 
 static void put16(unsigned int off, uint16_t v)
 {
@@ -54,16 +55,12 @@ static void check(const char *label, uint8_t type, uint8_t index,
                   const int16_t want[6])
 {
     struct sis_extent_head rec;
-    struct sis_ext_tables t;
     int i;
 
     memset(&rec, 0xAA, sizeof rec);
-    memset(&t, 0, sizeof t);
-    t.f0ba = TF;
-    t.w098c = W1;
     rec.type = type;
     rec.index = index;
-    sis_extents(&rec, &t);
+    sis_extents(&rec);
     for (i = 0; i < 6; i++) {
         /* BIG-ENDIAN, as the image holds them - see extents.c's
          * stores. Reading rec.v[i] directly was right while the

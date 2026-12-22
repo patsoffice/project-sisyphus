@@ -678,16 +678,10 @@ static const struct sis_11654 board_loader = {
 
 static const struct sis_spawn board_spawn = {
     /* The record-box tables $1B12A picks between on the record's
-     * TYPE byte: types 1, 2, 4, $E, 7-9, $F, then everything
-     * else, and last the three RAM ones. $401654 and $401656 are
-     * the same $401650 wave table the driver below walks, read at
-     * +4 and +6 of its $10 stride, and $40098C is the text record
-     * table the text walk above uses - one table, three readers. */
-    .ext = {.f006 = SIS_EXTAB_T4_ADDR, .f07a = SIS_EXTAB_T0E_ADDR,
-            .f096 = SIS_EXTAB_T789_ADDR, .f0ba = SIS_EXTAB_T0F_ADDR,
-            .f016 = SIS_DRIVETAB_ADDR,
-            .w1658 = SIS_CELLS_ADDR + 0xBB8u,
-            .w098c = SIS_HUDREC_ADDR},
+     * TYPE byte rode here. Every one is one of its own operands,
+     * including the $401650 wave table read at +4 and +6 of its
+     * $10 stride and $40098C, the text record table - one table,
+     * three readers, and none of them a caller's. */
     .q = B_QUEUE,
     .qend = B_QEND,
     .spawn = 0x4001DCu,
@@ -1242,7 +1236,6 @@ const struct sis_11452 board_setupm = {
 /* The builder set board_rsp.c carries. board.c is where $117B2's
  * other sub-contexts live, so the references cross this way. */
 extern const struct sis_btables board_btables;
-extern const struct sis_ext_tables board_ext;
 extern const struct sis_bpage board_bpage[2];
 
 /* $117B2 is what the real cartridge runs as its main loop, and
@@ -1308,7 +1301,6 @@ static const struct sis_117b2 board_117b2 = {
     .master = &board_master,
     .vstage = &board_vmode,
     .bt = &board_btables,
-    .xt = &board_ext,
     .pg = board_bpage,
     .list = (uint8_t *)0x4003BCu,
     .count = (uint16_t *)0x400406u,

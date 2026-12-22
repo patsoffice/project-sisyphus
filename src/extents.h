@@ -62,23 +62,30 @@ typedef char
 
 #define SIS_OLIST_STRIDE ((uint32_t)sizeof(struct sis_extent_head))
 
-/* The seven pointer tables $1B12A indexes by record type, and the two
- * record bases it reads directly. Each is the address of the table,
- * not the table. */
-struct sis_ext_tables {
-    /* No `eff6` or `effe`: $1EFF6 and $1EFFE are sis_extab_t1 and
-     * sis_extab_t2, and all seventeen references to the pair are
-     * instruction operands - no caller ever passes either. */
-    uint32_t f006;
-    uint32_t f07a;
-    uint32_t f096;
-    uint32_t f0ba;
-    uint32_t f016;
-    uint32_t w1658;
-    uint32_t w098c;
-};
-
-void sis_extents(struct sis_extent_head *rec,
-                 const struct sis_ext_tables *t);
+/* NO CONTEXT. struct sis_ext_tables held nine table addresses and
+ * $1B12A carries every one as its own instruction operand:
+ *
+ *   eff6   $1EFF6  sis_extab_t1     $1B178
+ *   effe   $1EFFE  sis_extab_t2     $1B18E
+ *   f006   $1F006  sis_extab_t4     $1B1E0
+ *   f07a   $1F07A  sis_extab_t0e    $1B202
+ *   f096   $1F096  sis_extab_t789   $1B330
+ *   f0ba   $1F0BA  sis_extab_t0f    $1B3A4
+ *   f016   $1F016  sis_drivetab     $1B402
+ *   w1658  $401654 the type-$29 records, at $1B272 - see below
+ *   w098c  $40098C sis_hudrec       $1B2C8
+ *
+ * EVERY NAME WAS THE ADDRESS WITH THE PREFIX CHOPPED, and two of them
+ * named the wrong thing besides: `f0ba` was also struct sis_armreset's
+ * name for $4019F8 and `effe` its name for $4009A4, which are the
+ * RECORDS these tables point at rather than the tables.
+ *
+ * `w1658` WAS THE ROM'S BASE PLUS ONE OF ITS DISPLACEMENTS. $1B272
+ * loads $401650 and reads +4, +5 and +6; the field held $401654, and
+ * board_rsp.c's `t1658` held $401658 - three spellings of one block,
+ * which is the shape that let a fixture pick the wrong one. extents.c
+ * keeps the base whole and the displacements where the ROM has them.
+ */
+void sis_extents(struct sis_extent_head *rec);
 
 #endif

@@ -64,7 +64,6 @@ int main(void)
     static const uint8_t list[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
     struct sis_bpage pg[2];
     struct sis_btables t;
-    struct sis_ext_tables xt;
     static const uint8_t erec[24] = {
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10,
@@ -212,7 +211,6 @@ int main(void)
     t.f0ba = 0x280;
     t.t1658 = 0x440;
     t.ta09c = 0x400;
-    memset(&xt, 0, sizeof xt);
     /* STAGED IN THE IMAGE, because the tables hold addresses that
      * sis_extents reads through SIS_AT. The records and the entries
      * that name them go above everything this fixture already uses. */
@@ -221,8 +219,6 @@ int main(void)
     memcpy(mem + 0x940, frec, sizeof frec);
     memcpy(mem + 0x980, wram, sizeof wram);
     put32(mem, 0x9C0, 0x940);
-    xt.f0ba = 0x9C0;
-    xt.w1658 = 0x980;
     pg[0].fa = fa;
     pg[0].fe = fe;
     pg[0].f6 = f6;
@@ -237,7 +233,7 @@ int main(void)
     pg[1] = pg[0];
 
     put16(mem, 0x700, 0x5A5A);
-    status = sis_build(&t, list, 0x08, 1, &xt, pg, &count);
+    status = sis_build(&t, list, 0x08, 1, pg, &count);
     /* $26FD0 publishes the option word with bit 3 flipped, and
      * $287B6 forwards that to the $860000 video register - so
      * this is the write that actually flips the displayed page.
@@ -321,9 +317,9 @@ int main(void)
 
         memcpy(sorted, seed, sizeof seed);
         count = 0;
-        (void)sis_build(&t, plain, 0x08, 1, &xt, pg, &count);
+        (void)sis_build(&t, plain, 0x08, 1, pg, &count);
         count = 0;
-        (void)sis_build(&t, sorted, 0x08, 0, &xt, pg, &count);
+        (void)sis_build(&t, sorted, 0x08, 0, pg, &count);
         for (i = 0; i < 8; ++i) {
             if (plain[i] != sorted[i]) {
                 moved = 1;
@@ -351,7 +347,7 @@ int main(void)
         for (k = 0; k < 5; ++k) {
             put16(mem, 0x700, 0x5A5A);
             count = 0;
-            (void)sis_build(&t, list, pw[k][0], 1, &xt, pg, &count);
+            (void)sis_build(&t, list, pw[k][0], 1, pg, &count);
             if (((unsigned)mem[0x700] << 8 | mem[0x701]) !=
                 pw[k][1]) {
                 printf("FAIL page word %04x: got %02x%02x want %04x\n",
@@ -393,17 +389,14 @@ int main(void)
         static const uint8_t q29[4] = { 0, 0xFF, 0xFF, 0xFF };
         struct sis_bpage cp[2];
         struct sis_btables ct;
-        struct sis_ext_tables cxt;
         uint16_t cn = 0;
 
         memset(d29, 0, sizeof d29);
         memset(w1658, 0, sizeof w1658);
         memset(&ct, 0, sizeof ct);
-        memset(&cxt, 0, sizeof cxt);
         /* A zeroed region of this fixture's own image, which is what
          * the zeroed w1658 array was. */
         sis_host_image = d29;
-        cxt.w1658 = 0x3000;
         ct.b0 = 0x10;
         ct.t1658 = 0x2200;
         /* id 0 names a type-0x29 record with index 0. At $1F0E2 now,
@@ -431,7 +424,7 @@ int main(void)
         cp[0].ib = cib;
         cp[1] = cp[0];
 
-        (void)sis_build(&ct, q29, 0x08, 1, &cxt, cp, &cn);
+        (void)sis_build(&ct, q29, 0x08, 1, cp, &cn);
         if (cn != 1) {
             printf("FAIL 0x29 deref: got %u entries want 1\n", cn);
             failures++;
@@ -482,14 +475,14 @@ int main(void)
         mem[0x601] = 0;
 
         count = 0;
-        (void)sis_build(&t, without, 0x08, 1, &xt, pg, &count);
+        (void)sis_build(&t, without, 0x08, 1, pg, &count);
         nb = count;
         memcpy(afa, fa, sizeof afa);
         memcpy(afe, fe, sizeof afe);
         memcpy(af6, f6, sizeof af6);
 
         count = 0;
-        (void)sis_build(&t, with_bad, 0x08, 1, &xt, pg, &count);
+        (void)sis_build(&t, with_bad, 0x08, 1, pg, &count);
         na = count;
         for (k = 0; k < (int)nb; ++k) {
             if (afa[k] != fa[k] || afe[k] != fe[k] ||
@@ -542,15 +535,12 @@ int main(void)
         static uint8_t w098c[0x800];
         struct sis_bpage bp[2];
         struct sis_btables bt;
-        struct sis_ext_tables bxt;
         uint16_t bcount = 0;
 
         memset(big, 0, sizeof big);
         memset(&bt, 0, sizeof bt);
-        memset(&bxt, 0, sizeof bxt);
         memset(w098c, 0, sizeof w098c);
         sis_host_image = big;
-        bxt.w098c = 0x3000;
         /* One queue entry, id 0, whose record carries type 0x2A
          * and index 0x80. */
         put32(big, SIS_IDMAP_ADDR, 0x80);
@@ -573,7 +563,7 @@ int main(void)
         bp[0].ib = bib;
         bp[1] = bp[0];
 
-        (void)sis_build(&bt, one, 0x08, 1, &bxt, bp, &bcount);
+        (void)sis_build(&bt, one, 0x08, 1, bp, &bcount);
         /* y17 = word[h+6] + 0x0C = 0x4C, y14 = word[h+8] + 0x0B
          * = 0x2B, and the pen is (uint16_t)(-128 << 11) = 0. */
         if (bcount != 2) {
@@ -627,7 +617,6 @@ int main(void)
         static uint16_t af6[64];
         struct sis_bpage cp[2];
         struct sis_btables ct;
-        struct sis_ext_tables cxt;
         uint16_t ca = 0;
         uint16_t cb = 0;
         uint16_t cc = 0;
@@ -637,7 +626,6 @@ int main(void)
         int k;
 
         memset(&ct, 0, sizeof ct);
-        memset(&cxt, 0, sizeof cxt);
         sis_host_image = img;
         memcpy(img + 0x900, erec, sizeof erec);
         put32(img, SIS_EXTAB_T1_ADDR, 0x900);
@@ -693,7 +681,7 @@ int main(void)
                 put16(img, 0x80 + 0x20, 0x0500);
             }
             count = 0;
-            (void)sis_build(&ct, one, 0x08, 1, &cxt, cp, &count);
+            (void)sis_build(&ct, one, 0x08, 1, cp, &count);
             if (run == 0) {
                 ca = count;
                 memcpy(afa, cfa, sizeof afa);

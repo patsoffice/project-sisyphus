@@ -1918,9 +1918,10 @@ void sis_spawn3(const struct sis_spawn3 *t);
  * landed inside Atari's marble records at $4009A4; sis_spawnrec
  * declares the box now and sis_boxover takes a pointer. */
 struct sis_spawn {
-    /* $1B12A's tables, which this used to carry as a `struct
-     * sis_hitbox` - a second port of that routine, now gone. */
-    struct sis_ext_tables ext;
+    /* NO `ext`. $1B12A's nine tables rode here, first as a
+     * `struct sis_hitbox` - a second port of that routine - and
+     * then as struct sis_ext_tables. sis_extents reads all nine
+     * where $1B12A does; see extents.h. */
     uint32_t q;
     uint32_t qend;
     uint32_t spawn;

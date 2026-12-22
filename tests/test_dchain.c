@@ -391,7 +391,9 @@ static void dbase(void)
  * nothing. sis_rng names it. */
 #define NRAND18 SIS_RNG_ADDR
 #define NSCR18 0x13D2u
-#define NM1418 0x13E0u
+/* sis_extab_t789, where sis_extents reads it. This was $13E0,
+ * `spawn.ext.f096` - an address nothing reads. */
+#define NM1418 SIS_EXTAB_T789_ADDR
 #define NHREC18 0x1408u
 #define NBP18 0x1428u
 #define NQ18 0x1430u
@@ -611,13 +613,6 @@ static void base18ffa(struct sis_18ffa *t)
      * itself. struct sis_foe is gone; the tables it named are reached
      * absolutely by the callees that own them. */
     /* No `pub`: sis_199d6 reaches all three absolutely. */
-    t->spawn.ext.f006 = 0;
-    t->spawn.ext.f07a = 0;
-    t->spawn.ext.f096 = NM1418;
-    t->spawn.ext.f0ba = 0;
-    t->spawn.ext.f016 = 0;
-    t->spawn.ext.w1658 = 0;
-    t->spawn.ext.w098c = 0;
     t->spawn.q = NQ18;
     t->spawn.qend = NQEND18;
     t->spawn.spawn = NSPAWN18;

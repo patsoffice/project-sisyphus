@@ -28,7 +28,7 @@ void sis_list_reset(struct sis_extent_head *slots, uint8_t *list)
 
     for (i = 0; i < SIS_OLIST_NSLOTS; ++i) {
         slots[i].type = 0;
-        sis_extents(&slots[i], NULL);
+        sis_extents(&slots[i]);
         list[i] = SIS_OLIST_END;
     }
     list[SIS_OLIST_NSLOTS] = SIS_OLIST_END;
@@ -46,8 +46,7 @@ void sis_mo_clear(uint16_t *mo, unsigned param)
 /* Insert (type, index) in painter's order. Returns the slot used,
  * or -1 when no free slot exists or the list is full. */
 int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
-              uint8_t type, uint8_t index,
-              const struct sis_ext_tables *t)
+              uint8_t type, uint8_t index)
 {
     struct sis_extent_head fresh;
     unsigned int at = 0;
@@ -56,7 +55,7 @@ int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
 
     fresh.type = type;
     fresh.index = index;
-    sis_extents(&fresh, t);
+    sis_extents(&fresh);
 
     {
         int16_t fv[6];

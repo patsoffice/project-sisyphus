@@ -1041,7 +1041,9 @@ static void v_scatter(void)
  * the block the routines write. The +$10 and +$16 displacements are
  * unchanged - they are offsets from the publish base either way. */
 #define H_PUB (SIS_DISPBLOCK_ADDR + 0x16u)
-#define H_M12 0x2E30u
+/* sis_extab_t0e, where sis_extents reads it. This was $2E30,
+ * `spawn.ext.f07a`. */
+#define H_M12 SIS_EXTAB_T0E_ADDR
 #define H_M12R 0x2E50u
 #define H_BP 0x2E90u
 #define H_BOX 0x2E98u
@@ -1127,8 +1129,6 @@ static void base17346(struct sis_17346 *t)
      * absolutes. Nothing to stage. */
     /* No pack: sis_1778e reaches the display pair and the height word
      * absolutely now, so there is nothing here to point it at. */
-    memset(&h_spawn_g.ext, 0, sizeof h_spawn_g.ext);
-    h_spawn_g.ext.f07a = H_M12;
     h_spawn_g.q = A_QTAB;
     h_spawn_g.qend = A_QEND;
     h_spawn_g.spawn = A_SPAWN;

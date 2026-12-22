@@ -40,26 +40,24 @@ extern const struct sis_sight sis_board_sight;
  * now. See that file for why sharing costs the window nothing. */
 extern const struct sis_respawn sis_board_respawn;
 
-/* STILL MACROS, AND THEY SHOULD NOT BE - named here so the next
- * reader finds the list rather than the symptom. sis_ext_tables and
- * the pen-init shape are CONSTANTS, so the thing to share is an
- * object, and board_rsp.c already proves it: board_ext is a const
- * that one context points AT. These two stayed text because the same
- * structs are embedded BY VALUE at three other sites, which is the
- * same cascade sis_board_sight and sis_board_respawn have already
- * come out of - sight first, then respawn, these two next. They moved
- * here only because boardrespawn.c needs them to initialize, and
- * moving text is neither better nor worse than leaving it. */
-/* The $18E6C spawn tables, as board_spawn in board.c carries
- * them. Duplicated here because that const is file-static and
- * this TU links into .text_c. */
-#define BOARD_SPAWN_BOX                                                 \
-    {                                                                   \
-        .f006 = SIS_EXTAB_T4_ADDR, .f07a = SIS_EXTAB_T0E_ADDR,          \
-        .f096 = SIS_EXTAB_T789_ADDR, .f0ba = SIS_EXTAB_T0F_ADDR,        \
-        .f016 = SIS_DRIVETAB_ADDR,                                      \
-        .w1658 = SIS_CELLS_ADDR + 0xBB8u, .w098c = SIS_HUDREC_ADDR      \
-    }
+/* STILL A MACRO, AND IT SHOULD NOT BE - named here so the next reader
+ * finds the list rather than the symptom. The pen-init shape is a
+ * CONSTANT, so the thing to share is an object, and board_rsp.c
+ * already proves it: a const that one context points AT. It stayed
+ * text because the same struct is embedded BY VALUE at three other
+ * sites, the same cascade sis_board_sight and sis_board_respawn have
+ * already come out of.
+ *
+ * sis_ext_tables WAS THE OTHER ONE AND IT DID NOT NEED SHARING AT
+ * ALL: all nine of its addresses are instruction operands in $1B12A,
+ * so the struct is gone rather than shared. A context that only ever
+ * holds facts about the machine has a third way out. */
+/* BOARD_SPAWN_BOX STOOD HERE: the $18E6C spawn tables, duplicated
+ * out of board.c because that const is file-static and this TU
+ * links into .text_c. All nine were instruction operands in
+ * $1B12A, so there was nothing to duplicate - and one of the nine
+ * was the ROM's base with one of its own displacements folded in.
+ * See extents.h. */
 
 /* The $13334 publish-request emitter tables ($1D06A shapes). */
 #define BOARD_EMIT                                                      \
@@ -105,8 +103,7 @@ extern const struct sis_respawn sis_board_respawn;
         .w458 = 0x400458u,  /* $12A0C */                                \
         .w452 = 0x400452u,  /* $12A14 */                                \
         .w45a = 0x40045Au,  /* $12A1E */                                \
-        .spawn = {.ext = BOARD_SPAWN_BOX,                               \
-                  .q = 0x4003BCu,                                       \
+        .spawn = {.q = 0x4003BCu,                                       \
                   .qend = 0x4003DBu,                                    \
                   .spawn = 0x4001DCu,                                   \
                   .send = 0x40038Eu,                                    \

@@ -94,7 +94,7 @@ struct sis_28ca6 {
     uint32_t queue;   /* $4003BC, one terminator byte each */
     uint32_t f3f0;    /* $4003F0, bumped before each build */
     uint32_t f39a;    /* $40039A, raised before the wait */
-    const struct sis_ext_tables *ext;
+    /* No `ext`: sis_build no longer takes one. */
     const struct sis_btables *build;
     const struct sis_bpage *pages;
     uint8_t *list;
@@ -1061,7 +1061,7 @@ struct sis_117b2 {
     const struct sis_1101e *master;
     struct bios_vmode *vstage;
     const struct sis_btables *bt;
-    const struct sis_ext_tables *xt;
+    /* No `xt`: sis_build no longer takes one. */
     const struct sis_bpage *pg;
     uint8_t *list;
     uint16_t *count;

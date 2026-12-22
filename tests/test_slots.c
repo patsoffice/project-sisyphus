@@ -5643,7 +5643,7 @@ int main(void)
         /* PAST $1EFFE, because the type-1 and type-2 tables are
          * not fields any anymore and sis_extents reads them at
          * their own addresses. $1000 covered this block's own. */
-        static uint8_t mem[0x1F010];
+        static uint8_t mem[0x402000];
         /* THE SAME TABLE SET, now as sis_ext_tables. sis_hitbox had
          * ten fields because it carried the row base twice, at +4 and
          * +6; sis_extents carries it once and reads +2 itself, which
@@ -5651,10 +5651,6 @@ int main(void)
          * records' $10 stride cannot reach it. */
         /* SEVEN, NOT NINE: $1EFF6 and $1EFFE led the list and
          * sis_extents reads both out of the map. */
-        static const struct sis_ext_tables tb = {
-            0x140, 0x160, 0x180, 0x1A0, 0x1C0,
-            0x200, 0x280,
-        };
         static const struct {
             const char *tag;
             uint16_t exp[6];
@@ -5738,17 +5734,17 @@ int main(void)
             put16(mem, 0x50C, 400);
             put16(mem, 0x510, 500);
             put16(mem, 0x514, 60);
-            put32(mem, 0x144, 0x520);
+            put32(mem, SIS_EXTAB_T4_ADDR + 4u, 0x520);
             put32(mem, 0x578, 0x5C0);
             put32(mem, 0x5C0, 0x300);
-            put32(mem, 0x160, 0x5E0);
+            put32(mem, SIS_EXTAB_T0E_ADDR, 0x5E0);
             put32(mem, 0x61A, 0x5C4);
             put32(mem, 0x5C4, 0x310);
-            put32(mem, 0x180, 0x560);
+            put32(mem, SIS_EXTAB_T789_ADDR, 0x560);
             put32(mem, 0x57C, 0x5C8);
             put32(mem, 0x5C8, 0x320);
-            put32(mem, 0x1A0, 0x580);
-            put32(mem, 0x1C0 + (uint32_t)idx * 4u, 0x5A0);
+            put32(mem, SIS_EXTAB_T0F_ADDR, 0x580);
+            put32(mem, SIS_DRIVETAB_ADDR + (uint32_t)idx * 4u, 0x5A0);
             put32(mem, 0x5DE, 0x5CC);
             put32(mem, 0x5CC, 0x340);
             put16(mem, 0x52C, 100);
@@ -5770,16 +5766,17 @@ int main(void)
                 mem[0x57A] = 2;
             if (i == 10)
                 mem[0x59A] = 2;
-            /* The row record for index 2: $200 + 2 * $10, with the
-             * third word two past the pair rather than in a table of
-             * its own. */
-            mem[0x220] = 5;
-            mem[0x221] = 6;
-            put16(mem, 0x222, 0x1234);
-            /* The HUD record for index 1: $280 + 1 * $0C. */
-            put16(mem, 0x28C, 0x1111);
-            put16(mem, 0x28E, 0x2222);
-            put16(mem, 0x290, 0x3333);
+            /* The row record for index 2: $401650 + 2 * $10, read
+             * at +4, +5 and +6 - which is where $1B282, $1B2A0 and
+             * $1B2AA read it. The base used to be $200 with the +4
+             * folded in, so these three sat at +0, +1 and +2. */
+            mem[0x401650u + 0x20u + 4u] = 5;
+            mem[0x401650u + 0x20u + 5u] = 6;
+            put16(mem, 0x401650u + 0x20u + 6u, 0x1234);
+            /* The HUD record for index 1: sis_hudrec + 1 * $0C. */
+            put16(mem, SIS_HUDREC_ADDR + 0x0Cu, 0x1111);
+            put16(mem, SIS_HUDREC_ADDR + 0x0Eu, 0x2222);
+            put16(mem, SIS_HUDREC_ADDR + 0x10u, 0x3333);
             for (k = 0; k < 4; k++) {
                 mem[0x304 + k] =
                     (uint8_t)(k == 0 ? 10 : k == 1 ? 20 :
@@ -5800,7 +5797,7 @@ int main(void)
                 put32(mem, 0x5CC, 0xFFFFFFFFu);
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcast-align"
-            sis_extents((struct sis_extent_head *)(mem + 0x400), &tb);
+            sis_extents((struct sis_extent_head *)(mem + 0x400));
             for (k = 0; k < 6; k++)
                 check(get16(mem, 0x402 + k * 2) ==
                       rows[i].exp[k], rows[i].tag);
@@ -6505,14 +6502,13 @@ int main(void)
     {
         /* Spawn insert: the box scan picks the queue slot
          * and the splice makes room. */
-        /* PAST $1EFF6, which the type-1 table's entry was staged
-         * short of while it was `ext.eff6`. */
-        static uint8_t mem[0x1F010];
-        /* Nine table fields now, not ten: the row base is carried
-         * once and read at +2. */
+        /* PAST $401650, because $1B12A's nine tables are all its own
+         * operands now - two of them work-RAM records. */
+        static uint8_t mem[0x402000];
+        /* FIVE FIELDS, and none of them a table: the nine
+         * $1B12A reads are its own operands. */
         /* No leading scratch address: the box is a local now. */
         static const struct sis_spawn sp = {
-            { 0, 0, 0, 0, 0, 0, 0 },
             0x510, 0x52F, 0x600, 0x62A, 0x500,
         };
         unsigned int k;

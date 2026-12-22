@@ -41,7 +41,24 @@ static uint8_t rd_b(uint32_t at)
     return *SIS_AT(at);
 }
 
-void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
+/* THE SEVEN TABLES $1B12A INDEXES, each an instruction operand in
+ * it and in nothing else's gift. Five are the extent pointer
+ * tables the map already names; the other two are work-RAM record
+ * arrays this routine reads directly.
+ *
+ * THE TYPE-$29 BASE IS $401650 AND NOT $401654. $1B272 is
+ * `movea.l #0x401650,A4` and the three reads are its +4, +5 and
+ * +6 displacements, so a base of $401654 is the ROM's base plus
+ * one of its displacements folded in - which is how board_rsp.c
+ * ended up with a THIRD spelling of the same block at $401658.
+ * The displacements stay where the ROM has them.
+ *
+ * FLAT LITERAL rather than SIS_CELLS_ADDR + $BB4: the ROM spells
+ * it whole, and a derived base is what lets a fixture stage
+ * somewhere the machine never reads. */
+#define EXT_T29_RECS 0x401650u   /* $1B272, stride 16 */
+
+void sis_extents(struct sis_extent_head *rec)
 {
     int16_t mn0;
     int16_t mn1;
@@ -76,7 +93,8 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
         int32_t inner;
         int16_t base;
 
-        r = entry(rec->type == 4 ? t->f006 : t->f07a, rec->index);
+        r = entry(rec->type == 4 ? SIS_EXTAB_T4_ADDR
+                                 : SIS_EXTAB_T0E_ADDR, rec->index);
         inner = rd_inner(r, rec->type == 4 ? 0x58u : 0x3Au);
         base = rec->type == 4 ? (int16_t)0 : (int16_t)-8;
         sz2 = rec->type == 4 ? (int16_t)0x10 : (int16_t)0;
@@ -101,10 +119,12 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
     case 0x29: {
         uint32_t i = (uint32_t)rec->index * 16u;
 
-        /* Signed bytes: the ROM reads (char) before scaling. */
-        mn0 = (int16_t)(rd_sb(t->w1658 + i) * 8 + 2);
-        mn1 = (int16_t)(rd_sb(t->w1658 + i + 1u) * 8 + 2);
-        mn2 = ext_w(t->w1658 + 2u + i);
+        /* Signed bytes: the ROM reads (char) before scaling.
+         * The displacements are $1B282, $1B2A0 and $1B2AA: +4, +5
+         * and +6 off the record this index names. */
+        mn0 = (int16_t)(rd_sb(EXT_T29_RECS + i + 4u) * 8 + 2);
+        mn1 = (int16_t)(rd_sb(EXT_T29_RECS + i + 5u) * 8 + 2);
+        mn2 = ext_w(EXT_T29_RECS + i + 6u);
         sz0 = 4;
         sz1 = 4;
         sz2 = 0x14;
@@ -113,9 +133,9 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
     case 0x2A: {
         uint32_t i = (uint32_t)rec->index * 12u;
 
-        mn0 = ext_w(t->w098c + i);
-        mn1 = ext_w(t->w098c + i + 2u);
-        mn2 = (int16_t)(ext_w(t->w098c + i + 4u) - 8);
+        mn0 = ext_w(SIS_HUDREC_ADDR + i);
+        mn1 = ext_w(SIS_HUDREC_ADDR + i + 2u);
+        mn2 = (int16_t)(ext_w(SIS_HUDREC_ADDR + i + 4u) - 8);
         sz0 = 0;
         sz1 = 0;
         sz2 = 0;
@@ -135,7 +155,7 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
         /* No -1 fallback on this path. */
         uint32_t q;
 
-        r = entry(t->f096, rec->index);
+        r = entry(SIS_EXTAB_T789_ADDR, rec->index);
         q = (uint32_t)rd_inner(r, 0x1Cu);
         if (rd_b(r + 0x1Au) == 2) {
             mn2 = -8;
@@ -154,7 +174,7 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
         break;
     }
     case 0x0F:
-        r = entry(t->f0ba, rec->index);
+        r = entry(SIS_EXTAB_T0F_ADDR, rec->index);
         if (rd_b(r + 0x1Au) == 2) {
             mn0 = 0;
             mn1 = 0;
@@ -178,7 +198,7 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
          * ROM; unlisted types never dereference. */
         uint32_t q;
 
-        r = entry(t->f016, rec->index);
+        r = entry(SIS_DRIVETAB_ADDR, rec->index);
         mn0 = 0;
         mn1 = 0;
         mn2 = 0;

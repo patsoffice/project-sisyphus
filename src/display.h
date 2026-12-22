@@ -120,9 +120,10 @@ struct sis_bpage {
  * records through $1A80A after looking each up in the $1F0E2
  * table, and swaps the two queue bytes when the compare reports
  * non-zero. */
+/* NO `xt`: sis_extents reads its nine tables where $1B12A does,
+ * as its own instruction operands - see extents.h. */
 int sis_build(const struct sis_btables *t, const uint8_t *list,
               unsigned opt_ae, int nosort,
-              const struct sis_ext_tables *xt,
               const struct sis_bpage *pg,
               uint16_t *count);
 

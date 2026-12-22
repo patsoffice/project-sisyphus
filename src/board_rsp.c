@@ -49,7 +49,7 @@ const struct sis_19baa board_19baa = {
         /* $19E4A, $19E50 and $19E70's three cells are gone: the
          * display pair and the scroll reference, reached absolutely. */
         .e42 = {.sight = &sis_board_sight},
-        .spawn = {.ext = BOARD_SPAWN_BOX,
+        .spawn = {
                   .q = 0x4003BCu, /* $18F52 hardcoded queue */
                   .qend = 0x4003DBu,
                   .spawn = 0x4001DCu,
@@ -436,10 +436,11 @@ const struct sis_13ee6 board_13ee6 = {
  * to the callee. The earlier $4003B2/$4003B4 guess, from registers
  * at one natural entry, was wrong.
  *
- * sis_ext_tables IS ALSO OPEN, and differently: its fields are
+ * sis_ext_tables WAS LISTED HERE AS OPEN, "differently: its fields are
  * arrays of pointers, not addresses, so wiring it needs a decision
  * about casting the ROM's long-tables directly rather than another
- * address hunt.
+ * address hunt." It needed neither. All nine are instruction operands
+ * in $1B12A and the struct is gone; sis_extents reads them itself.
  *
  * These are exported rather than static so the verified half is in
  * the build and not in a scratch file. */
@@ -556,18 +557,6 @@ const struct sis_bpage board_bpage[2] = {
  * displacement, so w098c is the base unmodified. */
 /* Not static: board_117b2 in board.c wants it too, the same way
  * board_btables and board_bpage are already exported. */
-const struct sis_ext_tables board_ext = {
-    .f006 = SIS_EXTAB_T4_ADDR,
-    .f07a = SIS_EXTAB_T0E_ADDR,
-    .f096 = SIS_EXTAB_T789_ADDR,
-    .f0ba = SIS_EXTAB_T0F_ADDR,
-    .f016 = SIS_DRIVETAB_ADDR,
-    /* The row records sit inside sis_cells, which the map will not let
-     * a second cell overlap, so this is the offset it is: $401650 is
-     * where sis_extab_t0e's records end and $1B272 reads four past it. */
-    .w1658 = SIS_CELLS_ADDR + 0xBB8u,
-    .w098c = SIS_HUDREC_ADDR
-};
 
 /* $28CA6, the display-list builder's wrapper, now that every field
  * it wants is settled. It zeroes all 31 records, runs $1B12A over
@@ -588,7 +577,6 @@ const struct sis_28ca6 board_olist = {
     .queue = 0x4003BCu,  /* one terminator byte each */
     .f3f0 = 0x4003F0u,   /* bumped before each build */
     .f39a = 0x40039Au,   /* raised before the wait */
-    .ext = &board_ext,
     .build = &board_btables,
     .pages = board_bpage,
     .list = (uint8_t *)0x4003BCu,   /* the queue again */

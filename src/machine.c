@@ -85,7 +85,7 @@ void sis_28ca6(const struct sis_28ca6 *t)
 #pragma GCC diagnostic ignored "-Wcast-align"
         /* Records are even-aligned in work RAM, so this stays
          * aligned - the same cast sis_build's own pre-pass makes. */
-        sis_extents((struct sis_extent_head *)(SIS_AT(rec)), t->ext);
+        sis_extents((struct sis_extent_head *)(SIS_AT(rec)));
 #pragma GCC diagnostic pop
         *SIS_AT(t->queue + i) = 0xFF;
     }
@@ -99,10 +99,10 @@ void sis_28ca6(const struct sis_28ca6 *t)
      * keeps the cell as the source of truth rather than hoisting a
      * value this routine has no business caching. */
     *SIS_AT(t->f3f0) = (uint8_t)(at_b(t->f3f0) + 1u);
-    (void)sis_build(t->build, t->list, at_u16(t->opt_ae), 1, t->ext,
+    (void)sis_build(t->build, t->list, at_u16(t->opt_ae), 1,
                     t->pages, t->count);
     *SIS_AT(t->f3f0) = (uint8_t)(at_b(t->f3f0) + 1u);
-    (void)sis_build(t->build, t->list, at_u16(t->opt_ae), 1, t->ext,
+    (void)sis_build(t->build, t->list, at_u16(t->opt_ae), 1,
                     t->pages, t->count);
     *SIS_AT(t->f39a) = 1;
     sis_frame_wait(t->tick, t->counter);
@@ -1504,7 +1504,7 @@ void sis_117b2_frame(const struct sis_117b2 *t)
     (void)sis_rand(t->rand_state, 0x100);
     if (t->bt != NULL)
         (void)sis_build(t->bt, t->list, at_u16(t->opt), at_b(t->buildb),
-                        t->xt, t->pg, t->count);
+                        t->pg, t->count);
     else
         sis_pend(t->pend, SIS_PEND_26F3E);
 

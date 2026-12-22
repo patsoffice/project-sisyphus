@@ -1264,7 +1264,6 @@ static const struct sis_boot vbootctx = {
 };
 
 static struct sis_btables vb_t;
-static struct sis_ext_tables vb_xt;
 static struct sis_bpage vb_pg[2];
 static uint8_t vb_list[64];
 static uint16_t vb_count;
@@ -1290,7 +1289,7 @@ static const struct sis_vblank vbctx = {
     V_SCRARM, V_SCRDIR, V_SCRTICK, V_DIS, V_LATCH,
     &scctx, &actx, &actx, &tctx, &clkctx, &svcctx,
     &vbootctx, &sctx, &svc_bios, &v_stage,
-    &vb_t, &vb_xt, vb_pg, vb_list, &vb_count
+    &vb_t, vb_pg, vb_list, &vb_count
 };
 
 /* Quiet every callee: no players, no records, the service switch
@@ -1350,12 +1349,6 @@ static void vb_base(void)
     wr_l(SIS_EXTAB_T1_ADDR + 0x04u, V_EXTREC);
     wr_l(SIS_EXTAB_T2_ADDR + 0x00u, V_EXTREC);
     wr_l(SIS_EXTAB_T2_ADDR + 0x04u, V_EXTREC);
-    vb_xt.f006 = V_EXTTAB;
-    vb_xt.f07a = V_EXTTAB;
-    vb_xt.f096 = V_EXTTAB;
-    vb_xt.f0ba = V_EXTTAB;
-    vb_xt.f016 = V_EXTTAB;
-    vb_xt.w1658 = V_EXTREC;
     vb_pg[0].fa = vb_fa;
     vb_pg[0].fe = vb_fe;
     vb_pg[0].f6 = vb_f6;

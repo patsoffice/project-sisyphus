@@ -133,9 +133,6 @@ static const uint8_t near_rec[24] = {
 
 /* SEVEN ENTRIES, NOT NINE: $1EFF6 led the list and is a map
  * table sis_extents reads itself. */
-static const struct sis_ext_tables tables = {
-    0, 0, 0, 0, 0, 0, 0
-};
 
 /* Heap image, so an out-of-range offset meets an ASan
  * redzone and aborts instead of landing in .bss padding and
@@ -233,7 +230,6 @@ static void fill_setup(struct sis_setup *tp)
     t.sight = &setup_sight;
     t.slots = slots;
     t.list = list;
-    t.ext = &tables;
     *tp = t;
 }
 
@@ -567,14 +563,12 @@ static struct sis_150d0 pack150;
 static struct sis_sight sight;
 static struct sis_respawn rsp;
 static struct sis_spawn spawn;
-static struct sis_ext_tables hbox;
 
 static void base_foeplace(void)
 {
     base_mem(1);
     memset(&rsp, 0, sizeof rsp);
     memset(&spawn, 0, sizeof spawn);
-    memset(&hbox, 0, sizeof hbox);
     memset(&pack150, 0, sizeof pack150);
     memset(&sight, 0, sizeof sight);
     rsp.g690 = Z_DISP + 0x10u;
@@ -605,8 +599,6 @@ static void base_foeplace(void)
     put16(mem_image, SIS_RAM_45C_ADDR, Z_VAR);
     /* No publish cells: dchain_pkpack reaches all three absolutely. */
     pack150.sight = &sight;
-    hbox.f006 = Z_M10;
-    spawn.ext = hbox;
     spawn.q = Z_SQ;
     spawn.qend = Z_SQ + 3u;
     spawn.spawn = Z_SSP;
@@ -864,14 +856,12 @@ static void run_1778(void)
 
 static struct sis_respawn rsp;
 static struct sis_spawn spawn;
-static struct sis_ext_tables hbox;
 
 static void base_place(void)
 {
     base_mem(1);
     memset(&rsp, 0, sizeof rsp);
     memset(&spawn, 0, sizeof spawn);
-    memset(&hbox, 0, sizeof hbox);
     rsp.g690 = P_DISP + 0x10u;
     rsp.g692 = P_DISP + 0x12u;
     rsp.g694 = P_DISP + 0x14u;
@@ -891,7 +881,6 @@ static void base_place(void)
     rsp.stp0 = P_STP;
     rsp.stp1 = P_STP;
     rsp.extb = P_OUT;
-    spawn.ext = hbox;
     spawn.q = P_SQ;
     spawn.qend = P_SQ + 3u;
     spawn.spawn = P_SSP;
@@ -2052,19 +2041,16 @@ static void check_region(const char *label, uint32_t base,
 
 static struct sis_respawn q_rsp_m;
 static struct sis_spawn q_spn_m;
-static struct sis_ext_tables q_hbox_m;
 /* `q_pub_f` and `q_pub_g` STOOD HERE, both struct sis_1bb08. */
 static struct sis_respawn q_rsp_f;
 static struct sis_sight q_sight_f;
 static struct sis_150d0 q_pk_f;
 static struct sis_spawn q_spn_f;
-static struct sis_ext_tables q_hbox_f;
 static struct sis_respawn q_rsp_g;
 /* `q_mv_g` IS GONE with struct sis_acidmove - all four of its fields
  * were callees' own, and the player base and count it staged were
  * already the real cells. */
 static struct sis_spawn q_spn_g;
-static struct sis_ext_tables q_hbox_g;
 /* No q_foe_s: sis_18ffa never read the `foe` member it filled, so the
  * eight addresses it staged went nowhere. The three TABLES it named are
  * still staged below at Q_18T0/Q_18T1/Q_18T2 - which are the real
@@ -2075,7 +2061,6 @@ static struct sis_ext_tables q_hbox_g;
  * absolutely, so struct sis_199d6 is gone and there is nothing to
  * stage. The height word is staged at SIS_H97E_ADDR with the rest. */
 static struct sis_spawn q_spn_s;
-static struct sis_ext_tables q_hbox_s;
 
 static void base_qcy(void)
 {
@@ -2099,17 +2084,13 @@ static void base_qcy(void)
     base_mem(1);
     memset(&q_rsp_m, 0, sizeof q_rsp_m);
     memset(&q_spn_m, 0, sizeof q_spn_m);
-    memset(&q_hbox_m, 0, sizeof q_hbox_m);
     memset(&q_rsp_f, 0, sizeof q_rsp_f);
     memset(&q_sight_f, 0, sizeof q_sight_f);
     memset(&q_pk_f, 0, sizeof q_pk_f);
     memset(&q_spn_f, 0, sizeof q_spn_f);
-    memset(&q_hbox_f, 0, sizeof q_hbox_f);
     memset(&q_rsp_g, 0, sizeof q_rsp_g);
     memset(&q_spn_g, 0, sizeof q_spn_g);
-    memset(&q_hbox_g, 0, sizeof q_hbox_g);
     memset(&q_spn_s, 0, sizeof q_spn_s);
-    memset(&q_hbox_s, 0, sizeof q_hbox_s);
     q_rsp_m.g690 = P_DISP + 0x10u;
     q_rsp_m.g692 = P_DISP + 0x12u;
     q_rsp_m.g694 = P_DISP + 0x14u;
@@ -2129,7 +2110,6 @@ static void base_qcy(void)
     q_rsp_m.stp0 = P_STP;
     q_rsp_m.stp1 = P_STP;
     q_rsp_m.extb = P_OUT;
-    q_spn_m.ext = q_hbox_m;
     q_spn_m.q = P_SQ;
     q_spn_m.qend = P_SQ + 3u;
     q_spn_m.spawn = P_SSP;
@@ -2162,8 +2142,6 @@ static void base_qcy(void)
     put16(mem_image, SIS_RAM_45C_ADDR, Z_VAR);
     /* No publish cells: dchain_pkpack reaches all three absolutely. */
     q_pk_f.sight = &q_sight_f;
-    q_hbox_f.f006 = Z_M10;
-    q_spn_f.ext = q_hbox_f;
     q_spn_f.q = Z_SQ;
     q_spn_f.qend = Z_SQ + 3u;
     q_spn_f.spawn = Z_SSP;
@@ -2171,15 +2149,11 @@ static void base_qcy(void)
     q_spn_f.btab = Z_BT;
     q_rsp_g = q_rsp_f;
     /* No pack: sis_1778e reaches its three cells absolutely now. */
-    q_hbox_g.f07a = Q_18M;
-    q_spn_g.ext = q_hbox_g;
     q_spn_g.q = Q_Q;
     q_spn_g.qend = Q_QPUSH;
     q_spn_g.spawn = Q_SPAWN;
     q_spn_g.send = Q_SEND;
     q_spn_g.btab = Q_18BT;
-    q_hbox_s.f096 = Q_18M;
-    q_spn_s.ext = q_hbox_s;
     q_spn_s.q = Q_Q;
     q_spn_s.qend = Q_QPUSH;
     q_spn_s.spawn = Q_SPAWN;
@@ -2447,7 +2421,6 @@ static struct sis_tilemem r_tiles;
 static struct sis_upreq r_upreq;
 static struct sis_setup r_setup;
 static struct sis_btables r_build;
-static struct sis_ext_tables r_ext;
 static struct sis_bpage r_pages[2];
 static struct sis_slotword r_sword;
 static uint8_t r_qlist[8];
@@ -2501,7 +2474,6 @@ static void base_rleaves(void)
     memset(&r_upreq, 0, sizeof r_upreq);
     memset(&r_setup, 0, sizeof r_setup);
     memset(&r_build, 0, sizeof r_build);
-    memset(&r_ext, 0, sizeof r_ext);
     memset(&r_sword, 0, sizeof r_sword);
     memset(&r_cur, 0, sizeof r_cur);
     memset(r_pages, 0, sizeof r_pages);
@@ -2551,8 +2523,6 @@ static void base_rleaves(void)
     r_build.r444a = RP_SCRATCH;
     r_build.r444e = RP_SCRATCH;
     r_build.r4452 = RP_SCRATCH;
-    r_ext.w1658 = RP_SCRATCH;
-    r_ext.w098c = RP_SCRATCH;
     /* $286EE stages its own request and writes a descriptor, so
      * the slot loop is visible: one per player. */
     r_sword.desc = RP_SWDESC;
@@ -2648,7 +2618,6 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
     tp->d6 = &r_d6;
     tp->setup = &r_setup;
     tp->build = &r_build;
-    tp->ext = &r_ext;
     tp->pages = r_pages;
     tp->list = r_qlist;
     tp->count = &r_bcount;

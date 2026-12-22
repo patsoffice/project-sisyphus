@@ -25,9 +25,10 @@
 
 void sis_list_reset(struct sis_extent_head *slots, uint8_t *list);
 void sis_mo_clear(uint16_t *mo, unsigned param);
+/* No table context: it only ever forwarded to sis_extents, which
+ * reads all nine where $1B12A does. */
 int sis_spawn(struct sis_extent_head *slots, uint8_t *list,
-              uint8_t type, uint8_t index,
-              const struct sis_ext_tables *t);
+              uint8_t type, uint8_t index);
 /* One bubble pass over the $4003BC queue, resolving each byte
  * through the table at tab exactly like $1A7A8 resolves through
  * $1F0E2: the byte is zero-extended ($1A7D2 clears D0 first),
