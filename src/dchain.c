@@ -142,7 +142,8 @@ void sis_17934(uint32_t slot, const struct sis_17934 *t)
 {
     const struct sis_respawn *r = &t->rsp;
     int idx = 1 - (int)(int8_t)at_b(slot + 0x19u);
-    uint32_t rec = at_u32(t->eff6 + (uint32_t)((int32_t)idx * 4));
+    uint32_t rec =
+        at_u32(SIS_EXTAB_T1_ADDR + (uint32_t)((int32_t)idx * 4));
     int16_t state = (int16_t)at_u16(r->state);
     int cls = (int)(int8_t)at_b(rec + 0x1Bu);
     int16_t upper = (int16_t)at_u16(rec + 0x20u);

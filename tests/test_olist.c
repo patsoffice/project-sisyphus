@@ -104,10 +104,11 @@ int main(void)
      * and the entries hold their offsets. */
 #define O_NEAR 0x400u
 #define O_FAR 0x440u
-#define O_EFF6 0x480u
-#define O_EFFE 0x4C0u
+    /* SEVEN ENTRIES, NOT NINE: the first two were $1EFF6 and
+     * $1EFFE under this fixture's own addresses, and both are
+     * map tables sis_extents reads itself. */
     static const struct sis_ext_tables tables = {
-        O_EFF6, O_EFFE, 0, 0, 0, 0, 0, 0, 0
+        0, 0, 0, 0, 0, 0, 0
     };
     unsigned int i;
     int s0;
@@ -121,8 +122,8 @@ int main(void)
     list = mem + SIS_DLIST_ADDR;
     memcpy(mem + O_NEAR, near_rec, sizeof near_rec);
     memcpy(mem + O_FAR, far_rec, sizeof far_rec);
-    put32(mem, O_EFF6, O_NEAR);
-    put32(mem, O_EFFE + 5u * 4u, O_FAR);
+    put32(mem, SIS_EXTAB_T1_ADDR, O_NEAR);
+    put32(mem, SIS_EXTAB_T2_ADDR + 5u * 4u, O_FAR);
 
     for (i = 0; i < SIS_OLIST_NSLOTS; ++i) {
         slots[i].type = 9;

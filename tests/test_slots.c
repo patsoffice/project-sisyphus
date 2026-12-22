@@ -427,7 +427,8 @@ static void tlt_base(uint8_t *mem, uint8_t *slot, int32_t vx, int32_t vy)
  * shares atl_rsp_init's staging rather than inventing one. */
 #define FS_FOE 0x2000u
 #define FS_PLAY 0x2200u
-#define FS_EFF6 0x2400u
+/* $1EFF6 is sis_extab_t1 and sis_foestep reads it there; this was
+ * `fs.eff6`, staged at $2400 where nothing reads. */
 #define FS_WAY 0x2420u
 #define FS_CNT 0x2440u
 /* FS_EEF8 stood here at $2460 and nothing ever wrote it; sis_25e7c
@@ -794,7 +795,7 @@ static void check_bank(const char *label, const uint8_t *base,
 #define A_MARB0 SIS_MARBREC_ADDR
 #define A_MARB1 (SIS_MARBREC_ADDR + 0x7Cu)
 #define A_WBASE 0x2700u
-#define A_MEFF6 0x2B00u
+/* The same table again - this was `mv.eff6` at $2B00. */
 #define A_MEEF8 0x2B20u
 #define A_ACCFLAG 0x2B42u
 #define A_COUNT 0x2B43u
@@ -1001,7 +1002,6 @@ static void atl_mv_init(struct sis_mover *t, uint8_t *mem)
     t->wbase = A_WBASE;
     t->nslots = 2;
     t->cslots = 2;
-    t->eff6 = A_MEFF6;
     /* eef8, flag and primary went with sis_dampen's context. It
      * derives the identity test itself and computes the same 0 this
      * fixture asserted, since A_MARB0 is no player base. */
@@ -1066,7 +1066,7 @@ static void atl_mover_stage(uint8_t *mem)
     mem[A_WBASE + 0x1A] = 1;
     put16(mem, A_WBASE + 0x0C, 0x0080);
     put16(mem, A_WBASE + 0x10, 0x0080);
-    put32(mem, A_MEFF6, A_MOVEREC);
+    put32(mem, SIS_EXTAB_T1_ADDR, A_MOVEREC);
     put16(mem, A_MOVEREC + 0x0C, 0x0083);
     put16(mem, A_MOVEREC + 0x10, 0x0083);
     for (i = 0; i < 17; i++)
@@ -1623,7 +1623,6 @@ int main(void)
 
         memset(&fs, 0, sizeof fs);
         sis_host_image = mem;
-        fs.eff6 = FS_EFF6;
         fs.slots = FS_PLAY;
         fs.count = FS_CNT;
         fs.avail = FS_CNT + 1u;
@@ -1636,7 +1635,7 @@ int main(void)
 
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
-        put32(mem, FS_EFF6, FS_PLAY);
+        put32(mem, SIS_EXTAB_T1_ADDR, FS_PLAY);
         /* sis_rnear, which arm 5 reaches through sis_rspawn,
          * walks the table at tab1e until a $FF byte. An all-zero
          * image has none before the array ends, which ASan
@@ -2465,7 +2464,6 @@ int main(void)
         mv.wbase = 0x100;
         mv.nslots = 2;
         mv.cslots = 2;
-        mv.eff6 = 0x600;
         sis_chase(slot, 0, &mv);
         check(slot[0x1A] == 0x21, "chase mode");
         check(get16(slot, 0x7A) == 7, "chase index");
@@ -2492,7 +2490,6 @@ int main(void)
         mv.wbase = 0x100;
         mv.nslots = 2;
         mv.cslots = 2;
-        mv.eff6 = 0x600;
         sis_chase(slot, 0, &mv);
         check(slot[0x1A] == 0x20, "chase nomatch mode");
         check(get32(slot, 0x68) == 0x00070000u, "chase nomatch s5");
@@ -2518,7 +2515,6 @@ int main(void)
         mv.wbase = 0x100;
         mv.nslots = 2;
         mv.cslots = 2;
-        mv.eff6 = 0x600;
         sis_chase(slot, 0, &mv);
         check(slot[0x1A] == 0x23, "chase keep mode");
         check(get32(slot, 0x68) == 0x00AA5500u, "chase keep word");
@@ -2554,7 +2550,6 @@ int main(void)
         mv.wbase = 0x100;
         mv.nslots = 2;
         mv.cslots = 2;
-        mv.eff6 = 0x600;
         sis_chase(slot, 0, &mv);
         check(get16(slot, 0x7A) == 9, "chase pair pick1");
         check(slot[0x1A] == 0x20, "chase pair mode1");
@@ -2586,7 +2581,6 @@ int main(void)
         mv.wbase = 0x100;
         mv.nslots = 1;
         mv.cslots = 1;
-        mv.eff6 = 0x600;
         sis_match(slot, &mv);
         check(slot[0x1A] == 0x20, "match mode");
         check(get32(slot, 0x68) == 0x00070000u, "match scale");
@@ -2622,7 +2616,6 @@ int main(void)
         mv.wbase = 0x100;
         mv.nslots = 0;
         mv.cslots = 0;
-        mv.eff6 = 0x600;
         sis_match(slot, &mv);
         check(slot[0x1A] == 0x23, "match keep mode");
         check(get32(slot, 0x6E) == 0x206, "match nearest");
@@ -2650,7 +2643,6 @@ int main(void)
         mv.wbase = 0x100;
         mv.nslots = 2;
         mv.cslots = 2;
-        mv.eff6 = 0x600;
         sis_mover(slot, &mv);
         check(get32(slot, 0x08) == 0xFFFB0000u, "mover clamp");
         check(slot[0x1A] == 0x20, "mover quiet mode");
@@ -2668,7 +2660,7 @@ int main(void)
         sis_host_image = mem;
         memset(slot, 0, sizeof slot);
         memset(&mv, 0, sizeof mv);
-        put32(mem, 0x600 + 8, 0x410);
+        put32(mem, SIS_EXTAB_T1_ADDR + 8, 0x410);
         put32(mem, 0x410 + 0x0C, 0x00030000u);
         put32(mem, 0x410 + 0x10, 0x00010000u);
         mem[0x410 + 0x18] = 1;
@@ -2692,7 +2684,6 @@ int main(void)
         mv.wbase = 0x100;
         mv.nslots = 1;
         mv.cslots = 1;
-        mv.eff6 = 0x600;
         sis_mover(slot, &mv);
         check(slot[0x1A] == 0x21, "mover rec mode");
         check(get32(slot, 0x68) == 0x00010000u, "mover rec scale");
@@ -2739,7 +2730,6 @@ int main(void)
         mv.wbase = 0x100;
         mv.nslots = 1;
         mv.cslots = 1;
-        mv.eff6 = 0x600;
         sis_chase(slot, 0, &mv);
         check(slot[0x1A] == 0x22, "chase far mode");
         check(get32(slot, 0x68) == 0x00080000u, "chase far scale");
@@ -5650,14 +5640,19 @@ int main(void)
     {
         /* Record boxes: every type branch resolves its long
          * table to a record, then to an optional box. */
-        static uint8_t mem[0x1000];
+        /* PAST $1EFFE, because the type-1 and type-2 tables are
+         * not fields any anymore and sis_extents reads them at
+         * their own addresses. $1000 covered this block's own. */
+        static uint8_t mem[0x1F010];
         /* THE SAME TABLE SET, now as sis_ext_tables. sis_hitbox had
          * ten fields because it carried the row base twice, at +4 and
          * +6; sis_extents carries it once and reads +2 itself, which
          * is why this is nine. The HUD base moves to $280 so the row
          * records' $10 stride cannot reach it. */
+        /* SEVEN, NOT NINE: $1EFF6 and $1EFFE led the list and
+         * sis_extents reads both out of the map. */
         static const struct sis_ext_tables tb = {
-            0x100, 0x120, 0x140, 0x160, 0x180, 0x1A0, 0x1C0,
+            0x140, 0x160, 0x180, 0x1A0, 0x1C0,
             0x200, 0x280,
         };
         static const struct {
@@ -5739,7 +5734,7 @@ int main(void)
             mem[0x400] = typ;
             mem[0x401] = idx;
             /* Per-vector tables, records, and boxes. */
-            put32(mem, 0x100, 0x500);
+            put32(mem, SIS_EXTAB_T1_ADDR, 0x500);
             put16(mem, 0x50C, 400);
             put16(mem, 0x510, 500);
             put16(mem, 0x514, 60);
@@ -6510,12 +6505,14 @@ int main(void)
     {
         /* Spawn insert: the box scan picks the queue slot
          * and the splice makes room. */
-        static uint8_t mem[0x1000];
+        /* PAST $1EFF6, which the type-1 table's entry was staged
+         * short of while it was `ext.eff6`. */
+        static uint8_t mem[0x1F010];
         /* Nine table fields now, not ten: the row base is carried
          * once and read at +2. */
         /* No leading scratch address: the box is a local now. */
         static const struct sis_spawn sp = {
-            { 0x200, 0, 0, 0, 0, 0, 0, 0, 0 },
+            { 0, 0, 0, 0, 0, 0, 0 },
             0x510, 0x52F, 0x600, 0x62A, 0x500,
         };
         unsigned int k;
@@ -6534,7 +6531,7 @@ int main(void)
             put16(mem, 0x412 + k * 2,
                   (uint16_t)(k < 3 ? 0 : 10));
         }
-        put32(mem, 0x200, 0x300u);
+        put32(mem, SIS_EXTAB_T1_ADDR, 0x300u);
         put16(mem, 0x30C, 400);
         put16(mem, 0x310, 500);
         put16(mem, 0x314, 60);

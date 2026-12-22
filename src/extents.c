@@ -11,6 +11,7 @@
 #include "extents.h"
 
 #include "membus.h"
+#include "memmap.h"
 
 /* The address a table's index names. */
 static uint32_t entry(uint32_t tab, uint8_t idx)
@@ -61,7 +62,8 @@ void sis_extents(struct sis_extent_head *rec, const struct sis_ext_tables *t)
         break;
     case 1:
     case 2:
-        r = entry(rec->type == 1 ? t->eff6 : t->effe, rec->index);
+        r = entry(rec->type == 1 ? SIS_EXTAB_T1_ADDR
+                                 : SIS_EXTAB_T2_ADDR, rec->index);
         mn0 = (int16_t)(ext_w(r + 0x0Cu) - 3);
         mn1 = (int16_t)(ext_w(r + 0x10u) - 3);
         mn2 = (int16_t)(ext_w(r + 0x14u) + 1);

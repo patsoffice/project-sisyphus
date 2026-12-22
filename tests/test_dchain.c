@@ -439,7 +439,6 @@ static struct sis_17934 make_gprox(void)
     r->base0 = CBASE0;
     r->r2b = CR2B;
     r->r3b = CR3B;
-    t.eff6 = EFF6;
     t.d62 = D62;
     t.d92 = D92;
     t.lo = LO;
@@ -612,8 +611,6 @@ static void base18ffa(struct sis_18ffa *t)
      * itself. struct sis_foe is gone; the tables it named are reached
      * absolutely by the callees that own them. */
     /* No `pub`: sis_199d6 reaches all three absolutely. */
-    t->spawn.ext.eff6 = 0;
-    t->spawn.ext.effe = 0;
     t->spawn.ext.f006 = 0;
     t->spawn.ext.f07a = 0;
     t->spawn.ext.f096 = NM1418;

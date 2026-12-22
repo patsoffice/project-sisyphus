@@ -14,11 +14,17 @@
 #include "extents.h"
 
 #include "membus.h"
+#include "memmap.h"
 
 static int failures = 0;
 
 /* The image, and where things sit in it. */
-#define IMG_SIZE 0x800u
+/* PAST $1EFFE, because the two type tables are not fields any more:
+ * $1EFF6 and $1EFFE are sis_extab_t1 and sis_extab_t2, and every one
+ * of their seventeen references is an instruction operand. $800
+ * covered this fixture's own addresses, which is what $300 and $310
+ * below were. */
+#define IMG_SIZE 0x20000u
 static uint8_t image[IMG_SIZE];
 
 #define R1 0x100u   /* a type 1 record */
@@ -26,8 +32,8 @@ static uint8_t image[IMG_SIZE];
 #define R3 0x180u   /* a type $0F record, +$1A clear */
 #define R4 0x1C0u   /* a type $0F record, +$1A of 2 */
 #define W1 0x200u   /* the type $2A record */
-#define T1 0x300u   /* eff6 */
-#define T2 0x310u   /* effe */
+#define T1 SIS_EXTAB_T1_ADDR   /* $1EFF6, type 1's record pointers */
+#define T2 SIS_EXTAB_T2_ADDR   /* $1EFFE, type 2's */
 #define TF 0x320u   /* f0ba, two entries */
 
 static void put16(unsigned int off, uint16_t v)
@@ -53,8 +59,6 @@ static void check(const char *label, uint8_t type, uint8_t index,
 
     memset(&rec, 0xAA, sizeof rec);
     memset(&t, 0, sizeof t);
-    t.eff6 = T1;
-    t.effe = T2;
     t.f0ba = TF;
     t.w098c = W1;
     rec.type = type;

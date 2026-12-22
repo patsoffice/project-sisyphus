@@ -853,8 +853,6 @@ __attribute__((section(".rom3_shim"))) void rom3_1c014(uint32_t slot)
  * $1B272 shifts the index left four and reads `%a1@(4)` - so the port
  * carries $401654 and reads +2 again for the third word. */
 static const struct sis_ext_tables rom3_ext = {
-    .eff6 = SIS_EXTAB_T1_ADDR,
-    .effe = SIS_EXTAB_T2_ADDR,
     .f006 = SIS_EXTAB_T4_ADDR,
     .f07a = SIS_EXTAB_T0E_ADDR,
     .f096 = SIS_EXTAB_T789_ADDR,
@@ -1755,7 +1753,6 @@ static const struct sis_150d0 rom3_foepack = {
  * is no context to wire and no decline to witness. */
 
 static const struct sis_foestep rom3_foestep = {
-    .eff6 = SIS_EXTAB_T1_ADDR, /* four target pointers */
     .slots = SIS_SLOTS_ADDR,
     .count = SIS_NSLOTS_ADDR,
     /* The byte beside the count word, and $15670 reads it as its own

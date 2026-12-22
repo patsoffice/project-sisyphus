@@ -275,7 +275,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 uint16_t pen;
                 int local = 0;
 
-                rr = b_rec(t->eff6, idx);
+                rr = b_rec(SIS_EXTAB_T1_ADDR, idx);
                 if (at_b(rr + 0x1C) == 0) {
                     break;
                 }
@@ -402,7 +402,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 int x;
                 uint32_t spr;
 
-                rr = b_rec(t->effe, idx);
+                rr = b_rec(SIS_EXTAB_T2_ADDR, idx);
                 status = -64;
                 if (at_b(rr + 0x1C) == 0) {
                     break;

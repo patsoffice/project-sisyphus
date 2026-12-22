@@ -56,7 +56,8 @@ void sis_1bbaa(void);
  * went with sis_pubsplit's argument. */
 struct sis_17934 {
     struct sis_respawn rsp;
-    uint32_t eff6;
+    /* No `eff6`: $1EFF6 is sis_extab_t1, read as an
+     * instruction operand at $17966. */
     uint32_t d62;
     uint32_t d92;
     uint32_t lo;

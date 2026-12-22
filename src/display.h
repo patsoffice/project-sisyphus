@@ -61,8 +61,9 @@ struct sis_btables {
      * not be half-pinned: the sort reads it from the map, so the
      * emitter does too and the field is gone. board_rsp.c spelled it
      * as a literal. */
-    uint32_t eff6;
-    uint32_t effe;
+    /* No `eff6` or `effe`, for the reason struct sis_ext_tables gives:
+     * $1EFF6 and $1EFFE are sis_extab_t1 and sis_extab_t2, reached as
+     * instruction operands everywhere. */
     uint32_t f006;
     uint32_t f07a;
     uint32_t f096;

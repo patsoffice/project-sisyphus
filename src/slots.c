@@ -1552,7 +1552,8 @@ void sis_mover(uint8_t *slot, const struct sis_mover *t)
                 wr_be32(slot + 0x08, (uint32_t)-0x50000);
         }
     } else {
-        uint32_t rs = at_u32(t->eff6 + (uint32_t)(int16_t)rd_be16(slot + 0x7A) * 4u);
+        uint32_t rs = at_u32(SIS_EXTAB_T1_ADDR +
+                             (uint32_t)(int16_t)rd_be16(slot + 0x7A) * 4u);
         int16_t cz = (int16_t)(int8_t)at_b(rs + 0x1Au);
         int32_t i6;
         int32_t i8;
@@ -4051,13 +4052,14 @@ void sis_foetarget(const struct sis_foetarget *t)
     }
 }
 
-/* The target +0x56 names, through the $1EFF6 pointer table. */
-static uint32_t foe_target(uint32_t slot,
-                           const struct sis_foestep *t)
+/* The target +0x56 names, through sis_extab_t1. NO CONTEXT: the
+ * table was `t->eff6` and $1EFF6 is an instruction operand at every
+ * one of its thirteen references. */
+static uint32_t foe_target(uint32_t slot)
 {
     uint32_t i = (uint32_t)(int32_t)(int16_t)at_u16(slot + 0x56u);
 
-    return at_u32(t->eff6 + (i << 2));
+    return at_u32(SIS_EXTAB_T1_ADDR + (i << 2));
 }
 
 /* Modes 0 and 3: walk the waypoint list. The first test is
@@ -4112,7 +4114,7 @@ static void foe_walk(uint32_t slot,
 static void foe_chase(uint32_t slot,
                       const struct sis_foestep *t)
 {
-    uint32_t tgt = foe_target(slot, t);
+    uint32_t tgt = foe_target(slot);
     uint32_t dx = at_u32(tgt + 0x0Cu) - at_u32(slot + 0x0Cu);
     uint32_t dy = at_u32(tgt + 0x10u) - at_u32(slot + 0x10u);
     uint32_t a = dx;
@@ -4211,7 +4213,7 @@ static void foe_snap(uint32_t slot,
     at_put32(slot + 0x0Cu, (at_u32(slot + 0x0Cu) & 0xFFF80000u) + 0x40000u);
     at_put32(slot + 0x10u, (at_u32(slot + 0x10u) & 0xFFF80000u) + 0x40000u);
     if (at_b(slot + 0x1Au) == 5u) {
-        uint32_t tgt = foe_target(slot, t);
+        uint32_t tgt = foe_target(slot);
 
         sis_diesound();
         *SIS_AT(tgt + 0x57u) = 0x65;
@@ -4253,7 +4255,8 @@ void sis_foestep(uint32_t slot, const struct sis_foestep *t)
  * step, and put the position back when the ground changed. */
 static void foe_ground(uint32_t slot, const struct sis_foetick *t)
 {
-    const struct sis_foestep *s = t->step;
+    /* `s = t->step` STOOD HERE and its last use was foe_target's
+     * table argument, which is sis_extab_t1. */
     struct sis_actor_rec *r = (struct sis_actor_rec *)(SIS_AT(slot));
     int32_t g;
     int32_t b;
@@ -4267,7 +4270,7 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
                             + (uint32_t)(uint16_t)(int16_t)(
                                   (int32_t)act_chase_s(r) - 6));
     act_set_ground(r, (uint32_t)(b << 16) + (uint32_t)g);
-    tgt = foe_target(slot, s);
+    tgt = foe_target(slot);
     if (at_b(tgt + 0x18u) == 1u
         && act_spawn_attr(r) == at_b(tgt + 0x1Bu)
         && at_b(tgt + 0x36u) == 0u

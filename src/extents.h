@@ -66,8 +66,9 @@ typedef char
  * record bases it reads directly. Each is the address of the table,
  * not the table. */
 struct sis_ext_tables {
-    uint32_t eff6;
-    uint32_t effe;
+    /* No `eff6` or `effe`: $1EFF6 and $1EFFE are sis_extab_t1 and
+     * sis_extab_t2, and all seventeen references to the pair are
+     * instruction operands - no caller ever passes either. */
     uint32_t f006;
     uint32_t f07a;
     uint32_t f096;

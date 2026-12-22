@@ -55,7 +55,6 @@ extern const struct sis_respawn sis_board_respawn;
  * this TU links into .text_c. */
 #define BOARD_SPAWN_BOX                                                 \
     {                                                                   \
-        .eff6 = SIS_EXTAB_T1_ADDR, .effe = SIS_EXTAB_T2_ADDR,           \
         .f006 = SIS_EXTAB_T4_ADDR, .f07a = SIS_EXTAB_T0E_ADDR,          \
         .f096 = SIS_EXTAB_T789_ADDR, .f0ba = SIS_EXTAB_T0F_ADDR,        \
         .f016 = SIS_DRIVETAB_ADDR,                                      \

@@ -122,7 +122,6 @@ const struct sis_158cc board_158cc = {
          * same and only the trip count differs. */
         .nslots = 2,
         .cslots = 2,
-        .eff6 = 0x1EFF6u,    /* $18496 target pointers */
         /* The $261D4 rescale curve, the $2861C accum bit and the
          * slot-identity flag were spelled here - the first two as
          * literal addresses. sis_dampen reads both out of the map now
@@ -196,7 +195,6 @@ static const struct sis_150d0 board_foepack = {
  * now; there is no pointer to wire, nothing optional, and nothing to
  * count. */
 const struct sis_foestep board_foestep = {
-    .eff6 = 0x1EFF6u,   /* four target pointers */
     .slots = 0x400018u, /* harvest: the player table */
     .count = 0x400396u, /* harvest */
     .avail = 0x400397u, /* the byte beside it */
@@ -452,8 +450,10 @@ const struct sis_btables board_btables = {
     .b0 = 0x4003B0u,    /* harvest, and its own comment agrees */
     /* `.idmap = 0x01F0E2u` stood here, the $1A7A8 sort's lookup. Both
      * its readers take it from the map now, so the literal is gone. */
-    .eff6 = 0x01EFF6u,  /* these seven are board_spawn.box's, */
-    .effe = 0x01EFFEu,  /* independently confirmed by the sweep */
+    /* $1EFF6 and $1EFFE stood at the head of this list and are
+     * sis_extab_t1 and sis_extab_t2 - read as instruction
+     * operands, not wired. The remaining five are
+     * board_spawn.box's, independently confirmed by the sweep. */
     .f006 = 0x01F006u,
     .f07a = 0x01F07Au,
     .f096 = 0x01F096u,
@@ -557,8 +557,6 @@ const struct sis_bpage board_bpage[2] = {
 /* Not static: board_117b2 in board.c wants it too, the same way
  * board_btables and board_bpage are already exported. */
 const struct sis_ext_tables board_ext = {
-    .eff6 = SIS_EXTAB_T1_ADDR,
-    .effe = SIS_EXTAB_T2_ADDR,
     .f006 = SIS_EXTAB_T4_ADDR,
     .f07a = SIS_EXTAB_T0E_ADDR,
     .f096 = SIS_EXTAB_T789_ADDR,

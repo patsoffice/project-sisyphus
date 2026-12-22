@@ -117,8 +117,23 @@ int main(void)
     mem[0x1C0] = 0x29;
     mem[0x1E0] = 2;
     mem[0x1E1] = 1;
-    put32(mem, 0x200, 0x240);
-    put32(mem, 0x204, 0x250);
+    /* ONE TYPE-2 TABLE, where both its readers read it. This was
+     * staged twice: `t.effe` at $200 named 0x240 and 0x250 while
+     * `xt.effe` at $9A0 named 0x900 for both indices, so one queue
+     * entry resolved to two different records. $277C6 and $1B18E
+     * both carry $1EFFE as an instruction operand.
+     *
+     * THE INPUTS ARE UNCHANGED, which is why no expectation moves:
+     * the records are the builder's own two, and the three words
+     * sis_extents read out of erec are staged on each of them. */
+    put32(mem, SIS_EXTAB_T2_ADDR, 0x240);
+    put32(mem, SIS_EXTAB_T2_ADDR + 4u, 0x250);
+    put16(mem, 0x240 + 0x0C, 0x0010);
+    put16(mem, 0x240 + 0x10, 0x0010);
+    put16(mem, 0x240 + 0x14, 0x0010);
+    put16(mem, 0x250 + 0x0C, 0x0010);
+    put16(mem, 0x250 + 0x10, 0x0010);
+    put16(mem, 0x250 + 0x14, 0x0010);
     mem[0x240 + 0x1C] = 1;
     mem[0x240 + 0x18] = 2;
     put16(mem, 0x240 + 0x1E, 0x20);
@@ -194,7 +209,6 @@ int main(void)
     t.b0 = 0x700;
     /* t.idmap went with the field: both readers take $1F0E2 from the
      * map, and the entries are staged there above. */
-    t.effe = 0x200;
     t.f0ba = 0x280;
     t.t1658 = 0x440;
     t.ta09c = 0x400;
@@ -206,10 +220,7 @@ int main(void)
     memcpy(mem + 0x900, erec, sizeof erec);
     memcpy(mem + 0x940, frec, sizeof frec);
     memcpy(mem + 0x980, wram, sizeof wram);
-    put32(mem, 0x9A0, 0x900);
-    put32(mem, 0x9A4, 0x900);
     put32(mem, 0x9C0, 0x940);
-    xt.effe = 0x9A0;
     xt.f0ba = 0x9C0;
     xt.w1658 = 0x980;
     pg[0].fa = fa;
@@ -629,10 +640,8 @@ int main(void)
         memset(&cxt, 0, sizeof cxt);
         sis_host_image = img;
         memcpy(img + 0x900, erec, sizeof erec);
-        put32(img, 0x980, 0x900);
-        put32(img, 0x984, 0x900);
-        cxt.eff6 = 0x980;
-        ct.eff6 = 0x200;
+        put32(img, SIS_EXTAB_T1_ADDR, 0x900);
+        put32(img, SIS_EXTAB_T1_ADDR + 4u, 0x900);
         ct.b0 = 0x800;
         cp[0].fa = cfa;
         cp[0].fe = cfe;
@@ -649,8 +658,8 @@ int main(void)
             put32(img, SIS_IDMAP_ADDR, 0x80);
             img[0x80] = 1;
             img[0x81] = 1;
-            /* eff6[1] -> the arm record at 0x400. */
-            put32(img, 0x204, 0x400);
+            /* sis_extab_t1[1] -> the arm record at 0x400. */
+            put32(img, SIS_EXTAB_T1_ADDR + 4u, 0x400);
             img[0x400 + 0x1C] = 1;
             img[0x400 + 0x1A] = 2;
             img[0x400 + 0x19] = 1;

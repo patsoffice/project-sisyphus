@@ -54,7 +54,8 @@ struct sis_mover {
     uint32_t wbase;
     uint16_t nslots;
     uint8_t cslots;
-    uint32_t eff6;
+    /* No `eff6`: $1EFF6 is sis_extab_t1 and sis_chase reads
+     * it there, as $15C56's `movea.l #0x1eff6,A0` does. */
     /* The rescale curve, the request cell and the slot-identity flag
      * were fields here, for sis_dampen. They are map constants and a
      * derivation inside that routine now, which is what collapsed its
@@ -1563,8 +1564,10 @@ void sis_foetarget(const struct sis_foetarget *t);
  * `eff6` is the $1EFF6 table of target pointers that +0x56
  * indexes, and `lvl` the word sis_diesound compares. */
 struct sis_foestep {
-    /* No `mem`: every address below is absolute. */
-    uint32_t eff6;    /* $1EFF6, four target pointers */
+    /* No `mem` and no `eff6`: every address below is absolute,
+     * and $1EFF6 is sis_extab_t1 - this header's own note two
+     * paragraphs up calls $15C56's load of it an INSTRUCTION
+     * LITERAL, which is what made the field wrong. */
     uint32_t slots;   /* $400018, for the target scan */
     uint32_t count;   /* $400396 */
     uint32_t avail;   /* $400397 */

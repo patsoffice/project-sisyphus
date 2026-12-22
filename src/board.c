@@ -693,8 +693,7 @@ static const struct sis_spawn board_spawn = {
      * the same $401650 wave table the driver below walks, read at
      * +4 and +6 of its $10 stride, and $40098C is the text record
      * table the text walk above uses - one table, three readers. */
-    .ext = {.eff6 = SIS_EXTAB_T1_ADDR, .effe = SIS_EXTAB_T2_ADDR,
-            .f006 = SIS_EXTAB_T4_ADDR, .f07a = SIS_EXTAB_T0E_ADDR,
+    .ext = {.f006 = SIS_EXTAB_T4_ADDR, .f07a = SIS_EXTAB_T0E_ADDR,
             .f096 = SIS_EXTAB_T789_ADDR, .f0ba = SIS_EXTAB_T0F_ADDR,
             .f016 = SIS_DRIVETAB_ADDR,
             .w1658 = SIS_CELLS_ADDR + 0xBB8u,

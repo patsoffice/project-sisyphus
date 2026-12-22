@@ -129,11 +129,12 @@ static const uint8_t near_rec[24] = {
  * attempt put this at $7000, which is RP_W394 exactly - the round
  * fixture wrote straight through the table and sis_extents chased
  * $FFFF0000 out of the image. */
-#define T_EFF6 0x9000u
 #define T_NEAR 0x9100u
 
+/* SEVEN ENTRIES, NOT NINE: $1EFF6 led the list and is a map
+ * table sis_extents reads itself. */
 static const struct sis_ext_tables tables = {
-    T_EFF6, 0, 0, 0, 0, 0, 0, 0, 0
+    0, 0, 0, 0, 0, 0, 0
 };
 
 /* Heap image, so an out-of-range offset meets an ASan
@@ -169,7 +170,7 @@ static void stage_ext(void)
 
     memcpy(mem_image + T_NEAR, near_rec, sizeof near_rec);
     for (i = 0; i < 8u; i++)
-        put32(mem_image, T_EFF6 + i * 4u, T_NEAR);
+        put32(mem_image, SIS_EXTAB_T1_ADDR + i * 4u, T_NEAR);
 }
 
 static void base_mem(uint16_t state)
@@ -890,7 +891,6 @@ static void base_place(void)
     rsp.stp0 = P_STP;
     rsp.stp1 = P_STP;
     rsp.extb = P_OUT;
-    hbox.effe = P_M8;
     spawn.ext = hbox;
     spawn.q = P_SQ;
     spawn.qend = P_SQ + 3u;
@@ -906,8 +906,10 @@ static void base_place(void)
     put32(mem_image, P_LVL, P_LV0);
     put32(mem_image, P_LVL + 4u, P_LV0);
     put32(mem_image, P_PIB, P_PI);
-    put32(mem_image, P_M8, P_M8R);
-    put32(mem_image, P_M8 + 4u, P_M8R);
+    /* sis_extab_t2's two entries, which `hbox.effe` pointed at
+     * P_M8 for. sis_extents reads the table from the map. */
+    put32(mem_image, SIS_EXTAB_T2_ADDR, P_M8R);
+    put32(mem_image, SIS_EXTAB_T2_ADDR + 4u, P_M8R);
     put16(mem_image, P_M8R + 0x0Cu, 0x20);
     put16(mem_image, P_M8R + 0x10u, 0x30);
     put16(mem_image, P_M8R + 0x14u, 0x40);
@@ -2125,7 +2127,6 @@ static void base_qcy(void)
     q_rsp_m.stp0 = P_STP;
     q_rsp_m.stp1 = P_STP;
     q_rsp_m.extb = P_OUT;
-    q_hbox_m.effe = P_M8;
     q_spn_m.ext = q_hbox_m;
     q_spn_m.q = P_SQ;
     q_spn_m.qend = P_SQ + 3u;
@@ -2185,8 +2186,10 @@ static void base_qcy(void)
     put32(mem_image, P_LVL, P_LV0);
     put32(mem_image, P_LVL + 4u, P_LV0);
     put32(mem_image, P_PIB, P_PI);
-    put32(mem_image, P_M8, P_M8R);
-    put32(mem_image, P_M8 + 4u, P_M8R);
+    /* sis_extab_t2's two entries, which `hbox.effe` pointed at
+     * P_M8 for. sis_extents reads the table from the map. */
+    put32(mem_image, SIS_EXTAB_T2_ADDR, P_M8R);
+    put32(mem_image, SIS_EXTAB_T2_ADDR + 4u, P_M8R);
     put16(mem_image, P_M8R + 0x0Cu, 0x20);
     put16(mem_image, P_M8R + 0x10u, 0x30);
     put16(mem_image, P_M8R + 0x14u, 0x40);
@@ -2542,8 +2545,6 @@ static void base_rleaves(void)
     /* idmap went with the field; the builder reads $1F0E2, which is
      * past the region base_mem clears and so stays calloc-zero - the
      * same zeros RP_SCRATCH gave it. */
-    r_build.eff6 = RP_SCRATCH;
-    r_build.effe = RP_SCRATCH;
     r_build.f006 = RP_SCRATCH;
     r_build.f07a = RP_SCRATCH;
     r_build.f096 = RP_SCRATCH;

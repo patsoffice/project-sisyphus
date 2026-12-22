@@ -1324,7 +1324,6 @@ static void vb_base(void)
     vb_t.b0 = V_BB0;
     /* idmap went with the field: $1F0E2 is past the 0x10000 the
      * per-case clears cover and stays calloc-zero, as V_BIDMAP was. */
-    vb_t.effe = V_BEFFE;
     vb_t.f0ba = V_BF0BA;
     vb_t.t1658 = V_B1658;
     vb_t.ta09c = V_BA09C;
@@ -1341,8 +1340,16 @@ static void vb_base(void)
     wr_l(V_EXTTAB + 0x14u, V_EXTREC);
     wr_l(V_EXTTAB + 0x18u, V_EXTREC);
     wr_l(V_EXTTAB + 0x1Cu, V_EXTREC);
-    vb_xt.eff6 = V_EXTTAB;
-    vb_xt.effe = V_EXTTAB;
+    /* THE TYPE-1 AND TYPE-2 TABLES AT THEIR OWN ADDRESSES, which
+     * is where both their readers look: $1EFF6 and $1EFFE are
+     * instruction operands in $26F3E, $1B12A and eleven more.
+     * Both named V_EXTTAB before, and the builder's own `effe`
+     * named V_BEFFE - a third address, staged with nothing. Two
+     * entries each, which is all either table has. */
+    wr_l(SIS_EXTAB_T1_ADDR + 0x00u, V_EXTREC);
+    wr_l(SIS_EXTAB_T1_ADDR + 0x04u, V_EXTREC);
+    wr_l(SIS_EXTAB_T2_ADDR + 0x00u, V_EXTREC);
+    wr_l(SIS_EXTAB_T2_ADDR + 0x04u, V_EXTREC);
     vb_xt.f006 = V_EXTTAB;
     vb_xt.f07a = V_EXTTAB;
     vb_xt.f096 = V_EXTTAB;
