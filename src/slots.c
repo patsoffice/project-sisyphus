@@ -5685,7 +5685,7 @@ void sis_158f6(struct sis_marble_rec *rec, int flag,
     } else if ((int8_t)rec->h.status == 2) {
         uint32_t slot = SIS_OFF(rec);
 
-        sis_rstep(mem, slot, t->rsp);
+        sis_rstep((struct sis_player_rec *)(mem + slot), t->rsp);
         sis_rscroll((struct sis_scroll_rec *)rec, flag);
         /* Primary stays 0: marble slots never equal the
          * player bases, so the ROM slot-identity test
@@ -5807,7 +5807,7 @@ static void arm15_pre(uint8_t *mem, uint32_t slot,
                       const struct sis_253ec *t)
 {
     if (t->step != NULL)
-        sis_rstep(mem, slot, t->step);
+        sis_rstep((struct sis_player_rec *)(mem + slot), t->step);
     else if (t->calls != NULL)
         ++t->calls->step_declined;
     sis_syncpos(mem + slot);

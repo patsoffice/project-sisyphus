@@ -712,84 +712,88 @@ void sis_ranim(struct sis_player_rec *rec, int d,
     }
 }
 
-void sis_rstep(uint8_t *mem, uint32_t slot,
-               const struct sis_respawn *t)
+/* NO `mem` AND THE RECORD IS A TYPE, the same move sis_ranim took and
+ * for the same reason: it was already casting to a player record to
+ * call sis_rspawn. The +$62/+$66/+$67 trio is `effect`, `effect_tick`
+ * and `effect_on` now - records.h carries the two witnesses. */
+void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t)
 {
-    if ((int8_t)mem[slot + 0x1A] == 2) {
-        uint32_t sc = rsp_u32(mem, slot + 0x5A);
+    uint32_t slot = SIS_OFF(rec);
+
+    if ((int8_t)rec->h.mode == 2) {
+        uint32_t sc = rd_be32(rec->script_5A);
 
         if (t->anim0 < sc && sc < t->anim0 + 0x80u) {
             int16_t idx = (int16_t)(uint16_t)((sc - t->anim0) >> 2);
 
             if (idx > 9) {
-                mem[slot + 0x66] = (uint8_t)(mem[slot + 0x66] + 1u);
-                if (mem[slot + 0x66] == 1) {
-                    mem[slot + 0x66] = 0;
-                    rsp_put32(mem, slot + 0x62,
-                              rsp_u32(mem, slot + 0x62) + 4u);
+                rec->effect_tick = (uint8_t)(rec->effect_tick + 1u);
+                if (rec->effect_tick == 1) {
+                    rec->effect_tick = 0;
+                    wr_be32(rec->effect, rd_be32(rec->effect) + 4u);
                 }
             }
         }
     }
-    mem[slot + 0x5F] = (uint8_t)(mem[slot + 0x5F] + 1u);
-    if ((int8_t)mem[slot + 0x60] > (int8_t)mem[slot + 0x5F])
+    rec->script_count = (uint8_t)(rec->script_count + 1u);
+    if ((int8_t)rec->script_limit > (int8_t)rec->script_count)
         return;
-    mem[slot + 0x5F] = 0;
-    rsp_put32(mem, slot + 0x5A, rsp_u32(mem, slot + 0x5A) + 4u);
-    if ((int8_t)mem[slot + 0x1A] == 2) {
-        int16_t idx = (int16_t)(uint16_t)(((rsp_u32(mem, slot + 0x5A) -
+    rec->script_count = 0;
+    wr_be32(rec->script_5A, rd_be32(rec->script_5A) + 4u);
+    if ((int8_t)rec->h.mode == 2) {
+        int16_t idx = (int16_t)(uint16_t)(((rd_be32(rec->script_5A) -
                                             t->anim0) & 0xFFFFFFFFu) >> 2);
 
         if (idx == 9) {
-            rsp_put32(mem, slot + 0x62, t->scr_15f);
-            mem[slot + 0x66] = 0;
-            mem[slot + 0x67] = 1;
+            wr_be32(rec->effect, t->scr_15f);
+            rec->effect_tick = 0;
+            rec->effect_on = 1;
             sis_sound(t->dis, t->latch, 0x5F);
         }
     }
-    if ((int32_t)rsp_u32(mem, rsp_u32(mem, slot + 0x5A)) == -1) {
-        int mode = (int)(int8_t)mem[slot + 0x1A];
+    if ((int32_t)at_u32(rd_be32(rec->script_5A)) == -1) {
+        int mode = (int)(int8_t)rec->h.mode;
 
         if (mode == 1 || mode == 5) {
-            mem[slot + 0x5F] = 0;
-            mem[slot + 0x60] = 2;
+            rec->script_count = 0;
+            rec->script_limit = 2;
             /* $26094's ble goes to $260AC, which plants
              * $20FD2 - so a +0x56 at or under 6 takes scr_fd2
              * and only one above it takes scr_fb6. */
-            if ((int8_t)mem[slot + 0x56] <= 6)
-                rsp_put32(mem, slot + 0x5A, t->scr_fd2);
+            if ((int8_t)rec->drag <= 6)
+                wr_be32(rec->script_5A, t->scr_fd2);
             else
-                rsp_put32(mem, slot + 0x5A, t->scr_fb6);
+                wr_be32(rec->script_5A, t->scr_fb6);
         } else if (mode == 2) {
-            int f = (int)(int8_t)mem[slot + 0x56];
+            int f = (int)(int8_t)rec->drag;
 
             if (f == 0) {
-                mem[slot + 0x5F] = 0;
-                mem[slot + 0x60] = 2;
-                rsp_put32(mem, slot + 0x5A, t->scr_fd2);
-                mem[slot + 0x56] = 1;
+                rec->script_count = 0;
+                rec->script_limit = 2;
+                wr_be32(rec->script_5A, t->scr_fd2);
+                rec->drag = 1;
             } else if (f == 1) {
                 sis_diesound();
-                sis_rspawn((struct sis_player_rec *)(mem + slot), 2, t);
+                sis_rspawn(rec, 2, t);
             } else {
                 int is_player = slot == t->base0 ||
                                 slot == t->base0 + 0xE2u;
 
-                mem[slot + 0x67] = 0;
+                rec->effect_on = 0;
                 if (is_player)
-                    rsp_put16(mem, slot + 0xA4, 0);
-                if ((int8_t)mem[slot + 0x18] == 2) {
-                    mem[slot + 0x18] = 0;
+                    wr_be16(rec->desc[0], 0);
+                if ((int8_t)rec->h.status == 2) {
+                    rec->h.status = 0;
                     sis_unqueue(is_player ? 1 : 2,
-                                (int)(int8_t)mem[slot + 0x19]);
+                                (int)(int8_t)rec->h.index);
                 } else {
-                    mem[slot + 0x57] = 0x65;
-                    sis_rspawn((struct sis_player_rec *)(mem + slot), 4, t);
+                    rec->unk_57 = 0x65;
+                    sis_rspawn(rec, 4, t);
                 }
             }
         } else {
-            mem[slot + 0x57] = 0x65;
-            sis_rspawn((struct sis_player_rec *)(mem + slot), 4, t);
+            rec->unk_57 = 0x65;
+            sis_rspawn(rec, 4, t);
         }
     }
 }

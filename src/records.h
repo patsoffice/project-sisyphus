@@ -1005,7 +1005,26 @@ struct sis_player_rec {
      * the same with 2 or 4. */
     uint8_t script_count;    /* +$5F */
     uint8_t script_limit;    /* +$60 */
-    uint8_t unk_61[0x07];
+    uint8_t unk_61;
+    /* A SECOND ANIMATION SCRIPT, OVERLAID ON THE RECORD, and two
+     * independent witnesses agree on the trio:
+     *
+     *   sis_rstep WRITES them. At index 9 of the death animation it
+     *   parks scr_15f in `effect`, clears `effect_tick` and sets
+     *   `effect_on` to 1; thereafter it bumps the tick, and on the
+     *   wrap advances `effect` by four - the same cursor-and-pacing
+     *   shape script_5A/script_count/script_limit have above.
+     *
+     *   src/display.c READS them. $27704 and $27708 are two loads
+     *   deep off +$62 into sis_emit_sprite with pen $1000, and the
+     *   arm is gated on +$67 being non-zero.
+     *
+     * So +$62 is a sprite script, +$66 paces it and +$67 says whether
+     * it draws. The names say that rather than repeating the
+     * offsets. */
+    uint8_t effect[4];       /* +$62 */
+    uint8_t effect_tick;     /* +$66 */
+    uint8_t effect_on;       /* +$67 */
     /* THE TWO BYTES $285B0 PARKS when it grants an award: +$68 to 0 and
      * +$69 to $FF, by $285EC and $285F4. The $FF is the same
      * terminator-shaped value def_cur's first byte takes at $181D0, so
@@ -1128,6 +1147,9 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_count) == 0x5F);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_limit) == 0x60);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_mask) == 0x37);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, effect) == 0x62);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, effect_tick) == 0x66);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, effect_on) == 0x67);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag68) == 0x68);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag69) == 0x69);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, def_cur) == 0x6E);

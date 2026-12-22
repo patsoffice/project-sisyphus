@@ -540,7 +540,7 @@ static void v_step_counter(void)
     mem[SLOT + 0x60] = 1;
     put32(mem, SLOT + 0x62, 0x100);
     mem[SLOT + 0x66] = 0;
-    sis_rstep(mem, SLOT, &t);
+    sis_rstep((struct sis_player_rec *)(mem + SLOT), &t);
     check(mem[SLOT + 0x66] == 0, "r0 cnt");
     check(get32(mem, SLOT + 0x62) == 0x104u, "r0 ptr");
     check(get32(mem, SLOT + 0x5A) == ANIM0 + 0x2Cu, "r0 adv");
@@ -558,7 +558,7 @@ static void v_step_frame9(void)
     mem[SLOT + 0x5F] = 0;
     mem[SLOT + 0x60] = 1;
     mem[SLOT + 0x20] = 0;
-    sis_rstep(mem, SLOT, &t);
+    sis_rstep((struct sis_player_rec *)(mem + SLOT), &t);
     check(get32(mem, SLOT + 0x62) == 0x1B40u, "r1 tab");
     check(mem[SLOT + 0x66] == 0 && mem[SLOT + 0x67] == 1,
           "r1 f67");
@@ -578,7 +578,7 @@ static void v_step_replant(void)
     mem[SLOT + 0x5F] = 0;
     mem[SLOT + 0x60] = 1;
     mem[SLOT + 0x56] = 5;
-    sis_rstep(mem, SLOT, &t);
+    sis_rstep((struct sis_player_rec *)(mem + SLOT), &t);
     /* $26094's ble goes to the $20FD2 arm, so a +0x56 at or
      * under 6 takes scr_fd2 and only one above it takes
      * scr_fb6. This was the other way round until the $25FC2
@@ -595,7 +595,7 @@ static void v_step_replant(void)
     mem[SLOT + 0x5F] = 0;
     mem[SLOT + 0x60] = 1;
     mem[SLOT + 0x56] = 7;
-    sis_rstep(mem, SLOT, &t);
+    sis_rstep((struct sis_player_rec *)(mem + SLOT), &t);
     check(get32(mem, SLOT + 0x5A) == 0x1B30u, "r2b ptr");
 
     /* The compare is signed, so $80 is -128 and takes the
@@ -608,7 +608,7 @@ static void v_step_replant(void)
     mem[SLOT + 0x5F] = 0;
     mem[SLOT + 0x60] = 1;
     mem[SLOT + 0x56] = 0x80;
-    sis_rstep(mem, SLOT, &t);
+    sis_rstep((struct sis_player_rec *)(mem + SLOT), &t);
     check(get32(mem, SLOT + 0x5A) == 0x1B10u, "r2c ptr");
 
     fresh();
@@ -619,7 +619,7 @@ static void v_step_replant(void)
     mem[SLOT + 0x5F] = 0;
     mem[SLOT + 0x60] = 1;
     mem[SLOT + 0x56] = 0;
-    sis_rstep(mem, SLOT, &t);
+    sis_rstep((struct sis_player_rec *)(mem + SLOT), &t);
     check(get32(mem, SLOT + 0x5A) == 0x1B10u, "r3 ptr");
     check(mem[SLOT + 0x56] == 1, "r3 flv");
 }
@@ -640,7 +640,7 @@ static void v_step_death(void)
     mem[SLOT + 0x60] = 1;
     mem[SLOT + 0x56] = 1;
     put16(mem, RSTATE, 3);
-    sis_rstep(mem, SLOT, &t);
+    sis_rstep((struct sis_player_rec *)(mem + SLOT), &t);
     check(mem[SLOT + 0x1A] == 2, "r4 mode");
     check(mem[LATCH] == 0x38, "r4 last");
 
@@ -660,7 +660,7 @@ static void v_step_death(void)
     put32(mem, T1E2, 0x1400);
     mem[0x1400] = 2;
     mem[0x1401] = 5;
-    sis_rstep(mem, q, &t);
+    sis_rstep((struct sis_player_rec *)(mem + q), &t);
     check(mem[Q3BC] == 0xFF && mem[0x1400] == 0, "r5 q");
     check(mem[q + 0x18] == 0, "r5 live");
 }
@@ -678,7 +678,7 @@ static void v_step_other(void)
     put32(mem, 0x1B54, 0xFFFFFFFFu);
     mem[SLOT + 0x5F] = 0;
     mem[SLOT + 0x60] = 1;
-    sis_rstep(mem, SLOT, &t);
+    sis_rstep((struct sis_player_rec *)(mem + SLOT), &t);
     check(mem[SLOT + 0x57] == 0x65, "r6 flv");
     check(mem[SLOT + 0x1A] == 4, "r6 mode");
 }

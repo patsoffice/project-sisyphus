@@ -100,8 +100,7 @@ struct sis_respawn {
 /* Animation stepper: advance the script, plant the $15F
  * frame, and run the end-of-script state machine
  * (FUN_00025FC2). */
-void sis_rstep(uint8_t *mem, uint32_t slot,
-               const struct sis_respawn *t);
+void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t);
 
 /* Spawn planter: sub-op 2, 9, or the full setup 4
  * (FUN_00025BAE).
