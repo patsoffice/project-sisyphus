@@ -65,39 +65,41 @@ void sis_windrose(struct sis_player_rec *slot, const int8_t *d4,
 struct sis_sight {
     const uint8_t *mem;
     uint32_t ea2a;
-    uint32_t ea6a;
     uint32_t eaca;
     uint32_t ead2;
     uint32_t eaf4;
     uint32_t eaba;
     uint32_t eabf;
     uint32_t eac4;
-    uint32_t lvl;
-    uint32_t var45c;
-    /* EIGHT FIELDS WENT WITH sis_height, every one of them read by that
-     * routine and by nothing else: hed0a, heb3a, hed36, hed62, h417e,
-     * h4182, h4176 and s98a. sis_177f8 reads all of their addresses out
-     * of the map, so the board has nothing left to supply here - which
-     * also retires boardsight.c's three self-flagged values, `s98a`
-     * among them ("UNCONFIRMED: ROM reads ($40098A); unread here").
-     *
-     * `lvlscroll` went too, with no reader at all. The `bound` note
-     * that stood here went with sis_height's guard: it is the word at
-     * lvl + $18 and sis_177f8 reaches it through $400474, the way
-     * $17806 does.
-     *
-     * WHAT IS LEFT IS sis_walk's AND sis_sight's. The four below are
-     * the tile lookup sis_walk does for the GROUND cache, which is its
-     * own routine and not a third copy of $177F8 - it builds four rows
-     * of four corners where the height query answers one point. */
-    uint32_t tiles;
-    uint32_t terrain;
-    uint32_t chain;
-    uint32_t wbase;
-    int16_t scroll;
-    int opt394;
-    const int16_t *sums;
 };
+
+/* THIS STRUCT HAS LOST FOURTEEN FIELDS AND IS STILL THE SAME MISTAKE.
+ *
+ * EIGHT WENT WITH sis_height, every one read by that routine and by
+ * nothing else: hed0a, heb3a, hed36, hed62, h417e, h4182, h4176 and
+ * s98a. sis_177f8 reads all of their addresses out of the map, which
+ * also retired boardsight.c's three self-flagged values, `s98a` among
+ * them ("UNCONFIRMED: ROM reads ($40098A); unread here"). `lvlscroll`
+ * went with no reader at all, and the `bound` note went with
+ * sis_height's guard - it is the word at lvl + $18, which sis_177f8
+ * reaches through $400474 the way $17806 does.
+ *
+ * SIX MORE WENT WITH sis_walk, now retired: `tiles`, `terrain`,
+ * `chain`, `wbase` and `sums` were that routine's tile lookup for the
+ * ground cache, and `ea6a` was already marked "never read by the
+ * port". sis_sight never touched any of them.
+ *
+ * AND FOUR WERE CELLS THE ROM READS LIVE, every one wired to 0 by
+ * boardsight.c because its writer was declined: `scroll` is $40097E,
+ * `opt394` the level word at $400394, and `lvl` and `var45c` the two
+ * halves of the row table's address, ($400474) and $40045C. `scroll`
+ * at zero is what stopped the Marble Munchers drawing. src/phys.c
+ * carries the instruction for each.
+ *
+ * WHAT IS LEFT IS SIX ROM TABLE ADDRESSES, every one an immediate
+ * in the routine that reads it. They are still threaded rather
+ * than read from the map, which is the same shape as the fields
+ * above and the obvious next thing to retire. */
 
 /* `struct sis_sstate` STOOD HERE. It held the $40074E build cursor and
  * the $400988 parity bit as a CALLER'S OBJECT, which the ROM has no

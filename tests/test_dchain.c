@@ -205,17 +205,14 @@ static void fill_sight(struct sis_sight *s)
     s->eaba = SEABA;
     s->eabf = SEABF;
     s->eac4 = SEAC4;
-    s->lvl = 0;
-    s->var45c = 0x08D6u;
+    /* The row table's two halves are cells now, as $266DC and $266E4
+     * read them: `s->lvl = 0` and `s->var45c = 0x08D6` put it at
+     * mem + $900, and ($400474) + w($40045C) comes to the same here. */
+    put16(SIS_RAM_45C_ADDR, 0x08D6u);
     /* The height tables went with sis_height; sis_177f8 reads them out
-     * of the map. See tests/test_sight.c. */
-    s->tiles = STILES;
-    s->terrain = STERR;
-    s->chain = SCHAIN;
-    s->wbase = SWBASE;
-    s->sums = esums;
-    s->scroll = 0;
-    s->opt394 = 0;
+     * of the map. `tiles`, `terrain`, `chain`, `wbase` and `sums` went
+     * with sis_walk, and `scroll` and `opt394` are $40097E and $400394,
+     * both zero in this image. See tests/test_sight.c. */
     /* The bound is the word at lvl + $18, reached through $400474 -
      * zero in this image, so $40 still goes at $18. */
     put16(0x18u, 0x0040);

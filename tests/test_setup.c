@@ -230,7 +230,6 @@ static void fill_setup(struct sis_setup *tp)
     t.d5 = d5;
     memset(&setup_sight, 0, sizeof setup_sight);
     setup_sight.mem = mem_image;
-    setup_sight.sums = sums;
     t.sight = &setup_sight;
     t.slots = slots;
     t.list = list;
@@ -602,9 +601,10 @@ static void base_foeplace(void)
     sight.eaba = Z_EABA;
     sight.eabf = Z_EABF;
     sight.eac4 = Z_EAC4;
-    sight.lvl = Z_SLVL;
-    sight.var45c = Z_VAR;
-    sight.sums = sums;
+    /* The row table's two halves are cells now ($266DC, $266E4), and
+     * `sums` went with sis_walk. */
+    put32(mem_image, SIS_LVLREC_ADDR, Z_SLVL);
+    put16(mem_image, SIS_RAM_45C_ADDR, Z_VAR);
     /* No publish cells: dchain_pkpack reaches all three absolutely. */
     pack150.sight = &sight;
     hbox.f006 = Z_M10;
@@ -2164,9 +2164,9 @@ static void base_qcy(void)
     q_sight_f.eaba = Z_EABA;
     q_sight_f.eabf = Z_EABF;
     q_sight_f.eac4 = Z_EAC4;
-    q_sight_f.lvl = Z_SLVL;
-    q_sight_f.var45c = Z_VAR;
-    q_sight_f.sums = sums;
+    /* Same two cells, same reason as the sight block above. */
+    put32(mem_image, SIS_LVLREC_ADDR, Z_SLVL);
+    put16(mem_image, SIS_RAM_45C_ADDR, Z_VAR);
     /* No publish cells: dchain_pkpack reaches all three absolutely. */
     q_pk_f.sight = &q_sight_f;
     q_hbox_f.f006 = Z_M10;

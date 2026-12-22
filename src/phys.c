@@ -461,8 +461,20 @@ void sis_sight(struct sis_rec_head *hd, int kind,
             count = 0x24 - (int16_t)u13;
         }
         {
+            /* THE ROW TABLE IS THE LEVEL HEADER'S, AND BOTH HALVES OF
+             * ITS ADDRESS WERE WIRED TO ZERO. $266DC through $266FA
+             * builds it as
+             *
+             *   w($40045C) + (($400474) + $2E + idx * 4) - 4
+             *
+             * which is the level header plus $2A once the subq folds
+             * in, and the two cells are `lvl` and `var45c` - context
+             * fields boardsight.c set to 0 because their writers were
+             * declined. With both at zero this walked `mem + $2A`,
+             * reading whatever sits near address 0 as a row table. */
             const uint8_t *mrow =
-                mem + t->lvl + t->var45c + 0x2Au +
+                mem + at_u32(SIS_LVLREC_ADDR) +
+                at_u16(SIS_RAM_45C_ADDR) + 0x2Au +
                 (uint16_t)(u13 << 2);
             int16_t s19;
 
@@ -489,8 +501,20 @@ void sis_sight(struct sis_rec_head *hd, int kind,
                     const uint8_t *rows =
                         mem + sight_u32(mem + t->ea2a +
                                         (size_t)((uint32_t)r * 4u));
+                    /* THE LEVEL WORD, READ LIVE, which `t->opt394`
+                     * could only snapshot. $26776 is
+                     * `move.w ($00400394).l,D0w` two instructions
+                     * after the row pointer is loaded, so the ROM
+                     * indexes with whatever the cell holds at that
+                     * moment. boardsight.c's note already said the
+                     * field was "STILL THE WRONG SHAPE" and that a
+                     * stale value "reads one word past the right
+                     * entry", harmless only while this interior was
+                     * declined. It is not declined any more. */
                     int16_t tidx =
-                        p_s16(rows + (size_t)((uint32_t)t->opt394 * 2u));
+                        p_s16(rows +
+                              (size_t)((uint32_t)at_u16(SIS_LEVEL_ADDR) *
+                                       2u));
 
                     if (tidx != 0) {
                         const uint8_t *p =
@@ -586,7 +610,25 @@ void sis_sight(struct sis_rec_head *hd, int kind,
                      * long, which is also what `int parity` is. */
                     at_put32(SIS_SIGHT_PARITY_ADDR,
                              (uint32_t)parity);
-                    s19 = (int16_t)((int16_t)l6 * 4 - t->scroll);
+                    /* THE HEIGHT REFERENCE, READ WHERE THE ROM READS
+                     * IT. $26918 is `sub.w ($0040097E).l,D7w` - the
+                     * cell itself, inside the row loop - and this was
+                     * `t->scroll`, a context field boardsight.c wired
+                     * to 0 under its own warning: "UNCONFIRMED: ROM
+                     * subtracts w($40097E); unread here."
+                     *
+                     * ZERO IS NOT A HARMLESS DEFAULT HERE. $40097E is
+                     * the low word of the camera total at $40097C,
+                     * which the level entry seeds from the header's
+                     * origin at +$10 - about -$3F10, a large NEGATIVE
+                     * number. Subtracting 0 instead left s19 some
+                     * sixteen thousand too small, so `h` came out that
+                     * much too large, `s7 + $10 < h` fired on rows the
+                     * ROM passes, and every one of them emitted the
+                     * $6CE0 fallback marker into the record's sight
+                     * run. docs/level-format.md has the cell. */
+                    s19 = (int16_t)((int16_t)l6 * 4 -
+                                    (int16_t)at_u16(SIS_H97E_ADDR));
                 }
                 {
                     /* THE PARITY IS NOT PASSED ANY MORE. sis_177f8

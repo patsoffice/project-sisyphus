@@ -85,6 +85,10 @@ static void put_slot32(uint8_t *slot, uint32_t off, uint32_t v)
  * also carries the bound word at +$18. */
 #define H_TILES 0x1400u
 #define H_LVLREC 0x1800u
+/* The row table $266DC..$266FA builds: ($400474) + w($40045C) + $2A,
+ * with the subq already folded in. The walk steps four bytes per row
+ * before each read, so row r is at H_MROW + 4 + r * 4. */
+#define H_MROW (H_LVLREC + 0x2Au)
 #define H_TERRAIN 0x600u
 
 /* The map destinations are scattered across four megabytes, so clear
@@ -163,9 +167,9 @@ static void base_tables(uint8_t *mem, int16_t *sums,
     mem[H_TERRAIN + 3] = 0x15;
     mem[H_TERRAIN + 4] = 0x15;
     mem[0x620 + 0] = 1;
-    put32(mem, 0x904, 0xA00);
-    put32(mem, 0x908, 0xA10);
-    put32(mem, 0x90C, 0xA20);
+    put32(mem, H_MROW + 4, 0xA00);
+    put32(mem, H_MROW + 8, 0xA10);
+    put32(mem, H_MROW + 0xC, 0xA20);
     mem[0xA00] = 0x01;
     mem[0xA10] = 0x01;
     mem[0xA20] = 0x01;
@@ -192,22 +196,27 @@ static void base_tables(uint8_t *mem, int16_t *sums,
     t->eaba = 0x600;
     t->eabf = 0x608;
     t->eac4 = 0x610;
-    t->lvl = 0;
-    t->var45c = 0x8D6;
+    /* THE ROW TABLE HANGS OFF THE LEVEL RECORD, and this fixture had
+     * the cell two ways. `t->lvl = 0` and `t->var45c = 0x8D6` put the
+     * table at mem + $900, while line 135 stages ($400474) as
+     * H_LVLREC for the bound sis_177f8 reads at +$18 - one ROM cell,
+     * two spellings, disagreeing. $266E4 loads ($400474) for the row
+     * table too, so there is only one base: H_MROW below. w($40045C)
+     * is zero here, which keeps the arithmetic to the part this
+     * fixture is actually exercising. */
+    put16(mem, SIS_RAM_45C_ADDR, 0);
     /* THE HEIGHT TABLES LEFT WITH sis_height. hed0a, heb3a, hed36,
      * hed62, h417e, h4182, h4176 and s98a were staged here at low
      * scratch for the port this file used to drive; sis_177f8 reads
      * $1ED0A, $1EB3A, $1ED36, $1ED62, $2417E, $24176 and
      * sis_probebias out of the map, so a fixture cannot choose them
-     * and does not need to. The four below are sis_walk's, which is a
-     * different routine and still takes its tables from here. */
-    t->tiles = H_TILES;
-    t->terrain = H_TERRAIN;
-    t->chain = 0x300;
-    t->wbase = SIS_PLAYFIELD_ADDR;
-    t->sums = sums;
-    t->scroll = 0;
-    t->opt394 = 0;
+     * and does not need to. `tiles`, `terrain`, `chain`, `wbase` and
+     * `sums` went the same way with sis_walk, which is retired.
+     *
+     * `t->scroll = 0` AND `t->opt394 = 0` ARE GONE TOO. sis_sight
+     * reads $40097E and $400394 itself, as $26918 and $26776 do, and
+     * both cells are zero in this image, so the vectors below are
+     * unchanged by the move. */
     /* The bound is the word at lvl + $18, and sis_177f8 reaches it
      * the way $17806 does - through the pointer at $400474. That cell
      * is zero in this image, so the dereference lands at 0 and the
@@ -377,7 +386,7 @@ int main(void)
     check(parity_now(mem) == 1, "D parity");
 
     /* Fixture E: kind 2 through the referenced record. */
-    put32(mem, 0x940, 0x950);
+    put32(mem, H_MROW + 0x40, 0x950);
     mem[0x950] = 0;
     mem[0x951] = 0;
     mem[0x952] = 0;

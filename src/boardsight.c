@@ -29,49 +29,38 @@
 const struct sis_sight sis_board_sight = {
     .mem = 0x00000000u, /* image base; height reads through it */
     .ea2a = 0x1EA2Au,   /* $2676C row directory */
-    .ea6a = 0u,         /* never read by the port */
     .eaca = 0x1EACAu,   /* $26892 bitmask */
     .ead2 = 0x1EAD2u,   /* $26A2C emit table */
     .eaf4 = 0x1EAF4u,   /* $26A58 emit table */
     .eaba = 0x1EABAu,   /* $26666 row table */
     .eabf = 0x1EABFu,   /* $26692 +5 branch */
-    .eac4 = 0x1EAC4u,   /* $2667A +$A branch */
-    /* ($400474) in the reachable set; writers are declined. */
-    .lvl = 0u,
-    /* w($40045C); cold boot clears it (t_1464a pins get16 == 0);
-     * no reachable writer. Revisit on widen. */
-    .var45c = 0u,
-    /* EIGHT VALUES WENT WITH sis_height, the second port of $177F8
-     * this file was wiring: hed0a, heb3a, hed36, hed62, h417e, h4182,
-     * h4176 and s98a. sis_177f8 reads $1ED0A, $1EB3A, $1ED36, $1ED62,
-     * $2417E, $24176 and sis_probebias out of the map itself, so there
-     * is nothing for a board to choose. The `.s98a = 0` that went with
-     * them carried its own warning - "UNCONFIRMED: ROM reads
-     * ($40098A); unread here" - and was the bug. */
-    /* ($400474) in the reachable set; see lvl. */
-    .tiles = 0u,
-    /* ROM longs already complete; the port adds this on top. */
-    .terrain = 0u,
-    .chain = 0x40076Eu, /* $17890 */
-    .wbase = 0xA00000u, /* $17840 video base */
-    /* UNCONFIRMED: ROM subtracts w($40097E); unread here. */
-    .scroll = 0,
-    /* w($400394), MEASURED 0 ON OUR BOARD AND NOT 1. The note here
-     * used to say "cold boot writes 1", which is true of the ROM
-     * and false of us: $400394 reaches 1 through $117B2's prologue
-     * and main.c calls $1464A instead. That correction was made to
-     * board.h's header and never reached this value. test_sight,
-     * test_dchain and the dchain model all pass 0; this was the
-     * only 1 in the tree.
+    .eac4 = 0x1EAC4u    /* $2667A +$A branch */
+    /* FOURTEEN VALUES HAVE COME OFF THIS INITIALISER and the last four
+     * were a bug the file had already described and not believed.
      *
-     * STILL THE WRONG SHAPE. $1794C loads #$400394 into D4 as an
-     * address and reads through it, so a live read is what the ROM
-     * does; `int opt394` can only ever hold a snapshot, and this
-     * one goes stale the moment $117B2's prologue is wired. phys.c
-     * uses it to index a row table by two, so a stale 1 reads one
-     * word past the right entry - harmless today only because the
-     * sight interiors are declined on this board. */
-    .opt394 = 0,
-    /* $178CC/$178F2/$17924 word sums over the extent block. */
-    .sums = (const int16_t *)0x400478u
+     * EIGHT WENT WITH sis_height, the second port of $177F8 this file
+     * was wiring: hed0a, heb3a, hed36, hed62, h417e, h4182, h4176 and
+     * s98a. sis_177f8 reads $1ED0A, $1EB3A, $1ED36, $1ED62, $2417E,
+     * $24176 and sis_probebias out of the map itself.
+     *
+     * FIVE MORE WENT WITH sis_walk - tiles, terrain, chain, wbase and
+     * sums - and ea6a was marked "never read by the port".
+     *
+     * AND FOUR WERE RAM CELLS THE ROM READS LIVE, each wired to 0 here
+     * because its writer was declined:
+     *
+     *   .scroll  "UNCONFIRMED: ROM subtracts w($40097E); unread here"
+     *   .opt394  "STILL THE WRONG SHAPE... a live read is what the ROM
+     *            does... harmless today only because the sight
+     *            interiors are declined on this board"
+     *   .lvl     "($400474) in the reachable set; writers are declined"
+     *   .var45c  "no reachable writer. Revisit on widen."
+     *
+     * Every one of those notes was right about the ROM and wrong to
+     * ship a zero beside it. The interiors stopped being declined when
+     * $14C46 was substituted - it reaches sis_sight through $150D0 -
+     * and `.scroll = 0` is what made the Marble Munchers vanish from
+     * attract: see src/phys.c for the instruction behind each. A field
+     * that documents the cell it is standing in for is a field that
+     * should be reading it. */
 };
