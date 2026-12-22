@@ -3,6 +3,7 @@
 
 #include "memmap.h"
 
+#include "level.h"
 #include "machine.h"
 #include "membus.h"
 
@@ -479,9 +480,14 @@ void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
         int16_t y;
         uint16_t dir = (uint16_t)(w3 & 7u);
 
-        /* The stream table is two loads deep from the record. */
+        /* The stream table is two loads deep from the header: the
+         * cell names the header, the header names the table, and
+         * the stream index picks a long out of it. */
+        const struct sis_level_header *lvl =
+            (const struct sis_level_header *)SIS_AT(at_u32(p->lvlrec));
+
         c.stream = rd_be32(
-            SIS_AT(at_u32(at_u32(p->lvlrec) + 0x20u) +
+            SIS_AT(rd_be32(lvl->stream_tab) +
                    (uint32_t)(int32_t)(int16_t)((uint16_t)top & 0x1Fu) * 4u));
         c.cur = c.stream;
         c.cells = p->cells;
@@ -544,9 +550,10 @@ static void clear_longs(uint32_t at, int32_t longs)
 
 void sis_1a444(const struct sis_build *b)
 {
-    uint32_t rec = at_u32(b->lvlrec);
-    int16_t runs = (int16_t)at_u16(rec + 0x1Au);
-    uint32_t cur = at_u32(rec + 8u);
+    const struct sis_level_header *lvl = (const struct sis_level_header *)
+        SIS_AT(at_u32(b->lvlrec));
+    int16_t runs = (int16_t)rd_be16(lvl->strips);
+    uint32_t cur = rd_be32(lvl->strip_bits);
     uint32_t refp = b->refs;
     uint16_t word = 0;
     int16_t top = -0x18;
@@ -556,10 +563,11 @@ void sis_1a444(const struct sis_build *b)
      * ends out of the same named cell, so this is what bounds it. */
     wr_be32(sis_tsearch_bounds + 4,
             (rd_be32(sis_tsearch_bounds)
-             + (uint32_t)((int32_t)(int16_t)at_u16(rec + 0x24u) * 2)) - 2u);
+             + (uint32_t)((int32_t)(int16_t)rd_be16(lvl->search_count) * 2))
+            - 2u);
 
     do {
-        int16_t height = (int16_t)at_u16(rec + 0x18u);
+        int16_t height = (int16_t)rd_be16(lvl->rows);
         int16_t rows = 0x18;
         uint32_t hdr;
         int32_t i;
@@ -573,7 +581,7 @@ void sis_1a444(const struct sis_build *b)
         /* $1A4C4: $420 longs, which stops short of the block. */
         clear_longs(b->cells, 0x420);
 
-        hdr = at_u32(rec + 0x1Cu);
+        hdr = rd_be32(lvl->strip_recs);
 
         /* $1A4D6: armed from a signed byte of the ROM table, indexed
          * by the level word. The table is a pointer now, so the index
@@ -645,7 +653,7 @@ void sis_16ec6(const struct sis_level *s,
                const struct sis_build *b)
 {
     int16_t level = (int16_t)at_u16(s->level);
-    uint32_t rec;
+    const struct sis_level_header *lvl;
 
     /* $16ED6: the record pointer, indexed by four. Read through the
      * pointer rather than mem + offset, because a board's table is a
@@ -669,17 +677,22 @@ void sis_16ec6(const struct sis_level *s,
      * which is where sis_1a444 then finds its reference words. */
     sis_18fd0();
 
-    rec = at_u32(s->lvlrec);
-    at_put32(s->srchbase, at_u32(rec + 0x26u));
+    /* RE-READ THREE TIMES, as the ROM does: sis_1a444 between the
+     * first two can move the cell, so the header pointer is loaded
+     * again rather than held. */
+    lvl = (const struct sis_level_header *)SIS_AT(at_u32(s->lvlrec));
+    at_put32(s->srchbase, rd_be32(lvl->search_tab));
 
     sis_1a444(b);
 
-    rec = at_u32(s->lvlrec);
-    at_put32(s->total, (uint32_t)(int32_t)(int16_t)at_u16(rec + 0x10u));
+    lvl = (const struct sis_level_header *)SIS_AT(at_u32(s->lvlrec));
+    at_put32(s->total, (uint32_t)(int32_t)(int16_t)rd_be16(lvl->origin));
 
-    /* $16F52: level 4 alone carries the word at +$12. */
+    /* $16F52: level 4 alone adds the header's origin_up. */
     if ((int16_t)at_u16(s->level) == 4) {
-        rec = at_u32(s->lvlrec);
-        at_put32(s->total, (uint32_t)((int32_t)at_u32(s->total) + (int32_t)(int16_t)at_u16(rec + 0x12u)));
+        lvl = (const struct sis_level_header *)SIS_AT(at_u32(s->lvlrec));
+        at_put32(s->total,
+                 (uint32_t)((int32_t)at_u32(s->total)
+                            + (int32_t)(int16_t)rd_be16(lvl->origin_up)));
     }
 }

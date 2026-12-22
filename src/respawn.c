@@ -5,6 +5,7 @@
  * Word arithmetic wraps the low 16 bits and signed compares
  * use the sign-extended word, matching the 68010 exactly.
  */
+#include "level.h"
 #include "respawn.h"
 
 #include "membus.h"
@@ -237,8 +238,9 @@ void sis_rcaba(void)
     uint32_t u = (uint32_t)(int32_t)s;
     uint32_t steps = (u & 1u) ? SIS_RSTEP1_ADDR : SIS_RSTEP0_ADDR;
     uint32_t a4 = (SIS_REFS_ADDR + (uint32_t)((int32_t)s * 2)) & 0xFFFFFFFFu;
-    uint32_t pi = at_u32(SIS_LVLREC_ADDR);
-    int16_t smax = at_s16(pi + 0x18);
+    const struct sis_level_header *lvl = (const struct sis_level_header *)
+        SIS_AT(at_u32(SIS_LVLREC_ADDR));
+    int16_t smax = (int16_t)rd_be16(lvl->rows);
     uint32_t out = RSP_HEIGHTS;
     int d3;
 
@@ -306,7 +308,7 @@ void sis_rcaba(void)
                 for (k = 0; k < 4; k++)
                     at_put16(out + k * 2u, 0);
             } else {
-                uint32_t a0 = (at_u32(pi) + w) & 0xFFFFFFFFu;
+                uint32_t a0 = (rd_be32(lvl->keytab_ptr) + w) & 0xFFFFFFFFu;
                 int16_t sv = rsp_wrap((int)at_s16(a4) - 0x80);
                 unsigned int k;
 

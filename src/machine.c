@@ -1,5 +1,6 @@
 /* Setup-machine leaves: the clears and resets $11452 runs on its
  * way into a round. */
+#include "level.h"
 #include "machine.h"
 
 #include "memmap.h"
@@ -157,8 +158,9 @@ void sis_18fd0(void)
      * holds it in d1. Converting both cursors once lets the base die
      * at the top and the value live in a register, which is the same
      * fix $1ABD4's header records for the same cause. */
-    const uint8_t *src =
-        SIS_AT(at_u32(at_u32(hdrcell) + 0x0Cu));
+    const struct sis_level_header *lvl = (const struct sis_level_header *)
+        SIS_AT(at_u32(hdrcell));
+    const uint8_t *src = SIS_AT(rd_be32(lvl->ref_stream));
     uint8_t *out = SIS_AT(dst);
     int16_t n;
 

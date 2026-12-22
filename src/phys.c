@@ -7,6 +7,7 @@
  * and byte-granular cache strides. */
 #include <stddef.h>
 
+#include "level.h"
 #include "phys.h"
 #include "records.h"
 
@@ -1126,14 +1127,15 @@ int16_t sis_177f8(int32_t lane32, int32_t row32, int32_t dir32)
     int16_t lane = (int16_t)lane32;
     int16_t row = (int16_t)row32;
     int16_t dir = (int16_t)dir32;
-    uint32_t a0 = at_u32(SIS_LVLREC_ADDR);
+    const struct sis_level_header *lvl = (const struct sis_level_header *)
+        SIS_AT(at_u32(SIS_LVLREC_ADDR));
     int32_t d3;
     uint16_t ridx;
     uint32_t spot;
     uint16_t tile;
     int16_t h;
 
-    if (lane >= (int16_t)at_u16(a0 + 0x18u))
+    if (lane >= (int16_t)rd_be16(lvl->rows))
         return 0;
     /* One cell, read twice: the long biases the direction and
      * its own low word biases the row. */
@@ -1177,7 +1179,7 @@ int16_t sis_177f8(int32_t lane32, int32_t row32, int32_t dir32)
             continue;
         }
         {
-            uint32_t base = at_u32(a0) + (uint32_t)tile;
+            uint32_t base = rd_be32(lvl->keytab_ptr) + (uint32_t)tile;
             uint32_t pr = SIS_CORNERPAIR_ADDR + (uint32_t)d3 * 8u;
             uint8_t b0 = at_b(base + at_u32(pr));
             uint8_t b1 = at_b(base + at_u32(pr + 4u));
