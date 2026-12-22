@@ -838,16 +838,23 @@ one** in `src/records.h`. The struct is named `sis_t789_rec`, for the
 type numbers, until something settles it. See the note above on
 "ghost" and "foe".
 
-### The arrays are dimensioned to their busiest level
+### Each array is sized to the max number of its type
 
-Each array holds exactly as many records as its worst level spawns,
-which is a useful check on any future reading of these tables:
+An array holds exactly as many records as can be live at once, which is
+a useful check on any future reading of these tables. The level column
+says only where that maximum happens to fall; the dimension follows the
+count, not the level.
 
-| type | records | busiest level | entries there |
+| type | records | max live | where that peaks |
 |---|---|---|---|
-| 2 | 2 | level 2 | 2 |
-| 4 | 4 | level 6 | 4 |
-| `$0E` | 7 | level 3 | 1 + 6 in one wave |
+| 2 | 2 | 2 | level 2 |
+| 4 | 4 | 4 | level 6 |
+| `$0E` | 7 | 1 + 6 in one wave | level 3 |
+| 7, 8, 9 | 9 | 9 | level 5 |
+| `$0F` | 10 | 10 | level 5 |
+
+Confirmed on 2026-12-22 by `make timeline` over the full playthrough,
+which reaches every one of those maxima and never exceeds one.
 
 ### Steel marbles and Munchers, which are static
 

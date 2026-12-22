@@ -452,7 +452,8 @@ SIS_CT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);
 #define SIS_MARBLE_STRIDE ((uint32_t)sizeof(struct sis_marble_rec))
 /* Two of them, which $158CC hardcodes rather than reading the player
  * count - and which is also the most entries any level's spawn list
- * holds. The array is sized to its busiest level. */
+ * holds. The array is sized to the max number of this type that
+ * can be live at once. */
 #define SIS_MARBLE_COUNT 2
 
 /* ---- the spawn list, which is ROM data and not RAM ----
