@@ -227,9 +227,17 @@ NAMED_RE = re.compile(r"^sis_([0-9a-f]{4,6})$")
 # sitting here is what let these claim no address at all. That is the
 # same hole sis_1281c, sis_hitbox, sis_25b40 and sis_height fell into.
 # Anything still listed below may be hiding the same way.
+#
+# THREE MORE CAME OFF ON 2026-12-22, and none of them was hiding: the
+# tool had been asking for all three for a while and nobody read the
+# line. sis_bc88 and sis_cd00 carry (FUN_0001bc88) and (FUN_0001cd00)
+# in collide.h, so they have claimed their addresses the whole time -
+# a name that resolves to $BC88 rather than $1BC88 is why they ever
+# looked untagged. sis_randb was DELETED, as a second port of $13A98;
+# see the note standing where it was in collide.c. A stale entry here
+# is not harmless: it is a name the duplicate check agrees to ignore.
 UNTAGGED_OK = {
     "sis_117b2_frame",
-    "sis_bc88",
     "sis_board_boot",
     "sis_board_entry",
     "sis_board_frame",
@@ -238,7 +246,6 @@ UNTAGGED_OK = {
     "sis_board_top_boot",
     "sis_board_top_frame",
     "sis_board_vblank",
-    "sis_cd00",
     "sis_deadman",
     "sis_halt",
     "sis_irq_mask",
@@ -247,7 +254,6 @@ UNTAGGED_OK = {
     "sis_mo_clear",
     "sis_overlap",
     "sis_pend",
-    "sis_randb",
     "sis_round_continue",
     "sis_round_offer",
     "sis_round_prep",
