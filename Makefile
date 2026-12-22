@@ -1079,7 +1079,15 @@ audit: $(ROM3_ELF)
 # bugprone-easily-swappable-parameters, performance-no-int-to-ptr,
 # and clang-analyzer-core.FixedAddressDereference are excluded:
 # they fire on this project's normal positional-parameter and
-# fixed-address MMIO style, not on real bugs. The clang-tidy leg
+# fixed-address MMIO style, not on real bugs.
+# bugprone-casting-through-void is excluded for a harder reason:
+# IT CONTRADICTS GCC. A record struct holding anything wider than a
+# byte has an alignment above 1, so casting SIS_AT's uint8_t * to it
+# is -Wcast-align, which -Werror makes fatal; routing that cast
+# through void * is how C states the alignment is known good, and
+# this check rejects exactly that, advising reinterpret_cast, which
+# C99 does not have. One of the two has to give, and the C++ one is
+# the one that does not understand the language. The clang-tidy leg
 # gates: the backlog it found (8qc, qqk, kxv, m2j) is fixed or
 # NOLINT'd with a cited reason, so --warnings-as-errors=* turns any
 # new finding into a build failure, catching regressions before
@@ -1145,7 +1153,8 @@ $(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h) $(MEMMAP_H)
 	clang-tidy --warnings-as-errors="*" \
 		--checks="-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,\
 -bugprone-easily-swappable-parameters,-performance-no-int-to-ptr,\
--clang-analyzer-core.FixedAddressDereference" \
+-clang-analyzer-core.FixedAddressDereference,\
+-bugprone-casting-through-void" \
 		$< -- -std=c99 -Isrc -I$(BUILD)
 	@touch $@
 

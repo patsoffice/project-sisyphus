@@ -618,9 +618,9 @@ SIS_CT_ASSERT(sizeof(struct sis_respawn_pt) == 4);
  * sign-extending byte loads. Widths come from the instructions, not
  * from guessing. */
 struct sis_plane_rec {
-    uint8_t nx[2];          /* +$00  x component, with bit $800 */
-    uint8_t ny[2];          /* +$02 */
-    uint8_t nz[2];          /* +$04 */
+    uint16_t nx;            /* +$00  x component, with bit $800 */
+    uint16_t ny;            /* +$02 */
+    uint16_t nz;            /* +$04 */
     uint8_t x_lo;           /* +$06  the three inclusive windows */
     uint8_t x_hi;           /* +$07 */
     uint8_t y_lo;           /* +$08 */
@@ -631,7 +631,7 @@ struct sis_plane_rec {
     uint8_t oy;             /* +$0D */
     uint8_t oz;             /* +$0E */
     uint8_t unk_0F;
-};
+} __attribute__((scalar_storage_order("big-endian")));
 
 SIS_CT_ASSERT(offsetof(struct sis_plane_rec, x_lo) == 0x06);
 SIS_CT_ASSERT(offsetof(struct sis_plane_rec, ox) == 0x0C);

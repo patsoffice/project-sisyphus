@@ -56,6 +56,13 @@ Diagnostics:
       # Do not "fix" the warning by deleting this line; that puts the
       # findings back.
       - clang-analyzer-core.FixedAddressDereference
+      # CONTRADICTS GCC, which is a stronger reason than the three
+      # above. A record struct with a member wider than a byte has an
+      # alignment over 1, so casting SIS_AT's uint8_t * to it is
+      # -Wcast-align and -Werror makes it fatal; the void * route is
+      # how C states the alignment is known good, and this check
+      # rejects that, advising reinterpret_cast, which C99 lacks.
+      - bugprone-casting-through-void
   Suppress:
     # GCC's function-level -O2 switch, on 22 routines where
     # cycles_planted measured it as a win. Clang has no such attribute

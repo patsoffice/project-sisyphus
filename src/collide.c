@@ -337,8 +337,8 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
     plane_cur = at_u32(SIS_PLANETAB_ADDR + (flag & 0xFFu) * 4u);
     for (;;) {
         const struct sis_plane_rec *p =
-            (const struct sis_plane_rec *)SIS_AT(plane_cur);
-        int16_t word = (int16_t)rd_be16(p->nx);
+            (const struct sis_plane_rec *)(const void *)SIS_AT(plane_cur);
+        int16_t word = (int16_t)p->nx;
         int e6 = 0;
         int in1;
         int in2;
@@ -357,16 +357,16 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
             /* Every factor is a 16-bit muls.w operand;
              * the sum wraps the low 32 bits like add.l. */
             int32_t side1 = cl_wrap32(
-                cl_muls((int16_t)rd_be16(p->nz),
+                cl_muls((int16_t)p->nz,
                          cl_wrap(z1 - (int)(int8_t)p->oz)) +
-                cl_muls((int16_t)rd_be16(p->ny),
+                cl_muls((int16_t)p->ny,
                          cl_wrap(y1 - (int)(int8_t)p->oy)) +
                 cl_muls(word,
                          cl_wrap(x1 - (int)(int8_t)p->ox)));
             int32_t side2 = cl_wrap32(
-                cl_muls((int16_t)rd_be16(p->nz),
+                cl_muls((int16_t)p->nz,
                          cl_wrap(z2 - (int)(int8_t)p->oz)) +
-                cl_muls((int16_t)rd_be16(p->ny),
+                cl_muls((int16_t)p->ny,
                          cl_wrap(y2 - (int)(int8_t)p->oy)) +
                 cl_muls(word,
                          cl_wrap(x2 - (int)(int8_t)p->ox)));
@@ -386,8 +386,8 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                         ((int32_t)rd_be32(rec->h.unk_08) >> 7);
                     int32_t s = cl_wrap32(
                         cl_muls(vx, word) +
-                        cl_muls(vy, (int16_t)rd_be16(p->ny)) +
-                        cl_muls(vz, (int16_t)rd_be16(p->nz)));
+                        cl_muls(vy, (int16_t)p->ny) +
+                        cl_muls(vz, (int16_t)p->nz));
                     int16_t sw;
 
                     sw = (int16_t)(uint16_t)(uint32_t)(s >> 8);
@@ -396,10 +396,10 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                             rd_be32(rec->h.vel_x) - cl_muls(word, sw));
                     wr_be32(rec->h.vel_y,
                             rd_be32(rec->h.vel_y) -
-                                cl_muls((int16_t)rd_be16(p->ny), sw));
+                                cl_muls((int16_t)p->ny, sw));
                     wr_be32(rec->h.unk_08,
                             rd_be32(rec->h.unk_08) -
-                                cl_muls((int16_t)rd_be16(p->nz), sw));
+                                cl_muls((int16_t)p->nz, sw));
                 } else if (rec->flag36 != 2) {
                     cd00_bounce(rec);
                     return 0;
