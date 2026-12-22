@@ -132,7 +132,9 @@ void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
         sis_rbab2(hd);
     *f666 = 0;
     *f668 = 0;
-    sis_29cce(slot, &d->w29);
+    /* $121B8 still carries a bare slot of its own; the cast is the seam
+     * until it takes the record too. */
+    sis_29cce((struct sis_marble_rec *)(SIS_AT(slot)), &d->w29);
     if (at_b(slot + 0x58u) == 0x0Au || at_b(slot + 0x1Au) == 4)
         return;
     // cppcheck-suppress knownConditionTrueFalse

@@ -200,7 +200,7 @@ struct sis_29cce {
  * breaking to the sound tail and flag fold when the
  * slot +0x58 byte leaves the continue set
  * (FUN_00029cce). */
-void sis_29cce(uint32_t slot,
+void sis_29cce(struct sis_marble_rec *marble,
                const struct sis_29cce *d);
 
 /* $121B8 context: the t6g leaf context plus the record

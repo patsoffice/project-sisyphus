@@ -313,9 +313,41 @@ struct sis_marble_rec {
      * it and the clear only described its shape. */
     struct sis_sight_entry sight[5];  /* +$38..+$55 */
     uint8_t flag56;          /* +$56  $15B26 clears it */
-    uint8_t unk_57;
-    uint8_t flag58;          /* +$58  $15B2A clears it */
-    uint8_t unk_59[0x0E];
+    /* COUNTED DOWN EVERY TICK, and +$56 chases it: $253EC's mode-1 arm
+     * decrements this, then sends +$56 up while this one is at or above
+     * it and down when it is below, tearing the mode down when +$56
+     * reaches zero. The seeds are durations - $29CCE plants $3C for a
+     * hammer squash, $20 for two other arms and $65 for its respawn
+     * call - so the pair is an envelope over however many ticks this
+     * holds. WHAT IT ANIMATES is not established. */
+    uint8_t countdown;       /* +$57 */
+    /* THE CLASS BYTE: WHAT KIND OF THING THIS MARBLE LAST TOUCHED.
+     * $29CCE writes the drive record's flavor here from twenty-six of
+     * its arms and puts the entry value back when no arm claimed the
+     * walk, so it is the dispatcher's answer rather than a property of
+     * the marble. $1706C's guard rejects a record whose class is $0A
+     * and $160F6 reads it as well. The same byte is `cls` on the
+     * player and scroll records, which the offsetof asserts near the
+     * overlay pin together; this one was called flag58 until the
+     * $29CCE walk was typed, which is why two of the three names
+     * agreed and one did not. */
+    uint8_t cls;             /* +$58  $15B2A clears it */
+    /* SPLIT OUT OF A FOURTEEN-BYTE BLOB, for the reason +$2A was: a
+     * read should be a field access and not an offset into unk_59.
+     * $29CCE writes four of these and OUR CODE READS NONE OF THEM, so
+     * every consumer is still in Atari's ROM and the three single bytes
+     * keep position names on purpose. +$59 takes $0F, $12 and $FF
+     * across fourteen write sites, which looks like a selector with $FF
+     * for none, but nothing we have ported reads it to confirm that. */
+    uint8_t unk_59;          /* +$59 */
+    /* A SCRIPT POINTER, like the drive record's at +$36: $29CCE plants
+     * $00020FAA here and slots.c plants the same long at the same
+     * field, and $20FAA is a ROM address. */
+    uint8_t script[4];       /* +$5A */
+    uint8_t unk_5E;
+    uint8_t unk_5F;          /* +$5F  $29CCE clears it before a squash */
+    uint8_t unk_60;          /* +$60  $29CCE sets it to 2 there */
+    uint8_t unk_61[6];
     uint8_t flag67;          /* +$67  $15B22 clears it */
     uint8_t unk_68[4];
     uint8_t word6C[2];       /* +$6C  $15AFA writes $FFFF */
@@ -354,7 +386,12 @@ SIS_CT_ASSERT(offsetof(struct sis_marble_rec, unk_2A) == 0x2A);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag36) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, sight) == 0x38);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag56) == 0x56);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag58) == 0x58);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, countdown) == 0x57);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, cls) == 0x58);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, unk_59) == 0x59);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, script) == 0x5A);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, unk_5F) == 0x5F);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, unk_60) == 0x60);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag67) == 0x67);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, word6C) == 0x6C);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, def_cur) == 0x6E);
@@ -1185,7 +1222,7 @@ SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
  * $1BA6A packs. */
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_1E) ==
               offsetof(struct sis_scroll_rec, hist));
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, flag58) ==
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, cls) ==
               offsetof(struct sis_scroll_rec, cls));
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, scr_x) ==
               offsetof(struct sis_scroll_rec, hist));

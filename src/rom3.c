@@ -3284,7 +3284,10 @@ static const struct sis_29cce rom3_s29 = {
 
 __attribute__((section(".rom3_shim"))) void rom3_29cce(uint32_t rec)
 {
-    sis_29cce(rec, &rom3_s29);
+    /* THE SHIM'S ARGUMENT IS ATARI'S: an address the ROM left in a
+     * register, so it stays a uint32_t at the boundary and becomes the
+     * marble record on our side of it. */
+    sis_29cce((struct sis_marble_rec *)ROM3_SLOT(rec), &rom3_s29);
 }
 
 /* $25DF6: the trackball impulse.

@@ -682,7 +682,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                 at_put32(s + SIS_MARBLE_AT(clear_1E), 0);
                 *SIS_AT(s + SIS_MARBLE_AT(flag67)) = 0;
                 *SIS_AT(s + SIS_MARBLE_AT(flag56)) = 0;
-                *SIS_AT(s + SIS_MARBLE_AT(flag58)) = 0;
+                *SIS_AT(s + SIS_MARBLE_AT(cls)) = 0;
                 /* THE SIGHT RUN'S LEADING WORDS, which is what `mulu
                  * #6` at $15B32 clears - and the array says so now
                  * where `trail + j * 6` only implied it. */
