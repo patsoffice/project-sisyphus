@@ -48,11 +48,16 @@ const struct sis_respawn sis_board_respawn = {
     /* `.disp` STOOD HERE. sis_rbab2 was its last reader and the
      * quantize behind it takes no argument at all, so there is no
      * block base for a board to supply. */
-    .g690 = 0x400690u, /* $1B9D8 A3 */
-    .g692 = 0x400692u, /* $1BA34 */
-    .g694 = 0x400694u, /* $1BADE third publish word */
-    .g696 = 0x400696u, /* $1B9EA */
-    .g698 = 0x400698u, /* $1B9E4 */
+    .g690 = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.pub_x), /* $1B9D8 A3 */
+    .g692 = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.pub_y), /* $1BA34 */
+    .g694 = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.norm), /* $1BADE third publish word */
+    .g696 = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.tile_x), /* $1B9EA */
+    .g698 = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.tile_y), /* $1B9E4 */
     .h97e = SIS_H97E_ADDR, /* $1BA40 */
     .state = SIS_LEVEL_ADDR, /* $262E4 diff_13966 */
     .win = SIS_PLAYFIELD_ADDR, /* $1CB36 video-plus-table base */
@@ -68,16 +73,20 @@ const struct sis_respawn sis_board_respawn = {
     .stp1 = SIS_RSTEP1_ADDR, /* $1CB00 +$12 parity arm */
     .outb = 0x401C28u, /* $1CABE output block */
     .pib = SIS_LVLREC_ADDR, /* $1CAC4 pi cell, derefed */
-    .g6a2 = 0x4006A2u, /* $1CC98 */
-    .g6a4 = 0x4006A4u, /* $1CC76 */
-    .g6a6 = 0x4006A6u, /* $1CC70 */
+    .g6a2 = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.slope), /* $1CC98 */
+    .g6a4 = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.gdelta_0), /* $1CC76 */
+    .g6a6 = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.gdelta_1), /* $1CC70 */
     /* $1CC62 maps the $401C28 block: c36=$36, c38=$38,
      * c2c=$2C, c42=$42. */
     .c38 = 0x401C38u,
     .c42 = 0x401C42u,
     .c36 = 0x401C36u,
     .c2c = 0x401C2Cu,
-    .m69e = 0x40069Eu, /* $1CCE0 muls; +2 is $4006A0 */
+    .m69e = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.sub_x), /* $1CCE0 muls; +2 is $4006A0 */
     .idx = SIS_PROX_IDX_ADDR, /* $17CC8 diff_prox */
     .r2b = SIS_MARBREC_ADDR, /* $17DB8 marble records */
     .r3b = 0x401302u, /* $17E8C foe records */

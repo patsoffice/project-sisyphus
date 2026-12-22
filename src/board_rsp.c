@@ -209,8 +209,10 @@ const struct sis_foestep board_foestep = {
 const struct sis_foetick board_foetick = {
     .step = &board_foestep,
     .tab = SIS_FOEHOP_ADDR,   /* UNCONFIRMED by harvest: the chase path */
-    .savex = 0x400684u, /* UNCONFIRMED: same path */
-    .savey = 0x400688u, /* UNCONFIRMED: same path */
+    .savex = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.save_x), /* UNCONFIRMED: same path */
+    .savey = SIS_DISPBLOCK_ADDR +
+        SIS_DISP_AT(pub.save_y), /* UNCONFIRMED: same path */
     .pack = &board_foepack
 };
 
@@ -254,8 +256,13 @@ const struct sis_251de board_251de = {
     .state = SIS_MASTER_ADDR,   /* $253A6, the game-over word */
     .scrollx = SIS_RESPAWN_X_ADDR, /* $252AA */
     .scrolly = SIS_RESPAWN_Y_ADDR, /* $252B8 */
-    .g696 = 0x400696u,    /* $252CE */
-    .g698 = 0x400698u,    /* $252C8 */
+    /* LITERALS ON PURPOSE: these two are pub.tile_x and pub.tile_y of
+     * sis_dispblock, but wirecheck proves a field by finding its value
+     * in the ROM's instruction stream and cannot resolve an
+     * expression with a call in it, so naming them here would trade a
+     * cross-check against $252CE and $252C8 for a label. */
+    .g696 = 0x400696u,          /* $252CE  pub.tile_x */
+    .g698 = 0x400698u,          /* $252C8  pub.tile_y */
     .f472 = SIS_RESPAWN_ATTR_ADDR,    /* $252E8 */
     .snd_dis = SIS_SND_DISABLE_ADDR,
     .snd_latch = SIS_SND_LATCH_ADDR,
