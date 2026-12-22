@@ -137,6 +137,21 @@ BOARD_SRCS = [
     os.path.join(REPO, "src", "boardrespawn.c"),
 ]
 
+# HEADERS THAT DEFINE WIRING ADDRESSES WITHOUT HOLDING A CONTEXT.
+# Separate from BOARD_SRCS because that list is also walked for context
+# objects, and a header has none. machine.h carries the slapstic window
+# and table and tile.h the two tile-data addresses, both deliberately
+# outside the map - tile.h says why: $800E4 is inside the $80000 access
+# window, which the map's cell kinds do not describe. Without these the
+# define table cannot resolve SIS_SLAP_WINDOW or SIS_TILE_PENS_ADDR,
+# eval_int returns None, and the field is SKIPPED rather than checked:
+# spelling those nine initializers with the names they already had cost
+# one proven field until this list existed.
+DEFINE_SRCS = [
+    os.path.join(REPO, "src", "machine.h"),
+    os.path.join(REPO, "src", "tile.h"),
+]
+
 CART_BASE = 0x10000
 CART_SIZE = 0x20000
 
@@ -1227,7 +1242,7 @@ def main():
     img = load_image()
     entries = set(read_entries())
     ordered = sorted(entries)
-    defines = parse_defines([MEMMAP_H] + BOARD_SRCS)
+    defines = parse_defines([MEMMAP_H] + BOARD_SRCS + DEFINE_SRCS)
 
     contexts = []
     for path in BOARD_SRCS:

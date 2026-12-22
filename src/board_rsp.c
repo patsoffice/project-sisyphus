@@ -38,6 +38,8 @@
 /* collide.h for struct sis_121b8, which the note below completes:
  * board.h reaches the rest of the wiring but not that one. */
 #include "collide.h"
+#include "tile.h"
+#include "machine.h"
 
 const struct sis_19baa board_19baa = {
     .lvl = SIS_LEVEL_ADDR, /* $19BB0 gates the whole worker on 4 */
@@ -314,8 +316,8 @@ static const struct sis_tilemem board_tiles = {
 /* $2FFB8's bank word, the pair the paint half brackets itself
  * with. The window read is discarded; only the table matters. */
 static const struct sis_accessword board_scrollbank = {
-    .window = 0x080000u,
-    .table = 0x080080u
+    .window = SIS_SLAP_WINDOW,
+    .table = SIS_SLAP_TABLE
 };
 
 /* $13EE6, the scroll driver. Every address here is one
@@ -377,8 +379,8 @@ const struct sis_13ee6 board_13ee6 = {
     .cur974 = 0x400974u,
     .cur978 = 0x400978u,
     .hdr = 0x02BE14u,
-    .bits = 0x0800E4u,
-    .pens = 0x02BE18u,
+    .bits = SIS_TILE_BITS_ADDR,
+    .pens = SIS_TILE_PENS_ADDR,
     .vram = SIS_PLAYFIELD_ADDR,
     .bank = &board_scrollbank,
     .tiles = &board_tiles,

@@ -8,6 +8,7 @@
  * $0121A6, and the $26B2A table and slice from $026B2A/$026B10.
  */
 #include "board.h"
+#include "machine.h"
 
 #include <stdint.h>
 
@@ -833,8 +834,8 @@ static const struct sis_1101e board_master = {
  * the ones machine.h's own field comments give. */
 
 static const struct sis_accessword board_accessword = {
-    .window = 0x080000u,
-    .table = 0x080080u
+    .window = SIS_SLAP_WINDOW,
+    .table = SIS_SLAP_TABLE
 };
 
 
@@ -1313,8 +1314,8 @@ static const struct sis_117b2 board_117b2 = {
  * board_rsp.c's: the window read is discarded and the table read
  * carries the bank. */
 static const struct sis_accessword board_selfbank = {
-    .window = 0x080000u,
-    .table = 0x080080u
+    .window = SIS_SLAP_WINDOW,
+    .table = SIS_SLAP_TABLE
 };
 
 /* slots.c reaches $2FFB8 through this rather than naming it, so a
@@ -1329,7 +1330,7 @@ static void board_selftest_select(int bank)
  * one address range and `select` is what moves between them. A host
  * fixture is the other way round - see struct sis_1ace0. */
 static const struct sis_1ace0 board_selftest = {
-    .window = 0x080000u,
+    .window = SIS_SLAP_WINDOW,
     .bankstep = 0u,
     .select = board_selftest_select
 };
