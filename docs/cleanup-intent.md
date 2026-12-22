@@ -152,6 +152,17 @@ Two tooling notes that go with it:
   `reinterpret_cast`, which C99 has not got. The two tools contradict
   each other; the Makefile excludes that check with the reason written
   down.
+- GCC REFUSES THE ADDRESS OF A REVERSE-ORDER ARRAY, which is why
+  `sis_player_rec`'s wind rose is one `uint16_t rose[3][8]` rather than
+  three named arrays. `uint16_t *b = slot->rose_y` cannot be written
+  under the attribute at all. Read that as a hint rather than an
+  obstacle: the ROM strides from $74 to $84 to $94, so the 2D array is
+  what it was already doing, and the three-way ternary that picked one
+  named array per iteration turned into the loop index.
+- A field whose BYTES the ROM writes individually should stay a byte
+  array. `sis_player_rec`'s `def_cur` is one: $181D0 puts $FF over its
+  first byte to terminate a chase in place. The type should say how the
+  field is used, and mask arithmetic would say less than `def_cur[0]`.
 
 ## The discipline around the work
 
@@ -168,9 +179,12 @@ Two tooling notes that go with it:
 
 ## Outstanding
 
-- Five record families still on byte arrays: `sis_marble_rec` (13 wide
-  fields), `sis_player_rec` (21), `sis_drive_rec` (10), `sis_acid_rec`
-  (9) and `sis_row_rec` (4).
+- Three record families still on byte arrays: `sis_drive_rec` (10 wide
+  fields), `sis_acid_rec` (9) and `sis_row_rec` (4). `sis_rec_head`,
+  `sis_disp_pub`, `sis_dispblock`, `sis_plane_rec`, `sis_sight_entry`,
+  `sis_marble_rec` and `sis_player_rec` are done.
+- `sis_acid_rec` and `sis_player_rec` share `def_cur`, so three sites
+  in `slots.c` still carry accessors until the acid record migrates.
 - `sis_script(uint32_t slot, ...)`, the last bare slot.
 - `tests/test_collide.c`: `mem` 985 times, `SLOT` and `BASE0`
   arithmetic, the `G69x` macros. Deliberately parked until the structs
