@@ -1263,7 +1263,6 @@ static const struct sis_boot vbootctx = {
     V_BOPT, V_BFLAG, V_BCOUNT, V_BTICK, V_BTIMER, {V_BSLICE}
 };
 
-static struct sis_btables vb_t;
 static struct sis_bpage vb_pg[2];
 static uint8_t vb_list[64];
 static uint16_t vb_count;
@@ -1289,7 +1288,7 @@ static const struct sis_vblank vbctx = {
     V_SCRARM, V_SCRDIR, V_SCRTICK, V_DIS, V_LATCH,
     &scctx, &actx, &actx, &tctx, &clkctx, &svcctx,
     &vbootctx, &sctx, &svc_bios, &v_stage,
-    &vb_t, vb_pg, vb_list, &vb_count
+    vb_pg, vb_list, &vb_count
 };
 
 /* Quiet every callee: no players, no records, the service switch
@@ -1320,12 +1319,8 @@ static void vb_base(void)
     mem[V_SEEN] = 0;              /* differ: the deadman resets */
     mem[V_BUILD] = 0;             /* skip the display build */
 
-    vb_t.b0 = V_BB0;
     /* idmap went with the field: $1F0E2 is past the 0x10000 the
      * per-case clears cover and stays calloc-zero, as V_BIDMAP was. */
-    vb_t.f0ba = V_BF0BA;
-    vb_t.t1658 = V_B1658;
-    vb_t.ta09c = V_BA09C;
     /* THE TABLE IS IN THE IMAGE, since an entry is an address that
      * sis_extents reads through SIS_AT. Staged above everything the
      * V_ layout uses, and restaged here because vb_base clears the

@@ -444,30 +444,6 @@ const struct sis_13ee6 board_13ee6 = {
  *
  * These are exported rather than static so the verified half is in
  * the build and not in a scratch file. */
-const struct sis_btables board_btables = {
-    /* `.mem = 0` stood here, which is what an image base is on this
-     * target - and the tell that it was never a choice. sis_build
-     * reads every address through SIS_AT now. */
-    .b0 = 0x4003B0u,    /* harvest, and its own comment agrees */
-    /* `.idmap = 0x01F0E2u` stood here, the $1A7A8 sort's lookup. Both
-     * its readers take it from the map now, so the literal is gone. */
-    /* $1EFF6 and $1EFFE stood at the head of this list and are
-     * sis_extab_t1 and sis_extab_t2 - read as instruction
-     * operands, not wired. The remaining five are
-     * board_spawn.box's, independently confirmed by the sweep. */
-    .f006 = 0x01F006u,
-    .f07a = 0x01F07Au,
-    .f096 = 0x01F096u,
-    .f0ba = 0x01F0BAu,
-    .f016 = 0x01F016u,
-    .t1658 = 0x401658u, /* derived above; stride $10 */
-    .t098c = 0x40098Cu, /* sweep; stride 12 */
-    .t0996 = 0x400996u, /* the same stride-12 table at +$A */
-    .ta09c = 0x400A9Cu, /* sweep and harvest; board_helper's base9c */
-    .r444a = 0x40044Au, /* sweep */
-    .r444e = 0x40044Eu,
-    .r4452 = 0x400452u
-};
 
 /* The builder's page cursors. UNINITIALIZED ON PURPOSE, and the
  * first version of this was wrong in three ways worth recording so
@@ -577,7 +553,6 @@ const struct sis_28ca6 board_olist = {
     .queue = 0x4003BCu,  /* one terminator byte each */
     .f3f0 = 0x4003F0u,   /* bumped before each build */
     .f39a = 0x40039Au,   /* raised before the wait */
-    .build = &board_btables,
     .pages = board_bpage,
     .list = (uint8_t *)0x4003BCu,   /* the queue again */
     .count = (uint16_t *)0x400406u, /* the emitter's word */

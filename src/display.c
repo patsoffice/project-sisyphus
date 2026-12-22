@@ -116,6 +116,15 @@ void sis_emit_sprite(uint32_t spr, int16_t dx,
  * arithmetic: on a 64-bit host "mem + tab + (size_t)(idx * 4)"
  * for a negative index walks four gigabytes forward instead of
  * a few hundred bytes back. */
+/* THE TYPE-$29 WAVE RECORDS AT +8, and $401658 is the operand the ROM
+ * actually carries: $27EC4 is `movea.l $8(A1),A0` with A1 already at
+ * $401658 + idx * $10, not a displacement off $401650. $1844A writes
+ * the same cell at $184A4. The block's OTHER reader, sis_extents,
+ * reaches it at $401650 - two routines, one table, each with its own
+ * absolute, which is the "one table, three readers" board.c records.
+ * This was `t1658`, the address with the prefix chopped. */
+#define BT_T29_RECS8 0x401658u
+
 static uint32_t b_off(uint32_t tab, int32_t idx, uint32_t scale)
 {
     return (uint32_t)(tab + (uint32_t)idx * scale);
@@ -169,10 +178,8 @@ static void triple_loop(struct sis_emit *e, int *status,
  * did: the only thing that ever wrote through it was the sort, and the
  * sort permutes the queue at $4003BC out of the map instead. The
  * builder only ever reads it, so the pointer says so. */
-int sis_build(const struct sis_btables *t, const uint8_t *list,
-              unsigned opt_ae, int nosort,
-              const struct sis_bpage *pg,
-              uint16_t *count)
+int sis_build(const uint8_t *list, unsigned opt_ae, int nosort,
+              const struct sis_bpage *pg, uint16_t *count)
 {
     /* const: the descriptor is read-only and only its `ix` buffer
      * is written through, which const leaves writable. That is what
@@ -217,8 +224,8 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
      * after the sort passes and before the index fill, and
      * re-reads the cell for its own page select rather than
      * keeping the value in a register. */
-    *SIS_AT(t->b0) = (uint8_t)((opt_ae ^ 8u) >> 8);
-    *SIS_AT(t->b0 + 1u) = (uint8_t)(opt_ae ^ 8u);
+    *SIS_AT(SIS_PAGEWORD_ADDR) = (uint8_t)((opt_ae ^ 8u) >> 8);
+    *SIS_AT(SIS_PAGEWORD_ADDR + 1u) = (uint8_t)(opt_ae ^ 8u);
     for (i = 0; i < SIS_BUILD_INDEX_WORDS; ++i) {
         p->ix[i] = (int16_t)i;
     }
@@ -438,7 +445,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
             case 0x0C: {
                 int y;
 
-                rr = b_rec(t->f016, idx);
+                rr = b_rec(SIS_DRIVETAB_ADDR, idx);
                 status = type == 3 ? -64 : type == 5 ? -64 : -32;
                 if (type == 3) {
                     int x;
@@ -466,15 +473,15 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                          * different chain at rr+$108 is
                          * ignored. */
                         sis_emit_sprite(
-                                        at_u32(at_u32(t->r444a)),
+                                        at_u32(at_u32(SIS_DRIVE_CURSORS_ADDR)),
                                         (int16_t)y, (int16_t)x, 0x3800,
                                         &e);
                         sis_emit_sprite(
-                                        at_u32(at_u32(t->r444e)),
+                                        at_u32(at_u32(SIS_DRIVE_CURSORS_ADDR + 4u)),
                                         (int16_t)y, (int16_t)x, 0x3800,
                                         &e);
                         sis_emit_sprite(
-                                        at_u32(at_u32(t->r4452)),
+                                        at_u32(at_u32(SIS_DRIVE_CURSORS_ADDR + 8u)),
                                         (int16_t)y, (int16_t)x, 0x3800,
                                         &e);
                         sis_emit_sprite(
@@ -537,7 +544,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
             case 4: {
                 int y;
 
-                rr = b_rec(t->f006, idx);
+                rr = b_rec(SIS_EXTAB_T4_ADDR, idx);
                 status = -32;
                 y = b_s16(rr, 0x2A) + 0x10;
                 /* b_s16 spans the full int16 range, so this lower
@@ -563,7 +570,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 int32_t diff;
                 int s9;
 
-                rr = b_rec(t->f016, idx);
+                rr = b_rec(SIS_DRIVETAB_ADDR, idx);
                 status = -64;
                 x14 = b_s16(rr, 0x4E);
                 y3 = b_s16(rr, 0x50);
@@ -621,7 +628,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
             case 9: {
                 int y;
 
-                rr = at_u32(b_off(t->f096, idx, 4u));
+                rr = at_u32(b_off(SIS_EXTAB_T789_ADDR, idx, 4u));
                 status = -16;
                 y = b_s16(rr, 0x22) + 0x10;
                 /* b_s16 spans the full int16 range, so this lower
@@ -646,7 +653,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
             case 0x0E: {
                 int y;
 
-                rr = at_u32(b_off(t->f07a, idx, 4u));
+                rr = at_u32(b_off(SIS_EXTAB_T0E_ADDR, idx, 4u));
                 status = -48;
                 y = b_s16(rr, 0x2A) + 0x10;
                 /* b_s16 spans the full int16 range, so this lower
@@ -665,7 +672,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
             case 0x0F: {
                 int y;
 
-                rr = at_u32(b_off(t->f0ba, idx, 4u));
+                rr = at_u32(b_off(SIS_EXTAB_T0F_ADDR, idx, 4u));
                 status = -16;
                 y = b_s16(rr, 0x22) + 0x10;
                 /* b_s16 spans the full int16 range, so this lower
@@ -688,7 +695,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 int y3;
                 int y4;
 
-                rr = b_rec(t->f016, idx);
+                rr = b_rec(SIS_DRIVETAB_ADDR, idx);
                 status = -32;
                 x14 = b_s16(rr, 0x4E);
                 y3 = b_s16(rr, 0x50);
@@ -731,7 +738,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
             }
             }
         } else if (type == 0x29) {
-            uint32_t row = b_off(t->t1658, idx, 0x10u);
+            uint32_t row = b_off(BT_T29_RECS8, idx, 0x10u);
             int y = (int16_t)at_u16(row + 6) + 0x10;
 
             status = -64;
@@ -750,7 +757,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                                 (int16_t)y, 0x2000, &e);
             }
         } else if (type == 0x2A) {
-            uint32_t h = b_off(t->t098c, idx, 12u);
+            uint32_t h = b_off(SIS_HUDREC_ADDR, idx, 12u);
             int y = (int16_t)at_u16(h + 8) + 0x10;
 
             status = -64;
@@ -759,7 +766,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 int y17;
                 int y14 = (int16_t)at_u16(h + 8) + 0x0B;
 
-                if (at_b(b_off(t->t0996, idx, 12u)) == 0) {
+                if (at_b(b_off(SIS_HUDREC_ADDR + 0x0Au, idx, 12u)) == 0) {
                     u15 = 0x100u;
                     y17 = (int16_t)at_u16(h + 6) + 0x0C;
                 } else {
@@ -782,7 +789,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
              * truncates to a word before scaling where the
              * asl.l arms above do not. The two widths are
              * genuinely different and b_off cannot serve both. */
-            uint32_t m = t->ta09c +
+            uint32_t m = SIS_CELLS_ADDR +
                 (uint32_t)(uint16_t)(int16_t)idx * 10u;
             int x3 = (int16_t)at_u16(m);
             int y4 = ((int16_t)at_u16(m + 2) >> 4) + 0x10;

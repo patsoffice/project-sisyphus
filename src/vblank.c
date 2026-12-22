@@ -765,7 +765,7 @@ void sis_28788(const struct sis_vblank *v)
         at_put16(v->opt, flip);
         at_put16(v->reg_opt, flip);
         sis_18dca();
-        (void)sis_build(v->bt, v->list, at_u16(v->opt),
+        (void)sis_build(v->list, at_u16(v->opt),
                         at_b(v->build), v->pg, v->count);
     }
 }

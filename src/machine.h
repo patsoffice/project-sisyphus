@@ -95,7 +95,8 @@ struct sis_28ca6 {
     uint32_t f3f0;    /* $4003F0, bumped before each build */
     uint32_t f39a;    /* $40039A, raised before the wait */
     /* No `ext`: sis_build no longer takes one. */
-    const struct sis_btables *build;
+    /* No `build`: sis_build takes no table context - all thirteen
+     * of its addresses are $26F3E's own operands. */
     const struct sis_bpage *pages;
     uint8_t *list;
     uint16_t *count;
@@ -1060,7 +1061,7 @@ struct sis_117b2 {
     const struct sis_11452 *setup;
     const struct sis_1101e *master;
     struct bios_vmode *vstage;
-    const struct sis_btables *bt;
+    /* No `bt`: sis_build takes no table context. */
     /* No `xt`: sis_build no longer takes one. */
     const struct sis_bpage *pg;
     uint8_t *list;

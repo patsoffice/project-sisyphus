@@ -2420,7 +2420,6 @@ static struct sis_13068 r_drive;
 static struct sis_tilemem r_tiles;
 static struct sis_upreq r_upreq;
 static struct sis_setup r_setup;
-static struct sis_btables r_build;
 static struct sis_bpage r_pages[2];
 static struct sis_slotword r_sword;
 static uint8_t r_qlist[8];
@@ -2473,7 +2472,6 @@ static void base_rleaves(void)
     memset(&r_tiles, 0, sizeof r_tiles);
     memset(&r_upreq, 0, sizeof r_upreq);
     memset(&r_setup, 0, sizeof r_setup);
-    memset(&r_build, 0, sizeof r_build);
     memset(&r_sword, 0, sizeof r_sword);
     memset(&r_cur, 0, sizeof r_cur);
     memset(r_pages, 0, sizeof r_pages);
@@ -2507,22 +2505,9 @@ static void base_rleaves(void)
      * its own structural writes happen: the page word, the four
      * cursors and the index fill. Every table address still has to
      * be real for those. */
-    r_build.b0 = RP_SCRATCH + 0x80u;
     /* idmap went with the field; the builder reads $1F0E2, which is
      * past the region base_mem clears and so stays calloc-zero - the
      * same zeros RP_SCRATCH gave it. */
-    r_build.f006 = RP_SCRATCH;
-    r_build.f07a = RP_SCRATCH;
-    r_build.f096 = RP_SCRATCH;
-    r_build.f0ba = RP_SCRATCH;
-    r_build.f016 = RP_SCRATCH;
-    r_build.t1658 = RP_SCRATCH;
-    r_build.t098c = RP_SCRATCH;
-    r_build.t0996 = RP_SCRATCH;
-    r_build.ta09c = RP_SCRATCH;
-    r_build.r444a = RP_SCRATCH;
-    r_build.r444e = RP_SCRATCH;
-    r_build.r4452 = RP_SCRATCH;
     /* $286EE stages its own request and writes a descriptor, so
      * the slot loop is visible: one per player. */
     r_sword.desc = RP_SWDESC;
@@ -2617,7 +2602,6 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
     tp->upreq = &r_upreq;
     tp->d6 = &r_d6;
     tp->setup = &r_setup;
-    tp->build = &r_build;
     tp->pages = r_pages;
     tp->list = r_qlist;
     tp->count = &r_bcount;

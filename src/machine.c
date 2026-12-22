@@ -99,10 +99,10 @@ void sis_28ca6(const struct sis_28ca6 *t)
      * keeps the cell as the source of truth rather than hoisting a
      * value this routine has no business caching. */
     *SIS_AT(t->f3f0) = (uint8_t)(at_b(t->f3f0) + 1u);
-    (void)sis_build(t->build, t->list, at_u16(t->opt_ae), 1,
+    (void)sis_build(t->list, at_u16(t->opt_ae), 1,
                     t->pages, t->count);
     *SIS_AT(t->f3f0) = (uint8_t)(at_b(t->f3f0) + 1u);
-    (void)sis_build(t->build, t->list, at_u16(t->opt_ae), 1,
+    (void)sis_build(t->list, at_u16(t->opt_ae), 1,
                     t->pages, t->count);
     *SIS_AT(t->f39a) = 1;
     sis_frame_wait(t->tick, t->counter);
@@ -1502,8 +1502,14 @@ void sis_117b2_frame(const struct sis_117b2 *t)
     /* $11A8A pushes one bound and does not pop it until after the
      * builder, so both calls see it; only the PRNG reads it. */
     (void)sis_rand(t->rand_state, 0x100);
-    if (t->bt != NULL)
-        (void)sis_build(t->bt, t->list, at_u16(t->opt), at_b(t->buildb),
+    /* THE GATE MOVED FROM `bt` TO `pg`, because `bt` is gone:
+     * struct sis_btables held thirteen instruction operands and
+     * nothing a caller chooses. The page cursors are the thing a
+     * caller must still supply - they are POINTER CELLS the
+     * builder writes through - so a context without them is the
+     * one that cannot build. */
+    if (t->pg != NULL)
+        (void)sis_build(t->list, at_u16(t->opt), at_b(t->buildb),
                         t->pg, t->count);
     else
         sis_pend(t->pend, SIS_PEND_26F3E);

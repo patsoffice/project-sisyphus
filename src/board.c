@@ -1235,7 +1235,6 @@ const struct sis_11452 board_setupm = {
 
 /* The builder set board_rsp.c carries. board.c is where $117B2's
  * other sub-contexts live, so the references cross this way. */
-extern const struct sis_btables board_btables;
 extern const struct sis_bpage board_bpage[2];
 
 /* $117B2 is what the real cartridge runs as its main loop, and
@@ -1300,7 +1299,6 @@ static const struct sis_117b2 board_117b2 = {
     .setup = &board_setupm,
     .master = &board_master,
     .vstage = &board_vmode,
-    .bt = &board_btables,
     .pg = board_bpage,
     .list = (uint8_t *)0x4003BCu,
     .count = (uint16_t *)0x400406u,

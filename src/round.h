@@ -95,7 +95,8 @@ struct sis_round_prep {
     const struct sis_upreq *upreq;     /* $1344C */
     int *d6;                           /* the painter's carry-out */
     struct sis_setup *setup;           /* $259B4 */
-    const struct sis_btables *build;   /* $26F3E */
+    /* No `build`: sis_build takes no table context - all thirteen
+     * of its addresses are $26F3E's own operands. */
     const struct sis_ext_tables *ext;  /* $26F3E's extents tables */
     struct sis_bpage *pages;           /* $26F3E's two pages */
     uint8_t *list;                     /* $26F3E's queue */

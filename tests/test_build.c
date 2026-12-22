@@ -14,6 +14,11 @@
 
 static int failures = 0;
 
+/* The type-$29 wave records at +8, which $27EC4 reaches as the
+ * absolute $401658. This was `t.t1658` and `ct.t1658`, staged at
+ * $440 and $2200 - two addresses nothing reads. */
+#define BT_T29 0x401658u
+
 static void put16(uint8_t *mem, uint32_t off, uint16_t v)
 {
     mem[off] = (uint8_t)(v >> 8);
@@ -39,7 +44,11 @@ int main(void)
      * nosort = 1 - but the image has to carry it. .bss rather than
      * calloc so `sizeof mem` stays right; the single memset below is
      * bounded to the low region on purpose. */
-    static uint8_t mem[SIS_DLIST_ADDR + 0x40u];
+    /* PAST $401658, because none of $26F3E's thirteen addresses is
+     * a field any more: five ROM tables below $1F0BA, the page word,
+     * sis_cells, the HUD records and the type-$29 records - and the
+     * last four are work RAM. */
+    static uint8_t mem[0x402000u];
 #define B_MEMLOW 4096u
     /* Sized to survive a WRONG port, not just a right one. A
      * sprite whose count byte is 0 appends 256 times (the byte
@@ -63,7 +72,6 @@ int main(void)
      * writes through it, because it permutes the map's own queue. */
     static const uint8_t list[8] = { 1, 2, 3, 0, 4, 0xFF, 0xFF, 0xFF };
     struct sis_bpage pg[2];
-    struct sis_btables t;
     static const uint8_t erec[24] = {
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10,
@@ -152,7 +160,7 @@ int main(void)
     put16(mem, 0x250 + 0x20, 0x30);
     put32(mem, 0x250 + 0x5A, 0x454);
     put32(mem, 0x454, 0x300);
-    put32(mem, 0x280, 0x2C0);
+    put32(mem, SIS_EXTAB_T0F_ADDR, 0x2C0);
     put16(mem, 0x2C0 + 0x22, 0x10);
     put16(mem, 0x2C0 + 0x20, 0x20);
     put32(mem, 0x2C0 + 0x1C, 0x458);
@@ -160,17 +168,17 @@ int main(void)
     put16(mem, 0x2C0 + 0x26, 0x102);
     put16(mem, 0x2C0 + 0x28, 0x01);
     put16(mem, 0x2C0 + 0x2A, 0x02);
-    put16(mem, 0x400, 0x200);
-    put16(mem, 0x402, 0x300);
-    put16(mem, 0x408, 0x400);
+    put16(mem, SIS_CELLS_ADDR, 0x200);
+    put16(mem, SIS_CELLS_ADDR + 2u, 0x300);
+    put16(mem, SIS_CELLS_ADDR + 8u, 0x400);
     /* The type-0x29 sprite is reached through TWO loads
      * ($27EC4 then $27EC8), so this cell holds a pointer to a
      * pointer. Routing it through 0x430 to the same record at
      * 0x380 keeps the expected triplet unchanged. */
     put32(mem, 0x430, 0x380);
-    put32(mem, 0x440, 0x430);
-    put16(mem, 0x444, 0x20);
-    put16(mem, 0x446, 0x10);
+    put32(mem, BT_T29, 0x430);
+    put16(mem, BT_T29 + 4u, 0x20);
+    put16(mem, BT_T29 + 6u, 0x10);
     mem[0x300] = 4;
     mem[0x301] = 6;
     put32(mem, 0x308, 0x3A0);
@@ -199,18 +207,13 @@ int main(void)
     mem[0x3C4] = 0x02;
     mem[0x3C5] = 0x05;
 
-    memset(&t, 0, sizeof t);
-    /* No `.mem`: sis_build reads absolutely, so the image is named by
-     * sis_host_image below rather than by a struct field. */
+    /* NOTHING TO BUILD: sis_build takes no table context, so the
+     * image base below is the whole of the wiring. */
     /* The page word's cell. Every address field here is one the
      * caller picks, so this names a free slot in the image
      * rather than the board's own $4003B0. */
-    t.b0 = 0x700;
     /* t.idmap went with the field: both readers take $1F0E2 from the
      * map, and the entries are staged there above. */
-    t.f0ba = 0x280;
-    t.t1658 = 0x440;
-    t.ta09c = 0x400;
     /* STAGED IN THE IMAGE, because the tables hold addresses that
      * sis_extents reads through SIS_AT. The records and the entries
      * that name them go above everything this fixture already uses. */
@@ -232,15 +235,16 @@ int main(void)
      * chose pg[0]. */
     pg[1] = pg[0];
 
-    put16(mem, 0x700, 0x5A5A);
-    status = sis_build(&t, list, 0x08, 1, pg, &count);
+    put16(mem, SIS_PAGEWORD_ADDR, 0x5A5A);
+    status = sis_build(list, 0x08, 1, pg, &count);
     /* $26FD0 publishes the option word with bit 3 flipped, and
      * $287B6 forwards that to the $860000 video register - so
      * this is the write that actually flips the displayed page.
      * 0x08 ^ 8 is 0. */
-    if (mem[0x700] != 0 || mem[0x701] != 0) {
+    if (mem[SIS_PAGEWORD_ADDR] != 0 ||
+        mem[SIS_PAGEWORD_ADDR + 1u] != 0) {
         printf("FAIL page word: got %02x%02x want 0000\n",
-               mem[0x700], mem[0x701]);
+               mem[SIS_PAGEWORD_ADDR], mem[SIS_PAGEWORD_ADDR + 1u]);
         failures++;
     } else {
         printf("ok page word published\n");
@@ -317,9 +321,9 @@ int main(void)
 
         memcpy(sorted, seed, sizeof seed);
         count = 0;
-        (void)sis_build(&t, plain, 0x08, 1, pg, &count);
+        (void)sis_build(plain, 0x08, 1, pg, &count);
         count = 0;
-        (void)sis_build(&t, sorted, 0x08, 0, pg, &count);
+        (void)sis_build(sorted, 0x08, 0, pg, &count);
         for (i = 0; i < 8; ++i) {
             if (plain[i] != sorted[i]) {
                 moved = 1;
@@ -345,13 +349,15 @@ int main(void)
         int k;
 
         for (k = 0; k < 5; ++k) {
-            put16(mem, 0x700, 0x5A5A);
+            put16(mem, SIS_PAGEWORD_ADDR, 0x5A5A);
             count = 0;
-            (void)sis_build(&t, list, pw[k][0], 1, pg, &count);
-            if (((unsigned)mem[0x700] << 8 | mem[0x701]) !=
+            (void)sis_build(list, pw[k][0], 1, pg, &count);
+            if (((unsigned)mem[SIS_PAGEWORD_ADDR] << 8 |
+                 mem[SIS_PAGEWORD_ADDR + 1u]) !=
                 pw[k][1]) {
                 printf("FAIL page word %04x: got %02x%02x want %04x\n",
-                       pw[k][0], mem[0x700], mem[0x701], pw[k][1]);
+                       pw[k][0], mem[SIS_PAGEWORD_ADDR],
+                       mem[SIS_PAGEWORD_ADDR + 1u], pw[k][1]);
                 failures++;
             }
         }
@@ -379,7 +385,7 @@ int main(void)
         /* Past $1F0E2: the id map is read from the map now, not from
          * ct.idmap, so every image a builder runs over has to carry
          * it. The records it points at stay in the low region. */
-        static uint8_t d29[SIS_IDMAP_ADDR + 0x400u];
+        static uint8_t d29[0x402000u];
         static uint8_t w1658[0x40];
         static uint16_t cfa[64];
         static uint16_t cfe[64];
@@ -388,26 +394,22 @@ int main(void)
         static int16_t cib[64];
         static const uint8_t q29[4] = { 0, 0xFF, 0xFF, 0xFF };
         struct sis_bpage cp[2];
-        struct sis_btables ct;
         uint16_t cn = 0;
 
         memset(d29, 0, sizeof d29);
         memset(w1658, 0, sizeof w1658);
-        memset(&ct, 0, sizeof ct);
         /* A zeroed region of this fixture's own image, which is what
          * the zeroed w1658 array was. */
         sis_host_image = d29;
-        ct.b0 = 0x10;
-        ct.t1658 = 0x2200;
         /* id 0 names a type-0x29 record with index 0. At $1F0E2 now,
          * the id map's own address. */
         put32(d29, SIS_IDMAP_ADDR, 0x2100);
         d29[0x2100] = 0x29;
         d29[0x2101] = 0;
         /* row = t1658. Its coordinates sit past the pointer. */
-        put32(d29, 0x2200, 0x2300);
-        put16(d29, 0x2204, 0x0020);
-        put16(d29, 0x2206, 0x0020);
+        put32(d29, BT_T29, 0x2300);
+        put16(d29, BT_T29 + 4u, 0x0020);
+        put16(d29, BT_T29 + 6u, 0x0020);
         /* Two loads land on the record at 0x2400, whose sprite
          * data emits ONE entry. */
         put32(d29, 0x2300, 0x2400);
@@ -424,7 +426,7 @@ int main(void)
         cp[0].ib = cib;
         cp[1] = cp[0];
 
-        (void)sis_build(&ct, q29, 0x08, 1, cp, &cn);
+        (void)sis_build(q29, 0x08, 1, cp, &cn);
         if (cn != 1) {
             printf("FAIL 0x29 deref: got %u entries want 1\n", cn);
             failures++;
@@ -475,14 +477,14 @@ int main(void)
         mem[0x601] = 0;
 
         count = 0;
-        (void)sis_build(&t, without, 0x08, 1, pg, &count);
+        (void)sis_build(without, 0x08, 1, pg, &count);
         nb = count;
         memcpy(afa, fa, sizeof afa);
         memcpy(afe, fe, sizeof afe);
         memcpy(af6, f6, sizeof af6);
 
         count = 0;
-        (void)sis_build(&t, with_bad, 0x08, 1, pg, &count);
+        (void)sis_build(with_bad, 0x08, 1, pg, &count);
         na = count;
         for (k = 0; k < (int)nb; ++k) {
             if (afa[k] != fa[k] || afe[k] != fe[k] ||
@@ -519,7 +521,7 @@ int main(void)
      * words directly, with no sprite record to stage: the only
      * thing separating the two readings is the record address. */
     {
-        static uint8_t big[SIS_IDMAP_ADDR + 0x400u];
+        static uint8_t big[0x402000u];
         static uint16_t bfa[16];
         static uint16_t bfe[16];
         static uint16_t bf6[16];
@@ -534,11 +536,9 @@ int main(void)
          * that routine's own bead, not this one. */
         static uint8_t w098c[0x800];
         struct sis_bpage bp[2];
-        struct sis_btables bt;
         uint16_t bcount = 0;
 
         memset(big, 0, sizeof big);
-        memset(&bt, 0, sizeof bt);
         memset(w098c, 0, sizeof w098c);
         sis_host_image = big;
         /* One queue entry, id 0, whose record carries type 0x2A
@@ -546,16 +546,17 @@ int main(void)
         put32(big, SIS_IDMAP_ADDR, 0x80);
         big[0x80] = 0x2A;
         big[0x81] = 0x80;
-        bt.t098c = 0x1000;
-        bt.t0996 = 0x100A;
-        /* The real record, 0x600 BELOW t098c. */
-        put16(big, 0x0A00 + 6, 0x0040);
-        put16(big, 0x0A00 + 8, 0x0020);
-        big[0x0A0A] = 0;
+        /* The real record, 0x600 BELOW sis_hudrec: the index is
+         * $80 read SIGNED, so -128 * 12. The base was `bt.t098c`
+         * at $1000 and the +$A byte `bt.t0996` at $100A - one
+         * array under two fields, and now one address. */
+        put16(big, SIS_HUDREC_ADDR - 0x600u + 6u, 0x0040);
+        put16(big, SIS_HUDREC_ADDR - 0x600u + 8u, 0x0020);
+        big[SIS_HUDREC_ADDR - 0x600u + 0x0Au] = 0;
         /* The decoy, 0x600 above, with different coordinates. */
-        put16(big, 0x1600 + 6, 0x0005);
-        put16(big, 0x1600 + 8, 0x0007);
-        big[0x160A] = 0;
+        put16(big, SIS_HUDREC_ADDR + 0x600u + 6u, 0x0005);
+        put16(big, SIS_HUDREC_ADDR + 0x600u + 8u, 0x0007);
+        big[SIS_HUDREC_ADDR + 0x600u + 0x0Au] = 0;
         bp[0].fa = bfa;
         bp[0].fe = bfe;
         bp[0].f6 = bf6;
@@ -563,7 +564,7 @@ int main(void)
         bp[0].ib = bib;
         bp[1] = bp[0];
 
-        (void)sis_build(&bt, one, 0x08, 1, bp, &bcount);
+        (void)sis_build(one, 0x08, 1, bp, &bcount);
         /* y17 = word[h+6] + 0x0C = 0x4C, y14 = word[h+8] + 0x0B
          * = 0x2B, and the pen is (uint16_t)(-128 << 11) = 0. */
         if (bcount != 2) {
@@ -605,7 +606,7 @@ int main(void)
      * one at $2761A. The decoy c of 0 takes the append blocks
      * instead, so a wrong base changes the count as well. */
     {
-        static uint8_t img[SIS_IDMAP_ADDR + 0x400u];
+        static uint8_t img[0x402000u];
         static uint16_t cfa[64];
         static uint16_t cfe[64];
         static uint16_t cf6[64];
@@ -616,7 +617,6 @@ int main(void)
         static uint16_t afe[64];
         static uint16_t af6[64];
         struct sis_bpage cp[2];
-        struct sis_btables ct;
         uint16_t ca = 0;
         uint16_t cb = 0;
         uint16_t cc = 0;
@@ -625,12 +625,10 @@ int main(void)
         int same_ac = 1;
         int k;
 
-        memset(&ct, 0, sizeof ct);
         sis_host_image = img;
         memcpy(img + 0x900, erec, sizeof erec);
         put32(img, SIS_EXTAB_T1_ADDR, 0x900);
         put32(img, SIS_EXTAB_T1_ADDR + 4u, 0x900);
-        ct.b0 = 0x800;
         cp[0].fa = cfa;
         cp[0].fe = cfe;
         cp[0].f6 = cf6;
@@ -681,7 +679,7 @@ int main(void)
                 put16(img, 0x80 + 0x20, 0x0500);
             }
             count = 0;
-            (void)sis_build(&ct, one, 0x08, 1, cp, &count);
+            (void)sis_build(one, 0x08, 1, cp, &count);
             if (run == 0) {
                 ca = count;
                 memcpy(afa, cfa, sizeof afa);

@@ -1121,6 +1121,21 @@ CELLS = [
         "with a measurement, not a guess, if one turns up.",
     ),
     (
+        "sis_pageword",
+        0x4003B0,
+        2,
+        RAM,
+        "THE CELL THAT FLIPS THE DISPLAYED PAGE. $26FD0 stores the "
+        "option word XORed with 8 into it and $26FD6 reads it straight "
+        "back; $26E26 and $26E2C are the same write-then-read pair in "
+        "the cursor seed; and $287B6 and $288D8 are where $28788 "
+        "forwards it to the $860000 video register. Six references, "
+        "all six the instruction's own operand. "
+        "TWO NAMES BEFORE THIS ENTRY: `.b0` in struct sis_btables and "
+        "`.b0_addr` in struct sis_curseed, and display.h's own note "
+        "said they were one cell.",
+    ),
+    (
         "sis_access_idx_arg",
         0x400662,
         2,

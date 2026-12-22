@@ -405,7 +405,6 @@ static void t_desc(void)
 
 /* ---- $28CA6 and $11428 ------------------------------------- */
 
-static struct sis_btables bt;
 static struct sis_bpage pg[2];
 /* No `pal`: sis_palclear takes nothing. Note this fixture used to
    clear FOUR longs at a scratch address; the real routine clears 512
@@ -426,24 +425,10 @@ static int16_t bib[256];
  * here are about $28CA6's own loop, not about the builder. */
 static void fill_builder(void)
 {
-    memset(&bt, 0, sizeof bt);
     memset(pg, 0, sizeof pg);
     memset(qlist, 0xFF, sizeof qlist);
-    bt.b0 = M_SCRATCH;
     /* idmap went with the field: $1F0E2 is past MEM_BYTES and stays
      * calloc-zero, the same zeros M_SCRATCH gave it. */
-    bt.f006 = M_SCRATCH + 0x10u;
-    bt.f07a = M_SCRATCH + 0x10u;
-    bt.f096 = M_SCRATCH + 0x10u;
-    bt.f0ba = M_SCRATCH + 0x10u;
-    bt.f016 = M_SCRATCH + 0x10u;
-    bt.t1658 = M_SCRATCH + 0x10u;
-    bt.t098c = M_SCRATCH + 0x10u;
-    bt.t0996 = M_SCRATCH + 0x10u;
-    bt.ta09c = M_SCRATCH + 0x10u;
-    bt.r444a = M_SCRATCH + 0x10u;
-    bt.r444e = M_SCRATCH + 0x10u;
-    bt.r4452 = M_SCRATCH + 0x10u;
     pg[0].fa = bfa;
     pg[0].fe = bfe;
     pg[0].f6 = bf6;
@@ -460,7 +445,6 @@ static void fill_olist(void)
     olist.queue = M_QUEUE;
     olist.f3f0 = M_F3F0;
     olist.f39a = M_F39A;
-    olist.build = &bt;
     olist.pages = pg;
     olist.list = qlist;
     olist.count = &bcount;

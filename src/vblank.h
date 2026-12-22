@@ -553,7 +553,7 @@ struct sis_vblank {
 
     /* the display build, whose own entry takes its arguments
      * rather than reading them */
-    const struct sis_btables *bt;
+    /* No `bt`: sis_build takes no table context. */
     /* No `xt`: sis_build no longer takes one. */
     struct sis_bpage *pg;
     uint8_t *list;

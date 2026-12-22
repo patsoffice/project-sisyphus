@@ -44,39 +44,33 @@ void sis_emit_sprite(uint32_t spr, int16_t dx,
  * sprite's own address would be one load short. The
  * image must be writable: the pre-pass fills record extents in
  * place, exactly like the ROM slots. */
-struct sis_btables {
-    /* `mem` STOOD HERE. Every address the builder touches is
-     * absolute - record pointers out of the id map, the tables this
-     * struct names, the playfield - so it reads them through SIS_AT
-     * and the base is not a caller's to supply. */
-    /* The $4003B0 page word. $26FD0 stores the option word
-     * XORed with 8 here, and $287B6 forwards it to the $860000
-     * video register - so this is the cell that actually flips
-     * the displayed page, not just the one the builder renders
-     * into. Same cell sis_curseed's b0_addr names. */
-    uint32_t b0;
-    /* `idmap` was here - the $1F0E2 table that resolves a queue byte
-     * to its record. It had TWO READERS, this builder's emitter and
-     * sis_sort_by, and one cell with two readers is exactly what must
-     * not be half-pinned: the sort reads it from the map, so the
-     * emitter does too and the field is gone. board_rsp.c spelled it
-     * as a literal. */
-    /* No `eff6` or `effe`, for the reason struct sis_ext_tables gives:
-     * $1EFF6 and $1EFFE are sis_extab_t1 and sis_extab_t2, reached as
-     * instruction operands everywhere. */
-    uint32_t f006;
-    uint32_t f07a;
-    uint32_t f096;
-    uint32_t f0ba;
-    uint32_t f016;
-    uint32_t t1658;
-    uint32_t t098c;
-    uint32_t t0996;
-    uint32_t ta09c;
-    uint32_t r444a;
-    uint32_t r444e;
-    uint32_t r4452;
-};
+/* NO CONTEXT. struct sis_btables held thirteen addresses and $26F3E
+ * carries every one as its own instruction operand:
+ *
+ *   b0     $4003B0  sis_pageword     $26FD0 writes, $26FD6 reads
+ *   f006   $1F006   sis_extab_t4     $27AD4
+ *   f07a   $1F07A   sis_extab_t0e    $27BD0
+ *   f096   $1F096   sis_extab_t789   $28028, $2807E, $280D4
+ *   f0ba   $1F0BA   sis_extab_t0f    $2812A
+ *   f016   $1F016   sis_drivetab     $27A26 and five more
+ *   t1658  $401658  the type-$29 records at +8, $27EC4
+ *   t098c  $40098C  sis_hudrec       $27166's neighbour
+ *   t0996  $400996  the same records at +$A, $27166
+ *   ta09c  $400A9C  sis_cells        $2790E's base
+ *   r444a  $40044A  sis_drive_cursors[0]
+ *   r444e  $40044E  sis_drive_cursors[1]
+ *   r4452  $400452  sis_drive_cursors[2]
+ *
+ * EVERY NAME WAS ITS ADDRESS WITH THE PREFIX CHOPPED, and three of
+ * them were a second name for something already named: `b0` is the
+ * cell struct sis_curseed calls `b0_addr`, which this header's own
+ * note already said, and the r444 trio is one map table's three
+ * entries on its own four stride.
+ *
+ * `t0996` WAS `t098c` PLUS A DISPLACEMENT. Both name sis_hudrec's
+ * stride-12 records, one at the base and one at +$A, and the ROM has
+ * both as absolutes - so the pair is two readings of one array rather
+ * than two arrays, and a context could hold them inconsistently. */
 
 struct sis_bpage {
     uint16_t *fa;
@@ -120,11 +114,11 @@ struct sis_bpage {
  * records through $1A80A after looking each up in the $1F0E2
  * table, and swaps the two queue bytes when the compare reports
  * non-zero. */
-/* NO `xt`: sis_extents reads its nine tables where $1B12A does,
- * as its own instruction operands - see extents.h. */
-int sis_build(const struct sis_btables *t, const uint8_t *list,
-              unsigned opt_ae, int nosort,
-              const struct sis_bpage *pg,
-              uint16_t *count);
+/* NO TABLE CONTEXT AT ALL. `xt` was struct sis_ext_tables, for
+ * sis_extents, and `t` was struct sis_btables; between them they
+ * carried twenty-two addresses and every one is an instruction
+ * operand - see the note above and extents.h. */
+int sis_build(const uint8_t *list, unsigned opt_ae, int nosort,
+              const struct sis_bpage *pg, uint16_t *count);
 
 #endif
