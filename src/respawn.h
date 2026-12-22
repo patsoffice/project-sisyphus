@@ -216,7 +216,6 @@ struct sis_18cd2 {
  * flavor takes the direction word from rand(8) (-1) or
  * rand(2), and any other flavor is stored directly,
  * shifted up 11 (FUN_00018CD2). */
-void sis_18cd2(uint8_t *mem, int count, int flavor,
-               const struct sis_18cd2 *t);
+void sis_18cd2(int count, int flavor, const struct sis_18cd2 *t);
 
 #endif

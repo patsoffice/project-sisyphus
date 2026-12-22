@@ -45,34 +45,11 @@
  * to one load or store. All call sites pass the image base,
  * so the plain base-plus-offset forms audit the true
  * address with no pointer-form subtlety. */
-static inline uint16_t rsp_u16(const uint8_t *mem, uint32_t off)
-{
-    return rd_w(mem, off);
-}
-
-static inline int16_t rsp_s16(const uint8_t *mem, uint32_t off)
-{
-    return (int16_t)rd_w(mem, off);
-}
-
-static inline uint32_t rsp_u32(const uint8_t *mem, uint32_t off)
-{
-    return rd_l(mem, off);
-}
-
-static inline void rsp_put16(uint8_t *mem, uint32_t off, uint16_t v)
-{
-    wr_w(mem, off, v);
-}
-
-static inline void rsp_put32(uint8_t *mem, uint32_t off, uint32_t v)
-{
-    wr_l(mem, off, v);
-}
-
-/* The $1CC62 closure - sis_rcaba, rcaba_word and sis_rground - takes
- * no `mem` and reaches its 21 context cells through membus.h's at_*
- * accessors. The rest of this file still threads a base. */
+/* THE FIVE rsp_* WRAPPERS ARE GONE and so is the last `mem` in this
+ * file. They were rd_w/rd_l/wr_w/wr_l over a base-plus-offset pair,
+ * and every one of their call sites was reaching an ABSOLUTE address
+ * through a base the caller had threaded in. membus.h's at_* set says
+ * the same thing without the base. */
 
 /* THE LEVEL'S RESPAWN LIST, OUT OF OUR OWN DATA. sis_respawntab is a
  * C array of arrays now - see romdata.h - so this is an index and
@@ -807,8 +784,7 @@ void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t)
  * left, so sys1.ld deals these two a slice of the
  * first-pass slack. */
 SIS_PLACE(".text.atl")
-static void rsp_palfire(uint8_t *mem, const struct sis_18cd2 *t,
-                        uint16_t *state)
+static void rsp_palfire(const struct sis_18cd2 *t, uint16_t *state)
 {
     uint32_t out = t->pal;
     int i;
@@ -818,61 +794,62 @@ static void rsp_palfire(uint8_t *mem, const struct sis_18cd2 *t,
                                                      t->ptab0;
         uint32_t src = tab + (uint32_t)i * 12u;
 
-        rsp_put16(mem, out, 0xAFFFu);
-        rsp_put16(mem, out + 2u, 0xCFC0u);
-        rsp_put16(mem, out + 4u, rsp_u16(mem, src));
-        rsp_put16(mem, out + 6u, rsp_u16(mem, src + 2u));
-        rsp_put16(mem, out + 8u, rsp_u16(mem, src + 4u));
+        at_put16(out, 0xAFFFu);
+        at_put16(out + 2u, 0xCFC0u);
+        at_put16(out + 4u, at_u16(src));
+        at_put16(out + 6u, at_u16(src + 2u));
+        at_put16(out + 8u, at_u16(src + 4u));
         out += 0x20u;
     }
 }
 
 SIS_PLACE(".text.atl")
-void sis_18cd2(uint8_t *mem, int count, int flavor,
-               const struct sis_18cd2 *t)
+/* NO `mem`: every address here is a context field - the palette, the
+ * two palette tables, the random-state cell, the record array and the
+ * count byte - and all of them are absolute. */
+void sis_18cd2(int count, int flavor, const struct sis_18cd2 *t)
 {
-    uint16_t state = rsp_u16(mem, t->randst);
+    uint16_t state = at_u16(t->randst);
     uint32_t rec = t->arec;
     int i;
 
     if (flavor == -1)
-        rsp_palfire(mem, t, &state);
+        rsp_palfire(t, &state);
     for (i = 0; i < count; i++) {
         int16_t v;
 
-        rsp_put16(mem, rec,
-                  (uint16_t)(((uint16_t)sis_rand(&state, 0x100u) +
-                               0x24u) *
-                              0x10u));
-        rsp_put16(mem, rec + 2u,
-                  (uint16_t)(((uint16_t)sis_rand(&state, 0x80u) +
-                               0x30u) *
-                              0x10u));
+        at_put16(rec,
+                 (uint16_t)(((uint16_t)sis_rand(&state, 0x100u) +
+                              0x24u) *
+                             0x10u));
+        at_put16(rec + 2u,
+                 (uint16_t)(((uint16_t)sis_rand(&state, 0x80u) +
+                              0x30u) *
+                             0x10u));
         v = (int16_t)((int16_t)sis_rand(&state, 0x60u) - 0x30);
         if (v < 0)
             v = (int16_t)(v - 0x10);
         else
             v = (int16_t)(v + 0x10);
-        rsp_put16(mem, rec + 4u, (uint16_t)v);
+        at_put16(rec + 4u, (uint16_t)v);
         v = (int16_t)((int16_t)sis_rand(&state, 0x60u) - 0x30);
         if (v < 0)
             v = (int16_t)(v - 0x10);
         else
             v = (int16_t)(v + 0x10);
-        rsp_put16(mem, rec + 6u, (uint16_t)v);
+        at_put16(rec + 6u, (uint16_t)v);
         if (flavor < 0) {
             uint16_t bound = (flavor == -1) ? 8u : 2u;
 
-            rsp_put16(mem, rec + 8u,
-                      (uint16_t)((uint16_t)sis_rand(&state, bound)
-                                 << 11));
+            at_put16(rec + 8u,
+                     (uint16_t)((uint16_t)sis_rand(&state, bound)
+                                << 11));
         } else {
-            rsp_put16(mem, rec + 8u,
-                      (uint16_t)((uint16_t)flavor << 11));
+            at_put16(rec + 8u, (uint16_t)((uint16_t)flavor << 11));
         }
         sis_spawnrec(0x2C, i, &t->spawn);
         rec += 10u;
     }
-    rsp_put16(mem, t->randst, state);
-    mem[t->count] = (uint8_t)count;
+    at_put16(t->randst, state);
+    *SIS_AT(t->count) = (uint8_t)count;
 }

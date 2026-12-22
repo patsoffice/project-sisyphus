@@ -950,7 +950,7 @@ static void v_scatter(void)
     fresh();
     atl_scat_init(&t);
     put16(mem, A_RANDST, 0x1234);
-    sis_18cd2(mem, 2, 5, &t);
+    sis_18cd2(2, 5, &t);
     check(mem[A_COUNT] == 2, "s0 count");
     check(get16(mem, 0x2100) == 0x0BD0u, "s0 rec0 x");
     check(get16(mem, 0x2102) == 0x0920u, "s0 rec0 y");
@@ -970,7 +970,7 @@ static void v_scatter(void)
     put16(mem, A_PTAB1, 0x4444);
     put16(mem, A_PTAB1 + 2, 0x5555);
     put16(mem, A_PTAB1 + 4, 0x6666);
-    sis_18cd2(mem, 1, -1, &t);
+    sis_18cd2(1, -1, &t);
     check(mem[A_COUNT] == 1, "s1 count");
     check(get16(mem, 0x2200) == 0xAFFFu &&
           get16(mem, 0x2202) == 0xCFC0u, "s1 pal0");
@@ -980,7 +980,7 @@ static void v_scatter(void)
     fresh();
     atl_scat_init(&t);
     put16(mem, A_RANDST, 0x1234);
-    sis_18cd2(mem, 1, -2, &t);
+    sis_18cd2(1, -2, &t);
     check(get16(mem, A_PAL) == 0, "s2 pal");
     check(mem[A_COUNT] == 1, "s2 count");
 
@@ -988,7 +988,7 @@ static void v_scatter(void)
     fresh();
     atl_scat_init(&t);
     put16(mem, A_RANDST, 0x1234);
-    sis_18cd2(mem, 0, 5, &t);
+    sis_18cd2(0, 5, &t);
     check(mem[A_COUNT] == 0, "s3 count");
     check(get32(mem, 0x2100) == 0, "s3 untouched");
 

@@ -347,7 +347,7 @@ static void sis_11452_clear(const struct sis_11452 *t)
 
     sis_frame_wait(t->tick, t->counter);
     if (t->scatter != NULL)
-        sis_18cd2(mem, 3, -2, t->scatter);
+        sis_18cd2(3, -2, t->scatter);
     else
         sis_pend(t->pend, SIS_PEND_18CD2);
     if (t->hs != NULL)
@@ -1287,7 +1287,7 @@ void sis_18a88(const struct sis_18a88 *t)
     uint8_t *mem = t->mem;
     uint8_t p = 0;
 
-    sis_18cd2(mem, 0x1C, -1, t->scatter);
+    sis_18cd2(0x1C, -1, t->scatter);
     mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
     while ((int16_t)(int8_t)p != (int16_t)rd_w(mem, t->nplay)) {
         uint32_t s = t->slots + (uint32_t)p * 0xE2u;
