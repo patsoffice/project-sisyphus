@@ -749,7 +749,8 @@ struct sis_1464a {
     const struct bios_counter *ctr;
     /* No `lvl`: sis_lvltable takes the level and reads both of its
      * tables from the map, so there is no context to point at. */
-    const struct sis_armreset *arms;
+    /* No `arms`: sis_armreset takes nothing - every base is one
+     * of $10392's own immediates. */
     /* No `pal`: sis_palclear takes nothing, like the ROM's $121A6. */
     const struct sis_28580 *desc;
     const struct sis_boot *boot;

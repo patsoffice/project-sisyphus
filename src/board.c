@@ -243,16 +243,6 @@ static struct bios_vmode board_vmode;
  * shares with the script interpreter. See board.h. */
 static const struct sis_13068 board_drive = BOARD_DRIVE;
 
-static const struct sis_armreset board_arms = {
-    /* The six arm-record arrays, contiguous and in the order
-     * $10392 walks them. */
-    .f0ba = 0x4019F8u,
-    .f096 = 0x401890u,
-    .f07a = 0x401482u,
-    .f006 = B_FOES,
-    .effe = 0x4009A4u,
-    .f016 = SIS_CELLS_ADDR
-};
 
 /* board_pal was here: an image, B_PALETTE and a count of 512. All
  * three are sis_palette in the generated map now, and sis_palclear
@@ -307,10 +297,10 @@ static const struct sis_1464a board_cold = {
     &sis_board_pending, &board_blit, &board_vmode,
     &board_reg, &board_dereg, &board_ctr,
     /* board_lvl was the entry before board_arms, matching the `lvl`
-     * field removed from struct sis_1464a. A POSITIONAL list and a
+     * field removed from struct sis_1464a, and board_arms has now
+     * followed it - sis_armreset takes nothing. A POSITIONAL list and a
      * struct have to be kept in step by hand: drop one without the
      * other and every field after it shifts silently. */
-    &board_arms,
     &board_desc, &board_boot,
     (volatile uint8_t *)B_TICK, (volatile uint8_t *)B_HEART
 };

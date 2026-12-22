@@ -611,7 +611,7 @@ void sis_1464a(const struct sis_1464a *t)
 
     sis_irq_unmask();
     *SIS_AT(t->f3f0) = (uint8_t)(at_b(t->f3f0) + 1u);
-    sis_armreset(t->arms);
+    sis_armreset();
 
     /* $01477A: a negative byte skips the whole block. */
     we = (int8_t)at_b(t->we);

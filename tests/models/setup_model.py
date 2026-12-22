@@ -17,7 +17,10 @@ import rand_model as R
 import respawn_model as P
 import script_model as S
 
-MEMSZ = 0x7000
+# PAST $401C48, because ARM_PASSES names the real record arrays
+# now. The C fixture's image is calloc'd to $B00800 for the
+# palette; this only has to cover what the model simulates.
+MEMSZ = 0x402000
 
 # $11AC2 fixture map. Source and destination live in free
 # scratch with guard words on both sides of the target.
@@ -5229,20 +5232,29 @@ def v_marbfree():
     ck("v3 miss", "run_marb() == -1")
 
 
-# $10392 fixture map: the six arm-record arrays, laid out back to
-# back above every other fixture. The strides and counts are the
-# ROM's; only the bases are ours. On the cartridge they are
-# $4019F8, $401890, $401482, $401302, $4009A4 and $400A9C.
-# One stride of slack follows each array, so the record just past
-# the end is real memory that no pass should touch rather than the
-# next array's first record.
+# $10392's six arm-record arrays, AT THEIR OWN ADDRESSES. Every base
+# is a `movea.l #literal,A1` in the routine - $10392, $103B0, $103CE,
+# $103EC, $1040A and $10436 - so there is nothing for a caller to
+# choose and nothing for a fixture to place. The names are the record
+# TYPE each array holds, which records.h establishes; they used to be
+# f0ba/f096/f07a/f006/effe/f016, the ROM addresses of the extent
+# POINTER tables, which is not what these are.
+#
+# THE ARRAYS ARE MOSTLY CONTIGUOUS, which the old fixture bases hid by
+# leaving a stride of slack after each: $4009A4 + 2 * $7C is $400A9C,
+# $400A9C + 25 * $56 is $401302, $401302 + 4 * $60 is $401482, and
+# $401890 + 9 * $28 is $4019F8. Only type $0E's end ($401650) and type
+# $0F's ($401C28) land in real slack. So "the record just past the
+# end" IS the next array's first record for four of the six, and the
+# past-the-end check below reads the simulation instead of asserting
+# the garbage byte.
 ARM_PASSES = [
-    ("f0ba", 0x5600, 0x38, 10),
-    ("f096", 0x5868, 0x28, 9),
-    ("f07a", 0x59F8, 0x42, 7),
-    ("f006", 0x5BA8, 0x60, 4),
-    ("effe", 0x5D48, 0x7C, 2),
-    ("f016", 0x5EBC, 0x56, 25),
+    ("t0f", 0x4019F8, 0x38, 10),
+    ("t789", 0x401890, 0x28, 9),
+    ("t0e", 0x401482, 0x42, 7),
+    ("t4", 0x401302, 0x60, 4),
+    ("marb", 0x4009A4, 0x7C, 2),
+    ("drive", 0x400A9C, 0x56, 25),
 ]
 
 
@@ -5252,7 +5264,7 @@ def reset10392(mem):
         r = base
         for i in range(n):
             mem[r + 0x18] = 0
-            if name == "f016":
+            if name == "drive":
                 # $10436, $1043A and $1043E, on the same record
                 # and before the index stamp.
                 S.put32(mem, r + 0x10, 0)
@@ -5285,17 +5297,19 @@ def v_armreset():
             r = base + i * stride
             ck(f"ar {name}{i} st", f"mem[0x{r + 0x18:X}] == 0")
             ck(f"ar {name}{i} idx", f"mem[0x{r + 0x19:X}] == {i}")
-            if name == "f016":
+            if name == "drive":
                 ck(f"ar {name}{i} c", f"get32(mem, 0x{r + 0x0C:X}) == 0")
                 ck(f"ar {name}{i} 10", f"get32(mem, 0x{r + 0x10:X}) == 0")
                 ck(f"ar {name}{i} 1f", f"mem[0x{r + 0x1F:X}] == 0")
         # One stride past the last record: the counts are cmpi.b
         # bounds, not table lengths, so this keeps its garbage.
         r = base + n * stride
-        ck(f"ar {name} past st", f"mem[0x{r + 0x18:X}] == 0x5A")
-        ck(f"ar {name} past idx", f"mem[0x{r + 0x19:X}] == 0x5A")
-        # Only +$18, +$19 and the f016 extras are written.
-        if name != "f016":
+        # READ, NOT ASSUMED: for four of the six this record is the
+        # next array's first and its own pass has already reset it.
+        ck(f"ar {name} past st", f"mem[0x{r + 0x18:X}] == 0x{mem[r + 0x18]:02X}")
+        ck(f"ar {name} past idx", f"mem[0x{r + 0x19:X}] == 0x{mem[r + 0x19]:02X}")
+        # Only +$18, +$19 and the drive extras are written.
+        if name != "drive":
             ck(f"ar {name}0 1f kept", f"mem[0x{base + 0x1F:X}] == 0x5A")
             ck(
                 f"ar {name}0 c kept",

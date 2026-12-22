@@ -83,7 +83,7 @@ struct sis_round_prep {
     struct bios_blit *blit;
     /* The leaves, in call order. */
     /* No `pal`: sis_palclear takes nothing, like $121A6. */
-    const struct sis_armreset *arm;    /* $10392 */
+    /* No `arm`: sis_armreset takes nothing. */
     struct sis_wordcopy *wcopy;        /* $11AC2 */
     const struct sis_144e4 *trans;     /* $144E4 */
     const struct sis_12fd0 *helper;    /* $12FD0 */

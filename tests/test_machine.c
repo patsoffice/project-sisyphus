@@ -2853,7 +2853,6 @@ static void t_1101e(void)
 #define J_SNDLAT (J_CELLS + 0x78u)
 
 static struct sis_1464a jctx;
-static struct sis_armreset jarms;
 static struct bios_vmode jvmode;
 static struct sis_boot jboot;
 
@@ -2893,14 +2892,7 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
     put32(J_HICTL, J_HIBLK);
     mem[J_HIBLK + 30u] = firstheld != 0 ? 0x11 : 0;
 
-    memset(&jarms, 0, sizeof jarms);
     sis_host_image = mem;
-    jarms.f0ba = J_ARMS;
-    jarms.f096 = J_ARMS + 0x300u;
-    jarms.f07a = J_ARMS + 0x500u;
-    jarms.f006 = J_ARMS + 0x700u;
-    jarms.effe = J_ARMS + 0x900u;
-    jarms.f016 = J_ARMS + 0xA00u;
 
     memset(&jboot, 0, sizeof jboot);
     jboot.opt = J_CELLS + 0x7Cu;
@@ -2956,7 +2948,6 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
     jctx.reg = &rctx;
     jctx.dreg = &mdreg;
     jctx.ctr = &kctx;
-    jctx.arms = &jarms;
     jctx.desc = &desc;
     jctx.boot = &jboot;
     jctx.tick = &tick;

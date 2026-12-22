@@ -193,20 +193,39 @@ void sis_slotreset(void)
     *SIS_AT(SIS_RAM_654_ADDR + 4u) = 0;
 }
 
+/* THE SIX RECORD ARRAYS, NAMED FOR WHAT THEY HOLD. Every one is a
+ * `movea.l #literal,A1` in $10392 - $10392, $103B0, $103CE, $103EC,
+ * $1040A and $10436 - so none was ever a caller's, and records.h's own
+ * header already lists all six with these strides. They were
+ * f0ba/f096/f07a/f006/effe/f016, which are $1F0BA, $1F096, $1F07A,
+ * $1F006, $1EFFE and $1F016 with the prefix chopped: SIX NAMES FOR THE
+ * WRONG ADDRESSES. Those are the extent POINTER tables in ROM; these
+ * are the RECORDS they point at, in work RAM.
+ *
+ * FLAT LITERALS AND NOT `SIS_CELLS_ADDR + off`, even though four of
+ * them fall inside sis_cells: the ROM spells each as a whole address
+ * and a derived base is how a fixture ends up staging somewhere the
+ * machine never reads. */
+#define ARM_T0F_RECS 0x4019F8u    /* ten on a $38 stride */
+#define ARM_T789_RECS 0x401890u   /* nine on a $28 */
+#define ARM_T0E_RECS 0x401482u    /* seven on a $42, the acid pools */
+#define ARM_T4_RECS 0x401302u     /* four on a $60 */
+#define ARM_MARB_RECS SIS_MARBREC_ADDR  /* two on a $7C */
+#define ARM_DRIVE_RECS SIS_CELLS_ADDR   /* 25 on a $56 */
+
 /* Display-arm record reset (FUN_00010392): six passes, each
  * clearing a record's status byte at +0x18 and stamping its own
- * index at +0x19. The bases are the same six arm-record arrays
- * $26F3E dispatches through, which is why the fields carry the
- * sis_btables names; the strides and counts below are the ROM's
+ * index at +0x19. The strides and counts below are the ROM's
  * own, read off $103A0, $103BE, $103DC, $103FA, $10418 and
  * $10444 and their cmpi.b bounds. The last pass also clears the
  * +0x0C and +0x10 longs and the +0x1F byte ($1043A, $10436 and
  * $1043E), before the index stamp, on the same record. */
 SIS_PLACE(".text.setup")
-void sis_armreset(const struct sis_armreset *t)
+void sis_armreset(void)
 {
-    const uint32_t base[6] = {
-        t->f0ba, t->f096, t->f07a, t->f006, t->effe, t->f016
+    static const uint32_t base[6] = {
+        ARM_T0F_RECS, ARM_T789_RECS, ARM_T0E_RECS,
+        ARM_T4_RECS, ARM_MARB_RECS, ARM_DRIVE_RECS
     };
     /* The $60 entry is the actor struct's own size rather than a
      * fourth spelling of it: records.h asserts that against the

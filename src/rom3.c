@@ -1898,30 +1898,24 @@ __attribute__((section(".rom3_shim"))) void rom3_286ee(uint32_t wordaddr,
  * there are SIX arrays, the sixth being $400A9C on a $56 stride with
  * 25 records.
  *
- * NO ARGUMENTS AT ALL. The ROM's entry takes none and every base is
- * one of its own immediates, so the context is six addresses and the
- * shim is a bare call.
+ * NO ARGUMENTS AT ALL, and now that is true of the port too. The
+ * ROM's entry takes none and every base is one of its own immediates,
+ * so there was nothing for rom3_arms and board_arms to carry.
  *
- * THE FIELD NAMES ARE BORROWED AND MISLEADING, which board.c has
- * too: f0ba, f096, f07a, f006, effe and f016 are named for the
- * EXTENT TABLES in ROM, but they hold the RECORD ARRAY bases in work
- * RAM that those tables point at. Kept as they are so this and
- * board_arms stay one transcription rather than two spellings.
+ * THE FIELD NAMES WERE BORROWED AND MISLEADING, and this note said so
+ * while keeping them: f0ba, f096, f07a, f006, effe and f016 are named
+ * for the EXTENT TABLES in ROM, and they held the RECORD ARRAY bases
+ * in work RAM that those tables point at. "Kept as they are so this
+ * and board_arms stay one transcription rather than two spellings" was
+ * the reason; one transcription of six wrong names is still six wrong
+ * names, and slots.c names each array for the record type it holds.
  *
  * THE ORDER IS THE ROM'S, largest stride last, and the arrays are
  * contiguous: $400A9C plus 25 * $56 is exactly $401302. */
-static const struct sis_armreset rom3_arms = {
-    .f0ba = 0x4019F8u, /* 10 on $38 */
-    .f096 = 0x401890u, /* 9 on $28 */
-    .f07a = 0x401482u, /* 7 on $42, the acid pools */
-    .f006 = 0x401302u, /* 4 on $60 */
-    .effe = SIS_MARBREC_ADDR, /* 2 on $7C */
-    .f016 = SIS_CELLS_ADDR    /* 25 on $56 */
-};
 
 __attribute__((section(".rom3_shim"))) void rom3_10392(void)
 {
-    sis_armreset(&rom3_arms);
+    sis_armreset();
 }
 
 /* $25B40: seed a slot's windrose.

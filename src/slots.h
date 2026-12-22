@@ -2023,16 +2023,13 @@ void sis_setup(struct sis_setup *t);
  * caller's - and each base is an absolute address in mem, the
  * cartridge values being $4019F8, $401890, $401482, $401302,
  * $4009A4 and $400A9C. */
-struct sis_armreset {
-    /* No `mem`: every address below is absolute. */
-    uint32_t f0ba;
-    uint32_t f096;
-    uint32_t f07a;
-    uint32_t f006;
-    uint32_t effe;
-    uint32_t f016;
-};
-
-void sis_armreset(const struct sis_armreset *t);
+/* NO CONTEXT. struct sis_armreset held the six array bases and every
+ * one is a `movea.l #literal,A1` in the routine, so there was nothing
+ * for a caller to choose. Its field names were worse than useless:
+ * f0ba, f096, f07a, f006, effe and f016 are the ROM addresses of the
+ * extent POINTER tables, and these six are the work-RAM RECORDS those
+ * tables point at - six names for the wrong addresses. slots.c names
+ * them for the record type each array holds. */
+void sis_armreset(void);
 
 #endif

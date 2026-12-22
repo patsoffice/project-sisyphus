@@ -37,7 +37,7 @@ void sis_round_prep(const struct sis_round_prep *t)
 
     sis_palclear();
     sis_283c2();
-    sis_armreset(t->arm);
+    sis_armreset();
 
     /* $10530 to $105B2. D0 is cleared as a BYTE at $10530 and
      * again at $1054C, and $1053E widens it in between, so the
