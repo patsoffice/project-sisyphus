@@ -34,15 +34,15 @@ const struct sis_respawn sis_board_respawn = {
     .scr_faa = 0x20FAAu, /* diff_25c74 ($25DA2) */
     .scr_fb6 = 0x20FB6u, /* $260A0 diff_25fc2 */
     .scr_15f = 0x215F6u, /* $26050 diff_25fc2 */
-    .base0 = 0x400018u, /* $25FD0 player slot base */
-    .q3bc = 0x4003BCu, /* $18F52 queue */
-    .t1e2 = 0x1F0E2u, /* $18F70 entry table */
-    .dis = 0x4003B8u, /* $158B0 */
-    .latch = 0x401C48u, /* stand-in; see a40 above */
-    .g462 = 0x400462u, /* $25928 diff_2591a */
-    .g466 = 0x400466u, /* $25936 */
-    .g472 = 0x400472u, /* $25966 move byte */
-    .tab1e = 0x1EF1Au, /* $262EE state-indexed table */
+    .base0 = SIS_SLOTS_ADDR, /* $25FD0 player slot base */
+    .q3bc = SIS_DLIST_ADDR, /* $18F52 queue */
+    .t1e2 = SIS_IDMAP_ADDR, /* $18F70 entry table */
+    .dis = SIS_SND_DISABLE_ADDR, /* $158B0 */
+    .latch = SIS_SND_LATCH_ADDR, /* stand-in; see a40 above */
+    .g462 = SIS_RESPAWN_X_ADDR, /* $25928 diff_2591a */
+    .g466 = SIS_RESPAWN_Y_ADDR, /* $25936 */
+    .g472 = SIS_RESPAWN_ATTR_ADDR, /* $25966 move byte */
+    .tab1e = SIS_RESPAWNTAB_ADDR, /* $262EE state-indexed table */
     .d3f4 = 0x1D3F4u, /* $25B52 windrose table */
     .d3fc = 0x1D3FCu, /* $25B66 windrose table */
     /* `.disp` STOOD HERE. sis_rbab2 was its last reader and the
@@ -53,21 +53,21 @@ const struct sis_respawn sis_board_respawn = {
     .g694 = 0x400694u, /* $1BADE third publish word */
     .g696 = 0x400696u, /* $1B9EA */
     .g698 = 0x400698u, /* $1B9E4 */
-    .h97e = 0x40097Eu, /* $1BA40 */
-    .state = 0x400394u, /* $262E4 diff_13966 */
-    .win = 0xA00000u, /* $1CB36 video-plus-table base */
-    .extb = 0x400478u, /* $1CB04 extent words */
-    .t65a = 0x40065Au, /* $1CB5A pointer cell, derefed */
-    .ed0a = 0x1ED0Au, /* $1CB40 */
-    .eb3a = 0x1EB3Au, /* $1CB30 */
+    .h97e = SIS_H97E_ADDR, /* $1BA40 */
+    .state = SIS_LEVEL_ADDR, /* $262E4 diff_13966 */
+    .win = SIS_PLAYFIELD_ADDR, /* $1CB36 video-plus-table base */
+    .extb = SIS_REFS_ADDR, /* $1CB04 extent words */
+    .t65a = SIS_TSEARCH_BOUNDS_ADDR, /* $1CB5A pointer cell, derefed */
+    .ed0a = SIS_RSHIFT_ADDR, /* $1CB40 */
+    .eb3a = SIS_RWINDOW_ADDR, /* $1CB30 */
     /* $1CB50 folds +$2C off ed0a; no C reader. */
     .ed36 = 0x1ED36u,
-    .ed62 = 0x1ED62u, /* $1CACA */
-    .t76e = 0x40076Eu, /* $1CBC4 */
-    .stp0 = 0x24B3Au, /* $1CAF4 base table */
-    .stp1 = 0x24B4Cu, /* $1CB00 +$12 parity arm */
+    .ed62 = SIS_RBIAS_ADDR, /* $1CACA */
+    .t76e = SIS_RLINKS_ADDR, /* $1CBC4 */
+    .stp0 = SIS_RSTEP0_ADDR, /* $1CAF4 base table */
+    .stp1 = SIS_RSTEP1_ADDR, /* $1CB00 +$12 parity arm */
     .outb = 0x401C28u, /* $1CABE output block */
-    .pib = 0x400474u, /* $1CAC4 pi cell, derefed */
+    .pib = SIS_LVLREC_ADDR, /* $1CAC4 pi cell, derefed */
     .g6a2 = 0x4006A2u, /* $1CC98 */
     .g6a4 = 0x4006A4u, /* $1CC76 */
     .g6a6 = 0x4006A6u, /* $1CC70 */
@@ -78,10 +78,10 @@ const struct sis_respawn sis_board_respawn = {
     .c36 = 0x401C36u,
     .c2c = 0x401C2Cu,
     .m69e = 0x40069Eu, /* $1CCE0 muls; +2 is $4006A0 */
-    .idx = 0x40046Au, /* $17CC8 diff_prox */
-    .r2b = 0x4009A4u, /* $17DB8 marble records */
+    .idx = SIS_PROX_IDX_ADDR, /* $17CC8 diff_prox */
+    .r2b = SIS_MARBREC_ADDR, /* $17DB8 marble records */
     .r3b = 0x401302u, /* $17E8C foe records */
-    .nslots = 0x400396u, /* $17DAE count word */
+    .nslots = SIS_NSLOTS_ADDR, /* $17DAE count word */
     /* `.kill` STOOD HERE WITH SEVEN WIRED ADDRESSES and is gone, one
      * field at a time rather than all at once. `.clear` and `.grant`
      * went first, as arguments. `.q`, `.t1`, `.accflag`, `.t2` and
@@ -93,20 +93,20 @@ const struct sis_respawn sis_board_respawn = {
     .req = {.state = 0x400394u, /* $1397C diff_13966 */
             .flags = 0x40076Au, /* $1396E once-flags */
             .timer = 0x400768u, /* $13A0C entry timer */
-            .rec = 0x400A9Cu, /* $13A1C 25 stride-$56 */
+            .rec = SIS_CELLS_ADDR, /* $13A1C 25 stride-$56 */
             .rstab = 0x1EF42u, /* $13A6E class sound table */
             .scr0b = 0x1D766u, /* $13A48 flavor $0B */
             .scr0d = 0x1D7ACu, /* $13A58 flavor $0D */
             .script = {.rom0 = 0x20C14u, /* $12954 anim base */
-                       .dis = 0x4003B8u,
-                       .latch = 0x401C48u,
-                       .cnt75c = 0x40075Cu, /* $129D6 flavor-6 */
-                       .clr75e = 0x40075Eu, /* $129D0 */
-                       .base = 0x400018u, /* $12AE6 */
-                       .nslots = 0x400396u, /* $12B4C */
+                       .dis = SIS_SND_DISABLE_ADDR,
+                       .latch = SIS_SND_LATCH_ADDR,
+                       .cnt75c = SIS_RECCOUNT_ADDR, /* $129D6 flavor-6 */
+                       .clr75e = SIS_RAM_75E_ADDR, /* $129D0 */
+                       .base = SIS_SLOTS_ADDR, /* $12AE6 */
+                       .nslots = SIS_NSLOTS_ADDR, /* $12B4C */
                        .stab = 0x1EF5Au, /* $12D1C opcode $12 */
-                       .w44a = 0x40044Au, /* $129F0 flavor-3 */
-                       .w456 = 0x400456u, /* $129FA */
+                       .w44a = SIS_DRIVE_CURSORS_ADDR, /* $129F0 flavor-3 */
+                       .w456 = SIS_DRIVE_COUNTS_ADDR, /* $129FA */
                        .w44e = 0x40044Eu, /* $12A02 */
                        .w458 = 0x400458u, /* $12A0C */
                        .w452 = 0x400452u, /* $12A14 */
@@ -124,8 +124,8 @@ const struct sis_respawn sis_board_respawn = {
                         * $18F70. sis_recctl reads them out of the
                         * map now. */
             .sp3 = {.lvl = 0x400394u, /* $186BE gates on 3 */
-                    .slots = 0x400018u, /* $186C8 */
-                    .nslots = 0x400396u, /* $18700 */
+                    .slots = SIS_SLOTS_ADDR, /* $186C8 */
+                    .nslots = SIS_NSLOTS_ADDR, /* $18700 */
                     .t6 = 0x243E6u, /* $1872C */
                     .t7 = 0x242C6u, /* $18748 */
                     .t8 = 0x24406u, /* $1876E */
@@ -133,10 +133,10 @@ const struct sis_respawn sis_board_respawn = {
                     .t11 = 0x2444Eu, /* $18798 */
                     .t9b = 0x243F6u, /* $187B8 */
                     .rec = 0x401650u, /* $18714/$187D0 36x$10 */
-                    .q = 0x4003BCu, /* $18F52 */
-                    .t1 = 0x1F0E2u, /* $18F70 */
+                    .q = SIS_DLIST_ADDR, /* $18F52 */
+                    .t1 = SIS_IDMAP_ADDR, /* $18F70 */
                     /* `.disp` went with sis_pubrec's argument. */
-                    .go = 0x400760u, /* $186B0 */
+                    .go = SIS_RAM_760_ADDR, /* $186B0 */
                     .go64 = 0x400764u, /* $186B6 */
                     .rng = 0x4003A6u}}, /* $13AA2 */
 };

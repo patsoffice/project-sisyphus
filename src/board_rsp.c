@@ -40,9 +40,9 @@
 #include "collide.h"
 
 const struct sis_19baa board_19baa = {
-    .lvl = 0x400394u, /* $19BB0 gates the whole worker on 4 */
+    .lvl = SIS_LEVEL_ADDR, /* $19BB0 gates the whole worker on 4 */
     .gate762 = 0x400762u, /* $19BBA planter gate byte */
-    .lo10 = 0x400010u, /* $19BC2 low-bits long, & 7 */
+    .lo10 = SIS_RAM_010_ADDR, /* $19BC2 low-bits long, & 7 */
     /* No `.rec` here or in `.a40`: $19BD4 and $19A48 both named the ten
      * stride-$38 records at $4019F8, and the walks reach them. */
     .a40 = {
@@ -51,11 +51,11 @@ const struct sis_19baa board_19baa = {
         .e42 = {.sight = &sis_board_sight},
         /* `.spawn` STOOD HERE with five addresses, three of them
          * $18E6C's own operands and two bounds it computes. */
-        .dis = 0x4003B8u, /* $158AC disable word */
+        .dis = SIS_SND_DISABLE_ADDR, /* $158AC disable word */
         /* Board-owned stand-in; ROM calls $23C directly. */
         .latch = SIS_SND_LATCH_ADDR,
         .pairs = 0x244F6u, /* $19A52 pair table, 5 pairs */
-        .box = 0x1F0BAu, /* $19AAC record-pointer table */
+        .box = SIS_EXTAB_T0F_ADDR, /* $19AAC record-pointer table */
         .snd = 0x24500u, /* $19B76 class sound table */
     },
     /* `.pub` STOOD HERE, a struct sis_1bb08 of $400690, $400692 and
@@ -65,9 +65,9 @@ const struct sis_19baa board_19baa = {
      * is nobody's to supply any more. */
     .ground = &sis_board_respawn,
     .e42 = {.sight = &sis_board_sight},
-    .unq = 0x4003BCu, /* $18F52 */
-    .unt1 = 0x1F0E2u, /* $18F70 */
-    .randcell = 0x4003A6u, /* $13AA2/$13AC2 */
+    .unq = SIS_DLIST_ADDR, /* $18F52 */
+    .unt1 = SIS_IDMAP_ADDR, /* $18F70 */
+    .randcell = SIS_RNG_ADDR, /* $13AA2/$13AC2 */
 };
 
 /* ---- $158CC's marble walk ---- */
@@ -110,7 +110,7 @@ const struct sis_158cc board_158cc = {
     /* No `.marb`: $158CE's $4009A4 is sis_marbrec, and the walk reaches
      * its two records rather than being handed the base. */
     .mv = {
-        .wbase = 0x400018u,  /* $18444 walks the PLAYER slots */
+        .wbase = SIS_SLOTS_ADDR,  /* $18444 walks the PLAYER slots */
         /* A VALUE where the ROM reads w($400396). The struct
          * takes a count rather than a cell, so a one-player
          * game walks one extra record here; that record is dead
@@ -191,13 +191,13 @@ static const struct sis_150d0 board_foepack = {
  * now; there is no pointer to wire, nothing optional, and nothing to
  * count. */
 const struct sis_foestep board_foestep = {
-    .slots = 0x400018u, /* harvest: the player table */
-    .count = 0x400396u, /* harvest */
+    .slots = SIS_SLOTS_ADDR, /* harvest: the player table */
+    .count = SIS_NSLOTS_ADDR, /* harvest */
     .avail = 0x400397u, /* the byte beside it */
     .foes = 0x401302u,  /* harvest, and $1493C's own literal */
-    .sdis = 0x4003B8u,  /* $158B0 disable word */
+    .sdis = SIS_SND_DISABLE_ADDR,  /* $158B0 disable word */
     .slatch = SIS_SND_LATCH_ADDR, /* stand-in */
-    .lvl = 0x400394u,
+    .lvl = SIS_LEVEL_ADDR,
     .none = 0u,         /* sis_waynear ignores it */
     .rsp = board_19baa.ground
     /* `.d` AND `.declined` STOOD HERE. See the note above: the one
@@ -208,7 +208,7 @@ const struct sis_foestep board_foestep = {
 
 const struct sis_foetick board_foetick = {
     .step = &board_foestep,
-    .tab = 0x2255Au,   /* UNCONFIRMED by harvest: the chase path */
+    .tab = SIS_FOEHOP_ADDR,   /* UNCONFIRMED by harvest: the chase path */
     .savex = 0x400684u, /* UNCONFIRMED: same path */
     .savey = 0x400688u, /* UNCONFIRMED: same path */
     .pack = &board_foepack
@@ -248,20 +248,20 @@ struct sis_251de_calls sis_board_251de_calls;
  * The award tables are the ones board_19baa's kill block
  * already names. */
 const struct sis_251de board_251de = {
-    .slots = 0x400018u,   /* harvest */
-    .nplay = 0x400396u,   /* harvest */
-    .level = 0x400394u,   /* harvest */
-    .state = 0x400390u,   /* $253A6, the game-over word */
-    .scrollx = 0x400462u, /* $252AA */
-    .scrolly = 0x400466u, /* $252B8 */
+    .slots = SIS_SLOTS_ADDR,   /* harvest */
+    .nplay = SIS_NSLOTS_ADDR,   /* harvest */
+    .level = SIS_LEVEL_ADDR,   /* harvest */
+    .state = SIS_MASTER_ADDR,   /* $253A6, the game-over word */
+    .scrollx = SIS_RESPAWN_X_ADDR, /* $252AA */
+    .scrolly = SIS_RESPAWN_Y_ADDR, /* $252B8 */
     .g696 = 0x400696u,    /* $252CE */
     .g698 = 0x400698u,    /* $252C8 */
-    .f472 = 0x400472u,    /* $252E8 */
-    .snd_dis = 0x4003B8u,
-    .snd_latch = 0x401C48u,
-    .accflag = 0x40039Cu, /* $2861C, as the kill block has it */
-    .awtab2 = 0x23CD4u,   /* $285C2 award deltas */
-    .awtab3 = 0x23CF6u,   /* $285DE award longs */
+    .f472 = SIS_RESPAWN_ATTR_ADDR,    /* $252E8 */
+    .snd_dis = SIS_SND_DISABLE_ADDR,
+    .snd_latch = SIS_SND_LATCH_ADDR,
+    .accflag = SIS_SCORE_REQUEST_ADDR, /* $2861C, as the kill block has it */
+    .awtab2 = SIS_AWARDDELTA_ADDR,   /* $285C2 award deltas */
+    .awtab3 = SIS_AWARDLONG_ADDR,   /* $285DE award longs */
     /* .arm is gone with board_arm: sis_1bbaa names its seven cells
      * itself now, so sis_251de has nothing to hand it. */
     .land = NULL,         /* declined; the slots are dead */
@@ -353,14 +353,14 @@ const struct sis_13ee6 board_13ee6 = {
     .pendw = 0x40000Cu,
     .scroll = 0x400000u,
     .total = 0x40097Cu,
-    .h97e = 0x40097Eu, /* the same cell as `total`, by design */
-    .gate = 0x400010u,
+    .h97e = SIS_H97E_ADDR, /* the same cell as `total`, by design */
+    .gate = SIS_RAM_010_ADDR,
     .armed = 0x400008u,
-    .rowreq = 0x400006u,
-    .state = 0x400394u,
-    .nplay = 0x400396u,
-    .slots = 0x400018u,
-    .pib = 0x400474u,
+    .rowreq = SIS_RAM_006_ADDR,
+    .state = SIS_LEVEL_ADDR,
+    .nplay = SIS_NSLOTS_ADDR,
+    .slots = SIS_SLOTS_ADDR,
+    .pib = SIS_LVLREC_ADDR,
     .tab = 0x01F1CAu,
     .rowbuf = 0x400706u,
     /* An integer-to-pointer cast rather than one off the byte
@@ -372,7 +372,7 @@ const struct sis_13ee6 board_13ee6 = {
     .hdr = 0x02BE14u,
     .bits = 0x0800E4u,
     .pens = 0x02BE18u,
-    .vram = 0xA00000u,
+    .vram = SIS_PLAYFIELD_ADDR,
     .bank = &board_scrollbank,
     .tiles = &board_tiles,
     .trans = NULL,
@@ -545,9 +545,9 @@ const struct sis_bpage board_bpage[2] = {
  * rather than as a cartridge constant. Exported so the finished
  * context is in the build rather than waiting on that. */
 const struct sis_28ca6 board_olist = {
-    .recs = 0x4001DCu,   /* 31 records, stride 14 */
-    .queue = 0x4003BCu,  /* one terminator byte each */
-    .f3f0 = 0x4003F0u,   /* bumped before each build */
+    .recs = SIS_OLIST_ADDR,   /* 31 records, stride 14 */
+    .queue = SIS_DLIST_ADDR,  /* one terminator byte each */
+    .f3f0 = SIS_HEARTBEAT_ADDR,   /* bumped before each build */
     .f39a = 0x40039Au,   /* raised before the wait */
     .pages = board_bpage,
     .list = (uint8_t *)0x4003BCu,   /* the queue again */

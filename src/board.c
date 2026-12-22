@@ -899,7 +899,7 @@ const struct sis_level board_level = {
     .tab662 = sis_cartdata_1d35f + (0x239A0u - 0x1D35Fu), /* $16EEC */
     .tab664 = sis_cartdata_1d35f + (0x239ACu - 0x1D35Fu), /* $16F1E */
     .lvlrec = SIS_LVLREC_ADDR,    /* $16ED0 */
-    .srchbase = 0x40065Au,  /* $16F34, from lvlrec+$26 */
+    .srchbase = SIS_TSEARCH_BOUNDS_ADDR,  /* $16F34, from lvlrec+$26 */
     .total = 0x40097Cu,     /* $16F4A, from lvlrec+$10 */
     .bank = &sis_board_access
 };
@@ -928,6 +928,13 @@ const struct sis_level board_level = {
 const struct sis_build board_build = {
     .lvlrec = SIS_LVLREC_ADDR,    /* $1A44C */
     .cells = SIS_CELLS_ADDR,     /* $1A452, and the painter's source */
+    /* ONE PAST THE LAST CELL, and deliberately still a literal. The
+     * map publishes SIS_SND_LATCH_ADDR for $401C48, because the latch
+     * is what sits there, but this field is a BOUND: writing the
+     * latch's name would tell a reader the clear stops because of the
+     * latch rather than because the cells run out. An exclusive end
+     * coincides with whatever follows it, which is why naming one
+     * from the map is wrong even when the value is right. */
     .cellend = 0x401C48u,   /* $1A642, the second clear's bound */
     .refs = SIS_REFS_ADDR,  /* $1A466; $18FD0 writes it */
     /* The four ROM tables by symbol plus delta; the rest are work
@@ -1040,7 +1047,7 @@ const struct sis_11452 board_setupm = {
     .e2 = B_F3E2,
     .f460 = B_F460,
     .toggle = SIS_LEVEL_ADDR,
-    .ptrcell = 0x400446u,
+    .ptrcell = SIS_CHASECUR_ADDR,
     .f396 = B_F396,
     .master = B_MASTER,
     .opt = B_F3DC,
@@ -1261,7 +1268,7 @@ static const struct sis_117b2 board_117b2 = {
     .c14 = B_C14,
     .snd = B_F768,
     .flags = 0x40076Au,
-    .coin = 0x400010u,
+    .coin = SIS_RAM_010_ADDR,
     .f39a = B_F39A,      /* the latch $28788 is waiting for */
     .snd_dis = B_F3B8,
     .snd_latch = B_SND_LATCH,
