@@ -632,7 +632,8 @@ void sis_1a444(const struct sis_build *b)
         }
 
         /* $1A5A6: armed again, this time from RAM. */
-        sis_stage_access(b->bank, SIS_ACCESS_IDX, at_u16(b->armword));
+        sis_stage_access(b->bank, SIS_ACCESS_IDX,
+                         at_u16(SIS_ACCESS_IDX_ARG_ADDR));
 
         for (i = 0; i < (int32_t)rows; i++) {
             *SIS_AT(b->beat) = (uint8_t)(at_b(b->beat) + 1u);
@@ -670,17 +671,21 @@ void sis_16ec6(const struct sis_level *s,
     at_put32(s->lvlrec, rd_be32(s->rectab + (size_t)((int32_t)level * 4)));
 
     /* $16EE8: and the first window word, indexed by two. */
-    at_put16(s->cell662, rd_be16(s->tab662 + (size_t)((int32_t)level * 2)));
+    at_put16(SIS_ACCESS_IDX_ARG_ADDR,
+             rd_be16(s->tab662 + (size_t)((int32_t)level * 2)));
 
     /* $16F02: armed with the word just published. */
-    sis_stage_access(s->bank, SIS_ACCESS_IDX, at_u16(s->cell662));
+    sis_stage_access(s->bank, SIS_ACCESS_IDX,
+                     at_u16(SIS_ACCESS_IDX_ARG_ADDR));
 
-    /* $16F0A: the fixed switch takes the PREVIOUS cell664 - this
-     * call rewrites it only below, so the switch runs one level
+    /* $16F0A: the fixed access takes the PREVIOUS argument - this call
+     * rewrites it only below, so the fixed access runs one level
      * behind. */
-    sis_stage_access(s->bank, SIS_ACCESS_FIXED, at_u16(s->cell664));
+    sis_stage_access(s->bank, SIS_ACCESS_FIXED,
+                     at_u16(SIS_ACCESS_FIXED_ARG_ADDR));
 
-    at_put16(s->cell664, rd_be16(s->tab664 + (size_t)((int32_t)level * 2)));
+    at_put16(SIS_ACCESS_FIXED_ARG_ADDR,
+             rd_be16(s->tab664 + (size_t)((int32_t)level * 2)));
 
     /* $16F2C: on the board this reads $400474 and writes $400478,
      * which is where sis_1a444 then finds its reference words. */

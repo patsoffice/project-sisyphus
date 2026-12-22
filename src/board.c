@@ -924,8 +924,6 @@ const struct sis_level board_level = {
     .tab662 = sis_cartdata_1d35f + (0x239A0u - 0x1D35Fu), /* $16EEC */
     .tab664 = sis_cartdata_1d35f + (0x239ACu - 0x1D35Fu), /* $16F1E */
     .lvlrec = SIS_LVLREC_ADDR,    /* $16ED0 */
-    .cell662 = 0x400662u,   /* $16EF2 */
-    .cell664 = 0x400664u,   /* $16F24 */
     .srchbase = 0x40065Au,  /* $16F34, from lvlrec+$26 */
     .total = 0x40097Cu,     /* $16F4A, from lvlrec+$10 */
     .bank = &sis_board_access
@@ -936,11 +934,14 @@ const struct sis_level board_level = {
  * rowtab[row], handed to $1A9CC - which a writer diff named as the
  * real machine's playfield painter.
  *
- * SEVERAL CELLS HAVE TWO NAMES HERE and that is the ROM's doing, not
- * a duplication: `armsel` is the level word board_level calls
- * `level`, `armword` is its `cell662`, and the search base is its
- * `srchbase`. One cell, two readers, the same shape $40098C and
- * $4003BC already have.
+ * A CELL WITH TWO NAMES HERE: `armsel` is the level word board_level
+ * calls `level`, and the search base is its `srchbase`. One cell, two
+ * readers, the same shape $40098C and $4003BC already have.
+ *
+ * `armword` USED TO BE A THIRD, and the note here called it the ROM's
+ * doing. It was not: it and board_level's `cell662` were one cell
+ * under two names, with machine.h's `bank_out` a third, and they are
+ * sis_access_idx_arg in the map now.
  *
  * `cellend` at $401C48 is where sys1.ld pins the sound latch, so the
  * cell block runs right up to it - which is also why that ASSERT in
@@ -957,7 +958,6 @@ const struct sis_build board_build = {
      * RAM and stay offsets. */
     .armtab = sis_cartdata_1d35f + (0x24994u - 0x1D35Fu),  /* $1A4DC */
     .armsel = SIS_LEVEL_ADDR,     /* $1A4D6, the level word as index */
-    .armword = 0x400662u,   /* $1A5A6 */
     .rowtab = sis_cartdata_1d35f + (0x1EB3Au - 0x1D35Fu),  /* $1A60C */
     .playfield = B_PLAY,    /* $1A618, added before the painter */
     .beat = B_HEART,        /* $1A4F8 */

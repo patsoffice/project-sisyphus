@@ -1121,6 +1121,36 @@ CELLS = [
         "with a measurement, not a guess, if one turns up.",
     ),
     (
+        "sis_access_idx_arg",
+        0x400662,
+        2,
+        RAM,
+        "THE ARGUMENT SIS_ACCESS_IDX IS HANDED, and that is all it is "
+        "claimed to be: $16EF2 stores a per-level word into it from the "
+        "table at $239A0 and $16EFA pushes it straight into $2FFB8, "
+        "which terrain.h names SIS_ACCESS_IDX. $1A5A6 reads it back and "
+        "pushes it into the same routine. Nothing else reads it, and "
+        "what the access DOES with the word is not claimed here - see "
+        "terrain.h, which is careful not to call these bank selects. "
+        "FOUR NAMES FOR TWO CELLS before this entry and the one below: "
+        ".cell662 in board_level, .armword in board_build - board.c's "
+        "own note already called that a duplication - and .bank_out in "
+        "machine.h.",
+    ),
+    (
+        "sis_access_fixed_arg",
+        0x400664,
+        2,
+        RAM,
+        "THE ARGUMENT SIS_ACCESS_FIXED IS HANDED, the twin of the cell "
+        "above: $16F24 stores a per-level word into it from the table "
+        "at $239AC - adjacent to $239A0, which is what makes both "
+        "tables six words - and $16F0A pushes it into $2FF28. "
+        "THE PUSH COMES FIRST: $16F0A reads this cell BEFORE $16F24 "
+        "rewrites it, so the fixed access runs one level behind. Spelled "
+        ".cell664 and .bank_in before this.",
+    ),
+    (
         "sis_cells",
         0x400A9C,
         0x11AC,

@@ -273,9 +273,9 @@ void sis_1ad54(const struct sis_paint *p,
  * `refs` is a running pointer too: one word per row CLASSIFIED,
  * carried across bands the same way the stream is.
  *
- * TWO BANK ARMS per band, both staged rather than performed: the
+ * TWO ACCESSES per band, both staged rather than performed: the
  * first takes a sign-extended byte from `armtab` indexed by the
- * word at `armsel`, the second the word at `armword`.
+ * word at `armsel`, the second the word at sis_access_idx_arg.
  *
  * sis_1ad54's row arguments come from the band top - `top` + 21 and
  * (`top` >> 1) + 21 - and its limit is the band height.
@@ -285,8 +285,8 @@ void sis_1ad54(const struct sis_paint *p,
  * not trip it.
  *
  * On the board: record $400474, cells $400A9C through $401C48,
- * refs $400478, armtab $24994, armsel $400394, armword $400662,
- * row offsets $1EB3A, playfield $A00000 and beat $4003F0. */
+ * refs $400478, armtab $24994, armsel $400394, the access argument
+ * $400662, row offsets $1EB3A, playfield $A00000 and beat $4003F0. */
 struct sis_build {
     uint32_t lvlrec;
     uint32_t cells;
@@ -294,7 +294,8 @@ struct sis_build {
     uint32_t refs;
     const uint8_t *armtab;    /* ROM table: a symbol on a board */
     uint32_t armsel;          /* work RAM: the level word */
-    uint32_t armword;         /* work RAM */
+    /* No `armword`: it was sis_access_idx_arg under a third name, and
+     * board.c's own note already said so. */
     const uint8_t *rowtab;    /* ROM table: a symbol on a board */
     uint32_t playfield;
     uint32_t beat;
@@ -316,17 +317,18 @@ void sis_1a444(const struct sis_build *b);
  * before they are rewritten:
  *
  *   `lvlrec`   = the long at rectab + level * 4
- *   `cell662`  = the word at tab662 + level * 2
- *   arm        with the NEW cell662
- *   switch     with the OLD cell664 - the value from the previous
- *              call, since this one rewrites it only afterwards
- *   `cell664`  = the word at tab664 + level * 2
+ *   idx arg    = the word at tab662 + level * 2
+ *   arm        SIS_ACCESS_IDX with the NEW idx arg
+ *   access     SIS_ACCESS_FIXED with the OLD fixed arg - the value
+ *              from the previous call, since this one rewrites it
+ *              only afterwards
+ *   fixed arg  = the word at tab664 + level * 2
  *   sis_18fd0  expands the reference words into the build's `refs`
  *   `srchbase` = the long at record + $26
  *   sis_1a444  builds the terrain
  *   `total`    = the word at record + $10, sign-extended
  *
- * So THE FIXED SWITCH RUNS ONE LEVEL BEHIND. That is the routine's
+ * So THE FIXED ACCESS RUNS ONE LEVEL BEHIND. That is the routine's
  * own behaviour, not a quirk of how it is called.
  *
  * LEVEL 4 ALONE adds the word at record + $12 on top of `total`,
@@ -338,8 +340,10 @@ void sis_1a444(const struct sis_build *b);
  * used.
  *
  * On the board: level $400394, records $2BE00, words $239A0 and
- * $239AC, record pointer $400474, cells $400662 and $400664,
- * search base $40065A and total $40097C. */
+ * $239AC, record pointer $400474, search base $40065A and total
+ * $40097C. The two argument cells are map names now -
+ * sis_access_idx_arg and sis_access_fixed_arg - because they were
+ * spelled four ways across three contexts. */
 struct sis_level {
     uint32_t level;
     /* A POINTER, not a mem offset like the fields around it. The level
@@ -355,8 +359,8 @@ struct sis_level {
     const uint8_t *tab662;
     const uint8_t *tab664;
     uint32_t lvlrec;
-    uint32_t cell662;
-    uint32_t cell664;
+    /* No `cell662` or `cell664`: both are map cells, and both were
+     * also named in two other contexts. */
     uint32_t srchbase;
     uint32_t total;
     struct sis_accessreq *bank;

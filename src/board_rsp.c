@@ -370,8 +370,6 @@ const struct sis_13ee6 board_13ee6 = {
     .slots = 0x400018u,
     .pib = 0x400474u,
     .tab = 0x01F1CAu,
-    .bank_in = 0x400664u,
-    .bank_out = 0x400662u,
     .rowbuf = 0x400706u,
     /* An integer-to-pointer cast rather than one off the byte
      * base, which would widen a uint8_t* and trip -Wcast-align.

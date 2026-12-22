@@ -39,7 +39,11 @@
  * context is what put register loads BETWEEN the window accesses
  * on the board. The image is calloc'd, so this costs address
  * space and a longer memset, not resident memory. */
-#define MEM_BYTES 0x88000u
+/* PAST $400666, because $16EC6 and $1A444 reach the two access
+ * argument cells where they live - sis_access_idx_arg and
+ * sis_access_fixed_arg - rather than through a context field. It was
+ * $88000, which covered the Slapstic window and nothing in work RAM. */
+#define MEM_BYTES 0x401000u
 static uint8_t *mem;
 static int failures;
 
@@ -1223,7 +1227,6 @@ static void t_paint(void)
 #define M_BREFS 0x7C00u
 #define M_BARMTAB 0x7C80u
 #define M_BARMSEL 0x7CA0u
-#define M_BARMWORD 0x7CA2u
 #define M_BROWTAB 0x7CC0u
 #define M_BBEAT 0x7D00u
 /* No M_BSBASE/M_BSEND: the search bounds are sis_tsearch_bounds, and
@@ -1258,7 +1261,6 @@ static void build_stage(uint16_t height, uint16_t runs, uint16_t count,
     bdctx.refs = M_BREFS;
     bdctx.armtab = mem + M_BARMTAB;
     bdctx.armsel = M_BARMSEL;
-    bdctx.armword = M_BARMWORD;
     bdctx.rowtab = mem + M_BROWTAB;
     bdctx.playfield = M_BPLAY;
     bdctx.beat = M_BBEAT;
@@ -1408,13 +1410,13 @@ static void t_build(void)
     /* Two bank arms per band, both staged rather than performed.
      * The board differential pins each argument by breaking at
      * $2FFB8; what the host can see is the count and the one that
-     * went last, which is the word at `armword`. */
+     * went last, which is the word at sis_access_idx_arg. */
     build_stage(24, 0, 2, s_stop, 1, M_BCEND);
-    put16(M_BARMWORD, 0x0005);
+    put16(SIS_ACCESS_IDX_ARG_ADDR, 0x0005);
     sis_1a444(&bdctx);
     check(build_access.n == 2, "1a444 arms the window twice a band");
     check(build_access.entry == SIS_ACCESS_IDX, "1a444 and names the arm entry");
-    check(build_access.arg == 0x0005, "1a444 the last arm takes the armword");
+    check(build_access.arg == 0x0005, "1a444 the last access takes the idx argument");
 
     build_stage(48, 0, 2, s_band, 2, M_BCEND);
     sis_1a444(&bdctx);
@@ -1440,8 +1442,6 @@ static void t_build(void)
 #define M_SRECTAB 0x7E10u
 #define M_STAB662 0x7E40u
 #define M_STAB664 0x7E60u
-#define M_S662 0x7E84u
-#define M_S664 0x7E86u
 #define M_SBASE 0x7E88u
 #define M_STOTAL 0x7E8Cu
 #define M_SREC 0x7F00u
@@ -1472,8 +1472,6 @@ static void setup_stage(uint16_t level, uint16_t w662, uint16_t w664,
     lvctx.tab662 = mem + M_STAB662;
     lvctx.tab664 = mem + M_STAB664;
     lvctx.lvlrec = M_BLVL;
-    lvctx.cell662 = M_S662;
-    lvctx.cell664 = M_S664;
     lvctx.srchbase = M_SBASE;
     lvctx.total = M_STOTAL;
     lvctx.bank = &setup_access;
@@ -1492,7 +1490,7 @@ static void setup_stage(uint16_t level, uint16_t w662, uint16_t w664,
     put32(M_SRECTAB + (uint32_t)level * 4u, M_SREC);
     put16(M_STAB662 + (uint32_t)level * 2u, w662);
     put16(M_STAB664 + (uint32_t)level * 2u, w664);
-    put16(M_S664, prev664);
+    put16(SIS_ACCESS_FIXED_ARG_ADDR, prev664);
     put16(M_SREC + 0x10u, f10);
     put16(M_SREC + 0x12u, f12);
     put32(M_SREC + 0x26u, f26);
@@ -1505,15 +1503,15 @@ static void t_setup(void)
     setup_stage(0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00123456u);
     sis_16ec6(&lvctx, &bdctx);
     check(get32(M_BLVL) == M_SREC, "16ec6 publishes the record pointer");
-    check(get16(M_S662) == 0x0011, "16ec6 publishes 662 from its table");
-    check(get16(M_S664) == 0x0022, "16ec6 publishes 664 from its table");
+    check(get16(SIS_ACCESS_IDX_ARG_ADDR) == 0x0011, "16ec6 publishes the idx argument from its table");
+    check(get16(SIS_ACCESS_FIXED_ARG_ADDR) == 0x0022, "16ec6 publishes the fixed argument from its table");
     check(get32(M_SBASE) == 0x00123456u,
           "16ec6 sets the search base from +26");
 
     setup_stage(3, 0x0033, 0x0044, 0x00FF, 7, 0, 0x00654321u);
     sis_16ec6(&lvctx, &bdctx);
-    check(get16(M_S662) == 0x0033, "16ec6 the level indexes the 662 table");
-    check(get16(M_S664) == 0x0044, "16ec6 and the 664 table");
+    check(get16(SIS_ACCESS_IDX_ARG_ADDR) == 0x0033, "16ec6 the level indexes the idx table");
+    check(get16(SIS_ACCESS_FIXED_ARG_ADDR) == 0x0044, "16ec6 and the fixed table");
     check(get32(M_SBASE) == 0x00654321u, "16ec6 and the record table");
 
     /* Two window requests, and the FIXED one goes last - carrying
@@ -1526,8 +1524,8 @@ static void t_setup(void)
     check(setup_access.n == 2, "16ec6 stages two window requests");
     check(setup_access.entry == SIS_ACCESS_FIXED,
           "16ec6 and the fixed switch goes last");
-    check(setup_access.arg == 0x0099, "16ec6 which takes the OLD 664");
-    check(get16(M_S664) == 0x0022, "16ec6 having rewritten it afterwards");
+    check(setup_access.arg == 0x0099, "16ec6 which takes the OLD fixed argument");
+    check(get16(SIS_ACCESS_FIXED_ARG_ADDR) == 0x0022, "16ec6 having rewritten it afterwards");
 
     /* The total, from a sign-extended word. */
     setup_stage(0, 0x0011, 0x0022, 0x00FF, 100, 7, 0);

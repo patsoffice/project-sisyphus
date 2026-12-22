@@ -1034,7 +1034,7 @@ static void scroll_paint(const struct sis_13ee6 *t)
     uint32_t dest;
     unsigned int i;
 
-    (void)sis_2ffb8(t->bank, (int16_t)at_u16(t->bank_in));
+    (void)sis_2ffb8(t->bank, (int16_t)at_u16(SIS_ACCESS_FIXED_ARG_ADDR));
     row = scroll_row(t);
     if (row >= 0) {
         uint32_t pib = at_u32(t->pib);
@@ -1071,7 +1071,7 @@ static void scroll_paint(const struct sis_13ee6 *t)
         at_put16(dest + i * 2u, at_u16(t->rowbuf + i * 2u));
 
     *SIS_AT(t->rowreq) = 0;
-    (void)sis_2ffb8(t->bank, (int16_t)at_u16(t->bank_out));
+    (void)sis_2ffb8(t->bank, (int16_t)at_u16(SIS_ACCESS_IDX_ARG_ADDR));
 }
 
 /* The step the ramp picks, or 0 for "inside the band". `up`

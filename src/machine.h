@@ -875,8 +875,10 @@ struct sis_13ee6 {
     uint32_t slots;    /* $400018, stride $E2 */
     uint32_t pib;      /* $400474, a pointer cell */
     uint32_t tab;      /* $1F1CA, steps then thresholds */
-    uint32_t bank_in;  /* $400664 */
-    uint32_t bank_out; /* $400662 */
+    /* No `bank_in` or `bank_out`: $400664 and $400662 are the two
+     * access arguments, sis_access_fixed_arg and sis_access_idx_arg,
+     * and this was their fourth and fifth name. Neither selects a
+     * bank - see the note at the head of terrain.h. */
     uint32_t rowbuf;   /* $400706, the row the paint half builds */
     /* The same row as a word pointer, because the decoder wants
      * one and casting the byte base through void is the thing
