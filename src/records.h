@@ -264,7 +264,7 @@ SIS_CT_ASSERT(offsetof(struct sis_scroll_rec, cls) == 0x58);
  * clears a selector the driver reads. */
 struct sis_drive_rec {
     struct sis_rec_head h;   /* +$00..+$1B */
-    uint8_t countdown[2];    /* +$1C  word, $13068 counts it down */
+    uint16_t countdown SIS_BE; /* +$1C  $13068 counts it down */
     uint8_t flag1e;          /* +$1E  tested against 1 at $132CA */
     uint8_t flavor;          /* +$1F  dispatched on: 3, 6, $19 */
     /* TWO COUNTER/LIMIT PAIRS OF THE SAME SHAPE, one per mode: bump
@@ -277,21 +277,21 @@ struct sis_drive_rec {
     uint8_t unk_24;
     uint8_t tick;            /* +$25  counts to $1E, then sets $40075E */
     uint8_t unk_26[0x10];
-    uint8_t script[4];       /* +$36  the pointer $12896 runs */
-    uint8_t script_src[4];   /* +$3A  copied into +$36 */
-    uint8_t cursor[4];       /* +$3E  $132E0 advances it */
-    uint8_t unk_42[4];
-    uint8_t head[4];         /* +$46  one reload target at a -1 entry */
-    uint8_t head_alt[4];     /* +$4A  the other; $13186 seeds $20C14 */
-    uint8_t unk_4E[4];
+    uint32_t script SIS_BE;  /* +$36  the pointer $12896 runs */
+    uint32_t script_src SIS_BE; /* +$3A  copied into +$36 */
+    uint32_t cursor SIS_BE;  /* +$3E  $132E0 advances it */
+    uint32_t unk_42 SIS_BE;
+    uint32_t head SIS_BE;    /* +$46  one reload target at a -1 entry */
+    uint32_t head_alt SIS_BE; /* +$4A  the other; $13186 seeds $20C14 */
+    uint32_t unk_4E SIS_BE;
     /* THE TRIGGER SPAN, which this record carries like every other
      * kind a per-level list plants: $12DFA copies the entry's two
      * bytes here and its sweep queries them to decide what the
      * marble has walked out of. They were inside unk_4E's eight
      * bytes, which splits 4 + 2 + 2 with nothing left over. */
-    uint8_t span_lo[2];      /* +$52 */
-    uint8_t span_hi[2];      /* +$54 */
-};
+    uint16_t span_lo SIS_BE; /* +$52 */
+    uint16_t span_hi SIS_BE; /* +$54 */
+} SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, countdown) == 0x1C);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);
@@ -738,15 +738,15 @@ struct sis_row_rec {
     uint8_t pad_1;          /* +$1 */
     /* Counts down while positive; the walk writes $FFFF when it fires
      * and then treats $FFFF as "the sequence at +$8 is running". */
-    uint8_t timer[2];       /* +$2 */
+    uint16_t timer SIS_BE;  /* +$2 */
     uint8_t tile_x;         /* +$4  shifted left 3 for pixels */
     uint8_t tile_y;         /* +$5 */
-    uint8_t height[2];      /* +$6  added to sis_h97e for lo */
-    uint8_t seq_cur[4];     /* +$8  advanced a long at a time */
+    uint16_t height SIS_BE; /* +$6  added to sis_h97e for lo */
+    uint32_t seq_cur SIS_BE; /* +$8  advanced a long at a time */
     /* hi<<16 | lo, the pack sis_18972 builds. Its low half at +$E is
      * what the caller reads back. */
-    uint8_t order[4];       /* +$C */
-};
+    uint32_t order SIS_BE;  /* +$C */
+} SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_row_rec, timer) == 0x2);
 SIS_CT_ASSERT(offsetof(struct sis_row_rec, tile_x) == 0x4);

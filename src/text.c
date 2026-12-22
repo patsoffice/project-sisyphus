@@ -52,12 +52,11 @@ void sis_18972(struct sis_row_rec *rec)
      * halve toward minus infinity the way ASR.L does. */
     half = ((int32_t)y + (int32_t)x) >> 1;
     lo = (int16_t)((uint16_t)at_u16(SIS_H97E_ADDR)
-                   + (uint16_t)rd_be16(rec->height) + 0x54u
+                   + (uint16_t)rec->height + 0x54u
                    - (uint16_t)(int16_t)half);
     /* The low word is masked before the high word is added, so a
      * negative one cannot borrow into it. */
-    wr_be32(rec->order,
-            ((uint32_t)(uint16_t)hi << 16) | (uint32_t)(uint16_t)lo);
+    rec->order = ((uint32_t)(uint16_t)hi << 16) | (uint32_t)(uint16_t)lo;
 }
 
 /* NO ARGUMENTS AT ALL, which is what $189E2 itself takes: its prologue

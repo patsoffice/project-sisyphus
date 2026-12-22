@@ -1032,7 +1032,7 @@ int32_t sis_ptrmatch(const struct sis_spawn_entry *e)
         const struct sis_drive_rec *s = tab + i;
 
         if (s->h.status == 1 &&
-            (rd_be32(s->script_src) == want ||
+            (s->script_src == want ||
              (want == 0 && s->flavor == 0x0Cu)))
             return 1;
     }
@@ -3681,12 +3681,12 @@ void sis_pubreq(struct sis_drive_rec *slot)
          * had taken the early exit and left the request cells alone
          * while our port overwrote them. Same shape as sis_rcaba's
          * t65a; the only difference is that a test found this one. */
-        if ((int32_t)at_u32(rd_be32(slot->cursor)) == -1)
+        if ((int32_t)at_u32(slot->cursor) == -1)
             return;
         if (req != 2 ||
             (int)(int8_t)slot->h.mode == 2 ||
             (int)(int8_t)slot->h.mode == 1) {
-            at_put32(PUBREQ_REQ970, rd_be32(slot->cursor));
+            at_put32(PUBREQ_REQ970, slot->cursor);
             /* THE SLOT PUBLISHES ITS OWN ADDRESS, which is what SIS_OFF
              * is for: $1335E stores the A0 it was handed, and a typed
              * pointer has to go back to the board's long to match. */
@@ -3705,8 +3705,7 @@ void sis_pubreq(struct sis_drive_rec *slot)
         int16_t lo = (int16_t)((int16_t)slot->h.ground.w.whole +
                                (int16_t)at_u16(SIS_H97E_ADDR) + 0x54 - half);
 
-        wr_be32(slot->unk_4E,
-                ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo);
+        slot->unk_4E = ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo;
     }
     if ((int)(int8_t)slot->flavor == 6)
         sis_emitpen((int)(int8_t)slot->tick, &pubreq_emit);
@@ -3716,18 +3715,18 @@ void sis_pubreq(struct sis_drive_rec *slot)
          * above its +$3E indexes from the top of the award map rather
          * than below its base. This read `int32_t sv; sv >>= 3;`,
          * which differs on exactly that case. */
-        uint32_t gap = rd_be32(slot->cursor) - rd_be32(slot->head);
+        uint32_t gap = slot->cursor - slot->head;
         int16_t sv = (int16_t)(gap >> 3);
         uint32_t idx;
 
-        if (rd_be32(slot->head) == SIS_IDENTITY_ADDR)
+        if (slot->head == SIS_IDENTITY_ADDR)
             sv = (int16_t)(sv + 7);
         /* Sign-extended then taken modulo 2^32, which is the adda.l
          * the ROM does: a negative index reaches below the map. */
         idx = (uint32_t)(int32_t)sv;
         sis_qpush(SIS_DISPQ_ADDR, (SIS_DISPQ_ADDR + 7u), (int32_t)at_b(SIS_AWARDMAP_ADDR + idx));
     }
-    wr_be32(slot->unk_42, rd_be32(slot->cursor));
+    slot->unk_42 = slot->cursor;
 }
 
 /* NO `mem`, the same argument sis_spawnrec's note makes below: every
@@ -3777,7 +3776,7 @@ void sis_spawn3(const struct sis_spawn3 *t)
                 }
                 *SIS_AT(rec + 4u) = at_b(t->t8 + i);
                 *SIS_AT(rec + 5u) = at_b(t->t9 + i);
-                sis_pubrec((const struct sis_row_rec *)SIS_AT(rec));
+                sis_pubrec((const struct sis_row_rec *)(const void *)SIS_AT(rec));
                 at_put16(rec + 6u, at_u16(t->t11 + i * 2u));
             }
             at_put32(t->go64, at_u32(t->t9b + (uint32_t)r * 4u));
@@ -4502,14 +4501,14 @@ void sis_foeall(uint32_t foes, const struct sis_foetick *t)
 static int wave_rec(struct sis_row_rec *r, int i,
                     const struct sis_1844a *t)
 {
-    int16_t w = (int16_t)rd_be16(r->timer);
+    int16_t w = (int16_t)r->timer;
     int fired = -1;
 
     if (w < 0) {
         if (w == -1) {
-            uint32_t s = rd_be32(r->seq_cur) + 4u;
+            uint32_t s = r->seq_cur + 4u;
 
-            wr_be32(r->seq_cur, s);
+            r->seq_cur = s;
             /* The sequence is in ROM - seq0 is $21342 - so the
              * terminator read is absolute. */
             if (at_u32(s) == 0xFFFFFFFFu) {
@@ -4520,27 +4519,25 @@ static int wave_rec(struct sis_row_rec *r, int i,
                  * and over it indexes the pointed-to one, LESS
                  * $18, which is the easy bias to drop. */
                 if ((int8_t)r->id < 0x18)
-                    wr_be16(r->timer,
-                            at_u16(t->idtab + (uint32_t)(id * 2)));
+                    r->timer = at_u16(t->idtab + (uint32_t)(id * 2));
                 else
-                    wr_be16(r->timer,
-                            at_u16(at_u32(t->ptr764)
-                                   + (uint32_t)((id - 0x18) * 2)));
+                    r->timer = at_u16(at_u32(t->ptr764)
+                                   + (uint32_t)((id - 0x18) * 2));
             }
         }
     } else {
         w = (int16_t)(w - 1);
-        wr_be16(r->timer, (uint16_t)w);
+        r->timer = (uint16_t)w;
         if (w <= 0) {
-            wr_be32(r->seq_cur, t->seq0);
-            wr_be16(r->timer, 0xFFFFu);
+            r->seq_cur = t->seq0;
+            r->timer = 0xFFFFu;
             sis_spawnrec(0x29, (int)(int16_t)(int8_t)r->id);
             fired = i < 0x0C ? 0 : (i < 0x18 ? 1 : 2);
             sis_18972(r);
         }
     }
     /* And again, because firing just made this true. */
-    if ((int16_t)rd_be16(r->timer) == -1)
+    if ((int16_t)r->timer == -1)
         sis_18972(r);
     return fired;
 }
@@ -5345,7 +5342,7 @@ void sis_1844a(const struct sis_1844a *t)
      * which takes no base now. The field stays in struct sis_1844a for
      * a later sweep. */
     struct sis_row_rec *tab =
-        (struct sis_row_rec *)SIS_AT(SIS_ROW_ADDR);
+        (struct sis_row_rec *)(void *)SIS_AT(SIS_ROW_ADDR);
     uint32_t lo[3];
     int g;
     int i;

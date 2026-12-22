@@ -3488,7 +3488,7 @@ __attribute__((section(".rom3_shim"))) void rom3_262b2(uint32_t rec)
  * below it names all seven of its cells itself. */
 __attribute__((section(".rom3_shim"))) void rom3_1bb28(uint32_t rec)
 {
-    sis_pubrec((const struct sis_row_rec *)ROM3_SLOT(rec));
+    sis_pubrec((const struct sis_row_rec *)(const void *)ROM3_SLOT(rec));
 }
 
 /* $1924E: the level-4 marble capture scan.

@@ -680,9 +680,9 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                 break;
             if ((int32_t)marble->h.unk_08.all != 0)
                 break;
-            if (rd_be32(rec->cursor) !=
-                    rd_be32(rec->head) ||
-                (int16_t)rd_be16(rec->countdown) != 0) {
+            if (rec->cursor !=
+                    rec->head ||
+                (int16_t)rec->countdown != 0) {
                 marble->h.pos_x.all = CL_DISP->pub.save_x.all;
                 marble->h.pos_y.all = CL_DISP->pub.save_y.all;
                 break;
@@ -736,7 +736,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             /* $2A4E8 plants `#$0001DB80` here - a ROM script pointer
              * the routine carries as an immediate, the way slots.c
              * already writes $20FAA as a literal. */
-            wr_be32(rec->script, 0x0001DB80u);
+            rec->script = 0x0001DB80u;
             /* sis_script STILL TAKES A BARE SLOT, which is the
              * next one to kill; SIS_OFF is the seam until it
              * takes the record. */
@@ -746,7 +746,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x0B: {
             if (rec->h.mode == 0)
                 break;
-            if (rd_be32(rec->head) != 0x22016u)
+            if (rec->head != 0x22016u)
                 break;
             if (dx < -12 || 27 < dx || dy < -32 ||
                 -9 < dy) {
@@ -783,7 +783,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
              * it names. The frame is a struct, and the four box bytes
              * are members of it. */
             const struct sis_frame *frame = (const struct sis_frame *)
-                SIS_AT(at_u32(rd_be32(rec->cursor)));
+                SIS_AT(at_u32(rec->cursor));
             int x_hi;
             int y_hi;
             int x_lo;
@@ -871,7 +871,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x0D: {
             if (rec->h.mode == 0)
                 break;
-            if (rd_be32(rec->head) != 0x220A6u)
+            if (rec->head != 0x220A6u)
                 break;
             if (dx < -32 || -9 < dx || dy < -12 ||
                 27 < dy) {
@@ -1409,9 +1409,9 @@ int sis_gatehit(struct sis_marble_rec *rec)
 
     if (at_u16(SIS_LEVEL_ADDR) != 3 || at_b(SIS_RAM_760_ADDR) == 0)
         return 0;
-    row = (struct sis_row_rec *)SIS_AT(CL_ROWREC);
+    row = (struct sis_row_rec *)(void *)SIS_AT(CL_ROWREC);
     for (i = 0; i < CL_NROWREC; i++, row++) {
-        if ((int16_t)rd_be16(row->timer) != -1)
+        if ((int16_t)row->timer != -1)
             continue;
         if ((uint8_t)CL_DISP->pub.tile_x != row->tile_x ||
             (uint8_t)CL_DISP->pub.tile_y != row->tile_y)
@@ -1419,7 +1419,7 @@ int sis_gatehit(struct sis_marble_rec *rec)
         rec->h.pos_x.all = CL_DISP->pub.save_x.all;
         rec->h.pos_y.all = CL_DISP->pub.save_y.all;
         if (i1 == row->tile_x && i2 == row->tile_y &&
-            (int16_t)rd_be16(row->height) ==
+            (int16_t)row->height ==
                 (int16_t)rec->h.ground.w.whole) {
             /* THE RNG STATE IS $4003A6, which $13A98 reads and writes
              * as an absolute - `move.w $004003A6.L,d0` and the store
@@ -1441,7 +1441,7 @@ int sis_gatehit(struct sis_marble_rec *rec)
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x45u);
         } else {
             int32_t dd = (int32_t)(int16_t)rec->h.ground.w.whole -
-                         (int32_t)(int16_t)rd_be16(row->height);
+                         (int32_t)(int16_t)row->height;
 
             if (dd < 12) {
                 rec->h.vel_x.all = 0u - rec->h.vel_x.all;
