@@ -1085,10 +1085,11 @@ static unsigned int svc_release_after;
  * hook reaches the image the same way every other absolute read does. */
 static void svc_hook(void)
 {
-    uint8_t *m2 = sis_host_image;
+    if (sis_watchdog_pets >= svc_release_after) {
+        uint8_t *m2 = sis_host_image;
 
-    if (sis_watchdog_pets >= svc_release_after)
         m2[V_SPORT] = (uint8_t)(m2[V_SPORT] | 0x40u);
+    }
 }
 
 /* port and prev/state staged to the same value, so the debounce
@@ -1320,7 +1321,6 @@ static void vb_base(void)
     mem[V_SEEN] = 0;              /* differ: the deadman resets */
     mem[V_BUILD] = 0;             /* skip the display build */
 
-    vb_t.mem = mem;
     vb_t.b0 = V_BB0;
     /* idmap went with the field: $1F0E2 is past the 0x10000 the
      * per-case clears cover and stays calloc-zero, as V_BIDMAP was. */

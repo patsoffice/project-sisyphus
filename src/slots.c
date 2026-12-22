@@ -5057,7 +5057,7 @@ void sis_17f66(struct sis_player_rec *slot, const struct sis_17f66 *t)
 SIS_PLACE(".text.setup")
 int sis_1ace0(const struct sis_1ace0 *t)
 {
-    uint8_t *mem = t->mem;
+    const uint8_t *mem = t->mem;
     uint8_t sum = 0;
     int bank;
     int i;

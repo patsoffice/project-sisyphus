@@ -427,7 +427,6 @@ static void fill_builder(void)
     memset(&xt, 0, sizeof xt);
     memset(pg, 0, sizeof pg);
     memset(qlist, 0xFF, sizeof qlist);
-    bt.mem = mem;
     bt.b0 = M_SCRATCH;
     /* idmap went with the field: $1F0E2 is past MEM_BYTES and stays
      * calloc-zero, the same zeros M_SCRATCH gave it. */

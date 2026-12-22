@@ -2549,7 +2549,6 @@ static void base_rleaves(void)
      * its own structural writes happen: the page word, the four
      * cursors and the index fill. Every table address still has to
      * be real for those. */
-    r_build.mem = mem_image;
     r_build.b0 = RP_SCRATCH + 0x80u;
     /* idmap went with the field; the builder reads $1F0E2, which is
      * past the region base_mem clears and so stays calloc-zero - the

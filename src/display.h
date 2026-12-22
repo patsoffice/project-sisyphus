@@ -45,7 +45,10 @@ void sis_emit_sprite(uint32_t spr, int16_t dx,
  * image must be writable: the pre-pass fills record extents in
  * place, exactly like the ROM slots. */
 struct sis_btables {
-    uint8_t *mem;
+    /* `mem` STOOD HERE. Every address the builder touches is
+     * absolute - record pointers out of the id map, the tables this
+     * struct names, the playfield - so it reads them through SIS_AT
+     * and the base is not a caller's to supply. */
     /* The $4003B0 page word. $26FD0 stores the option word
      * XORed with 8 here, and $287B6 forwards it to the $860000
      * video register - so this is the cell that actually flips

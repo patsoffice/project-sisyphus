@@ -186,7 +186,8 @@ int main(void)
     mem[0x3C5] = 0x05;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem;
+    /* No `.mem`: sis_build reads absolutely, so the image is named by
+     * sis_host_image below rather than by a struct field. */
     /* The page word's cell. Every address field here is one the
      * caller picks, so this names a free slot in the image
      * rather than the board's own $4003B0. */
@@ -392,7 +393,6 @@ int main(void)
          * the zeroed w1658 array was. */
         sis_host_image = d29;
         cxt.w1658 = 0x3000;
-        ct.mem = d29;
         ct.b0 = 0x10;
         ct.t1658 = 0x2200;
         /* id 0 names a type-0x29 record with index 0. At $1F0E2 now,
@@ -444,6 +444,10 @@ int main(void)
         static const uint8_t with_bad[4] = { 40, 1, 0xFF, 0xFF };
         static const uint8_t without[4] = { 1, 0xFF, 0xFF, 0xFF };
         static uint16_t afa[512];
+        /* BACK TO THIS BLOCK'S IMAGE. The $29 case above repoints
+         * sis_host_image at its own, and sis_build reads absolutely
+         * now rather than through t->mem, so the base has to say
+         * which image this block means. */
         static uint16_t afe[512];
         static uint16_t af6[512];
         uint16_t na = 0;
@@ -451,6 +455,7 @@ int main(void)
         int same = 1;
         int k;
 
+        sis_host_image = mem;
         /* Give id 40 a record of its own, clear of everything
          * else in the image. Pointing it at offset 0 - which is
          * what an unstaged slot resolves to here - would make
@@ -540,7 +545,6 @@ int main(void)
         put32(big, SIS_IDMAP_ADDR, 0x80);
         big[0x80] = 0x2A;
         big[0x81] = 0x80;
-        bt.mem = big;
         bt.t098c = 0x1000;
         bt.t0996 = 0x100A;
         /* The real record, 0x600 BELOW t098c. */
@@ -628,7 +632,6 @@ int main(void)
         put32(img, 0x980, 0x900);
         put32(img, 0x984, 0x900);
         cxt.eff6 = 0x980;
-        ct.mem = img;
         ct.eff6 = 0x200;
         ct.b0 = 0x800;
         cp[0].fa = cfa;

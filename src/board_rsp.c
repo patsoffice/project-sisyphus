@@ -457,7 +457,9 @@ const struct sis_13ee6 board_13ee6 = {
  * These are exported rather than static so the verified half is in
  * the build and not in a scratch file. */
 const struct sis_btables board_btables = {
-    .mem = 0x00000000u,
+    /* `.mem = 0` stood here, which is what an image base is on this
+     * target - and the tell that it was never a choice. sis_build
+     * reads every address through SIS_AT now. */
     .b0 = 0x4003B0u,    /* harvest, and its own comment agrees */
     /* `.idmap = 0x01F0E2u` stood here, the $1A7A8 sort's lookup. Both
      * its readers take it from the map now, so the literal is gone. */
