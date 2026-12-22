@@ -118,7 +118,7 @@ static void t_100e0(void)
     wr_w(B_TICK, 5);
     mem[B_FLAG] = 7;
     wr_w(B_TIMER, 1);
-    sis_100e0(mem, &bctx, &stage);
+    sis_100e0(&bctx, &stage);
     /* bit 7 cleared for the register write, SET for the stored byte */
     check(mem[B_SLICE] == 0xB4, "100e0 mode byte has bit 7 set");
     check(mem[B_SLICE + 1u] == 0, "100e0 clears slice+1");
@@ -140,7 +140,7 @@ static void t_100e0(void)
     memset(&stage, 0, sizeof stage);
     wr_w(B_OPT, 0x00FF);
     wr_w(B_TICK, 0);
-    sis_100e0(mem, &bctx, &stage);
+    sis_100e0(&bctx, &stage);
     check(mem[B_SLICE] == 0xFF, "100e0 mode byte for an option of FF");
     check(rd_w(B_TICK) == 1, "100e0 tick from 0 to 1");
 }
@@ -158,7 +158,7 @@ static void poll_with(uint8_t ev, uint16_t timer, uint8_t flag,
     wr_w(B_TIMER, timer);
     mem[B_FLAG] = flag;
     mem[B_COUNT] = count;
-    sis_10146(mem, &bctx);
+    sis_10146(&bctx);
 }
 
 static void t_10146(void)
@@ -170,7 +170,7 @@ static void t_10146(void)
     wr_w(B_TIMER, 9);
     mem[B_FLAG] = 4;
     mem[B_COUNT] = 7;
-    sis_10146(mem, &bctx);
+    sis_10146(&bctx);
     check(rd_w(B_TIMER) == 9, "10146 empty leaves the timer");
     check(mem[B_FLAG] == 4, "10146 empty leaves the flag");
     check(mem[B_COUNT] == 7, "10146 empty leaves the count");

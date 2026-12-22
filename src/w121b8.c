@@ -49,7 +49,7 @@ static int shell_mode(uint8_t c)
     return 0;
 }
 
-void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
+void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
 {
     const struct sis_respawn *r = d->t.rsp;
     /* THE RECORD, ONCE. Seventeen call sites in this routine cast
@@ -60,7 +60,7 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
      * calls below keep their own casts because they want a kind:
      * sis_bc88 and sis_175c8 a marble record, sis_support a
      * player. */
-    struct sis_rec_head *hd = (struct sis_rec_head *)(mem + slot);
+    struct sis_rec_head *hd = (struct sis_rec_head *)(SIS_AT(slot));
     /* The $400666/$400668 retarget flags, as pointers rather
      * than offsets. The shell clears them four times and folds
      * them three, and each of those ten accesses through an
@@ -73,25 +73,23 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
     int32_t ground;
     int16_t svar;
 
-    cl_put32(mem, CL_SAVE_X, cl_u32(mem, slot + 0x0Cu));
-    cl_put32(mem, CL_SAVE_Y, cl_u32(mem, slot + 0x10u));
-    cl_put32(mem, CL_UNK_0C, cl_u32(mem, slot + 0x14u));
-    cl_put16(mem, d->g69a,
-              (uint16_t)((int32_t)cl_u32(mem, CL_SAVE_X) >> 19));
-    cl_put16(mem, d->g69c,
-              (uint16_t)((int32_t)cl_u32(mem, CL_SAVE_Y) >> 19));
-    cl_put16(mem, r->g696, 0xFFFFu);
-    cl_put16(mem, r->g698, 0xFFFFu);
+    at_put32(CL_SAVE_X, at_u32(slot + 0x0Cu));
+    at_put32(CL_SAVE_Y, at_u32(slot + 0x10u));
+    at_put32(CL_UNK_0C, at_u32(slot + 0x14u));
+    at_put16(d->g69a, (uint16_t)((int32_t)at_u32(CL_SAVE_X) >> 19));
+    at_put16(d->g69c, (uint16_t)((int32_t)at_u32(CL_SAVE_Y) >> 19));
+    at_put16(r->g696, 0xFFFFu);
+    at_put16(r->g698, 0xFFFFu);
     primary = shell_primary(slot, &d->t);
     sis_rbab2(hd);
     ground = sis_rground(0);
-    if (cl_wrap32((uint32_t)ground - cl_u32(mem, slot + 0x14u)) >
+    if (cl_wrap32((uint32_t)ground - at_u32(slot + 0x14u)) >
         0x100000) {
         if (primary) {
             sis_diesound();
             sis_sound(r->dis, r->latch, 0x46u);
-            mem[slot + 0x57u] = 0x65u;
-            sis_rspawn((struct sis_player_rec *)(mem + slot), 4, r);
+            *SIS_AT(slot + 0x57u) = 0x65u;
+            sis_rspawn((struct sis_player_rec *)(SIS_AT(slot)), 4, r);
         } else {
             /* 1, 1 FROM THE ROM, not from the old context. $12294 and
              * $126DE both push `pea $0001` twice before the jsr to
@@ -103,28 +101,23 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         }
         return;
     }
-    cl_put32(mem, slot + 0x0Cu,
-              cl_u32(mem, slot + 0x0Cu) + cl_u32(mem, slot));
-    cl_put32(mem, slot + 0x10u,
-              cl_u32(mem, slot + 0x10u) + cl_u32(mem, slot + 4u));
-    cl_put32(mem, slot + 0x14u,
-              cl_u32(mem, slot + 0x14u) + cl_u32(mem, slot + 8u));
+    at_put32(slot + 0x0Cu, at_u32(slot + 0x0Cu) + at_u32(slot));
+    at_put32(slot + 0x10u, at_u32(slot + 0x10u) + at_u32(slot + 4u));
+    at_put32(slot + 0x14u, at_u32(slot + 0x14u) + at_u32(slot + 8u));
     sis_rbab2(hd);
     sis_supflags();
-    svar = cl_wrap((int)cl_s16(mem, r->g692) -
-                    (int)cl_s16(mem, r->g690) + 0x88);
-    if ((svar < 4 && cl_s32(mem, slot + 4u) < cl_s32(mem, slot)) ||
-        (svar > 0x11C && cl_s32(mem, slot) < cl_s32(mem, slot + 4u))) {
-        uint32_t sum = cl_u32(mem, slot) + cl_u32(mem, slot + 4u);
+    svar = cl_wrap((int)at_s16(r->g692) -
+                    (int)at_s16(r->g690) + 0x88);
+    if ((svar < 4 && (int32_t)at_u32(slot + 4u) < (int32_t)at_u32(slot)) ||
+        (svar > 0x11C && (int32_t)at_u32(slot) < (int32_t)at_u32(slot + 4u))) {
+        uint32_t sum = at_u32(slot) + at_u32(slot + 4u);
         int32_t avg = (int32_t)sum >> 1;
 
         sis_swapvel(hd);
-        cl_put32(mem, slot + 0x0Cu, cl_u32(mem, CL_SAVE_X));
-        cl_put32(mem, slot + 0x10u, cl_u32(mem, CL_SAVE_Y));
-        cl_put32(mem, slot + 0x0Cu,
-                  cl_u32(mem, slot + 0x0Cu) + (uint32_t)avg);
-        cl_put32(mem, slot + 0x10u,
-                  cl_u32(mem, slot + 0x10u) + (uint32_t)avg);
+        at_put32(slot + 0x0Cu, at_u32(CL_SAVE_X));
+        at_put32(slot + 0x10u, at_u32(CL_SAVE_Y));
+        at_put32(slot + 0x0Cu, at_u32(slot + 0x0Cu) + (uint32_t)avg);
+        at_put32(slot + 0x10u, at_u32(slot + 0x10u) + (uint32_t)avg);
         sis_rbab2(hd);
     }
     *f666 = 0;
@@ -139,30 +132,30 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
         sis_rbab2(hd);
     *f666 = 0;
     *f668 = 0;
-    sis_29cce(mem, slot, &d->w29);
-    if (mem[slot + 0x58u] == 0x0Au || mem[slot + 0x1Au] == 4)
+    sis_29cce(slot, &d->w29);
+    if (at_b(slot + 0x58u) == 0x0Au || at_b(slot + 0x1Au) == 4)
         return;
     // cppcheck-suppress knownConditionTrueFalse
     if (*f666 != 0 || *f668 != 0)
         sis_rbab2(hd);
     *f666 = 0;
     *f668 = 0;
-    if (sis_bc88((struct sis_marble_rec *)(mem + slot),
+    if (sis_bc88((struct sis_marble_rec *)(SIS_AT(slot)),
                  d->t.rsp) != 0)
         sis_rbab2(hd);
     if (primary) {
-        if (sis_caught((struct sis_player_rec *)(mem + slot)) != 0)
+        if (sis_caught((struct sis_player_rec *)(SIS_AT(slot))) != 0)
             sis_rbab2(hd);
-        if (sis_175c8((struct sis_marble_rec *)(mem + slot),
+        if (sis_175c8((struct sis_marble_rec *)(SIS_AT(slot)),
                       d->t.rsp) != 0)
             sis_rbab2(hd);
-        if (sis_1881c((struct sis_marble_rec *)(mem + slot)) != 0)
+        if (sis_1881c((struct sis_marble_rec *)(SIS_AT(slot))) != 0)
             sis_rbab2(hd);
-        sis_snatch((struct sis_player_rec *)(mem + slot));
-        sis_holes((struct sis_player_rec *)(mem + slot));
-        if (mem[slot + 0x1Au] == 0x0Bu)
+        sis_snatch((struct sis_player_rec *)(SIS_AT(slot)));
+        sis_holes((struct sis_player_rec *)(SIS_AT(slot)));
+        if (at_b(slot + 0x1Au) == 0x0Bu)
             return;
-        sis_text(mem, slot, &d->txt);
+        sis_text(slot, &d->txt);
     }
     {
         int32_t g2;
@@ -173,29 +166,29 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
          * the context itself is gone: sis_support names its four
          * cells directly, so there is nothing left to copy. */
         g2 = sis_rground(0);
-        sis_support((struct sis_player_rec *)(mem + slot), g2);
-        dz = sis_abs32(cl_wrap32(cl_u32(mem, slot + 0x14u) -
-                                  cl_u32(mem, CL_UNK_0C)));
-        if (dz > 0x80000 && mem[slot + 0x58u] == 0 &&
-            cl_s32(mem, slot + 8u) < 1) {
-            mem[slot + 0x36u] = 2;
-            cl_put16(mem, slot + 0x2Eu, cl_u16(mem, r->g696));
-            cl_put16(mem, slot + 0x30u, cl_u16(mem, r->g698));
-            cl_put32(mem, slot + 8u, 0xFFFFA000u);
+        sis_support((struct sis_player_rec *)(SIS_AT(slot)), g2);
+        dz = sis_abs32(cl_wrap32(at_u32(slot + 0x14u) -
+                                  at_u32(CL_UNK_0C)));
+        if (dz > 0x80000 && at_b(slot + 0x58u) == 0 &&
+            (int32_t)at_u32(slot + 8u) < 1) {
+            *SIS_AT(slot + 0x36u) = 2;
+            at_put16(slot + 0x2Eu, at_u16(r->g696));
+            at_put16(slot + 0x30u, at_u16(r->g698));
+            at_put32(slot + 8u, 0xFFFFA000u);
             sis_sound(r->dis, r->latch, 0x45u);
         }
-        if (mem[slot + 0x36u] == 2) {
+        if (at_b(slot + 0x36u) == 2) {
             if (cl_wrap32((uint32_t)g2 -
-                           cl_u32(mem, slot + 0x14u)) < 0) {
-                int32_t dd = cl_wrap32(cl_u32(mem, slot + 0x2Au) -
-                                        cl_u32(mem, slot + 0x14u));
+                           at_u32(slot + 0x14u)) < 0) {
+                int32_t dd = cl_wrap32(at_u32(slot + 0x2Au) -
+                                        at_u32(slot + 0x14u));
 
                 if (dd > 0x800000) {
                     if (primary) {
                         sis_diesound();
                         sis_sound(r->dis, r->latch, 0x46u);
-                        mem[slot + 0x57u] = 0x64u;
-                        sis_rspawn((struct sis_player_rec *)(mem + slot), 4, r);
+                        *SIS_AT(slot + 0x57u) = 0x64u;
+                        sis_rspawn((struct sis_player_rec *)(SIS_AT(slot)), 4, r);
                     } else {
                         /* 1, 1, as at the sibling call above: $126DE
                          * pushes `pea $0001` twice too. */
@@ -205,63 +198,58 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                 }
             } else {
                 int32_t dd = sis_abs32(
-                    cl_wrap32(cl_u32(mem, slot + 0x2Au) -
+                    cl_wrap32(at_u32(slot + 0x2Au) -
                                (uint32_t)g2));
                 int16_t w;
 
-                mem[slot + 0x36u] = 0;
-                cl_put32(mem, slot + 8u, 0);
-                cl_put32(mem, slot + 0x14u, (uint32_t)g2);
+                *SIS_AT(slot + 0x36u) = 0;
+                at_put32(slot + 8u, 0);
+                at_put32(slot + 0x14u, (uint32_t)g2);
                 w = (int16_t)(uint16_t)((uint32_t)dd >> 15u);
-                sis_ranim((struct sis_player_rec *)(mem + slot),
+                sis_ranim((struct sis_player_rec *)(SIS_AT(slot)),
                           (int32_t)w, r);
                 sis_sound(r->dis, r->latch, 0x46u);
                 sis_sound(r->dis, r->latch, 0x5Du);
-                if (cl_u16(mem, SIS_LEVEL_ADDR) == 3 &&
-                    mem[slot + 0x1Bu] == 4)
+                if (at_u16(SIS_LEVEL_ADDR) == 3 &&
+                    at_b(slot + 0x1Bu) == 4)
                     sis_sound(r->dis, r->latch, 0x10u);
-                if (cl_u16(mem, SIS_LEVEL_ADDR) == 0) {
-                    int cls = (int)(int8_t)mem[slot + 0x1Bu];
+                if (at_u16(SIS_LEVEL_ADDR) == 0) {
+                    int cls = (int)(int8_t)at_b(slot + 0x1Bu);
 
                     if (cls == 1 || cls == 2 || cls == 3) {
-                        int bvar = (int)(int8_t)(uint8_t)(mem[slot +
-                                                             0x19u] +
+                        int bvar = (int)(int8_t)(uint8_t)(at_b(slot +
+                                                             0x19u) +
                                                          1u);
                         int16_t s6 = -1;
 
-                        if (((int)(int8_t)mem[d->ba3ba] & bvar) == 0) {
+                        if (((int)(int8_t)at_b(d->ba3ba) & bvar) == 0) {
                             uint32_t rec;
 
-                            mem[d->ba3ba] =
-                                (uint8_t)((uint8_t)mem[d->ba3ba] |
+                            *SIS_AT(d->ba3ba) =
+                                (uint8_t)((uint8_t)at_b(d->ba3ba) |
                                           (uint8_t)bvar);
                             rec = d->hud98c +
-                                  (uint32_t)((int32_t)(int8_t)mem[slot +
-                                                                 0x19u] *
+                                  (uint32_t)((int32_t)(int8_t)at_b(slot +
+                                                                 0x19u) *
                                              12);
                             if (cls == 1)
-                                s6 = cl_wrap((int)cl_s16(mem,
-                                                          r->g692) -
+                                s6 = cl_wrap((int)at_s16(r->g692) -
                                               0x1E8);
                             else if (cls == 2)
-                                s6 = cl_wrap((int)cl_s16(mem,
-                                                          r->g692) -
+                                s6 = cl_wrap((int)at_s16(r->g692) -
                                               0x238);
                             else
-                                s6 = cl_wrap((int)cl_s16(mem,
-                                                          r->g690) -
+                                s6 = cl_wrap((int)at_s16(r->g690) -
                                               0x210);
-                            cl_put16(mem, rec, cl_u16(mem, r->g690));
-                            cl_put16(mem, rec + 2u,
-                                      cl_u16(mem, r->g692));
-                            cl_put16(mem, rec + 4u,
-                                      cl_u16(mem, r->g694));
-                            mem[rec + 10u] = 0;
+                            at_put16(rec, at_u16(r->g690));
+                            at_put16(rec + 2u, at_u16(r->g692));
+                            at_put16(rec + 4u, at_u16(r->g694));
+                            *SIS_AT(rec + 10u) = 0;
                             if (cls == 3)
-                                mem[rec + 10u] = 1;
+                                *SIS_AT(rec + 10u) = 1;
                             sis_textpos((struct sis_hud_rec *)SIS_AT(rec));
                             sis_spawnrec(0x2A,
-                                         (int)(int8_t)mem[slot + 0x19u],
+                                         (int)(int8_t)at_b(slot + 0x19u),
                                          &d->spn);
                         }
                         if (s6 >= 0)
@@ -270,31 +258,31 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                         if (s6 > 0x0D)
                             s6 = 0x0D;
                         if (s6 > 6)
-                            sis_award((struct sis_player_rec *)(mem + slot),
+                            sis_award((struct sis_player_rec *)(SIS_AT(slot)),
                                       (unsigned int)s6);
                     }
                 }
             }
-        } else if (mem[slot + 0x36u] == 0) {
-            cl_put32(mem, slot + 0x14u, (uint32_t)g2);
+        } else if (at_b(slot + 0x36u) == 0) {
+            at_put32(slot + 0x14u, (uint32_t)g2);
         }
     }
     sis_rscroll((struct sis_scroll_rec *)hd, 0);
-    if (primary && mem[slot + 0x1Au] != 1 && mem[slot + 0x1Au] != 5)
-        sis_orient((struct sis_player_rec *)(mem + slot));
+    if (primary && at_b(slot + 0x1Au) != 1 && at_b(slot + 0x1Au) != 5)
+        sis_orient((struct sis_player_rec *)(SIS_AT(slot)));
     /* A DEAD COPY STOOD HERE. It copied `d->sst` into a local, handed
      * the local to sis_gate, and threw the result away - so the
      * shell's own copy was updated by nothing and read by nothing.
      * struct sis_sstate is gone and sis_gate keeps the state in the
      * two RAM cells the ROM uses. */
-    sis_gate((struct sis_rec_head *)(mem + slot), primary, &d->sgt);
+    sis_gate((struct sis_rec_head *)(SIS_AT(slot)), primary, &d->sgt);
     sis_tilt(hd);
-    if (mem[slot + 0x36u] == 0) {
-        int mc = shell_mode(mem[slot + 0x58u]);
+    if (at_b(slot + 0x36u) == 0) {
+        int mc = shell_mode(at_b(slot + 0x58u));
 
         if (mc >= 0)
             sis_25e7c(hd, mc);
-        if (primary && cl_u16(mem, d->state390) != 1)
+        if (primary && at_u16(d->state390) != 1)
             sis_25df6(hd);
     }
 }

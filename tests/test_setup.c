@@ -721,7 +721,6 @@ static int32_t run_acidheld(void)
     struct sis_acidheld t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
     t.rec_addr = Y_REC;
     t.base_addr = Y_BASE;
     return sis_acidheld(&t);
@@ -752,7 +751,6 @@ static int32_t run_acidfree(void)
     struct sis_acidfree t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
     t.base_addr = Y_BASE;
     return sis_acidfree(&t);
 }
@@ -2367,7 +2365,7 @@ static void run_qcy(int p1, int p2, unsigned int level)
     struct sis_144e4 t;
 
     fill_144e4(&t, level);
-    sis_144e4(mem_image, p1, p2, &t);
+    sis_144e4(p1, p2, &t);
 }
 
 /* ----------------------------------------------------------------

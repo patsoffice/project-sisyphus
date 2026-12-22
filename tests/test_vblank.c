@@ -94,7 +94,7 @@ static void t_26bee(void)
     /* $FF is inactive. */
     base(1);
     mem[V_REC + 112u] = 0xFF;
-    sis_26bee(mem, &actx);
+    sis_26bee(&actx);
     check(mem[V_REC + 112u] == 0xFF, "26bee FF leaves the index");
     check(rd_w(V_OLO) == 0, "26bee FF publishes nothing");
 
@@ -102,47 +102,47 @@ static void t_26bee(void)
     base(1);
     mem[V_REC + 112u] = 4;
     mem[V_REC + 216u] = 1;
-    sis_26bee(mem, &actx);
+    sis_26bee(&actx);
     check(mem[V_REC + 112u] == 4, "26bee gate leaves the index");
     check(rd_w(V_OLO) == 0, "26bee gate publishes nothing");
 
     /* Shift by 2: index 4 lands on offset 2. */
     base(1);
     mem[V_REC + 112u] = 4;
-    sis_26bee(mem, &actx);
+    sis_26bee(&actx);
     check(rd_w(V_OLO) == tab_lo_at(2), "26bee index 4 reads offset 2");
     check(mem[V_REC + 112u] == 5, "26bee advances the index");
 
     /* Indices 4 to 7 share offset 2. */
     base(1);
     mem[V_REC + 112u] = 7;
-    sis_26bee(mem, &actx);
+    sis_26bee(&actx);
     check(rd_w(V_OLO) == tab_lo_at(2), "26bee index 7 still offset 2");
 
     /* The flag picks the second table and the second cell. */
     base(1);
     mem[V_REC + 112u] = 4;
     mem[V_REC + 25u] = 1;
-    sis_26bee(mem, &actx);
+    sis_26bee(&actx);
     check(rd_w(V_OHI) == rd_w(V_THI + 2u), "26bee flag picks the high pair");
     check(rd_w(V_OLO) == 0, "26bee flag leaves the low cell");
 
     /* 63 wraps, 62 does not. */
     base(1);
     mem[V_REC + 112u] = 63;
-    sis_26bee(mem, &actx);
+    sis_26bee(&actx);
     check(mem[V_REC + 112u] == 0, "26bee wraps at 63");
 
     base(1);
     mem[V_REC + 112u] = 62;
-    sis_26bee(mem, &actx);
+    sis_26bee(&actx);
     check(mem[V_REC + 112u] == 63, "26bee 62 goes to 63");
 
     /* Two players, 226 bytes apart. */
     base(2);
     mem[V_REC + 112u] = 4;
     mem[V_REC + SIS_ANIM_STRIDE + 112u] = 8;
-    sis_26bee(mem, &actx);
+    sis_26bee(&actx);
     check(mem[V_REC + 112u] == 5, "26bee player 0 advances");
     check(mem[V_REC + SIS_ANIM_STRIDE + 112u] == 9,
           "26bee player 1 advances");
@@ -150,7 +150,7 @@ static void t_26bee(void)
     /* A count of zero does nothing at all. */
     base(0);
     mem[V_REC + 112u] = 4;
-    sis_26bee(mem, &actx);
+    sis_26bee(&actx);
     check(mem[V_REC + 112u] == 4, "26bee a count of 0 runs no arm");
 }
 
@@ -158,7 +158,7 @@ static void t_26c78(void)
 {
     base(1);
     mem[V_REC + 113u] = 0xFF;
-    sis_26c78(mem, &actx);
+    sis_26c78(&actx);
     check(mem[V_REC + 113u] == 0xFF, "26c78 FF leaves the index");
 
     /* No +216 gate here: the staging that stopped $26BEE must not
@@ -166,47 +166,47 @@ static void t_26c78(void)
     base(1);
     mem[V_REC + 113u] = 4;
     mem[V_REC + 216u] = 1;
-    sis_26c78(mem, &actx);
+    sis_26c78(&actx);
     check(mem[V_REC + 113u] == 5, "26c78 ignores the +216 gate");
 
     /* Shift by 1: index 4 lands on offset 4, not 2. */
     base(1);
     mem[V_REC + 113u] = 4;
-    sis_26c78(mem, &actx);
+    sis_26c78(&actx);
     check(rd_w(V_OLO) == tab_lo_at(4), "26c78 index 4 reads offset 4");
 
     base(1);
     mem[V_REC + 113u] = 5;
-    sis_26c78(mem, &actx);
+    sis_26c78(&actx);
     check(rd_w(V_OLO) == tab_lo_at(4), "26c78 index 5 shares offset 4");
 
     base(1);
     mem[V_REC + 113u] = 6;
-    sis_26c78(mem, &actx);
+    sis_26c78(&actx);
     check(rd_w(V_OLO) == tab_lo_at(6), "26c78 index 6 moves to offset 6");
 
     /* Bound 31, not 63. */
     base(1);
     mem[V_REC + 113u] = 31;
-    sis_26c78(mem, &actx);
+    sis_26c78(&actx);
     check(mem[V_REC + 113u] == 0, "26c78 wraps at 31");
 
     base(1);
     mem[V_REC + 113u] = 30;
-    sis_26c78(mem, &actx);
+    sis_26c78(&actx);
     check(mem[V_REC + 113u] == 31, "26c78 30 goes to 31");
 
     /* 63 is past this bound where it was the last index above. */
     base(1);
     mem[V_REC + 113u] = 63;
-    sis_26c78(mem, &actx);
+    sis_26c78(&actx);
     check(mem[V_REC + 113u] == 0, "26c78 wraps an index of 63 too");
 
     /* $80 sign-extends negative: it reads 128 bytes BELOW the table
      * and the signed wrap test never fires. */
     base(1);
     mem[V_REC + 113u] = 0x80;
-    sis_26c78(mem, &actx);
+    sis_26c78(&actx);
     check(rd_w(V_OLO) == tab_lo_at(-128),
           "26c78 index 80 reads below the table");
     check(mem[V_REC + 113u] == 0x81, "26c78 a negative index never wraps");
@@ -234,7 +234,7 @@ static uint8_t pick(int16_t timer)
 {
     memset(mem, 0, 0x10000u);
     wr_w(V_TIMER, (uint16_t)timer);
-    sis_288f8(mem, &sctx);
+    sis_288f8(&sctx);
     return mem[V_LATCH];
 }
 
@@ -255,7 +255,7 @@ static void t_288f8(void)
     memset(mem, 0, 0x10000u);
     wr_w(V_TIMER, 100);
     wr_w(V_DIS, 1);
-    sis_288f8(mem, &sctx);
+    sis_288f8(&sctx);
     check(mem[V_LATCH] == 0, "288f8 suppressed writes no latch");
 }
 
@@ -385,7 +385,7 @@ static void tick_with(uint8_t inner, uint8_t outer)
     mem[V_QC + 2u] = (uint8_t)(V_QBUF >> 8);
     mem[V_QC + 3u] = (uint8_t)V_QBUF;
     wr_w(V_CAP, 0x0F00);
-    sis_26d4e(mem, &tctx);
+    sis_26d4e(&tctx);
 }
 
 static void t_26d4e(void)
@@ -434,7 +434,7 @@ static void scroll_with(uint8_t speed, uint8_t dir, uint16_t acc,
         wr_w(V_LIST + i * 2u, 0xFFFF);
     if (hit >= 0)
         wr_w(V_LIST + (uint32_t)hit * 2u, (uint16_t)hit);
-    sis_26d8a(mem, &scctx);
+    sis_26d8a(&scctx);
 }
 
 static void t_26d8a(void)
@@ -471,7 +471,7 @@ static void t_26d8a(void)
         for (i = 0; i < 0x100u; i++)
             wr_w(V_LIST + i * 2u, 0xFFFF);
     }
-    sis_26d8a(mem, &scctx);
+    sis_26d8a(&scctx);
     check(rd_w(V_PAGE) == (0xC01Fu | (2u * 32u)),
           "26d8a leaves the C01F bits alone");
 
@@ -812,7 +812,7 @@ static void seam(uint16_t scroll, uint8_t mode, uint16_t fillv)
     for (j = 0; j < V_WSPAN; j += 2u)
         wr_w(V_WBASE + j, fillv);
     wr_w(V_SCROLL, scroll);
-    sis_28d02(mem, &smctx, mode);
+    sis_28d02(&smctx, mode);
 }
 
 static void t_28d02(void)
@@ -841,7 +841,7 @@ static void t_28d02(void)
     seam(0, 1, 0x1234);
     check(rd_w(a0) == 0, "28d02 save stamped before the restore");
     wr_w(V_SCROLL, 0);
-    sis_28d02(mem, &smctx, 0);
+    sis_28d02(&smctx, 0);
     check(rd_w(a0 + 0u) == 0x1234, "28d02 restore puts word 0 back");
     check(rd_w(a0 + 6u) == 0x1234, "28d02 restore puts word 3 back");
     check(rd_w(a0 + 15u * 128u) == 0x1234, "28d02 restore reaches row 15");
@@ -913,7 +913,7 @@ static void t_28a96(void)
     /* Mode 8 skips the tick but still publishes a slot word. */
     pclock_base(1);
     pclock_player(0, 1, 8, 0, 10, 9, 5);
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(rd_w(V_PREC + 106u) == 10, "28a96 mode 8 leaves the clock word");
     check(mem[V_PREC + 110u] == 5, "28a96 mode 8 leaves the fast byte");
     check(p_stage.n == 1, "28a96 mode 8 still publishes the slot word");
@@ -922,7 +922,7 @@ static void t_28a96(void)
      * NOTHING - the slot word goes out only when the clock moved. */
     pclock_base(1);
     pclock_player(0, 1, 0, 0, 10, 9, 5);
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(mem[V_PREC + 110u] == 4, "28a96 an ordinary tick steps the fast byte");
     check(rd_w(V_PREC + 106u) == 10, "28a96 and leaves the clock word");
     check(p_stage.n == 0, "28a96 a tick that moves nothing publishes nothing");
@@ -931,7 +931,7 @@ static void t_28a96(void)
     pclock_base(1);
     pclock_player(0, 1, 0, 0, 10, 0, 0);
     mem[V_PREC + 113u] = 0x20;
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(rd_w(V_PREC + 106u) == 9, "28a96 a rollover steps the clock word");
     check(mem[V_PREC + 113u] == 0xFF, "28a96 a clock above 5 parks the index");
     check(rd_w(V_POLO) == SIS_PCLOCK_LO, "28a96 and publishes to the low cell");
@@ -940,7 +940,7 @@ static void t_28a96(void)
     /* The flag picks the other cell. */
     pclock_base(1);
     pclock_player(0, 1, 0, 1, 10, 0, 0);
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(rd_w(V_POHI) == SIS_PCLOCK_HI, "28a96 the flag picks the high cell");
     check(rd_w(V_POLO) == 0, "28a96 and leaves the low cell alone");
 
@@ -948,25 +948,25 @@ static void t_28a96(void)
     pclock_base(1);
     pclock_player(0, 1, 0, 0, 5, 0, 0);
     mem[V_PREC + 113u] = 0x20;
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(mem[V_PREC + 113u] == 0, "28a96 a clock of 4 clears the index");
 
     pclock_base(1);
     pclock_player(0, 1, 0, 0, 6, 0, 0);
     mem[V_PREC + 113u] = 0x20;
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(mem[V_PREC + 113u] == 0x20, "28a96 a clock of 5 leaves the index");
 
     pclock_base(1);
     pclock_player(0, 1, 0, 0, 3, 0, 0);
     mem[V_PREC + 113u] = 0x20;
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(mem[V_PREC + 113u] == 0x20, "28a96 a clock of 2 leaves the index");
 
     /* Expiry, and the state word pass 2 sets. */
     pclock_base(1);
     pclock_player(0, 1, 0, 0, 0, 0, 0);
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(mem[V_PREC + 24u] == 2, "28a96 expiry sets the state to 2");
     check(rd_w(V_PREC + 106u) == 0, "28a96 expiry zeroes the clock word");
     check(mem[V_PREC + 110u] == 0xFF, "28a96 expiry disables the fast byte");
@@ -976,7 +976,7 @@ static void t_28a96(void)
     pclock_base(1);
     wr_w(V_PSTATE, 7);
     pclock_player(0, 1, 0, 0, 10, 9, 5);
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(rd_w(V_PSTATE) == 7, "28a96 no expiry leaves the state word");
 
     /* Pass 2 clamps a survivor's low clock up to 5, and skips a
@@ -984,21 +984,21 @@ static void t_28a96(void)
     pclock_base(2);
     pclock_player(0, 1, 0, 0, 0, 0, 0);
     pclock_player(1, 1, 0, 0, 2, 9, 9);
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(rd_w(V_PREC + SIS_ANIM_STRIDE + 106u) == 5,
           "28a96 pass 2 clamps a low clock up to 5");
 
     pclock_base(2);
     pclock_player(0, 1, 0, 0, 0, 0, 0);
     pclock_player(1, 3, 0, 0, 2, 9, 9);
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(rd_w(V_PREC + SIS_ANIM_STRIDE + 106u) == 2,
           "28a96 pass 2 skips a player not in state 1");
 
     pclock_base(2);
     pclock_player(0, 1, 0, 0, 0, 0, 0);
     pclock_player(1, 1, 6, 0, 2, 9, 9);
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(rd_w(V_PREC + SIS_ANIM_STRIDE + 106u) == 2,
           "28a96 pass 2 skips mode 6");
 
@@ -1011,7 +1011,7 @@ static void t_28a96(void)
     pclock_base(2);
     pclock_player(0, 1, 8, 0, 0, 7, 7);
     pclock_player(1, 1, 0, 0, 0, 0, 0);
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(mem[V_PREC + 24u] == 2, "28a96 stale: player 0 is expired");
     check(mem[V_PREC + 108u] == 7,
           "28a96 stale: player 0's own slow byte is NOT cleared");
@@ -1026,7 +1026,7 @@ static void t_28a96(void)
     wr_w(V_PAUX, 0);
     mem[V_PAUX + 2u] = 0;
     mem[V_PAUX + 4u] = 0;
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(mem[V_PAUX + 4u] == 0xFF, "28a96 the aux clock expiring disables it");
 
     pclock_base(1);
@@ -1034,7 +1034,7 @@ static void t_28a96(void)
     wr_w(V_PAUX, 20);
     mem[V_PAUX + 2u] = 9;
     mem[V_PAUX + 4u] = 5;
-    sis_28a96(mem, &clkctx);
+    sis_28a96(&clkctx);
     check(mem[V_PAUX + 4u] == 4, "28a96 an ordinary aux tick steps it");
     check(rd_w(V_PAUX) == 20, "28a96 and leaves the aux word");
 }
@@ -1126,24 +1126,24 @@ static void t_28972(void)
 {
     /* A one-player press in state 1 with a credit. */
     svc_base(0x7F, 0x01, 1, 4);
-    sis_28972(mem, &svcctx);
+    sis_28972(&svcctx);
     check((mem[V_SEDGES] & 1u) == 0, "28972 start1 clears its edge bit");
     check(rd_w(V_SNPLAY) == 1, "28972 start1 sets the count to 1");
     check(rd_w(V_SSTATEW) == 5, "28972 start1 moves the state word to 5");
 
     svc_base(0x7F, 0x02, 1, 4);
-    sis_28972(mem, &svcctx);
+    sis_28972(&svcctx);
     check(rd_w(V_SNPLAY) == 2, "28972 start2 sets the count to 2");
 
     /* A wrong state consumes nothing at all. */
     svc_base(0x7F, 0x01, 2, 4);
-    sis_28972(mem, &svcctx);
+    sis_28972(&svcctx);
     check((mem[V_SEDGES] & 1u) == 1, "28972 a wrong state keeps the edge bit");
     check(rd_w(V_SNPLAY) == 0, "28972 and starts nothing");
 
     /* A refusal still consumes the press. */
     svc_base(0x7F, 0x01, 1, 0);
-    sis_28972(mem, &svcctx);
+    sis_28972(&svcctx);
     check((mem[V_SEDGES] & 1u) == 0, "28972 a refusal still clears the edge");
     check(rd_w(V_SNPLAY) == 0, "28972 a refusal starts nothing");
 
@@ -1151,13 +1151,13 @@ static void t_28972(void)
      * 5, so the second block finds the wrong state and does
      * nothing. The count stays at 1. */
     svc_base(0x7F, 0x03, 1, 9);
-    sis_28972(mem, &svcctx);
+    sis_28972(&svcctx);
     check(rd_w(V_SNPLAY) == 1, "28972 one start blocks the other");
     check((mem[V_SEDGES] & 2u) == 2, "28972 and leaves the second edge");
 
     /* Service released: nothing of the switch path runs. */
     svc_base(0x7F, 0x00, 1, 4);
-    sis_28972(mem, &svcctx);
+    sis_28972(&svcctx);
     check(sis_halt_count == 0, "28972 service released does not halt");
     check(sis_irq_mask_count == 0, "28972 service released does not mask");
     check(mem[V_SFLAGB] == 0, "28972 service released leaves the flag byte");
@@ -1165,7 +1165,7 @@ static void t_28972(void)
     /* Service held with both starts released: the watchdog reset,
      * and NOT the freeze - nothing is petted. */
     svc_base(0x3F, 0x00, 1, 4);
-    sis_28972(mem, &svcctx);
+    sis_28972(&svcctx);
     check(sis_halt_count == 1, "28972 service alone halts");
     check(sis_watchdog_pets == 0, "28972 the halt pets nothing");
     check(mem[V_SFLAGB] == 0, "28972 the halt runs no tail");
@@ -1179,7 +1179,7 @@ static void t_28972(void)
     wr_w(V_SREC + SIS_ANIM_STRIDE + 106u, 200);
     svc_release_after = 3;
     sis_watchdog_hook = svc_hook;
-    sis_28972(mem, &svcctx);
+    sis_28972(&svcctx);
     check(sis_halt_count == 0, "28972 a held start does not halt");
     check(sis_irq_mask_count == 1, "28972 the freeze masks once");
     check(sis_irq_unmask_count == 1, "28972 and unmasks once");
@@ -1198,7 +1198,7 @@ static void t_28972(void)
     wr_w(V_SREC + SIS_ANIM_STRIDE + 106u, 300);
     svc_release_after = 1;
     sis_watchdog_hook = svc_hook;
-    sis_28972(mem, &svcctx);
+    sis_28972(&svcctx);
     check(rd_w(V_SREC + 106u) == 360, "28972 tail clamps at 360");
     check(rd_w(V_SREC + SIS_ANIM_STRIDE + 106u) == 360,
           "28972 tail 300 plus 60 is exactly 360");
@@ -1212,7 +1212,7 @@ static void t_28972(void)
     wr_w(V_SREC + SIS_ANIM_STRIDE + 106u, 200);
     svc_release_after = 1;
     sis_watchdog_hook = svc_hook;
-    sis_28972(mem, &svcctx);
+    sis_28972(&svcctx);
     check(rd_w(V_SREC + 106u) == 100, "28972 tail skips a state of 0");
     check(rd_w(V_SREC + SIS_ANIM_STRIDE + 106u) == 200,
           "28972 tail skips a state of 2");
@@ -1377,7 +1377,7 @@ static void t_28788(void)
     wr_w(V_VSCR, 0x1234);
     wr_w(V_FLIP, 0x0055);
     wr_w(V_VOPT, 0x00AA);
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(rd_l(V_FRAMES) == 7, "28788 a clear latch leaves the frame count");
     check(rd_w(V_HSCR) == 0, "28788 a clear latch leaves the scroll copy");
     check(rd_w(V_VOPT) == 0x00AA, "28788 a clear latch leaves the option");
@@ -1388,7 +1388,7 @@ static void t_28788(void)
     wr_w(V_VSCR, 0x1234);
     wr_w(V_FLIP, 0x0055);
     wr_w(V_VOPT, 0x00AA);
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(rd_l(V_FRAMES) == 8, "28788 the latch bumps the frame count");
     check(rd_w(V_HSCR) == 0x1234, "28788 the latch copies the scroll");
     check(rd_w(V_VOPT) == 0x0055, "28788 the latch takes the flipped word");
@@ -1399,20 +1399,20 @@ static void t_28788(void)
     wr_w(V_HSCR, 0x2222);
     wr_w(V_VOPT, 0x3333);
     wr_w(V_RV, 0xFFFF);
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(rd_w(V_RH) == 0x2222, "28788 publishes the horizontal scroll");
     check(rd_w(V_RV) == 0, "28788 clears the vertical register");
     check(rd_w(V_ROPT) == 0x3333, "28788 publishes the option word");
 
     /* The two witnessed BIOS calls go out once each, in order. */
     vb_base();
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(v_stage.n == 2, "28788 witnesses two BIOS calls");
     check(v_stage.entry == BIOS_VBL_B, "28788 the second is 4CA0");
 
     /* The watchdog is petted once a frame. */
     vb_base();
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(sis_watchdog_pets == 1, "28788 pets the watchdog once");
 
     /* The deadman: a moved heartbeat resets, a still one counts,
@@ -1421,7 +1421,7 @@ static void t_28788(void)
     mem[V_HEART] = 0x42;
     mem[V_SEEN] = 0x41;
     mem[V_DEAD] = 19;
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(mem[V_SEEN] == 0x42, "28788 a moved heartbeat is caught up");
     check(mem[V_DEAD] == 0, "28788 and the deadman counter resets");
 
@@ -1429,7 +1429,7 @@ static void t_28788(void)
     mem[V_HEART] = 0x42;
     mem[V_SEEN] = 0x42;
     mem[V_DEAD] = 5;
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(mem[V_DEAD] == 6, "28788 a still heartbeat bumps the counter");
     check(sis_deadman_count == 0, "28788 and does not spin");
 
@@ -1437,7 +1437,7 @@ static void t_28788(void)
     mem[V_HEART] = 0x42;
     mem[V_SEEN] = 0x42;
     mem[V_DEAD] = 19;
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(mem[V_DEAD] == 20, "28788 a counter of 20 is still safe");
     check(sis_deadman_count == 0, "28788 20 does not spin");
 
@@ -1445,14 +1445,14 @@ static void t_28788(void)
     mem[V_HEART] = 0x42;
     mem[V_SEEN] = 0x42;
     mem[V_DEAD] = 20;
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(sis_deadman_count == 1, "28788 past 20 reaches the deadman");
 
     /* The sound arm: -1 skips it entirely. */
     vb_base();
     wr_w(V_SNDW, 0xFFFF);
     mem[V_SNDF] = 0x5A;
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(mem[V_SNDF] == 0x5A, "28788 a word of -1 skips the sound arm");
 
     /* A cost of 1 with five credits makes bios_budget answer 60.
@@ -1461,21 +1461,21 @@ static void t_28788(void)
     vb_base();
     vb_cost1(5);
     wr_w(V_SNDW, 10);
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(rd_w(V_SNDW) == 60, "28788 a lower cell takes the answer");
     check(mem[V_LATCH] == 0x41, "28788 and a greater answer rings 41");
 
     vb_base();
     vb_cost1(5);
     wr_w(V_SNDW, 100);
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(rd_w(V_SNDW) == 60, "28788 a higher cell is lowered");
     check(mem[V_LATCH] == 0, "28788 and a lower answer rings nothing");
 
     vb_base();
     vb_cost1(5);
     wr_w(V_SNDW, 60);
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(rd_w(V_SNDW) == 60, "28788 an equal cell is left alone");
     check(mem[V_LATCH] == 0, "28788 an equal answer rings nothing");
 
@@ -1484,7 +1484,7 @@ static void t_28788(void)
     vb_cost1(0);
     mem[V_SNDF] = 0x5A;
     wr_w(V_SNDW, 10);
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(mem[V_SNDF] == 0, "28788 a zero answer clears the flag byte");
 
     /* The display gate. */
@@ -1492,14 +1492,14 @@ static void t_28788(void)
     mem[V_BUILD] = 0;
     wr_w(V_FLIP, 0x0066);
     wr_w(V_VOPT, 0x00BB);
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(rd_w(V_VOPT) == 0x00BB, "28788 a clear build byte skips the republish");
 
     vb_base();
     mem[V_BUILD] = 1;
     wr_w(V_FLIP, 0x0066);
     wr_w(V_VOPT, 0x00BB);
-    sis_28788(mem, &vbctx);
+    sis_28788(&vbctx);
     check(rd_w(V_VOPT) == 0x0066, "28788 a set build byte republishes");
     check(rd_w(V_ROPT) == 0x0066, "28788 and forwards it to the register");
 }
@@ -1522,7 +1522,7 @@ static void t_10116(void)
     wr_w(V_ACK, 0x1234);
     wr_l(V_SPMARK, 0xFFFFFFFFu);
     sis_stack_value = 0x401000;
-    sis_10116(mem, &vectx);
+    sis_10116(&vectx);
     check(rd_w(V_ACK) == 0, "10116 acknowledges the interrupt");
     check(mem[V_C16] == 1, "10116 bumps the first counter");
     check(mem[V_C14] == 1, "10116 bumps the second counter");
@@ -1532,7 +1532,7 @@ static void t_10116(void)
     sis_stack_value = 0x401000;
     mem[V_C16] = 0xFF;
     mem[V_C14] = 0x10;
-    sis_10116(mem, &vectx);
+    sis_10116(&vectx);
     check(mem[V_C16] == 0, "10116 the first counter wraps as a byte");
     check(mem[V_C14] == 0x11, "10116 and the other carries on");
 
@@ -1541,19 +1541,19 @@ static void t_10116(void)
     vb_base();
     wr_l(V_SPMARK, 0x7FFFFFFF);
     sis_stack_value = 0x401000;
-    sis_10116(mem, &vectx);
+    sis_10116(&vectx);
     check(rd_l(V_SPMARK) == 0x401000, "10116 a higher mark is replaced");
 
     vb_base();
     wr_l(V_SPMARK, 0x400800);
     sis_stack_value = 0x401000;
-    sis_10116(mem, &vectx);
+    sis_10116(&vectx);
     check(rd_l(V_SPMARK) == 0x400800, "10116 a lower mark survives");
 
     vb_base();
     wr_l(V_SPMARK, 0x401000);
     sis_stack_value = 0x401000;
-    sis_10116(mem, &vectx);
+    sis_10116(&vectx);
     check(rd_l(V_SPMARK) == 0x401000, "10116 an equal mark is not rewritten");
 
     /* $28788 really ran underneath. */
@@ -1562,7 +1562,7 @@ static void t_10116(void)
     sis_stack_value = 0x401000;
     mem[V_HEART] = 0x42;
     mem[V_SEEN] = 0x41;
-    sis_10116(mem, &vectx);
+    sis_10116(&vectx);
     check(mem[V_SEEN] == 0x42, "10116 ran 28788, which caught the heartbeat up");
     check(sis_watchdog_pets == 1, "10116 and 28788 petted the watchdog");
 }

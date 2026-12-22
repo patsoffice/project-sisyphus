@@ -18,30 +18,13 @@
 /* Thin wrappers over src/membus.h, matching the moves in t6g,
  * dchain, slots, respawn, script and bios: the byte assembly used
  * to opt this TU out of SIS_NATIVE_MEMBUS at every one of its 23
- * call sites. Names stay so the diff stays reviewable.
+ * call sites.
  *
- * The base-plus-offset forms: every call site passes the image base
- * with a context field or a record address as the offset, so the
- * audit sees the true address. */
-static inline uint16_t text_u16(const uint8_t *mem, uint32_t off)
-{
-    return rd_w(mem, off);
-}
-
-static inline uint32_t text_u32(const uint8_t *mem, uint32_t off)
-{
-    return rd_l(mem, off);
-}
-
-static inline void text_put16(uint8_t *mem, uint32_t off, uint16_t v)
-{
-    wr_w(mem, off, v);
-}
-
-static inline void text_put32(uint8_t *mem, uint32_t off, uint32_t v)
-{
-    wr_l(mem, off, v);
-}
+ * THEY ARE GONE, and their own note said why: "every call site passes
+ * the image base with a context field or a record address as the
+ * offset, so the audit sees the true address". An offset that is the
+ * true address is an address, and membus.h's at_* set takes it
+ * without a base. */
 
 /* THE FOURTH ROUTINE TO BUILD THIS PACK, and the fourth to stop being
  * handed the cells. {$400690, $400692, $40097E} is the display pair and
@@ -119,8 +102,11 @@ void sis_189e2(void)
  * read-back is kept for that reason. */
 void sis_textpos(struct sis_hud_rec *r)
 {
-    uint8_t *ga = SIS_AT(SIS_DISPBLOCK_ADDR + 0x26u);
-    uint8_t *gb = SIS_AT(SIS_DISPBLOCK_ADDR + 0x28u);
+    /* The two cells by name rather than through held pointers: the
+     * wrappers these went through took a base and an offset of 0,
+     * which is an address written the long way. */
+    const uint32_t ga = SIS_DISPBLOCK_ADDR + 0x26u;
+    const uint32_t gb = SIS_DISPBLOCK_ADDR + 0x28u;
     uint16_t a;
     uint16_t b;
     uint16_t hi;
@@ -129,101 +115,94 @@ void sis_textpos(struct sis_hud_rec *r)
 
     if ((int8_t)r->live == -1)
         return;
-    text_put16(ga, 0, rd_be16(r->pos_x));
-    text_put16(gb, 0, rd_be16(r->pos_y));
-    a = text_u16(ga, 0);
-    b = text_u16(gb, 0);
+    at_put16(ga, rd_be16(r->pos_x));
+    at_put16(gb, rd_be16(r->pos_y));
+    a = at_u16(ga);
+    b = at_u16(gb);
     hi = (uint16_t)((uint16_t)(b - a) + 0x88u);
     avg = ((int32_t)(int16_t)a + (int32_t)(int16_t)b) >> 1;
-    lo = (uint16_t)(rd_be16(r->height) +
-                    text_u16(SIS_AT(SIS_H97E_ADDR), 0) +
+    lo = (uint16_t)(rd_be16(r->height) + at_u16(SIS_H97E_ADDR) +
                     0x54u - (uint16_t)avg);
     wr_be32(r->order, ((uint32_t)hi << 16) | lo);
 }
 
 /* Attrition path: queue the respawn request, stage the award,
  * park the engine fields, and ring the class sound. */
-static void text_attrish(uint8_t *mem, uint32_t slot,
+static void text_attrish(uint32_t slot,
                          const struct sis_text *t, int state,
                          uint8_t saved)
 {
-    uint8_t id = mem[slot + 0x19];
+    uint8_t id = at_b(slot + 0x19);
     uint32_t v = (uint32_t)id + (state > 0 ? 2u : 0u) + 4u;
 
-    if (mem[t->attr] == 0xFF && mem[slot + 0x18] != 2) {
-        mem[t->attr] = id;
+    if (at_b(t->attr) == 0xFF && at_b(slot + 0x18) != 2) {
+        *SIS_AT(t->attr) = id;
         sis_qpush(t->qcur, t->qcapv, (uint8_t)v);
-        sis_award((struct sis_player_rec *)(mem + slot),
+        sis_award((struct sis_player_rec *)(SIS_AT(slot)),
                   (unsigned int)(uint8_t)(state * 2 + 3));
     }
-    mem[slot + 0x6D] = mem[slot + 0x6E];
-    mem[slot + 0x6E] = 0xFF;
+    *SIS_AT(slot + 0x6D) = at_b(slot + 0x6E);
+    *SIS_AT(slot + 0x6E) = 0xFF;
     sis_diesound();
-    mem[slot + 0x1A] = 6;
+    *SIS_AT(slot + 0x1A) = 6;
     if (state == 0 && (saved == 3 || saved == 4)) {
-        text_put32(mem, slot, 0);
-        text_put32(mem, slot + 4, 0);
+        at_put32(slot, 0);
+        at_put32(slot + 4, 0);
     } else {
-        text_put32(mem, slot,
-                   (uint32_t)((int32_t)(int8_t)mem[t->vel0 +
-                                                   (uint32_t)state] << 16));
-        text_put32(mem, slot + 4,
-                   (uint32_t)((int32_t)(int8_t)mem[t->vel1 +
-                                                   (uint32_t)state] << 16));
+        at_put32(slot, (uint32_t)((int32_t)(int8_t)at_b(t->vel0 + (uint32_t)state) << 16));
+        at_put32(slot + 4, (uint32_t)((int32_t)(int8_t)at_b(t->vel1 + (uint32_t)state) << 16));
     }
-    mem[slot + 0x57] = 0x1E;
+    *SIS_AT(slot + 0x57) = 0x1E;
     sis_sound(t->loop.dis, t->loop.latch,
-              (uint8_t)text_u32(mem, t->sndtab +
-                                     (uint32_t)mem[slot + 0x19] * 4u));
+              (uint8_t)at_u32(t->sndtab + (uint32_t)at_b(slot + 0x19) * 4u));
 }
 
 /* Class-4 record loop in state 3: record control for mode 4,
  * flavor script plants with a class sound for mode 2. */
-static void text_loop4(uint8_t *mem, const struct sis_text *t)
+static void text_loop4(const struct sis_text *t)
 {
     unsigned int i;
 
     for (i = 0; i < 25; i++) {
         uint32_t r = t->rec + i * 0x56u;
 
-        if (mem[r + 0x18] != 1)
+        if (at_b(r + 0x18) != 1)
             continue;
-        if (mem[r + 0x1A] == 4) {
+        if (at_b(r + 0x1A) == 4) {
             sis_recctl(r, 1, 0);
-        } else if (mem[r + 0x1A] == 2) {
+        } else if (at_b(r + 0x1A) == 2) {
             uint32_t cls;
 
-            if (mem[r + 0x1F] == 0x0B)
-                text_put32(mem, r + 0x36, t->scr0b2);
-            else if (mem[r + 0x1F] == 0x0D)
-                text_put32(mem, r + 0x36, t->scr0d2);
+            if (at_b(r + 0x1F) == 0x0B)
+                at_put32(r + 0x36, t->scr0b2);
+            else if (at_b(r + 0x1F) == 0x0D)
+                at_put32(r + 0x36, t->scr0d2);
             else
                 continue;
-            cls = mem[r + 0x1B];
+            cls = at_b(r + 0x1B);
             sis_sound(t->loop.dis, t->loop.latch,
-                      (uint8_t)text_u32(mem, t->stab2 +
-                                             (cls - 0x1E) * 4u));
+                      (uint8_t)at_u32(t->stab2 + (cls - 0x1E) * 4u));
             sis_script(r, &t->loop);
         }
     }
 }
 
-void sis_text(uint8_t *mem, uint32_t slot,
+void sis_text(uint32_t slot,
               const struct sis_text *t)
 {
-    int state = (int)(int16_t)text_u16(mem, t->state);
-    int16_t a1 = (int16_t)text_u16(mem, t->s696);
-    int16_t a4 = (int16_t)text_u16(mem, t->s698);
-    int16_t c0 = (int16_t)text_u16(mem, t->s69a);
-    int16_t c1 = (int16_t)text_u16(mem, t->s69c);
+    int state = (int)(int16_t)at_u16(t->state);
+    int16_t a1 = (int16_t)at_u16(t->s696);
+    int16_t a4 = (int16_t)at_u16(t->s698);
+    int16_t c0 = (int16_t)at_u16(t->s69a);
+    int16_t c1 = (int16_t)at_u16(t->s69c);
     uint8_t saved;
     uint32_t base;
     uint32_t a0;
 
     if (a1 == c0 && a4 == c1)
         return;
-    saved = mem[slot + 0x1B];
-    base = text_u32(mem, t->tab + (uint32_t)(uint16_t)(state * 4));
+    saved = at_b(slot + 0x1B);
+    base = at_u32(t->tab + (uint32_t)(uint16_t)(state * 4));
     a0 = base - 6u;
     for (;;) {
         int d5;
@@ -234,9 +213,9 @@ void sis_text(uint8_t *mem, uint32_t slot,
         int hit;
 
         a0 += 6u;
-        d5 = (int)(int8_t)mem[a0];
-        d6 = (int)(int8_t)mem[a0 + 1];
-        lim = (int)(int8_t)mem[a0 + 2];
+        d5 = (int)(int8_t)at_b(a0);
+        d6 = (int)(int8_t)at_b(a0 + 1);
+        lim = (int)(int8_t)at_b(a0 + 2);
         d6 = d6 < 0 ? -d6 : d6;
         if (d5 < 0) {
             d3 = 1;
@@ -267,23 +246,23 @@ void sis_text(uint8_t *mem, uint32_t slot,
             }
             if (found_new && !found_cur) {
                 int take3 = d3 ? a4 <= d6 : a1 <= d5;
-                uint8_t cls = take3 ? mem[a0 + 3] : mem[a0 + 4];
+                uint8_t cls = take3 ? at_b(a0 + 3) : at_b(a0 + 4);
 
-                mem[slot + 0x1B] = cls;
+                *SIS_AT(slot + 0x1B) = cls;
                 if (cls == 0xFF) {
-                    text_attrish(mem, slot, t, state, saved);
+                    text_attrish(slot, t, state, saved);
                 } else if (cls == 4 && state == 3) {
-                    text_loop4(mem, t);
+                    text_loop4(t);
                 }
-                if (mem[slot + 0x1B] == saved)
+                if (at_b(slot + 0x1B) == saved)
                     return;
                 sis_scriptereq(
-                    (const struct sis_player_rec *)(mem + slot),
+                    (const struct sis_player_rec *)(SIS_AT(slot)),
                     &t->req);
                 return;
             }
         }
-        if (mem[a0 + 3] == 0xFF && mem[a0 + 4] == 0xFF)
+        if (at_b(a0 + 3) == 0xFF && at_b(a0 + 4) == 0xFF)
             return;
     }
 }

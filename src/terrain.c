@@ -185,7 +185,7 @@ static int16_t tclass_general(const struct sis_tclass *t,
     key |= (uint32_t)(uint16_t)(((uint16_t)v3 << 8) + (uint16_t)v0);
 
     /* $1AA44 and $1AA4A: two loads to the base. */
-    base = SIS_AT(rd_be32(SIS_AT(rd_be32(SIS_AT(t->keyptr)))));
+    base = SIS_AT(at_u32(at_u32(t->keyptr)));
     at = base;
     for (;;) {
         uint32_t here = rd_be32(at);
@@ -481,7 +481,7 @@ void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
 
         /* The stream table is two loads deep from the record. */
         c.stream = rd_be32(
-            SIS_AT(rd_be32(SIS_AT(rd_be32(SIS_AT(p->lvlrec)) + 0x20u)) +
+            SIS_AT(at_u32(at_u32(p->lvlrec) + 0x20u) +
                    (uint32_t)(int32_t)(int16_t)((uint16_t)top & 0x1Fu) * 4u));
         c.cur = c.stream;
         c.cells = p->cells;
@@ -534,19 +534,19 @@ void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
 
 /* Clear `longs` longs from `at`. Both clears in $1A444 are this
  * loop; only the count differs. */
-static void clear_longs(uint8_t *mem, uint32_t at, int32_t longs)
+static void clear_longs(uint32_t at, int32_t longs)
 {
     int32_t i;
 
     for (i = 0; i < longs; i++)
-        wr_l(mem, at + (uint32_t)i * 4u, 0);
+        at_put32(at + (uint32_t)i * 4u, 0);
 }
 
-void sis_1a444(uint8_t *mem, const struct sis_build *b)
+void sis_1a444(const struct sis_build *b)
 {
-    uint32_t rec = rd_l(mem, b->lvlrec);
-    int16_t runs = (int16_t)rd_w(mem, rec + 0x1Au);
-    uint32_t cur = rd_l(mem, rec + 8u);
+    uint32_t rec = at_u32(b->lvlrec);
+    int16_t runs = (int16_t)at_u16(rec + 0x1Au);
+    uint32_t cur = at_u32(rec + 8u);
     uint32_t refp = b->refs;
     uint16_t word = 0;
     int16_t top = -0x18;
@@ -556,10 +556,10 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
      * ends out of the same named cell, so this is what bounds it. */
     wr_be32(sis_tsearch_bounds + 4,
             (rd_be32(sis_tsearch_bounds)
-             + (uint32_t)((int32_t)(int16_t)rd_w(mem, rec + 0x24u) * 2)) - 2u);
+             + (uint32_t)((int32_t)(int16_t)at_u16(rec + 0x24u) * 2)) - 2u);
 
     do {
-        int16_t height = (int16_t)rd_w(mem, rec + 0x18u);
+        int16_t height = (int16_t)at_u16(rec + 0x18u);
         int16_t rows = 0x18;
         uint32_t hdr;
         int32_t i;
@@ -571,9 +571,9 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
             rows = (int16_t)(height - top);
 
         /* $1A4C4: $420 longs, which stops short of the block. */
-        clear_longs(mem, b->cells, 0x420);
+        clear_longs(b->cells, 0x420);
 
-        hdr = rd_l(mem, rec + 0x1Cu);
+        hdr = at_u32(rec + 0x1Cu);
 
         /* $1A4D6: armed from a signed byte of the ROM table, indexed
          * by the level word. The table is a pointer now, so the index
@@ -581,16 +581,16 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
          * offset. */
         sis_stage_access(b->bank, SIS_ACCESS_IDX,
                        (uint16_t)(int16_t)(int8_t)b->armtab[
-                           (int32_t)(int16_t)rd_w(mem, b->armsel)]);
+                           (int32_t)(int16_t)at_u16(b->armsel)]);
 
         for (i = 0; i < (int32_t)runs; i++) {
             int16_t bit;
 
-            mem[b->beat] = (uint8_t)(mem[b->beat] + 1u);
+            *SIS_AT(b->beat) = (uint8_t)(at_b(b->beat) + 1u);
 
             /* $1A506: one word of bits covers sixteen runs. */
             if ((i & 15) == 0) {
-                word = rd_w(mem, cur);
+                word = at_u16(cur);
                 cur += 2u;
             }
             bit = (int16_t)(((int16_t)word >> (i & 15)) & 1);
@@ -604,24 +604,23 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
         for (;;) {
             int32_t col, row;
 
-            word = rd_w(mem, cur);
+            word = at_u16(cur);
             cur += 2u;
             if ((((int32_t)(int16_t)word) & 0xFFFE) == 0xFFFE)
                 break;
             col = (int32_t)(int16_t)word & 0xFF;
             row = ((int32_t)(int16_t)word >> 8) & 0xFF;
-            wr_w(mem, b->cells + (uint32_t)((col + row * 0x16) * 8),
-                 rd_w(mem, cur));
+            at_put16(b->cells + (uint32_t)((col + row * 0x16) * 8), at_u16(cur));
             cur += 2u;
         }
 
         /* $1A5A6: armed again, this time from RAM. */
-        sis_stage_access(b->bank, SIS_ACCESS_IDX, rd_w(mem, b->armword));
+        sis_stage_access(b->bank, SIS_ACCESS_IDX, at_u16(b->armword));
 
         for (i = 0; i < (int32_t)rows; i++) {
-            mem[b->beat] = (uint8_t)(mem[b->beat] + 1u);
+            *SIS_AT(b->beat) = (uint8_t)(at_b(b->beat) + 1u);
             sis_1aa38(&b->tclass, i & 1,
-                      (int32_t)(int16_t)rd_w(mem, refp),
+                      (int32_t)(int16_t)at_u16(refp),
                       b->cells + (uint32_t)i * 0xB0u);
             refp += 2u;
         }
@@ -639,53 +638,48 @@ void sis_1a444(uint8_t *mem, const struct sis_build *b)
     } while (word != 0xFFFFu);
 
     /* $1A642: and the tail clear covers all of it. */
-    clear_longs(mem, b->cells, (int32_t)(b->cellend - b->cells) / 4);
+    clear_longs(b->cells, (int32_t)(b->cellend - b->cells) / 4);
 }
 
-void sis_16ec6(uint8_t *mem, const struct sis_level *s,
+void sis_16ec6(const struct sis_level *s,
                const struct sis_build *b)
 {
-    int16_t level = (int16_t)rd_w(mem, s->level);
+    int16_t level = (int16_t)at_u16(s->level);
     uint32_t rec;
 
     /* $16ED6: the record pointer, indexed by four. Read through the
      * pointer rather than mem + offset, because a board's table is a
      * linker symbol - see the field's note in terrain.h. */
-    wr_l(mem, s->lvlrec,
-         rd_be32(s->rectab + (size_t)((int32_t)level * 4)));
+    at_put32(s->lvlrec, rd_be32(s->rectab + (size_t)((int32_t)level * 4)));
 
     /* $16EE8: and the first window word, indexed by two. */
-    wr_w(mem, s->cell662,
-         rd_be16(s->tab662 + (size_t)((int32_t)level * 2)));
+    at_put16(s->cell662, rd_be16(s->tab662 + (size_t)((int32_t)level * 2)));
 
     /* $16F02: armed with the word just published. */
-    sis_stage_access(s->bank, SIS_ACCESS_IDX, rd_w(mem, s->cell662));
+    sis_stage_access(s->bank, SIS_ACCESS_IDX, at_u16(s->cell662));
 
     /* $16F0A: the fixed switch takes the PREVIOUS cell664 - this
      * call rewrites it only below, so the switch runs one level
      * behind. */
-    sis_stage_access(s->bank, SIS_ACCESS_FIXED, rd_w(mem, s->cell664));
+    sis_stage_access(s->bank, SIS_ACCESS_FIXED, at_u16(s->cell664));
 
-    wr_w(mem, s->cell664,
-         rd_be16(s->tab664 + (size_t)((int32_t)level * 2)));
+    at_put16(s->cell664, rd_be16(s->tab664 + (size_t)((int32_t)level * 2)));
 
     /* $16F2C: on the board this reads $400474 and writes $400478,
      * which is where sis_1a444 then finds its reference words. */
     sis_18fd0();
 
-    rec = rd_l(mem, s->lvlrec);
-    wr_l(mem, s->srchbase, rd_l(mem, rec + 0x26u));
+    rec = at_u32(s->lvlrec);
+    at_put32(s->srchbase, at_u32(rec + 0x26u));
 
-    sis_1a444(mem, b);
+    sis_1a444(b);
 
-    rec = rd_l(mem, s->lvlrec);
-    wr_l(mem, s->total, (uint32_t)(int32_t)(int16_t)rd_w(mem, rec + 0x10u));
+    rec = at_u32(s->lvlrec);
+    at_put32(s->total, (uint32_t)(int32_t)(int16_t)at_u16(rec + 0x10u));
 
     /* $16F52: level 4 alone carries the word at +$12. */
-    if ((int16_t)rd_w(mem, s->level) == 4) {
-        rec = rd_l(mem, s->lvlrec);
-        wr_l(mem, s->total,
-             (uint32_t)((int32_t)rd_l(mem, s->total)
-                        + (int32_t)(int16_t)rd_w(mem, rec + 0x12u)));
+    if ((int16_t)at_u16(s->level) == 4) {
+        rec = at_u32(s->lvlrec);
+        at_put32(s->total, (uint32_t)((int32_t)at_u32(s->total) + (int32_t)(int16_t)at_u16(rec + 0x12u)));
     }
 }

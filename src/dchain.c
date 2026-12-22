@@ -1015,7 +1015,7 @@ void sis_18ffa(const struct sis_18ffa *t)
  * shift is arithmetic, matching asr.l. Lands in
  * .text.setup with the other setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_144e4(uint8_t *mem, int p1, int p2,
+void sis_144e4(int p1, int p2,
                const struct sis_144e4 *t)
 {
     int16_t w = (int16_t)at_u16(at_u32(t->ptr474) + 0x10u);
@@ -1033,7 +1033,7 @@ void sis_144e4(uint8_t *mem, int p1, int p2,
          * board_rsp.c declines the whole $144E4. */
         sis_marbplace((int)c1, (int)c2, &t->marb);
         sis_foeplace((int)c1, (int)c2, &t->foe);
-        sis_17346(mem, (int)c1, (int)c2, &t->acid);
+        sis_17346((int)c1, (int)c2, &t->acid);
         sis_transplant((int)c1, (int)c2);
         lvl = at_u16(t->lvl);
         if (lvl == 3) {
@@ -1102,7 +1102,7 @@ static void plant17346(uint32_t el, uint32_t rec,
  * exactly like the ROM goto. Lands in .text.setup with
  * the other setup leaves. */
 SIS_PLACE(".text.setup")
-void sis_17346(uint8_t *mem, int c1, int c2,
+void sis_17346(int c1, int c2,
                const struct sis_17346 *t)
 {
     int8_t b1 = (int8_t)c1;
@@ -1113,7 +1113,7 @@ entry:
     if ((int8_t)at_b(el) == -1)
         goto sweep;
     {
-        struct sis_acidheld held = {mem, el, t->rec};
+        struct sis_acidheld held = {el, t->rec};
 
         if (sis_acidheld(&held) == 0 &&
             (b2 == (int8_t)at_b(el + SIS_SPAWN_AT(lo)) ||
@@ -1141,7 +1141,7 @@ entry:
                           t->t66 : t->t82;
                 n = (int8_t)at_b(el + SIS_SPAWN_AT(attr)) == 5 ? 1 : 6;
                 for (j = 0; j < n; j++) {
-                    struct sis_acidfree fr = {mem, t->rec};
+                    struct sis_acidfree fr = {t->rec};
                     int32_t rec = sis_acidfree(&fr);
 
                     if (rec < 0)
@@ -1151,7 +1151,7 @@ entry:
                                t);
                 }
             } else {
-                struct sis_acidfree fr = {mem, t->rec};
+                struct sis_acidfree fr = {t->rec};
                 int32_t rec = sis_acidfree(&fr);
 
                 if (rec < 0)

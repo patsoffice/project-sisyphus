@@ -1320,41 +1320,41 @@ static void t_build(void)
 
     /* The search table's far end comes from the record's count. */
     build_stage(24, 0, 2, s_stop, 1, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(rd_be32(sis_tsearch_bounds + 4) == M_BSTAB + 2u,
           "1a444 sets the search end from the record's count");
 
     build_stage(24, 0, 8, s_stop, 1, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(rd_be32(sis_tsearch_bounds + 4) == M_BSTAB + 14u,
           "1a444 and it follows the count");
 
     /* The heartbeat is bumped once per run and once per row. */
     build_stage(24, 0, 2, s_stop, 1, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(mem[M_BBEAT] == 24, "1a444 bumps the beat once per row");
 
     build_stage(24, 3, 2, s_bits, 2, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(mem[M_BBEAT] == 27, "1a444 and once per run as well");
 
     /* $FFFE runs a second band, $FFFF stops. */
     build_stage(48, 0, 2, s_band, 2, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(mem[M_BBEAT] == 48, "1a444 FFFE runs a second band");
 
     build_stage(48, 0, 2, s_stop, 1, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(mem[M_BBEAT] == 24, "1a444 and FFFF stops after one");
 
     /* A band whose height comes out zero classifies nothing, and a
      * level shorter than a band gives the remainder. */
     build_stage(24, 0, 2, s_band, 2, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(mem[M_BBEAT] == 24, "1a444 a zero-height band classifies nothing");
 
     build_stage(30, 0, 2, s_band, 2, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(mem[M_BBEAT] == 30, "1a444 a 30-row level is a band plus six");
 
     /* The patch list. A position word is the row over the column,
@@ -1363,17 +1363,17 @@ static void t_build(void)
      * over them, and a short end cell so the tail clear leaves
      * them alone. */
     build_stage(0, 0, 2, s_one, 3, M_BSHORT);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(get16(M_BCELLS + 6u * 22u * 8u) == 0x1234,
           "1a444 patches the cell its position names");
 
     build_stage(0, 0, 2, s_pos, 3, M_BSHORT);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(get16(M_BCELLS + (2u + 7u * 22u) * 8u) == 0x4321,
           "1a444 a position is row over column");
 
     build_stage(0, 0, 2, s_two, 5, M_BSHORT);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(get16(M_BCELLS + 6u * 22u * 8u) == 0x1111,
           "1a444 consumes patch pairs in turn");
     check(get16(M_BCELLS + 7u * 22u * 8u) == 0x2222,
@@ -1385,7 +1385,7 @@ static void t_build(void)
     build_stage(0, 0, 2, s_stop, 1, M_BSHORT);
     for (i = 0; i < 0x430u; i++)
         put32(M_BCELLS + i * 4u, 0x5A5A5A5Au);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(get32(M_BCELLS + 0x41Fu * 4u) == 0,
           "1a444 the band clear reaches 41F");
     check(get32(M_BCELLS + 0x420u * 4u) == 0x5A5A5A5Au,
@@ -1394,7 +1394,7 @@ static void t_build(void)
     build_stage(0, 0, 2, s_stop, 1, M_BCEND);
     for (i = 0; i < 0x46Bu; i++)
         put32(M_BCELLS + i * 4u, 0x5A5A5A5Au);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(get32(M_BCELLS + 0x46Au * 4u) == 0,
           "1a444 the tail clear reaches 46A");
     check(get32(M_BCELLS + 0x420u * 4u) == 0,
@@ -1406,24 +1406,24 @@ static void t_build(void)
      * went last, which is the word at `armword`. */
     build_stage(24, 0, 2, s_stop, 1, M_BCEND);
     put16(M_BARMWORD, 0x0005);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(build_access.n == 2, "1a444 arms the window twice a band");
     check(build_access.entry == SIS_ACCESS_IDX, "1a444 and names the arm entry");
     check(build_access.arg == 0x0005, "1a444 the last arm takes the armword");
 
     build_stage(48, 0, 2, s_band, 2, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(build_access.n == 4, "1a444 two bands arm four times");
 
     /* One run is one paint, whether or not its bit is set: the
      * flags reach $2BC5C either way and only the painting is
      * gated. */
     build_stage(24, 5, 2, s_bits, 2, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(build_paint.n == 5, "1a444 paints once per run");
 
     build_stage(24, 0, 2, s_stop, 1, M_BCEND);
-    sis_1a444(mem, &bdctx);
+    sis_1a444(&bdctx);
     check(build_paint.n == 0, "1a444 and not at all without runs");
 
     printf("all build tests pass\n");
@@ -1498,7 +1498,7 @@ static void t_setup(void)
     /* The three published cells, and the search base out of the
      * record the level named. */
     setup_stage(0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00123456u);
-    sis_16ec6(mem, &lvctx, &bdctx);
+    sis_16ec6(&lvctx, &bdctx);
     check(get32(M_BLVL) == M_SREC, "16ec6 publishes the record pointer");
     check(get16(M_S662) == 0x0011, "16ec6 publishes 662 from its table");
     check(get16(M_S664) == 0x0022, "16ec6 publishes 664 from its table");
@@ -1506,7 +1506,7 @@ static void t_setup(void)
           "16ec6 sets the search base from +26");
 
     setup_stage(3, 0x0033, 0x0044, 0x00FF, 7, 0, 0x00654321u);
-    sis_16ec6(mem, &lvctx, &bdctx);
+    sis_16ec6(&lvctx, &bdctx);
     check(get16(M_S662) == 0x0033, "16ec6 the level indexes the 662 table");
     check(get16(M_S664) == 0x0044, "16ec6 and the 664 table");
     check(get32(M_SBASE) == 0x00654321u, "16ec6 and the record table");
@@ -1517,7 +1517,7 @@ static void t_setup(void)
      * argument by breaking at $2FFB8; what a staged record shows
      * is the count, the order, and that one-behind value. */
     setup_stage(0, 0x0011, 0x0022, 0x0099, 7, 0, 0);
-    sis_16ec6(mem, &lvctx, &bdctx);
+    sis_16ec6(&lvctx, &bdctx);
     check(setup_access.n == 2, "16ec6 stages two window requests");
     check(setup_access.entry == SIS_ACCESS_FIXED,
           "16ec6 and the fixed switch goes last");
@@ -1526,28 +1526,28 @@ static void t_setup(void)
 
     /* The total, from a sign-extended word. */
     setup_stage(0, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
-    sis_16ec6(mem, &lvctx, &bdctx);
+    sis_16ec6(&lvctx, &bdctx);
     check(get32(M_STOTAL) == 100, "16ec6 the total takes the word at +10");
 
     setup_stage(0, 0x0011, 0x0022, 0x00FF, 0xFFFB, 0, 0);
-    sis_16ec6(mem, &lvctx, &bdctx);
+    sis_16ec6(&lvctx, &bdctx);
     check(get32(M_STOTAL) == 0xFFFFFFFBu, "16ec6 and sign-extends it");
 
     /* Level 4 alone carries the word at +$12. */
     setup_stage(4, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
-    sis_16ec6(mem, &lvctx, &bdctx);
+    sis_16ec6(&lvctx, &bdctx);
     check(get32(M_STOTAL) == 107, "16ec6 level 4 adds the word at +12");
 
     setup_stage(3, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
-    sis_16ec6(mem, &lvctx, &bdctx);
+    sis_16ec6(&lvctx, &bdctx);
     check(get32(M_STOTAL) == 100, "16ec6 level 3 does not");
 
     setup_stage(5, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
-    sis_16ec6(mem, &lvctx, &bdctx);
+    sis_16ec6(&lvctx, &bdctx);
     check(get32(M_STOTAL) == 100, "16ec6 nor level 5");
 
     setup_stage(4, 0x0011, 0x0022, 0x00FF, 100, 0xFFF9, 0);
-    sis_16ec6(mem, &lvctx, &bdctx);
+    sis_16ec6(&lvctx, &bdctx);
     check(get32(M_STOTAL) == 93, "16ec6 and the +12 add is signed");
 
     printf("all setup tests pass\n");

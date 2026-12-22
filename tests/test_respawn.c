@@ -1221,7 +1221,7 @@ static void v_acid17346(void)
 
     base17346(&t);
     stage17346fixed();
-    sis_17346(mem, 0x1A, 0, &t);
+    sis_17346(0x1A, 0, &t);
     /* gh0: 1 sweep clear */
     check((mem[H_ACID + 0u * H_GSTRIDE + 0x18u] == 0), "gh0 live0");
     check((mem[H_ACID + 0u * H_GSTRIDE + 0x1Bu] == 0), "gh0 kind0");
@@ -1334,7 +1334,7 @@ static void v_acid17346(void)
 
     base17346(&t);
     stage17346random();
-    sis_17346(mem, 0x25, 0x24, &t);
+    sis_17346(0x25, 0x24, &t);
     /* gh1: 1 sweep clear */
     check((mem[H_ACID + 0u * H_GSTRIDE + 0x18u] == 0), "gh1 live0");
     check((mem[H_ACID + 0u * H_GSTRIDE + 0x1Bu] == 0), "gh1 kind0");

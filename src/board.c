@@ -487,7 +487,7 @@ void sis_board_entry(uint32_t sp)
      * - and here rather than later because $100E0 below is already
      * past the point where a staged access could be reached. */
     sis_board_access.perform = board_access_perform;
-    sis_100e0(SIS_MEM, &board_boot, &board_vmode);
+    sis_100e0(&board_boot, &board_vmode);
 }
 
 /* The VBLANK body, and only a piece of it yet.
@@ -1425,7 +1425,7 @@ void sis_board_pace(void)
 
 void sis_board_vblank(void)
 {
-    sis_10116(SIS_MEM, &board_vbl_entry);
+    sis_10116(&board_vbl_entry);
 }
 
 void sis_board_boot(void)

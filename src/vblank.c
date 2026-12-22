@@ -35,32 +35,32 @@ static int32_t anim_off(uint8_t idx, unsigned int shift)
 /* The shared record walk. $26BF8 clears a byte counter and the test
  * at the bottom sign-extends it to a word before comparing with the
  * count, for INEQUALITY. */
-static int anim_more(const uint8_t *mem, const struct sis_anim *a,
+static int anim_more(const struct sis_anim *a,
                      uint8_t p)
 {
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
     int16_t cur = (int8_t)p;
 
-    return cur != (int16_t)rd_w(mem, a->nplay);
+    return cur != (int16_t)at_u16(a->nplay);
 }
 
-void sis_26bee(uint8_t *mem, const struct sis_anim *a)
+void sis_26bee(const struct sis_anim *a)
 {
     uint8_t p = 0;
 
-    while (anim_more(mem, a, p)) {
+    while (anim_more(a, p)) {
         uint32_t r = a->rec + (uint32_t)p * SIS_ANIM_STRIDE;
-        uint8_t idx = mem[r + 112u];
+        uint8_t idx = at_b(r + 112u);
 
         /* $26BFE skips an inactive slot, $26C08 a gated one. The
          * gate is $26BEE's alone; $26C78 has no counterpart. */
-        if (idx != 0xFFu && mem[r + 216u] == 0) {
-            int hi = mem[r + 25u] != 0;
+        if (idx != 0xFFu && at_b(r + 216u) == 0) {
+            int hi = at_b(r + 25u) != 0;
             uint32_t tab = hi ? a->tab_hi : a->tab_lo;
             uint32_t out = hi ? a->out_hi : a->out_lo;
             uint8_t next;
 
-            wr_w(mem, out, rd_w(mem, at_disp(tab, anim_off(idx, 2))));
+            at_put16(out, at_u16(at_disp(tab, anim_off(idx, 2))));
 
             /* $26C4E compares against 63 with a signed ble, so a
              * negative index falls through and never wraps. */
@@ -68,36 +68,36 @@ void sis_26bee(uint8_t *mem, const struct sis_anim *a)
             // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
             if ((int8_t)next > 63)
                 next = 0;
-            mem[r + 112u] = next;
+            *SIS_AT(r + 112u) = next;
         }
         p++;
     }
 }
 
-void sis_26c78(uint8_t *mem, const struct sis_anim *a)
+void sis_26c78(const struct sis_anim *a)
 {
     uint8_t p = 0;
 
-    while (anim_more(mem, a, p)) {
+    while (anim_more(a, p)) {
         uint32_t r = a->rec + (uint32_t)p * SIS_ANIM_STRIDE;
-        uint8_t idx = mem[r + 113u];
+        uint8_t idx = at_b(r + 113u);
 
         /* $26C88 has the inactive test and nothing else: the +216
          * gate above does not exist here. */
         if (idx != 0xFFu) {
-            int hi = mem[r + 25u] != 0;
+            int hi = at_b(r + 25u) != 0;
             uint32_t tab = hi ? a->tab_hi : a->tab_lo;
             uint32_t out = hi ? a->out_hi : a->out_lo;
             uint8_t next;
 
-            wr_w(mem, out, rd_w(mem, at_disp(tab, anim_off(idx, 1))));
+            at_put16(out, at_u16(at_disp(tab, anim_off(idx, 1))));
 
             /* $26CD0 bounds at 31, not 63, and signed as above. */
             next = (uint8_t)(idx + 1u);
             // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
             if ((int8_t)next > 31)
                 next = 0;
-            mem[r + 113u] = next;
+            *SIS_AT(r + 113u) = next;
         }
         p++;
     }
@@ -105,9 +105,9 @@ void sis_26c78(uint8_t *mem, const struct sis_anim *a)
 
 /* `mem` is const now: the only write this made went through
  * sis_sound, which reaches the latch itself. */
-void sis_288f8(const uint8_t *mem, const struct sis_sndpick *s)
+void sis_288f8(const struct sis_sndpick *s)
 {
-    int16_t t = (int16_t)rd_w(mem, s->timer);
+    int16_t t = (int16_t)at_u16(s->timer);
     uint8_t id;
 
     /* $288FA and $28914 both put the constant in D0 and compare
@@ -188,35 +188,35 @@ int32_t sis_28c38(struct sis_clock *r)
     return (int32_t)(int8_t)flags;
 }
 
-void sis_26d4e(uint8_t *mem, const struct sis_tick *t)
+void sis_26d4e(const struct sis_tick *t)
 {
     /* $26D5A is tst.b then blt: the guard is on sign. */
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-    if ((int8_t)mem[t->inner] < 0)
+    if ((int8_t)at_b(t->inner) < 0)
         return;
 
-    mem[t->inner] = (uint8_t)(mem[t->inner] + 1u);
+    *SIS_AT(t->inner) = (uint8_t)(at_b(t->inner) + 1u);
     /* $26D62: ble against 6, so seven values before the carry. */
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-    if ((int8_t)mem[t->inner] <= 6)
+    if ((int8_t)at_b(t->inner) <= 6)
         return;
-    mem[t->inner] = 0;
+    *SIS_AT(t->inner) = 0;
 
-    mem[t->outer] = (uint8_t)(mem[t->outer] + 1u);
+    *SIS_AT(t->outer) = (uint8_t)(at_b(t->outer) + 1u);
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-    if ((int8_t)mem[t->outer] > 5)
-        mem[t->outer] = 0;
+    if ((int8_t)at_b(t->outer) > 5)
+        *SIS_AT(t->outer) = 0;
 
     /* $26D74 pushes the outer's new value plus 12. */
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
     sis_qpush(t->qc, t->cap,
-              (uint8_t)((int32_t)(int8_t)mem[t->outer] + 12));
+              (uint8_t)((int32_t)(int8_t)at_b(t->outer) + 12));
 }
 
-void sis_26d8a(uint8_t *mem, const struct sis_scroll *s)
+void sis_26d8a(const struct sis_scroll *s)
 {
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-    int16_t sp = (int8_t)mem[s->speed];
+    int16_t sp = (int8_t)at_b(s->speed);
     uint16_t fold;
     uint32_t sel;
     uint32_t pg;
@@ -229,33 +229,31 @@ void sis_26d8a(uint8_t *mem, const struct sis_scroll *s)
 
     /* $26D98 compares against $FF exactly; anything else keeps the
      * sign the speed already had. */
-    if (mem[s->dir] == 0xFFu)
+    if (at_b(s->dir) == 0xFFu)
         sp = (int16_t)(-(int32_t)sp);
 
-    wr_w(mem, s->acc, (uint16_t)(rd_w(mem, s->acc) + (uint16_t)sp));
-    wr_w(mem, s->reg, rd_w(mem, s->acc));
+    at_put16(s->acc, (uint16_t)(at_u16(s->acc) + (uint16_t)sp));
+    at_put16(s->reg, at_u16(s->acc));
 
     /* $26DBC: asl.w #5 on the halved speed. */
     fold = (uint16_t)((uint16_t)sp << 5);
 
     /* $26DC0 to $26DEA: bit 3 of the option word becomes $100 and
      * is then doubled into a byte offset of 0 or $200. */
-    sel = ((uint32_t)rd_w(mem, s->opt) & 8u) << 5;
+    sel = ((uint32_t)at_u16(s->opt) & 8u) << 5;
     pg = s->page + sel * 2u;
     ls = s->list + sel * 2u;
 
     for (i = 0; i < 60u; i++) {
         uint32_t at = pg + (uint32_t)i * 2u;
-        uint16_t w = rd_w(mem, at);
+        uint16_t w = at_u16(at);
 
         /* $26DF2 and $26DF8: the sum keeps only $3FE0 and the
          * original word supplies $C01F. */
-        wr_w(mem, at,
-             (uint16_t)((uint16_t)((uint16_t)(w + fold) & 0x3FE0u) |
-                        (uint16_t)(w & 0xC01Fu)));
+        at_put16(at, (uint16_t)((uint16_t)((uint16_t)(w + fold) & 0x3FE0u) | (uint16_t)(w & 0xC01Fu)));
 
         /* $26E04 tests the index against list[i] AFTER the fold. */
-        if (rd_w(mem, ls + (uint32_t)i * 2u) == i)
+        if (at_u16(ls + (uint32_t)i * 2u) == i)
             return;
     }
 }
@@ -314,7 +312,7 @@ void sis_26b88(void)
         /* $26BB2 is "movea.l a0@(0,d0:w),a3": the table holds
          * POINTERS, so this is a load through it, not the address
          * of the entry. */
-        rec = rd_be32(SIS_AT(at_disp(SIS_RECTAB_ADDR, ridx)));
+        rec = at_u32(at_disp(SIS_RECTAB_ADDR, ridx));
 
         // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
         count = (int16_t)(int8_t)*SIS_AT(rec);
@@ -439,10 +437,10 @@ void sis_18dca(void)
     }
 }
 
-void sis_28d02(uint8_t *mem, const struct sis_seam *s, uint8_t mode)
+void sis_28d02(const struct sis_seam *s, uint8_t mode)
 {
     uint32_t a0 = s->base +
-                  (uint32_t)(rd_w(mem, s->scroll) & 0xFFF8u) * 16u;
+                  (uint32_t)(at_u16(s->scroll) & 0xFFF8u) * 16u;
     uint32_t a1 = a0 + s->shadow;
     uint16_t row;
 
@@ -459,13 +457,12 @@ void sis_28d02(uint8_t *mem, const struct sis_seam *s, uint8_t mode)
             /* $28D4A: stash and stamp one word at a time, not all
              * four then all four. */
             for (k = 0; k < 4u; k++) {
-                wr_w(mem, a1 + k * 2u, rd_w(mem, a0 + k * 2u));
-                wr_w(mem, a0 + k * 2u,
-                     (uint16_t)(row + (uint16_t)(k * 16u)));
+                at_put16(a1 + k * 2u, at_u16(a0 + k * 2u));
+                at_put16(a0 + k * 2u, (uint16_t)(row + (uint16_t)(k * 16u)));
             }
         } else {
             for (k = 0; k < 4u; k++)
-                wr_w(mem, a0 + k * 2u, rd_w(mem, a1 + k * 2u));
+                at_put16(a0 + k * 2u, at_u16(a1 + k * 2u));
         }
 
         /* Eight bytes went on the words; $28D76 and $28D92 add the
@@ -483,31 +480,30 @@ void sis_28d02(uint8_t *mem, const struct sis_seam *s, uint8_t mode)
  * $28AF2 and $28AFC write the same two constants as $28B28 and
  * $28B32 do, which are the frame-zero entries of the tables
  * $26C78 indexes. */
-static void pclock_pub(uint8_t *mem, const struct sis_pclock *p, uint8_t flag)
+static void pclock_pub(const struct sis_pclock *p, uint8_t flag)
 {
     if (flag != 0)
-        wr_w(mem, p->out_hi, SIS_PCLOCK_HI);
+        at_put16(p->out_hi, SIS_PCLOCK_HI);
     else
-        wr_w(mem, p->out_lo, SIS_PCLOCK_LO);
+        at_put16(p->out_lo, SIS_PCLOCK_LO);
 }
 
 /* The loop bound both record passes share: a byte counter sign
  * extended to a word and compared for INEQUALITY against the count,
  * re-read every pass as $28B64 does. */
-static int pclock_more(const uint8_t *mem, const struct sis_pclock *p,
+static int pclock_more(const struct sis_pclock *p,
                        uint8_t i)
 {
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
     int16_t cur = (int8_t)i;
 
-    return cur != (int16_t)rd_w(mem, p->nplay);
+    return cur != (int16_t)at_u16(p->nplay);
 }
 
-static void pclock_pass2(uint8_t *mem,
-                         const struct sis_pclock *p,
+static void pclock_pass2(const struct sis_pclock *p,
                          uint32_t last);
 
-void sis_28a96(uint8_t *mem, const struct sis_pclock *p)
+void sis_28a96(const struct sis_pclock *p)
 {
     uint8_t expired = 0;
     uint8_t i;
@@ -519,43 +515,43 @@ void sis_28a96(uint8_t *mem, const struct sis_pclock *p)
      * means pass 1 ran and set it. */
     uint32_t last = p->rec + 106u;
 
-    for (i = 0; pclock_more(mem, p, i); i++) {
+    for (i = 0; pclock_more(p, i); i++) {
         uint32_t r = p->rec + (uint32_t)i * SIS_ANIM_STRIDE;
         int pub_slot = 0;
 
         last = r + 106u;
 
         /* $28AB2: mode 8 skips the tick, not the publish. */
-        if (mem[r + 26u] == 8u) {
+        if (at_b(r + 26u) == 8u) {
             pub_slot = 1;
         } else {
             bits = sis_28c38((struct sis_clock *)SIS_AT(last));
 
             if ((bits & 1) != 0) {
-                mem[r + 24u] = 2;
+                *SIS_AT(r + 24u) = 2;
                 expired = 1;
-                mem[last + 2u] = 0;
-                wr_w(mem, last, 0);
-                mem[last + 4u] = 0xFF;
-                mem[r + 113u] = 0xFF;
-                pclock_pub(mem, p, mem[r + 25u]);
+                *SIS_AT(last + 2u) = 0;
+                at_put16(last, 0);
+                *SIS_AT(last + 4u) = 0xFF;
+                *SIS_AT(r + 113u) = 0xFF;
+                pclock_pub(p, at_b(r + 25u));
             }
 
             if ((bits & 2) != 0) {
-                int16_t c = (int16_t)rd_w(mem, last);
+                int16_t c = (int16_t)at_u16(last);
 
                 pub_slot = 1;
                 if (c == 4) {
-                    mem[r + 113u] = 0;
+                    *SIS_AT(r + 113u) = 0;
                 } else if (5 < c) {
-                    mem[r + 113u] = 0xFF;
-                    pclock_pub(mem, p, mem[r + 25u]);
+                    *SIS_AT(r + 113u) = 0xFF;
+                    pclock_pub(p, at_b(r + 25u));
                 }
             }
         }
 
         if (pub_slot) {
-            int32_t idx = (int32_t)rd_w(mem, p->nplay) + (int32_t)i - 1;
+            int32_t idx = (int32_t)at_u16(p->nplay) + (int32_t)i - 1;
 
             sis_286ee(p->sword, last, (int8_t)idx);
         }
@@ -568,45 +564,45 @@ void sis_28a96(uint8_t *mem, const struct sis_pclock *p)
      * always. */
     if (expired != 0) {
         /* $28B70 */
-        wr_w(mem, p->statew, 4);
-        pclock_pass2(mem, p, last);
+        at_put16(p->statew, 4);
+        pclock_pass2(p, last);
     }
 
     /* $28BF0: one more clock, on its own record. */
     bits = sis_28c38((struct sis_clock *)SIS_AT(p->aux));
     if ((bits & 1) != 0)
-        mem[p->aux + 4u] = 0xFF;
+        *SIS_AT(p->aux + 4u) = 0xFF;
     if ((bits & 2) != 0 &&
-        (int16_t)rd_w(mem, p->aux) < 11 &&
-        (int16_t)rd_w(mem, p->statew) == 2)
+        (int16_t)at_u16(p->aux) < 11 &&
+        (int16_t)at_u16(p->statew) == 2)
         sis_286ee(p->sword, p->aux, 3);
 }
 
 /* The second record walk, run only when pass 1 expired somebody.
  * `last` is pass 1's carried pointer - see the header. */
-static void pclock_pass2(uint8_t *mem, const struct sis_pclock *p,
+static void pclock_pass2(const struct sis_pclock *p,
                          uint32_t last)
 {
     uint8_t i;
 
-    for (i = 0; pclock_more(mem, p, i); i++) {
+    for (i = 0; pclock_more(p, i); i++) {
         uint32_t r = p->rec + (uint32_t)i * SIS_ANIM_STRIDE;
         int16_t c;
 
-        if (mem[r + 24u] != 1u || mem[r + 26u] == 6u)
+        if (at_b(r + 24u) != 1u || at_b(r + 26u) == 6u)
             continue;
 
-        c = (int16_t)rd_w(mem, r + 106u);
+        c = (int16_t)at_u16(r + 106u);
         if (c == 0) {
-            mem[r + 24u] = 2;
+            *SIS_AT(r + 24u) = 2;
             /* THE STALE POINTER. These three are a3, not a2+106. */
-            mem[last + 2u] = 0;
-            wr_w(mem, last, 0);
-            mem[last + 4u] = 0xFF;
+            *SIS_AT(last + 2u) = 0;
+            at_put16(last, 0);
+            *SIS_AT(last + 4u) = 0xFF;
         } else if (c < 5) {
-            int32_t idx = (int32_t)rd_w(mem, p->nplay) + (int32_t)i - 1;
+            int32_t idx = (int32_t)at_u16(p->nplay) + (int32_t)i - 1;
 
-            wr_w(mem, r + 106u, 5);
+            at_put16(r + 106u, 5);
             sis_286ee(p->sword, r + 106u, (int8_t)idx);
         }
     }
@@ -615,51 +611,51 @@ static void pclock_pass2(uint8_t *mem, const struct sis_pclock *p,
 /* One start request. The edge clears before the BIOS is asked, so
  * a refusal still consumes the press; the state test comes first,
  * so a request in the wrong state consumes nothing. */
-static void svc_start(uint8_t *mem, const struct sis_svc *s, uint8_t bit,
+static void svc_start(const struct sis_svc *s, uint8_t bit,
                       int32_t n)
 {
-    if ((mem[SIS_IN_EDGES] & bit) == 0)
+    if ((at_b(SIS_IN_EDGES) & bit) == 0)
         return;
-    if ((int16_t)rd_w(mem, s->statew) != 1)
+    if ((int16_t)at_u16(s->statew) != 1)
         return;
 
-    mem[SIS_IN_EDGES] = (uint8_t)(mem[SIS_IN_EDGES] & (uint8_t)~bit);
+    *SIS_AT(SIS_IN_EDGES) = (uint8_t)(at_b(SIS_IN_EDGES) & (uint8_t)~bit);
     if (bios_startgame(s->bios, n) == 0)
         return;
 
-    wr_w(mem, s->nplay, (uint16_t)n);
-    wr_w(mem, s->statew, 5);
+    at_put16(s->nplay, (uint16_t)n);
+    at_put16(s->statew, 5);
 }
 
-void sis_28972(uint8_t *mem, const struct sis_svc *s)
+void sis_28972(const struct sis_svc *s)
 {
     uint8_t i;
 
     sis_2893c();
 
-    svc_start(mem, s, 1u, 1);
-    svc_start(mem, s, 2u, 2);
+    svc_start(s, 1u, 1);
+    svc_start(s, 2u, 2);
 
     /* $289E6 reads the LIVE port, not the debounced state. A set
      * bit means service is released. */
-    if ((mem[SIS_IN_PORT] & 0x40u) != 0)
+    if ((at_b(SIS_IN_PORT) & 0x40u) != 0)
         return;
 
     /* $289F2 and $289FA: both start bits SET means neither is
      * held, which is the reset-into-self-test case. */
-    if ((mem[SIS_IN_STATE] & 1u) != 0 && (mem[SIS_IN_STATE] & 2u) != 0) {
+    if ((at_b(SIS_IN_STATE) & 1u) != 0 && (at_b(SIS_IN_STATE) & 2u) != 0) {
         sis_halt();
         return;
     }
 
     /* $28A02: the seam is stamped only while START1 is held. */
-    if ((mem[SIS_IN_STATE] & 1u) == 0)
-        sis_28d02(mem, s->seam, 1);
+    if ((at_b(SIS_IN_STATE) & 1u) == 0)
+        sis_28d02(s->seam, 1);
 
     sis_irq_mask();
     /* $28A1A: spin on the live port, petting the watchdog every
      * pass - which is exactly what sis_halt does not do. */
-    while ((mem[SIS_IN_PORT] & 0x40u) == 0)
+    while ((at_b(SIS_IN_PORT) & 0x40u) == 0)
         sis_watchdog_pet();
     sis_irq_unmask();
 
@@ -667,123 +663,123 @@ void sis_28972(uint8_t *mem, const struct sis_svc *s)
     for (i = 0; i != 2u; i++) {
         uint32_t r = s->rec + (uint32_t)i * SIS_ANIM_STRIDE;
 
-        if (mem[r + 24u] != 0 && mem[r + 24u] != 2u) {
-            uint16_t c = (uint16_t)(rd_w(mem, r + 106u) + 60u);
+        if (at_b(r + 24u) != 0 && at_b(r + 24u) != 2u) {
+            uint16_t c = (uint16_t)(at_u16(r + 106u) + 60u);
 
-            wr_w(mem, r + 106u, c);
+            at_put16(r + 106u, c);
             /* $28A4E is a signed ble, so 360 itself stands. */
             if ((int16_t)c > 360)
-                wr_w(mem, r + 106u, 360);
+                at_put16(r + 106u, 360);
         }
     }
 
-    if ((mem[SIS_IN_STATE] & 1u) == 0)
-        sis_28d02(mem, s->seam, 0);
+    if ((at_b(SIS_IN_STATE) & 1u) == 0)
+        sis_28d02(s->seam, 0);
 
-    mem[s->flagb] = 64;
+    *SIS_AT(s->flagb) = 64;
 }
 
-void sis_28788(uint8_t *mem, const struct sis_vblank *v)
+void sis_28788(const struct sis_vblank *v)
 {
     /* $2879E */
-    if (mem[v->latch] != 0) {
-        wr_l(mem, v->frames, rd_l(mem, v->frames) + 1u);
-        wr_w(mem, v->hscroll, rd_w(mem, v->vscroll));
-        wr_w(mem, v->opt, rd_w(mem, v->flip));
-        mem[v->latch] = 0;
+    if (at_b(v->latch) != 0) {
+        at_put32(v->frames, at_u32(v->frames) + 1u);
+        at_put16(v->hscroll, at_u16(v->vscroll));
+        at_put16(v->opt, at_u16(v->flip));
+        *SIS_AT(v->latch) = 0;
     }
 
-    wr_w(mem, v->reg_h, rd_w(mem, v->hscroll));
-    wr_w(mem, v->reg_v, 0);
-    wr_w(mem, v->reg_opt, rd_w(mem, v->opt));
+    at_put16(v->reg_h, at_u16(v->hscroll));
+    at_put16(v->reg_v, 0);
+    at_put16(v->reg_opt, at_u16(v->opt));
 
     /* $287D8: three gates, and the middle one is SIGNED. */
     // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-    if (mem[v->scr_arm] != 0 && (int8_t)mem[v->scr_dir] >= 2 &&
-        mem[v->scr_tick] == 1)
-        sis_26d8a(mem, v->scroll);
+    if (at_b(v->scr_arm) != 0 && (int8_t)at_b(v->scr_dir) >= 2 &&
+        at_b(v->scr_tick) == 1)
+        sis_26d8a(v->scroll);
 
-    sis_26bee(mem, v->anim_a);
-    sis_26c78(mem, v->anim_b);
-    sis_26d4e(mem, v->tick);
+    sis_26bee(v->anim_a);
+    sis_26c78(v->anim_b);
+    sis_26d4e(v->tick);
     sis_26b88();
     bios_stage_blit(v->vstage, BIOS_VBL_A, 0, 0);
     bios_stage_blit(v->vstage, BIOS_VBL_B, 0, 0);
-    sis_28a96(mem, v->pclock);
+    sis_28a96(v->pclock);
     sis_1ac18();
-    sis_28972(mem, v->svc);
+    sis_28972(v->svc);
 
     /* $28830 */
     sis_watchdog_pet();
 
     /* $28836: the deadman. */
-    if (mem[v->seen] != mem[v->heart]) {
-        mem[v->seen] = mem[v->heart];
-        mem[v->dead] = 0;
+    if (at_b(v->seen) != at_b(v->heart)) {
+        *SIS_AT(v->seen) = at_b(v->heart);
+        *SIS_AT(v->dead) = 0;
     } else {
-        mem[v->dead] = (uint8_t)(mem[v->dead] + 1u);
+        *SIS_AT(v->dead) = (uint8_t)(at_b(v->dead) + 1u);
         /* $28854 is a signed ble, so 20 itself is still safe. */
         // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
-        if ((int8_t)mem[v->dead] > 20) {
+        if ((int8_t)at_b(v->dead) > 20) {
             sis_deadman();
             return;
         }
     }
 
-    sis_10146(mem, v->boot);
+    sis_10146(v->boot);
 
     /* $28866: a word of -1 skips the whole arm. */
-    if ((int16_t)rd_w(mem, v->sndw) != -1) {
+    if ((int16_t)at_u16(v->sndw) != -1) {
         int16_t answer = (int16_t)bios_budget(v->bios);
         int16_t cell;
 
         if (answer == 0)
-            mem[v->sndflag] = 0;
+            *SIS_AT(v->sndflag) = 0;
 
-        cell = (int16_t)rd_w(mem, v->sndw);
+        cell = (int16_t)at_u16(v->sndw);
         if (answer < cell) {
             /* $28882: a lower answer just stores. */
-            wr_w(mem, v->sndw, (uint16_t)answer);
+            at_put16(v->sndw, (uint16_t)answer);
         } else if (answer > cell) {
             (void)sis_sound(v->snd_dis, v->snd_latch, 0x41);
-            wr_w(mem, v->sndw, (uint16_t)answer);
+            at_put16(v->sndw, (uint16_t)answer);
 
-            if ((int16_t)rd_w(mem, v->statew) == 1) {
-                int16_t w392 = (int16_t)rd_w(mem, v->w392);
+            if ((int16_t)at_u16(v->statew) == 1) {
+                int16_t w392 = (int16_t)at_u16(v->w392);
 
                 /* $288A4 to $288C0: three ways to reach the -1,
                  * and $288F8 runs on every one of them. */
-                if ((int16_t)rd_w(mem, v->w75a) > 0 || w392 == 0 ||
+                if ((int16_t)at_u16(v->w75a) > 0 || w392 == 0 ||
                     w392 == 3)
-                    wr_w(mem, v->w75a, 0xFFFF);
-                sis_288f8(mem, v->sndpick);
+                    at_put16(v->w75a, 0xFFFF);
+                sis_288f8(v->sndpick);
             }
         }
         /* answer == cell does neither. */
     }
 
     /* $288D0 */
-    if (mem[v->build] != 0) {
-        uint16_t flip = rd_w(mem, v->flip);
+    if (at_b(v->build) != 0) {
+        uint16_t flip = at_u16(v->flip);
 
-        wr_w(mem, v->opt, flip);
-        wr_w(mem, v->reg_opt, flip);
+        at_put16(v->opt, flip);
+        at_put16(v->reg_opt, flip);
         sis_18dca();
-        (void)sis_build(v->bt, v->list, rd_w(mem, v->opt),
-                        mem[v->build], v->xt, v->pg, v->count);
+        (void)sis_build(v->bt, v->list, at_u16(v->opt),
+                        at_b(v->build), v->xt, v->pg, v->count);
     }
 }
 
-void sis_10116(uint8_t *mem, const struct sis_vbl_entry *e)
+void sis_10116(const struct sis_vbl_entry *e)
 {
     /* $1011A: any write acknowledges. */
-    wr_w(mem, e->ack, 0);
+    at_put16(e->ack, 0);
 
     /* $10120 and $10126 are addq.b, so both wrap at 255. */
-    mem[e->c16] = (uint8_t)(mem[e->c16] + 1u);
-    mem[e->c14] = (uint8_t)(mem[e->c14] + 1u);
+    *SIS_AT(e->c16) = (uint8_t)(at_b(e->c16) + 1u);
+    *SIS_AT(e->c14) = (uint8_t)(at_b(e->c14) + 1u);
 
-    sis_28788(mem, e->v);
+    sis_28788(e->v);
 
     sis_stack_mark(e->spmark);
 }

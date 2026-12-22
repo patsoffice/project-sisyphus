@@ -1296,7 +1296,7 @@ static void v_d0(void)
     fresh();
     base_29cce(&d);
     poke_29base();
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[SLOT + 0x58] == 0, "d0 skip");
 }
 
@@ -1312,7 +1312,7 @@ static void v_d1(void)
     mem[RCT + 0x1F] = 0x10;
     put16(mem, RCT + 0x0C, 8);
     put16(mem, RCT + 0x10, 8);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[SLOT + 0x58] == 0x10 && mem[SLOT + 0x59] == 0xFF, "d1 mark");
     check(mem[LATCH] == 0x43, "d1 tail");
 }
@@ -1327,7 +1327,7 @@ static void v_d2(void)
     poke_29base();
     mem[RCT + 0x18] = 1;
     mem[RCT + 0x1F] = 5;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[F666] == 1 && mem[F668] == 1, "d2 flags");
     check(mem[LATCH] == 0x42, "d2 latch");
 }
@@ -1370,7 +1370,7 @@ static void v_d3(void)
     put32(mem, RCT + 0x46, 0);
     put32(mem, G684, 0x11111111u);
     put32(mem, G688, 0x22222222u);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT + 0x0C) == 0x11111111u && get32(mem, SLOT + 0x10) == 0x22222222u, "d3 pub");
 
     /* AND THE COUNTDOWN HALF, which no vector covered: cursor at head
@@ -1385,7 +1385,7 @@ static void v_d3(void)
     put16(mem, RCT + 0x1C, 5);
     put32(mem, G684, 0x33333333u);
     put32(mem, G688, 0x44444444u);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT + 0x0C) == 0x33333333u && get32(mem, SLOT + 0x10) == 0x44444444u, "d3 countdown");
 
     /* AND THE MODE BYTE IS NOT A GUARD. With the suck finished -
@@ -1404,7 +1404,7 @@ static void v_d3(void)
     put32(mem, SLOT + 0x10, 0x66666666u);
     put32(mem, G684, 0x77777777u);
     put32(mem, G688, 0x88888888u);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT + 0x0C) != 0x77777777u ||
           get32(mem, SLOT + 0x10) != 0x88888888u, "d3 mode is not a guard");
 }
@@ -1429,7 +1429,7 @@ static void v_d4(void)
     put16(mem, CNT394, 1);
     put16(mem, RST, 0x1234);
     mem[DISQ] = 0;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT + 0x0C) == 0x00050000u && get32(mem, SLOT + 0x10) == 0x00060000u, "d4 pub");
     check(get32(mem, SLOT) == 0x0000033Cu && get32(mem, SLOT + 4) == 0xFFFD113Bu, "d4 vel");
     check(mem[SLOT + 0x36] == 2 && mem[SLOT + 0x1A] == 3 && mem[SLOT + 0x58] == 0x0A && mem[SLOT + 0x59] == 0x0F, "d4 misc");
@@ -1462,7 +1462,7 @@ static void v_d5(void)
     put32(mem, SLOT, 5);
     put32(mem, SLOT + 4, 6);
     put16(mem, RST, 0x1234);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT) == 0 && get32(mem, SLOT + 4) == 0, "d5 vel");
     check(get32(mem, SLOT + 0x0C) == 0x11111111u && get32(mem, SLOT + 0x10) == 0x22222222u && get32(mem, SLOT + 0x14) == 0x33333333u, "d5 pub");
     check(get16(mem, RST) == 0x1234u, "d5 rand");
@@ -1481,7 +1481,7 @@ static void v_d6(void)
     mem[RCT + 0x1A] = 1;
     put32(mem, RCT + 0x46, 0x22016u);
     mem[DISQ] = 0;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[SLOT + 0x57] == 0x65 && mem[SLOT + 0x1A] == 4 && get16(mem, SLOT + 0xD2) == 1u, "d6 spawn");
     check(mem[LATCH] == 0x3C, "d6 latch");
     check(get32(mem, SLOT + 0x0C) == 0x07FC0000u && get32(mem, SLOT + 0x10) == 0x00040000u && get32(mem, SLOT + 0x14) == 0 && mem[SLOT + 0x1B] == 0, "d6 setup");
@@ -1503,7 +1503,7 @@ static void v_d7(void)
     put32(mem, RCT + 0x46, 0x22016u);
     put16(mem, RCT + 0x0C, 20);
     put16(mem, RCT + 0x10, 0xFFF4);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT) == 0x00004000u && get32(mem, SLOT + 4) == 0, "d7 steer");
 }
 
@@ -1521,7 +1521,7 @@ static void v_d8(void)
     put32(mem, RCT + 0x46, 0x22016u);
     put16(mem, RCT + 0x10, 0xFFF4);
     mem[RCT + 0x19] = 0x09;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[SLOT + 0x1A] == 10 && mem[SLOT + 0x57] == 0x20 && mem[SLOT + 0x58] == 0x09, "d8 center");
 }
 
@@ -1545,7 +1545,7 @@ static void v_d9(void)
     mem[A1P + 6] = 0xFD;
     mem[A1P + 7] = 0xFD;
     mem[DISQ] = 0;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT) == 0xFFFD1780u && get32(mem, SLOT + 4) == 0xFFFD1780u, "d9 proj");
     check(get32(mem, SLOT + 0x5A) == SCR0C && mem[SLOT + 0x57] == 0x3C && mem[SLOT + 0x56] == 0 && mem[SLOT + 0x1A] == 0x24, "d9 plant");
     check(mem[LATCH] == 0x39 && mem[SLOT + 0x5F] == 0 && mem[SLOT + 0x60] == 2, "d9 latch");
@@ -1564,7 +1564,7 @@ static void v_d10(void)
     mem[RCT + 0x1A] = 1;
     put32(mem, RCT + 0x46, 0x220A6u);
     mem[DISQ] = 0;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[SLOT + 0x57] == 0x65 && mem[SLOT + 0x1A] == 4 && get16(mem, SLOT + 0xD2) == 1u, "d10 spawn");
     check(mem[LATCH] == 0x3C, "d10 latch");
 }
@@ -1583,7 +1583,7 @@ static void v_d11(void)
     put32(mem, RCT + 0x46, 0x220A6u);
     put16(mem, RCT + 0x0C, 0xFFF4);
     put16(mem, RCT + 0x10, 20);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT) == 0 && get32(mem, SLOT + 4) == 0x00004000u, "d11 steer");
 }
 
@@ -1600,7 +1600,7 @@ static void v_d12(void)
     put16(mem, G694, 0x3F50);
     put16(mem, CNT394, 1);
     mem[DISQ] = 0;
-    sis_29cce(mem, BASE0, &d);
+    sis_29cce(BASE0, &d);
     check(get32(mem, BASE0 + 0x0C) == 0x20C0000u && get32(mem, BASE0 + 0x10) == 0x2640000u && get32(mem, BASE0 + 0x14) == 0, "d12 pub");
     check(get32(mem, BASE0) == 0x40000u && get32(mem, BASE0 + 4) == 0, "d12 vel");
     check(mem[BASE0 + 0x36] == 0 && mem[BASE0 + 0x59] == 0x12 && mem[BASE0 + 0x58] == 0x12 && mem[BASE0 + 0x1A] == 3, "d12 mode");
@@ -1621,7 +1621,7 @@ static void v_d13(void)
     mem[SLOT + 0x18] = 1;
     mem[QTAB] = 0xFF;
     put16(mem, CNT396, 0);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[SLOT + 0x18] == 0, "d13 clear");
     check(mem[SLOT + 0x58] == 0x12 && mem[SLOT + 0x59] == 0xFF && mem[LATCH] == 0xFF, "d13 tail");
 }
@@ -1638,7 +1638,7 @@ static void v_d14(void)
     mem[RCT + 0x1F] = 0x13;
     put16(mem, CNT394, 1);
     mem[DISQ] = 0;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT + 0x0C) == 0x29C0000u && get32(mem, SLOT + 0x10) == 0x2E40000u && get32(mem, SLOT + 0x14) == 0, "d14 pub");
     check(get32(mem, SLOT) == 0 && get32(mem, SLOT + 4) == 0x40000u, "d14 vel");
     check(mem[SLOT + 0x59] == 0x12 && mem[SLOT + 0x58] == 0x13 && mem[SLOT + 0x1A] == 3, "d14 mode");
@@ -1659,7 +1659,7 @@ static void v_d15(void)
     poke_29miss(2);
     put32(mem, SLOT, 5);
     put32(mem, SLOT + 4, 6);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT) == 5u && get32(mem, SLOT + 4) == 6u && mem[SLOT + 0x58] == 0, "d15 pass");
 }
 
@@ -1676,7 +1676,7 @@ static void v_d16(void)
     poke_29miss(1);
     put32(mem, SLOT, 5);
     put32(mem, SLOT + 4, 6);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT) == 5u && get32(mem, SLOT + 4) == 6u && mem[SLOT + 0x58] == 0, "d16 pass");
 }
 
@@ -1694,7 +1694,7 @@ static void v_d17(void)
     put16(mem, RCT + 0x10, 0xFFF9);
     put32(mem, SLOT + 4, 0xFFFFFFFFu);
     mem[DISQ] = 0;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[F666] == 1 && mem[F668] == 1, "d17 flags");
     check(mem[LATCH] == 0x42, "d17 latch");
 }
@@ -1711,7 +1711,7 @@ static void v_d18(void)
     mem[RCT + 0x1F] = 0x1B;
     put16(mem, RCT + 0x10, 0xFFFB);
     mem[DISQ] = 0;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[F668] == 1 && mem[F666] == 0, "d18 flags");
     check(mem[LATCH] == 0x42, "d18 latch");
 }
@@ -1731,7 +1731,7 @@ static void v_d19(void)
     put16(mem, G694, 0x3FA0);
     put32(mem, SLOT, 5);
     put32(mem, SLOT + 4, 6);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT) == 0 && get32(mem, SLOT + 4) == 0, "d19 zero");
     check(mem[SLOT + 0x58] == 0x20 && mem[SLOT + 0x59] == 0xFF, "d19 mark");
 }
@@ -1752,7 +1752,7 @@ static void v_d20(void)
     put32(mem, SLOT, 5);
     put32(mem, SLOT + 4, 6);
     put32(mem, SLOT + 8, 0x1000);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT + 8) == 0xA000u, "d20 bump");
     check(get32(mem, SLOT) == 0 && get32(mem, SLOT + 4) == 0 && mem[SLOT + 0x36] == 2, "d20 zero");
     check(mem[LATCH] == 0xFF, "d20 quiet");
@@ -1774,7 +1774,7 @@ static void v_d21(void)
     put32(mem, G68C, 0x00500000u);
     put16(mem, CNT394, 1);
     mem[DISQ] = 0;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT + 0x0C) == 0x2AC0000u && get32(mem, SLOT + 0x10) == 0x2B00000u && get32(mem, SLOT + 0x14) == 0, "d21 pub");
     check(get32(mem, G68C) == 0, "d21 gnd");
     check(mem[SLOT + 0x36] == 0 && mem[SLOT + 0x59] == 0x12 && mem[SLOT + 0x58] == 0x22 && mem[SLOT + 0x1A] == 3, "d21 mode");
@@ -1795,7 +1795,7 @@ static void v_d22(void)
     put16(mem, RCT + 0x10, 8);
     put32(mem, RCT + 0x14, 0x5A5A5A5Au);
     put32(mem, SLOT + 0x14, 0x5A5A5A5Au);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[SLOT + 0x58] == 0x2D && mem[SLOT + 0x59] == 0xFF, "d22 mark");
 }
 
@@ -1828,7 +1828,7 @@ static void v_d23(void)
     put32(mem, SLOT + 0x10, 0x22222222u);
     put32(mem, SLOT + 4, 6);
     mem[DISQ] = 0;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[SLOT + 0x58] == 0x07 && mem[SLOT + 0x1A] == 10 && mem[SLOT + 0x57] == 0x20, "d23 break");
     check(mem[LATCH] == 0x44, "d23 tail");
     check(get32(mem, SLOT + 0x0C) == 0x11111111u && get32(mem, SLOT) == 0xFFFFFFFBu, "d23 fold");
@@ -1848,7 +1848,7 @@ static void v_d24(void)
     put16(mem, RST, 0);
     put16(mem, CNT394, 1);
     mem[DISQ] = 0;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT + 0x0C) == 0xF00000u && get32(mem, SLOT + 0x10) == 0x1400000u && get32(mem, SLOT + 0x14) == 0, "d24 pub");
     check(get32(mem, SLOT) == 0x40000u && get32(mem, SLOT + 4) == 0, "d24 vel");
     check(mem[SLOT + 0x36] == 0 && mem[SLOT + 0x59] == 0x12 && mem[SLOT + 0x58] == 0x25 && mem[SLOT + 0x1A] == 3, "d24 mode");
@@ -1870,7 +1870,7 @@ static void v_d25(void)
     poke_29miss(4);
     put32(mem, SLOT, 5);
     put32(mem, SLOT + 4, 6);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(get32(mem, SLOT) == 5u && get32(mem, SLOT + 4) == 6u && mem[SLOT + 0x58] == 0, "d25 pass");
 }
 
@@ -1884,7 +1884,7 @@ static void v_d26(void)
     poke_29base();
     mem[RCT + 0x18] = 1;
     mem[RCT + 0x1F] = 0x17;
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[SLOT + 0x58] == 0x17 && mem[SLOT + 0x59] == 0xFF, "d26 mark");
 }
 
@@ -2165,7 +2165,7 @@ static void v_d27(void)
     mem[RCT + 0x1F] = 0x32;
     put16(mem, RCT + 0x0C, 8);
     put16(mem, RCT + 0x10, 8);
-    sis_29cce(mem, SLOT, &d);
+    sis_29cce(SLOT, &d);
     check(mem[SLOT + 0x58] == 0x32 && mem[SLOT + 0x59] == 0xFF, "d27 mark");
 }
 
@@ -2199,7 +2199,7 @@ static void v_s0(void)
     /* THE REAL TABLE: sis_rsetup reaches $1D3F4 itself now, $25B52
      * being an immediate inside $25B40. */
     mem[0x1D3F4u] = 0x02;
-    sis_121b8(mem, BASE0, &d);
+    sis_121b8(BASE0, &d);
     check(mem[LATCH] == 0x3C, "s0 latch");
     check(mem[BASE0 + 0x57] == 0x65, "s0 plant");
     check(mem[BASE0 + 0x1A] == 0x04, "s0 mode");
@@ -2240,7 +2240,7 @@ static void v_s1(void)
     mem[SLOT + 0x19] = 3;
     put32(mem, SLOT + 0x14, 0xFFE00000u);
     mem[QTAB] = 0xFF;
-    sis_121b8(mem, SLOT, &d);
+    sis_121b8(SLOT, &d);
     check(mem[SLOT + 0x18] == 0, "s1 clear");
     check(mem[LATCH] == 0xFF, "s1 quiet");
     check(mem[QTAB] == 0xFF, "s1 queue");
@@ -2261,7 +2261,7 @@ static void v_s1b(void)
     mem[BASE0 + 0x18] = 1;
     mem[BASE0 + 0x19] = 5;
     mem[BASE0 + 0x1A] = 0;
-    sis_121b8(mem, SLOT, &d);
+    sis_121b8(SLOT, &d);
     check(mem[BASE0 + 0xD8] == 1, "s1b award");
     check(mem[BASE0 + 0x69] == 0xFF, "s1b flag");
     check(get32(mem, BASE0 + 0xD4) == 0x00000000u, "s1b score");
@@ -2296,7 +2296,7 @@ static void v_s2(void)
     mem[SLOT + 0x1A] = 4;
     poke_near(SLOT);
     put32(mem, SLOT, 0x00010000u);
-    sis_121b8(mem, SLOT, &d);
+    sis_121b8(SLOT, &d);
     check(get32(mem, SLOT + 0x0C) == 0xFFF90000u, "s2 x");
     check(get32(mem, G684) == 0xFFF80000u, "s2 snap");
     check(get16(mem, W69A) == 0xFFFFu, "s2 g69a");
@@ -2325,7 +2325,7 @@ static void v_s2b(void)
     put16(mem, STATE390, 0);
     put16(mem, DISP + 0x2C, 0xFFFFu);
     put16(mem, DISP + 0x2E, 0xFFFFu);
-    sis_121b8(mem, SLOT, &d);
+    sis_121b8(SLOT, &d);
     check(get32(mem, SLOT) == 0 && get32(mem, SLOT + 4) == 0x10000u,
           "s2b swap");
     check(get32(mem, SLOT + 0x0C) == 0x02008000u, "s2b x");
@@ -2367,7 +2367,7 @@ static void v_s3(void)
     mem[BASE0 + 0x1A] = 1;
     poke_near(BASE0);
     put32(mem, BASE0, 0x00010000u);
-    sis_121b8(mem, BASE0, &d);
+    sis_121b8(BASE0, &d);
     check(get32(mem, BASE0 + 0x0C) == 0xFFF90000u, "s3 repub");
     /* THE STAGED HEIGHT SURVIVES HERE, unlike s0: the slot sits at
      * $FFF80000, so the quantize answers $FFFF for both tile words -
@@ -2422,7 +2422,7 @@ static void v_s4(void)
     poke_near(BASE0);
     put32(mem, BASE0, 0x00010000u);
     poke_mark(BASE0, 0x3B);
-    sis_121b8(mem, BASE0, &d);
+    sis_121b8(BASE0, &d);
     check(mem[BASE0 + 0x58] == 0x3B && mem[BASE0 + 0x59] == 0xFF,
           "s4 mark");
     check(mem[LATCH] == 0xFF, "s4 quiet");
@@ -2443,7 +2443,7 @@ static void v_s4b(void)
     poke_near(BASE0);
     put32(mem, BASE0, 0x00010000u);
     poke_mark(BASE0, 0x10);
-    sis_121b8(mem, BASE0, &d);
+    sis_121b8(BASE0, &d);
     check(mem[BASE0 + 0x58] == 0x10 && mem[BASE0 + 0x59] == 0xFF,
           "s4b mark");
     check(mem[LATCH] == 0x43, "s4b sound");
@@ -2481,7 +2481,7 @@ static void v_s5(void)
     poke_drop(SLOT, 0x00200000u, 0xFFF70000u);
     mem[QTAB] = 0xFF;
     put32(mem, SLOT + 0x2A, 0x7FFFFFFFu);
-    sis_121b8(mem, SLOT, &d);
+    sis_121b8(SLOT, &d);
     check(mem[SLOT + 0x36] == 2, "s5 latch");
     check(mem[LATCH] == 0x45, "s5 sound");
     check(get32(mem, SLOT + 8) == 0xFFFFA000u, "s5 vel");
@@ -2505,7 +2505,7 @@ static void v_s5b(void)
     mem[SLOT + 0x18] = 1;
     mem[SLOT + 0x1A] = 1;
     poke_drop(SLOT, 0, 0xFFF70000u);
-    sis_121b8(mem, SLOT, &d);
+    sis_121b8(SLOT, &d);
     check(get32(mem, SLOT + 0x14) == 0, "s5b snap");
     check(mem[SLOT + 0x36] == 0 && mem[SLOT + 0x56] == 0, "s5b calm");
     check(mem[LATCH] == 0x5D, "s5b sound");
@@ -2554,7 +2554,7 @@ static void v_s6p(void)
     mem[TEXTAB + 11] = 0xFF;
     mem[TEXTAB + 12] = 0xFF;
     mem[SCRQ] = 0xFF;
-    sis_121b8(mem, SLOT, &d);
+    sis_121b8(SLOT, &d);
     check(mem[BA3BA] == 1, "s6p mask");
     check(mem[SLOT + 0xD8] == 1, "s6p award");
     /* $014B, AND sis_textpos IS THE DERIVATION: it packs

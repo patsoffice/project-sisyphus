@@ -410,7 +410,7 @@ static void sis_11452_pass(const struct sis_11452 *t)
      * sis_1a444, neither of them guarded. A wired level beside a null
      * build would have read a context from address zero. */
     if (t->level != NULL && t->build != NULL)
-        sis_16ec6(mem, t->level, t->build);
+        sis_16ec6(t->level, t->build);
     else
         sis_pend(t->pend, SIS_PEND_16EC6);
 
@@ -575,7 +575,7 @@ static void sis_1464a_drain(const struct sis_1464a *t)
         if (rd_w(mem, t->f3b8) != 0u)
             continue;
         /* $01484A re-arms the cell this loop just drained. */
-        sis_100e0(mem, t->boot, t->vstage);
+        sis_100e0(t->boot, t->vstage);
     }
 
     (void)bios_dereg(t->dreg, t->desc1);
@@ -697,7 +697,7 @@ static __attribute__((noinline)) void sis_1101e_s5(const struct sis_1101e *restr
     /* $0110C4 sign-extends the ROM byte into the word. */
     wr_w(mem, t->master + 4u, (uint16_t)(int16_t)(int8_t)mem[t->seed]);
     sis_slotreset();
-    sis_16ec6(mem, t->level, t->build);
+    sis_16ec6(t->level, t->build);
     sis_10504(t->prep);
     wr_w(mem, t->master, 0);
 }
@@ -825,7 +825,7 @@ static __attribute__((noinline)) void sis_1101e_s2(const struct sis_1101e *restr
      * is skipped entirely. */
     if ((int16_t)rd_w(mem, t->f3e2 + 8u) != -1)
         wr_w(mem, t->f3e2 + 8u, (uint16_t)bios_budget(t->bios));
-    sis_288f8(mem, t->sndpick);
+    sis_288f8(t->sndpick);
     mem[t->f3e2 + 2u] = 0;
     wr_w(mem, t->master + 2u, 2);
     wr_w(mem, t->timer, 0x96);
@@ -1256,7 +1256,7 @@ void sis_13ee6(const struct sis_13ee6 *t)
      * stepped. */
     if ((int32_t)d6 != (int32_t)rd_l(mem, t->total)) {
         if (t->trans != NULL)
-            sis_144e4(mem, (int)d6, (int)rd_l(mem, t->total), t->trans);
+            sis_144e4((int)d6, (int)rd_l(mem, t->total), t->trans);
         else
             ++t->calls->trans;
         wr_w(mem, t->scroll, (uint16_t)d5);
@@ -1410,7 +1410,7 @@ void sis_118d2(const struct sis_118d2 *t)
     }
     if ((int16_t)rd_w(mem, t->level) < 6) {
         if (t->lvl != NULL)
-            sis_16ec6(mem, t->lvl, t->build);
+            sis_16ec6(t->lvl, t->build);
         else
             sis_pend(t->pend, SIS_PEND_16EC6);
     }
@@ -1499,7 +1499,7 @@ void sis_117b2_frame(const struct sis_117b2 *t)
     /* Signed, and `ble`, so 8 does not trip it. */
     if ((int8_t)mem[b->count] > 8) {
         if (t->vstage != NULL)
-            sis_100e0(mem, b, t->vstage);
+            sis_100e0(b, t->vstage);
         else
             sis_pend(t->pend, SIS_PEND_100E0);
         mem[b->flag] = 0;
@@ -1510,7 +1510,7 @@ void sis_117b2_frame(const struct sis_117b2 *t)
         wr_w(mem, b->timer, (uint16_t)(rd_w(mem, b->timer) - 1u));
         if (rd_w(mem, b->timer) == 0u) {
             if (t->vstage != NULL)
-                sis_100e0(mem, b, t->vstage);
+                sis_100e0(b, t->vstage);
             else
                 sis_pend(t->pend, SIS_PEND_100E0);
         }

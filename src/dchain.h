@@ -350,7 +350,7 @@ struct sis_17346 {
  * then sweep the seven records clearing stale holders.
  * Ports FUN_00017346; lands in .text.setup with the
  * other setup leaves. */
-void sis_17346(uint8_t *mem, int c1, int c2,
+void sis_17346(int c1, int c2,
                const struct sis_17346 *t);
 
 /* $18FFA context: the nine stride-$28 seed records, the
@@ -406,7 +406,7 @@ struct sis_144e4 {
  * then the level-gated arms (push on 3; seed, clear, and
  * flag on 4). Ports FUN_000144E4; lands in .text.setup
  * with the other setup leaves. */
-void sis_144e4(uint8_t *mem, int p1, int p2,
+void sis_144e4(int p1, int p2,
                const struct sis_144e4 *t);
 
 #endif

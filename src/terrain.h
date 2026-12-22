@@ -298,7 +298,7 @@ struct sis_build {
     struct sis_accessreq *bank;
 };
 
-void sis_1a444(uint8_t *mem, const struct sis_build *b);
+void sis_1a444(const struct sis_build *b);
 
 /* $16EC6: set a level up and start the terrain build.
  *
@@ -357,7 +357,7 @@ struct sis_level {
     struct sis_accessreq *bank;
 };
 
-void sis_16ec6(uint8_t *mem, const struct sis_level *s,
+void sis_16ec6(const struct sis_level *s,
                const struct sis_build *b);
 
 #endif /* SISYPHUS_TERRAIN_H */

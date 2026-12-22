@@ -45,7 +45,7 @@ struct sis_boot {
  * and a zero; only their low words reach $4D98. The zero is what
  * ends up at $FE0000, which is why the staged record carries it
  * rather than dropping it. */
-void sis_100e0(uint8_t *mem, const struct sis_boot *b,
+void sis_100e0(const struct sis_boot *b,
                struct bios_vmode *stage);
 
 /* $10146: pop one event and fold it into the three cells above.
@@ -64,6 +64,6 @@ void sis_100e0(uint8_t *mem, const struct sis_boot *b,
  * diff_boot_entry.rhai has the vector that separates them.
  *
  * The count is a byte and $10186 is an addq.b, so 255 wraps to 0. */
-void sis_10146(uint8_t *mem, const struct sis_boot *b);
+void sis_10146(const struct sis_boot *b);
 
 #endif /* SISYPHUS_BOOT_H */

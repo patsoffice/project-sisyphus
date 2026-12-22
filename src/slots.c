@@ -426,14 +426,13 @@ int32_t sis_foeheld(const struct sis_foeheld *t)
 SIS_PLACE(".text.setup")
 int32_t sis_acidheld(const struct sis_acidheld *t)
 {
-    const uint8_t *mem = t->mem;
-    uint32_t want = setup_u32(mem, t->rec_addr + 2u);
+    uint32_t want = at_u32(t->rec_addr + 2u);
     unsigned int i;
 
     for (i = 0; i < 7u; i++) {
         uint32_t s = t->base_addr + i * 0x42u;
 
-        if (mem[s + 0x18u] != 0 && setup_u32(mem, s + 0x30u) == want)
+        if (at_b(s + 0x18u) != 0 && at_u32(s + 0x30u) == want)
             return 1;
     }
     return 0;
@@ -446,14 +445,13 @@ int32_t sis_acidheld(const struct sis_acidheld *t)
 SIS_PLACE(".text.setup")
 int32_t sis_acidfree(const struct sis_acidfree *t)
 {
-    const uint8_t *mem = t->mem;
     int32_t found = -1;
     unsigned int c;
 
     for (c = 0; c < 7u; c++) {
         uint32_t rec = t->base_addr + c * 0x42u;
 
-        if (mem[rec + 0x18u] == 0)
+        if (at_b(rec + 0x18u) == 0)
             found = (int32_t)rec;
     }
     return found;
@@ -5694,7 +5692,7 @@ void sis_158f6(struct sis_marble_rec *rec, int flag,
     sis_syncpos(s);
     sis_mover(s, &t->mv);
     if (t->shell != NULL) {
-        sis_121b8(mem, SIS_OFF(rec), t->shell);
+        sis_121b8(SIS_OFF(rec), t->shell);
     } else {
         t->declined->slot = SIS_OFF(rec);
         ++t->declined->n;
@@ -5791,7 +5789,7 @@ static void arm0(uint8_t *mem, uint32_t slot, const struct sis_253ec *t)
     else if (t->calls != NULL)
         ++t->calls->chase_declined;
     if (t->shell != NULL)
-        sis_121b8(mem, slot, t->shell);
+        sis_121b8(slot, t->shell);
     else if (t->calls != NULL)
         ++t->calls->shell_declined;
 }
@@ -5814,7 +5812,7 @@ static void arm15_pre(uint8_t *mem, uint32_t slot,
     else if (t->calls != NULL)
         ++t->calls->chase_declined;
     if (t->shell != NULL)
-        sis_121b8(mem, slot, t->shell);
+        sis_121b8(slot, t->shell);
     else if (t->calls != NULL)
         ++t->calls->shell_declined;
 }

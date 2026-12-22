@@ -363,7 +363,7 @@ static void v_nochange(void)
     put16(mem, S69A, 5);
     put16(mem, S69C, 7);
     mem[SLOT + 0x1B] = 3;
-    sis_text(mem, SLOT, &t);
+    sis_text(SLOT, &t);
     check(mem[SLOT + 0x1B] == 3, "t0 cls");
     check(mem[LATCH] == 0xFF, "t0 quiet");
 }
@@ -393,7 +393,7 @@ static void v_attr(void)
     put32(mem, QCUR, QBUF);
     put16(mem, AWT + 18, 0x0044);
     put32(mem, AWL + 36, 0xABCD1234u);
-    sis_text(mem, SLOT, &t);
+    sis_text(SLOT, &t);
     check(mem[SLOT + 0x1B] == 0xFF, "t1 cls");
     check(mem[ATTR] == 7, "t1 attr");
     check(mem[QBUF] == 13 && get32(mem, QCUR) == QBUF + 1u, "t1 q");
@@ -432,7 +432,7 @@ static void v_attr0(void)
     put32(mem, QCUR, QBUF);
     put16(mem, AWT + 6, 0x0011);
     put32(mem, AWL + 12, 0x12340000u);
-    sis_text(mem, SLOT, &t);
+    sis_text(SLOT, &t);
     check(get32(mem, SLOT + 0x00) == 0, "t7 v0");
     check(get32(mem, SLOT + 0x04) == 0, "t7 v4");
     check(mem[QBUF] == 11, "t7 q");
@@ -467,7 +467,7 @@ static void v_loop4(void)
     put16(mem, SCRB2, 0x03);
     put16(mem, SCRB2 + 2, 0xC0DE);
     put32(mem, STAB2 + 8, 0x55);
-    sis_text(mem, SLOT, &t);
+    sis_text(SLOT, &t);
     check(mem[SLOT + 0x1B] == 4, "t2 cls");
     check(get32(mem, TREQ) == 0 && get32(mem, TREQ + 4) == 0,
           "t2 reqz");
@@ -493,7 +493,7 @@ static void v_same(void)
     put32(mem, TAB + 12, RECB);
     wrec(RECB, 5, 7, 10, 5, 9);
     wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
-    sis_text(mem, SLOT, &t);
+    sis_text(SLOT, &t);
     check(mem[SLOT + 0x1B] == 5, "t3 cls");
     check(mem[LATCH] == 0xFF && mem[RFLAGS] == 0, "t3 quiet");
 }
@@ -514,7 +514,7 @@ static void v_walkoff(void)
     put32(mem, TAB + 12, RECB);
     wrec(RECB, 5, 7, 10, 5, 9);
     wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
-    sis_text(mem, SLOT, &t);
+    sis_text(SLOT, &t);
     check(mem[SLOT + 0x1B] == 5, "t4 cls");
     check(mem[LATCH] == 0xFF, "t4 quiet");
 }
@@ -535,7 +535,7 @@ static void v_neg(void)
     put32(mem, TAB + 12, RECB);
     wrec(RECB, 0xD5, 0x3C, 0x36, 0, 1);
     wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
-    sis_text(mem, SLOT, &t);
+    sis_text(SLOT, &t);
     check(mem[SLOT + 0x1B] == 5, "t5 cls");
     check(mem[LATCH] == 0xFF, "t5 quiet");
 }
@@ -556,7 +556,7 @@ static void v_neg3(void)
     put32(mem, TAB + 12, RECB);
     wrec(RECB, 0xFB, 9, 10, 6, 9);
     wrec(RECB + 6, 0, 0, 0, 0xFF, 0xFF);
-    sis_text(mem, SLOT, &t);
+    sis_text(SLOT, &t);
     check(mem[SLOT + 0x1B] == 6, "t6 cls");
     check(mem[LATCH] == 0x12, "t6 last");
     check(mem[RFLAGS] == 2, "t6 flag");

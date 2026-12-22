@@ -2299,7 +2299,7 @@ static const struct sis_17346 rom3_acid = {
 
 __attribute__((section(".rom3_shim"))) void rom3_17346(int p1, int p2)
 {
-    sis_17346(ROM3_MEM, p1, p2, &rom3_acid);
+    sis_17346(p1, p2, &rom3_acid);
 }
 
 /* $12DFA: arm the scripts this level calls for, then unplant the
@@ -3319,7 +3319,7 @@ static const struct sis_29cce rom3_s29 = {
 
 __attribute__((section(".rom3_shim"))) void rom3_29cce(uint32_t rec)
 {
-    sis_29cce(ROM3_MEM, rec, &rom3_s29);
+    sis_29cce(rec, &rom3_s29);
 }
 
 /* $25DF6: the trackball impulse.

@@ -20,7 +20,7 @@
 static int16_t margin(const struct sis_round_offer *t, int16_t units,
                       int16_t price)
 {
-    int32_t coins = (int32_t)(int16_t)rd_w(t->mem, t->w3ea);
+    int32_t coins = (int32_t)(int16_t)at_u16(t->w3ea);
 
     return (int16_t)((int16_t)(coins * (int32_t)units / 12) - price);
 }
@@ -30,7 +30,7 @@ static int16_t margin(const struct sis_round_offer *t, int16_t units,
  * whatever the margin. */
 static int affordable(const struct sis_round_offer *t, int16_t m)
 {
-    return m >= 0 || (int16_t)rd_w(t->mem, t->w3ea) == -1;
+    return m >= 0 || (int16_t)at_u16(t->w3ea) == -1;
 }
 
 static void offer_sound(const struct sis_round_offer *t, int16_t m)
@@ -48,7 +48,7 @@ static uint32_t dead_slot(const struct sis_round_offer *t)
     for (i = 0; i < 2u; i++) {
         uint32_t slot = t->slots + (uint32_t)i * 0xE2u;
 
-        if (t->mem[slot + 0x18u] == 0)
+        if (at_b(slot + 0x18u) == 0)
             return slot;
     }
     return 0;
@@ -57,7 +57,6 @@ static uint32_t dead_slot(const struct sis_round_offer *t)
 SIS_PLACE(".text.offer")
 int sis_round_offer(const struct sis_round_offer *t)
 {
-    uint8_t *mem = t->mem;
     uint32_t slot;
     unsigned int side;
     uint32_t other;
@@ -78,23 +77,22 @@ int sis_round_offer(const struct sis_round_offer *t)
      * phase's. */
 
     /* $10AD0, $10ADA and $10AE2. */
-    if (rd_w(mem, t->w396) != 2u)
+    if (at_u16(t->w396) != 2u)
         return 0;
-    if (mem[t->f398] == 0)
+    if (at_b(t->f398) == 0)
         return 0;
-    if (rd_w(mem, t->w394) <= 1u)
+    if (at_u16(t->w394) <= 1u)
         return 0;
     slot = dead_slot(t);
     if (slot == 0)
         return 0;
 
-    mem[t->f398] = 0;
+    *SIS_AT(t->f398) = 0;
     /* $10B1A to $10B32: the OTHER record, which is the one at
      * 1 minus this slot's own index. */
-    side = mem[slot + 0x19u] != 0 ? 1u : 0u;
-    other = rd_l(mem, t->armtab +
-                 (uint32_t)(1 - (int32_t)(int8_t)mem[slot + 0x19u]) * 4u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-    score = (int16_t)rd_w(mem, other + 0x6Au);
+    side = at_b(slot + 0x19u) != 0 ? 1u : 0u;
+    other = at_u32(t->armtab + (uint32_t)(1 - (int32_t)(int8_t)at_b(slot + 0x19u)) * 4u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    score = (int16_t)at_u16(other + 0x6Au);
     /* $10B38 is a bge, so 99 is the ceiling and a negative score
      * passes through. */
     if (score > 99)
@@ -121,24 +119,24 @@ int sis_round_offer(const struct sis_round_offer *t)
     sis_286b0(t->text, t->rows[8], t->cols[side], 0x15, 0x3400);
 
     /* $10CD4 to $10CE4. */
-    wr_w(mem, t->w39e, 15);
-    mem[t->f3a0] = 9;
-    mem[t->f3a2] = 5;
+    at_put16(t->w39e, 15);
+    *SIS_AT(t->f3a0) = 9;
+    *SIS_AT(t->f3a2) = 5;
 
     /* $10CEE to $10D44: the price is asked once, and the $3000
      * bits of $4003DC halve it, rounding up. */
-    seen = rd_w(mem, t->w3ea);
+    seen = at_u16(t->w3ea);
     blink = 39;
     units = (int16_t)bios_classify(t->bios);
     price = units;
-    if ((rd_w(mem, t->dc) & 0x3000u) == 0x1000u)
+    if ((at_u16(t->dc) & 0x3000u) == 0x1000u)
         price = (int16_t)((price + 1) >> 1);
-    mem[t->f3ac] = 0;
+    *SIS_AT(t->f3ac) = 0;
     m = margin(t, units, price);
     offer_sound(t, m);
 
     /* $10D78: the wait. */
-    while ((int16_t)rd_w(mem, t->w39e) != -1 && charged == 0) {
+    while ((int16_t)at_u16(t->w39e) != -1 && charged == 0) {
         sis_frame_wait(t->tick, t->counter);
         m = margin(t, units, price);
         /* $10DB4, $10DC2 and $10DCA pick which line the blink
@@ -162,21 +160,21 @@ int sis_round_offer(const struct sis_round_offer *t)
         }
         /* $10DFA: charge when bit 1 is asked for, or when the
          * coin word has moved since it was last looked at. */
-        if ((mem[t->f3ac] & 2u) == 0 && rd_w(mem, t->w3ea) == seen) {
+        if ((at_b(t->f3ac) & 2u) == 0 && at_u16(t->w3ea) == seen) {
             /* $10E7A: bit 0 is the way out. */
-            if ((mem[t->f3ac] & 1u) != 0) {
-                mem[t->f3ac] = (uint8_t)(mem[t->f3ac] & ~1u);
+            if ((at_b(t->f3ac) & 1u) != 0) {
+                *SIS_AT(t->f3ac) = (uint8_t)(at_b(t->f3ac) & ~1u);
                 break;
             }
             continue;
         }
-        mem[t->f3ac] = (uint8_t)(mem[t->f3ac] & ~2u);
+        *SIS_AT(t->f3ac) = (uint8_t)(at_b(t->f3ac) & ~2u);
         charged = (uint8_t)bios_spend(t->bios, price);
-        if (rd_w(mem, t->w3ea) == seen)
+        if (at_u16(t->w3ea) == seen)
             continue;
         /* $10E3C: the coin word moved, so re-snapshot it, restart
          * the blink one frame early, and say so. */
-        seen = rd_w(mem, t->w3ea);
+        seen = at_u16(t->w3ea);
         blink = 39;
         offer_sound(t, m);
         charged = 0;
@@ -192,12 +190,12 @@ int sis_round_offer(const struct sis_round_offer *t)
     /* $10EA8 to $10EEA. */
     (void)sis_sound(t->snd_dis, t->snd_latch, 0x63);
     (void)bios_account(t->bios, 3);
-    wr_w(mem, slot + 0x6Au, (uint16_t)score);
+    at_put16(slot + 0x6Au, (uint16_t)score);
     for (k = 0; k < 2u; k++) {
         uint32_t s = t->slots + (uint32_t)k * 0xE2u;
 
-        mem[s + 0x18u] = 3;
-        mem[s + 0x1Au] = 6;
+        *SIS_AT(s + 0x18u) = 3;
+        *SIS_AT(s + 0x1Au) = 6;
     }
     sis_setup(t->setup);
     return 1;
@@ -207,9 +205,9 @@ SIS_PLACE(".text.offer")
 void sis_10504(const struct sis_10504 *t)
 {
     sis_round_prep(t->prep);
-    if (rd_w(t->mem, t->w390) == 1u) {
+    if (at_u16(t->w390) == 1u) {
         /* $107A4 jumps to $10AC0, whose store this is. */
-        wr_w(t->mem, t->w082, 60);
+        at_put16(t->w082, 60);
     } else {
         /* The countdown's own gate decides whether it applies,
          * and either way the level text follows. */

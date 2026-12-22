@@ -274,7 +274,7 @@ int32_t sis_foeheld(const struct sis_foeheld *t);
  * counter, returning early on a hit. All addresses are
  * mem offsets. */
 struct sis_acidheld {
-    const uint8_t *mem;
+    /* No `mem`: both addresses below are absolute. */
     uint32_t rec_addr;
     uint32_t base_addr;
 };
@@ -298,7 +298,7 @@ void sis_acidmove(struct sis_acid_rec *rec);
  * directly with a byte BNE counter. All addresses are mem
  * offsets. */
 struct sis_acidfree {
-    const uint8_t *mem;
+    /* No `mem`: the record base is absolute. */
     uint32_t base_addr;
 };
 

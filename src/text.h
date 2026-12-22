@@ -59,7 +59,7 @@ struct sis_text {
 
 /* Run the transition engine for the slot at the given mem
  * offset (FUN_0001365C). */
-void sis_text(uint8_t *mem, uint32_t slot,
+void sis_text(uint32_t slot,
               const struct sis_text *t);
 
 /* Pack one triplet record into the display word at rec + 6,

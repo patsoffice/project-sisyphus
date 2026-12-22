@@ -76,8 +76,8 @@ struct sis_anim {
  * so a count the byte index can never equal does not terminate.
  * That is the ROM's own shape; the count is a small positive
  * number in every state the game reaches. */
-void sis_26bee(uint8_t *mem, const struct sis_anim *a);
-void sis_26c78(uint8_t *mem, const struct sis_anim *a);
+void sis_26bee(const struct sis_anim *a);
+void sis_26c78(const struct sis_anim *a);
 
 /* $288F8: pick one of three sound ids by a threshold on a timer
  * word and hand it to $158AC.
@@ -101,7 +101,7 @@ struct sis_sndpick {
     uint32_t snd_latch;
 };
 
-void sis_288f8(const uint8_t *mem, const struct sis_sndpick *s);
+void sis_288f8(const struct sis_sndpick *s);
 
 /* $2893C: a two-sample input debounce.
  *
@@ -169,7 +169,7 @@ struct sis_tick {
     uint32_t cap;
 };
 
-void sis_26d4e(uint8_t *mem, const struct sis_tick *t);
+void sis_26d4e(const struct sis_tick *t);
 
 /* $26D8A: the horizontal scroll.
  *
@@ -204,7 +204,7 @@ struct sis_scroll {
     uint32_t list;
 };
 
-void sis_26d8a(uint8_t *mem, const struct sis_scroll *s);
+void sis_26d8a(const struct sis_scroll *s);
 
 /* $26B88: drain a byte stack, applying one patch record per byte.
  *
@@ -358,7 +358,7 @@ struct sis_seam {
     uint32_t wrap_by;
 };
 
-void sis_28d02(uint8_t *mem, const struct sis_seam *s, uint8_t mode);
+void sis_28d02(const struct sis_seam *s, uint8_t mode);
 
 /* $28A96: the per-player clock driver.
  *
@@ -420,7 +420,7 @@ struct sis_pclock {
     const struct sis_slotword *sword;
 };
 
-void sis_28a96(uint8_t *mem, const struct sis_pclock *p);
+void sis_28a96(const struct sis_pclock *p);
 
 /* $28972: the service switch and the start requests.
  *
@@ -467,7 +467,7 @@ struct sis_svc {
     const struct sis_seam *seam;
 };
 
-void sis_28972(uint8_t *mem, const struct sis_svc *s);
+void sis_28972(const struct sis_svc *s);
 
 /* BIOS_VBL_A and BIOS_VBL_B - the two services $28788 calls for
  * effect only - moved to bios.h, which is where bios_stage_blit
@@ -560,7 +560,7 @@ struct sis_vblank {
     uint16_t *count;
 };
 
-void sis_28788(uint8_t *mem, const struct sis_vblank *v);
+void sis_28788(const struct sis_vblank *v);
 
 /* $10116: the VBLANK slot, reached from the jump table at $10006.
  *
@@ -581,7 +581,7 @@ struct sis_vbl_entry {
     const struct sis_vblank *v;
 };
 
-void sis_10116(uint8_t *mem, const struct sis_vbl_entry *e);
+void sis_10116(const struct sis_vbl_entry *e);
 
 /* The tilt accumulator (FUN_00028468): clamp the two tilt
  * words, read the inputs, turn the two trackball deltas into a

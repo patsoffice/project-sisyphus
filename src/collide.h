@@ -200,7 +200,7 @@ struct sis_29cce {
  * breaking to the sound tail and flag fold when the
  * slot +0x58 byte leaves the continue set
  * (FUN_00029cce). */
-void sis_29cce(uint8_t *mem, uint32_t slot,
+void sis_29cce(uint32_t slot,
                const struct sis_29cce *d);
 
 /* $121B8 context: the t6g leaf context plus the record
@@ -337,7 +337,7 @@ int sis_175c8(struct sis_marble_rec *rec,
  * section, and the scroll/gate/tilt/fold tail. Leaf
  * behavior stays covered by the leaf tests; the RHAI
  * differential pins the live dispatch (FUN_000121b8). */
-void sis_121b8(uint8_t *mem, uint32_t slot,
+void sis_121b8(uint32_t slot,
                const struct sis_121b8 *d);
 
 /* $1CD00: plane projection over the entry table.
