@@ -34,27 +34,39 @@ CompileFlags:
   # in fixed-width types precisely so that does not matter.
 
 # THE SAME CHECKS THE GATE RUNS, so the editor and `make lint-c` cannot
-# disagree. Mirrors the lint-tidy recipe's --checks, including its three
-# exclusions and the reasons the Makefile gives for them: they fire on
-# this project's normal positional-parameter and fixed-address MMIO
-# style rather than on real bugs.
+# disagree. Mirrors TIDY_CHECKS_SYNTACTIC and its exclusions, with the
+# reasons the Makefile gives for them.
+#
+# NO clang-analyzer-* HERE, FOR THE REASON THE MAKEFILE GIVES: it is a
+# symbolic execution engine, measured at ~99% of that gate's cost and
+# double its memory, and the gate now runs it on tests/oracle/*.c
+# alone, where it is the only thing looking. An editor pays that cost
+# on every keystroke instead of once a commit, and clangd holds the
+# index resident besides. src/ is covered by GCC's -fanalyzer through
+# `make analyze`, which is teeth-tested to fail on a planted null
+# dereference.
+#
+# So this list and the gate's agree on src/ and tests/, and differ only
+# on the three oracle tools, where the gate checks MORE than the editor
+# does. The divergence is deliberate and in the safe direction: the
+# editor never reports something the gate would pass.
 Diagnostics:
   ClangTidy:
     Add:
       - bugprone-*
       - cert-*
-      - clang-analyzer-*
       - performance-*
     Remove:
       - bugprone-easily-swappable-parameters
       - performance-no-int-to-ptr
+      # DORMANT WHILE clang-analyzer-* IS OFF ABOVE, and kept so that
+      # re-enabling the analyzer here does not also reintroduce these.
       # clangd prints `check 'clang-analyzer-core.FixedAddressDereference'
-      # was not found` at startup and HONOURS IT ANYWAY - it resolves
+      # was not found` at startup and HONORS IT ANYWAY - it resolves
       # analyzer checks lazily, so its config validator cannot see the
-      # name. Verified: src/board.c has two of these findings under the
-      # gate's own check set and clangd --check reports 0 errors on it.
-      # Do not "fix" the warning by deleting this line; that puts the
-      # findings back.
+      # name. Verified when the analyzer was on: src/board.c has two of
+      # these findings under that check set and clangd --check reported
+      # 0 errors on it.
       - clang-analyzer-core.FixedAddressDereference
       # CONTRADICTS GCC, which is a stronger reason than the three
       # above. A record struct with a member wider than a byte has an

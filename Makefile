@@ -1141,6 +1141,45 @@ TIDY_SRCS   = $(wildcard src/*.c) $(wildcard tests/*.c) \
 TIDY_STAMPS = $(patsubst %.c,$(BUILD)/tidy/%.tidy,$(TIDY_SRCS))
 TIDY_JOBS  ?= $(shell nproc 2>/dev/null || echo 4)
 
+# THE ANALYZER RUNS ON THREE FILES, NOT FIFTY-SEVEN, and the split is
+# measured rather than guessed. clang-analyzer-* is a symbolic
+# execution engine and it is ~99% of this gate's cost: src/slots.c is
+# 0.7s under the syntactic checks and 54.6s under the analyzer alone,
+# and peak RSS goes 86MB to 184MB, which at -j$(TIDY_JOBS) is the
+# difference between about 1.4GB and 2.9GB of transient memory.
+#
+# WHAT IT BOUGHT IS IN ONE PLACE. Of the four backlog issues this leg
+# found, three (8qc, qqk, kxv) closed as explicitly behavior-neutral
+# and came from the syntactic checks. Only m2j found real defects:
+# FILE * leaks on early-exit paths and unchecked fclose/fwrite/fprintf
+# returns. The only fopen in the tree is in tests/oracle, and `make
+# analyze` globs src/*.c alone, with the CROSS compiler and
+# -ffreestanding, so nothing but this leg ever looks at those tools.
+# So the analyzer runs where it caught something and where no other
+# gate reaches, and src/ keeps GCC's -fanalyzer through `make
+# analyze`.
+TIDY_ORACLE_STAMPS = $(patsubst %.c,$(BUILD)/tidy/%.tidy,$(wildcard tests/oracle/*.c))
+
+# ONE EXCLUSION PER LINE AND NO BACKSLASHES. A continuation inside a
+# make VARIABLE becomes a SPACE, so `performance-*,\` then
+# `-bugprone-...` resolves to `performance-*, -bugprone-...`, and a
+# check name with a leading space matches nothing: every exclusion
+# below would silently stop excluding. The recipe spelled this list
+# with continuations safely only because a recipe's backslash-newline
+# reaches the shell, which joins the halves without one.
+TIDY_CHECKS_SYNTACTIC := -*,bugprone-*,cert-*,performance-*
+TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-bugprone-easily-swappable-parameters
+TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-performance-no-int-to-ptr
+TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-bugprone-casting-through-void
+
+# FixedAddressDereference is an analyzer check, so it only needs
+# excluding where the analyzer runs.
+TIDY_CHECKS_FULL := $(TIDY_CHECKS_SYNTACTIC),clang-analyzer-*
+TIDY_CHECKS_FULL := $(TIDY_CHECKS_FULL),-clang-analyzer-core.FixedAddressDereference
+
+TIDY_CHECKS = $(TIDY_CHECKS_SYNTACTIC)
+$(TIDY_ORACLE_STAMPS): TIDY_CHECKS = $(TIDY_CHECKS_FULL)
+
 # $(MEMMAP_H) is a prerequisite because the sources include it and it
 # is generated: without this a parallel `make lint-c audit` can read
 # the header while it is being written, which is what it did.
@@ -1150,11 +1189,7 @@ lint-tidy: $(MEMMAP_H)
 $(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h) $(MEMMAP_H)
 	@mkdir -p $(dir $@)
 	@rm -f $@
-	clang-tidy --warnings-as-errors="*" \
-		--checks="-*,bugprone-*,cert-*,clang-analyzer-*,performance-*,\
--bugprone-easily-swappable-parameters,-performance-no-int-to-ptr,\
--clang-analyzer-core.FixedAddressDereference,\
--bugprone-casting-through-void" \
+	clang-tidy --warnings-as-errors="*" --checks="$(TIDY_CHECKS)" \
 		$< -- -std=c99 -Isrc -I$(BUILD)
 	@touch $@
 
