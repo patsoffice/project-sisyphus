@@ -934,12 +934,13 @@ const struct sis_level board_level = {
  * rowtab[row], handed to $1A9CC - which a writer diff named as the
  * real machine's playfield painter.
  *
- * A CELL WITH TWO NAMES HERE: `armsel` is the level word board_level
- * calls `level`, and the search base is its `srchbase`. One cell, two
- * readers, the same shape $40098C and $4003BC already have.
+ * A CELL WITH TWO NAMES HERE: the search base is board_level's
+ * `srchbase`. One cell, two readers, the same shape $40098C and
+ * $4003BC already have.
  *
- * `armword` USED TO BE A THIRD, and the note here called it the ROM's
- * doing. It was not: it and board_level's `cell662` were one cell
+ * `armsel` AND `armword` WERE TWO MORE, and the note here called that
+ * the ROM's doing. It was not. `armsel` was the level word, which is a
+ * map cell; `armword` and board_level's `cell662` were one cell
  * under two names, with machine.h's `bank_out` a third, and they are
  * sis_access_idx_arg in the map now.
  *
@@ -956,8 +957,7 @@ const struct sis_build board_build = {
     .refs = SIS_REFS_ADDR,  /* $1A466; $18FD0 writes it */
     /* The four ROM tables by symbol plus delta; the rest are work
      * RAM and stay offsets. */
-    .armtab = sis_cartdata_1d35f + (0x24994u - 0x1D35Fu),  /* $1A4DC */
-    .armsel = SIS_LEVEL_ADDR,     /* $1A4D6, the level word as index */
+    .idxtab = sis_cartdata_1d35f + (0x24994u - 0x1D35Fu), /* $1A4DC */
     .rowtab = sis_cartdata_1d35f + (0x1EB3Au - 0x1D35Fu),  /* $1A60C */
     .playfield = B_PLAY,    /* $1A618, added before the painter */
     .beat = B_HEART,        /* $1A4F8 */

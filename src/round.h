@@ -138,7 +138,9 @@ struct sis_round_cont {
     uint32_t strings[2];
     uint16_t pens[2];
     uint32_t xtab;    /* $1D362, a column byte per side */
-    uint32_t armtab;  /* $1EFF6, a record pointer per side */
+    /* No `armtab`: it held $1EFF6, which every one of that
+     * table's thirteen references reaches as an instruction
+     * operand - sis_extab_t1 in the map. */
     volatile uint8_t *tick;
     volatile uint8_t *counter;
     struct bios_blit *blit;
@@ -217,7 +219,9 @@ struct sis_round_text {
     uint32_t tab136;  /* a string per level, blitted at $3400 */
     uint32_t tab16c;  /* a byte per difficulty */
     uint32_t tab174;  /* a long per that byte */
-    uint32_t armtab;  /* $1EFF6, a record per player */
+    /* No `armtab`: it held $1EFF6, which every one of that
+     * table's thirteen references reaches as an instruction
+     * operand - sis_extab_t1 in the map. */
     volatile uint8_t *tick;
     volatile uint8_t *counter;
     struct bios_blit *blit;
@@ -274,7 +278,9 @@ struct sis_round_offer {
     uint32_t w3ea;    /* $4003EA, the coin word */
     uint32_t dc;      /* $4003DC, whose $3000 bits halve the price */
     uint32_t slots;   /* $400018, the first player slot */
-    uint32_t armtab;  /* $1EFF6, a record per player */
+    /* No `armtab`: it held $1EFF6, which every one of that
+     * table's thirteen references reaches as an instruction
+     * operand - sis_extab_t1 in the map. */
     uint32_t banner;  /* $22DF2 */
     uint32_t rows[9]; /* the nine staged row strings */
     int8_t cols[2];   /* the layout column per side */

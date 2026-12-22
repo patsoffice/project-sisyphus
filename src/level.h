@@ -41,18 +41,27 @@
  * than casting. Found at $2BE00; the live pointer the game is using
  * sits in the cell the map calls sis_lvlrec.
  *
- * $2BE00 IS ATARI'S ROM ON THE ROM3 PATH AND OURS ON THE CARTRIDGE
- * ONE, and that difference is not settled. rom3.elf links at $030000
+ * THE PLAYFIELD DATA STAYS IN ATARI'S ROMS, and that is a decision
+ * rather than an accident. tools/extents.py CAN relocate it -
+ * RELOC_RUNS cuts $2BE00-$2DE1D as `sis_level_data` and rewrites its
+ * in-blob pointers - and nothing live uses that: board.c's own note
+ * on the symbol says "nothing can reference it yet". It stays that
+ * way for now. So every routine here reaches the directory and the
+ * headers at their real addresses, which is what the ROM's own
+ * instructions do - `movea.l ($0002BE14).l,A0` at $1353E, and
+ * `addi.l #$2BE00` at $1A258 and $16EDE.
+ *
+ * ON THE ROM3 PATH THAT IS EXACTLY RIGHT: rom3.elf links at $030000
  * and up, so in build/romset-mod the directory and every header it
- * names are the real bytes and an absolute read reaches them - which
- * is what the routines here do, because the ROM's own instruction is
- * `movea.l ($0002BE14).l,A0`. A FULL cartridge link is the other
- * case: .text_c would occupy $2BE00, tools/extents.py cuts only
+ * names are Atari's real bytes and an absolute read reaches them.
+ *
+ * A FULL CARTRIDGE LINK IS THE OTHER CASE and the one the decision
+ * above defers. .text_c would occupy $2BE00, extents.py cuts only
  * $1D35F-$251DD so the headers past $2BEE2 are not in the image at
  * all, and board.c relocates the blob as sis_level_data and hands
- * board_level a SYMBOL. Any routine substituted into a full cartridge
- * has to face that, and the answer is a decision about the cartridge
- * path rather than a reason to thread a base through a context. */
+ * board_level a SYMBOL for it. That path does not link today. When it
+ * matters it is a question about where the data lives, not a reason
+ * to thread a base back through a context. */
 typedef uint8_t sis_level_dir[6][4];
 
 /* The header a directory entry points at. */

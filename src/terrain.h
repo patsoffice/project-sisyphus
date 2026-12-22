@@ -274,8 +274,8 @@ void sis_1ad54(const struct sis_paint *p,
  * carried across bands the same way the stream is.
  *
  * TWO ACCESSES per band, both staged rather than performed: the
- * first takes a sign-extended byte from `armtab` indexed by the
- * word at `armsel`, the second the word at sis_access_idx_arg.
+ * first takes a sign-extended byte from `idxtab` indexed by the level
+ * word, the second the word at sis_access_idx_arg.
  *
  * sis_1ad54's row arguments come from the band top - `top` + 21 and
  * (`top` >> 1) + 21 - and its limit is the band height.
@@ -285,17 +285,24 @@ void sis_1ad54(const struct sis_paint *p,
  * not trip it.
  *
  * On the board: record $400474, cells $400A9C through $401C48,
- * refs $400478, armtab $24994, armsel $400394, the access argument
- * $400662, row offsets $1EB3A, playfield $A00000 and beat $4003F0. */
+ * refs $400478, idxtab $24994, the level word $400394, the access
+ * argument $400662, row offsets $1EB3A, playfield $A00000 and beat
+ * $4003F0. */
 struct sis_build {
     uint32_t lvlrec;
     uint32_t cells;
     uint32_t cellend;
     uint32_t refs;
-    const uint8_t *armtab;    /* ROM table: a symbol on a board */
-    uint32_t armsel;          /* work RAM: the level word */
-    /* No `armword`: it was sis_access_idx_arg under a third name, and
-     * board.c's own note already said so. */
+    /* $24994, A SIGNED BYTE PER LEVEL, and the only thing established
+     * about it is where the byte goes: $1A4DC loads it and $1A4D6
+     * stages it as SIS_ACCESS_IDX's argument. It was `armtab`, a name
+     * round.h used for a DIFFERENT table ($1EFF6, now sis_extab_t1),
+     * so one name covered two unrelated arrays. A ROM table a board
+     * supplies by symbol, hence the pointer. */
+    const uint8_t *idxtab;
+    /* No `armsel`: the index is the level word, which is a map cell.
+     * No `armword` either - it was sis_access_idx_arg under a third
+     * name, and board.c's own note already said so. */
     const uint8_t *rowtab;    /* ROM table: a symbol on a board */
     uint32_t playfield;
     uint32_t beat;

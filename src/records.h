@@ -64,12 +64,19 @@
 
 /* A compile-time assert that -std=c99 accepts: C11's _Static_assert is
  * not available and -Wpedantic would object to it as an extension. The
- * negative array size is the classic idiom; __LINE__ keeps the typedef
- * names distinct and nothing ever refers to them. */
+ * negative array size is the classic idiom; the counter below keeps
+ * the typedef names distinct and nothing ever refers to them. */
 #define SIS_CT_JOIN2(a, b) a##b
 #define SIS_CT_JOIN(a, b) SIS_CT_JOIN2(a, b)
+/* __COUNTER__ AND NOT __LINE__, and the difference is not cosmetic:
+ * __LINE__ is unique within ONE file and these asserts live in two
+ * headers that are included together. src/level.h's first three
+ * landed on the same line numbers as three of records.h's and the
+ * build failed with "redefinition of typedef sis_ct_assert_101" - a
+ * -Wpedantic error pointing at this line, with nothing wrong at it.
+ * __COUNTER__ is unique across the translation unit. */
 #define SIS_CT_ASSERT(cond) \
-    typedef char SIS_CT_JOIN(sis_ct_assert_, __LINE__)[(cond) ? 1 : -1]
+    typedef char SIS_CT_JOIN(sis_ct_assert_, __COUNTER__)[(cond) ? 1 : -1]
 
 /* ---- the sight triple: six bytes, and an ARRAY wherever it lands ----
  *

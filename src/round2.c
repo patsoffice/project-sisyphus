@@ -7,6 +7,7 @@
  * $968 that opened at the end of chunk I when round.o moved out
  * is where this one goes.
  */
+#include "memmap.h"
 #include "round.h"
 
 #include "membus.h"
@@ -91,7 +92,7 @@ int sis_round_offer(const struct sis_round_offer *t)
     /* $10B1A to $10B32: the OTHER record, which is the one at
      * 1 minus this slot's own index. */
     side = at_b(slot + 0x19u) != 0 ? 1u : 0u;
-    other = at_u32(t->armtab + (uint32_t)(1 - (int32_t)(int8_t)at_b(slot + 0x19u)) * 4u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    other = at_u32(SIS_EXTAB_T1_ADDR + (uint32_t)(1 - (int32_t)(int8_t)at_b(slot + 0x19u)) * 4u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
     score = (int16_t)at_u16(other + 0x6Au);
     /* $10B38 is a bge, so 99 is the ceiling and a negative score
      * passes through. */

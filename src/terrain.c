@@ -597,8 +597,8 @@ void sis_1a444(const struct sis_build *b)
          * is added to it rather than both being folded into one mem
          * offset. */
         sis_stage_access(b->bank, SIS_ACCESS_IDX,
-                       (uint16_t)(int16_t)(int8_t)b->armtab[
-                           (int32_t)(int16_t)at_u16(b->armsel)]);
+                       (uint16_t)(int16_t)(int8_t)b->idxtab[
+                           (int32_t)(int16_t)at_u16(SIS_LEVEL_ADDR)]);
 
         for (i = 0; i < (int32_t)runs; i++) {
             int16_t bit;

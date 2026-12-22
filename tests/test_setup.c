@@ -2676,7 +2676,10 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
 #define RC_S0 0x7284u
 #define RC_S1 0x728Cu
 #define RC_XTAB 0x7294u
-#define RC_ARMTAB 0x7298u
+/* THE REAL TABLE. $1EFF6 is sis_extab_t1 and all thirteen of its
+ * references are instruction operands, so there is no field to
+ * point anywhere - staging at $7298 tested the port against
+ * itself. */
 #define RC_REC0 0x72A0u
 #define RC_REC1 0x7320u
 
@@ -2699,8 +2702,8 @@ static void base_cont(uint16_t count, uint8_t e0, uint8_t a4)
     /* One column byte per side, and one record pointer per side. */
     mem_image[RC_XTAB] = 0x11;
     mem_image[RC_XTAB + 1u] = 0x22;
-    put32(mem_image, RC_ARMTAB, RC_REC0);
-    put32(mem_image, RC_ARMTAB + 4u, RC_REC1);
+    put32(mem_image, SIS_EXTAB_T1_ADDR, RC_REC0);
+    put32(mem_image, SIS_EXTAB_T1_ADDR + 4u, RC_REC1);
     /* The four table slots $2678 scans, with the two strings in
      * two of them so the erase is visible. */
     for (i = 0; i < 4u; i++) {
@@ -2751,7 +2754,6 @@ static int run_cont(uint16_t count, uint8_t e0, uint8_t a4)
     tp->pens[0] = 0x2800;
     tp->pens[1] = 0x2C00;
     tp->xtab = RC_XTAB;
-    tp->armtab = RC_ARMTAB;
     tp->tick = &r_tick;
     tp->counter = &r_counter;
     tp->blit = &r_blit;
@@ -2855,7 +2857,10 @@ static void run_tail(uint16_t menu, uint16_t count, uint8_t live0,
 #define RX_S136 0x7598u
 #define RX_BONUS 0x75A0u
 #define RX_BONUS2 0x75B0u
-#define RX_ARMTAB 0x75C0u
+/* THE REAL TABLE. $1EFF6 is sis_extab_t1 and all thirteen of its
+ * references are instruction operands, so there is no field to
+ * point anywhere - staging at $75C0 tested the port against
+ * itself. */
 #define RX_REC0 0x75E0u
 #define RX_REC1 0x7660u
 
@@ -2905,8 +2910,8 @@ static void base_text(uint16_t menu, uint16_t count, int8_t bonus,
     mem_image[RX_BONUS + menu] = (uint8_t)bonus;
     mem_image[RX_BONUS2 + menu] = 0;
     base_text_links(menu);
-    put32(mem_image, RX_ARMTAB, RX_REC0);
-    put32(mem_image, RX_ARMTAB + 4u, RX_REC1);
+    put32(mem_image, SIS_EXTAB_T1_ADDR, RX_REC0);
+    put32(mem_image, SIS_EXTAB_T1_ADDR + 4u, RX_REC1);
     mem_image[RX_REC0 + 0x18u] = 1;
     mem_image[RX_REC1 + 0x18u] = live1;
     mem_image[BE_STR0] = 0x41;
@@ -2953,7 +2958,6 @@ static void run_text(uint16_t menu, uint16_t count, int8_t bonus,
     rx.tab136 = RX_T136;
     rx.tab16c = RX_T16C;
     rx.tab174 = RX_T174;
-    rx.armtab = RX_ARMTAB;
     rx.tick = &r_tick;
     rx.counter = &r_counter;
     rx.blit = &r_blit;
@@ -2973,7 +2977,10 @@ static void run_text(uint16_t menu, uint16_t count, int8_t bonus,
 #define RO_W3EA 0x7708u
 #define RO_DC 0x770Au
 #define RO_W082 0x770Cu
-#define RO_ARMTAB 0x7710u
+/* THE REAL TABLE. $1EFF6 is sis_extab_t1 and all thirteen of its
+ * references are instruction operands, so there is no field to
+ * point anywhere - staging at $7710 tested the port against
+ * itself. */
 #define RO_REC0 0x7720u
 #define RO_REC1 0x7760u
 #define RO_BANNER 0x77A0u
@@ -3047,8 +3054,8 @@ static void base_offer(uint16_t menu, uint16_t count, uint8_t f398,
         (uint8_t)((live >> 1) & 1u);
     mem_image[RP_SLOTS + 0x19u] = idx;
     mem_image[RP_SLOTS + RP_STRIDE + 0x19u] = idx;
-    put32(mem_image, RO_ARMTAB, RO_REC0);
-    put32(mem_image, RO_ARMTAB + 4u, RO_REC1);
+    put32(mem_image, SIS_EXTAB_T1_ADDR, RO_REC0);
+    put32(mem_image, SIS_EXTAB_T1_ADDR + 4u, RO_REC1);
     /* Nine row strings and two sets of five, every one of them a
      * single character so each erase clears one word. */
     for (i = 0; i < 9u; i++) {
@@ -3123,7 +3130,6 @@ static int run_offer(uint16_t menu, uint16_t count, uint8_t f398,
     ro.w3ea = RO_W3EA;
     ro.dc = RO_DC;
     ro.slots = RP_SLOTS;
-    ro.armtab = RO_ARMTAB;
     ro.banner = RO_BANNER;
     for (i = 0; i < 9u; i++)
         ro.rows[i] = RO_ROWS + i * 8u;

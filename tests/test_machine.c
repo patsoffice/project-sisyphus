@@ -1226,7 +1226,6 @@ static void t_paint(void)
 #define M_BHDRS 0x7B80u
 #define M_BREFS 0x7C00u
 #define M_BARMTAB 0x7C80u
-#define M_BARMSEL 0x7CA0u
 #define M_BROWTAB 0x7CC0u
 #define M_BBEAT 0x7D00u
 /* No M_BSBASE/M_BSEND: the search bounds are sis_tsearch_bounds, and
@@ -1259,8 +1258,7 @@ static void build_stage(uint16_t height, uint16_t runs, uint16_t count,
     bdctx.cells = M_BCELLS;
     bdctx.cellend = cellend;
     bdctx.refs = M_BREFS;
-    bdctx.armtab = mem + M_BARMTAB;
-    bdctx.armsel = M_BARMSEL;
+    bdctx.idxtab = mem + M_BARMTAB;
     bdctx.rowtab = mem + M_BROWTAB;
     bdctx.playfield = M_BPLAY;
     bdctx.beat = M_BBEAT;

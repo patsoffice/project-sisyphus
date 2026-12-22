@@ -5,6 +5,7 @@
  * recur throughout; here they come off the cells each time, which
  * is the same thing because nothing in this half writes them.
  */
+#include "memmap.h"
 #include "round.h"
 
 #include "membus.h"
@@ -212,7 +213,7 @@ int sis_round_continue(const struct sis_round_cont *t)
     /* $10852 tests BEFORE decrementing and $10854 is a ble, so a
      * count of 0 renders once and stops, and 5 renders six times
      * in all. */
-    rec = at_u32(t->armtab + (uint32_t)side * 4u);
+    rec = at_u32(SIS_EXTAB_T1_ADDR + (uint32_t)side * 4u);
     while (n > 0) {
         --n;
         /* $10870: the player's own +$6A word, one per tick. */
@@ -328,7 +329,8 @@ void sis_round_text(const struct sis_round_text *t)
         n = (int8_t)(n - 5);
         draw_bonus(t, n);
         for (i = 0; i != count; i++) {
-            uint32_t rec = at_u32(t->armtab + (uint32_t)i * 4u);
+            uint32_t rec =
+                at_u32(SIS_EXTAB_T1_ADDR + (uint32_t)i * 4u);
 
             /* $10A18 is a cmpi.b against 1, not a test for
              * non-zero. */
