@@ -179,12 +179,17 @@ Two tooling notes that go with it:
 
 ## Outstanding
 
-- Three record families still on byte arrays: `sis_drive_rec` (10 wide
-  fields), `sis_acid_rec` (9) and `sis_row_rec` (4). `sis_rec_head`,
+- THE RECORD SET IS DONE. Every wide field of `sis_rec_head`,
   `sis_disp_pub`, `sis_dispblock`, `sis_plane_rec`, `sis_sight_entry`,
-  `sis_marble_rec` and `sis_player_rec` are done.
-- `sis_acid_rec` and `sis_player_rec` share `def_cur`, so three sites
-  in `slots.c` still carry accessors until the acid record migrates.
+  `sis_marble_rec`, `sis_player_rec`, `sis_acid_rec`, `sis_drive_rec`,
+  `sis_row_rec` and `sis_desc` carries a real type. The one deliberate
+  exception is `sis_player_rec`'s `def_cur`, for the reason above.
+- Routines that still take a record as a `uint32_t` ADDRESS rather
+  than a pointer. Two in `slots.c` reach `sight` and `desc` by
+  `base + offset + index * size`; the offsets and the stride are named
+  now, but they cannot be member access until the routines take a
+  pointer. This is the same disease as `sis_script(uint32_t slot, ...)`
+  and is what is left of it.
 - `sis_script(uint32_t slot, ...)`, the last bare slot.
 - `tests/test_collide.c`: `mem` 985 times, `SLOT` and `BASE0`
   arithmetic, the `G69x` macros. Deliberately parked until the structs
