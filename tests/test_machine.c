@@ -249,7 +249,7 @@ static void t_vinit(void)
     /* A non-zero config byte with the signature in place is the
      * rotated layout. */
     base_vinit(1, 0x4EF9);
-    bios_vinit(mem, &v);
+    bios_vinit(&v);
     check(get16(M_MODE) == 1, "vinit rotated mode");
     for (i = 0; i < 5u; i++)
         if (get16(M_CELLS + i * 2u) != 0)
@@ -267,13 +267,13 @@ static void t_vinit(void)
 
     /* A zero config byte is the row-major layout. */
     base_vinit(0, 0x4EF9);
-    bios_vinit(mem, &v);
+    bios_vinit(&v);
     check(get16(M_MODE) == 0, "vinit row-major mode");
 
     /* Without the cartridge signature the mode is forced to zero
      * whatever the config byte says. */
     base_vinit(1, 0x4EF8);
-    bios_vinit(mem, &v);
+    bios_vinit(&v);
     check(get16(M_MODE) == 0, "vinit forces row-major with no signature");
 }
 
@@ -614,7 +614,7 @@ static void t_hiscore(void)
     /* 'A' is digit 1, so A B C is 1, 2, 3. */
     stage_entry(0, 0x123456u, pack3(1, 2, 3));
     mem[H_REC + 7u] = 0;
-    got = bios_hiscore(mem, H_CTL, H_REC, 0);
+    got = bios_hiscore(H_CTL, H_REC, 0);
     check(got == H_REC, "41c8 answers the record address");
     check(get32(H_REC) == 0x123456u, "41c8 unpacked a 24-bit score");
     check(mem[H_REC + 4u] == 'A' && mem[H_REC + 5u] == 'B' &&
@@ -622,7 +622,7 @@ static void t_hiscore(void)
 
     /* Digit 0 is a space, and 27 up are digits: 27 is '0'. */
     stage_entry(1, 0, pack3(0, 27, 36));
-    (void)bios_hiscore(mem, H_CTL, H_REC, 1);
+    (void)bios_hiscore(H_CTL, H_REC, 1);
     check(mem[H_REC + 4u] == ' ', "41c8 digit 0 is a space");
     check(mem[H_REC + 5u] == '0' && mem[H_REC + 6u] == '9',
           "41c8 digits 27 and 36 are '0' and '9'");
@@ -630,21 +630,21 @@ static void t_hiscore(void)
     /* 26 is the last letter and 27 the first digit, which is
      * where the two offsets meet. */
     stage_entry(2, 0, pack3(26, 27, 1));
-    (void)bios_hiscore(mem, H_CTL, H_REC, 2);
+    (void)bios_hiscore(H_CTL, H_REC, 2);
     check(mem[H_REC + 4u] == 'Z', "41c8 digit 26 is 'Z'");
     check(mem[H_REC + 5u] == '0', "41c8 digit 27 is '0'");
 
     /* The index bound is unsigned, so 10 and -1 both fail it. */
-    check(bios_hiscore(mem, H_CTL, H_REC, 9) == H_REC,
+    check(bios_hiscore(H_CTL, H_REC, 9) == H_REC,
           "41c8 index 9 is in range");
-    check(bios_hiscore(mem, H_CTL, H_REC, 10) == 0,
+    check(bios_hiscore(H_CTL, H_REC, 10) == 0,
           "41c8 index 10 is out of range");
-    check(bios_hiscore(mem, H_CTL, H_REC, -1) == 0,
+    check(bios_hiscore(H_CTL, H_REC, -1) == 0,
           "41c8 a negative index is out of range too");
 
     /* Byte 7 is never written - the caller owns the terminator. */
     mem[H_REC + 7u] = 0x5A;
-    (void)bios_hiscore(mem, H_CTL, H_REC, 0);
+    (void)bios_hiscore(H_CTL, H_REC, 0);
     check(mem[H_REC + 7u] == 0x5A, "41c8 leaves byte 7 alone");
 }
 
@@ -716,7 +716,7 @@ static void base_hs(uint16_t master, uint32_t score0, uint16_t packed0)
      * stages it to. */
     put32(H_RECS, score0);
     mem[H_RECS + 4u] = (uint8_t)(packed0 >> 8);
-    (void)bios_hiscore(mem, H_CTL, H_REC, 0);
+    (void)bios_hiscore(H_CTL, H_REC, 0);
     mem[H_RECS + 4u] = mem[H_REC + 4u];
     mem[H_RECS + 5u] = mem[H_REC + 5u];
     mem[H_RECS + 6u] = mem[H_REC + 6u];
@@ -1640,7 +1640,7 @@ static void t_register(void)
 
     /* An empty table takes slot 0, and the blit is staged. */
     base_reg(&stage);
-    got = bios_register(mem, &rctx, &stage, 0x00401E00u, 0x1800, 0x001E);
+    got = bios_register(&rctx, &stage, 0x00401E00u, 0x1800, 0x001E);
     check(got == 1, "2a24 answers 1 when a slot was free");
     check(get32(M_TAB) == 0x00401E00u, "2a24 slot 0 holds the descriptor");
     check(mem[M_FLAGS] == 2, "2a24 slot 0 taken flag is 2");
@@ -1657,7 +1657,7 @@ static void t_register(void)
      * and the busy slot is left exactly as it was. */
     base_reg(&stage);
     mem[M_FLAGS] = 0x5A;
-    got = bios_register(mem, &rctx, &stage, 0x00401E40u, 0x3000, 0x0021);
+    got = bios_register(&rctx, &stage, 0x00401E40u, 0x3000, 0x0021);
     check(got == 1, "2a24 still answers 1 from slot 1");
     check(mem[M_FLAGS] == 0x5A, "2a24 leaves the busy flag alone");
     check(get32(M_TAB) == 0, "2a24 leaves the busy slot's long alone");
@@ -1672,7 +1672,7 @@ static void t_register(void)
     mem[M_FLAGS] = 1;
     mem[M_FLAGS + 1u] = 1;
     mem[M_FLAGS + 2u] = 1;
-    got = bios_register(mem, &rctx, &stage, 0x00401E80u, 0x3C00, 0x001E);
+    got = bios_register(&rctx, &stage, 0x00401E80u, 0x3C00, 0x001E);
     check(got == 1, "2a24 answers 1 from the fourth slot");
     check(get32(M_TAB + 12u) == 0x00401E80u, "2a24 registers in slot 3");
     check(mem[M_FLAGS + 3u] == 2, "2a24 slot 3 taken flag");
@@ -1685,7 +1685,7 @@ static void t_register(void)
     mem[M_FLAGS + 1u] = 1;
     mem[M_FLAGS + 2u] = 1;
     mem[M_FLAGS + 3u] = 1;
-    got = bios_register(mem, &rctx, &stage, 0x00401EC0u, 0x2000, 0x001E);
+    got = bios_register(&rctx, &stage, 0x00401EC0u, 0x2000, 0x001E);
     check(got == 0, "2a24 answers 0 when every slot is taken");
     check(get32(M_TAB) == 0 && get32(M_TAB + 4u) == 0 &&
               get32(M_TAB + 8u) == 0 && get32(M_TAB + 12u) == 0,
@@ -1698,7 +1698,7 @@ static void t_register(void)
      * On the board $2572 gets its sign extension, which the staged
      * word determines, so the record needs only the word. */
     base_reg(&stage);
-    got = bios_register(mem, &rctx, &stage, 0x00401E00u, 0xFFFF, 0x001E);
+    got = bios_register(&rctx, &stage, 0x00401E00u, 0xFFFF, 0x001E);
     check(got == 1, "2a24 answers 1 for the high-bit destination");
     check(get16(M_RDEST) == 0xFFFF, "2a24 stores the destination bare");
     check(stage.arg == 0xFFFF, "2a24 stages the destination word");
@@ -2255,45 +2255,45 @@ static void t_counter(void)
     base_counter();
 
     /* One per packing. */
-    check(bios_counter(mem, &kctx, 10) == 0x2122,
+    check(bios_counter(&kctx, 10) == 0x2122,
           "40d8 counter A is a bare 16-bit pair");
-    check(bios_counter(mem, &kctx, 3) == 0x13127,
+    check(bios_counter(&kctx, 3) == 0x13127,
           "40d8 counter 3 packs 12 bits high");
-    check(bios_counter(mem, &kctx, 4) == 0x41528,
+    check(bios_counter(&kctx, 4) == 0x41528,
           "40d8 counter 4 packs 12 bits low");
-    check(bios_counter(mem, &kctx, 7) == 0x1E2B,
+    check(bios_counter(&kctx, 7) == 0x1E2B,
           "40d8 counter 7 is a single byte plus one");
 
     /* Counter $B is shifted back down, so only ctl[$0A] survives
      * and the check byte beside it is ignored. */
-    check(bios_counter(mem, &kctx, 11) == 0x1A,
+    check(bios_counter(&kctx, 11) == 0x1A,
           "40d8 counter B answers just ctl[0A]");
     mem[K_BLK + 0x0Bu] = 0x99;
-    check(bios_counter(mem, &kctx, 11) == 0x1A,
+    check(bios_counter(&kctx, 11) == 0x1A,
           "40d8 counter B ignores the check byte");
     mem[K_BLK + 0x0Au] = 0x77;
-    check(bios_counter(mem, &kctx, 11) == 0x77,
+    check(bios_counter(&kctx, 11) == 0x77,
           "40d8 counter B follows ctl[0A]");
 
     /* Its neighbour is not shifted and keeps both bytes. */
     base_counter();
-    check(bios_counter(mem, &kctx, 12) == 0x1C1D,
+    check(bios_counter(&kctx, 12) == 0x1C1D,
           "40d8 counter C keeps both of its bytes");
 
     /* Counter $D is the config byte, sign-extended and NEGATIVE,
      * and it reads no block at all. */
-    check(bios_counter(mem, &kctx, 13) == -29,
+    check(bios_counter(&kctx, 13) == -29,
           "40d8 counter D answers the sign-extended config");
     memset(mem + K_BLK, 0, 0x60);
-    check(bios_counter(mem, &kctx, 13) == -29,
+    check(bios_counter(&kctx, 13) == -29,
           "40d8 counter D does not read the block");
 
     /* The bound is unsigned, so a negative request is past it. */
     base_counter();
-    check(bios_counter(mem, &kctx, 14) == -1, "40d8 counter E answers -1");
-    check(bios_counter(mem, &kctx, 0xFF) == -1,
+    check(bios_counter(&kctx, 14) == -1, "40d8 counter E answers -1");
+    check(bios_counter(&kctx, 0xFF) == -1,
           "40d8 a large request answers -1");
-    check(bios_counter(mem, &kctx, -1) == -1,
+    check(bios_counter(&kctx, -1) == -1,
           "40d8 a negative request is unsigned, so also -1");
 
     /* The control long is chased, which is why it is a field. The
@@ -2305,7 +2305,7 @@ static void t_counter(void)
         for (i = 0; i < 0x60u; i++)
             mem[K_BLK2 + i] = (uint8_t)(i + 0x50u);
         put32(K_CTL, K_BLK2);
-        check(bios_counter(mem, &kctx, 10) == 0x6162,
+        check(bios_counter(&kctx, 10) == 0x6162,
               "40d8 follows the control long to a new block");
     }
 }

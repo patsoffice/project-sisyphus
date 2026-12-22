@@ -162,7 +162,7 @@ struct bios_state {
  * is $E0 or over UNSIGNED, and otherwise (value & 3) + 1 - so the
  * result is 0 or 1 to 4. A mismatched pair answers 1, since it is
  * forced to 0 and 0 is under the bound. */
-int32_t bios_classify(const uint8_t *mem, const struct bios_state *s);
+int32_t bios_classify(const struct bios_state *s);
 
 /* BIOS $4008: spend `n` from the two credit bytes.
  *
@@ -174,7 +174,7 @@ int32_t bios_classify(const uint8_t *mem, const struct bios_state *s);
  * tst.b clears the carry, so that test reduces to beq and $80 is
  * spent like any other value. Whatever is left comes off `spare`
  * in one subtraction. Answers 1. */
-int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n);
+int32_t bios_spend(const struct bios_state *s, int32_t n);
 
 /* BIOS $43D6: accumulate elapsed ticks, then latch new flags.
  *
@@ -183,7 +183,7 @@ int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n);
  * OLD flag byte is set, to `stamp`+8 when bit 1 is set, and to
  * `stamp`+12 always. Then stores `flags` and answers the address
  * of the first of those three longs - $401F86 on the board. */
-uint32_t bios_account(uint8_t *mem, const struct bios_state *s,
+uint32_t bios_account(const struct bios_state *s,
                       uint8_t newflags);
 
 uint32_t bios_vaddr(int8_t col, int8_t row);
@@ -212,7 +212,7 @@ struct bios_erase {
     uint32_t limit;
 };
 
-void bios_erase(uint8_t *mem, const struct bios_erase *e, uint32_t desc);
+void bios_erase(const struct bios_erase *e, uint32_t desc);
 
 /* BIOS $2678: deregister a descriptor, then erase it.
  *
@@ -229,7 +229,7 @@ struct bios_dereg {
     struct bios_erase er;
 };
 
-int32_t bios_dereg(uint8_t *mem, const struct bios_dereg *d, uint32_t desc);
+int32_t bios_dereg(const struct bios_dereg *d, uint32_t desc);
 
 /* BIOS $383A: store one word into the text layer by flat index.
  *
@@ -268,7 +268,7 @@ struct bios_vinit {
     uint32_t vidend;
 };
 
-void bios_vinit(uint8_t *mem, const struct bios_vinit *t);
+void bios_vinit(const struct bios_vinit *t);
 
 /* BIOS $41C8: unpack one high-score entry into a scratch record.
  *
@@ -293,7 +293,7 @@ void bios_vinit(uint8_t *mem, const struct bios_vinit *t);
  * UNSIGNED, so a negative index is far past it rather than short.
  *
  * On the board `ctl` is $401FFC and `rec` is $401F7A. */
-uint32_t bios_hiscore(uint8_t *mem, uint32_t ctl, uint32_t rec,
+uint32_t bios_hiscore(uint32_t ctl, uint32_t rec,
                       int32_t index);
 
 /* The BIOS slice the entry helpers share, $401F44 on the board.
@@ -331,7 +331,7 @@ struct bios_slice {
  * index in this ROM does. A head above 127 therefore reads BELOW
  * the ring. The BIOS keeps the head under 16, so this is reachable
  * only from a corrupt slice, but the port reads it the same way. */
-int32_t bios_popev(uint8_t *mem, const struct bios_slice *s);
+int32_t bios_popev(const struct bios_slice *s);
 
 /* BIOS $4D98, reached from the cartridge as $254. Sets the video
  * mode word and seeds the slice.
@@ -363,7 +363,7 @@ struct bios_vmode {
     unsigned int n;
 };
 
-void bios_vmode(uint8_t *mem, const struct bios_slice *s,
+void bios_vmode(const struct bios_slice *s,
                 struct bios_vmode *stage, uint16_t mode, uint16_t aux);
 
 /* BIOS $3F78: turn credits into units and report a budget.
@@ -376,7 +376,7 @@ void bios_vmode(uint8_t *mem, const struct bios_slice *s,
  * $3F96 is a cmp.w with BCS, so the loop test is UNSIGNED, and
  * $3FAC is a cmpi.b with BLS, so a spare of exactly 25 is left
  * alone rather than rewritten. */
-int32_t bios_budget(uint8_t *mem, const struct bios_state *s);
+int32_t bios_budget(const struct bios_state *s);
 
 /* BIOS $3FC6: can `n` players start, and if so, pay.
  *
@@ -390,7 +390,7 @@ int32_t bios_budget(uint8_t *mem, const struct bios_state *s);
  * $3FD6 is a mulu.w and the product is truncated to a WORD before
  * the zero test, so a cost and count that multiply to a multiple
  * of 65536 take the free path. */
-int32_t bios_afford(uint8_t *mem, const struct bios_state *s, int32_t n);
+int32_t bios_afford(const struct bios_state *s, int32_t n);
 
 /* BIOS $472A, reached from the cartridge as $1CC: start a game.
  *
@@ -406,7 +406,7 @@ int32_t bios_afford(uint8_t *mem, const struct bios_state *s, int32_t n);
  * bios_account answers `stamp`+4, so the three cells written are
  * `stamp`, `stamp`+4 and `stamp`+8 - the timestamp and the two
  * accumulators it had just added to, reset for a new game. */
-int32_t bios_startgame(uint8_t *mem, const struct bios_state *s, int32_t n);
+int32_t bios_startgame(const struct bios_state *s, int32_t n);
 
 /* BIOS $4790, reached from the cartridge as $19C: fold a finished
  * game into the operator audit block.
@@ -512,7 +512,7 @@ struct bios_reg {
     uint32_t live;   /* $401F30, four bytes, set to 1 */
 };
 
-int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
+int32_t bios_register(const struct bios_reg *r,
                       struct bios_blit *stage, uint32_t desc,
                       uint16_t dst, uint16_t attr);
 
@@ -565,7 +565,7 @@ struct bios_counter {
     uint32_t cfg;  /* $1006F, what counter $D answers */
 };
 
-int32_t bios_counter(const uint8_t *mem, const struct bios_counter *c,
+int32_t bios_counter(const struct bios_counter *c,
                      int32_t n);
 
 #endif /* SISYPHUS_BIOS_H */

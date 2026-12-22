@@ -1662,32 +1662,32 @@ static void base_ac(uint32_t now, uint32_t prev, uint8_t old,
 
 static void run_3f3e(void)
 {
-    bs_ret = bios_classify(mem_image, &bs_tabs);
+    bs_ret = bios_classify(&bs_tabs);
 }
 
 static void run_4008(int32_t n)
 {
-    bs_ret = bios_spend(mem_image, &bs_tabs, n);
+    bs_ret = bios_spend(&bs_tabs, n);
 }
 
 static void run_43d6(uint8_t f)
 {
-    bs_addr = bios_account(mem_image, &bs_tabs, f);
+    bs_addr = bios_account(&bs_tabs, f);
 }
 
 static void run_3f78(void)
 {
-    bs_ret = bios_budget(mem_image, &bs_tabs);
+    bs_ret = bios_budget(&bs_tabs);
 }
 
 static void run_3fc6(int32_t n)
 {
-    bs_ret = bios_afford(mem_image, &bs_tabs, n);
+    bs_ret = bios_afford(&bs_tabs, n);
 }
 
 static void run_472a(int32_t n)
 {
-    bs_ret = bios_startgame(mem_image, &bs_tabs, n);
+    bs_ret = bios_startgame(&bs_tabs, n);
 }
 
 /* The descriptor byte that makes bios_classify answer `cost`:
@@ -1791,12 +1791,12 @@ static void stage_tab(int s0, int s1, int s2, int s3)
 
 static void run_2abc(void)
 {
-    bios_erase(mem_image, &be_tabs, BE_D0);
+    bios_erase(&be_tabs, BE_D0);
 }
 
 static void run_2678(void)
 {
-    bs_ret = bios_dereg(mem_image, &bd_tabs, BE_D0);
+    bs_ret = bios_dereg(&bd_tabs, BE_D0);
 }
 
 static void run_dfa(unsigned int level, int c1, int c2)

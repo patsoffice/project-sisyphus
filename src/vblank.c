@@ -624,7 +624,7 @@ static void svc_start(uint8_t *mem, const struct sis_svc *s, uint8_t bit,
         return;
 
     mem[SIS_IN_EDGES] = (uint8_t)(mem[SIS_IN_EDGES] & (uint8_t)~bit);
-    if (bios_startgame(mem, s->bios, n) == 0)
+    if (bios_startgame(s->bios, n) == 0)
         return;
 
     wr_w(mem, s->nplay, (uint16_t)n);
@@ -734,7 +734,7 @@ void sis_28788(uint8_t *mem, const struct sis_vblank *v)
 
     /* $28866: a word of -1 skips the whole arm. */
     if ((int16_t)rd_w(mem, v->sndw) != -1) {
-        int16_t answer = (int16_t)bios_budget(mem, v->bios);
+        int16_t answer = (int16_t)bios_budget(v->bios);
         int16_t cell;
 
         if (answer == 0)

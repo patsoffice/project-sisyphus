@@ -231,7 +231,7 @@ int sis_round_continue(const struct sis_round_cont *t)
     sis_delay(0x1E, t->tick, t->counter, mem + t->w390);
     /* $10900 re-picks the string from the same byte, so it is the
      * one just blitted. */
-    (void)bios_dereg(mem, t->dereg, t->strings[side]);
+    (void)bios_dereg(t->dereg, t->strings[side]);
     sis_283c2();
     return 1;
 }
@@ -355,7 +355,7 @@ void sis_round_text(const struct sis_round_text *t)
     sis_delay((int16_t)(60 - (int32_t)start), t->tick, t->counter,
               mem + t->w390);
 
-    (void)bios_dereg(mem, t->dereg, level_banner(t, menu));
-    (void)bios_dereg(mem, t->dereg, s11e);
-    (void)bios_dereg(mem, t->dereg, s136);
+    (void)bios_dereg(t->dereg, level_banner(t, menu));
+    (void)bios_dereg(t->dereg, s11e);
+    (void)bios_dereg(t->dereg, s136);
 }

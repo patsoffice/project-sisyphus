@@ -129,7 +129,7 @@ int sis_round_offer(const struct sis_round_offer *t)
      * bits of $4003DC halve it, rounding up. */
     seen = rd_w(mem, t->w3ea);
     blink = 39;
-    units = (int16_t)bios_classify(mem, t->bios);
+    units = (int16_t)bios_classify(t->bios);
     price = units;
     if ((rd_w(mem, t->dc) & 0x3000u) == 0x1000u)
         price = (int16_t)((price + 1) >> 1);
@@ -171,7 +171,7 @@ int sis_round_offer(const struct sis_round_offer *t)
             continue;
         }
         mem[t->f3ac] = (uint8_t)(mem[t->f3ac] & ~2u);
-        charged = (uint8_t)bios_spend(mem, t->bios, price);
+        charged = (uint8_t)bios_spend(t->bios, price);
         if (rd_w(mem, t->w3ea) == seen)
             continue;
         /* $10E3C: the coin word moved, so re-snapshot it, restart
@@ -182,7 +182,7 @@ int sis_round_offer(const struct sis_round_offer *t)
         charged = 0;
     }
 
-    (void)bios_dereg(mem, t->dereg, shown);
+    (void)bios_dereg(t->dereg, shown);
     sis_16e8e(4);
     if (charged == 0) {
         (void)sis_sound(t->snd_dis, t->snd_latch, 0x62);
@@ -191,7 +191,7 @@ int sis_round_offer(const struct sis_round_offer *t)
 
     /* $10EA8 to $10EEA. */
     (void)sis_sound(t->snd_dis, t->snd_latch, 0x63);
-    (void)bios_account(mem, t->bios, 3);
+    (void)bios_account(t->bios, 3);
     wr_w(mem, slot + 0x6Au, (uint16_t)score);
     for (k = 0; k < 2u; k++) {
         uint32_t s = t->slots + (uint32_t)k * 0xE2u;

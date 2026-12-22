@@ -10,7 +10,7 @@ void sis_100e0(uint8_t *mem, const struct sis_boot *b,
 
     /* $100E0 pushes a zero and then the option word, so $4D98 sees
      * the option at sp+6 and the zero at sp+10. */
-    bios_vmode(mem, &b->slice, stage, opt, 0);
+    bios_vmode(&b->slice, stage, opt, 0);
 
     wr_w(mem, b->tick, (uint16_t)(rd_w(mem, b->tick) + 1u));
     mem[b->flag] = 0;
@@ -19,7 +19,7 @@ void sis_100e0(uint8_t *mem, const struct sis_boot *b,
 
 void sis_10146(uint8_t *mem, const struct sis_boot *b)
 {
-    int32_t ev = bios_popev(mem, &b->slice);
+    int32_t ev = bios_popev(&b->slice);
 
     /* $1014C compares the whole long, which only the empty answer
      * matches: a popped byte leaves the upper bits zero. */

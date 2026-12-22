@@ -77,7 +77,7 @@ static void t_popev(void)
     mem[B_SLICE + 0x02u] = 0x42;
     mem[B_SLICE + 0x12u] = 3;
     mem[B_SLICE + 0x13u] = 3;
-    check(bios_popev(mem, &s) == -1, "4d68 empty answers -1");
+    check(bios_popev(&s) == -1, "4d68 empty answers -1");
     check(mem[B_SLICE + 0x12u] == 3, "4d68 empty leaves the head");
 
     /* One queued byte. */
@@ -85,7 +85,7 @@ static void t_popev(void)
     mem[B_SLICE + 0x02u] = 0x42;
     mem[B_SLICE + 0x12u] = 0;
     mem[B_SLICE + 0x13u] = 1;
-    check(bios_popev(mem, &s) == 0x42, "4d68 answers the queued byte");
+    check(bios_popev(&s) == 0x42, "4d68 answers the queued byte");
     check(mem[B_SLICE + 0x12u] == 1, "4d68 advances the head");
 
     /* The byte comes from the pre-advance head. */
@@ -94,7 +94,7 @@ static void t_popev(void)
     mem[B_SLICE + 0x02u + 5u] = 0x11;
     mem[B_SLICE + 0x12u] = 4;
     mem[B_SLICE + 0x13u] = 6;
-    check(bios_popev(mem, &s) == 0x7E, "4d68 reads at the pre-advance head");
+    check(bios_popev(&s) == 0x7E, "4d68 reads at the pre-advance head");
     check(mem[B_SLICE + 0x12u] == 5, "4d68 head is 5 after");
 
     /* Slot 15 is read, then the head wraps to 0. */
@@ -102,7 +102,7 @@ static void t_popev(void)
     mem[B_SLICE + 0x02u + 15u] = 0x99;
     mem[B_SLICE + 0x12u] = 15;
     mem[B_SLICE + 0x13u] = 2;
-    check(bios_popev(mem, &s) == 0x99, "4d68 reads slot 15");
+    check(bios_popev(&s) == 0x99, "4d68 reads slot 15");
     check(mem[B_SLICE + 0x12u] == 0, "4d68 wraps the head to 0");
 }
 

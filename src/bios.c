@@ -295,20 +295,12 @@ void bios_stage_sound(struct sis_2b50_call *stage, uint32_t a,
 #endif
 }
 
-/* Thin wrappers over src/membus.h, matching the moves in t6g,
- * dchain, slots, respawn and script: the byte assembly used to opt
- * this TU out of SIS_NATIVE_MEMBUS at every one of its 35 call
- * sites. Names stay so the diff stays reviewable.
- *
- * The base-plus-offset forms, because every call site passes the
- * image base with a context field as the offset - bios_u16(mem,
- * v->mode), bios_u32(mem, s->ctl) - and those fields carry the
- * whole address, so the audit sees it. */
-static inline uint16_t bios_u16(const uint8_t *mem, uint32_t off)
-{
-    return rd_w(mem, off);
-}
-
+/* THE FOUR bios_* WRAPPERS STOOD HERE, and their own note was the
+ * argument against them: "every call site passes the image base with a
+ * context field as the offset - bios_u16(mem, v->mode), bios_u32(mem,
+ * s->ctl) - and those fields carry the whole address". A field that
+ * carries the whole address needs no base beside it. All 35 sites read
+ * through membus.h's at_* set now. */
 uint32_t bios_vaddr(int8_t col, int8_t row)
 {
     uint16_t mode = at_u16(BIOS_VMODE_CELL);
@@ -342,33 +334,19 @@ void bios_vpoke(int8_t col, int8_t row, uint16_t value, uint16_t attr)
 }
 
 
-static inline void bios_put16(uint8_t *mem, uint32_t off, uint16_t v)
-{
-    wr_w(mem, off, v);
-}
-
-static inline uint32_t bios_u32(const uint8_t *mem, uint32_t off)
-{
-    return rd_l(mem, off);
-}
-
-static inline void bios_put32(uint8_t *mem, uint32_t off, uint32_t v)
-{
-    wr_l(mem, off, v);
-}
 
 SIS_PLACE(".text.setup")
 /* The three $401Fxx services below land in .text.setup: the
  * catch-all chunk C at $20000 filled up when they were added, so
  * sys1.ld deals them a slice of the chunk I slack alongside the
  * other setup leaves. */
-int32_t bios_classify(const uint8_t *mem, const struct bios_state *s)
+int32_t bios_classify(const struct bios_state *s)
 {
-    uint32_t rec = bios_u32(mem, s->ctl);
+    uint32_t rec = at_u32(s->ctl);
     /* $3F4C and $3F54: the pair is read as bytes, and $3F56 takes
      * the one's complement of the second before $3F58 compares. */
-    uint8_t v = mem[rec + 0x0Au];
-    uint8_t chk = (uint8_t)~mem[rec + 0x0Bu];
+    uint8_t v = at_b(rec + 0x0Au);
+    uint8_t chk = (uint8_t)~at_b(rec + 0x0Bu);
 
     if (v != chk)
         v = 0;
@@ -383,14 +361,14 @@ int32_t bios_classify(const uint8_t *mem, const struct bios_state *s)
 }
 
 SIS_PLACE(".text.setup")
-int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n)
+int32_t bios_spend(const struct bios_state *s, int32_t n)
 {
     uint32_t total;
 
     /* $401C: no control descriptor, nothing to charge. */
-    if (bios_classify(mem, s) == 0)
+    if (bios_classify(s) == 0)
         return 1;
-    total = (uint32_t)mem[s->cred] + mem[s->spare];
+    total = (uint32_t)at_b(s->cred) + at_b(s->spare);
     /* $4032 compares as longs with $4034 a bcc, so this bound is
      * unsigned too. */
     if (total < (uint32_t)n)
@@ -399,87 +377,84 @@ int32_t bios_spend(uint8_t *mem, const struct bios_state *s, int32_t n)
      * byte's test at $403E/$4040 is tst.b then bls, and tst.b
      * CLEARS the carry, so bls there reduces to beq: the loop runs
      * while the byte is non-zero, which includes $80 and over. */
-    while (n > 0 && mem[s->cred] != 0) {
+    while (n > 0 && at_b(s->cred) != 0) {
         --n;
-        mem[s->cred] = (uint8_t)(mem[s->cred] - 1u);
+        *SIS_AT(s->cred) = (uint8_t)(at_b(s->cred) - 1u);
     }
     /* $4048 narrows the remainder to a byte before subtracting. */
-    mem[s->spare] = (uint8_t)(mem[s->spare] - (uint8_t)n);
+    *SIS_AT(s->spare) = (uint8_t)(at_b(s->spare) - (uint8_t)n);
     return 1;
 }
 
 SIS_PLACE(".text.setup")
-uint32_t bios_account(uint8_t *mem, const struct bios_state *s,
+uint32_t bios_account(const struct bios_state *s,
                       uint8_t newflags)
 {
-    uint32_t now = bios_u32(mem, s->ticks);
-    uint32_t prev = bios_u32(mem, s->stamp);
+    uint32_t now = at_u32(s->ticks);
+    uint32_t prev = at_u32(s->stamp);
     uint32_t gap = now - prev;
-    uint8_t old = mem[s->flags];
+    uint8_t old = at_b(s->flags);
 
-    bios_put32(mem, s->stamp, now);
+    at_put32(s->stamp, now);
     /* $43F6 and $4402 test the OLD flag byte, which $4414 only
      * replaces afterwards. */
     if ((old & 1u) != 0)
-        bios_put32(mem, s->stamp + 4u,
-                   bios_u32(mem, s->stamp + 4u) + gap);
+        at_put32(s->stamp + 4u, at_u32(s->stamp + 4u) + gap);
     if ((old & 2u) != 0)
-        bios_put32(mem, s->stamp + 8u,
-                   bios_u32(mem, s->stamp + 8u) + gap);
-    bios_put32(mem, s->stamp + 12u,
-               bios_u32(mem, s->stamp + 12u) + gap);
-    mem[s->flags] = newflags;
+        at_put32(s->stamp + 8u, at_u32(s->stamp + 8u) + gap);
+    at_put32(s->stamp + 12u, at_u32(s->stamp + 12u) + gap);
+    *SIS_AT(s->flags) = newflags;
     /* $4416: the answer is the address of the first counter. */
     return s->stamp + 4u;
 }
 
 
 SIS_PLACE(".text.setup")
-void bios_erase(uint8_t *mem, const struct bios_erase *e, uint32_t desc)
+void bios_erase(const struct bios_erase *e, uint32_t desc)
 {
     for (;;) {
         /* $2AD0: the string pointer, before the address is built. */
-        uint32_t str = bios_u32(mem, desc + 2u);
-        uint32_t at = bios_vaddr((int8_t)mem[desc], // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-                                 (int8_t)mem[desc + 1u]); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+        uint32_t str = at_u32(desc + 2u);
+        uint32_t at = bios_vaddr((int8_t)at_b(desc), // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+                                 (int8_t)at_b(desc + 1u)); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
         uint16_t mode = at_u16(BIOS_VMODE_CELL);
         /* $2B20: a word from the table, then doubled into bytes.
          * The ROM re-reads it every pass; nothing in the loop
          * writes the mode, so hoisting it is the same thing. */
         uint32_t step =
-            (uint32_t)bios_u16(mem, e->adv + (uint32_t)mode * 2u) * 2u;
+            (uint32_t)at_u16(e->adv + (uint32_t)mode * 2u) * 2u;
         int32_t more;
 
         /* $2B0E tests the byte and post-increments before $2B12
          * clears, so one word goes per non-NUL character. */
-        while (mem[str] != 0) {
+        while (at_b(str) != 0) {
             ++str;
-            mem[at] = 0;
-            mem[at + 1u] = 0;
+            *SIS_AT(at) = 0;
+            *SIS_AT(at + 1u) = 0;
             at += step;
         }
         /* $2B40 is a cmp.l of 1 against the sum with $2B42 a bge,
          * so the chain continues only while the sum exceeds 1. */
-        more = (int32_t)(int8_t)mem[desc + 6u] + // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-            (int32_t)(int16_t)bios_u16(mem, e->limit);
+        more = (int32_t)(int8_t)at_b(desc + 6u) + // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+            (int32_t)(int16_t)at_u16(e->limit);
         if (more <= 1)
             return;
-        desc = bios_u32(mem, desc + 8u);
+        desc = at_u32(desc + 8u);
     }
 }
 
 SIS_PLACE(".text.setup")
-int32_t bios_dereg(uint8_t *mem, const struct bios_dereg *d, uint32_t desc)
+int32_t bios_dereg(const struct bios_dereg *d, uint32_t desc)
 {
     unsigned int i;
 
     for (i = 0; i < 4u; i++) {
-        if (bios_u32(mem, d->tab + i * 4u) == desc) {
-            mem[d->flags + i] = 0;
-            bios_put32(mem, d->tab + i * 4u, 0);
+        if (at_u32(d->tab + i * 4u) == desc) {
+            *SIS_AT(d->flags + i) = 0;
+            at_put32(d->tab + i * 4u, 0);
         }
     }
-    bios_erase(mem, &d->er, desc);
+    bios_erase(&d->er, desc);
     /* $26BA: the answer is always 1. */
     return 1;
 }
@@ -494,31 +469,31 @@ void bios_tpoke(uint32_t base, int32_t index, uint16_t value)
 }
 
 SIS_PLACE(".text.setup")
-void bios_vinit(uint8_t *mem, const struct bios_vinit *t)
+void bios_vinit(const struct bios_vinit *t)
 {
     uint32_t at;
     unsigned int i;
 
     /* $31D2 and $31E6: the config byte picks the layout, and a
      * missing cartridge signature forces the row-major one. */
-    bios_put16(mem, t->mode, mem[t->cfg] != 0 ? 1u : 0u);
-    if (bios_u16(mem, t->sig) != 0x4EF9u)
-        bios_put16(mem, t->mode, 0);
+    at_put16(t->mode, at_b(t->cfg) != 0 ? 1u : 0u);
+    if (at_u16(t->sig) != 0x4EF9u)
+        at_put16(t->mode, 0);
     for (i = 0; i < 5u; i++)
-        bios_put16(mem, t->cells[i], 0);
+        at_put16(t->cells[i], 0);
     /* $3216: the four registration slots and their flag bytes. */
     for (i = 0; i < 4u; i++) {
-        mem[t->flags + i] = 0;
-        bios_put32(mem, t->tab + i * 4u, 0);
+        *SIS_AT(t->flags + i) = 0;
+        at_put32(t->tab + i * 4u, 0);
     }
     /* $323E: words up to but not including the end address. */
     for (at = t->vid; at < t->vidend; at += 2u)
-        bios_put16(mem, at, 0);
+        at_put16(at, 0);
 }
 
 
 SIS_PLACE(".text.setup")
-uint32_t bios_hiscore(uint8_t *mem, uint32_t ctl, uint32_t rec,
+uint32_t bios_hiscore(uint32_t ctl, uint32_t rec,
                       int32_t index)
 {
     uint32_t base;
@@ -530,15 +505,13 @@ uint32_t bios_hiscore(uint8_t *mem, uint32_t ctl, uint32_t rec,
      * negative index fails it. */
     if ((uint32_t)index > 9u)
         return 0;
-    base = bios_u32(mem, ctl) + 30u;
+    base = at_u32(ctl) + 30u;
     e = base + (uint32_t)index * 5u;
     /* $41FE through $4220: three bytes, most significant first. */
-    bios_put32(mem, rec,
-               ((uint32_t)mem[e] << 16) | ((uint32_t)mem[e + 1u] << 8) |
-               mem[e + 2u]);
+    at_put32(rec, ((uint32_t)at_b(e) << 16) | ((uint32_t)at_b(e + 1u) << 8) | at_b(e + 2u));
     /* $422C: the initials are one base-40 value across the last
      * two bytes, high byte first. */
-    packed = (uint16_t)(((uint16_t)mem[e + 3u] << 8) | mem[e + 4u]);
+    packed = (uint16_t)(((uint16_t)at_b(e + 3u) << 8) | at_b(e + 4u));
     for (i = 2; i >= 0; i--) {
         uint16_t digit = (uint16_t)(packed % 40u);
 
@@ -549,26 +522,26 @@ uint32_t bios_hiscore(uint8_t *mem, uint32_t ctl, uint32_t rec,
             digit = (uint16_t)(digit + 64u);
         else
             digit = (uint16_t)(digit + 21u);
-        mem[rec + 4u + (uint32_t)i] = (uint8_t)digit;
+        *SIS_AT(rec + 4u + (uint32_t)i) = (uint8_t)digit;
         packed = (uint16_t)(packed / 40u);
     }
     return rec;
 }
 
-int32_t bios_popev(uint8_t *mem, const struct bios_slice *s)
+int32_t bios_popev(const struct bios_slice *s)
 {
     uint32_t b = s->base;
-    uint8_t head = mem[b + 0x12u];
+    uint8_t head = at_b(b + 0x12u);
 
     /* $4D72: equal is empty, and $4D94 answers -1. */
-    if (head == mem[b + 0x13u])
+    if (head == at_b(b + 0x13u))
         return -1;
 
     /* $4D7A advances the head before $4D7E decides the wrap, and
      * $4D7E tests the value the head had on entry. */
-    mem[b + 0x12u] = (uint8_t)(head + 1u);
+    *SIS_AT(b + 0x12u) = (uint8_t)(head + 1u);
     if (head >= 15u)
-        mem[b + 0x12u] = 0;
+        *SIS_AT(b + 0x12u) = 0;
 
     /* $4D8A sign-extends the byte, so a head over 127 indexes
      * below the ring. Modelled, not clamped: the wrap is the
@@ -579,11 +552,11 @@ int32_t bios_popev(uint8_t *mem, const struct bios_slice *s)
         uint32_t addr = b + 0x02u;
 
         addr += (uint32_t)idx;
-        return (int32_t)mem[addr];
+        return (int32_t)at_b(addr);
     }
 }
 
-void bios_vmode(uint8_t *mem, const struct bios_slice *s,
+void bios_vmode(const struct bios_slice *s,
                 struct bios_vmode *stage, uint16_t mode, uint16_t aux)
 {
     /* The staged record is kept on both targets, so every host
@@ -623,7 +596,6 @@ void bios_vmode(uint8_t *mem, const struct bios_slice *s,
         args[1] = aux;
         (void)bios_perform(BIOS_THUNK_4D98, 2u, args);
     }
-    (void)mem;
     (void)s;
 #else
     /* $4DB4 sets bit 7 again after $4DA2 cleared it, and $4DB8
@@ -631,45 +603,45 @@ void bios_vmode(uint8_t *mem, const struct bios_slice *s,
     {
         uint32_t b = s->base;
 
-        mem[b] = (uint8_t)(mode | 0x80u);
-        mem[b + 0x01u] = 0;
-        mem[b + 0x16u] = 0;
-        mem[b + 0x17u] = 0;
-        mem[b + 0x18u] = 0;
-        mem[b + 0x19u] = 0;
+        *SIS_AT(b) = (uint8_t)(mode | 0x80u);
+        *SIS_AT(b + 0x01u) = 0;
+        *SIS_AT(b + 0x16u) = 0;
+        *SIS_AT(b + 0x17u) = 0;
+        *SIS_AT(b + 0x18u) = 0;
+        *SIS_AT(b + 0x19u) = 0;
     }
 #endif
 }
 
 SIS_PLACE(".text.setup")
-int32_t bios_budget(uint8_t *mem, const struct bios_state *s)
+int32_t bios_budget(const struct bios_state *s)
 {
-    int16_t cost = (int16_t)bios_classify(mem, s);
+    int16_t cost = (int16_t)bios_classify(s);
 
     /* $3F88: a cost of zero answers 24 and touches nothing. */
     if (cost == 0)
         return 24;
 
     /* $3F96 is cmp.w then bcs: the test is UNSIGNED. */
-    while ((uint16_t)mem[s->cred] >= (uint16_t)cost) {
-        mem[s->cred] = (uint8_t)(mem[s->cred] - (uint8_t)cost);
-        mem[s->spare] = (uint8_t)(mem[s->spare] + (uint8_t)cost);
+    while ((uint16_t)at_b(s->cred) >= (uint16_t)cost) {
+        *SIS_AT(s->cred) = (uint8_t)(at_b(s->cred) - (uint8_t)cost);
+        *SIS_AT(s->spare) = (uint8_t)(at_b(s->spare) + (uint8_t)cost);
     }
 
     /* $3FAC is cmpi.b then bls, so 25 itself is left as it is. */
-    if (mem[s->spare] > 25u)
-        mem[s->spare] = 25;
+    if (at_b(s->spare) > 25u)
+        *SIS_AT(s->spare) = 25;
 
     /* $3FB6 is muls.w #12 into a long, then divs.w by the cost,
      * and the quotient comes back zero-extended from the low
      * word. */
-    return (int32_t)(uint16_t)(((int16_t)mem[s->spare] * 12) / cost);
+    return (int32_t)(uint16_t)(((int16_t)at_b(s->spare) * 12) / cost);
 }
 
 SIS_PLACE(".text.setup")
-int32_t bios_afford(uint8_t *mem, const struct bios_state *s, int32_t n)
+int32_t bios_afford(const struct bios_state *s, int32_t n)
 {
-    int16_t cost = (int16_t)bios_classify(mem, s);
+    int16_t cost = (int16_t)bios_classify(s);
     /* $3FD6 is mulu.w and $3FD8 truncates the product to a word
      * before the zero test. */
     uint16_t need = (uint16_t)((uint16_t)n * (uint16_t)cost);
@@ -678,19 +650,19 @@ int32_t bios_afford(uint8_t *mem, const struct bios_state *s, int32_t n)
     if (need == 0)
         return 1;
 
-    budget = bios_budget(mem, s);
+    budget = bios_budget(s);
 
     /* $3FF0 is cmp.l then blt: signed, against n * 12. */
     if (budget < (int32_t)(int16_t)n * 12)
         return 0;
 
     /* $3FF6 subtracts only the LOW BYTE of the product. */
-    mem[s->spare] = (uint8_t)(mem[s->spare] - (uint8_t)need);
+    *SIS_AT(s->spare) = (uint8_t)(at_b(s->spare) - (uint8_t)need);
     return 1;
 }
 
 SIS_PLACE(".text.setup")
-int32_t bios_startgame(uint8_t *mem, const struct bios_state *s, int32_t n)
+int32_t bios_startgame(const struct bios_state *s, int32_t n)
 {
     uint32_t rec;
     uint32_t base;
@@ -698,30 +670,30 @@ int32_t bios_startgame(uint8_t *mem, const struct bios_state *s, int32_t n)
 
     /* $4730 */
     if (n == 0)
-        return bios_budget(mem, s);
+        return bios_budget(s);
 
     /* $4740 is cmp.l then bcc, so the bound is UNSIGNED. */
     if ((uint32_t)n > 2u)
         return 0;
 
-    if (bios_afford(mem, s, n) == 0)
+    if (bios_afford(s, n) == 0)
         return 0;
 
     /* $4754: two players latch flags of 3, anything else 1. */
-    rec = bios_account(mem, s, (n == 2) ? 3u : 1u);
+    rec = bios_account(s, (n == 2) ? 3u : 1u);
 
     /* $476A: everything below is written through the answer MINUS
      * four, which is `stamp` itself. */
     base = rec - 4u;
-    ticks = bios_u32(mem, s->ticks);
-    bios_put32(mem, base, ticks);
-    bios_put32(mem, base + 4u, 0);
-    bios_put32(mem, base + 8u, 0);
+    ticks = at_u32(s->ticks);
+    at_put32(base, ticks);
+    at_put32(base + 4u, 0);
+    at_put32(base + 8u, 0);
     return 1;
 }
 
 SIS_PLACE(".text.setup")
-int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
+int32_t bios_register(const struct bios_reg *r,
                       struct bios_blit *stage, uint32_t desc,
                       uint16_t dst, uint16_t attr)
 {
@@ -748,7 +720,6 @@ int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
         stage->desc = desc;
         stage->arg = dst;
         ++stage->n;
-        (void)mem;
         (void)r;
         return (int32_t)bios_perform(BIOS_THUNK_2A24, 3u, args);
     }
@@ -762,15 +733,15 @@ int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
 
     for (i = 0; i < 4u; i++) {
         /* $2A4E tests for NON-ZERO, so any value busies a slot. */
-        if (mem[r->flags + i] != 0) {
+        if (at_b(r->flags + i) != 0) {
             continue;
         }
-        bios_put32(mem, r->tab + i * 4u, desc);
-        mem[r->flags + i] = 2;
-        bios_put16(mem, r->attr + i * 2u, attr);
-        bios_put16(mem, r->dest + i * 2u, dst);
-        mem[r->live + i] = 1;
-        bios_put16(mem, r->zero + i * 2u, 0);
+        at_put32(r->tab + i * 4u, desc);
+        *SIS_AT(r->flags + i) = 2;
+        at_put16(r->attr + i * 2u, attr);
+        at_put16(r->dest + i * 2u, dst);
+        *SIS_AT(r->live + i) = 1;
+        at_put16(r->zero + i * 2u, 0);
         return 1;
     }
     /* $2AB4: a full table answers 0, with the blit already made. */
@@ -779,7 +750,7 @@ int32_t bios_register(uint8_t *mem, const struct bios_reg *r,
 }
 
 SIS_PLACE(".text.setup")
-int32_t bios_counter(const uint8_t *mem, const struct bios_counter *c,
+int32_t bios_counter(const struct bios_counter *c,
                      int32_t n)
 {
     uint32_t ctl;
@@ -792,31 +763,31 @@ int32_t bios_counter(const uint8_t *mem, const struct bios_counter *c,
     /* $0040F2: counter $D answers the config byte sign-extended,
      * and reads no block at all. */
     if (n == 13)
-        return (int32_t)(int8_t)mem[c->cfg];
+        return (int32_t)(int8_t)at_b(c->cfg);
 
     /* $004106 is a cmp.l with bcc, so the bound is UNSIGNED. */
     if ((uint32_t)n > 13u)
         return -1;
 
-    ctl = bios_u32(mem, c->ctl);
-    d0 = mem[c->tab + (uint32_t)n * 2u];
+    ctl = at_u32(c->ctl);
+    d0 = at_b(c->tab + (uint32_t)n * 2u);
     off = (uint32_t)(d0 & 0x1Fu);
     fmt = (uint32_t)(d0 & 0xE0u);
-    idx = mem[c->tab + (uint32_t)n * 2u + 1u];
-    v = mem[ctl + off];
+    idx = at_b(c->tab + (uint32_t)n * 2u + 1u);
+    v = at_b(ctl + off);
 
     /* The BTST chain tests the MASKED byte, so these are bits 7,
      * 6 and 5 of (byte & $E0). */
     if ((fmt & 0x80u) != 0u)
-        v = (v << 8) | mem[ctl + off + 1u];
+        v = (v << 8) | at_b(ctl + off + 1u);
     else if ((fmt & 0x40u) != 0u)
-        v = (v << 4) | (uint32_t)(mem[ctl + off + 1u] >> 4);
+        v = (v << 4) | (uint32_t)(at_b(ctl + off + 1u) >> 4);
     else if ((fmt & 0x20u) != 0u)
-        v = ((v & 0x0Fu) << 8) + mem[ctl + off + 1u];
+        v = ((v & 0x0Fu) << 8) + at_b(ctl + off + 1u);
 
     /* $0041A0: an index below $40 appends one byte from ctl+$14. */
     if (idx < 0x40u)
-        v = (v << 8) | mem[ctl + 0x14u + idx];
+        v = (v << 8) | at_b(ctl + 0x14u + idx);
 
     /* $0041B4: counter $B alone shifts back down, leaving the data
      * half of its value and dropping the check byte. */

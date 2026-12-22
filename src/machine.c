@@ -66,7 +66,7 @@ void sis_28580(uint8_t *mem, const struct sis_28580 *t)
 {
     unsigned int i;
 
-    bios_vinit(mem, &t->v);
+    bios_vinit(&t->v);
     for (i = 0; i < 4u; i++)
         wr_l(mem, t->cells[i], t->strings[i]);
 }
@@ -192,13 +192,13 @@ void sis_18fd0(void)
  * passes cannot change that - see the header. */
 static int hiscore_match(const struct sis_11ff8 *t)
 {
-    uint8_t *mem = t->mem;
+    const uint8_t *mem = t->mem;
     int flag = 1;
     unsigned int i;
 
     for (i = 0; i < 10u; i++) {
         uint32_t rec = t->recs + i * 8u;
-        uint32_t got = bios_hiscore(mem, t->bios_ctl, t->bios_rec,
+        uint32_t got = bios_hiscore(t->bios_ctl, t->bios_rec,
                                     (int32_t)i);
         unsigned int k;
 
@@ -243,7 +243,7 @@ void sis_11ff8(const struct sis_11ff8 *t, uint8_t rank)
 
         if ((int8_t)(uint8_t)i > (int8_t)rank && rank != 0xFFu) // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
             pick = (int32_t)i - 1;
-        got = bios_hiscore(mem, t->bios_ctl, t->bios_rec, pick);
+        got = bios_hiscore(t->bios_ctl, t->bios_rec, pick);
         buf = rd_l(mem, t->rowbuf);
         /* $120EC to $12114: "# n " for rows 0 to 8, and "#10 " for
          * the last, which is why the leading space is skipped
@@ -316,7 +316,7 @@ void sis_11654(const struct sis_11654 *t)
     for (i = 0; i < 3u; i++) {
         /* The answer is discarded: $11654 never looks at whether a
          * slot was free. */
-        (void)bios_register(mem, t->reg, t->blit, desc[i],
+        (void)bios_register(t->reg, t->blit, desc[i],
                             (uint16_t)(sis_11654_dst[i] - shift), 0x1E);
         /* $0116EA and $01170A pace ten frames BETWEEN the copies,
          * with none after the third. */
@@ -534,7 +534,7 @@ static void sis_1464a_state0(const struct sis_1464a *t, int full)
     /* $014794: a non-zero byte skips the registration. */
     if (full != 0) {
         sis_28580(mem, t->desc);
-        (void)bios_register(mem, t->reg, t->blit, t->desc0, 0x3400,
+        (void)bios_register(t->reg, t->blit, t->desc0, 0x3400,
                             0x28);
     }
 
@@ -552,7 +552,7 @@ static void sis_1464a_state0(const struct sis_1464a *t, int full)
 
     /* $0147EA: likewise skipped for a non-zero byte. */
     if (full != 0)
-        (void)bios_dereg(mem, t->dreg, t->desc0);
+        (void)bios_dereg(t->dreg, t->desc0);
     sis_palclear();
 }
 
@@ -563,7 +563,7 @@ static void sis_1464a_drain(const struct sis_1464a *t)
     uint8_t *mem = t->mem;
 
     sis_lvltable(0);
-    (void)bios_register(mem, t->reg, t->blit, t->desc1, 0x3400, 0x28);
+    (void)bios_register(t->reg, t->blit, t->desc1, 0x3400, 0x28);
 
     while (rd_w(mem, t->f3b8) != 0u) {
         sis_frame_wait(t->tick, t->counter);
@@ -578,7 +578,7 @@ static void sis_1464a_drain(const struct sis_1464a *t)
         sis_100e0(mem, t->boot, t->vstage);
     }
 
-    (void)bios_dereg(mem, t->dreg, t->desc1);
+    (void)bios_dereg(t->dreg, t->desc1);
     sis_palclear();
 }
 
@@ -636,7 +636,7 @@ void sis_1464a(const struct sis_1464a *t)
         sis_1464a_drain(t);
 
     /* $014866: counter $B, masked to a BYTE before anything else. */
-    cred = (uint16_t)((uint32_t)bios_counter(mem, t->ctr, 0x0B) & 0xFFu);
+    cred = (uint16_t)((uint32_t)bios_counter(t->ctr, 0x0B) & 0xFFu);
     wr_w(mem, t->f3de, cred);
     /* $014876 is a cmpi.w with blt, so the bound is SIGNED. */
     if ((int16_t)cred >= 0x00E0) {
@@ -649,7 +649,7 @@ void sis_1464a(const struct sis_1464a *t)
     mem[t->f3f0] = (uint8_t)(mem[t->f3f0] + 1u);
 
     /* $014894: counter $C, kept whole. */
-    opt = (uint16_t)bios_counter(mem, t->ctr, 0x0C);
+    opt = (uint16_t)bios_counter(t->ctr, 0x0C);
     wr_w(mem, t->f3dc, opt);
     /* $0148AC tests bit 15 of the sign-extended word. */
     if ((opt & 0x8000u) != 0u) {
@@ -661,11 +661,11 @@ void sis_1464a(const struct sis_1464a *t)
     /* $0148E6: the two checks are EXCLUSIVE. An empty first record
      * ends the routine's high-score work; only an occupied one
      * leads to the second. */
-    rec = bios_hiscore(mem, t->bios_ctl, t->bios_rec, 0);
+    rec = bios_hiscore(t->bios_ctl, t->bios_rec, 0);
     if (rd_l(mem, rec) == 0u) {
         sis_pend(t->pend, SIS_PEND_11AD8);
     } else {
-        rec = bios_hiscore(mem, t->bios_ctl, t->bios_rec, 4);
+        rec = bios_hiscore(t->bios_ctl, t->bios_rec, 4);
         if (rd_l(mem, rec) == 0u)
             sis_pend(t->pend, SIS_PEND_11AD8);
     }
@@ -715,7 +715,7 @@ static __attribute__((noinline)) void sis_1101e_s1(const struct sis_1101e *restr
         unsigned int i;
 
         for (i = 0; i < 3u; i++)
-            (void)bios_dereg(mem, t->dreg, t->dereg[i]);
+            (void)bios_dereg(t->dreg, t->dereg[i]);
         wr_w(mem, t->timer, 0xFFFF);
     } else if (mem[t->f3e2 + 0xCu] ==0u && ea >= 0x0C) {
         /* $01112C: flavour 0 forces the kick with no dereg. */
@@ -824,7 +824,7 @@ static __attribute__((noinline)) void sis_1101e_s2(const struct sis_1101e *restr
     /* $0112EE: a threshold of -1 is left alone and the budget call
      * is skipped entirely. */
     if ((int16_t)rd_w(mem, t->f3e2 + 8u) != -1)
-        wr_w(mem, t->f3e2 + 8u, (uint16_t)bios_budget(mem, t->bios));
+        wr_w(mem, t->f3e2 + 8u, (uint16_t)bios_budget(t->bios));
     sis_288f8(mem, t->sndpick);
     mem[t->f3e2 + 2u] = 0;
     wr_w(mem, t->master + 2u, 2);
