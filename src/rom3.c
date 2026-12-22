@@ -1821,22 +1821,13 @@ __attribute__((section(".rom3_shim"))) void rom3_1493c(void)
  * port builds the same two bytes in its own stack local, which is
  * what the $1B12A call wants and what Atari does.
  *
- * THE TABLES ARE BOARD_SPAWN_BOX, the initializer board.c and
- * boardrespawn.c already share, so this is the third USER and not a
- * third transcription. The five scalars beside it are literals here
- * because they are literals in board.c too - tools/memmap.py names
- * the queue and the id map and nothing else in the group. */
-static const struct sis_spawn rom3_spawn = {
-    .q = SIS_DLIST_ADDR,
-    .qend = 0x4003DBu,
-    .spawn = 0x4001DCu,
-    .send = 0x40038Eu,
-    .btab = SIS_IDMAP_ADDR
-};
-
+ * NO CONTEXT, so this shim is a bare call. rom3_spawn carried
+ * five addresses and so did board.c's and boardrespawn.c's shared
+ * initializer: three are $18E6C's own operands and two were the
+ * bounds it computes with `lea` off bases it already holds. */
 __attribute__((section(".rom3_shim"))) void rom3_18e6c(int32_t a, int32_t b)
 {
-    sis_spawnrec((int)a, (int)b, &rom3_spawn);
+    sis_spawnrec((int)a, (int)b);
 }
 
 /* $286EE: draw a two-digit HUD count.
@@ -2169,8 +2160,7 @@ static const struct sis_marbplace rom3_marbplace = {
      * what the ROM writes - this shim had them right and the host
      * fixture pointed the same two fields at its own base. The field
      * pair is gone and sis_marbplace writes the literals. */
-    &sis_board_respawn,
-    &rom3_spawn
+    &sis_board_respawn
 };
 
 __attribute__((section(".rom3_shim"))) void rom3_15a12(int p1, int p2)
@@ -2211,7 +2201,6 @@ static const struct sis_foeplace rom3_foeplace = {
     0x20C18u,            /* $14D42, the sequence both cursors get */
     &sis_board_respawn,
     &rom3_foepack,
-    &rom3_spawn,
     0x4003BCu,           /* $18F52, as boardrespawn.c has it */
     0x1F0E2u             /* $18F70 */
 };
@@ -2270,7 +2259,6 @@ static const struct sis_17346 rom3_acid = {
     /* `.move` STOOD HERE with ROM3_MEM, a slot template, and the player
      * base and count - the four fields of struct sis_acidmove. All four
      * were the callees' own, so the field and the struct are gone. */
-    &rom3_spawn,
     0x4003BCu,           /* $18F52, as boardrespawn.c has it */
     0x1F0E2u             /* $18F70 */
 };
@@ -2628,7 +2616,6 @@ static const struct sis_1844a rom3_wave = {
     /* An integer-to-pointer cast, as board.c's is and for the same
      * reason: going through a byte base would trip -Wcast-align. */
     (uint16_t *)0x4003A6u,
-    &rom3_spawn
 };
 
 __attribute__((section(".rom3_shim"))) void rom3_1844a(void)

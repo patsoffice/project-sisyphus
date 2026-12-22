@@ -102,12 +102,7 @@ extern const struct sis_respawn sis_board_respawn;
         .w44e = 0x40044Eu,  /* $12A02 */                                \
         .w458 = 0x400458u,  /* $12A0C */                                \
         .w452 = 0x400452u,  /* $12A14 */                                \
-        .w45a = 0x40045Au,  /* $12A1E */                                \
-        .spawn = {.q = 0x4003BCu,                                       \
-                  .qend = 0x4003DBu,                                    \
-                  .spawn = 0x4001DCu,                                   \
-                  .send = 0x40038Eu,                                    \
-                  .btab = 0x1F0E2u}                                     \
+        .w45a = 0x40045Au  /* $12A1E */                                 \
     }
 
 /* $13068's own eight cells, every one read off its entry: the

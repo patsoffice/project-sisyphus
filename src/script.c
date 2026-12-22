@@ -114,7 +114,7 @@ static void scr_spawn(uint32_t slot, const struct sis_script *t)
     } else {
         scr_put32(slot + 0x3E, t->rom0);
         sis_spawnrec((int)(int8_t)scr_b(slot + 0x1F),
-                     (int)(int8_t)scr_b(slot + 0x19), &t->spawn);
+                     (int)(int8_t)scr_b(slot + 0x19));
         if ((int8_t)scr_b(slot + 0x1F) == 6) {
             scr_put16(slot + 0x52, 0);
             scr_put16(slot + 0x54, 0x500);

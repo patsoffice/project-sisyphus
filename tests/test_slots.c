@@ -2233,19 +2233,12 @@ int main(void)
 #define WGATE SIS_LEVEL_ADDR
 #define WARM 0x400760u
 #define WSCRATCH 0x3700u
-            static struct sis_spawn spawn;
             static uint16_t wrng;
             struct sis_1844a w;
             unsigned int n;
 
-            memset(&spawn, 0, sizeof spawn);
             /* No scratch: the box is sis_spawnrec's own local now,
              * the way $18E6C keeps it on the stack. */
-            spawn.q = WSCRATCH + 0x40u;
-            spawn.qend = WSCRATCH + 0x80u;
-            spawn.spawn = WSCRATCH + 0x100u;
-            spawn.send = WSCRATCH + 0x200u;
-            spawn.btab = WSCRATCH + 0x280u;
             /* No wpack: struct sis_18972 is gone and sis_18972 reaches
              * the display pair and the height word absolutely. */
             wrng = 1;
@@ -2264,7 +2257,6 @@ int main(void)
             w.q = WSCRATCH + 0x40u;
             w.t1 = WSCRATCH + 0x80u;
             w.rng = &wrng;
-            w.spawn = &spawn;
 
             /* Park every record in the -1 state pointing at a
              * long that is not the terminator. */
@@ -6505,12 +6497,12 @@ int main(void)
         /* PAST $401650, because $1B12A's nine tables are all its own
          * operands now - two of them work-RAM records. */
         static uint8_t mem[0x402000];
-        /* FIVE FIELDS, and none of them a table: the nine
-         * $1B12A reads are its own operands. */
-        /* No leading scratch address: the box is a local now. */
-        static const struct sis_spawn sp = {
-            0x510, 0x52F, 0x600, 0x62A, 0x500,
-        };
+        /* NO CONTEXT AT ALL. The five that were left after the
+         * tables went are three of $18E6C's own operands and two
+         * bounds it computes - see slots.h. The queue, the olist
+         * and the id map are staged at their own addresses
+         * below; $510, $52F, $600, $62A and $500 were this
+         * block's own. */
         unsigned int k;
 
         /* THIS BLOCK'S OWN IMAGE. sis_extents reaches its tables
@@ -6531,50 +6523,54 @@ int main(void)
         put16(mem, 0x30C, 400);
         put16(mem, 0x310, 500);
         put16(mem, 0x314, 60);
-        put32(mem, 0x500, 0x400u);
-        put32(mem, 0x504, 0x410u);
-        put32(mem, 0x508, 0x420u);
+        put32(mem, SIS_IDMAP_ADDR, 0x400u);
+        put32(mem, SIS_IDMAP_ADDR + 4u, 0x410u);
+        put32(mem, SIS_IDMAP_ADDR + 8u, 0x420u);
         put16(mem, 0x422, 900);
         put16(mem, 0x424, 900);
         put16(mem, 0x426, 900);
         put16(mem, 0x428, 910);
         put16(mem, 0x42A, 910);
         put16(mem, 0x42C, 910);
-        memset(mem + 0x510, 0, 0x20);
-        memset(mem + 0x600, 0, 0x30);
-        mem[0x510] = 0xFF;
-        sis_spawnrec(1, 0, &sp);
-        check(mem[0x510] == 0, "sp empty");
-        check(mem[0x600] == 1 && mem[0x601] == 0, "sp wrote");
-        memset(mem + 0x510, 0, 0x20);
-        memset(mem + 0x600, 0, 0x30);
-        mem[0x510] = 1;
-        mem[0x511] = 0xFF;
-        sis_spawnrec(1, 0, &sp);
-        check(mem[0x510] == 1 && mem[0x511] == 0, "sp adv");
-        check(mem[0x600] == 1 && mem[0x601] == 0, "sp advw");
-        memset(mem + 0x510, 0, 0x20);
-        memset(mem + 0x600, 0, 0x30);
-        mem[0x510] = 0;
-        mem[0x511] = 2;
-        mem[0x512] = 0xFF;
-        mem[0x600] = 9;
-        mem[0x601] = 8;
-        sis_spawnrec(1, 0, &sp);
-        check(mem[0x510] == 1, "sp ins0");
-        check(mem[0x511] == 0, "sp ins1");
-        check(mem[0x512] == 2, "sp ins2");
-        check(mem[0x60E] == 1 && mem[0x60F] == 0, "sp insrec");
-        memset(mem + 0x510, 0, 0x20);
-        memset(mem + 0x600, 0, 0x30);
-        mem[0x510] = 0;
-        mem[0x511] = 0xFF;
-        for (k = 0; k < 0x2A; k++)
-            mem[0x600 + k] = 7;
-        sis_spawnrec(1, 0, &sp);
-        check(mem[0x510] == 0, "sp fullq");
-        check(mem[0x511] == 0xFF, "sp fullq2");
-        check(mem[0x600] == 7, "sp fullrec");
+        memset(mem + SIS_DLIST_ADDR, 0, SIS_DLIST_LEN);
+        memset(mem + SIS_OLIST_ADDR, 0, 0x30);
+        mem[SIS_DLIST_ADDR] = 0xFF;
+        sis_spawnrec(1, 0);
+        check(mem[SIS_DLIST_ADDR] == 0, "sp empty");
+        check(mem[SIS_OLIST_ADDR] == 1 && mem[SIS_OLIST_ADDR + 1u] == 0, "sp wrote");
+        memset(mem + SIS_DLIST_ADDR, 0, SIS_DLIST_LEN);
+        memset(mem + SIS_OLIST_ADDR, 0, 0x30);
+        mem[SIS_DLIST_ADDR] = 1;
+        mem[SIS_DLIST_ADDR + 1u] = 0xFF;
+        sis_spawnrec(1, 0);
+        check(mem[SIS_DLIST_ADDR] == 1 && mem[SIS_DLIST_ADDR + 1u] == 0, "sp adv");
+        check(mem[SIS_OLIST_ADDR] == 1 && mem[SIS_OLIST_ADDR + 1u] == 0, "sp advw");
+        memset(mem + SIS_DLIST_ADDR, 0, SIS_DLIST_LEN);
+        memset(mem + SIS_OLIST_ADDR, 0, 0x30);
+        mem[SIS_DLIST_ADDR] = 0;
+        mem[SIS_DLIST_ADDR + 1u] = 2;
+        mem[SIS_DLIST_ADDR + 2u] = 0xFF;
+        mem[SIS_OLIST_ADDR] = 9;
+        mem[SIS_OLIST_ADDR + 1u] = 8;
+        sis_spawnrec(1, 0);
+        check(mem[SIS_DLIST_ADDR] == 1, "sp ins0");
+        check(mem[SIS_DLIST_ADDR + 1u] == 0, "sp ins1");
+        check(mem[SIS_DLIST_ADDR + 2u] == 2, "sp ins2");
+        check(mem[SIS_OLIST_ADDR + 0x0Eu] == 1 && mem[SIS_OLIST_ADDR + 0x0Fu] == 0, "sp insrec");
+        memset(mem + SIS_DLIST_ADDR, 0, SIS_DLIST_LEN);
+        memset(mem + SIS_OLIST_ADDR, 0, 0x30);
+        mem[SIS_DLIST_ADDR] = 0;
+        mem[SIS_DLIST_ADDR + 1u] = 0xFF;
+        /* THE WHOLE OLIST, 31 records on a $0E stride. $2A filled
+         * three of them, which was enough while this fixture also
+         * set the end bound at base + $2A - and $18EE6 computes
+         * that bound with `lea (0x1b2,A4)`. */
+        for (k = 0; k < SIS_OLIST_LEN; k++)
+            mem[SIS_OLIST_ADDR + k] = 7;
+        sis_spawnrec(1, 0);
+        check(mem[SIS_DLIST_ADDR] == 0, "sp fullq");
+        check(mem[SIS_DLIST_ADDR + 1u] == 0xFF, "sp fullq2");
+        check(mem[SIS_OLIST_ADDR] == 7, "sp fullrec");
     }
     {
         /* D0: walk skips dead slots under both flag

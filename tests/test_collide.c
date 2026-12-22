@@ -218,11 +218,14 @@
  * named cell does not. */
 #define W666 SIS_BOUNCE_X_ADDR
 #define W668 SIS_BOUNCE_Y_ADDR
-#define SCRQ 0x1E10u
+/* sis_dlist, its computed bound and sis_idmap, where $18E7C,
+ * $18EA4 and $18EB8 reach them. These were $1E10, $1E10+10 and $1E50. */
+#define SCRQ SIS_DLIST_ADDR
 #define SSCR 0x1E20u
-#define SSPN 0x1E30u
+/* sis_olist, where $18E82 reads it. This was $1E30, `spn.spawn`. */
+#define SSPN SIS_OLIST_ADDR
 #define SSEND 0x1E40u
-#define SBTB 0x1E50u
+#define SBTB SIS_IDMAP_ADDR
 #define SFLAG 0x1E60u
 #define STIMER 0x1E62u
 #define SLVL 0x1E64u
@@ -572,12 +575,6 @@ static void base_121b8w(struct sis_121b8 *d)
      * which is where $15BD0 reads them, as literals. The CNT396 and
      * BASE0 the fixture put in those two fields were the right cells
      * all along, which is why nothing moves here. */
-    memset(&d->spn, 0, sizeof d->spn);
-    d->spn.q = SCRQ;
-    d->spn.qend = SCRQ + 0x10u;
-    d->spn.spawn = SSPN;
-    d->spn.send = SSEND;
-    d->spn.btab = SBTB;
     /* d->ori went with sis_orient's context: the routine reads its
      * tables and the level word out of the map now. */
     memset(&d->sgt, 0, sizeof d->sgt);

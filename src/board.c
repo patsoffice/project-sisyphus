@@ -676,18 +676,11 @@ static const struct sis_11654 board_loader = {
 #define B_QEND 0x4003DBu
 #define B_BTAB SIS_IDMAP_ADDR
 
-static const struct sis_spawn board_spawn = {
-    /* The record-box tables $1B12A picks between on the record's
-     * TYPE byte rode here. Every one is one of its own operands,
-     * including the $401650 wave table read at +4 and +6 of its
-     * $10 stride and $40098C, the text record table - one table,
-     * three readers, and none of them a caller's. */
-    .q = B_QUEUE,
-    .qend = B_QEND,
-    .spawn = 0x4001DCu,
-    .send = 0x40038Eu,
-    .btab = B_BTAB
-};
+/* board_spawn STOOD HERE and held nine addresses, then five. The
+ * record-box tables $1B12A picks between on the record's TYPE
+ * byte went first - every one is one of its own operands - and
+ * the five that were left are three of $18E6C's operands and two
+ * bounds it computes with `lea`. See src/slots.h. */
 
 /* board_isopack stood here with {B_G690, B_G692, B_H97E}. struct
  * sis_18972 is gone: those are the display pair and the height word,
@@ -712,8 +705,7 @@ static const struct sis_1844a board_wave = {
     /* An integer-to-pointer cast, not a cast off SIS_MEM: going
      * through the byte base would widen a uint8_t* to a uint16_t*
      * and trip -Wcast-align. Same idiom as the latch writes. */
-    .rng = (uint16_t *)B_RNG,
-    .spawn = &board_spawn
+    .rng = (uint16_t *)B_RNG
 };
 
 /* $12FD0's setup helper, wired as far as its addresses are

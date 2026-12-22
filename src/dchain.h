@@ -181,7 +181,8 @@ struct sis_foeplace {
     /* No `pub`: sis_1bb08 takes a record and nothing else. */
     const struct sis_respawn *rsp;
     const struct sis_150d0 *pack;
-    const struct sis_spawn *spawn;
+    /* No `spawn`: sis_spawnrec takes the type and the index and
+     * nothing else - see slots.h. */
     uint32_t unq;
     uint32_t unt1;
 };
@@ -215,7 +216,8 @@ void sis_19e42(struct sis_f0f_rec *rec, const struct sis_19e42 *t);
  * stride-$38 records are reached absolutely now. */
 struct sis_19a40 {
     struct sis_19e42 e42;
-    struct sis_spawn spawn;
+    /* No `spawn`: sis_spawnrec takes the type and the index and
+     * nothing else - see slots.h. */
     uint32_t dis;
     uint32_t latch;
     uint32_t pairs;
@@ -338,7 +340,8 @@ struct sis_17346 {
     /* No `pub`: sis_1bb08 takes a record and nothing else. */
     const struct sis_respawn *ground;
     /* No `pack`: sis_1778e reaches its three cells absolutely now. */
-    const struct sis_spawn *spawn;
+    /* No `spawn`: sis_spawnrec takes the type and the index and
+     * nothing else - see slots.h. */
     uint32_t unq;
     uint32_t unt1;
 };
@@ -371,7 +374,8 @@ struct sis_18ffa {
      * entirely. See slots.h for where its eight fields went. */
     /* No `pub`: sis_199d6 reaches the display pair and the height word
      * absolutely, so there is nothing to point it at. */
-    struct sis_spawn spawn;
+    /* No `spawn`: sis_spawnrec takes the type and the index and
+     * nothing else - see slots.h. */
 };
 
 /* $18FFA: level-4 record seeder. With any seed record

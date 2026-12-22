@@ -262,7 +262,8 @@ struct sis_121b8 {
      * context now, so the type it named is gone too. */
     /* `kil` was here; struct sis_kill is gone, its last two fields
      * having been $15BD0's own player base and count word. */
-    struct sis_spawn spn;
+    /* No `spn`: sis_spawnrec takes the type and the index and
+     * nothing else - see slots.h. */
     struct sis_sight sgt;
     /* `sst` was here and w121b8.c copied it into a local, handed the
      * local to sis_gate and discarded it - updated by nothing, read by

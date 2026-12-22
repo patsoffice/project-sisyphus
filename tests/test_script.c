@@ -41,11 +41,18 @@
 #define H97E SIS_H97E_ADDR
 #define STAB 0x680u
 #define SCRATCH 0x700u
-#define Q 0x780u
-#define QEND 0x790u
-#define SPAWN 0x7A0u
+/* sis_dlist and its bound. $18E7C loads the queue as an operand
+ * and $18EA4 computes the end with `lea (0x1f,A2)`, so QEND is
+ * not a place the fixture gets to choose. These were $780 and
+ * $790 - and $790 is sixteen past $780, where the machine's is
+ * thirty-one. */
+#define Q SIS_DLIST_ADDR
+#define QEND (SIS_DLIST_ADDR + SIS_DLIST_LEN - 1u)
+/* sis_olist, where $18E82 reads it. This was $7A0. */
+#define SPAWN SIS_OLIST_ADDR
 #define SEND 0x7C0u
-#define BTAB 0x7E0u
+/* sis_idmap, where $18EB8 reads it. This was $7E0. */
+#define BTAB SIS_IDMAP_ADDR
 /* sis_recctl's four cells, AT THEIR REAL ADDRESSES: the routine reads
  * them out of the map now rather than off a context. They used to sit
  * at 0x900-0x990 with the request and the queue deliberately sharing
@@ -137,22 +144,26 @@ static void base_script(struct sis_script *t)
     t->w458 = W458;
     t->w452 = W452;
     t->w45a = W45A;
-    t->spawn.q = Q;
-    t->spawn.qend = QEND;
-    t->spawn.spawn = SPAWN;
-    t->spawn.send = SEND;
-    t->spawn.btab = BTAB;
     /* rec.req/cnt/q/t1 were wired here; sis_recctl reads all four out
      * of the map, so the fixture stages them instead of naming them. */
 }
 
-/* The four sis_recctl cells, which sit past MEMSZ. */
+/* The cells past MEMSZ, cleared by name because the memset above
+ * would otherwise touch every page the calloc leaves alone.
+ *
+ * THE QUEUE AND THE OLIST JOINED THE LIST when sis_spawnrec
+ * stopped taking them as fields: $4003BC and $4001DC are its own
+ * operands, and both are past MEMSZ, so a case would otherwise
+ * inherit whatever the one before it planted. */
 static void clear_reccells(void)
 {
     memset(mem + RECQ, 0, 8);
     memset(mem + RECT1, 0, 8);
     mem[RECCNT] = 0;
     mem[RECU] = 0;
+    memset(mem + SIS_DLIST_ADDR, 0, SIS_DLIST_LEN);
+    memset(mem + SIS_OLIST_ADDR, 0, SIS_OLIST_LEN);
+    memset(mem + SIS_IDMAP_ADDR, 0, 0x80u);
 }
 
 static void fresh(void)

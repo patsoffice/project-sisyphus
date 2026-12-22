@@ -207,7 +207,8 @@ struct sis_18cd2 {
     uint32_t ptab0;
     uint32_t ptab1;
     uint32_t count;
-    struct sis_spawn spawn;
+    /* No `spawn`: sis_spawnrec takes the type and the index and
+     * nothing else - see slots.h. */
 };
 
 /* PRNG scatter: fill count records at the scatter base,

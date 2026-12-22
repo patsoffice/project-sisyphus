@@ -48,7 +48,8 @@ struct sis_script {
     uint32_t w458;
     uint32_t w452;
     uint32_t w45a;
-    struct sis_spawn spawn;
+    /* No `spawn`: sis_spawnrec takes the type and the index and
+     * nothing else - see slots.h. */
     /* sis_recctl's cells were a struct here; they are map cells read
      * in place now. */
 };

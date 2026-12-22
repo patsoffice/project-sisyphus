@@ -523,8 +523,7 @@ void sis_foeplace(int p1, int p2, const struct sis_foeplace *t)
                 *SIS_AT(s + SIS_ACTOR_AT(limit)) = 2;
                 sis_150d0(s, t->pack);
                 sis_spawnrec(4,
-                             (int)(int8_t)at_b(s + SIS_ACTOR_AT(h.index)),
-                             t->spawn);
+                             (int)(int8_t)at_b(s + SIS_ACTOR_AT(h.index)));
             }
         }
         e += SIS_SPAWN_STRIDE;
@@ -815,7 +814,7 @@ void sis_19a40(const struct sis_19a40 *t)
             wr_be32(r->seq_cur, 0x224CAu);
             wr_be32(r->h.vel_y, 0xFFFC0000u);
             sis_19e42(r, &t->e42);
-            sis_spawnrec(0x0F, (int)(int8_t)r->h.index, &t->spawn);
+            sis_spawnrec(0x0F, (int)(int8_t)r->h.index);
             sis_sound(t->dis, t->latch,
                       (uint8_t)at_u32(t->snd + (uint32_t)pair * 4u));
         }
@@ -1005,7 +1004,7 @@ void sis_18ffa(const struct sis_18ffa *t)
         sis_facing((struct sis_t789_rec *)(SIS_AT(r)));
         sis_199d6((struct sis_t789_rec *)(SIS_AT(r)));
         sis_spawnrec((int)(int8_t)at_b(r + 0x25u),
-                     (int)(int8_t)at_b(r + 0x19u), &t->spawn);
+                     (int)(int8_t)at_b(r + 0x19u));
     }
 }
 
@@ -1065,8 +1064,7 @@ void sis_144e4(int p1, int p2,
  * .text.setup with its caller: the default .text home
  * would overflow chunk F into chunk G. */
 SIS_PLACE(".text.setup")
-static void plant17346(uint32_t el, uint32_t rec,
-                       uint32_t ptr, const struct sis_17346 *t)
+static void plant17346(uint32_t el, uint32_t rec, uint32_t ptr)
 {
     int8_t px = (int8_t)at_b(ptr);
     int8_t py = (int8_t)at_b(ptr + 1u);
@@ -1093,8 +1091,7 @@ static void plant17346(uint32_t el, uint32_t rec,
     at_put32(rec + SIS_ACID_AT(clear_28), 0);
     sis_acidmove((struct sis_acid_rec *)SIS_AT(rec));
     sis_1778e((struct sis_rec_head *)SIS_AT(rec));
-    sis_spawnrec(0x0E, (int)(int8_t)at_b(rec + SIS_ACID_AT(h.index)),
-                 t->spawn);
+    sis_spawnrec(0x0E, (int)(int8_t)at_b(rec + SIS_ACID_AT(h.index)));
 }
 
 /* Acid transition spawner: level-table walk, random or
@@ -1148,8 +1145,7 @@ entry:
                     if (rec < 0)
                         goto sweep;
                     plant17346(el, (uint32_t)rec,
-                               at_u32(tab + (uint32_t)j * 4u),
-                               t);
+                               at_u32(tab + (uint32_t)j * 4u));
                 }
             } else {
                 struct sis_acidfree fr = {t->rec};
@@ -1158,7 +1154,7 @@ entry:
                 if (rec < 0)
                     goto sweep;
                 plant17346(el, (uint32_t)rec,
-                           at_u32(el + SIS_SPAWN_AT(def)), t);
+                           at_u32(el + SIS_SPAWN_AT(def)));
             }
         }
     }

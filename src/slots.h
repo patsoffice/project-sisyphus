@@ -439,7 +439,8 @@ struct sis_1844a {
      * here by value without reordering the include graph. `pack` sat
      * beside it for the same reason and is gone - struct sis_18972 does
      * not exist any more. */
-    const struct sis_spawn *spawn;
+    /* No `spawn`: sis_spawnrec takes the type and the index and
+     * nothing else - see slots.h. */
 };
 
 void sis_1844a(const struct sis_1844a *t);
@@ -1917,23 +1918,21 @@ void sis_spawn3(const struct sis_spawn3 *t);
  * This carried an address for it and the one we invented, $400A00,
  * landed inside Atari's marble records at $4009A4; sis_spawnrec
  * declares the box now and sis_boxover takes a pointer. */
-struct sis_spawn {
-    /* NO `ext`. $1B12A's nine tables rode here, first as a
-     * `struct sis_hitbox` - a second port of that routine - and
-     * then as struct sis_ext_tables. sis_extents reads all nine
-     * where $1B12A does; see extents.h. */
-    uint32_t q;
-    uint32_t qend;
-    uint32_t spawn;
-    uint32_t send;
-    uint32_t btab;
-};
+/* NO CONTEXT. struct sis_spawn held five addresses: three are
+ * $18E6C's own operands - sis_dlist, sis_olist and sis_idmap -
+ * and TWO WERE NEVER ADDRESSES, the queue and olist bounds the
+ * ROM computes with `lea (0x1f,A2)` and `lea (0x1b2,A4)` off
+ * bases it already holds. Carrying a derived bound as its own
+ * field lets a caller set one without the other. See slots.c.
+ *
+ * `ext` rode here too, first as a `struct sis_hitbox` - a
+ * second port of $1B12A - and then as struct sis_ext_tables. */
 
 /* Spawn-record insert: build the box for a flavor and index,
  * then queue the spawn slot at the first overlapping or empty
  * entry (FUN_00018e6c). A full scan or a full table does
  * nothing. */
-void sis_spawnrec(int a, int b, const struct sis_spawn *t);
+void sis_spawnrec(int a, int b);
 
 /* Marble placer (FUN_00015a12): walk the level pointer
  * table at the level index; for each entry straddling the
@@ -1955,7 +1954,8 @@ struct sis_marbplace {
     uint32_t free_tab;
     uint32_t marb_base;
     const struct sis_respawn *rsp;
-    const struct sis_spawn *spawn;
+    /* No `spawn`: sis_spawnrec takes the type and the index and
+     * nothing else - see slots.h. */
 };
 
 /* THE CLASS PAIR IS AN ARGUMENT, NOT WIRING. $15A12 reads it off

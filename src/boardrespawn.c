@@ -117,12 +117,7 @@ const struct sis_respawn sis_board_respawn = {
                         * in a different spelling; src/slots.c names
                         * them itself now and sis_pubreq takes only a
                         * slot. */
-                       .spawn = {
-                                 .q = 0x4003BCu,
-                                 .qend = 0x4003DBu,
-                                 .spawn = 0x4001DCu,
-                                 .send = 0x40038Eu,
-                                 .btab = 0x1F0E2u}},
+                       },
                        /* .rec named the same four cells as
                         * literals - $400974 at $12F7E, $40075C at
                         * $12FA4, $4003BC at $18F52 and $1F0E2 at

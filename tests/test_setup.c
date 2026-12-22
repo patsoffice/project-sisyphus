@@ -208,9 +208,15 @@ static void base_mem(uint16_t state)
     /* sis_recctl's four cells, also past MEM_IMAGE_SIZE and so also
      * survivors of the clear above. */
     memset(mem_image + SIS_PUBREQ_CELLS_ADDR, 0, 0x20u);
-    memset(mem_image + SIS_IDMAP_ADDR, 0, 0x40u);
+    memset(mem_image + SIS_IDMAP_ADDR, 0, 0x80u);
     mem_image[SIS_RECCOUNT_ADDR] = 0;
-    memset(mem_image + SIS_DLIST_ADDR, 0, 0x10u);
+    /* THE WHOLE QUEUE AND THE WHOLE OLIST, both past
+     * MEM_IMAGE_SIZE. sis_spawnrec reaches them at their own
+     * addresses now, so a case would otherwise inherit whatever
+     * the one before it planted - and the queue was being cleared
+     * for $10 of its 32 bytes. */
+    memset(mem_image + SIS_DLIST_ADDR, 0, SIS_DLIST_LEN);
+    memset(mem_image + SIS_OLIST_ADDR, 0, SIS_OLIST_LEN);
     sis_list_reset(slots, list);
 }
 
@@ -531,9 +537,12 @@ static int32_t run_foefree(void)
 #define Z_M10 0x3AB4u
 #define Z_M10R 0x3ABCu
 #define Z_M10C 0x3B18u
-#define Z_SQ 0x3B1Cu
-#define Z_SSP 0x3B1Eu
-#define Z_BT 0x3B2Au
+/* sis_dlist and sis_idmap, where $18E7C and $18EB8 read them.
+ * These were $3B1C and $3B2A. */
+#define Z_SQ SIS_DLIST_ADDR
+/* sis_olist, where $18E82 reads it. This was $3B1E. */
+#define Z_SSP SIS_OLIST_ADDR
+#define Z_BT SIS_IDMAP_ADDR
 /* Everything from Z_KE down is EVEN. 225d6b0 moved Z_KT1 off an odd
  * address but the chain after it kept its old offsets, and the port
  * reads several of these as longs - Z_SEQ is stored into a record at
@@ -562,13 +571,11 @@ static int32_t run_foefree(void)
 static struct sis_150d0 pack150;
 static struct sis_sight sight;
 static struct sis_respawn rsp;
-static struct sis_spawn spawn;
 
 static void base_foeplace(void)
 {
     base_mem(1);
     memset(&rsp, 0, sizeof rsp);
-    memset(&spawn, 0, sizeof spawn);
     memset(&pack150, 0, sizeof pack150);
     memset(&sight, 0, sizeof sight);
     rsp.g690 = Z_DISP + 0x10u;
@@ -599,11 +606,6 @@ static void base_foeplace(void)
     put16(mem_image, SIS_RAM_45C_ADDR, Z_VAR);
     /* No publish cells: dchain_pkpack reaches all three absolutely. */
     pack150.sight = &sight;
-    spawn.q = Z_SQ;
-    spawn.qend = Z_SQ + 3u;
-    spawn.spawn = Z_SSP;
-    spawn.send = Z_SSP + 0x0Eu;
-    spawn.btab = Z_BT;
     put32(mem_image, Z_LVL, Z_LV0);
     mem_image[Z_PTR] = 0x11;
     mem_image[Z_PTR + 1u] = 0x00;
@@ -621,7 +623,6 @@ static void base_foeplace(void)
     put32(mem_image, Z_M10R + 0x58u, Z_M10C);
     put32(mem_image, Z_M10C, 0xFFFFFFFFul);
     mem_image[Z_SQ] = 0xFF;
-    mem_image[Z_KQ] = 0xFF;
 }
 
 static void put_foe_entry(uint32_t e, unsigned int b0, unsigned int b1,
@@ -647,7 +648,6 @@ static void run_foeplace(int c1, int c2)
     t.seq_addr = Z_SEQ;
     t.rsp = &rsp;
     t.pack = &pack150;
-    t.spawn = &spawn;
     t.unq = Z_KQ;
     t.unt1 = Z_KT1;
     sis_foeplace(c1, c2, &t);
@@ -844,9 +844,12 @@ static void run_1778(void)
 #define P_SPX 0x37EEu
 #define P_M8 0x37FCu
 #define P_M8R 0x3800u
-#define P_SQ 0x381Au
-#define P_SSP 0x381Eu
-#define P_BT 0x383Au
+/* sis_dlist and sis_idmap, where $18E7C and $18EB8 read them.
+ * These were $381A and $383A. */
+#define P_SQ SIS_DLIST_ADDR
+/* sis_olist, where $18E82 reads it. This was $381E. */
+#define P_SSP SIS_OLIST_ADDR
+#define P_BT SIS_IDMAP_ADDR
 /* A record base: the box occupies +2 through +$D, so this must
  * leave $0E bytes before P_KQ. */
 #define P_BX 0x3844u
@@ -855,13 +858,11 @@ static void run_1778(void)
 #define P_KE 0x385Eu
 
 static struct sis_respawn rsp;
-static struct sis_spawn spawn;
 
 static void base_place(void)
 {
     base_mem(1);
     memset(&rsp, 0, sizeof rsp);
-    memset(&spawn, 0, sizeof spawn);
     rsp.g690 = P_DISP + 0x10u;
     rsp.g692 = P_DISP + 0x12u;
     rsp.g694 = P_DISP + 0x14u;
@@ -881,11 +882,6 @@ static void base_place(void)
     rsp.stp0 = P_STP;
     rsp.stp1 = P_STP;
     rsp.extb = P_OUT;
-    spawn.q = P_SQ;
-    spawn.qend = P_SQ + 3u;
-    spawn.spawn = P_SSP;
-    spawn.send = P_SSP + 2u * 0x0Eu;
-    spawn.btab = P_BT;
     /* THE KILL CONTEXT IS GONE ENTIRELY. `.clear = 1; .grant = 0`
      * stood here and WAS RIGHT - it is what $15BAC pushes - and they
      * became arguments, which is where the board had been losing them.
@@ -929,7 +925,7 @@ static void base_overlap(void)
     put16(mem_image, P_BX + 12u, 0x47);
 }
 
-static void run_place(int c1, int c2, int full)
+static void run_place(int c1, int c2)
 {
     struct sis_marbplace t;
 
@@ -945,11 +941,6 @@ static void run_place(int c1, int c2, int full)
      * this fixture to pass, which is the point: the fields are gone and
      * the writes are the ROM's literals. */
     t.rsp = &rsp;
-    t.spawn = &spawn;
-    if (full)
-        spawn.send = P_SSP;
-    else
-        spawn.send = P_SSP + 2u * 0x0Eu;
     sis_marbplace(c1, c2, &t);
 }
 
@@ -2020,10 +2011,13 @@ static void check_region(const char *label, uint32_t base,
 #define Q_18H 0x4010u
 #define Q_18BP 0x4050u
 #define Q_18BOX 0x4058u
-#define Q_18BT 0x4064u
-#define Q_SPAWN 0x4088u
+#define Q_18BT SIS_IDMAP_ADDR
+/* sis_olist, where $18E82 reads it. This was $4088. */
+#define Q_SPAWN SIS_OLIST_ADDR
 #define Q_SEND 0x4168u
-#define Q_Q 0x4176u
+/* sis_dlist and sis_idmap, where $18E7C and $18EB8 read them.
+ * These were $4176 and $4064. */
+#define Q_Q SIS_DLIST_ADDR
 #define Q_QPUSH 0x4186u
 #define Q_QPUSHQ 0x418Au
 #define Q_PTR474 0x4192u
@@ -2040,17 +2034,14 @@ static void check_region(const char *label, uint32_t base,
 #define Q_ID 7u
 
 static struct sis_respawn q_rsp_m;
-static struct sis_spawn q_spn_m;
 /* `q_pub_f` and `q_pub_g` STOOD HERE, both struct sis_1bb08. */
 static struct sis_respawn q_rsp_f;
 static struct sis_sight q_sight_f;
 static struct sis_150d0 q_pk_f;
-static struct sis_spawn q_spn_f;
 static struct sis_respawn q_rsp_g;
 /* `q_mv_g` IS GONE with struct sis_acidmove - all four of its fields
  * were callees' own, and the player base and count it staged were
  * already the real cells. */
-static struct sis_spawn q_spn_g;
 /* No q_foe_s: sis_18ffa never read the `foe` member it filled, so the
  * eight addresses it staged went nowhere. The three TABLES it named are
  * still staged below at Q_18T0/Q_18T1/Q_18T2 - which are the real
@@ -2060,7 +2051,6 @@ static struct sis_spawn q_spn_g;
 /* No q_pub_s: sis_199d6 reaches the display pair and the height word
  * absolutely, so struct sis_199d6 is gone and there is nothing to
  * stage. The height word is staged at SIS_H97E_ADDR with the rest. */
-static struct sis_spawn q_spn_s;
 
 static void base_qcy(void)
 {
@@ -2083,14 +2073,10 @@ static void base_qcy(void)
 
     base_mem(1);
     memset(&q_rsp_m, 0, sizeof q_rsp_m);
-    memset(&q_spn_m, 0, sizeof q_spn_m);
     memset(&q_rsp_f, 0, sizeof q_rsp_f);
     memset(&q_sight_f, 0, sizeof q_sight_f);
     memset(&q_pk_f, 0, sizeof q_pk_f);
-    memset(&q_spn_f, 0, sizeof q_spn_f);
     memset(&q_rsp_g, 0, sizeof q_rsp_g);
-    memset(&q_spn_g, 0, sizeof q_spn_g);
-    memset(&q_spn_s, 0, sizeof q_spn_s);
     q_rsp_m.g690 = P_DISP + 0x10u;
     q_rsp_m.g692 = P_DISP + 0x12u;
     q_rsp_m.g694 = P_DISP + 0x14u;
@@ -2110,11 +2096,6 @@ static void base_qcy(void)
     q_rsp_m.stp0 = P_STP;
     q_rsp_m.stp1 = P_STP;
     q_rsp_m.extb = P_OUT;
-    q_spn_m.q = P_SQ;
-    q_spn_m.qend = P_SQ + 3u;
-    q_spn_m.spawn = P_SSP;
-    q_spn_m.send = P_SSP + 2u * 0x0Eu;
-    q_spn_m.btab = P_BT;
     /* Same as the P-image above: 1, 0 moved to the call, and the rest
      * of struct sis_kill followed it out of existence. */
     q_rsp_f.g690 = Z_DISP + 0x10u;
@@ -2142,23 +2123,8 @@ static void base_qcy(void)
     put16(mem_image, SIS_RAM_45C_ADDR, Z_VAR);
     /* No publish cells: dchain_pkpack reaches all three absolutely. */
     q_pk_f.sight = &q_sight_f;
-    q_spn_f.q = Z_SQ;
-    q_spn_f.qend = Z_SQ + 3u;
-    q_spn_f.spawn = Z_SSP;
-    q_spn_f.send = Z_SSP + 0x0Eu;
-    q_spn_f.btab = Z_BT;
     q_rsp_g = q_rsp_f;
     /* No pack: sis_1778e reaches its three cells absolutely now. */
-    q_spn_g.q = Q_Q;
-    q_spn_g.qend = Q_QPUSH;
-    q_spn_g.spawn = Q_SPAWN;
-    q_spn_g.send = Q_SEND;
-    q_spn_g.btab = Q_18BT;
-    q_spn_s.q = Q_Q;
-    q_spn_s.qend = Q_QPUSH;
-    q_spn_s.spawn = Q_SPAWN;
-    q_spn_s.send = Q_SEND;
-    q_spn_s.btab = Q_18BT;
     put32(mem_image, P_LVL, P_LV0);
     put32(mem_image, P_LVL + 4u, P_LV0);
     put32(mem_image, P_PIB, P_PI);
@@ -2186,7 +2152,6 @@ static void base_qcy(void)
     put32(mem_image, Z_M10R + 0x58u, Z_M10C);
     put32(mem_image, Z_M10C, 0xFFFFFFFFul);
     mem_image[Z_SQ] = 0xFF;
-    mem_image[Z_KQ] = 0xFF;
     for (k = 0; k < H_N; k++)
         put32(mem_image,
               D_PTAB + (uint32_t)k * 4u,
@@ -2292,7 +2257,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
      * sis_144e4 computes the pair and now passes it, where before
      * only this fixture ever filled the context fields. */
     t.marb.rsp = &q_rsp_m;
-    t.marb.spawn = &q_spn_m;
     t.foe.lvl_tab = Z_LVL;
     t.foe.lvl_idx = Q_LVL;
     t.foe.free_tab = J_TAB;
@@ -2300,7 +2264,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.foe.seq_addr = Z_SEQ;
     t.foe.rsp = &q_rsp_f;
     t.foe.pack = &q_pk_f;
-    t.foe.spawn = &q_spn_f;
     t.foe.unq = Z_KQ;
     t.foe.unt1 = Z_KT1;
     t.acid.rec = Y_BASE;
@@ -2312,7 +2275,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.acid.t6a = Q_GTERM;
     t.acid.t82 = Q_GTERM;
     t.acid.ground = &q_rsp_g;
-    t.acid.spawn = &q_spn_g;
     t.acid.unq = Q_GQ;
     t.acid.unt1 = Q_GT1;
     /* .drive is gone with sis_transplant's context; only the level
@@ -2322,7 +2284,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.seed.rec = Q_18R;
     t.seed.randcell = Q_GRAND;
     /* No `.foe`: sis_18ffa never read that member. */
-    t.seed.spawn = q_spn_s;
     sis_host_image = mem_image;
     t.clear.base_addr = N_REC;
     t.qpush_qc = Q_QPUSH;
@@ -3475,8 +3436,7 @@ int main(void)
     mem_image[V_BASE + 0x19u] = 0;
     mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
     mem_image[P_SQ] = 0xFF;
-    mem_image[P_KQ] = 0xFF;
-    run_place(0x16, 0x10, 0);
+    run_place(0x16, 0x10);
     check((get32(mem_image, V_BASE + V_STRIDE + 0x6Eu) == P_PTR), "p0 hold");
     check((get16(mem_image, V_BASE + V_STRIDE + 0x76u) == 0x10), "p0 class");
     check((get32(mem_image, V_BASE + V_STRIDE + 0x0Cu) == 0x240000ul), "p0 pos");
@@ -3500,8 +3460,7 @@ int main(void)
     mem_image[P_LV0] = 0xFF;
     base_marb(0, 0);
     mem_image[P_SQ] = 0xFF;
-    mem_image[P_KQ] = 0xFF;
-    run_place(0x16, 0x10, 0);
+    run_place(0x16, 0x10);
     check((mem_image[V_BASE + 0x18] == 0), "p1 dead0");
     check((mem_image[V_BASE + V_STRIDE + 0x18u] == 0), "p1 dead1");
     check((mem_image[P_SSP] == 0), "p1 spawn");
@@ -3521,7 +3480,7 @@ int main(void)
     put32(mem_image, P_KT1, P_KE);
     mem_image[P_KE] = 2;
     mem_image[P_KE + 1u] = 5;
-    run_place(0x16, 0x10, 0);
+    run_place(0x16, 0x10);
     check((mem_image[V_BASE + 0x18] == 0), "p2 cleared");
     check((mem_image[P_KE] == 0), "p2 entry");
     check((mem_image[P_KQ] == 0xFF), "p2 queue");
@@ -3537,8 +3496,7 @@ int main(void)
     put16(mem_image, V_BASE + 0x76u, 0x77);
     put16(mem_image, V_BASE + V_STRIDE + 0x76u, 0x77);
     mem_image[P_SQ] = 0xFF;
-    mem_image[P_KQ] = 0xFF;
-    run_place(0x16, 0x10, 0);
+    run_place(0x16, 0x10);
     check((mem_image[V_BASE + 0x18] == 1), "p3 kept");
     check((mem_image[V_BASE + V_STRIDE + 0x18u] == 0), "p3 free");
     check((mem_image[P_SSP] == 0), "p3 noplant");
@@ -3549,8 +3507,7 @@ int main(void)
     put_place(P_LV0, 0x10, 0x15, P_PTR, 0x07);
     base_marb(0, 0);
     mem_image[P_SQ] = 0xFF;
-    mem_image[P_KQ] = 0xFF;
-    run_place(0x7F, 0x7E, 0);
+    run_place(0x7F, 0x7E);
     check((mem_image[V_BASE + 0x18] == 0), "p4 dead0");
     check((mem_image[V_BASE + V_STRIDE + 0x18u] == 0), "p4 dead1");
     check((mem_image[P_SSP] == 0), "p4 noplant");
@@ -3568,8 +3525,7 @@ int main(void)
     put16(mem_image, V_BASE + V_STRIDE + 0x76u, 0x77);
     mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
     mem_image[P_SQ] = 0xFF;
-    mem_image[P_KQ] = 0xFF;
-    run_place(0x16, 0x10, 0);
+    run_place(0x16, 0x10);
     check((get32(mem_image, V_BASE + V_STRIDE + 0x6Eu) == P_PTR2), "p5 hold");
     check((get32(mem_image, V_BASE + V_STRIDE + 0x0Cu) == 0x340000ul), "p5 pos");
     check((get16(mem_image, V_BASE + V_STRIDE + 0x78u) == 0x15), "p5 bound");
@@ -3587,10 +3543,22 @@ int main(void)
     mem_image[V_BASE + 0x19u] = 0;
     mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
     mem_image[P_SQ] = 0xFF;
-    mem_image[P_KQ] = 0xFF;
-    run_place(0x16, 0x10, 1);
+    /* A FULL OLIST, which is what this case is about. It used to be
+     * expressed by setting `spawn.send` to the base so the array had
+     * no entries at all - a bound the ROM COMPUTES with `lea
+     * (0x1b2,A4)`, so no machine can have it. All 31 records carry a
+     * type byte here, which is the only way the scan runs out. */
+    {
+        unsigned int k;
+
+        for (k = 0; k < SIS_OLIST_LEN / 0x0Eu; k++)
+            mem_image[SIS_OLIST_ADDR + k * 0x0Eu] = 0x2C;
+    }
+    run_place(0x16, 0x10);
     check((mem_image[V_BASE + V_STRIDE + 0x18u] == 1), "p6 live");
-    check((mem_image[P_SSP] == 0), "p6 spawn");
+    /* UNCHANGED, not zero: a dropped spawn leaves the record the
+     * fill put there. */
+    check((mem_image[P_SSP] == 0x2C), "p6 spawn");
     check((mem_image[P_SQ] == 0xFF), "p6 queue");
 
     /* P7: overlap stops, insert shifts */
@@ -3606,8 +3574,10 @@ int main(void)
     mem_image[P_SQ + 1u] = 0xFF;
     base_overlap();
     mem_image[P_SSP] = 9;
-    mem_image[P_KQ] = 0xFF;
-    run_place(0x16, 0x10, 0);
+    /* NO SECOND QUEUE WRITE. P_KQ is SIS_DLIST_ADDR and so is
+     * P_SQ now, so `mem_image[P_KQ] = 0xFF` stood here setting the
+     * byte the two lines above had just staged. */
+    run_place(0x16, 0x10);
     check((mem_image[P_SQ] == 1), "p7 slot");
     check((mem_image[P_SQ + 1u] == 0), "p7 kept");
     check((mem_image[P_SSP] == 9), "p7 held");
@@ -3627,9 +3597,8 @@ int main(void)
     mem_image[P_SQ + 1u] = 1;
     put32(mem_image, P_BT, P_M8R);
     put32(mem_image, P_BT + 4u, P_M8R);
-    spawn.qend = P_SQ + 2u;
-    mem_image[P_KQ] = 0xFF;
-    run_place(0x16, 0x10, 0);
+    /* No second queue write: see P7. */
+    run_place(0x16, 0x10);
     check((mem_image[P_SQ] == 0), "p8 q0");
     check((mem_image[P_SQ + 1u] == 1), "p8 q1");
     check((mem_image[P_SSP] == 0), "p8 spawn");
@@ -4710,7 +4679,14 @@ int main(void)
         check((mem[V_BASE + V_STRIDE + 0x18u] == 1), "q0 live");
         check((mem[V_BASE + 0x18] == 0), "q0 swept");
         check((mem[P_KE] == 0), "q0 kentry");
-        check((mem[P_KQ] == 0xFF), "q0 kqueue");
+        /* THE PLANTED SLOT, not the terminator. P_KQ and P_SQ are
+         * one cell - the kill sweep reads the queue absolutely and
+         * sis_spawnrec no longer takes it as a field - so the byte
+         * this case staged as $FF is the byte $18F3C writes the
+         * slot index into, `move.b D1b,(A3)`. The marble plants at
+         * record 0, so the index is 0. It read $FF while the two
+         * queues were two addresses. */
+        check((mem[P_KQ] == 0), "q0 kqueue");
         check((mem[P_SSP] == 2), "q0 spawn");
         check((mem[P_SSP + 1u] == 1), "q0 spawn slot");
         check((mem[J_BASE + 0x18] == 0), "q0 foe");
@@ -4745,7 +4721,6 @@ int main(void)
         mem_image[V_BASE + 0x19u] = 5;
         mem_image[V_BASE + V_STRIDE + 0x19u] = 1;
         mem_image[P_SQ] = 0xFF;
-        mem_image[P_KQ] = 0xFF;
         put32(mem_image, Z_LVL + 3u * 4u, Q_GTERM);
         put32(mem_image, J_TAB, J_BASE);
         put32(mem_image, J_TAB + 4u, J_BASE + J_STRIDE);
@@ -4836,7 +4811,6 @@ int main(void)
         mem_image[V_BASE + 0x18u] = 0;
         mem_image[V_BASE + V_STRIDE + 0x18u] = 0;
         mem_image[P_SQ] = 0xFF;
-        mem_image[P_KQ] = 0xFF;
         put32(mem_image, Z_LVL + 4u * 4u, Q_GTERM);
         put32(mem_image, J_TAB, J_BASE);
         put32(mem_image, J_TAB + 4u, J_BASE + J_STRIDE);
@@ -4928,7 +4902,6 @@ int main(void)
         mem_image[V_BASE + 0x18u] = 0;
         mem_image[V_BASE + V_STRIDE + 0x18u] = 0;
         mem_image[P_SQ] = 0xFF;
-        mem_image[P_KQ] = 0xFF;
         put32(mem_image, Z_LVL + 4u * 4u, Q_GTERM);
         put32(mem_image, J_TAB, J_BASE);
         put32(mem_image, J_TAB + 4u, J_BASE + J_STRIDE);
@@ -4992,7 +4965,6 @@ int main(void)
         mem_image[V_BASE + 0x18u] = 1;
         mem_image[V_BASE + V_STRIDE + 0x18u] = 0;
         mem_image[P_SQ] = 0xFF;
-        mem_image[P_KQ] = 0xFF;
         put32(mem_image, Z_LVL + 3u * 4u, Q_GTERM);
         put32(mem_image, J_TAB, J_BASE);
         put32(mem_image, J_TAB + 4u, J_BASE + J_STRIDE);

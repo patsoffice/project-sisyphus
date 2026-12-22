@@ -49,12 +49,8 @@ const struct sis_19baa board_19baa = {
         /* $19E4A, $19E50 and $19E70's three cells are gone: the
          * display pair and the scroll reference, reached absolutely. */
         .e42 = {.sight = &sis_board_sight},
-        .spawn = {
-                  .q = 0x4003BCu, /* $18F52 hardcoded queue */
-                  .qend = 0x4003DBu,
-                  .spawn = 0x4001DCu,
-                  .send = 0x40038Eu,
-                  .btab = 0x1F0E2u}, /* $18F70 entry table */
+        /* `.spawn` STOOD HERE with five addresses, three of them
+         * $18E6C's own operands and two bounds it computes. */
         .dis = 0x4003B8u, /* $158AC disable word */
         /* Board-owned stand-in; ROM calls $23C directly. */
         .latch = SIS_SND_LATCH_ADDR,

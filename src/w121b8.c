@@ -249,8 +249,7 @@ void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
                                 *SIS_AT(rec + 10u) = 1;
                             sis_textpos((struct sis_hud_rec *)SIS_AT(rec));
                             sis_spawnrec(0x2A,
-                                         (int)(int8_t)at_b(slot + 0x19u),
-                                         &d->spn);
+                                         (int)(int8_t)at_b(slot + 0x19u));
                         }
                         if (s6 >= 0)
                             s6 = (int16_t)((uint16_t)s6 >> 2u);

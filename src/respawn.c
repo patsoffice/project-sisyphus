@@ -849,7 +849,7 @@ void sis_18cd2(int count, int flavor, const struct sis_18cd2 *t)
         } else {
             at_put16(rec + 8u, (uint16_t)((uint16_t)flavor << 11));
         }
-        sis_spawnrec(0x2C, i, &t->spawn);
+        sis_spawnrec(0x2C, i);
         rec += 10u;
     }
     at_put16(t->randst, state);

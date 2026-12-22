@@ -396,11 +396,16 @@ static void dbase(void)
 #define NM1418 SIS_EXTAB_T789_ADDR
 #define NHREC18 0x1408u
 #define NBP18 0x1428u
-#define NQ18 0x1430u
-#define NQEND18 0x1440u
-#define NBTAB18 0x1448u
+/* sis_dlist, its computed bound and sis_idmap, where $18E7C,
+ * $18EA4 and $18EB8 reach them. These were $1430, $1440 and
+ * $1448 - and $1440 is sixteen past $1430, where the machine's
+ * bound is thirty-one. */
+#define NQ18 SIS_DLIST_ADDR
+#define NQEND18 (SIS_DLIST_ADDR + SIS_DLIST_LEN - 1u)
+#define NBTAB18 SIS_IDMAP_ADDR
 #define NBOX18 0x1470u
-#define NSPAWN18 0x1480u
+/* sis_olist, where $18E82 reads it. This was $1480. */
+#define NSPAWN18 SIS_OLIST_ADDR
 #define NSEND18 0x1500u
 
 static uint32_t get32(uint32_t off)
@@ -613,11 +618,6 @@ static void base18ffa(struct sis_18ffa *t)
      * itself. struct sis_foe is gone; the tables it named are reached
      * absolutely by the callees that own them. */
     /* No `pub`: sis_199d6 reaches all three absolutely. */
-    t->spawn.q = NQ18;
-    t->spawn.qend = NQEND18;
-    t->spawn.spawn = NSPAWN18;
-    t->spawn.send = NSEND18;
-    t->spawn.btab = NBTAB18;
 }
 
 int main(void)
@@ -1324,8 +1324,6 @@ int main(void)
         for (i = 0; i < (unsigned int)sizeof(t); i++)
             ((uint8_t *)&t)[i] = 0;
         t.e42 = make_19e42();
-        t.spawn.q = EQ;
-        t.spawn.qend = EQEND;
         t.dis = EDIS;
         t.latch = ELATCH;
         t.pairs = EPAIRS;

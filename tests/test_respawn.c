@@ -916,10 +916,13 @@ static void v_wind_ground(void)
 #define A_PTAB0 0x2300u
 #define A_PTAB1 0x2360u
 #define A_RANDST 0x2400u
-#define A_QTAB 0x2420u
-#define A_QEND 0x243Cu
-#define A_BTAB 0x2440u
-#define A_SPAWN 0x2480u
+/* sis_dlist, its computed bound and sis_idmap, where $18E7C,
+ * $18EA4 and $18EB8 reach them. These were $2420, $243C and $2440. */
+#define A_QTAB SIS_DLIST_ADDR
+#define A_QEND (SIS_DLIST_ADDR + SIS_DLIST_LEN - 1u)
+#define A_BTAB SIS_IDMAP_ADDR
+/* sis_olist, where $18E82 reads it. This was $2480. */
+#define A_SPAWN SIS_OLIST_ADDR
 #define A_SEND 0x2580u
 #define A_SCR 0x2600u
 #define A_COUNT 0x2B43u
@@ -933,11 +936,6 @@ static void atl_scat_init(struct sis_18cd2 *t)
     t->ptab0 = A_PTAB0;
     t->ptab1 = A_PTAB1;
     t->count = A_COUNT;
-    t->spawn.q = A_QTAB;
-    t->spawn.qend = A_QEND;
-    t->spawn.spawn = A_SPAWN;
-    t->spawn.send = A_SEND;
-    t->spawn.btab = A_BTAB;
 }
 
 /* PRNG scatter plus the queue/table drop arms. */
@@ -997,7 +995,7 @@ static void v_scatter(void)
     atl_scat_init(&t);
     for (i = 0; i < 0x1C; i++)
         mem[A_QTAB + i] = 1;
-    sis_spawnrec(0x2C, 7, &t.spawn);
+    sis_spawnrec(0x2C, 7);
     check(mem[A_SPAWN] == 0, "e1 kept");
 
     /* E2: full table drops the spawn; the stride leaves
@@ -1005,9 +1003,13 @@ static void v_scatter(void)
     fresh();
     atl_scat_init(&t);
     mem[A_QTAB] = 0xFF;
-    for (i = 0; i < 0x100; i++)
+    /* THE WHOLE OLIST: 434 bytes, 31 records on a $0E stride.
+     * $100 filled only nineteen of them and left the twentieth
+     * free, which was enough while the fixture also set the end
+     * bound - and the ROM computes that bound. */
+    for (i = 0; i < SIS_OLIST_LEN; i++)
         mem[A_SPAWN + i] = 1;
-    sis_spawnrec(0x2C, 7, &t.spawn);
+    sis_spawnrec(0x2C, 7);
     check(mem[A_QTAB] == 0xFF, "e2 kept");
 }
 
@@ -1056,7 +1058,6 @@ static void v_scatter(void)
  * `h_pub_g` STOOD HERE, a struct sis_1bb08: sis_1bb08 takes a record
  * and nothing else. */
 static struct sis_respawn h_rsp_g;
-static struct sis_spawn h_spawn_g;
 
 static void base17346(struct sis_17346 *t)
 {
@@ -1129,12 +1130,6 @@ static void base17346(struct sis_17346 *t)
      * absolutes. Nothing to stage. */
     /* No pack: sis_1778e reaches the display pair and the height word
      * absolutely now, so there is nothing here to point it at. */
-    h_spawn_g.q = A_QTAB;
-    h_spawn_g.qend = A_QEND;
-    h_spawn_g.spawn = A_SPAWN;
-    h_spawn_g.send = A_SEND;
-    h_spawn_g.btab = H_BTAB;
-    t->spawn = &h_spawn_g;
     t->unq = Q3BC;
     t->unt1 = T1E2;
 }

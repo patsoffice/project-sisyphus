@@ -689,8 +689,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                 for (j = 0; j < 5u; j++)
                     at_put16(s + SIS_MARBLE_AT(sight[j].value), 0);
                 sis_rscroll((struct sis_scroll_rec *)(SIS_AT(s)), 0);
-                sis_spawnrec(2, (int)(int8_t)at_b(s + SIS_REC_AT(index)),
-                             t->spawn);
+                sis_spawnrec(2, (int)(int8_t)at_b(s + SIS_REC_AT(index)));
             }
         }
         e += SIS_SPAWN_STRIDE;
@@ -3808,7 +3807,25 @@ void sis_spawn3(const struct sis_spawn3 *t)
  * same thing and compile to the ROM's own absolute moves. The only
  * reader that already knew this was the sis_boxover call, which was
  * forming SIS_AT itself while everything around it threaded a base. */
-void sis_spawnrec(int a, int b, const struct sis_spawn *t)
+/* AND NOW NO CONTEXT. The five addresses were three operands and two
+ * bounds the ROM never holds at all:
+ *
+ *   q      $4003BC   `movea.l #0x4003bc,A2` at $18E7C - sis_dlist
+ *   spawn  $4001DC   `movea.l #0x4001dc,A4` at $18E82 - sis_olist
+ *   btab   $1F0E2    `movea.l #0x1f0e2,A0`  at $18EB8 - sis_idmap
+ *   qend   $4003DB   `lea (0x1f,A2),A0` at $18EA4 and $18ED4
+ *   send   $40038E   `lea (0x1b2,A4),A0` at $18EE6 and $18EF6
+ *
+ * THE LAST TWO WERE DERIVED, which is why they are the interesting
+ * half: a bound the ROM computes from a base it already has was being
+ * carried as a second field, so a caller could set one without the
+ * other. $1F is SIS_DLIST_LEN less one and $1B2 is 31 * $0E, the
+ * olist's own 434 bytes - both are the array's length, not a place. */
+#define SPN_QUEUE SIS_DLIST_ADDR
+#define SPN_QEND (SIS_DLIST_ADDR + SIS_DLIST_LEN - 1u)
+#define SPN_OEND (SIS_OLIST_ADDR + SIS_OLIST_LEN)
+
+void sis_spawnrec(int a, int b)
 {
     /* A LOCAL, THE WAY $18E6C KEEPS IT. `link.w A6,-0xe` opens
      * fourteen bytes, which is this struct exactly, and $18E90 pushes
@@ -3823,39 +3840,39 @@ void sis_spawnrec(int a, int b, const struct sis_spawn *t)
      * is what needed the -Wcast-align pragma that used to sit here; a
      * declared object is aligned by construction. */
     struct sis_extent_head box;
-    uint32_t q = t->q;
+    uint32_t q = SPN_QUEUE;
 
     box.type = (uint8_t)a;
     box.index = (uint8_t)b;
     sis_extents(&box);
-    while (q < t->qend && (int8_t)at_b(q) != -1 &&
+    while (q < SPN_QEND && (int8_t)at_b(q) != -1 &&
            sis_boxover(
-                       SIS_AT(at_u32(t->btab +
+                       SIS_AT(at_u32(SIS_IDMAP_ADDR +
                                      (uint32_t)(int8_t)at_b(q) * 4u)),
                        (const uint8_t *)&box) == 0)
         q++;
-    if (q >= t->qend)
+    if (q >= SPN_QEND)
         return;
     {
-        uint32_t s = t->spawn;
+        uint32_t s = SIS_OLIST_ADDR;
         uint32_t n = 0;
 
-        while (s < t->send && at_b(s) != 0) {
+        while (s < SPN_OEND && at_b(s) != 0) {
             s += 0x0Eu;
             n++;
         }
-        if (s >= t->send)
+        if (s >= SPN_OEND)
             return;
         *SIS_AT(s) = (uint8_t)a;
         *SIS_AT(s + 1u) = (uint8_t)b;
         if ((int8_t)at_b(q) != -1) {
             uint32_t p = q;
 
-            while (p < t->qend && (int8_t)at_b(p) != -1)
+            while (p < SPN_QEND && (int8_t)at_b(p) != -1)
                 p++;
             p--;
             while (p >= q) {
-                if (p < t->qend - 1u)
+                if (p < SPN_QEND - 1u)
                     *SIS_AT(p + 1u) = at_b(p);
                 if (p == q)
                     break;
@@ -4522,7 +4539,7 @@ static int wave_rec(struct sis_row_rec *r, int i,
         if (w <= 0) {
             wr_be32(r->seq_cur, t->seq0);
             wr_be16(r->timer, 0xFFFFu);
-            sis_spawnrec(0x29, (int)(int16_t)(int8_t)r->id, t->spawn);
+            sis_spawnrec(0x29, (int)(int16_t)(int8_t)r->id);
             fired = i < 0x0C ? 0 : (i < 0x18 ? 1 : 2);
             sis_18972(r);
         }
