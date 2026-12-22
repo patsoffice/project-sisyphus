@@ -601,6 +601,46 @@ struct sis_respawn_pt {
 
 SIS_CT_ASSERT(sizeof(struct sis_respawn_pt) == 4);
 
+/* ONE ANIMATION FRAME, $C bytes of ROM, reached through a script.
+ *
+ * A script is an array of longs, each either $FFFFFFFF or the address
+ * of one of these, and a record's cursor walks it. $20C14, which the
+ * four hammers on level 4 all carry, opens with the terminator and
+ * then runs $21A6A, $21A8E and $21A9A three times over.
+ *
+ * THE BOX AT +$4 IS VERIFIED BY THE ARITHMETIC THAT READS IT, not by
+ * its looks. The hammer frame at $21A6A holds `fc fc 08 08`, an
+ * origin of (-4, -4) and a size of 8 by 8, and $29CCE's $0C arm turns
+ * those four bytes into x in [-7, 7) and y in [-7, 7): the sprite's
+ * own box grown by the marble's radius, measured in deltas from the
+ * record to the marble. $175C8's acid walk reads the same four bytes
+ * and substitutes (-2, -2) and 12 by 12 when the entry is the
+ * terminator. All four are SIGNED, because both readers sign extend
+ * them: widths come from the instructions, not from the fact that a
+ * size is usually positive.
+ *
+ * +$0 THROUGH +$3 ARE NOT ESTABLISHED. They are two signed and two
+ * small unsigned bytes ($21A6A has `fb fe 02 02`, $21386 `f0 fe 04
+ * 04`) and no ported routine reads them, because the sprite drawing
+ * is still Atari's. A name for them here would be a guess.
+ *
+ * +$8 IS A ROM ADDRESS and nothing more is claimed: $21A6A's is
+ * $2993C. What lives there is not established either. */
+struct sis_frame {
+    uint8_t unk_0;          /* +$0  read signed by the ROM, unread here */
+    uint8_t unk_1;          /* +$1 */
+    uint8_t unk_2;          /* +$2 */
+    uint8_t unk_3;          /* +$3 */
+    int8_t box_x;           /* +$4  box origin, record-relative */
+    int8_t box_y;           /* +$5 */
+    int8_t box_w;           /* +$6  box size */
+    int8_t box_h;           /* +$7 */
+    uint8_t data[4];        /* +$8  a ROM address */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_frame, box_x) == 0x04);
+SIS_CT_ASSERT(sizeof(struct sis_frame) == 0x0C);
+
 /* A PLANE, and $1CD00 is the only reader. sis_planetab holds one
  * pointer per group and the groups are arrays of these on a $10
  * stride, walked until the terminator bit in the first word.

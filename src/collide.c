@@ -151,17 +151,21 @@ int sis_bc88(struct sis_marble_rec *rec,
     int16_t pub_y = (int16_t)rd_be16(CL_DISP->pub.pub_y);
     int16_t norm = (int16_t)rd_be16(CL_DISP->pub.norm);
     int rec_is_player = cl_isplayer(rec);
+    /* A POINTER TABLE, NOT A STRIDE. $24AC6 holds exactly four longs:
+     * $400018, $4000FA, $4009A4 and $400A20, so the two player records
+     * and the two marble records, read off the ROM. That mix is why
+     * the routine tests identity against the player bases rather than
+     * carrying a kind flag. An array of longs is what a long's
+     * representation here is an array of, so indexing it is
+     * `cands[i]` and the i * 4 is the compiler's business. */
+    const uint8_t (*cands)[4] =
+        (const uint8_t (*)[4])SIS_AT(SIS_PROXRECS_ADDR);
     int found = 0;
     unsigned int i;
 
     for (i = 0; i < n; i++) {
-        /* A POINTER TABLE, NOT A STRIDE. $24AC6 holds exactly four
-         * longs - $400018, $4000FA, $4009A4 and $400A20 - so the two
-         * player records and the two marble records, read off the ROM.
-         * That mix is why the routine tests identity against the
-         * player bases rather than carrying a kind flag. */
         struct sis_marble_rec *cnd = (struct sis_marble_rec *)
-            SIS_AT(at_u32(SIS_PROXRECS_ADDR + i * 4u));
+            SIS_AT(rd_be32(cands[i]));
         int16_t dx;
         int16_t dy;
         int16_t dz;
@@ -330,11 +334,16 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
     int16_t y2 = cl_wrap((int)mid_y - (int)(int16_t)rd_be16(CL_DISP->pub.save_y));
     int16_t z2 = cl_wrap((int)(int16_t)rd_be16(drv->ground) -
                           (int)(int16_t)rd_be16(CL_DISP->pub.unk_0C));
+    /* ONE POINTER PER GROUP, so the flag byte is an index into an
+     * array of longs rather than a number to multiply by 4. $FF is
+     * the no-group answer and returns before the read. */
+    const uint8_t (*planetab)[4] =
+        (const uint8_t (*)[4])SIS_AT(SIS_PLANETAB_ADDR);
     uint32_t plane_cur;
 
     if ((flag & 0xFFu) == 0xFFu)
         return 0;
-    plane_cur = at_u32(SIS_PLANETAB_ADDR + (flag & 0xFFu) * 4u);
+    plane_cur = rd_be32(planetab[flag & 0xFFu]);
     for (;;) {
         const struct sis_plane_rec *p =
             (const struct sis_plane_rec *)(const void *)SIS_AT(plane_cur);
@@ -684,14 +693,21 @@ void sis_29cce(struct sis_marble_rec *marble,
              * is gone. */
             if (at_u16(SIS_NSLOTS_ADDR) == 2) {
                 int id = 1 - (int)(int8_t)marble->h.index;
-                /* sis_extab_t1, the four type-1 target pointers,
-                 * which $29CCE reaches as the immediate $1EFF6. */
-                uint32_t ent =
-                    at_u32(SIS_EXTAB_T1_ADDR +
-                           (uint32_t)((int32_t)id * 4));
+                /* THE OTHER PLAYER'S RECORD, and the entry is one.
+                 * sis_extab_t1 is the immediate $1EFF6, and it holds
+                 * the same four longs $24AC6 does: $400018, $4000FA,
+                 * $4009A4 and $400A20. An id of 0 or 1 therefore picks
+                 * a PLAYER record, so +$18 and +$58 are not offsets to
+                 * compute, they are status in the shared head and cls,
+                 * the byte saying what that marble last touched. $0A
+                 * is the value $1706C guards against. */
+                const uint8_t (*targets)[4] =
+                    (const uint8_t (*)[4])SIS_AT(SIS_EXTAB_T1_ADDR);
+                const struct sis_player_rec *other =
+                    (const struct sis_player_rec *)
+                    SIS_AT(rd_be32(targets[id]));
 
-                if (at_b(ent + 0x18u) == 1 &&
-                    at_b(ent + 0x58u) == 0x0Au) {
+                if (other->h.status == 1 && other->cls == 0x0Au) {
                     sis_2648c(hd);
                     wr_be32(marble->h.vel_y, 0);
                     wr_be32(marble->h.vel_x, 0);
@@ -761,8 +777,12 @@ void sis_29cce(struct sis_marble_rec *marble,
             break;
         }
         case 0x0C: {
-            uint32_t entry = rd_be32(rec->cursor);
-            uint32_t box = at_u32(entry);
+            /* THE CURSOR POINTS AT A FRAME POINTER, so there are two
+             * reads to get here: the cursor's own value, then the long
+             * it names. The frame is a struct, and the four box bytes
+             * are members of it. */
+            const struct sis_frame *frame = (const struct sis_frame *)
+                SIS_AT(at_u32(rd_be32(rec->cursor)));
             int x_hi;
             int y_hi;
             int x_lo;
@@ -772,12 +792,10 @@ void sis_29cce(struct sis_marble_rec *marble,
 
             if (rec->h.mode == 0)
                 break;
-            x_hi = 3 - (int)(int8_t)at_b(box + 4u);
-            y_hi = 3 - (int)(int8_t)at_b(box + 5u);
-            x_lo = -((int)(int8_t)at_b(box + 4u) +
-                   (int)(int8_t)at_b(box + 6u) + 3);
-            y_lo = -((int)(int8_t)at_b(box + 5u) +
-                    (int)(int8_t)at_b(box + 7u) + 3);
+            x_hi = 3 - (int)frame->box_x;
+            y_hi = 3 - (int)frame->box_y;
+            x_lo = -((int)frame->box_x + (int)frame->box_w + 3);
+            y_lo = -((int)frame->box_y + (int)frame->box_h + 3);
             /* NO BOUNCE ON THIS ONE, and that is the whole of a level-4
              * hang. The LIVE deltas falling outside the hammer's box
              * means the marble is not touching it, so the ROM goes to
@@ -1475,8 +1493,16 @@ void sis_25e7c(struct sis_rec_head *rec, int mode)
      * same table. It arrived here as `d->eef8`, the ONE field of
      * struct sis_121b8's thirty-three that this routine ever read -
      * see the decline note that used to stand in board_rsp.c. */
-    e0 = at_s16(SIS_RESCALE_CURVE_ADDR + u1 * 2u);
-    e1 = at_s16(SIS_RESCALE_CURVE_ADDR + (u1 + 1u) * 2u);
+    /* SIXTEEN WORDS, READ TWO AT A TIME, which is a table lookup with
+     * the gap interpolated: u1 is the entry, k is the eighth of the
+     * way between it and the next, and the result is e0 plus that
+     * fraction of the step. The table is an array of words, so the
+     * index is the index and the * 2 is the compiler's. */
+    const uint8_t (*curve)[2] =
+        (const uint8_t (*)[2])SIS_AT(SIS_RESCALE_CURVE_ADDR);
+
+    e0 = (int16_t)rd_be16(curve[u1]);
+    e1 = (int16_t)rd_be16(curve[u1 + 1u]);
     df = (int32_t)(int16_t)(e1 - e0);
     k = (int32_t)((dist >> 12u) & 0x7u);
     u3s = (int32_t)e0 + (df * k >> 3);
@@ -1611,10 +1637,13 @@ int sis_175c8(struct sis_marble_rec *rec,
                 ext_x = 12;
                 ext_y = 12;
             } else {
-                off_x = (int16_t)(int8_t)at_b(q + 4u);
-                off_y = (int16_t)(int8_t)at_b(q + 5u);
-                ext_x = (int16_t)(int8_t)at_b(q + 6u);
-                ext_y = (int16_t)(int8_t)at_b(q + 7u);
+                const struct sis_frame *frame =
+                    (const struct sis_frame *)SIS_AT(q);
+
+                off_x = (int16_t)frame->box_x;
+                off_y = (int16_t)frame->box_y;
+                ext_x = (int16_t)frame->box_w;
+                ext_y = (int16_t)frame->box_h;
             }
             left = (int)off_x + (int)(int16_t)rd_be16(a->h.pos_x);
             right = left + (int)ext_x;
