@@ -1256,7 +1256,9 @@ int sis_waypick(const struct sis_marble_rec *slot);
  * the CALLER. That cannot be derived from the record, so it is
  * a parameter here rather than a guess; diff_14dec.rhai pins
  * the behavior on the board. */
-void sis_waynear(uint8_t *slot, const uint8_t *mem, uint32_t none);
+/* AN ACTOR RECORD, and no `mem`: the waypoint list at the far end
+ * of way_cur is an absolute pointer on a board. See slots.c. */
+void sis_waynear(struct sis_actor_rec *rec, uint32_t none);
 
 /* Advance the +0x6E record pointer by the indexed byte times
  * six (FUN_000160ae).
@@ -1445,7 +1447,8 @@ void sis_swapvel(struct sis_rec_head *slot);
  * get half right: swapping without negating, or negating
  * without swapping, both pass whenever one axis is zero.
  * $80000000 comes back as itself, as NEG.L leaves it. */
-void sis_turnvel(uint8_t *slot);
+/* The head and nothing else - vel_x and vel_y swapped and negated. */
+void sis_turnvel(struct sis_rec_head *hd);
 
 /* Absolute value with two's-complement wrap on the most
  * negative input, matching the 68010 NEG (FUN_0001b5a6).

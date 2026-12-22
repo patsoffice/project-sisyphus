@@ -152,7 +152,7 @@ int main(void)
         memset(&st, 0, sizeof st);
         put16(slot, 0x0C, 0xA0);
         put16(slot, 0x10, 0x60);
-        rebuilt = sis_publish(slot, &st, &t);
+        rebuilt = sis_publish((const struct sis_rec_head *)slot, &st, &t);
         check(rebuilt == 1, "publish rebuilds on tile change");
         check(st.x == 0xA0 && st.tx == 20, "publish x");
         check(st.y == 0x60 && st.ty == 12, "publish y");
@@ -167,7 +167,7 @@ int main(void)
         if (failures == 0) {
             printf("ok walker cache\n");
         }
-        rebuilt = sis_publish(slot, &st, &t);
+        rebuilt = sis_publish((const struct sis_rec_head *)slot, &st, &t);
         check(rebuilt == 0, "publish quiet on same tile");
     }
 

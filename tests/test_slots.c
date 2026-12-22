@@ -1386,45 +1386,45 @@ int main(void)
         /* The nearer entry is the earlier one. */
         way_pos(slot, 10, 10);
         way_list(mem, 0x200, slot, j0, 2);
-        sis_waynear(slot, mem, none);
+        sis_waynear((struct sis_actor_rec *)slot, none);
         check(get32(slot, 0x4A) == 0x200u, "waynear j0 entry 0");
 
         /* The same pair reversed, so the later entry wins and
          * the scan cannot be stopping at the first candidate. */
         way_pos(slot, 10, 10);
         way_list(mem, 0x200, slot, j1, 2);
-        sis_waynear(slot, mem, none);
+        sis_waynear((struct sis_actor_rec *)slot, none);
         check(get32(slot, 0x4A) == 0x204u, "waynear j1 entry 1");
 
         /* An empty list never enters the body. */
         way_pos(slot, 10, 10);
         way_list(mem, 0x200, slot, j0, 0);
-        sis_waynear(slot, mem, none);
+        sis_waynear((struct sis_actor_rec *)slot, none);
         check(get32(slot, 0x4A) == none, "waynear j2 empty keeps none");
 
         /* A dx of 64 scores exactly $400, which is rejected. */
         way_pos(slot, 10, 10);
         way_list(mem, 0x200, slot, j3, 1);
-        sis_waynear(slot, mem, none);
+        sis_waynear((struct sis_actor_rec *)slot, none);
         check(get32(slot, 0x4A) == none, "waynear j3 $400 rejected");
 
         /* One less scores $3F0 and is taken: the compare is
          * strict, which j3 and j4 only pin together. */
         way_pos(slot, 10, 10);
         way_list(mem, 0x200, slot, j4, 1);
-        sis_waynear(slot, mem, none);
+        sis_waynear((struct sis_actor_rec *)slot, none);
         check(get32(slot, 0x4A) == 0x200u, "waynear j4 $3F0 accepted");
 
         /* A list that is not empty but is wholly out of range. */
         way_pos(slot, 10, 10);
         way_list(mem, 0x200, slot, j5, 3);
-        sis_waynear(slot, mem, none);
+        sis_waynear((struct sis_actor_rec *)slot, none);
         check(get32(slot, 0x4A) == none, "waynear j5 all far keeps none");
 
         /* Two entries scoring 32 each: the earlier is kept. */
         way_pos(slot, 10, 10);
         way_list(mem, 0x200, slot, j6, 2);
-        sis_waynear(slot, mem, none);
+        sis_waynear((struct sis_actor_rec *)slot, none);
         check(get32(slot, 0x4A) == 0x200u, "waynear j6 tie keeps earlier");
 
         /* The list ends on the Y byte alone. Entry 0 would
@@ -1432,19 +1432,19 @@ int main(void)
          * return 0x200 here instead of keeping none. */
         way_pos(slot, 10, 10);
         way_list(mem, 0x200, slot, j7, 2);
-        sis_waynear(slot, mem, none);
+        sis_waynear((struct sis_actor_rec *)slot, none);
         check(get32(slot, 0x4A) == none, "waynear j7 ends on Y alone");
 
         /* The min/max split: 16*4 + 6*3 beats a dx of 15. */
         way_pos(slot, 10, 10);
         way_list(mem, 0x200, slot, j8, 2);
-        sis_waynear(slot, mem, none);
+        sis_waynear((struct sis_actor_rec *)slot, none);
         check(get32(slot, 0x4A) == 0x204u, "waynear j8 min/max split");
 
         /* Waypoint bytes sign-extend: a y of -5 is 15 away. */
         way_pos(slot, 10, 10);
         way_list(mem, 0x200, slot, j9, 1);
-        sis_waynear(slot, mem, none);
+        sis_waynear((struct sis_actor_rec *)slot, none);
         check(get32(slot, 0x4A) == 0x200u, "waynear j9 sign-extends");
     }
     {
@@ -3234,31 +3234,31 @@ int main(void)
         memset(slot, 0, sizeof slot);
         put32(slot, 0, 1);
         put32(slot, 4, 2);
-        sis_turnvel(slot);
+        sis_turnvel((struct sis_rec_head *)slot);
         check(get32(slot, 0) == 0xFFFFFFFEu, "turnvel +0 is minus old +4");
         check(get32(slot, 4) == 0xFFFFFFFFu, "turnvel +4 is minus old +0");
 
         put32(slot, 0, 5);
         put32(slot, 4, 0);
-        sis_turnvel(slot);
+        sis_turnvel((struct sis_rec_head *)slot);
         check(get32(slot, 0) == 0, "turnvel +0 takes the zero");
         check(get32(slot, 4) == 0xFFFFFFFBu, "turnvel +4 takes minus 5");
 
         put32(slot, 0, 0);
         put32(slot, 4, 0);
-        sis_turnvel(slot);
+        sis_turnvel((struct sis_rec_head *)slot);
         check(get32(slot, 0) == 0, "turnvel zero stays zero");
         check(get32(slot, 4) == 0, "turnvel zero stays zero too");
 
         put32(slot, 0, 0xFFFFFFFDu);
         put32(slot, 4, 0xFFFFFFFCu);
-        sis_turnvel(slot);
+        sis_turnvel((struct sis_rec_head *)slot);
         check(get32(slot, 0) == 4, "turnvel negatives come back positive");
         check(get32(slot, 4) == 3, "turnvel and in the other order");
 
         put32(slot, 0, 0x80000000u);
         put32(slot, 4, 1);
-        sis_turnvel(slot);
+        sis_turnvel((struct sis_rec_head *)slot);
         check(get32(slot, 0) == 0xFFFFFFFFu, "turnvel +0 is minus 1");
         check(get32(slot, 4) == 0x80000000u,
               "turnvel $80000000 negates to itself");

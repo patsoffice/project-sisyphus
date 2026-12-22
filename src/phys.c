@@ -151,15 +151,19 @@ void sis_walk(struct sis_pstate *st, const struct sis_wtables *t)
     }
 }
 
-int sis_publish(const uint8_t *slot, struct sis_pstate *st,
+/* THE SHARED HEAD, and that is all it ever read: the three position
+ * longs at +$0C, +$10 and +$14, taken as their high words. Every record
+ * kind has them, so there was never a kind to get wrong here - only an
+ * offset to mistype. */
+int sis_publish(const struct sis_rec_head *hd, struct sis_pstate *st,
                 const struct sis_wtables *t)
 {
     int16_t otx = st->tx;
     int16_t oty = st->ty;
 
-    st->x = p_s16(slot + 0x0C);
-    st->y = p_s16(slot + 0x10);
-    st->z = p_s16(slot + 0x14);
+    st->x = (int16_t)rd_be16(hd->pos_x);
+    st->y = (int16_t)rd_be16(hd->pos_y);
+    st->z = (int16_t)rd_be16(hd->ground);
     sis_quantize(st);
     if (otx != st->tx || oty != st->ty) {
         sis_walk(st, t);
@@ -229,7 +233,7 @@ void sis_scroll(uint8_t *slot, int flag, struct sis_pstate *st,
         st->tx = -1;
         st->ty = -1;
     }
-    sis_publish(slot, st, t);
+    sis_publish((const struct sis_rec_head *)slot, st, t);
     v5 = p_s16(slot + 0x14);
     mode = slot[0x16];
     if ((mode == '/' || mode == '0' || mode == '1') &&

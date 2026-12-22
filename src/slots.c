@@ -104,7 +104,8 @@ void sis_setup(struct sis_setup *t)
                         (uint32_t)((int32_t)(u1 & 0xFFu) * 0x80000 + 0x40000));
             setup_put16(t->mem, t->hi_addr, 0xFFFF);
             setup_put16(t->mem, t->lo_addr, 0xFFFF);
-            sis_publish(pu, t->pst, t->wt);
+            sis_publish((const struct sis_rec_head *)pu, t->pst,
+                        t->wt);
             g = sis_ground(t->pst, 0, t->wt);
             setup_put32(pu, 0x14, (uint32_t)g);
             setup_put16(pu, 0xC4, 0);
@@ -1875,19 +1876,28 @@ int sis_waypick(const struct sis_marble_rec *slot)
     return pick;
 }
 
-void sis_waynear(uint8_t *slot, const uint8_t *mem, uint32_t none)
+/* AN ACTOR RECORD, and its one caller says so on the next line: it
+ * hands the same pointer to sis_seqstep, which takes that type. +$4E is
+ * `way_cur`, the cursor records.h asserts there.
+ *
+ * NO `mem` EITHER. The only thing the base reached was the waypoint
+ * list at the far end of way_cur, and that pointer is ABSOLUTE on a
+ * board - so `mem` had to be the image base and nothing else, which is
+ * what the at_ accessors say directly. */
+void sis_waynear(struct sis_actor_rec *rec, uint32_t none)
 {
-    int16_t x = (int16_t)((int32_t)setup_u32(slot, 0x0Cu) >> 19);
-    int16_t y = (int16_t)((int32_t)setup_u32(slot, 0x10u) >> 19);
-    uint32_t wp = setup_u32(slot, 0x4Eu);
+    int16_t x = (int16_t)((int32_t)rd_be32(rec->h.pos_x) >> 19);
+    int16_t y = (int16_t)((int32_t)rd_be32(rec->h.pos_y) >> 19);
+    uint32_t wp = rd_be32(rec->way_cur);
     uint16_t best = 0x400u;
     uint32_t pick = none;
 
     /* Either byte ending the list is the ROM's test, not both:
      * the loop top branches to the exit twice. */
-    while (mem[wp] != 0xFFu && mem[wp + 1u] != 0xFFu) {
-        uint16_t d = octdist(absdiff(x, (int16_t)(int8_t)mem[wp]),
-                             absdiff(y, (int16_t)(int8_t)mem[wp + 1u]));
+    while (at_b(wp) != 0xFFu && at_b(wp + 1u) != 0xFFu) {
+        uint16_t d = octdist(absdiff(x, (int16_t)(int8_t)at_b(wp)),
+                             absdiff(y,
+                                     (int16_t)(int8_t)at_b(wp + 1u)));
 
         if (d < best) {
             best = d;
@@ -1895,7 +1905,7 @@ void sis_waynear(uint8_t *slot, const uint8_t *mem, uint32_t none)
         }
         wp += 4u;
     }
-    setup_put32(slot, 0x4Au, pick);
+    wr_be32(rec->way_head, pick);
 }
 
 /* NO `mem`, AND THE INDEX IS A LONG. The ROM passes two stack
@@ -2555,15 +2565,18 @@ void sis_swapvel(struct sis_rec_head *slot)
     wr_be32(slot->vel_y, v0);
 }
 
-void sis_turnvel(uint8_t *slot)
+/* THE SHARED HEAD AND NOTHING ELSE, which is the whole of why this one
+ * could never have needed a slot pointer: it touches vel_x and vel_y
+ * and stops, and every record kind has both at +$00 and +$04. */
+void sis_turnvel(struct sis_rec_head *hd)
 {
-    uint32_t v0 = setup_u32(slot, 0);
-    uint32_t v1 = setup_u32(slot, 4);
+    uint32_t v0 = rd_be32(hd->vel_x);
+    uint32_t v1 = rd_be32(hd->vel_y);
 
     /* Unsigned negation, so $80000000 comes back as itself the
      * way NEG.L leaves it rather than overflowing. */
-    setup_put32(slot, 0, (uint32_t)(0u - v1));
-    setup_put32(slot, 4, (uint32_t)(0u - v0));
+    wr_be32(hd->vel_x, (uint32_t)(0u - v1));
+    wr_be32(hd->vel_y, (uint32_t)(0u - v0));
 }
 
 int32_t sis_abs32(int32_t v)
@@ -4250,7 +4263,7 @@ static void foe_snap(uint8_t *mem, uint32_t slot,
         sis_rspawn((struct sis_player_rec *)(mem + tgt), 4, t->rsp);
     }
     mem[slot + 0x1Au] = 3;
-    sis_waynear(mem + slot, mem, t->none);
+    sis_waynear((struct sis_actor_rec *)(mem + slot), t->none);
     sis_seqstep((struct sis_actor_rec *)(mem + slot));
 }
 
