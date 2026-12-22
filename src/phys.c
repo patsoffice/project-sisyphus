@@ -139,12 +139,9 @@ void sis_windrose(struct sis_player_rec *slot, const int8_t *d4,
 
 /* Sight-image readers (same big-endian layout as the p_ set). */
 
-/* Sight-image readers (same big-endian layout as the p_ set). */
-static uint16_t sight_u16(const uint8_t *p)
-{
-    return p_be16(p);
-}
-
+/* `sight_u16` STOOD HERE and lost its last caller when the extent
+ * walk became a struct: every word it read is a named field now, read
+ * through rd_be16 like every other record field in the tree. */
 static uint32_t sight_u32(const uint8_t *p)
 {
     return p_be32(p);
@@ -251,7 +248,6 @@ static void emit3(struct sis_sight_entry **cur, uint16_t a, uint16_t b,
 void sis_sight(struct sis_rec_head *hd, int kind,
                struct sis_f0f_rec *f0f, const struct sis_sight *t)
 {
-    const uint8_t *mem = t->mem;
     /* THE TWO VIEWS EVERY KIND UNDER 3 AGREES ON. records.h asserts
      * sis_scroll_rec against both the marble and the player record at
      * +$1C, +$1E and +$58, which is the whole of what the kind-0 guard
@@ -405,7 +401,7 @@ void sis_sight(struct sis_rec_head *hd, int kind,
         const struct sis_actor_rec *a =
             (const struct sis_actor_rec *)hd;
         uint32_t ref = rd_be32(a->seq_cur);
-        const uint8_t *pc = mem + sight_u32(mem + ref);
+        const uint8_t *pc = SIS_AT(at_u32(ref));
 
         count = 3;
         if (pc[2] > 2) {
@@ -439,13 +435,20 @@ void sis_sight(struct sis_rec_head *hd, int kind,
         if (kind == 2) {
             u13 = (uint16_t)(u13 + (count == 3 ? 1 : 2));
         }
-        if (u4 == u5) {
-            rowtbl = (const int8_t *)(mem + t->eaba);
-            if (((u4 ^ u13) & 1u) != 0) {
-                rowtbl = (const int8_t *)(mem + t->eabf);
+        /* WHICH OF THE THREE RUNS: off the diagonal first, then on
+         * parity, the order $26672's compare and $26690's btst take
+         * them in. One table and an index, where the port had three
+         * addresses. */
+        {
+            unsigned run = 0u;
+
+            if (u4 != u5) {
+                run = 2u;
+            } else if (((u4 ^ u13) & 1u) != 0) {
+                run = 1u;
             }
-        } else {
-            rowtbl = (const int8_t *)(mem + t->eac4);
+            rowtbl = (const int8_t *)SIS_AT(t->steps +
+                                            run * SIS_SIGHT_STEP_RUN);
         }
         if (count == 3) {
             ++rowtbl;
@@ -473,9 +476,9 @@ void sis_sight(struct sis_rec_head *hd, int kind,
              * declined. With both at zero this walked `mem + $2A`,
              * reading whatever sits near address 0 as a row table. */
             const uint8_t *mrow =
-                mem + at_u32(SIS_LVLREC_ADDR) +
-                at_u16(SIS_RAM_45C_ADDR) + 0x2Au +
-                (uint16_t)(u13 << 2);
+                SIS_AT(at_u32(SIS_LVLREC_ADDR) +
+                       at_u16(SIS_RAM_45C_ADDR) + 0x2Au +
+                       (uint16_t)(u13 << 2));
             int16_t s19;
 
             r = (int16_t)u13;
@@ -499,8 +502,7 @@ void sis_sight(struct sis_rec_head *hd, int kind,
                 }
                 if (kind < 2) {
                     const uint8_t *rows =
-                        mem + sight_u32(mem + t->ea2a +
-                                        (size_t)((uint32_t)r * 4u));
+                        SIS_AT(at_u32(t->rowdir + (uint32_t)r * 4u));
                     /* THE LEVEL WORD, READ LIVE, which `t->opt394`
                      * could only snapshot. $26776 is
                      * `move.w ($00400394).l,D0w` two instructions
@@ -517,57 +519,61 @@ void sis_sight(struct sis_rec_head *hd, int kind,
                                        2u));
 
                     if (tidx != 0) {
-                        const uint8_t *p =
-                            rows + (size_t)((uint16_t)tidx * 2u);
+                        /* AN ARRAY WALK, NOT POINTER ARITHMETIC. This
+                         * stepped a byte pointer by a literal ten and
+                         * read p + 2, p + 4, p + 6 and p + 8, which is
+                         * a struct the ROM already holds - `e++` and
+                         * five named fields say the same thing and
+                         * cannot drift from each other. */
+                        const struct sis_extent *e =
+                            (const struct sis_extent *)
+                            (rows + (size_t)((uint16_t)tidx * 2u));
 
-                        for (;;) {
-                            uint16_t u11 = sight_u16(p);
-                            int16_t y9;
-                            uint16_t u16;
+                        for (;; e++) {
+                            uint16_t col = rd_be16(e->col);
+                            int16_t span;
+                            uint16_t ekind;
                             int i15;
 
-                            if (u11 == 0xFFFFu) {
+                            if (col == 0xFFFFu) {
                                 break;
                             }
-                            if (l6 > u11) {
-                                p += 10;
+                            if (l6 > col) {
                                 continue;
                             }
-                            y9 = (int16_t)sight_u16(p + 2);
-                            if (l6 < (uint16_t)(u11 - y9)) {
+                            span = (int16_t)rd_be16(e->span);
+                            if (l6 < (uint16_t)(col - span)) {
                                 break;
                             }
-                            u16 = sight_u16(p + 4);
-                            i15 = (int)s8 +
-                                (int)sight_u16(p + 6);
-                            if ((int16_t)u16 < 0 ||
-                                (int16_t)u16 > 7) {
-                                if (u16 == 8) {
+                            ekind = rd_be16(e->kind);
+                            i15 = (int)s8 + (int)rd_be16(e->rise);
+                            if ((int16_t)ekind < 0 ||
+                                (int16_t)ekind > 7) {
+                                if (ekind == 8) {
                                     if (s7 <= i15) {
                                         goto next;
                                     }
-                                } else if ((int16_t)u16 < 1) {
-                                    if (u16 == 0xFFFEu) {
-                                        if ((int32_t)sight_u16(p + 8) <=
+                                } else if ((int16_t)ekind < 1) {
+                                    if (ekind == 0xFFFEu) {
+                                        if ((int32_t)rd_be16(e->shape) <=
                                             ((int32_t)rd_be32(hd->ground) >> 16)) {
                                             goto next;
                                         }
                                         goto fallback;
                                     }
-                                    if (l6 == u11 && u5 == u11) {
+                                    if (l6 == col && u5 == col) {
                                         goto next;
                                     }
                                 }
-                            } else if ((int)local_c - (int)(int16_t)u16 <=
+                            } else if ((int)local_c - (int)(int16_t)ekind <=
                                        i15) {
                                 goto fallback;
                             } else {
-                                emit3(&cur, sight_u16(p + 8),
+                                emit3(&cur, rd_be16(e->shape),
                                       (uint16_t)((uint16_t)r << 3),
                                       (uint16_t)i15);
                                 goto next;
                             }
-                            p += 10;
                         }
                     }
                 }
@@ -575,13 +581,13 @@ void sis_sight(struct sis_rec_head *hd, int kind,
                 {
                     uint16_t u11 = (uint16_t)(l6 & 7u);
                     const uint8_t *pb =
-                        mem + mlong + (l6 >> 3);
+                        SIS_AT(mlong + (l6 >> 3));
                     const uint8_t *pb3 = pb;
                     uint16_t u16;
 
                     l6 = (uint16_t)(l6 & 0xFFF8u);
                     u11 = (uint16_t)(*pb &
-                                     mem[t->eaca + u11]);
+                                     at_b(t->cornermask + u11));
                     if (u11 == 0) {
                         do {
                             ++pb;
@@ -733,24 +739,23 @@ void sis_sight(struct sis_rec_head *hd, int kind,
                                         (uint16_t)(le - se);
 
                                     emit3(&cur,
-                                          (uint16_t)(sight_u16(mem + t->ead2 +
-                                                                        (size_t)(d * 2u)) +
+                                          (uint16_t)(at_u16(t->shape +
+                                                            d * 2u) +
                                                      0x8000u),
                                           (uint16_t)((uint16_t)r << 3),
                                           (uint16_t)((int)se +
-                                                     sight_u16(mem + t->eaf4 +
-                                                                         (size_t)(d * 2u))));
+                                                     at_u16(t->rise +
+                                                            d * 2u)));
                                 } else {
                                     uint16_t d =
                                         (uint16_t)(se - le);
 
                                     emit3(&cur,
-                                          sight_u16(mem + t->ead2 +
-                                                              (size_t)(d * 2u)),
+                                          at_u16(t->shape + d * 2u),
                                           (uint16_t)((uint16_t)r << 3),
                                           (uint16_t)((int)le +
-                                                     sight_u16(mem + t->eaf4 +
-                                                                         (size_t)(d * 2u))));
+                                                     at_u16(t->rise +
+                                                            d * 2u)));
                                 }
                             }
                         }

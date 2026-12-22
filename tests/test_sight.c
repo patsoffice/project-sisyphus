@@ -147,10 +147,16 @@ static void base_tables(uint8_t *mem, int16_t *sums,
     put32(mem, SIS_PLAYFIELD_ADDR - 2u, 0x2C0);
     put32(mem, SIS_PLAYFIELD_ADDR + 0x2Eu, 0x12345678);
     put32(mem, SIS_PLAYFIELD_ADDR + 0x3Eu, 0xABCDEF01);
-    /* Row-table directory and records. */
-    put32(mem, 0x700, 0x800);
-    put32(mem, 0x704, 0x800);
-    put32(mem, 0x708, 0x800);
+    /* Row-table directory and records. AT THE ROM'S OWN ADDRESSES:
+     * these were staged at $700, $600, $620, $630 and $670 - five
+     * fixture-chosen spots - while the routine was handed the same
+     * five through a context. The addresses are $264AA's immediates
+     * and tools/extents.py already carries the real tables there in
+     * the cartridge, so a fixture pointing anywhere else is testing
+     * its own invention. */
+    put32(mem, SIS_SIGHT_ROWDIR, 0x800);
+    put32(mem, SIS_SIGHT_ROWDIR + 4, 0x800);
+    put32(mem, SIS_SIGHT_ROWDIR + 8, 0x800);
     put16(mem, 0x800, 1);
     put16(mem, 0x802, 0);
     put16(mem, 0x804, 0);
@@ -166,7 +172,7 @@ static void base_tables(uint8_t *mem, int16_t *sums,
     mem[H_TERRAIN + 2] = 0x15;
     mem[H_TERRAIN + 3] = 0x15;
     mem[H_TERRAIN + 4] = 0x15;
-    mem[0x620 + 0] = 1;
+    mem[SIS_SIGHT_CORNERMASK] = 1;
     put32(mem, H_MROW + 4, 0xA00);
     put32(mem, H_MROW + 8, 0xA10);
     put32(mem, H_MROW + 0xC, 0xA20);
@@ -188,14 +194,19 @@ static void base_tables(uint8_t *mem, int16_t *sums,
     sums[14] = 0x120;
     put16(mem, SIS_REFS_ADDR + 12 * 2, 0x100);
     put16(mem, SIS_REFS_ADDR + 14 * 2, 0x120);
-    t->mem = mem;
-    t->ea2a = 0x700;
-    t->eaca = 0x620;
-    t->ead2 = 0x630;
-    t->eaf4 = 0x670;
-    t->eaba = 0x600;
-    t->eabf = 0x608;
-    t->eac4 = 0x610;
+    /* NO `mem`: sis_sight reaches these through SIS_AT, and this
+     * fixture's image IS the SIS_AT base (sis_host_image below).
+     *
+     * `eabf = 0x608` and `eac4 = 0x610` ARE GONE WITH THE FIELDS.
+     * They spaced the three step runs EIGHT apart where the ROM
+     * spaces them five - the fixture had copied the port's invented
+     * shape. Runs 1 and 2 read zeros at either spacing here, so the
+     * vectors are unchanged. */
+    t->rowdir = SIS_SIGHT_ROWDIR;
+    t->steps = SIS_SIGHT_STEPS;
+    t->cornermask = SIS_SIGHT_CORNERMASK;
+    t->shape = SIS_SIGHT_SHAPE;
+    t->rise = SIS_SIGHT_RISE;
     /* THE ROW TABLE HANGS OFF THE LEVEL RECORD, and this fixture had
      * the cell two ways. `t->lvl = 0` and `t->var45c = 0x8D6` put the
      * table at mem + $900, while line 135 stages ($400474) as
@@ -339,9 +350,9 @@ int main(void)
     check(get16(slot, 0x38) == 0x77, "gate runs scan");
 
     /* Fixture B: mask-path fallback, visibility cleared. */
-    put32(mem, 0x700, 0x810);
-    put32(mem, 0x704, 0x810);
-    put32(mem, 0x708, 0x810);
+    put32(mem, SIS_SIGHT_ROWDIR, 0x810);
+    put32(mem, SIS_SIGHT_ROWDIR + 4, 0x810);
+    put32(mem, SIS_SIGHT_ROWDIR + 8, 0x810);
     sums[0] = 0x1100;
     base_slot(slot);
     parity_clear(mem);

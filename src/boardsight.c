@@ -27,16 +27,21 @@
 #include "phys.h"
 
 const struct sis_sight sis_board_sight = {
-    .mem = 0x00000000u, /* image base; height reads through it */
-    .ea2a = 0x1EA2Au,   /* $2676C row directory */
-    .eaca = 0x1EACAu,   /* $26892 bitmask */
-    .ead2 = 0x1EAD2u,   /* $26A2C emit table */
-    .eaf4 = 0x1EAF4u,   /* $26A58 emit table */
-    .eaba = 0x1EABAu,   /* $26666 row table */
-    .eabf = 0x1EABFu,   /* $26692 +5 branch */
-    .eac4 = 0x1EAC4u    /* $2667A +$A branch */
-    /* FOURTEEN VALUES HAVE COME OFF THIS INITIALISER and the last four
-     * were a bug the file had already described and not believed.
+    /* `.mem` IS GONE: sis_sight reaches every address through SIS_AT,
+     * the way $264AA's own immediates do. */
+    .rowdir = SIS_SIGHT_ROWDIR,
+    .steps = SIS_SIGHT_STEPS,
+    .cornermask = SIS_SIGHT_CORNERMASK,
+    .shape = SIS_SIGHT_SHAPE,
+    .rise = SIS_SIGHT_RISE
+    /* `.eabf` AND `.eac4` WERE NOT ROM ADDRESSES. $26666 loads $1EABA
+     * once and the ROM adds 5 or $A to the pointer; the port folded
+     * both displacements in and gave each result a name, which is how
+     * one table came to look like three. `.ea6a` went too, on its own
+     * note: "never read by the port".
+     *
+     * SIXTEEN VALUES HAVE NOW COME OFF THIS INITIALISER and four of
+     * them were a bug the file had already described and not believed.
      *
      * EIGHT WENT WITH sis_height, the second port of $177F8 this file
      * was wiring: hed0a, heb3a, hed36, hed62, h417e, h4182, h4176 and
@@ -44,7 +49,7 @@ const struct sis_sight sis_board_sight = {
      * $24176 and sis_probebias out of the map itself.
      *
      * FIVE MORE WENT WITH sis_walk - tiles, terrain, chain, wbase and
-     * sums - and ea6a was marked "never read by the port".
+     * sums.
      *
      * AND FOUR WERE RAM CELLS THE ROM READS LIVE, each wired to 0 here
      * because its writer was declined:

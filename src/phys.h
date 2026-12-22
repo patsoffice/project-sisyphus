@@ -62,16 +62,67 @@ void sis_windrose(struct sis_player_rec *slot, const int8_t *d4,
  * byte at +$16, inside `ground`, where the ROM reads it at +$58.
  * src/phys.c has the citations. */
 
-struct sis_sight {
-    const uint8_t *mem;
-    uint32_t ea2a;
-    uint32_t eaca;
-    uint32_t ead2;
-    uint32_t eaf4;
-    uint32_t eaba;
-    uint32_t eabf;
-    uint32_t eac4;
+/* ONE ENTRY OF A ROW'S EXTENT LIST, and the reason this type exists is
+ * that the ROM holds an ARRAY of them. $26800 onward walks it with
+ * `addq.l #$A` and reads five words off the cursor, which is a struct
+ * someone declared in 1985 and an assembler laid down in ROM; the port
+ * was spelling it `p + 2`, `p + 4`, `p + 6`, `p + 8` and stepping by a
+ * literal ten.
+ *
+ * Terminated by a `col` of $FFFF rather than counted. The walk compares
+ * the probed column against `col`, gives up once it is below
+ * `col - span`, and otherwise reads the other three. */
+struct sis_extent {
+    uint8_t col[2];    /* +0  the column this extent ends at */
+    uint8_t span[2];   /* +2  how far back from col it reaches */
+    uint8_t kind[2];   /* +4  0..7 emits; 8 and $FFFE take their own
+                        *     arms; anything else falls back */
+    uint8_t rise[2];   /* +6  added to the record's height word */
+    uint8_t shape[2];  /* +8  the word an emit writes as the triple's
+                        *     value, and what the $FFFE arm tests
+                        *     against the record's ground */
 };
+
+/* THE FOUR ROM TABLES $264AA READS, each an immediate in the routine.
+ * The members are named for what they hold - these were ea2a, eaca,
+ * ead2, eaf4, eaba, eabf and eac4, which named only their own
+ * addresses and hid that THREE OF THEM WERE ONE TABLE: $26666 loads
+ * $1EABA, $2667A adds $A and $26692 adds 5, so $1EABF and $1EAC4 are
+ * not addresses the ROM holds at all. */
+struct sis_sight {
+    /* NO `mem`. Every address below is absolute and the routine reads
+     * it through SIS_AT, the way $264AA's own immediates do. */
+    /* A POINTER PER ROW to that row's struct sis_extent array. */
+    uint32_t rowdir;
+    /* THREE FIVE-BYTE RUNS of signed per-row column steps, picked by
+     * diagonal and then parity. A scan of five rows takes a sixth
+     * entry and reads across into the next run, which is why this is
+     * one table and not `int8_t [3][5]`. */
+    uint32_t steps;
+    /* EIGHT MASKS, ff fe fc f8 f0 e0 c0 80, indexed by the low three
+     * bits of a column. */
+    uint32_t cornermask;
+    /* SEVENTEEN WORDS EACH AND PARALLEL, both indexed by the height
+     * delta between the two probes: the shape word to emit and the
+     * rise to emit it at. */
+    uint32_t shape;
+    uint32_t rise;
+};
+
+/* The spacing between `steps` runs - $26692's addq and $2667A's $A. */
+#define SIS_SIGHT_STEP_RUN 5u
+
+/* THE FIVE ADDRESSES THEMSELVES, named once. Every one is an immediate
+ * in $264AA and every one is REAL DATA IN OUR IMAGE: tools/extents.py
+ * cuts $1D35F-$251DD out of the Atari ROM verbatim and sys1.ld places
+ * it where the ROM had it, so all five land at their own addresses.
+ * Nothing has to invent a table here, and a fixture that points
+ * somewhere else is testing data it wrote itself. */
+#define SIS_SIGHT_ROWDIR 0x1EA2Au     /* $2676C */
+#define SIS_SIGHT_STEPS 0x1EABAu      /* $26666 */
+#define SIS_SIGHT_CORNERMASK 0x1EACAu /* $26892 */
+#define SIS_SIGHT_SHAPE 0x1EAD2u      /* $26A2C */
+#define SIS_SIGHT_RISE 0x1EAF4u       /* $26A58 */
 
 /* THIS STRUCT HAS LOST FOURTEEN FIELDS AND IS STILL THE SAME MISTAKE.
  *

@@ -229,7 +229,6 @@ static void fill_setup(struct sis_setup *tp)
     t.d4 = d4;
     t.d5 = d5;
     memset(&setup_sight, 0, sizeof setup_sight);
-    setup_sight.mem = mem_image;
     t.sight = &setup_sight;
     t.slots = slots;
     t.list = list;
@@ -597,10 +596,9 @@ static void base_foeplace(void)
     rsp.stp0 = Z_STP;
     rsp.stp1 = Z_STP;
     rsp.extb = Z_OUT;
-    sight.mem = mem_image;
-    sight.eaba = Z_EABA;
-    sight.eabf = Z_EABF;
-    sight.eac4 = Z_EAC4;
+    /* No `mem`, and no Z_EABF/Z_EAC4: the ROM holds one step table
+     * and indexes it, so those two spellings are gone. */
+    sight.steps = Z_EABA;
     /* The row table's two halves are cells now ($266DC, $266E4), and
      * `sums` went with sis_walk. */
     put32(mem_image, SIS_LVLREC_ADDR, Z_SLVL);
@@ -2160,10 +2158,7 @@ static void base_qcy(void)
     q_rsp_f.stp0 = Z_STP;
     q_rsp_f.stp1 = Z_STP;
     q_rsp_f.extb = Z_OUT;
-    q_sight_f.mem = mem_image;
-    q_sight_f.eaba = Z_EABA;
-    q_sight_f.eabf = Z_EABF;
-    q_sight_f.eac4 = Z_EAC4;
+    q_sight_f.steps = Z_EABA;
     /* Same two cells, same reason as the sight block above. */
     put32(mem_image, SIS_LVLREC_ADDR, Z_SLVL);
     put16(mem_image, SIS_RAM_45C_ADDR, Z_VAR);

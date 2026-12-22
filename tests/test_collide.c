@@ -579,7 +579,6 @@ static void base_121b8w(struct sis_121b8 *d)
     /* d->ori went with sis_orient's context: the routine reads its
      * tables and the level word out of the map now. */
     memset(&d->sgt, 0, sizeof d->sgt);
-    d->sgt.mem = mem;
     memset(&fx_rsp.req, 0, sizeof fx_rsp.req);
     fx_rsp.req.state = RSTATE;
     fx_rsp.req.flags = SFLAG;

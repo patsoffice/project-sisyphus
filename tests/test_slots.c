@@ -1812,8 +1812,7 @@ int main(void)
              * it indexes from 0 and takes a SEGV. Its scan also
              * wants a $FF at +3, the way the attract fixtures
              * stage A_SIGHTB. */
-            fssight.mem = mem;
-            fssight.eaca = FS_SIGHT;
+            fssight.cornermask = FS_SIGHT;
             pack.sight = &fssight;
             mem[FS_SIGHT + 3u] = 0xFF;
 
@@ -6726,8 +6725,7 @@ int main(void)
         atl_mem[R_DIS] = 1;
         atl_rsp_init(&rsp);
         memset(&sight, 0, sizeof sight);
-        sight.mem = atl_mem;
-        sight.eaca = A_SIGHTB;
+        sight.cornermask = A_SIGHTB;
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;
         at.rsp = &rsp;
@@ -6806,8 +6804,7 @@ int main(void)
         atl_mem[R_DIS] = 1;
         atl_rsp_init(&rsp);
         memset(&sight, 0, sizeof sight);
-        sight.mem = atl_mem;
-        sight.eaca = A_SIGHTB;
+        sight.cornermask = A_SIGHTB;
         memset(&at, 0, sizeof at);
         at.mem = atl_mem;
         at.rsp = &rsp;

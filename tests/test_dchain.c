@@ -197,14 +197,14 @@ static struct sis_sight dc_sight;
 static void fill_sight(struct sis_sight *s)
 {
     memset(s, 0, sizeof(*s));
-    s->mem = mem;
-    s->ea2a = SEA2A;
-    s->eaca = SEACA;
-    s->ead2 = SEAD2;
-    s->eaf4 = SEAF4;
-    s->eaba = SEABA;
-    s->eabf = SEABF;
-    s->eac4 = SEAC4;
+    /* No `mem`: sis_sight reaches these through SIS_AT. SEABF and
+     * SEAC4 went with the fields - they spaced the step runs eight
+     * apart where the ROM spaces them five, and both read zero. */
+    s->rowdir = SEA2A;
+    s->steps = SEABA;
+    s->cornermask = SEACA;
+    s->shape = SEAD2;
+    s->rise = SEAF4;
     /* The row table's two halves are cells now, as $266DC and $266E4
      * read them: `s->lvl = 0` and `s->var45c = 0x08D6` put it at
      * mem + $900, and ($400474) + w($40045C) comes to the same here. */
