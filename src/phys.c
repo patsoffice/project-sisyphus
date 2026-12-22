@@ -357,7 +357,7 @@ void sis_sight(struct sis_rec_head *hd, int kind,
      * wrongly. A host fixture cannot adjudicate this; the board can,
      * and does. */
     for (r = 0; r < count; ++r) {
-        wr_be16(cur[r].value, 0);
+        cur[r].value = 0;
     }
     if (kind == 0) {
         /* A PLAYER RECORD, and its own fields: `cls` at +$58 is the

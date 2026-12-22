@@ -144,10 +144,10 @@ union sis_fixed {
  * half, because a cursor into an array of six-byte entries is what the
  * ROM keeps at $40074E. */
 struct sis_sight_entry {
-    uint8_t value[2];       /* +$0  the word $19E42's loop zeroes */
-    uint8_t row[2];         /* +$2 */
-    uint8_t height[2];      /* +$4  sis_height's answer */
-};
+    uint16_t value SIS_BE;  /* +$0  the word $19E42's loop zeroes */
+    uint16_t row SIS_BE;    /* +$2 */
+    uint16_t height SIS_BE; /* +$4  sis_height's answer */
+} SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_sight_entry, row) == 0x2);
 SIS_CT_ASSERT(offsetof(struct sis_sight_entry, height) == 0x4);
@@ -333,10 +333,10 @@ SIS_CT_ASSERT(sizeof(struct sis_drive_rec) == 0x56);
  * routine in view. */
 struct sis_marble_rec {
     struct sis_rec_head h;   /* +$00..+$1B */
-    uint8_t unk_1C[2];
-    uint8_t clear_1E[4];     /* +$1E  $15B1E zeroes it */
-    uint8_t clear_22[4];     /* +$22  $15B1A zeroes it */
-    uint8_t unk_26[4];
+    uint16_t unk_1C SIS_BE;
+    uint32_t clear_1E SIS_BE; /* +$1E  $15B1E zeroes it */
+    uint32_t clear_22 SIS_BE; /* +$22  $15B1A zeroes it */
+    uint32_t unk_26 SIS_BE;
     /* A LONG, AND $1CD00 IS THE READER THAT FORCED THE SPLIT. Its
      * destroy arm takes |ground - this| and compares it against
      * $100000, so it is a height held in the same units as +$14
@@ -344,7 +344,7 @@ struct sis_marble_rec {
      * established, which is why the name says where it lives: the
      * split exists so the read is a field access instead of an
      * offset into unk_26. */
-    uint8_t unk_2A[4];       /* +$2A */
+    union sis_fixed unk_2A;  /* +$2A  a height, in +$14's units */
     uint8_t unk_2E[8];
     uint8_t flag36;          /* +$36  $15B0E clears it */
     uint8_t unk_37;
@@ -387,14 +387,14 @@ struct sis_marble_rec {
     /* A SCRIPT POINTER, like the drive record's at +$36: $29CCE plants
      * $00020FAA here and slots.c plants the same long at the same
      * field, and $20FAA is a ROM address. */
-    uint8_t script[4];       /* +$5A */
+    uint32_t script SIS_BE;  /* +$5A */
     uint8_t unk_5E;
     uint8_t unk_5F;          /* +$5F  $29CCE clears it before a squash */
     uint8_t unk_60;          /* +$60  $29CCE sets it to 2 there */
     uint8_t unk_61[6];
     uint8_t flag67;          /* +$67  $15B22 clears it */
-    uint8_t unk_68[4];
-    uint8_t word6C[2];       /* +$6C  $15AFA writes $FFFF */
+    uint32_t unk_68 SIS_BE;
+    uint16_t word6C SIS_BE;  /* +$6C  $15AFA writes $FFFF */
     /* THE NAVIGATION GRAPH, stored twice: a cursor that moves through
      * it and the fixed base it moves relative to. $15A74 writes the
      * same pointer to both. The blocks are lists of sis_spawn_node,
@@ -407,13 +407,13 @@ struct sis_marble_rec {
      * +$72 - so +$6E is what moves and +$72 is what does not. The acid
      * record had the convention right all along, with def_cur the
      * LOWER of its pair at +$2C; this one had them inverted. */
-    uint8_t def_cur[4];      /* +$6E  the one navigation advances */
-    uint8_t def_base[4];     /* +$72  set once at spawn */
+    uint32_t def_cur SIS_BE; /* +$6E  the one navigation advances */
+    uint32_t def_base SIS_BE; /* +$72  set once at spawn */
     /* THE TRIGGER SPAN, copied from the list entry's first two
      * bytes. $15B72 walks the live records asking whether a tile
      * falls inside it, so it is a query key, not a position. */
-    uint8_t span_lo[2];      /* +$76 */
-    uint8_t span_hi[2];      /* +$78 */
+    uint16_t span_lo SIS_BE; /* +$76 */
+    uint16_t span_hi SIS_BE; /* +$78 */
     /* AN INDEX INTO THE TYPE-1 EXTENT TABLE, and SIGNED: $15C52
      * sign-extends it and $15C54 shifts left two, so a negative value
      * reads BELOW $1EFF6 and the wrap is the 68000's own. $15C46
@@ -421,8 +421,8 @@ struct sis_marble_rec {
      * +$0C and +$10 as the reference point for picking a waypoint, so
      * the name says which table it indexes rather than guessing at
      * what the selected record means. */
-    uint8_t ext_idx[2];      /* +$7A */
-};
+    int16_t ext_idx SIS_BE;  /* +$7A  SIGNED, see above */
+} SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_1E) == 0x1E);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, clear_22) == 0x22);

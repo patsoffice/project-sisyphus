@@ -220,15 +220,15 @@ int sis_pairswap(struct sis_marble_rec *rec,
         step_y = cl_step(&cnd->h.vel_y, &rec->h.pos_y, &cnd->h.pos_y, rec_is_player != cnd_is_player);
         cnd->h.vel_y.all = cnd->h.vel_y.all + (uint32_t)step_y;
         if (!rec_is_player) {
-            if ((int16_t)rd_be16(rec->word6C) == -1)
-                wr_be16(rec->word6C, 0x96u);
+            if ((int16_t)rec->word6C == -1)
+                rec->word6C = 0x96u;
             rec->h.mode = 0x24u;
             rec->flag56 = (uint8_t)(rec->flag56 + 0x14u);
             sis_retarget(rec);
         }
         if (!cnd_is_player) {
-            if ((int16_t)rd_be16(cnd->word6C) == -1)
-                wr_be16(cnd->word6C, 0x96u);
+            if ((int16_t)cnd->word6C == -1)
+                cnd->word6C = 0x96u;
             cnd->h.mode = 0x24u;
             cnd->flag56 = (uint8_t)(cnd->flag56 + 0x14u);
             sis_retarget(cnd);
@@ -416,7 +416,7 @@ int sis_planehit(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                 } else {
                     int32_t dd = sis_abs32(
                         cl_wrap32(rec->h.ground.all -
-                                   rd_be32(rec->unk_2A)));
+                                   rec->unk_2A.all));
 
                     if (dd <= 0x100000) {
                         planehit_bounce(rec);
@@ -859,7 +859,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                 marble->unk_60 = 2;
                 /* `#$00020FAA`, the other script immediate; slots.c
                  * plants the same long at the same +$5A. */
-                wr_be32(marble->script, 0x00020FAAu);
+                marble->script = 0x00020FAAu;
                 sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x39u);
             }
             marble->h.mode = 1;

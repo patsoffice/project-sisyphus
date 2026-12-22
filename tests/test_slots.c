@@ -1137,9 +1137,9 @@ int main(void)
 
         for (i = 0; i < 6; i++)
             memcpy(mem + SF_NODES + (size_t)(i * 6), rec[i], 6);
-        wr_be32(m->def_base, SF_NODES);
+        m->def_base = SF_NODES;
         sis_nearest(m);
-        check(rd_be32(m->def_cur) == SF_NODES + 12u, "nearest picks third");
+        check(m->def_cur == SF_NODES + 12u, "nearest picks third");
         host_release(mem);
     }
     {
@@ -1152,9 +1152,9 @@ int main(void)
         mem[SF_NODES] = 0xFB;
         mem[SF_NODES + 1u] = 0xFB;
         mem[SF_NODES + 6u] = 0xFF;
-        wr_be32(m->def_base, SF_NODES);
+        m->def_base = SF_NODES;
         sis_nearest(m);
-        check(rd_be32(m->def_cur) == SF_NODES, "nearest signed bytes");
+        check(m->def_cur == SF_NODES, "nearest signed bytes");
         host_release(mem);
     }
     {
@@ -1174,14 +1174,14 @@ int main(void)
         mem[SF_NODES] = 4;
         mem[SF_NODES + 1u] = 4;
         mem[SF_NODES + 6u] = 0xFF;
-        wr_be32(rec->def_base, SF_NODES);
+        rec->def_base = SF_NODES;
         rec->h.pos_x.all = 0;
         rec->h.pos_y.all = 0;
         rec->h.mode = 0;
         sis_retarget(rec);
         check(rec->h.mode == 0x23, "retarget mode");
-        check(rd_be32(rec->unk_68) == 0x70000u, "retarget long");
-        check(rd_be32(rec->def_cur) == SF_NODES, "retarget record");
+        check(rec->unk_68 == 0x70000u, "retarget long");
+        check(rec->def_cur == SF_NODES, "retarget record");
         host_release(mem);
     }
     {
@@ -1342,9 +1342,9 @@ int main(void)
         sis_host_image = mem;
         memset(slot, 0, sizeof slot);
         put32(mem, SIS_EXTAB_T1_ADDR, 0x300);
-        wr_be16(rec->ext_idx, 0);
-        wr_be32(rec->def_base, 0x200);
-        wr_be32(rec->def_cur, 0x400);
+        rec->ext_idx = 0;
+        rec->def_base = 0x200;
+        rec->def_cur = 0x400;
         mem[0x402] = 0;
         mem[0x403] = 6;
         mem[0x404] = 12;
@@ -1364,7 +1364,7 @@ int main(void)
         put32(mem, 0x350, 0x00A00000u);
         mem[0x248] = 20;
         mem[0x249] = 20;
-        wr_be16(rec->ext_idx, 1);
+        rec->ext_idx = 1;
         check(sis_waypick(rec) == 2, "waypick table index");
     }
     {
@@ -2362,18 +2362,18 @@ int main(void)
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
         memset(slot, 0, sizeof slot);
-        wr_be32(rec->def_base, 0x200);
-        wr_be32(rec->def_cur, 0x400);
+        rec->def_base = 0x200;
+        rec->def_cur = 0x400;
         mem[0x404] = 12;
         sis_recadv(rec, 2);
-        check(rd_be32(rec->def_cur) == 0x248, "recadv step");
+        check(rec->def_cur == 0x248, "recadv step");
         /* The index reaches a different byte, which diff_160ae's R5
          * pins on the board and no host row did: with no `mem` to
          * pass, the staged image is the only thing the call reads. */
         mem[0x407] = 3;
-        wr_be32(rec->def_cur, 0x400);
+        rec->def_cur = 0x400;
         sis_recadv(rec, 5);
-        check(rd_be32(rec->def_cur) == 0x212, "recadv index");
+        check(rec->def_cur == 0x212, "recadv index");
     }
     {
         /* Mode dispatcher: 0x20 steps, 0x22 picks best
@@ -2401,7 +2401,7 @@ int main(void)
         sis_host_image = mem;
         memset(slot, 0, sizeof slot);
         put32(mem, SIS_EXTAB_T1_ADDR, 0x300);
-        wr_be16(rec->ext_idx, 0);
+        rec->ext_idx = 0;
         put32(slot, 0x72, 0x200);
         put32(slot, 0x6E, 0x400);
         mem[0x402] = 0;
@@ -2412,24 +2412,24 @@ int main(void)
             memcpy(mem + 0x200 + (size_t)((0 + i * 6) * 1u), recs[i], 6);
         rec->h.mode = 0x20;
         sis_modeset(rec);
-        check(rd_be32(rec->def_cur) == 0x200, "modeset space");
-        wr_be32(rec->def_cur, 0x400);
+        check(rec->def_cur == 0x200, "modeset space");
+        rec->def_cur = 0x400;
         rec->h.mode = 0x22;
         sis_modeset(rec);
-        check(rd_be32(rec->def_cur) == 0x224, "modeset quote");
-        wr_be32(rec->def_cur, 0x400);
+        check(rec->def_cur == 0x224, "modeset quote");
+        rec->def_cur = 0x400;
         rec->h.mode = 0x23;
         sis_modeset(rec);
-        check(rd_be32(rec->def_cur) == 0x400, "modeset other");
+        check(rec->def_cur == 0x400, "modeset other");
         /* THE NEGATIVE ARM, which the three rows above never
          * reached: $1606C compares the SIGN-EXTENDED byte, so a
          * mode of $80 is less than $20 and holds still, where an
          * unsigned read would see 128 and fall through to the
          * $22 test. Cheap to add and it pins the int8_t. */
-        wr_be32(rec->def_cur, 0x400);
+        rec->def_cur = 0x400;
         rec->h.mode = 0x80;
         sis_modeset(rec);
-        check(rd_be32(rec->def_cur) == 0x400, "modeset negative");
+        check(rec->def_cur == 0x400, "modeset negative");
     }
     {
         /* Chase: single live slot sets 0x21, the s5 slot,

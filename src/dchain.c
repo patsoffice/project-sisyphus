@@ -725,7 +725,7 @@ void sis_19e42(struct sis_f0f_rec *rec, const struct sis_19e42 *t)
          * outright: the ROM's `mulu.w #6` index at $19EEA is this
          * array's stride and nothing else. */
         for (i = 0; i < 3; i++)
-            wr_be16(rec->sight[i].value, 0);
+            rec->sight[i].value = 0;
     }
 }
 

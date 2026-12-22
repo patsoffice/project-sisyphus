@@ -601,8 +601,7 @@ void sis_acidmove(struct sis_acid_rec *rec)
      * names. */
     if ((int16_t)(int8_t)at_b(tgt) == x &&
         (int16_t)(int8_t)at_b(tgt + 1u) == y)
-        wr_be32(rec->def_cur,
-                rd_be32(rec->def_base) +
+        wr_be32(rec->def_cur, rd_be32(rec->def_base) +
                 (uint32_t)((int32_t)(int8_t)at_b(tgt + 2u) * 4));
     sis_acidstep(rec);
 }
@@ -1413,7 +1412,7 @@ void sis_syncpos(uint8_t *slot)
  * pays for `movem.l d2-d6` on every call. */
 void sis_nearest(struct sis_marble_rec *rec)
 {
-    uint32_t p = rd_be32(rec->def_base);
+    uint32_t p = rec->def_base;
     int16_t x = (int16_t)((int32_t)rec->h.pos_x.all >> 19);
     int16_t y = (int16_t)((int32_t)rec->h.pos_y.all >> 19);
     uint16_t best = 0x400u;
@@ -1443,7 +1442,7 @@ void sis_nearest(struct sis_marble_rec *rec)
         }
         p += 6u;
     }
-    wr_be32(rec->def_cur, at);
+    rec->def_cur = at;
 }
 
 /* -Os, AND -O2 CHANGED NOTHING: 2857 cycles either way against the
@@ -1456,7 +1455,7 @@ void sis_retarget(struct sis_marble_rec *rec)
 {
     rec->h.mode = 0x23;
     sis_nearest(rec);
-    wr_be32(rec->unk_68, 0x70000u);
+    rec->unk_68 = 0x70000u;
 }
 
 void sis_chase(uint8_t *slot, int flag, const struct sis_mover *t)
@@ -1832,10 +1831,10 @@ void sis_dampen(struct sis_rec_head *slot)
  * because this routine can have no cycle row - see rom3.c. */
 int sis_waypick(const struct sis_marble_rec *slot)
 {
-    uint32_t base = rd_be32(slot->def_base);
-    const uint8_t *sel = SIS_AT(rd_be32(slot->def_cur) + 2u);
+    uint32_t base = slot->def_base;
+    const uint8_t *sel = SIS_AT(slot->def_cur + 2u);
     const uint8_t *tab = SIS_AT(SIS_EXTAB_T1_ADDR +
-                                (uint32_t)(int16_t)rd_be16(slot->ext_idx) * 4u);
+                                (uint32_t)(int16_t)slot->ext_idx * 4u);
     const uint8_t *e = SIS_AT(rd_be32(tab));
     int16_t x = (int16_t)((int32_t)rd_be32(e + 0x0Cu) >> 19);
     int16_t y = (int16_t)((int32_t)rd_be32(e + 0x10u) >> 19);
@@ -1907,11 +1906,11 @@ void sis_waynear(struct sis_actor_rec *rec, uint32_t none)
  * the authority for this one, not a vector. */
 void sis_recadv(struct sis_marble_rec *slot, int32_t idx)
 {
-    const uint8_t *sel = SIS_AT(rd_be32(slot->def_cur) + 2u);
+    const uint8_t *sel = SIS_AT(slot->def_cur + 2u);
     uint16_t step = (uint16_t)(int16_t)(int8_t)sel[(int16_t)idx];
-    uint32_t base = rd_be32(slot->def_base);
+    uint32_t base = slot->def_base;
 
-    wr_be32(slot->def_cur, base + (uint32_t)step * 6u);
+    slot->def_cur = base + (uint32_t)step * 6u;
 }
 
 void sis_modeset(struct sis_marble_rec *slot)
@@ -5631,11 +5630,11 @@ void sis_158f6(struct sis_marble_rec *rec, int flag,
 
     if (rec->h.status == 0u)
         return;
-    if ((int16_t)rd_be16(rec->word6C) > 0) {
+    if ((int16_t)rec->word6C > 0) {
         uint16_t left =
-            (uint16_t)((int16_t)rd_be16(rec->word6C) - 1);
+            (uint16_t)((int16_t)rec->word6C - 1);
 
-        wr_be16(rec->word6C, left);
+        rec->word6C = left;
         if (left == 0 && (rec->h.mode == 0x21u || rec->h.mode == 0x22u))
             sis_retarget(rec);
     }
