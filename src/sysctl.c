@@ -4,18 +4,19 @@
 
 #include "membus.h"
 
-void sis_watchdog_pet(uint8_t *mem, uint32_t addr)
+/* NO `mem`. $28A24 is `clr.w $880000` - an absolute write to a
+ * hardware cell - so the image base was never the routine's to take. */
+void sis_watchdog_pet(uint32_t addr)
 {
 #ifndef __m68k__
     sis_watchdog_pets++;
     if (sis_watchdog_hook != 0) {
-        sis_watchdog_hook(mem, addr);
+        sis_watchdog_hook(addr);
         return;
     }
 #endif
-    /* $28A24 is "clr.w $880000". Any write clears it; the value
-     * does not matter. */
-    wr_w(mem, addr, 0);
+    /* Any write clears it; the value does not matter. */
+    at_put16(addr, 0);
 }
 
 /* The shared half: given a pointer value, keep it when it is
@@ -72,7 +73,7 @@ unsigned int sis_halt_count;
 unsigned int sis_deadman_count;
 unsigned int sis_watchdog_pets;
 uint32_t sis_stack_value;
-void (*sis_watchdog_hook)(uint8_t *mem, uint32_t addr);
+void (*sis_watchdog_hook)(uint32_t addr);
 
 void sis_irq_mask(void)
 {

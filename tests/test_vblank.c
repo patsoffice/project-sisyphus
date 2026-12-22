@@ -1078,8 +1078,12 @@ static const struct sis_svc svcctx = {
  * outside the call. */
 static unsigned int svc_release_after;
 
-static void svc_hook(uint8_t *m2, uint32_t addr)
+/* No `mem`: sis_watchdog_pet writes the cell absolutely now, so the
+ * hook reaches the image the same way every other absolute read does. */
+static void svc_hook(uint32_t addr)
 {
+    uint8_t *m2 = sis_host_image;
+
     (void)addr;
     if (sis_watchdog_pets >= svc_release_after)
         m2[V_SPORT] = (uint8_t)(m2[V_SPORT] | 0x40u);
