@@ -1448,75 +1448,47 @@ CELLS = [
         "$3F/$40 paint rather than zeros.",
     ),
     (
-        "sis_ram_1c28",
+        "sis_heightgrid",
         0x401C28,
-        8,
+        0x20,
         RAM,
-        "FOUR SEPARATE EIGHT-BYTE CELLS, not an array, and the reader is "
-        "why: $1C676 loads $401C28, $401C30, $401C38 and $401C40 into "
-        "A1, A2, A3 and A0 as four flat literals at $1C68C through "
-        "$1C69E, holds all four at once, and reads fixed displacements "
-        "off each. Indexing would have produced one base and a scaled "
-        "index; four literals in four registers is what a compiler emits "
-        "for four named objects. So these are four cells here rather "
-        "than one run, since a run is reached by constant index off one "
-        "base and these are not.\n"
-        "EACH IS FOUR WORDS, read at +$0, +$2, +$4 and +$6, and the four "
-        "cells tile $401C28 through $401C47 exactly - $20, which is what "
-        "$1A642 reaches when it names $401C48 and subtracts the cells "
-        "base to size a clear.\n"
-        "WHAT THEY HOLD: HEIGHTS, ONE GROUP PER DIRECTION. $1C676 reads "
-        "all sixteen words and reduces each group of four to one "
-        "direction code in sis_dispblock's dir0 through dir3 "
-        "($40066C to $400672) and one height at $400674 to $40067A. "
-        "Within a group it compares a PIVOT word against the other "
-        "three and the pivot ROTATES - group 0's at +$0, group 1's "
-        "at +$2, group 2's at +$4, group 3's at +$6 - which is the "
-        "second reason these are four cells and not an array: a "
-        "rotating pivot means each group is handled differently.\n"
-        "THAT THEY ARE HEIGHTS IS $1CC62's ARITHMETIC, not a guess: "
-        "it takes one word from each group ($401C2C, $401C36, "
-        "$401C38 and $401C42, which are the four boardrespawn.c "
-        "wires), subtracts them pairwise into dispblock's gdelta_0 "
-        "and gdelta_1, scales those by sub_x and sub_y, and returns "
-        "a 16.16 value with $401C42's word as the whole part. That "
-        "is bilinear interpolation across a cell's corners, and "
-        "dispblock's slope at $4006A2 picks which of two triangles "
-        "by selecting a different corner triple.\n"
-        "STILL OPEN: which direction each group is, and what the "
-        "writer $1CABA samples them from. The reduction above is "
-        "read off the two readers; the mapping to compass "
-        "directions is not.",
-    ),
-    (
-        "sis_ram_1c30",
-        0x401C30,
-        8,
-        RAM,
-        "The second of the four cells sis_ram_1c28 describes. $1C692 "
-        "names it as a literal into A2, and $1CC7E derives the same "
-        "address a second way with `lea (0x8,A1)`. boardrespawn.c "
-        "reaches its +$6 as .c36.",
-    ),
-    (
-        "sis_ram_1c38",
-        0x401C38,
-        8,
-        RAM,
-        "The third of the four cells sis_ram_1c28 describes, and the "
-        "most read: $1C698 names it into A3 and twelve reads in $1C676 "
-        "go through it. $1CC84's `lea (0x10,A1),A0` derives it again. "
-        "boardrespawn.c reaches its first word as .c38.",
-    ),
-    (
-        "sis_ram_1c40",
-        0x401C40,
-        8,
-        RAM,
-        "The last of the four cells sis_ram_1c28 describes. $1C69E "
-        "names it into A0, $1CC8A derives it as `lea (0x18,A1),A2`, and "
-        "boardrespawn.c reaches its +$2 as .c42 - which is the "
-        "displacement wirecheck reported against this base, correctly.",
+        "ONE ARRAY OF FOUR FOUR-WORD CELLS, $401C28 through $401C47, the "
+        "height field's 2x2 tile neighborhood: int16_t grid[2][2][4], four "
+        "corner heights per tile. $1A642 sizes its clear by naming $401C48 "
+        "and subtracting the base, which is this $20 exactly. WAS FOUR "
+        "SEPARATE CELLS HERE, argued from $1C676 holding $401C28, $401C30, "
+        "$401C38 and $401C40 in A1, A2, A3 and A0 as four flat literals. "
+        "That is one unrolled reader, and three other witnesses outvote it. "
+        "The WRITER $1CABA walks all four with a SINGLE pointer: it starts "
+        "at $401C28 and advances by `*psVar14 + 8` per iteration, four "
+        "iterations then return, where the addend comes from the "
+        "stride-3-word ROM table at $24B3A ($24B4C on odd parity). Those "
+        "addends read +8, -16, +8 (the fourth is computed and discarded), "
+        "so the walk is $401C28, $401C38, $401C30, $401C40: a row stride of "
+        "$10 and a column stride of 8, which is column-major traversal of a "
+        "2x2 and not four objects. $1CC62 likewise reaches all four off ONE "
+        "base in A1, as `lea (0x8,A1)`, `lea (0x10,A1)` and `lea (0x18,A1)` "
+        "at $1CC7E, $1CC84 and $1CC8A. And boardrespawn.c has asserted the "
+        "4-uint16_t stride between the former cells since before they had "
+        "one name. THE ROTATING PIVOT IS THE 2x2, NOT A COUNTERARGUMENT. "
+        "$1CC62 takes one word from each cell - $401C2C, $401C36, $401C38 "
+        "and $401C42, the four boardrespawn.c wires - which are word "
+        "indices 2, 3, 0 and 1 of cells 0, 1, 2 and 3. Each tile "
+        "contributes the one corner facing the sample point, which is what "
+        "a bilinear read of a 2x2 neighborhood needs and what a rotating "
+        "pivot means. It subtracts them pairwise into dispblock's gdelta_0 "
+        "and gdelta_1, scales by sub_x and sub_y, and returns 16.16 with "
+        "$401C42's word as the whole part; dispblock's slope at $4006A2 "
+        "picks which of two triangles by selecting a different corner "
+        "triple. $1C676 reads all sixteen words and reduces each cell to "
+        "one direction code in dispblock's dir0 through dir3 ($40066C to "
+        "$400672) and one height at $400674 to $40067A. WHAT FILLS IT: "
+        "$1CABA, from the level's height field, reading sis_lvlrec, "
+        "sis_refs, sis_rlinks and the dispblock tile position, biasing a "
+        "run of four consecutive bytes by a common base - the four corner "
+        "bytes of one tile. STILL OPEN: which compass direction each cell "
+        "is. The reduction above is read off the two readers; the mapping "
+        "to directions is not.",
     ),
     (
         "sis_work_free",

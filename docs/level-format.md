@@ -210,13 +210,24 @@ else                        { g4 = C36 - C2C; g6 = C2C - C42; }
 ```
 
 THE FOUR CELLS COME ONE FROM EACH ROW. `sis_rcaba` fills four rows of
-four corners into `sis_cells` at `$401C28`, and `$401C2C`, `$401C36`,
-`$401C38` and `$401C42` are `row0+2`, `row1+3`, `row2+0` and `row3+1` -
-which is what a cell's four corners look like on an isometric lattice,
-where they belong to four different diagonals rather than to one row.
-The ROM holds them as four flat literals rather than as displacements
-off the block base, because `$1CABE` advances its write pointer by
-`*p + 8` between groups instead of striding an array.
+four corners into `sis_heightgrid` at `$401C28`, and `$401C2C`,
+`$401C36`, `$401C38` and `$401C42` are `row0+2`, `row1+3`, `row2+0` and
+`row3+1` - which is what a cell's four corners look like on an isometric
+lattice, where they belong to four different diagonals rather than to
+one row.
+
+THE FOUR ROWS ARE ONE ARRAY, `int16_t grid[2][2][4]`, `$20` wide. The
+four flat literals `$1C676` loads into A0 through A3 are an UNROLLED
+READER rather than four objects, and three witnesses outvote them.
+`$1CABE` walks all four with a SINGLE pointer, advancing by `*p + 8`
+where the addend comes from the stride-3-word table at `$24B3A`; those
+addends read +8, -16, +8, so the walk is `$401C28`, `$401C38`,
+`$401C30`, `$401C40`, a row stride of `$10` and a column stride of 8,
+which is column-major across a 2x2. `$1CC62` reaches all four off ONE
+base in A1, as `lea (0x8,A1)`, `lea (0x10,A1)` and `lea (0x18,A1)`. And
+the rotating index is the 2x2 itself: each tile contributes the one
+corner facing the sample point, which is what a bilinear read of a
+neighborhood needs.
 
 `sis_rcaba` also settles something the reference stream section leaves
 open. The per-row value is applied as `refs[row] - 0x80`, so **a
@@ -974,9 +985,10 @@ struct sis_spawn_point {
     uint8_t pad;
 };
 
-/* What the painter fills, at sis_cells. 22 per row, 21 on an odd
- * row, 24 rows to a band - which is the $420 longs the band clear
- * zeroes. */
+/* What the painter fills, at sis_driverec: the level builder borrows
+ * the whole record block while it paints, which docs/record-format.md
+ * describes. 22 per row, 21 on an odd row, 24 rows to a band - which
+ * is the $420 longs the band clear zeroes. */
 struct sis_level_cell {
     uint16_t corner_cn_rn;  /* +0  (colN, rowN) */
     uint16_t corner_cn_r0;  /* +2  (colN, row0) */

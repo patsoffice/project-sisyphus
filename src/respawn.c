@@ -37,7 +37,7 @@
 #define RSP_SUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x))
 #define RSP_GDELTA_0 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_0))
 #define RSP_GDELTA_1 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
-#define RSP_HEIGHTS (SIS_RAM_1C28_ADDR)
+#define RSP_HEIGHTS (SIS_HEIGHTGRID_ADDR)
 
 /* Thin wrappers over src/membus.h, matching the dchain move:
  * the byte assembly used to opt this TU out of
@@ -351,10 +351,10 @@ void sis_rcaba(void)
  * advances its pointer by `*psVar14 + 8` between groups rather than
  * striding a flat array, so deriving these from the base would be
  * inventing a structure the writer does not have. */
-#define RSP_H_C2C (SIS_RAM_1C28_ADDR + 4u) /* $401C2C */
-#define RSP_H_C36 (SIS_RAM_1C30_ADDR + 6u) /* $401C36 */
-#define RSP_H_C38 (SIS_RAM_1C38_ADDR) /* $401C38 */
-#define RSP_H_C42 (SIS_RAM_1C40_ADDR + 2u) /* $401C42 */
+#define RSP_H_C2C (SIS_HEIGHTGRID_ADDR + 4u) /* $401C2C */
+#define RSP_H_C36 (SIS_HEIGHTGRID_ADDR + 0x8u + 6u) /* $401C36 */
+#define RSP_H_C38 (SIS_HEIGHTGRID_ADDR + 0x10u) /* $401C38 */
+#define RSP_H_C42 (SIS_HEIGHTGRID_ADDR + 0x18u + 2u) /* $401C42 */
 
 int32_t sis_rground(int rebuild)
 {

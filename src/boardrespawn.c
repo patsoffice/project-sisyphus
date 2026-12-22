@@ -50,15 +50,24 @@
  * Plain sums below because tools/wirecheck.py returns None on any
  * initializer holding a '(', and a field it cannot parse is skipped
  * rather than checked. */
+/* Cell c then word w: the address is base + Cc + Ww, so each wire
+ * below reads as grid[c][w] of the 2x2 neighborhood.
+ *
+ * NO SIS_CT_ASSERTs ON THESE, deliberately. A line comparing SIS_HB_C1
+ * against `4 * sizeof(uint16_t)` restates the #define eight lines up
+ * and cannot fail; four of them stood here and proved nothing. The two
+ * checks that do have content already run: wirecheck proves each wire
+ * below against the ROM's own literal at $1CC62, and the map's abut
+ * check proves the $20 span, because $401C28 plus $20 has to land on
+ * sis_snd_latch at $401C48 exactly. */
+#define SIS_HB_C0 0x00u
+#define SIS_HB_C1 0x08u
+#define SIS_HB_C2 0x10u
+#define SIS_HB_C3 0x18u
 #define SIS_HB_W0 0x0u
 #define SIS_HB_W1 0x2u
 #define SIS_HB_W2 0x4u
 #define SIS_HB_W3 0x6u
-
-SIS_CT_ASSERT(SIS_RAM_1C30_ADDR == SIS_RAM_1C28_ADDR + 4 * sizeof(uint16_t));
-SIS_CT_ASSERT(SIS_RAM_1C38_ADDR == SIS_RAM_1C30_ADDR + 4 * sizeof(uint16_t));
-SIS_CT_ASSERT(SIS_RAM_1C40_ADDR == SIS_RAM_1C38_ADDR + 4 * sizeof(uint16_t));
-SIS_CT_ASSERT(SIS_HB_W3 == 3 * sizeof(uint16_t));
 
 const struct sis_respawn sis_board_respawn = {
     .anim0 = 0x20FDEu, /* $25FCA diff_25fc2 */
@@ -104,7 +113,7 @@ const struct sis_respawn sis_board_respawn = {
     .t76e = SIS_RLINKS_ADDR, /* $1CBC4 */
     .stp0 = SIS_RSTEP0_ADDR, /* $1CAF4 base table */
     .stp1 = SIS_RSTEP1_ADDR, /* $1CB00 +$12 parity arm */
-    .outb = SIS_RAM_1C28_ADDR, /* $1CABE writes all four forward */
+    .outb = SIS_HEIGHTGRID_ADDR, /* $1CABE writes all four forward */
     .pib = SIS_LVLREC_ADDR, /* $1CAC4 pi cell, derefed */
     .g6a2 = SIS_DISPBLOCK_ADDR +
         SIS_DISP_AT(pub.slope), /* $1CC98 */
@@ -114,10 +123,10 @@ const struct sis_respawn sis_board_respawn = {
         SIS_DISP_AT(pub.gdelta_1), /* $1CC70 */
     /* Each of these four is one word of one group, named by
      * its group and its word index; see the macros above. */
-    .c38 = SIS_RAM_1C38_ADDR + SIS_HB_W0,
-    .c42 = SIS_RAM_1C40_ADDR + SIS_HB_W1,
-    .c36 = SIS_RAM_1C30_ADDR + SIS_HB_W3,
-    .c2c = SIS_RAM_1C28_ADDR + SIS_HB_W2,
+    .c38 = SIS_HEIGHTGRID_ADDR + SIS_HB_C2 + SIS_HB_W0,
+    .c42 = SIS_HEIGHTGRID_ADDR + SIS_HB_C3 + SIS_HB_W1,
+    .c36 = SIS_HEIGHTGRID_ADDR + SIS_HB_C1 + SIS_HB_W3,
+    .c2c = SIS_HEIGHTGRID_ADDR + SIS_HB_C0 + SIS_HB_W2,
     .m69e = SIS_DISPBLOCK_ADDR +
         SIS_DISP_AT(pub.sub_x), /* $1CCE0 muls; +2 is $4006A0 */
     .idx = SIS_PROX_IDX_ADDR, /* $17CC8 diff_prox */

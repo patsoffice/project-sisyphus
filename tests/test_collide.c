@@ -162,10 +162,10 @@
 #define G6A2 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.slope))
 #define G6A4 0x10D8u
 #define G6A6 0x10DAu
-#define C38 (SIS_RAM_1C38_ADDR) /* $401C38 */
-#define C42 (SIS_RAM_1C40_ADDR + 2u) /* $401C42 */
-#define C36 (SIS_RAM_1C30_ADDR + 6u) /* $401C36 */
-#define C2C (SIS_RAM_1C28_ADDR + 4u) /* $401C2C */
+#define C38 (SIS_HEIGHTGRID_ADDR + 0x10u) /* $401C38 */
+#define C42 (SIS_HEIGHTGRID_ADDR + 0x18u + 2u) /* $401C42 */
+#define C36 (SIS_HEIGHTGRID_ADDR + 0x8u + 6u) /* $401C36 */
+#define C2C (SIS_HEIGHTGRID_ADDR + 4u) /* $401C2C */
 #define M69E (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x))
 #define D3F4 0x10E8u
 #define D3FC 0x10F0u

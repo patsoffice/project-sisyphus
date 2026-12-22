@@ -92,7 +92,7 @@
  * words there and $1CC62 reads them back through C38/C42/C36/C2C,
  * which are still spelled as displacements off it below. */
 #define EXTB SIS_REFS_ADDR
-#define E1C28 (SIS_RAM_1C28_ADDR)
+#define E1C28 (SIS_HEIGHTGRID_ADDR)
 /* T65A is the TABLE; T65PTR is the cell that points at it. $1CB5A
  * reads a long from that cell and indexes what it finds, which this
  * fixture used to skip - it put the table where the pointer goes and

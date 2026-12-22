@@ -2389,7 +2389,7 @@ void sis_supflags(void)
      * $401C28, which is SIS_DRIVEREC_ADDR + $118C and the same table
      * sis_support reaches as its `t0`. The wrapper was 73 cycles of
      * pushing two constants a callee already knew. */
-    const uint8_t *e = SIS_AT(SIS_RAM_1C28_ADDR);
+    const uint8_t *e = SIS_AT(SIS_HEIGHTGRID_ADDR);
     uint8_t *d = SIS_AT(SIS_DISPBLOCK_ADDR);
     int16_t e28 = (int16_t)rd_be16(e);
     int16_t e2a = (int16_t)rd_be16(e + 0x02);

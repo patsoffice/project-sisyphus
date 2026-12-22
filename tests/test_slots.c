@@ -27,7 +27,7 @@
  * Staging at the ROM's own address is what stops the pair agreeing
  * privately. */
 #define SF_DISP SIS_DISPBLOCK_ADDR
-#define SF_EXT (SIS_RAM_1C28_ADDR)
+#define SF_EXT (SIS_HEIGHTGRID_ADDR)
 #define SF_T0 SIS_SUPPORT_RANK_ADDR
 
 /* The graph head the def_base walks start from. $2276E is a REAL one -
