@@ -652,6 +652,96 @@ CELLS = [
         "bit of the index.",
     ),
     (
+        "sis_lvl3_word2",
+        0x242C6,
+        0x30,
+        ROM,
+        "$186AC fills the 36 records at $401650 from six tables, and this "
+        "is one of them. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
+        "loads 3 and $186BE compares it against sis_level, branching "
+        "past everything when it differs. "
+        "$18748 names it and $1874E writes `(0x0,A0,D0w)` to the "
+        "record's +$2 as a WORD, with D0 the slot index doubled.\n"
+        "TWENTY-FOUR ENTRIES, NOT THIRTY-SIX, and the ROM says so twice: "
+        "$1873C compares the index against $18 and branches past this "
+        "read when it is not below, so only 0 through $17 reach the "
+        "table; and $242C6 + $18 words is $242F6, where board_13ee6's "
+        "idtab begins. The slots at or above $18 take a different path "
+        "that reads through sis_ram_764 instead.",
+    ),
+    (
+        "sis_lvl3_sel0",
+        0x243E6,
+        0x10,
+        ROM,
+        "$186AC fills the 36 records at $401650 from six tables, and this "
+        "is one of them. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
+        "loads 3 and $186BE compares it against sis_level, branching "
+        "past everything when it differs. "
+        "FOUR LONGS, selected by a value $13A98 returns rather than by "
+        "the slot index: $18726 takes that byte, $1872A shifts it left "
+        "two, and $18732 stores the long straight into sis_ram_764, "
+        "which is why that cell holds an address. The extent is the "
+        "next table, sis_lvl3_sel1 at $243F6.",
+    ),
+    (
+        "sis_lvl3_sel1",
+        0x243F6,
+        0x10,
+        ROM,
+        "$186AC fills the 36 records at $401650 from six tables, and this "
+        "is one of them. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
+        "loads 3 and $186BE compares it against sis_level, branching "
+        "past everything when it differs. "
+        "The companion to sis_lvl3_sel0, read the same way at the END of "
+        "the fill: $187B6 shifts the same $13A98 byte and $187BE stores "
+        "its long into sis_ram_764. Four longs, bounded by "
+        "sis_lvl3_byte4 at $24406.",
+    ),
+    (
+        "sis_lvl3_byte4",
+        0x24406,
+        0x24,
+        ROM,
+        "$186AC fills the 36 records at $401650 from six tables, and this "
+        "is one of them. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
+        "loads 3 and $186BE compares it against sis_level, branching "
+        "past everything when it differs. "
+        "$1876E names it and $18774 writes one BYTE to the record's +$4. "
+        "THIRTY-SIX ENTRIES: $187AC bounds the loop at $24 and this read "
+        "sits on the path every slot takes, unlike sis_lvl3_word2's. "
+        "$24406 + $24 bytes is $2442A, the next table, so the count and "
+        "the abutment agree.",
+    ),
+    (
+        "sis_lvl3_byte5",
+        0x2442A,
+        0x24,
+        ROM,
+        "$186AC fills the 36 records at $401650 from six tables, and this "
+        "is one of them. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
+        "loads 3 and $186BE compares it against sis_level, branching "
+        "past everything when it differs. "
+        "$1877E names it and $18784 writes one BYTE to the record's +$5, "
+        "the field beside sis_lvl3_byte4's. Also 36, also bounded by "
+        "what follows: $2442A + $24 is $2444E.",
+    ),
+    (
+        "sis_lvl3_word6",
+        0x2444E,
+        0x48,
+        ROM,
+        "$186AC fills the 36 records at $401650 from six tables, and this "
+        "is one of them. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
+        "loads 3 and $186BE compares it against sis_level, branching "
+        "past everything when it differs. "
+        "$18798 names it and $1879E writes a WORD to the record's +$6, "
+        "with the index doubled at $18796. Thirty-six words is $48. "
+        "UNLIKE THE OTHERS THIS ONE DOES NOT ABUT: board_19baa's pairs "
+        "table is at $244F6, $60 further on, so $24496 to $244F5 belongs "
+        "to something nothing here reaches.",
+    ),
+    (
         "sis_windrose_x",
         0x1D3F4,
         8,
