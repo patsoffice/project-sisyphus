@@ -448,9 +448,9 @@ void sis_rnear(const struct sis_player_rec *rec)
 
     for (; p->tile_x != 0xFF; p++) {
         if ((int16_t)p->attr == c1) {
-            int16_t u5 = rsp_wrap((int)(int16_t)rd_be16(rec->search_x) -
+            int16_t u5 = rsp_wrap((int)(int16_t)rec->search_x -
                                   (int)p->tile_x);
-            int16_t u6 = rsp_wrap((int)(int16_t)rd_be16(rec->search_y) -
+            int16_t u6 = rsp_wrap((int)(int16_t)rec->search_y -
                                   (int)p->tile_y);
             int32_t m;
             uint16_t up = (uint16_t)(u5 < 0 ? -(int32_t)u5 : u5);
@@ -593,13 +593,13 @@ void sis_rspawn(struct sis_player_rec *rec, int sub,
         sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x38);
         rec->script_count = 0;
         rec->script_limit = 2;
-        wr_be32(rec->script_5A, 0x00020FDEu);
+        rec->script_5A = 0x00020FDEu;
         rec->drag = 2;
         rec->h.mode = 2;
     } else if (sub == 9) {
         rec->script_count = 0;
         rec->script_limit = 4;
-        wr_be32(rec->script_5A, 0x00021062u);
+        rec->script_5A = 0x00021062u;
         rec->h.mode = 9;
     } else if (sub == 4) {
         sis_rsetup(rec, t);
@@ -607,10 +607,9 @@ void sis_rspawn(struct sis_player_rec *rec, int sub,
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x3C);
         else
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x3D);
-        wr_be32(rec->script_5A, 0);
+        rec->script_5A = 0;
         rec->h.mode = 4;
-        wr_be16(rec->respawns,
-                (uint16_t)(rd_be16(rec->respawns) + 1u));
+        rec->respawns = (uint16_t)(rec->respawns + 1u);
     }
 }
 
@@ -645,14 +644,14 @@ void sis_ranim(struct sis_player_rec *rec, int d,
                         (int32_t)(int8_t)rec->drag) >> 1);
 
         if (mid > 0x1F) {
-            int16_t w = (int16_t)rd_be16(rec->scr_y);
+            int16_t w = (int16_t)rec->scr_y;
 
             if (saved == 1 || saved == 5) {
                 sis_diesound();
                 rec->script_count = 0;
                 rec->drag = 1;
                 rec->script_limit = 2;
-                wr_be32(rec->script_5A, t->scr_fd2);
+                rec->script_5A = t->scr_fd2;
                 if (w > -0x10 && w < 0xF0)
                     sis_rspawn(rec, 2, t);
                 else {
@@ -670,7 +669,7 @@ void sis_ranim(struct sis_player_rec *rec, int d,
                 return;
             rec->script_count = 0;
             rec->script_limit = 2;
-            wr_be32(rec->script_5A, t->scr_faa);
+            rec->script_5A = t->scr_faa;
             sis_sound(t->dis, t->latch, 0x39);
         }
     } else {
@@ -700,7 +699,7 @@ void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t)
     uint32_t slot = SIS_OFF(rec);
 
     if ((int8_t)rec->h.mode == 2) {
-        uint32_t sc = rd_be32(rec->script_5A);
+        uint32_t sc = rec->script_5A;
 
         if (t->anim0 < sc && sc < t->anim0 + 0x80u) {
             int16_t idx = (int16_t)(uint16_t)((sc - t->anim0) >> 2);
@@ -709,7 +708,7 @@ void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t)
                 rec->effect_tick = (uint8_t)(rec->effect_tick + 1u);
                 if (rec->effect_tick == 1) {
                     rec->effect_tick = 0;
-                    wr_be32(rec->effect, rd_be32(rec->effect) + 4u);
+                    rec->effect = rec->effect + 4u;
                 }
             }
         }
@@ -718,19 +717,19 @@ void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t)
     if ((int8_t)rec->script_limit > (int8_t)rec->script_count)
         return;
     rec->script_count = 0;
-    wr_be32(rec->script_5A, rd_be32(rec->script_5A) + 4u);
+    rec->script_5A = rec->script_5A + 4u;
     if ((int8_t)rec->h.mode == 2) {
-        int16_t idx = (int16_t)(uint16_t)(((rd_be32(rec->script_5A) -
+        int16_t idx = (int16_t)(uint16_t)(((rec->script_5A -
                                             t->anim0) & 0xFFFFFFFFu) >> 2);
 
         if (idx == 9) {
-            wr_be32(rec->effect, t->scr_15f);
+            rec->effect = t->scr_15f;
             rec->effect_tick = 0;
             rec->effect_on = 1;
             sis_sound(t->dis, t->latch, 0x5F);
         }
     }
-    if ((int32_t)at_u32(rd_be32(rec->script_5A)) == -1) {
+    if ((int32_t)at_u32(rec->script_5A) == -1) {
         int mode = (int)(int8_t)rec->h.mode;
 
         if (mode == 1 || mode == 5) {
@@ -740,16 +739,16 @@ void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t)
              * $20FD2 - so a +0x56 at or under 6 takes scr_fd2
              * and only one above it takes scr_fb6. */
             if ((int8_t)rec->drag <= 6)
-                wr_be32(rec->script_5A, t->scr_fd2);
+                rec->script_5A = t->scr_fd2;
             else
-                wr_be32(rec->script_5A, t->scr_fb6);
+                rec->script_5A = t->scr_fb6;
         } else if (mode == 2) {
             int f = (int)(int8_t)rec->drag;
 
             if (f == 0) {
                 rec->script_count = 0;
                 rec->script_limit = 2;
-                wr_be32(rec->script_5A, t->scr_fd2);
+                rec->script_5A = t->scr_fd2;
                 rec->drag = 1;
             } else if (f == 1) {
                 sis_diesound();

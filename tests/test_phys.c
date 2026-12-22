@@ -53,10 +53,10 @@ int main(void)
         memset(slot, 0xAA, sizeof slot);
         sis_windrose(rec, d4, d5);
         check(rec->rose_sel == 0, "windrose mode clear");
-        check(rd_be16(rec->rose_x) == 0x1000, "windrose vec0 x");
-        check(rd_be16(rec->rose_y) == 0x1000, "windrose vec0 y");
-        check(rd_be16(rec->rose_x + 6) == 0xF000, "windrose vec3 x");
-        check(rd_be16(rec->rose_z) == 0, "windrose zero pair");
+        check(rec->rose[SIS_ROSE_X][0] == 0x1000, "windrose vec0 x");
+        check(rec->rose[SIS_ROSE_Y][0] == 0x1000, "windrose vec0 y");
+        check(rec->rose[SIS_ROSE_X][3] == 0xF000, "windrose vec3 x");
+        check(rec->rose[SIS_ROSE_Z][0] == 0, "windrose zero pair");
     }
 
     if (failures != 0) {

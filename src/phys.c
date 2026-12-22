@@ -97,11 +97,9 @@ void sis_windrose(struct sis_player_rec *slot, const int8_t *d4,
     for (i = 0; i < 8; ++i) {
         int16_t a = (int16_t)((int16_t)d4[i] << 11);
         int16_t b = (int16_t)((int16_t)d5[i] << 11);
-        unsigned int o = (unsigned int)i * 2u;
-
-        wr_be16(slot->rose_x + o, (uint16_t)a);
-        wr_be16(slot->rose_y + o, (uint16_t)b);
-        wr_be16(slot->rose_z + o, 0);
+        slot->rose[SIS_ROSE_X][i] = (uint16_t)a;
+        slot->rose[SIS_ROSE_Y][i] = (uint16_t)b;
+        slot->rose[SIS_ROSE_Z][i] = 0;
     }
 }
 
@@ -954,9 +952,9 @@ void sis_orient(struct sis_player_rec *slot)
         local_18 = (int16_t)(-(int32_t)local_14);
         local_16 = s18;
         for (i = 0; i < 2; i++) {
-            int16_t v0 = (int16_t)rd_be16(slot->rose_x + (size_t)i * 2u);
-            int16_t v1 = (int16_t)rd_be16(slot->rose_y + (size_t)i * 2u);
-            int16_t v2 = (int16_t)rd_be16(slot->rose_z + (size_t)i * 2u);
+            int16_t v0 = (int16_t)slot->rose[SIS_ROSE_X][i];
+            int16_t v1 = (int16_t)slot->rose[SIS_ROSE_Y][i];
+            int16_t v2 = (int16_t)slot->rose[SIS_ROSE_Z][i];
             int16_t n0 = (int16_t)(((int32_t)(int16_t)(s9 + (int16_t)((int32_t)s18 * (int32_t)s5 >> 14)) * (int32_t)v0 +
                                     (int32_t)s12 * (int32_t)v1 + (int32_t)local_12 * (int32_t)v2) >> 14);
             int16_t n1 = (int16_t)(((int32_t)local_1c * (int32_t)v0 +
@@ -977,29 +975,29 @@ void sis_orient(struct sis_player_rec *slot)
                     n2 = (int16_t)((int32_t)(int16_t)g * (int32_t)n2 >> 14);
                 }
             }
-            wr_be16(slot->rose_x + (size_t)i * 2u, (uint16_t)n0);
-            wr_be16(slot->rose_y + (size_t)i * 2u, (uint16_t)n1);
-            wr_be16(slot->rose_z + (size_t)i * 2u, (uint16_t)n2);
+            slot->rose[SIS_ROSE_X][i] = (uint16_t)n0;
+            slot->rose[SIS_ROSE_Y][i] = (uint16_t)n1;
+            slot->rose[SIS_ROSE_Z][i] = (uint16_t)n2;
         }
         /* THE ROM WALKS THESE AS ONE BLOCK, advancing `b` by 16 from
-         * $74 through $84 to $94, and the three arrays really are
-         * contiguous - the assertions below their declarations say so.
-         * SELECTING THE ARRAY RATHER THAN STRIDING OUT OF rose_x is
-         * clang-tidy's doing and it is right: a stride that leaves a
-         * declared field is out of bounds whatever the layout happens
-         * to be. MEASURED COST: 32 cycles on 6333, 0.85x to 0.86x. */
+         * $74 through $84 to $94, and `i` IS that walk now that the
+         * rose is one 3 by 8 array. What stood here was a three-way
+         * ternary picking one of three named arrays, then six writes
+         * through the pointer it produced; with the axes as an index
+         * the selection is the loop variable and the six writes name
+         * the slots they fill. The earlier note recorded 32 cycles on
+         * 6333 for selecting rather than striding out of rose_x: that
+         * cost was the pointer, and the subscript does not pay it. */
         for (i = 0; i < 3; i++) {
-            uint8_t *b = i == 0 ? slot->rose_x
-                                : (i == 1 ? slot->rose_y : slot->rose_z);
-            int16_t a = (int16_t)rd_be16(b);
-            int16_t c = (int16_t)rd_be16(b + 2);
+            int16_t a = (int16_t)slot->rose[i][0];
+            int16_t c = (int16_t)slot->rose[i][1];
 
-            wr_be16(b + 4, (uint16_t)(-(int32_t)a));
-            wr_be16(b + 6, (uint16_t)(-(int32_t)c));
-            wr_be16(b + 8, (uint16_t)((int32_t)a + (int32_t)c));
-            wr_be16(b + 10, (uint16_t)(-(int32_t)c - (int32_t)a));
-            wr_be16(b + 12, (uint16_t)((int32_t)a - (int32_t)c));
-            wr_be16(b + 14, (uint16_t)((int32_t)c - (int32_t)a));
+            slot->rose[i][2] = (uint16_t)(-(int32_t)a);
+            slot->rose[i][3] = (uint16_t)(-(int32_t)c);
+            slot->rose[i][4] = (uint16_t)((int32_t)a + (int32_t)c);
+            slot->rose[i][5] = (uint16_t)(-(int32_t)c - (int32_t)a);
+            slot->rose[i][6] = (uint16_t)((int32_t)a - (int32_t)c);
+            slot->rose[i][7] = (uint16_t)((int32_t)c - (int32_t)a);
         }
         slot->rose_sel = (uint8_t)(slot->rose_sel + 1u);
         if (slot->rose_sel == 8)
@@ -1008,12 +1006,12 @@ void sis_orient(struct sis_player_rec *slot)
 descs:
     {
         uint32_t dd[8];
-        int16_t local_1e = (int16_t)rd_be16(slot->scr_x);
-        int16_t s7b = (int16_t)rd_be16(slot->scr_y);
+        int16_t local_1e = (int16_t)slot->scr_x;
+        int16_t s7b = (int16_t)slot->scr_y;
         int c10 = 0;
 
         if (slot->h.mode == 0x08) {
-            uint32_t p = rd_be32(slot->shape);
+            uint32_t p = slot->shape;
             /* The slot's +$CC holds an ABSOLUTE address and this reads
              * the long there as two words, the way the ROM does. */
             uint32_t v = ((uint32_t)at_u16(p) << 16) | (uint32_t)at_u16(p + 2u);
@@ -1024,9 +1022,9 @@ descs:
                 c10 = 2;
         }
         for (j = 0; j < 8; j++) {
-            int16_t a = (int16_t)rd_be16(slot->rose_x + (size_t)j * 2u);
-            int16_t b = (int16_t)rd_be16(slot->rose_y + (size_t)j * 2u);
-            int16_t c = (int16_t)rd_be16(slot->rose_z + (size_t)j * 2u);
+            int16_t a = (int16_t)slot->rose[SIS_ROSE_X][j];
+            int16_t b = (int16_t)slot->rose[SIS_ROSE_Y][j];
+            int16_t c = (int16_t)slot->rose[SIS_ROSE_Z][j];
             int16_t hi;
             int16_t lo;
 

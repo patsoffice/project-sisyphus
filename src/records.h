@@ -105,6 +105,9 @@
 #define SIS_BE_STRUCT __attribute__((scalar_storage_order("big-endian")))
 #define SIS_BE __attribute__((packed, aligned(2)))
 
+/* The wind rose's three axes, for sis_player_rec's rose[3][8]. */
+enum { SIS_ROSE_X = 0, SIS_ROSE_Y = 1, SIS_ROSE_Z = 2 };
+
 /* A 16.16 FIXED-POINT POSITION, viewed the way the 68010 reads it: one
  * long for arithmetic, two words when only the pixel coordinate is
  * wanted. `pos.w.whole` is a move.w of the first word and `a = b` a
@@ -1054,14 +1057,14 @@ struct sis_player_rec {
      * sis_gate tests scr_y against -$10..$100, which is a ROW WINDOW
      * and not a world coordinate. They are not the anchored tile
      * below, which is in tile units. */
-    uint8_t scr_x[2];        /* +$1E */
-    uint8_t scr_y[2];        /* +$20 */
+    uint16_t scr_x SIS_BE;   /* +$1E */
+    uint16_t scr_y SIS_BE;   /* +$20 */
     uint8_t unk_22[0x0C];
     /* THE ANCHORED TILE: $160F6 stamps tile_x and tile_y here when
      * the slot settles, then compares the live tile against them to
      * decide whether it has moved off. */
-    uint8_t anchor_x[2];     /* +$2E */
-    uint8_t anchor_y[2];     /* +$30 */
+    uint16_t anchor_x SIS_BE; /* +$2E */
+    uint16_t anchor_y SIS_BE; /* +$30 */
     /* A SECOND TILE PAIR, AND THE RESPAWN SEARCH'S ORIGIN. $2637A
      * subtracts a respawn point's tile_x and tile_y from these two and
      * scales the gaps by 16 into its distance metric, so they are in
@@ -1073,8 +1076,8 @@ struct sis_player_rec {
      * writes as a LONG - the call-save that opcode $0A fills and
      * opcode $0B returns through. Same offset, different kind, which
      * is the reason these are named per struct and not per address. */
-    uint8_t search_x[2];     /* +$32 */
-    uint8_t search_y[2];     /* +$34 */
+    uint16_t search_x SIS_BE; /* +$32 */
+    uint16_t search_y SIS_BE; /* +$34 */
     /* WHAT THE MARBLE IS RESTING ON, both written by $160F6 and
      * asserted by the host suite: +$37 is the 8-BIT SUPPORT MASK,
      * one bit per direction, and +$36 the settle state it rides -
@@ -1120,7 +1123,7 @@ struct sis_player_rec {
      * to write instead of `slot + 0x5A`. What READS it is not
      * established, so the name says where it lives rather than
      * claiming a role. */
-    uint8_t script_5A[4];    /* +$5A */
+    uint32_t script_5A SIS_BE; /* +$5A */
     uint8_t unk_5E;
     /* THE PACING PAIR FOR THE SCRIPT ABOVE, and sis_rstep is the whole
      * citation: it bumps +$5F, returns while `+$60 > +$5F` as SIGNED
@@ -1150,7 +1153,7 @@ struct sis_player_rec {
      * So +$62 is a sprite script, +$66 paces it and +$67 says whether
      * it draws. The names say that rather than repeating the
      * offsets. */
-    uint8_t effect[4];       /* +$62 */
+    uint32_t effect SIS_BE;  /* +$62 */
     uint8_t effect_tick;     /* +$66 */
     uint8_t effect_on;       /* +$67 */
     /* THE TWO BYTES $285B0 PARKS when it grants an award: +$68 to 0 and
@@ -1181,8 +1184,8 @@ struct sis_player_rec {
      *
      * Every one of them reaches it as a WORD; the two bytes after it
      * are separate and still unnamed. */
-    uint8_t bonus_units[2];  /* +$6A */
-    uint8_t unk_6C[2];
+    uint16_t bonus_units SIS_BE; /* +$6A */
+    uint16_t unk_6C SIS_BE;
     /* THE SAME NAVIGATION CURSOR THE MARBLE RECORD CARRIES, and the
      * name is deliberately the marble record's. $1815A walks the
      * attract script through a PLAYER record - both its callers,
@@ -1192,11 +1195,19 @@ struct sis_player_rec {
      * a player. The two arrays agree here and part company at +$74,
      * where the windrose below starts and the marble record's ext_idx
      * does not fit. */
+    /* BYTES ON PURPOSE, where the neighbors are typed: the ROM
+     * writes this one a byte at a time. $181D0 puts $FF over the
+     * first to terminate a chase in place and the +$70 clear touches
+     * index 2, so a long here would make both into masks. */
     uint8_t def_cur[4];      /* +$6E */
-    uint8_t unk_72[2];
-    uint8_t rose_x[16];      /* +$74  eight words, seeded from $1D3F4 */
-    uint8_t rose_y[16];      /* +$84  eight words, seeded from $1D3FC */
-    uint8_t rose_z[16];      /* +$94  eight words, seeded to zero */
+    uint16_t unk_72 SIS_BE;
+    /* THE WIND ROSE: eight direction vectors, three axes, stored as
+     * three parallel runs of words. One array rather than three named
+     * ones because the ROM strides BETWEEN them ($74 to $84 to $94)
+     * and because GCC will not take the address of a reverse-order
+     * array, so `uint16_t *b = rose_y` cannot be written at all.
+     * Index it with SIS_ROSE_X, _Y and _Z. */
+    uint16_t rose[3][8] SIS_BE; /* +$74  x from $1D3F4, y from $1D3FC */
     /* THE FOUR DIRECTION DESCRIPTORS $1C014 SORTS THE WINDROSE INTO,
      * and the width is exactly right rather than nearly: its last loop
      * starts at +$A4 and advances by SIX four times, writing three
@@ -1208,14 +1219,14 @@ struct sis_player_rec {
      * that move it: $28608 adds a delta here and then sets a bit in
      * SIS_SCORE_REQUEST_ADDR indexed by this record's own +$19, which
      * is the upload request. */
-    uint8_t score[4];        /* +$BC */
-    uint8_t unk_C0[4];
+    uint32_t score SIS_BE;   /* +$BC */
+    uint32_t unk_C0 SIS_BE;
     /* THE METER THAT PAYS INTO IT, signed. $261BC interpolates the
      * curve at SIS_RESCALE_CURVE_ADDR by the speed magnitude and adds
      * the result here; every time the total passes $A0 it subtracts
      * $A0 and credits `score` by 10. The name is for that mechanism,
      * not for what the meter means to a player. */
-    uint8_t score_acc[2];    /* +$C4 */
+    uint16_t score_acc SIS_BE; /* +$C4 */
     /* THE STEERING PAIR, signed, and NOTE THE ORDER: $18008 moves +$C6
      * to sis_effortpair+$2 and $18010 moves +$C7 to sis_effortpair+$0,
      * so the pair arrives at the cell crossed over. $17F66 then reads
@@ -1223,7 +1234,7 @@ struct sis_player_rec {
      * not the record that $180BE writes in the two-player case. */
     uint8_t steer_y;         /* +$C6  -> sis_effortpair+$2 */
     uint8_t steer_x;         /* +$C7  -> sis_effortpair+$0 */
-    uint8_t unk_C8[2];
+    uint16_t unk_C8 SIS_BE;
     /* +$CA picks WHICH of the two basis vectors gets renormalized:
      * $1771E rescales a vector only when `slot[0xCA] == i`, and
      * $25B40 clears it so the choice starts at the first. */
@@ -1234,8 +1245,8 @@ struct sis_player_rec {
      * long AT the target and recognises $215C6 and $215EA, each scaling
      * rose_z differently. $2571A is what plants $216AA here. The name
      * says what the target is used to tell apart and no more. */
-    uint8_t shape[4];        /* +$CC */
-    uint8_t unk_D0[2];
+    uint32_t shape SIS_BE;   /* +$CC */
+    uint16_t unk_D0 SIS_BE;
     /* THE RESPAWN COUNT, AND IT IS A PENALTY. $25C6C is
      * `addq.w #1,(0xd2,A2)` and fires only on sis_rspawn's sub-op 4,
      * the full respawn; $18A88's bonus screen then reads this WORD,
@@ -1246,17 +1257,17 @@ struct sis_player_rec {
      *
      * The name is what increments it, not what it costs: $25C6C counts
      * respawns and the screen decides they are deaths. */
-    uint8_t respawns[2];     /* +$D2 */
+    uint16_t respawns SIS_BE; /* +$D2 */
     /* THE AWARD LONG, copied straight out of sis_awardlong by $285E4's
      * `move.l $0(a0,d0.w),$d4(a2)` - one long per award index, and the
      * only thing $285B0 writes that is not a flag. */
-    uint8_t award[4];        /* +$D4 */
+    uint32_t award SIS_BE;   /* +$D4 */
     /* Set to 1 by $285FA at the end of the same routine, which is the
      * last thing it does. A request bit for whatever consumes `award`;
      * sis_accum writes its own +$BC request separately. */
     uint8_t flag_d8;         /* +$D8 */
     uint8_t unk_D9[9];
-};
+} SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, h) == 0x00);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, scr_x) == 0x1E);
@@ -1283,9 +1294,9 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag69) == 0x69);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, def_cur) == 0x6E);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, award) == 0xD4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag_d8) == 0xD8);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_x) == 0x74);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_y) == 0x84);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_z) == 0x94);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose) == 0x74);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose[1]) == 0x84);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose[2]) == 0x94);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score) == 0xBC);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, steer_y) == 0xC6);

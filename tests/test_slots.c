@@ -3353,11 +3353,11 @@ int main(void)
             uint16_t a = (uint16_t)((uint16_t)(int16_t)(int8_t)t0[k] << 11);
             uint16_t b = (uint16_t)((uint16_t)(int16_t)(int8_t)t1[k] << 11);
 
-            check(rd_be16(rec->rose_x + (size_t)k * 2u) == a,
+            check(rec->rose[SIS_ROSE_X][k] == a,
                   "windrose rose_x");
-            check(rd_be16(rec->rose_y + (size_t)k * 2u) == b,
+            check(rec->rose[SIS_ROSE_Y][k] == b,
                   "windrose rose_y");
-            check(rd_be16(rec->rose_z + (size_t)k * 2u) == 0,
+            check(rec->rose[SIS_ROSE_Z][k] == 0,
                   "windrose rose_z is zeroed");
         }
         /* $FF sign-extends to -1, so its word is $F800 rather

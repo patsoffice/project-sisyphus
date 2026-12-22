@@ -860,10 +860,10 @@ static void v_wind_ground(void)
 
         sis_windrose(rec, (const int8_t *)(mem + D3F4),
                      (const int8_t *)(mem + D3FC));
-        check(rd_be16(rec->rose_x) == 0x1000u, "w0 a");
-        check(rd_be16(rec->rose_y) == 0x1000u, "w0 b");
-        check(rd_be16(rec->rose_x + 14) == 0x2000u &&
-              rd_be16(rec->rose_z) == 0 && rec->rose_sel == 0,
+        check(rec->rose[SIS_ROSE_X][0] == 0x1000u, "w0 a");
+        check(rec->rose[SIS_ROSE_Y][0] == 0x1000u, "w0 b");
+        check(rec->rose[SIS_ROSE_X][7] == 0x2000u &&
+              rec->rose[SIS_ROSE_Z][0] == 0 && rec->rose_sel == 0,
               "w0 z");
     }
 

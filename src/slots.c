@@ -1675,7 +1675,7 @@ void sis_accum(struct sis_player_rec *slot, int32_t delta, uint32_t flag)
      * index is 0, never provoked it. */
     unsigned int idx = slot->h.index & 0x3Fu;
 
-    wr_be32(slot->score, rd_be32(slot->score) + (uint32_t)delta);
+    slot->score += (uint32_t)delta;
     if (idx < 8u)
         *f = (uint8_t)(*f | (unsigned int)(1u << idx));
 }
@@ -1726,7 +1726,7 @@ void sis_rescale(struct sis_rec_head *slot, uint32_t eef8,
          * above sis_dampen records how that was confirmed. */
         struct sis_player_rec *p = (struct sis_player_rec *)slot;
         uint16_t k = (uint16_t)((u2 >> 15) & 0xFu);
-        int16_t cur = (int16_t)rd_be16(p->score_acc);
+        int16_t cur = (int16_t)p->score_acc;
         int16_t t0 = (int16_t)at_u16(eef8 + (uint32_t)k * 2u);
         int16_t t1 = (int16_t)at_u16(eef8 + (uint32_t)k * 2u + 2u);
         int16_t fr = (int16_t)((u2 >> 12) & 7u);
@@ -1740,9 +1740,9 @@ void sis_rescale(struct sis_rec_head *slot, uint32_t eef8,
         int16_t d = (int16_t)(t1 - t0);
 
         cur = (int16_t)((((int32_t)t0 + (muls_w(d, fr) >> 3)) >> 9) + cur);
-        wr_be16(p->score_acc, (uint16_t)cur);
+        p->score_acc = (uint16_t)cur;
         if (cur > 0xA0) {
-            wr_be16(p->score_acc, (uint16_t)(cur - 0xA0));
+            p->score_acc = (uint16_t)(cur - 0xA0);
             sis_accum(p, 10, flag);
         }
     }
@@ -2098,7 +2098,7 @@ void sis_award(struct sis_player_rec *slot, unsigned int idx)
         (int16_t)at_u16(SIS_AWARDDELTA_ADDR + (uint32_t)idx * 2u);
 
     sis_accum(slot, (int32_t)delta, SIS_SCORE_REQUEST_ADDR);
-    wr_be32(slot->award, at_u32(SIS_AWARDLONG_ADDR + (uint32_t)idx * 4u));
+    slot->award = at_u32(SIS_AWARDLONG_ADDR + (uint32_t)idx * 4u);
     /* +$70 IS THE THIRD BYTE OF def_cur, AND THAT IS NOT A SLIP. $285EC
      * writes `move.b d0,$70(a2)` with D0 zero, and def_cur spans +$6E
      * through +$71, so the ROM is clearing one byte inside the
@@ -2249,8 +2249,8 @@ void sis_support(struct sis_player_rec *slot, int32_t ground)
             slot->h.unk_08.all = 0;
             if (0x60000 < (int32_t)slot->h.ground.all - ground) {
                 slot->support_state = 2;
-                wr_be16(slot->anchor_x, (uint16_t)tile_x);
-                wr_be16(slot->anchor_y, (uint16_t)tile_y);
+                slot->anchor_x = (uint16_t)tile_x;
+                slot->anchor_y = (uint16_t)tile_y;
                 slot->h.unk_08.all = 0xFFFFA000u;
                 if (c != 0x12 && c != 0x20)
                     sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x45);
@@ -2262,15 +2262,15 @@ void sis_support(struct sis_player_rec *slot, int32_t ground)
         if ((int)(int8_t)slot->support_mask != u5 &&
             (int)(int8_t)slot->support_state != 2) {
             slot->support_state = 1;
-            wr_be16(slot->anchor_x, (uint16_t)tile_x);
-            wr_be16(slot->anchor_y, (uint16_t)tile_y);
+            slot->anchor_x = (uint16_t)tile_x;
+            slot->anchor_y = (uint16_t)tile_y;
             slot->support_mask = (uint8_t)u5;
             slot->h.unk_08.all = 0xFFFFA000u;
         }
     }
     if ((int)(int8_t)slot->support_state == 1) {
-        int16_t d2 = (int16_t)(tile_x - (int16_t)rd_be16(slot->anchor_x));
-        int16_t d3 = (int16_t)(tile_y - (int16_t)rd_be16(slot->anchor_y));
+        int16_t d2 = (int16_t)(tile_x - (int16_t)slot->anchor_x);
+        int16_t d3 = (int16_t)(tile_y - (int16_t)slot->anchor_y);
         int16_t best = -1;
         int16_t besth = 0;
 
@@ -3180,8 +3180,7 @@ void sis_snatch(struct sis_player_rec *rec)
         } else {
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x5A);
         }
-        wr_be16(rec->bonus_units,
-                (uint16_t)((int16_t)rd_be16(rec->bonus_units) + 3));
+        rec->bonus_units = (uint16_t)((int16_t)rec->bonus_units + 3);
         sis_award(rec, 0xE);
         sis_accum(rec, 500, SIS_SCORE_REQUEST_ADDR);
         /* No early exit: $19364's stack adjust falls through to
@@ -3323,13 +3322,13 @@ int sis_caught(struct sis_player_rec *rec)
                     if (smode == 1) {
                         rec->script_count = 0;
                         rec->script_limit = 2;
-                        wr_be32(rec->script_5A, 0x00020FB6u);
+                        rec->script_5A = 0x00020FB6u;
                     } else if (smode != 5) {
                         sis_sound(SIS_SND_DISABLE_ADDR,
                                   SIS_SND_LATCH_ADDR, 0x39);
                         rec->script_count = 0;
                         rec->script_limit = 2;
-                        wr_be32(rec->script_5A, 0x00020FAAu);
+                        rec->script_5A = 0x00020FAAu;
                     }
                     if (smode != 5 && smode != 7) {
                         rec->h.mode = 5;
@@ -5793,7 +5792,7 @@ static void arm15_down(struct sis_player_rec *rec)
 {
     sis_diesound();
     rec->h.mode = 0;
-    wr_be32(rec->script_5A, 0);
+    rec->script_5A = 0;
     sis_orient(rec);
 }
 
