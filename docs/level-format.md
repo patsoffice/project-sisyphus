@@ -1,10 +1,32 @@
 # The level format, as far as the ROM has been read
 
-What a level IS, in data. Every claim here is tied to the instruction
-it came from, because that is the only thing that makes a format
-document better than a guess - and this one is incomplete on purpose:
-the fields nobody has traced yet are listed as unknown rather than
-filled in with a plausible name.
+What a level IS, in data.
+
+A level is **one header record**. An array of six pointers - one per
+race - gives its address, and the header is a fixed field block that
+names everything else: where the marbles start, how many rows the level
+has, and the two tables the terrain is built from. Those are **strip
+records**, which describe bands of the playfield, and **height
+streams**, which give each cell its corner heights a byte at a time.
+The geometry lives in the cartridge; the streams live in a second ROM
+region. Nothing in a level is a pixel.
+
+So, in order: the directory, the header and its fields, the strip
+record, the stream encoding, and the corner heights they decode to -
+all of it in the coordinate system the next section defines.
+
+### On the addresses in this document
+
+An address is PROVENANCE, not a name. `$2BE00` is the level directory;
+the address says where to disassemble to check that claim, and is
+otherwise not the interesting half. Every field here is tied to the
+instruction that reads it, because that is the only thing that makes a
+format document better than a guess, and the bytes alone will support
+several alignments with the wrong one reading exactly like the right
+one.
+
+This document is incomplete on purpose: fields nobody has traced are
+listed as unknown rather than filled in with a plausible name.
 
 Addresses are image addresses. `atari-assets/marble_program.bin` is a
 base-0 dump of the whole space, so `$2BE00` is at file offset
@@ -16,15 +38,21 @@ There are six races, and the ROM carries six of each per-level table.
 That count is worth stating first because it is the sanity check on
 every table below: a seventh entry means the table is not per-level.
 
-| what | where | per level |
+| what | per level | where |
 |---|---|---|
-| level directory | `$2BE00` | one long -> header address |
-| level header | see below | `$66A`-`$972` bytes |
-| spawn-point list | `$1EF1A` | one long -> `$FF`-terminated list |
-| level slice | `$1FC10` | `$C3` words |
-| a byte table | `$24994` | one byte, argument to `$2FFB8` |
-| a word table | `$239A0` | one word, into `$400662` |
-| a word table | `$239AC` | one word, into `$400664` |
+| level directory | a pointer to the header | `$2BE00` |
+| level header | `$66A`-`$972` bytes | through the directory |
+| spawn-point directory | a pointer to an `$FF`-terminated list | `$1EF1A` |
+| level slice | `$C3` words, PURPOSE NOT KNOWN | `$1FC10` |
+| staging byte | one byte, to the staging dispatch | `$24994` |
+| staging word A | one word, to a second dispatch | `$239A0` |
+| staging word B | one word, to the staging dispatch | `$239AC` |
+
+The last three are named for what they DO rather than what they are,
+because what they are is not settled: the dispatches they feed have not
+been read. That is still better than the three rows that used to read
+"a byte table" and "a word table" twice, which said only that someone
+had counted six entries.
 
 ## The coordinate system, and what a tile measures
 
@@ -68,20 +96,21 @@ Nothing outside the integrator uses the full long. The publish writes
 the high word and the quantize splits it:
 
 ```c
-/* $1BB08 and $1BAB2: pos -> published */
+/* the XY publish ($1BB08) and the full publish ($1BAB2) */
 at_put16(... pub.pub_x, rd_be16(h->pos_x));
 
-/* $1BB50: published -> tile plus sub-tile */
+/* the quantize ($1BB50): published -> tile plus sub-tile */
 sub_x  = x & 7;
 tile_x = x >> 3;
 slope  = (x & 7) <= (y & 7) ? 1 : 0;
 ```
 
 `>> 3` and `& 7` are what make it **eight published units per tile**,
-and three more sites say the same from the other direction: `$1BB28`
-publishes a row record as `(int8_t)tile_x << 3`, `sis_rsetup` plants a
+and three more sites say the same from the other direction: the row
+publish (`$1BB28`) writes a row record as `(int8_t)tile_x << 3`,
+`sis_rsetup` plants a
 respawn point as `(tile * 8 + 4) << 16` - the `+ 4` again the cell
-centre - and `sis_quantize` in `src/phys.c` repeats the `>> 3`/`& 7`
+centre - and `sis_pubsplit` in `src/slots.c` repeats the `>> 3`/`& 7`
 pair for the ground query.
 
 `slope` IS THE DIAMOND'S DIAGONAL. Comparing the two sub-tile offsets
@@ -95,8 +124,23 @@ to pick which pair of corners forms the plane under the marble.
 ```c
 d4  = wrap(pub_y - pub_x + 0x88);                    /* screen x */
 avg = (pub_x + pub_y) >> 1;
-d2  = wrap(h97e + ground_hi + 0x54 - avg);           /* screen y */
+d2  = wrap(height_ref + ground_hi + 0x54 - avg);     /* screen y */
 ```
+
+`height_ref` IS THE HEADER'S ORIGIN FIELD, which is worth following
+because it is the one place a header field reaches the screen directly.
+The level entry sign-extends `+$10` into a LONG - `$16F4A` is
+`move.l D0,($40097C)` after an `ext.l` - and the projection reads the
+word at `$40097E`, which is the low half of that same long. For an
+origin of `$C0F0` the long is `$FFFFC0F0` and its low word is `$C0F0`
+again, so the reference the projection adds starts out as the origin
+word bit for bit.
+
+The long is also what moves: five readers compute
+`($40097C) - origin`, so it is a running camera total measured from the
+origin. WHAT MOVES IT IS NOT ESTABLISHED HERE - the header sets its
+starting value and the projection reads its low word, and the code
+between those two has not been traced.
 
 Read as basis vectors, one tile of movement is:
 
@@ -110,10 +154,23 @@ so **a cell draws as a diamond 16 pixels wide and 8 tall**, the classic
 2:1 lattice, and ONE PUBLISHED UNIT OF ELEVATION IS ONE PIXEL - the
 ground term enters `d2` unhalved where the x/y sum is shifted down one.
 
-`$1C014` agrees on the shape from a different direction. It projects
-the windrose's eight direction vectors around the slot's screen origin
-with `hi` from `(b - a)` and `lo` from `(c - ((a + b) >> 1))`, which is
-the same `y - x` horizontally and `z - (x + y)/2` vertically.
+ONE TERM IS MISSING FROM THAT, and it is a drawing rule rather than a
+geometric one. Before the two lines above, `$1BA1A` adds **2 to the
+height term** when three things hold at once: the record's class byte at
+`+$58` is `$2F`, `$30` or `$31`, its published x is ODD, and the
+magnitude of its x velocity long exceeds `$4000`. So a fast marble of
+those three classes draws two pixels high on alternate columns - a
+half-tile bob, pinned to the lattice's parity, that costs nothing in
+world space because it never touches the position.
+
+The orientation builder (`$1C014`) agrees on the shape from a different
+direction. It projects the windrose's eight direction vectors around
+the slot's screen origin with `hi` from `(b - a)` and `lo` from
+`(c - ((a + b) >> 1))`, which is the same `y - x` horizontally and
+`z - (x + y)/2` vertically. It reads that origin out of the record's
+`scr_x`/`scr_y` at `+$1E`/`+$20` - where the scroll tracker leaves the
+pair above - so the projection is computed once per record and the
+eight vectors hang off it.
 
 The grid width closes against the display. A row is 22 cells, 21 on an
 odd diagonal; 22 cells of 16 pixels is 352, against a 336-pixel
@@ -127,38 +184,42 @@ traced.
 
 ### Height is the same unit, and `$10000` is the proof
 
-`sis_ground` is where the level's corner heights become a world
+`sis_rground` is where the level's corner heights become a world
 coordinate:
 
 ```c
-return (int32_t)((int32_t)st->g4 * (int32_t)st->fx +
-                 (int32_t)st->g6 * (int32_t)st->fy) * 0x2000 +
-       (int32_t)c[13] * 0x10000;
+return (int32_t)(((int32_t)g4 * (int32_t)at_s16(RSP_SUB_X) +
+                  (int32_t)g6 * (int32_t)at_s16(RSP_SUB_X + 2u)) *
+                     0x2000 +
+                 ((int32_t)at_s16(RSP_H_C42) << 16));
 ```
 
 A corner height is multiplied by **`$10000`**, which is the published
 unit exactly - so a height word out of the level data is one published
 unit, one screen pixel, and one eighth of a tile. The interpolation
-term settles the sub-tile: a step of 1 in `fx` is worth `$2000`, and
-eight of those make `$10000`, one whole corner-height unit. `fx` only
+term settles the sub-tile: a step of 1 in `sub_x` is worth `$2000`, and
+eight of those make `$10000`, one whole corner-height unit. `sub_x` only
 reaches 7, which is the fencepost a lattice wants - the eighth step is
 the NEXT cell's corner and that cell's own query supplies it.
 
 Which pair of corners it uses is `slope`:
 
 ```c
-if (!st->slope) { g4 = c[8] - c[13]; g6 = c[7] - c[8];  }
-else            { g4 = c[7] - c[2];  g6 = c[2] - c[13]; }
+if (at_s16(RSP_SLOPE) == 0) { g4 = C38 - C42; g6 = C36 - C38; }
+else                        { g4 = C36 - C2C; g6 = C2C - C42; }
 ```
 
-THE FOUR INDICES COME ONE FROM EACH ROW. `sis_walk` fills a cache of
-four rows by four corners, and 2, 7, 8 and 13 are `row0+2`, `row1+3`,
-`row2+0` and `row3+1` - which is what a cell's four corners look like
-on an isometric lattice, where they belong to four different diagonals
-rather than to one row.
+THE FOUR CELLS COME ONE FROM EACH ROW. `sis_rcaba` fills four rows of
+four corners into `sis_cells` at `$401C28`, and `$401C2C`, `$401C36`,
+`$401C38` and `$401C42` are `row0+2`, `row1+3`, `row2+0` and `row3+1` -
+which is what a cell's four corners look like on an isometric lattice,
+where they belong to four different diagonals rather than to one row.
+The ROM holds them as four flat literals rather than as displacements
+off the block base, because `$1CABE` advances its write pointer by
+`*p + 8` between groups instead of striding an array.
 
-`sis_walk` also settles something the reference stream section leaves
-open. The per-row value is applied as `sums[row] - 0x80`, so **a
+`sis_rcaba` also settles something the reference stream section leaves
+open. The per-row value is applied as `refs[row] - 0x80`, so **a
 reference word is a row base height biased by `$80`**, which makes
 level 1's `$0080` a base of zero and explains the `$80` the stream
 decoder restarts at.
@@ -278,13 +339,16 @@ index is a live read of the cell and not a constant. It matters only
 if something between the two writes it, and nothing does here - but
 the ROM's shape is the live read.
 
-So `$2BE00` is a directory of six longs and `$400474` - `sis_lvlrec` in
-the map - holds the address of the current level's header. 33 routines
-read that cell; it is the spine of the whole format.
+So the directory is **an array of six pointers to the level header** -
+`struct sis_level_header *levels[6]`, indexed by the race - and
+`$400474`, `sis_lvlrec` in the map, caches the one it selected. 33
+routines read that cell; it is the spine of the whole format, and
+"which level am I on" is a pointer in RAM rather than an index anything
+recomputes.
 
-The six it holds:
+The six headers it points at:
 
-| level | header | size to the next |
+| race | `levels[n]` points at | span to the next |
 |---|---|---|
 | 1 | `$2BEE2` | `$66A` |
 | 2 | `$2C54C` | `$852` |
@@ -297,7 +361,7 @@ The sizes are differences between consecutive entries, so they are the
 SPAN between headers rather than a length the ROM stores. Nothing
 read so far gives a header its own length field.
 
-### `$2BE18`-`$2BEE1`: 202 bytes nothing references
+### The 202 bytes between the directory and the first header
 
 It begins exactly where the six-long directory ends, `$2BE00 + 6*4`,
 and runs to the first header. What can be said about it:
@@ -319,45 +383,44 @@ pairs, and nothing here separates them.
 
 **202 bytes is 101 words, an odd count**, which argues against a clean
 word table - or says a boundary is off by one unit. The first header's
-start is not in doubt: `+$18` read from `$2BEE2` sums its own `+$0C`
-stream exactly, so the directory's target is right and the gap's END
-is right with it.
+start is not in doubt: the row count in level 1's header sums its own
+reference stream exactly, so the directory's target is right and the
+gap's END is right with it.
 
 Recorded rather than sliced. A region with no reader is the one case
 where reading the bytes CANNOT be checked against a consumer, which is
 this document's whole method - so the shape above is an observation
 and the unit is left open.
 
-### `$239A0` and `$239AC`: two tables, not one
+### The per-level staging bytes are two six-entry tables that abut
 
-`$16EC6` - the other writer of `sis_lvlrec`, which performs the same
-`$2BE00 + level*4` load as `$1A236` - fills both of the cells
-`$1A236` had cleared and set:
+The level stage routine (`$16EC6`) is the other writer of `sis_lvlrec` -
+it does the same `levels[level]` load the level entry does - and it
+fills both of the staging words the level entry had cleared and set:
 
 ```c
-at_put16(0x400662u, at_u16(0x239A0u + (uint32_t)level * 2u));  /* $16F1E */
-at_put16(0x400664u, at_u16(0x239ACu + (uint32_t)level * 2u));  /* $16F24 */
+/* the level stage routine: staging words A and B, per level */
+at_put16(STAGING_A, at_u16(0x239A0u + (uint32_t)level * 2u));  /* $16F1E */
+at_put16(STAGING_B, at_u16(0x239ACu + (uint32_t)level * 2u));  /* $16F24 */
 ```
+
+(`STAGING_A` is `$400662` and `STAGING_B` is `$400664`.)
 
 and hands each to `$2FFB8` and `$2FF28` in turn.
 
-THIS TOOK TWO CORRECTIONS AND BOTH ARE WORTH KEEPING. The first draft
-called `$239A0` a per-level table on the strength of its index alone,
-without counting entries. The second read twelve words there -
-`0, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 0` - and concluded it was
-level-selected rather than level-sized, which was the right caution
-and the wrong answer. `$239AC` is `$239A0 + $C`, so the twelve are
-**two six-entry tables that abut**:
+The twelve words at `$239A0` are **two six-entry tables that abut**,
+not one table of twelve - `$239AC` is `$239A0 + $C`, and each reader
+indexes its own base by the level:
 
 | table | into | level 1-6 |
 |---|---|---|
 | `$239A0` | `$400662` | 0, 1, 1, 1, 1, 1 |
 | `$239AC` | `$400664` | 1, 2, 2, 3, 3, 0 |
 
-Both belong in the six-of-everything list. Counting the entries was
-the right instinct; what it needed was the OTHER reader, and one
-routine reading a table twice at two bases is exactly how a single
-table of twice the length gets manufactured.
+Both belong in the six-of-everything list. Read as twelve they look
+level-selected rather than level-sized, which is how one routine
+reading a table twice at two bases manufactures a single table of
+twice the length.
 
 ## The header
 
@@ -381,19 +444,19 @@ branches on.
 | off | width | level 1 | level 5 | from | what |
 |---|---|---|---|---|---|
 | `+$00` | long | `$0819B4` | `$0812AA` | `$1AA4A` | a pointer TO a pointer: the tile-class key table |
-| `+$04` | long | `$08079C` | `$081C30` | `$16F98` | a `$080000` pointer the playfield writer walks |
+| `+$04` | long | `$08079C` | `$081C30` | `$16F98` | a level-ROM-start pointer the playfield writer walks |
 | `+$08` | long | `$02C1EA` | `$02E28A` | `$1A462` | a BITSTREAM, one bit per strip, sixteen to a word |
 | `+$0C` | long | `$02C26E` | `$02E32A` | `$18FD2` | the run-length reference stream, expanded by `$18FD0` |
-| `+$10` | word | `$C0F0` | `$C114` | `$16F44`, `$13F2C` | the level's ORIGIN, signed, copied to `$40097C` |
+| `+$10` | word | `$C0F0` | `$C114` | `$16F44`, `$13F2C` | the level's ORIGIN, signed, copied to the camera total |
 | `+$12` | word | `$0168` | `$0380` | `$16F5A`, `$16FB8` | added to the origin on LEVEL 5 only - the upward race's displacement |
 | `+$14` | 2 words | `$1111 $1012` | `$7D7C $7B7E` | `$259EE` | the marbles' START TILES, one word per player |
 | `+$18` | word | `$A0` | `$EE` | `$1A4AA`, `$17806` | the level's HEIGHT in rows, and one reference word per row |
 | `+$1A` | word | `$42` | `$6E` | `$1A45A` | the STRIP count - one painter call each |
 | `+$1C` | long | `$02BFD2` | `$02DF1A` | `$1A4D0` | a table of 8-byte strip records, `+$1A` of them |
 | `+$20` | long | `$02BFA2` | `$02DEDE` | `$1AE44` | a table of stream pointers, indexed by a strip's `top & $1F` |
-| `+$24` | word | `$A0` | `$3D6` | `$1A470` | a count, doubled and added to `$40065A` |
-| `+$26` | long | `$081874` | `$08087E` | `$16F34` | the search table's BASE, copied to `$40065A` |
-| `+$2A` | long | `$080832` | `$081DCE` | `$16F9E` | a `$080000` pointer the playfield writer adds to |
+| `+$24` | word | `$A0` | `$3D6` | `$1A470` | a count, doubled and added to the search-table pointer |
+| `+$26` | long | `$081874` | `$08087E` | `$16F34` | the search table's BASE, copied to the search-table pointer (`$40065A`) |
+| `+$2A` | long | `$080832` | `$081DCE` | `$16F9E` | a level-ROM-start pointer the playfield writer adds to |
 | `+$2E` | long | `$02C27C` | `$02E358` | - | first of a run of in-blob pointers, stride PER LEVEL |
 
 `src/board.c` settles which fields are pointers, and says so in those
@@ -421,25 +484,29 @@ itself a field, or the run is not a table at all. The first draft of
 this document asserted `$14` off level 1 alone, which is exactly the
 error a second header catches.
 
-### `$16F6C`, the playfield writer
+### The playfield writer, and the header fields it closes
 
-The routine that closes `+$04`, `+$12` and `+$2A` is worth naming
-because it also explains two cells the level entry sets. It passes
-`$400664` to `$2FFB8` and `$400662` to `$2FF40` - the pair `$1A236`
-clears and sets - then loads `#$A00006`, six into the playfield at
-`$A00000`, and walks `+$04` and `+$2A` against it, stepping `$80` at a
-time back toward `$A00000`.
+The playfield writer (`$16F6C`) closes `+$04`, `+$12` and `+$2A`, and
+it also explains the two staging words the level entry sets. It hands
+staging word B to one dispatch (`$2FFB8`) and staging word A to another
+(`$2FF40`) - the pair the level entry clears and sets - then loads
+`#$A00006`, six into the playfield at `$A00000`, and walks `+$04` and
+`+$2A` against it, stepping `$80` at a time back toward `$A00000`.
+WHAT THE TWO DISPATCHES DO WITH THEIR WORD IS NOT KNOWN; this document
+can say which word reaches which, and no more.
 
-`+$12` is read only on a path gated by
-`rd_be16(SIS_AT(0x400394)) == 4`, so **level 5 alone** - and that gate is not an arbitrary special case.
+`+$12` is read only on a path gated by the level word being 4, so
+**level 5 alone** - and that gate is not an arbitrary special case.
 Level 5 is the race the marble travels UPWARD; every other race runs
 downward. So the one level-specific branch in the playfield writer is
 the one level whose traversal is inverted, which is the reading to
 start from rather than treating `== 4` as a magic number.
 
-`$16FB8` takes it as `(v >> 3) - 1`, which is 111 against a strip
-count of 110 - suggestive and not asserted. The section below has what
-the field IS; this one is only about why the gate exists.
+One reader inside the writer (`$16FB8`) takes it as `(v >> 3) - 1`,
+which is 111 against a strip count of 110 - suggestive, and NOT
+asserted: no instruction read so far ties the two together. The section
+below has what the field IS; this one is only about why the gate
+exists.
 
 The level word is ZERO-BASED, which is what makes `== 4` the fifth
 race: `$1A236` starts a run with `clr.w ($400394)`, and the directory
@@ -447,8 +514,8 @@ indexes from there.
 
 ### `+$10` and `+$12`: the origin, and the upward race's addend
 
-`$16EC6` ends by setting `$40097C` from them, and the two are the same
-kind of thing:
+The level stage routine (`$16EC6`) ends by setting the **camera total**
+from them, and the two are the same kind of thing:
 
 ```c
 at_put32(0x40097Cu, (int32_t)(int16_t)hdr->origin);      /* $16F4A */
@@ -458,17 +525,18 @@ if (at_s16(SIS_TILT_STATE_ADDR) == 4)                    /* level 5 */
 ```
 
 `+$10` is SIGNED and large and negative - `$C0F0` is -16144, `$C114` is
--16108 - and `$40097C` is `.total` in `src/board.c`, whose own comment
-already said "from lvlrec+$10".
+-16108. The camera total is the long at `$40097C`, `.total` in
+`src/board.c`, whose own comment already said "from lvlrec+$10"; its
+low word is the `height_ref` the projection adds.
 
 **Five sites read `+$10` back the same way**: `$134A8`, `$13F2C`,
 `$144F8`, `$1450F` and the write at `$16F44`, each doing
-`($40097C) - (+$10)` and shifting right 3 or 4. So the field is the
+`total - origin` and shifting right 3 or 4. So the field is the
 reference point every position is measured from, and the difference is
 what the game actually works in.
 
 Which makes `+$12` legible too. For five races the difference is
-exactly ZERO, because `$40097C` is just `+$10`. For level 5 it is
+exactly ZERO, because the total is just `+$10`. For level 5 it is
 `+$12`, so `(total - origin) >> 3` is 112 there and nothing anywhere
 else - the upward race starts displaced, and `+$12` is that
 displacement. One field, one level, one reason.
@@ -509,8 +577,8 @@ mistaking it for `asr.w #1` in a hand decode.
 pair above publish the slot and then take its Z from the terrain:
 
 ```c
-sis_publish(pu, t->pst, t->wt);
-g = sis_ground(t->pst, 0, t->wt);
+sis_rbab2((const struct sis_rec_head *)pu);
+g = sis_rground(0);
 setup_put32(pu, 0x14, (uint32_t)g);      /* $259B4's Z */
 ```
 
@@ -521,9 +589,9 @@ than being rejected.
 
 ### `+$00`: the tile-class key table, two loads deep
 
-`$1AA44` reads the long at `$400474`, and `$1AA4A` reads the long
-that one points at - so `src/terrain.c` spells the pair as three
-dereferences:
+The classifier reads the level-header pointer (`$1AA44`), then the long
+that one points at (`$1AA4A`) - so `src/terrain.c` spells the pair as
+three dereferences:
 
 ```c
 base = SIS_AT(rd_be32(SIS_AT(rd_be32(SIS_AT(t->keyptr)))));
@@ -554,10 +622,11 @@ table holds - so the table IS the classification, by position.
 
 ### `+$0C`: the reference stream, and its encoding
 
-`$18FD0` is fifteen instructions and the whole encoding is in them:
+The reference expander (`$18FD0`) is fifteen instructions and the whole
+encoding is in them:
 
 ```c
-/* $18FD0: expand the header's +$0C stream into sis_refs. */
+/* expand the header's +$0C stream into sis_refs. */
 const uint8_t *in = SIS_AT(at_u32(at_u32(SIS_LVLREC_ADDR) + 0x0Cu));
 uint8_t *out = SIS_AT(SIS_REFS_ADDR);
 uint16_t count;
@@ -585,9 +654,9 @@ number can be read two ways.
 
 ## The strip record
 
-The 8-byte record at `+$1C` is what the painter is handed, and
-`sis_1ad54` takes it apart into six fields, four of which are BYTES
-inside the four words:
+The 8-byte record at `+$1C` is what the painter is handed, and the
+strip painter (`sis_1ad54`, `$1AD54`) takes it apart into six fields,
+four of which are BYTES inside the four words:
 
 | off | width | what |
 |---|---|---|
@@ -613,12 +682,12 @@ sums are a diagonal and the step between groups is 6, which is the
 shape an isometric field gives. `cspan` and `rspan` are 7 throughout
 these, and `w3`'s high bit alternates - `$41` against `$C1`.
 
-### `+$20`, and what the streams are
+### `+$20`: the stream table, and what the streams are
 
 `top`'s low five bits index the `+$20` table, two dereferences deep:
 
 ```c
-/* $1AD54, the stream the strip paints from. */
+/* the strip painter ($1AD54): the stream this strip paints from. */
 stream = at_u32(at_u32(at_u32(SIS_LVLREC_ADDR) + 0x20u)
                 + (uint32_t)(top & 0x1Fu) * 4u);
 ```
@@ -630,26 +699,32 @@ ADDRESS. (This one keeps its mnemonic, `adda.l (0x20,A1),A0`, because
 the mistake it records is specifically that instruction read without
 its other operand. Everywhere else this document uses C.)
 
-The table has **12 longs** for level 1, which is what the gap to
-`+$1C`'s records allows: `$2BFA2` to `$2BFD2` is `$30`. `top & $1F`
-would reach 32, so the mask is wider than the data.
+The table has **12 longs** for level 1, which is what the gap to that
+level's strip records allows - `$30` bytes between the two, with the
+stream table first. `top & $1F` would reach 32, so **the mask is wider
+than the data**, and what a strip with a `top` above 11 would select is
+not known: no level read so far has one.
 
 **Every entry points into `$08xxxx`** - `$081FB0`, `$081F00`,
 `$081F92`, `$081F2A`, `$081FAB`, `$080029`, `$080004`, `$080004`,
-`$081F24`, `$080004`, `$081FB2`, `$080050`. That is the ROM at
-`$080000`, outside the cartridge window and addressed like any other
-ROM - the hardware and the emulator deal with that region, and nothing
-in our code has to. Header `+$00` and `+$04` point there too.
+`$081F24`, `$080004`, `$081FB2`, `$080050`. That is the **LEVEL ROM
+START REGION** - the ROM at `$080000`, outside the cartridge window and
+addressed like any other ROM. The hardware and the emulator deal with
+that region, and nothing in our code has to. Header `+$00` and `+$04`
+point there too. The rest of this document calls it by that name.
 
 ## There are no pixels in the level data
 
-Worth stating plainly, because two headings in an earlier draft of this
-document promised them and the format does not have any.
+Worth stating plainly, because it is the first thing a reader expects
+of a level format and this one does not have it. A level says what the
+terrain IS; the sprites and tiles it draws with live elsewhere and are
+selected by class.
 
 What a level carries is a HEIGHT FIELD. The chain is:
 
 1. the header names strips (`+$1C`) and streams (`+$20`)
-2. a strip's `top & $1F` picks a stream out of the `$080000` ROM
+2. a strip's `top & $1F` picks a stream out of the level ROM start
+   region
 3. the stream is signed bytes, one per cell, biased by the strip's
    `base` and negated on `w3 & 8`, restarting at `$80`
 4. each byte lands in one or more of a cell's four CORNER words
@@ -665,48 +740,46 @@ image, and looking for an encoding in it is looking for the wrong
 thing.
 
 So the division is: the cartridge carries the level's GEOMETRY - rows,
-strips, spans, corner heights - the `$080000` ROM carries the height
-STREAMS those strips tile from, and neither holds a pixel.
+strips, spans, corner heights - the level ROM start region carries the
+height STREAMS those strips tile from, and neither holds a pixel.
 
 ### Where the classification goes
 
-An earlier draft of this document listed "how a tile class becomes a
-TILE" as the other side of a seam it did not cross. It is crossed, and
-by code already in this tree: there is no further software stage.
+A tile class becomes a drawn tile with no further software stage: the
+chain ends inside code already in this tree.
 
-`$1A5FE` calls `sis_1a9cc` once per PAIR of rows, handing it the band's
-cell block and a playfield offset out of the row table:
+The band loop (`$1A5FE`) calls the playfield packer (`sis_1a9cc`) once
+per PAIR of rows, handing it the band's cell block and a playfield
+offset out of the row table:
 
 ```c
 sis_1a9cc(b->playfield + off, b->cells + (uint32_t)i * 0x160u);
 ```
 
-`$160` is 352 bytes, the 44 cells of two rows at 8 bytes each.
-`sis_1a9cc` reads eight words at a stride of 8, so what it takes is
-each cell's FIRST word: the one `sis_1aa38` wrote its answer over,
-since that routine classifies twenty-two groups of four corner values
-per row and writes each answer back over the group's first word. It
-writes 54 bytes for those 44 cells.
+`$160` is 352 bytes, the 44 cells of two rows at 8 bytes each. The
+packer reads eight words at a stride of 8, so what it takes is each
+cell's FIRST word: the one the cell classifier (`sis_1aa38`) wrote its
+answer over, since that routine classifies twenty-two groups of four
+corner values per row and writes each answer back over the group's
+first word. It writes 54 bytes for those 44 cells.
 
-AN EARLIER DRAFT OF THIS SECTION SAID THE DISPLACEMENT IS THE
-PLAYFIELD ENTRY, AND IT IS NOT. The last line of `sis_1aa38` is the
-one that settles it:
+THE CLASSIFIER'S `code` IS NOT WHAT GETS STORED, which is the
+difference between one table and two and is worth stating outright -
+the tile budget rests on which. Its last line settles it:
 
 ```c
 wr_be16(at - 8, (uint16_t)sis_1abd4((int32_t)code));   /* $1AB70 */
 ```
 
-So the classifier's `code` is not what gets stored. It is the KEY to a
-search, and `sis_1abd4`'s answer - a word INDEX into a sorted table -
-is what lands in the cell and then in the playfield. The error is worth
-recording rather than quietly fixing, because it is the difference
-between one table and two, and the tile budget rests on which.
+The `code` is the KEY to a search, and the table search
+(`sis_1abd4`)'s answer - a word INDEX into a sorted table - is what
+lands in the cell and then in the playfield.
 
-That search closes `+$24` and `+$26` as well. `sis_1abd4` takes its
-bounds from the longs at `$40065A` and `$40065E`, the first and last
-entry's addresses, and `$16EC6` fills `$40065A` from the header's
-`+$26` while `+$24` counts the entries. So the chain has two tables and
-not one:
+That search closes `+$24` and `+$26` as well. It takes its bounds from
+two pointer cells, the search table's FIRST and LAST entry addresses
+(`$40065A` and `$40065E`), and the level stage routine fills the first
+from the header's `+$26` while `+$24` counts the entries. So the chain
+has two tables and not one:
 
 | step | from | to |
 |---|---|---|
@@ -795,21 +868,24 @@ needs.
 
 The arithmetic closes against something already known. A band is `$18`
 = 24 rows; 24 rows of 22 cells is 528 cells; 528 cells of 8 bytes is
-4224 bytes, which is **`$420` longs** - exactly the count `$1A4C4`
-clears at the top of every band. Three numbers derived separately, one
-answer.
+4224 bytes, which is **`$420` longs** - exactly the count the band
+clear (`$1A4C4`) zeroes at the top of every band. Three numbers derived
+separately, one answer.
 
-### `$24994` is per level, and that is as far as it goes
+### The staging byte is per level, and that is as far as it goes
 
-`$1A4D6` reads a signed byte from `$24994` indexed by the level word
-and passes it to `$2FFB8`. What `$2FFB8` DOES is not established here,
-and an earlier draft of this section guessed that it selected part of
-the `$080000` ROM - which the tree contradicts. `src/board.c` records
-that `$16EC6`, `$1A444` and `$1AD54` all stage through `$2FFB8` and
-`$2FF28`, that `sis_stage_access` only WITNESSES the call, and that the
-performing step is "a dispatch, not a model". So the byte is an
-argument to a routine, and naming the routine's job needs the routine
-read.
+The band setup (`$1A4D6`) reads a signed byte from the staging table
+(`$24994`), indexed by the level word, and passes it to the staging
+dispatch (`$2FFB8`).
+
+**WHAT THAT DISPATCH DOES IS NOT KNOWN.** `src/board.c` records that
+the level stage routine, the band setup and the strip painter all stage
+through it and through `$2FF28`, that `sis_stage_access` only WITNESSES
+the call, and that the performing step is "a dispatch, not a model". So
+the byte is an argument to a routine nobody has read, and the honest
+statement is that this table is per level and selects something. It is
+NOT a selector into the level ROM start region; the call tree rules
+that out.
 
 The six bytes are `02 02 01 02 00 00`: three distinct values across
 the six races, two races sharing each. The port reads them through
@@ -834,17 +910,26 @@ rather than after:
 With that said, the shape:
 
 ```c
-/* $2BE00. Six, one per race, each the address of a header. */
+/* THE DIRECTORY IS AN ARRAY OF POINTERS TO THE LEVEL STRUCT, and in
+ * the original source it was almost certainly written as one:
+ *
+ *     struct sis_level_header *levels[6];
+ *
+ * Six entries, one per race, each the address of that race's header.
+ * It is spelled as longs here only because the port reads it through
+ * at_u32 rather than casting - see the big-endian note above. Found
+ * at $2BE00. */
 typedef uint32_t sis_level_dir[6];
 
 /* The header a directory entry points at. Offsets verified against
  * the instruction that reads each field; see the table above. */
 struct sis_level_header {
     uint32_t keytab_ptr;   /* +$00 -> a long -> the tile-class table */
-    uint32_t pf_src;       /* +$04  $080000, the playfield writer's   */
+    uint32_t pf_src;       /* +$04  level ROM start, the writer's     */
     uint32_t strip_bits;   /* +$08  one bit per strip, 16 to a word   */
     uint32_t ref_stream;   /* +$0C  (count,value) pairs, 0-terminated */
-    int16_t  origin;       /* +$10  the level's origin -> $40097C     */
+    int16_t  origin;       /* +$10  the origin -> the camera total,   */
+                           /*       whose low word the projection adds*/
     int16_t  origin_up;    /* +$12  added to origin on LEVEL 5 only   */
     uint16_t start[2];     /* +$14  per player: X high, Y low byte    */
     uint16_t rows;         /* +$18  height, and the reference count   */
@@ -852,8 +937,9 @@ struct sis_level_header {
     uint32_t strip_recs;   /* +$1C -> strips * sis_level_strip        */
     uint32_t stream_tab;   /* +$20 -> longs, indexed by top & $1F     */
     uint16_t search_count; /* +$24  entries in the +$26 table         */
-    uint32_t search_tab;   /* +$26  -> $40065A; +$24 counts it        */
-    uint32_t pf_c;         /* +$2A  $080000                           */
+    uint32_t search_tab;   /* +$26  -> the search-table pointer;      */
+                           /*       +$24 counts its entries           */
+    uint32_t pf_c;         /* +$2A  level ROM start                   */
     /* +$2E: a run of in-blob pointers, stride PER LEVEL. Not an
      * array, not sized, and deliberately not declared. */
 };
@@ -872,8 +958,11 @@ struct sis_level_strip {
     uint8_t  mode;    /* +7  & 7 a direction, & 8 negates the height */
 };
 
-/* $1EF1A, and its lists. The terminator is an ENTRY, not a byte:
- * FF FF FF then a pad, so it occupies a whole record. */
+/* THE SPAWN DIRECTORY, the same shape as the level directory: six
+ * pointers, one per race, each to that race's spawn-point list, and in
+ * the original source surely `struct sis_spawn_point *spawns[6]`. The
+ * terminator is an ENTRY, not a byte - FF FF FF then a pad, so it
+ * occupies a whole record. Found at $1EF1A. */
 typedef uint32_t sis_spawn_dir[6];
 
 struct sis_spawn_point {
@@ -886,7 +975,8 @@ struct sis_spawn_point {
 };
 
 /* What the painter fills, at sis_cells. 22 per row, 21 on an odd
- * row, 24 rows to a band - which is the $420 longs $1A4C4 clears. */
+ * row, 24 rows to a band - which is the $420 longs the band clear
+ * zeroes. */
 struct sis_level_cell {
     uint16_t corner_cn_rn;  /* +0  (colN, rowN) */
     uint16_t corner_cn_r0;  /* +2  (colN, row0) */
@@ -905,10 +995,10 @@ than terminates. Neither has a header or a length.
 
 - the header past `+$24`, and `+$00`, `+$04`, `+$10`, `+$14`
 - `$2BE18`-`$2BEE1`, between the directory and the first header
-- the height stream format at `+$20` - the painter reads it, so
-  `$1AD54` and `diff_1ad54`'s 21 vectors are where to start
+- the height stream format at `+$20` - the strip painter reads it, so
+  that routine and `diff_1ad54`'s 21 vectors are where to start
 - what a reference word MEANS. Mostly closed now, in the coordinate
-  section: `sis_walk` applies it as `sums[row] - 0x80`, so a word is
+  section: `sis_rcaba` applies it as `refs[row] - 0x80`, so a word is
   that row's BASE HEIGHT in published units with an `$80` bias, which
   makes level 1's `$0080` a base of zero and its `$4000` a base of
   `$3F80`. WHY THE SECOND VALUE IS WHERE IT IS is still open - a base
@@ -918,19 +1008,20 @@ than terminates. Neither has a header or a length.
   other contexts, which `memmap.py` records as the duplication that
   named the cell
 - WHETHER THERE ARE TWO HEIGHT SOURCES OR ONE, which the coordinate
-  section raises and does not settle. `paint_cell` decodes the
-  `$080000` stream into a cell's four corner WORDS; `sis_walk` reads
+  section raises and does not settle. `paint_cell` decodes the level
+  ROM start region's stream into a cell's four corner WORDS; `sis_rcaba` reads
   four BYTES at `terrain + u4`, where `u4` is chased out of the tile
   table. Both end up as corner heights for the same lattice, and
   nothing here says whether that is one pipeline read at two points or
   two arrays that have to agree. It matters: one is the level blob and
   the other is reached through the tile class, so editing a level
   might have to touch both
-- what `$88` and `$54` are measured from. They bias `sis_rscroll`'s
-  screen pair, and neither is the centre of a 336-pixel display
+- what `$88` and `$54` are measured from. They bias the scroll
+  tracker's screen pair, and neither is the centre of a 336-pixel
+  display
 - WHETHER THE ORIGIN AND THE HEIGHT BASE ARE THE SAME BIAS, which is a
   lead rather than a finding. `+$10` is about `-$3F10` and five sites
-  read it back as `($40097C) - (+$10) >> 3`, which is the published-to-
+  read it back as `(camera total - origin) >> 3`, which is the published-to-
   tile shift - so the origin is in published units. A reference word of
   `$4000` is a base height of `$3F80`. Two numbers within `$70` of each
   other, of opposite sign, in the same unit, both of them otherwise
@@ -938,11 +1029,12 @@ than terminates. Neither has a header or a length.
   and the `$4000` bullet above resolves with it
 - the velocity scale, which is NOT uniform across movers and so is not
   in the table above. `sis_seqstep` plants `+-8 << 16`, a whole tile
-  per tick, where `$19976` adds a step-table word shifted left 8 -
+  per tick, where another mover (`$19976`, unnamed - its role has not
+  been traced) adds a step-table word shifted left 8 -
   three orders of magnitude apart, so either the fast one is paced by
   something or one of the two shifts is misread. Worth settling before
   anyone reasons about speed in tiles per second
-- what a strip's `base` word means beyond the flag bits `$1ADF2`
+- what a strip's `base` word means beyond the flag bits the painter
   takes out of it, and what `w3`'s direction and negate select
 - what the `+$26` SEARCH TABLE holds. It is the one that turns a
   classifier code into the stored index, so it is the tile vocabulary
@@ -967,15 +1059,20 @@ than terminates. Neither has a header or a length.
   `+$26` was in this bullet and has moved up: it is the search table,
   and what it is FOR is now settled even though its contents are not
 
-## Method, for whoever extends this
+## How to extend this document
 
-Derive the field from the instruction that reads it, not from the
-bytes. The bytes will support several alignments and the wrong one
-reads exactly like the right one - which is the same trap
-`tools/wirecheck.py` was built for and the same one that cost a
-substitution in `212e44a`. `sis_lvlrec`'s 33 readers are the worklist,
-and most are routines already ported, so their context field names can
-be cross-referenced against the offsets they index.
+Derive a field from the instruction that reads it, not from the bytes.
+The bytes will support several alignments and the wrong one reads
+exactly like the right one - the same trap `tools/wirecheck.py` was
+built for, and the one that cost a substitution in `212e44a`.
+`sis_lvlrec`'s 33 readers are the worklist, and most are routines
+already ported, so their field names can be cross-referenced against
+the offsets they index.
+
+Then NAME what you found. A heading or a table cell that reads as a
+bare ROM address tells a reader where to look and nothing about what is
+there, which is how three rows of the table above came to be called "a
+byte table".
 
 `reference/marble-love/docs/level-header-format.md` exists and is
 thinner than this. Per `AGENTS.md` it is a source of QUESTIONS to
