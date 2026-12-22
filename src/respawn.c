@@ -708,7 +708,7 @@ void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t)
                 rec->effect_tick = (uint8_t)(rec->effect_tick + 1u);
                 if (rec->effect_tick == 1) {
                     rec->effect_tick = 0;
-                    rec->effect = rec->effect + 4u;
+                    rec->effect += 4u;
                 }
             }
         }
@@ -717,7 +717,7 @@ void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t)
     if ((int8_t)rec->script_limit > (int8_t)rec->script_count)
         return;
     rec->script_count = 0;
-    rec->script_5A = rec->script_5A + 4u;
+    rec->script_5A += 4u;
     if ((int8_t)rec->h.mode == 2) {
         int16_t idx = (int16_t)(uint16_t)(((rec->script_5A -
                                             t->anim0) & 0xFFFFFFFFu) >> 2);

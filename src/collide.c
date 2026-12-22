@@ -212,13 +212,13 @@ int sis_pairswap(struct sis_marble_rec *rec,
             cnd->h.vel_y.all = save_vy;
         }
         step_x = cl_step(&rec->h.vel_x, &rec->h.pos_x, &cnd->h.pos_x, rec_is_player != cnd_is_player);
-        rec->h.vel_x.all = rec->h.vel_x.all - (uint32_t)step_x;
+        rec->h.vel_x.all -= (uint32_t)step_x;
         step_y = cl_step(&rec->h.vel_y, &rec->h.pos_y, &cnd->h.pos_y, rec_is_player != cnd_is_player);
-        rec->h.vel_y.all = rec->h.vel_y.all - (uint32_t)step_y;
+        rec->h.vel_y.all -= (uint32_t)step_y;
         step_x = cl_step(&cnd->h.vel_x, &rec->h.pos_x, &cnd->h.pos_x, rec_is_player != cnd_is_player);
-        cnd->h.vel_x.all = cnd->h.vel_x.all + (uint32_t)step_x;
+        cnd->h.vel_x.all += (uint32_t)step_x;
         step_y = cl_step(&cnd->h.vel_y, &rec->h.pos_y, &cnd->h.pos_y, rec_is_player != cnd_is_player);
-        cnd->h.vel_y.all = cnd->h.vel_y.all + (uint32_t)step_y;
+        cnd->h.vel_y.all += (uint32_t)step_y;
         if (!rec_is_player) {
             if ((int16_t)rec->word6C == -1)
                 rec->word6C = 0x96u;
@@ -405,7 +405,7 @@ int sis_planehit(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
 
                     sw = (int16_t)(uint16_t)(uint32_t)(s >> 8);
                     planehit_republish(rec);
-                    rec->h.vel_x.all = rec->h.vel_x.all - cl_muls(word, sw);
+                    rec->h.vel_x.all -= cl_muls(word, sw);
                     rec->h.vel_y.all = rec->h.vel_y.all -
                                 cl_muls((int16_t)p->ny, sw);
                     rec->h.unk_08.all = rec->h.unk_08.all -
@@ -531,8 +531,8 @@ static void prox_steer(struct sis_marble_rec *marble, int dx,
         step_x = divs_w(dvd0, (int16_t)dvs);
         step_y = divs_w(dvd1, (int16_t)dvs);
     }
-    marble->h.vel_x.all = marble->h.vel_x.all + ((uint32_t)(int32_t)step_x << sh);
-    marble->h.vel_y.all = marble->h.vel_y.all + ((uint32_t)(int32_t)step_y << sh);
+    marble->h.vel_x.all += ((uint32_t)(int32_t)step_x << sh);
+    marble->h.vel_y.all += ((uint32_t)(int32_t)step_y << sh);
 }
 
 /* $29CCE spawn-4 gate shared by the $0B/$0D inner arms:
@@ -717,7 +717,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             }
             marble->h.pos_x.all = rec->h.pos_x.all;
             marble->h.pos_y.all = rec->h.pos_y.all;
-            marble->h.ground.all = marble->h.ground.all - 0x30000u;
+            marble->h.ground.all -= 0x30000u;
             marble->h.unk_08.all = 0xA0000u;
             {
                 uint16_t r0 = sis_rand(&st, 0x2000u);
@@ -1169,8 +1169,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                  * from the ROM, so the port keeps it. */
                 // cppcheck-suppress oppositeInnerCondition
                 if (norm == 0x3F74)
-                    marble->h.ground.all = marble->h.ground.all + 0x20000u;
-                marble->h.unk_08.all = marble->h.unk_08.all + 0x9000u;
+                    marble->h.ground.all += 0x20000u;
+                marble->h.unk_08.all += 0x9000u;
                 marble->h.vel_y.all = 0;
                 marble->h.vel_x.all = 0;
                 marble->flag36 = 2;
@@ -1432,7 +1432,7 @@ int sis_gatehit(struct sis_marble_rec *rec)
 
             at_put16(SIS_RNG_ADDR, st);
             rec->h.unk_08.all = 0x70000u;
-            rec->h.ground.all = rec->h.ground.all + 0xC0000u;
+            rec->h.ground.all += 0xC0000u;
             rec->h.vel_x.all = (uint32_t)(r0 == 0 ? -0x6000 : 0x6000) +
                         (uint32_t)h0;
             rec->h.vel_y.all = (uint32_t)(r1 == 0 ? -0x6000 : 0x6000) +
@@ -1591,11 +1591,11 @@ void sis_slopepush(struct sis_rec_head *rec)
      * ADDS the impulse and every other level subtracts it. A fixture
      * that drives one level cannot see the other. */
     if (at_u16(SIS_LEVEL_ADDR) == 4) {
-        rec->vel_x.all = rec->vel_x.all + (uint32_t)da;
-        rec->vel_y.all = rec->vel_y.all + (uint32_t)db;
+        rec->vel_x.all += (uint32_t)da;
+        rec->vel_y.all += (uint32_t)db;
     } else {
-        rec->vel_x.all = rec->vel_x.all - (uint32_t)da;
-        rec->vel_y.all = rec->vel_y.all - (uint32_t)db;
+        rec->vel_x.all -= (uint32_t)da;
+        rec->vel_y.all -= (uint32_t)db;
     }
 }
 
@@ -1619,7 +1619,7 @@ int sis_acidhit(struct sis_marble_rec *rec,
         if (a->h.status == 0)
             continue;
         {
-            uint32_t q = at_u32(rd_be32(a->seq_cur));
+            uint32_t q = at_u32(a->seq_cur);
             int16_t off_x;
             int16_t off_y;
             int16_t ext_x;

@@ -514,7 +514,7 @@ void sis_acidstep(struct sis_acid_rec *rec)
 {
     int16_t x = (int16_t)((int32_t)rec->h.pos_x.all >> 19);
     int16_t y = (int16_t)((int32_t)rec->h.pos_y.all >> 19);
-    uint32_t tgt = rd_be32(rec->def_cur);
+    uint32_t tgt = rec->def_cur;
     int16_t tx = (int16_t)(int8_t)at_b(tgt);
     int16_t ty = (int16_t)(int8_t)at_b(tgt + 1u);
     int8_t dx = 0;
@@ -553,16 +553,16 @@ void sis_acidstep(struct sis_acid_rec *rec)
      * The script goes to `seq_head` and is copied into `seq_cur` after,
      * which is the order $1D242 does it in. */
     if (dy > 0)
-        wr_be32(rec->seq_head, SIS_ACIDSEQ_YPOS_ADDR);
+        rec->seq_head = SIS_ACIDSEQ_YPOS_ADDR;
     else if (dy < 0)
-        wr_be32(rec->seq_head, SIS_ACIDSEQ_YNEG_ADDR);
+        rec->seq_head = SIS_ACIDSEQ_YNEG_ADDR;
     else if (dx > 0)
-        wr_be32(rec->seq_head, SIS_ACIDSEQ_XPOS_ADDR);
+        rec->seq_head = SIS_ACIDSEQ_XPOS_ADDR;
     else
-        wr_be32(rec->seq_head, SIS_ACIDSEQ_REST_ADDR);
+        rec->seq_head = SIS_ACIDSEQ_REST_ADDR;
     rec->h.vel_x.all = (uint32_t)(int32_t)dx << 16;
     rec->h.vel_y.all = (uint32_t)(int32_t)dy << 16;
-    wr_be32(rec->seq_cur, rd_be32(rec->seq_head));
+    rec->seq_cur = rec->seq_head;
     rec->counter = 0;
     rec->limit = 2;
     while ((uint16_t)c != n) {
@@ -591,7 +591,7 @@ SIS_PLACE(".text.setup")
  * to stage the second from the first. */
 void sis_acidmove(struct sis_acid_rec *rec)
 {
-    uint32_t tgt = rd_be32(rec->def_cur);
+    uint32_t tgt = rec->def_cur;
     int16_t x = (int16_t)((int32_t)rec->h.pos_x.all >> 19);
     int16_t y = (int16_t)((int32_t)rec->h.pos_y.all >> 19);
 
@@ -601,8 +601,8 @@ void sis_acidmove(struct sis_acid_rec *rec)
      * names. */
     if ((int16_t)(int8_t)at_b(tgt) == x &&
         (int16_t)(int8_t)at_b(tgt + 1u) == y)
-        wr_be32(rec->def_cur, rd_be32(rec->def_base) +
-                (uint32_t)((int32_t)(int8_t)at_b(tgt + 2u) * 4));
+        rec->def_cur = rec->def_base +
+                (uint32_t)((int32_t)(int8_t)at_b(tgt + 2u) * 4);
     sis_acidstep(rec);
 }
 
@@ -4355,8 +4355,8 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
     }
     at_put32(t->savex, r->h.pos_x.all);
     at_put32(t->savey, r->h.pos_y.all);
-    r->h.pos_x.all = r->h.pos_x.all + r->h.vel_x.all;
-    r->h.pos_y.all = r->h.pos_y.all + r->h.vel_y.all;
+    r->h.pos_x.all += r->h.vel_x.all;
+    r->h.pos_y.all += r->h.vel_y.all;
     sis_1bb08(&r->h);
     if (g != sis_rground(1)) {
         r->h.pos_x.all = at_u32(t->savex);
@@ -4411,8 +4411,8 @@ void sis_foetick(uint32_t slot, const struct sis_foetick *t)
             act_set_seq_cur(r, act_seq_head(r));
             if (act_step_s(r) > 0
                 && (act_mode(r) == 0u || act_mode(r) == 3u)) {
-                r->h.pos_x.all = r->h.pos_x.all + r->h.vel_x.all;
-                r->h.pos_y.all = r->h.pos_y.all + r->h.vel_y.all;
+                r->h.pos_x.all += r->h.vel_x.all;
+                r->h.pos_y.all += r->h.vel_y.all;
             }
             sis_foestep(slot, s);
         } else if (act_mode(r) == 2u) {
@@ -4455,8 +4455,8 @@ void sis_1725a(struct sis_acid_rec *rec)
         /* The clamp rewrites the limit the compare just used. */
         if ((int8_t)rec->limit > 2)
             rec->limit = 1;
-        s = rd_be32(rec->seq_cur) + 4u;
-        wr_be32(rec->seq_cur, s);
+        s = rec->seq_cur + 4u;
+        rec->seq_cur = s;
         if (at_u32(s) == 0xFFFFFFFFu) {
             /* THE FIELD-BY-FIELD COPY IS GONE WITH THE CONTEXT. It read
              * "FIELD BY FIELD, NOT `mv = t->move`. The struct copy
@@ -4466,9 +4466,9 @@ void sis_1725a(struct sis_acid_rec *rec)
              * the better one was for the thing being copied to stop
              * existing, which is what sis_acidmove taking a record
              * did. */
-            wr_be32(rec->seq_cur, rd_be32(rec->seq_head));
-            rec->h.pos_x.all = rec->h.pos_x.all + rec->h.vel_x.all;
-            rec->h.pos_y.all = rec->h.pos_y.all + rec->h.vel_y.all;
+            rec->seq_cur = rec->seq_head;
+            rec->h.pos_x.all += rec->h.vel_x.all;
+            rec->h.pos_y.all += rec->h.vel_y.all;
             sis_acidmove(rec);
         }
     }
@@ -5010,8 +5010,8 @@ void sis_17f66(struct sis_player_rec *slot, const struct sis_17f66 *t)
         vx = (int32_t)(int16_t)(vx >> 8) * f * 8;
         vy = (int32_t)(int16_t)(vy >> 8) * f * 8;
     }
-    slot->h.vel_x.all = slot->h.vel_x.all + (uint32_t)vx;
-    slot->h.vel_y.all = slot->h.vel_y.all + (uint32_t)vy;
+    slot->h.vel_x.all += (uint32_t)vx;
+    slot->h.vel_y.all += (uint32_t)vy;
     sis_dampen(&slot->h);
 }
 

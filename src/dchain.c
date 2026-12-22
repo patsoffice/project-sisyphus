@@ -598,8 +598,8 @@ void sis_150d0(uint32_t slot, const struct sis_150d0 *t)
  * only reason it held one. */
 static void walk_fold(struct sis_t789_rec *r)
 {
-    r->h.pos_x.all = r->h.pos_x.all + r->h.vel_x.all;
-    r->h.pos_y.all = r->h.pos_y.all + r->h.vel_y.all;
+    r->h.pos_x.all += r->h.vel_x.all;
+    r->h.pos_y.all += r->h.vel_y.all;
 }
 
 /* Advance the +0x1C sequence pointer by one long and report

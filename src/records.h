@@ -530,7 +530,16 @@ SIS_CT_ASSERT(sizeof(struct sis_spawn_node) == 0x6);
  *
  * NO $40000 HERE. $15AAC and $14CDA centre a marble and a Muncher
  * in their cell by adding it after the shift; this one shifts and
- * stops, so a pool sits on the cell's corner. */
+ * stops, so a pool sits on the cell's corner.
+ *
+ * THE POSITION PICKS THE PICTURE, which is what makes this kind unlike
+ * a Muncher. A pool's x and y choose which MOB images it shows, because
+ * the pools FAKE TRANSPARENCY rather than being drawn through it. So
+ * the two pairs below are coupled and not two independent mechanisms:
+ * $1725A reaching the sequence terminator is what steps the position
+ * AND calls sis_acidmove, so the picture and the place advance
+ * together. (The rendering half is the project owner's account of the
+ * game, not something read out of the ROM here.) */
 struct sis_acid_rec {
     struct sis_rec_head h;  /* +$00..+$1B */
     uint8_t unk_1C[8];
@@ -543,17 +552,17 @@ struct sis_acid_rec {
     uint8_t counter;        /* +$24  bumped every tick */
     uint8_t limit;          /* +$25  the counter's limit, clamped to 1
                              * when it exceeds 2 */
-    uint8_t unk_26[2];
-    uint8_t clear_28[4];    /* +$28  zeroed on a plant */
+    uint16_t unk_26 SIS_BE;
+    uint32_t clear_28 SIS_BE; /* +$28  zeroed on a plant */
     /* THE MOVEMENT GRAPH, a fixed base and a cursor over FOUR-byte
      * nodes: sis_acidmove matches the node's tile against the record's
      * own and advances the cursor to base + node[2] * 4. NOT the pair
      * below - these two move the pool, those two animate it. */
-    uint8_t def_cur[4];     /* +$2C */
-    uint8_t def_base[4];    /* +$30 */
-    uint8_t span_lo[2];     /* +$34  the sweep's query key */
-    uint8_t span_hi[2];     /* +$36 */
-    uint8_t unk_38[2];
+    uint32_t def_cur SIS_BE; /* +$2C */
+    uint32_t def_base SIS_BE; /* +$30 */
+    uint16_t span_lo SIS_BE; /* +$34  the sweep's query key */
+    uint16_t span_hi SIS_BE; /* +$36 */
+    uint16_t unk_38 SIS_BE;
     /* THE ANIMATION SEQUENCE, which docs/record-format.md had already
      * placed and nothing had named: its "Where the kinds diverge" table
      * gives type $0E a sequence cursor at +$3A and a rewind target at
@@ -562,9 +571,9 @@ struct sis_acid_rec {
      * on a $FFFFFFFF terminator, and reaching that terminator is what
      * triggers the position step and the sis_acidmove call. Same two
      * names the actor record uses for the same two jobs. */
-    uint8_t seq_cur[4];     /* +$3A */
-    uint8_t seq_head[4];    /* +$3E */
-};
+    uint32_t seq_cur SIS_BE; /* +$3A */
+    uint32_t seq_head SIS_BE; /* +$3E */
+} SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, counter) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, limit) == 0x25);
