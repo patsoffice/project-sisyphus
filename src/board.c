@@ -695,7 +695,7 @@ static const struct sis_11654 board_loader = {
  * absolutely now. `.pack` is gone with struct sis_18972. */
 static const struct sis_1844a board_wave = {
     .idtab = 0x242F6u,
-    .ptr764 = 0x400764u,
+    .ptr764 = SIS_RAM_764_ADDR,
     .seq0 = 0x21342u,
     .snd_lo = 0x1EFB6u,
     .snd_hi = 0x1EFD6u,

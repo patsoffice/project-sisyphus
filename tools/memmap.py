@@ -585,6 +585,37 @@ CELLS = [
         "Board-fixed; nothing can move it.",
     ),
     (
+        "sis_planter_gate",
+        0x400762,
+        1,
+        RAM,
+        "The gate $19BBA tests before the planter runs. ONE BYTE, which "
+        "the reader settles rather than the name: dchain.c asks "
+        "`at_b(t->gate762) != 0` and pairs it with the low bits of "
+        "sis_ram_010, so a wider read would take in $400763, which "
+        "nothing here accounts for. board_19baa wired it as gate762.",
+    ),
+    (
+        "sis_ram_764",
+        0x400764,
+        4,
+        RAM,
+        "A POINTER, not a value, which is why it is four bytes: slots.c "
+        "stores a long into it with `at_put32(t->go64, ...)` and then "
+        "reads THROUGH it, `at_u16(at_u32(t->go64) + ...)`, so the cell "
+        "holds an address the ROM later follows. $186B6 names it. Two "
+        "contexts reached it under two spellings before it had one "
+        "name, board_wave as go64 and sis_board_respawn as ptr764, "
+        "which is the duplication a cell here ends.\n"
+        "The four bytes also abut what follows: $400768 is the next "
+        "cell anything reaches.\n"
+        "IT CARRIES ITS ADDRESS because what the pointer SELECTS is "
+        "not established - only that it is one. It was sis_rowptr for a "
+        "moment and make audit was right to refuse: PTR_ is a Ghidra "
+        "marker, and a name holding it cannot be told from pasted "
+        "decompiler output by a text scan.",
+    ),
+    (
         "sis_rlinks",
         0x40076E,
         0x202,
@@ -619,6 +650,36 @@ CELLS = [
         "The odd-parity arm of sis_rstep0, taken at $1CB00. The two "
         "abut, which is why $1CAF4 can pick between them with a single "
         "bit of the index.",
+    ),
+    (
+        "sis_windrose_x",
+        0x1D3F4,
+        8,
+        ROM,
+        "The x component of each of the eight compass directions, one "
+        "SIGNED byte apiece. $25B52's `movea.l #$0001D3F4,A0` states it "
+        "and the next instruction reads `(0x0,A0,D0w*0x1)`, so the index "
+        "is the direction and the stride is one. Each byte is sign "
+        "extended and shifted left eleven ($25B5E loads 11 into D0 and "
+        "$25B60 shifts), landing in the slot's rose at +$74.\n"
+        "THE LENGTH IS EIGHT AND THREE THINGS SAY SO: sis_windrose in "
+        "phys.c walks `i < 8`, sis_player_rec declares rose[3][8], and "
+        "this table and sis_windrose_y ABUT - $1D3F4 + 8 is $1D3FC - so "
+        "a ninth byte here would be the other table's first.\n"
+        "SIGNED IS THE PART A PORT DROPS. A byte with bit 4 set is a "
+        "negative component and must arrive negative BEFORE the shift; "
+        "shifting an unsigned byte left eleven loses it, which is why "
+        "the port takes `const int8_t *`.",
+    ),
+    (
+        "sis_windrose_y",
+        0x1D3FC,
+        8,
+        ROM,
+        "The y component per direction, read exactly as sis_windrose_x "
+        "is and in the same loop: $25B66 names it, $25B6C indexes it by "
+        "the same D0, and $25B74 applies the same shift of eleven. Also "
+        "eight signed bytes, and it is what bounds the table above.",
     ),
     (
         "sis_rshift",

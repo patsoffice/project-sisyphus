@@ -43,7 +43,7 @@
 
 const struct sis_19baa board_19baa = {
     .lvl = SIS_LEVEL_ADDR, /* $19BB0 gates the whole worker on 4 */
-    .gate762 = 0x400762u, /* $19BBA planter gate byte */
+    .gate762 = SIS_PLANTER_GATE_ADDR, /* $19BBA planter gate byte */
     .lo10 = SIS_RAM_010_ADDR, /* $19BC2 low-bits long, & 7 */
     /* No `.rec` here or in `.a40`: $19BD4 and $19A48 both named the ten
      * stride-$38 records at $4019F8, and the walks reach them. */

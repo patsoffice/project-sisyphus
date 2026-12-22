@@ -76,8 +76,8 @@ const struct sis_respawn sis_board_respawn = {
     .g466 = SIS_RESPAWN_Y_ADDR, /* $25936 */
     .g472 = SIS_RESPAWN_ATTR_ADDR, /* $25966 move byte */
     .tab1e = SIS_RESPAWNTAB_ADDR, /* $262EE state-indexed table */
-    .d3f4 = 0x1D3F4u, /* $25B52 windrose table */
-    .d3fc = 0x1D3FCu, /* $25B66 windrose table */
+    .d3f4 = SIS_WINDROSE_X_ADDR, /* $25B52 windrose table */
+    .d3fc = SIS_WINDROSE_Y_ADDR, /* $25B66 windrose table */
     /* `.disp` STOOD HERE. sis_rbab2 was its last reader and the
      * quantize behind it takes no argument at all, so there is no
      * block base for a board to supply. */
@@ -179,6 +179,6 @@ const struct sis_respawn sis_board_respawn = {
                     .t1 = SIS_IDMAP_ADDR, /* $18F70 */
                     /* `.disp` went with sis_pubrec's argument. */
                     .go = SIS_RAM_760_ADDR, /* $186B0 */
-                    .go64 = 0x400764u, /* $186B6 */
+                    .go64 = SIS_RAM_764_ADDR, /* $186B6 */
                     .rng = 0x4003A6u}}, /* $13AA2 */
 };
