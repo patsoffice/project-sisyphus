@@ -110,7 +110,7 @@ static void scr_spawn(uint32_t slot, const struct sis_script *t)
         scr_put32(slot + 0x46, scr_u32(q));
         scr_put32(slot + 0x36, q + 4);
         scr_put32(slot + 0x3E, scr_u32(slot + 0x46));
-        sis_pubreq((struct sis_drive_rec *)SIS_AT(slot));
+        sis_pubreq((struct sis_drive_rec *)(void *)SIS_AT(slot));
     } else {
         scr_put32(slot + 0x3E, t->rom0);
         sis_spawnrec((int)(int8_t)scr_b(slot + 0x1F),

@@ -508,7 +508,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1b5a6(int32_t v)
  * argument IS the pointer. */
 __attribute__((section(".rom3_shim"))) void rom3_12886(uint32_t slot)
 {
-    sis_swapvel((struct sis_rec_head *)ROM3_SLOT(slot));
+    sis_swapvel((struct sis_rec_head *)(void *)ROM3_SLOT(slot));
 }
 
 /* $18DCA: advance the bouncing objects, reflecting them off the edges.
@@ -559,7 +559,7 @@ __attribute__((section(".rom3_shim"))) void rom3_18dca(void)
 __attribute__((section(".rom3_shim"))) void rom3_28608(uint32_t slot,
                                                        int32_t delta)
 {
-    sis_accum((struct sis_player_rec *)ROM3_SLOT(slot), delta,
+    sis_accum((struct sis_player_rec *)(void *)ROM3_SLOT(slot), delta,
               SIS_SCORE_REQUEST_ADDR);
 }
 
@@ -827,7 +827,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_13ade(uint32_t rec)
  * there is nothing to assign. */
 __attribute__((section(".rom3_shim"))) void rom3_1c014(uint32_t slot)
 {
-    sis_orient((struct sis_player_rec *)ROM3_SLOT(slot));
+    sis_orient((struct sis_player_rec *)(void *)ROM3_SLOT(slot));
 }
 
 /* $1B12A: write a record's six extent words from its type byte.
@@ -949,7 +949,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cc62(int32_t rebuild)
 
 __attribute__((section(".rom3_shim"))) void rom3_13334(uint32_t slot)
 {
-    sis_pubreq((struct sis_drive_rec *)ROM3_SLOT(slot));
+    sis_pubreq((struct sis_drive_rec *)(void *)ROM3_SLOT(slot));
 }
 
 /* $261BC: rescale a slot's velocity pair, and bleed a player's into
@@ -974,7 +974,7 @@ __attribute__((section(".rom3_shim"))) void rom3_261bc(uint32_t slot,
     int primary = slot == SIS_SLOTS_ADDR ||
                   slot == SIS_SLOTS_ADDR + 0xE2u;
 
-    sis_rescale((struct sis_rec_head *)ROM3_SLOT(slot),
+    sis_rescale((struct sis_rec_head *)(void *)ROM3_SLOT(slot),
                 SIS_RESCALE_CURVE_ADDR, primary,
                 (uint32_t)thresh, SIS_SCORE_REQUEST_ADDR);
 }
@@ -1232,7 +1232,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_28468(void)
  * derivation, which is what made it safe rather than merely possible. */
 __attribute__((section(".rom3_shim"))) void rom3_26196(uint32_t slot)
 {
-    sis_dampen((struct sis_rec_head *)ROM3_SLOT(slot));
+    sis_dampen((struct sis_rec_head *)(void *)ROM3_SLOT(slot));
 }
 
 /* $28DEA: the frame pacer, and the widest reach left on the board -
@@ -1354,7 +1354,7 @@ __attribute__((section(".rom3_shim"))) void rom3_12f44(uint32_t rec,
  * moving into the port. */
 __attribute__((section(".rom3_shim"))) void rom3_1706c(uint32_t slot)
 {
-    sis_tilt((struct sis_rec_head *)ROM3_SLOT(slot));
+    sis_tilt((struct sis_rec_head *)(void *)ROM3_SLOT(slot));
 }
 
 /* $1605C: dispatch on a slot's mode byte. Thirty instructions, one
@@ -1402,7 +1402,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1706c(uint32_t slot)
  * compare, which no vector reached before this commit. */
 __attribute__((section(".rom3_shim"))) void rom3_1605c(uint32_t slot)
 {
-    sis_modeset((struct sis_marble_rec *)ROM3_SLOT(slot));
+    sis_modeset((struct sis_marble_rec *)(void *)ROM3_SLOT(slot));
 }
 
 /* $160AE: step a slot's +$6E record pointer. Eleven instructions,
@@ -1440,7 +1440,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1605c(uint32_t slot)
 __attribute__((section(".rom3_shim"))) void rom3_160ae(uint32_t slot,
                                                        int32_t idx)
 {
-    sis_recadv((struct sis_marble_rec *)ROM3_SLOT(slot), idx);
+    sis_recadv((struct sis_marble_rec *)(void *)ROM3_SLOT(slot), idx);
 }
 
 /* $15C46: pick the nearest of four waypoints. Eighty-one
@@ -1478,7 +1478,7 @@ __attribute__((section(".rom3_shim"))) void rom3_160ae(uint32_t slot,
  * the waypick block. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_15c46(uint32_t slot)
 {
-    return sis_waypick((const struct sis_marble_rec *)ROM3_SLOT(slot));
+    return sis_waypick((const struct sis_marble_rec *)(const void *)ROM3_SLOT(slot));
 }
 
 /* $12DAE: does any live drive record hold the caller's pointer?
@@ -1919,7 +1919,7 @@ __attribute__((section(".rom3_shim"))) void rom3_10392(void)
  * already call the survivor, and phys.c was already in ROM3. */
 __attribute__((section(".rom3_shim"))) void rom3_25b40(uint32_t rec)
 {
-    sis_windrose((struct sis_player_rec *)ROM3_SLOT(rec),
+    sis_windrose((struct sis_player_rec *)(void *)ROM3_SLOT(rec),
                  (const int8_t *)ROM3_SLOT(0x1D3F4u),
                  (const int8_t *)ROM3_SLOT(0x1D3FCu));
 }
@@ -2052,7 +2052,7 @@ static const struct sis_1815a rom3_chase = {
 
 __attribute__((section(".rom3_shim"))) void rom3_1815a(uint32_t slot)
 {
-    sis_1815a((struct sis_player_rec *)ROM3_SLOT(slot), &rom3_chase);
+    sis_1815a((struct sis_player_rec *)(void *)ROM3_SLOT(slot), &rom3_chase);
 }
 
 /* $17F66: the marble driver.
@@ -2086,7 +2086,7 @@ static const struct sis_17f66 rom3_marbdrive = {
 
 __attribute__((section(".rom3_shim"))) void rom3_17f66(uint32_t slot)
 {
-    sis_17f66((struct sis_player_rec *)ROM3_SLOT(slot), &rom3_marbdrive);
+    sis_17f66((struct sis_player_rec *)(void *)ROM3_SLOT(slot), &rom3_marbdrive);
 }
 
 /* $283C2: initialise the pen table.
@@ -2351,7 +2351,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1bbaa(void)
  * reader will be standing. */
 __attribute__((section(".rom3_shim"))) void rom3_1b5c2(uint32_t slot)
 {
-    sis_bounce((struct sis_rec_head *)ROM3_SLOT(slot));
+    sis_bounce((struct sis_rec_head *)(void *)ROM3_SLOT(slot));
 }
 
 /* $160F6's four wired cells. The extent table it indexes is $401C28,
@@ -2363,7 +2363,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1b5c2(uint32_t slot)
 __attribute__((section(".rom3_shim"))) void rom3_160f6(uint32_t slot,
                                                        int32_t ground)
 {
-    sis_support((struct sis_player_rec *)ROM3_SLOT(slot), ground);
+    sis_support((struct sis_player_rec *)(void *)ROM3_SLOT(slot), ground);
 }
 
 /* $189E2: walk the HUD records and pack each one's screen position.
@@ -2416,7 +2416,7 @@ __attribute__((section(".rom3_shim"))) void rom3_189e2(void)
  * that wrapper at 77 cycles on a routine the ROM does in 69. */
 __attribute__((section(".rom3_shim"))) void rom3_1725a(uint32_t rec)
 {
-    sis_1725a((struct sis_acid_rec *)ROM3_SLOT(rec));
+    sis_1725a((struct sis_acid_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* THE WALK OVER THEM, and it takes nothing: $17234 states the array's
@@ -2641,7 +2641,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1844a(void)
  * marble_rec already asserted def_cur at +$6E and def_base at +$72. */
 __attribute__((section(".rom3_shim"))) void rom3_15d10(uint32_t rec)
 {
-    sis_nearest((struct sis_marble_rec *)ROM3_SLOT(rec));
+    sis_nearest((struct sis_marble_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* $1953E: pick an enemy's facing animation from its kind and the sign
@@ -2666,7 +2666,7 @@ __attribute__((section(".rom3_shim"))) void rom3_15d10(uint32_t rec)
  * seq_cur at +$1C for the answer. */
 __attribute__((section(".rom3_shim"))) void rom3_1953e(uint32_t rec)
 {
-    sis_seqpick((struct sis_t789_rec *)ROM3_SLOT(rec));
+    sis_seqpick((struct sis_t789_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* $285B0: grant an award - accumulate the indexed delta, copy the
@@ -2695,7 +2695,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1953e(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_285b0(uint32_t slot,
                                                        int32_t idx)
 {
-    sis_award((struct sis_player_rec *)ROM3_SLOT(slot), (unsigned int)idx);
+    sis_award((struct sis_player_rec *)(void *)ROM3_SLOT(slot), (unsigned int)idx);
 }
 
 /* $18F46: find a (bank, id) entry in the display queue, clear it, and
@@ -2750,18 +2750,18 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_193d8(uint32_t rec,
                                                           int32_t x,
                                                           int32_t y)
 {
-    return sis_foe_overlap((const struct sis_t789_rec *)ROM3_SLOT(rec),
+    return sis_foe_overlap((const struct sis_t789_rec *)(const void *)ROM3_SLOT(rec),
                            (int16_t)x, (int16_t)y);
 }
 
 __attribute__((section(".rom3_shim"))) int32_t rom3_1937c(uint32_t rec)
 {
-    return sis_collide((const struct sis_t789_rec *)ROM3_SLOT(rec));
+    return sis_collide((const struct sis_t789_rec *)(const void *)ROM3_SLOT(rec));
 }
 
 __attribute__((section(".rom3_shim"))) void rom3_19976(uint32_t rec)
 {
-    sis_stepvel((struct sis_t789_rec *)ROM3_SLOT(rec));
+    sis_stepvel((struct sis_t789_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* $1960E, $1973C AND $194BA: wander, chase, and the mode switch that
@@ -2784,7 +2784,7 @@ __attribute__((section(".rom3_shim"))) void rom3_19976(uint32_t rec)
  * that has happened for this reason after $189E2. */
 __attribute__((section(".rom3_shim"))) void rom3_1960e(uint32_t rec)
 {
-    sis_jitter((struct sis_t789_rec *)ROM3_SLOT(rec));
+    sis_jitter((struct sis_t789_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* $198BC READ 2.15x AND THE PORT WAS INNOCENT. Worth keeping because
@@ -2823,22 +2823,22 @@ __attribute__((section(".rom3_shim"))) void rom3_1960e(uint32_t rec)
  * which $19696 and $198BE confirm. */
 __attribute__((section(".rom3_shim"))) void rom3_19692(uint32_t rec)
 {
-    sis_retry12((struct sis_t789_rec *)ROM3_SLOT(rec));
+    sis_retry12((struct sis_t789_rec *)(void *)ROM3_SLOT(rec));
 }
 
 __attribute__((section(".rom3_shim"))) void rom3_198bc(uint32_t rec)
 {
-    sis_retry9((struct sis_t789_rec *)ROM3_SLOT(rec));
+    sis_retry9((struct sis_t789_rec *)(void *)ROM3_SLOT(rec));
 }
 
 __attribute__((section(".rom3_shim"))) void rom3_1973c(uint32_t rec)
 {
-    sis_seek((struct sis_t789_rec *)ROM3_SLOT(rec));
+    sis_seek((struct sis_t789_rec *)(void *)ROM3_SLOT(rec));
 }
 
 __attribute__((section(".rom3_shim"))) void rom3_194ba(uint32_t rec)
 {
-    sis_facing((struct sis_t789_rec *)ROM3_SLOT(rec));
+    sis_facing((struct sis_t789_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* $1778E: publish a record's point to the display pair and pack the
@@ -2857,7 +2857,7 @@ __attribute__((section(".rom3_shim"))) void rom3_194ba(uint32_t rec)
  * the note at the write itself. */
 __attribute__((section(".rom3_shim"))) void rom3_1778e(uint32_t rec)
 {
-    sis_1778e((const struct sis_rec_head *)ROM3_SLOT(rec));
+    sis_1778e((const struct sis_rec_head *)(const void *)ROM3_SLOT(rec));
 }
 
 /* $1D1EC AND $1D242: the acid mover and its stepper, the pair whose
@@ -2881,12 +2881,12 @@ __attribute__((section(".rom3_shim"))) void rom3_1778e(uint32_t rec)
  * stop existing. */
 __attribute__((section(".rom3_shim"))) void rom3_1d1ec(uint32_t rec)
 {
-    sis_acidmove((struct sis_acid_rec *)ROM3_SLOT(rec));
+    sis_acidmove((struct sis_acid_rec *)(void *)ROM3_SLOT(rec));
 }
 
 __attribute__((section(".rom3_shim"))) void rom3_1d242(uint32_t rec)
 {
-    sis_acidstep((struct sis_acid_rec *)ROM3_SLOT(rec));
+    sis_acidstep((struct sis_acid_rec *)(void *)ROM3_SLOT(rec));
 }
 
 
@@ -3073,7 +3073,7 @@ __asm__(
  * game - and check-effects plus check-cycles-planted are its gates. */
 __attribute__((section(".rom3_shim"))) void rom3_160d4(uint32_t rec)
 {
-    sis_retarget((struct sis_marble_rec *)ROM3_SLOT(rec));
+    sis_retarget((struct sis_marble_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* $2648C IS NOT SUBSTITUTED AND NOW CANNOT USEFULLY BE, which is a
@@ -3149,7 +3149,7 @@ __attribute__((section(".rom3_shim"))) void rom3_15bd0(uint32_t rec,
                                                        int32_t grant,
                                                        int32_t clear)
 {
-    sis_killslot((struct sis_rec_head *)ROM3_SLOT(rec), (int)clear,
+    sis_killslot((struct sis_rec_head *)(void *)ROM3_SLOT(rec), (int)clear,
                  (int)grant);
 }
 
@@ -3176,7 +3176,7 @@ __attribute__((section(".rom3_shim"))) void rom3_15bd0(uint32_t rec,
  * All four are substituted now and this one reaches them as C calls. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_1bc88(uint32_t rec)
 {
-    return sis_pairswap((struct sis_marble_rec *)ROM3_SLOT(rec),
+    return sis_pairswap((struct sis_marble_rec *)(void *)ROM3_SLOT(rec),
                     &sis_board_respawn);
 }
 
@@ -3203,7 +3203,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1bc88(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_25e7c(uint32_t rec,
                                                        int32_t mode)
 {
-    sis_velfold((struct sis_rec_head *)ROM3_SLOT(rec), (int)mode);
+    sis_velfold((struct sis_rec_head *)(void *)ROM3_SLOT(rec), (int)mode);
 }
 
 /* $175C8: the type-$0E sweep.
@@ -3224,7 +3224,7 @@ __attribute__((section(".rom3_shim"))) void rom3_25e7c(uint32_t rec,
  * too and is gone, $25BAE taking the record now. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_175c8(uint32_t rec)
 {
-    return sis_acidhit((struct sis_marble_rec *)ROM3_SLOT(rec),
+    return sis_acidhit((struct sis_marble_rec *)(void *)ROM3_SLOT(rec),
                      &sis_board_respawn);
 }
 
@@ -3248,7 +3248,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_175c8(uint32_t rec)
  * $158AC are, and both are substituted. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_1881c(uint32_t rec)
 {
-    return sis_gatehit((struct sis_marble_rec *)ROM3_SLOT(rec));
+    return sis_gatehit((struct sis_marble_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* $29CCE HAS NO SHIM, AND IT IS THE ONE THAT IS NOT ABOUT REACH.
@@ -3287,7 +3287,7 @@ __attribute__((section(".rom3_shim"))) void rom3_29cce(uint32_t rec)
     /* THE SHIM'S ARGUMENT IS ATARI'S: an address the ROM left in a
      * register, so it stays a uint32_t at the boundary and becomes the
      * marble record on our side of it. */
-    sis_proxwalk((struct sis_marble_rec *)ROM3_SLOT(rec), &rom3_s29);
+    sis_proxwalk((struct sis_marble_rec *)(void *)ROM3_SLOT(rec), &rom3_s29);
 }
 
 /* $25DF6: the trackball impulse.
@@ -3308,7 +3308,7 @@ __attribute__((section(".rom3_shim"))) void rom3_29cce(uint32_t rec)
  * not the same thing as an unverified one. */
 __attribute__((section(".rom3_shim"))) void rom3_25df6(uint32_t rec)
 {
-    sis_slopepush((struct sis_rec_head *)ROM3_SLOT(rec));
+    sis_slopepush((struct sis_rec_head *)(void *)ROM3_SLOT(rec));
 }
 
 /* $1CD00: the plane collision, tube-gated.
@@ -3329,8 +3329,8 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cd00(uint32_t rec,
                                                           uint32_t drv,
                                                           int32_t idx)
 {
-    return sis_planehit((struct sis_marble_rec *)ROM3_SLOT(rec),
-                    (const struct sis_rec_head *)ROM3_SLOT(drv),
+    return sis_planehit((struct sis_marble_rec *)(void *)ROM3_SLOT(rec),
+                    (const struct sis_rec_head *)(const void *)ROM3_SLOT(drv),
                     (uint32_t)idx, &sis_board_respawn);
 }
 
@@ -3349,7 +3349,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cd00(uint32_t rec,
  * type switch is on - and the shared prefix is what they agree on. */
 __attribute__((section(".rom3_shim"))) void rom3_1bab2(uint32_t rec)
 {
-    sis_rbab2((const struct sis_rec_head *)ROM3_SLOT(rec));
+    sis_rbab2((const struct sis_rec_head *)(const void *)ROM3_SLOT(rec));
 }
 
 /* $1BB08: the same publish without the Z word or the rebuild.
@@ -3360,7 +3360,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1bab2(uint32_t rec)
  * $1BB50 name themselves. */
 __attribute__((section(".rom3_shim"))) void rom3_1bb08(uint32_t rec)
 {
-    sis_1bb08((const struct sis_rec_head *)ROM3_SLOT(rec));
+    sis_1bb08((const struct sis_rec_head *)(const void *)ROM3_SLOT(rec));
 }
 
 /* $1B9CC: the scroll tracker - invalidate the tile pair on the flag,
@@ -3381,7 +3381,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1bb08(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_1b9cc(uint32_t rec,
                                                        int32_t flag)
 {
-    sis_rscroll((struct sis_scroll_rec *)ROM3_SLOT(rec),
+    sis_rscroll((struct sis_scroll_rec *)(void *)ROM3_SLOT(rec),
                 (int)(uint8_t)flag);
 }
 
@@ -3441,7 +3441,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_17cb8(uint32_t rec,
                                                           int32_t y,
                                                           int32_t r)
 {
-    return sis_rprox((const struct sis_rec_head *)ROM3_SLOT(rec),
+    return sis_rprox((const struct sis_rec_head *)(const void *)ROM3_SLOT(rec),
                      (int)(int16_t)x, (int)(int16_t)y, (int)(int16_t)r);
 }
 
@@ -3460,7 +3460,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_17cb8(uint32_t rec,
  * became C. */
 __attribute__((section(".rom3_shim"))) void rom3_2637a(uint32_t rec)
 {
-    sis_rnear((const struct sis_player_rec *)ROM3_SLOT(rec));
+    sis_rnear((const struct sis_player_rec *)(const void *)ROM3_SLOT(rec));
 }
 
 /* $262B2: the spawn-point search, walking the same table backwards.
@@ -3472,7 +3472,7 @@ __attribute__((section(".rom3_shim"))) void rom3_2637a(uint32_t rec)
  * bound is a pointer comparison against `first - 1` and not a count. */
 __attribute__((section(".rom3_shim"))) void rom3_262b2(uint32_t rec)
 {
-    sis_rfind((const struct sis_player_rec *)ROM3_SLOT(rec));
+    sis_rfind((const struct sis_player_rec *)(const void *)ROM3_SLOT(rec));
 }
 
 /* $1BB28: publish a row record's tile pair, then quantize.
@@ -3507,7 +3507,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1bb28(uint32_t rec)
  * sis_award and sis_accum reach their own. */
 __attribute__((section(".rom3_shim"))) void rom3_1924e(uint32_t rec)
 {
-    sis_snatch((struct sis_player_rec *)ROM3_SLOT(rec));
+    sis_snatch((struct sis_player_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* $19D94: the level-4 hole trigger, sis_snatch's twin.
@@ -3522,7 +3522,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1924e(uint32_t rec)
  * absolutely, and the sound seam is a map cell. */
 __attribute__((section(".rom3_shim"))) void rom3_19d94(uint32_t rec)
 {
-    sis_holes((struct sis_player_rec *)ROM3_SLOT(rec));
+    sis_holes((struct sis_player_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* $14E92: the caught-by-enemy scan, the third of this family.
@@ -3542,7 +3542,7 @@ __attribute__((section(".rom3_shim"))) void rom3_19d94(uint32_t rec)
  * sis_rbab2 on a nonzero, so the shim forwards D0. */
 __attribute__((section(".rom3_shim"))) int rom3_14e92(uint32_t rec)
 {
-    return sis_caught((struct sis_player_rec *)ROM3_SLOT(rec));
+    return sis_caught((struct sis_player_rec *)(void *)ROM3_SLOT(rec));
 }
 
 /* $25BAE: the spawn planter, sub-op 2, 9 or the full setup 4.
@@ -3564,6 +3564,6 @@ __attribute__((section(".rom3_shim"))) int rom3_14e92(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_25bae(uint32_t rec,
                                                        int32_t sub)
 {
-    sis_rspawn((struct sis_player_rec *)ROM3_SLOT(rec),
+    sis_rspawn((struct sis_player_rec *)(void *)ROM3_SLOT(rec),
                (int)(int8_t)sub, &sis_board_respawn);
 }

@@ -45,7 +45,7 @@
  * accumulators; the pub.slope assert at outer +$38 is the
  * corroborating anchor, and the `g6a4` and `g6a6` the port was handed
  * were fields all along. */
-#define CL_DISP ((struct sis_dispblock *)SIS_AT(SIS_DISPBLOCK_ADDR))
+#define CL_DISP ((struct sis_dispblock *)(void *)SIS_AT(SIS_DISPBLOCK_ADDR))
 
 /* THE SEVEN TYPE-$0E RECORDS, which $175C8 holds as the flat literal
  * $401482 and strides by $42. They are NOT their own map cell and
@@ -71,9 +71,9 @@
 
 void sis_republish(struct sis_rec_head *rec)
 {
-    wr_be32(rec->pos_x, rd_be32(CL_DISP->pub.save_x));
-    wr_be32(rec->pos_y, rd_be32(CL_DISP->pub.save_y));
-    wr_be32(rec->ground, rd_be32(CL_DISP->pub.unk_0C));
+    rec->pos_x.all = CL_DISP->pub.save_x.all;
+    rec->pos_y.all = CL_DISP->pub.save_y.all;
+    rec->ground.all = CL_DISP->pub.save_gnd.all;
 }
 
 /* `sis_randb` STOOD HERE AND WAS A SECOND PORT OF $13A98, which
@@ -108,17 +108,21 @@ static uint16_t cl_metric(uint16_t ax, uint16_t ay)
  * and $1BDA6 both test the candidate's below the slot's. Passing the two
  * positions separately from the velocity is what makes that visible;
  * a single record argument would have hidden it. */
-static int32_t cl_step(const uint8_t vel[4], const uint8_t a_pos[4],
-                        const uint8_t b_pos[4], int differ)
+static int32_t cl_step(const union sis_fixed *vel,
+                        const union sis_fixed *a_pos,
+                        const union sis_fixed *b_pos, int differ)
 {
-    uint16_t w = rd_be16(vel);
+    /* THE TABLE IS INDEXED BY THE VELOCITY'S WHOLE PART, folded about
+     * zero, so a negative speed reads the same magnitude as its
+     * positive twin. The cast keeps the raw word the ROM compared. */
+    uint16_t w = (uint16_t)vel->w.whole;
     int32_t mag;
 
     w = (uint16_t)(w >= 0x8000u ? 0x10000u - w : w);
     mag = (int32_t)(int8_t)*SIS_AT(SIS_PROXVEL_ADDR + w) << 12;
     if (differ)
         mag *= 4;
-    if ((int32_t)rd_be32(a_pos) > (int32_t)rd_be32(b_pos))
+    if ((int32_t)a_pos->all > (int32_t)b_pos->all)
         return -mag;
     return mag;
 }
@@ -147,9 +151,9 @@ int sis_pairswap(struct sis_marble_rec *rec,
 {
     uint16_t lvl = at_u16(SIS_LEVEL_ADDR);
     unsigned int n = (lvl == 1 || lvl == 3 || lvl == 5) ? 4u : 2u;
-    int16_t pub_x = (int16_t)rd_be16(CL_DISP->pub.pub_x);
-    int16_t pub_y = (int16_t)rd_be16(CL_DISP->pub.pub_y);
-    int16_t norm = (int16_t)rd_be16(CL_DISP->pub.norm);
+    int16_t pub_x = (int16_t)CL_DISP->pub.pub_x;
+    int16_t pub_y = (int16_t)CL_DISP->pub.pub_y;
+    int16_t norm = (int16_t)CL_DISP->pub.norm;
     int rec_is_player = cl_isplayer(rec);
     /* A POINTER TABLE, NOT A STRIDE. $24AC6 holds exactly four longs:
      * $400018, $4000FA, $4009A4 and $400A20, so the two player records
@@ -164,7 +168,7 @@ int sis_pairswap(struct sis_marble_rec *rec,
     unsigned int i;
 
     for (i = 0; i < n; i++) {
-        struct sis_marble_rec *cnd = (struct sis_marble_rec *)
+        struct sis_marble_rec *cnd = (struct sis_marble_rec *)(void *)
             SIS_AT(rd_be32(cands[i]));
         int16_t dx;
         int16_t dy;
@@ -177,9 +181,9 @@ int sis_pairswap(struct sis_marble_rec *rec,
             continue;
         if (cnd->h.status != 1)
             continue;
-        dx = cl_wrap((int)pub_x - (int)(int16_t)rd_be16(cnd->h.pos_x));
-        dy = cl_wrap((int)pub_y - (int)(int16_t)rd_be16(cnd->h.pos_y));
-        dz = cl_wrap((int)norm - (int)(int16_t)rd_be16(cnd->h.ground));
+        dx = cl_wrap((int)pub_x - (int)(int16_t)cnd->h.pos_x.w.whole);
+        dy = cl_wrap((int)pub_y - (int)(int16_t)cnd->h.pos_y.w.whole);
+        dz = cl_wrap((int)norm - (int)(int16_t)cnd->h.ground.w.whole);
         if (dx < -7 || dx > 7)
             continue;
         if (dy < -7 || dy > 7)
@@ -195,26 +199,26 @@ int sis_pairswap(struct sis_marble_rec *rec,
             continue;
         found = 1;
         cnd_is_player = cl_isplayer(cnd);
-        wr_be32(rec->h.pos_x, rd_be32(CL_DISP->pub.save_x));
-        wr_be32(rec->h.pos_y, rd_be32(CL_DISP->pub.save_y));
-        wr_be32(rec->h.ground, rd_be32(CL_DISP->pub.unk_0C));
+        rec->h.pos_x.all = CL_DISP->pub.save_x.all;
+        rec->h.pos_y.all = CL_DISP->pub.save_y.all;
+        rec->h.ground.all = CL_DISP->pub.save_gnd.all;
         {
-            uint32_t save_vx = rd_be32(rec->h.vel_x);
-            uint32_t save_vy = rd_be32(rec->h.vel_y);
+            uint32_t save_vx = rec->h.vel_x.all;
+            uint32_t save_vy = rec->h.vel_y.all;
 
-            wr_be32(rec->h.vel_x, rd_be32(cnd->h.vel_x));
-            wr_be32(rec->h.vel_y, rd_be32(cnd->h.vel_y));
-            wr_be32(cnd->h.vel_x, save_vx);
-            wr_be32(cnd->h.vel_y, save_vy);
+            rec->h.vel_x.all = cnd->h.vel_x.all;
+            rec->h.vel_y.all = cnd->h.vel_y.all;
+            cnd->h.vel_x.all = save_vx;
+            cnd->h.vel_y.all = save_vy;
         }
-        step_x = cl_step(rec->h.vel_x, rec->h.pos_x, cnd->h.pos_x, rec_is_player != cnd_is_player);
-        wr_be32(rec->h.vel_x, rd_be32(rec->h.vel_x) - (uint32_t)step_x);
-        step_y = cl_step(rec->h.vel_y, rec->h.pos_y, cnd->h.pos_y, rec_is_player != cnd_is_player);
-        wr_be32(rec->h.vel_y, rd_be32(rec->h.vel_y) - (uint32_t)step_y);
-        step_x = cl_step(cnd->h.vel_x, rec->h.pos_x, cnd->h.pos_x, rec_is_player != cnd_is_player);
-        wr_be32(cnd->h.vel_x, rd_be32(cnd->h.vel_x) + (uint32_t)step_x);
-        step_y = cl_step(cnd->h.vel_y, rec->h.pos_y, cnd->h.pos_y, rec_is_player != cnd_is_player);
-        wr_be32(cnd->h.vel_y, rd_be32(cnd->h.vel_y) + (uint32_t)step_y);
+        step_x = cl_step(&rec->h.vel_x, &rec->h.pos_x, &cnd->h.pos_x, rec_is_player != cnd_is_player);
+        rec->h.vel_x.all = rec->h.vel_x.all - (uint32_t)step_x;
+        step_y = cl_step(&rec->h.vel_y, &rec->h.pos_y, &cnd->h.pos_y, rec_is_player != cnd_is_player);
+        rec->h.vel_y.all = rec->h.vel_y.all - (uint32_t)step_y;
+        step_x = cl_step(&cnd->h.vel_x, &rec->h.pos_x, &cnd->h.pos_x, rec_is_player != cnd_is_player);
+        cnd->h.vel_x.all = cnd->h.vel_x.all + (uint32_t)step_x;
+        step_y = cl_step(&cnd->h.vel_y, &rec->h.pos_y, &cnd->h.pos_y, rec_is_player != cnd_is_player);
+        cnd->h.vel_y.all = cnd->h.vel_y.all + (uint32_t)step_y;
         if (!rec_is_player) {
             if ((int16_t)rd_be16(rec->word6C) == -1)
                 wr_be16(rec->word6C, 0x96u);
@@ -303,18 +307,18 @@ static uint16_t cl_absw(int v)
  * after deciding the move hit a plane. */
 static void planehit_republish(struct sis_marble_rec *rec)
 {
-    wr_be32(rec->h.pos_x, rd_be32(CL_DISP->pub.save_x));
-    wr_be32(rec->h.pos_y, rd_be32(CL_DISP->pub.save_y));
-    wr_be32(rec->h.ground, rd_be32(CL_DISP->pub.unk_0C));
+    rec->h.pos_x.all = CL_DISP->pub.save_x.all;
+    rec->h.pos_y.all = CL_DISP->pub.save_y.all;
+    rec->h.ground.all = CL_DISP->pub.save_gnd.all;
 }
 
 /* Negate the velocity triple, then republish. Both of $1CD00's
  * reflect arms do exactly this and then return 0. */
 static void planehit_bounce(struct sis_marble_rec *rec)
 {
-    wr_be32(rec->h.vel_x, 0u - rd_be32(rec->h.vel_x));
-    wr_be32(rec->h.vel_y, 0u - rd_be32(rec->h.vel_y));
-    wr_be32(rec->h.unk_08, 0u - rd_be32(rec->h.unk_08));
+    rec->h.vel_x.all = 0u - rec->h.vel_x.all;
+    rec->h.vel_y.all = 0u - rec->h.vel_y.all;
+    rec->h.unk_08.all = 0u - rec->h.unk_08.all;
     planehit_republish(rec);
 }
 
@@ -324,16 +328,16 @@ static void planehit_bounce(struct sis_marble_rec *rec)
 int sis_planehit(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
              uint32_t flag, const struct sis_respawn *rsp)
 {
-    int16_t mid_x = cl_wrap((int)(int16_t)rd_be16(drv->pos_x) + 8);
-    int16_t mid_y = cl_wrap((int)(int16_t)rd_be16(drv->pos_y) + 8);
-    int16_t x1 = cl_wrap((int)mid_x - (int)(int16_t)rd_be16(CL_DISP->pub.pub_x));
-    int16_t y1 = cl_wrap((int)mid_y - (int)(int16_t)rd_be16(CL_DISP->pub.pub_y));
-    int16_t z1 = cl_wrap((int)(int16_t)rd_be16(drv->ground) -
-                          (int)(int16_t)rd_be16(CL_DISP->pub.norm));
-    int16_t x2 = cl_wrap((int)mid_x - (int)(int16_t)rd_be16(CL_DISP->pub.save_x));
-    int16_t y2 = cl_wrap((int)mid_y - (int)(int16_t)rd_be16(CL_DISP->pub.save_y));
-    int16_t z2 = cl_wrap((int)(int16_t)rd_be16(drv->ground) -
-                          (int)(int16_t)rd_be16(CL_DISP->pub.unk_0C));
+    int16_t mid_x = cl_wrap((int)(int16_t)drv->pos_x.w.whole + 8);
+    int16_t mid_y = cl_wrap((int)(int16_t)drv->pos_y.w.whole + 8);
+    int16_t x1 = cl_wrap((int)mid_x - (int)(int16_t)CL_DISP->pub.pub_x);
+    int16_t y1 = cl_wrap((int)mid_y - (int)(int16_t)CL_DISP->pub.pub_y);
+    int16_t z1 = cl_wrap((int)(int16_t)drv->ground.w.whole -
+                          (int)(int16_t)CL_DISP->pub.norm);
+    int16_t x2 = cl_wrap((int)mid_x - (int)CL_DISP->pub.save_x.w.whole);
+    int16_t y2 = cl_wrap((int)mid_y - (int)CL_DISP->pub.save_y.w.whole);
+    int16_t z2 = cl_wrap((int)(int16_t)drv->ground.w.whole -
+                          (int)CL_DISP->pub.save_gnd.w.whole);
     /* ONE POINTER PER GROUP, so the flag byte is an index into an
      * array of longs rather than a number to multiply by 4. $FF is
      * the no-group answer and returns before the read. */
@@ -388,11 +392,11 @@ int sis_planehit(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                     /* muls.w reads the low word of the
                      * shifted long. */
                     int16_t vx = (int16_t)(uint16_t)(uint32_t)
-                        ((int32_t)rd_be32(rec->h.vel_x) >> 7);
+                        ((int32_t)rec->h.vel_x.all >> 7);
                     int16_t vy = (int16_t)(uint16_t)(uint32_t)
-                        ((int32_t)rd_be32(rec->h.vel_y) >> 7);
+                        ((int32_t)rec->h.vel_y.all >> 7);
                     int16_t vz = (int16_t)(uint16_t)(uint32_t)
-                        ((int32_t)rd_be32(rec->h.unk_08) >> 7);
+                        ((int32_t)rec->h.unk_08.all >> 7);
                     int32_t s = cl_wrap32(
                         cl_muls(vx, word) +
                         cl_muls(vy, (int16_t)p->ny) +
@@ -401,20 +405,17 @@ int sis_planehit(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
 
                     sw = (int16_t)(uint16_t)(uint32_t)(s >> 8);
                     planehit_republish(rec);
-                    wr_be32(rec->h.vel_x,
-                            rd_be32(rec->h.vel_x) - cl_muls(word, sw));
-                    wr_be32(rec->h.vel_y,
-                            rd_be32(rec->h.vel_y) -
-                                cl_muls((int16_t)p->ny, sw));
-                    wr_be32(rec->h.unk_08,
-                            rd_be32(rec->h.unk_08) -
-                                cl_muls((int16_t)p->nz, sw));
+                    rec->h.vel_x.all = rec->h.vel_x.all - cl_muls(word, sw);
+                    rec->h.vel_y.all = rec->h.vel_y.all -
+                                cl_muls((int16_t)p->ny, sw);
+                    rec->h.unk_08.all = rec->h.unk_08.all -
+                                cl_muls((int16_t)p->nz, sw);
                 } else if (rec->flag36 != 2) {
                     planehit_bounce(rec);
                     return 0;
                 } else {
                     int32_t dd = sis_abs32(
-                        cl_wrap32(rd_be32(rec->h.ground) -
+                        cl_wrap32(rec->h.ground.all -
                                    rd_be32(rec->unk_2A)));
 
                     if (dd <= 0x100000) {
@@ -530,8 +531,8 @@ static void prox_steer(struct sis_marble_rec *marble, int dx,
         step_x = divs_w(dvd0, (int16_t)dvs);
         step_y = divs_w(dvd1, (int16_t)dvs);
     }
-    wr_be32(marble->h.vel_x, rd_be32(marble->h.vel_x) + ((uint32_t)(int32_t)step_x << sh));
-    wr_be32(marble->h.vel_y, rd_be32(marble->h.vel_y) + ((uint32_t)(int32_t)step_y << sh));
+    marble->h.vel_x.all = marble->h.vel_x.all + ((uint32_t)(int32_t)step_x << sh);
+    marble->h.vel_y.all = marble->h.vel_y.all + ((uint32_t)(int32_t)step_y << sh);
 }
 
 /* $29CCE spawn-4 gate shared by the $0B/$0D inner arms:
@@ -566,7 +567,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
      * three against them.
      *
      * norm IS A HEIGHT, in the units a record's ground field carries in
-     * its high word: sis_pairswap takes `norm - rd_be16(cnd->h.ground)` as
+     * its high word: sis_pairswap takes `norm - cnd->h.ground.w.whole` as
      * its third axis at the top of this file, so the two are the same
      * quantity. That is what the eleven $3Fxx thresholds in the arms
      * below are - $3F40, $3F60, $3F74, $3F77, $3F80, $3F95, $3FA0,
@@ -574,16 +575,16 @@ void sis_proxwalk(struct sis_marble_rec *marble,
      * marble is before it will act. A marble resting on level 4 reads
      * $3F64, measured on the hang that $2AA5A fixed, so the whole
      * family sits just below $4000 and the spread is tens of units. */
-    int16_t pub_x = (int16_t)rd_be16(CL_DISP->pub.pub_x);
-    int16_t pub_y = (int16_t)rd_be16(CL_DISP->pub.pub_y);
-    int16_t norm = (int16_t)rd_be16(CL_DISP->pub.norm);
-    int16_t tile_x = (int16_t)rd_be16(CL_DISP->pub.tile_x);
-    int16_t tile_y = (int16_t)rd_be16(CL_DISP->pub.tile_y);
+    int16_t pub_x = (int16_t)CL_DISP->pub.pub_x;
+    int16_t pub_y = (int16_t)CL_DISP->pub.pub_y;
+    int16_t norm = (int16_t)CL_DISP->pub.norm;
+    int16_t tile_x = (int16_t)CL_DISP->pub.tile_x;
+    int16_t tile_y = (int16_t)CL_DISP->pub.tile_y;
     /* PURPOSE NOT KNOWN, and the name says so. It is a long in the
      * display block that $2648C publishes into a record's ground, and
      * this routine compares its high word against $3FC3 in two arms,
      * so it is height-like - but nothing establishes what sets it. */
-    int16_t unk_0c = (int16_t)rd_be16(CL_DISP->pub.unk_0C);
+    int16_t unk_0c = CL_DISP->pub.save_gnd.w.whole;
     /* The class byte on entry. Every arm overwrites it with the drive
      * record's flavor and the tail puts this back when none did. */
     uint8_t saved = marble->cls;
@@ -593,7 +594,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
      * displacements are offsetof, both the compiler's business. The
      * records themselves are RAM, written as the game runs. */
     struct sis_drive_rec *drives =
-        (struct sis_drive_rec *)SIS_AT(SIS_CELLS_ADDR);
+        (struct sis_drive_rec *)(void *)SIS_AT(SIS_CELLS_ADDR);
     uint32_t i;
 
     marble->cls = 0;
@@ -622,8 +623,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
          * the marble, not absolute positions. The $0C arm takes its
          * box from the hammer's own animation frame instead, four
          * signed bytes at the current script entry. */
-        rec_x = (int16_t)rd_be16(rec->h.pos_x);
-        rec_y = (int16_t)rd_be16(rec->h.pos_y);
+        rec_x = (int16_t)rec->h.pos_x.w.whole;
+        rec_y = (int16_t)rec->h.pos_y.w.whole;
         dx = (int)cl_wrap((int)rec_x - (int)pub_x);
         dy = (int)cl_wrap((int)rec_y - (int)pub_y);
         tile_dx = (int)cl_wrap((rec_x >> 3) - (int)tile_x);
@@ -677,13 +678,13 @@ void sis_proxwalk(struct sis_marble_rec *marble,
              * that is mid-cycle. */
             if (dx < -8 || 8 <= dx || dy < -8 || 8 <= dy)
                 break;
-            if ((int32_t)rd_be32(marble->h.unk_08) != 0)
+            if ((int32_t)marble->h.unk_08.all != 0)
                 break;
             if (rd_be32(rec->cursor) !=
                     rd_be32(rec->head) ||
                 (int16_t)rd_be16(rec->countdown) != 0) {
-                wr_be32(marble->h.pos_x, rd_be32(CL_DISP->pub.save_x));
-                wr_be32(marble->h.pos_y, rd_be32(CL_DISP->pub.save_y));
+                marble->h.pos_x.all = CL_DISP->pub.save_x.all;
+                marble->h.pos_y.all = CL_DISP->pub.save_y.all;
                 break;
             }
             st = at_u16(SIS_RNG_ADDR);
@@ -704,27 +705,27 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                 const uint8_t (*targets)[4] =
                     (const uint8_t (*)[4])SIS_AT(SIS_EXTAB_T1_ADDR);
                 const struct sis_player_rec *other =
-                    (const struct sis_player_rec *)
+                    (const struct sis_player_rec *)(const void *)
                     SIS_AT(rd_be32(targets[id]));
 
                 if (other->h.status == 1 && other->cls == 0x0Au) {
                     sis_republish(hd);
-                    wr_be32(marble->h.vel_y, 0);
-                    wr_be32(marble->h.vel_x, 0);
+                    marble->h.vel_y.all = 0;
+                    marble->h.vel_x.all = 0;
                     break;
                 }
             }
-            wr_be32(marble->h.pos_x, rd_be32(rec->h.pos_x));
-            wr_be32(marble->h.pos_y, rd_be32(rec->h.pos_y));
-            wr_be32(marble->h.ground, rd_be32(marble->h.ground) - 0x30000u);
-            wr_be32(marble->h.unk_08, 0xA0000u);
+            marble->h.pos_x.all = rec->h.pos_x.all;
+            marble->h.pos_y.all = rec->h.pos_y.all;
+            marble->h.ground.all = marble->h.ground.all - 0x30000u;
+            marble->h.unk_08.all = 0xA0000u;
             {
                 uint16_t r0 = sis_rand(&st, 0x2000u);
                 uint16_t r1;
 
-                wr_be32(marble->h.vel_x, (uint32_t)((int32_t)r0 - 0x1000));
+                marble->h.vel_x.all = (uint32_t)((int32_t)r0 - 0x1000);
                 r1 = sis_rand(&st, 0xA000u);
-                wr_be32(marble->h.vel_y, (uint32_t)(-0x25000 - (int32_t)r1));
+                marble->h.vel_y.all = (uint32_t)(-0x25000 - (int32_t)r1);
             }
             at_put16(SIS_RNG_ADDR, st);
             marble->flag36 = 2;
@@ -753,9 +754,9 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                     15 < dy || 0x3FC4 <= norm)
                     break;
                 int save_dx = (int)cl_wrap((int)rec_x -
-                                        (int)(int16_t)rd_be16(CL_DISP->pub.save_x));
+                                        (int)CL_DISP->pub.save_x.w.whole);
                 int save_dy = (int)cl_wrap((int)rec_y -
-                                        (int)(int16_t)rd_be16(CL_DISP->pub.save_y));
+                                        (int)CL_DISP->pub.save_y.w.whole);
                 if (save_dx < -12 || 27 < save_dx || save_dy < -8 ||
                     15 < save_dy || 0x3FC3 < unk_0c) {
                     at_putb(SIS_BOUNCE_X_ADDR, 1);
@@ -820,9 +821,9 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                 break;
             }
             save_dx = (int)cl_wrap((int)rec_x -
-                                (int)(int16_t)rd_be16(CL_DISP->pub.save_x));
+                                (int)CL_DISP->pub.save_x.w.whole);
             save_dy = (int)cl_wrap((int)rec_y -
-                                (int)(int16_t)rd_be16(CL_DISP->pub.save_y));
+                                (int)CL_DISP->pub.save_y.w.whole);
             if (save_dx < x_lo || x_hi <= save_dx || save_dy < y_lo ||
                 y_hi <= save_dy) {
                 at_putb(SIS_BOUNCE_X_ADDR, 1);
@@ -850,8 +851,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                     step_x = divs_w(dvd0, (int16_t)dvs);
                     step_y = divs_w(dvd1, (int16_t)dvs);
                 }
-                wr_be32(marble->h.vel_x, (uint32_t)((int32_t)step_x << 6));
-                wr_be32(marble->h.vel_y, (uint32_t)((int32_t)step_y << 6));
+                marble->h.vel_x.all = (uint32_t)((int32_t)step_x << 6);
+                marble->h.vel_y.all = (uint32_t)((int32_t)step_y << 6);
             }
             if (marble->h.mode != 1) {
                 marble->unk_5F = 0;
@@ -878,9 +879,9 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                     27 < dy || 0x3FC4 <= norm)
                     break;
                 int save_dx = (int)cl_wrap((int)rec_x -
-                                        (int)(int16_t)rd_be16(CL_DISP->pub.save_x));
+                                        (int)CL_DISP->pub.save_x.w.whole);
                 int save_dy = (int)cl_wrap((int)rec_y -
-                                        (int)(int16_t)rd_be16(CL_DISP->pub.save_y));
+                                        (int)CL_DISP->pub.save_y.w.whole);
                 if (save_dx < -12 || 27 < save_dx || save_dy < -8 ||
                     15 < save_dy || 0x3FC3 < unk_0c) {
                     at_putb(SIS_BOUNCE_X_ADDR, 1);
@@ -948,8 +949,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             if (tile_dx < 0)
                 break;
             if (norm >= 0x3F60) {
-                wr_be32(marble->h.vel_y, 0);
-                wr_be32(marble->h.vel_x, 0);
+                marble->h.vel_y.all = 0;
+                marble->h.vel_x.all = 0;
                 break;
             }
             if (!cl_isplayer(marble)) {
@@ -958,15 +959,15 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             }
             marble->flag36 = 0;
             marble->unk_59 = 0x12u;
-            wr_be32(marble->h.vel_x, 0x40000u);
-            wr_be32(marble->h.vel_y, 0);
+            marble->h.vel_x.all = 0x40000u;
+            marble->h.vel_y.all = 0;
             prox = sis_rprox(hd, 0x20C, 0x264, 0x70);
             pick = prox != 0 ? 0x204 : 0x20C;
-            wr_be32(marble->h.pos_x, (uint32_t)((int32_t)pick << 16));
-            wr_be32(marble->h.pos_y, 0x2640000u);
+            marble->h.pos_x.all = (uint32_t)((int32_t)pick << 16);
+            marble->h.pos_y.all = 0x2640000u;
             sis_rbab2(hd);
             gnd = sis_rground(0);
-            wr_be32(marble->h.ground, (uint32_t)gnd);
+            marble->h.ground.all = (uint32_t)gnd;
             marble->cls = rec->flavor;
             marble->h.mode = 3;
             sis_diesound();
@@ -988,15 +989,15 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                 break;
             }
             marble->unk_59 = 0x12u;
-            wr_be32(marble->h.vel_x, 0);
-            wr_be32(marble->h.vel_y, 0x40000u);
+            marble->h.vel_x.all = 0;
+            marble->h.vel_y.all = 0x40000u;
             prox = sis_rprox(hd, 0x29C, 0x2E4, 0x70);
             pick = prox != 0 ? 0x2DC : 0x2E4;
-            wr_be32(marble->h.pos_x, 0x29C0000u);
-            wr_be32(marble->h.pos_y, (uint32_t)((int32_t)pick << 16));
+            marble->h.pos_x.all = 0x29C0000u;
+            marble->h.pos_y.all = (uint32_t)((int32_t)pick << 16);
             sis_rbab2(hd);
             gnd = sis_rground(0);
-            wr_be32(marble->h.ground, (uint32_t)gnd);
+            marble->h.ground.all = (uint32_t)gnd;
             marble->cls = rec->flavor;
             marble->h.mode = 3;
             sis_diesound();
@@ -1030,7 +1031,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             marble->unk_59 = 0xFFu;
             break;
         case 0x1A: {
-            int32_t p1 = (int32_t)rd_be32(marble->h.vel_y);
+            int32_t p1 = (int32_t)marble->h.vel_y.all;
 
             if (dy < -7 || 31 < dy || dx < -11 ||
                 -1 < dx)
@@ -1043,7 +1044,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             break;
         }
         case 0x1B: {
-            int32_t p0 = (int32_t)rd_be32(marble->h.vel_x);
+            int32_t p0 = (int32_t)marble->h.vel_x.all;
 
             if (dx < -7 || 31 < dx || dy < -11 ||
                 -1 < dy)
@@ -1056,7 +1057,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             break;
         }
         case 0x1C: {
-            int32_t p0 = (int32_t)rd_be32(marble->h.vel_x);
+            int32_t p0 = (int32_t)marble->h.vel_x.all;
 
             if (dx < -7 || 31 < dx || dy < -7 || 3 < dy)
                 break;
@@ -1068,7 +1069,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             break;
         }
         case 0x1D: {
-            int32_t p1 = (int32_t)rd_be32(marble->h.vel_y);
+            int32_t p1 = (int32_t)marble->h.vel_y.all;
 
             if (dy < -7 || 31 < dy || dx < -7 || 3 < dx)
                 break;
@@ -1080,7 +1081,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             break;
         }
         case 0x1E: {
-            int32_t p0 = (int32_t)rd_be32(marble->h.vel_x);
+            int32_t p0 = (int32_t)marble->h.vel_x.all;
 
             if (dx < -11 || 93 < dx || dy < -13 ||
                 -1 < dy)
@@ -1093,7 +1094,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             break;
         }
         case 0x1F: {
-            int32_t p1 = (int32_t)rd_be32(marble->h.vel_y);
+            int32_t p1 = (int32_t)marble->h.vel_y.all;
 
             if (dy < -11 || 83 < dy || dx < -13 ||
                 -1 < dx)
@@ -1124,21 +1125,21 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             if (tile_dx < 0)
                 break;
             if (norm >= 0x3FA0) {
-                wr_be32(marble->h.vel_y, 0);
-                wr_be32(marble->h.vel_x, 0);
+                marble->h.vel_y.all = 0;
+                marble->h.vel_x.all = 0;
                 break;
             }
             marble->flag36 = 0;
             marble->unk_59 = 0x12u;
-            wr_be32(marble->h.vel_x, 0);
-            wr_be32(marble->h.vel_y, 0xFFFC0000u);
+            marble->h.vel_x.all = 0;
+            marble->h.vel_y.all = 0xFFFC0000u;
             prox = sis_rprox(hd, 0x26C, 0x254, 0x70);
             pick = prox != 0 ? 0x25C : 0x254;
-            wr_be32(marble->h.pos_x, 0x26C0000u);
-            wr_be32(marble->h.pos_y, (uint32_t)((int32_t)pick << 16));
+            marble->h.pos_x.all = 0x26C0000u;
+            marble->h.pos_y.all = (uint32_t)((int32_t)pick << 16);
             sis_rbab2(hd);
             gnd = sis_rground(0);
-            wr_be32(marble->h.ground, (uint32_t)gnd);
+            marble->h.ground.all = (uint32_t)gnd;
             marble->cls = rec->flavor;
             marble->h.mode = 3;
             sis_diesound();
@@ -1168,17 +1169,17 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                  * from the ROM, so the port keeps it. */
                 // cppcheck-suppress oppositeInnerCondition
                 if (norm == 0x3F74)
-                    wr_be32(marble->h.ground, rd_be32(marble->h.ground) + 0x20000u);
-                wr_be32(marble->h.unk_08, rd_be32(marble->h.unk_08) + 0x9000u);
-                wr_be32(marble->h.vel_y, 0);
-                wr_be32(marble->h.vel_x, 0);
+                    marble->h.ground.all = marble->h.ground.all + 0x20000u;
+                marble->h.unk_08.all = marble->h.unk_08.all + 0x9000u;
+                marble->h.vel_y.all = 0;
+                marble->h.vel_x.all = 0;
                 marble->flag36 = 2;
                 break;
             }
             marble->flag36 = 0;
             marble->unk_59 = 0x12u;
-            wr_be32(marble->h.vel_x, 0);
-            wr_be32(marble->h.vel_y, 0xFFFC0000u);
+            marble->h.vel_x.all = 0;
+            marble->h.vel_y.all = 0xFFFC0000u;
             rr = sis_rand(&st, 2);
             at_put16(SIS_RNG_ADDR, st);
             if (rr == 0) {
@@ -1190,12 +1191,12 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                                  0x70);
                 pick = prox != 0 ? 0x2AC : 0x2DC;
             }
-            wr_be32(marble->h.pos_x, (uint32_t)((int32_t)pick << 16));
-            wr_be32(marble->h.pos_y, 0x2B00000u);
+            marble->h.pos_x.all = (uint32_t)((int32_t)pick << 16);
+            marble->h.pos_y.all = 0x2B00000u;
             sis_rbab2(hd);
             gnd = sis_rground(0);
-            wr_be32(marble->h.ground, (uint32_t)gnd);
-            wr_be32(CL_DISP->pub.unk_0C, (uint32_t)gnd);
+            marble->h.ground.all = (uint32_t)gnd;
+            CL_DISP->pub.save_gnd.all = (uint32_t)gnd;
             marble->cls = rec->flavor;
             marble->h.mode = 3;
             sis_diesound();
@@ -1223,8 +1224,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             marble->flag36 = 0;
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x46u);
             marble->unk_59 = 0x12u;
-            wr_be32(marble->h.vel_x, 0x40000u);
-            wr_be32(marble->h.vel_y, 0);
+            marble->h.vel_x.all = 0x40000u;
+            marble->h.vel_y.all = 0;
             rr = sis_rand(&st, 2);
             at_put16(SIS_RNG_ADDR, st);
             if (rr == 0) {
@@ -1236,11 +1237,11 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                                  0x70);
                 pick = prox != 0 ? 0x140 : 0x100;
             }
-            wr_be32(marble->h.pos_x, 0xF00000u);
-            wr_be32(marble->h.pos_y, (uint32_t)((int32_t)pick << 16));
+            marble->h.pos_x.all = 0xF00000u;
+            marble->h.pos_y.all = (uint32_t)((int32_t)pick << 16);
             sis_rbab2(hd);
             gnd = sis_rground(0);
-            wr_be32(marble->h.ground, (uint32_t)gnd);
+            marble->h.ground.all = (uint32_t)gnd;
             marble->cls = rec->flavor;
             marble->h.mode = 3;
             sis_diesound();
@@ -1258,8 +1259,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x2D:
             if (tile_dx < 0 || 19 < tile_dx || tile_dy < 0 || 13 < tile_dy)
                 break;
-            if (rd_be32(rec->h.ground) !=
-                rd_be32(marble->h.ground))
+            if (rec->h.ground.all !=
+                marble->h.ground.all)
                 break;
             marble->cls = rec->flavor;
             marble->unk_59 = 0xFFu;
@@ -1267,8 +1268,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x2E:
             if (tile_dx < 0 || 1 < tile_dx || tile_dy < 0 || 2 < tile_dy)
                 break;
-            if (rd_be32(rec->h.ground) !=
-                rd_be32(marble->h.ground))
+            if (rec->h.ground.all !=
+                marble->h.ground.all)
                 break;
             marble->cls = rec->flavor;
             marble->unk_59 = 0xFFu;
@@ -1276,8 +1277,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x2F:
             if (tile_dx < 0 || 9 < tile_dx || tile_dy < 0 || 19 < tile_dy)
                 break;
-            if (rd_be32(rec->h.ground) !=
-                rd_be32(marble->h.ground))
+            if (rec->h.ground.all !=
+                marble->h.ground.all)
                 break;
             marble->cls = rec->flavor;
             marble->unk_59 = 0xFFu;
@@ -1285,8 +1286,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x30:
             if (tile_dx < 0 || 18 < tile_dx || tile_dy < 0 || 8 < tile_dy)
                 break;
-            if (rd_be32(rec->h.ground) !=
-                rd_be32(marble->h.ground))
+            if (rec->h.ground.all !=
+                marble->h.ground.all)
                 break;
             marble->cls = rec->flavor;
             marble->unk_59 = 0xFFu;
@@ -1294,8 +1295,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x31:
             if (tile_dx < 0 || 1 < tile_dx || tile_dy < 0 || 5 < tile_dy)
                 break;
-            if (rd_be32(rec->h.ground) !=
-                rd_be32(marble->h.ground))
+            if (rec->h.ground.all !=
+                marble->h.ground.all)
                 break;
             marble->cls = rec->flavor;
             marble->unk_59 = 0xFFu;
@@ -1339,8 +1340,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x38:
             if (tile_dx < 0 || 19 < tile_dx || tile_dy < 0 || 13 < tile_dy)
                 break;
-            if (rd_be32(rec->h.ground) !=
-                rd_be32(marble->h.ground))
+            if (rec->h.ground.all !=
+                marble->h.ground.all)
                 break;
             marble->cls = rec->flavor;
             marble->unk_59 = 0xFFu;
@@ -1348,8 +1349,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x39:
             if (tile_dx < 0 || 11 < tile_dx || tile_dy < 0 || 13 < tile_dy)
                 break;
-            if (rd_be32(rec->h.ground) !=
-                rd_be32(marble->h.ground))
+            if (rec->h.ground.all !=
+                marble->h.ground.all)
                 break;
             marble->cls = rec->flavor;
             marble->unk_59 = 0xFFu;
@@ -1357,8 +1358,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x3A:
             if (tile_dx < 0 || 3 < tile_dx || tile_dy < 0 || 1 < tile_dy)
                 break;
-            if (rd_be32(rec->h.ground) !=
-                rd_be32(marble->h.ground))
+            if (rec->h.ground.all !=
+                marble->h.ground.all)
                 break;
             marble->cls = rec->flavor;
             marble->unk_59 = 0xFFu;
@@ -1366,8 +1367,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
         case 0x3B:
             if (tile_dx < 0 || 1 < tile_dx || tile_dy < 0 || 2 < tile_dy)
                 break;
-            if (rd_be32(rec->h.ground) !=
-                rd_be32(marble->h.ground))
+            if (rec->h.ground.all !=
+                marble->h.ground.all)
                 break;
             marble->cls = rec->flavor;
             marble->unk_59 = 0xFFu;
@@ -1388,20 +1389,20 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x44u);
         }
         if (at_b(SIS_BOUNCE_X_ADDR) != 0) {
-            wr_be32(marble->h.pos_x, rd_be32(CL_DISP->pub.save_x));
-            wr_be32(marble->h.vel_x, (uint32_t)(0u - rd_be32(marble->h.vel_x)));
+            marble->h.pos_x.all = CL_DISP->pub.save_x.all;
+            marble->h.vel_x.all = (uint32_t)(0u - marble->h.vel_x.all);
         }
         if (at_b(SIS_BOUNCE_Y_ADDR) != 0) {
-            wr_be32(marble->h.pos_y, rd_be32(CL_DISP->pub.save_y));
-            wr_be32(marble->h.vel_y, (uint32_t)(0u - rd_be32(marble->h.vel_y)));
+            marble->h.pos_y.all = CL_DISP->pub.save_y.all;
+            marble->h.vel_y.all = (uint32_t)(0u - marble->h.vel_y.all);
         }
     }
 }
 
 int sis_gatehit(struct sis_marble_rec *rec)
 {
-    uint8_t i1 = (uint8_t)(rd_be32(CL_DISP->pub.save_x) >> 19u);
-    uint8_t i2 = (uint8_t)(rd_be32(CL_DISP->pub.save_y) >> 19u);
+    uint8_t i1 = (uint8_t)(CL_DISP->pub.save_x.all >> 19u);
+    uint8_t i2 = (uint8_t)(CL_DISP->pub.save_y.all >> 19u);
     struct sis_row_rec *row;
     uint32_t i;
     int found = 0;
@@ -1412,42 +1413,39 @@ int sis_gatehit(struct sis_marble_rec *rec)
     for (i = 0; i < CL_NROWREC; i++, row++) {
         if ((int16_t)rd_be16(row->timer) != -1)
             continue;
-        if (CL_DISP->pub.tile_x[1] != row->tile_x ||
-            CL_DISP->pub.tile_y[1] != row->tile_y)
+        if ((uint8_t)CL_DISP->pub.tile_x != row->tile_x ||
+            (uint8_t)CL_DISP->pub.tile_y != row->tile_y)
             continue;
-        wr_be32(rec->h.pos_x, rd_be32(CL_DISP->pub.save_x));
-        wr_be32(rec->h.pos_y, rd_be32(CL_DISP->pub.save_y));
+        rec->h.pos_x.all = CL_DISP->pub.save_x.all;
+        rec->h.pos_y.all = CL_DISP->pub.save_y.all;
         if (i1 == row->tile_x && i2 == row->tile_y &&
             (int16_t)rd_be16(row->height) ==
-                (int16_t)rd_be16(rec->h.ground)) {
+                (int16_t)rec->h.ground.w.whole) {
             /* THE RNG STATE IS $4003A6, which $13A98 reads and writes
              * as an absolute - `move.w $004003A6.L,d0` and the store
              * comes back to the same cell. `randst` carried it. */
             uint16_t st = at_u16(SIS_RNG_ADDR);
             uint16_t r0 = sis_rand(&st, 2);
             uint16_t r1 = sis_rand(&st, 2);
-            int32_t h0 = (int32_t)rd_be32(rec->h.vel_x) >> 1;
-            int32_t h1 = (int32_t)rd_be32(rec->h.vel_y) >> 1;
+            int32_t h0 = (int32_t)rec->h.vel_x.all >> 1;
+            int32_t h1 = (int32_t)rec->h.vel_y.all >> 1;
 
             at_put16(SIS_RNG_ADDR, st);
-            wr_be32(rec->h.unk_08, 0x70000u);
-            wr_be32(rec->h.ground,
-                    rd_be32(rec->h.ground) + 0xC0000u);
-            wr_be32(rec->h.vel_x,
-                    (uint32_t)(r0 == 0 ? -0x6000 : 0x6000) +
-                        (uint32_t)h0);
-            wr_be32(rec->h.vel_y,
-                    (uint32_t)(r1 == 0 ? -0x6000 : 0x6000) +
-                        (uint32_t)h1);
+            rec->h.unk_08.all = 0x70000u;
+            rec->h.ground.all = rec->h.ground.all + 0xC0000u;
+            rec->h.vel_x.all = (uint32_t)(r0 == 0 ? -0x6000 : 0x6000) +
+                        (uint32_t)h0;
+            rec->h.vel_y.all = (uint32_t)(r1 == 0 ? -0x6000 : 0x6000) +
+                        (uint32_t)h1;
             rec->flag36 = 2;
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x45u);
         } else {
-            int32_t dd = (int32_t)(int16_t)rd_be16(rec->h.ground) -
+            int32_t dd = (int32_t)(int16_t)rec->h.ground.w.whole -
                          (int32_t)(int16_t)rd_be16(row->height);
 
             if (dd < 12) {
-                wr_be32(rec->h.vel_x, 0u - rd_be32(rec->h.vel_x));
-                wr_be32(rec->h.vel_y, 0u - rd_be32(rec->h.vel_y));
+                rec->h.vel_x.all = 0u - rec->h.vel_x.all;
+                rec->h.vel_y.all = 0u - rec->h.vel_y.all;
             }
         }
         found = 1;
@@ -1457,8 +1455,8 @@ int sis_gatehit(struct sis_marble_rec *rec)
 
 void sis_velfold(struct sis_rec_head *rec, int mode)
 {
-    uint32_t u6 = rd_be32(rec->vel_x);
-    uint32_t u3 = rd_be32(rec->vel_y);
+    uint32_t u6 = rec->vel_x.all;
+    uint32_t u3 = rec->vel_y.all;
     uint32_t dist;
     uint32_t u1;
     int16_t e0;
@@ -1556,10 +1554,10 @@ void sis_velfold(struct sis_rec_head *rec, int mode)
         scale_y = (int16_t)divu_w(i7u << 6u, (uint16_t)dvs);
     else
         scale_y = scale_x;
-    vx = (int32_t)(int16_t)(uint16_t)(rd_be32(rec->vel_x) >> 8u);
-    vy = (int32_t)(int16_t)(uint16_t)(rd_be32(rec->vel_y) >> 8u);
-    wr_be32(rec->vel_x, (uint32_t)(vx * (int32_t)scale_x >> 6));
-    wr_be32(rec->vel_y, (uint32_t)(vy * (int32_t)scale_y >> 6));
+    vx = (int32_t)(int16_t)(uint16_t)(rec->vel_x.all >> 8u);
+    vy = (int32_t)(int16_t)(uint16_t)(rec->vel_y.all >> 8u);
+    rec->vel_x.all = (uint32_t)(vx * (int32_t)scale_x >> 6);
+    rec->vel_y.all = (uint32_t)(vy * (int32_t)scale_y >> 6);
 }
 
 /* NOT -O2: it makes this WORSE, 1.28x to 1.34x, measured. The win was
@@ -1572,8 +1570,8 @@ void sis_velfold(struct sis_rec_head *rec, int mode)
  * inline, and are not worth more than this note. */
 void sis_slopepush(struct sis_rec_head *rec)
 {
-    int16_t a = (int16_t)rd_be16(CL_DISP->pub.gdelta_0);
-    int16_t b = (int16_t)rd_be16(CL_DISP->pub.gdelta_1);
+    int16_t a = (int16_t)CL_DISP->pub.gdelta_0;
+    int16_t b = (int16_t)CL_DISP->pub.gdelta_1;
     uint16_t ma = (uint16_t)(a < 0 ? (uint16_t)(0u - (uint16_t)a)
                                    : (uint16_t)a);
     uint16_t mb = (uint16_t)(b < 0 ? (uint16_t)(0u - (uint16_t)b)
@@ -1585,19 +1583,19 @@ void sis_slopepush(struct sis_rec_head *rec)
         a = (int16_t)(uint16_t)((uint16_t)a << 2);
     if (mb > 11u)
         b = (int16_t)(uint16_t)((uint16_t)b << 2);
-    wr_be16(CL_DISP->pub.gdelta_0, (uint16_t)a);
-    wr_be16(CL_DISP->pub.gdelta_1, (uint16_t)b);
+    CL_DISP->pub.gdelta_0 = (uint16_t)a;
+    CL_DISP->pub.gdelta_1 = (uint16_t)b;
     da = (int32_t)a << 11;
     db = (int32_t)b << 11;
     /* THE LEVEL PICKS THE SIGN, which is the whole branch: level 4
      * ADDS the impulse and every other level subtracts it. A fixture
      * that drives one level cannot see the other. */
     if (at_u16(SIS_LEVEL_ADDR) == 4) {
-        wr_be32(rec->vel_x, rd_be32(rec->vel_x) + (uint32_t)da);
-        wr_be32(rec->vel_y, rd_be32(rec->vel_y) + (uint32_t)db);
+        rec->vel_x.all = rec->vel_x.all + (uint32_t)da;
+        rec->vel_y.all = rec->vel_y.all + (uint32_t)db;
     } else {
-        wr_be32(rec->vel_x, rd_be32(rec->vel_x) - (uint32_t)da);
-        wr_be32(rec->vel_y, rd_be32(rec->vel_y) - (uint32_t)db);
+        rec->vel_x.all = rec->vel_x.all - (uint32_t)da;
+        rec->vel_y.all = rec->vel_y.all - (uint32_t)db;
     }
 }
 
@@ -1614,9 +1612,9 @@ int sis_acidhit(struct sis_marble_rec *rec,
 
     if (lvl != 2 && lvl != 5)
         return 0;
-    gx = (int16_t)((int16_t)rd_be16(CL_DISP->pub.pub_x) - 3);
-    gy = (int16_t)((int16_t)rd_be16(CL_DISP->pub.pub_y) - 3);
-    a = (struct sis_acid_rec *)SIS_AT(CL_ACIDREC);
+    gx = (int16_t)((int16_t)CL_DISP->pub.pub_x - 3);
+    gy = (int16_t)((int16_t)CL_DISP->pub.pub_y - 3);
+    a = (struct sis_acid_rec *)(void *)SIS_AT(CL_ACIDREC);
     for (i = 0; i < CL_NACIDREC; i++, a++) {
         if (a->h.status == 0)
             continue;
@@ -1645,9 +1643,9 @@ int sis_acidhit(struct sis_marble_rec *rec,
                 ext_x = (int16_t)frame->box_w;
                 ext_y = (int16_t)frame->box_h;
             }
-            left = (int)off_x + (int)(int16_t)rd_be16(a->h.pos_x);
+            left = (int)off_x + (int)(int16_t)a->h.pos_x.w.whole;
             right = left + (int)ext_x;
-            top = (int)off_y + (int)(int16_t)rd_be16(a->h.pos_y);
+            top = (int)off_y + (int)(int16_t)a->h.pos_y.w.whole;
             bottom = top + (int)ext_y;
             stb = (uint8_t)(((uint32_t)right & 0xFFFFu) & 0xFFu);
             if (((int16_t)left <= gx && gx <= (int16_t)right) ||

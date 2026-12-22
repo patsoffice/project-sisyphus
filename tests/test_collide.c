@@ -48,7 +48,7 @@
 #define C5ET SIS_PLANETAB_ADDR
 #define G684 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
 #define G688 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
-#define G68C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.unk_0C))
+#define G68C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_gnd))
 /* AND THE PUBLISHED TRIPLE, three fields along the same block. These
  * were $150C, $150E and $1510 and came in through struct sis_respawn's
  * g690/g692/g694; $1BC8A..$1BC96 read $400690, $400692 and $400694 as

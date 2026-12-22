@@ -90,7 +90,7 @@ void sis_setup(struct sis_setup *t)
                      0xFFFF);
             at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x),
                      0xFFFF);
-            sis_rbab2((const struct sis_rec_head *)pu);
+            sis_rbab2((const struct sis_rec_head *)(const void *)pu);
             g = sis_rground(0);
             wr_be32(pu + 0x14, (uint32_t)g);
             wr_be16(pu + 0xC4, 0);
@@ -111,10 +111,10 @@ void sis_setup(struct sis_setup *t)
             pu[0xD1] = 0;
             wr_be32(pu + 0x26, 0);
             wr_be32(pu + 0x22, 0);
-            sis_windrose((struct sis_player_rec *)pu, t->d4, t->d5);
-            sis_rscroll((struct sis_scroll_rec *)pu, 0);
-            sis_orient((struct sis_player_rec *)pu);
-            sis_gate((struct sis_rec_head *)pu, s < 2, t->sight);
+            sis_windrose((struct sis_player_rec *)(void *)pu, t->d4, t->d5);
+            sis_rscroll((struct sis_scroll_rec *)(void *)pu, 0);
+            sis_orient((struct sis_player_rec *)(void *)pu);
+            sis_gate((struct sis_rec_head *)(void *)pu, s < 2, t->sight);
             sis_spawn(t->slots, t->list, 1, pu[0x19]);
             if ((int16_t)at_u16(t->state_addr) < 2)
                 wr_be16(pu + 0x6A, 0);
@@ -463,11 +463,11 @@ SIS_PLACE(".text.setup")
  * sis_textpos and $18972 build - see sis_hud_rec's `order`. */
 void sis_1778e(const struct sis_rec_head *slot)
 {
-    uint16_t gx = rd_be16(slot->pos_x);
-    uint16_t gy = rd_be16(slot->pos_y);
+    uint16_t gx = (uint16_t)slot->pos_x.w.whole;
+    uint16_t gy = (uint16_t)slot->pos_y.w.whole;
     int16_t hi = (int16_t)(uint16_t)((int)(int16_t)gy - (int)(int16_t)gx + 0x88);
     int16_t avg = (int16_t)(((int32_t)(int16_t)gx + (int32_t)(int16_t)gy) >> 1);
-    int16_t lo = (int16_t)(uint16_t)((int)rd_be16(slot->ground) +
+    int16_t lo = (int16_t)(uint16_t)((int)slot->ground.w.whole +
                                      (int)at_u16(SIS_H97E_ADDR) + 0x54 - avg);
     uint32_t v = ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo;
 
@@ -512,8 +512,8 @@ SIS_PLACE(".text.setup")
  * carrying, found the same way. */
 void sis_acidstep(struct sis_acid_rec *rec)
 {
-    int16_t x = (int16_t)((int32_t)rd_be32(rec->h.pos_x) >> 19);
-    int16_t y = (int16_t)((int32_t)rd_be32(rec->h.pos_y) >> 19);
+    int16_t x = (int16_t)((int32_t)rec->h.pos_x.all >> 19);
+    int16_t y = (int16_t)((int32_t)rec->h.pos_y.all >> 19);
     uint32_t tgt = rd_be32(rec->def_cur);
     int16_t tx = (int16_t)(int8_t)at_b(tgt);
     int16_t ty = (int16_t)(int8_t)at_b(tgt + 1u);
@@ -522,7 +522,7 @@ void sis_acidstep(struct sis_acid_rec *rec)
     uint16_t n = at_u16(SIS_NSLOTS_ADDR);
     uint8_t c = 0;
 
-    if (rd_be32(rec->h.vel_x) == 0) {
+    if (rec->h.vel_x.all == 0) {
         if (x > tx)
             dx = -8;
         else if (x < tx)
@@ -560,8 +560,8 @@ void sis_acidstep(struct sis_acid_rec *rec)
         wr_be32(rec->seq_head, SIS_ACIDSEQ_XPOS_ADDR);
     else
         wr_be32(rec->seq_head, SIS_ACIDSEQ_REST_ADDR);
-    wr_be32(rec->h.vel_x, (uint32_t)(int32_t)dx << 16);
-    wr_be32(rec->h.vel_y, (uint32_t)(int32_t)dy << 16);
+    rec->h.vel_x.all = (uint32_t)(int32_t)dx << 16;
+    rec->h.vel_y.all = (uint32_t)(int32_t)dy << 16;
     wr_be32(rec->seq_cur, rd_be32(rec->seq_head));
     rec->counter = 0;
     rec->limit = 2;
@@ -592,8 +592,8 @@ SIS_PLACE(".text.setup")
 void sis_acidmove(struct sis_acid_rec *rec)
 {
     uint32_t tgt = rd_be32(rec->def_cur);
-    int16_t x = (int16_t)((int32_t)rd_be32(rec->h.pos_x) >> 19);
-    int16_t y = (int16_t)((int32_t)rd_be32(rec->h.pos_y) >> 19);
+    int16_t x = (int16_t)((int32_t)rec->h.pos_x.all >> 19);
+    int16_t y = (int16_t)((int32_t)rec->h.pos_y.all >> 19);
 
     /* ON ARRIVAL, ADVANCE THE CURSOR. The third byte of the entry is a
      * signed step scaled by 4 off `def_base`, which is the same
@@ -669,7 +669,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                          0xFFFF);
                 at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x),
                          0xFFFF);
-                sis_rbab2(&((const struct sis_marble_rec *)(SIS_AT(s)))->h);
+                sis_rbab2(&((const struct sis_marble_rec *)(const void *)(SIS_AT(s)))->h);
                 g = sis_rground(0);
                 at_put32(s + SIS_REC_AT(ground), (uint32_t)g);
                 at_put16(s + SIS_MARBLE_AT(word6C), 0xFFFFu);
@@ -688,7 +688,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                  * where `trail + j * 6` only implied it. */
                 for (j = 0; j < 5u; j++)
                     at_put16(s + SIS_MARBLE_AT(sight[j].value), 0);
-                sis_rscroll((struct sis_scroll_rec *)(SIS_AT(s)), 0);
+                sis_rscroll((struct sis_scroll_rec *)(void *)(SIS_AT(s)), 0);
                 sis_spawnrec(2, (int)(int8_t)at_b(s + SIS_REC_AT(index)));
             }
         }
@@ -713,7 +713,7 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                  * whatever the board happened to set - which was 0, 0 -
                  * and never modelled its own modes at all. The host
                  * fixture set clear = 1, grant = 0 and was right. */
-                sis_killslot((struct sis_rec_head *)(SIS_AT(s)), 1, 0);
+                sis_killslot((struct sis_rec_head *)(void *)(SIS_AT(s)), 1, 0);
         }
     }
 }
@@ -1026,7 +1026,7 @@ int32_t sis_ptrmatch(const struct sis_spawn_entry *e)
 {
     uint32_t want = rd_be32(e->def);
     const struct sis_drive_rec *tab =
-        (const struct sis_drive_rec *)SIS_AT(SIS_CELLS_ADDR);
+        (const struct sis_drive_rec *)(const void *)SIS_AT(SIS_CELLS_ADDR);
     unsigned int i;
 
     for (i = 0; i < SIS_DRIVE_COUNT; i++) {
@@ -1414,8 +1414,8 @@ void sis_syncpos(uint8_t *slot)
 void sis_nearest(struct sis_marble_rec *rec)
 {
     uint32_t p = rd_be32(rec->def_base);
-    int16_t x = (int16_t)((int32_t)rd_be32(rec->h.pos_x) >> 19);
-    int16_t y = (int16_t)((int32_t)rd_be32(rec->h.pos_y) >> 19);
+    int16_t x = (int16_t)((int32_t)rec->h.pos_x.all >> 19);
+    int16_t y = (int16_t)((int32_t)rec->h.pos_y.all >> 19);
     uint16_t best = 0x400u;
     /* The ROM's D6 is UNINITIALISED on this path - see sis_nearest's
      * header for the 24-call measurement that says the window never
@@ -1515,7 +1515,7 @@ void sis_chase(uint8_t *slot, int flag, const struct sis_mover *t)
 tail:
     if (c1 != (int8_t)slot[0x1A]) {
         if (c1 == 0x21)
-            sis_retarget((struct sis_marble_rec *)slot);
+            sis_retarget((struct sis_marble_rec *)(void *)slot);
         else
             flag = 1;
     }
@@ -1534,7 +1534,7 @@ tail:
      * one duplicated condition (2al verdict). */
     // cppcheck-suppress duplicateCondition
     if (flag)
-        sis_modeset((struct sis_marble_rec *)slot);
+        sis_modeset((struct sis_marble_rec *)(void *)slot);
 }
 
 void sis_match(uint8_t *slot, const struct sis_mover *t)
@@ -1549,7 +1549,7 @@ void sis_match(uint8_t *slot, const struct sis_mover *t)
         u = 1;
     }
     if (slot[0x1A] == 0x23)
-        sis_nearest((struct sis_marble_rec *)slot);
+        sis_nearest((struct sis_marble_rec *)(void *)slot);
     else
         sis_chase(slot, u, t);
 }
@@ -1624,7 +1624,7 @@ void sis_mover(uint8_t *slot, const struct sis_mover *t)
         wr_be32(slot + 0x00, (uint32_t)((int32_t)rd_be32(slot + 0x00) + i2));
         wr_be32(slot + 0x04, (uint32_t)((int32_t)rd_be32(slot + 0x04) + i9));
     }
-    sis_dampen((struct sis_rec_head *)slot);
+    sis_dampen((struct sis_rec_head *)(void *)slot);
 }
 
 int sis_paircmp(const uint8_t *a, const uint8_t *b)
@@ -1708,8 +1708,8 @@ void sis_accum(struct sis_player_rec *slot, int32_t delta, uint32_t flag)
 void sis_rescale(struct sis_rec_head *slot, uint32_t eef8,
                  int primary, uint32_t thresh, uint32_t flag)
 {
-    uint32_t v0 = rd_be32(slot->vel_x);
-    uint32_t v1 = rd_be32(slot->vel_y);
+    uint32_t v0 = slot->vel_x.all;
+    uint32_t v1 = slot->vel_y.all;
     uint32_t u2 = (int32_t)v0 < 0 ? -v0 : v0;
     uint32_t u3 = (int32_t)v1 < 0 ? -v1 : v1;
 
@@ -1753,11 +1753,11 @@ void sis_rescale(struct sis_rec_head *slot, uint32_t eef8,
          * overflows above a word of quotient and the types cannot
          * rule that out. src/cpuops.h carries both arms. */
         int16_t s = (int16_t)divu_w(thresh << 6, (uint16_t)(u2 >> 8));
-        int16_t h0 = (int16_t)(rd_be32(slot->vel_x) >> 8);
-        int16_t h1 = (int16_t)(rd_be32(slot->vel_y) >> 8);
+        int16_t h0 = (int16_t)(slot->vel_x.all >> 8);
+        int16_t h1 = (int16_t)(slot->vel_y.all >> 8);
 
-        wr_be32(slot->vel_x, (uint32_t)(muls_w(h0, s) >> 6));
-        wr_be32(slot->vel_y, (uint32_t)(muls_w(h1, s) >> 6));
+        slot->vel_x.all = (uint32_t)(muls_w(h0, s) >> 6);
+        slot->vel_y.all = (uint32_t)(muls_w(h1, s) >> 6);
     }
 }
 
@@ -1803,8 +1803,8 @@ void sis_rescale(struct sis_rec_head *slot, uint32_t eef8,
  * now: 823 at 1.01x. The total still fell, 995 to 835. */
 void sis_dampen(struct sis_rec_head *slot)
 {
-    int primary = slot == (struct sis_rec_head *)SIS_AT(SIS_SLOTS_ADDR) ||
-                  slot == (struct sis_rec_head *)SIS_AT(SIS_SLOTS_ADDR +
+    int primary = slot == (struct sis_rec_head *)(void *)SIS_AT(SIS_SLOTS_ADDR) ||
+                  slot == (struct sis_rec_head *)(void *)SIS_AT(SIS_SLOTS_ADDR +
                                                         0xE2u);
     uint32_t thresh = slot->mode == 0 ? 0x40000u : 0x50000u;
 
@@ -1867,8 +1867,8 @@ int sis_waypick(const struct sis_marble_rec *slot)
  * what the at_ accessors say directly. */
 void sis_waynear(struct sis_actor_rec *rec, uint32_t none)
 {
-    int16_t x = (int16_t)((int32_t)rd_be32(rec->h.pos_x) >> 19);
-    int16_t y = (int16_t)((int32_t)rd_be32(rec->h.pos_y) >> 19);
+    int16_t x = (int16_t)((int32_t)rec->h.pos_x.all >> 19);
+    int16_t y = (int16_t)((int32_t)rec->h.pos_y.all >> 19);
     uint32_t wp = rd_be32(rec->way_cur);
     uint16_t best = 0x400u;
     uint32_t pick = none;
@@ -2132,7 +2132,7 @@ void sis_killslot(struct sis_rec_head *rec, int clear, int grant)
          * $15BD0 exits when its wrapping byte counter hits the count
          * word, so every reachable word value is just a trip count. */
         struct sis_player_rec *s =
-            (struct sis_player_rec *)SIS_AT(SIS_SLOTS_ADDR);
+            (struct sis_player_rec *)(void *)SIS_AT(SIS_SLOTS_ADDR);
         int n = (int)(int16_t)at_u16(SIS_NSLOTS_ADDR);
         int i;
 
@@ -2247,12 +2247,12 @@ void sis_support(struct sis_player_rec *slot, int32_t ground)
     if (u5 == 0 || !support_marble_class(c)) {
         if (u5 == 0 && (int)(int8_t)slot->support_state != 2) {
             slot->support_state = 0;
-            wr_be32(slot->h.unk_08, 0);
-            if (0x60000 < (int32_t)rd_be32(slot->h.ground) - ground) {
+            slot->h.unk_08.all = 0;
+            if (0x60000 < (int32_t)slot->h.ground.all - ground) {
                 slot->support_state = 2;
                 wr_be16(slot->anchor_x, (uint16_t)tile_x);
                 wr_be16(slot->anchor_y, (uint16_t)tile_y);
-                wr_be32(slot->h.unk_08, 0xFFFFA000u);
+                slot->h.unk_08.all = 0xFFFFA000u;
                 if (c != 0x12 && c != 0x20)
                     sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x45);
             }
@@ -2266,7 +2266,7 @@ void sis_support(struct sis_player_rec *slot, int32_t ground)
             wr_be16(slot->anchor_x, (uint16_t)tile_x);
             wr_be16(slot->anchor_y, (uint16_t)tile_y);
             slot->support_mask = (uint8_t)u5;
-            wr_be32(slot->h.unk_08, 0xFFFFA000u);
+            slot->h.unk_08.all = 0xFFFFA000u;
         }
     }
     if ((int)(int8_t)slot->support_state == 1) {
@@ -2343,13 +2343,12 @@ void sis_support(struct sis_player_rec *slot, int32_t ground)
         }
         if (best == -1) {
             slot->support_state = 2;
-            wr_be32(slot->h.unk_08, 0xFFFFA000u);
+            slot->h.unk_08.all = 0xFFFFA000u;
             if (c != 0x12 && c != 0x20)
                 sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x45);
         } else if (0 < (int)besth - (int)best) {
-            wr_be32(slot->h.ground,
-                    (uint32_t)((int32_t)(besth - best) * 0x10000 +
-                               (int32_t)rd_be32(slot->h.ground)));
+            slot->h.ground.all = (uint32_t)((int32_t)(besth - best) * 0x10000 +
+                               (int32_t)slot->h.ground.all);
         }
     }
 }
@@ -2539,11 +2538,11 @@ void sis_supflags(void)
 
 void sis_swapvel(struct sis_rec_head *slot)
 {
-    uint32_t v0 = rd_be32(slot->vel_x);
-    uint32_t v1 = rd_be32(slot->vel_y);
+    uint32_t v0 = slot->vel_x.all;
+    uint32_t v1 = slot->vel_y.all;
 
-    wr_be32(slot->vel_x, v1);
-    wr_be32(slot->vel_y, v0);
+    slot->vel_x.all = v1;
+    slot->vel_y.all = v0;
 }
 
 /* THE SHARED HEAD AND NOTHING ELSE, which is the whole of why this one
@@ -2551,13 +2550,13 @@ void sis_swapvel(struct sis_rec_head *slot)
  * and stops, and every record kind has both at +$00 and +$04. */
 void sis_turnvel(struct sis_rec_head *hd)
 {
-    uint32_t v0 = rd_be32(hd->vel_x);
-    uint32_t v1 = rd_be32(hd->vel_y);
+    uint32_t v0 = hd->vel_x.all;
+    uint32_t v1 = hd->vel_y.all;
 
     /* Unsigned negation, so $80000000 comes back as itself the
      * way NEG.L leaves it rather than overflowing. */
-    wr_be32(hd->vel_x, (uint32_t)(0u - v1));
-    wr_be32(hd->vel_y, (uint32_t)(0u - v0));
+    hd->vel_x.all = (uint32_t)(0u - v1);
+    hd->vel_y.all = (uint32_t)(0u - v0);
 }
 
 int32_t sis_abs32(int32_t v)
@@ -2624,8 +2623,8 @@ void sis_bounce(struct sis_rec_head *slot)
     int support = (int)at_b(disp);
     int16_t d_x = (int16_t)(disp_1a - tile_x);
     int16_t d_y = (int16_t)(disp_1c - tile_y);
-    int32_t vx = (int32_t)rd_be32(slot->vel_x);
-    int32_t vy = (int32_t)rd_be32(slot->vel_y);
+    int32_t vx = (int32_t)slot->vel_x.all;
+    int32_t vy = (int32_t)slot->vel_y.all;
 
     if ((at_b(disp + SIS_DISP_AT(dir0)) != 0 && at_b(disp + SIS_DISP_AT(dir0)) < 3 &&
          sub_x < 4 && 3 < height0) ||
@@ -2667,15 +2666,15 @@ void sis_bounce(struct sis_rec_head *slot)
         vy = sis_abs32(vy);
         vx = sis_abs32(vx);
     }
-    if (vx != (int32_t)rd_be32(slot->vel_x)) {
+    if (vx != (int32_t)slot->vel_x.all) {
         *SIS_AT(BOUNCE_F66) = 1;
-        wr_be32(slot->pos_x, at_u32(disp + SIS_DISP_AT(pub.save_x)));
-        wr_be32(slot->vel_x, (uint32_t)vx);
+        slot->pos_x.all = at_u32(disp + SIS_DISP_AT(pub.save_x));
+        slot->vel_x.all = (uint32_t)vx;
     }
-    if (vy != (int32_t)rd_be32(slot->vel_y)) {
+    if (vy != (int32_t)slot->vel_y.all) {
         *SIS_AT(BOUNCE_F68) = 1;
-        wr_be32(slot->pos_y, at_u32(disp + SIS_DISP_AT(pub.save_y)));
-        wr_be32(slot->vel_y, (uint32_t)vy);
+        slot->pos_y.all = at_u32(disp + SIS_DISP_AT(pub.save_y));
+        slot->vel_y.all = (uint32_t)vy;
     }
     if (at_b(BOUNCE_F66) != 0 || at_b(BOUNCE_F68) != 0)
         sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x34);
@@ -2698,8 +2697,8 @@ void sis_seqpick(struct sis_t789_rec *rec)
      * facing: $19546 reads a word at the record base and $1954C a word
      * at +$4, and rec_head puts vel_x at +$0 and vel_y at +$4. Only the
      * sign is consulted, three ways each - negative, zero, positive. */
-    int16_t s1 = (int16_t)rd_be16(rec->h.vel_x);
-    int16_t s2 = (int16_t)rd_be16(rec->h.vel_y);
+    int16_t s1 = (int16_t)rec->h.vel_x.w.whole;
+    int16_t s2 = (int16_t)rec->h.vel_y.w.whole;
     int c = (int)(int8_t)rec->kind;
 
     if (c > 6) {
@@ -2764,7 +2763,7 @@ int sis_foe_overlap(const struct sis_t789_rec *slot, int16_t x, int16_t y)
     for (i = 0; i < 9; i++) {
         uint32_t r = SIS_T789_ADDR + (uint32_t)i * SIS_T789_STRIDE;
 
-        if (slot == (const struct sis_t789_rec *)SIS_AT(r) ||
+        if (slot == (const struct sis_t789_rec *)(const void *)SIS_AT(r) ||
             at_b(r + SIS_REC_AT(status)) == 0 ||
             at_b(r + SIS_REC_AT(mode)) == 2)
             continue;
@@ -2810,8 +2809,8 @@ int sis_bitmap(int16_t x, int16_t y)
  * theirs, which is the whole shape of this change. */
 int sis_collide(const struct sis_t789_rec *rec)
 {
-    int16_t s1 = (int16_t)rd_be16(rec->h.pos_x);
-    int16_t s2 = (int16_t)rd_be16(rec->h.pos_y);
+    int16_t s1 = (int16_t)rec->h.pos_x.w.whole;
+    int16_t s2 = (int16_t)rec->h.pos_y.w.whole;
 
     if (sis_foe_overlap(rec, s1, s2) != 0)
         return 1;
@@ -2835,16 +2834,16 @@ void sis_stepvel(struct sis_t789_rec *rec)
     int32_t i1 =
         (int32_t)(int16_t)at_u16(SIS_STEPY_ADDR + (uint32_t)idx * 2u) * 0x100;
 
-    wr_be32(rec->h.pos_x, (uint32_t)((int32_t)rd_be32(rec->h.pos_x) + i2));
-    wr_be32(rec->h.pos_y, (uint32_t)((int32_t)rd_be32(rec->h.pos_y) + i1));
+    rec->h.pos_x.all = (uint32_t)((int32_t)rec->h.pos_x.all + i2);
+    rec->h.pos_y.all = (uint32_t)((int32_t)rec->h.pos_y.all + i1);
     /* Type 7 moves at a quarter of the table's step; $199B8 is the
      * `cmpi.b #$07,$25(a0)` that says so. */
     if ((int8_t)rec->kind == 7) {
         i2 >>= 2;
         i1 >>= 2;
     }
-    wr_be32(rec->h.vel_x, (uint32_t)i2);
-    wr_be32(rec->h.vel_y, (uint32_t)i1);
+    rec->h.vel_x.all = (uint32_t)i2;
+    rec->h.vel_y.all = (uint32_t)i1;
 }
 
 /* THE SEED IS THE RAND ROUTINE'S OWN. $13AA2 is `move.w
@@ -2878,8 +2877,8 @@ void sis_retry12(struct sis_t789_rec *rec)
     if (slot[0x26] == 0x10)
         return;
     c = slot[0x25] == 7 ? 1 : 4;
-    sis_stepvel((struct sis_t789_rec *)slot);
-    if (sis_collide((const struct sis_t789_rec *)slot) == 0) {
+    sis_stepvel((struct sis_t789_rec *)(void *)slot);
+    if (sis_collide((const struct sis_t789_rec *)(const void *)slot) == 0) {
         wr_be32(slot + 0x0C, u1);
         wr_be32(slot + 0x10, u2);
         return;
@@ -2890,8 +2889,8 @@ void sis_retry12(struct sis_t789_rec *rec)
             wr_be32(slot + 0x0C, u1);
             wr_be32(slot + 0x10, u2);
             slot[0x26] = (uint8_t)((c + slot[0x26]) & 0xF);
-            sis_stepvel((struct sis_t789_rec *)slot);
-            if (sis_collide((const struct sis_t789_rec *)slot) == 0)
+            sis_stepvel((struct sis_t789_rec *)(void *)slot);
+            if (sis_collide((const struct sis_t789_rec *)(const void *)slot) == 0)
                 break;
         }
         b++;
@@ -2918,8 +2917,8 @@ void sis_retry9(struct sis_t789_rec *rec)
     if (slot[0x26] == 0x10)
         return;
     c6 = slot[0x25] == 7 ? 1 : 4;
-    sis_stepvel((struct sis_t789_rec *)slot);
-    if (sis_collide((const struct sis_t789_rec *)slot) != 0) {
+    sis_stepvel((struct sis_t789_rec *)(void *)slot);
+    if (sis_collide((const struct sis_t789_rec *)(const void *)slot) != 0) {
         int8_t c3 = (int8_t)slot[0x26];
         unsigned int b = 0;
         slot[0x26] = (uint8_t)((int8_t)slot[0x26] - 4);
@@ -2929,8 +2928,8 @@ void sis_retry9(struct sis_t789_rec *rec)
                 wr_be32(slot + 0x10, u2);
                 slot[0x26] = (uint8_t)((c6 + slot[0x26]) & 0xF);
                 if ((int8_t)slot[0x26] != c3) {
-                    sis_stepvel((struct sis_t789_rec *)slot);
-                    if (sis_collide((const struct sis_t789_rec *)slot) == 0)
+                    sis_stepvel((struct sis_t789_rec *)(void *)slot);
+                    if (sis_collide((const struct sis_t789_rec *)(const void *)slot) == 0)
                         break;
                 }
             }
@@ -2977,7 +2976,7 @@ void sis_jitter(struct sis_t789_rec *rec)
             wr_be32(slot, 0);
         }
     }
-    sis_retry12((struct sis_t789_rec *)slot);
+    sis_retry12((struct sis_t789_rec *)(void *)slot);
 }
 
 /* NO CONTEXT. `cnt` was $400396 and `base` was $400018, both already
@@ -3071,7 +3070,7 @@ void sis_seek(struct sis_t789_rec *rec)
             slot[0x26] = 4;
         }
     }
-    sis_retry9((struct sis_t789_rec *)slot);
+    sis_retry9((struct sis_t789_rec *)(void *)slot);
 }
 
 /* NO CONTEXT, and struct sis_foe IS GONE WITH IT. $194BC reads one
@@ -3172,7 +3171,7 @@ void sis_snatch(struct sis_player_rec *rec)
         *SIS_AT(r + 0x1Au) = 2;
         at_put32(r, 0);
         at_put32(r + 4, 0);
-        sis_facing((struct sis_t789_rec *)SIS_AT(r));
+        sis_facing((struct sis_t789_rec *)(void *)SIS_AT(r));
         if (at_b(r + 0x25u) == 9) {
             at_put32(r + 0x1Cu, 0x00021EFEu);
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x5C);
@@ -3258,7 +3257,7 @@ int sis_caught(struct sis_player_rec *rec)
     z = 0;
     for (i = 0; i < SIS_ACTOR_COUNT; i++) {
         struct sis_actor_rec *a =
-            (struct sis_actor_rec *)SIS_AT(SIS_ACTOR_ADDR) + i;
+            (struct sis_actor_rec *)(void *)SIS_AT(SIS_ACTOR_ADDR) + i;
 
         if (a->h.status != 0) {
             /* +$58 is a pointer TO A POINTER: $14EF8 loads it
@@ -3284,9 +3283,9 @@ int sis_caught(struct sis_player_rec *rec)
                 bw = (int16_t)(int8_t)at_b((uint32_t)idx + 6u);
                 bh = (int16_t)(int8_t)at_b((uint32_t)idx + 7u);
             }
-            qx = (int16_t)((int16_t)rd_be16(a->h.pos_x) + bx);
-            qy = (int16_t)((int16_t)rd_be16(a->h.pos_y) + by);
-            qz = (int16_t)rd_be16(a->h.ground);
+            qx = (int16_t)((int16_t)a->h.pos_x.w.whole + bx);
+            qy = (int16_t)((int16_t)a->h.pos_y.w.whole + by);
+            qz = (int16_t)a->h.ground.w.whole;
             z = qz;
             if (((qx <= x0 && x0 <= (int16_t)(qx + bw)) ||
                  (qx <= x1 && x1 <= (int16_t)(qx + bw))) &&
@@ -3308,20 +3307,20 @@ int sis_caught(struct sis_player_rec *rec)
                 if (rmode == 0 || rmode == 3) {
                     a->h.mode = 2;
                     sis_seqstep(a);
-                    wr_be32(a->h.vel_x, rd_be32(rec->h.vel_x));
-                    wr_be32(a->anim, rd_be32(rec->h.vel_x));
-                    wr_be32(a->h.vel_y, rd_be32(rec->h.vel_y));
-                    wr_be32(a->unk_20, rd_be32(rec->h.vel_y));
+                    a->h.vel_x.all = rec->h.vel_x.all;
+                    wr_be32(a->anim, rec->h.vel_x.all);
+                    a->h.vel_y.all = rec->h.vel_y.all;
+                    wr_be32(a->unk_20, rec->h.vel_y.all);
                 }
                 if (((rmode == 1 || rmode == 5 || rmode == 6) &&
                      sidx != (int16_t)rd_be16(a->target)) ||
                     (rmode != 1 && rmode != 6)) {
                     if (smode != 5 && rmode != 5)
                         wr_be16(a->target, (uint16_t)sidx);
-                    wr_be32(rec->h.pos_x, at_u32(CAUGHT_SAVE_X));
-                    wr_be32(rec->h.pos_y, at_u32(CAUGHT_SAVE_Y));
-                    wr_be32(rec->h.vel_y, 0);
-                    wr_be32(rec->h.vel_x, 0);
+                    rec->h.pos_x.all = at_u32(CAUGHT_SAVE_X);
+                    rec->h.pos_y.all = at_u32(CAUGHT_SAVE_Y);
+                    rec->h.vel_y.all = 0;
+                    rec->h.vel_x.all = 0;
                     if (smode == 1) {
                         rec->script_count = 0;
                         rec->script_limit = 2;
@@ -3698,14 +3697,14 @@ void sis_pubreq(struct sis_drive_rec *slot)
                 return;
         }
     }
-    at_put16(disp + SIS_DISPPUB_AT(pub_x), rd_be16(slot->h.pos_x));
-    at_put16(disp + SIS_DISPPUB_AT(pub_y), rd_be16(slot->h.pos_y));
+    at_put16(disp + SIS_DISPPUB_AT(pub_x), (uint16_t)slot->h.pos_x.w.whole);
+    at_put16(disp + SIS_DISPPUB_AT(pub_y), (uint16_t)slot->h.pos_y.w.whole);
     {
         int16_t dx = (int16_t)at_u16(disp + SIS_DISPPUB_AT(pub_x));
         int16_t dy = (int16_t)at_u16(disp + SIS_DISPPUB_AT(pub_y));
         int half = ((int)dx + (int)dy) >> 1;
         int16_t hi = (int16_t)(dy - dx + 0x88);
-        int16_t lo = (int16_t)((int16_t)rd_be16(slot->h.ground) +
+        int16_t lo = (int16_t)((int16_t)slot->h.ground.w.whole +
                                (int16_t)at_u16(SIS_H97E_ADDR) + 0x54 - half);
 
         wr_be32(slot->unk_4E,
@@ -3909,15 +3908,15 @@ void sis_seqstep(struct sis_actor_rec *rec)
     int mode = (int)(int8_t)rec->h.mode;
 
     if (mode == 0 || mode == 3) {
-        int s3 = (int16_t)((int32_t)rd_be32(rec->h.pos_x) >> 19);
-        int s4 = (int16_t)((int32_t)rd_be32(rec->h.pos_y) >> 19);
+        int s3 = (int16_t)((int32_t)rec->h.pos_x.all >> 19);
+        int s4 = (int16_t)((int32_t)rec->h.pos_y.all >> 19);
         uint32_t tgt = rd_be32(rec->way_head);
         int s7 = (int)(int8_t)at_b(tgt);
         int s5 = (int)(int8_t)at_b(tgt + 1u);
         int c11 = 0;
         int c9 = 0;
 
-        if ((int32_t)rd_be32(rec->h.vel_x) == 0) {
+        if ((int32_t)rec->h.vel_x.all == 0) {
             if (s7 < s3)
                 c11 = -8;
             else if (s3 < s7)
@@ -3949,8 +3948,8 @@ void sis_seqstep(struct sis_actor_rec *rec)
         } else {
             wr_be32(rec->seq_head, 0x00020C6Cu);
         }
-        wr_be32(rec->h.vel_x, (uint32_t)c11 << 16);
-        wr_be32(rec->h.vel_y, (uint32_t)c9 << 16);
+        rec->h.vel_x.all = (uint32_t)c11 << 16;
+        rec->h.vel_y.all = (uint32_t)c9 << 16;
         rec->step = 1;
     } else if (mode == 1) {
         wr_be32(rec->seq_head, 0x00020CD8u);
@@ -4084,7 +4083,7 @@ void sis_foetarget(const struct sis_foetarget *t)
     at_put16(rec + 0x56u, (uint16_t)(int16_t)(int8_t)at_b(pick + 0x19u));
     if (score > 0x180 && score < 0x280) {
         *SIS_AT(rec + 0x1Au) = 1u;
-        sis_seqstep((struct sis_actor_rec *)(SIS_AT(rec)));
+        sis_seqstep((struct sis_actor_rec *)(void *)(SIS_AT(rec)));
     }
 }
 
@@ -4130,9 +4129,9 @@ static void foe_walk(uint32_t slot,
         if (at_b(slot + 0x1Au) == 3u)
             *SIS_AT(slot + 0x1Au) = 0;
         at_put32(slot + 0x4Au, next);
-        sis_seqstep((struct sis_actor_rec *)(SIS_AT(slot)));
+        sis_seqstep((struct sis_actor_rec *)(void *)(SIS_AT(slot)));
     } else {
-        sis_seqstep((struct sis_actor_rec *)(SIS_AT(slot)));
+        sis_seqstep((struct sis_actor_rec *)(void *)(SIS_AT(slot)));
     }
     if (at_b(slot + 0x1Au) == 0u) {
         struct sis_foetarget tg;
@@ -4197,7 +4196,7 @@ static void foe_chase(uint32_t slot,
             *SIS_AT(slot + 0x1Au) = 6;
         }
     }
-    sis_seqstep((struct sis_actor_rec *)(SIS_AT(slot)));
+    sis_seqstep((struct sis_actor_rec *)(void *)(SIS_AT(slot)));
 }
 
 /* Mode 2: fold velocity, take the step, and keep it only when
@@ -4217,7 +4216,7 @@ static void foe_step(uint32_t slot)
      * caused: $14E92's catch scan copies the marble's velocity into a
      * foe and sets mode 2, so a declined fold left the foe carrying
      * undamped marble velocity and Marble Munchers flew. */
-    sis_velfold((struct sis_rec_head *)(SIS_AT(slot)), 2);
+    sis_velfold((struct sis_rec_head *)(void *)(SIS_AT(slot)), 2);
     if (at_u32(slot) == 0 && at_u32(slot + 4u) == 0) {
         *SIS_AT(slot + 0x1Au) = 4;
     } else {
@@ -4228,7 +4227,7 @@ static void foe_step(uint32_t slot)
 
         at_put32(slot + 0x0Cu, x + at_u32(slot));
         at_put32(slot + 0x10u, y + at_u32(slot + 4u));
-        sis_1bb08(&((const struct sis_actor_rec *)(SIS_AT(slot)))->h);
+        sis_1bb08(&((const struct sis_actor_rec *)(const void *)(SIS_AT(slot)))->h);
         g = sis_rground(1);
         at_put32(slot + 0x14u, (uint32_t)g);
         if ((int32_t)z != g) {
@@ -4238,7 +4237,7 @@ static void foe_step(uint32_t slot)
             at_put32(slot + 0x14u, z);
         }
     }
-    sis_seqstep((struct sis_actor_rec *)(SIS_AT(slot)));
+    sis_seqstep((struct sis_actor_rec *)(void *)(SIS_AT(slot)));
 }
 
 /* Modes 5 and 6: snap to the $40000 grid, and from 5 only, run
@@ -4253,11 +4252,11 @@ static void foe_snap(uint32_t slot,
 
         sis_diesound();
         *SIS_AT(tgt + 0x57u) = 0x65;
-        sis_rspawn((struct sis_player_rec *)(SIS_AT(tgt)), 4, t->rsp);
+        sis_rspawn((struct sis_player_rec *)(void *)(SIS_AT(tgt)), 4, t->rsp);
     }
     *SIS_AT(slot + 0x1Au) = 3;
-    sis_waynear((struct sis_actor_rec *)(SIS_AT(slot)), t->none);
-    sis_seqstep((struct sis_actor_rec *)(SIS_AT(slot)));
+    sis_waynear((struct sis_actor_rec *)(void *)(SIS_AT(slot)), t->none);
+    sis_seqstep((struct sis_actor_rec *)(void *)(SIS_AT(slot)));
 }
 
 void sis_foestep(uint32_t slot, const struct sis_foestep *t)
@@ -4279,7 +4278,7 @@ void sis_foestep(uint32_t slot, const struct sis_foestep *t)
         break;
     case 4:
         *SIS_AT(slot + 0x1Au) = 1;
-        sis_seqstep((struct sis_actor_rec *)(SIS_AT(slot)));
+        sis_seqstep((struct sis_actor_rec *)(void *)(SIS_AT(slot)));
         break;
     default:
         foe_snap(slot, t);
@@ -4293,7 +4292,7 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
 {
     /* `s = t->step` STOOD HERE and its last use was foe_target's
      * table argument, which is sis_extab_t1. */
-    struct sis_actor_rec *r = (struct sis_actor_rec *)(SIS_AT(slot));
+    struct sis_actor_rec *r = (struct sis_actor_rec *)(void *)(SIS_AT(slot));
     int32_t g;
     int32_t b;
     uint32_t tgt;
@@ -4305,7 +4304,7 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
     b = (int32_t)(int8_t)at_b(t->tab
                             + (uint32_t)(uint16_t)(int16_t)(
                                   (int32_t)act_chase_s(r) - 6));
-    act_set_ground(r, (uint32_t)(b << 16) + (uint32_t)g);
+    r->h.ground.all = (uint32_t)(b << 16) + (uint32_t)g;
     tgt = foe_target(slot);
     if (at_b(tgt + 0x18u) == 1u
         && act_spawn_attr(r) == at_b(tgt + 0x1Bu)
@@ -4313,8 +4312,8 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
         && g == (int32_t)at_u32(tgt + 0x14u)
         && (at_b(tgt + 0x1Au) == 0u || at_b(tgt + 0x1Au) == 1u
             || at_b(tgt + 0x1Au) == 5u || at_b(tgt + 0x1Au) == 7u)) {
-        uint32_t dx = at_u32(tgt + 0x0Cu) - act_pos_x(r);
-        uint32_t dy = at_u32(tgt + 0x10u) - act_pos_y(r);
+        uint32_t dx = at_u32(tgt + 0x0Cu) - r->h.pos_x.all;
+        uint32_t dy = at_u32(tgt + 0x10u) - r->h.pos_y.all;
         uint32_t a = dx;
         uint16_t m1;
         uint16_t m2;
@@ -4324,8 +4323,8 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
         int32_t vx;
         int32_t vy;
 
-        act_set_vel_x(r, (uint32_t)((int32_t)dx >> 4));
-        act_set_vel_y(r, (uint32_t)((int32_t)dy >> 4));
+        r->h.vel_x.all = (uint32_t)((int32_t)dx >> 4);
+        r->h.vel_y.all = (uint32_t)((int32_t)dy >> 4);
         if ((int32_t)a < 0)
             a = (uint32_t)(0u - a);
         m1 = (uint16_t)((int32_t)a >> 12);
@@ -4345,25 +4344,25 @@ static void foe_ground(uint32_t slot, const struct sis_foetick *t)
         }
         vx = (int32_t)(0x800 * qx) >> 4;
         vy = (int32_t)(0x800 * qy) >> 4;
-        act_set_vel_x(r, act_vel_x(r)
-                        + (uint32_t)((vx - (int32_t)act_vel_x(r))
-                                     >> 5));
-        act_set_vel_y(r, act_vel_y(r)
+        r->h.vel_x.all = r->h.vel_x.all
+                        + (uint32_t)((vx - (int32_t)r->h.vel_x.all)
+                                     >> 5);
+        r->h.vel_y.all = r->h.vel_y.all
                         + (uint32_t)((vy
-                                      - (int32_t)act_vel_y(r))
-                                     >> 5));
+                                      - (int32_t)r->h.vel_y.all)
+                                     >> 5);
     } else {
-        act_set_vel_x(r, 0);
-        act_set_vel_y(r, 0);
+        r->h.vel_x.all = 0;
+        r->h.vel_y.all = 0;
     }
-    at_put32(t->savex, act_pos_x(r));
-    at_put32(t->savey, act_pos_y(r));
-    act_set_pos_x(r, act_pos_x(r) + act_vel_x(r));
-    act_set_pos_y(r, act_pos_y(r) + act_vel_y(r));
+    at_put32(t->savex, r->h.pos_x.all);
+    at_put32(t->savey, r->h.pos_y.all);
+    r->h.pos_x.all = r->h.pos_x.all + r->h.vel_x.all;
+    r->h.pos_y.all = r->h.pos_y.all + r->h.vel_y.all;
     sis_1bb08(&r->h);
     if (g != sis_rground(1)) {
-        act_set_pos_x(r, at_u32(t->savex));
-        act_set_pos_y(r, at_u32(t->savey));
+        r->h.pos_x.all = at_u32(t->savex);
+        r->h.pos_y.all = at_u32(t->savey);
     }
 }
 
@@ -4398,7 +4397,7 @@ void sis_foetick(uint32_t slot, const struct sis_foetick *t)
     /* NOT A DEREFERENCE: SIS_AT is nothing on the board, so this is the
      * slot address retyped. `s->mem` was a real load and the note above
      * already counted it against this routine. */
-    r = (struct sis_actor_rec *)(SIS_AT(slot));
+    r = (struct sis_actor_rec *)(void *)(SIS_AT(slot));
     act_set_counter(r, (uint8_t)(act_counter(r) + 1u));
     if ((int8_t)act_limit(r) > (int8_t)act_counter(r)) {
         if (act_mode(r) == 2u)
@@ -4414,8 +4413,8 @@ void sis_foetick(uint32_t slot, const struct sis_foetick *t)
             act_set_seq_cur(r, act_seq_head(r));
             if (act_step_s(r) > 0
                 && (act_mode(r) == 0u || act_mode(r) == 3u)) {
-                act_set_pos_x(r, act_pos_x(r) + act_vel_x(r));
-                act_set_pos_y(r, act_pos_y(r) + act_vel_y(r));
+                r->h.pos_x.all = r->h.pos_x.all + r->h.vel_x.all;
+                r->h.pos_y.all = r->h.pos_y.all + r->h.vel_y.all;
             }
             sis_foestep(slot, s);
         } else if (act_mode(r) == 2u) {
@@ -4470,10 +4469,8 @@ void sis_1725a(struct sis_acid_rec *rec)
              * existing, which is what sis_acidmove taking a record
              * did. */
             wr_be32(rec->seq_cur, rd_be32(rec->seq_head));
-            wr_be32(rec->h.pos_x,
-                    rd_be32(rec->h.pos_x) + rd_be32(rec->h.vel_x));
-            wr_be32(rec->h.pos_y,
-                    rd_be32(rec->h.pos_y) + rd_be32(rec->h.vel_y));
+            rec->h.pos_x.all = rec->h.pos_x.all + rec->h.vel_x.all;
+            rec->h.pos_y.all = rec->h.pos_y.all + rec->h.vel_y.all;
             sis_acidmove(rec);
         }
     }
@@ -4727,9 +4724,9 @@ void sis_1815a(struct sis_player_rec *slot, const struct sis_1815a *t)
         /* (tile << 19) less the position plus $40000, so a slot
          * on tile n sits at (n << 19) + $40000. */
         dx = (int32_t)((uint32_t)((int32_t)(int8_t)at_b(a3) << 19)
-                       - rd_be32(slot->h.pos_x) + 0x40000u);
+                       - slot->h.pos_x.all + 0x40000u);
         dy = (int32_t)((uint32_t)((int32_t)(int8_t)at_b(a3 + 1u) << 19)
-                       - rd_be32(slot->h.pos_y) + 0x40000u);
+                       - slot->h.pos_y.all + 0x40000u);
         spd = (int32_t)(int8_t)at_b(a3 + 2u) << 16;
         m1 = mag12(dx);
         m2 = mag12(dy);
@@ -4778,18 +4775,16 @@ void sis_1815a(struct sis_player_rec *slot, const struct sis_1815a *t)
         k = (int16_t)(spd >> 8);
         dx = ((int32_t)k * qx) >> 4;
         dy = ((int32_t)k * qy) >> 4;
-        wr_be32(slot->h.vel_x,
-                rd_be32(slot->h.vel_x)
-                    + (uint32_t)((dx - (int32_t)rd_be32(slot->h.vel_x)) >> 3));
-        wr_be32(slot->h.vel_y,
-                rd_be32(slot->h.vel_y)
-                    + (uint32_t)((dy - (int32_t)rd_be32(slot->h.vel_y)) >> 3));
+        slot->h.vel_x.all = slot->h.vel_x.all
+                    + (uint32_t)((dx - (int32_t)slot->h.vel_x.all) >> 3);
+        slot->h.vel_y.all = slot->h.vel_y.all
+                    + (uint32_t)((dy - (int32_t)slot->h.vel_y.all) >> 3);
         if (slot->support_state != 0u) {
-            int32_t z = (int32_t)rd_be32(slot->h.unk_08) - 0x6000;
+            int32_t z = (int32_t)slot->h.unk_08.all - 0x6000;
 
             if (z < -0x50000)
                 z = -0x50000;
-            wr_be32(slot->h.unk_08, (uint32_t)z);
+            slot->h.unk_08.all = (uint32_t)z;
         }
         sis_dampen(&slot->h);
         return;
@@ -4814,7 +4809,7 @@ static void respawn_slot(uint32_t slot, const struct sis_251de *t)
     at_put32(slot + 0x10u, at_u32(t->scrolly) << 16);
     at_put16(t->g698, 0xFFFFu);
     at_put16(t->g696, 0xFFFFu);
-    sis_rbab2(&((const struct sis_player_rec *)(SIS_AT(slot)))->h);
+    sis_rbab2(&((const struct sis_player_rec *)(const void *)(SIS_AT(slot)))->h);
     at_put32(slot + 0x14u, (uint32_t)sis_rground(0));
     *SIS_AT(slot + 0x1Bu) = at_b(t->f472);
     at_put32(slot + 8u, 0);
@@ -4826,7 +4821,7 @@ static void respawn_slot(uint32_t slot, const struct sis_251de *t)
     *SIS_AT(slot + 0x58u) = 0;
     at_put32(slot + 0x26u, 0);
     at_put32(slot + 0x22u, 0);
-    sis_rscroll((struct sis_scroll_rec *)(SIS_AT(slot)), 0);
+    sis_rscroll((struct sis_scroll_rec *)(void *)(SIS_AT(slot)), 0);
 
     /* Written back BEFORE it is tested, so the floor is a second
      * write and not a clamp on the first. */
@@ -4842,7 +4837,7 @@ static void respawn_slot(uint32_t slot, const struct sis_251de *t)
     *SIS_AT(slot + 0x1Au) = 4;
     at_put16(slot + 0xD2u, (uint16_t)(at_u16(slot + 0xD2u) + 1u));
     *SIS_AT(slot + 0x57u) = 0x65;
-    sis_award((struct sis_player_rec *)(SIS_AT(slot)), 0x0F);
+    sis_award((struct sis_player_rec *)(void *)(SIS_AT(slot)), 0x0F);
 }
 
 /* The gate: past $EC off level 4, or below -8 on it. Not a
@@ -4988,11 +4983,11 @@ void sis_17f66(struct sis_player_rec *slot, const struct sis_17f66 *t)
         /* Falling. The drop is the same one the chaser applies,
          * and the clamp is the floor of the whole game. */
         if (slot->support_state != 0u) {
-            int32_t z = (int32_t)rd_be32(slot->h.unk_08) - 0x6000;
+            int32_t z = (int32_t)slot->h.unk_08.all - 0x6000;
 
             if (z < -0x50000)
                 z = -0x50000;
-            wr_be32(slot->h.unk_08, (uint32_t)z);
+            slot->h.unk_08.all = (uint32_t)z;
         }
         sis_dampen(&slot->h);
         return;
@@ -5017,8 +5012,8 @@ void sis_17f66(struct sis_player_rec *slot, const struct sis_17f66 *t)
         vx = (int32_t)(int16_t)(vx >> 8) * f * 8;
         vy = (int32_t)(int16_t)(vy >> 8) * f * 8;
     }
-    wr_be32(slot->h.vel_x, rd_be32(slot->h.vel_x) + (uint32_t)vx);
-    wr_be32(slot->h.vel_y, rd_be32(slot->h.vel_y) + (uint32_t)vy);
+    slot->h.vel_x.all = slot->h.vel_x.all + (uint32_t)vx;
+    slot->h.vel_y.all = slot->h.vel_y.all + (uint32_t)vy;
     sis_dampen(&slot->h);
 }
 
@@ -5429,7 +5424,7 @@ void sis_1844a(const struct sis_1844a *t)
 __attribute__((optimize("O2")))
 void sis_acidall(void)
 {
-    struct sis_acid_rec *tab = (struct sis_acid_rec *)SIS_AT(SIS_ACIDS_ADDR);
+    struct sis_acid_rec *tab = (struct sis_acid_rec *)(void *)SIS_AT(SIS_ACIDS_ADDR);
     int i;
 
     /* THE COUNT AND THE STRIDE ARE THE RECORD'S OWN NOW, where they
@@ -5504,8 +5499,8 @@ void sis_tilt(struct sis_rec_head *slot)
     int16_t s6 =
         (int16_t)(-(int32_t)at_s16(SIS_TILTTAB_ADDR + (uint32_t)c4 * 2u));
     int16_t s2 = at_s16(SIS_TILTTAB_ADDR + (uint32_t)fa1 * 2u);
-    int32_t vx = (int32_t)rd_be32(slot->vel_x);
-    int32_t vy = (int32_t)rd_be32(slot->vel_y);
+    int32_t vx = (int32_t)slot->vel_x.all;
+    int32_t vy = (int32_t)slot->vel_y.all;
 
     /* EACH GATE READS WHAT IT NEEDS, WHEN IT NEEDS IT, and the order
      * is the ROM's: $170E6 is tst.b/beq on the flag, $170EE the
@@ -5547,8 +5542,8 @@ void sis_tilt(struct sis_rec_head *slot)
         vy += s2;
         vx += s1;
     }
-    wr_be32(slot->vel_x, (uint32_t)vx);
-    wr_be32(slot->vel_y, (uint32_t)vy);
+    slot->vel_x.all = (uint32_t)vx;
+    slot->vel_y.all = (uint32_t)vy;
 }
 
 /* NO CONTEXT AND NO `mem`, and sis_snatch's citation list applies here
@@ -5593,9 +5588,9 @@ void sis_holes(struct sis_player_rec *rec)
     py = (int16_t)at_u16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y));
     for (i = 0; i < SIS_F0F_COUNT; i++) {
         struct sis_f0f_rec *h =
-            (struct sis_f0f_rec *)SIS_AT(SIS_F0F_ADDR) + i;
-        int16_t x0 = (int16_t)rd_be16(h->h.pos_x);
-        int16_t y0 = (int16_t)rd_be16(h->h.pos_y);
+            (struct sis_f0f_rec *)(void *)SIS_AT(SIS_F0F_ADDR) + i;
+        int16_t x0 = (int16_t)h->h.pos_x.w.whole;
+        int16_t y0 = (int16_t)h->h.pos_y.w.whole;
 
         if (h->h.status != 0 && h->h.mode == 0 &&
             x0 - 6 <= px && px < x0 + 6 && y0 - 4 <= py && py < y0 + 8) {
@@ -5652,7 +5647,7 @@ void sis_158f6(struct sis_marble_rec *rec, int flag,
     } else if ((int8_t)rec->h.status == 2) {
         uint32_t slot = SIS_OFF(rec);
 
-        sis_rstep((struct sis_player_rec *)(SIS_AT(slot)), t->rsp);
+        sis_rstep((struct sis_player_rec *)(void *)(SIS_AT(slot)), t->rsp);
         sis_rscroll((struct sis_scroll_rec *)rec, flag);
         /* Primary stays 0: marble slots never equal the
          * player bases, so the ROM slot-identity test
@@ -5678,7 +5673,7 @@ SIS_PLACE(".text.atl")
 void sis_158cc(int flag, const struct sis_158cc *t)
 {
     struct sis_marble_rec *tab =
-        (struct sis_marble_rec *)SIS_AT(SIS_MARBREC_ADDR);
+        (struct sis_marble_rec *)(void *)SIS_AT(SIS_MARBREC_ADDR);
     int i;
 
     /* TWO ON A $7C STRIDE, which records.h already names: these are
@@ -5756,7 +5751,7 @@ static void arm0(uint32_t slot, const struct sis_253ec *t)
 
     sis_syncpos(SIS_AT(slot));
     if (t->chase != NULL)
-        sis_17f66((struct sis_player_rec *)(SIS_AT(slot)), t->chase);
+        sis_17f66((struct sis_player_rec *)(void *)(SIS_AT(slot)), t->chase);
     else if (t->calls != NULL)
         ++t->calls->chase_declined;
     if (t->shell != NULL)
@@ -5774,12 +5769,12 @@ static void arm15_pre(uint32_t slot,
                       const struct sis_253ec *t)
 {
     if (t->step != NULL)
-        sis_rstep((struct sis_player_rec *)(SIS_AT(slot)), t->step);
+        sis_rstep((struct sis_player_rec *)(void *)(SIS_AT(slot)), t->step);
     else if (t->calls != NULL)
         ++t->calls->step_declined;
     sis_syncpos(SIS_AT(slot));
     if (t->chase != NULL)
-        sis_17f66((struct sis_player_rec *)(SIS_AT(slot)), t->chase);
+        sis_17f66((struct sis_player_rec *)(void *)(SIS_AT(slot)), t->chase);
     else if (t->calls != NULL)
         ++t->calls->chase_declined;
     if (t->shell != NULL)
@@ -5827,7 +5822,7 @@ static void arm1(uint32_t slot, const struct sis_253ec *t)
     *SIS_AT(slot + 0x56u) = (uint8_t)(at_b(slot + 0x56u) - 1u);
     if (at_b(slot + 0x56u) != 0u)
         return;
-    arm15_down((struct sis_player_rec *)(SIS_AT(slot)));
+    arm15_down((struct sis_player_rec *)(void *)(SIS_AT(slot)));
 }
 
 SIS_PLACE(".text.setup")
@@ -5840,7 +5835,7 @@ static void arm5(uint32_t slot, const struct sis_253ec *t)
         *SIS_AT(slot + 0x56u) = (uint8_t)(at_b(slot + 0x56u) - 1u);
     if (at_b(slot + 0x56u) != 0u)
         return;
-    arm15_down((struct sis_player_rec *)(SIS_AT(slot)));
+    arm15_down((struct sis_player_rec *)(void *)(SIS_AT(slot)));
 }
 
 SIS_PLACE(".text.setup")

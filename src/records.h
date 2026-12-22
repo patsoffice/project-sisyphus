@@ -78,6 +78,50 @@
 #define SIS_CT_ASSERT(cond) \
     typedef char SIS_CT_JOIN(sis_ct_assert_, __COUNTER__)[(cond) ? 1 : -1]
 
+/* A RECORD'S WIDE FIELDS, IN THE ROM'S OWN BYTE ORDER.
+ *
+ * SIS_BE_STRUCT makes every scalar in a struct big-endian, so a plain
+ * `rec->pos_x` reads the value the 68010 stored and `a = b` copies it,
+ * with no accessor in the way. GCC emits the swaps on a little-endian
+ * host and NONE on the cross build: measured, a long copy is one
+ * `move.l` either way, identical to what rd_be32/wr_be32 compiled to.
+ *
+ * SIS_BE ON EVERY WIDE MEMBER IS NOT OPTIONAL, and the reason is
+ * alignment, not order. A uint32_t aligns to 4 on x86 and to 2 on
+ * m68k, so a long at an offset that is 2 mod 4 pads AWAY from the
+ * ROM's layout on the host and the offsetof assert fires. `packed,
+ * aligned(2)` pins it to 2 on both, which is what the 68010 requires
+ * anyway. Measured: it costs NOTHING, a single `move.l` on m68k,
+ * where whole-struct `packed` costs 31 instructions for one copy.
+ *
+ * This is also why a nested record needs it: sis_disp_pub sits at
+ * +$16 of sis_dispblock, which is 2 mod 4, so the inner struct's own
+ * alignment has to be 2 or the outer one moves it.
+ *
+ * Clang ignores scalar_storage_order and says so; the gate's
+ * clang-tidy does not enable clang-diagnostic-*, and .clangd
+ * suppresses unknown-attributes, so neither reports it. Nothing but
+ * GCC compiles this tree. */
+#define SIS_BE_STRUCT __attribute__((scalar_storage_order("big-endian")))
+#define SIS_BE __attribute__((packed, aligned(2)))
+
+/* A 16.16 FIXED-POINT POSITION, viewed the way the 68010 reads it: one
+ * long for arithmetic, two words when only the pixel coordinate is
+ * wanted. `pos.w.whole` is a move.w of the first word and `a = b` a
+ * single move.l, both measured.
+ *
+ * THE ORDER GOES ON BOTH LEVELS. Without it on the inner struct GCC
+ * warns "type punning toggles scalar storage order" and `w.whole`
+ * reads the two bytes back to front: tested, $03206481 came out as
+ * 8195 rather than 800. */
+union sis_fixed {
+    uint32_t all SIS_BE;
+    struct {
+        int16_t whole;      /* the pixel coordinate */
+        uint16_t frac;      /* the fraction below it */
+    } SIS_BE_STRUCT w;
+} SIS_BE_STRUCT;
+
 /* ---- the sight triple: six bytes, and an ARRAY wherever it lands ----
  *
  * NOT A RECORD ARRAY of its own, and named here because three different
@@ -128,12 +172,12 @@ SIS_CT_ASSERT(sizeof(struct sis_sight_entry) == 0x6);
  * So +$1C onward is NOT shared, whatever the kinds happen to put
  * there, and this struct does not reach into it. */
 struct sis_rec_head {
-    uint8_t vel_x[4];   /* +$00  folded into pos_x */
-    uint8_t vel_y[4];   /* +$04 */
-    uint8_t unk_08[4];
-    uint8_t pos_x[4];   /* +$0C */
-    uint8_t pos_y[4];   /* +$10 */
-    uint8_t ground[4];  /* +$14  the hop arc in the high word */
+    union sis_fixed vel_x;  /* +$00  folded into pos_x */
+    union sis_fixed vel_y;  /* +$04 */
+    union sis_fixed unk_08;
+    union sis_fixed pos_x;  /* +$0C */
+    union sis_fixed pos_y;  /* +$10 */
+    union sis_fixed ground; /* +$14  the hop arc in the high word */
     uint8_t status;     /* +$18  ZERO IS DEAD; every tick tests it */
     /* +$19 IS THE INDEX WITHIN THIS RECORD'S OWN ARRAY, and $10392
      * is what assigns it: every one of its six loops stores the loop
@@ -152,7 +196,7 @@ struct sis_rec_head {
      * target's. What it selects is not established, so the name says
      * where it came from. */
     uint8_t spawn_attr; /* +$1B */
-};
+} SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_rec_head, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_rec_head, ground) == 0x14);
@@ -893,28 +937,28 @@ struct sis_disp_pub {
      * outer base: $1B5C2's `h80` and `h82`. The publish family
      * does not touch them, which is why they sit at the front of
      * the part it does hold. */
-    uint8_t height6[2];   /* +$00  outer +$16 */
-    uint8_t height7[2];   /* +$02  outer +$18 */
+    uint16_t height6 SIS_BE;  /* +$00  outer +$16 */
+    uint16_t height7 SIS_BE;  /* +$02  outer +$18 */
     /* $14966 writes the pair at $14B74/$14B7C before the chase
      * moves a foe and reads it back at $14BAA/$14BB2 to UNDO the
      * move when the ground changed under it. */
-    uint8_t save_x[4];    /* +$04  outer +$1A */
-    uint8_t save_y[4];    /* +$08  outer +$1E */
-    uint8_t unk_0C[4];
-    uint8_t pub_x[2];     /* +$10  outer +$26, board.c's B_G690 */
-    uint8_t pub_y[2];     /* +$12  outer +$28, B_G692 */
-    uint8_t norm[2];      /* +$14  the height normalization subtracts */
-    uint8_t tile_x[2];    /* +$16  outer +$2C */
-    uint8_t tile_y[2];    /* +$18  outer +$2E */
-    uint8_t disp_1A[2];   /* +$1A  two more words $160F6 reads */
-    uint8_t disp_1C[2];   /* +$1C */
-    uint8_t sub_x[2];     /* +$1E  $1BB50 writes, $1C676 reads */
-    uint8_t sub_y[2];     /* +$20 */
+    union sis_fixed save_x; /* +$04  outer +$1A */
+    union sis_fixed save_y; /* +$08  outer +$1E */
+    union sis_fixed save_gnd; /* +$0C  the ground sis_republish restores */
+    uint16_t pub_x SIS_BE;    /* +$10  outer +$26, board.c's B_G690 */
+    uint16_t pub_y SIS_BE;    /* +$12  outer +$28, B_G692 */
+    uint16_t norm SIS_BE;     /* +$14  the height normalization subtracts */
+    uint16_t tile_x SIS_BE;   /* +$16  outer +$2C */
+    uint16_t tile_y SIS_BE;   /* +$18  outer +$2E */
+    uint16_t disp_1A SIS_BE;  /* +$1A  two more words $160F6 reads */
+    uint16_t disp_1C SIS_BE;  /* +$1C */
+    uint16_t sub_x SIS_BE;    /* +$1E  $1BB50 writes, $1C676 reads */
+    uint16_t sub_y SIS_BE;    /* +$20 */
     uint8_t slope;        /* +$22  $1CC62 picks its pair on this */
     uint8_t unk_23;
-    uint8_t gdelta_0[2];  /* +$24  the two ground deltas $1CC62 writes */
-    uint8_t gdelta_1[2];  /* +$26 */
-};
+    uint16_t gdelta_0 SIS_BE; /* +$24  the two ground deltas $1CC62 writes */
+    uint16_t gdelta_1 SIS_BE; /* +$26 */
+} SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_disp_pub, save_x) == 0x04);
 SIS_CT_ASSERT(offsetof(struct sis_disp_pub, pub_x) == 0x10);
@@ -938,9 +982,9 @@ struct sis_dispblock {
      * height words from +$0A to +$18; the last two fall inside the
      * part the publish family holds, which is how the nesting
      * shows up in the field list itself. */
-    uint8_t height[6][2]; /* +$0A..+$15 */
-    struct sis_disp_pub pub; /* +$16 */
-};
+    uint16_t height[6] SIS_BE; /* +$0A..+$15 */
+    struct sis_disp_pub pub;   /* +$16 */
+} SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_dispblock, dir0) == 0x02);
 SIS_CT_ASSERT(offsetof(struct sis_dispblock, dir3) == 0x08);
@@ -1650,11 +1694,11 @@ static inline void rec_set_pos_y(uint32_t rec, uint32_t v)
         rec->d = v;                                                   \
     }
 
-SIS_ACTOR_GET32(vel_x, h.vel_x)
-SIS_ACTOR_GET32(vel_y, h.vel_y)
-SIS_ACTOR_GET32(pos_x, h.pos_x)
-SIS_ACTOR_GET32(pos_y, h.pos_y)
-SIS_ACTOR_GET32(ground, h.ground)
+/* THE FIVE LONGS THAT WERE HERE ARE GONE. vel_x, vel_y, pos_x, pos_y
+ * and ground are union sis_fixed now, so `rec->h.pos_x.all` is the
+ * read and `.w.whole` the pixel coordinate: an act_ wrapper around
+ * rd_be32 would only hide which half it meant. seq_cur and seq_head
+ * stay below, still byte arrays, because a pointer is not a position. */
 SIS_ACTOR_GET32(seq_cur, seq_cur)
 SIS_ACTOR_GET32(seq_head, seq_head)
 SIS_ACTOR_GET8(status, h.status)

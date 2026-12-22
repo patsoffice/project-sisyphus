@@ -208,9 +208,9 @@ void sis_rbab2(const struct sis_rec_head *h)
     int16_t a1 = at_s16(RSP_TILE_X);
     int16_t a4 = at_s16(RSP_TILE_Y);
 
-    at_put16(RSP_PUB_X, rd_be16(h->pos_x));
-    at_put16(RSP_PUB_Y, rd_be16(h->pos_y));
-    at_put16(RSP_PUB_NORM, rd_be16(h->ground));
+    at_put16(RSP_PUB_X, (uint16_t)h->pos_x.w.whole);
+    at_put16(RSP_PUB_Y, (uint16_t)h->pos_y.w.whole);
+    at_put16(RSP_PUB_NORM, (uint16_t)h->ground.w.whole);
     sis_pubsplit();
     if (a1 != at_s16(RSP_TILE_X) || a4 != at_s16(RSP_TILE_Y))
         sis_rcaba();
@@ -401,10 +401,10 @@ void sis_rscroll(struct sis_scroll_rec *r, int flag)
         at_put16(RSP_TILE_X, 0xFFFFu);
     }
     sis_rbab2(&r->h);
-    s2 = (int16_t)rd_be16(r->h.ground);
+    s2 = (int16_t)r->h.ground.w.whole;
     if ((r->cls == 0x2F || r->cls == 0x30 || r->cls == 0x31) &&
         (at_s16(RSP_PUB_X) & 1)) {
-        int32_t d0 = (int32_t)rd_be32(r->h.vel_x);
+        int32_t d0 = (int32_t)r->h.vel_x.all;
 
         if (d0 < 0)
             d0 = -d0;
@@ -535,8 +535,8 @@ void sis_rfind(const struct sis_player_rec *rec)
 void sis_rsetup(struct sis_player_rec *rec, const struct sis_respawn *t)
 {
     sis_rfind(rec);
-    wr_be32(rec->h.pos_x, at_u32(SIS_RESPAWN_X_ADDR) << 16);
-    wr_be32(rec->h.pos_y, at_u32(SIS_RESPAWN_Y_ADDR) << 16);
+    rec->h.pos_x.all = at_u32(SIS_RESPAWN_X_ADDR) << 16;
+    rec->h.pos_y.all = at_u32(SIS_RESPAWN_Y_ADDR) << 16;
     /* $400698 AND $400696 ARE THE PUBLISHED TILE PAIR, outer +$2E and
      * +$2C, which records.h asserts and collide.c spells the same way
      * as CL_TILE_Y and CL_TILE_X. $FFFF invalidates them so the
@@ -544,11 +544,11 @@ void sis_rsetup(struct sis_player_rec *rec, const struct sis_respawn *t)
     at_put16(RSP_TILE_Y, 0xFFFFu);
     at_put16(RSP_TILE_X, 0xFFFFu);
     sis_rbab2(&rec->h);
-    wr_be32(rec->h.ground, (uint32_t)sis_rground(0));
+    rec->h.ground.all = (uint32_t)sis_rground(0);
     rec->h.spawn_attr = at_b(SIS_RESPAWN_ATTR_ADDR);
-    wr_be32(rec->h.unk_08, 0);
-    wr_be32(rec->h.vel_y, 0);
-    wr_be32(rec->h.vel_x, 0);
+    rec->h.unk_08.all = 0;
+    rec->h.vel_y.all = 0;
+    rec->h.vel_x.all = 0;
     rec->drag = 0;
     rec->support_state = 0;
     rec->cls = 0;
@@ -585,8 +585,8 @@ void sis_rsetup(struct sis_player_rec *rec, const struct sis_respawn *t)
 void sis_rspawn(struct sis_player_rec *rec, int sub,
                 const struct sis_respawn *t)
 {
-    wr_be32(rec->h.vel_y, 0);
-    wr_be32(rec->h.vel_x, 0);
+    rec->h.vel_y.all = 0;
+    rec->h.vel_x.all = 0;
     if ((int8_t)rec->h.mode == 6)
         rec->h.status = 3;
     if (sub == 2) {

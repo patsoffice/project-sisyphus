@@ -138,7 +138,7 @@ static void text_attrish(uint32_t slot,
     if (at_b(t->attr) == 0xFF && at_b(slot + 0x18) != 2) {
         *SIS_AT(t->attr) = id;
         sis_qpush(t->qcur, t->qcapv, (uint8_t)v);
-        sis_award((struct sis_player_rec *)(SIS_AT(slot)),
+        sis_award((struct sis_player_rec *)(void *)(SIS_AT(slot)),
                   (unsigned int)(uint8_t)(state * 2 + 3));
     }
     *SIS_AT(slot + 0x6D) = at_b(slot + 0x6E);
@@ -257,7 +257,7 @@ void sis_text(uint32_t slot,
                 if (at_b(slot + 0x1B) == saved)
                     return;
                 sis_scriptereq(
-                    (const struct sis_player_rec *)(SIS_AT(slot)),
+                    (const struct sis_player_rec *)(const void *)(SIS_AT(slot)),
                     &t->req);
                 return;
             }

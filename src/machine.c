@@ -1325,7 +1325,7 @@ void sis_18a88(const struct sis_18a88 *t)
         /* Subtract first, credit the full 250 either way. */
         while (bonus > 0) {
             bonus -= 250;
-            sis_accum((struct sis_player_rec *)(SIS_AT(s)), 250, t->accflag);
+            sis_accum((struct sis_player_rec *)(void *)(SIS_AT(s)), 250, t->accflag);
             sis_28e3c(t->text, bonus,0, 0x20, 0x13, 6, (int16_t)a2);
             sis_28eb2(t->text, (int32_t)at_u32(s + 0xBCu), 0, 0x17,
                       0x18, 7, (int16_t)a1);
@@ -1406,7 +1406,7 @@ void sis_118d2(const struct sis_118d2 *t)
         if (at_b(s + 0x18u) != 3u)
             continue;
         *SIS_AT(s + 0x70u) = 0xFF;
-        sis_accum((struct sis_player_rec *)(SIS_AT(s)),
+        sis_accum((struct sis_player_rec *)(void *)(SIS_AT(s)),
                   p < 2u ? score[p] : 0, t->accflag);
     }
 

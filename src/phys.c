@@ -421,8 +421,8 @@ void sis_sight(struct sis_rec_head *hd, int kind,
         s8 = (int16_t)((int16_t)rd_be16(f0f->order) + 3);
         local_c = (int16_t)((int16_t)rd_be16(f0f->order + 2) - 8);
     }
-    sx = (int32_t)rd_be32(hd->pos_x);
-    sy = (int32_t)rd_be32(hd->pos_y);
+    sx = (int32_t)hd->pos_x.all;
+    sy = (int32_t)hd->pos_y.all;
     {
         int s7 = (int)local_c + s7base;
         int32_t x19 = sx >> 19;
@@ -557,7 +557,7 @@ void sis_sight(struct sis_rec_head *hd, int kind,
                                 } else if ((int16_t)ekind < 1) {
                                     if (ekind == 0xFFFEu) {
                                         if ((int32_t)rd_be16(e->shape) <=
-                                            ((int32_t)rd_be32(hd->ground) >> 16)) {
+                                            ((int32_t)hd->ground.all >> 16)) {
                                             goto next;
                                         }
                                         goto fallback;
@@ -861,8 +861,8 @@ void sis_orient(struct sis_player_rec *slot)
         u1 = 0;
         u6 = 0;
     } else {
-        u1 = (uint16_t)((int32_t)rd_be32(slot->h.vel_x) >> 4);
-        u6 = (uint16_t)((int32_t)rd_be32(slot->h.vel_y) >> 4);
+        u1 = (uint16_t)((int32_t)slot->h.vel_x.all >> 4);
+        u6 = (uint16_t)((int32_t)slot->h.vel_y.all >> 4);
     }
     u2 = (uint16_t)((int16_t)u1 < 0 ? -(int32_t)(int16_t)u1 : (int32_t)(int16_t)u1);
     u3 = (uint16_t)((int16_t)u6 < 0 ? -(int32_t)(int16_t)u6 : (int32_t)(int16_t)u6);

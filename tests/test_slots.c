@@ -1175,8 +1175,8 @@ int main(void)
         mem[SF_NODES + 1u] = 4;
         mem[SF_NODES + 6u] = 0xFF;
         wr_be32(rec->def_base, SF_NODES);
-        wr_be32(rec->h.pos_x, 0);
-        wr_be32(rec->h.pos_y, 0);
+        rec->h.pos_x.all = 0;
+        rec->h.pos_y.all = 0;
         rec->h.mode = 0;
         sis_retarget(rec);
         check(rec->h.mode == 0x23, "retarget mode");
