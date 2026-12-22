@@ -32,7 +32,7 @@ struct sis_emit {
  * struct sis_emit are the ROM's four list cursors at $4003FA,
  * $4003FE, $4003F6 and $400402 plus the entry counter at
  * $400406, which the ROM bumps once per emitted entry. */
-void sis_emit_sprite(const uint8_t *mem, uint32_t spr, int16_t dx,
+void sis_emit_sprite(uint32_t spr, int16_t dx,
                      int16_t dy, uint16_t flags, struct sis_emit *e);
 
 /* Display-list builder tables: every address is a byte offset

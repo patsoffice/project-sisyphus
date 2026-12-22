@@ -21,7 +21,9 @@ static void append(struct sis_emit *e, uint16_t fa, uint16_t fe,
     *e->count = (uint16_t)(*e->count + 1u);
 }
 
-void sis_emit_sprite(const uint8_t *mem, uint32_t spr, int16_t dx,
+/* NO `mem`: `spr` is an absolute sprite-record address and the long
+ * at +8 is another, so every read here is an absolute one. */
+void sis_emit_sprite(uint32_t spr, int16_t dx,
                      int16_t dy, uint16_t flags, struct sis_emit *e)
 {
     uint32_t scr;
@@ -36,11 +38,11 @@ void sis_emit_sprite(const uint8_t *mem, uint32_t spr, int16_t dx,
     if (spr == SIS_EMIT_SKIP) {
         return;
     }
-    scr = rd_be32(mem + spr + 8);
+    scr = at_u32(spr + 8);
     flip = (int)(scr & 1u);
-    sc = mem + (scr & 0xFFFFFFFEu);
-    sx = (int8_t)mem[spr];
-    sy = (int8_t)mem[spr + 1];
+    sc = SIS_AT(scr & 0xFFFFFFFEu);
+    sx = (int8_t)at_b(spr);
+    sy = (int8_t)at_b(spr + 1);
     if (flip == 0) {
         fbits = 0;
         step = 0x100;
@@ -360,7 +362,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                     /* rr+$5A and two loads: $27614 then $27618. Three of
                      * this arm's four emits are two loads deep; the rr+$D4
                      * one below is not, which is what proves the reading. */
-                    sis_emit_sprite(mem,
+                    sis_emit_sprite(
                                     rd_be32(mem +
                                             rd_be32(mem + rr + 0x5A)),
                                     (int16_t)y15, (int16_t)y17, pen,
@@ -369,7 +371,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 triple_loop(&e, &status, mem + rr + 0x38, 5, pen, 0);
                 if (mem[rr + 0x67] != 0) {
                     /* rr+$62 and two loads: $27704 then $27708. */
-                    sis_emit_sprite(mem,
+                    sis_emit_sprite(
                                     rd_be32(mem +
                                             rd_be32(mem + rr + 0x62)),
                                     (int16_t)y15, (int16_t)y17, 0x1000,
@@ -377,7 +379,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 }
                 if (mem[rr + 0xD1] != 0) {
                     /* rr+$CC and two loads: $2772C then $27730. */
-                    sis_emit_sprite(mem,
+                    sis_emit_sprite(
                                     rd_be32(mem +
                                             rd_be32(mem + rr + 0xCC)),
                                     (int16_t)y15, (int16_t)y17, 0x1000,
@@ -393,7 +395,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                     /* rr+$D4 with ONE load. $277A8 is a bare
                      * "move.l $D4(A5),-(A7)" with no movea.l ahead of it,
                      * unlike the three above - not a missing load. */
-                    sis_emit_sprite(mem, rd_be32(mem + rr + 0xD4),
+                    sis_emit_sprite( rd_be32(mem + rr + 0xD4),
                                     (int16_t)(y15 + (int8_t)mem[rr + 0x68]),
                                     (int16_t)(yy + 0x10), pen, &e);
                 }
@@ -425,12 +427,12 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 spr = mem[rr + 0x18] == 2
                     ? rd_be32(mem + rd_be32(mem + rr + 0x5A))
                     : 0x21F36u;
-                sis_emit_sprite(mem, spr, (int16_t)y, (int16_t)x, 0x2800,
+                sis_emit_sprite( spr, (int16_t)y, (int16_t)x, 0x2800,
                                 &e);
                 triple_loop(&e, &status, mem + rr + 0x38, 5, 0, 1);
                 if (mem[rr + 0x67] != 0) {
                     /* rr+$62 and two loads: $278F6 then $278FA. */
-                    sis_emit_sprite(mem,
+                    sis_emit_sprite(
                                     rd_be32(mem +
                                             rd_be32(mem + rr + 0x62)),
                                     (int16_t)y, (int16_t)x, 0x1000, &e);
@@ -470,22 +472,22 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                          * at rr+$42 is the one that fires, and a
                          * different chain at rr+$108 is
                          * ignored. */
-                        sis_emit_sprite(mem,
+                        sis_emit_sprite(
                                         rd_be32(mem +
                                                 rd_be32(mem + t->r444a)),
                                         (int16_t)y, (int16_t)x, 0x3800,
                                         &e);
-                        sis_emit_sprite(mem,
+                        sis_emit_sprite(
                                         rd_be32(mem +
                                                 rd_be32(mem + t->r444e)),
                                         (int16_t)y, (int16_t)x, 0x3800,
                                         &e);
-                        sis_emit_sprite(mem,
+                        sis_emit_sprite(
                                         rd_be32(mem +
                                                 rd_be32(mem + t->r4452)),
                                         (int16_t)y, (int16_t)x, 0x3800,
                                         &e);
-                        sis_emit_sprite(mem,
+                        sis_emit_sprite(
                                         rd_be32(mem +
                                                 rd_be32(mem + rr + 0x42u)),
                                         (int16_t)y, (int16_t)x, 0x3000,
@@ -500,7 +502,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                     if (y > -0x40 && y < 0x100) {
                         /* rr+$42 and two loads, as type 3:
                          * $27E16 then $27E1A. */
-                        sis_emit_sprite(mem,
+                        sis_emit_sprite(
                                         rd_be32(mem +
                                                 rd_be32(mem + rr + 0x42u)),
                                         (int16_t)(b_s16(t, rr, 0x4E) +
@@ -516,7 +518,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                     if (y > -0x40 && y < 0x120) {
                         /* rr+$42 and two loads: $27E6C then
                          * $27E70. */
-                        sis_emit_sprite(mem,
+                        sis_emit_sprite(
                                         rd_be32(mem +
                                                 rd_be32(mem + rr + 0x42u)),
                                         (int16_t)(b_s16(t, rr, 0x4E) +
@@ -536,7 +538,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                     if (y > -0x20 && y < 0x100) {
                         /* rr+$42 and two loads: $27DC0 then
                          * $27DC4. */
-                        sis_emit_sprite(mem,
+                        sis_emit_sprite(
                                         rd_be32(mem +
                                                 rd_be32(mem + rr + 0x42u)),
                                         (int16_t)(b_s16(t, rr, 0x4E) +
@@ -558,7 +560,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 // cppcheck-suppress knownConditionTrueFalse
                 if (y > -0x20 && y < 0x100) {
                     /* rr+$58 and two loads: $27B14 then $27B18. */
-                    sis_emit_sprite(mem,
+                    sis_emit_sprite(
                                     rd_be32(mem +
                                             rd_be32(mem + rr + 0x58)),
                                     (int16_t)(b_s16(t, rr, 0x28) +
@@ -597,7 +599,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                      * $27F58) - the same value this arm already reads for
                      * its flag test, since $27F30 compares "(A5)"
                      * against $220EE. */
-                    sis_emit_sprite(mem, rd_be32(mem + spr),
+                    sis_emit_sprite( rd_be32(mem + spr),
                                     (int16_t)(x14 + 0x18),
                                     (int16_t)y4, fl, &e);
                     if ((int32_t)rd_be32(mem + rr + 0x46) ==
@@ -649,7 +651,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                      * arms here ($28018, $2806E, $280C4) differing only in
                      * constants; their emits are $2805E/$28062,
                      * $280B4/$280B8 and $2810A/$2810E. */
-                    sis_emit_sprite(mem,
+                    sis_emit_sprite(
                                     rd_be32(mem +
                                             rd_be32(mem + rr + 0x1C)),
                                     (int16_t)(b_s16(t, rr, 0x20) + 0x18),
@@ -669,7 +671,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 // cppcheck-suppress knownConditionTrueFalse
                 if (y > -0x30 && y < 0x120) {
                     /* rr+$3A and two loads: $27C06 then $27C0A. */
-                    sis_emit_sprite(mem,
+                    sis_emit_sprite(
                                     rd_be32(mem +
                                             rd_be32(mem + rr + 0x3A)),
                                     (int16_t)(b_s16(t, rr, 0x28) + 0x18),
@@ -689,7 +691,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                 // cppcheck-suppress knownConditionTrueFalse
                 if (y > -0x10 && y < 0x100) {
                     /* rr+$1C and two loads: $2816A then $2816E. */
-                    sis_emit_sprite(mem,
+                    sis_emit_sprite(
                                     rd_be32(mem +
                                             rd_be32(mem + rr + 0x1C)),
                                     (int16_t)(b_s16(t, rr, 0x20) + 0x18),
@@ -720,7 +722,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                     /* rr+$42 and two loads: $27C66 then $27C6A. $0B and
                      * $0D share this arm - the jump table at $270D6 sends
                      * both to $27C16. */
-                    sis_emit_sprite(mem,
+                    sis_emit_sprite(
                                     rd_be32(mem +
                                             rd_be32(mem + rr + 0x42)),
                                     (int16_t)(x14 + 0x18), (int16_t)y4,
@@ -761,7 +763,7 @@ int sis_build(const struct sis_btables *t, const uint8_t *list,
                  * to calling $1A8D2 with the doubly-dereferenced
                  * address and nothing like the singly-
                  * dereferenced one. */
-                sis_emit_sprite(mem, rd_be32(mem + rd_be32(mem + row)),
+                sis_emit_sprite( rd_be32(mem + rd_be32(mem + row)),
                                 (int16_t)((int16_t)rd_be16(mem + row + 4) +
                                           0x18),
                                 (int16_t)y, 0x2000, &e);

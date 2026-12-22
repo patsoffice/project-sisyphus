@@ -8,6 +8,11 @@
 
 #include "display.h"
 
+/* The base SIS_AT adds on a host: sis_emit_sprite reads its record
+ * absolutely now, so the fixture's image has to BE that base rather
+ * than be handed over as an argument. */
+extern uint8_t *sis_host_image;
+
 static int failures = 0;
 
 static void check_row(const char *label, int row,
@@ -25,7 +30,9 @@ static void check_row(const char *label, int row,
     }
 }
 
-static void run_case(const char *label, const uint8_t *mem, uint32_t spr,
+/* No `mem`: sis_emit_sprite reads the record absolutely now, and this
+ * fixture's image is the SIS_AT base. */
+static void run_case(const char *label, uint32_t spr,
                      int16_t dx, int16_t dy, uint16_t flags,
                      const uint16_t want[][3], int nrows)
 {
@@ -37,7 +44,7 @@ static void run_case(const char *label, const uint8_t *mem, uint32_t spr,
     struct sis_emit e = { fa, fe, f6, ib, &count };
     int i;
 
-    sis_emit_sprite(mem, spr, dx, dy, flags, &e);
+    sis_emit_sprite(spr, dx, dy, flags, &e);
     if (count != (uint16_t)nrows) {
         printf("FAIL %s: count got %u want %d\n", label, count, nrows);
         failures++;
@@ -79,6 +86,7 @@ int main(void)
     static int16_t ib[16];
     uint16_t count = 9;
 
+    sis_host_image = mem;
     /* Sprite at 0x20: sx=4, sy=6, script long at +8. */
     mem[0x20] = 4;
     mem[0x21] = 6;
@@ -110,16 +118,16 @@ int main(void)
     mem[0x29] = 0;
     mem[0x2A] = 0;
     mem[0x2B] = 0x80;
-    run_case("plain", mem, 0x20, 8, 16, 0x2800, plain, 2);
+    run_case("plain", 0x20, 8, 16, 0x2800, plain, 2);
 
     mem[0x28] = 0;
     mem[0x29] = 0;
     mem[0x2A] = 0;
     mem[0x2B] = 0x90;
-    run_case("counted", mem, 0x20, 8, 16, 0x1000, counted, 2);
+    run_case("counted", 0x20, 8, 16, 0x1000, counted, 2);
 
     mem[0x2B] = 0x81;
-    run_case("flipped", mem, 0x20, 8, 16, 0x2800, flipped, 2);
+    run_case("flipped", 0x20, 8, 16, 0x2800, flipped, 2);
 
     /* Skip pointer leaves cursors and count untouched. */
     e.fa = fa;
@@ -127,7 +135,7 @@ int main(void)
     e.f6 = f6;
     e.ib = ib;
     e.count = &count;
-    sis_emit_sprite(mem, SIS_EMIT_SKIP, 8, 16, 0x2800, &e);
+    sis_emit_sprite(SIS_EMIT_SKIP, 8, 16, 0x2800, &e);
     /* count is writable through e.count inside the callee, so
      * this check is live; cppcheck only sees this function. */
     // cppcheck-suppress knownConditionTrueFalse
