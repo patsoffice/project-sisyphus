@@ -497,7 +497,6 @@ static int32_t run_foefree(void)
     struct sis_foefree t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
     t.tab_addr = J_TAB;
     return sis_foefree(&t);
 }
@@ -685,7 +684,6 @@ static int32_t run_fheld(void)
     struct sis_foeheld t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
     t.rec_addr = J_REC;
     t.base_addr = J_BASE;
     return sis_foeheld(&t);

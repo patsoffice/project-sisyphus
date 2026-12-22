@@ -248,7 +248,7 @@ int32_t sis_marbmatch(const struct sis_marbmatch *t);
  * $401302, and a later clear entry overwrites an earlier
  * one. All addresses are mem offsets. */
 struct sis_foefree {
-    const uint8_t *mem;
+    /* No `mem`: the table and the records it names are absolute. */
     uint32_t tab_addr;
 };
 
@@ -260,7 +260,7 @@ int32_t sis_foefree(const struct sis_foefree *t);
  * ROM walks the records with a BNE counter, returning
  * early on a hit. All addresses are mem offsets. */
 struct sis_foeheld {
-    const uint8_t *mem;
+    /* No `mem`: both addresses below are absolute. */
     uint32_t rec_addr;
     uint32_t base_addr;
 };

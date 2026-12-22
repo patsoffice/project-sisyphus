@@ -969,7 +969,7 @@ void sis_10fce(const struct sis_10fce *t)
      * is. */
     sis_1912c();
     if (t->pub != NULL)
-        sis_19baa(mem, t->pub);
+        sis_19baa(t->pub);
     else
         sis_pend(t->pend, SIS_PEND_19BAA);
     if (t->wave != NULL)

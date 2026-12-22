@@ -386,14 +386,13 @@ int32_t sis_marbfree(const struct sis_marbfree *t)
 SIS_PLACE(".text.setup")
 int32_t sis_foefree(const struct sis_foefree *t)
 {
-    const uint8_t *mem = t->mem;
     int32_t found = -1;
     unsigned int c;
 
     for (c = 0; c < 4u; c++) {
-        uint32_t rec = setup_u32(mem, t->tab_addr + c * 4u);
+        uint32_t rec = at_u32(t->tab_addr + c * 4u);
 
-        if (mem[rec + 0x18u] == 0)
+        if (at_b(rec + 0x18u) == 0)
             found = (int32_t)rec;
     }
     return found;
@@ -407,14 +406,13 @@ int32_t sis_foefree(const struct sis_foefree *t)
 SIS_PLACE(".text.setup")
 int32_t sis_foeheld(const struct sis_foeheld *t)
 {
-    const uint8_t *mem = t->mem;
-    uint32_t want = setup_u32(mem, t->rec_addr + 2u);
+    uint32_t want = at_u32(t->rec_addr + 2u);
     unsigned int i;
 
     for (i = 0; i < 4u; i++) {
         uint32_t s = t->base_addr + i * 0x60u;
 
-        if (mem[s + 0x18u] != 0 && setup_u32(mem, s + 0x4Eu) == want)
+        if (at_b(s + 0x18u) != 0 && at_u32(s + 0x4Eu) == want)
             return 1;
     }
     return 0;
@@ -4448,7 +4446,7 @@ void sis_foetick(uint32_t slot, const struct sis_foetick *t)
             foe_ground(slot, t);
         act_set_chase(mem, slot, (uint8_t)(act_chase(mem, slot) + 1u));
     }
-    sis_150d0(mem, slot, t->pack);
+    sis_150d0(slot, t->pack);
 }
 
 /* THE ACID POOL'S TICK, on the record records.h now names in full. Its
@@ -4836,7 +4834,7 @@ static void respawn_slot(uint32_t slot, const struct sis_251de *t)
     uint8_t *mem = t->mem;
     int16_t left;
 
-    sis_17934(mem, slot, t->land);
+    sis_17934(slot, t->land);
     setup_put32(mem, slot + 0x0Cu, setup_u32(mem, t->scrollx) << 16);
     setup_put32(mem, slot + 0x10u, setup_u32(mem, t->scrolly) << 16);
     setup_put16(mem, t->g698, 0xFFFFu);

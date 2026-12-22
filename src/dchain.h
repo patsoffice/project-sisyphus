@@ -68,8 +68,7 @@ struct sis_17934 {
  * entry point, quantize, fold the rebuilt ground, and
  * keep the closest window hit in the display globals,
  * with the anchor fallback when nothing plants. */
-void sis_17934(uint8_t *mem, uint32_t slot,
-               const struct sis_17934 *t);
+void sis_17934(uint32_t slot, const struct sis_17934 *t);
 
 /* $13068 context: the three countdown bytes and pointer
  * cells, the $40075E flag byte, the $40045C word, and
@@ -159,8 +158,7 @@ struct sis_150d0 {
 
 /* $150D0: publish the slot point, pack the kind-2
  * scroll long, and run the sight scan. */
-void sis_150d0(uint8_t *mem, uint32_t slot,
-               const struct sis_150d0 *t);
+void sis_150d0(uint32_t slot, const struct sis_150d0 *t);
 
 /* Foe placer (FUN_00014C46): walk the level pointer
  * table at the level index; for each entry straddling the
@@ -207,8 +205,7 @@ struct sis_19e42 {
 /* $19E42: publish the slot point, pack the kind-3
  * scroll long, and run the sight scan for the matching
  * class pair, else zero the three kind-3 triplets. */
-void sis_19e42(uint8_t *mem, struct sis_f0f_rec *rec,
-               const struct sis_19e42 *t);
+void sis_19e42(struct sis_f0f_rec *rec, const struct sis_19e42 *t);
 
 /* $19A40 context: the sight tables for the $19E42 call,
  * the spawn tables for the $18E6C call, the sound seam,
@@ -228,7 +225,7 @@ struct sis_19a40 {
  * against the live records, planting a fresh record
  * with a sight scan, a spawn insert, and a class sound
  * for the first unclaimed pair. */
-void sis_19a40(uint8_t *mem, const struct sis_19a40 *t);
+void sis_19a40(const struct sis_19a40 *t);
 
 /* $19BAA context: the entry flag word, the 19a40 gate
  * byte and low-bits long, the 19a40 planter, the 1bb08
@@ -262,7 +259,7 @@ struct sis_19baa {
  * the class sound on the height gate. The sound call
  * writes the sound hardware, not work RAM, so the port
  * omits it. */
-void sis_19baa(uint8_t *mem, const struct sis_19baa *t);
+void sis_19baa(const struct sis_19baa *t);
 
 /* $199D6's CONTEXT IS GONE: its three cells were {B_G690, B_G692,
  * B_H97E}, the display pair and the height word, which sis_1778e and
@@ -382,7 +379,7 @@ struct sis_18ffa {
  * publish, and spawn calls per record. Ports
  * FUN_00018ffa; lands in .text.setup with the other
  * setup leaves. */
-void sis_18ffa(uint8_t *mem, const struct sis_18ffa *t);
+void sis_18ffa(const struct sis_18ffa *t);
 
 /* $144E4 context: the marble placer, the foe placer,
  * the acid spawner, the drive transplanter, the level-4

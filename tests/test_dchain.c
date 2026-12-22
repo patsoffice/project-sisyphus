@@ -740,7 +740,7 @@ int main(void)
         put16(REC + 0x20u, 0x0060u);
         glist(D62, 16, l1, 1);
         gent(E1A, 16, e1, 2);
-        sis_17934(mem, SLOT, &t);
+        sis_17934(SLOT, &t);
         check(get32(G462) == 0x000000B4ul, "C1 g462");
         check(get32(G466) == 0x0000007Cul, "C1 g466");
         check(mem[G472] == 0x06u, "C1 g472");
@@ -760,7 +760,7 @@ int main(void)
         put16(REC + 0x20u, 0x0060u);
         glist(D62, 16, l1, 1);
         gent(E1A, 16, e1, 1);
-        sis_17934(mem, SLOT, &t);
+        sis_17934(SLOT, &t);
         check(get32(G462) == 0x00000084ul, "C2 g462");
         check(get32(G466) == 0x00000084ul, "C2 g466");
         check(mem[G472] == 0x09u, "C2 g472");
@@ -778,7 +778,7 @@ int main(void)
         put16(REC + 0x20u, 0x0060u);
         glist(D62, 16, l1, 1);
         gent(E1A, 16, e1, 1);
-        sis_17934(mem, SLOT, &t);
+        sis_17934(SLOT, &t);
         check(get32(G462) == 0x00000084ul, "C3 g462");
         check(get32(G466) == 0x00000084ul, "C3 g466");
         check(mem[G472] == 0x06u, "C3 g472");
@@ -797,7 +797,7 @@ int main(void)
         put16(REC2 + 0x20u, 0x0060u);
         glist(D92, 4, l1, 1);
         gent(E1A, 4, e1, 1);
-        sis_17934(mem, SLOT, &t);
+        sis_17934(SLOT, &t);
         check(get32(G462) == 0x000000B4ul, "C4 g462");
         check(get32(G466) == 0x00000054ul, "C4 g466");
         check(mem[G472] == 0x0Cu, "C4 g472");
@@ -816,7 +816,7 @@ int main(void)
         put16(REC + 0x20u, 0x0060u);
         glist(D62, 0, l1, 1);
         gent(E1A, 0, e1, 1);
-        sis_17934(mem, SLOT, &t);
+        sis_17934(SLOT, &t);
         check(get32(G462) == 0x000000B4ul, "C5 g462");
         check(get32(G466) == 0x00000054ul, "C5 g466");
         check(mem[G472] == 0x05u, "C5 g472");
@@ -835,7 +835,7 @@ int main(void)
         put16(REC + 0x20u, 0x0060u);
         glist(D62, 8, l1, 1);
         gent(E1A, 8, e1, 1);
-        sis_17934(mem, SLOT, &t);
+        sis_17934(SLOT, &t);
         check(get32(G462) == 0x000000B4ul, "C6 g462");
         check(get32(G466) == 0x00000054ul, "C6 g466");
         check(mem[G472] == 0x09u, "C6 g472");
@@ -1120,7 +1120,7 @@ int main(void)
         put32(SLOT + 0x10, 0x00800000ul);
         put32(SLOT + 0x14, 0x00400000ul);
         put32(SLOT + 0x58, ESREC);
-        sis_150d0(mem, SLOT, &t);
+        sis_150d0(SLOT, &t);
         check(get16(SLOT + 0x4A) == 0, "P1 t0a");
         check(get16(SLOT + 0x4C) == 0, "P1 t0b");
         check(get16(SLOT + 0x4E) == 0, "P1 t0c");
@@ -1146,7 +1146,7 @@ int main(void)
         put32(SLOT + 0x10, 0x00800000ul);
         put32(SLOT + 0x14, 0x00400000ul);
         put32(SLOT + 0x58, ESREC);
-        sis_150d0(mem, SLOT, &t);
+        sis_150d0(SLOT, &t);
         check(get16(SLOT + 0x62) == 0, "P2 t4a");
         check(get16(SLOT + 0x64) == 0, "P2 t4b");
         check(get16(SLOT + 0x66) == 0, "P2 t4c");
@@ -1166,7 +1166,7 @@ int main(void)
         put32(SLOT + 0x10, 0x00800000ul);
         put32(SLOT + 0x14, 0x00400000ul);
         put32(SLOT + 0x58, ESREC);
-        sis_150d0(mem, SLOT, &t);
+        sis_150d0(SLOT, &t);
         check(get16(SLOT + 0x4A) == 0, "P4 t0a");
         check(get16(SLOT + 0x4C) == 0, "P4 t0b");
         check(get16(SLOT + 0x4E) == 0, "P4 t0c");
@@ -1189,7 +1189,7 @@ int main(void)
         put16(SLOT + 0x2A, 0xBEEFu);
         put16(SLOT + 0x2C, 0xBEEFu);
         put16(SLOT + 0x32, 0xBEEFu);
-        sis_19e42(mem, (struct sis_f0f_rec *)(mem + SLOT), &t);
+        sis_19e42((struct sis_f0f_rec *)(mem + SLOT), &t);
         /* WAS 0x00880094, AND THAT VECTOR ENCODED A BUG. This block
          * builds its own zeroed context and never set `t.h97e`, so the
          * port read the word at address 0 and the expectation was
@@ -1217,7 +1217,7 @@ int main(void)
         put32(SLOT + 0x0C, 0x01C80000ul);
         put32(SLOT + 0x10, 0x01A00000ul);
         put32(SLOT + 0x14, 0x00500000ul);
-        sis_19e42(mem, (struct sis_f0f_rec *)(mem + SLOT), &t);
+        sis_19e42((struct sis_f0f_rec *)(mem + SLOT), &t);
         check(get16(SLOT + 0x38) == 0, "Q2 t0a");
         check(get16(SLOT + 0x3A) == 0, "Q2 t0b");
         check(get16(SLOT + 0x3C) == 0, "Q2 t0c");
@@ -1238,7 +1238,7 @@ int main(void)
         put32(SLOT + 0x10, 0x00800000ul);
         put32(SLOT + 0x14, 0x00400000ul);
         put32(SLOT + 0x58, ESREC);
-        sis_150d0(mem, SLOT, &t);
+        sis_150d0(SLOT, &t);
         check(get16(SLOT + 0x4A) == 0, "P1 t0a");
         check(get16(SLOT + 0x4C) == 0, "P1 t0b");
         check(get16(SLOT + 0x4E) == 0, "P1 t0c");
@@ -1260,7 +1260,7 @@ int main(void)
         put32(SLOT + 0x10, 0x00800000ul);
         put32(SLOT + 0x14, 0x00400000ul);
         put32(SLOT + 0x58, ESREC);
-        sis_150d0(mem, SLOT, &t);
+        sis_150d0(SLOT, &t);
         check(get16(SLOT + 0x62) == 0, "P2 t4a");
         check(get16(SLOT + 0x64) == 0, "P2 t4b");
         check(get16(SLOT + 0x66) == 0, "P2 t4c");
@@ -1276,7 +1276,7 @@ int main(void)
         put32(SLOT + 0x10, 0x00800000ul);
         put32(SLOT + 0x14, 0x00400000ul);
         put32(SLOT + 0x58, ESREC);
-        sis_150d0(mem, SLOT, &t);
+        sis_150d0(SLOT, &t);
         check(get16(SLOT + 0x4A) == 0, "P4 t0a");
         check(get16(SLOT + 0x4C) == 0, "P4 t0b");
         check(get16(SLOT + 0x4E) == 0, "P4 t0c");
@@ -1295,7 +1295,7 @@ int main(void)
         put16(SLOT + 0x2A, 0xBEEFu);
         put16(SLOT + 0x2C, 0xBEEFu);
         put16(SLOT + 0x32, 0xBEEFu);
-        sis_19e42(mem, (struct sis_f0f_rec *)(mem + SLOT), &t);
+        sis_19e42((struct sis_f0f_rec *)(mem + SLOT), &t);
         check(get32(SLOT + 0x20) == 0x00880054ul, "Q1 pack");
         check(get16(SLOT + 0x26) == 0, "Q1 z0");
         check(get16(SLOT + 0x28) == 0xBEEFu, "Q1 keep1");
@@ -1313,7 +1313,7 @@ int main(void)
         put32(SLOT + 0x0C, 0x01C80000ul);
         put32(SLOT + 0x10, 0x01A00000ul);
         put32(SLOT + 0x14, 0x00500000ul);
-        sis_19e42(mem, (struct sis_f0f_rec *)(mem + SLOT), &t);
+        sis_19e42((struct sis_f0f_rec *)(mem + SLOT), &t);
         check(get16(SLOT + 0x38) == 0, "Q2 t0a");
         check(get16(SLOT + 0x3A) == 0, "Q2 t0b");
         check(get16(SLOT + 0x3C) == 0, "Q2 t0c");
@@ -1358,7 +1358,7 @@ int main(void)
             mem[ESND + i] = 0;
         mem[EDIS] = 1;
         mem[ELATCH] = 0;
-        sis_19a40(mem, &t);
+        sis_19a40(&t);
         check(mem[EREC + 0x18u] == 1, "S1 status");
         check(mem[EREC + 0x1Au] == 1, "S1 mode");
         check(get32(EREC + 0x0Cu) == 0x00040000ul, "S1 x");
@@ -1399,7 +1399,7 @@ int main(void)
         put32(EREC + 0x0Cu, 0x00800000ul);
         put32(EREC + 0x10u, 0x00800000ul);
         put32(EREC + 0x14u, 0x00400000ul);
-        sis_19baa(mem, &t);
+        sis_19baa(&t);
         check(mem[EREC + 0x18u] == 1, "F1 status");
         check(mem[EREC + 0x24u] == 1, "F1 tick");
         check(mem[EREC + 0x1Au] == 1, "F1 mode");
@@ -1440,7 +1440,7 @@ int main(void)
         put32(EREC + 0x0Cu, 0x00800000ul);
         put32(EREC + 0x10u, 0x00800000ul);
         put32(EREC + 0x14u, 0x7FFFFFFFul);
-        sis_19baa(mem, &t);
+        sis_19baa(&t);
         check(mem[EREC + 0x18u] == 1, "F2 status");
         check(mem[EREC + 0x24u] == 0, "F2 reset");
         check(mem[EREC + 0x1Au] == 0, "F2 mode");
@@ -1499,7 +1499,7 @@ int main(void)
         mem[NREC18 + 2u * NSTR18 + 0x18u] = 1;
         mem[NREC18 + 2u * NSTR18 + 0x25u] = 0x99u;
         put32(NREC18 + 0x0Cu, 0x00BC0000ul);
-        sis_18ffa(mem, &t);
+        sis_18ffa(&t);
         check(get16(NRAND18) == 0x1234u, "W0 seed kept");
         check(mem[NREC18 + 2u * NSTR18 + 0x25u] == 0x99u, "W0 kind kept");
         check(get32(NREC18 + 0x0Cu) == 0x00BC0000ul, "W0 pos kept");
@@ -1538,7 +1538,7 @@ int main(void)
 
         memset(&t, 0, sizeof t);
         base18ffa(&t);
-        sis_18ffa(mem, &t);
+        sis_18ffa(&t);
         check(get16(NRAND18) == 0xDCE4u, "W1 rand stepped");
         for (k = 0; k < 9; k++) {
             uint32_t r = NREC18 + (uint32_t)k * NSTR18;
