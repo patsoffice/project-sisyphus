@@ -12,6 +12,7 @@
 #include "respawn.h"
 #include "slots.h"
 #include "collide.h"
+#include "sysctl.h"    /* sis_watchdog_hook, for the $1ACE0 block */
 
 /* THE PRESUPPORT BASES. sis_supflags takes no arguments, so its two
  * cells are wherever the map puts them: the display block, and the
@@ -79,6 +80,13 @@
 #define BNC_F68 0x400668u
 
 static int failures = 0;
+
+/* A no-op watchdog, for a block whose image is smaller than $880000.
+ * sis_watchdog_pet calls the hook INSTEAD of writing the cell, which is
+ * exactly what a fixture with its own small buffer needs. */
+static void cs_nowatch(void)
+{
+}
 
 /* THE FULL HOST IMAGE, which every routine that lost its context now
  * needs: with no base to relocate, SIS_AT resolves to the real map
@@ -989,7 +997,7 @@ static void rc_reset(uint8_t *mem)
 static void atl_mv_init(struct sis_mover *t, uint8_t *mem)
 {
     memset(t, 0, sizeof *t);
-    t->mem = mem;
+    sis_host_image = mem;
     t->wbase = A_WBASE;
     t->nslots = 2;
     t->cslots = 2;
@@ -1455,7 +1463,7 @@ int main(void)
         struct sis_foetarget ft;
 
         memset(&ft, 0, sizeof ft);
-        ft.mem = mem;
+        sis_host_image = mem;
         ft.rec = FT_FOES;
         ft.slots = FT_PLAY;
         ft.count = FT_CNT;
@@ -1614,7 +1622,7 @@ int main(void)
          * did. sis_host_image is armed with this array below. */
 
         memset(&fs, 0, sizeof fs);
-        fs.mem = mem;
+        sis_host_image = mem;
         fs.eff6 = FS_EFF6;
         fs.slots = FS_PLAY;
         fs.count = FS_CNT;
@@ -2244,7 +2252,7 @@ int main(void)
             wrng = 1;
 
             memset(&w, 0, sizeof w);
-            w.mem = mem;
+            sis_host_image = mem;
             /* No gate, arm or recs: all three are reached absolutely
              * now, so WGATE/WARM/WRECS below are the real addresses. */
             w.idtab = WIDTAB;
@@ -2453,7 +2461,7 @@ int main(void)
         slot[0x1B] = 5;
         slot[0x1A] = 0x20;
         put16(slot, 0x6C, 1);
-        mv.mem = mem;
+        sis_host_image = mem;
         mv.wbase = 0x100;
         mv.nslots = 2;
         mv.cslots = 2;
@@ -2480,7 +2488,7 @@ int main(void)
         put32(slot, 0x72, 0x500);
         put32(slot, 0x6E, 0x400);
         mem[0x402] = 3;
-        mv.mem = mem;
+        sis_host_image = mem;
         mv.wbase = 0x100;
         mv.nslots = 2;
         mv.cslots = 2;
@@ -2506,7 +2514,7 @@ int main(void)
         slot[0x1A] = 0x23;
         put32(slot, 0x68, 0x00AA5500u);
         slot2[0x1A] = 0x23;
-        mv.mem = mem;
+        sis_host_image = mem;
         mv.wbase = 0x100;
         mv.nslots = 2;
         mv.cslots = 2;
@@ -2542,7 +2550,7 @@ int main(void)
         mem[0x1E2 + 0x36] = 0;
         slot[0x1B] = 5;
         slot[0x1A] = 0x20;
-        mv.mem = mem;
+        sis_host_image = mem;
         mv.wbase = 0x100;
         mv.nslots = 2;
         mv.cslots = 2;
@@ -2574,7 +2582,7 @@ int main(void)
         slot[0x1A] = 0x23;
         put32(slot, 0x6E, 0x400);
         put32(slot, 0x72, 0x200);
-        mv.mem = mem;
+        sis_host_image = mem;
         mv.wbase = 0x100;
         mv.nslots = 1;
         mv.cslots = 1;
@@ -2610,7 +2618,7 @@ int main(void)
         put32(slot, 0x6E, 0x400);
         put32(slot, 0x72, 0x200);
         slot[0x1A] = 0x23;
-        mv.mem = mem;
+        sis_host_image = mem;
         mv.wbase = 0x100;
         mv.nslots = 0;
         mv.cslots = 0;
@@ -2638,7 +2646,7 @@ int main(void)
         slot[0x36] = 2;
         put32(slot, 0x6E, 0x400);
         put32(slot, 0x68, 0x12345678u);
-        mv.mem = mem;
+        sis_host_image = mem;
         mv.wbase = 0x100;
         mv.nslots = 2;
         mv.cslots = 2;
@@ -2680,7 +2688,7 @@ int main(void)
         put16(slot, 0x6C, 1);
         put32(slot, 0x68, 0);
         put32(slot, 0x7A, 0);
-        mv.mem = mem;
+        sis_host_image = mem;
         mv.wbase = 0x100;
         mv.nslots = 1;
         mv.cslots = 1;
@@ -2727,7 +2735,7 @@ int main(void)
         slot[0x1B] = 5;
         slot[0x1A] = 0x20;
         put16(slot, 0x6C, 1);
-        mv.mem = mem;
+        sis_host_image = mem;
         mv.wbase = 0x100;
         mv.nslots = 1;
         mv.cslots = 1;
@@ -3477,7 +3485,7 @@ int main(void)
             int n;
 
             memset(&tr, 0, sizeof tr);
-            tr.mem = mem;
+            sis_host_image = mem;
             tr.offs = PR_OFFS;
             tr.ptrs = TR_PTRS;
 
@@ -3633,11 +3641,14 @@ int main(void)
             int cr;
 
             memset(&cs, 0, sizeof cs);
-            cs.mem = csmem;
+            sis_host_image = csmem;
             cs.window = CS_WIN;
             cs.bankstep = CS_STEP;
             /* No `watchdog`: the sum loops kick it through
-             * sis_watchdog_pet, which writes SIS_WATCHDOG_ADDR. */
+             * sis_watchdog_pet, which writes SIS_WATCHDOG_ADDR -
+             * $880000, past the end of THIS block's image. The hook is
+             * what sis_watchdog_pet calls in place of the write. */
+            sis_watchdog_hook = cs_nowatch;
 
             /* Every summed byte 0 in all four banks, every
              * SKIPPED byte $FF. A port that summed the gap, or
@@ -3680,6 +3691,7 @@ int main(void)
                 csmem[CS_WIN + CS_STEP + 0xE4u + j] = 1;
             cr = sis_1ace0(&cs);
             check(cr == 1, "1ace0 the sum is a byte and wraps");
+            sis_watchdog_hook = 0;
         }
 
         {
@@ -3716,7 +3728,7 @@ int main(void)
                 (struct sis_player_rec *)(wmem + WP_SLOT);
 
             memset(&wp, 0, sizeof wp);
-            wp.mem = wmem;
+            sis_host_image = wmem;
             wp.ptr = WP_PTR;
             wp.timer = WP_TIMER;
             wp.sndtab = WP_SNDTAB;
@@ -3961,7 +3973,7 @@ int main(void)
                 struct sis_176d2 nd;
 
                 memset(&nd, 0, sizeof nd);
-                nd.mem = nmem;
+                sis_host_image = nmem;
                 nd.tab = ND_TAB;
 
                 /* A record pointer that derefs to -1 centers the
@@ -4067,7 +4079,7 @@ int main(void)
         struct sis_251de sv;
 
         memset(&sv, 0, sizeof sv);
-        sv.mem = vmem;
+        sis_host_image = vmem;
         sv.slots = SV_SLOTS;
         sv.nplay = SV_NPLAY;
         sv.level = SV_LEVEL;
@@ -6587,10 +6599,9 @@ int main(void)
         for (pass = 0; pass < 2; pass++) {
             memset(atl_mem, 0, sizeof atl_mem);
             memset(&at, 0, sizeof at);
-            at.mem = atl_mem;
+            sis_host_image = atl_mem;
             atl_mem[A_MARB0 + 0x1A] = 0x21;
             atl_mem[A_MARB1 + 0x18] = 0;
-            sis_host_image = atl_mem;
             sis_158cc(pass, &at);
             check(atl_mem[A_MARB0] == 0, "d0 skip");
             check(atl_mem[A_MARB0 + 0x1A] == 0x21, "d0 mode");
@@ -6617,14 +6628,13 @@ int main(void)
         memset(&dec, 0, sizeof dec);
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
-        at.mem = atl_mem;
+        sis_host_image = atl_mem;
         at.mv = mv;
         at.shell = NULL;
         at.declined = &dec;
 
         /* Both records dead: the dispatcher returns on +0x18
          * before it reads the shell, so nothing is declined. */
-        sis_host_image = atl_mem;
         sis_158cc(1, &at);
         check(dec.n == 0, "d0b a dead table declines nothing");
 
@@ -6656,7 +6666,7 @@ int main(void)
         atl_shell_init(&shell);
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
-        at.mem = atl_mem;
+        sis_host_image = atl_mem;
         at.mv = mv;
         at.shell = &shell;
         atl_trio_stage(atl_mem);
@@ -6692,7 +6702,7 @@ int main(void)
         atl_shell_init(&shell);
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
-        at.mem = atl_mem;
+        sis_host_image = atl_mem;
         at.mv = mv;
         at.shell = &shell;
         atl_trio_stage(atl_mem);
@@ -6728,7 +6738,7 @@ int main(void)
         memset(&sight, 0, sizeof sight);
         sight.cornermask = A_SIGHTB;
         memset(&at, 0, sizeof at);
-        at.mem = atl_mem;
+        sis_host_image = atl_mem;
         at.rsp = &rsp;
         at.sight = &sight;
         atl_scroll_stage(atl_mem);
@@ -6807,7 +6817,7 @@ int main(void)
         memset(&sight, 0, sizeof sight);
         sight.cornermask = A_SIGHTB;
         memset(&at, 0, sizeof at);
-        at.mem = atl_mem;
+        sis_host_image = atl_mem;
         at.rsp = &rsp;
         at.sight = &sight;
         atl_scroll_stage(atl_mem);
@@ -6931,7 +6941,10 @@ int main(void)
 
         memset(atl_mem, 0, sizeof atl_mem);
         memset(&dcalls, 0, sizeof dcalls);
-        dctx.mem = atl_mem;
+        /* ARMED HERE AND NOT INHERITED: the block above has an
+         * `atl_mem` of its own and left the base pointing at that one,
+         * which is a different array with the same name. */
+        sis_host_image = atl_mem;
         dctx.calls = &dcalls;
 
         /* A clear gate skips the oscillator whole. */

@@ -1752,7 +1752,6 @@ static const struct sis_150d0 rom3_foepack = {
  * is no context to wire and no decline to witness. */
 
 static const struct sis_foestep rom3_foestep = {
-    .mem = ROM3_MEM,
     .eff6 = SIS_EXTAB_T1_ADDR, /* four target pointers */
     .slots = SIS_SLOTS_ADDR,
     .count = SIS_NSLOTS_ADDR,
@@ -1912,7 +1911,6 @@ __attribute__((section(".rom3_shim"))) void rom3_286ee(uint32_t wordaddr,
  * THE ORDER IS THE ROM'S, largest stride last, and the arrays are
  * contiguous: $400A9C plus 25 * $56 is exactly $401302. */
 static const struct sis_armreset rom3_arms = {
-    .mem = ROM3_MEM,
     .f0ba = 0x4019F8u, /* 10 on $38 */
     .f096 = 0x401890u, /* 9 on $28 */
     .f07a = 0x401482u, /* 7 on $42, the acid pools */
@@ -2004,9 +2002,9 @@ static const struct sis_12fd0 rom3_helper = {
      * base at $12FE0 and its count, the drive array base, and the two
      * flag bytes - $40075E and $40075C, the second of which was already
      * sis_reccount in the map. The routine reaches all six absolutely. */
-    .plant = {ROM3_MEM, 0x1D854u, SIS_DRIVETAB_ADDR},
+    .plant = {0x1D854u, SIS_DRIVETAB_ADDR},
     /* $11AC2's dbf runs its $41 immediate one past, so $42. */
-    .copy = {ROM3_MEM, 0x40076Eu, 0x1D370u, 0x42u},
+    .copy = {0x40076Eu, 0x1D370u, 0x42u},
     .drive = &rom3_drive,
     .declined = &rom3_drive_declined
 };
@@ -2072,7 +2070,6 @@ __attribute__((section(".rom3_shim"))) void rom3_28624(void)
 static struct sis_2b50_call rom3_sound;
 
 static const struct sis_1815a rom3_chase = {
-    .mem = ROM3_MEM,
     .ptr = SIS_CHASECUR_ADDR,   /* $18218 */
     .timer = SIS_CHASETIMER_ADDR, /* $1820A */
     .sndtab = 0x242AAu, /* $181F0 */
@@ -2181,7 +2178,6 @@ __attribute__((section(".rom3_shim"))) void rom3_283c2(void)
  * sis_marbplace ran on whatever the wiring held, invisible because
  * board_rsp.c DECLINES the whole $144E4 that reaches here. */
 static const struct sis_marbplace rom3_marbplace = {
-    ROM3_MEM,
     0x22706u,            /* $15A26, the per-level spawn lists */
     SIS_LEVEL_ADDR,      /* $15A1E */
     0x1EFFEu,            /* type 2's two-long pointer table */
@@ -2631,10 +2627,10 @@ __attribute__((section(".rom3_shim"))) void rom3_28232(void)
  * $400760, so it runs on level 4 only - attract never enters it and
  * ab_sub cannot pair it. oracle_effects covers it from the recording.
  *
- * `mem` IS A FORWARDING HANDLE for sis_unqueue alone. The gate, the arm
- * byte and the record base are reached absolutely. */
+ * NO `mem`: the gate, the arm byte and the record base are reached
+ * absolutely, and so is everything sis_unqueue touches - the base was
+ * being forwarded to it and nothing else. */
 static const struct sis_1844a rom3_wave = {
-    ROM3_MEM,
     /* THE DELIVERING PATH. The ROM's wave driver jsr's $158AC and that
      * ends in BIOS $23C; without this the substituted driver would be
      * silent on level 4. It is NOT what fixed this routine's probes -

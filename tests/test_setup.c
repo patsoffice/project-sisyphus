@@ -221,7 +221,7 @@ static void fill_setup(struct sis_setup *tp)
     struct sis_setup t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.slot_base = SLOT_BASE;
     t.pos_base = POS_BASE;
     t.state_addr = STATE_ADDR;
@@ -430,7 +430,7 @@ static int32_t run_marb(void)
     struct sis_marbfree t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.tab_addr = V_TAB;
     return sis_marbfree(&t);
 }
@@ -459,7 +459,7 @@ static int32_t run_mmatch(void)
     struct sis_marbmatch t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.rec_addr = M_REC;
     t.base_addr = V_BASE;
     return sis_marbmatch(&t);
@@ -943,7 +943,7 @@ static void run_place(int c1, int c2, int full)
     struct sis_marbplace t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.lvl_tab = P_LVL;
     t.lvl_idx = P_LIDX;
     t.free_tab = V_TAB;
@@ -1075,7 +1075,7 @@ static void run_plant(uint32_t ptr)
     struct sis_plantrec t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.ptr_addr = ptr;
     t.ftab_addr = F_TAB;
     /* req/cnt/q/t1 were wired here; sis_recctl reads all four out of
@@ -1426,7 +1426,7 @@ static void run_mtbl(void)
     struct sis_tablecopy t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.tab_addr = M_TAB;
     t.base_addr = M_SRC;
     /* No `.tail`: its callee reads both addresses from the map. */
@@ -1458,7 +1458,7 @@ static void run_recclr(void)
     struct sis_recclr t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.base_addr = N_REC;
     /* `.q_addr` and `.t1_addr` left struct sis_recclr with
      * sis_unqueue's arguments; it reaches both cells itself. */
@@ -1612,7 +1612,7 @@ static void run_armreset(void)
     struct sis_armreset t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.f0ba = A_F0BA;
     t.f096 = A_F096;
     t.f07a = A_F07A;
@@ -1820,12 +1820,11 @@ static void fill_12fd0(struct sis_12fd0 *t2, struct sis_13068 *drive)
     /* The six cells went with `mem`: the routine reaches the level
      * word, the slot base and count, the drive base and the two flags
      * absolutely. Only the port structs are staged here now. */
-    t.plant.mem = mem_image;
+    sis_host_image = mem_image;
     t.plant.ptr_addr = G_PTR;
     t.plant.ftab_addr = F_TAB;
     /* plant's four recctl cells were wired here; the routine reads
      * them out of the map now. */
-    t.copy.mem = mem_image;
     t.copy.dst_addr = H_COPY_DST;
     t.copy.src_addr = H_COPY_SRC;
     t.copy.count = 66u;
@@ -1886,7 +1885,7 @@ static void run_seed(int32_t param)
     struct sis_curseed t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.b0_addr = E_B0;
     t.ae_addr = E_AE;
     t.c402_addr = E_C402;
@@ -1943,7 +1942,7 @@ static void run_copy(void)
     struct sis_wordcopy t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.dst_addr = W_DST;
     t.src_addr = W_SRC;
     t.count = W_N;
@@ -2305,7 +2304,7 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     struct sis_144e4 t;
 
     memset(&t, 0, sizeof t);
-    t.marb.mem = mem_image;
+    sis_host_image = mem_image;
     t.marb.lvl_tab = P_LVL;
     t.marb.lvl_idx = Q_LVL;
     t.marb.free_tab = V_TAB;
@@ -2346,7 +2345,7 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.seed.randcell = Q_GRAND;
     /* No `.foe`: sis_18ffa never read that member. */
     t.seed.spawn = q_spn_s;
-    t.clear.mem = mem_image;
+    sis_host_image = mem_image;
     t.clear.base_addr = N_REC;
     t.qpush_qc = Q_QPUSH;
     t.qpush_cap = Q_QPUSHQ + 7u;
@@ -2511,17 +2510,15 @@ static void base_rleaves(void)
     fill_144e4(&r_trans, 1);
     fill_12fd0(&r_helper, &r_drive);
     fill_setup(&r_setup);
-    r_arm.mem = mem_image;
+    sis_host_image = mem_image;
     r_arm.f0ba = RP_SCRATCH;
     r_arm.f096 = RP_SCRATCH;
     r_arm.f07a = RP_SCRATCH;
     r_arm.f006 = RP_SCRATCH;
     r_arm.effe = RP_SCRATCH;
     r_arm.f016 = RP_SCRATCH;
-    r_wcopy.mem = mem_image;
     r_wcopy.dst_addr = RP_SCRATCH;
     r_wcopy.src_addr = RP_SCRATCH;
-    r_cur.mem = mem_image;
     r_cur.b0_addr = RP_SCRATCH;
     r_cur.ae_addr = RP_SCRATCH + 2u;
     r_cur.c402_addr = RP_SCRATCH + 4u;
@@ -5380,7 +5377,7 @@ int main(void)
         t.stage = &tb_stage;
         memset(&svc, 0, sizeof svc);
         memset(&e, 0, sizeof e);
-        e.mem = mem_image;
+        sis_host_image = mem_image;
         e.cell = TB_DESC + 8u;
         e.tb = &t;
         e.svc = &svc;

@@ -111,11 +111,9 @@ struct sis_121b8_decline sis_board_shell_declined;
  * closure board_19baa already carries, so one transcription
  * serves both and a correction to either reaches both. */
 const struct sis_158cc board_158cc = {
-    .mem = 0x00000000u,
     /* No `.marb`: $158CE's $4009A4 is sis_marbrec, and the walk reaches
      * its two records rather than being handed the base. */
     .mv = {
-        .mem = 0x00000000u,
         .wbase = 0x400018u,  /* $18444 walks the PLAYER slots */
         /* A VALUE where the ROM reads w($400396). The struct
          * takes a count rather than a cell, so a one-player
@@ -198,7 +196,6 @@ static const struct sis_150d0 board_foepack = {
  * now; there is no pointer to wire, nothing optional, and nothing to
  * count. */
 const struct sis_foestep board_foestep = {
-    .mem = 0x00000000u,
     .eff6 = 0x1EFF6u,   /* four target pointers */
     .slots = 0x400018u, /* harvest: the player table */
     .count = 0x400396u, /* harvest */
@@ -257,7 +254,6 @@ struct sis_251de_calls sis_board_251de_calls;
  * The award tables are the ones board_19baa's kill block
  * already names. */
 const struct sis_251de board_251de = {
-    .mem = 0x00000000u,
     .slots = 0x400018u,   /* harvest */
     .nplay = 0x400396u,   /* harvest */
     .level = 0x400394u,   /* harvest */
@@ -310,7 +306,6 @@ struct sis_13ee6_calls sis_board_scroll_calls;
  * shorter than the mask implies. Nothing here reaches it; a
  * caller that does wants that settled first. */
 static const struct sis_tilemem board_tiles = {
-    .mem = 0x00000000u,
     .tilebit = 0x0800E4u,
     .penbase = 0x02BE18u,
     .tA = (const uint8_t *)0x02499Au,

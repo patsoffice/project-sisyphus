@@ -2892,7 +2892,7 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
     mem[J_HIBLK + 30u] = firstheld != 0 ? 0x11 : 0;
 
     memset(&jarms, 0, sizeof jarms);
-    jarms.mem = mem;
+    sis_host_image = mem;
     jarms.f0ba = J_ARMS;
     jarms.f096 = J_ARMS + 0x300u;
     jarms.f07a = J_ARMS + 0x500u;
@@ -3015,7 +3015,7 @@ static void t_1a236(void)
     pq.tilebase = A_TILEBIT;
     pq.penbase = A_PENBASE;
     memset(&cp, 0, sizeof cp);
-    cp.mem = mem;
+    sis_host_image = mem;
     cp.tab_addr = A_CTAB;
     cp.base_addr = A_CBASE;
     /* No `.tail`: its callee reads both addresses from the map now, so
@@ -3113,7 +3113,7 @@ static void t_10fce(void)
     memset(mem, 0, MEM_BYTES);
     memset(&fstep, 0, sizeof fstep);
     memset(&ftick, 0, sizeof ftick);
-    fstep.mem = mem;
+    sis_host_image = mem;
     ftick.step = &fstep;
     memset(&mpend, 0, sizeof mpend);
     memset(&marb, 0, sizeof marb);
@@ -3132,7 +3132,7 @@ static void t_10fce(void)
     /* .mem IS NOT OPTIONAL ANY MORE. The dispatcher takes the slot
      * first now, so the base rides in the context and is read
      * before the status byte that lets it skip. */
-    marb.mem = mem;
+    sis_host_image = mem;
     fce.marb = &marb;
     fce.pub = &pub;
     fce.helper = &helper;
@@ -3212,7 +3212,7 @@ static void t_10fce(void)
          * count and the record base absolutely, and its last field -
          * the `foe` pointer - went when sis_facing stopped needing a
          * context. So there is nothing to stage and no `.recs`. */
-        wave.mem = mem;
+        sis_host_image = mem;
         fce.wave = &wave;
 
         mpend.n = 0;
@@ -4075,7 +4075,7 @@ static void t_1a286(void)
 
     memset(&rblit, 0, sizeof rblit);
     memset(&rcopy, 0, sizeof rcopy);
-    rcopy.mem = mem;
+    sis_host_image = mem;
     rcopy.tab_addr = 0x0D00u;
     rcopy.base_addr = 0x0E00u;
 

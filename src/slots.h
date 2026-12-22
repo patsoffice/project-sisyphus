@@ -48,9 +48,9 @@ struct sis_accessreq;
 /* Mover work context: work-RAM slot base and count, the live
  * count seed, the waypoint table, the rescale table, the
  * accum flag byte, and the player-slot gate. All addresses
- * are mem offsets (FUN_00015e24, FUN_00015db6, FUN_000182ba). */
+ * are absolute (FUN_00015e24, FUN_00015db6, FUN_000182ba). */
 struct sis_mover {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t wbase;
     uint16_t nslots;
     uint8_t cslots;
@@ -109,7 +109,7 @@ struct sis_121b8_decline {
  * first would read as $0 against the record in an A/B row. That still
  * holds for `mem`, which is why it is the one address left. */
 struct sis_158cc {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     struct sis_mover mv;
     const struct sis_respawn *rsp;
     const struct sis_121b8 *shell;
@@ -153,9 +153,9 @@ void sis_stamp_slots(const struct sis_slot_bank *banks, size_t n);
  * otherwise, then flag the per-index table byte and write
  * the tail cells (a4 to 0xFF, ba/e0 to 0, the w10 long to
  * 0, e8 to 1, the opt & 0x30 bits into mode, c54/c56/c58
- * to 0). All addresses are mem offsets. */
+ * to 0). Every address is absolute. */
 struct sis_slotreset {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t slot_base;
     uint32_t count_addr;
     uint32_t tab_base;
@@ -180,9 +180,9 @@ void sis_slotreset(void);
 
 /* Word-table copy (FUN_00011AC2): copy count words from src
  * to dst, ascending (MOVE.W post-increment pair with DBF).
- * All addresses are mem offsets. */
+ * Every address is absolute. */
 struct sis_wordcopy {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t dst_addr;
     uint32_t src_addr;
     unsigned int count;
@@ -196,9 +196,9 @@ void sis_wordcopy(const struct sis_wordcopy *t);
  * display words from the other page with pen packing
  * (param * $20 low bits, $C000 bits kept), stopping when
  * the index matches the $A02180 word. Cursors advance past
- * every entry written. All addresses are mem offsets. */
+ * every entry written. Every address is absolute. */
 struct sis_curseed {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t b0_addr;
     uint32_t ae_addr;
     uint32_t c402_addr;
@@ -209,20 +209,20 @@ struct sis_curseed {
     int32_t param;
 };
 
-void sis_curseed(struct sis_curseed *t);
+void sis_curseed(const struct sis_curseed *t);
 
 /* First-free record scan (FUN_00012D6E): return the first of
  * 25 table longs whose +0x18 byte is clear, or -1 when none
- * is. All addresses are mem offsets. */
+ * is. Every address is absolute. */
 int32_t sis_freescan(uint32_t tab_addr);
 
 /* Marble free-slot scan (FUN_0001599A): return the last of
  * 2 table longs whose +0x18 byte is clear, or -1 when none
  * is. The ROM table holds the two stride-$7C marble slots,
  * and a later clear entry overwrites an earlier one. All
- * addresses are mem offsets. */
+ * addresses are absolute. */
 struct sis_marbfree {
-    const uint8_t *mem;
+    /* No `mem`: the table and the records it names are absolute. */
     uint32_t tab_addr;
 };
 
@@ -233,9 +233,9 @@ int32_t sis_marbfree(const struct sis_marbfree *t);
  * (+0x18 nonzero) record holds the caller +0x2 long at
  * +0x72, else 0. The ROM walks the pair with a BNE
  * counter, returning early on a hit. All addresses are
- * mem offsets. */
+ * absolute addresses. */
 struct sis_marbmatch {
-    const uint8_t *mem;
+    /* No `mem`: both addresses below are absolute. */
     uint32_t rec_addr;
     uint32_t base_addr;
 };
@@ -246,7 +246,7 @@ int32_t sis_marbmatch(const struct sis_marbmatch *t);
  * 4 table longs whose +0x18 byte is clear, or -1 when none
  * is. The ROM table holds the four stride-$60 foe slots at
  * $401302, and a later clear entry overwrites an earlier
- * one. All addresses are mem offsets. */
+ * one. Every address is absolute. */
 struct sis_foefree {
     /* No `mem`: the table and the records it names are absolute. */
     uint32_t tab_addr;
@@ -258,7 +258,7 @@ int32_t sis_foefree(const struct sis_foefree *t);
  * records at base, reporting 1 when a live (+0x18 nonzero)
  * record holds the caller +0x2 long at +0x4E, else 0. The
  * ROM walks the records with a BNE counter, returning
- * early on a hit. All addresses are mem offsets. */
+ * early on a hit. Every address is absolute. */
 struct sis_foeheld {
     /* No `mem`: both addresses below are absolute. */
     uint32_t rec_addr;
@@ -272,7 +272,7 @@ int32_t sis_foeheld(const struct sis_foeheld *t);
  * live (+0x18 nonzero) record holds the caller +0x2 long
  * at +0x30, else 0. The ROM walks the records with a BNE
  * counter, returning early on a hit. All addresses are
- * mem offsets. */
+ * absolute addresses. */
 struct sis_acidheld {
     /* No `mem`: both addresses below are absolute. */
     uint32_t rec_addr;
@@ -283,7 +283,7 @@ int32_t sis_acidheld(const struct sis_acidheld *t);
 
 /* Acid mover (FUN_0001D1EC): advance the slot target
  * record when the slot tile matches its head bytes, then
- * run the acid stepper. All addresses are mem offsets. */
+ * run the acid stepper. Every address is absolute. */
 /* `struct sis_acidmove` HELD FOUR FIELDS AND IS GONE, every one of them
  * a callee's own: `mem` was ours, `slot` is the argument $1D1EE reads
  * from $8(A7), and `base` and `cnt_addr` are SIS_SLOTS_ADDR and
@@ -308,7 +308,7 @@ int32_t sis_acidfree(const struct sis_acidfree *t);
  * toward its target record, stamp the direction frame,
  * link the follow cell, and flag a player-slot index
  * match. The axis priority flips on a nonzero x velocity.
- * All addresses are mem offsets. */
+ * Every address is absolute. */
 /* Gone with struct sis_acidmove, and for the same reasons - these were
  * the four fields sis_acidmove copied across to stage this call. */
 void sis_acidstep(struct sis_acid_rec *rec);
@@ -396,8 +396,10 @@ void sis_acidall(void);
  * sis_rand of 2, biased by the group, indexing `snd_hi` when
  * the record's +0x0E word is under -$17 or over $E0 and
  * `snd_lo` otherwise. */
-/* `mem` IS A FORWARDING HANDLE for sis_unqueue alone; the gate, the arm
- * byte and the record base went absolute with the record typing.
+/* NO `mem`. It was a forwarding handle for sis_unqueue alone, and
+ * sis_unqueue reads absolutely too - so there was nothing left to
+ * forward. The gate, the arm byte and the record base went absolute
+ * with the record typing.
  *
  * `play` IS THE SOUND CALL, and it exists because the ROM MAKES ONE:
  * $18452 loads $158AC into A3 and the wave driver jsr's it, and on a
@@ -419,7 +421,7 @@ void sis_acidall(void);
  * is exactly what it was. A varying callee by pointer is how `sight`
  * and `foe` already ride. */
 struct sis_1844a {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     int32_t (*play)(int32_t id);
     uint32_t idtab;    /* $242F6, for ids under $18 */
     uint32_t ptr764;   /* $400764, names the table for the rest */
@@ -473,9 +475,9 @@ void sis_28232(const struct sis_28232 *t);
  * from the table, or do nothing when none is clear; plant it
  * through sub 0 with the caller pointer. The D0 residue is
  * dead at the only caller, so like sis_recctl this is void.
- * All addresses are mem offsets. */
+ * Every address is absolute. */
 struct sis_plantrec {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t ptr_addr;
     uint32_t ftab_addr;
     /* req, cnt, q and t1 were fields here, copied into a struct for
@@ -509,7 +511,7 @@ void sis_tabtail(void);
 /* Level-table copy (FUN_00026B2A): copy $C3 words from the
  * level slice through the pointer table, ascending, then
  * run the fixed table tail. The slice is the base plus
- * level * $186; both addresses are mem offsets. */
+ * level * $186; both addresses are absolute. */
 /* ONE ARGUMENT, WHICH IS THE ROM'S OWN. Both tables are
  * instruction literals inside $26B2A, which the map names
  * SIS_LVLSLICE_ADDR and SIS_LVLTAB_ADDR, so the level is all a
@@ -524,20 +526,20 @@ void sis_lvltable(int32_t level);
  * then run the fixed table tail. Both addresses are mem
  * offsets. */
 struct sis_tablecopy {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t tab_addr;
     uint32_t base_addr;
     /* No `tail`: sis_tabtail reads its two addresses from the map. */
 };
 
-void sis_tablecopy(struct sis_tablecopy *t);
+void sis_tablecopy(const struct sis_tablecopy *t);
 
 /* Record clearer (FUN_000190EE): over the 9 stride-$28
  * records at base, clear +0x18 and unqueue the (+0x25,
  * +0x19) entry through the queue and entry tables. All
- * addresses are mem offsets. */
+ * addresses are absolute. */
 struct sis_recclr {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t base_addr;
     /* `q_addr` and `t1_addr` STOOD HERE and are gone with sis_unqueue's
      * arguments: $18F52 and $18F70 load $4003BC and $1F0E2 as
@@ -615,7 +617,7 @@ struct sis_3a08_call {
  * fourth. The last three arrive as the low words of longs in
  * the ROM, so a high half is dropped before the extension. */
 struct sis_28e00 {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t cell;   /* $400436 */
     const struct sis_textblit *tb;
     struct sis_3a08_call *svc;
@@ -668,7 +670,7 @@ int sis_13ade(uint32_t rec);
  * the rest interpolate. A SKIPPED particle still advances the
  * offset table by two, which is the easy thing to drop. */
 struct sis_13d38 {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t offs;   /* $1EF32, shared with the ring */
     uint32_t ptrs;   /* $1F016, the slot pointer table */
 };
@@ -730,7 +732,7 @@ void sis_180be(void);
  * multiple of four, and $FB is 3 mod 4, so a model without it
  * could never answer 1 while the board does. */
 struct sis_1ace0 {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t window;    /* $080000 */
     uint32_t bankstep;  /* 0 on hardware, $2000 laid out flat */
     /* `watchdog` STOOD HERE. The two writes it fed are watchdog kicks
@@ -787,7 +789,7 @@ int sis_1ace0(const struct sis_1ace0 *t);
  * host fixture and read by nothing. A field no code reads is a field
  * a reader has to disprove. */
 struct sis_1815a {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t ptr;      /* $400446, the script cursor */
     uint32_t timer;    /* $40075A */
     uint32_t sndtab;   /* $242AA */
@@ -904,7 +906,7 @@ struct sis_253ec_calls {
 };
 
 struct sis_253ec {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t snd_dis;    /* $158AC's disable word */
     uint32_t snd_latch;
     uint32_t lvl;        /* $15884's level byte */
@@ -935,7 +937,7 @@ struct sis_17934;
 struct sis_respawn;
 
 struct sis_251de {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t slots;    /* $400018, stride $E2 */
     uint32_t nplay;    /* $400396 */
     uint32_t level;    /* $400394 */
@@ -987,7 +989,7 @@ void sis_251de(const struct sis_251de *t);
  * The step is at most one tile, and writing it back CLEARS THE
  * LOW HALF of each position long. */
 struct sis_176d2 {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t tab;   /* $401482, stride $42 */
 };
 
@@ -1216,7 +1218,7 @@ void sis_accum(struct sis_player_rec *slot, int32_t delta, uint32_t flag);
 /* Velocity rescale: weighted speed through the 1EEF8 two-word
  * window onto `score_acc` (primary slots only, minus 0xA0 past it
  * with an accum(10)), then clamp the head's velocity pair toward
- * thresh (FUN_000261bc). Table address and flag are mem offsets. */
+ * thresh (FUN_000261bc). The table address and the flag are both absolute. */
 void sis_rescale(struct sis_rec_head *slot, uint32_t eef8,
                  int primary, uint32_t thresh, uint32_t flag);
 
@@ -1501,7 +1503,7 @@ void sis_bounce(struct sis_rec_head *slot);
  * slot mode, movement direction, and nearby waypoint target,
  * then mirror it to +0x58 and set the step flags. The ROM
  * addresses land in +0x58/+0x5C as table pointers; the
- * waypoint bytes are read through mem (FUN_00015460). */
+ * waypoint bytes are read absolutely (FUN_00015460). */
 /* `mem` IS GONE and the record is typed: the base was read in two
  * places only, both of them through way_head, where the pointer is
  * absolute on a board. See slots.c for the citations. */
@@ -1526,7 +1528,7 @@ void sis_seqstep(struct sis_actor_rec *rec);
  * of reach. They are separate fields here so a fixture can stage
  * them apart; diff_15670.rhai pins the board's arrangement. */
 struct sis_foetarget {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t rec;    /* the foe slot choosing a target */
     uint32_t slots;  /* $400018, player slots on a $E2 stride */
     uint32_t count;  /* $400396 */
@@ -1561,7 +1563,7 @@ void sis_foetarget(const struct sis_foetarget *t);
  * `eff6` is the $1EFF6 table of target pointers that +0x56
  * indexes, and `lvl` the word sis_diesound compares. */
 struct sis_foestep {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t eff6;    /* $1EFF6, four target pointers */
     uint32_t slots;   /* $400018, for the target scan */
     uint32_t count;   /* $400396 */
@@ -1787,7 +1789,7 @@ void sis_recctl(uint32_t rec, int32_t sub, uint32_t ptr);
  * holding its pointer, plant it through sub 0 (four
  * records through the rand-indexed sub-table when its
  * pointer is null), then unplant stale drive records
- * through sub 1. All addresses are mem offsets. */
+ * through sub 1. Every address is absolute. */
 
 /* THE CLASS PAIR IS AN ARGUMENT, as it is for sis_marbplace and
  * sis_foeplace: $12DFE and $12E02 take it off the stack. */
@@ -1934,7 +1936,7 @@ void sis_spawnrec(int a, int b, const struct sis_spawn *t);
  * class pair with no live holder, plant the free marble
  * slot (position, mode, publish, ground, scroll, spawn),
  * then kill-sweep the stale marble records. All addresses are
- * mem offsets.
+ * absolute addresses.
  *
  * `hi_addr` AND `lo_addr` ARE GONE, and the note that stood here - "the
  * publish cells hi/lo alias rsp g696/g698: stage them at the same
@@ -1943,7 +1945,7 @@ void sis_spawnrec(int a, int b, const struct sis_spawn *t);
  * context already points are two literals, $400696 and $400698, and
  * this routine already called three ports that read them that way. */
 struct sis_marbplace {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t lvl_tab;
     uint32_t lvl_idx;
     uint32_t free_tab;
@@ -1985,9 +1987,10 @@ void sis_holes(struct sis_player_rec *rec);
  * derive the position from the level table, publish, ground,
  * clear the work fields, rebuild the windrose, scroll, orient,
  * gate, spawn the object record, and set the mode flags from
- * state. All addresses are offsets into mem. */
+ * state. Every address below is absolute. */
 struct sis_setup {
-    uint8_t *mem;
+    /* No `mem`: the slot array, the position table and the two words
+     * are all reached through SIS_AT. */
     uint32_t slot_base;
     uint32_t pos_base;
     uint32_t state_addr;
@@ -2018,7 +2021,7 @@ void sis_setup(struct sis_setup *t);
  * cartridge values being $4019F8, $401890, $401482, $401302,
  * $4009A4 and $400A9C. */
 struct sis_armreset {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t f0ba;
     uint32_t f096;
     uint32_t f07a;

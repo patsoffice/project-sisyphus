@@ -244,7 +244,6 @@ static struct bios_vmode board_vmode;
 static const struct sis_13068 board_drive = BOARD_DRIVE;
 
 static const struct sis_armreset board_arms = {
-    .mem = SIS_MEM,
     /* The six arm-record arrays, contiguous and in the order
      * $10392 walks them. */
     .f0ba = 0x4019F8u,
@@ -714,11 +713,10 @@ static const struct sis_spawn board_spawn = {
 /* $1844A's wave driver, gated on $400394 holding 3. The 36
  * stride-$10 records at $401650 are the same ones the hitbox
  * tables above read at +4 and +6. */
-/* No `.gate`, `.arm` or `.recs`: the level word, the arm byte and the
- * 36 row records are reached absolutely now. `.mem` stays for
- * sis_unqueue, and `.pack` is gone with struct sis_18972. */
+/* No `.gate`, `.arm`, `.recs` or `.mem`: the level word, the arm byte,
+ * the 36 row records and everything sis_unqueue touches are reached
+ * absolutely now. `.pack` is gone with struct sis_18972. */
 static const struct sis_1844a board_wave = {
-    .mem = SIS_MEM,
     .idtab = 0x242F6u,
     .ptr764 = 0x400764u,
     .seq0 = 0x21342u,
@@ -780,9 +778,9 @@ static const struct sis_12fd0 board_helper = {
      * all four out of the map now, and so do the SIX this closure
      * carried above them: the level word, B_SLOTS, B_F396, the drive
      * base, and the two flags. `mem` went with them. */
-    .plant = {SIS_MEM, 0x1D854u, 0x1F016u},
+    .plant = {0x1D854u, 0x1F016u},
     /* $11AC2's dbf runs its $41 immediate one past, so $42. */
-    .copy = {SIS_MEM, 0x40076Eu, 0x1D370u, 0x42u},
+    .copy = {0x40076Eu, 0x1D370u, 0x42u},
     .drive = &board_drive,
     .declined = &sis_board_drive_declined
 };
@@ -1353,7 +1351,6 @@ static void board_selftest_select(int bank)
  * one address range and `select` is what moves between them. A host
  * fixture is the other way round - see struct sis_1ace0. */
 static const struct sis_1ace0 board_selftest = {
-    .mem = SIS_MEM,
     .window = 0x080000u,
     .bankstep = 0u,
     .select = board_selftest_select
