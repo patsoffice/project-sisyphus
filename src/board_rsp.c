@@ -195,8 +195,8 @@ static const struct sis_150d0 board_foepack = {
 const struct sis_foestep board_foestep = {
     .slots = SIS_SLOTS_ADDR, /* harvest: the player table */
     .count = SIS_NSLOTS_ADDR, /* harvest */
-    .avail = 0x400397u, /* the byte beside it */
-    .foes = 0x401302u,  /* harvest, and $1493C's own literal */
+    .avail = SIS_NSLOTS_ADDR + 0x1u, /* the byte beside it */
+    .foes = SIS_CELLS_ADDR + 0x866u,  /* harvest, and $1493C's own literal */
     .sdis = SIS_SND_DISABLE_ADDR,  /* $158B0 disable word */
     .slatch = SIS_SND_LATCH_ADDR, /* stand-in */
     .lvl = SIS_LEVEL_ADDR,
@@ -263,8 +263,8 @@ const struct sis_251de board_251de = {
      * in the ROM's instruction stream and cannot resolve an
      * expression with a call in it, so naming them here would trade a
      * cross-check against $252CE and $252C8 for a label. */
-    .g696 = 0x400696u,          /* $252CE  pub.tile_x */
-    .g698 = 0x400698u,          /* $252C8  pub.tile_y */
+    .g696 = SIS_DISPBLOCK_ADDR + 0x2Cu, /* pub.tile_x */          /* $252CE  pub.tile_x */
+    .g698 = SIS_DISPBLOCK_ADDR + 0x2Eu, /* pub.tile_y */          /* $252C8  pub.tile_y */
     .f472 = SIS_RESPAWN_ATTR_ADDR,    /* $252E8 */
     .snd_dis = SIS_SND_DISABLE_ADDR,
     .snd_latch = SIS_SND_LATCH_ADDR,
@@ -357,14 +357,14 @@ static const struct sis_accessword board_scrollbank = {
  * a request rather than reading a counter: with the decode wired
  * there is no decline left to count. */
 const struct sis_13ee6 board_13ee6 = {
-    .step = 0x40000Au,
+    .step = SIS_RAM_006_ADDR + 0x4u,
     .dir = 0x400004u,
     .pendw = 0x40000Cu,
     .scroll = 0x400000u,
     .total = 0x40097Cu,
     .h97e = SIS_H97E_ADDR, /* the same cell as `total`, by design */
     .gate = SIS_RAM_010_ADDR,
-    .armed = 0x400008u,
+    .armed = SIS_RAM_006_ADDR + 0x2u,
     .rowreq = SIS_RAM_006_ADDR,
     .state = SIS_LEVEL_ADDR,
     .nplay = SIS_NSLOTS_ADDR,
@@ -376,9 +376,9 @@ const struct sis_13ee6 board_13ee6 = {
      * base, which would widen a uint8_t* and trip -Wcast-align.
      * Must name the same row as `rowbuf` above. */
     .rowbufp = (uint16_t *)0x400706u,
-    .cur974 = 0x400974u,
-    .cur978 = 0x400978u,
-    .hdr = 0x02BE14u,
+    .cur974 = SIS_PUBREQ_CELLS_ADDR + 0x4u,
+    .cur978 = SIS_PUBREQ_CELLS_ADDR + 0x8u,
+    .hdr = SIS_LEVEL_DIR_ADDR + 0x14u,
     .bits = SIS_TILE_BITS_ADDR,
     .pens = SIS_TILE_PENS_ADDR,
     .vram = SIS_PLAYFIELD_ADDR,

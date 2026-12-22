@@ -99,7 +99,7 @@ const struct sis_respawn sis_board_respawn = {
     .ed0a = SIS_RSHIFT_ADDR, /* $1CB40 */
     .eb3a = SIS_RWINDOW_ADDR, /* $1CB30 */
     /* $1CB50 folds +$2C off ed0a; no C reader. */
-    .ed36 = 0x1ED36u,
+    .ed36 = SIS_RSHIFT_ADDR + 0x2Cu,
     .ed62 = SIS_RBIAS_ADDR, /* $1CACA */
     .t76e = SIS_RLINKS_ADDR, /* $1CBC4 */
     .stp0 = SIS_RSTEP0_ADDR, /* $1CAF4 base table */
@@ -122,7 +122,7 @@ const struct sis_respawn sis_board_respawn = {
         SIS_DISP_AT(pub.sub_x), /* $1CCE0 muls; +2 is $4006A0 */
     .idx = SIS_PROX_IDX_ADDR, /* $17CC8 diff_prox */
     .r2b = SIS_MARBREC_ADDR, /* $17DB8 marble records */
-    .r3b = 0x401302u, /* $17E8C foe records */
+    .r3b = SIS_CELLS_ADDR + 0x866u, /* $17E8C foe records */
     .nslots = SIS_NSLOTS_ADDR, /* $17DAE count word */
     /* `.kill` STOOD HERE WITH SEVEN WIRED ADDRESSES and is gone, one
      * field at a time rather than all at once. `.clear` and `.grant`
@@ -136,7 +136,7 @@ const struct sis_respawn sis_board_respawn = {
             .flags = 0x40076Au, /* $1396E once-flags */
             .timer = 0x400768u, /* $13A0C entry timer */
             .rec = SIS_CELLS_ADDR, /* $13A1C 25 stride-$56 */
-            .rstab = 0x1EF42u, /* $13A6E class sound table */
+            .rstab = SIS_RINGOFFS_ADDR + 0x10u, /* $13A6E class sound table */
             .scr0b = 0x1D766u, /* $13A48 flavor $0B */
             .scr0d = 0x1D7ACu, /* $13A58 flavor $0D */
             .script = {.rom0 = 0x20C14u, /* $12954 anim base */
@@ -149,10 +149,10 @@ const struct sis_respawn sis_board_respawn = {
                        .stab = 0x1EF5Au, /* $12D1C opcode $12 */
                        .w44a = SIS_DRIVE_CURSORS_ADDR, /* $129F0 flavor-3 */
                        .w456 = SIS_DRIVE_COUNTS_ADDR, /* $129FA */
-                       .w44e = 0x40044Eu, /* $12A02 */
-                       .w458 = 0x400458u, /* $12A0C */
-                       .w452 = 0x400452u, /* $12A14 */
-                       .w45a = 0x40045Au, /* $12A1E */
+                       .w44e = SIS_DRIVE_CURSORS_ADDR + 0x4u, /* $12A02 */
+                       .w458 = SIS_DRIVE_COUNTS_ADDR + 0x2u, /* $12A0C */
+                       .w452 = SIS_DRIVE_CURSORS_ADDR + 0x8u, /* $12A14 */
+                       .w45a = SIS_DRIVE_COUNTS_ADDR + 0x4u, /* $12A1E */
                        /* .pub HELD NINE ADDRESSES AND IS GONE. Every
                         * one was a fact about the board, which is why
                         * board.h's BOARD_PUBREQ carried the same nine
@@ -174,7 +174,7 @@ const struct sis_respawn sis_board_respawn = {
                     .t9 = 0x2442Au, /* $1877E */
                     .t11 = 0x2444Eu, /* $18798 */
                     .t9b = 0x243F6u, /* $187B8 */
-                    .rec = 0x401650u, /* $18714/$187D0 36x$10 */
+                    .rec = SIS_CELLS_ADDR + 0xBB4u, /* $18714/$187D0 36x$10 */
                     .q = SIS_DLIST_ADDR, /* $18F52 */
                     .t1 = SIS_IDMAP_ADDR, /* $18F70 */
                     /* `.disp` went with sis_pubrec's argument. */
