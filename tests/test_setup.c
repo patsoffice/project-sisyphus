@@ -2607,7 +2607,7 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
     for (k = 0; k < 6u; k++)
         put16(mem_image, L_BASE + k * L_ST, (uint16_t)(0xA000u + k));
     memset(tp, 0, sizeof *tp);
-    tp->mem = mem_image;
+    sis_host_image = mem_image;
     tp->at.w394 = RP_W394;
     tp->at.w396 = RP_W396;
     tp->at.w390 = RP_W390;
@@ -2745,7 +2745,7 @@ static int run_cont(uint16_t count, uint8_t e0, uint8_t a4)
     r_dereg.er.adv = BE_ADV;
     r_dereg.er.limit = BE_LIMIT;
     memset(tp, 0, sizeof *tp);
-    tp->mem = mem_image;
+    sis_host_image = mem_image;
     tp->w396 = RP_W396;
     tp->w390 = RP_W390;
     tp->e0 = RC_E0;
@@ -2826,7 +2826,7 @@ static void run_tail(uint16_t menu, uint16_t count, uint8_t live0,
     base_rleaves();
     base_tail(menu, count, live0, live1);
     memset(tp, 0, sizeof *tp);
-    tp->mem = mem_image;
+    sis_host_image = mem_image;
     tp->w394 = RP_W394;
     tp->w396 = RP_W396;
     tp->f3f0 = RT_F3F0;
@@ -2945,7 +2945,7 @@ static void run_text(uint16_t menu, uint16_t count, int8_t bonus,
     r_dereg.er.adv = BE_ADV;
     r_dereg.er.limit = BE_LIMIT;
     memset(&rx, 0, sizeof rx);
-    rx.mem = mem_image;
+    sis_host_image = mem_image;
     rx.w394 = RP_W394;
     rx.w396 = RP_W396;
     rx.w390 = RP_W390;
@@ -3115,7 +3115,7 @@ static int run_offer(uint16_t menu, uint16_t count, uint8_t f398,
     ro_bios.stamp = BS_STAMP;
     ro_bios.flags = BS_FLAGS;
     memset(&ro, 0, sizeof ro);
-    ro.mem = mem_image;
+    sis_host_image = mem_image;
     ro.w394 = RP_W394;
     ro.w396 = RP_W396;
     ro.w390 = RP_W390;
@@ -3200,7 +3200,7 @@ static void run_10504(uint16_t master)
     ro_live_bit = 2;
     ro_exit_at = 1;
     memset(&re, 0, sizeof re);
-    re.mem = mem_image;
+    sis_host_image = mem_image;
     re.w390 = RP_W390;
     re.w082 = RO_W082;
     re.prep = &rp_ctx;

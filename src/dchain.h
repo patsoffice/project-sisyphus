@@ -4,7 +4,7 @@
  * the spawner-sight worker, and the per-frame display
  * worker.
  *
- * Table addresses ride in the structs as mem offsets,
+ * Table addresses ride in the structs as absolute addresses,
  * matching the sibling ports: tests use fixture offsets
  * while the live game passes absolute addresses. Nothing
  * in this chain touches the Slapstic window or playfield
@@ -112,8 +112,8 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t);
  * set and plant it once, then run the word copy when its
  * flag is set, then run the 25-entry drive table. The
  * struct lives here so the linker keeps one object for
- * the driver and its only setup caller. All addresses are
- * mem offsets. */
+ * the driver and its only setup caller. Every address is
+ * absolute. */
 /* A null `drive` DECLINES the 25-entry drive loop and counts the
  * records it would have driven, rather than dereferencing it.
  * `declined` is then REQUIRED: a context with neither is a null

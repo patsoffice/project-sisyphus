@@ -73,7 +73,7 @@ struct sis_round_banners {
 
 /* Everything the leaves need, gathered once. */
 struct sis_round_prep {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     struct sis_round_cells at;
     struct sis_round_banners banner;
     /* $10504's own frame pacing, through $28DEA. */
@@ -129,7 +129,7 @@ void sis_round_prep(const struct sis_round_prep *t);
  * $2800 and $2C00, the column table $1D362 and the arm table
  * $1EFF6. */
 struct sis_round_cont {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t w396;    /* $400396, the player-count word */
     uint32_t w390;    /* $400390, the master word sis_delay watches */
     uint32_t e0;      /* $4003E0, which must hold 2 */
@@ -166,7 +166,7 @@ int sis_round_continue(const struct sis_round_cont *t);
  * On the cartridge the jingle table is $1EF3A, indexed by the
  * menu word. */
 struct sis_round_tail {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t w394;    /* $400394, the menu/level word */
     uint32_t w396;    /* $400396, the player-count word */
     uint32_t f3f0;    /* $4003F0, the frame counter */
@@ -205,7 +205,7 @@ void sis_round_tail(const struct sis_round_tail *t);
  * tables $1F11E and $1F136, the bonus tables $1F16C and $1F174,
  * and the arm table $1EFF6. */
 struct sis_round_text {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t w394;    /* $400394, the menu/level word */
     uint32_t w396;    /* $400396, the player-count word */
     uint32_t w390;    /* $400390, the master word sis_delay watches */
@@ -261,7 +261,7 @@ struct sis_cont_strings {
 };
 
 struct sis_round_offer {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t w394;    /* $400394, the menu/level word */
     uint32_t w396;    /* $400396, the player-count word */
     uint32_t w390;    /* $400390, the master word */
@@ -303,7 +303,7 @@ int sis_round_offer(const struct sis_round_offer *t);
  * and falls into the offer at $10AC8, past that store. Every
  * path ends in the tail. */
 struct sis_10504 {
-    uint8_t *mem;
+    /* No `mem`: every address below is absolute. */
     uint32_t w390;   /* $400390, the state $107A4 forks on */
     uint32_t w082;   /* $400082, stamped only on the 1 path */
     const struct sis_round_prep *prep;
