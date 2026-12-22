@@ -202,7 +202,7 @@ extern volatile unsigned char frame_count;
 #define B_DSTTAB SIS_DSTTAB_ADDR
 #define B_BALLPORT 0xF20000u
 #define B_INPORT 0xF60001u
-#define B_BOBJ SIS_CELLS_ADDR
+#define B_BOBJ SIS_DRIVEREC_ADDR
 #define B_BIOS_CRED 0x401FF7u
 #define B_BIOS_SPARE 0x401FF5u
 #define B_BIOS_TICKS 0x401FF8u
@@ -384,7 +384,7 @@ static const struct sis_svc board_svc = {
     .bios = &board_bios
 };
 
-/* board_bobj stood here with {B_BOBJ, B_F3E2} - SIS_CELLS_ADDR and
+/* board_bobj stood here with {B_BOBJ, B_F3E2} - SIS_DRIVEREC_ADDR and
  * SIS_BOBJ_COUNT_ADDR, the two rom3.c named. sis_18dca reads them out
  * of the map now and takes nothing. */
 
@@ -928,7 +928,7 @@ const struct sis_level board_level = {
  * temporarily unattached. */
 const struct sis_build board_build = {
     .lvlrec = SIS_LVLREC_ADDR,    /* $1A44C */
-    .cells = SIS_CELLS_ADDR,     /* $1A452, and the painter's source */
+    .cells = SIS_DRIVEREC_ADDR,     /* $1A452, and the painter's source */
     /* ONE PAST THE LAST CELL, and deliberately still a literal. The
      * map publishes SIS_SND_LATCH_ADDR for $401C48, because the latch
      * is what sits there, but this field is a BOUND: writing the
@@ -947,7 +947,7 @@ const struct sis_build board_build = {
     .paint = {.lvlrec = SIS_LVLREC_ADDR,
               /* $1AD54's only ROM table */
               .steps = sis_cartdata_1d35f + (0x1ECEAu - 0x1D35Fu),
-              .cells = SIS_CELLS_ADDR,
+              .cells = SIS_DRIVEREC_ADDR,
               .bank = &sis_board_access},
     .tclass = {.keyptr = SIS_LVLREC_ADDR,
                /* $1AA38's only ROM table */

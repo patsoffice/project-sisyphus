@@ -340,7 +340,7 @@ static struct sis_accessreq rom3_paint_bank;
 static const struct sis_paint rom3_paint = {
     .lvlrec = SIS_LVLREC_ADDR,
     .steps = (const uint8_t *)(uintptr_t)SIS_STEPS_ADDR,
-    .cells = SIS_CELLS_ADDR,
+    .cells = SIS_DRIVEREC_ADDR,
     .bank = &rom3_paint_bank
 };
 
@@ -1493,7 +1493,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_15c46(uint32_t slot)
  * BORN AS A JUMP, and the context it shed is the reason to mention it.
  * sis_ptrmatch took a struct of three - a base, the record and the
  * table - where $12DAE is handed exactly one long. The base was the
- * zero one and the table is already in the map as SIS_CELLS_ADDR, so
+ * zero one and the table is already in the map as SIS_DRIVEREC_ADDR, so
  * only the record survives as a parameter and the struct type is gone
  * from slots.h entirely. Its one caller in src/ built that struct on
  * the stack per iteration of sis_transplant's walk, which is now three
@@ -1750,7 +1750,7 @@ static const struct sis_foestep rom3_foestep = {
      * against $15148 and clears at its real consumer. slots.h says it
      * is that word's own low byte. */
     .avail = SIS_NSLOTS_ADDR + 1u,
-    .foes = SIS_CELLS_ADDR + 0x866u,
+    .foes = SIS_ACTORREC_ADDR,
     .sdis = SIS_SND_DISABLE_ADDR,
     .slatch = SIS_SND_LATCH_ADDR,
     .lvl = SIS_LEVEL_ADDR,
@@ -1801,7 +1801,7 @@ __attribute__((section(".rom3_shim"))) void rom3_14966(uint32_t slot)
  * against Atari on every one of them. */
 __attribute__((section(".rom3_shim"))) void rom3_1493c(void)
 {
-    sis_foeall(SIS_CELLS_ADDR + 0x866u, &rom3_foetick);
+    sis_foeall(SIS_ACTORREC_ADDR, &rom3_foetick);
 }
 
 /* $18E6C: queue a spawn record for a flavor and index.
@@ -2453,7 +2453,7 @@ __attribute__((section(".rom3_shim"))) void rom3_17230(void)
 /* `rom3_recfoe` AND `rom3_recwalk` ARE GONE, and what they held is the
  * best evidence that struct sis_foe was never this family's. The eight
  * fields were spelled out here as literals - $4003A6, SIS_SLOTS_ADDR,
- * SIS_NSLOTS_ADDR, SIS_CELLS_ADDR + $DF4, $24496, $244B6 and $244D6 -
+ * SIS_NSLOTS_ADDR, SIS_DRIVEREC_ADDR + $DF4, $24496, $244B6 and $244D6 -
  * and every one has since been shown to be a CALLEE's own operand or a
  * cell that was already named:
  *
@@ -2461,7 +2461,7 @@ __attribute__((section(".rom3_shim"))) void rom3_17230(void)
  *                        has a map cell now, sis_rng
  *   SIS_SLOTS_ADDR       already named; sis_seek reads it directly
  *   SIS_NSLOTS_ADDR      likewise, the count word
- *   SIS_CELLS_ADDR+$DF4  $193E8's immediate, the nine t789 records
+ *   SIS_DRIVEREC_ADDR+$DF4  $193E8's immediate, the nine t789 records
  *   $24496               $1949C's, now sis_solidmap
  *   $244B6, $244D6       $19984's and $1999C's, now sis_stepx/stepy
  *
@@ -3214,7 +3214,7 @@ __attribute__((section(".rom3_shim"))) void rom3_25e7c(uint32_t rec,
  * as absolutes; `lvl` the level word that gates the whole routine.
  *
  * THE SWEPT ARRAY IS INSIDE sis_cells AND CANNOT BE ITS OWN CELL -
- * memmap.py says so - so t6g.c spells it SIS_CELLS_ADDR + $9E6, which
+ * memmap.py says so - so t6g.c spells it SIS_DRIVEREC_ADDR + $9E6, which
  * is where $56 x 25 drive records and four $60 Marble Munchers end.
  * sis_extab_t0e, the ROM pointer table at $1F07A, independently
  * attests both ends: seven pointers, $401482 through $40160E on a $42

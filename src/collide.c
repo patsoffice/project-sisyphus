@@ -52,21 +52,21 @@
  * cannot be: they live inside sis_cells, which memmap.py says at
  * length - $56 x 25 of drive records from the base, then the four
  * Marble Munchers on a $60 stride at +$866, and $866 + 4 * $60 is
- * $9E6. rom3.c already spells $401302 as SIS_CELLS_ADDR + $866 for
+ * $9E6. rom3.c already spells $401302 as SIS_DRIVEREC_ADDR + $866 for
  * exactly this reason.
  *
  * sis_extab_t0e, the ROM pointer table at $1F07A, is the independent
  * witness for both ends: seven pointers, "$401482 through $40160E on
  * a $42 stride". $42 is sizeof(struct sis_acid_rec), which records.h
  * asserts, so this is an array and not a stride. */
-#define CL_ACIDREC (SIS_CELLS_ADDR + 0x9E6u)
+#define CL_ACIDREC (SIS_ACIDREC_ADDR)
 #define CL_NACIDREC 7u
 
 /* THE $10 ROW RECORDS, inside the same block at +$BB4 - memmap.py
  * names that offset where it lists the seven arrays - and $1881C
  * holds $401650 as a flat literal and strides by $10, which is
  * sizeof(struct sis_row_rec). The count is $24. */
-#define CL_ROWREC (SIS_CELLS_ADDR + 0xBB4u)
+#define CL_ROWREC (SIS_ROWREC_ADDR)
 #define CL_NROWREC 0x24u
 
 void sis_republish(struct sis_rec_head *rec)
@@ -594,7 +594,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
      * displacements are offsetof, both the compiler's business. The
      * records themselves are RAM, written as the game runs. */
     struct sis_drive_rec *drives =
-        (struct sis_drive_rec *)(void *)SIS_AT(SIS_CELLS_ADDR);
+        (struct sis_drive_rec *)(void *)SIS_AT(SIS_DRIVEREC_ADDR);
     uint32_t i;
 
     marble->cls = 0;

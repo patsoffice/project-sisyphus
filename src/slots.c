@@ -202,7 +202,7 @@ void sis_slotreset(void)
  * WRONG ADDRESSES. Those are the extent POINTER tables in ROM; these
  * are the RECORDS they point at, in work RAM.
  *
- * FLAT LITERALS AND NOT `SIS_CELLS_ADDR + off`, even though four of
+ * FLAT LITERALS AND NOT `SIS_DRIVEREC_ADDR + off`, even though four of
  * them fall inside sis_cells: the ROM spells each as a whole address
  * and a derived base is how a fixture ends up staging somewhere the
  * machine never reads. */
@@ -211,7 +211,7 @@ void sis_slotreset(void)
 #define ARM_T0E_RECS 0x401482u    /* seven on a $42, the acid pools */
 #define ARM_T4_RECS 0x401302u     /* four on a $60 */
 #define ARM_MARB_RECS SIS_MARBREC_ADDR  /* two on a $7C */
-#define ARM_DRIVE_RECS SIS_CELLS_ADDR   /* 25 on a $56 */
+#define ARM_DRIVE_RECS SIS_DRIVEREC_ADDR   /* 25 on a $56 */
 
 /* Display-arm record reset (FUN_00010392): six passes, each
  * clearing a record's status byte at +0x18 and stamping its own
@@ -997,7 +997,7 @@ void sis_recclr(const struct sis_recclr *t)
  * record at (8,SP) behind one pushed D2 and that is the whole of its
  * frame; the table it walks is an INSTRUCTION LITERAL, `movea.l
  * #0x400a9c,A1` at $12DB6, which the map already names
- * SIS_CELLS_ADDR. The context carried all three - a base, the record
+ * SIS_DRIVEREC_ADDR. The context carried all three - a base, the record
  * and the table - where the ROM is handed one, so the struct is gone
  * and rom3_12dae is a bare jump.
  *
@@ -1025,7 +1025,7 @@ int32_t sis_ptrmatch(const struct sis_spawn_entry *e)
 {
     uint32_t want = rd_be32(e->def);
     const struct sis_drive_rec *tab =
-        (const struct sis_drive_rec *)(const void *)SIS_AT(SIS_CELLS_ADDR);
+        (const struct sis_drive_rec *)(const void *)SIS_AT(SIS_DRIVEREC_ADDR);
     unsigned int i;
 
     for (i = 0; i < SIS_DRIVE_COUNT; i++) {
@@ -1122,7 +1122,7 @@ void sis_transplant(int c1, int c2)
     }
     /* The sweep: sub-op 1 unplants what the marble has left. */
     for (k = 0; k < SIS_DRIVE_COUNT; k++) {
-        uint32_t s = SIS_CELLS_ADDR + k * SIS_DRIVE_STRIDE;
+        uint32_t s = SIS_DRIVEREC_ADDR + k * SIS_DRIVE_STRIDE;
         int lo = (int)(int16_t)at_u16(s + SIS_DRIVE_AT(span_lo));
         int hi = (int)(int16_t)at_u16(s + SIS_DRIVE_AT(span_hi));
 
@@ -2165,7 +2165,7 @@ __attribute__((optimize("O2")))
  * direction by comes from $2398C in the cartridge, indexed by the
  * sub-tile 0 to 7.
  *
- * IT USED TO READ `SIS_CELLS_ADDR + $118C`, which is $401C28: RAM, and
+ * IT USED TO READ `SIS_DRIVEREC_ADDR + $118C`, which is $401C28: RAM, and
  * specifically the $1CABA height block. The note here claimed that was
  * "the extent table $16112 loads into A1", but A1 in this routine holds
  * `best` - `movea.w D7w,A1` at $16484 - and never a table. So the rank
@@ -2197,7 +2197,7 @@ void sis_support(struct sis_player_rec *slot, int32_t ground)
      * cells were all facts about the board: the display block, the
      * $158AC sound pair, and the extent table at $401C28 that $16112
      * loads into A1 - the same table sis_supflags reads, which is why
-     * both spell it SIS_CELLS_ADDR + $118C. */
+     * both spell it SIS_DRIVEREC_ADDR + $118C. */
     uint32_t disp = SIS_DISPBLOCK_ADDR;
     int16_t disp_1a = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1A));
     int16_t disp_1c = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1C));
@@ -2386,10 +2386,10 @@ void sis_supflags(void)
     /* NO ARGUMENTS, so rom3_1c676 is one jmp. Both cells are facts
      * about the board rather than anything a caller chooses: $1C67C
      * loads the display block absolutely and $1C682 the extents at
-     * $401C28, which is SIS_CELLS_ADDR + $118C and the same table
+     * $401C28, which is SIS_DRIVEREC_ADDR + $118C and the same table
      * sis_support reaches as its `t0`. The wrapper was 73 cycles of
      * pushing two constants a callee already knew. */
-    const uint8_t *e = SIS_AT(SIS_CELLS_ADDR + 0x118Cu);
+    const uint8_t *e = SIS_AT(SIS_RAM_1C28_ADDR);
     uint8_t *d = SIS_AT(SIS_DISPBLOCK_ADDR);
     int16_t e28 = (int16_t)rd_be16(e);
     int16_t e2a = (int16_t)rd_be16(e + 0x02);
@@ -4488,7 +4488,7 @@ void sis_foeall(uint32_t foes, const struct sis_foetick *t)
  * inside sis_cells at +$BB4, which is the offset that note already
  * gives for them, and 36 x $10 from there ends exactly at the type
  * 7/8/9 array. $400760 has no map cell of its own. */
-#define SIS_ROW_ADDR (SIS_CELLS_ADDR + 0xBB4u)
+#define SIS_ROW_ADDR (SIS_ROWREC_ADDR)
 #define SIS_ROW_ARM_ADDR 0x400760u
 
 /* TYPED ON THE ROW RECORD, and `mem` is only still here for
@@ -5399,7 +5399,7 @@ void sis_1844a(const struct sis_1844a *t)
  * from sis_cells because that is where it lives: the map's note for
  * that region already lists this run as "$42 x 7", between type 4's
  * four Munchers at +$866 and the $10 row records at +$BB4. */
-#define SIS_ACIDS_ADDR (SIS_CELLS_ADDR + 0x9E6u)
+#define SIS_ACIDS_ADDR (SIS_ACIDREC_ADDR)
 
 /* -O2 EARNS ITS PLACE, measured against the ROM's 1189 cycles:
  *

@@ -318,7 +318,7 @@ static void run_setup(void)
  * H_STRIDE still describe it - 25 at a $56 stride - and every
  * fixture here that stages a record through H_BASE follows along,
  * which keeps the base and the routines reading it in step. */
-#define H_BASE SIS_CELLS_ADDR
+#define H_BASE SIS_DRIVEREC_ADDR
 #define H_N 25u
 #define H_STRIDE 0x56u
 #define H_COPY_DST 0x22A0u
@@ -995,7 +995,7 @@ static void run_place(int c1, int c2)
  * loads $401890 as an immediate, and that base falls inside sis_cells,
  * so it is spelled cells-relative. The stride comes off the record
  * rather than from a literal, which is the point of having the type. */
-#define N_REC (SIS_CELLS_ADDR + 0xDF4u)
+#define N_REC (SIS_T789REC_ADDR)
 #define N_STRIDE SIS_T789_STRIDE
 #define N_N 9u
 /* sis_recctl's queue and compare table, AT THEIR REAL ADDRESSES: the
@@ -1453,14 +1453,14 @@ static void run_recclr(void)
  * while every other drive fixture here keeps its host-local H_BASE.
  *
  * THAT SPLIT IS DELIBERATE AND IT COST A TRY TO GET RIGHT. Defining
- * H_BASE as SIS_CELLS_ADDR instead - one table, the way the board has
+ * H_BASE as SIS_DRIVEREC_ADDR instead - one table, the way the board has
  * one, since board_helper wires base9c to exactly that - is the
  * tidier-looking change and it broke six vectors in the d0 and d1
  * blocks that rest on where the drive records sit. The matcher is the
  * only reader that moved; moving the whole fixture to follow it is a
  * separate piece of work, and sis_transplant's own sweep still reads
  * base9c. */
-#define PTR_BASE SIS_CELLS_ADDR
+#define PTR_BASE SIS_DRIVEREC_ADDR
 
 static void base_ptr(uint32_t want)
 {
@@ -1999,7 +1999,7 @@ static void check_region(const char *label, uint32_t base,
 #define Q_GRAND 0x4003A6u  /* the LFSR seed, shared */
 /* The real array, as N_REC above: $193E8 loads $401890 and the walkers
  * no longer take a base. The stride comes off struct sis_t789_rec. */
-#define Q_18R (SIS_CELLS_ADDR + 0xDF4u)
+#define Q_18R (SIS_T789REC_ADDR)
 #define Q_18STRIDE SIS_T789_STRIDE
 /* The real grid and step tables: sis_bitmap and sis_stepvel load
  * $24496, $244B6 and $244D6 as immediates now, so a copy staged here

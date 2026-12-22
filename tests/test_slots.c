@@ -16,7 +16,7 @@
 
 /* THE PRESUPPORT BASES. sis_supflags takes no arguments, so its two
  * cells are wherever the map puts them: the display block, and the
- * extents at SIS_CELLS_ADDR + $118C, which is $401C28.
+ * extents at SIS_DRIVEREC_ADDR + $118C, which is $401C28.
  *
  * SF_T0 IS A ROM ADDRESS AND THAT IS THE POINT. sis_support ranks a
  * direction by a byte from the table $165C6 and $165D6 load as the
@@ -27,7 +27,7 @@
  * Staging at the ROM's own address is what stops the pair agreeing
  * privately. */
 #define SF_DISP SIS_DISPBLOCK_ADDR
-#define SF_EXT (SIS_CELLS_ADDR + 0x118Cu)
+#define SF_EXT (SIS_RAM_1C28_ADDR)
 #define SF_T0 SIS_SUPPORT_RANK_ADDR
 
 /* The graph head the def_base walks start from. $2276E is a REAL one -
@@ -217,7 +217,7 @@ static void bnc_base(uint8_t *mem, uint32_t disp, uint8_t *slot,
  * array and a fixture cannot put it at $800. The base falls inside
  * sis_cells, which the memmap overlap check established when a
  * separate cell was tried for it, so it is spelled cells-relative. */
-#define F_T789 (SIS_CELLS_ADDR + 0xDF4u)
+#define F_T789 (SIS_T789REC_ADDR)
 
 static void foe_tables(uint8_t *mem)
 {
@@ -2090,7 +2090,7 @@ int main(void)
 /* The array's real base, which sis_acidall reaches rather than taking:
  * $17234 is `move.l #0x401482,D3`. Spelled off sis_cells because that
  * is the region it lives in, at +$9E6. */
-#define GACID (SIS_CELLS_ADDR + 0x9E6u)
+#define GACID (SIS_ACIDREC_ADDR)
             /* The record, typed. The offsets below stay literal on
              * purpose: a fixture written from the port's field names
              * would confirm the port rather than the layout. */
@@ -2225,7 +2225,7 @@ int main(void)
 /* THE REAL ADDRESSES for the three sis_1844a reaches itself. The
  * records are 36 x $10 from sis_cells+$BB4, which is inside this
  * block's mem - it already spans to +$C00 for the acid walk. */
-#define WRECS (SIS_CELLS_ADDR + 0xBB4u)
+#define WRECS (SIS_ROWREC_ADDR)
 #define WIDTAB 0x3300u
 #define WPTR 0x3400u
 #define WHTAB 0x3420u

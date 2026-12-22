@@ -168,9 +168,9 @@ int main(void)
     put16(mem, 0x2C0 + 0x26, 0x102);
     put16(mem, 0x2C0 + 0x28, 0x01);
     put16(mem, 0x2C0 + 0x2A, 0x02);
-    put16(mem, SIS_CELLS_ADDR, 0x200);
-    put16(mem, SIS_CELLS_ADDR + 2u, 0x300);
-    put16(mem, SIS_CELLS_ADDR + 8u, 0x400);
+    put16(mem, SIS_DRIVEREC_ADDR, 0x200);
+    put16(mem, SIS_DRIVEREC_ADDR + 2u, 0x300);
+    put16(mem, SIS_DRIVEREC_ADDR + 8u, 0x400);
     /* The type-0x29 sprite is reached through TWO loads
      * ($27EC4 then $27EC8), so this cell holds a pointer to a
      * pointer. Routing it through 0x430 to the same record at

@@ -52,8 +52,14 @@ ROM: 31 records on a `$0E` stride, which is `struct sis_extent_head`.
 Its pointer table `sis_idmap` is ROM at `$1F0E2`.
 
 A base that turns out to be INSIDE an existing cell is not a new entry.
-`$401890`, the nine t789 records, is `sis_cells + $DF4`; the overlap
+`$401890`, the nine t789 records, was `sis_cells + $DF4`; the overlap
 check refused it as a cell of its own, which is how that was settled.
+
+THAT HELD UNTIL THE CELL WAS SPLIT. `sis_cells` was one 4492-byte entry
+covering SIX record arrays at once, so every one of them was an offset
+off it. Naming them meant replacing that entry with the six rather than
+nesting inside it, and `$401890` is `sis_t789rec` now. The rule is
+unchanged and so is the remedy: shrink or split the span, never nest.
 
 ## Rest of the set
 

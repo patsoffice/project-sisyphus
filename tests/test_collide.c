@@ -95,7 +95,7 @@
  * holds `&DAT_00400a9c` and strides by $56, which is the base of
  * sis_cells and sizeof(struct sis_drive_rec). The fixture stages
  * record 0 only; the other 24 are zero in a fresh() image. */
-#define RCT SIS_CELLS_ADDR
+#define RCT SIS_DRIVEREC_ADDR
 /* THE TWO SCRIPT POINTERS ARE THE ROM'S OWN IMMEDIATES, not fixture
  * addresses: $29CCE plants `#$0001DB80` into the drive record's +$36
  * and `#$00020FAA` into the slot's +$5A. These were $0C00 and $0C40,
@@ -121,7 +121,7 @@
 #define TABM 0x0E80u
 /* And the four type-4 records inside sis_cells at +$866; this was
  * $0E40. */
-#define R3B (SIS_CELLS_ADDR + 0x866u)
+#define R3B (SIS_ACTORREC_ADDR)
 /* THE REAL BLOCK, because sis_tilt reads sis_dispblock absolutely
  * now instead of taking a base. Leaving this at 0x1000 would give the
  * fixture TWO display blocks - the contexts' and the tilt's - and a
@@ -162,31 +162,31 @@
 #define G6A2 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.slope))
 #define G6A4 0x10D8u
 #define G6A6 0x10DAu
-#define C38 (SIS_CELLS_ADDR + 0x119Cu) /* $401C38 */
-#define C42 (SIS_CELLS_ADDR + 0x11A6u) /* $401C42 */
-#define C36 (SIS_CELLS_ADDR + 0x119Au) /* $401C36 */
-#define C2C (SIS_CELLS_ADDR + 0x1190u) /* $401C2C */
+#define C38 (SIS_RAM_1C38_ADDR) /* $401C38 */
+#define C42 (SIS_RAM_1C40_ADDR + 2u) /* $401C42 */
+#define C36 (SIS_RAM_1C30_ADDR + 6u) /* $401C36 */
+#define C2C (SIS_RAM_1C28_ADDR + 4u) /* $401C2C */
 #define M69E (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x))
 #define D3F4 0x10E8u
 #define D3FC 0x10F0u
 /* THE REAL ROW RECORDS AND THE REAL GATE BYTES. These were $1900,
  * $1D40, $1D42 and $1D43. $1881C holds $401650 as a flat literal and
- * strides by $10 - SIS_CELLS_ADDR + $BB4, where memmap.py puts the
+ * strides by $10 - SIS_DRIVEREC_ADDR + $BB4, where memmap.py puts the
  * row records - and reads the gate from sis_ram_760 and the two tile
  * bytes from the LOW halves of the display block's tile_x and tile_y
  * words. The fixture stages ONE record (`n1881` was 1); the port
  * walks $24, and the other $23 are zero in a fresh() image, so their
  * +$2 timer fails the -1 test and they are skipped. */
-#define TAB1881 (SIS_CELLS_ADDR + 0xBB4u)
+#define TAB1881 (SIS_ROWREC_ADDR)
 #define EN760 SIS_RAM_760_ADDR
 #define G697 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x) + 1u)
 #define G699 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y) + 1u)
 /* THE REAL TYPE-$0E RECORDS. This was $1B40, a fixture address, and
- * $175C8 holds $401482 as a flat literal - which is SIS_CELLS_ADDR +
+ * $175C8 holds $401482 as a flat literal - which is SIS_DRIVEREC_ADDR +
  * $9E6, the seven $42-stride records that sit after the four Marble
  * Munchers inside the cell block. Only ONE record is staged here
  * (`n175c` was 1), so the span is $42 and nothing beyond it moves. */
-#define TAB175C (SIS_CELLS_ADDR + 0x9E6u)
+#define TAB175C (SIS_ACIDREC_ADDR)
 /* THE REAL CURVE: sis_velfold reads $1EEF8 as its own immediate at
  * $25EE4 and $25EF6, so a fixture table at $1D10 would be read by
  * nothing. The image spans it - it is ROM, below the staged RAM. */

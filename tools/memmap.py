@@ -337,7 +337,7 @@ CELLS = [
         "one is refused.\n"
         "THE LENGTH IS THE WALK'S AND IT ABUTS BOTH NEIGHBOURS: "
         "sis_hudrec's 24 bytes end at $4009A3 and two times $7C ends at "
-        "$400A9C, where sis_cells begins.",
+        "$400A9C, where sis_driverec begins.",
     ),
     (
         "sis_foehop",
@@ -1317,35 +1317,135 @@ CELLS = [
         ".cell664 and .bank_in before this.",
     ),
     (
-        "sis_cells",
+        "sis_driverec",
         0x400A9C,
-        0x118C,
+        0x85A,
         RAM,
-        "The cell block the terrain builder clears and the painter "
-        "fills: four words per cell. Runs to $401C27, where the record "
-        "arrays below end and sis_heightblock takes over; that block "
-        "and sis_snd_latch carry the span on to $401C48, and the "
-        "overlap check proves all three abut. IT WAS $11AC HERE, "
-        "running to $401C47, until the last $20 were read: $1CC6A and "
-        "$1CABE both name $401C28 with a flat literal, so those bytes "
-        "are their own object rather than this one's tail, and the "
-        "clear at $1A642 covering both is a fact about the clear. $1A4C4 clears $420 longs of it, less than "
-        "the whole, and the attract path's runs land from about +$394 "
-        "to +$C00. Spelled .cells in the paint context, .f016 "
-        "elsewhere, and raw in several rhai tests. "
-        "IT IS ALSO SEVEN RECORD ARRAYS, which is a second reader's "
-        "view of the same bytes rather than a contradiction: $1B12A "
-        "indexes one array per record type, each on its own stride, "
-        "and they are laid end to end across this block - $56 from the "
-        "base for sis_drivetab's 25, then THE FOUR MARBLE MUNCHERS on "
-        "a $60 stride at +$866 - which is where 25 x $56 ends, and is "
-        "the $401302 $14940 holds as an immediate and board_rsp.c wired "
-        "as .foes before it had a name - then $42 x 7, the $10 "
-        "row records at +$BB4, $28 x 9 and $38 x 10, ending at "
-        "$401C27 just inside this cell. The row records are the one "
-        "the type $29 path needs and they cannot be their own cell: "
-        "they live INSIDE this one, so $1B12A's shim spells that base "
-        "as an offset from here.",
+        "25 records on a $56 stride, the array sis_drivetab's pointer table "
+        "at $1F016 indexes and $1B402 walks. 25 x $56 = $85A ends at "
+        "$4012F6, and the 12 bytes from there to the munchers at $401302 "
+        "are the one part of the painter's buffer no record array covers: "
+        "written by the same $1A4C4/$1AF9x/$1B0Bx PCs as the arrays, read "
+        "by nothing of ours, so they stay a gap rather than a name with no "
+        "user. Was the base of sis_cells, spelled bare SIS_CELLS_ADDR at 39 "
+        "sites. THE LEVEL BUILDER BORROWS THE WHOLE RECORD BLOCK. $400A9C "
+        "to $401C27 has two tenants in time, not one: during each level "
+        "build the painter ($1A444, $1AD54, $1AA38) treats it as a flat "
+        "cell buffer - .cells in the paint context - fills it with cell "
+        "paint and zeroes it at $1A658, and only then do the records live "
+        "here. Watched over the full playthrough, the painter's window at "
+        "every level start (f115-297, f1135-1219, f2638-2721, f5125-5187, "
+        "f8498-8619) writes these bytes from $1A4C4, $1AF9x and $1B0Bx, and "
+        "the record writers ($19B4C, $19CAA for the $0F records at f9803) "
+        "only ever run after it closes. That is why an array read before "
+        "its level seeds it holds $3F/$40 paint rather than zeros.",
+    ),
+    (
+        "sis_actorrec",
+        0x401302,
+        0x180,
+        RAM,
+        "THE FOUR MARBLE MUNCHERS, type 4, on a $60 stride, from "
+        "sis_extab_t4 at $1F006 via $1B1E0. This is the $401302 $14940 "
+        "holds as an immediate and board_rsp.c wired as .foes before it had "
+        "a name; it was SIS_CELLS_ADDR + $866, which is exactly where the "
+        "25 drive records end. THE LEVEL BUILDER BORROWS THE WHOLE RECORD "
+        "BLOCK. $400A9C to $401C27 has two tenants in time, not one: during "
+        "each level build the painter ($1A444, $1AD54, $1AA38) treats it as "
+        "a flat cell buffer - .cells in the paint context - fills it with "
+        "cell paint and zeroes it at $1A658, and only then do the records "
+        "live here. Watched over the full playthrough, the painter's window "
+        "at every level start (f115-297, f1135-1219, f2638-2721, "
+        "f5125-5187, f8498-8619) writes these bytes from $1A4C4, $1AF9x and "
+        "$1B0Bx, and the record writers ($19B4C, $19CAA for the $0F records "
+        "at f9803) only ever run after it closes. That is why an array read "
+        "before its level seeds it holds $3F/$40 paint rather than zeros.",
+    ),
+    (
+        "sis_acidrec",
+        0x401482,
+        0x1CE,
+        RAM,
+        "7 acid pools, type $0E, on a $42 stride, from sis_extab_t0e at "
+        "$1F07A via $1B202. Abuts the munchers above and the rows below. "
+        "Was SIS_CELLS_ADDR + $9E6. THE LEVEL BUILDER BORROWS THE WHOLE "
+        "RECORD BLOCK. $400A9C to $401C27 has two tenants in time, not one: "
+        "during each level build the painter ($1A444, $1AD54, $1AA38) "
+        "treats it as a flat cell buffer - .cells in the paint context - "
+        "fills it with cell paint and zeroes it at $1A658, and only then do "
+        "the records live here. Watched over the full playthrough, the "
+        "painter's window at every level start (f115-297, f1135-1219, "
+        "f2638-2721, f5125-5187, f8498-8619) writes these bytes from "
+        "$1A4C4, $1AF9x and $1B0Bx, and the record writers ($19B4C, $19CAA "
+        "for the $0F records at f9803) only ever run after it closes. That "
+        "is why an array read before its level seeds it holds $3F/$40 paint "
+        "rather than zeros.",
+    ),
+    (
+        "sis_rowrec",
+        0x401650,
+        0x240,
+        RAM,
+        "36 records on a $10 stride, the type $29 path's own array: $1B272 "
+        "reaches them directly rather than through a pointer table, and "
+        "$186AC fills all 36 from six ROM tables with the whole body gated "
+        "on level 3. Was SIS_CELLS_ADDR + $BB4, which the $1B12A shim had "
+        "to spell as an offset because the rows could not be their own cell "
+        "while this block was one entry. THE LEVEL BUILDER BORROWS THE "
+        "WHOLE RECORD BLOCK. $400A9C to $401C27 has two tenants in time, "
+        "not one: during each level build the painter ($1A444, $1AD54, "
+        "$1AA38) treats it as a flat cell buffer - .cells in the paint "
+        "context - fills it with cell paint and zeroes it at $1A658, and "
+        "only then do the records live here. Watched over the full "
+        "playthrough, the painter's window at every level start (f115-297, "
+        "f1135-1219, f2638-2721, f5125-5187, f8498-8619) writes these bytes "
+        "from $1A4C4, $1AF9x and $1B0Bx, and the record writers ($19B4C, "
+        "$19CAA for the $0F records at f9803) only ever run after it "
+        "closes. That is why an array read before its level seeds it holds "
+        "$3F/$40 paint rather than zeros.",
+    ),
+    (
+        "sis_t789rec",
+        0x401890,
+        0x168,
+        RAM,
+        "9 records on a $28 stride, types 7, 8 and 9 sharing one array, "
+        "from sis_extab_t789 at $1F096 via $1B330. All nine go live "
+        "together on frame 8630 of the full playthrough, the first frames "
+        "of level 5. Was SIS_CELLS_ADDR + $DF4. THE LEVEL BUILDER BORROWS "
+        "THE WHOLE RECORD BLOCK. $400A9C to $401C27 has two tenants in "
+        "time, not one: during each level build the painter ($1A444, "
+        "$1AD54, $1AA38) treats it as a flat cell buffer - .cells in the "
+        "paint context - fills it with cell paint and zeroes it at $1A658, "
+        "and only then do the records live here. Watched over the full "
+        "playthrough, the painter's window at every level start (f115-297, "
+        "f1135-1219, f2638-2721, f5125-5187, f8498-8619) writes these bytes "
+        "from $1A4C4, $1AF9x and $1B0Bx, and the record writers ($19B4C, "
+        "$19CAA for the $0F records at f9803) only ever run after it "
+        "closes. That is why an array read before its level seeds it holds "
+        "$3F/$40 paint rather than zeros.",
+    ),
+    (
+        "sis_f0frec",
+        0x4019F8,
+        0x230,
+        RAM,
+        "10 records on a $38 stride, type $0F, from sis_extab_t0f at $1F0BA "
+        "via $1B3A4. Six go live at frame 9810 on level 5. The last array "
+        "in the block: $4019F8 + $38 x 10 = $401C28, where sis_ram_1c28 "
+        "begins, which is what proves the six arrays tile the painter's "
+        "buffer exactly. Was SIS_CELLS_ADDR + $F5C. THE LEVEL BUILDER "
+        "BORROWS THE WHOLE RECORD BLOCK. $400A9C to $401C27 has two tenants "
+        "in time, not one: during each level build the painter ($1A444, "
+        "$1AD54, $1AA38) treats it as a flat cell buffer - .cells in the "
+        "paint context - fills it with cell paint and zeroes it at $1A658, "
+        "and only then do the records live here. Watched over the full "
+        "playthrough, the painter's window at every level start (f115-297, "
+        "f1135-1219, f2638-2721, f5125-5187, f8498-8619) writes these bytes "
+        "from $1A4C4, $1AF9x and $1B0Bx, and the record writers ($19B4C, "
+        "$19CAA for the $0F records at f9803) only ever run after it "
+        "closes. That is why an array read before its level seeds it holds "
+        "$3F/$40 paint rather than zeros.",
     ),
     (
         "sis_ram_1c28",
@@ -2725,8 +2825,8 @@ def emit_rhai(path):
     It lives under build/ and a test reaches it by relative path, so
     nothing generated lands in the source tree.
 
-    A test should say `mm::at().sis_cells + 0x394` rather than
-    $400E30: the offset into the block is the thing being described,
+    A test should say `mm::at().sis_driverec + 0x394` rather than
+    $400E30: the offset into the array is the thing being described,
     and the base is the map's business.
     """
     lines = [

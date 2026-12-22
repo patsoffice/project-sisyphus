@@ -789,7 +789,7 @@ int sis_build(const uint8_t *list, unsigned opt_ae, int nosort,
              * truncates to a word before scaling where the
              * asl.l arms above do not. The two widths are
              * genuinely different and b_off cannot serve both. */
-            uint32_t m = SIS_CELLS_ADDR +
+            uint32_t m = SIS_DRIVEREC_ADDR +
                 (uint32_t)(uint16_t)(int16_t)idx * 10u;
             int x3 = (int16_t)at_u16(m);
             int y4 = ((int16_t)at_u16(m + 2) >> 4) + 0x10;

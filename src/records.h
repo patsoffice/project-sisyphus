@@ -843,7 +843,7 @@ SIS_CT_ASSERT(sizeof(struct sis_t789_rec) == 0x28);
  * - `clear(0x401890u, 0x28u, 9)` - and $1926C loads the same long as an
  * immediate. Spelled off sis_cells because that is the region it lives
  * in, at +$DF4, the way $1B12A's row records are spelled. */
-#define SIS_T789_ADDR (SIS_CELLS_ADDR + 0xDF4u)
+#define SIS_T789_ADDR (SIS_T789REC_ADDR)
 
 /* ---- type $0F: ten on a $38 stride at $4019F8 ----
  *
@@ -906,7 +906,7 @@ SIS_CT_ASSERT(sizeof(struct sis_f0f_rec) == 0x38);
 /* $10392's clear states base, stride and count - `clear(0x4019F8u,
  * 0x38u, 10)` - and $19DA8 loads the same long as an immediate.
  * Spelled off sis_cells at +$F5C, as the two arrays below it are. */
-#define SIS_F0F_ADDR (SIS_CELLS_ADDR + 0xF5Cu)
+#define SIS_F0F_ADDR (SIS_F0FREC_ADDR)
 
 /* ---- the display block: one of them, at sis_dispblock ----
  *
@@ -1525,7 +1525,7 @@ SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
  * B_FOES. Spelled off sis_cells at +$866, which is where 25 x $56 of
  * drive records ends. */
 #define SIS_ACTOR_COUNT 4
-#define SIS_ACTOR_ADDR (SIS_CELLS_ADDR + 0x866u)
+#define SIS_ACTOR_ADDR (SIS_ACTORREC_ADDR)
 
 /* ---- the mem-free accessors ----
  *

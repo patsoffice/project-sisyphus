@@ -448,7 +448,7 @@ void sis_12fd0(const struct sis_12fd0 *t)
         sis_wordcopy(&t->copy);
     for (k = 0; k < SIS_DRIVE_COUNT; k++) {
         if (t->drive != NULL)
-            sis_13068(SIS_CELLS_ADDR + (uint32_t)k * SIS_DRIVE_STRIDE,
+            sis_13068(SIS_DRIVEREC_ADDR + (uint32_t)k * SIS_DRIVE_STRIDE,
                       t->drive);
         else
             ++t->declined->n;

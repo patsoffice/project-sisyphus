@@ -696,7 +696,7 @@ static void t_1ac18(void)
  * the map rather than off a context. BOTH sit past the 0x10000 that
  * bobj() clears - the records at $400A9C and the count at $4003E2 -
  * so both are cleared by name. */
-#define V_BOBJ SIS_CELLS_ADDR
+#define V_BOBJ SIS_DRIVEREC_ADDR
 #define V_BCNT SIS_BOBJ_COUNT_ADDR
 
 static void bobj(int16_t x, int16_t y, int16_t dx, int16_t dy)
@@ -1574,7 +1574,7 @@ static void t_10116(void)
  * and the port reads them from the map. These were a host-local
  * $E04/$E06 and $1000/$1100, and $28468 reads the pick back through
  * its own `db`/`da` fields, so the write and the read have to meet at
- * the same addresses. The image is calloc'd past SIS_CELLS_ADDR, which
+ * the same addresses. The image is calloc'd past SIS_DRIVEREC_ADDR, which
  * is above both, so nothing had to grow. */
 #define T_DB SIS_EFFORTPAIR_ADDR
 #define T_DA (SIS_EFFORTPAIR_ADDR + 2u)

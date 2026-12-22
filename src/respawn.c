@@ -26,7 +26,7 @@
  * reads the same two as whole words and $1881C as low bytes.
  *
  * $401C28 IS INSIDE sis_cells AND IS WRITTEN, NOT READ. It is
- * SIS_CELLS_ADDR + $118C, which is worth naming carefully: the same
+ * SIS_DRIVEREC_ADDR + $118C, which is worth naming carefully: the same
  * expression was once used as the SUPPORT RANK TABLE base, where it
  * pointed at RAM instead of the $2398C ROM table and killed a marble
  * that should have ridden a tube down. Here it is correct - $1CABE
@@ -37,7 +37,7 @@
 #define RSP_SUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x))
 #define RSP_GDELTA_0 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_0))
 #define RSP_GDELTA_1 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
-#define RSP_HEIGHTS (SIS_CELLS_ADDR + 0x118Cu)
+#define RSP_HEIGHTS (SIS_RAM_1C28_ADDR)
 
 /* Thin wrappers over src/membus.h, matching the dchain move:
  * the byte assembly used to opt this TU out of
@@ -166,7 +166,7 @@ int sis_rprox(const struct sis_rec_head *self, int x, int y, int r)
         }
     }
     for (i = 0; i < 4; i++) {
-        q = SIS_CELLS_ADDR + 0x866u + i * 0x60u;
+        q = SIS_ACTORREC_ADDR + i * 0x60u;
         if (at_b(q + 0x18) == 0)
             continue;
         if (rsp_hit(q, x, y, (uint32_t)r)) {
@@ -351,10 +351,10 @@ void sis_rcaba(void)
  * advances its pointer by `*psVar14 + 8` between groups rather than
  * striding a flat array, so deriving these from the base would be
  * inventing a structure the writer does not have. */
-#define RSP_H_C2C (SIS_CELLS_ADDR + 0x1190u) /* $401C2C */
-#define RSP_H_C36 (SIS_CELLS_ADDR + 0x119Au) /* $401C36 */
-#define RSP_H_C38 (SIS_CELLS_ADDR + 0x119Cu) /* $401C38 */
-#define RSP_H_C42 (SIS_CELLS_ADDR + 0x11A6u) /* $401C42 */
+#define RSP_H_C2C (SIS_RAM_1C28_ADDR + 4u) /* $401C2C */
+#define RSP_H_C36 (SIS_RAM_1C30_ADDR + 6u) /* $401C36 */
+#define RSP_H_C38 (SIS_RAM_1C38_ADDR) /* $401C38 */
+#define RSP_H_C42 (SIS_RAM_1C40_ADDR + 2u) /* $401C42 */
 
 int32_t sis_rground(int rebuild)
 {

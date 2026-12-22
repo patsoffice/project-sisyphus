@@ -65,7 +65,7 @@
  * records from +$DF4 end at +$F5C, which is where the ten $38 records
  * begin, and those end at +$11AC - the whole region, so the image spans
  * all of it. */
-#define MEMSZ (SIS_CELLS_ADDR + 0x11ACu)
+#define MEMSZ (SIS_SND_LATCH_ADDR)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -129,7 +129,7 @@ static void put32(uint32_t off, uint32_t v)
 /* THE REAL BASE: the type $0F walks reach their ten records
  * absolutely, at sis_cells+$F5C, so a fixture address would be staged
  * for nothing. MEMSZ already spans past it. */
-#define EREC (SIS_CELLS_ADDR + 0xF5Cu)
+#define EREC (SIS_F0FREC_ADDR)
 #define EDIS 0x0E80u
 #define ELATCH 0x0E82u
 #define ESPX 0x0E90u
@@ -381,7 +381,7 @@ static void dbase(void)
  * handed. The records move with them: $193E8 loads $401890, which
  * falls inside sis_cells, so the base is cells-relative and the stride
  * comes off struct sis_t789_rec. MEMSZ already spans all of it. */
-#define NREC18 (SIS_CELLS_ADDR + 0xDF4u)
+#define NREC18 (SIS_T789REC_ADDR)
 #define NSTR18 SIS_T789_STRIDE
 #define NT018 SIS_SOLIDMAP_ADDR
 #define NT118 SIS_STEPX_ADDR
@@ -1575,7 +1575,7 @@ int main(void)
 #define XGATE SIS_LEVEL_ADDR
 #define XPLAY SIS_SLOTS_ADDR
 #define XCNT SIS_NSLOTS_ADDR
-#define XRECS (SIS_CELLS_ADDR + 0xDF4u)
+#define XRECS (SIS_T789REC_ADDR)
 #define XSEQ 0x700u
         /* NO CONTEXTS. struct sis_1912c held one field, a struct
          * sis_foe * for sis_facing, and struct sis_foe held eight that

@@ -558,7 +558,7 @@ void sis_recclr(const struct sis_recclr *t);
  * ONE ARGUMENT, WHICH IS THE ROM'S OWN. The context held a
  * base, the record and the table where $12DAE is handed only
  * the record: its table is the instruction literal $400A9C,
- * which the map names SIS_CELLS_ADDR, and the base was the
+ * which the map names SIS_DRIVEREC_ADDR, and the base was the
  * zero one. The shim is a single jmp as a result. */
 /* A SPAWN LIST ENTRY, not a record: the only field read is `def`, and
  * what the routine SCANS is the drive array. The two kinds were both

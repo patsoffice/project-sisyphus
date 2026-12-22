@@ -387,7 +387,7 @@ __attribute__((optimize("O2")))
 /* NO ARGUMENTS, WHICH IS THE ROM'S OWN. The two addresses were a
  * context and rom3.c pushed a pointer to it for 53 cycles of wrapper.
  * BOTH WIRINGS AGREED: board.c's board_bobj is {B_BOBJ, B_F3E2}, which
- * are SIS_CELLS_ADDR and SIS_BOBJ_COUNT_ADDR - the two rom3.c named.
+ * are SIS_DRIVEREC_ADDR and SIS_BOBJ_COUNT_ADDR - the two rom3.c named.
  *
  * 817 CYCLES TO 765, 0.90x to 0.84x. TEETH: moving the record base two
  * bytes fails check-sub and the host test both. */
@@ -403,7 +403,7 @@ void sis_18dca(void)
      * the four fields, with a base in every effective address - where
      * the ROM keeps the record in an address register and reaches the
      * fields as displacements. Same cause as $1ABD4's header records. */
-    uint8_t *r = SIS_AT(SIS_CELLS_ADDR);
+    uint8_t *r = SIS_AT(SIS_DRIVEREC_ADDR);
     const uint8_t *count = SIS_AT(SIS_BOBJ_COUNT_ADDR);
 
     while (i != *count) {

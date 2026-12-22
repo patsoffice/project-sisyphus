@@ -122,7 +122,7 @@ const struct sis_respawn sis_board_respawn = {
         SIS_DISP_AT(pub.sub_x), /* $1CCE0 muls; +2 is $4006A0 */
     .idx = SIS_PROX_IDX_ADDR, /* $17CC8 diff_prox */
     .r2b = SIS_MARBREC_ADDR, /* $17DB8 marble records */
-    .r3b = SIS_CELLS_ADDR + 0x866u, /* $17E8C foe records */
+    .r3b = SIS_ACTORREC_ADDR, /* $17E8C foe records */
     .nslots = SIS_NSLOTS_ADDR, /* $17DAE count word */
     /* `.kill` STOOD HERE WITH SEVEN WIRED ADDRESSES and is gone, one
      * field at a time rather than all at once. `.clear` and `.grant`
@@ -135,7 +135,7 @@ const struct sis_respawn sis_board_respawn = {
     .req = {.state = 0x400394u, /* $1397C diff_13966 */
             .flags = 0x40076Au, /* $1396E once-flags */
             .timer = 0x400768u, /* $13A0C entry timer */
-            .rec = SIS_CELLS_ADDR, /* $13A1C 25 stride-$56 */
+            .rec = SIS_DRIVEREC_ADDR, /* $13A1C 25 stride-$56 */
             .rstab = SIS_RINGOFFS_ADDR + 0x10u, /* $13A6E class sound table */
             .scr0b = 0x1D766u, /* $13A48 flavor $0B */
             .scr0d = 0x1D7ACu, /* $13A58 flavor $0D */
@@ -174,7 +174,7 @@ const struct sis_respawn sis_board_respawn = {
                     .t9 = SIS_LVL3_BYTE5_ADDR, /* $1877E */
                     .t11 = SIS_LVL3_WORD6_ADDR, /* $18798 */
                     .t9b = SIS_LVL3_SEL1_ADDR, /* $187B8 */
-                    .rec = SIS_CELLS_ADDR + 0xBB4u, /* $18714/$187D0 36x$10 */
+                    .rec = SIS_ROWREC_ADDR, /* $18714/$187D0 36x$10 */
                     .q = SIS_DLIST_ADDR, /* $18F52 */
                     .t1 = SIS_IDMAP_ADDR, /* $18F70 */
                     /* `.disp` went with sis_pubrec's argument. */

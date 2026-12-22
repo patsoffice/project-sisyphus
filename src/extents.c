@@ -53,7 +53,7 @@ static uint8_t rd_b(uint32_t at)
  * ended up with a THIRD spelling of the same block at $401658.
  * The displacements stay where the ROM has them.
  *
- * FLAT LITERAL rather than SIS_CELLS_ADDR + $BB4: the ROM spells
+ * FLAT LITERAL rather than SIS_DRIVEREC_ADDR + $BB4: the ROM spells
  * it whole, and a derived base is what lets a fixture stage
  * somewhere the machine never reads. */
 #define EXT_T29_RECS 0x401650u   /* $1B272, stride 16 */
