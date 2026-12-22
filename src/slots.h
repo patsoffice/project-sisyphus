@@ -1355,7 +1355,7 @@ void sis_award(struct sis_player_rec *slot, unsigned int idx);
  * $15BDC fixes the order - $10(A7) is the slot, $17(A7) (second push)
  * gates the award sweep, $1B(A7) (first push) gates `clr.b $18(a0)` -
  * so the FIRST push is clear. By that order sis_ranim had its pair
- * reversed ($25DD0 is byte-identical to $1BFCA, which sis_bc88 reads
+ * reversed ($25DD0 is byte-identical to $1BFCA, which sis_pairswap reads
  * the other way), and sis_marbplace passed the wiring through
  * untweaked, so $15BAC's 1, 0 arrived as the board's 0, 0. Both host
  * fixtures had the right values all along; nothing wired them to the
@@ -1472,7 +1472,7 @@ void sis_turnvel(struct sis_rec_head *hd);
  * Out of line on purpose, and measured. Folding it in - as
  * `static inline` here, or by spelling the negate out at the
  * call - shaves 26 bytes off the image total but costs
- * sis_cd00 24 and the $121B8 shell 2, because the folded body
+ * sis_planehit 24 and the $121B8 shell 2, because the folded body
  * outweighs the call it replaces everywhere but in slots.c,
  * whose own uses inline either way. Prefer CALLING this to
  * open-coding `v < 0 ? -v : v`: the ROM reaches FUN_0001b5a6
@@ -1582,7 +1582,7 @@ struct sis_foestep {
     /* `d` AND `declined` STOOD HERE AND ARE GONE. `d` was a whole
      * struct sis_121b8 - thirty-three fields - wired so the $25E7C
      * fold could reach $1EEF8, and being optional it was DECLINED on
-     * the board and counted. sis_25e7c reaches the curve itself now,
+     * the board and counted. sis_velfold reaches the curve itself now,
      * so there is nothing optional and nothing to count. */
 };
 

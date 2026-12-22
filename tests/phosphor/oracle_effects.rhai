@@ -1229,7 +1229,7 @@ let rows = [
 // the LINK rather than its declined shell - a census says the decline
 // is free on this path, $121B8 being entered 113 times by frame 662 and
 // not once from the marble walk - and the link failed because adding
-// w121b8.c dragged sis_29cce, sis_bc88, sis_cd00 and sis_ranim live,
+// w121b8.c dragged sis_proxwalk, sis_pairswap, sis_planehit and sis_ranim live,
 // whose struct copies lowered to memcpy. All four of those copies were
 // `struct sis_kill k = r->kill` tweaking two ints; clear and grant are
 // arguments now and ROM3 links with the whole subtree forced live at

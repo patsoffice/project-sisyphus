@@ -4217,7 +4217,7 @@ static void foe_step(uint32_t slot)
      * caused: $14E92's catch scan copies the marble's velocity into a
      * foe and sets mode 2, so a declined fold left the foe carrying
      * undamped marble velocity and Marble Munchers flew. */
-    sis_25e7c((struct sis_rec_head *)(SIS_AT(slot)), 2);
+    sis_velfold((struct sis_rec_head *)(SIS_AT(slot)), 2);
     if (at_u32(slot) == 0 && at_u32(slot + 4u) == 0) {
         *SIS_AT(slot + 0x1Au) = 4;
     } else {

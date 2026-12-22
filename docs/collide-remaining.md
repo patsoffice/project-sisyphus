@@ -33,9 +33,9 @@ board instrument.
 `uint8_t *mem`, a slot offset, and a 49-field `struct sis_respawn`.
 Its machine form is `FUN_00025bae(record, sub)` — **two arguments**.
 
-Four routines carry pass-throughs for it. `sis_bc88` and `sis_175c8`
-take 3 arguments where the machine takes 1; `sis_cd00` takes 5 where
-the machine takes 3; `sis_29cce` still takes `mem` and a context where
+Four routines carry pass-throughs for it. `sis_pairswap` and `sis_acidhit`
+take 3 arguments where the machine takes 1; `sis_planehit` takes 5 where
+the machine takes 3; `sis_proxwalk` still takes `mem` and a context where
 the machine takes 1. Each is otherwise clean — every address it uses
 is its own. The casts at their call sites in `w121b8.c`, `respawn.c`
 and `collide.c` exist only to build a record pointer from a caller
@@ -51,7 +51,7 @@ resolve.
 ## $2648C cannot usefully be substituted
 
 Its one caller is `$29CCE` at `$29E94`, and `$29CCE` is substituted —
-so that call is a C call to `sis_2648c` and the ROM's `$2648C` entry
+so that call is a C call to `sis_republish` and the ROM's `$2648C` entry
 is structurally unreachable. Coverage migrated to the caller. A
 redirect would patch an entry nothing can arrive at.
 

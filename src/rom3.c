@@ -1739,7 +1739,7 @@ static const struct sis_150d0 rom3_foepack = {
  * $1EEF8 is named at $25EE4 and $25EF6, both inside FUN_00025e7c, and
  * declining the pointer that carried it sent Marble Munchers flying
  * past every green differential and cost the $14966 substitution a
- * revert (212e44a). sis_25e7c takes a record and a mode now, so there
+ * revert (212e44a). sis_velfold takes a record and a mode now, so there
  * is no context to wire and no decline to witness. */
 
 static const struct sis_foestep rom3_foestep = {
@@ -2502,7 +2502,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  * used to fail with `undefined reference to sis_121b8` - w121b8.c is
  * not in ROM3_SRCS, and --gc-sections only dropped the reference while
  * nothing reached sis_158f6. Adding w121b8.c linked that and dragged
- * sis_29cce, sis_bc88, sis_cd00 and sis_ranim live, whose struct copies
+ * sis_proxwalk, sis_pairswap, sis_planehit and sis_ranim live, whose struct copies
  * lowered to memcpy, which a freestanding link has no libc for.
  *
  * ALL FOUR OF THOSE COPIES WERE `struct sis_kill k = r->kill` tweaking
@@ -3081,7 +3081,7 @@ __attribute__((section(".rom3_shim"))) void rom3_160d4(uint32_t rec)
  *
  * IT HAS EXACTLY ONE CALLER: $29CCE, at $29E94, inside the spawn-4
  * arm behind `+$18 == 1 && +$58 == $0A`. $29CCE is substituted, so
- * that call is a C call to sis_2648c and the ROM's $2648C entry is
+ * that call is a C call to sis_republish and the ROM's $2648C entry is
  * STRUCTURALLY UNREACHABLE - coverage migrated to the caller, the way
  * it does whenever a caller lands. A redirect here would patch an
  * entry nothing can arrive at.
@@ -3162,7 +3162,7 @@ __attribute__((section(".rom3_shim"))) void rom3_15bd0(uint32_t rec,
  * immediates, the sound pair, and the $24AC6/$24AD6 tables as
  * `#$00024AC6` and `#$00024AD6`.
  *
- * THE SHIM STILL PASSES TWO. sis_bc88's tail hands the candidate
+ * THE SHIM STILL PASSES TWO. sis_pairswap's tail hands the candidate
  * record and a literal 2 to $25BAE, which is all $25BAE takes on the
  * machine, and sis_rspawn has not been converted, so
  * `mem` and the respawn context travel one more hop to reach it. They
@@ -3176,7 +3176,7 @@ __attribute__((section(".rom3_shim"))) void rom3_15bd0(uint32_t rec,
  * All four are substituted now and this one reaches them as C calls. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_1bc88(uint32_t rec)
 {
-    return sis_bc88((struct sis_marble_rec *)ROM3_SLOT(rec),
+    return sis_pairswap((struct sis_marble_rec *)ROM3_SLOT(rec),
                     &sis_board_respawn);
 }
 
@@ -3203,7 +3203,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1bc88(uint32_t rec)
 __attribute__((section(".rom3_shim"))) void rom3_25e7c(uint32_t rec,
                                                        int32_t mode)
 {
-    sis_25e7c((struct sis_rec_head *)ROM3_SLOT(rec), (int)mode);
+    sis_velfold((struct sis_rec_head *)ROM3_SLOT(rec), (int)mode);
 }
 
 /* $175C8: the type-$0E sweep.
@@ -3224,7 +3224,7 @@ __attribute__((section(".rom3_shim"))) void rom3_25e7c(uint32_t rec,
  * too and is gone, $25BAE taking the record now. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_175c8(uint32_t rec)
 {
-    return sis_175c8((struct sis_marble_rec *)ROM3_SLOT(rec),
+    return sis_acidhit((struct sis_marble_rec *)ROM3_SLOT(rec),
                      &sis_board_respawn);
 }
 
@@ -3248,7 +3248,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_175c8(uint32_t rec)
  * $158AC are, and both are substituted. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_1881c(uint32_t rec)
 {
-    return sis_1881c((struct sis_marble_rec *)ROM3_SLOT(rec));
+    return sis_gatehit((struct sis_marble_rec *)ROM3_SLOT(rec));
 }
 
 /* $29CCE HAS NO SHIM, AND IT IS THE ONE THAT IS NOT ABOUT REACH.
@@ -3256,12 +3256,12 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1881c(uint32_t rec)
  * It is the most reachable routine in this family - the census puts it
  * at >=8 hits from frame 378 under attract, and every session runs it
  * - so unlike $1CD00 and $25DF6 a redirect here WOULD be checked. The
- * port is converted: eight fields left struct sis_29cce for the
+ * port is converted: eight fields left struct sis_proxwalk for the
  * absolutes they always were, and only `t` and `script` remain.
  *
- * TWO THINGS BLOCK IT AND BOTH ARE $25BAE's. First, sis_29cce still
+ * TWO THINGS BLOCK IT AND BOTH ARE $25BAE's. First, sis_proxwalk still
  * takes `mem` because it forwards to sis_rbab2, sis_rground,
- * sis_ranim, s29_spawn4 and $1CD00, every one of which still wants a
+ * sis_ranim, prox_spawn4 and $1CD00, every one of which still wants a
  * base and a respawn context. Second, the context it would have to
  * wire holds a struct sis_respawn BY VALUE, and a static initialiser
  * cannot copy sis_board_respawn into it - the fix is a BOARD_RESPAWN
@@ -3277,7 +3277,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1881c(uint32_t rec)
  * here. */
 static const struct sis_script rom3_s29_script = BOARD_SCRIPT;
 
-static const struct sis_29cce rom3_s29 = {
+static const struct sis_proxwalk rom3_s29 = {
     .t = { .rsp = &sis_board_respawn },
     .script = rom3_s29_script
 };
@@ -3287,7 +3287,7 @@ __attribute__((section(".rom3_shim"))) void rom3_29cce(uint32_t rec)
     /* THE SHIM'S ARGUMENT IS ATARI'S: an address the ROM left in a
      * register, so it stays a uint32_t at the boundary and becomes the
      * marble record on our side of it. */
-    sis_29cce((struct sis_marble_rec *)ROM3_SLOT(rec), &rom3_s29);
+    sis_proxwalk((struct sis_marble_rec *)ROM3_SLOT(rec), &rom3_s29);
 }
 
 /* $25DF6: the trackball impulse.
@@ -3308,7 +3308,7 @@ __attribute__((section(".rom3_shim"))) void rom3_29cce(uint32_t rec)
  * not the same thing as an unverified one. */
 __attribute__((section(".rom3_shim"))) void rom3_25df6(uint32_t rec)
 {
-    sis_25df6((struct sis_rec_head *)ROM3_SLOT(rec));
+    sis_slopepush((struct sis_rec_head *)ROM3_SLOT(rec));
 }
 
 /* $1CD00: the plane collision, tube-gated.
@@ -3329,7 +3329,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cd00(uint32_t rec,
                                                           uint32_t drv,
                                                           int32_t idx)
 {
-    return sis_cd00((struct sis_marble_rec *)ROM3_SLOT(rec),
+    return sis_planehit((struct sis_marble_rec *)ROM3_SLOT(rec),
                     (const struct sis_rec_head *)ROM3_SLOT(drv),
                     (uint32_t)idx, &sis_board_respawn);
 }
@@ -3559,8 +3559,8 @@ __attribute__((section(".rom3_shim"))) int rom3_14e92(uint32_t rec)
  * sis_board_respawn still appears.
  *
  * FOUR ROUTINES LOST THEIR `mem` BEHIND THIS ONE, each of which had
- * carried a base for this call and nothing else: sis_bc88, sis_cd00,
- * sis_175c8 and sis_ranim's callers. Their headers had all said so. */
+ * carried a base for this call and nothing else: sis_pairswap, sis_planehit,
+ * sis_acidhit and sis_ranim's callers. Their headers had all said so. */
 __attribute__((section(".rom3_shim"))) void rom3_25bae(uint32_t rec,
                                                        int32_t sub)
 {

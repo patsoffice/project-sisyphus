@@ -55,10 +55,10 @@ void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
     /* THE RECORD, ONCE. Seventeen call sites in this routine cast
      * `mem + slot` to the shared prefix - sis_rbab2 nine times, then
      * sis_killslot twice, sis_swapvel, sis_bounce, sis_tilt,
-     * sis_25e7c and sis_25df6 - and spelling the cast at each of
+     * sis_velfold and sis_slopepush - and spelling the cast at each of
      * them said nothing the first one did not. The kind-specific
      * calls below keep their own casts because they want a kind:
-     * sis_bc88 and sis_175c8 a marble record, sis_support a
+     * sis_pairswap and sis_acidhit a marble record, sis_support a
      * player. */
     struct sis_rec_head *hd = (struct sis_rec_head *)(SIS_AT(slot));
     /* The $400666/$400668 retarget flags, as pointers rather
@@ -134,7 +134,7 @@ void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
     *f668 = 0;
     /* $121B8 still carries a bare slot of its own; the cast is the seam
      * until it takes the record too. */
-    sis_29cce((struct sis_marble_rec *)(SIS_AT(slot)), &d->w29);
+    sis_proxwalk((struct sis_marble_rec *)(SIS_AT(slot)), &d->w29);
     if (at_b(slot + 0x58u) == 0x0Au || at_b(slot + 0x1Au) == 4)
         return;
     // cppcheck-suppress knownConditionTrueFalse
@@ -142,16 +142,16 @@ void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
         sis_rbab2(hd);
     *f666 = 0;
     *f668 = 0;
-    if (sis_bc88((struct sis_marble_rec *)(SIS_AT(slot)),
+    if (sis_pairswap((struct sis_marble_rec *)(SIS_AT(slot)),
                  d->t.rsp) != 0)
         sis_rbab2(hd);
     if (primary) {
         if (sis_caught((struct sis_player_rec *)(SIS_AT(slot))) != 0)
             sis_rbab2(hd);
-        if (sis_175c8((struct sis_marble_rec *)(SIS_AT(slot)),
+        if (sis_acidhit((struct sis_marble_rec *)(SIS_AT(slot)),
                       d->t.rsp) != 0)
             sis_rbab2(hd);
-        if (sis_1881c((struct sis_marble_rec *)(SIS_AT(slot))) != 0)
+        if (sis_gatehit((struct sis_marble_rec *)(SIS_AT(slot))) != 0)
             sis_rbab2(hd);
         sis_snatch((struct sis_player_rec *)(SIS_AT(slot)));
         sis_holes((struct sis_player_rec *)(SIS_AT(slot)));
@@ -282,8 +282,8 @@ void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
         int mc = shell_mode(at_b(slot + 0x58u));
 
         if (mc >= 0)
-            sis_25e7c(hd, mc);
+            sis_velfold(hd, mc);
         if (primary && at_u16(d->state390) != 1)
-            sis_25df6(hd);
+            sis_slopepush(hd);
     }
 }

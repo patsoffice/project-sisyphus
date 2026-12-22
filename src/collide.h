@@ -136,7 +136,7 @@ struct sis_rsp_fwd {
  * A RECORD, NOT A SLOT OFFSET. It writes +$0C, +$10 and +$14, which
  * are pos_x, pos_y and ground out of the shared head, so the
  * parameter says so. */
-void sis_2648c(struct sis_rec_head *rec);
+void sis_republish(struct sis_rec_head *rec);
 
 /* `sis_randb` IS GONE. It was a second port of $13A98 - src/rand.h
  * claims that routine for sis_rand - and the two differed only in the
@@ -171,7 +171,7 @@ void sis_2648c(struct sis_rec_head *rec);
  * `FUN_00025bae(record, sub)`, and $25BAE is converted now. `rsp`
  * stays one tier longer - sis_rspawn still forwards it to
  * sis_rsetup, which keeps it for sis_scriptereq's sub-context. */
-int sis_bc88(struct sis_marble_rec *rec,
+int sis_pairswap(struct sis_marble_rec *rec,
              const struct sis_respawn *rsp);
 
 /* $29CCE context: the t6g leaf context plus the record
@@ -180,7 +180,7 @@ int sis_bc88(struct sis_marble_rec *rec,
  * $4003A6 RNG state cell, and the $12896 tables. The
  * record count rides along so tests can use short
  * tables while the live game passes 0x19. */
-struct sis_29cce {
+struct sis_proxwalk {
     /* EIGHT FIELDS LEFT THIS STRUCT AT ONCE, every one an absolute
      * $29CCE reaches for itself: `rec` and `nrec` were $400A9C and
      * 25, the drive records at the base of sis_cells on a $56 stride;
@@ -200,8 +200,8 @@ struct sis_29cce {
  * breaking to the sound tail and flag fold when the
  * slot +0x58 byte leaves the continue set
  * (FUN_00029cce). */
-void sis_29cce(struct sis_marble_rec *marble,
-               const struct sis_29cce *d);
+void sis_proxwalk(struct sis_marble_rec *marble,
+               const struct sis_proxwalk *d);
 
 /* $121B8 context: the t6g leaf context plus the record
  * tables, switch cells, and table longs the marble
@@ -217,7 +217,7 @@ struct sis_121b8 {
     uint32_t n1881;
     uint32_t tab175c;
     uint32_t n175c;
-    /* `eef8` stood here. sis_25e7c reaches the rescale curve itself;
+    /* `eef8` stood here. sis_velfold reaches the rescale curve itself;
      * it was this struct's only reason to exist for two closures. */
     uint32_t g6a4;
     uint32_t g6a6;
@@ -225,7 +225,7 @@ struct sis_121b8 {
      * struct. Its leaf core mirrors the t6g core above;
      * tests set both to the same cells. The flag cells
      * ride in the bounce struct below. */
-    struct sis_29cce w29;
+    struct sis_proxwalk w29;
     /* $121B8 shell cells: the $40069A/$40069C snapshot
      * words, the $400390 state word, the $4003BA mask
      * byte, the $40098C HUD base, and the $1C676 extent
@@ -283,7 +283,7 @@ struct sis_121b8 {
  * LOW BYTES of the display block's tile_x and tile_y words, `en760`
  * is sis_ram_760, and `randst` is $4003A6, which $13A98 reads and
  * writes absolutely. It calls nothing that needs `mem`. */
-int sis_1881c(struct sis_marble_rec *rec);
+int sis_gatehit(struct sis_marble_rec *rec);
 
 /* $25E7C: velocity fold over the slot pair through the
  * sis_rescale_curve table. Mode 2/3/4 pick the response
@@ -299,7 +299,7 @@ int sis_1881c(struct sis_marble_rec *rec);
  *
  * A HEAD AND NOT A FULL RECORD: it touches +$00 and +$04 and nothing
  * else, and both marble and player records agree there. */
-void sis_25e7c(struct sis_rec_head *rec, int mode);
+void sis_velfold(struct sis_rec_head *rec, int mode);
 
 /* $25DF6: slope push over the $4006A4/$4006A6
  * words. Quadruples a word past 11, then adds the words
@@ -310,7 +310,7 @@ void sis_25e7c(struct sis_rec_head *rec, int mode);
  * that $4006A4 and $4006A6 fall inside sis_dispblock - and the level
  * word, which picks whether the impulse is added or subtracted, is
  * $400394 read as an absolute. A head: +$00 and +$04 only. */
-void sis_25df6(struct sis_rec_head *rec);
+void sis_slopepush(struct sis_rec_head *rec);
 
 /* $175C8: acid-home leaf over the $401482 records.
  * Returns 1 when a live record overlaps the marble
@@ -328,7 +328,7 @@ void sis_25df6(struct sis_rec_head *rec);
  * display block's pub_x and pub_y, read as absolutes, and the level
  * word gates the whole routine. `rsp` is $25BAE's; `mem` was too, and
  * went when $25BAE took the record. */
-int sis_175c8(struct sis_marble_rec *rec,
+int sis_acidhit(struct sis_marble_rec *rec,
               const struct sis_respawn *rsp);
 
 /* $121B8: the per-frame marble worker shell over the
@@ -360,7 +360,7 @@ void sis_121b8(uint32_t slot,
  * THE DRIVE RECORD IS READ THROUGH ITS HEAD ONLY - pos_x, pos_y and
  * ground - which is why the parameter is a head and not the full
  * struct sis_drive_rec its caller walks. */
-int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
+int sis_planehit(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
              uint32_t flag, const struct sis_respawn *rsp);
 
 #endif

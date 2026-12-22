@@ -431,7 +431,7 @@ static void tlt_base(uint8_t *mem, uint8_t *slot, int32_t vx, int32_t vy)
  * `fs.eff6`, staged at $2400 where nothing reads. */
 #define FS_WAY 0x2420u
 #define FS_CNT 0x2440u
-/* FS_EEF8 stood here at $2460 and nothing ever wrote it; sis_25e7c
+/* FS_EEF8 stood here at $2460 and nothing ever wrote it; sis_velfold
  * reads $1EEF8 for itself. */
 #define FS_SDIS 0x24A0u
 #define FS_SLATCH 0x24A2u
@@ -818,11 +818,11 @@ static void check_bank(const char *label, const uint8_t *base,
  * sis_158cc reaches its two $7C records at sis_marbrec, which end where
  * sis_cells begins.
  *
- * AND THEN THE DRIVE RECORDS', one routine later. sis_29cce dropped
+ * AND THEN THE DRIVE RECORDS', one routine later. sis_proxwalk dropped
  * its `rec`/`nrec` pair and walks its own 25 records from the base of
  * sis_cells on a $56 stride, which reaches $40130A - about 2.2KB past
  * a top that stopped at $400AAC. ASan caught it as a
- * global-buffer-overflow in sis_29cce under sis_121b8 under
+ * global-buffer-overflow in sis_proxwalk under sis_121b8 under
  * sis_158cc, which is the third time this bound has lagged a repoint
  * and the reason the span is now written as "the highest thing any
  * reader reaches" rather than as the last one that moved. */
@@ -965,11 +965,11 @@ static void atl_shell_init(struct sis_121b8 *d)
     d->state390 = H_STATE390;
     d->ba3ba = H_BA3BA;
     d->hud98c = H_HUD;
-    /* No eef8: the field left struct sis_121b8 with sis_25e7c's
+    /* No eef8: the field left struct sis_121b8 with sis_velfold's
      * context. H_EEF8 stayed zero here too. */
-    d->w29 = (struct sis_29cce){ 0 };
+    d->w29 = (struct sis_proxwalk){ 0 };
     d->w29.t = d->t;
-    /* `rec`, `nrec`, `f666` and `f668` went with sis_29cce's context:
+    /* `rec`, `nrec`, `f666` and `f668` went with sis_proxwalk's context:
      * the record array is $400A9C on a $56 stride and the two reflect
      * flags are sis_bounce_x and sis_bounce_y, all four the routine's
      * own absolutes. `nrec = 0` used to switch the walk OFF for these
@@ -1616,7 +1616,7 @@ int main(void)
          * FS_EEF8` stood here with a whole struct sis_121b8 behind
          * it, pointing at $2460 - and nothing in this file ever wrote
          * a word there, so the fold has always run against a table of
-         * zeros. sis_25e7c reads $1EEF8 now, which this image spans
+         * zeros. sis_velfold reads $1EEF8 now, which this image spans
          * (FS_MEMSZ reaches $40189C) and which is equally zero, so
          * these assertions measure the same arithmetic they always
          * did. sis_host_image is armed with this array below. */
@@ -1788,7 +1788,7 @@ int main(void)
         /* j14 ASSERTED THE DECLINE AND IS GONE WITH IT. It checked
          * that a null `d` counted the slot rather than dereferencing
          * it, which is what let the board wire this walk without a
-         * sis_121b8. sis_25e7c reaches $1EEF8 itself now, so there is
+         * sis_121b8. sis_velfold reaches $1EEF8 itself now, so there is
          * no pointer, no null to check, and nothing to count - and
          * the decline this case blessed is exactly the one that sent
          * Marble Munchers flying. A test can be correct about a

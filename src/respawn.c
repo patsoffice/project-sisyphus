@@ -680,7 +680,7 @@ void sis_ranim(struct sis_player_rec *rec, int d,
             (int16_t)(uint16_t)d > 0x1F) {
             /* 0, 1 AND THE PORT HAD IT BACKWARDS. $25DD0 pushes
              * `clr.l` then `pea $0001`, byte for byte the same pair as
-             * $1BFCA, which sis_bc88 reads as 0, 1. The first push is
+             * $1BFCA, which sis_pairswap reads as 0, 1. The first push is
              * the one $15BDC tests before `clr.b $18(a0)`, so it is
              * clear; this site does not clear - the `= 2` below is what
              * sets the status - and it DOES grant. */

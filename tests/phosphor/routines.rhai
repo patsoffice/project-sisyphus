@@ -445,7 +445,7 @@ fn routines(AT, LEN) {
         // and the level word. Forty cases branch on those.
         "name": "29CCE",
         "control": 0x29CCE,
-        "port": "sis_29cce",
+        "port": "sis_proxwalk",
         "nargs": 1,
         "inputs": [[AT.sis_level, 2], [AT.sis_dispblock + 0x26, 2],
                    [AT.sis_dispblock + 0x28, 2],
@@ -474,7 +474,7 @@ fn routines(AT, LEN) {
         // than it is. The two arguments ARE the inputs.
         "name": "25E7C",
         "control": 0x25E7C,
-        "port": "sis_25e7c",
+        "port": "sis_velfold",
         "nargs": 2,
         "inputs": [],
         "outputs": [],
@@ -502,7 +502,7 @@ fn routines(AT, LEN) {
         // the level word because it picks 4 candidates or 2.
         "name": "1BC88",
         "control": 0x1BC88,
-        "port": "sis_bc88",
+        "port": "sis_pairswap",
         "nargs": 1,
         "inputs": [[AT.sis_level, 2], [AT.sis_dispblock + 0x26, 2],
                    [AT.sis_dispblock + 0x28, 2],

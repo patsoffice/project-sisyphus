@@ -173,7 +173,7 @@ static const struct sis_150d0 board_foepack = {
  * costing more than it carried.
  *
  * `.d` WAS A WHOLE struct sis_121b8 - 33 fields with an embedded
- * sis_t6g and sis_29cce - and sis_25e7c read exactly ONE of them,
+ * sis_t6g and sis_proxwalk - and sis_velfold read exactly ONE of them,
  * `eef8`. $1EEF8 is referenced at $25EE4 and $25EF6, both inside
  * FUN_00025e7c, and the map already carried it as the rescale curve
  * because $261BC reads the same table. Everything else in that
@@ -201,7 +201,7 @@ const struct sis_foestep board_foestep = {
     .none = 0u,         /* sis_waynear ignores it */
     .rsp = board_19baa.ground
     /* `.d` AND `.declined` STOOD HERE. See the note above: the one
-     * field of thirty-three that mattered was $1EEF8, and sis_25e7c
+     * field of thirty-three that mattered was $1EEF8, and sis_velfold
      * reaches it itself now, so there is no pointer to wire and no
      * decline to count. */
 };

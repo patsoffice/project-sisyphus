@@ -69,7 +69,7 @@
 #define CL_ROWREC (SIS_CELLS_ADDR + 0xBB4u)
 #define CL_NROWREC 0x24u
 
-void sis_2648c(struct sis_rec_head *rec)
+void sis_republish(struct sis_rec_head *rec)
 {
     wr_be32(rec->pos_x, rd_be32(CL_DISP->pub.save_x));
     wr_be32(rec->pos_y, rd_be32(CL_DISP->pub.save_y));
@@ -142,7 +142,7 @@ static int cl_isplayer(const struct sis_marble_rec *rec)
  * and -O2 keeps them in registers across all four iterations. ROM3
  * grows to 38,878 bytes of 128K. */
 __attribute__((optimize("O2")))
-int sis_bc88(struct sis_marble_rec *rec,
+int sis_pairswap(struct sis_marble_rec *rec,
              const struct sis_respawn *rsp)
 {
     uint16_t lvl = at_u16(SIS_LEVEL_ADDR);
@@ -272,7 +272,7 @@ int sis_bc88(struct sis_marble_rec *rec,
  * and so does the marble: neither side is an address any more and the
  * macro is a call with the two records it was always about. */
 #define CL_CD00(mar, drv, idx) \
-    sis_cd00((mar), &(drv)->h, (idx), d->t.rsp)
+    sis_planehit((mar), &(drv)->h, (idx), d->t.rsp)
 
 /* $1CD00 bound window: lo <= v <= hi, signed bytes. */
 static int cl_win(int v, int lo, int hi)
@@ -301,7 +301,7 @@ static uint16_t cl_absw(int v)
  * once more under the bounce below: pos, from the save cells. This is
  * the de-penetration - the routine restores the pre-move position
  * after deciding the move hit a plane. */
-static void cd00_republish(struct sis_marble_rec *rec)
+static void planehit_republish(struct sis_marble_rec *rec)
 {
     wr_be32(rec->h.pos_x, rd_be32(CL_DISP->pub.save_x));
     wr_be32(rec->h.pos_y, rd_be32(CL_DISP->pub.save_y));
@@ -310,18 +310,18 @@ static void cd00_republish(struct sis_marble_rec *rec)
 
 /* Negate the velocity triple, then republish. Both of $1CD00's
  * reflect arms do exactly this and then return 0. */
-static void cd00_bounce(struct sis_marble_rec *rec)
+static void planehit_bounce(struct sis_marble_rec *rec)
 {
     wr_be32(rec->h.vel_x, 0u - rd_be32(rec->h.vel_x));
     wr_be32(rec->h.vel_y, 0u - rd_be32(rec->h.vel_y));
     wr_be32(rec->h.unk_08, 0u - rd_be32(rec->h.unk_08));
-    cd00_republish(rec);
+    planehit_republish(rec);
 }
 
-/* `mem` IS GONE HERE TOO, and for the same one reason sis_bc88's did:
+/* `mem` IS GONE HERE TOO, and for the same one reason sis_pairswap's did:
  * it was a forward to sis_rspawn and nothing else in the body touched
  * it. $25BAE takes the record now. */
-int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
+int sis_planehit(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
              uint32_t flag, const struct sis_respawn *rsp)
 {
     int16_t mid_x = cl_wrap((int)(int16_t)rd_be16(drv->pos_x) + 8);
@@ -400,7 +400,7 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                     int16_t sw;
 
                     sw = (int16_t)(uint16_t)(uint32_t)(s >> 8);
-                    cd00_republish(rec);
+                    planehit_republish(rec);
                     wr_be32(rec->h.vel_x,
                             rd_be32(rec->h.vel_x) - cl_muls(word, sw));
                     wr_be32(rec->h.vel_y,
@@ -410,7 +410,7 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                             rd_be32(rec->h.unk_08) -
                                 cl_muls((int16_t)p->nz, sw));
                 } else if (rec->flag36 != 2) {
-                    cd00_bounce(rec);
+                    planehit_bounce(rec);
                     return 0;
                 } else {
                     int32_t dd = sis_abs32(
@@ -418,7 +418,7 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                                    rd_be32(rec->unk_2A)));
 
                     if (dd <= 0x100000) {
-                        cd00_bounce(rec);
+                        planehit_bounce(rec);
                         return 0;
                     }
                     sis_diesound();
@@ -426,7 +426,7 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
                               0x46u);
                     if (cl_isplayer(rec)) {
                         rec->countdown = 0x64u;
-                        /* `rsp` is $25BAE's; see sis_bc88. */
+                        /* `rsp` is $25BAE's; see sis_pairswap. */
                         sis_rspawn((struct sis_player_rec *)rec, 4,
                                    rsp);
                         return 1;
@@ -448,7 +448,7 @@ int sis_cd00(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
 /* $29CCE continue set: slot +0x58 values that keep the
  * record loop going instead of breaking to the sound
  * tail and flag fold. */
-static int s29_cont(uint8_t c)
+static int prox_cont(uint8_t c)
 {
     switch (c) {
     case 0x00:
@@ -478,7 +478,7 @@ static int s29_cont(uint8_t c)
 
 /* $29CCE sound set: slot +0x58 values compared for the
  * $43/$44 tail sounds. */
-static int s29_sndset(uint8_t c)
+static int prox_sndset(uint8_t c)
 {
     switch (c) {
     case 0x10:
@@ -502,7 +502,7 @@ static int s29_sndset(uint8_t c)
  * zero metric) and the quotients always fit: the
  * metric is at least 16 times the largest input
  * magnitude, so plain division matches the ROM. */
-static void s29_steer(struct sis_marble_rec *marble, int dx,
+static void prox_steer(struct sis_marble_rec *marble, int dx,
                       int dy, int neg, int sh)
 {
     uint16_t dist = cl_metric(cl_absw(dx), cl_absw(dy));
@@ -536,27 +536,27 @@ static void s29_steer(struct sis_marble_rec *marble, int dx,
 
 /* $29CCE spawn-4 gate shared by the $0B/$0D inner arms:
  * plant $65 and run the full setup through $25BAE. */
-static void s29_spawn4(struct sis_marble_rec *marble,
+static void prox_spawn4(struct sis_marble_rec *marble,
                        const struct sis_respawn *t)
 {
     marble->countdown = 0x65u;
     sis_rspawn((struct sis_player_rec *)marble, 4, t);
 }
 
-void sis_29cce(struct sis_marble_rec *marble,
-               const struct sis_29cce *d)
+void sis_proxwalk(struct sis_marble_rec *marble,
+               const struct sis_proxwalk *d)
 {
     /* `r` IS A FORWARD, NOT WIRING. Nothing in this routine reads a
      * field of it any more - the five display-block words, the two
      * reflect flags, the record array, the target table, the RNG
      * state and both script pointers are all absolutes now. It
-     * survives because sis_rbab2, sis_rground, sis_ranim, s29_spawn4
+     * survives because sis_rbab2, sis_rground, sis_ranim, prox_spawn4
      * and $1CD00 still take the respawn context, and it goes when
      * $25BAE does. */
     const struct sis_respawn *r = d->t.rsp;
     /* The shared prefix, for the fourteen calls that want a record of
      * any kind rather than a marble: sis_rbab2 five times, sis_rprox
-     * three, sis_2648c and sis_killslot. It is a member now, not a
+     * three, sis_republish and sis_killslot. It is a member now, not a
      * cast, so this only saves repeating `&marble->h`. */
     struct sis_rec_head *hd = &marble->h;
     /* WHERE THE MARBLE IS, read once and compared against every record
@@ -566,7 +566,7 @@ void sis_29cce(struct sis_marble_rec *marble,
      * three against them.
      *
      * norm IS A HEIGHT, in the units a record's ground field carries in
-     * its high word: sis_bc88 takes `norm - rd_be16(cnd->h.ground)` as
+     * its high word: sis_pairswap takes `norm - rd_be16(cnd->h.ground)` as
      * its third axis at the top of this file, so the two are the same
      * quantity. That is what the eleven $3Fxx thresholds in the arms
      * below are - $3F40, $3F60, $3F74, $3F77, $3F80, $3F95, $3FA0,
@@ -708,7 +708,7 @@ void sis_29cce(struct sis_marble_rec *marble,
                     SIS_AT(rd_be32(targets[id]));
 
                 if (other->h.status == 1 && other->cls == 0x0Au) {
-                    sis_2648c(hd);
+                    sis_republish(hd);
                     wr_be32(marble->h.vel_y, 0);
                     wr_be32(marble->h.vel_x, 0);
                     break;
@@ -761,13 +761,13 @@ void sis_29cce(struct sis_marble_rec *marble,
                     at_putb(SIS_BOUNCE_X_ADDR, 1);
                     at_putb(SIS_BOUNCE_Y_ADDR, 1);
                 } else {
-                    s29_spawn4(marble, r);
+                    prox_spawn4(marble, r);
                 }
                 break;
             }
             if (dx < 0 || 15 < dx || dy < -15 ||
                 -10 < dy) {
-                s29_steer(marble, dx - 8, dy + 12, 0,
+                prox_steer(marble, dx - 8, dy + 12, 0,
                           2);
                 break;
             }
@@ -886,13 +886,13 @@ void sis_29cce(struct sis_marble_rec *marble,
                     at_putb(SIS_BOUNCE_X_ADDR, 1);
                     at_putb(SIS_BOUNCE_Y_ADDR, 1);
                 } else {
-                    s29_spawn4(marble, r);
+                    prox_spawn4(marble, r);
                 }
                 break;
             }
             if (dx < -15 || -10 < dx || dy < 0 ||
                 15 < dy) {
-                s29_steer(marble, dx + 12, dy - 8, 0,
+                prox_steer(marble, dx + 12, dy - 8, 0,
                           2);
                 break;
             }
@@ -925,7 +925,7 @@ void sis_29cce(struct sis_marble_rec *marble,
          *
          * IT ONLY APPEARED WHEN THE FLAVOUR-$0A ARM LOST A BRANCH.
          * cppcheck gives up on value flow past a complexity bound and
-         * had been giving up on sis_29cce; removing the invented mode
+         * had been giving up on sis_proxwalk; removing the invented mode
          * guard brought it under the bound, so these are pre-existing
          * and newly visible rather than new. */
         /* cppcheck-suppress-begin knownConditionTrueFalse */
@@ -1375,16 +1375,16 @@ void sis_29cce(struct sis_marble_rec *marble,
         default:
             break;
         }
-        if (!s29_cont(marble->cls))
+        if (!prox_cont(marble->cls))
             break;
     }
     {
         uint8_t cur = marble->cls;
 
-        if (s29_sndset(cur)) {
-            if (!s29_sndset(saved))
+        if (prox_sndset(cur)) {
+            if (!prox_sndset(saved))
                 sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x43u);
-        } else if (s29_sndset(saved)) {
+        } else if (prox_sndset(saved)) {
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x44u);
         }
         if (at_b(SIS_BOUNCE_X_ADDR) != 0) {
@@ -1398,7 +1398,7 @@ void sis_29cce(struct sis_marble_rec *marble,
     }
 }
 
-int sis_1881c(struct sis_marble_rec *rec)
+int sis_gatehit(struct sis_marble_rec *rec)
 {
     uint8_t i1 = (uint8_t)(rd_be32(CL_DISP->pub.save_x) >> 19u);
     uint8_t i2 = (uint8_t)(rd_be32(CL_DISP->pub.save_y) >> 19u);
@@ -1455,7 +1455,7 @@ int sis_1881c(struct sis_marble_rec *rec)
     return found;
 }
 
-void sis_25e7c(struct sis_rec_head *rec, int mode)
+void sis_velfold(struct sis_rec_head *rec, int mode)
 {
     uint32_t u6 = rd_be32(rec->vel_x);
     uint32_t u3 = rd_be32(rec->vel_y);
@@ -1570,7 +1570,7 @@ void sis_25e7c(struct sis_rec_head *rec, int mode)
  * 427 cycles to 399 against the ROM's 333. The remaining 66 are the
  * three absolute accesses a C function makes where the ROM's are
  * inline, and are not worth more than this note. */
-void sis_25df6(struct sis_rec_head *rec)
+void sis_slopepush(struct sis_rec_head *rec)
 {
     int16_t a = (int16_t)rd_be16(CL_DISP->pub.gdelta_0);
     int16_t b = (int16_t)rd_be16(CL_DISP->pub.gdelta_1);
@@ -1602,7 +1602,7 @@ void sis_25df6(struct sis_rec_head *rec)
 }
 
 /* And `mem` goes from this one as well: one forward to sis_rspawn. */
-int sis_175c8(struct sis_marble_rec *rec,
+int sis_acidhit(struct sis_marble_rec *rec,
               const struct sis_respawn *rsp)
 {
     uint16_t lvl = at_u16(SIS_LEVEL_ADDR);
@@ -1656,7 +1656,7 @@ int sis_175c8(struct sis_marble_rec *rec,
                 if ((((int16_t)top <= gy && gy <= (int16_t)bottom) ||
                      ((int16_t)top <= (int16_t)(gy + 6) &&
                       (int16_t)(gy + 6) <= (int16_t)bottom))) {
-                    /* `rsp` is $25BAE's; see sis_bc88. */
+                    /* `rsp` is $25BAE's; see sis_pairswap. */
                     sis_rspawn((struct sis_player_rec *)rec, 9, rsp);
                     sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR,
                               0x5Eu);
