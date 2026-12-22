@@ -998,6 +998,24 @@ census:
 		$(if $(BIOS),--bios) $(if $(ONLY),--only $(ONLY)) \
 		$(if $(SET),--set $(SET))
 
+# WHEN EACH RECORD KIND IS LIVE over a recorded movie: every record of
+# every typed array plus the 25 drive records, sampled every STEP
+# frames, printed as liveness transitions against the level word. This
+# is how a creature gets tied to an array - the hammers were four
+# flavor $0C drive records going live together on one frame, and the
+# level 5 creatures were nine t789 records doing the same.
+#
+# MOVIE=<path> picks the session, FRAMES=<n> bounds it and MUST be the
+# movie's own span, which `disasm replay --movie M --no-verify <roms>`
+# prints; short and the tail reads as an empty playfield. STEP=<n>
+# trades resolution for time (10 is about a minute over 13000 frames),
+# and SET=<romdir> replays on a build other than romset-stock, which a
+# movie RECORDED on ours needs. Report-only.
+timeline:
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/timeline.rhai \
+		--machine marblemadness $(MAME_ROMS) \
+		--define spec=$(MOVIE):$(FRAMES):$(STEP):$(SET)
+
 # ROM port coverage: live Ghidra inventory as the denominator,
 # ported-% from the FUN_ citations in src/, ROM-verified-%
 # from the differential tests. Report-only: prints numbers
@@ -1364,6 +1382,6 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
 .PHONY: all check check-oracle check-snapshot check-effects check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
-	check-membus clean-tests callsites candidates census wirecheck \
+	check-membus clean-tests callsites candidates census timeline wirecheck \
 	test-image clean lint-python romelf romelf-code sizediff \
 	lint-c lint-cppcheck lint-tidy analyze audit world check-editor
