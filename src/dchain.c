@@ -570,8 +570,8 @@ static uint32_t dchain_pkpack(uint32_t slot, uint32_t dst)
     int16_t lo;
     uint32_t v;
 
-    at_put16(SIS_DISPBLOCK_ADDR + 0x26u, gx);
-    at_put16(SIS_DISPBLOCK_ADDR + 0x28u, gy);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), gx);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), gy);
     hi = dchain_wrap((int)(int16_t)gy - (int)(int16_t)gx + 0x88);
     avg = (int16_t)(((int32_t)(int16_t)gx + (int32_t)(int16_t)gy) >> 1);
     lo = dchain_wrap((int)at_u16(slot + 0x14u) +
@@ -954,8 +954,8 @@ void sis_199d6(struct sis_t789_rec *rec)
     int32_t avg =
         ((int32_t)(int16_t)gy + (int32_t)(int16_t)gx) >> 1;
 
-    at_put16(SIS_DISPBLOCK_ADDR + 0x26u, gx);
-    at_put16(SIS_DISPBLOCK_ADDR + 0x28u, gy);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), gx);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), gy);
     lo = dchain_wrap((int)lo - (int)(int16_t)avg);
     wr_be32(rec->order, ((uint32_t)hi << 16) | (uint16_t)lo);
 }

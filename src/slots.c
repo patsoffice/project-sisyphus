@@ -3663,7 +3663,7 @@ static const struct sis_emitpen pubreq_emit = {
  * rom3.c's rom3_pubreq held the SAME addresses in two spellings -
  * 0x400970 against SIS_PUBREQ_CELLS_ADDR, 0x1DF18 against
  * SIS_AWARDMAP_ADDR, and so on for all of them. */
-#define PUBREQ_DISP (SIS_DISPBLOCK_ADDR + 0x16u)
+#define PUBREQ_DISP (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub))
 #define PUBREQ_REQ970 SIS_PUBREQ_CELLS_ADDR
 #define PUBREQ_REQ974 (SIS_PUBREQ_CELLS_ADDR + 4u)
 
@@ -5468,8 +5468,8 @@ void sis_tilt(struct sis_rec_head *slot)
      * TWICE, a tst.b then a cmpi.b on the same address - but only
      * when the first test passes, and the gates below are written
      * to short-circuit the same way. */
-    int f9f = (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + 0x35u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-    int fa1 = (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + 0x37u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    int f9f = (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x) + 1u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    int fa1 = (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_y) + 1u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
     /* $17092 and $1709A subtract with sub.b, so the complement
      * wraps in a byte before the ext.w: a sub-tile of $88 gives
      * +$7F here, not -129. */

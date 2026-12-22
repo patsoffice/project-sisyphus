@@ -599,8 +599,8 @@ static const struct sis_11654 board_loader = {
  * its point through: $400690 and $400692 take the slot's x and
  * y, $40097E is the scroll reference the pack subtracts. Named
  * once here because four contexts below want the same three. */
-#define B_G690 (SIS_DISPBLOCK_ADDR + 0x26u)
-#define B_G692 (SIS_DISPBLOCK_ADDR + 0x28u)
+#define B_G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
+#define B_G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
 #define B_H97E 0x40097Eu
 
 /* $189E2's text walk WIRES NOTHING NOW. The gate is INVERTED from
