@@ -115,7 +115,7 @@ void sis_rspawn(struct sis_player_rec *rec, int sub,
 
 /* Animation worker: bump the frame counter, run the player
  * or stranger path (FUN_00025C74). */
-void sis_ranim(uint8_t *mem, uint32_t slot, int d,
+void sis_ranim(struct sis_player_rec *rec, int d,
                const struct sis_respawn *t);
 
 /* Level entry: find a spawn point, publish, ground, clear,

@@ -213,7 +213,8 @@ void sis_121b8(uint8_t *mem, uint32_t slot, const struct sis_121b8 *d)
                 cl_put32(mem, slot + 8u, 0);
                 cl_put32(mem, slot + 0x14u, (uint32_t)g2);
                 w = (int16_t)(uint16_t)((uint32_t)dd >> 15u);
-                sis_ranim(mem, slot, (int32_t)w, r);
+                sis_ranim((struct sis_player_rec *)(mem + slot),
+                          (int32_t)w, r);
                 sis_sound(r->dis, r->latch, 0x46u);
                 sis_sound(r->dis, r->latch, 0x5Du);
                 if (cl_u16(mem, SIS_LEVEL_ADDR) == 3 &&

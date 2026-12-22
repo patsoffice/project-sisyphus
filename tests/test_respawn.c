@@ -474,7 +474,7 @@ static void v_anim(void)
     base_respawn(&t);
     mem[BASE0 + 0x1A] = 3;
     put16(mem, RSTATE, 0);
-    sis_ranim(mem, BASE0, 5, &t);
+    sis_ranim((struct sis_player_rec *)(mem + BASE0), 5, &t);
     check(mem[BASE0 + 0x1A] == 1, "a0 mode");
     check(get32(mem, BASE0 + 0x5A) == 0x1B20u, "a0 ptr");
     check(mem[LATCH] == 0x39, "a0 sfx");
@@ -486,7 +486,7 @@ static void v_anim(void)
     mem[BASE0 + 0x57] = 0x30;
     put16(mem, BASE0 + 0x20, 0);
     put16(mem, RSTATE, 0);
-    sis_ranim(mem, BASE0, 0, &t);
+    sis_ranim((struct sis_player_rec *)(mem + BASE0), 0, &t);
     check(mem[BASE0 + 0x1A] == 2, "a0b mode");
     check(mem[LATCH] == 0x38, "a0b sfx");
 }
@@ -503,7 +503,7 @@ static void v_anim_wild(void)
     mem[BASE0 + 0x56] = 0x10;
     mem[BASE0 + 0x57] = 0x30;
     put16(mem, BASE0 + 0x20, 0x0100);
-    sis_ranim(mem, BASE0, 0, &t);
+    sis_ranim((struct sis_player_rec *)(mem + BASE0), 0, &t);
     check(mem[BASE0 + 0x57] == 100, "a0c v57");
     check(mem[BASE0 + 0x1A] == 4, "a0c mode");
     check(get16(mem, BASE0 + 0xD2) == 1, "a0c d2");
@@ -521,7 +521,7 @@ static void v_anim_kill(void)
     mem[q + 0x1A] = 3;
     mem[q + 0x19] = 9;
     mem[KQ] = 0xFF;
-    sis_ranim(mem, q, 0x20, &t);
+    sis_ranim((struct sis_player_rec *)(mem + q), 0x20, &t);
     check(mem[q + 0x1A] == 2, "a1 mode");
     check(mem[q + 0x18] == 2, "a1 dead");
     check(mem[LATCH] == 0x38, "a1 last");

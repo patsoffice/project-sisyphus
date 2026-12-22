@@ -815,7 +815,7 @@ void sis_29cce(uint8_t *mem, uint32_t slot,
                 sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x39u);
             }
             mem[slot + 0x1Au] = 1;
-            sis_ranim(mem, slot, 0, r);
+            sis_ranim((struct sis_player_rec *)(mem + slot), 0, r);
             mem[slot + 0x57u] = 0x3Cu;
             mem[slot + 0x56u] = 0;
             break;

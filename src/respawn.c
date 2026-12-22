@@ -635,62 +635,69 @@ void sis_rspawn(struct sis_player_rec *rec, int sub,
     }
 }
 
-void sis_ranim(uint8_t *mem, uint32_t slot, int d,
+/* NO `mem` AND THE RECORD IS A TYPE. This took a base and an offset
+ * while already casting `(struct sis_player_rec *)(mem + slot)` four
+ * times for sis_rspawn and once for sis_killslot, so the record was
+ * the argument all along. The only thing the raw address is still
+ * needed for is the base0 comparison that decides `player`, which
+ * SIS_OFF answers. */
+void sis_ranim(struct sis_player_rec *rec, int d,
                const struct sis_respawn *t)
 {
-    int saved = (int)(int8_t)mem[slot + 0x1A];
+    uint32_t slot = SIS_OFF(rec);
+    int saved = (int)(int8_t)rec->h.mode;
     int player = slot == t->base0 || slot == t->base0 + 0xE2u;
     int16_t sv;
 
     if (player) {
-        if ((int8_t)mem[slot + 0x1A] == 6)
-            mem[slot + 0x18] = 3;
-        mem[slot + 0x1A] = 1;
+        if ((int8_t)rec->h.mode == 6)
+            rec->h.status = 3;
+        rec->h.mode = 1;
     } else {
-        mem[slot + 0x1A] = 0x24;
+        rec->h.mode = 0x24;
     }
-    sv = rsp_wrap((int)(int8_t)mem[slot + 0x57] + (int)(int16_t)(uint16_t)d);
+    sv = rsp_wrap((int)(int8_t)rec->unk_57 + (int)(int16_t)(uint16_t)d);
     if (sv > 0x7F)
         sv = 0x7F;
-    mem[slot + 0x57] = (uint8_t)sv;
+    rec->unk_57 = (uint8_t)sv;
     if (player) {
-        int32_t mid = (int32_t)(int8_t)mem[slot + 0x56] +
-                      (((int32_t)(int8_t)mem[slot + 0x57] -
-                        (int32_t)(int8_t)mem[slot + 0x56]) >> 1);
+        int32_t mid = (int32_t)(int8_t)rec->drag +
+                      (((int32_t)(int8_t)rec->unk_57 -
+                        (int32_t)(int8_t)rec->drag) >> 1);
 
         if (mid > 0x1F) {
-            int16_t w = rsp_s16(mem, slot + 0x20);
+            int16_t w = (int16_t)rd_be16(rec->scr_y);
 
             if (saved == 1 || saved == 5) {
                 sis_diesound();
-                mem[slot + 0x5F] = 0;
-                mem[slot + 0x56] = 1;
-                mem[slot + 0x60] = 2;
-                rsp_put32(mem, slot + 0x5A, t->scr_fd2);
+                rec->script_count = 0;
+                rec->drag = 1;
+                rec->script_limit = 2;
+                wr_be32(rec->script_5A, t->scr_fd2);
                 if (w > -0x10 && w < 0xF0)
-                    sis_rspawn((struct sis_player_rec *)(mem + slot), 2, t);
+                    sis_rspawn(rec, 2, t);
                 else {
-                    mem[slot + 0x57] = 100;
-                    sis_rspawn((struct sis_player_rec *)(mem + slot), 4, t);
+                    rec->unk_57 = 100;
+                    sis_rspawn(rec, 4, t);
                 }
             } else if (w > -0x10 && w < 0xF0) {
-                sis_rspawn((struct sis_player_rec *)(mem + slot), 2, t);
+                sis_rspawn(rec, 2, t);
             } else {
-                mem[slot + 0x57] = 100;
-                sis_rspawn((struct sis_player_rec *)(mem + slot), 4, t);
+                rec->unk_57 = 100;
+                sis_rspawn(rec, 4, t);
             }
         } else {
             if (saved == 1)
                 return;
-            mem[slot + 0x5F] = 0;
-            mem[slot + 0x60] = 2;
-            rsp_put32(mem, slot + 0x5A, t->scr_faa);
+            rec->script_count = 0;
+            rec->script_limit = 2;
+            wr_be32(rec->script_5A, t->scr_faa);
             sis_sound(t->dis, t->latch, 0x39);
         }
     } else {
-        mem[slot + 0x56] =
-            (uint8_t)((uint32_t)mem[slot + 0x56] + (uint32_t)(uint8_t)d);
-        if ((int8_t)mem[slot + 0x56] > 0x50 ||
+        rec->drag =
+            (uint8_t)((uint32_t)rec->drag + (uint32_t)(uint8_t)d);
+        if ((int8_t)rec->drag > 0x50 ||
             (int16_t)(uint16_t)d > 0x1F) {
             /* 0, 1 AND THE PORT HAD IT BACKWARDS. $25DD0 pushes
              * `clr.l` then `pea $0001`, byte for byte the same pair as
@@ -698,9 +705,9 @@ void sis_ranim(uint8_t *mem, uint32_t slot, int d,
              * the one $15BDC tests before `clr.b $18(a0)`, so it is
              * clear; this site does not clear - the `= 2` below is what
              * sets the status - and it DOES grant. */
-            sis_killslot((struct sis_rec_head *)(mem + slot), 0, 1);
-            mem[slot + 0x18] = 2;
-            sis_rspawn((struct sis_player_rec *)(mem + slot), 2, t);
+            sis_killslot(&rec->h, 0, 1);
+            rec->h.status = 2;
+            sis_rspawn(rec, 2, t);
         }
     }
 }
