@@ -785,7 +785,7 @@ void sis_10116(uint8_t *mem, const struct sis_vbl_entry *e)
 
     sis_28788(mem, e->v);
 
-    sis_stack_mark(mem, e->spmark);
+    sis_stack_mark(e->spmark);
 }
 
 /* A tilt word's clamp: one step toward the range, not a loop. */

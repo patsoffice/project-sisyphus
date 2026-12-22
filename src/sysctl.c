@@ -22,20 +22,20 @@ void sis_watchdog_pet(uint32_t addr)
 /* The shared half: given a pointer value, keep it when it is
  * below what the cell holds. $10138 is a BPL, so equal does not
  * store. */
-static void stack_mark_with(uint8_t *mem, uint32_t cell, uint32_t sp)
+static void stack_mark_with(uint32_t cell, uint32_t sp)
 {
-    if ((int32_t)sp < (int32_t)rd_l(mem, cell))
-        wr_l(mem, cell, sp);
+    if ((int32_t)sp < (int32_t)at_u32(cell))
+        at_put32(cell, sp);
 }
 
 #ifdef __m68k__
 
-void sis_stack_mark(uint8_t *mem, uint32_t cell)
+void sis_stack_mark(uint32_t cell)
 {
     uint32_t sp;
 
     __asm__ volatile("move.l %%sp,%0" : "=r"(sp));
-    stack_mark_with(mem, cell, sp);
+    stack_mark_with(cell, sp);
 }
 
 void sis_irq_mask(void)
@@ -98,9 +98,9 @@ void sis_deadman(void)
     sis_deadman_count++;
 }
 
-void sis_stack_mark(uint8_t *mem, uint32_t cell)
+void sis_stack_mark(uint32_t cell)
 {
-    stack_mark_with(mem, cell, sis_stack_value);
+    stack_mark_with(cell, sis_stack_value);
 }
 
 #endif

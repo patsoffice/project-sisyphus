@@ -63,7 +63,7 @@ void sis_deadman(void);
  *
  * On the host the pointer comes from sis_stack_value, so a vector
  * can drive both directions and the boundary. */
-void sis_stack_mark(uint8_t *mem, uint32_t cell);
+void sis_stack_mark(uint32_t cell);
 
 /* Any write to the watchdog address clears it. Spelled as an
  * address rather than baked in, like every other address in this
