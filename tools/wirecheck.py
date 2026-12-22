@@ -213,6 +213,20 @@ ENTRY_OVERRIDE = {
     "sis_board_sight": 0x19BAA,
     "board_build": None,
     "board_level": None,
+    # $1493C's foe walk. src/board.c states the binding at its own
+    # `.foe` field and board_rsp.c heads the block "$1493C's foe walk",
+    # so this records a binding the source already made rather than
+    # choosing one. Reached as a FIELD of struct sis_10fce, which is
+    # why nothing takes a struct sis_foetick and callmap could not
+    # place it.
+    "board_foetick": 0x1493C,
+    # The $19BAA ground context, bound for sis_board_sight's reason and
+    # by its own argument: board_rsp.c held all 49 of these fields
+    # inside board_19baa until they became their own object so two
+    # images could share them, and a pure refactor must not change the
+    # verdict. `None` here would drop 49 addresses quietly, which is
+    # the larger of the two counts this table was written to prevent.
+    "sis_board_respawn": 0x19BAA,
 }
 
 
