@@ -390,7 +390,7 @@ static const struct bios_state board_bios = {
 /* seam stays null: only reached while SERVICE is held. */
 static const struct sis_svc board_svc = {
     .statew = B_MASTER, .nplay = B_F396, .rec = B_SLOTS,
-    .flagb = B_F3B2, .watchdog = B_WDOG,
+    .flagb = B_F3B2,
     .bios = &board_bios
 };
 
@@ -407,7 +407,6 @@ static const struct sis_vblank board_vbl = {
     .vscroll = B_W0, .hscroll = B_W2,
     .opt = B_OPT_AE, .flip = B_FLIP,
     .reg_h = B_MIRROR1, .reg_v = B_MIRROR0, .reg_opt = B_REG_OPT,
-    .watchdog = B_WDOG,
     .sndw = B_F3EA, .sndflag = B_F3EE,
     .heart = B_HEART, .seen = B_SEEN, .dead = B_DEAD,
     .build = B_F3E2,
@@ -1365,7 +1364,6 @@ static const struct sis_1ace0 board_selftest = {
     .mem = SIS_MEM,
     .window = 0x080000u,
     .bankstep = 0u,
-    .watchdog = B_WDOG,
     .select = board_selftest_select
 };
 

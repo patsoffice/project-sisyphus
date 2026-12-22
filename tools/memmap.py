@@ -486,6 +486,19 @@ CELLS = [
         "either one as private.",
     ),
     (
+        "sis_watchdog",
+        0x880000,
+        2,
+        HARD,
+        "The watchdog. $28A24 is `clr.w $880000` and any write clears "
+        "it - the value does not matter, only the access. The head of "
+        "this file has cited it as the archetypal HARD cell since the "
+        "four kinds were written down, and it was the one that never "
+        "got an entry: src/sysctl.c took it as an argument and three "
+        "board contexts carried it as a `watchdog` field. Board-fixed, "
+        "so there was never anything for a caller to choose.",
+    ),
+    (
         "sis_trackball",
         0xF20000,
         8,

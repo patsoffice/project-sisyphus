@@ -660,7 +660,7 @@ void sis_28972(uint8_t *mem, const struct sis_svc *s)
     /* $28A1A: spin on the live port, petting the watchdog every
      * pass - which is exactly what sis_halt does not do. */
     while ((mem[SIS_IN_PORT] & 0x40u) == 0)
-        sis_watchdog_pet(s->watchdog);
+        sis_watchdog_pet();
     sis_irq_unmask();
 
     /* $28A3A: twice, whatever the count word says. */
@@ -714,7 +714,7 @@ void sis_28788(uint8_t *mem, const struct sis_vblank *v)
     sis_28972(mem, v->svc);
 
     /* $28830 */
-    sis_watchdog_pet(v->watchdog);
+    sis_watchdog_pet();
 
     /* $28836: the deadman. */
     if (mem[v->seen] != mem[v->heart]) {

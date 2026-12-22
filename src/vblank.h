@@ -460,7 +460,9 @@ struct sis_svc {
     uint32_t nplay;
     uint32_t rec;
     uint32_t flagb;
-    uint32_t watchdog;
+    /* `watchdog` STOOD HERE. $880000 is board-fixed and the map names
+     * it SIS_WATCHDOG_ADDR, so sis_watchdog_pet reads it rather than
+     * being handed it. */
     const struct bios_state *bios;
     const struct sis_seam *seam;
 };
@@ -519,7 +521,7 @@ struct sis_vblank {
     uint32_t reg_h;
     uint32_t reg_v;
     uint32_t reg_opt;
-    uint32_t watchdog;
+    /* `watchdog` went the same way: see the note above. */
     uint32_t sndw;
     uint32_t sndflag;
     uint32_t heart;

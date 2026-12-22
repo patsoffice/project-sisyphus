@@ -5074,11 +5074,11 @@ int sis_1ace0(const struct sis_1ace0 *t)
         /* Both bounds exclusive, and the gap at $7C through $E3
          * is skipped rather than summed. */
         for (i = 4; i < 0x7C; i++) {
-            setup_put16(mem, t->watchdog, 0);
+            sis_watchdog_pet();
             sum = (uint8_t)(sum + mem[w + (uint32_t)i]);
         }
         for (i = 0xE4; i < 0x2000; i++) {
-            setup_put16(mem, t->watchdog, 0);
+            sis_watchdog_pet();
             sum = (uint8_t)(sum + mem[w + (uint32_t)i]);
         }
     }

@@ -733,7 +733,11 @@ struct sis_1ace0 {
     uint8_t *mem;
     uint32_t window;    /* $080000 */
     uint32_t bankstep;  /* 0 on hardware, $2000 laid out flat */
-    uint32_t watchdog;  /* $880000 */
+    /* `watchdog` STOOD HERE. The two writes it fed are watchdog kicks
+     * inside the sum loops, so they go through sis_watchdog_pet now
+     * and land on SIS_WATCHDOG_ADDR - the board-fixed cell $28A24
+     * clears. A fixture counts sis_watchdog_pets instead of watching
+     * an address of its own choosing. */
     /* $1ACF4's select, called once per pass with the bank number.
      * NULL where the passes are laid out flat and `bankstep` finds
      * bank n instead - a host fixture chooses its own bytes and has

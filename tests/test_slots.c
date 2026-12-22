@@ -3636,7 +3636,8 @@ int main(void)
             cs.mem = csmem;
             cs.window = CS_WIN;
             cs.bankstep = CS_STEP;
-            cs.watchdog = CS_WDOG;
+            /* No `watchdog`: the sum loops kick it through
+             * sis_watchdog_pet, which writes SIS_WATCHDOG_ADDR. */
 
             /* Every summed byte 0 in all four banks, every
              * SKIPPED byte $FF. A port that summed the gap, or

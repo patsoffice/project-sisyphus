@@ -65,10 +65,11 @@ void sis_deadman(void);
  * can drive both directions and the boundary. */
 void sis_stack_mark(uint32_t cell);
 
-/* Any write to the watchdog address clears it. Spelled as an
- * address rather than baked in, like every other address in this
- * port, so a host fixture can watch the cell. */
-void sis_watchdog_pet(uint32_t addr);
+/* Any write to the watchdog clears it. THE ADDRESS IS NOT A PARAMETER:
+ * $880000 is board-fixed, the map names it SIS_WATCHDOG_ADDR, and a
+ * host fixture watches the cell by reading that name rather than by
+ * being handed it. */
+void sis_watchdog_pet(void);
 
 #ifndef __m68k__
 /* Host-only observation points. The counters let a vector assert
@@ -82,7 +83,7 @@ extern unsigned int sis_halt_count;
 extern unsigned int sis_deadman_count;
 extern unsigned int sis_watchdog_pets;
 extern uint32_t sis_stack_value;
-extern void (*sis_watchdog_hook)(uint32_t addr);
+extern void (*sis_watchdog_hook)(void);
 #endif
 
 #endif /* SISYPHUS_SYSCTL_H */

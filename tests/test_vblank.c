@@ -1067,8 +1067,11 @@ static void t_28a96(void)
 static const struct bios_state svc_bios = {
     V_SCTL, V_SCRED, V_SSPARE, V_STICKS, V_SSTAMP, V_SFLAGS
 };
+/* V_SDOG went with the struct's `watchdog`: sis_watchdog_pet writes
+ * SIS_WATCHDOG_ADDR, so the fixture counts sis_watchdog_pets rather
+ * than watching a cell of its own. */
 static const struct sis_svc svcctx = {
-    V_SSTATEW, V_SNPLAY, V_SREC, V_SFLAGB, V_SDOG,
+    V_SSTATEW, V_SNPLAY, V_SREC, V_SFLAGB,
     &svc_bios, &smctx
 };
 
@@ -1080,11 +1083,10 @@ static unsigned int svc_release_after;
 
 /* No `mem`: sis_watchdog_pet writes the cell absolutely now, so the
  * hook reaches the image the same way every other absolute read does. */
-static void svc_hook(uint32_t addr)
+static void svc_hook(void)
 {
     uint8_t *m2 = sis_host_image;
 
-    (void)addr;
     if (sis_watchdog_pets >= svc_release_after)
         m2[V_SPORT] = (uint8_t)(m2[V_SPORT] | 0x40u);
 }
@@ -1281,7 +1283,7 @@ static int16_t vb_ib[64];
 
 static const struct sis_vblank vbctx = {
     V_VLATCH, V_FRAMES, V_VSCR, V_HSCR, V_VOPT, V_FLIP,
-    V_RH, V_RV, V_ROPT, V_VDOG,
+    V_RH, V_RV, V_ROPT,
     V_SNDW, V_SNDF, V_HEART, V_SEEN, V_DEAD, V_BUILD,
     V_VSTATEW, V_W392, V_W75A,
     V_SCRARM, V_SCRDIR, V_SCRTICK, V_DIS, V_LATCH,
