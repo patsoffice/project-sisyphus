@@ -152,6 +152,40 @@ The block above is `br`-managed; keep repo rules outside it so
 - Commits follow Commit Style above. Only the user commits or
   pushes; stage named files and hand off.
 
+### Every check must be able to fail
+
+Before adding an assert, a test, a fixture, a map note, a
+wirecheck entry or an A/B row, NAME THE EDIT THAT MAKES IT
+FAIL. If you cannot name one, delete it. A check that cannot
+fail is worse than no check, because it reports green and buys
+trust it has not earned.
+
+The usual way this goes wrong is comparing two things the same
+change wrote. `SIS_CT_ASSERT(SIS_HEIGHTGRID_LEN == 2 * 2 * 4 *
+sizeof(uint16_t))` restates a `#define` from eight lines up and
+can only catch a typo inside its own four-line window. The three
+asserts it replaced compared two INDEPENDENT map rows and fired
+if either entry moved. That is the whole difference, and it is
+not visible from the shape of the line.
+
+- A fixture written from the port confirms the port, not the
+  ROM.
+- A window whose inputs never vary agrees with a broken port:
+  $1A7A8 passed with the swap direction inverted, and $1C676
+  passed with its comparison inverted AND its increment wrong.
+- A differential that cannot reach a branch says nothing about
+  it, however many calls agree.
+- WHEN A LINTER OBJECTS TO A CHECK, ask whether the check earns
+  its place before satisfying the linter. Reordering operands to
+  silence clang-tidy is how a tautology survives review.
+- Removing a check that was doing nothing changes no count and
+  fails no build. If deleting it is invisible, it was.
+
+The teeth test under "Substituting a routine" below is this
+rule's special case for A/B rows: break the port deliberately
+and watch the row fail. Everything above is the same move
+applied to the other kinds of check.
+
 ### Tests (this repo)
 
 Run every gate and watch it pass before staging or
