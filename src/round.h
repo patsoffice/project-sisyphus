@@ -89,9 +89,10 @@ struct sis_round_prep {
     const struct sis_12fd0 *helper;    /* $12FD0 */
     uint16_t *play;                    /* the playfield $1344C paints */
     const struct sis_tilemem *tiles;   /* $1344C and $16F6C */
-    uint32_t lvl6;                     /* $1344C's level base */
+    /* No `lvl6` and no `paint`: $1344C reads sis_level_dir's last
+     * entry as an instruction literal, and $16F6C's four fields were
+     * two map cells and two immediates. */
     const struct sis_upreq *upreq;     /* $1344C */
-    const struct sis_paintreq *paint;  /* $16F6C */
     int *d6;                           /* the painter's carry-out */
     struct sis_setup *setup;           /* $259B4 */
     const struct sis_btables *build;   /* $26F3E */

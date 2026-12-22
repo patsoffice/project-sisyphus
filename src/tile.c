@@ -4,6 +4,7 @@
  * past word 0x1000, and the uploader wraps back 0x800 words
  * past the same line while pulling low starts up 0x1000 words.
  */
+#include "level.h"
 #include "tile.h"
 
 #include "cpuops.h"
@@ -256,8 +257,17 @@ void sis_paint_rows(uint16_t *play, unsigned base,
 }
 
 int sis_upload(uint16_t *play, const struct sis_tilemem *m,
-               uint32_t lvl6, const struct sis_upreq *q, int *d6)
+               const struct sis_upreq *q, int *d6)
 {
+    /* THE LAST DIRECTORY ENTRY, AND IT IS A LITERAL: $1353E is
+     * `movea.l ($0002BE14).l,A0`, which is sis_level_dir's sixth and
+     * final long - level 6's header, fetched unconditionally. This was
+     * `uint32_t lvl6`, a context field, and only the host fixture ever
+     * filled it: on a board struct sis_round_prep leaves it zero, so
+     * the two reads below were of addresses 4 and $2A. The round chain
+     * is declined there, which is the only reason that never showed. */
+    const struct sis_level_header *lvl6 = (const struct sis_level_header *)
+        SIS_AT(at_u32(SIS_LEVEL_DIR_ADDR + 5u * 4u));
     unsigned rows = 0;
 
     if (q->rec != NULL) {
@@ -314,12 +324,12 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                 }
                 rows = (uint8_t)((int16_t)(s2 + s1) - s8);
                 if (q->path == 0x19) {
-                    uint32_t penrow = at_u32(lvl6 + 0x2A) +
+                    uint32_t penrow = rd_be32(lvl6->pf_c) +
                         0x4Eu + s8u;
                     /* $13544: the index is the low word of the
                      * data block's own address, taken from the
                      * register rather than read through it. */
-                    uint32_t tilerow = at_u32(lvl6 + 4) +
+                    uint32_t tilerow = rd_be32(lvl6->pf_src) +
                         (uint32_t)(((int32_t)(int16_t)q->recaddr +
                                     s8) * 2);
 
@@ -371,27 +381,41 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
     return (int)rows;
 }
 
-/* $16F6C: the base row count, the state the branch tests, and
- * the row step in words. */
+/* $16F6C: the base row count, the LEVEL the branch tests, and the row
+ * step in words. */
 #define PR_ROWS 0x20
-#define PR_STATE 4
+#define PR_LEVEL 4
 #define PR_STEP 64
 
-void sis_16f6c(uint16_t *play, const struct sis_tilemem *m,
-               const struct sis_paintreq *q, int *d6)
+/* THE TWO BASES ARE INSTRUCTION LITERALS. $16FFC adds $800E4 to the
+ * tile word and $16FF0 adds $2BE18 to the pen byte, both as addi.l
+ * immediates, so neither is anything a caller chooses. $2BE18 is the
+ * byte AFTER sis_level_dir's six longs, which is what pins both the
+ * directory's length and this table's start. */
+#define PR_TILEBASE 0x800E4u
+#define PR_PENBASE 0x2BE18u
+
+void sis_16f6c(uint16_t *play, const struct sis_tilemem *m, int *d6)
 {
-    uint32_t hdr = at_u32(q->hdrptr);
-    uint32_t tiles = at_u32(hdr + 4u);
-    uint32_t pens = at_u32(hdr + 0x2Au);
+    /* NO CONTEXT. struct sis_paintreq held four fields and every one
+     * was already somewhere the ROM reads it absolutely: `hdrptr` is
+     * $400474, the cell the map calls sis_lvlrec ($16F70 loads it into
+     * A2 and never lets go); `state` is $400394, the LEVEL word
+     * ($16FAC); and `tilebase`/`penbase` are the two immediates above.
+     * Only the host fixtures ever filled any of them. */
+    const struct sis_level_header *lvl = (const struct sis_level_header *)
+        SIS_AT(at_u32(SIS_LVLREC_ADDR));
+    uint32_t tiles = rd_be32(lvl->pf_src);
+    uint32_t pens = rd_be32(lvl->pf_c);
     unsigned rows = PR_ROWS;
     unsigned dest = 3;
     unsigned n;
 
-    /* $16FAC: a word compare on the state cell. */
-    if (at_u16(q->state) == PR_STATE) {
+    /* $16FAC: a word compare on the level word. */
+    if (at_u16(SIS_LEVEL_ADDR) == PR_LEVEL) {
         /* $16FB8: one adjustment, as a word, applied to both
          * tables and to the run. */
-        int16_t adj = (int16_t)((int16_t)at_u16(hdr + 0x12u) >> 3);
+        int16_t adj = (int16_t)((int16_t)rd_be16(lvl->origin_up) >> 3);
 
         adj = (int16_t)(adj - 1);
         /* The adjustment is signed and routinely negative: a zero
@@ -413,9 +437,8 @@ void sis_16f6c(uint16_t *play, const struct sis_tilemem *m,
         uint8_t pen = at_b(pens + n);
 
         sis_decode_tile(play + dest,
-                        SIS_AT(q->tilebase) +
-                            (uint32_t)(int32_t)tile,
-                        SIS_AT(q->penbase) + pen,
+                        SIS_AT(PR_TILEBASE) + (uint32_t)(int32_t)tile,
+                        SIS_AT(PR_PENBASE) + pen,
                         m->tA, m->tB, d6);
         /* $1700E: the wrap is checked after the step, unlike the
          * uploader's, which checks before the decode. */

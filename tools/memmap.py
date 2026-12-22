@@ -225,6 +225,22 @@ CELLS = [
         "index+1 - the length is that indexing, not a measured extent.",
     ),
     (
+        "sis_level_dir",
+        0x2BE00,
+        0x18,
+        ROM,
+        "THE LEVEL DIRECTORY: six longs, one per race, each the address "
+        "of that race's struct sis_level_header - see src/level.h and "
+        "docs/level-format.md. Read off the ROM: $2BE00 holds $0002BEE2, "
+        "$0002C54C, $0002CD9E, $0002D648, $0002DE1E and $0002E790, six "
+        "plausible header addresses, and $2BE18 is the pen table rather "
+        "than a seventh entry, so the length is six longs and not a "
+        "guess. $13490's uploader reads the LAST entry with "
+        "`movea.l ($0002BE14).l,A0` - a literal, not an index - which is "
+        "the reason this needs a name: a context field cannot be an "
+        "instruction literal.",
+    ),
+    (
         "sis_awardmap",
         0x1DF18,
         0x20,

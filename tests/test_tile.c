@@ -14,6 +14,7 @@
 
 #include "bios.h"     /* BIOS_VBASE and the two cells beside it */
 #include "membus.h"   /* sis_host_image, the base SIS_AT adds on a host */
+#include "memmap.h"   /* the cells and tables $16F6C and $1344C read */
 
 static int failures = 0;
 
@@ -180,14 +181,24 @@ static uint32_t tz_edge(int last)
  * the row set rather than the pixels. The ROM's streams live in
  * the Slapstic window, which no ported module may read, so the
  * image carries them as bytes like the port expects. */
-#define PR_IMG 0x8000u
-#define PR_HDRPTR 0x100u
+/* THE REAL ADDRESSES, every one of them. The four that were this
+ * fixture's own - a header cell at $100, a state word at $700 and two
+ * stream bases at $1000 and $2000 - were struct sis_paintreq's four
+ * fields, and the routine reads sis_lvlrec, the level word and the two
+ * addi.l immediates $800E4 and $2BE18 instead. Staging at $100 would
+ * now be staging where nothing reads.
+ *
+ * THE IMAGE HAS TO SPAN $2BE18 PLUS A TILE'S WORTH, which is why it
+ * is $401000 rather than $8000: the pen base is past the level
+ * directory in ROM and sis_lvlrec is in work RAM at $400474. */
+#define PR_IMG 0x401000u
+#define PR_HDRPTR SIS_LVLREC_ADDR
 #define PR_HDR 0x200u
 #define PR_TILES 0x400u
 #define PR_PENS 0x600u
-#define PR_STATEC 0x700u
-#define PR_TILEBASE 0x1000u
-#define PR_PENBASE 0x2000u
+#define PR_STATEC SIS_LEVEL_ADDR
+#define PR_TILEBASE 0x800E4u
+#define PR_PENBASE 0x2BE18u
 #define PR_SENT 0x1111u
 
 static uint8_t *pr_mem;
@@ -218,7 +229,6 @@ static void pr_base(int32_t state, int32_t scroll)
 static void pr_run(void)
 {
     struct sis_tilemem m;
-    struct sis_paintreq q;
     int d6 = 0;
 
     memset(&m, 0, sizeof m);
@@ -227,11 +237,7 @@ static void pr_run(void)
     m.penbase = PR_PENBASE;
     m.tA = tAbytes;
     m.tB = tBbytes;
-    q.hdrptr = PR_HDRPTR;
-    q.state = PR_STATEC;
-    q.tilebase = PR_TILEBASE;
-    q.penbase = PR_PENBASE;
-    sis_16f6c(pr_play, &m, &q, &d6);
+    sis_16f6c(pr_play, &m, &d6);
 }
 
 /* How many 36-word rows left the sentinel behind, and where the
@@ -283,7 +289,10 @@ int main(void)
     static uint16_t dest[64];
     static uint16_t play[SIS_PLAY_WORDS];
     struct sis_tilemem m;
-    uint8_t *mem = calloc(2048u, 1u);
+    /* PAST $2BE18, because the uploader's $19 path reads the level
+     * directory's last entry at $2BE14 where it used to be handed a
+     * header base. 2048 bytes covered the fixture's own addresses. */
+    uint8_t *mem = calloc(0x2C000u, 1u);
     int d6 = 0;
     int i;
 
@@ -419,7 +428,7 @@ int main(void)
         q.page = 0;
         q.copyp = copyp;
         d6 = 0;
-        rows = sis_upload(play, &m, 0, &q, &d6);
+        rows = sis_upload(play, &m, &q, &d6);
         check(rows == 18, "upload raw rows");
         /* The source starts 30 payload words in: width 2 times
          * the row offset 15. */
@@ -443,7 +452,12 @@ int main(void)
 
         memset(play, 0, sizeof play);
         memset(mem + 0x600 + 0x4E, 4, 30);
-        put32m(mem, 0x400, 0x500);
+        /* THE DIRECTORY'S LAST ENTRY NAMES THE HEADER, which is how
+         * the routine finds it: $1353E is
+         * `movea.l ($0002BE14).l,A0`. The header stays at $400 and
+         * only the way in changed. */
+        put32m(mem, SIS_LEVEL_DIR_ADDR + 5u * 4u, 0x400);
+        put32m(mem, 0x400 + 4u, 0x500);
         put32m(mem, 0x400 + 0x2A, 0x600);
         memset(&q, 0, sizeof q);
         q.rec = rec;
@@ -461,7 +475,7 @@ int main(void)
         q.page = 0;
         q.copyp = NULL;
         d6 = 0;
-        rows = sis_upload(play, &m, 0x400, &q, &d6);
+        rows = sis_upload(play, &m, &q, &d6);
         check(rows == 30, "upload tile rows");
         for (r = 0; r < 30; r += 7) {
             for (i = 0; i < 36; ++i) {

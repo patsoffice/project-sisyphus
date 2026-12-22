@@ -638,7 +638,8 @@ struct sis_1a236 {
     uint32_t play;      /* $12174's playfield */
     uint16_t *playw;    /* $16F6C's playfield words */
     const struct sis_tilemem *tiles;
-    const struct sis_paintreq *paint;
+    /* No `paint`: struct sis_paintreq's four fields were two map cells
+     * and two instruction literals, and sis_16f6c reads all four. */
     struct sis_tablecopy *copy;
 };
 

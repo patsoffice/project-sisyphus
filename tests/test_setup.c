@@ -2441,7 +2441,6 @@ static struct sis_12fd0 r_helper;
 static struct sis_13068 r_drive;
 static struct sis_tilemem r_tiles;
 static struct sis_upreq r_upreq;
-static struct sis_paintreq r_paint;
 static struct sis_setup r_setup;
 static struct sis_btables r_build;
 static struct sis_ext_tables r_ext;
@@ -2497,7 +2496,6 @@ static void base_rleaves(void)
     memset(&r_helper, 0, sizeof r_helper);
     memset(&r_tiles, 0, sizeof r_tiles);
     memset(&r_upreq, 0, sizeof r_upreq);
-    memset(&r_paint, 0, sizeof r_paint);
     memset(&r_setup, 0, sizeof r_setup);
     memset(&r_build, 0, sizeof r_build);
     memset(&r_ext, 0, sizeof r_ext);
@@ -2652,9 +2650,7 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
     tp->helper = &r_helper;
     tp->play = r_play;
     tp->tiles = &r_tiles;
-    tp->lvl6 = RP_SCRATCH;
     tp->upreq = &r_upreq;
-    tp->paint = &r_paint;
     tp->d6 = &r_d6;
     tp->setup = &r_setup;
     tp->build = &r_build;

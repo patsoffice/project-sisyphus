@@ -95,8 +95,11 @@ struct sis_upreq {
  * The $19 path is not pinned there: it reads its tile stream
  * from inside the Slapstic window, which no ported module may
  * touch and which reads open bus in that machine. */
+/* NO `lvl6`. It was a uint32_t header base the caller supplied, where
+ * $1353E is `movea.l ($0002BE14).l,A0` - sis_level_dir's last long,
+ * read as an instruction literal. */
 int sis_upload(uint16_t *play, const struct sis_tilemem *m,
-               uint32_t lvl6, const struct sis_upreq *q, int *d6);
+               const struct sis_upreq *q, int *d6);
 
 /* The $16F6C painter's wrapper (FUN_00016F6C). Reads the tile
  * and pen table pointers out of the level header, paints a run
@@ -110,21 +113,17 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
  * same wrap the loop uses. The ROM reaches $A01F86 that way
  * rather than naming it.
  *
- * Addresses are offsets into the flat image, since the ROM reads
- * both tables through the header rather than being handed them.
  * The loop is sis_paint_rows's loop, but it is written out again
  * here: that function takes host-order arrays while the ROM
  * reads big-endian words out of the image, and bridging the two
  * would hide which side each word came from. */
-struct sis_paintreq {
-    uint32_t hdrptr;
-    uint32_t state;
-    uint32_t tilebase;
-    uint32_t penbase;
-};
-
-void sis_16f6c(uint16_t *play, const struct sis_tilemem *m,
-               const struct sis_paintreq *q, int *d6);
+/* NO CONTEXT. struct sis_paintreq stood here with hdrptr, state,
+ * tilebase and penbase, and all four were port-invented: the first two
+ * are sis_lvlrec and the level word, read absolutely at $16F70 and
+ * $16FAC, and the other two are the addi.l immediates $800E4 and
+ * $2BE18 at $16FFC and $16FF0. Only the host fixtures ever filled
+ * them, which is the shape struct sis_sight's four zeroed cells had. */
+void sis_16f6c(uint16_t *play, const struct sis_tilemem *m, int *d6);
 
 /* Row-table zeroer (FUN_00016E8E). Walks screen rows from
  * `start` up to but not including $1E, and zeroes 36 words from

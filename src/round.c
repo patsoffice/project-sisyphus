@@ -77,7 +77,7 @@ void sis_round_prep(const struct sis_round_prep *t)
 
     sis_12fd0(t->helper);
     ask_frame(t);
-    (void)sis_upload(t->play, t->tiles, t->lvl6, t->upreq, t->d6);
+    (void)sis_upload(t->play, t->tiles, t->upreq, t->d6);
 
     /* $10628: a quiet round starts the playfield $F0 off-screen,
      * which the scroll loop at the bottom walks back to zero. */
@@ -86,7 +86,7 @@ void sis_round_prep(const struct sis_round_prep *t)
         at_put16(t->at.w002, 0xFF10);
     }
 
-    sis_16f6c(t->play, t->tiles, t->paint, t->d6);
+    sis_16f6c(t->play, t->tiles, t->d6);
     sis_setup(t->setup);
     /* $10644 and $1064A: twice, which fills both display pages. */
     (void)sis_build(t->build, t->list, t->opt_ae, 1, t->ext, t->pages,

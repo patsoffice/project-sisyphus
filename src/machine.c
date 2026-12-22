@@ -887,7 +887,7 @@ void sis_1a236(const struct sis_1a236 *t)
     at_put32(t->f474, at_u32(t->table + (uint32_t)((int32_t)idx * 4)));
     sis_28c7e(t->textbase, 0);
     sis_12174(t->play);
-    sis_16f6c(t->playw, t->tiles, t->paint, &d6);
+    sis_16f6c(t->playw, t->tiles, &d6);
     sis_tablecopy(t->copy);
 }
 

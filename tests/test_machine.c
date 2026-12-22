@@ -2992,8 +2992,6 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
 #define A_PLAYW 0xB000u
 #define A_TILEBIT 0xC000u
 #define A_PENBASE 0xC400u
-#define A_HDRPTR 0xC800u
-#define A_STATEC 0xCA00u
 #define A_CTAB 0xD000u
 #define A_CBASE 0xD100u
 
@@ -3007,7 +3005,6 @@ static void t_1a236(void)
     static uint16_t a_play[SIS_PLAY_WORDS];
     struct sis_1a236 a;
     struct sis_tilemem tm;
-    struct sis_paintreq pq;
     struct sis_tablecopy cp;
 
     memset(mem, 0, MEM_BYTES);
@@ -3017,11 +3014,8 @@ static void t_1a236(void)
     tm.penbase = A_PENBASE;
     tm.tA = ta;
     tm.tB = tb;
-    memset(&pq, 0, sizeof pq);
-    pq.hdrptr = A_HDRPTR;
-    pq.state = A_STATEC;
-    pq.tilebase = A_TILEBIT;
-    pq.penbase = A_PENBASE;
+    /* No paint request: sis_16f6c reads sis_lvlrec, the level word and
+     * its two immediates itself. */
     memset(&cp, 0, sizeof cp);
     sis_host_image = mem;
     cp.tab_addr = A_CTAB;
@@ -3039,7 +3033,6 @@ static void t_1a236(void)
     a.play = A_PLAY;
     a.playw = a_play;
     a.tiles = &tm;
-    a.paint = &pq;
     a.copy = &cp;
 
     put32(A_TABLE, 0x11223344u);
