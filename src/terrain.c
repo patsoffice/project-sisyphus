@@ -439,21 +439,27 @@ paint_cell(struct paint_ctx *c, int16_t x, int16_t y)
  * through another; what did NOT pay was holding the stream cursor as a
  * pointer, which struct paint_ctx records. */
 __attribute__((optimize("O2")))
-void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
+void sis_1ad54(const struct sis_paint *p,
+               const struct sis_level_strip *s,
                int16_t origin, int16_t skew, int16_t limit, int16_t last)
 {
-    /* The four header words are displacements off one register in
-     * the ROM, and eight of the reads below are of the same block. */
-    const uint8_t *h = SIS_AT(hdr);
+    /* THE ARGUMENT IS THE STRIP RECORD, which is what the four
+     * "header words" always were: the ROM takes all eight reads as
+     * displacements off one address register, and level.h declares
+     * the eight bytes they land on. The first two words each split
+     * into a signed byte and an unsigned one, which is why col0 and
+     * row0 are separate fields rather than one word masked twice -
+     * and `w3`, the fourth word, was only ever read for its low byte,
+     * so it is the `mode` field and nothing else. */
     // NOLINTBEGIN(bugprone-signed-char-misuse,cert-str34-c)
-    int16_t col0 = (int8_t)h[0];
-    int16_t cspan = (int8_t)h[2];
-    int16_t top = (int8_t)h[6];
+    int16_t col0 = (int8_t)s->col0;
+    int16_t cspan = (int8_t)s->cspan;
+    int16_t top = (int8_t)s->top;
     // NOLINTEND(bugprone-signed-char-misuse,cert-str34-c)
-    uint16_t row0 = (uint16_t)(rd_be16(h) & 0xFFu);
-    uint16_t rspan = (uint16_t)(rd_be16(h + 2) & 0xFFu);
-    uint16_t base = rd_be16(h + 4);
-    uint16_t w3 = rd_be16(h + 6);
+    uint16_t row0 = s->row0;
+    uint16_t rspan = s->rspan;
+    uint16_t base = rd_be16(s->base);
+    uint16_t mode = s->mode;
     uint16_t flags = (uint16_t)(((uint16_t)col0 & 1u) == 0 ? 1u : 0u);
     int16_t colN = (int16_t)((col0 - 1) + cspan);
     uint16_t rowN = (uint16_t)((row0 - 1u) + rspan);
@@ -478,7 +484,7 @@ void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
         int16_t yend;
         int16_t x;
         int16_t y;
-        uint16_t dir = (uint16_t)(w3 & 7u);
+        uint16_t dir = (uint16_t)(mode & 7u);
 
         /* The stream table is two loads deep from the header: the
          * cell names the header, the header names the table, and
@@ -492,7 +498,7 @@ void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
         c.cur = c.stream;
         c.cells = p->cells;
         c.base = base;
-        c.neg = (uint16_t)(w3 & 8u);
+        c.neg = (uint16_t)(mode & 8u);
         c.col0 = col0;
         c.colN = colN;
         c.row0 = (int16_t)row0;
@@ -569,7 +575,7 @@ void sis_1a444(const struct sis_build *b)
     do {
         int16_t height = (int16_t)rd_be16(lvl->rows);
         int16_t rows = 0x18;
-        uint32_t hdr;
+        const struct sis_level_strip *strip;
         int32_t i;
 
         top = (int16_t)(top + 0x18);
@@ -581,7 +587,10 @@ void sis_1a444(const struct sis_build *b)
         /* $1A4C4: $420 longs, which stops short of the block. */
         clear_longs(b->cells, 0x420);
 
-        hdr = rd_be32(lvl->strip_recs);
+        /* `strips` of these, on their own stride: the ROM's `addq.l
+         * #8,A2` was the array step written by hand. */
+        strip = (const struct sis_level_strip *)
+            SIS_AT(rd_be32(lvl->strip_recs));
 
         /* $1A4D6: armed from a signed byte of the ROM table, indexed
          * by the level word. The table is a pointer now, so the index
@@ -603,9 +612,9 @@ void sis_1a444(const struct sis_build *b)
             }
             bit = (int16_t)(((int16_t)word >> (i & 15)) & 1);
 
-            sis_1ad54(&b->paint, hdr, (int16_t)(top + 0x15),
+            sis_1ad54(&b->paint, strip, (int16_t)(top + 0x15),
                       (int16_t)((int16_t)(top >> 1) + 0x15), rows, bit);
-            hdr += 8u;
+            ++strip;
         }
 
         /* $1A550: the patch list, pairs until a sentinel. */

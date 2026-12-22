@@ -24,6 +24,7 @@
 
 #include <stdint.h>
 
+#include "level.h"
 #include "memmap.h"
 
 /* WHICH GUARDED ACCESS a staged request names. Each value is the ROM
@@ -227,7 +228,11 @@ struct sis_paint {
     struct sis_accessreq *bank;
 };
 
-void sis_1ad54(const struct sis_paint *p, uint32_t hdr,
+/* THE SECOND ARGUMENT IS THE STRIP RECORD. It was `uint32_t hdr` - a
+ * base the caller stepped by a literal 8 - and the eight bytes it
+ * points at are struct sis_level_strip, which level.h declares. */
+void sis_1ad54(const struct sis_paint *p,
+               const struct sis_level_strip *s,
                int16_t origin, int16_t skew, int16_t limit, int16_t last);
 
 /* $1A444: build the whole terrain picture, band by band.
