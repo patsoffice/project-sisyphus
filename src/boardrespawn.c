@@ -27,6 +27,39 @@
 
 #include "respawn.h"
 
+/* THE FOUR DIRECTION GROUPS AT $401C28, from $1C676's own shape.
+ *
+ * $1C676 reads all sixteen words and handles them as four groups of
+ * four, each group yielding one direction code into sis_dispblock's
+ * dir0 through dir3 ($40066C to $400672) and one height into $400674
+ * through $40067A. Within a group it compares a PIVOT word against the
+ * other three, and the pivot ROTATES: group 0's sits at +$0, group 1's
+ * at +$2, group 2's at +$4, group 3's at +$6. That rotation is why the
+ * four fields below land at different offsets in their groups, and it
+ * is also why these are four cells rather than an array: a rotating
+ * pivot means the code treats each group differently, which is four
+ * named objects in the source and not blk[i]. $1C68C through $1C69E
+ * load all four bases as flat literals, one per address register, and
+ * an array would have produced one base and an index.
+ *
+ * $1CC62 uses exactly these four of the sixteen, one per group, as the
+ * corners it interpolates between: it takes two differences, scales
+ * them by sub_x and sub_y, and returns a 16.16 height with .c42's word
+ * as the whole part.
+ *
+ * Plain sums below because tools/wirecheck.py returns None on any
+ * initializer holding a '(', and a field it cannot parse is skipped
+ * rather than checked. */
+#define SIS_HB_W0 0x0u
+#define SIS_HB_W1 0x2u
+#define SIS_HB_W2 0x4u
+#define SIS_HB_W3 0x6u
+
+SIS_CT_ASSERT(SIS_RAM_1C30_ADDR == SIS_RAM_1C28_ADDR + 4 * sizeof(uint16_t));
+SIS_CT_ASSERT(SIS_RAM_1C38_ADDR == SIS_RAM_1C30_ADDR + 4 * sizeof(uint16_t));
+SIS_CT_ASSERT(SIS_RAM_1C40_ADDR == SIS_RAM_1C38_ADDR + 4 * sizeof(uint16_t));
+SIS_CT_ASSERT(SIS_HB_W3 == 3 * sizeof(uint16_t));
+
 const struct sis_respawn sis_board_respawn = {
     .anim0 = 0x20FDEu, /* $25FCA diff_25fc2 */
     .scr062 = 0x21062u, /* $25C1C diff_25bae */
@@ -71,7 +104,7 @@ const struct sis_respawn sis_board_respawn = {
     .t76e = SIS_RLINKS_ADDR, /* $1CBC4 */
     .stp0 = SIS_RSTEP0_ADDR, /* $1CAF4 base table */
     .stp1 = SIS_RSTEP1_ADDR, /* $1CB00 +$12 parity arm */
-    .outb = 0x401C28u, /* $1CABE output block */
+    .outb = SIS_RAM_1C28_ADDR, /* $1CABE writes all four forward */
     .pib = SIS_LVLREC_ADDR, /* $1CAC4 pi cell, derefed */
     .g6a2 = SIS_DISPBLOCK_ADDR +
         SIS_DISP_AT(pub.slope), /* $1CC98 */
@@ -79,12 +112,12 @@ const struct sis_respawn sis_board_respawn = {
         SIS_DISP_AT(pub.gdelta_0), /* $1CC76 */
     .g6a6 = SIS_DISPBLOCK_ADDR +
         SIS_DISP_AT(pub.gdelta_1), /* $1CC70 */
-    /* $1CC62 maps the $401C28 block: c36=$36, c38=$38,
-     * c2c=$2C, c42=$42. */
-    .c38 = 0x401C38u,
-    .c42 = 0x401C42u,
-    .c36 = 0x401C36u,
-    .c2c = 0x401C2Cu,
+    /* Each of these four is one word of one group, named by
+     * its group and its word index; see the macros above. */
+    .c38 = SIS_RAM_1C38_ADDR + SIS_HB_W0,
+    .c42 = SIS_RAM_1C40_ADDR + SIS_HB_W1,
+    .c36 = SIS_RAM_1C30_ADDR + SIS_HB_W3,
+    .c2c = SIS_RAM_1C28_ADDR + SIS_HB_W2,
     .m69e = SIS_DISPBLOCK_ADDR +
         SIS_DISP_AT(pub.sub_x), /* $1CCE0 muls; +2 is $4006A0 */
     .idx = SIS_PROX_IDX_ADDR, /* $17CC8 diff_prox */

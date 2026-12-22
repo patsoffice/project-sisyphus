@@ -1168,12 +1168,17 @@ CELLS = [
     (
         "sis_cells",
         0x400A9C,
-        0x11AC,
+        0x118C,
         RAM,
         "The cell block the terrain builder clears and the painter "
-        "fills: four words per cell. Runs to $401C47, which is why "
-        "sis_snd_latch sits at $401C48 - the two abut, and the overlap "
-        "check proves it. $1A4C4 clears $420 longs of it, less than "
+        "fills: four words per cell. Runs to $401C27, where the record "
+        "arrays below end and sis_heightblock takes over; that block "
+        "and sis_snd_latch carry the span on to $401C48, and the "
+        "overlap check proves all three abut. IT WAS $11AC HERE, "
+        "running to $401C47, until the last $20 were read: $1CC6A and "
+        "$1CABE both name $401C28 with a flat literal, so those bytes "
+        "are their own object rather than this one's tail, and the "
+        "clear at $1A642 covering both is a fact about the clear. $1A4C4 clears $420 longs of it, less than "
         "the whole, and the attract path's runs land from about +$394 "
         "to +$C00. Spelled .cells in the paint context, .f016 "
         "elsewhere, and raw in several rhai tests. "
@@ -1190,6 +1195,77 @@ CELLS = [
         "the type $29 path needs and they cannot be their own cell: "
         "they live INSIDE this one, so $1B12A's shim spells that base "
         "as an offset from here.",
+    ),
+    (
+        "sis_ram_1c28",
+        0x401C28,
+        8,
+        RAM,
+        "FOUR SEPARATE EIGHT-BYTE CELLS, not an array, and the reader is "
+        "why: $1C676 loads $401C28, $401C30, $401C38 and $401C40 into "
+        "A1, A2, A3 and A0 as four flat literals at $1C68C through "
+        "$1C69E, holds all four at once, and reads fixed displacements "
+        "off each. Indexing would have produced one base and a scaled "
+        "index; four literals in four registers is what a compiler emits "
+        "for four named objects. So these are four cells here rather "
+        "than one run, since a run is reached by constant index off one "
+        "base and these are not.\n"
+        "EACH IS FOUR WORDS, read at +$0, +$2, +$4 and +$6, and the four "
+        "cells tile $401C28 through $401C47 exactly - $20, which is what "
+        "$1A642 reaches when it names $401C48 and subtracts the cells "
+        "base to size a clear.\n"
+        "WHAT THEY HOLD: HEIGHTS, ONE GROUP PER DIRECTION. $1C676 reads "
+        "all sixteen words and reduces each group of four to one "
+        "direction code in sis_dispblock's dir0 through dir3 "
+        "($40066C to $400672) and one height at $400674 to $40067A. "
+        "Within a group it compares a PIVOT word against the other "
+        "three and the pivot ROTATES - group 0's at +$0, group 1's "
+        "at +$2, group 2's at +$4, group 3's at +$6 - which is the "
+        "second reason these are four cells and not an array: a "
+        "rotating pivot means each group is handled differently.\n"
+        "THAT THEY ARE HEIGHTS IS $1CC62's ARITHMETIC, not a guess: "
+        "it takes one word from each group ($401C2C, $401C36, "
+        "$401C38 and $401C42, which are the four boardrespawn.c "
+        "wires), subtracts them pairwise into dispblock's gdelta_0 "
+        "and gdelta_1, scales those by sub_x and sub_y, and returns "
+        "a 16.16 value with $401C42's word as the whole part. That "
+        "is bilinear interpolation across a cell's corners, and "
+        "dispblock's slope at $4006A2 picks which of two triangles "
+        "by selecting a different corner triple.\n"
+        "STILL OPEN: which direction each group is, and what the "
+        "writer $1CABA samples them from. The reduction above is "
+        "read off the two readers; the mapping to compass "
+        "directions is not.",
+    ),
+    (
+        "sis_ram_1c30",
+        0x401C30,
+        8,
+        RAM,
+        "The second of the four cells sis_ram_1c28 describes. $1C692 "
+        "names it as a literal into A2, and $1CC7E derives the same "
+        "address a second way with `lea (0x8,A1)`. boardrespawn.c "
+        "reaches its +$6 as .c36.",
+    ),
+    (
+        "sis_ram_1c38",
+        0x401C38,
+        8,
+        RAM,
+        "The third of the four cells sis_ram_1c28 describes, and the "
+        "most read: $1C698 names it into A3 and twelve reads in $1C676 "
+        "go through it. $1CC84's `lea (0x10,A1),A0` derives it again. "
+        "boardrespawn.c reaches its first word as .c38.",
+    ),
+    (
+        "sis_ram_1c40",
+        0x401C40,
+        8,
+        RAM,
+        "The last of the four cells sis_ram_1c28 describes. $1C69E "
+        "names it into A0, $1CC8A derives it as `lea (0x18,A1),A2`, and "
+        "boardrespawn.c reaches its +$2 as .c42 - which is the "
+        "displacement wirecheck reported against this base, correctly.",
     ),
     (
         "sis_work_free",

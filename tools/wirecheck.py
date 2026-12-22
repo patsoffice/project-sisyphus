@@ -265,6 +265,38 @@ DERIVED_FROM = {
         "reaches the same way; phys.c indexes t->ed36 + s3 and "
         "t->hed36 + s3, so the port needs the resolved base",
     ),
+    # Three words of the four direction groups at $401C28. $1C68C
+    # through $1C69E name every group base as its own flat literal, so
+    # each of these hangs off a base the ROM states; only the word
+    # within the group is a displacement. $401C38 is NOT here: it is a
+    # group base itself and proves as a literal.
+    0x401C2C: (
+        0x401C28,
+        "group 0's +$4. $1C68C names the base into A1 and $1C6BE reads "
+        "`(0x4,A1)`; boardrespawn.c wires it as .c2c and $1CC62 uses it "
+        "as one of the four corners it interpolates",
+    ),
+    0x401C36: (
+        0x401C30,
+        "group 1's +$6. $1C692 names $401C30 into A2 as a literal, and "
+        "$1CC7E reaches the same base a second way as `lea (0x8,A1)`; "
+        "boardrespawn.c wires it as .c36",
+    ),
+    0x401C42: (
+        0x401C40,
+        "group 3's +$2. $1C69E names $401C40 into A0 as a literal and "
+        "$1CCB4 reads `(0x2,A2)` off the same base - which is the "
+        "displacement this tool reported, correctly; boardrespawn.c "
+        "wires it as .c42 and $1CC62 returns its word as the whole part "
+        "of the interpolated height",
+    ),
+    0x24B4C: (
+        0x24B3A,
+        "$24B3A, which $1CAF4 states as `lea (0x24b3a).l,A6`, plus the "
+        "$12 that $1CB00's `lea (0x12,A6),A6` adds on the arm taken "
+        "when bit 0 of D4 is set; boardrespawn.c wires the resolved "
+        "pointer as .stp1 for that parity arm",
+    ),
 }
 
 
