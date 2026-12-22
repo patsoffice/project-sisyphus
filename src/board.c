@@ -291,8 +291,8 @@ static const struct sis_28580 board_desc = {
     {0x4006ACu, 0x4006D0u, 0x4006E2u, 0x4006F4u}
 };
 
+/* No leading SIS_MEM: these routines read their cells absolutely. */
 static const struct sis_1464a board_cold = {
-    SIS_MEM,
     B_W0, B_W2, B_W6, B_W8, B_WA, B_WE,
     B_MIRROR0, B_MIRROR1, B_WDOG,
     B_SLOTS, B_MARB, B_MASTER,
@@ -584,7 +584,6 @@ volatile uint32_t sis_board_unwired_n;
  * $10504 whenever the master word is 1 - which is what attract
  * actually costs. */
 static const struct sis_11654 board_loader = {
-    SIS_MEM,
     B_SETUP, B_F3EA, B_F3EE, B_MASTER,
     B_LEAD0, B_LEAD1,
     {B_FA0, B_FA1, B_FA2},
@@ -789,7 +788,6 @@ static const struct sis_12fd0 board_helper = {
 };
 
 static const struct sis_10fce board_frame = {
-    .mem = SIS_MEM,
     .heart = B_HEART,
     .pend = &sis_board_pending,
     /* No `.text`: sis_189e2 wires nothing now. */
@@ -815,7 +813,6 @@ static const struct sis_10fce board_frame = {
 extern const struct sis_11452 board_setupm;
 
 static const struct sis_1101e board_master = {
-    .mem = SIS_MEM,
     /* One field for the $400390 run: B_SETUP, SIS_LEVEL_ADDR, B_F396,
      * B_F39A, B_F3A4 and B_F3AC are +2, +4, +6, +$A, +$14 and +$1C
      * off it, and the code reaches them by displacement. */
@@ -863,7 +860,6 @@ static const struct sis_1101e board_master = {
  * the ones machine.h's own field comments give. */
 
 static const struct sis_accessword board_accessword = {
-    .mem = SIS_MEM,
     .window = 0x080000u,
     .table = 0x080080u
 };
@@ -995,7 +991,6 @@ extern const struct sis_28ca6 board_olist;
  * models that service by writing mem[base + index*2] itself, so the
  * base it wants is the layer's own $A03000. */
 static const struct sis_11428 board_clear = {
-    .mem = SIS_MEM,
     .play = B_PLAY,
     .desc = &board_desc,
     .text = B_VIDEO,
@@ -1065,7 +1060,6 @@ static const struct sis_11428 board_clear = {
  * the board's $17044 source is $19F04 and its destination $A00116,
  * which is the status bar. */
 const struct sis_11452 board_setupm = {
-    .mem = SIS_MEM,
     .state = B_SETUP,
     .timer = B_TIMER,
     .count = B_F3E4,
@@ -1285,7 +1279,6 @@ extern const struct sis_bpage board_bpage[2];
  * pace around it. sis_board_pace exists for the loop that does not
  * run this. */
 static const struct sis_117b2 board_117b2 = {
-    .mem = SIS_MEM,
     .f3f4 = B_DEAD,      /* the prologue clears these three */
     .f3f2 = B_SEEN,
     .heart = B_HEART,
@@ -1344,7 +1337,6 @@ static const struct sis_117b2 board_117b2 = {
  * board_rsp.c's: the window read is discarded and the table read
  * carries the bank. */
 static const struct sis_accessword board_selfbank = {
-    .mem = 0x00000000u,
     .window = 0x080000u,
     .table = 0x080080u
 };

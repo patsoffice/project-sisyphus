@@ -29,7 +29,7 @@
 
 /* $12174: clear 2048 longs from `base` - the whole playfield,
  * which is $A00000 on the board. */
-void sis_12174(uint8_t *mem, uint32_t base);
+void sis_12174(uint32_t base);
 
 /* $12186: the strided clear the master machine's state 3 runs,
  * sixty-four rows of eighteen longs at a stride of 128.
@@ -49,7 +49,7 @@ void sis_12174(uint8_t *mem, uint32_t base);
  *
  * On the board the base is $A00006, so this is video RAM rather
  * than work RAM - a field, as it is for sis_12174. */
-void sis_12186(uint8_t *mem, uint32_t base);
+void sis_12186(uint32_t base);
 
 /* $17044: copy six rows of twenty words from `src` into `dst`,
  * the destination advancing 64 words a row where the source runs
@@ -57,7 +57,7 @@ void sis_12186(uint8_t *mem, uint32_t base);
  * already moved a0 by $28, which is what makes the row stride
  * $80. On the board the source is $19F04 and the destination
  * $A00116, so this is the status bar. */
-void sis_17044(uint8_t *mem, uint32_t src, uint32_t dst);
+void sis_17044(uint32_t src, uint32_t dst);
 
 /* $28C7E: blank the text layer from a row onwards, one cell at a
  * time through bios_tpoke. The row arrives as the low word of a
@@ -78,7 +78,7 @@ struct sis_28580 {
     uint32_t strings[4];
 };
 
-void sis_28580(uint8_t *mem, const struct sis_28580 *t);
+void sis_28580(const struct sis_28580 *t);
 
 /* $28CA6: reset the object list. Clears each of the 31 entry
  * records' type byte, runs $1B12A over it, and writes a
@@ -90,7 +90,6 @@ void sis_28580(uint8_t *mem, const struct sis_28580 *t);
  * stride the display builder's own walk uses, which is the same
  * number spelled differently. */
 struct sis_28ca6 {
-    uint8_t *mem;
     uint32_t recs;    /* $4001DC, 31 records at stride 14 */
     uint32_t queue;   /* $4003BC, one terminator byte each */
     uint32_t f3f0;    /* $4003F0, bumped before each build */
@@ -117,7 +116,6 @@ void sis_28ca6(const struct sis_28ca6 *t);
  * descriptors, blanks the text from row 0, and resets the object
  * list. */
 struct sis_11428 {
-    uint8_t *mem;
     /* No `pal`: sis_palclear takes nothing, like the ROM's $121A6. */
     uint32_t play;                 /* $12174's base */
     const struct sis_28580 *desc;
@@ -163,7 +161,6 @@ void sis_18fd0(void);
  * the unmatched one $22EA2, and the row buffer the long at
  * $40041E. */
 struct sis_11ff8 {
-    uint8_t *mem;
     uint32_t w390;     /* $400390, the master word */
     uint32_t recs;     /* $1EEA0, ten records eight bytes apart */
     uint32_t hdr_ok;   /* $228FA, blitted when the flag survives */
@@ -216,7 +213,6 @@ void sis_11ff8(const struct sis_11ff8 *t, uint8_t rank);
  * flavour A's three $22A7A, $22A86 and $22A92, and flavour B's
  * $22A56, $22A62 and $22A6E. */
 struct sis_11654 {
-    uint8_t *mem;
     uint32_t state;  /* $400392, the setup state word */
     uint32_t ea;     /* $4003EA, the word picking the flavour */
     uint32_t ee;     /* $4003EE, the byte naming the one that ran */
@@ -278,7 +274,6 @@ void sis_11654(const struct sis_11654 *t);
  * $400006, $400008 and $40000A. The tables are $1D364 and $1EFAA,
  * and state 3's two descriptors are $22D26 and $22D32. */
 struct sis_11452 {
-    uint8_t *mem;
     uint32_t state;    /* $400392, the word dispatched on */
     uint32_t timer;    /* $40075A */
     uint32_t count;    /* $4003E4, the pass count */
@@ -469,7 +464,6 @@ void sis_pend(struct sis_pending *p, uint32_t entry);
  * reached at +$6E, +$BC and +$19E), and the singletons named
  * against each field below. */
 struct sis_1101e {
-    uint8_t *mem;
     /* $400390, the word dispatched on, and the base of the run that
      * follows it: the setup machine's own state at +2 ($400392),
      * +4 ($400394), +6 ($400396), +$A ($40039A), +$14 ($4003A4,
@@ -570,7 +564,6 @@ void sis_1101e(const struct sis_1101e *restrict t);
  * is always nonzero on this path; sis_158cc takes one flag for both
  * iterations, so 1 stands for nonzero. */
 struct sis_10fce {
-    uint8_t *mem;
     uint32_t heart;                   /* $4003F0, bumped twice */
     struct sis_pending *pend;
     /* No `text`: sis_189e2 takes nothing and reads its three cells
@@ -636,7 +629,6 @@ void sis_11ad8(uint32_t tab, int8_t first, struct sis_428e_calls *stage);
  * and $1A280 pops it once, so the three calls after $28C7E see
  * that same long at their own sp+4; only $28C7E reads it. */
 struct sis_1a236 {
-    uint8_t *mem;
     uint32_t state;     /* $400394 */
     uint32_t f662;      /* $400662 */
     uint32_t f664;      /* $400664 */
@@ -708,7 +700,6 @@ void sis_1a236(const struct sis_1a236 *t);
  * for the watchdog, which no host image could hold at their real
  * addresses. */
 struct sis_1464a {
-    uint8_t *mem;
     uint32_t w0;       /* $400000 */
     uint32_t w2;       /* $400002 */
     uint32_t w6;       /* $400006 */
@@ -820,7 +811,6 @@ void sis_1464a(const struct sis_1464a *t);
 #define SIS_SLAP_DST 0x087A48u     /* $2FF34, $2FF4C */
 
 struct sis_accessword {
-    const uint8_t *mem;
     uint32_t window;  /* $080000, read and discarded */
     uint32_t table;   /* $80080 */
 };
@@ -870,7 +860,6 @@ struct sis_13ee6_calls {
 };
 
 struct sis_13ee6 {
-    uint8_t *mem;
     uint32_t step;     /* $40000A, the step byte */
     uint32_t dir;      /* $400004, the direction byte */
     uint32_t pendw;    /* $40000C, the latched target word */
@@ -931,7 +920,6 @@ void sis_13ee6(const struct sis_13ee6 *t);
  * THE DRAIN SUBTRACTS BEFORE IT CREDITS and credits the full 250
  * whatever is left. */
 struct sis_18a88 {
-    uint8_t *mem;
     uint32_t slots;     /* $400018, stride $E2 */
     uint32_t nplay;     /* $400396 */
     uint32_t heart;     /* $4003F0 */
@@ -984,7 +972,6 @@ void sis_18a88(const struct sis_18a88 *t);
  * value at zero. That is the one place this is deliberately not
  * the ROM. */
 struct sis_118d2 {
-    uint8_t *mem;
     uint32_t cram;      /* $B00000 */
     uint32_t slots;     /* $400018, stride $E2 */
     uint32_t nplay;     /* $400396 */
@@ -1046,7 +1033,6 @@ void sis_118d2(const struct sis_118d2 *t);
  * for the same reason: a board that cannot serve a call yet is
  * visibly declined instead of quietly skipped. */
 struct sis_117b2 {
-    uint8_t *mem;
     uint32_t f3f4;
     uint32_t f3f2;
     uint32_t heart;    /* $4003F0 */
@@ -1113,7 +1099,6 @@ void sis_117b2_frame(const struct sis_117b2 *t);
  * through volatile a byte at a time: the wait ends when it
  * CHANGES, not when it reaches anything. */
 struct sis_1a286 {
-    uint8_t *mem;
     volatile uint8_t *sw;      /* $F60001, bit 0 */
     volatile uint8_t *frames;  /* $401FF8, four bytes big-endian */
     uint32_t cell1d8;

@@ -320,7 +320,6 @@ static const struct sis_tilemem board_tiles = {
 /* $2FFB8's bank word, the pair the paint half brackets itself
  * with. The window read is discarded; only the table matters. */
 static const struct sis_accessword board_scrollbank = {
-    .mem = 0x00000000u,
     .window = 0x080000u,
     .table = 0x080080u
 };
@@ -362,7 +361,6 @@ static const struct sis_accessword board_scrollbank = {
  * a request rather than reading a counter: with the decode wired
  * there is no decline left to count. */
 const struct sis_13ee6 board_13ee6 = {
-    .mem = 0x00000000u,
     .step = 0x40000Au,
     .dir = 0x400004u,
     .pendw = 0x40000Cu,
@@ -597,7 +595,6 @@ const struct sis_ext_tables board_ext = {
  * rather than as a cartridge constant. Exported so the finished
  * context is in the build rather than waiting on that. */
 const struct sis_28ca6 board_olist = {
-    .mem = 0x00000000u,
     .recs = 0x4001DCu,   /* 31 records, stride 14 */
     .queue = 0x4003BCu,  /* one terminator byte each */
     .f3f0 = 0x4003F0u,   /* bumped before each build */

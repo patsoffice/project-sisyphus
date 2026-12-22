@@ -285,7 +285,7 @@ static void t_clears(void)
     int clean = 1;
 
     fill(M_PLAY, 0x2200, 0x5A);
-    sis_12174(mem, M_PLAY);
+    sis_12174(M_PLAY);
     for (i = 0; i < 2048u; i++)
         if (get32(M_PLAY + i * 4u) != 0)
             clean = 0;
@@ -299,7 +299,7 @@ static void t_clears(void)
     fill(M_DST, 0x400, 0x5A);
     for (i = 0; i < 120u; i++)
         put16(M_SRC + i * 2u, (uint16_t)(0x1000u + i));
-    sis_17044(mem, M_SRC, M_DST);
+    sis_17044(M_SRC, M_DST);
     clean = 1;
     for (i = 0; i < 6u; i++) {
         unsigned int k;
@@ -329,7 +329,7 @@ static void t_12186(void)
     int gaps = 1;
 
     memset(mem + C_BASE, 0x5A, 0x2000 + 0x10);
-    sis_12186(mem, C_BASE);
+    sis_12186(C_BASE);
     for (row = 0; row < 64u; row++) {
         unsigned int i;
 
@@ -391,7 +391,7 @@ static void t_desc(void)
     }
     base_vinit(1, 0x4EF9);
     fill(M_DESC, 0x20, 0x5A);
-    sis_28580(mem, &t);
+    sis_28580(&t);
     for (i = 0; i < 4u; i++)
         if (get32(M_DESC + i * 4u) != M_STR + i * 0x10u)
             ok = 0;
@@ -458,7 +458,6 @@ static void fill_olist(void)
 {
     fill_builder();
     memset(&olist, 0, sizeof olist);
-    olist.mem = mem;
     olist.recs = M_RECS;
     olist.queue = M_QUEUE;
     olist.f3f0 = M_F3F0;
@@ -532,7 +531,6 @@ static void stage_11428(struct sis_11428 *t)
         desc.strings[i] = M_STR + i * 0x10u;
     }
     memset(t, 0, sizeof *t);
-    t->mem = mem;
     t->play = M_PLAY;
     t->desc = &desc;
     t->text = M_TEXT;
@@ -729,7 +727,6 @@ static void base_hs(uint16_t master, uint32_t score0, uint16_t packed0)
     htext.desc = H_TDESC;
     htext.stage = &hstage;
     memset(&hs, 0, sizeof hs);
-    hs.mem = mem;
     hs.w390 = H_W390;
     hs.recs = H_RECS;
     hs.hdr_ok = H_HDROK;
@@ -1718,8 +1715,10 @@ static void t_register(void)
  * bios_register stores one in a slot - so they are carried as the
  * values the ROM passes, which keeps these vectors readable
  * against diff_11654.rhai. */
+/* The leading 0 was `mem`; sis_11654 reads its addresses absolutely
+ * now, so the positional list starts at the state word. */
 static const struct sis_11654 lctx_init = {
-    0,         M_STATE,   M_EA,      M_EE,
+    M_STATE,   M_EA,      M_EE,
     M_W390,    0x00022A26u, 0x00022A32u,
     {0x00022A7Au, 0x00022A86u, 0x00022A92u},
     {0x00022A56u, 0x00022A62u, 0x00022A6Eu},
@@ -1733,7 +1732,6 @@ static struct bios_blit lstage;
 static void base_11654(uint16_t state, uint16_t ea)
 {
     lctx = lctx_init;
-    lctx.mem = mem;
     lctx.blit = &lstage;
     lctx.reg = &rctx;
     lctx.tick = &tick;
@@ -1978,7 +1976,6 @@ static void stage_scatter(void)
 static void stage_loader(void)
 {
     memset(&qloader, 0, sizeof qloader);
-    qloader.mem = mem;
     qloader.state = Q_STATE;
     qloader.ea = Q_RESET + 0x60u;
     qloader.ee = Q_RESET + 0x64u;
@@ -2044,7 +2041,6 @@ static void base_11452(uint16_t state, uint8_t count, uint8_t jingle,
     put32(Q_SNDTAB + 8u, 0x000000A3u);
 
     memset(&qctx, 0, sizeof qctx);
-    qctx.mem = mem;
     qctx.state = Q_STATE;
     qctx.timer = Q_TIMER;
     qctx.count = Q_COUNT;
@@ -2498,7 +2494,6 @@ static void base_1101e(uint16_t state)
     mem[R_SNDLAT] = 0;
 
     memset(&mctx, 0, sizeof mctx);
-    mctx.mem = mem;
     /* Two bases, not fifteen fields: the rest of each run is reached
      * by displacement. */
     mctx.master = R_MASTER;
@@ -2541,7 +2536,6 @@ static void base_1101e(uint16_t state)
      * running: what arm 0 is being tested for is that it reaches
      * the driver at all, and t_10fce covers the driver itself. */
     memset(&mframe, 0, sizeof mframe);
-    mframe.mem = mem;
     mframe.heart = R_F3F0;
     mframe.pend = &mpend;
     mctx.frame = &mframe;
@@ -2915,7 +2909,6 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
     jboot.slice.base = J_MARB + 0x160u;
 
     memset(&jctx, 0, sizeof jctx);
-    jctx.mem = mem;
     jctx.w0 = J_W0;
     jctx.w2 = J_W2;
     jctx.w6 = J_W6;
@@ -3029,7 +3022,6 @@ static void t_1a236(void)
      * there is no sub-context to hand a mem pointer to. */
 
     memset(&a, 0, sizeof a);
-    a.mem = mem;
     a.state = A_STATE;
     a.f662 = A_F662;
     a.f664 = A_F664;
@@ -3135,7 +3127,6 @@ static void t_10fce(void)
      * image makes both slots status-0, which slots.h says the
      * dispatcher skips before it reads any of them. */
 
-    fce.mem = mem;
     fce.heart = R_F3F0;
     fce.pend = &mpend;
     /* .mem IS NOT OPTIONAL ANY MORE. The dispatcher takes the slot
@@ -3430,7 +3421,6 @@ static void sd_stage(uint8_t st0, uint16_t w0, uint8_t md0, uint8_t st1,
 static void t_13ee6(void)
 {
     memset(&sdctx, 0, sizeof sdctx);
-    sdctx.mem = mem;
     sdctx.step = SD_STEP;
     sdctx.dir = SD_DIR;
     sdctx.pendw = SD_PEND;
@@ -3596,7 +3586,6 @@ static void t_18a88(void)
     bttext.stage = &btblit;
     memset(&btscat, 0, sizeof btscat);
     memset(&btctx, 0, sizeof btctx);
-    btctx.mem = mem;
     btctx.slots = BT_SLOTS;
     btctx.nplay = BT_NPLAY;
     btctx.heart = BT_HEART;
@@ -3750,7 +3739,6 @@ static void t_118d2(void)
     fstext.desc = FS_TDESC;
     fstext.stage = &fsblit;
     memset(&fsctx, 0, sizeof fsctx);
-    fsctx.mem = mem;
     fsctx.cram = FS_CRAM;
     fsctx.slots = FS_SLOTS;
     fsctx.nplay = FS_NPLAY;
@@ -3918,7 +3906,6 @@ static void t_117b2(void)
     mlboot.count = ML_COUNT;
     mlboot.timer = ML_TIMER;
     memset(&mlctx, 0, sizeof mlctx);
-    mlctx.mem = mem;
     mlctx.f3f4 = ML_F3F4;
     mlctx.f3f2 = ML_F3F2;
     mlctx.heart = ML_HEART;
@@ -4093,7 +4080,6 @@ static void t_1a286(void)
     rcopy.base_addr = 0x0E00u;
 
     memset(&rs, 0, sizeof rs);
-    rs.mem = mem;
     rs.sw = &mem[R_SW];
     rs.frames = &mem[R_FRAMES];
     rs.cell1d8 = R_CELL8;
@@ -4181,7 +4167,6 @@ static void t_banks(void)
 
     memset(mem, 0, MEM_BYTES);
     sis_host_image = mem;
-    bw.mem = mem;
     bw.window = L_WIN;
     bw.table = L_TAB;
 
