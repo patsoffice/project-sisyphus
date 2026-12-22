@@ -19,6 +19,11 @@
  * defines its own rd_w and wr_w. A pointer parameter needs only the
  * tag. */
 struct sis_player_rec;
+/* THE TAGS sis_sight AND sis_gate TAKE. The head is every record's
+ * prefix and the type-$0F record is the one $264AA takes in A1; the
+ * other three kinds arrive as a head and are cast under `kind`. */
+struct sis_rec_head;
+struct sis_f0f_rec;
 
 struct sis_pstate {
     int16_t x;
@@ -165,8 +170,8 @@ int16_t sis_177f8(int32_t lane, int32_t row, int32_t dir);
  * the $40074E build cursor it advances three words at a time, and the
  * $400988 parity bit it recomputes per row and hands to sis_height.
  * This routine writes both and takes neither. */
-void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
-               const struct sis_sight *t);
+void sis_sight(struct sis_rec_head *hd, int kind,
+               struct sis_f0f_rec *f0f, const struct sis_sight *t);
 /* The shadow gate (FUN_0001281C): clear the slot's +$1C, and if its
  * +$20 word falls inside a lopsided window set +$1C back to 1 and hand
  * the slot to the sight builder with an INVERTED player flag - 1 for a
@@ -187,7 +192,8 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
  * coverage.py's UNTAGGED_OK, so the duplicate check had only one
  * claimant to see and never fired. That is the hole described at the
  * head of coverage.py, for the third time in one day. */
-void sis_gate(uint8_t *slot, int primary, const struct sis_sight *t);
+void sis_gate(struct sis_rec_head *hd, int primary,
+              const struct sis_sight *t);
 
 /* Marble orientation from velocity (FUN_0001C014): the slot's two
  * velocity longs at +0x00 and +0x04, shifted down by four, give a

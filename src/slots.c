@@ -128,7 +128,7 @@ void sis_setup(struct sis_setup *t)
             sis_windrose((struct sis_player_rec *)pu, t->d4, t->d5);
             sis_scroll(pu, 0, t->pst, t->scroll_ref, t->wt);
             sis_orient((struct sis_player_rec *)pu);
-            sis_gate(pu, s < 2, t->sight);
+            sis_gate((struct sis_rec_head *)pu, s < 2, t->sight);
             sis_spawn(t->slots, t->list, 1, pu[0x19], t->ext);
             if ((int16_t)setup_u16(t->mem, t->state_addr) < 2)
                 setup_put16(pu, 0x6A, 0);
@@ -5665,7 +5665,7 @@ void sis_158f6(struct sis_marble_rec *rec, int flag,
         /* Primary stays 0: marble slots never equal the
          * player bases, so the ROM slot-identity test
          * never fires on this path. */
-        sis_gate(s, 0, t->sight);
+        sis_gate(&rec->h, 0, t->sight);
         return;
     }
     sis_syncpos(s);

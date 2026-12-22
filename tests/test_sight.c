@@ -304,7 +304,7 @@ int main(void)
     base_tables(mem, sums, &t);
     base_slot(slot);
     parity_clear(mem);
-    sis_sight(slot, 0, NULL, &t);
+    sis_sight((struct sis_rec_head *)slot, 0, NULL, &t);
     /* Emits land past the five cleared triplets, which is also
      * what the model vectors index. */
     check_trips("A normal emit", slot, 0x38, wantA, 3);
@@ -316,12 +316,12 @@ int main(void)
     base_slot(slot);
     put16(slot, 0x20, (uint16_t)-0x20);
     parity_clear(mem);
-    sis_gate(slot, 1, &t);
+    sis_gate((struct sis_rec_head *)slot, 1, &t);
     check(slot[0x1C] == 0, "gate hides off-frame slot");
     base_slot(slot);
     put16(slot, 0x20, 0x50);
     parity_clear(mem);
-    sis_gate(slot, 1, &t);
+    sis_gate((struct sis_rec_head *)slot, 1, &t);
     check(slot[0x1C] == 1, "gate shows on-frame slot");
     /* AT THE RUN BASE, not past it. The emits overwrite the words the
      * clear loop zeroed - the ROM keeps its cursor in $40074E and the
@@ -336,7 +336,7 @@ int main(void)
     sums[0] = 0x1100;
     base_slot(slot);
     parity_clear(mem);
-    sis_sight(slot, 0, NULL, &t);
+    sis_sight((struct sis_rec_head *)slot, 0, NULL, &t);
     check_trips("B fallback emit", slot, 0x38, wantB, 3);
     check(slot[0x1C] == 0, "B clears visibility");
     check(parity_now(mem) == 0, "B parity");
@@ -371,7 +371,7 @@ int main(void)
     /* Fixture D: kind 1 runs two rows then clears. */
     base_slot(slot);
     parity_clear(mem);
-    sis_sight(slot, 1, NULL, &t);
+    sis_sight((struct sis_rec_head *)slot, 1, NULL, &t);
     check_trips("D kind-1 emit", slot, 0x38, wantD, 2);
     check(slot[0x1C] == 0, "D clears visibility");
     check(parity_now(mem) == 1, "D parity");
@@ -386,7 +386,7 @@ int main(void)
     slot[0x1C] = 7;
     put_slot32(slot, 0x58, 0x940);
     parity_clear(mem);
-    sis_sight(slot, 2, NULL, &t);
+    sis_sight((struct sis_rec_head *)slot, 2, NULL, &t);
     check_trips("E referenced emit", slot, 0x2C, wantE, 3);
     check(slot[0x1C] == 7, "E leaves visibility to caller");
     check(parity_now(mem) == 0, "E parity");
@@ -397,13 +397,13 @@ int main(void)
     slot[0x58] = 1;
     slot[0x59] = 0;
     parity_clear(mem);
-    sis_gate(slot, 1, &t);
+    sis_gate((struct sis_rec_head *)slot, 1, &t);
     check(slot[0x1C] == 0, "gate clears on full record");
     base_slot(slot);
     put16(slot, 0x20, 0x50);
     slot[0x1A] = 4;
     parity_clear(mem);
-    sis_gate(slot, 1, &t);
+    sis_gate((struct sis_rec_head *)slot, 1, &t);
     check(slot[0x1C] == 1, "gate keeps mode-4 visibility");
     check(get16(slot, 0x38) == 0, "gate skips scan on mode 4");
 
@@ -425,26 +425,26 @@ int main(void)
     put16(slot, 0x20, (uint16_t)-0x10);
     put16(slot, 0x38, 0x77);
     parity_clear(mem);
-    sis_gate(slot, 1, &t);
+    sis_gate((struct sis_rec_head *)slot, 1, &t);
     check(get16(slot, 0x38) == 0x77 && slot[0x1C] == 0,
           "gate -$10 is outside: no scan, and +0x1C cleared");
     base_slot(slot);
     put16(slot, 0x20, (uint16_t)-0x0F);
     put16(slot, 0x38, 0x77);
     parity_clear(mem);
-    sis_gate(slot, 1, &t);
+    sis_gate((struct sis_rec_head *)slot, 1, &t);
     check(get16(slot, 0x38) != 0x77, "gate -$F is inside: the scan runs");
     base_slot(slot);
     put16(slot, 0x20, 0xFF);
     put16(slot, 0x38, 0x77);
     parity_clear(mem);
-    sis_gate(slot, 1, &t);
+    sis_gate((struct sis_rec_head *)slot, 1, &t);
     check(get16(slot, 0x38) != 0x77, "gate $FF is inside: the scan runs");
     base_slot(slot);
     put16(slot, 0x20, 0x100);
     put16(slot, 0x38, 0x77);
     parity_clear(mem);
-    sis_gate(slot, 1, &t);
+    sis_gate((struct sis_rec_head *)slot, 1, &t);
     check(get16(slot, 0x38) == 0x77 && slot[0x1C] == 0,
           "gate $100 is outside: no scan, and +0x1C cleared");
 
@@ -459,7 +459,7 @@ int main(void)
     slot[0x58] = 1;
     slot[0x59] = 0;
     parity_clear(mem);
-    sis_gate(slot, 0, &t);
+    sis_gate((struct sis_rec_head *)slot, 0, &t);
     check(slot[0x1C] == 1, "gate non-player skips the kind-0 guard");
 
     /* THE TWO DIRECT HEIGHT CASES STOOD HERE and are deleted with the

@@ -45,10 +45,10 @@ static int32_t slot_s32(const uint8_t *slot, unsigned off)
     return (int32_t)p_be32(slot + off);
 }
 
-static inline void slot_put16(uint8_t *slot, unsigned off, uint16_t v)
-{
-    wr_be16(slot + off, v);
-}
+/* `slot_put16` STOOD HERE and lost its last caller when sis_sight and
+ * sis_gate stopped taking a byte pointer: every write they made through
+ * it - the +$1C visibility byte and the emit triples - is a named field
+ * now. `slot_s32` survives for sis_scroll, which still takes a slot. */
 
 void sis_quantize(struct sis_pstate *st)
 {
@@ -358,10 +358,33 @@ static void emit3(struct sis_sight_entry **cur, uint16_t a, uint16_t b,
  * entry was tried and rejected, and the note at the store below has
  * the reason - a cell the port only writes cannot confound a probe
  * through it, and one it reads can. */
-void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
-               const struct sis_sight *t)
+/* THE BARE `uint8_t *slot` IS GONE, and `kind` is what made it
+ * removable: it is not a mode, it is the TYPE TAG for the record the
+ * caller handed over, and each value names exactly one record kind.
+ *
+ *   kind 0   a PLAYER record   - sis_gate's primary, from sis_setup
+ *                                and w121b8
+ *   kind 1   a MARBLE record   - sis_gate's non-primary, from sis_158f6
+ *   kind 2   an ACTOR record   - sis_150d0
+ *   kind 3   a type-$0F record - sis_19e42, which also passes it in the
+ *                                second parameter because the ROM takes
+ *                                that one in A1
+ *
+ * So the shared head is the parameter and each arm casts to its own
+ * record ONCE, under the tag that justifies it. That matters here
+ * beyond tidiness: +$58 is `cls` in a player record and `seq_cur` in
+ * an actor record, and this routine reads BOTH - which is exactly the
+ * kind of collision a byte pointer cannot show you and a cast under a
+ * tag can. */
+void sis_sight(struct sis_rec_head *hd, int kind,
+               struct sis_f0f_rec *f0f, const struct sis_sight *t)
 {
     const uint8_t *mem = t->mem;
+    /* THE TWO VIEWS EVERY KIND UNDER 3 AGREES ON. records.h asserts
+     * sis_scroll_rec against both the marble and the player record at
+     * +$1C, +$1E and +$58, which is the whole of what the kind-0 guard
+     * and the kind-under-2 block reach past the head. */
+    struct sis_scroll_rec *sc = (struct sis_scroll_rec *)hd;
     int parity = 0;
     struct sis_sight_entry *cur;
     int count;
@@ -393,16 +416,26 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
      * but the OFFSET is the field's now, so a run cannot be entered at
      * the wrong place or walked past its end without the struct saying
      * so. */
-    if (kind < 2) {
-        cur = (struct sis_sight_entry *)(slot +
-                                         SIS_MARBLE_AT(sight));
+    /* THE RUN AND ITS LENGTH IN ONE BRANCH, which `count = kind > 2 ?
+     * 3 : 5` on its own line used to separate - and clang-tidy caught
+     * that the moment these became arrays: "Access of the field
+     * 'sight' at index 3, while it holds only 3 elements". The bound
+     * was always right, because the same `kind` picked both, but an
+     * analyser could not see the pairing across two statements and
+     * neither could a reader. They are one fact. */
+    if (kind == 0) {
+        cur = ((struct sis_player_rec *)hd)->sight;
+        count = 5;
+    } else if (kind == 1) {
+        cur = ((struct sis_marble_rec *)hd)->sight;
+        count = 5;
     } else if (kind == 2) {
-        cur = (struct sis_sight_entry *)(slot + SIS_ACTOR_AT(sight));
+        cur = ((struct sis_actor_rec *)hd)->sight;
+        count = 5;
     } else {
-        cur = (struct sis_sight_entry *)((uint8_t *)rec +
-                                         SIS_F0F_AT(sight));
+        cur = f0f->sight;
+        count = 3;
     }
-    count = kind > 2 ? 3 : 5;
     /* THE CURSOR IS A RAM CELL, not a register: $264BA loads $40074E
      * into A3 and $264D4, $264E4 and $264EC each store the chosen
      * destination through it. Holding it only in a local left those
@@ -458,12 +491,17 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
         wr_be16(cur[r].value, 0);
     }
     if (kind == 0) {
-        uint8_t mode = slot[0x1A];
+        /* A PLAYER RECORD, and its own fields: `cls` at +$58 is the
+         * class byte sis_gate and $160F6 both read, and the byte after
+         * it is the one this guard pairs with it. */
+        const struct sis_player_rec *p =
+            (const struct sis_player_rec *)hd;
+        uint8_t mode = hd->mode;
 
-        if (slot[0x58] != 0 && slot[0x59] != 0xFF &&
-            slot[0x58] != 0x0A && mode != 9 && mode != 0x0B &&
+        if (p->cls != 0 && p->unk_59 != 0xFF &&
+            p->cls != 0x0A && mode != 9 && mode != 0x0B &&
             mode != 0x0A) {
-            slot[0x1C] = 0;
+            wr_be16(sc->unk_1C, 0);
             return;
         }
         if (mode == 4 || mode == 6 || mode == 0x0A) {
@@ -471,11 +509,15 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
         }
     }
     if (kind < 2) {
-        uint8_t mode = slot[0x1A];
+        /* THE PACKED SCREEN PAIR, which is hist[0] - $1BA6A packs d4
+         * into the high word and d2 into the low, and sis_rscroll
+         * writes the same long. Both kinds under 2 place it here, which
+         * is what sis_scroll_rec asserts. */
+        uint8_t mode = hd->mode;
+        int32_t pair = (int32_t)rd_be32(sc->hist[0]);
 
-        local_c = (int16_t)((uint32_t)slot_s32(slot, 0x1E) &
-                            0xFFFFu);
-        s8 = (int16_t)(slot_s32(slot, 0x1E) >> 16);
+        local_c = (int16_t)((uint32_t)pair & 0xFFFFu);
+        s8 = (int16_t)(pair >> 16);
         count = 3;
         s7base = 0x0E;
         if (kind == 0 &&
@@ -484,7 +526,13 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
             s7base = 0x20;
         }
     } else if (kind == 2) {
-        uint32_t ref = sight_u32(slot + 0x58);
+        /* AN ACTOR RECORD, and +$58 is its `seq_cur` - the SAME OFFSET
+         * the kind-0 guard above reads as a player's `cls`. Two record
+         * kinds, two fields, one displacement; the tag is what tells
+         * them apart and a byte pointer never could. */
+        const struct sis_actor_rec *a =
+            (const struct sis_actor_rec *)hd;
+        uint32_t ref = rd_be32(a->seq_cur);
         const uint8_t *pc = mem + sight_u32(mem + ref);
 
         count = 3;
@@ -492,16 +540,20 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
             count = 5;
         }
         s7base = (int16_t)((int8_t)pc[3] << 3);
-        s8 = (int16_t)(p_s16(slot + 0x28) + (int16_t)(int8_t)*pc);
-        local_c = (int16_t)(p_s16(slot + 0x2A) + (int16_t)(int8_t)pc[1]);
+        /* +$28 and +$2A are the two words of the actor's clear_28. */
+        s8 = (int16_t)((int16_t)rd_be16(a->clear_28) +
+                       (int16_t)(int8_t)*pc);
+        local_c = (int16_t)((int16_t)rd_be16(a->clear_28 + 2) +
+                            (int16_t)(int8_t)pc[1]);
     } else {
         count = 3;
         s7base = 0x10;
-        s8 = (int16_t)(p_s16(rec + 0x20) + 3);
-        local_c = (int16_t)(p_s16(rec + 0x22) - 8);
+        /* The type-$0F record's publish pack at +$20, both halves. */
+        s8 = (int16_t)((int16_t)rd_be16(f0f->order) + 3);
+        local_c = (int16_t)((int16_t)rd_be16(f0f->order + 2) - 8);
     }
-    sx = slot_s32(slot, 0x0C);
-    sy = slot_s32(slot, 0x10);
+    sx = (int32_t)rd_be32(hd->pos_x);
+    sy = (int32_t)rd_be32(hd->pos_y);
     {
         int s7 = (int)local_c + s7base;
         int32_t x19 = sx >> 19;
@@ -552,7 +604,7 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                         (l1e == (uint16_t)((1u << count) - 1u) ||
                          (kind == 0 && count == 5 &&
                           (l1e & 0x0Eu) == 0x0Eu))) {
-                        slot[0x1C] = 0;
+                        wr_be16(sc->unk_1C, 0);
                     }
                     return;
                 }
@@ -601,7 +653,7 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
                                 } else if ((int16_t)u16 < 1) {
                                     if (u16 == 0xFFFEu) {
                                         if ((int32_t)sight_u16(p + 8) <=
-                                            (slot_s32(slot, 0x14) >> 16)) {
+                                            ((int32_t)rd_be32(hd->ground) >> 16)) {
                                             goto next;
                                         }
                                         goto fallback;
@@ -809,15 +861,22 @@ void sis_sight(uint8_t *slot, int kind, const uint8_t *rec,
 
 /* `st` WAS A PURE PASS-THROUGH HERE, forwarded to sis_sight and
  * touched by nothing in between, so it went with that routine's. */
-void sis_gate(uint8_t *slot, int primary, const struct sis_sight *t)
+void sis_gate(struct sis_rec_head *hd, int primary,
+              const struct sis_sight *t)
 {
+    /* THE SAME TWO VIEWS sis_sight takes, and for the same reason:
+     * +$1C and the scroll pair at +$1E are where sis_scroll_rec
+     * asserts them for both kinds this gate is handed. `primary`
+     * picks which, exactly as it picks sis_sight's tag. */
+    struct sis_scroll_rec *sc = (struct sis_scroll_rec *)hd;
     int16_t y;
 
-    slot[0x1C] = 0;
-    y = p_s16(slot + 0x20);
+    sc->unk_1C[0] = 0;
+    /* +$20 is the low half of hist[0], the pair's screen y. */
+    y = (int16_t)rd_be16(sc->hist[0] + 2);
     if (-0x10 < y && y < 0x100) {
-        slot[0x1C] = 1;
-        sis_sight(slot, primary ? 0 : 1, NULL, t);
+        sc->unk_1C[0] = 1;
+        sis_sight(hd, primary ? 0 : 1, NULL, t);
     }
 }
 

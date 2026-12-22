@@ -609,7 +609,8 @@ void sis_150d0(uint8_t *mem, uint32_t slot,
                const struct sis_150d0 *t)
 {
     dchain_pkpack(mem, slot, slot + 0x28u);
-    sis_sight(mem + slot, 2, NULL, t->sight);
+    sis_sight((struct sis_rec_head *)(mem + slot), 2, NULL,
+              t->sight);
 }
 
 /* SIS_T789_ADDR AND SIS_F0F_ADDR STOOD HERE and are in records.h now,
@@ -740,7 +741,7 @@ void sis_19e42(uint8_t *mem, struct sis_f0f_rec *rec,
          * before every use, so the carried value is read by neither.
          * See src/phys.c and oracle_effects.rhai's $19E42 note, which
          * counts the remaining byte rather than reasoning about it. */
-        sis_sight((uint8_t *)rec, 3, (uint8_t *)rec, t->sight);
+        sis_sight(&rec->h, 3, rec, t->sight);
         return;
     }
     {
