@@ -37,7 +37,8 @@ void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
                      const uint8_t *tB, int *d6);
 
 struct sis_tilemem {
-    const uint8_t *mem;
+    /* No `mem`: the bitstream base and the pen base are absolute
+     * addresses and the painters reach them through SIS_AT. */
     uint32_t tilebit;
     uint32_t penbase;
     const uint8_t *tA;

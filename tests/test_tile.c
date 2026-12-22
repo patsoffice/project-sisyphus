@@ -222,7 +222,7 @@ static void pr_run(void)
     int d6 = 0;
 
     memset(&m, 0, sizeof m);
-    m.mem = pr_mem;
+    sis_host_image = pr_mem;
     m.tilebit = PR_TILEBASE;
     m.penbase = PR_PENBASE;
     m.tA = tAbytes;
@@ -331,7 +331,7 @@ int main(void)
      * stream offsets, so rows at tile 0 and 18 with pen byte 4
      * share the offset-4 vectors. */
     memset(&m, 0, sizeof m);
-    m.mem = mem;
+    sis_host_image = mem;
     m.tilebit = 0x100;
     m.penbase = 0x200;
     m.tA = tAbytes;

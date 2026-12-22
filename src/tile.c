@@ -236,9 +236,16 @@ void sis_paint_rows(uint16_t *play, unsigned base,
     for (n = 0; n < nrows; ++n) {
         unsigned nxt;
 
-        sis_decode_tile(play + w, m->mem + m->tilebit +
-                        (uint32_t)(int32_t)tiles[start + n],
-                        m->mem + m->penbase + pens[start + n],
+        /* THE INDEX IS ADDED TO THE POINTER, not to the address:
+         * the tile index is signed and routinely negative, and
+         * folding it into a uint32_t first is a conversion
+         * -Wsign-conversion is right to reject. The ROM has a base
+         * in an address register and a signed index in a data one,
+         * which is exactly this shape. */
+        sis_decode_tile(play + w,
+                        SIS_AT(m->tilebit) +
+                            (uint32_t)(int32_t)tiles[start + n],
+                        SIS_AT(m->penbase) + pens[start + n],
                         m->tA, m->tB, d6);
         nxt = w + 64;
         if (nxt >= SIS_PLAY_WORDS) {
@@ -307,12 +314,12 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                 }
                 rows = (uint8_t)((int16_t)(s2 + s1) - s8);
                 if (q->path == 0x19) {
-                    uint32_t penrow = tile_be32(m->mem + lvl6 + 0x2A) +
+                    uint32_t penrow = at_u32(lvl6 + 0x2A) +
                         0x4Eu + s8u;
                     /* $13544: the index is the low word of the
                      * data block's own address, taken from the
                      * register rather than read through it. */
-                    uint32_t tilerow = tile_be32(m->mem + lvl6 + 4) +
+                    uint32_t tilerow = at_u32(lvl6 + 4) +
                         (uint32_t)(((int32_t)(int16_t)q->recaddr +
                                     s8) * 2);
 
@@ -321,11 +328,11 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                             dest -= SIS_PLAY_WORDS;
                         }
                         sis_decode_tile(play + dest,
-                                        m->mem + m->tilebit +
-                                        tile_be16(m->mem + tilerow),
-                                        m->mem + m->penbase +
-                                        m->mem[penrow], m->tA, m->tB,
-                                        d6);
+                                        SIS_AT(m->tilebit +
+                                               at_u16(tilerow)),
+                                        SIS_AT(m->penbase +
+                                               at_b(penrow)),
+                                        m->tA, m->tB, d6);
                         dest += 64;
                         penrow += 1;
                         tilerow += 2;
@@ -373,18 +380,18 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
 void sis_16f6c(uint16_t *play, const struct sis_tilemem *m,
                const struct sis_paintreq *q, int *d6)
 {
-    uint32_t hdr = tile_be32(m->mem + q->hdrptr);
-    uint32_t tiles = tile_be32(m->mem + hdr + 4u);
-    uint32_t pens = tile_be32(m->mem + hdr + 0x2Au);
+    uint32_t hdr = at_u32(q->hdrptr);
+    uint32_t tiles = at_u32(hdr + 4u);
+    uint32_t pens = at_u32(hdr + 0x2Au);
     unsigned rows = PR_ROWS;
     unsigned dest = 3;
     unsigned n;
 
     /* $16FAC: a word compare on the state cell. */
-    if (tile_be16(m->mem + q->state) == PR_STATE) {
+    if (at_u16(q->state) == PR_STATE) {
         /* $16FB8: one adjustment, as a word, applied to both
          * tables and to the run. */
-        int16_t adj = (int16_t)((int16_t)tile_be16(m->mem + hdr + 0x12u) >> 3);
+        int16_t adj = (int16_t)((int16_t)at_u16(hdr + 0x12u) >> 3);
 
         adj = (int16_t)(adj - 1);
         /* The adjustment is signed and routinely negative: a zero
@@ -402,12 +409,14 @@ void sis_16f6c(uint16_t *play, const struct sis_tilemem *m,
 
     for (n = 0; n < rows; ++n) {
         uint32_t at = tiles + (uint32_t)(n * 2u);
-        int16_t tile = (int16_t)tile_be16(m->mem + at);
-        uint8_t pen = m->mem[pens + n];
+        int16_t tile = (int16_t)at_u16(at);
+        uint8_t pen = at_b(pens + n);
 
         sis_decode_tile(play + dest,
-                        m->mem + q->tilebase + (uint32_t)(int32_t)tile,
-                        m->mem + q->penbase + pen, m->tA, m->tB, d6);
+                        SIS_AT(q->tilebase) +
+                            (uint32_t)(int32_t)tile,
+                        SIS_AT(q->penbase) + pen,
+                        m->tA, m->tB, d6);
         /* $1700E: the wrap is checked after the step, unlike the
          * uploader's, which checks before the decode. */
         dest += PR_STEP;

@@ -646,7 +646,7 @@ static void run_foeplace(int c1, int c2)
     struct sis_foeplace t;
 
     memset(&t, 0, sizeof t);
-    t.mem = mem_image;
+    sis_host_image = mem_image;
     t.lvl_tab = Z_LVL;
     t.lvl_idx = Z_LIDX;
     t.free_tab = J_TAB;
@@ -2314,7 +2314,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
      * only this fixture ever filled the context fields. */
     t.marb.rsp = &q_rsp_m;
     t.marb.spawn = &q_spn_m;
-    t.foe.mem = mem_image;
     t.foe.lvl_tab = Z_LVL;
     t.foe.lvl_idx = Q_LVL;
     t.foe.free_tab = J_TAB;
@@ -2532,7 +2531,6 @@ static void base_rleaves(void)
     /* $28624 reads its addresses in place, so the driver hands it
      * only the witness - its own record, so the slot-word count
      * stays clean. */
-    r_tiles.mem = mem_image;
     r_tiles.tA = mem_image + RP_SCRATCH;
     r_tiles.tB = mem_image + RP_SCRATCH;
     r_upreq.rec = mem_image + RP_SCRATCH;

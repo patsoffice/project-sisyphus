@@ -167,10 +167,11 @@ void sis_150d0(uint32_t slot, const struct sis_150d0 *t);
  * then sweep-clear stale foe records through a direct
  * bank-4 unqueue. The sequence cell holds the $20C18
  * record pointer the sight walk dereferences, so it rides
- * in the struct like the other absolute addresses. All
- * addresses are mem offsets. */
+ * in the struct like the other absolute addresses. Every
+ * address below is absolute. */
 struct sis_foeplace {
-    uint8_t *mem;
+    /* No `mem`: the last reader of it was sis_1bb08, which takes a
+     * record now. */
     uint32_t lvl_tab;
     uint32_t lvl_idx;
     uint32_t free_tab;

@@ -696,9 +696,9 @@ void sis_1912c(void)
  * each six-byte entry in the +$26 triple - which is what makes the
  * stride $38 with nothing spare.
  *
- * `mem` STAYS for sis_sight, which is its own port with its own base,
- * and for the pack helper's slot reads. The three publish cells are
- * gone: see dchain_pkpack. */
+ * NO `mem`: sis_sight reads absolutely and so does the pack helper, so
+ * the base had nowhere left to go. The three publish cells are gone
+ * too: see dchain_pkpack. */
 void sis_19e42(struct sis_f0f_rec *rec, const struct sis_19e42 *t)
 {
     uint32_t slot = SIS_OFF(rec);
@@ -821,9 +821,9 @@ void sis_19a40(const struct sis_19a40 *t)
     }
 }
 
-/* TYPED ON THE TYPE $0F RECORD, all ten of them. `mem` stays for the
- * leaves that still take a base - sis_1bb08, sis_unqueue, sis_19e42's
- * pack - and for the context cells that are genuinely a caller's.
+/* TYPED ON THE TYPE $0F RECORD, all ten of them. NO `mem`: sis_1bb08
+ * takes a record, sis_unqueue and sis_19e42's pack read absolutely, and
+ * what is left in the context is cells that are genuinely a caller's.
  *
  * THE LEVEL GATE IS THE SAME SHAPE AS $1912C's: $19BB0 wants the level
  * word to hold 4, so this whole worker runs on LEVEL 5 and nowhere

@@ -2221,7 +2221,6 @@ __attribute__((section(".rom3_shim"))) void rom3_15a12(int p1, int p2)
  * spelled as literals here only because a static initialiser cannot
  * read another object's members. */
 static const struct sis_foeplace rom3_foeplace = {
-    ROM3_MEM,
     0x2257Au,            /* $14C5A, the per-level spawn lists */
     SIS_LEVEL_ADDR,      /* $14C52 */
     0x1F006u,            /* $14BDC, type 4's four-long table */

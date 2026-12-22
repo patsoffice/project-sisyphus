@@ -3004,7 +3004,7 @@ static void t_1a236(void)
 
     memset(mem, 0, MEM_BYTES);
     memset(&tm, 0, sizeof tm);
-    tm.mem = mem;
+    sis_host_image = mem;
     tm.tilebit = A_TILEBIT;
     tm.penbase = A_PENBASE;
     tm.tA = ta;
