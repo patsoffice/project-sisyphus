@@ -2980,18 +2980,20 @@ static void base_1464a(uint8_t we, uint16_t b8, int firstheld)
 /* The round reset: the two cases diff_1a236.rhai runs on the
  * board. The four callees run for real here, so each gets a
  * region of its own well clear of the cells under test. */
-#define A_STATE 0x5000u
-#define A_F662 0x5002u
-#define A_F664 0x5004u
-#define A_F474 0x5006u
-#define A_TABLE 0x5010u
 #define A_TEXT 0x6000u
 #define A_PLAY 0x8000u
 #define A_PLAYW 0xB000u
-#define A_TILEBIT 0xC000u
-#define A_PENBASE 0xC400u
 #define A_CTAB 0xD000u
 #define A_CBASE 0xD100u
+/* TWO REAL HEADERS, because $16F6C FOLLOWS the pointer this routine
+ * publishes. The two directory entries used to be $11223344 and
+ * $55667788 - values chosen to be distinguishable, which was enough
+ * while the painter was handed a separate header cell. It reads
+ * sis_lvlrec now, so entry 0 has to be an address inside the image;
+ * the second entry stays different so "picks entry 0" still means
+ * something. */
+#define A_LVLHDR 0xE000u
+#define A_LVLHDR2 0xE100u
 
 static void t_1a236(void)
 {
@@ -3008,8 +3010,6 @@ static void t_1a236(void)
     memset(mem, 0, MEM_BYTES);
     memset(&tm, 0, sizeof tm);
     sis_host_image = mem;
-    tm.tilebit = A_TILEBIT;
-    tm.penbase = A_PENBASE;
     tm.tA = ta;
     tm.tB = tb;
     /* No paint request: sis_16f6c reads sis_lvlrec, the level word and
@@ -3022,36 +3022,31 @@ static void t_1a236(void)
      * there is no sub-context to hand a mem pointer to. */
 
     memset(&a, 0, sizeof a);
-    a.state = A_STATE;
-    a.f662 = A_F662;
-    a.f664 = A_F664;
-    a.f474 = A_F474;
-    a.table = A_TABLE;
     a.textbase = A_TEXT;
     a.play = A_PLAY;
     a.playw = a_play;
     a.tiles = &tm;
     a.copy = &cp;
 
-    put32(A_TABLE, 0x11223344u);
-    put32(A_TABLE + 4u, 0x55667788u);
-    put16(A_STATE, 0x5A5A);
-    put16(A_F662, 0x5A5A);
-    put16(A_F664, 0x5A5A);
-    put32(A_F474, 0x5A5A5A5Au);
+    put32(SIS_LEVEL_DIR_ADDR, A_LVLHDR);
+    put32(SIS_LEVEL_DIR_ADDR + 4u, A_LVLHDR2);
+    put16(SIS_LEVEL_ADDR, 0x5A5A);
+    put16(SIS_ACCESS_IDX_ARG_ADDR, 0x5A5A);
+    put16(SIS_ACCESS_FIXED_ARG_ADDR, 0x5A5A);
+    put32(SIS_LVLREC_ADDR, 0x5A5A5A5Au);
     sis_1a236(&a);
-    check(get16(A_STATE) == 0, "1a236 the state word clears");
-    check(get16(A_F662) == 0, "1a236 $400662 clears");
-    check(get16(A_F664) == 1, "1a236 $400664 takes 1");
-    check(get32(A_F474) == 0x11223344u, "1a236 $400474 takes entry 0");
+    check(get16(SIS_LEVEL_ADDR) == 0, "1a236 the level word clears");
+    check(get16(SIS_ACCESS_IDX_ARG_ADDR) == 0, "1a236 the idx access argument clears");
+    check(get16(SIS_ACCESS_FIXED_ARG_ADDR) == 1, "1a236 the fixed access argument takes 1");
+    check(get32(SIS_LVLREC_ADDR) == A_LVLHDR, "1a236 sis_lvlrec takes directory entry 0");
 
-    /* A nonzero state word still picks entry 0: the clear comes
+    /* A nonzero level word still picks entry 0: the clear comes
      * before the read the index is scaled from. */
-    put16(A_STATE, 3);
-    put32(A_F474, 0x5A5A5A5Au);
+    put16(SIS_LEVEL_ADDR, 3);
+    put32(SIS_LVLREC_ADDR, 0x5A5A5A5Au);
     sis_1a236(&a);
-    check(get32(A_F474) == 0x11223344u,
-          "1a236 a nonzero state word still picks entry 0");
+    check(get32(SIS_LVLREC_ADDR) == A_LVLHDR,
+          "1a236 a nonzero level word still picks entry 0");
 }
 
 /* The table hand-off: the four cases diff_11ad8.rhai runs on

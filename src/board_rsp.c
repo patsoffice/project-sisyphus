@@ -306,8 +306,6 @@ struct sis_13ee6_calls sis_board_scroll_calls;
  * shorter than the mask implies. Nothing here reaches it; a
  * caller that does wants that settled first. */
 static const struct sis_tilemem board_tiles = {
-    .tilebit = 0x0800E4u,
-    .penbase = 0x02BE18u,
     .tA = (const uint8_t *)0x02499Au,
     .tB = (const uint8_t *)0x0249DAu
 };

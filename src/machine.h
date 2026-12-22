@@ -615,25 +615,26 @@ struct sis_428e_calls {
 
 void sis_11ad8(uint32_t tab, int8_t first, struct sis_428e_calls *stage);
 
-/* Round reset (FUN_0001A236): clear the state word and $400662,
- * set $400664 to 1, point $400474 at a long from the $2BE00
- * table, then run four calls in order.
+/* Round reset (FUN_0001A236): clear the level word and the idx
+ * access argument, set the fixed access argument to 1, point
+ * sis_lvlrec at the level directory's entry for that level, then run
+ * four calls in order.
  *
- * THE TABLE INDEX IS ALWAYS ZERO and the ROM computes it anyway:
- * $1A24C re-reads the state word $1A238 has just cleared, sign
- * extends it, scales by four and adds the table base. The port
- * keeps the read rather than folding it to a constant, so the
- * shape stays the ROM's.
+ * THE DIRECTORY INDEX IS ALWAYS ZERO and the ROM computes it anyway:
+ * $1A24C re-reads the level word $1A238 has just cleared, sign
+ * extends it, scales by four and adds $2BE00. The port keeps the
+ * read rather than folding it to a constant, so the shape stays the
+ * ROM's.
  *
  * ONE ARGUMENT SERVES FOUR CALLS. $1A266 pushes a single zero
  * and $1A280 pops it once, so the three calls after $28C7E see
  * that same long at their own sp+4; only $28C7E reads it. */
 struct sis_1a236 {
-    uint32_t state;     /* $400394 */
-    uint32_t f662;      /* $400662 */
-    uint32_t f664;      /* $400664 */
-    uint32_t f474;      /* $400474 */
-    uint32_t table;     /* $2BE00 */
+    /* No `state`, `f662`, `f664`, `f474` or `table`: three of those
+     * names were an address with the prefix chopped off, and all five
+     * are map cells the routine reaches where the ROM reaches them -
+     * sis_level, sis_access_idx_arg, sis_access_fixed_arg, sis_lvlrec
+     * and sis_level_dir. */
     uint32_t textbase;  /* $28C7E's text layer */
     uint32_t play;      /* $12174's playfield */
     uint16_t *playw;    /* $16F6C's playfield words */

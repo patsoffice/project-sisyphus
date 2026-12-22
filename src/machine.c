@@ -875,16 +875,26 @@ static __attribute__((noinline)) void sis_1101e_s6(const struct sis_1101e *restr
 /* $10FCE. See machine.h: the order is the routine. */
 void sis_1a236(const struct sis_1a236 *t)
 {
+    const uint8_t (*levels)[4] =
+        (const uint8_t (*)[4])SIS_AT(SIS_LEVEL_DIR_ADDR);
     int16_t idx;
     int d6 = 0;
 
-    at_put16(t->state, 0);
-    at_put16(t->f662, 0);
-    at_put16(t->f664, 1);
+    /* THE FIVE CELLS ARE THE MAP'S. $1A238, $1A23E and $1A244 are
+     * three `clr.w`/`move.w` instructions with the address in the
+     * instruction, and $1A258 adds the directory base as an immediate;
+     * none of the five was ever a caller's. */
+    at_put16(SIS_LEVEL_ADDR, 0);
+    at_put16(SIS_ACCESS_IDX_ARG_ADDR, 0);
+    at_put16(SIS_ACCESS_FIXED_ARG_ADDR, 1);
     /* Re-read of the word just cleared, so the index is always
      * zero. Kept as the read the ROM makes. */
-    idx = (int16_t)at_u16(t->state);
-    at_put32(t->f474, at_u32(t->table + (uint32_t)((int32_t)idx * 4)));
+    idx = (int16_t)at_u16(SIS_LEVEL_ADDR);
+    /* THE DIRECTORY INDEXED BY THE LEVEL, which is the whole of
+     * $1A24C through $1A260: `levels[idx]` is the four-byte entry and
+     * rd_be32 decodes it. The ROM does not bound the index and
+     * neither does this. */
+    at_put32(SIS_LVLREC_ADDR, rd_be32(levels[idx]));
     sis_28c7e(t->textbase, 0);
     sis_12174(t->play);
     sis_16f6c(t->playw, t->tiles, &d6);

@@ -144,11 +144,17 @@ ONE_PORT = 1
 # not a duplicate: one routine can be ported as an inner loop and the
 # wrapper around it, and both are honestly its subject.
 SHARED_OK = {
-    0x16F6C: (
-        {"sis_16f6c", "sis_paint_rows"},
-        "a deliberate split: sis_paint_rows is the painter's inner "
-        "loop and sis_16f6c the wrapper around it, both in tile.h",
-    ),
+    # $16F6C STOOD HERE WITH THE SAME REASON $26B66 GIVES, and it was
+    # not true. sis_paint_rows was not an inner loop sis_16f6c called -
+    # tile.h's own description of it said sis_16f6c "writes the loop
+    # out again" - and nothing in src/ called it at all. A second port
+    # of one routine, with this entry telling the duplicate check not
+    # to count it. Both are retired; see src/tile.c.
+    #
+    # AN ENTRY HERE HAS TO BE CHECKED AGAINST THE CALL GRAPH. $26B66's
+    # below says "sis_qpush is the push five other call sites share",
+    # which is a claim about callers and is verifiable by grep. "The
+    # wrapper around it" was the same kind of claim and was false.
     0x26B66: (
         {"sis_26b66", "sis_qpush"},
         "a deliberate split: sis_qpush is the push five other call "

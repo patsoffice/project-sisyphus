@@ -36,28 +36,48 @@ void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
                      const uint8_t *pen, const uint8_t *tA,
                      const uint8_t *tB, int *d6);
 
+/* THE DECODER'S TWO TABLES AND NOTHING ELSE.
+ *
+ * `mem`, `tilebit` and `penbase` all stood here. The base went the way
+ * every base in this tree went; the other two were the ROM's own
+ * $800E4 and $2BE18, added as addi.l immediates at all four decode
+ * sites, so neither was ever a caller's choice - see the note at the
+ * head of tile.c.
+ *
+ * tA and tB stay, and they are the same kind of thing: $1A678 and
+ * $1A67E are leas of two constants, so Atari does not pass them
+ * either. They are parameters so a host fixture can stage its own
+ * tables and exercise the decoder's arms; tile.c's own note on
+ * sis_decode_tile records that. */
 struct sis_tilemem {
-    /* No `mem`: the bitstream base and the pen base are absolute
-     * addresses and the painters reach them through SIS_AT. */
-    uint32_t tilebit;
-    uint32_t penbase;
     const uint8_t *tA;
     const uint8_t *tB;
 };
 
-/* Paint nrows playfield rows of 36 words each: the inner loop of
- * the $16F6C painter (FUN_00016F6C). Tiles and pens select the
- * bitstream and pen stream per row; rows advance 64 words with
- * the ROM wrap past the window end, which the ROM spells as a
- * $80 byte step wrapping by $1F80 past $A01FFF.
+/* THE TWO STREAM BASES, AND BOTH ARE INSTRUCTION LITERALS. Every
+ * decode in tile.c adds a tile WORD to the first and a pen BYTE to the
+ * second, and all four sites spell them as addi.l immediates: $16FFC
+ * and $1359A add $800E4, $16FF0 and $1358E add $2BE18. These were the
+ * two fields above - board_rsp.c wired them to exactly these values
+ * and the fixtures to $100, $200, $1000 and $2000, four invented bases
+ * for two constants.
  *
- * The rest of $16F6C is its wrapper: the level-header reads and
- * the state-word branch that pick the row count and the first
- * row. That lives in sis_16f6c below. */
-void sis_paint_rows(uint16_t *play, unsigned base,
-                    const int16_t *tiles, const uint8_t *pens,
-                    unsigned nrows, unsigned start,
-                    const struct sis_tilemem *m, int *d6);
+ * DECLARED IN THE HEADER so a fixture can stage its streams where the
+ * routine reads them. That is the whole reason: a test that stages at
+ * its own base and hands it in tests the port against itself.
+ *
+ * NOT MAP CELLS, for two different reasons. $800E4 is inside the
+ * $80000 access window, which is hardware the map's cell kinds do not
+ * describe; $2BE18 is ROM data whose only established length is that
+ * it starts where sis_level_dir's six longs end and is indexed by an
+ * unsigned byte. */
+#define SIS_TILE_BITS_ADDR 0x800E4u
+#define SIS_TILE_PENS_ADDR 0x2BE18u
+
+/* `sis_paint_rows` WAS DECLARED HERE AND WAS A SECOND PORT of
+ * $16F6C's row loop - see the note where its body used to be in
+ * tile.c. This header's own description of it said the loop "is
+ * written out again" in sis_16f6c, which is what a duplicate is. */
 
 /* The request's data block is bytes, not words: $13490 reads the
  * width with move.b (A2),D3b and the span with move.b (A5),D4b

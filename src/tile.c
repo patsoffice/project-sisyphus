@@ -226,35 +226,19 @@ void sis_decode_tile(uint16_t *dest, const uint8_t *bits,
     *d6 = (int)acc;
 }
 
-void sis_paint_rows(uint16_t *play, unsigned base,
-                    const int16_t *tiles, const uint8_t *pens,
-                    unsigned nrows, unsigned start,
-                    const struct sis_tilemem *m, int *d6)
-{
-    unsigned w = base;
-    unsigned n;
-
-    for (n = 0; n < nrows; ++n) {
-        unsigned nxt;
-
-        /* THE INDEX IS ADDED TO THE POINTER, not to the address:
-         * the tile index is signed and routinely negative, and
-         * folding it into a uint32_t first is a conversion
-         * -Wsign-conversion is right to reject. The ROM has a base
-         * in an address register and a signed index in a data one,
-         * which is exactly this shape. */
-        sis_decode_tile(play + w,
-                        SIS_AT(m->tilebit) +
-                            (uint32_t)(int32_t)tiles[start + n],
-                        SIS_AT(m->penbase) + pens[start + n],
-                        m->tA, m->tB, d6);
-        nxt = w + 64;
-        if (nxt >= SIS_PLAY_WORDS) {
-            nxt = w - 0xFC0u;
-        }
-        w = nxt;
-    }
-}
+/* `sis_paint_rows` STOOD HERE AND WAS A DUPLICATE PORT. tools/
+ * coverage.py listed it in SHARED_OK as "a deliberate split:
+ * sis_paint_rows is the painter's inner loop and sis_16f6c the wrapper
+ * around it" - and sis_16f6c never called it. tile.h's own note said
+ * so in the next paragraph: "The loop is sis_paint_rows's loop, but it
+ * is written out again here." Two copies of $16F6C's row loop, the
+ * ratchet told not to count them, and no production caller for one of
+ * them - only its own test.
+ *
+ * THE SIXTH TIME THAT RATCHET HAS HIDDEN A SECOND PORT, after the five
+ * src/phys.c retired. The lesson there holds here: a claim in
+ * coverage.py about why two functions may name one routine has to be
+ * checked against the call graph, not read. */
 
 int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                const struct sis_upreq *q, int *d6)
@@ -338,9 +322,9 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
                             dest -= SIS_PLAY_WORDS;
                         }
                         sis_decode_tile(play + dest,
-                                        SIS_AT(m->tilebit +
+                                        SIS_AT(SIS_TILE_BITS_ADDR +
                                                at_u16(tilerow)),
-                                        SIS_AT(m->penbase +
+                                        SIS_AT(SIS_TILE_PENS_ADDR +
                                                at_b(penrow)),
                                         m->tA, m->tB, d6);
                         dest += 64;
@@ -387,13 +371,6 @@ int sis_upload(uint16_t *play, const struct sis_tilemem *m,
 #define PR_LEVEL 4
 #define PR_STEP 64
 
-/* THE TWO BASES ARE INSTRUCTION LITERALS. $16FFC adds $800E4 to the
- * tile word and $16FF0 adds $2BE18 to the pen byte, both as addi.l
- * immediates, so neither is anything a caller chooses. $2BE18 is the
- * byte AFTER sis_level_dir's six longs, which is what pins both the
- * directory's length and this table's start. */
-#define PR_TILEBASE 0x800E4u
-#define PR_PENBASE 0x2BE18u
 
 void sis_16f6c(uint16_t *play, const struct sis_tilemem *m, int *d6)
 {
@@ -437,8 +414,9 @@ void sis_16f6c(uint16_t *play, const struct sis_tilemem *m, int *d6)
         uint8_t pen = at_b(pens + n);
 
         sis_decode_tile(play + dest,
-                        SIS_AT(PR_TILEBASE) + (uint32_t)(int32_t)tile,
-                        SIS_AT(PR_PENBASE) + pen,
+                        SIS_AT(SIS_TILE_BITS_ADDR) +
+                            (uint32_t)(int32_t)tile,
+                        SIS_AT(SIS_TILE_PENS_ADDR) + pen,
                         m->tA, m->tB, d6);
         /* $1700E: the wrap is checked after the step, unlike the
          * uploader's, which checks before the decode. */

@@ -39,7 +39,20 @@
  * Six entries, one per race, each the address of that race's header.
  * Spelled as longs because the port reads it through rd_be32 rather
  * than casting. Found at $2BE00; the live pointer the game is using
- * sits in the cell the map calls sis_lvlrec. */
+ * sits in the cell the map calls sis_lvlrec.
+ *
+ * $2BE00 IS ATARI'S ROM ON THE ROM3 PATH AND OURS ON THE CARTRIDGE
+ * ONE, and that difference is not settled. rom3.elf links at $030000
+ * and up, so in build/romset-mod the directory and every header it
+ * names are the real bytes and an absolute read reaches them - which
+ * is what the routines here do, because the ROM's own instruction is
+ * `movea.l ($0002BE14).l,A0`. A FULL cartridge link is the other
+ * case: .text_c would occupy $2BE00, tools/extents.py cuts only
+ * $1D35F-$251DD so the headers past $2BEE2 are not in the image at
+ * all, and board.c relocates the blob as sis_level_data and hands
+ * board_level a SYMBOL. Any routine substituted into a full cartridge
+ * has to face that, and the answer is a decision about the cartridge
+ * path rather than a reason to thread a base through a context. */
 typedef uint8_t sis_level_dir[6][4];
 
 /* The header a directory entry points at. */

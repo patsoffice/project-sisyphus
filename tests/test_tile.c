@@ -233,8 +233,6 @@ static void pr_run(void)
 
     memset(&m, 0, sizeof m);
     sis_host_image = pr_mem;
-    m.tilebit = PR_TILEBASE;
-    m.penbase = PR_PENBASE;
     m.tA = tAbytes;
     m.tB = tBbytes;
     sis_16f6c(pr_play, &m, &d6);
@@ -289,10 +287,11 @@ int main(void)
     static uint16_t dest[64];
     static uint16_t play[SIS_PLAY_WORDS];
     struct sis_tilemem m;
-    /* PAST $2BE18, because the uploader's $19 path reads the level
-     * directory's last entry at $2BE14 where it used to be handed a
-     * header base. 2048 bytes covered the fixture's own addresses. */
-    uint8_t *mem = calloc(0x2C000u, 1u);
+    /* PAST $800E4, the tile bitstream base, which is inside the
+     * $80000 access window - and past $2BE14, the level directory
+     * entry the $19 path follows. 2048 bytes covered the fixture's
+     * own invented addresses and nothing the ROM reads. */
+    uint8_t *mem = calloc(0x81000u, 1u);
     int d6 = 0;
     int i;
 
@@ -336,57 +335,19 @@ int main(void)
     }
     check(d6 == 7, "decoder live d6");
 
-    /* Painter: tile offsets are byte valued and pen bytes are
-     * stream offsets, so rows at tile 0 and 18 with pen byte 4
-     * share the offset-4 vectors. */
+    /* THE PAINTER BLOCK STOOD HERE and tested sis_paint_rows, which
+     * was a second port of $16F6C's row loop with no production
+     * caller - see the note in src/tile.c. Two cases, "painter two
+     * rows" and "painter wrap", both of a function nothing called.
+     * The decoder arms they covered are covered by the decoder's own
+     * vectors above and by the $16F6C block below.
+     *
+     * IT ARMED THE BASE AND THE TABLES FOR THE UPLOADER BLOCKS TOO,
+     * which is why those three lines stayed behind. */
     memset(&m, 0, sizeof m);
     sis_host_image = mem;
-    m.tilebit = 0x100;
-    m.penbase = 0x200;
     m.tA = tAbytes;
     m.tB = tBbytes;
-    memcpy(mem + 0x100, tbits, sizeof tbits);
-    memcpy(mem + 0x100 + 18, tbits, sizeof tbits);
-    memcpy(mem + 0x200, tpens, sizeof tpens);
-    {
-        static const int16_t tiles[2] = { 0, 18 };
-        static const uint8_t pens[2] = { 4, 4 };
-
-        memset(play, 0, sizeof play);
-        d6 = 0;
-        sis_paint_rows(play, 3, tiles, pens, 2, 0, &m, &d6);
-        for (i = 0; i < 36; ++i) {
-            if (play[3 + i] != twant4[i] ||
-                play[67 + i] != twant4[i]) {
-                printf("FAIL paint row word %d\n", i);
-                failures++;
-                break;
-            }
-        }
-        if (failures == 0) {
-            printf("ok painter two rows\n");
-        }
-    }
-    {
-        static const int16_t tiles[2] = { 0, 0 };
-        static const uint8_t pens[2] = { 0, 0 };
-
-        memset(play, 0xAA, sizeof play);
-        d6 = 0;
-        sis_paint_rows(play, SIS_PLAY_WORDS - 64, tiles, pens, 2,
-                       0, &m, &d6);
-        for (i = 0; i < 36; ++i) {
-            if (play[SIS_PLAY_WORDS - 64 + i] != twant[i] ||
-                play[i] != twant[i]) {
-                printf("FAIL paint wrap word %d\n", i);
-                failures++;
-                break;
-            }
-        }
-        if (failures == 0) {
-            printf("ok painter wrap\n");
-        }
-    }
 
     /* Uploader raw path, staged the way the ROM reads it: the
      * width and span are the first two BYTES of the request's
@@ -452,6 +413,14 @@ int main(void)
 
         memset(play, 0, sizeof play);
         memset(mem + 0x600 + 0x4E, 4, 30);
+        /* THE TWO STREAMS GO WHERE THE DECODE READS THEM. $1359A adds
+         * $800E4 to the tile word and $1358E adds $2BE18 to the pen
+         * byte, both as immediates; these were m.tilebit and
+         * m.penbase, which the retired painter block set to $100 and
+         * $200. The tile word staged below is 0 and the pen byte 4,
+         * so the vectors are the same ones as before. */
+        memcpy(mem + SIS_TILE_BITS_ADDR, tbits, sizeof tbits);
+        memcpy(mem + SIS_TILE_PENS_ADDR, tpens, sizeof tpens);
         /* THE DIRECTORY'S LAST ENTRY NAMES THE HEADER, which is how
          * the routine finds it: $1353E is
          * `movea.l ($0002BE14).l,A0`. The header stays at $400 and
