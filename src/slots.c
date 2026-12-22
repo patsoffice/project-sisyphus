@@ -102,11 +102,17 @@ void sis_setup(struct sis_setup *t)
                         (uint32_t)((int32_t)((u1 >> 8) & 0xFFu) * 0x80000 + 0x40000));
             setup_put32(pu, 0x10,
                         (uint32_t)((int32_t)(u1 & 0xFFu) * 0x80000 + 0x40000));
-            setup_put16(t->mem, t->hi_addr, 0xFFFF);
-            setup_put16(t->mem, t->lo_addr, 0xFFFF);
-            sis_publish((const struct sis_rec_head *)pu, t->pst,
-                        t->wt);
-            g = sis_ground(t->pst, 0, t->wt);
+            /* $25A3A AND $25A40, the display block's tile pair, which
+             * `hi_addr` and `lo_addr` stood in for - two host addresses
+             * a fixture chose ($604 and $606) where the ROM writes two
+             * instruction literals. The order is the ROM's: tile_y
+             * first. */
+            at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y),
+                     0xFFFF);
+            at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x),
+                     0xFFFF);
+            sis_rbab2((const struct sis_rec_head *)pu);
+            g = sis_rground(0);
             setup_put32(pu, 0x14, (uint32_t)g);
             setup_put16(pu, 0xC4, 0);
             pu[0x1B] = 0;
@@ -127,7 +133,7 @@ void sis_setup(struct sis_setup *t)
             setup_put32(pu, 0x26, 0);
             setup_put32(pu, 0x22, 0);
             sis_windrose((struct sis_player_rec *)pu, t->d4, t->d5);
-            sis_scroll(pu, 0, t->pst, t->scroll_ref, t->wt);
+            sis_rscroll((struct sis_scroll_rec *)pu, 0);
             sis_orient((struct sis_player_rec *)pu);
             sis_gate((struct sis_rec_head *)pu, s < 2, t->sight);
             sis_spawn(t->slots, t->list, 1, pu[0x19], t->ext);
@@ -677,8 +683,14 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                             (uint32_t)((int32_t)px * 0x80000 + 0x40000));
                 setup_put32(mem, s + SIS_REC_AT(pos_y),
                             (uint32_t)((int32_t)py * 0x80000 + 0x40000));
-                setup_put16(mem, t->hi_addr, 0xFFFFu);
-                setup_put16(mem, t->lo_addr, 0xFFFFu);
+                /* The same tile pair, and the same two literals: this
+                 * routine's `hi_addr` and `lo_addr` named $400696 and
+                 * $400698 through a host base while calling the three
+                 * routines that reach them absolutely. */
+                at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y),
+                         0xFFFF);
+                at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x),
+                         0xFFFF);
                 sis_rbab2(&((const struct sis_marble_rec *)(mem + s))->h);
                 g = sis_rground(0);
                 setup_put32(mem, s + SIS_REC_AT(ground), (uint32_t)g);

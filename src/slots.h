@@ -1929,17 +1929,21 @@ void sis_spawnrec(int a, int b, const struct sis_spawn *t);
  * table at the level index; for each entry straddling the
  * class pair with no live holder, plant the free marble
  * slot (position, mode, publish, ground, scroll, spawn),
- * then kill-sweep the stale marble records. The publish
- * cells hi/lo alias rsp g696/g698: stage them at the same
- * addresses. All addresses are mem offsets. */
+ * then kill-sweep the stale marble records. All addresses are
+ * mem offsets.
+ *
+ * `hi_addr` AND `lo_addr` ARE GONE, and the note that stood here - "the
+ * publish cells hi/lo alias rsp g696/g698: stage them at the same
+ * addresses" - was the whole argument against them. Two fields whose
+ * documented contract is that a fixture must point them where another
+ * context already points are two literals, $400696 and $400698, and
+ * this routine already called three ports that read them that way. */
 struct sis_marbplace {
     uint8_t *mem;
     uint32_t lvl_tab;
     uint32_t lvl_idx;
     uint32_t free_tab;
     uint32_t marb_base;
-    uint32_t hi_addr;
-    uint32_t lo_addr;
     const struct sis_respawn *rsp;
     const struct sis_spawn *spawn;
 };
@@ -1982,16 +1986,17 @@ struct sis_setup {
     uint8_t *mem;
     uint32_t slot_base;
     uint32_t pos_base;
-    uint32_t hi_addr;
-    uint32_t lo_addr;
     uint32_t state_addr;
     uint32_t count_addr;
-    struct sis_pstate *pst;
-    const struct sis_wtables *wt;
     const int8_t *d4;
     const int8_t *d5;
-    int16_t scroll_ref;
-    /* `sst` was here too, for the one sis_gate call below. */
+    /* `sst` was here too, for the one sis_gate call below, and `pst`,
+     * `wt`, `scroll_ref`, `hi_addr` and `lo_addr` have followed it. The
+     * first three went with the four retired physics ports - $259B4
+     * calls $1BAB2, $1CC62 and $1B9CC, and the substituted versions
+     * take a record and read every cell themselves - and the tile pair
+     * is $400698 and $400696, written as instruction literals at
+     * $25A3A and $25A40, which diff_259b4.rhai has said all along. */
     const struct sis_sight *sight;
     struct sis_extent_head *slots;
     uint8_t *list;

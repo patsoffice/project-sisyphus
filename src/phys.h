@@ -25,65 +25,31 @@ struct sis_player_rec;
 struct sis_rec_head;
 struct sis_f0f_rec;
 
-struct sis_pstate {
-    int16_t x;
-    int16_t y;
-    int16_t z;
-    uint16_t fx;
-    uint16_t fy;
-    int16_t tx;
-    int16_t ty;
-    int slope;
-    int16_t cache[16];
-    int16_t g4;
-    int16_t g6;
-};
+/* `struct sis_pstate` AND `struct sis_wtables` STOOD HERE and both went
+ * with the four ports that were their only reason to exist. Between
+ * them they held a position, a tile pair, a slope, a sixteen-word
+ * height cache, eleven table bases and a bound - the entire working set
+ * of $1BB50, $1BAB2, $1CABA and $1CC62, as a caller's object. The ROM
+ * keeps all of it in the display block at $40066A and in sis_cells, and
+ * the surviving ports read it there.
+ *
+ * THE `bound` NOTE THAT STOOD HERE WAS THE WARNING, written when this
+ * struct was audited and deliberately left alone: three fixtures
+ * spelled one ROM quantity three ways - test_phys passed 40 DECIMAL,
+ * test_setup 0, the sight fixtures $40 - "each self-consistent against
+ * its own staged terrain, so none is wrong, but one ROM quantity is
+ * spelled three ways." It also recorded why deriving it was hard: it
+ * wants the level pointer, and $17806 is the wrong guard. sis_rcaba
+ * needed neither answer. It reads `at_u32(SIS_LVLREC_ADDR)` and takes
+ * the word at +$18, which is what the ROM does, and the three spellings
+ * stop existing rather than get reconciled. */
 
-struct sis_wtables {
-    const uint8_t *mem;
-    uint32_t wbase;
-    uint32_t stepA;
-    uint32_t stepB;
-    uint32_t ed0a;
-    uint32_t eb3a;
-    uint32_t ed36;
-    uint32_t ed62;
-    uint32_t tiles;
-    uint32_t terrain;
-    uint32_t chain;
-    /* THE SAME QUANTITY sis_sight derives from lvl + $18, carried
-     * here as a field because this struct has no level pointer to
-     * read it through. diff_17934's header says as much: with
-     * $400474 at 0 "the extent bound comes from the reset vector
-     * area", which is that dereference of nothing.
-     *
-     * Audited and deliberately left alone. No board builds a
-     * sis_wtables, so unlike the sight field this one has never
-     * held a board value, bogus or otherwise - the fixtures are
-     * its only callers, and they disagree: test_phys passes 40
-     * DECIMAL, test_setup passes 0, and the sight fixtures used
-     * $40. Each is self-consistent against its own staged terrain,
-     * so none is wrong, but one ROM quantity is spelled three
-     * ways.
-     *
-     * Deriving it would mean adding the level pointer here, and
-     * that wants the walker's own guard located first. It is not
-     * $17806: that is the whole cartridge's ONLY `cmpw %aN@(24)`,
-     * it sits in FUN_000177F8, and the only callers of $177F8 are
-     * $26932 and $26996 - not the walker's tree. A four-iteration
-     * loop would hoist the bound into a register, which is why an
-     * operand search cannot find it. */
-    int16_t bound;
-    const int16_t *sums;
-};
-
-void sis_quantize(struct sis_pstate *st);
-void sis_walk(struct sis_pstate *st, const struct sis_wtables *t);
-int sis_publish(const struct sis_rec_head *hd,
-                struct sis_pstate *st,
-                const struct sis_wtables *t);
-int32_t sis_ground(struct sis_pstate *st, int rebuild,
-                   const struct sis_wtables *t);
+/* `sis_quantize`, `sis_walk`, `sis_publish` AND `sis_ground` STOOD HERE.
+ * $1BB50, $1CABA, $1BAB2 and $1CC62 are sis_pubsplit in slots.h and
+ * sis_rcaba, sis_rbab2 and sis_rground in respawn.h - substituted, and
+ * reading the cells the ROM reads. These four were a second port of the
+ * same chain onto `struct sis_pstate`, which is a private address
+ * space. src/phys.c has the citations. */
 /* THE EIGHT DIRECTION VECTORS, and the record is a player's: this
  * seeds rose_x, rose_y and rose_z and clears rose_sel, all of which
  * live past +$74 and so exist only in sis_player_rec. It already
@@ -91,8 +57,10 @@ int32_t sis_ground(struct sis_pstate *st, int rebuild,
  * naming the type - the halfway state $160F6 was in. */
 void sis_windrose(struct sis_player_rec *slot, const int8_t *d4,
                   const int8_t *d5);
-void sis_scroll(uint8_t *slot, int flag, struct sis_pstate *st,
-                int16_t ref, const struct sis_wtables *t);
+/* `sis_scroll` STOOD HERE. $1B9CC is sis_rscroll in respawn.h, and that
+ * one is substituted; this was a second port of it that read the class
+ * byte at +$16, inside `ground`, where the ROM reads it at +$58.
+ * src/phys.c has the citations. */
 
 struct sis_sight {
     const uint8_t *mem;

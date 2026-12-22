@@ -2186,8 +2186,10 @@ static const struct sis_marbplace rom3_marbplace = {
     SIS_LEVEL_ADDR,      /* $15A1E */
     0x1EFFEu,            /* type 2's two-long pointer table */
     SIS_MARBREC_ADDR,    /* $4009A4, the two records */
-    0x400698u,           /* $15ADA */
-    0x400696u,           /* $15AE0 */
+    /* $15ADA AND $15AE0 WERE HERE as $400698 and $400696, which is
+     * what the ROM writes - this shim had them right and the host
+     * fixture pointed the same two fields at its own base. The field
+     * pair is gone and sis_marbplace writes the literals. */
     &sis_board_respawn,
     &rom3_spawn
 };

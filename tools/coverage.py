@@ -211,6 +211,16 @@ NAMED_RE = re.compile(r"^sis_([0-9a-f]{4,6})$")
 # $1C61E's algorithm under a second name, with sis_1c61e the first,
 # and sis_overlap compares extents the way the tagged sis_boxover
 # does. Both are the shape the last two duplicates had.
+#
+# FIVE ENTRIES CAME OFF THIS LIST ON 2026-12-21 BY BEING DELETED, and
+# they are the clearest argument yet that the ratchet is a liability.
+# sis_scroll, sis_publish, sis_quantize, sis_walk and sis_ground were
+# second ports of $1B9CC, $1BAB2, $1BB50, $1CABA and $1CC62, every one
+# of which was already ported AND SUBSTITUTED under another name. The
+# duplicate check could not see any of the five: it compares TAGS, and
+# sitting here is what let these claim no address at all. That is the
+# same hole sis_1281c, sis_hitbox, sis_25b40 and sis_height fell into.
+# Anything still listed below may be hiding the same way.
 UNTAGGED_OK = {
     "sis_117b2_frame",
     "sis_bc88",
@@ -224,7 +234,6 @@ UNTAGGED_OK = {
     "sis_board_vblank",
     "sis_cd00",
     "sis_deadman",
-    "sis_ground",
     "sis_halt",
     "sis_irq_mask",
     "sis_irq_unmask",
@@ -232,21 +241,17 @@ UNTAGGED_OK = {
     "sis_mo_clear",
     "sis_overlap",
     "sis_pend",
-    "sis_publish",
-    "sis_quantize",
     "sis_randb",
     "sis_round_continue",
     "sis_round_offer",
     "sis_round_prep",
     "sis_round_tail",
     "sis_round_text",
-    "sis_scroll",
     "sis_spawn",
     "sis_stack_mark",
     "sis_stage_access",
     "sis_stamp_slots",
     "sis_table_lookup",
-    "sis_walk",
     "sis_watchdog_pet",
     "sis_windrose",
 }

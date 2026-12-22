@@ -40,158 +40,42 @@ static inline uint32_t p_be32(const uint8_t *p)
     return rd_be32(p);
 }
 
-static int32_t slot_s32(const uint8_t *slot, unsigned off)
-{
-    return (int32_t)p_be32(slot + off);
-}
+/* `slot_put16` AND `slot_s32` BOTH STOOD HERE and both lost their last
+ * caller. Every write sis_sight and sis_gate made through the first -
+ * the +$1C visibility byte and the emit triples - is a named field now,
+ * and the second went with sis_scroll, the last routine in this file
+ * that took a bare byte pointer. */
 
-/* `slot_put16` STOOD HERE and lost its last caller when sis_sight and
- * sis_gate stopped taking a byte pointer: every write they made through
- * it - the +$1C visibility byte and the emit triples - is a named field
- * now. `slot_s32` survives for sis_scroll, which still takes a slot. */
-
-void sis_quantize(struct sis_pstate *st)
-{
-    st->fx = (uint16_t)(st->x & 7);
-    st->fy = (uint16_t)(st->y & 7);
-    st->tx = (int16_t)(st->x >> 3);
-    st->ty = (int16_t)(st->y >> 3);
-    st->slope = st->fx <= st->fy ? 1 : 0;
-}
-
-void sis_walk(struct sis_pstate *st, const struct sis_wtables *t)
-{
-    /* False positive: sis_ground only calls here when rebuild is
-     * set, so the NULL-table call never reaches this line
-     * (2al verdict). */
-    // cppcheck-suppress ctunullpointer
-    const uint8_t *mem = t->mem;
-    int srow = (int)st->tx + (int)st->ty - 0x14;
-    unsigned u7 = (unsigned)srow;
-    int sel = (int)(srow >> 1) + (0x15 - (int)st->tx);
-    const uint8_t *stp = mem + ((u7 & 1u) ? t->stepB : t->stepA);
-    const int16_t *psum = t->sums + (u7 & 0xFFFFu);
-    int16_t *pc = st->cache;
-    int k;
-
-    for (k = 0; k < 4; ++k) {
-        uint16_t u8 = (uint16_t)u7;
-
-        if ((int16_t)u8 < 0 || (int16_t)u8 >= t->bound) {
-            pc[0] = 0;
-            pc[1] = 0;
-            pc[2] = 0;
-            pc[3] = 0;
-        } else {
-            int s3 = sel + ((u7 & 1u) ? 0x16 : 0);
-            uint8_t b0 = mem[t->ed0a + (unsigned)s3];
-            int16_t w1 = p_s16(mem + t->eb3a + (u8 & 0xFEu));
-            uint32_t addr = t->wbase + (uint32_t)(b0 + w1);
-            unsigned sh = mem[t->ed36 + (unsigned)s3] & 0x3Fu;
-            uint16_t u4 =
-                p_be16(mem + t->tiles + ((p_be32(mem + addr) >> sh) &
-                                         0x7FEu));
-
-            for (;;) {
-                if (u4 >= 0x1000u) {
-                    break;
-                }
-                if (u4 < 0x0800u) {
-                    if (u4 == 0) {
-                        pc[0] = 0;
-                        pc[1] = 0;
-                        pc[2] = 0;
-                        pc[3] = 0;
-                    } else {
-                        const uint8_t *pb = mem + t->terrain + u4;
-                        int16_t sc = (int16_t)(*psum - 0x80);
-
-                        pc[0] = (int16_t)(pb[0] ? (int16_t)(sc + pb[0]) : 0);
-                        pc[1] = (int16_t)(pb[1] ? (int16_t)(sc + pb[1]) : 0);
-                        pc[2] = (int16_t)(pb[2] ? (int16_t)(sc + pb[2]) : 0);
-                        pc[3] = (int16_t)(pb[3] ? (int16_t)(sc + pb[3]) : 0);
-                    }
-                    goto next;
-                }
-                u4 = p_be16(mem + t->chain + (u4 & 0x7FEu));
-            }
-            if (u4 < 0xF000u) {
-                int16_t sc =
-                    (int16_t)(*psum + ((int)(u4 & 0x7Fu) - 0x40));
-                int16_t bs =
-                    p_s16(mem + t->ed62 + ((u4 >> 6) & 0x3Eu));
-                int16_t s5 = (int16_t)(bs == 0x1000 ? 0 : (int16_t)(sc - bs));
-
-                pc[0] = (int16_t)((u4 & 0x1000u) ? sc : s5);
-                pc[1] = (int16_t)((u4 & 0x2000u) ? sc : s5);
-                pc[2] = (int16_t)((u4 & 0x4000u) ? sc : s5);
-                pc[3] = (int16_t)((u4 & 0x8000u) ? sc : s5);
-            } else {
-                int16_t sc =
-                    (int16_t)(*psum + ((int)(u4 & 0x7Fu) - 0x40));
-
-                pc[0] = sc;
-                pc[1] = sc;
-                pc[2] = sc;
-                pc[3] = sc;
-            }
-        }
-    next:
-        sel += p_s16(stp);
-        u7 = (uint16_t)((uint16_t)p_s16(stp + 2) + u8);
-        psum += p_s16(stp + 2);
-        /* Step offsets are even: script words are 2-byte
-         * aligned and 8 is even, so the cursor stays
-         * aligned (an odd step would fault the 68010). */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-align"
-        pc = (int16_t *)((uint8_t *)pc + p_s16(stp + 4) + 8);
-#pragma GCC diagnostic pop
-        stp += 6;
-    }
-}
-
-/* THE SHARED HEAD, and that is all it ever read: the three position
- * longs at +$0C, +$10 and +$14, taken as their high words. Every record
- * kind has them, so there was never a kind to get wrong here - only an
- * offset to mistype. */
-int sis_publish(const struct sis_rec_head *hd, struct sis_pstate *st,
-                const struct sis_wtables *t)
-{
-    int16_t otx = st->tx;
-    int16_t oty = st->ty;
-
-    st->x = (int16_t)rd_be16(hd->pos_x);
-    st->y = (int16_t)rd_be16(hd->pos_y);
-    st->z = (int16_t)rd_be16(hd->ground);
-    sis_quantize(st);
-    if (otx != st->tx || oty != st->ty) {
-        sis_walk(st, t);
-        return 1;
-    }
-    return 0;
-}
-
-int32_t sis_ground(struct sis_pstate *st, int rebuild,
-                   const struct sis_wtables *t)
-{
-    const int16_t *c = st->cache;
-
-    if (rebuild) {
-        sis_walk(st, t);
-    }
-    if (!st->slope) {
-        st->g4 = (int16_t)(c[8] - c[13]);
-        st->g6 = (int16_t)(c[7] - c[8]);
-    } else {
-        st->g4 = (int16_t)(c[7] - c[2]);
-        st->g6 = (int16_t)(c[2] - c[13]);
-    }
-    return (int32_t)((int32_t)st->g4 * (int32_t)st->fx +
-                     (int32_t)st->g6 * (int32_t)st->fy) *
-            0x2000 +
-        (int32_t)c[13] * 0x10000;
-}
+/* `sis_quantize`, `sis_walk`, `sis_publish` AND `sis_ground` STOOD HERE
+ * AND ALL FOUR WERE DUPLICATE PORTS, retired with sis_scroll because
+ * they are the same chain. The ROM routines are $1BB50, $1CABA, $1BAB2
+ * and $1CC62, and every one of them is already ported in
+ * src/respawn.c - sis_pubsplit, sis_rcaba, sis_rbab2 and sis_rground -
+ * where they are substituted, cycle-measured and watched on the board.
+ *
+ * sis_rbab2's OWN HEADER NAMES THE DEFECT, and it was written before
+ * anyone noticed the second port: "Fusing the quantize in here - which
+ * this port did, as a private copy of $1BB50 - would have made that
+ * comparison read our own arithmetic instead of the shared cells the
+ * ROM compares." That is sis_publish exactly. $1BAB2 writes pub_x,
+ * pub_y and pub_norm into the display block and CALLS $1BB50; the
+ * retired pair did the quantize inline on a `struct sis_pstate`, so the
+ * tile comparison that decides whether $1CABA runs was made against a
+ * caller's struct instead of $400696/$400698.
+ *
+ * THE WHOLE CHAIN RAN ON A PRIVATE ADDRESS SPACE. $1CABA reads the
+ * level record through $400474 and writes four height words into
+ * sis_cells; $1CC62 reads those four back and the slope and sub pair
+ * out of the display block. The retired versions took all of it as
+ * `struct sis_wtables` - eleven table bases and a `bound` - and kept
+ * the heights in `st->cache`, a sixteen-word array with no address at
+ * all. phys.h's note on `bound` recorded the consequence: three
+ * fixtures spelled one ROM quantity three ways, 40 decimal, 0 and $40,
+ * each self-consistent against its own staged terrain and none of them
+ * the board's.
+ *
+ * ONE PRODUCTION CALLER held the four of them up - sis_setup, three
+ * lines of it - and it now calls the substituted set. */
 
 /* $25B40: seed the windrose. Clear the selector, then fill the x
  * and y component arrays from the two ROM tables and zero the z -
@@ -220,56 +104,40 @@ void sis_windrose(struct sis_player_rec *slot, const int8_t *d4,
     }
 }
 
-void sis_scroll(uint8_t *slot, int flag, struct sis_pstate *st,
-                int16_t ref, const struct sis_wtables *t)
-{
-    int16_t v5;
-    int mode;
-    int16_t hi;
-    int16_t lo;
-    int32_t sv;
+/* `sis_scroll` STOOD HERE AND WAS A FIFTH DUPLICATE PORT. $1B9CC is
+ * sis_rscroll in src/respawn.c - substituted, cycle-measured, carried
+ * by cycles_planted.rhai and routines.rhai, and watched on the board
+ * through diff_2591a - and this was the same routine written a second
+ * time against the same disassembly. Instruction for instruction the
+ * two agreed on the history shift at +$1E/+$22/+$26, the velocity long
+ * at +$0 against $4000, the $88 and $54 biases and the >>1 average.
+ * They disagreed on the one field that decides whether the speed bonus
+ * fires at all.
+ *
+ * THE CLASS BYTE IS AT +$58, not +$16: $1B9FE is `move.b (0x58,A2),D2b`
+ * and the three compares that follow it are $2F, $30 and $31 - the ids
+ * sis_scroll_rec spells `cls`. +$16 is the LOW HALF OF `ground`, the
+ * long at +$14 whose HIGH word this same routine reads two instructions
+ * earlier as the height. So the retired port asked a height for a class
+ * id, matched $2F/$30/$31 against sub-tile height bits, and added its
+ * two-unit speed bonus on that. Nothing caught it: tests/test_phys.c
+ * staged `slot[0x16] = '/'` to reach the branch, which is a fixture
+ * written from the port confirming the port, and coverage.py listed
+ * sis_scroll in UNTAGGED_OK, so the duplicate check saw one claimant
+ * for $1B9CC and stayed quiet. The fourth time that ratchet has hidden
+ * a second port of a routine we already had.
+ *
+ * ITS OTHER FOUR INPUTS WERE THE CALLER'S, where the ROM reads cells.
+ * $1B9D8 loads A3 with $400690 and never lets go: the odd-x test is
+ * `btst.b #0x0,(0x1,A3)` on $400691, and both halves of the projection
+ * come from (A3) and $400692. The height reference is `move.w
+ * (0x0040097e).l,D2w`, not an argument, and the flag clear writes
+ * $400698 and $400696. sis_scroll took `st`, `ref` and `t` in their
+ * place - a pstate, a scroll_ref and a table block - which is three
+ * more ways for a caller to supply a value the routine is supposed to
+ * fetch. sis_rscroll reads all four where the ROM reads them. */
 
-    if (flag) {
-        st->tx = -1;
-        st->ty = -1;
-    }
-    sis_publish((const struct sis_rec_head *)slot, st, t);
-    v5 = p_s16(slot + 0x14);
-    mode = slot[0x16];
-    if ((mode == '/' || mode == '0' || mode == '1') &&
-        (st->x & 1) != 0) {
-        int32_t v0 = slot_s32(slot, 0);
-
-        /* slot_s32 spans the full int32 range, so negatives
-         * reach here; cppcheck's unsigned p_be32 model
-         * rules them out. */
-        // cppcheck-suppress knownConditionTrueFalse
-        if (v0 < 0) {
-            v0 = -v0;
-        }
-        if (v0 > 0x4000) {
-            v5 += 2;
-        }
-    }
-    hi = (int16_t)((int32_t)st->y - (int32_t)st->x + 0x88);
-    lo = (int16_t)((int32_t)v5 + (int32_t)ref + 0x54 -
-                   (((int32_t)st->y + (int32_t)st->x) >> 1));
-    sv = ((int32_t)hi << 16) | (uint16_t)lo;
-    if (sv != slot_s32(slot, 0x1E) && sv != slot_s32(slot, 0x22)) {
-        slot[0x26] = slot[0x22];
-        slot[0x27] = slot[0x23];
-        slot[0x28] = slot[0x24];
-        slot[0x29] = slot[0x25];
-        slot[0x22] = slot[0x1E];
-        slot[0x23] = slot[0x1F];
-        slot[0x24] = slot[0x20];
-        slot[0x25] = slot[0x21];
-        slot[0x1E] = (uint8_t)(sv >> 24);
-        slot[0x1F] = (uint8_t)(sv >> 16);
-        slot[0x20] = (uint8_t)(sv >> 8);
-        slot[0x21] = (uint8_t)sv;
-    }
-}
+/* Sight-image readers (same big-endian layout as the p_ set). */
 
 /* Sight-image readers (same big-endian layout as the p_ set). */
 static uint16_t sight_u16(const uint8_t *p)

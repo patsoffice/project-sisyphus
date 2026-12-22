@@ -43,8 +43,11 @@
 #define POS_BASE 0x400u
 #define STATE_ADDR 0x600u
 #define COUNT_ADDR 0x602u
-#define HI_ADDR 0x604u
-#define LO_ADDR 0x606u
+/* `HI_ADDR` AND `LO_ADDR` STOOD HERE as $604 and $606, this fixture's
+ * stand-ins for the display block's tile pair. $259B4 writes $400698
+ * and $400696 as instruction literals and the publish it calls reads
+ * them there, so the two host addresses only ever held a marker nothing
+ * else could see. */
 /* The orientation tables sis_setup's own sis_orient call walks. REAL
  * ADDRESSES, since the routine reads them out of the map rather than
  * off a context; the image here already spans the colour RAM, so they
@@ -141,9 +144,22 @@ static const struct sis_ext_tables tables = {
 static uint8_t *mem_image;
 static struct sis_extent_head slots[SIS_OLIST_NSLOTS];
 static uint8_t list[SIS_OLIST_LISTLEN];
-static struct sis_pstate pst;
+/* `pst` AND `wt` STOOD HERE, the pstate and the eleven table bases
+ * $259B4's port threaded into the four retired physics ports. `sums`
+ * stays: struct sis_sight still carries it. */
 static int16_t sums[128];
-static struct sis_wtables wt;
+
+/* THE GATE'S SIGHT TABLES, AND THIS FIXTURE USED TO PASS NULL. It could,
+ * because the window $1281C tests is on the record's +$20 - the low half
+ * of the history long $1B9CC writes - and the retired sis_scroll put
+ * $250 there: `scroll_ref` was staged at $200, an invented height
+ * reference, and $200 + $54 - 4 clears $100 and shuts the gate. The ROM
+ * reads $40097E, which is 0 in this image, so the real low half is $50,
+ * the window is open and $259B4 reaches $264AA through $1281C the way
+ * the cartridge does. A zeroed table is the quiet walk the sight note
+ * above describes: `lvl` of 0 takes the bound from a cleared image and
+ * no row is emitted. */
+static struct sis_sight setup_sight;
 
 /* Restage the extent table and the record it names. A cleared image
  * loses them, so this runs after every clear. */
@@ -164,10 +180,7 @@ static void base_mem(uint16_t state)
     stage_ext();
     memset(slots, 0, sizeof slots);
     memset(list, 0, sizeof list);
-    memset(&pst, 0, sizeof pst);
     memset(sums, 0, sizeof sums);
-    pst.tx = 99;
-    pst.ty = 99;
     for (i = 0; i < 8; i++) {
         put16(mem_image, ADE_OFF + i * 2u, (uint16_t)(0x100 + i));
         mem_image[B2C_OFF + i] = (uint8_t)(i + 1);
@@ -185,10 +198,10 @@ static void base_mem(uint16_t state)
     mem_image[SLOT_BASE + 3u * 0xE2 + 0x19] = 9;
     put16(mem_image, STATE_ADDR, state);
     put16(mem_image, COUNT_ADDR, 4);
-    memset(&wt, 0, sizeof wt);
-    wt.mem = mem_image;
-    wt.sums = sums;
-    wt.bound = 0;
+    /* THE EXTENT BOUND IS $400474 + $18 NOW, which `wt.bound = 0` stood
+     * in for here. The pointer is zero in this image, so sis_rcaba takes
+     * the word at image + $18 - zero on a cleared image - and every
+     * group falls to the zero-fill arm exactly as a bound of 0 did. */
     /* sis_orient takes no context any more, so the level word it used
      * to be handed goes where the ROM keeps it. $400394 is above
      * MEM_IMAGE_SIZE and so survives base_mem's clear, which is why it
@@ -211,16 +224,14 @@ static void fill_setup(struct sis_setup *tp)
     t.mem = mem_image;
     t.slot_base = SLOT_BASE;
     t.pos_base = POS_BASE;
-    t.hi_addr = HI_ADDR;
-    t.lo_addr = LO_ADDR;
     t.state_addr = STATE_ADDR;
     t.count_addr = COUNT_ADDR;
-    t.pst = &pst;
-    t.wt = &wt;
     t.d4 = d4;
     t.d5 = d5;
-    t.scroll_ref = 0x200;
-    t.sight = NULL;
+    memset(&setup_sight, 0, sizeof setup_sight);
+    setup_sight.mem = mem_image;
+    setup_sight.sums = sums;
+    t.sight = &setup_sight;
     t.slots = slots;
     t.list = list;
     t.ext = &tables;
@@ -231,6 +242,19 @@ static void run_setup(void)
 {
     struct sis_setup t;
 
+    /* THE HEIGHT REFERENCE, WHICH `scroll_ref` CARRIED AS $200. $1B9CC
+     * reads $40097E ($1BA40), so this fixture's own value goes to the
+     * cell the ROM reads and every expectation below holds unchanged -
+     * the four descriptor words sis_orient copies out of scr_y, and the
+     * closed gate at +$1C, which stays closed only because $200 + $54
+     * clears $1281C's window.
+     *
+     * HERE AND NOT IN base_mem, for two reasons. base_mem clears
+     * $400970 for $20 bytes and $40097E is inside that range, so an
+     * earlier write is erased; and the other fixtures in this file
+     * reach $1B9CC's neighbours with the cell at 0, so staging it for
+     * all of them moves their packs. */
+    put16(mem_image, SIS_H97E_ADDR, 0x200);
     fill_setup(&t);
     sis_setup(&t);
 }
@@ -930,8 +954,11 @@ static void run_place(int c1, int c2, int full)
     t.lvl_idx = P_LIDX;
     t.free_tab = V_TAB;
     t.marb_base = V_BASE;
-    t.hi_addr = P_DISP + 0x16u;
-    t.lo_addr = P_DISP + 0x18u;
+    /* `hi_addr` AND `lo_addr` STAGED THE TILE PAIR AT P_DISP + $16 AND
+     * + $18 while the routine's own publish, ground and scroll calls
+     * read $400696 and $400698. The two bases never had to agree for
+     * this fixture to pass, which is the point: the fields are gone and
+     * the writes are the ROM's literals. */
     t.rsp = &rsp;
     t.spawn = &spawn;
     if (full)
@@ -1969,6 +1996,19 @@ static void check_region(const char *label, uint32_t base,
     const uint8_t *slot = mem_image + base;
 
     unpack(want, want_hex, n);
+    if (memcmp(slot + 0x74, want, n) != 0) {
+        size_t i;
+
+        /* NAME THE BYTE. A region check that prints only its label
+         * says a 72-byte block moved and nothing about which word,
+         * which is a bisect by hand every time one of these fails. */
+        for (i = 0; i < n; i++) {
+            if (slot[0x74 + i] != want[i]) {
+                printf("  %s: +$%02X got %02x want %02x\n", label,
+                       (unsigned)(0x74u + i), slot[0x74 + i], want[i]);
+            }
+        }
+    }
     check(memcmp(slot + 0x74, want, n) == 0, label);
 }
 
@@ -2279,8 +2319,6 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
     t.marb.lvl_idx = Q_LVL;
     t.marb.free_tab = V_TAB;
     t.marb.marb_base = V_BASE;
-    t.marb.hi_addr = P_DISP + 0x16u;
-    t.marb.lo_addr = P_DISP + 0x18u;
     /* NO c1/c2 HERE ANY MORE. Setting them was what hid the bug:
      * sis_144e4 computes the pair and now passes it, where before
      * only this fixture ever filled the context fields. */
@@ -3205,8 +3243,25 @@ int main(void)
     }
     base_mem(1);
     run_setup();
-    check(get16(mem_image, HI_ADDR) == 0xFFFF, "A accumulators");
-    check(get16(mem_image, LO_ADDR) == 0xFFFF, "A accumulators-lo");
+    /* THE TILE PAIR AT THE ADDRESSES THE ROM WRITES, AND THE ASSERTION
+     * HAD TO CHANGE WITH THEM. These two read $604 and $606 - the
+     * fixture's own HI_ADDR and LO_ADDR - and asserted 0xFFFF, the
+     * invalidation $25A3A and $25A40 write. That held only because the
+     * -1 went to the fixture's pair while the publish that follows it
+     * went to $400696 and $400698: two addresses for one block, so the
+     * marker was never overwritten and the check could not see the
+     * republish it was standing guard over.
+     *
+     * With one address space the pair holds the LAST live slot's tile.
+     * s2 sits at $14 on both axes and $14 >> 3 is 2, so this is the
+     * $1BAB2 call landing where the ROM puts it - which is what the
+     * invalidation was for. */
+    check(get16(mem_image, SIS_DISPBLOCK_ADDR +
+                           SIS_DISP_AT(pub.tile_y)) == 2,
+          "A accumulators");
+    check(get16(mem_image, SIS_DISPBLOCK_ADDR +
+                           SIS_DISP_AT(pub.tile_x)) == 2,
+          "A accumulators-lo");
     check(memcmp(mem_image + SLOT_BASE + 0x0C,
                  "\x00\x04\x00\x00", 4) == 0, "A s0 position");
     check(memcmp(mem_image + SLOT_BASE + 0xE2 + 0x0C,
