@@ -4625,8 +4625,10 @@ int sis_13d38(uint32_t rec, const struct sis_13d38 *t)
     lc = (int16_t)(dx - mx);
     ld = (int16_t)(dy - my);
     for (i = 0; i < 4; i++) {
-        at_put16(rec + 0x38u + (uint32_t)(i * 6), 0);
-        at_put16(rec + 0xA4u + (uint32_t)(i * 6), 0);
+        at_put16(rec + SIS_PLAYER_AT(sight) +
+                 (uint32_t)i * (uint32_t)sizeof(struct sis_sight_entry), 0);
+        at_put16(rec + SIS_PLAYER_AT(desc) +
+                 (uint32_t)i * (uint32_t)sizeof(struct sis_desc), 0);
     }
     off = t->offs;
     for (i = 0; i < 8; i++) {
@@ -4652,9 +4654,13 @@ int sis_13d38(uint32_t rec, const struct sis_13d38 *t)
             py = (int16_t)((int16_t)(((int32_t)e * ld) >> 2) + my);
         }
         if (place) {
-            uint32_t at = idx < 4
-                              ? rec + 0xA4u + (uint32_t)(idx * 6)
-                              : rec + 0x38u + (uint32_t)((idx - 4) * 6);
+            uint32_t at =
+                idx < 4
+                    ? rec + SIS_PLAYER_AT(desc) +
+                          (uint32_t)idx * (uint32_t)sizeof(struct sis_desc)
+                    : rec + SIS_PLAYER_AT(sight) +
+                          (uint32_t)(idx - 4) *
+                              (uint32_t)sizeof(struct sis_sight_entry);
 
             at_put16(at, (uint16_t)(0x10B + i));
             at_put16(at + 2u, (uint16_t)(int16_t)((int16_t)(int8_t)at_b(off) + px));
@@ -5186,10 +5192,10 @@ int sis_13ade(uint32_t rec)
          * narrower type widened afterwards is what
          * bugprone-implicit-widening-of-multiplication-result catches.
          * size_t is 32 bits on the 68010, so this costs nothing there. */
-        size_t off = (size_t)i * 6u;
+        size_t off = (size_t)i * sizeof(struct sis_desc);
 
-        wr_be16(r + 0x38 + off, 0);
-        wr_be16(r + 0xA4 + off, 0);
+        wr_be16(r + SIS_PLAYER_AT(sight) + off, 0);
+        wr_be16(r + SIS_PLAYER_AT(desc) + off, 0);
     }
     for (i = 0; i < 8; i++) {
         int16_t c;
@@ -5211,9 +5217,12 @@ int sis_13ade(uint32_t rec)
                                   - (int16_t)(((int32_t)d0 + a1) >> 1)));
         if (x > -8 && x < 0x120 && y > -8 && y < 0xF0) {
             /* Crossed: the first four go to the SECOND array. */
-            size_t at_off = idx < 4
-                                ? 0xA4u + (size_t)idx * 6u
-                                : 0x38u + (size_t)(idx - 4) * 6u;
+            size_t at_off =
+                idx < 4
+                    ? SIS_PLAYER_AT(desc) +
+                          (size_t)idx * sizeof(struct sis_desc)
+                    : SIS_PLAYER_AT(sight) +
+                          (size_t)(idx - 4) * sizeof(struct sis_sight_entry);
             uint8_t *at = r + at_off;
 
             wr_be16(at, (uint16_t)(0x10B + i));

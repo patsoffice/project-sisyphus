@@ -1066,13 +1066,13 @@ descs:
                 s8b = (int16_t)(s9 - 6 + s8b);
                 s11b = (int16_t)(s12 + s11b);
             }
-            wr_be16(slot->desc[j], (uint16_t)s18);
-            wr_be16(slot->desc[j] + 2, (uint16_t)s8b);
-            wr_be16(slot->desc[j] + 4,
+            slot->desc[j].angle = (uint16_t)s18;
+            slot->desc[j].x = (uint16_t)s8b;
+            slot->desc[j].y =
                     (uint16_t)((int32_t)s11b +
                                (int32_t)(int8_t)at_b(
                                    (uint32_t)((int32_t)SIS_ORIBIAS_ADDR +
-                                              s5))));
+                                              s5)));
         }
     }
 }

@@ -1022,6 +1022,21 @@ SIS_CT_ASSERT(sizeof(struct sis_dispblock) == 0x3E);
 #define SIS_DISP_HEIGHT(i) \
     ((uint32_t)(SIS_DISP_AT(height) + (uint32_t)(i) * 2u))
 
+/* ONE OF THE FOUR DIRECTION DESCRIPTORS, three words wide. The
+ * comment on sis_player_rec's array had already read the shape out of
+ * $1C014's last loop: an angle, then a screen pair. $1C014 writes word
+ * 0 from SIS_ORITAB_ADDR and words 1 and 2 from the pair biased by
+ * scr_x and scr_y, which is what these names are. */
+struct sis_desc {
+    uint16_t angle SIS_BE;  /* +$0  out of SIS_ORITAB_ADDR */
+    uint16_t x SIS_BE;      /* +$2  screen pair, biased by scr_x */
+    uint16_t y SIS_BE;      /* +$4  and by scr_y */
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(offsetof(struct sis_desc, x) == 0x2);
+SIS_CT_ASSERT(offsetof(struct sis_desc, y) == 0x4);
+SIS_CT_ASSERT(sizeof(struct sis_desc) == 0x6);
+
 /* ---- the player slot: two on a $E2 stride at $400018 ----
  *
  * TYPE 1, the largest kind. Only what has been READ is named; the
@@ -1223,7 +1238,7 @@ struct sis_player_rec {
      * words each, which lands on +$BC - the score below - with nothing
      * to spare. Word 0 is an angle out of SIS_ORITAB_ADDR, words 1 and
      * 2 a screen pair biased by scr_x and scr_y. */
-    uint8_t desc[4][6];      /* +$A4..+$BB */
+    struct sis_desc desc[4]; /* +$A4..+$BB */
     /* THE PER-PLAYER SCORE, and the evidence is the pair of routines
      * that move it: $28608 adds a delta here and then sets a bit in
      * SIS_SCORE_REQUEST_ADDR indexed by this record's own +$19, which

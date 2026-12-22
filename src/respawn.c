@@ -759,7 +759,7 @@ void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t)
 
                 rec->effect_on = 0;
                 if (is_player)
-                    wr_be16(rec->desc[0], 0);
+                    rec->desc[0].angle = 0;
                 if ((int8_t)rec->h.status == 2) {
                     rec->h.status = 0;
                     sis_unqueue(is_player ? 1 : 2,
