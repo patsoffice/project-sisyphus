@@ -193,13 +193,13 @@ static void fill(uint32_t off, uint32_t n, uint8_t v)
 static void t_tpoke(void)
 {
     fill(M_TEXT, 0x40, 0x5A);
-    bios_tpoke(mem, M_TEXT, 0, 0x1234);
-    bios_tpoke(mem, M_TEXT, 3, 0xABCD);
+    bios_tpoke(M_TEXT, 0, 0x1234);
+    bios_tpoke(M_TEXT, 3, 0xABCD);
     check(get16(M_TEXT) == 0x1234, "tpoke index 0");
     check(get16(M_TEXT + 6u) == 0xABCD, "tpoke index 3 lands at +6");
     check(get16(M_TEXT + 2u) == 0x5A5Au, "tpoke touched nothing else");
     /* The index is signed, so a negative one reaches back. */
-    bios_tpoke(mem, M_TEXT + 0x20u, -4, 0x0F0F);
+    bios_tpoke(M_TEXT + 0x20u, -4, 0x0F0F);
     check(get16(M_TEXT + 0x18u) == 0x0F0Fu, "tpoke index -4 reaches back");
 }
 
@@ -355,7 +355,7 @@ static void t_textclear(void)
     int clean = 1;
 
     fill(M_TEXT, 0x1000, 0x5A);
-    sis_28c7e(mem, M_TEXT, 0);
+    sis_28c7e(M_TEXT, 0);
     for (i = 0; i < 1920u; i++)
         if (get16(M_TEXT + i * 2u) != 0)
             clean = 0;
@@ -366,7 +366,7 @@ static void t_textclear(void)
     /* A row shifts the start by 64 cells and leaves what came
      * before it. */
     fill(M_TEXT, 0x1000, 0x5A);
-    sis_28c7e(mem, M_TEXT, 29);
+    sis_28c7e(M_TEXT, 29);
     check(get16(M_TEXT + 29u * 64u * 2u) == 0,
           "28c7e from row 29 clears its own row");
     check(get16(M_TEXT + (29u * 64u - 1u) * 2u) == 0x5A5Au,

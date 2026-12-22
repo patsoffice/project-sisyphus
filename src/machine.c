@@ -48,14 +48,16 @@ void sis_17044(uint8_t *mem, uint32_t src, uint32_t dst)
     }
 }
 
-void sis_28c7e(uint8_t *mem, uint32_t base, int16_t row)
+/* NO `mem`: the only thing it reached was bios_tpoke, which writes
+ * its text-layer word absolutely. */
+void sis_28c7e(uint32_t base, int16_t row)
 {
     /* $28C84 shifts the row left six as a WORD, and $28C9C tests
      * for inequality rather than for passing the end. */
     int16_t i = (int16_t)((uint16_t)row << 6);
 
     while (i != 1920) {
-        bios_tpoke(mem, base, i, 0);
+        bios_tpoke(base, i, 0);
         ++i;
     }
 }
@@ -113,7 +115,7 @@ void sis_11428(const struct sis_11428 *t)
     sis_12174(t->mem, t->play);
     sis_28580(t->mem, t->desc);
     /* $11440 pushes a zero long, so the blank starts at row 0. */
-    sis_28c7e(t->mem, t->text, 0);
+    sis_28c7e(t->text, 0);
     sis_28ca6(t->olist);
 }
 
@@ -855,7 +857,7 @@ static __attribute__((noinline)) void sis_1101e_s3(const struct sis_1101e *restr
     sis_palclear();
     sis_12186(mem, t->vclear);
     sis_28580(mem, t->desc);
-    sis_28c7e(mem, t->text, 0);
+    sis_28c7e(t->text, 0);
     sis_28ca6(t->olist);
 
     /* $0113B6 is a CMP.W against 5 with BGE, so 5 itself is still
@@ -901,7 +903,7 @@ void sis_1a236(const struct sis_1a236 *t)
     idx = (int16_t)rd_w(mem, t->state);
     wr_l(mem, t->f474,
          rd_l(mem, t->table + (uint32_t)((int32_t)idx * 4)));
-    sis_28c7e(mem, t->textbase, 0);
+    sis_28c7e(t->textbase, 0);
     sis_12174(mem, t->play);
     sis_16f6c(t->playw, t->tiles, t->paint, &d6);
     sis_tablecopy(t->copy);
@@ -1299,7 +1301,7 @@ void sis_18a88(const struct sis_18a88 *t)
             continue;
         }
         mem[t->rounds] = (uint8_t)(mem[t->rounds] + 1u);
-        sis_28c7e(mem, t->textbase, 0);
+        sis_28c7e(t->textbase, 0);
         mem[t->heart] = (uint8_t)(mem[t->heart] + 1u);
 
         /* Swapped by +0x19, not chosen by it. */
@@ -1561,7 +1563,7 @@ void sis_1a286(const struct sis_1a286 *t)
      * clear. Same bit, opposite senses. */
     while ((*t->sw & 1u) == 0u) {
     }
-    sis_28c7e(mem, t->textbase, 0);
+    sis_28c7e(t->textbase, 0);
     sis_tablecopy(t->copy);
     bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->desc0, 0x2000u);
     bios_stage_blit(t->blit, BIOS_BLIT_WORDS, t->desc1, 0x2000u);

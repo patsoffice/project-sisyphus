@@ -65,7 +65,7 @@ void sis_17044(uint8_t *mem, uint32_t src, uint32_t dst);
  * is row*64 and the last is 1919 - $28C9C compares for
  * INEQUALITY, so a row past 29 would run the counter all the way
  * round rather than stopping. */
-void sis_28c7e(uint8_t *mem, uint32_t base, int16_t row);
+void sis_28c7e(uint32_t base, int16_t row);
 
 /* $28580: bring the text layer up through $31D0, then point four
  * descriptors at their string buffers. The ROM spells each as the

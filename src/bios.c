@@ -486,13 +486,11 @@ int32_t bios_dereg(uint8_t *mem, const struct bios_dereg *d, uint32_t desc)
 
 
 SIS_PLACE(".text.setup")
-void bios_tpoke(uint8_t *mem, uint32_t base, int32_t index,
-                uint16_t value)
+/* NO `mem`: the destination is `base + index * 2` and `base` is an
+ * absolute text-layer address, so the word goes out through at_put16. */
+void bios_tpoke(uint32_t base, int32_t index, uint16_t value)
 {
-    uint32_t at = base + (uint32_t)(index * 2);
-
-    mem[at] = (uint8_t)(value >> 8);
-    mem[at + 1u] = (uint8_t)value;
+    at_put16(base + (uint32_t)(index * 2), value);
 }
 
 SIS_PLACE(".text.setup")

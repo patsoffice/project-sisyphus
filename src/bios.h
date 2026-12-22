@@ -238,8 +238,7 @@ int32_t bios_dereg(uint8_t *mem, const struct bios_dereg *d, uint32_t desc);
  * bios_vpoke above is the one that turns a column and row into an
  * address. The value arrives as a long and only its low word is
  * taken, which is what $383E reads at sp+10. */
-void bios_tpoke(uint8_t *mem, uint32_t base, int32_t index,
-                uint16_t value);
+void bios_tpoke(uint32_t base, int32_t index, uint16_t value);
 
 /* BIOS $31D0: bring up the text layer and the BIOS's own cells.
  *
