@@ -8,6 +8,16 @@
  * agree. See SIS_PARTICLE_REQ_* in src/records.h for what the other two
  * durations are still missing.
  *
+ * THE TRAIL IS A DIFFERENT EVENT AND THE DISPATCHER SAYS SO. It was
+ * natural to read the pair as two halves of one effect; they are not.
+ * $253EC reaches the ring from `case 4` and `case $0B` and the trail
+ * only from `case $0A`, which src/collide.c alone sets, on contact with
+ * a drive record of flavor $0B or $0D. So a fall runs the ring on its
+ * own, and the trail runs when the marble is EATEN - after which the
+ * dispatcher hands off to the ring with the short request, which is the
+ * one place the two are a sequence. The note above sis_trail_step has
+ * the call chain.
+ *
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later.
  *
@@ -121,7 +131,43 @@ SIS_CT_ASSERT(TRAIL_SPAN == 2 * TRAIL_HALF);
 #define TRAIL_AIM_X_FLAVOR_0D (-5)
 #define TRAIL_FLAVOR_BENDS_LEFT 0x0Du
 
-/* .text.setup: chunk B filled up when the two particle
+/* WHAT CALLS THIS, AND WHY NOTHING RECORDED DOES. One call site in the
+ * cartridge: $25648, in the mode dispatcher $253EC, under `case $0A`.
+ * src/collide.c is the only thing that sets that mode, on contact with a
+ * drive record of flavor $0B or $0D, and it writes exactly the three
+ * fields read here - mode $0A, countdown $20, the record's index into
+ * cls. That is the marble being EATEN, and no session in
+ * docs/reachability-census.md loses a marble that way, which is why this
+ * routine sits on that file's list of eleven nothing reaches while its
+ * sibling runs 48 times in attract. When the trail answers 1 the
+ * dispatcher sets mode 4 and countdown SIS_PARTICLE_REQ_SHORT, so the
+ * trail hands straight off to the ring: the marble streams into whatever
+ * ate it, then re-forms.
+ *
+ * SO BOTH BOARD GATES ARM THE STATE. oracle_effects.rhai and
+ * cycles_planted.rhai each poke the dispatcher's mode and the countdown
+ * into a warmed machine and let Atari's own code reach the routine from
+ * there; neither stages a field the routine reads as input beyond the
+ * countdown collide.c itself writes. Their rows carry the reasoning and
+ * what each one cannot cover.
+ *
+ * BOTH GATES STOP SHORT OF THE HANDOFF, DELIBERATELY. Arming the mode
+ * without the rest of a real collision leaves `case $0A`'s TAIL unable
+ * to finish: it plants an eater's animation script into the target drive
+ * record and $1344C then walks it to a destination below the RAM base,
+ * so the frame never reaches the watchdog pet and the board resets.
+ * Atari's own unpatched ROM does this identically from the same pokes,
+ * so it is the arming and not this port, and only the routine's TICKS
+ * are safe to arm. oracle_effects.rhai's row has the full trace.
+ *
+ * TEETH: moving the `off += 2` below inside the `if (place)` - the slip
+ * the comment there exists to prevent - fails 14 of the effects row's 24
+ * probes, specifically probes 9 to 22. The earlier ones agree because
+ * the phase starts at zero and no particle is past the span until it
+ * reaches 8, so that run also reports where each of the three phase arms
+ * begins.
+ *
+ * .text.setup: chunk B filled up when the two particle
  * routines landed, so sys1.ld deals them to region B1 with the
  * other overflow. Both are leaves, so nothing follows them
  * across the region boundary. */

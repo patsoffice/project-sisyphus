@@ -281,6 +281,139 @@ let rows = [
         "density": "48 of 48 calls write from frame 604",
     },
     #{
+        // THE RING'S SIBLING, AND THE FIRST ARMED ROW. $13D38 is one of
+        // the eleven in docs/reachability-census.md that no session on
+        // hand enters: not attract, not either recording, over six
+        // sessions. So there is no window to hunt and the honest options
+        // were an armed row or no board instrument at all.
+        //
+        // WHY NOTHING REACHES IT, which is worth knowing before reading
+        // the arming as a shortcut. get_xrefs_to $13D38 answers ONE call
+        // site, $25648, inside the mode dispatcher $253EC, under `case
+        // $0A`. src/collide.c is the only thing that sets that mode: it
+        // writes mode $0A, countdown $20 and the record's index into cls
+        // when the marble touches a drive record of flavor $0B or $0D.
+        // That is the marble being EATEN, and neither recording loses a
+        // marble that way - the trail then hands off to the ring, which
+        // is why $13ADE above has a natural window and this does not.
+        //
+        // TWO BYTES, BOTH OF THEM THE DISPATCHER'S AND NEITHER THE
+        // ROUTINE'S INPUT, measured at the $13ADE breakpoint at frame
+        // 604 where the record the dispatcher is ticking is $400018,
+        // player 0, mode 4 with +$57 holding $64:
+        //
+        //   $400032  +$1A  mode      4 -> $0A   picks case $0A
+        //   $40006F  +$57  countdown $64 -> $20 the phase origin
+        //
+        // The countdown IS read by the routine, as the phase, so $20 is
+        // the value collide.c itself writes rather than a convenient
+        // one. cls at +$58 is left ALONE: it already holds 0, which
+        // sis_drivetab resolves to the live drive record at $400A9C, so
+        // the destination the trail aims at is the game's own and not a
+        // staged one.
+        //
+        // ONE ARMING IS $20 TICKS, and the dispatcher ends the window by
+        // itself: when the trail answers nonzero, case $0A plants a
+        // script, plays two sounds and sets mode 4 with countdown $65,
+        // so the calls stop and the scan loop breaks. The calls land two
+        // frames apart, measured, so the window is about 64 frames.
+        //
+        // THE FLAVOR $0D ARM IS NOT REACHED HERE and that is not a gap
+        // this row can close. Drive record 0 carries flavor $11 at this
+        // frame, so every probe takes the common arm: aim x by +3 and
+        // bend the midpoint $1C to the RIGHT. The mirrored arm belongs
+        // to diff_13d38.rhai's j1 vector, which stages flavor $0D
+        // directly. Arming the record's flavor here instead would make
+        // the row cover only the rarer arm, and arming it halfway
+        // through the window would be staging the routine's input.
+        //
+        // TEETH, TWICE, BECAUSE AN ARMED ROW HAS TWO WAYS TO BE VACUOUS.
+        //
+        // THE PORT: moving `off += 2` inside the `if (place)` in
+        // sis_trail_step - the exact slip src/particles.h warns about, a
+        // skipped particle failing to advance the offset table - fails 14
+        // of the 24 probes, and WHICH 14 is the part worth keeping. They
+        // are probes 9 through 22, which is the window reporting its own
+        // shape: the phase starts at 0 and climbs, so nothing is skipped
+        // until it passes 8 (probe 9, to the tick) and there is nothing to
+        // get wrong before that, and from there the findings run 13 bytes
+        // wide and narrow to 2 as more particles drop out of the span. So
+        // this window reaches all three phase arms, not just the
+        // interpolation, and it says where each one starts.
+        //
+        // THE ARMING: taking the `arm` away reports "no probe ran - the
+        // window at frame 600 supplied no call that writes" and FAILS.
+        // That is the check the hook itself needed, because an armed row
+        // whose arming silently stopped working is the one shape of this
+        // gate that could go green while comparing nothing at all.
+        //
+        // ONLY THE TICKS ARE SAFE TO ARM, NEVER THE COMPLETION, and that
+        // is what sets the probe count. Arming opens a window that CLOSES
+        // in a board reset, and the mechanism was chased down rather than
+        // shrugged at, because "the watchdog fired" invites the wrong
+        // conclusion that something stopped kicking it.
+        //
+        // NOTHING STOPPED KICKING IT. The pet is `clr.w $880000` at
+        // $28830, the LAST statement of a nine-call chain in $28788, and
+        // the CPU never arrives: it is stuck in the block copy at $13636
+        // in $1344C, `move.w (A2)+,(A4)+`, with A4 = $003FED74. That is
+        // BELOW the $400000 RAM base. $13620 computes the destination as
+        // $40076E plus twice a SIGN-EXTENDED word taken from a script, so
+        // a script that is not this walk's gives a wild negative index and
+        // the copy walks off into unmapped space, which neither faults nor
+        // returns. Breakpoints on all nine chain entries are never hit
+        // while it is stuck, which is what proves the CPU is inside the
+        // chain rather than skipping the pet.
+        //
+        // THE SCRIPT IS THE DISPATCHER'S DOING, NOT THE TRAIL'S. `case
+        // $0A`'s tail plants $1D752 or $1D798 into the target drive
+        // record's +$36 and calls $12896 on it, on the strength of a
+        // collision that never happened. So the hang starts on the tick
+        // the trail ANSWERS 1 and never before, which is measurable: at
+        // countdowns $04, $08, $14 and $20 the last kick lands at frames
+        // 615, 624, 647 and 671, each exactly two frames per tick from the
+        // arming. ARMING THE TARGET'S FLAVOR TO $0D DOES NOT FIX IT -
+        // tried, same $13636 - so the state cannot be made consistent with
+        // a poke or three, and a row must simply stop before the handoff.
+        //
+        // IT IS THE ARMING AND NOT THE PORT, established by CONTROL rather
+        // than by argument: the same pokes at the same frame on
+        // build/romset-stock, where Atari's own $13D38 runs and ours is
+        // never reached, fire in the SAME frame 654 after the same last
+        // kick at 647, through the same $026Cxx loop.
+        "name": "13D38",
+        "at": 0x13D38,
+        "port": "sis_trail_step",
+        "nargs": 1,
+        "from": 600,
+        "arm": [[0x400032, 0x0A], [0x40006F, 0x20]],
+        // THE ANSWER IS COMPARED TOO, because it is what the dispatcher
+        // acts on: a trail that reported "done" one tick early would
+        // write an almost identical record and still cut the effect
+        // short. Only the last tick answers 1, and getting the one in the
+        // wrong place is exactly the error worth catching.
+        //
+        // A NOTE ON WHAT THE ANSWER CANNOT BE HERE: the row stops short
+        // of the tick that answers 1, for the reason above, so what is
+        // compared is a run of zeros. That is still the comparison worth
+        // making - a port answering 1 EARLY is the error this catches,
+        // and it is the one that would cut the effect short.
+        "answer": true,
+        // TWENTY-FOUR AGAINST A THIRTY-TWO TICK WINDOW, and the margin is
+        // the point. The handoff above resets the board on tick 32, and a
+        // probe is not the same thing as a tick: a call whose window
+        // crosses a frame is DROPPED and still advances the timeline, so
+        // asking for 30 could consume 33 ticks on a run where three are
+        // dropped. The reset would then land mid-scan and the loop would
+        // simply end - fewer probes, still reported "ok", coverage lost
+        // silently, which is the shape this file exists to avoid. Eight
+        // ticks of margin costs nothing: the teeth run puts every finding
+        // inside the first 22 probes, because by then every particle is
+        // past the span and there is nothing left to differ on.
+        "probes": 24,
+        "density": "armed: 24 of $20 ticks, two frames apart from frame 604",
+    },
+    #{
         // The velocity fold through the support flags. SPARSE: only 7
         // of 300 scanned calls write, because the fold is a no-op
         // unless the slot is actually supported, so the probe count is
@@ -1514,6 +1647,30 @@ for r in rows {
     // a played game is safe here and is not in ab_sub.
     if r.movie != () { m.load_movie_lenient(movie_path(r.movie)); }
     m.run_frames(r.from);
+
+    // ARMING THE STATE, FOR A ROUTINE NO SESSION ENTERS. A row with `arm`
+    // pokes bytes into the warmed machine before the scan, so Atari's own
+    // code goes on to reach a routine the recordings never bring it to.
+    // $13D38 is the case that needed it and its row says why.
+    //
+    // WHAT THIS DOES NOT WEAKEN is the comparison, and that distinction
+    // is the whole justification. The poke happens BEFORE the scan, so
+    // the snapshot each probe takes is still at Atari's own call with
+    // Atari's own arguments, and both runs still start from that one
+    // snapshot - byte-identical input by construction, exactly as for
+    // every other row. Nothing here plants a call or writes a record
+    // field the routine reads back.
+    //
+    // WHAT IT DOES WEAKEN is REACHABILITY, which a row has to own
+    // honestly. An ordinary row proves the game gets here; an armed row
+    // proves only that IF it gets here the port agrees. A row must
+    // therefore poke the smallest thing that opens the path - a mode
+    // byte, a counter - and never a value the routine then reads as
+    // input, or it is comparing two runs against a fixture rather than
+    // against the game. The bytes a row arms are listed in its own note.
+    if r.arm != () {
+        for p in r.arm { m.write_bytes(0, p[0], [p[1]]); }
+    }
 
     let probes = 0;
     let agreed = 0;

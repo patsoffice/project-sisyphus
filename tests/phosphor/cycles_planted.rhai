@@ -162,6 +162,35 @@ let rows = [
         "from": 5080, "args": [0x401482],
     },
     #{
+        /* The particle trail, and the FIRST ROW GATED ON A STATE RATHER
+         * THAN A LEVEL. Its one call site is `case $0A` of the mode
+         * dispatcher $253EC, and the only thing that sets that mode is
+         * src/collide.c on contact with a drive record of flavor $0B or
+         * $0D - the marble being eaten. Neither recording loses a marble
+         * that way, so it is one of the eleven in
+         * docs/reachability-census.md that nothing reaches, and ab_cycles
+         * has nothing to pair. tests/phosphor/oracle_effects.rhai reaches
+         * it the same way, by arming, and its row carries the fuller
+         * account.
+         *
+         * THE RECORD IS $400018, player 0, live at this warmup with real
+         * screen coordinates (102, 71) read off +$1E, and its cls byte
+         * already holds 0 - which sis_drivetab resolves to the live drive
+         * record at $400A9C. So only the countdown is armed.
+         *
+         * $14 PUTS A MIX OF PARTICLES ON EVERY PATH, which is the whole
+         * reason it is not left alone. The phase is $20 less the
+         * countdown, so $14 gives 12, and the eight particles sit at 12,
+         * 10, 8, 6, 4, 2, 0 and -2: three are past the span and skipped,
+         * four interpolate along a leg, one waits at the source. Left at
+         * the 0 the snapshot holds, the phase would be $20 and ALL EIGHT
+         * would be skipped - eight branches and not one multiply, which
+         * is a number for work the routine does not do. */
+        "name": "13D38", "at": 0x13D38, "shim": "rom3_13d38",
+        "from": 5080, "args": [0x400018],
+        "arm": [[0x40006F, 0x14]],
+    },
+    #{
         "name": "1D242", "at": 0x1D242, "shim": "rom3_1d242",
         "from": 5080, "args": [0x401482],
     },
@@ -509,9 +538,32 @@ for wi in 0..warmups.len() {
          * ours, which is correct for one row per machine and wrong the
          * moment a second row follows on the same one: it would have
          * inherited whatever the previous row's shim wrote. */
+        /* ARMING, APPLIED AFTER EVERY RESTORE AND TO BOTH SIDES. A row
+         * with `arm` pokes bytes into the restored snapshot before the
+         * call, which is how a routine behind a STATE gate rather than a
+         * level gate gets costed at all: $13D38 runs only while the
+         * dispatcher holds mode $0A, and nothing in either recording
+         * puts it there.
+         *
+         * IT MUST BE INSIDE THE LOOP AND NOT BESIDE THE SNAPSHOT. These
+         * routines write the cells they read - $13D38 decrements its own
+         * countdown - so arming once before `bases` was taken would have
+         * left the second call reading what the first one left. Re-armed
+         * per call, both sides are costed from the same bytes, which is
+         * the only property this whole file rests on.
+         *
+         * THE VALUE IS A BRANCH SELECTOR, not a number to make pretty.
+         * Cost here is decided by which arm each of the eight particles
+         * takes, so a row arms the counter that puts a representative
+         * mix of them on each path and says so in its own note. */
+        let arm = [];
+        try { if r.arm != () { arm = r.arm; } } catch { arm = []; }
+
         m.restore(base);
+        for p in arm { m.write_bytes(0, p[0], [p[1]]); }
         let rom = cost(m, r.at, args);
         m.restore(base);
+        for p in arm { m.write_bytes(0, p[0], [p[1]]); }
         let our = cost(m, shim, args);
 
         if rom < 0 || our < 0 {

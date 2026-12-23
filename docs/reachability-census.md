@@ -193,6 +193,73 @@ That is the whole list, over six sessions and 210 of 221 routines. The
 $19xxx sight block, $1D06A, $1D1EC, $1D242, $1CD00 and $1216A were all
 on it before the high-score pass was run properly.
 
+### $13D38 IS WITNESSED ANYWAY, BY ARMING
+
+Being on this list is a statement about the RECORDINGS, not a verdict on
+whether a routine can be compared, and $13D38 is where that distinction
+was first cashed in. Its one call site is `case $0A` of the mode
+dispatcher $253EC, and `src/collide.c` sets that mode only when the
+marble touches a drive record of flavor `$0B` or `$0D` - the marble being
+eaten. No session here loses a marble that way, so no window exists to
+find, however long the scan.
+
+Both board gates now reach it by POKING THE GATE and letting Atari's own
+code arrive at the routine from there: two bytes on the player record at
+$400018, the mode at +`$1A` and the countdown at +`$57`, after the
+warmup and before the scan. `tests/phosphor/oracle_effects.rhai` gets 30
+probes that way and `tests/phosphor/cycles_planted.rhai` gets its cost.
+
+WHAT ARMING DOES AND DOES NOT BUY, because the rest of this list may be
+tempted by it. The comparison is untouched: the snapshot is still taken
+at Atari's own call with Atari's own arguments, and both runs still start
+from that one snapshot. What is given up is the claim that the game gets
+there, so an armed row proves only that IF it does, the port agrees. A
+row must poke the smallest thing that opens the path and never a value
+the routine reads back as input, and it must say in its own note which
+bytes it armed. Removing the arming has to FAIL the row rather than
+quieten it - that is checked for $13D38 and it reports "no probe ran".
+
+AN ARMED WINDOW CLOSES, and that is the practical limit on the probe
+count. $13D38's ends in a board reset, and the mechanism is worth
+spelling out because "the watchdog fired" invites exactly the wrong
+conclusion, that something stopped kicking it.
+
+NOTHING STOPS KICKING IT. The pet is `clr.w $880000` at $28830, the LAST
+statement of a nine-call chain in $28788, and the CPU never arrives: it
+is stuck in the block copy at $13636 in $1344C, `move.w (A2)+,(A4)+`,
+with A4 = `$003FED74` - BELOW the `$400000` RAM base. $13620 computes
+that destination as `$40076E` plus twice a SIGN-EXTENDED word taken from
+a script, so a script that is not this walk's yields a wild negative
+index and the copy walks off into unmapped space, which neither faults
+nor returns. Breakpoints on all nine chain entries go unhit while it is
+stuck, which is what proves the CPU is inside the chain rather than
+skipping past the pet.
+
+The script is the DISPATCHER's doing: `case $0A`'s tail plants `$1D752`
+or `$1D798` into the target drive record's +`$36` and calls $12896 on
+it, on the strength of a collision that never happened. So **only the
+ticks are safe to arm, never the completion**. The hang starts on the
+tick the routine answers 1 and never before, which is measurable: at
+countdowns `$04`, `$08`, `$14` and `$20` the last kick lands at frames
+615, 624, 647 and 671, each exactly two frames per tick from the arming.
+Arming the target's flavor to `$0D` as well does NOT fix it - tried,
+same $13636 - so this state cannot be made consistent with a poke or
+three, and a row has to stop short of the handoff instead.
+
+THE PROBE COUNT NEEDS REAL MARGIN FOR THAT, because a probe is not a
+tick: a call whose window crosses a frame is dropped and still advances
+the timeline. $13D38's row asks for 24 of its 32 ticks for that reason.
+A reset landing mid-scan would end the loop quietly - fewer probes,
+still reported "ok" - which is silent coverage loss rather than a
+failure.
+
+THAT IS THE ARMING AND NOT THE PORT, and the way to establish which is a
+CONTROL rather than an argument: the same pokes at the same frame on
+`build/romset-stock`, where Atari's own routine runs and ours is never
+reached, fire in the same frame 654 after the same last kick at 647,
+through the same $026Cxx loop. Run that control before reading a reset
+as a regression.
+
 ENEMIES ARE NOT THE MISSING INGREDIENT, and the first reading of this
 file said they were. Enemies do spawn in attract - $18E6C,
 sis_spawnrec, enters 16 times from frame 374, carried as a control in

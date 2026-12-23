@@ -81,6 +81,7 @@ int32_t rom3_1c61e(int32_t v);
 int32_t rom3_1a80a(uint32_t a, uint32_t b);
 void rom3_1a7a8(int32_t pass);
 int32_t rom3_13ade(uint32_t rec);
+int32_t rom3_13d38(uint32_t rec);
 void rom3_1c014(uint32_t slot);
 void rom3_1b12a(uint32_t rec);
 void rom3_1c676(void);
@@ -783,6 +784,45 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_13ade(uint32_t rec)
      * that a work-RAM record is word-aligned, which is the same hop
      * src/collide.c takes for the marble records. */
     return sis_ring_step(SIS_AS(struct sis_player_rec, rec));
+}
+
+/* $13D38: the particle TRAIL, $13ADE's sibling, ported as
+ * sis_trail_step. One stack argument and a word answer, exactly like the
+ * ring.
+ *
+ * ONE CALL SITE IN THE WHOLE CARTRIDGE, and knowing which one is what
+ * made the effects row below possible. get_xrefs_to answers $25648
+ * alone, inside $253EC - the per-record mode dispatcher, which switches
+ * on the mode byte at +$1A. Case $0A calls this; case 4 and case $0B
+ * call $13ADE. When this one answers nonzero the dispatcher looks the
+ * target slot up in sis_drivetab, plants a script into it, plays two
+ * sounds, then sets the record's mode to 4 and its countdown to $65 -
+ * which is SIS_PARTICLE_REQ_SHORT, the ring's short request. So the
+ * trail runs FIRST and hands off to the ring: the marble streams into
+ * whatever ate it, then re-forms. src/collide.c is what starts it, on
+ * contact with a drive record of flavor $0B or $0D, writing mode $0A,
+ * countdown $20 and the record's index into cls.
+ *
+ * TWO ARGUMENTS AND THE SECOND IS A MAP CONSTANT. sis_drivetab's address
+ * is an instruction immediate in Atari's routine, so the shim supplies
+ * it the way rom3_28608 supplies sis_accum's score cell. src/particles.h
+ * records why it is a parameter at all rather than read through SIS_AT
+ * the way the ring's two tables are.
+ *
+ * 3487 CYCLES TO 2663, 0.76x, from cycles_planted's armed row rather
+ * than check-cycles - ab_cycles pairs two machines by call index and
+ * neither of them ever enters this. The ring measured 0.77x on the same
+ * gate, which is the sibling agreeing with the sibling.
+ *
+ * -O2 WAS TRIED AND REJECTED, measured both ways so nobody has to run it
+ * again: 2663 cycles against 2693, 30 cycles or 1.1%, for 70 bytes of
+ * the routine (396 to 466) and the same 70 on the image. The Makefile's
+ * own note at CFLAGS is that -O2 filled 122K of a 128K cartridge, so a
+ * 1.1% gain does not buy its bytes here. -Os stays. */
+__attribute__((section(".rom3_shim"))) int32_t rom3_13d38(uint32_t rec)
+{
+    return sis_trail_step(SIS_AS(struct sis_player_rec, rec),
+                          SIS_AT(SIS_DRIVETAB_ADDR));
 }
 
 /* $1C014: rebuild a marble's orientation from its velocity.
