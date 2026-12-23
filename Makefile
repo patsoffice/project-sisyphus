@@ -709,6 +709,27 @@ $(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py \
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
 		--program $(CART_MOD) --rom3 $(ROM3_BIN)
 
+# THE PLAYABLE IMAGE IS PART OF A BUILD, not a gate input picked up on
+# the way to a check. `all` stopped at the ROM3 window, so an edit
+# rebuilt rom3.bin and left build/romset-mod/marble.zip alone, and the
+# emulator went on running the PREVIOUS image. Nothing else covered it
+# either: check-effects builds romset-stock, because it plants calls
+# into Atari's unpatched program, and check-sub and check-cycles were
+# the targets that rebuilt romset-mod.
+#
+# That gap is not a stale file in a side directory. It is the thing a
+# bug report is written against, and it reports as a code defect: a
+# steelie frozen at its spawn point, invisible once the course scrolled
+# past it, from an image whose board_158cc still had `shell` NULL
+# hours after the source wired it. Both the C and the three effects
+# rows were already right.
+#
+# Only when a ROM set is on hand, since these recipes need one; `make
+# all` without MAME_ROMS keeps working and builds the window alone.
+ifneq ($(MAME_ROMS),)
+all: $(ROMSET_MOD) $(ROMSET_STOCK)
+endif
+
 # Names for the two sets, since both are things to RUN and not only
 # gate inputs. romset-mod is the playable one: Atari's program with
 # the call sites redirected into the ROM3 window, so it runs our
