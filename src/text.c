@@ -160,25 +160,29 @@ static void text_attrish(uint32_t slot,
  * flavor script plants with a class sound for mode 2. */
 static void text_loop4(const struct sis_text *t)
 {
+    /* THE $56 STRIDE IS THE DRIVE ARRAY, the same walk sis_scriptereq
+     * spells, and naming it is what lets sis_script take the record. */
+    struct sis_drive_rec *tab = SIS_AS(struct sis_drive_rec, t->rec);
     unsigned int i;
 
-    for (i = 0; i < 25; i++) {
-        uint32_t r = t->rec + i * 0x56u;
+    for (i = 0; i < SIS_DRIVE_COUNT; i++) {
+        struct sis_drive_rec *r = tab + i;
 
-        if (at_b(r + 0x18) != 1)
+        if (r->h.status != 1)
             continue;
-        if (at_b(r + 0x1A) == 4) {
-            sis_recctl(r, 1, 0);
-        } else if (at_b(r + 0x1A) == 2) {
+        if (r->h.mode == 4) {
+            /* sis_recctl still takes the bare offset. */
+            sis_recctl(SIS_OFF(r), 1, 0);
+        } else if (r->h.mode == 2) {
             uint32_t cls;
 
-            if (at_b(r + 0x1F) == 0x0B)
-                at_put32(r + 0x36, t->scr0b2);
-            else if (at_b(r + 0x1F) == 0x0D)
-                at_put32(r + 0x36, t->scr0d2);
+            if (r->flavor == 0x0B)
+                r->script_pc = t->scr0b2;
+            else if (r->flavor == 0x0D)
+                r->script_pc = t->scr0d2;
             else
                 continue;
-            cls = at_b(r + 0x1B);
+            cls = r->h.spawn_attr;
             sis_sound(t->loop.dis, t->loop.latch,
                       (uint8_t)at_u32(t->stab2 + (cls - 0x1E) * 4u));
             sis_script(r, &t->loop);

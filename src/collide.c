@@ -737,10 +737,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
              * the routine carries as an immediate, the way slots.c
              * already writes $20FAA as a literal. */
             rec->script_pc = 0x0001DB80u;
-            /* sis_script STILL TAKES A BARE SLOT, which is the
-             * next one to kill; SIS_OFF is the seam until it
-             * takes the record. */
-            sis_script(SIS_OFF(rec), &d->script);
+            sis_script(rec, &d->script);
             break;
         }
         case 0x0B: {

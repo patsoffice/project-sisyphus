@@ -54,9 +54,15 @@ struct sis_script {
      * in place now. */
 };
 
-/* Run the script at the slot +0x36 pointer against the slot at
- * the given mem offset (FUN_00012896). */
-void sis_script(uint32_t slot, const struct sis_script *t);
+/* Run the bytecode at the record's program counter (FUN_00012896).
+ *
+ * NOT A BARE SLOT ANY MORE. This took a `uint32_t slot` and reached
+ * all 23 of the record's fields as `slot + 0xNN`, which is what
+ * docs/cleanup-intent.md called the last of that disease. Both call
+ * sites already had the record: collide.c held a typed pointer and
+ * spelled SIS_OFF(rec) to get here, and dchain.c casts the same
+ * offset it hands sis_pubreq one line earlier. */
+void sis_script(struct sis_drive_rec *rec, const struct sis_script *t);
 
 /* Requester tables: the state word cell, the once-flags byte,
  * the entry timer word, the 25-record table base, the class

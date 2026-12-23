@@ -188,9 +188,32 @@ Two tooling notes that go with it:
   than a pointer. Two in `slots.c` reach `sight` and `desc` by
   `base + offset + index * size`; the offsets and the stride are named
   now, but they cannot be member access until the routines take a
-  pointer. This is the same disease as `sis_script(uint32_t slot, ...)`
-  and is what is left of it.
-- `sis_script(uint32_t slot, ...)`, the last bare slot.
+  pointer. The entry below lists the eleven that still do this; the
+  two in `slots.c` are the same disease reached through a sub-array
+  rather than the record head.
+- ~~`sis_script(uint32_t slot, ...)`, the last bare slot.~~ **Done
+  2026-12-23**: it takes `struct sis_drive_rec *`. What unblocked it
+  was naming the five fields that used to sit inside one
+  `unk_26[0x10]`, since a member with no name has to stay an offset.
+  Two `base + i * $56` walks went with it, in `sis_scriptereq` and
+  `text.c`'s `text_loop4`, and `sis_13068` now hoists one cast for
+  the seven call sites that had three inline copies of it.
+
+  **"The last" was wrong**, which is worth recording rather than
+  quietly fixing. Eleven routines still take a record as a `uint32_t`:
+  `sis_121b8`, `sis_17934`, `sis_132e0`, `sis_13068`, `sis_150d0`,
+  `sis_253ec`, `sis_176d2`, `sis_foestep`, `sis_foetick`,
+  `sis_recctl` and `sis_text`. `sis_script` was the last one this
+  list had been TRACKING, and the entry read as though it were the
+  last one that existed. The `drv_`/`rec_` accessor families in
+  `records.h` are what let the others stay that way: they take a
+  `uint32_t rec` and name the field, which is halfway and comfortable
+  enough to stop at.
+
+  `sis_recctl(uint32_t rec, ...)` is the one to take next. It is the
+  only address `script.c` still hands out, and both of its callers in
+  the converted code now hold a typed pointer and spell `SIS_OFF` to
+  reach it, which is the same seam `sis_script` had.
 - `tests/test_collide.c`: `mem` 985 times, `SLOT` and `BASE0`
   arithmetic, the `G69x` macros. Deliberately parked until the structs
   land, because the conversion is much smaller afterwards.

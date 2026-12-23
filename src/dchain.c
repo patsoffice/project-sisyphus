@@ -311,6 +311,12 @@ static void dchain_count(uint32_t cnt, uint32_t ptr,
  * $12896 does, and $12896 has gone. */
 void sis_13068(uint32_t slot, const struct sis_13068 *t)
 {
+    /* ONE CAST FOR THE WHOLE ROUTINE. It spelled this inline three
+     * times for sis_pubreq, and sis_script now takes the record too,
+     * so the seven call sites share one pointer. This routine still
+     * takes the bare offset itself: its own field access goes through
+     * the drv_/rec_ accessors, which is a separate conversion. */
+    struct sis_drive_rec *drec = SIS_AS(struct sis_drive_rec, slot);
     int entry;
     int tail = 0;
 
@@ -341,7 +347,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
                                         1u));
                 if (drv_countdown(slot) == 0 &&
                     rec_status(slot) == 1)
-                    sis_script(slot, &t->scr);
+                    sis_script(drec, &t->scr);
             }
             tail = 1;
             break;
@@ -357,9 +363,9 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
                 rec_set_pos_x(slot, rec_pos_x(slot) + v0);
                 v4 = rec_vel_y(slot);
                 rec_set_pos_y(slot, rec_pos_y(slot) + v4);
-                sis_pubreq((struct sis_drive_rec *)(void *)SIS_AT(slot));
+                sis_pubreq(drec);
                 if (sis_132e0(slot) != 0)
-                    sis_script(slot, &t->scr);
+                    sis_script(drec, &t->scr);
             } else {
                 tail = 1;
             }
@@ -381,9 +387,9 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
                     w = (uint16_t)((int32_t)(int16_t)w * 0x90);
                     at_put16(SIS_RAM_45C_ADDR, w);
                 }
-                sis_pubreq((struct sis_drive_rec *)(void *)SIS_AT(slot));
+                sis_pubreq(drec);
                 if (sis_132e0(slot) != 0)
-                    sis_script(slot, &t->scr);
+                    sis_script(drec, &t->scr);
             } else {
                 tail = 1;
             }
@@ -393,7 +399,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
             drv_set_head_alt(slot, 0x20C14u);
             drv_set_head(slot, 0x20C14u);
             drv_set_frame_cur(slot, 0x20C14u);
-            sis_script(slot, &t->scr);
+            sis_script(drec, &t->scr);
             break;
         case 4:
             drv_set_frame_cur(slot, 0x20C14u);
@@ -412,7 +418,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
     if (drv_flag1e(slot) == 1)
         return;
     if (tail != 0)
-        sis_pubreq((struct sis_drive_rec *)(void *)SIS_AT(slot));
+        sis_pubreq(drec);
 }
 
 /* Setup helper: state-2 plant scan, flagged word copy, and
