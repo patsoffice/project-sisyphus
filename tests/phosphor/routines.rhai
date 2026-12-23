@@ -210,14 +210,32 @@ fn routines(AT, LEN) {
         /* Offsets INTO the cell block, which is what they are: the
            live region of the attract path's runs, plus +0 and +$FF0
            just outside it to catch a run that paints where the ROM
-           does not. */
-        "after": [[AT.sis_cells + 0x394, 4], [AT.sis_cells + 0x440, 4],
-                  [AT.sis_cells + 0x4F0, 4], [AT.sis_cells + 0x5A0, 4],
-                  [AT.sis_cells + 0x700, 4], [AT.sis_cells + 0x7A0, 4],
-                  [AT.sis_cells + 0x860, 4], [AT.sis_cells + 0x900, 4],
-                  [AT.sis_cells + 0x9C0, 4], [AT.sis_cells + 0xA70, 4],
-                  [AT.sis_cells + 0xB20, 4], [AT.sis_cells + 0xBD0, 4],
-                  [AT.sis_cells, 4], [AT.sis_cells + 0xFF0, 4]],
+           does not.
+
+           A PAINTER ROW REACHING THROUGH A RECORD NAME, which looks
+           wrong and is not. The base used to be the sis_cells cell,
+           read here the way every other base is; the map
+           retired that cell and sis_driverec carries the same $400A9C,
+           because $400A9C-$401C27 has two tenants in time - the
+           painter fills it as a flat cell buffer during a level build
+           and zeroes it at $1A658, and only then do the records live
+           there. See the sis_driverec note in tools/memmap.py.
+
+           WHEN THE NAME WENT, THESE 61 REFERENCES DID NOT, and nothing
+           caught it: rhai answers a missing key with (), so every one
+           of them became `() + offset` and threw at run time. That
+           killed 59 of the 60 ab_sub rows and the same 59 ab_cycles
+           rows, which is a gate reporting nothing rather than a gate
+           passing - but only visible to somebody who ran it with -k,
+           since make stops at the first row and the first row is one
+           of the dead ones. */
+        "after": [[AT.sis_driverec + 0x394, 4], [AT.sis_driverec + 0x440, 4],
+                  [AT.sis_driverec + 0x4F0, 4], [AT.sis_driverec + 0x5A0, 4],
+                  [AT.sis_driverec + 0x700, 4], [AT.sis_driverec + 0x7A0, 4],
+                  [AT.sis_driverec + 0x860, 4], [AT.sis_driverec + 0x900, 4],
+                  [AT.sis_driverec + 0x9C0, 4], [AT.sis_driverec + 0xA70, 4],
+                  [AT.sis_driverec + 0xB20, 4], [AT.sis_driverec + 0xBD0, 4],
+                  [AT.sis_driverec, 4], [AT.sis_driverec + 0xFF0, 4]],
         "answer": false
     },
     #{
@@ -700,10 +718,10 @@ fn routines(AT, LEN) {
         "nargs": 0,
         "inputs": [[AT.sis_bobj_count, 1]],
         "outputs": [],
-        "after": [[AT.sis_cells, 4], [AT.sis_cells + 4, 4],
-                  [AT.sis_cells + 10, 4], [AT.sis_cells + 14, 4],
-                  [AT.sis_cells + 20, 4], [AT.sis_cells + 24, 4],
-                  [AT.sis_cells + 30, 4]],
+        "after": [[AT.sis_driverec, 4], [AT.sis_driverec + 4, 4],
+                  [AT.sis_driverec + 10, 4], [AT.sis_driverec + 14, 4],
+                  [AT.sis_driverec + 20, 4], [AT.sis_driverec + 24, 4],
+                  [AT.sis_driverec + 30, 4]],
         // First fire is frame 1341, from the census.
         "abtest": false,
         "warmup": 1330,
@@ -1262,10 +1280,10 @@ fn routines(AT, LEN) {
         // wrong result from the right result to a differently-phased
         // input - which is what it reported, the control's call n
         // matching the substituted run's call n-1.
-        "inputs": [[AT.sis_cells + 0x118C, 4], [AT.sis_cells + 0x1190, 4],
-                   [AT.sis_cells + 0x1194, 4], [AT.sis_cells + 0x1198, 4],
-                   [AT.sis_cells + 0x119C, 4], [AT.sis_cells + 0x11A0, 4],
-                   [AT.sis_cells + 0x11A4, 4], [AT.sis_cells + 0x11A8, 4],
+        "inputs": [[AT.sis_driverec + 0x118C, 4], [AT.sis_driverec + 0x1190, 4],
+                   [AT.sis_driverec + 0x1194, 4], [AT.sis_driverec + 0x1198, 4],
+                   [AT.sis_driverec + 0x119C, 4], [AT.sis_driverec + 0x11A0, 4],
+                   [AT.sis_driverec + 0x11A4, 4], [AT.sis_driverec + 0x11A8, 4],
                    [AT.sis_dispblock + 0x2A, 2],
                    [AT.sis_dispblock + 0x34, 2],
                    [AT.sis_dispblock + 0x36, 2],
@@ -1345,8 +1363,8 @@ fn routines(AT, LEN) {
         "control": 0x1CC62,
         "port": "sis_rground",
         "nargs": 1,
-        "inputs": [[AT.sis_cells + 0x1190, 2], [AT.sis_cells + 0x119A, 2],
-                   [AT.sis_cells + 0x119C, 2], [AT.sis_cells + 0x11A6, 2],
+        "inputs": [[AT.sis_driverec + 0x1190, 2], [AT.sis_driverec + 0x119A, 2],
+                   [AT.sis_driverec + 0x119C, 2], [AT.sis_driverec + 0x11A6, 2],
                    [AT.sis_dispblock + 0x38, 2],
                    [AT.sis_dispblock + 0x34, 4]],
         "outputs": [],
@@ -2167,21 +2185,21 @@ fn routines(AT, LEN) {
         "nargs": 0,
         "inputs": [],
         "outputs": [],
-        "after": [[AT.sis_cells + 0x9E6 + 0 * 0x42 + 0x24, 2],
-                  [AT.sis_cells + 0x9E6 + 0 * 0x42 + 0x3A, 8],
-                  [AT.sis_cells + 0x9E6 + 1 * 0x42 + 0x24, 2],
-                  [AT.sis_cells + 0x9E6 + 1 * 0x42 + 0x3A, 8],
-                  [AT.sis_cells + 0x9E6 + 2 * 0x42 + 0x24, 2],
-                  [AT.sis_cells + 0x9E6 + 2 * 0x42 + 0x3A, 8],
-                  [AT.sis_cells + 0x9E6 + 3 * 0x42 + 0x24, 2],
-                  [AT.sis_cells + 0x9E6 + 3 * 0x42 + 0x3A, 8],
-                  [AT.sis_cells + 0x9E6 + 4 * 0x42 + 0x24, 2],
-                  [AT.sis_cells + 0x9E6 + 4 * 0x42 + 0x3A, 8],
-                  [AT.sis_cells + 0x9E6 + 5 * 0x42 + 0x24, 2],
-                  [AT.sis_cells + 0x9E6 + 5 * 0x42 + 0x3A, 8],
-                  [AT.sis_cells + 0x9E6 + 6 * 0x42 + 0x24, 2],
-                  [AT.sis_cells + 0x9E6 + 6 * 0x42 + 0x3A, 8],
-                  [AT.sis_cells + 0xBB4, 8]],
+        "after": [[AT.sis_driverec + 0x9E6 + 0 * 0x42 + 0x24, 2],
+                  [AT.sis_driverec + 0x9E6 + 0 * 0x42 + 0x3A, 8],
+                  [AT.sis_driverec + 0x9E6 + 1 * 0x42 + 0x24, 2],
+                  [AT.sis_driverec + 0x9E6 + 1 * 0x42 + 0x3A, 8],
+                  [AT.sis_driverec + 0x9E6 + 2 * 0x42 + 0x24, 2],
+                  [AT.sis_driverec + 0x9E6 + 2 * 0x42 + 0x3A, 8],
+                  [AT.sis_driverec + 0x9E6 + 3 * 0x42 + 0x24, 2],
+                  [AT.sis_driverec + 0x9E6 + 3 * 0x42 + 0x3A, 8],
+                  [AT.sis_driverec + 0x9E6 + 4 * 0x42 + 0x24, 2],
+                  [AT.sis_driverec + 0x9E6 + 4 * 0x42 + 0x3A, 8],
+                  [AT.sis_driverec + 0x9E6 + 5 * 0x42 + 0x24, 2],
+                  [AT.sis_driverec + 0x9E6 + 5 * 0x42 + 0x3A, 8],
+                  [AT.sis_driverec + 0x9E6 + 6 * 0x42 + 0x24, 2],
+                  [AT.sis_driverec + 0x9E6 + 6 * 0x42 + 0x3A, 8],
+                  [AT.sis_driverec + 0xBB4, 8]],
         "warmup": 370,
         "answer": false
     },
@@ -2482,12 +2500,12 @@ fn routines(AT, LEN) {
         /* record 24 of the $56 array is at 24 * $56 = $810, so its
            status pair is at $828 - not $82E, which an earlier draft
            had and which the teeth test caught by PASSING */
-        "after": [[AT.sis_cells + 0x18, 2],
-                  [AT.sis_cells + 0x828, 2],
+        "after": [[AT.sis_driverec + 0x18, 2],
+                  [AT.sis_driverec + 0x828, 2],
                   [AT.sis_marbrec + 0x18, 2],
                   [AT.sis_marbrec + 0x94, 2],
-                  [AT.sis_cells + 0x866 + 0x18, 2],
-                  [AT.sis_cells + 0x866 + 0x138, 2]],
+                  [AT.sis_driverec + 0x866 + 0x18, 2],
+                  [AT.sis_driverec + 0x866 + 0x138, 2]],
         // First fire is frame 245, from the census.
         "warmup": 240,
         "answer": false
@@ -2896,14 +2914,14 @@ fn routines(AT, LEN) {
         "nargs": 2,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],
-        "after": [[AT.sis_cells + 0x18, 4], [AT.sis_cells + 0x36, 8],
-                  [AT.sis_cells + 0x52, 4],
-                  [AT.sis_cells + 0x56 + 0x18, 4],
-                  [AT.sis_cells + 0x56 + 0x36, 8],
-                  [AT.sis_cells + 0x56 + 0x52, 4],
-                  [AT.sis_cells + 0xAC + 0x18, 4],
-                  [AT.sis_cells + 0xAC + 0x36, 8],
-                  [AT.sis_cells + 0xAC + 0x52, 4]],
+        "after": [[AT.sis_driverec + 0x18, 4], [AT.sis_driverec + 0x36, 8],
+                  [AT.sis_driverec + 0x52, 4],
+                  [AT.sis_driverec + 0x56 + 0x18, 4],
+                  [AT.sis_driverec + 0x56 + 0x36, 8],
+                  [AT.sis_driverec + 0x56 + 0x52, 4],
+                  [AT.sis_driverec + 0xAC + 0x18, 4],
+                  [AT.sis_driverec + 0xAC + 0x36, 8],
+                  [AT.sis_driverec + 0xAC + 0x52, 4]],
         // The first plant is frame 371, measured on the ROM.
         "warmup": 365,
         "answer": false
