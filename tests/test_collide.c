@@ -286,6 +286,14 @@ static uint16_t get16(const uint8_t *p, uint32_t off)
     return (uint16_t)((uint16_t)((uint16_t)p[off] << 8) | p[off + 1]);
 }
 
+/* The record at a slot, typed. sis_shell_step takes the shared head
+ * rather than an offset, so every vector below hands it one of these
+ * instead of spelling the cast eleven times. */
+static struct sis_rec_head *head_at(uint32_t slot)
+{
+    return (struct sis_rec_head *)(void *)SIS_AT(slot);
+}
+
 static void put32(uint8_t *p, uint32_t off, uint32_t v)
 {
     p[off] = (uint8_t)(v >> 24);
@@ -331,7 +339,7 @@ static int cd00_at(uint8_t *img, uint32_t off, uint32_t drv_off,
 /* Same shape for $175C8: the record by offset, and the two
  * pass-through arguments sis_rspawn still wants. */
 static int w175c8_at(uint8_t *img, uint32_t off,
-                     const struct sis_121b8 *d)
+                     const struct sis_shell *d)
 {
     return sis_acidhit((struct sis_marble_rec *)(img + off),
                      d->t.rsp);
@@ -415,7 +423,7 @@ static void poke_29base(void)
 /* $121B8 fixture: the collide tables plus the leaf cells.
  * Counts stay short while the live game passes the ROM
  * counts. */
-static void base_121b8(struct sis_121b8 *d)
+static void base_shell(struct sis_shell *d)
 {
     memset(d, 0, sizeof *d);
     base_collide(&d->t);
@@ -433,7 +441,6 @@ static void base_121b8(struct sis_121b8 *d)
     fx_rsp.g462 = G462;
     fx_rsp.g466 = G466;
     fx_rsp.g472 = G472;
-    d->randst = RST;
     /* `en760`, `g697`, `g699`, `tab1881` and `n1881` went with
      * sis_gatehit's context - all five are the routine's own
      * absolutes. The names above now resolve to those addresses, so
@@ -443,13 +450,15 @@ static void base_121b8(struct sis_121b8 *d)
      * fixture staged n175c = 1 and stages only record 0; the other six
      * are zero in a fresh() image, so the +$18 test skips them. */
     /* No eef8 staging: the field is gone with sis_velfold's context. */
-    d->g6a4 = GA4;
-    d->g6a6 = GA6;
+    /* `randst`, `g6a4` and `g6a6` WERE STAGED HERE AND READ BY NOBODY.
+     * All three are gone from struct sis_shell, along with seven more
+     * that had no reader anywhere: these lines wrote fixture addresses
+     * into members no code in src or tests ever consulted. */
 }
 
 /* Mirror the leaf core into the shell record walk:
  * the dispatcher reads the same cells through w29. */
-static void poke_29core(struct sis_121b8 *d)
+static void poke_29core(struct sis_shell *d)
 {
     d->w29.t.rsp = &fx_rsp;
     fx_rsp.base0 = BASE0;
@@ -478,7 +487,6 @@ static void poke_29core(struct sis_121b8 *d)
      * for the shell cases; it is a trip count now and the 25 records
      * at the base of sis_cells are dead in this image, so the +$18
      * test skips every one. */
-    d->randst = RSTATE;
 }
 
 /* $121B8 shell fixture: the leaf tables above plus the
@@ -486,9 +494,9 @@ static void poke_29core(struct sis_121b8 *d)
  * Counts stay short while the live game passes the ROM
  * counts. The scan tables stay unread: every vector
  * holds the 394 gate shut. */
-static void base_121b8w(struct sis_121b8 *d)
+static void base_shell_walk(struct sis_shell *d)
 {
-    base_121b8(d);
+    base_shell(d);
     poke_29core(d);
     /* `n1881 = 0` and `n175c = 0` stood here, which switched both
      * sweeps OFF for the shell cases. The counts are the routines'
@@ -496,11 +504,14 @@ static void base_121b8w(struct sis_121b8 *d)
      * sweeps still do nothing here, but for the reason the BOARD has
      * - sis_gatehit wants level 3 and a non-zero sis_ram_760, sis_acidhit
      * wants level 2 or 5, and the shell cases set neither. */
-    d->g69a = W69A;
-    d->g69c = W69C;
-    d->state390 = STATE390;
-    d->ba3ba = BA3BA;
-    d->hud98c = HUD;
+    /* `g69a`, `g69c`, `state390`, `ba3ba` and `hud98c` STOOD HERE and
+     * went with the members. FOUR OF THE FIVE MOVED THE WRITES: W69A,
+     * W69C, STATE390 and BA3BA are fixture scratch at $1D44..$1D4A,
+     * and the shell now reaches $40069A, $40069C, $400390 and $4003BA.
+     * HUD was already SIS_HUDREC_ADDR, so that one is where it was.
+     * The vectors that assert on the four were repointed with this
+     * change; a vector left watching $1D44 would pass on a cell the
+     * port no longer writes. */
     /* No `cat`: struct sis_caught is gone, six fields, every one of
      * them a cell $14E92 reaches absolutely. Its `.disp` was the worst
      * of the three - the fixture pointed it at a block base, where the
@@ -518,8 +529,14 @@ static void base_121b8w(struct sis_121b8 *d)
     d->txt.state = RSTATE;
     d->txt.s696 = G696;
     d->txt.s698 = G698;
-    d->txt.s69a = W69A;
-    d->txt.s69c = W69C;
+    /* THE SAME CELLS THE SHELL WRITES, which is the point: the shell
+     * stamps sis_prev_tile_x and sis_prev_tile_y and sis_text reads
+     * them back. While these two were fixture scratch they agreed with
+     * the shell's own staging; now that the shell reaches the map, a
+     * scratch address here would have sis_text reading a cell nothing
+     * had written. */
+    d->txt.s69a = SIS_PREV_TILE_X_ADDR;
+    d->txt.s69c = SIS_PREV_TILE_Y_ADDR;
     d->txt.attr = ATTRC;
     d->txt.tab = TEXTAB;
     d->txt.req.state = RSTATE;
@@ -1853,10 +1870,10 @@ static void v_d26(void)
 /* E0: level gate shut returns 0. */
 static void v_e0(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     check(sis_gatehit((struct sis_marble_rec *)(mem + SLOT)) == 0,
           "e0 shut");
 }
@@ -1864,10 +1881,10 @@ static void v_e0(void)
 /* E1: no column match returns 0. */
 static void v_e1(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     put16(mem, CNT394, 3);
     mem[EN760] = 1;
     check(sis_gatehit((struct sis_marble_rec *)(mem + SLOT)) == 0,
@@ -1877,10 +1894,10 @@ static void v_e1(void)
 /* E2: column match with a far height folds. */
 static void v_e2(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     put16(mem, CNT394, 3);
     mem[EN760] = 1;
     mem[G697] = 5;
@@ -1900,10 +1917,10 @@ static void v_e2(void)
 /* E3: full match plants the response. */
 static void v_e3(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     put16(mem, CNT394, 3);
     mem[EN760] = 1;
     mem[G697] = 5;
@@ -1929,20 +1946,20 @@ static void v_e3(void)
 /* H0: level gate shut returns 0. */
 static void v_h0(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     check(w175c8_at(mem, SLOT, &d) == 0, "h0 shut");
 }
 
 /* H1: no live record returns 0. */
 static void v_h1(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     put16(mem, CNT394, 2);
     check(w175c8_at(mem, SLOT, &d) == 0, "h1 dead");
 }
@@ -1950,10 +1967,10 @@ static void v_h1(void)
 /* H2: live -1 record overlaps the marble window. */
 static void v_h2(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     put16(mem, CNT394, 2);
     mem[TAB175C + 0x18] = 1;
     put32(mem, TAB175C + 0x3A, A1P);
@@ -1968,10 +1985,10 @@ static void v_h2(void)
 /* H3: live record outside the window misses. */
 static void v_h3(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     put16(mem, CNT394, 2);
     mem[TAB175C + 0x18] = 1;
     put32(mem, TAB175C + 0x3A, A1P);
@@ -1993,10 +2010,10 @@ static void poke_eef8(void)
 /* G0: mode 0 folds the pair through the curve. */
 static void v_g0(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     poke_eef8();
     put32(mem, SLOT, 0x00010000u);
     put32(mem, SLOT + 4, 0x00004000u);
@@ -2007,10 +2024,10 @@ static void v_g0(void)
 /* G1: mode 2 with a small curve value. */
 static void v_g1(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     poke_eef8();
     put32(mem, SLOT, 0x00010000u);
     put32(mem, SLOT + 4, 0);
@@ -2021,10 +2038,10 @@ static void v_g1(void)
 /* G2: mode 4 adds the quarter curve. */
 static void v_g2(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     poke_eef8();
     put32(mem, SLOT, 0x00000100u);
     put32(mem, SLOT + 4, 0x00000100u);
@@ -2036,10 +2053,10 @@ static void v_g2(void)
  * dividend low word like the divu hardware. */
 static void v_g3(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     poke_eef8();
     put32(mem, SLOT, 0x01010000u);
     put32(mem, SLOT + 4, 0);
@@ -2050,10 +2067,10 @@ static void v_g3(void)
 /* J0: non-4 level subtracts the unshifted words. */
 static void v_j0(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     put16(mem, CNT394, 0);
     put16(mem, GA4, 3);
     put16(mem, GA6, 0xFFFB);
@@ -2067,10 +2084,10 @@ static void v_j0(void)
 /* J1: level 4 adds the quadrupled words. */
 static void v_j1(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     put16(mem, CNT394, 4);
     put16(mem, GA4, 12);
     put16(mem, GA6, 0xFFF3);
@@ -2084,10 +2101,10 @@ static void v_j1(void)
 /* J2: 11 is the shift boundary, level 4 adds. */
 static void v_j2(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     put16(mem, CNT394, 4);
     put16(mem, GA4, 11);
     put16(mem, GA6, 0xFFF5);
@@ -2101,10 +2118,10 @@ static void v_j2(void)
 /* J3: a shifted negative word subtracts back up. */
 static void v_j3(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8(&d);
+    base_shell(&d);
     put16(mem, CNT394, 0);
     put16(mem, GA4, 0xFFF4);
     put16(mem, GA6, 5);
@@ -2134,10 +2151,10 @@ static void v_d27(void)
 /* S0: far primary destroy into setup. */
 static void v_s0(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     mem[BASE0 + 0x18] = 1;
     mem[BASE0 + 0x19] = 3;
     put32(mem, BASE0 + 0x14, 0xFFE00000u);
@@ -2161,7 +2178,7 @@ static void v_s0(void)
     /* THE REAL TABLE: sis_rsetup reaches $1D3F4 itself now, $25B52
      * being an immediate inside $25B40. */
     mem[0x1D3F4u] = 0x02;
-    sis_121b8(BASE0, &d);
+    sis_shell_step(head_at(BASE0), &d);
     check(mem[LATCH] == 0x3C, "s0 latch");
     check(mem[BASE0 + 0x57] == 0x65, "s0 plant");
     check(mem[BASE0 + 0x1A] == 0x04, "s0 mode");
@@ -2194,15 +2211,15 @@ static void v_s0(void)
 /* S1: far stranger kill. */
 static void v_s1(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     mem[SLOT + 0x18] = 1;
     mem[SLOT + 0x19] = 3;
     put32(mem, SLOT + 0x14, 0xFFE00000u);
     mem[QTAB] = 0xFF;
-    sis_121b8(SLOT, &d);
+    sis_shell_step(head_at(SLOT), &d);
     check(mem[SLOT + 0x18] == 0, "s1 clear");
     check(mem[LATCH] == 0xFF, "s1 quiet");
     check(mem[QTAB] == 0xFF, "s1 queue");
@@ -2211,10 +2228,10 @@ static void v_s1(void)
 /* S1b: the kill grant awards index 3. */
 static void v_s1b(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     mem[SLOT + 0x18] = 1;
     mem[SLOT + 0x19] = 3;
     put32(mem, SLOT + 0x14, 0xFFE00000u);
@@ -2223,7 +2240,7 @@ static void v_s1b(void)
     mem[BASE0 + 0x18] = 1;
     mem[BASE0 + 0x19] = 5;
     mem[BASE0 + 0x1A] = 0;
-    sis_121b8(SLOT, &d);
+    sis_shell_step(head_at(SLOT), &d);
     check(mem[BASE0 + 0xD8] == 1, "s1b award");
     check(mem[BASE0 + 0x69] == 0xFF, "s1b flag");
     check(get32(mem, BASE0 + 0xD4) == 0x00000000u, "s1b score");
@@ -2242,7 +2259,7 @@ static void poke_near(uint32_t slot)
     put16(mem, C42, 0xFFF8u);
     put16(mem, H97E, 0x0300u);
     put16(mem, RSTATE, 0);
-    put16(mem, STATE390, 0);
+    at_put16(SIS_MASTER_ADDR, 0);
     put16(mem, DISP + 0x2C, 0xFFFFu);
     put16(mem, DISP + 0x2E, 0xFFFFu);
 }
@@ -2250,18 +2267,18 @@ static void poke_near(uint32_t slot)
 /* S2: near stranger skip. */
 static void v_s2(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     mem[SLOT + 0x18] = 1;
     mem[SLOT + 0x1A] = 4;
     poke_near(SLOT);
     put32(mem, SLOT, 0x00010000u);
-    sis_121b8(SLOT, &d);
+    sis_shell_step(head_at(SLOT), &d);
     check(get32(mem, SLOT + 0x0C) == 0xFFF90000u, "s2 x");
     check(get32(mem, G684) == 0xFFF80000u, "s2 snap");
-    check(get16(mem, W69A) == 0xFFFFu, "s2 g69a");
+    check(at_u16(SIS_PREV_TILE_X_ADDR) == 0xFFFFu, "s2 g69a");
     check(get16(mem, G698) == 0xFFFFu, "s2 g696");
     check(mem[SLOT + 0x58] == 0 && mem[SLOT + 0x59] == 0, "s2 mark");
     check(mem[LATCH] == 0xFF, "s2 quiet");
@@ -2271,10 +2288,10 @@ static void v_s2(void)
 /* S2b: the anti-tunnel trip swaps the velocities. */
 static void v_s2b(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     mem[SLOT + 0x18] = 1;
     mem[SLOT + 0x1A] = 1;
     put32(mem, SLOT + 0x0C, 0x02000000u);
@@ -2284,10 +2301,10 @@ static void v_s2b(void)
     put16(mem, C42, 0xFFF8u);
     put16(mem, H97E, 0x0300u);
     put16(mem, RSTATE, 0);
-    put16(mem, STATE390, 0);
+    at_put16(SIS_MASTER_ADDR, 0);
     put16(mem, DISP + 0x2C, 0xFFFFu);
     put16(mem, DISP + 0x2E, 0xFFFFu);
-    sis_121b8(SLOT, &d);
+    sis_shell_step(head_at(SLOT), &d);
     check(get32(mem, SLOT) == 0 && get32(mem, SLOT + 4) == 0x10000u,
           "s2b swap");
     check(get32(mem, SLOT + 0x0C) == 0x02008000u, "s2b x");
@@ -2321,15 +2338,15 @@ static void v_s2b(void)
 /* S3: near primary dispatch and tail. */
 static void v_s3(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     mem[BASE0 + 0x18] = 1;
     mem[BASE0 + 0x1A] = 1;
     poke_near(BASE0);
     put32(mem, BASE0, 0x00010000u);
-    sis_121b8(BASE0, &d);
+    sis_shell_step(head_at(BASE0), &d);
     check(get32(mem, BASE0 + 0x0C) == 0xFFF90000u, "s3 repub");
     /* THE STAGED HEIGHT SURVIVES HERE, unlike s0: the slot sits at
      * $FFF80000, so the quantize answers $FFFF for both tile words -
@@ -2374,17 +2391,17 @@ static void poke_mark(uint32_t slot, uint8_t ty)
 /* S4: 3B mark with mode-2 fold. */
 static void v_s4(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     /* `d.w29.nrec = 1` stood here; the count is the routine's. */
     mem[BASE0 + 0x18] = 1;
     mem[BASE0 + 0x1A] = 1;
     poke_near(BASE0);
     put32(mem, BASE0, 0x00010000u);
     poke_mark(BASE0, 0x3B);
-    sis_121b8(BASE0, &d);
+    sis_shell_step(head_at(BASE0), &d);
     check(mem[BASE0 + 0x58] == 0x3B && mem[BASE0 + 0x59] == 0xFF,
           "s4 mark");
     check(mem[LATCH] == 0xFF, "s4 quiet");
@@ -2395,17 +2412,17 @@ static void v_s4(void)
 /* S4b: 10 mark with fold skip. */
 static void v_s4b(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     /* `d.w29.nrec = 1` stood here; the count is the routine's. */
     mem[BASE0 + 0x18] = 1;
     mem[BASE0 + 0x1A] = 1;
     poke_near(BASE0);
     put32(mem, BASE0, 0x00010000u);
     poke_mark(BASE0, 0x10);
-    sis_121b8(BASE0, &d);
+    sis_shell_step(head_at(BASE0), &d);
     check(mem[BASE0 + 0x58] == 0x10 && mem[BASE0 + 0x59] == 0xFF,
           "s4b mark");
     check(mem[LATCH] == 0x43, "s4b sound");
@@ -2424,7 +2441,7 @@ static void poke_drop(uint32_t slot, uint32_t zpos, uint32_t zvel)
     put16(mem, C42, 0);
     put16(mem, H97E, 0x0300u);
     put16(mem, RSTATE, 0);
-    put16(mem, STATE390, 0);
+    at_put16(SIS_MASTER_ADDR, 0);
     put32(mem, slot + 0x2A, 0);
     put16(mem, DISP + 0x2C, 0xFFFFu);
     put16(mem, DISP + 0x2E, 0xFFFFu);
@@ -2433,17 +2450,17 @@ static void poke_drop(uint32_t slot, uint32_t zpos, uint32_t zvel)
 /* S5: latch into destroy. */
 static void v_s5(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     mem[SLOT + 0x18] = 1;
     mem[SLOT + 0x19] = 3;
     mem[SLOT + 0x1A] = 1;
     poke_drop(SLOT, 0x00200000u, 0xFFF70000u);
     mem[QTAB] = 0xFF;
     put32(mem, SLOT + 0x2A, 0x7FFFFFFFu);
-    sis_121b8(SLOT, &d);
+    sis_shell_step(head_at(SLOT), &d);
     check(mem[SLOT + 0x36] == 2, "s5 latch");
     check(mem[LATCH] == 0x45, "s5 sound");
     check(get32(mem, SLOT + 8) == 0xFFFFA000u, "s5 vel");
@@ -2460,14 +2477,14 @@ static void v_s5(void)
 /* S5b: latch into landing. */
 static void v_s5b(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     mem[SLOT + 0x18] = 1;
     mem[SLOT + 0x1A] = 1;
     poke_drop(SLOT, 0, 0xFFF70000u);
-    sis_121b8(SLOT, &d);
+    sis_shell_step(head_at(SLOT), &d);
     check(get32(mem, SLOT + 0x14) == 0, "s5b snap");
     check(mem[SLOT + 0x36] == 0 && mem[SLOT + 0x56] == 0, "s5b calm");
     check(mem[LATCH] == 0x5D, "s5b sound");
@@ -2477,10 +2494,10 @@ static void v_s5b(void)
 /* S6p: landing HUD and award. */
 static void v_s6p(void)
 {
-    struct sis_121b8 d;
+    struct sis_shell d;
 
     fresh();
-    base_121b8w(&d);
+    base_shell_walk(&d);
     mem[SLOT + 0x18] = 1;
     mem[SLOT + 0x1A] = 1;
     mem[SLOT + 0x1B] = 1;
@@ -2505,7 +2522,7 @@ static void v_s6p(void)
      * test_respawn's h0 cases. */
     put16(mem, H97E, 0x0300u);
     put16(mem, RSTATE, 0);
-    put16(mem, STATE390, 0);
+    at_put16(SIS_MASTER_ADDR, 0);
     /* The $FFFF tile pair stood here too. sis_121b8 writes exactly
      * that itself at $12210, so staging it said nothing. */
     put32(mem, SLOT + 0x2A, 0x02000000u);
@@ -2516,8 +2533,8 @@ static void v_s6p(void)
     mem[TEXTAB + 11] = 0xFF;
     mem[TEXTAB + 12] = 0xFF;
     mem[SCRQ] = 0xFF;
-    sis_121b8(SLOT, &d);
-    check(mem[BA3BA] == 1, "s6p mask");
+    sis_shell_step(head_at(SLOT), &d);
+    check(at_b(SIS_RAM_3BA_ADDR) == 1, "s6p mask");
     check(mem[SLOT + 0xD8] == 1, "s6p award");
     /* $014B, AND sis_textpos IS THE DERIVATION: it packs
      * (pub_y - pub_x + $88) over (height + h97e + $54 - avg), with

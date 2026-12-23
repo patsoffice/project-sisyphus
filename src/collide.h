@@ -99,7 +99,7 @@ static inline int32_t cl_wrap32(uint32_t v)
  * memmap.py gives them.
  *
  * THE BOARD HAD BEEN PASSING ZEROS. board_foefold stages a
- * struct sis_121b8 with `.eef8` and nothing else, so the embedded copy
+ * struct sis_shell with `.eef8` and nothing else, so the embedded copy
  * of this struct was zero-initialised and every read through it went
  * to address 0. These fields were not merely redundant on the board;
  * they were wrong there, and no vector could see it because the host
@@ -207,37 +207,36 @@ void sis_proxwalk(struct sis_marble_rec *marble,
  * tables, switch cells, and table longs the marble
  * leaves read. Counts ride along so tests can use short
  * tables while the live game passes the ROM counts. */
-struct sis_121b8 {
+struct sis_shell {
     struct sis_rsp_fwd t;
-    uint32_t randst;
-    uint32_t en760;
-    uint32_t g697;
-    uint32_t g699;
-    uint32_t tab1881;
-    uint32_t n1881;
-    uint32_t tab175c;
-    uint32_t n175c;
-    /* `eef8` stood here. sis_velfold reaches the rescale curve itself;
-     * it was this struct's only reason to exist for two closures. */
-    uint32_t g6a4;
-    uint32_t g6a6;
+    /* TEN MEMBERS STOOD HERE AND NOTHING READ ONE OF THEM. `randst`,
+     * `en760`, `g697`, `g699`, `tab1881`, `n1881`, `tab175c`, `n175c`,
+     * `g6a4` and `g6a6` fed leaves that have each since learned to
+     * reach their own data - the notes below and in tests/test_collide.c
+     * record which went with which - but the members were left behind
+     * when their readers went. Seven had no reader anywhere in src or
+     * tests; board.c still wired `randst`, and a host fixture still
+     * staged `g6a4` and `g6a6`, writing cells no code ever looked at.
+     * A member nothing reads is not free: it is one more place to
+     * stage a wrong address and never be told.
+     *
+     * `eef8` stood here too. sis_velfold reaches the rescale curve
+     * itself; it was this struct's only reason to exist for two
+     * closures. */
     /* $121B8 shell: the $29CCE record walk as its own
      * struct. Its leaf core mirrors the t6g core above;
      * tests set both to the same cells. The flag cells
      * ride in the bounce struct below. */
     struct sis_proxwalk w29;
-    /* $121B8 shell cells: the $40069A/$40069C snapshot
-     * words, the $400390 state word, the $4003BA mask
-     * byte, the $40098C HUD base, and the $1C676 extent
-     * table. `t0tilt` was here, the $1706C order table,
-     * and it LEFT WITH ITS ONE READER: sis_tilt reads
-     * sis_tilttab from the map now, and nothing else on
-     * this context ever looked at that cell. */
-    uint32_t g69a;
-    uint32_t g69c;
-    uint32_t state390;
-    uint32_t ba3ba;
-    uint32_t hud98c;
+    /* `g69a`, `g69c`, `state390`, `ba3ba` and `hud98c` WENT THE WAY
+     * OF `t0tilt`, `cat`, `snt` and `hol`. All five held nothing but
+     * an address, and every one of those addresses is a cell the map
+     * already names: $40069A and $40069C are sis_prev_tile_x and
+     * sis_prev_tile_y, $400390 the master word, $4003BA the mask byte
+     * and $40098C the HUD base. A member that only ever carries a
+     * constant is a second place for that constant to be wrong -
+     * board.c spelled all five, and every host fixture spelled them
+     * again. The shell reaches them through SIS_*_ADDR now. */
     /* $121B8 shell tables, matching the sibling ports.
      * The caught/snatch/holes level cells name the
      * $400394 word (all three gates read it in the
@@ -299,7 +298,7 @@ int sis_gatehit(struct sis_marble_rec *rec);
  *
  * TWO ARGUMENTS, A RECORD AND A MODE: `FUN_00025e7c(uint *param_1,
  * char param_2)`. The port took four. `mem` and the slot offset were
- * one record, and `d` - a whole struct sis_121b8 - existed so this
+ * one record, and `d` - a whole struct sis_shell - existed so this
  * routine could reach $1EEF8, which $25EE4 and $25EF6 reference as an
  * immediate. ONE FIELD OF THIRTY-THREE, and declining the pointer
  * that carried it had already caused a real bug once.
@@ -345,8 +344,8 @@ int sis_acidhit(struct sis_marble_rec *rec,
  * section, and the scroll/gate/tilt/fold tail. Leaf
  * behavior stays covered by the leaf tests; the RHAI
  * differential pins the live dispatch (FUN_000121b8). */
-void sis_121b8(uint32_t slot,
-               const struct sis_121b8 *d);
+void sis_shell_step(struct sis_rec_head *rec,
+                    const struct sis_shell *d);
 
 /* $1CD00: plane projection over the entry table.
  * Returns 0 or 1. The killspawn/spawn-4 sub-branch

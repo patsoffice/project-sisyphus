@@ -768,7 +768,7 @@ void sis_wordcopy(const struct sis_wordcopy *t)
  * in hole A2 - but a named section is INDIVISIBLE, so -ffunction-
  * sections cannot split it and --gc-sections pulls every routine in
  * the group along with this one. Linking it into ROM3 dragged in
- * sis_121b8, sis_rstep, sis_rscroll and sis_gate, none of which this
+ * sis_shell_step, sis_rstep, sis_rscroll and sis_gate, none of which this
  * reaches. Placement is the paused work; separability is the live
  * work, so it goes to the catch-all hole instead. */
 void sis_palclear(void)
@@ -4063,7 +4063,7 @@ static void foe_step(uint32_t slot)
 {
     /* THERE IS NOTHING LEFT TO DECLINE. This stood behind
      * `if (t->d != NULL)` with an else that counted the decline,
-     * because reaching $25E7C meant wiring a whole struct sis_121b8 -
+     * because reaching $25E7C meant wiring a whole struct sis_shell -
      * thirty-three fields for the one that carried $1EEF8. The
      * routine reaches the curve itself now, so the guard, the counter
      * and the pointer are all gone, and with them the bug the decline
@@ -5245,8 +5245,10 @@ SIS_PLACE(".text.atl")
  * reached by hand is a field - +$18 and +$1A out of the shared head,
  * +$6C the countdown and +$56 the other one.
  *
- * `mem` STAYS a forwarding handle: sis_retarget, sis_rstep, sis_rscroll
- * and sis_121b8 are each their own port and each still takes a base. */
+ * EACH CALLEE IS ITS OWN PORT: sis_retarget, sis_rstep, sis_rscroll and
+ * sis_shell_step. The shell takes the record's shared head now, so this
+ * routine hands it `&rec->h` rather than converting a typed record back
+ * to an offset with SIS_OFF. */
 void sis_158f6(struct sis_marble_rec *rec, int flag,
                const struct sis_158cc *t)
 {
@@ -5280,12 +5282,12 @@ void sis_158f6(struct sis_marble_rec *rec, int flag,
     }
     sis_syncpos(s);
     sis_mover(s, &t->mv);
-    if (t->shell != NULL) {
-        sis_121b8(SIS_OFF(rec), t->shell);
-    } else {
-        t->declined->slot = SIS_OFF(rec);
-        ++t->declined->n;
-    }
+    /* UNCONDITIONAL. This stood behind `if (t->shell != NULL)` with an
+     * else that recorded the slot and counted it, and the decline it
+     * guarded is what the effects oracle caught dropping 92 bytes of
+     * $121B8's output on a live marble. The shell is wired and
+     * required; a board that forgets it faults here. */
+    sis_shell_step(&rec->h, t->shell);
 }
 
 SIS_PLACE(".text.atl")
@@ -5377,8 +5379,14 @@ static void arm0(uint32_t slot, const struct sis_253ec *t)
         sis_17f66((struct sis_player_rec *)(void *)(SIS_AT(slot)), t->chase);
     else if (t->calls != NULL)
         ++t->calls->chase_declined;
+    /* STILL GUARDED AND STILL COUNTED HERE, unlike sis_158cc's call:
+     * the host cases for the transition arm leave this closure's shell
+     * null so the arm can be read on its own, and "a2 declines the
+     * shell" reads the counter to witness that the common path reaches
+     * this call at all. */
     if (t->shell != NULL)
-        sis_121b8(slot, t->shell);
+        sis_shell_step((struct sis_rec_head *)(void *)(SIS_AT(slot)),
+                       t->shell);
     else if (t->calls != NULL)
         ++t->calls->shell_declined;
 }
@@ -5400,8 +5408,14 @@ static void arm15_pre(uint32_t slot,
         sis_17f66((struct sis_player_rec *)(void *)(SIS_AT(slot)), t->chase);
     else if (t->calls != NULL)
         ++t->calls->chase_declined;
+    /* STILL GUARDED AND STILL COUNTED HERE, unlike sis_158cc's call:
+     * the host cases for the transition arm leave this closure's shell
+     * null so the arm can be read on its own, and "a2 declines the
+     * shell" reads the counter to witness that the common path reaches
+     * this call at all. */
     if (t->shell != NULL)
-        sis_121b8(slot, t->shell);
+        sis_shell_step((struct sis_rec_head *)(void *)(SIS_AT(slot)),
+                       t->shell);
     else if (t->calls != NULL)
         ++t->calls->shell_declined;
 }

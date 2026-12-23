@@ -43,7 +43,7 @@ struct sis_actor_rec;
  * already includes this one; the gate state comes from
  * phys.h. */
 struct sis_respawn;
-struct sis_121b8;
+struct sis_shell;
 struct sis_row_rec;
 struct sis_1bb08;
 struct sis_150d0;
@@ -94,20 +94,21 @@ void sis_mover(uint8_t *slot, const struct sis_mover *t);
  * here; tests own those structs the way the setup port
  * owns its sight state. The live table base is $4009A4;
  * tests stage their own base in marb. */
-/* A null `shell` DECLINES the $121B8 call and counts it, rather
- * than dereferencing it. That context is the largest in the
- * port - it carries a whole sis_t6g, its own sis_respawn, and
- * fifteen more sub-structs - so a board may well have every
- * other field of this one and not that. `declined` is then
- * REQUIRED, the same way the other witnesses are.
+/* `shell` IS NOT OPTIONAL AND THERE IS NO DECLINE ANY MORE. A null
+ * shell used to be counted in a `struct sis_shell_decline` rather than
+ * dereferenced, and the reason given was that the context "carries a
+ * whole sis_t6g, its own sis_respawn, and fifteen more sub-structs",
+ * so a board might hold every other field of this one and not that.
+ * THAT PREMISE IS GONE: struct sis_shell is four members, three of
+ * them couriers for a callee, and board.c has wired it since the
+ * effects oracle caught the decline dropping 92 bytes of $121B8's
+ * output on a live marble. The call is unconditional now, so a board
+ * that forgets the shell faults at the call rather than running a game
+ * whose marbles have no physics.
  *
- * The gate only matters for a LIVE record: $158F6 returns on a
- * +0x18 of 0 before reading any of these, so a table of dead
+ * The gate only ever mattered for a LIVE record anyway: $158F6 returns
+ * on a +0x18 of 0 before reading any of these, so a table of dead
  * records reaches neither the shell nor the respawn path. */
-struct sis_121b8_decline {
-    uint32_t slot;
-    unsigned int n;
-};
 
 /* No `marb`: the two records are at sis_marbrec, a map cell, and the
  * walk reaches them. The note that stood here explained why the base
@@ -119,12 +120,11 @@ struct sis_158cc {
     /* No `mem`: every address below is absolute. */
     struct sis_mover mv;
     const struct sis_respawn *rsp;
-    const struct sis_121b8 *shell;
+    const struct sis_shell *shell;
     /* `sst` was here: sis_gate forwarded it to sis_sight and touched
      * nothing, and sis_sight never read half of it. Both cells are
      * RAM on the board; see src/phys.h. */
     const struct sis_sight *sight;
-    struct sis_121b8_decline *declined;
 };
 
 /* Slot dispatcher: status-0 slots skip, a positive +0x6C
@@ -826,6 +826,12 @@ struct sis_253ec_calls {
     uint32_t slot;
     unsigned int n;
     unsigned int chase_declined;
+    /* `shell_declined` STAYS, unlike sis_158cc's whole decline struct.
+     * The shell is genuinely optional in THIS closure - the host cases
+     * leave it null to read the transition arm on its own - and this
+     * counter is how "a2 declines the shell" witnesses that the common
+     * path reaches the call at all. Its two siblings here do the same
+     * job for the chase and the step. */
     unsigned int shell_declined;
     unsigned int step_declined;
     /* orient_declined went with the gate it counted. sis_orient takes
@@ -847,7 +853,7 @@ struct sis_253ec {
      * the teardown simply calls it. */
     const struct sis_respawn *step;    /* $25FC2 */
     const struct sis_17f66 *chase;     /* $17F66 */
-    const struct sis_121b8 *shell;     /* $121B8 */
+    const struct sis_shell *shell;     /* $121B8 */
     struct sis_253ec_calls *calls;
 };
 
@@ -1507,7 +1513,7 @@ struct sis_foestep {
     /* No `bb`: sis_1bb08 takes a record and nothing else. */
     const struct sis_respawn *rsp;
     /* `d` AND `declined` STOOD HERE AND ARE GONE. `d` was a whole
-     * struct sis_121b8 - thirty-three fields - wired so the $25E7C
+     * struct sis_shell - thirty-three fields then - wired so the $25E7C
      * fold could reach $1EEF8, and being optional it was DECLINED on
      * the board and counted. sis_velfold reaches the curve itself now,
      * so there is nothing optional and nothing to count. */

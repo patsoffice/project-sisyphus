@@ -812,7 +812,7 @@ static void check_bank(const char *label, const uint8_t *base,
 #define A_PIBREC 0x2B50u
 #define A_SIGHTB 0x3D00u
 /* SPANS THE DISPLAY BLOCK, because these eight images reach
- * sis_121b8 through sis_158cc and sis_tilt reads sis_supmask at
+ * sis_shell_step through sis_158cc and sis_tilt reads sis_supmask at
  * $40066A absolutely now. At 0x4000 that read was four megabytes
  * past the end and ASan said SEGV - the same thing the "stale base"
  * notes below describe, arriving by a second route. GROWN RATHER
@@ -829,7 +829,7 @@ static void check_bank(const char *label, const uint8_t *base,
  * its `rec`/`nrec` pair and walks its own 25 records from the base of
  * sis_cells on a $56 stride, which reaches $40130A - about 2.2KB past
  * a top that stopped at $400AAC. ASan caught it as a
- * global-buffer-overflow in sis_proxwalk under sis_121b8 under
+ * global-buffer-overflow in sis_proxwalk under sis_shell_step under
  * sis_158cc, which is the third time this bound has lagged a repoint
  * and the reason the span is now written as "the highest thing any
  * reader reaches" rather than as the last one that moved. */
@@ -908,7 +908,7 @@ static void atl_hrsp_init(struct sis_respawn *t)
     /* No kill staging: struct sis_kill is gone. See slots.h. */
 }
 
-static void atl_shell_init(struct sis_121b8 *d)
+static void atl_shell_init(struct sis_shell *d)
 {
     memset(d, 0, sizeof *d);
     /* THE SEVEN struct sis_rsp_fwd CELLS ARE NOT STAGED HERE ANY MORE.
@@ -921,12 +921,16 @@ static void atl_shell_init(struct sis_121b8 *d)
      * it points at; see collide.h for why ROM3 needed that. */
     atl_hrsp_init(&atl_hrsp);
     d->t.rsp = &atl_hrsp;
-    d->g69a = H_W69A;
-    d->g69c = H_W69C;
-    d->state390 = H_STATE390;
-    d->ba3ba = H_BA3BA;
-    d->hud98c = H_HUD;
-    /* No eef8: the field left struct sis_121b8 with sis_velfold's
+    /* `g69a`, `g69c`, `state390`, `ba3ba` and `hud98c` WERE STAGED HERE
+     * and are gone with the members. THIS MOVED THE WRITES. The five
+     * were staged at fixture scratch - $1D44, $1D46, $1D48, $1D4A and
+     * $1D50 - while the shell now reaches sis_prev_tile_x, the master
+     * word, $4003BA and the HUD base, which are $40069A, $40069C,
+     * $400390, $4003BA and $40098C. Any vector below that watched the
+     * scratch watches the map cell instead, and the ones that assert on
+     * those writes were updated with this change rather than left to
+     * pass against an address the port no longer touches. */
+    /* No eef8: the field left struct sis_shell with sis_velfold's
      * context. H_EEF8 stayed zero here too. */
     d->w29 = (struct sis_proxwalk){ 0 };
     d->w29.t = d->t;
@@ -1564,7 +1568,7 @@ int main(void)
 
         atl_rsp_init(&rsp);
         /* NO CURVE STAGING, AND THERE NEVER WAS ANY. `shell.eef8 =
-         * FS_EEF8` stood here with a whole struct sis_121b8 behind
+         * FS_EEF8` stood here with a whole struct sis_shell behind
          * it, pointing at $2460 - and nothing in this file ever wrote
          * a word there, so the fold has always run against a table of
          * zeros. sis_velfold reads $1EEF8 now, which this image spans
@@ -1739,7 +1743,7 @@ int main(void)
         /* j14 ASSERTED THE DECLINE AND IS GONE WITH IT. It checked
          * that a null `d` counted the slot rather than dereferencing
          * it, which is what let the board wire this walk without a
-         * sis_121b8. sis_velfold reaches $1EEF8 itself now, so there is
+         * sis_shell_step. sis_velfold reaches $1EEF8 itself now, so there is
          * no pointer, no null to check, and nothing to count - and
          * the decline this case blessed is exactly the one that sent
          * Marble Munchers flying. A test can be correct about a
@@ -6300,7 +6304,7 @@ int main(void)
          * values; the flag only reaches the scroll. */
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
-         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * SIS_AT now, and sis_158cc gets there by way of sis_shell_step. A
          * stale base left by another block is what ASan caught - the
          * fixture's old H_DISP was $1000, one past the end of a 4KB
          * image. */
@@ -6327,36 +6331,44 @@ int main(void)
          * stays zero until a marble goes live. */
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
-         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * SIS_AT now, and sis_158cc gets there by way of sis_shell_step. A
          * stale base left by another block is what ASan caught - the
          * fixture's old H_DISP was $1000, one past the end of a 4KB
          * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
-        struct sis_121b8_decline dec;
+        struct sis_shell shell;
         struct sis_mover mv;
 
         memset(atl_mem, 0, sizeof atl_mem);
-        memset(&dec, 0, sizeof dec);
+        atl_shell_init(&shell);
         atl_mv_init(&mv, atl_mem);
         memset(&at, 0, sizeof at);
         sis_host_image = atl_mem;
         at.mv = mv;
-        at.shell = NULL;
-        at.declined = &dec;
+        at.shell = &shell;
 
-        /* Both records dead: the dispatcher returns on +0x18
-         * before it reads the shell, so nothing is declined. */
+        /* THIS PAIR ASSERTED THE DECLINE AND ASSERTS THE REACH NOW.
+         * It used to pass `.shell = NULL` and count the skip; the
+         * shell is required, so the witness is the first thing
+         * sis_shell_step does instead - it saves the record's pos_x to
+         * sis_save_x before any branch can turn it back. A sentinel
+         * there separates "never entered" from "entered and wrote". */
+        at_put32(SIS_SAVE_X_ADDR, 0xDEADBEEFu);
+
+        /* Both records dead: the dispatcher returns on +0x18 before it
+         * reaches the shell at all, so the sentinel survives. */
         sis_158cc(1, &at);
-        check(dec.n == 0, "d0b a dead table declines nothing");
+        check(at_u32(SIS_SAVE_X_ADDR) == 0xDEADBEEFu,
+              "d0b a dead table never reaches the shell");
 
-        /* One live record on the plain path reaches the call and
-         * declines it, naming the slot it was for. */
+        /* One live record on the plain path reaches the call, and the
+         * shell's own first write lands. */
         atl_trio_stage(atl_mem);
         sis_host_image = atl_mem;
         sis_158cc(1, &at);
-        check(dec.n == 1 && dec.slot == A_MARB0,
-              "d0b a live record declines the shell by slot");
+        check(at_u32(SIS_SAVE_X_ADDR) != 0xDEADBEEFu,
+              "d0b a live record reaches the shell");
     }
     {
         /* D1: countdown '!' arm retargets then runs the
@@ -6364,13 +6376,13 @@ int main(void)
          * so every primary gate stays shut. */
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
-         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * SIS_AT now, and sis_158cc gets there by way of sis_shell_step. A
          * stale base left by another block is what ASan caught - the
          * fixture's old H_DISP was $1000, one past the end of a 4KB
          * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
-        struct sis_121b8 shell;
+        struct sis_shell shell;
         struct sis_mover mv;
 
         memset(atl_mem, 0, sizeof atl_mem);
@@ -6400,13 +6412,13 @@ int main(void)
          * the trio folds the mode to 0x20. */
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
-         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * SIS_AT now, and sis_158cc gets there by way of sis_shell_step. A
          * stale base left by another block is what ASan caught - the
          * fixture's old H_DISP was $1000, one past the end of a 4KB
          * image. */
         static uint8_t atl_mem[ATL_MEMSZ];
         struct sis_158cc at;
-        struct sis_121b8 shell;
+        struct sis_shell shell;
         struct sis_mover mv;
 
         memset(atl_mem, 0, sizeof atl_mem);
@@ -6433,7 +6445,7 @@ int main(void)
          * invalidates the tile words first. */
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
-         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * SIS_AT now, and sis_158cc gets there by way of sis_shell_step. A
          * stale base left by another block is what ASan caught - the
          * fixture's old H_DISP was $1000, one past the end of a 4KB
          * image. */
@@ -6512,7 +6524,7 @@ int main(void)
          * tile words keep the staged zeroes. */
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
-         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * SIS_AT now, and sis_158cc gets there by way of sis_shell_step. A
          * stale base left by another block is what ASan caught - the
          * fixture's old H_DISP was $1000, one past the end of a 4KB
          * image. */
@@ -6571,7 +6583,7 @@ int main(void)
          * steers zero velocity, dampen leaves it alone. */
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
-         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * SIS_AT now, and sis_158cc gets there by way of sis_shell_step. A
          * stale base left by another block is what ASan caught - the
          * fixture's old H_DISP was $1000, one past the end of a 4KB
          * image. */
@@ -6606,7 +6618,7 @@ int main(void)
          * threshold. */
         /* THIS BLOCK'S OWN IMAGE, for the reason the spawn blocks
          * above give: sis_supflags reaches the display block through
-         * SIS_AT now, and sis_158cc gets there by way of sis_121b8. A
+         * SIS_AT now, and sis_158cc gets there by way of sis_shell_step. A
          * stale base left by another block is what ASan caught - the
          * fixture's old H_DISP was $1000, one past the end of a 4KB
          * image. */

@@ -2602,7 +2602,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  * reason must be read off the row rather than assumed.
  *
  * THE LINK WAS A BLOCKER TOO AND THAT BLOCKER IS GONE. A shim for $158CC
- * used to fail with `undefined reference to sis_121b8` - the shell was
+ * used to fail with `undefined reference to sis_shell_step` - it was
  * then its own TU outside ROM3_SRCS, and --gc-sections only dropped the
  * reference while nothing reached sis_158f6. Adding it linked that and
  * dragged sis_proxwalk, sis_pairswap, sis_planehit and sis_ranim live,
@@ -2614,7 +2614,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  * arguments - the struct itself is gone now, its last two fields being
  * $15BD0's own player base and count word, so there is nothing left to
  * copy. collide.o, t6g.o and respawn.o now carry no libc relocation
- * at all, and ROM3 links with `-u sis_121b8` forcing the whole subtree
+ * at all, and ROM3 links with `-u sis_shell_step` forcing the whole subtree
  * live: 50,482 bytes of 128K against 37,844 without it, so the closure
  * costs 12,638 bytes and the cartridge has the room.
  *
@@ -3339,7 +3339,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1bc88(uint32_t rec)
  *
  * TWO ARGUMENTS: `FUN_00025e7c(uint *param_1, char param_2)`, a record
  * and a mode. The port took four, and the fourth was a WHOLE struct
- * sis_121b8 - thirty-three fields - carrying the single `eef8` this
+ * sis_shell - thirty-three fields then - carrying the single `eef8` this
  * routine reads. $25EE4 and $25EF6 both reference $1EEF8 as an
  * immediate and the map already had it as the rescale curve, because
  * $261BC reads the same table.

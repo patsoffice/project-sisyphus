@@ -22,7 +22,7 @@
  * and `movea.l #0x24AC6,A0` at $1BCE6. None was a caller's choice.
  *
  * THE BOARD WAS PASSING ZEROS FOR ALL OF THEM. board_foefold stages a
- * struct sis_121b8 with `.eef8` and nothing else, so the embedded
+ * struct sis_shell with `.eef8` and nothing else, so the embedded
  * sis_rsp_fwd was zero-initialized and every display-block read on the
  * board read address 0. Collapsing the struct does not just remove
  * indirection - it replaces a zero with the address the ROM uses.
@@ -1490,7 +1490,7 @@ void sis_velfold(struct sis_rec_head *rec, int mode)
     /* $25EE4 AND $25EF6 BOTH REFERENCE $1EEF8 DIRECTLY, which the map
      * already carries as the rescale curve because $261BC reads the
      * same table. It arrived here as `d->eef8`, the ONE field of
-     * struct sis_121b8's thirty-three that this routine ever read -
+     * struct sis_shell's thirty-three that this routine ever read -
      * see the decline note that used to stand in board_rsp.c. */
     /* SIXTEEN WORDS, READ TWO AT A TIME, which is a table lookup with
      * the gap interpolated: u1 is the entry, k is the eighth of the
@@ -1677,7 +1677,7 @@ int sis_acidhit(struct sis_marble_rec *rec,
  * $1881C/$25E7C/$25DF6/$175C8/$1B9CC leaves; scope is the shell and its
  * dispatch only, with leaf behavior covered by the leaf tests.
  *
- * It belongs here: struct sis_121b8 and the prototype are both declared
+ * It belongs here: struct sis_shell and the prototype are both declared
  * in collide.h, sis_proxwalk is the callee it spends most of its time
  * in, and this file already included every header the shell needed. */
 
@@ -1692,8 +1692,11 @@ int sis_acidhit(struct sis_marble_rec *rec,
 
 /* $121B8 primary test: the two player slots at the
  * respawn base. */
-static int shell_primary(uint32_t slot, const struct sis_rsp_fwd *t)
+static int shell_primary(const struct sis_rec_head *rec,
+                         const struct sis_rsp_fwd *t)
 {
+    uint32_t slot = SIS_OFF(rec);
+
     return slot == t->rsp->base0 || slot == t->rsp->base0 + 0xE2u;
 }
 
@@ -1717,47 +1720,50 @@ static int shell_mode(uint8_t c)
     }
 }
 
-void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
+void sis_shell_step(struct sis_rec_head *rec, const struct sis_shell *d)
 {
     const struct sis_respawn *r = d->t.rsp;
-    /* THE RECORD, ONCE. Seventeen call sites in this routine cast
-     * `mem + slot` to the shared prefix - sis_rbab2 nine times, then
-     * sis_killslot twice, sis_swapvel, sis_bounce, sis_tilt,
-     * sis_velfold and sis_slopepush - and spelling the cast at each of
-     * them said nothing the first one did not. The kind-specific
-     * calls below keep their own casts because they want a kind:
-     * sis_pairswap and sis_acidhit a marble record, sis_support a
-     * player. */
-    struct sis_rec_head *hd = (struct sis_rec_head *)(void *)(SIS_AT(slot));
+    /* TWO VIEWS OF ONE RECORD, AND THE SHELL NEEDS BOTH. The marble
+     * and player types name different halves of the same bytes: +$2A
+     * and +$58 are named only on the marble side, +$2E, +$30, +$36 and
+     * +$57 only on the player side, and every field the two share
+     * agrees. The bare slot this routine used to take is what let it
+     * avoid choosing, and it paid for that with a raw offset at each
+     * of twenty-five accesses. The leaves below take whichever view
+     * they want, as they always did. */
+    struct sis_marble_rec *m = (struct sis_marble_rec *)(void *)rec;
+    struct sis_player_rec *p = (struct sis_player_rec *)(void *)rec;
     /* The $400666/$400668 retarget flags, as pointers rather
      * than offsets. The shell clears them four times and folds
      * them three, and each of those ten accesses through an
      * offset in the struct is a load of the offset plus an
      * indexed byte op: eight bytes where a held pointer is
      * two. */
-    uint8_t *f666 = SIS_AT(SIS_BOUNCE_X_ADDR);
-    uint8_t *f668 = SIS_AT(SIS_BOUNCE_Y_ADDR);
+    uint8_t *bounced_x = SIS_AT(SIS_BOUNCE_X_ADDR);
+    uint8_t *bounced_y = SIS_AT(SIS_BOUNCE_Y_ADDR);
     int primary;
     int32_t ground;
-    int16_t svar;
+    int16_t span;
 
-    at_put32(CL_SAVE_X, at_u32(slot + 0x0Cu));
-    at_put32(CL_SAVE_Y, at_u32(slot + 0x10u));
-    at_put32(CL_UNK_0C, at_u32(slot + 0x14u));
-    at_put16(d->g69a, (uint16_t)((int32_t)at_u32(CL_SAVE_X) >> 19));
-    at_put16(d->g69c, (uint16_t)((int32_t)at_u32(CL_SAVE_Y) >> 19));
+    at_put32(CL_SAVE_X, rec->pos_x.all);
+    at_put32(CL_SAVE_Y, rec->pos_y.all);
+    at_put32(CL_UNK_0C, rec->ground.all);
+    at_put16(SIS_PREV_TILE_X_ADDR,
+             (uint16_t)((int32_t)at_u32(CL_SAVE_X) >> 19));
+    at_put16(SIS_PREV_TILE_Y_ADDR,
+             (uint16_t)((int32_t)at_u32(CL_SAVE_Y) >> 19));
     at_put16(r->g696, 0xFFFFu);
     at_put16(r->g698, 0xFFFFu);
-    primary = shell_primary(slot, &d->t);
-    sis_rbab2(hd);
+    primary = shell_primary(rec, &d->t);
+    sis_rbab2(rec);
     ground = sis_rground(0);
-    if (cl_wrap32((uint32_t)ground - at_u32(slot + 0x14u)) >
+    if (cl_wrap32((uint32_t)ground - rec->ground.all) >
         0x100000) {
         if (primary) {
             sis_diesound();
             sis_sound(r->dis, r->latch, 0x46u);
-            *SIS_AT(slot + 0x57u) = 0x65u;
-            sis_rspawn((struct sis_player_rec *)(void *)(SIS_AT(slot)), 4, r);
+            p->countdown = 0x65u;
+            sis_rspawn(p, 4, r);
         } else {
             /* 1, 1 FROM THE ROM, not from the old context. $12294 and
              * $126DE both push `pea $0001` twice before the jsr to
@@ -1765,67 +1771,68 @@ void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
              * The shell's `kil` had nobody wiring clear or grant, so on
              * the board they were zero and this kill did neither - the
              * host fixture set them to 1 and was right. */
-            sis_killslot(hd, 1, 1);
+            sis_killslot(rec, 1, 1);
         }
         return;
     }
-    at_put32(slot + 0x0Cu, at_u32(slot + 0x0Cu) + at_u32(slot));
-    at_put32(slot + 0x10u, at_u32(slot + 0x10u) + at_u32(slot + 4u));
-    at_put32(slot + 0x14u, at_u32(slot + 0x14u) + at_u32(slot + 8u));
-    sis_rbab2(hd);
+    rec->pos_x.all += rec->vel_x.all;
+    rec->pos_y.all += rec->vel_y.all;
+    rec->ground.all += rec->unk_08.all;
+    sis_rbab2(rec);
     sis_supflags();
-    svar = cl_wrap((int)at_s16(r->g692) -
+    span = cl_wrap((int)at_s16(r->g692) -
                     (int)at_s16(r->g690) + 0x88);
-    if ((svar < 4 && (int32_t)at_u32(slot + 4u) < (int32_t)at_u32(slot)) ||
-        (svar > 0x11C && (int32_t)at_u32(slot) < (int32_t)at_u32(slot + 4u))) {
-        uint32_t sum = at_u32(slot) + at_u32(slot + 4u);
+    if ((span < 4 && (int32_t)rec->vel_y.all < (int32_t)rec->vel_x.all) ||
+        (span > 0x11C && (int32_t)rec->vel_x.all < (int32_t)rec->vel_y.all)) {
+        uint32_t sum = rec->vel_x.all + rec->vel_y.all;
         int32_t avg = (int32_t)sum >> 1;
 
-        sis_swapvel(hd);
-        at_put32(slot + 0x0Cu, at_u32(CL_SAVE_X));
-        at_put32(slot + 0x10u, at_u32(CL_SAVE_Y));
-        at_put32(slot + 0x0Cu, at_u32(slot + 0x0Cu) + (uint32_t)avg);
-        at_put32(slot + 0x10u, at_u32(slot + 0x10u) + (uint32_t)avg);
-        sis_rbab2(hd);
+        sis_swapvel(rec);
+        /* FOUR STORES, NOT TWO, as the ROM writes them: it restores
+         * each saved position and then adds the average, and the
+         * effects oracle compares every write below the stack floor.
+         * Folding these into two assignments gives the same final
+         * bytes by a write pattern Atari never produced. */
+        rec->pos_x.all = at_u32(CL_SAVE_X);
+        rec->pos_y.all = at_u32(CL_SAVE_Y);
+        rec->pos_x.all += (uint32_t)avg;
+        rec->pos_y.all += (uint32_t)avg;
+        sis_rbab2(rec);
     }
-    *f666 = 0;
-    *f668 = 0;
-    sis_bounce(hd);
+    *bounced_x = 0;
+    *bounced_y = 0;
+    sis_bounce(rec);
     /* sis_bounce sets these two through its own mem pointer,
      * which is why they are cleared first and read here;
      * cppcheck's value flow does not follow the aliasing and
      * calls the cleared value the only one. Same below. */
     // cppcheck-suppress knownConditionTrueFalse
-    if (*f666 != 0 || *f668 != 0)
-        sis_rbab2(hd);
-    *f666 = 0;
-    *f668 = 0;
-    /* $121B8 still carries a bare slot of its own; the cast is the seam
-     * until it takes the record too. */
-    sis_proxwalk((struct sis_marble_rec *)(void *)(SIS_AT(slot)), &d->w29);
-    if (at_b(slot + 0x58u) == 0x0Au || at_b(slot + 0x1Au) == 4)
+    if (*bounced_x != 0 || *bounced_y != 0)
+        sis_rbab2(rec);
+    *bounced_x = 0;
+    *bounced_y = 0;
+    sis_proxwalk(m, &d->w29);
+    if (m->cls == 0x0Au || rec->mode == 4)
         return;
     // cppcheck-suppress knownConditionTrueFalse
-    if (*f666 != 0 || *f668 != 0)
-        sis_rbab2(hd);
-    *f666 = 0;
-    *f668 = 0;
-    if (sis_pairswap((struct sis_marble_rec *)(void *)(SIS_AT(slot)),
-                 d->t.rsp) != 0)
-        sis_rbab2(hd);
+    if (*bounced_x != 0 || *bounced_y != 0)
+        sis_rbab2(rec);
+    *bounced_x = 0;
+    *bounced_y = 0;
+    if (sis_pairswap(m, d->t.rsp) != 0)
+        sis_rbab2(rec);
     if (primary) {
-        if (sis_caught((struct sis_player_rec *)(void *)(SIS_AT(slot))) != 0)
-            sis_rbab2(hd);
-        if (sis_acidhit((struct sis_marble_rec *)(void *)(SIS_AT(slot)),
-                      d->t.rsp) != 0)
-            sis_rbab2(hd);
-        if (sis_gatehit((struct sis_marble_rec *)(void *)(SIS_AT(slot))) != 0)
-            sis_rbab2(hd);
-        sis_snatch((struct sis_player_rec *)(void *)(SIS_AT(slot)));
-        sis_holes((struct sis_player_rec *)(void *)(SIS_AT(slot)));
-        if (at_b(slot + 0x1Au) == 0x0Bu)
+        if (sis_caught(p) != 0)
+            sis_rbab2(rec);
+        if (sis_acidhit(m, d->t.rsp) != 0)
+            sis_rbab2(rec);
+        if (sis_gatehit(m) != 0)
+            sis_rbab2(rec);
+        sis_snatch(p);
+        sis_holes(p);
+        if (rec->mode == 0x0Bu)
             return;
-        sis_text(slot, &d->txt);
+        sis_text(SIS_OFF(rec), &d->txt);
     }
     {
         int32_t g2;
@@ -1836,90 +1843,89 @@ void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
          * the context itself is gone: sis_support names its four
          * cells directly, so there is nothing left to copy. */
         g2 = sis_rground(0);
-        sis_support((struct sis_player_rec *)(void *)(SIS_AT(slot)), g2);
-        dz = sis_abs32(cl_wrap32(at_u32(slot + 0x14u) -
+        sis_support(p, g2);
+        dz = sis_abs32(cl_wrap32(rec->ground.all -
                                   at_u32(CL_UNK_0C)));
-        if (dz > 0x80000 && at_b(slot + 0x58u) == 0 &&
-            (int32_t)at_u32(slot + 8u) < 1) {
-            *SIS_AT(slot + 0x36u) = 2;
-            at_put16(slot + 0x2Eu, at_u16(r->g696));
-            at_put16(slot + 0x30u, at_u16(r->g698));
-            at_put32(slot + 8u, 0xFFFFA000u);
+        if (dz > 0x80000 && m->cls == 0 &&
+            (int32_t)rec->unk_08.all < 1) {
+            p->support_state = 2;
+            p->anchor_x = at_u16(r->g696);
+            p->anchor_y = at_u16(r->g698);
+            rec->unk_08.all = 0xFFFFA000u;
             sis_sound(r->dis, r->latch, 0x45u);
         }
-        if (at_b(slot + 0x36u) == 2) {
-            if (cl_wrap32((uint32_t)g2 -
-                           at_u32(slot + 0x14u)) < 0) {
-                int32_t dd = cl_wrap32(at_u32(slot + 0x2Au) -
-                                        at_u32(slot + 0x14u));
+        if (p->support_state == 2) {
+            if (cl_wrap32((uint32_t)g2 - rec->ground.all) < 0) {
+                int32_t dd = cl_wrap32(m->unk_2A.all - rec->ground.all);
 
                 if (dd > 0x800000) {
                     if (primary) {
                         sis_diesound();
                         sis_sound(r->dis, r->latch, 0x46u);
-                        *SIS_AT(slot + 0x57u) = 0x64u;
-                        sis_rspawn((struct sis_player_rec *)(void *)(SIS_AT(slot)), 4, r);
+                        p->countdown = 0x64u;
+                        sis_rspawn(p, 4, r);
                     } else {
                         /* 1, 1, as at the sibling call above: $126DE
                          * pushes `pea $0001` twice too. */
-                        sis_killslot(hd, 1, 1);
+                        sis_killslot(rec, 1, 1);
                     }
                     return;
                 }
             } else {
                 int32_t dd = sis_abs32(
-                    cl_wrap32(at_u32(slot + 0x2Au) -
-                               (uint32_t)g2));
+                    cl_wrap32(m->unk_2A.all - (uint32_t)g2));
                 int16_t w;
 
-                *SIS_AT(slot + 0x36u) = 0;
-                at_put32(slot + 8u, 0);
-                at_put32(slot + 0x14u, (uint32_t)g2);
+                p->support_state = 0;
+                rec->unk_08.all = 0;
+                rec->ground.all = (uint32_t)g2;
                 w = (int16_t)(uint16_t)((uint32_t)dd >> 15u);
-                sis_ranim((struct sis_player_rec *)(void *)(SIS_AT(slot)),
-                          (int32_t)w, r);
+                sis_ranim(p, (int32_t)w, r);
                 sis_sound(r->dis, r->latch, 0x46u);
                 sis_sound(r->dis, r->latch, 0x5Du);
-                if (at_u16(SIS_LEVEL_ADDR) == 3 &&
-                    at_b(slot + 0x1Bu) == 4)
+                if (at_u16(SIS_LEVEL_ADDR) == 3 && rec->spawn_attr == 4)
                     sis_sound(r->dis, r->latch, 0x10u);
                 if (at_u16(SIS_LEVEL_ADDR) == 0) {
-                    int cls = (int)(int8_t)at_b(slot + 0x1Bu);
+                    /* +$1B, THE SPAWN ATTRIBUTE, not the +$58 class
+                     * byte the fold reads: this local was called `cls`
+                     * and the two are different cells. */
+                    int attr = (int)(int8_t)rec->spawn_attr;
 
-                    if (cls == 1 || cls == 2 || cls == 3) {
-                        int bvar = (int)(int8_t)(uint8_t)(at_b(slot +
-                                                             0x19u) +
-                                                         1u);
+                    if (attr == 1 || attr == 2 || attr == 3) {
+                        int bvar = (int)(int8_t)(uint8_t)(rec->index + 1u);
                         int16_t s6 = -1;
 
-                        if (((int)(int8_t)at_b(d->ba3ba) & bvar) == 0) {
-                            uint32_t rec;
+                        if (((int)(int8_t)at_b(SIS_RAM_3BA_ADDR) &
+                             bvar) == 0) {
+                            /* `hud`, NOT `rec`: this is the HUD record
+                             * this award writes, and the record the
+                             * shell is stepping is the parameter now. */
+                            uint32_t hud;
 
-                            *SIS_AT(d->ba3ba) =
-                                (uint8_t)((uint8_t)at_b(d->ba3ba) |
-                                          (uint8_t)bvar);
-                            rec = d->hud98c +
-                                  (uint32_t)((int32_t)(int8_t)at_b(slot +
-                                                                 0x19u) *
+                            at_putb(SIS_RAM_3BA_ADDR,
+                                    (uint8_t)((uint8_t)at_b(
+                                                  SIS_RAM_3BA_ADDR) |
+                                              (uint8_t)bvar));
+                            hud = SIS_HUDREC_ADDR +
+                                  (uint32_t)((int32_t)(int8_t)rec->index *
                                              12);
-                            if (cls == 1)
+                            if (attr == 1)
                                 s6 = cl_wrap((int)at_s16(r->g692) -
                                               0x1E8);
-                            else if (cls == 2)
+                            else if (attr == 2)
                                 s6 = cl_wrap((int)at_s16(r->g692) -
                                               0x238);
                             else
                                 s6 = cl_wrap((int)at_s16(r->g690) -
                                               0x210);
-                            at_put16(rec, at_u16(r->g690));
-                            at_put16(rec + 2u, at_u16(r->g692));
-                            at_put16(rec + 4u, at_u16(r->g694));
-                            *SIS_AT(rec + 10u) = 0;
-                            if (cls == 3)
-                                *SIS_AT(rec + 10u) = 1;
-                            sis_textpos((struct sis_hud_rec *)SIS_AT(rec));
-                            sis_spawnrec(0x2A,
-                                         (int)(int8_t)at_b(slot + 0x19u));
+                            at_put16(hud, at_u16(r->g690));
+                            at_put16(hud + 2u, at_u16(r->g692));
+                            at_put16(hud + 4u, at_u16(r->g694));
+                            at_putb(hud + 10u, 0);
+                            if (attr == 3)
+                                at_putb(hud + 10u, 1);
+                            sis_textpos((struct sis_hud_rec *)SIS_AT(hud));
+                            sis_spawnrec(0x2A, (int)(int8_t)rec->index);
                         }
                         if (s6 >= 0)
                             s6 = (int16_t)((uint16_t)s6 >> 2u);
@@ -1927,31 +1933,30 @@ void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
                         if (s6 > 0x0D)
                             s6 = 0x0D;
                         if (s6 > 6)
-                            sis_award((struct sis_player_rec *)(void *)(SIS_AT(slot)),
-                                      (unsigned int)s6);
+                            sis_award(p, (unsigned int)s6);
                     }
                 }
             }
-        } else if (at_b(slot + 0x36u) == 0) {
-            at_put32(slot + 0x14u, (uint32_t)g2);
+        } else if (p->support_state == 0) {
+            rec->ground.all = (uint32_t)g2;
         }
     }
-    sis_rscroll((struct sis_scroll_rec *)hd, 0);
-    if (primary && at_b(slot + 0x1Au) != 1 && at_b(slot + 0x1Au) != 5)
-        sis_orient((struct sis_player_rec *)(void *)(SIS_AT(slot)));
+    sis_rscroll((struct sis_scroll_rec *)(void *)rec, 0);
+    if (primary && rec->mode != 1 && rec->mode != 5)
+        sis_orient(p);
     /* A DEAD COPY STOOD HERE. It copied `d->sst` into a local, handed
      * the local to sis_gate, and threw the result away - so the
      * shell's own copy was updated by nothing and read by nothing.
      * struct sis_sstate is gone and sis_gate keeps the state in the
      * two RAM cells the ROM uses. */
-    sis_gate((struct sis_rec_head *)(void *)(SIS_AT(slot)), primary, d->sgt);
-    sis_tilt(hd);
-    if (at_b(slot + 0x36u) == 0) {
-        int mc = shell_mode(at_b(slot + 0x58u));
+    sis_gate(rec, primary, d->sgt);
+    sis_tilt(rec);
+    if (p->support_state == 0) {
+        int mc = shell_mode(m->cls);
 
         if (mc >= 0)
-            sis_velfold(hd, mc);
-        if (primary && at_u16(d->state390) != 1)
-            sis_slopepush(hd);
+            sis_velfold(rec, mc);
+        if (primary && at_u16(SIS_MASTER_ADDR) != 1)
+            sis_slopepush(rec);
     }
 }

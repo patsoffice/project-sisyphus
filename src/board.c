@@ -1504,17 +1504,19 @@ static const struct sis_19baa board_19baa = {
  * and the live record's deep fields. That is $121B8's output, so a
  * live marble was taking `t->declined` where the ROM calls the shell.
  *
- * TEN FIELDS, NOT THIRTY-THREE, which is what made this doable at all.
- * The struct still declares more, but collide.c reads only t.rsp, w29,
- * txt, sgt, ba3ba, hud98c, state390 and the two snapshot addresses -
- * every other member was retired as its routine learned to reach its
- * own cells, and the comments in collide.h record each one.
+ * THREE WIRED MEMBERS, NOT THIRTY-THREE, which is what made this doable
+ * at all. The struct declares four and `txt` is deliberately zero, so
+ * what is spelled below is the whole of it: the respawn table, the
+ * $29CCE walk's own copy of it, and the sight. Every other member was
+ * retired as its routine learned to reach its own cells, and the
+ * comments in collide.h record each one.
  *
- * TWO OF THOSE TEN STOPPED BEING FIELDS TODAY. `g69a` and `g69c` are
- * used at collide.c:1747 as ADDRESSES handed to at_put16, and they are
- * $40069A and $40069C, which the map now names sis_prev_tile_x and
- * sis_prev_tile_y. They are spelled as those cells here rather than as
- * bare literals.
+ * FIVE MORE STOPPED BEING FIELDS. `g69a`, `g69c`, `state390`, `ba3ba`
+ * and `hud98c` were all ADDRESSES and all five are cells the map
+ * names - sis_prev_tile_x, sis_prev_tile_y, the master word, $4003BA
+ * and the HUD base - so the shell reads them through SIS_*_ADDR and
+ * this closure has nothing to spell. `randst` went with them, wired
+ * here and read by nothing.
  *
  * `txt` IS LEFT ZERO AND THAT IS NOT A DECLINE. sis_text is called at
  * collide.c:1828 inside `if (primary)`, and primary is provably 0 for
@@ -1527,24 +1529,14 @@ static const struct sis_19baa board_19baa = {
  * velfold bug below, so: if `primary` is ever nonzero here, this field
  * is the first thing to look at.
  */
-static const struct sis_121b8 board_marble_shell = {
+static const struct sis_shell board_marble_shell = {
     .t = {.rsp = &sis_board_respawn},
-    .randst = SIS_RNG_ADDR,          /* $4003A6 */
     /* $29CCE's walk shares the one respawn table. Its `script` is
      * sis_script's own context and stays zero for the same reason
      * `txt` does: the paths that read it are primary-gated. */
     .w29 = {.t = {.rsp = &sis_board_respawn}},
-    .g69a = SIS_PREV_TILE_X_ADDR,    /* $40069A, collide.c:1747 */
-    .g69c = SIS_PREV_TILE_Y_ADDR,    /* $40069C, collide.c:1748 */
-    .state390 = SIS_MASTER_ADDR,     /* $400390, read under primary */
-    .ba3ba = SIS_RAM_3BA_ADDR,       /* $4003BA */
-    .hud98c = SIS_HUDREC_ADDR,       /* $40098C */
     .sgt = &sis_board_sight
 };
-
-/* The witness for the one field this context cannot serve.
- * See struct sis_121b8_decline. */
-struct sis_121b8_decline sis_board_shell_declined;
 
 /* $158CC walks TWO stride-$7C records at $4009A4 and hands each
  * to the dispatcher. Both the base and the stride are the ROM's
@@ -1610,8 +1602,7 @@ const struct sis_158cc board_158cc = {
     /* The object, not a reach into another context's innards: this
      * used to borrow board_19baa.a40.e42's embedded copy because the
      * macro left no object to name. */
-    .sight = &sis_board_sight,
-    .declined = &sis_board_shell_declined
+    .sight = &sis_board_sight
 };
 
 /* ---- $1493C's foe walk ---- */
@@ -1633,7 +1624,7 @@ const struct sis_158cc board_158cc = {
  * in every state this board dispatches: measured, $401302 +0x18
  * through +0x1C2 +0x18 all read 0 after 500 frames. So the
  * fields below are transcribed and unexercised, and the one
- * that would cost a whole sis_121b8 is declined.
+ * that would cost a whole sis_shell is declined.
  *
  * The respawn and the sight are board_19baa's again. `tab`,
  * `savex` and `savey` are the three fields no harvest reached,
@@ -1651,14 +1642,14 @@ static const struct sis_150d0 board_foepack = {
  * keeping because it is the clearest case in this file of a context
  * costing more than it carried.
  *
- * `.d` WAS A WHOLE struct sis_121b8 - 33 fields with an embedded
+ * `.d` WAS A WHOLE struct sis_shell - 33 fields with an embedded
  * sis_t6g and sis_proxwalk - and sis_velfold read exactly ONE of them,
  * `eef8`. $1EEF8 is referenced at $25EE4 and $25EF6, both inside
  * FUN_00025e7c, and the map already carried it as the rescale curve
  * because $261BC reads the same table. Everything else in that
  * routine is arithmetic on the record.
  *
- * BECAUSE IT COST A WHOLE sis_121b8 IT WAS DECLINED, AND DECLINING IT
+ * BECAUSE IT COST A WHOLE sis_shell IT WAS DECLINED, AND DECLINING IT
  * WAS A REAL BUG. $14E92's catch scan copies the marble's own
  * velocity into a foe and sets mode 2, so the next tick ran foe_step,
  * skipped this fold, and left the foe carrying undamped marble
