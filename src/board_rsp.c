@@ -212,9 +212,9 @@ const struct sis_foetick board_foetick = {
     .step = &board_foestep,
     .tab = SIS_FOEHOP_ADDR,   /* UNCONFIRMED by harvest: the chase path */
     .savex = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.save_x), /* UNCONFIRMED: same path */
+        SIS_DISP_AT(save_x), /* UNCONFIRMED: same path */
     .savey = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.save_y), /* UNCONFIRMED: same path */
+        SIS_DISP_AT(save_y), /* UNCONFIRMED: same path */
     .pack = &board_foepack
 };
 

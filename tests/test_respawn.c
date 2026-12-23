@@ -43,16 +43,16 @@
  * so the before/after test read cells nothing had written, and twelve
  * assertions failed at once. Five contiguous cells move together or
  * not at all. */
-#define G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
-#define G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
-#define G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
+#define G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x))
+#define G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y))
+#define G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(norm))
 /* THE REAL TILE PAIR. These were $1356 and $1358; $1CABA and $1CC62
  * read $400696 and $400698 as absolutes, which are the display
  * block's tile_x and tile_y at outer +$2C and +$2E. Three other
  * routines read the same two cells - $29CCE as words, $1881C as low
  * bytes - so the fixture now stages where all of them look. */
-#define G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
-#define G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
+#define G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x))
+#define G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y))
 /* THE REAL ADDRESS, not a fixture one: sis_1778e reads the height word
  * absolutely now, and the closures that still carry it as a cell
  * ($1BB08's, $1BAB2's) have to name the same cell or the two readers
@@ -144,10 +144,10 @@
  * $4006A4/$4006A6 the gdelta pair at +$3A/+$3C that $25DF6 also
  * reads, and $40069E pub.sub_x at +$34 with sub_y the word after -
  * which is why `m69e + 2` was always enough. */
-#define G6A2 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.slope))
-#define G6A4 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_0))
-#define G6A6 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.gdelta_1))
-#define M69E (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x))
+#define G6A2 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(slope))
+#define G6A4 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(gdelta_0))
+#define G6A6 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(gdelta_1))
+#define M69E (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(sub_x))
 /* DIS is a WORD: $158B0 tests both bytes, so the latch cannot be
  * DIS+1 - an id written there reads back as "disabled".
  *

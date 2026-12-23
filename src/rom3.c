@@ -1832,8 +1832,8 @@ static const struct sis_foetick rom3_foetick = {
      * sis_dispblock, which is how the map found them - an overlapping
      * cell is refused. */
     .tab = SIS_FOEHOP_ADDR,
-    .savex = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x),
-    .savey = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y),
+    .savex = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_x),
+    .savey = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_y),
     .pack = &rom3_foepack
 };
 

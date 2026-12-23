@@ -1218,20 +1218,19 @@ CELLS = [
         "another routine's data, and the two ports disagreed about the "
         "base in a way that cancelled out - sis_pubsplit indexed +$10 "
         "from $400680 while sis_supflags indexed +$2A from $40066A. "
-        "Rebasing them onto this cell would make them agree - the "
-        "sub-tiles pubsplit writes would land on +$34 and +$36, exactly "
-        "where supflags reads its scales - and that is NOT DONE HERE. "
-        "src/records.h carries struct sis_dispblock for this cell and "
-        "struct sis_disp_pub for the +$16 part the publish family is "
-        "still handed, so both sets of offsets are asserted against "
-        "this field list until the rebase lands. "
-        "It moves three ports and their vectors across five test files; "
-        "the invented base was the defect worth fixing on its own. Until "
-        "then the publish family's `disp` is this base plus $16, which "
-        "means nothing except that it is where that family has always "
-        "counted from: board_rsp.c spells it that way and sis_pubsplit's "
-        "own comment warns that `disp + $10` there and in sis_support "
-        "are different cells.",
+        "REBASING THEM ONTO THIS CELL IS NOW DONE, and they agree: the "
+        "sub-tiles pubsplit writes land on +$34 and +$36, exactly where "
+        "supflags reads its scales. src/records.h carries one struct "
+        "sis_dispblock for the whole cell, and the second struct that "
+        "covered the +$16 part is gone with the invented base it was "
+        "there to check. The last holder was sis_pubreq, which added an "
+        "offset straight back onto the $16.\n"
+        "THE SPLIT ALSO CUT THE HEIGHT ARRAY: the inner struct began "
+        "two words into the eight that $1C676 normalizes against +$2A, "
+        "so six were an array out here and the last two were fields in "
+        "there. records.h asserts save_x at +$1A, which is what pins "
+        "the array at eight and is the check the split could not "
+        "express.",
     ),
     (
         "sis_tilttab",
@@ -3047,10 +3046,6 @@ NO_ROW = {
     "$28AB2's walk reaches as `rec + 106`. It also stands alone as the aux "
     "clock $28BF0 ticks, so it has no stride of its own and nothing "
     "indexes it",
-    "sis_disp_pub": "INNER: a view of part of sis_dispblock, and records.h "
-    "says outright that it MODELS OUR PORT rather than the hardware - it "
-    "names the slice the publish family is handed so those offsets can be "
-    "checked. It folds into the outer struct when the rebase lands",
     "sis_level_strip": "INNER: the level header's +$1C entries, `strips` "
     "of them, so the count is a header field read at runtime rather than "
     "anything a row could state",

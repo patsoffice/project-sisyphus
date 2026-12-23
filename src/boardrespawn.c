@@ -85,15 +85,15 @@ const struct sis_respawn sis_board_respawn = {
      * quantize behind it takes no argument at all, so there is no
      * block base for a board to supply. */
     .g690 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.pub_x), /* $1B9D8 A3 */
+        SIS_DISP_AT(pub_x), /* $1B9D8 A3 */
     .g692 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.pub_y), /* $1BA34 */
+        SIS_DISP_AT(pub_y), /* $1BA34 */
     .g694 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.norm), /* $1BADE third publish word */
+        SIS_DISP_AT(norm), /* $1BADE third publish word */
     .g696 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.tile_x), /* $1B9EA */
+        SIS_DISP_AT(tile_x), /* $1B9EA */
     .g698 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.tile_y), /* $1B9E4 */
+        SIS_DISP_AT(tile_y), /* $1B9E4 */
     .h97e = SIS_H97E_ADDR, /* $1BA40 */
     .state = SIS_LEVEL_ADDR, /* $262E4 diff_13966 */
     /* TWENTY-NINE FIELDS STOOD HERE AND IN THE THREE GAPS ABOVE, and

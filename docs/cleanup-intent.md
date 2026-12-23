@@ -18,7 +18,7 @@ rediscover it or ask for it again.
 ### 1. Bare addresses passed as integers
 
 `uint32_t slot`, `mem + 0x400A9C`, `#define G684 (SIS_DISPBLOCK_ADDR +
-SIS_DISP_AT(pub.save_x))`. A number tells the reader nothing, the
+SIS_DISP_AT(save_x))`. A number tells the reader nothing, the
 compiler cannot check it, and the offset gets respelled at every use
 site. A member name says what the thing IS.
 

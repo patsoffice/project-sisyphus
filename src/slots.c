@@ -88,9 +88,9 @@ void sis_setup(struct sis_setup *t)
              * a fixture chose ($604 and $606) where the ROM writes two
              * instruction literals. The order is the ROM's: tile_y
              * first. */
-            at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y),
+            at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y),
                      0xFFFF);
-            at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x),
+            at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x),
                      0xFFFF);
             sis_rbab2((const struct sis_rec_head *)(const void *)pu);
             g = sis_rground(0);
@@ -479,8 +479,8 @@ void sis_1778e(const struct sis_rec_head *slot)
      * cells a HUD record's pos pair is copied to and the two sis_pubreq
      * writes. Spelling them as $26 and $28 said where they are; this
      * says what they are, and a block that moves takes them with it. */
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), gx);
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), gy);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x), gx);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y), gy);
     /* +$28 IS PAST THE HEAD, and it is `clear_28` in both the acid and
      * the actor record - both kinds this routine runs on carry it at
      * that offset, which is why the parameter is the PREFIX and the
@@ -666,9 +666,9 @@ void sis_marbplace(int p1, int p2, const struct sis_marbplace *t)
                  * routine's `hi_addr` and `lo_addr` named $400696 and
                  * $400698 through a host base while calling the three
                  * routines that reach them absolutely. */
-                at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y),
+                at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y),
                          0xFFFF);
-                at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x),
+                at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x),
                          0xFFFF);
                 sis_rbab2(&((const struct sis_marble_rec *)(const void *)(SIS_AT(s)))->h);
                 g = sis_rground(0);
@@ -2085,12 +2085,12 @@ void sis_support(struct sis_player_rec *slot, int32_t ground)
      * loads into A1 - the same table sis_supflags reads, which is why
      * both spell it SIS_DRIVEREC_ADDR + $118C. */
     uint32_t disp = SIS_DISPBLOCK_ADDR;
-    int16_t disp_1a = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1A));
-    int16_t disp_1c = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1C));
-    int16_t tile_x = (int16_t)at_u16(disp + SIS_DISP_AT(pub.tile_x));
-    int16_t tile_y = (int16_t)at_u16(disp + SIS_DISP_AT(pub.tile_y));
-    int16_t sub_x = (int16_t)at_u16(disp + SIS_DISP_AT(pub.sub_x));
-    int16_t sub_y = (int16_t)at_u16(disp + SIS_DISP_AT(pub.sub_y));
+    int16_t disp_30 = (int16_t)at_u16(disp + SIS_DISP_AT(disp_30));
+    int16_t disp_32 = (int16_t)at_u16(disp + SIS_DISP_AT(disp_32));
+    int16_t tile_x = (int16_t)at_u16(disp + SIS_DISP_AT(tile_x));
+    int16_t tile_y = (int16_t)at_u16(disp + SIS_DISP_AT(tile_y));
+    int16_t sub_x = (int16_t)at_u16(disp + SIS_DISP_AT(sub_x));
+    int16_t sub_y = (int16_t)at_u16(disp + SIS_DISP_AT(sub_y));
     int16_t height0 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(0));
     int16_t height1 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(1));
     int16_t height2 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(2));
@@ -2101,8 +2101,8 @@ void sis_support(struct sis_player_rec *slot, int32_t ground)
     int16_t height7 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(7));
     int support = (int)at_b(disp);
     int c = (int)(int8_t)slot->cls;
-    int16_t s2 = (int16_t)(disp_1a - tile_x);
-    int16_t s3 = (int16_t)(disp_1c - tile_y);
+    int16_t s2 = (int16_t)(disp_30 - tile_x);
+    int16_t s3 = (int16_t)(disp_32 - tile_y);
     int u5 = 0;
 
     if (at_b(disp + SIS_DISP_AT(dir0)) != 0 && at_b(disp + SIS_DISP_AT(dir0)) < 3 &&
@@ -2480,7 +2480,7 @@ void sis_bounce(struct sis_rec_head *slot)
      * particular stop reading as anonymous globals: they are the
      * interpolation scales $1BB50 writes and $1C676 reads.
      *
-     * d_x AND d_y ARE DELTAS, disp_1a less tile_x and disp_1c less
+     * d_x AND d_y ARE DELTAS, disp_30 less tile_x and disp_32 less
      * tile_y, and the folds below test them against 1, -1 and 0. */
     /* NO CONTEXT AT ALL, so rom3_1b5c2 is one jmp. Every cell this
      * touches is a fact about the board rather than a caller's choice:
@@ -2491,12 +2491,12 @@ void sis_bounce(struct sis_rec_head *slot)
      * real addresses now, the way every other absolute-reading block
      * in the suite does. */
     uint32_t disp = SIS_DISPBLOCK_ADDR;
-    int16_t disp_1a = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1A));
-    int16_t disp_1c = (int16_t)at_u16(disp + SIS_DISP_AT(pub.disp_1C));
-    int16_t tile_x = (int16_t)at_u16(disp + SIS_DISP_AT(pub.tile_x));
-    int16_t tile_y = (int16_t)at_u16(disp + SIS_DISP_AT(pub.tile_y));
-    int16_t sub_x = (int16_t)at_u16(disp + SIS_DISP_AT(pub.sub_x));
-    int16_t sub_y = (int16_t)at_u16(disp + SIS_DISP_AT(pub.sub_y));
+    int16_t disp_30 = (int16_t)at_u16(disp + SIS_DISP_AT(disp_30));
+    int16_t disp_32 = (int16_t)at_u16(disp + SIS_DISP_AT(disp_32));
+    int16_t tile_x = (int16_t)at_u16(disp + SIS_DISP_AT(tile_x));
+    int16_t tile_y = (int16_t)at_u16(disp + SIS_DISP_AT(tile_y));
+    int16_t sub_x = (int16_t)at_u16(disp + SIS_DISP_AT(sub_x));
+    int16_t sub_y = (int16_t)at_u16(disp + SIS_DISP_AT(sub_y));
     int16_t height0 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(0));
     int16_t height1 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(1));
     int16_t height2 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(2));
@@ -2506,8 +2506,8 @@ void sis_bounce(struct sis_rec_head *slot)
     int16_t height6 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(6));
     int16_t height7 = (int16_t)at_u16(disp + SIS_DISP_HEIGHT(7));
     int support = (int)at_b(disp);
-    int16_t d_x = (int16_t)(disp_1a - tile_x);
-    int16_t d_y = (int16_t)(disp_1c - tile_y);
+    int16_t d_x = (int16_t)(disp_30 - tile_x);
+    int16_t d_y = (int16_t)(disp_32 - tile_y);
     int32_t vx = (int32_t)slot->vel_x.all;
     int32_t vy = (int32_t)slot->vel_y.all;
 
@@ -2553,12 +2553,12 @@ void sis_bounce(struct sis_rec_head *slot)
     }
     if (vx != (int32_t)slot->vel_x.all) {
         *SIS_AT(BOUNCE_F66) = 1;
-        slot->pos_x.all = at_u32(disp + SIS_DISP_AT(pub.save_x));
+        slot->pos_x.all = at_u32(disp + SIS_DISP_AT(save_x));
         slot->vel_x.all = (uint32_t)vx;
     }
     if (vy != (int32_t)slot->vel_y.all) {
         *SIS_AT(BOUNCE_F68) = 1;
-        slot->pos_y.all = at_u32(disp + SIS_DISP_AT(pub.save_y));
+        slot->pos_y.all = at_u32(disp + SIS_DISP_AT(save_y));
         slot->vel_y.all = (uint32_t)vy;
     }
     if (at_b(BOUNCE_F66) != 0 || at_b(BOUNCE_F68) != 0)
@@ -3042,12 +3042,12 @@ void sis_snatch(struct sis_player_rec *rec)
             continue;
         c = at_b(r + 0x25u) == 7 ? 5 : 4;
         ux = (uint16_t)((int16_t)at_u16(SIS_DISPBLOCK_ADDR +
-                                        SIS_DISP_AT(pub.pub_x)) -
+                                        SIS_DISP_AT(pub_x)) -
                         (int16_t)at_u16(r + 0x0Cu));
         if ((int16_t)ux < 0)
             ux = (uint16_t)(0u - ux);
         uy = (uint16_t)((int16_t)at_u16(SIS_DISPBLOCK_ADDR +
-                                        SIS_DISP_AT(pub.pub_y)) -
+                                        SIS_DISP_AT(pub_y)) -
                         (int16_t)at_u16(r + 0x10u));
         if ((int16_t)uy < 0)
             uy = (uint16_t)(0u - uy);
@@ -3106,11 +3106,11 @@ void sis_snatch(struct sis_player_rec *rec)
  * 1331, which is six cycles and the same ratio. So the attribute buys
  * nothing here - unlike sis_snatch and sis_holes next door, where it
  * cost - and it is left off because there is no gain to carry it. */
-#define CAUGHT_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
-#define CAUGHT_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
-#define CAUGHT_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
-#define CAUGHT_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
-#define CAUGHT_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
+#define CAUGHT_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_x))
+#define CAUGHT_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_y))
+#define CAUGHT_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x))
+#define CAUGHT_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y))
+#define CAUGHT_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(norm))
 
 int sis_caught(struct sis_player_rec *rec)
 {
@@ -3416,14 +3416,14 @@ void sis_pubsplit(void)
      * that, where the old +$10 was a publish word wearing a height's
      * offset. */
     uint8_t *p = SIS_AT(SIS_DISPBLOCK_ADDR);
-    int16_t x = (int16_t)rd_be16(p + SIS_DISP_AT(pub.pub_x));
-    int16_t y = (int16_t)rd_be16(p + SIS_DISP_AT(pub.pub_y));
+    int16_t x = (int16_t)rd_be16(p + SIS_DISP_AT(pub_x));
+    int16_t y = (int16_t)rd_be16(p + SIS_DISP_AT(pub_y));
 
-    wr_be16(p + SIS_DISP_AT(pub.sub_x), (uint16_t)(x & 7));
-    wr_be16(p + SIS_DISP_AT(pub.sub_y), (uint16_t)(y & 7));
-    wr_be16(p + SIS_DISP_AT(pub.tile_x), (uint16_t)(int16_t)(x >> 3));
-    wr_be16(p + SIS_DISP_AT(pub.tile_y), (uint16_t)(int16_t)(y >> 3));
-    wr_be16(p + SIS_DISP_AT(pub.slope),
+    wr_be16(p + SIS_DISP_AT(sub_x), (uint16_t)(x & 7));
+    wr_be16(p + SIS_DISP_AT(sub_y), (uint16_t)(y & 7));
+    wr_be16(p + SIS_DISP_AT(tile_x), (uint16_t)(int16_t)(x >> 3));
+    wr_be16(p + SIS_DISP_AT(tile_y), (uint16_t)(int16_t)(y >> 3));
+    wr_be16(p + SIS_DISP_AT(slope),
             (uint16_t)((x & 7) <= (y & 7) ? 1 : 0));
 }
 
@@ -3449,9 +3449,9 @@ void sis_pubsplit(void)
 __attribute__((optimize("O2")))
 void sis_pubrec(const struct sis_row_rec *rec)
 {
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x),
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x),
              (uint16_t)(int16_t)((int16_t)(int8_t)rec->tile_x << 3));
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y),
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y),
              (uint16_t)(int16_t)((int16_t)(int8_t)rec->tile_y << 3));
     sis_pubsplit();
 }
@@ -3488,7 +3488,11 @@ static const struct sis_emitpen pubreq_emit = {
  * rom3.c's rom3_pubreq held the SAME addresses in two spellings -
  * 0x400970 against SIS_PUBREQ_CELLS_ADDR, 0x1DF18 against
  * SIS_AWARDMAP_ADDR, and so on for all of them. */
-#define PUBREQ_DISP (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub))
+/* THE BASE WAS SIS_DISPBLOCK_ADDR + $16 and is now the block itself.
+ * This routine was the last holder of the invented inner base, which
+ * records.h describes: the $16 bought nothing, since every access
+ * below immediately added an offset back onto it. */
+#define PUBREQ_DISP SIS_DISPBLOCK_ADDR
 /* PUBREQ_REQ970 AND PUBREQ_REQ974 STOOD HERE, named for their
  * addresses because the map modeled them as one 12-byte block and
  * there was nothing else to call them. They are two of Atari's global
@@ -3525,11 +3529,11 @@ void sis_pubreq(struct sis_drive_rec *slot)
                 return;
         }
     }
-    at_put16(disp + SIS_DISPPUB_AT(pub_x), (uint16_t)slot->h.pos_x.w.whole);
-    at_put16(disp + SIS_DISPPUB_AT(pub_y), (uint16_t)slot->h.pos_y.w.whole);
+    at_put16(disp + SIS_DISP_AT(pub_x), (uint16_t)slot->h.pos_x.w.whole);
+    at_put16(disp + SIS_DISP_AT(pub_y), (uint16_t)slot->h.pos_y.w.whole);
     {
-        int16_t dx = (int16_t)at_u16(disp + SIS_DISPPUB_AT(pub_x));
-        int16_t dy = (int16_t)at_u16(disp + SIS_DISPPUB_AT(pub_y));
+        int16_t dx = (int16_t)at_u16(disp + SIS_DISP_AT(pub_x));
+        int16_t dy = (int16_t)at_u16(disp + SIS_DISP_AT(pub_y));
         int half = ((int)dx + (int)dy) >> 1;
         int16_t hi = (int16_t)(dy - dx + 0x88);
         int16_t lo = (int16_t)((int16_t)slot->h.ground.w.whole +
@@ -5077,8 +5081,8 @@ void sis_tilt(struct sis_rec_head *slot)
      * TWICE, a tst.b then a cmpi.b on the same address - but only
      * when the first test passes, and the gates below are written
      * to short-circuit the same way. */
-    int f9f = (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x) + 1u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
-    int fa1 = (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_y) + 1u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    int f9f = (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(sub_x) + 1u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
+    int fa1 = (int)(int8_t)at_b(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(sub_y) + 1u); // NOLINT(bugprone-signed-char-misuse,cert-str34-c)
     /* $17092 and $1709A subtract with sub.b, so the complement
      * wraps in a byte before the ext.w: a sub-tile of $88 gives
      * +$7F here, not -129. */
@@ -5188,8 +5192,8 @@ void sis_holes(struct sis_player_rec *rec)
      * so the gate would never open on the board. */
     if (at_u16(SIS_LEVEL_ADDR) != 4u)
         return;
-    px = (int16_t)at_u16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x));
-    py = (int16_t)at_u16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y));
+    px = (int16_t)at_u16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x));
+    py = (int16_t)at_u16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y));
     for (i = 0; i < SIS_F0F_COUNT; i++) {
         struct sis_f0f_rec *h =
             (struct sis_f0f_rec *)(void *)SIS_AT(SIS_F0F_ADDR) + i;

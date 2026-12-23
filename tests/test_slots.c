@@ -299,11 +299,11 @@ static void award_tables(uint8_t *mem)
  * the fixture's choice, which is the whole difference. */
 #define SNR_REC0 SIS_ACTOR_ADDR
 #define SNR_SLOT 0x800u
-#define SNR_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
-#define SNR_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
-#define SNR_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
-#define SNR_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
-#define SNR_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
+#define SNR_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_x))
+#define SNR_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_y))
+#define SNR_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x))
+#define SNR_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y))
+#define SNR_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(norm))
 
 static void snr_base(uint8_t *mem, uint16_t lvl)
 {
@@ -679,11 +679,11 @@ static void check_bank(const char *label, const uint8_t *base,
  * publish and its readers looking at two different blocks - which is
  * the split test_respawn.c's own note describes. R_G690 through
  * R_G698 were $1350..$1358. */
-#define R_G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
-#define R_G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
-#define R_G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
-#define R_G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
-#define R_G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
+#define R_G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x))
+#define R_G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y))
+#define R_G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(norm))
+#define R_G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x))
+#define R_G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y))
 /* THE REAL HEIGHT WORD, which was $135A. sis_rscroll reads $40097E
  * absolutely now, so a fixture cell here would be staged and never
  * read - and the fold would run against whatever the real cell holds,
@@ -745,11 +745,11 @@ static void check_bank(const char *label, const uint8_t *base,
 /* THE REAL PUBLISH CELLS here too, for the reason R_G690 gives.
  * These were $150C..$1512, with g698 aliased onto g696 - a tell that
  * the fixture never meant them as distinct cells. */
-#define H_G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x))
-#define H_G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y))
-#define H_G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.norm))
-#define H_G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x))
-#define H_G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y))
+#define H_G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x))
+#define H_G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y))
+#define H_G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(norm))
+#define H_G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x))
+#define H_G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y))
 #define H_DISQ 0x151Cu
 #define H_LATCH 0x151Au
 /* H_CNT394 stood at $1514 and went the same way: the level word is
@@ -4447,9 +4447,9 @@ int main(void)
             memset(mem + SIS_F0F_ADDR, 0,
                    (size_t)SIS_F0F_COUNT * SIS_F0F_STRIDE);
             put16(mem, SIS_LEVEL_ADDR, rows[i].lvl);
-            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x),
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x),
                   (uint16_t)rows[i].p90);
-            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y),
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y),
                   (uint16_t)rows[i].p92);
             /* A WORD: $158B0 tests the whole disable cell. */
             put16(mem, SIS_SND_DISABLE_ADDR, 0);
@@ -4477,8 +4477,8 @@ int main(void)
         memset(mem + SIS_F0F_ADDR, 0,
                (size_t)SIS_F0F_COUNT * SIS_F0F_STRIDE);
         put16(mem, SIS_LEVEL_ADDR, 4);
-        put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), 100);
-        put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), 200);
+        put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x), 100);
+        put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y), 200);
         put16(mem, SIS_SND_DISABLE_ADDR, 0);
         mem[SIS_SND_LATCH_ADDR] = 0;
         for (k = 0; k < 3; k++) {
@@ -5192,9 +5192,9 @@ int main(void)
              * have to be clear for the sound to be allowed out. */
             put16(mem, SIS_SND_DISABLE_ADDR, 0);
             mem[SIS_SND_LATCH_ADDR] = 0;
-            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x),
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x),
                   rows[i].p90);
-            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y),
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y),
                   rows[i].p92);
             memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
             mem[F_T789 + 0x18] = rows[i].live;
@@ -5247,8 +5247,8 @@ int main(void)
             mem[SIS_SCORE_REQUEST_ADDR] = 0;
             put16(mem, SIS_SND_DISABLE_ADDR, 0);
             mem[SIS_SND_LATCH_ADDR] = 0;
-            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), 102);
-            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), 203);
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x), 102);
+            put16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y), 203);
             memset(mem + F_T789, 0, (size_t)9u * SIS_T789_STRIDE);
             for (k = 0; k < 3; k++) {
                 uint32_t r = F_T789 + k * SIS_T789_STRIDE;
@@ -5685,13 +5685,13 @@ int main(void)
          * arithmetic, same expected values, read where the ROM
          * writes them. */
         static uint8_t mem[SIS_DISPBLOCK_ADDR + 0x40u];
-        const uint32_t px = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x);
-        const uint32_t py = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y);
-        const uint32_t tx = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_x);
-        const uint32_t ty = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.tile_y);
-        const uint32_t sx = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_x);
-        const uint32_t sy = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.sub_y);
-        const uint32_t sl = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.slope);
+        const uint32_t px = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x);
+        const uint32_t py = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y);
+        const uint32_t tx = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x);
+        const uint32_t ty = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y);
+        const uint32_t sx = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(sub_x);
+        const uint32_t sy = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(sub_y);
+        const uint32_t sl = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(slope);
 
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
@@ -6177,9 +6177,9 @@ int main(void)
          * $400690 and $400692 absolutely now. The values are
          * unchanged: the last record built carries t8[35] = 78 and
          * t9[35] = 77, and the routine publishes each byte << 3. */
-        check(get16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x)) ==
+        check(get16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x)) ==
               0x270, "sw pubx");
-        check(get16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y)) ==
+        check(get16(mem, SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y)) ==
               0x268, "sw puby");
         check(get16(mem, 0x500 + 7 * 0x10 + 2) == 0x50,
               "sw w7");

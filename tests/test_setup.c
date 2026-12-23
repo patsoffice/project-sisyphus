@@ -3211,10 +3211,10 @@ int main(void)
      * $1BAB2 call landing where the ROM puts it - which is what the
      * invalidation was for. */
     check(get16(mem_image, SIS_DISPBLOCK_ADDR +
-                           SIS_DISP_AT(pub.tile_y)) == 2,
+                           SIS_DISP_AT(tile_y)) == 2,
           "A accumulators");
     check(get16(mem_image, SIS_DISPBLOCK_ADDR +
-                           SIS_DISP_AT(pub.tile_x)) == 2,
+                           SIS_DISP_AT(tile_x)) == 2,
           "A accumulators-lo");
     check(memcmp(mem_image + SLOT_BASE + 0x0C,
                  "\x00\x04\x00\x00", 4) == 0, "A s0 position");

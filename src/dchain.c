@@ -40,9 +40,9 @@ static int16_t dchain_wrap(int v)
  * word moves and a call leave it nothing to do. */
 void sis_1bb08(const struct sis_rec_head *h)
 {
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x),
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x),
              (uint16_t)h->pos_x.w.whole);
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y),
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y),
              (uint16_t)h->pos_y.w.whole);
     sis_pubsplit();
 }
@@ -576,8 +576,8 @@ static uint32_t dchain_pkpack(uint32_t slot, uint32_t dst)
     int16_t lo;
     uint32_t v;
 
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), gx);
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), gy);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x), gx);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y), gy);
     hi = dchain_wrap((int)(int16_t)gy - (int)(int16_t)gx + 0x88);
     avg = (int16_t)(((int32_t)(int16_t)gx + (int32_t)(int16_t)gy) >> 1);
     lo = dchain_wrap((int)at_u16(slot + 0x14u) +
@@ -960,8 +960,8 @@ void sis_199d6(struct sis_t789_rec *rec)
     int32_t avg =
         ((int32_t)(int16_t)gy + (int32_t)(int16_t)gx) >> 1;
 
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), gx);
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), gy);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x), gx);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y), gy);
     lo = dchain_wrap((int)lo - (int)(int16_t)avg);
     wr_be32(rec->order, ((uint32_t)hi << 16) | (uint16_t)lo);
 }

@@ -44,8 +44,8 @@ void sis_18972(struct sis_row_rec *rec)
     int16_t lo;
     int32_t half;
 
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x), (uint16_t)x);
-    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y), (uint16_t)y);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x), (uint16_t)x);
+    at_put16(SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y), (uint16_t)y);
     /* The ROM reads the two cells back rather than reusing the
      * registers, which comes to the same thing. */
     hi = (int16_t)((uint16_t)y - (uint16_t)x + 0x88u);
@@ -105,8 +105,8 @@ void sis_textpos(struct sis_hud_rec *r)
     /* The two cells by name rather than through held pointers: the
      * wrappers these went through took a base and an offset of 0,
      * which is an address written the long way. */
-    const uint32_t ga = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_x);
-    const uint32_t gb = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.pub_y);
+    const uint32_t ga = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x);
+    const uint32_t gb = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y);
     uint16_t a;
     uint16_t b;
     uint16_t hi;

@@ -21,9 +21,9 @@
  * save_y and unk_0C at outer +$1A, +$1E and +$22; this file reached
  * them through `CL_SAVE_X` and friends, which the board left zeroed.
  * See the note on struct sis_rsp_fwd in t6g.h. */
-#define CL_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_x))
-#define CL_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_y))
-#define CL_UNK_0C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub.save_gnd))
+#define CL_SAVE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_x))
+#define CL_SAVE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_y))
+#define CL_UNK_0C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_gnd))
 
 /* $121B8 primary test: the two player slots at the
  * respawn base. */
