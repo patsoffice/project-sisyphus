@@ -75,13 +75,24 @@ void sis_recctl(struct sis_drive_rec *rec, int32_t sub,
         rec->h.mode = 3;
         rec->h.status = 1;
     } else if (s == 1) {
-        /* THE REQUEST CELL HOLDS THE RECORD'S OWN ADDRESS, which is
-         * the one place this routine still needs the number: sis_pubreq
-         * writes SIS_OFF(slot) there, so the comparison is symmetric
-         * with how the cell was filled. */
-        if (SIS_OFF(rec) == at_u32(SIS_PUBREQ_CELLS_ADDR + 4u)) {
-            at_put32(SIS_PUBREQ_CELLS_ADDR + 8u, 0);
-            at_put32(SIS_PUBREQ_CELLS_ADDR + 4u, 0);
+        /* RETRACT THE DRAW REQUEST, but only this record's.
+         * sis_draw_rec holds the record's own address, which is the one
+         * place this routine still needs the number: sis_pubreq writes
+         * SIS_OFF(slot) there, so the comparison is symmetric with how
+         * it was filled.
+         *
+         * sis_drawn_frame GOES FIRST, which is the ROM's order at
+         * $12F88 before $12F8E. Nothing here depends on it, but $1344C
+         * and $13EE6 both run off a vblank and read the pair, so the
+         * order is kept rather than reasoned about.
+         *
+         * THESE WERE +$4 AND +$8 off a 12-byte block until the map
+         * split it into three. The offsets were never a layout: every
+         * access in the ROM is absolutely addressed, so these are three
+         * of Atari's global variables and the block was ours. */
+        if (SIS_OFF(rec) == at_u32(SIS_DRAW_REC_ADDR)) {
+            at_put32(SIS_DRAWN_FRAME_ADDR, 0);
+            at_put32(SIS_DRAW_REC_ADDR, 0);
         }
         rec->h.status = 0;
         rec->h.mode = 0;

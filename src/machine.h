@@ -887,8 +887,13 @@ struct sis_13ee6 {
      * one and casting the byte base through void is the thing
      * clang-tidy rightly refuses. The two must name one row. */
     uint16_t *rowbufp;
-    uint32_t cur974;   /* $400974 */
-    uint32_t cur978;   /* $400978 */
+    /* `cur974` and `cur978` STOOD HERE and are gone. They carried
+     * $400974 and $400978 - sis_draw_rec and sis_drawn_frame - and
+     * board_rsp.c assigned both, but NO ROUTINE EVER READ EITHER. They
+     * were named for their addresses, which is the shape a dead field
+     * takes: nothing could say what they were for because nothing used
+     * them. The two routines that do read those globals, $13EE6 and
+     * $1344C, reach them absolutely, as the ROM does. */
     uint32_t hdr;      /* $2BE14, the level-6 header cell */
     uint32_t bits;     /* $800E4, the tile bit base */
     uint32_t pens;     /* $2BE18, the pen base */

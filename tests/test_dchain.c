@@ -34,7 +34,7 @@
 /* The publish family's base: $40066A + $16, which records.h records as
  * the second base in play for this block. */
 #define DISP (SIS_DISPBLOCK_ADDR + 0x16u)
-/* The real cell, for the same reason REQ970 and PDISP below are: the
+/* The real address, for the same reason DRAW_FRAME and PDISP below are: the
  * publish math reads it through SIS_AT now. dbase() stages it, so
  * leaving it at 0x082A staged a byte the routine no longer looks at
  * and the packed order pair came out of a zero instead. */
@@ -271,11 +271,12 @@ static void ebase(void)
 #define P452 (SIS_DRIVE_CURSORS_ADDR + 8u)
 #define F75E SIS_RAM_75E_ADDR
 #define W45C SIS_RAM_45C_ADDR
-/* THE REAL CELLS. sis_pubreq takes only a slot now, so the publish
+/* THE REAL GLOBALS. sis_pubreq takes only a slot now, so the draw
  * request lands at the map's addresses rather than wherever this
- * fixture chose to point a context. */
-#define REQ970 SIS_PUBREQ_CELLS_ADDR
-#define REQ974 (SIS_PUBREQ_CELLS_ADDR + 4u)
+ * fixture chose to point a context. They were DRAW_FRAME and DRAW_REC,
+ * named for addresses because the map held one 12-byte block. */
+#define DRAW_FRAME SIS_DRAW_FRAME_ADDR
+#define DRAW_REC SIS_DRAW_REC_ADDR
 #define PDISP (SIS_DISPBLOCK_ADDR + 0x16u)
 #define SCRX 0x0F00u
 #define DCUR 0x0F10u
@@ -304,8 +305,8 @@ static struct sis_13068 make_driver(void)
 
 static void dbase(void)
 {
-    put32(REQ970, 0);
-    put32(REQ974, 0);
+    put32(DRAW_FRAME, 0);
+    put32(DRAW_REC, 0);
     mem[F75E] = 0;
     put16(W45C, 0);
     put16(H97E, 0x0040u);
@@ -877,8 +878,8 @@ int main(void)
         put32(SLOT + 0x4Eu, 0xA5A5A5A5ul);
         put32(SLOT + 0x42u, 0x5A5A5A5Aul);
         sis_13068(SLOT, &t);
-        check(get32(REQ970) == 0x00000F10ul, "R1 plant970");
-        check(get32(REQ974) == 0x00000100ul, "R1 plant974");
+        check(get32(DRAW_FRAME) == 0x00000F10ul, "R1 plantframe");
+        check(get32(DRAW_REC) == 0x00000100ul, "R1 plantrec");
         check(get32(SLOT + 0x0Cu) == 11, "R1 accum");
         check(get32(SLOT + 0x4Eu) == 0xA5A5A5A5ul, "R1 no pack");
         check(get32(SLOT + 0x42u) == 0x5A5A5A5Aul, "R1 no cur");
@@ -899,7 +900,7 @@ int main(void)
         put32(DCUR, 3);
         put32(SLOT + 0x3Eu, DCUR);
         sis_13068(SLOT, &t);
-        check(get32(REQ970) == 0x00000F10ul, "R2 plant970");
+        check(get32(DRAW_FRAME) == 0x00000F10ul, "R2 plantframe");
         check(get32(SLOT + 0x4Eu) == 0x00880094ul, "R2 pack");
         check(get32(SLOT + 0x42u) == 0x00000F10ul, "R2 cur");
         check(get32(SLOT + 0x3Eu) == 0x00000F18ul, "R2 cursor");

@@ -53,10 +53,10 @@
 #define DIS 0x70u
 #define LATCH 0x78u
 #define ROM0 0x600u
-/* sis_recctl's cells, AT THEIR REAL ADDRESSES: the routine reads them
- * out of the map now rather than off a context. Past the region the
- * per-case clear covers, so they are cleared by name. */
-#define TREQ (SIS_PUBREQ_CELLS_ADDR + 4u)
+/* The globals sis_recctl reaches, AT THEIR REAL ADDRESSES: the routine
+ * reads them out of the map now rather than off a context. Past the
+ * region the per-case clear covers, so they are cleared by name. */
+#define TREQ SIS_DRAW_REC_ADDR
 #define TRECC SIS_RECCOUNT_ADDR
 #define TRECT SIS_IDMAP_ADDR
 #define TRECQ SIS_DLIST_ADDR
@@ -72,7 +72,7 @@
 #define MEMSZ 0x2000u
 /* PAST sis_hudrec'S END, because the text walk reaches it at its real
  * address now: $40098C + 24 lands on $4009A4, where the map says the
- * marble records begin. The old bound was SIS_PUBREQ_CELLS_ADDR + $20,
+ * marble records begin. The old bound was the draw globals' base + $20,
  * which stops at $400990 - inside the first HUD record, which ASan
  * caught the moment the fixture staged there. */
 #define IMGSZ (SIS_HUDREC_ADDR + SIS_HUDREC_LEN + 0x10u)

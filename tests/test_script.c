@@ -40,11 +40,11 @@
 #define W452 0x290u
 #define W45A 0x294u
 #define ROM0 0x600u
-/* THE REAL CELLS, because sis_pubreq lost its context and reaches
- * them through SIS_AT. IMGSZ was already sized to SIS_PUBREQ_CELLS_ADDR
- * + 0x20 for exactly this, so only the names had to follow. */
-#define REQ970 SIS_PUBREQ_CELLS_ADDR
-#define REQ974 (SIS_PUBREQ_CELLS_ADDR + 4u)
+/* THE REAL GLOBALS, because sis_pubreq lost its context and reaches
+ * them through SIS_AT. IMGSZ was already sized to span them for
+ * exactly this, so only the names had to follow. */
+#define DRAW_FRAME SIS_DRAW_FRAME_ADDR
+#define DRAW_REC SIS_DRAW_REC_ADDR
 #define H97E SIS_H97E_ADDR
 #define STAB 0x680u
 #define SCRATCH 0x700u
@@ -66,7 +66,7 @@
  * one address and the queue overridden per case; the real cells are
  * distinct, which is the truer arrangement. All four lie past the
  * region fresh() clears, so clear_reccells() below does them. */
-#define RECQ (SIS_PUBREQ_CELLS_ADDR + 4u)
+#define RECQ SIS_DRAW_REC_ADDR
 #define RECT1 SIS_IDMAP_ADDR
 #define RECCNT SIS_RECCOUNT_ADDR
 #define RECU SIS_DLIST_ADDR
@@ -83,7 +83,7 @@
  * of that per case would touch every page the calloc leaves alone on
  * purpose, so the few cells past MEMSZ are cleared by name. */
 #define MEMSZ 0x1E000u
-#define IMGSZ (SIS_PUBREQ_CELLS_ADDR + 0x20u)
+#define IMGSZ (SIS_DRAWN_FRAME_ADDR + 0x20u)
 
 /* Heap image: an out-of-range offset meets an ASan redzone and
  * aborts instead of landing in .bss padding. calloc keeps the
@@ -222,8 +222,8 @@ static void v_op0_flavor1(void)
     check(get16(mem, SLOT + 0x28) == 0x2222u, "v0 a28");
     check(get32(mem, SLOT + 0x46) == 0x00001234u, "v0 t46");
     check(get32(mem, SLOT + 0x3E) == 0x00001234u, "v0 t3e");
-    check(get32(mem, REQ970) == 0x00001234u, "v0 req0");
-    check(get32(mem, REQ974) == SLOT, "v0 req4");
+    check(get32(mem, DRAW_FRAME) == 0x00001234u, "v0 drawframe");
+    check(get32(mem, DRAW_REC) == SLOT, "v0 drawrec");
     check(get16(mem, SLOT + 0x1C) == 0xBE00u, "v0 s1c");
     check(mem[SLOT + 0x1A] == 0, "v0 mode");
     check(get32(mem, SLOT + 0x36) == SCRIPT + 24u, "v0 end");

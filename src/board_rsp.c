@@ -376,8 +376,6 @@ const struct sis_13ee6 board_13ee6 = {
      * base, which would widen a uint8_t* and trip -Wcast-align.
      * Must name the same row as `rowbuf` above. */
     .rowbufp = (uint16_t *)0x400706u,
-    .cur974 = SIS_PUBREQ_CELLS_ADDR + 0x4u,
-    .cur978 = SIS_PUBREQ_CELLS_ADDR + 0x8u,
     .hdr = SIS_LEVEL_DIR_ADDR + 0x14u,
     .bits = SIS_TILE_BITS_ADDR,
     .pens = SIS_TILE_PENS_ADDR,

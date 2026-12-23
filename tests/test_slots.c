@@ -55,8 +55,8 @@
  * is the same thing the extents-and-order pair was doing in the
  * support fixture. */
 #define PT_DISP (SIS_DISPBLOCK_ADDR + 0x16u)
-#define PT_REQ970 SIS_PUBREQ_CELLS_ADDR
-#define PT_REQ974 (SIS_PUBREQ_CELLS_ADDR + 4u)
+#define PT_DRAW_FRAME SIS_DRAW_FRAME_ADDR
+#define PT_DRAW_REC SIS_DRAW_REC_ADDR
 #define PT_H97E SIS_H97E_ADDR
 #define PT_Q SIS_DISPQ_ADDR
 #define PT_QCAP (SIS_DISPQ_ADDR + 7u)
@@ -5964,8 +5964,8 @@ int main(void)
         put16(slot, 0x0C, 100);
         put16(slot, 0x10, 200);
         sis_pubreq(drec);
-        check(get32(mem, PT_REQ970) == 0x900u, "req plant");
-        check(get32(mem, PT_REQ974) == 0x400u, "req self");
+        check(get32(mem, PT_DRAW_FRAME) == 0x900u, "req plant");
+        check(get32(mem, PT_DRAW_REC) == 0x400u, "req self");
         check(get16(mem, (PT_DISP + 0x10u)) == 0, "req nopub");
         check(get32(slot, 0x4E) == 0u, "req noorder");
         /* A -1 sequence bails before anything. */
@@ -5974,7 +5974,7 @@ int main(void)
         put32(slot, 0x3E, 0x908u);
         put16(slot, 0x0C, 100);
         sis_pubreq(drec);
-        check(get32(mem, PT_REQ970) == 0x900u, "req kept");
+        check(get32(mem, PT_DRAW_FRAME) == 0x900u, "req kept");
         check(get16(mem, (PT_DISP + 0x10u)) == 0, "req keptpub");
         /* Sequence mode falls through to publish. */
         memset(slot, 0, 0x100);
@@ -5987,7 +5987,7 @@ int main(void)
         put16(mem, PT_H97E, 400);
         mem[0x400 + 0x1F] = 0;
         sis_pubreq(drec);
-        check(get32(mem, PT_REQ970) == 0x900u, "req replant");
+        check(get32(mem, PT_DRAW_FRAME) == 0x900u, "req replant");
         check(get32(slot, 0x4E) == 0x000EC027Au, "req order");
         check(get32(slot, 0x42) == 0x900u, "req addr");
         /* Other modes skip the request. */
@@ -6001,7 +6001,7 @@ int main(void)
         put16(mem, PT_H97E, 400);
         mem[0x400 + 0x1F] = 0;
         sis_pubreq(drec);
-        check(get32(mem, PT_REQ970) == 0x900u, "req skip");
+        check(get32(mem, PT_DRAW_FRAME) == 0x900u, "req skip");
         check(get32(slot, 0x4E) == 0x000EC027Au, "req skiporder");
         /* Pen flavor with an empty row: the buffer stays. */
         memset(slot, 0, 0x100);

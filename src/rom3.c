@@ -1337,9 +1337,9 @@ __attribute__((section(".rom3_shim"))) void rom3_28dea(void)
  *
  * ITS CELLS WERE ALREADY NAMED, THREE OF FOUR. The queue is sis_dlist
  * at $4003BC - the same list $1A7A8 sorts - and the table is sis_idmap
- * at $1F0E2, its compare table. The request is sis_pubreq_cells +$4,
- * which is $13334's "the slot itself" read here as a record pointer:
- * one cell, two readings, and the map now says so. Only the counter at
+ * at $1F0E2, its compare table. The request is sis_draw_rec, which is
+ * $13334's "the slot itself" read here as a record pointer: one
+ * global, two readings, and the map now says so. Only the counter at
  * $40075C is new.
  *
  * `mem` DID NOT DROP HERE AT FIRST, and the note called it a deliberate

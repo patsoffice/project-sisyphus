@@ -209,9 +209,10 @@ static void base_mem(uint16_t state)
      * MEM_IMAGE_SIZE and so survives base_mem's clear, which is why it
      * is written here on every staging rather than once. */
     put16(mem_image, SIS_LEVEL_ADDR, state);
-    /* sis_recctl's four cells, also past MEM_IMAGE_SIZE and so also
-     * survivors of the clear above. */
-    memset(mem_image + SIS_PUBREQ_CELLS_ADDR, 0, 0x20u);
+    /* The globals sis_recctl reaches, also past MEM_IMAGE_SIZE and so
+     * also survivors of the clear above. The first memset spans all
+     * three draw globals and the slack after them. */
+    memset(mem_image + SIS_DRAW_FRAME_ADDR, 0, 0x20u);
     memset(mem_image + SIS_IDMAP_ADDR, 0, 0x80u);
     mem_image[SIS_RECCOUNT_ADDR] = 0;
     /* THE WHOLE QUEUE AND THE WHOLE OLIST, both past
@@ -983,7 +984,7 @@ static void run_place(int c1, int c2)
 #define N_Q SIS_DLIST_ADDR
 #define N_T1 SIS_IDMAP_ADDR
 #define N_ENTRY 0x3320u
-#define Q_REQ (SIS_PUBREQ_CELLS_ADDR + 4u)
+#define Q_REQ SIS_DRAW_REC_ADDR
 #define Q_CNT SIS_RECCOUNT_ADDR
 
 /* $12DAE fixture map, mirroring tests/models/setup_model.py:

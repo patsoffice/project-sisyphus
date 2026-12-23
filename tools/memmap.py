@@ -173,21 +173,67 @@ CELLS = [
         "it and tools/checksum.py solves the fixups it names.",
     ),
     (
-        "sis_pubreq_cells",
+        "sis_draw_frame",
         0x400970,
-        12,
+        4,
         RAM,
-        "The publish request $13334 leaves for its caller: +$0 the long "
-        "from the slot's +$3E, +$4 the slot itself. $13380 and $13388 "
-        "write them, and they abut, so one cell names both.\n"
-        "+$8 JOINED THEM FOR $12F44, which clears it beside +$4 - and "
-        "only when the record it was handed is the one +$4 names, so a "
-        "port that cleared unconditionally would wipe another record's "
-        "request. The ROM clears +$8 FIRST. Note the asymmetry: +$4 is "
-        "both this request's slot and $12F44's `req`, read as a record "
-        "pointer by one routine and written as a slot by the other, "
-        "which is the same cell either way. What writes +$8 is not "
-        "established here - only that $12F44 clears it.",
+        "THE DRAW REQUEST, and the gate on it. $13334 posts the long "
+        "from the record's +$3E here and $1344C picks it up: its first "
+        "instruction tests it and returns on zero, its last "
+        "clears it. So a null means NO REQUEST rather than a request "
+        "for nothing, and $13334 never posts one - $13344 dereferences "
+        "+$3E and bails on a terminator before writing.\n"
+        "IT IS A POINTER THE READER DEREFERENCES. $13456 and $1347E "
+        "spell `movea.l` then read the two longs a frame record "
+        "carries; it holds the frame, not the pixels.\n"
+        "THREE GLOBAL VARIABLES, NOT A BLOCK, which this entry used to "
+        "model as a 12-byte sis_pubreq_cells. Every access in all five "
+        "routines is absolutely addressed - `movea.l ($400974).l,A1` "
+        "and `tst.l ($400978).l` - where a struct would have loaded the "
+        "base once and used displacements. Atari declared three "
+        "pointer globals next to each other; the adjacency is the "
+        "compiler laying out a declaration order, not a record. Naming "
+        "them one by one is what let every port stop spelling +$4 and "
+        "+$8.\n"
+        "THEY ARE ATARI'S VARIABLES AND NONE IS DECLARED IN OUR C. The "
+        "ports reach all three through SIS_AT because $1344C, $13EE6 "
+        "and $10504 still read them: while any Atari reader remains, "
+        "the address is the contract and a variable of ours would be a "
+        "fourth copy nobody reads. Declaring them needs those three "
+        "ported and a type for what they point AT - both routines "
+        "dereference a two-long frame record that has no struct yet. "
+        "project-sisyphus-vmdr carries that work.",
+    ),
+    (
+        "sis_draw_rec",
+        0x400974,
+        4,
+        RAM,
+        "The drive record the posted frame belongs to. $13388 writes "
+        "it, $1346C and $13FAA read it, and $1344C reaches +$1E, +$1F, "
+        "+$26 and +$28 off it to decide how to blit.\n"
+        "ASYMMETRIC BY DESIGN: $12F44 reads this as a record pointer "
+        "and compares it against the record IT was handed, where "
+        "$13334 writes it as the slot it was handed. One variable, two "
+        "spellings of the same thing. $12F44 clears it only on a "
+        "match, so a port that cleared unconditionally would retract "
+        "another record's request.",
+    ),
+    (
+        "sis_drawn_frame",
+        0x400978,
+        4,
+        RAM,
+        "The frame last actually blitted, which outlives the request. "
+        "$1360A copies sis_draw_frame in here once $1344C has drawn "
+        "it, and $13F9C tests it before $13FB0 dereferences it the "
+        "same way $1344C dereferences the request - so the two hold "
+        "the same kind of pointer at different times, one pending and "
+        "one done.\n"
+        "WHAT WRITES IT WAS 'NOT ESTABLISHED' here until the xrefs "
+        "were read: $1360A writes it, $13F9C and $13FB0 read it, and "
+        "$10564 clears it with the other two. $12F44 clears it FIRST, "
+        "before sis_draw_rec, which the ROM's order makes plain.",
     ),
     (
         "sis_h97e",
@@ -626,7 +672,7 @@ CELLS = [
         "it leaves that window - and $1D06A writes its pen triplets to "
         "the SAME base, three words per quarter-pen from $1D0BC. Two "
         "routines, one buffer, used at different times.\n"
-        "THE LENGTH IS THE GAP to sis_pubreq_cells at $400970, not a "
+        "THE LENGTH IS THE GAP to sis_draw_frame at $400970, not a "
         "measured extent, and it has shrunk twice as cells were named "
         "above it. $1CBC4 masks its index to $7FE, which would reach "
         "far past any of those bounds, so the words actually followed "

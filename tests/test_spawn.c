@@ -202,15 +202,14 @@ static uint32_t scr_len(uint32_t off, int *pub)
  * pair sis_unqueue matches on. */
 #define RC_IDMAP_SLOTS 32u
 
-/* THE PUBLISH-REQUEST BLOCK HAS NO TYPE AND SHOULD. $400970 is three
- * longs - sis_recctl clears +4 and +8 together and matches a record
- * address in +4 - which is a struct nobody has declared, so this test
- * and src/spawn.c both spell the two offsets. Declaring it means
- * touching sis_pubreq and its readers, so it is filed rather than done
- * here; until then these two macros are the only place the numbers
- * appear in this file. */
-#define RC_REQ_REC (SIS_PUBREQ_CELLS_ADDR + 4u)
-#define RC_REQ_AUX (SIS_PUBREQ_CELLS_ADDR + 8u)
+/* THE DRAW REQUEST. This test used to reach it as +4 and +8 off a
+ * 12-byte block, under two macros named for a record field and a
+ * mystery, and the note here said it wanted a struct. It did not need
+ * one: every access in the ROM is absolutely addressed, so these are
+ * three of Atari's global variables and the block was the map's
+ * invention. The map names all three, so the cases below name them too,
+ * and the "aux" long turned out to be sis_drawn_frame - the frame
+ * $1344C last blitted, which sis_recctl clears first. */
 
 /* The image spans the drive array, which is the highest thing these
  * routines touch. calloc leaves it demand-paged, so the four megabytes
@@ -233,9 +232,9 @@ static void rc_reset(void)
 
     memset(RC_REC, 0, sizeof(struct sis_drive_rec));
     memset(rc_entry(), 0, sizeof(struct sis_extent_head));
-    at_put32(SIS_PUBREQ_CELLS_ADDR, 0);
-    at_put32(RC_REQ_REC, 0);
-    at_put32(RC_REQ_AUX, 0);
+    at_put32(SIS_DRAW_FRAME_ADDR, 0);
+    at_put32(SIS_DRAW_REC_ADDR, 0);
+    at_put32(SIS_DRAWN_FRAME_ADDR, 0);
     *SIS_AT(SIS_RECCOUNT_ADDR) = 0;
     memset(rc_queue(), 0xFF, RC_QLEN + 1u);
     for (i = 0; i < RC_IDMAP_SLOTS; i++)
@@ -314,11 +313,11 @@ static void run_recctl(void)
     rc_reset();
     RC_REC->h.status = 1;
     RC_REC->h.mode = 1;
-    at_put32(RC_REQ_REC, SIS_OFF(RC_REC));
-    at_put32(RC_REQ_AUX, 0x5555u);
+    at_put32(SIS_DRAW_REC_ADDR, SIS_OFF(RC_REC));
+    at_put32(SIS_DRAWN_FRAME_ADDR, 0x5555u);
     sis_recctl(RC_REC, 1, NULL);
-    check(at_u32(RC_REQ_REC) == 0u, "sub1 clears its own request");
-    check(at_u32(RC_REQ_AUX) == 0u, "sub1 clears the aux long");
+    check(at_u32(SIS_DRAW_REC_ADDR) == 0u, "sub1 clears its own request");
+    check(at_u32(SIS_DRAWN_FRAME_ADDR) == 0u, "sub1 clears the drawn frame");
     check(RC_REC->h.status == 0 && RC_REC->h.mode == 0, "sub1 idles");
 
     /* A REQUEST NAMING ANOTHER RECORD IS LEFT ALONE, which is what makes
@@ -326,12 +325,12 @@ static void run_recctl(void)
      * a real other address rather than an invented one. */
     rc_reset();
     RC_REC->h.status = 1;
-    at_put32(RC_REQ_REC, SIS_OFF(RC_REC + 1));
-    at_put32(RC_REQ_AUX, 0x5555u);
+    at_put32(SIS_DRAW_REC_ADDR, SIS_OFF(RC_REC + 1));
+    at_put32(SIS_DRAWN_FRAME_ADDR, 0x5555u);
     sis_recctl(RC_REC, 1, NULL);
-    check(at_u32(RC_REQ_REC) == SIS_OFF(RC_REC + 1),
+    check(at_u32(SIS_DRAW_REC_ADDR) == SIS_OFF(RC_REC + 1),
           "sub1 keeps another record's request");
-    check(at_u32(RC_REQ_AUX) == 0x5555u, "sub1 keeps the aux long");
+    check(at_u32(SIS_DRAWN_FRAME_ADDR) == 0x5555u, "sub1 keeps the drawn frame");
 
     /* THE COUNTER DROPS FOR FLAVOR 6 ONLY. Both arms are checked: the
      * old vectors only ever passed 6, so a port that decremented

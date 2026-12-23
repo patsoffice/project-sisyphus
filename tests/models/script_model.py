@@ -139,8 +139,8 @@ class Callee:
             if s32(mem, slot + 0x3E) == -1:
                 return
             if req != REQ_2 or s8(mem, slot + 0x1A) in (2, 1):
-                put32(mem, t["req970"], u32(mem, slot + 0x3E))
-                put32(mem, t["req974"], slot)
+                put32(mem, t["draw_frame"], u32(mem, slot + 0x3E))
+                put32(mem, t["draw_rec"], slot)
                 if req != REQ_2:
                     return
         put16(mem, disp + 0x10, u16(mem, slot + 0x0C))
@@ -548,8 +548,8 @@ W458 = 0x28C
 W452 = 0x290
 W45A = 0x294
 ROM0 = 0x600
-REQ970 = 0x640
-REQ974 = 0x644
+DRAW_FRAME = 0x640
+DRAW_REC = 0x644
 H97E = 0x648
 STAB = 0x680
 SCRATCH = 0x700
@@ -629,8 +629,8 @@ def base_tables():
         "w458": W458,
         "w452": W452,
         "w45a": W45A,
-        "req970": REQ970,
-        "req974": REQ974,
+        "draw_frame": DRAW_FRAME,
+        "draw_rec": DRAW_REC,
         "h97e": H97E,
         "req": RECQ,
         "cnt": RECCNT,
@@ -708,8 +708,8 @@ def w_v0():
     ck("v0 a28", "get16(mem, SLOT + 0x28) == 0x2222u")
     ck("v0 t46", "get32(mem, SLOT + 0x46) == 0x00001234u")
     ck("v0 t3e", "get32(mem, SLOT + 0x3E) == 0x00001234u")
-    ck("v0 req0", "get32(mem, REQ970) == 0x00001234u")
-    ck("v0 req4", f"get32(mem, REQ974) == {hx(SLOT)}")
+    ck("v0 drawframe", "get32(mem, DRAW_FRAME) == 0x00001234u")
+    ck("v0 drawrec", f"get32(mem, DRAW_REC) == {hx(SLOT)}")
     ck("v0 s1c", "get16(mem, SLOT + 0x1C) == 0xBE00u")
     ck("v0 mode", "mem[SLOT + 0x1A] == 0")
     print('    check(nsound == 0, "v0 quiet");')

@@ -80,7 +80,8 @@ extern const struct sis_respawn sis_board_respawn;
 /* BOARD_PUBREQ IS GONE, and its disappearance is the argument for the
  * collapse that removed it. It held the SAME nine addresses as
  * rom3.c's rom3_pubreq, in a different spelling - 0x400970 against
- * SIS_PUBREQ_CELLS_ADDR, 0x1DF18 against SIS_AWARDMAP_ADDR, and so on
+ * what the map then called SIS_PUBREQ_CELLS_ADDR and now calls
+ * SIS_DRAW_FRAME_ADDR, 0x1DF18 against SIS_AWARDMAP_ADDR, and so on
  * for all of them - which is what a context looks like when every
  * member is a fact about the board rather than a caller's choice.
  * src/slots.c names them itself now and sis_pubreq takes only a slot,

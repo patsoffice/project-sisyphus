@@ -3489,8 +3489,11 @@ static const struct sis_emitpen pubreq_emit = {
  * 0x400970 against SIS_PUBREQ_CELLS_ADDR, 0x1DF18 against
  * SIS_AWARDMAP_ADDR, and so on for all of them. */
 #define PUBREQ_DISP (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub))
-#define PUBREQ_REQ970 SIS_PUBREQ_CELLS_ADDR
-#define PUBREQ_REQ974 (SIS_PUBREQ_CELLS_ADDR + 4u)
+/* PUBREQ_REQ970 AND PUBREQ_REQ974 STOOD HERE, named for their
+ * addresses because the map modeled them as one 12-byte block and
+ * there was nothing else to call them. They are two of Atari's global
+ * variables, and the map names them sis_draw_frame and sis_draw_rec,
+ * so the two writes below say what they post. */
 
 void sis_pubreq(struct sis_drive_rec *slot)
 {
@@ -3511,11 +3514,13 @@ void sis_pubreq(struct sis_drive_rec *slot)
         if (req != 2 ||
             (int)(int8_t)slot->h.mode == 2 ||
             (int)(int8_t)slot->h.mode == 1) {
-            at_put32(PUBREQ_REQ970, slot->frame_cur);
-            /* THE SLOT PUBLISHES ITS OWN ADDRESS, which is what SIS_OFF
-             * is for: $1335E stores the A0 it was handed, and a typed
-             * pointer has to go back to the board's long to match. */
-            at_put32(PUBREQ_REQ974, SIS_OFF(slot));
+            at_put32(SIS_DRAW_FRAME_ADDR, slot->frame_cur);
+            /* THE SLOT POSTS ITS OWN ADDRESS, which is what SIS_OFF is
+             * for: $1335E stores the A0 it was handed, and a typed
+             * pointer has to go back to the board's long to match.
+             * sis_recctl compares against this global to decide
+             * whether a request is its record's. */
+            at_put32(SIS_DRAW_REC_ADDR, SIS_OFF(slot));
             if (req != 2)
                 return;
         }

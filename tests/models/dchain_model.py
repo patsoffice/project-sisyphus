@@ -802,8 +802,8 @@ C45A = 0x0E40
 P452 = 0x0E44
 F75E = 0x0E60
 W45C = 0x0E62
-REQ970 = 0x0E64
-REQ974 = 0x0E68
+DRAW_FRAME = 0x0E64
+DRAW_REC = 0x0E68
 PDISP = 0x0D00
 SCRX = 0x0F00
 CUR = 0x0F10
@@ -902,8 +902,8 @@ def pubreq(mem, slot, e):
         if s32(mem, slot + 0x3E) == -1:
             return
         if req != REQ_2 or s8(mem[slot + 0x1A]) in (REQ_1, REQ_2):
-            put32(mem, e["req970"], u32(mem, slot + 0x3E))
-            put32(mem, e["req974"], slot)
+            put32(mem, e["draw_frame"], u32(mem, slot + 0x3E))
+            put32(mem, e["draw_rec"], slot)
             if req != REQ_2:
                 return
     put16(mem, e["disp"] + 0x10, u16(mem, slot + 0x0C))
@@ -984,8 +984,8 @@ def denv():
         "w45c": W45C,
         "disp": PDISP,
         "h97e": H97E,
-        "req970": REQ970,
-        "req974": REQ974,
+        "draw_frame": DRAW_FRAME,
+        "draw_rec": DRAW_REC,
         "ecol": ECOL,
         "erow": EROW,
     }
@@ -1128,8 +1128,8 @@ print("E5", cursor(m, SLOT), c32(u32(m, SLOT + 0x3E)))
 
 
 def dbase(mem):
-    put32(mem, REQ970, 0)
-    put32(mem, REQ974, 0)
+    put32(mem, DRAW_FRAME, 0)
+    put32(mem, DRAW_REC, 0)
     mem[F75E] = 0
     put16(mem, W45C, 0)
     put16(mem, H97E, 0x40)
@@ -1152,8 +1152,8 @@ m[SLOT + 0x20] = 4
 driver(m, SLOT, denv())
 print(
     "R1",
-    c32(u32(m, REQ970)),
-    c32(u32(m, REQ974)),
+    c32(u32(m, DRAW_FRAME)),
+    c32(u32(m, DRAW_REC)),
     c32(u32(m, SLOT + 0x0C)),
     c32(u32(m, SLOT + 0x4E)),
     c32(u32(m, SLOT + 0x42)),
@@ -1171,7 +1171,7 @@ put32(m, SLOT + 0x3E, CUR)
 driver(m, SLOT, denv())
 print(
     "R2",
-    c32(u32(m, REQ970)),
+    c32(u32(m, DRAW_FRAME)),
     c32(u32(m, SLOT + 0x4E)),
     c32(u32(m, SLOT + 0x42)),
     c32(u32(m, SLOT + 0x3E)),

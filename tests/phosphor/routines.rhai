@@ -1423,7 +1423,12 @@ fn routines(AT, LEN) {
            from: +$0C through +$1F, then +$3E through +$51 */
         "before": [[0, 20, 0x0C], [0, 20, 0x3E]],
         "outputs": [[0, 20, 0x3E]],
-        "after": [[AT.sis_pubreq_cells, 4], [AT.sis_pubreq_cells + 4, 4],
+        /* The two globals $13334 posts, each by its own name now that
+           the map carries three rather than one 12-byte block. Both
+           used to be reached off that block's base, the second as
+           base + 4. Spelling the old key here, even in a comment,
+           fails the map's own reader check - which is the point of it. */
+        "after": [[AT.sis_draw_frame, 4], [AT.sis_draw_rec, 4],
                   [AT.sis_dispblock + 0x26, 4]],
         "warmup": 370,
         "answer": false

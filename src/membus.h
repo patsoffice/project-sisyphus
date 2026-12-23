@@ -211,10 +211,10 @@ extern uint8_t *sis_host_image;
 #define SIS_AT(a) (sis_host_image + (a))
 #endif
 
-/* SIS_AT BACKWARDS, for the routines that PUBLISH a record's address
+/* SIS_AT BACKWARDS, for the routines that POST a record's address
  * rather than only reading through it - $13334 stores the slot it was
- * handed into sis_pubreq_cells+$4, and a port taking a typed pointer
- * has to get the board's long back to do that.
+ * handed into sis_draw_rec, and a port taking a typed pointer has to
+ * get the board's long back to do that.
  *
  * On the board it is the same non-arithmetic a pointer parameter
  * already is, so the store compiles to the ROM's own `move.l A0,(abs)`.
