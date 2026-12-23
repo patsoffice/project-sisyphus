@@ -40,6 +40,13 @@ extern const struct sis_sight sis_board_sight;
  * now. See that file for why sharing costs the window nothing. */
 extern const struct sis_respawn sis_board_respawn;
 
+/* $158CC's marble-walk context, which rom3_158cc needs and board.c
+ * dispatches. It was externed inside board.c, which is fine for one
+ * reader and no use to a second; this is where the board objects two
+ * images share are already declared. The object itself sits in
+ * board.c with the rest of the wiring. */
+extern const struct sis_158cc board_158cc;
+
 /* STILL A MACRO, AND IT SHOULD NOT BE - named here so the next reader
  * finds the list rather than the symptom. The pen-init shape is a
  * CONSTANT, so the thing to share is an object, and board_rsp.c

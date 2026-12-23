@@ -590,7 +590,7 @@ ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/spawn.c src/vblank.c src/ma
             src/particles.c \
             src/phys.c src/interp.c src/extents.c \
             src/overlap.c src/respawn.c src/romdata.c src/tile.c src/frame.c src/olist.c \
-            src/text.c src/boardsight.c src/boardrespawn.c \
+            src/text.c src/board.c src/w121b8.c \
             src/dchain.c src/collide.c src/script.c src/rand.c src/bios.c \
             src/scriptdata.c
 # src/biosabi.S comes with it: bios.c's staged services call

@@ -346,6 +346,8 @@ static int w175c8_at(uint8_t *img, uint32_t off,
  * test_slots.c says outright. A `memset(d, 0, sizeof *d)` no longer
  * clears these fields, so base_collide clears them itself. */
 static struct sis_respawn fx_rsp;
+/* The shell's sight closure, which is a POINTER now. */
+static struct sis_sight fx_sgt;
 
 static void base_collide(struct sis_rsp_fwd *t)
 {
@@ -535,7 +537,10 @@ static void base_121b8w(struct sis_121b8 *d)
      * all along, which is why nothing moves here. */
     /* d->ori went with sis_orient's context: the routine reads its
      * tables and the level word out of the map now. */
-    memset(&d->sgt, 0, sizeof d->sgt);
+    /* A POINTER NOW, so the fixture points it at its own zeroed sight
+     * rather than memsetting an embedded copy. See collide.h. */
+    memset(&fx_sgt, 0, sizeof fx_sgt);
+    d->sgt = &fx_sgt;
     memset(&fx_rsp.req, 0, sizeof fx_rsp.req);
     fx_rsp.req.state = RSTATE;
     fx_rsp.req.flags = SFLAG;

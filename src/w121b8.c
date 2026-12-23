@@ -276,7 +276,7 @@ void sis_121b8(uint32_t slot, const struct sis_121b8 *d)
      * shell's own copy was updated by nothing and read by nothing.
      * struct sis_sstate is gone and sis_gate keeps the state in the
      * two RAM cells the ROM uses. */
-    sis_gate((struct sis_rec_head *)(void *)(SIS_AT(slot)), primary, &d->sgt);
+    sis_gate((struct sis_rec_head *)(void *)(SIS_AT(slot)), primary, d->sgt);
     sis_tilt(hd);
     if (at_b(slot + 0x36u) == 0) {
         int mc = shell_mode(at_b(slot + 0x58u));

@@ -264,7 +264,14 @@ struct sis_121b8 {
      * having been $15BD0's own player base and count word. */
     /* No `spn`: sis_spawnrec takes the type and the index and
      * nothing else - see slots.h. */
-    struct sis_sight sgt;
+    /* BY POINTER, NOT BY VALUE, and board.c is why: a by-value member
+     * cannot be initialized from sis_board_sight at file scope, C
+     * requiring a constant expression there, so a second closure would
+     * have had to spell all twenty addresses again. This is the cascade
+     * board.h already records for sis_board_sight and
+     * sis_board_respawn - one object, taken by pointer, a correction to
+     * it reaching every reader. sis_gate takes it this way anyway. */
+    const struct sis_sight *sgt;
     /* `sst` was here and w121b8.c copied it into a local, handed the
      * local to sis_gate and discarded it - updated by nothing, read by
      * nothing. struct sis_sstate is gone; see src/phys.h. */

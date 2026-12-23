@@ -15,6 +15,10 @@
 #include "frame.h"
 #include "records.h"
 #include "spawn.h"   /* struct sis_plantrec */
+#include "collide.h"
+#include "phys.h"
+#include "respawn.h"
+#include "tile.h"
 
 /* THE FRAME PACER'S TWO CELLS ARE THE BOARD'S, NOT OURS. $28DEA,
  * which sis_frame_wait models, is five instructions:
@@ -744,7 +748,6 @@ struct sis_13068_decline sis_board_drive_declined;
  * and .text_a has ~174 bytes free, while board_rsp.c falls into
  * .text_c through the catch-all. */
 extern const struct sis_19baa board_19baa;
-extern const struct sis_158cc board_158cc;
 extern const struct sis_foetick board_foetick;
 extern const struct sis_251de board_251de;
 extern const struct sis_13ee6 board_13ee6;
@@ -771,7 +774,7 @@ static const struct sis_10fce board_frame = {
     .heart = B_HEART,
     .pend = &sis_board_pending,
     /* No `.text`: sis_189e2 wires nothing now. */
-    .marb = &board_158cc, /* $158CC, wired; its shell is declined */
+    .marb = &board_158cc, /* $158CC, wired, shell and all */
     .pub = &board_19baa, /* $19BAA, wired: flag word stays 1 */
 
     .helper = &board_helper,
@@ -1419,3 +1422,835 @@ void sis_board_boot(void)
      * context is used straight out of ROM. */
     sis_1464a(&board_cold);
 }
+
+/* ================= was board_rsp.c =================
+ *
+ * Sisyphus $19BAA board context: the publish worker's closure.
+ * This is the first Track A wiring: $19BAA needs only the flag
+ * word, the gate byte, the low-bits long, the ten stride-$38
+ * records, the 19a40/1bb08/19e42 contexts, a full sis_respawn,
+ * the unqueue tables, and the rand cell. Every address below was
+ * read off the disassembly at the cited instruction, or off an
+ * existing differential where cited. Fields the ROM sources from
+ * a RAM cell that is constant in the reachable set carry the
+ * reachable value with the writer analysis; fields no reachable
+ * path reads are marked UNCONFIRMED for a future widening.
+ * Reachable-set facts the notes rely on, MEASURED ON OUR IMAGE
+ * rather than reasoned from the ROM's flow. After 400 frames of
+ * check-ourboot: ($400394) is 0, ($400474) is 0, w($40045C) is
+ * 0. That keeps $19BAA on its early return (`!= 4`) and every
+ * marble slot at status 0, so no sight, ground, or script
+ * interior runs here.
+ * The distinction matters and this note had it wrong once. The
+ * ROM reaches $400394 = 1 through $117B2's prologue at $117F0,
+ * but OUR cartridge never runs that prologue: main.c calls
+ * sis_board_boot, which is $1464A and not $117B2. Reading the
+ * cell out of the running board is the only claim worth making
+ * here; the conclusion happens to survive either way, because
+ * neither 0 nor 1 is 4, but the next one may not.
+ * Placement: board.c lives in .text_a with ~174 bytes free, and
+ * this closure is near a kilobyte, so it lives here. This TU
+ * falls into .text_c through the catch-all, which has room.
+ */
+
+const struct sis_19baa board_19baa = {
+    .lvl = SIS_LEVEL_ADDR, /* $19BB0 gates the whole worker on 4 */
+    .gate762 = SIS_PLANTER_GATE_ADDR, /* $19BBA planter gate byte */
+    .lo10 = SIS_RAM_010_ADDR, /* $19BC2 low-bits long, & 7 */
+    /* No `.rec` here or in `.a40`: $19BD4 and $19A48 both named the ten
+     * stride-$38 records at $4019F8, and the walks reach them. */
+    .a40 = {
+        /* $19E4A, $19E50 and $19E70's three cells are gone: the
+         * display pair and the scroll reference, reached absolutely. */
+        .e42 = {.sight = &sis_board_sight},
+        /* `.spawn` STOOD HERE with five addresses, three of them
+         * $18E6C's own operands and two bounds it computes. */
+        .dis = SIS_SND_DISABLE_ADDR, /* $158AC disable word */
+        /* Board-owned stand-in; ROM calls $23C directly. */
+        .latch = SIS_SND_LATCH_ADDR,
+        .pairs = 0x244F6u, /* $19A52 pair table, 5 pairs */
+        .box = SIS_EXTAB_T0F_ADDR, /* $19AAC record-pointer table */
+        .snd = 0x24500u, /* $19B76 class sound table */
+    },
+    /* `.pub` STOOD HERE, a struct sis_1bb08 of $400690, $400692 and
+     * the quantize base. sis_1bb08 names all three itself - they are
+     * instruction literals at $1BB10, $1BB1A and inside $1BB50 - so
+     * the base the publish family counted from $16 into the support block
+     * is nobody's to supply any more. */
+    .ground = &sis_board_respawn,
+    .e42 = {.sight = &sis_board_sight},
+    .unq = SIS_DLIST_ADDR, /* $18F52 */
+    .unt1 = SIS_IDMAP_ADDR, /* $18F70 */
+    .randcell = SIS_RNG_ADDR, /* $13AA2/$13AC2 */
+};
+
+/* ---- $158CC's marble walk ---- */
+
+/* `sis_board_marb_sst` STOOD HERE, in .bss, holding the sight scan's
+ * two pieces of state for the dispatcher. The ROM holds them in RAM at
+ * $40074E and $400988 and sis_sight writes both; this object was the
+ * port's parallel copy, and its comment claiming the ROM "threads the
+ * same pair through its own registers" was the mistake - $264BA and
+ * $264C0 load the two CELLS' addresses. */
+
+/* THE $121B8 SHELL, WIRED. It was `.shell = NULL` and the decline was
+ * documented as free; the effects oracle says otherwise. With it
+ * declined, substituting $158CC reported 92 bytes the ROM writes and we
+ * do not - every one `our=-` rather than a different value - being the
+ * whole of $400666 to $4006A7, then $40074E..$400751, $400988..$40098B
+ * and the live record's deep fields. That is $121B8's output, so a
+ * live marble was taking `t->declined` where the ROM calls the shell.
+ *
+ * TEN FIELDS, NOT THIRTY-THREE, which is what made this doable at all.
+ * The struct still declares more, but w121b8.c reads only t.rsp, w29,
+ * txt, sgt, ba3ba, hud98c, state390 and the two snapshot addresses -
+ * every other member was retired as its routine learned to reach its
+ * own cells, and the comments in collide.h record each one.
+ *
+ * TWO OF THOSE TEN STOPPED BEING FIELDS TODAY. `g69a` and `g69c` are
+ * used at w121b8.c:79 as ADDRESSES handed to at_put16, and they are
+ * $40069A and $40069C, which the map now names sis_prev_tile_x and
+ * sis_prev_tile_y. They are spelled as those cells here rather than as
+ * bare literals.
+ *
+ * `txt` IS LEFT ZERO AND THAT IS NOT A DECLINE. sis_text is called at
+ * w121b8.c:160 inside `if (primary)`, and primary is provably 0 for
+ * every record this context walks: shell_primary compares the slot
+ * against the player bases and the two marble records at $4009A4 and
+ * $400A20 are never either. The same guard covers sis_caught,
+ * sis_acidhit, sis_gatehit, sis_snatch, sis_holes and sis_orient. A
+ * PLAYER-side shell would have to fill it, and this one cannot reach
+ * it. Declining a whole sub-struct on that reasoning is what hid the
+ * velfold bug below, so: if `primary` is ever nonzero here, this field
+ * is the first thing to look at.
+ */
+static const struct sis_121b8 board_marble_shell = {
+    .t = {.rsp = &sis_board_respawn},
+    .randst = SIS_RNG_ADDR,          /* $4003A6 */
+    /* $29CCE's walk shares the one respawn table. Its `script` is
+     * sis_script's own context and stays zero for the same reason
+     * `txt` does: the paths that read it are primary-gated. */
+    .w29 = {.t = {.rsp = &sis_board_respawn}},
+    .g69a = SIS_PREV_TILE_X_ADDR,    /* $40069A, w121b8.c:79 */
+    .g69c = SIS_PREV_TILE_Y_ADDR,    /* $40069C, w121b8.c:80 */
+    .state390 = SIS_MASTER_ADDR,     /* $400390, read under primary */
+    .ba3ba = SIS_RAM_3BA_ADDR,       /* $4003BA */
+    .hud98c = SIS_HUDREC_ADDR,       /* $40098C */
+    .sgt = &sis_board_sight
+};
+
+/* The witness for the one field this context cannot serve.
+ * See struct sis_121b8_decline. */
+struct sis_121b8_decline sis_board_shell_declined;
+
+/* $158CC walks TWO stride-$7C records at $4009A4 and hands each
+ * to the dispatcher. Both the base and the stride are the ROM's
+ * own, read off $158CE as `move.l #$004009A4,D3` and confirmed
+ * a second way: stepping the real board through $158CC with
+ * tests/phosphor/harvest.rhai names $4009A4 and nothing else in
+ * that frame.
+ *
+ * WHAT THE DISPATCHER NEEDS DEPENDS ON THE RECORD. $158F6 tests
+ * +0x18 first and returns on 0, so a dead table reaches none of
+ * the fields below. A +0x18 of 2 takes the respawn path, which
+ * is `rsp` and `sight`; anything else live takes the mover and
+ * then the $121B8 shell.
+ *
+ * THE RECORDS GO LIVE, AND THE NOTE THAT STOOD HERE SAID THEY DO
+ * NOT. It read "in every state this board dispatches the two
+ * records are 0: measured, not argued - $4009A4 +0x18 reads 0
+ * after 2606 frames". That address is RECORD 0 only, and it goes
+ * live at frame 2619, thirteen frames after the reading. Record
+ * 1's status at $400A38 was already 1 at frame 2606. One address
+ * was generalized to "the two records", which is how a declined
+ * shell and a set of UNEXERCISED deep fields got their warrant.
+ *
+ * Watches on both status bytes over frames 0 to 6000 of plain
+ * attract: record 1 is live 2032 to 2651 and again from 5127,
+ * record 0 is live 2619 to 3469 and again from 5714, and around
+ * frames 2619 to 2651 BOTH are live. A breakpoint on $01598C,
+ * the `jsr $121B8` inside $158F6, stops in frame 2621 with A2 at
+ * $4009A4 and that record reading status 1, mode $20 and +$6C
+ * $FFFF: the fall-through path, which is the shell.
+ *
+ * SO `.shell` BEING NULL WAS A REAL GAP, and it is wired now:
+ * board_marble_shell above, whose own note records the 92 bytes
+ * the effects oracle reported while it was declined. Ten fields
+ * carried it, not the thirty-three the struct declares.
+ *
+ * `rsp` and `sight` are not re-derived: they are the same
+ * closure board_19baa already carries, so one transcription
+ * serves both and a correction to either reaches both. */
+const struct sis_158cc board_158cc = {
+    /* No `.marb`: $158CE's $4009A4 is sis_marbrec, and the walk reaches
+     * its two records rather than being handed the base. */
+    .mv = {
+        .wbase = SIS_SLOTS_ADDR,  /* $18444 walks the PLAYER slots */
+        /* A VALUE where the ROM reads w($400396). The struct
+         * takes a count rather than a cell, so a one-player
+         * game walks one extra record here; that record is dead
+         * at +0x18 and the scan skips it, so the answer is the
+         * same and only the trip count differs. */
+        .nslots = 2,
+        .cslots = 2,
+        /* The $261D4 rescale curve, the $2861C accum bit and the
+         * slot-identity flag were spelled here - the first two as
+         * literal addresses. sis_dampen reads both out of the map now
+         * and makes the identity test itself, and it computes the same
+         * 0 this wiring asserted: marble slots never equal a player
+         * base, so the ROM's test never fires for the slots this
+         * mover walks. */
+    },
+    .rsp = board_19baa.ground,
+    .shell = &board_marble_shell,
+    /* The object, not a reach into another context's innards: this
+     * used to borrow board_19baa.a40.e42's embedded copy because the
+     * macro left no object to name. */
+    .sight = &sis_board_sight,
+    .declined = &sis_board_shell_declined
+};
+
+/* ---- $1493C's foe walk ---- */
+
+/* `sis_board_foe_declined` STOOD HERE - the witness for the fold mode
+ * 2 would run, kept separate from the marble one so a decline named
+ * which walk reached it. Nothing declines that fold any more; see the
+ * note on board_foestep below. */
+
+/* $1493C ticks the four stride-$60 slots at $401302 in order,
+ * and owns nothing else: the count and the stride are the
+ * ROM's. Harvesting $1493C with one live foe is 9275 steps and
+ * names $401302 along with the player table, the count word,
+ * the two publish cells and the scroll reference - the set
+ * below, minus the paths that fixture did not take.
+ *
+ * SAME SPLIT AS THE MARBLE WALK. sis_foetick returns on a
+ * +0x18 of 0 before it reads anything, and all four slots are 0
+ * in every state this board dispatches: measured, $401302 +0x18
+ * through +0x1C2 +0x18 all read 0 after 500 frames. So the
+ * fields below are transcribed and unexercised, and the one
+ * that would cost a whole sis_121b8 is declined.
+ *
+ * The respawn and the sight are board_19baa's again. `tab`,
+ * `savex` and `savey` are the three fields no harvest reached,
+ * so they carry what the header records and are the first
+ * things to re-read if this walk ever goes live. */
+/* $150D0's packer: the sight tables, and nothing else. The three
+ * harvested cells - $400690, $400692, $40097E - are the display pair
+ * and the scroll reference, which dchain_pkpack reaches absolutely now
+ * along with the five other ports that build the same pack. */
+static const struct sis_150d0 board_foepack = {
+    .sight = &sis_board_sight
+};
+
+/* $25E7C's FOLD NEEDS NO WIRING AT ALL NOW, and the history is worth
+ * keeping because it is the clearest case in this file of a context
+ * costing more than it carried.
+ *
+ * `.d` WAS A WHOLE struct sis_121b8 - 33 fields with an embedded
+ * sis_t6g and sis_proxwalk - and sis_velfold read exactly ONE of them,
+ * `eef8`. $1EEF8 is referenced at $25EE4 and $25EF6, both inside
+ * FUN_00025e7c, and the map already carried it as the rescale curve
+ * because $261BC reads the same table. Everything else in that
+ * routine is arithmetic on the record.
+ *
+ * BECAUSE IT COST A WHOLE sis_121b8 IT WAS DECLINED, AND DECLINING IT
+ * WAS A REAL BUG. $14E92's catch scan copies the marble's own
+ * velocity into a foe and sets mode 2, so the next tick ran foe_step,
+ * skipped this fold, and left the foe carrying undamped marble
+ * velocity: Marble Munchers flew. It cost the $14966 substitution a
+ * revert (212e44a) before the field was looked at.
+ *
+ * SO THE DECLINE WAS NEVER A TIDY GAP - it was 32 unread fields
+ * hiding one that mattered. The routine takes a record and a mode
+ * now; there is no pointer to wire, nothing optional, and nothing to
+ * count. */
+const struct sis_foestep board_foestep = {
+    .slots = SIS_SLOTS_ADDR, /* harvest: the player table */
+    .count = SIS_NSLOTS_ADDR, /* harvest */
+    .avail = SIS_NSLOTS_ADDR + 0x1u, /* the byte beside it */
+    .foes = SIS_ACTORREC_ADDR,  /* harvest, and $1493C's own literal */
+    .sdis = SIS_SND_DISABLE_ADDR,  /* $158B0 disable word */
+    .slatch = SIS_SND_LATCH_ADDR, /* stand-in */
+    .lvl = SIS_LEVEL_ADDR,
+    .none = 0u,         /* sis_waynear ignores it */
+    .rsp = board_19baa.ground
+    /* `.d` AND `.declined` STOOD HERE. See the note above: the one
+     * field of thirty-three that mattered was $1EEF8, and sis_velfold
+     * reaches it itself now, so there is no pointer to wire and no
+     * decline to count. */
+};
+
+const struct sis_foetick board_foetick = {
+    .step = &board_foestep,
+    .tab = SIS_FOEHOP_ADDR,   /* UNCONFIRMED by harvest: the chase path */
+    .savex = SIS_SAVE_X_ADDR, /* UNCONFIRMED: same path */
+    .savey = SIS_SAVE_Y_ADDR, /* UNCONFIRMED: same path */
+    .pack = &board_foepack
+};
+
+/* ---- $251DE's player supervisor ---- */
+
+/* The witness for the respawn it cannot perform. */
+struct sis_251de_calls sis_board_251de_calls;
+
+/* $1BBAA's guard leaf, every field read off its own
+ * instructions. The harvest stops at $1BBC6 because the armed
+ * flag is clear on a cold board, so only `state`, `classes`,
+ * `flag` and `base` show up there; the other three come from
+ * the listing. */
+
+/* $251DE walks the player slots once a frame. Its guard leaf
+ * runs unconditionally, so THAT part is exercised on this board
+ * every frame rather than merely transcribed - the first wiring
+ * here of which that is true.
+ *
+ * The respawn is a different matter. It needs a live slot whose
+ * +0x20 word clears a threshold the level also gates, and the
+ * slots are dead here, so `land` is null and the respawn is
+ * declined and counted. `rsp` is board_19baa's again and is
+ * only read from inside that declined path, so it rides along
+ * costing nothing.
+ *
+ * Harvested with both slots dead, which is this board's state:
+ * 599 steps, no exceptions, naming $400018, $400394, $400396
+ * and $40076C with $1BBAA and $24AAE. A harvest with a LIVE
+ * slot is worthless here and worth saying so - it reaches
+ * $253EC, which is unported, and from there the whole frame;
+ * that run blew its 300000 step budget and took an exception,
+ * and its address list was the machine's, not this routine's.
+ *
+ * The award tables are the ones board_19baa's kill block
+ * already names. */
+const struct sis_251de board_251de = {
+    .slots = SIS_SLOTS_ADDR,   /* harvest */
+    .nplay = SIS_NSLOTS_ADDR,   /* harvest */
+    .level = SIS_LEVEL_ADDR,   /* harvest */
+    .state = SIS_MASTER_ADDR,   /* $253A6, the game-over word */
+    .scrollx = SIS_RESPAWN_X_ADDR, /* $252AA */
+    .scrolly = SIS_RESPAWN_Y_ADDR, /* $252B8 */
+    /* LITERALS ON PURPOSE: these two are pub.tile_x and pub.tile_y of
+     * the support block, but wirecheck proves a field by finding its value
+     * in the ROM's instruction stream and cannot resolve an
+     * expression with a call in it, so naming them here would trade a
+     * cross-check against $252CE and $252C8 for a label. */
+    .g696 = SIS_TILE_X_ADDR, /* pub.tile_x */          /* $252CE  pub.tile_x */
+    .g698 = SIS_TILE_Y_ADDR, /* pub.tile_y */          /* $252C8  pub.tile_y */
+    .f472 = SIS_RESPAWN_ATTR_ADDR,    /* $252E8 */
+    .snd_dis = SIS_SND_DISABLE_ADDR,
+    .snd_latch = SIS_SND_LATCH_ADDR,
+    .accflag = SIS_SCORE_REQUEST_ADDR, /* $2861C, as the kill block has it */
+    .awtab2 = SIS_AWARDDELTA_ADDR,   /* $285C2 award deltas */
+    .awtab3 = SIS_AWARDLONG_ADDR,   /* $285DE award longs */
+    /* .arm is gone with board_arm: sis_1bbaa names its seven cells
+     * itself now, so sis_251de has nothing to hand it. */
+    .land = NULL,         /* declined; the slots are dead */
+    .rsp = board_19baa.ground,
+    .calls = &sis_board_251de_calls
+};
+
+/* The witness for the half this board cannot serve. */
+struct sis_13ee6_calls sis_board_scroll_calls;
+
+/* $1A668's two lookup tables, both read straight off the running
+ * ROM rather than the listing: break on the decoder in attract
+ * flow, and after the two LEAs at $1A678 and $1A67E the register
+ * file holds A0=$2499A and A5=$249DA.
+ *
+ * They are NOT arguments. The caller pushes three longs - the
+ * destination, the bit stream and the pen base - and the stack
+ * past those holds the caller's own locals, which is what makes
+ * them look like a fourth and fifth argument from the frame.
+ *
+ * The spans agree with how our decoder indexes them: `(code >> 4)
+ * & 0x3E` reaches 62 so tA is 32 words, `(code >> 9) & 0x0E`
+ * reaches 14 so tB is 8, and $2499A + $40 lands exactly on
+ * $249DA, the two being adjacent.
+ *
+ * Both are inside the $1D35F-$251DD run tools/extents.py cuts, so
+ * our image already carries them, byte-identical to the real ROM
+ * at both addresses - which is incidentally the one check that
+ * the run was cut at the right offset. The linker only asserts
+ * its size, and a cut a byte off would shift every table inside
+ * it in silence.
+ *
+ * tB's last four words read as ASCII - the self-test's "Game
+ * Difficulty" string begins inside the 16 bytes - so the high
+ * half of that mask is either unreachable or the table is
+ * shorter than the mask implies. Nothing here reaches it; a
+ * caller that does wants that settled first. */
+static const struct sis_tilemem board_tiles = {
+    .tA = (const uint8_t *)0x02499Au,
+    .tB = (const uint8_t *)0x0249DAu
+};
+
+/* $2FFB8's bank word, the pair the paint half brackets itself
+ * with. The window read is discarded; only the table matters. */
+static const struct sis_accessword board_scrollbank = {
+    .window = SIS_SLAP_WINDOW,
+    .table = SIS_SLAP_TABLE
+};
+
+/* $13EE6, the scroll driver. Every address here is one
+ * diff_13ee6 stages against the real ROM across nine vectors, so
+ * the set is pinned harder than a harvest would pin it: a wrong
+ * cell would have shown up as a disagreement there first.
+ *
+ * `trans` is null and counted: the transition wants a whole
+ * $144E4, six sub-contexts with the placers and the seeder among
+ * them, which is not a wiring question. `tiles` is wired, so the
+ * decode runs for real on this board.
+ *
+ * AND THE DECLINED `trans` IS REACHED, CONSTANTLY, which is what makes
+ * $13EE6 unsubstitutable rather than merely expensive. $14460 is the
+ * `jsr $144E4` inside it - the `move.w d5,$400000` right after it is
+ * machine.c's `wr_w(mem, t->scroll, d5)` - and the census enters it
+ * 404 times from frame 532, against $13EE6's own 611 entries. Two
+ * calls in three take the transition. wirecheck lists this decline
+ * among its nine and says "confirm it before trusting it either way";
+ * the summary's "(0 reachable)" means none PROVEN reachable by the
+ * static walk, not none reachable. This is the measurement.
+ *
+ * THE RAMP IS REAL DATA AND IT IS IN OUR IMAGE. $1F1CA falls
+ * inside the $1D35F-$251DD run tools/extents.py cuts and
+ * cartdata.S .incbin's, so the linked ROM carries the ROM's own
+ * bytes there: steps 1, 2 and 4, then 72, 168, 16 and 48.
+ * Checked with objdump against the link, not assumed from the
+ * section layout.
+ *
+ * It goes unconsulted on this board all the same, for a reason
+ * one level earlier: the slot scan finds nothing live, so the
+ * accumulator holds its seed and an unarmed frame returns before
+ * any step is picked.
+ *
+ * The paint half runs whenever `rowreq` asks, decodes a row
+ * through those tables and blits it, which is why ourboot plants
+ * a request rather than reading a counter: with the decode wired
+ * there is no decline left to count. */
+const struct sis_13ee6 board_13ee6 = {
+    .step = SIS_RAM_006_ADDR + 0x4u,
+    .dir = 0x400004u,
+    .pendw = 0x40000Cu,
+    .scroll = 0x400000u,
+    .total = 0x40097Cu,
+    .h97e = SIS_H97E_ADDR, /* the same cell as `total`, by design */
+    .gate = SIS_RAM_010_ADDR,
+    .armed = SIS_RAM_006_ADDR + 0x2u,
+    .rowreq = SIS_RAM_006_ADDR,
+    .state = SIS_LEVEL_ADDR,
+    .nplay = SIS_NSLOTS_ADDR,
+    .slots = SIS_SLOTS_ADDR,
+    .pib = SIS_LVLREC_ADDR,
+    .tab = 0x01F1CAu,
+    .rowbuf = 0x400706u,
+    /* An integer-to-pointer cast rather than one off the byte
+     * base, which would widen a uint8_t* and trip -Wcast-align.
+     * Must name the same row as `rowbuf` above. */
+    .rowbufp = (uint16_t *)0x400706u,
+    .hdr = SIS_LEVEL_DIR_ADDR + 0x14u,
+    .bits = SIS_TILE_BITS_ADDR,
+    .pens = SIS_TILE_PENS_ADDR,
+    .vram = SIS_PLAYFIELD_ADDR,
+    .bank = &board_scrollbank,
+    .tiles = &board_tiles,
+    .trans = NULL,
+    .calls = &sis_board_scroll_calls
+};
+
+/* ---- the display-list builder's tables ---- */
+
+/* $26F3E's table set, every address verified rather than inferred
+ * from its field name. Two methods, because neither alone was
+ * enough.
+ *
+ * A HARVEST ONLY SEES WHAT EXECUTES. Four runs - attract, deep
+ * attract, coined, and the trackball program - agreed on the same
+ * ten addresses and no more: the queue never held more than four
+ * live entries and only record types 1 and $2C ever appeared, so
+ * the per-entry switch's own tables were never touched. The
+ * harvest is what confirms $4003B0, $400A9C, $4003AE, $4003BC and
+ * $4003DB; it is not what found the rest.
+ *
+ * A STATIC SWEEP SEES THE OPERANDS. Disassembling $26F3E through
+ * $2822E and collecting every absolute operand finds the tables
+ * whether or not their path runs, which is where $40044A, $40044E,
+ * $400452, $40098C and the seven box tables come from. The sweep
+ * steps two bytes at a time rather than by instruction, since the
+ * disassembler reports no lengths, so it over-produces and each
+ * hit was matched to the field that reads it.
+ *
+ * t1658 IS $401658 AND THE NAME NEARLY MISLED ME. $27E86 loads
+ * $401650, adds the record index, then `lea $C(A1),A5` and reads
+ * words at A5+0 and A5+2, adding $18 and $10. display.c reads
+ * row+4 and row+6 and adds the same $18 and $10, so row+4 is
+ * $401650 + idx*$10 + $C and row itself is eight past the base.
+ * The $C in the instruction is the same cell reached from four
+ * bytes further in, not a different offset.
+ *
+ * NOT YET ATTACHED TO ANYTHING, and here is what is left.
+ *
+ * $26F3E TAKES NO ARGUMENTS. $28CDC and $28CE8 are a bare `jsr
+ * $26F3E` with nothing pushed, so every one of our seven
+ * parameters - list, count, opt_ae, ext, pages - is an address the
+ * ROM sources internally and our signature merely lifts out. An
+ * earlier read of this took the stack under a $26F3E entry for an
+ * argument frame and came away with $A03FFE for `list`; that was
+ * residue, not arguments, and it is wrong.
+ *
+ * `list` IS THE QUEUE. $26F58 loads #$4003BC and walks it to the
+ * $4003DB bound, and sis_sort_by permutes the same bytes, so
+ * olist's `queue` and sis_build's `list` name one 32-byte table
+ * with two readers - the same shape as $40098C having three.
+ *
+ * `count` IS $400406, settled by reading the emitter. $26F46
+ * loads A4 with $1A8D2 and $27ECA calls through it, so $1A8D2 is
+ * the emitter; $1A8FE reads $400406 as a WORD into D7, $1A9A0
+ * bumps D7 once per emitted triplet, and $1A9C0 stores it back.
+ * It is not an absolute operand in $26F3E because the cell belongs
+ * to the callee. The earlier $4003B2/$4003B4 guess, from registers
+ * at one natural entry, was wrong.
+ *
+ * sis_ext_tables WAS LISTED HERE AS OPEN, "differently: its fields are
+ * arrays of pointers, not addresses, so wiring it needs a decision
+ * about casting the ROM's long-tables directly rather than another
+ * address hunt." It needed neither. All nine are instruction operands
+ * in $1B12A and the struct is gone; sis_extents reads them itself.
+ *
+ * These are exported rather than static so the verified half is in
+ * the build and not in a scratch file. */
+
+/* The builder's page cursors. UNINITIALIZED ON PURPOSE, and the
+ * first version of this was wrong in three ways worth recording so
+ * the mistake is not made again.
+ *
+ * $4003F6, $4003FA, $4003FE and $400402 are not buffers, they are
+ * POINTER CELLS. $1A8D6 reads them with `moveal $4003fa,%a1` - the
+ * long AT the cell, not the cell - and $1A9A8 stores the advanced
+ * cursors back. Wiring the cell addresses as the pointers, which
+ * is what the field names invite, would have the emitter writing
+ * sprite words over the four cursors themselves.
+ *
+ * THEY ARE PER-FRAME STATE, NOT CONSTANTS. $27028 and four
+ * siblings inside $26F3E write them from the page select, and
+ * measured on the board at frame 400 they hold $A0220E, $A0228E,
+ * $A0230E and $A0238C - video RAM, one page base plus an offset,
+ * from the four bases $A02000/$A02080/$A02100/$A02180 the sweep
+ * found in the same routine.
+ *
+ * AND THE STRUCT IS MUTABLE, which is why sis_28ca6's field is not
+ * const. sis_build reads the four cursors into its emitter and
+ * fills SIS_BUILD_INDEX_WORDS entries through `ix`. An initialized
+ * global here overflows CART by exactly its twenty bytes because
+ * .data has no region, so it lives in .bss uninitialized.
+ *
+ * THE PAGE SELECT THAT FILLS IT, read off $26FC6 through $2704E:
+ *
+ *     d3 = ((opt_ae ^ 8) & 8) << 5        0 or $100
+ *     f6 = $A02000 + d3 * 2
+ *     fa = $A02080 + d3 * 2
+ *     fe = $A02100 + d3 * 2
+ *     ix = $A02180 + d3 * 2 - 2           $2704C subtracts the 2
+ *     count cell cleared                  $27054, `clrw A3@`
+ *
+ * The ROM re-reads $4003B0 for this rather than keeping the word
+ * it just wrote, which display.c already notes at the publish.
+ * Checked against the board at frame 400, where the count was 7
+ * and so every cursor had advanced $E: $A0220E, $A0228E, $A0230E
+ * and $A0238C, which is the formula plus that advance to the byte.
+ *
+ * AND THE PORT ALREADY DOES THE SELECT - it is an INDEX, not an
+ * offset. display.c picks `&pg[((opt_ae ^ 8) & 8) != 0]`, so the
+ * two pages the ROM reaches by adding 0 or $200 are two array
+ * elements here, and the whole thing is static after all. Bit 3
+ * SET selects page 0 and clear selects page 1, which is why the
+ * board measured at $A022xx: page 1 was live that frame.
+ *
+ * Each element is the four cursors the ROM writes plus the index
+ * buffer. `ix` is A0's value at the $26FF8 fill, the buffer base;
+ * `ib` is the $400402 cell, which $2704C stores two back from that
+ * base and $1A8F8 loads into A4. The two-back is the ROM's and
+ * diff_26f3e pins it. */
+const struct sis_bpage board_bpage[2] = {
+    /* Page 0: option bit 3 set, so the bases unshifted. */
+    {.f6 = (uint16_t *)0xA02000u,
+     .fa = (uint16_t *)0xA02080u,
+     .fe = (uint16_t *)0xA02100u,
+     .ix = (int16_t *)0xA02180u,
+     .ib = (int16_t *)0xA0217Eu},
+    /* Page 1: bit 3 clear, every base $200 on. */
+    {.f6 = (uint16_t *)0xA02200u,
+     .fa = (uint16_t *)0xA02280u,
+     .fe = (uint16_t *)0xA02300u,
+     .ix = (int16_t *)0xA02380u,
+     .ib = (int16_t *)0xA0237Eu}
+};
+
+/* $1B12A's nine tables - the routine $28CA6 runs over every record,
+ * ported as sis_extents. A static sweep of $1B12A through $1B5A6
+ * finds exactly nine absolute operands and the struct has exactly
+ * nine fields, which is the cleanest match in this file.
+ *
+ * The seven ROM tables are pointer tables, and these are their
+ * ADDRESSES: sis_extents reads an entry through SIS_AT and chases it
+ * the same way, so one spelling serves the board and a host fixture.
+ * It held native pointers once, which cost the host every chased path
+ * - four bytes in the image cannot carry a 64-bit address - and that
+ * is what the second port of $1B12A existed to work around.
+ *
+ * THE TWO RAM BASES BOTH CARRY A DISPLACEMENT THE NAME HIDES, the
+ * same trap t1658 set. The sweep reports $401650 and $40098C, but
+ * $1B272 shifts the index left four and then reads `%a1@(4)`, so
+ * w1658 is four past that base at $401654 - and our C reading
+ * `w1658 + 2 + i` lands on $401656. Those are board_spawn's r14
+ * and r16 exactly, which is its "read at +4 and +6" note arriving
+ * from a second direction. $1B2C8's own read is `%a1@` with no
+ * displacement, so w098c is the base unmodified. */
+/* Not static: board_117b2 in board.c wants it too, the same way
+ * board_btables and board_bpage are already exported. */
+
+/* $28CA6, the display-list builder's wrapper, now that every field
+ * it wants is settled. It zeroes all 31 records, runs $1B12A over
+ * each, terminates every queue byte, builds twice and waits a
+ * frame.
+ *
+ * `queue` and `list` ARE ONE TABLE. $28CB0 walks $4003BC writing
+ * terminators and $26F58 loads the same address to read them, so
+ * the wrapper's queue and the builder's list name the same 32
+ * bytes - the shape $40098C already has with three readers.
+ *
+ * NOT ATTACHED YET. Its consumer is $11428's clear, which also
+ * wants a text-layer base that $28C7E takes through bios_tpoke
+ * rather than as a cartridge constant. Exported so the finished
+ * context is in the build rather than waiting on that. */
+const struct sis_28ca6 board_olist = {
+    .recs = SIS_OLIST_ADDR,   /* 31 records, stride 14 */
+    .queue = SIS_DLIST_ADDR,  /* one terminator byte each */
+    .f3f0 = SIS_HEARTBEAT_ADDR,   /* bumped before each build */
+    .f39a = 0x40039Au,   /* raised before the wait */
+    .pages = board_bpage,
+    .list = (uint8_t *)0x4003BCu,   /* the queue again */
+    .count = (uint16_t *)0x400406u, /* the emitter's word */
+    .opt_ae = 0x4003AEu,
+    .tick = (volatile uint8_t *)0x400016u,
+    .counter = (volatile uint8_t *)0x4003F0u
+};
+
+/* ================= was boardsight.c =================
+ *
+ * Sisyphus board wiring: the one sight table.
+ * The $19E42/$264AA-kind-3 sight tables, which three contexts read
+ * and none of them owns: board_rsp.c wires two $19E42 contexts and
+ * one $150D0, and rom3.c needs the same twenty addresses again for
+ * $14966's closure.
+ * THIS USED TO BE A MACRO, and the macro was the wrong shape for
+ * what these are. They are constants, so the thing to share is an
+ * OBJECT; BOARD_SIGHT instead shared the TEXT and expanded it into
+ * each context, which wrote the twenty addresses three times over
+ * and put three copies of an identical table in the board image.
+ * Writing one address in three places is the disease memmap.py's
+ * header describes, and a macro does not cure it - it automates it.
+ * IT IS ITS OWN TRANSLATION UNIT so both images can link it. ROM3
+ * does not carry board_rsp.c and must not: that file holds every
+ * board const, and the window has no room for them. A file with
+ * one object in it goes in either image for the cost of the object.
+ */
+
+const struct sis_sight sis_board_sight = {
+    /* `.mem` IS GONE: sis_sight reaches every address through SIS_AT,
+     * the way $264AA's own immediates do. */
+    .rowdir = SIS_SIGHT_ROWDIR,
+    .steps = SIS_SIGHT_STEPS,
+    .cornermask = SIS_SIGHT_CORNERMASK,
+    .shape = SIS_SIGHT_SHAPE,
+    .rise = SIS_SIGHT_RISE
+    /* `.eabf` AND `.eac4` WERE NOT ROM ADDRESSES. $26666 loads $1EABA
+     * once and the ROM adds 5 or $A to the pointer; the port folded
+     * both displacements in and gave each result a name, which is how
+     * one table came to look like three. `.ea6a` went too, on its own
+     * note: "never read by the port".
+     *
+     * SIXTEEN VALUES HAVE NOW COME OFF THIS INITIALIZER and four of
+     * them were a bug the file had already described and not believed.
+     *
+     * EIGHT WENT WITH sis_height, the second port of $177F8 this file
+     * was wiring: hed0a, heb3a, hed36, hed62, h417e, h4182, h4176 and
+     * s98a. sis_177f8 reads $1ED0A, $1EB3A, $1ED36, $1ED62, $2417E,
+     * $24176 and sis_probebias out of the map itself.
+     *
+     * FIVE MORE WENT WITH sis_walk - tiles, terrain, chain, wbase and
+     * sums.
+     *
+     * AND FOUR WERE RAM CELLS THE ROM READS LIVE, each wired to 0 here
+     * because its writer was declined:
+     *
+     *   .scroll  "UNCONFIRMED: ROM subtracts w($40097E); unread here"
+     *   .opt394  "STILL THE WRONG SHAPE... a live read is what the ROM
+     *            does... harmless today only because the sight
+     *            interiors are declined on this board"
+     *   .lvl     "($400474) in the reachable set; writers are declined"
+     *   .var45c  "no reachable writer. Revisit on widen."
+     *
+     * Every one of those notes was right about the ROM and wrong to
+     * ship a zero beside it. The interiors stopped being declined when
+     * $14C46 was substituted - it reaches sis_sight through $150D0 -
+     * and `.scroll = 0` is what made the Marble Munchers vanish from
+     * attract: see src/phys.c for the instruction behind each. A field
+     * that documents the cell it is standing in for is a field that
+     * should be reading it. */
+};
+
+/* ================= was boardrespawn.c =================
+ *
+ * Sisyphus board wiring: the one respawn table.
+ * The $19BAA ground context, which two images need and which used to
+ * be written twice: board_rsp.c embedded all 49 fields inside
+ * board_19baa, and rom3.c carried a second copy for rom3_1cc62 with
+ * 21 of them set. Where they overlapped they AGREED - checked field by
+ * field - so this is a drift hazard rather than a bug found, and the
+ * cure for one address in two files is one object.
+ * SIZE-NEUTRAL, which is worth recording because it looked like it
+ * would not be. The "21-field subset" was the whole 528-byte struct
+ * with 28 members left zero, not a smaller object, so sharing costs
+ * the ROM3 window nothing. Those 28 become real addresses there for
+ * the first time; a zero field READ as an address would have faulted
+ * and nothing faults, so none of them is on rom3_1cc62's path and
+ * filling them is inert.
+ * ITS OWN TRANSLATION UNIT for boardsight.c's reason: ROM3 cannot
+ * carry board_rsp.c, which holds every board const, and a file with
+ * one object in it goes in either image for the cost of the object.
+ */
+
+/* THE FOUR DIRECTION GROUPS AT $401C28, from $1C676's own shape.
+ *
+ * $1C676 reads all sixteen words and handles them as four groups of
+ * four, each group yielding one direction code into the support
+ * dir0 through dir3 ($40066C to $400672) and one height into $400674
+ * through $40067A. Within a group it compares a PIVOT word against the
+ * other three, and the pivot ROTATES: group 0's sits at +$0, group 1's
+ * at +$2, group 2's at +$4, group 3's at +$6. That rotation is why the
+ * four fields below land at different offsets in their groups, and it
+ * is also why these are four cells rather than an array: a rotating
+ * pivot means the code treats each group differently, which is four
+ * named objects in the source and not blk[i]. $1C68C through $1C69E
+ * load all four bases as flat literals, one per address register, and
+ * an array would have produced one base and an index.
+ *
+ * $1CC62 uses exactly these four of the sixteen, one per group, as the
+ * corners it interpolates between: it takes two differences, scales
+ * them by sub_x and sub_y, and returns a 16.16 height with .c42's word
+ * as the whole part.
+ *
+ * Plain sums below because tools/wirecheck.py returns None on any
+ * initializer holding a '(', and a field it cannot parse is skipped
+ * rather than checked. */
+/* Cell c then word w: the address is base + Cc + Ww, so each wire
+ * below reads as grid[c][w] of the 2x2 neighborhood.
+ *
+ * NO SIS_CT_ASSERTs ON THESE, deliberately. A line comparing SIS_HB_C1
+ * against `4 * sizeof(uint16_t)` restates the #define eight lines up
+ * and cannot fail; four of them stood here and proved nothing. The two
+ * checks that do have content already run: wirecheck proves each wire
+ * below against the ROM's own literal at $1CC62, and the map's abut
+ * check proves the $20 span, because $401C28 plus $20 has to land on
+ * sis_snd_latch at $401C48 exactly. */
+#define SIS_HB_C0 0x00u
+#define SIS_HB_C1 0x08u
+#define SIS_HB_C2 0x10u
+#define SIS_HB_C3 0x18u
+#define SIS_HB_W0 0x0u
+#define SIS_HB_W1 0x2u
+#define SIS_HB_W2 0x4u
+#define SIS_HB_W3 0x6u
+
+const struct sis_respawn sis_board_respawn = {
+    .anim0 = 0x20FDEu, /* $25FCA diff_25fc2 */
+    .scr_fd2 = 0x20FD2u, /* $25BFA/$260B6 diff_25fc2 */
+    .scr_faa = 0x20FAAu, /* diff_25c74 ($25DA2) */
+    .scr_fb6 = 0x20FB6u, /* $260A0 diff_25fc2 */
+    .scr_15f = 0x215F6u, /* $26050 diff_25fc2 */
+    .base0 = SIS_SLOTS_ADDR, /* $25FD0 player slot base */
+    .dis = SIS_SND_DISABLE_ADDR, /* $158B0 */
+    .latch = SIS_SND_LATCH_ADDR, /* stand-in; see a40 above */
+    .g462 = SIS_RESPAWN_X_ADDR, /* $25928 diff_2591a */
+    .g466 = SIS_RESPAWN_Y_ADDR, /* $25936 */
+    .g472 = SIS_RESPAWN_ATTR_ADDR, /* $25966 move byte */
+    /* `.disp` STOOD HERE. sis_rbab2 was its last reader and the
+     * quantize behind it takes no argument at all, so there is no
+     * block base for a board to supply. */
+    .g690 = SIS_PUB_X_ADDR, /* $1B9D8 A3 */
+    .g692 = SIS_PUB_Y_ADDR, /* $1BA34 */
+    .g694 = SIS_NORM_ADDR, /* $1BADE third publish word */
+    .g696 = SIS_TILE_X_ADDR, /* $1B9EA */
+    .g698 = SIS_TILE_Y_ADDR, /* $1B9E4 */
+    .h97e = SIS_H97E_ADDR, /* $1BA40 */
+    .state = SIS_LEVEL_ADDR, /* $262E4 diff_13966 */
+    /* TWENTY-NINE FIELDS STOOD HERE AND IN THE THREE GAPS ABOVE, and
+     * every one was wired to a map constant no routine ever read back.
+     * They are named in respawn.h, which also records how the field
+     * list partitions by reader. This is the `.disp` and `.kill`
+     * removals above, done for the rest of the bag at once: the ground
+     * query, the extent rebuild, the proximity scan and the windrose
+     * all reach their tables absolutely now, so a board has nothing to
+     * supply them. The nine SIS_HB_* and support-block heightgrid and
+     * display offsets the four `.c*` and three `.g6a*` fields used are
+     * still checked by the map's own abut assertions, which is where
+     * that checking belonged. */
+    .nslots = SIS_NSLOTS_ADDR, /* $17DAE count word */
+    /* `.kill` STOOD HERE WITH SEVEN WIRED ADDRESSES and is gone, one
+     * field at a time rather than all at once. `.clear` and `.grant`
+     * went first, as arguments. `.q`, `.t1`, `.accflag`, `.t2` and
+     * `.t3` went with their callees, once sis_unqueue and sis_award
+     * reached their own immediates. `.cnt` and `.base` - $400396 and
+     * $400018 - were the last pair, and $15BD0 holds both as
+     * instruction literals, so the wiring was transcribing what the
+     * routine already knew. */
+    .req = {.state = 0x400394u, /* $1397C diff_13966 */
+            .flags = 0x40076Au, /* $1396E once-flags */
+            .timer = 0x400768u, /* $13A0C entry timer */
+            .rec = SIS_DRIVEREC_ADDR, /* $13A1C 25 stride-$56 */
+            .rstab = SIS_RINGOFFS_ADDR + 0x10u, /* $13A6E class sound table */
+            .scr0b = 0x1D766u, /* $13A48 flavor $0B */
+            .scr0d = 0x1D7ACu, /* $13A58 flavor $0D */
+            .script = {.rom0 = 0x20C14u, /* $12954 anim base */
+                       .dis = SIS_SND_DISABLE_ADDR,
+                       .latch = SIS_SND_LATCH_ADDR,
+                       .cnt75c = SIS_RECCOUNT_ADDR, /* $129D6 flavor-6 */
+                       .clr75e = SIS_RAM_75E_ADDR, /* $129D0 */
+                       .base = SIS_SLOTS_ADDR, /* $12AE6 */
+                       .nslots = SIS_NSLOTS_ADDR, /* $12B4C */
+                       .stab = 0x1EF5Au, /* $12D1C opcode $12 */
+                       .w44a = SIS_DRIVE_CURSORS_ADDR, /* $129F0 flavor-3 */
+                       .w456 = SIS_DRIVE_COUNTS_ADDR, /* $129FA */
+                       .w44e = SIS_DRIVE_CURSORS_ADDR + 0x4u, /* $12A02 */
+                       .w458 = SIS_DRIVE_COUNTS_ADDR + 0x2u, /* $12A0C */
+                       .w452 = SIS_DRIVE_CURSORS_ADDR + 0x8u, /* $12A14 */
+                       .w45a = SIS_DRIVE_COUNTS_ADDR + 0x4u, /* $12A1E */
+                       /* .pub HELD NINE ADDRESSES AND IS GONE. Every
+                        * one was a fact about the board, which is why
+                        * board.h's BOARD_PUBREQ carried the same nine
+                        * in a different spelling; src/slots.c names
+                        * them itself now and sis_pubreq takes only a
+                        * slot. */
+                       },
+                       /* .rec named the same four cells as
+                        * literals - $400974 at $12F7E, $40075C at
+                        * $12FA4, $4003BC at $18F52 and $1F0E2 at
+                        * $18F70. sis_recctl reads them out of the
+                        * map now. */
+            .sp3 = {.lvl = 0x400394u, /* $186BE gates on 3 */
+                    .slots = SIS_SLOTS_ADDR, /* $186C8 */
+                    .nslots = SIS_NSLOTS_ADDR, /* $18700 */
+                    .t6 = SIS_LVL3_SEL0_ADDR, /* $1872C */
+                    .t7 = SIS_LVL3_WORD2_ADDR, /* $18748 */
+                    .t8 = SIS_LVL3_BYTE4_ADDR, /* $1876E */
+                    .t9 = SIS_LVL3_BYTE5_ADDR, /* $1877E */
+                    .t11 = SIS_LVL3_WORD6_ADDR, /* $18798 */
+                    .t9b = SIS_LVL3_SEL1_ADDR, /* $187B8 */
+                    .rec = SIS_ROWREC_ADDR, /* $18714/$187D0 36x$10 */
+                    .q = SIS_DLIST_ADDR, /* $18F52 */
+                    .t1 = SIS_IDMAP_ADDR, /* $18F70 */
+                    /* `.disp` went with sis_pubrec's argument. */
+                    .go = SIS_RAM_760_ADDR, /* $186B0 */
+                    .go64 = SIS_RAM_764_ADDR, /* $186B6 */
+                    .rng = 0x4003A6u}}, /* $13AA2 */
+};
