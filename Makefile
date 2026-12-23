@@ -1,11 +1,10 @@
 # Sisyphus skeleton -- Atari System 1 (68010, bare metal).
 # Build inside the Nix dev shell: `nix develop` then `make`.
-# All outputs go under build/: game.elf, game.bin, game.map (cartridge
-# at $010000, checksummed to 128KB); sisyphus-test.bin (flat test
-# image: real BIOS at 0, cartridge at $010000, for the Phosphor
-# flat-poke boot path).
+# All outputs go under build/: rom3.elf and rom3.bin (the ROM3
+# window, which `make` builds by default), the romset-stock and
+# romset-mod ROM sets the gates drive, and the host test binaries.
 #
-# The test image reuses the staged BIOS bytes from
+# Several targets read staged Atari bytes from
 # atari-assets/marble_program.bin, so run `python3 tools/roms.py`
 # first (once per checkout).
 
@@ -93,7 +92,6 @@ WARNFLAGS = -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow \
 # signal no longer costs a link failure to collect.
 CFLAGS  = -m68010 -ffreestanding -Os -fno-tree-loop-distribute-patterns \
           -DSIS_NATIVE_MEMBUS -I$(BUILD) $(WARNFLAGS)
-LDFLAGS = -T sys1.ld -nostdlib -nostartfiles
 LDLIBS  = -lgcc
 
 # Header dependencies, written by the compiler as a side effect of
@@ -110,9 +108,8 @@ LDLIBS  = -lgcc
 # leaves make able to run rather than wedged on a prerequisite no
 # rule can supply - checked by hiding src/slots.h and running make.
 #
-# Its own variable rather than folded into CFLAGS: CFLAGS also rides
-# the game.elf link line, where there is no source to describe, and
-# the host rules below need a different mechanism entirely.
+# Its own variable rather than folded into CFLAGS: the host rules
+# below need a different mechanism entirely.
 DEPFLAGS = -MMD -MP
 
 # ---- the memory map, generated from the one table that holds it.
@@ -134,16 +131,6 @@ $(MEMMAP) &: tools/memmap.py | $(BUILD)
 
 memmap: $(MEMMAP)
 
-OBJS = $(BUILD)/crt0.o $(BUILD)/main.o $(BUILD)/rand.o \
-       $(BUILD)/frame.o $(BUILD)/delay.o $(BUILD)/overlap.o \
-       $(BUILD)/extents.o $(BUILD)/interp.o $(BUILD)/slots.o \
-       $(BUILD)/olist.o $(BUILD)/display.o $(BUILD)/tile.o \
-       $(BUILD)/phys.o $(BUILD)/script.o $(BUILD)/text.o \
-       $(BUILD)/respawn.o $(BUILD)/collide.o $(BUILD)/w121b8.o \
-       $(BUILD)/dchain.o $(BUILD)/bios.o $(BUILD)/round.o $(BUILD)/round2.o $(BUILD)/rt.o $(BUILD)/machine.o $(BUILD)/terrain.o $(BUILD)/boot.o $(BUILD)/vblank.o $(BUILD)/sysctl.o $(BUILD)/board.o $(BUILD)/board_rsp.o $(BUILD)/boardsight.o $(BUILD)/boardrespawn.o $(BUILD)/cartdata.o $(BUILD)/biosabi.o
-ELF  = $(BUILD)/game.elf
-BIN  = $(BUILD)/game.bin
-TEST = $(BUILD)/sisyphus-test.bin
 HOST_CC = cc
 # Sanitizers run on the host tests: UBSan catches signed
 # overflow, oversized shifts, and misaligned access, which
@@ -184,38 +171,10 @@ ORACLECFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=address -Isrc -I$(BUILD)
 MAKEDEPS = $(filter-out $(ROUTINES_MK),$(MAKEFILE_LIST))
 
 # WHAT A DEFAULT BUILD IS: the ROM3 window, which is where the work
-# happens. NOT $(ELF), and so not $(BIN) either, which is cut from it.
-# game.elf is the whole-program link; it dispatches two master states,
-# is known broken, and sys1.ld places its sections at fixed LMAs - so a
-# routine that grows for a good reason (-O2 on sis_support, worth 1.32x
-# to 1.22x against the ROM) collides .rodata with .fixup1 and stops a
-# build that had no business depending on it. ROM3 substitutes into the
-# ATARI program and needs neither file. `make game.elf` still builds it
-# for anyone who wants to see where that stands.
+# happens. The whole-program cartridge link is NOT built here any
+# more; see the note above `world` for what it was and why it went,
+# and project-sisyphus-d5wu for the size budget that blocks it.
 all: rom3
-
-# sys1.ld INCLUDEs the generated map and its assertions, so both are
-# prerequisites of the LINK as well as of the objects.
-$(ELF): $(OBJS) sys1.ld $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) $(MAKEDEPS) | $(BUILD)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS) -Wl,-Map,$(BUILD)/game.map
-
-# $(MEMMAP_H) is a real prerequisite, not order-only: the .d files
-# record it once an object exists, but a FIRST build has no .d and
-# would happily compile against a stale header.
-$(BUILD)/%.o: src/%.c $(MEMMAP_H) $(MAKEDEPS) | $(BUILD)
-	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
-
-$(BUILD)/%.o: src/%.S $(MEMMAP_H) $(MEMMAP_CARTDIR) $(MAKEDEPS) | $(BUILD)
-	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
-
-# The data runs the cartridge carries verbatim. tools/extents.py cuts
-# them out of the staged image into atari-assets/ (gitignored), and
-# src/cartdata.S .incbin's them from the repo root, so the assembler
-# runs with -I. and the dumps never enter the repo.
-EXTENT_RUNS = $(ATARI_ASSETS)/extent_1d35f.bin
-
-$(EXTENT_RUNS): tools/extents.py $(ATARI_ASSETS)/marble_program.bin
-	python3 tools/extents.py
 
 # The data tables that have a RECORD TYPE, emitted as C rather than cut
 # out as bytes. tools/romdata.py follows each table in the staged image
@@ -223,9 +182,9 @@ $(EXTENT_RUNS): tools/extents.py $(ATARI_ASSETS)/marble_program.bin
 # generated C is still ROM data), verifying every list by re-encoding
 # it against the image it came from.
 #
-# A C array needs no address, so unlike EXTENT_RUNS nothing here is
-# placed by sys1.ld and no map cell survives it - which is the whole
-# reason to prefer this form where a type exists.
+# A C array needs no address, so nothing here is placed by a linker
+# script and no map cell survives it - which is the whole reason to
+# prefer this form where a type exists.
 ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h
 
 $(ROMDATA_SRC): tools/romdata.py $(ATARI_ASSETS)/marble_program.bin
@@ -240,16 +199,9 @@ $(ROMDATA_SRC): tools/romdata.py $(ATARI_ASSETS)/marble_program.bin
 # unit of its own - and it has no includes, because src/romdata.c
 # supplies them, so it fails with an incomplete element type. The bar
 # says "exist first" without joining the source list.
-$(BUILD)/romdata.o $(BUILD)/rom3/romdata.o: | $(ROMDATA_SRC)
+$(BUILD)/rom3/romdata.o: | $(ROMDATA_SRC)
 $(BUILD)/test_%: | $(ROMDATA_SRC)
 $(BUILD)/dump_oracle: | $(ROMDATA_SRC)
-
-$(BUILD)/cartdata.o: src/cartdata.S $(EXTENT_RUNS) $(MAKEDEPS) | $(BUILD)
-	$(CC) $(CFLAGS) $(DEPFLAGS) -I. -c $< -o $@
-
-$(BIN): $(ELF)
-	$(OBJCOPY) -O binary $< $@
-	python3 tools/checksum.py $@
 
 # Each host binary compiles and links its sources in one command, so
 # -MMD cannot do the job: given several inputs and a single -o, GCC
@@ -548,26 +500,10 @@ check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 check-phosphor-%:
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/$*.rhai --machine marblemadness $(MAME_ROMS)
 
-# A bootable ROM set carrying OUR cartridge: tools/cartrom.py splits
-# the checksummed image back into the eight program chips and copies
-# every other entry - BIOS, Slapstic, graphics - from the real set,
-# size- and CRC-checking each one against the driver table first.
-# Output lands under build/, which is gitignored; no dump is written
-# into the repo.
-ROMSET = $(BUILD)/romset/marble.zip
-
-$(ROMSET): $(BIN) tools/cartrom.py
-	mkdir -p $(BUILD)/romset
-	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $(ROMSET)
-
-romset: $(ROMSET)
-
 # ---- the ROM3 window: our routines, where the genuine ROM can call
-# them. See rom3.ld and src/rom3.c. Separate objects from the
-# cartridge build because these need -ffunction-sections so that
-# --gc-sections can keep one routine's closure and discard the rest of
-# its translation unit; sys1.ld places whole objects by name and would
-# drag every routine in a file along with the one wanted.
+# them. See rom3.ld and src/rom3.c. These objects are built with
+# -ffunction-sections so that --gc-sections can keep one routine's
+# closure and discard the rest of its translation unit.
 #
 # The output size is therefore a measurement, not a budget: it reports
 # what a substituted routine actually depends on.
@@ -637,9 +573,11 @@ rom3: $(ROM3_BIN)
 #
 # Two sets are built from the SAME pipeline so that anything the
 # pipeline does shows up as agreement rather than hiding: the control
-# carries the genuine cartridge untouched, the other differs from it
-# by the four bytes of one call-site operand plus the two checksum
-# fixups that absorb them.
+# carries the genuine cartridge untouched, byte for byte against
+# $10000-$2FFFF of the staged image, and the other differs from it
+# only at the substituted routines' entry JMPs and the call operands
+# redirected into the ROM3 window, plus the checksum fixups that
+# absorb them.
 CART_STOCK = $(ATARI_ASSETS)/marble_stock.bin
 CART_MOD = $(ATARI_ASSETS)/marble_mod.bin
 ROMSET_STOCK = $(BUILD)/romset-stock/marble.zip
@@ -689,6 +627,17 @@ $(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py \
 	mkdir -p $(BUILD)/romset-mod
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
 		--program $(CART_MOD) --rom3 $(ROM3_BIN)
+
+# Names for the two sets, since both are things to RUN and not only
+# gate inputs. romset-mod is the playable one: Atari's program with
+# the call sites redirected into the ROM3 window, so it runs our
+# code. romset-stock is the same chips around Atari's UNPATCHED
+# program, where both entries are present and neither has displaced
+# the other, which is what the snapshot-call oracle plants into.
+# Both need MAME_ROMS, like every target that reads a real set.
+romset-mod: $(ROMSET_MOD)
+
+romset-stock: $(ROMSET_STOCK)
 
 # ONE ROUTINE WHILE DEVELOPING IT, the whole table as the gate.
 #
@@ -873,72 +822,17 @@ check-cycles-planted: $(ROM3_ELF) $(ROMSET_STOCK)
 	phosphor-script run tests/phosphor/cycles_planted.rhai \
 		--machine marblemadness $(MAME_ROMS)
 
-# Boot the port as a cartridge. Separate from check-phosphor because
-# it is the only check that runs OUR image rather than planting calls
-# into the real ROM, and because our eight chips carry our CRCs, so
-# the set has to be opened with --no-verify.
 # The only gate that trusts a user-supplied ROM dir: verify the
 # set matches the MAME driver before any gate builds on it. Phony
 # so a swapped MAME_ROMS cannot hide behind an up-to-date romset/
-# and skip verification: check-ourboot opens with --no-verify.
+# and skip verification.
+#
+# NO CARTRIDGE IMAGE. cartrom.py skips it under --check-only, so
+# this gate needs no cartridge link: check-sub and check-cycles run
+# against the ROM3 window.
 .PHONY: check-roms
-# NO $(BIN) ANY MORE. It was here because collect() opened our own
-# cartridge even under --check-only, so a run before the image
-# existed died on build/game.bin. cartrom.py skips the image for
-# --check-only now, which decouples check-sub and check-cycles from
-# a cartridge link they never needed: they run against the ROM3
-# window, and game.elf is over budget (project-sisyphus-d5wu).
 check-roms:
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --check-only
-
-check-ourboot: check-roms $(ROMSET) $(ELF)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/ourboot.rhai --machine marblemadness \
-		--no-verify $(BUILD)/romset --elf $(ELF)
-
-# The only check that exercises a target-specific path. Everything in
-# PHOSPHOR_CHECKS drives the Atari ROM, and the host tests run our C
-# on x86 where the `#ifdef __m68k__` branches in src/bios.c are not
-# compiled - so the BIOS call ABI is reachable from nowhere else.
-# Needs --elf to arm our own symbols by name.
-check-ourbios: check-roms $(ROMSET) $(ELF)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/ourbios.rhai --machine marblemadness \
-		--no-verify $(BUILD)/romset --elf $(ELF)
-
-# Master state 6, which the board cannot reach on its own: the script
-# plants the word and asserts what the arm does. See the arm inventory
-# in src/board.c for why a planted state is the only honest test here.
-check-arm6: check-roms $(ROMSET) $(ELF)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/arm6.rhai --machine marblemadness \
-		--no-verify $(BUILD)/romset --elf $(ELF)
-
-# The targeted half of the A/B: per cell, which ROM routine writes it
-# and whether anything of ours does. Report-only, like coverage.
-check-writers: check-roms $(ROMSET) $(ELF) $(BUILD)/marble.elf
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_writers.rhai \
-		--machine marblemadness $(MAME_ROMS)
-
-# The only check that drives TWO machines: our cartridge beside the
-# real one, diffing work RAM at frame 1800. --machine binds the real
-# set and the script opens build/romset itself, so one invocation
-# holds both. Report plus a regression floor; see docs/ab-ram.md for
-# what the numbers mean and why agreement can be vacuous.
-check-ab: check-roms $(ROMSET) $(ELF)
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_ram.rhai --machine marblemadness \
-		$(MAME_ROMS)
-
-# The third two-machine check: which ROUTINES each machine calls and
-# where the two sequences first part. Needs $(BUILD)/callmap.rhai, which
-# tools/callmap.py generates - a name map, because our ports are symbols
-# at our link addresses and half of them are role-named, so a PC alone
-# cannot say which ROM routine it answers for. Report-only.
-#
-# Under $(BUILD) like every other generated file: it used to sit beside
-# the tests and be gitignored for it, but a rhai import takes a relative
-# path, so nothing generated has to land in the source tree.
-check-calls: check-roms $(ROMSET) $(ELF)
-	python3 tools/callmap.py --rhai $(BUILD)/callmap.rhai
-	$(PHOSPHOR_SCRIPT) run tests/phosphor/ab_calls.rhai \
-		--machine marblemadness $(MAME_ROMS)
 
 # Which work-RAM cells are named by more than one context, and under
 # what names. src/board.c is the one place every board address is
@@ -1285,13 +1179,8 @@ compdb: $(MEMMAP_H) $(COMPDB)
 # A symbols-only ELF naming every routine in the Atari ROM, derived
 # from tools/rom_functions.txt. Load it with --elf and a trace of the
 # REAL machine reads as names instead of bare PCs, the way --elf
-# build/game.elf already does for ours. Needs no marble.zip and
+# build/rom3.elf already does for ours. Needs no marble.zip and
 # carries no Atari bytes.
-# Per-routine size against the Atari original, so the cartridge's
-# size budget can be spent where it is worth it. Report-only.
-sizediff: $(ELF) $(BUILD)/marble.elf
-	python3 tools/sizediff.py
-
 romelf: $(BUILD)/marble.elf
 
 $(BUILD)/marble.elf: tools/romelf.py tools/rom_functions.txt | $(BUILD)
@@ -1313,12 +1202,6 @@ romelf-code: $(BUILD)/marble-code.elf
 $(BUILD)/marble-code.elf: tools/romelf.py tools/rom_functions.txt \
                           $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
 	python3 tools/romelf.py --with-code --out $@
-
-# Flat test image for Phosphor: BIOS at 0, cartridge at $010000.
-test-image: $(BIN) $(ATARI_ASSETS)/marble_program.bin | $(BUILD)
-	dd if=/dev/zero of=$(TEST) bs=1024 count=544 status=none
-	dd if=$(ATARI_ASSETS)/marble_program.bin of=$(TEST) bs=1024 count=32 conv=notrunc status=none
-	dd if=$(BIN) of=$(TEST) bs=1024 seek=64 conv=notrunc status=none
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -1346,32 +1229,31 @@ clean:
 # that need ROM assets on hand (check-oracle, check-phosphor,
 # check-sub). Run `make -jN world` for the full set in parallel.
 #
-# THE CARTRIDGE BUILD IS PAUSED, and `all` is deliberately not here.
+# THE CARTRIDGE BUILD IS GONE FROM THIS FILE. Replacing Atari's
+# cartridge is still the goal; linking one every build was not.
 #
-# Why: the port is being moved onto symbols - every ROM table and work
-# RAM cell named rather than spelled as a literal - and that cannot
-# keep the cartridge link green while it happens. sys1.ld places by
-# address, the regions are packed to the byte, the checksum fixups sit
-# at fixed offsets, and A1 had 16 bytes of slack before sixty bytes of
-# board wiring broke the link. Patching that at every step of a
-# rename is work spent on a build we are about to restructure anyway.
+# Why: the whole-program link does not fit. .text_b2 is pinned at
+# $28000 and its checksum fixup at $2FFFE, so it has $7FFE and wants
+# $8356 - 856 bytes over - and ROM3 starts at $30000, so there is no
+# room above to grow into. The link also dies on sis_respawntab,
+# because OBJS never carried romdata.o. Neither is reachable from a
+# rename or an optimization, but BOTH surfaced as a broken build
+# whenever an unrelated routine grew, which is the whole reason this
+# came out: a failure nobody could act on, attached to work that was
+# going fine. project-sisyphus-d5wu carries the numbers.
 #
-# What replaces it: correctness is now judged routine by routine by
+# What replaces it: correctness is judged routine by routine against
 # the REAL GAME, through check-sub - the genuine cartridge with one
 # call site redirected into the ROM3 window where our code is linked.
 # That is a stronger signal than "our cartridge boots" ever was, and
 # it does not care where anything is placed.
 #
-# What this costs: check-ourboot, check-ourbios, check-ab,
-# check-writers and check-calls all boot $(ROMSET) and are therefore
-# dormant. They are left defined, not deleted - resuming is `make all`
-# plus whatever the link then needs. Everything else still runs,
-# including all 23 host test binaries and every differential in
-# check-phosphor, which plants against the genuine board and never
-# needed our cartridge at all.
-#
-# Fit comes after correctness. project-sisyphus-d5wu is the fit
-# problem and it is the thing being deferred, on purpose.
+# What it cost: check-ourboot, check-ourbios, check-arm6, check-ab,
+# check-writers and check-calls booted our cartridge and are deleted.
+# Their scripts are still in tests/phosphor/. Every source file the
+# link used is still in src/ and still compiled by analyze and
+# lint-c, and sys1.ld is still here, so bringing it back is a link
+# rule, an object list and those six targets.
 world: check check-oracle check-phosphor check-sub lint-c lint-python \
 	analyze audit check-editor
 
@@ -1381,7 +1263,7 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-snapshot check-effects check-phosphor check-ourboot check-ourbios check-ab check-writers check-calls check-sub check-cycles callmap ramaudit rom3 check-arm6 check-roms romset \
+.PHONY: all check check-oracle check-snapshot check-effects check-phosphor check-sub check-cycles callmap ramaudit rom3 check-roms \
 	check-membus clean-tests callsites candidates census timeline wirecheck \
-	test-image clean lint-python romelf romelf-code sizediff \
+	clean lint-python romelf romelf-code romset-mod romset-stock \
 	lint-c lint-cppcheck lint-tidy analyze audit world check-editor

@@ -108,7 +108,7 @@ and how do we know?
 
 Our cartridge is not a standalone program. It is a daughterboard in
 a real Atari System 1, and the motherboard BIOS is in charge first.
-`make romset` builds a set that is the real `marble.zip` with only
+A cartridge set is the real `marble.zip` with only
 the eight program chips replaced by ours; the BIOS, the Slapstic,
 the graphics and colour PROMs are copied over untouched, and
 `atarisy1.zip` goes along for the BIOS image. Every copied entry
@@ -194,15 +194,28 @@ Two consequences for the memory map:
 
 ### Measuring success
 
-**The cartridge build is paused, so this section describes a gate
-that is currently dormant.** Correctness is judged routine by routine
-by the real game instead - see "Judged by the real game" below. The
-port is being moved onto symbols, which cannot keep the cartridge link
-green while it happens, and fit is deferred behind correctness
-(`project-sisyphus-d5wu`). Everything here resumes with `make all`.
+**The cartridge build has been removed from the Makefile, so this
+section describes a gate that no longer runs.** Replacing Atari's
+cartridge is still the goal; linking one on every build was not.
+Correctness is judged routine by routine by the real game instead -
+see "Judged by the real game" below.
 
-`make check-ourboot` is the gate. It builds the romset, boots it,
-and asserts the handoff at `$10000`, the vblank slot live the next
+Two things blocked the link, and neither was reachable from the work
+that kept tripping over it. `.text_b2` is pinned at `$28000` with its
+checksum fixup at `$2FFFE`, so it has `$7FFE` and wants `$8356`, 856
+bytes over, and ROM3 starts at `$30000`, so there is no room above to
+grow into. The object list also never carried `romdata.o`, so the
+link died on `sis_respawntab` regardless of size. Both surfaced as a
+broken build whenever an unrelated routine grew, which is why the
+build came out rather than staying dormant (`project-sisyphus-d5wu`).
+
+Every source file the link used is still in `src/` and still checked
+by `make analyze` and `make lint-c`, `sys1.ld` is still here, and the
+boot scripts are still in `tests/phosphor/`, so bringing it back is a
+link rule, an object list and the six targets that booted it.
+
+`make check-ourboot` was the gate. It built the romset, booted it,
+and asserted the handoff at `$10000`, the vblank slot live the next
 frame, 600 frames with no non-interrupt exception, the PC still
 inside the cartridge, and the BIOS's self-test hook at `$10054`
 holding `$4EF9`, pointing at `sis_board_selftest`, and answering
@@ -409,11 +422,15 @@ callmap: 3 cartridge entries unattributed
 The three left over are the three unported routines, which matches
 `coverage`'s 218/221 exactly.
 
-`make check-calls` uses it: both machines run, every mapped port is
+`check-calls` used it: both machines run, every mapped port is
 a breakpoint, each side's sequence reduces to ROM addresses, and the
 report names the first entry where they part plus the routines only
 one side ever enters. It is how the frame-27 self-test divergence
-was found. Two cautions learned by getting them wrong: a block
+was found. That target went with the cartridge build, since it booted
+our own set; `tests/phosphor/ab_calls.rhai` is still here and
+`make callmap` still builds the map it reads.
+
+Two cautions learned by getting them wrong: a block
 citing several `FUN_` tags may be describing a *family* rather than
 declaring one function answering for several entries - an address
 with a port of its own is never an alias - and the report prints the
