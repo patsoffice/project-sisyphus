@@ -12,7 +12,7 @@
 
 #include "memmap.h"
 #include "rand.h"   /* sis_rand, since this file's sis_randb is gone */
-#include "records.h"   /* SIS_DISP_AT, for the display-block cells */
+#include "records.h"   /* the record layouts the fixtures stage */
 #include "collide.h"
 
 #define SLOT 0x0100u
@@ -46,22 +46,22 @@
 #define AC6T SIS_PROXRECS_ADDR
 #define AD6T SIS_PROXVEL_ADDR
 #define C5ET SIS_PLANETAB_ADDR
-#define G684 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_x))
-#define G688 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_y))
-#define G68C (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_gnd))
+#define G684 (SIS_SAVE_X_ADDR)
+#define G688 (SIS_SAVE_Y_ADDR)
+#define G68C (SIS_SAVE_GND_ADDR)
 /* AND THE PUBLISHED TRIPLE, three fields along the same block. These
  * were $150C, $150E and $1510 and came in through struct sis_respawn's
  * g690/g692/g694; $1BC8A..$1BC96 read $400690, $400692 and $400694 as
  * absolutes, which are outer +$26, +$28 and +$2A. */
-#define G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x))
-#define G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y))
-#define G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(norm))
+#define G690 (SIS_PUB_X_ADDR)
+#define G692 (SIS_PUB_Y_ADDR)
+#define G694 (SIS_NORM_ADDR)
 /* AND THE TILE PAIR, for the same reason. These were one cell at
  * $1512 aliased by both g696 and g698 - a tell that the fixture never
  * meant them as distinct. sis_rbab2 and the quantize behind it write
  * $400696 and $400698 absolutely, so the readers have to be there. */
-#define G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x))
-#define G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y))
+#define G696 (SIS_TILE_X_ADDR)
+#define G698 (SIS_TILE_Y_ADDR)
 #define CNT394 SIS_LEVEL_ADDR
 /* THE REAL SOUND PAIR. sis_diesound takes no arguments now and reaches
  * these absolutely, so a fixture latch at $151A would be written by
@@ -122,7 +122,7 @@
 /* And the four type-4 records inside sis_cells at +$866; this was
  * $0E40. */
 #define R3B (SIS_ACTORREC_ADDR)
-/* THE REAL BLOCK, because sis_tilt reads sis_dispblock absolutely
+/* THE REAL BLOCK, because sis_tilt reads the support words absolutely
  * now instead of taking a base. Leaving this at 0x1000 would give the
  * fixture TWO display blocks - the contexts' and the tilt's - and a
  * later row staging a support flag here would silently not reach the
@@ -131,7 +131,7 @@
  * no vector changes. It does NOT settle the publish family's base,
  * which memmap.py records as this plus $16 and leaves alone: as
  * before, every family here counts from one base. */
-#define DISP SIS_DISPBLOCK_ADDR
+#define DISP SIS_SUPMASK_ADDR
 /* RSTATE AND CNT394 ARE ONE CELL, and this fixture had them as two.
  * boardrespawn.c wires `.state = 0x400394` with the citation $262E4,
  * which is the same level word CNT394 already names - so staging
@@ -159,14 +159,14 @@
  * and pub.sub_x as absolutes. Twelve assertions in this file went red
  * the moment the context went, which is the fixture saying it had
  * been staging beside the routine. */
-#define G6A2 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(slope))
+#define G6A2 (SIS_SLOPE_ADDR)
 #define G6A4 0x10D8u
 #define G6A6 0x10DAu
 #define C38 (SIS_HEIGHTGRID_ADDR + 0x10u) /* $401C38 */
 #define C42 (SIS_HEIGHTGRID_ADDR + 0x18u + 2u) /* $401C42 */
 #define C36 (SIS_HEIGHTGRID_ADDR + 0x8u + 6u) /* $401C36 */
 #define C2C (SIS_HEIGHTGRID_ADDR + 4u) /* $401C2C */
-#define M69E (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(sub_x))
+#define M69E (SIS_SUB_X_ADDR)
 #define D3F4 0x10E8u
 #define D3FC 0x10F0u
 /* THE REAL ROW RECORDS AND THE REAL GATE BYTES. These were $1900,
@@ -179,8 +179,8 @@
  * +$2 timer fails the -1 test and they are skipped. */
 #define TAB1881 (SIS_ROWREC_ADDR)
 #define EN760 SIS_RAM_760_ADDR
-#define G697 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x) + 1u)
-#define G699 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y) + 1u)
+#define G697 (SIS_TILE_X_ADDR + 1u)
+#define G699 (SIS_TILE_Y_ADDR + 1u)
 /* THE REAL TYPE-$0E RECORDS. This was $1B40, a fixture address, and
  * $175C8 holds $401482 as a flat literal - which is SIS_DRIVEREC_ADDR +
  * $9E6, the seven $42-stride records that sit after the four Marble
@@ -196,8 +196,8 @@
  * display block's gdelta_0 and gdelta_1. sis_rground writes the same
  * two cells through struct sis_respawn's g6a4/g6a6, so the fixture is
  * now staging where BOTH readers look. */
-#define GA4 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(gdelta_0))
-#define GA6 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(gdelta_1))
+#define GA4 (SIS_GDELTA_0_ADDR)
+#define GA6 (SIS_GDELTA_1_ADDR)
 #define SCR062 0x1D34u
 #define W69A 0x1D44u
 #define W69C 0x1D46u

@@ -1007,103 +1007,43 @@ SIS_CT_ASSERT(sizeof(struct sis_f0f_rec) == 0x38);
  * Spelled off sis_cells at +$F5C, as the two arrays below it are. */
 #define SIS_F0F_ADDR (SIS_F0FREC_ADDR)
 
-/* ---- the display block: one of them, at sis_dispblock ----
+/* ---- $400666 to $4006A7: TWENTY-TWO GLOBALS, AND NO RECORD ----
  *
- * NOT A RECORD ARRAY but the same problem, which is why it lives
- * here: five routines share this block and reach it by a bare
- * displacement - $160F6 the support scan, $1C676 the presupport
- * scan, $1706C the tilt, $1B5C2 the bounce and $1BB50 the
- * quantize. tools/memmap.py's sis_dispblock cell carries the field
- * list, and its $3E length is measured.
+ * There is no struct here any more, and the reason is worth the
+ * space because two were tried and both were wrong.
  *
- * ONE BASE, ONE STRUCT. There was a second struct here, a
- * sis_disp_pub over the +$16 part, because three ports were handed
- * $40066A + $16 as their base and their offsets had to be checked
- * against something. That base was INVENTED, by a sis_pubblock cell
- * that wanted the publish words to land at +$10 and +$12: no ROM
- * routine ever holds $400680 in a register, and the ROM addresses
- * one flat block absolutely. The ports lost the invented base one
- * by one - board_rsp.c's `.pub`, boardrespawn.c's `.disp`, then
- * sis_pubrec's argument - and nothing supplies it now.
+ * THE ACCESS WIDTHS RECONSTRUCT ATARI'S DECLARATIONS. Reading each
+ * variable's instructions back gives a plain run of globals: two
+ * char reflect flags, a char support mask, four char direction
+ * codes, eight short heights, three long save words, and eleven
+ * more shorts for the query. Sixty-six bytes with every one
+ * accounted for and no padding except what char alignment forces.
  *
- * ITS BOUNDARY CUT THE HEIGHT ARRAY IN HALF, which is the reason to
- * be sure it is gone rather than merely unused. $1C676 ends by
- * normalizing eight consecutive words, $400674 through $400682,
- * against `norm`; the inner struct began two words into that run,
- * so the last two heights lived inside it as `height6` and
- * `height7` while the first six were `height[6]` out here. No
- * aggregate boundary splits an array. The nesting also cost a real
- * name: sis_pubrec's +$10 was read as a height when it is pub_x,
- * because the two bases needed two accessors and the wrong one was
- * reachable.
+ * THAT PADDING IS THE PROOF. The seven char variables sit at
+ * $400666, $400668, $40066A, $40066C, $40066E, $400670 and
+ * $400672 - stride 2, each with its odd byte unreferenced by any
+ * instruction in the ROM and never written across 600 frames of a
+ * recorded game. That is a compiler aligning seven separate char
+ * globals. Members of a struct would have PACKED, at +$00 through
+ * +$06, so a struct is the one layout the addresses rule out.
  *
- * So the field list below runs from $40066A with no seam in it, and
- * SIS_DISP_AT is the only accessor. */
-struct sis_dispblock {
-    uint8_t support;      /* +$00  the 8-bit support mask */
-    uint8_t unk_01;
-    uint8_t dir0;         /* +$02  four direction codes, a byte each */
-    uint8_t unk_03;
-    uint8_t dir1;         /* +$04 */
-    uint8_t unk_05;
-    uint8_t dir2;         /* +$06 */
-    uint8_t unk_07;
-    uint8_t dir3;         /* +$08 */
-    uint8_t unk_09;
-    /* EIGHT, and the last two were `height6` and `height7` in the
-     * struct that used to start at +$16. $1C676 subtracts `norm`
-     * from all eight in a row, $1B5C2 reads the last two as `h80`
-     * and `h82`, and $160F6 reads them back with the rest. */
-    uint16_t height[8] SIS_BE; /* +$0A..+$19 */
-    /* $14966 writes the pair at $14B74/$14B7C before the chase
-     * moves a foe and reads it back at $14BAA/$14BB2 to UNDO the
-     * move when the ground changed under it. */
-    union sis_fixed save_x;   /* +$1A */
-    union sis_fixed save_y;   /* +$1E */
-    union sis_fixed save_gnd; /* +$22  the ground sis_republish restores */
-    uint16_t pub_x SIS_BE;    /* +$26  board.c's B_G690 */
-    uint16_t pub_y SIS_BE;    /* +$28  B_G692 */
-    uint16_t norm SIS_BE;     /* +$2A  the height normalization subtracts */
-    uint16_t tile_x SIS_BE;   /* +$2C */
-    uint16_t tile_y SIS_BE;   /* +$2E */
-    uint16_t disp_30 SIS_BE;  /* +$30  two more words $160F6 reads */
-    uint16_t disp_32 SIS_BE;  /* +$32 */
-    uint16_t sub_x SIS_BE;    /* +$34  $1BB50 writes, $1C676 reads */
-    uint16_t sub_y SIS_BE;    /* +$36 */
-    uint8_t slope;            /* +$38  $1CC62 picks its pair on this */
-    uint8_t unk_39;
-    uint16_t gdelta_0 SIS_BE; /* +$3A  the two ground deltas $1CC62 writes */
-    uint16_t gdelta_1 SIS_BE; /* +$3C */
-} SIS_BE_STRUCT;
-
-SIS_CT_ASSERT(offsetof(struct sis_dispblock, dir0) == 0x02);
-SIS_CT_ASSERT(offsetof(struct sis_dispblock, dir3) == 0x08);
-SIS_CT_ASSERT(offsetof(struct sis_dispblock, height) == 0x0A);
-/* save_x PINS THE ARRAY'S LENGTH. Drop height to seven words and
- * this is the assert that fires, which is what the old split could
- * not check: the sixth and seventh heights were in another struct
- * and nothing tied the two halves together. */
-SIS_CT_ASSERT(offsetof(struct sis_dispblock, save_x) == 0x1A);
-SIS_CT_ASSERT(offsetof(struct sis_dispblock, pub_x) == 0x26);
-SIS_CT_ASSERT(offsetof(struct sis_dispblock, norm) == 0x2A);
-SIS_CT_ASSERT(offsetof(struct sis_dispblock, tile_x) == 0x2C);
-SIS_CT_ASSERT(offsetof(struct sis_dispblock, sub_x) == 0x34);
-SIS_CT_ASSERT(offsetof(struct sis_dispblock, slope) == 0x38);
-SIS_CT_ASSERT(offsetof(struct sis_dispblock, gdelta_0) == 0x3A);
-/* The cell's own length, which memmap.py measured and had WRONG
- * once. If this fails, one of them moved. */
-SIS_CT_ASSERT(sizeof(struct sis_dispblock) == 0x3E);
-
-/* THE TWO CHANGED FLAGS ARE NOT IN HERE. $400666 and $400668 sit
- * FOUR AND TWO BYTES BELOW the base, so no field of this struct can
- * reach them; sis_bounce keeps taking them as addresses. They were
- * found by reading $1B8CE and the TST.B pair at $1B8E2/$1B8EC. */
-
-#define SIS_DISP_AT(f) ((uint32_t)offsetof(struct sis_dispblock, f))
-/* A height word by index, 0 through 7. It used to cross into a
- * second struct at 6, which is why it is a macro at all. */
-#define SIS_DISP_HEIGHT(i) \
-    ((uint32_t)(SIS_DISP_AT(height) + (uint32_t)(i) * 2u))
+ * NEITHER WERE THE HEIGHTS AN ARRAY. $1C676 normalizes all eight
+ * at $1CA66 to $1CAAE as eight `sub.w` against eight absolute
+ * addresses, reloading sis_norm into A5 before each one, and
+ * $160F6 selects among them by a cascade on the support bit. An
+ * array would be `sub.w D0,(A4)+` under a dbra and an indexed
+ * read. The SIS_DISP_HEIGHT macro that stood here, and the `+ i *
+ * 2` in test_slots.c, were ours: we wrote the walk and then read
+ * it back as evidence.
+ *
+ * SO THE MAP NAMES EACH ONE, the way it already named
+ * sis_bounce_x and sis_bounce_y, and every port reaches them
+ * through SIS_<NAME>_ADDR with the width spelled at the access.
+ * The two structs that stood here, sis_dispblock and its nested
+ * sis_disp_pub, cost a wrong name on sis_pubrec's +$10 and
+ * modeled sis_slope as a byte when the ROM writes it with
+ * `move.w` - a high-byte read of a big-endian 1 is 0, so that
+ * field could only ever have read false. */
 
 /* ONE OF THE FOUR DIRECTION DESCRIPTORS, three words wide. The
  * comment on sis_player_rec's array had already read the shape out of

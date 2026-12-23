@@ -527,7 +527,7 @@ static int32_t run_foefree(void)
  * of our own would split the publish from the routines that read it.
  * The +$10, +$16 and +$22 displacements below are unchanged - they
  * are offsets from the publish base either way. */
-#define Z_DISP (SIS_DISPBLOCK_ADDR + 0x16u)
+#define Z_DISP (SIS_HEIGHT6_ADDR)
 #define Z_C38 0x3A46u
 #define Z_C42 0x3A48u
 #define Z_C36 0x3A4Au
@@ -791,8 +791,8 @@ static void run_gmove(void)
  * and the height word were Z_DISP+$10, Z_DISP+$12 and Z_H97E while a
  * closure could choose them, and every shipped closure chose the same
  * three anyway. */
-#define P1778_G690 (SIS_DISPBLOCK_ADDR + 0x26u)
-#define P1778_G692 (SIS_DISPBLOCK_ADDR + 0x28u)
+#define P1778_G690 (SIS_PUB_X_ADDR)
+#define P1778_G692 (SIS_PUB_Y_ADDR)
 #define P1778_H97E SIS_H97E_ADDR
 
 static void base_1778(unsigned int gx, unsigned int gy, uint32_t ground,
@@ -822,7 +822,7 @@ static void run_1778(void)
 #define P_PTR 0x375Au
 #define P_PTR2 0x375Eu
 /* The real publish base again; see Z_DISP. This was $3762. */
-#define P_DISP (SIS_DISPBLOCK_ADDR + 0x16u)
+#define P_DISP (SIS_HEIGHT6_ADDR)
 #define P_C38 0x378Au
 #define P_C42 0x378Cu
 #define P_C36 0x378Eu
@@ -3210,11 +3210,9 @@ int main(void)
      * s2 sits at $14 on both axes and $14 >> 3 is 2, so this is the
      * $1BAB2 call landing where the ROM puts it - which is what the
      * invalidation was for. */
-    check(get16(mem_image, SIS_DISPBLOCK_ADDR +
-                           SIS_DISP_AT(tile_y)) == 2,
+    check(get16(mem_image, SIS_TILE_Y_ADDR) == 2,
           "A accumulators");
-    check(get16(mem_image, SIS_DISPBLOCK_ADDR +
-                           SIS_DISP_AT(tile_x)) == 2,
+    check(get16(mem_image, SIS_TILE_X_ADDR) == 2,
           "A accumulators-lo");
     check(memcmp(mem_image + SLOT_BASE + 0x0C,
                  "\x00\x04\x00\x00", 4) == 0, "A s0 position");
@@ -3886,14 +3884,14 @@ int main(void)
     check((get32(mem_image, Q_SLOT + 0x28u) == 0x90002Cul), "w0 pack");
     /* The display pair is absolute now - $400690, which is DISPBLOCK
      * +$26 and the address every shipped closure's `g690` held. */
-    check((get16(mem_image, SIS_DISPBLOCK_ADDR + 0x26u) == 0x24), "w0 pub");
+    check((get16(mem_image, SIS_PUB_X_ADDR) == 0x24), "w0 pub");
 
     /* W1: wrapped hi pack */
     base_mem(1);
     base_1778(0x3FC, 0x04, 0, 0);
     run_1778();
     check((get32(mem_image, Q_SLOT + 0x28u) == 0xFC90FE54ul), "w1 pack");
-    check((get16(mem_image, SIS_DISPBLOCK_ADDR + 0x26u) == 0x3FC), "w1 pub");
+    check((get16(mem_image, SIS_PUB_X_ADDR) == 0x3FC), "w1 pub");
 
     /* W2: ground-fed pack */
     base_mem(1);
@@ -4936,9 +4934,9 @@ int main(void)
         /* sis_199d6 publishes the pair absolutely now - $400690 and
          * $400692, DISPBLOCK +$26 and +$28, which is where the three
          * routines that build this pack all write. */
-        check((get16(mem, SIS_DISPBLOCK_ADDR + 0x26u) == 0x0336u),
+        check((get16(mem, SIS_PUB_X_ADDR) == 0x0336u),
               "q2 g690");
-        check((get16(mem, SIS_DISPBLOCK_ADDR + 0x28u) == 0x02EEu),
+        check((get16(mem, SIS_PUB_Y_ADDR) == 0x02EEu),
               "q2 g692");
         check((mem[Q_FLAG] == 0), "q2 flag");
         check((mem[Q_QPUSHQ] == 0xFF), "q2 push");

@@ -30,7 +30,7 @@
 /* THE FOUR DIRECTION GROUPS AT $401C28, from $1C676's own shape.
  *
  * $1C676 reads all sixteen words and handles them as four groups of
- * four, each group yielding one direction code into sis_dispblock's
+ * four, each group yielding one direction code into the support
  * dir0 through dir3 ($40066C to $400672) and one height into $400674
  * through $40067A. Within a group it compares a PIVOT word against the
  * other three, and the pivot ROTATES: group 0's sits at +$0, group 1's
@@ -84,16 +84,11 @@ const struct sis_respawn sis_board_respawn = {
     /* `.disp` STOOD HERE. sis_rbab2 was its last reader and the
      * quantize behind it takes no argument at all, so there is no
      * block base for a board to supply. */
-    .g690 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub_x), /* $1B9D8 A3 */
-    .g692 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub_y), /* $1BA34 */
-    .g694 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(norm), /* $1BADE third publish word */
-    .g696 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(tile_x), /* $1B9EA */
-    .g698 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(tile_y), /* $1B9E4 */
+    .g690 = SIS_PUB_X_ADDR, /* $1B9D8 A3 */
+    .g692 = SIS_PUB_Y_ADDR, /* $1BA34 */
+    .g694 = SIS_NORM_ADDR, /* $1BADE third publish word */
+    .g696 = SIS_TILE_X_ADDR, /* $1B9EA */
+    .g698 = SIS_TILE_Y_ADDR, /* $1B9E4 */
     .h97e = SIS_H97E_ADDR, /* $1BA40 */
     .state = SIS_LEVEL_ADDR, /* $262E4 diff_13966 */
     /* TWENTY-NINE FIELDS STOOD HERE AND IN THE THREE GAPS ABOVE, and
@@ -103,7 +98,7 @@ const struct sis_respawn sis_board_respawn = {
      * removals above, done for the rest of the bag at once: the ground
      * query, the extent rebuild, the proximity scan and the windrose
      * all reach their tables absolutely now, so a board has nothing to
-     * supply them. The nine SIS_HB_* and SIS_DISP_AT heightgrid and
+     * supply them. The nine SIS_HB_* and support-block heightgrid and
      * display offsets the four `.c*` and three `.g6a*` fields used are
      * still checked by the map's own abut assertions, which is where
      * that checking belonged. */

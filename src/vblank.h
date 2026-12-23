@@ -609,8 +609,8 @@ void sis_10116(const struct sis_vbl_entry *e);
 /* $28468's own five cells. With the debounce and trackball pairs
  * named above there is nothing left to hand it, so rom3_28468 is a
  * bare jmp - the same end sis_180be reached when rom3_effort went. */
-#define SIS_TILT_W0 (SIS_DISPBLOCK_ADDR + 0x3Au)   /* $4006A4 */
-#define SIS_TILT_W1 (SIS_DISPBLOCK_ADDR + 0x3Cu)   /* $4006A6 */
+#define SIS_TILT_W0 (SIS_GDELTA_0_ADDR)   /* $4006A4 */
+#define SIS_TILT_W1 (SIS_GDELTA_1_ADDR)   /* $4006A6 */
 #define SIS_TILT_DB SIS_EFFORTPAIR_ADDR            /* $4006A8 */
 #define SIS_TILT_DA (SIS_EFFORTPAIR_ADDR + 2u)     /* $4006AA */
 #define SIS_TILT_FOLD (SIS_INPUTDBNC_ADDR + 2u)    /* $4003AA */

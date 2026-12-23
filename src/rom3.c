@@ -930,7 +930,7 @@ __attribute__((section(".rom3_shim"))) void rom3_1b12a(uint32_t rec)
  * cell rather than named, which is what tools/memmap.py asks for when
  * a region is a part of a named one.
  *
- * `disp` is sis_dispblock itself. That cell is new, and finding its
+ * `disp` is the support block itself. That cell was new, and its
  * base is what this substitution cost: the old sis_pubblock claimed a
  * base $16 low and overlapped the very heights this routine writes. */
 __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
@@ -994,7 +994,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1cc62(int32_t rebuild)
  * other callee, has been on a board since $26B66.
  *
  * Every address here is a map cell or an offset into one. `disp` is
- * the publish family's base, $16 into sis_dispblock, which means
+ * the publish family's base, $16 into the support block, which means
  * nothing except that it is where that family counts from. */
 
 __attribute__((section(".rom3_shim"))) void rom3_13334(uint32_t slot)
@@ -1228,7 +1228,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1216a(int32_t v)
  * three for the cartridge build, so no address here is new knowledge -
  * only newly named. sis_effortpair's note records the surprise the map
  * found on the way: this routine's two accumulators are not its own,
- * they are sis_dispblock's +$3A and +$3C, the same words $1CC62 takes
+ * they are sis_gdelta_0 and sis_gdelta_1, the words $1CC62 takes
  * as g6a4 and g6a6.
  *
  * IT HAS A ROW, AND IT IS THE ONLY ONE A RECORDING DRIVES. The first
@@ -1829,11 +1829,11 @@ static const struct sis_foetick rom3_foetick = {
      * whole ROM, from $14A60 in this routine, and the save pair is
      * written at $14B74/$14B7C and read back at $14BAA/$14BB2, all
      * four inside it. The pair turned out to live INSIDE
-     * sis_dispblock, which is how the map found them - an overlapping
+     * the support block, which is how the map found them - an overlapping
      * cell is refused. */
     .tab = SIS_FOEHOP_ADDR,
-    .savex = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_x),
-    .savey = SIS_DISPBLOCK_ADDR + SIS_DISP_AT(save_y),
+    .savex = SIS_SAVE_X_ADDR,
+    .savey = SIS_SAVE_Y_ADDR,
     .pack = &rom3_foepack
 };
 
@@ -2933,10 +2933,10 @@ __attribute__((section(".rom3_shim"))) void rom3_194ba(uint32_t rec)
  *
  * THE CHEAPEST SHIM SINCE $121A6, AND NONE OF THE WORK WAS HERE. The
  * port was already typed on struct sis_rec_head, already took no base,
- * and already reached sis_dispblock and sis_h97e absolutely - all of
+ * and already reached the support block and sis_h97e absolutely - all of
  * that happened while other routines were being substituted. $17792
  * agrees on the shape: one record off the stack, and $17796/$1779C
- * load $400692 and $400690, which are sis_dispblock + $28 and + $26.
+ * load $400692 and $400690, which are sis_pub_y and sis_pub_x.
  *
  * THE PARAMETER IS THE PREFIX ON PURPOSE. It runs on acid records and
  * on actor records, and +$28 is `clear_28` in both - so the argument is

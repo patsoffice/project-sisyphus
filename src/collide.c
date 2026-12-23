@@ -39,13 +39,17 @@
  * and tile_y: $1881C reads them as bytes, which is what a tile index
  * fits in, where $29CCE reads the same two cells as whole words, so
  * the `g697` and `g699` the port was handed were those two fields at
- * the narrow width. $4006A4 and $4006A6 are +$3A and +$3C, pub +$24
- * and +$26, named gdelta_0 and gdelta_1, which memmap.py already said
- * "fall INSIDE sis_dispblock" when it described $28468's
- * accumulators; the pub.slope assert at outer +$38 is the
- * corroborating anchor, and the `g6a4` and `g6a6` the port was handed
- * were fields all along. */
-#define CL_DISP ((struct sis_dispblock *)(void *)SIS_AT(SIS_DISPBLOCK_ADDR))
+ * the narrow width. $4006A4 and $4006A6 are sis_gdelta_0 and
+ * sis_gdelta_1, which memmap.py already placed in this group when it
+ * described $28468's accumulators, and the `g6a4` and `g6a6` the port
+ * was handed were named variables all along.
+ *
+ * A CL_DISP STOOD HERE, a struct sis_dispblock pointer at $40066A
+ * that every access in this file went through. The struct is gone:
+ * the access widths say Atari declared twenty-two separate globals
+ * across $400666 to $4006A7, so each is its own map cell and each
+ * access below names the one it reaches. records.h carries the
+ * reconstruction. */
 
 /* THE SEVEN TYPE-$0E RECORDS, which $175C8 holds as the flat literal
  * $401482 and strides by $42. They are NOT their own map cell and
@@ -71,9 +75,9 @@
 
 void sis_republish(struct sis_rec_head *rec)
 {
-    rec->pos_x.all = CL_DISP->save_x.all;
-    rec->pos_y.all = CL_DISP->save_y.all;
-    rec->ground.all = CL_DISP->save_gnd.all;
+    rec->pos_x.all = at_u32(SIS_SAVE_X_ADDR);
+    rec->pos_y.all = at_u32(SIS_SAVE_Y_ADDR);
+    rec->ground.all = at_u32(SIS_SAVE_GND_ADDR);
 }
 
 /* `sis_randb` STOOD HERE AND WAS A SECOND PORT OF $13A98, which
@@ -151,9 +155,9 @@ int sis_pairswap(struct sis_marble_rec *rec,
 {
     uint16_t lvl = at_u16(SIS_LEVEL_ADDR);
     unsigned int n = (lvl == 1 || lvl == 3 || lvl == 5) ? 4u : 2u;
-    int16_t pub_x = (int16_t)CL_DISP->pub_x;
-    int16_t pub_y = (int16_t)CL_DISP->pub_y;
-    int16_t norm = (int16_t)CL_DISP->norm;
+    int16_t pub_x = (int16_t)at_u16(SIS_PUB_X_ADDR);
+    int16_t pub_y = (int16_t)at_u16(SIS_PUB_Y_ADDR);
+    int16_t norm = (int16_t)at_u16(SIS_NORM_ADDR);
     int rec_is_player = cl_isplayer(rec);
     /* A POINTER TABLE, NOT A STRIDE. $24AC6 holds exactly four longs:
      * $400018, $4000FA, $4009A4 and $400A20, so the two player records
@@ -199,9 +203,9 @@ int sis_pairswap(struct sis_marble_rec *rec,
             continue;
         found = 1;
         cnd_is_player = cl_isplayer(cnd);
-        rec->h.pos_x.all = CL_DISP->save_x.all;
-        rec->h.pos_y.all = CL_DISP->save_y.all;
-        rec->h.ground.all = CL_DISP->save_gnd.all;
+        rec->h.pos_x.all = at_u32(SIS_SAVE_X_ADDR);
+        rec->h.pos_y.all = at_u32(SIS_SAVE_Y_ADDR);
+        rec->h.ground.all = at_u32(SIS_SAVE_GND_ADDR);
         {
             uint32_t save_vx = rec->h.vel_x.all;
             uint32_t save_vy = rec->h.vel_y.all;
@@ -307,9 +311,9 @@ static uint16_t cl_absw(int v)
  * after deciding the move hit a plane. */
 static void planehit_republish(struct sis_marble_rec *rec)
 {
-    rec->h.pos_x.all = CL_DISP->save_x.all;
-    rec->h.pos_y.all = CL_DISP->save_y.all;
-    rec->h.ground.all = CL_DISP->save_gnd.all;
+    rec->h.pos_x.all = at_u32(SIS_SAVE_X_ADDR);
+    rec->h.pos_y.all = at_u32(SIS_SAVE_Y_ADDR);
+    rec->h.ground.all = at_u32(SIS_SAVE_GND_ADDR);
 }
 
 /* Negate the velocity triple, then republish. Both of $1CD00's
@@ -330,14 +334,14 @@ int sis_planehit(struct sis_marble_rec *rec, const struct sis_rec_head *drv,
 {
     int16_t mid_x = cl_wrap((int)(int16_t)drv->pos_x.w.whole + 8);
     int16_t mid_y = cl_wrap((int)(int16_t)drv->pos_y.w.whole + 8);
-    int16_t x1 = cl_wrap((int)mid_x - (int)(int16_t)CL_DISP->pub_x);
-    int16_t y1 = cl_wrap((int)mid_y - (int)(int16_t)CL_DISP->pub_y);
+    int16_t x1 = cl_wrap((int)mid_x - (int)(int16_t)at_u16(SIS_PUB_X_ADDR));
+    int16_t y1 = cl_wrap((int)mid_y - (int)(int16_t)at_u16(SIS_PUB_Y_ADDR));
     int16_t z1 = cl_wrap((int)(int16_t)drv->ground.w.whole -
-                          (int)(int16_t)CL_DISP->norm);
-    int16_t x2 = cl_wrap((int)mid_x - (int)CL_DISP->save_x.w.whole);
-    int16_t y2 = cl_wrap((int)mid_y - (int)CL_DISP->save_y.w.whole);
+                          (int)(int16_t)at_u16(SIS_NORM_ADDR));
+    int16_t x2 = cl_wrap((int)mid_x - (int)(int16_t)at_u16(SIS_SAVE_X_ADDR));
+    int16_t y2 = cl_wrap((int)mid_y - (int)(int16_t)at_u16(SIS_SAVE_Y_ADDR));
     int16_t z2 = cl_wrap((int)(int16_t)drv->ground.w.whole -
-                          (int)CL_DISP->save_gnd.w.whole);
+                          (int)(int16_t)at_u16(SIS_SAVE_GND_ADDR));
     /* ONE POINTER PER GROUP, so the flag byte is an index into an
      * array of longs rather than a number to multiply by 4. $FF is
      * the no-group answer and returns before the read. */
@@ -575,16 +579,16 @@ void sis_proxwalk(struct sis_marble_rec *marble,
      * marble is before it will act. A marble resting on level 4 reads
      * $3F64, measured on the hang that $2AA5A fixed, so the whole
      * family sits just below $4000 and the spread is tens of units. */
-    int16_t pub_x = (int16_t)CL_DISP->pub_x;
-    int16_t pub_y = (int16_t)CL_DISP->pub_y;
-    int16_t norm = (int16_t)CL_DISP->norm;
-    int16_t tile_x = (int16_t)CL_DISP->tile_x;
-    int16_t tile_y = (int16_t)CL_DISP->tile_y;
+    int16_t pub_x = (int16_t)at_u16(SIS_PUB_X_ADDR);
+    int16_t pub_y = (int16_t)at_u16(SIS_PUB_Y_ADDR);
+    int16_t norm = (int16_t)at_u16(SIS_NORM_ADDR);
+    int16_t tile_x = (int16_t)at_u16(SIS_TILE_X_ADDR);
+    int16_t tile_y = (int16_t)at_u16(SIS_TILE_Y_ADDR);
     /* PURPOSE NOT KNOWN, and the name says so. It is a long in the
      * display block that $2648C publishes into a record's ground, and
      * this routine compares its high word against $3FC3 in two arms,
      * so it is height-like - but nothing establishes what sets it. */
-    int16_t unk_0c = CL_DISP->save_gnd.w.whole;
+    int16_t unk_0c = (int16_t)at_u16(SIS_SAVE_GND_ADDR);
     /* The class byte on entry. Every arm overwrites it with the drive
      * record's flavor and the tail puts this back when none did. */
     uint8_t saved = marble->cls;
@@ -683,8 +687,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             if (rec->frame_cur !=
                     rec->head ||
                 (int16_t)rec->countdown != 0) {
-                marble->h.pos_x.all = CL_DISP->save_x.all;
-                marble->h.pos_y.all = CL_DISP->save_y.all;
+                marble->h.pos_x.all = at_u32(SIS_SAVE_X_ADDR);
+                marble->h.pos_y.all = at_u32(SIS_SAVE_Y_ADDR);
                 break;
             }
             st = at_u16(SIS_RNG_ADDR);
@@ -751,9 +755,9 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                     15 < dy || 0x3FC4 <= norm)
                     break;
                 int save_dx = (int)cl_wrap((int)rec_x -
-                                        (int)CL_DISP->save_x.w.whole);
+                                        (int)(int16_t)at_u16(SIS_SAVE_X_ADDR));
                 int save_dy = (int)cl_wrap((int)rec_y -
-                                        (int)CL_DISP->save_y.w.whole);
+                                        (int)(int16_t)at_u16(SIS_SAVE_Y_ADDR));
                 if (save_dx < -12 || 27 < save_dx || save_dy < -8 ||
                     15 < save_dy || 0x3FC3 < unk_0c) {
                     at_putb(SIS_BOUNCE_X_ADDR, 1);
@@ -818,9 +822,9 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                 break;
             }
             save_dx = (int)cl_wrap((int)rec_x -
-                                (int)CL_DISP->save_x.w.whole);
+                                (int)(int16_t)at_u16(SIS_SAVE_X_ADDR));
             save_dy = (int)cl_wrap((int)rec_y -
-                                (int)CL_DISP->save_y.w.whole);
+                                (int)(int16_t)at_u16(SIS_SAVE_Y_ADDR));
             if (save_dx < x_lo || x_hi <= save_dx || save_dy < y_lo ||
                 y_hi <= save_dy) {
                 at_putb(SIS_BOUNCE_X_ADDR, 1);
@@ -876,9 +880,9 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                     27 < dy || 0x3FC4 <= norm)
                     break;
                 int save_dx = (int)cl_wrap((int)rec_x -
-                                        (int)CL_DISP->save_x.w.whole);
+                                        (int)(int16_t)at_u16(SIS_SAVE_X_ADDR));
                 int save_dy = (int)cl_wrap((int)rec_y -
-                                        (int)CL_DISP->save_y.w.whole);
+                                        (int)(int16_t)at_u16(SIS_SAVE_Y_ADDR));
                 if (save_dx < -12 || 27 < save_dx || save_dy < -8 ||
                     15 < save_dy || 0x3FC3 < unk_0c) {
                     at_putb(SIS_BOUNCE_X_ADDR, 1);
@@ -1193,7 +1197,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             sis_rbab2(hd);
             gnd = sis_rground(0);
             marble->h.ground.all = (uint32_t)gnd;
-            CL_DISP->save_gnd.all = (uint32_t)gnd;
+            at_put32(SIS_SAVE_GND_ADDR, (uint32_t)gnd);
             marble->cls = rec->flavor;
             marble->h.mode = 3;
             sis_diesound();
@@ -1386,11 +1390,11 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x44u);
         }
         if (at_b(SIS_BOUNCE_X_ADDR) != 0) {
-            marble->h.pos_x.all = CL_DISP->save_x.all;
+            marble->h.pos_x.all = at_u32(SIS_SAVE_X_ADDR);
             marble->h.vel_x.all = (uint32_t)(0u - marble->h.vel_x.all);
         }
         if (at_b(SIS_BOUNCE_Y_ADDR) != 0) {
-            marble->h.pos_y.all = CL_DISP->save_y.all;
+            marble->h.pos_y.all = at_u32(SIS_SAVE_Y_ADDR);
             marble->h.vel_y.all = (uint32_t)(0u - marble->h.vel_y.all);
         }
     }
@@ -1398,8 +1402,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
 
 int sis_gatehit(struct sis_marble_rec *rec)
 {
-    uint8_t i1 = (uint8_t)(CL_DISP->save_x.all >> 19u);
-    uint8_t i2 = (uint8_t)(CL_DISP->save_y.all >> 19u);
+    uint8_t i1 = (uint8_t)(at_u32(SIS_SAVE_X_ADDR) >> 19u);
+    uint8_t i2 = (uint8_t)(at_u32(SIS_SAVE_Y_ADDR) >> 19u);
     struct sis_row_rec *row;
     uint32_t i;
     int found = 0;
@@ -1410,11 +1414,11 @@ int sis_gatehit(struct sis_marble_rec *rec)
     for (i = 0; i < CL_NROWREC; i++, row++) {
         if ((int16_t)row->timer != -1)
             continue;
-        if ((uint8_t)CL_DISP->tile_x != row->tile_x ||
-            (uint8_t)CL_DISP->tile_y != row->tile_y)
+        if ((uint8_t)at_u16(SIS_TILE_X_ADDR) != row->tile_x ||
+            (uint8_t)at_u16(SIS_TILE_Y_ADDR) != row->tile_y)
             continue;
-        rec->h.pos_x.all = CL_DISP->save_x.all;
-        rec->h.pos_y.all = CL_DISP->save_y.all;
+        rec->h.pos_x.all = at_u32(SIS_SAVE_X_ADDR);
+        rec->h.pos_y.all = at_u32(SIS_SAVE_Y_ADDR);
         if (i1 == row->tile_x && i2 == row->tile_y &&
             (int16_t)row->height ==
                 (int16_t)rec->h.ground.w.whole) {
@@ -1567,8 +1571,8 @@ void sis_velfold(struct sis_rec_head *rec, int mode)
  * inline, and are not worth more than this note. */
 void sis_slopepush(struct sis_rec_head *rec)
 {
-    int16_t a = (int16_t)CL_DISP->gdelta_0;
-    int16_t b = (int16_t)CL_DISP->gdelta_1;
+    int16_t a = (int16_t)at_u16(SIS_GDELTA_0_ADDR);
+    int16_t b = (int16_t)at_u16(SIS_GDELTA_1_ADDR);
     uint16_t ma = (uint16_t)(a < 0 ? (uint16_t)(0u - (uint16_t)a)
                                    : (uint16_t)a);
     uint16_t mb = (uint16_t)(b < 0 ? (uint16_t)(0u - (uint16_t)b)
@@ -1580,8 +1584,8 @@ void sis_slopepush(struct sis_rec_head *rec)
         a = (int16_t)(uint16_t)((uint16_t)a << 2);
     if (mb > 11u)
         b = (int16_t)(uint16_t)((uint16_t)b << 2);
-    CL_DISP->gdelta_0 = (uint16_t)a;
-    CL_DISP->gdelta_1 = (uint16_t)b;
+    at_put16(SIS_GDELTA_0_ADDR, (uint16_t)a);
+    at_put16(SIS_GDELTA_1_ADDR, (uint16_t)b);
     da = (int32_t)a << 11;
     db = (int32_t)b << 11;
     /* THE LEVEL PICKS THE SIGN, which is the whole branch: level 4
@@ -1609,8 +1613,8 @@ int sis_acidhit(struct sis_marble_rec *rec,
 
     if (lvl != 2 && lvl != 5)
         return 0;
-    gx = (int16_t)((int16_t)CL_DISP->pub_x - 3);
-    gy = (int16_t)((int16_t)CL_DISP->pub_y - 3);
+    gx = (int16_t)((int16_t)at_u16(SIS_PUB_X_ADDR) - 3);
+    gy = (int16_t)((int16_t)at_u16(SIS_PUB_Y_ADDR) - 3);
     a = (struct sis_acid_rec *)(void *)SIS_AT(CL_ACIDREC);
     for (i = 0; i < CL_NACIDREC; i++, a++) {
         if (a->h.status == 0)

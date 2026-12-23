@@ -17,8 +17,8 @@
 /* THE REAL CELLS, not fixture ones: sis_199d6 and sis_1778e both reach
  * the display pair absolutely now, so a staged alias would be written
  * by neither. */
-#define G690 (SIS_DISPBLOCK_ADDR + 0x26u)
-#define G692 (SIS_DISPBLOCK_ADDR + 0x28u)
+#define G690 (SIS_PUB_X_ADDR)
+#define G692 (SIS_PUB_Y_ADDR)
 /* THE WHOLE GROUP GOES WITH THEM, and the names were right all along:
  * these were a relative layout at 0x01F0 with G690 at DISP+$10, which
  * is exactly DISPBLOCK+$16 with G690 at +$26. Each name already stated
@@ -33,7 +33,7 @@
 #define G6A2 0x4006A2u
 /* The publish family's base: $40066A + $16, which records.h records as
  * the second base in play for this block. */
-#define DISP (SIS_DISPBLOCK_ADDR + 0x16u)
+#define DISP (SIS_HEIGHT6_ADDR)
 /* The real address, for the same reason DRAW_FRAME and PDISP below are: the
  * publish math reads it through SIS_AT now. dbase() stages it, so
  * leaving it at 0x082A staged a byte the routine no longer looks at
@@ -277,7 +277,7 @@ static void ebase(void)
  * named for addresses because the map held one 12-byte block. */
 #define DRAW_FRAME SIS_DRAW_FRAME_ADDR
 #define DRAW_REC SIS_DRAW_REC_ADDR
-#define PDISP (SIS_DISPBLOCK_ADDR + 0x16u)
+#define PDISP (SIS_HEIGHT6_ADDR)
 #define SCRX 0x0F00u
 #define DCUR 0x0F10u
 #define C46X 0x0F20u

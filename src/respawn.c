@@ -31,12 +31,12 @@
  * pointed at RAM instead of the $2398C ROM table and killed a marble
  * that should have ridden a tube down. Here it is correct - $1CABE
  * writes the four height words there and $1CC62 reads them back. */
-#define RSP_TILE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x))
-#define RSP_TILE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y))
-#define RSP_SLOPE (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(slope))
-#define RSP_SUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(sub_x))
-#define RSP_GDELTA_0 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(gdelta_0))
-#define RSP_GDELTA_1 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(gdelta_1))
+#define RSP_TILE_X (SIS_TILE_X_ADDR)
+#define RSP_TILE_Y (SIS_TILE_Y_ADDR)
+#define RSP_SLOPE (SIS_SLOPE_ADDR)
+#define RSP_SUB_X (SIS_SUB_X_ADDR)
+#define RSP_GDELTA_0 (SIS_GDELTA_0_ADDR)
+#define RSP_GDELTA_1 (SIS_GDELTA_1_ADDR)
 #define RSP_HEIGHTS (SIS_HEIGHTGRID_ADDR)
 
 /* Thin wrappers over src/membus.h, matching the dchain move:
@@ -182,9 +182,9 @@ int sis_rprox(const struct sis_rec_head *self, int x, int y, int r)
  * `move.w (A0),(0x00400690).l` and the next two are the same shape -
  * and all three are display-block fields: $400690 is outer +$26,
  * which records.h's CT_ASSERT pins as pub.pub_x. */
-#define RSP_PUB_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x))
-#define RSP_PUB_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y))
-#define RSP_PUB_NORM (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(norm))
+#define RSP_PUB_X (SIS_PUB_X_ADDR)
+#define RSP_PUB_Y (SIS_PUB_Y_ADDR)
+#define RSP_PUB_NORM (SIS_NORM_ADDR)
 
 /* THE RECORD HEAD IS THE WHOLE ARGUMENT. $1BAB6 reads one long off
  * the stack into A1 and touches +$0C, +$10 and +$14 of it - pos_x,
@@ -529,8 +529,8 @@ void sis_rfind(const struct sis_player_rec *rec)
  * rom3_25b40 already spells them rather than taken from the context.
  *
  * `t` STAYS FOR ONE FORWARD, sis_scriptereq's `req` sub-context. */
-#define RSP_TILE_X (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x))
-#define RSP_TILE_Y (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y))
+#define RSP_TILE_X (SIS_TILE_X_ADDR)
+#define RSP_TILE_Y (SIS_TILE_Y_ADDR)
 
 void sis_rsetup(struct sis_player_rec *rec, const struct sis_respawn *t)
 {

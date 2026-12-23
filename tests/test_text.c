@@ -40,8 +40,8 @@
  * instruction literals inside $18A1E and the port reads them from the
  * map. These were host-local $1420/$1422/$1424; IMGSZ already spans
  * $40097E, so nothing had to grow. */
-#define G690 (SIS_DISPBLOCK_ADDR + 0x26u)
-#define G692 (SIS_DISPBLOCK_ADDR + 0x28u)
+#define G690 (SIS_PUB_X_ADDR)
+#define G692 (SIS_PUB_Y_ADDR)
 #define H97E SIS_H97E_ADDR
 #define STAB2 0x1500u
 #define SCRB2 0x1520u

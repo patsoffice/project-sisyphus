@@ -43,16 +43,16 @@
  * so the before/after test read cells nothing had written, and twelve
  * assertions failed at once. Five contiguous cells move together or
  * not at all. */
-#define G690 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_x))
-#define G692 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(pub_y))
-#define G694 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(norm))
+#define G690 (SIS_PUB_X_ADDR)
+#define G692 (SIS_PUB_Y_ADDR)
+#define G694 (SIS_NORM_ADDR)
 /* THE REAL TILE PAIR. These were $1356 and $1358; $1CABA and $1CC62
  * read $400696 and $400698 as absolutes, which are the display
  * block's tile_x and tile_y at outer +$2C and +$2E. Three other
  * routines read the same two cells - $29CCE as words, $1881C as low
  * bytes - so the fixture now stages where all of them look. */
-#define G696 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_x))
-#define G698 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(tile_y))
+#define G696 (SIS_TILE_X_ADDR)
+#define G698 (SIS_TILE_Y_ADDR)
 /* THE REAL ADDRESS, not a fixture one: sis_1778e reads the height word
  * absolutely now, and the closures that still carry it as a cell
  * ($1BB08's, $1BAB2's) have to name the same cell or the two readers
@@ -82,7 +82,7 @@
 #define D3FC 0x1390u
 /* And the publish base those three sit inside: the family counts from
  * +$16, which is what boardrespawn.c wires and memmap.py explains. */
-#define DISP (SIS_DISPBLOCK_ADDR + 0x16u)
+#define DISP (SIS_HEIGHT6_ADDR)
 /* THE REAL CELLS THE $1CC62 CLOSURE READS. Every one was a fixture
  * address and every one is an instruction literal in $1CABA or
  * $1CC62 - boardrespawn.c cited them individually before this, which
@@ -144,10 +144,10 @@
  * $4006A4/$4006A6 the gdelta pair at +$3A/+$3C that $25DF6 also
  * reads, and $40069E pub.sub_x at +$34 with sub_y the word after -
  * which is why `m69e + 2` was always enough. */
-#define G6A2 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(slope))
-#define G6A4 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(gdelta_0))
-#define G6A6 (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(gdelta_1))
-#define M69E (SIS_DISPBLOCK_ADDR + SIS_DISP_AT(sub_x))
+#define G6A2 (SIS_SLOPE_ADDR)
+#define G6A4 (SIS_GDELTA_0_ADDR)
+#define G6A6 (SIS_GDELTA_1_ADDR)
+#define M69E (SIS_SUB_X_ADDR)
 /* DIS is a WORD: $158B0 tests both bytes, so the latch cannot be
  * DIS+1 - an id written there reads back as "disabled".
  *
@@ -1016,7 +1016,7 @@ static void v_scatter(void)
  * the same for the other five, so the assertions below have to read
  * the block the routines write. The +$10 and +$16 displacements are
  * unchanged - they are offsets from the publish base either way. */
-#define H_PUB (SIS_DISPBLOCK_ADDR + 0x16u)
+#define H_PUB (SIS_HEIGHT6_ADDR)
 /* sis_extab_t0e, where sis_extents reads it. This was $2E30,
  * `spawn.ext.f07a`. */
 #define H_M12 SIS_EXTAB_T0E_ADDR

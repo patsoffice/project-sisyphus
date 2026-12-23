@@ -63,7 +63,7 @@ const struct sis_19baa board_19baa = {
     /* `.pub` STOOD HERE, a struct sis_1bb08 of $400690, $400692 and
      * the quantize base. sis_1bb08 names all three itself - they are
      * instruction literals at $1BB10, $1BB1A and inside $1BB50 - so
-     * the base the publish family counted from $16 into sis_dispblock
+     * the base the publish family counted from $16 into the support block
      * is nobody's to supply any more. */
     .ground = &sis_board_respawn,
     .e42 = {.sight = &sis_board_sight},
@@ -211,10 +211,8 @@ const struct sis_foestep board_foestep = {
 const struct sis_foetick board_foetick = {
     .step = &board_foestep,
     .tab = SIS_FOEHOP_ADDR,   /* UNCONFIRMED by harvest: the chase path */
-    .savex = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(save_x), /* UNCONFIRMED: same path */
-    .savey = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(save_y), /* UNCONFIRMED: same path */
+    .savex = SIS_SAVE_X_ADDR, /* UNCONFIRMED: same path */
+    .savey = SIS_SAVE_Y_ADDR, /* UNCONFIRMED: same path */
     .pack = &board_foepack
 };
 
@@ -259,12 +257,12 @@ const struct sis_251de board_251de = {
     .scrollx = SIS_RESPAWN_X_ADDR, /* $252AA */
     .scrolly = SIS_RESPAWN_Y_ADDR, /* $252B8 */
     /* LITERALS ON PURPOSE: these two are pub.tile_x and pub.tile_y of
-     * sis_dispblock, but wirecheck proves a field by finding its value
+     * the support block, but wirecheck proves a field by finding its value
      * in the ROM's instruction stream and cannot resolve an
      * expression with a call in it, so naming them here would trade a
      * cross-check against $252CE and $252C8 for a label. */
-    .g696 = SIS_DISPBLOCK_ADDR + 0x2Cu, /* pub.tile_x */          /* $252CE  pub.tile_x */
-    .g698 = SIS_DISPBLOCK_ADDR + 0x2Eu, /* pub.tile_y */          /* $252C8  pub.tile_y */
+    .g696 = SIS_TILE_X_ADDR, /* pub.tile_x */          /* $252CE  pub.tile_x */
+    .g698 = SIS_TILE_Y_ADDR, /* pub.tile_y */          /* $252C8  pub.tile_y */
     .f472 = SIS_RESPAWN_ATTR_ADDR,    /* $252E8 */
     .snd_dis = SIS_SND_DISABLE_ADDR,
     .snd_latch = SIS_SND_LATCH_ADDR,

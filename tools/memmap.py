@@ -1159,78 +1159,261 @@ CELLS = [
         "about what is supposed to be there.",
     ),
     (
-        "sis_dispblock",
+        "sis_supmask",
         0x40066A,
-        0x3E,
+        1,
         RAM,
-        "The display block the support chain indexes: support flags and "
-        "direction codes, eight heights, the publish words, the tile "
-        "positions and sub-tiles. Five routines share it - $160F6 the "
-        "support scan, $1C676 the presupport scan, $1706C the tilt, "
-        "$1B5C2, and $1BB50 the quantize - and every one of them "
-        "addresses it ABSOLUTELY. There is no base register anywhere in "
-        "this region, so the base below is OURS; what makes it this "
-        "address rather than another is that $40066A is the flags word "
-        "the first four of those routines share, and the block runs up "
-        "from it. The fields, as the ports spell them:\n"
-        "  +$00  the 8-bit support mask ($1C676 builds, $160F6 rides)\n"
-        "  +$02 +$04 +$06 +$08  the four direction codes, a byte each\n"
-        "  +$0A through +$18  eight height words\n"
-        "  +$1A +$1E  the saved position pair, two longs. $14966 writes "
-        "them at $14B74/$14B7C before the chase moves a foe and reads "
-        "them back at $14BAA/$14BB2 to UNDO the move when the ground "
-        "changed under it. Nine routines reach them, $121B8 and $14E92 "
-        "among them, which is why they sit in the shared block rather "
-        "than in any one context - the map refusing an overlapping cell "
-        "is how they were found to be in here at all\n"
-        "  +$26 +$28  the publish words (board.c's B_G690, B_G692)\n"
-        "  +$2A  the height the normalization subtracts\n"
-        "  +$2C +$2E  the tile indices\n"
-        "  +$30 +$32  two more display words $160F6 reads\n"
-        "  +$34 +$36  the sub-tiles, which $1BB50 WRITES and $1C676 "
-        "READS as its two interpolation scales - one pair of cells, two "
-        "routines, which is why they cannot be separate blocks\n"
-        "  +$38  the slope flag, which $1CC62 reads to pick its pair\n"
-        "  +$3A +$3C  the two ground deltas $1CC62 writes\n"
-        "THE LENGTH IS MEASURED, unlike the cell this replaces, and it "
-        "was measured WRONG the first time: this ran to $4006A3 on the "
-        "grounds that $4006A4's referrers - $28468, $1CC62, $25DF6 - "
-        "were a disjoint set. $1CC62 is not disjoint. It is the ground "
-        "query, it reads +$34 and +$36 and +$38 of this very block, and "
-        "$4006A4 and $4006A6 are the two deltas it writes. The end is "
-        "$4006A7, where $4006A8 begins a set that really is disjoint: "
-        "$11B18, $180BE, $17F66 and $28468, the slot and effort code. "
-        "The low edge is bounded the same way - $400668 and below are "
-        "$121B8's own shell state and $29CCE's, not this block's.\n"
-        "IT REPLACES sis_pubblock, WHICH HAD AN INVENTED BASE. That cell "
-        "sat at $400680 with the publish words at +$10 and +$12, a base "
-        "chosen so those offsets would reach $400690 and $400692 - the "
-        "addresses board.c had actually observed, as B_G690 and B_G692. "
-        "THREE OF OUR OWN PORTS ALREADY AGREED ON $40066A, which is the "
-        "other reason to take it: sis_support indexes +$0A through +$18 "
-        "for the heights and names its locals h74 to h82 for the "
-        "addresses they land on, and sis_supflags indexes +$2A, +$34 "
-        "and +$36. Only sis_pubsplit was based elsewhere.\n"
-        "No ROM routine ever holds $400680 in a register: its seven "
-        "references are $1C676 WRITING it as the seventh support height "
-        "and $160F6 and $1B5C2 reading it back. So a cell claiming to "
-        "start a block began twenty-two bytes inside one and overran "
-        "another routine's data, and the two ports disagreed about the "
-        "base in a way that cancelled out - sis_pubsplit indexed +$10 "
-        "from $400680 while sis_supflags indexed +$2A from $40066A. "
-        "REBASING THEM ONTO THIS CELL IS NOW DONE, and they agree: the "
-        "sub-tiles pubsplit writes land on +$34 and +$36, exactly where "
-        "supflags reads its scales. src/records.h carries one struct "
-        "sis_dispblock for the whole cell, and the second struct that "
-        "covered the +$16 part is gone with the invented base it was "
-        "there to check. The last holder was sis_pubreq, which added an "
-        "offset straight back onto the $16.\n"
-        "THE SPLIT ALSO CUT THE HEIGHT ARRAY: the inner struct began "
-        "two words into the eight that $1C676 normalizes against +$2A, "
-        "so six were an array out here and the last two were fields in "
-        "there. records.h asserts save_x at +$1A, which is what pins "
-        "the array at eight and is the check the split could not "
-        "express.",
+        "The 8-bit support mask $1C676 builds and $160F6, $1706C and "
+        "$1B5C2 ride. $1C676 sets one bit per candidate with eight "
+        "separate ORs and clears the byte with `move.b` at $1C6A6, so "
+        "the width is the instruction's. Bits 1,2,4,8 mark a candidate "
+        "that is strictly BELOW the other three in its group of four "
+        "grid words and bits $10 to $80 one strictly above, which is "
+        "why the two halves write the same four heights.",
+    ),
+    (
+        "sis_dir0",
+        0x40066C,
+        1,
+        RAM,
+        "First of four direction codes, one per edge of the tile under "
+        "the marble, paired with sis_height0. $1C676 writes 1 or 3 "
+        "from a pair of grid comparisons and adds 1 when a third is "
+        "equal, so the live values are 1 through 4; $160F6 rides it as "
+        "`nonzero and below 3`. A byte: every write is `move.b` and "
+        "every read a byte read. THE FOUR ARE SEPARATE VARIABLES, NOT "
+        "AN ARRAY - they sit at stride 2, which is a compiler aligning "
+        "four char globals, where `char dir[4]` would have packed them "
+        "adjacent at +$02 through +$05.",
+    ),
+    (
+        "sis_dir1",
+        0x40066E,
+        1,
+        RAM,
+        "The second direction code, paired with sis_height1. See "
+        "sis_dir0 for the shared evidence.",
+    ),
+    (
+        "sis_dir2",
+        0x400670,
+        1,
+        RAM,
+        "The third direction code, paired with sis_height2.",
+    ),
+    (
+        "sis_dir3",
+        0x400672,
+        1,
+        RAM,
+        "The fourth direction code, paired with sis_height3.",
+    ),
+    (
+        "sis_height0",
+        0x400674,
+        2,
+        RAM,
+        "The first of EIGHT height words, one per candidate $1C676 ranks around the tile under the marble. It pairs with sis_dir0, the edge this height belongs to.\n"
+        "THEY ARE EIGHT VARIABLES AND NOT AN ARRAY, which is what earns eight rows. $1C676 normalizes them at $1CA66 through $1CAAE as eight separate `sub.w` against eight absolute addresses, RELOADING sis_norm into A5 before every one; an array would be one `sub.w D0,(A4)+` under a dbra. $160F6 picks among them with a cascade of comparisons on the support bit rather than an index, and sis_support names its locals h74 through h82. The only indexing anywhere was OURS, a SIS_DISP_HEIGHT macro and a `+ i * 2` in test_slots.c, both written from a cell that claimed an array nothing in the ROM walks.",
+    ),
+    (
+        "sis_height1",
+        0x400676,
+        2,
+        RAM,
+        "Height word 1, paired with sis_dir1. See sis_height0 for why these are eight cells.",
+    ),
+    (
+        "sis_height2",
+        0x400678,
+        2,
+        RAM,
+        "Height word 2, paired with sis_dir2. See sis_height0 for why these are eight cells.",
+    ),
+    (
+        "sis_height3",
+        0x40067A,
+        2,
+        RAM,
+        "Height word 3, paired with sis_dir3. See sis_height0 for why these are eight cells.",
+    ),
+    (
+        "sis_height4",
+        0x40067C,
+        2,
+        RAM,
+        "Height word 4, the candidate support bit $10 marks. $1C676 writes it from whichever of two grid words wins its comparison, so the bit says WHICH won and this says how high.",
+    ),
+    (
+        "sis_height5",
+        0x40067E,
+        2,
+        RAM,
+        "Height word 5, the candidate support bit $20 marks. $1C676 writes it from whichever of two grid words wins its comparison, so the bit says WHICH won and this says how high.",
+    ),
+    (
+        "sis_height6",
+        0x400680,
+        2,
+        RAM,
+        "Height word 6, the candidate support bit $40 marks. $1C676 writes it from whichever of two grid words wins its comparison, so the bit says WHICH won and this says how high.",
+    ),
+    (
+        "sis_height7",
+        0x400682,
+        2,
+        RAM,
+        "Height word 7, the candidate support bit $80 marks. $1C676 writes it from whichever of two grid words wins its comparison, so the bit says WHICH won and this says how high.",
+    ),
+    (
+        "sis_save_x",
+        0x400684,
+        4,
+        RAM,
+        "The x of the position to put back on a bounce, a long. $14966 "
+        "writes the triple at $14B74 before the chase moves a foe and "
+        "reads it back at $14BAA to UNDO the move when the ground "
+        "changed under it, $121B8 writes it at $121EA, and $2648C "
+        "copies all three into a record's +$C, +$10 and +$14 - which "
+        "is what says they ARE pos_x, pos_y and ground. Nine routines "
+        "reach them, $29CCE four times.",
+    ),
+    (
+        "sis_save_y",
+        0x400688,
+        4,
+        RAM,
+        "The y twin of sis_save_x, restored by the same routines.",
+    ),
+    (
+        "sis_save_gnd",
+        0x40068C,
+        4,
+        RAM,
+        "The ground of the saved position, the third long $2648C "
+        "copies back into a record's +$14.",
+    ),
+    (
+        "sis_pub_x",
+        0x400690,
+        2,
+        RAM,
+        "The x of the point whose ground is being queried, in eighths "
+        "of a tile. $13334 writes a record's pos_x whole into it, "
+        "$1BB28 writes a row record's +$4 shifted left 3, and $1BB50 "
+        "splits it into sis_tile_x and sis_sub_x. A word: every access "
+        "is `move.w`, and board.c observed the address as B_G690.\n"
+        "THE NAME IS THE PORTER'S, not Atari's, and "
+        "project-sisyphus-oeb4 carries the rename of the whole pub "
+        "family; it is kept here so this split stays mechanical.",
+    ),
+    (
+        "sis_pub_y",
+        0x400692,
+        2,
+        RAM,
+        "The y twin of sis_pub_x, board.c's B_G692.",
+    ),
+    (
+        "sis_norm",
+        0x400694,
+        2,
+        RAM,
+        "The reference height subtracted from all eight of "
+        "sis_height0 through sis_height7. $1BAB2 writes it at $1BADE and seven routines "
+        "read it, $121B8 three times. A word.",
+    ),
+    (
+        "sis_tile_x",
+        0x400696,
+        2,
+        RAM,
+        "The tile the queried point falls in: sis_pub_x arithmetic "
+        "shifted right 3 by $1BB50 at $1BB78. Eighteen references, the "
+        "widest-shared word in the group - $1CABA, $1BAB2, $160F6, "
+        "$121B8, $1B5C2 and $29CCE among them. A word.",
+    ),
+    (
+        "sis_tile_y",
+        0x400698,
+        2,
+        RAM,
+        "The y twin of sis_tile_x, written by $1BB50 at $1BB86.",
+    ),
+    (
+        "sis_prev_tile_x",
+        0x40069A,
+        2,
+        RAM,
+        "The tile the marble was in BEFORE the move. $121B8 is the "
+        "only writer, at $1220C, in the same routine that saves the "
+        "position at $121EA, and $160F6 reads it at $16130 only to "
+        "take `this minus sis_tile_x` and test the difference against "
+        "1 and -1 - so the pair names WHICH BOUNDARY was crossed, not "
+        "a position. $1365C, $1B5C2 and $29CCE read it the same way.",
+    ),
+    (
+        "sis_prev_tile_y",
+        0x40069C,
+        2,
+        RAM,
+        "The y twin of sis_prev_tile_x, differenced against sis_tile_y.",
+    ),
+    (
+        "sis_sub_x",
+        0x40069E,
+        2,
+        RAM,
+        "Where inside its tile the queried point sits, 0 to 7: "
+        "sis_pub_x masked with 7 by $1BB50 at $1BB5A. $1CC62 "
+        "multiplies it by a gradient to interpolate the ground, and "
+        "$160F6 uses it as an index. A WORD whose low byte is read on "
+        "its own: sis_tilttab is indexed by $40069F, the odd half of "
+        "this cell, which is what a byte index into a word costs on a "
+        "big-endian machine.",
+    ),
+    (
+        "sis_sub_y",
+        0x4006A0,
+        2,
+        RAM,
+        "The y twin of sis_sub_x, whose low byte at $4006A1 indexes "
+        "sis_tilttab the same way.",
+    ),
+    (
+        "sis_slope",
+        0x4006A2,
+        2,
+        RAM,
+        "Which triangular half of the tile the point is in: $1BB50 "
+        "sets it to 1 at $1BB8C and clears it at $1BBA2 on `sub_y "
+        "below sub_x`, splitting the tile along its diagonal. $1CC62 "
+        "is the only reader and picks a different pair of gradients "
+        "for each half.\n"
+        "A WORD, AND IT WAS MODELED AS A BYTE. The writes are `move.w "
+        "#1` and `clr.w`, so value 1 is the bytes 00 01 and a byte "
+        "read of $4006A2 is the ZERO half. The ports were right by "
+        "accident: all of them reach it as an address and spell the "
+        "width themselves, slots.c with wr_be16.",
+    ),
+    (
+        "sis_gdelta_0",
+        0x4006A4,
+        2,
+        RAM,
+        "The first of two ground gradients $1CC62 writes, chosen by "
+        "sis_slope from four corner heights of the grid at $401C28, "
+        "then multiplied by sis_sub_x to interpolate. $25DF6 and "
+        "$28468 also reach the pair.",
+    ),
+    (
+        "sis_gdelta_1",
+        0x4006A6,
+        2,
+        RAM,
+        "The second gradient, multiplied by sis_sub_y. $4006A7 is the "
+        "end of the run: $4006A8 begins the slot and effort code's "
+        "own set - $11B18, $180BE, $17F66 and $28468.",
     ),
     (
         "sis_tilttab",
@@ -2289,17 +2472,6 @@ RECORDS = [
         "is to be invented: $1B12A's $2A arm takes the records' own "
         "address, so 24 bytes over a $C struct is the only arithmetic "
         "there is to close.",
-    ),
-    (
-        None,
-        "sis_dispblock",
-        "sis_dispblock",
-        1,
-        None,
-        "COUNT 1: a single struct rather than an array, which is the "
-        "general case with one record in it. 62 bytes against a $3E "
-        "struct, and the cell and the struct carry the same name because "
-        "the thing and its description are one to one here.",
     ),
     (
         None,

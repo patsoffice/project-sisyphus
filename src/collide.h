@@ -307,7 +307,7 @@ void sis_velfold(struct sis_rec_head *rec, int mode);
  * when the $400394 word is not 4 (FUN_00025df6). */
 /* ONE ARGUMENT: `FUN_00025df6(int *param_1)`. `g6a4` and `g6a6` are
  * the display block's gdelta_0 and gdelta_1 - memmap.py already noted
- * that $4006A4 and $4006A6 fall inside sis_dispblock - and the level
+ * that $4006A4 and $4006A6 are sis_gdelta_0 and _1 - and the level
  * word, which picks whether the impulse is added or subtracted, is
  * $400394 read as an absolute. A head: +$00 and +$04 only. */
 void sis_slopepush(struct sis_rec_head *rec);

@@ -465,11 +465,11 @@ fn routines(AT, LEN) {
         "control": 0x29CCE,
         "port": "sis_proxwalk",
         "nargs": 1,
-        "inputs": [[AT.sis_level, 2], [AT.sis_dispblock + 0x26, 2],
-                   [AT.sis_dispblock + 0x28, 2],
-                   [AT.sis_dispblock + 0x2A, 2],
-                   [AT.sis_dispblock + 0x2C, 2],
-                   [AT.sis_dispblock + 0x2E, 2]],
+        "inputs": [[AT.sis_level, 2], [AT.sis_pub_x, 2],
+                   [AT.sis_pub_y, 2],
+                   [AT.sis_norm, 2],
+                   [AT.sis_tile_x, 2],
+                   [AT.sis_tile_y, 2]],
         "outputs": [],
         "after": [[AT.sis_bounce_x, 1], [AT.sis_bounce_y, 1],
                   [AT.sis_slots, 4], [AT.sis_slots + 4, 4],
@@ -522,9 +522,9 @@ fn routines(AT, LEN) {
         "control": 0x1BC88,
         "port": "sis_pairswap",
         "nargs": 1,
-        "inputs": [[AT.sis_level, 2], [AT.sis_dispblock + 0x26, 2],
-                   [AT.sis_dispblock + 0x28, 2],
-                   [AT.sis_dispblock + 0x2A, 2]],
+        "inputs": [[AT.sis_level, 2], [AT.sis_pub_x, 2],
+                   [AT.sis_pub_y, 2],
+                   [AT.sis_norm, 2]],
         "outputs": [],
         // THE FIVE LONGS THE SWAP MOVES, on both player records: the
         // velocity pair at +$00 and +$04 that it exchanges and then
@@ -871,8 +871,8 @@ fn routines(AT, LEN) {
         "inputs": [],
         "before": [[0, 24, 0x00], [0, 1, 0x58]],
         "outputs": [[0, 12, 0x1E]],
-        "after": [[AT.sis_dispblock + 0x26, 2], [AT.sis_dispblock + 0x28, 2],
-                  [AT.sis_dispblock + 0x2C, 2], [AT.sis_dispblock + 0x2E, 2]],
+        "after": [[AT.sis_pub_x, 2], [AT.sis_pub_y, 2],
+                  [AT.sis_tile_x, 2], [AT.sis_tile_y, 2]],
         "warmup": 370,
         "answer": false
     },
@@ -1267,6 +1267,17 @@ fn routines(AT, LEN) {
         // bytes into one integer: a width of 32 overflows rhai's i64
         // and throws inside rd(). Four longs carry the eight heights,
         // eight carry the extent table.
+        //
+        // 1.12x, DOWN FROM 1.31x, measured 12/12 both ways: ROM 1029
+        // cycles against 1355 when the normalization pass was a `for (o
+        // = 0x0A; o <= 0x18; o += 2)` and 1155 once it became the eight
+        // statements the ROM has. The loop cost 200 cycles a call and
+        // the unroll costs 28 bytes of rom3. It was not written for
+        // speed: the eight heights are eight VARIABLES, so there was no
+        // array for the loop to walk, and $1C676 normalizes them at
+        // $1CA66 to $1CAAE as eight `sub.w` against eight absolute
+        // addresses. Modeling them correctly happened to be faster. A
+        // later reading of 1.31x means somebody rolled it back up.
         "name": "1C676",
         "control": 0x1C676,
         "port": "sis_supflags",
@@ -1284,17 +1295,17 @@ fn routines(AT, LEN) {
                    [AT.sis_driverec + 0x1194, 4], [AT.sis_driverec + 0x1198, 4],
                    [AT.sis_driverec + 0x119C, 4], [AT.sis_driverec + 0x11A0, 4],
                    [AT.sis_driverec + 0x11A4, 4], [AT.sis_driverec + 0x11A8, 4],
-                   [AT.sis_dispblock + 0x2A, 2],
-                   [AT.sis_dispblock + 0x34, 2],
-                   [AT.sis_dispblock + 0x36, 2],
-                   [AT.sis_dispblock + 0x0A, 4], [AT.sis_dispblock + 0x0E, 4],
-                   [AT.sis_dispblock + 0x12, 4], [AT.sis_dispblock + 0x16, 4]],
+                   [AT.sis_norm, 2],
+                   [AT.sis_sub_x, 2],
+                   [AT.sis_sub_y, 2],
+                   [AT.sis_height0, 4], [AT.sis_height2, 4],
+                   [AT.sis_height4, 4], [AT.sis_height6, 4]],
         "outputs": [],
-        "after": [[AT.sis_dispblock + 0x00, 2], [AT.sis_dispblock + 0x02, 2],
-                  [AT.sis_dispblock + 0x04, 2], [AT.sis_dispblock + 0x06, 2],
-                  [AT.sis_dispblock + 0x08, 2], [AT.sis_dispblock + 0x0A, 4],
-                  [AT.sis_dispblock + 0x0E, 4], [AT.sis_dispblock + 0x12, 4],
-                  [AT.sis_dispblock + 0x16, 4]],
+        "after": [[AT.sis_supmask, 2], [AT.sis_dir0, 2],
+                  [AT.sis_dir1, 2], [AT.sis_dir2, 2],
+                  [AT.sis_dir3, 2], [AT.sis_height0, 4],
+                  [AT.sis_height2, 4], [AT.sis_height4, 4],
+                  [AT.sis_height6, 4]],
         // WHAT THIS ROW DOES NOT PROVE, stated because a teeth test
         // said so. From frame 370 to 495, where these sixty calls land,
         // every one of the sixteen extent words is $4000 - later $3FEC
@@ -1365,10 +1376,10 @@ fn routines(AT, LEN) {
         "nargs": 1,
         "inputs": [[AT.sis_driverec + 0x1190, 2], [AT.sis_driverec + 0x119A, 2],
                    [AT.sis_driverec + 0x119C, 2], [AT.sis_driverec + 0x11A6, 2],
-                   [AT.sis_dispblock + 0x38, 2],
-                   [AT.sis_dispblock + 0x34, 4]],
+                   [AT.sis_slope, 2],
+                   [AT.sis_sub_x, 4]],
         "outputs": [],
-        "after": [[AT.sis_dispblock + 0x3A, 4]],
+        "after": [[AT.sis_gdelta_0, 4]],
         "warmup": 370,
         // D0 is the height, and it is the whole point of the routine.
         "answer": true
@@ -1416,8 +1427,8 @@ fn routines(AT, LEN) {
         "control": 0x13334,
         "watch": "sis_pubreq",
         "nargs": 1,
-        "inputs": [[AT.sis_dispblock + 0x26, 2],
-                   [AT.sis_dispblock + 0x28, 2],
+        "inputs": [[AT.sis_pub_x, 2],
+                   [AT.sis_pub_y, 2],
                    [AT.sis_h97e, 2]],
         /* the slot bytes that decide the path, and the longs it packs
            from: +$0C through +$1F, then +$3E through +$51 */
@@ -1429,7 +1440,7 @@ fn routines(AT, LEN) {
            base + 4. Spelling the old key here, even in a comment,
            fails the map's own reader check - which is the point of it. */
         "after": [[AT.sis_draw_frame, 4], [AT.sis_draw_rec, 4],
-                  [AT.sis_dispblock + 0x26, 4]],
+                  [AT.sis_pub_x, 4]],
         "warmup": 370,
         "answer": false
     },
@@ -1703,7 +1714,7 @@ fn routines(AT, LEN) {
         // built by CLEARING bits of $F003, so it never goes negative
         // and the long the harness compares needs no sign extension.
         // The two accumulators it moves are NOT its own - they are
-        // sis_dispblock's +$3A and +$3C, which $1CC62 is handed as g6a4
+        // sis_gdelta_0 and sis_gdelta_1, which $1CC62 is handed as g6a4
         // and g6a6 - so they are witnessed knowing that another
         // routine's churn can appear there too.
         //
@@ -1740,7 +1751,7 @@ fn routines(AT, LEN) {
         "outputs": [],
         /* the pair it accumulates into, which live inside another
            routine's record, and the debounce state it folds */
-        "after": [[AT.sis_dispblock + 0x3A, 4],
+        "after": [[AT.sis_gdelta_0, 4],
                   [AT.sis_inputdbnc, 6]],
         "warmup": 3200,
         "movie": "diag",
@@ -1873,7 +1884,7 @@ fn routines(AT, LEN) {
         // strictly positive.
         //
         // EVERYTHING IT READS IS IN ONE BLOCK, which is what makes this
-        // row cheap where $1A7A8's was impossible: sis_dispblock carries
+        // row cheap where $1A7A8's was impossible: the support words carry
         // the flags, the mask, both sub-tiles and all four heights, so
         // the whole decision is witnessable at fixed addresses. The
         // table is ROM and cannot move, so it is not an input.
@@ -1921,15 +1932,15 @@ fn routines(AT, LEN) {
         "nargs": 1,
         /* the mask byte, the four edge flags, the four height words as
            two longs, and the two sub-tiles the indices come from */
-        "inputs": [[AT.sis_dispblock, 1],
-                   [AT.sis_dispblock + 0x02, 1],
-                   [AT.sis_dispblock + 0x04, 1],
-                   [AT.sis_dispblock + 0x06, 1],
-                   [AT.sis_dispblock + 0x08, 1],
-                   [AT.sis_dispblock + 0x0A, 4],
-                   [AT.sis_dispblock + 0x0E, 4],
-                   [AT.sis_dispblock + 0x35, 1],
-                   [AT.sis_dispblock + 0x37, 1]],
+        "inputs": [[AT.sis_supmask, 1],
+                   [AT.sis_dir0, 1],
+                   [AT.sis_dir1, 1],
+                   [AT.sis_dir2, 1],
+                   [AT.sis_dir3, 1],
+                   [AT.sis_height0, 4],
+                   [AT.sis_height2, 4],
+                   [AT.sis_sub_x + 1, 1],
+                   [AT.sis_sub_y + 1, 1]],
         /* the pair it adds into, which it must be seen to have found */
         "before": [[0, 4, 0x00], [0, 4, 0x04]],
         "outputs": [[0, 4, 0x00], [0, 4, 0x04]],
@@ -2075,7 +2086,7 @@ fn routines(AT, LEN) {
         "nargs": 1,
         "inputs": [[AT.sis_h97e, 2]],
         "outputs": [[0, 4, 0x06]],
-        "after": [[AT.sis_dispblock + 0x26, 4]],
+        "after": [[AT.sis_pub_x, 4]],
         // First fire is frame 378, measured in attract.
         "warmup": 370,
         // Void: $18A86 rts with D0 holding the packed long's residue.
@@ -2324,7 +2335,7 @@ fn routines(AT, LEN) {
         "nargs": 0,
         "inputs": [[AT.sis_h97e, 2], [AT.sis_nslots, 2]],
         "outputs": [],
-        "after": [[AT.sis_dispblock + 0x26, 4]],
+        "after": [[AT.sis_pub_x, 4]],
         "warmup": 370,
         "answer": false
     },
@@ -2994,7 +3005,7 @@ fn routines(AT, LEN) {
         "control": 0x160F6,
         "port": "sis_support",
         "nargs": 2,
-        "inputs": [[AT.sis_dispblock, 1]],
+        "inputs": [[AT.sis_supmask, 1]],
         "outputs": [],
         "after": [],
         "abtest": false,
@@ -3032,7 +3043,7 @@ fn routines(AT, LEN) {
         "control": 0x1B5C2,
         "port": "sis_bounce",
         "nargs": 1,
-        "inputs": [[AT.sis_dispblock + 0x02, 2]],
+        "inputs": [[AT.sis_dir0, 2]],
         "before": [[0, 4, 0], [0, 4, 4]],
         "outputs": [[0, 4, 0], [0, 4, 4]],
         "after": [[0x400666, 1], [0x400668, 1]],
