@@ -338,14 +338,14 @@ $(BUILD)/test_particles: tests/test_particles.c src/particles.c \
 	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
-$(BUILD)/test_slots: tests/test_slots.c src/slots.c src/spawn.c src/scriptdata.c src/w121b8.c \
+$(BUILD)/test_slots: tests/test_slots.c src/slots.c src/spawn.c src/scriptdata.c \
 	src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_spawn: tests/test_spawn.c src/spawn.c src/scriptdata.c \
-	src/slots.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c \
+	src/slots.c src/collide.c src/respawn.c src/romdata.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/olist.c \
 	src/extents.c src/overlap.c src/rand.c src/dchain.c src/bios.c \
 	src/sysctl.c | $(BUILD)
@@ -379,7 +379,7 @@ $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/interp.c \
 	$(call hostlink)
 
 $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
-	src/boot.c src/slots.c src/spawn.c src/scriptdata.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c \
+	src/boot.c src/slots.c src/spawn.c src/scriptdata.c src/collide.c src/respawn.c src/romdata.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/olist.c \
 	src/extents.c src/overlap.c src/rand.c src/bios.c src/display.c \
 	src/dchain.c src/frame.c | $(BUILD)
@@ -387,21 +387,21 @@ $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
 
 $(BUILD)/test_boot: tests/test_boot.c src/boot.c src/bios.c \
 	src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/spawn.c src/scriptdata.c \
-	src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c \
+	src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c \
 	src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	src/terrain.c src/bios.c src/display.c src/extents.c src/overlap.c \
-	src/olist.c src/slots.c src/spawn.c src/scriptdata.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c \
+	src/olist.c src/slots.c src/spawn.c src/scriptdata.c src/collide.c src/respawn.c src/romdata.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/rand.c \
 	src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c \
 	src/tile.c src/vblank.c src/sysctl.c src/boot.c \
 	| $(BUILD)
 	$(call hostlink,-pthread)
 
-$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/spawn.c src/scriptdata.c src/w121b8.c \
+$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/spawn.c src/scriptdata.c \
 	src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/round.c src/round2.c src/display.c \
@@ -410,13 +410,13 @@ $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/spawn.c src/scriptdata.c
 	$(call hostlink,-pthread)
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c src/spawn.c src/scriptdata.c \
-	src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/phys.c src/text.c \
+	src/collide.c src/respawn.c src/romdata.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_text: tests/test_text.c src/text.c src/script.c \
-	src/slots.c src/spawn.c src/scriptdata.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/phys.c \
+	src/slots.c src/spawn.c src/scriptdata.c src/collide.c src/respawn.c src/romdata.c src/phys.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
@@ -428,7 +428,7 @@ $(BUILD)/test_text: tests/test_text.c src/text.c src/script.c \
 # fixture for why a second translation unit rather than staged bytes.
 $(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c \
 	tests/romdata_fixture.c src/script.c \
-	src/slots.c src/spawn.c src/scriptdata.c src/w121b8.c src/collide.c src/phys.c src/text.c src/interp.c \
+	src/slots.c src/spawn.c src/scriptdata.c src/collide.c src/phys.c src/text.c src/interp.c \
 	src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c \
 	src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
@@ -437,14 +437,14 @@ $(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c \
 # $1CD00's arms, not the real level layout, and several of them want a
 # level whose list is EMPTY so the respawn search finds nothing. The
 # fixture's levels 2 to 5 are bare terminators for exactly that.
-$(BUILD)/test_collide: tests/test_collide.c src/collide.c src/w121b8.c \
+$(BUILD)/test_collide: tests/test_collide.c src/collide.c \
 	src/respawn.c tests/romdata_fixture.c src/script.c src/slots.c src/spawn.c src/scriptdata.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/respawn.c src/romdata.c \
-	src/script.c src/slots.c src/spawn.c src/scriptdata.c src/w121b8.c src/collide.c src/phys.c src/text.c \
+	src/script.c src/slots.c src/spawn.c src/scriptdata.c src/collide.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
@@ -472,7 +472,7 @@ $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
 # same reason the object rule gives: a first build has no .d to record
 # it and would compile against a stale header.
 $(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c src/spawn.c src/scriptdata.c \
-	src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c \
+	src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c \
 	src/rand.c src/dchain.c src/bios.c src/sysctl.c $(MEMMAP_C) \
 	$(MEMMAP_H) | $(BUILD)
@@ -590,7 +590,7 @@ ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/spawn.c src/vblank.c src/ma
             src/particles.c \
             src/phys.c src/interp.c src/extents.c \
             src/overlap.c src/respawn.c src/romdata.c src/tile.c src/frame.c src/olist.c \
-            src/text.c src/board.c src/w121b8.c \
+            src/text.c src/board.c \
             src/dchain.c src/collide.c src/script.c src/rand.c src/bios.c \
             src/scriptdata.c
 # src/biosabi.S comes with it: bios.c's staged services call
@@ -1303,7 +1303,7 @@ check-sound: $(ROM3_ELF) check-roms $(ROMSET_MOD)
 # command whose working directory is the SOURCE FILE'S OWN, so the
 # relative -Isrc -Ibuild it is handed resolve to src/src and src/build.
 # Measured: clangd reported 'memmap.h' file not found plus one
-# undeclared-identifier error per SIS_*_ADDR, 14 for src/w121b8.c
+# undeclared-identifier error per SIS_*_ADDR, 14 for
 # alone, while clang-tidy with the same flags from the repo root
 # reported nothing at all. The `directory` field below is what
 # separates those two cases.

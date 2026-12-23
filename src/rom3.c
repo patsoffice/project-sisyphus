@@ -512,7 +512,7 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1b5a6(int32_t v)
  * differ. Equal values would have made it another vacuous pass, and
  * that was checked before this shim was written.
  *
- * `mem + slot` is how w121b8.c forms the pointer, and on a board the
+ * `mem + slot` is how collide.c forms the pointer, and on a board the
  * argument IS the pointer. */
 __attribute__((section(".rom3_shim"))) void rom3_12886(uint32_t slot)
 {
@@ -2602,17 +2602,18 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  * reason must be read off the row rather than assumed.
  *
  * THE LINK WAS A BLOCKER TOO AND THAT BLOCKER IS GONE. A shim for $158CC
- * used to fail with `undefined reference to sis_121b8` - w121b8.c is
- * not in ROM3_SRCS, and --gc-sections only dropped the reference while
- * nothing reached sis_158f6. Adding w121b8.c linked that and dragged
- * sis_proxwalk, sis_pairswap, sis_planehit and sis_ranim live, whose struct copies
- * lowered to memcpy, which a freestanding link has no libc for.
+ * used to fail with `undefined reference to sis_121b8` - the shell was
+ * then its own TU outside ROM3_SRCS, and --gc-sections only dropped the
+ * reference while nothing reached sis_158f6. Adding it linked that and
+ * dragged sis_proxwalk, sis_pairswap, sis_planehit and sis_ranim live,
+ * whose struct copies lowered to memcpy, which a freestanding link has
+ * no libc for.
  *
  * ALL FOUR OF THOSE COPIES WERE `struct sis_kill k = r->kill` tweaking
  * two ints, and `clear` and `grant` left that struct to become
  * arguments - the struct itself is gone now, its last two fields being
  * $15BD0's own player base and count word, so there is nothing left to
- * copy. w121b8.o, t6g.o and respawn.o now carry no libc relocation
+ * copy. collide.o, t6g.o and respawn.o now carry no libc relocation
  * at all, and ROM3 links with `-u sis_121b8` forcing the whole subtree
  * live: 50,482 bytes of 128K against 37,844 without it, so the closure
  * costs 12,638 bytes and the cartridge has the room.

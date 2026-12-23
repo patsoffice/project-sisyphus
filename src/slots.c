@@ -23,7 +23,7 @@
  *
  * THE FOUR setup_* WRAPPERS ARE GONE, the last of six such sets in
  * this tree - after dchain_*, rsp_*, bios_*, text_* and the strays in
- * collide and w121b8. Their note said "most call sites pass the image
+ * collide and the shell. Their note said "most call sites pass the image
  * base, but many pass a slot or work pointer instead"; the slot and
  * work pointers were absolute addresses too, so all 582 go through
  * membus.h's at_* set and the base is nobody's to supply. */
@@ -2075,7 +2075,7 @@ void sis_support(struct sis_player_rec *slot, int32_t ground)
        sis_sound reaches itself now. */
     /* NO `mem` AND GROUND IS AN ARGUMENT. $160FE takes the slot at
      * $8(A6) and $16102 takes GROUND at $C(A6) - two arguments, and
-     * the port carried the second in the context where w121b8.c had
+     * the port carried the second in the context where collide.c had
      * to refill it per call. Every cell it reads is absolute, so the
      * at_ family reaches them. The locals are named for their
      * fields now rather than for the low digits of their addresses;
@@ -3023,7 +3023,7 @@ void sis_facing(struct sis_t789_rec *rec)
  * hand the record to sis_award and sis_accum and those two reach
  * their own tables. The staging confirms it from the other side:
  * NOTHING OUTSIDE THE HOST TEST EVER FILLED `.snt`. $121B8's
- * container declares it, w121b8.c passes it, and no board_* staging
+ * container declares it, collide.c passes it, and no board_* staging
  * writes a single member - so every live call was reading a zeroed
  * struct, and the test's own values were the only ones the port had
  * ever seen. The addresses above come from the disassembly, not from

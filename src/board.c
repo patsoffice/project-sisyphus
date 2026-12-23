@@ -1505,19 +1505,19 @@ static const struct sis_19baa board_19baa = {
  * live marble was taking `t->declined` where the ROM calls the shell.
  *
  * TEN FIELDS, NOT THIRTY-THREE, which is what made this doable at all.
- * The struct still declares more, but w121b8.c reads only t.rsp, w29,
+ * The struct still declares more, but collide.c reads only t.rsp, w29,
  * txt, sgt, ba3ba, hud98c, state390 and the two snapshot addresses -
  * every other member was retired as its routine learned to reach its
  * own cells, and the comments in collide.h record each one.
  *
  * TWO OF THOSE TEN STOPPED BEING FIELDS TODAY. `g69a` and `g69c` are
- * used at w121b8.c:79 as ADDRESSES handed to at_put16, and they are
+ * used at collide.c:1747 as ADDRESSES handed to at_put16, and they are
  * $40069A and $40069C, which the map now names sis_prev_tile_x and
  * sis_prev_tile_y. They are spelled as those cells here rather than as
  * bare literals.
  *
  * `txt` IS LEFT ZERO AND THAT IS NOT A DECLINE. sis_text is called at
- * w121b8.c:160 inside `if (primary)`, and primary is provably 0 for
+ * collide.c:1828 inside `if (primary)`, and primary is provably 0 for
  * every record this context walks: shell_primary compares the slot
  * against the player bases and the two marble records at $4009A4 and
  * $400A20 are never either. The same guard covers sis_caught,
@@ -1534,8 +1534,8 @@ static const struct sis_121b8 board_marble_shell = {
      * sis_script's own context and stays zero for the same reason
      * `txt` does: the paths that read it are primary-gated. */
     .w29 = {.t = {.rsp = &sis_board_respawn}},
-    .g69a = SIS_PREV_TILE_X_ADDR,    /* $40069A, w121b8.c:79 */
-    .g69c = SIS_PREV_TILE_Y_ADDR,    /* $40069C, w121b8.c:80 */
+    .g69a = SIS_PREV_TILE_X_ADDR,    /* $40069A, collide.c:1747 */
+    .g69c = SIS_PREV_TILE_Y_ADDR,    /* $40069C, collide.c:1748 */
     .state390 = SIS_MASTER_ADDR,     /* $400390, read under primary */
     .ba3ba = SIS_RAM_3BA_ADDR,       /* $4003BA */
     .hud98c = SIS_HUDREC_ADDR,       /* $40098C */
