@@ -381,25 +381,11 @@ static void base_29cce(struct sis_proxwalk *d)
     memset(d, 0, sizeof *d);
     base_collide(&d->t);
     fx_rsp.nslots = NSL;
-    fx_rsp.idx = IDX;
-    fx_rsp.r2b = R2B;
-    fx_rsp.r3b = R3B;
     fx_rsp.state = RSTATE;
     fx_rsp.h97e = H97E;
-    fx_rsp.tab1e = TABE;
     fx_rsp.g462 = G462;
     fx_rsp.g466 = G466;
     fx_rsp.g472 = G472;
-    fx_rsp.g6a2 = G6A2;
-    fx_rsp.g6a4 = G6A4;
-    fx_rsp.g6a6 = G6A6;
-    fx_rsp.c38 = C38;
-    fx_rsp.c42 = C42;
-    fx_rsp.c36 = C36;
-    fx_rsp.c2c = C2C;
-    fx_rsp.m69e = M69E;
-    fx_rsp.d3f4 = D3F4;
-    fx_rsp.d3fc = D3FC;
     fx_rsp.req.state = RSTATE;
     /* EIGHT FIELDS LEFT struct sis_proxwalk AT ONCE and the names below
      * now resolve to the addresses the routine actually reaches, so
@@ -440,25 +426,11 @@ static void base_121b8(struct sis_121b8 *d)
      * is also closer to the board than zeros ever were. */
     d->w29.t.rsp = &fx_rsp;
     fx_rsp.nslots = NSL;
-    fx_rsp.idx = IDX;
-    fx_rsp.r2b = R2B;
-    fx_rsp.r3b = R3B;
     fx_rsp.state = RSTATE;
     fx_rsp.h97e = H97E;
-    fx_rsp.tab1e = TABE;
     fx_rsp.g462 = G462;
     fx_rsp.g466 = G466;
     fx_rsp.g472 = G472;
-    fx_rsp.g6a2 = G6A2;
-    fx_rsp.g6a4 = G6A4;
-    fx_rsp.g6a6 = G6A6;
-    fx_rsp.c38 = C38;
-    fx_rsp.c42 = C42;
-    fx_rsp.c36 = C36;
-    fx_rsp.c2c = C2C;
-    fx_rsp.m69e = M69E;
-    fx_rsp.d3f4 = D3F4;
-    fx_rsp.d3fc = D3FC;
     d->randst = RST;
     /* `en760`, `g697`, `g699`, `tab1881` and `n1881` went with
      * sis_gatehit's context - all five are the routine's own
@@ -471,7 +443,6 @@ static void base_121b8(struct sis_121b8 *d)
     /* No eef8 staging: the field is gone with sis_velfold's context. */
     d->g6a4 = GA4;
     d->g6a6 = GA6;
-    fx_rsp.scr062 = SCR062;
 }
 
 /* Mirror the leaf core into the shell record walk:
@@ -485,9 +456,6 @@ static void poke_29core(struct sis_121b8 *d)
     fx_rsp.g462 = G462;
     fx_rsp.g466 = G466;
     fx_rsp.g472 = G472;
-    fx_rsp.tab1e = TABE;
-    fx_rsp.d3f4 = D3F4;
-    fx_rsp.d3fc = D3FC;
     fx_rsp.g690 = G690;
     fx_rsp.g692 = G692;
     fx_rsp.g694 = G694;
@@ -495,19 +463,7 @@ static void poke_29core(struct sis_121b8 *d)
     fx_rsp.g698 = G698;
     fx_rsp.h97e = H97E;
     fx_rsp.state = RSTATE;
-    fx_rsp.idx = IDX;
-    fx_rsp.r2b = R2B;
-    fx_rsp.r3b = R3B;
     fx_rsp.nslots = NSL;
-    fx_rsp.g6a2 = G6A2;
-    fx_rsp.g6a4 = GA4;
-    fx_rsp.g6a6 = GA6;
-    fx_rsp.c38 = C38;
-    fx_rsp.c42 = C42;
-    fx_rsp.c36 = C36;
-    fx_rsp.c2c = C2C;
-    fx_rsp.m69e = M69E;
-    fx_rsp.scr062 = SCR062;
     /* No kill staging: struct sis_kill is gone. See slots.h. */
     fx_rsp.req.state = RSTATE;
     fx_rsp.req.flags = SFLAG;
@@ -531,10 +487,6 @@ static void poke_29core(struct sis_121b8 *d)
 static void base_121b8w(struct sis_121b8 *d)
 {
     base_121b8(d);
-    /* The shell threads ground output into the slope
-     * push: both ride the leaf g6a4/g6a6 cells. */
-    fx_rsp.g6a4 = GA4;
-    fx_rsp.g6a6 = GA6;
     poke_29core(d);
     /* `n1881 = 0` and `n175c = 0` stood here, which switched both
      * sweeps OFF for the shell cases. The counts are the routines'

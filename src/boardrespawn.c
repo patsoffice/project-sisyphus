@@ -71,22 +71,16 @@
 
 const struct sis_respawn sis_board_respawn = {
     .anim0 = 0x20FDEu, /* $25FCA diff_25fc2 */
-    .scr062 = 0x21062u, /* $25C1C diff_25bae */
     .scr_fd2 = 0x20FD2u, /* $25BFA/$260B6 diff_25fc2 */
     .scr_faa = 0x20FAAu, /* diff_25c74 ($25DA2) */
     .scr_fb6 = 0x20FB6u, /* $260A0 diff_25fc2 */
     .scr_15f = 0x215F6u, /* $26050 diff_25fc2 */
     .base0 = SIS_SLOTS_ADDR, /* $25FD0 player slot base */
-    .q3bc = SIS_DLIST_ADDR, /* $18F52 queue */
-    .t1e2 = SIS_IDMAP_ADDR, /* $18F70 entry table */
     .dis = SIS_SND_DISABLE_ADDR, /* $158B0 */
     .latch = SIS_SND_LATCH_ADDR, /* stand-in; see a40 above */
     .g462 = SIS_RESPAWN_X_ADDR, /* $25928 diff_2591a */
     .g466 = SIS_RESPAWN_Y_ADDR, /* $25936 */
     .g472 = SIS_RESPAWN_ATTR_ADDR, /* $25966 move byte */
-    .tab1e = SIS_RESPAWNTAB_ADDR, /* $262EE state-indexed table */
-    .d3f4 = SIS_WINDROSE_X_ADDR, /* $25B52 windrose table */
-    .d3fc = SIS_WINDROSE_Y_ADDR, /* $25B66 windrose table */
     /* `.disp` STOOD HERE. sis_rbab2 was its last reader and the
      * quantize behind it takes no argument at all, so there is no
      * block base for a board to supply. */
@@ -102,36 +96,17 @@ const struct sis_respawn sis_board_respawn = {
         SIS_DISP_AT(pub.tile_y), /* $1B9E4 */
     .h97e = SIS_H97E_ADDR, /* $1BA40 */
     .state = SIS_LEVEL_ADDR, /* $262E4 diff_13966 */
-    .win = SIS_PLAYFIELD_ADDR, /* $1CB36 video-plus-table base */
-    .extb = SIS_REFS_ADDR, /* $1CB04 extent words */
-    .t65a = SIS_TSEARCH_BOUNDS_ADDR, /* $1CB5A pointer cell, derefed */
-    .ed0a = SIS_RSHIFT_ADDR, /* $1CB40 */
-    .eb3a = SIS_RWINDOW_ADDR, /* $1CB30 */
-    /* $1CB50 folds +$2C off ed0a; no C reader. */
-    .ed36 = SIS_RSHIFT_ADDR + 0x2Cu,
-    .ed62 = SIS_RBIAS_ADDR, /* $1CACA */
-    .t76e = SIS_RLINKS_ADDR, /* $1CBC4 */
-    .stp0 = SIS_RSTEP0_ADDR, /* $1CAF4 base table */
-    .stp1 = SIS_RSTEP1_ADDR, /* $1CB00 +$12 parity arm */
-    .outb = SIS_HEIGHTGRID_ADDR, /* $1CABE writes all four forward */
-    .pib = SIS_LVLREC_ADDR, /* $1CAC4 pi cell, derefed */
-    .g6a2 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.slope), /* $1CC98 */
-    .g6a4 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.gdelta_0), /* $1CC76 */
-    .g6a6 = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.gdelta_1), /* $1CC70 */
-    /* Each of these four is one word of one group, named by
-     * its group and its word index; see the macros above. */
-    .c38 = SIS_HEIGHTGRID_ADDR + SIS_HB_C2 + SIS_HB_W0,
-    .c42 = SIS_HEIGHTGRID_ADDR + SIS_HB_C3 + SIS_HB_W1,
-    .c36 = SIS_HEIGHTGRID_ADDR + SIS_HB_C1 + SIS_HB_W3,
-    .c2c = SIS_HEIGHTGRID_ADDR + SIS_HB_C0 + SIS_HB_W2,
-    .m69e = SIS_DISPBLOCK_ADDR +
-        SIS_DISP_AT(pub.sub_x), /* $1CCE0 muls; +2 is $4006A0 */
-    .idx = SIS_PROX_IDX_ADDR, /* $17CC8 diff_prox */
-    .r2b = SIS_MARBREC_ADDR, /* $17DB8 marble records */
-    .r3b = SIS_ACTORREC_ADDR, /* $17E8C foe records */
+    /* TWENTY-NINE FIELDS STOOD HERE AND IN THE THREE GAPS ABOVE, and
+     * every one was wired to a map constant no routine ever read back.
+     * They are named in respawn.h, which also records how the field
+     * list partitions by reader. This is the `.disp` and `.kill`
+     * removals above, done for the rest of the bag at once: the ground
+     * query, the extent rebuild, the proximity scan and the windrose
+     * all reach their tables absolutely now, so a board has nothing to
+     * supply them. The nine SIS_HB_* and SIS_DISP_AT heightgrid and
+     * display offsets the four `.c*` and three `.g6a*` fields used are
+     * still checked by the map's own abut assertions, which is where
+     * that checking belonged. */
     .nslots = SIS_NSLOTS_ADDR, /* $17DAE count word */
     /* `.kill` STOOD HERE WITH SEVEN WIRED ADDRESSES and is gone, one
      * field at a time rather than all at once. `.clear` and `.grant`

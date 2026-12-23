@@ -429,23 +429,8 @@ static struct sis_17934 make_gprox(void)
     r->g698 = CDISP + 0x18u;
     r->h97e = H97E;
     r->state = STW;
-    r->pib = PIB;
-    r->outb = OUT;
-    r->stp0 = STP0;
-    r->stp1 = STP1;
-    r->g6a2 = CDISP + 0x22u;
-    r->g6a4 = G6A4;
-    r->g6a6 = G6A6;
-    r->c38 = C38;
-    r->c42 = C42;
-    r->c36 = C36;
-    r->c2c = C2C;
-    r->m69e = CDISP + 0x1Eu;
-    r->idx = IDX;
     r->nslots = NSLOTS;
     r->base0 = CBASE0;
-    r->r2b = CR2B;
-    r->r3b = CR3B;
     t.d62 = D62;
     t.d92 = D92;
     t.lo = LO;
@@ -513,18 +498,6 @@ static void make_ground(struct sis_respawn *r)
     r->g466 = FG466;
     r->g472 = FG472;
     r->state = FSTW;
-    r->pib = FPIB;
-    r->outb = FOUT;
-    r->stp0 = FSTP0;
-    r->stp1 = FSTP1;
-    r->g6a2 = FDISP + 0x22u;
-    r->g6a4 = FG6A4;
-    r->g6a6 = FG6A6;
-    r->c38 = FC38;
-    r->c42 = FC42;
-    r->c36 = FC36;
-    r->c2c = FC2C;
-    r->m69e = FDISP + 0x1Eu;
 }
 
 static void fbase(void)

@@ -834,22 +834,16 @@ static void atl_rsp_init(struct sis_respawn *t)
 {
     memset(t, 0, sizeof *t);
     t->anim0 = R_ANIM0;
-    t->scr062 = 0x1B00u;
     t->scr_fd2 = 0x1B10u;
     t->scr_faa = 0x1B20u;
     t->scr_fb6 = 0x1B30u;
     t->scr_15f = 0x1B40u;
     t->base0 = R_BASE0;
-    t->q3bc = R_Q3BC;
-    t->t1e2 = R_T1E2;
     t->dis = R_DIS;
     t->latch = R_LATCH;
     t->g462 = R_G462;
     t->g466 = R_G466;
     t->g472 = R_G472;
-    t->tab1e = R_TABE;
-    t->d3f4 = 0x1380u;
-    t->d3fc = 0x1390u;
     t->g690 = R_G690;
     t->g692 = R_G692;
     t->g694 = R_G694;
@@ -857,29 +851,6 @@ static void atl_rsp_init(struct sis_respawn *t)
     t->g698 = R_G698;
     t->h97e = R_H97E;
     t->state = R_RSTATE;
-    t->win = R_WIN;
-    t->extb = R_EXTB;
-    t->t65a = R_T65A;
-    t->ed0a = R_ED0A;
-    t->eb3a = R_EB3A;
-    t->ed36 = R_ED36;
-    t->ed62 = R_ED62;
-    t->t76e = R_T76E;
-    t->stp0 = R_STP0;
-    t->stp1 = R_STP1;
-    t->outb = R_E1C28;
-    t->pib = R_PIB;
-    t->g6a2 = R_G6A2;
-    t->g6a4 = R_G6A4;
-    t->g6a6 = R_G6A6;
-    t->c38 = R_C38;
-    t->c42 = R_C42;
-    t->c36 = R_C36;
-    t->c2c = R_C2C;
-    t->m69e = R_M69E;
-    t->idx = R_IDX;
-    t->r2b = R_R2B;
-    t->r3b = R_R3B;
     t->nslots = R_NSL;
     /* No kill staging: struct sis_kill is gone. See slots.h. */
     t->req.state = R_RSTATE;
@@ -911,16 +882,11 @@ static void atl_hrsp_init(struct sis_respawn *t)
 {
     memset(t, 0, sizeof *t);
     t->base0 = H_BASE0;
-    t->q3bc = H_QTAB;
-    t->t1e2 = H_T1TAB;
     t->dis = H_DISQ;
     t->latch = H_LATCH;
     t->g462 = H_G462;
     t->g466 = H_G466;
     t->g472 = H_G472;
-    t->tab1e = H_TABE;
-    t->d3f4 = H_D3F4;
-    t->d3fc = H_D3FC;
     t->g690 = H_G690;
     t->g692 = H_G692;
     t->g694 = H_G694;
@@ -931,18 +897,6 @@ static void atl_hrsp_init(struct sis_respawn *t)
     t->g698 = H_G698;
     t->h97e = H_H97E;
     t->state = H_RSTATE;
-    t->pib = 0x1C00u;
-    t->g6a2 = H_G6A2;
-    t->g6a4 = H_G6A4;
-    t->g6a6 = H_G6A6;
-    t->c38 = H_C38;
-    t->c42 = H_C42;
-    t->c36 = H_C36;
-    t->c2c = H_C2C;
-    t->m69e = H_M69E;
-    t->idx = H_IDX;
-    t->r2b = 0x1800u;
-    t->r3b = 0x1C10u;
     t->nslots = H_NSL;
     /* No kill staging: struct sis_kill is gone. See slots.h. */
 }

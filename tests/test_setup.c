@@ -584,19 +584,6 @@ static void base_foeplace(void)
     rsp.g696 = Z_DISP + 0x16u;
     rsp.g698 = Z_DISP + 0x18u;
     rsp.h97e = Z_H97E;
-    rsp.g6a2 = Z_DISP + 0x22u;
-    rsp.g6a4 = Z_DISP + 0x24u;
-    rsp.g6a6 = Z_DISP + 0x26u;
-    rsp.m69e = Z_M69E;
-    rsp.c38 = Z_C38;
-    rsp.c42 = Z_C42;
-    rsp.c36 = Z_C36;
-    rsp.c2c = Z_C2C;
-    rsp.pib = Z_PIB;
-    rsp.outb = Z_OUT;
-    rsp.stp0 = Z_STP;
-    rsp.stp1 = Z_STP;
-    rsp.extb = Z_OUT;
     /* No `mem`, and no Z_EABF/Z_EAC4: the ROM holds one step table
      * and indexes it, so those two spellings are gone. */
     sight.steps = Z_EABA;
@@ -869,19 +856,6 @@ static void base_place(void)
     rsp.g696 = P_DISP + 0x16u;
     rsp.g698 = P_DISP + 0x18u;
     rsp.h97e = P_H97E;
-    rsp.g6a2 = P_DISP + 0x22u;
-    rsp.g6a4 = P_DISP + 0x24u;
-    rsp.g6a6 = P_DISP + 0x26u;
-    rsp.m69e = P_M69E;
-    rsp.c38 = P_C38;
-    rsp.c42 = P_C42;
-    rsp.c36 = P_C36;
-    rsp.c2c = P_C2C;
-    rsp.pib = P_PIB;
-    rsp.outb = P_OUT;
-    rsp.stp0 = P_STP;
-    rsp.stp1 = P_STP;
-    rsp.extb = P_OUT;
     /* THE KILL CONTEXT IS GONE ENTIRELY. `.clear = 1; .grant = 0`
      * stood here and WAS RIGHT - it is what $15BAC pushes - and they
      * became arguments, which is where the board had been losing them.
@@ -2083,19 +2057,6 @@ static void base_qcy(void)
     q_rsp_m.g696 = P_DISP + 0x16u;
     q_rsp_m.g698 = P_DISP + 0x18u;
     q_rsp_m.h97e = P_H97E;
-    q_rsp_m.g6a2 = P_DISP + 0x22u;
-    q_rsp_m.g6a4 = P_DISP + 0x24u;
-    q_rsp_m.g6a6 = P_DISP + 0x26u;
-    q_rsp_m.m69e = P_M69E;
-    q_rsp_m.c38 = P_C38;
-    q_rsp_m.c42 = P_C42;
-    q_rsp_m.c36 = P_C36;
-    q_rsp_m.c2c = P_C2C;
-    q_rsp_m.pib = P_PIB;
-    q_rsp_m.outb = P_OUT;
-    q_rsp_m.stp0 = P_STP;
-    q_rsp_m.stp1 = P_STP;
-    q_rsp_m.extb = P_OUT;
     /* Same as the P-image above: 1, 0 moved to the call, and the rest
      * of struct sis_kill followed it out of existence. */
     q_rsp_f.g690 = Z_DISP + 0x10u;
@@ -2104,19 +2065,6 @@ static void base_qcy(void)
     q_rsp_f.g696 = Z_DISP + 0x16u;
     q_rsp_f.g698 = Z_DISP + 0x18u;
     q_rsp_f.h97e = Z_H97E;
-    q_rsp_f.g6a2 = Z_DISP + 0x22u;
-    q_rsp_f.g6a4 = Z_DISP + 0x24u;
-    q_rsp_f.g6a6 = Z_DISP + 0x26u;
-    q_rsp_f.m69e = Z_M69E;
-    q_rsp_f.c38 = Z_C38;
-    q_rsp_f.c42 = Z_C42;
-    q_rsp_f.c36 = Z_C36;
-    q_rsp_f.c2c = Z_C2C;
-    q_rsp_f.pib = Z_PIB;
-    q_rsp_f.outb = Z_OUT;
-    q_rsp_f.stp0 = Z_STP;
-    q_rsp_f.stp1 = Z_STP;
-    q_rsp_f.extb = Z_OUT;
     q_sight_f.steps = Z_EABA;
     /* Same two cells, same reason as the sight block above. */
     put32(mem_image, SIS_LVLREC_ADDR, Z_SLVL);

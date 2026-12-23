@@ -31,32 +31,43 @@ struct sis_rec_head;
 struct sis_scroll_rec;
 struct sis_player_rec;
 
-/* Respawn chain tables: the animation script base, the
- * script plants, the player slot base, the unqueue queue
- * and entry table, the sound seam, the spawn-point state
- * table, the direction byte tables, the publish display
- * block, the scroll and position cells, the extent and
- * step tables with the terrain window, the ground cells,
- * the proximity tables, the kill tables, and the requester
- * (FUN_00025FC2 and callees). */
+/* Respawn chain tables: the animation script base and plants, the
+ * player slot base, the sound seam, the spawn-point result cells, the
+ * publish display block, the slot count, and the requester
+ * (FUN_00025FC2 and callees).
+ *
+ * TWENTY FIELDS, DOWN FROM FORTY-NINE, and the twenty-nine that went
+ * were read by NOTHING. Each was a `SIS_*_ADDR` map constant that
+ * boardrespawn.c wrote and no routine ever loaded back, because the
+ * routine that once took it through the context now reaches it
+ * absolutely - which is exactly what the `disp` and `kill` notes below
+ * already recorded, one field at a time. They were: scr062, q3bc,
+ * t1e2, tab1e, d3f4, d3fc, win, extb, t65a, ed0a, eb3a, ed36, ed62,
+ * t76e, stp0, stp1, outb, pib, g6a2, g6a4, g6a6, c38, c42, c36, c2c,
+ * m69e, idx, r2b and r3b. Deleting them must leave the ROM3 image
+ * BYTE-IDENTICAL; if it moves, the deletion changed behavior.
+ *
+ * WHAT IS LEFT IS STILL NOT ONE CONTEXT, and the field list says so:
+ * respawn.c reaches anim0, the four script plants and req; dchain.c
+ * reaches g462, g466, g472, h97e and state; w121b8.c reaches g694,
+ * g696 and g698; collide.c reaches nslots alone; and only base0, dis,
+ * latch, g690 and g692 have two readers. The embedding sites admit
+ * the same thing by naming it three different ways: dchain.h carries
+ * it as `ground`, slots.h:870 as
+ * `step`, the rest as `rsp`. Splitting it along those lines is the
+ * next step, not this one. */
 struct sis_respawn {
     uint32_t anim0;
-    uint32_t scr062;
     uint32_t scr_fd2;
     uint32_t scr_faa;
     uint32_t scr_fb6;
     uint32_t scr_15f;
     uint32_t base0;
-    uint32_t q3bc;
-    uint32_t t1e2;
     uint32_t dis;
     uint32_t latch;
     uint32_t g462;
     uint32_t g466;
     uint32_t g472;
-    uint32_t tab1e;
-    uint32_t d3f4;
-    uint32_t d3fc;
     /* `disp` stood here. sis_rbab2 was its last reader in this
      * chain, and it reaches the display block absolutely now -
      * the quantize behind it takes no argument at all. */
@@ -67,29 +78,6 @@ struct sis_respawn {
     uint32_t g698;
     uint32_t h97e;
     uint32_t state;
-    uint32_t win;
-    uint32_t extb;
-    uint32_t t65a;
-    uint32_t ed0a;
-    uint32_t eb3a;
-    uint32_t ed36;
-    uint32_t ed62;
-    uint32_t t76e;
-    uint32_t stp0;
-    uint32_t stp1;
-    uint32_t outb;
-    uint32_t pib;
-    uint32_t g6a2;
-    uint32_t g6a4;
-    uint32_t g6a6;
-    uint32_t c38;
-    uint32_t c42;
-    uint32_t c36;
-    uint32_t c2c;
-    uint32_t m69e;
-    uint32_t idx;
-    uint32_t r2b;
-    uint32_t r3b;
     uint32_t nslots;
     /* `kill` stood here. sis_killslot reaches the player base and the
      * count word itself now - $15BD0 holds both as literals - and

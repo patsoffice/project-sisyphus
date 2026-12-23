@@ -231,22 +231,16 @@ static void base_respawn(struct sis_respawn *t)
 {
     memset(t, 0, sizeof *t);
     t->anim0 = ANIM0;
-    t->scr062 = 0x1B00u;
     t->scr_fd2 = 0x1B10u;
     t->scr_faa = 0x1B20u;
     t->scr_fb6 = 0x1B30u;
     t->scr_15f = 0x1B40u;
     t->base0 = BASE0;
-    t->q3bc = Q3BC;
-    t->t1e2 = T1E2;
     t->dis = DIS;
     t->latch = LATCH;
     t->g462 = G462;
     t->g466 = G466;
     t->g472 = G472;
-    t->tab1e = TABE;
-    t->d3f4 = D3F4;
-    t->d3fc = D3FC;
     t->g690 = G690;
     t->g692 = G692;
     t->g694 = G694;
@@ -254,30 +248,10 @@ static void base_respawn(struct sis_respawn *t)
     t->g698 = G698;
     t->h97e = H97E;
     t->state = RSTATE;
-    t->win = WIN;
-    t->extb = EXTB;
-    t->t65a = T65PTR;
+    /* NOT A STRUCT FIELD AND STILL NEEDED. `.t65a` pointed at this cell
+     * and the routine dereferenced it; the field is gone but $1CB5A
+     * still reads the cell, so the image staging stays. */
     put32(mem, T65PTR, T65A);
-    t->ed0a = ED0A;
-    t->eb3a = EB3A;
-    t->ed36 = ED36;
-    t->ed62 = ED62;
-    t->t76e = T76E;
-    t->stp0 = STP0;
-    t->stp1 = STP1;
-    t->outb = E1C28;
-    t->pib = PIB;
-    t->g6a2 = G6A2;
-    t->g6a4 = G6A4;
-    t->g6a6 = G6A6;
-    t->c38 = C38;
-    t->c42 = C42;
-    t->c36 = C36;
-    t->c2c = C2C;
-    t->m69e = M69E;
-    t->idx = IDX;
-    t->r2b = R2B;
-    t->r3b = R3B;
     t->nslots = NSL;
     /* No kill staging: struct sis_kill is gone. See slots.h for where
      * its seven fields went - the last two were $15BD0's own player
