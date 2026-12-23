@@ -628,57 +628,6 @@ struct sis_28e00 {
 void sis_28e00(const struct sis_28e00 *t, uint32_t a, int16_t b,
                int16_t x, int16_t y);
 
-/* Particle ring (FUN_00013ADE): eight particles laid out around
- * a ring whose angle advances $32 of 402 steps each time, from
- * a sine table folded through four quadrants and a per-particle
- * offset pair.
- *
- * A +0x57 byte of $64, $65 or $66 is a REQUEST rather than a
- * count: it reseeds to $30, $18 or $24 and zeroes the angle at
- * +0x2E. The byte is then decremented whatever it held, and the
- * answer is 1 only when that leaves zero.
- *
- * Mode $0B at +0x1A runs the radius BACKWARDS, the working
- * count becoming $24 minus itself, so the ring grows rather
- * than shrinks.
- *
- * The two output arrays are CROSSED: accepted particles 0 to 3
- * are written at +0xA4 and 4 upwards at +0x38, which is the
- * reverse of the order the arrays appear in. The index counts
- * ACCEPTED particles, so one failing the screen bounds does not
- * advance it.
- *
- * ONE ARGUMENT, WHICH IS THE ROM'S OWN. There was a context of three -
- * a base, the sine table $1EDA2 that sis_orient also reads, and the
- * ring offsets $1EF32 - and both tables were named in the map already,
- * so the routine takes the record alone and its shim is a jmp. */
-int sis_13ade(uint32_t rec);
-
-/* Particle trail (FUN_00013D38): sis_13ade's sibling, sharing
- * its offset table, its crossed output arrays and its answer.
- * Where the ring puts eight particles around a circle, this
- * strings them along a path from the record's own position to a
- * target slot's, in THREE segments: before the path, the first
- * half, the second.
- *
- * The target comes through two indirections: the byte at +0x58
- * indexes `ptrs`, and the slot that names supplies the
- * destination in its +0x4E long. Its +0x1F byte of $0D picks
- * one of two offset pairs, the only branch in the setup.
- *
- * THE PHASE RUNS BACKWARDS: the working value is $20 less the
- * +0x57 count, less twice the particle number. Particles ahead
- * of the phase sit at the source, those past 8 are skipped, and
- * the rest interpolate. A SKIPPED particle still advances the
- * offset table by two, which is the easy thing to drop. */
-struct sis_13d38 {
-    /* No `mem`: every address below is absolute. */
-    uint32_t offs;   /* $1EF32, shared with the ring */
-    uint32_t ptrs;   /* $1F016, the slot pointer table */
-};
-
-int sis_13d38(uint32_t rec, const struct sis_13d38 *t);
-
 /* Table interpolation (FUN_0001C61E): a leaf and a pure
  * function. The argument's top six bits pick an entry of `tab`
  * and its low ten interpolate toward the next:

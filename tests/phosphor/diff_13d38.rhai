@@ -1,5 +1,5 @@
 // diff_13d38.rhai - ROM-vs-C differential for $13D38, the
-// particle trail, ported as sis_13d38. Throws on mismatch.
+// particle trail, ported as sis_trail_step. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_13d38.rhai \

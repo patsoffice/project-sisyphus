@@ -3366,217 +3366,15 @@ int main(void)
               "windrose a negative entry keeps its sign");
     }
     {
-        /* Particle ring. With the sine table all zeros both
-         * scaled terms vanish, so every particle lands at a
-         * known place and passes the bounds. That makes the
-         * CROSSED arrays decidable: ids 0 to 3 go to +0xA4 and
-         * 4 upwards to +0x38. */
-/* THE TWO TABLES ARE AT THEIR REAL ADDRESSES, because sis_13ade reads
- * them out of the map now rather than off a context. They were 0x400
- * and 0x800 in a 2 KB array; the array spans the higher of them now,
- * which is 124 KB of .bss and costs nothing to clear. Grown rather
- * than moved to calloc on purpose: every `sizeof mem` in this block
- * stays correct, where a pointer would silently make each one 8.
- *
- * THE OFFSET PAIRS STILL READ AS ZERO HERE, and the fixture never
- * staged them. THE SINE TABLE NO LONGER DOES: it is sis_sine, our own
- * computed array, which no staged image can zero. That is what gave
- * the ring block below real values to check. The trail tests further
- * down share PR_OFFS and follow automatically. */
-#define PR_REC 0x100u
-#define PR_SINE SIS_SINETAB_ADDR
-#define PR_OFFS SIS_RINGOFFS_ADDR
-        /* Sized past the SINE table's own span, which is the further
-         * read: 402 folded steps is $324 bytes from $1EDA2, where the
-         * offsets are eight pairs from $1EF32. Sizing to the offsets
-         * alone left the sine reads off the end, and ASan said so. */
-        /* SPANS THE EFFORT PAIR as well as the sine table, because the
-         * $180BE vectors below stage the player slots and $4006AA /
-         * $4006A8 at their real addresses - sis_180be takes no context
-         * and reads all four from the map. */
+        /* The image these blocks share. It used to open with the
+         * particle ring and trail, which moved out to
+         * tests/test_particles.c with src/particles.c; what is left
+         * keeps the array because the $180BE vectors below stage
+         * $4006A8 at its real address, which is what sizes it. */
         static uint8_t mem[SIS_EFFORTPAIR_ADDR + 0x10u];
-        unsigned int k;
-        int r;
 
         memset(mem, 0, sizeof mem);
         sis_host_image = mem;
-        mem[PR_REC + 0x57u] = 0x20;
-        put32(mem, PR_REC + 0x1Eu, 0x00500050u);
-        r = sis_13ade(PR_REC);
-        check(mem[PR_REC + 0x57u] == 0x1F, "13ade the count steps down");
-        check(r == 0, "13ade and the answer is 0 while it remains");
-        check(mem[PR_REC + 0x1Cu] == 1, "13ade the +0x1C flag sets");
-        check(get16(mem, PR_REC + 0x2Eu) == 0x0A,
-              "13ade the angle advances by ten");
-        /* THE RING IS A RING NOW, and these vectors could not fail
-         * before. The comment above recorded that the sine table read
-         * as zero out of the staged image, which is exactly what made
-         * this block vacuous: c and s came back zero, so a1 and d0
-         * were zero, every particle landed on the position itself,
-         * and all eight crossed. The quadrant fold, the radius
-         * scaling and the bounds test were none of them exercised -
-         * the block agreed with any ring_fold that returned zeros.
-         *
-         * sis_sine is our own array now, computed and checked against
-         * $1EDA2, so the staged image cannot zero it. The eight steps
-         * advance $32 of 402 each, which crosses ALL FOUR of
-         * ring_fold's arms, and d6 of $10 puts the radius at $40
-         * about ($50,$50). Step 7 lands at an x of -10, outside the
-         * -8 bound, so it is rejected: that is why the second array
-         * takes three and not four, and it is the first time the
-         * bounds test has decided anything here.
-         *
-         * THE EXPECTED TRIPLES ARE A REGRESSION FENCE AND NOT THE
-         * AUTHORITY. They are this port's arithmetic written out;
-         * what pins that arithmetic against the cartridge is the
-         * board differential in tests/phosphor/diff_13ade.rhai, which
-         * computes its own triples from the ROM's table at $1EDA2. */
-        {
-            static const struct {
-                uint16_t off;
-                uint16_t tag;
-                uint16_t x;
-                uint16_t y;
-            } ring[] = {
-                { 0xA4u +  0u, 0x10B,  27,  76 },
-                { 0xA4u +  6u, 0x10C,  94,  68 },
-                { 0xA4u + 12u, 0x10D, 154,  86 },
-                { 0xA4u + 18u, 0x10E, 169, 120 },
-                { 0x38u +  0u, 0x10F, 134, 149 },
-                { 0x38u +  6u, 0x110,  67, 158 },
-                { 0x38u + 12u, 0x111,   7, 140 }
-            };
-
-            for (k = 0; k < sizeof ring / sizeof ring[0]; k++) {
-                check(get16(mem, PR_REC + ring[k].off) == ring[k].tag,
-                      "13ade the accepted particle carries its tag");
-                check(get16(mem, PR_REC + ring[k].off + 2u) == ring[k].x,
-                      "13ade x is the position plus the folded cosine");
-                check(get16(mem, PR_REC + ring[k].off + 4u) == ring[k].y,
-                      "13ade y is the position plus the folded sine");
-            }
-            /* The eighth step was rejected, so the fourth slot of the
-             * second array keeps the zero the entry walk left. */
-            check(get16(mem, PR_REC + 0x38u + 18u) == 0,
-                  "13ade the out-of-bounds particle writes nothing");
-        }
-
-        /* The three request values reseed rather than count. */
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        mem[PR_REC + 0x57u] = 0x64;
-        (void)sis_13ade(PR_REC);
-        check(mem[PR_REC + 0x57u] == 0x2F, "13ade $64 reseeds to $30");
-
-        memset(mem, 0, sizeof mem);
-        mem[PR_REC + 0x57u] = 0x65;
-        (void)sis_13ade(PR_REC);
-        check(mem[PR_REC + 0x57u] == 0x17, "13ade $65 reseeds to $18");
-
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        mem[PR_REC + 0x57u] = 0x66;
-        (void)sis_13ade(PR_REC);
-        check(mem[PR_REC + 0x57u] == 0x23, "13ade $66 reseeds to $24");
-
-        /* Mode $0B runs the radius backwards: the working count
-         * becomes $24 minus itself, so a +0x57 of $20 gives an angle
-         * of 4 and a radius of 2 rather than 32 and 16. The ring
-         * collapses towards the position instead of growing.
-         *
-         * BOTH COORDINATES, BECAUSE y ALONE NEARLY CANCELS. With the
-         * inversion the angle contributes 4 and the scaled pair
-         * subtracts 4, so y lands on $50, the position itself, and an
-         * assertion on y that happened to read $50 would look like a
-         * passing test of nothing. Drop the inversion and the first
-         * particle moves to ($1B,$4C) against ($4A,$50) - x is the
-         * witness that actually separates them. */
-        memset(mem, 0, sizeof mem);
-        mem[PR_REC + 0x57u] = 0x20;
-        mem[PR_REC + 0x1Au] = 0x0B;
-        put32(mem, PR_REC + 0x1Eu, 0x00500050u);
-        (void)sis_13ade(PR_REC);
-        check(get16(mem, PR_REC + 0xA4u + 2u) == 0x4A,
-              "13ade mode $0B inverts the count, in x");
-        check(get16(mem, PR_REC + 0xA4u + 4u) == 0x50,
-              "13ade mode $0B inverts the count, in y");
-
-        /* The answer is the count reaching zero. */
-        memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-        mem[PR_REC + 0x57u] = 1;
-        put32(mem, PR_REC + 0x1Eu, 0x00500050u);
-        r = sis_13ade(PR_REC);
-        check(r == 1, "13ade the answer is 1 when the count runs out");
-
-        {
-            /* Particle trail. The source and destination are
-             * made equal, so every interpolated particle lands
-             * on the same point and the segments drop out,
-             * leaving the phase gate and the crossed arrays as
-             * the things under test. */
-#define TR_PTRS 0x840u
-#define TR_SLOT 0x860u
-            struct sis_13d38 tr;
-            int n;
-
-            memset(&tr, 0, sizeof tr);
-            sis_host_image = mem;
-            tr.offs = PR_OFFS;
-            tr.ptrs = TR_PTRS;
-
-            /* A count of $20 puts the phase at zero, so every
-             * particle is at or before the source. */
-            memset(mem, 0, sizeof mem);
-        sis_host_image = mem;
-            put32(mem, TR_PTRS, TR_SLOT);
-            put32(mem, TR_SLOT + 0x4Eu, 0x00200030u);
-            mem[PR_REC + 0x57u] = 0x20;
-            mem[PR_REC + 0x58u] = 0;
-            put32(mem, PR_REC + 0x1Eu, 0x00200030u);
-            n = sis_13d38(PR_REC, &tr);
-            check(n == 0, "13d38 the answer is 0 while the count remains");
-            check(mem[PR_REC + 0x57u] == 0x1F, "13d38 the count steps down");
-            check(mem[PR_REC + 0x1Cu] == 1, "13d38 the +0x1C flag sets");
-            for (k = 0; k < 4u; k++) {
-                check(get16(mem, PR_REC + 0xA4u + k * 6u) ==
-                          (uint16_t)(0x10Bu + k),
-                      "13d38 the first four go to +0xA4");
-                check(get16(mem, PR_REC + 0x38u + k * 6u) ==
-                          (uint16_t)(0x10Fu + k),
-                      "13d38 and the last four to +0x38");
-            }
-
-            /* A count of $18 puts the phase at 8, so particle 0
-             * is exactly ON the gate and is SKIPPED while the
-             * rest are placed. The first slot therefore holds
-             * particle 1, not particle 0. */
-            memset(mem + PR_REC, 0, 0xC0);
-            put32(mem, TR_PTRS, TR_SLOT);
-            mem[PR_REC + 0x57u] = 0x18;
-            put32(mem, PR_REC + 0x1Eu, 0x00200030u);
-            (void)sis_13d38(PR_REC, &tr);
-            check(get16(mem, PR_REC + 0xA4u) == 0x10Cu,
-                  "13d38 a phase of exactly 8 skips that particle");
-
-            /* A count of 8 puts the phase at $18, past the gate
-             * for every particle, so nothing is placed at all. */
-            memset(mem + PR_REC, 0, 0xC0);
-            put32(mem, TR_PTRS, TR_SLOT);
-            mem[PR_REC + 0x57u] = 8;
-            put32(mem, PR_REC + 0x1Eu, 0x00200030u);
-            (void)sis_13d38(PR_REC, &tr);
-            check(get16(mem, PR_REC + 0xA4u) == 0,
-                  "13d38 a phase past them all places nothing");
-
-            /* The last count answers 1. */
-            memset(mem + PR_REC, 0, 0xC0);
-            put32(mem, TR_PTRS, TR_SLOT);
-            mem[PR_REC + 0x57u] = 1;
-            put32(mem, PR_REC + 0x1Eu, 0x00200030u);
-            n = sis_13d38(PR_REC, &tr);
-            check(n == 1, "13d38 the answer is 1 when the count runs out");
-        }
 
         {
             /* Table interpolation. A staged table with a rising
@@ -3584,6 +3382,7 @@ int main(void)
              * the 16-bit wrap, so each arithmetic question has
              * its own entry. */
 #define LP_TAB 0x880u
+            unsigned int k;
             static const uint16_t lt[6] = {
                 100, 200, 0x7FF0, 0x8010, 0, 0xFFFF,
             };

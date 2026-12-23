@@ -3706,7 +3706,8 @@ void sis_pubreq(struct sis_drive_rec *slot)
         int16_t lo = (int16_t)((int16_t)slot->h.ground.w.whole +
                                (int16_t)at_u16(SIS_H97E_ADDR) + 0x54 - half);
 
-        slot->unk_4E = ((uint32_t)(uint16_t)hi << 16) | (uint16_t)lo;
+        slot->pub_x = hi;
+        slot->pub_y = lo;
     }
     if ((int)(int8_t)slot->flavor == 6)
         sis_emitpen((int)(int8_t)slot->tick, &pubreq_emit);
@@ -4578,140 +4579,6 @@ void sis_28fde(const struct sis_textblit *t, int16_t x,
     sis_28f62(t, x, y, 0x3400);
 }
 
-/* .text.setup: chunk B filled up when the two particle
- * routines landed, so sys1.ld deals them to region B1 with the
- * other overflow. Both are leaves, so nothing follows them
- * across the region boundary. */
-SIS_PLACE(".text.setup")
-int sis_13d38(uint32_t rec, const struct sis_13d38 *t)
-{
-    int16_t phase = (int16_t)(0x20 - (int16_t)(int8_t)at_b(rec + 0x57u));
-    uint32_t slot;
-    int32_t dst;
-    int16_t dx;
-    int16_t dy;
-    int16_t mx;
-    int16_t my;
-    int16_t hx;
-    int16_t hy;
-    int16_t la;
-    int16_t lb;
-    int16_t lc;
-    int16_t ld;
-    int32_t pos;
-    uint32_t off;
-    int idx = 0;
-    int i;
-
-    *SIS_AT(rec + 0x57u) = (uint8_t)(at_b(rec + 0x57u) - 1u);
-    slot = at_u32(t->ptrs + (uint32_t)((int32_t)(int8_t)at_b(rec + 0x58u) * 4));
-    dst = (int32_t)at_u32(slot + 0x4Eu);
-    dx = (int16_t)(dst >> 16);
-    dy = (int16_t)dst;
-    pos = (int32_t)at_u32(rec + 0x1Eu);
-    hx = (int16_t)(pos >> 16);
-    hy = (int16_t)pos;
-    if (at_b(slot + 0x1Fu) == 0x0Du) {
-        dx = (int16_t)(dx - 5);
-        dy = (int16_t)(dy + 5);
-        mx = (int16_t)(dx - 0x1C);
-    } else {
-        dx = (int16_t)(dx + 3);
-        dy = (int16_t)(dy + 5);
-        mx = (int16_t)(dx + 0x1C);
-    }
-    my = (int16_t)(dy - 0x0E);
-    la = (int16_t)(mx - hx);
-    lb = (int16_t)(my - hy);
-    lc = (int16_t)(dx - mx);
-    ld = (int16_t)(dy - my);
-    for (i = 0; i < 4; i++) {
-        at_put16(rec + SIS_PLAYER_AT(sight) +
-                 (uint32_t)i * (uint32_t)sizeof(struct sis_sight_entry), 0);
-        at_put16(rec + SIS_PLAYER_AT(desc) +
-                 (uint32_t)i * (uint32_t)sizeof(struct sis_desc), 0);
-    }
-    off = t->offs;
-    for (i = 0; i < 8; i++) {
-        int16_t d1 = (int16_t)(phase - (int16_t)(i * 2));
-        int16_t px;
-        int16_t py;
-        int place = 1;
-
-        if (d1 < 0) {
-            px = hx;
-            py = hy;
-        } else if (d1 >= 8) {
-            place = 0;
-            px = 0;
-            py = 0;
-        } else if (d1 < 4) {
-            px = (int16_t)((int16_t)(((int32_t)d1 * la) >> 2) + hx);
-            py = (int16_t)((int16_t)(((int32_t)d1 * lb) >> 2) + hy);
-        } else {
-            int16_t e = (int16_t)(d1 - 4);
-
-            px = (int16_t)((int16_t)(((int32_t)e * lc) >> 2) + mx);
-            py = (int16_t)((int16_t)(((int32_t)e * ld) >> 2) + my);
-        }
-        if (place) {
-            uint32_t at =
-                idx < 4
-                    ? rec + SIS_PLAYER_AT(desc) +
-                          (uint32_t)idx * (uint32_t)sizeof(struct sis_desc)
-                    : rec + SIS_PLAYER_AT(sight) +
-                          (uint32_t)(idx - 4) *
-                              (uint32_t)sizeof(struct sis_sight_entry);
-
-            at_put16(at, (uint16_t)(0x10B + i));
-            at_put16(at + 2u, (uint16_t)(int16_t)((int16_t)(int8_t)at_b(off) + px));
-            at_put16(at + 4u, (uint16_t)(int16_t)((int16_t)(int8_t)at_b(off + 1u) + py));
-            idx++;
-        }
-        /* The table advances whether or not the particle was
-         * placed. */
-        off += 2u;
-    }
-    *SIS_AT(rec + 0x1Cu) = 1;
-    return at_b(rec + 0x57u) == 0u ? 1 : 0;
-}
-
-/* One sine-table word, negated the way the ROM negates it: ext
- * to a long, NEG.L, then keep the word, so $8000 answers
- * itself.
- *
- * TAKES AN INDEX NOW, NOT AN ADDRESS. sis_sine is our own array,
- * computed from round($4000 * cos(i / 64)) and checked against
- * $1EDA2 entry by entry - see src/romdata.h. */
-static int16_t ring_neg(int16_t i)
-{
-    return (int16_t)(-(int32_t)sis_sine[i]);
-}
-
-/* The quadrant fold. `c` and `s` are the two table reads the
- * step needs, which quadrant decides the sign and order of.
- *
- * INDEXES OUR OWN sis_sine, so the table parameter went the way
- * the `mem` did. The four folds at $64, $C8, $12D and $191 are
- * what make the circle 402 steps, and no arm reaches past index
- * 100 - which is how the 102-entry table has room for
- * orient_tilt's idx+1 as well. */
-static void ring_fold(int16_t d3, int16_t *c, int16_t *s)
-{
-    if (d3 <= 0x64) {
-        *c = sis_sine[d3];
-        *s = sis_sine[0x64 - d3];
-    } else if (d3 < 0xC9) {
-        *c = ring_neg((int16_t)(0xC8 - d3));
-        *s = sis_sine[d3 - 0x64];
-    } else if (d3 <= 0x12D) {
-        *c = ring_neg((int16_t)(d3 - 0xC9));
-        *s = ring_neg((int16_t)(0x12D - d3));
-    } else {
-        *c = sis_sine[0x191 - d3];
-        *s = ring_neg((int16_t)(d3 - 0x12D));
-    }
-}
 
 SIS_PLACE(".text.setup")
 void sis_1815a(struct sis_player_rec *slot, const struct sis_1815a *t)
@@ -5134,118 +5001,6 @@ int32_t sis_1c61e(uint32_t tab, int16_t v)
     return (int32_t)(int16_t)((int16_t)(((int32_t)frac * d) >> 10) + base);
 }
 
-SIS_PLACE(".text.setup")
-/* NO `mem` AND NO CONTEXT, which is what makes rom3_13ade one `jmp`.
- * It pushed a struct pointer beside the record for 77 cycles of
- * wrapper, and the struct held a base and two ROM tables that were
- * already named in the map - the sine table $1EDA2 that sis_orient
- * also reads, and the ring offsets $1EF32.
- *
- * THE RECORD IS A CURSOR, as the ROM keeps it in an address register:
- * nineteen of this routine's accesses are to it, and src/membus.h's
- * note is that an address recomputed per access is the indexed-mode
- * cost. Only the two tables are reached by address.
- *
- * NO CALLER IN THE PORT AT ALL - the shim and the host fixture are the
- * whole set - so the signature change touches nothing else.
- *
- * 5843 CYCLES TO 4851, 0.91x to 0.76x, and only 65 of that is the
- * wrapper: the body went 5766 to 4839 because nineteen record accesses
- * stopped recomputing their address and the two table reads became
- * absolute. The largest body gain any of these collapses has given,
- * and a hundred of it came from the clang-tidy fix below - hoisting
- * the stride into one `off` dropped a redundant multiply per row.
- *
- * TEETH: pointing the sine table at the ring offsets fails check-sub.
- * It fails the host test too, but READ WHY - both tables are zero in
- * that fixture, so there is no value to differ; what ASan catches is
- * the fold reading $C8 past a table placed too near the end of the
- * array. The live comparison is what checks the address. */
-int sis_13ade(uint32_t rec)
-{
-    uint8_t *r = SIS_AT(rec);
-    int16_t cnt = (int16_t)(int8_t)r[0x57];
-    int16_t ang;
-    int16_t d6;
-    int16_t d3;
-    int16_t hx;
-    int16_t lx;
-    int32_t pos;
-    int idx = 0;
-    int i;
-
-    /* A request rather than a count. */
-    if (cnt == 0x64 || cnt == 0x65 || cnt == 0x66) {
-        r[0x57] = cnt == 0x64 ? 0x30u : (cnt == 0x65 ? 0x18u : 0x24u);
-        wr_be16(r + 0x2E, 0);
-    }
-    cnt = (int16_t)(int8_t)r[0x57];
-    r[0x57] = (uint8_t)(r[0x57] - 1u);
-    /* Split rather than a ternary: the two arms have different
-     * widths and the conditional would promote both. */
-    if (r[0x1A] == 0x0Bu)
-        ang = (int16_t)(0x24 - cnt);
-    else
-        ang = cnt;
-    d6 = (int16_t)(ang >> 1);
-    d3 = (int16_t)((int16_t)rd_be16(r + 0x2E) + 0x0A);
-    if (d3 >= 0x192)
-        d3 = (int16_t)(d3 - 0x192);
-    wr_be16(r + 0x2E, (uint16_t)d3);
-    pos = (int32_t)rd_be32(r + 0x1E);
-    hx = (int16_t)(pos >> 16);
-    lx = (int16_t)pos;
-    for (i = 0; i < 4; i++) {
-        /* THE STRIDE MULTIPLIES AT POINTER WIDTH. These became pointer
-         * offsets when the record became a cursor, and a product in a
-         * narrower type widened afterwards is what
-         * bugprone-implicit-widening-of-multiplication-result catches.
-         * size_t is 32 bits on the 68010, so this costs nothing there. */
-        size_t off = (size_t)i * sizeof(struct sis_desc);
-
-        wr_be16(r + SIS_PLAYER_AT(sight) + off, 0);
-        wr_be16(r + SIS_PLAYER_AT(desc) + off, 0);
-    }
-    for (i = 0; i < 8; i++) {
-        int16_t c;
-        int16_t s;
-        int16_t a1;
-        int16_t d0;
-        int16_t x;
-        int16_t y;
-
-        ring_fold(d3, &c, &s);
-        a1 = (int16_t)(((int32_t)d6 * c) >> 12);
-        d0 = (int16_t)(((int32_t)d6 * s) >> 12);
-        x = (int16_t)((int16_t)(int8_t)at_b(SIS_RINGOFFS_ADDR +
-                                           (uint32_t)(i * 2))
-                      + (int16_t)(d0 + hx - a1));
-        y = (int16_t)((int16_t)(int8_t)at_b(SIS_RINGOFFS_ADDR +
-                                           (uint32_t)(i * 2 + 1))
-                      + (int16_t)(ang + lx
-                                  - (int16_t)(((int32_t)d0 + a1) >> 1)));
-        if (x > -8 && x < 0x120 && y > -8 && y < 0xF0) {
-            /* Crossed: the first four go to the SECOND array. */
-            size_t at_off =
-                idx < 4
-                    ? SIS_PLAYER_AT(desc) +
-                          (size_t)idx * sizeof(struct sis_desc)
-                    : SIS_PLAYER_AT(sight) +
-                          (size_t)(idx - 4) * sizeof(struct sis_sight_entry);
-            uint8_t *at = r + at_off;
-
-            wr_be16(at, (uint16_t)(0x10B + i));
-            wr_be16(at + 2, (uint16_t)x);
-            wr_be16(at + 4, (uint16_t)y);
-            idx++;
-        }
-        d3 = (int16_t)(d3 + 0x32);
-        if (d3 >= 0x192)
-            d3 = (int16_t)(d3 - 0x192);
-    }
-    r[0x1C] = 1;
-    return r[0x57] == 0u ? 1 : 0;
-}
 
 void sis_28e00(const struct sis_28e00 *t, uint32_t a, int16_t b,
                int16_t x, int16_t y)
@@ -5612,7 +5367,7 @@ void sis_holes(struct sis_player_rec *rec)
             h->limit = 4;
             h->counter = 0;
             rec->h.mode = 0x0B;
-            rec->unk_57 = 0x66;
+            rec->countdown = SIS_PARTICLE_REQ_MID;
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x3E);
             /* No early exit: $19E2C falls through to the loop
              * advance at $19E2E, so every one of the ten records

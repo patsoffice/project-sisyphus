@@ -1556,13 +1556,18 @@ CELLS = [
     (
         "sis_ringoffs",
         0x1EF32,
-        32,
+        16,
         ROM,
         "A signed x and y pair per particle for $13ADE's ring, eight of "
-        "them. THE LENGTH IS THE ROUTINE'S INDEXING, not a measured "
-        "extent: the data carries on past the sixteenth word in the "
-        "same shape, so nothing in it marks an end and the bound is "
-        "that the routine lays out eight particles.",
+        "them, and $13D38 walks the same sixteen bytes. THE LENGTH IS "
+        "THE ROUTINE'S INDEXING, not a measured extent: the data "
+        "carries on past them in the same shape, so nothing in it marks "
+        "an end and the bound is that both routines lay out eight "
+        "particles of two bytes each. IT SAID 32 UNTIL THE ROUTINES "
+        "WERE READ, which contradicted the eight-particle reasoning in "
+        "this very note: at_b reads ONE byte per coordinate and the "
+        "cursor advances two per particle, so sixteen is the whole "
+        "span. Ported as sis_partoffs.",
     ),
     (
         "sis_interptab",
@@ -2829,6 +2834,14 @@ ROMDATA = [
     ),
     ("sis_interptab", "int16_t", 25, "The 25 words $1C61E interpolates between."),
     (
+        "sis_ringoffs",
+        "int8_t",
+        16,
+        "Eight signed x/y pairs, read a byte at a time by both "
+        "particle routines. SIGNED BYTES, so no byte order arises "
+        "and a host test reads the ported array with nothing staged.",
+    ),
+    (
         "sis_paltab",
         "uint16_t",
         32,
@@ -2954,7 +2967,8 @@ ROMDATA_WIDTH = {
 # below, or in the DERIVED row in tools/romdata.py, and the build stops
 # at the conflicting declaration.
 PORTED_ROMDATA = {
-    "sis_sinetab": "sis_sine",
+    "sis_sinetab": ("sis_sine", "computed"),
+    "sis_ringoffs": ("sis_partoffs", "transcribed"),
 }
 
 # STRUCTS THAT MIRROR ATARI'S LAYOUT AND STILL HAVE NO ROW, each with
@@ -3210,7 +3224,7 @@ def check_ported_romdata():
     ROMDATA row, or typo an existing one.
     """
     typed = {n for n, _, _, _ in ROMDATA}
-    for cell, ours in sorted(PORTED_ROMDATA.items()):
+    for cell, (ours, _prov) in sorted(PORTED_ROMDATA.items()):
         if cell not in typed:
             fail(
                 f"PORTED_ROMDATA says {cell} is carried by {ours}, but "
@@ -3413,15 +3427,20 @@ def emit_header(path):
     # The ported tables, declared here rather than by hand: see
     # PORTED_ROMDATA for why the bound has to be the map's number.
     romtype = {n: t for n, t, _, _ in ROMDATA}
-    for cell, ours in sorted(PORTED_ROMDATA.items()):
+    for cell, (ours, prov) in sorted(PORTED_ROMDATA.items()):
+        how = (
+            "computed by tools/romdata.py and checked against that cell entry by entry"
+            if prov == "computed"
+            else "transcribed from that cell by tools/romdata.py, being"
+            " authored data no formula produces"
+        )
         lines.append(
             f"/* OUR ARRAY AND NOT A CELL. {cell} is Atari's copy and nothing reads it"
         )
-        lines.append(
-            f" * in place any more; {ours} carries the same values, computed by"
-        )
-        lines.append(
-            " * tools/romdata.py and checked against that cell entry by entry. The"
+        lines.extend(
+            wrap(
+                f"in place any more; {ours} carries the same values, {how}. The", " * "
+            )
         )
         lines.append(
             f" * bound is {cell.upper()}_COUNT because the array's length and the"

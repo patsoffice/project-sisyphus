@@ -8,6 +8,18 @@
 # atari-assets/marble_program.bin, so run `python3 tools/roms.py`
 # first (once per checkout).
 
+# NO BUILTIN RULES. Without this, a target with no rule here falls
+# through to make's own `%: %.c`, which builds it with $(CC) - the CROSS
+# compiler. `make tests/test_slots` then cross-compiled a HOST test for
+# the 68010 and reported `stdio.h: No such file or directory`, which
+# reads like a missing include in a file whose stdio.h is perfectly
+# correct. The host suites are build/test_<name>, or `make
+# run-test_<name>`; a mistyped target now says there is no rule for it
+# instead of inventing one. Nothing here relies on an implicit rule:
+# every object, binary and generated file has its own recipe.
+MAKEFLAGS += --no-builtin-rules
+.SUFFIXES:
+
 # A failed recipe leaves no half-written object or binary behind.
 # Note this does NOT cover the tidy stamps below: make only deletes
 # a target the recipe actually changed, and a stamp whose recipe
@@ -192,6 +204,7 @@ all: rom3
 # putting them under atari-assets/ would claim a provenance they do not
 # have.
 ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
+              $(ATARI_ASSETS)/romdata_partoffs.h \
               $(BUILD)/romdata_sine.h
 
 # A GROUPED TARGET (`&:`), AND IT HAS TO BE. One run of the script
@@ -258,7 +271,7 @@ TESTS = test_rand test_frame test_delay test_overlap test_extents \
 	test_interp test_slots test_olist test_display test_build \
 	test_tile test_phys test_sight test_orient test_setup \
 	test_script test_text test_respawn test_collide test_dchain \
-	test_machine test_boot test_vblank
+	test_machine test_boot test_vblank test_particles
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 
@@ -297,6 +310,13 @@ $(BUILD)/test_extents: tests/test_extents.c src/extents.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_interp: tests/test_interp.c src/interp.c | $(BUILD)
+	$(call hostlink)
+
+# src/particles.c, extracted from src/slots.c: the $13ADE ring and the
+# $13D38 trail. romdata.c carries the computed sine table the ring
+# indexes, so $(ROMDATA_SRC) has to exist before this links.
+$(BUILD)/test_particles: tests/test_particles.c src/particles.c \
+	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_slots: tests/test_slots.c src/slots.c src/w121b8.c \
@@ -541,6 +561,7 @@ check-phosphor-%:
 # Whole translation units, trimmed by --gc-sections to the closure of
 # the shims: adding a file here costs only what the shims reach in it.
 ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c src/machine.c \
+            src/particles.c \
             src/phys.c src/interp.c src/extents.c \
             src/overlap.c src/respawn.c src/romdata.c src/tile.c src/frame.c src/olist.c \
             src/text.c src/boardsight.c src/boardrespawn.c \

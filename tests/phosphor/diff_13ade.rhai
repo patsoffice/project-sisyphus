@@ -1,5 +1,5 @@
 // diff_13ade.rhai - ROM-vs-C differential for $13ADE, the
-// particle ring, ported as sis_13ade. Throws on mismatch.
+// particle ring, ported as sis_ring_step. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_13ade.rhai \

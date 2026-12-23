@@ -168,8 +168,8 @@ int sis_pairswap(struct sis_marble_rec *rec,
     unsigned int i;
 
     for (i = 0; i < n; i++) {
-        struct sis_marble_rec *cnd = (struct sis_marble_rec *)(void *)
-            SIS_AT(rd_be32(cands[i]));
+        struct sis_marble_rec *cnd =
+            SIS_AS(struct sis_marble_rec, rd_be32(cands[i]));
         int16_t dx;
         int16_t dy;
         int16_t dz;
@@ -705,8 +705,8 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                 const uint8_t (*targets)[4] =
                     (const uint8_t (*)[4])SIS_AT(SIS_EXTAB_T1_ADDR);
                 const struct sis_player_rec *other =
-                    (const struct sis_player_rec *)(const void *)
-                    SIS_AT(rd_be32(targets[id]));
+                    SIS_AS_CONST(struct sis_player_rec,
+                                 rd_be32(targets[id]));
 
                 if (other->h.status == 1 && other->cls == 0x0Au) {
                     sis_republish(hd);

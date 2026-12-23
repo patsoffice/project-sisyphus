@@ -1088,7 +1088,7 @@ fn routines(AT, LEN) {
          * still. */
         "name": "13ADE",
         "control": 0x13ADE,
-        "port": "sis_13ade",
+        "port": "sis_ring_step",
         "nargs": 1,
         "inputs": [],
         /* the counter and angle going in, since the reseed reads them */

@@ -42,6 +42,7 @@
 #include "records.h"
 #include "respawn.h"
 #include "slots.h"
+#include "particles.h"
 #include "collide.h"
 #include "terrain.h"
 #include "tile.h"
@@ -772,11 +773,16 @@ __attribute__((section(".rom3_shim"))) void rom3_1a7a8(int32_t pass)
  * COLLAPSED TO A TAIL JUMP. The context was a base and two ROM tables
  * that the map already named - the sine table sis_orient also reads and
  * the ring offsets - so pushing it was 77 cycles of wrapper for nothing
- * the routine could not read itself. sis_13ade has no caller in the
+ * the routine could not read itself. sis_ring_step has no caller in the
  * port at all, so the signature change touched only its host fixture. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_13ade(uint32_t rec)
 {
-    return sis_13ade(rec);
+    /* SIS_AT ONCE, HERE. On the board this is a cast and costs
+     * nothing; the routine then works in named fields rather than
+     * byte offsets. Through `void *` because -Wcast-align cannot see
+     * that a work-RAM record is word-aligned, which is the same hop
+     * src/collide.c takes for the marble records. */
+    return sis_ring_step(SIS_AS(struct sis_player_rec, rec));
 }
 
 /* $1C014: rebuild a marble's orientation from its velocity.

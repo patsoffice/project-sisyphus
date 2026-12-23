@@ -276,7 +276,7 @@ let rows = [
         // on every call, 48 of 48 scanned. Sparse in TIME - the calls
         // are eight frames apart - which is why the probe count is
         // modest.
-        "name": "13ADE", "at": 0x13ADE, "port": "sis_13ade",
+        "name": "13ADE", "at": 0x13ADE, "port": "sis_ring_step",
         "nargs": 1, "from": 600, "probes": 60,
         "density": "48 of 48 calls write from frame 604",
     },

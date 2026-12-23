@@ -603,7 +603,7 @@ void sis_rspawn(struct sis_player_rec *rec, int sub,
         rec->h.mode = 9;
     } else if (sub == 4) {
         sis_rsetup(rec, t);
-        if (rec->unk_57 == 0x65)
+        if (rec->countdown == SIS_PARTICLE_REQ_SHORT)
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x3C);
         else
             sis_sound(SIS_SND_DISABLE_ADDR, SIS_SND_LATCH_ADDR, 0x3D);
@@ -634,13 +634,13 @@ void sis_ranim(struct sis_player_rec *rec, int d,
     } else {
         rec->h.mode = 0x24;
     }
-    sv = rsp_wrap((int)(int8_t)rec->unk_57 + (int)(int16_t)(uint16_t)d);
+    sv = rsp_wrap((int)(int8_t)rec->countdown + (int)(int16_t)(uint16_t)d);
     if (sv > 0x7F)
         sv = 0x7F;
-    rec->unk_57 = (uint8_t)sv;
+    rec->countdown = (uint8_t)sv;
     if (player) {
         int32_t mid = (int32_t)(int8_t)rec->drag +
-                      (((int32_t)(int8_t)rec->unk_57 -
+                      (((int32_t)(int8_t)rec->countdown -
                         (int32_t)(int8_t)rec->drag) >> 1);
 
         if (mid > 0x1F) {
@@ -655,13 +655,13 @@ void sis_ranim(struct sis_player_rec *rec, int d,
                 if (w > -0x10 && w < 0xF0)
                     sis_rspawn(rec, 2, t);
                 else {
-                    rec->unk_57 = 100;
+                    rec->countdown = 100;
                     sis_rspawn(rec, 4, t);
                 }
             } else if (w > -0x10 && w < 0xF0) {
                 sis_rspawn(rec, 2, t);
             } else {
-                rec->unk_57 = 100;
+                rec->countdown = 100;
                 sis_rspawn(rec, 4, t);
             }
         } else {
@@ -765,12 +765,12 @@ void sis_rstep(struct sis_player_rec *rec, const struct sis_respawn *t)
                     sis_unqueue(is_player ? 1 : 2,
                                 (int)(int8_t)rec->h.index);
                 } else {
-                    rec->unk_57 = 0x65;
+                    rec->countdown = 0x65;
                     sis_rspawn(rec, 4, t);
                 }
             }
         } else {
-            rec->unk_57 = 0x65;
+            rec->countdown = 0x65;
             sis_rspawn(rec, 4, t);
         }
     }

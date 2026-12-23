@@ -283,7 +283,21 @@ struct sis_drive_rec {
     uint32_t unk_42 SIS_BE;
     uint32_t head SIS_BE;    /* +$46  one reload target at a -1 entry */
     uint32_t head_alt SIS_BE; /* +$4A  the other; $13186 seeds $20C14 */
-    uint32_t unk_4E SIS_BE;
+    /* THE PUBLISHED ORDER PAIR, and it is two words rather than the one
+     * long it was written as. Both sides of it are accounted for:
+     * sis_pubreq packs `hi << 16 | lo` in here, and sis_trail_step
+     * takes the same long apart again as `dst >> 16` and `(int16_t)dst`
+     * to get the screen point its particles run toward. A long that one
+     * routine assembles from two words and another immediately splits
+     * back into two words was never a long. The names match the pair
+     * these same values land on in sis_dispblock.
+     *
+     * SIGNED, because both sides already treat them so: sis_pubreq
+     * builds them in int16_t locals and sis_trail_step casts them back
+     * to int16_t on the way out. Declaring them signed is what lets both
+     * stop casting. */
+    int16_t pub_x SIS_BE;    /* +$4E */
+    int16_t pub_y SIS_BE;    /* +$50 */
     /* THE TRIGGER SPAN, which this record carries like every other
      * kind a per-level list plants: $12DFA copies the entry's two
      * bytes here and its sweep queries them to decide what the
@@ -1151,7 +1165,20 @@ struct sis_player_rec {
      * argues that one at length - worth saying here so the two are not
      * read as one field. */
     uint8_t drag;            /* +$56 */
-    uint8_t unk_57;
+    /* THE PARTICLE COUNTDOWN, AND A REQUEST ON THE WAY IN. $13ADE and
+     * $13D38 decrement this every call and answer 1 exactly when the
+     * decrement leaves zero, which is how a caller learns the effect
+     * finished. A value of $64, $65 or $66 arriving here is a REQUEST
+     * rather than a count: the ring reseeds it to $30, $18 or $24
+     * respectively and zeroes the angle at +$2E.
+     *
+     * THREE INDEPENDENT SITES NAME IT, which is why this stopped being
+     * unk_57: src/respawn.c tests it against the short code, src/slots.c
+     * WRITES the mid code to start an effect, and the particle pair
+     * consumes both. Three routines over two other records agreeing on
+     * the same byte is what a field name is for. sis_marble_rec already
+     * calls the same offset `countdown`. */
+    uint8_t countdown;       /* +$57 */
     /* The class byte the gate reads, signed: $160F6 takes it as
      * `int c` and w121b8.c tests it against 0. */
     uint8_t cls;             /* +$58 */
@@ -1368,6 +1395,32 @@ SIS_CT_ASSERT(sizeof(struct sis_scroll_rec) <=
               sizeof(struct sis_marble_rec));
 SIS_CT_ASSERT(sizeof(struct sis_scroll_rec) <=
               sizeof(struct sis_player_rec));
+
+/* The three particle request codes and the tick totals they select.
+ * HERE AND NOT IN particles.c BECAUSE THEY CROSS FILES: src/slots.c
+ * writes SIS_PARTICLE_REQ_MID to start an effect and src/respawn.c
+ * tests SIS_PARTICLE_REQ_SHORT, so the protocol belongs beside the
+ * `countdown` field it is written to rather than inside the one file
+ * that decodes it. The ring's own geometry stays private to
+ * src/particles.c.
+ *
+ * The names come from the durations rather than from the effect,
+ * because one request code is accounted for and the other two are not.
+ * WHAT THE SHORT CODE IS: playing the patched cartridge and driving the
+ * marble off an edge runs the particle pair, and what it draws is the
+ * marble coming back together. That matches the code, which is the
+ * reason to believe it: src/respawn.c is the fall-recovery path and it
+ * is the writer that tests this code, so the routine the player sees on
+ * a fall is the routine the fall handler asks for. The LONG and MID
+ * codes have no such witness yet, which is why the names stay generic:
+ * three durations and two modes is more machinery than one animation
+ * needs, so something else very likely asks for it. */
+#define SIS_PARTICLE_REQ_LONG 0x64
+#define SIS_PARTICLE_REQ_SHORT 0x65
+#define SIS_PARTICLE_REQ_MID 0x66
+#define SIS_PARTICLE_TICKS_LONG 0x30u
+#define SIS_PARTICLE_TICKS_SHORT 0x18u
+#define SIS_PARTICLE_TICKS_MID 0x24u
 
 #define SIS_PLAYER_AT(f) ((uint32_t)offsetof(struct sis_player_rec, f))
 #define SIS_PLAYER_STRIDE ((uint32_t)sizeof(struct sis_player_rec))

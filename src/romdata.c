@@ -20,6 +20,12 @@
  * stands alone there, and it is included exactly once, here. */
 #include "../atari-assets/romdata_respawn.h"
 
+/* The particle offset pairs, transcribed. Atari's data, so it comes
+ * from atari-assets/ and not build/: eight hand-placed x/y nudges at
+ * scattered radii, which no formula produces. Signed bytes, so no
+ * byte order arises. */
+#include "../atari-assets/romdata_partoffs.h"
+
 /* The trig table, computed rather than copied: see src/romdata.h. Same
  * .h-not-.c reasoning as above, and it includes romdata.h itself so it
  * stands alone on a host link line.

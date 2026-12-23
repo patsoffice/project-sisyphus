@@ -229,6 +229,26 @@ extern uint8_t *sis_host_image;
 #define SIS_OFF(p) ((uint32_t)((const uint8_t *)(p) - sis_host_image))
 #endif
 
+/* SIS_AT INTO A TYPED RECORD, which is the shape every port that takes
+ * a struct pointer needs on the way in.
+ *
+ * THE `void *` HOP IS NOT DECORATION. SIS_AT answers a uint8_t *, and
+ * casting that straight to a record pointer raises -Wcast-align, which
+ * is a warning this build treats as an error: the compiler cannot see
+ * that work-RAM records are word-aligned. Going through void * is how
+ * you tell it you have checked, and it was written out longhand at
+ * every site that needed it, which is three now and climbing. A macro
+ * so the next one does not have to rediscover which cast silences what.
+ *
+ * It does NOT suppress a real alignment fault - an odd address still
+ * traps on the 68010 exactly as before. It only stops the compiler
+ * guessing. Pass the full type including `struct`:
+ *
+ *     struct sis_player_rec *p = SIS_AS(struct sis_player_rec, addr);
+ */
+#define SIS_AS(type, a) ((type *)(void *)SIS_AT(a))
+#define SIS_AS_CONST(type, a) ((const type *)(const void *)SIS_AT(a))
+
 /* WHERE A ROUTINE LANDS IN THE CARTRIDGE, and nothing at all to the
  * ROM3 build.
  *
