@@ -11,6 +11,7 @@
  * after the loop.
  */
 #include "bios.h"
+#include "cpuops.h"
 
 #include "membus.h"
 
@@ -635,7 +636,8 @@ int32_t bios_budget(const struct bios_state *s)
     /* $3FB6 is muls.w #12 into a long, then divs.w by the cost,
      * and the quotient comes back zero-extended from the low
      * word. */
-    return (int32_t)(uint16_t)(((int16_t)at_b(s->spare) * 12) / cost);
+    return (int32_t)(uint16_t)divs_w((int16_t)at_b(s->spare) * 12,
+                                     (int16_t)cost);
 }
 
 SIS_PLACE(".text.setup")

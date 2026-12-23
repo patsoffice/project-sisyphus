@@ -9,6 +9,7 @@
 
 #include "level.h"
 #include "phys.h"
+#include "cpuops.h"
 #include "records.h"
 #include "romdata.h"
 
@@ -901,19 +902,19 @@ void sis_orient(struct sis_player_rec *slot)
         uint32_t q;
 
         if (u3 < u2)
-            e = (uint16_t)(((uint32_t)u3 << 14) / (uint32_t)u2);
+            e = divu_w((uint32_t)u3 << 14, u2);
         else
-            e = (uint16_t)(((uint32_t)u2 << 14) / (uint32_t)u3);
+            e = divu_w((uint32_t)u2 << 14, u3);
         q = (uint32_t)e * (uint32_t)e;
         u14 = sis_table_lookup((uint16_t)(((q >> 14) + 0x4000u) & 0xFFFFu), etable);
         {
-            uint16_t inv = (uint16_t)((0x10000000u / u14) & 0xFFFFu);
+            uint16_t inv = divu_w(0x10000000u, (uint16_t)u14);
 
             if (u3 < u2) {
-                s7 = (int16_t)(0x10000000u / u14);
+                s7 = (int16_t)divu_w(0x10000000u, (uint16_t)u14);
                 s8 = (int16_t)(((uint32_t)e * inv >> 14) & 0xFFFFu);
             } else {
-                s8 = (int16_t)(0x10000000u / u14);
+                s8 = (int16_t)divu_w(0x10000000u, (uint16_t)u14);
                 s7 = (int16_t)(((uint32_t)e * inv >> 14) & 0xFFFFu);
             }
         }
@@ -927,7 +928,7 @@ void sis_orient(struct sis_player_rec *slot)
             u14 = (u3 * u14 >> 14) & 0xFFFFu;
     }
     {
-        uint16_t w = (uint16_t)(u14 / 7u);
+        uint16_t w = divu_w(u14, 7u);
         int16_t s9;
         int16_t s5;
         int16_t s12;
@@ -977,8 +978,9 @@ void sis_orient(struct sis_player_rec *slot)
                                           (int32_t)n1 * (int32_t)n1 + (int32_t)n2 * (int32_t)n2);
 
                 if (len < 0x1F80000u || len > 0x2080000u) {
-                    uint16_t g = sis_table_lookup((uint16_t)((0x2000000u / ((len >> 14) & 0xFFFFu)) & 0xFFFFu),
-                                                  etable);
+                    uint16_t g = sis_table_lookup(
+                        divu_w(0x2000000u, (uint16_t)((len >> 14) & 0xFFFFu)),
+                        etable);
                     n0 = (int16_t)((int32_t)(int16_t)g * (int32_t)n0 >> 14);
                     n1 = (int16_t)((int32_t)(int16_t)g * (int32_t)n1 >> 14);
                     n2 = (int16_t)((int32_t)(int16_t)g * (int32_t)n2 >> 14);

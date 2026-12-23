@@ -12,10 +12,11 @@ They are easy to introduce and invisible in the source: the C reads
 the same either way. This reports them, so the next one is noticed
 when it is written rather than when somebody profiles.
 
-A RATCHET, NOT A GATE. One routine still calls a helper and is listed
-in ALLOWED below. A routine not in that list is a build failure; a
-routine in it that has been cleaned up is reported too, so the entry
-goes rather than rotting. Narrowing one is src/cpuops.h's job.
+A RATCHET, NOT A GATE. ALLOWED below is EMPTY now: no routine in the
+image calls a divide helper, and none is linked. A routine not in that
+list is a build failure; a routine in it that has been cleaned up is
+reported too, so the entry goes rather than rotting - which is how the
+last one went. Narrowing one is src/cpuops.h's job.
 """
 
 import argparse
@@ -30,9 +31,11 @@ SYM_RE = re.compile(r"^([0-9a-f]+)\s+([0-9a-f]+)\s+[Tt]\s+(\S+)$")
 # rather than fixed: none of these routines has been substituted, so
 # none has a cycle measurement that would justify the change. Narrow
 # one when its row arrives, and delete its line.
-ALLOWED = {
-    "sis_orient": {"__udivsi3"},
-}
+# EMPTY, AND THAT IS THE POINT OF A RATCHET. sis_orient was the last
+# entry; narrowing phys.c's seven divides to divu_w cleaned it, and
+# the same pass took slots.c and bios.c, so the image now links NO
+# divide helper at all. An addition here needs a reason in its line.
+ALLOWED = {}
 
 
 def symbols(elf, nm):

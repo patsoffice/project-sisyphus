@@ -1488,8 +1488,11 @@ void sis_mover(uint8_t *slot, const struct sis_mover *t)
             s7 = 0;
             s10 = 0;
         } else {
-            s7 = (int16_t)(i6 / (int32_t)u3);
-            s10 = (int16_t)(i8 / (int32_t)u3);
+            /* divs.w, which is what the ROM has and what keeps
+             * __divsi3 out of the image: u3 is guarded nonzero
+             * just above. See src/cpuops.h. */
+            s7 = divs_w(i6, (int16_t)u3);
+            s10 = divs_w(i8, (int16_t)u3);
         }
         if (u3 < 0x40)
             wr_be32(slot + 0x68, 0x10000u);
