@@ -19,3 +19,12 @@
  * to the host link rules. It pulls in records.h itself so that it
  * stands alone there, and it is included exactly once, here. */
 #include "../atari-assets/romdata_respawn.h"
+
+/* The trig table, computed rather than copied: see src/romdata.h. Same
+ * .h-not-.c reasoning as above, and it includes romdata.h itself so it
+ * stands alone on a host link line.
+ *
+ * FROM build/, NOT atari-assets/, because it is not Atari's data: it is
+ * round($4000 * cos(i / 64)) checked against the cartridge. Found the
+ * way memmap.h is, through -I$(BUILD) on both legs. */
+#include "romdata_sine.h"

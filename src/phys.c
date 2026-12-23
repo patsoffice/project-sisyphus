@@ -10,6 +10,7 @@
 #include "level.h"
 #include "phys.h"
 #include "records.h"
+#include "romdata.h"
 
 #include "membus.h"
 #include "interp.h"
@@ -798,12 +799,21 @@ void sis_gate(struct sis_rec_head *hd, int primary,
     }
 }
 
-/* 1EDA2 tilt lerp: signed two-word window lookup. Reads the table at
- * its own address - the base used to arrive with a `mem` beside it. */
-static int16_t orient_tilt(uint32_t base, int32_t idx, int32_t frac)
+/* 1EDA2 tilt lerp: signed two-word window lookup.
+ *
+ * READS OUR OWN TABLE AND NOT ATARI'S, which is why the base parameter
+ * went. sis_sine is computed from round($4000 * cos(i / 64)) and checked
+ * against $1EDA2 entry by entry, so this reaches an array in the ROM3
+ * image rather than through SIS_AT into the cartridge's program space -
+ * one less thing that stops working when our cartridge replaces theirs.
+ *
+ * THE INDEX IS NOT BOUNDS-CHECKED, deliberately: the ROM does not check
+ * it either, and a clamp here would be our behavior and not the game's.
+ * Both callers mask to the quadrant before arriving. */
+static int16_t orient_tilt(int32_t idx, int32_t frac)
 {
-    int16_t lo = at_s16((uint32_t)((int32_t)base + idx * 2));
-    int16_t hi = at_s16((uint32_t)((int32_t)base + (idx + 1) * 2));
+    int16_t lo = sis_sine[idx];
+    int16_t hi = sis_sine[idx + 1];
     int32_t d = (int32_t)hi - (int32_t)lo;
 
     return (int16_t)((int32_t)lo + ((frac * d) >> 6));
@@ -937,10 +947,9 @@ void sis_orient(struct sis_player_rec *slot)
         {
             int32_t w2 = 0x1922 - (int32_t)w;
 
-            s18 = orient_tilt(SIS_SINETAB_ADDR, (int32_t)(int16_t)w >> 6,
+            s18 = orient_tilt((int32_t)(int16_t)w >> 6,
                               (int32_t)(w & 0x3Fu));
-            s11 = orient_tilt(SIS_SINETAB_ADDR, (int32_t)(int16_t)w2 >> 6,
-                              w2 & 0x3F);
+            s11 = orient_tilt((int32_t)(int16_t)w2 >> 6, w2 & 0x3F);
         }
         s9 = (int16_t)((int32_t)s8 * (int32_t)s8 >> 14);
         s5 = (int16_t)((int32_t)s7 * (int32_t)s7 >> 14);

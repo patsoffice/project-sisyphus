@@ -178,16 +178,31 @@ all: rom3
 
 # The data tables that have a RECORD TYPE, emitted as C rather than cut
 # out as bytes. tools/romdata.py follows each table in the staged image
-# and writes typed arrays into atari-assets/ (gitignored, since
-# generated C is still ROM data), verifying every list by re-encoding
-# it against the image it came from.
+# and writes typed arrays out, verifying every list by re-encoding it
+# against the image it came from.
 #
 # A C array needs no address, so nothing here is placed by a linker
 # script and no map cell survives it - which is the whole reason to
 # prefer this form where a type exists.
-ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h
+#
+# SPLIT BY WHOSE DATA IT IS. The transcribed tables are Atari's and go
+# to atari-assets/, which may never be committed. The DERIVED ones are
+# computed from a formula and only CHECKED against the cartridge, so
+# they are ours and go to build/ with the rest of the generated output -
+# putting them under atari-assets/ would claim a provenance they do not
+# have.
+ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
+              $(BUILD)/romdata_sine.h
 
-$(ROMDATA_SRC): tools/romdata.py $(ATARI_ASSETS)/marble_program.bin
+# A GROUPED TARGET (`&:`), AND IT HAS TO BE. One run of the script
+# writes BOTH of these, and an ordinary rule with two targets is two
+# rules that each run the whole recipe: under -j16 make started two
+# copies at once and they raced on the same files, which is visible in
+# a build log as romdata.py reporting each file twice. `&:` tells make
+# one recipe produces the whole group, so it runs once. Needs GNU Make
+# 4.3 or newer, which this tree already requires elsewhere.
+$(ROMDATA_SRC) &: tools/romdata.py $(ATARI_ASSETS)/marble_program.bin \
+		| $(BUILD)
 	python3 tools/romdata.py
 
 # src/romdata.c is the committed wrapper and #includes the generated
@@ -306,15 +321,15 @@ $(BUILD)/test_tile: tests/test_tile.c src/tile.c src/bios.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_phys: tests/test_phys.c src/phys.c src/interp.c \
-	| $(BUILD)
+	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_sight: tests/test_sight.c src/phys.c src/interp.c \
-	| $(BUILD)
+	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/interp.c \
-	| $(BUILD)
+	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
@@ -400,7 +415,7 @@ ORACLE_DIR = tests/oracle
 # context, so this harness needs the cell storage and sis_host_image
 # that dump_oracle below has always linked.
 $(BUILD)/dump_c: $(ORACLE_DIR)/dump_c.c src/phys.c src/interp.c \
-	$(MEMMAP_C) $(MEMMAP_H) | $(BUILD)
+	src/romdata.c $(MEMMAP_C) $(MEMMAP_H) | $(BUILD) $(ROMDATA_SRC)
 	$(call oraclelink)
 
 $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)

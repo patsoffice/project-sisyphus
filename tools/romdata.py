@@ -14,10 +14,18 @@ existing - no big-endian long to decode, no SIS_AT to rebase, no map
 cell to keep. `sis_respawntab[level]` is just an array index.
 
 So this script reads the staged image, follows each table, and writes
-the data out as C with the record type records.h already declares. The
+the data out as C with the record type records.h already declares. That
 output goes to atari-assets/, which is gitignored: generated C is still
 ROM data and no dump enters the repo, exactly as extents.py arranges
 for the raw runs.
+
+WHAT IT WRITES TO build/ INSTEAD, and why the split is not arbitrary.
+The DERIVED tables below are not transcribed from anything: they are a
+formula evaluated here, and the cartridge only gets to CHECK them. A
+table of round($4000 * cos(i / 64)) is arithmetic, not Atari's data, so
+keeping it under atari-assets/ would have claimed a provenance it does
+not have and hidden our own generated output in the one directory that
+may never be committed. Those go to build/, beside memmap.h.
 
 EVERY TABLE IS VERIFIED BY RE-ENCODING. The emitted entries are turned
 back into bytes and compared against the image at the address they came
@@ -32,12 +40,77 @@ Needs atari-assets/marble_program.bin, which tools/roms.py writes.
 """
 
 import argparse
+import math
 import os
+import struct
+import textwrap
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 IMAGE_SIZE = 0x88000
+
+# A signed word's range, for checking a DERIVED formula's output before
+# it is emitted as int16_t. Named rather than spelled inline because the
+# bound is the 68010's and not an arbitrary number in a comparison.
+WORD_MIN = -0x8000
+WORD_MAX = 0x7FFF
+
+# DERIVED TABLES: the ones that are not data but a FORMULA, recomputed
+# here and checked against the cartridge.
+#
+# WHY THIS IS DIFFERENT FROM EVERYTHING ELSE IN THIS FILE, and why it is
+# the only check in the project that can say our reading is RIGHT rather
+# than merely self-consistent. The respawn lists below are transcribed:
+# bytes are read out of the image, emitted as C, and re-encoded back
+# into bytes to compare. That catches a transcription slip and nothing
+# else, because both sides of the comparison came from the image.
+#
+# A sine table is not arbitrary. It is cos(angle) at some amplitude and
+# some step, and those three facts can be written down WITHOUT READING
+# ATARI'S BYTES AT ALL. Comparing the result against the cartridge then
+# has two genuinely independent authorities: arithmetic, and the ROM.
+# When they agree on all 102 entries there is no remaining question
+# about the element width, the signedness, the amplitude or the step -
+# a byte-wide reading cannot produce the sequence, and a scale that is
+# off by one bit misses every entry.
+#
+# WHAT A ROW MUST BE. The formula comes first and the address is only
+# the place to check it. A "formula" fitted until it reproduced the
+# bytes would be a transcription in disguise, so a row is admitted only
+# when its constants are ones somebody would have chosen on purpose:
+# $4000 is unity in this game's fixed point, 1/64 radian is the step a
+# 402-step circle needs, and a quadrant is where the reader folds.
+#
+# THE ROW CARRIES BOTH NAMES ON PURPOSE. `cell` is what the map calls
+# Atari's copy and `name` is our array, and the emitted file asserts
+# that the map still puts that cell at this address with this many
+# entries. Without those two asserts the map's count and our array's
+# count are two independent numbers that happen to agree: re-count the
+# cell in tools/memmap.py and nothing would fail, leaving the generator
+# checking its formula at an address the map no longer names.
+#
+# (C name, map cell, address, count, element type, formula, note)
+DERIVED = [
+    (
+        "sis_sine",
+        "sis_sinetab",
+        0x1EDA2,
+        102,
+        "int16_t",
+        lambda i: round(0x4000 * math.cos(i / 64.0)),
+        "AMPLITUDE $4000 AND A STEP OF 1/64 RADIAN, which is what makes "
+        "the circle 402 steps: ring_fold in src/slots.c folds a quadrant "
+        "at $64, $C8, $12D and $191, and 4 x 100 steps plus the fold "
+        "points is that circle. The table runs ONE STEP PAST 90 degrees "
+        "- entry 101 is -120, because 101/64 radian is 90.4 - so an "
+        "interpolation at the boundary has a second point to reach.\n"
+        "\n"
+        "COSINE AND NOT SINE, whatever the map cell is called: entry 0 is "
+        "$4000, which is cos(0). The readers get a sine by folding the "
+        "index, not by indexing a different table.",
+    ),
+]
 
 # The respawn-point lists. $1EF1A holds one big-endian long per level
 # and each points at an array of (tile_x, tile_y, attr, pad) quads
@@ -94,6 +167,114 @@ def verify(img, at, entries, name):
                     f"emitted ${a:02X} against ROM ${b:02X}"
                 )
         fail(f"{name}: re-encode length {len(blob)} against {len(have)}")
+
+
+def derive(img, out, check):
+    """Recompute each DERIVED table and check it against the cartridge.
+
+    The formula is the source and the image is the test, which is the
+    opposite direction from emit() below. If they disagree, the failure
+    says which entry and both values, because either the formula or our
+    reading of the table is wrong and the entry number is the evidence
+    for which.
+
+    NAME THE EDIT THAT MAKES IT FAIL: change the amplitude, the step,
+    the count, or the element type. Every one of those misses, and a
+    wrong amplitude or step misses nearly every entry rather than one.
+    """
+    total = 0
+    for name, cell, at, count, ctype, formula, note in DERIVED:
+        if ctype != "int16_t":
+            fail(f"{name}: only int16_t is handled, not {ctype}")
+        want = [int(formula(i)) for i in range(count)]
+        for i, v in enumerate(want):
+            if not WORD_MIN <= v <= WORD_MAX:
+                fail(f"{name}: computed entry {i} is {v}, not a signed word")
+        nbytes = count * 2
+        if at + nbytes > len(img):
+            fail(f"{name}: ${at:05X}+{nbytes} runs past the image")
+        have = list(struct.unpack(f">{count}h", img[at : at + nbytes]))
+        for i, (a, b) in enumerate(zip(want, have)):
+            if a != b:
+                fail(
+                    f"{name}: entry {i} computes to {a} and the cartridge "
+                    f"holds {b} at ${at + i * 2:05X}. Either the formula is "
+                    f"wrong or this table is not what we think it is"
+                )
+        total += nbytes
+        if check:
+            print(
+                f"romdata: {name} ${at:05X}  {count} x {ctype}, "
+                f"{nbytes} bytes, matches the cartridge"
+            )
+            continue
+
+        lines = [
+            "/* Generated by tools/romdata.py. Do not edit.",
+            " *",
+            " * IN build/ AND NOT atari-assets/, AND THE DIFFERENCE IS THE",
+            " * POINT. Everything this script writes to atari-assets/ is",
+            " * Atari's data, transcribed, which is why that directory is",
+            " * gitignored and nothing in it may be committed. The numbers",
+            " * below are not Atari's: they are round($4000 * cos(i / 64)),",
+            " * arithmetic anybody can rederive, and the cartridge's role",
+            " * here is to CHECK them rather than to supply them. Our own",
+            " * generated output belongs beside memmap.h with the rest of",
+            " * what this tree computes for itself.",
+            " *",
+            " * The generator compared every entry against the cartridge",
+            " * before writing this file, so the agreement is between two",
+            " * independent authorities rather than between the image and a",
+            " * transcription of itself.",
+            " *",
+            " * SPDX-License-Identifier: GPL-2.0-or-later",
+            " */",
+            "",
+            '#include "../src/romdata.h"',
+            "",
+        ]
+        # THE LINKAGE BETWEEN ATARI'S COPY AND OURS. The assert says the
+        # map still puts the cell where this file's formula was checked.
+        # The count is not asserted because it is not restated: the
+        # declaration takes its bound from the map and the definition
+        # below carries this script's count, so the compiler compares
+        # them and an assert would only restate one of the two.
+        # Edit the map's address and the build stops here; edit either
+        # count and it stops at the conflicting declaration instead.
+        upper = cell.removeprefix("sis_").upper()
+        lines.append(
+            f"/* LINKAGE. The formula above was checked against the "
+            f"cartridge at\n * ${at:05X}, which is where the map puts "
+            f"{cell}. Asserted so that moving\n * that cell fails the "
+            f"build rather than leaving this file checked at\n * a stale "
+            f"address.\n *\n * THE COUNT NEEDS NO ASSERT, and one here "
+            f"would be a tautology. The\n * declaration's bound comes "
+            f"from the map ({upper}_COUNT, via\n * PORTED_ROMDATA) and "
+            f"the definition below carries this script's own\n * count, "
+            f"so a disagreement is `error: conflicting types for "
+            f"{name}'\n * from the compiler, which an assert comparing "
+            f"two spellings of the\n * same number could not improve on. "
+            f"*/"
+        )
+        lines.append(f"SIS_CT_ASSERT(SIS_{upper}_ADDR == 0x{at:05X}u);")
+        lines.append("")
+        for para in note.split("\n\n"):
+            body = textwrap.wrap(para, width=68) or [""]
+            lines.append("/* " + "\n * ".join(body) + " */")
+        lines.append(f"const {ctype} {name}[{count}] = {{")
+        for i in range(0, count, 8):
+            row = ", ".join(f"{v:6d}" for v in want[i : i + 8])
+            lines.append(f"    {row},")
+        lines.append("};")
+        lines.append("")
+        path = os.path.join(out, f"romdata_{name.removeprefix('sis_')}.h")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines))
+        print(
+            f"romdata: wrote {path}, {count} x {ctype} computed and "
+            f"checked against the cartridge"
+        )
+    return total
 
 
 def emit(img, out, check):
@@ -188,7 +369,12 @@ def main():
     ap.add_argument(
         "--image", default=os.path.join(REPO, "atari-assets", "marble_program.bin")
     )
+    # TWO OUTPUT DIRECTORIES, SPLIT BY WHOSE DATA IT IS. --out takes the
+    # transcribed tables, which are Atari's and must never be committed;
+    # --derived-out takes the ones computed from a formula, which are
+    # ours and belong with the rest of the generated build output.
     ap.add_argument("--out", default=os.path.join(REPO, "atari-assets"))
+    ap.add_argument("--derived-out", default=os.path.join(REPO, "build"))
     ap.add_argument(
         "--check",
         action="store_true",
@@ -205,6 +391,9 @@ def main():
     if len(img) != IMAGE_SIZE:
         fail(f"{args.image} is {len(img)} bytes, expected {IMAGE_SIZE}")
     os.makedirs(args.out, exist_ok=True)
+    if not args.check:
+        os.makedirs(args.derived_out, exist_ok=True)
+    derive(img, args.derived_out, args.check)
     emit(img, args.out, args.check)
 
 

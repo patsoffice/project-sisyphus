@@ -2634,6 +2634,11 @@ def check_passes():
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
 
+# The phosphor scripts, which read this map as a rhai object map.
+SCRIPT_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "tests", "phosphor"
+)
+
 
 def check_bios():
     """Tie the BIOS table to the comments that sourced it, both ways.
@@ -2763,6 +2768,193 @@ LEGACY_COUNTS = {
     "sis_t789rec": "SIS_T789_COUNT",
     "sis_f0frec": "SIS_F0F_COUNT",
     "sis_actorrec": "SIS_ACTOR_COUNT",
+}
+
+# THE ROM DATA TABLES, as an element type and a count.
+#
+# RECORDS above covers arrays of records in Atari's RAM. This covers the
+# other half of what the map holds: tables of scalars in Atari's ROM,
+# where the thing a reader needs is how WIDE one entry is. Mistaking a
+# word table for a byte table is the cheapest way to read Atari's data
+# wrongly, and until now the width lived only in prose.
+#
+# WHAT THE CHECK IS. width(type) * count against the cell's length, and
+# the two numbers are written in different places: the count here, the
+# length in CELLS. Changing either alone fails, which is the same drift
+# protection the record rows get and the same error sis_driverec had.
+#
+# WHAT IT IS NOT. SIGNEDNESS IS PROSE. int8_t against uint8_t changes no
+# length and no check here can see it, so a row's signedness is the
+# note's claim and nothing more. It is still worth spelling, because a
+# reader reaching for this table wants the type and not just the width,
+# but do not read `int16_t` as established the way the count is.
+#
+# ONLY WHAT THE NOTE ALREADY SETTLED. A row here states nothing new. It
+# is admitted when its own note gives a count and a width that multiply
+# to the cell's length, which is why the list stops at 20 of 55 unbound
+# ROM cells rather than covering them. The rest say things like "the
+# painter's step table: eight direction entries indexed by four", where
+# a width is readable but not stated, and a guessed width in a checked
+# table is worse than a width left in prose: the check would pass and
+# the guess would look settled.
+#
+# A NOTE THAT COUNTS BYTES IS NOT A COUNT. Five cells were nearly
+# admitted on a phrase giving their TOTAL size - sis_respawntab's "24
+# bytes" is six longs, not twenty-four of anything. Width 1 rows are
+# therefore only taken where the note names the element, as
+# sis_proxvel's SHAPE line does.
+#
+# (cell, element C type, count, note)
+ROMDATA = [
+    (
+        "sis_difftab",
+        "int16_t",
+        97,
+        "A word per corner difference, indexed by the difference itself.",
+    ),
+    (
+        "sis_sinetab",
+        "int16_t",
+        102,
+        "The 402-step ring folds through these 102 words four ways. "
+        "PORTED, AND THE ONLY ROW HERE THAT IS: our sis_sine carries "
+        "the same 102 words, computed from round($4000 * cos(i / 64)) "
+        "rather than copied, and tools/romdata.py checks every one of "
+        "them against this address before emitting the array. The "
+        "generated file asserts this cell's address and count back, so "
+        "re-counting the row or moving the cell fails the build "
+        "instead of leaving that check pointed somewhere stale. "
+        "Nothing in the sources reads this address any more: phys.c "
+        "and slots.c index sis_sine.",
+    ),
+    ("sis_interptab", "int16_t", 25, "The 25 words $1C61E interpolates between."),
+    (
+        "sis_paltab",
+        "uint16_t",
+        32,
+        "The 32 words $26B10 copies into the color RAM base.",
+    ),
+    (
+        "sis_dsttab",
+        "uint32_t",
+        67,
+        "67 pointers to the sprite cells the patch records fill.",
+    ),
+    (
+        "sis_rectab",
+        "uint32_t",
+        20,
+        "20 pointers to patch records, indexed by the popped byte.",
+    ),
+    (
+        "sis_respawntab",
+        "uint32_t",
+        6,
+        "Six per-level pointers to respawn-point lists. Its 24 bytes are SIX LONGS, which is the phrase that nearly admitted this row as 24 of something.",
+    ),
+    (
+        "sis_awarddelta",
+        "int16_t",
+        17,
+        "One word per award index, as $285C2's movea.l reads it.",
+    ),
+    (
+        "sis_awardlong",
+        "uint32_t",
+        16,
+        "Sixteen longs, one per award index. SEVENTEEN words in sis_awarddelta against sixteen longs here, on what both notes call the award index: the two counts disagree and neither this row nor that one can say which is right.",
+    ),
+    (
+        "sis_tilttab",
+        "int16_t",
+        5,
+        "Five words descending, the slope magnitudes $1706C adds.",
+    ),
+    (
+        "sis_lvl3_word2",
+        "uint16_t",
+        24,
+        "One of the six tables $186AC fills the 36 row records from.",
+    ),
+    ("sis_lvl3_sel1", "uint32_t", 4, "Four longs, a selector arm of the same fill."),
+    ("sis_solidmap", "uint16_t", 16, "The 16 words $19460 tests a map point against."),
+    (
+        "sis_stepx",
+        "int16_t",
+        16,
+        "Sixteen words, the x deltas $19976 indexes by facing byte.",
+    ),
+    (
+        "sis_tileword",
+        "uint16_t",
+        32,
+        "The word $1A668 emits for a single-word code, 32 of them.",
+    ),
+    (
+        "sis_tilerun",
+        "uint16_t",
+        8,
+        "The word $1A668 fills a RUN with, eight picked by three bits.",
+    ),
+    (
+        "sis_oritab",
+        "int16_t",
+        39,
+        "The 39 words $1C014 reads for a slot's descriptor triplets.",
+    ),
+    (
+        "sis_planetab",
+        "uint32_t",
+        7,
+        "Seven pointers to the plane records $1CD00 walks.",
+    ),
+    ("sis_level_dir", "uint32_t", 6, "THE LEVEL DIRECTORY: six longs, one per race."),
+    (
+        "sis_proxvel",
+        "int8_t",
+        8,
+        "Eight bytes, named as such by the cell's own SHAPE line.",
+    ),
+]
+
+# The widths a ROMDATA row may claim. Spelled out rather than taken from
+# a struct module format, so the table cannot quietly accept a type
+# whose width this script is guessing at.
+ROMDATA_WIDTH = {
+    "int8_t": 1,
+    "uint8_t": 1,
+    "int16_t": 2,
+    "uint16_t": 2,
+    "int32_t": 4,
+    "uint32_t": 4,
+}
+
+# THE ROMDATA CELLS WE NO LONGER READ IN PLACE. The key is the cell, so
+# Atari's copy, and the value is OUR array: tools/romdata.py computes it
+# from a formula and checks it against that cell entry by entry.
+#
+# THIS IS WHERE THE DECLARATION COMES FROM, and the reason is the count.
+# The array's bound and the cell's element count are the SAME FACT, and
+# this script already knows it - it emits <CELL>_COUNT from the ROMDATA
+# row. Writing `extern const int16_t sis_sine[102]` by hand in
+# src/romdata.h, which is how this started, restated that number in a
+# second place for nothing: the two agreed because somebody typed the
+# same digits twice, and a re-count of the row would not have moved the
+# declaration.
+#
+# Emitting it here means the bound is the map's number, while
+# tools/romdata.py's own count goes into the DEFINITION it writes. Those
+# are two independent authorings of the same fact, and the C compiler
+# compares them for us: a definition whose bound disagrees with its
+# declaration is `error: conflicting types`. No assert needed, and an
+# assert COMPARING THE TWO NAMES WOULD NOW BE A TAUTOLOGY, since both
+# would come from this table.
+#
+# NAME THE EDIT THAT MAKES IT FAIL: change the count in the ROMDATA row
+# below, or in the DERIVED row in tools/romdata.py, and the build stops
+# at the conflicting declaration.
+PORTED_ROMDATA = {
+    "sis_sinetab": "sis_sine",
 }
 
 # STRUCTS THAT MIRROR ATARI'S LAYOUT AND STILL HAVE NO ROW, each with
@@ -2958,6 +3150,131 @@ def check_closure():
     return len(UNBOUND)
 
 
+def check_romdata():
+    """Each ROMDATA row's width times its count against the cell's length.
+
+    Python's check and not C's, deliberately: the widths are fixed by
+    ROMDATA_WIDTH above, so this script already knows everything an
+    assert would, and a generated C assert comparing two numbers this
+    function compared first would be the restatement AGENTS.md warns
+    about. What C gets is the COUNT, so a walk can be bounded by the map
+    instead of by a literal.
+
+    NAME THE EDIT THAT MAKES IT FAIL: change a cell's length in CELLS
+    without changing the count here, or the count without the length.
+    That is the sis_driverec error exactly, which stood for months.
+    """
+    cells = {name: (addr, length) for name, addr, length, _, _ in CELLS}
+    kinds = {name: kind for name, _, _, kind, _ in CELLS}
+    bound = {tab for *_, tab, _ in RECORDS if tab}
+    seen = set()
+    for name, ctype, count, _ in ROMDATA:
+        if name in seen:
+            fail(f"{name} has two ROMDATA rows")
+        seen.add(name)
+        if name not in cells:
+            fail(f"a ROMDATA row names {name}, which is not a cell")
+        if kinds[name] != ROM:
+            fail(f"{name} is a {kinds[name]} cell and ROMDATA covers ROM")
+        if name in bound:
+            fail(
+                f"{name} is a RECORDS row's pointer table, which already "
+                f"binds its extent - a ROMDATA row would claim it twice"
+            )
+        if ctype not in ROMDATA_WIDTH:
+            fail(
+                f"{name} claims element type {ctype}, which is not in "
+                f"ROMDATA_WIDTH - add it there with its width, or fix it"
+            )
+        if count < 1:
+            fail(f"{name} claims {count} elements")
+        width = ROMDATA_WIDTH[ctype]
+        length = cells[name][1]
+        if width * count != length:
+            fail(
+                f"{name} is {length} bytes and claims {count} x {ctype} "
+                f"({width * count} bytes)"
+            )
+
+
+def check_ported_romdata():
+    """That every PORTED_ROMDATA key is a ROM table this script counts.
+
+    The emitted declaration spells its bound <CELL>_COUNT, which only
+    exists for a cell with a ROMDATA row. Naming a cell without one, or
+    misspelling it, would emit C referring to a macro nobody defines -
+    which the preprocessor reads as 0 and turns into a zero-length
+    array, not an error anybody can read.
+
+    NAME THE EDIT THAT MAKES IT FAIL: add a key for a cell with no
+    ROMDATA row, or typo an existing one.
+    """
+    typed = {n for n, _, _, _ in ROMDATA}
+    for cell, ours in sorted(PORTED_ROMDATA.items()):
+        if cell not in typed:
+            fail(
+                f"PORTED_ROMDATA says {cell} is carried by {ours}, but "
+                f"{cell} has no ROMDATA row, so {cell.upper()}_COUNT is "
+                f"never defined and the emitted declaration would bind "
+                f"{ours} to a zero-length array"
+            )
+    return len(PORTED_ROMDATA)
+
+
+def check_rhai_names():
+    """That every AT.<name> a phosphor script reads is a cell here.
+
+    WHY THIS EXISTS, and it is not hypothetical. The rhai scripts take
+    the map as a plain object map and reach a cell as AT.sis_slots.
+    Rhai answers a MISSING KEY WITH (), so retiring or renaming a cell
+    does not break those scripts at load: each reference quietly becomes
+    () and then throws `+ ((), i64)` the moment it is used in an
+    address. When sis_cells was retired in favor of sis_driverec, 61
+    references in tests/phosphor/routines.rhai were left behind and
+    killed 59 of the 60 ab_sub rows and the same 59 ab_cycles rows.
+    That is a gate reporting nothing rather than a gate passing, and it
+    hid for as long as it did because make stops at the first failing
+    row - so the visible symptom was one broken routine, not 59.
+
+    NAME THE EDIT THAT MAKES IT FAIL: rename or delete any cell a
+    script names, or typo a name in one. Either now fails here, with
+    the file and the count, rather than at the far end of a gate run.
+    """
+    import re
+
+    names = {c[0] for c in CELLS}
+    bad = []
+    for path in sorted(os.listdir(SCRIPT_DIR)):
+        if not path.endswith(".rhai"):
+            continue
+        full = os.path.join(SCRIPT_DIR, path)
+        with open(full, encoding="utf-8") as fh:
+            text = fh.read()
+        # NOT FOLLOWED BY `(`, because some scripts bind AT to a plain
+        # address and call a method on it: `AT.to_hex()` in
+        # oracle_null.rhai and probe_entry.rhai is rhai's integer
+        # formatter, not a cell lookup, and reporting it would have made
+        # this check noise on a clean tree.
+        used: dict[str, int] = {}
+        # The \b BEFORE the lookahead is not decoration. Without it
+        # `\w+` simply backtracks until the lookahead is happy, so
+        # `AT.to_hex()` matched as `AT.to_he` followed by `x` and the
+        # check reported a cell nobody had ever written.
+        for m in re.finditer(r"\bAT\.(\w+)\b(?!\s*\()", text):
+            used[m.group(1)] = used.get(m.group(1), 0) + 1
+        for name, count in sorted(used.items()):
+            if name not in names:
+                bad.append((path, name, count))
+    for path, name, count in bad:
+        fail(
+            f"tests/phosphor/{path} reads AT.{name} at {count} site(s) "
+            f"and no cell by that name is in the map. Rhai reads a "
+            f"missing key as (), so every one of those is a silent () "
+            f"until it is used as an address"
+        )
+    return sum(c for _, _, c in bad)
+
+
 def check_legacy_counts():
     """That the bridge to records.h's hand-written counts is still whole.
 
@@ -3065,6 +3382,19 @@ def emit_header(path):
     lines.append("")
     for name, _, length, _, _ in CELLS:
         lines.append(f"#define {name.upper()}_LEN {length}")
+    # THE ROM TABLES' ELEMENT COUNTS, for the same reason as _LEN above:
+    # a walk's bound belongs to the data, not retyped beside the loop.
+    # _LEN is bytes and says nothing about how wide one entry is, which
+    # is the thing a reader of a word table needs; check_romdata has
+    # already tested width x count against the length, so these two
+    # macros cannot disagree about the same table.
+    #
+    # The element TYPE is in the comment and not in a macro. Nothing here
+    # checks signedness, and a macro would make the claim look checked.
+    lines.append("")
+    for name, ctype, count, _ in ROMDATA:
+        lines.append(f"/* {count} x {ctype} */")
+        lines.append(f"#define {name.upper()}_COUNT {count}")
     lines.extend(["", "#ifndef __ASSEMBLER__", "", "#include <stdint.h>", ""])
     for name, addr, length, kind, note in CELLS:
         lines.append(
@@ -3079,6 +3409,30 @@ def emit_header(path):
                 f"/* {name.upper()}_ADDR only: a {kind} cell is not storage. */"
             )
         lines.append("")
+
+    # The ported tables, declared here rather than by hand: see
+    # PORTED_ROMDATA for why the bound has to be the map's number.
+    romtype = {n: t for n, t, _, _ in ROMDATA}
+    for cell, ours in sorted(PORTED_ROMDATA.items()):
+        lines.append(
+            f"/* OUR ARRAY AND NOT A CELL. {cell} is Atari's copy and nothing reads it"
+        )
+        lines.append(
+            f" * in place any more; {ours} carries the same values, computed by"
+        )
+        lines.append(
+            " * tools/romdata.py and checked against that cell entry by entry. The"
+        )
+        lines.append(
+            f" * bound is {cell.upper()}_COUNT because the array's length and the"
+        )
+        lines.append(
+            " * cell's element count are one fact; the generator's own count goes"
+        )
+        lines.append(" * into the definition, and the compiler compares the two. */")
+        lines.append(f"extern const {romtype[cell]} {ours}[{cell.upper()}_COUNT];")
+        lines.append("")
+
     lines.append("#endif /* !__ASSEMBLER__ */")
     lines.append("#endif /* SISYPHUS_MEMMAP_H */")
     with open(path, "w", encoding="utf-8") as fh:
@@ -3458,6 +3812,9 @@ def main():
     check_bios()
     check_records()
     check_closure()
+    check_romdata()
+    check_ported_romdata()
+    check_rhai_names()
     check_legacy_counts()
     os.makedirs(args.outdir, exist_ok=True)
     emit_header(os.path.join(args.outdir, "memmap.h"))
@@ -3495,6 +3852,17 @@ def main():
     print(
         f"memmap: {len(RECORDS)} bound, {len(UNBOUND)} structs still "
         f"unbound, {len(NO_ROW)} permanently exempt"
+    )
+    # ROM COVERAGE AS A FRACTION, because the denominator is the point.
+    # 20 typed tables reads as progress; 20 of 55 reads as what it is,
+    # and the 35 are not oversights - they are cells whose notes make a
+    # width readable without stating one, which is not enough to put in
+    # a checked table.
+    romcells = sum(1 for _, _, _, k, _ in CELLS if k == ROM)
+    tabs = sum(1 for *_, tab, _ in RECORDS if tab)
+    print(
+        f"memmap: {len(ROMDATA)} ROM tables typed and counted, of "
+        f"{romcells - tabs} not already bound as a record table"
     )
     return 0
 

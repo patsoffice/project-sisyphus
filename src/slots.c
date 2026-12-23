@@ -11,6 +11,7 @@
 #include "rand.h"
 #include "records.h"
 #include "respawn.h"
+#include "romdata.h"
 #include "sysctl.h"
 #include "collide.h"
 #include "text.h"
@@ -4677,30 +4678,38 @@ int sis_13d38(uint32_t rec, const struct sis_13d38 *t)
 
 /* One sine-table word, negated the way the ROM negates it: ext
  * to a long, NEG.L, then keep the word, so $8000 answers
- * itself. */
-static int16_t ring_neg(uint32_t at)
+ * itself.
+ *
+ * TAKES AN INDEX NOW, NOT AN ADDRESS. sis_sine is our own array,
+ * computed from round($4000 * cos(i / 64)) and checked against
+ * $1EDA2 entry by entry - see src/romdata.h. */
+static int16_t ring_neg(int16_t i)
 {
-    return (int16_t)(-(int32_t)at_s16(at));
+    return (int16_t)(-(int32_t)sis_sine[i]);
 }
 
 /* The quadrant fold. `c` and `s` are the two table reads the
  * step needs, which quadrant decides the sign and order of.
- * The table is read at its own address - the `mem` these two
- * carried went with sis_13ade's. */
-static void ring_fold(uint32_t tab, int16_t d3, int16_t *c, int16_t *s)
+ *
+ * INDEXES OUR OWN sis_sine, so the table parameter went the way
+ * the `mem` did. The four folds at $64, $C8, $12D and $191 are
+ * what make the circle 402 steps, and no arm reaches past index
+ * 100 - which is how the 102-entry table has room for
+ * orient_tilt's idx+1 as well. */
+static void ring_fold(int16_t d3, int16_t *c, int16_t *s)
 {
     if (d3 <= 0x64) {
-        *c = at_s16(tab + (uint32_t)(d3 * 2));
-        *s = at_s16(tab + (uint32_t)((0x64 - d3) * 2));
+        *c = sis_sine[d3];
+        *s = sis_sine[0x64 - d3];
     } else if (d3 < 0xC9) {
-        *c = ring_neg(tab + (uint32_t)((0xC8 - d3) * 2));
-        *s = at_s16(tab + (uint32_t)((d3 - 0x64) * 2));
+        *c = ring_neg((int16_t)(0xC8 - d3));
+        *s = sis_sine[d3 - 0x64];
     } else if (d3 <= 0x12D) {
-        *c = ring_neg(tab + (uint32_t)((d3 - 0xC9) * 2));
-        *s = ring_neg(tab + (uint32_t)((0x12D - d3) * 2));
+        *c = ring_neg((int16_t)(d3 - 0xC9));
+        *s = ring_neg((int16_t)(0x12D - d3));
     } else {
-        *c = at_s16(tab + (uint32_t)((0x191 - d3) * 2));
-        *s = ring_neg(tab + (uint32_t)((d3 - 0x12D) * 2));
+        *c = sis_sine[0x191 - d3];
+        *s = ring_neg((int16_t)(d3 - 0x12D));
     }
 }
 
@@ -5205,7 +5214,7 @@ int sis_13ade(uint32_t rec)
         int16_t x;
         int16_t y;
 
-        ring_fold(SIS_SINETAB_ADDR, d3, &c, &s);
+        ring_fold(d3, &c, &s);
         a1 = (int16_t)(((int32_t)d6 * c) >> 12);
         d0 = (int16_t)(((int32_t)d6 * s) >> 12);
         x = (int16_t)((int16_t)(int8_t)at_b(SIS_RINGOFFS_ADDR +

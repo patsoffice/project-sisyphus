@@ -3378,9 +3378,11 @@ int main(void)
  * than moved to calloc on purpose: every `sizeof mem` in this block
  * stays correct, where a pointer would silently make each one 8.
  *
- * BOTH TABLES READ AS ZERO HERE and always did - the fixture never
- * staged either - so moving them changes no vector. The trail tests
- * below share PR_OFFS and follow automatically. */
+ * THE OFFSET PAIRS STILL READ AS ZERO HERE, and the fixture never
+ * staged them. THE SINE TABLE NO LONGER DOES: it is sis_sine, our own
+ * computed array, which no staged image can zero. That is what gave
+ * the ring block below real values to check. The trail tests further
+ * down share PR_OFFS and follow automatically. */
 #define PR_REC 0x100u
 #define PR_SINE SIS_SINETAB_ADDR
 #define PR_OFFS SIS_RINGOFFS_ADDR
@@ -3406,17 +3408,57 @@ int main(void)
         check(mem[PR_REC + 0x1Cu] == 1, "13ade the +0x1C flag sets");
         check(get16(mem, PR_REC + 0x2Eu) == 0x0A,
               "13ade the angle advances by ten");
-        for (k = 0; k < 4u; k++) {
-            check(get16(mem, PR_REC + 0xA4u + k * 6u) ==
-                      (uint16_t)(0x10Bu + k),
-                  "13ade the first four go to +0xA4");
-            check(get16(mem, PR_REC + 0x38u + k * 6u) ==
-                      (uint16_t)(0x10Fu + k),
-                  "13ade and the last four to +0x38");
-            check(get16(mem, PR_REC + 0xA4u + k * 6u + 2u) == 0x50,
-                  "13ade x is the position with no radius");
-            check(get16(mem, PR_REC + 0xA4u + k * 6u + 4u) == 0x70,
-                  "13ade y is the position plus the count");
+        /* THE RING IS A RING NOW, and these vectors could not fail
+         * before. The comment above recorded that the sine table read
+         * as zero out of the staged image, which is exactly what made
+         * this block vacuous: c and s came back zero, so a1 and d0
+         * were zero, every particle landed on the position itself,
+         * and all eight crossed. The quadrant fold, the radius
+         * scaling and the bounds test were none of them exercised -
+         * the block agreed with any ring_fold that returned zeros.
+         *
+         * sis_sine is our own array now, computed and checked against
+         * $1EDA2, so the staged image cannot zero it. The eight steps
+         * advance $32 of 402 each, which crosses ALL FOUR of
+         * ring_fold's arms, and d6 of $10 puts the radius at $40
+         * about ($50,$50). Step 7 lands at an x of -10, outside the
+         * -8 bound, so it is rejected: that is why the second array
+         * takes three and not four, and it is the first time the
+         * bounds test has decided anything here.
+         *
+         * THE EXPECTED TRIPLES ARE A REGRESSION FENCE AND NOT THE
+         * AUTHORITY. They are this port's arithmetic written out;
+         * what pins that arithmetic against the cartridge is the
+         * board differential in tests/phosphor/diff_13ade.rhai, which
+         * computes its own triples from the ROM's table at $1EDA2. */
+        {
+            static const struct {
+                uint16_t off;
+                uint16_t tag;
+                uint16_t x;
+                uint16_t y;
+            } ring[] = {
+                { 0xA4u +  0u, 0x10B,  27,  76 },
+                { 0xA4u +  6u, 0x10C,  94,  68 },
+                { 0xA4u + 12u, 0x10D, 154,  86 },
+                { 0xA4u + 18u, 0x10E, 169, 120 },
+                { 0x38u +  0u, 0x10F, 134, 149 },
+                { 0x38u +  6u, 0x110,  67, 158 },
+                { 0x38u + 12u, 0x111,   7, 140 }
+            };
+
+            for (k = 0; k < sizeof ring / sizeof ring[0]; k++) {
+                check(get16(mem, PR_REC + ring[k].off) == ring[k].tag,
+                      "13ade the accepted particle carries its tag");
+                check(get16(mem, PR_REC + ring[k].off + 2u) == ring[k].x,
+                      "13ade x is the position plus the folded cosine");
+                check(get16(mem, PR_REC + ring[k].off + 4u) == ring[k].y,
+                      "13ade y is the position plus the folded sine");
+            }
+            /* The eighth step was rejected, so the fourth slot of the
+             * second array keeps the zero the entry walk left. */
+            check(get16(mem, PR_REC + 0x38u + 18u) == 0,
+                  "13ade the out-of-bounds particle writes nothing");
         }
 
         /* The three request values reseed rather than count. */
@@ -3437,15 +3479,27 @@ int main(void)
         (void)sis_13ade(PR_REC);
         check(mem[PR_REC + 0x57u] == 0x23, "13ade $66 reseeds to $24");
 
-        /* Mode $0B runs the radius backwards, which with a zero
-         * table shows up as the y offset. */
+        /* Mode $0B runs the radius backwards: the working count
+         * becomes $24 minus itself, so a +0x57 of $20 gives an angle
+         * of 4 and a radius of 2 rather than 32 and 16. The ring
+         * collapses towards the position instead of growing.
+         *
+         * BOTH COORDINATES, BECAUSE y ALONE NEARLY CANCELS. With the
+         * inversion the angle contributes 4 and the scaled pair
+         * subtracts 4, so y lands on $50, the position itself, and an
+         * assertion on y that happened to read $50 would look like a
+         * passing test of nothing. Drop the inversion and the first
+         * particle moves to ($1B,$4C) against ($4A,$50) - x is the
+         * witness that actually separates them. */
         memset(mem, 0, sizeof mem);
         mem[PR_REC + 0x57u] = 0x20;
         mem[PR_REC + 0x1Au] = 0x0B;
         put32(mem, PR_REC + 0x1Eu, 0x00500050u);
         (void)sis_13ade(PR_REC);
-        check(get16(mem, PR_REC + 0xA4u + 4u) == (uint16_t)(0x24 - 0x20 + 0x50),
-              "13ade mode $0B inverts the count");
+        check(get16(mem, PR_REC + 0xA4u + 2u) == 0x4A,
+              "13ade mode $0B inverts the count, in x");
+        check(get16(mem, PR_REC + 0xA4u + 4u) == 0x50,
+              "13ade mode $0B inverts the count, in y");
 
         /* The answer is the count reaching zero. */
         memset(mem, 0, sizeof mem);

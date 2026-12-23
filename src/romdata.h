@@ -34,4 +34,31 @@
 extern const struct sis_respawn_pt *const
     sis_respawntab[SIS_RESPAWN_LEVELS];
 
+/* THE TRIG TABLE IS DECLARED BY THE MAP, NOT HERE.
+ *
+ * sis_sine is COMPUTED rather than transcribed: round($4000 * cos(i /
+ * 64)) for 102 entries, which tools/romdata.py checks against $1EDA2
+ * before emitting. All 102 agree, and that agreement is worth more than
+ * a transcription's would be, because arithmetic and the cartridge are
+ * two independent authorities. A byte-wide reading cannot produce the
+ * sequence and an amplitude off by one bit misses nearly every entry,
+ * so the width, the signedness, the scale and the step are all settled
+ * by the same comparison.
+ *
+ * 102 AND NOT 101: the table runs one step past 90 degrees, since
+ * 101/64 radian is 90.4 and entry 101 is -120. ring_fold folds a
+ * quadrant at $64, $C8, $12D and $191, so the circle is 402 steps and
+ * the extra entry is what an interpolation at the fold can reach for.
+ *
+ * COSINE, whatever the map cell's name says: entry 0 is $4000. The
+ * readers get a sine by folding the index.
+ *
+ * The `extern` lives in build/memmap.h, from PORTED_ROMDATA in
+ * tools/memmap.py, because the array's bound and sis_sinetab's element
+ * count are one fact and the map already carries it. This header spelled
+ * both out by hand to begin with, which restated the count in a second
+ * place and left a re-count of the row unable to move the declaration.
+ * records.h puts memmap.h in scope, so a consumer of this header still
+ * sees the declaration by including it. */
+
 #endif

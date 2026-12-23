@@ -23,6 +23,20 @@
  */
 #include "romdata.h"
 
+/* THE SINE TABLE IS NOT FIXTURED, and the distinction is the whole
+ * point of this file. A respawn list is authored data, so a suite wants
+ * its own; cos(i / 64) at amplitude $4000 is arithmetic, and a suite
+ * that substituted its own would be testing against a table the game
+ * does not have. So this translation unit provides controlled respawn
+ * lists and the GENUINE trig table, which tools/romdata.py computes
+ * from the formula and checks against $1EDA2 entry by entry.
+ *
+ * Suites used to stage these bytes into the host image at
+ * SIS_SINETAB_ADDR as a hex blob. That was a transcription of the
+ * cartridge; this is verified arithmetic, which is strictly better
+ * evidence for the same bytes. */
+#include "romdata_sine.h"
+
 /* Level 0: ONE POINT WHOSE ATTRIBUTE MATCHES, for the forward scan.
  * A record with +$1D of 7 gives sis_rnear a c1 of 7, this entry's
  * attribute is 7, so the near scan takes it and sis_rfind returns
