@@ -404,6 +404,14 @@ struct sis_144e4 {
     uint32_t ptr474;
     uint32_t lvl;
     uint32_t flag762;
+    /* THE TRANSITION PLANTER'S TABLES, carried as its three siblings
+     * above carry theirs. $12DFA used to read them from $1DEC0 and
+     * $1DED8, and the six longs at $1DEC0 are an array of pointers, so
+     * the substituted build casts them in place and a full cartridge
+     * wires the generated ones. The 4 is SIS_SCRIPT_SUBTAB_LEN, spelled
+     * out for the same include reason slots.h gives. */
+    const struct sis_script_entry *const *levels;
+    const uint16_t *const (*subs)[4];
 };
 
 /* $144E4: transition dispatcher. Derive the class pair

@@ -279,7 +279,7 @@ void sis_script(struct sis_drive_rec *rec, const struct sis_script *t)
                 cont = 1;
                 break;
             case 0xF:
-                sis_recctl(rec, 1, 0);
+                sis_recctl(rec, 1, NULL);
                 break;
             case 0x10:
                 rec->h.pos_x.all = rec->h.vel_x.all + rec->h.pos_x.all;

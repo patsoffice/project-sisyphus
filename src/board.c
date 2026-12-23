@@ -754,7 +754,12 @@ static const struct sis_12fd0 board_helper = {
      * all four out of the map now, and so do the SIX this closure
      * carried above them: the level word, B_SLOTS, B_F396, the drive
      * base, and the two flags. `mem` went with them. */
-    .plant = {0x1D854u, 0x1F016u},
+    /* $1D854 is 22 bytes into the script at $1D83E, on a SPAWN. It
+     * stays the ROM's own copy rather than becoming sis_script_plant:
+     * sis_ptrmatch compares a record's script_src against the pointers
+     * in the spawn tables, and those are still the ROM's while this
+     * build substitutes rather than replaces. */
+    .plant = {(const uint16_t *)(const void *)SIS_AT(0x1D854u), 0x1F016u},
     /* $11AC2's dbf runs its $41 immediate one past, so $42. */
     .copy = {0x40076Eu, 0x1D370u, 0x42u},
     .drive = &board_drive,

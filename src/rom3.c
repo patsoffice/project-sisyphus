@@ -41,6 +41,9 @@
 #include "phys.h"
 #include "records.h"
 #include "respawn.h"
+/* struct sis_script_entry in full: rom3_12dae overlays one on the ROM's
+ * own list entry, which slots.h's forward declaration cannot do. */
+#include "scriptdata.h"
 #include "slots.h"
 #include "particles.h"
 #include "collide.h"
@@ -1352,14 +1355,17 @@ __attribute__((section(".rom3_shim"))) void rom3_28dea(void)
  * ROM routine of 155: more wrapper than routine. The four cells are
  * read in place and the sub-op narrows inside, so three longs go
  * straight through. */
-/* THE SHIM KEEPS THE RAW LONG, because that is what the ROM pushes:
- * sis_recctl takes the record as a pointer now, so the cast lands
- * here, at the one boundary where the number is genuinely a number. */
+/* THE SHIM KEEPS THE RAW LONGS, because that is what the ROM pushes:
+ * sis_recctl takes the record AND the script as pointers now, so both
+ * casts land here, at the one boundary where the numbers are genuinely
+ * numbers. A zero script stays null rather than becoming a pointer to
+ * address zero, which is the same distinction sub 0 makes inside. */
 __attribute__((section(".rom3_shim"))) void rom3_12f44(uint32_t rec,
                                                        int32_t sub,
                                                        uint32_t ptr)
 {
-    sis_recctl(SIS_AS(struct sis_drive_rec, rec), sub, ptr);
+    sis_recctl(SIS_AS(struct sis_drive_rec, rec), sub,
+               ptr ? (const uint16_t *)(const void *)SIS_AT(ptr) : NULL);
 }
 
 /* $1706C: add the slope tilt to a marble's velocity pair.
@@ -1552,9 +1558,17 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_15c46(uint32_t slot)
  * CAN have a row where $1605C could not: the pointer it is handed and
  * the 25 records it walks are both state the control run and ours
  * agree on at that point. */
+/* THE ENTRY IS THE ROM'S OWN, so the shim reads the script out of it
+ * rather than being handed one: $12DAE is called with the address of a
+ * six-byte list entry, and sis_ptrmatch takes the script now. On the
+ * cartridge `e->script` is the four big-endian bytes at +$2 read as the
+ * pointer they are, which is what the entry's type says. */
 __attribute__((section(".rom3_shim"))) int32_t rom3_12dae(uint32_t rec)
 {
-    return sis_ptrmatch((const struct sis_spawn_entry *)ROM3_SLOT(rec));
+    const struct sis_script_entry *e =
+        (const struct sis_script_entry *)(const void *)ROM3_SLOT(rec);
+
+    return sis_ptrmatch(e->script);
 }
 
 /* $180BE: publish the busier player's effort pair.
@@ -2025,7 +2039,11 @@ static const struct sis_12fd0 rom3_helper = {
      * base at $12FE0 and its count, the drive array base, and the two
      * flag bytes - $40075E and $40075C, the second of which was already
      * sis_reccount in the map. The routine reaches all six absolutely. */
-    .plant = {0x1D854u, SIS_DRIVETAB_ADDR},
+    /* THE ROM'S OWN COPY, not sis_script_plant: this build substitutes
+     * into the genuine cartridge, whose spawn tables still hold $1D854,
+     * and sis_ptrmatch compares a record's script_src against those. */
+    .plant = {(const uint16_t *)(const void *)SIS_AT(0x1D854u),
+              SIS_DRIVETAB_ADDR},
     /* $11AC2's dbf runs its $41 immediate one past, so $42. */
     .copy = {0x40076Eu, 0x1D370u, 0x42u},
     .drive = &rom3_drive,
@@ -2345,9 +2363,28 @@ __attribute__((section(".rom3_shim"))) void rom3_17346(int p1, int p2)
  * one needs no unusual warmup - unlike $17346, whose pools exist
  * only on levels 3 and 6. */
 
+/* THE ROM'S OWN TABLES, CAST IN PLACE AND NOT DECODED. $1DEC0 holds six
+ * longs, which is what a compiler emits for an array of six pointers to
+ * spawn lists, and $1DED8 holds four rows of four the same way. On the
+ * cartridge a pointer IS those four big-endian bytes, so naming them as
+ * the arrays they are costs nothing and reads nothing: no at_u32, no
+ * `level * 4`.
+ *
+ * THIS BUILD MUST USE THESE, not the generated sis_script_levels. The
+ * genuine cartridge's own spawn lists are what every unsubstituted
+ * reader still sees, and sis_ptrmatch compares a record's script_src
+ * against the pointers in them, so planting ours would make the matcher
+ * miss and plant a second record. A full cartridge wires the generated
+ * tables instead; see board.c. */
+#define ROM3_LVLTAB                                                     \
+    ((const struct sis_script_entry *const *)(const void *)SIS_AT(0x1DEC0u))
+#define ROM3_SUBTAB                                                     \
+    ((const uint16_t *const (*)[SIS_SCRIPT_SUBTAB_LEN])(const void *)   \
+         SIS_AT(0x1DED8u))
+
 __attribute__((section(".rom3_shim"))) void rom3_12dfa(int p1, int p2)
 {
-    sis_transplant(p1, p2);
+    sis_transplant_from(p1, p2, ROM3_LVLTAB, ROM3_SUBTAB);
 }
 
 /* $1BBAA: the slot-loop guard leaf.

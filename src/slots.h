@@ -25,6 +25,12 @@ struct sis_rec_head;
 struct sis_player_rec;
 struct sis_drive_rec;
 struct sis_spawn_entry;
+/* The six-byte spawn list entry, declared in scriptdata.h. Forward
+ * here for the same reason as the records above: including that header
+ * pulls records.h and membus.h in behind it, and test_vblank.c defines
+ * its own rd_w and wr_w. That is not a stale note - putting the include
+ * back breaks that file today. */
+struct sis_script_entry;
 struct sis_marble_rec;
 struct sis_acid_rec;
 struct sis_t789_rec;
@@ -480,7 +486,20 @@ void sis_28232(const struct sis_28232 *t);
  * Every address is absolute. */
 struct sis_plantrec {
     /* No `mem`: every address below is absolute. */
-    uint32_t ptr_addr;
+    /* THE SCRIPT IS A POINTER, as sis_recctl takes one. Each wiring
+     * still supplies Atari's own copy through SIS_AT: in the substituted
+     * build the ROM's tables hold $1D854 and sis_ptrmatch compares
+     * script_src against them, so planting our copy's address instead
+     * would make the matcher miss and plant twice. The generated
+     * sis_script_plant is what a full cartridge wants; switching to it
+     * is its own change.
+     *
+     * THIS WAS BRIEFLY A uint32_t AGAIN, to satisfy clang-tidy. That was
+     * backwards: the tidy leg was linting board.c and rom3.c with host
+     * flags, where SIS_AT expands to `sis_host_image + a` and cannot sit
+     * in a static initializer, and NEITHER FILE IS EVER COMPILED FOR A
+     * HOST. The Makefile lints the board-only sources natively now. */
+    const uint16_t *script;
     uint32_t ftab_addr;
     /* req, cnt, q and t1 were fields here, copied into a struct for
      * sis_recctl at every call. That routine reads all four out of the
@@ -560,10 +579,10 @@ void sis_recclr(const struct sis_recclr *t);
  * the record: its table is the instruction literal $400A9C,
  * which the map names SIS_DRIVEREC_ADDR, and the base was the
  * zero one. The shim is a single jmp as a result. */
-/* A SPAWN LIST ENTRY, not a record: the only field read is `def`, and
- * what the routine SCANS is the drive array. The two kinds were both
- * spelled as addresses before. */
-int32_t sis_ptrmatch(const struct sis_spawn_entry *e);
+/* THE SCRIPT ITSELF, not the entry that holds one. What the routine
+ * SCANS is the drive array, which is a different kind again. Null is a
+ * value: it asks whether a record already holds the random arm. */
+int32_t sis_ptrmatch(const uint16_t *script);
 
 /* Space-scan terminator (FUN_00028F28): scan up to n
  * bytes for the first space and replace it with NUL,
@@ -1742,7 +1761,8 @@ int sis_caught(struct sis_player_rec *rec);
  * the kind was never in doubt, only unstated. rom3_12f44 still takes
  * the ROM's raw register value and casts, which is the one place the
  * number is real. */
-void sis_recctl(struct sis_drive_rec *rec, int32_t sub, uint32_t ptr);
+void sis_recctl(struct sis_drive_rec *rec, int32_t sub,
+                const uint16_t *script);
 
 /* Transition planter (FUN_00012DFA): for each level-table
  * entry straddling the class pair with no live record
@@ -1752,8 +1772,30 @@ void sis_recctl(struct sis_drive_rec *rec, int32_t sub, uint32_t ptr);
  * through sub 1. Every address is absolute. */
 
 /* THE CLASS PAIR IS AN ARGUMENT, as it is for sis_marbplace and
- * sis_foeplace: $12DFE and $12E02 take it off the stack. */
-void sis_transplant(int c1, int c2);
+ * sis_foeplace: $12DFE and $12E02 take it off the stack.
+ *
+ * THE TABLES ARE ARGUMENTS TOO, and there is no form without them. A
+ * two-argument wrapper that supplied the generated tables was wrong for
+ * the substituted build, whose spawn lists still name the ROM's own; the
+ * caller picks, because only the caller knows which data is in play.
+ *
+ * `levels` is six lists, indexed by the level word. $12E0E spells that
+ * index as `$1DEC0 + level * 4` and reads a long, which is what a
+ * compiler emits for an array of pointers: the multiply is the
+ * compiler's, not Atari's, and a new level is a new list rather than a
+ * new address. `subs` is the four the random arm draws from.
+ *
+ * A FIXTURE PASSES ITS OWN, which is the point of the seam: the vectors
+ * used to build these by writing big-endian longs over $1DEC0 in the
+ * staged image, and can declare them now. */
+/* THE 4 IS SIS_SCRIPT_SUBTAB_LEN spelled out, because this header
+ * cannot include scriptdata.h (see the forward declarations at the
+ * top). slots.c asserts the two agree, so changing the macro without
+ * changing this line fails the build rather than silently reshaping
+ * the parameter. */
+void sis_transplant_from(int c1, int c2,
+                         const struct sis_script_entry *const *levels,
+                         const uint16_t *const (*subs)[4]);
 
 /* The neighbour scan used to be ported a SECOND time here, as
  * sis_nearscan over a context struct. It is gone: sis_foe_overlap

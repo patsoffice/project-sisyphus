@@ -1040,7 +1040,7 @@ void sis_144e4(int p1, int p2,
         sis_marbplace((int)c1, (int)c2, &t->marb);
         sis_foeplace((int)c1, (int)c2, &t->foe);
         sis_17346((int)c1, (int)c2, &t->acid);
-        sis_transplant((int)c1, (int)c2);
+        sis_transplant_from((int)c1, (int)c2, t->levels, t->subs);
         lvl = at_u16(t->lvl);
         if (lvl == 3) {
             if (c1 < 0x29 && 0x28 < c2)

@@ -37,6 +37,9 @@
 #include "respawn.h"
 #include "round.h"
 #include "records.h"
+/* struct sis_script_entry and the table widths: the d-vectors declare
+ * their own spawn lists now rather than writing longs over $1DEC0. */
+#include "scriptdata.h"
 #include "slots.h"
 
 #define SLOT_BASE 0x100u
@@ -995,10 +998,6 @@ static void run_place(int c1, int c2)
 #define D_REC 0x3464u
 #define D_STRIDE 0x56u
 #define D_N 4u
-#define D_LVL 0x1DEC0u     /* $12E0E per-level lists */
-#define D_LV0 0x35C4u
-#define D_LV1 0x35D0u
-#define D_SUB 0x1DED8u     /* $12E5E sub-tables */
 #define D_RCELL 0x4003A6u  /* the LFSR seed */
 /* The level word $12E06 reads. It used to ride in the context as a
  * uint16_t; the routine takes an ADDRESS now, like its four sibling
@@ -1015,10 +1014,6 @@ static void run_place(int c1, int c2)
 #define D_REC 0x3464u
 #define D_STRIDE 0x56u
 #define D_N 4u
-#define D_LVL 0x1DEC0u     /* $12E0E per-level lists */
-#define D_LV0 0x35C4u
-#define D_LV1 0x35D0u
-#define D_SUB 0x1DED8u     /* $12E5E sub-tables */
 #define D_RCELL 0x4003A6u  /* the LFSR seed */
 #define D_SEED 0x1234u
 #define D_E0PTR 0x1E000u
@@ -1032,7 +1027,12 @@ static void run_plant(uint32_t ptr)
 
     memset(&t, 0, sizeof t);
     sis_host_image = mem_image;
-    t.ptr_addr = ptr;
+    /* THE SCRIPT IS A POINTER NOW, and the fixture's address becomes one
+     * through SIS_AT, which SIS_OFF inverts: sis_recctl stores
+     * SIS_OFF(script) and the vectors still assert the address they
+     * passed. Zero stays null rather than becoming a pointer to the
+     * start of the image. */
+    t.script = ptr ? (const uint16_t *)(const void *)SIS_AT(ptr) : NULL;
     t.ftab_addr = F_TAB;
     /* req/cnt/q/t1 were wired here; sis_recctl reads all four out of
      * the map now. The image already spans them. */
@@ -1455,9 +1455,19 @@ static void live_ptr(unsigned int k, uint32_t ptr)
     put32(mem_image, PTR_BASE + k * H_STRIDE + 0x3Au, ptr);
 }
 
+/* THE ENTRY STAYS STAGED BYTES, and the long is read before the call.
+ * struct sis_script_entry cannot be overlaid on the image here: on a
+ * host its `script` member is an eight-byte native pointer, so the four
+ * big-endian bytes this fixture writes at +$2 are not what that field
+ * would read. The cartridge shim CAN overlay it, because there a
+ * pointer is those same four bytes; that asymmetry is why the read is
+ * spelled out on this side. */
 static int32_t run_ptr(void)
 {
-    return sis_ptrmatch((const struct sis_spawn_entry *)SIS_AT(O_REC));
+    uint32_t p = get32(mem_image, O_REC + 2u);
+
+    return sis_ptrmatch(p ? (const uint16_t *)(const void *)SIS_AT(p)
+                           : NULL);
 }
 
 static void base_near(void)
@@ -1489,8 +1499,6 @@ static int32_t run_near(uint32_t rec, int x, int y)
 static void base_dfa(void)
 {
     unsigned int k;
-    unsigned int s;
-    unsigned int j;
 
     base_mem(1);
     /* THE MATCHER'S TABLE IS CLEARED HERE TOO, because sis_transplant
@@ -1504,20 +1512,13 @@ static void base_dfa(void)
     for (k = 0; k < H_N; k++)
         put32(mem_image, D_PTAB + k * 4u,
               D_REC + (k % D_N) * D_STRIDE);
-    put32(mem_image, D_LVL, D_LV0);
-    put32(mem_image, D_LVL + 4u, D_LV1);
-    mem_image[D_LV0] = 0x10;
-    mem_image[D_LV0 + 1u] = 0x15;
-    put32(mem_image, D_LV0 + 2u, D_E0PTR);
-    mem_image[D_LV0 + 6u] = 0x20;
-    mem_image[D_LV0 + 7u] = 0x25;
-    put32(mem_image, D_LV0 + 8u, 0);
-    mem_image[D_LV0 + 12u] = 0xFF;
-    mem_image[D_LV1] = 0xFF;
-    for (s = 0; s < 4u; s++)
-        for (j = 0; j < 4u; j++)
-            put32(mem_image, D_SUB + s * 16u + j * 4u,
-                  0x6000u + s * 0x100u + j);
+    /* THE TWO TABLES ARE GONE FROM HERE. They were a six-long directory
+     * at $1DEC0 and a four-by-four at $1DED8, staged so the walk would
+     * find them by address. run_dfa declares both as C arrays and hands
+     * them over, so staging them here would be writing bytes nothing
+     * reads. The scripts they point at are still image addresses,
+     * because a record stores an offset and the fixture is what owns
+     * that end. */
     put16(mem_image, D_RCELL, 0);
 }
 
@@ -1755,15 +1756,84 @@ static void run_2678(void)
     bs_ret = bios_dereg(&bd_tabs, BE_D0);
 }
 
+/* THE TABLES ARE THE FIXTURE'S, AND THEY ARE C NOW. base_dfa used to
+ * build them by writing big-endian longs over $1DEC0 and $1DED8 in the
+ * staged image, which is where the game's own directory lives; this
+ * declares them instead and hands them to the inner form.
+ *
+ * sis_transplant itself is NOT called here on purpose: it forwards the
+ * generated sis_script_levels, whose scripts point at our own C object
+ * rather than into sis_host_image, so SIS_OFF of them is meaningless on
+ * a host. The scripts below are staged addresses, which round-trip.
+ *
+ * The entries mirror what base_dfa wrote: level 0 straddling $10-$15
+ * with a script, then $20-$25 with none to take the random arm, and
+ * level 1 empty. */
+/* The d-vectors' spawn lists, as C. File scope, not locals, so the
+ * assertions can name the entry a plant is supposed to have copied:
+ * they used to read it back out of the fixture's own staged $1DED8,
+ * which stopped existing when the table became a parameter. */
+static struct sis_script_entry d_lv0[3];
+static struct sis_script_entry d_lv1[1];
+static const struct sis_script_entry *d_levels[SIS_SCRIPT_LEVELS];
+static const uint16_t *d_subs[SIS_SCRIPT_SUBTABS][SIS_SCRIPT_SUBTAB_LEN];
+
 static void run_dfa(unsigned int level, int c1, int c2)
 {
-    /* NOTHING TO WIRE. sis_transplant lost its context with its
-     * `mem`, so the only thing this still has to do is put the level
-     * where the routine reads it - the map's cell, like the four
-     * sibling spawners. ctl's four cells went the same way earlier;
-     * sis_recctl reads them out of the map too. */
+    /* FILLED AT RUN TIME, not a static initializer: every script below
+     * is a staged address and SIS_AT reads sis_host_image. */
+    struct sis_script_entry *lv0 = d_lv0;
+    struct sis_script_entry *lv1 = d_lv1;
+    const struct sis_script_entry **levels = d_levels;
+    unsigned int s;
+    unsigned int j;
+
+    sis_host_image = mem_image;
+    lv0[0].lo = 0x10;
+    lv0[0].hi = 0x15;
+    lv0[0].script = (const uint16_t *)(const void *)SIS_AT(D_E0PTR);
+    lv0[1].lo = 0x20;
+    lv0[1].hi = 0x25;
+    lv0[1].script = NULL;      /* takes the random arm */
+    lv0[2].lo = SIS_SCRIPT_END;
+    lv0[2].hi = SIS_SCRIPT_END;
+    lv0[2].script = NULL;
+    lv1[0].lo = SIS_SCRIPT_END;
+    lv1[0].hi = SIS_SCRIPT_END;
+    lv1[0].script = NULL;
+
+    levels[0] = lv0;
+    for (s = 1; s < SIS_SCRIPT_LEVELS; s++)
+        levels[s] = lv1;
+
+    /* The same four-by-four the fixture wrote at $1DED8, so the vectors
+     * that assert a planted sub-table entry keep their values. */
+    for (s = 0; s < SIS_SCRIPT_SUBTABS; s++)
+        for (j = 0; j < SIS_SCRIPT_SUBTAB_LEN; j++)
+            d_subs[s][j] = (const uint16_t *)(const void *)SIS_AT(
+                0x6000u + s * 0x100u + j);
+
+    /* The level word still has to go where the routine reads it: the
+     * map's cell, like the four sibling spawners. */
     put16(mem_image, SIS_LEVEL_ADDR, (uint16_t)level);
-    sis_transplant(c1, c2);
+    /* The cast is the inner `const` only: the parameter is
+     * `const uint16_t *const (*)[N]` so it can take the generated
+     * sis_script_subtabs, and C does not add that qualifier through a
+     * pointer to array on its own. */
+    sis_transplant_from(
+        c1, c2, levels,
+        (const uint16_t *const (*)[SIS_SCRIPT_SUBTAB_LEN])d_subs);
+}
+
+/* What a planted record's script_src should read for sub-table entry
+ * (s, j). The four random-arm vectors used to compare against the long
+ * the fixture had staged at $1DED8 + s * 16 + j * 4; the table is C
+ * now, so the expectation comes from the table itself. SIS_OFF inverts
+ * the SIS_AT run_dfa built it with, so this is the staged address
+ * again - and it still fails if the walk picks the wrong row. */
+static uint32_t d_sub_off(unsigned int s, unsigned int j)
+{
+    return SIS_OFF(d_subs[s][j]);
 }
 
 /* The $12FD0 context, shared by run_helper and the round-prep
@@ -1779,7 +1849,7 @@ static void fill_12fd0(struct sis_12fd0 *t2, struct sis_13068 *drive)
      * word, the slot base and count, the drive base and the two flags
      * absolutely. Only the port structs are staged here now. */
     sis_host_image = mem_image;
-    t.plant.ptr_addr = G_PTR;
+    t.plant.script = (const uint16_t *)(const void *)SIS_AT(G_PTR);
     t.plant.ftab_addr = F_TAB;
     /* plant's four recctl cells were wired here; the routine reads
      * them out of the map now. */
@@ -2002,7 +2072,6 @@ static void check_region(const char *label, uint32_t base,
 #define Q_GT1 SIS_IDMAP_ADDR
 #define Q_GE 0x41C0u
 #define Q_MLV 0x41C2u
-#define Q_DLV 0x41CCu
 #define Q_SEED 0x1234u
 #define Q_BANK 0x0Eu
 #define Q_ID 7u
@@ -2042,8 +2111,6 @@ static void base_qcy(void)
                                      0xFC00u, 0xFC4Du, 0xFD33u, 0xFE78u};
     unsigned int i;
     unsigned int k;
-    unsigned int s;
-    unsigned int j;
 
     base_mem(1);
     memset(&q_rsp_m, 0, sizeof q_rsp_m);
@@ -2104,19 +2171,10 @@ static void base_qcy(void)
         put32(mem_image,
               D_PTAB + (uint32_t)k * 4u,
               D_REC + (uint32_t)(k % D_N) * D_STRIDE);
-    put32(mem_image, D_LVL, D_LV0);
-    put32(mem_image, D_LVL + 4u, D_LV1);
-    mem_image[D_LV0] = 0x10;
-    mem_image[D_LV0 + 1u] = 0x15;
-    put32(mem_image, D_LV0 + 2u, 0x1E000u);
-    mem_image[D_LV0 + 6u] = 0x20;
-    mem_image[D_LV0 + 7u] = 0x25;
-    put32(mem_image, D_LV0 + 8u, 0);
-    mem_image[D_LV0 + 12u] = 0xFF;
-    for (s = 0; s < 4u; s++)
-        for (j = 0; j < 4u; j++)
-            put32(mem_image, D_SUB + s * 16u + j * 4u,
-                  0x6000u + s * 0x100u + j);
+    /* The two transition tables are gone from here for the same reason
+     * they left base_dfa: fill_qtables declares them and fill_144e4
+     * hands them over, so staging them would write bytes nothing reads.
+     * Each q vector still names its one entry, through put_qdrive. */
     for (i = 0; i < 16; i++) {
         put16(mem_image, Q_18T0 + i * 2u, grid[i]);
         put16(mem_image, Q_18T1 + i * 2u, st1[i]);
@@ -2177,13 +2235,59 @@ static void base_qcy(void)
         mem_image[Q_QPUSHQ + i] = 0xFF;
 }
 
-static void put_qdrive(uint32_t e, unsigned int b0, unsigned int b1,
-                       uint32_t ptr)
+/* THE FIXTURE'S OWN SPAWN LISTS, AS C. These were six staged bytes at
+ * Q_DLV plus a long written over $1DEC0 + 3 * 4; the walk takes its
+ * tables as parameters now, so the fixture declares them instead.
+ *
+ * File scope because fill_144e4 copies its context out by value: a local
+ * would be gone before sis_144e4 read it. One list is all any q vector
+ * arms, and it goes at the level fill_144e4 was handed - the vectors
+ * that used to write $1DEC0 + 12 run level 3 and the ones that wrote
+ * $1DEC0 + 16 run level 4. Every other level gets a terminator.
+ *
+ * THIS ALSO KILLED AN ORDER DEPENDENCY. One of the vectors never wrote
+ * the directory entry itself and ran on the one a previous vector had
+ * left at $1DEC0 + 12. fill_144e4 wires the list at the level it was
+ * given, so each vector now stands alone. */
+static struct sis_script_entry q_list[2];
+static struct sis_script_entry q_lvx[1];
+static const struct sis_script_entry *q_levels[SIS_SCRIPT_LEVELS];
+static const uint16_t *q_subs[SIS_SCRIPT_SUBTABS][SIS_SCRIPT_SUBTAB_LEN];
+
+static void put_qdrive(unsigned int b0, unsigned int b1, uint32_t ptr)
 {
-    mem_image[e] = (uint8_t)b0;
-    mem_image[e + 1u] = (uint8_t)b1;
-    put32(mem_image, e + 2u, ptr);
-    mem_image[e + 6u] = 0xFF;
+    /* SIS_AT reads sis_host_image, and a vector may call this before
+     * fill_144e4 has pointed it at the staged image. */
+    sis_host_image = mem_image;
+    q_list[0].lo = (uint8_t)b0;
+    q_list[0].hi = (uint8_t)b1;
+    q_list[0].script =
+        ptr ? (const uint16_t *)(const void *)SIS_AT(ptr) : NULL;
+    q_list[1].lo = SIS_SCRIPT_END;
+    q_list[1].hi = SIS_SCRIPT_END;
+    q_list[1].script = NULL;
+}
+
+/* The four-by-four the base used to write at $1DED8, and the six-entry
+ * directory, both as C. Called from fill_144e4 so every run_qcy and
+ * every round-prep run gets them. */
+static void fill_qtables(unsigned int level)
+{
+    unsigned int s;
+    unsigned int j;
+
+    sis_host_image = mem_image;
+    q_lvx[0].lo = SIS_SCRIPT_END;
+    q_lvx[0].hi = SIS_SCRIPT_END;
+    q_lvx[0].script = NULL;
+    for (s = 0; s < SIS_SCRIPT_LEVELS; s++)
+        q_levels[s] = q_lvx;
+    if (level < SIS_SCRIPT_LEVELS)
+        q_levels[level] = q_list;
+    for (s = 0; s < SIS_SCRIPT_SUBTABS; s++)
+        for (j = 0; j < SIS_SCRIPT_SUBTAB_LEN; j++)
+            q_subs[s][j] = (const uint16_t *)(const void *)SIS_AT(
+                0x6000u + s * 0x100u + j);
 }
 
 /* The $144E4 context, shared by run_qcy and the round-prep
@@ -2229,6 +2333,11 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
      * still needs placing, and it goes in the map's cell. drive's
      * four recctl cells went the same way earlier. */
     put16(mem_image, SIS_LEVEL_ADDR, (uint16_t)level);
+    /* The spawn lists the transition planter walks, which used to be
+     * two staged tables it found by address. */
+    fill_qtables(level);
+    t.levels = q_levels;
+    t.subs = (const uint16_t *const (*)[SIS_SCRIPT_SUBTAB_LEN])q_subs;
     t.seed.rec = Q_18R;
     t.seed.randcell = Q_GRAND;
     /* No `.foe`: sis_18ffa never read that member. */
@@ -4273,16 +4382,16 @@ int main(void)
         put16(mem_image, D_RCELL, D_SEED);
         run_dfa(0, 0x26, 0x20);
         check((get32(mem, D_REC + 0u * D_STRIDE + 0x3Au) ==
-               get32(mem, D_SUB + 32u)),
+               d_sub_off(2, 0)),
               "d1 plant0");
         check((get32(mem, D_REC + 1u * D_STRIDE + 0x3Au) ==
-               get32(mem, D_SUB + 36u)),
+               d_sub_off(2, 1)),
               "d1 plant1");
         check((get32(mem, D_REC + 2u * D_STRIDE + 0x3Au) ==
-               get32(mem, D_SUB + 40u)),
+               d_sub_off(2, 2)),
               "d1 plant2");
         check((get32(mem, D_REC + 3u * D_STRIDE + 0x3Au) ==
-               get32(mem, D_SUB + 44u)),
+               d_sub_off(2, 3)),
               "d1 plant3");
         check((mem[D_REC + 0x1Au] == 3), "d1 wake");
         for (k = 0; k < D_N; k++)
@@ -4396,16 +4505,16 @@ int main(void)
         put16(mem_image, D_RCELL, D_SEED);
         run_dfa(0, 0x26, 0x20);
         check((get32(mem, D_REC + 0u * D_STRIDE + 0x3Au) ==
-               get32(mem, D_SUB + 32u)),
+               d_sub_off(2, 0)),
               "d1 plant0");
         check((get32(mem, D_REC + 1u * D_STRIDE + 0x3Au) ==
-               get32(mem, D_SUB + 36u)),
+               d_sub_off(2, 1)),
               "d1 plant1");
         check((get32(mem, D_REC + 2u * D_STRIDE + 0x3Au) ==
-               get32(mem, D_SUB + 40u)),
+               d_sub_off(2, 2)),
               "d1 plant2");
         check((get32(mem, D_REC + 3u * D_STRIDE + 0x3Au) ==
-               get32(mem, D_SUB + 44u)),
+               d_sub_off(2, 3)),
               "d1 plant3");
         check((mem[D_REC + 0x1Au] == 3), "d1 wake");
         for (k = 0; k < D_N; k++)
@@ -4609,8 +4718,7 @@ int main(void)
         put16(mem_image, Y_BASE + 0x36u, 0x29);
         mem_image[Y_BASE + 0x19u] = 7;
         qcy_entry(Q_GE, Q_BANK, 7);
-        put32(mem_image, D_LVL + 3u * 4u, Q_DLV);
-        put_qdrive(Q_DLV, 0x23, 0x10, 0x1E000u);
+        put_qdrive(0x23, 0x10, 0x1E000u);
         put32(mem_image, Q_REQ, 0x999u);
         mem_image[Q_CNT] = 5;
         qcy_entry(N_ENTRY, 6, 0);
@@ -4692,8 +4800,7 @@ int main(void)
         put16(mem_image, Y_BASE + 0x34u, 0x29);
         put16(mem_image, Y_BASE + 0x36u, 0x29);
         mem_image[Y_BASE + 0x19u] = 7;
-        put32(mem_image, D_LVL + 3u * 4u, Q_DLV);
-        put_qdrive(Q_DLV, 0x29, 0x05, 0x1E000u);
+        put_qdrive(0x29, 0x05, 0x1E000u);
         put32(mem_image, Q_REQ, 0x999u);
         mem_image[Q_CNT] = 5;
         qcy_entry(N_ENTRY, 6, 0);
@@ -4768,8 +4875,7 @@ int main(void)
         mem_image[J_BASE + J_STRIDE + 0x18u] = 0;
         mem_image[J_BASE + 2u * J_STRIDE + 0x18u] = 0;
         mem_image[J_BASE + 3u * J_STRIDE + 0x18u] = 0;
-        put32(mem_image, D_LVL + 4u * 4u, Q_DLV);
-        put_qdrive(Q_DLV, 0x33, 0x05, 0x1E000u);
+        put_qdrive(0x33, 0x05, 0x1E000u);
         put32(mem_image, Q_REQ, 0x999u);
         mem_image[Q_CNT] = 5;
         mem_image[N_Q] = 0;
@@ -4859,8 +4965,7 @@ int main(void)
         mem_image[J_BASE + J_STRIDE + 0x18u] = 0;
         mem_image[J_BASE + 2u * J_STRIDE + 0x18u] = 0;
         mem_image[J_BASE + 3u * J_STRIDE + 0x18u] = 0;
-        put32(mem_image, D_LVL + 4u * 4u, Q_DLV);
-        put_qdrive(Q_DLV, 0x14, 0x30, 0x1E000u);
+        put_qdrive(0x14, 0x30, 0x1E000u);
         put32(mem_image, Q_REQ, 0x999u);
         mem_image[Q_CNT] = 5;
         mem_image[N_Q] = 0;
@@ -4924,8 +5029,7 @@ int main(void)
         mem_image[J_BASE + 3u * J_STRIDE + 0x18u] = 0;
         mem_image[Y_BASE + 0x18u] = 1;
         mem_image[H_BASE + 3u * H_STRIDE + 0x18u] = 1;
-        put32(mem_image, D_LVL + 3u * 4u, Q_DLV);
-        put_qdrive(Q_DLV, 0x23, 0x10, 0x1E000u);
+        put_qdrive(0x23, 0x10, 0x1E000u);
         put32(mem_image, Q_REQ, 0x999u);
         mem_image[Q_CNT] = 5;
         mem_image[N_Q] = 0;

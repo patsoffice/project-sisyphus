@@ -1845,9 +1845,9 @@ fn routines(AT, LEN) {
     //
     // TWO THINGS MADE IT DEAD AT ONCE. $12E96, $12ED6 and $12F28 are
     // inside the transplant, and GCC INLINES sis_recctl into
-    // sis_transplant - they share slots.c - so those calls reach
+    // sis_transplant_from - they share slots.c - so those calls reach
     // neither rom3_12f44 nor the sis_recctl symbol: the status write
-    // lands at $31FE4, inside sis_transplant itself. The three call
+    // lands inside the transplant itself. The three call
     // sites outside the transplant - $12C74, $12D60 and $138B4 - do
     // not fire in attract at all. So a watch cannot rescue this row
     // the way it rescued $12D6E and $12DAE.
@@ -1971,13 +1971,36 @@ fn routines(AT, LEN) {
         // know a greener run here does not mean more coverage.
         // WATCHED AT OUR OWN SYMBOL since $12DFA was substituted:
         // $12E22 is its ONLY call site in the whole ROM and it sits
-        // inside the transplant, so rom3_12dae is entered zero
-        // times. One argument on both sides, the entry pointer.
+        // inside the transplant, so rom3_12dae is entered zero times.
+        //
+        // `nargs` IS 0, AND IT USED TO BE 1. The two sides are no longer
+        // handed the same thing: Atari's $12DAE takes a spawn-list ENTRY
+        // and reads the script out of it, and sis_ptrmatch takes the
+        // SCRIPT, because the entry is a struct with a real pointer
+        // member now and the walk has it in hand already. The row saw
+        // that as 13 of 13 calls differing, with the control's arguments
+        // stepping by 6 through the level-1 list ($1DF44, $1DF4A,
+        // $1DF50) and ours stepping through the stream.
+        //
+        // So the argument pairing is GONE and the answer carries the row
+        // alone, which is what the note above already called the whole
+        // witness. What is lost with it is the confirmation that both
+        // machines reached the call on the same entry; the frame and
+        // call counts in the header are what is left of that.
+        //
+        // THE TEETH TEST STILL CONDEMNS A BROKEN PORT, but no longer the
+        // way the note above records. Returning 1 on a miss used to fail
+        // all 13 calls; re-run after this change it fails with ZERO, not
+        // 13 - a false hit on the first entry makes the transplant treat
+        // it as already planted, and the walk never reaches the calls
+        // that used to disagree. Still red, still for the right reason,
+        // and worth writing down because the next person to break this
+        // deliberately will be looking for 13 red calls.
         "name": "12DAE",
         "control": 0x12DAE,
         "watch": "sis_ptrmatch",
         "port": "sis_ptrmatch",
-        "nargs": 1,
+        "nargs": 0,
         "inputs": [],
         "outputs": [],
         "after": [],
@@ -2908,9 +2931,16 @@ fn routines(AT, LEN) {
         // records come back with script_src $1DE9E, $1DA22 and
         // $1DA3A and span $00..$0D, which is level 1's list read
         // straight out of the ROM at $1DF26.
+        // THE PORT IS sis_transplant_from, and the two-argument
+        // sis_transplant it replaced is gone. The tables are parameters
+        // now: the substituted build casts the ROM's own $1DEC0 and
+        // $1DED8 in place, so this row still reads level 1's list
+        // straight out of the cartridge. `nargs` stays 2 because
+        // rom3_12dfa is what the patched call sites enter, and the two
+        // ints it is handed are unchanged.
         "name": "12DFA",
         "control": 0x12DFA,
-        "port": "sis_transplant",
+        "port": "sis_transplant_from",
         "nargs": 2,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],

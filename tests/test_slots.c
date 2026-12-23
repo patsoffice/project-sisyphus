@@ -5688,10 +5688,13 @@ int main(void)
         }
         sis_host_image = mem;
         rc_reset(mem);
-        sis_recctl(RC_REC, -1, 0);
+        sis_recctl(RC_REC, -1, NULL);
         check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl neg");
         rc_reset(mem);
-        sis_recctl(RC_REC, 0, 0x1234u);
+        /* THE PLANTED SCRIPT IS A POINTER, and $1234 becomes one through
+         * SIS_AT. The assertion is unchanged because SIS_OFF inverts it:
+         * what sub 0 stores is still the address the vector named. */
+        sis_recctl(RC_REC, 0, (const uint16_t *)(const void *)SIS_AT(0x1234u));
         check(get32(mem, 0x43A) == 0x1234u, "ctl plant");
         check(mem[0x41A] == 3 && mem[0x418] == 1, "ctl wake");
         rc_reset(mem);
@@ -5707,7 +5710,7 @@ int main(void)
         put32(mem, RC_T1 + 0x0Cu, 0x500u);
         mem[0x500] = 6;
         mem[0x501] = 7;
-        sis_recctl(RC_REC, 1, 0);
+        sis_recctl(RC_REC, 1, NULL);
         check(get32(mem, RC_REQ) == 0u, "ctl req");
         check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl idle");
         check(mem[RC_CNT] == 4, "ctl count");
@@ -5720,7 +5723,7 @@ int main(void)
         mem[0x41F] = 6;
         mem[0x41E] = 1;
         mem[RC_CNT] = 5;
-        sis_recctl(RC_REC, 1, 0);
+        sis_recctl(RC_REC, 1, NULL);
         check(mem[RC_CNT] == 4, "ctl exempt");
         rc_reset(mem);
         put32(mem, RC_REQ, 0x999u);
@@ -5735,13 +5738,13 @@ int main(void)
         put32(mem, RC_T1 + 0x24u, 0x500u);
         mem[0x500] = 3;
         mem[0x501] = 7;
-        sis_recctl(RC_REC, 1, 0);
+        sis_recctl(RC_REC, 1, NULL);
         check(get32(mem, RC_REQ) == 0x999u, "ctl kept");
         check(mem[RC_CNT] == 4, "ctl keptcount");
         check(mem[RC_Q] == 9 && mem[0x500] == 3,
               "ctl keptqueue");
         rc_reset(mem);
-        sis_recctl(RC_REC, 5, 0);
+        sis_recctl(RC_REC, 5, NULL);
         check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl sub5");
         free(mem);
         sis_host_image = NULL;

@@ -12,6 +12,7 @@
 #include "records.h"
 #include "respawn.h"
 #include "romdata.h"
+#include "scriptdata.h"
 #include "sysctl.h"
 #include "collide.h"
 #include "text.h"
@@ -749,7 +750,7 @@ void sis_plantrec(const struct sis_plantrec *t)
 
     if (rec != -1)
         sis_recctl(SIS_AS(struct sis_drive_rec, (uint32_t)rec), 0,
-                   t->ptr_addr);
+                   t->script);
 }
 
 /* Word-table copy: ascending word copy, the DBF tail making
@@ -1011,21 +1012,26 @@ void sis_recclr(const struct sis_recclr *t)
  * BOTH SIDES ARE TYPED, and they are DIFFERENT kinds, which is the
  * whole of what this routine does. What it scans is the drive array -
  * SIS_DRIVE_COUNT and the $56 stride are that record's own sizeof, so
- * the geometry above is now asserted rather than restated. What it is
- * HANDED is a SPAWN LIST ENTRY, not a record at all: `rec` was a name
- * for the thing $12DFA walks, and the only field read is its `def`
- * pointer at +$2, the same one sis_transplant reaches through
- * SIS_SPAWN_AT(def) two routines down.
+ * the geometry above is now asserted rather than restated.
  *
- * SIX BYTES, NOT EIGHT, on this one list. sis_spawn_entry is declared
- * $8 because every other spawner's entries are, and $12DFA's carry no
- * attr - so only the first six bytes of what this points at exist.
- * Reading `def` stays inside them; reading `attr` would not, and
- * nothing here does. */
+ * IT TAKES THE SCRIPT, NOT THE ENTRY THAT HOLDS ONE. It used to be
+ * handed a spawn list entry and dig the `def` pointer out of it, which
+ * meant declaring the parameter `struct sis_spawn_entry *` - eight
+ * bytes - for a list whose entries are six, and a long comment bounding
+ * the read to the first six so `attr` was never touched. The entry has
+ * its own type now (struct sis_script_entry, in scriptdata.h) and the
+ * caller has the pointer already, so neither the wrong type nor the
+ * comment holding it in place is needed.
+ *
+ * NULL IS A VALUE HERE, not an error: an entry with no script is the
+ * one that takes $12DFA's random arm, and a live record holding flavor
+ * $0C is what counts as already holding it. Tested before SIS_OFF,
+ * because SIS_OFF of a null pointer is a host-side subtraction from
+ * nothing. */
 SIS_PLACE(".text.setup")
-int32_t sis_ptrmatch(const struct sis_spawn_entry *e)
+int32_t sis_ptrmatch(const uint16_t *script)
 {
-    uint32_t want = rd_be32(e->def);
+    uint32_t want = (script != NULL) ? SIS_OFF(script) : 0u;
     const struct sis_drive_rec *tab =
         (const struct sis_drive_rec *)(const void *)SIS_AT(SIS_DRIVEREC_ADDR);
     unsigned int i;
@@ -1035,11 +1041,32 @@ int32_t sis_ptrmatch(const struct sis_spawn_entry *e)
 
         if (s->h.status == 1 &&
             (s->script_src == want ||
-             (want == 0 && s->flavor == 0x0Cu)))
+             (script == NULL && s->flavor == 0x0Cu)))
             return 1;
     }
     return 0;
 }
+
+/* $12DFA's cells, named here rather than carried. The level word is
+ * the map's, as all four sibling spawners read it; the free scan's
+ * pointer table and the LFSR seed are the addresses rom3.c and board.c
+ * both spelled. `mem` goes with the context - sis_freescan losing its
+ * own is what made that possible, since this routine built one per
+ * iteration of the walk. */
+#define TRANS_PTAB 0x1F016u     /* $12D7C, the free scan's pointers */
+#define TRANS_RAND 0x4003A6u    /* the LFSR seed, as $17346 has it */
+
+/* slots.h spells sis_transplant_from's sub-table width as a literal 4,
+ * because that header cannot include scriptdata.h. This is what ties
+ * the two together: widen SIS_SCRIPT_SUBTAB_LEN without touching the
+ * prototype and the build stops here rather than reshaping a parameter
+ * out from under the callers.
+ *
+ * ABOVE SIS_PLACE, NOT BELOW IT. That macro decorates whatever
+ * declaration comes next, and an assert expands to a typedef: putting
+ * this between the two gave the typedef the section attribute and
+ * failed every host build with "section attribute not allowed". */
+SIS_CT_ASSERT(SIS_SCRIPT_SUBTAB_LEN == 4);
 
 /* Transition planter: plant every unheld straddling
  * entry, then sweep the stale drive records. A missed
@@ -1047,47 +1074,55 @@ int32_t sis_ptrmatch(const struct sis_spawn_entry *e)
  * 25 the exact sweep trip total. Lands in .text.setup
  * with the other setup leaves. */
 SIS_PLACE(".text.setup")
-/* $12DFA's cells, named here rather than carried. The level word is
- * the map's, as all four sibling spawners read it; the three ROM
- * tables and the LFSR seed are the addresses rom3.c and board.c both
- * spelled. `mem` goes with the context - sis_freescan losing its own
- * is what made that possible, since this routine built one per
- * iteration of the walk. */
-#define TRANS_LVLTAB 0x1DEC0u   /* $12E0E, the per-level spawn lists */
-#define TRANS_SUBTAB 0x1DED8u   /* $12E5E, four sixteen-byte tables */
-#define TRANS_PTAB 0x1F016u     /* $12D7C, the free scan's pointers */
-#define TRANS_RAND 0x4003A6u    /* the LFSR seed, as $17346 has it */
-
-void sis_transplant(int c1, int c2)
+/* THE TABLES ARE PARAMETERS, and the two that were addresses are gone.
+ *
+ * $12E0E reads `at_u32($1DEC0 + level * 4)`, which is what a compiler
+ * emits for `levels[level]` over an array of six pointers: the six longs
+ * at $1DEC0 ARE that array, and the multiply was never in Atari's
+ * source. Taking the array back restores the shape rather than inventing
+ * one, which is also what makes a NEW level a new table instead of a new
+ * address.
+ *
+ * THIS IS NOT THE CONTEXT THAT WAS REMOVED. What went with `mem` was the
+ * addresses of things that never vary - the free scan's pointer table
+ * and the LFSR seed, both still named above as the literals they are.
+ * What arrives here is the DATA BEING PLANTED, the one input that does
+ * vary: per level now, per authored level later.
+ *
+ * sis_transplant keeps its two-argument shape because the ROM calls it
+ * from a patched site that pushes exactly two ints, and rom3_12dfa has
+ * to go on matching that. Everything else goes through the inner form.
+ */
+void sis_transplant_from(int c1, int c2,
+                         const struct sis_script_entry *const *levels,
+                         const uint16_t *const (*subs)[SIS_SCRIPT_SUBTAB_LEN])
 {
-    uint16_t lvoff =
-        (uint16_t)((unsigned int)at_u16(SIS_LEVEL_ADDR) * 4u);
-    uint32_t e = at_u32(TRANS_LVLTAB + lvoff);
+    unsigned int lv = (unsigned int)at_u16(SIS_LEVEL_ADDR);
+    const struct sis_script_entry *e;
     int done = 0;
 
-    while ((int8_t)at_b(e) != -1 && !done) {
-        int8_t b0 = (int8_t)at_b(e);
-        int8_t b1 = (int8_t)at_b(e + 1u);
+    /* The ROM indexes six longs with whatever the level word holds; a C
+     * array deserves a bound that says so, as rsp_points has. */
+    if (lv >= SIS_SCRIPT_LEVELS)
+        lv = 0;
 
-        if (sis_ptrmatch((const struct sis_spawn_entry *)SIS_AT(e)) == 0 &&
-            (c2 == (int)b0 || c2 == (int)b1) &&
-            (c1 < (int)b0 || (int)b1 < c1)) {
-            /* SIX-BYTE ENTRIES, the only spawner's that are: two
-             * span bytes and a pointer, with no attr. */
-            uint32_t ptr = at_u32(e + SIS_SPAWN_AT(def));
+    for (e = levels[lv]; e->lo != SIS_SCRIPT_END && !done; e++) {
+        int b0 = (int)(int8_t)e->lo;
+        int b1 = (int)(int8_t)e->hi;
 
-            if (ptr == 0) {
+        if (sis_ptrmatch(e->script) == 0 &&
+            (c2 == b0 || c2 == b1) && (c1 < b0 || b1 < c1)) {
+            if (e->script == NULL) {
                 /* A NULL POINTER TAKES THE RANDOM ARM: the flip
-                 * picks one of FOUR sixteen-byte sub-tables and the
-                 * loop plants all four of its longs, so one entry
-                 * arms four scripts at once. */
+                 * picks one of FOUR sub-tables and the loop plants
+                 * all four of its entries, so one list entry arms
+                 * four scripts at once. */
                 uint16_t st = at_u16(TRANS_RAND);
-                uint32_t sub =
-                    TRANS_SUBTAB + (uint32_t)sis_rand(&st, 4u) * 16u;
+                const uint16_t *const *sub = subs[sis_rand(&st, 4u)];
                 unsigned int j;
 
                 at_put16(TRANS_RAND, st);
-                for (j = 0; j < 4u; j++) {
+                for (j = 0; j < SIS_SCRIPT_SUBTAB_LEN; j++) {
                     int32_t rec = sis_freescan(TRANS_PTAB);
                     struct sis_drive_rec *d;
 
@@ -1098,7 +1133,7 @@ void sis_transplant(int c1, int c2)
                     d = SIS_AS(struct sis_drive_rec, (uint32_t)rec);
                     d->span_lo = (uint16_t)(int16_t)b0;
                     d->span_hi = (uint16_t)(int16_t)b1;
-                    sis_recctl(d, 0, at_u32(sub + (uint32_t)j * 4u));
+                    sis_recctl(d, 0, sub[j]);
                 }
             } else {
                 int32_t rec = sis_freescan(TRANS_PTAB);
@@ -1111,11 +1146,10 @@ void sis_transplant(int c1, int c2)
 
                     d->span_lo = (uint16_t)(int16_t)b0;
                     d->span_hi = (uint16_t)(int16_t)b1;
-                    sis_recctl(d, 0, ptr);
+                    sis_recctl(d, 0, e->script);
                 }
             }
         }
-        e += 6u;
     }
     /* The sweep: sub-op 1 unplants what the marble has left. The
      * `base + k * stride` this walked was the drive array, which is
@@ -1132,10 +1166,21 @@ void sis_transplant(int c1, int c2)
 
             if (d->h.status == 1 &&
                 ((c1 == lo && c2 < lo) || (c1 == hi && hi < c2)))
-                sis_recctl(d, 1, 0);
+                sis_recctl(d, 1, NULL);
         }
     }
 }
+
+/* NO TWO-ARGUMENT FORM HERE, and that is deliberate. One existed for a
+ * day, forwarding sis_script_levels, and it was wrong in both
+ * directions: the substituted build wants the ROM's own tables, which
+ * are the ones its spawn lists still name, and a host fixture wants its
+ * own. Neither is a default this file can pick.
+ *
+ * So the choice is made where the caller knows it. rom3_12dfa casts the
+ * ROM's directory in place, board.c wires the generated tables, and a
+ * fixture passes what it staged. Every one of them reaches the routine
+ * above. */
 
 /* Space-scan terminator: byte counter against the signed
  * long limit, stopping at the first space, then NUL it
@@ -3388,7 +3433,18 @@ int sis_caught(struct sis_player_rec *rec)
  * indexed-mode cost $18FD0 and $1ABD4 both measured. A struct pointer
  * is that cursor with names on it. The map cells either side are single
  * accesses and stay as at_ calls. */
-void sis_recctl(struct sis_drive_rec *rec, int32_t sub, uint32_t ptr)
+/* THE SCRIPT IS A POINTER, and script_src is where it is kept. The
+ * field stays a sis_ptr because sizeof(struct sis_drive_rec) == $56 is
+ * asserted and a host pointer is eight bytes, so SIS_OFF does the one
+ * conversion at the store. On the cartridge that is not a conversion at
+ * all: a pointer IS the four big-endian bytes the record holds.
+ *
+ * A NULL SCRIPT STORES ZERO rather than SIS_OFF(NULL), which on a host
+ * would subtract sis_host_image from nothing. Sub 1 passes null because
+ * it unplants, and sub 0's own callers pass it for the entry that takes
+ * the random arm. */
+void sis_recctl(struct sis_drive_rec *rec, int32_t sub,
+                const uint16_t *script)
 {
     int s = (int)(int8_t)sub;
 
@@ -3399,7 +3455,7 @@ void sis_recctl(struct sis_drive_rec *rec, int32_t sub, uint32_t ptr)
          * field names now state: +$3A is where $13068's case 3 reloads
          * the program counter from, so this is what arms the bytecode
          * the record will run. */
-        rec->script_src = ptr;
+        rec->script_src = (script != NULL) ? SIS_OFF(script) : 0u;
         rec->h.mode = 3;
         rec->h.status = 1;
     } else if (s == 1) {
