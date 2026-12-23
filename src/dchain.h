@@ -21,6 +21,11 @@
 
 #include "respawn.h"
 #include "slots.h"
+/* struct sis_plantrec by value in struct sis_13ee6, and struct
+ * sis_script_entry for sis_144e4's spawn tables. Safe to include here
+ * where slots.h cannot take scriptdata.h: vblank.h is what reaches
+ * slots.h for test_vblank.c, and it does not reach this header. */
+#include "spawn.h"
 
 /* The record types this header's prototypes take. records.h defines
  * them; naming the tag here keeps the include graph one-way. */
@@ -408,10 +413,9 @@ struct sis_144e4 {
      * above carry theirs. $12DFA used to read them from $1DEC0 and
      * $1DED8, and the six longs at $1DEC0 are an array of pointers, so
      * the substituted build casts them in place and a full cartridge
-     * wires the generated ones. The 4 is SIS_SCRIPT_SUBTAB_LEN, spelled
-     * out for the same include reason slots.h gives. */
+     * wires the generated ones. */
     const struct sis_script_entry *const *levels;
-    const uint16_t *const (*subs)[4];
+    const uint16_t *const (*subs)[SIS_SCRIPT_SUBTAB_LEN];
 };
 
 /* $144E4: transition dispatcher. Derive the class pair

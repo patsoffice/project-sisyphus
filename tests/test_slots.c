@@ -11,6 +11,7 @@
 #include "records.h"   /* the record types, for fixtures that hold one */
 #include "respawn.h"
 #include "slots.h"
+#include "spawn.h"
 #include "collide.h"
 #include "sysctl.h"    /* sis_watchdog_hook, for the $1ACE0 block */
 
@@ -939,16 +940,6 @@ static void atl_shell_init(struct sis_121b8 *d)
  * and queue targets live in, plus the four map cells by name. A memset
  * over the whole span would touch four megabytes of pages the calloc
  * deliberately leaves untouched. */
-static void rc_reset(uint8_t *mem)
-{
-    memset(mem, 0, 0x1000u);
-    memset(mem + SIS_PUBREQ_CELLS_ADDR, 0, 0x20u);
-    memset(mem + SIS_IDMAP_ADDR, 0, 0x40u);
-    mem[SIS_RECCOUNT_ADDR] = 0;
-    mem[SIS_DLIST_ADDR] = 0;
-    mem[SIS_DLIST_ADDR + 1] = 0;
-}
-
 static void atl_mv_init(struct sis_mover *t, uint8_t *mem)
 {
     memset(t, 0, sizeof *t);
@@ -5658,97 +5649,8 @@ int main(void)
                   rows[i].exp, rows[i].tag);
         }
     }
-    {
-        /* Record control: plant wakes, the named request
-         * clears and unqueues, exemptions skip the queue.
-         *
-         * THE FOUR CELLS ARE AT THEIR REAL ADDRESSES, because
-         * sis_recctl reads them out of the map rather than off a
-         * context. They were 0x100/0x110/0x200/0x300 in a 4 KB array;
-         * the image spans the highest of them now, demand-paged, and
-         * rc_reset clears the low region plus those cells by name
-         * rather than memsetting four megabytes per case. The record
-         * stays at 0x400 - it is the argument, not a cell. */
-#define RC_REQ (SIS_PUBREQ_CELLS_ADDR + 4u)
-#define RC_CNT SIS_RECCOUNT_ADDR
-#define RC_Q SIS_DLIST_ADDR
-#define RC_T1 SIS_IDMAP_ADDR
-#define RC_LOW 0x1000u
-/* The same 0x400, typed: sis_recctl takes the record rather than its
- * address now. Staging and checks stay byte-level, which is what keeps
- * "ctl req" honest - it puts the bare 0x400 in the request cell and the
- * routine has to match it through SIS_OFF. */
-#define RC_REC SIS_AS(struct sis_drive_rec, 0x400u)
-        uint8_t *mem = calloc(RC_REQ + 0x20u, 1u);
-
-        if (mem == NULL) {
-            printf("FAIL no memory for the recctl image\n");
-            failures++;
-            return failures;
-        }
-        sis_host_image = mem;
-        rc_reset(mem);
-        sis_recctl(RC_REC, -1, NULL);
-        check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl neg");
-        rc_reset(mem);
-        /* THE PLANTED SCRIPT IS A POINTER, and $1234 becomes one through
-         * SIS_AT. The assertion is unchanged because SIS_OFF inverts it:
-         * what sub 0 stores is still the address the vector named. */
-        sis_recctl(RC_REC, 0, (const uint16_t *)(const void *)SIS_AT(0x1234u));
-        check(get32(mem, 0x43A) == 0x1234u, "ctl plant");
-        check(mem[0x41A] == 3 && mem[0x418] == 1, "ctl wake");
-        rc_reset(mem);
-        put32(mem, RC_REQ, 0x400u);
-        mem[0x418] = 1;
-        mem[0x41A] = 1;
-        mem[0x41F] = 6;
-        mem[0x41E] = 0;
-        mem[0x419] = 7;
-        mem[RC_CNT] = 5;
-        mem[RC_Q] = 3;
-        mem[RC_Q + 1] = 0xFF;
-        put32(mem, RC_T1 + 0x0Cu, 0x500u);
-        mem[0x500] = 6;
-        mem[0x501] = 7;
-        sis_recctl(RC_REC, 1, NULL);
-        check(get32(mem, RC_REQ) == 0u, "ctl req");
-        check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl idle");
-        check(mem[RC_CNT] == 4, "ctl count");
-        check(mem[RC_Q] == 0xFF && mem[0x500] == 0,
-              "ctl unqueue");
-        rc_reset(mem);
-        put32(mem, RC_REQ, 0x999u);
-        mem[0x418] = 1;
-        mem[0x41A] = 1;
-        mem[0x41F] = 6;
-        mem[0x41E] = 1;
-        mem[RC_CNT] = 5;
-        sis_recctl(RC_REC, 1, NULL);
-        check(mem[RC_CNT] == 4, "ctl exempt");
-        rc_reset(mem);
-        put32(mem, RC_REQ, 0x999u);
-        mem[0x418] = 1;
-        mem[0x41A] = 1;
-        mem[0x41F] = 6;
-        mem[0x41E] = 0;
-        mem[0x419] = 7;
-        mem[RC_CNT] = 5;
-        mem[RC_Q] = 9;
-        mem[RC_Q + 1] = 0xFF;
-        put32(mem, RC_T1 + 0x24u, 0x500u);
-        mem[0x500] = 3;
-        mem[0x501] = 7;
-        sis_recctl(RC_REC, 1, NULL);
-        check(get32(mem, RC_REQ) == 0x999u, "ctl kept");
-        check(mem[RC_CNT] == 4, "ctl keptcount");
-        check(mem[RC_Q] == 9 && mem[0x500] == 3,
-              "ctl keptqueue");
-        rc_reset(mem);
-        sis_recctl(RC_REC, 5, NULL);
-        check(mem[0x418] == 0 && mem[0x41A] == 0, "ctl sub5");
-        free(mem);
-        sis_host_image = NULL;
-    }
+    /* The recctl vectors MOVED TO tests/test_spawn.c with the routine,
+     * and gained two that prove the sub-op is a byte. */
     {
         /* Queue push: stage at the cursor and advance, with
          * the cap clamp. */

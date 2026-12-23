@@ -14,6 +14,7 @@
 #include "membus.h"
 #include "memmap.h"
 #include "records.h"
+#include "spawn.h"   /* sis_recctl */
 
 /* Thin wrappers over src/membus.h, matching the moves in t6g,
  * dchain, slots, respawn, script and bios: the byte assembly used

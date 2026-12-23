@@ -14,6 +14,7 @@
 
 #include "frame.h"
 #include "records.h"
+#include "spawn.h"   /* struct sis_plantrec */
 
 /* THE FRAME PACER'S TWO CELLS ARE THE BOARD'S, NOT OURS. $28DEA,
  * which sis_frame_wait models, is five instructions:

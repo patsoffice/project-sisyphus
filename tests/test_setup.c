@@ -40,6 +40,7 @@
 /* struct sis_script_entry and the table widths: the d-vectors declare
  * their own spawn lists now rather than writing longs over $1DEC0. */
 #include "scriptdata.h"
+#include "spawn.h"
 #include "slots.h"
 
 #define SLOT_BASE 0x100u

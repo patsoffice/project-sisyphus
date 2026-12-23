@@ -479,34 +479,8 @@ void sis_28232(const struct sis_28232 *t);
  * is the one respawn.c and this file actually call. The duplicate is
  * gone and rom3_25b40 shims to sis_windrose; see src/phys.h. */
 
-/* Record planter (FUN_00012D46): take the first free record
- * from the table, or do nothing when none is clear; plant it
- * through sub 0 with the caller pointer. The D0 residue is
- * dead at the only caller, so like sis_recctl this is void.
- * Every address is absolute. */
-struct sis_plantrec {
-    /* No `mem`: every address below is absolute. */
-    /* THE SCRIPT IS A POINTER, as sis_recctl takes one. Each wiring
-     * still supplies Atari's own copy through SIS_AT: in the substituted
-     * build the ROM's tables hold $1D854 and sis_ptrmatch compares
-     * script_src against them, so planting our copy's address instead
-     * would make the matcher miss and plant twice. The generated
-     * sis_script_plant is what a full cartridge wants; switching to it
-     * is its own change.
-     *
-     * THIS WAS BRIEFLY A uint32_t AGAIN, to satisfy clang-tidy. That was
-     * backwards: the tidy leg was linting board.c and rom3.c with host
-     * flags, where SIS_AT expands to `sis_host_image + a` and cannot sit
-     * in a static initializer, and NEITHER FILE IS EVER COMPILED FOR A
-     * HOST. The Makefile lints the board-only sources natively now. */
-    const uint16_t *script;
-    uint32_t ftab_addr;
-    /* req, cnt, q and t1 were fields here, copied into a struct for
-     * sis_recctl at every call. That routine reads all four out of the
-     * map now, which is what collapsed its shim. */
-};
-
-void sis_plantrec(const struct sis_plantrec *t);
+/* struct sis_plantrec and sis_plantrec MOVED TO src/spawn.h, with
+ * sis_recctl, sis_ptrmatch and sis_transplant_from. */
 
 /* Palette clear (FUN_000121A6): zero the colour RAM, ascending
  * (CLR.L post-increment with DBF).
@@ -568,21 +542,6 @@ struct sis_recclr {
 };
 
 void sis_recclr(const struct sis_recclr *t);
-
-/* Pointer matcher (FUN_00012DAE): scan the 25 stride-$56
- * drive records for a live record holding the caller
- * pointer, or a null caller pointer with +0x1F holding
- * $0C. Reports 1 on a hit, 0 on a miss.
- *
- * ONE ARGUMENT, WHICH IS THE ROM'S OWN. The context held a
- * base, the record and the table where $12DAE is handed only
- * the record: its table is the instruction literal $400A9C,
- * which the map names SIS_DRIVEREC_ADDR, and the base was the
- * zero one. The shim is a single jmp as a result. */
-/* THE SCRIPT ITSELF, not the entry that holds one. What the routine
- * SCANS is the drive array, which is a different kind again. Null is a
- * value: it asks whether a record already holds the random arm. */
-int32_t sis_ptrmatch(const uint16_t *script);
 
 /* Space-scan terminator (FUN_00028F28): scan up to n
  * bytes for the first space and replace it with NUL,
@@ -1742,60 +1701,7 @@ int sis_caught(struct sis_player_rec *rec);
  * `struct sis_ext_tables` instead. */
 
 
-/* Record control tables: request long, counter byte, byte
- * queue, and the queue long table (FUN_00012f44). */
-/* Record control: sub-op 0 plants the pointer and wakes the
- * record; sub-op 1 clears a request that names this record,
- * drops the counter, and unqueues unless exempt (FUN_00012f44).
- * Other sub-ops do nothing.
- *
- * THREE LONGS, WHICH IS THE ROM'S OWN SIGNATURE. The request
- * cell, the counter, the queue and its compare table were a
- * context of four and the base was a fifth argument; all five
- * are map cells read in place now, and the sub-op narrows from
- * its own low byte inside. That is what made the shim a jmp.
- *
- * THE RECORD IS TYPED. It took a `uint32_t rec` and reached six
- * fields as displacements off a `uint8_t *`; three of them (+$3A,
- * +$1E, +$1F) are declared on `sis_drive_rec` and nowhere else, so
- * the kind was never in doubt, only unstated. rom3_12f44 still takes
- * the ROM's raw register value and casts, which is the one place the
- * number is real. */
-void sis_recctl(struct sis_drive_rec *rec, int32_t sub,
-                const uint16_t *script);
-
-/* Transition planter (FUN_00012DFA): for each level-table
- * entry straddling the class pair with no live record
- * holding its pointer, plant it through sub 0 (four
- * records through the rand-indexed sub-table when its
- * pointer is null), then unplant stale drive records
- * through sub 1. Every address is absolute. */
-
-/* THE CLASS PAIR IS AN ARGUMENT, as it is for sis_marbplace and
- * sis_foeplace: $12DFE and $12E02 take it off the stack.
- *
- * THE TABLES ARE ARGUMENTS TOO, and there is no form without them. A
- * two-argument wrapper that supplied the generated tables was wrong for
- * the substituted build, whose spawn lists still name the ROM's own; the
- * caller picks, because only the caller knows which data is in play.
- *
- * `levels` is six lists, indexed by the level word. $12E0E spells that
- * index as `$1DEC0 + level * 4` and reads a long, which is what a
- * compiler emits for an array of pointers: the multiply is the
- * compiler's, not Atari's, and a new level is a new list rather than a
- * new address. `subs` is the four the random arm draws from.
- *
- * A FIXTURE PASSES ITS OWN, which is the point of the seam: the vectors
- * used to build these by writing big-endian longs over $1DEC0 in the
- * staged image, and can declare them now. */
-/* THE 4 IS SIS_SCRIPT_SUBTAB_LEN spelled out, because this header
- * cannot include scriptdata.h (see the forward declarations at the
- * top). slots.c asserts the two agree, so changing the macro without
- * changing this line fails the build rather than silently reshaping
- * the parameter. */
-void sis_transplant_from(int c1, int c2,
-                         const struct sis_script_entry *const *levels,
-                         const uint16_t *const (*subs)[4]);
+/* sis_recctl and sis_transplant_from MOVED TO src/spawn.h. */
 
 /* The neighbour scan used to be ported a SECOND time here, as
  * sis_nearscan over a context struct. It is gone: sis_foe_overlap

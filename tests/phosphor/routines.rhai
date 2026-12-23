@@ -1845,7 +1845,8 @@ fn routines(AT, LEN) {
     //
     // TWO THINGS MADE IT DEAD AT ONCE. $12E96, $12ED6 and $12F28 are
     // inside the transplant, and GCC INLINES sis_recctl into
-    // sis_transplant_from - they share slots.c - so those calls reach
+    // sis_transplant_from - they share src/spawn.c, and shared slots.c
+    // before the spawners moved out of it - so those calls reach
     // neither rom3_12f44 nor the sis_recctl symbol: the status write
     // lands inside the transplant itself. The three call
     // sites outside the transplant - $12C74, $12D60 and $138B4 - do
@@ -2938,6 +2939,15 @@ fn routines(AT, LEN) {
         // straight out of the cartridge. `nargs` stays 2 because
         // rom3_12dfa is what the patched call sites enter, and the two
         // ints it is handed are unchanged.
+        //
+        // 1.06x, AND IT WAS 1.02x, which is the module split and not a
+        // regression in the code. sis_freescan and sis_unqueue stayed in
+        // slots.c when the spawners moved to src/spawn.c, so they are
+        // cross-TU calls now and GCC no longer inlines them: ROM 17,023
+        // cycles against our 18,147 on 12 of 12, and rom3.elf grew 44
+        // bytes. Accepted deliberately - this runs at a level
+        // transition, not per frame - so a later reading of 1.02x means
+        // somebody undid the split, not that it got faster.
         "name": "12DFA",
         "control": 0x12DFA,
         "port": "sis_transplant_from",

@@ -44,6 +44,7 @@
 /* struct sis_script_entry in full: rom3_12dae overlays one on the ROM's
  * own list entry, which slots.h's forward declaration cannot do. */
 #include "scriptdata.h"
+#include "spawn.h"
 #include "slots.h"
 #include "particles.h"
 #include "collide.h"

@@ -14,6 +14,7 @@
  * what this file walks: the record it interprets and the array its
  * two scan opcodes search. */
 #include "records.h"
+#include "spawn.h"   /* sis_recctl, to unplant a finished script */
 
 /* Thin wrappers over src/membus.h, matching the t6g, dchain, slots
  * and respawn moves: the byte assembly used to opt this TU out of
