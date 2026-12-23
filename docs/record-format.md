@@ -501,6 +501,103 @@ the pack at `+$20` and three six-byte entries from `+$26`, reaching
 
 It has no spawner of the per-level shape and that is still open.
 
+### The drive record runs TWO script machines, not one
+
+Settled 2026-12-23 by reading `$12896` against the ported
+`src/script.c` and the five fields that carve up what was
+`unk_26[0x10]`. The drive record carries two independent interpreters
+whose state sits side by side, and four of its fields were named as
+though there were only one.
+
+**Machine A, the bytecode VM at `$12896`.** A stream of big-endian
+WORDS, dispatched on `0..$12`: nineteen opcodes, anything else ends
+the run. `+$36` is its program counter. The name it carried,
+`script`, is what it POINTS INTO rather than what it is, which is why
+it now reads `script_pc`: every opcode advances it past the words it
+consumed and five of them assign it outright. `+$3A` is the stream's
+start address and does not move; `$132E0` reloads `+$36` from it
+(`drv_set_script_pc(slot, drv_script_src(slot))`), and `sis_ptrmatch`
+compares it against a spawn entry's `def` to ask whether a live
+record is already running that script.
+
+The nineteen opcodes, with the record fields each touches:
+
+| op | action |
+|---|---|
+| `0` | spawn: position x,y (`<< $13`), z (`<< $10`), then `+$1E` and `+$1F`; publishes or queues a spawn by `+$1E` |
+| `1`, `2`, `3` | set mode 1, 2 or 0, each reloading the frame cursor |
+| `4`, `5` | counted loop A: count into `+$24`, back edge into `+$2A` |
+| `6`, `7` | counted loop B, same shape on `+$25` and `+$2E` |
+| `8` | jump if a live player record is within 3 tiles in x and y |
+| `9` | unconditional jump |
+| `$0A`, `$0B` | call and return, through `+$32` |
+| `$0C`, `$0D` | load frame script A (`+$46`) or B (`+$4A`) |
+| `$0E` | velocity from two words (`<< 8`) |
+| `$10` | fold velocity into position |
+| `$11` | mode 4, saving the PC of its own opcode in `+$32` |
+| `$12` | jump if NO live record matches `+$1B` |
+
+**A count of 0 loops forever.** Opcodes 5 and 7 test for zero BEFORE
+decrementing, so a zero count jumps back unconditionally. That is the
+ROM's own `beq`, not a port artifact.
+
+**The VM's register file is the shared prefix.** Velocity at `+$00`
+and `+$04`, position at `+$0C`, `+$10` and `+$14`, status at `+$18`,
+mode at `+$1A` and the class at `+$1B` are all fields section 4
+already names. Opcodes `8` and `$12` read `+$18` on OTHER records to
+decide a branch, which makes the status byte a VM input and not just a
+tick guard.
+
+**Machine B, frame playback.** An array of big-endian longs, each a
+`struct sis_frame *`, terminated by `-1`. Reaching a frame is always
+TWO loads, the cursor and then the long it names. `+$46` and `+$4A`
+are two such arrays' base addresses, and VM opcodes `$0C` and `$0D`
+are how a script chooses between them.
+
+**And there are TWO cursors into it**, which is the part that was
+missing:
+
+| field | was | who moves it |
+|---|---|---|
+| `+$3E` `frame_cur` | `cursor` | the script. `$132E0` advances it; VM opcodes 1, 2, `$0C`, `$0D` reload it |
+| `+$42` `frame_pub` | `unk_42` | `sis_pubreq` copies `+$3E` here on every publish |
+
+`+$42` read as `unk_42` for as long as it did because both of its
+sides are mute: its only writers are that copy and one constant, and
+all seven of its readers are in `display.c`, reached as a bare
+`rr + 0x42`. What it is shows up in `$27F30`'s arm, which computes
+`(+$42 - +$46) >> 2` to get a FRAME INDEX out of the gap between the
+cursor and its base. So the display only ever draws a frame
+`sis_pubreq` signed off on, and the script can advance `+$3E` past it
+without the sprite changing.
+
+**The stride is 4 or 8, chosen by `+$1E`.** `$132E0` advances the
+cursor by one long, and by a second when `+$1E` is non-zero.
+
+Three readers turn a cursor gap into an index and they do not agree
+on the shift: `sis_pubreq`'s award lookup (flavor 3) and `$13068`'s
+flavor-`$19` arm both shift by THREE, while `$27F30` shifts by TWO.
+Eight-byte and four-byte steps respectively, which lines up with the
+two strides above, but **nothing here establishes that link**: it
+would need showing that flavors 3 and `$19` carry a non-zero `+$1E`
+and type 6's records do not, and no reading on hand says so. Treat
+the shifts as measured and the reason as open.
+
+### `+$24` and `+$25` are a third exception
+
+Section 4 reads `+$24`/`+$25` as the counter/limit pair that type 4,
+type `$0E` and type `$0F` share, with types 7, 8 and 9 the exception.
+The drive record is another: its counter/limit pairs are at
+`+$20`/`+$21` and `+$22`/`+$23`, and `+$24`/`+$25` are the VM's two
+loop counters instead.
+
+**`+$25` is genuinely two things.** `sis_pubreq` passes it to
+`sis_emitpen` as a pen index when the flavor is 6, `$13068` counts it
+to `$1E` and then sets `$40075E`, and VM opcode 6 overwrites it with
+a loop count. It keeps the name `tick` only because that use has a
+reader outside the VM. No script on hand puts a flavor-6 record in an
+opcode-6 loop, and nothing enforces that.
+
 ---
 
 ## 6. Spawning
@@ -738,6 +835,17 @@ no tool could do.
   extent of its fields or carries slack
 - who writes `+$1A` on a type 4 record, which is
   `project-sisyphus-i19p` and is what section 8's first entry needs
+- what `struct sis_frame`'s `+$00..+$03` and `+$08` are. `+$08`
+  points into an 8-byte-record stream at `$290E2` whose records are
+  NOT uniform, and `get_xrefs_to $290E2` returns nothing, so no
+  reader names it. Not guessed on purpose
+- whether the marble record's `+$5A` should be renamed too. It is
+  called `script` and holds a frame array, which is the confusion
+  section 9 describes, but nothing has read its writers closely
+- whether flavors 3 and `$19` carry a non-zero `+$1E`, which is what
+  section 5's cursor-stride question turns on
+- what `+$26` and `+$28` are. VM opcode 0 plants two words there when
+  `+$1E` is 1 and nothing in the linked set reads them back
 
 ---
 
@@ -874,6 +982,26 @@ says which. Ghidra's notation separates them (`_DAT_0040065a + idx`
 is the VALUE at that address used as a base, `&DAT_0040076e + idx` is
 the table AT it) and it is easy to skim past. Check the spelling
 whenever a record field is an address.
+
+On the drive record it is now `frame_cur`, and section 5 covers both
+cursors. The rewind target this entry describes is `+$46`/`+$4A`.
+
+### A field named for what it points at reads like what it is
+
+`+$36` was `script` and `+$3E` was `cursor` on the same record, which
+makes them sound like one mechanism in two parts: the script, and the
+cursor into it. They are two unrelated interpreters. `+$36` walks a
+word stream of opcodes and `+$3E` walks an array of frame pointers;
+nothing ever sets one from the other. Reading `rec->script` as "the
+thing `rec->cursor` indexes" is the natural reading and it is wrong,
+which is the whole argument for `script_pc` and `frame_cur`.
+
+**The confusion is still live elsewhere.** The marble record's `+$5A`
+is also called `script`, and `collide.c` plants `$20FAA` into it,
+which is a FRAME array, not bytecode. So two records carry a field
+called `script` holding two different kinds of thing. The drive
+record's is renamed; the marble record's has not been read closely
+enough to rename, and that is open.
 
 ### Which kind a routine works on is settled by the WALKER
 

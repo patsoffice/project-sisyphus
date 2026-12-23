@@ -3682,12 +3682,12 @@ void sis_pubreq(struct sis_drive_rec *slot)
          * had taken the early exit and left the request cells alone
          * while our port overwrote them. Same shape as sis_rcaba's
          * t65a; the only difference is that a test found this one. */
-        if ((int32_t)at_u32(slot->cursor) == -1)
+        if ((int32_t)at_u32(slot->frame_cur) == -1)
             return;
         if (req != 2 ||
             (int)(int8_t)slot->h.mode == 2 ||
             (int)(int8_t)slot->h.mode == 1) {
-            at_put32(PUBREQ_REQ970, slot->cursor);
+            at_put32(PUBREQ_REQ970, slot->frame_cur);
             /* THE SLOT PUBLISHES ITS OWN ADDRESS, which is what SIS_OFF
              * is for: $1335E stores the A0 it was handed, and a typed
              * pointer has to go back to the board's long to match. */
@@ -3717,7 +3717,7 @@ void sis_pubreq(struct sis_drive_rec *slot)
          * above its +$3E indexes from the top of the award map rather
          * than below its base. This read `int32_t sv; sv >>= 3;`,
          * which differs on exactly that case. */
-        uint32_t gap = slot->cursor - slot->head;
+        uint32_t gap = slot->frame_cur - slot->head;
         int16_t sv = (int16_t)(gap >> 3);
         uint32_t idx;
 
@@ -3728,7 +3728,14 @@ void sis_pubreq(struct sis_drive_rec *slot)
         idx = (uint32_t)(int32_t)sv;
         sis_qpush(SIS_DISPQ_ADDR, (SIS_DISPQ_ADDR + 7u), (int32_t)at_b(SIS_AWARDMAP_ADDR + idx));
     }
-    slot->unk_42 = slot->cursor;
+    /* PUBLISH THE FRAME CURSOR, which is what this whole routine is
+     * named for: +$3E is the cursor the script advances and +$42 is
+     * the copy sis_dispbuild reads, so the display only ever sees a
+     * frame this routine signed off on. It read `unk_42 = cursor`
+     * for as long as it did because both sides were opaque: the one
+     * writer is this copy and display.c's seven readers all spell it
+     * `rr + 0x42`. */
+    slot->frame_pub = slot->frame_cur;
 }
 
 /* NO `mem`, the same argument sis_spawnrec's note makes below: every

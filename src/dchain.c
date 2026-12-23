@@ -255,16 +255,16 @@ int sis_132e0(uint32_t slot)
     uint32_t cur;
     int hit = 0;
 
-    cur = drv_cursor(slot) + 4u;
+    cur = drv_frame_cur(slot) + 4u;
     if (drv_flag1e(slot) != 0)
         cur += 4u;
-    drv_set_cursor(slot, cur);
+    drv_set_frame_cur(slot, cur);
     if ((int32_t)at_u32(cur) == -1) {
         hit = 1;
         if (rec_mode(slot) == 2)
-            drv_set_cursor(slot, drv_head(slot));
+            drv_set_frame_cur(slot, drv_head(slot));
         else
-            drv_set_cursor(slot, drv_head_alt(slot));
+            drv_set_frame_cur(slot, drv_head_alt(slot));
         if (drv_countdown(slot) == 0) {
             hit = 0;
         } else {
@@ -375,7 +375,7 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
                         *SIS_AT(SIS_RAM_75E_ADDR) = 1;
                 }
                 if (drv_flavor(slot) == 0x19) {
-                    uint32_t d = drv_cursor(slot) -
+                    uint32_t d = drv_frame_cur(slot) -
                                  drv_head(slot);
                     uint16_t w = (uint16_t)(d >> 3);
                     w = (uint16_t)((int32_t)(int16_t)w * 0x90);
@@ -389,14 +389,14 @@ void sis_13068(uint32_t slot, const struct sis_13068 *t)
             }
             break;
         case 3:
-            drv_set_script(slot, drv_script_src(slot));
+            drv_set_script_pc(slot, drv_script_src(slot));
             drv_set_head_alt(slot, 0x20C14u);
             drv_set_head(slot, 0x20C14u);
-            drv_set_cursor(slot, 0x20C14u);
+            drv_set_frame_cur(slot, 0x20C14u);
             sis_script(slot, &t->scr);
             break;
         case 4:
-            drv_set_cursor(slot, 0x20C14u);
+            drv_set_frame_cur(slot, 0x20C14u);
             tail = 1;
             break;
         default:

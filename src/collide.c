@@ -680,7 +680,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
                 break;
             if ((int32_t)marble->h.unk_08.all != 0)
                 break;
-            if (rec->cursor !=
+            if (rec->frame_cur !=
                     rec->head ||
                 (int16_t)rec->countdown != 0) {
                 marble->h.pos_x.all = CL_DISP->pub.save_x.all;
@@ -736,7 +736,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
             /* $2A4E8 plants `#$0001DB80` here - a ROM script pointer
              * the routine carries as an immediate, the way slots.c
              * already writes $20FAA as a literal. */
-            rec->script = 0x0001DB80u;
+            rec->script_pc = 0x0001DB80u;
             /* sis_script STILL TAKES A BARE SLOT, which is the
              * next one to kill; SIS_OFF is the seam until it
              * takes the record. */
@@ -783,7 +783,7 @@ void sis_proxwalk(struct sis_marble_rec *marble,
              * it names. The frame is a struct, and the four box bytes
              * are members of it. */
             const struct sis_frame *frame = (const struct sis_frame *)
-                SIS_AT(at_u32(rec->cursor));
+                SIS_AT(at_u32(rec->frame_cur));
             int x_hi;
             int y_hi;
             int x_lo;

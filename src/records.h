@@ -274,13 +274,70 @@ struct sis_drive_rec {
     uint8_t limit_a;         /* +$21 */
     uint8_t count_b;         /* +$22 */
     uint8_t limit_b;         /* +$23 */
-    uint8_t unk_24;
-    uint8_t tick;            /* +$25  counts to $1E, then sets $40075E */
-    uint8_t unk_26[0x10];
-    uint32_t script SIS_BE;  /* +$36  the pointer $12896 runs */
-    uint32_t script_src SIS_BE; /* +$3A  copied into +$36 */
-    uint32_t cursor SIS_BE;  /* +$3E  $132E0 advances it */
-    uint32_t unk_42 SIS_BE;
+    /* THE VM'S TWO LOOP COUNTERS. $12896 is a bytecode interpreter,
+     * and opcodes 4/5 and 6/7 are two independent counted loops of
+     * identical shape: the opening op takes a count byte here and
+     * saves the program counter as the back edge, the closing op
+     * jumps back to it until the count runs out. A count of 0 loops
+     * forever, which is the ROM's own `beq` before the decrement.
+     *
+     * +$25 IS GENUINELY TWO THINGS and neither name covers both, so
+     * it keeps the one with a reader outside the VM. sis_pubreq
+     * passes it to sis_emitpen as the pen index for flavor 6; opcode
+     * 6 overwrites it with a loop count. The flavors do not overlap
+     * in any script on hand, which is the only reason the reuse is
+     * survivable, and nothing enforces that. */
+    uint8_t loop_a;          /* +$24  opcode 4 loads, opcode 5 counts down */
+    uint8_t tick;            /* +$25  counts to $1E, then sets $40075E;
+                              *       ALSO opcode 6/7's loop count */
+    uint16_t unk_26 SIS_BE;  /* +$26  opcode 0 plants it when flag1e is 1 */
+    uint16_t unk_28 SIS_BE;  /* +$28  the other of that pair */
+    uint32_t loop_a_top SIS_BE; /* +$2A  opcode 4's back edge */
+    uint32_t loop_b_top SIS_BE; /* +$2E  opcode 6's back edge */
+    /* THE SAVED PROGRAM COUNTER, written by two ops that both need to
+     * come back somewhere: opcode $0A saves the word after the call
+     * target and opcode $0B restores it, which is a call/return pair;
+     * opcode $11 saves the address of its OWN opcode before dropping
+     * into mode 4, so whatever resumes the record re-executes it. */
+    uint32_t ret_pc SIS_BE;  /* +$32  at an opcode word */
+    /* NINE OF THESE FIELDS HOLD ADDRESSES, in two groups. loop_a_top,
+     * loop_b_top, ret_pc, script_pc and script_src point at opcode
+     * words; frame_cur, frame_pub, head and head_alt point at a
+     * `struct sis_frame *`, so they are pointers to pointers and
+     * reaching a frame is two loads. */
+
+    /* THE BYTECODE PROGRAM COUNTER. Every one of $12896's 19 opcodes
+     * advances this past the words it consumed, and the jump ops
+     * ($08, $09, $0A, $0B, $12) assign it outright. It was called
+     * `script`, which is what it POINTS INTO rather than what it is:
+     * the script is the instruction stream, this is the cursor
+     * walking it. sis_script's `scr_word` is the fetch-and-advance. */
+    uint32_t script_pc SIS_BE; /* +$36  at an opcode word */
+    /* The script's start address, and its identity: sis_ptrmatch
+     * compares this against a spawn entry's `def` to ask whether any
+     * live record is already running that script. Unlike +$36 it does
+     * not move. */
+    uint32_t script_src SIS_BE; /* +$3A  at the script's first word */
+    /* TWO FRAME CURSORS, AND THEY ARE A DIFFERENT MACHINE from the
+     * bytecode above. Each points at a long in an array of
+     * `struct sis_frame *` terminated by -1, so reaching a frame is
+     * always two loads: the cursor, then the long it names. $13344
+     * spells that `movea.l` then `cmpi.l (a0)`, and sis_pubreq tests
+     * the TARGET for the terminator, not the pointer.
+     *
+     * +$3E is the one the script moves: $132E0 advances it, and VM
+     * opcodes 1, 2, $0C and $0D reload it from +$46 or +$4A. +$42 is
+     * the one the DISPLAY reads: sis_pubreq copies +$3E into it on
+     * every publish, and sis_dispbuild dereferences it twice to pick
+     * the sprite for record types 3, 5 and 6. That is also why its
+     * difference from +$46 is a frame index: $27F30's arm computes
+     * `(+$42 - +$46) >> 2` over 4-byte pointers.
+     *
+     * +$42 read as unk_42 for as long as it did because its only
+     * writers are a copy and a constant; the seven readers are all in
+     * display.c, reached through a raw `rr + 0x42`. */
+    uint32_t frame_cur SIS_BE; /* +$3E  the script's cursor */
+    uint32_t frame_pub SIS_BE; /* +$42  the display's cursor */
     uint32_t head SIS_BE;    /* +$46  one reload target at a -1 entry */
     uint32_t head_alt SIS_BE; /* +$4A  the other; $13186 seeds $20C14 */
     /* THE PUBLISHED ORDER PAIR, and it is two words rather than the one
@@ -312,10 +369,21 @@ SIS_CT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, count_a) == 0x20);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, count_b) == 0x22);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, limit_b) == 0x23);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop_a) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, tick) == 0x25);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script) == 0x36);
+/* The five fields above carved out of one unk_26[0x10], so each of
+ * these pins a boundary inside what used to be opaque. Widening
+ * unk_26 to a long, or dropping either of the two words, slides
+ * everything below it and fires these rather than silently
+ * repointing the VM's loop and return cells. */
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, unk_28) == 0x28);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop_a_top) == 0x2A);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop_b_top) == 0x2E);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, ret_pc) == 0x32);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_pc) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_src) == 0x3A);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, cursor) == 0x3E);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, frame_cur) == 0x3E);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, frame_pub) == 0x42);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, head) == 0x46);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, head_alt) == 0x4A);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, span_lo) == 0x52);
@@ -1714,9 +1782,14 @@ SIS_DRV_GET8(limit_a)
 SIS_DRV_GET8(count_b)
 SIS_DRV_GET8(limit_b)
 SIS_DRV_GET8(tick)
-SIS_DRV_GET32(script)
+SIS_DRV_GET32(script_pc)
 SIS_DRV_GET32(script_src)
-SIS_DRV_GET32(cursor)
+SIS_DRV_GET32(frame_cur)
+/* NO ACCESSOR FOR frame_pub, deliberately. Its one writer reaches it
+ * through the typed pointer in sis_pubreq and its seven readers are
+ * all in display.c, which spells every drive field as a raw offset
+ * off `rr`. A `drv_frame_pub` would have no caller, and this list is
+ * otherwise exactly the fields dchain.c walks by offset. */
 SIS_DRV_GET32(head)
 SIS_DRV_GET32(head_alt)
 

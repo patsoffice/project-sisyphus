@@ -433,6 +433,46 @@ level-selected rather than level-sized, which is how one routine
 reading a table twice at two bases manufactures a single table of
 twice the length.
 
+### Where the six spawn-point lists actually are
+
+The directory row above gives `$1EF1A` and the entry type. The lists
+it points at, with the count each holds:
+
+| level | list | points | bytes |
+|---|---|---|---|
+| 1 | `$1F1D8` | 59 | `$F0` |
+| 2 | `$1F2C8` | 79 | `$140` |
+| 3 | `$1F408` | 87 | `$160` |
+| 4 | `$1F568` | 159 | `$280` |
+| 5 | `$1F7E8` | 104 | `$1A4` |
+| 6 | `$1F98C` | 144 | `$244` |
+
+**Every list abuts the next**, which is the check that makes the
+counts worth printing: each start plus its own byte extent lands
+exactly on the following start, so no list has an orphan entry and
+none runs long. The counts exclude the terminator, which is an entry
+of its own (`FF FF FF` then a pad), so level 1 occupies 60 records.
+`$1EF32` is the next thing after the directory and belongs to
+`sis_partoffs`, which is what bounds the directory at six rather than
+an assumption about levels.
+
+These are generated rather than read at runtime:
+`tools/romdata.py` emits `atari-assets/romdata_respawn.h` and
+verifies each list by re-encoding it to bytes and comparing against
+the image, so the table above is checkable without Ghidra.
+
+**`attr` is a group key, not an attribute.** `sis_rnear` matches a
+point's `attr` against the candidate record's respawn group, so it
+selects WHICH points a given record may use. Level 1 is mostly 0 with
+a run of 6 and a tail of 4.
+
+**The points are x/y mirror pairs, loosely.** Level 1 opens
+`(0A,16)`, `(16,0A)`, `(0C,1C)`, `(1C,0C)`, `(18,23)`, `(23,18)`, and
+the pattern holds for much of the list, but it is not a rule: `(25,2F)`
+sits four entries away from `(2F,25)`. Reflection across the course
+diagonal is a fair description of the SET and not of the order, so do
+not index a list expecting `i^1` to be a partner.
+
 ## The header
 
 Offsets below are from the header base. The "from" column cites the
@@ -978,8 +1018,14 @@ struct sis_level_strip {
  * and a pad, with the coordinates read as `index * 8 + 4`. A second
  * struct for these same four bytes lived in level.h as
  * `sis_spawn_point` and was removed; the two names are the same two
- * words in the other order, which is how it survived. */
-typedef uint32_t sis_spawn_dir[6];
+ * words in the other order, which is how it survived.
+ *
+ * BYTES, NOT LONGS. A 4-byte big-endian entry is a pointer on the
+ * cartridge and an OFFSET on the host, where pointers are 8 bytes,
+ * so a byte cursor read through rd_be32 is the only portable
+ * spelling. This read `uint32_t [6]` here for a while against
+ * level.h's `uint8_t [6][4]`. */
+typedef uint8_t sis_spawn_dir[6][4];
 
 /* What the painter fills, at sis_driverec: the level builder borrows
  * the whole record block while it paints, which docs/record-format.md
