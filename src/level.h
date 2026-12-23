@@ -127,20 +127,19 @@ SIS_CT_ASSERT(sizeof(struct sis_level_strip) == 8);
 
 /* THE SPAWN DIRECTORY, the same shape as the level directory: six
  * pointers, one per race, each to that race's spawn-point list, and in
- * the original source surely `struct sis_spawn_point *spawns[6]`.
- * Found at $1EF1A. The terminator is an ENTRY, not a byte - FF FF FF
- * then a pad - so it occupies a whole record. */
+ * the original source surely one array of points per race. Found at
+ * $1EF1A. The terminator is an ENTRY, not a byte - FF FF FF then a pad
+ * - so it occupies a whole record.
+ *
+ * THE POINT TYPE IS records.h's sis_respawn_pt, AND THERE USED TO BE A
+ * SECOND ONE HERE. `struct sis_spawn_point` described the same four
+ * bytes of the same table: x/y/cls/pad against tile_x/tile_y/attr/pad,
+ * the same $FF terminator, the same `index * 8 + 4` tile convention,
+ * the same $1EF1A. It had no users at all - a definition, a size
+ * assert and a copy in docs/level-format.md - while sis_respawn_pt is
+ * read by respawn.c, romdata.py and the generated lists. Two names for
+ * one record is how the wrong one eventually gets picked, so the
+ * unused name went. */
 typedef uint8_t sis_spawn_dir[6][4];
-
-struct sis_spawn_point {
-    uint8_t x;       /* tile, used as x * 8 + 4 */
-    uint8_t y;       /* tile, used as y * 8 + 4 */
-    uint8_t cls;     /* $2637A's "same class"; not `class`, which is
-                      * legal C99 and a C++ keyword, and this block is
-                      * the kind of thing that gets copied */
-    uint8_t pad;
-};
-
-SIS_CT_ASSERT(sizeof(struct sis_spawn_point) == 4);
 
 #endif /* SISYPHUS_LEVEL_H */

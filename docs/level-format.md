@@ -970,20 +970,16 @@ struct sis_level_strip {
 };
 
 /* THE SPAWN DIRECTORY, the same shape as the level directory: six
- * pointers, one per race, each to that race's spawn-point list, and in
- * the original source surely `struct sis_spawn_point *spawns[6]`. The
+ * pointers, one per race, each to that race's spawn-point list. The
  * terminator is an ENTRY, not a byte - FF FF FF then a pad, so it
- * occupies a whole record. Found at $1EF1A. */
+ * occupies a whole record. Found at $1EF1A.
+ *
+ * The point type is records.h's `sis_respawn_pt`: tile_x, tile_y, attr
+ * and a pad, with the coordinates read as `index * 8 + 4`. A second
+ * struct for these same four bytes lived in level.h as
+ * `sis_spawn_point` and was removed; the two names are the same two
+ * words in the other order, which is how it survived. */
 typedef uint32_t sis_spawn_dir[6];
-
-struct sis_spawn_point {
-    uint8_t x;       /* tile, used as x * 8 + 4 */
-    uint8_t y;       /* tile, used as y * 8 + 4 */
-    uint8_t cls;     /* $2637A's "same class"; not `class`, which
-                      * is legal C99 and a C++ keyword, and this
-                      * block is the kind of thing that gets copied */
-    uint8_t pad;
-};
 
 /* What the painter fills, at sis_driverec: the level builder borrows
  * the whole record block while it paints, which docs/record-format.md

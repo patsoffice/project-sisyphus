@@ -2791,6 +2791,24 @@ NO_ROW = {
     "sis_frame": "INNER: one animation frame inside a record's anim",
     "sis_rec_head": "INNER: the common head every record type opens with",
     "sis_extent_head": "INNER: the six extent shorts $1B12A fills at +2",
+    "sis_clock": "INNER: embedded at +$6A of each animation record, which "
+    "$28AB2's walk reaches as `rec + 106`. It also stands alone as the aux "
+    "clock $28BF0 ticks, so it has no stride of its own and nothing "
+    "indexes it",
+    "sis_disp_pub": "INNER: a view of part of sis_dispblock, and records.h "
+    "says outright that it MODELS OUR PORT rather than the hardware - it "
+    "names the slice the publish family is handed so those offsets can be "
+    "checked. It folds into the outer struct when the rebase lands",
+    "sis_level_strip": "INNER: the level header's +$1C entries, `strips` "
+    "of them, so the count is a header field read at runtime rather than "
+    "anything a row could state",
+    "sis_plane_rec": "CHAIN: $1CD00 takes a pointer out of sis_planetab by "
+    "flag and walks records until bit $800 in the x component terminates "
+    "the group, so there is no fixed base and no count to put in a row",
+    "sis_respawn_pt": "MIGRATED: tools/romdata.py emits the six lists as C "
+    "arrays in atari-assets/romdata_respawn.h and respawn.c reads "
+    "sis_respawntab[level]. A C array needs no address, so no cell "
+    "survives the migration by design - that is the point of doing it",
 }
 
 # DEFERRED, NOT EXEMPT, and kept apart from NO_ROW above on purpose.
@@ -2805,22 +2823,25 @@ NO_ROW = {
 # The count prints on every run, so this shrinking is visible and
 # standing still is visible too. An entry comes out by gaining a row,
 # never by being moved up into NO_ROW.
-UNBOUND = {
-    "sis_respawn_pt": "the six per-level lists sis_respawntab points at "
-    "are in ROM and have no cells of their own yet, so there is nothing "
-    "to bind a $4 struct to",
-    "sis_plane_rec": "sis_planetab's seven targets ($24B5E and on) are "
-    "ROM records with no cells, the same gap as sis_respawn_pt",
-    "sis_level_strip": "an $8 struct over the level data, and which cell "
-    "it describes is not settled: sis_lvlslice is $C3 WORDS per level, "
-    "not a strip array",
-    "sis_spawn_point": "$4 per point, reached through the level "
-    "directory rather than from a cell the map names",
-    "sis_clock": "$5, and no cell is known to hold it - it may be a "
-    "stack frame, which is where Atari puts transient scratch",
-    "sis_disp_pub": "$28, written by the display chain; the cell it "
-    "lands in has not been identified",
-}
+#
+# IT IS EMPTY, AND IT WAS NOT. Six structs sat here, each with a reason
+# written from the shape of the problem rather than from the code, and
+# checking them against the code moved every one into NO_ROW: none was
+# unfinished work and all six had a structural reason a row cannot
+# exist. The guesses were not close. sis_clock was "it may be a stack
+# frame" when records.h says two lines up that it is embedded at +$6A of
+# every animation record. sis_disp_pub was "the cell has not been
+# identified" when the cell is sis_dispblock, which now has a row, and
+# records.h says outright that the struct models our port. sis_spawn_point
+# was a DEAD DUPLICATE of sis_respawn_pt - the same four bytes of the
+# same $1EF1A table, no users anywhere, and the two names are the same
+# two words in the other order.
+#
+# The lesson is the one this whole table exists for, turned on itself: a
+# plausible reason written next to a real check reads as checked. Keep
+# this list empty where the truth is "cannot", and put a fact in it, not
+# a theory, where the truth is "not yet".
+UNBOUND: dict[str, str] = {}
 
 
 def check_records():

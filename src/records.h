@@ -648,7 +648,22 @@ SIS_CT_ASSERT(sizeof(struct sis_acid_node) == 0x4);
  * THE ATTRIBUTE IS THE RECORD'S spawn_attr. $2591A copies this byte
  * to the respawning record's +$1B, which sis_rec_head already calls
  * spawn_attr, and $262B2 only accepts an entry whose attribute
- * matches the record's own +$1D less one. */
+ * matches the record's own +$1D less one.
+ *
+ * THE TWO READERS DO NOT COMPARE THE SAME THING, and the difference is
+ * read off the instructions rather than assumed. $262B2 matches +$1D
+ * LESS ONE, as above; $2637A loads +$1D and compares attr against it
+ * DIRECTLY, with no adjustment - its loop is
+ * `for (p = respawntab[level]; p[0] != $FF; p += 4) if (p[2] == rec[$1D])`,
+ * and the entry it settles on has its attr stored to sis_respawn_attr
+ * along with `index * 8 + 4` into sis_respawn_x and sis_respawn_y. Do
+ * not "fix" one of the two into agreement with the other.
+ *
+ * That reading was recovered from a DUPLICATE struct, now deleted: a
+ * second four-byte description of this same table lived in level.h as
+ * sis_spawn_point, calling this byte `cls` for $2637A's same-class
+ * test. It had no users, so it went, but it was right about the byte
+ * and this comment did not have that part. */
 struct sis_respawn_pt {
     uint8_t tile_x;         /* +$0  $FF terminates the array */
     uint8_t tile_y;         /* +$1 */

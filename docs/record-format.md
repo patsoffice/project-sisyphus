@@ -40,8 +40,7 @@ $4001DC  olist[31]       $0E x 31 = $1B2
 ...
 $40098C  hud[2]          $0C x  2 =  $18
 $4009A4  marbles[2]      $7C x  2 =  $F8
-$400A9C  drives[25]      $56 x 25 = $85A   -> ends $4012F6
-         (12 bytes unaccounted, see below)
+$400A9C  drives[25]      $56 x 25 = $866   -> ends $401302
 $401302  actors[4]       $60 x  4 = $180
 $401482  acids[7]        $42 x  7 = $1CE
 $401650  rows[36]        $10 x 36 = $240
@@ -96,11 +95,32 @@ overlap.
 shows records full of plausible-looking noise. The values are the
 painter's leftovers.
 
-The 12 bytes at `$4012F6`, between the last drive record and the
-first actor, are the one part of the paint buffer that no record
-array covers. They are written by the same painter PCs as the arrays
-and read by nothing of ours, so the map leaves them an unnamed gap
-rather than a name with no user.
+### There is no gap, and the arithmetic said so
+
+This section used to describe 12 bytes at `$4012F6`, between the last
+drive record and the first actor, as the one part of the paint buffer
+no record array covered. There are no such bytes. `$56` is 86, 86
+times 25 is `$866`, and `$400A9C + $866` is `$401302`, which is where
+the actors start: the drive array tiles into its neighbor with
+nothing left over. The 12 bytes were the twenty-fifth record's own
+tail, offsets `$4A` through `$55`.
+
+The reading survived because the evidence for it was also the
+evidence against it. Those bytes are written by the same
+`$1A4C4`/`$1AF9x`/`$1B0Bx` painter PCs as the arrays, which was taken
+as proof they belonged to the paint buffer and not to a record, when
+it is equally what a record's tail looks like. Meanwhile four
+independent parts of the map already disagreed: `sis_drivetab` is 100
+bytes, which is 25 longs; its note walks the entries to `$4012AC`,
+and `$4012AC + $56` is `$401302`; `sis_actorrec`'s note says
+`SIS_CELLS_ADDR + $866` is where the drive records end; and
+`src/collide.c` records that `rom3.c` spells `$401302` that way.
+
+Nothing multiplied the count by the stride until `tools/memmap.py`
+grew its RECORDS table, and the error fell out on the first run. That
+is the whole case for binding these facts somewhere a build reads
+them: all five statements were written down, in prose, and prose does
+not notice when it contradicts itself.
 
 ### Two names for one set of bytes
 
