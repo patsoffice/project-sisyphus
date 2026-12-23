@@ -3015,6 +3015,16 @@ NO_ROW = {
     "arrays in atari-assets/romdata_respawn.h and respawn.c reads "
     "sis_respawntab[level]. A C array needs no address, so no cell "
     "survives the migration by design - that is the point of doing it",
+    "sis_script_entry": "MIGRATED: tools/scriptgen.py emits the six per-level "
+    "spawn lists as C arrays in atari-assets/romdata_script.h and the port "
+    "reaches them through sis_script_levels[level], so the $1DEC0 directory "
+    "and the lists it points at both stop being addresses. Same reason as "
+    "sis_respawn_pt above",
+    "sis_script_stream": "MIGRATED: the whole $1D40C..$1DEC0 script region is "
+    "one C object, emitted by tools/scriptgen.py and checked byte for byte "
+    "by `make check-scriptdata`. Its three internal jumps are real pointers "
+    "the linker resolves rather than addresses anything states, which is "
+    "what the migration buys",
 }
 
 # DEFERRED, NOT EXEMPT, and kept apart from NO_ROW above on purpose.

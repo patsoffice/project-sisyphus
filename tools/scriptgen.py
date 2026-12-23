@@ -1,0 +1,722 @@
+#!/usr/bin/env python3
+"""Emit the drive-record script content as C.
+
+The language lives in src/scriptdata.h and is committed: nineteen
+instruction macros, thirteen control-flow shapes, the stream struct and
+the six-byte table entry. What this writes is the CONTENT - where each
+object stands, how long it waits, which frame list it animates, and
+which level arms it - which is Atari's level data and stays untracked
+under atari-assets/, the same rule romdata.py follows.
+
+The operand table below is read off src/script.c, one entry per opcode.
+It is not guessed: a wrong count desynchronizes the stream and lands on
+an opcode outside 0..$12, and the whole region is decoded in one pass
+that has to finish exactly on the table that follows it. The emitted
+bytes are then checked twice - here against the image, and again by
+`make check-scriptdata`, which compiles this output for m68k and
+compares all 2740 bytes against the staged ROM.
+
+Needs atari-assets/marble_program.bin, which tools/roms.py writes.
+"""
+
+import argparse
+import os
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# The script region, and the two tables that name its entry points.
+# $12E0E and $12E5E read these; $1DEC0 is also where the region ends.
+LO = 0x1D40C
+HI = 0x1DEC0
+TRANS_LVLTAB = 0x1DEC0
+TRANS_SUBTAB = 0x1DED8
+IMAGE_SIZE = 0x88000
+
+# op -> (operand words, mnemonic). None means the count is computed:
+# opcode 0 takes five words, or nine when its flag1e word is 1.
+OPS = {
+    0x00: (None, "SPAWN"),
+    0x01: (2, "ANIM_ALT"),
+    0x02: (2, "ANIM"),
+    0x03: (1, "WAIT"),
+    0x04: (1, "LOOP_A"),
+    0x05: (0, "NEXT_A"),
+    0x06: (1, "LOOP_B"),
+    0x07: (0, "NEXT_B"),
+    0x08: (3, "IF_NEAR"),
+    0x09: (2, "JUMP"),
+    0x0A: (2, "CALL"),
+    0x0B: (0, "RET"),
+    0x0C: (2, "FRAMES"),
+    0x0D: (2, "FRAMES_ALT"),
+    0x0E: (2, "VEL"),
+    0x0F: (0, "KILL"),
+    0x10: (0, "MOVE"),
+    0x11: (1, "SLEEP"),
+    0x12: (2, "IF_ALONE"),
+}
+# Operand index that begins a long, and what the long points at. A
+# "script" long points back into this region and has to relocate; a
+# "frames" long points at a frame list, which is NOT decomposed and
+# stays a ROM address.
+LONG_AT = {
+    0x08: (1, "script"),
+    0x09: (0, "script"),
+    0x0A: (0, "script"),
+    0x0C: (0, "frames"),
+    0x0D: (0, "frames"),
+    0x12: (0, "script"),
+}
+
+# Opcode 0's short form is five words. The long form adds four, and the
+# flag1e word selects it: sis_script tests for exactly 1, and the value
+# reaches 2 in the shipped data, so a truth test would be wrong.
+SPAWN_WORDS = 5
+SPAWN_PUB_EXTRA = 4
+SPAWN_PUB_FLAG = 1
+
+# A level list ends on a negative first byte; $12E0E tests bmi.
+TERMINATOR = 0xFF
+
+LEVELS = 6
+SUBTABS = 4
+SUBTAB_LEN = 4
+
+# Entry points the PORT names, which following the stream cannot find.
+# boardrespawn.c reaches two of them by flavor and board.c the third
+# through sis_plantrec.
+PORT_ENTRIES = {
+    0x1D766: ("scr0b", "boardrespawn.c, flavor $0B"),
+    0x1D7AC: ("scr0d", "boardrespawn.c, flavor $0D"),
+    0x1D854: ("plant", "board.c, sis_plantrec ptr_addr"),
+}
+
+# Shapes, keyed by opcode sequence, named in src/scriptdata.h. Only
+# shapes used by more than one script earn a macro; the one-offs are
+# emitted instruction by instruction, and so are the two scripts a
+# relocating long cuts in half.
+#
+# THE KEY TAGS SPAWN'S FORM, because opcode 0 takes five words or nine
+# and the two cannot share a macro. "PUB" is the nine-word form, the one
+# that plants +$26/+$28 and a head pointer and calls sis_pubreq.
+SHAPES = {
+    (("SPAWN_PUB",), 0x03): "SCR_SHAPE_SPAWN_PUB_WAIT",
+    (("SPAWN",), 0x0C, 0x02): "SCR_SHAPE_SPAWN_FRAMES_ANIM",
+    (("SPAWN",), 0x03, 0x0C, 0x02): "SCR_SHAPE_SPAWN_WAIT_FRAMES_ANIM",
+    (("SPAWN",), 0x0C, 0x11): "SCR_SHAPE_SPAWN_FRAMES_SLEEP",
+    (
+        ("SPAWN",),
+        0x0C,
+        0x11,
+        0x04,
+        0x0C,
+        0x02,
+        0x0C,
+        0x03,
+        0x05,
+    ): "SCR_SHAPE_SPAWN_SLEEP_CYCLE",
+    (
+        ("SPAWN",),
+        0x0C,
+        0x11,
+        0x03,
+        0x04,
+        0x0C,
+        0x02,
+        0x0C,
+        0x03,
+        0x05,
+    ): "SCR_SHAPE_SPAWN_SLEEP_WAIT_CYCLE",
+}
+
+
+def fail(msg):
+    sys.exit(f"scriptgen.py: {msg}")
+
+
+class Image:
+    def __init__(self, path):
+        with open(path, "rb") as fh:
+            self.b = fh.read()
+        if len(self.b) != IMAGE_SIZE:
+            fail(f"{path} is {len(self.b)} bytes, expected {IMAGE_SIZE}")
+
+    def u8(self, a):
+        return self.b[a]
+
+    def u16(self, a):
+        return int.from_bytes(self.b[a : a + 2], "big")
+
+    def s16(self, a):
+        return int.from_bytes(self.b[a : a + 2], "big", signed=True)
+
+    def u32(self, a):
+        return int.from_bytes(self.b[a : a + 4], "big")
+
+
+def decode(img):
+    """Every instruction in the region, in one linear pass."""
+    insns = []
+    pc = LO
+    while pc < HI:
+        op = img.s16(pc)
+        at = pc
+        pc += 2
+        if op not in OPS:
+            fail(
+                f"opcode {op:#06x} at ${at:05X} is outside 0..$12; the "
+                f"operand table is wrong or the region moved"
+            )
+        n = OPS[op][0]
+        if op == 0x00:
+            pub = img.u8(pc + 7) == SPAWN_PUB_FLAG
+            n = SPAWN_WORDS + (SPAWN_PUB_EXTRA if pub else 0)
+        words = [img.u16(pc + i * 2) for i in range(n)]
+        pc += n * 2
+        insns.append((at, op, words))
+    if pc != HI:
+        fail(
+            f"decode ended ${pc:05X}, expected ${HI:05X}: the last "
+            f"instruction overruns the region"
+        )
+    return insns
+
+
+def read_tables(img):
+    """The six per-level lists and the four sub-tables."""
+    levels = []
+    roots = {}
+    for lvl in range(LEVELS):
+        e = img.u32(TRANS_LVLTAB + lvl * 4)
+        entries = []
+        while img.u8(e) != TERMINATOR:
+            lo, hi, ptr = img.u8(e), img.u8(e + 1), img.u32(e + 2)
+            if ptr and not (LO <= ptr < HI):
+                fail(
+                    f"level {lvl + 1} entry points at ${ptr:05X}, "
+                    f"outside the script region"
+                )
+            entries.append((lo, hi, ptr))
+            if ptr:
+                roots.setdefault(ptr, []).append(f"L{lvl + 1}")
+            e += 6
+        levels.append(entries)
+    subs = []
+    for t in range(SUBTABS):
+        row = []
+        for j in range(SUBTAB_LEN):
+            p = img.u32(TRANS_SUBTAB + t * 16 + j * 4)
+            if p and not (LO <= p < HI):
+                fail(
+                    f"sub-table {t}[{j}] points at ${p:05X}, outside the script region"
+                )
+            row.append(p)
+            if p:
+                roots.setdefault(p, []).append(f"sub{t}")
+        subs.append(row)
+    return levels, subs, roots
+
+
+class Emitter:
+    """Builds the C text and the bytes it stands for, side by side.
+
+    Every append takes the words it writes, so the byte image is built
+    from the emitted arguments rather than from the decode. That is what
+    makes the comparison in main() able to fail.
+    """
+
+    def __init__(self):
+        self.lines = []
+        self.buf = bytearray()
+
+    def words(self, ws):
+        for w in ws:
+            self.buf += (w & 0xFFFF).to_bytes(2, "big")
+
+    def long(self, v):
+        self.buf += (v & 0xFFFFFFFF).to_bytes(4, "big")
+
+    def line(self, text):
+        self.lines.append(text)
+
+
+def spawn_args(img, a, w):
+    """SPAWN's operands as the macro takes them: three signed words,
+    then flag and flavor as low bytes, then the pub tail if present."""
+    args = [
+        str(img.s16(a + 2)),
+        str(img.s16(a + 4)),
+        str(img.s16(a + 6)),
+        str(w[3] & 0xFF),
+        f"0x{w[4] & 0xFF:02X}",
+    ]
+    words = [
+        0x0000,
+        img.u16(a + 2),
+        img.u16(a + 4),
+        img.u16(a + 6),
+        w[3] & 0xFF,
+        w[4] & 0xFF,
+    ]
+    if len(w) > SPAWN_WORDS:
+        head = (w[7] << 16) | w[8]
+        args += [f"0x{w[5]:04X}", f"0x{w[6]:04X}", f"0x{head:05X}U"]
+        words += [w[5], w[6], head >> 16, head & 0xFFFF]
+    return args, words
+
+
+def is_pub(op, w):
+    """True for opcode 0's nine-word form.
+
+    One definition for the three places that need it: the shape key, the
+    one-off emission and the macro name. They have to agree, because a
+    short SPAWN and a long one are separate macros with different
+    argument counts.
+    """
+    return op == 0x00 and len(w) > SPAWN_WORDS
+
+
+def insn_args(img, a, op, w):
+    """One instruction's macro arguments and the words they stand for."""
+    if op == 0x00:
+        return spawn_args(img, a, w)
+    if op in LONG_AT:
+        i, kind = LONG_AT[op]
+        v = (w[i] << 16) | w[i + 1]
+        pre = [str(x) for x in w[:i]]
+        if kind == "frames":
+            return pre + [f"0x{v:05X}U"], [op] + w
+        # a script long is a pointer; the caller places it
+        return pre, [op] + w[:i]
+    return [str(x) for x in w], [op] + w
+
+
+def script_shape(byaddr, a, end):
+    """The script's opcode sequence, with SPAWN's form tagged.
+
+    A five-word SPAWN and a nine-word one are different instructions, so
+    the key has to tell them apart or a shape macro is handed the wrong
+    argument count.
+    """
+    seq = []
+    p = a
+    while p < end:
+        op, w = byaddr[p]
+        if op == 0x00:
+            seq.append(("SPAWN_PUB",) if is_pub(op, w) else ("SPAWN",))
+        else:
+            seq.append(op)
+        p += 2 + len(w) * 2
+    return tuple(seq)
+
+
+class Layout:
+    """Where every script and every cut falls in the stream.
+
+    The stream is cut into word runs at the three longs that point back
+    into it, so that those become real pointers the linker can resolve.
+    This works out the runs, each script's extent, and which scripts a
+    cut falls inside.
+    """
+
+    def __init__(self, byaddr, roots, relocs):
+        # byaddr belongs here rather than being threaded alongside: it is
+        # the same description of the decoded stream that the runs and
+        # bounds are, and the emitters all need both.
+        self.byaddr = byaddr
+        self.roots = roots
+        self.relocs = relocs
+        self.order = sorted(roots)
+        self.bounds = {
+            a: (self.order[k + 1] if k + 1 < len(self.order) else HI)
+            for k, a in enumerate(self.order)
+        }
+        self.reloc_by_off = {r[0]: r for r in relocs}
+        self.targets = {r[1] for r in relocs}
+
+        # The word runs: everything between one relocating long and the
+        # next, in stream offsets.
+        self.runs, prev = [], 0
+        for off, _tgt, _a, _op in relocs:
+            self.runs.append((prev, off))
+            prev = off + 4
+        self.runs.append((prev, HI - LO))
+
+        # A script STRADDLES when a cut falls strictly inside it, so its
+        # words land in more than one struct member and no single macro
+        # invocation can emit it. Two scripts do: $1D70E and $1DE9E.
+        cut_at = {r[0] for r in relocs}
+        self.straddles = {
+            a
+            for a in self.order
+            if any(a - LO < c < self.bounds[a] - LO for c in cut_at)
+        }
+
+    def entry_expr(self, off):
+        """&sis_scripts.sN[k] for a byte offset into the stream."""
+        for k, (s, en) in enumerate(self.runs):
+            if s <= off < en:
+                return f"&sis_scripts.s{k}[{(off - s) // 2}]"
+        r = self.reloc_by_off.get(off)
+        fail(
+            f"offset +{off} is inside a pointer member, not a word run"
+            + (f" ({OPS[r[3]][1]} at ${r[2]:05X})" if r else "")
+        )
+        return ""
+
+    def shape_at(self, p, run_end):
+        """The shape macro for the script starting at p, or None.
+
+        None for an address that is not a root, for one of the two
+        straddling scripts, and for a script that would run past the end
+        of this word run: all three have to be emitted instruction by
+        instruction.
+        """
+        if p not in self.bounds or p in self.straddles:
+            return None
+        if self.bounds[p] > run_end:
+            return None
+        return SHAPES.get(script_shape(self.byaddr, p, self.bounds[p]))
+
+
+def emit_preamble(e):
+    e.line("/* GENERATED by tools/scriptgen.py - do not edit, do not commit:")
+    e.line(" * this is ROM data and atari-assets/ is gitignored.")
+    e.line(" *")
+    e.line(f" * The drive-record script content: 81 scripts over {HI - LO} bytes,")
+    e.line(" * as parameters to the shapes in src/scriptdata.h. Atari's")
+    e.line(" * level data, so this file is not tracked; see README.md.")
+    e.line(" *")
+    e.line(" * SPDX-License-Identifier: GPL-2.0-or-later")
+    e.line(" */")
+    e.line("")
+    e.line("/* SELF-CONTAINED, AND THE PATH IS RELATIVE TO THIS FILE. The host")
+    e.line(" * rules link $^ and cc compiles any header in there as a")
+    e.line(" * precompiled header of its own, so this one has to stand up")
+    e.line(" * alone even though src/scriptdata.c includes it. Same reason")
+    e.line(" * romdata_respawn.h carries its own include. */")
+    e.line('#include "../src/scriptdata.h"')
+    e.line("")
+    e.line("/* Every jump target here is a uint16_t, which the 68010")
+    e.line(" * reads at any even address, and every offset the generator")
+    e.line(" * emits is even - scriptdata.h asserts the two that sit 2")
+    e.line(" * mod 4. The unaligned case this warns about cannot arise. */")
+    e.line("#pragma GCC diagnostic push")
+    e.line('#pragma GCC diagnostic ignored "-Waddress-of-packed-member"')
+    e.line("")
+
+
+def emit_tags(e, p, lay):
+    """A comment naming what reaches this address, when anything does."""
+    tags = list(lay.roots.get(p, []))
+    if p in PORT_ENTRIES:
+        tags.append(PORT_ENTRIES[p][0])
+    if p - LO in lay.targets:
+        tags.append("jump target")
+    if tags:
+        e.line(f"        /* ${p:05X}  {' '.join(tags)} */")
+
+
+def emit_shape(e, img, p, lay, shape):
+    """One script as a single shape invocation."""
+    args, q = [], p
+    while q < lay.bounds[p]:
+        op, w = lay.byaddr[q]
+        a2, w2 = insn_args(img, q, op, w)
+        args += a2
+        e.words(w2)
+        q += 2 + len(w) * 2
+    e.line(f"        {shape}(" + ", ".join(args) + "),")
+    return lay.bounds[p]
+
+
+def emit_insn(e, img, p, lay):
+    """One instruction, for a one-off script or a straddling one."""
+    op, w = lay.byaddr[p]
+    args, w2 = insn_args(img, p, op, w)
+    e.words(w2)
+    # Same split as the shape key: the nine-word spawn is its own macro,
+    # not SCR_SPAWN with extra arguments.
+    name = "SPAWN_PUB" if is_pub(op, w) else OPS[op][1]
+    if op in LONG_AT and LONG_AT[op][1] == "script":
+        # Opcode and any leading operands only: the long that follows is
+        # the next struct member, emitted by the caller as a pointer.
+        e.line(
+            f"        0x{op:04X}"
+            + ("".join(f", {x}" for x in args))
+            + f",  /* {name}, target below */"
+        )
+    else:
+        e.line(f"        SCR_{name}(" + ", ".join(args) + "),")
+    return p + 2 + len(w) * 2
+
+
+def emit_stream(e, img, lay):
+    """The stream object: four word runs around three pointers."""
+    e.line("const struct sis_script_stream sis_scripts = {")
+    for k, (s, en) in enumerate(lay.runs):
+        e.line(f"    .s{k} = {{")
+        p = LO + s
+        while p < LO + en:
+            emit_tags(e, p, lay)
+            shape = lay.shape_at(p, LO + en)
+            if shape:
+                p = emit_shape(e, img, p, lay, shape)
+            else:
+                p = emit_insn(e, img, p, lay)
+        e.line("    },")
+
+        # Between two runs sits the long that cut them apart, emitted as
+        # a pointer member. The four placeholder bytes keep the byte
+        # count in step; the linker supplies the value.
+        if k < len(lay.relocs):
+            _off, tgt, a, op = lay.relocs[k]
+            e.long(0)
+            e.line(
+                f"    .t{k} = {lay.entry_expr(tgt)},"
+                f"  /* ${a:05X} {OPS[op][1]} -> ${LO + tgt:05X} */"
+            )
+    e.line("};")
+    e.line("")
+
+
+def emit_tables(e, levels, subs, lay):
+    """The six per-level spawn lists and the four random sub-tables."""
+    for lvl, entries in enumerate(levels):
+        e.line(f"static const struct sis_script_entry sis_script_level{lvl + 1}[] = {{")
+        for lo, hi, ptr in entries:
+            tgt = "NULL" if not ptr else lay.entry_expr(ptr - LO)
+            e.line(f"    {{ {lo}, {hi}, {tgt} }},")
+        e.line("    { SIS_SCRIPT_END, SIS_SCRIPT_END, NULL },")
+        e.line("};")
+    e.line("")
+    e.line("const struct sis_script_entry *const")
+    e.line("    sis_script_levels[SIS_SCRIPT_LEVELS] = {")
+    for lvl in range(LEVELS):
+        e.line(f"    sis_script_level{lvl + 1},")
+    e.line("};")
+    e.line("")
+    e.line("const uint16_t *const")
+    e.line("    sis_script_subtabs[SIS_SCRIPT_SUBTABS][SIS_SCRIPT_SUBTAB_LEN] = {")
+    for row in subs:
+        cells = ", ".join("NULL" if not p else lay.entry_expr(p - LO) for p in row)
+        e.line(f"    {{ {cells} }},")
+    e.line("};")
+    e.line("")
+
+
+def emit_entries(e, lay):
+    """The entry points only the PORT names.
+
+    Following the tables cannot find these: boardrespawn.c reaches two
+    by flavor and board.c the third through sis_plantrec, all three as
+    bare ROM addresses. Emitting them as pointers is what lets those
+    literals go away.
+    """
+    for addr, (name, why) in sorted(PORT_ENTRIES.items()):
+        if addr not in lay.byaddr:
+            fail(f"port entry ${addr:05X} is not an instruction boundary")
+        e.line(f"/* ${addr:05X}: {why} */")
+        e.line(
+            f"const uint16_t *const sis_script_{name} = {lay.entry_expr(addr - LO)};"
+        )
+    e.line("")
+    e.line("#pragma GCC diagnostic pop")
+    e.line("")
+
+
+def emit(img, levels, subs, lay):
+    """Write the content header, and the bytes it stands for."""
+    e = Emitter()
+    emit_preamble(e)
+    emit_stream(e, img, lay)
+    emit_tables(e, levels, subs, lay)
+    emit_entries(e, lay)
+    return "\n".join(e.lines) + "\n", bytes(e.buf)
+
+
+def verify_binary(img, path):
+    """Compare a compiled, placed dump of the stream against the ROM.
+
+    THE PROOF, AND THE ONLY CHECK HERE THAT SEES THE COMPILER. Everything
+    else in this file reconstructs what the generator MEANT to write;
+    this compares what GCC actually emitted. Linking the stream at
+    $1D40C makes its three internal pointers resolve to the same
+    absolute values Atari's copy holds, so all 2740 bytes are
+    comparable, relocations included, and a wrong shape or a dropped
+    operand has nowhere to hide. Breaking one shape macro on purpose
+    moved 74 bytes, which is how this was confirmed able to fail.
+    """
+    with open(path, "rb") as fh:
+        built = fh.read()
+    want = img.b[LO:HI]
+    if len(built) != len(want):
+        fail(
+            f"{path} is {len(built)} bytes, the script region is "
+            f"{len(want)}: check that the link placed .scripts at "
+            f"${LO:05X} and that objcopy took that section"
+        )
+    bad = [i for i in range(len(want)) if built[i] != want[i]]
+    if bad:
+        for i in bad[:16]:
+            print(
+                f"scriptgen.py: +{i} (${LO + i:05X}): built "
+                f"{built[i]:02X}, image has {want[i]:02X}",
+                file=sys.stderr,
+            )
+        fail(f"{len(bad)} of {len(want)} bytes differ from the ROM")
+    print(
+        f"scriptgen.py: compiled stream matches the image, all {len(want)} bytes",
+        file=sys.stderr,
+    )
+
+
+def check_spawn_high_bytes(insns):
+    """Opcode 0's flag and flavor are emitted as low bytes.
+
+    Nothing in the shipped data sets the high byte, but that is a fact
+    about the data rather than about the format, so it is checked: a
+    high byte here would be dropped without a word.
+    """
+    for a, op, w in insns:
+        if op == 0x00 and ((w[3] >> 8) or (w[4] >> 8)):
+            fail(
+                f"SPAWN at ${a:05X} has a non-zero high byte in its "
+                f"flag/flavor words ({w[3]:04X}/{w[4]:04X}); the "
+                f"emission would drop it"
+            )
+
+
+def find_relocs(insns, byaddr):
+    """The longs that point back into the region, as stream offsets.
+
+    These become real pointers, so the stream is cut into word runs at
+    each one. A target outside the region, or one that is not an
+    instruction boundary, means the decode is wrong.
+    """
+    relocs = []
+    for a, op, w in insns:
+        if op not in LONG_AT or LONG_AT[op][1] != "script":
+            continue
+        i = LONG_AT[op][0]
+        tgt = (w[i] << 16) | w[i + 1]
+        if not LO <= tgt < HI:
+            fail(f"{OPS[op][1]} at ${a:05X} jumps to ${tgt:05X}, outside the region")
+        if tgt not in byaddr:
+            fail(
+                f"{OPS[op][1]} at ${a:05X} jumps to ${tgt:05X}, "
+                f"which is not an instruction boundary"
+            )
+        relocs.append((a + 2 + i * 2 - LO, tgt - LO, a, op))
+    relocs.sort()
+    return relocs
+
+
+def verify_emission(img, byaddr, text, emitted, relocs):
+    """Compare the emitted bytes against the ROM, by position.
+
+    The emission is built from the VALUES WRITTEN OUT, not from the
+    decode, so that an argument the generator drops or widens fails
+    here. Checking the decode against the image would only compare two
+    things the same pass produced.
+
+    THE THREE RELOCATING LONGS ARE EXCLUDED BY POSITION, because those
+    twelve bytes are the ones that cannot match: the ROM holds an
+    absolute address into its own copy, and ours holds whatever the
+    linker resolves. They are checked by TARGET instead. Excluding them
+    by position rather than by "wrote a zero" keeps this able to fail: a
+    wrong byte inside a long slot still has to be a correct target.
+    """
+    if len(emitted) != HI - LO:
+        fail(f"emission is {len(emitted)} bytes, image has {HI - LO}")
+    skip = set()
+    for off, _tgt, _a, _op in relocs:
+        skip.update(range(off, off + 4))
+    for i, (x, y) in enumerate(zip(emitted, img.b[LO:HI])):
+        if i not in skip and x != y:
+            fail(
+                f"emission differs from the ROM at +{i} "
+                f"(${LO + i:05X}): wrote {x:02X}, image has {y:02X}"
+            )
+    print(
+        f"scriptgen.py: emission reconstructs "
+        f"{len(emitted) - len(skip)} of {len(emitted)} bytes "
+        f"byte identical; {len(skip)} are the {len(relocs)} relocating longs",
+        file=sys.stderr,
+    )
+
+    # Each excluded long must still name an instruction boundary, and
+    # the text must carry a pointer member for it. The ROM's own value
+    # is the reference: a mis-sited pointer fails here.
+    for k, (off, tgt, _a, _op) in enumerate(relocs):
+        rom = int.from_bytes(img.b[LO + off : LO + off + 4], "big")
+        if rom - LO != tgt:
+            fail(
+                f"long at +{off} holds ${rom:05X} but the emitted "
+                f"pointer targets +{tgt} (${LO + tgt:05X})"
+            )
+        if LO + tgt not in byaddr:
+            fail(f"long at +{off} targets ${LO + tgt:05X}, not an instruction boundary")
+        if f".t{k} = " not in text:
+            fail(f"the long at +{off} emitted no pointer member")
+    print(
+        f"scriptgen.py: {len(relocs)} relocations target instruction "
+        f"boundaries ${', $'.join(f'{LO + r[1]:05X}' for r in relocs)}",
+        file=sys.stderr,
+    )
+
+
+def parse_args():
+    ap = argparse.ArgumentParser()
+    ap.add_argument(
+        "--image", default=os.path.join(REPO, "atari-assets", "marble_program.bin")
+    )
+    ap.add_argument(
+        "--out", default=os.path.join(REPO, "atari-assets", "romdata_script.h")
+    )
+    ap.add_argument("--check", action="store_true", help="verify only; write nothing")
+    ap.add_argument(
+        "--verify-binary",
+        metavar="FILE",
+        help="compare FILE, a raw dump of the compiled stream linked at "
+        "its ROM address, against the staged image and exit nonzero on "
+        "any difference",
+    )
+    return ap.parse_args()
+
+
+def main():
+    args = parse_args()
+    img = Image(args.image)
+
+    if args.verify_binary:
+        verify_binary(img, args.verify_binary)
+        return 0
+
+    insns = decode(img)
+    levels, subs, roots = read_tables(img)
+    byaddr = {a: (op, w) for a, op, w in insns}
+
+    check_spawn_high_bytes(insns)
+    relocs = find_relocs(insns, byaddr)
+    print(
+        f"scriptgen.py: {len(insns)} instructions, {HI - LO} bytes, "
+        f"{len(roots)} roots, {len(relocs)} relocating longs",
+        file=sys.stderr,
+    )
+
+    lay = Layout(byaddr, roots, relocs)
+    text, emitted = emit(img, levels, subs, lay)
+    verify_emission(img, byaddr, text, emitted, relocs)
+
+    if args.check:
+        return 0
+    with open(args.out, "w") as fh:
+        fh.write(text)
+    print(f"scriptgen.py: wrote {args.out}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -32,6 +32,41 @@ copies to write an interoperating reimplementation is fair use. The
 `make audit` tripwire enforces the mechanical half: no pasted tool
 output, no unlisted binaries, no reference code.
 
+### Where a format is committed and its contents are not
+
+The rule above draws its line at bulk data, which answers most cases.
+One case it does not answer is a small bytecode language, where the
+instruction set is behavior and the programs written in it are content.
+`src/scriptdata.h` is the first of these: nineteen instructions and
+their operand widths, read off what the interpreter does, plus the
+control-flow shapes the shipped scripts are built from. That is a
+description of how the game behaves, in our words, and it is committed.
+
+The scripts themselves are not. Where each object stands, how long it
+waits, and which level arms it is level data, so `tools/scriptgen.py`
+writes it into `atari-assets/` with everything else that may never be
+committed, and `src/scriptdata.c` is the committed wrapper that
+includes it. The same split as `tools/romdata.py`, drawn one layer
+higher: there, the record type was ours and the table was Atari's; here,
+the language is ours and the programs are Atari's.
+
+Two things keep this from becoming a loophole:
+
+- **The committed half must be a vocabulary, not a transcription.** A
+  macro per instruction and a macro per repeated shape is a description
+  of the format. A macro per script, or a shape invented to fit one
+  script, would be the data wearing the format's clothes. Only shapes
+  with more than one user get a name, which is why eight of the fourteen
+  sequences have no macro at all.
+- **Nothing in the committed half carries content.** It holds no
+  positions, no timings and no addresses from the stream. Strip
+  `atari-assets/` and what remains compiles to nothing: the header
+  declares the layout, and every byte comes from the generated file.
+
+This is a judgment about where behavior ends and expression begins, not
+a mechanical test, so it is written down here to be argued with rather
+than reapplied by analogy. A new case gets its own paragraph.
+
 ## Relationship to marble-love
 
 [marble-love](https://github.com/magno73/marble-love) is an MIT-licensed

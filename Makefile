@@ -231,6 +231,25 @@ $(BUILD)/rom3/romdata.o: | $(ROMDATA_SRC)
 $(BUILD)/test_%: | $(ROMDATA_SRC)
 $(BUILD)/dump_oracle: | $(ROMDATA_SRC)
 
+# The script content, on the same split and for the same reason: the
+# LANGUAGE is ours and committed in src/scriptdata.h, the CONTENT is
+# Atari's level data and goes to atari-assets/. One generator, one file,
+# so no grouped target is needed here.
+SCRIPTDATA_SRC = $(ATARI_ASSETS)/romdata_script.h
+
+$(SCRIPTDATA_SRC): tools/scriptgen.py src/scriptdata.h \
+		$(ATARI_ASSETS)/marble_program.bin | $(BUILD)
+	python3 tools/scriptgen.py
+
+# src/scriptdata.h is a prerequisite above, not just an include: the
+# generated file is written AGAINST those shape macros, so changing a
+# shape without regenerating leaves arguments bound to the wrong
+# parameters. That is exactly the break check-scriptdata catches, and
+# making it a prerequisite means the build fixes it instead.
+$(BUILD)/rom3/scriptdata.o: | $(SCRIPTDATA_SRC)
+$(BUILD)/test_%: | $(SCRIPTDATA_SRC)
+$(BUILD)/dump_oracle: | $(SCRIPTDATA_SRC)
+
 # Each host binary compiles and links its sources in one command, so
 # -MMD cannot do the job: given several inputs and a single -o, GCC
 # writes one .d derived from the LAST source and the dependencies of
@@ -319,7 +338,7 @@ $(BUILD)/test_particles: tests/test_particles.c src/particles.c \
 	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
-$(BUILD)/test_slots: tests/test_slots.c src/slots.c src/w121b8.c \
+$(BUILD)/test_slots: tests/test_slots.c src/slots.c src/scriptdata.c src/w121b8.c \
 	src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
@@ -353,14 +372,14 @@ $(BUILD)/test_orient: tests/test_orient.c src/phys.c src/interp.c \
 	$(call hostlink)
 
 $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
-	src/boot.c src/slots.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c \
+	src/boot.c src/slots.c src/scriptdata.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/olist.c \
 	src/extents.c src/overlap.c src/rand.c src/bios.c src/display.c \
 	src/dchain.c src/frame.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_boot: tests/test_boot.c src/boot.c src/bios.c \
-	src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c \
+	src/display.c src/extents.c src/overlap.c src/olist.c src/slots.c src/scriptdata.c \
 	src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/rand.c src/dchain.c src/frame.c \
 	src/sysctl.c | $(BUILD)
@@ -368,14 +387,14 @@ $(BUILD)/test_boot: tests/test_boot.c src/boot.c src/bios.c \
 
 $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	src/terrain.c src/bios.c src/display.c src/extents.c src/overlap.c \
-	src/olist.c src/slots.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c \
+	src/olist.c src/slots.c src/scriptdata.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/rand.c \
 	src/dchain.c src/frame.c src/delay.c src/round.c src/round2.c \
 	src/tile.c src/vblank.c src/sysctl.c src/boot.c \
 	| $(BUILD)
 	$(call hostlink,-pthread)
 
-$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
+$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/scriptdata.c src/w121b8.c \
 	src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/round.c src/round2.c src/display.c \
@@ -383,14 +402,14 @@ $(BUILD)/test_setup: tests/test_setup.c src/slots.c src/w121b8.c \
 	| $(BUILD)
 	$(call hostlink,-pthread)
 
-$(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c \
+$(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c src/scriptdata.c \
 	src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_text: tests/test_text.c src/text.c src/script.c \
-	src/slots.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/phys.c \
+	src/slots.c src/scriptdata.c src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/phys.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
@@ -402,7 +421,7 @@ $(BUILD)/test_text: tests/test_text.c src/text.c src/script.c \
 # fixture for why a second translation unit rather than staged bytes.
 $(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c \
 	tests/romdata_fixture.c src/script.c \
-	src/slots.c src/w121b8.c src/collide.c src/phys.c src/text.c src/interp.c \
+	src/slots.c src/scriptdata.c src/w121b8.c src/collide.c src/phys.c src/text.c src/interp.c \
 	src/olist.c src/extents.c src/overlap.c src/rand.c src/dchain.c \
 	src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
@@ -412,13 +431,13 @@ $(BUILD)/test_respawn: tests/test_respawn.c src/respawn.c \
 # level whose list is EMPTY so the respawn search finds nothing. The
 # fixture's levels 2 to 5 are bare terminators for exactly that.
 $(BUILD)/test_collide: tests/test_collide.c src/collide.c src/w121b8.c \
-	src/respawn.c tests/romdata_fixture.c src/script.c src/slots.c src/phys.c src/text.c \
+	src/respawn.c tests/romdata_fixture.c src/script.c src/slots.c src/scriptdata.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/dchain.c src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/respawn.c src/romdata.c \
-	src/script.c src/slots.c src/w121b8.c src/collide.c src/phys.c src/text.c \
+	src/script.c src/slots.c src/scriptdata.c src/w121b8.c src/collide.c src/phys.c src/text.c \
 	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
 	src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
@@ -445,7 +464,7 @@ $(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
 # $(MEMMAP_H) is a real prerequisite rather than order-only for the
 # same reason the object rule gives: a first build has no .d to record
 # it and would compile against a stale header.
-$(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c \
+$(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c src/scriptdata.c \
 	src/w121b8.c src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c \
 	src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c \
 	src/rand.c src/dchain.c src/bios.c src/sysctl.c $(MEMMAP_C) \
@@ -565,7 +584,8 @@ ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/vblank.c src/machine.c \
             src/phys.c src/interp.c src/extents.c \
             src/overlap.c src/respawn.c src/romdata.c src/tile.c src/frame.c src/olist.c \
             src/text.c src/boardsight.c src/boardrespawn.c \
-            src/dchain.c src/collide.c src/script.c src/rand.c src/bios.c
+            src/dchain.c src/collide.c src/script.c src/rand.c src/bios.c \
+            src/scriptdata.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.
@@ -1035,6 +1055,34 @@ audit: $(ROM3_ELF)
 	python3 tools/coverage.py --ports-only
 	python3 tools/libcalls.py $(ROM3_ELF) --objects $(ROM3_OBJS)
 
+# BYTE-EXACTNESS FOR THE SCRIPT STREAM, and the only check that sees
+# what the compiler actually emitted rather than what the generator
+# meant to write. Compiles src/scriptdata.c for the 68010, links the
+# stream at $1D40C so its three internal pointers resolve to Atari's own
+# values, and compares all 2740 bytes against the staged image.
+#
+# It is cheap and it does not need a ROM dir, so it belongs with audit
+# rather than with the emulator gates. What it costs is a build of one
+# translation unit.
+#
+# NAME THE EDIT THAT MAKES IT FAIL: swap two parameters in any shape
+# macro in src/scriptdata.h. Doing that to SCR_SHAPE_SPAWN_PUB_WAIT
+# moved 74 bytes and the comparison reported every one.
+#
+# -fdata-sections is required, not tidiness: without it sis_scripts is
+# merged into .rodata behind the spawn tables and cannot be placed. See
+# tools/scriptplace.ld.
+.PHONY: check-scriptdata
+check-scriptdata: $(SCRIPTDATA_SRC) | $(BUILD)
+	$(CC) -c $(CFLAGS) -fdata-sections \
+		src/scriptdata.c -o $(BUILD)/scriptdata-check.o
+	$(CC) $(CFLAGS) -T tools/scriptplace.ld -nostdlib -nostartfiles \
+		$(BUILD)/scriptdata-check.o -o $(BUILD)/scriptdata-check.elf
+	$(OBJCOPY) -O binary --only-section=.scripts \
+		$(BUILD)/scriptdata-check.elf $(BUILD)/scriptdata-check.bin
+	python3 tools/scriptgen.py \
+		--verify-binary $(BUILD)/scriptdata-check.bin
+
 # C static analysis: cppcheck plus clang-tidy over the game
 # sources and the host-side C tests (both already host-only,
 # so clang-tidy's lack of an M68k backend costs nothing here).
@@ -1108,6 +1156,31 @@ TIDY_SRCS   = $(wildcard src/*.c) $(wildcard tests/*.c) \
 TIDY_STAMPS = $(patsubst %.c,$(BUILD)/tidy/%.tidy,$(TIDY_SRCS))
 TIDY_JOBS  ?= $(shell nproc 2>/dev/null || echo 4)
 
+# LINT THE BOARD-ONLY SOURCES IN THE MODE THEY ARE BUILT IN. These two
+# appear in no host link line: rom3.c is ROM3_SRCS only and board.c is
+# the full-cartridge wiring, so both are compiled for the 68010 and
+# never for a host. Linting them as a host gives them the host SIS_AT,
+# `sis_host_image + a`, and then rejects every static wiring initializer
+# holding a derived pointer as "initializer element is not a
+# compile-time constant" - a diagnostic about a configuration that does
+# not exist. On the cartridge SIS_AT is a cast of an integer constant,
+# which is a perfectly good address constant.
+#
+# THE FIX WENT THE WRONG WAY ONCE: a pointer field in struct sis_plantrec
+# was changed back to uint32_t to quiet this, trading a correct type for
+# a linter's wrong idea of the target. The define is the fix.
+#
+# `-D__m68k__` AND NOT `--target=m68k-none-elf`, which is the switch
+# membus.h actually tests and the only thing that needs to move. The
+# target triple works too and is tidier in principle, but it sends clang
+# looking for a 32-bit glibc it has no sysroot for and every file then
+# dies in gnu/stubs.h. Defining a compiler-reserved macro is distasteful;
+# it is scoped to two files and it says exactly what it means, which is
+# "analyze the branch of our header that this file is built with".
+TIDY_NATIVE_SRCS = src/rom3.c src/board.c
+TIDY_NATIVE_STAMPS = \
+	$(patsubst %.c,$(BUILD)/tidy/%.tidy,$(TIDY_NATIVE_SRCS))
+
 # THE ANALYZER RUNS ON THREE FILES, NOT FIFTY-SEVEN, and the split is
 # measured rather than guessed. clang-analyzer-* is a symbolic
 # execution engine and it is ~99% of this gate's cost: src/slots.c is
@@ -1147,6 +1220,11 @@ TIDY_CHECKS_FULL := $(TIDY_CHECKS_FULL),-clang-analyzer-core.FixedAddressDerefer
 TIDY_CHECKS = $(TIDY_CHECKS_SYNTACTIC)
 $(TIDY_ORACLE_STAMPS): TIDY_CHECKS = $(TIDY_CHECKS_FULL)
 
+# See TIDY_NATIVE_SRCS above: the board-only files are analyzed down the
+# branch their real build takes, so SIS_AT is the integer cast it is on
+# the 68010 rather than an offset from a runtime base.
+$(TIDY_NATIVE_STAMPS): TIDY_DEFS = -D__m68k__
+
 # $(MEMMAP_H) is a prerequisite because the sources include it and it
 # is generated: without this a parallel `make lint-c audit` can read
 # the header while it is being written, which is what it did.
@@ -1157,7 +1235,7 @@ $(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h) $(MEMMAP_H)
 	@mkdir -p $(dir $@)
 	@rm -f $@
 	clang-tidy --warnings-as-errors="*" --checks="$(TIDY_CHECKS)" \
-		$< -- -std=c99 -Isrc -I$(BUILD)
+		$< -- -std=c99 -Isrc -I$(BUILD) $(TIDY_DEFS)
 	@touch $@
 
 # EVERY STAGED SOUND IS DELIVERED, which is an invariant no other gate
