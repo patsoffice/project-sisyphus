@@ -1082,6 +1082,7 @@ audit: $(ROM3_ELF)
 	python3 tools/audit.py
 	python3 tools/coverage.py --ports-only
 	python3 tools/libcalls.py $(ROM3_ELF) --objects $(ROM3_OBJS)
+	python3 tools/romargs.py --check
 
 # BYTE-EXACTNESS FOR THE SCRIPT STREAM, and the only check that sees
 # what the compiler actually emitted rather than what the generator
