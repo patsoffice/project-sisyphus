@@ -179,6 +179,46 @@ Two tooling notes that go with it:
 
 ## Outstanding
 
+- **THE ANIMATION DATA SHOULD BE C, NOT BYTES.** The frame scripts at
+  `$20FAA`, `$20FB6`, `$20FD2` and `$20FDE` are arrays of
+  `struct sis_frame *` ended by `-1`, and every reader walks them as
+  ROM bytes: `at_u32(cursor)` for the pointer, then `SIS_AT` on the
+  result for the frame. That is decoding a pointer at runtime that a
+  compiler should have emitted.
+
+  The precedent is already in the tree. `tools/romdata.py` emits
+  `atari-assets/romdata_respawn.h` as declared arrays with a real
+  `const struct sis_respawn_pt *const sis_respawntab[6]`, and its own
+  note is the argument: the compiler emits the pointers for whichever
+  target, so nothing needs decoding or rebasing. Frames want the same
+  treatment, after which `frame_cur` is a
+  `const struct sis_frame *const *` and reaching a frame is `*cursor`
+  on both targets.
+
+  **The condition is that every reader is in ROM3.** Emitted C arrays
+  do not live where Atari's code expects them, so the data can only
+  move once no genuine ROM routine reads it: substitute the whole
+  reader closure and the question disappears. That is what the respawn
+  table did, by a shortcut - it had one reader and the port replaced
+  it. The other two ways out are special cases of the same test: data
+  nothing in the ROM reaches, or data left byte-identical at its
+  original address.
+
+  So this is a CLOSURE to enumerate, not a per-script judgement. The
+  readers found so far are `sis_132e0` (advances the cursor, reloads
+  from `+$46`/`+$4A`), `sis_pubreq` (the `-1` test and the publish),
+  `sis_13068` (the flavor-`$19` gap), `sis_script` (opcodes 0, `$0C`,
+  `$0D`), `collide.c`'s type-`$0C` arm (the collision box), and
+  `display.c`'s builder (seven reads of `+$42`). `sis_rstep` walks the
+  player record's own frame script at `+$5A`, which is the same data
+  through a different field. Check each against `nm build/rom3.elf`
+  before trusting that list to be complete.
+
+  `struct sis_frame`'s `+$00` and `+$08` are also still unidentified,
+  so the type cannot be emitted faithfully yet regardless.
+
+  Until then `sis_ptr` is the honest spelling: it says pointer without
+  claiming the data has been decomposed.
 - THE RECORD SET IS DONE. Every wide field of `sis_rec_head`,
   `sis_disp_pub`, `sis_dispblock`, `sis_plane_rec`, `sis_sight_entry`,
   `sis_marble_rec`, `sis_player_rec`, `sis_acid_rec`, `sis_drive_rec`,

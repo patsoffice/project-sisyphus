@@ -292,19 +292,21 @@ struct sis_drive_rec {
                               *       ALSO opcode 6/7's loop count */
     uint16_t unk_26 SIS_BE;  /* +$26  opcode 0 plants it when flag1e is 1 */
     uint16_t unk_28 SIS_BE;  /* +$28  the other of that pair */
-    uint32_t loop_a_top SIS_BE; /* +$2A  opcode 4's back edge */
-    uint32_t loop_b_top SIS_BE; /* +$2E  opcode 6's back edge */
+    sis_ptr loop_a_top SIS_BE; /* +$2A  opcode 4's back edge */
+    sis_ptr loop_b_top SIS_BE; /* +$2E  opcode 6's back edge */
     /* THE SAVED PROGRAM COUNTER, written by two ops that both need to
      * come back somewhere: opcode $0A saves the word after the call
      * target and opcode $0B restores it, which is a call/return pair;
      * opcode $11 saves the address of its OWN opcode before dropping
      * into mode 4, so whatever resumes the record re-executes it. */
-    uint32_t ret_pc SIS_BE;  /* +$32  at an opcode word */
-    /* NINE OF THESE FIELDS HOLD ADDRESSES, in two groups. loop_a_top,
-     * loop_b_top, ret_pc, script_pc and script_src point at opcode
-     * words; frame_cur, frame_pub, head and head_alt point at a
+    sis_ptr ret_pc SIS_BE;   /* +$32  at an opcode word */
+    /* NINE sis_ptr FIELDS, in two groups. loop_a_top, loop_b_top,
+     * ret_pc, script_pc and script_src point at opcode words;
+     * frame_cur, frame_pub, head and head_alt point at a
      * `struct sis_frame *`, so they are pointers to pointers and
-     * reaching a frame is two loads. */
+     * reaching a frame is two loads. membus.h says why the type is a
+     * long rather than a `uint16_t *` and a `struct sis_frame **`,
+     * which is what Atari's own C must have written here. */
 
     /* THE BYTECODE PROGRAM COUNTER. Every one of $12896's 19 opcodes
      * advances this past the words it consumed, and the jump ops
@@ -312,12 +314,12 @@ struct sis_drive_rec {
      * `script`, which is what it POINTS INTO rather than what it is:
      * the script is the instruction stream, this is the cursor
      * walking it. sis_script's `scr_word` is the fetch-and-advance. */
-    uint32_t script_pc SIS_BE; /* +$36  at an opcode word */
+    sis_ptr script_pc SIS_BE; /* +$36  at an opcode word */
     /* The script's start address, and its identity: sis_ptrmatch
      * compares this against a spawn entry's `def` to ask whether any
      * live record is already running that script. Unlike +$36 it does
      * not move. */
-    uint32_t script_src SIS_BE; /* +$3A  at the script's first word */
+    sis_ptr script_src SIS_BE; /* +$3A  at the script's first word */
     /* TWO FRAME CURSORS, AND THEY ARE A DIFFERENT MACHINE from the
      * bytecode above. Each points at a long in an array of
      * `struct sis_frame *` terminated by -1, so reaching a frame is
@@ -336,10 +338,10 @@ struct sis_drive_rec {
      * +$42 read as unk_42 for as long as it did because its only
      * writers are a copy and a constant; the seven readers are all in
      * display.c, reached through a raw `rr + 0x42`. */
-    uint32_t frame_cur SIS_BE; /* +$3E  the script's cursor */
-    uint32_t frame_pub SIS_BE; /* +$42  the display's cursor */
-    uint32_t head SIS_BE;    /* +$46  one reload target at a -1 entry */
-    uint32_t head_alt SIS_BE; /* +$4A  the other; $13186 seeds $20C14 */
+    sis_ptr frame_cur SIS_BE; /* +$3E  the script's cursor */
+    sis_ptr frame_pub SIS_BE; /* +$42  the display's cursor */
+    sis_ptr head SIS_BE;     /* +$46  one reload target at a -1 entry */
+    sis_ptr head_alt SIS_BE; /* +$4A  the other; $13186 seeds $20C14 */
     /* THE PUBLISHED ORDER PAIR, and it is two words rather than the one
      * long it was written as. Both sides of it are accounted for:
      * sis_pubreq packs `hi << 16 | lo` in here, and sis_trail_step
@@ -1765,12 +1767,15 @@ static inline int8_t nod_y(uint32_t n)
         *SIS_AT(rec + SIS_DRIVE_AT(f)) = v;                           \
     }
 
+/* sis_ptr, NOT uint32_t: all five fields this is instantiated for
+ * (script_pc, script_src, frame_cur, head, head_alt) hold addresses,
+ * so the accessor answers the same type the member is declared with. */
 #define SIS_DRV_GET32(f)                                              \
-    static inline uint32_t drv_##f(uint32_t rec)                      \
+    static inline sis_ptr drv_##f(uint32_t rec)                       \
     {                                                                 \
         return at_u32(rec + SIS_DRIVE_AT(f));                         \
     }                                                                 \
-    static inline void drv_set_##f(uint32_t rec, uint32_t v)          \
+    static inline void drv_set_##f(uint32_t rec, sis_ptr v)           \
     {                                                                 \
         at_put32(rec + SIS_DRIVE_AT(f), v);                           \
     }

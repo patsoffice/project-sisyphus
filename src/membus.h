@@ -249,6 +249,31 @@ extern uint8_t *sis_host_image;
 #define SIS_AS(type, a) ((type *)(void *)SIS_AT(a))
 #define SIS_AS_CONST(type, a) ((const type *)(const void *)SIS_AT(a))
 
+/* A POINTER, AS A RECORD STORES ONE. Atari's C declared these members
+ * as real pointers: on the 68010 a pointer IS four big-endian bytes,
+ * so `struct sis_frame **cursor` and `uint16_t *pc` compiled to
+ * exactly the longs these records hold. This port cannot write them
+ * that way, and the reason is host-side only.
+ *
+ * - a host pointer is 8 bytes, so one real pointer member would slide
+ *   every field under it and the overlay would stop describing the
+ *   machine. `sizeof(struct sis_drive_rec) == 0x56` is asserted.
+ * - the stored number is an absolute address on the cartridge and an
+ *   OFFSET into sis_host_image on a host, which no single native
+ *   pointer can be.
+ *
+ * So the representation is a long and the TYPE says what it means.
+ * `sis_ptr` is this project's pointer: it is the thing SIS_AT and
+ * SIS_AS turn into something followable, and a field declared with it
+ * is a pointer that happens to need a hop, not a number that happens
+ * to look like an address. What it points AT goes in the member's own
+ * comment, since one typedef cannot carry the pointee.
+ *
+ * It is a typedef and not a struct wrapper deliberately: a wrapper
+ * would need an accessor at every one of the hundreds of sites that
+ * read these, for no checking C would actually enforce. */
+typedef uint32_t sis_ptr;
+
 /* WHERE A ROUTINE LANDS IN THE CARTRIDGE, and nothing at all to the
  * ROM3 build.
  *
