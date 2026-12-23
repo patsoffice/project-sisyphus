@@ -744,10 +744,11 @@ static const struct sis_1844a board_wave = {
  * signatures now say const, which is what they always meant. */
 struct sis_13068_decline sis_board_drive_declined;
 
-/* The $19BAA closure lives in board_rsp.c: it is near a kilobyte
- * and .text_a has ~174 bytes free, while board_rsp.c falls into
- * .text_c through the catch-all. */
-extern const struct sis_19baa board_19baa;
+/* FORWARD, NOT EXTERNAL: board_19baa is defined further down this
+ * same file and board_helper's `.pub` below is its only reader, so
+ * the declaration is here to order the two and the object is static.
+ * It was `extern` because the closure lived in board_rsp.c. */
+static const struct sis_19baa board_19baa;
 extern const struct sis_foetick board_foetick;
 extern const struct sis_251de board_251de;
 extern const struct sis_13ee6 board_13ee6;
@@ -1448,12 +1449,14 @@ void sis_board_boot(void)
  * cell out of the running board is the only claim worth making
  * here; the conclusion happens to survive either way, because
  * neither 0 nor 1 is 4, but the next one may not.
- * Placement: board.c lives in .text_a with ~174 bytes free, and
- * this closure is near a kilobyte, so it lives here. This TU
- * falls into .text_c through the catch-all, which has room.
+ * Placement: this closure is near a kilobyte and board.c falls
+ * into .text_c through the catch-all, which has room. The note
+ * that stood here weighed it against .text_a's ~174 bytes free,
+ * which was the choice when board_rsp.c was a separate TU; there
+ * is one TU now and nothing left to weigh.
  */
 
-const struct sis_19baa board_19baa = {
+static const struct sis_19baa board_19baa = {
     .lvl = SIS_LEVEL_ADDR, /* $19BB0 gates the whole worker on 4 */
     .gate762 = SIS_PLANTER_GATE_ADDR, /* $19BBA planter gate byte */
     .lo10 = SIS_RAM_010_ADDR, /* $19BC2 low-bits long, & 7 */
@@ -1578,9 +1581,10 @@ struct sis_121b8_decline sis_board_shell_declined;
  * the effects oracle reported while it was declined. Ten fields
  * carried it, not the thirty-three the struct declares.
  *
- * `rsp` and `sight` are not re-derived: they are the same
- * closure board_19baa already carries, so one transcription
- * serves both and a correction to either reaches both. */
+ * `rsp` and `sight` are not re-derived: they name
+ * sis_board_respawn and sis_board_sight, the objects every board
+ * that needs them points at, so one transcription serves all and
+ * a correction to either reaches all. */
 const struct sis_158cc board_158cc = {
     /* No `.marb`: $158CE's $4009A4 is sis_marbrec, and the walk reaches
      * its two records rather than being handed the base. */
@@ -1601,7 +1605,7 @@ const struct sis_158cc board_158cc = {
          * base, so the ROM's test never fires for the slots this
          * mover walks. */
     },
-    .rsp = board_19baa.ground,
+    .rsp = &sis_board_respawn,
     .shell = &board_marble_shell,
     /* The object, not a reach into another context's innards: this
      * used to borrow board_19baa.a40.e42's embedded copy because the
@@ -1674,7 +1678,7 @@ const struct sis_foestep board_foestep = {
     .slatch = SIS_SND_LATCH_ADDR, /* stand-in */
     .lvl = SIS_LEVEL_ADDR,
     .none = 0u,         /* sis_waynear ignores it */
-    .rsp = board_19baa.ground
+    .rsp = &sis_board_respawn
     /* `.d` AND `.declined` STOOD HERE. See the note above: the one
      * field of thirty-three that mattered was $1EEF8, and sis_velfold
      * reaches it itself now, so there is no pointer to wire and no
@@ -1708,7 +1712,7 @@ struct sis_251de_calls sis_board_251de_calls;
  * The respawn is a different matter. It needs a live slot whose
  * +0x20 word clears a threshold the level also gates, and the
  * slots are dead here, so `land` is null and the respawn is
- * declined and counted. `rsp` is board_19baa's again and is
+ * declined and counted. `rsp` is sis_board_respawn again and is
  * only read from inside that declined path, so it rides along
  * costing nothing.
  *
@@ -1745,7 +1749,7 @@ const struct sis_251de board_251de = {
     /* .arm is gone with board_arm: sis_1bbaa names its seven cells
      * itself now, so sis_251de has nothing to hand it. */
     .land = NULL,         /* declined; the slots are dead */
-    .rsp = board_19baa.ground,
+    .rsp = &sis_board_respawn,
     .calls = &sis_board_251de_calls
 };
 
