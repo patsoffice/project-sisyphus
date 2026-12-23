@@ -63,10 +63,58 @@
 const SET = "build/romset-stock";
 const ELF = "build/rom3.elf";
 
-// A scratch stack for the planted call. The sentinel is a ROM address
-// the routine cannot reach by itself, which is what makes "stopped at
-// the sentinel" mean "returned".
-const CALL_SP = 0x401C00;
+// A scratch stack for the planted call, in RAM THE GAME DOES NOT HAVE.
+// $500000-$5007FF is the machine's "Debug scratch RAM", two kilobytes
+// outside every region the program addresses. The sentinel is a ROM
+// address the routine cannot reach by itself, which is what makes
+// "stopped at the sentinel" mean "returned".
+//
+// $500780 leaves 128 bytes above for arguments, which go in at
+// CALL_SP + 4, and 1920 below for the chain.
+//
+// IT USED TO LIVE AT $401C00, INSIDE THE GAME'S OWN RAM, and that is a
+// bug this file cannot fix from here. The planted stack grows down, so
+// a chain deeper than the gap to STACK_LO ($401B00) pushed registers
+// into record data and the oracle compared them as effects. $158CC
+// spent the gap: its chain reaches sis_177f8, whose entry pushes at
+// $401AFC, FOUR BYTES under the floor, on each of the sight scan's
+// three rows. Six word writes of zero reported as `rom=- our=0` on 23
+// probes, and they were our own stack.
+//
+// ONLY THE PLANTED SIDE COULD FALL THROUGH. The ROM side runs its
+// routine in situ on the game's stack, up around $401D0C; this is the
+// planted side's alone. So a port whose chain nests deeper than
+// Atari's crosses a floor Atari's never approaches, and nothing about
+// the resulting divergence looks like a stack: it looks like a record
+// field, in a record the routine legitimately walks.
+//
+// AND THERE WAS NOWHERE IN THE GAME'S MAP TO PUT IT. $401F00, the top
+// of SIS_WORK_FREE, was tried and crashed $28232 with an address
+// error: the game's A7 of $401DE2 and A6 of $401E5C mean its live
+// frames sit AT and ABOVE those, so that start wrote through them and
+// a planted routine read a clobbered pointer. The corridor was bounded
+// on both sides and 296 bytes wide:
+//
+//   $401B00  STACK_LO. Below it a push is compared as an effect.
+//   $401C28  SIS_HEIGHTGRID, which $1CC62 reads for a record's
+//            ground. A stack through it makes every ground wrong.
+//   $401C96  the game's own stack at its deepest observed spill
+//            ($286EE, from $401D0C), rising to $401DE2 in ordinary
+//            running.
+//
+// $401C00 was not a choice but the only start clearing the height grid
+// above while leaving anything below, and Atari's own game spends up
+// to 874 bytes of stack. 1920 is the headroom that ends the question.
+//
+// STACK_LO STILL HAS TO EXCLUDE THE BAND ABOVE $401B00. This moves the
+// planted side only; the ROM side still spills into $401C96 on the
+// game's real stack. See the note there.
+//
+// comparable() needs no clause for $500000: it is outside all four
+// whitelisted ranges and so is excluded by construction. Writes there
+// also carry the region name "Debug scratch RAM", if a filter ever
+// wants to be name-based rather than address-based.
+const CALL_SP = 0x500780;
 const SENTINEL = 0x3FFFFE;
 
 // THE STACK IS A WINDOW, NOT A FLOOR, AND THAT DISTINCTION COST A BUG.
@@ -252,6 +300,82 @@ let rows = [
         "name": "160F6", "at": 0x160F6, "port": "sis_support",
         "nargs": 2, "from": 690, "probes": 60,
         "density": "316 of 318 calls write from frame 700",
+    },
+    #{
+        // THE MARBLE PAIR, here because ab_sub cannot hold them. Both
+        // carry `abtest: false`: the two marble records at $4009A4 are
+        // status 0 until frame 2032, $158F6 returns at $15900 on a dead
+        // record, and by 2032 two free-running attracts are in
+        // different states - measured, as a full ab_sub row that failed
+        // on all twelve calls with the control's marble moving and ours
+        // frozen. routines.rhai carries that reading.
+        //
+        // THE WARMUP IS MEASURED, as every row here must be: watches on
+        // both status bytes over frames 0 to 6000 put record 1 live
+        // from 2032 to 2651 and record 0 from 2619 to 3469. 2100 lands
+        // inside record 1's 619-frame window with room to spare, where
+        // 2600 caught only its last fifty frames.
+        //
+        // WHAT THIS ROW IS FOR, beyond the usual: board_158cc declines
+        // `.shell`, so a live record on the fall-through path reaches
+        // $01598C, the `jsr $121B8` inside $158F6, and takes
+        // `t->declined` where the ROM calls the shell. A breakpoint
+        // there stops in frame 2621 with A2 at $4009A4. This row is the
+        // only oracle that can see what that costs, because it compares
+        // EVERY write below the stack floor rather than a declared
+        // region. A divergence in the record's deep fields is the
+        // declined shell, not a port bug: wire struct sis_121b8's
+        // thirty-three fields (project-sisyphus-7jin) rather than
+        // narrowing anything here.
+        // THIS ROW IS WHY CALL_SP MOVED. It reported the same four
+        // bytes, $401AFC-$401AFF, as `rom=- our=0` on 23 probes. They
+        // were not an effect at all: they were the planted call's own
+        // stack, pushed by sis_177f8's entry on each of the sight
+        // scan's three rows, four bytes under a floor the old $401C00
+        // start left only 256 bytes above. See CALL_SP.
+        //
+        // THE ADDRESSES ALONE SUPPORTED TWO WRONG ANSWERS, confidently
+        // and in opposite directions, and both survived real evidence.
+        // $401AFC is sis_f0frec + $104, which on the $38 stride is
+        // record 4 at +$24 - `counter`, `limit`, sight[0] - so it read
+        // first as another routine's write drifting into a window held
+        // open across two dispatches, which the failing probes moving
+        // when `from` moved appeared to confirm; then as a real
+        // divergence, on a watch over frames 1510-1910 that reported
+        // no other writer. That watch covered the span the PASSING
+        // probes run in. The failing ones are 9000 frames later.
+        //
+        // WHAT SETTLED IT WAS pcs_in, in one run: the writing PC.
+        // Reach for it before reasoning about a set of addresses,
+        // however well the addresses seem to name something.
+        "name": "158CC", "at": 0x158CC, "port": "sis_158cc",
+        "nargs": 0, "movie": "all_levels", "from": 1500, "probes": 60,
+        "density": "level word 1, the SECOND course: both records live 1492-2628, measured on the stock set",
+    },
+    #{
+        // The dispatcher the walk above hands each record to. Its own
+        // entry is never reached in the substituted image - $158CC is
+        // its only caller, 6357 calls against 3179 - but this oracle
+        // runs on the UNPATCHED stock set and plants the call, so it
+        // reaches the port directly where ab_sub needed a `watch`.
+        //
+        // IT IS ALSO THE SHELL'S BOARD CHECK. $158F6 tail-calls
+        // sis_121b8, so the shell runs INSIDE this window and its
+        // writes are this row's writes. That matters, because $121B8
+        // had never been ENTERED until board_158cc stopped declining
+        // it: this row is the first thing to check it against the
+        // board.
+        //
+        // $121B8 HAS NO ROW OF ITS OWN, and must not get one. A row
+        // plants its call through a shim, a shim substitutes the ROM
+        // entry for EVERY caller, and board_marble_shell is right for
+        // the two marble records alone. Given one, a player slot went
+        // through it with `txt` and w29's `script` null and primary
+        // false, which silenced sis_gatehit and sis_holes: the goal
+        // stopped triggering and level 1 could not be finished.
+        "name": "158F6", "at": 0x158F6, "port": "sis_158f6",
+        "nargs": 1, "movie": "all_levels", "from": 1500, "probes": 60,
+        "density": "level word 1, the SECOND course: one call per live record, two a walk",
     },
     #{
         // The display-list sort's per-record publish. The densest of
@@ -1593,6 +1717,27 @@ fn joined(xs) {
     let s = "";
     for x in xs { s += x + " "; }
     s
+}
+
+// WHO WROTE A SPAN, in one outcome. Not called by the gate: this is
+// the handle for a failing row, appended to the fails.push message
+// above for as long as a diagnosis needs it.
+//
+// IT IS WHAT ENDED THE $158CC DIAGNOSIS, after the addresses alone had
+// supported two confident and opposite wrong answers. Four bytes of
+// `rom=- our=0` in a type $0F record read first as another routine's
+// write drifting into the window and then as a real divergence; the
+// PCs said neither, naming sis_177f8's ENTRY, which is a push. Reach
+// for this before theorising about a set of addresses.
+fn pcs_in(outcome, lo, hi) {
+    let out = [];
+    for w in outcome.writes() {
+        if w.addr >= lo && w.addr < hi {
+            out.push("$" + w.addr.to_hex() + "<-$" + w.value.to_hex() +
+                     "@pc$" + w.pc.to_hex() + "/w" + w.width);
+        }
+    }
+    out
 }
 
 // ONE ROUTINE, FOR THE DEVELOPMENT LOOP, and the whole table as the

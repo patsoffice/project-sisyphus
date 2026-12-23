@@ -641,9 +641,20 @@ fn routines(AT, LEN) {
         // oracle_effects row, which plants both calls from one snapshot
         // and so cannot drift, and the nearest vectors in
         // tests/test_slots.c check the search itself.
+        // A `watch`, NOT A `port`, SINCE $158F6 WAS SUBSTITUTED. Its
+        // shim rom3_15d10 is dead: every caller that still reached it
+        // was Atari's, through a patched call site, and $158F6 now
+        // reaches sis_nearest as a C call on two paths - sis_retarget
+        // (slots.c) and sis_mover's sis_match. $30428 goes unentered
+        // across 3000 frames of attract while sis_nearest itself fires
+        // at 2282, and ab_cycles reported that as "not reached -
+        // warmup 2270 may be too early", which it is not: the stock
+        // set still fires $15D10 at 2284 and the warmup clears both.
+        // Read a "not reached" against the SHIM before moving a
+        // warmup that was right.
         "name": "15D10",
         "control": 0x15D10,
-        "port": "sis_nearest",
+        "watch": "sis_nearest",
         "nargs": 1,
         "inputs": [],
         "before": [[0, 8, 0x0C], [0, 4, 0x6E], [0, 4, 0x72]],
@@ -1442,6 +1453,119 @@ fn routines(AT, LEN) {
         "after": [[AT.sis_draw_frame, 4], [AT.sis_draw_rec, 4],
                   [AT.sis_pub_x, 4]],
         "warmup": 370,
+        "answer": false
+    },
+    #{
+        // $158CC: walk the two marble records and dispatch each.
+        //
+        // NO ARGUMENTS AT ALL, which the ROM says outright: $158D0 is
+        // `move.l #$004009A4,D3` for the base, $158DA `moveq 0x7c,D0`
+        // for the stride and $158EA `cmpi.b #0x2,D2b` for the count.
+        // Everything it needs it holds; the shim supplies the context
+        // and no address.
+        //
+        // THE WARMUP IS THE WHOLE POINT OF THIS ROW. Both records are
+        // status 0 for the first two thousand frames, and $158F6
+        // returns at $15900 on a dead record, so a row warmed anywhere
+        // before 2032 compares two runs that both do NOTHING twice a
+        // call and passes whatever the port says. Watches on the two
+        // status bytes over frames 0 to 6000 of plain attract put
+        // record 1 live from 2032 to 2651 and record 0 from 2619 to
+        // 3469, so 2600 lands the calls where BOTH are live and the
+        // dispatcher runs its body.
+        //
+        // THE WITNESS IS BOTH RECORDS WHOLE, read before and after,
+        // because the dispatcher mutates what it walks - syncpos and
+        // the mover rewrite the position and velocity longs in place.
+        // Without the `inputs` side a differently-phased record reads
+        // as a wrong answer, which is $28C38's lesson and $1C676's.
+        //
+        // NOT AB-TESTABLE, AND THE ROW PROVED IT RATHER THAN ASSUMING
+        // IT. Written as a full ab_sub row first, warmed to 2600, it
+        // failed on all twelve calls - and the shape was drift, not a
+        // wrong answer. Record 0 read all zeros on BOTH sides, being
+        // dead until 2619, while record 1 differed everywhere: the
+        // control's marble moves across the calls ($b3b791, $b48595,
+        // $b57acd, $b6947a) where ours sits frozen at $1440000 with
+        // +$6C stuck at $ffff against the control's 0. Two machines in
+        // different states.
+        //
+        // THAT IS STRUCTURAL FOR THIS PAIR. The records do not go live
+        // until frame 2032, and ab_sub pairs two free-running attracts
+        // by call index: $15D10 carries `abtest: false` for the same
+        // reason at frame 2284, and this is 2032 at best. The cost
+        // reading survives - drift that shifts WHEN a routine runs is
+        // survivable for cost - and the BOARD oracle moves to
+        // check-effects, which plants the call from the ROM's own
+        // snapshot so both runs see identical input by construction.
+        //
+        // THE DECLINED SHELL IS STILL AN OPEN QUESTION and the effects
+        // row is what will answer it. board_158cc declines `.shell`,
+        // and a live record on the fall-through path reaches $01598C,
+        // the `jsr $121B8` inside $158F6 - a breakpoint there stops in
+        // frame 2621 with A2 at $4009A4. If that row diverges on the
+        // deep record fields it is the declined shell and not a port
+        // bug, and project-sisyphus-7jin is where the thirty-three
+        // fields get wired. Do NOT widen a window to make it pass.
+        "abtest": false,
+        "name": "158CC",
+        "control": 0x158CC,
+        "port": "sis_158cc",
+        "nargs": 0,
+        "inputs": [[AT.sis_marbrec, 4], [AT.sis_marbrec + 0x04, 4],
+                   [AT.sis_marbrec + 0x0C, 4], [AT.sis_marbrec + 0x10, 4],
+                   [AT.sis_marbrec + 0x14, 4], [AT.sis_marbrec + 0x18, 4],
+                   [AT.sis_marbrec + 0x1A, 2], [AT.sis_marbrec + 0x6C, 2],
+                   [AT.sis_marbrec + 0x7C, 4], [AT.sis_marbrec + 0x80, 4],
+                   [AT.sis_marbrec + 0x88, 4], [AT.sis_marbrec + 0x8C, 4],
+                   [AT.sis_marbrec + 0x90, 4], [AT.sis_marbrec + 0x94, 4],
+                   [AT.sis_marbrec + 0x96, 2], [AT.sis_marbrec + 0xE8, 2]],
+        "outputs": [],
+        "after": [[AT.sis_marbrec, 4], [AT.sis_marbrec + 0x04, 4],
+                  [AT.sis_marbrec + 0x0C, 4], [AT.sis_marbrec + 0x10, 4],
+                  [AT.sis_marbrec + 0x14, 4], [AT.sis_marbrec + 0x18, 4],
+                  [AT.sis_marbrec + 0x1A, 2], [AT.sis_marbrec + 0x6C, 2],
+                  [AT.sis_marbrec + 0x7C, 4], [AT.sis_marbrec + 0x80, 4],
+                  [AT.sis_marbrec + 0x88, 4], [AT.sis_marbrec + 0x8C, 4],
+                  [AT.sis_marbrec + 0x90, 4], [AT.sis_marbrec + 0x94, 4],
+                  [AT.sis_marbrec + 0x96, 2], [AT.sis_marbrec + 0xE8, 2]],
+        "warmup": 2600,
+        "answer": false
+    },
+    #{
+        // $158F6: the marble slot dispatcher, one record a call.
+        //
+        // WATCHED AT OUR OWN SYMBOL, because $158CC is substituted and
+        // is this routine's ONLY caller - the census counts 6357 calls
+        // here against 3179 there, which is exactly two records a walk.
+        // So the entry patch at $158F6 is never reached from the game
+        // and a `port` row would report nothing; the control still
+        // watches Atari's entry, so the two sequences correspond call
+        // for call.
+        //
+        // ONE STACK ARGUMENT, the record: $158F8 is
+        // `movea.l (0x8,SP),A2` after one pushed long. The `flag` the
+        // port takes third is not an argument at all - the ROM pushes
+        // only the slot and $1B9CC reads the leftover stack word, which
+        // on this path is the pointer $158CC pushed, low byte $A4 or
+        // $20. See the shim in rom3.c.
+        //
+        // SAME WARMUP AND THE SAME REASON as $158CC above: before frame
+        // 2032 every call returns at $15900 on a dead record and the
+        // row cannot fail. And `abtest: false` for $158CC's reason too,
+        // which is the same machine drifting - see that row.
+        "abtest": false,
+        "name": "158F6",
+        "control": 0x158F6,
+        "watch": "sis_158f6",
+        "nargs": 1,
+        "inputs": [],
+        /* the record before and after, whole: the dispatcher rewrites
+           the position and velocity longs in place */
+        "before": [[0, 0x7C]],
+        "outputs": [[0, 0x7C]],
+        "after": [],
+        "warmup": 2600,
         "answer": false
     },
     #{

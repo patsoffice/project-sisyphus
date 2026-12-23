@@ -51,7 +51,39 @@ const MOVIE = "tests/phosphor/movies/marblemadness-all-levels-highscore.phmi";
 // Shared with oracle_effects.rhai: a scratch stack well clear of
 // Atari's, and a ROM address the routine cannot reach by itself, so
 // "stopped at the sentinel" means "returned".
-const CALL_SP = 0x401C00;
+//
+// AND IT IS ONLY NOW CLEAR OF ATARI'S. $401C00 was inside the game's
+// own RAM, 256 bytes above the floor the effects oracle compares from
+// and just under SIS_HEIGHTGRID; see that file's CALL_SP note for how
+// a chain deeper than the gap reported its own pushes as effects.
+// $500000-$5007FF is the machine's "Debug scratch RAM", two kilobytes
+// the program does not address, and $500780 leaves 128 bytes for args
+// above and 1920 for the chain below.
+//
+// THE HAZARD HERE WAS NEVER THE COMPARISON, which is of cycles and
+// not of writes, so a push landing in record data could not be read
+// as an effect. It was worse and quieter: BOTH machines plant, so a
+// chain deep enough to reach the records would overwrite data the
+// routine then READS, and a path taken on clobbered input still
+// yields a number. A wrong measurement that prints looks exactly like
+// a right one.
+//
+// THE MOVE WAS MEASURED, all 35 rows either side of it, and 34 came
+// back identical on both sides. That is what says the scratch
+// region's timing matches work RAM: a wait-state difference would
+// move every row and both legs, not one leg of one row.
+//
+// $262B2 IS THE ONE THAT MOVED, and only its ROM leg: 118627 cycles
+// to 118611, sixteen out of a hundred and eighteen thousand, with our
+// 98289 and the 0.82x ratio unchanged. Atari's routine reads memory
+// BELOW ITS OWN STACK POINTER on that path, so what it finds there is
+// whatever the scratch happens to hold - leftover record data at
+// $401C00, this region's contents now. Our port does not read it,
+// which is why our leg did not move. The ROM baseline for that row
+// has therefore always been slightly a function of its surroundings;
+// nothing here depends on the exact figure, and a reading of it that
+// drifts by sixteen cycles is not evidence of anything.
+const CALL_SP = 0x500780;
 const SENTINEL = 0x3FFFFE;
 
 // A planted call that never returns is a hang, not a slow routine. The

@@ -79,6 +79,8 @@ void rom3_18dca(void);
 void rom3_28608(uint32_t slot, int32_t delta);
 void rom3_253bc(uint32_t slot);
 void rom3_1bb50(void);
+void rom3_158f6(uint32_t slot);
+void rom3_158cc(void);
 int32_t rom3_12d6e(void);
 void rom3_26b10(void);
 int32_t rom3_1c61e(int32_t v);
@@ -2575,17 +2577,31 @@ __attribute__((section(".rom3_shim"))) void rom3_1912c(void)
  *
  * rom3_foepub serves the $1BB08 publish and sis_board_respawn the
  * ground query, both already here for the foe chain. */
-/* THE MARBLE PAIR, $158F6 and $158CC, IS BLOCKED BY THE LINK AND NOT BY
- * THE WIRING, which is the opposite of what project-sisyphus-7jin
- * assumed and was established by trying it.
+/* THE MARBLE PAIR, $158F6 and $158CC, both substituted below.
  *
- * THE DECLINE IS NOT THE PROBLEM. sis_158f6 calls sis_121b8 only when
- * `shell` is non-NULL and the wiring declines it, so 7jin read as "wire
- * struct sis_121b8's 33 fields first". A census says the decline costs
- * nothing on this path: $121B8 is entered 113 times by frame 662 and
- * NOT ONCE from the marble walk ($158F6..$15A12).
+ * THE DECLINE IS A REAL GAP AND THE CENSUS THAT SAID OTHERWISE COULD
+ * NOT HAVE SEEN IT. The paragraph here read "a census says the decline
+ * costs nothing on this path: $121B8 is entered 113 times by frame 662
+ * and NOT ONCE from the marble walk". At frame 662 BOTH marble records
+ * are status 0, and $158FC's `tst.b (0x18,A2)` returns on that before
+ * the walk reaches anything, so that window could not observe the call
+ * it reported absent.
  *
- * THE LINK WAS THE BLOCKER AND THE BLOCKER IS GONE. A shim for $158CC
+ * MEASURED INSTEAD, in plain attract with watches on both status bytes:
+ * record 1 is live from frame 2032 to 2651 and again from 5127, record
+ * 0 from 2619 to 3469 and again from 5714, and around 2619 to 2651 BOTH
+ * are live. A breakpoint on $01598C, the `jsr $121B8` inside $158F6,
+ * stops in frame 2621 with A2 at $4009A4. So the ROM DOES call $121B8
+ * from the marble walk, and `board_158cc.shell` is NULL.
+ *
+ * THE SHIMS GO IN ANYWAY, because the gate is what settles the cost:
+ * check-sub pairs the calls and check-effects compares every write
+ * below the stack floor, and either one reaching the fall-through path
+ * with a declined shell will say so. A prediction that it diverges is
+ * worth less than the row, and the row is cheap. If it passes, the
+ * reason must be read off the row rather than assumed.
+ *
+ * THE LINK WAS A BLOCKER TOO AND THAT BLOCKER IS GONE. A shim for $158CC
  * used to fail with `undefined reference to sis_121b8` - w121b8.c is
  * not in ROM3_SRCS, and --gc-sections only dropped the reference while
  * nothing reached sis_158f6. Adding w121b8.c linked that and dragged
@@ -2710,6 +2726,38 @@ __attribute__((section(".rom3_shim"))) void rom3_1844a(void)
     sis_1844a(&rom3_wave);
 }
 
+/* THE MARBLE PAIR. No context is built here: board_158cc is one object
+ * in board.c and both images point at it.
+ *
+ * ONE ARGUMENT AND NONE, read off the ROM. $158F8 is
+ * `movea.l (0x8,SP),A2` after one pushed long, so the dispatcher takes
+ * the record and nothing else; $158CC takes nothing, holding the base
+ * as `move.l #$004009A4,D3` and the count as `cmpi.b #0x2,D2b`.
+ *
+ * THE FLAG IS 1 BECAUSE IT IS A RESIDUE. The ROM pushes only the slot,
+ * so $1B9CC reads the leftover stack word, which on this path is the
+ * pointer $158CC pushed: $4009A4 or $400A20, low byte $A4 or $20, both
+ * nonzero. machine.c already passes 1 for that reason.
+ *
+ * THE SHELL IS WIRED, AND IT HAD TO BE. With `.shell` declined these
+ * two linked and ran and were WRONG: the effects oracle reported 92
+ * bytes the ROM writes and we did not, every one `our=-` rather than a
+ * different value - the whole of $400666 to $4006A7, then
+ * $40074E..$400751, $400988..$40098B and the live record's deep
+ * fields, which is $121B8's output. See board.c for the context and
+ * oracle_effects.rhai for the rows that caught it. */
+__attribute__((section(".rom3_shim"))) void rom3_158f6(uint32_t slot)
+{
+    sis_158f6((struct sis_marble_rec *)(void *)ROM3_SLOT(slot), 1,
+              &board_158cc);
+}
+
+__attribute__((section(".rom3_shim"))) void rom3_158cc(void)
+{
+    sis_158cc(1, &board_158cc);
+}
+
+
 /* $15D10: pick the nearest entry in a marble's target table and store
  * its address in the record.
  *
@@ -2725,7 +2773,26 @@ __attribute__((section(".rom3_shim"))) void rom3_1844a(void)
  *
  * A MARBLE RECORD BY THE ARRAY, not by the offsets it touches: both
  * ROM callers sit under $158F6, whose argument is a marble record, and
- * marble_rec already asserted def_cur at +$6E and def_base at +$72. */
+ * marble_rec already asserted def_cur at +$6E and def_base at +$72.
+ *
+ * NOTHING ENTERS THIS SHIM ANY MORE, AND IT STAYS ANYWAY. Substituting
+ * $158F6 took both of those callers into ROM3, where sis_retarget and
+ * sis_mover's sis_match reach sis_nearest as ordinary C calls; $30428
+ * goes unentered across 3000 frames of attract while sis_nearest fires
+ * at 2282. That is the dead-shim shape, and the usual answer is to
+ * collapse it.
+ *
+ * NOT HERE: this symbol is how the effects oracle PLANTS a call. Its
+ * $15D10 row resolves the shim before anything else and throws without
+ * one, so removing these four lines would delete a board check that
+ * plants both calls from one snapshot and therefore cannot drift -
+ * which routines.rhai names as one of this routine's two remaining
+ * instruments, the ab row having been retired under drift. The entry
+ * patch it costs is six bytes.
+ *
+ * It would also hand the two ROM call sites back to Atari's $15D10.
+ * They are unreached today, so that changes nothing now and silently
+ * changes what runs there the day something reaches them. */
 __attribute__((section(".rom3_shim"))) void rom3_15d10(uint32_t rec)
 {
     sis_nearest((struct sis_marble_rec *)(void *)ROM3_SLOT(rec));
