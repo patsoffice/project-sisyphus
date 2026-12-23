@@ -1,9 +1,46 @@
 # The drive-record script format
 
 Marble Madness drives its non-player objects with a small bytecode. The
-interpreter is `$12F8E` (`sis_script` in `src/script.c`); its programs live in
+interpreter is `$12896` (`sis_script` in `src/script.c`); its programs live in
 one contiguous region of the cartridge, `$1D40C`–`$1DEC0`, 2,740 bytes holding
 376 instructions across 81 scripts.
+
+## It sequences a state machine, and that is not a quibble
+
+Calling `$12896` a VM is half right and the other half is worth stating,
+because the two halves are what the opcode set is divided along.
+
+The VM half is real: there is a program counter (`script_pc`, +$36) that
+every operand fetch advances, a return address (`ret_pc`, +$32) with a
+`CALL`/`RET` pair, two loop counters each with a saved top, two
+conditional branches and an unconditional jump. Fetch, decode, execute,
+advance. A plain state machine has none of that.
+
+The state-machine half is where the work happens. The record's `h.mode`
+(+$1A) is the state, and the per-frame driver `$13068` dispatches on it:
+mode 1 animates one way, mode 2 another, mode 4 sleeps. What the script
+mostly does is *set that state and yield*.
+
+`$12896`'s own `cont` flag splits the nineteen opcodes exactly there.
+Fourteen set `cont` and keep interpreting within the same frame: the
+control flow, the spawn, `VEL`, `MOVE`. Five clear it and return, and
+those five are precisely the ones that write `h.mode` or retire the
+record:
+
+| | | |
+| --- | --- | --- |
+| `$01` | `ANIM_ALT` | mode 1 |
+| `$02` | `ANIM` | mode 2 |
+| `$03` | `WAIT` | mode 0 |
+| `$0F` | `KILL` | `sis_recctl(rec, 1, NULL)`: status and mode 0 |
+| `$11` | `SLEEP` | mode 4 |
+
+So the accurate description is a coroutine over a state machine: the
+bytecode is a sequencer whose instruction set is mostly "become state N
+and wake me later", and the frame driver is the machine being sequenced.
+Reading it as a general-purpose VM overstates what the programs do;
+reading it as a bare state machine loses the call, the loops and the
+branches, which the data genuinely uses.
 
 This document describes the format. The instruction set and the stream's shape
 are committed C in `src/scriptdata.h`; the programs themselves are generated
@@ -50,17 +87,35 @@ from a table in the ROM.
 | `$05` | `NEXT_A` | 0 | |
 | `$06` | `LOOP_B` | 1 | |
 | `$07` | `NEXT_B` | 0 | |
-| `$08` | `IF_NEAR` | 2 | operand is a long: a jump target |
+| `$08` | `IF_NEAR` | 3 | a flag word, then a long: a jump target |
 | `$09` | `JUMP` | 2 | operand is a long |
 | `$0A` | `CALL` | 2 | operand is a long |
 | `$0B` | `RET` | 0 | |
 | `$0C` | `FRAMES` | 2 | operand is a long: a frame list |
 | `$0D` | `FRAMES_ALT` | 2 | operand is a long |
-| `$0E` | `VEL` | 3 | |
-| `$0F` | `MOVE` | 3 | |
-| `$10` | `KILL` | 0 | |
+| `$0E` | `VEL` | 2 | |
+| `$0F` | `KILL` | 0 | |
+| `$10` | `MOVE` | 0 | |
 | `$11` | `SLEEP` | 1 | |
 | `$12` | `IF_ALONE` | 2 | operand is a long: a jump target |
+
+These are the counts `tools/scriptgen.py` decodes with and
+`tests/test_spawn.c` walks with, each transcribed from `$12896`'s switch
+independently; the walk lands on the end of the region only if they
+agree with the bytes.
+
+### IF_NEAR resumes inside its own operand
+
+`$08` is the one place the static length above and the interpreter's
+advance differ. The instruction is four words, but `$12896`'s not-taken
+arm adds 2 rather than 4, leaving the program counter two bytes into the
+jump long. The VM's range test (`0 <= op < $13`) then rejects the low
+half of that address as an opcode and returns without advancing, so the
+script parks there and reads the same word every frame after.
+
+Compare `$12`, whose not-taken arm steps a long pointer and skips all
+four bytes. `src/script.c` reproduces both, and nothing about the
+difference is visible from the mnemonics.
 
 ### SPAWN has two lengths
 
