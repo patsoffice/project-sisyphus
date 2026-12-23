@@ -200,20 +200,30 @@ Two tooling notes that go with it:
   the seven call sites that had three inline copies of it.
 
   **"The last" was wrong**, which is worth recording rather than
-  quietly fixing. Eleven routines still take a record as a `uint32_t`:
-  `sis_121b8`, `sis_17934`, `sis_132e0`, `sis_13068`, `sis_150d0`,
-  `sis_253ec`, `sis_176d2`, `sis_foestep`, `sis_foetick`,
-  `sis_recctl` and `sis_text`. `sis_script` was the last one this
-  list had been TRACKING, and the entry read as though it were the
-  last one that existed. The `drv_`/`rec_` accessor families in
-  `records.h` are what let the others stay that way: they take a
-  `uint32_t rec` and name the field, which is halfway and comfortable
-  enough to stop at.
+  quietly fixing. `sis_script` was the last one this list had been
+  TRACKING, and the entry read as though it were the last one that
+  existed. The `drv_`/`rec_` accessor families in `records.h` are what
+  let the others stay that way: they take a `uint32_t rec` and name
+  the field, which is halfway and comfortable enough to stop at.
+- ~~`sis_recctl(uint32_t rec, ...)`~~ **Done 2026-12-23**: it takes
+  `struct sis_drive_rec *`. It was the only address `script.c` still
+  handed out, and both callers held a typed pointer and spelled
+  `SIS_OFF` to reach it, which was the seam `sis_script` had just
+  lost. The kind needed no guessing: +$3A, +$1E and +$1F are
+  `script_src`, `flag1e` and `flavor`, declared on no other record.
 
-  `sis_recctl(uint32_t rec, ...)` is the one to take next. It is the
-  only address `script.c` still hands out, and both of its callers in
-  the converted code now hold a typed pointer and spell `SIS_OFF` to
-  reach it, which is the same seam `sis_script` had.
+  `rom3_12f44` keeps the raw long and casts, since the ROM pushes a
+  number there; that is the one boundary where it is really a number.
+  `SIS_OFF(rec)` in the sub-1 arm is the other, and it is symmetric
+  with `sis_pubreq` writing `SIS_OFF(slot)` into the same cell.
+
+  Three more `base + i * stride` walks went with it, in the transition
+  planter's two plant sites and its 25-record sweep.
+- **TEN routines still take a record as a `uint32_t`**: `sis_121b8`,
+  `sis_17934`, `sis_132e0`, `sis_13068`, `sis_150d0`, `sis_253ec`,
+  `sis_176d2`, `sis_foestep`, `sis_foetick` and `sis_text`. Nothing
+  forces the next one, so pick by what else it unlocks rather than by
+  position in this list.
 - `tests/test_collide.c`: `mem` 985 times, `SLOT` and `BASE0`
   arithmetic, the `G69x` macros. Deliberately parked until the structs
   land, because the conversion is much smaller afterwards.

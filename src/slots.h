@@ -1734,8 +1734,15 @@ int sis_caught(struct sis_player_rec *rec);
  * cell, the counter, the queue and its compare table were a
  * context of four and the base was a fifth argument; all five
  * are map cells read in place now, and the sub-op narrows from
- * its own low byte inside. That is what made the shim a jmp. */
-void sis_recctl(uint32_t rec, int32_t sub, uint32_t ptr);
+ * its own low byte inside. That is what made the shim a jmp.
+ *
+ * THE RECORD IS TYPED. It took a `uint32_t rec` and reached six
+ * fields as displacements off a `uint8_t *`; three of them (+$3A,
+ * +$1E, +$1F) are declared on `sis_drive_rec` and nowhere else, so
+ * the kind was never in doubt, only unstated. rom3_12f44 still takes
+ * the ROM's raw register value and casts, which is the one place the
+ * number is real. */
+void sis_recctl(struct sis_drive_rec *rec, int32_t sub, uint32_t ptr);
 
 /* Transition planter (FUN_00012DFA): for each level-table
  * entry straddling the class pair with no live record

@@ -1352,11 +1352,14 @@ __attribute__((section(".rom3_shim"))) void rom3_28dea(void)
  * ROM routine of 155: more wrapper than routine. The four cells are
  * read in place and the sub-op narrows inside, so three longs go
  * straight through. */
+/* THE SHIM KEEPS THE RAW LONG, because that is what the ROM pushes:
+ * sis_recctl takes the record as a pointer now, so the cast lands
+ * here, at the one boundary where the number is genuinely a number. */
 __attribute__((section(".rom3_shim"))) void rom3_12f44(uint32_t rec,
                                                        int32_t sub,
                                                        uint32_t ptr)
 {
-    sis_recctl(rec, sub, ptr);
+    sis_recctl(SIS_AS(struct sis_drive_rec, rec), sub, ptr);
 }
 
 /* $1706C: add the slope tilt to a marble's velocity pair.

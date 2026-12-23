@@ -171,8 +171,7 @@ static void text_loop4(const struct sis_text *t)
         if (r->h.status != 1)
             continue;
         if (r->h.mode == 4) {
-            /* sis_recctl still takes the bare offset. */
-            sis_recctl(SIS_OFF(r), 1, 0);
+            sis_recctl(r, 1, 0);
         } else if (r->h.mode == 2) {
             uint32_t cls;
 

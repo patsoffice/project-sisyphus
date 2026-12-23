@@ -279,10 +279,7 @@ void sis_script(struct sis_drive_rec *rec, const struct sis_script *t)
                 cont = 1;
                 break;
             case 0xF:
-                /* sis_recctl IS STILL A BARE SLOT, and it is now the
-                 * only one this file hands an address to. SIS_OFF is
-                 * the seam until that routine takes the record. */
-                sis_recctl(SIS_OFF(rec), 1, 0);
+                sis_recctl(rec, 1, 0);
                 break;
             case 0x10:
                 rec->h.pos_x.all = rec->h.vel_x.all + rec->h.pos_x.all;

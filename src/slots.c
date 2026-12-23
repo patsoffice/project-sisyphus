@@ -748,7 +748,8 @@ void sis_plantrec(const struct sis_plantrec *t)
     int32_t rec = sis_freescan(t->ftab_addr);
 
     if (rec != -1)
-        sis_recctl((uint32_t)rec, 0, t->ptr_addr);
+        sis_recctl(SIS_AS(struct sis_drive_rec, (uint32_t)rec), 0,
+                   t->ptr_addr);
 }
 
 /* Word-table copy: ascending word copy, the DBF tail making
@@ -1063,7 +1064,6 @@ void sis_transplant(int c1, int c2)
         (uint16_t)((unsigned int)at_u16(SIS_LEVEL_ADDR) * 4u);
     uint32_t e = at_u32(TRANS_LVLTAB + lvoff);
     int done = 0;
-    uint32_t k;
 
     while ((int8_t)at_b(e) != -1 && !done) {
         int8_t b0 = (int8_t)at_b(e);
@@ -1089,19 +1089,16 @@ void sis_transplant(int c1, int c2)
                 at_put16(TRANS_RAND, st);
                 for (j = 0; j < 4u; j++) {
                     int32_t rec = sis_freescan(TRANS_PTAB);
+                    struct sis_drive_rec *d;
 
                     if (rec == -1) {
                         done = 1;
                         break;
                     }
-                    at_put16(
-                                (uint32_t)rec + SIS_DRIVE_AT(span_lo),
-                                (uint16_t)(int16_t)b0);
-                    at_put16(
-                                (uint32_t)rec + SIS_DRIVE_AT(span_hi),
-                                (uint16_t)(int16_t)b1);
-                    sis_recctl((uint32_t)rec, 0,
-                               at_u32(sub + (uint32_t)j * 4u));
+                    d = SIS_AS(struct sis_drive_rec, (uint32_t)rec);
+                    d->span_lo = (uint16_t)(int16_t)b0;
+                    d->span_hi = (uint16_t)(int16_t)b1;
+                    sis_recctl(d, 0, at_u32(sub + (uint32_t)j * 4u));
                 }
             } else {
                 int32_t rec = sis_freescan(TRANS_PTAB);
@@ -1109,27 +1106,34 @@ void sis_transplant(int c1, int c2)
                 if (rec == -1) {
                     done = 1;
                 } else {
-                    at_put16(
-                                (uint32_t)rec + SIS_DRIVE_AT(span_lo),
-                                (uint16_t)(int16_t)b0);
-                    at_put16(
-                                (uint32_t)rec + SIS_DRIVE_AT(span_hi),
-                                (uint16_t)(int16_t)b1);
-                    sis_recctl((uint32_t)rec, 0, ptr);
+                    struct sis_drive_rec *d =
+                        SIS_AS(struct sis_drive_rec, (uint32_t)rec);
+
+                    d->span_lo = (uint16_t)(int16_t)b0;
+                    d->span_hi = (uint16_t)(int16_t)b1;
+                    sis_recctl(d, 0, ptr);
                 }
             }
         }
         e += 6u;
     }
-    /* The sweep: sub-op 1 unplants what the marble has left. */
-    for (k = 0; k < SIS_DRIVE_COUNT; k++) {
-        uint32_t s = SIS_DRIVEREC_ADDR + k * SIS_DRIVE_STRIDE;
-        int lo = (int)(int16_t)at_u16(s + SIS_DRIVE_AT(span_lo));
-        int hi = (int)(int16_t)at_u16(s + SIS_DRIVE_AT(span_hi));
+    /* The sweep: sub-op 1 unplants what the marble has left. The
+     * `base + k * stride` this walked was the drive array, which is
+     * the type the stride was standing in for. */
+    {
+        struct sis_drive_rec *tab =
+            SIS_AS(struct sis_drive_rec, SIS_DRIVEREC_ADDR);
+        uint32_t k;
 
-        if (at_b(s + SIS_REC_AT(status)) == 1 &&
-            ((c1 == lo && c2 < lo) || (c1 == hi && hi < c2)))
-            sis_recctl(s, 1, 0);
+        for (k = 0; k < SIS_DRIVE_COUNT; k++) {
+            struct sis_drive_rec *d = tab + k;
+            int lo = (int)(int16_t)d->span_lo;
+            int hi = (int)(int16_t)d->span_hi;
+
+            if (d->h.status == 1 &&
+                ((c1 == lo && c2 < lo) || (c1 == hi && hi < c2)))
+                sis_recctl(d, 1, 0);
+        }
     }
 }
 
@@ -3370,37 +3374,53 @@ int sis_caught(struct sis_player_rec *rec)
  * live calls has it, so that witness is VACUOUS for this path. The
  * host test is what holds the counter's address, and it does - the
  * same break fails `make check`. */
-void sis_recctl(uint32_t rec, int32_t sub, uint32_t ptr)
+/* IT IS A DRIVE RECORD, and the body says so rather than the callers:
+ * +$3A, +$1E and +$1F are script_src, flag1e and flavor, which no other
+ * kind declares. Both callers agree anyway - sis_freescan walks a
+ * 25-long pointer table, and board.c wires sis_plantrec's own table to
+ * the same $1F016 the transition planter uses - but per
+ * docs/record-format.md the walker settles the kind, and here the
+ * fields settle it independently.
+ *
+ * ONE CURSOR FOR THE RECORD, not an at_ call per field: the ROM keeps
+ * it in an address register and reads the rest at displacements, and
+ * src/membus.h's own note says an address recomputed per access is the
+ * indexed-mode cost $18FD0 and $1ABD4 both measured. A struct pointer
+ * is that cursor with names on it. The map cells either side are single
+ * accesses and stay as at_ calls. */
+void sis_recctl(struct sis_drive_rec *rec, int32_t sub, uint32_t ptr)
 {
-    /* ONE CURSOR FOR THE RECORD, not an at_ call per field: the ROM
-     * keeps it in an address register and reads the rest at
-     * displacements, and src/membus.h's own note says an address
-     * recomputed per access is the indexed-mode cost $18FD0 and $1ABD4
-     * both measured. The map cells either side are single accesses and
-     * stay as at_ calls. */
-    uint8_t *r = SIS_AT(rec);
     int s = (int)(int8_t)sub;
 
     if (s < 0)
         return;
     if (s == 0) {
-        wr_be32(r + 0x3A, ptr);
-        r[0x1A] = 3;
-        r[0x18] = 1;
+        /* SUB 0 PLANTS THE SCRIPT AND WAKES THE RECORD, which the
+         * field names now state: +$3A is where $13068's case 3 reloads
+         * the program counter from, so this is what arms the bytecode
+         * the record will run. */
+        rec->script_src = ptr;
+        rec->h.mode = 3;
+        rec->h.status = 1;
     } else if (s == 1) {
-        if (rec == at_u32(SIS_PUBREQ_CELLS_ADDR + 4u)) {
+        /* THE REQUEST CELL HOLDS THE RECORD'S OWN ADDRESS, which is
+         * the one place this routine still needs the number: sis_pubreq
+         * writes SIS_OFF(slot) there, so the comparison is symmetric
+         * with how the cell was filled. */
+        if (SIS_OFF(rec) == at_u32(SIS_PUBREQ_CELLS_ADDR + 4u)) {
             at_put32(SIS_PUBREQ_CELLS_ADDR + 8u, 0);
             at_put32(SIS_PUBREQ_CELLS_ADDR + 4u, 0);
         }
-        r[0x18] = 0;
-        r[0x1A] = 0;
-        if ((int8_t)r[0x1F] == 6) {
+        rec->h.status = 0;
+        rec->h.mode = 0;
+        if ((int8_t)rec->flavor == 6) {
             uint8_t *c = SIS_AT(SIS_RECCOUNT_ADDR);
 
             c[0] = (uint8_t)(c[0] - 1u);
         }
-        if ((int8_t)r[0x1E] != 1)
-            sis_unqueue((int)(int8_t)r[0x1F], (int)(int8_t)r[0x19]);
+        if ((int8_t)rec->flag1e != 1)
+            sis_unqueue((int)(int8_t)rec->flavor,
+                        (int)(int8_t)rec->h.index);
     }
 }
 
