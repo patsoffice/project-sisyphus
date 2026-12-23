@@ -1758,4 +1758,29 @@ static inline int8_t act_chase_s(const struct sis_actor_rec *rec)
     return (int8_t)act_chase(rec);
 }
 
+/* THE RECORD TABLE, which has to come last.
+ *
+ * tools/memmap.py's RECORDS table binds each type tag to its array, its
+ * struct, its count and its ROM pointer table, and generates this file
+ * from it. Everything it can settle itself - that a row names a real
+ * cell, that the cell is RAM, that the pointer table holds exactly one
+ * long per record - it settles before writing anything. What is left is
+ * the stride, because only a compiler knows what a struct is, and that
+ * is the assert below: the map says how long the array is and how many
+ * records are in it, this header says how big one record is, and the
+ * two are written in different files for different reasons.
+ *
+ * Included HERE, at the foot, because it needs every struct above it to
+ * be defined and memmap.h's macros to be in scope, and because this
+ * header has 20 includers - so the check compiles in every host test
+ * and every ROM3 object rather than waiting for somebody to opt in. An
+ * assert in a header nothing includes is the check that cannot fail.
+ *
+ * The counts here are generated. Where this file still defines one by
+ * hand - SIS_DRIVE_COUNT and its siblings - that is the older spelling
+ * and the two agree only because somebody kept them agreeing; they are
+ * being migrated onto these.
+ */
+#include "recmap.h"
+
 #endif /* SISYPHUS_RECORDS_H */

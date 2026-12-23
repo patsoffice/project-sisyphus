@@ -1319,15 +1319,24 @@ CELLS = [
     (
         "sis_driverec",
         0x400A9C,
-        0x85A,
+        0x866,
         RAM,
         "25 records on a $56 stride, the array sis_drivetab's pointer table "
-        "at $1F016 indexes and $1B402 walks. 25 x $56 = $85A ends at "
-        "$4012F6, and the 12 bytes from there to the munchers at $401302 "
-        "are the one part of the painter's buffer no record array covers: "
-        "written by the same $1A4C4/$1AF9x/$1B0Bx PCs as the arrays, read "
-        "by nothing of ours, so they stay a gap rather than a name with no "
-        "user. Was the base of sis_cells, spelled bare SIS_CELLS_ADDR at 39 "
+        "at $1F016 indexes and $1B402 walks. 25 x $56 = $866, which lands "
+        "exactly on the munchers at $401302. THIS CELL READ $85A UNTIL THE "
+        "RECORD TABLE CHECKED IT, 12 bytes short, and the note here called "
+        "those 12 bytes at $4012F6 a gap no record array covers - they are "
+        "the LAST 12 BYTES of the twenty-fifth record, offsets $4A-$55. "
+        "Four things said so and none of them was being compared: "
+        "sis_drivetab is 100 bytes, which is 25 longs; its own note walks "
+        "the entries to $4012AC, and $4012AC + $56 is $401302; "
+        "sis_actorrec's note says SIS_CELLS_ADDR + $866 is where the 25 "
+        "drive records end; and collide.c says rom3.c already spells "
+        "$401302 that way. The gap reading even explained its own evidence "
+        "away: those bytes are written by the same $1A4C4/$1AF9x/$1B0Bx PCs "
+        "as the arrays BECAUSE they are part of one. See SIS_RECORD_ARRAYS "
+        "in src/recmap.h, which is what now makes the two disagree loudly. "
+        "Was the base of sis_cells, spelled bare SIS_CELLS_ADDR at 39 "
         "sites. THE LEVEL BUILDER BORROWS THE WHOLE RECORD BLOCK. $400A9C "
         "to $401C27 has two tenants in time, not one: during each level "
         "build the painter ($1A444, $1AD54, $1AA38) treats it as a flat "
@@ -2087,6 +2096,174 @@ CELLS = [
     ),
 ]
 
+# THE RECORD TABLE: what binds a type tag to its array, its struct, its
+# count and its ROM pointer table.
+#
+# WHY A SECOND TABLE RATHER THAN MORE PROSE. CELLS above owns WHERE a
+# named place is, one row per place, and it has no way to say that two
+# rows are ABOUT each other. Every relationship below was already
+# written down - in a cell's note, in a sizeof assert, in a sentence in
+# docs/record-format.md - and not one of them was ever compared against
+# another. That is not a hypothetical failure:
+#
+#   sis_driverec carried 0x85A, twelve bytes short of 25 x $56, and its
+#   own note called the remainder "the one part of the painter's buffer
+#   no record array covers". Four rows of this file already disagreed
+#   with that. sis_drivetab is 100 bytes, which is 25 longs. Its note
+#   walks the entries to $4012AC, and $4012AC + $56 is $401302.
+#   sis_actorrec's note says SIS_CELLS_ADDR + $866 is "exactly where the
+#   25 drive records end". src/collide.c says rom3.c spells $401302 that
+#   way. The first time anything multiplied count by stride, the error
+#   fell out immediately - and the gap reading had been explaining away
+#   its own evidence for months, because those twelve bytes are written
+#   by the same $1A4C4/$1AF9x/$1B0Bx PCs as the arrays BECAUSE they are
+#   the twenty-fifth record's tail, offsets $4A-$55.
+#
+# So a row here is a CLAIM THAT MUST CLOSE THREE WAYS, and the point is
+# that the three ways are written in different places for different
+# reasons: the cell's length is this file's, the stride is
+# src/records.h's sizeof, and the pointer table's extent is our reading
+# of the code that walks it. Any two of them disagreeing fails a build.
+#
+# ALL THREE ARE OURS, AND THAT IS THE LIMIT OF WHAT THIS PROVES. This
+# table is a map, which is an INTERPRETATION of Atari's code and data,
+# and nothing here can make the interpretation correct - only
+# self-consistent. The distinction is not academic:
+#
+#   The bytes cannot even tell you where a table ENDS. sis_extab_t789's
+#   nine records end exactly where sis_f0frec begins, so the next
+#   table's first pointer continues the arithmetic run and a reader
+#   following the data alone counts ten. Extent comes from the walker's
+#   loop bound, which means reading code, which means interpreting it.
+#
+# What a row buys, then, is that an interpretation which used to live in
+# 135 prose notes is in one place, and the parts of it that contradict
+# each other fail a build instead of coexisting for months. Validating
+# the interpretation against a running machine is a separate job, and
+# the rhai differentials are where that belongs.
+#
+# WHAT A ROW DOES NOT DO. It carries no runtime table and costs the
+# image nothing - we do not dispatch on a type tag, we keep a growing
+# map consistent. The count is STATED rather than derived: it is the
+# thing we discovered, and deriving it from the cell length would make
+# the length check compare the length against itself.
+#
+# (tag, ram cell, C struct, count, pointer-table cell or None, note)
+RECORDS = [
+    (
+        0x01,
+        "sis_slots",
+        "sis_player_rec",
+        2,
+        "sis_extab_t1",
+        "The two player slots. Bound here for the first time: the cell, "
+        "the struct and the type were each known and nothing connected "
+        "them. sis_extab_t1 holds $400018 and $4000FA, which is the "
+        "cell's base and base + $E2, and 2 x $E2 is its 452 bytes "
+        "exactly.",
+    ),
+    (
+        0x02,
+        "sis_marbrec",
+        "sis_marble_rec",
+        2,
+        "sis_extab_t2",
+        "The two marbles, bound here for the first time like type 1 "
+        "above. sis_extab_t2 holds $4009A4 and $400A20 on a $7C stride, "
+        "and the second entry plus $7C is $400A9C, which is where "
+        "sis_driverec starts - the same two-tables-meeting evidence the "
+        "extent tables give each other.",
+    ),
+    (
+        0x04,
+        "sis_actorrec",
+        "sis_actor_rec",
+        4,
+        "sis_extab_t4",
+        "The four marble munchers, reached from sis_extab_t4 via $1B1E0.",
+    ),
+    (
+        0x0E,
+        "sis_acidrec",
+        "sis_acid_rec",
+        7,
+        "sis_extab_t0e",
+        "The seven acid pools, reached from sis_extab_t0e via $1B202. "
+        "Dead in attract: $401482 is all zeros at frames 400 and 3000, "
+        "so a differential that reads them proves nothing without a "
+        "movie that reaches level 4.",
+    ),
+    (
+        0x0F,
+        "sis_f0frec",
+        "sis_f0f_rec",
+        10,
+        "sis_extab_t0f",
+        "Ten records, reached from sis_extab_t0f via $1B3A4, six live at "
+        "frame 9810 on level 5. THE LAST ARRAY IN THE BLOCK, so its end "
+        "is what the tiling check below closes against.",
+    ),
+    (
+        None,
+        "sis_t789rec",
+        "sis_t789_rec",
+        9,
+        "sis_extab_t789",
+        "TYPES 7, 8 AND 9 SHARE THIS ONE ARRAY, which is why the tag is "
+        "None rather than a number: a single tag here would be a lie "
+        "about the other two, and the nine records are not partitioned "
+        "between them. Reached from sis_extab_t789 via $1B330; all nine "
+        "go live together on frame 8630, the first frames of level 5.",
+    ),
+    (
+        0x29,
+        "sis_rowrec",
+        "sis_row_rec",
+        36,
+        None,
+        "THE ONE CLASS WITH NO POINTER TABLE, and it must not be given a "
+        "fabricated one: $1B272 reaches the records directly off an "
+        "`%a1@(4)` displacement rather than through a table, so the "
+        "count comes from $186AC's fill loop, which writes all 36 from "
+        "six ROM tables with its whole body gated on level 3. A row with "
+        "None here gets the length check and no pointer check, because "
+        "there is nothing to check it against.",
+    ),
+    (
+        0x2A,
+        "sis_hudrec",
+        "sis_hud_rec",
+        2,
+        None,
+        "The two HUD records, on a $0C stride. NO POINTER TABLE and none "
+        "is to be invented: $1B12A's $2A arm takes the records' own "
+        "address, so 24 bytes over a $C struct is the only arithmetic "
+        "there is to close.",
+    ),
+    (
+        None,
+        "sis_dispblock",
+        "sis_dispblock",
+        1,
+        None,
+        "COUNT 1: a single struct rather than an array, which is the "
+        "general case with one record in it. 62 bytes against a $3E "
+        "struct, and the cell and the struct carry the same name because "
+        "the thing and its description are one to one here.",
+    ),
+    (
+        None,
+        "sis_driverec",
+        "sis_drive_rec",
+        25,
+        "sis_drivetab",
+        "NO TYPE TAG OF ITS OWN: sis_drivetab is indexed by slot rather "
+        "than reached through the type dispatch, and $12D6E scans it for "
+        "the first record whose +$18 byte is clear. This is the row "
+        "whose arithmetic found the 12-byte error described above.",
+    ),
+]
+
 # THE MOTHERBOARD BIOS. A THIRD TABLE, and the reason is the debugger:
 # phosphor names an address from the ELF's symbols, so a backtrace
 # through a BIOS service currently reads $003874 and nothing else. An
@@ -2551,6 +2728,250 @@ def check():
             fail(f"{a[0]} (${a[1]:06X}+{a[2]}) overlaps {b[0]} (${b[1]:06X})")
 
 
+# A pointer table entry is a long: a 68010 address is 32 bits wide
+# whatever the table holds. The one number in the record check that is
+# not measured off something.
+RECPTR_SIZE = 4
+
+# A type tag is one byte, because $1B12A reads it with `move.b` and
+# dispatches on it. Named rather than spelled inline so the bound is the
+# ROM's fact and not a number in a comparison.
+TYPE_TAG_MAX = 0xFF
+
+# THE OLDER SPELLING OF EACH COUNT, bridged so the two cannot drift.
+#
+# src/records.h has defined these by hand since long before this table,
+# and between 2 and 6 files walk an array with each. Generating a second
+# spelling next to them created a hazard that neither had alone: edit
+# SIS_DRIVE_COUNT to 24 and six files under-walk the drive array, while
+# SIS_DRIVEREC_COUNT stays 25 and every gate passes, because nothing
+# compares the two numbers. They agree today only because one person
+# wrote both.
+#
+# The assert this emits is the cheap half of the fix and buys the
+# expensive half time: migrating ~24 call sites onto the generated names
+# is a real refactor, and until it happens this is what makes the old
+# name safe to keep using.
+#
+# NAME THE EDIT THAT MAKES IT FAIL: change either number. They are
+# written in two files by two mechanisms, so neither can move alone.
+LEGACY_COUNTS = {
+    "sis_driverec": "SIS_DRIVE_COUNT",
+    "sis_marbrec": "SIS_MARBLE_COUNT",
+    "sis_acidrec": "SIS_ACID_COUNT",
+    "sis_rowrec": "SIS_ROW_COUNT",
+    "sis_t789rec": "SIS_T789_COUNT",
+    "sis_f0frec": "SIS_F0F_COUNT",
+    "sis_actorrec": "SIS_ACTOR_COUNT",
+}
+
+# STRUCTS THAT MIRROR ATARI'S LAYOUT AND STILL HAVE NO ROW, each with
+# the reason it cannot have one. This list is the answer to "what breaks
+# if we forget to add a row", whose honest answer was NOTHING: a table
+# only checks the rows it holds, so a binding nobody wrote reads exactly
+# like a binding that passed. check_closure below makes forgetting loud,
+# and this is the only way to stay quiet.
+#
+# A REASON IS REQUIRED, and the reason has to be a fact about the struct
+# rather than a note to self, because this is the one place where "not
+# yet" and "never" look the same from the outside. UNTAGGED_OK in
+# tools/audit.py is what happens otherwise: a bare name in an exempt set
+# claims nothing, so the duplicate check it was hiding stayed quiet for
+# months.
+#
+# INNER means the struct is a member of a struct that IS bound, so its
+# size and position are already pinned by offsetof asserts in its
+# parent. Those are permanent. The rest are work.
+NO_ROW = {
+    "sis_sight_entry": "INNER: sis_actor_rec.sight[5], pinned at +$2C",
+    "sis_acid_node": "INNER: reached through sis_acid_rec's node chain",
+    "sis_spawn_node": "INNER: the spawn list's link cell",
+    "sis_spawn_entry": "INNER: the spawn table's element",
+    "sis_desc": "INNER: a slot's four descriptor triplets",
+    "sis_frame": "INNER: one animation frame inside a record's anim",
+    "sis_rec_head": "INNER: the common head every record type opens with",
+    "sis_extent_head": "INNER: the six extent shorts $1B12A fills at +2",
+}
+
+# DEFERRED, NOT EXEMPT, and kept apart from NO_ROW above on purpose.
+#
+# Every entry here is a struct that SHOULD have a row and cannot get one
+# yet, with the missing fact named. Two lists rather than one because a
+# permanent reason and an unfinished job are indistinguishable once they
+# share a dict, and the moment they do, the list stops being read: that
+# is how UNTAGGED_OK went from four considered exceptions to the place
+# duplicate ports hid.
+#
+# The count prints on every run, so this shrinking is visible and
+# standing still is visible too. An entry comes out by gaining a row,
+# never by being moved up into NO_ROW.
+UNBOUND = {
+    "sis_respawn_pt": "the six per-level lists sis_respawntab points at "
+    "are in ROM and have no cells of their own yet, so there is nothing "
+    "to bind a $4 struct to",
+    "sis_plane_rec": "sis_planetab's seven targets ($24B5E and on) are "
+    "ROM records with no cells, the same gap as sis_respawn_pt",
+    "sis_level_strip": "an $8 struct over the level data, and which cell "
+    "it describes is not settled: sis_lvlslice is $C3 WORDS per level, "
+    "not a strip array",
+    "sis_spawn_point": "$4 per point, reached through the level "
+    "directory rather than from a cell the map names",
+    "sis_clock": "$5, and no cell is known to hold it - it may be a "
+    "stack frame, which is where Atari puts transient scratch",
+    "sis_disp_pub": "$28, written by the display chain; the cell it "
+    "lands in has not been identified",
+}
+
+
+def check_records():
+    """Each RECORDS row against the cells it claims, before anything is
+    written. What the compiler cannot see is settled here; the stride
+    against src/records.h's sizeof is the one part that needs C, and
+    emit_recmap writes that assert out."""
+    cells = {name: (addr, length) for name, addr, length, _, _ in CELLS}
+    kinds = {name: kind for name, _, _, kind, _ in CELLS}
+    seen = set()
+    for tag, ram, _struct, count, tab, _ in RECORDS:
+        if ram in seen:
+            fail(f"{ram} has two RECORDS rows")
+        seen.add(ram)
+        if ram not in cells:
+            fail(f"a RECORDS row names {ram}, which is not a cell")
+        if kinds[ram] != RAM:
+            fail(f"{ram} is a {kinds[ram]} cell and a record array must be RAM")
+        if count < 1:
+            fail(f"{ram} claims {count} records")
+        if tag is not None and not 0 <= tag <= TYPE_TAG_MAX:
+            fail(f"{ram} claims type tag {tag:#x}, which is not a byte")
+        length = cells[ram][1]
+        if length % count:
+            # The stride would not be a whole number, so one of the two
+            # is wrong and the emitted sizeof assert could not even be
+            # written. Which one it is takes the pointer table below.
+            fail(
+                f"{ram} is {length} bytes and claims {count} records, "
+                f"which is not a whole stride"
+            )
+        if tab is None:
+            continue
+        if tab not in cells:
+            fail(f"{ram} names the pointer table {tab}, which is not a cell")
+        if kinds[tab] != ROM:
+            fail(
+                f"{ram} names {tab} as its pointer table and that cell is "
+                f"{kinds[tab]}, not ROM - a record array is reached from "
+                f"Atari's table, not from one of ours"
+            )
+        tab_len = cells[tab][1]
+        if tab_len != count * RECPTR_SIZE:
+            fail(
+                f"{ram} claims {count} records and {tab} is {tab_len} bytes, "
+                f"which is {tab_len / RECPTR_SIZE:g} pointers"
+            )
+
+
+def check_closure():
+    """That no struct mirroring Atari's layout was left out of the table.
+
+    WHAT THIS IS FOR. Every other check here reads a row and tests it,
+    so the one thing none of them can see is a row that was never
+    written: discover a record type, add the struct, forget the binding,
+    and the build is as green as if you had added it. That is the same
+    hole UNTAGGED_OK left in make audit, and it is the reason a map that
+    checks itself is not the same as a map that is complete.
+
+    THE TRIGGER IS THE SIZE ASSERT, not the struct definition, and the
+    distinction is what keeps this honest. A struct carrying
+    `SIS_CT_ASSERT(sizeof(struct x) == $42)` is claiming that ATARI'S
+    data dictates its size - the number came off the ROM. A struct we
+    invented for the port has no such number to assert, so it is not
+    making the claim and is not asked to account for itself.
+
+    NAME THE EDIT THAT MAKES IT FAIL: add a struct with a size assert to
+    any src/*.h, and this fires until the struct either gets a RECORDS
+    row or gets a NO_ROW reason.
+    """
+    import re
+
+    bound = {struct for _, _, struct, _, _, _ in RECORDS}
+    pattern = re.compile(r"sizeof\(struct (sis_\w+)\)\s*==\s*(0x[0-9A-Fa-f]+|\d+)")
+    found = {}
+    for fn in sorted(os.listdir(SRC)):
+        if not fn.endswith(".h"):
+            continue
+        with open(os.path.join(SRC, fn), encoding="utf-8") as fh:
+            for n, line in enumerate(fh, 1):
+                m = pattern.search(line)
+                if m:
+                    found.setdefault(m.group(1), (fn, n, int(m.group(2), 0)))
+    overlap = (set(NO_ROW) | set(UNBOUND)) & bound
+    if overlap:
+        fail(
+            f"{', '.join(sorted(overlap))} has a RECORDS row AND an excuse "
+            f"- one of the two is stale, and together they say nothing"
+        )
+    both = set(NO_ROW) & set(UNBOUND)
+    if both:
+        fail(
+            f"{', '.join(sorted(both))} is in NO_ROW and UNBOUND at once, "
+            f"so it is permanently exempt and unfinished at the same time"
+        )
+    for struct, (fn, line, size) in sorted(found.items()):
+        if struct not in bound and struct not in NO_ROW and struct not in UNBOUND:
+            fail(
+                f"src/{fn}:{line} asserts sizeof(struct {struct}) == "
+                f"${size:X}, so it mirrors Atari's layout, and nothing "
+                f"binds it to a cell. Give it a RECORDS row, or say why it "
+                f"cannot have one: NO_ROW if that is permanent, UNBOUND "
+                f"with the missing fact if it is not"
+            )
+    # An excuse for a struct that no longer exists is worse than no
+    # excuse: it reads as a considered decision about live code.
+    for struct in sorted(set(NO_ROW) | set(UNBOUND)):
+        if struct not in found:
+            fail(
+                f"{struct} is excused from a row and no src/*.h asserts a "
+                f"size for it - the struct went away and its excuse "
+                f"outlived it"
+            )
+    return len(UNBOUND)
+
+
+def check_legacy_counts():
+    """That the bridge to records.h's hand-written counts is still whole.
+
+    Its own function rather than a tail of check_closure, because the
+    two answer different questions - that one asks whether every struct
+    is accounted for, this one whether the older spelling of a count
+    still exists to be bridged - and a linter counting branches is a
+    reasonable place to be told so.
+
+    NAME THE EDIT THAT MAKES IT FAIL: migrate a call site, delete the
+    hand-written #define, and leave the LEGACY_COUNTS entry behind. The
+    emitted assert would then compare against a name the preprocessor
+    reads as 0, which fails in generated C with no hint of why; this
+    catches it where the message can say what happened.
+    """
+    import re
+
+    rows = {ram for _, ram, _, _, _, _ in RECORDS}
+    defines = set()
+    with open(os.path.join(SRC, "records.h"), encoding="utf-8") as fh:
+        for line in fh:
+            m = re.match(r"#define\s+(SIS_\w+_COUNT)\b", line)
+            if m:
+                defines.add(m.group(1))
+    for ram, macro in sorted(LEGACY_COUNTS.items()):
+        if ram not in rows:
+            fail(f"LEGACY_COUNTS bridges {macro} to {ram}, which has no RECORDS row")
+        if macro not in defines:
+            fail(
+                f"LEGACY_COUNTS bridges {macro}, which src/records.h no "
+                f"longer defines - the call sites were migrated and the "
+                f"bridge outlived them, so drop the entry"
+            )
+
+
 def wrap(note, prefix):
     """The note as comment lines, wrapped near 70 columns."""
     out = []
@@ -2643,24 +3064,57 @@ def emit_header(path):
         fh.write("\n".join(lines) + "\n")
 
 
+def rom_symbol(name):
+    """A ROM cell's linker symbol: Atari's address, in Atari's namespace.
+
+    `sis_` is OUR prefix, and a ROM cell is not ours - it names a table
+    in the GENUINE cartridge, at the address Atari put it. Emitting the
+    map's own spelling would collide the moment tools/romdata.py writes
+    a typed copy of the same table under the same name, which
+    sis_respawntab ALREADY does: the cell is Atari's $1EF1A and the C
+    array is our relocated copy, and a linker cannot hold both.
+
+    So the symbol says whose address it is. sis_sinetab resolves as
+    atari_sinetab, our own objects keep sis_, and a Phosphor trace of
+    the genuine board names the two apart without being told.
+    """
+    if not name.startswith("sis_"):
+        fail(
+            f"{name} is a ROM cell whose name does not begin with sis_, so "
+            f"there is no atari_ spelling for it - see rom_symbol"
+        )
+    return "atari_" + name[len("sis_") :]
+
+
 def emit_ld(path):
     lines = [
         "/* GENERATED by tools/memmap.py. Do not edit.",
         " *",
         " * Absolute symbols: an address, allocating nothing, which is the",
-        " * idiom sys1.ld already uses for _stack_top. INCLUDE this from a",
-        " * linker script rather than restating the addresses - two scripts",
-        " * each spelling $40065A is what this file exists to prevent.",
+        " * idiom rom3.ld already uses for its own bounds. INCLUDE this",
+        " * from a linker script rather than restating the addresses - two",
+        " * scripts each spelling $40065A is what this file exists to",
+        " * prevent.",
+        " *",
+        " * EVERY KIND IS HERE, ROM included. A ROM cell allocates nothing",
+        " * and cannot move an image; what the symbol buys is the same",
+        " * thing the BIOS block below buys, which is that the ELF's",
+        " * symbol table can name the address. Loaded with --elf against",
+        " * the genuine board, an operand reading $1EDA2 resolves as",
+        " * atari_sinetab instead of a bare number. ROM cells were held",
+        " * back while the cartridge build relocated the data runs, where",
+        " * Atari's address would have been a lie about our own image;",
+        " * f07d5be removed that build, and rom3.ld targets the genuine",
+        " * cartridge, where the address is simply true.",
         " */",
     ]
     for name, cell_addr, cell_len, kind, _ in CELLS:
-        if kind == ROM:
-            continue
-        lines.append(f"{name} = 0x{cell_addr:06X};  /* {kind} */")
+        sym = rom_symbol(name) if kind == ROM else name
+        lines.append(f"{sym} = 0x{cell_addr:06X};  /* {kind} */")
         # The byte after, so a script can take a BOUND from the map
-        # rather than spelling one: sys1.ld's stack top is exactly the
-        # end of sis_work_free.
-        lines.append(f"{name}_end = 0x{cell_addr + cell_len:06X};")
+        # rather than spelling one: rom3.ld's .bss bound is exactly the
+        # end of sis_work_free, and a ROM cell's _end is its extent.
+        lines.append(f"{sym}_end = 0x{cell_addr + cell_len:06X};")
     lines.extend(
         [
             "",
@@ -2688,6 +3142,117 @@ def emit_ld(path):
         lines.append(f"{name} = 0x{addr:06X};  /* -> ${target:04X} */")
     for name, addr, _ in BIOS_ROM:
         lines.append(f"{name} = 0x{addr:06X};")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+def emit_recmap(path):
+    """The RECORDS table, as C for src/records.h to include at its foot.
+
+    WHY THE FOOT OF THAT HEADER. The one claim a row makes that this
+    script cannot settle is the stride: it has the cell's length and the
+    count, so it knows what sizeof OUGHT to be, and only the compiler
+    knows what the struct actually is. Included where every record
+    struct is already defined and memmap.h's macros are already in
+    scope, so the assert needs nothing of its own - and records.h has 20
+    includers, so it is compiled by every host test and every ROM3
+    object rather than sitting somewhere opt-in.
+
+    NAME THE EDIT THAT MAKES IT FAIL, because that is the whole bar: add
+    a field to a record struct and the sizeof assert here fires while
+    the stride stays what the map says; change a map cell's length and
+    check_records fires on the stride before this file is written; get
+    the count wrong and the pointer-table check fires too, which is what
+    says WHICH of the two moved.
+    """
+    lines = [
+        "/* GENERATED by tools/memmap.py. Do not edit.",
+        " *",
+        " * The RECORDS table in that script, as the checks only a",
+        " * compiler can run. #included at the foot of src/records.h.",
+        " *",
+        " * Each row binds an array in Atari's RAM, the table in Atari's",
+        " * ROM that reaches it, and the struct in our source that",
+        " * describes one of its records. The count and the cell length",
+        " * come from the map, the stride from the struct below it, and",
+        " * the pointer table's extent from our reading of the code that",
+        " * walks it - so no two of them can drift apart without a build",
+        " * saying so.",
+        " *",
+        " * THESE ARE ALL OUR OWN READINGS. The map is an interpretation",
+        " * of Atari's code and data, so what an assert below proves is",
+        " * that our interpretation agrees with itself, never that it is",
+        " * right. Checking it against a running machine is the rhai",
+        " * differentials' job, not this file's.",
+        " *",
+        " * THE TYPE TAG IN EACH COMMENT IS PROSE. Nothing compares it",
+        " * against the dispatch that reads it, so a wrong tag builds",
+        " * green; read it as a pointer into docs/record-format.md and",
+        " * not as something this file established.",
+        " */",
+        "",
+        "/* SELF-CONTAINED ON PURPOSE, and the guard below is what makes",
+        " * the circle legal. The host test rules link $^, so every",
+        " * header prerequisite the generated .d records lands on the",
+        " * command line, and cc compiles a listed .h as a translation",
+        " * unit of its own. A bare fragment fails there with",
+        " * \"expected declaration specifiers before 'sizeof'\", because",
+        " * SIS_CT_ASSERT and every struct it names come from records.h.",
+        " *",
+        " * Including records.h back makes it stand alone. The guard is",
+        " * set BEFORE that include, so records.h's own foot include of",
+        " * this file is skipped and the asserts are emitted exactly",
+        " * once whichever file the compiler was handed.",
+        " *",
+        " * The path is relative because build/ is not on the quoted",
+        " * include path for the m68k leg - only -Ibuild is passed, and",
+        " * the sources under src find records.h by sitting next to it.",
+        " * atari-assets/romdata_respawn.h is generated under the same",
+        " * constraint and reaches records.h the same way. */",
+        "#ifndef SISYPHUS_RECMAP_H",
+        "#define SISYPHUS_RECMAP_H",
+        "",
+        '#include "../src/records.h"',
+        "",
+    ]
+    cells = {name: (addr, length) for name, addr, length, _, _ in CELLS}
+    for tag, ram, struct, count, tab, note in RECORDS:
+        addr, length = cells[ram]
+        stride = length // count
+        head = f"${addr:06X}, {count} x ${stride:X}"
+        head += f", type ${tag:02X}" if tag is not None else ", no type tag"
+        head += f", from {tab}" if tab else ", no pointer table"
+        lines.append(f"/* {ram} -> struct {struct}: {head}.")
+        lines.extend(wrap(note, " * "))
+        lines.append(" */")
+        up = ram.upper()
+        lines.append(f"#define {up}_COUNT {count}")
+        lines.append(f"#define {up}_STRIDE {stride}")
+        # NO _TYPE MACRO. The tag is in the comment above, where it is
+        # honestly prose: nothing here compares it against the dispatch
+        # that reads it, so a wrong tag builds green. It also has no
+        # user, and the map's rule is that a name with no user is worse
+        # than no name, because it reads as done. It stays a note until
+        # something either uses it or checks it.
+        # ONE ASSERT PER ROW, and only this one. A second comparing
+        # COUNT * STRIDE against the cell's _LEN reads like a check and
+        # cannot fail: STRIDE is _LEN // COUNT a few lines up, so the
+        # product is _LEN by construction once check_records has passed
+        # the divisibility test. It was written, generated, and deleted
+        # on sight - see AGENTS.md, "Every check must be able to fail".
+        # This one compares the compiler's struct against the map's
+        # arithmetic, which are two authorities and two files.
+        lines.append(f"SIS_CT_ASSERT(sizeof(struct {struct}) == {up}_STRIDE);")
+        legacy = LEGACY_COUNTS.get(ram)
+        if legacy:
+            lines.append(
+                f"/* {legacy} is the hand-written spelling in records.h, which"
+            )
+            lines.append(" * call sites still use. Bridged so neither number can move")
+            lines.append(" * alone - see LEGACY_COUNTS in tools/memmap.py. */")
+            lines.append(f"SIS_CT_ASSERT({legacy} == {up}_COUNT);")
+        lines.append("")
+    lines.append("#endif /* SISYPHUS_RECMAP_H */")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -2870,8 +3435,19 @@ def main():
     check()
     check_passes()
     check_bios()
+    check_records()
+    check_closure()
+    check_legacy_counts()
     os.makedirs(args.outdir, exist_ok=True)
     emit_header(os.path.join(args.outdir, "memmap.h"))
+    # .h RATHER THAN .inc, and not as a matter of taste. The oracle
+    # harnesses link with `$(HOST_CC) -o $@ $^`, and the generated .d
+    # lists whatever records.h includes, so this file lands on that
+    # command line. GCC passes a .h through harmlessly - memmap.h has
+    # ridden those same lines for as long as they have existed - and
+    # hands an unrecognized extension to ld, which reads it as a linker
+    # script and dies on the first brace.
+    emit_recmap(os.path.join(args.outdir, "recmap.h"))
     emit_ld(os.path.join(args.outdir, "memmap.ld"))
     emit_assert(os.path.join(args.outdir, "memmap_assert.ld"))
     emit_c(os.path.join(args.outdir, "memmap.c"))
@@ -2890,6 +3466,14 @@ def main():
         f"memmap: {len(CELLS)} cells ({tally}), {len(PASSES)} pass entries "
         f"with {len(fixups())} fixups, {len(BIOS_SLOTS)} BIOS slots and "
         f"{len(BIOS_ROM)} BIOS routines"
+    )
+    # THE DEFERRED COUNT, PRINTED EVERY RUN. The closure check makes
+    # forgetting a row loud, and this is what keeps DEFERRING one from
+    # being quiet: a number that does not move is the only outward sign
+    # that the UNBOUND list has stopped being worked.
+    print(
+        f"memmap: {len(RECORDS)} bound, {len(UNBOUND)} structs still "
+        f"unbound, {len(NO_ROW)} permanently exempt"
     )
     return 0
 

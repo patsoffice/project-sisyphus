@@ -362,7 +362,7 @@ game supplies passes.
 ### ELF symbols: naming both machines
 
 Phosphor's `--elf` makes a trace readable instead of a list of bare
-PCs. Our build gets this for free from `build/game.elf`, so every
+PCs. Our build gets this for free from `build/rom3.elf`, so every
 tool prints `$0102CF36 <sis_1464a>`, and a script can use a symbol
 *as an address*:
 
@@ -377,6 +377,18 @@ all 340 inventoried routines into a symbols-only ELF, one absolute
 symbol each. It reads no ROM image and carries no Atari bytes - it
 is the name list the repo already keeps.
 
+**Data addresses are named too, in a namespace of their own.**
+`tools/memmap.py` emits every cell in the map as an absolute symbol,
+and a ROM cell is spelled `atari_` where ours keep `sis_`: the map's
+`sis_sinetab` at `$1EDA2` resolves as `atari_sinetab`. The prefix is
+the whole point, because the two can be the same table. Our typed
+copy of the respawn lists is `sis_respawntab` and Atari's original
+is `atari_respawntab` at `$1EF1A`; under one spelling a linker
+cannot hold both, and a trace cannot tell you which one a read
+touched. An absolute symbol allocates nothing, so none of this can
+move an image - `rom3.bin` is byte-identical across the commit that
+added all 62.
+
 With both, the two machines are comparable by name:
 
 ```sh
@@ -384,14 +396,16 @@ With both, the two machines are comparable by name:
 phosphor-script run <script> --machine marblemadness $MAME_ROMS \
     --elf build/marble.elf          # FUN_0001464a, FUN_0001101e, ...
 
-# ours
+# ours, substituted into the genuine cartridge
 phosphor-script run <script> --machine marblemadness \
-    --no-verify build/romset --elf build/game.elf   # sis_1464a, ...
+    --no-verify build/romset-mod --elf build/rom3.elf   # sis_1464a, ...
 ```
 
-`--no-verify` is required for our set and only for ours: the eight
-program chips are ours, so their CRCs are deliberately not the
-driver's. Everything else in the set still verifies.
+`--no-verify` is required for our sets and only for ours: both
+`romset-mod` and `romset-stock` carry our four ROM3 chips, whose
+CRCs are deliberately not the driver's, and `romset-mod` carries the
+redirected call operands besides. Everything else in them verifies,
+and the gates check that with `make check-roms` first.
 
 Two ELFs still do not make the two machines comparable, because the
 names do not line up. The ROM's routines are `FUN_` tags at ROM

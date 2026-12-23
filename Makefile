@@ -437,6 +437,22 @@ check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp $(BUILD)/dump_oracle
 PHOSPHOR_SCRIPT ?= phosphor-script
 MAME_ROMS ?=
 
+# SAY WHAT IS MISSING. MAME_ROMS defaults to empty, and every consumer
+# used to pass it through unchecked, so forgetting it reached the tool
+# as a bare `--mame-roms` and came back as "argument --mame-roms:
+# expected one argument" - accurate, and no help at all in working out
+# that a variable was unset or what to set it to.
+#
+# Used by the recipes that hand the value to tools/cartrom.py. The
+# phosphor targets take it as a positional and fail with their own
+# message, so they are left alone rather than given a second one.
+define need_roms
+@test -n "$(MAME_ROMS)" || { \
+	echo "This target reads a real ROM set and needs a directory:" >&2; \
+	echo "    make $(MAKECMDGOALS) MAME_ROMS=<romdir>" >&2; \
+	exit 1; }
+endef
+
 PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_caba diff_scroll diff_collide_leaves diff_cd00 diff_bc88 \
 	s2n_attract s2n_coined s2n_movement diff_15bd0 boot_ram \
@@ -618,12 +634,14 @@ $(CART_MOD): tools/substitute.py tools/rom_functions.txt \
 
 $(ROMSET_STOCK): $(CART_STOCK) $(ROM3_BIN) tools/cartrom.py tools/roms.py \
                  $(MAKEDEPS)
+	$(need_roms)
 	mkdir -p $(BUILD)/romset-stock
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
 		--program $(CART_STOCK) --rom3 $(ROM3_BIN)
 
 $(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py \
                $(MAKEDEPS)
+	$(need_roms)
 	mkdir -p $(BUILD)/romset-mod
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
 		--program $(CART_MOD) --rom3 $(ROM3_BIN)
@@ -832,6 +850,7 @@ check-cycles-planted: $(ROM3_ELF) $(ROMSET_STOCK)
 # against the ROM3 window.
 .PHONY: check-roms
 check-roms:
+	$(need_roms)
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --check-only
 
 # Which work-RAM cells are named by more than one context, and under
