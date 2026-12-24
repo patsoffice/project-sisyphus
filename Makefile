@@ -205,6 +205,7 @@ all: rom3
 # have.
 ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_partoffs.h \
+              $(ATARI_ASSETS)/romdata_height.h \
               $(BUILD)/romdata_sine.h
 
 # A GROUPED TARGET (`&:`), AND IT HAS TO BE. One run of the script
@@ -413,7 +414,8 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 $(BUILD)/test_setup: tests/test_setup.c src/setup.c | $(BUILD)
 	$(call hostlink)
 
-$(BUILD)/test_heightfield: tests/test_heightfield.c src/heightfield.c | $(BUILD)
+$(BUILD)/test_heightfield: tests/test_heightfield.c src/heightfield.c \
+                           src/romdata.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c src/setup.c src/spawn.c src/scriptdata.c \
@@ -918,9 +920,16 @@ check-cycles: $(CYCLE_LOGS)
 # slow one, and a broken measurement that prints a number is worse than
 # none. The ratios themselves are still information, not a threshold.
 .PHONY: check-cycles-planted
+# ONLY NARROWS IT TO ONE ROW, which matters more here than it looks:
+# this gate is a single process that replays the movie to each distinct
+# warmup frame, so the whole table costs about 50 seconds whatever is
+# being worked on. The script has read params.only since it was written;
+# only this recipe never passed it, so `ONLY=1CABA` was accepted and
+# silently ignored. The script fails on a name no row carries.
 check-cycles-planted: $(ROM3_ELF) $(ROMSET_STOCK)
 	phosphor-script run tests/phosphor/cycles_planted.rhai \
-		--machine marblemadness $(MAME_ROMS)
+		--machine marblemadness $(MAME_ROMS) \
+		$(if $(ONLY),--define only=$(ONLY))
 
 # The only gate that trusts a user-supplied ROM dir: verify the
 # set matches the MAME driver before any gate builds on it. Phony

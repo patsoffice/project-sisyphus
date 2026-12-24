@@ -145,6 +145,21 @@ let rows = [
         "from": 370,
     },
     #{
+        // $1CABA, the height walker. Planted for the same reason as the
+        // quantize: $1BAB2 is substituted and reaches it as a C call,
+        // so the shim sees only the ROM's other caller, $1CC92.
+        //
+        // NO ARM. Its four corners each take one of five arms, and
+        // which one is a property of the terrain under the marble at
+        // the snapshot frame rather than of a state gate. There is no
+        // byte to poke that makes it do more work; what a snapshot can
+        // get wrong here is being OUT OF THE LEVEL, and frame 370 is
+        // not - the gate's own cost proves the body runs, since an
+        // early return could not reach four figures.
+        "name": "1CABA", "at": 0x1CABA, "shim": "rom3_1caba",
+        "from": 370,
+    },
+    #{
         // The level 5 record walk. Level 5 runs frames 9020 to 13310,
         // measured off the level word, and the first call after a 9040
         // warmup is at frame 9332 - sparse, which is its own reason
@@ -492,6 +507,28 @@ let rows = [
 let ONLY = "";
 try { if params.only != () { ONLY = "" + params.only; } } catch { ONLY = ""; }
 if ONLY != "" { print("cycles_planted: ONLY " + ONLY); }
+
+/* AN ONLY THAT NAMES NO ROW MUST FAIL, and until this was here it did
+ * not: the filters below `continue` past every row, the summary prints
+ * "0 routine(s), 0 findings" and the gate exits clean. That is the same
+ * hazard ab_summary.py's --expect closed for check-sub and
+ * check-cycles, reached a different way, because this gate is one
+ * process over the whole table rather than one process per routine.
+ *
+ * The check is against the TABLE, not against what ran. A row whose
+ * shim is absent from the current image is reported as absent and is
+ * not a typo, so matching the name here and failing only when nothing
+ * matches keeps those two apart.
+ *
+ * NAME THE EDIT: `make check-cycles-planted ONLY=nosuchrow` fails here
+ * and passed before. */
+if ONLY != "" {
+    let found = false;
+    for r in rows { if r.name.to_upper() == ONLY.to_upper() { found = true; } }
+    if !found {
+        throw "cycles_planted: ONLY " + ONLY + " names no row in the table";
+    }
+}
 
 fn belong(v) {
     [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]

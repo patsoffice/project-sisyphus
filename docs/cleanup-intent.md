@@ -343,6 +343,58 @@ compiling the same file both ways: 107 against 106. The 28-cycle
 difference that prompted the search was prologue, in a row that was
 measuring an early return, which is the section above.
 
+## Readable first, and let the compiler optimize
+
+The port is meant to read like the C the ROM came from. When a routine
+measures slow, the first move is a compiler flag, not a rewrite:
+reaching for the shape of the object code gives up the whole point of
+the exercise to buy something the compiler usually buys for free.
+
+So the order is: write it the way a person would read it, measure, and
+if it is slow try `-O2` on that function. Only if the compiler cannot or
+will not do it is hand-optimizing on the table. "Cannot or will not" is
+a measurement, not a guess.
+
+`$1CABA` is the case that taught this, over six wrong guesses and three
+right ones, and the order they came in is the lesson.
+
+The first draft measured 1.43x. The routine has four arms that each
+write four corners and the ROM writes all of them unrolled, so loop
+overhead looked like the obvious cost: a variable `0x1000 << k` per
+corner where Atari has `btst #12` through `#15`. Hand unrolling both
+arms made it **worse**, 1.52x. So did `-O2` at that point, 1.52x. So did
+flattening the `[2][22]` shift tables to match Atari's single
+`addi.w #$16`, 1.48x, because GCC turns that conditional add back into
+`mulu.w #22`. Holding the table bases in locals: 1.44x. Every one of the
+six was a story about the listing that the listing did not tell.
+
+What actually worked, in order:
+
+- **Reading `old-ports/` first.** The previous transcription already
+  reached `sis_refs`, the step table and the two shift tables through
+  advancing cursors and one shared base, which is what the ROM does.
+  Converting to cursors took 1.43x to 1.26x in one change - 404 cycles,
+  more than every other change combined. AGENTS.md says to read that
+  directory first rather than last; this is what that is worth.
+- **`-O2`, re-asked.** It lost before the restructure and won after,
+  2893 to 2833, for the same reason `old-ports` records for
+  `sis_rscroll` winning and `sis_rbab2` losing. A flag that lost once
+  has not lost forever; the structure it was judging changed.
+- **Finding out which arm runs.** Planting the call at frame 370 and
+  breaking on each arm's entry showed all four corners taking the same
+  path: one link hop, then the flat arm, never the profile, bit-select
+  or zero arms. Three changes before that had been aimed at arms that
+  never execute, which is why they read as noise. Reordering the
+  dispatch to test the hot case first - one compare where it had been
+  four, against Atari's two - was worth 176 cycles on its own.
+
+The method that falls out of it: read the previous port, measure, find
+out which code actually runs, and only then change something. A cost
+hypothesis checked against the disassembly is better than one checked
+against nothing, but a disassembly does not say which branch is taken -
+the machine does. "This loop must be the problem" survives any number of
+readings and dies to one breakpoint.
+
 ## The discipline around the work
 
 - Targeted tests while iterating, the full gate before a commit. One

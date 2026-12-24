@@ -629,12 +629,48 @@ CELLS = [
     (
         "sis_playfield",
         0xA00000,
-        0x2000,
+        0x3000,
         HARD,
-        "The playfield $12174 clears, 2048 longs. $1CABA uses the base "
-        "as the window a screen offset is added to, which is the only "
-        "reader that wants it as a NUMBER rather than a destination. "
-        "Board-fixed; nothing can move it.",
+        "The playfield. The painter writes level data here through the "
+        "$1EB3A row table ($1A618) and $1CABA reads it back through the "
+        "SAME table, so the terrain store and the display buffer are "
+        "one thing: the walker asks what tile is painted at a position "
+        "rather than keeping a second copy. Packed TEN BITS PER CELL, "
+        "which the offset and shift tables settle - the field's bit "
+        "position relative to a row base is (offset - 2) x 8 + 21 - "
+        "shift, which comes out 0, 10, 20, 30 across the columns.\n"
+        "THE LENGTH IS THE GAP TO MOTION-OBJECT RAM, NOT $12174's "
+        "CLEAR, and the difference was a bug in this note. The clear "
+        "covers 2048 longs, $2000, and that was the length here; but "
+        "the attract level's header carries rows = $A0 at +$18, so "
+        "$1CABA indexes row base 79 and touches $2805, and $A027C0 "
+        "reads as ordinary mapped RAM. What gets CLEARED is not what "
+        "gets ADDRESSED, and reading the first for the second produced "
+        "a confident 126-row limit on a level with 160.\n"
+        "$A03000 is the neighbor: docs/decomp-inventory.md puts "
+        "motion-object RAM at $A03000-$A03EFF, confirmed live and by "
+        "the BIOS $31D0 clear. $4E + $80 x pair + $37 < $3000 holds to "
+        "pair 94, so a level of up to 190 rows stays inside this cell "
+        "and the attract level's 160 is well within it. Board-fixed; "
+        "nothing can move it.",
+    ),
+    (
+        "sis_mobram",
+        0xA03000,
+        0xF00,
+        HARD,
+        "Motion-object RAM, 1920 entries of a word. NOTHING WE HAVE "
+        "PORTED TOUCHES IT and it is here for its BOUNDARY: "
+        "sis_playfield above runs up to exactly this address, and "
+        "without a cell here that extent rested on a doc rather than "
+        "on the overlap check. Now widening either one fails the "
+        "build.\n"
+        "THE EXTENT HAS TWO WITNESSES, both in "
+        "docs/decomp-inventory.md. The BIOS $31D0 block clear in "
+        "$28580 zeroes $A03000-$A03EFF, and $28C7E re-clears the same "
+        "span word by word, looping p to $77F with a store to "
+        "$A03000 + p*2 - whose last byte is $A03000 + $77F*2 + 1, this "
+        "length exactly. Board-fixed.",
     ),
     (
         "sis_planter_gate",
@@ -3099,6 +3135,47 @@ CELL_VARS = {
     # The map's note records that the cell was modeled as a byte and
     # that the ports were right only by spelling the width at each use.
     "sis_slope": ("u16",),
+    # The height walker's own cells. THE GRID IS THE OUTPUT and the one
+    # with a shape: four corners for each tile of the 2x2 neighborhood,
+    # written a corner at a time in the order 0, 2, 1, 3 because the
+    # output step in sis_gridstep walks it that way.
+    # 2 tiles by 2 tiles by 4 corners, written from the GEOMETRY so the
+    # assert compares it against the map's 32, which came off $1A642
+    # naming $401C48 and subtracting the base.
+    "sis_heightgrid": ("arr", "int16_t", "2 * 2 * 4"),
+    # SIGNED: $1CBE2 and $1CC36 add a reference word to a height that
+    # $1CBDE has already biased by -$40, and $1CC32's arm can leave the
+    # sum either side of zero.
+    # 160, the count the map's note says was MEASURED off $18FD0's
+    # stream for the attract level rather than proven. The assert ties
+    # it to that measurement; a level that expands further moves both.
+    "sis_refs": ("arr", "int16_t", "160"),
+    # The link table the walker chases a terrain word through. Unsigned:
+    # the words are compared against $800 and $1000 as magnitudes, and
+    # an entry is an index back into this same table.
+    # 257 words. THE LENGTH IS A GAP, not an extent: the map says so,
+    # and $1CBC4's $7FE mask would reach far past it. The reader's own
+    # index is what stays small.
+    "sis_rlinks": ("arr", "uint16_t", "257"),
+    # PLAYFIELD RAM, and a word array because that is how it is
+    # addressed. $1CABA is the one reader that wants the base as a
+    # NUMBER, adding a screen offset to it and pulling a packed field
+    # out; everything else writes it as a destination.
+    # Words to motion-object RAM at $A03000, which is where the cell
+    # stops. Written as the gap so the assert compares it against the
+    # row's own length rather than restating it.
+    "sis_playfield": ("arr", "uint16_t", "0x3000 / 2"),
+    # TWO POINTERS, which is what the cell is: $1A470 writes the first
+    # entry's address and the last's, and $1ABD4 binary-searches
+    # between them. The height walker reads only [0], as the base of
+    # the terrain word table it indexes.
+    #
+    # A LITERAL 2 AND NOT A COUNT MACRO. A count from the cell length
+    # would divide 8 by sizeof(pointer), which is 4 on the 68010 and 8
+    # on the host this also compiles for; the pair is two either way,
+    # and a pointer cell is already exempt from the size assert for
+    # exactly that reason.
+    "sis_tsearch_bounds": ("arr", "const uint16_t *", "2"),
 }
 
 
@@ -3161,7 +3238,12 @@ def emit_cell_vars(lines):
             # records to fill it or more than fit, and this catches both
             # directions where a modulo on the length alone caught only
             # a ragged remainder.
-            if len(spec) > CELL_VAR_COUNT_IDX:
+            # AN ARRAY OF POINTERS CANNOT MAKE THIS CLAIM, for the same
+            # reason a scalar pointer is exempt below: the element is 4
+            # bytes on the 68010 and 8 on the host this also builds for,
+            # so the one cell length cannot equal both. The count is the
+            # fact worth keeping there and it is written as a literal.
+            if len(spec) > CELL_VAR_COUNT_IDX and not spec[1].endswith("*"):
                 lines.append(
                     f"SIS_CT_ASSERT({spec[CELL_VAR_COUNT_IDX]} * sizeof({spec[1]})"
                     f" == {cell.upper()}_LEN);"
@@ -3255,6 +3337,28 @@ ROMDATA = [
         "and slots.c index sis_sine.",
     ),
     ("sis_interptab", "int16_t", 25, "The 25 words $1C61E interpolates between."),
+    (
+        "sis_rwindow",
+        "uint16_t",
+        119,
+        "Screen offsets the height walker adds to the playfield base, "
+        "one per ROW PAIR: $1CB3C indexes by the diagonal row's low "
+        "byte with bit 0 cleared, so the word index is the row halved. "
+        "PORTED as sis_pf_rowbase. The count is the cell length halved "
+        "and the cell length is the GAP to sis_difftab, not a measured "
+        "extent, so this says how much is transcribed and not where "
+        "Atari's table ends. The reader bounds its index on the level's "
+        "row count, which is the real limit.",
+    ),
+    (
+        "sis_rbias",
+        "int16_t",
+        32,
+        "The corner bias, indexed by six bits of a terrain word. SIGNED, "
+        "because $1CBF4 negates it before adding. PORTED as "
+        "sis_cornerbias, where $1000 keeps its meaning as the sentinel "
+        "for no bias rather than a bias of $1000.",
+    ),
     (
         "sis_ringoffs",
         "int8_t",
@@ -3391,6 +3495,12 @@ ROMDATA_WIDTH = {
 PORTED_ROMDATA = {
     "sis_sinetab": ("sis_sine", "computed"),
     "sis_ringoffs": ("sis_partoffs", "transcribed"),
+    # The height walker's two FLAT tables. Its other three are shaped
+    # [2][N] by the screen's two-row period, which is new information
+    # rather than a count this map already holds, so those are declared
+    # in src/romdata.h and tied back there by a size assert.
+    "sis_rwindow": ("sis_pf_rowbase", "transcribed"),
+    "sis_rbias": ("sis_cornerbias", "transcribed"),
 }
 
 # STRUCTS THAT MIRROR ATARI'S LAYOUT AND STILL HAVE NO ROW, each with
@@ -3844,7 +3954,13 @@ def emit_header(path):
         )
         lines.extend(wrap(note, " * "))
         lines.append(" */")
-        if kind == RAM and name in CELL_VARS:
+        # NOT GATED ON RAM. A cell reaches CELL_VARS only by being put
+        # there, and the one HARD cell that is, sis_playfield, is
+        # ORDINARY RAM that happens to sit in the hardware region: the
+        # painter writes level data into it and $1CABA reads it back.
+        # "A HARD cell is not storage" is true of a register and false
+        # of a frame buffer, so the test is membership, not region.
+        if name in CELL_VARS:
             lines.append(f"/* {name} IS A TYPED VARIABLE, declared in recmap.h.")
             lines.append(" * Not bytes here: declaring it both ways would be the")
             lines.append(" * host/cartridge split CELL_VARS exists to close, so the")
@@ -4244,10 +4360,12 @@ def emit_c(path):
         " * a different place - the link would take whichever it saw first",
         " * and the port would write to a cell no board has.",
         " *",
-        " * RAM cells only, matching the header: a HARD cell has no symbol",
-        " * to define, because nothing can allocate the cartridge entry or",
-        " * the watchdog and a host build pretending otherwise would hand",
-        " * the port a name pointing at neither.",
+        " * RAM cells and the typed ones, matching the header: a HARD cell",
+        " * normally has no symbol to define, because nothing can allocate",
+        " * the cartridge entry or the watchdog and a host build pretending",
+        " * otherwise would hand the port a name pointing at neither. A",
+        " * HARD cell that is RAM, like the playfield, is the exception and",
+        " * gets storage, because a test has to be able to write it.",
         " */",
         '#include "memmap.h"',
         "",
@@ -4272,7 +4390,12 @@ def emit_c(path):
         "",
     ]
     for name, _, length, kind, _ in CELLS:
-        if kind != RAM:
+        # A TYPED CELL GETS HOST STORAGE WHATEVER ITS REGION, for the
+        # reason at the header's matching gate: sis_playfield is HARD and
+        # is still ordinary RAM a test must be able to write. Everything
+        # else stays RAM-only, there being no host object that could
+        # stand in for the watchdog.
+        if kind != RAM and name not in CELL_VARS:
             continue
         # A CELL_VARS CELL GETS ITS STORAGE WITH ITS TYPE, not as bytes.
         # This is the host half of the split: a byte array here plus a

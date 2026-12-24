@@ -16,11 +16,11 @@
  * way: the ABI's callee-saved set, d2-d7/a2-a6, is a superset of what
  * the ROM's own routines keep.
  *
- * THREE SHIMS. The 111 that were here moved to old-ports/rom3.c with
+ * FOUR SHIMS. The 111 that were here moved to old-ports/rom3.c with
  * the routines they entered, because a shim is per-routine content and
- * belongs with its routine. $259B4 was written back first, then $1BAB2
- * and $1BB50, and everything the ROM does not substitute still runs
- * Atari's own code.
+ * belongs with its routine. $259B4 was written back first, then the
+ * height field's $1BAB2, $1BB50 and $1CABA, and everything the ROM does
+ * not substitute still runs Atari's own code.
  *
  * A RETURNING ROUTINE brings three things: the routine itself in src/,
  * its shim here, and its row in the oracle table. It is written from
@@ -96,4 +96,13 @@ void rom3_1bb50(void);
 __attribute__((section(".rom3_shim"))) void rom3_1bb50(void)
 {
     sis_quantize();
+}
+
+/* $1CABA: the height walker. Empty for the same reason again - its
+ * callers, $1BAFC and $1CC92, both `jsr` with nothing pushed. */
+void rom3_1caba(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1caba(void)
+{
+    sis_refill_grid();
 }

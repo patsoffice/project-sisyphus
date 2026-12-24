@@ -26,6 +26,11 @@
  * byte order arises. */
 #include "../atari-assets/romdata_partoffs.h"
 
+/* The height walker's five tables: two step arms, the playfield offset
+ * and shift pair, the row bases and the corner bias. Atari's data, so
+ * atari-assets/ again. */
+#include "../atari-assets/romdata_height.h"
+
 /* The trig table, computed rather than copied: see src/romdata.h. Same
  * .h-not-.c reasoning as above, and it includes romdata.h itself so it
  * stands alone on a host link line.

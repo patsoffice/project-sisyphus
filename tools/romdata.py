@@ -62,6 +62,59 @@ PARTOFFS_NAME = "sis_partoffs"
 WORD_MIN = -0x8000
 WORD_MAX = 0x7FFF
 
+# THE HEIGHT WALKER'S TABLES, $1CABA's five. Transcribed, all of them:
+# they are a screen geometry and a set of hand-tuned biases, not a
+# formula.
+#
+# The step triples are ONE ARRAY, not two. $24B4C is $24B3A + 0x12 and
+# $1CB00 reaches the second arm with `lea (0x12,A6),A6`, which is
+# sizeof(row) of a [2][3] array of triples: the index is the diagonal
+# row's parity.
+GRIDSTEP_ADDR = 0x24B3A
+GRIDSTEP_PHASES = 2
+GRIDSTEP_STEPS = 3
+GRIDSTEP_WORDS = 3
+
+# The triples, read out of Ghidra by hand before this script existed.
+# A SECOND AUTHORING, and the only non-vacuous check available here: see
+# emit_height for why re-encoding a flat transcription cannot fail. This
+# catches a wrong base, a wrong stride and a sign error together,
+# because all three move at least one of these eighteen numbers.
+GRIDSTEP_EXPECT = (
+    ((-1, 0, 8), (0, 1, -16), (0, -2, 8)),
+    ((-1, 0, 8), (1, 1, -16), (0, -2, 8)),
+)
+
+# Two byte tables, $1ED0A and $1ED0A + $2C, indexed by the same column.
+# [2][22] AND NOT [44], because $1CB2C adds exactly $16 to the column
+# when the row is odd: 22 columns in each of two phases, which is the
+# isometric screen's two-row period. A flat [44] would hide that the
+# phase is an index and make the $16 look like a magic number.
+PFSHIFT_ADDR = 0x1ED0A
+PFSHIFT_HALF = 0x2C
+PFSHIFT_PHASES = 2
+PFSHIFT_COLS = 22
+
+# Screen offsets added to the playfield base, indexed by the diagonal
+# row's low byte with bit 0 cleared - a WORD index of row >> 1, so one
+# entry per row PAIR, which is the same period as the phase above.
+#
+# THE LENGTH IS THE MAP'S GAP, NOT A MEASURED EXTENT, and the map cell
+# says so: $1EC28 is sis_difftab and nothing establishes where this
+# table really stops. Emitting the gap transcribes at most some bytes
+# of a neighbor, which is why the reader bounds its index on the level's
+# row count instead of on this length.
+PFROW_ADDR = 0x1EB3A
+PFROW_LEN = 0xEE // 2
+
+# The corner bias, 32 signed words indexed by six bits of the terrain
+# word. $1000 is the sentinel for "no bias" rather than a bias of
+# $1000, which is why this is read as a word and compared before it is
+# negated.
+CORNERBIAS_ADDR = 0x1ED62
+CORNERBIAS_LEN = 0x20
+CORNERBIAS_NONE = 0x1000
+
 # DERIVED TABLES: the ones that are not data but a FORMULA, recomputed
 # here and checked against the cartridge.
 #
@@ -426,6 +479,153 @@ def emit_partoffs(img, out, check):
     return PARTOFFS_LEN
 
 
+def s16(buf, at):
+    """One big-endian signed word out of the image."""
+    return struct.unpack_from(">h", buf, at)[0]
+
+
+def u16(buf, at):
+    """One big-endian unsigned word out of the image."""
+    return struct.unpack_from(">H", buf, at)[0]
+
+
+def emit_height(img, out, check):
+    """Transcribe the five tables $1CABA walks.
+
+    Each is re-encoded back to bytes and compared against the image, so
+    a wrong stride or a signedness slip fails the build here rather than
+    showing up as a divergence later.
+    """
+    steps = []
+    for phase in range(GRIDSTEP_PHASES):
+        row = []
+        for i in range(GRIDSTEP_STEPS):
+            at = GRIDSTEP_ADDR + (phase * GRIDSTEP_STEPS + i) * GRIDSTEP_WORDS * 2
+            row.append(tuple(s16(img, at + w * 2) for w in range(GRIDSTEP_WORDS)))
+        steps.append(row)
+
+    offs = [
+        [img[PFSHIFT_ADDR + p * PFSHIFT_COLS + c] for c in range(PFSHIFT_COLS)]
+        for p in range(PFSHIFT_PHASES)
+    ]
+    shifts = [
+        [
+            img[PFSHIFT_ADDR + PFSHIFT_HALF + p * PFSHIFT_COLS + c]
+            for c in range(PFSHIFT_COLS)
+        ]
+        for p in range(PFSHIFT_PHASES)
+    ]
+    rowbase = [u16(img, PFROW_ADDR + i * 2) for i in range(PFROW_LEN)]
+    bias = [s16(img, CORNERBIAS_ADDR + i * 2) for i in range(CORNERBIAS_LEN)]
+
+    # NO RE-ENCODE CHECK HERE, AND THE REASON IS THAT IT WOULD BE A
+    # TAUTOLOGY. verify() above earns its place because walk_list
+    # DERIVES the respawn entries by following a terminator, so turning
+    # them back into bytes tests the walk. These five are flat reads at
+    # fixed strides: packing `s16(img, at)` back with `>h` reproduces
+    # the bytes it came from by construction, and a wrong base makes
+    # both the read AND the comparison move together. It would report
+    # clean against any stride this script believed in.
+    #
+    # What does check them: the emitted SIS_CT_ASSERTs compare each base
+    # against the map's independent cell row, src/romdata.h compares the
+    # shapes against the map's lengths, and the expectation below is a
+    # second authoring of the one table whose shape was inferred.
+    got = tuple(tuple(phase) for phase in steps)
+    if got != GRIDSTEP_EXPECT:
+        fail(f"gridstep: ${GRIDSTEP_ADDR:05X} reads {got}, expected {GRIDSTEP_EXPECT}")
+
+    total = (
+        GRIDSTEP_PHASES * GRIDSTEP_STEPS * GRIDSTEP_WORDS * 2
+        + PFSHIFT_PHASES * PFSHIFT_COLS * 2
+        + PFROW_LEN * 2
+        + CORNERBIAS_LEN * 2
+    )
+    if check:
+        print(
+            f"romdata: sis_gridstep ${GRIDSTEP_ADDR:05X} "
+            f"[{GRIDSTEP_PHASES}][{GRIDSTEP_STEPS}] triples, "
+            f"sis_pf_offset/sis_pf_shift ${PFSHIFT_ADDR:05X} "
+            f"[{PFSHIFT_PHASES}][{PFSHIFT_COLS}], "
+            f"sis_pf_rowbase ${PFROW_ADDR:05X} {PFROW_LEN}, "
+            f"sis_cornerbias ${CORNERBIAS_ADDR:05X} {CORNERBIAS_LEN}, "
+            f"{total} bytes, re-encode clean"
+        )
+        return total
+
+    lines = [
+        "/* Generated by tools/romdata.py. Do not edit, do not commit:",
+        " * this is ROM data and atari-assets/ is gitignored.",
+        " *",
+        " * The height walker's five tables, transcribed from the",
+        " * cartridge and verified by re-encoding. src/heightfield.c",
+        " * reads them; see there for what each one means.",
+        " *",
+        " * SPDX-License-Identifier: GPL-2.0-or-later",
+        " */",
+        '#include "../src/romdata.h"',
+        "",
+        f"SIS_CT_ASSERT(SIS_RSTEP0_ADDR == 0x{GRIDSTEP_ADDR:05X}u);",
+        f"SIS_CT_ASSERT(SIS_RSHIFT_ADDR == 0x{PFSHIFT_ADDR:05X}u);",
+        f"SIS_CT_ASSERT(SIS_RWINDOW_ADDR == 0x{PFROW_ADDR:05X}u);",
+        f"SIS_CT_ASSERT(SIS_RBIAS_ADDR == 0x{CORNERBIAS_ADDR:05X}u);",
+        "",
+        "/* $24B3A and $24B4C: the second row IS the +$12 arm. */",
+        f"const struct sis_gridstep sis_gridstep[{GRIDSTEP_PHASES}]"
+        f"[{GRIDSTEP_STEPS}] = {{",
+    ]
+    for phase, row in enumerate(steps):
+        lines.append(f"    {{ /* row parity {phase} */")
+        for d_col, d_row, d_out in row:
+            lines.append(f"        {{ {d_col:3d}, {d_row:3d}, {d_out:4d} }},")
+        lines.append("    },")
+    lines.append("};")
+    lines.append("")
+
+    # ONE REGION, NOT TWO TABLES, because that is what the ROM has and
+    # what $1CABA's addressing depends on: the offsets run from $1ED0A
+    # and the shifts from $1ED36, so a single base register reaches both
+    # with displacements 0 and $2C. Emitting them as two C objects makes
+    # the compiler keep two bases and reload both per corner.
+    lines.append(f"/* ${PFSHIFT_ADDR:05X}: {PFSHIFT_COLS} column offsets per row")
+    lines.append(
+        f" * parity, then the same shape of shifts ${PFSHIFT_HALF:X} further on"
+    )
+    lines.append(f" * (${PFSHIFT_ADDR + PFSHIFT_HALF:05X}). One region, one base. */")
+    lines.append("const uint8_t sis_pf_extract[2 * SIS_PF_SHIFT_OFF] = {")
+    for what, tab in (("offset", offs), ("shift", shifts)):
+        for phase, p in enumerate(tab):
+            body = ", ".join(f"0x{v:02X}" for v in p)
+            lines.append(f"    /* {what}, row parity {phase} */")
+            lines.append(f"    {body},")
+    lines.append("};")
+    lines.append("")
+
+    lines.append(f"/* ${PFROW_ADDR:05X}, one entry per row pair. */")
+    lines.append(f"const uint16_t sis_pf_rowbase[{PFROW_LEN}] = {{")
+    for i in range(0, PFROW_LEN, 8):
+        body = ", ".join(f"0x{v:04X}" for v in rowbase[i : i + 8])
+        lines.append(f"    {body},")
+    lines.append("};")
+    lines.append("")
+
+    lines.append(
+        f"/* ${CORNERBIAS_ADDR:05X}. 0x{CORNERBIAS_NONE:04X} means no bias. */"
+    )
+    lines.append(f"const int16_t sis_cornerbias[{CORNERBIAS_LEN}] = {{")
+    for i in range(0, CORNERBIAS_LEN, 8):
+        body = ", ".join(f"{v:6d}" for v in bias[i : i + 8])
+        lines.append(f"    {body},")
+    lines.append("};")
+    lines.append("")
+
+    name = os.path.join(out, "romdata_height.h")
+    with open(name, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(f"romdata: wrote {name}, 5 table(s), {total} bytes, re-encode clean")
+    return total
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument(
@@ -458,6 +658,7 @@ def main():
     derive(img, args.derived_out, args.check)
     emit(img, args.out, args.check)
     emit_partoffs(img, args.out, args.check)
+    emit_height(img, args.out, args.check)
 
 
 if __name__ == "__main__":

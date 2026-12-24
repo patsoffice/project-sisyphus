@@ -206,6 +206,42 @@ static inline uint16_t bitwin16(uint32_t w, uint16_t b)
 #endif
 }
 
+/* LSR.L by a register count, with no mask on the count.
+ *
+ * The 68010 takes a variable shift count from the LOW SIX BITS of the
+ * register, so a count that arrives as a byte needs no widening at all:
+ * `move.b` it in and shift. C has to promote the operand to int before
+ * the shift, and GCC cannot know the upper bits are irrelevant, so it
+ * clears them - `andi.l #$FF,Dn`, three words - every time the count
+ * comes out of a byte table.
+ *
+ * $1CABA is the caller that matters: its shift count is one byte of the
+ * $1ED0A extract table, read once per corner, four corners per call,
+ * and the ROM spends `move.b (0x2c,A0,D0w),D0b` then `lsr.l D0,D1`
+ * with nothing between them. Trying it in plain C first is in the
+ * history: loading the byte into a fresh `unsigned` changed neither the
+ * mask nor the cycle count.
+ *
+ * Same shape as bitwin16 above, without the complement its caller
+ * folds in - reach for that one when the count is `$12 - b`, this one
+ * when the table holds the count outright. */
+static inline uint32_t lsr_l(uint32_t v, uint8_t count)
+{
+#ifdef __m68k__
+    uint32_t r = v;
+
+    __asm__("lsr.l %1,%0" : "+d"(r) : "d"(count));
+    return r;
+#else
+    /* The instruction yields zero at 32 and above, where C makes the
+     * shift undefined. No caller comes near it - $1CABA's counts are
+     * table bytes between 0 and 21 - but the arms have to agree
+     * wherever the ROM is defined, and saying so costs the host build
+     * a compare it can fold. */
+    return count < 32u ? v >> count : 0u;
+#endif
+}
+
 /* muls.w: two words to a long, which GCC does emit from
  * `(int32_t)(int16_t)a * (int32_t)(int16_t)b` - sis_rescale's two
  * velocity scalings compile to mulsw already. It is spelled here so

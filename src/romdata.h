@@ -34,6 +34,62 @@
 extern const struct sis_respawn_pt *const
     sis_respawntab[SIS_RESPAWN_LEVELS];
 
+/* THE HEIGHT WALKER'S SHAPED TABLES. The other two, sis_pf_rowbase and
+ * sis_cornerbias, are flat and the map declares them: their bounds are
+ * element counts it already holds. These three carry a shape instead.
+ *
+ * [2] IS THE DIAGONAL ROW'S PARITY in all three. The isometric screen
+ * repeats every two rows, so $1CAF4 picks a step arm with `lea
+ * (0x12,A6),A6` and $1CB2C shifts the column by $16 into the second
+ * half of a 22-column table. Both are an index, and spelling them as
+ * one makes the $12 and the $16 stop being magic. */
+#define SIS_GRIDSTEP_PHASES 2
+#define SIS_GRIDSTEP_STEPS 3
+#define SIS_PF_COLS 22
+
+/* The corner bias table's sentinel: $1CBEE compares against it before
+ * negating, so this value means "no bias", not a bias of $1000. */
+#define SIS_CORNERBIAS_NONE 0x1000
+
+/* One of the three words $1CC46 adds at the foot of each corner. The
+ * output step is in BYTES, as the ROM holds it. */
+struct sis_gridstep {
+    int16_t d_col; /* to the column index into the shift tables */
+    int16_t d_row; /* to the diagonal row index                 */
+    int16_t d_out; /* to the output cursor, in bytes            */
+};
+
+extern const struct sis_gridstep
+    sis_gridstep[SIS_GRIDSTEP_PHASES][SIS_GRIDSTEP_STEPS];
+/* ONE REGION WITH TWO HALVES, which is how the ROM holds it and how
+ * $1CABA addresses it: 22 column offsets per row parity from $1ED0A,
+ * then 22 shifts per parity from $1ED36. A reader picks its parity half
+ * once and takes the offset at 0 and the shift at $2C off the same
+ * pointer, which is Atari's single base register with two
+ * displacements.
+ *
+ * SPLITTING THIS INTO TWO [2][22] TABLES IS WHAT COST THE FIRST DRAFT
+ * ITS TIME. Two C objects mean two bases the compiler reloads per
+ * corner, and selecting the parity by index makes it synthesize a x22
+ * besides - as a run of shifts and adds from [phase][col], or outright
+ * as `mulu.w #22` from a flat table plus a conditional add. Selecting
+ * the half as a POINTER has neither: adding 22 to a pointer is an add. */
+#define SIS_PF_SHIFT_OFF 0x2C
+
+extern const uint8_t sis_pf_extract[2 * SIS_PF_SHIFT_OFF];
+
+/* Tie the shapes back to the map's lengths, which is the check the two
+ * flat tables get from their declaration coming out of the map at all.
+ * These compare OUR shape against two independent cell rows, so neither
+ * side restates the other.
+ *
+ * NAME THE EDIT THAT MAKES EACH FAIL: give the triple two words instead
+ * of three, or put the shift half at $16 on the theory that the parity
+ * rows are not both in front of it. */
+SIS_CT_ASSERT(sizeof(sis_gridstep) == SIS_RSTEP0_LEN + SIS_RSTEP1_LEN);
+SIS_CT_ASSERT(sizeof(sis_pf_extract) == SIS_RSHIFT_LEN);
+SIS_CT_ASSERT(SIS_PF_SHIFT_OFF == SIS_GRIDSTEP_PHASES * SIS_PF_COLS);
+
 /* THE TRIG TABLE IS DECLARED BY THE MAP, NOT HERE.
  *
  * sis_sine is COMPUTED rather than transcribed: round($4000 * cos(i /

@@ -8,7 +8,7 @@
  *
  *   $1BAB2  aim the query at a record's position        (this file)
  *   $1BB50  split that point into a tile and a sub-tile (this file)
- *   $1CABA  refill the $401C28 samples for the new tile
+ *   $1CABA  refill the $401C28 samples for the new tile   (this file)
  *   $1C676  rank the eight candidates around the tile
  *   $160F6  pick which of them is support
  *   $1CC62  interpolate the samples into a ground height
@@ -37,9 +37,246 @@
 
 #include <stdint.h>
 
+#include "cpuops.h"
 #include "heightfield.h"
+#include "level.h"
 #include "records.h"
 #include "romcall.h"
+#include "romdata.h"
+
+/* $1CABA, tagged for tools/audit.py (FUN_0001caba).
+ *
+ * Refill the four corner heights of each tile in the 2x2 neighborhood
+ * the query sits on. Written from $1CABA-$1CC60, 150 instructions.
+ *
+ * THE SCREEN IS ISOMETRIC AND THAT IS THE WHOLE SHAPE OF IT. A tile's
+ * position becomes a DIAGONAL ROW, tile_y + tile_x, and a column along
+ * it, which is why $1CADE through $1CAF2 mix the two tile indices
+ * rather than indexing a rectangular grid. Everything downstream is
+ * indexed by that pair: the row picks a reference height and a screen
+ * offset, the column picks where in the packed playfield word the
+ * tile's terrain code sits.
+ *
+ * EVERY TABLE IS A TABLE, not a base address. The five it walks are in
+ * romdata.h, transcribed by tools/romdata.py, and the parity arms the
+ * ROM reaches with `lea (0x12,A6),A6` and `addi.w #0x16,D0w` are the
+ * first index of a [2][N].
+ *
+ * HOW FAR THIS REACHES INTO THE PLAYFIELD. sis_pf_rowbase is $4E + $80
+ * x pair and the walk reads a long at that plus an offset of up to $36
+ * less 2. The attract level's header carries rows = $A0 at +$18, read
+ * live at $2BEFA, so pair reaches 79 and the last byte touched is
+ * $4E + $80 x 79 + $37 = $2805. That is past the $2000 the map used to
+ * carry for the cell, which was what $12174 CLEARS and not what this
+ * ADDRESSES. Motion-object RAM starts at $A03000, so $2805 is inside
+ * the playfield with room to spare and a level of up to 190 rows
+ * stays there.
+ *
+ * WHAT IS NOT CHECKED ON THE BOARD, said here because it is the one
+ * thing a reader should not assume: the effects oracle cannot cover
+ * this routine. Its whole output is sis_heightgrid, which sits above
+ * the oracle's stack floor, and the game's stack spills through that
+ * band. See the note at STACK_LO in oracle_effects.rhai. The host test
+ * is the correctness instrument and the planted row costs it.
+ */
+__attribute__((optimize("O2"))) void sis_refill_grid(void)
+{
+    const struct sis_level_header *lvl = sis_lvlrec;
+    const uint8_t *keytab = SIS_AT(rd_be32(lvl->keytab_ptr));
+    int16_t rows = (int16_t)rd_be16(lvl->rows);
+    int16_t row = (int16_t)(sis_tile_y + 1 + sis_tile_x - 0x15);
+    int16_t col = (int16_t)(0x15 - sis_tile_x + (row >> 1));
+    /* SELECTED ONCE, from the row the query starts on. $1CAFA is above
+     * the loop, so the step arm does not change as the walk moves row;
+     * the shift phase inside the loop does. Two different parities of
+     * the same number, and the ROM computes them in two places. */
+    const struct sis_gridstep *step = sis_gridstep[(unsigned)row & 1u];
+    int16_t *out = sis_heightgrid;
+    /* CURSORS, ADVANCED BY THE STEP, which is how $1CABA addresses the
+     * walk and why it is quick. The ROM holds the reference row in A4
+     * and adds twice the row step to it per corner rather than indexing
+     * sis_refs by a row it recomputes; the live dump at $1CB4E has
+     * A4 = $4004E2, which is sis_refs + 2 x 53 for row 53. Indexing the
+     * named array inside each arm instead costs a base reload and an
+     * index scale per corner, in three of the five arms. */
+    const int16_t *ref = sis_refs + row;
+    /* ONLY THE CLASS TABLE IS HELD, and the other two were tried. The
+     * playfield and the row table are link-time constants, so GCC
+     * rematerializes them inside the loop whatever this says - `lea
+     * sis_pf_rowbase,%fp` and `addi.l #$9FFFFE` are in the listing -
+     * and holding them just spent two registers that the class
+     * pointer then had to do without, from a stack slot. Atari
+     * reloads its bases per corner too, and keeps one.
+     *
+     * This one is different in kind: it is a POINTER IN RAM at
+     * $40065A, so holding it is one load instead of four. */
+    const uint16_t *classes = sis_tsearch_bounds[0];
+    int i;
+
+    for (i = 0;; i++) {
+        /* $1CB14-$1CB1C: off the end of the level in either direction
+         * and the corner is flat zero. The row is the bound's index as
+         * well as the reference's, which is why one check covers both
+         * the refs read and the screen offset below. */
+        if (row < 0 || rows <= row) {
+            out[0] = 0;
+            out[1] = 0;
+            out[2] = 0;
+            out[3] = 0;
+        } else {
+            /* $1CB24-$1CB2C: an odd row reads the second parity half of
+             * the extract region, which is the ROM's `addi.w #$16,D0w`.
+             * Adding the column count to a POINTER is that one add; see
+             * src/romdata.h for what the two other spellings cost. */
+            const uint8_t *ext =
+                sis_pf_extract + ((row & 1) ? SIS_PF_COLS : 0);
+            unsigned pair = ((unsigned)row & 0xFFu) >> 1;
+            /* Each widened on its own, from a fresh value. Folding them
+             * into one expression makes GCC load the word into a
+             * register that is already live and clear the top half with
+             * `andi.l #$FFFF`, three words where a `moveq`-then-`move`
+             * pair is two cheap ones. */
+            unsigned rbase = sis_pf_rowbase[pair];
+            unsigned off = ext[col];
+            unsigned sh = ext[SIS_PF_SHIFT_OFF + col];
+            uint32_t at = rbase + off - 2u;
+            /* $1CB4E-$1CB56: pull this cell's TILE CODE out of the
+             * tilemap, which is packed TEN BITS PER CELL rather than a
+             * word apiece. The offset and shift tables are the
+             * precomputed extract: taking the field's bit position
+             * relative to the row base, (offset - 2) * 8 + 21 - shift
+             * comes out as 0, 10, 20, 30 ... exactly ten bits a column.
+             * The $7FE mask keeps those ten doubled, which is why the
+             * class table below has 1024 entries - one per tile code.
+             * Read through the byte view because that is the address
+             * the ROM computes, and rd_be32 is the `move.l` it emits.
+             *
+             * THE TERRAIN STORE IS THE DISPLAY BUFFER, which is the one
+             * thing here a port would be tempted to tidy away. These
+             * tile codes are level data, and there is no second copy of
+             * them: the painter reads staged cells out of $400A9C in
+             * work RAM and writes this region, then the height walker
+             * reads it back to ask what a tile is made of. Both reach it
+             * through the same $1EB3A row table. Verified live rather
+             * than argued from the listing - at frame 600 A3 holds
+             * $A00D70, which is row 53's base $D4E plus offset $24 less
+             * 2, so the arithmetic above is the machine's. */
+            uint32_t packed = rd_be32((const uint8_t *)sis_playfield + at);
+            uint16_t code = classes[(lsr_l(packed, (uint8_t)sh) & 0x7FEu) >> 1];
+
+            /* $1CBC0: a code in [$800,$1000) is a LINK, an index back
+             * into the same scratch table. The ROM spells this as a
+             * branch back to the classify, so it chases as far as the
+             * chain goes.
+             *
+             * THE MASK REACHES PAST THE DECLARED CELL, and that is a
+             * known open question rather than a bug here: $7FE over two
+             * indexes 1024 words, where sis_rlinks is $202 bytes. The
+             * map says why - its length is the GAP to sis_draw_frame at
+             * $400970, never a measured extent, and it has shrunk twice
+             * as cells above it were named, so "the words actually
+             * followed must stay well below the mask". Writing the mask
+             * the ROM writes is right; narrowing it here would invent a
+             * bound nothing has established. Giving the cell a type is
+             * what let cppcheck find this at all, which is the
+             * declaration earning its keep. */
+            while (code < 0x1000u && code >= 0x800u)
+                /* cppcheck-suppress arrayIndexOutOfBoundsCond */
+                code = sis_rlinks[(code & 0x7FEu) >> 1];
+
+            /* THE ORDER OF THESE FOUR IS A MEASUREMENT, not a reading
+             * of the ROM's layout. At frame 370 all four corners chase
+             * one link and then land on the FLAT arm - checked by
+             * planting the call and breaking on each arm's entry, which
+             * hit $1CBC0 then $1CC2E four times and never $1CB76,
+             * $1CBDA or $1CC42. Testing for zero first, as an earlier
+             * draft did, spent four compares reaching the only arm that
+             * runs; the flat test first spends one. Atari's own
+             * dispatch takes two, because it splits on $1000 before
+             * $F000.
+             *
+             * The chase above reads the same way round: a flat code is
+             * over $1000, so asking that first exits the loop on one
+             * compare instead of two. */
+            if (code >= 0xF000u) {
+                /* $1CC2E: one height, all four corners. A flat tile. */
+                int16_t h = (int16_t)((int)(code & 0x7Fu) - 0x40 + *ref);
+
+                out[0] = h;
+                out[1] = h;
+                out[2] = h;
+                out[3] = h;
+            } else if (code >= 0x1000u) {
+                /* $1CBD6-$1CC2C: two heights and a bit each. The low
+                 * seven bits are a height biased by $40; six more
+                 * index the corner bias, where $1000 means take none;
+                 * and the top four bits say, one per corner, which of
+                 * the two that corner gets. */
+                int16_t high = (int16_t)((int)(code & 0x7Fu) - 0x40 + *ref);
+                int16_t bias = sis_cornerbias[(code >> 7) & 0x1Fu];
+                int16_t low =
+                    (int16_t)(bias == SIS_CORNERBIAS_NONE ? 0 : high - bias);
+
+                int k;
+
+                for (k = 0; k < 4; k++)
+                    out[k] = (int16_t)((code & (0x1000u << k)) ? high : low);
+            } else if (code != 0) {
+                /* $1CB7A-$1CBBC: four bytes of profile out of the
+                 * level's own table, each biased by the row's
+                 * reference. A zero byte stays zero rather than
+                 * becoming the bias, which is the one thing the
+                 * unrolled arm in the ROM is careful about. */
+                int16_t base = (int16_t)(*ref - 0x80);
+                int k;
+
+                for (k = 0; k < 4; k++) {
+                    uint8_t b = keytab[code + (unsigned)k];
+
+                    out[k] = (int16_t)(b ? b + base : 0);
+                }
+            } else {
+                out[0] = 0;
+                out[1] = 0;
+                out[2] = 0;
+                out[3] = 0;
+            }
+        }
+
+        /* $1CC46-$1CC58. THE ROM STEPS A FOURTH TIME AND WE DO NOT: it
+         * adds a triple past the end of its three-step arm and then
+         * exits on the counter, so the values are read and discarded.
+         * Reading a fourth here would be an out-of-bounds index for no
+         * effect, so the break comes first. */
+        if (i == SIS_GRIDSTEP_STEPS)
+            break;
+        col = (int16_t)(col + step->d_col);
+        row = (int16_t)(row + step->d_row);
+        /* THE REFERENCE ROW MOVES WITH THE ROW, which is the whole
+         * reason it is a cursor: one add here replaces an indexed read
+         * in each of the three arms that want it. */
+        ref += step->d_row;
+        /* FOUR WORDS PLUS THE TABLE'S STEP. The ROM writes through
+         * `(A5)+` and measures this number from where that leaves the
+         * pointer, so writing the four corners by index means making
+         * the difference up here; leaving the 4 out steps short every
+         * time and runs off the front of the grid on the second corner,
+         * which is what UBSan reported. Writing `*out++` in the arms
+         * instead, as the ROM does, is the other way to spell it and
+         * MEASURED 36 CYCLES SLOWER - GCC folds the indexed stores and
+         * then has one fewer value changing across the arm.
+         *
+         * The table holds bytes, as Atari wrote it; this counts words.
+         * SHIFTED, NOT DIVIDED: `/ 2` on a signed value has to round
+         * toward zero, which is four instructions, where `>> 1` is one
+         * `asr`. The two agree because every step in the table is even
+         * - GRIDSTEP_EXPECT in tools/romdata.py carries 8, -16 and 8 -
+         * so no step ever reaches the case they differ on.
+         * The sequence is cells 0, 2, 1, 3. */
+        out += 4 + (step->d_out >> 1);
+        step++;
+    }
+}
 
 /* $1BB50: take the published point apart into the tile it falls in, how
  * far into that tile it sits, and which diagonal half of it.
@@ -198,5 +435,5 @@ void sis_query_point(const struct sis_rec_head *rec)
      * y, which is one `or` of two inequalities. Either axis having
      * moved to a new tile refills the samples. */
     if (sis_tile_x != was_x || sis_tile_y != was_y)
-        sis_rom_1caba();
+        sis_refill_grid();
 }
