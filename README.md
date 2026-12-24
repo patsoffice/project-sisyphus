@@ -587,9 +587,9 @@ make lint-python        # ruff
 make audit              # provenance tripwires, the libcall ban, the frontier
 make analyze            # GCC static analyzer
 make lint-c             # cppcheck + clang-tidy, fail on new findings
-make check-snapshot     # the ROM3 image against its recorded bytes
-make check-phosphor MAME_ROMS=/path/to/roms
 make rom3               # the ROM3 image, and what it substitutes
+make check-phosphor MAME_ROMS=/path/to/roms
+make check-snapshot MAME_ROMS=/path/to/roms  # snapshots round-trip and replay
 make check-sub MAME_ROMS=/path/to/roms   # judged by the real game
 make check-effects MAME_ROMS=/path/to/roms       # snapshot-call oracle
 make check-grid MAME_ROMS=/path/to/roms          # the height grid, arm by arm

@@ -186,6 +186,15 @@ MAKEDEPS = $(filter-out $(ROUTINES_MK),$(MAKEFILE_LIST))
 # happens. The whole-program cartridge link is NOT built here any
 # more; see the note above `world` for what it was and why it went,
 # and project-sisyphus-d5wu for the size budget that blocks it.
+#
+# DECLARED, because make's own default is the FIRST target in the
+# file and that is `memmap` four hundred lines up. A bare `make`
+# brought one generated header up to date and said "is up to date",
+# which reads exactly like a successful build of everything, while
+# both docs described `make` as the cross build. Naming the goal
+# here is what keeps that comment above from being aspirational.
+.DEFAULT_GOAL := all
+
 all: rom3
 
 # The data tables that have a RECORD TYPE, emitted as C rather than cut
