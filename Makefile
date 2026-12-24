@@ -198,6 +198,34 @@ ORACLECFLAGS = -std=c99 $(WARNFLAGS) -fsanitize=address -Isrc -I$(BUILD)
 # rebuilt the whole ROM3 image.
 MAKEDEPS = $(filter-out $(ROUTINES_MK),$(MAKEFILE_LIST))
 
+# A RENAMED .c IN A STALE .d IS FATAL AT PARSE TIME, and no recipe can
+# repair it. The -include at the foot of this file reads every .d
+# before make builds anything, so a dep file still naming src/spawn.c
+# after that file became src/display_mob.c kills the run with "No rule
+# to make target" and the only way out is deleting dep files by hand.
+# That happened on the $18E6C rename and cost two gate runs.
+#
+# -MP IS THE USUAL GUARD AND DOES NOT COVER THIS. It emits a phony
+# target per prerequisite so a vanished one is harmless, but GCC emits
+# them only for prerequisites that are NOT main inputs, and hostlink
+# passes every .c as a main input. So headers are covered and sources
+# are not.
+#
+# THE MAKEFILE IS THE RIGHT TRIGGER, because the uncovered case is
+# exactly the one it sees: a .c is renamed only by editing the lists
+# below, while a renamed HEADER needs no edit here and is already
+# covered by -MP and by the $(wildcard src/*.h) the map globs. So
+# dropping the dep files whenever this file is newer than them lines up
+# with the gap rather than overshooting it.
+#
+# DELETING DEP FILES CANNOT HIDE A DEPENDENCY, it can only cost a
+# rebuild, so this errs in the safe direction. The stamp is touched
+# only when the drop happens, so a no-op parse does no work.
+DEPSTAMP = $(BUILD)/.depstamp
+$(shell mkdir -p $(BUILD); \
+	test -f $(DEPSTAMP) -a $(DEPSTAMP) -nt $(firstword $(MAKEFILE_LIST)) \
+	|| { rm -f $(BUILD)/*.d $(BUILD)/*/*.d; touch $(DEPSTAMP); })
+
 # WHAT A DEFAULT BUILD IS: the ROM3 window, which is where the work
 # happens. The whole-program cartridge link is NOT built here any
 # more; see the note above `world` for what it was and why it went,
@@ -294,9 +322,18 @@ $(BUILD)/test_%: | $(SCRIPTDATA_SRC)
 # than made a prerequisite because a pattern rule with no recipe CANCELS
 # the rule in GNU make instead of adding to it - `check` carries the
 # dependency so a stale file is still regenerated.
+#
+# $(MAKEDEPS) IS FILTERED OUT OF $^ BECAUSE IT IS A PREREQUISITE NOW.
+# The host binaries gained a dependency on this Makefile, for the
+# reason given where that rule sits, and $^ is every prerequisite: left
+# in, the Makefile is handed to the compiler as an input and ld.bfd
+# reports "Makefile:21: syntax error". An order-only `|` would keep it
+# out of $^ but would not rebuild when the file changed, which is the
+# whole point of the dependency, so the filter is the way to have both.
 define hostlink
-$(HOST_CC) $(HOSTCFLAGS) $(1) -o $@ $^ $(MEMMAP_C)
-$(HOST_CC) $(HOSTCFLAGS) $(1) -MM -MP -MT $@ $^ > $@.dtmp && mv -f $@.dtmp $@.d
+$(HOST_CC) $(HOSTCFLAGS) $(1) -o $@ $(filter-out $(MAKEDEPS),$^) $(MEMMAP_C)
+$(HOST_CC) $(HOSTCFLAGS) $(1) -MM -MP -MT $@ $(filter-out $(MAKEDEPS),$^) \
+	> $@.dtmp && mv -f $@.dtmp $@.d
 endef
 
 # Host-side parity tests for portable sources. Needs a host C
@@ -437,6 +474,17 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 # to be linked in. The old list was every port the old sis_setup could
 # reach transitively, which is why one test took the whole tree.
 #
+# EVERY HOST BINARY DEPENDS ON THIS FILE, which the rom3 objects have
+# always done and these never did: $(MAKEDEPS) is on the rules at
+# $(BUILD)/rom3/%.o and on $(ROM3_ELF), and was on none of the rules
+# below. So editing a source list here relinked nothing, and the stale
+# .d from the previous list survived to be read on the next parse.
+# A prerequisite-only rule rather than a word added to each line: make
+# merges prerequisites across explicit rules for one target as long as
+# only one of them carries the recipe, so this reaches every name in
+# TESTS, including the ones that come back later.
+$(addprefix $(BUILD)/,$(TESTS)): $(MAKEDEPS)
+
 # romdata.c is the third, and it is DATA rather than a callee: $25B40
 # seeds the wind rose from two transcribed tables, so the generated
 # arrays have to exist and be linked before this runs.
