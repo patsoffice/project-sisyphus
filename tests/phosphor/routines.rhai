@@ -2638,29 +2638,47 @@ fn routines(AT, LEN) {
         "control": 0x18E6C,
         "port": "sis_spawnrec",
         "nargs": 2,
-        // $4001DC is where type 1's two $E2 player slots end, which
-        // is how tools/memmap.py bounds them, so it is derived and
-        // not invented. The queue runs $4003BC through $4003DB, the
-        // $20 the port carries as qend.
+        // UNREACHABLE NOW, AND ITS CALLER IS WHY. Thirteen ROM call
+        // sites remain, but the one attract takes was $25ADC inside
+        // $259B4, which is this port's own code: it calls sis_spawnrec
+        // directly and never enters $18E6C. Measured, not assumed -
+        // the control leg reaches the entry once at frame 434 and the
+        // substituted leg zero times.
+        //
+        // NOT `abtest: false`, which would mean the two machines are
+        // at different times. There is no call to compare at any time,
+        // so ab_cycles must skip it too; the cost is priced instead by
+        // the planted row in cycles_planted.rhai, which reads 1.03x.
+        // The board check that still has teeth is oracle_effects,
+        // which plants the call rather than waiting for one, and group
+        // I of tests/test_setup.c carries the shift and both bounds.
+        "unreachable": true,
+        // THE OBJECT LIST HAS ITS OWN NAME NOW. This row used to reach
+        // it as AT.sis_slots + $1C4, derived from where type 1's two
+        // $E2 slots end; the cell is sis_olist, typed as 31 records on
+        // a $E stride, so the four witnesses below are its first four
+        // record heads rather than four offsets into a neighbor.
+        // The queue runs $4003BC through $4003DB, the $20 the port
+        // carries as DLIST_SCAN_END plus one.
         // Read in 4-byte pieces because `rd` accumulates bytes into
         // one integer and a wider region overflows it.
         "inputs": [[AT.sis_dlist, 4], [AT.sis_dlist + 4, 4],
                    [AT.sis_dlist + 8, 4], [AT.sis_dlist + 0xC, 4],
                    [AT.sis_dlist + 0x10, 4], [AT.sis_dlist + 0x14, 4],
                    [AT.sis_dlist + 0x18, 4], [AT.sis_dlist + 0x1C, 4],
-                   [AT.sis_slots + 0x1C4, 2],
-                   [AT.sis_slots + 0x1C4 + 0x0E, 2],
-                   [AT.sis_slots + 0x1C4 + 0x1C, 2],
-                   [AT.sis_slots + 0x1C4 + 0x2A, 2]],
+                   [AT.sis_olist, 2],
+                   [AT.sis_olist + 0x0E, 2],
+                   [AT.sis_olist + 0x1C, 2],
+                   [AT.sis_olist + 0x2A, 2]],
         "outputs": [],
         "after": [[AT.sis_dlist, 4], [AT.sis_dlist + 4, 4],
                   [AT.sis_dlist + 8, 4], [AT.sis_dlist + 0xC, 4],
                   [AT.sis_dlist + 0x10, 4], [AT.sis_dlist + 0x14, 4],
                   [AT.sis_dlist + 0x18, 4], [AT.sis_dlist + 0x1C, 4],
-                  [AT.sis_slots + 0x1C4, 2],
-                  [AT.sis_slots + 0x1C4 + 0x0E, 2],
-                  [AT.sis_slots + 0x1C4 + 0x1C, 2],
-                  [AT.sis_slots + 0x1C4 + 0x2A, 2]],
+                  [AT.sis_olist, 2],
+                  [AT.sis_olist + 0x0E, 2],
+                  [AT.sis_olist + 0x1C, 2],
+                  [AT.sis_olist + 0x2A, 2]],
         // First fire is frame 374, from the census, and ONE CALL is
         // all attract makes - a thin row, said plainly. diff_18e6c
         // is where this routine's coverage actually lives.

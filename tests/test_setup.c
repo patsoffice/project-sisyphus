@@ -67,6 +67,9 @@ static const struct sis_player_rec *last_1bab2;
 static struct sis_player_rec *last_1281c;
 static int32_t last_18e6c_a, last_18e6c_b, last_1b9cc_b;
 static int32_t last_264aa_notslot;
+/* What the ordering comparison answers. 0 keeps the scan going, which
+ * is what every group but I wants. */
+static int32_t n_1a80a_answer;
 
 /* NOW PORTS RATHER THAN ROM CALLS, and still stubbed here for the same
  * reason the ROM calls are: what sis_query_point and sis_ground do is
@@ -114,11 +117,31 @@ void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
     last_264aa_notslot = notslot;
 }
 
-void sis_rom_18e6c(int32_t a, int32_t b)
+/* $18E6C IS OURS NOW, so these two stub what IT calls. Both are handed
+ * the address of the caller's staged record, which is how the test can
+ * see the pair at all: the values never reach either callee. */
+static uint16_t i_staged;
+void sis_rom_1b12a(struct sis_obj *staged)
 {
     n_18e6c++;
-    last_18e6c_a = a;
-    last_18e6c_b = b;
+    last_18e6c_a = staged->kind;
+    last_18e6c_b = staged->index;
+    /* WHAT THE REAL ONE DOES, which is the whole point of the type:
+     * $1B12A fills the twelve bytes past the pair. Writing them here
+     * means a caller that staged a short local gets caught on the host
+     * under ASan instead of on the board as a smashed return address. */
+    for (i_staged = 0; i_staged < 12; i_staged++)
+        staged->res_02[i_staged] = 0xA5;
+}
+
+/* THE ORDERING COMPARISON, stubbed to 0, which means "keep scanning".
+ * With an empty list the scan stops on the terminator before reaching
+ * this at all; group I is where a populated list makes it matter. */
+int32_t sis_rom_1a80a(struct sis_obj *rec, struct sis_obj *staged)
+{
+    (void)rec;
+    (void)staged;
+    return n_1a80a_answer;
 }
 
 /* The level header this points sis_lvlrec at. A real object: $259E2
@@ -147,7 +170,21 @@ static void reset(uint16_t level, uint16_t nslots)
     sis_tile_x = 0;
     sis_tile_y = 0;
 
+    /* AN EMPTY LIST IS A TERMINATOR AT INDEX 0, not a zeroed list.
+     * $18E9E reads $FF as the end, so a dlist of zeros would send the
+     * scan through all 31 entries comparing against object 0 and then
+     * give up, which is a full list rather than an empty one. The
+     * object list is cleared because a zero kind is what marks an entry
+     * free. */
+    for (i = 0; i < (uint16_t)(sizeof sis_dlist / sizeof sis_dlist[0]); i++)
+        sis_dlist[i] = 0xFF;
+    for (i = 0; i < SIS_OLIST_COUNT; i++) {
+        sis_olist[i].kind = 0;
+        sis_olist[i].index = 0;
+    }
+
     n_1bab2 = n_1cc62 = n_1b9cc = n_1c014 = n_1281c = n_18e6c = 0;
+    n_1a80a_answer = 0;
     last_1bab2 = NULL;
     last_1281c = NULL;
     last_18e6c_a = last_18e6c_b = last_1b9cc_b = -1;
@@ -222,6 +259,15 @@ static void group_a_one_live_slot(void)
     /* THE ARITY CORRECTION, as an assertion: 1 first, then the index. */
     check(n_18e6c == 1 && last_18e6c_a == 1 && last_18e6c_b == 0,
           "A 18e6c takes (1, index)");
+    /* WHAT THE CALL COUNT COULD NOT SEE. $18E6C is this port's now, so
+     * the spawn is checked by its effect: the first free object list
+     * entry carries the pair, and the display list carries that
+     * entry's index with the terminator pushed up behind it. */
+    check(sis_olist[0].kind == 1 && sis_olist[0].index == 0,
+          "A the spawn landed in object 0");
+    check(sis_dlist[0] == 0 && sis_dlist[1] == 0xFF,
+          "A and its index went into the list");
+    check(sis_olist[1].kind == 0, "A one entry taken, not two");
 }
 
 static void group_b_level_three_classes(void)
@@ -398,6 +444,78 @@ static void group_h_shadow_gate(void)
     }
 }
 
+/* $18E6C's own branches, which $259B4 never reaches: it always enters
+ * with an empty list and a free object, so the insert, both bounds and
+ * both bail-outs are only reachable from here. The board row cannot
+ * reach them either - attract makes ONE call to this routine. */
+static void group_i_spawn_queue(void)
+{
+    uint16_t i;
+
+    /* I1: THE SHIFT. A comparison that fires at once puts the new entry
+     * at the front, and the three entries behind it each move up one
+     * while the terminator follows them. */
+    reset(1, 1);
+    n_1a80a_answer = 1;
+    sis_dlist[0] = 5;
+    sis_dlist[1] = 6;
+    sis_dlist[2] = 7;
+    sis_dlist[3] = 0xFF;
+    sis_spawnrec(4, 9);
+    check(sis_dlist[0] == 0, "I1 the new entry took the front");
+    check(sis_dlist[1] == 5 && sis_dlist[2] == 6 && sis_dlist[3] == 7,
+          "I1 the three behind it moved up");
+    check(sis_dlist[4] == 0xFF, "I1 and the terminator followed");
+    check(sis_olist[0].kind == 4 && sis_olist[0].index == 9,
+          "I1 the pair reached the object");
+
+    /* I2: THE COPY BOUND, which is base + $1E and NOT the scan's $1F.
+     * With no terminator at all the shift starts past the end, and
+     * $18F2A's test drops the copy that would write index 32: the last
+     * entry keeps its own value and the one below it is what falls off.
+     * Spelling both bounds $1F instead writes one byte past the list. */
+    reset(1, 1);
+    n_1a80a_answer = 1;
+    /* EVERY ENTRY A REAL OBJECT INDEX. The scan hands each one to the
+     * comparison as &sis_olist[entry], and the ROM does the same with
+     * its own table at $1F0E2, so an entry of 32 reads past the end in
+     * both. The three at the top are distinct so a widened bound shows
+     * up as the wrong value rather than a coincidence. */
+    for (i = 0; i < 29; i++)
+        sis_dlist[i] = (uint8_t)i;
+    sis_dlist[29] = 10;
+    sis_dlist[30] = 20;
+    sis_dlist[31] = 30;
+    sis_spawnrec(4, 9);
+    check(sis_dlist[31] == 30, "I2 the last entry was not written");
+    check(sis_dlist[30] == 10, "I2 the one below it took its neighbor");
+    check(sis_dlist[0] == 0, "I2 the new entry still went in");
+
+    /* I3: A LIST WITH NOWHERE TO STOP. No terminator and a comparison
+     * that never fires walks the scan to the bound, and $18EDA returns
+     * without touching either list. */
+    reset(1, 1);
+    n_1a80a_answer = 0;
+    for (i = 0; i < 32; i++)
+        sis_dlist[i] = 3;
+    sis_spawnrec(4, 9);
+    check(sis_dlist[0] == 3 && sis_dlist[31] == 3, "I3 the list is untouched");
+    check(sis_olist[0].kind == 0, "I3 and no object was taken");
+
+    /* I4: NO FREE OBJECT. Every kind set sends the search past the 31st
+     * record, and $18EFC returns before anything is written. */
+    reset(1, 1);
+    for (i = 0; i < SIS_OLIST_COUNT; i++)
+        sis_olist[i].kind = 2;
+    sis_spawnrec(4, 9);
+    check(sis_dlist[0] == 0xFF, "I4 the list kept its terminator");
+    for (i = 0; i < SIS_OLIST_COUNT; i++)
+        if (sis_olist[i].kind != 2) {
+            check(0, "I4 an occupied object was overwritten");
+            break;
+        }
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -408,6 +526,7 @@ int main(void)
     group_f_nslots_bounds_the_loop();
     group_g_rose_seed();
     group_h_shadow_gate();
+    group_i_spawn_queue();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

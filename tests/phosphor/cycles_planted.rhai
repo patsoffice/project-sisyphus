@@ -455,6 +455,21 @@ let rows = [
         "from": 9040, "args": [0x400018],
     },
     #{
+        /* The spawn queue. THE COST IS MOSTLY $1B12A's, which both
+         * sides enter for real: this routine's own work is two byte
+         * stores, a scan that stops on the first terminator, and a
+         * walk for a free record. So a ratio near 1.00x is what a
+         * correct port looks like here, not a port that saved
+         * nothing, and the planted call is the only way to price it
+         * at all - attract enters this routine once.
+         *
+         * ARGUMENTS ARE THE ROM'S OWN, read off the stack at the
+         * frame-374 call: type 1 and slot index 0, which is $259B4's
+         * `pea (0x1).w` and the slot it was walking. */
+        "name": "18E6C", "at": 0x18E6C, "shim": "rom3_18e6c",
+        "from": 9040, "args": [1, 0],
+    },
+    #{
         /* The scroll tracker, which is $1BAB2 plus the pack and the
          * history shift. FLAG 0, the arm that does NOT invalidate the
          * tile pair first: with the pair left alone the publish

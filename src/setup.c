@@ -204,7 +204,7 @@ void sis_setup(void)
         sis_rom_1b9cc(rec, 0);
         sis_rom_1c014(rec);
         sis_gate(rec);
-        sis_rom_18e6c(1, rec->index);
+        sis_spawnrec(1, rec->index);
 
         /* $25AE4 compares 2 against the level with a SIGNED `ble`, so
          * the clear happens below level 2 and the first two levels

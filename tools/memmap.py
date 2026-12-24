@@ -2531,6 +2531,22 @@ RECORDS = [
         "the first record whose +$18 byte is clear. This is the row "
         "whose arithmetic found the 12-byte error described above.",
     ),
+    (
+        None,
+        "sis_olist",
+        "sis_obj",
+        31,
+        None,
+        "The object list: 31 handles, each carrying a kind and an index "
+        "in its first two bytes and twelve this port does not reach. NO "
+        "TYPE TAG, because the list is not a record kind - it names the "
+        "other kinds. NO POINTER TABLE, though $1F0E2 looks like one: "
+        "its 31 longs are $4001DC + i * $E, which is this row's own base "
+        "and stride, so it carries nothing the row does not and the port "
+        "computes the pointer instead of emitting the table. $18EEE adds "
+        "a literal $E to step and $18EE6 bounds the walk at base + $1B2, "
+        "and $1B2 over $E is the 31.",
+    ),
 ]
 
 # THE MOTHERBOARD BIOS. A THIRD TABLE, and the reason is the debugger:
@@ -3116,6 +3132,11 @@ CELL_VAR_COUNT_IDX = 2
 
 CELL_VARS = {
     "sis_slots": ("arr", "struct sis_player_rec", "SIS_SLOTS_COUNT"),
+    # TAGLESS AND TABLELESS, like sis_driverec: the object list is not a
+    # record kind reached through the type dispatch, it is a list of
+    # handles TO the kinds. The count macro comes from its RECORDS row,
+    # so the extern's bound and that row's 31 are one fact.
+    "sis_olist": ("arr", "struct sis_obj", "SIS_OLIST_COUNT"),
     "sis_nslots": ("u16",),
     "sis_level": ("u16",),
     "sis_tile_x": ("u16",),
@@ -4200,6 +4221,7 @@ def emit_recmap(path):
         "",
         '#include "../src/level.h"',
         '#include "../src/players.h"',
+        '#include "../src/spawn.h"',
         "",
     ]
     cells = {name: (addr, length) for name, addr, length, _, _ in CELLS}

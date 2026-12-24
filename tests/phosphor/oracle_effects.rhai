@@ -394,6 +394,34 @@ let rows = [
         "density": "seven call sites; first fire frame 374 from the census",
     },
     #{
+        // $18E6C, the spawn queue. THIRTEEN CALL SITES and attract
+        // makes ONE call, which is why the ab_sub row above is thin
+        // and why this planted row is where the board checks it: the
+        // call is planted from the ROM's own snapshot, so reachability
+        // stops mattering and both runs see the same two lists.
+        //
+        // WHAT IT COMPARES is every write below the stack floor, which
+        // here is the chosen object record's first two bytes and the
+        // whole of the display list. Both callees are still Atari's on
+        // the cartridge, so $1B12A's extent writes land identically in
+        // both runs and this row is measuring THIS routine: which
+        // record it picks, what it writes into it, and where in the
+        // list the index goes.
+        //
+        // WHAT IT CANNOT REACH is the shift. The probes enter with a
+        // list whose insertion point is the terminator, so $18F06
+        // skips the copy every time and both off-by-one bounds go
+        // untested here. That is group I in tests/test_setup.c, and
+        // the two bounds are the teeth that row was written for.
+        // ONE PROBE, MEASURED. Asking for more does not find more:
+        // attract makes the single call at frame 374 and the row
+        // reports one. The number is here so a future reader does not
+        // read a larger request as a larger sample.
+        "name": "18E6C", "at": 0x18E6C, "port": "sis_spawnrec",
+        "nargs": 2, "from": 370, "probes": 1,
+        "density": "thirteen call sites; one call in attract, at frame 374",
+    },
+    #{
         // The settle state and support mask. In attract it only ever
         // takes the UNSUPPORTED path: the mask at +$37 is written in
         // NONE of the 316 calls between frames 690 and 1450, and the

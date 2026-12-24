@@ -441,7 +441,7 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 # seeds the wind rose from two transcribed tables, so the generated
 # arrays have to exist and be linked before this runs.
 $(BUILD)/test_setup: tests/test_setup.c src/setup.c src/sight.c \
-	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
+	src/spawn.c src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_heightfield: tests/test_heightfield.c src/heightfield.c \
@@ -632,8 +632,8 @@ probe: $(ROMSET_STOCK) $(ROMSET_MOD)
 #
 # A returning routine adds itself here along with its shim. See
 # old-ports/README.md for what is in there and the rule for reading it.
-ROM3_SRCS = src/rom3.c src/setup.c src/sight.c src/heightfield.c \
-	src/romdata.c src/bios.c src/scriptdata.c
+ROM3_SRCS = src/rom3.c src/setup.c src/sight.c src/spawn.c \
+	src/heightfield.c src/romdata.c src/bios.c src/scriptdata.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

@@ -33,6 +33,7 @@
 #include <stdint.h>
 
 #include "players.h"
+#include "spawn.h"   /* struct sis_obj, for $1A80A's record pointer */
 
 #ifdef __m68k__
 
@@ -84,13 +85,25 @@ static inline void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
                void (*)(struct sis_player_rec *, int32_t))(rec, notslot);
 }
 
-/* $25ADC: `move.l D0,-(SP)` with the record's index, `pea (0x1).w`,
- * then `jsr 0x18e6c.l`. TWO arguments, and the 1 is the first because
- * it was pushed last. The old port passed four, adding the object and
- * display lists that the routine reaches on its own. */
-static inline void sis_rom_18e6c(int32_t a, int32_t b)
+/* $18E94: `pea (-0xe,A6)` then `jsr 0x1b12a.l`. ONE argument, and it is
+ * the ADDRESS of a FOURTEEN-byte record in the caller's frame, which is
+ * what `link.w A6,#-$E` reserved. The caller fills in the first two
+ * bytes and this fills in the rest, so the type must be the whole
+ * record: declaring the argument as a pointer to the two bytes the
+ * caller wrote lets this write twelve bytes past the end of it. */
+static inline void sis_rom_1b12a(struct sis_obj *staged)
 {
-    SIS_ROM_FN(0x18E6Cu, void (*)(int32_t, int32_t))(a, b);
+    SIS_ROM_FN(0x1B12Au, void (*)(struct sis_obj *))(staged);
+}
+
+/* $18EC2: `pea (-0xe,A6)` then the list entry's record pointer, then
+ * `jsr 0x1a80a.l`. TWO arguments, THE RECORD FIRST because it was
+ * pushed last, and the answer comes back in D0, which $18EC8 tests for
+ * nonzero. */
+static inline int32_t sis_rom_1a80a(struct sis_obj *rec, struct sis_obj *staged)
+{
+    return SIS_ROM_FN(0x1A80Au, int32_t (*)(struct sis_obj *,
+                                           struct sis_obj *))(rec, staged);
 }
 
 #else /* !__m68k__ */
@@ -107,7 +120,8 @@ static inline void sis_rom_18e6c(int32_t a, int32_t b)
 void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b);
 void sis_rom_1c014(struct sis_player_rec *rec);
 void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
-void sis_rom_18e6c(int32_t a, int32_t b);
+void sis_rom_1b12a(struct sis_obj *staged);
+int32_t sis_rom_1a80a(struct sis_obj *rec, struct sis_obj *staged);
 
 #endif /* __m68k__ */
 
