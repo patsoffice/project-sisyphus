@@ -3402,6 +3402,16 @@ ROMDATA = [
         "The y half of the pair above, read in the same loop and bounded the same way.",
     ),
     (
+        "sis_oribias",
+        "int8_t",
+        13,
+        "A signed byte per rise, added to each descriptor's second word. "
+        "COMPUTED as min(i - 6, 0) and checked against this address. "
+        "PORTED, so nothing reads the cell in place: the ramp saturates "
+        "at zero exactly where $1C014 clamps the rise, which is why 13 "
+        "is the whole table rather than a prefix of something longer.",
+    ),
+    (
         "sis_rwindow",
         "uint16_t",
         119,
@@ -3503,7 +3513,12 @@ ROMDATA = [
         "sis_oritab",
         "int16_t",
         39,
-        "The 39 words $1C014 reads for a slot's descriptor triplets.",
+        "The 39 words $1C014 reads for a slot's descriptor triplets. "
+        "COMPUTED now, not transcribed: they are a sprite number ramp "
+        "that tools/romdata.py checks against this address entry by "
+        "entry. The count stays 39 because a cell is a byte extent; the "
+        "SHAPE is src/romdata.h's [13][3], asserted back against this "
+        "row's length the way sis_gridstep's is.",
     ),
     (
         "sis_planetab",
@@ -3577,6 +3592,14 @@ PORTED_ROMDATA = {
     # second name would imply a transformation that is not happening.
     "sis_windrose_x": ("sis_windrose_x", "transcribed"),
     "sis_windrose_y": ("sis_windrose_y", "transcribed"),
+    # COMPUTED, AND FLAT, WHICH IS WHY IT IS HERE AND sis_oritab IS NOT.
+    # min(i - 6, 0) is arithmetic and the cartridge checks it, so this
+    # reads like sis_sine rather than like the transcribed rows. Its
+    # partner table carries a [13][3] shape, which is new information
+    # rather than a count this map holds, so it is declared in
+    # src/romdata.h and asserted back from there - the same division
+    # sis_gridstep and sis_pf_rowbase already make.
+    "sis_oribias": ("sis_oribias", "computed"),
 }
 
 # STRUCTS THAT MIRROR ATARI'S LAYOUT AND STILL HAVE NO ROW, each with

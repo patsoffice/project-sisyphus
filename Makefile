@@ -260,7 +260,9 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_partoffs.h \
               $(ATARI_ASSETS)/romdata_height.h \
               $(BUILD)/romdata_sine.h \
-              $(BUILD)/romdata_sqrttab.h
+              $(BUILD)/romdata_sqrttab.h \
+              $(BUILD)/romdata_oritab.h \
+              $(BUILD)/romdata_oribias.h
 
 # A GROUPED TARGET (`&:`), AND IT HAS TO BE. One run of the script
 # writes BOTH of these, and an ordinary rule with two targets is two

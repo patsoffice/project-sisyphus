@@ -86,6 +86,15 @@ ROSE_SEED_EXPECT = (
 WORD_MIN = -0x8000
 WORD_MAX = 0x7FFF
 
+# The element widths a DERIVED row may ask for: the struct code to read
+# the cartridge with, the byte width, and the range a computed entry has
+# to fall in. A row naming anything else is refused rather than guessed
+# at, because a wrong width reads the right address and returns numbers.
+DERIVED_TYPES = {
+    "int8_t": ("b", 1, -0x80, 0x7F),
+    "int16_t": ("h", 2, WORD_MIN, WORD_MAX),
+}
+
 # THE HEIGHT WALKER'S TABLES, $1CABA's five. Transcribed, all of them:
 # they are a screen geometry and a set of hand-tuned biases, not a
 # formula.
@@ -180,7 +189,21 @@ CORNERBIAS_NONE = 0x1000
 # formula on every table. A wrong `expr` misleads a reader; a wrong
 # lambda fails against the cartridge. Those are different jobs.
 #
-# (C name, map cell, address, count, element type, formula, expr, note)
+# Where sis_oritab's sprite numbers stop stepping by one and start
+# stepping by two with bit 11 set. A row index and not a count: rise 7 is
+# the first steep pair, so the ramp's two halves meet at the 22nd word.
+ORITAB_WIDE_ROW = 7
+
+# THE SHAPE IS THE COUNT, and a tuple means a table the ROM indexes with
+# a multiply. `shape` is (13, 3) rather than 39 for sis_oritab because
+# $1C5C0 computes `rise * 3 + run` to reach it, so three is a stride and
+# a stride means a type: the emitted array is [13][3] and its reader
+# indexes it as the ROM reads it. A flat 39 would make every reader spell
+# that multiply again, which is how a stride turns into nine copies of
+# one fact. The formula takes one argument per dimension for the same
+# reason.
+#
+# (C name, map cell, address, shape, element type, formula, expr, note)
 DERIVED = [
     (
         "sis_sine",
@@ -235,6 +258,67 @@ DERIVED = [
         "argument in the 23rd interval blends toward, and is never "
         "itself the entry an argument selects. src/orient.c says what "
         "the ROM does to an argument that selects it anyway.",
+    ),
+    (
+        "sis_oritab",
+        "sis_oritab",
+        0x24ADE,
+        (13, 3),
+        "int16_t",
+        lambda rise, run: (
+            13 + rise * 3 + run
+            if rise < ORITAB_WIDE_ROW
+            else 0x800 | (34 + 2 * ((rise - ORITAB_WIDE_ROW) * 3 + run))
+        ),
+        "a sprite number ramp: 13 up by one for the first seven rows, "
+        "then bit 11 set over 34 up by two",
+        "THE FOUR SEGMENT SPRITES a marble's pattern is drawn with, one "
+        "word per (rise, run) pair. $1C014 projects eight points, sorts "
+        "them by column and walks the sorted pairs: each pair's rise and "
+        "run, clamped to $0C and 2, picks the sprite whose slope matches "
+        "the line between them.\n"
+        "\n"
+        "A RAMP AND NOT A CURVE, which is what admits it here. The sprite "
+        "numbers run 13, 14, 15, ... 33 straight through the first seven "
+        "rows in reading order, and the last six rows are 34, 36, ... 68 "
+        "with bit 11 set. Nothing is fitted: the artist drew the frames "
+        "in order and the table is the order they were drawn in, which is "
+        "why `rise * 3 + run` reaches them at all.\n"
+        "\n"
+        "BIT 11 IS A FLAG AND NOT PART OF THE NUMBER, and writing it as "
+        "`0x800 | n` rather than `2082 + ...` is the claim that the two "
+        "halves are one ramp wearing one flag. The step of two across the "
+        "steeper half says those frames come in pairs. What the flag means "
+        "to the sprite hardware is not read here and not needed: $1C014 "
+        "copies the word through to the descriptor without testing it.\n"
+        "\n"
+        "WHY 13 x 3 AND NOT 39. The routine clamps run at 2 and rise at "
+        "$0C, so the shape is exactly the clamps, and $24ADE + 78 lands "
+        "precisely on sis_oribias - two tables meeting is the count's "
+        "second witness.",
+    ),
+    (
+        "sis_oribias",
+        "sis_oribias",
+        0x24B2C,
+        13,
+        "int8_t",
+        lambda i: min(i - 6, 0),
+        "min(i - 6, 0): a ramp from -6 that saturates at zero",
+        "THE VERTICAL NUDGE for each descriptor, added to the second word "
+        "and indexed by the same clamped rise sis_oritab uses. A steep "
+        "pair needs its sprite lifted; a shallow one does not.\n"
+        "\n"
+        "IT SATURATES EXACTLY WHERE THE ROUTINE CLAMPS, which is the "
+        "evidence that 13 is the whole table and not a prefix of "
+        "something longer. The bytes are -6, -5, -4, -3, -2, -1 and then "
+        "seven zeros: the ramp reaches zero at index 6 and the clamp "
+        "stops at $0C, so every index past 6 reads a zero that is already "
+        "there. A fourteenth entry could not be reached.\n"
+        "\n"
+        "SIGNED BYTES, read with `move.b` and `ext.w` at $1C5FA. A "
+        "byte-wide unsigned reading turns -6 into 250 and moves the "
+        "sprite off the screen rather than up a few scanlines.",
     ),
 ]
 
@@ -295,8 +379,8 @@ def verify(img, at, entries, name):
         fail(f"{name}: re-encode length {len(blob)} against {len(have)}")
 
 
-def derive(img, out, check):
-    """Recompute each DERIVED table and check it against the cartridge.
+def derived_check(img, row):
+    """One DERIVED row against the cartridge; its entries and shape back.
 
     The formula is the source and the image is the test, which is the
     opposite direction from emit() below. If they disagree, the failure
@@ -305,32 +389,54 @@ def derive(img, out, check):
     for which.
 
     NAME THE EDIT THAT MAKES IT FAIL: change the amplitude, the step,
-    the count, or the element type. Every one of those misses, and a
-    wrong amplitude or step misses nearly every entry rather than one.
+    the count, the shape, or the element type. Every one of those
+    misses, and a wrong amplitude or step misses nearly every entry
+    rather than one. MEASURED, not assumed: stepping sis_oritab's
+    steeper half by three reports entry [7, 1], reading sis_oribias as
+    words turns -6 into -1285, and both halt the build.
     """
+    name, _cell, at, shape, ctype, formula, _expr, _note = row
+    if ctype not in DERIVED_TYPES:
+        fail(f"{name}: {ctype} is not a width this emitter reads")
+    code, width, lo, hi = DERIVED_TYPES[ctype]
+    dims = shape if isinstance(shape, tuple) else (shape,)
+    count = math.prod(dims)
+    # The indices in reading order, one tuple per entry, so a row's
+    # formula is called the way its reader indexes the array.
+    idx = [()]
+    for n in dims:
+        idx = [t + (i,) for t in idx for i in range(n)]
+    want = [int(formula(*t)) for t in idx]
+    for t, v in zip(idx, want):
+        if not lo <= v <= hi:
+            fail(f"{name}: computed entry {list(t)} is {v}, which is not a {ctype}")
+    nbytes = count * width
+    if at + nbytes > len(img):
+        fail(f"{name}: ${at:05X}+{nbytes} runs past the image")
+    have = list(struct.unpack(f">{count}{code}", img[at : at + nbytes]))
+    for i, (t, a, b) in enumerate(zip(idx, want, have)):
+        if a != b:
+            fail(
+                f"{name}: entry {list(t)} computes to {a} and the "
+                f"cartridge holds {b} at ${at + i * width:05X}. Either "
+                f"the formula is wrong or this table is not what we "
+                f"think it is"
+            )
+    return want, nbytes, dims
+
+
+def derive(img, out, check):
+    """Recompute each DERIVED table, check it, and emit it as C."""
     total = 0
-    for name, cell, at, count, ctype, formula, expr, note in DERIVED:
-        if ctype != "int16_t":
-            fail(f"{name}: only int16_t is handled, not {ctype}")
-        want = [int(formula(i)) for i in range(count)]
-        for i, v in enumerate(want):
-            if not WORD_MIN <= v <= WORD_MAX:
-                fail(f"{name}: computed entry {i} is {v}, not a signed word")
-        nbytes = count * 2
-        if at + nbytes > len(img):
-            fail(f"{name}: ${at:05X}+{nbytes} runs past the image")
-        have = list(struct.unpack(f">{count}h", img[at : at + nbytes]))
-        for i, (a, b) in enumerate(zip(want, have)):
-            if a != b:
-                fail(
-                    f"{name}: entry {i} computes to {a} and the cartridge "
-                    f"holds {b} at ${at + i * 2:05X}. Either the formula is "
-                    f"wrong or this table is not what we think it is"
-                )
+    for row in DERIVED:
+        name, cell, at, _shape, ctype, _formula, expr, note = row
+        want, nbytes, dims = derived_check(img, row)
+        count = math.prod(dims)
         total += nbytes
         if check:
+            dimstr = " x ".join(str(n) for n in dims)
             print(
-                f"romdata: {name} ${at:05X}  {count} x {ctype}, "
+                f"romdata: {name} ${at:05X}  {dimstr} x {ctype}, "
                 f"{nbytes} bytes, matches the cartridge"
             )
             continue
@@ -387,18 +493,28 @@ def derive(img, out, check):
         for para in note.split("\n\n"):
             body = textwrap.wrap(para, width=68) or [""]
             lines.append("/* " + "\n * ".join(body) + " */")
-        lines.append(f"const {ctype} {name}[{count}] = {{")
-        for i in range(0, count, 8):
-            row = ", ".join(f"{v:6d}" for v in want[i : i + 8])
-            lines.append(f"    {row},")
+        decl = "".join(f"[{n}]" for n in dims)
+        lines.append(f"const {ctype} {name}{decl} = {{")
+        if len(dims) == 1:
+            for i in range(0, count, 8):
+                row = ", ".join(f"{v:6d}" for v in want[i : i + 8])
+                lines.append(f"    {row},")
+        else:
+            # ONE SOURCE ROW PER TABLE ROW, so that the stride is visible
+            # in the file rather than only in the subscript. A reader
+            # checking sis_oritab against the ROM counts across a line.
+            inner = dims[-1]
+            for i in range(0, count, inner):
+                row = ", ".join(f"{v:6d}" for v in want[i : i + inner])
+                lines.append(f"    {{ {row} }},")
         lines.append("};")
         lines.append("")
         path = os.path.join(out, f"romdata_{name.removeprefix('sis_')}.h")
         with open(path, "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines))
         print(
-            f"romdata: wrote {path}, {count} x {ctype} computed and "
-            f"checked against the cartridge"
+            f"romdata: wrote {path}, {' x '.join(str(n) for n in dims)} x "
+            f"{ctype} computed and checked against the cartridge"
         )
     return total
 

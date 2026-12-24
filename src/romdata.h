@@ -91,6 +91,37 @@ SIS_CT_ASSERT(sizeof(sis_gridstep) == SIS_RSTEP0_LEN + SIS_RSTEP1_LEN);
 SIS_CT_ASSERT(sizeof(sis_pf_extract) == SIS_RSHIFT_LEN);
 SIS_CT_ASSERT(SIS_PF_SHIFT_OFF == SIS_GRIDSTEP_PHASES * SIS_PF_COLS);
 
+/* THE ORIENTATION SPRITE TABLE, SHAPED FOR THE SAME REASON. $1C5C0
+ * computes `rise * 3 + run` to reach a word, so three is a stride and
+ * the array carries it: sis_orient subscripts [rise][run] and the
+ * multiply is the compiler's problem rather than a line of C that has to
+ * agree with twelve others.
+ *
+ * THE DIMENSIONS ARE THE ROUTINE'S OWN CLAMPS, which is what makes them
+ * checkable rather than chosen: $1C5BA clamps the rise at $0C and $1C5A0
+ * the run at 2, so 13 by 3 is exactly the reachable index set and a
+ * fourteenth row could not be read. The words are COMPUTED, not
+ * transcribed - a sprite number ramp that tools/romdata.py checks
+ * against $24ADE entry by entry - so this declaration's partner is in
+ * build/, not atari-assets/.
+ *
+ * sis_oribias IS DECLARED BY THE MAP and not here, being flat: its bound
+ * and sis_oribias's element count are one fact. records.h puts memmap.h
+ * in scope, so including this header still brings it. */
+#define SIS_ORI_RISES 13
+#define SIS_ORI_RUNS 3
+
+extern const int16_t sis_oritab[SIS_ORI_RISES][SIS_ORI_RUNS];
+
+/* Tie the shape back to the cell, as the three above are tied. NAME THE
+ * EDIT THAT MAKES IT FAIL: give the table 12 rises on the theory that
+ * the clamp is exclusive, or 2 runs because the run is compared against
+ * 2 rather than past it. Both change the product and neither changes
+ * $24ADE's 78 bytes. MEASURED: 12 rises halts the build twice over, on
+ * this assert and on `conflicting types for 'sis_oritab'` from the
+ * generated definition, which is the count's second witness working. */
+SIS_CT_ASSERT(sizeof(sis_oritab) == SIS_ORITAB_LEN);
+
 /* THE TRIG TABLE IS DECLARED BY THE MAP, NOT HERE.
  *
  * sis_sine is COMPUTED rather than transcribed: round($4000 * cos(i /

@@ -49,3 +49,10 @@
  * round(sqrt((i + 12) / 16) * $4000), checked against the cartridge
  * rather than read out of it, so it comes from build/ too. */
 #include "romdata_sqrttab.h"
+
+/* $1C014's two orientation tables, computed and checked the same way:
+ * a sprite number ramp shaped [13][3] by the routine's own clamps, and
+ * the signed byte it adds to each descriptor. build/ for the same reason
+ * as the two above. */
+#include "romdata_oritab.h"
+#include "romdata_oribias.h"
