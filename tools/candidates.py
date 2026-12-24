@@ -53,6 +53,7 @@ import sys
 
 import callsites
 import coverage
+import frontier
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REDIRECTS = os.path.join(REPO, "build", "redirects.txt")
@@ -89,19 +90,6 @@ CENSUS_RE = re.compile(r"^census ([0-9a-f]+) (>=)?(\d+) (-?\d+)$")
 def fail(msg):
     print(f"candidates: {msg}", file=sys.stderr)
     sys.exit(1)
-
-
-def substituted():
-    """Addresses already redirected, from the derived list."""
-    done = set()
-    if not os.path.isfile(REDIRECTS):
-        return done
-    with open(REDIRECTS, encoding="utf-8") as handle:
-        for line in handle:
-            line = line.split("#", 1)[0].strip()
-            if line:
-                done.add(int(line.split("=")[0], 16))
-    return done
 
 
 def prototypes():
@@ -180,11 +168,48 @@ def run_census(addrs, roms, movie=None, frames=MOVIE_FRAMES):
     return out
 
 
-def collect_rows(inventory, claims, refs, protos, done):
-    """Every candidate that could be substituted, with its shim cost."""
+def port_of(claims, protos):
+    """{address: (function name, signature)} for the few that have one.
+
+    claims and protos were two parameters of collect_rows until the
+    call graph made it six. They are only ever read together and only
+    to answer one question - does any C already claim this address, and
+    does its name have a prototype - so they belong joined.
+    """
+    out = {}
+    for addr, names in claims.items():
+        for name in sorted(names):
+            if name in protos:
+                out[addr] = (name, protos[name])
+                break
+    return out
+
+
+def collect_rows(inventory, ports, refs, done, callees):
+    """Every candidate that could be substituted, with what it closes.
+
+    IT USED TO RANK ONLY WHAT WAS ALREADY WRITTEN, and that is why it
+    reported "0 substitutable candidates" for a whole session. The old
+    walk started from `claims` - addresses a port in src/ cites as its
+    subject - and required a prototype in src/*.h for the name it found.
+    Both sets were emptied when the ports moved to old-ports/, so the
+    loop had nothing to iterate and said so in a way that read like
+    "nothing is worth doing" rather than "this tool measures the wrong
+    thing now".
+
+    THE QUESTION IS NOW ASKED OF THE ROM. Every cartridge routine that
+    could be substituted is a candidate whether or not any C exists for
+    it, which is the whole situation after the move: the ranking has to
+    come from the ROM's structure, not from our source tree.
+
+    `ports` is still read, and still means something: a routine that HAS
+    a port and a prototype carries its context count, which is the shim
+    cost. A routine with neither is scored 0 there and the report says
+    `no port yet` rather than pretending to know.
+    """
     sites, movea, bsr = refs
     rows = []
-    for addr, names in claims.items():
+    for addr in sorted(inventory):
         if addr < CART_BASE or addr in done:
             continue
         if not sites[addr]:
@@ -193,19 +218,23 @@ def collect_rows(inventory, claims, refs, protos, done):
             continue  # a partial redirect waiting to happen
         if room(addr, inventory) < JMP_BYTES:
             continue  # no room for the entry patch
-        for name in sorted(names):
-            sig = protos.get(name)
-            if sig is None:
-                continue
-            rows.append(
-                {
-                    "addr": addr,
-                    "name": name,
-                    "ctx": sig.count("struct"),
-                    "sites": len(sites[addr]),
-                    "sig": sig,
-                }
-            )
+        out = callees.get(addr, set())
+        closes = len(out & done)
+        adds = len(out - done)
+        # A port and a prototype, if one exists; most now do not.
+        name, sig = ports.get(addr, ("", None))
+        rows.append(
+            {
+                "addr": addr,
+                "name": name,
+                "ctx": sig.count("struct") if sig else 0,
+                "sites": len(sites[addr]),
+                "sig": sig,
+                "closes": closes,
+                "adds": adds,
+                "net": closes - adds,
+            }
+        )
     return rows
 
 
@@ -244,13 +273,23 @@ def report(rows, census, movie, limit):
         )
         dead = sum(1 for r in rows if not r["entries"] and not r["mentries"])
         print(f"{dead} neither one enters")
+    net_positive = sum(1 for r in rows if r["net"] > 0)
+    print(
+        f"{net_positive} of them close more call boundaries than they open, "
+        "which is the\nranking signal once nothing is left called out in our "
+        "own source"
+    )
     print()
     for row in rows[:limit]:
         print(
             f"  ${row['addr']:05X}  {row['sites']} site(s), "
-            f"{row['ctx']} struct(s){census_mark(row, census, movie)}"
+            f"closes {row['closes']} adds {row['adds']} net {row['net']:+d}"
+            f"{census_mark(row, census, movie)}"
         )
-        print(f"      {row['name']}({row['sig']})")
+        if row["sig"] is not None:
+            print(f"      {row['name']}({row['sig']}), {row['ctx']} struct(s)")
+        else:
+            print("      no port yet")
 
 
 def main():
@@ -289,9 +328,11 @@ def main():
     claims = coverage.collect_claims(inventory)
     sites, movea, bsr = references(inventory)
     protos = prototypes()
-    done = substituted()
+    done = frontier.substituted()
+    callees, _callers, _indirect = frontier.call_graph(inventory)
 
-    rows = collect_rows(inventory, claims, (sites, movea, bsr), protos, done)
+    ports = port_of(claims, protos)
+    rows = collect_rows(inventory, ports, (sites, movea, bsr), done, callees)
 
     census = {}
     movie = {}
@@ -320,10 +361,16 @@ def main():
         # and TWO entries. Sites say how much of the game a substitution
         # redirects; entries say whether the differential has anything
         # to compare, and a row with two calls has almost nothing.
+        # BOUNDARY REDUCTION RANKS BELOW REACHABILITY AND ABOVE EVERYTHING
+        # ELSE. A routine the game never enters cannot be compared however
+        # many boundaries it would close, so the census keys stay on top;
+        # among routines the game does enter, net is what says whether a
+        # conversion shrinks the ROM-call surface or grows it.
         rows.sort(
             key=lambda r: (
                 -min(r["entries"], 1),
                 -min(r["mentries"], 1),
+                -r["net"],
                 r["ctx"],
                 -r["entries"],
                 -r["mentries"],
@@ -332,7 +379,7 @@ def main():
             )
         )
     else:
-        rows.sort(key=lambda r: (r["ctx"], -r["sites"], r["addr"]))
+        rows.sort(key=lambda r: (-r["net"], r["ctx"], -r["sites"], r["addr"]))
 
     report(rows, census, movie, args.limit)
     return 0

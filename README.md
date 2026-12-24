@@ -570,7 +570,7 @@ make                    # cross build, warnings are errors
 make check              # host unit tests, UBSan+ASan
 make check-oracle       # ROM differential oracle
 make lint-python        # ruff
-make audit              # provenance tripwires, and the libcall ban
+make audit              # provenance tripwires, the libcall ban, the frontier
 make analyze            # GCC static analyzer
 make lint-c             # cppcheck + clang-tidy, fail on new findings
 make coverage           # ported and ROM-verified counts
@@ -589,6 +589,14 @@ with their overflow contract -- the instruction leaves the
 destination unchanged when the quotient will not fit a word,
 where C truncates. Two routines in this tree were 1.5x slower
 than the ROM until that was used instead of `/`.
+
+It also checks the ROM-call frontier: every routine our
+substituted code still enters Atari's ROM for has to be declared
+in `src/romcall.h`, and every such declaration has to name a
+routine something substituted actually calls. Both directions
+fail, and both have happened. See "Choosing what to substitute
+next" for what that set is for; `make frontier` prints it, and is
+a question rather than a gate, so it is not in the line above.
 
 That is the set to watch before a commit. During an edit it is
 the wrong set: run `make run-test_<name>` for one host binary,
@@ -630,29 +638,68 @@ those gates have nothing to say about it.
 ### Choosing what to substitute next
 
 ```sh
+make frontier                                     # what our C still calls
+make frontier LIMIT=40                            # + where to go next
 make candidates                                   # static, instant
-make candidates CENSUS=/path/to/roms              # + reachability
-make candidates CENSUS=/path/to/roms LIMIT=40
+make candidates MAME_ROMS=/path/to/roms           # + reachability
+make candidates MAME_ROMS=/path/to/roms LIMIT=40
 ```
 
-Three things decide whether a routine is worth the next commit,
-and only one of them is visible in the source: whether a direct
-call site exists with room for the 6-byte entry patch; what the
-shim will cost, which the port's own prototype says - plain
-scalars are a one-line shim, a context of sub-contexts is a day;
-and **whether the game enters it at all**. That last one is the
-one that bites. `$160D4` is a two-line shim with five call sites
-that attract never enters and the recorded game never enters, so
-a differential has nothing to compare, and nothing in the
-disassembly says so. `tests/phosphor/census.rhai` answers it by
-stopping on whichever candidate comes next, and reports the
-first-fire frame a row's `warmup` needs as well.
+**Start with the frontier.** Every routine our substituted code
+still enters Atari's ROM for is declared in `src/romcall.h` as a
+`sis_rom_<addr>` wrapper, and those are the leaves: the argument
+is already known, the call site is already there, and converting
+one removes a boundary instead of moving it. That list is
+hand-written, so `make frontier` derives the same thing from the
+ROM's own call graph and `build/redirects.txt`:
 
-Today it reports 58 substitutable candidates not yet done: 17
-that attract enters, so `ab_sub` can pair them; 31 more the
-movie enters and attract does not, where `check-effects` is the
-instrument because `ab_sub` is barred from a played game; and 10
-that neither enters.
+    frontier = union of callees(r) for r in redirects, minus redirects
+
+`make audit` runs the `--check` leg of that and fails on either
+disagreement, which is a real failure mode in both directions: a
+declaration outlives the last caller that needed it (`sis_rom_1cc62`
+did, and was deleted by hand, noticed by nothing), and a newly
+substituted routine inherits callees nobody is reminded to declare.
+
+**Once the frontier is empty** the substituted set is closed under
+calls and the "called out in our own source" signal is gone. The
+move then is UP the call graph, ranked by **boundary reduction**:
+
+    net = |callees(X) & owned| - |callees(X) - owned|
+
+Converting `X` turns the first group into ordinary C calls and the
+second into new `sis_rom_*` entries. A routine with three owned
+callees and no unowned ones closes three boundaries for free; one
+with one owned and nine unowned expands the frontier by eight. In
+this ROM the metric is sharply discriminating: a handful of
+candidates sit at +1, then it falls away to -23.
+
+Three things then decide whether the pick is worth the next
+commit, and only one is visible in the source: whether a direct
+call site exists with room for the 6-byte entry patch; what the
+shim will cost; and **whether the game enters it at all**. That
+last one is the one that bites. `$160D4` is a two-line shim with
+five call sites that attract never enters and the recorded game
+never enters, so a differential has nothing to compare, and
+nothing in the disassembly says so. `tests/phosphor/census.rhai`
+answers it by stopping on whichever candidate comes next, and
+reports the first-fire frame a row's `warmup` needs as well.
+
+It bites immediately and not as a hypothetical. Of the three
+routines currently at net +1, `$1BB08` is entered from frame 7245
+and `$17934` and `$1BB28` are entered by nothing, so two of the
+three best structural picks are unusable today.
+
+The candidate ranking is **over the ROM, not over our source
+tree**, and that is a correction rather than a widening. It used
+to start from addresses a port in `src/` already claimed and
+require a prototype for the name it found, which was right while
+every routine was pre-converted and waiting to be wired in. Both
+sets emptied when the ports moved to `old-ports/`, so the tool
+reported "0 substitutable candidates" for a whole session: not
+"nothing is worth doing" but "this is measuring the wrong thing
+now". It reports 200 today, 3 of them closing more boundaries
+than they open.
 
 A row also retires once its CALLER is substituted, and that is
 by design rather than a loss. `ab_sub` pairs at the ROM entry,

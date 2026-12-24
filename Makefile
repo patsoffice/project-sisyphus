@@ -1021,9 +1021,24 @@ callsites:
 # MAME_ROMS, not a CENSUS of its own: every other target that needs a
 # ROM directory spells it MAME_ROMS, and one target asking for the same
 # path under a different name is a thing to remember for no reason.
-candidates:
+candidates: $(REDIRECTS_TXT)
 	python3 tools/candidates.py $(if $(MAME_ROMS),--census $(MAME_ROMS)) \
 		$(if $(LIMIT),--limit $(LIMIT))
+
+# WHAT OUR SUBSTITUTED CODE STILL CALLS INTO THE ROM FOR, derived from
+# the ROM's own call graph rather than read off src/romcall.h. That list
+# is hand-written and drifts both ways, so `audit` runs the --check leg
+# of this and fails on either disagreement.
+#
+# --callers is the question for when the frontier empties: with the
+# substituted set closed under calls there is no "called out in our
+# source" signal left, so the next pick comes from going UP the graph,
+# ranked by how many boundaries a conversion closes against how many it
+# opens. Reachability is NOT answered there; that is `candidates` and
+# `census`.
+.PHONY: frontier
+frontier: $(REDIRECTS_TXT)
+	python3 tools/frontier.py --callers $(if $(LIMIT),--limit $(LIMIT))
 
 # WHAT A RECORDED SESSION REACHES THAT ATTRACT DOES NOT, and what
 # nothing reaches at all. `candidates` answers the attract half because
@@ -1125,11 +1140,12 @@ check-editor:
 # $(ROM3_ELF) because libcalls.py disassembles it: a compiler helper
 # in a ROM3 routine is a software divide or multiply where the 68010
 # has one instruction, and it is invisible in the C.
-audit: $(ROM3_ELF)
+audit: $(ROM3_ELF) $(REDIRECTS_TXT)
 	python3 tools/audit.py
 	python3 tools/coverage.py --ports-only
 	python3 tools/libcalls.py $(ROM3_ELF) --objects $(ROM3_OBJS)
 	python3 tools/romargs.py --check
+	python3 tools/frontier.py --check
 
 # BYTE-EXACTNESS FOR THE SCRIPT STREAM, and the only check that sees
 # what the compiler actually emitted rather than what the generator

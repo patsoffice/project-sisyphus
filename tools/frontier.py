@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""The ROM-call frontier: what our substituted code still calls, and what
+to convert once that is empty.
+
+THE FRONTIER IS DERIVED, NOT MAINTAINED. src/romcall.h declares one
+`sis_rom_<addr>` wrapper per ROM routine our C still enters, and that
+list is written by hand. It can drift in both directions: a routine that
+stops being called keeps its declaration (sis_rom_1cc62 outlived its last
+caller and was deleted by hand, noticed by nothing), and a newly
+substituted routine whose own callees are unported needs declarations
+nobody is reminded to add.
+
+Both are mechanical. The substituted set is build/redirects.txt and the
+call graph is in the ROM, so:
+
+    frontier = union of callees(r) for r in redirects  minus redirects
+
+`--check` compares that against romcall.h and fails on either
+disagreement. NAME THE EDIT THAT MAKES IT FAIL: delete a sis_rom_*
+declaration whose routine is still called, add one for a routine nothing
+calls, or substitute a routine without declaring the callees it inherits.
+
+WHERE THE GRAPH COMES FROM. tools/callsites.py already walks the whole
+cartridge image recording every JSR/JMP abs.l, every `movea.l #addr,An`
+and every bsr against the inventory, WITH the address of each site. The
+only thing between that and a forward call graph is asking which routine
+contains a site, which is an interval lookup over the sorted entries. So
+nothing is disassembled here that was not already being disassembled.
+
+WHAT THE GRAPH CANNOT SEE, and it matters for the ranking rather than
+the check: a routine reached only through a register. `movea.l #FUN,An`
+followed by a `jsr (An)` elsewhere is a call this walk cannot attribute,
+so those references are collected and reported separately rather than
+counted as edges. Twelve routines in this ROM are reached that way.
+
+ONCE THE FRONTIER IS EMPTY the substituted set is closed under calls and
+there is no "called out in our source" signal left. The move then is UP
+the call graph, and `--callers` ranks that by BOUNDARY REDUCTION:
+
+    net = |callees(X) & owned| - |callees(X) - owned|
+
+Converting X turns the first group into ordinary C calls and the second
+into new sis_rom_* entries. A routine with three owned callees and no
+unowned ones closes three boundaries for free; one with one owned and
+nine unowned expands the frontier by eight. The metric is sharply
+discriminating in this ROM: a handful of candidates at +1, then a cliff.
+
+Reachability is NOT answered here and is still the thing that bites:
+`make candidates MAME_ROMS=...` and `make census` own that question.
+"""
+
+import argparse
+import bisect
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import callsites  # noqa: E402
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REDIRECTS = os.path.join(REPO, "build", "redirects.txt")
+ROMCALL = os.path.join(REPO, "src", "romcall.h")
+
+# Both spellings in romcall.h: the static inline definitions under
+# __m68k__ and the bare declarations under #else. A set dedupes them.
+ROMCALL_RE = re.compile(r"sis_rom_([0-9a-f]{4,6})\s*\(")
+
+
+def fail(msg):
+    sys.exit(f"frontier: {msg}")
+
+
+def substituted():
+    """Addresses already redirected, which is the authority on `owned`."""
+    if not os.path.isfile(REDIRECTS):
+        fail(f"no {REDIRECTS}; run `make build/redirects.txt` first")
+    done = set()
+    with open(REDIRECTS, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.split("#", 1)[0].strip()
+            if line:
+                done.add(int(line.split("=")[0], 16))
+    return done
+
+
+def declared():
+    """The sis_rom_* wrappers src/romcall.h declares."""
+    with open(ROMCALL, encoding="utf-8") as handle:
+        text = handle.read()
+    return {int(m.group(1), 16) for m in ROMCALL_RE.finditer(text)}
+
+
+def call_graph(inventory=None):
+    """(callees, callers, indirect) over the cartridge image.
+
+    callees[a] and callers[a] hold DIRECT edges only: JSR/JMP abs.l and
+    bsr, which are calls at a known site. indirect[a] holds the routines
+    that take a's address into a register, which may or may not call it.
+
+    A self-edge is dropped: recursion is not a boundary.
+    """
+    if inventory is None:
+        inventory = callsites.load_inventory()
+    image = callsites.load_image()
+    sites, movea, bsr = callsites.scan(image, inventory)
+    entries = sorted(inventory)
+
+    def containing(addr):
+        i = bisect.bisect_right(entries, addr) - 1
+        return entries[i] if i >= 0 else None
+
+    callees, callers, indirect = {}, {}, {}
+    for refs, table in ((sites, callees), (bsr, callees), (movea, indirect)):
+        for target, found in refs.items():
+            for site, _kind in found:
+                src = containing(site)
+                if src is None or src == target:
+                    continue
+                table.setdefault(src, set()).add(target)
+                if table is callees:
+                    callers.setdefault(target, set()).add(src)
+    return callees, callers, indirect
+
+
+def frontier_of(owned, callees):
+    """Routines the substituted set calls that are not substituted."""
+    out = set()
+    for a in owned:
+        out |= {c for c in callees.get(a, ()) if c not in owned}
+    return out
+
+
+def report_frontier(inventory, owned, callees, indirect):
+    print(f"{len(inventory)} entries in the inventory, {len(owned)} substituted\n")
+    for a in sorted(owned):
+        out = sorted(callees.get(a, ()))
+        shown = (
+            ", ".join(f"${c:X}{'*' if c in owned else ''}" for c in out) or "(nothing)"
+        )
+        print(f"  ${a:05X} {inventory[a]:<22} calls {shown}")
+    print("\n  * already substituted, so the call is ours and not a boundary\n")
+
+    front = frontier_of(owned, callees)
+    print(f"FRONTIER, {len(front)} routine(s) our C still enters:")
+    for a in sorted(front):
+        who = sorted(c for c in owned if a in callees.get(c, ()))
+        print(
+            f"  ${a:05X} {inventory[a]:<22} called by "
+            + ", ".join(f"${c:X}" for c in who)
+        )
+    if not front:
+        print("  (none: the substituted set is closed under calls)")
+
+    extra = set()
+    for a in owned:
+        extra |= {c for c in indirect.get(a, ()) if c not in owned}
+    if extra:
+        print(
+            f"\n  ADVISORY, {len(extra)} routine(s) a substituted routine takes "
+            "the ADDRESS of.\n  Whether the call happens is not visible to this "
+            "walk, so they are not\n  counted above and --check ignores them:"
+        )
+        for a in sorted(extra):
+            print(f"    ${a:05X} {inventory[a]}")
+
+
+def rank_callers(inventory, owned, callees, callers, limit):
+    """Unowned callers of the owned set, by boundary reduction."""
+    reach = set()
+    for a in owned:
+        reach |= callers.get(a, set())
+    rows = []
+    for a in sorted(reach - owned):
+        out = callees.get(a, set())
+        closes = len(out & owned)
+        adds = len(out - owned)
+        rows.append((closes - adds, closes, adds, a))
+    rows.sort(key=lambda r: (-r[0], -r[1], r[3]))
+
+    print(f"\nCALLERS OF THE OWNED SET, {len(rows)} of them, by boundary reduction:")
+    print("  net = boundaries closed less new sis_rom_* entries created\n")
+    for net, closes, adds, a in rows[:limit]:
+        print(
+            f"  ${a:05X} {inventory[a]:<22} closes {closes}  adds {adds}  net {net:+d}"
+        )
+    if len(rows) > limit:
+        print(f"  ... {len(rows) - limit} more")
+    print("\n  Patchability and reachability are NOT checked here: run")
+    print("  `python3 tools/callsites.py <addr>` and `make candidates`.")
+
+
+def check(inventory, owned, callees):
+    """Fail if romcall.h and the ROM disagree about the frontier."""
+    front = frontier_of(owned, callees)
+    have = declared()
+    errors = []
+    for a in sorted(front - have):
+        who = sorted(c for c in owned if a in callees.get(c, ()))
+        errors.append(
+            f"${a:05X} {inventory.get(a, '?')} is called by "
+            + ", ".join(f"${c:X}" for c in who)
+            + " but src/romcall.h declares no sis_rom_"
+            + f"{a:x}"
+        )
+    for a in sorted(have - front):
+        errors.append(
+            f"src/romcall.h declares sis_rom_{a:x} but no substituted "
+            f"routine calls ${a:05X}; the declaration is stale"
+        )
+    for line in errors:
+        print(f"frontier: {line}")
+    if errors:
+        print(
+            f"frontier: {len(errors)} disagreement(s) between the ROM's call "
+            "graph and src/romcall.h"
+        )
+        return 1
+    print(
+        f"frontier ok: {len(front)} routine(s) on the boundary, each declared "
+        "in src/romcall.h and no declaration stale"
+    )
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="fail if src/romcall.h and the ROM's call graph disagree",
+    )
+    parser.add_argument(
+        "--callers",
+        action="store_true",
+        help="also rank unowned callers of the owned set by boundary reduction",
+    )
+    parser.add_argument(
+        "--limit", type=int, default=15, help="how many callers to print (default 15)"
+    )
+    args = parser.parse_args()
+
+    inventory = callsites.load_inventory()
+    owned = substituted()
+    callees, callers, indirect = call_graph(inventory)
+
+    if args.check:
+        return check(inventory, owned, callees)
+
+    report_frontier(inventory, owned, callees, indirect)
+    if args.callers:
+        rank_callers(inventory, owned, callees, callers, args.limit)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

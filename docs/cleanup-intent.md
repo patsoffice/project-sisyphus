@@ -405,6 +405,29 @@ readings and dies to one breakpoint.
   it. A row whose compared calls all take a path with no effect agrees
   with a broken port.
 - Small reviewable commits, roughly one routine's worth each.
+- **Pick the next routine off the frontier, and derive the frontier.**
+  `src/romcall.h` declares every ROM routine our substituted code still
+  calls, and those are the leaves worth taking first: the argument is
+  known, the call site exists, and converting one removes a boundary
+  rather than moving it. That file is hand-written, so `make frontier`
+  computes the same set from the ROM's call graph against
+  `build/redirects.txt`, and `make audit` fails on a disagreement.
+  Once the frontier empties, rank callers by how many boundaries a
+  conversion closes against how many it opens. `README.md`'s "Choosing
+  what to substitute next" has the formula and the current numbers.
+- **A TOOL THAT RANKS OUR SOURCE TREE MEASURES THE WRONG THING NOW, and
+  it fails silently.** `make candidates` ranked addresses a port in
+  `src/` already claimed, which was right while every routine was
+  pre-converted and waiting to be wired in. When the ports moved to
+  `old-ports/` both of its input sets emptied, so it reported "0
+  substitutable candidates" and went on reporting it: a tool measuring
+  nothing reads exactly like a tool reporting nothing to do. The same
+  shape bit `tools/movie_census.py`, which read `routines.rhai` to
+  decide what was substituted and so counted retired rows, labeling four
+  unconverted routines as done. Both now read `build/redirects.txt`,
+  which is derived from the linked image and cannot disagree with what
+  the romset patches. **When a tool's answer stops changing, ask what it
+  is reading before believing it.**
 - Verify, never trust a map. Any outside description of the ROM is the
   question; Ghidra and Phosphor are the answer. This was written about
   `reference/marble-love`, which has since been dropped for paying too

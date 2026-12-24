@@ -33,11 +33,10 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join("tests", "phosphor", "movie_census.rhai")
 ROM_FUNCTIONS = os.path.join(REPO, "tools", "rom_functions.txt")
-ROUTINES = os.path.join(REPO, "tests", "phosphor", "routines.rhai")
+REDIRECTS = os.path.join(REPO, "build", "redirects.txt")
 CART_BASE = 0x10000
 
 CENSUS = re.compile(r"census ([0-9a-f]+) (>?=?\d+) (-?\d+)\s*$")
-NAME = re.compile(r'"name":\s*"([0-9A-Fa-f]+)"')
 FUN = re.compile(r"FUN_00([0-9A-Fa-f]{6})")
 LEAD = re.compile(r"/\*+\s*(?:Sisyphus |One )?\$([0-9A-Fa-f]{4,8})\b")
 
@@ -57,8 +56,29 @@ def inventory(bios):
 
 
 def substituted():
-    with open(ROUTINES) as f:
-        return {int(m.group(1), 16) for m in NAME.finditer(f.read())}
+    """Addresses actually redirected, from build/redirects.txt.
+
+    IT USED TO READ routines.rhai AND THAT WAS WRONG BY A FACTOR OF TEN.
+    That table carries a row for every routine ever substituted, retired
+    rows included, so after the ports moved to old-ports/ it reported
+    $1CC62, $18E6C, $1C014 and $25B40 as "substituted" while
+    build/redirects.txt held four entries and none of those was among
+    them. A census is read to decide what to convert NEXT, so labeling
+    unconverted routines as done is the one error that makes the whole
+    output useless.
+
+    build/redirects.txt is derived from the rom3_<addr> symbols in the
+    linked image, so it cannot disagree with what the romset patches.
+    """
+    if not os.path.isfile(REDIRECTS):
+        sys.exit(f"movie_census: no {REDIRECTS}; run `make` first")
+    done = set()
+    with open(REDIRECTS, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.split("#", 1)[0].strip()
+            if line:
+                done.add(int(line.split("=")[0], 16))
+    return done
 
 
 def ported():
