@@ -376,6 +376,25 @@ for r in ROUTINES {
     // the long version of why.
     let shim = if r.watch == () { "rom3_" + r.name.to_lower() } else { r.watch };
     let warm = if r.warmup == () { WARMUP } else { r.warmup };
+
+    // NOT SUBSTITUTED IS SKIPPED, NOT FAILED, and checked before either
+    // measurement so neither warmup is spent on it. Most rows here name
+    // routines now in old-ports/; each returns as its routine is
+    // rewritten. ab_sub.rhai carries the long version of why the rows
+    // stay rather than being deleted, and why this prints instead of
+    // passing silently.
+    {
+        let probe = open_lenient("marblemadness", SUB_SET);
+        probe.load_elf(ROM3_ELF);
+        let have = ();
+        try { have = probe.address(0, shim); } catch { have = (); }
+        if have == () {
+            print("  $" + r.name + " SKIPPED: no " + shim +
+                  " in the image, so this routine is not substituted");
+            continue;
+        }
+    }
+
     let a = measure(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm, CEILING)[0];
     let sub = measure(SUB_SET, r, shim, ROM3_ELF, CALLS, warm, CEILING);
     let b = sub[0];

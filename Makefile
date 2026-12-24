@@ -229,7 +229,6 @@ $(ROMDATA_SRC) &: tools/romdata.py $(ATARI_ASSETS)/marble_program.bin \
 # says "exist first" without joining the source list.
 $(BUILD)/rom3/romdata.o: | $(ROMDATA_SRC)
 $(BUILD)/test_%: | $(ROMDATA_SRC)
-$(BUILD)/dump_oracle: | $(ROMDATA_SRC)
 
 # The script content, on the same split and for the same reason: the
 # LANGUAGE is ours and committed in src/scriptdata.h, the CONTENT is
@@ -248,7 +247,6 @@ $(SCRIPTDATA_SRC): tools/scriptgen.py src/scriptdata.h \
 # making it a prerequisite means the build fixes it instead.
 $(BUILD)/rom3/scriptdata.o: | $(SCRIPTDATA_SRC)
 $(BUILD)/test_%: | $(SCRIPTDATA_SRC)
-$(BUILD)/dump_oracle: | $(SCRIPTDATA_SRC)
 
 # Each host binary compiles and links its sources in one command, so
 # -MMD cannot do the job: given several inputs and a single -o, GCC
@@ -275,28 +273,22 @@ $(HOST_CC) $(HOSTCFLAGS) $(1) -o $@ $^ $(MEMMAP_C)
 $(HOST_CC) $(HOSTCFLAGS) $(1) -MM -MP -MT $@ $^ > $@.dtmp && mv -f $@.dtmp $@.d
 endef
 
-# As above, with the oracle tools' ASan-only flags.
-define oraclelink
-$(HOST_CC) $(ORACLECFLAGS) -o $@ $^
-$(HOST_CC) $(ORACLECFLAGS) -MM -MP -MT $@ $^ > $@.dtmp && mv -f $@.dtmp $@.d
-endef
-
 # Host-side parity tests for portable sources. Needs a host C
 # compiler, which the dev shell provides. The frame and delay tests
 # set the tick from a helper thread, hence -pthread.
 # Each test is its own run-% target so `make -j` can build and run
 # them concurrently instead of serializing the recipe.
-# EMPTY, because every host test moved to old-ports/tests/ with the
-# ports it exercised. They tested the transcription: a fixture staged a
-# byte image at addresses it chose, which is how four slot records at
-# $100 came to assert about sis_olist and a tile pair at $604 guarded a
-# marker nothing overwrote. See sections 10 to 13 of
-# docs/cleanup-intent.md.
+# ONE, and it came back with its routine. The rest moved to
+# old-ports/tests/ with the ports they exercised, because they tested
+# the transcription: a fixture staged a byte image at addresses it
+# chose, which is how four slot records at $100 came to assert about
+# sis_olist and a tile pair at $604 guarded a marker nothing overwrote.
+# See sections 10 to 13 of docs/cleanup-intent.md.
 #
 # A rewritten routine brings a test back with it, written against
-# variables rather than an image. Until one does, `make check` has
-# nothing to run and says so rather than reporting a pass.
-TESTS =
+# variables rather than an image, and covering what its board oracle row
+# cannot reach rather than repeating what it can.
+TESTS = test_setup
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -413,13 +405,13 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	| $(BUILD)
 	$(call hostlink,-pthread)
 
-$(BUILD)/test_setup: tests/test_setup.c src/slots.c src/setup.c src/spawn.c src/scriptdata.c \
-	src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c src/text.c \
-	src/interp.c src/olist.c src/extents.c src/overlap.c src/rand.c \
-	src/dchain.c src/bios.c src/round.c src/round2.c src/display.c \
-	src/tile.c src/frame.c src/delay.c src/sysctl.c \
-	| $(BUILD)
-	$(call hostlink,-pthread)
+# TWO FILES, where this rule used to name twenty-four. That is the
+# closure collapsing: the routine's callees are Atari's now, reached
+# through romcall.h and stubbed by the test, so nothing else has to be
+# linked in to run it. The old list was every port the old sis_setup
+# could reach transitively, which is why one test took the whole tree.
+$(BUILD)/test_setup: tests/test_setup.c src/setup.c | $(BUILD)
+	$(call hostlink)
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c src/setup.c src/spawn.c src/scriptdata.c \
 	src/collide.c src/respawn.c src/romdata.c src/phys.c src/text.c \
@@ -461,45 +453,18 @@ $(BUILD)/test_dchain: tests/test_dchain.c src/dchain.c src/respawn.c src/romdata
 	src/bios.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
-# Differential oracle: replay pinned inputs through the C port
-# and diff against the Marble Love golden outputs, dropping
-# the trap-input records in the skip file. Needs the ROM blob
-# (ignored by git); point MARBLE_ROM at it when absent.
-MARBLE_ROM ?= atari-assets/marble_program.bin
-ORACLE_DIR = tests/oracle
+# The Marble Love differential oracle WAS HERE AND IS GONE. It replayed
+# pinned inputs through a port and diffed against golden outputs from a
+# reference that has itself been dropped, and three of its four legs ran
+# Atari's own routine against vectors taken from the same ROM, which
+# could never fail for a port reason because no port was on the path.
+# The board oracles do this job properly: check-effects plants the call
+# from the ROM's own snapshot and compares every write below the stack
+# floor against the genuine routine.
 
-# $(MEMMAP_C) arrived with $1C014's collapse: sis_orient reads its four
-# tables and the level word out of the map now rather than off a
-# context, so this harness needs the cell storage and sis_host_image
-# that dump_oracle below has always linked.
-$(BUILD)/dump_c: $(ORACLE_DIR)/dump_c.c src/phys.c src/interp.c \
-	src/romdata.c $(MEMMAP_C) $(MEMMAP_H) | $(BUILD) $(ROMDATA_SRC)
-	$(call oraclelink)
-
-$(BUILD)/vcmp: $(ORACLE_DIR)/vcmp.c | $(BUILD)
-	$(call oraclelink)
-
-# $(MEMMAP_C) carries the cell storage and sis_host_image, and
-# $(MEMMAP_H) is a real prerequisite rather than order-only for the
-# same reason the object rule gives: a first build has no .d to record
-# it and would compile against a stale header.
-$(BUILD)/dump_oracle: $(ORACLE_DIR)/dump_oracle.c src/slots.c src/setup.c src/spawn.c src/scriptdata.c \
-	src/collide.c src/respawn.c src/romdata.c src/script.c src/phys.c \
-	src/text.c src/interp.c src/olist.c src/extents.c src/overlap.c \
-	src/rand.c src/dchain.c src/bios.c src/sysctl.c $(MEMMAP_C) \
-	$(MEMMAP_H) | $(BUILD)
-	$(call oraclelink)
-
-check-oracle: $(BUILD)/dump_c $(BUILD)/vcmp $(BUILD)/dump_oracle
-	[ -f $(MARBLE_ROM) ] || (echo "missing ROM blob: set MARBLE_ROM" >&2; exit 1)
-	$(BUILD)/dump_c $(MARBLE_ROM) $(ORACLE_DIR)/inputs_1c014.bin $(BUILD)/out_c.bin
-	$(BUILD)/vcmp 73 $(ORACLE_DIR)/skip_1c014.txt $(ORACLE_DIR)/vectors_1c014.bin $(BUILD)/out_c.bin
-	$(BUILD)/dump_oracle 15bd0 $(ORACLE_DIR)/inputs_15bd0.bin $(BUILD)/out_15bd0.bin $(ATARI_ASSETS)/marble_program.bin
-	$(BUILD)/vcmp 8192 $(ORACLE_DIR)/skip_15bd0.txt $(ORACLE_DIR)/vectors_15bd0.bin $(BUILD)/out_15bd0.bin
-	$(BUILD)/dump_oracle 28608 $(ORACLE_DIR)/inputs_28608.bin $(BUILD)/out_28608.bin $(ATARI_ASSETS)/marble_program.bin
-	$(BUILD)/vcmp 8192 $(ORACLE_DIR)/skip_28608.txt $(ORACLE_DIR)/vectors_28608.bin $(BUILD)/out_28608.bin
-	$(BUILD)/dump_oracle 262b2 $(ORACLE_DIR)/inputs_262b2.bin $(BUILD)/out_262b2.bin $(ATARI_ASSETS)/marble_program.bin
-	$(BUILD)/vcmp 8192 $(ORACLE_DIR)/skip_262b2.txt $(ORACLE_DIR)/vectors_262b2.bin $(BUILD)/out_262b2.bin
+# check-oracle IS GONE, not stubbed. A target that prints and passes is
+# a target somebody will keep putting in a gate list, and this one is
+# never coming back: see the note where its rules were.
 
 # Phosphor RHAI checks: drive the real ROM set headless and
 # assert on memory, failing on any nonzero script exit.
@@ -607,7 +572,7 @@ check-phosphor-%:
 #
 # A returning routine adds itself here along with its shim. See
 # old-ports/README.md for what is in there and the rule for reading it.
-ROM3_SRCS = src/rom3.c src/romdata.c src/bios.c src/scriptdata.c
+ROM3_SRCS = src/rom3.c src/setup.c src/romdata.c src/bios.c src/scriptdata.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.
@@ -1445,7 +1410,7 @@ clean:
 # link used is still in src/ and still compiled by analyze and
 # lint-c, and sys1.ld is still here, so bringing it back is a link
 # rule, an object list and those six targets.
-world: check check-oracle check-phosphor check-sub lint-c lint-python \
+world: check check-effects check-phosphor check-sub lint-c lint-python \
 	analyze audit check-editor
 
 # run-% and check-phosphor-% stay out of this list: GNU Make
@@ -1454,7 +1419,7 @@ world: check check-oracle check-phosphor check-sub lint-c lint-python \
 # silently no-op every test and phosphor check. Both already lack
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
-.PHONY: all check check-oracle check-snapshot check-effects check-phosphor check-sub check-cycles callmap ramaudit rom3 check-roms \
+.PHONY: all check check-snapshot check-effects check-phosphor check-sub check-cycles callmap ramaudit rom3 check-roms \
 	check-membus clean-tests callsites candidates census timeline wirecheck \
 	clean lint-python romelf romelf-code romset-mod romset-stock \
 	lint-c lint-cppcheck lint-tidy analyze audit world check-editor

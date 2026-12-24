@@ -98,6 +98,22 @@ const T789_REC = 0x401890;
 
 let rows = [
     #{
+        // $259B4, THE SLOT SETUP. Here rather than in ab_cycles for the
+        // reason that table cannot help: it is called at LEVEL START, so
+        // attract enters it at frames 375, 2035 and 3471 and nowhere
+        // between. ab_cycles pairs twelve calls by index and there are
+        // not twelve to pair, let alone twelve at matching phase in two
+        // free-running machines.
+        //
+        // Warming to 370 puts the planted call four frames from the
+        // genuine one at 375, where sis_nslots is 1 and sis_slots[0] has
+        // status 3, so the measured work is one full live iteration and
+        // not an immediate return. No `args`: the ROM's entry reads
+        // nothing off its frame.
+        "name": "259B4", "at": 0x259B4, "shim": "rom3_259b4",
+        "from": 370,
+    },
+    #{
         // The level 5 record walk. Level 5 runs frames 9020 to 13310,
         // measured off the level word, and the first call after a 9040
         // warmup is at frame 9332 - sparse, which is its own reason
@@ -474,6 +490,9 @@ fn cost(m, entry, args) {
 
 let fails = [];
 let lines = [];
+/* Rows whose shim is not in the current ROM3 image: see the note at the
+ * lookup for why those are skipped rather than failed. */
+let absent = [];
 
 /* ROWS ARE GROUPED BY WARMUP FRAME, AND THE REPLAY IS WHY. Costing a
  * planted call is cheap - the ceiling is 200000 cycles and the longest
@@ -557,7 +576,23 @@ for wi in 0..warmups.len() {
         if ONLY != "" && r.name.to_upper() != ONLY.to_upper() { continue; }
         if r.from != warm { continue; }
 
-        let shim = m.address(0, r.shim);
+        /* A ROW WHOSE SHIM IS NOT IN THE IMAGE IS SKIPPED AND COUNTED,
+         * not a failure. Most of this table's rows describe routines
+         * that moved to old-ports/, so their shims are gone and will
+         * come back one at a time as each routine is rewritten. Failing
+         * on the first absent one would make this gate unusable for the
+         * whole rewrite, and deleting the rows would throw away the
+         * measured windows and warmups they carry, which are the
+         * expensive part and are still true.
+         *
+         * IT IS REPORTED RATHER THAN PASSED OVER, because "no rows ran"
+         * and "every row agreed" must not print the same way. The count
+         * below says how many were absent, so a routine that silently
+         * stopped being substituted shows up as the table shrinking. */
+        let shim = ();
+        let have_shim = true;
+        try { shim = m.address(0, r.shim); } catch { have_shim = false; }
+        if !have_shim { absent.push(r.name); continue; }
 
         /* A row with no `args` takes none - $1912C and $1844A are both
          * context-only - and gets an empty frame, which is what this
@@ -620,7 +655,8 @@ for wi in 0..warmups.len() {
 
 for l in lines { print(l); }
 print("cycles_planted: " + lines.len() + " routine(s), " +
-      fails.len() + " findings");
+      fails.len() + " findings, " + absent.len() +
+      " row(s) whose routine is not substituted");
 for f in fails { print("  " + f); }
 if fails.len() != 0 {
     throw "cycles_planted: " + fails.len() + " findings";

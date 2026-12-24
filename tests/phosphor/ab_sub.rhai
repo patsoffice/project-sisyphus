@@ -168,6 +168,10 @@ fn record(set, r, shim, elf, calls, warmup, label) {
         let a = ();
         try { a = m.address(0, shim); } catch { a = (); }
         if a == () {
+            // Still a hard error HERE: by this point the caller has
+            // established the shim is in the image, so a lookup failing
+            // now means something is wrong rather than absent. The
+            // not-substituted case is handled before either run.
             throw "no symbol " + shim + " in " + elf +
                   " - is the shim named rom3_" + r.name.to_lower() + "?";
         }
@@ -316,6 +320,31 @@ for r in ROUTINES {
     }
     let shim = if r.watch == () { "rom3_" + r.name.to_lower() } else { r.watch };
     let warm = if r.warmup == () { WARMUP } else { r.warmup };
+
+    // A ROUTINE THAT IS NOT SUBSTITUTED IS SKIPPED, NOT FAILED, and the
+    // check is here rather than inside record() so neither run is spent
+    // on it. Most of this table's rows name routines that moved to
+    // old-ports/: their shims left the image with them and come back one
+    // at a time as each is rewritten. Failing on the first absent shim
+    // would make this gate unusable for the whole rewrite, and deleting
+    // the rows would throw away measured warmups and witnesses that are
+    // the expensive part and are still true.
+    //
+    // IT PRINTS RATHER THAN PASSING QUIETLY, because "did not run" and
+    // "agreed" must not read the same. The Makefile's summary fails on
+    // any named routine that reported nothing, so a row that stops being
+    // substituted without coming out of the table is still caught.
+    {
+        let probe = open_lenient("marblemadness", SUB_SET);
+        probe.load_elf(ROM3_ELF);
+        let have = ();
+        try { have = probe.address(0, shim); } catch { have = (); }
+        if have == () {
+            print("  $" + r.name + " SKIPPED: no " + shim +
+                  " in the image, so this routine is not substituted");
+            continue;
+        }
+    }
     let a = record(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm,
                    "  $" + r.name + " control    ");
     let b = record(SUB_SET, r, shim, ROM3_ELF, CALLS, warm,

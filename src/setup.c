@@ -1,0 +1,145 @@
+/* $259B4: bring every live slot to its starting state for a level.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Written from the ROM rather than from the port that used to be here:
+ * the disassembly at $259B4, the record layout in records.h, and the
+ * cells in the generated map. The copy in old-ports/setup.c had the
+ * ORDER right and three of its seven call arities wrong, which is what
+ * reading the pushes rather than the previous C is for.
+ *
+ * IT TAKES NO ARGUMENTS BECAUSE ATARI'S DOES NOT. Its second
+ * instruction is `movea.l #0x400018,A2`: the slot array was a variable
+ * the linker placed, not a base somebody handed it. Everything it works
+ * from is the same kind of thing, and the map now declares each as the
+ * variable it is, so this reads as C rather than as a transcription:
+ *
+ *   sis_slots    $400018  `movea.l #0x400018,A2` at $259B8
+ *   sis_nslots   $400396  `cmp.w ($400396).l,D2w` at $25B30
+ *   sis_lvlrec   $400474  `movea.l ($400474).l,A0` at $259E2, a POINTER
+ *   sis_level    $400394  `cmp.w ($400394).l,D0w` at $25AE4 and $25B02
+ *   sis_tile_x   $400696  `move.w D0w,($400696).l` at $25A40
+ *   sis_tile_y   $400698  `move.w D0w,($400698).l` at $25A3A
+ *
+ * The loop is `for (s = 0; s != sis_nslots; s++)` and not `<`, because
+ * $25B36 is a `bne.w`. The record step is `addi.l #0xe2,D4` at $25B26,
+ * which is sizeof(struct sis_player_rec), so indexing the array says
+ * the same thing without naming the stride.
+ */
+/* NOT -O2: it makes this WORSE, 1.35x to 1.44x against the ROM's 259
+ * cycles, measured with check-cycles-planted from the frame-370 warmup.
+ * 351 cycles at -Os, 373 at -O2, so the attribute five routines in the
+ * old slots.c carried would cost 22 cycles here rather than save any.
+ *
+ * 1.35x IS LEFT WHERE IT IS, and the reason is the call pattern rather
+ * than indifference. $259B4 runs at LEVEL START - three times in 3471
+ * frames of attract - so 92 cycles is 13 microseconds once a level. The
+ * gap is the position split: the ROM reads `start[s]` as one word and
+ * shifts the halves apart, while this reads the two bytes records.h
+ * declares, which is the shape the data has and costs an extra load.
+ * Trading that back for a shift would put the transcription's spelling
+ * in for a saving nothing can measure.
+ */
+#include <stdint.h>
+
+#include "setup.h"
+
+/* level.h for the header this reads the start positions out of: the
+ * map declares sis_lvlrec as a pointer to it, which needs only the tag,
+ * and $259E2 DEREFERENCES it, which needs the definition. */
+#include "level.h"
+#include "records.h"
+#include "romcall.h"
+
+/* $259E2 reads the level header's +$14 entry for this slot as ONE
+ * WORD and splits it: `asr.w #0x8` then `andi.w #0xff` takes the high
+ * byte for x, and a second read with `andi.w #0xff` alone takes the
+ * low byte for y. records.h declares that pair as `start[2][2]`, so
+ * the two array elements ARE the two halves and the shift goes away.
+ *
+ * The position is then `asl.l #0x13` on the sign-extended byte plus
+ * $40000, which is the byte's pixel coordinate in the high word of a
+ * 16.16 fixed point and a half tile in the low word. Written as the
+ * shift the ROM does rather than a multiply by $80000: they are the
+ * same number, and the shift is what the instruction says. */
+static uint32_t start_coord(uint8_t tile)
+{
+    return (uint32_t)((int32_t)tile << 19) + 0x40000u;
+}
+
+/* $259B4, tagged for tools/audit.py (FUN_000259b4). The tag goes on the
+ * function and not in the file header: audit attributes one to the next
+ * declaration below it, so a header tag would claim whatever came
+ * after. */
+void sis_setup(void)
+{
+    uint16_t s;
+
+    for (s = 0; s != sis_nslots; s++) {
+        struct sis_player_rec *rec = &sis_slots[s];
+
+        /* $259C4: anything but 3 is cleared to 0, and 0 is skipped. So
+         * 3 means "joining this level" and survives as itself. */
+        if (rec->h.status != 3)
+            rec->h.status = 0;
+        if (rec->h.status == 0)
+            continue;
+
+        /* $259DA, $259DE: the high two bytes of the navigation cursor,
+         * before anything else touches the record. */
+        rec->def_cur[3] = 0xFF;
+        rec->def_cur[2] = 0xFF;
+
+        rec->h.pos_x.all = start_coord(sis_lvlrec->start[s][0]);
+        rec->h.pos_y.all = start_coord(sis_lvlrec->start[s][1]);
+
+        /* $25A3A, $25A40: invalidate the cached tile the scroller
+         * compares against, so the move above is seen as a move. */
+        sis_tile_y = 0xFFFF;
+        sis_tile_x = 0xFFFF;
+
+        sis_rom_1bab2(rec);
+        rec->h.ground.all = sis_rom_1cc62(0);
+
+        rec->score_acc = 0;
+        rec->h.spawn_attr = 0;
+        rec->h.unk_08.all = 0;
+        rec->h.vel_y.all = 0;
+        rec->h.vel_x.all = 0;
+        rec->countdown = 0;
+        rec->drag = 0;
+        rec->h.mode = 0;
+        rec->h.status = 1;
+        rec->script_5A = 0;
+        rec->support_state = 0;
+        rec->cls = 0;
+        rec->unk_CB = 0;
+        rec->flag_d8 = 0;
+        rec->effect_on = 0;
+        rec->unk_D1 = 0;
+        rec->unk_26 = 0;
+        rec->unk_22 = 0;
+
+        sis_rom_25b40(rec);
+        sis_rom_1b9cc(rec, 0);
+        sis_rom_1c014(rec);
+        sis_rom_1281c(rec);
+        sis_rom_18e6c(1, rec->h.index);
+
+        /* $25AE4 compares 2 against the level with a SIGNED `ble`, so
+         * the clear happens below level 2 and the first two levels
+         * carry no bonus units into play. */
+        if ((int16_t)sis_level < 2)
+            rec->bonus_units = 0;
+
+        rec->unk_6C = 9;
+        rec->def_cur[0] = 0xFF;
+
+        /* $25B02: level 3 only, and the two classes go by which player
+         * this is. $25B0A tests the index, so slot 0 takes $17. */
+        if (sis_level == 3) {
+            rec->cls = rec->h.index == 0 ? 0x17 : 0x18;
+            rec->unk_59 = 0xFF;
+        }
+    }
+}

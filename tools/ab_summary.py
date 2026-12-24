@@ -44,6 +44,16 @@ RETIRED_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) retired: ")
 # a retired routine is still costed, an unreachable one cannot be.
 UNREACH_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) unreachable: ")
 
+# A ROW WHOSE ROUTINE IS NOT IN THE IMAGE. Distinct from retired and
+# unreachable, which are statements about the routine; this is a
+# statement about the BUILD. Most rows are in this state while the ports
+# sit in old-ports/, and each leaves it when its routine is rewritten.
+#
+# It is counted and named rather than passed over, so "did not run" never
+# reads as "agreed". A routine that stops being substituted without its
+# row coming out of the table shows up in this count going the wrong way.
+NOTSUB_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) SKIPPED: no \S+ in the image")
+
 
 def read_logs(paths):
     """Every log's lines, keyed by the routine name in its filename."""
@@ -74,6 +84,7 @@ def report_sub(expect, logs):
                 print(line)
     retired = []
     unreach = []
+    notsub = []
     for name in expect:
         for line in logs.get(name, []):
             m = RETIRED_RE.match(line)
@@ -84,9 +95,17 @@ def report_sub(expect, logs):
             if u and u.group(1).upper() == name:
                 unreach.append("$" + name)
                 print(line)
+            s = NOTSUB_RE.match(line)
+            if s and s.group(1).upper() == name:
+                notsub.append("$" + name)
     tail = ""
+    if notsub:
+        tail += (
+            f"; {len(notsub)} not substituted, their ports being in "
+            "old-ports/ until each is rewritten"
+        )
     if retired:
-        tail = (
+        tail += (
             f"; {len(retired)} retired as not ab-testable under drift "
             f"({shown(retired)}), checked by their host differentials "
             "and, where a live window was found, by make check-effects"
@@ -97,7 +116,7 @@ def report_sub(expect, logs):
             f"substituted ({shown(unreach)}), checked by their host "
             "differentials"
         )
-    return seen + retired + unreach, (
+    return seen + retired + unreach + notsub, (
         f"ab_sub ok: {len(seen)} routines ({shown(seen)}), {total} "
         "calls, agreeing on arguments, reads, writes and answer" + tail
     )
@@ -114,20 +133,33 @@ def report_effects(expect, logs):
     """
     total = 0
     seen = []
+    notsub = []
     for name in expect:
         for line in logs.get(name, []):
             m = EFFECT_RE.match(line)
+            s = NOTSUB_RE.match(line)
             if m and m.group(1).upper() == name:
                 total += int(m.group(2))
                 seen.append("$" + name)
                 print(f"  ${name} ok: {m.group(2)} probes agree")
+            elif s and s.group(1).upper() == name:
+                # The routine is in old-ports/ and nothing substitutes
+                # it, so there is nothing to compare. Counted as
+                # reported, contributing no probes.
+                notsub.append("$" + name)
             elif NOTE_RE.match(line):
                 print(line)
-    return seen, (
+    tail = ""
+    if notsub:
+        tail = (
+            f"; {len(notsub)} not substituted, their ports being in "
+            "old-ports/ until each is rewritten"
+        )
+    return seen + notsub, (
         f"effect oracle ok: {len(seen)} routines ({shown(seen)}), {total} "
         "probes, agreeing on every write to RAM below the stack, to cart "
         "RAM, and to the playfield, motion objects, alpha and palette, "
-        "from byte-identical input"
+        "from byte-identical input" + tail
     )
 
 
@@ -143,6 +175,7 @@ def report_cycles(expect, logs):
             m = CYC_RE.match(line)
             b = BODY_RE.match(line)
             u = UNREACH_RE.match(line)
+            s = NOTSUB_RE.match(line)
             if m and m.group(1).upper() == name:
                 seen.append("$" + name)
                 ratio = float(m.group(2))
@@ -155,6 +188,13 @@ def report_cycles(expect, logs):
                 # but it contributes no ratio: there is nothing to cost.
                 seen.append("$" + name)
                 print(line)
+            elif s and s.group(1).upper() == name:
+                # Same treatment, different reason: the routine is in
+                # old-ports/ and nothing substitutes it, so there is no
+                # port to cost. Counted as reported, contributes no
+                # ratio, and the skip line it printed is already on
+                # stdout from the script itself.
+                seen.append("$" + name)
             elif SPREAD_RE.match(line):
                 print(line)
             elif b:

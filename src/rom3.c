@@ -16,25 +16,19 @@
  * way: the ABI's callee-saved set, d2-d7/a2-a6, is a superset of what
  * the ROM's own routines keep.
  *
- * EMPTY OF SHIMS. The 111 that were here moved to old-ports/rom3.c
- * with the routines they entered, because a shim is per-routine
- * content and belongs with its routine. What is left is the window's
- * entry symbol, which is infrastructure.
+ * ONE SHIM. The 111 that were here moved to old-ports/rom3.c with the
+ * routines they entered, because a shim is per-routine content and
+ * belongs with its routine. $259B4 is the first one written back, and
+ * everything the ROM does not substitute still runs Atari's own code.
  *
- * SO THIS IMAGE SUBSTITUTES NOTHING AND THE PATCHED ROMSET IS ATARI'S
- * OWN CODE. That is a valid configuration, not a broken one, and it is
- * the baseline the rewrite starts from: the game runs entirely on the
- * ROM, every gate that compares a substituted routine has nothing to
- * compare, and the first routine to come back moves the count off zero
- * carrying its own oracle row. Nothing here can be passing for the
- * wrong reason, because nothing here is running.
- *
- * A RETURNING ROUTINE brings three things: the routine itself in
- * src/, its shim here, and its row in the oracle table. It is written
- * from Ghidra and the map, never by editing the copy in old-ports/ -
- * see docs/cleanup-intent.md, "The discipline around the work", for
- * why that rule is the one the rest depends on.
+ * A RETURNING ROUTINE brings three things: the routine itself in src/,
+ * its shim here, and its row in the oracle table. It is written from
+ * Ghidra and the map, never by editing the copy in old-ports/ - see
+ * docs/cleanup-intent.md, "The discipline around the work", for why
+ * that rule is the one the rest depends on.
  */
+
+#include "setup.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
  * starts here, every shim is called from outside. It is first so that
@@ -53,4 +47,20 @@ void _rom3_entry(void);
 /* NOLINTNEXTLINE(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp) */
 __attribute__((section(".rom3_shim"))) void _rom3_entry(void)
 {
+}
+
+/* $259B4: the slot setup. THE EMPTIEST KIND OF SHIM, because the
+ * routine takes what the ROM's own entry takes, which is nothing. There
+ * is no context to supply, no base to fill and no argument to reorder:
+ * the ROM's two call sites at $1063E and $10EEA push nothing, and
+ * `sis_setup()` reads the same globals $259B4 reads.
+ *
+ * That is what a correct arity buys. Every shim that marshalled a
+ * context struct was supplying addresses the ROM never passed, and the
+ * work of removing those was the work of getting here. */
+void rom3_259b4(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_259b4(void)
+{
+    sis_setup();
 }

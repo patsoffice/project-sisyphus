@@ -289,6 +289,44 @@ fn movie_path(name) {
 // from agreement.
 let rows = [
     #{
+        // $259B4, THE SLOT SETUP, and the first routine written back
+        // from the ROM after the ports moved to old-ports/. It takes no
+        // arguments because Atari's takes none, so `nargs` is 0 and the
+        // shim marshals nothing: there is no argument handling here for
+        // this row to check, which is the point of the arity being right.
+        //
+        // ONE PROBE, MEASURED. Breakpoints on $259B4 over a cold attract
+        // put its calls at frames 375, 2035 and 3471 and nowhere else:
+        // it is called at level start, so the gaps are about 1500 frames
+        // and the scan's 300-frame window reaches exactly one of them.
+        // Warming to 370 puts the call at 375 four frames away. Asking
+        // for more probes would not find more calls, it would only make
+        // the row report a count it cannot reach.
+        //
+        // THE WITNESS IS PROVEN AND NOT ASSUMED, which for a routine
+        // whose whole body sits behind a status test is the thing that
+        // decides whether the row says anything. At the frame-375 call
+        // sis_nslots is 1 and sis_slots[0] at $400030 reads `03 00 06
+        // 00`, so status is 3: the loop runs its one iteration and takes
+        // the live path all the way through. A slot at status 0 would
+        // skip the body entirely and this row would agree with any port
+        // at all. Frame 3471 reads the same way, status 3 with one slot,
+        // so the second window is not a different case.
+        //
+        // WHAT IT CANNOT SEE, stated because a row that does not own its
+        // gaps invites somebody to trust it for them. sis_level is 0 at
+        // both calls, so the `level == 3` arm that sets cls to $17 or
+        // $18 never runs here, and the `level < 2` arm always does.
+        // Status is exactly 3 at both, so the arm that clears a status
+        // which is neither 3 nor 0 is never taken either. Those three
+        // branches are untested by this row; check-effects compares
+        // every write below the stack floor on the path it DOES take,
+        // which is the whole record plus the two tile cells.
+        "name": "259B4", "at": 0x259B4, "port": "sis_setup",
+        "nargs": 0, "from": 370, "probes": 1,
+        "density": "called at level start: frames 375, 2035, 3471 in attract",
+    },
+    #{
         // The settle state and support mask. In attract it only ever
         // takes the UNSUPPORTED path: the mask at +$37 is written in
         // NONE of the 316 calls between frames 690 and 1450, and the
@@ -1849,7 +1887,23 @@ for r in rows {
     // It also closes the one gap this oracle had against ab_sub: the
     // shim's argument marshalling is now on the path, so a shim that
     // passed the wrong constant would show here too.
-    let shim = m.address(0, "rom3_" + r.name.to_lower());
+    // NOT SUBSTITUTED IS SKIPPED, NOT FAILED. Most rows here name
+    // routines that moved to old-ports/, so their shims left the image
+    // and return one at a time as each is rewritten. Throwing on the
+    // first absent one would make this gate unusable for the whole
+    // rewrite; deleting the rows would lose their measured warmups and
+    // witnesses, which are the expensive part and still true.
+    //
+    // IT PRINTS, so "did not run" never reads as "agreed". The summary
+    // counts these by name, so a routine that quietly stops being
+    // substituted still shows up.
+    let shim = ();
+    try { shim = m.address(0, "rom3_" + r.name.to_lower()); } catch { shim = (); }
+    if shim == () {
+        print("  $" + r.name + " SKIPPED: no rom3_" + r.name.to_lower() +
+              " in the image, so this routine is not substituted");
+        continue;
+    }
     // A row that names a movie replays it to reach `from`; one that does
     // not warms through attract as before. See movie_path's note for why
     // a played game is safe here and is not in ab_sub.

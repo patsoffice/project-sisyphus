@@ -3035,80 +3035,116 @@ TYPE_TAG_MAX = 0xFF
 # agrees. It is harness machinery, not program semantics, which is why
 # none of it reaches a call site: `sis_nslots` is an lvalue.
 #
-# AN OPT-IN TABLE AND NOT EVERY CELL, because converting one breaks any
-# call site still on the byte spelling, and those migrate a few at a
-# time. A cell goes in when its readers have moved onto the type.
+# THESE ARE NOW REAL VARIABLES RATHER THAN ACCESSORS, which is the
+# destination the comment above was describing from a distance. An
+# accessor was a macro over SIS_AT: one backing in both builds, but
+# still a reach by address. `rom3.ld` includes `build/memmap.ld`, which
+# already assigns `sis_slots = 0x400018`, so on the board a plain extern
+# of the right type resolves to the hardware address with NO indirection
+# at all. That is what Atari wrote, and `movea.l #0x400018,A2` at $259B8
+# is the compiler having resolved it.
 #
-#   ("u16",)/("u32",)   a big-endian scalar, as an LVALUE
-#   ("ptr", "struct X") the cell HOLDS an address; the accessor derefs
-#                       it, which is what $259E2's `movea.l` does
-#   ("arr", "T")        the cell IS an array of T; "const T" for a ROM
-#                       table, which gets the const accessor
-CELL_ACCESSORS = {
-    "sis_slots": ("arr", "struct sis_player_rec"),
+# WHY THIS BECAME POSSIBLE, having been impossible for the whole life of
+# the port: a variable and an `at_u16(ADDR)` are different storage on a
+# host, so every reader of a cell had to convert in one commit or they
+# would disagree. For `sis_nslots` that was ~15 call sites, SEVEN wiring
+# fields passing its address, and ~12 fixtures. With the ports moved to
+# old-ports/ a converting cell has NO readers left, so the atomic change
+# is free. This is the cheapest this conversion will ever be.
+#
+# The host gets real storage too, defined in memmap.c with the type, so
+# there is one object and not an image offset beside an object. Byte
+# order then has nothing to do: a host variable holds what a test
+# assigned it, in the host's own order, and `SIS_BE` is gone from the
+# declarations below along with the image they were overlaid on.
+#
+#   ("u16",)/("u32",)   a scalar, as an LVALUE
+#   ("ptr", "struct X") the cell HOLDS an address, so the variable is a
+#                       pointer: that is what $259E2's `movea.l` reads
+#   ("arr", "T")        the cell IS an array of T, sized LEN/sizeof(T)
+#
+# RAM ONLY. A ROM table has no host storage to define, so it stays an
+# accessor until something needs it; `sis_windrose_x` came off this list
+# for that reason and because $25B40 turns out to take no table at all.
+# Index of an `arr` row's optional third element, the count macro.
+CELL_VAR_COUNT_IDX = 2
+
+CELL_VARS = {
+    "sis_slots": ("arr", "struct sis_player_rec", "SIS_SLOTS_COUNT"),
     "sis_nslots": ("u16",),
     "sis_level": ("u16",),
     "sis_tile_x": ("u16",),
     "sis_tile_y": ("u16",),
     "sis_lvlrec": ("ptr", "struct sis_level_header"),
-    "sis_olist": ("arr", "struct sis_extent_head"),
-    "sis_dlist": ("arr", "uint8_t"),
-    "sis_windrose_x": ("arr", "const int8_t"),
-    "sis_windrose_y": ("arr", "const int8_t"),
 }
 
 
-def emit_cell_accessors(lines):
-    """The CELL_ACCESSORS block, at the foot of recmap.h.
+def cell_var_decl(cell, spec):
+    """One CELL_VARS declaration, without the `extern` or the `;`.
+
+    Shared by recmap.h and memmap.c so the declaration and the host
+    definition cannot drift: one of them saying `[2]` while the other
+    says `[4]` is the bug that let a fixture stage four slot records
+    over sis_olist.
+    """
+    kind = spec[0]
+    up = cell.upper()
+    if kind in ("u16", "u32"):
+        return f"uint{kind[1:]}_t {cell}"
+    if kind == "ptr":
+        return f"{spec[1]} *{cell}"
+    if kind == "arr":
+        # A third element names the count macro the record binding
+        # already emits. Preferred over `LEN / sizeof(T)` because that
+        # division is arithmetic a static analyzer cannot see through:
+        # cppcheck read `sis_slots[1]` as out of bounds, having sized
+        # the record without its packed attributes. The count is also
+        # the map's own number rather than one computed here.
+        if len(spec) > CELL_VAR_COUNT_IDX:
+            return f"{spec[1]} {cell}[{spec[CELL_VAR_COUNT_IDX]}]"
+        return f"{spec[1]} {cell}[{up}_LEN / sizeof({spec[1]})]"
+    fail(f"{cell} has unknown CELL_VARS kind {kind!r}")
+    return ""
+
+
+def emit_cell_vars(lines):
+    """The CELL_VARS block, at the foot of recmap.h.
 
     It goes last because a ptr or arr row names a record struct, and by
     here every one of them is declared.
     """
-    if not CELL_ACCESSORS:
+    if not CELL_VARS:
         return
-    lines.append("/* ---- typed cell accessors: see CELL_ACCESSORS in")
-    lines.append(" * tools/memmap.py for why these are accessors and not")
-    lines.append(" * `extern`s, and why no byte order reaches a call site.")
+    lines.append("/* ---- the cells that are REAL VARIABLES. See CELL_VARS in")
+    lines.append(" * tools/memmap.py for why these are externs rather than")
+    lines.append(" * accessors over SIS_AT, and why no byte order appears.")
+    lines.append(" *")
+    lines.append(" * On the board build/memmap.ld assigns each of these its")
+    lines.append(" * hardware address, so `sis_slots[s].h.status` compiles to")
+    lines.append(" * the same absolute access the ROM uses. On a host memmap.c")
+    lines.append(" * defines the storage, so there is one object either way.")
     lines.append(" */")
-    # A ptr row reads the stored address as a big-endian long, so it
-    # needs the u32 wrapper even when no cell is itself a u32.
-    widths = {spec[0] for spec in CELL_ACCESSORS.values() if spec[0] in ("u16", "u32")}
-    if any(spec[0] == "ptr" for spec in CELL_ACCESSORS.values()):
-        widths.add("u32")
-    widths = sorted(widths)
-    for w in widths:
-        bits = w[1:]
-        lines.append(
-            f"/* A big-endian {bits}-bit scalar at a fixed address. The wrapper"
-        )
-        lines.append(" * exists because scalar_storage_order is a STRUCT attribute: it")
-        lines.append(" * cannot be written on a bare global, so the lvalue below is a")
-        lines.append(" * one-field struct's member and compiles to the same")
-        lines.append(" * instruction the ROM uses. */")
-        lines.append(f"struct sis_cell_{w} {{ uint{bits}_t v SIS_BE; }} SIS_BE_STRUCT;")
-    lines.append("")
-    for cell in sorted(CELL_ACCESSORS):
-        spec = CELL_ACCESSORS[cell]
-        kind = spec[0]
-        up = cell.upper()
-        if kind in ("u16", "u32"):
-            lines.append(
-                f"#define {cell} (SIS_AS(struct sis_cell_{kind}, {up}_ADDR)->v)"
-            )
-        elif kind == "ptr":
-            lines.append(f"/* {cell} HOLDS an address; this derefs it. */")
-            lines.append(
-                f"#define {cell} \\\n"
-                f"    SIS_AS({spec[1]}, SIS_AS(struct sis_cell_u32, {up}_ADDR)->v)"
-            )
-        elif kind == "arr":
-            elem = spec[1]
-            if elem.startswith("const "):
-                lines.append(f"#define {cell} SIS_AS_CONST({elem[6:]}, {up}_ADDR)")
+    for cell in sorted(CELL_VARS):
+        spec = CELL_VARS[cell]
+        if spec[0] == "ptr":
+            lines.append(f"/* {cell} HOLDS an address: the variable IS the pointer. */")
+        lines.append(f"extern {cell_var_decl(cell, spec)};")
+        if spec[0] == "arr":
+            # NAME THE EDIT THAT MAKES THIS FAIL: change the record's
+            # size, or the map's count for it, without the other. The
+            # array then stops covering the cell exactly, either too few
+            # records to fill it or more than fit, and this catches both
+            # directions where a modulo on the length alone caught only
+            # a ragged remainder.
+            if len(spec) > CELL_VAR_COUNT_IDX:
+                lines.append(
+                    f"SIS_CT_ASSERT({spec[CELL_VAR_COUNT_IDX]} * sizeof({spec[1]})"
+                    f" == {cell.upper()}_LEN);"
+                )
             else:
-                lines.append(f"#define {cell} SIS_AS({elem}, {up}_ADDR)")
-        else:
-            fail(f"{cell} has unknown accessor kind {kind!r}")
+                lines.append(
+                    f"SIS_CT_ASSERT({cell.upper()}_LEN % sizeof({spec[1]}) == 0);"
+                )
     lines.append("")
 
 
@@ -3769,12 +3805,12 @@ def emit_header(path):
         )
         lines.extend(wrap(note, " * "))
         lines.append(" */")
-        if kind == RAM and name in CELL_ACCESSORS:
-            lines.append(f"/* {name} IS A TYPED ACCESSOR IN recmap.h, not bytes here.")
-            lines.append(" * Declaring it both ways would be the host/cartridge")
-            lines.append(" * split CELL_ACCESSORS exists to close, so the byte")
-            lines.append(" * spelling is gone rather than deprecated: a call site")
-            lines.append(" * still using it fails to compile. */")
+        if kind == RAM and name in CELL_VARS:
+            lines.append(f"/* {name} IS A TYPED VARIABLE, declared in recmap.h.")
+            lines.append(" * Not bytes here: declaring it both ways would be the")
+            lines.append(" * host/cartridge split CELL_VARS exists to close, so the")
+            lines.append(" * byte spelling is gone rather than deprecated and a call")
+            lines.append(" * site still using it fails to compile. */")
         elif kind == RAM:
             lines.append(f"extern uint8_t {name}[{length}] {ALIGN_ATTR};")
         else:
@@ -4012,7 +4048,7 @@ def emit_recmap(path):
         # NAME THE EDIT THAT MAKES THE ASSERT ABOVE FAIL: change a
         # record's layout without changing the map's count, and the
         # compiler's sizeof stops matching the map's arithmetic. The
-        # accessor CELL_ACCESSORS emits for this cell is what makes the
+        # variable CELL_VARS declares for this cell is what makes the
         # assert worth having, because code then depends on the type and
         # not just on the size.
         legacy = LEGACY_COUNTS.get(ram)
@@ -4024,7 +4060,7 @@ def emit_recmap(path):
             lines.append(" * alone - see LEGACY_COUNTS in tools/memmap.py. */")
             lines.append(f"SIS_CT_ASSERT({legacy} == {up}_COUNT);")
         lines.append("")
-    emit_cell_accessors(lines)
+    emit_cell_vars(lines)
     lines.append("#endif /* SISYPHUS_RECMAP_H */")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
@@ -4176,6 +4212,16 @@ def emit_c(path):
         " */",
         '#include "memmap.h"',
         "",
+        "/* records.h, not just memmap.h, because a CELL_VARS cell is",
+        " * defined below with its RECORD TYPE rather than as bytes. It",
+        " * pulls in recmap.h too, which is where those cells are declared,",
+        " * so the definition and the declaration are checked against each",
+        " * other by the compiler rather than by this script.",
+        " *",
+        " * NAME THE EDIT THAT MAKES THAT FAIL: change one of the two kinds",
+        " * in CELL_VARS without the other, and the types conflict here. */",
+        '#include "records.h"',
+        "",
         "#ifndef __m68k__",
         "",
         "/* The base SIS_AT adds on a host, set once by the test that owns",
@@ -4189,13 +4235,20 @@ def emit_c(path):
     for name, _, length, kind, _ in CELLS:
         if kind != RAM:
             continue
-        # A CELL WITH A TYPED ACCESSOR GETS NO STORAGE HERE. That is the
-        # whole point: this file is the host half of the split described
-        # in CELL_ACCESSORS, where the object defined here and the bytes
-        # SIS_AT reaches are two different places. The accessor resolves
-        # into the image, so defining a second home would restore the
-        # split under a name nothing can reach.
-        if name in CELL_ACCESSORS:
+        # A CELL_VARS CELL GETS ITS STORAGE WITH ITS TYPE, not as bytes.
+        # This is the host half of the split: a byte array here plus a
+        # SIS_AT reach elsewhere were TWO DIFFERENT PLACES on a host and
+        # one on the board. Defining the real object closes it, because
+        # now there is exactly one `sis_slots` and both spellings of it
+        # are the same spelling.
+        #
+        # No alignment attribute: the type carries its own, and forcing
+        # the map's would silently over-align a record whose layout is
+        # Atari's. No SIS_BE either - a host variable holds what a test
+        # assigned, in the host's order, which is the point of it being
+        # a variable rather than a window onto an image.
+        if name in CELL_VARS:
+            lines.append(f"{cell_var_decl(name, CELL_VARS[name])};")
             continue
         lines.append(f"uint8_t {name}[{length}] {ALIGN_ATTR};")
     lines.extend(["", "#endif"])

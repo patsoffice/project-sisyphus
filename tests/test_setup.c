@@ -1,0 +1,274 @@
+/* $259B4, on the host: the branches the board oracle cannot reach.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * THIS TEST EXISTS FOR WHAT THE ORACLE ROW MISSES, which is the only
+ * honest reason to write one beside a board check that compares every
+ * write below the stack floor. oracle_effects reaches $259B4 once, at
+ * frame 375, where sis_level is 0 and the single live slot has status
+ * exactly 3. So three branches are invisible there: the level 3 arm
+ * that picks a class, the arm that clears a status which is neither 3
+ * nor 0, and anything involving a second slot. Those are what the groups
+ * below are for. The parts the oracle DOES cover are checked here too,
+ * because they cost nothing once the state is set up.
+ *
+ * IT ASSIGNS VARIABLES AND STAGES NO IMAGE. There is no `mem`, no
+ * SIS_AT, no put16 and no memset: `sis_slots`, `sis_nslots`,
+ * `sis_level` and `sis_lvlrec` are real objects, defined by
+ * build/memmap.c on a host and placed at their hardware addresses by
+ * build/memmap.ld on the board. A record is cleared by assigning a
+ * static zero one, so the compiler decides the length rather than a
+ * number somebody typed. The old test in old-ports/tests/test_setup.c
+ * staged FOUR records at $100 when the cell holds two, so two of its
+ * groups were asserting about sis_olist and nothing could tell.
+ *
+ * THE ROM CALLS ARE STUBBED, and that is the division the romcall.h
+ * note argues for: what $1281C does is $1281C's behavior. What this can
+ * check is that sis_setup called it, once per live slot, with the
+ * record - and that it passed $18E6C the index and the 1, which the old
+ * port got wrong by passing four arguments to a routine that takes two.
+ */
+#include <stdint.h>
+#include <stdio.h>
+
+#include "level.h"
+#include "records.h"
+#include "romcall.h"
+#include "setup.h"
+
+static int fails;
+
+static void check(int ok, const char *what)
+{
+    if (!ok) {
+        printf("FAIL %s\n", what);
+        fails++;
+    }
+}
+
+/* What $1CC62 answers, so the ground field can be told from zero. A
+ * value no other field in this test carries. */
+#define GROUND_ANSWER 0x5EEDBEEFu
+
+/* The stubs, which record rather than act. */
+static int n_1bab2, n_1cc62, n_25b40, n_1b9cc, n_1c014, n_1281c, n_18e6c;
+static struct sis_player_rec *last_1bab2, *last_25b40, *last_1281c;
+static int32_t last_18e6c_a, last_18e6c_b, last_1b9cc_b;
+
+void sis_rom_1bab2(struct sis_player_rec *rec)
+{
+    n_1bab2++;
+    last_1bab2 = rec;
+}
+
+uint32_t sis_rom_1cc62(int32_t a)
+{
+    n_1cc62++;
+    check(a == 0, "1cc62 takes the ROM's 0");
+    return GROUND_ANSWER;
+}
+
+void sis_rom_25b40(struct sis_player_rec *rec)
+{
+    n_25b40++;
+    last_25b40 = rec;
+}
+
+void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b)
+{
+    n_1b9cc++;
+    (void)rec;
+    last_1b9cc_b = b;
+}
+
+void sis_rom_1c014(struct sis_player_rec *rec)
+{
+    n_1c014++;
+    (void)rec;
+}
+
+void sis_rom_1281c(struct sis_player_rec *rec)
+{
+    n_1281c++;
+    last_1281c = rec;
+}
+
+void sis_rom_18e6c(int32_t a, int32_t b)
+{
+    n_18e6c++;
+    last_18e6c_a = a;
+    last_18e6c_b = b;
+}
+
+/* The level header this points sis_lvlrec at. A real object: $259E2
+ * reads `start[s]` as one word and splits it into a high byte for x and
+ * a low byte for y, which records.h declares as start[s][0] and [1]. */
+static struct sis_level_header hdr;
+
+static const struct sis_player_rec blank;
+
+/* Clear the state by ASSIGNMENT. Nothing here knows a length. */
+static void reset(uint16_t level, uint16_t nslots)
+{
+    uint16_t i;
+
+    for (i = 0; i < (uint16_t)(sizeof sis_slots / sizeof sis_slots[0]); i++)
+        sis_slots[i] = blank;
+
+    hdr.start[0][0] = 1;
+    hdr.start[0][1] = 2;
+    hdr.start[1][0] = 3;
+    hdr.start[1][1] = 4;
+    sis_lvlrec = &hdr;
+
+    sis_level = level;
+    sis_nslots = nslots;
+    sis_tile_x = 0;
+    sis_tile_y = 0;
+
+    n_1bab2 = n_1cc62 = n_25b40 = n_1b9cc = n_1c014 = n_1281c = n_18e6c = 0;
+    last_1bab2 = last_25b40 = last_1281c = NULL;
+    last_18e6c_a = last_18e6c_b = last_1b9cc_b = -1;
+}
+
+/* `(byte << 19) + 0x40000`: the pixel coordinate in the high word of a
+ * 16.16 fixed point, plus half a tile. Spelled out rather than shared
+ * with the port, so a wrong shift there is not a wrong shift here too. */
+static uint32_t want_coord(int32_t tile)
+{
+    return (uint32_t)(tile * 0x80000) + 0x40000u;
+}
+
+static void group_a_one_live_slot(void)
+{
+    const struct sis_player_rec *r = &sis_slots[0];
+
+    reset(0, 1);
+    sis_slots[0].h.status = 3;
+    sis_slots[0].h.index = 0;
+    sis_setup();
+
+    check(r->h.status == 1, "A status becomes 1");
+    check(r->h.pos_x.all == want_coord(1), "A pos_x from start[0][0]");
+    check(r->h.pos_y.all == want_coord(2), "A pos_y from start[0][1]");
+    check(r->h.ground.all == GROUND_ANSWER, "A ground takes 1cc62's answer");
+
+    /* The tile cache is invalidated so the move above is seen as one. */
+    check(sis_tile_x == 0xFFFF, "A tile_x invalidated");
+    check(sis_tile_y == 0xFFFF, "A tile_y invalidated");
+
+    check(r->def_cur[0] == 0xFF, "A def_cur[0]");
+    check(r->def_cur[2] == 0xFF, "A def_cur[2]");
+    check(r->def_cur[3] == 0xFF, "A def_cur[3]");
+    /* +$6F is NOT written: the ROM touches 0, 2 and 3 and skips 1. */
+    check(r->def_cur[1] == 0, "A def_cur[1] untouched");
+
+    check(r->unk_6C == 9, "A unk_6C is 9");
+    check(r->bonus_units == 0, "A bonus_units cleared below level 2");
+    check(r->cls == 0, "A cls stays 0 off level 3");
+    check(r->unk_59 == 0, "A unk_59 untouched off level 3");
+
+    /* Every call made once, with the record. */
+    check(n_1bab2 == 1 && last_1bab2 == r, "A 1bab2 once with the record");
+    check(n_1cc62 == 1, "A 1cc62 once");
+    check(n_25b40 == 1 && last_25b40 == r, "A 25b40 once with the record");
+    check(n_1b9cc == 1 && last_1b9cc_b == 0, "A 1b9cc once with the ROM's 0");
+    check(n_1c014 == 1, "A 1c014 once");
+    check(n_1281c == 1 && last_1281c == r, "A 1281c once with the record");
+    /* THE ARITY CORRECTION, as an assertion: 1 first, then the index. */
+    check(n_18e6c == 1 && last_18e6c_a == 1 && last_18e6c_b == 0,
+          "A 18e6c takes (1, index)");
+}
+
+static void group_b_level_three_classes(void)
+{
+    reset(3, 2);
+    sis_slots[0].h.status = 3;
+    sis_slots[0].h.index = 0;
+    sis_slots[1].h.status = 3;
+    sis_slots[1].h.index = 1;
+    sis_setup();
+
+    /* $25B0A tests the index: zero takes $17, anything else $18. */
+    check(sis_slots[0].cls == 0x17, "B index 0 takes class $17");
+    check(sis_slots[1].cls == 0x18, "B index 1 takes class $18");
+    check(sis_slots[0].unk_59 == 0xFF, "B unk_59 on slot 0");
+    check(sis_slots[1].unk_59 == 0xFF, "B unk_59 on slot 1");
+
+    /* Level 3 is not below 2, so this one is NOT cleared. The field is
+     * zero from the reset, so give it a value the clear would remove. */
+    check(n_18e6c == 2, "B both slots spawned");
+    check(sis_slots[1].h.pos_x.all == want_coord(3), "B slot 1 reads start[1]");
+    check(sis_slots[1].h.pos_y.all == want_coord(4), "B slot 1 pos_y");
+}
+
+static void group_c_bonus_units_survive_above_level_two(void)
+{
+    reset(2, 1);
+    sis_slots[0].h.status = 3;
+    sis_slots[0].bonus_units = 0x1234;
+    sis_setup();
+
+    /* $25AE4 compares 2 against the level with a signed `ble`, so at
+     * level 2 the clear is SKIPPED. NAME THE EDIT THAT MAKES THIS FAIL:
+     * turn the port's `< 2` into `<= 2`. */
+    check(sis_slots[0].bonus_units == 0x1234,
+          "C bonus_units survive at level 2");
+}
+
+static void group_d_status_two_is_cleared(void)
+{
+    reset(0, 1);
+    sis_slots[0].h.status = 2;
+    sis_slots[0].h.index = 7;
+    sis_setup();
+
+    /* Anything but 3 is cleared to 0 and then skipped, so the body
+     * never runs: no calls, and the index is left alone. */
+    check(sis_slots[0].h.status == 0, "D status 2 is cleared to 0");
+    check(sis_slots[0].h.index == 7, "D index untouched");
+    check(sis_slots[0].h.pos_x.all == 0, "D no position written");
+    check(n_1bab2 == 0 && n_18e6c == 0, "D nothing called");
+    check(sis_tile_x == 0, "D tile cache untouched");
+}
+
+static void group_e_status_zero_is_skipped(void)
+{
+    reset(0, 1);
+    sis_slots[0].h.status = 0;
+    sis_setup();
+
+    check(sis_slots[0].h.status == 0, "E status 0 stays 0");
+    check(n_1bab2 == 0, "E nothing called");
+}
+
+static void group_f_nslots_bounds_the_loop(void)
+{
+    reset(0, 1);
+    sis_slots[0].h.status = 3;
+    sis_slots[1].h.status = 3;
+    sis_setup();
+
+    /* nslots is 1, so slot 1 is not visited however live it looks.
+     * $25B30 compares against sis_nslots, not the array's size. */
+    check(sis_slots[0].h.status == 1, "F slot 0 ran");
+    check(sis_slots[1].h.status == 3, "F slot 1 untouched by nslots 1");
+    check(n_18e6c == 1, "F one spawn only");
+}
+
+int main(void)
+{
+    group_a_one_live_slot();
+    group_b_level_three_classes();
+    group_c_bonus_units_survive_above_level_two();
+    group_d_status_two_is_cleared();
+    group_e_status_zero_is_skipped();
+    group_f_nslots_bounds_the_loop();
+
+    if (fails != 0) {
+        printf("test_setup: %d failure(s)\n", fails);
+        return 1;
+    }
+    printf("test_setup: ok\n");
+    return 0;
+}
