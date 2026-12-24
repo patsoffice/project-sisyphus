@@ -378,6 +378,69 @@ let rows = [
         "density": "level word 1, the SECOND course: one call per live record, two a walk",
     },
     #{
+        // THE PLACER THAT FILLS THE TWO RECORDS the pair above walks.
+        // $15A12 plants the type-2 records at $4009A4 from the wave's
+        // spawn list and then sweeps away the one the player has rolled
+        // past. $14C46 is the same routine with different constants and
+        // plants the Munchers, so these two records are a DIFFERENT
+        // entity: Atari's design document calls the computer-controlled
+        // opposing marble a steelie, and `marb` throughout our port is
+        // a porter's name for it.
+        //
+        // THE SLOTS SIT EMPTY UNTIL ONE SPAWNS, which is the whole
+        // difficulty of warming this row. The routine is called every
+        // 16 frames right through attract, and in 6000 frames exactly
+        // FOUR of those calls write: 2032 and 5127 plant record 1, 2619
+        // and 5714 plant record 0, on attract's ~3095-frame cycle. A
+        // window anywhere else compares a call that walks a
+        // $FF-terminated list with nothing to plant and a sweep with
+        // nothing to kill. Such a call writes nothing below the stack
+        // floor, is not counted as a probe, and could not tell a right
+        // port from a broken one if it were. Those four frames are also
+        // what the $158CC row measured from the other side - record 1
+        // live 2032-2651, record 0 live 2619-3469 - which is this spawn
+        // seen as liveness rather than as a write.
+        //
+        // THE PROBE THAT TAKES THE $2276E ARM is the one worth warming
+        // onto: the graph special-cased by address at $15A9A writes
+        // span_hi TWICE, $1F at $015A96 and then $0F at $015AA6, which
+        // is the `- $10` that case applies. The other spawns write it
+        // once.
+        //
+        // ONE PROBE IS ALL THIS ROW CAN COLLECT, and the reason is the
+        // SCAN'S REACH rather than the spawn rate. The loop looks 300
+        // frames ahead for the NEXT CALL and breaks when there is none.
+        // Attract calls this routine only around a spawn, 587 frames
+        // apart, so it breaks after the first. The movie was tried on
+        // the theory that gameplay's call every 16 frames would carry
+        // the scan forward, and collected one probe as well: its
+        // writing calls are 1492, 2100 and 6832, and the dense stretch
+        // does not begin until 1896, so the gap out of 1492 is 404
+        // frames and breaks the loop just the same. No single `from`
+        // buys both a writing call and a reachable next one here.
+        //
+        // SO THE PROBE IS CHOSEN RATHER THAN COUNTED: `from` 2000 lands
+        // on attract's 2032 spawn, which is the one that takes the
+        // $2276E arm. A row of one probe lives or dies on its teeth
+        // test, so that test is not optional here and is recorded
+        // below.
+        //
+        // TEETH, VERIFIED AND NOT GUESSED: changing the special case's
+        // `- $10` to `- $11` fails this row with
+        // `$400a99: rom=15 our=14`. The single probe reaches the arm,
+        // which is the whole reason `from` is 2000 and not 2600.
+        //
+        // THAT LINE WAS WRITTEN FROM A PREDICTION FIRST and said
+        // `$400a98: rom=0f our=0e`, wrong in both the address and the
+        // values: the word is written at +$78 but the byte that differs
+        // is its low half at $400a99, and the span this probe carries is
+        // $15 rather than the $1F a watch had seen at frame 2032. Run
+        // the break and paste what it says.
+        "name": "15A12", "at": 0x15A12, "port": "sis_steelieplace",
+        "nargs": 2, "from": 2000, "probes": 1,
+        "density": "4 writing calls in 6000 attract frames (2032, 2619, 5127, 5714); the scan reaches one, and 2032 is the $2276E special case",
+    },
+    #{
         // The display-list sort's per-record publish. The densest of
         // the six: six cells in the drive array at $400A9C on every
         // call, 300 of 300 scanned.

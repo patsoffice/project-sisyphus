@@ -32,7 +32,7 @@
 #define SF_T0 SIS_SUPPORT_RANK_ADDR
 
 /* The graph head the def_base walks start from. $2276E is a REAL one -
- * level 2's first entry, the address sis_marbplace singles out at
+ * level 2's first entry, the address sis_steelieplace singles out at
  * $15A9A - and the nearest/retarget blocks below stage their synthetic
  * six-byte entries there rather than at a fixture offset. They used to
  * use $40 inside a 256-byte array standing in for the whole address

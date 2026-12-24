@@ -1037,7 +1037,7 @@ void sis_144e4(int p1, int p2,
          * the context, where nothing assigned it, so this routine
          * ran on whatever the wiring held - never caught because
          * board_rsp.c declines the whole $144E4. */
-        sis_marbplace((int)c1, (int)c2, &t->marb);
+        sis_steelieplace((int)c1, (int)c2, &t->steelie);
         sis_foeplace((int)c1, (int)c2, &t->foe);
         sis_17346((int)c1, (int)c2, &t->acid);
         sis_transplant_from((int)c1, (int)c2, t->levels, t->subs);

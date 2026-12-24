@@ -193,7 +193,7 @@ struct sis_foeplace {
 };
 
 /* THE CLASS PAIR IS AN ARGUMENT, NOT WIRING, for the same reason
- * sis_marbplace takes it that way: $14C4A reads it off the stack as
+ * sis_steelieplace takes it that way: $14C4A reads it off the stack as
  * `move.b $1B(A7),D2` and `move.b $1F(A7),D3`. c1 takes the range
  * test against the entry's span bytes and c2 the equality test. */
 void sis_foeplace(int c1, int c2, const struct sis_foeplace *t);
@@ -333,7 +333,7 @@ struct sis_17346 {
     uint32_t t66;
     uint32_t t6a;
     uint32_t t82;
-    /* POINTERS, NOT MEMBERS, which is how sis_marbplace and
+    /* POINTERS, NOT MEMBERS, which is how sis_steelieplace and
      * sis_foeplace already hold the same four and this one did not.
      * The respawn struct alone is 528 bytes and sis_board_respawn
      * is the one wired instance both images link; embedding it by
@@ -400,7 +400,7 @@ void sis_18ffa(const struct sis_18ffa *t);
  * word cell, and the $400762 flag cell. The two shorts
  * ride alongside as plain params, like sis_18cd2. */
 struct sis_144e4 {
-    struct sis_marbplace marb;
+    struct sis_steelieplace steelie;
     struct sis_foeplace foe;
     struct sis_17346 acid;
     struct sis_18ffa seed;

@@ -223,31 +223,9 @@ void sis_curseed(const struct sis_curseed *t);
  * is. Every address is absolute. */
 int32_t sis_freescan(uint32_t tab_addr);
 
-/* Marble free-slot scan (FUN_0001599A): return the last of
- * 2 table longs whose +0x18 byte is clear, or -1 when none
- * is. The ROM table holds the two stride-$7C marble slots,
- * and a later clear entry overwrites an earlier one. All
- * addresses are absolute. */
-struct sis_marbfree {
-    /* No `mem`: the table and the records it names are absolute. */
-    uint32_t tab_addr;
-};
-
-int32_t sis_marbfree(const struct sis_marbfree *t);
-
-/* Marble holder check (FUN_000159D8): scan the 2
- * stride-$7C records at base, reporting 1 when a live
- * (+0x18 nonzero) record holds the caller +0x2 long at
- * +0x72, else 0. The ROM walks the pair with a BNE
- * counter, returning early on a hit. All addresses are
- * absolute addresses. */
-struct sis_marbmatch {
-    /* No `mem`: both addresses below are absolute. */
-    uint32_t rec_addr;
-    uint32_t base_addr;
-};
-
-int32_t sis_marbmatch(const struct sis_marbmatch *t);
+/* sis_marbfree AND sis_marbmatch MOVED TO src/spawn.h, renamed
+ * sis_steeliefree and sis_steeliematch, with the steelie placer that is
+ * their only caller. See src/spawn.h. */
 
 /* Foe free-slot scan (FUN_00014BCE): return the last of
  * 4 table longs whose +0x18 byte is clear, or -1 when none
@@ -1289,7 +1267,7 @@ void sis_award(struct sis_player_rec *slot, unsigned int idx);
  * gates the award sweep, $1B(A7) (first push) gates `clr.b $18(a0)` -
  * so the FIRST push is clear. By that order sis_ranim had its pair
  * reversed ($25DD0 is byte-identical to $1BFCA, which sis_pairswap reads
- * the other way), and sis_marbplace passed the wiring through
+ * the other way), and sis_steelieplace passed the wiring through
  * untweaked, so $15BAC's 1, 0 arrived as the board's 0, 0. Both host
  * fixtures had the right values all along; nothing wired them to the
  * board.
@@ -1844,35 +1822,8 @@ void sis_spawn3(const struct sis_spawn3 *t);
  * nothing. */
 void sis_spawnrec(int a, int b);
 
-/* Marble placer (FUN_00015a12): walk the level pointer
- * table at the level index; for each entry straddling the
- * class pair with no live holder, plant the free marble
- * slot (position, mode, publish, ground, scroll, spawn),
- * then kill-sweep the stale marble records. All addresses are
- * absolute addresses.
- *
- * `hi_addr` AND `lo_addr` ARE GONE, and the note that stood here - "the
- * publish cells hi/lo alias rsp g696/g698: stage them at the same
- * addresses" - was the whole argument against them. Two fields whose
- * documented contract is that a fixture must point them where another
- * context already points are two literals, $400696 and $400698, and
- * this routine already called three ports that read them that way. */
-struct sis_marbplace {
-    /* No `mem`: every address below is absolute. */
-    uint32_t lvl_tab;
-    uint32_t lvl_idx;
-    uint32_t free_tab;
-    uint32_t marb_base;
-    const struct sis_respawn *rsp;
-    /* No `spawn`: sis_spawnrec takes the type and the index and
-     * nothing else - see slots.h. */
-};
-
-/* THE CLASS PAIR IS AN ARGUMENT, NOT WIRING. $15A12 reads it off
- * the stack - `move.b $1B(A7),D2` and `move.b $1F(A7),D3` - and
- * sis_17346 next door already takes it this way. c1 takes the range
- * test against the entry's span bytes and c2 the equality test. */
-void sis_marbplace(int c1, int c2, const struct sis_marbplace *t);
+/* sis_marbplace MOVED TO src/spawn.h with its two leaves and renamed
+ * sis_steelieplace. See src/spawn.h. */
 
 /* Tilt: add slope velocity from the support flags through
  * the order table at sis_tilttab, keyed by the 0x69F/0x6A1

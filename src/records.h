@@ -409,7 +409,7 @@ SIS_CT_ASSERT(sizeof(struct sis_drive_rec) == 0x56);
  * right.
  *
  * EVERY FIELD HERE IS WRITTEN BY ONE ROUTINE, the spawner at $15A12
- * (sis_marbplace), and that is where the citations point. It is the
+ * (sis_steelieplace), and that is where the citations point. It is the
  * best-attested record in this header for that reason: one writer,
  * read straight off the ROM.
  *

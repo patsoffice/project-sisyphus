@@ -14,9 +14,12 @@
  * WHY A MODULE AND NOT src/script.c. The interpreter at $12F8E runs a
  * planted program; these decide which records get one. Keeping them
  * apart leaves script.c as the interpreter and gives the three sibling
- * spawners - sis_marbplace, sis_foeplace and $17346, still in slots.c -
- * somewhere to land. slots.c is 5,700 lines and a bucket; this is the
- * first piece taken out of it rather than the last.
+ * spawners somewhere to land. slots.c is 5,700 lines and a bucket; this
+ * is the first piece taken out of it rather than the last.
+ *
+ * SIS_STEELIEPLACE HAS NOW LANDED, with its two leaves sis_steeliefree and
+ * sis_steeliematch, which only it calls. sis_foeplace and $17346 are the
+ * two siblings still in slots.c.
  *
  * WHAT STAYED BEHIND. sis_freescan is in slots.h: six routines there
  * call it and moving it would drag them along. These four reach it the
@@ -114,7 +117,7 @@ void sis_plantrec(const struct sis_plantrec *t);
  * already running, plant a drive record; then sweep the records the
  * marble has left behind.
  *
- * THE CLASS PAIR IS AN ARGUMENT, as it is for sis_marbplace and
+ * THE CLASS PAIR IS AN ARGUMENT, as it is for sis_steelieplace and
  * sis_foeplace: $12DFE and $12E02 take it off the stack.
  *
  * THE TABLES ARE ARGUMENTS TOO, and there is no form without them. A
@@ -136,5 +139,81 @@ void sis_plantrec(const struct sis_plantrec *t);
 void sis_transplant_from(int c1, int c2,
                          const struct sis_script_entry *const *levels,
                          const uint16_t *const (*subs)[SIS_SCRIPT_SUBTAB_LEN]);
+
+/* THE MARBLE PLACER AND ITS TWO LEAVES, moved here from src/slots.c.
+ * This header said they would land here when it was written, and it is
+ * the same lifecycle one record type further along: find a free record,
+ * ask whether one already holds the thing, plant it. `rsp` is a pointer
+ * only, so a forward declaration carries it and respawn.h stays out of
+ * this header's include chain. */
+struct sis_respawn;
+
+/* Steelie free-slot scan (FUN_0001599A): return the last of
+ * 2 table longs whose +0x18 byte is clear, or -1 when none
+ * is. The ROM table holds the two stride-$7C steelie slots,
+ * and a later clear entry overwrites an earlier one. All
+ * addresses are absolute. */
+struct sis_steeliefree {
+    /* No `mem`: the table and the records it names are absolute. */
+    uint32_t tab_addr;
+};
+
+int32_t sis_steeliefree(const struct sis_steeliefree *t);
+
+/* Steelie holder check (FUN_000159D8): scan the 2
+ * stride-$7C records at base, reporting 1 when a live
+ * (+0x18 nonzero) record holds the caller +0x2 long at
+ * +0x72, else 0. The ROM walks the pair with a BNE
+ * counter, returning early on a hit. All addresses are
+ * absolute addresses. */
+struct sis_steeliematch {
+    /* No `mem`: both addresses below are absolute. */
+    uint32_t rec_addr;
+    uint32_t base_addr;
+};
+
+int32_t sis_steeliematch(const struct sis_steeliematch *t);
+
+/* Steelie placer (FUN_00015a12): walk the level pointer
+ * table at the level index; for each entry straddling the
+ * class pair with no live holder, plant the free steelie
+ * slot (position, mode, publish, ground, scroll, spawn),
+ * then kill-sweep the stale steelie records. All addresses are
+ * absolute addresses.
+ *
+ * THE NAME CAME FROM ATARI'S DESIGN DOCUMENT, which calls the
+ * computer-controlled opposing marble a steelie, one per one-player
+ * game. `marb` was a porter's name for these two type-2 records, and
+ * the reading is behavioral as well as lexical: the slots sit empty
+ * and go live only in short windows ($158CC's row measured record 1
+ * live 2032-2651 and record 0 2619-3469), which is not how a player's
+ * own marble behaves, and $14C46 is this same routine with different
+ * constants planting the Munchers. The RECORD TYPE is still
+ * struct sis_marble_rec with SIS_MARBLE_* offsets: it is read by
+ * $158CC, $158F6, respawn and phys, so renaming it is its own change
+ * and not this one.
+ *
+ * `hi_addr` AND `lo_addr` ARE GONE, and the note that stood here - "the
+ * publish cells hi/lo alias rsp g696/g698: stage them at the same
+ * addresses" - was the whole argument against them. Two fields whose
+ * documented contract is that a fixture must point them where another
+ * context already points are two literals, $400696 and $400698, and
+ * this routine already called three ports that read them that way. */
+struct sis_steelieplace {
+    /* No `mem`: every address below is absolute. */
+    uint32_t lvl_tab;
+    uint32_t lvl_idx;
+    uint32_t free_tab;
+    uint32_t steelie_base;
+    const struct sis_respawn *rsp;
+    /* No `spawn`: sis_spawnrec takes the type and the index and
+     * nothing else - see slots.h. */
+};
+
+/* THE CLASS PAIR IS AN ARGUMENT, NOT WIRING. $15A12 reads it off
+ * the stack - `move.b $1B(A7),D2` and `move.b $1F(A7),D3` - and
+ * sis_17346 next door already takes it this way. c1 takes the range
+ * test against the entry's span bytes and c2 the equality test. */
+void sis_steelieplace(int c1, int c2, const struct sis_steelieplace *t);
 
 #endif /* SIS_SPAWN_H */

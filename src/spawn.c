@@ -1,6 +1,7 @@
-/* Drive-record spawners: arm a record with a program, ask whether one
- * is already armed with it, and clear it again. See src/spawn.h for why
- * these four live together and what stayed in src/slots.c.
+/* Record spawners: arm a record with a program, ask whether one is
+ * already armed with it, and clear it again, for drive records; and the
+ * steelie placer with the two leaves only it calls. See src/spawn.h for
+ * why they live together and what stayed in src/slots.c.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -10,7 +11,8 @@
 #include "memmap.h"
 #include "rand.h"
 #include "records.h"
-#include "slots.h"   /* sis_freescan, sis_unqueue */
+#include "respawn.h" /* sis_rbab2, sis_rground, sis_rscroll */
+#include "slots.h"   /* sis_freescan, sis_unqueue, sis_killslot */
 
 /* $12DFA's cells, named here rather than carried. The level word is the
  * map's, as all four sibling spawners read it; the free scan's pointer
@@ -246,6 +248,157 @@ void sis_transplant_from(int c1, int c2,
             if (d->h.status == 1 &&
                 ((c1 == lo && c2 < lo) || (c1 == hi && hi < c2)))
                 sis_recctl(d, 1, NULL);
+        }
+    }
+}
+
+/* Steelie free-slot scan: 2 table longs, last clear +0x18
+ * byte wins, -1 when none does. The BNE counter makes 2
+ * the exact trip total. Lands in .text.setup with the
+ * other setup leaves. */
+SIS_PLACE(".text.setup")
+int32_t sis_steeliefree(const struct sis_steeliefree *t)
+{
+    int32_t found = -1;
+    unsigned int c;
+
+    for (c = 0; c < SIS_MARBLE_COUNT; c++) {
+        uint32_t rec = at_u32(t->tab_addr + c * 4u);
+
+        if (at_b(rec + SIS_REC_AT(status)) == 0)
+            found = (int32_t)rec;
+    }
+    return found;
+}
+
+/* Steelie holder check: 2 stride-$7C records, a live
+ * record holding the caller long reports 1, else 0. The
+ * BNE counter makes 2 the exact trip total, with an early
+ * return on a hit. Lands in .text.setup with the other
+ * setup leaves. */
+SIS_PLACE(".text.setup")
+int32_t sis_steeliematch(const struct sis_steeliematch *t)
+{
+    uint32_t want = at_u32(t->rec_addr + SIS_SPAWN_AT(def));
+    unsigned int i;
+
+    for (i = 0; i < SIS_MARBLE_COUNT; i++) {
+        uint32_t s = t->base_addr + i * SIS_MARBLE_STRIDE;
+
+        if (at_b(s + SIS_REC_AT(status)) != 0 &&
+            at_u32(s + SIS_MARBLE_AT(def_base)) == want)
+            return 1;
+    }
+    return 0;
+}
+
+/* Steelie placer: level-table straddle planting plus the
+ * stale-record kill sweep. A spent free-slot scan ends
+ * planting early; the BNE trip totals stay exact on both
+ * the free scan and the sweep. Lands in .text.setup with
+ * the other setup leaves. */
+SIS_PLACE(".text.setup")
+void sis_steelieplace(int p1, int p2, const struct sis_steelieplace *t)
+{
+    uint16_t idx = at_u16(t->lvl_idx);
+    uint32_t e = at_u32(t->lvl_tab + (uint32_t)idx * 4u);
+    int8_t c1 = (int8_t)p1;
+    int8_t c2 = (int8_t)p2;
+    struct sis_steeliefree find;
+    struct sis_steeliematch held;
+    unsigned int k;
+
+    find.tab_addr = t->free_tab;
+    held.base_addr = t->steelie_base;
+    while ((int8_t)at_b(e) != -1) {
+        int32_t rec = sis_steeliefree(&find);
+
+        if (rec == -1)
+            break;
+        held.rec_addr = e;
+        if (sis_steeliematch(&held) == 0) {
+            int8_t b0 = (int8_t)at_b(e);
+            int8_t b1 = (int8_t)at_b(e + 1u);
+
+            if ((c2 == b0 || c2 == b1) && (c1 < b0 || b1 < c1)) {
+                uint32_t s = (uint32_t)rec;
+                uint32_t ptr = at_u32(e + SIS_SPAWN_AT(def));
+                int8_t px = (int8_t)at_b(ptr + SIS_NODE_AT(x));
+                int8_t py = (int8_t)at_b(ptr + SIS_NODE_AT(y));
+                int32_t g;
+                unsigned int j;
+
+                at_put32(s + SIS_MARBLE_AT(def_cur), ptr);
+                at_put32(s + SIS_MARBLE_AT(def_base), ptr);
+                *SIS_AT(s + SIS_REC_AT(spawn_attr)) = at_b(e + SIS_SPAWN_AT(attr));
+                at_put16(s + SIS_MARBLE_AT(span_lo), (uint16_t)(int16_t)b0);
+                at_put16(s + SIS_MARBLE_AT(span_hi), (uint16_t)(int16_t)b1);
+                /* ONE GRAPH IS SPECIAL-CASED BY ADDRESS at $15A9A,
+                 * level 2's first entry and no other. */
+                if (at_u32(s + SIS_MARBLE_AT(def_base)) == 0x2276Eu) {
+                    int16_t w78 =
+                        (int16_t)((int)at_u16(s + SIS_MARBLE_AT(span_hi)) -
+                                  0x10);
+
+                    at_put16(s + SIS_MARBLE_AT(span_hi), (uint16_t)w78);
+                }
+                /* `<< $13` plus $40000 at $15AAC: the node's tile
+                 * becomes a position centered in its cell. */
+                at_put32(s + SIS_REC_AT(pos_x), (uint32_t)((int32_t)px * 0x80000 + 0x40000));
+                at_put32(s + SIS_REC_AT(pos_y), (uint32_t)((int32_t)py * 0x80000 + 0x40000));
+                /* The same tile pair, and the same two literals: this
+                 * routine's `hi_addr` and `lo_addr` named $400696 and
+                 * $400698 through a host base while calling the three
+                 * routines that reach them absolutely. */
+                at_put16(SIS_TILE_Y_ADDR,
+                         0xFFFF);
+                at_put16(SIS_TILE_X_ADDR,
+                         0xFFFF);
+                sis_rbab2(&((const struct sis_marble_rec *)(const void *)(SIS_AT(s)))->h);
+                g = sis_rground(0);
+                at_put32(s + SIS_REC_AT(ground), (uint32_t)g);
+                at_put16(s + SIS_MARBLE_AT(word6C), 0xFFFFu);
+                at_put32(s + SIS_REC_AT(vel_y), 0);
+                at_put32(s + SIS_REC_AT(vel_x), 0);
+                *SIS_AT(s + SIS_REC_AT(status)) = 1;
+                *SIS_AT(s + SIS_MARBLE_AT(flag36)) = 0;
+                *SIS_AT(s + SIS_REC_AT(mode)) = 0x20;
+                at_put32(s + SIS_MARBLE_AT(clear_22), 0);
+                at_put32(s + SIS_MARBLE_AT(clear_1E), 0);
+                *SIS_AT(s + SIS_MARBLE_AT(flag67)) = 0;
+                *SIS_AT(s + SIS_MARBLE_AT(flag56)) = 0;
+                *SIS_AT(s + SIS_MARBLE_AT(cls)) = 0;
+                /* THE SIGHT RUN'S LEADING WORDS, which is what `mulu
+                 * #6` at $15B32 clears - and the array says so now
+                 * where `trail + j * 6` only implied it. */
+                for (j = 0; j < 5u; j++)
+                    at_put16(s + SIS_MARBLE_AT(sight[j].value), 0);
+                sis_rscroll((struct sis_scroll_rec *)(void *)(SIS_AT(s)), 0);
+                sis_spawnrec(2, (int)(int8_t)at_b(s + SIS_REC_AT(index)));
+            }
+        }
+        e += SIS_SPAWN_STRIDE;
+    }
+    /* $15B72: the span is a QUERY KEY, not a position - sweep the
+     * live records and kill the one the marble has walked out of. */
+    for (k = 0; k < SIS_MARBLE_COUNT; k++) {
+        uint32_t s = t->steelie_base + k * SIS_MARBLE_STRIDE;
+
+        if (at_b(s + SIS_REC_AT(status)) != 0) {
+            int16_t w76 =
+                (int16_t)at_u16(s + SIS_MARBLE_AT(span_lo));
+            int16_t w78 =
+                (int16_t)at_u16(s + SIS_MARBLE_AT(span_hi));
+            int16_t q1 = (int16_t)c1;
+            int16_t q2 = (int16_t)c2;
+
+            if ((q1 == w76 && q2 < w76) || (q1 == w78 && w78 < q2))
+                /* 1, 0 from $15BAC's `pea $0001` / `clr.l`. This site
+                 * used the wiring's fields untweaked, so it inherited
+                 * whatever the board happened to set - which was 0, 0 -
+                 * and never modeled its own modes at all. The host
+                 * fixture set clear = 1, grant = 0 and was right. */
+                sis_killslot((struct sis_rec_head *)(void *)(SIS_AT(s)), 1, 0);
         }
     }
 }

@@ -2219,9 +2219,9 @@ __attribute__((section(".rom3_shim"))) void rom3_283c2(void)
  * this link has no room for, and a mutable template lands in .data,
  * which rom3.ld refuses outright. Making it a parameter also fixed
  * a real bug - dchain.c computed the pair and never stored it, so
- * sis_marbplace ran on whatever the wiring held, invisible because
+ * sis_steelieplace ran on whatever the wiring held, invisible because
  * board_rsp.c DECLINES the whole $144E4 that reaches here. */
-static const struct sis_marbplace rom3_marbplace = {
+static const struct sis_steelieplace rom3_steelieplace = {
     0x22706u,            /* $15A26, the per-level spawn lists */
     SIS_LEVEL_ADDR,      /* $15A1E */
     0x1EFFEu,            /* type 2's two-long pointer table */
@@ -2229,13 +2229,13 @@ static const struct sis_marbplace rom3_marbplace = {
     /* $15ADA AND $15AE0 WERE HERE as $400698 and $400696, which is
      * what the ROM writes - this shim had them right and the host
      * fixture pointed the same two fields at its own base. The field
-     * pair is gone and sis_marbplace writes the literals. */
+     * pair is gone and sis_steelieplace writes the literals. */
     &sis_board_respawn
 };
 
 __attribute__((section(".rom3_shim"))) void rom3_15a12(int p1, int p2)
 {
-    sis_marbplace(p1, p2, &rom3_marbplace);
+    sis_steelieplace(p1, p2, &rom3_steelieplace);
 }
 
 /* $14C46: plant the Marble Munchers this level calls for, then sweep

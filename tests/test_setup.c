@@ -435,12 +435,12 @@ static void base_marb(uint8_t s0, uint8_t s1)
 
 static int32_t run_marb(void)
 {
-    struct sis_marbfree t;
+    struct sis_steeliefree t;
 
     memset(&t, 0, sizeof t);
     sis_host_image = mem_image;
     t.tab_addr = V_TAB;
-    return sis_marbfree(&t);
+    return sis_steeliefree(&t);
 }
 
 static void base_mmatch(uint32_t want)
@@ -464,13 +464,13 @@ static void live_mheld(unsigned int k, uint32_t ptr)
 
 static int32_t run_mmatch(void)
 {
-    struct sis_marbmatch t;
+    struct sis_steeliematch t;
 
     memset(&t, 0, sizeof t);
     sis_host_image = mem_image;
     t.rec_addr = M_REC;
     t.base_addr = V_BASE;
-    return sis_marbmatch(&t);
+    return sis_steeliematch(&t);
 }
 
 /* $14BCE fixture map, mirroring tests/models/setup_model.py:
@@ -906,21 +906,21 @@ static void base_overlap(void)
 
 static void run_place(int c1, int c2)
 {
-    struct sis_marbplace t;
+    struct sis_steelieplace t;
 
     memset(&t, 0, sizeof t);
     sis_host_image = mem_image;
     t.lvl_tab = P_LVL;
     t.lvl_idx = P_LIDX;
     t.free_tab = V_TAB;
-    t.marb_base = V_BASE;
+    t.steelie_base = V_BASE;
     /* `hi_addr` AND `lo_addr` STAGED THE TILE PAIR AT P_DISP + $16 AND
      * + $18 while the routine's own publish, ground and scroll calls
      * read $400696 and $400698. The two bases never had to agree for
      * this fixture to pass, which is the point: the fields are gone and
      * the writes are the ROM's literals. */
     t.rsp = &rsp;
-    sis_marbplace(c1, c2, &t);
+    sis_steelieplace(c1, c2, &t);
 }
 
 /* $26B10 fixture map, mirroring tests/models/setup_model.py:
@@ -2303,14 +2303,14 @@ static void fill_144e4(struct sis_144e4 *tp, unsigned int level)
 
     memset(&t, 0, sizeof t);
     sis_host_image = mem_image;
-    t.marb.lvl_tab = P_LVL;
-    t.marb.lvl_idx = Q_LVL;
-    t.marb.free_tab = V_TAB;
-    t.marb.marb_base = V_BASE;
+    t.steelie.lvl_tab = P_LVL;
+    t.steelie.lvl_idx = Q_LVL;
+    t.steelie.free_tab = V_TAB;
+    t.steelie.steelie_base = V_BASE;
     /* NO c1/c2 HERE ANY MORE. Setting them was what hid the bug:
      * sis_144e4 computes the pair and now passes it, where before
      * only this fixture ever filled the context fields. */
-    t.marb.rsp = &q_rsp_m;
+    t.steelie.rsp = &q_rsp_m;
     t.foe.lvl_tab = Z_LVL;
     t.foe.lvl_idx = Q_LVL;
     t.foe.free_tab = J_TAB;
