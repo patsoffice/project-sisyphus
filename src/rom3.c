@@ -110,6 +110,19 @@ rom3_25b40(struct sis_player_rec *rec)
     sis_rose_seed(rec);
 }
 
+/* $1A80A: two record pointers, at $4(SP) and $8(SP) because this entry
+ * saves nothing before reading its frame. STILL ENTERED FOR REAL: its
+ * other call site is $1A7E6 inside $1A7A8, the swap pass, which is
+ * Atari's code and reaches this through the patched entry. */
+int32_t rom3_1a80a(const struct sis_mob *existing,
+                   const struct sis_mob *cand);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_1a80a(const struct sis_mob *existing, const struct sis_mob *cand)
+{
+    return sis_mob_precedes(existing, cand);
+}
+
 /* $18E6C: two longs, at $8(SP) and $C(SP) past the return address,
  * which the routine reads a byte at a time. The shim takes them whole
  * and lets the port narrow them, exactly as $18E74 and $18E78 do. */

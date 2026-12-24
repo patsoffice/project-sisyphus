@@ -2538,8 +2538,8 @@ RECORDS = [
         31,
         None,
         "The motion object list: 31 records, each carrying a kind and an "
-        "index "
-        "in its first two bytes and twelve this port does not reach. NO "
+        "index in its first two bytes and a three-axis box in the twelve "
+        "after them, which $1B12A fills and $1A80A compares. NO "
         "TYPE TAG, because the list is not a record kind - it names the "
         "other kinds. NO POINTER TABLE, though $1F0E2 looks like one: "
         "its 31 longs are $4001DC + i * $E, which is this row's own base "

@@ -422,6 +422,43 @@ let rows = [
         "density": "thirteen call sites; one call in attract, at frame 374",
     },
     #{
+        // $1A80A, the painter's-order comparison. THIS ROW IS THE ONLY
+        // BOARD CHECK THE PORT HAS: the ab_sub row is retired under
+        // drift, so without this one the board says nothing about it.
+        //
+        // IT COMPARES THE ANSWER, NOT WRITES. The routine writes
+        // nothing below the stack floor at all; it reads twelve bytes
+        // out of each of two records and returns 0 or 1 in D0. That is
+        // the whole output, and comparing writes alone here would be a
+        // row that cannot fail.
+        //
+        // WHICH EXITS IT REACHES, MEASURED BY BREAKING THEM, and it is
+        // TWO of the eight. Forcing the first sum verdict the other way
+        // fails 10 of the 12 probes and forcing the second fails the
+        // other 2, which accounts for all twelve: every call the game
+        // makes here is settled by the two sums and NONE of them reaches
+        // the five per-axis tests. That split is worth having in both
+        // directions, because a port that always answered one way would
+        // agree with a sample that only ever asked for that one.
+        //
+        // SO THE PER-AXIS CHAIN HAS NO BOARD COVER AT ALL, and group J
+        // of tests/test_setup.c is the whole of it: one vector per exit,
+        // each built so that loosening its comparison answers the other
+        // way. That is not a gap this row can close by asking for more
+        // probes, since the game's boxes are far enough apart that their
+        // summed depths never overlap.
+        // SO THE ROW SETS `answer`, which is what that flag is for: with
+        // it a call that wrote nothing still counts as a probe and D0 is
+        // compared. Without it the row reported 476 calls that wrote
+        // nothing and zero probes, and FAILED rather than passing empty,
+        // which is the harness working as intended. One word is the
+        // right width: $1A8C8 widens a byte through `ext.w` and `ext.l`,
+        // so the answer is 0 or 1.
+        "name": "1A80A", "at": 0x1A80A, "port": "sis_mob_precedes",
+        "nargs": 2, "from": 1010, "probes": 12, "answer": true,
+        "density": "two call sites; first fire frame 1018 from the census",
+    },
+    #{
         // The settle state and support mask. In attract it only ever
         // takes the UNSUPPORTED path: the mask at +$37 is written in
         // NONE of the 316 calls between frames 690 and 1450, and the

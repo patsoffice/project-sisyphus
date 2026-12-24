@@ -19,6 +19,70 @@
 #define DLIST_SCAN_END 0x1F
 #define DLIST_COPY_END 0x1E
 
+/* $1A80A, tagged for tools/audit.py (FUN_0001a80a).
+ *
+ * The painter's-order comparison: should `cand` be drawn before
+ * `existing`? Both $18E6C, which inserts, and $1A7A8, which swaps, ask
+ * this and nothing else does: those are its only two call sites.
+ *
+ * THE SORT KEY IS THE SUM OF THE THREE AXES. $1A816 through $1A86C
+ * build four of them, `lo[0]+lo[1]+lo[2]` and `hi[0]+hi[1]+hi[2]` for
+ * each record, and the first two comparisons are an overlap test on
+ * that sum. For an isometric projection the sum of the three world axes
+ * IS the distance along the view axis, which is why one add per corner
+ * settles most pairs before any per-axis work happens.
+ *
+ * THE SUMS ARE 32-BIT AND ATARI MADE THEM SO. Every term arrives
+ * through `ext.l` and every add is `add.l`, which is not the usual
+ * narrowing this project wants: three signed words reach 98301 and a
+ * word sum would wrap. There is no divide here, so `add.l` is native
+ * and the width costs nothing.
+ *
+ * THEN THE SAME TEST PER AXIS, in the order 1, 0, 2. Each pair asks
+ * whether one box lies wholly past the other on that axis and answers
+ * at once if it does; falling through all three means the boxes
+ * genuinely overlap, and $1A8C6 then answers 1.
+ *
+ * EVERY SUM IS BUILT BEFORE THE FIRST BRANCH, which is the ROM's own
+ * shape: $1A86E is the first comparison and all four sums are complete
+ * by then. Computing them lazily would be the cheaper C and a different
+ * routine, the way precomputing past a `tst/beq` cost $1706C 208 cycles
+ * a call in the other direction.
+ */
+int32_t sis_mob_precedes(const struct sis_mob *existing,
+                         const struct sis_mob *cand)
+{
+    int32_t cand_near = cand->lo[0] + cand->lo[1] + cand->lo[2];
+    int32_t cand_far = cand->hi[0] + cand->hi[1] + cand->hi[2];
+    int32_t ex_near = existing->lo[0] + existing->lo[1] + existing->lo[2];
+    int32_t ex_far = existing->hi[0] + existing->hi[1] + existing->hi[2];
+
+    /* $1A86E `cmp.l D2,D3` with `bgt` OUT, so the equal case answers 0
+     * and the strict case carries on. EVERY COMPARISON IN THIS ROUTINE
+     * IS ON ITS BOUNDARY and each one is held by a vector built so that
+     * loosening it answers the other way: group J of tests/test_setup.c,
+     * J1 and J2 for these two sums and J3 to J7 for the axes. Three of
+     * those vectors had to be rebuilt, because a first draft put boxes
+     * one apart and the loosened code still reached the same answer by a
+     * later branch. */
+    if (ex_far <= cand_near)
+        return 0;
+    if (cand_far <= ex_near)
+        return 1;
+
+    if (cand->lo[1] >= existing->hi[1])
+        return 0;
+    if (existing->lo[1] >= cand->hi[1])
+        return 1;
+    if (cand->lo[0] >= existing->hi[0])
+        return 0;
+    if (existing->lo[0] >= cand->hi[0])
+        return 1;
+    if (cand->lo[2] >= existing->hi[2])
+        return 0;
+    return 1;
+}
+
 /* $18E6C, tagged for tools/audit.py (FUN_00018e6c).
  *
  * Take a free motion object, write the (type, index) pair into it,
@@ -71,7 +135,7 @@ void sis_mob_add(int32_t type, int32_t index)
             break;
         if (at >= DLIST_SCAN_END)
             break;
-        if (sis_rom_1a80a(&sis_olist[sis_dlist[at]], &staged) != 0)
+        if (sis_mob_precedes(&sis_olist[sis_dlist[at]], &staged) != 0)
             break;
     }
     if (at >= DLIST_SCAN_END)

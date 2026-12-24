@@ -39,24 +39,56 @@
  * frame's size, and getting it wrong is not a cosmetic matter: a
  * two-byte local there let $1B12A write through the return address.
  *
- * TWO FIELDS EARNED, the rest reserved. $18F00 and $18F02 write the
- * first two bytes and $18EE2 tests the first for zero, so a zero kind
- * is a free entry. The other twelve are what $1B12A computes from the
- * kind, which board.c in old-ports read as extents; this port does not
- * reach them, and naming them from a caller's word would be invention
- * rather than evidence. */
+ * THE OTHER TWELVE ARE A BOX, and $1A80A is what proves it. They were
+ * reserved here until that routine was read, because $18E6C never
+ * touches them: it writes the first two bytes and hands the rest to
+ * $1B12A to fill. $1A80A then reads SIX WORDS out of them, at +$2, +$4,
+ * +$6, +$8, +$A and +$C, and PAIRS THEM: every one of its comparisons
+ * puts +$2 against +$8, +$4 against +$A and +$6 against +$C, in the
+ * form `one->lo < other->hi`. That is the standard overlap test on
+ * three axes, which only reads as a test if the first three are the low
+ * corner and the second three the high one.
+ *
+ * SIGNED, because every read is `move.w` followed by `ext.l`.
+ *
+ * THE AXES ARE NOT NAMED, on purpose. Three pairs is all the evidence
+ * reaches; which of them is x, y or z would have to come from whatever
+ * $1B12A writes, and calling them x, y and z here on the strength of a
+ * guess is how `ghost` and `foe` got into 470 places. $1A80A's tiebreak
+ * order is 1, then 0, then 2, which is itself unexplained. */
 struct sis_mob {
     uint8_t kind;        /* +$00  the type tag; ZERO MEANS FREE */
     uint8_t index;       /* +$01  which record of that type */
-    uint8_t res_02[12];  /* +$02..$0D */
+    int16_t lo[3];       /* +$02, +$04, +$06  the low corner */
+    int16_t hi[3];       /* +$08, +$0A, +$0C  the high corner */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_mob) == 0xE);
 SIS_CT_ASSERT(offsetof(struct sis_mob, index) == 0x01);
+/* BOTH CORNERS, because the pairing is the fact $1A80A rests on: a
+ * corner that slipped by one word would still sum the same and would
+ * still compile, and every comparison would then read lo against the
+ * wrong hi. */
+SIS_CT_ASSERT(offsetof(struct sis_mob, lo) == 0x02);
+SIS_CT_ASSERT(offsetof(struct sis_mob, hi) == 0x08);
 
 /* TWO ARGUMENTS, both longs, which is Atari's: $18E74 and $18E78 read
  * (0xB,A6) and (0xF,A6), the LOW BYTES of the longs at +8 and +$C. The
  * type comes first. */
 void sis_mob_add(int32_t type, int32_t index);
+
+/* $1A80A: does `cand` sort before `existing`?
+ *
+ * TWO ARGUMENTS AND THE ORDER IS THE ROM'S. $1A80E and $1A812 read
+ * ($14,SP) into A1 and ($18,SP) into A0, past the 16 bytes `movem.l`
+ * saved, so arg1 is A1 and arg2 is A0. $18EAC pushes the staged record
+ * first and the list entry second, and the last push is the first
+ * argument, so arg1 is the entry ALREADY IN THE LIST and arg2 is the
+ * one being placed.
+ *
+ * THE ANSWER IS A LONG, 0 or 1: $1A8C8 and $1A8CA widen a byte through
+ * `ext.w` and `ext.l`, and $18EC8 tests the long. */
+int32_t sis_mob_precedes(const struct sis_mob *existing,
+                         const struct sis_mob *cand);
 
 #endif /* SISYPHUS_DISPLAY_MOB_H */

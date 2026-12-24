@@ -67,9 +67,10 @@ static const struct sis_player_rec *last_1bab2;
 static struct sis_player_rec *last_1281c;
 static int32_t last_18e6c_a, last_18e6c_b, last_1b9cc_b;
 static int32_t last_264aa_notslot;
-/* What the ordering comparison answers. 0 keeps the scan going, which
- * is what every group but I wants. */
-static int32_t n_1a80a_answer;
+/* The cube the $1B12A stub fills the staged record with. A low box
+ * sorts before the list, a high one sorts after it, which is how group
+ * I steers the scan now that the comparison is real code. */
+static int16_t staged_lo, staged_hi;
 
 /* NOW PORTS RATHER THAN ROM CALLS, and still stubbed here for the same
  * reason the ROM calls are: what sis_query_point and sis_ground do is
@@ -127,22 +128,21 @@ void sis_rom_1b12a(struct sis_mob *staged)
     last_18e6c_a = staged->kind;
     last_18e6c_b = staged->index;
     /* WHAT THE REAL ONE DOES, which is the whole point of the type:
-     * $1B12A fills the twelve bytes past the pair. Writing them here
-     * means a caller that staged a short local gets caught on the host
-     * under ASan instead of on the board as a smashed return address. */
-    for (i_staged = 0; i_staged < 12; i_staged++)
-        staged->res_02[i_staged] = 0xA5;
+     * $1B12A fills the box past the pair, and $18E6C then hands it to
+     * the comparison. Writing all six words keeps the other thing this
+     * stub is for: a caller that staged a short local is caught here by
+     * ASan instead of on the board as a smashed return address.
+     *
+     * A CUBE, from whatever the test asked for. The real routine
+     * derives the box from the kind; the shape does not matter to
+     * $18E6C, only to the comparison, so group I sets these two numbers
+     * to put the staged record before or after the list. */
+    for (i_staged = 0; i_staged < 3; i_staged++) {
+        staged->lo[i_staged] = staged_lo;
+        staged->hi[i_staged] = staged_hi;
+    }
 }
 
-/* THE ORDERING COMPARISON, stubbed to 0, which means "keep scanning".
- * With an empty list the scan stops on the terminator before reaching
- * this at all; group I is where a populated list makes it matter. */
-int32_t sis_rom_1a80a(struct sis_mob *rec, struct sis_mob *staged)
-{
-    (void)rec;
-    (void)staged;
-    return n_1a80a_answer;
-}
 
 /* The level header this points sis_lvlrec at. A real object: $259E2
  * reads `start[s]` as one word and splits it into a high byte for x and
@@ -181,10 +181,16 @@ static void reset(uint16_t level, uint16_t nslots)
     for (i = 0; i < SIS_OLIST_COUNT; i++) {
         sis_olist[i].kind = 0;
         sis_olist[i].index = 0;
+        sis_olist[i].lo[0] = sis_olist[i].lo[1] = sis_olist[i].lo[2] = 0;
+        sis_olist[i].hi[0] = sis_olist[i].hi[1] = sis_olist[i].hi[2] = 0;
     }
 
     n_1bab2 = n_1cc62 = n_1b9cc = n_1c014 = n_1281c = n_18e6c = 0;
-    n_1a80a_answer = 0;
+    /* A DEGENERATE CUBE AT THE ORIGIN, which against the cleared list
+     * above takes the first comparison's equal case and answers 0. The
+     * groups that care set these themselves. */
+    staged_lo = 0;
+    staged_hi = 0;
     last_1bab2 = NULL;
     last_1281c = NULL;
     last_18e6c_a = last_18e6c_b = last_1b9cc_b = -1;
@@ -448,15 +454,30 @@ static void group_h_shadow_gate(void)
  * with an empty list and a free object, so the insert, both bounds and
  * both bail-outs are only reachable from here. The board row cannot
  * reach them either - attract makes ONE call to this routine. */
+/* Put the records a list slot names far from the origin, so a staged
+ * cube at the origin sorts in front of every one of them. Boxes rather
+ * than a canned answer: the comparison is this port's own code now. */
+static void stack_list_behind(void)
+{
+    uint16_t i;
+
+    for (i = 0; i < SIS_OLIST_COUNT; i++) {
+        sis_olist[i].lo[0] = sis_olist[i].lo[1] = sis_olist[i].lo[2] = 100;
+        sis_olist[i].hi[0] = sis_olist[i].hi[1] = sis_olist[i].hi[2] = 110;
+    }
+}
+
 static void group_i_spawn_queue(void)
 {
     uint16_t i;
 
-    /* I1: THE SHIFT. A comparison that fires at once puts the new entry
-     * at the front, and the three entries behind it each move up one
-     * while the terminator follows them. */
+    /* I1: THE SHIFT. A staged box in front of the whole list stops the
+     * scan at once, which puts the new entry at the front and moves the
+     * three behind it up one while the terminator follows them. */
     reset(1, 1);
-    n_1a80a_answer = 1;
+    stack_list_behind();
+    staged_lo = 0;
+    staged_hi = 1;
     sis_dlist[0] = 5;
     sis_dlist[1] = 6;
     sis_dlist[2] = 7;
@@ -475,7 +496,9 @@ static void group_i_spawn_queue(void)
      * entry keeps its own value and the one below it is what falls off.
      * Spelling both bounds $1F instead writes one byte past the list. */
     reset(1, 1);
-    n_1a80a_answer = 1;
+    stack_list_behind();
+    staged_lo = 0;
+    staged_hi = 1;
     /* EVERY ENTRY A REAL OBJECT INDEX. The scan hands each one to the
      * comparison as &sis_olist[entry], and the ROM does the same with
      * its own table at $1F0E2, so an entry of 32 reads past the end in
@@ -491,11 +514,14 @@ static void group_i_spawn_queue(void)
     check(sis_dlist[30] == 10, "I2 the one below it took its neighbor");
     check(sis_dlist[0] == 0, "I2 the new entry still went in");
 
-    /* I3: A LIST WITH NOWHERE TO STOP. No terminator and a comparison
-     * that never fires walks the scan to the bound, and $18EDA returns
-     * without touching either list. */
+    /* I3: A LIST WITH NOWHERE TO STOP. No terminator, and a staged box
+     * BEHIND the whole list so the comparison never fires, walks the
+     * scan to the bound; $18EDA then returns without touching either
+     * list. The cleared records are at the origin and the staged cube
+     * is far out, which is the reverse of I1 and I2. */
     reset(1, 1);
-    n_1a80a_answer = 0;
+    staged_lo = 100;
+    staged_hi = 110;
     for (i = 0; i < 32; i++)
         sis_dlist[i] = 3;
     sis_mob_add(4, 9);
@@ -516,6 +542,96 @@ static void group_i_spawn_queue(void)
         }
 }
 
+/* $1A80A has EIGHT exits and group I reaches two of them. Each vector
+ * below names the one it lands on, and the boxes are built so the tests
+ * ahead of it all fall through: a vector that stopped early would be
+ * checking a different branch and still passing. */
+static void set_box(struct sis_mob *m, int16_t l0, int16_t l1, int16_t l2,
+                    int16_t h0, int16_t h1, int16_t h2)
+{
+    m->lo[0] = l0;
+    m->lo[1] = l1;
+    m->lo[2] = l2;
+    m->hi[0] = h0;
+    m->hi[1] = h1;
+    m->hi[2] = h2;
+}
+
+static void group_j_painter_order(void)
+{
+    static struct sis_mob ex, cand;
+
+    /* EVERY VECTOR HERE IS BUILT SO THE FALL-THROUGH ANSWERS THE OTHER
+     * WAY. That is not decoration: the first draft of J1 used boxes
+     * one apart, and flipping $1A870's `<=` to `<` still answered 0
+     * through the axis-1 test three branches later, so the vector held
+     * for the wrong reason and the teeth test passed. Four of these
+     * nine were vacuous that way. A vector for a branch that returns 1
+     * is worthless unless skipping the branch returns 0, because five
+     * of the eight exits answer 1.
+     *
+     * J1: the first sum test, on the equal case, which $1A870's `bgt`
+     * leaves OUT. Two degenerate boxes at the origin: all four sums are
+     * 0, so `<=` answers 0 here and `<` falls into the second sum test,
+     * where 0 <= 0 answers 1. This is also the cleared state the list
+     * starts in. */
+    set_box(&ex, 0, 0, 0, 0, 0, 0);
+    set_box(&cand, 0, 0, 0, 0, 0, 0);
+    check(sis_mob_precedes(&ex, &cand) == 0, "J1 equal sums answer 0");
+
+    /* J2: the second sum test, also on its equal case. cand_far and
+     * ex_near are both 5 while ex_far is 15, so the first test falls
+     * through and this one answers 1; dropping it reaches the axis-1
+     * test, where cand->lo[1] and ex->hi[1] are both 5 and the answer
+     * is 0. */
+    set_box(&ex, 5, 0, 0, 5, 5, 5);
+    set_box(&cand, 0, 5, 0, 0, 5, 0);
+    check(sis_mob_precedes(&ex, &cand) == 1, "J2 equal sums answer 1");
+
+    /* J3 to J8: the sums now OVERLAP, so each of these reaches the
+     * per-axis chain. Axis 1 is tested first, then axis 0, then 2. */
+    set_box(&ex, 0, 0, 0, 10, 10, 10);
+    set_box(&cand, 0, 10, 0, 10, 20, 10);
+    check(sis_mob_precedes(&ex, &cand) == 0, "J3 axis 1, candidate past");
+
+    /* J4 and J6 answer 1, so each is arranged for the NEXT 0-answering
+     * test to fire if its own is skipped: here axis 0 would separate
+     * the other way, at cand->lo[0] 5 against ex->hi[0] 5. */
+    set_box(&ex, 0, 10, 0, 5, 20, 10);
+    set_box(&cand, 5, 0, 0, 10, 10, 10);
+    check(sis_mob_precedes(&ex, &cand) == 1, "J4 axis 1, existing past");
+
+    set_box(&ex, 0, 0, 0, 10, 10, 10);
+    set_box(&cand, 10, 0, 0, 20, 10, 10);
+    check(sis_mob_precedes(&ex, &cand) == 0, "J5 axis 0, candidate past");
+
+    /* J6, with axis 2 left ready to separate the other way if the
+     * axis-0 test is skipped: cand->lo[2] 5 against ex->hi[2] 5. */
+    set_box(&ex, 10, 0, 0, 20, 10, 5);
+    set_box(&cand, 0, 0, 5, 10, 10, 10);
+    check(sis_mob_precedes(&ex, &cand) == 1, "J6 axis 0, existing past");
+
+    set_box(&ex, 0, 0, 0, 10, 10, 10);
+    set_box(&cand, 0, 0, 10, 10, 10, 20);
+    check(sis_mob_precedes(&ex, &cand) == 0, "J7 axis 2, candidate past");
+
+    /* J8: every axis overlaps, so the chain runs out and $1A8C6
+     * answers 1. Two boxes at the same place is the plainest case of
+     * it and the one a sort hits whenever two objects coincide. */
+    set_box(&ex, 0, 0, 0, 10, 10, 10);
+    set_box(&cand, 0, 0, 0, 10, 10, 10);
+    check(sis_mob_precedes(&ex, &cand) == 1, "J8 full overlap answers 1");
+
+    /* J9: THE SUMS MUST BE 32-BIT. Three words summing to 40000 are a
+     * NEGATIVE word, so a 16-bit ex_far of -25536 is <= a cand_near of
+     * 1000 and the first test answers 0, where the real sums fall
+     * through every test and answer 1. Narrowing these four sums to
+     * int16_t is the edit this vector exists to fail. */
+    set_box(&ex, 0, 0, 0, 13334, 13333, 13333);
+    set_box(&cand, 334, 333, 333, 400, 400, 400);
+    check(sis_mob_precedes(&ex, &cand) == 1, "J9 the sums do not wrap");
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -527,6 +643,7 @@ int main(void)
     group_g_rose_seed();
     group_h_shadow_gate();
     group_i_spawn_queue();
+    group_j_painter_order();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

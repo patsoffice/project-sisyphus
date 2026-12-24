@@ -187,6 +187,15 @@ let rows = [
         "name": "1CABA", "at": 0x1CABA, "shim": "rom3_1caba",
         "from": 370,
     },
+    // $1A80A HAS NO ROW HERE for the same reason, decided before one was
+    // written. ab_cycles pairs 12 of 12 calls from frame 1010 and reads
+    // 413 against 411, and the routine is not level gated: $1A7A8 calls
+    // it throughout attract, so there is nothing here for a planted call
+    // to reach. It is also the kind of routine that would read WORSE
+    // planted than live, because the path depends entirely on the two
+    // boxes and a planted pair would be whichever two records happened
+    // to sit at $4001DC and $4001EA.
+    //
     // $1CC62 HAS NO ROW HERE, and briefly did. ab_cycles reaches it on
     // 12 of 12 calls and reads 593 against 419, while a planted row read
     // 601 against 435: the same 0.72x from both, because the routine is

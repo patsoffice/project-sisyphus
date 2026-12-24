@@ -1069,13 +1069,21 @@ fn routines(AT, LEN) {
         // 60 of 60: the game's calls never get that far. So this entry
         // pins the shallow verdicts and says nothing about the rest,
         // which the host test covers instead.
-        // WATCHED AT OUR OWN SYMBOL, since $18E6C was substituted.
-        // That was sis_boxover's last genuine caller to reach this
-        // entry - $1A7A8's calls already went C to C - so rom3_1a80a
-        // is now entered ZERO times while sis_boxover still runs
-        // from inside our own code. The control still watches
-        // Atari's entry, so the two sequences correspond call for
-        // call. Climbing the call graph does this every time.
+        // WATCHED AT OUR OWN SYMBOL, not at the shim, because the two
+        // callers reach the port by different roads. $18E6C is
+        // substituted, so sis_mob_add calls sis_mob_precedes directly
+        // and never touches the patched entry; $1A7A8 is NOT
+        // substituted, so its call at $1A7E6 goes through that entry
+        // and into rom3_1a80a. In the control both go through Atari's
+        // entry, so only the port's own symbol corresponds to it call
+        // for call. Watching the shim would miss every call the insert
+        // makes. Climbing the call graph does this every time.
+        //
+        // THE NAMES HERE WERE STALE AND SAID THE OPPOSITE. This row
+        // watched sis_boxover, a name that went to old-ports with the
+        // first transcription, and the comment below it said $1A7A8 was
+        // substituted. `make rom3` lists what actually is: ten
+        // routines, and $1A7A8 is not among them.
         //
         // ARGUMENT 1 IS THE CALLER'S STACK BOX. sis_mob_add builds
         // it as a local, exactly as $18E6C does at `(-$E,A6)`, and a
@@ -1090,7 +1098,8 @@ fn routines(AT, LEN) {
          * Measured by ab_cycles still. */
         "name": "1A80A",
         "control": 0x1A80A,
-        "watch": "sis_boxover",
+        "port": "sis_mob_precedes",
+        "watch": "sis_mob_precedes",
         "nargs": 2,
         "stackargs": [1],
         "inputs": [],
@@ -1104,9 +1113,13 @@ fn routines(AT, LEN) {
         "warmup": 1010,
         "answer": true
     },
-    // $1A7A8 IS SUBSTITUTED AND HAS NO ROW, the second routine in that
-    // position after $1216A, and src/rom3.c carries the measurement.
-    // Briefly: the sort's verdict depends on records TWO INDIRECTIONS
+    // $1A7A8 IS NOT SUBSTITUTED, and this note is kept for when it is.
+    // It said the opposite until $1A80A was rewritten: the sentence was
+    // true of the first transcription and went to old-ports with it,
+    // and `make rom3` prints the ten that are substituted.
+    //
+    // WHY IT WILL NOT GET A ROW EITHER. The sort's verdict depends on
+    // records TWO INDIRECTIONS
     // away - queue byte, then $1F0E2 entry, then the box words $1A80A
     // reads - and no [address, length] witness can follow a pointer.
     // Our code is faster, attract has nothing to resynchronise it, and
