@@ -540,6 +540,34 @@ SIS_CT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);
  * can be live at once. */
 #define SIS_MARBLE_COUNT 2
 
+/* THE TYPE-2 POINTER TABLE, which $1599A loads as the immediate
+ * #$1EFFE twice rather than taking as an argument. Its two longs are
+ * ATARI ADDRESSES of the two steelie records, not host pointers, so a
+ * reader casts each through SIS_AT.
+ *
+ * SIS_BE AND SIS_BE_STRUCT ARE BOTH REQUIRED, and a bare
+ * `const uint32_t (*)[2]` was written here first and was wrong twice
+ * over. $1EFFE is 2 mod 4, so a long there is WORD aligned: the 68010
+ * reads it happily and portable C may not, which UBSan caught as "load
+ * of misaligned address". And the bytes are big-endian, so a host read
+ * through a plain uint32_t would byte-swap every entry silently once
+ * the alignment was fixed. `packed, aligned(2)` and the big-endian
+ * storage order are how every record in this file is already
+ * declared. */
+#define SIS_EXTAB_T2_ENTRIES (SIS_EXTAB_T2_LEN / 4)
+struct sis_extab_t2_tab {
+    uint32_t rec[SIS_EXTAB_T2_ENTRIES] SIS_BE;
+} SIS_BE_STRUCT;
+#define sis_extab_t2                                         \
+    (*(const struct sis_extab_t2_tab *)(const void *)SIS_AT( \
+        SIS_EXTAB_T2_ADDR))
+/* NOT `4 * (LEN / 4) <= LEN`, which was written here first and is true
+ * by construction of integer division: it restated the line above it
+ * and could not fail. These two can. NAME THE EDIT THAT MAKES THEM
+ * FAIL: shorten the cell in the map, or change the record count. */
+SIS_CT_ASSERT(SIS_EXTAB_T2_LEN % sizeof(uint32_t) == 0);
+SIS_CT_ASSERT(SIS_EXTAB_T2_ENTRIES == SIS_MARBLE_COUNT);
+
 /* ---- the spawn list, which is ROM data and not RAM ----
  *
  * FIVE ARRAYS ARE POPULATED THIS WAY, by near-identical routines

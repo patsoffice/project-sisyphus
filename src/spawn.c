@@ -257,16 +257,18 @@ void sis_transplant_from(int c1, int c2,
  * the exact trip total. Lands in .text.setup with the
  * other setup leaves. */
 SIS_PLACE(".text.setup")
-int32_t sis_steeliefree(const struct sis_steeliefree *t)
+int32_t sis_steeliefree(void)
 {
     int32_t found = -1;
     unsigned int c;
 
-    for (c = 0; c < SIS_MARBLE_COUNT; c++) {
-        uint32_t rec = at_u32(t->tab_addr + c * 4u);
+    for (c = 0; c < SIS_EXTAB_T2_ENTRIES; c++) {
+        const struct sis_marble_rec *rec =
+            (const struct sis_marble_rec *)(const void *)SIS_AT(
+                sis_extab_t2.rec[c]);
 
-        if (at_b(rec + SIS_REC_AT(status)) == 0)
-            found = (int32_t)rec;
+        if (rec->h.status == 0u)
+            found = (int32_t)sis_extab_t2.rec[c];
     }
     return found;
 }
@@ -304,14 +306,12 @@ void sis_steelieplace(int p1, int p2, const struct sis_steelieplace *t)
     uint32_t e = at_u32(t->lvl_tab + (uint32_t)idx * 4u);
     int8_t c1 = (int8_t)p1;
     int8_t c2 = (int8_t)p2;
-    struct sis_steeliefree find;
     struct sis_steeliematch held;
     unsigned int k;
 
-    find.tab_addr = t->free_tab;
     held.base_addr = t->steelie_base;
     while ((int8_t)at_b(e) != -1) {
-        int32_t rec = sis_steeliefree(&find);
+        int32_t rec = sis_steeliefree();
 
         if (rec == -1)
             break;

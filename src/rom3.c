@@ -2224,7 +2224,10 @@ __attribute__((section(".rom3_shim"))) void rom3_283c2(void)
 static const struct sis_steelieplace rom3_steelieplace = {
     0x22706u,            /* $15A26, the per-level spawn lists */
     SIS_LEVEL_ADDR,      /* $15A1E */
-    0x1EFFEu,            /* type 2's two-long pointer table */
+    /* $1EFFE WAS HERE, type 2's two-long pointer table, and it was the
+     * very immediate $1599A loads for itself. sis_steeliefree reads it
+     * through sis_extab_t2 now and takes no argument, which is the
+     * ROM's own arity. */
     SIS_MARBREC_ADDR,    /* $4009A4, the two records */
     /* $15ADA AND $15AE0 WERE HERE as $400698 and $400696, which is
      * what the ROM writes - this shim had them right and the host

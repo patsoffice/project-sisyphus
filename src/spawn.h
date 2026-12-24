@@ -152,13 +152,15 @@ struct sis_respawn;
  * 2 table longs whose +0x18 byte is clear, or -1 when none
  * is. The ROM table holds the two stride-$7C steelie slots,
  * and a later clear entry overwrites an earlier one. All
- * addresses are absolute. */
-struct sis_steeliefree {
-    /* No `mem`: the table and the records it names are absolute. */
-    uint32_t tab_addr;
-};
-
-int32_t sis_steeliefree(const struct sis_steeliefree *t);
+ * addresses are absolute.
+ *
+ * NO CONTEXT, AND NO ARGUMENT AT ALL, which is the ROM's own arity:
+ * $1599A loads the table as the immediate #$1EFFE twice and takes
+ * nothing off the stack. `struct sis_steeliefree` carried that one
+ * address as `tab_addr` and rom3.c passed it the very literal the ROM
+ * loads, so the field named a constant and nothing else. records.h
+ * declares the table as a type now, under sis_extab_t2. */
+int32_t sis_steeliefree(void);
 
 /* Steelie holder check (FUN_000159D8): scan the 2
  * stride-$7C records at base, reporting 1 when a live
@@ -203,7 +205,10 @@ struct sis_steelieplace {
     /* No `mem`: every address below is absolute. */
     uint32_t lvl_tab;
     uint32_t lvl_idx;
-    uint32_t free_tab;
+    /* `free_tab` WENT THE SAME WAY as the two publish cells. It named
+     * $1EFFE for sis_steeliefree, which is the literal $1599A loads
+     * itself, so the field was a constant threaded through a pointer.
+     * See sis_extab_t2 in records.h. */
     uint32_t steelie_base;
     const struct sis_respawn *rsp;
     /* No `spawn`: sis_spawnrec takes the type and the index and

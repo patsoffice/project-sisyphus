@@ -551,6 +551,58 @@ static void run_script_ports(void)
     check(scr_off(sis_script_scr0d) < SCR_BYTES, "port scr0d in range");
 }
 
+/* $1599A, which takes NO ARGUMENT: it loads #$1EFFE itself and answers
+ * from the two records that table names. So there is nothing to stage
+ * but the two table longs and the two status bytes, and the four cases
+ * below are the whole of the function: the LAST clear record wins, and
+ * -1 when neither is clear.
+ *
+ * THIS REPLACES test_setup.c's v0-v3, which staged a table at $3620 and
+ * passed its address in a context. Those cases could not survive the
+ * context going away: with the table at its real $1EFFE and the records
+ * at $4009A4, both lie far outside that file's deliberate $8000 image,
+ * so every access there runs off the end. This file already spans the
+ * map, which is why the cases belong here and not there.
+ *
+ * NAME THE EDIT THAT MAKES THEM FAIL: return on the first clear record
+ * instead of the last (t0 and t2 fail), walk one entry instead of two
+ * (t0), read a field other than +$18 (all four), or answer 0 rather
+ * than -1 on a full table (t3). */
+#define T2_R0 SIS_MARBREC_ADDR
+#define T2_R1 (SIS_MARBREC_ADDR + SIS_MARBLE_STRIDE)
+
+static void stage_t2(uint8_t s0, uint8_t s1)
+{
+    struct sis_marble_rec *r0 = SIS_AS(struct sis_marble_rec, T2_R0);
+    struct sis_marble_rec *r1 = SIS_AS(struct sis_marble_rec, T2_R1);
+
+    at_put32(SIS_EXTAB_T2_ADDR, T2_R0);
+    at_put32(SIS_EXTAB_T2_ADDR + 4u, T2_R1);
+    r0->h.status = s0;
+    r1->h.status = s1;
+}
+
+static void run_steeliefree(void)
+{
+    /* BOTH CLEAR: the second, because a later clear entry overwrites an
+     * earlier one rather than returning at the first. */
+    stage_t2(0, 0);
+    check(sis_steeliefree() == (int32_t)T2_R1, "t0 both clear, second");
+
+    /* ONLY THE FIRST. */
+    stage_t2(0, 1);
+    check(sis_steeliefree() == (int32_t)T2_R0, "t1 first clear, first");
+
+    /* ONLY THE SECOND. */
+    stage_t2(1, 0);
+    check(sis_steeliefree() == (int32_t)T2_R1, "t2 second clear, second");
+
+    /* NEITHER: a full table answers -1, which is what stops the
+     * placer's planting loop. */
+    stage_t2(1, 1);
+    check(sis_steeliefree() == -1, "t3 none clear, -1");
+}
+
 int main(void)
 {
     uint8_t *image = calloc(RC_IMAGE_END, 1u);
@@ -562,6 +614,7 @@ int main(void)
     sis_host_image = image;
 
     run_recctl();
+    run_steeliefree();
     run_script_tables();
     run_script_walk();
     run_script_ports();
