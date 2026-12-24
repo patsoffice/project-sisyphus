@@ -4217,12 +4217,8 @@ def emit_recmap(path):
         if struct in LIVE_RECORD_STRUCTS:
             lines.append(f"SIS_CT_ASSERT(sizeof(struct {struct}) == {up}_STRIDE);")
         else:
-            lines.append(
-                f" /* No sizeof assert: struct {struct} is in old-ports/"
-            )
-            lines.append(
-                "  * records.h, retired with the ports. The kind earns one"
-            )
+            lines.append(f" /* No sizeof assert: struct {struct} is in old-ports/")
+            lines.append("  * records.h, retired with the ports. The kind earns one")
             lines.append("  * back when it enters ROM3 and is declared again. */")
         # THE CELL AS A C ARRAY OF ITS OWN RECORD, which is what Atari
         # wrote: their routines take no arguments because the arrays were
