@@ -190,29 +190,45 @@ applied to the other kinds of check.
 
 Run every gate and watch it pass before staging or
 committing: `make` (cross build, warnings are errors),
-`make check` (host tests under UBSan+ASan), `make
-check-oracle`, `make lint-python`, `make audit`, `make analyze`,
+`make check` (host tests under UBSan+ASan),
+`make lint-python`, `make audit`, `make analyze`,
 `make lint-c` (cppcheck plus clang-tidy, both legs fail on
 new findings), and `make check-phosphor check-effects
 MAME_ROMS=...` (needs a ROM dir passed explicitly). A green run you did not
 watch yourself in this session is not evidence: re-run the
 suite after the last edit.
 
+`check-oracle` USED TO BE IN THAT LIST AND DOES NOT EXIST. The
+Makefile retired the target rather than stubbing it, because a
+target that prints and passes is worse than none, so a command
+copied from here with that name in it dies on "No rule to make
+target". `coverage` and `wirecheck` are legacy and unmaintained
+for the same reason they are absent: both broke when the ports
+moved to `old-ports/` and neither is being fixed, so a failure
+from either is the expected state rather than a regression.
+
 THAT IS THE PRE-COMMIT SET, NOT THE EDIT LOOP. While
 iterating, run only what the change can reach, and while
 something is FAILING run only the failing thing:
 
 - `make run-test_<name>` runs one host binary; `make check`
-  runs all 19 groups and takes about three minutes.
+  runs every group, which is the slow way to learn one failed.
 - `make check-sub ONLY=<name>`, `make check-cycles ONLY=<name>`
   and `make check-effects ONLY=<name>` run one routine's row.
-- THE WHOLE GATE SET IS UNDER A MINUTE NOW, so running it before
-  a commit costs little: `make all check check-oracle
-  check-snapshot check-effects audit analyze lint-c lint-python
-  check-phosphor check-sub check-cycles check-cycles-planted
-  MAME_ROMS=...` is about four minutes as ONE invocation. The
-  Makefile defaults to `-j8`, so no flag is needed; pass `-j1` to
-  serialize a parallel failure for reading.
+- RUN THE WHOLE GATE SET AS ONE INVOCATION: `make all check
+  check-snapshot check-effects check-grid audit analyze lint-c
+  lint-python check-phosphor check-sub check-cycles
+  check-cycles-planted MAME_ROMS=...`. The Makefile defaults to
+  `-j8`, so no flag is needed; pass `-j1` to serialize a parallel
+  failure for reading.
+
+  NO RUNTIME IS QUOTED HERE ON PURPOSE. This bullet used to claim
+  the set was "under a minute" and "about four minutes" in the
+  same sentence, which is what a number in a doc does once the
+  thing it measures keeps growing. The set gets slower with every
+  routine substituted, so the figure was wrong by the next commit
+  and arguing with itself by the tenth. Time it if you need to
+  know; do not write it down.
 - check-cycles-planted COSTS WHAT check-cycles CANNOT REACH. A
   routine gated on the level word - $1912C at 4, $1844A at 3 -
   runs in neither attract nor the diagnostic menu, and driving two

@@ -562,10 +562,11 @@ make all check audit analyze lint-c lint-python \
      MAME_ROMS=/path/to/roms
 ```
 
-That one line is what actually runs before a commit, and it is
-about a minute as a single invocation: the Makefile defaults to
-`-j8`, so no flag is needed, and `-j1` serializes a parallel
-failure for reading.
+That one line is what actually runs before a commit. The Makefile
+defaults to `-j8`, so no flag is needed, and `-j1` serializes a
+parallel failure for reading. No runtime is quoted: the set gets
+slower with every routine substituted, so a figure written here
+is wrong by the next commit.
 
 Three names that used to be in that line are not, and each for a
 different reason. `check-oracle` **does not exist**: the Makefile
