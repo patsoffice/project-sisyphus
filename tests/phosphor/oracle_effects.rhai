@@ -1108,18 +1108,27 @@ let rows = [
         // naming a cell.
         "name": "1BAB2",
         "at": 0x1BAB2,
-        "port": "sis_rbab2",
+        "port": "sis_query_point",
         "nargs": 1,
         "from": 370,
         "probes": 60,
         "density": "60 calls by frame 406, from its withdrawn ab_sub row",
     },
     #{
-        // $1BB50, THE QUANTIZE, AND THE CLEANEST CASE OF ENTRY THEFT.
-        // Both of the callers that reach it in a measured window -
-        // $1BAB2 and $1BB08 - are substituted, so in ROM3 it is a C
-        // call to sis_pubsplit and rom3_1bb50 is never entered at all.
-        // ab_sub says so outright and there is nothing to pair.
+        // $1BB50, THE QUANTIZE. NOT SUBSTITUTED, so this row skips and
+        // is counted; it keeps its measured numbers for when the
+        // routine is written back.
+        //
+        // IT USED TO BE THE CLEANEST CASE OF ENTRY THEFT, and that note
+        // is kept because the shape recurs: both callers reaching it in
+        // a measured window, $1BAB2 and $1BB08, were substituted, so
+        // rom3_1bb50 was never entered and there was nothing to pair.
+        // That is no longer the situation. $1BB50 is Atari's again, and
+        // sis_query_point reaches it through romcall.h at its real
+        // address rather than through a patched entry, so when it does
+        // come back its callers will be a mix and this row will need
+        // the population argument the $1BAB2 row in routines.rhai
+        // works through.
         //
         // NO ARGUMENTS, which makes the comparison total: all seven
         // cells are instruction literals in the display block, so
@@ -1127,7 +1136,10 @@ let rows = [
         // the floor.
         "name": "1BB50",
         "at": 0x1BB50,
-        "port": "sis_pubsplit",
+        // NO PORT EXISTS. It named the caller's, back when the caller's
+        // entry patch was the only way in; the routine that is written
+        // back here will name its own.
+        "port": "",
         "nargs": 0,
         "from": 370,
         "probes": 60,

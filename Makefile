@@ -288,7 +288,7 @@ endef
 # A rewritten routine brings a test back with it, written against
 # variables rather than an image, and covering what its board oracle row
 # cannot reach rather than repeating what it can.
-TESTS = test_setup
+TESTS = test_setup test_heightfield
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -411,6 +411,9 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 # linked in to run it. The old list was every port the old sis_setup
 # could reach transitively, which is why one test took the whole tree.
 $(BUILD)/test_setup: tests/test_setup.c src/setup.c | $(BUILD)
+	$(call hostlink)
+
+$(BUILD)/test_heightfield: tests/test_heightfield.c src/heightfield.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c src/setup.c src/spawn.c src/scriptdata.c \
@@ -572,7 +575,8 @@ check-phosphor-%:
 #
 # A returning routine adds itself here along with its shim. See
 # old-ports/README.md for what is in there and the rule for reading it.
-ROM3_SRCS = src/rom3.c src/setup.c src/romdata.c src/bios.c src/scriptdata.c
+ROM3_SRCS = src/rom3.c src/setup.c src/heightfield.c src/romdata.c src/bios.c \
+	src/scriptdata.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

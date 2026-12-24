@@ -849,11 +849,53 @@ fn routines(AT, LEN) {
      * the window, which is a stronger condition than "some caller is
      * still Atari's". docs/board-instruments.md records both forms.
      *
-     * WHAT COVERS IT NOW: the $1B9CC row below. Its first act is this
+     * WHAT COVERED IT THEN: the $1B9CC row below. Its first act is this
      * publish, and its `after` reads the publish triple and the tile
      * pair - $1BAB2's whole effect bar the rebuild, which only the
      * tile pair can trigger and which that row therefore witnesses
-     * the trigger for. cycles_planted costs it at 0.93x. */
+     * the trigger for. cycles_planted costs it at 0.93x.
+     *
+     * AND IT IS BACK, BECAUSE THE POPULATION CLOSED AGAIN FROM THE
+     * OTHER DIRECTION. The condition above is unchanged and is now met
+     * for a different reason: $1B9CC is no longer substituted, so it
+     * contributes to BOTH sides again, and the only substituted caller
+     * left is $259B4. That one fires at level start and nowhere else -
+     * frames 375, 2035 and 3471 in attract - so a window that opens
+     * after 375 and fills long before 2035 sees only calls that both
+     * sides make through the ROM.
+     *
+     * THAT IS WHAT THE WARMUP BUYS HERE, and the row stands or falls
+     * on that number rather than it being a nicety: at 370 the calls
+     * paired would include $259B4's, which the control counts at
+     * $1BAB2 and the substituted set makes as a direct C call from
+     * inside the image, and the row would retire a second time for
+     * exactly the reason recorded above. */
+    #{
+        "name": "1BAB2",
+        "control": 0x1BAB2,
+        "port": "sis_query_point",
+        "nargs": 1,
+        // The three fields it reads, as one run from +$C: pos_x, pos_y
+        // and ground. A record that moved between calls reads
+        // differently here, which is what makes the `after` below mean
+        // something rather than restating a constant.
+        "before": [[0, 12, 0x0C]],
+        "inputs": [],
+        // IT WRITES NOTHING TO THE RECORD. The whole effect is in the
+        // cells, so the witness is there and `outputs` is empty rather
+        // than padded with an offset that cannot move.
+        "outputs": [],
+        // The publish triple and the tile pair: everything this routine
+        // touches. The triple varies with the marble's position on
+        // every call, and the tile pair is what the rebuild branch
+        // turns on, so a port that published the wrong field, published
+        // in the wrong order relative to $1BB50, or compared the wrong
+        // pair is caught here.
+        "after": [[AT.sis_pub_x, 2], [AT.sis_pub_y, 2], [AT.sis_norm, 2],
+                  [AT.sis_tile_x, 2], [AT.sis_tile_y, 2]],
+        "warmup": 500,
+        "answer": false
+    },
     #{
         // $1B9CC is $1BAB2 plus two things: it invalidates the tile
         // pair first when its flag byte is set, and after publishing

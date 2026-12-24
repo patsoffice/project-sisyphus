@@ -47,6 +47,7 @@
 /* level.h for the header this reads the start positions out of: the
  * map declares sis_lvlrec as a pointer to it, which needs only the tag,
  * and $259E2 DEREFERENCES it, which needs the definition. */
+#include "heightfield.h"
 #include "level.h"
 #include "records.h"
 #include "romcall.h"
@@ -93,12 +94,31 @@ void sis_setup(void)
         rec->h.pos_x.all = start_coord(sis_lvlrec->start[s][0]);
         rec->h.pos_y.all = start_coord(sis_lvlrec->start[s][1]);
 
-        /* $25A3A, $25A40: invalidate the cached tile the scroller
-         * compares against, so the move above is seen as a move. */
+        /* $25A3A, $25A40: invalidate the cached tile, so the move
+         * above is seen as a move. NOW DEMONSTRABLE rather than
+         * asserted: sis_query_point compares these two across its call to
+         * $1BB50, and $FFFF is not the tile of any real point, so the
+         * comparison always differs and the height window is always
+         * rebuilt. See the note in heightfield.c.
+         *
+         * THIS CALL COST $259B4 28 INSTRUCTIONS, planted: 351 before
+         * and 379 after, against Atari's 259. NOT because the callee
+         * is slower - sis_query_point measures 503 against the ROM's
+         * 507 - but because calling an external symbol instead of an
+         * absolute ROM literal makes GCC hoist its address into A3
+         * (`lea sis_query_point,%a3`) and allocate around that for the
+         * whole loop. It is once per level and not worth pinning.
+         *
+         * THE PLANTED CALL DOES RUN THIS BODY, which is worth stating
+         * because 259 instructions looks too few for seven callees: at
+         * frame 370 sis_nslots is 1 and slot 0 holds status 3, read
+         * off the stock machine. The number is small because each
+         * callee takes a short path, not because the loop is skipped.
+         */
         sis_tile_y = 0xFFFF;
         sis_tile_x = 0xFFFF;
 
-        sis_rom_1bab2(rec);
+        sis_query_point(&rec->h);
         rec->h.ground.all = sis_rom_1cc62(0);
 
         rec->score_acc = 0;

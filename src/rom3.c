@@ -16,10 +16,11 @@
  * way: the ABI's callee-saved set, d2-d7/a2-a6, is a superset of what
  * the ROM's own routines keep.
  *
- * ONE SHIM. The 111 that were here moved to old-ports/rom3.c with the
+ * TWO SHIMS. The 111 that were here moved to old-ports/rom3.c with the
  * routines they entered, because a shim is per-routine content and
- * belongs with its routine. $259B4 is the first one written back, and
- * everything the ROM does not substitute still runs Atari's own code.
+ * belongs with its routine. $259B4 was the first written back and
+ * $1BAB2 the second, and everything the ROM does not substitute still
+ * runs Atari's own code.
  *
  * A RETURNING ROUTINE brings three things: the routine itself in src/,
  * its shim here, and its row in the oracle table. It is written from
@@ -28,6 +29,7 @@
  * that rule is the one the rest depends on.
  */
 
+#include "heightfield.h"
 #include "setup.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
@@ -63,4 +65,23 @@ void rom3_259b4(void);
 __attribute__((section(".rom3_shim"))) void rom3_259b4(void)
 {
     sis_setup();
+}
+
+/* $1BAB2: the height query's cache check. ALSO EMPTY, but for the other
+ * reason: the routine takes one argument and so does the ROM's entry,
+ * in the same place. The m68k ABI reads a pointer argument from 4(sp)
+ * and that is where the ROM's callers push the record, so the shim is a
+ * forwarding call and the compiler emits no marshalling.
+ *
+ * The cast is the one real statement here. The ROM pushes a pointer to
+ * some record's first field, and sis_rec_head is the prefix every one
+ * of those records opens with, so the shim's parameter says what the
+ * callers actually pass rather than naming one record type that only
+ * some of them hold. */
+void rom3_1bab2(const struct sis_rec_head *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1bab2(const struct sis_rec_head *rec)
+{
+    sis_query_point(rec);
 }

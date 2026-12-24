@@ -3059,6 +3059,15 @@ TYPE_TAG_MAX = 0xFF
 # declarations below along with the image they were overlaid on.
 #
 #   ("u16",)/("u32",)   a scalar, as an LVALUE
+#   ("i16",)            a SIGNED scalar, for a cell the ROM reads with
+#                       arithmetic instructions: $1BB50 takes sis_pub_x
+#                       apart with `asr`, not `lsr`, and the coordinate
+#                       it splits comes from a record's int16_t
+#                       `pos_x.w.whole`. Declaring such a cell unsigned
+#                       costs a conversion warning at every assignment
+#                       from the field that feeds it, which is the
+#                       compiler pointing at a wrong type rather than
+#                       noise to cast away.
 #   ("ptr", "struct X") the cell HOLDS an address, so the variable is a
 #                       pointer: that is what $259E2's `movea.l` reads
 #   ("arr", "T")        the cell IS an array of T, sized LEN/sizeof(T)
@@ -3076,6 +3085,9 @@ CELL_VARS = {
     "sis_tile_x": ("u16",),
     "sis_tile_y": ("u16",),
     "sis_lvlrec": ("ptr", "struct sis_level_header"),
+    "sis_pub_x": ("i16",),
+    "sis_pub_y": ("i16",),
+    "sis_norm": ("i16",),
 }
 
 
@@ -3091,6 +3103,8 @@ def cell_var_decl(cell, spec):
     up = cell.upper()
     if kind in ("u16", "u32"):
         return f"uint{kind[1:]}_t {cell}"
+    if kind in ("i16", "i32"):
+        return f"int{kind[1:]}_t {cell}"
     if kind == "ptr":
         return f"{spec[1]} *{cell}"
     if kind == "arr":
@@ -3145,6 +3159,20 @@ def emit_cell_vars(lines):
                 lines.append(
                     f"SIS_CT_ASSERT({cell.upper()}_LEN % sizeof({spec[1]}) == 0);"
                 )
+        elif spec[0] != "ptr":
+            # A SCALAR MUST COVER ITS CELL EXACTLY. NAME THE EDIT THAT
+            # MAKES THIS FAIL: give sis_pub_x the kind "i32" and it
+            # fires, because $400690 is two bytes and the variable would
+            # then reach into sis_pub_y.
+            #
+            # Not redundant with the row's own length: that number comes
+            # from the map and this type comes from CELL_VARS, which are
+            # two independent statements about the same cell. The `arr`
+            # rows above have had this since they existed; a scalar row
+            # had nothing, so a wrong width was a silent overlap rather
+            # than a build failure. That is the §11 bug class exactly,
+            # and it is the one a count of 167 asserts did not catch.
+            lines.append(f"SIS_CT_ASSERT(sizeof({cell}) == {cell.upper()}_LEN);")
     lines.append("")
 
 

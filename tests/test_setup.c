@@ -31,6 +31,10 @@
 #include <stdint.h>
 #include <stdio.h>
 
+/* heightfield.h for the prototype of the one callee that is now OURS
+ * rather than the ROM's: the stub below has to match it, and without
+ * the declaration -Wmissing-prototypes is what notices. */
+#include "heightfield.h"
 #include "level.h"
 #include "records.h"
 #include "romcall.h"
@@ -52,10 +56,20 @@ static void check(int ok, const char *what)
 
 /* The stubs, which record rather than act. */
 static int n_1bab2, n_1cc62, n_25b40, n_1b9cc, n_1c014, n_1281c, n_18e6c;
-static struct sis_player_rec *last_1bab2, *last_25b40, *last_1281c;
+/* last_1bab2 IS A HEAD, not a player record: that is the whole point of
+ * the check at A below, which would pass just as well on the wrong type
+ * if both were spelled the same. */
+static const struct sis_rec_head *last_1bab2;
+static struct sis_player_rec *last_25b40, *last_1281c;
 static int32_t last_18e6c_a, last_18e6c_b, last_1b9cc_b;
 
-void sis_rom_1bab2(struct sis_player_rec *rec)
+/* NOW A PORT RATHER THAN A ROM CALL, and still stubbed here for the
+ * same reason the ROM calls are: what sis_query_point does is checked
+ * in test_heightfield.c, and this test's business is that $259B4 calls
+ * it once per live slot with that slot's head. Linking the real one
+ * would drag in its two ROM callees and make a failure in either of
+ * them read as a failure here. */
+void sis_query_point(const struct sis_rec_head *rec)
 {
     n_1bab2++;
     last_1bab2 = rec;
@@ -127,7 +141,8 @@ static void reset(uint16_t level, uint16_t nslots)
     sis_tile_y = 0;
 
     n_1bab2 = n_1cc62 = n_25b40 = n_1b9cc = n_1c014 = n_1281c = n_18e6c = 0;
-    last_1bab2 = last_25b40 = last_1281c = NULL;
+    last_1bab2 = NULL;
+    last_25b40 = last_1281c = NULL;
     last_18e6c_a = last_18e6c_b = last_1b9cc_b = -1;
 }
 
@@ -169,7 +184,8 @@ static void group_a_one_live_slot(void)
     check(r->unk_59 == 0, "A unk_59 untouched off level 3");
 
     /* Every call made once, with the record. */
-    check(n_1bab2 == 1 && last_1bab2 == r, "A 1bab2 once with the record");
+    check(n_1bab2 == 1 && last_1bab2 == &r->h,
+          "A query_point once with the record's HEAD");
     check(n_1cc62 == 1, "A 1cc62 once");
     check(n_25b40 == 1 && last_25b40 == r, "A 25b40 once with the record");
     check(n_1b9cc == 1 && last_1b9cc_b == 0, "A 1b9cc once with the ROM's 0");
