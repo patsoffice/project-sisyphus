@@ -97,9 +97,12 @@ void sis_setup(void)
         /* $25A3A, $25A40: invalidate the cached tile, so the move
          * above is seen as a move. NOW DEMONSTRABLE rather than
          * asserted: sis_query_point compares these two across its call to
-         * $1BB50, and $FFFF is not the tile of any real point, so the
-         * comparison always differs and the height window is always
-         * rebuilt. See the note in heightfield.c.
+         * $1BB50, and $FFFF is tile -1 in both axes, which no start
+         * position is near, so the comparison differs and the window
+         * is rebuilt. See the note in heightfield.c, which records why
+         * that is a fact about the level data and not an impossible
+         * tile: a point in the eight pixels left of and above the
+         * origin quantizes to $FFFF and would match.
          *
          * THE PLANTED ROW DOES NOT REACH THIS BODY, and the gate's own
          * numbers prove it: cycles_planted costs $1BAB2 at 523 and

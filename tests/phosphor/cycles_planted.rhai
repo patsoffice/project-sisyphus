@@ -127,6 +127,24 @@ let rows = [
         "arm": [[0x400397, 0x01], [0x400030, 0x03]],
     },
     #{
+        // $1BB50, the quantize. COSTED HERE AND NOT BY ab_cycles
+        // because its caller $1BAB2 is substituted: in ROM3 that caller
+        // reaches sis_quantize as a C call inside one file and never
+        // enters the shim, so the two sides would count different
+        // populations of calls. Planting sidesteps that entirely.
+        //
+        // NO ARM, AND THE REASON IS THAT IT HAS NO EARLY RETURN. Every
+        // one of its eighteen instructions runs on every call: four
+        // cells written unconditionally, then a comparison that picks
+        // which value the fifth gets. There is no state that makes it
+        // decline to work, which is what arming exists to prevent, so
+        // whatever the snapshot holds the measurement is of the whole
+        // routine. The published point it reads only changes which
+        // numbers go in, not how many instructions run.
+        "name": "1BB50", "at": 0x1BB50, "shim": "rom3_1bb50",
+        "from": 370,
+    },
+    #{
         // The level 5 record walk. Level 5 runs frames 9020 to 13310,
         // measured off the level word, and the first call after a 9040
         // warmup is at frame 9332 - sparse, which is its own reason

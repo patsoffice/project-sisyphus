@@ -3088,6 +3088,17 @@ CELL_VARS = {
     "sis_pub_x": ("i16",),
     "sis_pub_y": ("i16",),
     "sis_norm": ("i16",),
+    # UNSIGNED, unlike the published point they come from: $1BB5A and
+    # $1BB6A store `pub & 7`, so the value is 0 to 7 whatever the sign
+    # of the input, and both readers want it that way - $1CC62
+    # multiplies it by a gradient and $160F6 indexes with it.
+    "sis_sub_x": ("u16",),
+    "sis_sub_y": ("u16",),
+    # 0 or 1, and A WORD: the writes are `move.w #1` and `clr.w`, so a
+    # byte read of $4006A2 is the high half and always the zero one.
+    # The map's note records that the cell was modeled as a byte and
+    # that the ports were right only by spelling the width at each use.
+    "sis_slope": ("u16",),
 }
 
 

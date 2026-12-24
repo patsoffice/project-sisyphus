@@ -11,4 +11,9 @@
  * and five different record types reach this routine. */
 void sis_query_point(const struct sis_rec_head *rec);
 
+/* $1BB50. No arguments: it reads the published point out of the cells
+ * and writes the tile, sub-tile and slope back into cells, which is why
+ * every caller is a bare call. */
+void sis_quantize(void);
+
 #endif /* SIS_HEIGHTFIELD_H */

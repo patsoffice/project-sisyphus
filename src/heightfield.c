@@ -7,7 +7,7 @@
  * The chain runs:
  *
  *   $1BAB2  aim the query at a record's position        (this file)
- *   $1BB50  split that point into a tile and a sub-tile
+ *   $1BB50  split that point into a tile and a sub-tile (this file)
  *   $1CABA  refill the $401C28 samples for the new tile
  *   $1C676  rank the eight candidates around the tile
  *   $160F6  pick which of them is support
@@ -41,6 +41,66 @@
 #include "records.h"
 #include "romcall.h"
 
+/* $1BB50: take the published point apart into the tile it falls in, how
+ * far into that tile it sits, and which diagonal half of it.
+ *
+ * Written from the disassembly, $1BB50-$1BBA8, eighteen instructions
+ * and no arguments: the published point is already in the cells and so
+ * is everywhere the answer goes. Zero arity is the whole interface,
+ * which is what the pub cells exist for.
+ *
+ * THE SLOPE WORD IS THE INTERESTING ONE. $1BB8C stores 1 and $1BBA2
+ * clears it when sub_y is below sub_x, which splits the tile along its
+ * diagonal: the two triangles are the two surfaces a square of a height
+ * field actually has, and $1CC62 is the only reader, picking a
+ * different pair of gradients for each half. Written as a comparison
+ * rather than the ROM's set-then-maybe-clear because that is what the
+ * branch means; the stored value is identical either way.
+ *
+ * A WORD, NOT A BYTE, and the map's note for $4006A2 records what that
+ * cost: `move.w #1` puts the 1 in the ODD byte, so a byte read of
+ * $4006A2 is the zero half every time. The cell is a uint16_t here so
+ * the question cannot come up again.
+ *
+ * THE ROM READS EACH PUBLISHED WORD TWICE, at $1BB50 and $1BB70 for x
+ * and $1BB60 and $1BB7E for y, once to mask and once to shift. We read
+ * each once into a local and GCC keeps it in a register, which is
+ * fewer instructions for identical writes. The cycle row below says
+ * what that is worth.
+ */
+/* $1BB50, tagged for tools/audit.py (FUN_0001bb50).
+ *
+ * 231 cycles against the ROM's 243 from a planted call, 0.95x, and the
+ * twelve come from reading each published word once where the ROM reads
+ * it twice. -O2 WAS MEASURED AND CHANGES NOTHING: 231 either way, there
+ * being no loop and no call for it to work on, so the attribute would
+ * be noise with a number attached.
+ *
+ * It also made its caller faster. $1BAB2 was 523 cycles planted while
+ * this was still Atari's and is 487 now, because the twelve saved here
+ * are inside that window too. */
+void sis_quantize(void)
+{
+    int16_t x = sis_pub_x;
+    int16_t y = sis_pub_y;
+
+    /* `andi.w #0x7` at $1BB56 and $1BB66. The mask makes these 0 to 7
+     * even for a point left of or above the origin, where the shift
+     * below goes negative: -1 & 7 is 7, which is the far side of the
+     * tile at -1, and that is the arithmetic the ROM relies on. */
+    sis_sub_x = (uint16_t)(x & 7);
+    sis_sub_y = (uint16_t)(y & 7);
+
+    /* `asr.w #0x3` at $1BB76 and $1BB84, ARITHMETIC, which is why the
+     * published point is signed. A logical shift would put a point one
+     * pixel left of the origin in tile 8191 instead of tile -1. */
+    sis_tile_x = (uint16_t)(x >> 3);
+    sis_tile_y = (uint16_t)(y >> 3);
+
+    /* $1BB94-$1BBA2: 1 when sub_y is at or above sub_x, 0 below. */
+    sis_slope = sis_sub_y >= sis_sub_x ? 1u : 0u;
+}
+
 /* $1BAB2: point the height query at a record, and rebuild the window
  * under it if that moved it to a new tile.
  *
@@ -64,10 +124,19 @@
  * WHY sis_setup WRITES $FFFF FIRST. $259B4 stores $FFFF into both tile
  * cells immediately before calling this, which I described there as
  * invalidating the cache without being able to show the mechanism.
- * This is the mechanism: $FFFF is not the tile of any real point, so
- * the comparison below always differs and $1CABA always runs. A
- * spawning marble gets its samples built rather than inheriting
- * whatever the last query left behind.
+ * This is the mechanism: $FFFF is tile -1 in both axes, which the
+ * start positions are nowhere near, so
+ * the comparison below differs and $1CABA runs. A spawning marble gets
+ * its samples built rather than inheriting whatever the last query left
+ * behind.
+ *
+ * NOT A UNIVERSAL SENTINEL, though, and now that sis_quantize is ours
+ * the arithmetic says why: -1 >> 3 is -1, so a point anywhere in the
+ * eight pixels left of and above the origin quantizes to exactly
+ * $FFFF and would match. test_heightfield case J holds that, next to
+ * case I which holds the sentinel working. It does not arise because
+ * start_coord puts every start position well inside the board, which
+ * is a fact about the level data rather than about the sentinel.
  *
  * ONE ARGUMENT, AND IT IS A RECORD HEAD, NOT A PLAYER RECORD.
  * `movea.l (0xc,SP),A1` at $1BAB6 reads it: `movem.l {D3 D2},-(SP)`
@@ -85,11 +154,17 @@
  */
 
 /* FASTER THAN THE ROM, AND NOT -O2. Measured with check-cycles over
- * twelve paired calls: ours 503 cycles against Atari's 507, a body of
- * 491 at 0.96x with a 12-cycle wrapper. At -O2 it goes the wrong way,
- * 513 and a body of 501, so this stays at -Os.
+ * twelve paired calls: ours 479 cycles against Atari's 507, a body at
+ * 0.92x. At -O2 it goes the wrong way, so this stays at -Os.
  *
- * WHERE THE 4% COMES FROM, since a port being faster wants explaining
+ * IT WAS 503 UNTIL $1BB50 CAME BACK. Twenty-four of the twenty-eight
+ * now separating us from the ROM are the quantize's, earned inside this
+ * window because this is what calls it. A chain gets faster at its head
+ * as its tail arrives, so a ratio recorded here is only true for the
+ * set of routines substituted when it was taken.
+ *
+ * WHERE ITS OWN SHARE COMES FROM, since a port being faster wants
+ * explaining
  * before it is believed: the ROM reaches each of the three fields with
  * `lea (0xN,A1),A0` and then `move.w (A0),...`, spending an address
  * register and an instruction per field, where GCC writes the
@@ -117,7 +192,7 @@ void sis_query_point(const struct sis_rec_head *rec)
     sis_pub_y = rec->pos_y.w.whole;
     sis_norm = rec->ground.w.whole;
 
-    sis_rom_1bb50();
+    sis_quantize();
 
     /* $1BAEA-$1BAFA: `bne` on the x, then `beq` past the call on the
      * y, which is one `or` of two inequalities. Either axis having

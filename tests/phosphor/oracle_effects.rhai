@@ -1115,31 +1115,40 @@ let rows = [
         "density": "60 calls by frame 406, from its withdrawn ab_sub row",
     },
     #{
-        // $1BB50, THE QUANTIZE. NOT SUBSTITUTED, so this row skips and
-        // is counted; it keeps its measured numbers for when the
-        // routine is written back.
+        // $1BB50, THE QUANTIZE, and it is ours again.
         //
-        // IT USED TO BE THE CLEANEST CASE OF ENTRY THEFT, and that note
-        // is kept because the shape recurs: both callers reaching it in
-        // a measured window, $1BAB2 and $1BB08, were substituted, so
-        // rom3_1bb50 was never entered and there was nothing to pair.
-        // That is no longer the situation. $1BB50 is Atari's again, and
-        // sis_query_point reaches it through romcall.h at its real
-        // address rather than through a patched entry, so when it does
-        // come back its callers will be a mix and this row will need
-        // the population argument the $1BAB2 row in routines.rhai
-        // works through.
+        // IT HAS NO ab_sub ROW, which is entry theft and the reason is
+        // worth keeping because the shape recurs. Its caller $1BAB2 is
+        // substituted, so in ROM3 that caller reaches sis_quantize as
+        // an ordinary C call inside one translation unit and never
+        // enters rom3_1bb50 at all. The ROM's other callers still do,
+        // so the shim IS entered - this is the partial form, where both
+        // sides run and count DIFFERENT calls. $1BAB2 makes 60 calls in
+        // the window it was measured over, so the two populations would
+        // be nowhere near each other.
+        //
+        // THAT IS WHAT THIS ROW IS FOR. It plants the call from the
+        // ROM's own snapshot, so the population question does not
+        // arise: both sides enter the same routine with the same input
+        // because the input is written in, not waited for.
         //
         // NO ARGUMENTS, which makes the comparison total: all seven
         // cells are instruction literals in the display block, so
         // there is no frame to read and every byte it touches is below
         // the floor.
+        //
+        // SIXTY PROBES, AND THE DEPTH IS NOT PADDING. Teeth-tested by
+        // inverting the slope comparison to `<=`, which failed probes
+        // 36 THROUGH 59 and none before them: in the first 36 the
+        // sub-tile pair is EQUAL, where `>=` and `<=` give the same
+        // answer, because the marble is resting on a tile corner. A row
+        // that stopped at 35 probes would have agreed with an inverted
+        // comparison, however many calls it compared. That is the
+        // vacuous-window shape arriving through probe COUNT rather than
+        // through the choice of cells.
         "name": "1BB50",
         "at": 0x1BB50,
-        // NO PORT EXISTS. It named the caller's, back when the caller's
-        // entry patch was the only way in; the routine that is written
-        // back here will name its own.
-        "port": "",
+        "port": "sis_quantize",
         "nargs": 0,
         "from": 370,
         "probes": 60,

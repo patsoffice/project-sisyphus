@@ -43,16 +43,13 @@
  * not exist. Nothing here should move the port count. */
 #define SIS_ROM_FN(addr, type) ((type)(uintptr_t)(addr))
 
-/* $1BAE4 and $1BAFC: `jsr` with NOTHING pushed, either of them. Both
- * work entirely through the cells sis_query_point publishes, which is what
- * those cells are for: $1BB50 reads sis_pub_x and sis_pub_y and writes
- * the tile and sub-tile pairs, and $1CABA reads the tile pair and
- * rebuilds the eight heights. Zero arity is the whole interface. */
-static inline void sis_rom_1bb50(void)
-{
-    SIS_ROM_FN(0x1BB50u, void (*)(void))();
-}
-
+/* $1BAFC: `jsr` with NOTHING pushed. It works entirely through the
+ * cells sis_query_point publishes and sis_quantize splits, which is
+ * what those cells are for: $1CABA reads the tile pair and refills the
+ * samples. Zero arity is the whole interface.
+ *
+ * $1BB50 WAS HERE and is gone: it is sis_quantize in heightfield.c now,
+ * so its caller in that file reaches it as an ordinary C call. */
 static inline void sis_rom_1caba(void)
 {
     SIS_ROM_FN(0x1CABAu, void (*)(void))();
@@ -115,7 +112,6 @@ static inline void sis_rom_18e6c(int32_t a, int32_t b)
  * The board oracle is what checks the real composition: it plants the
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
-void sis_rom_1bb50(void);
 void sis_rom_1caba(void);
 uint32_t sis_rom_1cc62(int32_t a);
 void sis_rom_25b40(struct sis_player_rec *rec);

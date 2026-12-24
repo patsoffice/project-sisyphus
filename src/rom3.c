@@ -16,11 +16,11 @@
  * way: the ABI's callee-saved set, d2-d7/a2-a6, is a superset of what
  * the ROM's own routines keep.
  *
- * TWO SHIMS. The 111 that were here moved to old-ports/rom3.c with the
- * routines they entered, because a shim is per-routine content and
- * belongs with its routine. $259B4 was the first written back and
- * $1BAB2 the second, and everything the ROM does not substitute still
- * runs Atari's own code.
+ * THREE SHIMS. The 111 that were here moved to old-ports/rom3.c with
+ * the routines they entered, because a shim is per-routine content and
+ * belongs with its routine. $259B4 was written back first, then $1BAB2
+ * and $1BB50, and everything the ROM does not substitute still runs
+ * Atari's own code.
  *
  * A RETURNING ROUTINE brings three things: the routine itself in src/,
  * its shim here, and its row in the oracle table. It is written from
@@ -84,4 +84,16 @@ __attribute__((section(".rom3_shim"))) void
 rom3_1bab2(const struct sis_rec_head *rec)
 {
     sis_query_point(rec);
+}
+
+/* $1BB50: the quantize. Empty for the same reason as $259B4's, not
+ * $1BAB2's: the routine takes nothing because the ROM's entry takes
+ * nothing. Its callers push no arguments at all - $1BAE4 is a bare
+ * `jsr` - because the point it reads and the five cells it writes are
+ * all absolutes. */
+void rom3_1bb50(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1bb50(void)
+{
+    sis_quantize();
 }
