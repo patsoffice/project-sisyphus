@@ -402,11 +402,16 @@ let rows = [
         //
         // WHAT IT COMPARES is every write below the stack floor, which
         // here is the chosen object record's first two bytes and the
-        // whole of the display list. Both callees are still Atari's on
-        // the cartridge, so $1B12A's extent writes land identically in
-        // both runs and this row is measuring THIS routine: which
-        // record it picks, what it writes into it, and where in the
-        // list the index goes.
+        // whole of the display list: which record it picks, what it
+        // writes into it, and where in the list the index goes.
+        //
+        // ITS CALLEES ARE OURS NOW, which this row used to say the
+        // opposite of. $1B12A is substituted, so sis_mob_add's call to
+        // it goes C to C while the control's goes to Atari's. The box
+        // is a local and never reaches the compared region, so what
+        // that changes is the INSERTION POINT the box decides: this
+        // row would now fail on a wrong box as well as on a wrong
+        // insert, which makes it broader than it was and not narrower.
         //
         // WHAT IT CANNOT REACH is the shift. The probes enter with a
         // list whose insertion point is the terminator, so $18F06
@@ -420,6 +425,55 @@ let rows = [
         "name": "18E6C", "at": 0x18E6C, "port": "sis_mob_add",
         "nargs": 2, "from": 370, "probes": 1,
         "density": "thirteen call sites; one call in attract, at frame 374",
+    },
+    #{
+        // $1B12A from attract, which is the SAME narrow window the
+        // ab_sub row sits in: kind $1, index $0, 60 calls. It is here
+        // anyway because the two rows compare different things. ab_sub
+        // declares twelve bytes at offset 2 and compares those; this
+        // compares EVERY write below the stack floor, so a port that
+        // wrote a thirteenth byte, or wrote into the record it
+        // resolved rather than only reading it, fails here and passes
+        // there.
+        "name": "1B12A", "at": 0x1B12A, "port": "sis_mob_box",
+        "nargs": 1, "from": 370, "probes": 60,
+        "density": "kind $1 index $0 on all 60; two calls a frame from $1A318",
+    },
+    #{
+        // THE SAME ROUTINE FROM A PLAYED GAME, and the reason for a
+        // second row rather than a wider window on the first: attract
+        // never leaves kind $1, so three quarters of this dispatch has
+        // no board check at all without this row. A played game cannot
+        // drive an ab_sub row, but it can drive this one, because the
+        // call is planted from the ROM's own snapshot and both runs see
+        // one input.
+        //
+        // FRAME 2500 WAS CHOSEN BY READING THE OBJECT LIST, not by
+        // taking a neighbor's warmup. $4001DC holds 31 records on a
+        // $E stride, and which kinds are live there is exactly which
+        // arms a window can reach: 1500 has only kinds $01 and $02
+        // (the row's first `from`, and nearly as narrow as attract),
+        // 4000 has $01 and $05, and 2500 has $01, $02, $03 AND $04
+        // together - four arms including the frame-reading muncher and
+        // a drive record.
+        //
+        // THE TEETH ARE WHAT MAKE THAT WORTH A SECOND ROW, and both
+        // were watched. Moving kind $03's base one unit fails this row
+        // with 19 findings and leaves the attract row passing 60 of 60;
+        // so does moving the muncher's x, with 3. Those two arms have
+        // no other board evidence.
+        //
+        // WHAT IT STILL DOES NOT REACH, so nobody reads "60 probes
+        // agree" as the whole routine: kinds $06 through $0F, $29, $2A
+        // and $2C. The acid pool was checked specifically and is not
+        // here either - giving it the muncher's height passes this row.
+        // Those arms are group M's, in tests/test_setup.c.
+        // THE SUFFIX IS UPPERCASE because the Makefile upper-cases the
+        // names it reads out of this table and ONLY= matches exactly.
+        "name": "1B12A_MOVIE", "at": 0x1B12A, "port": "sis_mob_box",
+        "shim": "rom3_1b12a",
+        "nargs": 1, "movie": "all_levels", "from": 2500, "probes": 60,
+        "density": "kinds $01, $02, $03 and $04 live together at 2500",
     },
     #{
         // $1A80A, the painter's-order comparison. THIS ROW IS THE ONLY
@@ -2230,10 +2284,18 @@ for r in rows {
     // IT PRINTS, so "did not run" never reads as "agreed". The summary
     // counts these by name, so a routine that quietly stops being
     // substituted still shows up.
+    //
+    // THE NAME IS NOT ALWAYS THE SHIM. A row may carry a `_SUFFIX` to
+    // say which driver it uses, because one routine can want two rows
+    // here: planting the call means the same entry can be checked from
+    // attract and from a recorded game, which reach different arms.
+    // Such a row names its shim with `shim`, since `rom3_1b12a_movie`
+    // is not a symbol and the skip above would hide the row forever.
+    let shim_name = if r.shim != () { r.shim } else { "rom3_" + r.name.to_lower() };
     let shim = ();
-    try { shim = m.address(0, "rom3_" + r.name.to_lower()); } catch { shim = (); }
+    try { shim = m.address(0, shim_name); } catch { shim = (); }
     if shim == () {
-        print("  $" + r.name + " SKIPPED: no rom3_" + r.name.to_lower() +
+        print("  $" + r.name + " SKIPPED: no " + shim_name +
               " in the image, so this routine is not substituted");
         continue;
     }

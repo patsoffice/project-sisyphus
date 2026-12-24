@@ -26,7 +26,13 @@ import sys
 # A row opener: `#{` alone on its line, whatever its indent. The table
 # is a list of maps and nothing else is spelled this way.
 ROW_RE = re.compile(r"(?m)^\s*#\{\s*$")
-NAME_RE = re.compile(r'(?m)^\s*"name"\s*:\s*"([0-9A-Fa-f]+)"\s*,')
+# A name is an address in hex, optionally with a `_suffix` naming which
+# driver the row uses. ONE ROUTINE CAN WANT TWO ROWS: oracle_effects
+# plants its call, so the same entry can be checked from attract and
+# from a recorded game, and those reach different arms. The suffix is
+# what keeps them apart - the duplicate check below exists because two
+# rows of one name would share a log file, and it still catches that.
+NAME_RE = re.compile(r'(?m)^\s*"name"\s*:\s*"([0-9A-Fa-f]+(?:_[0-9A-Za-z]+)?)"\s*,')
 
 
 def main():

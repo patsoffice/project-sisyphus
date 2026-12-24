@@ -28,9 +28,21 @@ import argparse
 import re
 import sys
 
-SUB_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) ok: (\d+) calls agree")
-EFFECT_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) ok: (\d+) probes agree")
-CYC_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+): ROM .* -- ([0-9.]+)x")
+# A ROUTINE NAME AS THE LOGS PRINT IT: an address in hex, optionally
+# with a `_SUFFIX` naming which driver the row used. ONE ROUTINE CAN WANT
+# TWO ROWS in oracle_effects, which plants its call and can therefore
+# check one entry from attract and from a recorded game.
+#
+# IT IS ONE CONSTANT because it was seven copies, and a widened name has
+# to reach all of them at once: a copy left on hex-only does not mangle a
+# suffixed name, it DROPS the line, and a dropped `ok:` reads as a
+# routine that never reported. tools/routine_names.py holds the matching
+# pattern for the table itself.
+NAME = r"[0-9A-Fa-f]+(?:_[0-9A-Za-z]+)?"
+
+SUB_RE = re.compile(rf"^\s*\$({NAME}) ok: (\d+) calls agree")
+EFFECT_RE = re.compile(rf"^\s*\$({NAME}) ok: (\d+) probes agree")
+CYC_RE = re.compile(rf"^\s*\$({NAME}): ROM .* -- ([0-9.]+)x")
 SPREAD_RE = re.compile(r"^\s*spread: ")
 # The body/wrapper split, which belongs in the summary rather than the
 # logs: it is one line per routine and it is the line that says whether
@@ -39,10 +51,10 @@ BODY_RE = re.compile(r"^\s*body (\d+) cycles -- ([0-9.]+)x")
 BODY_NOTE_RE = re.compile(r"^\s*body is the whole window: ")
 NOTE_RE = re.compile(r"^\s*note: ")
 # A row the drift has made uncomparable: reported, but not a result.
-RETIRED_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) retired: ")
+RETIRED_RE = re.compile(rf"^\s*\$({NAME}) retired: ")
 # A row NOTHING ENTERS, which both gates skip rather than only check-sub:
 # a retired routine is still costed, an unreachable one cannot be.
-UNREACH_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) unreachable: ")
+UNREACH_RE = re.compile(rf"^\s*\$({NAME}) unreachable: ")
 
 # A ROW WHOSE ROUTINE IS NOT IN THE IMAGE. Distinct from retired and
 # unreachable, which are statements about the routine; this is a
@@ -52,7 +64,7 @@ UNREACH_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) unreachable: ")
 # It is counted and named rather than passed over, so "did not run" never
 # reads as "agreed". A routine that stops being substituted without its
 # row coming out of the table shows up in this count going the wrong way.
-NOTSUB_RE = re.compile(r"^\s*\$([0-9A-Fa-f]+) SKIPPED: no \S+ in the image")
+NOTSUB_RE = re.compile(rf"^\s*\$({NAME}) SKIPPED: no \S+ in the image")
 
 
 def read_logs(paths):
