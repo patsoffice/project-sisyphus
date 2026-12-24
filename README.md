@@ -556,31 +556,54 @@ skips itself with a warning.
 Run the full gates with a ROM dir and watch them pass:
 
 ```sh
-make all check audit analyze lint-c lint-python coverage \
-     check-oracle check-snapshot check-effects check-sub \
-     check-phosphor wirecheck check-cycles check-cycles-planted \
+make all check audit analyze lint-c lint-python \
+     check-snapshot check-effects check-grid check-sub \
+     check-phosphor check-cycles check-cycles-planted \
      MAME_ROMS=/path/to/roms
 ```
 
-That one line is what actually runs before a commit; the legs
-individually are:
+That one line is what actually runs before a commit, and it is
+about a minute as a single invocation: the Makefile defaults to
+`-j8`, so no flag is needed, and `-j1` serializes a parallel
+failure for reading.
+
+Three names that used to be in that line are not, and each for a
+different reason. `check-oracle` **does not exist**: the Makefile
+retired it rather than stubbing it, because a target that prints
+and passes is worse than no target. `coverage` and `wirecheck`
+are legacy and unmaintained; both broke when the ports moved to
+`old-ports/` and neither is being fixed, so a run of either fails
+by design rather than reporting a regression. Keeping dead names
+in a documented command is how a reader learns to ignore a
+failure, which is the habit every gate here exists to prevent.
+
+The legs individually are:
 
 ```sh
 make                    # cross build, warnings are errors
 make check              # host unit tests, UBSan+ASan
-make check-oracle       # ROM differential oracle
 make lint-python        # ruff
 make audit              # provenance tripwires, the libcall ban, the frontier
 make analyze            # GCC static analyzer
 make lint-c             # cppcheck + clang-tidy, fail on new findings
-make coverage           # ported and ROM-verified counts
+make check-snapshot     # the ROM3 image against its recorded bytes
 make check-phosphor MAME_ROMS=/path/to/roms
 make rom3               # the ROM3 image, and what it substitutes
 make check-sub MAME_ROMS=/path/to/roms   # judged by the real game
 make check-effects MAME_ROMS=/path/to/roms       # snapshot-call oracle
+make check-grid MAME_ROMS=/path/to/roms          # the height grid, arm by arm
+make check-cycles MAME_ROMS=/path/to/roms        # cost, two live machines
 make check-cycles-planted MAME_ROMS=/path/to/roms # cost, movie-safe
-make wirecheck          # declined fields in substituted closures
 ```
+
+Not gates, and not in the line above: `make frontier` and `make
+candidates` ask what to convert next, `make census` and `make
+timeline` ask what a recording reaches, and `make probe
+SCRIPT=<path>` runs one scratch Rhai script against a rebuilt
+romset. The last of those exists so a one-off question never gets
+asked by hand against a STALE romset, which is how two sessions'
+worth of teeth tests came to report a result for code that was
+never in the machine.
 
 `audit` is worth singling out: it bans libcalls in the cartridge,
 so a 32-bit `/` that GCC lowers to `__udivsi3` fails the build.
