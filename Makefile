@@ -131,14 +131,30 @@ DEPFLAGS = -MMD -MP
 # once per consumer - which is what went wrong the first time, when
 # one cell arrived in two linker scripts and a comment.
 MEMMAP_H = $(BUILD)/memmap.h
+MEMMAP_RECMAP_H = $(BUILD)/recmap.h
 MEMMAP_LD = $(BUILD)/memmap.ld
 MEMMAP_ASSERT_LD = $(BUILD)/memmap_assert.ld
+MEMMAP_FREE_LD = $(BUILD)/memmap_free.ld
 MEMMAP_C = $(BUILD)/memmap.c
 MEMMAP_CARTDIR = $(BUILD)/memmap_cartdir.inc
-MEMMAP = $(MEMMAP_H) $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) $(MEMMAP_C) \
+MEMMAP = $(MEMMAP_H) $(MEMMAP_RECMAP_H) $(MEMMAP_LD) \
+         $(MEMMAP_ASSERT_LD) $(MEMMAP_FREE_LD) $(MEMMAP_C) \
          $(MEMMAP_CARTDIR)
 
-$(MEMMAP) &: tools/memmap.py | $(BUILD)
+# THE HEADERS ARE PREREQUISITES BECAUSE THE CHECKS READ THEM, not
+# because any of the output above is copied out of them. memmap.py
+# validates the map against the C it generates for: a struct excused
+# from a row has to have a size asserted in some src/*.h, a cell
+# promoted to a typed global has to name a declared type. Both of
+# those inputs live in src/, so with tools/memmap.py as the only
+# prerequisite the checks ran against whatever src/ looked like the
+# last time the SCRIPT changed. Deleting a struct and leaving its
+# excuse behind then built green until something unrelated touched
+# memmap.py, which is exactly how sis_desc and sis_sight_entry
+# survived a rewrite: the failure was waiting, not absent.
+MEMMAP_CHECK_SRC = $(wildcard src/*.h)
+
+$(MEMMAP) &: tools/memmap.py $(MEMMAP_CHECK_SRC) | $(BUILD)
 	python3 tools/memmap.py --outdir $(BUILD)
 
 memmap: $(MEMMAP)
