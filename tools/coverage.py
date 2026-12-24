@@ -236,36 +236,30 @@ NAMED_RE = re.compile(r"^sis_([0-9a-f]{4,6})$")
 # looked untagged. sis_randb was DELETED, as a second port of $13A98;
 # see the note standing where it was in collide.c. A stale entry here
 # is not harmless: it is a name the duplicate check agrees to ignore.
+#
+# TWENTY-THREE MORE CAME OFF when the ports moved to old-ports/, which
+# is the largest this list has ever shrunk and the clearest evidence
+# for what it was. What remains is SIX, every one of them in sysctl.c:
+# the watchdog, the halt, the two interrupt masks, the stack mark and
+# the deadman. Those are hardware control rather than ports of a ROM
+# routine, so there is no address for them to claim and they are the
+# only honest kind of entry here.
+#
+# Everything else that sat here was a PORT with no tag, which is
+# exactly the thing the duplicate check cannot see. That the list fell
+# from 29 to 6 the moment the ports left says the other 23 were not
+# exceptions to the rule, they were the rule going unenforced.
+#
+# So treat an addition here as a bug report. A port belongs in the
+# count with a (FUN_000xxxxx) tag or a name that is its address; the
+# only thing that belongs below is code the ROM has no routine for.
 UNTAGGED_OK = {
-    "sis_117b2_frame",
-    "sis_board_boot",
-    "sis_board_entry",
-    "sis_board_frame",
-    "sis_board_pace",
-    "sis_board_selftest",
-    "sis_board_top_boot",
-    "sis_board_top_frame",
-    "sis_board_vblank",
     "sis_deadman",
     "sis_halt",
     "sis_irq_mask",
     "sis_irq_unmask",
-    "sis_list_reset",
-    "sis_mo_clear",
-    "sis_overlap",
-    "sis_pend",
-    "sis_round_continue",
-    "sis_round_offer",
-    "sis_round_prep",
-    "sis_round_tail",
-    "sis_round_text",
-    "sis_spawn",
     "sis_stack_mark",
-    "sis_stage_access",
-    "sis_stamp_slots",
-    "sis_table_lookup",
     "sis_watchdog_pet",
-    "sis_windrose",
 }
 
 

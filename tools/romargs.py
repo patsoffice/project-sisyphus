@@ -104,7 +104,19 @@ JUSTIFIED = {}
 # NAME THE EDIT THAT MAKES IT FAIL: give any port another parameter its
 # ROM entry does not read. Lowering it is the work; when a dissolution
 # lands, this number comes down with it in the same commit.
-SURPLUS_BASELINE = 79
+#
+# IT FELL TO ZERO BECAUSE THE DEBTORS LEFT, not because the debt was
+# paid. All 79 surplus parameters moved to old-ports/ with the ports
+# that carried them, and a count of nothing is zero for free. Nobody
+# should read this number as an achievement.
+#
+# It stays at zero anyway, and that is the point: a rewritten routine
+# takes the ROM's arguments and no others, so the first one to thread a
+# context fails this gate instead of setting a new baseline. The debt
+# was never repayable one routine at a time, which is what 79 recorded
+# over the life of the port. Zero is the only baseline that cannot
+# accumulate the same way twice.
+SURPLUS_BASELINE = 0
 
 # A 68010 C routine taking more than eight stack arguments would be
 # remarkable, and this ROM holds none. A count above it means the scan

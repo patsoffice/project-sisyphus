@@ -286,13 +286,25 @@ endef
 # set the tick from a helper thread, hence -pthread.
 # Each test is its own run-% target so `make -j` can build and run
 # them concurrently instead of serializing the recipe.
-TESTS = test_rand test_frame test_delay test_overlap test_extents \
-	test_interp test_slots test_olist test_display test_build \
-	test_tile test_phys test_sight test_orient test_setup \
-	test_script test_text test_respawn test_collide test_dchain \
-	test_machine test_boot test_vblank test_particles test_spawn
+# EMPTY, because every host test moved to old-ports/tests/ with the
+# ports it exercised. They tested the transcription: a fixture staged a
+# byte image at addresses it chose, which is how four slot records at
+# $100 came to assert about sis_olist and a tile pair at $604 guarded a
+# marker nothing overwrote. See sections 10 to 13 of
+# docs/cleanup-intent.md.
+#
+# A rewritten routine brings a test back with it, written against
+# variables rather than an image. Until one does, `make check` has
+# nothing to run and says so rather than reporting a pass.
+TESTS =
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
+ifeq ($(strip $(TESTS)),)
+	@echo "check: NO HOST TESTS TO RUN, so this is not a pass. They moved"
+	@echo "check: to old-ports/tests/ with the ports they exercised. A"
+	@echo "check: rewritten routine brings one back, written against"
+	@echo "check: variables rather than a staged byte image."
+endif
 
 # Does any word or long access in the port land on an odd address?
 # On the host both accessor paths are correct either way, so the
@@ -586,13 +598,16 @@ check-phosphor-%:
 # what a substituted routine actually depends on.
 # Whole translation units, trimmed by --gc-sections to the closure of
 # the shims: adding a file here costs only what the shims reach in it.
-ROM3_SRCS = src/rom3.c src/terrain.c src/slots.c src/setup.c src/spawn.c src/vblank.c src/machine.c \
-            src/particles.c \
-            src/phys.c src/interp.c src/extents.c \
-            src/overlap.c src/respawn.c src/romdata.c src/tile.c src/frame.c src/olist.c \
-            src/text.c src/board.c \
-            src/dchain.c src/collide.c src/script.c src/rand.c src/bios.c \
-            src/scriptdata.c
+# EMPTY OF ROUTINES ON PURPOSE. The 111 substituted routines and the
+# rom3.c shims that were their entries moved to old-ports/, so this
+# image carries none of them and the patched romset is Atari's own code.
+# That is a VALID configuration and the baseline the rewrite starts
+# from: the game runs entirely on the ROM, and a routine coming back
+# moves the substituted count off zero with its own oracle row.
+#
+# A returning routine adds itself here along with its shim. See
+# old-ports/README.md for what is in there and the rule for reading it.
+ROM3_SRCS = src/rom3.c src/romdata.c src/bios.c src/scriptdata.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.
@@ -684,7 +699,21 @@ $(REDIRECTS_TXT): $(ROM3_ELF) $(MAKEDEPS)
 	@$(NM) $< \
 		| sed -n 's/^0*\([0-9a-f][0-9a-f]*\) [Tt] rom3_\([0-9a-f][0-9a-f]*\)$$/\2=\1/p' \
 		| tr 'a-f' 'A-F' > $@
-	@test -s $@ || { echo "no rom3_<addr> shims in $<" >&2; exit 1; }
+# An EMPTY file is legitimate now: with no shims in the image there are
+# no redirects, and the patched romset is Atari's own code. So the old
+# `test -s` guard would fail the baseline for being the baseline.
+#
+# Deleting it outright would leave nothing, so it is replaced by the
+# check it was really standing in for. NAME THE EDIT THAT MAKES THIS
+# FAIL: change the symbol spelling, the section, or nm's output format
+# so the sed above stops matching, and the symbol count and the line
+# count diverge. `test -s` could not see that while even one shim
+# survived; this sees it at any count, including zero.
+	@n=`$(NM) $< | grep -c ' [Tt] rom3_[0-9a-f]*$$' || true`; \
+	 m=`wc -l < $@`; \
+	 test "$$n" -eq "$$m" || { \
+	   echo "$< has $$n rom3_<addr> shims but $@ has $$m redirects" >&2; \
+	   exit 1; }
 
 # tools/rom_functions.txt is read by every entry patch, to bound the JMP
 # against the next routine. It decides whether a redirect is allowed at

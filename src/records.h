@@ -607,6 +607,29 @@ SIS_CT_ASSERT(sizeof(struct sis_spawn_entry) == 0x8);
 #define SIS_SPAWN_AT(f) ((uint32_t)offsetof(struct sis_spawn_entry, f))
 #define SIS_SPAWN_STRIDE ((uint32_t)sizeof(struct sis_spawn_entry))
 
+/* THE sis_olist RECORD, which is worth saying here because it was
+ * nearly declared a second time under another name. The 31 records at
+ * $4001DC that sis_idmap's pointer table indexes are these: 1 + 1 + 12
+ * is exactly the $0E stride the live table shows ($4001DC, $4001EA,
+ * $4001F8, ...), and the display port resolved a queue byte through the
+ * map and cast the result to this type. $18F46 compares the first two
+ * bytes as a (type, index) handle and nothing else.
+ *
+ * It lived in extents.h until that header moved to old-ports/, with a
+ * hand-rolled negative-array assert rather than SIS_CT_ASSERT because
+ * extents.h did not include this file. Sitting here, that objection is
+ * gone and it uses the same assert as every other record. THE STRIDE IS
+ * THE POINT: a wrong size puts every sis_olist walk on the wrong record
+ * and nothing else checks the number. */
+struct sis_extent_head {
+    uint8_t type;
+    uint8_t index;
+    int16_t v[6] SIS_BE;
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(offsetof(struct sis_extent_head, v) == 0x2);
+SIS_CT_ASSERT(sizeof(struct sis_extent_head) == 0x0E);
+
 /* A NODE OF THE GRAPH types 2 AND 4 point at: a tile and FOUR exits
  * back into the same list, $FF-terminated. Node 0 is where the
  * object appears - $15AAC turns its x and y into a position with

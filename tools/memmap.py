@@ -2866,6 +2866,16 @@ def check_passes():
 
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
+# old-ports/ counts as source FOR CITATIONS ONLY. The ports moved there
+# and took their address notes with them, and an address is no less
+# documented for the documenting file having stopped building: $23C's
+# note is still slots.c's, wherever slots.c now sits. Reading src/ alone
+# would call a true address undocumented, which is the exact failure the
+# comment below was written against.
+#
+# This does NOT make it a place to write new notes. A cell a rewritten
+# routine uses is documented in src/, next to the code that uses it.
+OLD_PORTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "old-ports")
 
 # The phosphor scripts, which read this map as a rhai object map.
 SCRIPT_DIR = os.path.join(
@@ -2896,10 +2906,13 @@ def check_bios():
     # where it is used - src/slots.c's note on $158AC - and a check that
     # only reads two files would call a true address undocumented.
     text = ""
-    for name in sorted(os.listdir(SRC)):
-        if name.endswith((".c", ".h", ".S")):
-            with open(os.path.join(SRC, name), encoding="utf-8") as fh:
-                text += fh.read()
+    for root in (SRC, OLD_PORTS):
+        if not os.path.isdir(root):
+            continue
+        for name in sorted(os.listdir(root)):
+            if name.endswith((".c", ".h", ".S")):
+                with open(os.path.join(root, name), encoding="utf-8") as fh:
+                    text += fh.read()
 
     seen = set()
     entries = [(n, a) for n, a, _ in BIOS_ROM]
@@ -3044,6 +3057,7 @@ CELL_ACCESSORS = {
     "sis_windrose_y": ("arr", "const int8_t"),
 }
 
+
 def emit_cell_accessors(lines):
     """The CELL_ACCESSORS block, at the foot of recmap.h.
 
@@ -3067,17 +3081,11 @@ def emit_cell_accessors(lines):
         lines.append(
             f"/* A big-endian {bits}-bit scalar at a fixed address. The wrapper"
         )
-        lines.append(
-            " * exists because scalar_storage_order is a STRUCT attribute: it"
-        )
-        lines.append(
-            " * cannot be written on a bare global, so the lvalue below is a"
-        )
+        lines.append(" * exists because scalar_storage_order is a STRUCT attribute: it")
+        lines.append(" * cannot be written on a bare global, so the lvalue below is a")
         lines.append(" * one-field struct's member and compiles to the same")
         lines.append(" * instruction the ROM uses. */")
-        lines.append(
-            f"struct sis_cell_{w} {{ uint{bits}_t v SIS_BE; }} SIS_BE_STRUCT;"
-        )
+        lines.append(f"struct sis_cell_{w} {{ uint{bits}_t v SIS_BE; }} SIS_BE_STRUCT;")
     lines.append("")
     for cell in sorted(CELL_ACCESSORS):
         spec = CELL_ACCESSORS[cell]
@@ -3762,9 +3770,7 @@ def emit_header(path):
         lines.extend(wrap(note, " * "))
         lines.append(" */")
         if kind == RAM and name in CELL_ACCESSORS:
-            lines.append(
-                f"/* {name} IS A TYPED ACCESSOR IN recmap.h, not bytes here."
-            )
+            lines.append(f"/* {name} IS A TYPED ACCESSOR IN recmap.h, not bytes here.")
             lines.append(" * Declaring it both ways would be the host/cartridge")
             lines.append(" * split CELL_ACCESSORS exists to close, so the byte")
             lines.append(" * spelling is gone rather than deprecated: a call site")

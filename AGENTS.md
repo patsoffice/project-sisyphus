@@ -312,6 +312,32 @@ Replaying a `.phmi` recording and reading
 `exceptions(0, true, N)` for anything whose kind is not
 "interrupt" names the faulting PC directly.
 
+### old-ports (this repo's own transcription)
+
+`old-ports/` holds the 28 ports, 25 headers and 30 host tests that used
+to be `src/` and `tests/`, with the 111 shims that entered them. Nothing
+there builds, and because every glob in the Makefile, the linters and
+`tools/audit.py` names `src/` and `tests/`, it left all of them by
+moving rather than by an exclusion list.
+
+**CITE FREELY, RE-VERIFY CHEAPLY, NEVER CARRY THE SHAPE OVER.** This is
+NOT the `reference/` rule below, and the difference matters in both
+directions. Outside material may never be quoted or ported from at all.
+This is our own work: its addresses, offsets, record layouts and
+reachability notes were earned here and are the right place to start a
+rewrite, so read it first rather than last.
+
+What may not come across is the SHAPE. A ROUTINE IS WRITTEN FROM THE
+ROM, NEVER BY EDITING THE COPY IN `old-ports/`. Improving a
+transcription is how every artifact in `docs/cleanup-intent.md` arrived:
+a context struct of addresses, a byte blob where a field belongs, a
+fixture staging an image at an address it chose. Each looks locally
+reasonable, which is why only replacing the whole body gets rid of it.
+
+Verify before a cited fact enters new code. Some names in there are
+wrong: `state_addr` was read as a game state for months when `$400394`
+is the level, zero based. See `old-ports/README.md`.
+
 ### External references
 
 There are none vendored. `reference/marble-love` was a pinned submodule

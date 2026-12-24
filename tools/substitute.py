@@ -270,7 +270,19 @@ def read_redirects(path, into):
                 fail(f"{path}:{n} wants FROM=TO, got {line!r}")
             into.append(line)
     if not into:
-        fail(f"{path} names no redirects - is any shim linked into ROM3?")
+        # NO REDIRECTS IS A VALID STATE, not a forgotten shim. With the
+        # ports moved to old-ports/ the ROM3 image carries none of them,
+        # and the image this writes is then Atari's own code with only
+        # the checksum passes applied. Refusing it here would fail the
+        # baseline for being the baseline.
+        #
+        # It is announced rather than passed over in silence, because an
+        # unpatched image that was MEANT to carry a routine looks
+        # exactly like a working one until the game shows otherwise.
+        # The count is checked against the ELF's symbols in the Makefile
+        # rule that writes this file, which is where a broken spelling
+        # or section name can actually be seen.
+        print(f"substitute: {path} is empty, so this image is unpatched")
 
 
 def next_entry(target):
