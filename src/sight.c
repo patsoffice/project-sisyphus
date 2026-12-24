@@ -49,7 +49,7 @@ void sis_gate(struct sis_player_rec *rec)
      * the window comes back clear whatever it held on entry. */
     rec->shadow = 0;
 
-    y = rec->screen_y;
+    y = rec->trail[0].w.row;
     if (y <= -0x10 || y >= 0x100)
         return;
 

@@ -40,6 +40,21 @@
 #include "memmap.h"
 #include "romabi.h"
 
+/* One entry of a record's screen-position history: a column and a row,
+ * packed into a long. $1B9CC writes it as a long and reads it back as a
+ * long to compare, and $12824 reads the row half on its own as a signed
+ * word, so both the whole and the halves are live. */
+union sis_screenpos {
+    uint32_t all SIS_BE;
+    struct {
+        int16_t col;        /* the high word: the isometric column */
+        int16_t row;        /* the low word: the display row */
+    } SIS_BE_STRUCT w;
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(union sis_screenpos) == 4);
+SIS_CT_ASSERT(offsetof(union sis_screenpos, w.row) == 2);
+
 struct sis_player_rec {
     union sis_fixed vel_x;   /* +$00  folded into pos_x */
     union sis_fixed vel_y;   /* +$04 */
@@ -59,17 +74,41 @@ struct sis_player_rec {
      * read and $1283A sets it to 1 for a slot inside, so a slot that
      * fails the window comes back clear whatever it held before. */
     uint8_t shadow;          /* +$1C */
-    uint8_t res_1D[3];       /* +$1D..$1F */
-    /* SCREEN Y, and signed. $12824 reads it as a word and $12830 and
-     * $12834 bracket it against -$10 and $100 with signed branches,
-     * which is the 240-row display with room to sit above the top.
-     * $1BAA8 is what writes it: $B5 then $B4 across frames 387 and
-     * 389, a tracked position rather than a flag. */
-    int16_t screen_y;        /* +$20 */
-    /* TWO LONGS, not twelve loose bytes: $25AA4 and $25AA8 clear
-     * exactly these two as aligned longs and leave +$2A..$2D alone. */
-    uint32_t unk_22 SIS_BE;  /* +$22 */
-    uint32_t unk_26 SIS_BE;  /* +$26 */
+    uint8_t res_1D;          /* +$1D */
+    /* THREE PACKED SCREEN POSITIONS, MOST RECENT FIRST, and $1B9CC is
+     * what proves they are one array rather than the four separate
+     * fields this used to declare. That routine ends in a shift:
+     * $1BA84's loop runs the counter from 2 down to 1 and copies
+     * `(0x1e,A2)[n]` from `(0x1e,A2)[n-1]` with the index scaled by
+     * FOUR, then $1BAA8 stores the new value at +$1E. A base of +$1E,
+     * a stride of 4 and three slots is an array, and nothing else
+     * explains an index scaled by four.
+     *
+     * ITS WIDTH IS A LONG, which is how the old declaration went
+     * wrong: $1BAA8 is `move.l D3,(0x1e,A2)` and covers +$1E through
+     * +$21, so the two bytes this file called `res_1D[1..2]` and the
+     * word it called `screen_y` at +$20 were the two halves of ONE
+     * entry. $1BA7A and $1BA7E confirm the width from the other side,
+     * comparing the candidate against +$1E and +$22 with `cmp.l` to
+     * drop a repeat before it is pushed.
+     *
+     * WHICH HALF IS WHICH comes from the readers, not from the name.
+     * $12824 reads +$20 as a word and $12830 and $12834 bracket it
+     * against -$10 and $100 with signed branches, which is the
+     * 240-row display with room above the top: that is a screen ROW,
+     * and it is the LOW word. $1B9CC builds the long as `(hi << 16) |
+     * (lo & 0xFFFF)` at $1BA72, and its `hi` is `sis_pub_y -
+     * sis_pub_x + $88` while its `lo` carries `-(sis_pub_x +
+     * sis_pub_y) / 2`. A difference of the two world axes against
+     * half their sum is the standard isometric projection, so the
+     * high word is the column.
+     *
+     * $25AA4 AND $25AA8 CLEAR ONLY THE LAST TWO, which is why this
+     * file used to read them as a pair of loose longs. They clear
+     * trail[1] and trail[2] and leave trail[0] alone, which is a
+     * history being dropped without disturbing where the record
+     * currently is. */
+    union sis_screenpos trail[3]; /* +$1E..$29 */
     uint8_t res_2A[12];      /* +$2A..$35 */
     uint8_t support_state;   /* +$36 */
     uint8_t res_37[31];      /* +$37..$55 */
@@ -129,8 +168,12 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, ground) == 0x14);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, index) == 0x19);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, spawn_attr) == 0x1B);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_22) == 0x22);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_26) == 0x26);
+/* THE ARRAY'S BASE AND ITS STRIDE, which are two separate facts and
+ * both come from $1BA84's scaled index. The base alone would still hold
+ * if the entries were words, and a stride that drifted to 2 would put
+ * trail[1] at +$22's low half while the base assert stayed green. */
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, trail) == 0x1E);
+SIS_CT_ASSERT(sizeof ((struct sis_player_rec *)0)->trail == 12);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, countdown) == 0x57);
@@ -146,7 +189,12 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_CB) == 0xCB);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_D1) == 0xD1);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, shadow) == 0x1C);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, screen_y) == 0x20);
+/* $12824's word, now reached through the array. Spelled as the whole
+ * path so it pins the entry's internal layout too: `col` and `row`
+ * exchanged would move this to +$1E and fail here. */
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, trail) +
+                  offsetof(union sis_screenpos, w.row) ==
+              0x20);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose) == 0x74);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_phase) == 0xCA);
 /* Both subscripts, so a group that lost an entry fails here rather

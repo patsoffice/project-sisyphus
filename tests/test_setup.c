@@ -252,7 +252,7 @@ static void group_a_one_live_slot(void)
     check(n_1b9cc == 1 && last_1b9cc_b == 0, "A 1b9cc once with the ROM's 0");
     check(n_1c014 == 1, "A 1c014 once");
     /* $1281C RUNS FOR REAL HERE TOO, so this is the gate's own effect
-     * plus what it hands on. reset() leaves screen_y at 0, which is
+     * plus what it hands on. reset() leaves trail[0] at 0, which is
      * inside the window, so the shadow is set and the builder is
      * reached. THE FLAG IS 0 BECAUSE THIS IS A PLAYER SLOT: r is
      * &sis_slots[0], and the argument is 1 only for a record that is
@@ -400,53 +400,59 @@ static void group_h_shadow_gate(void)
 {
     struct sis_player_rec *r = &sis_slots[0];
 
-    /* J1/J2: the low edge. -$10 is OUT, -$F is IN. */
+    /* RELABELED H, and they were J. This group is group_h and its
+     * vectors said J1 to J5, which collided with group_j the moment
+     * that group existed: a failing line reading "J1" named two
+     * different vectors in two different groups. The row this group
+     * tests did not change.
+     *
+     * H1/H2: the low edge. -$10 is OUT, -$F is IN. */
     reset(1, 1);
-    r->screen_y = -0x10;
+    r->trail[0].w.row = -0x10;
     r->shadow = 0x5A;
     n_1281c = 0;
     sis_gate(r);
-    check(r->shadow == 0, "J1 -$10 fails the window");
-    check(n_1281c == 0, "J1 the builder is not reached");
+    check(r->shadow == 0, "H1 -$10 fails the window");
+    check(n_1281c == 0, "H1 the builder is not reached");
 
-    r->screen_y = -0x0F;
+    r->trail[0].w.row = -0x0F;
     n_1281c = 0;
     sis_gate(r);
-    check(r->shadow == 1, "J2 -$F passes");
-    check(n_1281c == 1, "J2 the builder is reached");
+    check(r->shadow == 1, "H2 -$F passes");
+    check(n_1281c == 1, "H2 the builder is reached");
 
-    /* J3/J4: the high edge. $FF is IN, $100 is OUT. */
-    r->screen_y = 0xFF;
+    /* H3/H4: the high edge. $FF is IN, $100 is OUT. */
+    r->trail[0].w.row = 0xFF;
     n_1281c = 0;
     sis_gate(r);
-    check(r->shadow == 1, "J3 $FF passes");
+    check(r->shadow == 1, "H3 $FF passes");
 
-    r->screen_y = 0x100;
+    r->trail[0].w.row = 0x100;
     r->shadow = 0x5A;
     n_1281c = 0;
     sis_gate(r);
-    check(r->shadow == 0, "J4 $100 fails, and the flag still clears");
-    check(n_1281c == 0, "J4 the builder is not reached");
+    check(r->shadow == 0, "H4 $100 fails, and the flag still clears");
+    check(n_1281c == 0, "H4 the builder is not reached");
 
-    /* J5: a player slot takes flag 0; J0: anything else takes 1. The
+    /* H5: a player slot takes flag 0; H6: anything else takes 1. The
      * second slot is a player slot too, which is the arm a port that
      * compared against only $400018 would get wrong. */
     r = &sis_slots[1];
-    r->screen_y = 0;
+    r->trail[0].w.row = 0;
     n_1281c = 0;
     sis_gate(r);
-    check(last_264aa_notslot == 0, "J5 slot 1 is a player slot too");
+    check(last_264aa_notslot == 0, "H5 slot 1 is a player slot too");
 
     {
         static struct sis_player_rec other;
 
-        other.screen_y = 0;
+        other.trail[0].w.row = 0;
         other.shadow = 0;
         n_1281c = 0;
         sis_gate(&other);
-        check(n_1281c == 1, "J0 an ordinary record reaches the builder");
-        check(last_264aa_notslot == 1, "J0 and takes flag 1");
-        check(other.shadow == 1, "J0 with its shadow set");
+        check(n_1281c == 1, "H6 an ordinary record reaches the builder");
+        check(last_264aa_notslot == 1, "H6 and takes flag 1");
+        check(other.shadow == 1, "H6 with its shadow set");
     }
 }
 

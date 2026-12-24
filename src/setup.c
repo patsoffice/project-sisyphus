@@ -197,8 +197,11 @@ void sis_setup(void)
         rec->flag_d8 = 0;
         rec->effect_on = 0;
         rec->unk_D1 = 0;
-        rec->unk_26 = 0;
-        rec->unk_22 = 0;
+        /* $25AA4 and $25AA8 clear the two OLDER trail entries and leave
+         * trail[0] standing, in that order. Spelled as the array now
+         * that $1B9CC has shown it is one. */
+        rec->trail[2].all = 0;
+        rec->trail[1].all = 0;
 
         sis_rose_seed(rec);
         sis_rom_1b9cc(rec, 0);
