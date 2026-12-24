@@ -25,6 +25,22 @@ HEX_RUN = rf"0x[0-9A-Fa-f]{{2}}(?:, *0x[0-9A-Fa-f]{{2}}){{{MIN_HEX_RUN - 1},}}"
 
 TEXT_SCAN_GLOBS = ("src/*.c", "src/*.h", "tests/models/*.py")
 
+# A cartridge address handed to SIS_AT is ROM DATA REACHED BY NUMBER,
+# which means the port rebuilt the compiler's output rather than Atari's
+# source: those bytes sit at that address only because a C array's
+# initializer put them there, so they belong in tools/romdata.py as an
+# emitted array that is re-encoded against the image.
+#
+# A LITERAL IN THE CARTRIDGE RANGE AND NOTHING ELSE, because the wider
+# checks are all noise. $40000 in setup.c is a fixed point constant,
+# crt0.S's $880001 is the watchdog, bios.h's $401F42 is a RAM cell, and
+# romcall.h's literals are call targets, which is that file's whole job.
+# Flagging any of those buys one real finding and four to wave through,
+# and a check waved through four times is off.
+CART_LO = 0x10000
+CART_HI = 0x88000
+SIS_AT_LITERAL = r"SIS_AT\(\s*0[xX]([0-9A-Fa-f]+)"
+
 # Routines with pinned oracle comparison data, one inputs/vectors
 # pair each. Both halves clear the policy in the README:
 #
@@ -136,6 +152,23 @@ def scan_text(errors):
     return errors
 
 
+def scan_rom_literals(errors):
+    """Flag ROM data reached by a literal address instead of romdata.py."""
+    for pattern in ("src/*.c", "src/*.h"):
+        for path in sorted(ROOT.glob(pattern)):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for lineno, line in enumerate(lines, start=1):
+                for hit in re.finditer(SIS_AT_LITERAL, line):
+                    value = int(hit.group(1), 16)
+                    if CART_LO <= value < CART_HI:
+                        errors.append(
+                            f"{path}:{lineno}: SIS_AT(${value:05X}) reads "
+                            "cartridge data by address; emit the table with "
+                            "tools/romdata.py"
+                        )
+    return errors
+
+
 def scan_binaries(errors):
     """Flag tracked binaries outside the oracle allowlist.
 
@@ -164,6 +197,7 @@ def main():
     errors = []
     scan_text(errors)
     scan_blit_entries(errors)
+    scan_rom_literals(errors)
     scan_binaries(errors)
     scan_reference(errors)
     for error in errors:
