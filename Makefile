@@ -1076,7 +1076,14 @@ frontier: $(REDIRECTS_TXT)
 # 221 cartridge ones, ONLY=<addrs> re-checks a dark set, and
 # SET=<romdir> replays on a build other than romset-stock, which a
 # movie RECORDED on ours needs. Report-only.
-census:
+# $(REDIRECTS_TXT) because movie_census.py calls romtools.substituted()
+# unconditionally, and that is the authority on which routines are
+# owned. A missing file exits loudly, so the exposure is a STALE one:
+# edit a shim, run census before anything relinks, and it reports the
+# previous image's substituted set as this one's. That is the failure
+# romtools.substituted() already carries a docstring about, reached by
+# staleness rather than by reading the wrong file.
+census: $(REDIRECTS_TXT)
 	python3 tools/movie_census.py --roms $(MAME_ROMS) \
 		$(if $(MOVIE),--movie $(MOVIE)) $(if $(FRAMES),--frames $(FRAMES)) \
 		$(if $(BIOS),--bios) $(if $(ONLY),--only $(ONLY)) \
