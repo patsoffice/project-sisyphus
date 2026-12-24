@@ -195,11 +195,31 @@ const CART_HI = 0xA00000;
 // there is an effect like any other - and because including a region
 // nothing writes costs nothing, while leaving one out is exactly how
 // the screen went unwatched.
-fn comparable(addr) {
-    addr < global::STACK_LO ||
-    (addr >= global::CART_LO && addr < global::CART_HI) ||
-    (addr >= global::PLAY_LO && addr < global::PLAY_HI) ||
-    (addr >= global::PAL_LO && addr < global::PAL_HI)
+//
+// `also` IS A ROW'S OWN ADDITION TO THAT SET, and it exists for exactly
+// one shape of routine: one whose whole output is above the floor. The
+// band above $401B00 is excluded because the GAME's stack reaches into
+// it, and that is a statement about the game, not about a window. A
+// routine that takes no deep chain never spills there inside its own
+// call, so for such a row the only writer of its output block is the
+// routine. $1CABA is the case; see its row.
+//
+// IT IS NOT A GENERAL ESCAPE HATCH. A row that adds a range which its
+// own callees' frames can reach gets the false divergences the floor
+// was put there to stop, and they will look like record fields. Adding
+// one means arguing that nothing in the window pushes there, and the
+// teeth test for the row is what settles it.
+fn comparable(addr, also) {
+    if addr < global::STACK_LO ||
+       (addr >= global::CART_LO && addr < global::CART_HI) ||
+       (addr >= global::PLAY_LO && addr < global::PLAY_HI) ||
+       (addr >= global::PAL_LO && addr < global::PAL_HI) {
+        return true;
+    }
+    for rng in also {
+        if addr >= rng[0] && addr < rng[1] { return true; }
+    }
+    false
 }
 
 // THE VBLANK HANDLER'S OWN WRITES ARE NOT THE ROUTINE'S. $10116 bumps
@@ -483,15 +503,13 @@ let rows = [
         // the six: six cells in the drive array at $400A9C on every
         // call, 300 of 300 scanned.
         //
-        // $1CABA HAS NO ROW HERE AND CANNOT HAVE ONE. The height walker
-        // writes nothing but its output block at $401C28 - above the
-        // stack floor - so a window was opened for it and had to be
-        // closed again: the game's stack spills into that same block
-        // ($286EE reached $401C96 from $401D0C), and both sides of this
-        // comparison run on that stack. Its correctness was established
-        // the other way instead, by planting Atari's entry against ours
-        // on a --no-entry-patch image, where neither side's spills are
-        // compared. See the note at STACK_LO.
+        // $1CABA NOW HAS A ROW, further down, and the note that used to
+        // stand here said it could not. What was true is that no row can
+        // have the band above $401B00 compared GENERALLY: the game's
+        // stack spills into it ($286EE reached $401C96 from $401D0C).
+        // What does not follow is that a window cannot be compared
+        // there, because a spill is only a problem if it happens INSIDE
+        // the window, and $1CABA takes no chain at all. See its `also`.
         "name": "18DCA", "at": 0x18DCA, "port": "sis_18dca",
         "nargs": 0, "from": 1330, "probes": 60,
         "density": "300 of 300 calls write from frame 1341",
@@ -1155,6 +1173,45 @@ let rows = [
         "density": "first fire frame 374; 29 of 40 calls moved the block",
     },
     #{
+        // $1CABA, THE HEIGHT WALKER, and the row two earlier notes in
+        // this file said could not exist. They were right that the band
+        // above $401B00 cannot be compared generally and wrong that this
+        // routine therefore has no instrument: a spill only matters if
+        // it happens INSIDE the window, and $1CABA calls nothing. Its
+        // own frame is a movem of eleven registers at the game's A7
+        // around $401D0C, 220 bytes above the block; the $286EE spill
+        // that set the floor happens in a different routine at a
+        // different time, which no $1CABA window contains.
+        //
+        // SO THE BLOCK IS NAMED BACK IN, for this row only. $401C28
+        // through $401C48 is sis_heightgrid whole - four tiles of four
+        // corner words, written in the order 0, 2, 1, 3 - and it is the
+        // routine's ENTIRE output, which is why without it the row
+        // reported calls that "wrote nothing" and why with it the row
+        // compares everything the routine is for.
+        //
+        // IT IS THE ONLY CHECK ON WHAT THE BOARD RUNS. src/heightfield.c
+        // compiles to 68010 assembly under __m68k__ and to C everywhere
+        // else, so test_heightfield exercises the specification and not
+        // the port. Every other routine here has a host test standing
+        // behind its row; this one has the row standing alone.
+        //
+        // TEETH-TESTED, and it has to be, because that is the whole
+        // argument above: breaking the flat arm's bias by one fails
+        // every probe and names bytes in $401C28..$401C48. The planted
+        // and observed sides disagreeing about a stack spill would have
+        // shown as a failure on the UNBROKEN build, and does not.
+        "name": "1CABA",
+        "at": 0x1CABA,
+        "port": "sis_refill_grid",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 7000,
+        "probes": 60,
+        "also": [[0x401C28, 0x401C48]],
+        "density": "60 of 60 calls write; frame 7000 reaches four of the five class arms",
+    },
+    #{
         // $1605C, the marble mode set.
         //
         // FRAME 1700 AND NOT 690, AND `make census` IS WHY. The first
@@ -1791,10 +1848,10 @@ fn belong(v) {
 // The PC is not part of the key either - the two routines are different
 // code at different addresses - and is used only to drop the interrupt
 // handler's own writes.
-fn final_state(outcome) {
+fn final_state(outcome, also) {
     let st = #{};
     for w in outcome.writes() {
-        if comparable(w.addr) &&
+        if comparable(w.addr, also) &&
            !(w.pc >= global::IRQ_LO && w.pc < global::IRQ_HI) {
             // Big-endian, most significant byte first, which is how the
             // 68000 lays a word or a long down.
@@ -1812,10 +1869,10 @@ fn final_state(outcome) {
 
 // The number of comparable writes, kept apart from the state so a probe
 // that wrote nothing cannot pass as agreement.
-fn witness(outcome) {
+fn witness(outcome, also) {
     let n = 0;
     for w in outcome.writes() {
-        if comparable(w.addr) &&
+        if comparable(w.addr, also) &&
            !(w.pc >= global::IRQ_LO && w.pc < global::IRQ_HI) { n += 1; }
     }
     n
@@ -1888,6 +1945,11 @@ for r in rows {
     // without it behave exactly as before.
     let WANT_ANSWER = false;
     if r.answer != () { WANT_ANSWER = r.answer; }
+    // The row's own additions to the compared set, empty for all but
+    // the one row whose output sits above the stack floor. See
+    // comparable().
+    let ALSO = [];
+    if r.also != () { ALSO = r.also; }
     let m = open_lenient("marblemadness", SET);
     m.load_elf(ELF);
     // THE WITNESS IS BUILT ON THE TRACE, so this is not optional:
@@ -2043,8 +2105,8 @@ for r in rows {
             continue;
         }
 
-        let rom_fx = final_state(w);
-        let rom_n = witness(w);
+        let rom_fx = final_state(w, ALSO);
+        let rom_n = witness(w, ALSO);
         // THE ANSWER, FOR ROWS THAT DECLARE ONE. The run stopped AT the
         // return address, so D0 holds what the routine is handing back.
         // Captured before the rewind below, which discards it.
@@ -2084,7 +2146,7 @@ for r in rows {
             "sentinel": SENTINEL,
             "max_frames": 300,
         });
-        let our_fx = final_state(c);
+        let our_fx = final_state(c, ALSO);
         let our_d0 = if WANT_ANSWER { m.regs(0)["D0"] } else { 0 };
 
         probes += 1;

@@ -35,6 +35,7 @@
  * it.
  */
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "cpuops.h"
@@ -72,34 +73,279 @@
  * the playfield with room to spare and a level of up to 190 rows
  * stays there.
  *
- * WHAT IS NOT CHECKED ON THE BOARD, said here because it is the one
- * thing a reader should not assume: the effects oracle cannot cover
- * this routine. Its whole output is sis_heightgrid, which sits above
- * the oracle's stack floor, and the game's stack spills through that
- * band. See the note at STACK_LO in oracle_effects.rhai. The host test
- * is the correctness instrument and the planted row costs it.
+ * WHAT CHECKS IT ON THE BOARD, said here because the arrangement is
+ * unusual and a reader should not have to reconstruct it. TWO oracle
+ * rows, because the host test below compiles the C and the board runs
+ * the assembly:
  *
- * 2501 CYCLES AGAINST THE ROM'S 2305, 1.08x, from a planted call at
- * frame 370. Two things got it there from 1.13x and both are marked
- * where they happen: the playfield row base added to a pointer rather
- * than to an integer, worth 80, and the step arm picked by ternary
- * rather than by index, worth 28 more.
+ *   check-effects  the $1CABA row, planting the game's own calls at the
+ *                  real call site. Evidence about what the game
+ *                  REACHES, and it needed `also` to name sis_heightgrid
+ *                  back into the compared set: the block is above the
+ *                  stack floor, which two notes in that file said put
+ *                  the routine beyond reach. What is true is that the
+ *                  band cannot be compared GENERALLY, because the
+ *                  game's stack spills into it; a spill only matters
+ *                  INSIDE a window, and this routine calls nothing.
+ *   check-grid     oracle_grid.rhai, poking the query tile to reach all
+ *                  five arms of the class dispatch. Evidence about what
+ *                  the CODE does.
  *
- * BOTH CAME OUT OF PROFILING THE PLANTED CALL PER INSTRUCTION, which is
+ * NEITHER SUBSUMES THE OTHER, measured rather than assumed: of twelve
+ * deliberate breaks the first caught seven and the second eleven, and
+ * only together do they cover all twelve. The one break that defeated
+ * both until a tile was hunted for it was a single `clr.w` on the
+ * profile arm's fourth corner.
+ *
+ * 2195 CYCLES AGAINST THE ROM'S 2305, 0.95x, from a planted call at
+ * frame 370. The C below, which is what this started as and still
+ * specifies, reaches 2501 and 1.08x; two changes got it that far from
+ * 1.13x and both are marked where they happen, the playfield row base
+ * added to a pointer rather than to an integer, worth 80, and the step
+ * arm picked by ternary rather than by index, worth 28 more.
+ *
+ * THAT CAME OUT OF PROFILING THE PLANTED CALL PER INSTRUCTION, which is
  * the only way the split reads correctly. `m.step()` is one cycle, so a
  * script can attribute every cycle to the PC that spent it; the totals
  * agree with check-cycles-planted on both legs. What that said, and
  * counting instructions off the listing did not, is that 78 of the
  * original 304-cycle gap was in the FIXED prologue rather than in the
- * four-corner walk. Both changes above are prologue work.
- *
- * WHAT IS STILL OUT, for whoever picks this up: the loop foot. Atari's
- * is eight instructions at 42 cycles an iteration and ours is ten at
- * 78, because `(A6)+` and `adda.w` are what a table of byte steps wants
- * and GCC will not emit either from a struct walk. Its m68k backend is
- * documented as ignoring auto-increment addressing, the cost model not
- * accounting for it, so this is not a spelling that was missed.
+ * four-corner walk, so the first two wins were prologue work.
  */
+#ifdef __m68k__
+/* THE 68010 ARM, AND WHAT IT IS FOR. Everything above describes the C
+ * below, which is the specification and the only arm the host test
+ * compiles. This one is the same walk written in the instructions GCC
+ * would not select, and it exists because three of them are not
+ * reachable from any C:
+ *
+ *   - `(A6)+` through the step triple. GCC's m68k backend does not
+ *     generate auto-increment addressing; the cost model does not
+ *     account for it, so a struct walk gets `(d16,An)` and an `addq`.
+ *   - `adda.w` onto a cursor, where `p + (int16_t)n` gets the correct
+ *     but slower `lea (0,An,Dn:w),An`.
+ *   - FOUR BASES HELD ACROSS THE WALK. The row table, the extract
+ *     table, the class table and the link table are reloaded every
+ *     corner in both the C and the ROM, because neither GCC nor Atari's
+ *     compiler had the registers. Holding the first three is the single
+ *     largest item here and it is not a code-generation trick: it is
+ *     having one more register than the C body can keep.
+ *
+ * THE REGISTER ASSIGNMENT IS THE ROM'S WHERE IT CAN BE, so the two read
+ * side by side in Ghidra: A4 is the reference row, A5 the output
+ * cursor, D4 the diagonal row, D3 the corner counter, D2 the row bound.
+ * It diverges where we hold something Atari did not - A1, A2 and D7
+ * carry the three bases, and A3 is the step cursor Atari keeps in A6.
+ *
+ * WHAT CHECKS IT is the two oracle rows named above, NOT the host test:
+ * test_heightfield compiles the C arm, and on the board this is the only
+ * code. So THE TWO ARMS ARE NOT COMPARED TO EACH OTHER ANYWHERE, and an
+ * edit to the C below does not reach the board. Change one and you must
+ * change the other.
+ *
+ * NOINLINE IS REQUIRED, not tidiness: the labels are written once, and
+ * GCC duplicating the asm into sis_query_point would define each of them
+ * twice. */
+__attribute__((noinline)) void sis_refill_grid(void)
+{
+    __asm__ volatile(
+        /* ---- the walk's constants, once per call ---- */
+        "       movea.l sis_lvlrec,%%a0\n\t"
+        "       move.w  %c0(%%a0),%%d2\n\t"  /* the level's row count   */
+        "       move.w  sis_tile_x,%%d0\n\t"
+        "       move.w  sis_tile_y,%%d4\n\t"
+        "       addq.w  #1,%%d4\n\t"
+        "       add.w   %%d0,%%d4\n\t"
+        "       subi.w  #0x15,%%d4\n\t"      /* the diagonal row        */
+        "       move.w  #0x15,%%d5\n\t"
+        "       sub.w   %%d0,%%d5\n\t"
+        "       move.w  %%d4,%%d0\n\t"
+        "       asr.w   #1,%%d0\n\t"
+        "       add.w   %%d0,%%d5\n\t"       /* the column along it     */
+        /* $1CAFA: the step arm, selected once from the starting row. */
+        "       lea     sis_gridstep,%%a3\n\t"
+        "       btst    #0,%%d4\n\t"
+        "       beq     .Lsis_rg_even\n\t"
+        "       lea     %c1(%%a3),%%a3\n"
+        ".Lsis_rg_even:\n\t"
+        "       ext.l   %%d4\n\t"
+        "       lea     sis_refs,%%a4\n\t"
+        "       adda.l  %%d4,%%a4\n\t"
+        "       adda.l  %%d4,%%a4\n\t"       /* sis_refs + row          */
+        "       lea     sis_heightgrid,%%a5\n\t"
+        /* THE THREE HELD BASES. Atari reloads all three per corner. */
+        "       lea     sis_pf_extract,%%a1\n\t"
+        "       movea.l sis_tsearch_bounds,%%a2\n\t"
+        "       move.l  #sis_pf_rowbase,%%d7\n\t"
+        "       moveq   #0,%%d3\n"
+        ".Lsis_rg_corner:\n\t"
+        /* $1CB14: off the end of the level either way and it is flat. */
+        "       tst.w   %%d4\n\t"
+        "       bmi     .Lsis_rg_zero\n\t"
+        "       cmp.w   %%d4,%%d2\n\t"
+        "       ble     .Lsis_rg_zero\n\t"
+        /* $1CB20: the column, and the parity half of the extract. */
+        "       move.w  %%d5,%%d0\n\t"
+        "       moveq   #0,%%d1\n\t"
+        "       move.b  %%d4,%%d1\n\t"
+        "       bclr    #0,%%d1\n\t"         /* the row pair, doubled   */
+        "       beq     .Lsis_rg_col\n\t"
+        "       addi.w  #%c2,%%d0\n"
+        ".Lsis_rg_col:\n\t"
+        /* $1CB30: the cell, less the 2 the extract offsets are from. */
+        "       movea.l %%d7,%%a0\n\t"
+        "       movea.w (%%a0,%%d1.w),%%a0\n\t"
+        "       adda.l  #sis_playfield-2,%%a0\n\t"
+        "       move.b  (%c3,%%a1,%%d0.w),%%d6\n\t"
+        "       moveq   #0,%%d1\n\t"
+        "       move.b  (%%a1,%%d0.w),%%d1\n\t"
+        "       move.l  (%%a0,%%d1.l),%%d1\n\t"
+        /* $1CB54: ten bits a cell, down to the bottom and masked. */
+        "       lsr.l   %%d6,%%d1\n\t"
+        "       andi.w  #0x7fe,%%d1\n\t"
+        "       move.w  (%%a2,%%d1.w),%%d0\n"
+        ".Lsis_rg_class:\n\t"
+        "       cmpi.w  #0x1000,%%d0\n\t"
+        "       bcs     .Lsis_rg_link\n\t"
+        "       cmpi.w  #0xf000,%%d0\n\t"
+        "       bcs     .Lsis_rg_bits\n\t"
+        /* $1CC2E: one height, all four corners. */
+        "       andi.w  #0x7f,%%d0\n\t"
+        "       subi.w  #0x40,%%d0\n\t"
+        "       add.w   (%%a4),%%d0\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       bra     .Lsis_rg_foot\n"
+        ".Lsis_rg_zero:\n\t"
+        "       clr.l   (%%a5)+\n\t"
+        "       clr.l   (%%a5)+\n"
+        /* $1CC46: three words of step, and the ROM's own addressing. */
+        ".Lsis_rg_foot:\n\t"
+        "       add.w   (%%a3)+,%%d5\n\t"
+        "       move.w  (%%a3)+,%%d0\n\t"
+        "       add.w   %%d0,%%d4\n\t"
+        "       add.w   %%d0,%%d0\n\t"
+        "       adda.w  %%d0,%%a4\n\t"
+        "       adda.w  (%%a3)+,%%a5\n\t"
+        "       addq.w  #1,%%d3\n\t"
+        "       cmpi.w  #%c4,%%d3\n\t"
+        "       bne     .Lsis_rg_corner\n\t"
+        "       bra     .Lsis_rg_done\n"
+        /* $1CBC0: a code in [$800,$1000) indexes back into the table. */
+        ".Lsis_rg_link:\n\t"
+        "       cmpi.w  #0x800,%%d0\n\t"
+        "       bcs     .Lsis_rg_low\n\t"
+        "       andi.w  #0x7fe,%%d0\n\t"
+        "       lea     sis_rlinks,%%a0\n\t"
+        "       move.w  (%%a0,%%d0.w),%%d0\n\t"
+        "       bra     .Lsis_rg_class\n"
+        ".Lsis_rg_low:\n\t"
+        "       tst.w   %%d0\n\t"
+        "       beq     .Lsis_rg_zero\n\t"
+        /* $1CB76: four profile bytes, each biased by the row's
+         * reference, and a zero byte stays zero. */
+        "       ext.l   %%d0\n\t"
+        "       movea.l sis_lvlrec,%%a0\n\t"
+        "       movea.l (%%a0),%%a0\n\t"
+        "       adda.l  %%d0,%%a0\n\t"
+        "       move.w  (%%a4),%%d1\n\t"
+        "       subi.w  #0x80,%%d1\n\t"
+        "       clr.w   %%d0\n\t"
+        "       move.b  (%%a0)+,%%d0\n\t"
+        "       beq     .Lsis_rg_k0z\n\t"
+        "       add.w   %%d1,%%d0\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       bra     .Lsis_rg_k1\n"
+        ".Lsis_rg_k0z:\n\t"
+        "       clr.w   (%%a5)+\n"
+        ".Lsis_rg_k1:\n\t"
+        "       clr.w   %%d0\n\t"
+        "       move.b  (%%a0)+,%%d0\n\t"
+        "       beq     .Lsis_rg_k1z\n\t"
+        "       add.w   %%d1,%%d0\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       bra     .Lsis_rg_k2\n"
+        ".Lsis_rg_k1z:\n\t"
+        "       clr.w   (%%a5)+\n"
+        ".Lsis_rg_k2:\n\t"
+        "       clr.w   %%d0\n\t"
+        "       move.b  (%%a0)+,%%d0\n\t"
+        "       beq     .Lsis_rg_k2z\n\t"
+        "       add.w   %%d1,%%d0\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       bra     .Lsis_rg_k3\n"
+        ".Lsis_rg_k2z:\n\t"
+        "       clr.w   (%%a5)+\n"
+        ".Lsis_rg_k3:\n\t"
+        "       clr.w   %%d0\n\t"
+        "       move.b  (%%a0),%%d0\n\t"
+        "       beq     .Lsis_rg_k3z\n\t"
+        "       add.w   %%d1,%%d0\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       bra     .Lsis_rg_foot\n"
+        ".Lsis_rg_k3z:\n\t"
+        "       clr.w   (%%a5)+\n\t"
+        "       bra     .Lsis_rg_foot\n"
+        /* $1CBD6: two heights and a bit each. The top four bits say,
+         * one per corner, which of the two that corner gets. */
+        ".Lsis_rg_bits:\n\t"
+        "       move.w  %%d0,%%d6\n\t"
+        "       move.w  %%d0,%%d1\n\t"
+        "       andi.w  #0x7f,%%d0\n\t"
+        "       subi.w  #0x40,%%d0\n\t"
+        "       add.w   (%%a4),%%d0\n\t"
+        "       asr.w   #6,%%d1\n\t"
+        "       andi.w  #0x3e,%%d1\n\t"
+        "       lea     sis_cornerbias,%%a0\n\t"
+        "       move.w  (%%a0,%%d1.w),%%d1\n\t"
+        "       cmpi.w  #%c5,%%d1\n\t"
+        "       beq     .Lsis_rg_nobias\n\t"
+        "       neg.w   %%d1\n\t"
+        "       add.w   %%d0,%%d1\n\t"
+        "       bra     .Lsis_rg_bit0\n"
+        ".Lsis_rg_nobias:\n\t"
+        "       clr.w   %%d1\n"
+        ".Lsis_rg_bit0:\n\t"
+        "       btst    #12,%%d6\n\t"
+        "       beq     .Lsis_rg_b0l\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       bra     .Lsis_rg_bit1\n"
+        ".Lsis_rg_b0l:\n\t"
+        "       move.w  %%d1,(%%a5)+\n"
+        ".Lsis_rg_bit1:\n\t"
+        "       btst    #13,%%d6\n\t"
+        "       beq     .Lsis_rg_b1l\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       bra     .Lsis_rg_bit2\n"
+        ".Lsis_rg_b1l:\n\t"
+        "       move.w  %%d1,(%%a5)+\n"
+        ".Lsis_rg_bit2:\n\t"
+        "       btst    #14,%%d6\n\t"
+        "       beq     .Lsis_rg_b2l\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       bra     .Lsis_rg_bit3\n"
+        ".Lsis_rg_b2l:\n\t"
+        "       move.w  %%d1,(%%a5)+\n"
+        ".Lsis_rg_bit3:\n\t"
+        "       btst    #15,%%d6\n\t"
+        "       beq     .Lsis_rg_b3l\n\t"
+        "       move.w  %%d0,(%%a5)+\n\t"
+        "       bra     .Lsis_rg_foot\n"
+        ".Lsis_rg_b3l:\n\t"
+        "       move.w  %%d1,(%%a5)+\n\t"
+        "       bra     .Lsis_rg_foot\n"
+        ".Lsis_rg_done:\n"
+        :
+        : "i"(offsetof(struct sis_level_header, rows)),
+          "i"(sizeof(struct sis_gridstep) * SIS_GRIDSTEP_STEPS),
+          "i"(SIS_PF_COLS), "i"(SIS_PF_SHIFT_OFF),
+          "i"(SIS_GRIDSTEP_STEPS + 1), "i"(SIS_CORNERBIAS_NONE)
+        : "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "a0", "a1",
+          "a2", "a3", "a4", "a5", "cc", "memory");
+}
+#else
 __attribute__((optimize("O2"))) void sis_refill_grid(void)
 {
     const struct sis_level_header *lvl = sis_lvlrec;
@@ -322,6 +568,7 @@ __attribute__((optimize("O2"))) void sis_refill_grid(void)
         step++;
     }
 }
+#endif /* __m68k__ */
 
 /* $1BB50: take the published point apart into the tile it falls in, how
  * far into that tile it sits, and which diagonal half of it.

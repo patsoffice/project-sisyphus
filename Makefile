@@ -556,8 +556,33 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 
-check-phosphor-%:
+# THE CHIPS ARE WHAT EXECUTE, so this needs both sets built and not only
+# the ELF. load_elf gives a script the SYMBOLS; the code the emulated
+# 68010 fetches comes from the romset, so a run after `make
+# build/rom3.elf` executes the PREVIOUS image. That failure is silent in
+# both directions: a stale pass is indistinguishable from a real one, and
+# a stale fail sends you reading code that is not running. It cost a
+# whole session's teeth testing - eleven deliberate breaks reported
+# "not caught" against code that was never in the machine, and the one
+# that finally gave it away was an arm rewritten to store $1234 that
+# changed neither the output nor the cycle count.
+#
+# Running one of these by hand is the same hazard with nothing to catch
+# it, which is what `make probe` below is for.
+check-phosphor-%: $(ROMSET_STOCK) $(ROMSET_MOD)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/$*.rhai --machine marblemadness $(MAME_ROMS)
+
+# ONE SCRATCH SCRIPT, WITH THE CHIPS CURRENT: make probe SCRIPT=path.rhai
+#
+# There was no make path for this at all, so ad-hoc work went straight to
+# `phosphor-script run` and got whatever was last built. A scratch script
+# is exactly where it matters most, because that is where a teeth test
+# and a diagnosis live before either is trusted enough to become a row.
+.PHONY: probe
+probe: $(ROMSET_STOCK) $(ROMSET_MOD)
+	@test -n "$(SCRIPT)" || { echo "probe: give SCRIPT=<path to .rhai>"; exit 2; }
+	$(PHOSPHOR_SCRIPT) run $(SCRIPT) --machine marblemadness $(MAME_ROMS) \
+		$(if $(ONLY),--define only=$(ONLY))
 
 # ---- the ROM3 window: our routines, where the genuine ROM can call
 # them. See rom3.ld and src/rom3.c. These objects are built with
@@ -930,6 +955,21 @@ check-cycles-planted: $(ROM3_ELF) $(ROMSET_STOCK)
 	phosphor-script run tests/phosphor/cycles_planted.rhai \
 		--machine marblemadness $(MAME_ROMS) \
 		$(if $(ONLY),--define only=$(ONLY))
+
+# $1CABA's second instrument, and the only one that reads the code the
+# BOARD runs. src/heightfield.c compiles to 68010 assembly under
+# __m68k__, so test_heightfield checks the C specification rather than
+# the port, and the $1CABA row in check-effects reaches only two of the
+# five class arms. This pokes the query tile to reach all five and
+# compares the whole of sis_heightgrid. See the file for which breaks
+# each of the two catches and why neither subsumes the other.
+#
+# ROMSET_STOCK, NOT JUST THE ELF, for the reason check-effects says
+# above: the chips are what execute.
+.PHONY: check-grid
+check-grid: $(ROM3_ELF) $(ROMSET_STOCK)
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/oracle_grid.rhai \
+		--machine marblemadness $(MAME_ROMS)
 
 # The only gate that trusts a user-supplied ROM dir: verify the
 # set matches the MAME driver before any gate builds on it. Phony
