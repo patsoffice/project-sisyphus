@@ -35,8 +35,10 @@
  */
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "orient.h"
+#include "recmap.h"   /* sis_level, which the tilt branch turns on */
 #include "romdata.h"
 
 static int fails;
@@ -165,6 +167,261 @@ static void group_e_the_high_half(void)
     check((sis_sqrt(0x3000) & ~0xFFFFL) == 0, "E2 at the bottom too");
 }
 
+/* ===================================================================
+ * $1C014. Everything above is its private square root; what follows is
+ * the routine itself, on the paths tests/test_setup.c cannot see.
+ *
+ * WHY HERE AND NOT THERE. Group A of that file runs $1C014 for real as
+ * one step of a slot's setup, which reaches the projection, the sort and
+ * the clamps. It cannot reach anything else, because a slot is set up
+ * STOPPED and on level 1: no turn happens, the cursor does not move, and
+ * every projected pair happens to ascend. The turn, the tilt and the
+ * descending arm are driven directly from here.
+ * =================================================================== */
+
+static struct sis_player_rec rec;
+
+/* Put the record in the state $259B4 leaves it in, minus the rose. */
+static void stage(uint16_t level)
+{
+    memset(&rec, 0, sizeof rec);
+    sis_level = level;
+    rec.status = 1;
+    rec.mode = 0;
+    rec.cls = 0;
+}
+
+static void group_f_the_descending_arm(void)
+{
+    int i;
+
+    /* THE EIGHT POINTS ARE CHOSEN, not seeded, so that every sorted pair
+     * DESCENDS. That is the arm group A misses entirely: its pairs all
+     * rise, so the $8000 bit, the backed-off column and the rise added
+     * to the row are untested there and a port could drop all three.
+     *
+     * The rose is set with x and z zero and y stepping by 2048, which
+     * makes the projection easy to follow by hand. With the record at
+     * column 0 and row 0, so the row bias of seven is the whole of it:
+     *   col = ((0 * 2) + ((y - 0) >> 10)) >> 1 = (y >> 10) >> 1
+     *   row = ((7 * 2) + ((0 - (y >> 1)) >> 10)) >> 1
+     * which for y = 0, 2048, ... 14336 gives the points
+     *   (0,7) (1,6) (2,6) (3,5) (4,5) (5,4) (6,4) (7,3)
+     * already in column order, so the sort has nothing to do and the
+     * pairs are consecutive.
+     *
+     * Each pair is then run 1, rise -1: sis_oritab[1][1] is 17, the sign
+     * bit makes it $8011, the column backs off by `run - 6` = -5 and the
+     * row takes the rise and then sis_oribias[1] = -5. */
+    stage(0);
+    for (i = 0; i < 8; i++) {
+        rec.rose[0][i] = 0;
+        rec.rose[1][i] = (int16_t)(i * 2048);
+        rec.rose[2][i] = 0;
+    }
+
+    sis_orient(&rec);
+
+    eq(rec.ori[0].code, (int16_t)0x8011u, "F1 the first pair descends");
+    eq(rec.ori[0].x, -5, "F1 and its column backed off");
+    eq(rec.ori[0].y, 1, "F1 and its row took the rise and the bias");
+    eq(rec.ori[1].code, (int16_t)0x8011u, "F2 the second pair descends");
+    eq(rec.ori[1].x, -3, "F2 and its column backed off");
+    eq(rec.ori[1].y, 0, "F2 and its row took the rise and the bias");
+    eq(rec.ori[2].x, -1, "F3 the third pair's column");
+    eq(rec.ori[2].y, -1, "F3 the third pair's row");
+    eq(rec.ori[3].x, 1, "F4 the fourth pair's column");
+    eq(rec.ori[3].y, -2, "F4 the fourth pair's row");
+
+    /* F5: A STOPPED MARBLE DOES NOT STEP THE CURSOR. $1C092 branches
+     * past the increment as well as past the turn, which is easy to miss
+     * when the increment is written at the bottom of the turning code. */
+    check(rec.rose_phase == 0, "F5 a stopped marble leaves the cursor");
+
+    /* F6: AND DOES NOT TOUCH THE ROSE EITHER. The y values are still the
+     * ones set above, so nothing rotated them and nothing rebuilt the
+     * six derived directions from the first two. */
+    eq(rec.rose[1][3], 3 * 2048, "F6 the rose is as it was left");
+    eq(rec.rose[1][7], 7 * 2048, "F6 including the derived entries");
+}
+
+static void group_g_the_turn(void)
+{
+    /* A MARBLE MOVING ALONG ONE AXIS, which takes the branch at $1C0A4:
+     * one magnitude is zero, so there is nothing to interpolate and the
+     * direction is a unit vector. Every number below was worked out from
+     * the instructions and the two tables, not read back off the port.
+     *
+     * vel_x is $1C00, so `asr.l #4` leaves 448 and vel_y leaves 0. The
+     * direction is therefore ($4000, 0) NEGATED - $1C0C0 negates the x
+     * half when ax is NOT negative - and the magnitude is 448.
+     *
+     * The angle is 448 / 7 = 64, which is one whole table step:
+     *   c = sis_sine[1] = 16382, the fraction being zero
+     *   s = sis_trig($1922 - 64 = 6370), index 99 and fraction 34, so
+     *       392 + ((34 * (136 - 392)) >> 6) = 392 - 136 = 256
+     *
+     * With dx = -16384 and dy = 0 the matrix is
+     *   m00 = ((16382 * 16384) >> 14) = 16382   m01 = 0   m02 = 256
+     *   m11 = 16384   m12 = 0   m20 = -256   m21 = 0   m22 = 16382
+     *
+     * The seed's first direction is (4096, 4096, 0), so
+     *   nx = (16382 * 4096) >> 14 = 4095, the half bit falling off
+     *   ny = (16384 * 4096) >> 14 = 4096
+     *   nz = (-256 * 4096) >> 14 = -64
+     * and its squared length is 33,550,337, which is inside the window
+     * $2000000 +/- $80000, so the renormalize is SKIPPED even though the
+     * cursor points at this direction. */
+    stage(0);
+    rec.rose[0][0] = 4096;
+    rec.rose[1][0] = 4096;
+    rec.rose[2][0] = 0;
+    rec.rose[0][1] = 4096;
+    rec.rose[1][1] = -4096;
+    rec.rose[2][1] = 0;
+    rec.vel_x.all = 448u << 4;
+    rec.vel_y.all = 0;
+
+    sis_orient(&rec);
+
+    eq(rec.rose[0][0], 4095, "G1 the turned x");
+    eq(rec.rose[1][0], 4096, "G1 the turned y");
+    eq(rec.rose[2][0], -64, "G1 the turned z, which was flat before");
+
+    /* G2: THE SECOND BASIS DIRECTION GOES THROUGH THE SAME MATRIX but is
+     * NOT a candidate for renormalizing, the cursor being 0. */
+    eq(rec.rose[0][1], 4095, "G2 the second direction's x");
+    eq(rec.rose[1][1], -4096, "G2 its y");
+    eq(rec.rose[2][1], -64, "G2 and its z");
+
+    /* G3: THE OTHER SIX ARE REBUILT, in the ROM's derivation order
+     * rather than in compass order: negations first, then the sum, then
+     * the two differences. A port that wrote them in the order the SEED
+     * lists them would pass every length check and put the pattern's
+     * segments in the wrong places. */
+    eq(rec.rose[1][2], -4096, "G3 index 2 is the first negated");
+    eq(rec.rose[1][3], 4096, "G3 index 3 is the second negated");
+    eq(rec.rose[1][4], 0, "G3 index 4 is the sum");
+    eq(rec.rose[1][5], 0, "G3 index 5 is the sum negated");
+    eq(rec.rose[1][6], 8192, "G3 index 6 is the difference");
+    eq(rec.rose[1][7], -8192, "G3 index 7 is it the other way");
+    eq(rec.rose[2][4], -128, "G3 and the z axis is derived the same way");
+
+    /* G4: THE CURSOR MOVED, once, because this marble did. */
+    check(rec.rose_phase == 1, "G4 the cursor stepped");
+}
+
+static void group_h_the_tilt(void)
+{
+    /* LEVEL 5 TILTS A STOPPED MARBLE, which is the one branch that makes
+     * sis_level worth reading at all: $1C08C sends a still marble
+     * straight to the projection on every level but this one.
+     *
+     * $1C096 gives it a direction of ($10, $10) so there is an axis to
+     * lean about, and the magnitude comes out of the same general path a
+     * moving marble takes. The angle is then INVERTED, $600 less what it
+     * would be, so a stopped marble gets the full lean. That sense is the
+     * easy thing to get backwards and this group is the only place it
+     * can fail. */
+    stage(4);
+    rec.rose[0][0] = 4096;
+    rec.rose[1][0] = 4096;
+    rec.rose[0][1] = 4096;
+    rec.rose[1][1] = -4096;
+
+    sis_orient(&rec);
+
+    /* H1: THE EXACT LEAN, and it has to be exact or this group cannot
+     * see the thing it exists for. `!= 0` was the first spelling and it
+     * passed with the subtraction turned into an addition: both senses
+     * tilt, they only tilt by slightly different amounts. The numbers
+     * below are worked through the same way group G's are.
+     *
+     * $10 in both halves takes the GENERAL branch, both magnitudes being
+     * nonzero and equal, so t is $4000, the root is sqrt($8000) = $5A82
+     * and the direction is (-11585, 11585) - x negated, y not. The
+     * magnitude is (16 * $5A82) >> 14 = 22 and the angle 22 / 7 = 3,
+     * which $600 less is 1533: entry 23 with a fraction of 61.
+     *   c = 15337 + ((61 * (15245 - 15337)) >> 6) = 15337 - 88 = 15249
+     *   s = sis_trig(6434 - 1533 = 4901), entry 76 fraction 37, so
+     *       6127 + ((37 * (5889 - 6127)) >> 6) = 6127 - 138 = 5989
+     * The matrix then has m00 = m11 = 15814, m01 = -568 and
+     * m20 = m21 = -4234, which turns (4096, 4096, 0) into
+     * (3811, 3811, -2117). Its squared length is 33,529,131, inside the
+     * window, so the renormalize is skipped here as well.
+     *
+     * TURNING THE $600 SUBTRACTION INTO AN ADDITION gives 1539 instead,
+     * which lands on entry 24 and comes out at -2125. Eight units, and
+     * nothing but an exact expectation catches it. */
+    eq(rec.rose[0][0], 3811, "H1 a still marble on level 5 leans: x");
+    eq(rec.rose[1][0], 3811, "H1 and y");
+    eq(rec.rose[2][0], -2117, "H1 and z, which was flat before");
+    check(rec.rose_phase == 1, "H1 and its cursor stepped");
+
+    stage(3);
+    rec.rose[0][0] = 4096;
+    rec.rose[1][0] = 4096;
+    rec.rose[0][1] = 4096;
+    rec.rose[1][1] = -4096;
+
+    sis_orient(&rec);
+
+    /* H2: AND NOT ON THE LEVEL BEFORE IT. The comparison is against 4
+     * exactly, not a range, so 3 has to behave like 0. */
+    eq(rec.rose[2][0], 0, "H2 but not one level earlier");
+    check(rec.rose_phase == 0, "H2 and the cursor stays put there");
+}
+
+static void group_i_the_renormalize(void)
+{
+    /* THE ONE BRANCH THE OTHER GROUPS ALL MISS, and they miss it for the
+     * same reason: a rotation barely changes a vector's length, so every
+     * direction in F, G and H comes out inside the window and the
+     * rebuild never fires. Reaching it takes a rose that is ALREADY off
+     * length, which is what this group hands it.
+     *
+     * The marble turns as in group G, so the matrix is the same, but the
+     * first direction starts at (4472, 4472, 0) instead of
+     * (4096, 4096, 0). Through that matrix it becomes
+     * (4471, 4472, -70), whose squared length is 39,993,525 - well above
+     * $2000000 + $80000, so $1C39C is entered.
+     *
+     * The scale is then sis_sqrt($2000000 / (39,993,525 >> 14)), which
+     * is sis_sqrt(33,554,432 / 2441) = sis_sqrt(13746): entry 1 with a
+     * fraction of 434, so 14768 + ((434 * (15326 - 14768)) >> 10) =
+     * 14768 + 236 = 15004. Scaling by that gives (4094, 4095, -65),
+     * whose squared length is 33,534,086 against the seed's 33,554,432 -
+     * six hundredths of a percent, and that agreement is the check,
+     * since nothing here was chosen to make it come out that way.
+     *
+     * ONLY THE CURSOR'S OWN DIRECTION IS REBUILT. The second one is left
+     * off length deliberately so that I2 can say the rebuild did not
+     * touch it: the cursor is 0, so direction 1 is turned and stored
+     * without any length correction at all. */
+    stage(0);
+    rec.rose[0][0] = 4472;
+    rec.rose[1][0] = 4472;
+    rec.rose[2][0] = 0;
+    rec.rose[0][1] = 4472;
+    rec.rose[1][1] = -4472;
+    rec.rose[2][1] = 0;
+    rec.vel_x.all = 448u << 4;
+
+    sis_orient(&rec);
+
+    eq(rec.rose[0][0], 4094, "I1 the drifted direction was rebuilt: x");
+    eq(rec.rose[1][0], 4095, "I1 and y");
+    eq(rec.rose[2][0], -65, "I1 and z");
+
+    /* I2: AND THE OTHER ONE WAS NOT, so it keeps the length it came in
+     * with, turned but not corrected: (4471, -4472, -70). A port that
+     * rebuilt every direction instead of the cursor's would pass I1 and
+     * fail here, and would also do four times the arithmetic. */
+    eq(rec.rose[0][1], 4471, "I2 the other direction is turned only: x");
+    eq(rec.rose[1][1], -4472, "I2 and y");
+    eq(rec.rose[2][1], -70, "I2 and z");
+}
+
 int main(void)
 {
     group_a_table();
@@ -172,6 +429,10 @@ int main(void)
     group_c_the_blend();
     group_d_the_logical_shift();
     group_e_the_high_half();
+    group_f_the_descending_arm();
+    group_g_the_turn();
+    group_h_the_tilt();
+    group_i_the_renormalize();
 
     if (fails != 0) {
         printf("test_orient: %d failure(s)\n", fails);

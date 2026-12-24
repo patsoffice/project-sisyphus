@@ -130,7 +130,7 @@ static void check(int ok, const char *what)
 #define GROUND_ANSWER 0x0010BEEFu
 
 /* The stubs, which record rather than act. */
-static int n_1bab2, n_1cc62, n_1c014, n_1281c;
+static int n_1bab2, n_1cc62, n_1281c;
 /* THE RECORD ITSELF. This was `const struct sis_rec_head *`, and the
  * check at A compared it against `&r->h` to prove the caller passed the
  * prefix rather than the record. That distinction is gone with the
@@ -177,12 +177,6 @@ uint32_t sis_ground(int32_t rebuild)
      * both tile cells first. A 1 here would be a second walk. */
     check(rebuild == 0, "1cc62 takes the ROM's 0");
     return GROUND_ANSWER;
-}
-
-void sis_rom_1c014(struct sis_player_rec *rec)
-{
-    n_1c014++;
-    (void)rec;
 }
 
 /* $1281C IS OURS NOW, so what this stubs is the builder BEHIND it:
@@ -266,7 +260,7 @@ static void reset(uint16_t level, uint16_t nslots)
     memset(image, 0, sizeof image);
     sis_host_image = image;
 
-    n_1bab2 = n_1cc62 = n_1c014 = n_1281c = 0;
+    n_1bab2 = n_1cc62 = n_1281c = 0;
     last_1bab2 = NULL;
     last_1281c = NULL;
     last_264aa_notslot = -1;
@@ -339,7 +333,48 @@ static void group_a_one_live_slot(void)
           "A 1b9cc pushed the row");
     check(r->trail[1].all == 0 && r->trail[2].all == 0,
           "A and the two older entries are still clear");
-    check(n_1c014 == 1, "A 1c014 once");
+    /* $1C014 RUNS FOR REAL NOW TOO, and its counter is gone the same
+     * way. What it did is four descriptors, and every number below was
+     * worked out from the seed rather than read back off the port:
+     *
+     * The marble is STOPPED here - reset(0, 1) clears both velocities -
+     * and the level is 0, not 5, so the rose is not turned at all and
+     * rose_phase is not stepped either. $1C092 branches past both. What
+     * remains is the projection, the sort and the four pairs, which is
+     * the half of the routine this group can see.
+     *
+     * The seed is `windrose << 11`, so the eight directions are
+     * (4096, 4096), (4096, -4096), (0, -8192), (-4096, -4096),
+     * (-8192, 0), (-4096, 4096), (0, 8192) and (8192, 0), all with z 0.
+     * $1B9CC has just put the record at column $88 and row $64, and the
+     * projection adds seven to the row, so with
+     *   col = (($88 * 2) + ((y - x) >> 10)) >> 1
+     *   row = ((107 * 2) + ((0 - ((y + x) >> 1)) >> 10)) >> 1
+     * the points are (136,105) (132,107) (132,109) (136,109) (140,109)
+     * (140,107) (140,105) and (132,105).
+     *
+     * The sort leaves them (132,107) (132,109) (132,105) (136,109)
+     * (136,105) (140,107) (140,105) (140,109), which pairs as
+     *   run 0 rise  2 -> sis_oritab[2][0] = 19, y $88 - 4 = 103
+     *   run 4 rise  4 -> clamped to [4][2]  = 27, y 105 - 2 = 103
+     *   run 4 rise  2 -> clamped to [2][2]  = 21, y 105 - 4 = 101
+     *   run 0 rise  4 -> sis_oritab[4][0] = 25, y 105 - 2 = 103
+     *
+     * THE TWO CLAMPED PAIRS ARE WHY THIS IS WORTH ASSERTING. A run of 4
+     * is capped at 2, so a port that forgot the cap would index past the
+     * row and read the next one's first word. The rises are all
+     * POSITIVE, so the descending arm - the $8000 bit, the backed-off
+     * column - is NOT reached here. That arm, the turn and the level-5
+     * tilt are groups F, G and H of tests/test_orient.c, which drives the
+     * routine directly rather than through a slot's setup. */
+    check(r->ori[0].code == 19 && r->ori[0].x == 132 && r->ori[0].y == 103,
+          "A 1c014 wrote the first descriptor");
+    check(r->ori[1].code == 27 && r->ori[1].x == 132 && r->ori[1].y == 103,
+          "A 1c014 clamped the second pair's run");
+    check(r->ori[2].code == 21 && r->ori[2].x == 136 && r->ori[2].y == 101,
+          "A 1c014 clamped the third pair's run");
+    check(r->ori[3].code == 25 && r->ori[3].x == 140 && r->ori[3].y == 103,
+          "A 1c014 wrote the fourth descriptor");
     /* $1281C RUNS FOR REAL HERE TOO, so this is the gate's own effect
      * plus what it hands on. THE ROW IT GATES ON IS $1B9CC'S NOW, not
      * the zero reset() used to leave: the projection above puts it at

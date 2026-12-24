@@ -55,13 +55,13 @@
  * is a flag rather than a pointer into something unported. That is the
  * shape to look for in what is left below: $18E6C's two longs are an
  * index and a literal 1, where the four record pointers are the ones
- * that would drag a record layout along with them. */
-
-/* $25AC0: `move.l A2,-(SP)` then `jsr 0x1c014.l`. One argument. */
-static inline void sis_rom_1c014(struct sis_player_rec *rec)
-{
-    SIS_ROM_FN(0x1C014u, void (*)(struct sis_player_rec *))(rec);
-}
+ * that would drag a record layout along with them.
+ *
+ * $1C014 HAS GONE TOO, and it is the counter-example to that last
+ * sentence: its one argument IS a record pointer, and it went anyway
+ * because the record was already declared. sis_player_rec had rose[3][8]
+ * and rose_phase before the port existed, so there was no layout left to
+ * drag. It is sis_orient in orient.c now. */
 
 /* $12864: `move.l D0,-(SP)`, `move.l A0,-(SP)` then `jsr 0x264aa.l`.
  * TWO arguments, the record first because the last push is the first
@@ -90,7 +90,6 @@ static inline void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
  * The board oracle is what checks the real composition: it plants the
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
-void sis_rom_1c014(struct sis_player_rec *rec);
 void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
 
 #endif /* __m68k__ */

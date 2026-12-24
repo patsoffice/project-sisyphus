@@ -37,6 +37,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "membus.h"  /* sis_ptr, for the animation pointer at +$CC */
 #include "memmap.h"
 #include "romabi.h"
 
@@ -54,6 +55,26 @@ union sis_screenpos {
 
 SIS_CT_ASSERT(sizeof(union sis_screenpos) == 4);
 SIS_CT_ASSERT(offsetof(union sis_screenpos, w.row) == 2);
+
+/* One of the four segment sprites a marble's surface pattern is drawn
+ * with. $1C014 projects the eight rose directions to the screen, sorts
+ * them by column and takes the sorted pairs: each pair becomes one of
+ * these, the sprite chosen for the slope of the line between them.
+ *
+ * THE WRITE ORDER IS x, y, THEN code, which is $1C5EE, $1C602 and
+ * $1C60A. Said because it is visible in a write trace and tells nobody
+ * anything about the layout: the ROM holds a base in A2 and stores at
+ * +2, +4 and +0 off it, then advances by 6. */
+struct sis_oridesc {
+    int16_t code;           /* +$0  from sis_oritab, bit 15 set when the
+                             * pair descends: $1C5E2 adds $8000 */
+    int16_t x;              /* +$2  the sorted pair's first column */
+    int16_t y;              /* +$4  its row, plus sis_oribias[rise] */
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(struct sis_oridesc) == 6);
+SIS_CT_ASSERT(offsetof(struct sis_oridesc, x) == 2);
+SIS_CT_ASSERT(offsetof(struct sis_oridesc, y) == 4);
 
 struct sis_player_rec {
     union sis_fixed vel_x;   /* +$00  folded into pos_x */
@@ -145,14 +166,28 @@ struct sis_player_rec {
      * the six entries $1C402 derives per group are negations and sums
      * of the first two. */
     int16_t rose[3][8];      /* +$74..$A3 */
-    uint8_t res_A4[32];      /* +$A4..$C3 */
+    struct sis_oridesc ori[4]; /* +$A4..$BB */
+    uint8_t res_BC[8];       /* +$BC..$C3 */
     uint16_t score_acc SIS_BE; /* +$C4 */
     uint8_t res_C6[4];       /* +$C6..$C9 */
     /* $1C448 increments this and $1C454 wraps it at 8, one per rose
      * entry; $25B40 clears it. */
     uint8_t rose_phase;      /* +$CA */
     uint8_t unk_CB;          /* +$CB  cleared with the flags */
-    uint8_t res_CC[5];       /* +$CC..$D0 */
+    /* A POINTER, AND $1C014 READS THE LONG AT IT rather than this long
+     * itself: $1C47E is `movea.l (0xcc,A2),A0` and $1C482 compares
+     * `(A0)` against $215C6, then $1C494 against $215EA. Those two are
+     * the first and fourth records of the 12-byte array at $215C6, so
+     * what this points at holds an animation's base and the routine is
+     * asking which animation is running. On mode 8 and a match the
+     * marble's z is scaled: three quarters for the first, three halves
+     * for the fourth.
+     *
+     * WHAT IT POINTS AT IS NOT DECLARED HERE, because nothing in this
+     * tree walks it yet and a struct written from two comparisons would
+     * be a guess with field names on it. The port reads one long. */
+    sis_ptr anim SIS_BE;     /* +$CC */
+    uint8_t res_D0[1];       /* +$D0 */
     uint8_t unk_D1;          /* +$D1  cleared with the flags */
     uint8_t res_D2[6];       /* +$D2..$D7 */
     uint8_t flag_d8;         /* +$D8 */
@@ -184,6 +219,8 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, bonus_units) == 0x6A);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_6C) == 0x6C);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_6E) == 0x6E);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_70) == 0x70);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, ori) == 0xA4);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim) == 0xCC);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_71) == 0x71);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_CB) == 0xCB);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_D1) == 0xD1);

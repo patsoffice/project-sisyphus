@@ -879,7 +879,14 @@ let rows = [
         "nargs": 1,
         "from": 370,
         "probes": 40,
-        "density": "ab_sub declares +$74..$BB and +$CA",
+        // ab_sub declares +$74..$BB and +$CA; this compares every write.
+        //
+        // 39 OF THE 40 TURN THE ROSE. Adding one to the derived sum in
+        // the port reported 39 findings, not 40, so exactly one probe
+        // takes $1C092's branch for a stopped marble and writes only the
+        // projection. The stopped path is therefore reached here, which
+        // ab_sub's own first call confirms from the other direction.
+        "density": "39 of 40 probes rebuild the rose, 1 is stopped",
     },
     #{
         "name": "253BC",

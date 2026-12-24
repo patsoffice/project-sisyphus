@@ -8,6 +8,21 @@
 
 #include <stdint.h>
 
+#include "players.h"
+
+/* $1C014: turn a marble's surface to match where it is rolling.
+ *
+ * ONE ARGUMENT AND NO ANSWER. $25AC0 is `move.l A2,-(SP)` then `jsr
+ * $1C014`, and $1C61C is a bare `rts` that sets nothing, so the record
+ * is the whole interface in both directions. It MUTATES what it is
+ * handed: rose[][] is read and written back, which is why the board row
+ * has to bring that region in through `before` as well.
+ *
+ * WHAT IT WRITES: the 48 bytes of rose[3][8] at +$74, the four
+ * descriptors at +$A4, and the one-byte cursor at +$CA. Nothing else,
+ * and nothing outside the record at all. */
+void sis_orient(struct sis_player_rec *rec);
+
 /* $1C61E: the square root of a 14-bit fixed-point value.
  *
  * ONE ARGUMENT, A PUSHED LONG WHOSE LOW WORD IS READ. $1C122 is

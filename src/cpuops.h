@@ -242,14 +242,53 @@ static inline uint32_t lsr_l(uint32_t v, uint8_t count)
 #endif
 }
 
-/* muls.w: two words to a long, which GCC does emit from
- * `(int32_t)(int16_t)a * (int32_t)(int16_t)b` - sis_rescale's two
- * velocity scalings compile to mulsw already. It is spelled here so
- * the intent is written down where divu_w's is, and so a future
- * routine does not reach for a 32-bit multiply by habit. */
+/* muls.w: two words to a long. GCC emits it from
+ * `(int32_t)(int16_t)a * (int32_t)(int16_t)b` MOST of the time, and the
+ * asm arm is here because most is not all.
+ *
+ * WHERE IT STOPPED. sis_orient's renormalize multiplies a freshly
+ * returned square root by three rose components that were computed
+ * before the call, so they sit in callee-saved registers across it. GCC
+ * loses track that their high halves are sign extensions and calls
+ * __mulsi3 - three times, about 200 cycles each, on a routine that costs
+ * 5,600. ATARI'S COMPILER HIT THE SAME WALL AND SAID SO: $1C3B2 reads
+ * `movea.w d0,a0` and then `move.w a0,d0` before each of the three
+ * `muls.w`, which is a word parked in an address register for no reason
+ * other than to make the narrowing explicit again.
+ *
+ * Twenty-four multiplies across the image compiled to muls.w without
+ * this, so the arm is a floor rather than a fix: it makes the helper
+ * deliver the instruction its name promises in every context, which is
+ * the whole of why cpuops.h exists. */
 static inline int32_t muls_w(int16_t a, int16_t b)
 {
+#ifdef __m68k__
+    /* The destination is read-write and the instruction takes its low
+     * word, so sign-extending `a` into the long first is what makes the
+     * product the full 32 bits. */
+    int32_t p = a;
+
+    __asm__("muls.w %1,%0" : "+d"(p) : "dmi"(b));
+    return p;
+#else
     return (int32_t)a * (int32_t)b;
+#endif
+}
+
+/* mulu.w, the same thing unsigned, and it needs to be a function for the
+ * reason the one above did not. Written INLINE as
+ * `(uint32_t)t * (uint32_t)t` from two uint16_t locals, GCC emits
+ * __mulsi3: the casts widen before the multiply and nothing tells it the
+ * operands still fit in words. Passing them through a uint16_t parameter
+ * does, and sis_orient's five of these then compile to mulu.w.
+ *
+ * $1C014 is where that showed up. Its ratio, its hypotenuse and its
+ * speed are all `mulu.w` in the ROM - $1C108, $1C13E, $1C15C, $1C18E and
+ * $1C1A0 - and one software multiply per call is 200-odd cycles on a
+ * routine that costs 5,600. */
+static inline uint32_t mulu_w(uint16_t a, uint16_t b)
+{
+    return (uint32_t)a * (uint32_t)b;
 }
 
 #endif /* SISYPHUS_CPUOPS_H */

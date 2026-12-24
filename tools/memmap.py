@@ -3630,6 +3630,8 @@ NO_ROW = {
     # back when a kind does.
     "sis_spawn_entry": "INNER: the spawn table's element",
     "sis_frame": "INNER: one animation frame inside a record's anim",
+    "sis_oridesc": "INNER: one of the four segment descriptors at a slot's "
+    "+$A4, pinned by sis_player_rec's own offsetof assert on ori",
     "sis_respawn_pt": "MIGRATED: tools/romdata.py emits the six lists as C "
     "arrays in atari-assets/romdata_respawn.h and respawn.c reads "
     "sis_respawntab[level]. A C array needs no address, so no cell "

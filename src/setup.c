@@ -50,6 +50,7 @@
 #include "heightfield.h"
 #include "level.h"
 #include "membus.h"  /* rd_be16, for the level header's big-endian fields */
+#include "orient.h"
 #include "players.h"
 #include "recmap.h"   /* the typed cells: sis_slots, sis_nslots, sis_lvlrec */
 #include "romcall.h"
@@ -206,7 +207,7 @@ void sis_setup(void)
 
         sis_rose_seed(rec);
         sis_screen_track(rec, 0);
-        sis_rom_1c014(rec);
+        sis_orient(rec);
         sis_gate(rec);
         sis_mob_add(1, rec->index);
 

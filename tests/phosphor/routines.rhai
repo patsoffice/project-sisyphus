@@ -1305,6 +1305,24 @@ fn routines(AT, LEN) {
         // follow an indirection. A differing pointer still shows up.
         "name": "1C014",
         "control": 0x1C014,
+        // WATCHED AT THE PORT, AND HERE IT IS NOT OPTIONAL. The default
+        // is rom3_1c014, and watching that pairs the two runs on
+        // DIFFERENT CALLS: one of this routine's three callers is
+        // $259B4, which is our own sis_setup_level, and it reaches the
+        // port as an ordinary C call without going near the shim. The
+        // control run counts that call and the substituted run does not,
+        // so every later call is off by one and all sixty differ.
+        //
+        // MEASURED, because the failure looks nothing like a pairing
+        // bug from the summary line. The control run's first call left
+        // the rose EXACTLY as sis_rose_seed writes it - $1000, $1000, 0,
+        // $F000 and the rest, with z all zero - which is a stopped
+        // marble on level 1 taking $1C092's branch straight to the
+        // projection. That is the setup call. Ours had turned the rose
+        // and stepped the cursor, because its first call was a later one
+        // from $253EC. The frame headers said the same thing more
+        // quietly: 60 calls by frame 494 against 496.
+        "watch": "sis_orient",
         "port": "sis_orient",
         "nargs": 1,
         /* the word the ROM tests against 4 at $1C08C and $1C1BC */
@@ -1322,6 +1340,15 @@ fn routines(AT, LEN) {
         "after": [],
         // First fire is frame 374, measured in attract.
         "warmup": 370,
+        //
+        // TEETH, EACH WATCHED TO FAIL. Adding one to the derived sum at
+        // $1C40E broke 59 of the 60 calls, the survivor being the stopped
+        // one that never reaches the loop. Changing muls.w to mulu.w in
+        // cpuops.h broke the same 59, which is the only check that
+        // reaches that asm arm at all: it is compiled only for m68k, so
+        // no host test can see it and the three host groups covering the
+        // renormalize all pass with it inverted.
+        //
         // No answer: $1C61C is a bare rts that sets nothing.
         "answer": false
     },

@@ -502,8 +502,11 @@ $(addprefix $(BUILD)/,$(TESTS)): $(MAKEDEPS)
 # romdata.c is the third, and it is DATA rather than a callee: $25B40
 # seeds the wind rose from two transcribed tables, so the generated
 # arrays have to exist and be linked before this runs.
+# src/orient.c IS A REAL CALLEE HERE, not a stub: $259B4 calls $1C014 per
+# slot and that routine is ours now, so the composition runs and group A
+# asserts the four descriptors it leaves behind.
 $(BUILD)/test_setup: tests/test_setup.c src/setup.c src/sight.c \
-	src/display_mob.c src/screenpos.c src/romdata.c \
+	src/display_mob.c src/screenpos.c src/orient.c src/romdata.c \
 	| $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
