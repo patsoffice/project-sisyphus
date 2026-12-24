@@ -105,13 +105,26 @@ let rows = [
         // not twelve to pair, let alone twelve at matching phase in two
         // free-running machines.
         //
-        // Warming to 370 puts the planted call four frames from the
-        // genuine one at 375, where sis_nslots is 1 and sis_slots[0] has
-        // status 3, so the measured work is one full live iteration and
-        // not an immediate return. No `args`: the ROM's entry reads
-        // nothing off its frame.
+        // ARMED, BECAUSE WARMING TO 370 WAS NOT ENOUGH. This row first
+        // said that frame 370 is four frames from the genuine call at
+        // 375, where sis_nslots is 1 and sis_slots[0] has status 3, so
+        // the planted call would do one live iteration. THAT WAS READ
+        // OFF THE STOCK MACHINE AND IS NOT WHAT THIS GATE RESTORES, and
+        // the gate's own numbers refuted it: it costed $259B4 at 379
+        // while costing $1BAB2 at 523, and the body cannot be cheaper
+        // than the first thing it calls. The row was timing a prologue
+        // and a loop test.
+        //
+        // So the state the body needs is written here instead of hoped
+        // for: a slot count of 1, and status 3 in slot 0 so the status
+        // test at $259D2 falls through rather than clearing and
+        // skipping. REMOVING EITHER MUST DROP THE COST BACK to about
+        // 379, which is the check that this arm is doing something.
+        //
+        // No `args`: the ROM's entry reads nothing off its frame.
         "name": "259B4", "at": 0x259B4, "shim": "rom3_259b4",
         "from": 370,
+        "arm": [[0x400397, 0x01], [0x400030, 0x03]],
     },
     #{
         // The level 5 record walk. Level 5 runs frames 9020 to 13310,

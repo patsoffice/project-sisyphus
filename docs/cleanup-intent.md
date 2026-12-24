@@ -19,6 +19,13 @@ Sections 1 to 9 were written about artifacts to remove. Sections 10 to
 survived the removal of `mem` and is what still separates this code
 from the C it came from.
 
+The two unnumbered sections after the measurements are about the
+INSTRUMENTS rather than the code, and they belong here because the
+readability this doc argues for is the only defense against what they
+describe. A cost row that measured an early return printed a plausible
+ratio for a commit, and the thing that caught it was two numbers in one
+table read against each other.
+
 This doc is the standing intent, so a later session does not have to
 rediscover it or ask for it again.
 
@@ -269,6 +276,72 @@ Two tooling notes that go with it:
   array. `sis_player_rec`'s `def_cur` is one: $181D0 puts $FF over its
   first byte to terminate a chase in place. The type should say how the
   field is used, and mask arithmetic would say less than `def_cur[0]`.
+
+## A cost measurement can measure an early return
+
+The three shapes under "Every check must be able to fail" in AGENTS.md
+are all about a check that compares the wrong things. This is a fourth,
+and it hid for a commit in plain sight: a check that compares the right
+things about work that NEVER RAN.
+
+`cycles_planted` costed `$259B4` at 379 against Atari's 259 and printed
+`1.46x`. The row was green, the ratio was plausible for a port, and the
+number was of nothing: the planted call tested its slot loop, found no
+live slot, and returned. Nobody had to misread a witness or invert a
+comparison. The measurement was simply of a function declining to work.
+
+**THE ARITHMETIC BETWEEN ROWS IS WHAT CATCHES IT.** The same gate costed
+`$1BAB2` at 523, and `$259B4`'s first act on a live slot is to call it.
+A routine cannot cost less than the first thing it calls, so 379 and 523
+cannot both describe a body that ran. No new instrument was needed to
+find this, just two numbers from one table read against each other.
+A ratio near parity is the easiest kind to accept and the easiest place
+for this to sit, because a port that matches the ROM is what the work is
+trying to produce.
+
+Arming the row fixed it. The gate can poke bytes in before planting, so
+the slot count and slot 0's status go in explicitly rather than being
+hoped for, and the measured window went from 259 cycles to 27,249 - a
+hundredfold - with our port at 27,283, or 1.00x. The real answer was
+that `sis_setup` matches the ROM to a tenth of a percent, which the
+green `1.46x` had been hiding in both directions.
+
+**AND THE VERIFICATION THAT PRECEDED IT WAS OF THE WRONG MACHINE.** The
+note this replaced said the body did run, citing `sis_nslots == 1` and
+slot 0's status read at frame 370. Those were read off the STOCK machine
+free-running at that frame. The gate restores its own base snapshot and
+arms state gates before planting; it was never the same machine, and no
+amount of care reading the first one says anything about the second.
+This is the cousin of "a fixture written from the port confirms the
+port": a state read from the wrong machine confirms nothing about the
+one under test, and it reads as diligence while doing it.
+
+## What calling our own functions costs, which is nothing
+
+Worth recording so it is not investigated twice. As routines come back,
+C-to-C calls replace calls into Atari's ROM, and the worry is that
+leaving the ROM's world costs something per call. Measured, it does not:
+
+| call form | what GCC emits | cost |
+|---|---|---|
+| our function, once | `jsr sym` | 6 bytes, same as the ROM |
+| our function, in a loop | `lea sym,%a3` once, then `jsr (%a3)` | cheaper per call |
+| our function, tail position | `jra sym`, which GAS relaxes | cheapest |
+| absolute ROM literal | `jsr xxx.l` | 6 bytes |
+
+`jsr sym` IS WHAT ATARI'S COMPILER EMITTED. `$1BAE4` is `4eb9 0001
+bb50`, a `jsr` with a 6-byte absolute operand, so our calls are the
+ROM's calls instruction for instruction and there is no penalty to
+recover. In a loop GCC does better than the ROM by hoisting the address
+and using the register-indirect form, and in tail position better again.
+`-mpcrel` was tried and is WORSE: it spends `lea sym(%pc),%a0` and then
+calls through the register, for more instructions than it saves.
+
+Substituting `sis_setup`'s call to the ROM with a call to our own
+`sis_query_point` cost exactly one instruction, a `lea`, measured by
+compiling the same file both ways: 107 against 106. The 28-cycle
+difference that prompted the search was prologue, in a row that was
+measuring an early return, which is the section above.
 
 ## The discipline around the work
 

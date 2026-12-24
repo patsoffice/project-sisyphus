@@ -101,19 +101,27 @@ void sis_setup(void)
          * comparison always differs and the height window is always
          * rebuilt. See the note in heightfield.c.
          *
-         * THIS CALL COST $259B4 28 INSTRUCTIONS, planted: 351 before
-         * and 379 after, against Atari's 259. NOT because the callee
-         * is slower - sis_query_point measures 503 against the ROM's
-         * 507 - but because calling an external symbol instead of an
-         * absolute ROM literal makes GCC hoist its address into A3
-         * (`lea sis_query_point,%a3`) and allocate around that for the
-         * whole loop. It is once per level and not worth pinning.
+         * THE PLANTED ROW DOES NOT REACH THIS BODY, and the gate's own
+         * numbers prove it: cycles_planted costs $1BAB2 at 523 and
+         * $259B4 at 379, so whatever it measured never called
+         * sis_query_point, which is the first thing the body does to a
+         * live slot. A row for this routine is therefore timing the
+         * prologue and the loop test.
          *
-         * THE PLANTED CALL DOES RUN THIS BODY, which is worth stating
-         * because 259 instructions looks too few for seven callees: at
-         * frame 370 sis_nslots is 1 and slot 0 holds status 3, read
-         * off the stock machine. The number is small because each
-         * callee takes a short path, not because the loop is skipped.
+         * SO ITS 1.35x-TO-1.46x IS NOT A COST FOR THIS ROUTINE'S WORK,
+         * and the 28 cycles the call below added to it are prologue:
+         * reaching an external symbol instead of an absolute literal
+         * costs one `lea` and pulls A3 into the saved set. That is why
+         * the number moved at all for a body that never ran.
+         *
+         * NOT CHASED, BUT NOT TRUSTED EITHER. Checking sis_nslots and
+         * slot 0's status on the STOCK machine at frame 370 says the
+         * body runs there; it says nothing about the base snapshot the
+         * planted gate restores, with its armed state gates, and
+         * reading one for the other is how this note first claimed the
+         * opposite. What covers this routine is check-effects, whose
+         * probe does reach the body - the teeth test on unk_6C fails
+         * at $400084.
          */
         sis_tile_y = 0xFFFF;
         sis_tile_x = 0xFFFF;
