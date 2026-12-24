@@ -39,6 +39,7 @@
 #include "players.h"
 #include "recmap.h"   /* the typed cells the setup reads and writes */
 #include "romcall.h"
+#include "screenpos.h"
 #include "setup.h"
 #include "sight.h"
 
@@ -54,10 +55,19 @@ static void check(int ok, const char *what)
 
 /* What $1CC62 answers, so the ground field can be told from zero. A
  * value no other field in this test carries. */
-#define GROUND_ANSWER 0x5EEDBEEFu
+/* THE SENTINEL'S HIGH WORD IS A SCREEN INPUT NOW, which is why it is
+ * $0010 and not the $5EED it used to be. $259B4 stores this whole long
+ * into the record's `ground`, and since $1B9CC became a port rather
+ * than a stub, its high word is the height that goes into the projected
+ * row. At $5EED the row came out 24385, every record sat far below the
+ * display, and the shadow gate's own assertions in group A would have
+ * been asserting that a nonsense position is off screen. The low word
+ * keeps the recognizable half, so "ground takes the answer" still pins
+ * the long rather than a plausible-looking height. */
+#define GROUND_ANSWER 0x0010BEEFu
 
 /* The stubs, which record rather than act. */
-static int n_1bab2, n_1cc62, n_1b9cc, n_1c014, n_1281c, n_18e6c;
+static int n_1bab2, n_1cc62, n_1c014, n_1281c, n_18e6c;
 /* THE RECORD ITSELF. This was `const struct sis_rec_head *`, and the
  * check at A compared it against `&r->h` to prove the caller passed the
  * prefix rather than the record. That distinction is gone with the
@@ -65,7 +75,7 @@ static int n_1bab2, n_1cc62, n_1b9cc, n_1c014, n_1281c, n_18e6c;
  * the wrong slot or none. */
 static const struct sis_player_rec *last_1bab2;
 static struct sis_player_rec *last_1281c;
-static int32_t last_18e6c_a, last_18e6c_b, last_1b9cc_b;
+static int32_t last_18e6c_a, last_18e6c_b;
 static int32_t last_264aa_notslot;
 /* The cube the $1B12A stub fills the staged record with. A low box
  * sorts before the list, a high one sorts after it, which is how group
@@ -93,13 +103,6 @@ uint32_t sis_ground(int32_t rebuild)
      * both tile cells first. A 1 here would be a second walk. */
     check(rebuild == 0, "1cc62 takes the ROM's 0");
     return GROUND_ANSWER;
-}
-
-void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b)
-{
-    n_1b9cc++;
-    (void)rec;
-    last_1b9cc_b = b;
 }
 
 void sis_rom_1c014(struct sis_player_rec *rec)
@@ -169,6 +172,13 @@ static void reset(uint16_t level, uint16_t nslots)
     sis_nslots = nslots;
     sis_tile_x = 0;
     sis_tile_y = 0;
+    /* CLEARED HERE SO NO GROUP INHERITS THEM. These three are
+     * sis_query_point's outputs, the real one is stubbed above, and
+     * group L drives them directly. Leaving them alone made group A's
+     * projection depend on whichever vector had run last. */
+    sis_pub_x = 0;
+    sis_pub_y = 0;
+    sis_h97e = 0;
 
     /* AN EMPTY LIST IS A TERMINATOR AT INDEX 0, not a zeroed list.
      * $18E9E reads $FF as the end, so a dlist of zeros would send the
@@ -185,7 +195,7 @@ static void reset(uint16_t level, uint16_t nslots)
         sis_olist[i].hi[0] = sis_olist[i].hi[1] = sis_olist[i].hi[2] = 0;
     }
 
-    n_1bab2 = n_1cc62 = n_1b9cc = n_1c014 = n_1281c = n_18e6c = 0;
+    n_1bab2 = n_1cc62 = n_1c014 = n_1281c = n_18e6c = 0;
     /* A DEGENERATE CUBE AT THE ORIGIN, which against the cleared list
      * above takes the first comparison's equal case and answers 0. The
      * groups that care set these themselves. */
@@ -193,7 +203,7 @@ static void reset(uint16_t level, uint16_t nslots)
     staged_hi = 0;
     last_1bab2 = NULL;
     last_1281c = NULL;
-    last_18e6c_a = last_18e6c_b = last_1b9cc_b = -1;
+    last_18e6c_a = last_18e6c_b = -1;
     last_264aa_notslot = -1;
 }
 
@@ -236,9 +246,13 @@ static void group_a_one_live_slot(void)
     check(r->cls == 0, "A cls stays 0 off level 3");
     check(r->unk_59 == 0, "A unk_59 untouched off level 3");
 
-    /* Every call made once, with the record. */
-    check(n_1bab2 == 1 && last_1bab2 == r,
-          "A query_point once with the record");
+    /* TWICE, AND IT WAS ONE WHILE $1B9CC WAS A STUB. $259B4 queries the
+     * point itself at $25A46 and then calls $1B9CC at $25AB8, whose own
+     * first act is to query it again at $1B9F2. The stub counted the
+     * call and stopped there, so this read 1 and the second query was
+     * invisible; the port makes it, as the ROM does. */
+    check(n_1bab2 == 2 && last_1bab2 == r,
+          "A query_point twice, the second from 1b9cc");
     check(n_1cc62 == 1, "A 1cc62 once");
     /* $25B40 RUNS FOR REAL HERE now, so what was a call count is the
      * effect instead. The numbers are written out rather than read back
@@ -249,12 +263,23 @@ static void group_a_one_live_slot(void)
     check(r->rose[1][2] == -8192, "A 25b40 seeds rose y");
     check(r->rose[2][7] == 0, "A 25b40 leaves rose z flat");
     check(r->rose_phase == 0, "A 25b40 clears the phase");
-    check(n_1b9cc == 1 && last_1b9cc_b == 0, "A 1b9cc once with the ROM's 0");
+    /* $1B9CC RUNS FOR REAL NOW, so the counter it used to bump is gone
+     * and what it did is asserted instead: it pushed this record's
+     * projection onto the front of the history. reset() leaves the three
+     * query outputs at zero, so the column is the bare $88 and the row
+     * is the sentinel's high word plus $54. A port that never pushed
+     * would leave both at zero. */
+    check(r->trail[0].w.col == 0x88, "A 1b9cc pushed the column");
+    check(r->trail[0].w.row == (int16_t)(0x10 + 0x54),
+          "A 1b9cc pushed the row");
+    check(r->trail[1].all == 0 && r->trail[2].all == 0,
+          "A and the two older entries are still clear");
     check(n_1c014 == 1, "A 1c014 once");
     /* $1281C RUNS FOR REAL HERE TOO, so this is the gate's own effect
-     * plus what it hands on. reset() leaves trail[0] at 0, which is
-     * inside the window, so the shadow is set and the builder is
-     * reached. THE FLAG IS 0 BECAUSE THIS IS A PLAYER SLOT: r is
+     * plus what it hands on. THE ROW IT GATES ON IS $1B9CC'S NOW, not
+     * the zero reset() used to leave: the projection above puts it at
+     * $64, which is inside the window, so the shadow is set and the
+     * builder is reached. THE FLAG IS 0 BECAUSE THIS IS A PLAYER SLOT: r is
      * &sis_slots[0], and the argument is 1 only for a record that is
      * NEITHER slot. A port that read the `seq` the other way round
      * passes every other check in this file and fails this one. */
@@ -758,6 +783,238 @@ static void group_k_sort_pass(void)
     check(sis_dlist[29] == 5, "K6 and the pair before it did not");
 }
 
+/* $1B9CC, the screen projection and its history. THE BOARD SEES THE
+ * PROJECTION AND LITTLE ELSE: the nudge wants three conditions at once
+ * and the dedup wants a record that has stopped moving, so the arms
+ * below are what the host is for.
+ *
+ * THE STUBBED QUERY IS WHY THESE WORK. sis_query_point above counts and
+ * returns, leaving sis_pub_x and sis_pub_y exactly as a vector set them,
+ * so the projection is driven directly rather than through the terrain.
+ * The real one is test_heightfield.c's business.
+ *
+ * ELEVEN BREAKS, EACH WATCHED TO FAIL, and the list is here because two
+ * of them found gaps rather than confirming cover. Negating the nudge
+ * took all three of L4 and L8; comparing the signed velocity instead of
+ * its magnitude took L8 alone; `/ 2` for the shift took L12 alone;
+ * dropping the trail[1] comparison took L11; shifting forward took L9,
+ * L10, L11 and one of group A's; gating the invalidate on the whole long
+ * took L3; reversing the column's difference took L1; swapping the two
+ * halves of the packed long took ten; inverting the odd-x test took L4
+ * and L6 and L8; `>=` for the velocity bound took L7; and invalidating
+ * only one tile cell took L2.
+ *
+ * THE FIRST DRAFT HAD NO L12 AND ONE CLASS VECTOR. Every sum in it was
+ * positive, where `asr` and `/ 2` agree, so the rounding was uncovered
+ * however many vectors passed; and a single vector at $30 let the $2F
+ * and $31 comparisons be deleted in silence. Both were found by asking
+ * what edit each check could survive, not by a failure.
+ *
+ * WHAT IS STILL NOT COVERED, written down rather than papered over: the
+ * ORDER of the two tile writes, since both take the same value, and
+ * reading `ground` before the query rather than after, since the stub
+ * takes a const pointer and cannot change it. Neither has a vector and
+ * neither is claimed to. */
+static void group_l_screen_track(void)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+    int16_t want_col, want_row;
+    unsigned k;
+
+    /* L1: THE PROJECTION, with the nudge switched off by the class. The
+     * column is pub_y - pub_x + $88 and the row is h97e + ground + $54
+     * less half the sum, so these two numbers are the arithmetic spelled
+     * out a second way; getting them from the port instead would be the
+     * fixture agreeing with the code. */
+    reset(1, 1);
+    sis_pub_x = 100;
+    sis_pub_y = 300;
+    sis_h97e = 7;
+    r->cls = 0;
+    r->ground.w.whole = 9;
+    r->trail[0].all = 0;
+    r->trail[1].all = 0;
+    sis_screen_track(r, 0);
+    want_col = (int16_t)(300 - 100 + 0x88);
+    want_row = (int16_t)(7 + 9 + 0x54 - (100 + 300) / 2);
+    check(r->trail[0].w.col == want_col, "L1 the column is the difference");
+    check(r->trail[0].w.row == want_row, "L1 the row is less half the sum");
+    check(n_1bab2 == 1, "L1 the ground was queried once");
+
+    /* L2: THE TILE CACHE IS LEFT ALONE on a zero flag, and invalidated
+     * on a nonzero one. reset() leaves both cells at $FFFF, so the
+     * no-invalidate case has to start from something else to be
+     * visible. */
+    reset(1, 1);
+    sis_pub_x = 0;
+    sis_pub_y = 0;
+    sis_h97e = 0;
+    r->cls = 0;
+    r->ground.w.whole = 0;
+    sis_tile_x = 0x1234;
+    sis_tile_y = 0x5678;
+    sis_screen_track(r, 0);
+    check(sis_tile_x == 0x1234 && sis_tile_y == 0x5678,
+          "L2 a zero flag leaves the tile cache");
+
+    sis_tile_x = 0x1234;
+    sis_tile_y = 0x5678;
+    sis_screen_track(r, 1);
+    check(sis_tile_x == 0xFFFF && sis_tile_y == 0xFFFF,
+          "L2 a nonzero flag invalidates it");
+
+    /* L3: ONLY THE LOW BYTE OF THE FLAG. $1B9D4 reads ($1F,SP), so a
+     * long whose low byte is zero does NOT invalidate however large the
+     * rest of it is. Reading the whole long instead passes L2 and fails
+     * here. */
+    reset(1, 1);
+    sis_pub_x = 0;
+    sis_pub_y = 0;
+    sis_h97e = 0;
+    r->cls = 0;
+    r->ground.w.whole = 0;
+    sis_tile_x = 0x1234;
+    sis_tile_y = 0x5678;
+    sis_screen_track(r, 0x100);
+    check(sis_tile_x == 0x1234, "L3 only the flag's low byte counts");
+
+    /* L4 to L7: THE NUDGE, which needs all three conditions. Each vector
+     * drops exactly one of them and the row must come out two LOWER than
+     * L4's, since the nudge adds to the row. */
+    /* EVERY ONE OF THE THREE, not just a representative. $1BA02, $1BA0C
+     * and $1BA14 each name their own value and dropping any one of them
+     * has to fail something; a single vector at $30 would let two of the
+     * three comparisons be deleted in silence. */
+    want_row = (int16_t)(0x54 - (101 + 301) / 2 + 2);
+    for (k = 0; k < 3; k++) {
+        static const uint8_t in[3] = { 0x2F, 0x30, 0x31 };
+
+        reset(1, 1);
+        sis_pub_x = 101;          /* odd */
+        sis_pub_y = 301;
+        r->cls = in[k];
+        r->vel_x.all = 0x4001;    /* magnitude just past $4000 */
+        sis_screen_track(r, 0);
+        check(r->trail[0].w.row == want_row, "L4 each of the three nudges");
+    }
+
+    /* BOTH SIDES OF THE RANGE. $2E is below it and $32 above, and the
+     * nudge has to be absent for each: a port that accepted everything
+     * from $2F upward passes at $2E and fails here. */
+    for (k = 0; k < 2; k++) {
+        static const uint8_t out[2] = { 0x2E, 0x32 };
+
+        reset(1, 1);
+        sis_pub_x = 101;
+        sis_pub_y = 301;
+        r->cls = out[k];
+        r->vel_x.all = 0x4001;
+        sis_screen_track(r, 0);
+        check(r->trail[0].w.row == (int16_t)(want_row - 2),
+              "L5 a class outside the three drops it");
+    }
+
+    reset(1, 1);
+    sis_pub_x = 100;              /* EVEN */
+    sis_pub_y = 302;              /* same sum, so the row is comparable */
+    sis_h97e = 0;
+    r->cls = 0x30;
+    r->ground.w.whole = 0;
+    r->vel_x.all = 0x4001;
+    r->trail[0].all = 0;
+    r->trail[1].all = 0;
+    sis_screen_track(r, 0);
+    check(r->trail[0].w.row == (int16_t)(want_row - 2),
+          "L6 an even published x drops it");
+
+    reset(1, 1);
+    sis_pub_x = 101;
+    sis_pub_y = 301;
+    sis_h97e = 0;
+    r->cls = 0x30;
+    r->ground.w.whole = 0;
+    r->vel_x.all = 0x4000;        /* EQUAL, and $1BA2A takes `ble` out */
+    r->trail[0].all = 0;
+    r->trail[1].all = 0;
+    sis_screen_track(r, 0);
+    check(r->trail[0].w.row == (int16_t)(want_row - 2),
+          "L7 a magnitude of exactly $4000 drops it");
+
+    /* L8: THE MAGNITUDE IS ABSOLUTE, so a velocity past -$4000 nudges
+     * just as one past $4000 does. `neg.l` is what makes this work and
+     * a port that compared the signed value would fail only here. */
+    reset(1, 1);
+    sis_pub_x = 101;
+    sis_pub_y = 301;
+    sis_h97e = 0;
+    r->cls = 0x30;
+    r->ground.w.whole = 0;
+    r->vel_x.all = (uint32_t)(-0x4001);
+    r->trail[0].all = 0;
+    r->trail[1].all = 0;
+    sis_screen_track(r, 0);
+    check(r->trail[0].w.row == want_row, "L8 a negative velocity nudges too");
+
+    /* L12: THE SHIFT IS ARITHMETIC AND THE SUM IS NEGATIVE AND ODD,
+     * which is the only arrangement that tells `asr.l #1` from `/ 2`.
+     * Every other vector here has a positive sum, where the two agree,
+     * so without this one the rounding is uncovered however many of
+     * them pass. -7 halves to -4 under the instruction and -3 under C's
+     * division, and the row carries the difference because it is
+     * SUBTRACTED. */
+    reset(1, 1);
+    sis_pub_x = -7;
+    sis_pub_y = 0;
+    r->cls = 0;
+    sis_screen_track(r, 0);
+    check(r->trail[0].w.row == (int16_t)(0x54 + 4),
+          "L12 a negative odd sum rounds down, not toward zero");
+
+    /* L9: THE SHIFT, and that it runs from the back. Two distinct
+     * positions in a row put the first into trail[1] and leave trail[2]
+     * as it was; a loop running forward would copy the new front into
+     * all three. */
+    reset(1, 1);
+    sis_h97e = 0;
+    r->cls = 0;
+    r->ground.w.whole = 0;
+    r->trail[0].all = 0;
+    r->trail[1].all = 0;
+    r->trail[2].all = 0;
+    sis_pub_x = 0;
+    sis_pub_y = 2;
+    sis_screen_track(r, 0);
+    {
+        uint32_t first = r->trail[0].all;
+
+        sis_pub_x = 0;
+        sis_pub_y = 8;
+        sis_screen_track(r, 0);
+        check(r->trail[1].all == first, "L9 the front moved back one");
+        check(r->trail[0].all != first, "L9 and the new one took the front");
+        check(r->trail[2].all == 0, "L9 while the oldest was still empty");
+
+        /* L10: A REPEAT IS DROPPED, against trail[0]. Asking for the
+         * same position again must leave all three entries alone. */
+        {
+            uint32_t front = r->trail[0].all;
+
+            sis_screen_track(r, 0);
+            check(r->trail[0].all == front && r->trail[1].all == first,
+                  "L10 a repeat of the front changes nothing");
+
+            /* L11: AND AGAINST trail[1], which is the half a port that
+             * compared only the front would miss. Going back to the
+             * earlier position must also change nothing. */
+            sis_pub_x = 0;
+            sis_pub_y = 2;
+            sis_screen_track(r, 0);
+            check(r->trail[0].all == front && r->trail[1].all == first,
+                  "L11 a repeat of the second changes nothing");
+        }
+    }
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -771,6 +1028,7 @@ int main(void)
     group_i_spawn_queue();
     group_j_painter_order();
     group_k_sort_pass();
+    group_l_screen_track();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

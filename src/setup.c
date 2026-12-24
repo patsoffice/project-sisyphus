@@ -53,6 +53,7 @@
 #include "players.h"
 #include "recmap.h"   /* the typed cells: sis_slots, sis_nslots, sis_lvlrec */
 #include "romcall.h"
+#include "screenpos.h"
 #include "sight.h"
 
 /* $259E2 reads the level header's +$14 entry for this slot as ONE
@@ -204,7 +205,7 @@ void sis_setup(void)
         rec->trail[1].all = 0;
 
         sis_rose_seed(rec);
-        sis_rom_1b9cc(rec, 0);
+        sis_screen_track(rec, 0);
         sis_rom_1c014(rec);
         sis_gate(rec);
         sis_mob_add(1, rec->index);

@@ -57,13 +57,6 @@
  * index and a literal 1, where the four record pointers are the ones
  * that would drag a record layout along with them. */
 
-/* $25AB8: `clr.l -(SP)`, `move.l A2,-(SP)`, `jsr 0x1b9cc.l`. Two, and
- * the record is the FIRST: the last push is the first parameter. */
-static inline void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b)
-{
-    SIS_ROM_FN(0x1B9CCu, void (*)(struct sis_player_rec *, int32_t))(rec, b);
-}
-
 /* $25AC0: `move.l A2,-(SP)` then `jsr 0x1c014.l`. One argument. */
 static inline void sis_rom_1c014(struct sis_player_rec *rec)
 {
@@ -108,7 +101,6 @@ static inline void sis_rom_1b12a(struct sis_mob *staged)
  * The board oracle is what checks the real composition: it plants the
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
-void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b);
 void sis_rom_1c014(struct sis_player_rec *rec);
 void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
 void sis_rom_1b12a(struct sis_mob *staged);

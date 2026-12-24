@@ -33,6 +33,7 @@
 #include "setup.h"
 #include "sight.h"
 #include "display_mob.h"
+#include "screenpos.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
  * starts here, every shim is called from outside. It is first so that
@@ -108,6 +109,19 @@ __attribute__((section(".rom3_shim"))) void
 rom3_25b40(struct sis_player_rec *rec)
 {
     sis_rose_seed(rec);
+}
+
+/* $1B9CC: a record pointer at $4(SP) and a long at $8(SP) that the
+ * routine reads as a byte. Six call sites, five of them Atari's, plus
+ * one `movea.l #$1b9cc,A3` at $253F4 that substitute.py cannot rewrite:
+ * that one reaches the port through the entry JMP and pays the extra
+ * jump, which is correct and slower, not incorrect. */
+void rom3_1b9cc(struct sis_player_rec *rec, int32_t refresh);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1b9cc(struct sis_player_rec *rec, int32_t refresh)
+{
+    sis_screen_track(rec, refresh);
 }
 
 /* $1A7A8: one long at $4(SP), the gap, which the routine reads as a

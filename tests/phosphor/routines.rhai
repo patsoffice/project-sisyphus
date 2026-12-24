@@ -869,7 +869,25 @@ fn routines(AT, LEN) {
      * paired would include $259B4's, which the control counts at
      * $1BAB2 and the substituted set makes as a direct C call from
      * inside the image, and the row would retire a second time for
-     * exactly the reason recorded above. */
+     * exactly the reason recorded above.
+     *
+     * AND IT HAS NOW RETIRED A THIRD TIME, from the first direction
+     * again: $1B9CC is substituted once more, so Atari's copy of it
+     * calls this entry on the control side while our sis_screen_track
+     * calls sis_query_point as C, and no warmup helps because $1B9CC
+     * fires continuously rather than at level start. MEASURED: 55 of 60
+     * calls differ, headers at frame 528 against 538, and the reads
+     * are the drift signature rather than a divergence - control call 6
+     * read what substituted call 4 read, control call 9 what
+     * substituted call 7 did, the gap widening as it goes.
+     *
+     * The condition in this note is unchanged and is simply not met, so
+     * the row is flagged off rather than re-warmed. WHAT COVERS IT NOW:
+     * its own row in oracle_effects.rhai, which plants both sides from
+     * one snapshot and so cannot be shifted by a caller's migration;
+     * the $1B9CC row below, whose `after` reads this routine's publish
+     * triple and tile pair because its first act is this publish; and
+     * cycles_planted, which costs it. */
     #{
         "name": "1BAB2",
         "control": 0x1BAB2,
@@ -893,6 +911,7 @@ fn routines(AT, LEN) {
         // pair is caught here.
         "after": [[AT.sis_pub_x, 2], [AT.sis_pub_y, 2], [AT.sis_norm, 2],
                   [AT.sis_tile_x, 2], [AT.sis_tile_y, 2]],
+        "abtest": false,
         "warmup": 500,
         "answer": false
     },
@@ -914,19 +933,50 @@ fn routines(AT, LEN) {
         // it reaches are literals, so `after` carries the publish
         // triple and the tile pair.
         //
-        // IT PAIRS BECAUSE FOUR OF ITS SEVEN CALLERS ARE ATARI'S -
-        // $259B4, $2591A, $158F6 and $253EC - while $15A12, $121B8
-        // and $251DE are substituted and reach the port directly.
+        // THIRTEEN REFERENCES, TWELVE OF THEM STILL ATARI'S, re-read
+        // from the xrefs rather than carried over: six are direct calls
+        // - $15B4E, $25AB8, $12704, $2599E, $15966 and $2531E - and
+        // seven are computed, all from $253EC, which hoists the address
+        // into A3 at $253F4 and calls through it. Only $25AB8 is gone,
+        // inside the $259B4 our setup.c replaces; the computed seven
+        // reach the port through the entry JMP and pay the extra jump.
+        //
+        // THE NAMES HERE WERE STALE and the row was dormant rather than
+        // passing: `port` was `sis_rscroll`, retired to old-ports/, and
+        // ab_cycles throws on a `port` it cannot resolve. Nothing
+        // reported that, because a row whose shim is absent from the
+        // closure is skipped, and rom3_1b9cc did not exist until the
+        // substitution. The same trap as $1A80A's `sis_boxover`.
         "name": "1B9CC",
         "control": 0x1B9CC,
-        "port": "sis_rscroll",
+        "port": "sis_screen_track",
         "nargs": 2,
         "inputs": [],
         "before": [[0, 24, 0x00], [0, 1, 0x58]],
         "outputs": [[0, 12, 0x1E]],
         "after": [[AT.sis_pub_x, 2], [AT.sis_pub_y, 2],
                   [AT.sis_tile_x, 2], [AT.sis_tile_y, 2]],
-        "warmup": 370,
+        // WARMUP 600, AND IT WAS 370, WHICH MIS-PAIRED. At 370 the
+        // window opened on $259B4's own call, and that call is the one
+        // the substituted side cannot see: our setup.c reaches
+        // sis_screen_track directly rather than through rom3_1b9cc, so
+        // the watch never fires for it. The report was not a wobble but
+        // an exact off-by-one - substituted call N read byte for byte
+        // what control call N+1 read, for all 60, with the headers two
+        // frames apart at 494 and 496. Starting past the level setup
+        // leaves only Atari's callers, and the row pairs again.
+        //
+        // TEETH-TESTED: swapping the two halves of the packed long
+        // fails the row, and the written regions it prints carry real
+        // variety ($4F against $FFB1 in one triple), so the history is
+        // moving rather than sitting still.
+        //
+        // THE NUDGE IS NOT REACHED HERE, MEASURED: changing its +2 to
+        // +200 leaves all 60 calls agreeing. The three conditions never
+        // hold together in this window, so group L in test_setup.c is
+        // the only thing covering that arm, and no number of agreeing
+        // calls here says anything about it.
+        "warmup": 600,
         "answer": false
     },
     /* $1BB08 HAS NO ROW, AND ATTRACT IS WHY. A row was written and

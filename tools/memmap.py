@@ -3145,6 +3145,14 @@ CELL_VARS = {
     "sis_lvlrec": ("ptr", "struct sis_level_header"),
     "sis_pub_x": ("i16",),
     "sis_pub_y": ("i16",),
+    # A WORD, from $1BA40's `move.w (0x0040097e).l,D2w`, where this had
+    # been a bare 2-byte pair. SIGNED IS NOT FORCED BY THAT ROUTINE and
+    # the choice is recorded rather than claimed: $1B9CC only ever adds
+    # it in word arithmetic, which is blind to the sign, and never
+    # sign-extends it alone. It is called a bias on heights and heights
+    # here are signed, so i16 is the reading that composes; a reader that
+    # sign-extends it would be the evidence either way.
+    "sis_h97e": ("i16",),
     "sis_norm": ("i16",),
     # UNSIGNED, unlike the published point they come from: $1BB5A and
     # $1BB6A store `pub & 7`, so the value is 0 to 7 whatever the sign

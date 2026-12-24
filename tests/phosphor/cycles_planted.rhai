@@ -501,11 +501,25 @@ let rows = [
         "from": 9040, "args": [1, 0],
     },
     #{
-        /* The scroll tracker, which is $1BAB2 plus the pack and the
-         * history shift. FLAG 0, the arm that does NOT invalidate the
+        /* The projection and its history, which is $1BAB2 plus the pack
+         * and the shift. FLAG 0, the arm that does NOT invalidate the
          * tile pair first: with the pair left alone the publish
          * usually finds it unmoved, so the rebuild stays out of the
-         * reading and what is costed is the pack. Player slot 0. */
+         * reading and what is costed is the pack. Player slot 0.
+         *
+         * AB_CYCLES REACHES THIS ROUTINE, so by the $1A80A rule above
+         * this row would be redundant - and it is kept because the two
+         * disagree: 0.88x in attract against 0.78x here at level 4,
+         * from the same code. The cost depends on the data, as $1A7A8's
+         * row does, because the dedup can return before the shift and
+         * the publish can skip the rebuild. The spread between the two
+         * readings is the evidence for that, not an inconsistency.
+         *
+         * IT WAS DORMANT UNTIL THE SUBSTITUTION, reporting nothing
+         * rather than failing: a row whose shim is missing from the
+         * closure is skipped, and rom3_1b9cc did not exist. The summary
+         * counts those now ("row(s) whose routine is not substituted"),
+         * which is what makes the skip visible. */
         "name": "1B9CC", "at": 0x1B9CC, "shim": "rom3_1b9cc",
         "from": 9040, "args": [0x400018, 0],
     },

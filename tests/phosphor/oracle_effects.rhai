@@ -1245,6 +1245,35 @@ let rows = [
         "density": "60 calls by frame 406, from its withdrawn ab_sub row",
     },
     #{
+        // $1B9CC, THE PROJECTION AND ITS HISTORY. It keeps its ab_sub
+        // row, unlike most of its neighbors here, so this is a second
+        // instrument rather than the only one - and it is the better of
+        // the two, because the every-write comparison covers the five
+        // published cells and the tile pair WITHOUT the row having to
+        // name them in `after`.
+        //
+        // IT CALLS $1BAB2, WHOSE WRITES ARE ALSO BELOW THE FLOOR, so a
+        // probe here compares the publish as well as the history: this
+        // row cannot tell a fault in the projection from one in the
+        // query it wraps, and does not have to. What it adds over the
+        // ab_sub row is the rebuild's absence - $1CABA's sixteen words
+        // from $401C28 sit ABOVE the $401B00 floor, same as for the
+        // $1BAB2 row above, so a probe whose tile moved still compares
+        // the rest correctly and simply cannot see the heights.
+        //
+        // FROM 370 AND NOT 600. The ab_sub row had to start past
+        // $259B4's call because that call is invisible on one side;
+        // planting does not pair, so the early window is free here and
+        // reaches the level setup the other one steps over.
+        "name": "1B9CC",
+        "at": 0x1B9CC,
+        "port": "sis_screen_track",
+        "nargs": 2,
+        "from": 370,
+        "probes": 60,
+        "density": "60 calls by frame 494, measured off the ab_sub row",
+    },
+    #{
         // $1BB08, THE PUBLISH WITHOUT THE REFILL, and its warmup is the
         // whole reason this row reads the way it does.
         //
