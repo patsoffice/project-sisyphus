@@ -117,11 +117,16 @@ import sys
 import tempfile
 import types
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROM_IMAGE = os.path.join(REPO, "atari-assets", "marble_program.bin")
-ROM_FUNCTIONS = os.path.join(REPO, "tools", "rom_functions.txt")
+from romtools import (
+    CART_BASE,
+    CART_SIZE,
+    REDIRECTS,
+    REPO,
+    ROM_FUNCTIONS,
+    load_rom,
+)
+
 MEMMAP_H = os.path.join(REPO, "build", "memmap.h")
-REDIRECTS = os.path.join(REPO, "build", "redirects.txt")
 # EVERY FILE THAT HOLDS A WIRED CONTEXT, and the list grows when one
 # moves. Pulling the 49-field respawn out of board_rsp.c into its own
 # translation unit - so both images could share one object instead of
@@ -152,8 +157,6 @@ DEFINE_SRCS = [
     os.path.join(REPO, "src", "tile.h"),
 ]
 
-CART_BASE = 0x10000
-CART_SIZE = 0x20000
 
 # WHICH VALUES ARE ADDRESSES AT ALL. A context carries strides, counts
 # and flags beside its addresses - B_SLOTSTRIDE is $E2, $11AC2's word
@@ -320,11 +323,14 @@ def fail(msg):
 
 
 def load_image():
-    with open(ROM_IMAGE, "rb") as handle:
-        img = handle.read()
-    if len(img) < CART_BASE + CART_SIZE:
-        fail(f"{ROM_IMAGE} is {len(img)} bytes, too small for the cartridge")
-    return img
+    """The WHOLE program image, indexed by absolute address.
+
+    Not what callsites.load_image returns, which is the cartridge slice
+    indexed from zero. Two functions of the same name returning
+    different things is why romtools spells them load_rom against
+    load_cartridge; this one is the former.
+    """
+    return load_rom()
 
 
 def read_entries():

@@ -58,31 +58,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import callsites  # noqa: E402
+from romtools import SRC, substituted  # noqa: E402
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REDIRECTS = os.path.join(REPO, "build", "redirects.txt")
-ROMCALL = os.path.join(REPO, "src", "romcall.h")
+ROMCALL = os.path.join(SRC, "romcall.h")
 
 # Both spellings in romcall.h: the static inline definitions under
 # __m68k__ and the bare declarations under #else. A set dedupes them.
 ROMCALL_RE = re.compile(r"sis_rom_([0-9a-f]{4,6})\s*\(")
-
-
-def fail(msg):
-    sys.exit(f"frontier: {msg}")
-
-
-def substituted():
-    """Addresses already redirected, which is the authority on `owned`."""
-    if not os.path.isfile(REDIRECTS):
-        fail(f"no {REDIRECTS}; run `make build/redirects.txt` first")
-    done = set()
-    with open(REDIRECTS, encoding="utf-8") as handle:
-        for line in handle:
-            line = line.split("#", 1)[0].strip()
-            if line:
-                done.add(int(line.split("=")[0], 16))
-    return done
 
 
 def declared():

@@ -51,12 +51,13 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 
 import dualrun  # noqa: E402
+import romtools  # noqa: E402
+from romtools import ROM_FUNCTIONS  # noqa: E402
 
-ROM_FUNCTIONS = os.path.join(REPO, "tools", "rom_functions.txt")
 NM = os.environ.get("SIZEDIFF_NM", "m68k-none-elf-nm")
 HEX_NAME = re.compile(r"^(?:sis|bios)_([0-9a-f]{4,5})$")
-# `ADDR NAME` in the inventory; `addr size type name` out of nm -S.
-INV_FIELDS = 2
+# `addr size type name` out of nm -S. The inventory's own field count
+# left with this file's copy of the parser.
 NM_FIELDS = 4
 # Below this, our side is almost certainly under-counted rather than
 # genuinely smaller: $10504 reads as 0.03x because the port splits it
@@ -116,13 +117,15 @@ def fail(msg):
 
 
 def load_inventory():
-    names = {}
-    with open(ROM_FUNCTIONS, encoding="utf-8") as fh:
-        for line in fh:
-            parts = line.split()
-            if len(parts) >= INV_FIELDS:
-                names[int(parts[0], 16)] = parts[1]
-    return names
+    """romtools' now, and this was the copy that differed most.
+
+    It split on whitespace and took field 1, where the shared reading
+    partitions on the FIRST space and keeps the rest, so a name with a
+    space in it parsed differently here than anywhere else. No name in
+    rom_functions.txt has one, so the two agree on today's file; the
+    divergence was waiting rather than acting.
+    """
+    return romtools.load_inventory(ROM_FUNCTIONS)
 
 
 def load_symbols(elf):

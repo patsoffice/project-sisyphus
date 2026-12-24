@@ -51,15 +51,18 @@ is for trying one by hand.
 """
 
 import argparse
-import os
 import struct
 import sys
 
-REGION_BASE = 0x10000
-REGION_SIZE = 0x20000
-ROM_FUNCTIONS = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "rom_functions.txt"
-)
+from romtools import CART_BASE, CART_SIZE, JMP_ABS_L, JSR_ABS_L, ROM_FUNCTIONS
+
+# REGION_BASE and REGION_SIZE were this file's names for the cartridge
+# window, the third pair of names for the same two numbers. They stay as
+# local aliases rather than being renamed through: they appear in
+# fourteen address translations below, and rewriting those lines would
+# put a patching tool's arithmetic into a refactoring diff.
+REGION_BASE = CART_BASE
+REGION_SIZE = CART_SIZE
 DIR_OFFSET = 0x80
 
 # WHERE EACH PASS'S FIXUP BYTES GO, DECLARED RATHER THAN SEARCHED.
@@ -116,8 +119,6 @@ SPARE = {
         "40 zero bytes after the last rts in the cartridge, at $02FFD7",
     ),
 }
-JSR_ABS_L = 0x4EB9
-JMP_ABS_L = 0x4EF9
 # The entry patch: a JMP abs.l is an opcode word and a long operand.
 JMP_BYTES = 6
 

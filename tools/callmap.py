@@ -43,10 +43,9 @@ import os
 import re
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(REPO, "src")
-ROM_FUNCTIONS = os.path.join(REPO, "tools", "rom_functions.txt")
-CART_BASE = 0x10000
+import romtools
+from romtools import CART_BASE, ROM_FUNCTIONS, SRC
+
 CART_TOP = 0x30000
 
 # A top-level definition: an identifier-and-paren line starting hard
@@ -198,14 +197,14 @@ def scan(path, named=None):
 
 
 def load_inventory():
-    """{address: name} from the persisted Ghidra function list."""
-    inventory = {}
-    with open(ROM_FUNCTIONS, encoding="utf-8") as fh:
-        for line in fh:
-            addr, _, name = line.strip().partition(" ")
-            if addr:
-                inventory[int(addr, 16)] = name
-    return inventory
+    """{address: name} from the persisted Ghidra function list.
+
+    romtools' now. This file's copy swallowed a malformed line where the
+    shared one exits naming it, which on the current rom_functions.txt
+    is a difference without a consequence: two fields a line, no name
+    with a space in it, so all four copies returned the same dict.
+    """
+    return romtools.load_inventory(ROM_FUNCTIONS)
 
 
 def collect(named):

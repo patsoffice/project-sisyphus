@@ -35,54 +35,41 @@ Usage:
 """
 
 import argparse
-import os
 import struct
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROM_FUNCTIONS = os.path.join(REPO, "tools", "rom_functions.txt")
-ROM_IMAGE = os.path.join(REPO, "atari-assets", "marble_program.bin")
+from romtools import (
+    BSR_DISP_LONG,
+    BSR_DISP_WORD,
+    BSR_OP,
+    CART_BASE,
+    CART_SIZE,
+    JMP_ABS_L,
+    JMP_BYTES,
+    JSR_ABS_L,
+    MOVEA_IMM,
+    ROM_FUNCTIONS,
+    load_cartridge,
+    load_inventory,
+)
 
-# The cartridge region, as substitute.py carves it.
-BASE = 0x10000
-SIZE = 0x20000
-
-JSR_ABS_L = 0x4EB9
-JMP_ABS_L = 0x4EF9
-# movea.l #imm32, An - 0x2x7C with x the register pair's low bit set;
-# A0 is 0x207C and each register steps the middle digit by 2.
-MOVEA_IMM = {0x207C + 0x200 * n: f"a{n}" for n in range(8)}
-# bsr, whose displacement is in the opcode's low byte: zero means a
-# word follows, $FF a long, anything else is the byte itself.
-BSR_OP = 0x61
-BSR_DISP_WORD = 0x00
-BSR_DISP_LONG = 0xFF
-# Six bytes: the JMP abs.l that entry patching would write.
-JMP_BYTES = 6
-
-
-def load_inventory():
-    """{address: name} for every entry Ghidra found."""
-    funcs = {}
-    with open(ROM_FUNCTIONS, encoding="utf-8") as handle:
-        for lineno, line in enumerate(handle, 1):
-            line = line.strip()
-            if not line:
-                continue
-            addr, _, name = line.partition(" ")
-            try:
-                funcs[int(addr, 16)] = name.strip()
-            except ValueError:
-                sys.exit(f"{ROM_FUNCTIONS}:{lineno}: bad entry {line!r}")
-    return funcs
+# BASE and SIZE were this file's own names for the cartridge window, and
+# romtools carries the one pair for every tool now. They stay as local
+# aliases because `BASE + i` turns a scan offset into an address on four
+# lines below, and renaming those reads as a change to the walk.
+BASE = CART_BASE
+SIZE = CART_SIZE
 
 
 def load_image():
-    with open(ROM_IMAGE, "rb") as handle:
-        img = handle.read()
-    if len(img) < BASE + SIZE:
-        sys.exit(f"{ROM_IMAGE} is {len(img)} bytes, too small for the cartridge")
-    return img[BASE : BASE + SIZE]
+    """The cartridge window, indexed from zero.
+
+    Kept as a name of its own because four other tools call
+    `callsites.load_image()`. romtools spells the two readings apart,
+    load_rom against load_cartridge, after the copy in wirecheck.py
+    turned out to return the WHOLE file under the same name.
+    """
+    return load_cartridge()
 
 
 def scan(img, funcs):

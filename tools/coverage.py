@@ -56,9 +56,14 @@ import subprocess
 import sys
 import tempfile
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROM_FUNCTIONS = os.path.join(REPO, "tools", "rom_functions.txt")
-ROM_IMAGE = os.path.join(REPO, "atari-assets", "marble_program.bin")
+from romtools import (
+    CART_BASE,
+    REPO,
+    ROM_FUNCTIONS,
+    ROM_IMAGE,
+    load_inventory,
+)
+
 GHIDRA_SCRIPTS = os.path.join(REPO, "tools", "ghidra")
 LANGUAGE = "68000:BE:32:CPU32"
 
@@ -71,25 +76,15 @@ PLANT_RE = re.compile(
 )
 FILENAME_RE = re.compile(r"(?:^|_)([0-9a-zA-Z]{1,8})\.[^.]+$")
 DUMP_RE = re.compile(r"\bFUNC ([0-9A-Fa-f]+) (\S+)")
-# Where the cartridge image begins. Below it is motherboard BIOS,
-# which the port models but does not count.
-CART_BASE = 0x10000
-
-
-def load_inventory(path):
-    """Read the persisted function list into {address: name}."""
-    funcs = {}
-    with open(path, encoding="utf-8") as handle:
-        for lineno, line in enumerate(handle, 1):
-            line = line.strip()
-            if not line:
-                continue
-            addr, _, name = line.partition(" ")
-            try:
-                funcs[int(addr, 16)] = name.strip()
-            except ValueError:
-                sys.exit(f"{path}:{lineno}: bad entry {line!r}")
-    return funcs
+# CART_BASE is romtools' now. Below it is motherboard BIOS, which the
+# port models but does not count; this file's percentages are taken over
+# the cartridge functions at or above it, so the constant decides a
+# published number here rather than merely bounding a scan.
+#
+# load_inventory is romtools' too, and this file's copy was the strict
+# one the shared version took: it is re-exported above rather than
+# redefined, because four tools import `coverage.load_inventory` by
+# that name.
 
 
 def ported_in_text(text, inventory):

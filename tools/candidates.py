@@ -55,8 +55,8 @@ import callsites
 import coverage
 import frontier
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REDIRECTS = os.path.join(REPO, "build", "redirects.txt")
+from romtools import CART_BASE, JMP_BYTES, REPO
+
 STOCK = os.path.join(REPO, "atari-assets", "marble_stock.bin")
 CENSUS = os.path.join(REPO, "tests", "phosphor", "census.rhai")
 MOVIE_CENSUS = os.path.join(REPO, "tests", "phosphor", "movie_census.rhai")
@@ -73,10 +73,10 @@ MOVIE = os.path.join(
 # a routine past the end look dead rather than unreached, which is the
 # failure movie_census.rhai's header warns about.
 MOVIE_FRAMES = 13400
-CART_BASE = 0x10000
-JSR_ABS_L = 0x4EB9
-JMP_ABS_L = 0x4EF9
-JMP_BYTES = 6
+# CART_BASE and JMP_BYTES come from romtools. The JSR and JMP opcodes
+# were here too and are gone rather than imported: this file never
+# decoded an instruction, it calls callsites.scan to do that, so the
+# two constants were a copy nothing read.
 
 PROTO_RE = re.compile(
     r"(?m)^[A-Za-z_][\w \t\*]*?\b((?:sis|bios|board)_[a-z0-9_]+)\s*\(([^;]*)\);"
