@@ -1415,24 +1415,57 @@ fn routines(AT, LEN) {
         // same pair. A flag varying is not a branch being tested -
         // $1C676's lesson, arrived at from the other direction.
         //
-        // REBUILD IS 0 ON EVERY ATTRACT CALL, so $1CABA - our
-        // sis_rcaba, eight more context fields - never runs here. It
-        // is wired in the shim regardless, because the ROM's own
-        // callers pass 1 in a played game. THIS ROW DOES NOT COVER IT.
+        // REBUILD IS 0 ON EVERY ATTRACT CALL, so $1CABA never runs
+        // here. It is wired in the shim regardless, because the ROM's
+        // own callers pass 1 in a played game. THIS ROW DOES NOT COVER
+        // IT.
         //
-        // The inputs are the four extent words it reads, the flag, and
+        // The inputs are the four corner words it reads, the flag, and
         // the two scales; the witness is the answer plus the two
-        // deltas it writes at +$3A and +$3C.
+        // gradients it writes at $4006A4 and $4006A6.
+        //
+        // THE FOUR WORDS ARE NAMED FOR WHAT THEY ARE NOW. They were
+        // spelled `sis_driverec + $1190` and up, which lands on
+        // $401C2C and is arithmetically right and wrong about the
+        // object: those are corners 2, 7, 8 and 13 of sis_heightgrid,
+        // not fields of the drive record 4,500 bytes earlier. The
+        // addresses are unchanged; only their derivation is.
+        /* RETIRED FROM ab_sub, and measured by ab_cycles still.
+         * Re-substituting $1CC62 brought this row back after the ports
+         * moved to old-ports/ and it came back red, 28 of 60 calls
+         * differing. It is drift, and the run says so rather than
+         * being assumed:
+         *
+         *   call 7  control $4000 $4000 $4000 $4000 $1 $50005 d0=$40000000
+         *           ours    $4000 $4000 $4000 $4000 $1 $60006 d0=$40000000
+         *   call 9  control $4000 $4000 $4000 $4000 $1 $60006 d0=$40000000
+         *           ours    $4000 $4000 $4000 $4000 $1 $70007 d0=$40000000
+         *
+         * The four corner words agree, the flag agrees, the answer
+         * agrees, and the only differing read is the packed sub-tile
+         * pair - where OUR VALUE AT CALL 7 IS THE CONTROL'S AT CALL 9.
+         * The two machines are one call apart, which is what 0.72x
+         * buys over sixty calls with nothing in attract to resynchronize
+         * them. Every difference here is the clock, not the port.
+         *
+         * WHAT COVERS IT INSTEAD is the $1CC62 row in
+         * oracle_effects.rhai, which plants both calls from ONE
+         * snapshot and so cannot drift, compares the answer as a long,
+         * and is teeth-tested against five breaks this row never could
+         * have caught - starting with the arm selection that the note
+         * above admits is invisible here, and which the flat $4000
+         * corners above show is still invisible. */
         "name": "1CC62",
         "control": 0x1CC62,
-        "port": "sis_rground",
+        "port": "sis_ground",
         "nargs": 1,
-        "inputs": [[AT.sis_driverec + 0x1190, 2], [AT.sis_driverec + 0x119A, 2],
-                   [AT.sis_driverec + 0x119C, 2], [AT.sis_driverec + 0x11A6, 2],
+        "inputs": [[AT.sis_heightgrid + 4, 2], [AT.sis_heightgrid + 14, 2],
+                   [AT.sis_heightgrid + 16, 2], [AT.sis_heightgrid + 26, 2],
                    [AT.sis_slope, 2],
                    [AT.sis_sub_x, 4]],
         "outputs": [],
         "after": [[AT.sis_gdelta_0, 4]],
+        "abtest": false,
         "warmup": 370,
         // D0 is the height, and it is the whole point of the routine.
         "answer": true

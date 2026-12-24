@@ -130,7 +130,7 @@ void sis_setup(void)
         sis_tile_x = 0xFFFF;
 
         sis_query_point(&rec->h);
-        rec->h.ground.all = sis_rom_1cc62(0);
+        rec->h.ground.all = sis_ground(0);
 
         rec->score_acc = 0;
         rec->h.spawn_attr = 0;

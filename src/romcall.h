@@ -43,19 +43,18 @@
  * not exist. Nothing here should move the port count. */
 #define SIS_ROM_FN(addr, type) ((type)(uintptr_t)(addr))
 
-/* $1BB50 AND $1CABA WERE BOTH HERE and both are gone: they are
- * sis_quantize and sis_refill_grid in heightfield.c, so their caller in
- * that file reaches them as ordinary C calls. Each took no arguments,
- * which is what let them go one at a time: the cells they work through
- * are the interface, so a half-ported chain and a whole one read the
- * same. */
-
-/* $25A50: `clr.l -(SP)` then `jsr 0x1cc62.l`, and $25A56 stores D0
- * into the record's ground, so this one ANSWERS. */
-static inline uint32_t sis_rom_1cc62(int32_t a)
-{
-    return SIS_ROM_FN(0x1CC62u, uint32_t (*)(int32_t))(a);
-}
+/* $1BB50, $1CABA AND $1CC62 WERE ALL HERE and all three are gone: they
+ * are sis_quantize, sis_refill_grid and sis_ground in heightfield.c, so
+ * their callers reach them as ordinary C calls. The first two took no
+ * arguments, which is what let them go one at a time: the cells they
+ * work through are the interface, so a half-ported chain and a whole
+ * one read the same.
+ *
+ * $1CC62 DID TAKE ONE, and it went just as easily because the argument
+ * is a flag rather than a pointer into something unported. That is the
+ * shape to look for in what is left below: $18E6C's two longs are an
+ * index and a literal 1, where the four record pointers are the ones
+ * that would drag a record layout along with them. */
 
 /* $25AAE: `move.l A2,-(SP)` then `jsr 0x25b40.l`. ONE argument, which
  * is the correction that matters here: the old port passed this one
@@ -107,7 +106,6 @@ static inline void sis_rom_18e6c(int32_t a, int32_t b)
  * The board oracle is what checks the real composition: it plants the
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
-uint32_t sis_rom_1cc62(int32_t a);
 void sis_rom_25b40(struct sis_player_rec *rec);
 void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b);
 void sis_rom_1c014(struct sis_player_rec *rec);

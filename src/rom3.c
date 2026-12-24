@@ -106,3 +106,16 @@ __attribute__((section(".rom3_shim"))) void rom3_1caba(void)
 {
     sis_refill_grid();
 }
+
+/* $1CC62: the ground interpolation. The argument arrives where the ABI
+ * wants it, as $1BAB2's does, so this marshals nothing either: the ROM's
+ * callers push one long and the routine takes one long. $1CC62 reads
+ * only its low byte, and sis_ground does the same, so the shim must NOT
+ * narrow it here - a shim that passed `(uint8_t)` would be correct for
+ * every caller the ROM has and wrong about the routine. */
+uint32_t rom3_1cc62(int32_t rebuild);
+
+__attribute__((section(".rom3_shim"))) uint32_t rom3_1cc62(int32_t rebuild)
+{
+    return sis_ground(rebuild);
+}

@@ -321,6 +321,118 @@ int main(void)
               sis_heightgrid[8] != sis_heightgrid[12],
           "R the four corners read four different terrain words");
 
+    /* ---- $1CC62, the ground interpolation ---- */
+
+    /* S AND T MIRROR diff_1cc62.rhai's g0 AND g1 EXACTLY, same staged
+     * words and same expected answers, so these two assert against
+     * numbers the real ROM produced rather than against this port's
+     * arithmetic. The grid words are named by their addresses there and
+     * by index here: $401C28 is sis_heightgrid[0], so $401C36 is [7],
+     * $401C38 is [8], $401C2C is [2] and $401C42 is [13].
+     *
+     * S: THE SLOPE-ZERO ARM. gdelta_0 is [8]-[13] and gdelta_1 is
+     * [7]-[8]; with sub_x 2 and sub_y 3 the answer is (4 << 16) plus
+     * ((16*3 + 12*2) << 13). */
+    for (i = 0; i < 16; i++)
+        sis_heightgrid[i] = 0;
+    sis_heightgrid[7] = 0x0020;
+    sis_heightgrid[8] = 0x0010;
+    sis_heightgrid[13] = 0x0004;
+    sis_sub_x = 2;
+    sis_sub_y = 3;
+    sis_slope = 0;
+    check(sis_ground(0) == 851968u, "S the slope-zero answer");
+    check(sis_gdelta_0 == 12, "S the slope-zero gradient 0");
+    check(sis_gdelta_1 == 16, "S the slope-zero gradient 1");
+
+    /* T: THE SLOPE-NONZERO ARM, which takes a different pair of
+     * corners: gdelta_0 is [7]-[2] and gdelta_1 is [2]-[13]. Swapping
+     * the two arms passes S and fails here. */
+    for (i = 0; i < 16; i++)
+        sis_heightgrid[i] = 0;
+    sis_heightgrid[7] = 0x0020;
+    sis_heightgrid[2] = 0x0008;
+    sis_heightgrid[13] = 0x0004;
+    sis_sub_x = 2;
+    sis_sub_y = 3;
+    sis_slope = 1;
+    check(sis_ground(0) == 753664u, "T the slope-nonzero answer");
+    check(sis_gdelta_0 == 24, "T the slope-nonzero gradient 0");
+    check(sis_gdelta_1 == 4, "T the slope-nonzero gradient 1");
+
+    /* U: ONLY THE LOW BYTE OF THE FLAG REBUILDS. $1CC66 reads
+     * `(0x23,SP)`, the fourth byte of the argument long, and $1CC8E
+     * tests it with `tst.b`, so $100 does NOT rebuild. Both of the
+     * ROM's own callers pass a literal, so nothing in the game
+     * exercises this and no board oracle can see it; the host is the
+     * only place the claim can be checked at all.
+     *
+     * A row count of 0 makes the rebuild zero the grid whole, so the
+     * poison staged below survives exactly when no rebuild happened.
+     * NAME THE EDIT: test the long instead of its low byte and the
+     * first check fails. */
+    stage(0);
+    wr_be16(lvl.rows, 0);
+    (void)sis_ground(0x100);
+    check(sis_heightgrid[0] == POISON, "U a flag with a clear low byte does not rebuild");
+    (void)sis_ground(0x101);
+    check(sis_heightgrid[0] == 0, "U a flag with a set low byte rebuilds");
+
+    /* V: NEGATIVE HEIGHTS, which the differential cannot reach and the
+     * game reaches constantly: a corner below the reference is an
+     * ordinary downhill tile.
+     *
+     * gdelta_0 is -20 - -3 = -17 and gdelta_1 is -10 - -20 = 10, so the
+     * gradient sum is 10*7 + -17*5 = -15 and the answer is
+     * (-3 << 16) + (-15 << 13) = -319488, which is $FFFB2000 as the
+     * long the ROM returns.
+     *
+     * NAME THE EDIT: multiply the gradients UNSIGNED instead of with
+     * muls_w and this fails while S and T pass, because their gradients
+     * are all positive.
+     *
+     * AND NAME ONE THAT DOES NOT, because the obvious guess is wrong:
+     * reading the corner height as `(uint16_t)` changes nothing here or
+     * anywhere. The `<< 16` discards every bit above 15, so the sign
+     * extension cannot be observed through it, and the ROM's `ext.l` at
+     * $1CCD6 is dead for the same reason. The signedness that matters
+     * is the gradient sum's, checked here and in W. */
+    for (i = 0; i < 16; i++)
+        sis_heightgrid[i] = 0;
+    sis_heightgrid[7] = -10;
+    sis_heightgrid[8] = -20;
+    sis_heightgrid[13] = -3;
+    sis_sub_x = 5;
+    sis_sub_y = 7;
+    sis_slope = 0;
+    check(sis_ground(0) == 0xFFFB2000u, "V a downhill tile answers below zero");
+    check(sis_gdelta_0 == -17, "V the gradient is signed");
+    check(sis_gdelta_1 == 10, "V the uphill gradient");
+
+    /* W: A GRADIENT SUM TOO BIG FOR A WORD, which V's is not: its sum is
+     * -15 and fits, so truncating the products to words would pass it.
+     * The real heights sit near the reference's 16384 and the sub-tile
+     * offsets reach 7, so a steep tile puts the sum well past $7FFF and
+     * this is the ordinary case rather than a contrived one.
+     *
+     * gdelta_0 is 5000 - 0 and gdelta_1 is 9000 - 5000, so the sum is
+     * 4000*7 + 5000*7 = 63000 and the answer is 63000 << 13, which is
+     * $1EC30000. The corner height is 0 here so the high word
+     * contributes nothing and the shift is the whole answer.
+     *
+     * NAME THE EDIT: narrow either product or the sum to 16 bits and
+     * 63000 becomes -2536, which this fails on and V does not. */
+    for (i = 0; i < 16; i++)
+        sis_heightgrid[i] = 0;
+    sis_heightgrid[7] = 9000;
+    sis_heightgrid[8] = 5000;
+    sis_heightgrid[13] = 0;
+    sis_sub_x = 7;
+    sis_sub_y = 7;
+    sis_slope = 0;
+    check(sis_ground(0) == 0x1EC30000u, "W a steep tile needs the full long");
+    check(sis_gdelta_0 == 5000 && sis_gdelta_1 == 4000, "W the steep gradients");
+
     if (failures != 0) {
         printf("test_heightfield: %d failure(s)\n", failures);
         return 1;

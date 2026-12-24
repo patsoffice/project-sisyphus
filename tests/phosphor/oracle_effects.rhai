@@ -1212,6 +1212,57 @@ let rows = [
         "density": "60 of 60 calls write; frame 7000 reaches four of the five class arms",
     },
     #{
+        // $1CC62, THE GROUND INTERPOLATION, and the first row here whose
+        // answer is a long. $25A56 stores D0 straight into a record's
+        // `ground`, which is a 16.16 fixed point whose high word is the
+        // corner height; comparing a word would agree on every height
+        // the game ever stands on and notice only the remainder. Hence
+        // answer_bits.
+        //
+        // THE GRID BAND IS NAMED BACK IN FOR THE SAME REASON AS $1CABA's
+        // ROW, not a different one: with a set flag this routine CALLS
+        // $1CABA, so sis_heightgrid is part of its output too. Leaving
+        // `also` off would compare the two gradient cells and the answer
+        // while the sixteen words the rebuild wrote went unexamined.
+        //
+        // The two gradients at $4006A4 and $4006A6 need no help: they
+        // are below the stack floor and so are compared already. They
+        // are also the reason this row has writes to compare at all on
+        // a call that does not rebuild.
+        //
+        // FRAME 1600 AND NOT $1CABA's 7000, AND THE TEETH TEST IS WHY.
+        // Borrowing the walker's window looked obvious - this routine
+        // calls it - and produced a row that caught the rebuild flag and
+        // the answer's high word while MISSING the two slope arms
+        // swapped, the two axes crossed, and the gradient sum shifted 16
+        // instead of 13. The answer said so on its face: $3FAC0000, low
+        // word zero, on every probe. At 7000 the marble rests flat on a
+        // tile corner, so all four gradients are zero and the arms are
+        // indistinguishable however wrong either is.
+        //
+        // What a probe needs is a nonzero gradient AND a sub-tile offset
+        // for it to multiply. A 32-block scan of all_levels at
+        // 400-frame spacing, counting both per call, found that only at
+        // 1200, 1600, 2400, 2800, 5600, 8800 and 12800 - most of the
+        // game is flat - and only 1600 and 8800 have BOTH gradients
+        // nonzero. 1600 is the stronger of those and is where the row
+        // sits. Its scan: 24 calls, 22 with a nonzero sub_x, 23 with a
+        // nonzero sub_y, 15 taking the slope-nonzero arm and 9 the
+        // other, 12 calls with each gradient nonzero, 23 of 24
+        // productive. With it the three breaks above all fail the row.
+        "name": "1CC62",
+        "at": 0x1CC62,
+        "port": "sis_ground",
+        "nargs": 1,
+        "answer": true,
+        "answer_bits": 32,
+        "movie": "all_levels",
+        "from": 1600,
+        "probes": 60,
+        "also": [[0x401C28, 0x401C48]],
+        "density": "24 sampled calls at 1600: 23 productive, both slope arms, both gradients nonzero on 12 each",
+    },
+    #{
         // $1605C, the marble mode set.
         //
         // FRAME 1700 AND NOT 690, AND `make census` IS WHY. The first
@@ -1945,6 +1996,20 @@ for r in rows {
     // without it behave exactly as before.
     let WANT_ANSWER = false;
     if r.answer != () { WANT_ANSWER = r.answer; }
+    // HOW WIDE THE ANSWER IS, and 16 is only the common case. See the
+    // comparison below for why the default is a word; $1CC62 is the row
+    // that needed the other width, because its answer is a 16.16 height
+    // whose HIGH word is the corner height and whose caller at $25A56
+    // stores the whole long into a record's `ground`. Comparing a word
+    // there would agree on every height in the game and only notice the
+    // sub-tile remainder.
+    let ANSWER_MASK = 0xFFFF;
+    if r.answer_bits != () {
+        if r.answer_bits == 32 { ANSWER_MASK = 0xFFFFFFFF; }
+        else if r.answer_bits != 16 {
+            throw r.name + ": answer_bits is 16 or 32, not " + r.answer_bits;
+        }
+    }
     // The row's own additions to the compared set, empty for all but
     // the one row whose output sits above the stack floor. See
     // comparable().
@@ -2151,17 +2216,21 @@ for r in rows {
 
         probes += 1;
         let d = diff_state(rom_fx, our_fx);
-        // THE ANSWER IS COMPARED AS A WORD, because that is the width
-        // the ROM's callers test: $17CB8's result reaches `tst.w` and
-        // the high half of D0 is whatever the routine last left there.
-        // Comparing the long would report a difference in bits no
-        // caller reads.
+        // THE ANSWER IS COMPARED AS A WORD BY DEFAULT, because that is
+        // the width most of the ROM's callers test: $17CB8's result
+        // reaches `tst.w` and the high half of D0 is whatever the
+        // routine last left there. Comparing the long there would report
+        // a difference in bits no caller reads.
+        //
+        // A ROW WHOSE CALLER READS THE LONG SAYS answer_bits: 32, and
+        // $1CC62 is why the choice is per row rather than fixed either
+        // way. Both widths are wrong somewhere.
         let ans_bad = WANT_ANSWER &&
-                      (rom_d0 & 0xFFFF) != (our_d0 & 0xFFFF);
+                      (rom_d0 & ANSWER_MASK) != (our_d0 & ANSWER_MASK);
         if d.len() != 0 || ans_bad {
             let why = if ans_bad {
-                ", answer $" + (rom_d0 & 0xFFFF).to_hex() + " against $" +
-                (our_d0 & 0xFFFF).to_hex()
+                ", answer $" + (rom_d0 & ANSWER_MASK).to_hex() + " against $" +
+                (our_d0 & ANSWER_MASK).to_hex()
             } else {
                 ""
             };

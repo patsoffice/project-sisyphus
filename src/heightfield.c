@@ -729,3 +729,86 @@ void sis_query_point(const struct sis_rec_head *rec)
     if (sis_tile_x != was_x || sis_tile_y != was_y)
         sis_refill_grid();
 }
+
+/* $1CC62, tagged for tools/audit.py (FUN_0001cc62).
+ *
+ * The ground under the published point, as a 16.16 height.
+ *
+ * This is what the whole file is FOR, and the last of the chain: the
+ * query point publishes, the quantize splits the point into a tile, a
+ * sub-tile offset and a diagonal half, the walker fills the grid with
+ * sixteen corner heights, and this interpolates one height out of them.
+ * Its answer goes straight into a record's `ground`, which is a
+ * union sis_fixed, and the shape of the return is that union: the whole
+ * part in the high word and the slope contribution below it.
+ *
+ * ONE ARGUMENT, AND ONLY ITS LOW BYTE. $1CC66 reads `(0x23,SP)`, which
+ * is the fourth byte of the argument long, and $1CC8E tests it with
+ * `tst.b`. A caller passing $100 would NOT get a rebuild. Both callers
+ * in the ROM pass a literal, so nothing exercises the difference, but
+ * the C has to say which it is rather than test the long.
+ *
+ * THE FOUR CELLS ARE THE ROM'S OWN FOUR POINTERS. $1CC7C-$1CC8A loads
+ * A1 with the grid base and then takes D2, D3, D4 and A2 at +0, +8,
+ * +16 and +24, which is four words each. They are named by byte offset
+ * here for the same reason: this routine does not care which tile of
+ * the 2x2 neighborhood each one is, only which corner words to
+ * subtract, and the walker writes them in the order 0, 2, 1, 3 anyway.
+ *
+ * WHICH CORNERS DEPENDS ON THE DIAGONAL HALF, and that is the whole
+ * branch at $1CC98. sis_slope is the quantize's answer to `sub_y below
+ * sub_x`, splitting the tile along its diagonal, and each half wants a
+ * different pair of gradients because a different pair of corners
+ * bounds it.
+ *
+ * THE TWO GRADIENTS ARE WRITTEN OUT, not just used: $4006A4 and $4006A6
+ * are cells, and $25DF6 and $28468 read them. So they are an effect of
+ * this routine and not locals, which is also what gives its oracle row
+ * something to compare besides the answer.
+ *
+ * THE SHIFTS GO THROUGH asl_l BECAUSE THE VALUES CAN BE NEGATIVE, which
+ * C makes undefined to shift left and the 68010's `asl.l` simply
+ * shifts. Casting to uint32_t is the portable spelling of that
+ * instruction and compiles to it.
+ *
+ * WHERE THE SIGNEDNESS ACTUALLY SHOWS is worth writing down, because it
+ * is not where it looks. The corner height's `<< 16` cannot tell signed
+ * from unsigned at all: the shift discards every bit above 15, so both
+ * spellings give the same long, and the ROM's own `ext.l` at $1CCD6 is
+ * dead for the same reason. What does depend on it is the GRADIENT
+ * SUM - `muls.w` against an unsigned multiply, and the sum's full
+ * 32-bit width against a word - and the host vectors V and W are the
+ * two that fail when either is wrong. A comment here once claimed the
+ * corner cast was what held this together; the teeth test said
+ * otherwise.
+ */
+uint32_t sis_ground(int32_t rebuild)
+{
+    const int16_t *c0 = sis_heightgrid;       /* $401C28, A1 and D2 */
+    const int16_t *c1 = sis_heightgrid + 4;   /* $401C30, D3 */
+    const int16_t *c2 = sis_heightgrid + 8;   /* $401C38, D4 */
+    const int16_t *c3 = sis_heightgrid + 12;  /* $401C40, A2 */
+    int32_t slopes;
+
+    if ((uint8_t)(uint32_t)rebuild)
+        sis_refill_grid();
+
+    if (sis_slope != 0) {           /* $1CCA0 */
+        sis_gdelta_0 = (int16_t)(c1[3] - c0[2]);
+        sis_gdelta_1 = (int16_t)(c0[2] - c3[1]);
+    } else {                        /* $1CCBC */
+        sis_gdelta_0 = (int16_t)(c2[0] - c3[1]);
+        sis_gdelta_1 = (int16_t)(c1[3] - c2[0]);
+    }
+
+    /* $1CCDE-$1CCF0: each gradient against its own axis, summed as
+     * longs. muls.w rather than a 32-bit multiply, which is what the
+     * two words are: see cpuops.h. */
+    slopes = muls_w(sis_gdelta_1, (int16_t)sis_sub_y) +
+             muls_w(sis_gdelta_0, (int16_t)sis_sub_x);
+
+    /* $1CCD2-$1CCF6: the corner height into the high word, the summed
+     * gradients thirteen bits up, added as longs. Thirteen and not
+     * sixteen because a sub-tile offset is three bits. */
+    return asl_l((uint32_t)(int32_t)c3[1], 16) + asl_l((uint32_t)slopes, 13);
+}

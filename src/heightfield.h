@@ -20,4 +20,10 @@ void sis_quantize(void);
  * record out of cells and writes sis_heightgrid. */
 void sis_refill_grid(void);
 
+/* $1CC62. One argument, and only its LOW BYTE decides: $1CC66 reads
+ * `(0x23,SP)` and $1CC8E tests it with `tst.b`. The answer is a
+ * union sis_fixed's worth of height, which is why callers store it
+ * into `ground.all`. */
+uint32_t sis_ground(int32_t rebuild);
+
 #endif /* SIS_HEIGHTFIELD_H */

@@ -159,6 +159,13 @@ let rows = [
         "name": "1CABA", "at": 0x1CABA, "shim": "rom3_1caba",
         "from": 370,
     },
+    // $1CC62 HAS NO ROW HERE, and briefly did. ab_cycles reaches it on
+    // 12 of 12 calls and reads 593 against 419, while a planted row read
+    // 601 against 435: the same 0.72x from both, because the routine is
+    // 52 instructions with one branch and its cost does not depend on
+    // the data. This file exists for routines ab_cycles CANNOT reach,
+    // so a second measurement of an already-measured routine only adds
+    // runtime and another row for the early-return audit to carry.
     #{
         // The level 5 record walk. Level 5 runs frames 9020 to 13310,
         // measured off the level word, and the first call after a 9040

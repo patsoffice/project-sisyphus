@@ -3135,6 +3135,13 @@ CELL_VARS = {
     # The map's note records that the cell was modeled as a byte and
     # that the ports were right only by spelling the width at each use.
     "sis_slope": ("u16",),
+    # The two ground gradients $1CC62 folds out of the height grid, one
+    # per axis. SIGNED, and twice over: each is a `sub.w` of two corner
+    # heights, so either sign is reachable, and $1CCE0 and $1CCEA read
+    # them back with `muls.w`, which is the SIGNED multiply. A u16 here
+    # would differ from the ROM on every downhill tile.
+    "sis_gdelta_0": ("i16",),
+    "sis_gdelta_1": ("i16",),
     # The height walker's own cells. THE GRID IS THE OUTPUT and the one
     # with a shape: four corners for each tile of the 2x2 neighborhood,
     # written a corner at a time in the order 0, 2, 1, 3 because the

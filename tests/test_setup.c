@@ -63,22 +63,26 @@ static const struct sis_rec_head *last_1bab2;
 static struct sis_player_rec *last_25b40, *last_1281c;
 static int32_t last_18e6c_a, last_18e6c_b, last_1b9cc_b;
 
-/* NOW A PORT RATHER THAN A ROM CALL, and still stubbed here for the
- * same reason the ROM calls are: what sis_query_point does is checked
- * in test_heightfield.c, and this test's business is that $259B4 calls
- * it once per live slot with that slot's head. Linking the real one
- * would drag in its two ROM callees and make a failure in either of
- * them read as a failure here. */
+/* NOW PORTS RATHER THAN ROM CALLS, and still stubbed here for the same
+ * reason the ROM calls are: what sis_query_point and sis_ground do is
+ * checked in test_heightfield.c, and this test's business is that
+ * $259B4 calls each once per live slot with the right argument. Linking
+ * the real ones would drag in their callees and make a failure in any
+ * of them read as a failure here. */
 void sis_query_point(const struct sis_rec_head *rec)
 {
     n_1bab2++;
     last_1bab2 = rec;
 }
 
-uint32_t sis_rom_1cc62(int32_t a)
+uint32_t sis_ground(int32_t rebuild)
 {
     n_1cc62++;
-    check(a == 0, "1cc62 takes the ROM's 0");
+    /* $25A50 is `clr.l -(SP)`, so the flag is zero and the slot setup
+     * does NOT rebuild the grid: sis_query_point above has already done
+     * it if the tile moved, and $259B4 forces that by poking $FFFF into
+     * both tile cells first. A 1 here would be a second walk. */
+    check(rebuild == 0, "1cc62 takes the ROM's 0");
     return GROUND_ANSWER;
 }
 
