@@ -1946,6 +1946,37 @@ let rows = [
         // 943 is $262B2's and $2637A's frame, and for the same reason:
         // a breakpoint on $25C32, the `jsr $2591A` inside the sub-op-4
         // arm, first stops in frame 944.
+        // $2591A, the per-slot respawn that $25BAE's sub-op 4 arm runs.
+        // BRANCHLESS AND SO ALWAYS DENSE: forty-two instructions with no
+        // conditional branch, so every call writes all twelve record
+        // fields and both tile cells, and there is no arm for a probe to
+        // miss. What it cannot do is vary, which is why the host groups
+        // carry the arithmetic and this carries the composition.
+        //
+        // 943 IS $262B2'S AND $25BAE'S FRAME, for the reason $25BAE's row
+        // gives: the `jsr $2591A` first stops in frame 944, and the
+        // search this calls first is what frame 943 was chosen for.
+        "name": "2591A",
+        "at": 0x2591A,
+        "port": "sis_rsetup",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 943,
+        // ONE PROBE IS ALL THERE IS, measured rather than chosen: asking
+        // for six still reports one, so the window holds a single call.
+        // A placement happens once, and in attract it is once in the
+        // whole run - a breakpoint on $2591A stops at frame 603 and not
+        // again for three thousand frames.
+        //
+        // THIN BUT NOT VACUOUS, and the teeth say so: reading
+        // sis_respawn_y into pos_x fails this row. The host groups are
+        // where the arithmetic is checked; this is here because it is the
+        // only place the two ROM callees and the real sis_quantize run
+        // under the port rather than beside a stub.
+        "probes": 1,
+        "density": "one placement in the window; it writes all of it",
+    },
+    #{
         "name": "25BAE",
         "at": 0x25BAE,
         "port": "sis_rspawn",

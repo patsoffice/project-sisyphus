@@ -127,6 +127,37 @@ let rows = [
         "arm": [[0x400397, 0x01], [0x400030, 0x03]],
     },
     #{
+        // $2591A, the per-slot respawn. COSTED HERE AND NOT BY ab_cycles
+        // for a reason neither $1BB50's nor $259B4's gives: it is not
+        // level-gated and its caller is not substituted, it is simply
+        // RARE. A placement happens once, so a breakpoint on it stops at
+        // frame 603 in attract and not again for three thousand frames,
+        // and ab_cycles wants twelve paired calls.
+        //
+        // NO ARM NEEDED, because the routine is branchless: forty-two
+        // instructions with no conditional branch, so there is no state
+        // that makes it do more or less work and nothing for an arm to
+        // switch on. That is also why one planted call is a fair
+        // measurement of it rather than of a prologue - the whole body
+        // runs whatever the machine holds.
+        //
+        // ITS TWO ROM CALLS RUN IN BOTH LEGS. $262B2 and $13966 are
+        // Atari's in the substituted image too, so what this compares is
+        // our forty-two instructions against Atari's, plus the same two
+        // subroutines on each side.
+        //
+        // 0.95x, ROM 39,615 AGAINST 37,689, AND READ IT AS A WHOLE-CALL
+        // FIGURE. Forty-two instructions cannot account for 39,615
+        // cycles: almost all of it is the seven callees, two of them
+        // Atari's on both sides and four of them already ours. So this
+        // row's job is to catch a REGRESSION in the placement itself
+        // against a large fixed background, not to report the body's own
+        // ratio. A rewrite of these forty-two instructions that doubled
+        // their cost would move this figure by about a percent.
+        "name": "2591A", "at": 0x2591A, "shim": "rom3_2591a",
+        "from": 370, "args": [0x400018],
+    },
+    #{
         // $1BB50, the quantize. COSTED HERE AND NOT BY ab_cycles
         // because its caller $1BAB2 is substituted: in ROM3 that caller
         // reaches sis_quantize as a C call inside one file and never

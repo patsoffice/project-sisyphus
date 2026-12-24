@@ -3111,7 +3111,7 @@ TYPE_TAG_MAX = 0xFF
 # assigned it, in the host's own order, and `SIS_BE` is gone from the
 # declarations below along with the image they were overlaid on.
 #
-#   ("u16",)/("u32",)   a scalar, as an LVALUE
+#   ("u8",)/("u16",)/("u32",)   a scalar, as an LVALUE
 #   ("i16",)            a SIGNED scalar, for a cell the ROM reads with
 #                       arithmetic instructions: $1BB50 takes sis_pub_x
 #                       apart with `asr`, not `lsr`, and the coordinate
@@ -3142,6 +3142,23 @@ CELL_VARS = {
     "sis_level": ("u16",),
     "sis_tile_x": ("u16",),
     "sis_tile_y": ("u16",),
+    # THE THREE CELLS $262B2 ANSWERS AND $2591A READS BACK. Longs for the
+    # first two from the instructions on both sides: $262C2 and $2635A
+    # write with `move.l`, and $25928 and $25936 read with `move.l` and
+    # then `asl.l #16` into a slot's pos_x. A word cell would have been
+    # loaded with `move.w` and sign-extended.
+    #
+    # UNSIGNED IS THE RECORDED CHOICE AND NOT A FORCED ONE, the same way
+    # sis_h97e's is. Nothing on either side does arithmetic a sign would
+    # change: a 16-bit left shift is blind to it, and the value is a tile
+    # index times 8 plus 4, so it is non-negative by construction. A
+    # writer that sign-extended, or a reader that compared it against
+    # zero, would be the evidence to flip these; there is none today.
+    "sis_respawn_x": ("u32",),
+    "sis_respawn_y": ("u32",),
+    # One byte, and $262CE's `move.b #$FF` sentinel is why it is unsigned:
+    # $262DA tests it against $FF rather than against -1.
+    "sis_respawn_attr": ("u8",),
     "sis_lvlrec": ("ptr", "struct sis_level_header"),
     "sis_pub_x": ("i16",),
     "sis_pub_y": ("i16",),
@@ -3226,9 +3243,9 @@ def cell_var_decl(cell, spec):
     """
     kind = spec[0]
     up = cell.upper()
-    if kind in ("u16", "u32"):
+    if kind in ("u8", "u16", "u32"):
         return f"uint{kind[1:]}_t {cell}"
-    if kind in ("i16", "i32"):
+    if kind in ("i8", "i16", "i32"):
         return f"int{kind[1:]}_t {cell}"
     if kind == "ptr":
         return f"{spec[1]} *{cell}"

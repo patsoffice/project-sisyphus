@@ -78,6 +78,33 @@ static inline void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
                void (*)(struct sis_player_rec *, int32_t))(rec, notslot);
 }
 
+/* $25922 and $259A6, both `move.l A2,-(SP)` then `jsr`: ONE argument
+ * each, the record, and neither answer is read. $2591A's own epilogue is
+ * the cross-check this file asks for - `lea (0x1c,SP),SP` pops 28, and
+ * its seven pushes are one long apiece except $1B9CC's two, so any other
+ * arity here breaks that sum.
+ *
+ * $262B2 IS THE SEARCH AND $2591A READS ITS ANSWER THROUGH THE MAP, not
+ * through a return value: it writes sis_respawn_x, sis_respawn_y and
+ * sis_respawn_attr, and the next three statements in sis_rsetup read
+ * them back. That is why a void shim is the whole interface here, and
+ * why a host test can stand one in: the stub writes the three cells and
+ * the port cannot tell the difference. oracle_effects.rhai reserves
+ * sis_rfind for it.
+ *
+ * $13966 IS THE REQUESTER and is called last, after everything this
+ * routine sets. It reads sis_level and gates on 4, so it is a
+ * level-dependent tail rather than part of the placement. */
+static inline void sis_rom_262b2(struct sis_player_rec *rec)
+{
+    SIS_ROM_FN(0x262B2u, void (*)(struct sis_player_rec *))(rec);
+}
+
+static inline void sis_rom_13966(struct sis_player_rec *rec)
+{
+    SIS_ROM_FN(0x13966u, void (*)(struct sis_player_rec *))(rec);
+}
+
 
 #else /* !__m68k__ */
 
@@ -91,6 +118,8 @@ static inline void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
 void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
+void sis_rom_262b2(struct sis_player_rec *rec);
+void sis_rom_13966(struct sis_player_rec *rec);
 
 #endif /* __m68k__ */
 

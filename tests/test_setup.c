@@ -189,6 +189,42 @@ void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
     last_264aa_notslot = notslot;
 }
 
+/* $2591A'S TWO ROM CALLS. The search stub ACTS as well as records, and
+ * that is deliberate: $262B2 answers through sis_respawn_x,
+ * sis_respawn_y and sis_respawn_attr rather than through a return value,
+ * so a stub that only counted would leave the port reading whatever the
+ * last test left in those cells and the position check would pass
+ * against a stale number.
+ *
+ * EACH ALSO RECORDS WHAT IT SAW, which is how group N checks the ORDER
+ * without a trace. The search runs first, so it must see the record's
+ * OLD position; the requester runs last, so it must see every field this
+ * routine sets. Those two observations pin the first and last of the
+ * seven calls, and nothing else in the group can. */
+static int n_262b2, n_13966;
+static uint32_t b262_saw_pos_x;
+static uint32_t r13966_saw_ground, r13966_saw_pos_x;
+static uint8_t r13966_saw_cls, r13966_saw_attr;
+
+void sis_rom_262b2(struct sis_player_rec *rec)
+{
+    n_262b2++;
+    b262_saw_pos_x = rec->pos_x.all;
+
+    sis_respawn_x = 300u;
+    sis_respawn_y = 164u;
+    sis_respawn_attr = 0x5Au;
+}
+
+void sis_rom_13966(struct sis_player_rec *rec)
+{
+    n_13966++;
+    r13966_saw_ground = rec->ground.all;
+    r13966_saw_pos_x = rec->pos_x.all;
+    r13966_saw_cls = rec->cls;
+    r13966_saw_attr = rec->spawn_attr;
+}
+
 /* $1B12A'S STUB IS GONE, and with it the two counters group A used to
  * read. The stub wrote a cube from numbers a vector set, which let group
  * I steer the insertion scan without a box; the port derives the box
@@ -1454,6 +1490,131 @@ static void group_m_mob_box(void)
           "M19 with the height overridden flat");
 }
 
+/* $2591A, the per-slot respawn. BRANCHLESS, so there is nothing to steer
+ * and the group's whole job is the twelve fields, the two sentinels and
+ * the ORDER of the seven calls.
+ *
+ * WHAT RUNS FOR REAL HERE: sis_rose_seed and sis_screen_track, both in
+ * this binary. sis_query_point and sis_ground are the stubs above, and
+ * the two ROM calls are the stubs beside them. That mix is what makes N3
+ * possible: the real tracker shifts the trail AFTER this routine clears
+ * it, which no single-routine reading would predict. */
+static void group_n_respawn_slot(void)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+
+    reset(1, 1);
+    n_262b2 = 0;
+    n_13966 = 0;
+    n_1bab2 = 0;
+    n_1cc62 = 0;
+
+    /* The tracker's inputs, staged as group L stages them, so the
+     * projection below is arithmetic and not an observation. */
+    sis_pub_x = 100;
+    sis_pub_y = 300;
+    sis_h97e = 7;
+
+    /* THE CACHE STARTS VALID so that $FFFF afterwards means something.
+     * reset() leaves both at zero, which $FFFF would differ from anyway;
+     * staging them says so rather than relying on it. */
+    sis_tile_x = 0x1234;
+    sis_tile_y = 0x5678;
+
+    /* Everything the routine overwrites, set to something it is not. */
+    r->status = 1;
+    r->vel_x.all = 0x11111111u;
+    r->vel_y.all = 0x22222222u;
+    r->unk_08.all = 0x33333333u;
+    r->pos_x.all = 0xDEADBEEFu;
+    r->pos_y.all = 0xFEEDFACEu;
+    r->ground.all = 0;
+    r->spawn_attr = 0;
+    r->drag = 0x77;
+    r->support_state = 0x88;
+    r->cls = 0x99;
+    r->trail[0].all = 0xAAAAAAAAu;
+    r->trail[1].all = 0xBBBBBBBBu;
+    r->trail[2].all = 0xCCCCCCCCu;
+    r->rose_phase = 7;
+
+    sis_rsetup(r);
+
+    /* N1: THE POSITION, from the two cells the search answered with.
+     * $25928 reads the long and $25930 shifts it left sixteen, so 300
+     * becomes $012C0000 and not $0000012C: the cell is the whole part and
+     * the fraction below it is zero. */
+    check(r->pos_x.all == 0x012C0000u, "N1 pos_x is respawn_x in the high half");
+    check(r->pos_y.all == 0x00A40000u, "N1 and pos_y is respawn_y");
+    check(r->spawn_attr == 0x5Au, "N1 the attribute came across");
+    check(r->ground.all == GROUND_ANSWER, "N1 ground takes 1cc62's answer");
+
+    /* N2: THE CLEARS. Five longs and three bytes, and the three bytes are
+     * separate instructions at $2597C, $25980 and $25984 rather than one
+     * wider store, which is why each is named. */
+    check(r->vel_x.all == 0 && r->vel_y.all == 0,
+          "N2 both velocities are cleared");
+    check(r->unk_08.all == 0, "N2 and the long beside them");
+    check(r->drag == 0 && r->support_state == 0 && r->cls == 0,
+          "N2 drag, support and class are cleared");
+
+    /* N3: THE TRAIL ENDS UP SHIFTED, NOT CLEARED, and this is the one
+     * assertion here that no reading of $2591A alone produces. The
+     * routine clears trail[1] and trail[2] at $2598A and $2598E, leaving
+     * trail[0]; then sis_screen_track runs and copies trail[2] from
+     * trail[1] and trail[1] from trail[0] before storing the new point.
+     * So the zero written at +$22 lands at +$26, and +$22 comes away
+     * holding the position the record arrived with.
+     *
+     * NAME THE EDIT THAT MAKES IT FAIL: move the two clears after the
+     * sis_screen_track call and trail[1] reads 0 instead of $AAAAAAAA. */
+    check(r->trail[1].all == 0xAAAAAAAAu,
+          "N3 trail[1] holds the old trail[0], shifted down after the clear");
+    check(r->trail[2].all == 0, "N3 and trail[2] holds the cleared trail[1]");
+
+    /* N4: THE NEW POINT, by group L's arithmetic with this routine's own
+     * ground. GROUND_ANSWER's high word is 16, the class is zero because
+     * $25984 cleared it before the tracker ran, so the column is
+     * 300 - 100 + $88 and the row is 7 + 16 + $54 - (100 + 300) / 2. */
+    check(r->trail[0].w.col == 336, "N4 the tracked column");
+    check(r->trail[0].w.row == -93, "N4 and the tracked row");
+
+    /* N5: THE ROSE WAS RESEEDED, phase and first entry. sis_rose_seed is
+     * real here, and group G is what checks it properly; this only has to
+     * say that $25994's call happened. */
+    check(r->rose_phase == 0, "N5 the rose phase was reset");
+    check(r->rose[0][0] == 4096 && r->rose[2][0] == 0,
+          "N5 and the rose was seeded");
+
+    /* N6: THE TILE CACHE IS STILL INVALID. $25946 and $2594C poke $FFFF
+     * into both, and nothing afterwards refills them: group L's L2 is
+     * where the zero flag is shown to leave them alone, and the real
+     * refill would come from sis_quantize inside the query, which is
+     * stubbed. So this checks the poke, not the refill. */
+    check(sis_tile_x == 0xFFFF && sis_tile_y == 0xFFFF,
+          "N6 both tile cells were invalidated");
+
+    /* N7: THE CALL COUNTS AND THE ORDER. Two queries because
+     * sis_screen_track makes one of its own on top of $25954's; one
+     * ground; one search; one requester. */
+    check(n_262b2 == 1 && n_13966 == 1,
+          "N7 the search and the requester ran once each");
+    check(n_1bab2 == 2, "N7 the point was published twice, once by the tracker");
+    check(n_1cc62 == 1, "N7 and the ground was queried once");
+
+    /* THE SEARCH RAN FIRST: it saw the position the record came in with,
+     * so $25922 precedes $25932. Reversing those two makes this read
+     * $012C0000. */
+    check(b262_saw_pos_x == 0xDEADBEEFu,
+          "N7 the search saw the old position, so it ran before the store");
+
+    /* AND THE REQUESTER RAN LAST, seeing all four of these set. */
+    check(r13966_saw_pos_x == 0x012C0000u
+              && r13966_saw_ground == GROUND_ANSWER
+              && r13966_saw_cls == 0 && r13966_saw_attr == 0x5Au,
+          "N7 the requester saw the finished record");
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -1469,6 +1630,7 @@ int main(void)
     group_k_sort_pass();
     group_l_screen_track();
     group_m_mob_box();
+    group_n_respawn_slot();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

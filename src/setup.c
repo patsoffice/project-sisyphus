@@ -115,6 +115,77 @@ void sis_rose_seed(struct sis_player_rec *rec)
     }
 }
 
+/* $2591A, tagged for tools/audit.py (FUN_0002591a).
+ *
+ * Put one slot back on the board at its respawn point. $25BAE's sub-op 4
+ * arm calls it, once per placement, and it is branchless: forty-two
+ * instructions straight through, so every call writes all of it.
+ *
+ * SEVEN CALLS AND THE ORDER IS THE ROUTINE. Four of them are ours now and
+ * two are still the ROM's, but what makes this more than a list of stores
+ * is that three of the writes feed a later call:
+ *
+ *   sis_rom_262b2   the search, answering through the three map cells
+ *   pos_x, pos_y    read back from two of them
+ *   tile cache      invalidated so the query below cannot reuse it
+ *   sis_query_point publishes the new position
+ *   sis_ground      answers from what that published
+ *   ...the clears...
+ *   sis_rose_seed   the surface frame, from scratch
+ *   sis_screen_track the scroll, from the new position
+ *   sis_rom_13966   the requester, last
+ *
+ * Moving the tile invalidation after the query, or the position stores
+ * after either, changes what sis_ground answers. The clears in the middle
+ * are independent of all of it and sit where the ROM puts them.
+ *
+ * A LONG LOAD AND ONE LONG STORE, not a word pair. $25928 is `move.l`,
+ * $2592E/$25930 shift left sixteen with `asl.l`, and $25932 stores the
+ * whole long: writing this as `pos_x.w.whole = ...` with a separate
+ * `frac = 0` would be two stores where the ROM makes one, and would say
+ * the cell is a word when the instruction says it is a long.
+ *
+ * $FFFF IN BOTH TILE CELLS, y first. `moveq #-1,D0` then two `move.w`,
+ * which is a sentinel and not a coordinate: sis_quantize overwrites both
+ * from the published point, so this only has to be a value that cannot
+ * be mistaken for a real tile.
+ *
+ * TRAIL[1] AND TRAIL[2], LEAVING TRAIL[0]. The two longs at +$22 and +$26
+ * are the older two of the three screen positions players.h declares, so
+ * clearing them drops the history without disturbing where the record
+ * currently is. $25AA4 and $25AA8 do the same pair in the level-wide
+ * sibling below, which is what established the reading. */
+void sis_rsetup(struct sis_player_rec *rec)
+{
+    sis_rom_262b2(rec);
+
+    rec->pos_x.all = sis_respawn_x << 16;
+    rec->pos_y.all = sis_respawn_y << 16;
+
+    sis_tile_y = 0xFFFFu;
+    sis_tile_x = 0xFFFFu;
+
+    sis_query_point(rec);
+    rec->ground.all = sis_ground(0);
+
+    rec->spawn_attr = sis_respawn_attr;
+
+    rec->unk_08.all = 0;
+    rec->vel_y.all = 0;
+    rec->vel_x.all = 0;
+
+    rec->drag = 0;
+    rec->support_state = 0;
+    rec->cls = 0;
+
+    rec->trail[2].all = 0;
+    rec->trail[1].all = 0;
+
+    sis_rose_seed(rec);
+    sis_screen_track(rec, 0);
+    sis_rom_13966(rec);
+}
+
 /* $259B4, tagged for tools/audit.py (FUN_000259b4). The tag goes on the
  * function and not in the file header: audit attributes one to the next
  * declaration below it, so a header tag would claim whatever came

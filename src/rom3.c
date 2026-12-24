@@ -151,6 +151,17 @@ rom3_1c014(struct sis_player_rec *rec)
     sis_orient(rec);
 }
 
+/* $2591A: a record pointer at $4(SP), nothing returned. ONE call site,
+ * $25C34 in $25BAE's sub-op 4 arm, and it is entirely Atari's - nothing
+ * we own calls this, so every entry comes through here. */
+void rom3_2591a(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_2591a(struct sis_player_rec *rec)
+{
+    sis_rsetup(rec);
+}
+
 /* $1B9CC: a record pointer at $4(SP) and a long at $8(SP) that the
  * routine reads as a byte. Six call sites, five of them Atari's, plus
  * one `movea.l #$1b9cc,A3` at $253F4 that substitute.py cannot rewrite:

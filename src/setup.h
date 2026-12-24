@@ -22,4 +22,10 @@ void sis_setup(void);
 struct sis_player_rec;
 void sis_rose_seed(struct sis_player_rec *rec);
 
+/* ONE ARGUMENT TOO, from $2591C's `movea.l (0x8,SP),A2` past the pushed
+ * A2. The five cells it works through - sis_respawn_x, sis_respawn_y,
+ * sis_respawn_attr, sis_tile_x and sis_tile_y - are absolutes in the
+ * body, so they are variables here and not parameters. */
+void sis_rsetup(struct sis_player_rec *rec);
+
 #endif /* SISYPHUS_SETUP_H */

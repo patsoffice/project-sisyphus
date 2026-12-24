@@ -949,6 +949,16 @@ fn routines(AT, LEN) {
         // substitution. The same trap as $1A80A's `sis_boxover`.
         "name": "1B9CC",
         "control": 0x1B9CC,
+        // WATCHED AT THE PORT, WHICH IS WHAT THE WARMUP BELOW WAS DOING
+        // THE HARD WAY. Moving the window past one invisible call only
+        // works until the next caller is substituted: $2591A went in and
+        // it calls this at frame 603, three frames inside a window that
+        // starts at 600, and the row went to 12 of 60 differing - the
+        // same off-by-one, just later in the sequence. Watching
+        // sis_screen_track makes every caller visible on both sides,
+        // Atari's through the entry patch and ours as a C call, so no
+        // future substitution can move the pairing again.
+        "watch": "sis_screen_track",
         "port": "sis_screen_track",
         "nargs": 2,
         "inputs": [],
