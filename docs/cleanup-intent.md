@@ -8,7 +8,16 @@ differential gates measure, and READABLE as its source, which nothing
 measures and which therefore decays unless somebody insists. Ghidra's
 output is a starting point, not a destination, and the artifacts it
 leaves behind do not merely look bad. They hide bugs. Section 9 below
-is a bug that hid in one of them for ten call sites.
+is a bug that hid in one of them for ten call sites; section 10 is a
+cell with two different homes on a host build and one on the board, so
+a port and a test can agree on the cartridge and disagree off it; and
+section 11 is three field types that were wrong while 167 compile-time
+asserts said nothing, because none of them can see a wrong width.
+
+Sections 1 to 9 were written about artifacts to remove. Sections 10 to
+13 go deeper: they are about the ADDRESS-SHAPED VIEW ITSELF, which
+survived the removal of `mem` and is what still separates this code
+from the C it came from.
 
 This doc is the standing intent, so a later session does not have to
 rediscover it or ask for it again.
@@ -102,6 +111,103 @@ union sis_fixed {
 } SIS_BE_STRUCT;
 ```
 
+### 10. `SIS_AT`, and the host image behind it
+
+Section 2 dropped the `mem` parameter and routed every reach through
+`SIS_AT`. That was the right first step and it is not the destination.
+`SIS_AT(a)` is a cast of an integer constant on the board and
+`sis_host_image + (a)` on a host, so a port that uses it is still
+reaching memory BY ADDRESS. Atari's routines did not. `$259B4`'s second
+instruction is `movea.l #$400018,A2` because `sis_slots` was a variable
+the linker placed, not because anything handed it a base.
+
+The target is a real C variable in both builds: an absolute symbol from
+`build/memmap.ld` on the cartridge, where `sis_slots = 0x400018` already
+puts it at the hardware address, and an ordinary object on a host. Then
+`sis_slots[s].h.status = 1` is the source, `SIS_AT` is gone from ports
+entirely, and only hardware registers and ROM tables keep an
+address-shaped view.
+
+**THIS IS ALSO A LIVE BUG AND NOT ONLY AN AESTHETIC.** `build/memmap.h`
+declares a RAM cell as `extern uint8_t sis_slots[452]` and
+`build/memmap.c` DEFINES that object for host builds, while `SIS_AT` on
+the same host yields `sis_host_image + 0x400018`. The two spellings are
+the same bytes on the board and TWO DIFFERENT PLACES on a host, so a
+port writing one and a test reading the other agree on the cartridge and
+silently disagree off it. That is why the byte spelling has almost no
+users: using it on a host writes somewhere nothing reads.
+
+**AND IT IS WHY BYTE ORDER APPEARS AT ALL.** `SIS_BE` and
+`SIS_BE_STRUCT` exist because a host overlays types on a big-endian byte
+image. They are harness machinery, not program semantics: Atari wrote
+`short nslots;` and the 68010 made it big-endian. Real variables on a
+host hold whatever a test assigned them, in the host's own order, and
+the annotation has nothing left to do. Byte order and the image are one
+problem, not two.
+
+A cell cannot cross over alone, which is the thing to know before
+starting: a variable and an `at_u16(SIS_x_ADDR)` are different storage
+on a host, so every reader moves in one commit. For `sis_nslots` that is
+~15 call sites, SEVEN wiring-table fields that pass its address, and ~12
+fixtures that stage it.
+
+### 11. Wide fields for byte-sized cells
+
+Section 3 is about byte arrays standing in for wide fields. The inverse
+is equally wrong and much better hidden. `$25AF4` is
+`move.b #0x9,(0x6c,A2)`, a BYTE store, so `uint16_t unk_6C` forced the
+port to reach past its own type to write what the ROM writes.
+
+Width comes from the accessing instruction, every time. A lone `char`
+before a word-aligned field is a byte plus the pad the compiler
+inserted, and naming it `pad_` says so where a second `unk_` would
+invite somebody to use it. A run of bytes the ROM clears as two aligned
+longs, leaving the rest alone, is two long FIELDS: a compiler clearing a
+twelve-byte array clears twelve bytes, and `$25AA4`/`$25AA8` clear
+eight.
+
+**`offsetof` AND `sizeof` ASSERTS CANNOT CATCH THIS.** `records.h`
+carries 167 `SIS_CT_ASSERT`s. Retyping `unk_6C` and `unk_D0` from words
+to bytes and `unk_22` from a twelve-byte blob to two longs fired NOT ONE
+of them, because the struct's total size and every following offset
+stayed identical. Those asserts catch a reordered field and are blind to
+a wrong width, which is the error that costs. Read them as what they
+are, and do not take their number for coverage.
+
+### 12. A byte-order helper left in a port
+
+`wr_be32` or `rd_be16` surviving in a routine marks a field the map has
+not named. Everywhere a field exists, plain assignment is correct and
+the declaration carries the order. So the helper is not a style
+question: it is a pointer at the exact bytes still untyped. In a fully
+recovered routine there are none.
+
+### 13. Fixtures that stage an image
+
+The rule for ports applies to their tests. A fixture should ASSIGN
+VARIABLES, not write bytes into an image at addresses it chose.
+
+`memset` is the tell. Clearing a record by length invites the length to
+be wrong, by a record and a half or by stopping short, and either reads
+back as a cleared slot. A `static const struct sis_player_rec blank` is
+zero without anybody clearing it, and `rec = blank` is one typed store
+the compiler sizes.
+
+An invented address is worse than a wasted line, because a fixture that
+picks its own base can contradict the memory map and pass. `test_setup.c`
+staged FOUR slot records at `$100` and asserted on all four; the real
+cell holds TWO, and `$4001DC` is `sis_olist`, so slots 2 and 3 were
+assertions about the object list. Nothing could tell, because at `$100`
+there was room for as many as the fixture cared to write. The same
+fixture asserted a tile pair at `$604` and `$606` while the routine
+published to `$400696` and `$400698`, so the marker it guarded was never
+overwritten and the check could not see the republish it stood for.
+
+A staged value chosen to make existing expectations hold is the same
+fault in a smaller place. `$40097E` was staged at `$200` because a
+retired `scroll_ref` field had carried `$200`, which is a number this
+project invented; the ROM reads that cell live.
+
 ## The measurements that settle the type question
 
 The objection to real types is always that they cost something. They do
@@ -179,6 +285,23 @@ Two tooling notes that go with it:
   `reference/marble-love`, which has since been dropped for paying too
   little to be worth the rule, but the rule outlives it and covers
   anything that lands under `reference/` next.
+- **A ROUTINE IS WRITTEN FROM THE ROM, NEVER BY EDITING THE PORT BESIDE
+  IT.** This is the rule the rest of the doc depends on, because every
+  antipattern above arrived by someone improving a transcription instead
+  of replacing it. Open Ghidra and the map, write the routine as its
+  source, and use the existing port only to find the citations somebody
+  already earned. Carrying its shape forward is how `pu[0x18]` outlived
+  the context struct that justified it, and how a fixture's invented
+  `$100` outlived the field that read it.
+- **`records.h` IS A HYPOTHESIS WITH A TYPE ATTACHED, not a reference.**
+  Of its 217 field declarations, 60 are named `unk_` or `pad_`, which is
+  28% admitted unknown; some of the named ones are wrong, and the names
+  mislead in both directions. `state_addr` was read as a game state for
+  months when `$400394` is the LEVEL, zero based. A field offset that
+  carries the instruction which proves it is evidence. A field with a
+  confident name and no citation is a guess, and it reads exactly the
+  same. Re-derive a record's fields when you rewrite a routine that
+  touches it, and do not treat the file's authority as settled.
 
 ## Outstanding
 
