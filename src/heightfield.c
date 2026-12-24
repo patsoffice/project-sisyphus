@@ -78,6 +78,27 @@
  * the oracle's stack floor, and the game's stack spills through that
  * band. See the note at STACK_LO in oracle_effects.rhai. The host test
  * is the correctness instrument and the planted row costs it.
+ *
+ * 2501 CYCLES AGAINST THE ROM'S 2305, 1.08x, from a planted call at
+ * frame 370. Two things got it there from 1.13x and both are marked
+ * where they happen: the playfield row base added to a pointer rather
+ * than to an integer, worth 80, and the step arm picked by ternary
+ * rather than by index, worth 28 more.
+ *
+ * BOTH CAME OUT OF PROFILING THE PLANTED CALL PER INSTRUCTION, which is
+ * the only way the split reads correctly. `m.step()` is one cycle, so a
+ * script can attribute every cycle to the PC that spent it; the totals
+ * agree with check-cycles-planted on both legs. What that said, and
+ * counting instructions off the listing did not, is that 78 of the
+ * original 304-cycle gap was in the FIXED prologue rather than in the
+ * four-corner walk. Both changes above are prologue work.
+ *
+ * WHAT IS STILL OUT, for whoever picks this up: the loop foot. Atari's
+ * is eight instructions at 42 cycles an iteration and ours is ten at
+ * 78, because `(A6)+` and `adda.w` are what a table of byte steps wants
+ * and GCC will not emit either from a struct walk. Its m68k backend is
+ * documented as ignoring auto-increment addressing, the cost model not
+ * accounting for it, so this is not a spelling that was missed.
  */
 __attribute__((optimize("O2"))) void sis_refill_grid(void)
 {
@@ -89,8 +110,25 @@ __attribute__((optimize("O2"))) void sis_refill_grid(void)
     /* SELECTED ONCE, from the row the query starts on. $1CAFA is above
      * the loop, so the step arm does not change as the walk moves row;
      * the shift phase inside the loop does. Two different parities of
-     * the same number, and the ROM computes them in two places. */
-    const struct sis_gridstep *step = sis_gridstep[(unsigned)row & 1u];
+     * the same number, and the ROM computes them in two places.
+     *
+     * A TERNARY BETWEEN TWO ARMS, NOT AN INDEX, worth 28 cycles. The
+     * first index of a shaped table is a scale GCC synthesizes, and it
+     * does not notice that this one is a single bit:
+     * `sis_gridstep[row & 1u]` compiled to `and`, `move`, `lsl #3`, two
+     * `add`s and an `adda.l #base` to reach a pointer 18 bytes along,
+     * which the profile costed at 66 cycles. Handing it the two
+     * link-time constants instead gets the ROM's own `btst #0` and `lea
+     * (0x12,A6),A6`, at 38 - GCC puts the even arm out of line and
+     * branches back, which is where the other half went.
+     *
+     * NOT THE SAME TRADE AS THE EXTRACT TABLE BELOW, which also selects
+     * a half by pointer. Biasing THAT one's index instead, the way
+     * $1CB2C does, was measured 432 cycles WORSE. Pointer-select wins in
+     * both places and index arithmetic loses in both, which is the one
+     * generalization the measurements support. */
+    const struct sis_gridstep *step =
+        (row & 1) ? sis_gridstep[1] : sis_gridstep[0];
     int16_t *out = sis_heightgrid;
     /* CURSORS, ADVANCED BY THE STEP, which is how $1CABA addresses the
      * walk and why it is quick. The ROM holds the reference row in A4
@@ -131,15 +169,22 @@ __attribute__((optimize("O2"))) void sis_refill_grid(void)
             const uint8_t *ext =
                 sis_pf_extract + ((row & 1) ? SIS_PF_COLS : 0);
             unsigned pair = ((unsigned)row & 0xFFu) >> 1;
-            /* Each widened on its own, from a fresh value. Folding them
-             * into one expression makes GCC load the word into a
-             * register that is already live and clear the top half with
-             * `andi.l #$FFFF`, three words where a `moveq`-then-`move`
-             * pair is two cheap ones. */
-            unsigned rbase = sis_pf_rowbase[pair];
-            unsigned off = ext[col];
+            /* THE ROW BASE IS ADDED TO A POINTER, NOT TO A NUMBER, and
+             * that is worth 80 cycles a call. Computing an integer
+             * address made GCC widen the table's word with `andi.l
+             * #$FFFF` and then add the playfield base as a long
+             * immediate; adding it to a pointer gets `movea.w
+             * (0,A4,D0),A4`, which is the ROM's own `adda.w
+             * (0,A0,D1w),A3` and sign-extends for free.
+             *
+             * SIGNED IS SAFE HERE because the cast is what reaches that
+             * instruction at all, and the two extensions agree: the
+             * level's rows bound the base at $4E + $80 x 189, which is
+             * under $8000, so no entry has its top bit set. The reach
+             * argument in the header is the same one. */
+            const uint8_t *cell = (const uint8_t *)sis_playfield +
+                                  (int16_t)sis_pf_rowbase[pair];
             unsigned sh = ext[SIS_PF_SHIFT_OFF + col];
-            uint32_t at = rbase + off - 2u;
             /* $1CB4E-$1CB56: pull this cell's TILE CODE out of the
              * tilemap, which is packed TEN BITS PER CELL rather than a
              * word apiece. The offset and shift tables are the
@@ -161,7 +206,7 @@ __attribute__((optimize("O2"))) void sis_refill_grid(void)
              * than argued from the listing - at frame 600 A3 holds
              * $A00D70, which is row 53's base $D4E plus offset $24 less
              * 2, so the arithmetic above is the machine's. */
-            uint32_t packed = rd_be32((const uint8_t *)sis_playfield + at);
+            uint32_t packed = rd_be32(cell + (ext[col] - 2));
             uint16_t code = classes[(lsr_l(packed, (uint8_t)sh) & 0x7FEu) >> 1];
 
             /* $1CBC0: a code in [$800,$1000) is a LINK, an index back
