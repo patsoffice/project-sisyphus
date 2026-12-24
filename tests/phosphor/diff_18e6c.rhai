@@ -1,8 +1,13 @@
-// diff_18e6c.rhai - ROM-vs-C differential for the $18E6C spawn-
-// record insert, ported as sis_spawnrec. Stages the byte queue
-// and the spawn table, calls the entry, then asserts the chosen
-// queue slot, the new record and the shifted queue. Throws on
-// mismatch.
+// diff_18e6c.rhai - ROM-vs-C differential for the $18E6C motion
+// object insert, ported as sis_mob_add. Stages the byte list and
+// the record table, calls the entry, then asserts the chosen list
+// slot, the new record and the shifted list. Throws on mismatch.
+//
+// THE NAMES BELOW ARE THE OLD PORT'S and are left as written: this
+// file describes a transcription that now lives in old-ports/, and
+// its sis_boxover and "spawn table" are that port's words, not this
+// one's. The rewrite's own coverage is group I of
+// tests/test_setup.c and the row in oracle_effects.rhai.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_18e6c.rhai \

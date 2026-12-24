@@ -32,7 +32,7 @@
 #include "heightfield.h"
 #include "setup.h"
 #include "sight.h"
-#include "spawn.h"
+#include "display_mob.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
  * starts here, every shim is called from outside. It is first so that
@@ -118,7 +118,7 @@ void rom3_18e6c(int32_t type, int32_t index);
 __attribute__((section(".rom3_shim"))) void
 rom3_18e6c(int32_t type, int32_t index)
 {
-    sis_spawnrec(type, index);
+    sis_mob_add(type, index);
 }
 
 /* $1281C: the shadow gate's record, at $4(SP) because this entry saves

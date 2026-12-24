@@ -2534,10 +2534,11 @@ RECORDS = [
     (
         None,
         "sis_olist",
-        "sis_obj",
+        "sis_mob",
         31,
         None,
-        "The object list: 31 handles, each carrying a kind and an index "
+        "The motion object list: 31 records, each carrying a kind and an "
+        "index "
         "in its first two bytes and twelve this port does not reach. NO "
         "TYPE TAG, because the list is not a record kind - it names the "
         "other kinds. NO POINTER TABLE, though $1F0E2 looks like one: "
@@ -3136,7 +3137,7 @@ CELL_VARS = {
     # record kind reached through the type dispatch, it is a list of
     # handles TO the kinds. The count macro comes from its RECORDS row,
     # so the extern's bound and that row's 31 are one fact.
-    "sis_olist": ("arr", "struct sis_obj", "SIS_OLIST_COUNT"),
+    "sis_olist": ("arr", "struct sis_mob", "SIS_OLIST_COUNT"),
     "sis_nslots": ("u16",),
     "sis_level": ("u16",),
     "sis_tile_x": ("u16",),
@@ -4221,7 +4222,7 @@ def emit_recmap(path):
         "",
         '#include "../src/level.h"',
         '#include "../src/players.h"',
-        '#include "../src/spawn.h"',
+        '#include "../src/display_mob.h"',
         "",
     ]
     cells = {name: (addr, length) for name, addr, length, _, _ in CELLS}

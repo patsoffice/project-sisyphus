@@ -121,7 +121,7 @@ void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
  * the address of the caller's staged record, which is how the test can
  * see the pair at all: the values never reach either callee. */
 static uint16_t i_staged;
-void sis_rom_1b12a(struct sis_obj *staged)
+void sis_rom_1b12a(struct sis_mob *staged)
 {
     n_18e6c++;
     last_18e6c_a = staged->kind;
@@ -137,7 +137,7 @@ void sis_rom_1b12a(struct sis_obj *staged)
 /* THE ORDERING COMPARISON, stubbed to 0, which means "keep scanning".
  * With an empty list the scan stops on the terminator before reaching
  * this at all; group I is where a populated list makes it matter. */
-int32_t sis_rom_1a80a(struct sis_obj *rec, struct sis_obj *staged)
+int32_t sis_rom_1a80a(struct sis_mob *rec, struct sis_mob *staged)
 {
     (void)rec;
     (void)staged;
@@ -461,7 +461,7 @@ static void group_i_spawn_queue(void)
     sis_dlist[1] = 6;
     sis_dlist[2] = 7;
     sis_dlist[3] = 0xFF;
-    sis_spawnrec(4, 9);
+    sis_mob_add(4, 9);
     check(sis_dlist[0] == 0, "I1 the new entry took the front");
     check(sis_dlist[1] == 5 && sis_dlist[2] == 6 && sis_dlist[3] == 7,
           "I1 the three behind it moved up");
@@ -486,7 +486,7 @@ static void group_i_spawn_queue(void)
     sis_dlist[29] = 10;
     sis_dlist[30] = 20;
     sis_dlist[31] = 30;
-    sis_spawnrec(4, 9);
+    sis_mob_add(4, 9);
     check(sis_dlist[31] == 30, "I2 the last entry was not written");
     check(sis_dlist[30] == 10, "I2 the one below it took its neighbor");
     check(sis_dlist[0] == 0, "I2 the new entry still went in");
@@ -498,7 +498,7 @@ static void group_i_spawn_queue(void)
     n_1a80a_answer = 0;
     for (i = 0; i < 32; i++)
         sis_dlist[i] = 3;
-    sis_spawnrec(4, 9);
+    sis_mob_add(4, 9);
     check(sis_dlist[0] == 3 && sis_dlist[31] == 3, "I3 the list is untouched");
     check(sis_olist[0].kind == 0, "I3 and no object was taken");
 
@@ -507,7 +507,7 @@ static void group_i_spawn_queue(void)
     reset(1, 1);
     for (i = 0; i < SIS_OLIST_COUNT; i++)
         sis_olist[i].kind = 2;
-    sis_spawnrec(4, 9);
+    sis_mob_add(4, 9);
     check(sis_dlist[0] == 0xFF, "I4 the list kept its terminator");
     for (i = 0; i < SIS_OLIST_COUNT; i++)
         if (sis_olist[i].kind != 2) {

@@ -417,7 +417,7 @@ let rows = [
         // attract makes the single call at frame 374 and the row
         // reports one. The number is here so a future reader does not
         // read a larger request as a larger sample.
-        "name": "18E6C", "at": 0x18E6C, "port": "sis_spawnrec",
+        "name": "18E6C", "at": 0x18E6C, "port": "sis_mob_add",
         "nargs": 2, "from": 370, "probes": 1,
         "density": "thirteen call sites; one call in attract, at frame 374",
     },

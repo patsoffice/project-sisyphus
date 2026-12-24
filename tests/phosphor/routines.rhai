@@ -1077,7 +1077,7 @@ fn routines(AT, LEN) {
         // Atari's entry, so the two sequences correspond call for
         // call. Climbing the call graph does this every time.
         //
-        // ARGUMENT 1 IS THE CALLER'S STACK BOX. sis_spawnrec builds
+        // ARGUMENT 1 IS THE CALLER'S STACK BOX. sis_mob_add builds
         // it as a local, exactly as $18E6C does at `(-$E,A6)`, and a
         // C frame is not Atari's: the address comes out $10 lower
         // while all twelve bytes agree. So the pointer is masked and
@@ -1261,16 +1261,16 @@ fn routines(AT, LEN) {
         // WATCHED AT OUR OWN SYMBOL, since $18E6C was substituted,
         // and this one MISALIGNED rather than going to zero. The
         // entry is still reached from elsewhere, so the row kept 60
-        // calls - but sis_spawnrec's call to it went C to C and
+        // calls - but sis_mob_add's call to it went C to C and
         // vanished from this side only. ab_sub compares call N with
         // call N, so the sequences stopped describing the same
         // events: call 0 read $401DBC against $4001DC and 57 of 60
         // "differed" by comparing different calls. THAT FAILURE IS
         // NOT A PORT BUG and must not be read as one. Watching
-        // sis_extents puts sis_spawnrec's call back on this side and
+        // sis_extents puts sis_mob_add's call back on this side and
         // the sequences correspond again.
         //
-        // ARGUMENT 0 IS A CALLER'S STACK BOX on the sis_spawnrec
+        // ARGUMENT 0 IS A CALLER'S STACK BOX on the sis_mob_add
         // path, for the same reason and with the same remedy: the
         // pointer is masked and the bytes at it are already compared
         // by `before` and `outputs` below, which read through it.
@@ -2636,11 +2636,11 @@ fn routines(AT, LEN) {
         // wrongly would still differ there.
         "name": "18E6C",
         "control": 0x18E6C,
-        "port": "sis_spawnrec",
+        "port": "sis_mob_add",
         "nargs": 2,
         // UNREACHABLE NOW, AND ITS CALLER IS WHY. Thirteen ROM call
         // sites remain, but the one attract takes was $25ADC inside
-        // $259B4, which is this port's own code: it calls sis_spawnrec
+        // $259B4, which is this port's own code: it calls sis_mob_add
         // directly and never enters $18E6C. Measured, not assumed -
         // the control leg reaches the entry once at frame 434 and the
         // substituted leg zero times.

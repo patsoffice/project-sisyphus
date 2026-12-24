@@ -1,11 +1,11 @@
-/* $18E6C: queue a spawn for a (type, index) pair.
+/* $18E6C: add a motion object to the list.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #include <stdint.h>
 
-#include "spawn.h"
+#include "display_mob.h"
 
 #include "recmap.h" /* the typed cells: sis_dlist, sis_olist */
 #include "romcall.h"
@@ -21,7 +21,7 @@
 
 /* $18E6C, tagged for tools/audit.py (FUN_00018e6c).
  *
- * Take a free object list entry, write the (type, index) pair into it,
+ * Take a free motion object, write the (type, index) pair into it,
  * and splice its index into the display list at the point the ordering
  * puts it.
  *
@@ -36,7 +36,7 @@
  * effects oracle caught as an address error at the `rts`.
  *
  * SO THE $E IS SAID TWICE. The object list's stride gives 14 and this
- * frame gives 14, from different instructions, and struct sis_obj is
+ * frame gives 14, from different instructions, and struct sis_mob is
  * what both of them are describing.
  *
  * THE ROM'S TABLE AT $1F0E2 IS NOT CARRIED. $18EB8 indexes it by the
@@ -47,9 +47,9 @@
  * contents are a base and a stride holds nothing the array does not, so
  * this computes the pointer rather than emitting the table.
  */
-void sis_spawnrec(int32_t type, int32_t index)
+void sis_mob_add(int32_t type, int32_t index)
 {
-    struct sis_obj staged;
+    struct sis_mob staged;
     uint8_t kind = (uint8_t)type;
     uint8_t which = (uint8_t)index;
     int16_t at;

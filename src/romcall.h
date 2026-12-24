@@ -33,7 +33,7 @@
 #include <stdint.h>
 
 #include "players.h"
-#include "spawn.h"   /* struct sis_obj, for $1A80A's record pointer */
+#include "display_mob.h" /* struct sis_mob, for $1A80A's record pointer */
 
 #ifdef __m68k__
 
@@ -91,19 +91,19 @@ static inline void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
  * bytes and this fills in the rest, so the type must be the whole
  * record: declaring the argument as a pointer to the two bytes the
  * caller wrote lets this write twelve bytes past the end of it. */
-static inline void sis_rom_1b12a(struct sis_obj *staged)
+static inline void sis_rom_1b12a(struct sis_mob *staged)
 {
-    SIS_ROM_FN(0x1B12Au, void (*)(struct sis_obj *))(staged);
+    SIS_ROM_FN(0x1B12Au, void (*)(struct sis_mob *))(staged);
 }
 
 /* $18EC2: `pea (-0xe,A6)` then the list entry's record pointer, then
  * `jsr 0x1a80a.l`. TWO arguments, THE RECORD FIRST because it was
  * pushed last, and the answer comes back in D0, which $18EC8 tests for
  * nonzero. */
-static inline int32_t sis_rom_1a80a(struct sis_obj *rec, struct sis_obj *staged)
+static inline int32_t sis_rom_1a80a(struct sis_mob *rec, struct sis_mob *staged)
 {
-    return SIS_ROM_FN(0x1A80Au, int32_t (*)(struct sis_obj *,
-                                           struct sis_obj *))(rec, staged);
+    return SIS_ROM_FN(0x1A80Au, int32_t (*)(struct sis_mob *,
+                                           struct sis_mob *))(rec, staged);
 }
 
 #else /* !__m68k__ */
@@ -120,8 +120,8 @@ static inline int32_t sis_rom_1a80a(struct sis_obj *rec, struct sis_obj *staged)
 void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b);
 void sis_rom_1c014(struct sis_player_rec *rec);
 void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
-void sis_rom_1b12a(struct sis_obj *staged);
-int32_t sis_rom_1a80a(struct sis_obj *rec, struct sis_obj *staged);
+void sis_rom_1b12a(struct sis_mob *staged);
+int32_t sis_rom_1a80a(struct sis_mob *rec, struct sis_mob *staged);
 
 #endif /* __m68k__ */
 
