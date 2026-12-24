@@ -259,7 +259,8 @@ all: rom3
 ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_partoffs.h \
               $(ATARI_ASSETS)/romdata_height.h \
-              $(BUILD)/romdata_sine.h
+              $(BUILD)/romdata_sine.h \
+              $(BUILD)/romdata_sqrttab.h
 
 # A GROUPED TARGET (`&:`), AND IT HAS TO BE. One run of the script
 # writes BOTH of these, and an ordinary rule with two targets is two
@@ -351,7 +352,7 @@ endef
 # A rewritten routine brings a test back with it, written against
 # variables rather than an image, and covering what its board oracle row
 # cannot reach rather than repeating what it can.
-TESTS = test_setup test_heightfield
+TESTS = test_setup test_heightfield test_orient
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -379,6 +380,21 @@ clean-tests:
 run-%: $(BUILD)/%
 	$(BUILD)/$*
 
+# THE RULES FROM HERE DOWN ARE MOSTLY STALE, AND EACH STALE ONE IS A
+# TRAP FOR THE NEXT ROUTINE THAT TAKES ITS NAME. Every rule naming a
+# src/*.c that now lives in old-ports/ is dead: nothing asks for its
+# target, because TESTS lists only the live tests, so it neither builds
+# nor breaks. It wakes up the moment somebody adds a tests/<name>.c with
+# the same name - make then reports "overriding recipe", picks the STALE
+# recipe over the new one, and dies on a source that is not there.
+#
+# That is not hypothetical. $1C61E's test is called test_orient, the
+# retired one in old-ports/tests/ was too, and its rule here named
+# src/phys.c. The fix was to delete that rule; the live one is further
+# down with the other live tests.
+#
+# Deleting the rest is its own change, filed rather than done here, so
+# that this note is what the next collision costs instead of an hour.
 $(BUILD)/test_rand: tests/test_rand.c src/rand.c | $(BUILD)
 	$(call hostlink)
 
@@ -441,10 +457,6 @@ $(BUILD)/test_sight: tests/test_sight.c src/phys.c src/interp.c \
 	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
-$(BUILD)/test_orient: tests/test_orient.c src/phys.c src/interp.c \
-	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
-	$(call hostlink)
-
 $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
 	src/boot.c src/slots.c src/setup.c src/spawn.c src/scriptdata.c src/collide.c src/respawn.c src/romdata.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/olist.c \
@@ -495,6 +507,13 @@ $(BUILD)/test_setup: tests/test_setup.c src/setup.c src/sight.c \
 
 $(BUILD)/test_heightfield: tests/test_heightfield.c src/heightfield.c \
                            src/romdata.c | $(BUILD)
+	$(call hostlink)
+
+# src/romdata.c for sis_sqrttab, which the port indexes and the vectors
+# read directly: the three entries orient.c and romdata.py cite by value
+# are checked against the generated array rather than retyped.
+$(BUILD)/test_orient: tests/test_orient.c src/orient.c src/romdata.c \
+	| $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_script: tests/test_script.c src/script.c src/slots.c src/setup.c src/spawn.c src/scriptdata.c \
@@ -682,8 +701,8 @@ probe: $(ROMSET_STOCK) $(ROMSET_MOD)
 # A returning routine adds itself here along with its shim. See
 # old-ports/README.md for what is in there and the rule for reading it.
 ROM3_SRCS = src/rom3.c src/setup.c src/sight.c src/display_mob.c \
-	src/screenpos.c src/heightfield.c src/romdata.c src/bios.c \
-	src/scriptdata.c
+	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
+	src/bios.c src/scriptdata.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

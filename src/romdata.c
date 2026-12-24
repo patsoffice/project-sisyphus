@@ -44,3 +44,8 @@
  * round($4000 * cos(i / 64)) checked against the cartridge. Found the
  * way memmap.h is, through -I$(BUILD) on both legs. */
 #include "romdata_sine.h"
+
+/* The square-root table $1C61E interpolates, on the same footing: it is
+ * round(sqrt((i + 12) / 16) * $4000), checked against the cartridge
+ * rather than read out of it, so it comes from build/ too. */
+#include "romdata_sqrttab.h"

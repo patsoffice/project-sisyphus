@@ -33,6 +33,7 @@
 #include "setup.h"
 #include "sight.h"
 #include "display_mob.h"
+#include "orient.h"
 #include "screenpos.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
@@ -120,6 +121,18 @@ __attribute__((section(".rom3_shim"))) void
 rom3_1b12a(struct sis_mob *e)
 {
     sis_mob_box(e);
+}
+
+/* $1C61E: one pushed long at $4(SP) whose low word is the value. Both
+ * call sites, $1C125 and $1C3AF, are inside $1C014, which is still
+ * Atari's - so every call arrives through here for now, and goes C to C
+ * the moment that routine is substituted. */
+int32_t rom3_1c61e(int32_t x);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_1c61e(int32_t x)
+{
+    return sis_sqrt(x);
 }
 
 /* $1B9CC: a record pointer at $4(SP) and a long at $8(SP) that the

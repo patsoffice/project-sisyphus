@@ -1064,33 +1064,47 @@ fn routines(AT, LEN) {
         // function, the second here after $1B5A6 - nothing written, one
         // argument, one answer, so D0 is the entire comparison.
         //
-        // The answer moves, which is the check a read-only routine
-        // needs: 42 distinct answers over 60 calls, measured before the
-        // shim. A table lookup that returned a constant would agree
-        // with any port.
+        // THE INPUT MOVES, which is the check a read-only routine
+        // needs, and it was measured again for this port rather than
+        // taken from the row it replaces: the compared calls include
+        // $60A8 and $6C17, both with a nonzero fraction, so the window
+        // is not one argument repeated. Shifting the blend by eleven
+        // instead of ten fails it. (The earlier row's figure of 42
+        // distinct answers over 60 calls is CARRIED, not re-measured -
+        // the per-routine log keeps a summary, not the calls.)
         //
-        // What this pins, all three easy to port wrong: the shift is
-        // LOGICAL, so $8000 lands on idx 20 near the top of the range
-        // rather than below its bottom; the bias is SIGNED; and the
-        // delta is a WORD subtract, so a pair straddling the 16-bit
-        // wrap gives a wrapped difference.
+        // WHAT THIS WINDOW CANNOT REACH, since "60 calls agree" invites
+        // the opposite reading. The two arguments above are entries 12
+        // and 15, and the map puts the game's whole set at 4 through 20
+        // - a band in the middle of a 25-entry table either way. The
+        // row therefore says nothing about the ends, and the ends are
+        // where this routine is easy to get wrong: the index shift is
+        // LOGICAL, so $8000 belongs on entry 20 near the top rather
+        // than far below the bottom, and an argument under $3000
+        // indexes BACKWARD off the table, which the ROM does and no
+        // port can. Those are groups B, D and the domain note in
+        // tests/test_orient.c.
         "name": "1C61E",
         "control": 0x1C61E,
-        // WATCHED AT OUR OWN SYMBOL, for $1ABD4's reason: both of this
-        // routine's call sites, $1C125 and $1C3AF, are inside $1C014 -
-        // and $1C014 is substituted now, so Atari's copy of it never
-        // runs and neither patched site ever executes. rom3_1c61e is
-        // entered zero times while the lookup still happens twice per
-        // orientation, from inside our own code.
+        // WATCHED AT THE PORT AND NOT THE SHIM, which costs nothing
+        // today and is what keeps this row right tomorrow. Both call
+        // sites, $1C125 and $1C3AF, are inside $1C014: that routine is
+        // still Atari's, so every call arrives through rom3_1c61e and
+        // either name would do. The moment $1C014 is substituted the
+        // call goes C to C, the shim stops being entered, and a row
+        // watching it would report zero calls while the lookup still
+        // happened twice per orientation. $1B12A was watched the same
+        // way for the same reason.
         //
-        // sis_table_lookup, NOT sis_1c61e, and the difference is the
-        // ABI rather than the arithmetic: they are one routine in two
-        // spellings - index (x >> 10) less twelve, blended on the low
-        // ten bits - but sis_1c61e takes its value as the THIRD
-        // argument, where a row reading one stack long would find the
-        // image base instead. sis_table_lookup takes it first, exactly
-        // where the ROM puts it.
-        "watch": "sis_table_lookup",
+        // THE PORT IS sis_sqrt AND TAKES ONE ARGUMENT, which is what
+        // the row's `nargs` depends on. The retired port in old-ports/
+        // took the value and a TABLE POINTER, and a row reading one
+        // stack long against that signature would be reading the
+        // table's address. There is no table argument now: the address
+        // is a long immediate at $1C626 in the ROM and an array in the
+        // port, so the value is the whole of the call.
+        "watch": "sis_sqrt",
+        "port": "sis_sqrt",
         "nargs": 1,
         "inputs": [],
         "outputs": [],

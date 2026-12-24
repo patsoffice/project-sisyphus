@@ -173,7 +173,14 @@ CORNERBIAS_NONE = 0x1000
 # cell in tools/memmap.py and nothing would fail, leaving the generator
 # checking its formula at an address the map no longer names.
 #
-# (C name, map cell, address, count, element type, formula, note)
+# `expr` IS PROSE AND NOTHING COMPARES IT TO THE LAMBDA, which is worth
+# saying since this file is otherwise strict about two spellings of one
+# fact. It exists because the generated header's own preamble says what
+# the numbers are, and with a second row that sentence had been the sine
+# formula on every table. A wrong `expr` misleads a reader; a wrong
+# lambda fails against the cartridge. Those are different jobs.
+#
+# (C name, map cell, address, count, element type, formula, expr, note)
 DERIVED = [
     (
         "sis_sine",
@@ -182,6 +189,7 @@ DERIVED = [
         102,
         "int16_t",
         lambda i: round(0x4000 * math.cos(i / 64.0)),
+        "round($4000 * cos(i / 64))",
         "AMPLITUDE $4000 AND A STEP OF 1/64 RADIAN, which is what makes "
         "the circle 402 steps: ring_fold in src/slots.c folds a quadrant "
         "at $64, $C8, $12D and $191, and 4 x 100 steps plus the fold "
@@ -192,6 +200,41 @@ DERIVED = [
         "COSINE AND NOT SINE, whatever the map cell is called: entry 0 is "
         "$4000, which is cos(0). The readers get a sine by folding the "
         "index, not by indexing a different table.",
+    ),
+    (
+        "sis_sqrttab",
+        "sis_interptab",
+        0x1EE6E,
+        25,
+        "int16_t",
+        lambda i: round(math.sqrt((i + 12) / 16.0) * 0x4000),
+        "round(sqrt((i + 12) / 16) * $4000)",
+        "A SQUARE ROOT, which the routine that reads it does not know. "
+        "$1C61E is a general interpolator - top six bits pick the entry, "
+        "low ten blend toward the next - and it is this table that makes "
+        "the answer a root. The map cell is named for the interpolation "
+        "and our array for the function, the same way sis_sinetab and "
+        "sis_sine differ.\n"
+        "\n"
+        "THE CONSTANTS ARE ONES SOMEBODY WOULD HAVE CHOSEN, which is what "
+        "this list requires of a row. $4000 is unity in this game's fixed "
+        "point, so the table runs over x in [0.75, 2.25] at a step of "
+        "1/16: entry 4 is $4000 for sqrt(1), entry 20 is $5A82 for "
+        "sqrt(2) and entry 24 is $6000 for exactly 1.5. A fitted "
+        "polynomial would be a transcription wearing a formula's clothes; "
+        "this is the root, at the one amplitude the game uses.\n"
+        "\n"
+        "WHY THAT DOMAIN AND NOT [0, 1]. Both callers feed it a ratio "
+        "against the LARGER of two magnitudes, so the argument is "
+        "$4000 + t*t for t in [0, $4000] - that is, 1 + (min/max)^2, "
+        "which is exactly [1, 2]. The quarter below and the quarter above "
+        "are the margin an interpolation at either end needs.\n"
+        "\n"
+        "TWENTY-FIVE ENTRIES ARE TWENTY-FOUR INTERVALS, which is why the "
+        "last one is here at all: entry 24 is the upper ENDPOINT that an "
+        "argument in the 23rd interval blends toward, and is never "
+        "itself the entry an argument selects. src/orient.c says what "
+        "the ROM does to an argument that selects it anyway.",
     ),
 ]
 
@@ -266,7 +309,7 @@ def derive(img, out, check):
     wrong amplitude or step misses nearly every entry rather than one.
     """
     total = 0
-    for name, cell, at, count, ctype, formula, note in DERIVED:
+    for name, cell, at, count, ctype, formula, expr, note in DERIVED:
         if ctype != "int16_t":
             fail(f"{name}: only int16_t is handled, not {ctype}")
         want = [int(formula(i)) for i in range(count)]
@@ -299,7 +342,7 @@ def derive(img, out, check):
             " * POINT. Everything this script writes to atari-assets/ is",
             " * Atari's data, transcribed, which is why that directory is",
             " * gitignored and nothing in it may be committed. The numbers",
-            " * below are not Atari's: they are round($4000 * cos(i / 64)),",
+            f" * below are not Atari's: they are {expr},",
             " * arithmetic anybody can rederive, and the cartridge's role",
             " * here is to CHECK them rather than to supply them. Our own",
             " * generated output belongs beside memmap.h with the rest of",

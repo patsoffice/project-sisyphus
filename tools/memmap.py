@@ -3558,6 +3558,12 @@ ROMDATA_WIDTH = {
 # at the conflicting declaration.
 PORTED_ROMDATA = {
     "sis_sinetab": ("sis_sine", "computed"),
+    # COMPUTED FOR THE SAME REASON, and it is the second row that can
+    # say so: round(sqrt((i + 12) / 16) * $4000) is arithmetic, and the
+    # cartridge checks it rather than supplying it. The cell is named
+    # for what $1C61E does with the words and the array for what they
+    # mean, so sis_sqrt reads sis_sqrttab.
+    "sis_interptab": ("sis_sqrttab", "computed"),
     "sis_ringoffs": ("sis_partoffs", "transcribed"),
     # The height walker's two FLAT tables. Its other three are shaped
     # [2][N] by the screen's two-row period, which is new information
