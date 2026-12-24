@@ -11,6 +11,7 @@
 #include "delay.h"
 #include "frame.h"
 #include "rand.h"
+#include "setup.h"
 
 void sis_12174(uint32_t base)
 {

@@ -148,6 +148,10 @@ SECTIONS
        matches - a wildcard here would swallow both. */
     *slots.o(.text)
     *slots.o(.text.atl)
+    /* setup.o's .atl slice is sis_slotreset, which this chunk held
+       while it lived in slots.c. Naming it here keeps it in A2 rather
+       than letting it fall through to B2's catch-all. */
+    *setup.o(.text.atl)
     *respawn.o(.text.atl)
     *rand.o(.text .text.*)
     *delay.o(.text .text.*)

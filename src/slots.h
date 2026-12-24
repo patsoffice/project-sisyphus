@@ -153,37 +153,9 @@ struct sis_slot_bank {
 
 void sis_stamp_slots(const struct sis_slot_bank *banks, size_t n);
 
-/* Player-slot reset (FUN_00010456): over the two stride-0xE2
- * slots at slot_base, clear the +0xBC long and +0xD2 word,
- * stamp the index byte, and take status 3 / mode 6 when the
- * index runs under the signed count word or clear status
- * otherwise, then flag the per-index table byte and write
- * the tail cells (a4 to 0xFF, ba/e0 to 0, the w10 long to
- * 0, e8 to 1, the opt & 0x30 bits into mode, c54/c56/c58
- * to 0). Every address is absolute. */
-struct sis_slotreset {
-    /* No `mem`: every address below is absolute. */
-    uint32_t slot_base;
-    uint32_t count_addr;
-    uint32_t tab_base;
-    uint32_t w10_addr;
-    uint32_t mode_addr;
-    uint32_t opt_addr;
-    uint32_t a4_addr;
-    uint32_t ba_addr;
-    uint32_t e0_addr;
-    uint32_t e8_addr;
-    uint32_t c54_addr;
-    uint32_t c56_addr;
-    uint32_t c58_addr;
-};
-
-/* NO ARGUMENTS, WHICH ARE THE ROM'S OWN. All thirteen cells the
- * context carried are instruction literals inside $10456, and
- * eight of them had to be named in the map before this could
- * collapse; the definition records which instruction sized each.
- * The shim is a single jmp as a result. */
-void sis_slotreset(void);
+/* sis_slotreset MOVED TO src/setup.h, and `struct sis_slotreset` went
+ * with it: thirteen fields nothing filled since the context collapsed,
+ * and no file in the tree named the type. */
 
 /* Word-table copy (FUN_00011AC2): copy count words from src
  * to dst, ascending (MOVE.W post-increment pair with DBF).

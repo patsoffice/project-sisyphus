@@ -45,6 +45,7 @@
  * own list entry, which slots.h's forward declaration cannot do. */
 #include "scriptdata.h"
 #include "spawn.h"
+#include "setup.h"
 #include "slots.h"
 #include "particles.h"
 #include "collide.h"

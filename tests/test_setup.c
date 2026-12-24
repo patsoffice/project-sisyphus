@@ -41,6 +41,7 @@
  * their own spawn lists now rather than writing longs over $1DEC0. */
 #include "scriptdata.h"
 #include "spawn.h"
+#include "setup.h"
 #include "slots.h"
 
 #define SLOT_BASE 0x100u
