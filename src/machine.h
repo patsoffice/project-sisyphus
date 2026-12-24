@@ -306,7 +306,7 @@ struct sis_11452 {
     const struct sis_11428 *clear;
     const struct sis_18cd2 *scatter;
     const struct sis_11ff8 *hs;
-    const struct sis_level *level;
+    const struct sis_levelctx *level;
     const struct sis_build *build;
     const struct sis_10504 *prep;
     const struct sis_11654 *loader;
@@ -513,7 +513,7 @@ struct sis_1101e {
     const struct sis_11428 *clear;
     const struct sis_28580 *desc;
     const struct sis_28ca6 *olist;
-    const struct sis_level *level;
+    const struct sis_levelctx *level;
     const struct sis_build *build;
     const struct sis_10504 *prep;
     const struct sis_11452 *setupm;
@@ -996,7 +996,7 @@ struct sis_118d2 {
     uint32_t accflag;   /* $28608's flag byte */
     struct bios_blit *blit;
     const struct sis_textblit *text;
-    const struct sis_level *lvl;
+    const struct sis_levelctx *lvl;
     const struct sis_build *build;
     struct sis_pending *pend;
     volatile uint8_t *tick;

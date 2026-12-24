@@ -1820,34 +1820,10 @@ void sis_tilt(struct sis_rec_head *slot);
  * compared absolutely four times, and the sound seam is a map cell. */
 void sis_holes(struct sis_player_rec *rec);
 
-/* Level-entry slot setup (FUN_000259b4): for every live slot,
- * derive the position from the level table, publish, ground,
- * clear the work fields, rebuild the windrose, scroll, orient,
- * gate, spawn the object record, and set the mode flags from
- * state. Every address below is absolute. */
-struct sis_setup {
-    /* No `mem`: the slot array, the position table and the two words
-     * are all reached through SIS_AT. */
-    uint32_t slot_base;
-    uint32_t pos_base;
-    uint32_t state_addr;
-    uint32_t count_addr;
-    const int8_t *d4;
-    const int8_t *d5;
-    /* `sst` was here too, for the one sis_gate call below, and `pst`,
-     * `wt`, `scroll_ref`, `hi_addr` and `lo_addr` have followed it. The
-     * first three went with the four retired physics ports - $259B4
-     * calls $1BAB2, $1CC62 and $1B9CC, and the substituted versions
-     * take a record and read every cell themselves - and the tile pair
-     * is $400698 and $400696, written as instruction literals at
-     * $25A3A and $25A40, which diff_259b4.rhai has said all along. */
-    const struct sis_sight *sight;
-    struct sis_extent_head *slots;
-    uint8_t *list;
-    const struct sis_ext_tables *ext;
-};
-
-void sis_setup(struct sis_setup *t);
+/* sis_setup AND `struct sis_setup` MOVED TO src/setup.h, and the
+ * struct's `ext` field did not go with them: a
+ * `const struct sis_ext_tables *` the body never read and no caller
+ * ever set. */
 
 /* Display-arm record reset (FUN_00010392): clear each arm
  * record's +0x18 status byte and stamp its index at +0x19,

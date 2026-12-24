@@ -897,7 +897,7 @@ extern const uint8_t sis_level_data[];
  * written as this plus a delta. */
 extern const uint8_t sis_cartdata_1d35f[];
 
-const struct sis_level board_level = {
+const struct sis_levelctx board_level = {
     .level = SIS_LEVEL_ADDR,      /* $16ECA */
     /* The relocated table, by name. Not $2BE00 - that is our own code
      * now - and not a cast either: the field is a pointer, so this is
@@ -2050,15 +2050,19 @@ const struct sis_28ca6 board_olist = {
  * one object in it goes in either image for the cost of the object.
  */
 
-const struct sis_sight sis_board_sight = {
-    /* `.mem` IS GONE: sis_sight reaches every address through SIS_AT,
-     * the way $264AA's own immediates do. */
-    .rowdir = SIS_SIGHT_ROWDIR,
-    .steps = SIS_SIGHT_STEPS,
-    .cornermask = SIS_SIGHT_CORNERMASK,
-    .shape = SIS_SIGHT_SHAPE,
-    .rise = SIS_SIGHT_RISE
-    /* `.eabf` AND `.eac4` WERE NOT ROM ADDRESSES. $26666 loads $1EABA
+/* THE OBJECT ITSELF MOVED TO src/phys.c, next to the sis_gate that
+ * reads it. This file is the full-cartridge wiring and does not compile
+ * for a host - every static initializer here reaches through SIS_AT,
+ * which is `sis_host_image + a` off the board - so an object defined in
+ * this file is reachable from no host test. Each test therefore staged
+ * its own mutable sight, and src/setup.c could not call sis_gate at all
+ * without a file that does not build. The five fields it kept are plain
+ * address macros and compile either way.
+ *
+ * WHAT CAME OFF THIS INITIALIZER STAYS WRITTEN DOWN HERE, because it is
+ * this file's own history and the moved object only needs the summary:
+ *
+ *   `.eabf` AND `.eac4` WERE NOT ROM ADDRESSES. $26666 loads $1EABA
      * once and the ROM adds 5 or $A to the pointer; the port folded
      * both displacements in and gave each result a name, which is how
      * one table came to look like three. `.ea6a` went too, on its own

@@ -1134,7 +1134,27 @@ struct sis_player_rec {
      * below, which is in tile units. */
     uint16_t scr_x SIS_BE;   /* +$1E */
     uint16_t scr_y SIS_BE;   /* +$20 */
-    uint8_t unk_22[0x0C];
+    /* TWO LONGS AND FOUR BYTES, not twelve loose bytes. $259B4 and the
+     * respawn path both clear EXACTLY EIGHT of these twelve, as two
+     * aligned longs:
+     *
+     *   $25AA4  move.l D0,(0x26,A2)
+     *   $25AA8  move.l D0,(0x22,A2)
+     *
+     * and both leave +$2A..$2D alone. A compiler clearing a twelve-byte
+     * array clears twelve bytes; clearing two aligned longs and
+     * skipping the rest is two long FIELDS being assigned. Two
+     * independent routines agree on the width, which is the evidence -
+     * the byte-array spelling was a transcription of the stores.
+     *
+     * THE NAMES STAY `unk_`: the width is proven, the meaning is not.
+     * What this buys is that both routines now assign them instead of
+     * calling wr_be32 into an array, and a byte-order helper left in a
+     * port is the marker for exactly this - a field the map has not
+     * named yet. */
+    uint32_t unk_22 SIS_BE;
+    uint32_t unk_26 SIS_BE;
+    uint8_t unk_2A[4];
     /* THE ANCHORED TILE: $160F6 stamps tile_x and tile_y here when
      * the slot settles, then compares the live tile against them to
      * decide whether it has moved off. */
@@ -1273,7 +1293,17 @@ struct sis_player_rec {
      * Every one of them reaches it as a WORD; the two bytes after it
      * are separate and still unnamed. */
     uint16_t bonus_units SIS_BE; /* +$6A */
-    uint16_t unk_6C SIS_BE;
+    /* A BYTE WITH PADDING, not a word, and the note above this pair
+     * already said so: "the two bytes after it are separate and still
+     * unnamed". The declaration disagreed with its own comment. $25AF4
+     * is `move.b #0x9,(0x6c,A2)`, a BYTE store, so the word spelling
+     * forced sis_setup to reach past the type to write what the ROM
+     * writes. The byte at +$6D is the pad the compiler inserted after
+     * it, not a second field: naming it `pad_` says that, where
+     * `unk_6D` would have invited somebody to use it. Nothing read the
+     * word spelling. */
+    uint8_t unk_6C;
+    uint8_t pad_6D;
     /* THE SAME NAVIGATION CURSOR THE MARBLE RECORD CARRIES, and the
      * name is deliberately the marble record's. $1815A walks the
      * attract script through a PLAYER record - both its callers,
@@ -1334,7 +1364,11 @@ struct sis_player_rec {
      * rose_z differently. $2571A is what plants $216AA here. The name
      * says what the target is used to tell apart and no more. */
     uint32_t shape SIS_BE;   /* +$CC */
-    uint16_t unk_D0 SIS_BE;
+    /* TWO BYTES for the same reason as +$6C: $25A9E is
+     * `move.b D0b,(0xd1,A2)`, so the ROM writes the SECOND of these on
+     * its own. Nothing read the word spelling. */
+    uint8_t unk_D0;
+    uint8_t unk_D1;
     /* THE RESPAWN COUNT, AND IT IS A PENALTY. $25C6C is
      * `addq.w #1,(0xd2,A2)` and fires only on sis_rspawn's sub-op 4,
      * the full respawn; $18A88's bonus screen then reads this WORD,

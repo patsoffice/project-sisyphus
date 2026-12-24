@@ -351,7 +351,15 @@ void sis_1a444(const struct sis_build *b);
  * $40097C. The two argument cells are map names now -
  * sis_access_idx_arg and sis_access_fixed_arg - because they were
  * spelled four ways across three contexts. */
-struct sis_level {
+/* RENAMED FROM `struct sis_level`, which is now the map's name for the
+ * level word itself: $400394 is a typed global, so an object-like macro
+ * `sis_level` would have expanded inside `struct sis_level` and the two
+ * cannot share a spelling. The `ctx` is honest about what this is - a
+ * context struct of addresses, OURS and not Atari's - and it is also
+ * this struct's expiry date. Its `level` field IS sis_level and its
+ * `lvlrec` field IS sis_lvlrec, so it empties out as those convert; see
+ * CELL_ACCESSORS in tools/memmap.py. */
+struct sis_levelctx {
     uint32_t level;
     /* A POINTER, not a mem offset like the fields around it. The level
      * table is the one thing here a board supplies as a symbol:
@@ -373,7 +381,7 @@ struct sis_level {
     struct sis_accessreq *bank;
 };
 
-void sis_16ec6(const struct sis_level *s,
+void sis_16ec6(const struct sis_levelctx *s,
                const struct sis_build *b);
 
 #endif /* SISYPHUS_TERRAIN_H */

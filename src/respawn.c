@@ -552,8 +552,8 @@ void sis_rsetup(struct sis_player_rec *rec, const struct sis_respawn *t)
     rec->drag = 0;
     rec->support_state = 0;
     rec->cls = 0;
-    wr_be32(rec->unk_22 + 4, 0);
-    wr_be32(rec->unk_22, 0);
+    rec->unk_26 = 0;
+    rec->unk_22 = 0;
     sis_windrose(rec, (const int8_t *)SIS_AT(0x1D3F4u),
                  (const int8_t *)SIS_AT(0x1D3FCu));
     sis_rscroll((struct sis_scroll_rec *)rec, 0);

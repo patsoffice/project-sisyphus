@@ -2993,6 +2993,117 @@ TYPE_TAG_MAX = 0xFF
 #
 # NAME THE EDIT THAT MAKES IT FAIL: change either number. They are
 # written in two files by two mechanisms, so neither can move alone.
+# WHICH CELLS GET A TYPED C ACCESSOR, emitted into recmap.h, instead of
+# the byte blob memmap.h declares.
+#
+# ATARI WROTE C, and their routines take almost no arguments because the
+# data were named globals: $259B4's second instruction is
+# `movea.l #$400018,A2` because `sis_slots` was a variable, not because
+# a caller handed it an address. A port that says `sis_slots[s].h.status`
+# is their SOURCE; one that says `at_b(base + s * 0xE2 + 0x18)` is a
+# transcription of their object code, and it drags a base parameter
+# through every caller to do it.
+#
+# WHY AN ACCESSOR AND NOT AN `extern`. The byte declarations in memmap.h
+# are backed two different ways: on the cartridge memmap.ld assigns
+# `sis_slots = 0x400018`, which IS what SIS_AT(0x400018) yields, but on a
+# host build memmap.c defines an ordinary object somewhere else entirely
+# while SIS_AT yields `sis_host_image + 0x400018`. The two spellings are
+# then TWO DIFFERENT PLACES on the host and the same place on the board,
+# so a port writing one and a test reading the other disagree silently,
+# host-only, with the cartridge correct. An accessor over SIS_AT has one
+# backing in both builds. On m68k it emits the same `move.w $400396` the
+# extern would; a converted cell drops its byte extern and its memmap.c
+# storage, so the split cannot be reached through the old name either.
+#
+# BYTE ORDER IS NOT IN THE SOURCE. Atari wrote `short nslots;` and the
+# 68010 made it big-endian. SIS_BE says the same thing to a host
+# compiler and costs nothing on the board, where the target already
+# agrees. It is harness machinery, not program semantics, which is why
+# none of it reaches a call site: `sis_nslots` is an lvalue.
+#
+# AN OPT-IN TABLE AND NOT EVERY CELL, because converting one breaks any
+# call site still on the byte spelling, and those migrate a few at a
+# time. A cell goes in when its readers have moved onto the type.
+#
+#   ("u16",)/("u32",)   a big-endian scalar, as an LVALUE
+#   ("ptr", "struct X") the cell HOLDS an address; the accessor derefs
+#                       it, which is what $259E2's `movea.l` does
+#   ("arr", "T")        the cell IS an array of T; "const T" for a ROM
+#                       table, which gets the const accessor
+CELL_ACCESSORS = {
+    "sis_slots": ("arr", "struct sis_player_rec"),
+    "sis_nslots": ("u16",),
+    "sis_level": ("u16",),
+    "sis_tile_x": ("u16",),
+    "sis_tile_y": ("u16",),
+    "sis_lvlrec": ("ptr", "struct sis_level_header"),
+    "sis_olist": ("arr", "struct sis_extent_head"),
+    "sis_dlist": ("arr", "uint8_t"),
+    "sis_windrose_x": ("arr", "const int8_t"),
+    "sis_windrose_y": ("arr", "const int8_t"),
+}
+
+def emit_cell_accessors(lines):
+    """The CELL_ACCESSORS block, at the foot of recmap.h.
+
+    It goes last because a ptr or arr row names a record struct, and by
+    here every one of them is declared.
+    """
+    if not CELL_ACCESSORS:
+        return
+    lines.append("/* ---- typed cell accessors: see CELL_ACCESSORS in")
+    lines.append(" * tools/memmap.py for why these are accessors and not")
+    lines.append(" * `extern`s, and why no byte order reaches a call site.")
+    lines.append(" */")
+    # A ptr row reads the stored address as a big-endian long, so it
+    # needs the u32 wrapper even when no cell is itself a u32.
+    widths = {spec[0] for spec in CELL_ACCESSORS.values() if spec[0] in ("u16", "u32")}
+    if any(spec[0] == "ptr" for spec in CELL_ACCESSORS.values()):
+        widths.add("u32")
+    widths = sorted(widths)
+    for w in widths:
+        bits = w[1:]
+        lines.append(
+            f"/* A big-endian {bits}-bit scalar at a fixed address. The wrapper"
+        )
+        lines.append(
+            " * exists because scalar_storage_order is a STRUCT attribute: it"
+        )
+        lines.append(
+            " * cannot be written on a bare global, so the lvalue below is a"
+        )
+        lines.append(" * one-field struct's member and compiles to the same")
+        lines.append(" * instruction the ROM uses. */")
+        lines.append(
+            f"struct sis_cell_{w} {{ uint{bits}_t v SIS_BE; }} SIS_BE_STRUCT;"
+        )
+    lines.append("")
+    for cell in sorted(CELL_ACCESSORS):
+        spec = CELL_ACCESSORS[cell]
+        kind = spec[0]
+        up = cell.upper()
+        if kind in ("u16", "u32"):
+            lines.append(
+                f"#define {cell} (SIS_AS(struct sis_cell_{kind}, {up}_ADDR)->v)"
+            )
+        elif kind == "ptr":
+            lines.append(f"/* {cell} HOLDS an address; this derefs it. */")
+            lines.append(
+                f"#define {cell} \\\n"
+                f"    SIS_AS({spec[1]}, SIS_AS(struct sis_cell_u32, {up}_ADDR)->v)"
+            )
+        elif kind == "arr":
+            elem = spec[1]
+            if elem.startswith("const "):
+                lines.append(f"#define {cell} SIS_AS_CONST({elem[6:]}, {up}_ADDR)")
+            else:
+                lines.append(f"#define {cell} SIS_AS({elem}, {up}_ADDR)")
+        else:
+            fail(f"{cell} has unknown accessor kind {kind!r}")
+    lines.append("")
+
+
 LEGACY_COUNTS = {
     "sis_driverec": "SIS_DRIVE_COUNT",
     "sis_marbrec": "SIS_MARBLE_COUNT",
@@ -3650,7 +3761,15 @@ def emit_header(path):
         )
         lines.extend(wrap(note, " * "))
         lines.append(" */")
-        if kind == RAM:
+        if kind == RAM and name in CELL_ACCESSORS:
+            lines.append(
+                f"/* {name} IS A TYPED ACCESSOR IN recmap.h, not bytes here."
+            )
+            lines.append(" * Declaring it both ways would be the host/cartridge")
+            lines.append(" * split CELL_ACCESSORS exists to close, so the byte")
+            lines.append(" * spelling is gone rather than deprecated: a call site")
+            lines.append(" * still using it fails to compile. */")
+        elif kind == RAM:
             lines.append(f"extern uint8_t {name}[{length}] {ALIGN_ATTR};")
         else:
             lines.append(
@@ -3871,6 +3990,25 @@ def emit_recmap(path):
         # This one compares the compiler's struct against the map's
         # arithmetic, which are two authorities and two files.
         lines.append(f"SIS_CT_ASSERT(sizeof(struct {struct}) == {up}_STRIDE);")
+        # THE CELL AS A C ARRAY OF ITS OWN RECORD, which is what Atari
+        # wrote: their routines take no arguments because the arrays were
+        # named globals the linker placed, so a port that reads
+        # `sis_slots[s].h.status` is their source and
+        # `at_b(base + s * 0xE2 + 0x18)` is a transcription of their
+        # object code.
+        #
+        # IT IS DECLARED HERE AND NOT IN memmap.h ON PURPOSE. The byte
+        # spelling lives there, but records.h INCLUDES memmap.h, so a
+        # memmap.h that named a record struct would be circular. This
+        # file already includes records.h, which is why the binding has
+        # always been here.
+        #
+        # NAME THE EDIT THAT MAKES THE ASSERT ABOVE FAIL: change a
+        # record's layout without changing the map's count, and the
+        # compiler's sizeof stops matching the map's arithmetic. The
+        # accessor CELL_ACCESSORS emits for this cell is what makes the
+        # assert worth having, because code then depends on the type and
+        # not just on the size.
         legacy = LEGACY_COUNTS.get(ram)
         if legacy:
             lines.append(
@@ -3880,6 +4018,7 @@ def emit_recmap(path):
             lines.append(" * alone - see LEGACY_COUNTS in tools/memmap.py. */")
             lines.append(f"SIS_CT_ASSERT({legacy} == {up}_COUNT);")
         lines.append("")
+    emit_cell_accessors(lines)
     lines.append("#endif /* SISYPHUS_RECMAP_H */")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
@@ -4043,6 +4182,14 @@ def emit_c(path):
     ]
     for name, _, length, kind, _ in CELLS:
         if kind != RAM:
+            continue
+        # A CELL WITH A TYPED ACCESSOR GETS NO STORAGE HERE. That is the
+        # whole point: this file is the host half of the split described
+        # in CELL_ACCESSORS, where the object defined here and the bytes
+        # SIS_AT reaches are two different places. The accessor resolves
+        # into the image, so defining a second home would restore the
+        # split under a name nothing can reach.
+        if name in CELL_ACCESSORS:
             continue
         lines.append(f"uint8_t {name}[{length}] {ALIGN_ATTR};")
     lines.extend(["", "#endif"])

@@ -32,7 +32,10 @@
  * contexts read the same twenty addresses; sharing the text wrote
  * them into each one and put three copies in the image, so
  * dchain.h takes the field by pointer now and they share this. */
-extern const struct sis_sight sis_board_sight;
+/* DECLARED IN src/phys.h NOW, and defined in src/phys.c beside the
+ * sis_gate that reads it. It had to leave this header's file: board.c
+ * does not compile for a host, so nothing host-side could reach the one
+ * object and every test kept a copy. */
 
 /* The $19BAA ground table, as ONE OBJECT in boardrespawn.c. Two images
  * read it and it used to be written twice - embedded in board_19baa

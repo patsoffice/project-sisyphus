@@ -779,6 +779,43 @@ void sis_sight(struct sis_rec_head *hd, int kind,
     }
 }
 
+/* THE ONE SIGHT OBJECT, MOVED HERE FROM src/board.c, which is the
+ * full-cartridge wiring and CANNOT BE COMPILED FOR A HOST: its static
+ * initializers reach through SIS_AT, which on a host is
+ * `sis_host_image + a` and not an address constant. That made the
+ * object unreachable from every host test, so each one grew its own
+ * mutable copy and sis_setup could not call sis_gate at all without
+ * pulling in a file that does not build. The five fields below are
+ * plain address macros, so this object does build either way.
+ *
+ * IT BELONGS WITH THE ROUTINE THAT READS IT. $1281C takes only the
+ * record and reads $264AA's tables itself, so this struct is a context
+ * of addresses - ours, not Atari's - and it dissolves when sis_gate
+ * stops taking it and reads the tables as typed globals. Until then one
+ * object beats a copy per caller.
+ *
+ * board.h called this "ONE OBJECT in boardsight.c". There is no
+ * boardsight.c and there has not been one; the note outlived the file.
+ *
+ * `.mem` IS GONE: sis_sight reaches every address through SIS_AT, the
+ * way $264AA's own immediates do.
+ *
+ * `.eabf` AND `.eac4` WERE NOT ROM ADDRESSES. $26666 loads $1EABA once
+ * and the ROM adds 5 or $A to the pointer; the port folded both
+ * displacements in and gave each result a name, which is how one table
+ * came to look like three. `.ea6a` went too, on its own note: "never
+ * read by the port". Sixteen values came off this initializer in all,
+ * and four of them were a bug the wiring had described and not
+ * believed - `.scroll = 0` is what made the Marble Munchers vanish from
+ * attract. src/board.c carries the full account of the other twelve. */
+const struct sis_sight sis_board_sight = {
+    .rowdir = SIS_SIGHT_ROWDIR,
+    .steps = SIS_SIGHT_STEPS,
+    .cornermask = SIS_SIGHT_CORNERMASK,
+    .shape = SIS_SIGHT_SHAPE,
+    .rise = SIS_SIGHT_RISE
+};
+
 /* `st` WAS A PURE PASS-THROUGH HERE, forwarded to sis_sight and
  * touched by nothing in between, so it went with that routine's. */
 void sis_gate(struct sis_rec_head *hd, int primary,

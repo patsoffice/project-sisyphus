@@ -147,10 +147,12 @@ SECTIONS
        linker gives an input section to the first output section that
        matches - a wildcard here would swallow both. */
     *slots.o(.text)
+    /* setup.o's two slices are sis_setup and sis_slotreset, which this
+       chunk held while they lived in slots.c: the first in plain .text
+       and the second in .text.atl. Naming both here keeps them in A2
+       rather than letting them fall through to B2's catch-all. */
+    *setup.o(.text)
     *slots.o(.text.atl)
-    /* setup.o's .atl slice is sis_slotreset, which this chunk held
-       while it lived in slots.c. Naming it here keeps it in A2 rather
-       than letting it fall through to B2's catch-all. */
     *setup.o(.text.atl)
     *respawn.o(.text.atl)
     *rand.o(.text .text.*)

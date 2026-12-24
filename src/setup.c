@@ -2,10 +2,90 @@
  * See src/setup.h for what this module is and why it exists. */
 #include "setup.h"
 
+#include "level.h" /* struct sis_level_header, which sis_lvlrec derefs to */
+
 #include "membus.h"
 #include "memmap.h"
+#include "olist.h"   /* sis_spawn */
+#include "phys.h"    /* sis_windrose, sis_orient, sis_gate */
 #include "records.h"
+#include "respawn.h" /* sis_rbab2, sis_rground, sis_rscroll */
 #include "sysctl.h"
+
+void sis_setup(void)
+{
+    uint16_t s;
+
+    for (s = 0; s != sis_nslots; s++) {
+        struct sis_player_rec *rec = &sis_slots[s];
+
+        if (rec->h.status != 3)
+            rec->h.status = 0;
+        if (rec->h.status != 0) {
+            rec->def_cur[2] = 0xFF;
+            rec->def_cur[3] = 0xFF;
+            /* THE START CELL out of the level record, whose +$14 is
+             * `start[2][2]`, X high byte then Y low byte per player.
+             * $259E2 is `movea.l ($400474).l,A0`, which is the deref
+             * the sis_lvlrec accessor does; the ROM then reads the
+             * pair as one word and splits it, so the >> 8 and & $FF a
+             * transcription needs ARE these two array elements.
+             *
+             * CELL CENTER, not corner: a cell is $80000 wide and the
+             * $40000 is the half that centers the marble in it. */
+            rec->h.pos_x.all =
+                (uint32_t)((int32_t)sis_lvlrec->start[s][0] * 0x80000 + 0x40000);
+            rec->h.pos_y.all =
+                (uint32_t)((int32_t)sis_lvlrec->start[s][1] * 0x80000 + 0x40000);
+            /* $25A3A AND $25A40, the display block's tile pair, which
+             * `hi_addr` and `lo_addr` stood in for - two host addresses
+             * a fixture chose ($604 and $606) where the ROM writes two
+             * instruction literals. The order is the ROM's: tile_y
+             * first. */
+            sis_tile_y = 0xFFFF;
+            sis_tile_x = 0xFFFF;
+            sis_rbab2(&rec->h);
+            rec->h.ground.all = (uint32_t)sis_rground(0);
+            rec->score_acc = 0;
+            rec->h.spawn_attr = 0;
+            rec->h.unk_08.all = 0;
+            rec->h.vel_y.all = 0;
+            rec->h.vel_x.all = 0;
+            rec->countdown = 0;
+            rec->drag = 0;
+            rec->h.mode = 0;
+            rec->h.status = 1;
+            rec->script_5A = 0;
+            rec->support_state = 0;
+            rec->cls = 0;
+            rec->unk_CB = 0;
+            rec->flag_d8 = 0;
+            rec->effect_on = 0;
+            rec->unk_D1 = 0;
+            /* $25AA4 AND $25AA8, in the ROM's order. These two were
+             * twelve unnamed bytes and a pair of wr_be32 calls until
+             * the stores themselves showed they are long fields: see
+             * the note on unk_22 in src/records.h. */
+            rec->unk_26 = 0;
+            rec->unk_22 = 0;
+            sis_windrose(rec, sis_windrose_x, sis_windrose_y);
+            sis_rscroll((struct sis_scroll_rec *)(void *)rec, 0);
+            sis_orient(rec);
+            sis_gate(&rec->h, s < 2, &sis_board_sight);
+            sis_spawn(sis_olist, sis_dlist, 1, rec->h.index);
+            /* THE LEVEL, zero based: the bonus word survives from
+             * level 3 on. */
+            if ((int16_t)sis_level < 2)
+                rec->bonus_units = 0;
+            rec->unk_6C = 9;
+            rec->def_cur[0] = 0xFF;
+            if (sis_level == 3) {
+                rec->cls = rec->h.index == 0 ? 0x17 : 0x18;
+                rec->unk_59 = 0xFF;
+            }
+        }
+    }
+}
 
 /* Player-slot reset: two stride-0xE2 slots, then the tail
  * cells. The count word compares signed, matching the

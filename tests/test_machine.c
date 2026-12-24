@@ -1422,7 +1422,7 @@ static void t_build(void)
 #define M_SREC 0x7F00u
 
 static struct sis_accessreq setup_access;
-static struct sis_level lvctx;
+static struct sis_levelctx lvctx;
 
 /* One record serves both halves, the way $400474 does on the
  * board: the setup publishes it and sis_1a444 then reads its build

@@ -659,7 +659,7 @@ void sis_1a444(const struct sis_build *b)
     clear_longs(b->cells, (int32_t)(b->cellend - b->cells) / 4);
 }
 
-void sis_16ec6(const struct sis_level *s,
+void sis_16ec6(const struct sis_levelctx *s,
                const struct sis_build *b)
 {
     int16_t level = (int16_t)at_u16(s->level);

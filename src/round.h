@@ -27,6 +27,7 @@
 #include "bios.h"
 #include "dchain.h"
 #include "display.h"
+#include "setup.h"
 #include "slots.h"
 #include "tile.h"
 
@@ -94,7 +95,8 @@ struct sis_round_prep {
      * two map cells and two immediates. */
     const struct sis_upreq *upreq;     /* $1344C */
     int *d6;                           /* the painter's carry-out */
-    struct sis_setup *setup;           /* $259B4 */
+    /* NO `setup`. $259B4 takes no arguments, so there is nothing for a
+     * caller to hand it: see src/setup.h. */
     /* No `build`: sis_build takes no table context - all thirteen
      * of its addresses are $26F3E's own operands. */
     const struct sis_ext_tables *ext;  /* $26F3E's extents tables */
@@ -292,7 +294,7 @@ struct sis_round_offer {
     const struct sis_textblit *text;
     const struct bios_dereg *dereg;
     const struct bios_state *bios;
-    struct sis_setup *setup;
+    /* NO `setup`, for the reason above: $259B4's arity is zero. */
     uint32_t snd_dis;
     uint32_t snd_latch;
 };

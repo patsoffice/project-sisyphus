@@ -88,7 +88,7 @@ void sis_round_prep(const struct sis_round_prep *t)
     }
 
     sis_16f6c(t->play, t->tiles, t->d6);
-    sis_setup(t->setup);
+    sis_setup();
     /* $10644 and $1064A: twice, which fills both display pages. */
     (void)sis_build(t->list, t->opt_ae, 1, t->pages,
                     t->count);

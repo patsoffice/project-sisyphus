@@ -198,7 +198,7 @@ int sis_round_offer(const struct sis_round_offer *t)
         *SIS_AT(s + 0x18u) = 3;
         *SIS_AT(s + 0x1Au) = 6;
     }
-    sis_setup(t->setup);
+    sis_setup();
     return 1;
 }
 

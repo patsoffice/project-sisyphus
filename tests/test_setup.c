@@ -44,10 +44,25 @@
 #include "setup.h"
 #include "slots.h"
 
-#define SLOT_BASE 0x100u
-#define POS_BASE 0x400u
-#define STATE_ADDR 0x600u
-#define COUNT_ADDR 0x602u
+/* `SLOT_BASE`, `POS_BASE`, `STATE_ADDR` AND `COUNT_ADDR` STOOD HERE as
+ * $100, $400, $600 and $602: four host addresses this fixture picked,
+ * where $259B4 reads sis_slots, sis_lvlrec, sis_level and sis_nslots.
+ * They went when sis_setup dropped its context struct and started
+ * reading the globals the ROM reads. The slots are SIS_SLOTS_ADDR now,
+ * and the level record is staged at LVL_HDR with sis_lvlrec pointed at
+ * it, which is what $259E2's `movea.l ($400474).l,A0` does.
+ *
+ * MOVING THEM COST TWO SLOTS AND THAT IS THE POINT. This fixture staged
+ * FOUR records at stride $E2 and asserted on all four. The real cell
+ * holds TWO: SIS_SLOTS_LEN is 452, two records of 226, and $4001DC - a
+ * third record's +$0 - is sis_olist, which slots.c cites as $18E82's
+ * `movea.l #0x4001dc,A4`. So slots 2 and 3 were asserting about the
+ * object list, and nothing could tell, because at $100 there was room
+ * for as many as the fixture cared to write. The checks below cover
+ * both arms of the status gate in the two slots that exist: slot 0
+ * enters with status 3 and goes live, slot 1 enters with status 1 and
+ * is cleared with its index left alone. */
+#define LVL_HDR 0x400u
 /* `HI_ADDR` AND `LO_ADDR` STOOD HERE as $604 and $606, this fixture's
  * stand-ins for the display block's tile pair. $259B4 writes $400698
  * and $400696 as instruction literals and the publish it calls reads
@@ -116,8 +131,17 @@ static void put32(uint8_t *p, uint32_t off, uint32_t v)
     p[off + 3] = (uint8_t)v;
 }
 
+/* THE WINDROSE TABLES, staged at the addresses sis_setup reads them
+ * from. They were a pair of `const int8_t [8]` handed over on the
+ * context; $25B40 takes only the record and reads $1D3F4 and $1D3FC
+ * itself, so the fixture puts them where the routine looks. Same
+ * reasoning as ADE_OFF and B2C_OFF above. */
 static const int8_t d4[8] = { 2, 2, 0, -2, -4, -2, 0, 4 };
 static const int8_t d5[8] = { 2, -2, -4, -2, 0, 2, 4, 0 };
+
+/* ZERO WITHOUT A memset: static storage is zero-initialized, so this is
+ * the blank record every slot reset assigns from. */
+static const struct sis_player_rec blank_slot;
 
 /* Type-1 fixture record, same shape as the olist tests. */
 static const uint8_t near_rec[24] = {
@@ -152,17 +176,20 @@ static uint8_t list[SIS_OLIST_LISTLEN];
  * stays: struct sis_sight still carries it. */
 static int16_t sums[128];
 
-/* THE GATE'S SIGHT TABLES, AND THIS FIXTURE USED TO PASS NULL. It could,
- * because the window $1281C tests is on the record's +$20 - the low half
- * of the history long $1B9CC writes - and the retired sis_scroll put
- * $250 there: `scroll_ref` was staged at $200, an invented height
+/* THE GATE'S SIGHT TABLES WERE STAGED HERE, first as NULL and then as a
+ * zeroed `struct sis_sight` this fixture owned. sis_setup passes
+ * sis_board_sight now - the one object, which moved to src/phys.c so
+ * that a host test can reach it at all - so there is nothing local to
+ * stage.
+ *
+ * WHY THE GATE IS STILL OPEN, which the old note explained and is worth
+ * keeping: the window $1281C tests is on the record's +$20, the low half
+ * of the history long $1B9CC writes. The retired sis_scroll put $250
+ * there because `scroll_ref` was staged at $200, an invented height
  * reference, and $200 + $54 - 4 clears $100 and shuts the gate. The ROM
- * reads $40097E, which is 0 in this image, so the real low half is $50,
- * the window is open and $259B4 reaches $264AA through $1281C the way
- * the cartridge does. A zeroed table is the quiet walk the sight note
- * above describes: `lvl` of 0 takes the bound from a cleared image and
- * no row is emitted. */
-static struct sis_sight setup_sight;
+ * reads $40097E, which run_setup stages at $200, so the real low half is
+ * $50, the window is open, and $259B4 reaches $264AA through $1281C the
+ * way the cartridge does. */
 
 /* Restage the extent table and the record it names. A cleared image
  * loses them, so this runs after every clear. */
@@ -180,6 +207,24 @@ static void base_mem(uint16_t state)
     unsigned int i;
 
     memset(mem_image, 0, MEM_IMAGE_SIZE);
+    /* SET BEFORE ANY ACCESSOR, because the staging below reaches the
+     * real cells through SIS_AT and no longer through host-local
+     * offsets into mem_image. fill_setup used to do this. */
+    sis_host_image = mem_image;
+    /* AND CLEAR THE SLOT RECORDS WHOLE. MEM_IMAGE_SIZE is $8000, so the
+     * memset above does not reach $400018: the records this fixture
+     * stages now outlive the group that wrote them, which the old $100
+     * base hid because it sat inside the cleared window.
+     *
+     * BY ASSIGNMENT, NOT memset. `blank_slot` is static, so it is zero
+     * without anybody clearing it, and `sis_slots[i] = blank_slot` is
+     * one typed store the compiler sizes from the struct. A memset here
+     * would take a length - SIS_SLOTS_LEN, or worse an arithmetic one -
+     * and a length is the thing that can be wrong: it can clear two
+     * records and a half, or stop short, and either reads as a cleared
+     * slot. The assignment cannot be the wrong size. */
+    for (i = 0; i < SIS_SLOTS_COUNT; i++)
+        sis_slots[i] = blank_slot;
     stage_ext();
     memset(slots, 0, sizeof slots);
     memset(list, 0, sizeof list);
@@ -188,19 +233,24 @@ static void base_mem(uint16_t state)
         put16(mem_image, ADE_OFF + i * 2u, (uint16_t)(0x100 + i));
         mem_image[B2C_OFF + i] = (uint8_t)(i + 1);
     }
-    put16(mem_image, POS_BASE + 0x14u, 0x0000);
-    put16(mem_image, POS_BASE + 0x16u, 0x0101);
-    put16(mem_image, POS_BASE + 0x18u, 0x0202);
-    mem_image[SLOT_BASE + 0x18] = 3;
-    mem_image[SLOT_BASE + 0x19] = 0;
-    mem_image[SLOT_BASE + 0xE2 + 0x18] = 3;
-    mem_image[SLOT_BASE + 0xE2 + 0x19] = 5;
-    mem_image[SLOT_BASE + 2u * 0xE2 + 0x18] = 3;
-    mem_image[SLOT_BASE + 2u * 0xE2 + 0x19] = 7;
-    mem_image[SLOT_BASE + 3u * 0xE2 + 0x18] = 1;
-    mem_image[SLOT_BASE + 3u * 0xE2 + 0x19] = 9;
-    put16(mem_image, STATE_ADDR, state);
-    put16(mem_image, COUNT_ADDR, 4);
+    /* THE LEVEL RECORD, AND THE CELL THAT POINTS AT IT. +$14 is
+     * `start[2][2]`, X high byte then Y low byte per player, so these
+     * two words are slot 0 at cell (0,0) and slot 1 at cell (1,1). */
+    put16(mem_image, LVL_HDR + 0x14u, 0x0000);
+    put16(mem_image, LVL_HDR + 0x16u, 0x0101);
+    put32(mem_image, SIS_LVLREC_ADDR, LVL_HDR);
+    /* BOTH SLOTS ENTER LIVE, with the indexes the spawn assertions
+     * expect. The cleared arm - status not 3, so the slot goes to 0 and
+     * keeps its index - has its own group below, because a slot staged
+     * dead here would take the position and triplet checks with it. */
+    sis_slots[0].h.status = 3;
+    sis_slots[0].h.index = 0;
+    sis_slots[1].h.status = 3;
+    sis_slots[1].h.index = 5;
+    sis_level = state;
+    sis_nslots = SIS_SLOTS_COUNT;
+    memcpy(SIS_AT(SIS_WINDROSE_X_ADDR), d4, sizeof d4);
+    memcpy(SIS_AT(SIS_WINDROSE_Y_ADDR), d5, sizeof d5);
     /* THE EXTENT BOUND IS $400474 + $18 NOW, which `wt.bound = 0` stood
      * in for here. The pointer is zero in this image, so sis_rcaba takes
      * the word at image + $18 - zero on a cleared image - and every
@@ -224,31 +274,18 @@ static void base_mem(uint16_t state)
     memset(mem_image + SIS_DLIST_ADDR, 0, SIS_DLIST_LEN);
     memset(mem_image + SIS_OLIST_ADDR, 0, SIS_OLIST_LEN);
     sis_list_reset(slots, list);
-}
-
-static void fill_setup(struct sis_setup *tp)
-{
-    struct sis_setup t;
-
-    memset(&t, 0, sizeof t);
-    sis_host_image = mem_image;
-    t.slot_base = SLOT_BASE;
-    t.pos_base = POS_BASE;
-    t.state_addr = STATE_ADDR;
-    t.count_addr = COUNT_ADDR;
-    t.d4 = d4;
-    t.d5 = d5;
-    memset(&setup_sight, 0, sizeof setup_sight);
-    t.sight = &setup_sight;
-    t.slots = slots;
-    t.list = list;
-    *tp = t;
+    /* AND THE REAL PAIR, which the two memsets above just cleared. The
+     * spawn sis_setup raises goes to sis_olist and sis_dlist now, not to
+     * the host arrays beside them: while the routine took `slots` and
+     * `list` off a context the fixture handed it these very arrays, so
+     * staging one and asserting the other was indistinguishable from
+     * working. A reset placed before those memsets is erased by them,
+     * which is exactly how this read back as three empty rows. */
+    sis_list_reset(sis_olist, sis_dlist);
 }
 
 static void run_setup(void)
 {
-    struct sis_setup t;
-
     /* THE HEIGHT REFERENCE, WHICH `scroll_ref` CARRIED AS $200. $1B9CC
      * reads $40097E ($1BA40), so this fixture's own value goes to the
      * cell the ROM reads and every expectation below holds unchanged -
@@ -262,8 +299,7 @@ static void run_setup(void)
      * reach $1B9CC's neighbours with the cell at 0, so staging it for
      * all of them moves their packs. */
     put16(mem_image, SIS_H97E_ADDR, 0x200);
-    fill_setup(&t);
-    sis_setup(&t);
+    sis_setup();
 }
 
 /* $10456 fixture map, mirroring tests/models/setup_model.py
@@ -2399,7 +2435,6 @@ static struct sis_12fd0 r_helper;
 static struct sis_13068 r_drive;
 static struct sis_tilemem r_tiles;
 static struct sis_upreq r_upreq;
-static struct sis_setup r_setup;
 static struct sis_bpage r_pages[2];
 static struct sis_slotword r_sword;
 static uint8_t r_qlist[8];
@@ -2451,7 +2486,6 @@ static void base_rleaves(void)
     memset(&r_helper, 0, sizeof r_helper);
     memset(&r_tiles, 0, sizeof r_tiles);
     memset(&r_upreq, 0, sizeof r_upreq);
-    memset(&r_setup, 0, sizeof r_setup);
     memset(&r_sword, 0, sizeof r_sword);
     memset(&r_cur, 0, sizeof r_cur);
     memset(r_pages, 0, sizeof r_pages);
@@ -2459,7 +2493,6 @@ static void base_rleaves(void)
     memset(r_play, 0, sizeof r_play);
     fill_144e4(&r_trans, 1);
     fill_12fd0(&r_helper, &r_drive);
-    fill_setup(&r_setup);
     sis_host_image = mem_image;
     r_wcopy.dst_addr = RP_SCRATCH;
     r_wcopy.src_addr = RP_SCRATCH;
@@ -2581,7 +2614,6 @@ static void run_round(uint16_t menu, uint16_t count, uint16_t master)
     tp->tiles = &r_tiles;
     tp->upreq = &r_upreq;
     tp->d6 = &r_d6;
-    tp->setup = &r_setup;
     tp->pages = r_pages;
     tp->list = r_qlist;
     tp->count = &r_bcount;
@@ -3077,7 +3109,6 @@ static int run_offer(uint16_t menu, uint16_t count, uint8_t f398,
     ro.text = &r_text;
     ro.dereg = &r_dereg;
     ro.bios = &ro_bios;
-    ro.setup = &r_setup;
     ro.snd_dis = RT_DIS;
     ro.snd_latch = RT_LATCH;
     mem_image[RT_LATCH] = 0x5A;
@@ -3167,63 +3198,70 @@ int main(void)
      * republish it was standing guard over.
      *
      * With one address space the pair holds the LAST live slot's tile.
-     * s2 sits at $14 on both axes and $14 >> 3 is 2, so this is the
-     * $1BAB2 call landing where the ROM puts it - which is what the
-     * invalidation was for. */
-    check(get16(mem_image, SIS_TILE_Y_ADDR) == 2,
-          "A accumulators");
-    check(get16(mem_image, SIS_TILE_X_ADDR) == 2,
-          "A accumulators-lo");
-    check(memcmp(mem_image + SLOT_BASE + 0x0C,
-                 "\x00\x04\x00\x00", 4) == 0, "A s0 position");
-    check(memcmp(mem_image + SLOT_BASE + 0xE2 + 0x0C,
-                 "\x00\x0C\x00\x00", 4) == 0, "A s1 position");
-    check(memcmp(mem_image + SLOT_BASE + (size_t)(2u * 0xE2) + 0x0C,
-                 "\x00\x14\x00\x00", 4) == 0, "A s2 position");
-    check_region("A s0 basis-triplets", SLOT_BASE,
+     * That used to be s2 at $14 on both axes, $14 >> 3 being 2; with
+     * the two slots the map actually has it is s1, whose centered
+     * position is $C0000, so the whole part is $C and $C >> 3 is 1.
+     * This is the $1BAB2 call landing where the ROM puts it, which is
+     * what the invalidation was for. */
+    check(sis_tile_y == 1, "A accumulators");
+    check(sis_tile_x == 1, "A accumulators-lo");
+    /* THE POSITIONS, BY FIELD. A cell is $80000 and the routine centers
+     * the marble in it, so cell 0 is $40000 and cell 1 is $C0000: the
+     * two memcmps against "\x00\x04\x00\x00" and "\x00\x0C\x00\x00"
+     * were spelling those big-endian longs by hand. The third was slot
+     * 2 at cell 2, a record the real map does not have. */
+    check(sis_slots[0].h.pos_x.all == 0x00040000u, "A s0 position");
+    check(sis_slots[1].h.pos_x.all == 0x000C0000u, "A s1 position");
+    /* AND THE Y, which nothing here checked. Dropping the $40000 from
+     * the pos_y line fails only the two triplet rows, by way of the
+     * descriptor words sis_orient copies out of scr_y - so the axis had
+     * no direct check at all and the memcmps it replaced read pos_x
+     * alone. Cell (0,0) and cell (1,1) make Y the same as X here. */
+    check(sis_slots[0].h.pos_y.all == 0x00040000u, "A s0 position-y");
+    check(sis_slots[1].h.pos_y.all == 0x000C0000u, "A s1 position-y");
+    check_region("A s0 basis-triplets", SIS_SLOTS_ADDR,
                  "100010000000f000e000f00000002000"
                  "1000f000e000f0000000100020000000"
                  "00000000000000000000000000000000"
                  "01060084025a00000084025a00000088"
                  "02580000008c025a", 0x48);
-    check_region("A s1 triplets", SLOT_BASE + 0xE2,
+    check_region("A s1 triplets", SIS_SLOTS_ADDR + SIS_SLOTS_STRIDE,
                  "100010000000f000e000f00000002000"
                  "1000f000e000f0000000100020000000"
                  "00000000000000000000000000000000"
                  "01060084025200000084025200000088"
                  "02500000008c0252", 0x48);
-    check_region("A s2 triplets", SLOT_BASE + 2u * 0xE2,
-                 "100010000000f000e000f00000002000"
-                 "1000f000e000f0000000100020000000"
-                 "00000000000000000000000000000000"
-                 "01060084024a00000084024a00000088"
-                 "02480000008c024a", 0x48);
-    check(mem_image[SLOT_BASE + 0x18] == 1, "A s0 live");
-    check(mem_image[SLOT_BASE + 0x1C] == 0, "A s0 gate-skip");
-    check(get16(mem_image + SLOT_BASE + 0x6A, 0) == 0, "A s0 timer");
-    check(mem_image[SLOT_BASE + 0x6C] == 9, "A s0 mode9");
-    check(mem_image[SLOT_BASE + 0x6E] == 0xFF, "A s0 mode-ff");
-    check(mem_image[SLOT_BASE + 2u * 0xE2 + 0x18] == 1,
-          "A s2 keep-path");
-    check(mem_image[SLOT_BASE + 3u * 0xE2 + 0x18] == 0,
-          "A s3 cleared");
-    check(mem_image[SLOT_BASE + 3u * 0xE2 + 0x19] == 9,
-          "A s3 untouched");
-    check(slots[0].type == 1 && slots[0].index == 0, "A spawn0");
-    check(slots[1].type == 1 && slots[1].index == 5, "A spawn1");
-    check(slots[2].type == 1 && slots[2].index == 7, "A spawn2");
-    /* Identical extents overlap, so each later spawn sorts to the
-     * front; slot claims still go 0, 1, 2 in call order. */
-    check(list[0] == 2 && list[1] == 1 && list[2] == 0 &&
-          list[3] == SIS_OLIST_END, "A spawn order");
+    check(sis_slots[0].h.status == 1, "A s0 live");
+    check(sis_slots[0].unk_1C == 0, "A s0 gate-skip");
+    check(sis_slots[0].bonus_units == 0, "A s0 timer");
+    check(sis_slots[0].unk_6C == 9, "A s0 mode9");
+    check(sis_slots[0].def_cur[0] == 0xFF, "A s0 mode-ff");
+    check(sis_slots[1].h.status == 1, "A s1 live");
+    check(sis_olist[0].type == 1 && sis_olist[0].index == 0, "A spawn0");
+    check(sis_olist[1].type == 1 && sis_olist[1].index == 5, "A spawn1");
+    /* ONE SPAWN PER LIVE SLOT, so two. The third row checked a spawn
+     * raised for slot 2, which does not exist. */
+    /* Identical extents overlap, so the later spawn sorts to the front;
+     * slot claims still go 0, 1 in call order. */
+    check(sis_dlist[0] == 1 && sis_dlist[1] == 0 &&
+          sis_dlist[2] == SIS_OLIST_END, "A spawn order");
+
+    /* THE CLEARED ARM, which slot 3 used to carry: a slot that enters
+     * with any status but 3 goes to 0 and keeps its index. Staged after
+     * base_mem so the group above keeps both slots live. */
+    base_mem(1);
+    sis_slots[1].h.status = 1;
+    sis_slots[1].h.index = 9;
+    run_setup();
+    check(sis_slots[0].h.status == 1, "C s0 live");
+    check(sis_slots[1].h.status == 0, "C s1 cleared");
+    check(sis_slots[1].h.index == 9, "C s1 index untouched");
 
     base_mem(3);
     run_setup();
-    check(mem_image[SLOT_BASE + 0x58] == 0x17, "B s0 flavor");
-    check(mem_image[SLOT_BASE + 0x59] == 0xFF, "B s0 flavor-ff");
-    check(mem_image[SLOT_BASE + 0xE2 + 0x58] == 0x18, "B s1 flavor");
-    check(mem_image[SLOT_BASE + 2u * 0xE2 + 0x58] == 0x18,
-          "B s2 flavor");
+    check(sis_slots[0].cls == 0x17, "B s0 flavor");
+    check(sis_slots[0].unk_59 == 0xFF, "B s0 flavor-ff");
+    check(sis_slots[1].cls == 0x18, "B s1 flavor");
 
     /* $10456 slot reset, vectors from
      * tests/models/setup_model.py; mem aliases the image. */

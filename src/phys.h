@@ -57,6 +57,14 @@ struct sis_f0f_rec;
  * naming the type - the halfway state $160F6 was in. */
 void sis_windrose(struct sis_player_rec *slot, const int8_t *d4,
                   const int8_t *d5);
+
+/* THE ONE SIGHT OBJECT, defined in src/phys.c beside the sis_gate that
+ * takes it. It was in src/board.c, which does not compile for a host,
+ * so no host test could reach it and each kept a mutable copy; see the
+ * note on the definition. It is a context of addresses rather than
+ * anything Atari passed, and it goes when sis_gate reads $264AA's
+ * tables as typed globals the way $1281C does. */
+extern const struct sis_sight sis_board_sight;
 /* `sis_scroll` STOOD HERE. $1B9CC is sis_rscroll in respawn.h, and that
  * one is substituted; this was a second port of it that read the class
  * byte at +$16, inside `ground`, where the ROM reads it at +$58.

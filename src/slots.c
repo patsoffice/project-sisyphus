@@ -65,74 +65,8 @@ static uint16_t octdist(uint16_t dx, uint16_t dy)
 }
 
 
-void sis_setup(struct sis_setup *t)
-{
-    uint8_t *pu = SIS_AT(t->slot_base);
-    uint16_t n = at_u16(t->count_addr);
-    uint16_t s;
-
-    for (s = 0; s != n; s++) {
-        if (pu[0x18] != 3)
-            pu[0x18] = 0;
-        if (pu[0x18] != 0) {
-            uint16_t u1 =
-                at_u16(t->pos_base + 0x14u + (uint32_t)s * 2u);
-            int32_t g;
-
-            pu[0x70] = 0xFF;
-            pu[0x71] = 0xFF;
-            wr_be32(pu + 0x0C, (uint32_t)((int32_t)((u1 >> 8) & 0xFFu) * 0x80000 + 0x40000));
-            wr_be32(pu + 0x10, (uint32_t)((int32_t)(u1 & 0xFFu) * 0x80000 + 0x40000));
-            /* $25A3A AND $25A40, the display block's tile pair, which
-             * `hi_addr` and `lo_addr` stood in for - two host addresses
-             * a fixture chose ($604 and $606) where the ROM writes two
-             * instruction literals. The order is the ROM's: tile_y
-             * first. */
-            at_put16(SIS_TILE_Y_ADDR,
-                     0xFFFF);
-            at_put16(SIS_TILE_X_ADDR,
-                     0xFFFF);
-            sis_rbab2((const struct sis_rec_head *)(const void *)pu);
-            g = sis_rground(0);
-            wr_be32(pu + 0x14, (uint32_t)g);
-            wr_be16(pu + 0xC4, 0);
-            pu[0x1B] = 0;
-            wr_be32(pu + 0x08, 0);
-            wr_be32(pu + 0x04, 0);
-            wr_be32(pu + 0x00, 0);
-            pu[0x57] = 0;
-            pu[0x56] = 0;
-            pu[0x1A] = 0;
-            pu[0x18] = 1;
-            wr_be32(pu + 0x5A, 0);
-            pu[0x36] = 0;
-            pu[0x58] = 0;
-            pu[0xCB] = 0;
-            pu[0xD8] = 0;
-            pu[0x67] = 0;
-            pu[0xD1] = 0;
-            wr_be32(pu + 0x26, 0);
-            wr_be32(pu + 0x22, 0);
-            sis_windrose((struct sis_player_rec *)(void *)pu, t->d4, t->d5);
-            sis_rscroll((struct sis_scroll_rec *)(void *)pu, 0);
-            sis_orient((struct sis_player_rec *)(void *)pu);
-            sis_gate((struct sis_rec_head *)(void *)pu, s < 2, t->sight);
-            sis_spawn(t->slots, t->list, 1, pu[0x19]);
-            if ((int16_t)at_u16(t->state_addr) < 2)
-                wr_be16(pu + 0x6A, 0);
-            pu[0x6C] = 9;
-            pu[0x6E] = 0xFF;
-            if (at_u16(t->state_addr) == 3) {
-                pu[0x58] = pu[0x19] == 0 ? 0x17 : 0x18;
-                pu[0x59] = 0xFF;
-            }
-        }
-        pu += 0xE2;
-    }
-}
-
-/* sis_slotreset MOVED TO src/setup.c, with sis_setup to follow: see
- * src/setup.h. */
+/* THE SETUP PAIR MOVED TO src/setup.c: sis_setup and sis_slotreset,
+ * with `struct sis_setup`. See src/setup.h. */
 
 /* THE SIX RECORD ARRAYS, NAMED FOR WHAT THEY HOLD. Every one is a
  * `movea.l #literal,A1` in $10392 - $10392, $103B0, $103CE, $103EC,
