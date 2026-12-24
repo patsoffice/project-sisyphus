@@ -40,6 +40,7 @@
 #include "recmap.h"   /* the typed cells the setup reads and writes */
 #include "romcall.h"
 #include "setup.h"
+#include "sight.h"
 
 static int fails;
 
@@ -65,6 +66,7 @@ static int n_1bab2, n_1cc62, n_1b9cc, n_1c014, n_1281c, n_18e6c;
 static const struct sis_player_rec *last_1bab2;
 static struct sis_player_rec *last_1281c;
 static int32_t last_18e6c_a, last_18e6c_b, last_1b9cc_b;
+static int32_t last_264aa_notslot;
 
 /* NOW PORTS RATHER THAN ROM CALLS, and still stubbed here for the same
  * reason the ROM calls are: what sis_query_point and sis_ground do is
@@ -102,10 +104,14 @@ void sis_rom_1c014(struct sis_player_rec *rec)
     (void)rec;
 }
 
-void sis_rom_1281c(struct sis_player_rec *rec)
+/* $1281C IS OURS NOW, so what this stubs is the builder BEHIND it:
+ * sis_gate runs for real and calls this. The flag is recorded because
+ * it is the inverted one and worth asserting from the caller's side. */
+void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
 {
     n_1281c++;
     last_1281c = rec;
+    last_264aa_notslot = notslot;
 }
 
 void sis_rom_18e6c(int32_t a, int32_t b)
@@ -145,6 +151,7 @@ static void reset(uint16_t level, uint16_t nslots)
     last_1bab2 = NULL;
     last_1281c = NULL;
     last_18e6c_a = last_18e6c_b = last_1b9cc_b = -1;
+    last_264aa_notslot = -1;
 }
 
 /* `(byte << 19) + 0x40000`: the pixel coordinate in the high word of a
@@ -201,7 +208,17 @@ static void group_a_one_live_slot(void)
     check(r->rose_phase == 0, "A 25b40 clears the phase");
     check(n_1b9cc == 1 && last_1b9cc_b == 0, "A 1b9cc once with the ROM's 0");
     check(n_1c014 == 1, "A 1c014 once");
-    check(n_1281c == 1 && last_1281c == r, "A 1281c once with the record");
+    /* $1281C RUNS FOR REAL HERE TOO, so this is the gate's own effect
+     * plus what it hands on. reset() leaves screen_y at 0, which is
+     * inside the window, so the shadow is set and the builder is
+     * reached. THE FLAG IS 0 BECAUSE THIS IS A PLAYER SLOT: r is
+     * &sis_slots[0], and the argument is 1 only for a record that is
+     * NEITHER slot. A port that read the `seq` the other way round
+     * passes every other check in this file and fails this one. */
+    check(r->shadow == 1, "A the gate set the shadow flag");
+    check(n_1281c == 1 && last_1281c == r,
+          "A the builder once with the record");
+    check(last_264aa_notslot == 0, "A the flag is 0 for a player slot");
     /* THE ARITY CORRECTION, as an assertion: 1 first, then the index. */
     check(n_18e6c == 1 && last_18e6c_a == 1 && last_18e6c_b == 0,
           "A 18e6c takes (1, index)");
@@ -323,6 +340,64 @@ static void group_g_rose_seed(void)
     check(r->rose[0][4] == -8192, "j1 rose x unchanged");
 }
 
+/* THE FOUR WINDOW EDGES AND THE INVERTED FLAG, named for the vectors
+ * diff_1281c.rhai runs on the board. Both ends are off by one from the
+ * obvious reading, so a port with one `>=` too many is correct
+ * everywhere except exactly here. */
+static void group_h_shadow_gate(void)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+
+    /* J1/J2: the low edge. -$10 is OUT, -$F is IN. */
+    reset(1, 1);
+    r->screen_y = -0x10;
+    r->shadow = 0x5A;
+    n_1281c = 0;
+    sis_gate(r);
+    check(r->shadow == 0, "J1 -$10 fails the window");
+    check(n_1281c == 0, "J1 the builder is not reached");
+
+    r->screen_y = -0x0F;
+    n_1281c = 0;
+    sis_gate(r);
+    check(r->shadow == 1, "J2 -$F passes");
+    check(n_1281c == 1, "J2 the builder is reached");
+
+    /* J3/J4: the high edge. $FF is IN, $100 is OUT. */
+    r->screen_y = 0xFF;
+    n_1281c = 0;
+    sis_gate(r);
+    check(r->shadow == 1, "J3 $FF passes");
+
+    r->screen_y = 0x100;
+    r->shadow = 0x5A;
+    n_1281c = 0;
+    sis_gate(r);
+    check(r->shadow == 0, "J4 $100 fails, and the flag still clears");
+    check(n_1281c == 0, "J4 the builder is not reached");
+
+    /* J5: a player slot takes flag 0; J0: anything else takes 1. The
+     * second slot is a player slot too, which is the arm a port that
+     * compared against only $400018 would get wrong. */
+    r = &sis_slots[1];
+    r->screen_y = 0;
+    n_1281c = 0;
+    sis_gate(r);
+    check(last_264aa_notslot == 0, "J5 slot 1 is a player slot too");
+
+    {
+        static struct sis_player_rec other;
+
+        other.screen_y = 0;
+        other.shadow = 0;
+        n_1281c = 0;
+        sis_gate(&other);
+        check(n_1281c == 1, "J0 an ordinary record reaches the builder");
+        check(last_264aa_notslot == 1, "J0 and takes flag 1");
+        check(other.shadow == 1, "J0 with its shadow set");
+    }
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -332,6 +407,7 @@ int main(void)
     group_e_status_zero_is_skipped();
     group_f_nslots_bounds_the_loop();
     group_g_rose_seed();
+    group_h_shadow_gate();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

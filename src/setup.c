@@ -53,6 +53,7 @@
 #include "players.h"
 #include "recmap.h"   /* the typed cells: sis_slots, sis_nslots, sis_lvlrec */
 #include "romcall.h"
+#include "sight.h"
 
 /* $259E2 reads the level header's +$14 entry for this slot as ONE
  * WORD and splits it: `asr.w #0x8` then `andi.w #0xff` takes the high
@@ -202,7 +203,7 @@ void sis_setup(void)
         sis_rose_seed(rec);
         sis_rom_1b9cc(rec, 0);
         sis_rom_1c014(rec);
-        sis_rom_1281c(rec);
+        sis_gate(rec);
         sis_rom_18e6c(1, rec->index);
 
         /* $25AE4 compares 2 against the level with a SIGNED `ble`, so

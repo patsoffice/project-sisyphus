@@ -69,13 +69,19 @@ static inline void sis_rom_1c014(struct sis_player_rec *rec)
     SIS_ROM_FN(0x1C014u, void (*)(struct sis_player_rec *))(rec);
 }
 
-/* $25AC8: `move.l A2,-(SP)` then `jsr 0x1281c.l`. ONE argument. The
- * old port called this with three, adding a `s < 2` flag and the
- * address of a sight table it assembled itself; the ROM reads whatever
- * it needs from its own globals. */
-static inline void sis_rom_1281c(struct sis_player_rec *rec)
+/* $12864: `move.l D0,-(SP)`, `move.l A0,-(SP)` then `jsr 0x264aa.l`.
+ * TWO arguments, the record first because the last push is the first
+ * parameter, and the second INVERTED: $1285C takes `seq` on "neither
+ * player slot" and $1285E negates it, so the long is 1 for a record
+ * that is NOT one of the two slots.
+ *
+ * THE RECORD TYPE IS THE ONE THIS PORT HAS DECLARED, not a restriction
+ * the ROM makes: several record kinds reach the builder, and $1281C
+ * only ever passes along what it was handed. */
+static inline void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
 {
-    SIS_ROM_FN(0x1281Cu, void (*)(struct sis_player_rec *))(rec);
+    SIS_ROM_FN(0x264AAu,
+               void (*)(struct sis_player_rec *, int32_t))(rec, notslot);
 }
 
 /* $25ADC: `move.l D0,-(SP)` with the record's index, `pea (0x1).w`,
@@ -100,7 +106,7 @@ static inline void sis_rom_18e6c(int32_t a, int32_t b)
  * callees with identical state. */
 void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b);
 void sis_rom_1c014(struct sis_player_rec *rec);
-void sis_rom_1281c(struct sis_player_rec *rec);
+void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
 void sis_rom_18e6c(int32_t a, int32_t b);
 
 #endif /* __m68k__ */

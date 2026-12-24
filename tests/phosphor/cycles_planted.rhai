@@ -443,6 +443,18 @@ let rows = [
         "from": 9040, "args": [0x400018],
     },
     #{
+        /* The shadow gate. THE COST IS THE BUILDER'S, mostly: the gate
+         * itself is a clear, a word read and two compares, and then it
+         * calls $264AA, which both sides enter for real. So the ratio
+         * here is diluted by work neither build owns, and a reading
+         * near 1.00x is what a correct port looks like rather than a
+         * port that saved nothing. Same slot as the rows above, whose
+         * screen y is inside the window, so the call does reach the
+         * builder rather than returning early. */
+        "name": "1281C", "at": 0x1281C, "shim": "rom3_1281c",
+        "from": 9040, "args": [0x400018],
+    },
+    #{
         /* The scroll tracker, which is $1BAB2 plus the pack and the
          * history shift. FLAG 0, the arm that does NOT invalidate the
          * tile pair first: with the pair left alone the publish

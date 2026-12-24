@@ -365,6 +365,35 @@ let rows = [
         "density": "once per live slot at level start, so frames 375, 2035 and 3471 in attract",
     },
     #{
+        // $1281C, the shadow gate. SEVEN CALL SITES, so unlike the row
+        // above this one is not confined to level start.
+        //
+        // THE HANDOFF IS INSIDE THE WINDOW. Both sides call the real
+        // $264AA, so this compares the gate's own byte at +$1C and
+        // every write the builder makes from the arguments it is
+        // handed.
+        //
+        // IT DOES NOT CATCH THE INVERTED FLAG, and that is MEASURED:
+        // a teeth test that swapped the comparison for `rec == slot0
+        // || rec == slot1` PASSED all 12 probes. $264AA reads the
+        // argument at $E(A6) and dispatches on it twice, at $2664CC
+        // against 2 and again at $026500 against 0, so 0 and 1 do take
+        // different arms - but for every record these probes carry,
+        // the two arms agree on every compared write. The flag's
+        // assertion lives in group H of tests/test_setup.c, which
+        // records what the builder was handed; no window was found
+        // where the board can see it. All twelve probes carry $400018,
+        // which is part of why: one record, and a player slot, so the
+        // correct flag is 0 on every one of them.
+        //
+        // WHAT IT DOES CATCH, also measured: dropping the `shadow = 1`
+        // fails all twelve, each naming $400034, which is $400018 plus
+        // $1C.
+        "name": "1281C", "at": 0x1281C, "port": "sis_gate",
+        "nargs": 1, "from": 370, "probes": 12,
+        "density": "seven call sites; first fire frame 374 from the census",
+    },
+    #{
         // The settle state and support mask. In attract it only ever
         // takes the UNSUPPORTED path: the mask at +$37 is written in
         // NONE of the 316 calls between frames 690 and 1450, and the

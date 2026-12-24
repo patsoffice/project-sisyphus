@@ -55,7 +55,17 @@ struct sis_player_rec {
     /* +$1B is copied from spawn element byte 6, so it is a per-spawn
      * attribute out of level data rather than a type the code assigns. */
     uint8_t spawn_attr;      /* +$1B */
-    uint8_t res_1C[6];       /* +$1C..$21 */
+    /* THE SHADOW FLAG. $12820 clears it before the window is even
+     * read and $1283A sets it to 1 for a slot inside, so a slot that
+     * fails the window comes back clear whatever it held before. */
+    uint8_t shadow;          /* +$1C */
+    uint8_t res_1D[3];       /* +$1D..$1F */
+    /* SCREEN Y, and signed. $12824 reads it as a word and $12830 and
+     * $12834 bracket it against -$10 and $100 with signed branches,
+     * which is the 240-row display with room to sit above the top.
+     * $1BAA8 is what writes it: $B5 then $B4 across frames 387 and
+     * 389, a tracked position rather than a flag. */
+    int16_t screen_y;        /* +$20 */
     /* TWO LONGS, not twelve loose bytes: $25AA4 and $25AA8 clear
      * exactly these two as aligned longs and leave +$2A..$2D alone. */
     uint32_t unk_22 SIS_BE;  /* +$22 */
@@ -135,6 +145,8 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_71) == 0x71);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_CB) == 0xCB);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_D1) == 0xD1);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, shadow) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, screen_y) == 0x20);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose) == 0x74);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_phase) == 0xCA);
 /* Both subscripts, so a group that lost an entry fails here rather

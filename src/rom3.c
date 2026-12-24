@@ -31,6 +31,7 @@
 
 #include "heightfield.h"
 #include "setup.h"
+#include "sight.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
  * starts here, every shim is called from outside. It is first so that
@@ -106,6 +107,16 @@ __attribute__((section(".rom3_shim"))) void
 rom3_25b40(struct sis_player_rec *rec)
 {
     sis_rose_seed(rec);
+}
+
+/* $1281C: the shadow gate's record, at $4(SP) because this entry saves
+ * nothing before reading its frame. */
+void rom3_1281c(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1281c(struct sis_player_rec *rec)
+{
+    sis_gate(rec);
 }
 
 /* $1BB50: the quantize. Empty for the same reason as $259B4's, not
