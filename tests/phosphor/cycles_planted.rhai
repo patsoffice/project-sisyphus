@@ -204,6 +204,28 @@ let rows = [
     // so a second measurement of an already-measured routine only adds
     // runtime and another row for the early-return audit to carry.
     #{
+        // $1A7A8 DOES GET ONE, and the $1CC62 rule above is why rather
+        // than why not: its cost depends ENTIRELY on the data. ab_cycles
+        // reaches it on 12 of 12 calls at a warmup of 1010 and reads 189
+        // against 233 with a spread of exactly zero - every call takes
+        // the same path, because attract's list at that frame hits a
+        // terminator on the first test and the loop body never runs. So
+        // that number prices the entry and the exit of an EMPTY pass and
+        // says nothing about the walk, the comparisons or the swaps.
+        //
+        // FRAME 9100 IS WHERE THE PASS DOES WORK, and it is the
+        // oracle_effects row's own window for the same reason: 18 of the
+        // 40 calls there write. Level 4 is where the list has objects in
+        // it. A gap of 1 is the first of the three the caller makes.
+        //
+        // IT READS 4261 AGAINST 5233, the same 1.22x the empty pass
+        // reads, which is the answer this row was added to get: the
+        // difference is in the body and not in the entry. See the
+        // routines.rhai row for what in the body.
+        "name": "1A7A8", "at": 0x1A7A8, "shim": "rom3_1a7a8",
+        "from": 9100, "args": [1],
+    },
+    #{
         // The level 5 record walk. Level 5 runs frames 9020 to 13310,
         // measured off the level word, and the first call after a 9040
         // warmup is at frame 9332 - sparse, which is its own reason

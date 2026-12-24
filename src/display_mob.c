@@ -83,6 +83,64 @@ int32_t sis_mob_precedes(const struct sis_mob *existing,
     return 1;
 }
 
+/* $1A7A8, tagged for tools/audit.py (FUN_0001a7a8).
+ *
+ * ONE PASS of a gapped exchange sort over the display list: walk a pair
+ * of cursors `gap` apart and swap whenever the farther entry's object
+ * draws before the nearer one's. $26FA4 through $26FBC call it three
+ * times a frame with gaps of 1, 2 and 3, in THAT order, which is a
+ * sequence that rises rather than falls and therefore does not finish
+ * the job. It does not have to: $18E6C inserts in order, so the list
+ * arrives nearly sorted and these three passes carry it the short
+ * distance the objects moved.
+ *
+ * THE GAP IS A LONG READ AS A BYTE. $1A7AE is `move.b (0x17,SP),D0`,
+ * which is the low byte of the first long argument past the sixteen
+ * `movem.l` saved and the return address, and the three callers push
+ * `pea (N).w`. Same shape as $18E6C's two arguments.
+ *
+ * TWO TERMINATOR TESTS, NOT ONE, and they are the loop's real bound:
+ * $1A7C6 tests the near cursor and $1A7CC the far one, both before any
+ * comparison. The list's $FF stops the pass wherever it sits.
+ *
+ * THE NEAR CURSOR'S BOUND CHECK IS DEAD FOR EVERY GAP THE GAME PASSES,
+ * and it is here because the ROM has it. $1A7FA compares the near
+ * cursor against base + $20 and $1A800 the far one; since the far
+ * cursor is always `gap` ahead, it reaches the end first for any gap of
+ * 1 or more, so only $1A800 ever fires. $1A7FA is what would stop a
+ * call with a gap of 0, where the two cursors are the same byte.
+ */
+void sis_mob_sortpass(int32_t gap)
+{
+    uint8_t *at = &sis_dlist[0];
+    uint8_t *ahead = &sis_dlist[(uint8_t)gap];
+    const uint8_t *const end = &sis_dlist[SIS_DLIST_LEN];
+
+    for (;;) {
+        if (*at == 0xFF)
+            break;
+        if (*ahead == 0xFF)
+            break;
+
+        /* THE FAR ENTRY IS THE CANDIDATE. $1A7D8 pushes the far
+         * record first and $1A7E2 the near one, and the last push is
+         * the first argument, so the NEAR record is $1A80A's
+         * `existing` and the far one its `cand`. Swapping these two
+         * reverses the sort. */
+        if (sis_mob_precedes(&sis_olist[*at], &sis_olist[*ahead]) != 0) {
+            uint8_t t = *at;
+
+            *at = *ahead;
+            *ahead = t;
+        }
+
+        if (++at == end)
+            break;
+        if (++ahead == end)
+            break;
+    }
+}
+
 /* $18E6C, tagged for tools/audit.py (FUN_00018e6c).
  *
  * Take a free motion object, write the (type, index) pair into it,

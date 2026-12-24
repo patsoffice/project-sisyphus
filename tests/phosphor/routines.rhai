@@ -1113,20 +1113,61 @@ fn routines(AT, LEN) {
         "warmup": 1010,
         "answer": true
     },
-    // $1A7A8 IS NOT SUBSTITUTED, and this note is kept for when it is.
-    // It said the opposite until $1A80A was rewritten: the sentence was
-    // true of the first transcription and went to old-ports with it,
-    // and `make rom3` prints the ten that are substituted.
-    //
-    // WHY IT WILL NOT GET A ROW EITHER. The sort's verdict depends on
-    // records TWO INDIRECTIONS
-    // away - queue byte, then $1F0E2 entry, then the box words $1A80A
-    // reads - and no [address, length] witness can follow a pointer.
-    // Our code is faster, attract has nothing to resynchronise it, and
-    // by the only frames where the list actually permutes the marble
-    // has moved three units, so the two runs compare boxes three apart
-    // and legitimately disagree at the touching boundary. A row there
-    // reports a port that is right as a port that is wrong.
+    #{
+        // $1A7A8, one gapped exchange pass over the display list.
+        //
+        // NOT AB-TESTABLE, and the reason is the sort's own shape: its
+        // verdict depends on records TWO INDIRECTIONS away - queue byte,
+        // then $1F0E2 entry, then the box words $1A80A reads - and no
+        // [address, length] witness can follow a pointer. Our code is
+        // faster, attract has nothing to resynchronize it, and by the
+        // only frames where the list actually permutes the marble has
+        // moved three units, so the two runs compare boxes three apart
+        // and legitimately disagree at the touching boundary. An ab_sub
+        // row here reports a port that is right as a port that is
+        // wrong, so `abtest` is false and the row is carried for
+        // ab_cycles alone.
+        //
+        // WHERE ITS CORRECTNESS IS CHECKED INSTEAD: the oracle_effects
+        // row, which plants the call from the ROM's own snapshot so both
+        // runs see the same two lists, and group K of
+        // tests/test_setup.c for the terminator and bound cases the
+        // board never reaches. The effects row is not thin: reversing
+        // the sort fails 40 of its 40 probes.
+        //
+        // WATCHED AT OUR OWN SYMBOL for the usual reason - $26F3E is
+        // Atari's and still enters the patched entry, so the shim would
+        // do, but sis_mob_sortpass is the body and is what the cost
+        // question is about.
+        //
+        // WHAT THIS ROW'S NUMBER IS AND IS NOT. It reads 189 against 233
+        // on 12 of 12 calls with a spread of ZERO, which is the giveaway:
+        // attract's list at this frame hits a terminator on the first
+        // test, so all twelve are the same empty pass and the loop body
+        // never runs. The planted row in cycles_planted.rhai prices a
+        // pass that works, from frame 9100 of the movie, and reads 4261
+        // against 5233. Both come to about 1.22x, which is how we know
+        // the difference is in the body rather than the call boundary.
+        //
+        // WHERE THE BODY'S DIFFERENCE COMES FROM, named but not costed:
+        // $1A7D8 and $1A7E2 each read a record pointer out of Atari's
+        // table at $1F0E2 with one indexed move, where this port
+        // computes `&sis_olist[i]` and pays a multiply by the 14-byte
+        // stride, twice an iteration. Carrying that table as a C array
+        // of 31 pointers is the available change and is NOT made here:
+        // it is a layout decision about whether Atari's source declared
+        // such an array, and 1.22x does not force it.
+        "name": "1A7A8",
+        "control": 0x1A7A8,
+        "port": "sis_mob_sortpass",
+        "watch": "sis_mob_sortpass",
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        "abtest": false,
+        "warmup": 1010,
+    },
     #{
         // $13ADE lays eight particles around a ring, 602 bytes of ROM
         // and the biggest routine substituted. That size is the point:

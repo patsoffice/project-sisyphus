@@ -1567,7 +1567,7 @@ let rows = [
         // the first. Level 4 has the objects.
         "name": "1A7A8",
         "at": 0x1A7A8,
-        "port": "sis_sort_by",
+        "port": "sis_mob_sortpass",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9100,

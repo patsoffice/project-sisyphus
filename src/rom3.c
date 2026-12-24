@@ -110,6 +110,17 @@ rom3_25b40(struct sis_player_rec *rec)
     sis_rose_seed(rec);
 }
 
+/* $1A7A8: one long at $4(SP), the gap, which the routine reads as a
+ * byte. STILL ENTERED FOR REAL from all three sites: $26F3E is Atari's
+ * display builder and is not substituted. */
+void rom3_1a7a8(int32_t gap);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1a7a8(int32_t gap)
+{
+    sis_mob_sortpass(gap);
+}
+
 /* $1A80A: two record pointers, at $4(SP) and $8(SP) because this entry
  * saves nothing before reading its frame. STILL ENTERED FOR REAL: its
  * other call site is $1A7E6 inside $1A7A8, the swap pass, which is

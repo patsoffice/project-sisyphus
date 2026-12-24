@@ -632,6 +632,126 @@ static void group_j_painter_order(void)
     check(sis_mob_precedes(&ex, &cand) == 1, "J9 the sums do not wrap");
 }
 
+/* A degenerate cube at `d` on all three axes, so the record's sort key
+ * is 3*d and two records order by `d` alone. That reduces $1A80A to its
+ * two sum tests, which is what a sort vector wants: the per-axis chain
+ * is group J's subject and would only obscure which pair swapped. With
+ * equal depths the first sum test's equal case answers 0, so a record
+ * never precedes one at its own depth and the pass leaves the pair. */
+static void set_depth(uint8_t which, int16_t d)
+{
+    set_box(&sis_olist[which], d, d, d, d, d, d);
+}
+
+/* $1A7A8, one gapped exchange pass. THE BOARD CANNOT SEE MOST OF THIS:
+ * attract's list is short and nearly sorted, so the pass does little and
+ * the terminator and bound cases never arise there.
+ *
+ * WHICH WAY THE SORT RUNS, since every assertion below depends on it:
+ * with degenerate cubes, sis_mob_precedes(existing, cand) answers 1 when
+ * cand's depth is STRICTLY LESS than existing's, so a pass carries
+ * smaller depths toward the front. */
+static void group_k_sort_pass(void)
+{
+    uint16_t i;
+
+    /* K1: THE SWAP, and the argument order with it. Entry 0's object is
+     * deeper than entry 1's, so the pair is out of order and the pass
+     * exchanges the two bytes. Handing $1A80A its two records the other
+     * way round answers 0 here and leaves the list alone, which is the
+     * edit this vector is for. */
+    reset(1, 1);
+    set_depth(0, 10);
+    set_depth(1, 5);
+    sis_dlist[0] = 0;
+    sis_dlist[1] = 1;
+    sis_mob_sortpass(1);
+    check(sis_dlist[0] == 1 && sis_dlist[1] == 0, "K1 the pair swapped");
+
+    /* K2: AND NOT OTHERWISE. The same list already in order. An
+     * unconditional swap passes K1 and fails here. */
+    reset(1, 1);
+    set_depth(0, 5);
+    set_depth(1, 10);
+    sis_dlist[0] = 0;
+    sis_dlist[1] = 1;
+    sis_mob_sortpass(1);
+    check(sis_dlist[0] == 0 && sis_dlist[1] == 1, "K2 the ordered pair is left");
+
+    /* K3: THE GAP IS USED. With a gap of 2 the pass compares entries 0
+     * and 2 and never looks at entry 1, which is between them and would
+     * swap with entry 0 if the gap were ignored. */
+    reset(1, 1);
+    set_depth(0, 10);
+    set_depth(1, 1);
+    set_depth(2, 5);
+    sis_dlist[0] = 0;
+    sis_dlist[1] = 1;
+    sis_dlist[2] = 2;
+    sis_mob_sortpass(2);
+    check(sis_dlist[0] == 2 && sis_dlist[2] == 0, "K3 the gapped pair swapped");
+    check(sis_dlist[1] == 1, "K3 the entry between them was skipped");
+
+    /* K4 and K5: THE TWO TERMINATOR TESTS, one apiece. Removing either
+     * one does not merely sort too much: $FF is not an object index, so
+     * the pass would read record 255 of a 31-record array. That is what
+     * these two fail with, and it is why the tests are there.
+     *
+     * K4, the near cursor's: a terminator at index 0 stops the pass
+     * before anything, leaving a disordered pair behind it. */
+    reset(1, 1);
+    set_depth(0, 10);
+    set_depth(1, 1);
+    sis_dlist[0] = 0xFF;
+    sis_dlist[1] = 0;
+    sis_dlist[2] = 1;
+    sis_mob_sortpass(1);
+    check(sis_dlist[1] == 0 && sis_dlist[2] == 1,
+          "K4 the near terminator stopped the pass");
+
+    /* K5, the far cursor's: an ordered pair first, so the pass does one
+     * comparison and then meets the terminator at index 2 with a
+     * disordered pair sitting past it. */
+    reset(1, 1);
+    set_depth(0, 5);
+    set_depth(1, 10);
+    set_depth(2, 10);
+    set_depth(3, 1);
+    sis_dlist[0] = 0;
+    sis_dlist[1] = 1;
+    sis_dlist[2] = 0xFF;
+    sis_dlist[3] = 2;
+    sis_dlist[4] = 3;
+    sis_mob_sortpass(1);
+    check(sis_dlist[0] == 0 && sis_dlist[1] == 1, "K5 the first pair is ordered");
+    check(sis_dlist[3] == 2 && sis_dlist[4] == 3,
+          "K5 the far terminator stopped the pass");
+
+    /* K6: THE BOUND, with no terminator anywhere. Every entry is a real
+     * object index and the list is full, so only the cursor bound ends
+     * the pass. The last pair is the one out of order, which proves the
+     * pass reaches index 31 rather than stopping short.
+     *
+     * TWO EDITS FAIL IT, in different places. Moving the bound one short
+     * fails this assertion, because the last pair is then never
+     * compared. Moving it one long does not reach the assertion at all:
+     * the port walks `end` as a pointer into a known array, so GCC
+     * rejects the build with an array-bounds error before the test runs.
+     * Both are the check failing; only the first is the check running. */
+    reset(1, 1);
+    for (i = 0; i < SIS_OLIST_COUNT; i++)
+        set_depth((uint8_t)i, 7);
+    set_depth(0, 10);
+    set_depth(1, 1);
+    for (i = 0; i < SIS_DLIST_LEN; i++)
+        sis_dlist[i] = 5;
+    sis_dlist[30] = 0;
+    sis_dlist[31] = 1;
+    sis_mob_sortpass(1);
+    check(sis_dlist[30] == 1 && sis_dlist[31] == 0, "K6 the last pair swapped");
+    check(sis_dlist[29] == 5, "K6 and the pair before it did not");
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -644,6 +764,7 @@ int main(void)
     group_h_shadow_gate();
     group_i_spawn_queue();
     group_j_painter_order();
+    group_k_sort_pass();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

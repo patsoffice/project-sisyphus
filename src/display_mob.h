@@ -91,4 +91,15 @@ void sis_mob_add(int32_t type, int32_t index);
 int32_t sis_mob_precedes(const struct sis_mob *existing,
                          const struct sis_mob *cand);
 
+/* $1A7A8: one gapped exchange pass over the display list.
+ *
+ * ONE ARGUMENT, A LONG READ AS A BYTE, like $18E6C's two: $1A7AE takes
+ * ($17,SP), the low byte of the first long past the sixteen `movem.l`
+ * saved and the return address. The three callers at $26FA4, $26FAE and
+ * $26FB8 push `pea (1).w`, `pea (2).w` and `pea (3).w`.
+ *
+ * RETURNS NOTHING. $1A804 restores and returns with D0 holding whatever
+ * the last comparison left there, which no caller reads. */
+void sis_mob_sortpass(int32_t gap);
+
 #endif /* SISYPHUS_DISPLAY_MOB_H */
