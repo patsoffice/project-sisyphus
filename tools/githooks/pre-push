@@ -13,7 +13,6 @@ fi
 fail=0
 make || fail=1
 LSAN_OPTIONS=detect_leaks=0 make check || fail=1
-LSAN_OPTIONS=detect_leaks=0 make check-oracle || fail=1
 # The level editor is a host tool in its own cargo workspace, so it is
 # reached by none of the legs above. Seconds, and it carries its own
 # fmt and clippy, so there is no reason to let it drift.
@@ -21,16 +20,17 @@ make check-editor || fail=1
 roms="${MAME_ROMS:-$HOME/ws/mame-runtime/roms}"
 if [ -d "$roms" ]; then
   make check-phosphor MAME_ROMS="$roms" || fail=1
-  # The integration gates. These were not blocking, and that is how a
-  # cartridge whose main() did nothing passed check-ourboot for the
-  # whole project: the port grew to 79% with nothing wired, and four
-  # problems surfaced only when one routine finally was. ourbios is
-  # the only cover for the 68k-only BIOS call path.
-  make check-ourboot MAME_ROMS="$roms" || fail=1
-  make check-ourbios MAME_ROMS="$roms" || fail=1
+  # WHAT JUDGES CORRECTNESS NOW. check-ourboot and check-ourbios
+  # booted our own cartridge and were deleted with the whole-program
+  # link; check-sub is what the Makefile names as their replacement,
+  # and it is a stronger signal: the genuine cartridge with one call
+  # site redirected into the ROM3 window where our code is linked.
+  # A cartridge whose main() did nothing once passed check-ourboot
+  # for the whole project, which is the failure mode this avoids.
+  make check-sub MAME_ROMS="$roms" || fail=1
 else
   echo "pre-push: ROM dir $roms missing;" \
-    "skipping check-phosphor, check-ourboot and check-ourbios" >&2
+    "skipping check-phosphor and check-sub" >&2
 fi
 if [ "$fail" != 0 ]; then
   echo "pre-push: full gates failed; push blocked" >&2

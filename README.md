@@ -547,11 +547,19 @@ ln -s ../../tools/githooks/pre-push .git/hooks/pre-push
 
 The pre-commit hook runs the fast hermetic gates
 (`lint-python`, `audit`, `analyze`), so a commit with ruff
-findings cannot land. The pre-push hook runs the full suite
-(cross build, `check`, `check-oracle`, `check-phosphor` with
-`MAME_ROMS` or the default ROM dir), so a red suite cannot
-leave the machine. A leg whose tooling or ROMs are missing
-skips itself with a warning.
+findings cannot land. The pre-push hook runs the cross build,
+`check` and `check-editor`, then `check-phosphor` and
+`check-sub` with `MAME_ROMS` or the default ROM dir, so a red
+suite cannot leave the machine. A leg whose tooling or ROMs are
+missing skips itself with a warning.
+
+It is NOT the whole pre-commit set: `audit`, `analyze`, `lint-c`
+and the oracle gates are not in it, and the three names it used
+to carry (`check-oracle`, `check-ourboot`, `check-ourbios`) were
+all deleted targets, so every push failed on the first of them
+until 2026-12-24. Check that a target exists before adding it
+here, because `|| fail=1` turns a missing target into a blocked
+push that reads like a failing test.
 
 Run the full gates with a ROM dir and watch them pass:
 
