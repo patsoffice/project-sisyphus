@@ -608,9 +608,10 @@ the raised display cap):
 `$28468` `$28580`
 
 Note the gap between `$1D242` and `$251DE`: almost no functions
-there, which marks it as the prime data suspect (level blobs live
-somewhere, and marble-love's level-header doc says what they look
-like). The cluster from `$251DE` on sits in the second cart half.
+there, which marks it as the prime data suspect: the level blobs live
+somewhere, and an outside level-header description pointed at this
+range before the layout was read out of the ROM directly. The cluster
+from `$251DE` on sits in the second cart half.
 
 ## Data regions spotted (GUI confirmed)
 
@@ -632,9 +633,10 @@ response pump: it reads the byte at `$FC0001` and files it into work
 RAM, either the ring at `$401F46` indexed by `$401F57` (wraps past
 14) when the latch at `$401F5A` is zero, or the latched pointer at
 `($401F5A)+1` with the countdown at `$401F58`. `$FC0001` is the sound
-response read: marble-love's hardware map says so, and Phosphor's
-`atari_system1.rs` maps `$FC0000-$FC0001` reads to
-`sound.read_response`.
+response read: Phosphor's `atari_system1.rs` maps `$FC0000-$FC0001`
+reads to `sound.read_response`. An outside hardware map agreed, which
+is why this was looked at, but the emulator's own decode is what
+settles it.
 
 The CPU vector table confirms the slot's role. IRQ1 lands at `$314`
 and chains `$1000C`, IRQ2 at `$326` chains `$10018`, IRQ3 at `$338`
@@ -726,11 +728,12 @@ sandbox blocks without escalation.
 
 The six-entry pointer table at `$2BE00` holds `$02BEE2`,
 `$02C54C`, `$02CD9E`, `$02D648`, `$02DE1E`, `$02E790`, identical
-in Ghidra and live. That matches the marble-love constants for
-`LEVEL_POINTER_TABLE_OFFSET` (`$2BE00`), `LEVEL_COUNT` (6), and
-`LEVEL_HEADER_SIZE` (`$2E`). All six headers parse against the
-marble-love field map (level 1 read live byte-identical to the
-Ghidra bytes):
+in Ghidra and live, which is the evidence: two independent reads of
+the same six longs. An outside set of constants named the same table
+base (`$2BE00`), count (6) and header size (`$2E`), and agreeing with
+it is what prompted the check rather than what proves it. All six
+headers parse against the field map below, with level 1 read live
+byte-identical to the Ghidra bytes:
 
 | Offset | Level 1 value | Shape |
 |---|---|---|

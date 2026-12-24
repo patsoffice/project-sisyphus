@@ -174,8 +174,11 @@ Two tooling notes that go with it:
   it. A row whose compared calls all take a path with no effect agrees
   with a broken port.
 - Small reviewable commits, roughly one routine's worth each.
-- Verify, never trust a map. `reference/marble-love` is the question;
-  Ghidra and Phosphor are the answer.
+- Verify, never trust a map. Any outside description of the ROM is the
+  question; Ghidra and Phosphor are the answer. This was written about
+  `reference/marble-love`, which has since been dropped for paying too
+  little to be worth the rule, but the rule outlives it and covers
+  anything that lands under `reference/` next.
 
 ## Outstanding
 

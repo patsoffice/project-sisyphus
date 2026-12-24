@@ -314,12 +314,17 @@ Replaying a `.phmi` recording and reading
 
 ### External references
 
-`reference/marble-love` is a pinned submodule, reference only. Read
-its docs and parity vectors as the question, never the answer: verify
+There are none vendored. `reference/marble-love` was a pinned submodule
+and is gone: over the life of the port it prompted a handful of ROM
+checks and supplied nothing that Ghidra and Phosphor did not have to
+confirm anyway, so it was not carrying its keep. Older notes under
+`docs/` still credit it for a lead; those facts were verified against
+the ROM when they were written and stand on that verification, not on
+the citation.
+
+THE RULE STILL APPLIES TO ANYTHING THAT LANDS UNDER `reference/` LATER.
+Read its docs and vectors as the question, never the answer: verify
 every behavior in Ghidra and Phosphor first, write all C from that
-verification, and never port its TypeScript, quote its comments, or
-paste from it. Reference outputs may prompt a ROM check; they never
-supply implementation. The same rule covers everything else that may
-land under `reference/`.
-Bump the pin with `git submodule update --remote` only when a vector
-changes under us, and say so in the commit.
+verification, and never port its code, quote its comments, or paste
+from it. Reference outputs may prompt a ROM check; they never supply
+implementation.

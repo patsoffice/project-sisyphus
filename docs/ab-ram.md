@@ -342,11 +342,16 @@ is the expensive part and it is done.
 
 #### The extent, and which longs relocate
 
-`reference/marble-love/docs/level-header-format.md` gives the shape
-without the archaeology: the table at `$2BE00` holds **six**
-descriptors, each with a `$2E` header, and it names the pointer
-fields - including `+$04` (tile-word table) and `+$2A` (extra-byte
-table), two this project had not accounted for.
+The shape, without the archaeology: the table at `$2BE00` holds **six**
+descriptors, each with a `$2E` header, with pointer fields including
+`+$04` (tile-word table) and `+$2A` (extra-byte table), two this
+project had not accounted for.
+
+The lead came from a `marble-love` doc, which is no longer vendored
+here. The layout above is not held on that citation: it was confirmed
+against the ROM in Ghidra when it was written, and `+$14`'s
+`start[2][2]` has since been read back out of `$259B4` itself, which
+indexes it per player at `$259E2`.
 
 **The extent is `$2BE00` to `$2FF27`, 16680 bytes.** It is bounded
 above by code, not by guesswork: `tools/rom_functions.txt` lists
