@@ -2,14 +2,19 @@
 #ifndef SIS_HEIGHTFIELD_H
 #define SIS_HEIGHTFIELD_H
 
-#include "records.h"
+#include "players.h"
 
 /* $1BAB2. Ghidra reads it as `undefined FUN_0001bab2(void)`, which is
  * its usual answer for a routine whose one argument arrives on the
- * stack: $1BAB6 reads it from $C(SP). The head rather than a player
- * record because the three fields it touches are the shared prefix,
- * and five different record types reach this routine. */
-void sis_query_point(const struct sis_rec_head *rec);
+ * stack: $1BAB6 reads it from $C(SP).
+ *
+ * THE PLAYER RECORD, and the type is narrower than the callers are:
+ * five record kinds reach this routine in the ROM, and all of them
+ * carry pos_x, pos_y and ground at the same three offsets, which is
+ * why it works on any of them. It names the only kind that has a
+ * struct here rather than a prefix type standing in for all five. A
+ * second kind entering ROM3 declares those offsets for itself. */
+void sis_query_point(const struct sis_player_rec *rec);
 
 /* $1BB50. No arguments: it reads the published point out of the cells
  * and writes the tile, sub-tile and slope back into cells, which is why

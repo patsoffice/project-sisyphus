@@ -49,7 +49,9 @@
  * and $259E2 DEREFERENCES it, which needs the definition. */
 #include "heightfield.h"
 #include "level.h"
-#include "records.h"
+#include "membus.h"  /* rd_be16, for the level header's big-endian fields */
+#include "players.h"
+#include "recmap.h"   /* the typed cells: sis_slots, sis_nslots, sis_lvlrec */
 #include "romcall.h"
 
 /* $259E2 reads the level header's +$14 entry for this slot as ONE
@@ -81,18 +83,22 @@ void sis_setup(void)
 
         /* $259C4: anything but 3 is cleared to 0, and 0 is skipped. So
          * 3 means "joining this level" and survives as itself. */
-        if (rec->h.status != 3)
-            rec->h.status = 0;
-        if (rec->h.status == 0)
+        if (rec->status != 3)
+            rec->status = 0;
+        if (rec->status == 0)
             continue;
 
-        /* $259DA, $259DE: the high two bytes of the navigation cursor,
-         * before anything else touches the record. */
-        rec->def_cur[3] = 0xFF;
-        rec->def_cur[2] = 0xFF;
+        /* $259DA, $259DE: two separate byte stores of $FF, in that
+         * order, before anything else touches the record. */
+        rec->unk_71 = 0xFF;
+        rec->unk_70 = 0xFF;
 
-        rec->h.pos_x.all = start_coord(sis_lvlrec->start[s][0]);
-        rec->h.pos_y.all = start_coord(sis_lvlrec->start[s][1]);
+        /* $259F2 reads the slot's word once per axis and masks it
+         * down: $259F6 shifts eight for X, $25A10 masks for Y. */
+        uint16_t sp = rd_be16(sis_lvlrec->start[s]);
+
+        rec->pos_x.all = start_coord((uint8_t)(sp >> 8));
+        rec->pos_y.all = start_coord((uint8_t)sp);
 
         /* $25A3A, $25A40: invalidate the cached tile, so the move
          * above is seen as a move. NOW DEMONSTRABLE rather than
@@ -129,18 +135,18 @@ void sis_setup(void)
         sis_tile_y = 0xFFFF;
         sis_tile_x = 0xFFFF;
 
-        sis_query_point(&rec->h);
-        rec->h.ground.all = sis_ground(0);
+        sis_query_point(rec);
+        rec->ground.all = sis_ground(0);
 
         rec->score_acc = 0;
-        rec->h.spawn_attr = 0;
-        rec->h.unk_08.all = 0;
-        rec->h.vel_y.all = 0;
-        rec->h.vel_x.all = 0;
+        rec->spawn_attr = 0;
+        rec->unk_08.all = 0;
+        rec->vel_y.all = 0;
+        rec->vel_x.all = 0;
         rec->countdown = 0;
         rec->drag = 0;
-        rec->h.mode = 0;
-        rec->h.status = 1;
+        rec->mode = 0;
+        rec->status = 1;
         rec->script_5A = 0;
         rec->support_state = 0;
         rec->cls = 0;
@@ -155,7 +161,7 @@ void sis_setup(void)
         sis_rom_1b9cc(rec, 0);
         sis_rom_1c014(rec);
         sis_rom_1281c(rec);
-        sis_rom_18e6c(1, rec->h.index);
+        sis_rom_18e6c(1, rec->index);
 
         /* $25AE4 compares 2 against the level with a SIGNED `ble`, so
          * the clear happens below level 2 and the first two levels
@@ -164,12 +170,12 @@ void sis_setup(void)
             rec->bonus_units = 0;
 
         rec->unk_6C = 9;
-        rec->def_cur[0] = 0xFF;
+        rec->unk_6E = 0xFF;   /* $25AFA */
 
         /* $25B02: level 3 only, and the two classes go by which player
          * this is. $25B0A tests the index, so slot 0 takes $17. */
         if (sis_level == 3) {
-            rec->cls = rec->h.index == 0 ? 0x17 : 0x18;
+            rec->cls = rec->index == 0 ? 0x17 : 0x18;
             rec->unk_59 = 0xFF;
         }
     }

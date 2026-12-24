@@ -41,7 +41,9 @@
 #include "cpuops.h"
 #include "heightfield.h"
 #include "level.h"
-#include "records.h"
+#include "membus.h"   /* SIS_AT and the big-endian readers */
+#include "players.h"
+#include "recmap.h"   /* the typed cells: sis_pub_x, sis_tile_x, sis_slots */
 #include "romcall.h"
 #include "romdata.h"
 
@@ -667,19 +669,17 @@ void sis_quantize(void)
  * start_coord puts every start position well inside the board, which
  * is a fact about the level data rather than about the sentinel.
  *
- * ONE ARGUMENT, AND IT IS A RECORD HEAD, NOT A PLAYER RECORD.
- * `movea.l (0xc,SP),A1` at $1BAB6 reads it: `movem.l {D3 D2},-(SP)`
- * pushed 8 bytes and the return address is 4 more, so $C(SP) is the
- * first argument and there is no second. THE OLD PORT HAD THIS RIGHT,
- * as `sis_rbab2(const struct sis_rec_head *h)`, const included; the
- * `sis_pubsplit` next to it in old-ports is the port of $1BB50, the
- * zero-argument quantize this one calls, and not of this routine.
+ * ONE ARGUMENT. `movea.l (0xc,SP),A1` at $1BAB6 reads it:
+ * `movem.l {D3 D2},-(SP)` pushed 8 bytes and the return address is 4
+ * more, so $C(SP) is the first argument and there is no second.
  *
- * The head is the type because +$C, +$10 and +$14 are all it touches,
- * and those three are in sis_rec_head. That is not a convenience: five
- * record types reach this routine ($15A12, $1B9CC, $251DE, $29CCE and
- * $259B4's player records), and the head is exactly what they share.
- * Taking a player record would have compiled and then lied.
+ * THE PARAMETER IS WIDER THAN ITS TYPE SAYS, and that is worth knowing
+ * before anything here is trusted with a second record kind. Five kinds
+ * reach this routine ($15A12, $1B9CC, $251DE, $29CCE and $259B4's
+ * player records), and it touches only +$C, +$10 and +$14, which is
+ * what all five hold in common. It is typed for the player record
+ * because that is the only one of the five this port has declared, not
+ * because the ROM restricts it.
  */
 
 /* FASTER THAN THE ROM, AND NOT -O2. Measured with check-cycles over
@@ -709,7 +709,7 @@ void sis_quantize(void)
  * either way is multiplied by that rate. */
 /* $1BAB2, tagged for tools/audit.py (FUN_0001bab2). CONST because the
  * routine only reads the record, which is also how the old port had it. */
-void sis_query_point(const struct sis_rec_head *rec)
+void sis_query_point(const struct sis_player_rec *rec)
 {
     /* READ BEFORE, COMPARED AFTER. The ROM reads both into D3 and D2
      * at $1BABA and $1BAC0, before the publishing stores, because

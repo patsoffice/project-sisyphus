@@ -42,10 +42,10 @@ if spec.len() > 1 && spec[1] != "" { FRAMES = spec[1].parse_int(10); }
 if spec.len() > 2 && spec[2] != "" { STEP = spec[2].parse_int(10); }
 if spec.len() > 3 && spec[3] != "" { SET = spec[3]; }
 
-// name, base, stride, count. Every one of these begins with
-// struct sis_rec_head, so status is at +$18 and mode at +$1A in all of
-// them; the drive records carry a flavor at +$1F that the typed arrays
-// do not, which is why only they report one.
+// name, base, stride, count. Every one of these agrees on the first
+// $1C bytes, so status is at +$18 and mode at +$1A in all of them; the
+// drive records carry a flavor at +$1F that the typed arrays do not,
+// which is why only they report one.
 let ARRAYS = [
     ["player", 0x400018, 0xE2, 2],
     ["marble", 0x4009A4, 0x7C, 2],

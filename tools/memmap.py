@@ -3276,15 +3276,27 @@ def emit_cell_vars(lines):
     lines.append("")
 
 
-LEGACY_COUNTS = {
-    "sis_driverec": "SIS_DRIVE_COUNT",
-    "sis_marbrec": "SIS_MARBLE_COUNT",
-    "sis_acidrec": "SIS_ACID_COUNT",
-    "sis_rowrec": "SIS_ROW_COUNT",
-    "sis_t789rec": "SIS_T789_COUNT",
-    "sis_f0frec": "SIS_F0F_COUNT",
-    "sis_actorrec": "SIS_ACTOR_COUNT",
-}
+# WHICH RECORD KINDS STILL HAVE A C STRUCT, and so can have their
+# stride checked against the compiler's sizeof. Every other kind's
+# struct is in old-ports/records.h, retired with the ports that read
+# it: naming one here that is not declared in src/ does not weaken a
+# check, it stops the generated header compiling.
+#
+# A KIND IS ADDED WHEN A ROUTINE THAT READS IT LANDS, not before. The
+# tower this replaces declared twenty-two, seventeen of which no live
+# code mentioned, and six hundred lines of field names with no reader
+# read as a finished map rather than an unfinished one.
+LIVE_RECORD_STRUCTS = frozenset({"sis_player_rec"})
+
+# EMPTY, AND THE SEVEN THAT WERE HERE ARE GONE WITH THEIR TARGETS. Each
+# bridged a count this table generates to a hand-written #define of the
+# same number in src/records.h, so that neither could move alone. That
+# file went to old-ports/ with the ports, taking all seven defines, so
+# every bridge outlived the thing it was bridging to at once.
+#
+# IT IS NOT DELETED, because an entry added here still earns the check
+# below: a future kind may well arrive with a count spelled twice.
+LEGACY_COUNTS = {}
 
 # THE ROM DATA TABLES, as an element type and a count.
 #
@@ -3528,24 +3540,16 @@ PORTED_ROMDATA = {
 # size and position are already pinned by offsetof asserts in its
 # parent. Those are permanent. The rest are work.
 NO_ROW = {
-    "sis_sight_entry": "INNER: sis_actor_rec.sight[5], pinned at +$2C",
-    "sis_acid_node": "INNER: reached through sis_acid_rec's node chain",
-    "sis_spawn_node": "INNER: the spawn list's link cell",
+    # SIX ENTRIES LEFT WITH THEIR STRUCTS. sis_acid_node, sis_spawn_node,
+    # sis_rec_head, sis_extent_head, sis_clock and sis_plane_rec are in
+    # old-ports/records.h now, and the check below fails on an excuse
+    # whose struct is gone: it reads as a considered decision about live
+    # code when there is no live code to decide about. sis_rec_head in
+    # particular was never Atari's - it was the prefix type five kinds
+    # embedded so they could share one C signature - so it is not coming
+    # back when a kind does.
     "sis_spawn_entry": "INNER: the spawn table's element",
-    "sis_desc": "INNER: a slot's four descriptor triplets",
     "sis_frame": "INNER: one animation frame inside a record's anim",
-    "sis_rec_head": "INNER: the common head every record type opens with",
-    "sis_extent_head": "INNER: the six extent shorts $1B12A fills at +2",
-    "sis_clock": "INNER: embedded at +$6A of each animation record, which "
-    "$28AB2's walk reaches as `rec + 106`. It also stands alone as the aux "
-    "clock $28BF0 ticks, so it has no stride of its own and nothing "
-    "indexes it",
-    "sis_level_strip": "INNER: the level header's +$1C entries, `strips` "
-    "of them, so the count is a header field read at runtime rather than "
-    "anything a row could state",
-    "sis_plane_rec": "CHAIN: $1CD00 takes a pointer out of sis_planetab by "
-    "flag and walks records until bit $800 in the x component terminates "
-    "the group, so there is no fixed base and no count to put in a row",
     "sis_respawn_pt": "MIGRATED: tools/romdata.py emits the six lists as C "
     "arrays in atari-assets/romdata_respawn.h and respawn.c reads "
     "sis_respawntab[level]. A C array needs no address, so no cell "
@@ -3843,29 +3847,39 @@ def check_legacy_counts():
     still exists to be bridged - and a linter counting branches is a
     reasonable place to be told so.
 
-    NAME THE EDIT THAT MAKES IT FAIL: migrate a call site, delete the
-    hand-written #define, and leave the LEGACY_COUNTS entry behind. The
-    emitted assert would then compare against a name the preprocessor
-    reads as 0, which fails in generated C with no hint of why; this
-    catches it where the message can say what happened.
+    NAME THE EDIT THAT MAKES IT FAIL: add a LEGACY_COUNTS entry whose
+    macro no src/*.h defines. The emitted assert would compare against a
+    name the preprocessor reads as 0, which fails in generated C with no
+    hint of why; this catches it where the message can say what
+    happened.
+
+    EVERY src/*.h, NOT records.h. It read that one file, which is in
+    old-ports/ now, and an unguarded open() of it crashed the generator
+    rather than reporting anything. Where a count is written by hand is
+    not a fact this check needs to know.
     """
     import re
 
+    if not LEGACY_COUNTS:
+        return
     rows = {ram for _, ram, _, _, _, _ in RECORDS}
     defines = set()
-    with open(os.path.join(SRC, "records.h"), encoding="utf-8") as fh:
-        for line in fh:
-            m = re.match(r"#define\s+(SIS_\w+_COUNT)\b", line)
-            if m:
-                defines.add(m.group(1))
+    for fn in sorted(os.listdir(SRC)):
+        if not fn.endswith(".h"):
+            continue
+        with open(os.path.join(SRC, fn), encoding="utf-8") as fh:
+            for line in fh:
+                m = re.match(r"#define\s+(SIS_\w+_COUNT)\b", line)
+                if m:
+                    defines.add(m.group(1))
     for ram, macro in sorted(LEGACY_COUNTS.items()):
         if ram not in rows:
             fail(f"LEGACY_COUNTS bridges {macro} to {ram}, which has no RECORDS row")
         if macro not in defines:
             fail(
-                f"LEGACY_COUNTS bridges {macro}, which src/records.h no "
-                f"longer defines - the call sites were migrated and the "
-                f"bridge outlived them, so drop the entry"
+                f"LEGACY_COUNTS bridges {macro}, which no src/*.h defines "
+                f"- the call sites were migrated and the bridge outlived "
+                f"them, so drop the entry"
             )
 
 
@@ -4157,13 +4171,14 @@ def emit_recmap(path):
         " *",
         " * The path is relative because build/ is not on the quoted",
         " * include path for the m68k leg - only -Ibuild is passed, and",
-        " * the sources under src find records.h by sitting next to it.",
+        " * the sources under src are found by sitting next to them.",
         " * atari-assets/romdata_respawn.h is generated under the same",
-        " * constraint and reaches records.h the same way. */",
+        " * constraint and reaches src/ the same way. */",
         "#ifndef SISYPHUS_RECMAP_H",
         "#define SISYPHUS_RECMAP_H",
         "",
-        '#include "../src/records.h"',
+        '#include "../src/level.h"',
+        '#include "../src/players.h"',
         "",
     ]
     cells = {name: (addr, length) for name, addr, length, _, _ in CELLS}
@@ -4193,7 +4208,22 @@ def emit_recmap(path):
         # on sight - see AGENTS.md, "Every check must be able to fail".
         # This one compares the compiler's struct against the map's
         # arithmetic, which are two authorities and two files.
-        lines.append(f"SIS_CT_ASSERT(sizeof(struct {struct}) == {up}_STRIDE);")
+        # ONLY FOR A KIND THAT STILL HAS A STRUCT. The twenty-two record
+        # types used to live in src/records.h; seventeen had no caller
+        # left once the ports moved to old-ports/, and the whole tower
+        # went with them. A sizeof against a struct nobody declares does
+        # not fail, it fails to COMPILE, which is a different thing and
+        # takes the generated header down with it.
+        if struct in LIVE_RECORD_STRUCTS:
+            lines.append(f"SIS_CT_ASSERT(sizeof(struct {struct}) == {up}_STRIDE);")
+        else:
+            lines.append(
+                f" /* No sizeof assert: struct {struct} is in old-ports/"
+            )
+            lines.append(
+                "  * records.h, retired with the ports. The kind earns one"
+            )
+            lines.append("  * back when it enters ROM3 and is declared again. */")
         # THE CELL AS A C ARRAY OF ITS OWN RECORD, which is what Atari
         # wrote: their routines take no arguments because the arrays were
         # named globals the linker placed, so a port that reads
@@ -4376,15 +4406,16 @@ def emit_c(path):
         " */",
         '#include "memmap.h"',
         "",
-        "/* records.h, not just memmap.h, because a CELL_VARS cell is",
-        " * defined below with its RECORD TYPE rather than as bytes. It",
-        " * pulls in recmap.h too, which is where those cells are declared,",
-        " * so the definition and the declaration are checked against each",
-        " * other by the compiler rather than by this script.",
+        "/* recmap.h, not just memmap.h, because a CELL_VARS cell is",
+        " * defined below with its RECORD TYPE rather than as bytes, and",
+        " * recmap.h is where those cells are declared, so the definition",
+        " * and the declaration are checked against each other by the",
+        " * compiler rather than by this script. It carries the two",
+        " * headers that declare the types it names.",
         " *",
         " * NAME THE EDIT THAT MAKES THAT FAIL: change one of the two kinds",
         " * in CELL_VARS without the other, and the types conflict here. */",
-        '#include "records.h"',
+        '#include "recmap.h"',
         "",
         "#ifndef __m68k__",
         "",

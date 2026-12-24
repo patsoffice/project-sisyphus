@@ -36,7 +36,8 @@
  * the declaration -Wmissing-prototypes is what notices. */
 #include "heightfield.h"
 #include "level.h"
-#include "records.h"
+#include "players.h"
+#include "recmap.h"   /* the typed cells the setup reads and writes */
 #include "romcall.h"
 #include "setup.h"
 
@@ -56,10 +57,12 @@ static void check(int ok, const char *what)
 
 /* The stubs, which record rather than act. */
 static int n_1bab2, n_1cc62, n_25b40, n_1b9cc, n_1c014, n_1281c, n_18e6c;
-/* last_1bab2 IS A HEAD, not a player record: that is the whole point of
- * the check at A below, which would pass just as well on the wrong type
- * if both were spelled the same. */
-static const struct sis_rec_head *last_1bab2;
+/* THE RECORD ITSELF. This was `const struct sis_rec_head *`, and the
+ * check at A compared it against `&r->h` to prove the caller passed the
+ * prefix rather than the record. That distinction is gone with the
+ * prefix type: there is one pointer now, and what A still catches is
+ * the wrong slot or none. */
+static const struct sis_player_rec *last_1bab2;
 static struct sis_player_rec *last_25b40, *last_1281c;
 static int32_t last_18e6c_a, last_18e6c_b, last_1b9cc_b;
 
@@ -69,7 +72,7 @@ static int32_t last_18e6c_a, last_18e6c_b, last_1b9cc_b;
  * $259B4 calls each once per live slot with the right argument. Linking
  * the real ones would drag in their callees and make a failure in any
  * of them read as a failure here. */
-void sis_query_point(const struct sis_rec_head *rec)
+void sis_query_point(const struct sis_player_rec *rec)
 {
     n_1bab2++;
     last_1bab2 = rec;
@@ -163,24 +166,26 @@ static void group_a_one_live_slot(void)
     const struct sis_player_rec *r = &sis_slots[0];
 
     reset(0, 1);
-    sis_slots[0].h.status = 3;
-    sis_slots[0].h.index = 0;
+    sis_slots[0].status = 3;
+    sis_slots[0].index = 0;
     sis_setup();
 
-    check(r->h.status == 1, "A status becomes 1");
-    check(r->h.pos_x.all == want_coord(1), "A pos_x from start[0][0]");
-    check(r->h.pos_y.all == want_coord(2), "A pos_y from start[0][1]");
-    check(r->h.ground.all == GROUND_ANSWER, "A ground takes 1cc62's answer");
+    check(r->status == 1, "A status becomes 1");
+    check(r->pos_x.all == want_coord(1), "A pos_x from start[0][0]");
+    check(r->pos_y.all == want_coord(2), "A pos_y from start[0][1]");
+    check(r->ground.all == GROUND_ANSWER, "A ground takes 1cc62's answer");
 
     /* The tile cache is invalidated so the move above is seen as one. */
     check(sis_tile_x == 0xFFFF, "A tile_x invalidated");
     check(sis_tile_y == 0xFFFF, "A tile_y invalidated");
 
-    check(r->def_cur[0] == 0xFF, "A def_cur[0]");
-    check(r->def_cur[2] == 0xFF, "A def_cur[2]");
-    check(r->def_cur[3] == 0xFF, "A def_cur[3]");
-    /* +$6F is NOT written: the ROM touches 0, 2 and 3 and skips 1. */
-    check(r->def_cur[1] == 0, "A def_cur[1] untouched");
+    check(r->unk_6E == 0xFF, "A +$6E stored");
+    check(r->unk_70 == 0xFF, "A +$70 stored");
+    check(r->unk_71 == 0xFF, "A +$71 stored");
+    /* +$6F is NOT written: the ROM stores at +$6E, +$70 and +$71 and
+     * skips the byte between them, which is why those are three fields
+     * here rather than one array of four. */
+    check(r->res_6F[0] == 0, "A +$6F untouched");
 
     check(r->unk_6C == 9, "A unk_6C is 9");
     check(r->bonus_units == 0, "A bonus_units cleared below level 2");
@@ -188,8 +193,8 @@ static void group_a_one_live_slot(void)
     check(r->unk_59 == 0, "A unk_59 untouched off level 3");
 
     /* Every call made once, with the record. */
-    check(n_1bab2 == 1 && last_1bab2 == &r->h,
-          "A query_point once with the record's HEAD");
+    check(n_1bab2 == 1 && last_1bab2 == r,
+          "A query_point once with the record");
     check(n_1cc62 == 1, "A 1cc62 once");
     check(n_25b40 == 1 && last_25b40 == r, "A 25b40 once with the record");
     check(n_1b9cc == 1 && last_1b9cc_b == 0, "A 1b9cc once with the ROM's 0");
@@ -203,10 +208,10 @@ static void group_a_one_live_slot(void)
 static void group_b_level_three_classes(void)
 {
     reset(3, 2);
-    sis_slots[0].h.status = 3;
-    sis_slots[0].h.index = 0;
-    sis_slots[1].h.status = 3;
-    sis_slots[1].h.index = 1;
+    sis_slots[0].status = 3;
+    sis_slots[0].index = 0;
+    sis_slots[1].status = 3;
+    sis_slots[1].index = 1;
     sis_setup();
 
     /* $25B0A tests the index: zero takes $17, anything else $18. */
@@ -218,14 +223,14 @@ static void group_b_level_three_classes(void)
     /* Level 3 is not below 2, so this one is NOT cleared. The field is
      * zero from the reset, so give it a value the clear would remove. */
     check(n_18e6c == 2, "B both slots spawned");
-    check(sis_slots[1].h.pos_x.all == want_coord(3), "B slot 1 reads start[1]");
-    check(sis_slots[1].h.pos_y.all == want_coord(4), "B slot 1 pos_y");
+    check(sis_slots[1].pos_x.all == want_coord(3), "B slot 1 reads start[1]");
+    check(sis_slots[1].pos_y.all == want_coord(4), "B slot 1 pos_y");
 }
 
 static void group_c_bonus_units_survive_above_level_two(void)
 {
     reset(2, 1);
-    sis_slots[0].h.status = 3;
+    sis_slots[0].status = 3;
     sis_slots[0].bonus_units = 0x1234;
     sis_setup();
 
@@ -239,15 +244,15 @@ static void group_c_bonus_units_survive_above_level_two(void)
 static void group_d_status_two_is_cleared(void)
 {
     reset(0, 1);
-    sis_slots[0].h.status = 2;
-    sis_slots[0].h.index = 7;
+    sis_slots[0].status = 2;
+    sis_slots[0].index = 7;
     sis_setup();
 
     /* Anything but 3 is cleared to 0 and then skipped, so the body
      * never runs: no calls, and the index is left alone. */
-    check(sis_slots[0].h.status == 0, "D status 2 is cleared to 0");
-    check(sis_slots[0].h.index == 7, "D index untouched");
-    check(sis_slots[0].h.pos_x.all == 0, "D no position written");
+    check(sis_slots[0].status == 0, "D status 2 is cleared to 0");
+    check(sis_slots[0].index == 7, "D index untouched");
+    check(sis_slots[0].pos_x.all == 0, "D no position written");
     check(n_1bab2 == 0 && n_18e6c == 0, "D nothing called");
     check(sis_tile_x == 0, "D tile cache untouched");
 }
@@ -255,24 +260,24 @@ static void group_d_status_two_is_cleared(void)
 static void group_e_status_zero_is_skipped(void)
 {
     reset(0, 1);
-    sis_slots[0].h.status = 0;
+    sis_slots[0].status = 0;
     sis_setup();
 
-    check(sis_slots[0].h.status == 0, "E status 0 stays 0");
+    check(sis_slots[0].status == 0, "E status 0 stays 0");
     check(n_1bab2 == 0, "E nothing called");
 }
 
 static void group_f_nslots_bounds_the_loop(void)
 {
     reset(0, 1);
-    sis_slots[0].h.status = 3;
-    sis_slots[1].h.status = 3;
+    sis_slots[0].status = 3;
+    sis_slots[1].status = 3;
     sis_setup();
 
     /* nslots is 1, so slot 1 is not visited however live it looks.
      * $25B30 compares against sis_nslots, not the array's size. */
-    check(sis_slots[0].h.status == 1, "F slot 0 ran");
-    check(sis_slots[1].h.status == 3, "F slot 1 untouched by nslots 1");
+    check(sis_slots[0].status == 1, "F slot 0 ran");
+    check(sis_slots[1].status == 3, "F slot 1 untouched by nslots 1");
     check(n_18e6c == 1, "F one spawn only");
 }
 

@@ -31,7 +31,9 @@
 
 #include "heightfield.h"
 #include "level.h"
-#include "records.h"
+#include "membus.h"   /* the big-endian writers the fixtures stage with */
+#include "players.h"
+#include "recmap.h"   /* the typed cells: sis_pub_x, sis_heightgrid */
 #include "romdata.h"
 
 static int failures;
@@ -47,13 +49,13 @@ static void check(int ok, const char *what)
 /* NOT NAMED `rec`: records.h's inline accessors all take a parameter of
  * that name, and a file-scope `rec` shadows every one of them. cppcheck
  * reports it ten times over, pointing at records.h rather than here. */
-static struct sis_rec_head head;
+static struct sis_player_rec head;
 
 /* ZERO WITHOUT A memset: static storage is zero-initialized, so this is
  * the blank record each case assigns from. At FILE scope, like the same
  * record in test_setup.c and old-ports/tests/test_setup.c; as a
  * function-local static cppcheck reads it as never assigned. */
-static const struct sis_rec_head blank;
+static const struct sis_player_rec blank;
 
 static struct sis_level_header lvl;
 

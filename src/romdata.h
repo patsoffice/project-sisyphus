@@ -22,7 +22,8 @@
 #ifndef SIS_ROMDATA_H
 #define SIS_ROMDATA_H
 
-#include "records.h"
+#include "memmap.h"   /* the SIS_*_LEN extents the asserts below use */
+#include "romabi.h"
 
 /* One array of respawn points per level, terminated by a tile_x of
  * $FF. 632 points across six lists, 2552 bytes, whose extents check
@@ -116,5 +117,46 @@ SIS_CT_ASSERT(SIS_PF_SHIFT_OFF == SIS_GRIDSTEP_PHASES * SIS_PF_COLS);
  * place and left a re-count of the row unable to move the declaration.
  * records.h puts memmap.h in scope, so a consumer of this header still
  * sees the declaration by including it. */
+
+/* FROM src/records.h, which went to old-ports/: the respawn table's
+ * element, walked by the readers declared here. */
+/* A RESPAWN POINT. sis_respawntab holds one pointer per level and
+ * each points at an array of these, terminated by a tile_x of $FF.
+ * $262B2 walks one backwards from the terminator and $2637A walks the
+ * same array forwards looking for the nearest match.
+ *
+ * READ OFF THE ROM: the level-0 list at $1F1D8 starts
+ * `0a 16 00 00  16 0a 00 00  0c 1c 00 00`, which is the shape - two
+ * tile coordinates, an attribute and a pad - and every entry in every
+ * list follows it. The coordinates are TILE INDICES: both readers
+ * compute `index * 8 + 4` to get the tile's center in world units.
+ *
+ * THE ATTRIBUTE IS THE RECORD'S spawn_attr. $2591A copies this byte
+ * to the respawning record's +$1B, which sis_player_rec calls
+ * spawn_attr, and $262B2 only accepts an entry whose attribute
+ * matches the record's own +$1D less one.
+ *
+ * THE TWO READERS DO NOT COMPARE THE SAME THING, and the difference is
+ * read off the instructions rather than assumed. $262B2 matches +$1D
+ * LESS ONE, as above; $2637A loads +$1D and compares attr against it
+ * DIRECTLY, with no adjustment - its loop is
+ * `for (p = respawntab[level]; p[0] != $FF; p += 4) if (p[2] == rec[$1D])`,
+ * and the entry it settles on has its attr stored to sis_respawn_attr
+ * along with `index * 8 + 4` into sis_respawn_x and sis_respawn_y. Do
+ * not "fix" one of the two into agreement with the other.
+ *
+ * That reading was recovered from a DUPLICATE struct, now deleted: a
+ * second four-byte description of this same table lived in level.h as
+ * sis_spawn_point, calling this byte `cls` for $2637A's same-class
+ * test. It had no users, so it went, but it was right about the byte
+ * and this comment did not have that part. */
+struct sis_respawn_pt {
+    uint8_t tile_x;         /* +$0  $FF terminates the array */
+    uint8_t tile_y;         /* +$1 */
+    uint8_t attr;           /* +$2  -> the record's spawn_attr */
+    uint8_t pad;            /* +$3  zero in every entry read */
+};
+
+SIS_CT_ASSERT(sizeof(struct sis_respawn_pt) == 4);
 
 #endif

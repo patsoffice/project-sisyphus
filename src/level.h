@@ -29,7 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "records.h"   /* SIS_CT_ASSERT */
+#include "romabi.h"   /* SIS_CT_ASSERT */
 
 /* THE DIRECTORY IS AN ARRAY OF POINTERS TO THE HEADER, and in the
  * original source it was almost certainly written as one:
@@ -67,63 +67,31 @@ typedef uint8_t sis_level_dir[6][4];
 /* The header a directory entry points at. */
 struct sis_level_header {
     uint8_t keytab_ptr[4];  /* +$00 -> a long -> the tile-class table  */
-    uint8_t pf_src[4];      /* +$04  level ROM start, the writer's     */
-    uint8_t strip_bits[4];  /* +$08  one bit per strip, 16 to a word   */
-    uint8_t ref_stream[4];  /* +$0C  (count,value) pairs, 0-terminated */
-    uint8_t origin[2];      /* +$10  the origin -> the camera total,
-                             *       whose low word the projection
-                             *       adds; signed                      */
-    uint8_t origin_up[2];   /* +$12  added to origin on LEVEL 5 only;
-                             *       signed                            */
-    uint8_t start[2][2];    /* +$14  per player: X high, Y low byte    */
-    uint8_t rows[2];        /* +$18  height, and the reference count   */
-    uint8_t strips[2];      /* +$1A  painter calls per band            */
-    uint8_t strip_recs[4];  /* +$1C -> strips * sis_level_strip        */
-    uint8_t stream_tab[4];  /* +$20 -> longs, indexed by top & $1F     */
-    uint8_t search_count[2];/* +$24  entries in the +$26 table         */
-    uint8_t search_tab[4];  /* +$26 -> the search-table pointer; +$24
-                             *       counts its entries                */
-    uint8_t pf_c[4];        /* +$2A  level ROM start                   */
-    /* +$2E: a run of in-blob pointers, stride PER LEVEL. Not an array,
-     * not sized, and deliberately not declared - see the doc. $19486
-     * walks it from +$2A, four bytes at a time, biased by $400045C, so
-     * pf_c may well be its first entry rather than a field of its own;
-     * that is NOT established, so the walk there keeps its literal. */
+    uint8_t res_04[16];     /* +$04..$13 */
+    /* +$14, AND ONE WORD PER PLAYER RATHER THAN TWO BYTES. $259F2
+     * reads `move.w (0x0,A0,D0*0x1),D1w` with A0 at +$14 and D0 the
+     * slot index doubled, then takes the axes out of that one word:
+     * $259F6 `asr.w #8` and $259F8 `andi.w #$FF` for X, and a second
+     * read at $25A0C with $25A10 `andi.w #$FF` for Y. A shift and a
+     * mask off a word is what a `short` compiles to; a byte pair in
+     * the source would have compiled to two `move.b`. This was
+     * This stays a byte pair per slot, like every other field here,
+     * because the struct carries no scalar_storage_order and a
+     * uint16_t would be read in host order; what the note above
+     * changes is the ACCESS, which is now one rd_be16 per slot and a
+     * shift, rather than two byte reads we invented. */
+    uint8_t start[2][2];    /* +$14  X in the high byte, Y in the low */
+    uint8_t rows[2];        /* +$18  the row bound $1CB1A compares */
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_level_header, keytab_ptr) == 0x00);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, pf_src) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, strip_bits) == 0x08);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, ref_stream) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, origin) == 0x10);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, origin_up) == 0x12);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, start) == 0x14);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, rows) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, strips) == 0x1A);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, strip_recs) == 0x1C);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, stream_tab) == 0x20);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, search_count) == 0x24);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, search_tab) == 0x26);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, pf_c) == 0x2A);
 
-#define SIS_LVLHDR_AT(f) ((uint32_t)offsetof(struct sis_level_header, f))
-
-/* The header's +$1C entries, `strips` of them. Eight bytes, and the
- * four words are NOT four fields - the first two each split into a
- * pair of bytes. */
-struct sis_level_strip {
-    uint8_t col0;     /* +0  signed */
-    uint8_t row0;     /* +1 */
-    uint8_t cspan;    /* +2  signed; colN = (col0 - 1) + cspan */
-    uint8_t rspan;    /* +3  rowN = (row0 - 1) + rspan */
-    uint8_t base[2];  /* +4  added to every height; bit 1 and bits 2-3
-                       *     also become painter flags */
-    uint8_t top;      /* +6  signed; bit 7 is a flag, bits 0-4 pick a
-                       *     stream out of the header's +$20 table */
-    uint8_t mode;     /* +7  & 7 a direction, & 8 negates the height */
-};
-
-SIS_CT_ASSERT(sizeof(struct sis_level_strip) == 8);
+/* THE STRIP RECORDS the header's +$1C used to point at are gone with
+ * it: eight bytes apiece, and not one of their fields had a reader
+ * here. Their layout is in docs/level-format.md, where it is prose
+ * about ROM rather than a C type claiming our code reads it. */
 
 /* THE SPAWN DIRECTORY, the same shape as the level directory: six
  * pointers, one per race, each to that race's spawn-point list, and in

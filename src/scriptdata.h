@@ -33,9 +33,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* records.h for SIS_BE_STRUCT and SIS_CT_ASSERT, and because the frame
- * lists the FRAMES operands point at are struct sis_frame there. */
-#include "records.h"
+/* SIS_BE_STRUCT and SIS_CT_ASSERT. struct sis_frame, which the FRAMES
+ * operands point at, is declared at the foot of this file now rather
+ * than in records.h. */
+#include "romabi.h"
 
 /* ---- the instruction set ----------------------------------------
  *
@@ -300,5 +301,84 @@ extern const uint16_t *const
 extern const uint16_t *const sis_script_scr0b; /* $1D766, flavor $0B */
 extern const uint16_t *const sis_script_scr0d; /* $1D7AC, flavor $0D */
 extern const uint16_t *const sis_script_plant; /* $1D854, sis_plantrec */
+
+/* FROM src/records.h, which went to old-ports/. These two are ROM
+ * data this file's readers walk, so they belong beside them rather
+ * than in a shared tower of record types. */
+/* ONE ANIMATION FRAME, $C bytes of ROM, reached through a script.
+ *
+ * A script is an array of longs, each either $FFFFFFFF or the address
+ * of one of these, and a record's cursor walks it. $20C14, which the
+ * four hammers on level 4 all carry, opens with the terminator and
+ * then runs $21A6A, $21A8E and $21A9A three times over.
+ *
+ * THE BOX AT +$4 IS VERIFIED BY THE ARITHMETIC THAT READS IT, not by
+ * its looks. The hammer frame at $21A6A holds `fc fc 08 08`, an
+ * origin of (-4, -4) and a size of 8 by 8, and $29CCE's $0C arm turns
+ * those four bytes into x in [-7, 7) and y in [-7, 7): the sprite's
+ * own box grown by the marble's radius, measured in deltas from the
+ * record to the marble. $175C8's acid walk reads the same four bytes
+ * and substitutes (-2, -2) and 12 by 12 when the entry is the
+ * terminator. All four are SIGNED, because both readers sign extend
+ * them: widths come from the instructions, not from the fact that a
+ * size is usually positive.
+ *
+ * +$0 THROUGH +$3 ARE NOT ESTABLISHED. They are two signed and two
+ * small unsigned bytes ($21A6A has `fb fe 02 02`, $21386 `f0 fe 04
+ * 04`) and no ported routine reads them, because the sprite drawing
+ * is still Atari's. A name for them here would be a guess.
+ *
+ * +$8 IS A ROM ADDRESS and nothing more is claimed: $21A6A's is
+ * $2993C. What lives there is not established either. */
+struct sis_frame {
+    uint8_t unk_0;          /* +$0  read signed by the ROM, unread here */
+    uint8_t unk_1;          /* +$1 */
+    uint8_t unk_2;          /* +$2 */
+    uint8_t unk_3;          /* +$3 */
+    int8_t box_x;           /* +$4  box origin, record-relative */
+    int8_t box_y;           /* +$5 */
+    int8_t box_w;           /* +$6  box size */
+    int8_t box_h;           /* +$7 */
+    uint8_t data[4];        /* +$8  a ROM address */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_frame, box_x) == 0x04);
+SIS_CT_ASSERT(sizeof(struct sis_frame) == 0x0C);
+
+/* ---- the spawn list, which is ROM data and not RAM ----
+ *
+ * FIVE ARRAYS ARE POPULATED THIS WAY, by near-identical routines
+ * that index a per-level table with `$400394 * 4` and walk an
+ * $FF-terminated list: the drive records, the Munchers, the marbles
+ * here, the acid pools and the players. Only the drive records use a
+ * 6-byte entry; the rest use this one. docs/record-format.md tables
+ * the five. */
+struct sis_spawn_entry {
+    uint8_t lo;              /* +$0  trigger span, -> +$76 */
+    uint8_t hi;              /* +$1  trigger span, -> +$78 */
+    uint8_t def[4];          /* +$2  the graph, -> +$6E and +$72 */
+    uint8_t attr;            /* +$6  -> +$1B spawn_attr */
+    uint8_t pad;             /* +$7  always zero in every list */
+};
+
+/* NO RECORD IS DECLARED HERE FOR sis_olist, AND ONE WAS - WRONGLY.
+ *
+ * The 31 records at $4001DC on a $0E stride, the ones sis_idmap's
+ * pointer table indexes, ARE struct sis_extent_head in src/extents.h:
+ * `{uint8_t type; uint8_t index; int16_t v[6];}` is exactly 14 bytes,
+ * and src/display.c casts an idmap-resolved record straight to it. A
+ * `struct sis_olist_entry` went in here first with the same two bytes
+ * and `unk_02[12]` where the existing type already names six words -
+ * strictly worse, and a second name for one layout.
+ *
+ * SO THE RULE IS NOT JUST "A STRIDE IS A STRUCT". It is: a stride is a
+ * struct, AND the struct may already exist. Search the strides and the
+ * field pairs before declaring, which here would have meant noticing
+ * that 1 + 1 + 12 is the shape extents.h had all along. extents.h now
+ * carries the size assert this nearly duplicated the type to get. */
+
+SIS_CT_ASSERT(offsetof(struct sis_spawn_entry, def) == 0x2);
+SIS_CT_ASSERT(offsetof(struct sis_spawn_entry, attr) == 0x6);
+SIS_CT_ASSERT(sizeof(struct sis_spawn_entry) == 0x8);
 
 #endif /* SIS_SCRIPTDATA_H */

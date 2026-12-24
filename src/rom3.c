@@ -73,15 +73,15 @@ __attribute__((section(".rom3_shim"))) void rom3_259b4(void)
  * and that is where the ROM's callers push the record, so the shim is a
  * forwarding call and the compiler emits no marshalling.
  *
- * The cast is the one real statement here. The ROM pushes a pointer to
- * some record's first field, and sis_rec_head is the prefix every one
- * of those records opens with, so the shim's parameter says what the
- * callers actually pass rather than naming one record type that only
- * some of them hold. */
-void rom3_1bab2(const struct sis_rec_head *rec);
+ * The parameter is typed for the player record because that is the one
+ * record kind this port declares. The ROM's five callers push five
+ * kinds, all of which agree at the +$C, +$10 and +$14 the routine
+ * reads, so the type is narrower than the call site and a second kind
+ * arriving here needs its own look rather than a cast. */
+void rom3_1bab2(const struct sis_player_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
-rom3_1bab2(const struct sis_rec_head *rec)
+rom3_1bab2(const struct sis_player_rec *rec)
 {
     sis_query_point(rec);
 }

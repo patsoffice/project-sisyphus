@@ -373,9 +373,9 @@ def emit(img, out, check):
         " * precompiled header of its own, so this one has to stand up",
         " * without src/romdata.c around it. A quoted include resolves",
         " * against the directory of the file containing it, which is",
-        " * atari-assets/, so src/ is one level up. records.h has an",
+        " * atari-assets/, so src/ is one level up. romdata.h has an",
         " * include guard, so including it twice costs nothing. */",
-        '#include "../src/records.h"',
+        '#include "../src/romdata.h"',
         "",
     ]
     for lv, ptr, entries in lists:
