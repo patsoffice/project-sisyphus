@@ -16,4 +16,10 @@
  * settles each one. */
 void sis_setup(void);
 
+/* ONE ARGUMENT, which is Atari's: $25B44 reads the record off the frame
+ * at $C(SP) and the two table addresses are literals in the body, not
+ * parameters. */
+struct sis_player_rec;
+void sis_rose_seed(struct sis_player_rec *rec);
+
 #endif /* SISYPHUS_SETUP_H */

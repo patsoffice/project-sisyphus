@@ -84,9 +84,24 @@ struct sis_player_rec {
     uint8_t res_6F[1];       /* +$6F  never touched */
     uint8_t unk_70;          /* +$70  $259DE stores $FF */
     uint8_t unk_71;          /* +$71  $259DA stores $FF */
-    uint8_t res_72[82];      /* +$72..$C3 */
+    uint8_t res_72[2];       /* +$72..$73 */
+    /* THE WIND ROSE, AND THE ROM SHOWS BOTH SUBSCRIPTS. $1C408 is one
+     * instruction, and its read addresses are slot+$74, +$84 and +$94:
+     * its base advances by $10 under the literal `MOVEQ #$3` trip count
+     * at $1C442, which is the first subscript. $1C4A4, $1C4B0 and
+     * $1C4BC each walk the eight words inside one group, which is the
+     * second. $25B40 seeds all three from $1D3F4 and $1D3FC.
+     *
+     * SIGNED, because the seeds are: the tables hold $FE and $FC, and
+     * the six entries $1C402 derives per group are negations and sums
+     * of the first two. */
+    int16_t rose[3][8];      /* +$74..$A3 */
+    uint8_t res_A4[32];      /* +$A4..$C3 */
     uint16_t score_acc SIS_BE; /* +$C4 */
-    uint8_t res_C6[5];       /* +$C6..$CA */
+    uint8_t res_C6[4];       /* +$C6..$C9 */
+    /* $1C448 increments this and $1C454 wraps it at 8, one per rose
+     * entry; $25B40 clears it. */
+    uint8_t rose_phase;      /* +$CA */
     uint8_t unk_CB;          /* +$CB  cleared with the flags */
     uint8_t res_CC[5];       /* +$CC..$D0 */
     uint8_t unk_D1;          /* +$D1  cleared with the flags */
@@ -120,6 +135,12 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_71) == 0x71);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_CB) == 0xCB);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_D1) == 0xD1);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose) == 0x74);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_phase) == 0xCA);
+/* Both subscripts, so a group that lost an entry fails here rather
+ * than silently shifting $1C402's stride. */
+SIS_CT_ASSERT(sizeof(((struct sis_player_rec *)0)->rose) == 48);
+SIS_CT_ASSERT(sizeof(((struct sis_player_rec *)0)->rose[0]) == 16);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag_d8) == 0xD8);
 SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
 

@@ -70,6 +70,48 @@ static uint32_t start_coord(uint8_t tile)
     return (uint32_t)((int32_t)tile << 19) + 0x40000u;
 }
 
+/* $25B40, tagged for tools/audit.py (FUN_00025b40).
+ *
+ * Seed the wind rose and reset its phase: three groups of eight words
+ * from +$74, the first two filled from eight-byte ROM tables and the
+ * third zeroed, with the counter at +$CA cleared first.
+ *
+ * THE TABLES ARE ARRAYS, NOT ADDRESSES. $25B52 and $25B66 load $1D3F4
+ * and $1D3FC with `movea.l #`, once per iteration, which is a compiler
+ * addressing its own static data: the bytes are at those addresses
+ * because an initializer put them there. They arrive here as
+ * sis_windrose_x and sis_windrose_y, emitted by tools/romdata.py and
+ * re-encoded against the image, so neither the addresses nor a literal
+ * copy of the values appears in this file. They are not arguments
+ * either, however naturally they would read as a pair of them: the
+ * ROM's arity here is one.
+ *
+ * A WORD SHIFT ON A SIGN-EXTENDED BYTE. $25B5C sign extends the table
+ * byte to a word and $25B60 shifts it left eleven with `asl.w`, so the
+ * arithmetic is 16-bit and anything leaving the word is gone. The
+ * tables hold $FE and $FC, which is what makes the entries negative,
+ * and doing this in 32 bits would keep bits the 68010 drops. */
+void sis_rose_seed(struct sis_player_rec *rec)
+{
+    uint8_t i;
+
+    rec->rose_phase = 0;
+
+    for (i = 0; i != 8u; i++) {
+        /* THE SIGN EXTENSION IS THE POINT, so the widening cast is
+         * written out. clang-tidy's bugprone-signed-char-misuse asks
+         * for an `unsigned char` cast first, which would read $FE as
+         * 254 instead of -2 and leave every entry positive: the check
+         * is right about the usual bug and wrong about `ext.w`. */
+        int16_t a = (int16_t)sis_windrose_x[i];
+        int16_t b = (int16_t)sis_windrose_y[i];
+
+        rec->rose[0][i] = (int16_t)(uint16_t)((uint16_t)a << 11);
+        rec->rose[1][i] = (int16_t)(uint16_t)((uint16_t)b << 11);
+        rec->rose[2][i] = 0;
+    }
+}
+
 /* $259B4, tagged for tools/audit.py (FUN_000259b4). The tag goes on the
  * function and not in the file header: audit attributes one to the next
  * declaration below it, so a header tag would claim whatever came
@@ -157,7 +199,7 @@ void sis_setup(void)
         rec->unk_26 = 0;
         rec->unk_22 = 0;
 
-        sis_rom_25b40(rec);
+        sis_rose_seed(rec);
         sis_rom_1b9cc(rec, 0);
         sis_rom_1c014(rec);
         sis_rom_1281c(rec);

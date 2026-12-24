@@ -3357,6 +3357,21 @@ ROMDATA = [
     ),
     ("sis_interptab", "int16_t", 25, "The 25 words $1C61E interpolates between."),
     (
+        "sis_windrose_x",
+        "int8_t",
+        8,
+        "Eight signed bytes, one per compass direction, emitted by "
+        "tools/romdata.py and read by sis_rose_seed in src/setup.c. The "
+        "row is here so the array's bound and this cell's element count "
+        "stay one fact: the generated file asserts the address back.",
+    ),
+    (
+        "sis_windrose_y",
+        "int8_t",
+        8,
+        "The y half of the pair above, read in the same loop and bounded the same way.",
+    ),
+    (
         "sis_rwindow",
         "uint16_t",
         119,
@@ -3520,6 +3535,12 @@ PORTED_ROMDATA = {
     # in src/romdata.h and tied back there by a size assert.
     "sis_rwindow": ("sis_pf_rowbase", "transcribed"),
     "sis_rbias": ("sis_cornerbias", "transcribed"),
+    # THE CELL AND THE ARRAY SHARE A NAME HERE, where sis_ringoffs and
+    # sis_partoffs differ. Nothing is computed for these: the emitted
+    # array IS Atari's eight bytes, checked against the cell, so a
+    # second name would imply a transformation that is not happening.
+    "sis_windrose_x": ("sis_windrose_x", "transcribed"),
+    "sis_windrose_y": ("sis_windrose_y", "transcribed"),
 }
 
 # STRUCTS THAT MIRROR ATARI'S LAYOUT AND STILL HAVE NO ROW, each with

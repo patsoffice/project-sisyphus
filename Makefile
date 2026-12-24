@@ -431,12 +431,17 @@ $(BUILD)/test_machine: tests/test_machine.c src/machine.c \
 	| $(BUILD)
 	$(call hostlink,-pthread)
 
-# TWO FILES, where this rule used to name twenty-four. That is the
+# THREE FILES, where this rule used to name twenty-four. That is the
 # closure collapsing: the routine's callees are Atari's now, reached
-# through romcall.h and stubbed by the test, so nothing else has to be
-# linked in to run it. The old list was every port the old sis_setup
-# could reach transitively, which is why one test took the whole tree.
-$(BUILD)/test_setup: tests/test_setup.c src/setup.c | $(BUILD)
+# through romcall.h and stubbed by the test, so almost nothing else has
+# to be linked in. The old list was every port the old sis_setup could
+# reach transitively, which is why one test took the whole tree.
+#
+# romdata.c is the third, and it is DATA rather than a callee: $25B40
+# seeds the wind rose from two transcribed tables, so the generated
+# arrays have to exist and be linked before this runs.
+$(BUILD)/test_setup: tests/test_setup.c src/setup.c \
+	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_heightfield: tests/test_heightfield.c src/heightfield.c \

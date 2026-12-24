@@ -96,6 +96,18 @@ rom3_1bb08(const struct sis_player_rec *rec)
     sis_publish_point(rec);
 }
 
+/* $25B40: the slot record, at $C(SP) because the entry saves D2 and D3
+ * with `movem.l` before reading it. The two tables the body walks are
+ * not on the frame: $25B52 and $25B66 load their addresses as
+ * immediates, so this shim passes what the ROM passes, one pointer. */
+void rom3_25b40(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_25b40(struct sis_player_rec *rec)
+{
+    sis_rose_seed(rec);
+}
+
 /* $1BB50: the quantize. Empty for the same reason as $259B4's, not
  * $1BAB2's: the routine takes nothing because the ROM's entry takes
  * nothing. Its callers push no arguments at all - $1BAE4 is a bare

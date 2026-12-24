@@ -56,14 +56,6 @@
  * index and a literal 1, where the four record pointers are the ones
  * that would drag a record layout along with them. */
 
-/* $25AAE: `move.l A2,-(SP)` then `jsr 0x25b40.l`. ONE argument, which
- * is the correction that matters here: the old port passed this one
- * the two windrose tables as well, and the ROM passes neither. */
-static inline void sis_rom_25b40(struct sis_player_rec *rec)
-{
-    SIS_ROM_FN(0x25B40u, void (*)(struct sis_player_rec *))(rec);
-}
-
 /* $25AB8: `clr.l -(SP)`, `move.l A2,-(SP)`, `jsr 0x1b9cc.l`. Two, and
  * the record is the FIRST: the last push is the first parameter. */
 static inline void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b)
@@ -106,7 +98,6 @@ static inline void sis_rom_18e6c(int32_t a, int32_t b)
  * The board oracle is what checks the real composition: it plants the
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
-void sis_rom_25b40(struct sis_player_rec *rec);
 void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b);
 void sis_rom_1c014(struct sis_player_rec *rec);
 void sis_rom_1281c(struct sis_player_rec *rec);

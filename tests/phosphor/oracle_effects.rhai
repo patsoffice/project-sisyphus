@@ -347,6 +347,24 @@ let rows = [
         "density": "called at level start: frames 375, 2035, 3471 in attract",
     },
     #{
+        // $25B40, inside the row above: $259B4 calls it once per live
+        // slot, so it runs at the same level starts and shares the
+        // warmup $259B4's row already measures.
+        //
+        // WHAT IT PROVES is the 49 bytes it writes and nothing about
+        // when: three eight-word groups from +$74 and the counter at
+        // +$CA, against Atari's own routine on the same snapshot. The
+        // writes do NOT vary with the record's contents - the tables
+        // are constant and the third group is zeroed - so this row
+        // cannot catch a missing input dependency, because there is
+        // none to miss. What it can catch is the whole of the
+        // arithmetic: a wrong shift, an unsigned read of $FE, a
+        // swapped axis or a group written at the wrong stride.
+        "name": "25B40", "at": 0x25B40, "port": "sis_rose_seed",
+        "nargs": 1, "from": 370, "probes": 1,
+        "density": "once per live slot at level start, so frames 375, 2035 and 3471 in attract",
+    },
+    #{
         // The settle state and support mask. In attract it only ever
         // takes the UNSUPPORTED path: the mask at +$37 is written in
         // NONE of the 316 calls between frames 690 and 1450, and the

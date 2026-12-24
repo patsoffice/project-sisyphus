@@ -429,6 +429,20 @@ let rows = [
         "from": 9040, "args": [0x400018],
     },
     #{
+        /* The wind rose seed. PLANTED BECAUSE IT RUNS AT LEVEL START
+         * AND NOWHERE ELSE: $259B4 is its only caller, so a free
+         * running pair would have to catch the same level transition on
+         * both builds, and by frame 9040 the two are not on the same
+         * frame at all. The same slot as the rows above, which is also
+         * the record the ROM's own call passes.
+         *
+         * NO `arm`: the routine has no branch to reach. Its eight
+         * iterations run whatever the level word or the record holds,
+         * so there is no state to poke and no path to miss. */
+        "name": "25B40", "at": 0x25B40, "shim": "rom3_25b40",
+        "from": 9040, "args": [0x400018],
+    },
+    #{
         /* The scroll tracker, which is $1BAB2 plus the pack and the
          * history shift. FLAG 0, the arm that does NOT invalidate the
          * tile pair first: with the pair left alone the publish

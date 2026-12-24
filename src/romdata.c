@@ -26,6 +26,11 @@
  * byte order arises. */
 #include "../atari-assets/romdata_partoffs.h"
 
+/* The wind rose seeds, transcribed: eight signed directions per axis,
+ * whose order no formula produces. Atari's data, so atari-assets/.
+ * Signed bytes again, so no byte order arises. */
+#include "../atari-assets/romdata_windrose.h"
+
 /* The height walker's five tables: two step arms, the playfield offset
  * and shift pair, the row bases and the corner bias. Atari's data, so
  * atari-assets/ again. */

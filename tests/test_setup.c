@@ -56,14 +56,14 @@ static void check(int ok, const char *what)
 #define GROUND_ANSWER 0x5EEDBEEFu
 
 /* The stubs, which record rather than act. */
-static int n_1bab2, n_1cc62, n_25b40, n_1b9cc, n_1c014, n_1281c, n_18e6c;
+static int n_1bab2, n_1cc62, n_1b9cc, n_1c014, n_1281c, n_18e6c;
 /* THE RECORD ITSELF. This was `const struct sis_rec_head *`, and the
  * check at A compared it against `&r->h` to prove the caller passed the
  * prefix rather than the record. That distinction is gone with the
  * prefix type: there is one pointer now, and what A still catches is
  * the wrong slot or none. */
 static const struct sis_player_rec *last_1bab2;
-static struct sis_player_rec *last_25b40, *last_1281c;
+static struct sis_player_rec *last_1281c;
 static int32_t last_18e6c_a, last_18e6c_b, last_1b9cc_b;
 
 /* NOW PORTS RATHER THAN ROM CALLS, and still stubbed here for the same
@@ -87,12 +87,6 @@ uint32_t sis_ground(int32_t rebuild)
      * both tile cells first. A 1 here would be a second walk. */
     check(rebuild == 0, "1cc62 takes the ROM's 0");
     return GROUND_ANSWER;
-}
-
-void sis_rom_25b40(struct sis_player_rec *rec)
-{
-    n_25b40++;
-    last_25b40 = rec;
 }
 
 void sis_rom_1b9cc(struct sis_player_rec *rec, int32_t b)
@@ -147,9 +141,9 @@ static void reset(uint16_t level, uint16_t nslots)
     sis_tile_x = 0;
     sis_tile_y = 0;
 
-    n_1bab2 = n_1cc62 = n_25b40 = n_1b9cc = n_1c014 = n_1281c = n_18e6c = 0;
+    n_1bab2 = n_1cc62 = n_1b9cc = n_1c014 = n_1281c = n_18e6c = 0;
     last_1bab2 = NULL;
-    last_25b40 = last_1281c = NULL;
+    last_1281c = NULL;
     last_18e6c_a = last_18e6c_b = last_1b9cc_b = -1;
 }
 
@@ -196,7 +190,15 @@ static void group_a_one_live_slot(void)
     check(n_1bab2 == 1 && last_1bab2 == r,
           "A query_point once with the record");
     check(n_1cc62 == 1, "A 1cc62 once");
-    check(n_25b40 == 1 && last_25b40 == r, "A 25b40 once with the record");
+    /* $25B40 RUNS FOR REAL HERE now, so what was a call count is the
+     * effect instead. The numbers are written out rather than read back
+     * from the table the port reads, which is what lets a wrong shift
+     * or a swapped axis fail: 2 << 11 is 4096, and the y table's third
+     * entry is -4, so -8192. */
+    check(r->rose[0][0] == 4096, "A 25b40 seeds rose x");
+    check(r->rose[1][2] == -8192, "A 25b40 seeds rose y");
+    check(r->rose[2][7] == 0, "A 25b40 leaves rose z flat");
+    check(r->rose_phase == 0, "A 25b40 clears the phase");
     check(n_1b9cc == 1 && last_1b9cc_b == 0, "A 1b9cc once with the ROM's 0");
     check(n_1c014 == 1, "A 1c014 once");
     check(n_1281c == 1 && last_1281c == r, "A 1281c once with the record");
@@ -281,6 +283,46 @@ static void group_f_nslots_bounds_the_loop(void)
     check(n_18e6c == 1, "F one spawn only");
 }
 
+/* THE SAME TWO VECTORS diff_25b40.rhai runs on the board, named to
+ * match so a failure here and a failure there are the same case. The
+ * board compares against Atari's own routine; this compares against
+ * numbers written out by hand, so the two cannot agree by sharing a
+ * mistake. */
+static void group_g_rose_seed(void)
+{
+    static const int16_t want_x[8] = {4096, 4096, 0, -4096, -8192, -4096, 0, 8192};
+    static const int16_t want_y[8] = {4096, -4096, -8192, -4096, 0, 4096, 8192, 0};
+    struct sis_player_rec *r = &sis_slots[0];
+    int i;
+
+    reset(1, 1);
+
+    /* Poison every word the routine must write, so a word it leaves
+     * alone fails rather than reading as a zero somebody else wrote. */
+    for (i = 0; i < 8; i++) {
+        r->rose[0][i] = 0x5A5A;
+        r->rose[1][i] = 0x5A5A;
+        r->rose[2][i] = 0x5A5A;
+    }
+    r->rose_phase = 0x5A;
+
+    sis_rose_seed(r);
+
+    for (i = 0; i < 8; i++) {
+        check(r->rose[0][i] == want_x[i], "j0 rose x word");
+        check(r->rose[1][i] == want_y[i], "j0 rose y word");
+        check(r->rose[2][i] == 0, "j0 rose z word");
+    }
+    check(r->rose_phase == 0, "j0 the phase clears");
+
+    /* Every word is written every call, so a second call on a record it
+     * has already filled changes nothing. */
+    sis_rose_seed(r);
+    for (i = 0; i < 8; i++)
+        check(r->rose[2][i] == 0, "j1 rose z still flat");
+    check(r->rose[0][4] == -8192, "j1 rose x unchanged");
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -289,6 +331,7 @@ int main(void)
     group_d_status_two_is_cleared();
     group_e_status_zero_is_skipped();
     group_f_nslots_bounds_the_loop();
+    group_g_rose_seed();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

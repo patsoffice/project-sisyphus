@@ -2783,9 +2783,23 @@ fn routines(AT, LEN) {
         //
         // WHAT THIS ROW DOES CATCH is the shift and the table: a
         // `<< 10` fails it on every word.
+        // UNREACHABLE SINCE $259B4 WAS SUBSTITUTED, which is why both
+        // board legs skip it: $25AAE was the only call site either gate
+        // could see, and it is our own C now, so the ROM never enters
+        // rom3_25b40 and ab_sub reports zero calls against the
+        // control's one. What carries the routine instead is the
+        // snapshot-call oracle in oracle_effects.rhai, which plants the
+        // call rather than waiting for one, the planted cost row in
+        // cycles_planted.rhai, and group G of tests/test_setup.c.
+        //
+        // THE SIGN ASSERTION LIVES IN THAT HOST GROUP, as the note
+        // above says it should: tests/test_slots.c went to old-ports/,
+        // and group G writes the eight expected words of each axis out
+        // by hand, negatives included.
         "name": "25B40",
         "control": 0x25B40,
-        "port": "sis_windrose",
+        "port": "sis_rose_seed",
+        "unreachable": true,
         "nargs": 1,
         "inputs": [],
         // +$7A IS THERE FOR THE SIGN, and the ROM tables say why.
