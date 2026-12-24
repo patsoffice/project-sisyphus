@@ -1133,6 +1133,50 @@ let rows = [
         "density": "60 calls by frame 406, from its withdrawn ab_sub row",
     },
     #{
+        // $1BB08, THE PUBLISH WITHOUT THE REFILL, and its warmup is the
+        // whole reason this row reads the way it does.
+        //
+        // IT IS NOT CALLED WHERE ITS SIBLING IS. $1BAB2 publishes about
+        // seven times a frame from frame 375 on; $1BB08 is not entered
+        // ONCE in the first 1200 frames of attract. A breakpoint on its
+        // seven JSR sites first stops at frame 2447, at $14CFC, and
+        // after that it arrives in bursts of one or two every sixteen
+        // frames or so. A row warmed to $1BAB2's 370 would plant a call
+        // the ROM never makes there.
+        //
+        // TWO EARLIER MEASUREMENTS OF THIS SAID "NEVER", and both were
+        // the instrument rather than the routine. Watching reads at
+        // $1BB08 reports a hit every time $1BAB2 runs: the 68010
+        // prefetches past its `rts` at $1BB06 and fetches this entry,
+        // from pc $1BB02, without executing it. Watching writes to
+        // $400690 is sound - $1BB08's store is at pc $1BB10 - but 420
+        // frames of attract is short of the first call by two thousand.
+        //
+        // A THIRD ROUTINE WRITES THE SAME CELL. $150E8 republishes
+        // $400690 twice a frame with the same values this routine
+        // leaves, so a row that watched a window around the call could
+        // credit it with writes it did not make. This oracle plants the
+        // call from a snapshot and compares only what the call itself
+        // writes, which is why it is the right shape here.
+        //
+        // WHAT IT PROVES, AND WHAT IT CANNOT. Seven instructions, no
+        // branches, so there is no arm for a window to miss and nothing
+        // reachability can hide: every entry publishes and quantizes.
+        // The variety is in the input, and the two calls in frame 2447
+        // carry different ones ($19C and $16C). What a divergence here
+        // names is the pair of stores at +$C and +$10 and the five
+        // cells the quantize leaves; that it does NOT write the norm or
+        // refill the grid is $1BAB2's difference and stays with the
+        // host test, which has a case per omission.
+        "name": "1BB08",
+        "at": 0x1BB08,
+        "port": "sis_publish_point",
+        "nargs": 1,
+        "from": 2440,
+        "probes": 12,
+        "density": "first call frame 2447 at $14CFC; bursts of 1-2 every ~16 frames",
+    },
+    #{
         // $1BB50, THE QUANTIZE, and it is ours again.
         //
         // IT HAS NO ab_sub ROW, which is entry theft and the reason is

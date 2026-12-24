@@ -145,6 +145,34 @@ let rows = [
         "from": 370,
     },
     #{
+        // $1BB08, the publish. PLANTED FOR A DIFFERENT REASON THAN THE
+        // QUANTIZE ABOVE: its seven call sites are all still Atari's, so
+        // the two sides would count the same population and ab_cycles
+        // could in principle pair them. What stops it is WHEN. The
+        // routine is not entered once in the first 1200 frames of
+        // attract - a breakpoint on all seven JSRs first stops at frame
+        // 2447 - and by two thousand-odd frames of free-running attract
+        // the two machines hold different state, which is the phase
+        // drift that retired $1BAB2's row. Planting from one snapshot of
+        // the stock set costs both sides the same work regardless.
+        //
+        // NO ARM, for a stronger reason than $1BB50's. That routine has
+        // no early return; this one has no BRANCH. Seven instructions,
+        // straight through, the last a `jsr $1BB50`: there is no state
+        // that can make it decline, so no arming is needed and the cost
+        // is of the whole routine plus the quantize it calls.
+        //
+        // THE ARGUMENT IS THE POINTER THE ROM'S OWN CALL PASSES, read
+        // off the board rather than chosen: the $14CFC call at frame
+        // 2447 hands it $401422, and the calls around it $4013C2 and
+        // $401362, a $60 stride apart. Those are not player records,
+        // which sit at $400018 on a $E2 stride, so this routine takes a
+        // kind this port has not declared and the cost is of reading two
+        // longs at +$C and +$10 of whatever it is given.
+        "name": "1BB08", "at": 0x1BB08, "shim": "rom3_1bb08",
+        "from": 2440, "args": [0x401422],
+    },
+    #{
         // $1CABA, the height walker. Planted for the same reason as the
         // quantize: $1BAB2 is substituted and reaches it as a C call,
         // so the shim sees only the ROM's other caller, $1CC92.

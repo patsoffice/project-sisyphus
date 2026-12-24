@@ -730,6 +730,23 @@ void sis_query_point(const struct sis_player_rec *rec)
         sis_refill_grid();
 }
 
+/* $1BB08, tagged for tools/audit.py (FUN_0001bb08).
+ *
+ * $1BAB2 above without the norm and without the refill: publish a
+ * record's point, split it, and stop. Seven instructions, the last a
+ * `jsr $1BB50`, so owning this closes the only ROM call it makes.
+ *
+ * A WORD OUT OF A LONG FIELD. pos_x and pos_y are each a union
+ * sis_fixed, and the ROM reads `move.w (0xC,A1)` and `move.w (0x10,A1)`
+ * at $1BB10 and $1BB1A: on a big-endian 68010 that is the HIGH half of
+ * the field, the pixel coordinate, never the fraction below it. */
+void sis_publish_point(const struct sis_player_rec *rec)
+{
+    sis_pub_x = rec->pos_x.w.whole;
+    sis_pub_y = rec->pos_y.w.whole;
+    sis_quantize();
+}
+
 /* $1CC62, tagged for tools/audit.py (FUN_0001cc62).
  *
  * The ground under the published point, as a 16.16 height.

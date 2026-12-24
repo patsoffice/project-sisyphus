@@ -86,6 +86,16 @@ rom3_1bab2(const struct sis_player_rec *rec)
     sis_query_point(rec);
 }
 
+/* $1BB08: the same head pointer as $1BAB2, arriving at $4(SP) rather
+ * than $C(SP) because this entry pushes nothing before reading it. */
+void rom3_1bb08(const struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1bb08(const struct sis_player_rec *rec)
+{
+    sis_publish_point(rec);
+}
+
 /* $1BB50: the quantize. Empty for the same reason as $259B4's, not
  * $1BAB2's: the routine takes nothing because the ROM's entry takes
  * nothing. Its callers push no arguments at all - $1BAE4 is a bare

@@ -215,6 +215,75 @@ int main(void)
         check((sis_heightgrid[0] == POISON) == (i == 0), what[i]);
     }
 
+    /* ---- $1BB08, the publish WITHOUT the refill ---- */
+
+    /* B1, B2 and B3 carry the names diff_1bb08.rhai gives the same three
+     * vectors on the board, so a failure here and a failure there name
+     * one point rather than two. */
+    head = blank;
+    head.pos_x.w.whole = 0x1234;
+    head.pos_y.w.whole = -20; /* $FFEC */
+    sis_publish_point(&head);
+    check(sis_pub_x == 0x1234 && sis_pub_y == -20, "B1 the published pair");
+    check(sis_sub_x == 4 && sis_sub_y == 4, "B1 the sub pair");
+    check(sis_tile_x == 0x246 && sis_tile_y == 0xFFFD, "B1 the tile pair");
+    check(sis_slope == 1, "B1 slope is 1 where the sub pair is equal");
+
+    head = blank;
+    head.pos_x.w.whole = -9; /* $FFF7 */
+    head.pos_y.w.whole = 8;
+    sis_publish_point(&head);
+    check(sis_sub_x == 7 && sis_sub_y == 0, "B2 the sub pair");
+    check(sis_tile_x == 0xFFFE && sis_tile_y == 1, "B2 the tile pair");
+    check(sis_slope == 0, "B2 slope is 0 where sub_y is below sub_x");
+
+    head = blank;
+    head.pos_x.w.whole = 7;
+    head.pos_y.w.whole = 7;
+    sis_publish_point(&head);
+    check(sis_tile_x == 0 && sis_tile_y == 0, "B3 the tile pair");
+    check(sis_slope == 1, "B3 slope is 1 on the tie");
+
+    /* X: THE FRACTION IS NOT THE COORDINATE. $1BB10 is a `move.w` of
+     * the field's high half, so a full-width fraction changes nothing.
+     * NAME THE EDIT: read pos_x.all, or .w.frac, and this is the only
+     * case that moves. */
+    head = blank;
+    head.pos_x.w.whole = 0x29;
+    head.pos_x.w.frac = 0xFFFF;
+    head.pos_y.w.whole = 0x13;
+    head.pos_y.w.frac = 0xFFFF;
+    sis_publish_point(&head);
+    check(sis_pub_x == 0x29 && sis_pub_y == 0x13, "X the fraction is ignored");
+    check(sis_sub_x == 1 && sis_sub_y == 3, "X the sub pair ignores it too");
+
+    /* Y: IT DOES NOT REBUILD, which is the whole difference from
+     * $1BAB2 and the way a port copied from its neighbor goes wrong.
+     * The tile pair is moved two tiles from where the point lands, so
+     * $1BAB2 would refill and zero the poison. NAME THE EDIT: call
+     * sis_refill_grid at the end and the poison goes. */
+    stage(0);
+    wr_be16(lvl.rows, 0);
+    head = blank;
+    head.pos_x.w.whole = TILE_X * 8;
+    head.pos_y.w.whole = TILE_Y * 8;
+    sis_tile_x = TILE_X - 2;
+    sis_tile_y = TILE_Y - 2;
+    sis_publish_point(&head);
+    check(sis_tile_x == TILE_X && sis_tile_y == TILE_Y, "Y the tile pair moved");
+    check(sis_heightgrid[0] == POISON, "Y a moved tile does NOT rebuild");
+
+    /* Z: IT DOES NOT PUBLISH THE NORM either, the other field $1BAB2
+     * writes and this routine has no instruction for. NAME THE EDIT:
+     * add the sis_norm store and this fails alone. */
+    head = blank;
+    head.pos_x.w.whole = 1;
+    head.pos_y.w.whole = 1;
+    head.ground.w.whole = 0x1357;
+    sis_norm = 0x2468;
+    sis_publish_point(&head);
+    check(sis_norm == 0x2468, "Z the norm is left alone");
+
     /* ---- $1CABA, arm by arm ---- */
 
     /* K: EVERY CORNER OUT OF RANGE. A row count of 0 fails the bounds

@@ -16,6 +16,10 @@
  * second kind entering ROM3 declares those offsets for itself. */
 void sis_query_point(const struct sis_player_rec *rec);
 
+/* $1BB08. The same pointer as $1BAB2, and it reads two of the same
+ * three fields: pos_x and pos_y, never ground. */
+void sis_publish_point(const struct sis_player_rec *rec);
+
 /* $1BB50. No arguments: it reads the published point out of the cells
  * and writes the tile, sub-tile and slope back into cells, which is why
  * every caller is a bare call. */
