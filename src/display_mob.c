@@ -7,6 +7,9 @@
 
 #include "display_mob.h"
 
+#include "membus.h"  /* at_u32 and SIS_AS_CONST, for the pointer tables */
+#include "mobrec.h"  /* the per-kind record types $1B12A reads */
+#include "players.h"
 #include "recmap.h" /* the typed cells: sis_dlist, sis_olist */
 #include "romcall.h"
 
@@ -183,7 +186,7 @@ void sis_mob_add(int32_t type, int32_t index)
      * does not make, and the oracle compares every write. */
     staged.kind = kind;
     staged.index = which;
-    sis_rom_1b12a(&staged);
+    sis_mob_box(&staged);
 
     /* WHERE IT BELONGS IN THE LIST. Three ways out, in the ROM's own
      * order: a terminator, the end of the list, or an entry the
@@ -226,4 +229,335 @@ void sis_mob_add(int32_t type, int32_t index)
                 sis_dlist[last + 1] = sis_dlist[last];
     }
     sis_dlist[at] = i;
+}
+
+/* THE FRAME-DRIVEN ARMS ALL READ THE SAME FOUR BYTES, which is why this
+ * is a helper, and they do NOT all share a fallback, which is why the
+ * -1 test stays in each arm. Kinds $04 and $0E fall back to (-4,-4) at
+ * 8 by 8; kinds $0B, $0C and $0D fall back to (0,0) at 8 by 8 and also
+ * override the height; kinds $03, $05, $06, $0A and the type $07 group
+ * never test at all and follow the cursor unconditionally. Folding one
+ * default in here would have given four arms a box they never take. */
+static void sis_mob_frame(sis_ptr frame, int16_t *dx, int16_t *dy,
+                          int16_t *ex, int16_t *ey)
+{
+    const struct sis_frame *f = SIS_AS_CONST(struct sis_frame, frame);
+
+    /* THE SIGN EXTENSION IS THE POINT, so the widening casts are
+     * written out, the way setup.c:108 writes the wind rose out.
+     * $1B224 reads each byte with `move.b` and widens it with `ext.w`,
+     * which is signed: a sprite hangs LEFT of and ABOVE its position
+     * as often as not. clang-tidy's bugprone-signed-char-misuse asks
+     * for an `unsigned char` cast first, which would read $FC as 252
+     * rather than -4 and put every sprite down and to the right. */
+    *dx = (int16_t)f->off_x;
+    *dy = (int16_t)f->off_y;
+    *ex = (int16_t)f->ext_x;
+    *ey = (int16_t)f->ext_y;
+}
+
+/* ONE TABLE FETCH, as $1B170 through $1B178 spells it: sign-extend the
+ * index byte, scale it by four, and read a long out of the kind's
+ * pointer table. The sign extension is the ROM's (`ext.w` then `ext.l`)
+ * and costs nothing here; it is written down because a negative index
+ * would read BEFORE the table, which an unsigned index could not. */
+static sis_ptr sis_mob_rec(uint32_t table, int8_t index)
+{
+    return at_u32(table + (uint32_t)((int32_t)index * 4));
+}
+
+/* $1B12A, tagged for tools/audit.py (FUN_0001b12a).
+ *
+ * Work out a display-list entry's bounding box from the record behind
+ * it, and write the box back into the entry.
+ *
+ * EVERY ARM PRODUCES A LOW CORNER AND AN EXTENT, and the tail at
+ * $1B576 writes `lo` and then `lo + extent`. That shape is the whole
+ * routine: the dispatch chooses six numbers and nothing else, which is
+ * why the arms below set six locals rather than writing the record.
+ *
+ * THE TWO HALVES OF A BOX COME FROM DIFFERENT PLACES. The x and y lows
+ * are a record position plus a sprite offset, and their extents are the
+ * sprite's own width and height; the z low and extent are the KIND's,
+ * chosen by the dispatch and never read from a frame. So a sprite moves
+ * its box in two axes and the kind sets how tall it is.
+ *
+ * THIS IS WHAT NAMES THE AXES. Index 0 and 1 are the two world axes,
+ * read from the position pair at +$0C and +$10, and index 2 is the
+ * height from +$14 - the same triple $1BAB2's row witnesses as pos_x,
+ * pos_y and ground. $1A80A's sort key sums all three, which is the
+ * isometric depth, and its per-axis fallbacks test 1, then 0, then 2.
+ *
+ * ARM ORDER IS THE ROM'S, not tidied into a switch. $1B136 tests zero
+ * first, then $01|$02, $04|$0E, $29, $2A, $2C, $07|$08|$09, $0F, and
+ * only then falls into the drive-record group's own switch. GCC is free
+ * to build whatever it likes from this; what the order preserves is
+ * which test a kind meets first, and the drive group being LAST is why
+ * an unhandled kind reaches a drive record at all.
+ */
+void sis_mob_box(struct sis_mob *e)
+{
+    const int8_t index = (int8_t)e->index;
+    int16_t lo_x;
+    int16_t lo_y;
+    int16_t lo_z;
+    int16_t ext_x = 0;
+    int16_t ext_y = 0;
+    int16_t ext_z = 0;
+
+    if (e->kind == 0x00) {
+        /* A FREE ENTRY IS PUSHED TO INFINITY. $1B13A loads $7FFF into
+         * all three lows with a zero extent, so the box is a point at
+         * the far corner and $1A80A sorts it behind everything. A zero
+         * box at the origin would sort to the FRONT. */
+        lo_x = 0x7FFF;
+        lo_y = 0x7FFF;
+        lo_z = 0x7FFF;
+    } else if (e->kind == 0x01 || e->kind == 0x02) {
+        /* The two player slots and the two marbles: no sprite, a fixed
+         * six-cube, and the only arm that shrinks the low corner by
+         * three on x and y while RAISING z by one.
+         *
+         * TWO RECORD TYPES, NOT ONE, even though both arms read the
+         * same three fields at the same three offsets. Kind $01 indexes
+         * the player slots on a $E2 stride and kind $02 the marbles on
+         * $7C, so a single type here would be right about the fields
+         * and wrong about the array - and nothing in this routine would
+         * notice, because it never indexes past the record it is
+         * handed. Writing both is what keeps the stride assertions in
+         * mobrec.h attached to the kinds that use them. */
+        if (e->kind == 0x01) {
+            const struct sis_player_rec *r = SIS_AS_CONST(
+                struct sis_player_rec,
+                sis_mob_rec(SIS_EXTAB_T1_ADDR, index));
+
+            lo_x = (int16_t)(r->pos_x.w.whole - 3);
+            lo_y = (int16_t)(r->pos_y.w.whole - 3);
+            lo_z = (int16_t)(r->ground.w.whole + 1);
+        } else {
+            const struct sis_marble_rec *r = SIS_AS_CONST(
+                struct sis_marble_rec,
+                sis_mob_rec(SIS_EXTAB_T2_ADDR, index));
+
+            lo_x = (int16_t)(r->pos_x.w.whole - 3);
+            lo_y = (int16_t)(r->pos_y.w.whole - 3);
+            lo_z = (int16_t)(r->ground.w.whole + 1);
+        }
+        ext_x = 6;
+        ext_y = 6;
+        ext_z = 6;
+    } else if (e->kind == 0x04 || e->kind == 0x0E) {
+        /* The munchers and the acid pools. SAME SHAPE, DIFFERENT
+         * CURSOR OFFSET AND DIFFERENT HEIGHT: $1B1E4 takes +$58 and
+         * gives a box at the ground $10 tall, $1B208 takes +$3A and
+         * gives one eight below the ground with no height at all.
+         *
+         * THE TWO RECORD TYPES ARE READ THROUGH THEIR OWN STRUCTS even
+         * though only the position triple and the cursor are used,
+         * because the cursor sits at a different offset in each and
+         * that is exactly the fact a shared type would lose. */
+        sis_ptr frame;
+
+        if (e->kind == 0x04) {
+            const struct sis_actor_rec *r = SIS_AS_CONST(
+                struct sis_actor_rec,
+                sis_mob_rec(SIS_EXTAB_T4_ADDR, index));
+
+            frame = at_u32(r->anim);
+            lo_x = r->pos_x.w.whole;
+            lo_y = r->pos_y.w.whole;
+            lo_z = r->ground.w.whole;
+            ext_z = 0x10;
+        } else {
+            const struct sis_acid_rec *r = SIS_AS_CONST(
+                struct sis_acid_rec,
+                sis_mob_rec(SIS_EXTAB_T0E_ADDR, index));
+
+            frame = at_u32(r->anim);
+            lo_x = r->pos_x.w.whole;
+            lo_y = r->pos_y.w.whole;
+            lo_z = (int16_t)(r->ground.w.whole - 8);
+        }
+
+        if (frame == SIS_FRAME_NONE) {
+            lo_x = (int16_t)(lo_x - 4);
+            lo_y = (int16_t)(lo_y - 4);
+            ext_x = 8;
+            ext_y = 8;
+        } else {
+            int16_t dx;
+            int16_t dy;
+
+            sis_mob_frame(frame, &dx, &dy, &ext_x, &ext_y);
+            lo_x = (int16_t)(lo_x + dx);
+            lo_y = (int16_t)(lo_y + dy);
+        }
+    } else if (e->kind == 0x29) {
+        /* The row records, and THE ONLY KIND WHOSE POSITION IS A TILE
+         * PAIR. $1B272 reaches the array directly rather than through a
+         * pointer table, and $1B27E scales two signed bytes by eight
+         * and adds two, where every other arm adds a sprite offset to a
+         * fixed-point position. The height is a plain word. */
+        const struct sis_row_rec *rows =
+            SIS_AS_CONST(struct sis_row_rec, SIS_ROWREC_ADDR);
+        const struct sis_row_rec *r = &rows[index];
+
+        lo_x = (int16_t)(r->tile_x * 8 + 2);
+        lo_y = (int16_t)(r->tile_y * 8 + 2);
+        lo_z = r->height;
+        ext_x = 4;
+        ext_y = 4;
+        ext_z = 0x14;
+    } else if (e->kind == 0x2A) {
+        /* The two HUD records: three plain words, read at the base with
+         * no displacement, and a box with NO EXTENT in any axis. */
+        const struct sis_hud_rec *huds =
+            SIS_AS_CONST(struct sis_hud_rec, SIS_HUDREC_ADDR);
+        const struct sis_hud_rec *r = &huds[index];
+
+        lo_x = r->x;
+        lo_y = r->y;
+        lo_z = (int16_t)(r->z - 8);
+    } else if (e->kind == 0x2C) {
+        /* A POINT AT THE ORIGIN, and not the same thing as kind 0 at
+         * all: this box sorts to the FRONT of the display list where a
+         * free entry sorts behind everything. */
+        lo_x = 0;
+        lo_y = 0;
+        lo_z = 0;
+    } else if (e->kind == 0x07 || e->kind == 0x08 || e->kind == 0x09) {
+        /* Three kinds over one array, and the height comes from the
+         * record rather than the kind: $1B33E tests +$1A against 2, so
+         * one mode sits eight below the ground with no height and the
+         * other sits at it six tall. The cursor is followed
+         * unconditionally - this arm has no -1 test. */
+        const struct sis_t789_rec *r = SIS_AS_CONST(
+            struct sis_t789_rec,
+            sis_mob_rec(SIS_EXTAB_T789_ADDR, index));
+        int16_t dx;
+        int16_t dy;
+
+        sis_mob_frame(at_u32(r->anim), &dx, &dy, &ext_x, &ext_y);
+        lo_x = (int16_t)(r->pos_x.w.whole + dx);
+        lo_y = (int16_t)(r->pos_y.w.whole + dy);
+        if (r->mode == 2) {
+            lo_z = (int16_t)(r->ground.w.whole - 8);
+        } else {
+            lo_z = r->ground.w.whole;
+            ext_z = 6;
+        }
+    } else if (e->kind == 0x0F) {
+        /* NO SPRITE AT ALL: both arms are fixed numbers, so this is the
+         * one record type with a cursor offset nothing reads. Mode 2
+         * collapses the box to a point at the record's position. */
+        const struct sis_f0f_rec *r = SIS_AS_CONST(
+            struct sis_f0f_rec,
+            sis_mob_rec(SIS_EXTAB_T0F_ADDR, index));
+
+        if (r->mode == 2) {
+            lo_x = r->pos_x.w.whole;
+            lo_y = r->pos_y.w.whole;
+        } else {
+            lo_x = (int16_t)(r->pos_x.w.whole - 4);
+            lo_y = (int16_t)(r->pos_y.w.whole - 4);
+            ext_x = 8;
+            ext_y = 8;
+            ext_z = 4;
+        }
+        lo_z = r->ground.w.whole;
+    } else {
+        /* THE DRIVE RECORDS, seven kinds over one twenty-five entry
+         * array, each picking its own height from the same sprite.
+         *
+         * AND THE FALL-THROUGH FOR AN UNHANDLED KIND, which is not a
+         * defensive branch but the shape of Atari's code: the table
+         * read happens BEFORE the switch, so a kind outside the list
+         * reaches a drive record, keeps a zero low corner, and takes
+         * its extents from whatever the registers held. $1B57E's `move
+         * .w D1w` is the index scaled by four, which is the leftover of
+         * the table arithmetic, so ext_x at least is defined; D2 and D3
+         * are the caller's.
+         *
+         * THAT LAST PART CANNOT BE WRITTEN IN C and is not pretended
+         * otherwise: the two extents are zeroed above. No vector here
+         * and no board probe can tell the difference, because reaching
+         * it needs a kind nothing enqueues - which is an absence of
+         * evidence, not a proof, and is why this says so rather than
+         * claiming the arm is unreachable. */
+        const struct sis_drive_rec *r = SIS_AS_CONST(
+            struct sis_drive_rec,
+            sis_mob_rec(SIS_DRIVETAB_ADDR, index));
+        int16_t dx = 0;
+        int16_t dy = 0;
+
+        ext_x = (int16_t)(index * 4);
+        lo_x = 0;
+        lo_y = 0;
+        lo_z = 0;
+
+        switch (e->kind) {
+        case 0x03:
+            sis_mob_frame(at_u32(r->anim), &dx, &dy, &ext_x, &ext_y);
+            lo_z = -0x10;
+            ext_z = 0x10;
+            break;
+        case 0x05:
+            sis_mob_frame(at_u32(r->anim), &dx, &dy, &ext_x, &ext_y);
+            ext_z = 0x18;
+            break;
+        case 0x06:
+            /* THE ODD ONE: it reads the frame's +$4 into the Y low and
+             * its +$6 into the Y extent, where every other arm reads
+             * +$4 into X. $1B4B2 and $1B4BE are the two `move.b`s and
+             * the X pair is a literal 0 and $20. */
+            {
+                const struct sis_frame *f = SIS_AS_CONST(
+                    struct sis_frame, at_u32(r->anim));
+
+                /* Signed, for the reason sis_mob_frame spells out. */
+                dy = (int16_t)f->off_x;
+                ext_y = (int16_t)f->ext_x;
+                ext_x = 0x20;
+                ext_z = 0x28;
+            }
+            break;
+        case 0x0A:
+            sis_mob_frame(at_u32(r->anim), &dx, &dy, &ext_x, &ext_y);
+            lo_z = -8;
+            break;
+        case 0x0B:
+        case 0x0D:
+        case 0x0C: {
+            sis_ptr frame = at_u32(r->anim);
+
+            if (frame == SIS_FRAME_NONE) {
+                ext_x = 8;
+                ext_y = 8;
+                lo_z = -8;
+            } else {
+                sis_mob_frame(frame, &dx, &dy, &ext_x, &ext_y);
+                if (e->kind == 0x0C) {
+                    ext_z = 0x10;
+                } else {
+                    lo_z = -8;
+                    ext_z = 0x18;
+                }
+            }
+            break;
+        }
+        default:
+            break;
+        }
+
+        lo_x = (int16_t)(lo_x + dx + r->pos_x.w.whole);
+        lo_y = (int16_t)(lo_y + dy + r->pos_y.w.whole);
+        lo_z = (int16_t)(lo_z + r->ground.w.whole);
+    }
+
+    e->lo[0] = lo_x;
+    e->lo[1] = lo_y;
+    e->lo[2] = lo_z;
+    e->hi[0] = (int16_t)(lo_x + ext_x);
+    e->hi[1] = (int16_t)(lo_y + ext_y);
+    e->hi[2] = (int16_t)(lo_z + ext_z);
 }

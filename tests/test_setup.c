@@ -30,6 +30,7 @@
  */
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 /* heightfield.h for the prototype of the one callee that is now OURS
  * rather than the ROM's: the stub below has to match it, and without
@@ -44,6 +45,68 @@
 #include "sight.h"
 
 static int fails;
+
+/* A HOST IMAGE, WHICH THIS TEST DID WITHOUT UNTIL $1B12A. Every other
+ * routine here reaches its data through the typed cells, which memmap.c
+ * defines as real objects; $1B12A reaches its records through Atari's
+ * POINTER TABLES, and a pointer table holds board addresses, so
+ * following one means going through SIS_AT.
+ *
+ * THE TWO ARE DIFFERENT OBJECTS ON A HOST and that is worth stating
+ * plainly rather than discovering twice. On the board `sis_slots` and
+ * `SIS_AT($400018)` are the same bytes. Here `sis_slots` is memmap.c's
+ * array and `SIS_AT($400018)` is `image + $400018`, so a vector that
+ * stages a record for the table to find must write it into the IMAGE.
+ * Staging `sis_slots` and expecting the table arm to see it is the
+ * mistake this note exists to stop.
+ *
+ * BIG ENOUGH FOR THE REAL ADDRESSES, which is the point: $4019F8 plus
+ * ten $38 records ends at $401C28, so the window reaches that and the
+ * cartridge tables at $1EFF6 both. Staging at invented low addresses
+ * would be cheaper and is exactly the fixture artifact docs/cleanup
+ * -intent.md lists - a record at an address the machine never reads. */
+#define IMAGE_LEN 0x402000u
+static uint8_t image[IMAGE_LEN];
+extern uint8_t *sis_host_image;
+
+/* Stage one entry of a pointer table: table[index] = address. The ROM's
+ * tables are big-endian longs and SIS_AT reads them as such, so this
+ * writes the bytes rather than assigning a host long. */
+static void put_ptr(uint32_t table, uint32_t index, uint32_t addr)
+{
+    uint8_t *p = &image[table + index * 4u];
+
+    p[0] = (uint8_t)(addr >> 24);
+    p[1] = (uint8_t)(addr >> 16);
+    p[2] = (uint8_t)(addr >> 8);
+    p[3] = (uint8_t)addr;
+}
+
+/* Stage a record's position triple, which every table-driven arm reads
+ * as the HIGH WORD of a long at +$0C, +$10 and +$14. The low halves are
+ * left zero: no arm of $1B12A reads them, and a nonzero fraction here
+ * would be a number the assertions could not explain. */
+static void put_pos(uint32_t rec, int16_t x, int16_t y, int16_t z)
+{
+    static const uint32_t off[3] = { 0x0Cu, 0x10u, 0x14u };
+    const int16_t v[3] = { x, y, z };
+    unsigned i;
+
+    for (i = 0; i < 3; i++) {
+        image[rec + off[i]] = (uint8_t)((uint16_t)v[i] >> 8);
+        image[rec + off[i] + 1] = (uint8_t)v[i];
+    }
+}
+
+/* Stage a sprite frame: the four signed bytes at +$04 through +$07. */
+static void put_frame(uint32_t at, int8_t dx, int8_t dy, int8_t ex,
+                      int8_t ey)
+{
+    image[at + 4] = (uint8_t)dx;
+    image[at + 5] = (uint8_t)dy;
+    image[at + 6] = (uint8_t)ex;
+    image[at + 7] = (uint8_t)ey;
+}
 
 static void check(int ok, const char *what)
 {
@@ -67,7 +130,7 @@ static void check(int ok, const char *what)
 #define GROUND_ANSWER 0x0010BEEFu
 
 /* The stubs, which record rather than act. */
-static int n_1bab2, n_1cc62, n_1c014, n_1281c, n_18e6c;
+static int n_1bab2, n_1cc62, n_1c014, n_1281c;
 /* THE RECORD ITSELF. This was `const struct sis_rec_head *`, and the
  * check at A compared it against `&r->h` to prove the caller passed the
  * prefix rather than the record. That distinction is gone with the
@@ -75,12 +138,23 @@ static int n_1bab2, n_1cc62, n_1c014, n_1281c, n_18e6c;
  * the wrong slot or none. */
 static const struct sis_player_rec *last_1bab2;
 static struct sis_player_rec *last_1281c;
-static int32_t last_18e6c_a, last_18e6c_b;
 static int32_t last_264aa_notslot;
-/* The cube the $1B12A stub fills the staged record with. A low box
- * sorts before the list, a high one sorts after it, which is how group
- * I steers the scan now that the comparison is real code. */
-static int16_t staged_lo, staged_hi;
+
+/* HOW MANY OBJECTS WERE TAKEN, which is what replaced the spawn counter
+ * the $1B12A stub used to bump. $18E6C claims the first record whose
+ * kind is zero and writes the pair into it, so a nonzero kind IS a
+ * spawn: this reads the port's own effect where the counter read a
+ * stub's bookkeeping. */
+static int spawned(void)
+{
+    uint16_t i;
+    int n = 0;
+
+    for (i = 0; i < SIS_OLIST_COUNT; i++)
+        if (sis_olist[i].kind != 0)
+            n++;
+    return n;
+}
 
 /* NOW PORTS RATHER THAN ROM CALLS, and still stubbed here for the same
  * reason the ROM calls are: what sis_query_point and sis_ground do is
@@ -121,30 +195,19 @@ void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
     last_264aa_notslot = notslot;
 }
 
-/* $18E6C IS OURS NOW, so these two stub what IT calls. Both are handed
- * the address of the caller's staged record, which is how the test can
- * see the pair at all: the values never reach either callee. */
-static uint16_t i_staged;
-void sis_rom_1b12a(struct sis_mob *staged)
-{
-    n_18e6c++;
-    last_18e6c_a = staged->kind;
-    last_18e6c_b = staged->index;
-    /* WHAT THE REAL ONE DOES, which is the whole point of the type:
-     * $1B12A fills the box past the pair, and $18E6C then hands it to
-     * the comparison. Writing all six words keeps the other thing this
-     * stub is for: a caller that staged a short local is caught here by
-     * ASan instead of on the board as a smashed return address.
-     *
-     * A CUBE, from whatever the test asked for. The real routine
-     * derives the box from the kind; the shape does not matter to
-     * $18E6C, only to the comparison, so group I sets these two numbers
-     * to put the staged record before or after the list. */
-    for (i_staged = 0; i_staged < 3; i_staged++) {
-        staged->lo[i_staged] = staged_lo;
-        staged->hi[i_staged] = staged_hi;
-    }
-}
+/* $1B12A'S STUB IS GONE, and with it the two counters group A used to
+ * read. The stub wrote a cube from numbers a vector set, which let group
+ * I steer the insertion scan without a box; the port derives the box
+ * from the kind, so group I now picks KINDS whose box it wants - $2C for
+ * a point at the origin, which sorts to the front, and $00 for the far
+ * corner, which sorts behind everything. Both reach no table and no
+ * record, which is what keeps group I about the queue.
+ *
+ * WHAT THE STUB WAS ALSO FOR, and what replaces it: it wrote all six
+ * words so that a caller staging a short local was caught by ASan here
+ * rather than as a smashed return address on the board. The port writes
+ * the same six, so that cover is unchanged and now comes from the real
+ * code. */
 
 
 /* The level header this points sis_lvlrec at. A real object: $259E2
@@ -195,15 +258,17 @@ static void reset(uint16_t level, uint16_t nslots)
         sis_olist[i].hi[0] = sis_olist[i].hi[1] = sis_olist[i].hi[2] = 0;
     }
 
-    n_1bab2 = n_1cc62 = n_1c014 = n_1281c = n_18e6c = 0;
-    /* A DEGENERATE CUBE AT THE ORIGIN, which against the cleared list
-     * above takes the first comparison's equal case and answers 0. The
-     * groups that care set these themselves. */
-    staged_lo = 0;
-    staged_hi = 0;
+    /* THE IMAGE IS CLEARED EVERY RESET, not once at startup: $1B12A's
+     * table arms read it, so a vector that stages a record would
+     * otherwise leave it staged for the next one. sis_host_image is
+     * pointed here rather than left null, which is what it was before
+     * this routine had a table to follow. */
+    memset(image, 0, sizeof image);
+    sis_host_image = image;
+
+    n_1bab2 = n_1cc62 = n_1c014 = n_1281c = 0;
     last_1bab2 = NULL;
     last_1281c = NULL;
-    last_18e6c_a = last_18e6c_b = -1;
     last_264aa_notslot = -1;
 }
 
@@ -287,10 +352,19 @@ static void group_a_one_live_slot(void)
     check(n_1281c == 1 && last_1281c == r,
           "A the builder once with the record");
     check(last_264aa_notslot == 0, "A the flag is 0 for a player slot");
-    /* THE ARITY CORRECTION, as an assertion: 1 first, then the index. */
-    check(n_18e6c == 1 && last_18e6c_a == 1 && last_18e6c_b == 0,
-          "A 18e6c takes (1, index)");
-    /* WHAT THE CALL COUNT COULD NOT SEE. $18E6C is this port's now, so
+    /* $1B12A IS NOT OBSERVABLE FROM HERE, which took a failing assertion
+     * to establish and is worth writing down rather than leaving as an
+     * absence. The box it fills is $18E6C's own LOCAL: $18F0C writes
+     * only the kind and the index into the object list, so the six
+     * words go into the sort comparison and are then dropped. And with
+     * the empty list $259B4 always enters on, that comparison is never
+     * reached either - the scan breaks on the terminator first.
+     *
+     * So no edit to the kind 1 arm can fail anything in group A. The
+     * arity it used to prove through a stub's counter is proved below
+     * by the pair that reached the object; the arm itself is group M's.
+     *
+     * WHAT THE CALL COUNT COULD NOT SEE. $18E6C is this port's now, so
      * the spawn is checked by its effect: the first free object list
      * entry carries the pair, and the display list carries that
      * entry's index with the terminator pushed up behind it. */
@@ -318,7 +392,7 @@ static void group_b_level_three_classes(void)
 
     /* Level 3 is not below 2, so this one is NOT cleared. The field is
      * zero from the reset, so give it a value the clear would remove. */
-    check(n_18e6c == 2, "B both slots spawned");
+    check(spawned() == 2, "B both slots spawned");
     check(sis_slots[1].pos_x.all == want_coord(3), "B slot 1 reads start[1]");
     check(sis_slots[1].pos_y.all == want_coord(4), "B slot 1 pos_y");
 }
@@ -349,7 +423,7 @@ static void group_d_status_two_is_cleared(void)
     check(sis_slots[0].status == 0, "D status 2 is cleared to 0");
     check(sis_slots[0].index == 7, "D index untouched");
     check(sis_slots[0].pos_x.all == 0, "D no position written");
-    check(n_1bab2 == 0 && n_18e6c == 0, "D nothing called");
+    check(n_1bab2 == 0 && spawned() == 0, "D nothing called");
     check(sis_tile_x == 0, "D tile cache untouched");
 }
 
@@ -374,7 +448,7 @@ static void group_f_nslots_bounds_the_loop(void)
      * $25B30 compares against sis_nslots, not the array's size. */
     check(sis_slots[0].status == 1, "F slot 0 ran");
     check(sis_slots[1].status == 3, "F slot 1 untouched by nslots 1");
-    check(n_18e6c == 1, "F one spawn only");
+    check(spawned() == 1, "F one spawn only");
 }
 
 /* THE SAME TWO VECTORS diff_25b40.rhai runs on the board, named to
@@ -485,8 +559,19 @@ static void group_h_shadow_gate(void)
  * with an empty list and a free object, so the insert, both bounds and
  * both bail-outs are only reachable from here. The board row cannot
  * reach them either - attract makes ONE call to this routine. */
+/* THE TWO KINDS THIS GROUP STAGES WITH, and why they are these two.
+ * $1B12A is real code now, so the staged box comes from the kind rather
+ * than from numbers a vector sets, and the group needs a box in front of
+ * the list for some vectors and behind it for others. Kind $2C is a
+ * point at the origin and kind $00 is a point at $7FFF, which are
+ * exactly those two - and NEITHER READS A TABLE OR A RECORD, so this
+ * group stays about the insertion scan instead of becoming a second
+ * test of the dispatch. Group M is where the dispatch is tested. */
+#define MOB_FRONT 0x2Cu
+#define MOB_BACK 0x00u
+
 /* Put the records a list slot names far from the origin, so a staged
- * cube at the origin sorts in front of every one of them. Boxes rather
+ * point at the origin sorts in front of every one of them. Boxes rather
  * than a canned answer: the comparison is this port's own code now. */
 static void stack_list_behind(void)
 {
@@ -507,18 +592,16 @@ static void group_i_spawn_queue(void)
      * three behind it up one while the terminator follows them. */
     reset(1, 1);
     stack_list_behind();
-    staged_lo = 0;
-    staged_hi = 1;
     sis_dlist[0] = 5;
     sis_dlist[1] = 6;
     sis_dlist[2] = 7;
     sis_dlist[3] = 0xFF;
-    sis_mob_add(4, 9);
+    sis_mob_add(MOB_FRONT, 9);
     check(sis_dlist[0] == 0, "I1 the new entry took the front");
     check(sis_dlist[1] == 5 && sis_dlist[2] == 6 && sis_dlist[3] == 7,
           "I1 the three behind it moved up");
     check(sis_dlist[4] == 0xFF, "I1 and the terminator followed");
-    check(sis_olist[0].kind == 4 && sis_olist[0].index == 9,
+    check(sis_olist[0].kind == MOB_FRONT && sis_olist[0].index == 9,
           "I1 the pair reached the object");
 
     /* I2: THE COPY BOUND, which is base + $1E and NOT the scan's $1F.
@@ -528,8 +611,6 @@ static void group_i_spawn_queue(void)
      * Spelling both bounds $1F instead writes one byte past the list. */
     reset(1, 1);
     stack_list_behind();
-    staged_lo = 0;
-    staged_hi = 1;
     /* EVERY ENTRY A REAL OBJECT INDEX. The scan hands each one to the
      * comparison as &sis_olist[entry], and the ROM does the same with
      * its own table at $1F0E2, so an entry of 32 reads past the end in
@@ -540,7 +621,7 @@ static void group_i_spawn_queue(void)
     sis_dlist[29] = 10;
     sis_dlist[30] = 20;
     sis_dlist[31] = 30;
-    sis_mob_add(4, 9);
+    sis_mob_add(MOB_FRONT, 9);
     check(sis_dlist[31] == 30, "I2 the last entry was not written");
     check(sis_dlist[30] == 10, "I2 the one below it took its neighbor");
     check(sis_dlist[0] == 0, "I2 the new entry still went in");
@@ -548,23 +629,26 @@ static void group_i_spawn_queue(void)
     /* I3: A LIST WITH NOWHERE TO STOP. No terminator, and a staged box
      * BEHIND the whole list so the comparison never fires, walks the
      * scan to the bound; $18EDA then returns without touching either
-     * list. The cleared records are at the origin and the staged cube
-     * is far out, which is the reverse of I1 and I2. */
+     * list. The cleared records are at the origin and the staged point
+     * is at $7FFF, which is the reverse of I1 and I2. */
     reset(1, 1);
-    staged_lo = 100;
-    staged_hi = 110;
     for (i = 0; i < 32; i++)
         sis_dlist[i] = 3;
-    sis_mob_add(4, 9);
+    sis_mob_add(MOB_BACK, 9);
     check(sis_dlist[0] == 3 && sis_dlist[31] == 3, "I3 the list is untouched");
-    check(sis_olist[0].kind == 0, "I3 and no object was taken");
+    /* THE BOX IS WHAT SAYS NO SLOT WAS TAKEN, not the kind. Kind $00 is
+     * also the free marker, so asserting `kind == 0` here would hold
+     * whether the routine bailed or wrote the staged pair into a record
+     * - the vacuous shape this check used to have. A taken slot would
+     * carry $7FFF in its low corner. */
+    check(sis_olist[0].lo[0] == 0, "I3 and no object was taken");
 
     /* I4: NO FREE OBJECT. Every kind set sends the search past the 31st
      * record, and $18EFC returns before anything is written. */
     reset(1, 1);
     for (i = 0; i < SIS_OLIST_COUNT; i++)
         sis_olist[i].kind = 2;
-    sis_mob_add(4, 9);
+    sis_mob_add(MOB_FRONT, 9);
     check(sis_dlist[0] == 0xFF, "I4 the list kept its terminator");
     for (i = 0; i < SIS_OLIST_COUNT; i++)
         if (sis_olist[i].kind != 2) {
@@ -1015,6 +1099,326 @@ static void group_l_screen_track(void)
     }
 }
 
+/* $1B12A, the per-kind box. NINETEEN KINDS over nine branches of the
+ * chain and six cases of the drive switch, and the board can reach only
+ * some of them: the acid pools are all zeros in
+ * attract, the type $0F records go live on level 5 and the row records
+ * need level 3, so the host is the only place most of these arms are
+ * exercised at all. That is what this group is for.
+ *
+ * THE TABLES AND RECORDS ARE STAGED IN THE IMAGE, not in the typed
+ * cells, for the reason the IMAGE_LEN note above gives: the arms follow
+ * Atari's pointer tables, and a pointer table holds board addresses.
+ * Each vector stages one table entry and one record at the REAL
+ * addresses, so what is tested is the same fetch the ROM makes.
+ *
+ * EVERY VECTOR NAMES ITS ARM'S OWN CONSTANTS. A position of (0,0,0)
+ * would let a wrong offset pass as zero, so the positions below are
+ * distinct and nonzero in all three axes and the expectations are
+ * written as position-plus-constant rather than as literals.
+ *
+ * SEVEN BREAKS, EACH WATCHED TO FAIL, and what each one killed:
+ *   - giving the acid pool the muncher's $10 height: M7 alone
+ *   - kind $06 reading +$5 and +$7 like every other arm: M18's two
+ *     y assertions, and nothing else
+ *   - the table read ignoring the index: twelve, across every arm that
+ *     goes through a pointer table
+ *   - the drive fallback backing the corner off 4, as the muncher's
+ *     does: M19's two x assertions
+ *   - the type $07 mode test inverted: M10 and M11, one each
+ *   - the row record's tile byte read unsigned: M8 alone
+ *   - kind $03 given kind $05's height: M14 alone, which is what the
+ *     four identically staged drive vectors exist to do
+ *
+ * WHAT IS STILL UNCOVERED, named rather than left as an absence: $07
+ * and $09 share $08's arm and $0D shares $0B's, so a port that dropped
+ * one of those three labels passes everything here. The fall-through
+ * arm is uncovered for the reason display_mob.c gives at the `default:`
+ * label, and cannot be covered from C. */
+static void group_m_mob_box(void)
+{
+    struct sis_mob e;
+
+    /* M1: A FREE ENTRY GOES TO THE FAR CORNER. No table, no record, and
+     * the one arm whose box is a constant: $7FFF in all three lows with
+     * no extent, which is what makes $1A80A sort it last. */
+    reset(1, 1);
+    e.kind = 0x00;
+    e.index = 0;
+    sis_mob_box(&e);
+    check(e.lo[0] == 0x7FFF && e.lo[1] == 0x7FFF && e.lo[2] == 0x7FFF,
+          "M1 a free entry sits at the far corner");
+    check(e.hi[0] == 0x7FFF && e.hi[1] == 0x7FFF && e.hi[2] == 0x7FFF,
+          "M1 with no extent at all");
+
+    /* M2: KIND $2C IS A POINT AT THE ORIGIN, and the contrast with M1 is
+     * the point of having both: these two arms are the only constant
+     * ones and they sit at OPPOSITE ends of the sort. */
+    reset(1, 1);
+    e.kind = 0x2C;
+    e.index = 0;
+    sis_mob_box(&e);
+    check(e.lo[0] == 0 && e.lo[1] == 0 && e.lo[2] == 0,
+          "M2 kind $2C sits at the origin");
+    check(e.hi[0] == 0 && e.hi[1] == 0 && e.hi[2] == 0,
+          "M2 with no extent either");
+
+    /* M3: THE PLAYER SLOT, through sis_extab_t1. Index 1, so a port
+     * that ignored the index and always read entry 0 fails here. */
+    reset(1, 1);
+    put_ptr(SIS_EXTAB_T1_ADDR, 1, 0x400200);
+    put_pos(0x400200, 50, 60, 70);
+    e.kind = 0x01;
+    e.index = 1;
+    sis_mob_box(&e);
+    check(e.lo[0] == 47 && e.lo[1] == 57 && e.lo[2] == 71,
+          "M3 the kind 1 low corner is the position less 3, z plus 1");
+    check(e.hi[0] == 53 && e.hi[1] == 63 && e.hi[2] == 77,
+          "M3 and a six-cube on top of it");
+
+    /* M4: THE MARBLE, through a DIFFERENT TABLE with the same arm. The
+     * two tables are eight bytes apart, so a port that used t1 for both
+     * would read t1 entry 2 here and find the zero this vector never
+     * staged. */
+    reset(1, 1);
+    put_ptr(SIS_EXTAB_T2_ADDR, 0, 0x400300);
+    put_pos(0x400300, -20, -30, -40);
+    e.kind = 0x02;
+    e.index = 0;
+    sis_mob_box(&e);
+    check(e.lo[0] == -23 && e.lo[1] == -33 && e.lo[2] == -39,
+          "M4 the marble takes the same arm from its own table");
+
+    /* M5: THE MUNCHER, which is the first arm with a SPRITE. Two hops
+     * to the frame: the record holds where the cursor is, the cursor
+     * holds the frame. The offsets and extents are all distinct and
+     * none is 8, so the -1 fallback cannot pass for a frame read. */
+    reset(1, 1);
+    put_ptr(SIS_EXTAB_T4_ADDR, 2, 0x400400);
+    put_pos(0x400400, 100, 200, 300);
+    put_ptr(0x400400 + 0x58, 0, 0x400500);   /* the record's cursor */
+    put_ptr(0x400500, 0, 0x400600);          /* the cursor's frame */
+    put_frame(0x400600, 1, 2, 3, 4);
+    e.kind = 0x04;
+    e.index = 2;
+    sis_mob_box(&e);
+    check(e.lo[0] == 101 && e.lo[1] == 202,
+          "M5 the frame offsets moved x and y");
+    check(e.lo[2] == 300, "M5 while z took the position unchanged");
+    check(e.hi[0] == 104 && e.hi[1] == 206,
+          "M5 and the frame extents sized it");
+    check(e.hi[2] == 300 + 0x10, "M5 with the kind's own height");
+
+    /* M6: THE SAME ARM WITH NO FRAME. $1B214's -1 test, which is on the
+     * long the cursor holds rather than on the cursor: the fallback is
+     * four off the low corner and eight across, and the HEIGHT IS STILL
+     * THE KIND'S, which a fallback that overrode all six would lose. */
+    reset(1, 1);
+    put_ptr(SIS_EXTAB_T4_ADDR, 0, 0x400400);
+    put_pos(0x400400, 100, 200, 300);
+    put_ptr(0x400400 + 0x58, 0, 0x400500);
+    put_ptr(0x400500, 0, 0xFFFFFFFFu);
+    e.kind = 0x04;
+    e.index = 0;
+    sis_mob_box(&e);
+    check(e.lo[0] == 96 && e.lo[1] == 196,
+          "M6 no frame backs the corner off 4");
+    check(e.hi[0] == 104 && e.hi[1] == 204, "M6 and makes it 8 across");
+    check(e.lo[2] == 300 && e.hi[2] == 300 + 0x10,
+          "M6 while the height stays the kind's");
+
+    /* M7: THE ACID POOL, the muncher's twin: same frame shape, cursor
+     * at +$3A instead of +$58, and a height of NOTHING eight below the
+     * ground. A port that shared one cursor offset between the two
+     * passes M5 and fails here. */
+    reset(1, 1);
+    put_ptr(SIS_EXTAB_T0E_ADDR, 3, 0x400700);
+    put_pos(0x400700, 11, 22, 33);
+    put_ptr(0x400700 + 0x3A, 0, 0x400800);
+    put_ptr(0x400800, 0, 0x400900);
+    put_frame(0x400900, 5, 6, 7, 9);
+    e.kind = 0x0E;
+    e.index = 3;
+    sis_mob_box(&e);
+    check(e.lo[0] == 16 && e.lo[1] == 28, "M7 the acid pool reads its frame");
+    check(e.lo[2] == 33 - 8 && e.hi[2] == 33 - 8,
+          "M7 eight below the ground with no height");
+
+    /* M8: THE ROW RECORD, the only kind whose position is a TILE PAIR.
+     * Two signed bytes times eight plus two, a plain word for the
+     * height, and NO pointer table: the array is reached directly. The
+     * tile bytes are negative so the scaling cannot be confused with an
+     * unsigned read. */
+    reset(1, 1);
+    image[SIS_ROWREC_ADDR + 5 * 0x10 + 4] = (uint8_t)(int8_t)-3;
+    image[SIS_ROWREC_ADDR + 5 * 0x10 + 5] = 7;
+    image[SIS_ROWREC_ADDR + 5 * 0x10 + 6] = 0x01;
+    image[SIS_ROWREC_ADDR + 5 * 0x10 + 7] = 0x2C;
+    e.kind = 0x29;
+    e.index = 5;
+    sis_mob_box(&e);
+    check(e.lo[0] == -3 * 8 + 2, "M8 a negative tile x scales by eight");
+    check(e.lo[1] == 7 * 8 + 2, "M8 and so does tile y");
+    check(e.lo[2] == 0x012C, "M8 while the height is a plain word");
+    check(e.hi[0] == -3 * 8 + 2 + 4 && e.hi[1] == 7 * 8 + 2 + 4 &&
+              e.hi[2] == 0x012C + 0x14,
+          "M8 with the kind's own extents");
+
+    /* M9: THE HUD RECORD. Three plain words at the base, no fixed point
+     * and no table, and the one arm that subtracts eight from a z it
+     * read rather than from a ground. */
+    reset(1, 1);
+    image[SIS_HUDREC_ADDR + 1 * 0x0C + 0] = 0x00;
+    image[SIS_HUDREC_ADDR + 1 * 0x0C + 1] = 0x41;
+    image[SIS_HUDREC_ADDR + 1 * 0x0C + 2] = 0x00;
+    image[SIS_HUDREC_ADDR + 1 * 0x0C + 3] = 0x52;
+    image[SIS_HUDREC_ADDR + 1 * 0x0C + 4] = 0x00;
+    image[SIS_HUDREC_ADDR + 1 * 0x0C + 5] = 0x63;
+    e.kind = 0x2A;
+    e.index = 1;
+    sis_mob_box(&e);
+    check(e.lo[0] == 0x41 && e.lo[1] == 0x52, "M9 the HUD words are whole");
+    check(e.lo[2] == 0x63 - 8, "M9 and z comes back eight");
+    check(e.hi[0] == 0x41 && e.hi[2] == 0x63 - 8, "M9 with no extent");
+
+    /* M10 and M11: THE TYPE $07 GROUP, whose height comes from the
+     * RECORD rather than the kind. Both vectors use the same staging
+     * and differ only in the mode byte at +$1A, which is the whole
+     * point: $1B33E tests it against 2. */
+    reset(1, 1);
+    put_ptr(SIS_EXTAB_T789_ADDR, 8, 0x400A00);
+    put_pos(0x400A00, 70, 80, 90);
+    put_ptr(0x400A00 + 0x1C, 0, 0x400B00);
+    put_ptr(0x400B00, 0, 0x400C00);
+    /* OFF_Y IS 5 AND NOT 2 so that the y low and the z low come out
+     * DIFFERENT: with a position of (70,80,90) an offset of 2 makes
+     * both 82, and an arm that wrote the height into y would pass. */
+    put_frame(0x400C00, 1, 5, 3, 4);
+    image[0x400A00 + 0x1A] = 2;
+    e.kind = 0x08;
+    e.index = 8;
+    sis_mob_box(&e);
+    check(e.lo[0] == 71 && e.lo[1] == 85, "M10 the frame moved x and y");
+    check(e.lo[2] == 90 - 8 && e.hi[2] == 90 - 8,
+          "M10 mode 2 sits eight below with no height");
+
+    reset(1, 1);
+    put_ptr(SIS_EXTAB_T789_ADDR, 8, 0x400A00);
+    put_pos(0x400A00, 70, 80, 90);
+    put_ptr(0x400A00 + 0x1C, 0, 0x400B00);
+    put_ptr(0x400B00, 0, 0x400C00);
+    put_frame(0x400C00, 1, 5, 3, 4);
+    image[0x400A00 + 0x1A] = 1;
+    e.kind = 0x08;
+    e.index = 8;
+    sis_mob_box(&e);
+    check(e.lo[2] == 90 && e.hi[2] == 96,
+          "M11 any other mode sits at the ground six tall");
+
+    /* M12 and M13: KIND $0F, which reads NO FRAME at all. Mode 2
+     * collapses the box to a point; anything else backs it off four and
+     * makes it eight across and four tall. */
+    reset(1, 1);
+    put_ptr(SIS_EXTAB_T0F_ADDR, 9, 0x400D00);
+    put_pos(0x400D00, 15, 25, 35);
+    image[0x400D00 + 0x1A] = 2;
+    e.kind = 0x0F;
+    e.index = 9;
+    sis_mob_box(&e);
+    check(e.lo[0] == 15 && e.lo[1] == 25 && e.lo[2] == 35,
+          "M12 mode 2 is a point at the position");
+    check(e.hi[0] == 15 && e.hi[2] == 35, "M12 with no extent");
+
+    reset(1, 1);
+    put_ptr(SIS_EXTAB_T0F_ADDR, 9, 0x400D00);
+    put_pos(0x400D00, 15, 25, 35);
+    image[0x400D00 + 0x1A] = 0;
+    e.kind = 0x0F;
+    e.index = 9;
+    sis_mob_box(&e);
+    check(e.lo[0] == 11 && e.lo[1] == 21,
+          "M13 any other mode backs off four");
+    check(e.hi[0] == 19 && e.hi[1] == 29 && e.hi[2] == 39,
+          "M13 and is eight across, four tall");
+
+    /* M14 to M17: THE DRIVE RECORDS, four of the seven kinds that share
+     * one array and one cursor offset. What differs between them is the
+     * z pair alone, so these vectors stage identically and change only
+     * the kind - which is what makes a swapped pair of z constants fail
+     * exactly one of them. */
+    {
+        static const struct {
+            uint8_t kind;
+            int16_t lo_z;
+            int16_t hi_z;
+            const char *what;
+        } drive[4] = {
+            { 0x03, 300 - 0x10, 300, "M14 kind $03 hangs $10 below" },
+            { 0x05, 300, 300 + 0x18, "M15 kind $05 is $18 tall" },
+            { 0x0A, 300 - 8, 300 - 8, "M16 kind $0A is flat, eight below" },
+            { 0x0C, 300, 300 + 0x10,
+              "M17 kind $0C is $10 tall at the ground" },
+        };
+        unsigned k;
+
+        for (k = 0; k < 4; k++) {
+            reset(1, 1);
+            put_ptr(SIS_DRIVETAB_ADDR, 24, 0x400E00);
+            put_pos(0x400E00, 100, 200, 300);
+            put_ptr(0x400E00 + 0x3E, 0, 0x400F00);
+            put_ptr(0x400F00, 0, 0x401000);
+            put_frame(0x401000, 1, 2, 3, 4);
+            e.kind = drive[k].kind;
+            e.index = 24;
+            sis_mob_box(&e);
+            check(e.lo[0] == 101 && e.lo[1] == 202 && e.hi[0] == 104 &&
+                      e.hi[1] == 206,
+                  "M14-17 the drive arms all read the same frame");
+            check(e.lo[2] == drive[k].lo_z && e.hi[2] == drive[k].hi_z,
+                  drive[k].what);
+        }
+    }
+
+    /* M18: KIND $06, THE ODD ONE. It reads the frame's +$4 into the Y
+     * low and its +$6 into the Y extent, where every other arm reads
+     * +$4 into X, and its X pair is a literal 0 and $20. The frame's
+     * bytes are all distinct so a port that read +$5 and +$7 here -
+     * which is what every other arm does - fails. */
+    reset(1, 1);
+    put_ptr(SIS_DRIVETAB_ADDR, 0, 0x400E00);
+    put_pos(0x400E00, 100, 200, 300);
+    put_ptr(0x400E00 + 0x3E, 0, 0x400F00);
+    put_ptr(0x400F00, 0, 0x401000);
+    put_frame(0x401000, 1, 2, 3, 4);
+    e.kind = 0x06;
+    e.index = 0;
+    sis_mob_box(&e);
+    check(e.lo[0] == 100, "M18 kind $06 leaves x at the position");
+    check(e.hi[0] == 100 + 0x20, "M18 with a literal $20 across");
+    check(e.lo[1] == 201, "M18 and takes the frame's +$4 into y");
+    check(e.hi[1] == 201 + 3, "M18 with the frame's +$6 as its height");
+    check(e.lo[2] == 300 && e.hi[2] == 300 + 0x28, "M18 and is $28 tall");
+
+    /* M19: KIND $0B WITH NO FRAME, the OTHER -1 fallback, and it is not
+     * the muncher's: the corner is NOT backed off four, and it leaves
+     * the height flat where the frame path makes the same kind $18
+     * tall off the same base. Sharing one fallback between the two
+     * shapes fails this or M6. */
+    reset(1, 1);
+    put_ptr(SIS_DRIVETAB_ADDR, 1, 0x400E00);
+    put_pos(0x400E00, 100, 200, 300);
+    put_ptr(0x400E00 + 0x3E, 0, 0x400F00);
+    put_ptr(0x400F00, 0, 0xFFFFFFFFu);
+    e.kind = 0x0B;
+    e.index = 1;
+    sis_mob_box(&e);
+    check(e.lo[0] == 100 && e.lo[1] == 200,
+          "M19 the drive fallback does not move the corner");
+    check(e.hi[0] == 108 && e.hi[1] == 208, "M19 and is eight across");
+    check(e.lo[2] == 300 - 8 && e.hi[2] == 300 - 8,
+          "M19 with the height overridden flat");
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -1029,6 +1433,7 @@ int main(void)
     group_j_painter_order();
     group_k_sort_pass();
     group_l_screen_track();
+    group_m_mob_box();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

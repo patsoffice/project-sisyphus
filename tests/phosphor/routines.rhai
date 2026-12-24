@@ -1312,75 +1312,52 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
-        // $1B12A writes a record's six extent words from its type byte,
-        // substituted through sis_extents - the port that chases a
-        // table entry as a pointer, which is what a board does. The
-        // repo's other port of this routine, sis_hitbox, resolves
-        // through a `mem` base so its paths are host-testable; the
-        // differential wants the board's reading.
+        // $1B12A fills a motion object's six box words from its kind
+        // byte: nineteen kinds, each resolving a record through one of
+        // Atari's seven pointer tables and reading a position, a mode
+        // or a sprite frame out of it.
         //
-        // THE WARMUP IS THE WHOLE DIFFICULTY HERE, and three windows
-        // were measured before this one. It is 370 because that is
-        // where type $1 starts - frame 374, then every other frame -
-        // and both runs still reach it together, one frame apart.
+        // WATCHED AT sis_mob_box, NOT AT THE SHIM, and that is what
+        // makes the sequences correspond. $18E6C is substituted, so its
+        // call to this routine goes C to C and never reaches
+        // rom3_1b12a; the ROM's own callers still arrive through the
+        // entry patch. Watching the port itself catches both, which is
+        // what the control's single entry sees. A watch on the shim
+        // would drop one caller from this side only, and ab_sub pairs
+        // call N with call N, so the row would report a port bug it had
+        // manufactured by comparing different events.
         //
-        // 300 AGREES AND PROVES NOTHING. All 31 calls it compares are
-        // type $0 in a single frame, the sweep that initialises every
-        // record, and type $0 writes six $7FFF constants and reads no
-        // table at all. The teeth said so before the reasoning did: an
-        // off-by-one-entry sis_extab_t1 PASSED from that window and
-        // fails from this one.
+        // THE WINDOW IS KIND $1, INDEX $0, on all 60 calls: the first
+        // player slot, read through sis_extab_t1. That is narrow and is
+        // said plainly rather than left for "60 calls agree" to imply
+        // the whole dispatch. The other eighteen kinds are covered by
+        // group M of tests/test_setup.c, which stages each table and
+        // record in a host image, and by the effects row below.
         //
-        // 2400 SEES MORE TYPES AND DRIFTS. Types widen with distance -
-        // 900 adds $5, 2400 has $1, $2 and $4 including a chasing path
-        // - but by then the control's first call lands on frame 2451
-        // and ours on 2454, because our cycle counts differ and attract
-        // is a free-running demo with nothing to resynchronise it. The
-        // marble has moved three units, so every call reports x off by
-        // 3 and y off by 3 the other way with the sizes identical: a
-        // port that is right, failing on phase.
+        // NARROW IS NOT VACUOUS, MEASURED BOTH WAYS. Reading the table
+        // one entry past the index fails all 60. Freezing the box at
+        // the first call's value fails 55 of 60: the marble moves
+        // through the window and its two axes move by different
+        // amounts - x reaches $91 while y is at $90, then $92 against
+        // $91 - so a port that confused them fails here too.
         //
-        // `before` CANNOT RE-PAIR THEM, which is what separates this
-        // from $28C38. That routine's phase is in the record it is
-        // HANDED, so reading it on the way in lines the runs up. This
-        // routine's inputs are in a record it CHASES - table entry to
-        // record to box - and the harness cannot follow an
-        // indirection. There is nothing to pair on, so the runs have
-        // to still be in step.
+        // THE WARMUP IS 370 and both runs reach the window in step,
+        // 60 calls apiece by frame 490: that much is measured here.
+        // The rest of why it is 370 is CARRIED from the row this
+        // replaced and not re-measured, because it is about attract
+        // rather than about any port: 300 lands on the all-$7FFF sweep,
+        // which reads no table at all, and the later windows that see
+        // more kinds drift instead, since attract is free-running and
+        // `before` cannot re-pair a routine whose inputs are in a
+        // record it CHASES rather than one it is handed.
         //
-        // 1600 is vacuous a second way, worth recording so nobody moves
-        // the warmup there hunting for calls: every call is type $2C,
-        // six zeros over six zeros, 120 calls and ONE signature.
-        //
-        // So this row proves type $1 against the real game, and type $1
-        // is the marble slot. The other paths rest on test_slots.c and
-        // on the reconciliation that read every arm against the
-        // decompile - worth saying rather than letting "60 calls agree"
-        // imply the whole routine.
-        //
-        // No unknown types occur in any window measured, which matters
-        // because an unknown type is not comparable: the ROM sets only
-        // the first size and leaves the other two as the registers it
-        // was called with.
-        // WATCHED AT OUR OWN SYMBOL, since $18E6C was substituted,
-        // and this one MISALIGNED rather than going to zero. The
-        // entry is still reached from elsewhere, so the row kept 60
-        // calls - but sis_mob_add's call to it went C to C and
-        // vanished from this side only. ab_sub compares call N with
-        // call N, so the sequences stopped describing the same
-        // events: call 0 read $401DBC against $4001DC and 57 of 60
-        // "differed" by comparing different calls. THAT FAILURE IS
-        // NOT A PORT BUG and must not be read as one. Watching
-        // sis_extents puts sis_mob_add's call back on this side and
-        // the sequences correspond again.
-        //
-        // ARGUMENT 0 IS A CALLER'S STACK BOX on the sis_mob_add
-        // path, for the same reason and with the same remedy: the
-        // pointer is masked and the bytes at it are already compared
-        // by `before` and `outputs` below, which read through it.
+        // ARGUMENT 0 IS A CALLER'S STACK BOX on the sis_mob_add path,
+        // so the pointer is masked; the bytes at it are compared by
+        // `before` and `outputs` below, which read through it.
         "name": "1B12A",
         "control": 0x1B12A,
-        "watch": "sis_extents",
+        "watch": "sis_mob_box",
+        "port": "sis_mob_box",
         "nargs": 1,
         "stackargs": [0],
         "inputs": [],

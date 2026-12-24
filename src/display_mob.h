@@ -102,4 +102,11 @@ int32_t sis_mob_precedes(const struct sis_mob *existing,
  * the last comparison left there, which no caller reads. */
 void sis_mob_sortpass(int32_t gap);
 
+/* $1B12A: fill an entry's box from the record its kind and index name.
+ *
+ * ONE ARGUMENT AND NO ANSWER. $1B132 takes ($8,A6) as the entry, and
+ * $1B5A0 returns with whatever the last arm left in D0, which no caller
+ * reads. The entry is written in place. */
+void sis_mob_box(struct sis_mob *e);
+
 #endif /* SISYPHUS_DISPLAY_MOB_H */

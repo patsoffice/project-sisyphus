@@ -111,6 +111,17 @@ rom3_25b40(struct sis_player_rec *rec)
     sis_rose_seed(rec);
 }
 
+/* $1B12A: one display-list entry pointer at $4(SP). Its callers are
+ * $18E6C, which is substituted and reaches the port directly, and
+ * $1A318, which is Atari's and still enters through here. */
+void rom3_1b12a(struct sis_mob *e);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1b12a(struct sis_mob *e)
+{
+    sis_mob_box(e);
+}
+
 /* $1B9CC: a record pointer at $4(SP) and a long at $8(SP) that the
  * routine reads as a byte. Six call sites, five of them Atari's, plus
  * one `movea.l #$1b9cc,A3` at $253F4 that substitute.py cannot rewrite:
