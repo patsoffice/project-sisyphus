@@ -1765,7 +1765,7 @@ static void group_o_spawn_planter(void)
     s158ac_saw = 0;
     r->drag = 0x77;
     sis_rspawn(r, 2);
-    check(r->unk_5F == 0 && r->unk_60 == 2, "O4 sub-op 2 parks the pair");
+    check(r->anim_tick == 0 && r->anim_rate == 2, "O4 sub-op 2 parks the pair");
     check(r->script_5A == 0x20FDEu, "O4 and points the script at $20FDE");
     check(r->drag == 2 && r->mode == 2, "O4 and sets drag and mode to 2");
     check(n_158ac == 1 && s158ac_saw == 0x38, "O4 and asks for sound $38");
@@ -1779,7 +1779,7 @@ static void group_o_spawn_planter(void)
     n_158ac = 0;
     r->drag = 0x77;
     sis_rspawn(r, 9);
-    check(r->unk_5F == 0 && r->unk_60 == 4, "O5 sub-op 9 parks 4, not 2");
+    check(r->anim_tick == 0 && r->anim_rate == 4, "O5 sub-op 9 parks 4, not 2");
     check(r->script_5A == 0x21062u, "O5 and points the script at $21062");
     check(r->mode == 9, "O5 and sets mode 9");
     check(r->drag == 0x77, "O5 and leaves drag alone");

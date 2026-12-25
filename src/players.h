@@ -177,15 +177,24 @@ struct sis_player_rec {
     uint8_t unk_59;          /* +$59  cleared with cls above level 2 */
     uint32_t script_5A SIS_BE; /* +$5A */
     uint8_t res_5E[1];       /* +$5E */
-    /* THE PAIR $25BAE PARKS BESIDE script_5A, and the only reason they
-     * are named is that it writes them: its sub-op 2 arm clears +$5F and
-     * stores 2 in +$60, its sub-op 9 arm clears +$5F and stores 4, and
-     * both do it in the same breath as the script pointer above. What
-     * CONSUMES them is not read yet, so they keep the file's unk_
-     * spelling rather than a name that would be a guess about pacing. */
-    uint8_t unk_5F;          /* +$5F  $25BBE and $25C12 clear it */
-    uint8_t unk_60;          /* +$60  2 for sub-op 2, 4 for sub-op 9 */
-    uint8_t res_61[6];       /* +$61..$66 */
+    /* THE PAIR $25BAE PARKS BESIDE script_5A, written in the same
+     * breath as the script pointer above: its sub-op 2 arm clears +$5F
+     * and stores 2 in +$60, its sub-op 9 arm clears +$5F and stores 4.
+     *
+     * $25FC2 IS WHAT CONSUMES THEM, and this note used to say nothing
+     * read them. It adds one to +$5F every call and steps the script
+     * when +$60 is no longer greater, so +$60 is how many calls a frame
+     * is held for and +$5F is how many it has had. A sub-op asking for
+     * 2 is asking for every other call. */
+    uint8_t anim_tick;       /* +$5F  calls this frame has had */
+    uint8_t anim_rate;       /* +$60  calls each frame is held for */
+    uint8_t res_61;          /* +$61 */
+    /* +$62. A SECOND SCRIPT POINTER, advanced on its own counter:
+     * $26016 adds four to it when +$66 reaches one, which is every
+     * call, and $26050 points it at sis_anim_aux when the main script
+     * reaches frame 9. Nothing here reads what it points at. */
+    uint32_t anim_aux SIS_BE; /* +$62 */
+    uint8_t anim_aux_tick;   /* +$66 */
     uint8_t effect_on;       /* +$67 */
     uint8_t res_68[2];       /* +$68..$69 */
     uint16_t bonus_units SIS_BE; /* +$6A  survives above level 2 */
@@ -308,8 +317,10 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim) == 0xCC);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_71) == 0x71);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_CB) == 0xCB);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_D1) == 0xD1);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_5F) == 0x5F);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_60) == 0x60);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim_tick) == 0x5F);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim_rate) == 0x60);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim_aux) == 0x62);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim_aux_tick) == 0x66);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, losses) == 0xD2);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, shadow) == 0x1C);

@@ -371,6 +371,62 @@ CELLS = [
         "is the four bytes being compared and nothing more.",
     ),
     (
+        "sis_anim_long",
+        0x20FB6,
+        0x1C,
+        ROM,
+        "Six frame pointers and a terminator, the script $260A0 points a "
+        "record at when its mode is 1 or 5 and its +$56 is past 6.\n"
+        "THE LENGTH IS THE TERMINATOR'S. $25FC2 steps a record's +$5A "
+        "through longs until one reads -1, which here is the long at "
+        "$20FCE, so seven longs is the script and $20FD2 is the next "
+        "one. The three abut: a byte added to any of them is taken off "
+        "its neighbor.",
+    ),
+    (
+        "sis_anim_short",
+        0x20FD2,
+        0x0C,
+        ROM,
+        "Two frame pointers and a terminator. $260B6 and $260DC both "
+        "point a record here: mode 1 or 5 with +$56 at 6 or below, and "
+        "mode 2 at stage 0, which is the same script reached by two "
+        "different routes rather than two scripts that happen to "
+        "match.",
+    ),
+    (
+        "sis_anim_break",
+        0x20FDE,
+        0x84,
+        ROM,
+        "Thirty-two frame pointers and a terminator, and the only "
+        "script $25FC2 knows by address: $25FE0 and $25FEE bracket a "
+        "record's +$5A against $20FDE and $20FDE plus $80, and "
+        "$25FFC turns the offset into a frame number.\n"
+        "THE BOUND IS THE ROM'S OWN ARITHMETIC, not a count this file "
+        "chose: $25FE8 is `addi.l #$80,D0` on the base, so 32 frames is "
+        "what the comparison means, and the terminator at $2105E is the "
+        "long the walk stops on. Both the bracket and the length follow "
+        "from that one immediate.\n"
+        "FRAME 9 IS SINGLED OUT TWICE. Past it, $26016 advances the "
+        "record's second pointer every call; exactly at it, $26050 arms "
+        "that pointer and fires sound $5F.",
+    ),
+    (
+        "sis_anim_aux",
+        0x215F6,
+        4,
+        ROM,
+        "The script $26050 parks in a record's +$62 when the main one "
+        "reaches frame 9.\n"
+        "FOUR BYTES, BECAUSE THAT IS WHAT IS KNOWN. $25FC2 stores the "
+        "address and advances it by four at a time; it never reads "
+        "through it, and no routine that does has been read, so the "
+        "extent is nobody's yet. Sizing the cell to the address says "
+        "that instead of guessing a count from the frames that follow "
+        "it.",
+    ),
+    (
         "sis_marbspawn",
         0x22706,
         0x18,

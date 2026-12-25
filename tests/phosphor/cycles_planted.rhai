@@ -437,6 +437,37 @@ let rows = [
                 [0x4009BC, 0x00], [0x400A38, 0x00]],
     },
     #{
+        // $25FC2, planted. One record pointer, and the record is slot 0
+        // so the slot-only arms are the ones measured.
+        //
+        // THE ARM DRIVES IT DOWN THE LONGEST PATH: mode 2 with the
+        // script pointer one frame short of sis_anim_break's frame 9
+        // and the rate at 1, so the call takes the aux arm, steps,
+        // lands on frame 9 exactly, arms the second pointer and fires a
+        // sound. A record parked mid-script costs the tick and nothing
+        // else.
+        //
+        // IT READS 833 AGAINST 745, so 0.89x, and each of the three
+        // parts was dropped in turn: 287 cycles with no mode byte,
+        // where both mode 2 arms are shut; 373 with no script pointer,
+        // where the bracket fails and the terminator read lands on
+        // whatever the snapshot held; and 311 with the rate left at
+        // 100, where the frame is held and the routine returns after
+        // the tick. A third of the full cost is what a row that armed
+        // nothing would have reported.
+        "name": "25FC2", "at": 0x25FC2, "shim": "rom3_25fc2",
+        "from": 1300, "args": [0x400018],
+        //
+        // THE ARM IS SLOT 0 PLUS AN OFFSET, every byte of it: $400032 is
+        // its mode at +$1A, $400072 through $400075 its script pointer
+        // at +$5A, set to $20FFE which is frame 8, and $400077 and
+        // $400078 the tick and the rate at +$5F and +$60.
+        "arm": [[0x400032, 0x02],
+                [0x400072, 0x00], [0x400073, 0x02],
+                [0x400074, 0x0F], [0x400075, 0xFE],
+                [0x400077, 0x00], [0x400078, 0x01]],
+    },
+    #{
         "name": "177F8", "at": 0x177F8, "shim": "rom3_177f8",
         "from": 4900,
     },

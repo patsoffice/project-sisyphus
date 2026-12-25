@@ -384,14 +384,14 @@ void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
 
     if (op == 2) {
         sis_rom_158ac(0x38);
-        rec->unk_5F = 0;
-        rec->unk_60 = 2;
+        rec->anim_tick = 0;
+        rec->anim_rate = 2;
         rec->script_5A = 0x20FDEu;
         rec->drag = 2;
         rec->mode = 2;
     } else if (op == 9) {
-        rec->unk_5F = 0;
-        rec->unk_60 = 4;
+        rec->anim_tick = 0;
+        rec->anim_rate = 4;
         rec->script_5A = 0x21062u;
         rec->mode = 9;
     } else if (op == 4) {

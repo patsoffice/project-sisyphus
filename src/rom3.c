@@ -35,6 +35,7 @@
 #include "setup.h"
 #include "sight.h"
 #include "acid.h"
+#include "anim.h"
 #include "bobj.h"
 #include "enemy.h"
 #include "f0f.h"
@@ -190,6 +191,7 @@ int32_t rom3_175c8(struct sis_player_rec *rec);
 void rom3_19a40(void);
 void rom3_186ac(void);
 void rom3_15a12(int32_t from, int32_t to);
+void rom3_25fc2(struct sis_player_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
 rom3_264aa(struct sis_mob_head *rec, int32_t mode)
@@ -255,6 +257,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_15a12(int32_t from, int32_t to)
 {
     sis_marble_spawn(from, to);
+}
+
+/* $25FC2: one record pointer at $4(SP). Five call sites. */
+__attribute__((section(".rom3_shim"))) void
+rom3_25fc2(struct sis_player_rec *rec)
+{
+    sis_anim_step(rec);
 }
 
 /* $13966: one record pointer at $14(SP), nothing returned. TWO call

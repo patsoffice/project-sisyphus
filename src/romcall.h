@@ -182,6 +182,13 @@ static inline int32_t sis_rom_159d8(const uint8_t *entry)
     return SIS_ROM_FN(0x159D8u, int32_t (*)(const uint8_t *))(entry);
 }
 
+/* $15884. No arguments and nothing read back: $260F6 is a bare `jsr`
+ * between a stage test and a sub-op call. */
+static inline void sis_rom_15884(void)
+{
+    SIS_ROM_FN(0x15884u, void (*)(void))();
+}
+
 /* $15BD0. A marble record and two more longs. $15A12 calls it with 0
  * and 1 for a record whose bound the move crossed. */
 static inline void sis_rom_15bd0(struct sis_marble_rec *rec, int32_t a,
@@ -224,6 +231,7 @@ void sis_rom_19e42(struct sis_f0f_rec *rec);
 void sis_rom_18f46(int32_t type, int32_t index);
 struct sis_marble_rec;
 uint32_t sis_rom_1599a(void);
+void sis_rom_15884(void);
 int32_t sis_rom_159d8(const uint8_t *entry);
 void sis_rom_15bd0(struct sis_marble_rec *rec, int32_t a, int32_t b);
 
