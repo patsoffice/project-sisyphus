@@ -3084,9 +3084,17 @@ fn routines(AT, LEN) {
         // The descriptor is sis_textdesc, which is NOT the
         // sis_blitdesc $286EE fills: two descriptors, $40041C and
         // $400434, and the map names both now.
+        //
+        // THE ROW NAMED A PORT THAT NO LONGER EXISTED. It asked for
+        // `sis_28624`, which moved to old-ports/, and substituting the
+        // routine turned that into a hard error rather than a quiet
+        // skip: ab_cycles stops on a missing symbol. That is the good
+        // case. The effects row for the same address named a port that
+        // DID exist under its new name and reported agreeing probes
+        // with no note behind them.
         "name": "28624",
         "control": 0x28624,
-        "port": "sis_28624",
+        "port": "sis_score_upload",
         "nargs": 0,
         "inputs": [[AT.sis_score_request, 1], [AT.sis_nslots, 2]],
         "outputs": [],

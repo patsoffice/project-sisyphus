@@ -703,6 +703,21 @@ let rows = [
         "from": 2200, "args": [0x400018, 10],
     },
     #{
+        // $28624, the score upload. NO ARGUMENTS, and the snapshot
+        // decides the whole of the work: the slot count, the request
+        // byte and the scores. Frame 2200 is one player with a bit
+        // usually clear, so this measures the walk and the clear
+        // rather than a print; the three probes that do print are in
+        // the effects row, and a cost row cannot pick them out.
+        //
+        // 273 AGAINST 309, WHICH IS 1.13x. The 34-cycle harness is
+        // most of the 36, so what the loop itself costs is about the
+        // same either way: ours keeps the index in a byte and the
+        // record as a pointer, which is what Atari's does.
+        "name": "28624", "at": 0x28624, "shim": "rom3_28624",
+        "from": 2200, "args": [],
+    },
+    #{
         // $1599A, the free marble record. Frame 2200 has record 0 live
         // and record 1 free, so both sides walk the whole table and
         // answer on the second entry: the costed path is the one that

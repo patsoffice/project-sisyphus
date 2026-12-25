@@ -2721,6 +2721,32 @@ let rows = [
         "also": [[0xB00202, 0xB00302]],
         "density": "1 probe: the congratulations screen, drawn once",
     },
+    #{
+        // $28624, the score upload, and the row that goes with
+        // $28608's: that one sets the request bits and this one spends
+        // them. The witness is not in the record at all. What this
+        // routine leaves behind is the field the printer filled in and
+        // the cleared request byte, both in work RAM below the stack
+        // floor, so the default comparison covers them without `also`.
+        // FORTY PROBES, THREE OF WHICH DO ANYTHING, and the split is
+        // worth knowing before trusting the count: swapping the two
+        // modes failed probes 6, 19 and 31 and no others, so those
+        // three carry a request bit and the other 37 walk the slots
+        // with nothing set. Attract asks for an upload a few times a
+        // second, which is what that ratio is.
+        //
+        // THE 37 ARE NOT WASTED. What they witness is the clear:
+        // dropping it failed all 40, because the byte $28608 set is
+        // still set when the comparison is taken. A row that only had
+        // the three would check the digits and not the handshake.
+        "name": "28624",
+        "at": 0x28624,
+        "port": "sis_score_upload",
+        "nargs": 0,
+        "from": 410,
+        "probes": 40,
+        "density": "40 probes, 3 with a request bit set",
+    },
 ];
 
 // $15884 HAS NO ROW YET AND IS NOT BLOCKED, which is a correction: this

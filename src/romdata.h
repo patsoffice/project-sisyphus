@@ -290,6 +290,14 @@ extern const uint32_t sis_awardanim[SIS_AWARD_COUNT];
 SIS_CT_ASSERT(sizeof(sis_awarddelta) == SIS_AWARD_COUNT * 2);
 SIS_CT_ASSERT(sizeof(sis_awardanim) == SIS_AWARD_COUNT * 4);
 
+/* $23D3A, THE COLUMN EACH SLOT'S SCORE IS PRINTED AT. One byte per
+ * slot: $28670 indexes it with $28624's loop counter. Two entries
+ * because there are two slots, and the table starts where the award
+ * animations end, which is how tools/romdata.py checks the base. */
+extern const uint8_t sis_scorecol[2];
+
+SIS_CT_ASSERT(sizeof(sis_scorecol) == 2);
+
 /* $224CA, THE ANIMATION $19A40 HANDS EVERY RECORD IT PLACES. An address
  * and not a table: $19B44 stores this literal into the record's +$1C,
  * so what the port writes is the number itself. */

@@ -1,4 +1,4 @@
-/* The score: $28608, which adds to it and asks for it to be drawn.
+/* The score: $28608 adds to it, $285B0 awards it, $28624 draws it.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -9,6 +9,7 @@
 #include "memmap.h"
 #include "players.h"
 #include "recmap.h"
+#include "romcall.h" /* sis_rom_28e3c, the number printer */
 #include "romdata.h" /* sis_awarddelta and sis_awardanim */
 
 /* $28608, tagged for tools/audit.py (FUN_00028608).
@@ -90,4 +91,60 @@ void sis_award(struct sis_player_rec *rec, int32_t award)
     rec->res_68[0] = 0;
     rec->res_68[1] = 0xFF;
     rec->flag_d8 = 1;
+}
+
+/* $28624, tagged for tools/audit.py (FUN_00028624).
+ *
+ * UPLOAD EVERY SCORE THAT WAS ASKED FOR. $28608 sets a bit per slot
+ * and this is what spends them: walk the active slots, and for each
+ * one whose bit is set hand its score to the number printer, then
+ * clear the byte whole.
+ *
+ * THE COLUMN COMES FROM THE SLOT, not from the score: sis_scorecol
+ * puts player one's digits at column 3 and player two's at $20, which
+ * is the two numbers at opposite ends of the same row. The other four
+ * arguments are literals at this call site, 2, 2 and 7, with the sixth
+ * $2000 for slot 0 and $2400 for any other.
+ *
+ * THE REQUEST BYTE IS SIGN-EXTENDED BEFORE THE MASK AND THIS PORT
+ * READS IT UNSIGNED, which is a difference nothing can observe.
+ * $2863A reads the byte, $28640 and $28642 widen it to a long, and
+ * $28644 ANDs it with the shifted bit, so a byte of $80 reads as every
+ * bit from 7 up being set - and the only index that can see those bits
+ * is 8 or more, which means walking off a two-entry slot array. The
+ * first draft of group H4 claimed to catch the sign and did not, which
+ * is what a check written from an instruction rather than from a
+ * failing run looks like. Reading it unsigned is also what clang-tidy
+ * will accept, and there is no behavior to trade for the quiet.
+ *
+ * What H4 does check is that a byte with no low bit set asks for
+ * nothing, which a port testing the byte for nonzero would fail.
+ *
+ * THE COUNTER IS A BYTE AND THE COUNT IS A WORD. $28696 bumps a byte
+ * and $28698 sign-extends it before comparing with sis_nslots, so a
+ * count outside -128..127 never matches and the ROM spins for ever.
+ * Our loop is the same comparison; a count of 2 is what the game
+ * writes and what the groups stage.
+ *
+ * THE CLEAR IS UNCONDITIONAL. $286A4 runs whether or not any bit was
+ * set and whether or not the loop ran at all, which group H5 pins with
+ * a count of zero. */
+void sis_score_upload(void)
+{
+    int8_t i = 0;
+
+    while ((int16_t)i != (int16_t)sis_nslots) {
+        const struct sis_player_rec *rec = &sis_slots[i];
+        uint8_t shift = (uint8_t)((uint8_t)i & 0x3Fu);
+        uint32_t bit = shift < 32u ? (uint32_t)1u << shift : 0u;
+        uint32_t req = sis_score_request[0];
+
+        if ((bit & req) != 0u) {
+            sis_rom_28e3c((int32_t)rec->score, 2, (int32_t)sis_scorecol[i], 2,
+                          7, i != 0 ? 0x2400 : 0x2000);
+        }
+        i = (int8_t)(i + 1);
+    }
+
+    sis_score_request[0] = 0;
 }

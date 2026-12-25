@@ -12,6 +12,7 @@
 #include "memmap.h"
 #include "players.h"
 #include "recmap.h"
+#include "romcall.h" /* for the stub's prototype: $28E3C is still Atari's */
 #include "romdata.h"
 #include "score.h"
 
@@ -20,10 +21,38 @@
  * makes carries an index of 0 or 1, so a board row cannot tell the
  * ROM's `asl.l` apart from any of the three C spellings that disagree
  * with it above 7. These groups stage the indices the game does not. */
+/* $28E3C, THE NUMBER PRINTER, STUBBED, because what $28624 decides is
+ * which slots it calls for and with what: the digits it lays down are
+ * the printer's business and it reaches a BIOS entry to do it. Six
+ * arrays rather than one of structs, to match how the arguments
+ * arrive. */
+#define MAX_PRINTS 8
+static int n_28e3c;
+static int32_t e3c_value[MAX_PRINTS];
+static int32_t e3c_flags[MAX_PRINTS];
+static int32_t e3c_col[MAX_PRINTS];
+static int32_t e3c_row[MAX_PRINTS];
+static int32_t e3c_width[MAX_PRINTS];
+static int32_t e3c_mode[MAX_PRINTS];
+
+void sis_rom_28e3c(int32_t value, int32_t flags, int32_t col, int32_t row,
+                   int32_t width, int32_t mode)
+{
+    assert(n_28e3c < MAX_PRINTS);
+    e3c_value[n_28e3c] = value;
+    e3c_flags[n_28e3c] = flags;
+    e3c_col[n_28e3c] = col;
+    e3c_row[n_28e3c] = row;
+    e3c_width[n_28e3c] = width;
+    e3c_mode[n_28e3c] = mode;
+    n_28e3c++;
+}
+
 static void reset(void)
 {
     memset(sis_slots, 0, sizeof sis_slots);
     sis_score_request[0] = 0;
+    sis_nslots = 0;
 }
 
 int main(void)
@@ -220,6 +249,102 @@ int main(void)
         assert(sis_slots[0].score == 0);
         assert(sis_slots[1].score == 1000);
         assert(sis_score_request[0] == 0x02);
+    }
+
+    /* ---- H: $28624, the upload ------------------------------------ */
+    {
+        /* H1: ONE SLOT REQUESTED, one call, with that slot's score and
+         * that slot's column. The four literals ride along: a port
+         * that transposed the flags and the column would put 2 where
+         * the table's 3 belongs. */
+        reset();
+        n_28e3c = 0;
+        sis_nslots = 1;
+        sis_slots[0].score = 1234;
+        sis_score_request[0] = 0x01;
+        sis_score_upload();
+        assert(n_28e3c == 1);
+        assert(e3c_value[0] == 1234);
+        assert(e3c_flags[0] == 2);
+        assert(e3c_col[0] == sis_scorecol[0]);
+        assert(e3c_row[0] == 2);
+        assert(e3c_width[0] == 7);
+        assert(e3c_mode[0] == 0x2000);
+
+        /* H2: and the request byte is cleared whole. */
+        assert(sis_score_request[0] == 0);
+    }
+    {
+        /* H3: TWO SLOTS, TWO CALLS, IN SLOT ORDER, and the second gets
+         * the other column and the other mode. $2864A branches on the
+         * counter being zero, so slot 1 and any later slot share
+         * $2400; the pair is what pins which way round that is. */
+        reset();
+        n_28e3c = 0;
+        sis_nslots = 2;
+        sis_slots[0].score = 1234;
+        sis_slots[1].score = 9999;
+        sis_score_request[0] = 0x03;
+        sis_score_upload();
+        assert(n_28e3c == 2);
+        assert(e3c_value[0] == 1234);
+        assert(e3c_mode[0] == 0x2000);
+        assert(e3c_col[0] == 0x03);
+        assert(e3c_value[1] == 9999);
+        assert(e3c_mode[1] == 0x2400);
+        assert(e3c_col[1] == 0x20);
+
+        /* And a bit that is clear is skipped, not reordered. */
+        reset();
+        n_28e3c = 0;
+        sis_nslots = 2;
+        sis_slots[1].score = 9999;
+        sis_score_request[0] = 0x02;
+        sis_score_upload();
+        assert(n_28e3c == 1);
+        assert(e3c_value[0] == 9999);
+        assert(e3c_col[0] == 0x20);
+    }
+    {
+        /* H4: A BYTE WITH NO LOW BIT SET ASKS FOR NOTHING, and $7F
+         * beside it is what keeps the first half from passing for the
+         * wrong reason: a port that tested the byte for nonzero rather
+         * than masking per slot would upload on $80 here and fail.
+         *
+         * WHAT THIS PAIR DOES NOT PIN is the ROM's sign extension of
+         * that byte. It only shows at a slot index of 8 or more, which
+         * no state a group may stage can reach: the slot array has two
+         * entries, and the ROM's walk past it is off the end of ours.
+         * This comment is the second draft; the first claimed the $80
+         * case caught the sign, and reading the byte unsigned passed
+         * it, so the port now reads it unsigned and says so. */
+        reset();
+        n_28e3c = 0;
+        sis_nslots = 2;
+        sis_score_request[0] = 0x80;
+        sis_score_upload();
+        assert(n_28e3c == 0);
+        assert(sis_score_request[0] == 0);
+
+        reset();
+        n_28e3c = 0;
+        sis_nslots = 2;
+        sis_score_request[0] = 0x7F;
+        sis_score_upload();
+        assert(n_28e3c == 2);
+    }
+    {
+        /* H5: A COUNT OF ZERO RUNS NO ITERATIONS AND STILL CLEARS.
+         * $286A4 is after the loop and outside the test, so a port
+         * that cleared the byte inside the `if` would leave $01 here
+         * and ask for the same upload for ever. */
+        reset();
+        n_28e3c = 0;
+        sis_nslots = 0;
+        sis_score_request[0] = 0x01;
+        sis_score_upload();
+        assert(n_28e3c == 0);
+        assert(sis_score_request[0] == 0);
     }
 
     printf("test_score: ok\n");

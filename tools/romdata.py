@@ -1524,6 +1524,21 @@ AWARD_FREE = (14, 15, 16)
 AWARD_DELTA_NAME = "sis_awarddelta"
 AWARD_ANIM_NAME = "sis_awardanim"
 
+# $28624's COLUMN PER SLOT, one byte each, which is where that player's
+# score is printed: $28670 indexes this with the loop counter and hands
+# the byte to $28E3C, which leaves it at $40041C. Two entries because
+# there are two slots.
+#
+# IT STARTS WHERE THE AWARD ANIMATIONS END, which is the check that an
+# address read off a disassembly cannot give itself: $23CF6 + 17*4 is
+# exactly $23D3A, so a base wrong by an entry in either direction puts
+# one table inside the other. The bytes after these two belong to
+# something else and are not transcribed.
+SCORECOL_ADDR = 0x23D3A
+SCORECOL_COUNT = 2
+SCORECOL_EXPECT = (0x03, 0x20)
+SCORECOL_NAME = "sis_scorecol"
+
 
 def emit_bird_tables(img, out, check):
     """$19A40's five candidate tiles and the sound each one asks for.
@@ -1731,6 +1746,22 @@ def emit_award_tables(img, out, check):
                 f"bytes and consecutive from ${AWARD_ANIM_FIRST:05X}"
             )
 
+    cols = [img[SCORECOL_ADDR + n] for n in range(SCORECOL_COUNT)]
+    if tuple(cols) != SCORECOL_EXPECT:
+        fail(
+            "the score columns read "
+            + " ".join(f"${c:02X}" for c in cols)
+            + ", expected "
+            + " ".join(f"${c:02X}" for c in SCORECOL_EXPECT)
+        )
+    if AWARD_ANIM_ADDR + AWARD_COUNT * 4 != SCORECOL_ADDR:
+        fail(
+            f"the animation table ends at "
+            f"${AWARD_ANIM_ADDR + AWARD_COUNT * 4:05X} and the score "
+            f"columns start at ${SCORECOL_ADDR:05X}: one of the two "
+            f"addresses or the count is wrong, because they abut"
+        )
+
     free = tuple(n for n, d in enumerate(deltas) if d == 0)
     if free != AWARD_FREE:
         fail(
@@ -1740,12 +1771,14 @@ def emit_award_tables(img, out, check):
             + ", ".join(str(n) for n in AWARD_FREE)
         )
 
-    total = AWARD_COUNT * 2 + AWARD_COUNT * 4
+    total = AWARD_COUNT * 2 + AWARD_COUNT * 4 + SCORECOL_COUNT
     if check:
         print(
-            f"romdata: {AWARD_DELTA_NAME} ${AWARD_DELTA_ADDR:05X} and "
-            f"{AWARD_ANIM_NAME} ${AWARD_ANIM_ADDR:05X}, {AWARD_COUNT} "
-            f"award(s), {total} bytes, transcribed"
+            f"romdata: {AWARD_DELTA_NAME} ${AWARD_DELTA_ADDR:05X}, "
+            f"{AWARD_ANIM_NAME} ${AWARD_ANIM_ADDR:05X} and "
+            f"{SCORECOL_NAME} ${SCORECOL_ADDR:05X}, {AWARD_COUNT} "
+            f"award(s) and {SCORECOL_COUNT} column(s), {total} bytes, "
+            f"transcribed"
         )
         return total
 
@@ -1755,6 +1788,9 @@ def emit_award_tables(img, out, check):
         " * $285B0's two parallel tables, indexed by the award number it",
         " * takes as a byte: what the award pays, and the animation the",
         " * slot runs while it is paid. The last three pay nothing.",
+        " *",
+        " * And $28624's column per slot, which starts where the",
+        " * animation table ends.",
         " */",
         '#include "../src/romdata.h"',
         "",
@@ -1769,6 +1805,13 @@ def emit_award_tables(img, out, check):
     for n in range(0, AWARD_COUNT, 4):
         row = ", ".join(f"0x{a:05X}u" for a in anims[n : n + 4])
         lines.append("    " + row + ",")
+    lines.append("};")
+    lines.append("")
+
+    lines.append(f"const uint8_t {SCORECOL_NAME}[{SCORECOL_COUNT}] = {{")
+    lines.append(
+        "    " + ", ".join(f"0x{c:02X}u" for c in cols) + ",",
+    )
     lines.append("};")
     lines.append("")
 
