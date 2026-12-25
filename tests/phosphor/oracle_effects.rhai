@@ -2379,6 +2379,62 @@ let rows = [
         // which is the thing a one-sided window would be lying about.
         "density": "7 of 12 probes answer 1; 2 more calls crossed a frame",
     },
+    #{
+        // $15BD0, the despawn. THIS ONE WRITES, unlike the two above
+        // it: the record's liveness byte and whatever $18F46 does below
+        // it, so the ordinary comparison has something to hold.
+        //
+        // ONE PROBE, AND THE WINDOW IS WHY. A scan of the whole
+        // all-levels movie finds THREE calls, at frames 2115, 2627 and
+        // 8028, every one of them from $15BBA with (players 0, kill 1).
+        // So a row here can ask for one call and nothing more.
+        //
+        // TWO OF THE THREE CROSS A FRAME and this gate drops those, so
+        // the warmup is not a choice between equals: 2000 and 2550 each
+        // found their call and dropped it, and 7950 is the one that
+        // probes. The teeth are the single probe's own: leaving the
+        // record in play reads `$400a38: rom=0 our=1`.
+        //
+        // A 2200 WARMUP FOUND NOTHING AT ALL, which is how the scan came
+        // to be run: this gate reports "no call that writes" the same
+        // way whether the routine is silent or absent, and for this one
+        // it was absent, the first call being 85 frames behind.
+        //
+        // THE PLAYERS ARM IS THE ROW BELOW, not this one: all-levels
+        // never asks for it, and the full playthrough does once.
+        "name": "15BD0",
+        "at": 0x15BD0,
+        "port": "sis_marble_despawn",
+        "nargs": 3,
+        "movie": "all_levels",
+        "from": 7950,
+        "probes": 1,
+        "density": "3 calls in the movie: 2115, 2627, 8028, all kill-only",
+    },
+    #{
+        // $15BD0 WITH THE PLAYERS ARM, which is a different recording.
+        // Scanning the full playthrough finds five calls: four from
+        // $15BBA asking for the kill alone, as all-levels does, and ONE
+        // from $126EE at frame 6581 with (players 1, kill 1). That call
+        // is the only time either recording runs the sweep over the
+        // player records, so this row exists to reach it.
+        //
+        // IT IS THE SAME PORT AND THE SAME ADDRESS as the row above.
+        // What differs is the state the window puts under it, which is
+        // the only thing that decides which arm runs.
+        "name": "15BD0_PLAYERS",
+        "at": 0x15BD0,
+        "port": "sis_marble_despawn",
+        "shim": "rom3_15bd0",
+        "nargs": 3,
+        "movie": "full_playthrough",
+        "from": 6400,
+        "probes": 1,
+        // TEETH: skipping the sweep altogether leaves 13 bytes
+        // differing on this one probe, so the arm does reach live
+        // players here and the row is not an empty pass.
+        "density": "1 call, at frame 6581, the only (1, 1) in either movie",
+    },
 ];
 
 // $15884 CAN NEVER HAVE A ROW HERE, and the row was written and run

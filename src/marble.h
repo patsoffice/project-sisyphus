@@ -25,4 +25,14 @@ uint32_t sis_marble_free(void);
  * the path that entry names, which is $15A12's reason to pass it by. */
 int32_t sis_marble_path_taken(const uint8_t *entry);
 
+struct sis_marble_rec;
+
+/* $15BD0. A marble record and two flags, each a long read as a byte.
+ * `kill` takes the record out of play and off the display list;
+ * `players` runs sequence 3 on every player that is neither dead nor
+ * in state 2. THE NAME IS OURS: the ROM's two arms share nothing but
+ * the call, and marble.c says which caller asks for which. */
+void sis_marble_despawn(struct sis_marble_rec *rec, int32_t players,
+                        int32_t kill);
+
 #endif /* SISYPHUS_MARBLE_H */

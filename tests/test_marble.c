@@ -1,5 +1,5 @@
-/* Host groups for $15A12, the marble spawn on a region move, $1599A,
- * the free record it asks for, and $159D8, its path test.
+/* Host groups for $15A12, the marble spawn on a region move, with
+ * $1599A, $159D8 and $15BD0, the three routines it calls.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -47,19 +47,32 @@ static void hold_path(int i, uint32_t path)
 }
 
 #define MAX_CALLS 8
-static int n_15bd0;
-static uint32_t bd0_rec[MAX_CALLS];
-static int32_t bd0_a[MAX_CALLS];
-static int32_t bd0_b[MAX_CALLS];
+
+/* $18F46, the display list's REMOVE: what the kill arm reaches. */
+static int n_18f46;
+static int32_t f46_type[MAX_CALLS];
+static int32_t f46_index[MAX_CALLS];
+
+void sis_rom_18f46(int32_t type, int32_t index)
+{
+    assert(n_18f46 < MAX_CALLS);
+    f46_type[n_18f46] = type;
+    f46_index[n_18f46] = index;
+    n_18f46++;
+}
+
+/* $285B0, the sequence the players arm runs. */
+static int n_285b0;
+static uint32_t b0_rec[MAX_CALLS];
+static int32_t b0_seq[MAX_CALLS];
 
 /* cppcheck-suppress constParameterPointer */
-void sis_rom_15bd0(struct sis_marble_rec *rec, int32_t a, int32_t b)
+void sis_rom_285b0(struct sis_player_rec *rec, int32_t seq)
 {
-    assert(n_15bd0 < MAX_CALLS);
-    bd0_rec[n_15bd0] = SIS_OFF(rec);
-    bd0_a[n_15bd0] = a;
-    bd0_b[n_15bd0] = b;
-    n_15bd0++;
+    assert(n_285b0 < MAX_CALLS);
+    b0_rec[n_285b0] = SIS_OFF(rec);
+    b0_seq[n_285b0] = seq;
+    n_285b0++;
 }
 
 /* $1BAB2, stubbed. WHAT IT RECORDS IS THE TWO CELLS AS IT FOUND THEM,
@@ -175,7 +188,15 @@ static void reset(void)
     wr32(SIS_EXTAB_T2_ADDR + 4u, REC_AT + 0x7Cu);
     imgrec(1)->status = 1;
     ground_answer = 0x1234ABCDu;
-    n_15bd0 = 0;
+    /* THE RECORDS CARRY DISTINCT INDEX BYTES, so a call that names one
+     * of them says which. The second pass hands $18F46 the index and
+     * not the address, and without this the two are the same call. */
+    memset(sis_slots, 0, sizeof sis_slots);
+    sis_nslots = 0;
+    sis_marbrec[0].index = 0x40;
+    sis_marbrec[1].index = 0x41;
+    n_18f46 = 0;
+    n_285b0 = 0;
     n_query = 0;
     n_ground = 0;
     n_track = 0;
@@ -475,12 +496,24 @@ int main(void)
             sis_marbrec[0].status = 1;
             sis_marbrec[0].bound_lo = rows[k].lo;
             sis_marbrec[0].bound_hi = rows[k].hi;
+            /* TWO LIVE PLAYERS, so that the flag the second pass does
+             * NOT pass has something to go wrong with. */
+            sis_nslots = 2;
+            sis_slots[0].status = 1;
+            sis_slots[1].status = 1;
             sis_marble_spawn(rows[k].from, rows[k].to);
-            assert(n_15bd0 == (rows[k].fires ? 1 : 0));
+            /* WHAT A FIRE LOOKS LIKE NOW is the despawn's own writes,
+             * $15BD0 being the port it calls rather than a stub: the
+             * record out of play and off the display list. */
+            assert(n_18f46 == (rows[k].fires ? 1 : 0));
+            assert(sis_marbrec[0].status == (rows[k].fires ? 0 : 1));
             if (rows[k].fires) {
-                assert(bd0_rec[0] == SIS_OFF(&sis_marbrec[0]));
-                assert(bd0_a[0] == 0);
-                assert(bd0_b[0] == 1);
+                assert(f46_type[0] == 2);
+                assert(f46_index[0] == 0x40);
+                /* AND THE PLAYERS ARE NOT TOUCHED. The second pass asks
+                 * for the kill alone, so a port passing the other flag
+                 * would run a sequence on every live player. */
+                assert(n_285b0 == 0);
             }
         }
 
@@ -491,7 +524,7 @@ int main(void)
         sis_marbrec[0].bound_lo = 0x10;
         sis_marbrec[0].bound_hi = 0x20;
         sis_marble_spawn(0x10, 0x05);
-        assert(n_15bd0 == 0);
+        assert(n_18f46 == 0);
 
         /* F2: BOTH RECORDS ARE WALKED, in order. */
         reset();
@@ -502,9 +535,9 @@ int main(void)
             sis_marbrec[i].bound_hi = 0x20;
         }
         sis_marble_spawn(0x10, 0x05);
-        assert(n_15bd0 == 2);
-        assert(bd0_rec[0] == SIS_OFF(&sis_marbrec[0]));
-        assert(bd0_rec[1] == SIS_OFF(&sis_marbrec[1]));
+        assert(n_18f46 == 2);
+        assert(f46_index[0] == 0x40);
+        assert(f46_index[1] == 0x41);
 
         /* F3: AND IT RUNS EVEN WHEN THE LIST SPAWNED SOMETHING, which a
          * port that returned after the first pass would skip. */
@@ -515,8 +548,8 @@ int main(void)
         sis_marbrec[1].bound_lo = 0x10;
         sis_marbrec[1].bound_hi = 0x20;
         sis_marble_spawn(0x10, 0x05);
-        assert(n_15bd0 == 1);
-        assert(bd0_rec[0] == SIS_OFF(&sis_marbrec[1]));
+        assert(n_18f46 == 1);
+        assert(f46_index[0] == 0x41);
     }
 
     /* ---- G: the arguments are bytes ---------------------------------- */
@@ -623,6 +656,120 @@ int main(void)
         entry(0, 0x10, 0x20, PATH_AT, 0x07);
         hold_path(0, PATH_AT >> 8);
         assert(sis_marble_path_taken(e) == 0);
+    }
+
+    /* ---- J: $15BD0 on its own ---------------------------------------- */
+    {
+        /* J1: THE KILL ARM, and nothing else. The record leaves play
+         * and the display list is told, by type and index. */
+        reset();
+        sis_marbrec[0].status = 1;
+        sis_marble_despawn(&sis_marbrec[0], 0, 1);
+        assert(sis_marbrec[0].status == 0);
+        assert(n_18f46 == 1);
+        assert(f46_type[0] == 2);
+        assert(f46_index[0] == 0x40);
+
+        /* J2: WITHOUT IT THE RECORD IS NOT READ AT ALL. Three of the
+         * seven call sites pass zero here, and one of those is handed a
+         * record this arm would otherwise clear. */
+        reset();
+        sis_marbrec[0].status = 1;
+        sis_marble_despawn(&sis_marbrec[0], 0, 0);
+        assert(sis_marbrec[0].status == 1);
+        assert(n_18f46 == 0);
+
+        /* J3: THE INDEX IS SIGNED, widened from a byte: $9B is -101 and
+         * not 155. */
+        reset();
+        sis_marbrec[0].status = 1;
+        sis_marbrec[0].index = 0x9B;
+        sis_marble_despawn(&sis_marbrec[0], 0, 1);
+        assert(f46_index[0] == -101);
+
+        /* J4: THE PLAYERS ARM RUNS SEQUENCE 3 on each live player, and
+         * it is independent of the kill: no record is touched here. */
+        reset();
+        sis_marbrec[0].status = 1;
+        sis_nslots = 2;
+        sis_slots[0].status = 1;
+        sis_slots[1].status = 5;
+        sis_marble_despawn(&sis_marbrec[0], 1, 0);
+        assert(n_285b0 == 2);
+        assert(b0_rec[0] == SIS_OFF(&sis_slots[0]));
+        assert(b0_rec[1] == SIS_OFF(&sis_slots[1]));
+        assert(b0_seq[0] == 3);
+        assert(b0_seq[1] == 3);
+        assert(sis_marbrec[0].status == 1);
+        assert(n_18f46 == 0);
+
+        /* J5: STATE 2 IS SPARED ALONG WITH THE DEAD, and those are the
+         * only two spared: 1 and 5 above went through, and 3 does here
+         * while 0 and 2 do not. */
+        reset();
+        sis_nslots = 2;
+        sis_slots[0].status = 2;
+        sis_slots[1].status = 3;
+        sis_marble_despawn(&sis_marbrec[0], 1, 0);
+        assert(n_285b0 == 1);
+        assert(b0_rec[0] == SIS_OFF(&sis_slots[1]));
+
+        reset();
+        sis_nslots = 2;
+        sis_slots[0].status = 0;
+        sis_slots[1].status = 0;
+        sis_marble_despawn(&sis_marbrec[0], 1, 0);
+        assert(n_285b0 == 0);
+
+        /* J6: THE BOUND IS THE CELL AND NOT THE ARRAY'S TWO. With one
+         * slot in play the second record is not even looked at, which
+         * is the walk the ROM's `cmp.w ($400396)` describes. */
+        reset();
+        sis_nslots = 1;
+        sis_slots[0].status = 1;
+        sis_slots[1].status = 1;
+        sis_marble_despawn(&sis_marbrec[0], 1, 0);
+        assert(n_285b0 == 1);
+        assert(b0_rec[0] == SIS_OFF(&sis_slots[0]));
+
+        /* AND A COUNT OF ZERO WALKS NOTHING: the ROM tests before the
+         * body, so an empty count is not one pass. */
+        reset();
+        sis_nslots = 0;
+        sis_slots[0].status = 1;
+        sis_marble_despawn(&sis_marbrec[0], 1, 0);
+        assert(n_285b0 == 0);
+
+        /* J7: BOTH ARMS AT ONCE, which is what four of the seven call
+         * sites ask for. */
+        reset();
+        sis_marbrec[1].status = 1;
+        sis_nslots = 1;
+        sis_slots[0].status = 1;
+        sis_marble_despawn(&sis_marbrec[1], 1, 1);
+        assert(sis_marbrec[1].status == 0);
+        assert(n_18f46 == 1);
+        assert(f46_index[0] == 0x41);
+        assert(n_285b0 == 1);
+
+        /* J8: THE FLAGS ARE BYTES. $15BD8 and $15BDC read the low byte
+         * of each long, so a value whose low byte is zero is a zero
+         * however big the long. */
+        reset();
+        sis_marbrec[0].status = 1;
+        sis_nslots = 1;
+        sis_slots[0].status = 1;
+        sis_marble_despawn(&sis_marbrec[0], (int32_t)0x1234FF00,
+                           (int32_t)0x5678AB00);
+        assert(sis_marbrec[0].status == 1);
+        assert(n_18f46 == 0);
+        assert(n_285b0 == 0);
+
+        /* AND A HIGH BYTE ALONE DOES NOT MASK A LIVE LOW ONE. */
+        reset();
+        sis_marbrec[0].status = 1;
+        sis_marble_despawn(&sis_marbrec[0], 0, (int32_t)0x12340001);
+        assert(sis_marbrec[0].status == 0);
     }
 
     printf("test_marble: ok\n");

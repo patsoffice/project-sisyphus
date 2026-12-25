@@ -174,13 +174,16 @@ static inline void sis_rom_15148(struct sis_actor_rec *rec)
     SIS_ROM_FN(0x15148u, void (*)(struct sis_actor_rec *))(rec);
 }
 
-/* $15BD0. A marble record and two more longs. $15A12 calls it with 0
- * and 1 for a record whose bound the move crossed. */
-static inline void sis_rom_15bd0(struct sis_marble_rec *rec, int32_t a,
-                                 int32_t b)
+/* $285B0. A player record and a long read as a byte, the sequence to
+ * run on it: it looks the number up in two tables at $23CD4 and $23CF6,
+ * hands the first to $28608 and stores the second at +$D4, then clears
+ * +$70 and +$68, writes $FF to +$69 and 1 to +$D8. $15BD0 asks for
+ * sequence 3 and nothing else in our tree calls it yet. */
+struct sis_player_rec;
+static inline void sis_rom_285b0(struct sis_player_rec *rec, int32_t seq)
 {
-    SIS_ROM_FN(0x15BD0u,
-               void (*)(struct sis_marble_rec *, int32_t, int32_t))(rec, a, b);
+    SIS_ROM_FN(0x285B0u,
+               void (*)(struct sis_player_rec *, int32_t))(rec, seq);
 }
 
 /* $177F8 HAS GONE THE SAME WAY, and for the same reason `make audit`
@@ -217,7 +220,8 @@ void sis_rom_18f46(int32_t type, int32_t index);
 struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);
-void sis_rom_15bd0(struct sis_marble_rec *rec, int32_t a, int32_t b);
+struct sis_player_rec;
+void sis_rom_285b0(struct sis_player_rec *rec, int32_t seq);
 
 #endif /* __m68k__ */
 

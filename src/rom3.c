@@ -200,6 +200,7 @@ void rom3_1493c(void);
 void rom3_15884(void);
 uint32_t rom3_1599a(void);
 int32_t rom3_159d8(const uint8_t *entry);
+void rom3_15bd0(struct sis_marble_rec *rec, int32_t players, int32_t kill);
 void rom3_17934(const struct sis_player_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
@@ -289,6 +290,14 @@ __attribute__((section(".rom3_shim"))) void
 rom3_1493c(void)
 {
     sis_actor_tick_all();
+}
+
+/* $15BD0: a marble record at $10(SP) and two flags, each the low byte
+ * of a long. Seven call sites. */
+__attribute__((section(".rom3_shim"))) void
+rom3_15bd0(struct sis_marble_rec *rec, int32_t players, int32_t kill)
+{
+    sis_marble_despawn(rec, players, kill);
 }
 
 /* $159D8: one long at $8(SP), the spawn entry, and a 0 or 1 answer.

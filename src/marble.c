@@ -94,6 +94,53 @@ int32_t sis_marble_path_taken(const uint8_t *entry)
     return 0;
 }
 
+/* $15BD0, tagged for tools/audit.py (FUN_00015bd0).
+ *
+ * TWO INDEPENDENT ARMS AND A FLAG EACH, which is why the name here is
+ * ours rather than the ROM's: `kill` takes the marble out of play and
+ * off the display list, `players` runs sequence 3 on every player that
+ * is neither dead nor in state 2, and the seven call sites use all
+ * three combinations. $15A12 asks for the kill alone; $1BC88 and
+ * $25C74 ask for the players alone and the record they pass is never
+ * read; $121B8, $1CD00 and $29CCE ask for both.
+ *
+ * THE RECORD IS A MARBLE IN EVERY CALLER THAT SETS `kill`, and the ROM
+ * says so rather than the callers: $15BF2 pushes a literal 2 as the
+ * type for $18F46, so the record whose index goes with it is a type $02
+ * record. The port takes that type instead of a head.
+ *
+ * THE INDEX IS SIGNED. $15BE8 widens the byte at +$19 through `ext.w`
+ * and `ext.l`, so an index past $7F reaches $18F46 as a negative long,
+ * which is the same widening $15A12 uses on the same field.
+ *
+ * STATE 2 IS SPARED ALONG WITH THE DEAD. $15C0C tests for 2 and $15C14
+ * for zero, in that order, and both skip; every other state gets the
+ * call. The loop bound is the cell at $400396 and not the array's two,
+ * compared as a word against a byte counter widened at $15C36.
+ */
+void sis_marble_despawn(struct sis_marble_rec *rec, int32_t players,
+                        int32_t kill)
+{
+    uint16_t i;
+
+    if ((int8_t)kill != 0) {
+        rec->status = 0;
+        sis_rom_18f46(2, (int32_t)(int16_t)(int8_t)rec->index);
+    }
+
+    if ((int8_t)players == 0) {
+        return;
+    }
+
+    for (i = 0; i != sis_nslots; i++) {
+        struct sis_player_rec *p = &sis_slots[i];
+
+        if (p->status != 2 && p->status != 0) {
+            sis_rom_285b0(p, 3);
+        }
+    }
+}
+
 /* $15A12, tagged for tools/audit.py (FUN_00015a12).
  *
  * A MOVE BETWEEN TWO REGIONS, `from` and `to`, each a byte. Two passes
@@ -228,6 +275,6 @@ void sis_marble_spawn(int32_t from, int32_t to)
             continue;
         }
 
-        sis_rom_15bd0(rec, 0, 1);
+        sis_marble_despawn(rec, 0, 1);
     }
 }

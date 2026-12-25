@@ -781,24 +781,34 @@ let rows = [
         "from": 9040, "args": [0x4009A4],
     },
     #{
-        /* The slot kill. Movie-only: the census over the 15457-frame
-         * playthrough reports attract none and three calls from frame
-         * 2650, so ab_sub has nothing to pair and this is the only
-         * cost it can have.
+        /* The despawn. Movie-only, and barely that: a scan of the whole
+         * all-levels recording finds THREE calls, at frames 2115, 2627
+         * and 8028, every one from $15BBA asking for the kill alone.
+         * ab_sub has nothing to pair and this is the only cost it can
+         * have.
          *
          * BOTH ARMS ARMED, 1 and 1, because each is most of the work
-         * and they are independent. `clear` reaches $18F46 and `grant`
-         * runs the sweep over $400396 player records calling $285B0 on
-         * each live one; a 0 in either would cost nothing and compare
-         * two early returns. The order is (record, grant, clear) -
-         * $15BD8 reads the grant byte from (0x17,SP) and $15BDC the
-         * clear byte from (0x1B,SP).
+         * and they are independent. `kill` reaches $18F46 and `players`
+         * runs the sweep over the $400396 player records calling
+         * $285B0 on each one that is neither dead nor in state 2; a 0
+         * in either would cost nothing and compare two early returns.
+         * The order is (record, players, kill): $15BD8 reads the
+         * players byte from (0x17,SP) and $15BDC the kill byte from
+         * (0x1B,SP).
          *
-         * THE RECORD IS $400018, the player base the sweep itself
-         * walks, so the cleared slot is one of the swept ones exactly
-         * as on the board. */
+         * THE RECORD IS A MARBLE, $400A20, because the ROM says the
+         * kill arm's record is a type $02 one: $15BF2 pushes a literal
+         * 2 as the type that goes with the index it reads. This row
+         * used to plant $400018, a PLAYER record, which described a
+         * call no caller makes; the swap moved the pair from 1509
+         * against 1525 to 1993 against 2079, both 1.0x, because the
+         * cost here is the two callees and not the record.
+         *
+         * 1993 AGAINST 2079 IS 1.04x, and nearly all of it is $18F46
+         * and $285B0 running identically on both sides: this routine's
+         * own body is a byte test, a clear and a two-record loop. */
         "name": "15BD0", "at": 0x15BD0, "shim": "rom3_15bd0",
-        "from": 9040, "args": [0x400018, 1, 1],
+        "from": 9040, "args": [0x400A20, 1, 1],
     },
     #{
         /* The proximity swap. It IS attract-reachable - the census
