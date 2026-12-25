@@ -819,8 +819,11 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.
+# src/rom3asm.S comes with it too, and for a sharper reason: $13A98's
+# shim has to merge the caller's own D0 high word into its answer, which
+# no C signature can express. The file says what the board oracle found.
 ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS)) \
-            $(BUILD)/rom3/biosabi.o
+            $(BUILD)/rom3/biosabi.o $(BUILD)/rom3/rom3asm.o
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin
 

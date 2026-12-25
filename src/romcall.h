@@ -138,14 +138,29 @@ static inline void sis_rom_26f3e(void)
     SIS_ROM_FN(0x26F3Eu, void (*)(void))();
 }
 
-/* $194BA. One t789 record, pushed bare at $192F0. The squash's fold:
- * $1924E stops a creature and then hands it here, and where the record's
- * own splat frame comes from depends on its kind, which this does not
- * read. 132 bytes, three call sites. */
+/* $1953E AND $1973C, two of the three routines $194BA dispatches to,
+ * each taking one t789 record pushed bare. $1953E is the shared tail of
+ * modes 0 and 1 and $1973C is mode 1's head; mode 0's head was the third
+ * and is ours, because leaving it here made the dispatch above it wrong.
+ * squash.c carries that reading. 208 and 384 bytes. */
 struct sis_t789_rec;
-static inline void sis_rom_194ba(struct sis_t789_rec *rec)
+static inline void sis_rom_1953e(struct sis_t789_rec *rec)
 {
-    SIS_ROM_FN(0x194BAu, void (*)(struct sis_t789_rec *))(rec);
+    SIS_ROM_FN(0x1953Eu, void (*)(struct sis_t789_rec *))(rec);
+}
+
+/* $19692, the tail every arm of $1960E runs. One t789 record. IT DOES
+ * NOT READ D0 ON THE WAY IN, which has to be true for our $1960E to call
+ * it: $19696 is a `movea` of the argument and the first thing done with
+ * D0 is $196CA's test of what $1937C answered. */
+static inline void sis_rom_19692(struct sis_t789_rec *rec)
+{
+    SIS_ROM_FN(0x19692u, void (*)(struct sis_t789_rec *))(rec);
+}
+
+static inline void sis_rom_1973c(struct sis_t789_rec *rec)
+{
+    SIS_ROM_FN(0x1973Cu, void (*)(struct sis_t789_rec *))(rec);
 }
 
 /* $15148. One actor record. $14966 calls it from three places, and
@@ -207,7 +222,9 @@ struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);
 struct sis_t789_rec;
-void sis_rom_194ba(struct sis_t789_rec *rec);
+void sis_rom_1953e(struct sis_t789_rec *rec);
+void sis_rom_1973c(struct sis_t789_rec *rec);
+void sis_rom_19692(struct sis_t789_rec *rec);
 struct sis_player_rec;
 
 #endif /* __m68k__ */

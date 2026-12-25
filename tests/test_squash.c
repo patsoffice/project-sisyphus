@@ -26,19 +26,123 @@
 #include "mobrec.h"
 #include "players.h"
 #include "recmap.h"
+#include "rng.h"      /* for $13A98's stub: the port is not linked here */
 #include "romcall.h"
 #include "score.h"
 #include "sndcue.h"
 
-static int n_194ba;
-static struct sis_t789_rec *saw_194ba;
 static int n_cue;
 static int32_t cue[8];
 
-void sis_rom_194ba(struct sis_t789_rec *rec)
+/* THE FOLD IS OURS NOW, so there is no call left to count: $194BA is
+ * sis_t789_anim in squash.c and the groups below read the records
+ * instead. Every record's sequence pointer is parked at a sentinel
+ * before each call, and a fold is the only thing in this file that
+ * moves one: mode 2 plants by kind, and the squash then puts its own
+ * frame over the top for kinds 9 and 7.
+ *
+ * IT ASKS MORE THAN THE COUNTER DID. The squash sets the mode to 2
+ * BEFORE handing the record over, and the dispatch plants a sequence
+ * only for mode 2, so a port that called the fold first would reach the
+ * mode 0 arm, plant nothing, and read as no fold at all. */
+#define FOLD_SENTINEL 0xABCDu
+
+static void park_sequences(void)
 {
-    saw_194ba = rec;
-    n_194ba++;
+    uint8_t i;
+
+    for (i = 0; i != SIS_T789REC_COUNT; i++)
+        sis_t789rec[i].anim = FOLD_SENTINEL;
+}
+
+static int folded_at(uint8_t i)
+{
+    return sis_t789rec[i].anim != FOLD_SENTINEL;
+}
+
+static int n_folded(void)
+{
+    uint8_t i;
+    int n = 0;
+
+    for (i = 0; i != SIS_T789REC_COUNT; i++)
+        n += folded_at(i);
+    return n;
+}
+
+/* The three routines the fold's other two modes run, each recorded in
+ * ORDER as well as counted: $1953E is the shared tail of modes 0 and 1,
+ * so a count alone cannot say which head ran before it. The squash
+ * arrives with mode 2 every time, so group R reads zero here and group
+ * S is what drives the other arms.
+ *
+ * THE RECORD IS KEPT TOO, because the fold hands each of them the record
+ * it was given and a port passing something else would still count. */
+static int n_dispatch_rom;
+static uint32_t dispatch_seq[4];
+static const struct sis_t789_rec *dispatch_rec;
+
+static void saw_dispatch(uint32_t which, const struct sis_t789_rec *rec)
+{
+    if (n_dispatch_rom < (int)(sizeof dispatch_seq / sizeof dispatch_seq[0]))
+        dispatch_seq[n_dispatch_rom] = which;
+    dispatch_rec = rec;
+    n_dispatch_rom++;
+}
+
+/* None of the three can take a const: each stands in for a ROM routine
+ * that writes through the record, and a signature that disagrees with
+ * romcall.h is a different function. */
+/* cppcheck-suppress constParameterPointer */
+void sis_rom_1953e(struct sis_t789_rec *rec)
+{
+    saw_dispatch(0x1953Eu, rec);
+}
+
+
+/* cppcheck-suppress constParameterPointer */
+void sis_rom_1973c(struct sis_t789_rec *rec)
+{
+    saw_dispatch(0x1973Cu, rec);
+}
+
+/* $19692, the tail mode 0's head always runs, counted the same way. It
+ * is the one call our own $1960E makes, so group T reads it to say the
+ * head ran to the end. */
+/* cppcheck-suppress constParameterPointer */
+void sis_rom_19692(struct sis_t789_rec *rec)
+{
+    saw_dispatch(0x19692u, rec);
+}
+
+/* THE DRAWS ARE STAGED, not real: rng.c is not linked here, and a group
+ * about which branch the head takes needs the answers fixed rather than
+ * faithful. The queue is consumed in order and the bounds are recorded,
+ * because the order of the four draws is itself part of the routine. */
+static int16_t draw_queue[6];
+static int32_t draw_bound[6];
+static int n_draw;
+
+int16_t sis_rand(int32_t bound)
+{
+    int16_t answer = 0;
+
+    if (n_draw < (int)(sizeof draw_queue / sizeof draw_queue[0])) {
+        answer = draw_queue[n_draw];
+        draw_bound[n_draw] = bound;
+    }
+    n_draw++;
+    return answer;
+}
+
+static void stage_draws(int16_t a, int16_t b, int16_t c, int16_t d)
+{
+    n_draw = 0;
+    memset(draw_bound, 0, sizeof draw_bound);
+    draw_queue[0] = a;
+    draw_queue[1] = b;
+    draw_queue[2] = c;
+    draw_queue[3] = d;
 }
 
 /* $28E3C comes with score.c, not with the squash: $28624 prints through
@@ -76,8 +180,10 @@ static struct sis_player_rec *stage(uint8_t kind, int16_t dx, int16_t dy)
 
     memset(sis_slots, 0, sizeof(sis_slots));
     memset(sis_t789rec, 0, sizeof(sis_t789rec));
-    n_194ba = 0;
-    saw_194ba = NULL;
+    park_sequences();
+    n_dispatch_rom = 0;
+    dispatch_rec = NULL;
+    memset(dispatch_seq, 0, sizeof dispatch_seq);
     n_cue = 0;
     memset(cue, 0, sizeof cue);
 
@@ -96,7 +202,6 @@ static struct sis_player_rec *stage(uint8_t kind, int16_t dx, int16_t dy)
     t->kind = kind;
     t->pos_x.w.whole = (int16_t)(sis_pub_x - dx);
     t->pos_y.w.whole = (int16_t)(sis_pub_y - dy);
-    t->anim = 0xABCD;
     return p;
 }
 
@@ -115,7 +220,7 @@ int main(void)
                 continue;
             sis_level = lv;
             sis_t789_squash(p);
-            assert(n_194ba == 0);
+            assert(n_folded() == 0);
             assert(n_cue == 0);
             assert(sis_t789rec[4].mode == 0);
         }
@@ -127,12 +232,12 @@ int main(void)
 
             p->region = 2;
             sis_t789_squash(p);
-            assert(n_194ba == 0);
+            assert(n_folded() == 0);
 
             p = stage(8, 0, 0);
             p->region = 0;
             sis_t789_squash(p);
-            assert(n_194ba == 0);
+            assert(n_folded() == 0);
         }
     }
 
@@ -158,7 +263,7 @@ int main(void)
             struct sis_player_rec *p = stage(8, near8[k].dx, near8[k].dy);
 
             sis_t789_squash(p);
-            assert(n_194ba == near8[k].want);
+            assert(n_folded() == near8[k].want);
         }
 
         /* P2: A TYPE 7 GETS ONE UNIT MORE, which is the only thing its
@@ -168,15 +273,15 @@ int main(void)
             struct sis_player_rec *p = stage(7, 4, 4);
 
             sis_t789_squash(p);
-            assert(n_194ba == 1);
+            assert(n_folded() == 1);
 
             p = stage(7, 5, 0);
             sis_t789_squash(p);
-            assert(n_194ba == 0);
+            assert(n_folded() == 0);
 
             p = stage(7, 0, 5);
             sis_t789_squash(p);
-            assert(n_194ba == 0);
+            assert(n_folded() == 0);
         }
 
         /* P3: AND A TYPE 9 IS A TYPE 8 FOR THE THRESHOLD. Only 7 widens
@@ -185,11 +290,11 @@ int main(void)
             struct sis_player_rec *p = stage(9, 4, 0);
 
             sis_t789_squash(p);
-            assert(n_194ba == 0);
+            assert(n_folded() == 0);
 
             p = stage(9, 3, 0);
             sis_t789_squash(p);
-            assert(n_194ba == 1);
+            assert(n_folded() == 1);
         }
     }
 
@@ -202,7 +307,7 @@ int main(void)
          * still passed over. */
         sis_t789rec[4].status = 0;
         sis_t789_squash(p);
-        assert(n_194ba == 0);
+        assert(n_folded() == 0);
 
         /* Q2: AND SO IS ONE ALREADY SQUASHED. Mode 2 is the flattened
          * state: without that test a squashed creature would be squashed
@@ -211,20 +316,21 @@ int main(void)
         p = stage(8, 0, 0);
         sis_t789rec[4].mode = 2;
         sis_t789_squash(p);
-        assert(n_194ba == 0);
+        assert(n_folded() == 0);
         assert(p->bonus_units == 57);
 
         /* Q3: ALL NINE ARE WALKED. One live creature in the last slot is
          * found, which a loop bounded at eight would miss. */
         p = stage(8, 0, 0);
         memset(sis_t789rec, 0, sizeof(sis_t789rec));
+        park_sequences();
         sis_t789rec[8].status = 1;
         sis_t789rec[8].kind = 8;
         sis_t789rec[8].pos_x.w.whole = sis_pub_x;
         sis_t789rec[8].pos_y.w.whole = sis_pub_y;
         sis_t789_squash(p);
-        assert(n_194ba == 1);
-        assert(saw_194ba == &sis_t789rec[8]);
+        assert(n_folded() == 1);
+        assert(folded_at(8));
 
         /* Q4: AND MORE THAN ONE CAN GO IN A CALL. The ROM has no break:
          * two creatures on the same point are both squashed, and both
@@ -232,7 +338,7 @@ int main(void)
         p = stage(8, 0, 0);
         sis_t789rec[5] = sis_t789rec[4];
         sis_t789_squash(p);
-        assert(n_194ba == 2);
+        assert(n_folded() == 2);
         assert(p->bonus_units == 57 + 6);
         assert(p->score == 1000 + 1000);
     }
@@ -248,7 +354,7 @@ int main(void)
         assert(sis_t789rec[4].mode == 2);
         assert(rd_be32(&sis_t789rec[4].res_00[0]) == 0);
         assert(rd_be32(&sis_t789rec[4].res_00[4]) == 0);
-        assert(saw_194ba == &sis_t789rec[4]);
+        assert(folded_at(4));
 
         /* R2: THE KIND PICKS THE SPLAT AND THE CUE. A 9 gets $21EFE and
          * cue $5C. */
@@ -269,14 +375,230 @@ int main(void)
         assert(sis_t789rec[4].anim == 0x21F7Au);
         assert(n_cue == 1 && cue[0] == 0x5B);
 
-        /* R5: AND AN 8 GETS A CUE AND KEEPS ITS FRAME. There is no
-         * third arm: $1933A falls through to the cue with no store, so
-         * the frame staged above survives. A port that gave 8 a splat
-         * of its own would fail here and nowhere else. */
+        /* R5: AND AN 8 GETS A CUE AND THE FOLD'S OWN FRAME. The squash
+         * has no third arm: $1933A falls through to the cue with no
+         * store. WHAT THE RECORD ENDS WITH IS STILL NOT WHAT IT ARRIVED
+         * WITH, and this line used to say it was: with the fold stubbed
+         * out the staged sentinel survived, and now that the fold is
+         * ours $19528 plants $21A62 for a kind 8. A port that gave the
+         * squash a splat of its own for 8 fails here. */
         p = stage(8, 1, 1);
         sis_t789_squash(p);
-        assert(sis_t789rec[4].anim == 0xABCDu);
+        assert(sis_t789rec[4].anim == 0x21A62u);
         assert(n_cue == 1 && cue[0] == 0x5A);
+
+        /* R6: AND THE FOLD SAW MODE 2 ON EVERY ONE OF THEM. The squash
+         * stores the mode before it hands the record over, so none of
+         * the three routines the other arms dispatch to was entered.
+         * NAME THE EDIT: move that store below the call and this fails
+         * together with R2, R4 and R5. */
+        assert(n_dispatch_rom == 0);
+    }
+
+    /* ---- S: $194BA on its own, the arms the squash cannot reach ----- */
+    {
+        struct sis_t789_rec *t = &sis_t789rec[4];
+
+        /* S1: MODE 0 RUNS TWO ROUTINES IN ORDER and plants nothing.
+         * $194E8 is the head and $194F0 is $1953E; a port that ran the
+         * shared tail first would agree on both counts.
+         *
+         * THE HEAD IS OURS, so what the sequence shows for it is $19692,
+         * the only ROM call left underneath: sis_t789_mode0 runs that as
+         * its own tail, and group T is what reads the rest of it. */
+        (void)stage(8, 0, 0);
+        stage_draws(0, 0, 0, 0);
+        t->mode = 0;
+        sis_t789_anim(t);
+        assert(n_dispatch_rom == 2);
+        assert(dispatch_seq[0] == 0x19692u);
+        assert(dispatch_seq[1] == 0x1953Eu);
+        assert(dispatch_rec == t);
+        assert(!folded_at(4));
+
+        /* S2: MODE 1 RUNS A DIFFERENT HEAD AND THE SAME TAIL. $1973C,
+         * then $1953E. Reading the two modes as one arm passes S1. */
+        (void)stage(8, 0, 0);
+        t->mode = 1;
+        sis_t789_anim(t);
+        assert(n_dispatch_rom == 2);
+        assert(dispatch_seq[0] == 0x1973Cu);
+        assert(dispatch_seq[1] == 0x1953Eu);
+        assert(!folded_at(4));
+
+        /* S3: MODE 2 PLANTS BY KIND AND CALLS NOTHING. A 7 and an 8 get
+         * their own sequences and every other kind gets $21EFE, which
+         * is why a 9 and a 3 land in the same place. */
+        {
+            static const struct {
+                uint8_t kind;
+                uint32_t want;
+            } bykind[] = {
+                { 7, 0x21F8Au }, { 8, 0x21A62u },
+                { 9, 0x21EFEu }, { 3, 0x21EFEu },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof bykind / sizeof bykind[0]; k++) {
+                (void)stage(bykind[k].kind, 0, 0);
+                t->mode = 2;
+                sis_t789_anim(t);
+                assert(sis_t789rec[4].anim == bykind[k].want);
+                assert(n_dispatch_rom == 0);
+            }
+        }
+
+        /* S4: EVERY OTHER MODE DOES NOTHING AT ALL, which is a test of
+         * the MISSING DEFAULT ARM and not of how the byte is read.
+         * $194E2 branches to the exit when the compare against 2 fails,
+         * so 3 and up fall out, and the negatives $194CE catches fall
+         * out at the other end.
+         *
+         * THE SIGN IS NOT TESTABLE HERE, and a group claiming it would
+         * be a fraud: with no default arm, an unsigned read sends $80
+         * through $FF past the same three compares to the same return,
+         * so the two readings agree on all 256 values. Both halves of
+         * the range are in the table to say that they END UP THE SAME,
+         * not that the cast decides it.
+         *
+         * NAME THE EDIT: give the routine a default arm - plant $21EFE
+         * for anything that is not 0 or 1 - and every row here fails
+         * while S1 through S3 still pass. */
+        {
+            static const uint8_t quiet[] = {
+                3u, 4u, 0x7Fu, 0x80u, 0xFEu, 0xFFu
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof quiet / sizeof quiet[0]; k++) {
+                (void)stage(8, 0, 0);
+                t->mode = quiet[k];
+                sis_t789_anim(t);
+                assert(n_dispatch_rom == 0);
+                assert(!folded_at(4));
+                assert(t->mode == quiet[k]);
+            }
+        }
+    }
+
+    /* ---- T: $1960E, mode 0's head ---------------------------------- */
+    {
+        struct sis_t789_rec *t = &sis_t789rec[4];
+
+        /* T1: A KIND 7 STEPS THE BYTE IT ALREADY HOLDS, by the draw
+         * minus two, and keeps four bits. It takes ONE draw, of bound 5,
+         * and reaches neither the +$00 test nor the bound 4 draw below.
+         * NAME THE EDIT: drop the mask and the wrap at the bottom of the
+         * table fails while the middle rows pass. */
+        {
+            static const struct {
+                uint8_t was;
+                int16_t drew;
+                uint8_t want;
+            } step7[] = {
+                {  0, 2,  0 }, {  0, 4,  2 }, {  5, 0,  3 },
+                {  0, 0, 14 }, {  1, 0, 15 }, { 15, 4,  1 },
+                { 14, 3, 15 },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof step7 / sizeof step7[0]; k++) {
+                (void)stage(7, 0, 0);
+                stage_draws(step7[k].drew, 9, 9, 9);
+                t->res_26[0] = step7[k].was;
+                sis_t789_mode0(t);
+                assert(t->res_26[0] == step7[k].want);
+                assert(n_draw == 1);
+                assert(draw_bound[0] == 5);
+            }
+        }
+
+        /* T2: EVERY OTHER KIND IS GIVEN A FRESH VALUE, and which of two
+         * pairs comes from the record's +$00 LONG: clear gives 0 or 8,
+         * set gives 4 or 12. $1963C is a `tst.l`, so a port testing a
+         * byte or a word would read the clear arm for a +$00 of
+         * $00000001 and land on 8 instead of 12. */
+        {
+            static const struct {
+                uint32_t head;
+                int16_t drew;
+                uint8_t want;
+            } pick[] = {
+                { 0x00000000u, 0,  0 }, { 0x00000000u, 1,  8 },
+                { 0x00000001u, 0,  4 }, { 0x80000000u, 1, 12 },
+                { 0x00010000u, 0,  4 },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof pick / sizeof pick[0]; k++) {
+                (void)stage(8, 0, 0);
+                stage_draws(pick[k].drew, 1, 9, 9);
+                wr_be32(&t->res_00[0], pick[k].head);
+                sis_t789_mode0(t);
+                assert(t->res_26[0] == pick[k].want);
+
+                /* AND BOTH ARMS GO ON TO THE SECOND DRAW, of bound 4:
+                 * the first is 2 either way and the second decides
+                 * whether the record stops. */
+                assert(n_draw == 2);
+                assert(draw_bound[0] == 2 && draw_bound[1] == 4);
+            }
+        }
+
+        /* T3: A KIND 9 THAT DRAWS ZERO ON THE SECOND STOPS. $19674 puts
+         * $10 in the byte just chosen and $1967C and $19680 clear both
+         * head longs, which is the branch the whole D0 reading is about.
+         * THE ORDER MATTERS: the byte is picked first and then
+         * overwritten, so a port that tested before picking would leave
+         * $10 in place but take the wrong draw. */
+        (void)stage(9, 0, 0);
+        stage_draws(1, 0, 9, 9);
+        wr_be32(&t->res_00[0], 0x11112222u);
+        wr_be32(&t->res_00[4], 0x33334444u);
+        sis_t789_mode0(t);
+        assert(t->res_26[0] == 0x10);
+        assert(rd_be32(&t->res_00[0]) == 0);
+        assert(rd_be32(&t->res_00[4]) == 0);
+
+        /* T4: AND ONLY A KIND 9. An 8 with the same two draws keeps the
+         * byte the arm above chose and both longs. */
+        (void)stage(8, 0, 0);
+        stage_draws(1, 0, 9, 9);
+        wr_be32(&t->res_00[0], 0x11112222u);
+        wr_be32(&t->res_00[4], 0x33334444u);
+        sis_t789_mode0(t);
+        assert(t->res_26[0] == 12);
+        assert(rd_be32(&t->res_00[0]) == 0x11112222u);
+        assert(rd_be32(&t->res_00[4]) == 0x33334444u);
+
+        /* T5: AND ONLY ON A ZERO. The same kind 9 with the second draw
+         * answering 1 is left alone, which is the half of $1966A that
+         * our own $194BA broke when the head was still Atari's: with the
+         * dispatch in C the long that `tst.l` reads carried our leftover
+         * and this branch stopped happening at all. */
+        (void)stage(9, 0, 0);
+        stage_draws(1, 1, 9, 9);
+        wr_be32(&t->res_00[0], 0x11112222u);
+        sis_t789_mode0(t);
+        assert(t->res_26[0] == 12);
+        assert(rd_be32(&t->res_00[0]) == 0x11112222u);
+
+        /* T6: THE TAIL RUNS WHATEVER THE ARM. $19682 is below every
+         * branch, so all three paths reach $19692 exactly once with the
+         * record they were given. */
+        {
+            static const uint8_t kinds[] = { 7u, 8u, 9u };
+            unsigned k;
+
+            for (k = 0; k != sizeof kinds / sizeof kinds[0]; k++) {
+                (void)stage(kinds[k], 0, 0);
+                stage_draws(0, 0, 0, 0);
+                sis_t789_mode0(t);
+                assert(n_dispatch_rom == 1);
+                assert(dispatch_seq[0] == 0x19692u);
+                assert(dispatch_rec == t);
+            }
+        }
     }
 
     /* NOTHING PRINTED. The squash asks for score through $28608, which

@@ -1769,9 +1769,45 @@ let rows = [
         // writing nothing. cycles_planted costs them and routines.rhai
         // can witness their answer; this gate cannot and should not
         // try.
+        // $194BA IS OURS NOW, and it is not a movement routine. The
+        // paragraph above counted it among the nine $1912C dispatches,
+        // which is where it is CALLED from; what it does is dispatch
+        // again, on the record's own mode. Modes 0 and 1 each run an
+        // ordered pair of the routines above, mode 2 plants a sequence
+        // by kind, and nothing else does anything. squash.c carries the
+        // reading, and the port is sis_t789_anim rather than the
+        // sis_194ba this row named while that port sat in old-ports/.
+        //
+        // WHAT THE WINDOW REACHES IS THE PAIR. The first call once the
+        // level is held is $1912C's at frame 9619 with record 0 in mode
+        // 0, so these probes are mostly mode 0: $1960E and $1953E are
+        // still Atari's and are entered through romcall.h from both
+        // sides, which makes the comparison one of whether our dispatch
+        // hands them the same record in the same order.
         "name": "194BA",
         "at": 0x194BA,
-        "port": "sis_194ba",
+        "port": "sis_t789_anim",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 9040,
+        "probes": 40,
+        // TEETH, AND THEY WERE EARNED THE HARD WAY: this row failed on
+        // probe 35 with the head still Atari's, for 13 bytes, and the
+        // finding is written up in squash.c. With both routines ours it
+        // agrees 40 for 40, and inverting the dispatch's pair order
+        // fails host group S1.
+        "density": "40 probes from frame 9040, all writing",
+    },
+    #{
+        // $1960E, mode 0's head, which lands with the dispatch above it
+        // and for its sake: see squash.c. Same window and the same
+        // reasoning as $194BA, and the two rows are not redundant - this
+        // one plants the head directly, so its probes carry the record
+        // states the dispatch happened to be holding rather than only
+        // those the mode 0 arm reached.
+        "name": "1960E",
+        "at": 0x1960E,
+        "port": "sis_t789_mode0",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9040,

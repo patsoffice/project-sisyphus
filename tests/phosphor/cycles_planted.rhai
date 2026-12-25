@@ -886,6 +886,11 @@ let rows = [
         "from": 9040, "args": [global::T789_REC],
     },
     #{
+        /* Mode 0's head, and both figures are almost all $19692, the
+         * 162-byte tail it runs: 9223 against 9343, 1.01x. The head's own
+         * work is four draws and a byte, so there is little of it to
+         * make faster, and the measurement is here to catch a port that
+         * makes it SLOWER. */
         "name": "1960E", "at": 0x1960E, "shim": "rom3_1960e",
         "from": 9040, "args": [global::T789_REC],
     },
@@ -902,6 +907,9 @@ let rows = [
         "from": 9040, "args": [global::T789_REC],
     },
     #{
+        /* The dispatch, 9557 against 9603, 1.00x. Record 0 is in mode 0
+         * at this frame, so the figure is the mode 0 arm: three hundred
+         * cycles of dispatch on top of the head and the tail above. */
         "name": "194BA", "at": 0x194BA, "shim": "rom3_194ba",
         "from": 9040, "args": [global::T789_REC],
     },

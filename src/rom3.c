@@ -215,7 +215,6 @@ void rom3_288f8(void);
 void rom3_12f44(struct sis_drive_rec *rec, int32_t op, int32_t arg);
 void rom3_1924e(struct sis_player_rec *rec);
 int32_t rom3_1881c(struct sis_player_rec *rec);
-int16_t rom3_13a98(int32_t bound);
 uint32_t rom3_1599a(void);
 int32_t rom3_159d8(const uint8_t *entry);
 void rom3_15bd0(struct sis_marble_rec *rec, int32_t players, int32_t kill);
@@ -400,14 +399,15 @@ rom3_15884(void)
     sis_15884();
 }
 
-/* $13A98: one long at $4(SP), the bound, and a word answer. TWENTY CALL
- * SITES, two of which load the address into a register first; those two
- * arrive at the patched entry like the rest. */
-__attribute__((section(".rom3_shim"))) int16_t
-rom3_13a98(int32_t bound)
-{
-    return sis_rand(bound);
-}
+/* $13A98'S SHIM IS IN src/rom3asm.S, and that file says why. The short
+ * of it: the routine answers in the LOW WORD of D0 and leaves the high
+ * word as the caller left it, $19664 tests the whole long, and no C
+ * declaration can describe a return value that is half the caller's own
+ * register. The C shim that used to sit here read
+ *
+ *     return sis_rand(bound);
+ *
+ * and was right about every bit the answer occupies. */
 
 /* $158AC: one long at $4(SP), of which the routine reads the last byte.
  * THIRTY-FOUR ROM ROUTINES RAISE SOUND through here, which is more call
@@ -524,6 +524,29 @@ __attribute__((section(".rom3_shim"))) void
 rom3_25bae(struct sis_player_rec *rec, int32_t subop)
 {
     sis_rspawn(rec, subop);
+}
+
+/* $194BA: one t789 record at $4(SP). Five call sites, four of them in
+ * the two tickers and one in $1924E, which is ours: that one is a
+ * direct C call now and the entry JMP is for the other four. */
+void rom3_194ba(struct sis_t789_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_194ba(struct sis_t789_rec *rec)
+{
+    sis_t789_anim(rec);
+}
+
+/* $1960E: one t789 record at $4(SP). ONE CALL SITE, $194E8, which is now
+ * our own dispatch and reaches the port as a C call; the entry patch is
+ * for nothing but completeness. src/squash.c says why the two had to be
+ * substituted together. */
+void rom3_1960e(struct sis_t789_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1960e(struct sis_t789_rec *rec)
+{
+    sis_t789_mode0(rec);
 }
 
 /* $25C74: a record pointer at $4(SP) and a long at $8(SP) whose LOW

@@ -13,7 +13,9 @@
 #include "memmap.h"
 #include "mobrec.h"
 #include "players.h"
+#include "membus.h"  /* rd_be32 and wr_be32, for the record's two head longs */
 #include "recmap.h"
+#include "rng.h"     /* sis_rand, which mode 0's head draws from four times */
 #include "romcall.h"
 #include "score.h"
 #include "sndcue.h"
@@ -99,7 +101,7 @@ void sis_t789_squash(struct sis_player_rec *rec)
         t->mode = 2;
         wr_be32(&t->res_00[4], 0);
         wr_be32(&t->res_00[0], 0);
-        sis_rom_194ba(t);
+        sis_t789_anim(t);
 
         if (t->kind == 9) {
             t->anim = SIS_SQUASH_ANIM9;
@@ -115,4 +117,132 @@ void sis_t789_squash(struct sis_player_rec *rec)
         sis_award(rec, 0x0E);
         sis_score_add(rec, 500);
     }
+}
+
+/* THE THREE SEQUENCES $194BA PLANTS, one per kind, as literal longs at
+ * $19516, $19528 and $19532. They are not the two above: a kind 7 gets
+ * $21F8A here and $21F7A from the squash, which overwrites it. */
+#define SIS_T789_ANIM7 0x21F8Au
+#define SIS_T789_ANIM8 0x21A62u
+#define SIS_T789_ANIM9 0x21EFEu
+
+/* $194BA, tagged for tools/audit.py (FUN_000194ba).
+ *
+ * THE MODE DISPATCH. One record, and what it does with it depends on
+ * +$1A: mode 0 and mode 1 each run a pair of routines, mode 2 plants a
+ * sequence by kind, and everything else returns having done nothing.
+ * Five call sites, four of them in the two tickers $18FFA and $1912C
+ * and the fifth the squash in this file.
+ *
+ * THE MODE IS READ SIGNED AND COMPARED AS AN ADDRESS. $194C0 takes the
+ * byte, $194C4 and $194C6 widen it to a long, and $194C8 moves it into
+ * A0 so that $194CA can `cmpa.w #0` it. The cast below is that widening.
+ *
+ * IT CANNOT CHANGE THE ANSWER, AND A TEST FOR IT WOULD BE A FRAUD. The
+ * early return at $194CE catches $80 through $FF, but the compares that
+ * follow are against 0, 1 and 2 with NO DEFAULT ARM, so an unsigned
+ * read sends those same bytes past all three to the same return. The
+ * two readings agree on every one of the 256 values, so the port reads
+ * a plain byte and spends no instruction on a distinction that has no
+ * consequence. What a host group can pin here is the ABSENCE of that
+ * default arm, which is group S4's subject, and not the sign. The first
+ * draft of this comment claimed teeth the group did not have, and
+ * running the break is what said so.
+ *
+ * THE TWO PAIRS ARE ORDERED. $194E8 runs $1960E before $194F0 runs
+ * $1953E, and $194FC runs $1973C before the same $1953E, so $1953E is
+ * the shared tail of both live modes and neither mode reaches the
+ * other's head.
+ *
+ * MODE 2 IS THE SQUASHED ONE, which is what makes the overwrite in
+ * sis_t789_squash above read the way it does: the squash sets the mode
+ * to 2, calls here, and this plants the by-kind sequence; then the
+ * squash puts its own frame over the top for kinds 9 and 7 and leaves a
+ * kind 8 with the $21A62 this chose. */
+void sis_t789_anim(struct sis_t789_rec *rec)
+{
+    uint8_t mode = rec->mode;
+
+    if (mode == 0) {
+        sis_t789_mode0(rec);
+        sis_rom_1953e(rec);
+        return;
+    }
+    if (mode == 1) {
+        sis_rom_1973c(rec);
+        sis_rom_1953e(rec);
+        return;
+    }
+    if (mode != 2)
+        return;
+
+    if (rec->kind == 7) {
+        rec->anim = SIS_T789_ANIM7;
+    } else if (rec->kind == 8) {
+        rec->anim = SIS_T789_ANIM8;
+    } else {
+        rec->anim = SIS_T789_ANIM9;
+    }
+}
+
+/* $1960E, tagged for tools/audit.py (FUN_0001960e).
+ *
+ * MODE 0'S HEAD, and it is here rather than left to the ROM because
+ * LEAVING IT THERE MADE THE DISPATCH ABOVE WRONG. The oracle's row for
+ * $194BA failed on probe 35 with 13 bytes differing, every one of them a
+ * store behind $1966A's branch, and the cause was a register: see the
+ * note on $19664 below.
+ *
+ * WHAT IT PICKS is the byte at +$26, which $19692 reads back and which
+ * it refuses to act on when the value is $10. A kind 7 steps the byte it
+ * already holds by the draw minus two and keeps four bits, so it walks a
+ * sixteen-value field and wraps; every other kind is given 0 or 8 when
+ * the record's +$00 long is clear and 4 or 12 when it is not. The values
+ * and the wrap read like a heading, four-point for most kinds and
+ * sixteen-point for a 7, with $10 as the off-value - but the readers
+ * that would settle that are in $19692, so the field keeps its res_ name
+ * until that routine is written.
+ *
+ * $19664 AND THE REGISTER THAT CROSSES THE CALL. The fourth draw is
+ * tested with `tst.l D0` at $19666, and $13A98 writes only the LOW WORD
+ * of D0: the high half at that point is whatever reached the routine.
+ * Three facts make the test exactly "the answer is zero", and the port
+ * depends on all three:
+ *
+ *   - $1960E HAS ONE CALLER. $194E8, the mode 0 arm of $194BA, which
+ *     leaves D0 holding the sign-extended mode, and on that arm the mode
+ *     is 0.
+ *   - NOTHING BETWEEN THE ENTRY AND $19664 TOUCHES THE HIGH HALF.
+ *     $19616 is a `movea`, and the two draws that can precede it feed
+ *     `asl.l #3` a value of at most 1, which reaches 8.
+ *   - THE KIND 7 ARM NEVER GETS THERE, so its own draw cannot carry
+ *     anything into the high half either.
+ *
+ * WHICH IS WHY THE TWO ROUTINES LAND TOGETHER. With Atari's $1960E and
+ * our $194BA, the first fact fails: our C leaves whatever it likes in
+ * D0, the `tst.l` is then non-zero whatever the draw said, and a kind 9
+ * record never stops. src/rom3asm.S carries the other half of the same
+ * hazard, for callers of $13A98 that this file does not own. */
+void sis_t789_mode0(struct sis_t789_rec *rec)
+{
+    if (rec->kind == 7) {
+        uint8_t step = (uint8_t)((uint8_t)sis_rand(5) + rec->res_26[0]);
+
+        rec->res_26[0] = (uint8_t)((uint8_t)(step - 2u) & 0x0Fu);
+    } else {
+        if (rd_be32(&rec->res_00[0]) == 0) {
+            rec->res_26[0] = (uint8_t)((uint8_t)sis_rand(2) << 3);
+        } else {
+            rec->res_26[0] =
+                (uint8_t)((unsigned)((uint8_t)sis_rand(2) << 3) + 4u);
+        }
+
+        if (sis_rand(4) == 0 && rec->kind == 9) {
+            rec->res_26[0] = 0x10;
+            wr_be32(&rec->res_00[4], 0);
+            wr_be32(&rec->res_00[0], 0);
+        }
+    }
+
+    sis_rom_19692(rec);
 }
