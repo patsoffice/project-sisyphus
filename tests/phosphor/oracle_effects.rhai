@@ -1888,6 +1888,50 @@ let rows = [
         "density": "1 call in frame 943; the answer, not the search",
     },
     #{
+        // $13966, the level cues. WHAT THIS ROW CAN AND CANNOT SEE, and
+        // the gap is most of the routine: the two cues and the walk's
+        // per-record request all end at $FE0000, a sound latch, and this
+        // oracle compares RAM below the stack floor, cart RAM, the
+        // playfield, the motion objects, alpha and palette. None of those
+        // is $FE0000. So WHICH sound is asked for is invisible here and
+        // is tests/test_region.c's group F.
+        //
+        // WHAT IT DOES SEE IS THE STATE: sis_snd_once's two bits,
+        // sis_snd_delay's sixty frames, and the script cursor the walk
+        // plants on a matching drive record. All four are cart RAM.
+        //
+        // THE WINDOW IS THE TWO FRAMES THE CUES FIRE IN, AND IT WAS
+        // SOMEWHERE ELSE FIRST. A write-watch on $400768-$40076A across
+        // the playthrough names them exactly: frame 6009 sets bit 0 from
+        // $139E0 and arms no delay, frame 6297 sets bit 1 from $13A08 and
+        // writes $3C from $13A0C. Nothing else touches either cell from
+        // this routine in 9,000 frames.
+        //
+        // A ROW WARMED TO 7860 PASSED EVERY TEETH TEST. That window is
+        // past both cues with both bits already set, so the routine's
+        // state writes were all suppressed by their own guards: breaking
+        // the flag set, the delay and the script plant each left the row
+        // green on one agreeing probe, which was agreeing about what
+        // $186AC and $12896 write and nothing of ours. The frame numbers
+        // here are the row.
+        //
+        // WHAT THIS ROW STILL DOES NOT REACH IS THE SCRIPT PLANT, and
+        // breaking it deliberately leaves the row green. A write-watch on
+        // record 0's cursor at $400AD2 over the same 9,000 frames shows it
+        // written only by $13180 and walked by $128A4, never by $13A4A or
+        // $13A5A: no record this window reaches carries flavor $0B or
+        // $0D. Those two arms are group E's in tests/test_region.c, and
+        // a window that reaches one would be worth finding.
+        "name": "13966",
+        "at": 0x13966,
+        "port": "sis_region_entered",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 5990,
+        "probes": 14,
+        "density": "bit 0 at frame 6009, bit 1 and the delay at 6297",
+    },
+    #{
         // $1BB28, the enemy-record publish. One pointer, and it writes
         // the publish pair plus the quantize's five - all seven in the
         // display block, far below the floor - on every call, so no

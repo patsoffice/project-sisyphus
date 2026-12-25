@@ -39,6 +39,7 @@
 #include "level.h"
 #include "players.h"
 #include "proximity.h" /* for the stub's prototype: the port is not linked */
+#include "region.h"  /* the same, for $13966's */
 #include "recmap.h"   /* the typed cells the setup reads and writes */
 #include "romcall.h"
 #include "screenpos.h"
@@ -265,7 +266,12 @@ int32_t sis_prox(const struct sis_player_rec *rec, int32_t x, int32_t y,
     return cb8_answer;
 }
 
-void sis_rom_13966(struct sis_player_rec *rec)
+/* sis_region_entered's stub ($13966), and a stub for the same reason sis_prox
+ * above is one: this binary links no region.c. The real routine does
+ * nothing at all on any level but 3 and 4, and every case here runs on
+ * level 0 or 1, so linking it would make these counts say only that it
+ * returned early. What it does on its own levels is group R's. */
+void sis_region_entered(const struct sis_player_rec *rec)
 {
     n_13966++;
     r13966_saw_ground = rec->ground.all;

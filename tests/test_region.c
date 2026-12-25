@@ -1,0 +1,412 @@
+/* $13966, on the host: the level gates, the flag bits and the walk.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * WHAT NO BOARD ORACLE CAN SEE HERE. The routine's main output is a
+ * sound request, and a sound request ends at $FE0000, a hardware latch
+ * that the effects oracle does not compare: it checks RAM below the
+ * stack, cart RAM, the playfield, the motion objects, alpha and palette,
+ * and the latch is none of those. So WHICH sound is asked for, and
+ * whether one is asked for at all, is invisible to every gate in the
+ * suite.
+ *
+ * THE FLAG BITS AND THE DELAY ARE IN RAM, so a row can see those. What it
+ * cannot see is the pairing between a bit and the cue it guarded, and
+ * that is the part these cases exist for: they count the requests and
+ * read back the ids.
+ */
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "region.h"
+
+#include "membus.h"
+#include "mobrec.h"
+#include "players.h"
+#include "recmap.h"
+#include "romdata.h"
+#include "romcall.h" /* for the three stubs' prototypes */
+#include "scriptdata.h"
+
+static int fails;
+
+static void check(int ok, const char *what)
+{
+    if (!ok) {
+        printf("FAIL %s\n", what);
+        fails++;
+    }
+}
+
+/* THE THREE ROM CALLS, counted and recorded. $158AC's argument is the
+ * whole long the routine pushed, which is the only place the table index
+ * is observable: the sound id itself is just its low byte. */
+static int n_158ac;
+static int n_186ac;
+static int n_12896;
+static int32_t snd[8];
+static struct sis_drive_rec *saw_12896;
+
+void sis_rom_158ac(int32_t sound)
+{
+    if (n_158ac < (int)(sizeof snd / sizeof snd[0])) {
+        snd[n_158ac] = sound;
+    }
+    n_158ac++;
+}
+
+void sis_rom_186ac(void)
+{
+    n_186ac++;
+}
+
+void sis_rom_12896(struct sis_drive_rec *rec)
+{
+    n_12896++;
+    saw_12896 = rec;
+}
+
+/* Returns the record mutable and every caller holds it const: the cases
+ * below set up through sis_driverec and sis_snd_once, never through the
+ * marble, so a const cursor is what says the routine's one argument is
+ * read-only to it. */
+static struct sis_player_rec *reset(uint16_t level, uint8_t attr)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+
+    memset(sis_slots, 0, sizeof(sis_slots));
+    memset(sis_driverec, 0, sizeof(sis_driverec));
+    sis_level = level;
+    sis_snd_once = 0;
+    sis_snd_delay = 0;
+    n_158ac = 0;
+    n_186ac = 0;
+    n_12896 = 0;
+    saw_12896 = NULL;
+    memset(snd, 0, sizeof snd);
+    r->spawn_attr = attr;
+    return r;
+}
+
+/* A1: EVERY OTHER LEVEL DOES NOTHING. Both gates are equality tests
+ * against 4 and then 3, so level 0, 1, 2 and 5 fall through the first
+ * and return at the second without even reaching $186AC. A port that
+ * spelled either gate as an inequality would fire here. */
+static void group_a_other_levels(void)
+{
+    uint16_t lv;
+
+    for (lv = 0; lv < 6u; lv++) {
+        const struct sis_player_rec *r;
+
+        if (lv == 3u || lv == 4u) {
+            continue;
+        }
+        r = reset(lv, 0x05);
+        sis_region_entered(r);
+        check(n_158ac == 0 && n_186ac == 0 && n_12896 == 0,
+              "A1 a level that is neither 3 nor 4 does nothing");
+        check(sis_snd_once == 0, "A1 and sets no flag");
+    }
+}
+
+/* B: LEVEL 4'S TWO CUES, and the bit each one claims. */
+static void group_b_level_four(void)
+{
+    const struct sis_player_rec *r = reset(4, 0x05);
+
+    sis_region_entered(r);
+    check(n_158ac == 1 && snd[0] == 0x15, "B1 attr 5 asks for sound $15");
+    check(sis_snd_once == 1u, "B1 and claims bit 0");
+    check(n_186ac == 0, "B1 and does not reach the level-3 tail");
+
+    r = reset(4, 0x06);
+    sis_region_entered(r);
+    check(n_158ac == 1 && snd[0] == 0x16, "B2 attr 6 asks for sound $16");
+    check(sis_snd_once == 2u, "B2 and claims bit 1");
+
+    /* B3: THE BIT IS A ONE-SHOT. The same call with the bit already set
+     * asks for nothing. Dropping the btst makes this read 1. */
+    r = reset(4, 0x05);
+    sis_snd_once = 1u;
+    sis_region_entered(r);
+    check(n_158ac == 0, "B3 bit 0 already set asks for nothing");
+
+    /* B4: AND IT IS THE RIGHT BIT. Bit 1 set does not suppress attr 5,
+     * which is what says the two arms do not share a flag. */
+    r = reset(4, 0x05);
+    sis_snd_once = 2u;
+    sis_region_entered(r);
+    check(n_158ac == 1 && snd[0] == 0x15,
+          "B4 the other bit does not suppress this cue");
+    check(sis_snd_once == 3u, "B4 and the set bit is kept");
+
+    /* B5: NO OTHER ATTRIBUTE FIRES. $13984 and $139A2 are equality
+     * tests, so attr 4 and attr 7 reach neither arm on this level. */
+    r = reset(4, 0x04);
+    sis_region_entered(r);
+    check(n_158ac == 0, "B5 attr 4 matches neither level-4 arm");
+    r = reset(4, 0x07);
+    sis_region_entered(r);
+    check(n_158ac == 0, "B5 and neither does attr 7");
+}
+
+/* C: LEVEL 3'S TWO CUES. The same two bits, different sounds and
+ * different attributes, which is the fact the cell's comment rests on. */
+static void group_c_level_three(void)
+{
+    const struct sis_player_rec *r = reset(3, 0x14);
+
+    sis_region_entered(r);
+    check(snd[0] == 0x0F, "C1 attr $14 asks for sound $0F");
+    check(sis_snd_once == 1u, "C1 and claims bit 0, the same bit as $15");
+    check(sis_snd_delay == 0, "C1 and arms no delay");
+
+    /* C2: ONLY THE SECOND ARM ARMS THE DELAY. $13A0C is inside it and
+     * nowhere else, so attr 7 leaves $3C behind and attr $14 does not. */
+    r = reset(3, 0x07);
+    sis_region_entered(r);
+    check(snd[0] == 0x12, "C2 attr 7 asks for sound $12");
+    check(sis_snd_once == 2u, "C2 and claims bit 1");
+    check(sis_snd_delay == 0x3C, "C2 and arms the delay with sixty frames");
+
+    /* C3: ATTR 6 TAKES THE SAME ARM. $139E8 tests 7 and branches INTO
+     * the arm; $139F2 tests 6 and falls into it. Two attributes, one
+     * body, which a port that wrote `else if` on the wrong test would
+     * get wrong in one direction only. */
+    r = reset(3, 0x06);
+    sis_region_entered(r);
+    check(snd[0] == 0x12 && sis_snd_delay == 0x3C,
+          "C3 attr 6 takes the same arm as attr 7");
+
+    /* C4: EACH ARM READS ITS OWN BIT, which B4 says for level 4 and this
+     * says for level 3. Entering with bit 0 set must not suppress the
+     * attr-7 cue, and entering with bit 1 set must not suppress attr
+     * $14. Without these two a port can test the WRONG bit and still
+     * pass everything above, because every case before this starts with
+     * the byte clear and both guards then let the arm through. */
+    r = reset(3, 0x07);
+    sis_snd_once = 1u;
+    sis_region_entered(r);
+    check(n_158ac == 1 && snd[0] == 0x12,
+          "C4 bit 0 set does not suppress the attr-7 cue");
+    check(sis_snd_once == 3u && sis_snd_delay == 0x3C,
+          "C4 and it arms the delay and keeps bit 0");
+
+    r = reset(3, 0x14);
+    sis_snd_once = 2u;
+    sis_region_entered(r);
+    check(n_158ac == 1 && snd[0] == 0x0F,
+          "C4 bit 1 set does not suppress the attr-$14 cue");
+
+    /* C5: AND EACH ARM IS SUPPRESSED BY ITS OWN BIT. The other half of
+     * the same fact: with its bit set, neither arm fires. */
+    r = reset(3, 0x07);
+    sis_snd_once = 2u;
+    sis_region_entered(r);
+    check(n_158ac == 0, "C5 bit 1 set suppresses the attr-7 cue");
+    check(sis_snd_delay == 0, "C5 and leaves the delay unarmed");
+
+    r = reset(3, 0x14);
+    sis_snd_once = 1u;
+    sis_region_entered(r);
+    check(n_158ac == 0, "C5 bit 0 set suppresses the attr-$14 cue");
+
+    /* C6: THE TAIL RUNS WHETHER OR NOT A CUE FIRED. Both arms converge
+     * at $13A16 and an attribute matching neither still gets there. */
+    r = reset(3, 0x02);
+    sis_region_entered(r);
+    check(n_158ac == 0, "C6 attr 2 asks for no cue");
+    check(n_186ac == 1, "C6 and still calls $186AC");
+}
+
+/* D: THE WALK. Its three gates, and what it writes. */
+static void group_d_walk(void)
+{
+    const struct sis_player_rec *r = reset(3, 0x0A);
+
+    /* D1: ALL THREE GATES MUST HOLD. One record satisfying each pair but
+     * not the third, so each gate is the only reason its record is
+     * skipped: a port missing any one of them would call $12896 here. */
+    sis_driverec[0].status = 0;             /* mode and attr right */
+    sis_driverec[0].mode = 4;
+    sis_driverec[0].spawn_attr = 0x0A;
+    sis_driverec[1].status = 1;             /* status and attr right */
+    sis_driverec[1].mode = 3;
+    sis_driverec[1].spawn_attr = 0x0A;
+    sis_driverec[2].status = 1;             /* status and mode right */
+    sis_driverec[2].mode = 4;
+    sis_driverec[2].spawn_attr = 0x0B;
+    sis_region_entered(r);
+    check(n_12896 == 0, "D1 a record failing any one gate is skipped");
+
+    /* D2: A MATCHING RECORD IS HANDED ON, and the pointer is the
+     * record's own: $13A7C pushes the walk cursor. */
+    r = reset(3, 0x0A);
+    sis_driverec[7].status = 1;
+    sis_driverec[7].mode = 4;
+    sis_driverec[7].spawn_attr = 0x0A;
+    sis_region_entered(r);
+    check(n_12896 == 1, "D2 a record passing all three is handed on");
+    check(saw_12896 == &sis_driverec[7], "D2 and it is handed its own record");
+
+    /* D3: THE WHOLE ARRAY IS WALKED, all twenty-five. The last index is
+     * the one a bound of 24 would miss, and it is reached. */
+    r = reset(3, 0x0A);
+    sis_driverec[SIS_DRIVEREC_COUNT - 1].status = 1;
+    sis_driverec[SIS_DRIVEREC_COUNT - 1].mode = 4;
+    sis_driverec[SIS_DRIVEREC_COUNT - 1].spawn_attr = 0x0A;
+    sis_region_entered(r);
+    check(n_12896 == 1, "D3 the last record is reached");
+
+    /* D4: EVERY MATCH IS TAKEN, not just the first. */
+    r = reset(3, 0x0A);
+    sis_driverec[1].status = 1;
+    sis_driverec[1].mode = 4;
+    sis_driverec[1].spawn_attr = 0x0A;
+    sis_driverec[9].status = 1;
+    sis_driverec[9].mode = 4;
+    sis_driverec[9].spawn_attr = 0x0A;
+    sis_region_entered(r);
+    check(n_12896 == 2, "D4 both matching records are handed on");
+}
+
+/* E: THE SCRIPT WRITES, by flavor. */
+static void group_e_flavor(void)
+{
+    const struct sis_player_rec *r = reset(3, 0x0A);
+
+    sis_driverec[0].status = 1;
+    sis_driverec[0].mode = 4;
+    sis_driverec[0].spawn_attr = 0x0A;
+    sis_driverec[0].flavor = 0x0B;
+    sis_driverec[0].script_pc = 0xDEADu;
+    sis_region_entered(r);
+    check(sis_driverec[0].script_pc == SIS_OFF(sis_script_scr0b),
+          "E1 flavor $0B plants the $1D766 script");
+
+    r = reset(3, 0x0A);
+    sis_driverec[0].status = 1;
+    sis_driverec[0].mode = 4;
+    sis_driverec[0].spawn_attr = 0x0A;
+    sis_driverec[0].flavor = 0x0D;
+    sis_driverec[0].script_pc = 0xDEADu;
+    sis_region_entered(r);
+    check(sis_driverec[0].script_pc == SIS_OFF(sis_script_scr0d),
+          "E2 flavor $0D plants the $1D7AC script");
+
+    /* E3: ANY OTHER FLAVOR PLANTS NOTHING, and the record is still
+     * handed on. $13A40 and $13A50 are the only two tests, so a flavor
+     * of $0C leaves the cursor exactly as it was. */
+    r = reset(3, 0x0A);
+    sis_driverec[0].status = 1;
+    sis_driverec[0].mode = 4;
+    sis_driverec[0].spawn_attr = 0x0A;
+    sis_driverec[0].flavor = 0x0C;
+    sis_driverec[0].script_pc = 0xDEADu;
+    sis_region_entered(r);
+    check(sis_driverec[0].script_pc == 0xDEADu,
+          "E3 flavor $0C leaves the script cursor alone");
+    check(n_12896 == 1, "E3 and the record is handed on anyway");
+}
+
+/* F: THE TABLE INDEX, which is the finding this routine turns on.
+ *
+ * THE INDEX IS THE DRIVE RECORD'S ATTRIBUTE, NOT THE MARBLE'S. $13A60
+ * re-reads (0x1b,A3) rather than reusing the marble's byte, and the two
+ * are equal by the gate above, so the distinction is invisible in the
+ * answer and visible only in which byte a port reads. These cases set
+ * both and check the long that came out.
+ *
+ * EVERY VALUE HERE LANDS BELOW ATARI'S TABLE. That is the point: attr
+ * $0A yields $2E9A0002, which is a module tag read as a long, and the
+ * low byte $158AC ends up using is $02. */
+static void group_f_table(void)
+{
+    const struct sis_player_rec *r = reset(3, 0x0A);
+
+    sis_driverec[0].status = 1;
+    sis_driverec[0].mode = 4;
+    sis_driverec[0].spawn_attr = 0x0A;
+    sis_region_entered(r);
+    check(n_158ac == 1, "F1 the walk's own request is the only one");
+    check(snd[0] == (int32_t)0x2E9A0002,
+          "F1 attr $0A reads the long eighty bytes below the table");
+
+    /* F2: ATTR $14 READS sis_respawntab's FIRST POINTER, which is level
+     * 0's point list, as a long. $1F1D8 is written here as a literal and
+     * not as SIS_OFF(sis_respawntab[0]) on purpose: that array holds
+     * pointers into transcribed C arrays on a host, not image offsets,
+     * so SIS_OFF of one is not the cartridge address at all. What ties
+     * this literal to the real table is emit_sndcue, which reads all six
+     * pointers out of the image a second time and compares.
+     *
+     * THE SECOND REQUEST AND NOT THE FIRST: attr $14 fires the level-3
+     * cue on the way past, so snd[0] is $0F. */
+    r = reset(3, 0x14);
+    sis_driverec[0].status = 1;
+    sis_driverec[0].mode = 4;
+    sis_driverec[0].spawn_attr = 0x14;
+    sis_region_entered(r);
+    check(snd[0] == 0x0F, "F2 attr $14 still fires its cue first");
+    check(snd[1] == (int32_t)0x0001F1D8,
+          "F2 and then reads sis_respawntab[0] as its sound id");
+
+    /* F3: ATTR $1E IS WHERE ATARI'S DATA STARTS, $47. Nothing on the
+     * board reaches it, and it is here because it is the one index that
+     * proves the bias lands on the real table rather than near it. */
+    r = reset(3, 0x1E);
+    sis_driverec[0].status = 1;
+    sis_driverec[0].mode = 4;
+    sis_driverec[0].spawn_attr = 0x1E;
+    sis_region_entered(r);
+    check(snd[0] == 0x47, "F3 attr $1E reads Atari's first entry, $47");
+
+    /* F4: A NEGATIVE ATTRIBUTE STILL INDEXES, AND DOWNWARD. $13A64's
+     * ext.w is signed, so attr $80 reads 632 bytes BELOW the table and
+     * lands on the first entry of this array rather than 392 bytes above
+     * it. Reading the byte unsigned would index $100, one past the end:
+     * that is why the table is sized to the whole signed span, and under
+     * ASan such a port fails here by trapping rather than by a wrong
+     * value.
+     *
+     * AND THE INDEX ACTUALLY MOVES. attr $00 and attr $80 are eight
+     * tiles apart in the array, so a port that masked the sign away, or
+     * clamped, would make these two agree. */
+    r = reset(3, 0x80);
+    sis_driverec[0].status = 1;
+    sis_driverec[0].mode = 4;
+    sis_driverec[0].spawn_attr = 0x80;
+    sis_region_entered(r);
+    check(snd[0] == (int32_t)sis_sndcue[0],
+          "F4 attr $80 indexes the bottom of the table, not the top");
+
+    r = reset(3, 0x00);
+    sis_driverec[0].status = 1;
+    sis_driverec[0].mode = 4;
+    sis_driverec[0].spawn_attr = 0x00;
+    sis_region_entered(r);
+    check(snd[0] == (int32_t)sis_sndcue[SIS_SNDCUE_BIAS],
+          "F4 attr $00 indexes the middle, where the bias puts it");
+    check(snd[0] != (int32_t)sis_sndcue[0],
+          "F4 and the two readings are not the same entry");
+}
+
+int main(void)
+{
+    group_a_other_levels();
+    group_b_level_four();
+    group_c_level_three();
+    group_d_walk();
+    group_e_flavor();
+    group_f_table();
+
+    if (fails != 0) {
+        printf("test_region: %d failure(s)\n", fails);
+        return 1;
+    }
+    printf("test_region: ok\n");
+    return 0;
+}

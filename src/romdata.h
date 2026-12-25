@@ -35,6 +35,32 @@
 extern const struct sis_respawn_pt *const
     sis_respawntab[SIS_RESPAWN_LEVELS];
 
+/* $13966'S SPAWN-CUE SOUNDS, and the reason it is declared here rather
+ * than by the map: its bytes are not its own. The routine computes
+ * $1EF42 + (spawn_attr - $1E) * 4 and reads a long there, and every
+ * spawn_attr the board reaches is well under $1E, so the read lands
+ * BELOW Atari's table - on the module tags, on sis_respawntab above, or
+ * on sis_ringoffs. A map cell would have to claim bytes two other cells
+ * already own.
+ *
+ * INDEXED BY (int8_t)spawn_attr + $80, the ROM's arithmetic with the
+ * bias folded in. $13A64 sign-extends, so the index runs from attr $80
+ * reading 632 bytes below Atari's table to attr $7F reading 388 above
+ * it; 256 entries from $1ECCA span exactly that and no index leaves the
+ * array. The emitter checks the bias against the ROM's formula at both
+ * ends of the byte, and the generated file asserts the base against
+ * SIS_RESPAWNTAB_ADDR and SIS_RINGOFFS_ADDR.
+ *
+ * A TOTAL TABLE BECAUSE A PARTIAL ONE WOULD DIVERGE SILENTLY. Nothing
+ * compares $FE0000, where the sound id ends up, so a wrong entry is
+ * invisible to every gate; sizing the table to the attrs seen so far
+ * would turn the rest into exactly that kind of quiet wrong answer. */
+#define SIS_SNDCUE_LEN 0x100
+#define SIS_SNDCUE_BIAS 0x80
+#define SIS_SNDCUE_ATARI_FIRST 0x9E
+
+extern const uint32_t sis_sndcue[SIS_SNDCUE_LEN];
+
 /* THE HEIGHT WALKER'S SHAPED TABLES. The other two, sis_pf_rowbase and
  * sis_cornerbias, are flat and the map declares them: their bounds are
  * element counts it already holds. These three carry a shape instead.

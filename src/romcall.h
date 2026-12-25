@@ -34,6 +34,7 @@
 
 #include "players.h"
 #include "display_mob.h" /* struct sis_mob, for $1A80A's record pointer */
+#include "mobrec.h"      /* struct sis_drive_rec, for $12896's */
 
 #ifdef __m68k__
 
@@ -94,11 +95,6 @@ static inline void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
  * $13966 IS THE REQUESTER and is called last, after everything this
  * routine sets. It reads sis_level and gates on 4, so it is a
  * level-dependent tail rather than part of the placement. */
-static inline void sis_rom_13966(struct sis_player_rec *rec)
-{
-    SIS_ROM_FN(0x13966u, void (*)(struct sis_player_rec *))(rec);
-}
-
 /* $158AC, the gated sound request. A LONG IS PUSHED, not a byte: every
  * call site spells it `pea (0xNN).l`, and the routine's own read is
  * `move.b (0x7,SP)` off that long, so the argument is int32_t here and
@@ -107,6 +103,33 @@ static inline void sis_rom_13966(struct sis_player_rec *rec)
 static inline void sis_rom_158ac(int32_t sound)
 {
     SIS_ROM_FN(0x158ACu, void (*)(int32_t))(sound);
+}
+
+/* $186AC, which $13966 calls once on level 3 before walking the drive
+ * records. NO ARGUMENTS: $13A16 is a bare `jsr` with nothing pushed and
+ * nothing popped after it. It both reads and writes sis_board_go, which
+ * the map already records as a latch that routine owns, so its effect is
+ * global rather than through a parameter. */
+static inline void sis_rom_186ac(void)
+{
+    SIS_ROM_FN(0x186ACu, void (*)(void))();
+}
+
+/* $12896, THE SCRIPT INTERPRETER, and not merely "the call at the foot of
+ * $13966's walk", which was all that was known when this was written. It
+ * spans $12896-$12D45, 1162 bytes, and a write-watch on record 0's
+ * script_pc at $400AD2 catches it walking that cursor two bytes at a
+ * time from $128A4 and branching to it from $12900, $12914, $1293C,
+ * $12ABA, $12B9E, $12C22 and $12C98: an opcode dispatcher over the
+ * scripts in scriptdata.h. $13966 plants a cursor and then calls this to
+ * run it, which is why the two always appear together.
+ *
+ * ONE ARGUMENT, the drive record itself: $13A7C pushes A3, the cursor the
+ * walk is holding, and $13A84 pops eight bytes for this and the sound
+ * push together. Nothing is returned. */
+static inline void sis_rom_12896(struct sis_drive_rec *rec)
+{
+    SIS_ROM_FN(0x12896u, void (*)(struct sis_drive_rec *))(rec);
 }
 
 
@@ -122,8 +145,9 @@ static inline void sis_rom_158ac(int32_t sound)
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
 void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
-void sis_rom_13966(struct sis_player_rec *rec);
 void sis_rom_158ac(int32_t sound);
+void sis_rom_186ac(void);
+void sis_rom_12896(struct sis_drive_rec *rec);
 
 #endif /* __m68k__ */
 

@@ -704,6 +704,42 @@ CELLS = [
         "decompiler output by a text scan.",
     ),
     (
+        "sis_snd_delay",
+        0x400768,
+        2,
+        RAM,
+        "A FRAME COUNTDOWN THAT FIRES ONE SOUND. $117B2's attract loop "
+        "holds the whole mechanism: `if (timer >= 0) { if (--timer < 0) "
+        "{ sound($13); flags |= 4; } }`, so it ticks once a frame, fires "
+        "as it crosses BELOW zero and then stays negative, which is what "
+        "makes it one-shot without a separate armed bit.\n"
+        "SIGNED, AND THE SIGN IS THE STATE. $1181E tests it against -1 "
+        "with a signed compare before decrementing, so -1 means spent "
+        "and any value from 0 up means counting. A port reading it "
+        "unsigned would fire on the wrap at $FFFF instead of never.\n"
+        "A WORD, because $13A0C arms it with `move.w #$3C` - sixty "
+        "frames, a second - and $11338 and $105AA write it the same "
+        "width. $13966 is the only routine that arms it; $10504 clears "
+        "it at startup.",
+    ),
+    (
+        "sis_snd_once",
+        0x40076A,
+        1,
+        RAM,
+        "THE ONE-SHOT SOUND FLAGS: which cues have already been asked "
+        "for, so that a level does not ask twice. Three bits are "
+        "reached. $13966 tests bit 0 with `btst.b #0` and sets it with "
+        "`ori.b #1` around its first sound, and bit 1 around its "
+        "second; $11834 sets bit 2 when sis_snd_delay above expires. "
+        "Every use is a byte: btst.b, ori.b, and $105B2's clear.\n"
+        "THE BITS ARE PER LEVEL, NOT PER SOUND. $13966 uses bit 0 for "
+        "sound $15 on level 4 and for sound $0F on level 3, and bit 1 "
+        "for $16 and $12 the same way, so the same bit guards a "
+        "different cue depending on the level word. That is why it is "
+        "one byte of flags and not one per sound id.",
+    ),
+    (
         "sis_rlinks",
         0x40076E,
         0x202,
@@ -3147,6 +3183,7 @@ CELL_VARS = {
     # with the same body, reading pos_x, pos_y and status off each, so
     # binding these two is what lets the port spell the second and third
     # loops with the record type rather than a stride.
+    "sis_driverec": ("arr", "struct sis_drive_rec", "SIS_DRIVEREC_COUNT"),
     "sis_marbrec": ("arr", "struct sis_marble_rec", "SIS_MARBREC_COUNT"),
     "sis_actorrec": ("arr", "struct sis_actor_rec", "SIS_ACTORREC_COUNT"),
     # TAGLESS AND TABLELESS, like sis_driverec: the object list is not a
@@ -3154,6 +3191,12 @@ CELL_VARS = {
     # handles TO the kinds. The count macro comes from its RECORDS row,
     # so the extern's bound and that row's 31 are one fact.
     "sis_olist": ("arr", "struct sis_mob", "SIS_OLIST_COUNT"),
+    # SIGNED, and $1181E is the whole reason: it compares the cell
+    # against -1 with a signed branch before decrementing, so the spent
+    # state is a negative value rather than a wrap. Read unsigned, the
+    # countdown would fire at $FFFF and never at -1.
+    "sis_snd_delay": ("i16",),
+    "sis_snd_once": ("u8",),
     "sis_nslots": ("u16",),
     "sis_level": ("u16",),
     "sis_tile_x": ("u16",),
@@ -3354,7 +3397,9 @@ def emit_cell_vars(lines):
 # tower this replaces declared twenty-two, seventeen of which no live
 # code mentioned, and six hundred lines of field names with no reader
 # read as a finished map rather than an unfinished one.
-LIVE_RECORD_STRUCTS = frozenset({"sis_player_rec", "sis_marble_rec", "sis_actor_rec"})
+LIVE_RECORD_STRUCTS = frozenset(
+    {"sis_player_rec", "sis_marble_rec", "sis_actor_rec", "sis_drive_rec"}
+)
 
 # EMPTY, AND THE SEVEN THAT WERE HERE ARE GONE WITH THEIR TARGETS. Each
 # bridged a count this table generates to a hand-written #define of the

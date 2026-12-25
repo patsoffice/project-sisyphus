@@ -141,19 +141,31 @@ let rows = [
         // measurement of it rather than of a prologue - the whole body
         // runs whatever the machine holds.
         //
-        // ITS TWO ROM CALLS RUN IN BOTH LEGS. $262B2 and $13966 are
-        // Atari's in the substituted image too, so what this compares is
-        // our forty-two instructions against Atari's, plus the same two
-        // subroutines on each side.
+        // ITS TWO ROM CALLS USED TO RUN IN BOTH LEGS AND NEITHER DOES
+        // NOW. $262B2 became sis_rfind and $13966 became sis_region_entered, so
+        // the background this row measures against is no longer the same
+        // on both sides: what it compares is our forty-two instructions
+        // plus our two subroutines against Atari's forty-two plus
+        // Atari's. THAT IS WHY THE FIGURE BELOW MOVED, and why a row like
+        // this has to be re-read every time a callee is substituted
+        // rather than trusted because it is still green.
         //
-        // 0.95x, ROM 39,615 AGAINST 37,689, AND READ IT AS A WHOLE-CALL
+        // 0.86x, ROM 39,615 AGAINST 34,307, AND READ IT AS A WHOLE-CALL
         // FIGURE. Forty-two instructions cannot account for 39,615
-        // cycles: almost all of it is the seven callees, two of them
-        // Atari's on both sides and four of them already ours. So this
-        // row's job is to catch a REGRESSION in the placement itself
-        // against a large fixed background, not to report the body's own
-        // ratio. A rewrite of these forty-two instructions that doubled
-        // their cost would move this figure by about a percent.
+        // cycles: almost all of it is the seven callees, now all seven of
+        // them ours. So this row's job is to catch a REGRESSION in the
+        // placement itself against a large background, not to report the
+        // body's own ratio. A rewrite of these forty-two instructions
+        // that doubled their cost would move this figure by about a
+        // percent.
+        //
+        // IT READ 0.95x AGAINST 37,689 WHILE TWO CALLEES WERE STILL
+        // ATARI'S, so the 3,382 cycles between then and now are $262B2's
+        // and $13966's and not this body's at all. PLANTED WITH THE LEVEL
+        // WORD AT 0, where $13966 returns after two compares in both
+        // legs: that routine's own levels contribute nothing here, which
+        // is why its substitution moved this row by less than $262B2's
+        // did.
         "name": "2591A", "at": 0x2591A, "shim": "rom3_2591a",
         "from": 370, "args": [0x400018],
     },

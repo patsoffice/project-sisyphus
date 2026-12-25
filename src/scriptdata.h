@@ -330,20 +330,10 @@ extern const uint16_t *const sis_script_plant; /* $1D854, sis_plantrec */
  *
  * +$8 IS A ROM ADDRESS and nothing more is claimed: $21A6A's is
  * $2993C. What lives there is not established either. */
-struct sis_frame {
-    uint8_t unk_0;          /* +$0  read signed by the ROM, unread here */
-    uint8_t unk_1;          /* +$1 */
-    uint8_t unk_2;          /* +$2 */
-    uint8_t unk_3;          /* +$3 */
-    int8_t box_x;           /* +$4  box origin, record-relative */
-    int8_t box_y;           /* +$5 */
-    int8_t box_w;           /* +$6  box size */
-    int8_t box_h;           /* +$7 */
-    uint8_t data[4];        /* +$8  a ROM address */
-};
-
-SIS_CT_ASSERT(offsetof(struct sis_frame, box_x) == 0x04);
-SIS_CT_ASSERT(sizeof(struct sis_frame) == 0x0C);
+/* struct sis_frame IS mobrec.h's, and used to be declared here too.
+ * See the note above it there: the two disagreed on the extent and
+ * named the same four bytes differently, and nothing included both
+ * until $13966. */
 
 /* ---- the spawn list, which is ROM data and not RAM ----
  *

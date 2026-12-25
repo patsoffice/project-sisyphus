@@ -88,8 +88,19 @@ struct sis_player_rec {
      * its loop counter here. Not a global object id. */
     uint8_t index;           /* +$19 */
     uint8_t mode;            /* +$1A  drives the dispatch */
-    /* +$1B is copied from spawn element byte 6, so it is a per-spawn
-     * attribute out of level data rather than a type the code assigns. */
+    /* +$1B IS THE REGION THE MARBLE IS IN, AND THE NAME IS ITS
+     * INITIALIZER. It is copied from spawn element byte 6 when the marble
+     * is placed, which is what this comment used to claim was the whole
+     * story: "a per-spawn attribute out of level data rather than a type
+     * the code assigns". $1365C disproves both halves. That routine
+     * recomputes this byte from the per-level boundary table at $1EB16
+     * every time the marble's tile changes, writes it at $1378C or
+     * $13796, and then calls $13966 only if the value is new. So the code
+     * assigns it constantly and the spawn point supplies only the first
+     * one.
+     *
+     * RENAMING IT TO region IS ITS OWN COMMIT, since the name reaches 79
+     * sites across fifteen files including two generators. */
     uint8_t spawn_attr;      /* +$1B */
     /* THE SHADOW FLAG. $12820 clears it before the window is even
      * read and $1283A sets it to 1 for a slot inside, so a slot that

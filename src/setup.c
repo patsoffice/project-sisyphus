@@ -43,6 +43,7 @@
 #include <stdint.h>
 
 #include "setup.h"
+#include "region.h"
 
 /* level.h for the header this reads the start positions out of: the
  * map declares sis_lvlrec as a pointer to it, which needs only the tag,
@@ -292,7 +293,7 @@ void sis_rfind(const struct sis_player_rec *rec)
  *   ...the clears...
  *   sis_rose_seed   the surface frame, from scratch
  *   sis_screen_track the scroll, from the new position
- *   sis_rom_13966   the requester, last
+ *   sis_region_entered  the region event, last
  *
  * Moving the tile invalidation after the query, or the position stores
  * after either, changes what sis_ground answers. The clears in the middle
@@ -342,7 +343,7 @@ void sis_rsetup(struct sis_player_rec *rec)
 
     sis_rose_seed(rec);
     sis_screen_track(rec, 0);
-    sis_rom_13966(rec);
+    sis_region_entered(rec);
 }
 
 /* $25BAE, tagged for tools/audit.py (FUN_00025bae).

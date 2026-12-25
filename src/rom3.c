@@ -31,6 +31,7 @@
 
 #include "heightfield.h"
 #include "proximity.h"
+#include "region.h"
 #include "setup.h"
 #include "sight.h"
 #include "display_mob.h"
@@ -161,6 +162,17 @@ __attribute__((section(".rom3_shim"))) void
 rom3_1bb28(const struct sis_enemy_rec *enemy)
 {
     sis_publish_enemy(enemy);
+}
+
+/* $13966: one record pointer at $14(SP), nothing returned. TWO call
+ * sites, $1365C and $25968, and only the second is ours, so this entry
+ * carries Atari's own caller. */
+void rom3_13966(const struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_13966(const struct sis_player_rec *rec)
+{
+    sis_region_entered(rec);
 }
 
 /* $17CB8: a record pointer and three more longs, answering which array

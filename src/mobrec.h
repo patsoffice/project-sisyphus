@@ -41,17 +41,36 @@
  * pair is an offset while the second is an extent: $1B23C adds +4 and
  * +5 to the position and the tail adds +6 and +7 to the result.
  *
- * ONLY THE FOUR ARE DECLARED. Bytes 0 to 3 are read by nothing $1B12A
- * reaches, so they are reserved rather than guessed at. */
+ * ONLY THE FOUR ARE NAMED. Bytes 0 to 3 are read by nothing $1B12A
+ * reaches, so they are reserved rather than guessed at.
+ *
+ * THERE WERE TWO OF THIS STRUCT UNTIL $13966 NEEDED BOTH HEADERS.
+ * scriptdata.h declared its own, $0C long against the 8 here, naming the
+ * same four bytes box_x, box_y, box_w and box_h - the same reading, an
+ * offset pair and an extent pair, under other names - and asserting a
+ * size this one did not have. Nothing read those names, so this is the
+ * copy that survived; what it gained from the other is the +$08 field
+ * and the real $0C extent. The collision was invisible while no
+ * translation unit included both.
+ *
+ * +$08 IS A ROM ADDRESS and nothing more is claimed about it. */
 struct sis_frame {
-    uint8_t res_00[4];       /* +$00..$03  not reached from here */
+    uint8_t res_00[4];       /* +$00..$03  read signed by the ROM, unread here */
     int8_t off_x;            /* +$04 */
     int8_t off_y;            /* +$05 */
     int8_t ext_x;            /* +$06 */
     int8_t ext_y;            /* +$07 */
+    uint8_t data[4];         /* +$08  a ROM address; $21A6A's is $2993C */
 } SIS_BE_STRUCT;
 
+/* $0C AND NOT 8, which is what the deleted copy in scriptdata.h knew and
+ * this one did not. tools/memmap.py excuses sis_frame from a row of its
+ * own only while some header asserts a size for it, so this assert is
+ * what that excuse stands on: removing it fails the map rather than
+ * quietly leaving the type unchecked. */
+SIS_CT_ASSERT(sizeof(struct sis_frame) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_frame, off_x) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_frame, data) == 0x08);
 SIS_CT_ASSERT(offsetof(struct sis_frame, ext_y) == 0x07);
 
 /* A FRAME CURSOR IS A POINTER TO A POINTER, and every arm that has one
@@ -109,7 +128,33 @@ struct sis_drive_rec {
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
-    uint8_t res_18[0x26];    /* +$18..$3D */
+    uint8_t status;          /* +$18 */
+    uint8_t res_19;          /* +$19 */
+    uint8_t mode;            /* +$1A */
+    /* THE SPAWN ATTRIBUTE, AND IT PAIRS WITH THE PLAYER'S. $13A3A
+     * compares this byte against sis_player_rec's spawn_attr at the same
+     * +$1B, which is how a drive record is matched to the marble that
+     * woke it. $13A60 then reads it AGAIN as the sound table's index,
+     * signed: see sis_sndcue in romdata.h for what that index reaches. */
+    uint8_t spawn_attr;      /* +$1B */
+    uint8_t res_1C[3];       /* +$1C..$1E */
+    /* THE FLAVOR, the byte that picks a script. $13A40 and $13A50 test
+     * it against $0B and $0D and write script_pc below from it, which is
+     * where sis_script_scr0b and sis_script_scr0d get their names. */
+    uint8_t flavor;          /* +$1F */
+    uint8_t res_20[0x16];    /* +$20..$35 */
+    /* THE SCRIPT CURSOR, a ROM pointer and not the frame cursor at +$3E:
+     * $13A48 and $13A58 store a script address here with `move.l`, while
+     * anim below holds a frame POINTER TABLE. Two pointers, eight bytes
+     * apart, reached by different readers. */
+    /* +$36 CONFIRMED ON THE BOARD AND NOT ONLY FROM $13966. A write-watch
+     * on record 0's copy at $400AD2 across the playthrough shows $13180
+     * storing $0001DE9E there and $128A4 walking the low word upward two
+     * at a time, which is an interpreter advancing a cursor through
+     * words. $13966's own two stores are a different planter and fire in
+     * none of those 9,000 frames. */
+    sis_ptr script_pc SIS_BE; /* +$36  const uint16_t * */
+    uint8_t res_3A[4];       /* +$3A..$3D */
     sis_ptr anim SIS_BE;     /* +$3E  struct sis_frame ** */
     uint8_t res_42[0x14];    /* +$42..$55 */
 } SIS_BE_STRUCT;
@@ -117,6 +162,16 @@ struct sis_drive_rec {
 SIS_CT_ASSERT(sizeof(struct sis_drive_rec) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim) == 0x3E);
+/* EACH OF THE FIVE, because they were split out of one reserved run and
+ * a miscounted filler moves the ones after it while leaving the ones
+ * before correct. script_pc is the one to watch: it sits eight bytes
+ * before anim, and an res_20 of $15 or $17 would put it where nothing
+ * else asserts. */
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, status) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, mode) == 0x1A);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, spawn_attr) == 0x1B);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_pc) == 0x36);
 
 /* Type $04: the four marble munchers, $401302 on a $60 stride. */
 struct sis_actor_rec {
