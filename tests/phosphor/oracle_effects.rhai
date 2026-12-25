@@ -2270,6 +2270,25 @@ let rows = [
         // rather than both landing on whatever call comes first.
         "density": "the only sub-op 9 call any recording reaches",
     },
+    #{
+        // $14966 ON THE WINDOW THAT CAUGHT THE FIELD BUG, and it had no
+        // board oracle at all until then. One call, so the record it
+        // gets is whichever the recording's own call passed, and the
+        // records differ from probe to probe.
+        //
+        // TEETH, AND NOT STAGED ONES: before $264AA was fixed to read
+        // the record's screen pair rather than its sight buffer, this
+        // read `$40098b: rom=1 our=0` on all 40 probes - the low byte of
+        // sis_probebias - and the sight triples on the later ones.
+        "name": "14966",
+        "at": 0x14966,
+        "port": "sis_actor_tick",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 2200,
+        "probes": 40,
+        "density": "19 of 74 calls write nothing; 15 crossed a frame",
+    },
 ];
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was

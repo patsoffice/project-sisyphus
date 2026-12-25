@@ -455,7 +455,11 @@ struct sis_bird_rec {
     uint8_t mode;            /* +$1A */
     uint8_t unk_1b;          /* +$1B  $19B3A clears it on a spawn */
     sis_ptr anim SIS_BE;     /* +$1C  $19B44 writes $224CA here */
-    uint8_t res_20[4];       /* +$20..$23 */
+    /* +$20, THE PROJECTED SCREEN POSITION, as in the actor record at
+     * +$28: $199D6 writes the column and the row as two words and
+     * $26600 reads the pair back with one `lea $20(a1),a0`. It was
+     * res_20 while nothing here read it. */
+    union sis_screenpos screen; /* +$20 */
     uint8_t unk_24;          /* +$24  $19B36 clears it on a spawn */
     uint8_t unk_25;          /* +$25  $19B3E writes 8 on a spawn */
     /* +$26, AND ONLY THREE. $264E8 points the cursor here for every

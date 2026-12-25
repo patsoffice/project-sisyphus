@@ -31,7 +31,12 @@
  * the frame as a local truncates and the port reads somewhere else
  * entirely. The two offsets below are this fixture's own choice and mean
  * nothing on the board. */
-#define IMAGE_LEN 0x600
+/* $800 AND NOT $600: the bitmaps end at $5B8 and the groups that reach
+ * the walk start their scan from the projected row, which for P5 is
+ * about 600 bytes into a 30-byte column. The slack is where that scan
+ * lands, and the sentinel stage_level puts at the end is what stops it.
+ * Nothing here reads the gap, so growing it costs a zeroed memset. */
+#define IMAGE_LEN 0x800
 #define SLOT_AT 0x100  /* holds a long pointing at FRAME_AT */
 #define FRAME_AT 0x200
 static uint8_t image[IMAGE_LEN];
@@ -99,6 +104,14 @@ static void stage_level(uint16_t level)
     for (c = 0; c < 36; c++) {
         image[BITS_AT + c * COL_BYTES + COL_BYTES - 1] = 0x80u;
     }
+    /* AND ONE AT THE VERY END, for a group whose projection lands a long
+     * way past the playfield. P5's axes are near $7FFF on purpose, which
+     * puts its row near 8000 and starts the scan 997 bytes into a
+     * 30-byte column, so the floor bits above are all behind it. The
+     * scan became reachable from those groups when $264AA stopped
+     * reading the sight buffer for its column and started reading the
+     * projection, which is what the record there actually holds. */
+    image[IMAGE_LEN - 1] = 0x80u;
     sis_lvlrec = &header;
     sis_level = level;
     sis_h97e = 0;
@@ -118,6 +131,11 @@ static void set_row(int c, int row)
 /* Every triple of every buffer, filled with a pattern no clear produces,
  * so a word that reads back as $5A5A was not written. */
 #define FILL 0x5A5Au
+
+/* A SCREEN COLUMN FAR ENOUGH LEFT THAT THE WALK IS EMPTY: -$18 is -3
+ * columns after the shift, the low clamp takes those three off a span of
+ * three, and the loop's test fails before its first pass. */
+#define OFF_LEFT ((int16_t)-0x18)
 
 static void fill(struct sis_sight_tri *t, int n)
 {
@@ -175,6 +193,17 @@ int main(void)
         wr_be32(&image[SLOT_AT], FRAME_AT);
         a->anim = SLOT_AT;
         fill(a->sight, 5);
+        /* THE COLUMN HAS TO BE OFF THE LEFT for a prologue-only group.
+         * The low clamp moves it to zero and takes the same count off
+         * the span, which leaves nothing to walk, so the cursor stays
+         * where the clear left it. OFF THE RIGHT WOULD NOT DO: that end
+         * clamps the span and NOT the column, so the pointer below the
+         * loop is still formed from a column past the table.
+         *
+         * This used to arrive as FILL through sight[0], while the port
+         * read the wrong field, so the group kept working by accident
+         * and said nothing about which field that was. */
+        a->screen.w.col = OFF_LEFT;
 
         sis_sight((struct sis_mob_head *)a, 2);
         assert(sis_sightcur == (uint16_t *)(void *)&a->sight[0]);
@@ -186,6 +215,7 @@ int main(void)
         stage_level(1);
         memset(sis_birdrec, 0, sizeof(sis_birdrec));
         fill(g->sight, 3);
+        g->screen.w.col = OFF_LEFT;
 
         sis_sight((struct sis_mob_head *)g, 3);
         assert(sis_sightcur == (uint16_t *)(void *)&g->sight[0]);
@@ -232,6 +262,7 @@ int main(void)
         stage_level(1);
         memset(sis_birdrec, 0, sizeof(sis_birdrec));
         fill(g->sight, 3);
+        g->screen.w.col = OFF_LEFT;
         memset(sis_birdrec[4].res_00, 0x5A, sizeof(sis_birdrec[4].res_00));
 
         sis_sight((struct sis_mob_head *)g, 3);
@@ -623,22 +654,27 @@ int main(void)
         assert(a->screen.w.col == col0);  /* P4 and leaves the column alone */
     }
     {
-        /* P5: THE MEAN IS TAKEN AS A LONG. Two axes near $7FFF sum past
-         * a word; the ROM sign-extends both before adding, so the mean
-         * is 32000-ish and the row is a long way negative. Added as
-         * words the sum wraps to about -$1000 and the mean comes out
-         * NEGATIVE, which makes the row positive instead. The sign of
-         * the answer is the discriminator, so this cannot pass by
-         * accident. */
+        /* P5: THE MEAN IS TAKEN AS A LONG. Two axes whose sum passes a
+         * word; the ROM sign-extends both before adding, so the mean is
+         * 20000 and the row is a long way negative. Added as words the
+         * sum wraps to -25536 and the mean comes out NEGATIVE, which
+         * makes the row positive instead. The sign of the answer is the
+         * discriminator, so this cannot pass by accident.
+         *
+         * 20000 AND NOT 32000, which this used while the builder it ends
+         * in did nothing here. Now that $264AA reads the projection, the
+         * axes decide where its bitmap scan starts: 32000 puts that 997
+         * bytes into a 30-byte column, which is past this fixture's
+         * image, and 20000 keeps it inside while the sum still wraps. */
         struct sis_actor_rec *a = &sis_actorrec[1];
 
         stage_level(SIGHT_EMPTY_LEVEL);
         memset(a, 0, sizeof *a);
-        a->pos_x.w.whole = 32000;
-        a->pos_y.w.whole = 32000;
+        a->pos_x.w.whole = 20000;
+        a->pos_y.w.whole = 20000;
         sis_h97e = 0;
         sis_actor_sight(a);
-        assert(a->screen.w.row == (int16_t)(0x54 - 32000));  /* P5 the mean is summed as a long */
+        assert(a->screen.w.row == (int16_t)(0x54 - 20000));  /* P5 the mean is summed as a long */
     }
 
 

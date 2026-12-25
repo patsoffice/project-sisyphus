@@ -158,20 +158,29 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
 
         span = ((int8_t)f->res_00[2] > 2) ? 5 : 3;
         ybound = (int16_t)((int16_t)(int8_t)f->res_00[3] << 3);
+        /* THE PAIR IS THE RECORD'S SCREEN POSITION, +$28 and +$2A, which
+         * $265C4 reaches with one `lea $28(a4),a0` and then walks with a
+         * post-increment. READING sight[0] INSTEAD IS FOUR BYTES OFF and
+         * is what this port did until the $1493C row caught it: the
+         * triples begin where the pair ends, so the wrong read lands on
+         * the buffer this routine is about to fill and the column comes
+         * out of last frame's shape word. */
         col = (int16_t)((int16_t)(int8_t)f->res_00[0]
-                        + (int16_t)a->sight[0].first);
+                        + (int16_t)a->screen.w.col);
         /* $265E2 WRITES A BYTE INTO THE LOW HALF OF A WORD SLOT and then
          * sign-extends THAT BYTE, discarding whatever the high half
          * held, so this is one signed byte and not a word. */
         ylow = (int16_t)((int16_t)(int8_t)f->res_00[1]
-                         + (int16_t)a->sight[0].unk_02);
+                         + (int16_t)a->screen.w.row);
     } else {
         const struct sis_bird_rec *g = (const struct sis_bird_rec *)rec;
 
         span = 3;
         ybound = 0x10;
-        col = (int16_t)(g->sight[0].first + 3);
-        ylow = (int16_t)(g->sight[0].unk_02 - 8);
+        /* THE SAME PAIR, SIX BYTES EARLIER in this record: $26600 is
+         * `lea $20(a1),a0`, and $199D6 is what writes it. */
+        col = (int16_t)(g->screen.w.col + 3);
+        ylow = (int16_t)(g->screen.w.row - 8);
     }
 
     ybound = (int16_t)(ybound + ylow);
