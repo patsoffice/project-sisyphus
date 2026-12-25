@@ -2195,15 +2195,26 @@ let rows = [
         //
         // Left at 40 probes: the window supplies far fewer, and the row
         // only fails on none at all.
+        // THE ROW IS OLDER THAN THE READING. It was written when the
+        // routine was taken for a capture, which is where `sis_snatch`
+        // came from; docs/record-format.md settles it the other way, so
+        // the port is named for the squash and the row follows it. The
+        // window and the two watches above are unaffected: they found
+        // the frames a creature's mode goes to 2, whatever the event is
+        // called.
         "name": "1924E",
         "at": 0x1924E,
-        "port": "sis_snatch",
+        "port": "sis_t789_squash",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9630,
         "probes": 40,
-        "density": "captures at 9634, 9732 and 9842; every other call" +
-                   " returns on the gate and writes nothing",
+        // MEASURED WHEN THE PORT LANDED: 5 probes write and 1,292 calls
+        // in the same window write nothing, which is the gate doing its
+        // job rather than a thin window. TEETH: paying two seconds of
+        // clock instead of three fails all 5 at 1 byte.
+        "density": "5 probes from 9630, against 1292 calls that return" +
+                   " on the gate and write nothing",
     },
     #{
         // $14E92, the caught-by-enemy scan. One player record, and a

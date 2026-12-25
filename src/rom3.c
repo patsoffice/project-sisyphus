@@ -48,6 +48,7 @@
 #include "pace.h"
 #include "rng.h"
 #include "score.h"
+#include "squash.h"
 #include "sndcue.h"
 #include "spawnpoint.h"
 
@@ -212,6 +213,7 @@ void rom3_15884(void);
 void rom3_158ac(int32_t cue);
 void rom3_288f8(void);
 void rom3_12f44(struct sis_drive_rec *rec, int32_t op, int32_t arg);
+void rom3_1924e(struct sis_player_rec *rec);
 int16_t rom3_13a98(int32_t bound);
 uint32_t rom3_1599a(void);
 int32_t rom3_159d8(const uint8_t *entry);
@@ -420,6 +422,14 @@ __attribute__((section(".rom3_shim"))) void
 rom3_288f8(void)
 {
     sis_288f8();
+}
+
+/* $1924E: one player record at $4(SP). ONE call site, in $121B8, which
+ * is the marble's own update: the entry is live wherever that is. */
+__attribute__((section(".rom3_shim"))) void
+rom3_1924e(struct sis_player_rec *rec)
+{
+    sis_t789_squash(rec);
 }
 
 /* $12F44: a drive record at $4(SP), then the sub-op and its long. SIX

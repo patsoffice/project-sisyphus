@@ -3366,6 +3366,11 @@ CELL_VARS = {
     "sis_acidrec": ("arr", "struct sis_acid_rec", "SIS_ACIDREC_COUNT"),
     # $186AC fills all 36 and clears all 36, reaching five fields.
     "sis_enemyrec": ("arr", "struct sis_enemy_rec", "SIS_ENEMYREC_COUNT"),
+    # $1924E walks all nine looking for one to squash, reaching +$18,
+    # +$1A, +$25, both position words, both velocity longs and +$1C.
+    # Nine records of one struct and three kinds, which the struct's
+    # own `kind` field is what distinguishes.
+    "sis_t789rec": ("arr", "struct sis_t789_rec", "SIS_T789REC_COUNT"),
     # $14966 saves both position longs here before a provisional move
     # and reads them back when the arc changed, with move.l either way.
     "sis_save_x": ("u32",),
@@ -3638,6 +3643,9 @@ LIVE_RECORD_STRUCTS = frozenset(
         # not before, per the note above.
         "sis_acid_rec",
         "sis_enemy_rec",
+        # $1924E is the routine that read it, and it reads nine records
+        # of three kinds through the one struct. Added with that port.
+        "sis_t789_rec",
     }
 )
 

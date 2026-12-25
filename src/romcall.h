@@ -138,6 +138,16 @@ static inline void sis_rom_26f3e(void)
     SIS_ROM_FN(0x26F3Eu, void (*)(void))();
 }
 
+/* $194BA. One t789 record, pushed bare at $192F0. The squash's fold:
+ * $1924E stops a creature and then hands it here, and where the record's
+ * own splat frame comes from depends on its kind, which this does not
+ * read. 132 bytes, three call sites. */
+struct sis_t789_rec;
+static inline void sis_rom_194ba(struct sis_t789_rec *rec)
+{
+    SIS_ROM_FN(0x194BAu, void (*)(struct sis_t789_rec *))(rec);
+}
+
 /* $15148. One actor record. $14966 calls it from three places, and
  * which of the three it was is not visible to it: all three are a bare
  * `jsr` with the record pushed. */
@@ -196,6 +206,8 @@ void sis_rom_28e3c(int32_t value, int32_t flags, int32_t col, int32_t row,
 struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);
+struct sis_t789_rec;
+void sis_rom_194ba(struct sis_t789_rec *rec);
 struct sis_player_rec;
 
 #endif /* __m68k__ */

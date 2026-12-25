@@ -362,7 +362,8 @@ endef
 # cannot reach rather than repeating what it can.
 TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy test_birds \
 	test_marble test_setup test_heightfield test_orient test_proximity \
-        test_region test_sight test_sndcue test_rng test_score test_drive
+        test_region test_sight test_sndcue test_rng test_score test_drive \
+        test_squash
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -572,6 +573,15 @@ $(BUILD)/test_rng: tests/test_rng.c src/rng.c | $(BUILD)
 # for the award tables $285B0 indexes.
 $(BUILD)/test_score: tests/test_score.c src/score.c src/romdata.c \
 	| $(BUILD) $(ROMDATA_SRC)
+	$(call hostlink)
+
+# THE SQUASH TAKES THE SCORE PAIR WITH IT, because both of its payouts
+# are ours now: stubbing sis_award and sis_score_add would leave the
+# groups asserting against the stubs, where linking them means a case
+# can read the score and the clock the squash actually paid.
+# src/romdata.c comes with them for the award tables.
+$(BUILD)/test_squash: tests/test_squash.c src/squash.c src/score.c \
+	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 # THE DRIVE RECORD'S START AND STOP needs the motion object list with
@@ -804,7 +814,8 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract
 	src/sight.c src/shadow.c src/display_mob.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c src/spawnpoint.c \
-	src/sndcue.c src/rng.c src/pace.c src/score.c src/drive.c
+	src/sndcue.c src/rng.c src/pace.c src/score.c src/drive.c \
+	src/squash.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

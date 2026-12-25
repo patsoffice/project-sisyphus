@@ -1218,7 +1218,13 @@ let rows = [
          * number that says nothing about the walk. A watch on $400033
          * for the value 1 across the recording fires at 1801, 4930,
          * 9615 and 9617; 9620 is inside the last window with the level
-         * word still 4 and all nine records live at $401890. */
+         * word still 4 and all nine records live at $401890.
+         *
+         * 3929 AGAINST 3787, WHICH IS 0.96x, measured when the port
+         * landed. The figure is the walk plus one squash plus $194BA,
+         * which is still Atari's on both sides: what our half of it
+         * replaces is nine iterations of two byte tests and two word
+         * differences. */
         "name": "1924E", "at": 0x1924E, "shim": "rom3_1924e",
         "from": 9620, "args": [0x400018],
     },
