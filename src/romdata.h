@@ -247,6 +247,24 @@ SIS_CT_ASSERT(sizeof(sis_birdsound) == SIS_BIRDSPAWN_COUNT * 4);
  * so what the port writes is the number itself. */
 #define SIS_BIRDANIM_ADDR 0x224CAu
 
+/* $224D6 AND $224E2, THE OTHER TWO SCRIPTS A BIRD RUNS, and the same
+ * kind of literal: $19C56 and $19D2A store them into +$1C the way
+ * $19B44 stores the one above. Each is two cell addresses and a
+ * terminator of all ones, so the record steps off the end of one and
+ * $19BAA chooses the next.
+ *
+ * WHAT EACH IS. $224CA is the launch, handed out once by the spawn.
+ * $224D6 is the flight, which the tick returns to EVERY time a script
+ * ends on a live record, so a bird that keeps climbing runs it over and
+ * over while the tick alternates its rate and velocity between the flap
+ * and the glide. $224E2 is the burst, the only one the tick switches to
+ * on an event rather than on a terminator: it goes in when $1CC62's
+ * ground rises above the bird, and the record is removed when it ends.
+ * It is the longest of the three, six entries against two, and holds
+ * the first four on one cell. */
+#define SIS_BIRDFLAP_ADDR 0x224D6u
+#define SIS_BIRDBURST_ADDR 0x224E2u
+
 SIS_CT_ASSERT(SIS_CORNER_DIRS == SIS_CORNERMASK_COUNT);
 
 /* THE ORIENTATION SPRITE TABLE, SHAPED FOR THE SAME REASON. $1C5C0

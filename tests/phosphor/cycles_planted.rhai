@@ -633,6 +633,23 @@ let rows = [
         "from": 2200, "args": [0x100],
     },
     #{
+        // $19BAA, the bird tick, and the row $19E42's own cannot stand
+        // in for: this one walks all ten records and calls the
+        // projection on each live one, so most of its cost is its
+        // callees' and the comparison is of the whole frame's worth of
+        // bird work. NO ARGUMENTS, which is why `args` is empty: the
+        // level word, the gate and the frame counter all come from the
+        // snapshot, and a snapshot from level 5 is what makes the walk
+        // do anything at all.
+        // 42683 against 38277, 0.89x, AND THE ROW CANNOT SAY WHOSE
+        // GAIN IT IS. Ten records' worth of projection is most of
+        // either figure and sis_bird_project was measured at 0.92x on
+        // its own row, so this one is consistent with the tick itself
+        // being a wash.
+        "name": "19BAA", "at": 0x19BAA, "shim": "rom3_19baa",
+        "from": 10783, "args": [],
+    },
+    #{
         // $1599A, the free marble record. Frame 2200 has record 0 live
         // and record 1 free, so both sides walk the whole table and
         // answer on the second entry: the costed path is the one that

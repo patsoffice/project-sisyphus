@@ -9,9 +9,11 @@
 #include <string.h>
 
 #include "birds.h"
+#include "heightfield.h"
 #include "memmap.h"
 #include "mobrec.h"
 #include "recmap.h"
+#include "rng.h"
 #include "romcall.h"
 #include "romdata.h"
 #include "sight.h"
@@ -28,8 +30,12 @@
  * writes both. That is not a weakness of the fixture: it is what lets
  * group E stage the two DIFFERENTLY and see which one the rule used.
  *
- * The image has to span $1F0BA, so it is the whole program's worth. */
-#define IMAGE_LEN 0x20000
+ * The image has to span $1F0BA and the three animation scripts at
+ * $224CA, $224D6 and $224E2, which the tick steps through and reads
+ * the terminator of, so it is the whole program's worth and then
+ * some. SHRINKING IT BACK to $20000 fails group K4 on a read past the
+ * end rather than quietly: $224D6 is outside that. */
+#define IMAGE_LEN 0x23000
 #define IMGREC_AT 0x100
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
@@ -76,6 +82,55 @@ void sis_sound_request(int32_t sound)
     last_sound = sound;
 }
 
+/* THE TICK'S FOUR OTHER CALLEES, all stubbed for the same reason the
+ * display list is: what group K is about is the state machine in
+ * $19BAA, and a real ground interpolation would need a staged terrain
+ * grid to answer anything. Stubbing sis_ground is also the only way to
+ * ASK for a burst, since the burst is a comparison against its answer.
+ *
+ * sis_rand IS STUBBED RATHER THAN LINKED, which src/rng.c's own group
+ * is the reason for: a forced sequence is what lets K7 pin the two
+ * countdowns to a known value, and tests/test_rng.c already walks the
+ * real generator. */
+static int n_remove;
+static int32_t last_remove_type;
+static int32_t last_remove_index;
+static int n_rand;
+static int32_t last_bound;
+static int16_t stub_rand;
+static int n_pub;
+static const void *last_pub;
+static int n_ground;
+static uint32_t stub_ground;
+
+void sis_mob_remove(int32_t type, int32_t index)
+{
+    n_remove++;
+    last_remove_type = type;
+    last_remove_index = index;
+}
+
+int16_t sis_rand(int32_t bound)
+{
+    n_rand++;
+    last_bound = bound;
+    return stub_rand;
+}
+
+/* cppcheck-suppress constParameterPointer */
+void sis_publish_point(const struct sis_player_rec *rec)
+{
+    n_pub++;
+    last_pub = (const void *)rec;
+}
+
+uint32_t sis_ground(int32_t rebuild)
+{
+    n_ground++;
+    (void)rebuild;
+    return stub_ground;
+}
+
 static void wr32(uint32_t at, uint32_t v)
 {
     image[at] = (uint8_t)(v >> 24);
@@ -111,6 +166,39 @@ static void reset(void)
     last_index = -1;
     last_sound = -1;
     last_19e42 = NULL;
+    n_remove = 0;
+    last_remove_type = -1;
+    last_remove_index = -1;
+    n_rand = 0;
+    last_bound = -1;
+    stub_rand = 0;
+    n_pub = 0;
+    last_pub = NULL;
+    n_ground = 0;
+    /* BELOW EVERY RECORD'S GROUND, so nothing bursts unless a group
+     * asks for it: the burst arm needs this ABOVE the record's own
+     * stored height. */
+    stub_ground = 0;
+    sis_h97e = 0;
+    sis_level = 4;
+    sis_planter_gate[0] = 0;
+    sis_ram_010 = 1;
+}
+
+/* One live record set up to tick: mode 0, a rate of 4 so the script
+ * does not step on the first call, and a ground of zero. */
+static struct sis_bird_rec *ticker(int i)
+{
+    struct sis_bird_rec *rec = &sis_birdrec[i];
+
+    rec->status = 1;
+    rec->mode = 0;
+    rec->unk_24 = 0;
+    rec->unk_25 = 4;
+    rec->vel_y.all = 0xFFFE0000u;
+    rec->ground.all = 0;
+    rec->anim = SIS_BIRDFLAP_ADDR;
+    return rec;
 }
 
 /* A live record at a tile column and row, in both copies. */
@@ -548,6 +636,293 @@ int main(void)
         rec->pos_y.w.whole = 0x34 * 8;
         sis_bird_project(rec);
         assert(n_19e42 == 1);
+    }
+
+    /* ---- K: $19BAA, the per-frame walk ---------------------------- */
+    {
+        struct sis_bird_rec *rec;
+
+        /* K1: THE LEVEL WORD HOLDS THE WHOLE TYPE. $19BB0 returns on
+         * anything but 4, so a live record on level 1 is not even
+         * counted up. Name the edit: drop the test and the counter
+         * moves. */
+        reset();
+        sis_level = 1;
+        rec = ticker(0);
+        sis_bird_tick();
+        assert(rec->unk_24 == 0);
+        assert(n_19e42 == 0);
+
+        /* K2: THE SPAWN GATE AND THE FRAME MASK ARE SEPARATE. The
+         * spawn is real code here, and what it does when it runs is
+         * place records; live_count is how this sees it. */
+        reset();
+        sis_planter_gate[0] = 0;
+        sis_ram_010 = 8;        /* a multiple of 8 */
+        sis_bird_tick();
+        assert(live_count() == 0);
+
+        reset();
+        sis_planter_gate[0] = 1;
+        sis_ram_010 = 9;        /* not a multiple of 8 */
+        sis_bird_tick();
+        assert(live_count() == 0);
+
+        reset();
+        sis_planter_gate[0] = 1;
+        sis_ram_010 = 8;
+        sis_bird_tick();
+        assert(live_count() > 0);
+
+        /* K3: THE RATE IS A COUNTDOWN TO THE NEXT SCRIPT ENTRY, and
+         * the comparison is `unk_25 <= unk_24` AFTER the increment, so
+         * a rate of 4 steps on the fourth call and not the fifth. */
+        reset();
+        rec = ticker(0);
+        sis_bird_tick();
+        assert(rec->unk_24 == 1);
+        assert(rec->anim == SIS_BIRDFLAP_ADDR);
+        sis_bird_tick();
+        sis_bird_tick();
+        assert(rec->unk_24 == 3);
+        assert(rec->anim == SIS_BIRDFLAP_ADDR);
+        sis_bird_tick();
+        assert(rec->unk_24 == 0);
+        assert(rec->anim == SIS_BIRDFLAP_ADDR + 4u);
+
+        /* K4: THE TERMINATOR SENDS A LIVE RECORD BACK TO THE FLIGHT
+         * SCRIPT. The entry the step lands on is what decides, so the
+         * cursor is parked one entry short of a staged terminator. */
+        reset();
+        rec = ticker(0);
+        rec->unk_25 = 1;
+        rec->anim = 0x22600u;
+        wr32(0x22604u, 0xFFFFFFFFu);
+        rec->unk_1b = 5;
+        sis_bird_tick();
+        assert(rec->anim == SIS_BIRDFLAP_ADDR);
+        assert(rec->mode == 0);
+        assert(rec->unk_1b == 4);   /* decremented, not switched */
+        assert(n_rand == 0);
+
+        /* K5: AND A BURSTING ONE IS REMOVED. Mode 2 at the same
+         * terminator clears the status byte and hands $18F46 the type
+         * and the record's own index, SIGN EXTENDED: reset() writes
+         * $B0 and up, so an unsigned read would pass $B3 where the
+         * ROM's `ext.w`/`ext.l` pass -$4D. */
+        reset();
+        rec = ticker(3);
+        rec->mode = 2;
+        rec->unk_25 = 1;
+        rec->anim = 0x22600u;
+        wr32(0x22604u, 0xFFFFFFFFu);
+        sis_bird_tick();
+        assert(rec->status == 0);
+        assert(n_remove == 1);
+        assert(last_remove_type == 0x0F);
+        assert(last_remove_index == (int32_t)(int8_t)(0xB0 + 3));
+        assert(last_remove_index < 0);
+
+        /* K6: THE COUNTDOWN AT ZERO SWITCHES THE FLAP. A record at the
+         * slow velocity with nothing below it goes to the fast one,
+         * with a rate of 1, and takes its new countdown from the
+         * random plus FOUR. */
+        reset();
+        rec = ticker(0);
+        rec->unk_25 = 1;
+        rec->anim = 0x22600u;
+        wr32(0x22604u, 0xFFFFFFFFu);
+        rec->unk_1b = 0;
+        stub_rand = 1;
+        sis_bird_tick();
+        assert(rec->vel_y.all == 0xFFFC0000u);
+        assert(rec->unk_25 == 1);
+        assert(n_rand == 1);
+        assert(last_bound == 2);
+        assert(rec->unk_1b == 5);
+
+        /* And the other arm, from the fast velocity: back to the slow
+         * one, a rate of 4, and the random plus ONE. The two constants
+         * are what tell the arms apart. */
+        reset();
+        rec = ticker(0);
+        rec->vel_y.all = 0xFFFC0000u;
+        rec->unk_25 = 1;
+        rec->anim = 0x22600u;
+        wr32(0x22604u, 0xFFFFFFFFu);
+        rec->unk_1b = 0;
+        stub_rand = 1;
+        sis_bird_tick();
+        assert(rec->vel_y.all == 0xFFFE0000u);
+        assert(rec->unk_25 == 4);
+        assert(rec->unk_1b == 2);
+
+        /* K7: ANOTHER LIVE RECORD BELOW HOLDS IT AT THE SLOW FLAP.
+         * Same column, smaller pos_y, and the record that would have
+         * gone fast takes the slow arm instead. */
+        reset();
+        rec = ticker(0);
+        rec->pos_x.w.whole = 0x40;
+        rec->pos_y.w.whole = 0x80;
+        rec->unk_25 = 1;
+        rec->anim = 0x22600u;
+        wr32(0x22604u, 0xFFFFFFFFu);
+        rec->unk_1b = 0;
+        sis_birdrec[5].status = 1;
+        sis_birdrec[5].pos_x.w.whole = 0x40;
+        sis_birdrec[5].pos_y.w.whole = 0x7F;
+        sis_bird_tick();
+        assert(rec->vel_y.all == 0xFFFE0000u);
+        assert(rec->unk_25 == 4);
+
+        /* A record at the same column on the other side does not
+         * count, which is what makes the test an ordering and not a
+         * column match. */
+        reset();
+        rec = ticker(0);
+        rec->pos_x.w.whole = 0x40;
+        rec->pos_y.w.whole = 0x80;
+        rec->unk_25 = 1;
+        rec->anim = 0x22600u;
+        wr32(0x22604u, 0xFFFFFFFFu);
+        rec->unk_1b = 0;
+        sis_birdrec[5].status = 1;
+        sis_birdrec[5].pos_x.w.whole = 0x40;
+        sis_birdrec[5].pos_y.w.whole = 0x81;
+        sis_bird_tick();
+        assert(rec->vel_y.all == 0xFFFC0000u);
+
+        /* Nor does one in a DIFFERENT column, however far below. */
+        reset();
+        rec = ticker(0);
+        rec->pos_x.w.whole = 0x40;
+        rec->pos_y.w.whole = 0x80;
+        rec->unk_25 = 1;
+        rec->anim = 0x22600u;
+        wr32(0x22604u, 0xFFFFFFFFu);
+        rec->unk_1b = 0;
+        sis_birdrec[5].status = 1;
+        sis_birdrec[5].pos_x.w.whole = 0x41;
+        sis_birdrec[5].pos_y.w.whole = 0x00;
+        sis_bird_tick();
+        assert(rec->vel_y.all == 0xFFFC0000u);
+
+        /* Nor does a record that is not live. Status 1 exactly, as
+         * $19C22's `cmpi.b #1` has it. */
+        reset();
+        rec = ticker(0);
+        rec->pos_x.w.whole = 0x40;
+        rec->pos_y.w.whole = 0x80;
+        rec->unk_25 = 1;
+        rec->anim = 0x22600u;
+        wr32(0x22604u, 0xFFFFFFFFu);
+        rec->unk_1b = 0;
+        sis_birdrec[5].status = 2;
+        sis_birdrec[5].pos_x.w.whole = 0x40;
+        sis_birdrec[5].pos_y.w.whole = 0x7F;
+        sis_bird_tick();
+        assert(rec->vel_y.all == 0xFFFC0000u);
+
+        /* K8: MODE 0 MOVES AND PUBLISHES, and the velocity is added as
+         * a whole long rather than to the whole part: -2.0 off a
+         * position of 3.5 leaves 1.5 and not 1.0. */
+        reset();
+        rec = ticker(0);
+        rec->pos_y.all = 0x00038000u;
+        sis_bird_tick();
+        assert(rec->pos_y.all == 0x00018000u);
+        assert(n_pub == 1);
+        assert(last_pub == (const void *)rec);
+        assert(n_ground == 1);
+
+        /* Any other mode moves nothing and asks nothing. */
+        reset();
+        rec = ticker(0);
+        rec->mode = 2;
+        rec->pos_y.all = 0x00038000u;
+        sis_bird_tick();
+        assert(rec->pos_y.all == 0x00038000u);
+        assert(n_pub == 0);
+        assert(n_ground == 0);
+
+        /* K9: THE GROUND ABOVE THE BIRD IS THE BURST. The position
+         * goes back to where the step began, ROUNDED DOWN to a whole
+         * four units, and the record takes the burst script, a rate of
+         * 1 and mode 2. */
+        reset();
+        rec = ticker(0);
+        rec->pos_y.all = 0x00038000u;
+        rec->ground.all = 0;
+        stub_ground = 1;
+        sis_bird_tick();
+        assert(rec->pos_y.all == 0u);      /* $38000 & $FFFC0000 */
+        assert(rec->anim == SIS_BIRDBURST_ADDR);
+        assert(rec->mode == 2);
+        assert(rec->unk_24 == 0);
+        assert(rec->unk_25 == 1);
+        assert(n_sound == 1);
+        assert(last_sound == 0x59);
+
+        /* The comparison is `>`, not `>=`: a ground exactly equal does
+         * not burst. */
+        reset();
+        rec = ticker(0);
+        rec->ground.all = 1;
+        stub_ground = 1;
+        sis_bird_tick();
+        assert(rec->mode == 0);
+        assert(n_sound == 0);
+
+        /* And it is SIGNED, which a record below the origin is what
+         * shows: zero is above -1. */
+        reset();
+        rec = ticker(0);
+        rec->ground.all = 0xFFFFFFFFu;     /* -1 */
+        stub_ground = 0;
+        sis_bird_tick();
+        assert(rec->mode == 2);
+
+        /* K10: THE SOUND HAS A WINDOW AND THE BURST DOES NOT. Each of
+         * the three bounds below suppresses the sound while the record
+         * still bursts, which is what stops the window from being read
+         * as part of the burst test. */
+        reset();
+        rec = ticker(0);
+        rec->pos_x.w.whole = (int16_t)(0x35 * 8);
+        rec->ground.all = 0;
+        stub_ground = 1;
+        sis_bird_tick();
+        assert(rec->mode == 2);
+        assert(n_sound == 0);
+
+        reset();
+        rec = ticker(0);
+        rec->pos_y.w.whole = 0x100;        /* row $54 - $80 < 0 */
+        rec->ground.all = 0;
+        stub_ground = 1;
+        sis_bird_tick();
+        assert(rec->mode == 2);
+        assert(rec->screen.w.row < 0);
+        assert(n_sound == 0);
+
+        reset();
+        rec = ticker(0);
+        rec->pos_y.w.whole = (int16_t)-0x140;  /* row $54 + $A0 */
+        rec->ground.all = 0;
+        stub_ground = 1;
+        sis_bird_tick();
+        assert(rec->mode == 2);
+        assert(rec->screen.w.row >= 0xF0);
+        assert(n_sound == 0);
+
+        /* And the sound is the burst's FRAME, not the burst's state: a
+         * record already in mode 2 inside the window is silent. */
+        reset();
+        rec = ticker(0);
+        rec->mode = 2;
+        stub_ground = 1;
+        sis_bird_tick();
+        assert(n_sound == 0);
     }
 
     printf("test_birds: ok\n");

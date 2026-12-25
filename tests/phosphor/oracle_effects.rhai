@@ -2545,6 +2545,104 @@ let rows = [
         // about the caller would read like a fact about the window.
         "density": "12 probes, all bound $100, answer and seed compared",
     },
+    #{
+        // $19BAA, the bird tick, and the widest row in the file: it
+        // walks all ten records, steps their scripts, moves them and
+        // can remove one, so a probe's compared state is the whole
+        // $4019F8 block plus whatever the display list's remove and
+        // the sound request touch.
+        //
+        // IT TAKES NO ARGUMENTS, which is what makes the snapshot call
+        // exact here: the routine reads the level word, the spawn gate
+        // and the frame counter out of cells, and the snapshot carries
+        // all three.
+        "name": "19BAA",
+        "at": 0x19BAA,
+        "port": "sis_bird_tick",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 10750,
+        "probes": 12,
+        // WHAT THIS WINDOW ACTUALLY REACHES, measured rather than
+        // assumed: adding 2 to the frame counter instead of 1 fails 10
+        // of the 12, and resetting the script to $224CA rather than
+        // $224D6 fails exactly ONE, probe 8. So the row witnesses the
+        // status gate, the counter, the step, the movement and the
+        // projection, and ONE terminator. The flap switch, the burst
+        // and the removal are not in it at all: a `+ 1` where the fast
+        // arm wants `+ 4` passes all twelve. The three rows below are
+        // where those arms are covered, and this note is the reason
+        // they exist.
+        "density": "12 probes, 10 with live records; one terminator",
+    },
+    #{
+        // THE FLAP SWITCH, at the one frame in this recording that
+        // takes it. A bird at the slow velocity with nothing below it
+        // goes to the fast one, and $19C82 is first reached at frame
+        // 10783.
+        "name": "19BAA_FLAP",
+        "at": 0x19BAA,
+        "port": "sis_bird_tick",
+        "shim": "rom3_19baa",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 10781,
+        "probes": 4,
+        // TEETH: taking the new countdown from the random plus 1 where
+        // the fast arm wants plus 4 fails this row and the two below,
+        // and passes the 12-probe row above. That is the whole reason
+        // these three exist.
+        "density": "4 probes, one of them the switch",
+    },
+    #{
+        // THE BURST, $19D2A, first reached at frame 10835: the ground
+        // comes up past a bird and the record is put back, handed the
+        // burst script and sounded.
+        "name": "19BAA_BURST",
+        "at": 0x19BAA,
+        "port": "sis_bird_tick",
+        "shim": "rom3_19baa",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 10833,
+        "probes": 4,
+        // TEETH OF ITS OWN: handing the record the flight script here
+        // instead of the burst script fails probe 1 at 1 byte, while
+        // 19BAA_FLAP stays green. So this row is the burst arm and not
+        // a second copy of the one above.
+        //
+        // AND A MEASURED NEGATIVE: dropping $19D20's `andi.l
+        // #$FFFC0000` from the position it puts back passes BOTH rows.
+        // The bird's position at the burst frames here is already a
+        // whole four units, so the board cannot see that mask at all;
+        // group K9 in tests/test_birds.c is what covers it, with a
+        // position staged off the grid on purpose.
+        "density": "4 probes, one of them the burst",
+    },
+    #{
+        // THE REMOVAL, $19CD8, first reached at frame 10883: the burst
+        // script runs out and the record leaves the display list.
+        "name": "19BAA_REMOVE",
+        "at": 0x19BAA,
+        "port": "sis_bird_tick",
+        "shim": "rom3_19baa",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 10881,
+        "probes": 4,
+        // TEETH OF ITS OWN: dropping the $18F46 call while still
+        // clearing the status byte fails probe 1 at 10 bytes, the
+        // display list's shift, and leaves 19BAA_BURST green.
+        //
+        // A SECOND MEASURED NEGATIVE: passing the record's index
+        // WITHOUT the sign extension $19CE0 and $19CE2 spell out
+        // passes this row and the burst row both. Every index the game
+        // puts in these records is a small positive, so the board has
+        // no way to tell; K5 stages $B3 to make the difference
+        // visible, and the ROM's two `ext` instructions are the
+        // authority rather than either test.
+        "density": "4 probes, one of them the removal",
+    },
 ];
 
 // $15884 HAS NO ROW YET AND IS NOT BLOCKED, which is a correction: this

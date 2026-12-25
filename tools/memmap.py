@@ -3395,6 +3395,12 @@ CELL_VARS = {
     # pattern: $13ABA's `roxl.w` carries bit 15 out and the feedback bit
     # in, which a signed cell would describe as a sign change.
     "sis_rng": ("u16",),
+    # A LONG, AND EVERY READER AGREES. $104CC clears it with `clr.l`,
+    # $1411C masks it with 7 after a `move.l`, and $19BC2 does the same
+    # thing again for the bird tick's every-eighth-frame gate. A byte
+    # array here would make both of those readers spell out a big-endian
+    # fold of four bytes to ask about the low three bits.
+    "sis_ram_010": ("u32",),
     # A WORD, which its own row has said since before anything read it:
     # $158B0 is a `tst.w` and nothing more, so the cell is tested whole
     # and never arithmetic. Unsigned because the test is against zero.

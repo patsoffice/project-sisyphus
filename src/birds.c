@@ -7,10 +7,12 @@
 #include "birds.h"
 
 #include "display_mob.h"
+#include "heightfield.h"
 #include "membus.h"
 #include "memmap.h"
 #include "mobrec.h"
 #include "recmap.h"
+#include "rng.h"
 #include "romcall.h"
 #include "romdata.h"
 #include "sight.h"
@@ -214,5 +216,151 @@ void sis_bird_project(struct sis_bird_rec *rec)
 
     for (i = 0; i != 3; i++) {
         rec->sight[i].first = 0;
+    }
+}
+
+/* $19BAA, tagged for tools/audit.py (FUN_00019baa).
+ *
+ * THE PER-FRAME WALK OF ALL TEN BIRD RECORDS, and the routine that
+ * holds the whole type behind the level word: $19BB0 compares $400394
+ * against 4 and returns, so on any other level this costs a word
+ * compare and nothing happens. Its one caller is $10FFE.
+ *
+ * ONE SPAWN EVERY EIGHTH FRAME WHILE THE GATE IS OPEN. $19BBA tests
+ * $400762, which $144E4 sets over course rows 3 through 27, and
+ * $19BC2 masks the frame counter with 7, so the two together are what
+ * meter the birds onto the course.
+ *
+ * TWO ANIMATION ENDINGS AND THE MODE DECIDES WHICH. A record steps its
+ * script by one entry whenever its own counter reaches its rate, and
+ * when the step lands on the terminator the record either goes back to
+ * the flight script ($224D6, mode anything but 2) or is removed
+ * ($18F46, mode 2). THE MODE IS ALSO THE MOVEMENT GATE three
+ * instructions later, which is what makes a bursting bird stop in the
+ * air: $19CF2 skips the position update for any mode but 0.
+ *
+ * THE FLAP AND THE GLIDE ARE ONE BRANCH, taken when the record's own
+ * countdown reaches zero. $19C74 asks whether the velocity is the slow
+ * one, -2.0, and if it is AND nothing is below this bird, the record
+ * switches to -4.0 with a rate of 1; otherwise back to -2.0 with a rate
+ * of 4. So a bird alternates by itself and a crowded one is held at the
+ * slow rate: the scan at $19C1E is what "nothing below" means, and it
+ * is NOT a proximity test. It accepts any other live record in the same
+ * tile column, however far down the course, and the first one it finds
+ * ends the scan.
+ *
+ * THE RECORD IS ITS OWN EXCLUSION. $19C1E compares the pointers, not
+ * the indices, which is why the scan can start at the first record
+ * rather than skipping to the one after this.
+ *
+ * THE BURST IS THE GROUND CATCHING UP. $19D06 publishes the bird's own
+ * point and $19D10 asks $1CC62 for the height there, and when that is
+ * ABOVE the record's stored ground the bird is put back at the start of
+ * the step it just took, rounded down to a whole four units by
+ * $19D20's `andi.l #$FFFC0000`, and handed the burst script.
+ *
+ * THE SOUND IS NOT THE BURST'S. $19D4C fires $59 only on the frame the
+ * burst begins, and only when the bird is on screen: a tile column
+ * below $35 and a projected row inside 0 to $EF. $19D58's `asr.w` makes
+ * the column test signed and $19D6A's `blt` the row's, so a bird whose
+ * projection went negative is silent rather than loud.
+ */
+void sis_bird_tick(void)
+{
+    uint8_t i;
+
+    if (sis_level != 4u) {
+        return;
+    }
+
+    if (sis_planter_gate[0] != 0u && (sis_ram_010 & 7u) == 0u) {
+        sis_bird_spawn();
+    }
+
+    for (i = 0; i != SIS_BIRDREC_COUNT; i++) {
+        struct sis_bird_rec *rec = &sis_birdrec[i];
+        int8_t burst = 0;
+
+        /* $19BDE. Nonzero, where the spawn's own scan wants exactly 1. */
+        if (rec->status == 0u) {
+            continue;
+        }
+
+        rec->unk_24 = (uint8_t)(rec->unk_24 + 1u);
+        if ((int8_t)rec->unk_25 <= (int8_t)rec->unk_24) {
+            rec->unk_24 = 0;
+            rec->anim += 4u;
+
+            if (rd_be32(SIS_AT(rec->anim)) == 0xFFFFFFFFu
+                && rec->mode != 2u) {
+                int8_t alone = 1;
+                uint8_t j;
+
+                for (j = 0; j != SIS_BIRDREC_COUNT; j++) {
+                    const struct sis_bird_rec *other = &sis_birdrec[j];
+
+                    if (other != rec && other->status == 1u
+                        && other->pos_x.w.whole == rec->pos_x.w.whole
+                        && other->pos_y.w.whole < rec->pos_y.w.whole) {
+                        alone = 0;
+                        break;
+                    }
+                }
+
+                rec->anim = SIS_BIRDFLAP_ADDR;
+                rec->mode = 0;
+
+                if (rec->unk_1b != 0u) {
+                    rec->unk_1b = (uint8_t)(rec->unk_1b - 1u);
+                }
+
+                if (rec->unk_1b == 0u) {
+                    if (rec->vel_y.all == 0xFFFE0000u && alone != 0) {
+                        rec->unk_25 = 1;
+                        rec->vel_y.all = 0xFFFC0000u;
+                        rec->unk_1b = (uint8_t)(sis_rand(2) + 4);
+                    } else {
+                        rec->unk_25 = 4;
+                        rec->vel_y.all = 0xFFFE0000u;
+                        rec->unk_1b = (uint8_t)(sis_rand(2) + 1);
+                    }
+                }
+            } else if (rd_be32(SIS_AT(rec->anim)) == 0xFFFFFFFFu
+                       && rec->mode == 2u) {
+                rec->status = 0;
+                sis_mob_remove(0x0F, (int32_t)(int8_t)rec->index);
+            }
+        }
+
+        /* $19CF2. */
+        if (rec->mode == 0u) {
+            uint32_t was = rec->pos_y.all;
+
+            rec->pos_y.all += rec->vel_y.all;
+
+            /* The bird record's position triple sits where the player
+             * record's does, which SIS_MOB_HEAD_AGREES(sis_bird_rec)
+             * asserts; actor.c reaches this entry the same way. */
+            sis_publish_point(
+                (const struct sis_player_rec *)(const void *)rec);
+
+            if ((int32_t)sis_ground(1) > (int32_t)rec->ground.all) {
+                rec->pos_y.all = was & 0xFFFC0000u;
+                rec->anim = SIS_BIRDBURST_ADDR;
+                rec->unk_24 = 0;
+                rec->unk_25 = 1;
+                rec->mode = 2;
+                burst = 1;
+            }
+        }
+
+        sis_bird_project(rec);
+
+        if (burst != 0
+            && (int16_t)(rec->pos_x.w.whole >> 3) < 0x35
+            && rec->screen.w.row >= 0
+            && rec->screen.w.row < 0xF0) {
+            sis_sound_request(0x59);
+        }
     }
 }

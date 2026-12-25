@@ -19,4 +19,10 @@ struct sis_bird_rec;
  * walk over the three triples or clears them. birds.c has the detail. */
 void sis_bird_project(struct sis_bird_rec *rec);
 
+/* $19BAA. No arguments and no answer: it walks all ten records out of
+ * the map and reads the level word, the spawn gate and the frame
+ * counter out of cells, which is why its one call site is a bare
+ * `jsr`. */
+void sis_bird_tick(void);
+
 #endif /* SISYPHUS_BIRDS_H */
