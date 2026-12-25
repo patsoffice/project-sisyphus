@@ -191,6 +191,35 @@ SIS_CT_ASSERT(sizeof(sis_gridstep) == SIS_RSTEP0_LEN + SIS_RSTEP1_LEN);
 SIS_CT_ASSERT(sizeof(sis_pf_extract) == SIS_RSHIFT_LEN);
 SIS_CT_ASSERT(SIS_PF_SHIFT_OFF == SIS_GRIDSTEP_PHASES * SIS_PF_COLS);
 
+/* THE PROBE DIRECTION'S CORNER PAIRS, shaped for the same reason
+ * sis_gridstep is: $178A6 reaches a direction with `asl.l #3` and then
+ * takes one long at 0 and the other at 4, so eight bytes is a stride
+ * and two longs are a pair. The map's own count for the cell would be
+ * eight longs, which is true and loses the pairing.
+ *
+ * LONGS AND NOT BYTES, though every value is 0 to 3. That is the width
+ * Atari stored, $178AC and $178B4 add them to a pointer with `adda.l`,
+ * and holding them narrower would make the size assert below need a
+ * fudge factor to agree with the map.
+ *
+ * ITS PARTNER sis_cornermask IS DECLARED BY THE MAP, flat, because a
+ * word per direction is a count the map already holds. The two are one
+ * fact in two tables and tools/romdata.py checks them against each
+ * other; see there. */
+#define SIS_CORNER_DIRS 4
+#define SIS_CORNER_FLAG0 12
+
+extern const int32_t sis_cornerpair[SIS_CORNER_DIRS][2];
+
+/* NAME THE EDIT THAT MAKES EACH FAIL: hold the pairs as bytes, which is
+ * the tempting narrowing since no value exceeds 3, or add a fifth
+ * direction on the theory that $2419E continues the table. The second
+ * compares this shape's direction count against the map's independent
+ * element count for the partner cell, so neither side restates the
+ * other. */
+SIS_CT_ASSERT(sizeof(sis_cornerpair) == SIS_CORNERPAIR_LEN);
+SIS_CT_ASSERT(SIS_CORNER_DIRS == SIS_CORNERMASK_COUNT);
+
 /* THE ORIENTATION SPRITE TABLE, SHAPED FOR THE SAME REASON. $1C5C0
  * computes `rise * 3 + run` to reach a word, so three is a stride and
  * the array carries it: sis_orient subscripts [rise][run] and the

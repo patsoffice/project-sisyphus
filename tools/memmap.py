@@ -3496,6 +3496,17 @@ ROMDATA = [
         "A word per corner difference, indexed by the difference itself.",
     ),
     (
+        "sis_cornermask",
+        "uint16_t",
+        4,
+        "One word per probe direction. TRANSCRIBED BUT CHECKED LIKE A "
+        "COMPUTED ROW, which no other transcribed row here can be: "
+        "tools/romdata.py derives each mask from sis_cornerpair's "
+        "matching entry, corner n being bit 12 + n, and fails if the "
+        "two disagree. Its partner carries a [4][2] shape and is "
+        "declared in src/romdata.h for the reason sis_gridstep is.",
+    ),
+    (
         "sis_sinetab",
         "int16_t",
         102,
@@ -3711,6 +3722,12 @@ PORTED_ROMDATA = {
     # in src/romdata.h and tied back there by a size assert.
     "sis_rwindow": ("sis_pf_rowbase", "transcribed"),
     "sis_rbias": ("sis_cornerbias", "transcribed"),
+    # THE CELL AND THE ARRAY SHARE A NAME, as the windrose rows do, and
+    # "transcribed" is the honest provenance even though a formula
+    # checks it: the formula is over ANOTHER CELL's bytes, not over an
+    # index, so this is still Atari's authored data and not arithmetic
+    # the cartridge merely confirms.
+    "sis_cornermask": ("sis_cornermask", "transcribed"),
     # THE CELL AND THE ARRAY SHARE A NAME HERE, where sis_ringoffs and
     # sis_partoffs differ. Nothing is computed for these: the emitted
     # array IS Atari's eight bytes, checked against the cell, so a

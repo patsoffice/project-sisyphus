@@ -232,6 +232,27 @@ CORNERBIAS_ADDR = 0x1ED62
 CORNERBIAS_LEN = 0x20
 CORNERBIAS_NONE = 0x1000
 
+# THE PROBE DIRECTION'S TWO TABLES, and the only pair in this file that
+# can check each other. $177F8 takes a direction 0..3 - $264AA's mode
+# plus the probe bias, which is why four and not two - then tests the
+# tile's high nibble against a word from $24176 and, when none of those
+# bits is set, reads a pair of corner heights at the offsets $2417E
+# holds for that direction.
+#
+# THE MASK IS A FORMULA OVER THE PAIR. Corner n's flag is bit 12 + n, so
+# (0,1) is $3000, (1,2) is $6000, (0,3) is $9000 and (2,3) is $C000. The
+# masks are therefore DERIVED below and compared against the image
+# instead of being transcribed a second time: Atari wrote the two tables
+# separately, so their agreeing on all four directions says the reading
+# of both is right rather than merely self-consistent. It is the same
+# standing the sine table has further down, and the reason the map's own
+# row says these two bound each other.
+CORNERMASK_ADDR = 0x24176
+CORNERPAIR_ADDR = 0x2417E
+CORNER_DIRS = 4
+CORNER_FLAG0 = 12
+CORNERS = 4
+
 # DERIVED TABLES: the ones that are not data but a FORMULA, recomputed
 # here and checked against the cartridge.
 #
@@ -1226,8 +1247,67 @@ def u16(buf, at):
     return struct.unpack_from(">H", buf, at)[0]
 
 
+def read_corner_tables(img):
+    """The probe direction's mask and corner pair, checked against each other.
+
+    THE ONE CHECK IN THIS FILE'S TRANSCRIBED TABLES THAT IS NOT A
+    TAUTOLOGY, for the reason emit_height gives about the other five:
+    both sides came out of the image, but out of REGIONS 8 AND 32 BYTES
+    APART that Atari authored separately. A wrong stride on either moves
+    one side only.
+
+    NAME THE EDIT THAT MAKES IT FAIL: read the pair at a stride of 4
+    instead of 8, or start the corner flags at bit 11.
+    """
+    pairs = [
+        tuple(be32(img, CORNERPAIR_ADDR + d * 8 + h * 4) for h in range(2))
+        for d in range(CORNER_DIRS)
+    ]
+    masks = [u16(img, CORNERMASK_ADDR + d * 2) for d in range(CORNER_DIRS)]
+
+    for d, pair in enumerate(pairs):
+        if any(c >= CORNERS for c in pair):
+            fail(
+                f"cornerpair: direction {d} names corner {pair}, "
+                f"and a tile has {CORNERS}"
+            )
+        want = 0
+        for c in pair:
+            want |= 1 << (CORNER_FLAG0 + c)
+        if masks[d] != want:
+            fail(
+                f"cornermask: ${CORNERMASK_ADDR + d * 2:05X} reads "
+                f"0x{masks[d]:04X}, but ${CORNERPAIR_ADDR + d * 8:05X} "
+                f"names corners {pair}, which is 0x{want:04X}"
+            )
+    return masks, pairs
+
+
+def emit_corner_tables(lines, masks, pairs):
+    """EMITTED AS TRANSCRIBED, NOT AS DERIVED, even though the check in
+    read_corner_tables proves the two agree. What belongs in the header
+    is Atari's bytes; the formula is how we know we read them, not a
+    substitute for having read them."""
+    lines.append(f"/* ${CORNERMASK_ADDR:05X}: the corner flags each probe direction")
+    lines.append(" * tests, bit 12 + n for corner n. */")
+    lines.append(f"const uint16_t sis_cornermask[{CORNER_DIRS}] = {{")
+    body = ", ".join(f"0x{v:04X}" for v in masks)
+    lines.append(f"    {body},")
+    lines.append("};")
+    lines.append("")
+
+    lines.append(f"/* ${CORNERPAIR_ADDR:05X}: the two corners it reads when none")
+    lines.append(" * of those flags is set, as offsets into the height stream. */")
+    lines.append(f"const int32_t sis_cornerpair[{CORNER_DIRS}][2] = {{")
+    for d, pair in enumerate(pairs):
+        body = ", ".join(f"{v}" for v in pair)
+        lines.append(f"    {{ {body} }},  /* 0x{masks[d]:04X} */")
+    lines.append("};")
+    lines.append("")
+
+
 def emit_height(img, out, check):
-    """Transcribe the five tables $1CABA walks.
+    """Transcribe the seven tables the height probes read.
 
     Each is re-encoded back to bytes and compared against the image, so
     a wrong stride or a signedness slip fails the build here rather than
@@ -1254,6 +1334,7 @@ def emit_height(img, out, check):
     ]
     rowbase = [u16(img, PFROW_ADDR + i * 2) for i in range(PFROW_LEN)]
     bias = [s16(img, CORNERBIAS_ADDR + i * 2) for i in range(CORNERBIAS_LEN)]
+    masks, pairs = read_corner_tables(img)
 
     # NO RE-ENCODE CHECK HERE, AND THE REASON IS THAT IT WOULD BE A
     # TAUTOLOGY. verify() above earns its place because walk_list
@@ -1277,6 +1358,8 @@ def emit_height(img, out, check):
         + PFSHIFT_PHASES * PFSHIFT_COLS * 2
         + PFROW_LEN * 2
         + CORNERBIAS_LEN * 2
+        + CORNER_DIRS * 2
+        + CORNER_DIRS * 8
     )
     if check:
         print(
@@ -1286,6 +1369,8 @@ def emit_height(img, out, check):
             f"[{PFSHIFT_PHASES}][{PFSHIFT_COLS}], "
             f"sis_pf_rowbase ${PFROW_ADDR:05X} {PFROW_LEN}, "
             f"sis_cornerbias ${CORNERBIAS_ADDR:05X} {CORNERBIAS_LEN}, "
+            f"sis_cornermask/sis_cornerpair ${CORNERMASK_ADDR:05X} "
+            f"{CORNER_DIRS} directions, "
             f"{total} bytes, re-encode clean"
         )
         return total
@@ -1294,7 +1379,7 @@ def emit_height(img, out, check):
         "/* Generated by tools/romdata.py. Do not edit, do not commit:",
         " * this is ROM data and atari-assets/ is gitignored.",
         " *",
-        " * The height walker's five tables, transcribed from the",
+        " * The height walker's seven tables, transcribed from the",
         " * cartridge and verified by re-encoding. src/heightfield.c",
         " * reads them; see there for what each one means.",
         " *",
@@ -1306,6 +1391,8 @@ def emit_height(img, out, check):
         f"SIS_CT_ASSERT(SIS_RSHIFT_ADDR == 0x{PFSHIFT_ADDR:05X}u);",
         f"SIS_CT_ASSERT(SIS_RWINDOW_ADDR == 0x{PFROW_ADDR:05X}u);",
         f"SIS_CT_ASSERT(SIS_RBIAS_ADDR == 0x{CORNERBIAS_ADDR:05X}u);",
+        f"SIS_CT_ASSERT(SIS_CORNERMASK_ADDR == 0x{CORNERMASK_ADDR:05X}u);",
+        f"SIS_CT_ASSERT(SIS_CORNERPAIR_ADDR == 0x{CORNERPAIR_ADDR:05X}u);",
         "",
         "/* $24B3A and $24B4C: the second row IS the +$12 arm. */",
         f"const struct sis_gridstep sis_gridstep[{GRIDSTEP_PHASES}]"
@@ -1356,10 +1443,12 @@ def emit_height(img, out, check):
     lines.append("};")
     lines.append("")
 
+    emit_corner_tables(lines, masks, pairs)
+
     name = os.path.join(out, "romdata_height.h")
     with open(name, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
-    print(f"romdata: wrote {name}, 5 table(s), {total} bytes, re-encode clean")
+    print(f"romdata: wrote {name}, 7 table(s), {total} bytes, re-encode clean")
     return total
 
 
