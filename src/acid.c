@@ -1,0 +1,150 @@
+/* The acid pools: $175C8, the overlap test against them.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "acid.h"
+
+#include "membus.h"
+#include "memmap.h"
+#include "mobrec.h"
+#include "players.h"
+#include "recmap.h"
+#include "romcall.h"
+#include "setup.h"
+
+/* $175C8, tagged for tools/audit.py (FUN_000175c8).
+ *
+ * DID THE MARBLE FALL IN AN ACID POOL? One argument, the marble's
+ * record, read off the frame at $175D0. The answer is a long and the
+ * only caller, $123DA, tests it with `tst.l`.
+ *
+ * TWO LEVELS AND NO OTHERS. $175D4 and $175DE compare sis_level against
+ * 2 and 5, and anything else returns zero without looking at a pool.
+ * Those are the third and sixth levels, zero based.
+ *
+ * THE PROBE IS A SEVEN-WIDE SQUARE on the published point, not the point
+ * itself: $175F4 takes three off each axis and $175F8 and $17606 put
+ * the far edge six beyond. It reads sis_pub_x and sis_pub_y, which
+ * $150D0 and the other projections write, so what is tested is where
+ * the caller last PUT something and not where the record says it is.
+ *
+ * EACH POOL'S BOX COMES FROM ITS ANIMATION FRAME, through two
+ * indirections ($1761A and $1761E), and a frame pointer of -1 means a
+ * DEFAULT BOX of (-2,-2) by 12 by 12. The four bytes are the frame's
+ * own leading run, signed, which struct sis_frame already names.
+ *
+ * THE OVERLAP TEST ONLY LOOKS AT THE PROBE'S OWN EDGES. An axis
+ * overlaps if the near edge is inside the pool's span or the far edge
+ * is, which MISSES A POOL ENTIRELY INSIDE THE PROBE. That is Atari's
+ * test as written at $17660 through $17688 and not a simplification
+ * here: with a 7-wide probe and pools 12 across the case cannot arise,
+ * which is presumably why it was never a bug.
+ *
+ * WHAT IT DOES ON A HIT: respawn sub-op 9, sound $5E, the pool's index
+ * into the marble's cls, and $1C into the pool's +$25. Then it stops;
+ * no second pool is considered.
+ *
+ * THE ANSWER SHARES A REGISTER WITH THE RIGHT EDGE, which is the one
+ * thing here a port cannot simply transcribe. D2 holds each pool's
+ * right edge at $17650 and the hit flag at $1768A, and $176C4 returns
+ * its LOW BYTE sign-extended. So a run that finds no pool does not
+ * return zero: it returns the last live pool's right edge, truncated to
+ * a byte, and the caller reads any nonzero as a hit. `edge` below is
+ * that register, and it is written exactly where the ROM writes it.
+ *
+ * ITS ONE UNREACHABLE CORNER IS THE ZERO. If no pool is live at all,
+ * the ROM never writes D2 in the loop and returns THE CALLER'S D2,
+ * whatever $121B8 left there. No C expression means that. Zero is what
+ * this returns, chosen and not transcribed, and it is the only value in
+ * this routine that is ours rather than the ROM's. */
+int32_t sis_acid_touch(struct sis_player_rec *rec)
+{
+    int16_t x0;
+    int16_t x1;
+    int16_t y0;
+    int16_t y1;
+    int16_t edge = 0;
+    int i;
+
+    /* $175D4-$175EA. */
+    if (sis_level != 2 && sis_level != 5) {
+        return 0;
+    }
+
+    /* $175EE-$17606. Word arithmetic throughout: the ROM keeps the far
+     * edges in address registers, which add as longs, but every
+     * comparison below is a `.w`, so the low word is all that is read. */
+    x0 = (int16_t)(sis_pub_x - 3);
+    x1 = (int16_t)(x0 + 6);
+    y0 = (int16_t)(sis_pub_y - 3);
+    y1 = (int16_t)(y0 + 6);
+
+    for (i = 0; i != 7; i++) {
+        struct sis_acid_rec *p = &sis_acidrec[i];
+        uint32_t frame;
+        int16_t ox;
+        int16_t oy;
+        int16_t ex;
+        int16_t ey;
+        int16_t left;
+        int16_t right;
+        int16_t top;
+        int16_t bottom;
+
+        /* $17612. */
+        if (p->status == 0) {
+            continue;
+        }
+
+        /* $1761A-$17646. */
+        frame = rd_be32(SIS_AT(p->anim));
+        if (frame == 0xFFFFFFFFu) {
+            ox = -2;
+            oy = -2;
+            ex = 12;
+            ey = 12;
+        } else {
+            const struct sis_frame *f = SIS_AS_CONST(struct sis_frame, frame);
+
+            /* THE FOUR WIDENING CASTS ARE WRITTEN OUT, for the reason
+             * sis_publish_enemy gives: clang-tidy's
+             * bugprone-signed-char-misuse asks for an `unsigned char`
+             * cast first, which is the one edit that breaks this. The
+             * ROM widens all four with `ext.w` at $17634, $1763A,
+             * $17640 and $17646, and a pool shifted left by -20 would
+             * shift right by 236 instead. That edit is in the teeth
+             * list for test_acid.c and group E fails on it. */
+            ox = (int16_t)f->off_x;
+            oy = (int16_t)f->off_y;
+            ex = (int16_t)f->ext_x;
+            ey = (int16_t)f->ext_y;
+        }
+
+        /* $17648-$1765E. */
+        left = (int16_t)(p->pos_x.w.whole + ox);
+        right = (int16_t)(ex + left);
+        edge = right;
+        top = (int16_t)(p->pos_y.w.whole + oy);
+        bottom = (int16_t)(ey + top);
+
+        /* $17660-$17670 and $17672-$17688. */
+        if (!((left <= x0 && x0 <= right) || (left <= x1 && x1 <= right))) {
+            continue;
+        }
+        if (!((top <= y0 && y0 <= bottom) || (top <= y1 && y1 <= bottom))) {
+            continue;
+        }
+
+        /* $1768A-$176B4. */
+        edge = 1;
+        sis_rspawn(rec, 9);
+        sis_rom_158ac(0x5E);
+        rec->cls = p->index;
+        p->unk_25 = 0x1C;
+        break;
+    }
+
+    /* $176C4-$176C8. */
+    return (int32_t)(int8_t)edge;
+}

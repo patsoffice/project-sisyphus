@@ -1,0 +1,326 @@
+/* Host groups for $175C8, the acid-pool overlap test.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "acid.h"
+#include "memmap.h"
+#include "mobrec.h"
+#include "players.h"
+#include "recmap.h"
+#include "romcall.h"
+#include "setup.h"
+
+/* An image for the two indirections off a pool's anim: the pool holds
+ * the address of a pointer, and the pointer holds the frame's. */
+#define IMAGE_LEN 0x400
+#define SLOT_AT 0x100
+#define FRAME_AT 0x180
+static uint8_t image[IMAGE_LEN];
+extern uint8_t *sis_host_image;
+
+/* The two callees, both the ROM's, counted and recorded. */
+static int n_spawn;
+static int32_t last_subop;
+static const struct sis_player_rec *last_rec;
+static int n_sound;
+static int32_t last_sound;
+
+/* The pointer cannot take a const: this stub stands in for the real
+ * sis_rspawn, which writes through it, and a signature that disagrees
+ * with setup.h is a different function. */
+/* cppcheck-suppress constParameterPointer */
+void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
+{
+    n_spawn++;
+    last_subop = subop;
+    last_rec = rec;
+}
+
+void sis_rom_158ac(int32_t sound)
+{
+    n_sound++;
+    last_sound = sound;
+}
+
+/* WHAT A MISS ANSWERS. Not zero: the last live pool's right edge, low
+ * byte, sign-extended. Group H is where that is explained; every other
+ * group has to spell it too, because every group that stages a live
+ * pool and expects a miss gets it. Writing `== 0` there was the first
+ * draft and group C failed on the first run. */
+#define EDGE(right) ((int32_t)(int8_t)(uint8_t)(right))
+
+/* AND WHY NO GROUP HERE SAYS `!= 0`. A hit answers exactly 1 and a miss
+ * answers an edge, so `!= 0` passes on BOTH and tests nothing. The
+ * first draft of this file used it for every hit, and six of twenty
+ * breaks came back green because of it: a probe narrowed to a point
+ * still "hit", because the pool it then missed answered its own right
+ * edge. Hits assert 1. Misses assert the edge. */
+
+static struct sis_player_rec marble;
+
+static void wr32(uint32_t at, uint32_t v)
+{
+    image[at] = (uint8_t)(v >> 24);
+    image[at + 1] = (uint8_t)(v >> 16);
+    image[at + 2] = (uint8_t)(v >> 8);
+    image[at + 3] = (uint8_t)v;
+}
+
+/* One pool, live, at (x,y), with a frame box of (ox,oy) by (ex,ey). */
+static void pool(int i, int16_t x, int16_t y,
+                 int8_t ox, int8_t oy, int8_t ex, int8_t ey)
+{
+    struct sis_acid_rec *p = &sis_acidrec[i];
+    struct sis_frame *f = (struct sis_frame *)&image[FRAME_AT];
+
+    p->status = 1;
+    p->index = (uint8_t)(0xA0 + i);
+    p->pos_x.w.whole = x;
+    p->pos_y.w.whole = y;
+    p->anim = SLOT_AT;
+    wr32(SLOT_AT, FRAME_AT);
+    f->off_x = ox;
+    f->off_y = oy;
+    f->ext_x = ex;
+    f->ext_y = ey;
+}
+
+static void reset(void)
+{
+    memset(image, 0, sizeof image);
+    memset(sis_acidrec, 0, sizeof sis_acidrec);
+    memset(&marble, 0, sizeof marble);
+    sis_host_image = image;
+    sis_level = 2;
+    sis_pub_x = 100;
+    sis_pub_y = 200;
+    n_spawn = 0;
+    n_sound = 0;
+    last_subop = -1;
+    last_sound = -1;
+    last_rec = NULL;
+}
+
+int main(void)
+{
+    /* ---- A: the level gate ----------------------------------------- */
+    {
+        /* A1: level 2 and level 5 look; everything else returns zero
+         * WITHOUT looking, which the untouched pool proves. A pool is
+         * staged right under the probe so a port that dropped the gate
+         * would hit it and fail every assertion here at once. */
+        static const uint16_t open_at[] = {2, 5};
+        static const uint16_t shut_at[] = {0, 1, 3, 4, 6, 7};
+        unsigned k;
+
+        for (k = 0; k < sizeof open_at / sizeof open_at[0]; k++) {
+            reset();
+            sis_level = open_at[k];
+            pool(0, 100, 200, 0, 0, 12, 12);
+            assert(sis_acid_touch(&marble) == 1);
+            assert(n_spawn == 1);
+        }
+        for (k = 0; k < sizeof shut_at / sizeof shut_at[0]; k++) {
+            reset();
+            sis_level = shut_at[k];
+            pool(0, 100, 200, 0, 0, 12, 12);
+            assert(sis_acid_touch(&marble) == 0);
+            assert(n_spawn == 0);
+            assert(sis_acidrec[0].unk_25 == 0);
+        }
+    }
+
+    /* ---- B: what a hit does ---------------------------------------- */
+    {
+        reset();
+        pool(3, 100, 200, 0, 0, 12, 12);
+
+        assert(sis_acid_touch(&marble) == 1);
+
+        /* B1: respawn sub-op NINE, with the marble's own record. */
+        assert(n_spawn == 1);
+        assert(last_subop == 9);
+        assert(last_rec == &marble);
+
+        /* B2: sound $5E. */
+        assert(n_sound == 1);
+        assert(last_sound == 0x5E);
+
+        /* B3: THE POOL'S INDEX INTO THE MARBLE, which is how the
+         * marble knows which pool. Staged as $A0 + i so a port that
+         * copied the loop counter instead would read 3. */
+        assert(marble.cls == 0xA3);
+
+        /* B4: and $1C into the pool. */
+        assert(sis_acidrec[3].unk_25 == 0x1C);
+    }
+
+    /* ---- C: the probe is seven wide, not a point ------------------- */
+    {
+        /* A pool one wide at x, so only a probe edge can reach it. The
+         * near edge is x-3 and the far edge x+3, and a pool at x+3
+         * is caught by the far edge alone: a port that tested the
+         * point itself misses both of these. */
+        reset();
+        pool(0, 103, 200, 0, 0, 0, 12);
+        assert(sis_acid_touch(&marble) == 1);
+
+        reset();
+        pool(0, 97, 200, 0, 0, 0, 12);
+        assert(sis_acid_touch(&marble) == 1);
+
+        /* C1: AND ONE PAST EITHER EDGE DOES NOT HIT, which is what
+         * makes the two above a measurement of the width rather than
+         * of "somewhere near". */
+        reset();
+        pool(0, 104, 200, 0, 0, 0, 12);
+        assert(sis_acid_touch(&marble) == EDGE(104));
+        assert(n_spawn == 0);
+
+        reset();
+        pool(0, 96, 200, 0, 0, 0, 12);
+        assert(sis_acid_touch(&marble) == EDGE(96));
+    }
+
+    /* ---- D: the same on the y axis --------------------------------- */
+    {
+        reset();
+        pool(0, 100, 203, 0, 0, 12, 0);
+        assert(sis_acid_touch(&marble) == 1);
+
+        reset();
+        pool(0, 100, 204, 0, 0, 12, 0);
+        assert(sis_acid_touch(&marble) == EDGE(100 + 12));
+
+        /* D1: AND AN X HIT WITH A Y MISS IS A MISS. Without this the
+         * two axes could be tested as one. */
+        reset();
+        pool(0, 100, 260, 0, 0, 12, 12);
+        assert(sis_acid_touch(&marble) == EDGE(100 + 12));
+        assert(n_spawn == 0);
+    }
+
+    /* ---- E: the frame's box moves the pool's span ------------------ */
+    {
+        /* The offsets are SIGNED and they shift the span: a pool at
+         * x = 120 with off_x = -20 spans 100 to 112 and catches the
+         * probe, where the same pool with off_x = 0 does not. */
+        reset();
+        pool(0, 120, 200, 0, 0, 12, 12);
+        assert(sis_acid_touch(&marble) == EDGE(120 + 12));
+
+        reset();
+        pool(0, 120, 200, -20, 0, 12, 12);
+        assert(sis_acid_touch(&marble) == 1);
+
+        /* E1: and the extent is added to the SHIFTED edge, not to the
+         * record's own position. A pool at 80 with off_x 0 and ext_x
+         * 12 reaches 92 and misses; shift it by +10 and it reaches
+         * 102 and hits. A port that computed right as pos + ext would
+         * get both of these backwards. */
+        reset();
+        pool(0, 80, 200, 0, 0, 12, 12);
+        assert(sis_acid_touch(&marble) == EDGE(80 + 12));
+
+        reset();
+        pool(0, 80, 200, 10, 0, 12, 12);
+        assert(sis_acid_touch(&marble) == 1);
+    }
+
+    /* ---- F: the -1 sentinel's default box -------------------------- */
+    {
+        /* With the frame pointer -1 the box is (-2,-2) by 12 by 12, so
+         * a pool at 105 spans 103 to 115 and catches the probe's far
+         * edge. Staged against a REAL frame of (0,0,0,0) at the same
+         * place, which spans 105 to 105 and misses: the two differ only
+         * in the sentinel, so a port that ignored it fails here. */
+        reset();
+        pool(0, 105, 200, 0, 0, 0, 0);
+        assert(sis_acid_touch(&marble) == EDGE(105));
+
+        reset();
+        pool(0, 105, 200, 0, 0, 0, 0);
+        wr32(SLOT_AT, 0xFFFFFFFFu);
+        assert(sis_acid_touch(&marble) == 1);
+
+        /* F1: and the default's TWELVE, not just its offset. A pool at
+         * 114 spans 112 to 124 under the default and still catches the
+         * far edge; with an extent of 2 it would start at 112 and end
+         * at 114, which also hits, so the discriminating pool is one
+         * at 90: 88 to 100 catches the NEAR edge at 97 only because
+         * the extent is 12. */
+        reset();
+        pool(0, 90, 200, 0, 0, 0, 0);
+        wr32(SLOT_AT, 0xFFFFFFFFu);
+        assert(sis_acid_touch(&marble) == 1);
+    }
+
+    /* ---- G: the walk ------------------------------------------------ */
+    {
+        /* G1: AN IDLE POOL IS SKIPPED even when it sits under the
+         * probe. */
+        reset();
+        pool(0, 100, 200, 0, 0, 12, 12);
+        sis_acidrec[0].status = 0;
+        assert(sis_acid_touch(&marble) == 0);
+        assert(n_spawn == 0);
+
+        /* G2: ALL SEVEN ARE WALKED. The last one hits, which a loop
+         * bound of six would miss. */
+        reset();
+        pool(6, 100, 200, 0, 0, 12, 12);
+        assert(sis_acid_touch(&marble) == 1);
+        assert(marble.cls == 0xA6);
+
+        /* G3: AND IT STOPS AT THE FIRST HIT. Two pools under the probe,
+         * and only the earlier one is marked. */
+        reset();
+        pool(2, 100, 200, 0, 0, 12, 12);
+        pool(5, 100, 200, 0, 0, 12, 12);
+        assert(sis_acid_touch(&marble) == 1);
+        assert(n_spawn == 1);
+        assert(sis_acidrec[2].unk_25 == 0x1C);
+        assert(sis_acidrec[5].unk_25 == 0);
+    }
+
+    /* ---- H: the answer is the last right edge, not zero ------------- */
+    {
+        /* THIS IS ATARI'S BUG AND THE PORT KEEPS IT. D2 carries each
+         * pool's right edge and then the hit flag, and $176C4 returns
+         * its low byte. A live pool nowhere near the probe therefore
+         * makes this routine answer NONZERO, and $123E0 reads any
+         * nonzero as a hit.
+         *
+         * A pool at 1000 spans 1000 to 1012: $3F4 low byte $F4, which
+         * sign-extends to -12. Nowhere near the probe at 100, and the
+         * answer is not zero. */
+        reset();
+        pool(0, 1000, 200, 0, 0, 12, 12);
+        assert(sis_acid_touch(&marble) == -12);
+        assert(n_spawn == 0);
+
+        /* H1: AND IT IS THE LAST POOL EXAMINED, not the first. Two
+         * live pools, neither overlapping; the answer is the second
+         * one's edge. 0x200 + 12 = 0x20C, low byte $0C. */
+        reset();
+        pool(0, 1000, 200, 0, 0, 12, 12);
+        pool(4, 0x200, 200, 0, 0, 12, 12);
+        assert(sis_acid_touch(&marble) == 0x0C);
+
+        /* H2: WHICH CAN ALSO BE ZERO, by accident, when the edge's low
+         * byte happens to be zero. A pool at $2F4 spans to $300. The
+         * caller then reads a miss, correctly, for the wrong reason. */
+        reset();
+        pool(0, 0x2F4, 200, 0, 0, 12, 12);
+        assert(sis_acid_touch(&marble) == 0);
+    }
+
+    printf("test_acid: ok\n");
+    return 0;
+}

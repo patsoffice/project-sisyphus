@@ -357,7 +357,7 @@ endef
 # A rewritten routine brings a test back with it, written against
 # variables rather than an image, and covering what its board oracle row
 # cannot reach rather than repeating what it can.
-TESTS = test_bobj test_setup test_heightfield test_orient test_proximity \
+TESTS = test_acid test_bobj test_setup test_heightfield test_orient test_proximity \
         test_region test_sight
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
@@ -531,6 +531,12 @@ $(BUILD)/test_proximity: tests/test_proximity.c src/proximity.c | $(BUILD)
 # src/scriptdata.c for the two script pointers the walk plants.
 $(BUILD)/test_region: tests/test_region.c src/region.c \
 	src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
+	$(call hostlink)
+
+# Both of $175C8's callees are stubbed here: $25BAE is substituted, so
+# the port calls sis_rspawn directly, and linking setup.c would drag in
+# the whole respawn chain to watch one sub-op go past.
+$(BUILD)/test_acid: tests/test_acid.c src/acid.c | $(BUILD)
 	$(call hostlink)
 
 # NOTHING BUT THE PORT. $18CD2's three callees are all the ROM's, so the
@@ -737,7 +743,7 @@ probe: $(ROMSET_STOCK) $(ROMSET_MOD)
 #
 # A returning routine adds itself here along with its shim. See
 # old-ports/README.md for what is in there and the rule for reading it.
-ROM3_SRCS = src/rom3.c src/setup.c src/bobj.c src/sight.c src/shadow.c src/display_mob.c \
+ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/bobj.c src/sight.c src/shadow.c src/display_mob.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c
 # src/biosabi.S comes with it: bios.c's staged services call

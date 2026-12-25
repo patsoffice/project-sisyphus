@@ -288,13 +288,31 @@ struct sis_acid_rec {
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
-    uint8_t res_18[0x22];    /* +$18..$39 */
+    /* +$18. ZERO IS IDLE, which $17612 tests before it looks at a
+     * pool's box at all. The comment at the head of this file said the
+     * acid record RESERVES this byte, from when nothing here read it. */
+    uint8_t status;          /* +$18 */
+    /* +$19. The index within this array, as in every other record of
+     * the family: $176A4 copies it into the marble's cls, which is how
+     * the marble knows WHICH pool it fell in. */
+    uint8_t index;           /* +$19 */
+    uint8_t res_1A[0x0B];    /* +$1A..$24 */
+    /* +$25. PROVISIONAL, AND THE NAME SAYS SO. The only thing known
+     * about it is that $176AA writes $1C here when the marble lands in
+     * this pool; no reader has been found, and $1C is as likely a frame
+     * count as a state. Named for its offset until one turns up, rather
+     * than for a guess at what the value means. */
+    uint8_t unk_25;          /* +$25 */
+    uint8_t res_26[0x14];    /* +$26..$39 */
     sis_ptr anim SIS_BE;     /* +$3A  struct sis_frame ** */
     uint8_t res_3E[4];       /* +$3E..$41 */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_acid_rec) == 0x42);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, pos_x) == 0x0C);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, status) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, index) == 0x19);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, unk_25) == 0x25);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);
 SIS_MOB_HEAD_AGREES(sis_acid_rec);
 

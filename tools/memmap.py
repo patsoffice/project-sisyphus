@@ -3233,6 +3233,9 @@ CELL_VARS = {
     # binding these two is what lets the port spell the second and third
     # loops with the record type rather than a stride.
     "sis_driverec": ("arr", "struct sis_drive_rec", "SIS_DRIVEREC_COUNT"),
+    # $175C8 walks all seven and reaches +$18, +$19 and +$25, so the
+    # cell stops being 462 bytes and becomes the array it is.
+    "sis_acidrec": ("arr", "struct sis_acid_rec", "SIS_ACIDREC_COUNT"),
     "sis_marbrec": ("arr", "struct sis_marble_rec", "SIS_MARBREC_COUNT"),
     "sis_actorrec": ("arr", "struct sis_actor_rec", "SIS_ACTORREC_COUNT"),
     # PROMOTED FOR $264AA, which mode 3 hands one of these: $19E42 takes
@@ -3466,7 +3469,16 @@ def emit_cell_vars(lines):
 # code mentioned, and six hundred lines of field names with no reader
 # read as a finished map rather than an unfinished one.
 LIVE_RECORD_STRUCTS = frozenset(
-    {"sis_player_rec", "sis_marble_rec", "sis_actor_rec", "sis_drive_rec"}
+    {
+        "sis_player_rec",
+        "sis_marble_rec",
+        "sis_actor_rec",
+        "sis_drive_rec",
+        # $175C8 is the routine that read it: it walks all seven pools,
+        # tests +$18, and writes +$19 and +$25. Added when it landed and
+        # not before, per the note above.
+        "sis_acid_rec",
+    }
 )
 
 # EMPTY, AND THE SEVEN THAT WERE HERE ARE GONE WITH THEIR TARGETS. Each

@@ -338,6 +338,27 @@ let rows = [
         "from": 1300, "args": [3, 0xFFFFFFFE],
     },
     #{
+        // $175C8 is LEVEL-GATED, which is the shape this file exists
+        // for: $175D4 and $175DE return at once unless the level word
+        // is 2 or 5, and attract is neither. The first run of this row
+        // had no arm and reported 287 against 219: that is the cost of
+        // the gate deciding to do nothing, on both sides.
+        //
+        // THE SECOND BYTE IS WHAT MAKES THE WALK DO ANYTHING. $401482
+        // is all zeros through attract, so with the level word alone
+        // the loop skips all seven pools on $17612 and the box
+        // arithmetic, which is the routine, never runs. Waking pool 0
+        // makes one iteration reach the frame indirections and the four
+        // comparisons. REMOVING EITHER ARM MUST CHANGE THE NUMBER, and
+        // both were tried: without the level bytes the ROM reads 287,
+        // without the pool byte 755, against 973 with all three.
+        //
+        // IT READS 973 AGAINST 899, so 0.92x.
+        "name": "175C8", "at": 0x175C8, "shim": "rom3_175c8",
+        "from": 1300, "args": [0x400018],
+        "arm": [[0x400394, 0x00], [0x400395, 0x02], [0x40149A, 0x01]],
+    },
+    #{
         "name": "177F8", "at": 0x177F8, "shim": "rom3_177f8",
         "from": 4900,
     },
