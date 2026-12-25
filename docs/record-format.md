@@ -146,7 +146,7 @@ and a ROM disagree about a count or a step, start here.
 | 4 | `sis_actor_rec` | `$401302` | `$60` | 4 | `$1F006` | `$14C46` / `$2257A` | the Marble Munchers |
 | `$0E` | `sis_acid_rec` | `$401482` | `$42` | 7 | `$1F07A` | `$17346` / `$23D4A` | the moving acid pools |
 | 7, 8, 9 | `sis_t789_rec` | `$401890` | `$28` | 9, as 3+3+3 | `$1F096` | `$18FFA`, a seeder | level 5's squashables, HYPOTHESIS |
-| `$0F` | `sis_f0f_rec` | `$4019F8` | `$38` | 10 | `$1F0BA` | none of that shape | UNIDENTIFIED |
+| `$0F` | `sis_f0f_rec` | `$4019F8` | `$38` | 10 | `$1F0BA` | `$19A40`, a band gate | level 5's birds |
 | `$29` | `sis_enemy_rec` | `$401650` | `$10` | 36, as 3x12 | none, `$1B272` direct | filled by `$186AC` | the detaching playfield, Atari's "alien" |
 | `$2A` | `sis_hud_rec` | `$40098C` | `$0C` | 2 | none | - | the HUD |
 | default | `sis_drive_rec` | `$400A9C` | `$56` | 25 | `$1F016` | `$12DFA` / `$1DEC0` | hammers, vacuums, the goal, scenery |
@@ -492,14 +492,38 @@ until something settles it.
 
 ### Type `$0F`
 
-Unidentified. Its geometry needed no new reading, since `$10392`'s
-clear states it, and its fields came free because `$19A40`'s planter
-writes every one: `+$04`, `+$0C`, `+$10`, `+$14`, `+$18`, `+$1A`,
-`+$1B`, `+$1C`, `+$24` and `+$25` in order. `$19E42` fills the tail:
-the pack at `+$20` and three six-byte entries from `+$26`, reaching
-`+$38` exactly. Six go live at frame 9810 on level 5.
+The birds of level 5. Its geometry needed no new reading, since
+`$10392`'s clear states it, and its fields came free because `$19A40`'s
+planter writes every one: `+$04`, `+$0C`, `+$10`, `+$14`, `+$18`,
+`+$1A`, `+$1B`, `+$1C`, `+$24` and `+$25` in order. `$19E42` fills the
+tail: the pack at `+$20` and three six-byte entries from `+$26`,
+reaching `+$38` exactly. Six go live at frame 9810 on level 5.
 
-It has no spawner of the per-level shape and that is still open.
+THE SPAWNER IS A BAND GATE, which is why it never looked like the other
+four. `$19BAA` holds the whole type behind `level word == 4` and calls
+`$19A40` only while `$400762` is set and the frame counter is a multiple
+of 8. `$144E4` sets that byte when the scroll crosses into course rows 3
+through 27 and clears it on the way out, so birds launch over one
+stretch of the course, seven or eight times a second, and nowhere else
+in the game. There is no per-level table because nothing here is per
+level: the five perches are one fixed ROM pair table at `$244F6`.
+
+WATCHED ON THE BOARD, on the all-levels recording. The first launch is
+at frame 10737 and all ten records are live by 11281. `$199D6`'s
+projection is what ties a record to a sprite, `(pos_y - pos_x) + $88`
+into `+$20`, and `$26F3E` draws at `+$20 + $18`: four of the five
+magenta sprite clusters at frame 11282 sit on a record's column to the
+pixel. The fifth is a record that had just left its perch, drawn as a
+starburst rather than as a bird, which is the launch flash and not a
+separate object.
+
+NOTHING COLLIDES WITH THEM. Scanning the cartridge for `$4019F8` and
+`$1F0BA` as 32-bit immediates finds five sites: the power-on clear,
+`$19A40`, `$19BAA`, `$1B12A`'s box arm and `$26F3E`'s draw arm. A
+read-watch over a whole record, with the bird teleported onto the
+marble, reports those same readers and nothing from the player's chain.
+The box `$1B12A` builds for one is a sort key for `$1A80A`, which is
+draw order, not a hitbox.
 
 ### The drive record runs TWO script machines, not one
 
@@ -822,9 +846,6 @@ no tool could do.
   plainly one cell under two names; they part company at `+$74`,
   where the player's windrose starts and the marble's `+$7A` cannot
   fit
-- WHAT type `$0F` is, and what creates it. Four arrays have a
-  per-level spawner of one recognizable shape and this one does not,
-  so it is made some other way entirely
 - whether types 7, 8 and 9 really are level 5's squashables
 - which of the 43 drive flavors are what. `$0C` hammers, `$0A`
   vacuum, `$05` goal are established; `$03`, `$19`, `$3E` and `$B8`

@@ -1,4 +1,4 @@
-/* The type $0F records: $19A40, which spawns them.
+/* The type $0F records, level 5's birds: $19A40, which spawns them.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -17,6 +17,19 @@
  *
  * SPAWN UP TO TWO TYPE $0F RECORDS, one per pass. No arguments, no
  * answer.
+ *
+ * THE TYPE $0F RECORDS ARE LEVEL 5'S BIRDS, watched on the board from
+ * frame 10737 of all_levels, where the ten records' projected columns
+ * sit on the sprites to the pixel. $19BAA holds the whole type behind
+ * the level word being 4 and calls this only while $400762 is set and
+ * the frame counter is a multiple of 8; $144E4 sets that byte when the
+ * scroll crosses into course rows 3 through 27. So the five candidates
+ * are PERCHES over one stretch of one level: a bird leaves one at the
+ * tile center with vel_y -4.0 and a fixed altitude, climbs while
+ * $19BAA alternates flap and glide, and bursts when the terrain ahead
+ * rises above it. Nothing reads these records but this routine,
+ * $19BAA, $19E42, $1B12A's box and $26F3E's draw, so a bird cannot
+ * touch the marble. docs/record-format.md carries the evidence.
  *
  * TWO PASSES AND THE PASS NUMBER IS THE CROWDING BUDGET. $19A96
  * compares the count of live records already in a candidate's tile

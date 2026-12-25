@@ -510,12 +510,21 @@ let rows = [
         "nargs": 2, "from": 370, "probes": 1,
         "density": "thirteen call sites; one call in attract, at frame 374",
     },
-    // $19A40 HAS NO ROW HERE BECAUSE NOTHING ON HAND CALLS IT. A
-    // breakpoint on its entry ran 9,000 frames of the full-playthrough
-    // movie and 3,000 of attract without a single hit, so it joins the
-    // routines docs/reachability-census.md lists as unreached: its one
-    // call site is in $121B8's chain and the recorded sessions do not
-    // take it.
+    // $19A40 HAS NO ROW HERE YET, AND THE REACH IS MEASURED. This note
+    // used to say nothing on hand called it, on a breakpoint that ran
+    // 9,000 frames of full_playthrough and 3,000 of attract without a
+    // hit. BOTH PROBES STOPPED SHORT. all_levels calls it at frame
+    // 10737, and by 11281 all ten records are live: the level word
+    // reaches 4 at 9020 there, and the routine is gated again on
+    // $400762, which $144E4 sets only once the scroll crosses into
+    // course rows 3 through 27. docs/reachability-census.md said as
+    // much and this note cited it for the opposite claim.
+    //
+    // A ROW IS THEREFORE POSSIBLE, with movie all_levels and a warmup
+    // measured from 10700. It is not written yet because a probe there
+    // has to land on a call that PLANTS, and the planter returns early
+    // whenever the ten records are full, which they are for most of the
+    // band.
     //
     // ITS COST IS STILL MEASURED, in cycles_planted.rhai, which plants
     // the call rather than waiting for one, and 22,287 cycles against

@@ -424,9 +424,10 @@ SIS_CT_ASSERT(offsetof(struct sis_t789_rec, mode) == 0x1A);
 SIS_CT_ASSERT(offsetof(struct sis_t789_rec, anim) == 0x1C);
 SIS_MOB_HEAD_AGREES(sis_t789_rec);
 
-/* Type $0F: ten records at $4019F8 on a $38 stride. Same +$1A test as
- * the type $07 group above, and NO FRAME: both arms use fixed numbers,
- * so this type reaches no sprite at all. */
+/* Type $0F: ten records at $4019F8 on a $38 stride, LEVEL 5'S BIRDS.
+ * $19A40 launches them from five perches and f0f.c carries the reading.
+ * Same +$1A test as the type $07 group above, and NO FRAME: both arms
+ * use fixed numbers, so this type reaches no sprite at all. */
 struct sis_f0f_rec {
     uint8_t res_00[4];       /* +$00..$03 */
     /* +$04. THE FAMILY'S vel_y, and $19B4C writes -4.0 into it on a

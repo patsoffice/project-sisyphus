@@ -1,4 +1,4 @@
-/* The type $0F records: $19A40, which spawns them.
+/* The type $0F records, level 5's birds: $19A40, which spawns them.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
