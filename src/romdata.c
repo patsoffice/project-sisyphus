@@ -30,6 +30,8 @@
  * whose order no formula produces. Atari's data, so atari-assets/.
  * Signed bytes again, so no byte order arises. */
 #include "../atari-assets/romdata_windrose.h"
+#include "../atari-assets/romdata_sightcol.h"
+#include "../atari-assets/romdata_sighttabs.h"
 #include "../atari-assets/romdata_sndcue.h"
 
 /* The height walker's five tables: two step arms, the playfield offset

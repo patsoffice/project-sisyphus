@@ -22,6 +22,9 @@
 #ifndef SIS_ROMDATA_H
 #define SIS_ROMDATA_H
 
+#include <stddef.h> /* offsetof and NULL, for struct sis_sight_ent and
+                     * the sis_sightcol table's empty slots */
+
 #include "memmap.h"   /* the SIS_*_LEN extents the asserts below use */
 #include "romabi.h"
 
@@ -55,6 +58,70 @@ extern const struct sis_respawn_pt *const
  * compares $FE0000, where the sound id ends up, so a wrong entry is
  * invisible to every gate; sizing the table to the attrs seen so far
  * would turn the rest into exactly that kind of quiet wrong answer. */
+/* $264AA'S FIVE TABLES. The sight builder walks up to five columns ahead
+ * of a marble and appends what it finds as three-word triples through
+ * sis_sightcur; these are what it reads on the way.
+ *
+ * NONE OF THEM HAS A MAP CELL and none wants one: they are ROM, read
+ * only by this routine, and their lengths are facts about its own
+ * clamps. tools/romdata.py checks each against something independent:
+ * the pointers against the range they must fall in and their own order,
+ * the three rows against the literal addresses the instructions load,
+ * the masks against the definition that produces them, and the pair
+ * against each other's base. Each of those six was broken deliberately
+ * and each was rejected.
+ *
+ * sis_sightcol is indexed by COLUMN and sis_sightrow by column WITHIN a
+ * parity-chosen row, which are different index spaces over the same
+ * walk; keeping them separate is what stops one being read with the
+ * other's stride. */
+#define SIS_SIGHTCOL_LEN 36
+#define SIS_SIGHTCOL_LEVELS 6
+#define SIS_SIGHTROW_ROWS 3
+#define SIS_SIGHTROW_STRIDE 5
+#define SIS_FIRSTBIT_LEN 8
+#define SIS_SIGHTPAIR_LEN 17
+
+/* ONE ENTRY OF A COLUMN'S TERRAIN LIST, and the five-word stride that
+ * says it is a struct at all. $26938 reads the words in order and does
+ * something different with each, which no byte blob would carry.
+ *
+ * THE RANGE IS [row - span, row] AND BOTH ENDS ARE TESTED. $2693C takes
+ * the entry only when the scan's row is at or below `row`, and $26948
+ * ENDS THE WALK when it is below `row - span`: the list is in descending
+ * row order and the second test is what stops it early.
+ *
+ * `code` PICKS AMONG FOUR READINGS and the ranges are not contiguous:
+ * $26956 sends 0 through 7 one way, $26962 takes exactly 8 another,
+ * anything above 8 means JUMP THE SCAN to row `code & $FF` (column 0's
+ * $101D sends it to row 29), and below 1 the value $FFFE compares
+ * `value` against the record's ground at +$14 while any other negative
+ * tests the row against the sampled height.
+ *
+ * `value` IS READ TWO WAYS, which is why it is not called `shape`: in
+ * most arms it is the word appended as the triple's first field, and in
+ * the $FFFE arm it is a signed threshold and never appended. */
+struct sis_sight_ent {
+    uint16_t row SIS_BE;     /* +$0  highest row this entry covers */
+    uint16_t span SIS_BE;    /* +$2  how far below `row` it reaches */
+    uint16_t code SIS_BE;    /* +$4  which of the four readings applies */
+    int16_t dy SIS_BE;       /* +$6  added to the scroll base */
+    int16_t value SIS_BE;    /* +$8  appended, or compared under $FFFE */
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(struct sis_sight_ent) == 10);
+SIS_CT_ASSERT(offsetof(struct sis_sight_ent, code) == 0x4);
+SIS_CT_ASSERT(offsetof(struct sis_sight_ent, value) == 0x8);
+
+/* NULL WHERE A COLUMN HAS NOTHING ON A LEVEL, which is the ROM's
+ * zero offset. 113 of the 216 slots are empty. */
+extern const struct sis_sight_ent *const
+    sis_sightcol[SIS_SIGHTCOL_LEN][SIS_SIGHTCOL_LEVELS];
+extern const uint8_t sis_sightrow[SIS_SIGHTROW_ROWS][SIS_SIGHTROW_STRIDE];
+extern const uint8_t sis_firstbit[SIS_FIRSTBIT_LEN];
+extern const uint16_t sis_sightshape[SIS_SIGHTPAIR_LEN];
+extern const int16_t sis_sightdy[SIS_SIGHTPAIR_LEN];
+
 #define SIS_SNDCUE_LEN 0x100
 #define SIS_SNDCUE_BIAS 0x80
 #define SIS_SNDCUE_ATARI_FIRST 0x9E

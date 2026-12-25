@@ -613,6 +613,25 @@ CELLS = [
         "unrelated data - $12 $12 - rather than a fifth entry.",
     ),
     (
+        "sis_sightcur",
+        0x40074E,
+        4,
+        RAM,
+        "$264AA's EMIT CURSOR, and a pointer rather than a count: "
+        "$264BA holds this address in A3 for the whole call and every "
+        "append is `move.w D,(A0)+` through it followed by `move.l "
+        "A0,(A3)`, three words to a triple.\n"
+        "WHERE IT POINTS IS CHOSEN BY THE MODE, and the three targets "
+        "are all inside a record rather than a shared buffer: $264D0 "
+        "takes rec+$38 for modes 0 and 1, $264E0 rec+$2C for mode 2, "
+        "and $264E8 A1+$26 for anything above, where A1 is a register "
+        "the routine never sets and the caller supplies.\n"
+        "IT IS LEFT PAST THE LAST ENTRY. Nothing resets it at the end, "
+        "so its value after a call is the append point, which is how a "
+        "reader tells how many triples were written. $264F6 clears ONE "
+        "word per six-byte triple before the walk, not three.",
+    ),
+    (
         "sis_probebias",
         0x400988,
         4,
@@ -3229,6 +3248,10 @@ CELL_VARS = {
     # $262DA tests it against $FF rather than against -1.
     "sis_respawn_attr": ("u8",),
     "sis_lvlrec": ("ptr", "struct sis_level_header"),
+    # A CURSOR INTO A RECORD, so the pointee is the emitted word and not
+    # a struct: $264AA writes three bare words per entry through it and
+    # the triple has no declared type yet.
+    "sis_sightcur": ("ptr", "uint16_t"),
     "sis_pub_x": ("i16",),
     "sis_pub_y": ("i16",),
     # A WORD, from $1BA40's `move.w (0x0040097e).l,D2w`, where this had
@@ -3728,6 +3751,15 @@ NO_ROW = {
     "spawn lists as C arrays in atari-assets/romdata_script.h and the port "
     "reaches them through sis_script_levels[level], so the $1DEC0 directory "
     "and the lists it points at both stop being addresses. Same reason as "
+    "sis_respawn_pt above",
+    "sis_sight_ent": "MIGRATED: tools/romdata.py emits the 36 per-column "
+    "terrain lists as C arrays in atari-assets/romdata_sightcol.h and the "
+    "port reaches them through sis_sightcol[column][level], so neither the "
+    "$1EA2A pointer table nor the six-word offset header inside each block "
+    "survives as an address. THIS TABLE WAS CARRIED AS 36 POINTERS FIRST, "
+    "which is the shape that made the migration worth doing: the five-word "
+    "stride is this struct, and dereferencing a carried address would have "
+    "left every host fixture reading through sis_host_image. Same reason as "
     "sis_respawn_pt above",
     "sis_script_stream": "MIGRATED: the whole $1D40C..$1DEC0 script region is "
     "one C object, emitted by tools/scriptgen.py and checked byte for byte "

@@ -103,6 +103,50 @@ ROSE_SEED_EXPECT = (
 # is undefined and the sanitizers act on it. A table sized to the values
 # seen so far would make every other attr a silent divergence, which is
 # the one failure the gates cannot see: no oracle compares $FE0000.
+# $264AA'S FIVE TABLES. The sight builder walks up to five columns ahead
+# of a marble and appends what it finds as three-word triples; these are
+# what it reads on the way.
+#
+# THEY ARE FIVE AND NOT ONE because nothing ties them together but the
+# routine. They are adjacent in the ROM and have different shapes, widths
+# and index spaces, so a single blob would need five sets of constants to
+# read it anyway and would assert a relationship the code does not have.
+SIGHTCOL_BASE = 0x1EA2A
+SIGHTCOL_LEN = 36
+SIGHTCOL_LEVELS = 6
+# The region the 36 blocks occupy, which the walk below must tile
+# EXACTLY: 36 six-word directories, then every entry, then one
+# terminator word per list. Nothing else is in here, and the check that
+# the three add up to the region's size is what says so - a wrong entry
+# width, a missed list or a wrong directory size all miss the total.
+SIGHTCOL_DATA = 0x1E0D6
+SIGHTCOL_ENTRY_WORDS = 5
+# A list ends on this in the `row` word, as every other ROM list here
+# ends on a sentinel rather than carrying a count.
+SIGHTCOL_TERMINATOR = 0xFFFF
+
+
+# Three rows of five, at the three literal addresses $26670, $26666 and
+# $2665C load. The routine picks a row by comparing two heights and then
+# indexes along it one byte per column.
+SIGHTROW_BASE = 0x1EABA
+SIGHTROW_STRIDE = 5
+SIGHTROW_ROWS = 3
+# The instructions' own three addresses, which the stride must reproduce.
+SIGHTROW_ADDRS = (0x1EABA, 0x1EABF, 0x1EAC4)
+
+# `*byte & FIRSTBIT[row & 7]`, which clears the bits BELOW the row and
+# leaves the scan to find the first one at or after it.
+FIRSTBIT_BASE = 0x1EACA
+FIRSTBIT_LEN = 8
+
+# A shape code and a y offset, indexed by the same clamped height delta.
+# $269D4 writes SIGHTSHAPE's first entry as a literal.
+SIGHTSHAPE_BASE = 0x1EAD2
+SIGHTDY_BASE = 0x1EAF4
+SIGHTPAIR_LEN = 17
+SIGHTSHAPE_STEEP = 0x6CE0
+
 SNDCUE_BASE = 0x1ECCA
 SNDCUE_LEN = 0x100
 SNDCUE_BIAS = 0x80
@@ -123,6 +167,7 @@ SNDCUE_EXPECT = {
 }
 
 WORD_MIN = -0x8000
+WORD_MAX = 0x7FFF
 WORD_MAX = 0x7FFF
 
 # The element widths a DERIVED row may ask for: the struct code to read
@@ -386,6 +431,16 @@ def fail(msg):
 
 def be32(buf, at):
     return (buf[at] << 24) | (buf[at + 1] << 16) | (buf[at + 2] << 8) | buf[at + 3]
+
+
+def be16(buf, at):
+    return (buf[at] << 8) | buf[at + 1]
+
+
+def be16s(buf, at):
+    """A word read as the 68010 reads it with ext.l: signed."""
+    v = be16(buf, at)
+    return v - 0x10000 if v > WORD_MAX else v
 
 
 def walk_list(img, at, name):
@@ -754,6 +809,309 @@ def emit_rose_seed(img, out, check):
     return total
 
 
+def read_sightcol_blocks(img):
+    """The 36 block pointers, ascending and inside the region they name."""
+    blocks = [be32(img, SIGHTCOL_BASE + 4 * c) for c in range(SIGHTCOL_LEN)]
+    for i, ptr in enumerate(blocks):
+        if not SIGHTCOL_DATA <= ptr < SIGHTCOL_BASE:
+            fail(
+                f"sis_sightcol block {i} is ${ptr:05X}, outside "
+                f"[${SIGHTCOL_DATA:05X}, ${SIGHTCOL_BASE:05X})"
+            )
+        if i and ptr <= blocks[i - 1]:
+            fail(
+                f"sis_sightcol block {i} ${ptr:05X} does not follow "
+                f"[{i - 1}] ${blocks[i - 1]:05X}"
+            )
+    return blocks
+
+
+def read_sightcol(img):
+    """The 36 blocks, as [column][level] lists of five-word entries.
+
+    Returns (lists, accounted) where lists[col][lv] is None or a list of
+    five-tuples, and accounted is every byte the walk visited.
+    """
+    blocks = read_sightcol_blocks(img)
+    lists = [[None] * SIGHTCOL_LEVELS for _ in range(SIGHTCOL_LEN)]
+    accounted = SIGHTCOL_LEN * 2 * SIGHTCOL_LEVELS
+    spans = []
+
+    for c, blk in enumerate(blocks):
+        seen = {}
+        for lv in range(SIGHTCOL_LEVELS):
+            off = be16(img, blk + 2 * lv)
+            if off == 0:
+                continue
+            # SHARING WOULD MAKE THE FLATTENING LOSSY, duplicating one
+            # list under two levels instead of pointing twice at it.
+            if off in seen:
+                fail(
+                    f"sis_sightcol column {c}: levels {seen[off]} and {lv} "
+                    f"share the list at offset {off}, so [col][level] "
+                    f"cannot represent it"
+                )
+            seen[off] = lv
+
+            at = blk + 2 * off
+            rows = []
+            while (
+                be16(img, at + 2 * SIGHTCOL_ENTRY_WORDS * len(rows))
+                != SIGHTCOL_TERMINATOR
+            ):
+                e = at + 2 * SIGHTCOL_ENTRY_WORDS * len(rows)
+                rows.append(
+                    (
+                        be16(img, e),
+                        be16(img, e + 2),
+                        be16(img, e + 4),
+                        be16s(img, e + 6),
+                        be16s(img, e + 8),
+                    )
+                )
+                if len(rows) > MAX_ENTRIES:
+                    fail(f"sis_sightcol column {c} level {lv}: runaway walk")
+            end = at + 2 * SIGHTCOL_ENTRY_WORDS * len(rows) + 2
+            if end > SIGHTCOL_BASE:
+                fail(
+                    f"sis_sightcol column {c} level {lv} runs to "
+                    f"${end:05X}, past the table at ${SIGHTCOL_BASE:05X}"
+                )
+            lists[c][lv] = rows
+            accounted += 2 * SIGHTCOL_ENTRY_WORDS * len(rows) + 2
+            spans.append((at, end, c, lv))
+
+    # NO TWO LISTS MAY OVERLAP, which is the other half of lossless: a
+    # list whose tail is another's head would be emitted twice.
+    spans.sort()
+    for i in range(1, len(spans)):
+        if spans[i][0] < spans[i - 1][1]:
+            fail(
+                f"sis_sightcol lists overlap: column {spans[i - 1][2]} level "
+                f"{spans[i - 1][3]} runs to ${spans[i - 1][1]:05X} and "
+                f"column {spans[i][2]} level {spans[i][3]} starts at "
+                f"${spans[i][0]:05X}"
+            )
+
+    # AND THE WALK MUST TILE THE REGION EXACTLY. This is the check that
+    # catches a wrong entry width or a list the walk never reached: both
+    # leave bytes over, and a width too large overshoots.
+    region = SIGHTCOL_BASE - SIGHTCOL_DATA
+    if accounted != region:
+        fail(
+            f"the walk accounted for {accounted} bytes but "
+            f"${SIGHTCOL_DATA:05X}..${SIGHTCOL_BASE - 1:05X} is {region}: "
+            f"{region - accounted:+d} unvisited"
+        )
+
+    return lists, accounted
+
+
+def emit_sightcol(img, out, check):
+    """$264AA's per-column terrain lists, as data rather than pointers."""
+    lists, accounted = read_sightcol(img)
+    flat = []
+    index = [[None] * SIGHTCOL_LEVELS for _ in range(SIGHTCOL_LEN)]
+    for c in range(SIGHTCOL_LEN):
+        for lv in range(SIGHTCOL_LEVELS):
+            if lists[c][lv] is None:
+                continue
+            index[c][lv] = len(flat)
+            flat.extend(lists[c][lv])
+            flat.append(None)  # the terminator
+
+    nlists = sum(1 for c in index for v in c if v is not None)
+    nents = len(flat) - nlists
+
+    if check:
+        print(
+            f"romdata: sis_sightcol {SIGHTCOL_LEN}x{SIGHTCOL_LEVELS}, "
+            f"{nlists} lists, {nents} entries, tiling "
+            f"${SIGHTCOL_DATA:05X}..${SIGHTCOL_BASE - 1:05X} exactly "
+            f"({accounted} bytes)"
+        )
+        return len(flat) * 10
+
+    lines = [
+        "/* Generated by tools/romdata.py. Do not edit.",
+        " *",
+        " * $264AA's per-column terrain lists. The routine scans up to five",
+        " * columns ahead of a marble and walks the list for the column and",
+        " * level it is on, deciding from each entry what to append.",
+        " *",
+        " * THE ROM REACHES THESE THROUGH TWO INDIRECTIONS and this does",
+        " * not. $1EA2A holds a pointer per column; the block it names",
+        " * opens with six word-offsets, one per level, zero meaning the",
+        " * column has nothing on that level; and the list sits inside the",
+        " * same block. Flattening that to [column][level] is lossless",
+        " * HERE AND CHECKED TO BE: no two levels of a column share a list",
+        " * and no two lists overlap, both of which the emitter fails on,",
+        " * and the walk tiles $1E0D6..$1EA29 to the byte.",
+        " *",
+        " * THE TERMINATOR IS A WHOLE ENTRY HERE and two bytes in the ROM.",
+        " * That is the one representation change: the walk stays the ROM's,",
+        " * ending on row $FFFF, at the cost of eight zero bytes a list.",
+        " *",
+        " * WHAT THE FIVE FIELDS DO, from $26938 onward: an entry applies to",
+        " * rows [row - span, row], `code` picks between four readings of",
+        " * `value`, and `dy` is added to the scroll base. See romdata.h.",
+        " */",
+        '#include "../src/romdata.h"',
+        "",
+        f"const struct sis_sight_ent sis_sightent[{len(flat)}] = {{",
+    ]
+    for e in flat:
+        if e is None:
+            lines.append(f"    {{ 0x{SIGHTCOL_TERMINATOR:04X}u, 0u, 0u, 0, 0 }},")
+        else:
+            lines.append(
+                f"    {{ 0x{e[0]:04X}u, 0x{e[1]:04X}u, 0x{e[2]:04X}u, "
+                f"{e[3]}, {e[4]} }},"
+            )
+    lines.append("};")
+    lines.append("")
+    lines.append(
+        f"const struct sis_sight_ent *const "
+        f"sis_sightcol[{SIGHTCOL_LEN}][{SIGHTCOL_LEVELS}] = {{"
+    )
+    for c in range(SIGHTCOL_LEN):
+        cells = [
+            "NULL" if index[c][lv] is None else f"&sis_sightent[{index[c][lv]}]"
+            for lv in range(SIGHTCOL_LEVELS)
+        ]
+        lines.append(f"    {{ {', '.join(cells)} }},")
+    lines.append("};")
+    lines.append("")
+
+    name = os.path.join(out, "romdata_sightcol.h")
+    with open(name, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(
+        f"romdata: wrote {name}, {nlists} list(s), {nents} entries, "
+        f"{accounted} bytes tiled"
+    )
+    return len(flat) * 10
+
+
+def read_sighttabs(img):
+    """The three tables, checked against something other than themselves."""
+    rows = [
+        [img[SIGHTROW_BASE + SIGHTROW_STRIDE * r + c] for c in range(SIGHTROW_STRIDE)]
+        for r in range(SIGHTROW_ROWS)
+    ]
+
+    # THE STRIDE AGAINST THE INSTRUCTIONS' OWN THREE ADDRESSES. If the
+    # stride were wrong the rows would still read as bytes and still be
+    # 0 and 1; this is what says row r starts where the code says.
+    for r, addr in enumerate(SIGHTROW_ADDRS):
+        if SIGHTROW_BASE + SIGHTROW_STRIDE * r != addr:
+            fail(
+                f"sis_sightrow row {r} would start at "
+                f"${SIGHTROW_BASE + SIGHTROW_STRIDE * r:05X}, but the "
+                f"routine loads ${addr:05X}"
+            )
+    for r, row in enumerate(rows):
+        for c, v in enumerate(row):
+            if v not in (0, 1):
+                fail(f"sis_sightrow[{r}][{c}] is 0x{v:02X}, not 0 or 1")
+
+    masks = [img[FIRSTBIT_BASE + i] for i in range(FIRSTBIT_LEN)]
+    for i, m in enumerate(masks):
+        want = (0xFF << i) & 0xFF
+        if m != want:
+            fail(
+                f"sis_firstbit[{i}] is 0x{m:02X}, but clearing the bits "
+                f"below bit {i} gives 0x{want:02X}"
+            )
+
+    shape = [be16(img, SIGHTSHAPE_BASE + 2 * i) for i in range(SIGHTPAIR_LEN)]
+    dy = [be16s(img, SIGHTDY_BASE + 2 * i) for i in range(SIGHTPAIR_LEN)]
+
+    # THE PAIR IS ADJACENT AND EQUAL IN LENGTH, so a wrong count moves
+    # the second table's base off its own literal.
+    if SIGHTSHAPE_BASE + 2 * SIGHTPAIR_LEN != SIGHTDY_BASE:
+        fail(
+            f"{SIGHTPAIR_LEN} shape entries from ${SIGHTSHAPE_BASE:05X} "
+            f"end at ${SIGHTSHAPE_BASE + 2 * SIGHTPAIR_LEN:05X}, not at "
+            f"${SIGHTDY_BASE:05X} where the offsets start"
+        )
+    if shape[0] != SIGHTSHAPE_STEEP:
+        fail(
+            f"sis_sightshape[0] is 0x{shape[0]:04X} but $269D4 writes "
+            f"0x{SIGHTSHAPE_STEEP:04X} as a literal"
+        )
+
+    return rows, masks, shape, dy
+
+
+def emit_sighttabs(img, out, check):
+    """$1EABA's three rows, $1EACA's masks and the $1EAD2/$1EAF4 pair."""
+    rows, masks, shape, dy = read_sighttabs(img)
+
+    if check:
+        print(
+            f"romdata: sis_sightrow ${SIGHTROW_BASE:05X} {SIGHTROW_ROWS}x"
+            f"{SIGHTROW_STRIDE}, sis_firstbit ${FIRSTBIT_BASE:05X} "
+            f"{FIRSTBIT_LEN}, sis_sightshape and sis_sightdy "
+            f"${SIGHTSHAPE_BASE:05X}/${SIGHTDY_BASE:05X} {SIGHTPAIR_LEN} each"
+        )
+        return SIGHTROW_ROWS * SIGHTROW_STRIDE + FIRSTBIT_LEN + 4 * SIGHTPAIR_LEN
+
+    lines = [
+        "/* Generated by tools/romdata.py. Do not edit.",
+        " *",
+        " * Three small tables $264AA reads, adjacent in the ROM and",
+        " * unrelated to each other.",
+        " *",
+        " * sis_sightrow: three rows of five, one byte per column, added",
+        " * to the row the scan starts at. The routine picks row 0 when",
+        " * the two sampled heights agree and the column parity is even,",
+        " * row 1 when they agree and it is odd, row 2 when they differ.",
+        " *",
+        " * sis_firstbit: `*byte & sis_firstbit[row & 7]` clears the bits",
+        " * below the row so the scan finds the first one at or after it.",
+        " * The emitter checks every entry against that definition rather",
+        " * than against a copy of these bytes.",
+        " *",
+        " * sis_sightshape and sis_sightdy: parallel, indexed by the same",
+        " * clamped height delta. The shape is the triple's first word and",
+        " * the offset is added to its third.",
+        " */",
+        '#include "../src/romdata.h"',
+        "",
+        f"const uint8_t sis_sightrow[{SIGHTROW_ROWS}][{SIGHTROW_STRIDE}] = {{",
+    ]
+    for row in rows:
+        lines.append("    { " + ", ".join(f"0x{v:02X}u" for v in row) + " },")
+    lines.append("};")
+    lines.append("")
+    lines.append(f"const uint8_t sis_firstbit[{FIRSTBIT_LEN}] = {{")
+    lines.append("    " + ", ".join(f"0x{v:02X}u" for v in masks) + ",")
+    lines.append("};")
+    lines.append("")
+    lines.append(f"const uint16_t sis_sightshape[{SIGHTPAIR_LEN}] = {{")
+    for i in range(0, SIGHTPAIR_LEN, 8):
+        chunk = shape[i : i + 8]
+        lines.append("    " + ", ".join(f"0x{v:04X}u" for v in chunk) + ",")
+    lines.append("};")
+    lines.append("")
+    lines.append(f"const int16_t sis_sightdy[{SIGHTPAIR_LEN}] = {{")
+    for i in range(0, SIGHTPAIR_LEN, 8):
+        chunk = dy[i : i + 8]
+        lines.append("    " + ", ".join(str(v) for v in chunk) + ",")
+    lines.append("};")
+    lines.append("")
+
+    name = os.path.join(out, "romdata_sighttabs.h")
+    with open(name, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(
+        f"romdata: wrote {name}, {SIGHTROW_ROWS}x{SIGHTROW_STRIDE} rows, "
+        f"{FIRSTBIT_LEN} masks, {SIGHTPAIR_LEN} shape/offset pairs"
+    )
+    return SIGHTROW_ROWS * SIGHTROW_STRIDE + FIRSTBIT_LEN + 4 * SIGHTPAIR_LEN
+
+
 def emit_sndcue(img, out, check):
     """$13966's spawn-cue sounds, and the three tables its index runs into."""
     got = [be32(img, SNDCUE_BASE + 4 * i) for i in range(SNDCUE_LEN)]
@@ -1038,6 +1396,8 @@ def main():
     emit(img, args.out, args.check)
     emit_partoffs(img, args.out, args.check)
     emit_rose_seed(img, args.out, args.check)
+    emit_sightcol(img, args.out, args.check)
+    emit_sighttabs(img, args.out, args.check)
     emit_sndcue(img, args.out, args.check)
     emit_height(img, args.out, args.check)
 

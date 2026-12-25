@@ -258,6 +258,8 @@ all: rom3
 # have.
 ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_partoffs.h \
+              $(ATARI_ASSETS)/romdata_sightcol.h \
+              $(ATARI_ASSETS)/romdata_sighttabs.h \
               $(ATARI_ASSETS)/romdata_sndcue.h \
               $(ATARI_ASSETS)/romdata_height.h \
               $(BUILD)/romdata_sine.h \
