@@ -510,6 +510,19 @@ let rows = [
         "nargs": 2, "from": 370, "probes": 1,
         "density": "thirteen call sites; one call in attract, at frame 374",
     },
+    // $19A40 HAS NO ROW HERE BECAUSE NOTHING ON HAND CALLS IT. A
+    // breakpoint on its entry ran 9,000 frames of the full-playthrough
+    // movie and 3,000 of attract without a single hit, so it joins the
+    // routines docs/reachability-census.md lists as unreached: its one
+    // call site is in $121B8's chain and the recorded sessions do not
+    // take it.
+    //
+    // ITS COST IS STILL MEASURED, in cycles_planted.rhai, which plants
+    // the call rather than waiting for one, and 22,287 cycles against
+    // 22,027 says the planted call did the work rather than taking an
+    // early exit. What covers its behavior is tests/test_f0f.c: 24 of
+    // 26 breaks caught, and the two that are not are proved equivalent
+    // in f0f.c rather than left as gaps.
     // $18CD2 HAS NO ROW HERE AND THE REASON IS MEASURED, not assumed.
     // Every call to it crosses a frame boundary, which this oracle
     // drops on purpose: the vblank handler's writes are not the

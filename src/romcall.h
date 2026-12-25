@@ -159,6 +159,14 @@ static inline void sis_rom_26cfa(void)
     SIS_ROM_FN(0x26CFAu, void (*)(void))();
 }
 
+/* $19E42. One argument, a record. $19A40 calls it on every record it
+ * places, before the display list is told about it. It is the routine
+ * that hands $264AA a mode 3 record. */
+static inline void sis_rom_19e42(struct sis_f0f_rec *rec)
+{
+    SIS_ROM_FN(0x19E42u, void (*)(struct sis_f0f_rec *))(rec);
+}
+
 /* $177F8 HAS GONE THE SAME WAY, and for the same reason `make audit`
  * gave for $264AA: it is substituted, so a ROM-call declaration for it
  * describes a jump out to the entry patch and back into our own image.
@@ -189,6 +197,7 @@ void sis_rom_26f3e(void);
 void sis_rom_28dea(void);
 int16_t sis_rom_13a98(int32_t bound);
 void sis_rom_26cfa(void);
+void sis_rom_19e42(struct sis_f0f_rec *rec);
 
 #endif /* __m68k__ */
 

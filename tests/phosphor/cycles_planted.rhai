@@ -359,6 +359,18 @@ let rows = [
         "arm": [[0x400394, 0x00], [0x400395, 0x02], [0x40149A, 0x01]],
     },
     #{
+        // $19A40, planted. No arguments and no answer, so there is
+        // nothing to pass: what it costs is two passes of a ten-record
+        // scan per candidate, up to five candidates each, plus a
+        // placement.
+        //
+        // IT READS 22,287 AGAINST 22,027, so 0.98x. The figure also
+        // says the call did real work: a routine that took the early
+        // exits everywhere would be a few hundred.
+        "name": "19A40", "at": 0x19A40, "shim": "rom3_19a40",
+        "from": 1300,
+    },
+    #{
         "name": "177F8", "at": 0x177F8, "shim": "rom3_177f8",
         "from": 4900,
     },

@@ -218,6 +218,35 @@ extern const int32_t sis_cornerpair[SIS_CORNER_DIRS][2];
  * element count for the partner cell, so neither side restates the
  * other. */
 SIS_CT_ASSERT(sizeof(sis_cornerpair) == SIS_CORNERPAIR_LEN);
+/* $19A40'S FIVE CANDIDATE TILES AND THEIR SOUNDS, from $244F6 and
+ * $24500. The two tables ABUT: five pairs of bytes is ten, so the
+ * points end where the sounds begin, and tools/romdata.py fails if they
+ * do not.
+ *
+ * BYTES AND NOT WORDS, which the routine's own widening proves: $19A70
+ * and $19B1A both reach a coordinate with `ext.w`, so each is one
+ * signed byte in the ROM and a pair is two.
+ *
+ * LONGS AND NOT BYTES for the sounds, though every value is under $100
+ * and $158AC reads only the low byte: $19B7C loads the entry with
+ * `movea.l` off a table indexed by `asl.w #2`. The width is the
+ * instruction's, not the value's. */
+#define SIS_F0FSPAWN_COUNT 5
+
+extern const uint8_t sis_f0fspawn[SIS_F0FSPAWN_COUNT][2];
+extern const uint32_t sis_f0fsound[SIS_F0FSPAWN_COUNT];
+
+/* NAME THE EDIT THAT MAKES EACH FAIL: hold the points as words, the
+ * narrowing the coordinates invite since none exceeds $7F; or hold the
+ * sounds as bytes, which they would fit. Either changes a sizeof. */
+SIS_CT_ASSERT(sizeof(sis_f0fspawn) == SIS_F0FSPAWN_COUNT * 2);
+SIS_CT_ASSERT(sizeof(sis_f0fsound) == SIS_F0FSPAWN_COUNT * 4);
+
+/* $224CA, THE ANIMATION $19A40 HANDS EVERY RECORD IT PLACES. An address
+ * and not a table: $19B44 stores this literal into the record's +$1C,
+ * so what the port writes is the number itself. */
+#define SIS_F0FANIM_ADDR 0x224CAu
+
 SIS_CT_ASSERT(SIS_CORNER_DIRS == SIS_CORNERMASK_COUNT);
 
 /* THE ORIENTATION SPRITE TABLE, SHAPED FOR THE SAME REASON. $1C5C0

@@ -36,6 +36,7 @@
 #include "sight.h"
 #include "acid.h"
 #include "bobj.h"
+#include "f0f.h"
 #include "display_mob.h"
 #include "orient.h"
 #include "screenpos.h"
@@ -184,6 +185,7 @@ void rom3_28ca6(void);
 void rom3_150d0(struct sis_actor_rec *rec);
 void rom3_18cd2(int32_t count, int32_t kind);
 int32_t rom3_175c8(struct sis_player_rec *rec);
+void rom3_19a40(void);
 
 __attribute__((section(".rom3_shim"))) void
 rom3_264aa(struct sis_mob_head *rec, int32_t mode)
@@ -228,6 +230,13 @@ __attribute__((section(".rom3_shim"))) int32_t
 rom3_175c8(struct sis_player_rec *rec)
 {
     return sis_acid_touch(rec);
+}
+
+/* $19A40. */
+__attribute__((section(".rom3_shim"))) void
+rom3_19a40(void)
+{
+    sis_f0f_spawn();
 }
 
 /* $13966: one record pointer at $14(SP), nothing returned. TWO call

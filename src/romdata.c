@@ -39,6 +39,9 @@
  * atari-assets/ again. */
 #include "../atari-assets/romdata_height.h"
 
+/* $19A40's five candidate tiles and their sounds. */
+#include "../atari-assets/romdata_f0f.h"
+
 /* The trig table, computed rather than copied: see src/romdata.h. Same
  * .h-not-.c reasoning as above, and it includes romdata.h itself so it
  * stands alone on a host link line.

@@ -343,13 +343,26 @@ SIS_MOB_HEAD_AGREES(sis_t789_rec);
  * the type $07 group above, and NO FRAME: both arms use fixed numbers,
  * so this type reaches no sprite at all. */
 struct sis_f0f_rec {
-    uint8_t res_00[0x0C];    /* +$00..$0B */
+    uint8_t res_00[4];       /* +$00..$03 */
+    /* +$04. THE FAMILY'S vel_y, and $19B4C writes -4.0 into it on a
+     * spawn, so the record starts moving up the screen at once. Named
+     * here and not at +$00 because only this one has a reader. */
+    union sis_fixed vel_y;   /* +$04 */
+    uint8_t res_08[4];       /* +$08..$0B */
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
-    uint8_t res_18[2];       /* +$18..$19 */
+    /* +$18. ONE IS LIVE AND $19A40 TESTS FOR EXACTLY ONE, not for
+     * nonzero: $19A66 and $19AD6 are both `cmpi.b #1`, so a record
+     * holding any other value counts as free and gets overwritten. */
+    uint8_t status;          /* +$18 */
+    uint8_t index;           /* +$19  as in the rest of the family */
     uint8_t mode;            /* +$1A */
-    uint8_t res_1B[0x0B];    /* +$1B..$25 */
+    uint8_t unk_1b;          /* +$1B  $19B3A clears it on a spawn */
+    sis_ptr anim SIS_BE;     /* +$1C  $19B44 writes $224CA here */
+    uint8_t res_20[4];       /* +$20..$23 */
+    uint8_t unk_24;          /* +$24  $19B36 clears it on a spawn */
+    uint8_t unk_25;          /* +$25  $19B3E writes 8 on a spawn */
     /* +$26, AND ONLY THREE. $264E8 points the cursor here for every
      * mode above 2 and $264EE sets the count to 3, which is 18 bytes
      * ending at +$37, this record's last. A fourth would not fit, and
@@ -358,6 +371,10 @@ struct sis_f0f_rec {
     struct sis_sight_tri sight[3]; /* +$26..$37 */
 } SIS_BE_STRUCT;
 
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, vel_y) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, status) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, anim) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, unk_25) == 0x25);
 SIS_CT_ASSERT(sizeof(struct sis_f0f_rec) == 0x38);
 SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, mode) == 0x1A);
