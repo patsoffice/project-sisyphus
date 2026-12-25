@@ -211,7 +211,7 @@ struct sis_marble_rec {
     uint8_t res_37;          /* +$37 */
     /* +$38. FIVE TRIPLES AND NOT THREE: $15B36 steps by six and stops
      * at five, and 5 times 6 ends at $56 where the next named byte is.
-     * The f0f record carries three of these; the count is the array's,
+     * The bird record carries three of these; the count is the array's,
      * not the triple's. */
     struct sis_sight_tri sight[5]; /* +$38..$55 */
     uint8_t res_56;          /* +$56 */
@@ -434,10 +434,10 @@ SIS_CT_ASSERT(offsetof(struct sis_t789_rec, anim) == 0x1C);
 SIS_MOB_HEAD_AGREES(sis_t789_rec);
 
 /* Type $0F: ten records at $4019F8 on a $38 stride, LEVEL 5'S BIRDS.
- * $19A40 launches them from five perches and f0f.c carries the reading.
+ * $19A40 launches them from five perches and birds.c carries the reading.
  * Same +$1A test as the type $07 group above, and NO FRAME: both arms
  * use fixed numbers, so this type reaches no sprite at all. */
-struct sis_f0f_rec {
+struct sis_bird_rec {
     uint8_t res_00[4];       /* +$00..$03 */
     /* +$04. THE FAMILY'S vel_y, and $19B4C writes -4.0 into it on a
      * spawn, so the record starts moving up the screen at once. Named
@@ -466,15 +466,15 @@ struct sis_f0f_rec {
     struct sis_sight_tri sight[3]; /* +$26..$37 */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, vel_y) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, status) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, anim) == 0x1C);
-SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, unk_25) == 0x25);
-SIS_CT_ASSERT(sizeof(struct sis_f0f_rec) == 0x38);
-SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, mode) == 0x1A);
-SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, sight) == 0x26);
-SIS_MOB_HEAD_AGREES(sis_f0f_rec);
+SIS_CT_ASSERT(offsetof(struct sis_bird_rec, vel_y) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_bird_rec, status) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_bird_rec, anim) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_bird_rec, unk_25) == 0x25);
+SIS_CT_ASSERT(sizeof(struct sis_bird_rec) == 0x38);
+SIS_CT_ASSERT(offsetof(struct sis_bird_rec, pos_x) == 0x0C);
+SIS_CT_ASSERT(offsetof(struct sis_bird_rec, mode) == 0x1A);
+SIS_CT_ASSERT(offsetof(struct sis_bird_rec, sight) == 0x26);
+SIS_MOB_HEAD_AGREES(sis_bird_rec);
 
 /* Type $29: thirty-six records at $401650 on a $10 stride, and THE ONLY
  * KIND WITH NO POSITION TRIPLE. $1B272 reaches them directly rather

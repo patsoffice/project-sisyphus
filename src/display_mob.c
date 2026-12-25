@@ -500,8 +500,8 @@ void sis_mob_box(struct sis_mob *e)
         /* NO SPRITE AT ALL: both arms are fixed numbers, so this is the
          * one record type with a cursor offset nothing reads. Mode 2
          * collapses the box to a point at the record's position. */
-        const struct sis_f0f_rec *r = SIS_AS_CONST(
-            struct sis_f0f_rec,
+        const struct sis_bird_rec *r = SIS_AS_CONST(
+            struct sis_bird_rec,
             sis_mob_rec(SIS_EXTAB_T0F_ADDR, index));
 
         if (r->mode == 2) {

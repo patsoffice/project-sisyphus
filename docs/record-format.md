@@ -45,7 +45,7 @@ $401302  actors[4]       $60 x  4 = $180
 $401482  acids[7]        $42 x  7 = $1CE
 $401650  rows[36]        $10 x 36 = $240
 $401890  t789s[9]        $28 x  9 = $168
-$4019F8  f0fs[10]        $38 x 10 = $230   -> ends $401C28
+$4019F8  birds[10]        $38 x 10 = $230   -> ends $401C28
 ```
 
 `$10392` is the ROM's own statement of this. It is the reset that
@@ -128,7 +128,7 @@ Because the region has two tenants, it had one name for years:
 `sis_cells`, a single 4492-byte map entry whose note already said
 "IT IS ALSO SEVEN RECORD ARRAYS" and then listed six. The map now
 carries the six arrays as `sis_driverec`, `sis_actorrec`,
-`sis_acidrec`, `sis_enemyrec`, `sis_t789rec` and `sis_f0frec`, which is
+`sis_acidrec`, `sis_enemyrec`, `sis_t789rec` and `sis_birdrec`, which is
 what lets the enemy records be their own cell instead of an offset
 `$1B12A`'s shim had to spell by hand.
 
@@ -146,7 +146,7 @@ and a ROM disagree about a count or a step, start here.
 | 4 | `sis_actor_rec` | `$401302` | `$60` | 4 | `$1F006` | `$14C46` / `$2257A` | the Marble Munchers |
 | `$0E` | `sis_acid_rec` | `$401482` | `$42` | 7 | `$1F07A` | `$17346` / `$23D4A` | the moving acid pools |
 | 7, 8, 9 | `sis_t789_rec` | `$401890` | `$28` | 9, as 3+3+3 | `$1F096` | `$18FFA`, a seeder | level 5's squashables, 3 seconds each |
-| `$0F` | `sis_f0f_rec` | `$4019F8` | `$38` | 10 | `$1F0BA` | `$19A40`, a band gate | level 5's birds |
+| `$0F` | `sis_bird_rec` | `$4019F8` | `$38` | 10 | `$1F0BA` | `$19A40`, a band gate | level 5's birds |
 | `$29` | `sis_enemy_rec` | `$401650` | `$10` | 36, as 3x12 | none, `$1B272` direct | filled by `$186AC` | the detaching playfield, Atari's "alien" |
 | `$2A` | `sis_hud_rec` | `$40098C` | `$0C` | 2 | none | - | the HUD |
 | default | `sis_drive_rec` | `$400A9C` | `$56` | 25 | `$1F016` | `$12DFA` / `$1DEC0` | hammers, vacuums, the goal, scenery |

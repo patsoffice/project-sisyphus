@@ -1913,7 +1913,7 @@ CELLS = [
         "$3F/$40 paint rather than zeros.",
     ),
     (
-        "sis_f0frec",
+        "sis_birdrec",
         0x4019F8,
         0x230,
         RAM,
@@ -2632,7 +2632,7 @@ CELLS = [
 # self-consistent. The distinction is not academic:
 #
 #   The bytes cannot even tell you where a table ENDS. sis_extab_t789's
-#   nine records end exactly where sis_f0frec begins, so the next
+#   nine records end exactly where sis_birdrec begins, so the next
 #   table's first pointer continues the arithmetic run and a reader
 #   following the data alone counts ten. Extent comes from the walker's
 #   loop bound, which means reading code, which means interpreting it.
@@ -2696,8 +2696,8 @@ RECORDS = [
     ),
     (
         0x0F,
-        "sis_f0frec",
-        "sis_f0f_rec",
+        "sis_birdrec",
+        "sis_bird_rec",
         10,
         "sis_extab_t0f",
         "Ten records, reached from sis_extab_t0f via $1B3A4, six live at "
@@ -3377,7 +3377,7 @@ CELL_VARS = {
     # its record from its caller $19A40, and $19A48 loads $4019F8 as an
     # immediate. The sight buffer at +$26 is a field of this record, so a
     # host test wanting the real array needs the real type.
-    "sis_f0frec": ("arr", "struct sis_f0f_rec", "SIS_F0FREC_COUNT"),
+    "sis_birdrec": ("arr", "struct sis_bird_rec", "SIS_BIRDREC_COUNT"),
     # TAGLESS AND TABLELESS, like sis_driverec: the object list is not a
     # record kind reached through the type dispatch, it is a list of
     # handles TO the kinds. The count macro comes from its RECORDS row,

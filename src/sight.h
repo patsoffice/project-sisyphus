@@ -40,7 +40,7 @@ void sis_gate(struct sis_player_rec *rec);
  *              boolean that is therefore only ever 0 or 1
  *   mode 2     sis_actor_rec, from $150D0, whose caller $1493C walks the
  *              four Marble Munchers at $401302 on a $60 stride
- *   mode 3     sis_f0f_rec, from $19E42, whose caller $19A40 loads
+ *   mode 3     sis_bird_rec, from $19E42, whose caller $19A40 loads
  *              $4019F8, the ten type-$0F records
  *
  * THE MODE IS A WORD read off a pushed long, so int32_t at the boundary

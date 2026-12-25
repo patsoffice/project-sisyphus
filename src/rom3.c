@@ -39,7 +39,7 @@
 #include "anim.h"
 #include "bobj.h"
 #include "enemy.h"
-#include "f0f.h"
+#include "birds.h"
 #include "marble.h"
 #include "display_mob.h"
 #include "orient.h"
@@ -246,7 +246,7 @@ rom3_175c8(struct sis_player_rec *rec)
 __attribute__((section(".rom3_shim"))) void
 rom3_19a40(void)
 {
-    sis_f0f_spawn();
+    sis_bird_spawn();
 }
 
 /* $186AC. */

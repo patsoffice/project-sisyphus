@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#include "f0f.h"
+#include "birds.h"
 
 #include "display_mob.h"
 #include "membus.h"
@@ -40,7 +40,7 @@
  *
  * FIVE CANDIDATES, IN PRIORITY ORDER, and the first that passes wins:
  * $19B8C jumps past the candidate loop entirely once a record is
- * placed. The table is sis_f0fspawn and the sound is sis_f0fsound at
+ * placed. The table is sis_birdspawn and the sound is sis_birdsound at
  * the SAME index, which is why the two tables are one fact.
  *
  * THE SECOND PASS'S EXTRA RULE IS SIGNED AND NOT ABSOLUTE. With exactly
@@ -72,24 +72,24 @@
  *
  * A FULL ARRAY ENDS THE WHOLE ROUTINE, not the pass: $19AF0 branches to
  * the epilogue, so a second pass is not attempted. */
-void sis_f0f_spawn(void)
+void sis_bird_spawn(void)
 {
     int8_t pass;
 
     for (pass = 0; pass < 2; pass++) {
         int8_t cand;
 
-        for (cand = 0; cand != SIS_F0FSPAWN_COUNT; cand++) {
-            int8_t tx = (int8_t)sis_f0fspawn[cand][0];
-            int8_t ty = (int8_t)sis_f0fspawn[cand][1];
+        for (cand = 0; cand != SIS_BIRDSPAWN_COUNT; cand++) {
+            int8_t tx = (int8_t)sis_birdspawn[cand][0];
+            int8_t ty = (int8_t)sis_birdspawn[cand][1];
             int8_t here = 0;    /* D3, live records in this column */
             int8_t first = 0;   /* the local at (-1,A6) */
             int8_t i;
-            struct sis_f0f_rec *slot;
+            struct sis_bird_rec *slot;
 
             /* $19A66-$19A94. */
             for (i = 0; i != 10; i++) {
-                const struct sis_f0f_rec *r = &sis_f0frec[i];
+                const struct sis_bird_rec *r = &sis_birdrec[i];
 
                 if (r->status != 1) {
                     continue;
@@ -110,8 +110,8 @@ void sis_f0f_spawn(void)
 
             /* $19A9C-$19ACE. */
             if (here == 1) {
-                const struct sis_f0f_rec *r =
-                    SIS_AS_CONST(struct sis_f0f_rec,
+                const struct sis_bird_rec *r =
+                    SIS_AS_CONST(struct sis_bird_rec,
                                  rd_be32(SIS_AT(SIS_EXTAB_T0F_ADDR
                                                 + (uint32_t)((int32_t)first
                                                              * 4))));
@@ -124,14 +124,14 @@ void sis_f0f_spawn(void)
             /* $19AD2-$19AF0. The first record that is not live, and a
              * full array returns rather than trying the next pass. */
             for (i = 0; i != 10; i++) {
-                if (sis_f0frec[i].status != 1) {
+                if (sis_birdrec[i].status != 1) {
                     break;
                 }
             }
             if (i == 10) {
                 return;
             }
-            slot = &sis_f0frec[i];
+            slot = &sis_birdrec[i];
 
             /* $19AF4-$19B52. The two positions are the tile's CENTER:
              * a coordinate left by $13 is (tile * 8) in the whole word,
@@ -144,13 +144,13 @@ void sis_f0f_spawn(void)
             slot->unk_24 = 0;
             slot->unk_1b = 0;
             slot->unk_25 = 8;
-            slot->anim = SIS_F0FANIM_ADDR;
+            slot->anim = SIS_BIRDANIM_ADDR;
             slot->vel_y.all = 0xFFFC0000u;
 
             /* $19B54-$19B88. */
             sis_rom_19e42(slot);
             sis_mob_add(0x0F, (int32_t)(int16_t)(int8_t)slot->index);
-            sis_rom_158ac((int32_t)sis_f0fsound[cand]);
+            sis_rom_158ac((int32_t)sis_birdsound[cand]);
             break;
         }
     }

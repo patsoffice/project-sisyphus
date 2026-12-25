@@ -262,7 +262,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_sighttabs.h \
               $(ATARI_ASSETS)/romdata_sndcue.h \
               $(ATARI_ASSETS)/romdata_height.h \
-              $(ATARI_ASSETS)/romdata_f0f.h \
+              $(ATARI_ASSETS)/romdata_birds.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \
@@ -358,7 +358,7 @@ endef
 # A rewritten routine brings a test back with it, written against
 # variables rather than an image, and covering what its board oracle row
 # cannot reach rather than repeating what it can.
-TESTS = test_acid test_actor test_anim test_spawnpoint test_bobj test_enemy test_f0f \
+TESTS = test_acid test_actor test_anim test_spawnpoint test_bobj test_enemy test_birds \
 	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_sight
 
@@ -535,10 +535,10 @@ $(BUILD)/test_region: tests/test_region.c src/region.c \
 	src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
-# src/romdata.c for sis_f0fspawn and sis_f0fsound, which the port walks
+# src/romdata.c for sis_birdspawn and sis_birdsound, which the port walks
 # and the groups index with the same expressions: the five candidates and
 # their sounds come from the generated table rather than being retyped.
-$(BUILD)/test_f0f: tests/test_f0f.c src/f0f.c src/romdata.c \
+$(BUILD)/test_birds: tests/test_birds.c src/birds.c src/romdata.c \
 	| $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
@@ -767,7 +767,7 @@ probe: $(ROMSET_STOCK) $(ROMSET_MOD)
 #
 # A returning routine adds itself here along with its shim. See
 # old-ports/README.md for what is in there and the rule for reading it.
-ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/bobj.c src/enemy.c src/f0f.c \
+ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/bobj.c src/enemy.c src/birds.c \
 	src/marble.c \
 	src/sight.c src/shadow.c src/display_mob.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \

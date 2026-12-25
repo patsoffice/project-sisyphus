@@ -89,7 +89,7 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
         buf = ((struct sis_actor_rec *)rec)->sight;
         nclear = 5;
     } else {
-        buf = ((struct sis_f0f_rec *)rec)->sight;
+        buf = ((struct sis_bird_rec *)rec)->sight;
         nclear = 3;
     }
     sis_sightcur = (uint16_t *)(void *)buf;
@@ -166,7 +166,7 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
         ylow = (int16_t)((int16_t)(int8_t)f->res_00[1]
                          + (int16_t)a->sight[0].unk_02);
     } else {
-        const struct sis_f0f_rec *g = (const struct sis_f0f_rec *)rec;
+        const struct sis_bird_rec *g = (const struct sis_bird_rec *)rec;
 
         span = 3;
         ybound = 0x10;

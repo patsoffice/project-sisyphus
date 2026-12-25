@@ -529,9 +529,9 @@ let rows = [
     // ITS COST IS STILL MEASURED, in cycles_planted.rhai, which plants
     // the call rather than waiting for one, and 22,287 cycles against
     // 22,027 says the planted call did the work rather than taking an
-    // early exit. What covers its behavior is tests/test_f0f.c: 24 of
+    // early exit. What covers its behavior is tests/test_birds.c: 24 of
     // 26 breaks caught, and the two that are not are proved equivalent
-    // in f0f.c rather than left as gaps.
+    // in birds.c rather than left as gaps.
     // $18CD2 HAS NO ROW HERE AND THE REASON IS MEASURED, not assumed.
     // Every call to it crosses a frame boundary, which this oracle
     // drops on purpose: the vblank handler's writes are not the
@@ -691,7 +691,7 @@ let rows = [
         //
         // THE ADDRESSES ALONE SUPPORTED TWO WRONG ANSWERS, confidently
         // and in opposite directions, and both survived real evidence.
-        // $401AFC is sis_f0frec + $104, which on the $38 stride is
+        // $401AFC is sis_birdrec + $104, which on the $38 stride is
         // record 4 at +$24 - `counter`, `limit`, sight[0] - so it read
         // first as another routine's write drifting into a window held
         // open across two dispatches, which the failing probes moving

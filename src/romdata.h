@@ -231,21 +231,21 @@ SIS_CT_ASSERT(sizeof(sis_cornerpair) == SIS_CORNERPAIR_LEN);
  * and $158AC reads only the low byte: $19B7C loads the entry with
  * `movea.l` off a table indexed by `asl.w #2`. The width is the
  * instruction's, not the value's. */
-#define SIS_F0FSPAWN_COUNT 5
+#define SIS_BIRDSPAWN_COUNT 5
 
-extern const uint8_t sis_f0fspawn[SIS_F0FSPAWN_COUNT][2];
-extern const uint32_t sis_f0fsound[SIS_F0FSPAWN_COUNT];
+extern const uint8_t sis_birdspawn[SIS_BIRDSPAWN_COUNT][2];
+extern const uint32_t sis_birdsound[SIS_BIRDSPAWN_COUNT];
 
 /* NAME THE EDIT THAT MAKES EACH FAIL: hold the points as words, the
  * narrowing the coordinates invite since none exceeds $7F; or hold the
  * sounds as bytes, which they would fit. Either changes a sizeof. */
-SIS_CT_ASSERT(sizeof(sis_f0fspawn) == SIS_F0FSPAWN_COUNT * 2);
-SIS_CT_ASSERT(sizeof(sis_f0fsound) == SIS_F0FSPAWN_COUNT * 4);
+SIS_CT_ASSERT(sizeof(sis_birdspawn) == SIS_BIRDSPAWN_COUNT * 2);
+SIS_CT_ASSERT(sizeof(sis_birdsound) == SIS_BIRDSPAWN_COUNT * 4);
 
 /* $224CA, THE ANIMATION $19A40 HANDS EVERY RECORD IT PLACES. An address
  * and not a table: $19B44 stores this literal into the record's +$1C,
  * so what the port writes is the number itself. */
-#define SIS_F0FANIM_ADDR 0x224CAu
+#define SIS_BIRDANIM_ADDR 0x224CAu
 
 SIS_CT_ASSERT(SIS_CORNER_DIRS == SIS_CORNERMASK_COUNT);
 

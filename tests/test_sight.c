@@ -181,10 +181,10 @@ int main(void)
         assert((uint8_t *)sis_sightcur - (uint8_t *)a == 0x2C);
     }
     {
-        struct sis_f0f_rec *g = &sis_f0frec[3];
+        struct sis_bird_rec *g = &sis_birdrec[3];
 
         stage_level(1);
-        memset(sis_f0frec, 0, sizeof(sis_f0frec));
+        memset(sis_birdrec, 0, sizeof(sis_birdrec));
         fill(g->sight, 3);
 
         sis_sight((struct sis_mob_head *)g, 3);
@@ -226,20 +226,20 @@ int main(void)
      * record after this one is set to a pattern for exactly that reason,
      * and a count of 5 here puts two cleared words through it. */
     {
-        struct sis_f0f_rec *g = &sis_f0frec[3];
+        struct sis_bird_rec *g = &sis_birdrec[3];
         int i;
 
         stage_level(1);
-        memset(sis_f0frec, 0, sizeof(sis_f0frec));
+        memset(sis_birdrec, 0, sizeof(sis_birdrec));
         fill(g->sight, 3);
-        memset(sis_f0frec[4].res_00, 0x5A, sizeof(sis_f0frec[4].res_00));
+        memset(sis_birdrec[4].res_00, 0x5A, sizeof(sis_birdrec[4].res_00));
 
         sis_sight((struct sis_mob_head *)g, 3);
         assert(g->sight[0].first == 0);
         assert(g->sight[1].first == 0);
         assert(g->sight[2].first == 0);
-        for (i = 0; i < (int)sizeof(sis_f0frec[4].res_00); i++) {
-            assert(sis_f0frec[4].res_00[i] == 0x5A);
+        for (i = 0; i < (int)sizeof(sis_birdrec[4].res_00); i++) {
+            assert(sis_birdrec[4].res_00[i] == 0x5A);
         }
     }
 

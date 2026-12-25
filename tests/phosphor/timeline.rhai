@@ -12,7 +12,7 @@
 //
 // LIVE IS `+$18 == 1`, NOT `+$18 != 0`. Before a level seeds an array
 // those bytes are cell-block paint - $3F and $40 are the usual values,
-// and the f0f array's base sits inside sis_cells - so a `!= 0` test
+// and the bird array's base sits inside sis_cells - so a `!= 0` test
 // reports all 59 records live during attract and the output is
 // meaningless. docs/record-format.md measured type 4 as "+$18 of 1" and
 // that is the test.
@@ -53,7 +53,7 @@ let ARRAYS = [
     ["actor", 0x401302, 0x60, 4],
     ["acid", 0x401482, 0x42, 7],
     ["t789", 0x401890, 0x28, 9],
-    ["f0f", 0x4019F8, 0x38, 10],
+    ["birds", 0x4019F8, 0x38, 10],
 ];
 
 let m = open_lenient("marblemadness", SET);
