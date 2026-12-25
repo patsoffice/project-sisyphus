@@ -109,7 +109,7 @@ void sis_anim_step(struct sis_player_rec *rec)
         rec->anim_aux = SIS_ANIM_AUX_ADDR;
         rec->anim_aux_tick = 0;
         rec->effect_on = 1;
-        sis_rom_158ac(0x5F);
+        sis_sound_request(0x5F);
     }
 
     /* $26070. The script ends on a long of all ones. */

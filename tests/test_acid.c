@@ -14,6 +14,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "sndcue.h"
 #include "setup.h"
 
 /* An image for the two indirections off a pool's anim: the pool holds
@@ -42,7 +43,7 @@ void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
     last_rec = rec;
 }
 
-void sis_rom_158ac(int32_t sound)
+void sis_sound_request(int32_t sound)
 {
     n_sound++;
     last_sound = sound;

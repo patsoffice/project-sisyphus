@@ -1,4 +1,4 @@
-/* The sound cue helpers above $158AC: $15884, the pair.
+/* The sound requests: $158AC, the gate, and $15884, the pair above it.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -26,8 +26,41 @@
  */
 void sis_15884(void)
 {
-    sis_rom_158ac(0x3A);
+    sis_sound_request(0x3A);
     if (sis_level != 2u) {
-        sis_rom_158ac(0x3B);
+        sis_sound_request(0x3B);
     }
+}
+
+/* $158AC, tagged for tools/audit.py (FUN_000158ac).
+ *
+ * ONE GATE AND ONE FORWARD. If the suppression word at $4003B8 is set,
+ * the cue is dropped; otherwise it goes to the driver through $23C.
+ * Thirty-four ROM routines reach it and five of our ports do, which is
+ * what made it worth taking before anything larger.
+ *
+ * THE WORD IS WHY THIS WAS WRONG ONCE. $158B0 is a `tst.w`, and the map
+ * note records what a byte test cost: $100E0 arms the cell at 300 and
+ * something counts it down, so every value from $FF down to 1 has a
+ * zero high byte and a byte test plays a cue the board suppresses. The
+ * cell is a word in recmap.h now rather than two bytes, so the type
+ * carries that instead of a comment.
+ *
+ * A LONG IS PUSHED AND A BYTE IS READ. $158AC's own read is
+ * `move.b (0x7,SP)`, the last byte of the pushed long, and $158BC then
+ * sign-extends it twice on the way back out to $23C: a cue of $80 or
+ * above reaches the driver as $FF80. The casts here are that pair of
+ * `ext` instructions and not decoration.
+ *
+ * NO ANSWER. $158B8's `moveq #0,D0` on the suppressed path and $23C's
+ * own answer on the other are both discarded by every one of the
+ * thirty-four, so the port is void.
+ */
+void sis_sound_request(int32_t cue)
+{
+    if (sis_snd_disable != 0u) {
+        return;
+    }
+
+    sis_rom_23c((int32_t)(int16_t)(int8_t)cue);
 }

@@ -585,11 +585,13 @@ let rows = [
         "from": 4900,
     },
     #{
-        // $15884, THE CUE PAIR, and the only board instrument it can
-        // have. Its output is two numbers that reach $FE0000, the sound
-        // processor's latch, so check-effects finds its calls and
-        // reports every one as writing nothing: oracle_effects.rhai
-        // carries that measurement and why no row follows it.
+        // $15884, THE CUE PAIR. Its output is two numbers that reach
+        // $FE0000, the sound processor's latch, which check-effects
+        // does not compare unless a row asks for it with `also`;
+        // oracle_effects.rhai carries that measurement and why no row
+        // follows it there. This paragraph used to call that the only
+        // board instrument the routine can have, and $158AC's row next
+        // door disproves it.
         //
         // WHAT THIS ROW STILL SAYS is that the call returns, through the
         // sentinel, and what it costs. The level word is 1 here, so both
@@ -604,6 +606,21 @@ let rows = [
         // is the whole of the difference.
         "name": "15884", "at": 0x15884, "shim": "rom3_15884",
         "from": 2200,
+    },
+    #{
+        // $158AC, the gate under it, planted with the cue the window's
+        // own probes carry. The level word does not reach this one; the
+        // suppression word does, and at frame 2200 it is clear, so both
+        // legs take the enabled arm and the cost includes $23C's write
+        // and its busy-bit wait. A warmup where $4003B8 were set would
+        // measure a `tst.w` and an `rts`, which is not the work.
+        //
+        // 247 AGAINST 223 IS 0.90x, and the comparison with $15884's
+        // 1.05x above is the interesting part rather than the number:
+        // the same harness overhead is in both, so a routine with any
+        // body at all absorbs it, and the pair's did not.
+        "name": "158AC", "at": 0x158AC, "shim": "rom3_158ac",
+        "from": 2200, "args": [7],
     },
     #{
         // $1599A, the free marble record. Frame 2200 has record 0 live

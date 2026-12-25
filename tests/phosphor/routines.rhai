@@ -123,36 +123,29 @@ fn routines(AT, LEN) {
         "warmup": 1280,
         "answer": false
     },
-    #{
-        // The sound trigger, and the first substituted routine that is
-        // NOT a leaf: on the enabled path it calls BIOS slot $23C to
-        // reach the sound board, which src/rom3.c's shim performs.
-        //
-        // WHAT THIS DOES NOT VERIFY, tested rather than assumed: that
-        // the delivery happened. Removing the BIOS call from the shim
-        // and returning 1 instead STILL PASSES - the BIOS leaves 1 in
-        // D0 too, so D0 is not a witness. Agreement here covers the
-        // argument, the suppression read and the answer; whether a
-        // sound actually plays has to be judged by playing the game or
-        // by watching the sound CPU, and neither is this test.
-        "name": "158AC",
-        "control": 0x158AC,
-        "port": "sis_sound",
-        // AND ITS WRAPPER FIGURE IS NOT A WRAPPER. The shim does not
-        // return after sis_sound: on the enabled path it tail-jumps to
-        // BIOS slot $23C, which returns to the ROM's call site directly.
-        // The decomposition ends the body where sis_sound returns, so
-        // everything after it - the test of the answer and the whole
-        // BIOS delivery - is counted on the wrapper side. That is why
-        // this row reads 319 against the 53 of a plain forward. None of
-        // it is collapsible; a delivery shim can never be a tail jump.
-        "delivery": true,
-        "nargs": 1,
-        "inputs": [[AT.sis_snd_disable, 2]],
-        "outputs": [],
-        "after": [],
-        "answer": true
-    },
+    /* $158AC HAD A ROW AND IT IS RETIRED BY ITS OWN NOTE, which is a
+     * different reason from the two at the foot of this file: nothing
+     * about the pairing changed, the row simply never had teeth and
+     * said so. Its comment read "Removing the BIOS call from the shim
+     * and returning 1 instead STILL PASSES - the BIOS leaves 1 in D0
+     * too, so D0 is not a witness", and with the port's only other
+     * effect being a write to $FE0000, which ab_sub does not read, an
+     * answer that cannot distinguish delivery from no delivery was the
+     * whole of the comparison.
+     *
+     * IT WAS DORMANT AND WOKE UP STALE. The row named `sis_sound`, the
+     * old port, and skipped for want of a rom3_158ac while the routine
+     * sat in old-ports/; rewriting the routine put that shim back and
+     * check-cycles failed on "no symbol sis_sound in build/rom3.elf"
+     * rather than on anything about the port.
+     *
+     * WHAT COVERS IT NOW, with teeth that were run: oracle_effects has
+     * a row that names $FE0000 into the comparison with `also` and
+     * fails all twelve probes when the cue is bumped by one, which is
+     * exactly the witness this row lacked. cycles_planted costs the
+     * enabled arm, and tests/test_sndcue.c's group E holds the
+     * suppressed arm, which no board window can supply because a
+     * suppressed cue writes nothing. */
     #{
         // The colour-RAM clear: no arguments at all, so the shim is a
         // bare jmp and the whole input is a HARD cell.

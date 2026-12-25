@@ -15,6 +15,7 @@
 #include "membus.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "sndcue.h"
 #include "romdata.h"
 #include "scriptdata.h"
 
@@ -46,10 +47,10 @@ void sis_region_entered(const struct sis_player_rec *rec)
 
     if (sis_level == 4) {
         if (attr == 0x05u && (sis_snd_once & 1u) == 0) {
-            sis_rom_158ac(0x15);
+            sis_sound_request(0x15);
             sis_snd_once |= 1u;
         } else if (attr == 0x06u && (sis_snd_once & 2u) == 0) {
-            sis_rom_158ac(0x16);
+            sis_sound_request(0x16);
             sis_snd_once |= 2u;
         }
     }
@@ -59,14 +60,14 @@ void sis_region_entered(const struct sis_player_rec *rec)
     }
 
     if (attr == 0x14u && (sis_snd_once & 1u) == 0) {
-        sis_rom_158ac(0x0F);
+        sis_sound_request(0x0F);
         sis_snd_once |= 1u;
     } else if ((attr == 0x07u || attr == 0x06u)
                && (sis_snd_once & 2u) == 0) {
         /* THE ONLY ARM THAT ARMS THE DELAY. $13A0C writes $3C here and
          * nothing else in the ROM arms this cell, so sound $13 a second
          * later is this cue's tail: $117B2 counts it down and fires. */
-        sis_rom_158ac(0x12);
+        sis_sound_request(0x12);
         sis_snd_once |= 2u;
         sis_snd_delay = 0x3C;
     }
@@ -103,8 +104,8 @@ void sis_region_entered(const struct sis_player_rec *rec)
          * rather than a sound id. sis_sndcue folds the bias in so the
          * index stays inside an array; see romdata.h for the regions it
          * spans and why the table is total. */
-        sis_rom_158ac((int32_t)sis_sndcue[(int32_t)(int8_t)attr
-                                          + SIS_SNDCUE_BIAS]);
+        sis_sound_request((int32_t)sis_sndcue[(int32_t)(int8_t)attr
+                                              + SIS_SNDCUE_BIAS]);
         sis_rom_12896(d);
     }
 }

@@ -29,6 +29,7 @@
 #include "recmap.h"
 #include "romdata.h"
 #include "romcall.h" /* for the three stubs' prototypes */
+#include "sndcue.h"
 #include "scriptdata.h"
 
 static int fails;
@@ -50,7 +51,7 @@ static int n_12896;
 static int32_t snd[8];
 static struct sis_drive_rec *saw_12896;
 
-void sis_rom_158ac(int32_t sound)
+void sis_sound_request(int32_t sound)
 {
     if (n_158ac < (int)(sizeof snd / sizeof snd[0])) {
         snd[n_158ac] = sound;

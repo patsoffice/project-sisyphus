@@ -93,14 +93,23 @@
  * $13966 IS THE REQUESTER and is called last, after everything this
  * routine sets. It reads sis_level and gates on 4, so it is a
  * level-dependent tail rather than part of the placement. */
-/* $158AC, the gated sound request. A LONG IS PUSHED, not a byte: every
- * call site spells it `pea (0xNN).l`, and the routine's own read is
- * `move.b (0x7,SP)` off that long, so the argument is int32_t here and
- * the ROM narrows it. It returns a value that $25BAE discards at all
- * three of its call sites, which is why this is declared void. */
-static inline void sis_rom_158ac(int32_t sound)
+/* $23C, THE SOUND LATCH ITSELF, and the one call on this boundary that
+ * is not waiting for a port: it is a thunk to $4C6E, which masks
+ * interrupts with `move #$2500,SR`, tests bit 7 of $F60001 for the
+ * driver's readiness and writes the word to $FE0000, retrying while the
+ * busy bit stays set. Two of those three are privileged and none is
+ * expressible in C, so $158AC's port calls through here rather than
+ * reaching the hardware.
+ *
+ * A LONG IS PUSHED AND THE WORD IS READ. $4C76 is `move.w (0x6,SP),D0`,
+ * the low half of the pushed long, so a cue above $FF would reach the
+ * driver as a word and $158AC's byte read is the only narrowing.
+ *
+ * IT ANSWERS 1 ON A WRITE AND 0 ON GIVING UP, which nothing in the ROM
+ * reads, so this is void like the routine it used to stand beside. */
+static inline void sis_rom_23c(int32_t sound)
 {
-    SIS_ROM_FN(0x158ACu, void (*)(int32_t))(sound);
+    SIS_ROM_FN(0x23Cu, void (*)(int32_t))(sound);
 }
 
 /* $12896, THE SCRIPT INTERPRETER, and not merely "the call at the foot of
@@ -193,7 +202,7 @@ static inline void sis_rom_285b0(struct sis_player_rec *rec, int32_t seq)
  * The board oracle is what checks the real composition: it plants the
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
-void sis_rom_158ac(int32_t sound);
+void sis_rom_23c(int32_t sound);
 void sis_rom_12896(struct sis_drive_rec *rec);
 void sis_rom_26f3e(void);
 void sis_rom_28dea(void);

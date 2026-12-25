@@ -14,6 +14,7 @@
 #include "romcall.h"
 #include "romdata.h"
 #include "sight.h"
+#include "sndcue.h"
 
 /* $19A40, tagged for tools/audit.py (FUN_00019a40).
  *
@@ -152,7 +153,7 @@ void sis_bird_spawn(void)
             /* $19B54-$19B88. */
             sis_bird_project(slot);
             sis_mob_add(0x0F, (int32_t)(int16_t)(int8_t)slot->index);
-            sis_rom_158ac((int32_t)sis_birdsound[cand]);
+            sis_sound_request((int32_t)sis_birdsound[cand]);
             break;
         }
     }

@@ -199,6 +199,7 @@ void rom3_25fc2(struct sis_player_rec *rec);
 void rom3_14966(struct sis_actor_rec *rec);
 void rom3_1493c(void);
 void rom3_15884(void);
+void rom3_158ac(int32_t cue);
 uint32_t rom3_1599a(void);
 int32_t rom3_159d8(const uint8_t *entry);
 void rom3_15bd0(struct sis_marble_rec *rec, int32_t players, int32_t kill);
@@ -339,6 +340,15 @@ __attribute__((section(".rom3_shim"))) void
 rom3_15884(void)
 {
     sis_15884();
+}
+
+/* $158AC: one long at $4(SP), of which the routine reads the last byte.
+ * THIRTY-FOUR ROM ROUTINES RAISE SOUND through here, which is more call
+ * sites than any other entry patch carries. */
+__attribute__((section(".rom3_shim"))) void
+rom3_158ac(int32_t cue)
+{
+    sis_sound_request(cue);
 }
 
 /* $17934: one slot record at $4(SP). One call site, in $251DE. */

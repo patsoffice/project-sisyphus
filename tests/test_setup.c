@@ -42,6 +42,7 @@
 #include "region.h"  /* the same, for $13966's */
 #include "recmap.h"   /* the typed cells the setup reads and writes */
 #include "romcall.h"
+#include "sndcue.h"
 #include "screenpos.h"
 #include "setup.h"
 #include "sight.h"
@@ -292,7 +293,7 @@ void sis_region_entered(const struct sis_player_rec *rec)
 static int n_158ac;
 static int32_t s158ac_saw;
 
-void sis_rom_158ac(int32_t sound)
+void sis_sound_request(int32_t sound)
 {
     n_158ac++;
     s158ac_saw = sound;

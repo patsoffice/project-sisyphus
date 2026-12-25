@@ -11,6 +11,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "sndcue.h"
 #include "setup.h"
 
 /* $175C8, tagged for tools/audit.py (FUN_000175c8).
@@ -139,7 +140,7 @@ int32_t sis_acid_touch(struct sis_player_rec *rec)
         /* $1768A-$176B4. */
         edge = 1;
         sis_rspawn(rec, 9);
-        sis_rom_158ac(0x5E);
+        sis_sound_request(0x5E);
         rec->cls = p->index;
         p->unk_25 = 0x1C;
         break;

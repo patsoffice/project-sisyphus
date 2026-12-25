@@ -2478,26 +2478,65 @@ let rows = [
         "probes": 12,
         "density": "6 probes sight, 6 clear, over 4 records",
     },
+    #{
+        // $158AC, the sound gate, and the row the note below said could
+        // not exist. IT WRITES NOTHING THIS ORACLE COMPARES BY DEFAULT:
+        // the cue leaves the 68010 at $4C8A, a `move.w` to $FE0000, and
+        // the latch is miles above the stack floor. `also` names it
+        // back in, which is the same move the $401C28 rows make for an
+        // answer buffer, and the comparison then has exactly the byte
+        // pair the routine exists to produce.
+        //
+        // WHAT IS COMPARED IS THE DECISION. Both legs reach the latch
+        // through the same $23C, so what can differ is whether the cue
+        // was sent and what number went: a gate read as a byte, or a
+        // cue passed without its narrowing, changes those two bytes and
+        // nothing else in the machine.
+        "name": "158AC",
+        "at": 0x158AC,
+        "port": "sis_sound_request",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 2200,
+        "probes": 12,
+        //
+        // TEETH: adding 1 to the cue fails all twelve probes at one
+        // byte each, the low half of the latch word, which is how the
+        // witness was confirmed to be the latch and not something
+        // incidental the window swept up.
+        //
+        // THE SUPPRESSED ARM CANNOT BE A PROBE HERE, and that is a
+        // property of this gate rather than of the window: a suppressed
+        // cue writes nothing, so a row that armed $4003B8 would have
+        // twelve probes with no witness and the gate would reject them.
+        // Groups E2 and E3 in tests/test_sndcue.c are that arm's only
+        // cover. All twelve probes also carry the SAME cue, 7, so the
+        // byte read and the sign extension are E4 and E5's alone.
+        "also": [[0xFE0000, 0xFE0002]],
+        "density": "12 probes, every one cue 7 on the enabled arm",
+    },
 ];
 
-// $15884 CAN NEVER HAVE A ROW HERE, and the row was written and run
-// before that was said. From frame 2200 of all_levels this oracle finds
-// 6 calls and reports every one of them as writing nothing, so the row
-// fails with "no probe ran" rather than passing emptily.
+// $15884 HAS NO ROW YET AND IS NOT BLOCKED, which is a correction: this
+// note read "CAN NEVER HAVE A ROW HERE" and gave a reason that was true
+// of the default comparison and not of the oracle. The row was written
+// and run, found 6 calls from frame 2200 of all_levels, and failed with
+// "no probe ran" because every one of them wrote nothing comparable.
 //
-// NOTHING IS WRONG WITH THE WINDOW. The routine's whole output is two
-// numbers handed to $158AC, which hands them to the BIOS at $23C, and
-// $4C8A puts the word in $FE0000 - the sound processor's latch. That is
-// hardware, outside RAM, cart RAM, the playfield, the motion objects,
-// the alpha layer and the palette, which is everything this oracle
-// compares. A routine whose only effect is a latch write is invisible
-// here however the window is chosen.
+// WHAT IS ACTUALLY TRUE is the first half of the old note: the whole
+// output is two numbers handed to $158AC, which hands them to $23C,
+// whose $4C8A puts a word in $FE0000, the sound processor's latch. That
+// is hardware, outside the RAM, cart RAM, playfield, motion-object,
+// alpha and palette spans this oracle compares BY DEFAULT.
 //
-// WHAT COVERS IT INSTEAD: tests/test_sndcue.c counts and orders the
-// cues over the level gate, and cycles_planted.rhai measures the call
-// and proves it returns. A board check of the cues themselves would
-// have to watch $FE0000 on two machines, which is a differential this
-// oracle's shape cannot hold.
+// `also` IS THE ANSWER AND IT WAS ALREADY IN THE FILE. $158AC's row
+// above names $FE0000 back into the comparison and passes on 12 probes,
+// failing all 12 when the cue is bumped by one. The same clause would
+// work here; the row is not written because the pair's own content, two
+// cues in order with the level gate between them, would then be read
+// through the latch's single word, and whether two writes land in a
+// window is a weaker statement than tests/test_sndcue.c's A through D
+// already make. Write it when a latch-visible divergence is suspected.
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was
 // the LINK rather than its declined shell - a census says the decline

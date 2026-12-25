@@ -75,7 +75,14 @@ ROMCALL = os.path.join(SRC, "romcall.h")
 
 # Both spellings in romcall.h: the static inline definitions under
 # __m68k__ and the bare declarations under #else. A set dedupes them.
-ROMCALL_RE = re.compile(r"sis_rom_([0-9a-f]{4,6})\s*\(")
+#
+# THREE DIGITS, NOT FOUR. The bound was 4 while every declaration named a
+# cartridge routine, and the thunk table at $100-$3FF needs three:
+# sis_rom_23c was declared, spelled as the ROM spells $23C, and the check
+# reported it missing while looking straight at it. A declaration this
+# cannot see reads as a routine calling something undeclared, which is
+# the one failure mode of this gate that cannot be fixed from romcall.h.
+ROMCALL_RE = re.compile(r"sis_rom_([0-9a-f]{3,6})\s*\(")
 
 
 def declared():

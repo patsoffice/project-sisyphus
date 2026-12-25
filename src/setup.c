@@ -43,6 +43,7 @@
 #include <stdint.h>
 
 #include "setup.h"
+#include "sndcue.h"
 #include "region.h"
 
 /* level.h for the header this reads the start positions out of: the
@@ -383,7 +384,7 @@ void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
     }
 
     if (op == 2) {
-        sis_rom_158ac(0x38);
+        sis_sound_request(0x38);
         rec->anim_tick = 0;
         rec->anim_rate = 2;
         rec->script_5A = 0x20FDEu;
@@ -410,9 +411,9 @@ void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
          * sub-op 4, so the lost-marble path arrives with the compare
          * already true; $3D is for a caller that did not stage it. */
         if (rec->countdown == 0x65) {
-            sis_rom_158ac(0x3C);
+            sis_sound_request(0x3C);
         } else {
-            sis_rom_158ac(0x3D);
+            sis_sound_request(0x3D);
         }
 
         rec->script_5A = 0;

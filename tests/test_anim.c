@@ -29,7 +29,7 @@ extern uint8_t *sis_host_image;
 static int n_158ac;
 static int32_t snd_arg;
 
-void sis_rom_158ac(int32_t which)
+void sis_sound_request(int32_t which)
 {
     snd_arg = which;
     n_158ac++;

@@ -15,6 +15,7 @@
 #include "romcall.h"
 #include "romdata.h"
 #include "sight.h"
+#include "sndcue.h"
 
 /* THE EXTENT TABLE, WHICH ON A HOST CANNOT POINT AT THE REAL RECORDS.
  * $19AB2 reads a long out of $1F0BA and dereferences it, so the table
@@ -69,7 +70,7 @@ void sis_mob_add(int32_t type, int32_t index)
     last_index = index;
 }
 
-void sis_rom_158ac(int32_t sound)
+void sis_sound_request(int32_t sound)
 {
     n_sound++;
     last_sound = sound;
