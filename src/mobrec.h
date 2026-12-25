@@ -186,18 +186,44 @@ SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, mode) == 0x1A);
  * than through a pointer table, and the box comes from a tile pair in
  * BYTES scaled by eight rather than from a fixed-point position: the
  * map's note records that this array was once spelled as an offset into
- * a cell block, which is why the base is its own cell now. */
-struct sis_row_rec {
-    uint8_t res_00[4];       /* +$00..$03 */
+ * a cell block, which is why the base is its own cell now.
+ *
+ * ATARI'S WORD FOR THESE IS ALIEN, section 2.1.5 of the design document:
+ * "parts of the playfield which detach themselves to attack" the player
+ * or the steelie. WE SPELL IT ENEMY HERE, which is this project's choice
+ * and not the ROM's, so cite the design document rather than this type
+ * when the question is what Atari called something.
+ *
+ * TWO THINGS ARE CALLED ENEMY NOW. The word already runs through the
+ * differentials and docs/record-format.md meaning the TYPE 4 actors, the
+ * Marble Munchers at $401302, whose layout is sis_actor_rec. Those are a
+ * different array, a different stride and a different kind; the type $29
+ * records here are the detaching playfield. Neither reads the other, so
+ * nothing can silently cross, but prose saying "the enemy record" is
+ * ambiguous and should name the type.
+ *
+ * The behavior is measured, at frame 7232 of all_levels on level word 3.
+ * $186AC builds all 36 as three patches of twelve, each three tiles wide
+ * by four deep, at heights constant per patch, so they sit flush in the
+ * floor rather than forming a ramp. +$02 is a COUNTDOWN staggered by 40
+ * across a patch, not an index: $18498 decrements it every second frame,
+ * and at zero $184A4 sets +$08 while $184AC writes $FFFF over the timer,
+ * after which the record carries its own moving position in +$08..+$0F
+ * until $1853C reloads the timer with 100.
+ *
+ * The reserved spans are that machinery, and nothing here reads them.
+ * They were called rows until the design document was checked. */
+struct sis_enemy_rec {
+    uint8_t res_00[4];       /* +$00..$03, +$02 is the detach countdown */
     int8_t tile_x;           /* +$04 */
     int8_t tile_y;           /* +$05 */
     int16_t height;          /* +$06 */
-    uint8_t res_08[8];       /* +$08..$0F */
+    uint8_t res_08[8];       /* +$08..$0F, the detached position */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_row_rec) == 0x10);
-SIS_CT_ASSERT(offsetof(struct sis_row_rec, tile_x) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_row_rec, height) == 0x06);
+SIS_CT_ASSERT(sizeof(struct sis_enemy_rec) == 0x10);
+SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, tile_x) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, height) == 0x06);
 
 /* Type $2A: the two HUD records at $40098C on a $0C stride. THREE PLAIN
  * WORDS AND NO FIXED POINT: $1B2C8 reads the first at the base with no

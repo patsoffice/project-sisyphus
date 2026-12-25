@@ -32,7 +32,7 @@
 #include "heightfield.h"
 #include "level.h"
 #include "membus.h"   /* the big-endian writers the fixtures stage with */
-#include "mobrec.h"   /* struct sis_row_rec, the type $29 tile pair */
+#include "mobrec.h"   /* struct sis_enemy_rec, the type $29 tile pair */
 #include "players.h"
 #include "recmap.h"   /* the typed cells: sis_pub_x, sis_heightgrid */
 #include "romdata.h"
@@ -58,11 +58,11 @@ static struct sis_player_rec head;
  * function-local static cppcheck reads it as never assigned. */
 static const struct sis_player_rec blank;
 
-/* The type $29 row $1BB28 takes, and its blank, at file scope for the
+/* The type $29 enemy $1BB28 takes, and its blank, at file scope for the
  * same two reasons: zero-initialized without a memset, and out of the way
- * of every `row` local in this file. */
-static struct sis_row_rec row;
-static const struct sis_row_rec blank_row;
+ * of every `row` local in this file, which mean playfield rows. */
+static struct sis_enemy_rec enemy;
+static const struct sis_enemy_rec blank_enemy;
 
 static struct sis_level_header lvl;
 
@@ -291,18 +291,18 @@ int main(void)
     sis_publish_point(&head);
     check(sis_norm == 0x2468, "Z the norm is left alone");
 
-    /* ---- $1BB28, the same publish from a type $29 row ---- */
+    /* ---- $1BB28, the same publish from a type $29 enemy ---- */
 
     /* R1: THE PAIR IS SCALED BY EIGHT. A tile of 5 and 3 publishes 40 and
      * 24, and the quantize then splits those back: 40 >> 3 is tile 5 with
      * a sub of 0, 24 >> 3 is tile 3 with a sub of 0. Equal subs, so the
-     * slope is 1 by B1's rule. The whole point of the row kind is that
+     * slope is 1 by B1's rule. The whole point of the enemy kind is that
      * the tile index IS the field, so a scaling that went missing would
      * put the point inside tile 0 instead. */
-    row = blank_row;
-    row.tile_x = 5;
-    row.tile_y = 3;
-    sis_publish_row(&row);
+    enemy = blank_enemy;
+    enemy.tile_x = 5;
+    enemy.tile_y = 3;
+    sis_publish_enemy(&enemy);
     check(sis_pub_x == 40 && sis_pub_y == 24, "R1 the published pair is x8");
     check(sis_tile_x == 5 && sis_tile_y == 3, "R1 the tile pair comes back");
     check(sis_sub_x == 0 && sis_sub_y == 0, "R1 and lands on the tile corner");
@@ -312,10 +312,10 @@ int main(void)
      * declare the pair uint8_t in mobrec.h, or cast through unsigned
      * here, and this is the case that moves - $FF << 3 is $07F8, which
      * quantizes to tile $FF rather than tile -1. */
-    row = blank_row;
-    row.tile_x = -1;
-    row.tile_y = -2;
-    sis_publish_row(&row);
+    enemy = blank_enemy;
+    enemy.tile_x = -1;
+    enemy.tile_y = -2;
+    sis_publish_enemy(&enemy);
     check(sis_pub_x == -8 && sis_pub_y == -16, "R2 a negative tile stays negative");
     check(sis_tile_x == 0xFFFF && sis_tile_y == 0xFFFE, "R2 the tile pair is signed");
 
@@ -323,24 +323,24 @@ int main(void)
      * port reaching for a third coordinate would take, and the routine has
      * no instruction for it: eleven instructions, two byte loads. NAME THE
      * EDIT: publish height into sis_norm and this fails alone. */
-    row = blank_row;
-    row.tile_x = 2;
-    row.tile_y = 2;
-    row.height = 0x1357;
+    enemy = blank_enemy;
+    enemy.tile_x = 2;
+    enemy.tile_y = 2;
+    enemy.height = 0x1357;
     sis_norm = 0x2468;
-    sis_publish_row(&row);
+    sis_publish_enemy(&enemy);
     check(sis_norm == 0x2468, "R3 the height is left alone");
     check(sis_pub_x == 16 && sis_pub_y == 16, "R3 and the pair is the tiles");
 
     /* R4: IT QUANTIZES, unlike a port that stopped at the two stores.
      * The cache is poisoned first so that a routine which published
      * without calling $1BB50 would leave it poisoned. */
-    row = blank_row;
-    row.tile_x = 7;
-    row.tile_y = 7;
+    enemy = blank_enemy;
+    enemy.tile_x = 7;
+    enemy.tile_y = 7;
     sis_tile_x = 0xDEAD;
     sis_tile_y = 0xBEEF;
-    sis_publish_row(&row);
+    sis_publish_enemy(&enemy);
     check(sis_tile_x == 7 && sis_tile_y == 7, "R4 the quantize ran");
 
     /* ---- $1CABA, arm by arm ---- */

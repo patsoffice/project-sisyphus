@@ -393,18 +393,18 @@ void sis_mob_box(struct sis_mob *e)
             lo_y = (int16_t)(lo_y + dy);
         }
     } else if (e->kind == 0x29) {
-        /* The row records, and THE ONLY KIND WHOSE POSITION IS A TILE
+        /* The enemy records, and THE ONLY KIND WHOSE POSITION IS A TILE
          * PAIR. $1B272 reaches the array directly rather than through a
          * pointer table, and $1B27E scales two signed bytes by eight
          * and adds two, where every other arm adds a sprite offset to a
          * fixed-point position. The height is a plain word. */
-        const struct sis_row_rec *rows =
-            SIS_AS_CONST(struct sis_row_rec, SIS_ROWREC_ADDR);
-        const struct sis_row_rec *r = &rows[index];
+        const struct sis_enemy_rec *enemies =
+            SIS_AS_CONST(struct sis_enemy_rec, SIS_ENEMYREC_ADDR);
+        const struct sis_enemy_rec *a = &enemies[index];
 
-        lo_x = (int16_t)(r->tile_x * 8 + 2);
-        lo_y = (int16_t)(r->tile_y * 8 + 2);
-        lo_z = r->height;
+        lo_x = (int16_t)(a->tile_x * 8 + 2);
+        lo_y = (int16_t)(a->tile_y * 8 + 2);
+        lo_z = a->height;
         ext_x = 4;
         ext_y = 4;
         ext_z = 0x14;

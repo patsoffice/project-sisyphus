@@ -176,37 +176,6 @@ let rows = [
         "from": 370,
     },
     #{
-        // $1BB28, the row-record publish. MOVIE-ONLY AND NOT MERELY
-        // LATE, which is the difference from $1BB08 below: its single
-        // caller $186AC is reached only from $13966's `sis_level == 3`
-        // arm, so attract never enters it at all - a breakpoint finds
-        // nothing in 4000 frames - and no warmup of a free-running
-        // machine would help. all_levels reaches level word 3 at 6160 and
-        // the first call lands at 7232.
-        //
-        // NO ARM, for $1BB08's reason exactly: eleven instructions with
-        // no branch, the last a `jsr $1BB50`, so nothing can make it
-        // decline and the cost is the whole routine plus the quantize
-        // under it.
-        //
-        // 0.90x, ROM 383 AGAINST 347, AND IT DECOMPOSES. The row above
-        // costs the quantize alone at 243 and 231, so the eleven
-        // instructions this adds are 140 of the ROM's figure and 116 of
-        // ours - 0.83x on the part actually replaced. That subtraction is
-        // the reason to keep both rows rather than fold them: neither
-        // number alone says which half moved.
-        //
-        // THE ARGUMENT IS THE ROM'S OWN, read off the board: at frame
-        // 7232 the call is handed $401650, and the next one $401660, a
-        // $10 stride apart, which is sis_rowrec's first two records.
-        // NOT a player record, and the tile bytes it reads are only at
-        // +$04 while this block is the row table rather than the
-        // painter's cell buffer, which is the other tenant of the same
-        // address range.
-        "name": "1BB28", "at": 0x1BB28, "shim": "rom3_1bb28",
-        "from": 7231, "args": [0x401650],
-    },
-    #{
         // $1BB08, the publish. PLANTED FOR A DIFFERENT REASON THAN THE
         // QUANTIZE ABOVE: its seven call sites are all still Atari's, so
         // the two sides would count the same population and ab_cycles
@@ -613,10 +582,26 @@ let rows = [
         "from": 9040, "args": [0x400018],
     },
     #{
-        /* The row-record publish. $401650 is the 36-record block on a
+        /* The enemy-record publish. $401650 is the 36-record block on a
          * $10 stride that $18714 and $187D0 fill, so record 0 is the
          * argument. Two byte reads, two shifts and the quantize - the
-         * shortest of the publish family. */
+         * shortest of the publish family.
+         *
+         * THE ENEMIES ARE TORN DOWN BY 9040 and the bytes at $401650 are
+         * stale, which does not matter HERE and would matter in the
+         * effects row: $186AC builds them only while the level word is 3
+         * and a live slot carries spawn_attr 4 or 5, and this warmup is
+         * on level 4. The cost survives it because the routine is
+         * branchless, and that is measured rather than assumed - a row
+         * aimed at 7231, where the enemies are live and the ROM's own call
+         * is handed $401650, reports the same 383 and 347 to the cycle.
+         * Do not copy this `from` into a row that reads the DATA.
+         *
+         * 0.90x, AND IT DECOMPOSES against $1BB50's own row above: the
+         * quantize alone costs 243 and 231, so the eleven instructions
+         * this adds are 140 of the ROM's figure against 116 of ours,
+         * 0.83x on the part actually replaced. Neither number alone says
+         * which half moved, which is why both rows stay. */
         "name": "1BB28", "at": 0x1BB28, "shim": "rom3_1bb28",
         "from": 9040, "args": [0x401650],
     },

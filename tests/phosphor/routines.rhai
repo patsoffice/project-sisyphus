@@ -550,7 +550,7 @@ fn routines(AT, LEN) {
      * sis_ram_760 != 0`. At frames 400, 1000 and 3000 the level word
      * reads 0, 0, 1 and sis_ram_760 reads 0 at every one, so BOTH
      * halves of the gate fail and every attract call returns 0 before
-     * touching a row record.
+     * touching an enemy record.
      *
      * A PLANTED COST ROW IS NO BETTER HERE: cycles_planted's frames
      * are on level 4, so it would time the early return on both sides
@@ -558,7 +558,7 @@ fn routines(AT, LEN) {
      * gate and calling it the routine is worse than not measuring.
      *
      * e0 through e3 in tests/test_t6g.c are the instrument: they open
-     * the gate, stage a row record, and drive both the match arm with
+     * the gate, stage an enemy record, and drive both the match arm with
      * its two sis_rand draws and the near-height bounce. */
     /* $175C8 HAS NO ROW, AND THE CENSUS IS WHY THAT IS NOT OBVIOUS.
      * It reports >=8 hits from frame 378, so the routine is plainly
@@ -2546,7 +2546,7 @@ fn routines(AT, LEN) {
         // dropped because the sweep is what runs on the board, and a
         // row that reads nothing would not notice us writing there.
         //
-        // The eighth read is +$BB4, the first of the $10 row records
+        // The eighth read is +$BB4, the first of the $10 enemy records
         // and exactly 7 x $42 from +$9E6, so a walk that ran one too
         // far would show up here. A span is folded into one integer,
         // which is why this is cells and not one run.

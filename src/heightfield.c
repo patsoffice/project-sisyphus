@@ -42,7 +42,7 @@
 #include "heightfield.h"
 #include "level.h"
 #include "membus.h"   /* SIS_AT and the big-endian readers */
-#include "mobrec.h"   /* struct sis_row_rec, the type $29 tile pair */
+#include "mobrec.h"   /* struct sis_enemy_rec, the type $29 tile pair */
 #include "players.h"
 #include "recmap.h"   /* the typed cells: sis_pub_x, sis_tile_x, sis_slots */
 #include "romcall.h"
@@ -764,11 +764,11 @@ void sis_publish_point(const struct sis_player_rec *rec)
  * here at all.
  *
  * WORD ARITHMETIC. $1BB32 and $1BB40 are `asl.w`, so the shift is 16-bit
- * and anything leaving the word is gone. Nothing in the 36 rows comes
+ * and anything leaving the word is gone. Nothing in the 36 enemies comes
  * near that - the tables hold small tile indices - but the spelling
  * follows the instruction, the same way sis_rose_seed's does, because a
  * 32-bit shift would keep bits the 68010 drops. */
-void sis_publish_row(const struct sis_row_rec *row)
+void sis_publish_enemy(const struct sis_enemy_rec *enemy)
 {
     /* THE WIDENING CAST IS WRITTEN OUT for sis_rose_seed's reason, and
      * against the same advice: clang-tidy's bugprone-signed-char-misuse
@@ -777,8 +777,8 @@ void sis_publish_row(const struct sis_row_rec *row)
      * fails - $FF would publish 2040 where `ext.w` publishes -8. The
      * check is right about the usual bug and wrong about this
      * instruction. */
-    int16_t x = (int16_t)row->tile_x;
-    int16_t y = (int16_t)row->tile_y;
+    int16_t x = (int16_t)enemy->tile_x;
+    int16_t y = (int16_t)enemy->tile_y;
 
     sis_pub_x = (int16_t)(uint16_t)((uint16_t)x << 3);
     sis_pub_y = (int16_t)(uint16_t)((uint16_t)y << 3);

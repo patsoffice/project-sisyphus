@@ -128,8 +128,8 @@ Because the region has two tenants, it had one name for years:
 `sis_cells`, a single 4492-byte map entry whose note already said
 "IT IS ALSO SEVEN RECORD ARRAYS" and then listed six. The map now
 carries the six arrays as `sis_driverec`, `sis_actorrec`,
-`sis_acidrec`, `sis_rowrec`, `sis_t789rec` and `sis_f0frec`, which is
-what lets the row records be their own cell instead of an offset
+`sis_acidrec`, `sis_enemyrec`, `sis_t789rec` and `sis_f0frec`, which is
+what lets the enemy records be their own cell instead of an offset
 `$1B12A`'s shim had to spell by hand.
 
 ---
@@ -147,7 +147,7 @@ and a ROM disagree about a count or a step, start here.
 | `$0E` | `sis_acid_rec` | `$401482` | `$42` | 7 | `$1F07A` | `$17346` / `$23D4A` | the moving acid pools |
 | 7, 8, 9 | `sis_t789_rec` | `$401890` | `$28` | 9, as 3+3+3 | `$1F096` | `$18FFA`, a seeder | level 5's squashables, HYPOTHESIS |
 | `$0F` | `sis_f0f_rec` | `$4019F8` | `$38` | 10 | `$1F0BA` | none of that shape | UNIDENTIFIED |
-| `$29` | `sis_row_rec` | `$401650` | `$10` | 36, as 3x12 | none, `$1B272` direct | filled by `$186AC` | the rows |
+| `$29` | `sis_enemy_rec` | `$401650` | `$10` | 36, as 3x12 | none, `$1B272` direct | filled by `$186AC` | the detaching playfield, Atari's "alien" |
 | `$2A` | `sis_hud_rec` | `$40098C` | `$0C` | 2 | none | - | the HUD |
 | default | `sis_drive_rec` | `$400A9C` | `$56` | 25 | `$1F016` | `$12DFA` / `$1DEC0` | hammers, vacuums, the goal, scenery |
 | - | `sis_extent_head` | `$4001DC` | `$0E` | 31 | - | `$18E6C` inserts | the presentation slots |
@@ -918,6 +918,17 @@ timeline` is the result.
   what the array provably is. What WAS wrong there was two arrays
   sharing the word, and that is fixed: `$401890` is `B_T789RECS`,
   not a second `B_FOERECS`.
+- **Type `$29` is `sis_enemy_rec` anyway, by choice.** Atari's design
+  document calls it an ALIEN, section 2.1.5, "parts of the playfield
+  which detach themselves to attack"; this project spells that enemy.
+  So the word now carries two meanings here: the type 4 actors above,
+  which prose has used it for all along, and type `$29`'s detaching
+  playfield. The arrays are at different addresses on different
+  strides and neither reads the other, so this cannot go wrong in
+  code the way `B_FOERECS` did. It can go wrong in PROSE: write "the
+  type 4 actors" or "the type `$29` records" where it matters, and do
+  not read a bare "enemy" in text written before 2026-12-24 as
+  anything but type 4.
 
 ### "`$1EFF6` is four pointers"
 

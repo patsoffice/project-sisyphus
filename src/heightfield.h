@@ -25,8 +25,8 @@ void sis_publish_point(const struct sis_player_rec *rec);
  * carries a tile pair in two signed bytes where a slot carries a
  * fixed-point position, so there is no argument either could take that
  * would serve both. mobrec.h declares the struct. */
-struct sis_row_rec;
-void sis_publish_row(const struct sis_row_rec *row);
+struct sis_enemy_rec;
+void sis_publish_enemy(const struct sis_enemy_rec *enemy);
 
 /* $1BB50. No arguments: it reads the published point out of the cells
  * and writes the tile, sub-tile and slope back into cells, which is why

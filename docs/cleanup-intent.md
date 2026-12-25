@@ -496,7 +496,7 @@ readings and dies to one breakpoint.
 - THE RECORD SET IS DONE. Every wide field of `sis_rec_head`,
   `sis_disp_pub`, `sis_dispblock`, `sis_plane_rec`, `sis_sight_entry`,
   `sis_marble_rec`, `sis_player_rec`, `sis_acid_rec`, `sis_drive_rec`,
-  `sis_row_rec` and `sis_desc` carries a real type. The one deliberate
+  `sis_enemy_rec` and `sis_desc` carries a real type. The one deliberate
   exception is `sis_player_rec`'s `def_cur`, for the reason above.
 - Routines that still take a record as a `uint32_t` ADDRESS rather
   than a pointer. Two in `slots.c` reach `sight` and `desc` by

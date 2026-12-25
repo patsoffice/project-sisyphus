@@ -1173,7 +1173,7 @@ static void group_l_screen_track(void)
 /* $1B12A, the per-kind box. NINETEEN KINDS over nine branches of the
  * chain and six cases of the drive switch, and the board can reach only
  * some of them: the acid pools are all zeros in
- * attract, the type $0F records go live on level 5 and the row records
+ * attract, the type $0F records go live on level 5 and the enemy records
  * need level 3, so the host is the only place most of these arms are
  * exercised at all. That is what this group is for.
  *
@@ -1197,7 +1197,7 @@ static void group_l_screen_track(void)
  *   - the drive fallback backing the corner off 4, as the muncher's
  *     does: M19's two x assertions
  *   - the type $07 mode test inverted: M10 and M11, one each
- *   - the row record's tile byte read unsigned: M8 alone
+ *   - the enemy record's tile byte read unsigned: M8 alone
  *   - kind $03 given kind $05's height: M14 alone, which is what the
  *     four identically staged drive vectors exist to do
  *
@@ -1315,16 +1315,16 @@ static void group_m_mob_box(void)
     check(e.lo[2] == 33 - 8 && e.hi[2] == 33 - 8,
           "M7 eight below the ground with no height");
 
-    /* M8: THE ROW RECORD, the only kind whose position is a TILE PAIR.
+    /* M8: THE ENEMY RECORD, the only kind whose position is a TILE PAIR.
      * Two signed bytes times eight plus two, a plain word for the
      * height, and NO pointer table: the array is reached directly. The
      * tile bytes are negative so the scaling cannot be confused with an
      * unsigned read. */
     reset(1, 1);
-    image[SIS_ROWREC_ADDR + 5 * 0x10 + 4] = (uint8_t)(int8_t)-3;
-    image[SIS_ROWREC_ADDR + 5 * 0x10 + 5] = 7;
-    image[SIS_ROWREC_ADDR + 5 * 0x10 + 6] = 0x01;
-    image[SIS_ROWREC_ADDR + 5 * 0x10 + 7] = 0x2C;
+    image[SIS_ENEMYREC_ADDR + 5 * 0x10 + 4] = (uint8_t)(int8_t)-3;
+    image[SIS_ENEMYREC_ADDR + 5 * 0x10 + 5] = 7;
+    image[SIS_ENEMYREC_ADDR + 5 * 0x10 + 6] = 0x01;
+    image[SIS_ENEMYREC_ADDR + 5 * 0x10 + 7] = 0x2C;
     e.kind = 0x29;
     e.index = 5;
     sis_mob_box(&e);

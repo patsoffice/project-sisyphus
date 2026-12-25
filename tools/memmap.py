@@ -750,6 +750,16 @@ CELLS = [
         "past everything when it differs. "
         "$18748 names it and $1874E writes `(0x0,A0,D0w)` to the "
         "record's +$2 as a WORD, with D0 the slot index doubled.\n"
+        "THE WORD IS THE DETACH DELAY. +$2 counts down, $18498 taking one "
+        "off every second frame, and at zero the enemy peels off the "
+        "playfield: $184A4 sets +$8, $184AC writes $FFFF over the timer, "
+        "and $1853C reloads it with 100 when the attack ends. The table "
+        "is multiples of $28 - 0, $28, $50, $78, $A0, $C8 for the first "
+        "patch of twelve and the same offset by $14 for the second - so "
+        "the two patches interleave rather than launching together. Read "
+        "off the board at frame 7254 of all_levels the live words are "
+        "those values less twelve decrements, which is what ties the "
+        "table to the behavior.\n"
         "TWENTY-FOUR ENTRIES, NOT THIRTY-SIX, and the ROM says so twice: "
         "$1873C compares the index against $18 and branches past this "
         "read when it is not below, so only 0 through $17 reach the "
@@ -1347,7 +1357,7 @@ CELLS = [
         RAM,
         "The x of the point whose ground is being queried, in eighths "
         "of a tile. $13334 writes a record's pos_x whole into it, "
-        "$1BB28 writes a row record's +$4 shifted left 3, and $1BB50 "
+        "$1BB28 writes an enemy record's +$4 shifted left 3, and $1BB50 "
         "splits it into sis_tile_x and sis_sub_x. A word: every access "
         "is `move.w`, and board.c observed the address as B_G690.\n"
         "THE NAME IS THE PORTER'S, not Atari's, and "
@@ -1651,7 +1661,7 @@ CELLS = [
         0x1CE,
         RAM,
         "7 acid pools, type $0E, on a $42 stride, from sis_extab_t0e at "
-        "$1F07A via $1B202. Abuts the munchers above and the rows below. "
+        "$1F07A via $1B202. Abuts the munchers above and the enemies below. "
         "Was SIS_CELLS_ADDR + $9E6. THE LEVEL BUILDER BORROWS THE WHOLE "
         "RECORD BLOCK. $400A9C to $401C27 has two tenants in time, not one: "
         "during each level build the painter ($1A444, $1AD54, $1AA38) "
@@ -1666,7 +1676,7 @@ CELLS = [
         "rather than zeros.",
     ),
     (
-        "sis_rowrec",
+        "sis_enemyrec",
         0x401650,
         0x240,
         RAM,
@@ -1674,8 +1684,8 @@ CELLS = [
         "reaches them directly rather than through a pointer table, and "
         "$186AC fills all 36 from six ROM tables with the whole body gated "
         "on level 3. Was SIS_CELLS_ADDR + $BB4, which the $1B12A shim had "
-        "to spell as an offset because the rows could not be their own cell "
-        "while this block was one entry. THE LEVEL BUILDER BORROWS THE "
+        "to spell as an offset because the enemies could not be their own "
+        "cell while this block was one entry. THE LEVEL BUILDER BORROWS THE "
         "WHOLE RECORD BLOCK. $400A9C to $401C27 has two tenants in time, "
         "not one: during each level build the painter ($1A444, $1AD54, "
         "$1AA38) treats it as a flat cell buffer - .cells in the paint "
@@ -2175,7 +2185,7 @@ CELLS = [
         28,
         ROM,
         "Type $0E's seven record pointers, $401482 through $40160E on a "
-        "$42 stride. ITS RECORDS END AT $401650, which is sis_rowrec's "
+        "$42 stride. ITS RECORDS END AT $401650, which is sis_enemyrec's "
         "base as read off the `%a1@(4)` displacement at $1B272 - an "
         "address derived from an instruction, met here by an extent. "
         "28 bytes ends at $1F096 where sis_extab_t789 begins.",
@@ -2497,8 +2507,8 @@ RECORDS = [
     ),
     (
         0x29,
-        "sis_rowrec",
-        "sis_row_rec",
+        "sis_enemyrec",
+        "sis_enemy_rec",
         36,
         None,
         "THE ONE CLASS WITH NO POINTER TABLE, and it must not be given a "
@@ -3504,7 +3514,7 @@ ROMDATA = [
         "sis_lvl3_word2",
         "uint16_t",
         24,
-        "One of the six tables $186AC fills the 36 row records from.",
+        "One of the six tables $186AC fills the 36 enemy records from.",
     ),
     ("sis_lvl3_sel1", "uint32_t", 4, "Four longs, a selector arm of the same fill."),
     ("sis_solidmap", "uint16_t", 16, "The 16 words $19460 tests a map point against."),

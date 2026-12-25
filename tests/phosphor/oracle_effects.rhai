@@ -1848,7 +1848,7 @@ let rows = [
         "density": "1 call in frame 943",
     },
     #{
-        // $1BB28, the row-record publish. One pointer, and it writes
+        // $1BB28, the enemy-record publish. One pointer, and it writes
         // the publish pair plus the quantize's five - all seven in the
         // display block, far below the floor - on every call, so no
         // density problem.
@@ -1875,7 +1875,7 @@ let rows = [
         // 40 gets the 36 that exist.
         "name": "1BB28",
         "at": 0x1BB28,
-        "port": "sis_publish_row",
+        "port": "sis_publish_enemy",
         "nargs": 1,
         "movie": "all_levels",
         "from": 7231,

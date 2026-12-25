@@ -106,8 +106,8 @@ slope  = (x & 7) <= (y & 7) ? 1 : 0;
 ```
 
 `>> 3` and `& 7` are what make it **eight published units per tile**,
-and three more sites say the same from the other direction: the row
-publish (`$1BB28`) writes a row record as `(int8_t)tile_x << 3`,
+and three more sites say the same from the other direction: the enemy
+publish (`$1BB28`) writes an enemy record as `(int8_t)tile_x << 3`,
 `sis_rsetup` plants a
 respawn point as `(tile * 8 + 4) << 16` - the `+ 4` again the cell
 centre - and `sis_pubsplit` in `src/slots.c` repeats the `>> 3`/`& 7`
