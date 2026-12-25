@@ -785,6 +785,147 @@ void sis_publish_enemy(const struct sis_enemy_rec *enemy)
     sis_quantize();
 }
 
+/* $177F8, tagged for tools/audit.py (FUN_000177f8).
+ *
+ * THE HEIGHT OF ONE TILE EDGE, which is the question $264AA asks
+ * twice a column and the only routine that asks it. Both its call sites
+ * are inside that routine, which is why it reached the frontier the day
+ * the sight builder landed and not before.
+ *
+ * THREE LONG ARGUMENTS AND IT READS THE LOW WORD OF EACH: $177FC takes
+ * ($16,SP), $1781E ($1A,SP) and $17812 ($1E,SP), each the second word of
+ * a pushed long. $26922 pushes `clr.l`, a sign-extended D6 and a
+ * sign-extended local, in that order, so the local is the row, D6 the
+ * column and the direction zero.
+ *
+ * WHICH ARGUMENT IS THE ROW IS NOT A GUESS, and the map's sis_probebias
+ * row had it the other way round until this port: $17806 bounds the
+ * FIRST against the level header's +$18 row count and $178CC indexes
+ * sis_refs with it, while the second drives the column extract tables,
+ * whose packing the playfield cell gives as ten bits per column. A row
+ * bound and a column extract cannot be the same argument.
+ *
+ * THE BIAS IS ONE CELL READ TWICE, and getting that wrong is what
+ * old-ports/phys.c records as the worst of the four ports this routine
+ * has had here: $17818 adds the LONG at sis_probebias to the direction
+ * and $17822 adds its LOW WORD to the column. A port that took the
+ * direction's half as a parameter and left the column's to a context
+ * field wired to zero biased one and not the other, and agreed with the
+ * ROM on every call where $264AA had set the bias to zero.
+ *
+ * FOUR DIRECTIONS, WHICH IS WHAT BOUNDS BOTH TABLES. $264AA passes 0
+ * and 2; the bias adds 0 or 1; sis_cornermask and sis_cornerpair have
+ * four entries each and agree with each other on all four. See
+ * tools/romdata.py, where the mask is derived from the pair rather than
+ * transcribed twice.
+ *
+ * FOUR WAYS OUT, and only the first is a height of nothing: a row past
+ * the level's end, a tile word with no class bits, a corner pair that
+ * reads zero, and a corner bias of $1000 all answer 0. The other three
+ * each add sis_refs[row] to a height they found. */
+int16_t sis_height(int32_t row, int32_t col, int32_t dir)
+{
+    const uint8_t *ex = sis_pf_extract;      /* $1ED0A, A2        */
+    const uint16_t *classes = sis_tsearch_bounds[0];
+    int16_t r = (int16_t)row;                /* D2                */
+    int32_t d;                               /* D3, the direction */
+    int16_t idx;                             /* D0 as an index    */
+    uint16_t w;                              /* D0 as a tile word */
+    uint8_t rb;                              /* D1 as the row byte */
+
+    /* $17800-$1780E. A row at or past the level's end has no tile. */
+    if (r >= (int16_t)rd_be16(sis_lvlrec->rows)) {
+        return 0;
+    }
+
+    /* $17812-$17828. THE TWO HALVES OF THE BIAS, in the order the ROM
+     * applies them: the whole long to the direction, the low word to
+     * the column, and only then the halving that pairs the columns. */
+    d = (int32_t)(int16_t)dir + (int32_t)sis_probebias;
+    idx = (int16_t)((int16_t)col + (int16_t)(uint16_t)sis_probebias);
+    idx = (int16_t)((int16_t)(idx >> 1) + 2);
+
+    /* $1782C-$17836. The screen repeats every two rows, so an odd row
+     * takes the second half of the extract region. $17830's `bclr`
+     * both tests the bit and clears it: the same register then indexes
+     * the row table, which is why that index is the row PAIR. */
+    rb = (uint8_t)r;
+    if ((rb & 1u) != 0u) {
+        idx = (int16_t)(idx + SIS_PF_COLS);
+    }
+    rb = (uint8_t)(rb & 0xFEu);
+
+    /* $1783A-$1786A. THE TERRAIN COMES OUT OF TILEMAP RAM, which is the
+     * one thing here a port would be tempted to tidy away: $A00000
+     * holds tile CODES, ten bits per cell, and there is no second copy
+     * of the level's terrain anywhere. The painter writes them and both
+     * height routines read them back through this same $1EB3A row
+     * table, so asking what a tile is made of means asking the tilemap.
+     * The class table at sis_tsearch_bounds[0] turns a code into the
+     * word classified below. Read through the byte view because that is
+     * the address the ROM computes, and rd_be32 is its `move.l`. */
+    {
+        const uint8_t *cell = (const uint8_t *)sis_playfield
+                              + (int16_t)sis_pf_rowbase[rb >> 1];
+        uint32_t packed = rd_be32(cell + ((int32_t)ex[idx] - 2));
+
+        w = (uint16_t)(lsr_l(packed, ex[SIS_PF_SHIFT_OFF + idx]) & 0x7FEu);
+        w = classes[w >> 1];
+    }
+
+    /* $1786E-$17898. The classify, and the link chase around it. A word
+     * with any of the top four bits set names an edge; one with none of
+     * them and bit $800 set is an INDEX BACK INTO sis_rlinks, chased as
+     * far as the chain goes; one with neither is a corner pair. */
+    while ((w & 0xF000u) == 0u) {
+        if ((w & 0x0FFFu) == 0u) {
+            return 0;
+        }
+        if ((w & 0x0800u) == 0u) {
+            /* $1789A-$178D6. THE CORNER PAIR, and the base is the level
+             * record DEREFERENCED: $1789C is `movea.l (A0),A1`, the
+             * header's own first long, not the header. The two bytes
+             * are the edge's corners and the ROM keeps the GREATER,
+             * compared unsigned by $178BA's `bcc`. */
+            const uint8_t *hs = SIS_AS_CONST(uint8_t,
+                                             rd_be32(sis_lvlrec->keytab_ptr))
+                                + (int16_t)w;
+            uint8_t a = hs[sis_cornerpair[d][0]];
+            uint8_t b = hs[sis_cornerpair[d][1]];
+            uint8_t top = (uint8_t)((a >= b) ? a : b);
+
+            if (top == 0u) {
+                return 0;
+            }
+            return (int16_t)((int16_t)((int16_t)top - 0x80) + sis_refs[r]);
+        }
+        w = sis_rlinks[(w & 0x7FEu) >> 1];
+    }
+
+    /* $178D8-$178FC. The edge arm. $178E0 tests the word's own corner
+     * bits against the two this direction cares about, and a hit is a
+     * height in the low seven bits. THE MASK IS $7F AND NOT $FF7F:
+     * old-ports kept the $F000 nibble the test above had just matched
+     * on, which is the second of that file's three recorded drifts. */
+    if ((w & sis_cornermask[d] & 0xF000u) != 0u) {
+        return (int16_t)((int16_t)((int16_t)(w & 0x7Fu) - 0x40) + sis_refs[r]);
+    }
+
+    /* $178FE-$1792C. No corner of this direction is set, so the height
+     * comes from the neighbor bias instead, indexed by six bits of the
+     * word. $1000 is the sentinel for "no bias" rather than a bias of
+     * $1000, so it answers 0 rather than subtracting. */
+    {
+        int16_t bias = sis_cornerbias[(uint16_t)(w & 0x0F80u) >> 6 >> 1];
+
+        if (bias == (int16_t)SIS_CORNERBIAS_NONE) {
+            return 0;
+        }
+        return (int16_t)((int16_t)((int16_t)((int16_t)(w & 0x7Fu) - 0x40) - bias)
+                         + sis_refs[r]);
+    }
+}
+
 /* $1CC62, tagged for tools/audit.py (FUN_0001cc62).
  *
  * The ground under the published point, as a 16.16 height.

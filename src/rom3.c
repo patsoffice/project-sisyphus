@@ -177,11 +177,23 @@ rom3_1bb28(const struct sis_enemy_rec *enemy)
  * slot with a boolean mode, $150D0 an actor record with mode 2, and
  * $19E42 a type-$0F record with mode 3. */
 void rom3_264aa(struct sis_mob_head *rec, int32_t mode);
+void rom3_177f8(int32_t row, int32_t col, int32_t dir);
 
 __attribute__((section(".rom3_shim"))) void
 rom3_264aa(struct sis_mob_head *rec, int32_t mode)
 {
     sis_sight(rec, (int16_t)mode);
+}
+
+/* $177F8. NO ATARI CALLER REACHES THIS ENTRY: both call sites are in
+ * $264AA, which is ours, and sis_sight calls the port directly. The
+ * patch is registered anyway, because being in the substituted set is
+ * what lets check-effects and check-cycles plant a call and compare
+ * this routine against Atari's at all. */
+__attribute__((section(".rom3_shim"))) void
+rom3_177f8(int32_t row, int32_t col, int32_t dir)
+{
+    sis_height(row, col, dir);
 }
 
 /* $13966: one record pointer at $14(SP), nothing returned. TWO call

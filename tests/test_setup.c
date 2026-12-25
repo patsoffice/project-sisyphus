@@ -196,17 +196,6 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
     last_264aa_notslot = mode;
 }
 
-/* $177F8's height probe. sis_gate does not reach it, but sis_sight is in
- * the same file and the linker wants it either way. Answering zero is
- * safe because nothing here calls the routine that asks. */
-int16_t sis_rom_177f8(int32_t row, int32_t col, int32_t mode)
-{
-    (void)row;
-    (void)col;
-    (void)mode;
-    return 0;
-}
-
 /* $2591A'S TWO ROM CALLS. The search stub ACTS as well as records, and
  * that is deliberate: $262B2 answers through sis_respawn_x,
  * sis_respawn_y and sis_respawn_attr rather than through a return value,

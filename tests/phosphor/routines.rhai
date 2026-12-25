@@ -1912,6 +1912,17 @@ fn routines(AT, LEN) {
         // the cell whose misreading as a table base took out a class of
         // enemies, and the real game now says our dereference is right.
         //
+        // THOSE FOUR COUNTS WERE MEASURED AGAINST sis_177f8, the port
+        // this row was written for, which is in old-ports/ now. They are
+        // kept because what they measure is attract's DATA rather than
+        // either port - which arms sixty live calls enter is a fact
+        // about the game - but they are not this port's teeth and must
+        // not be read as them. sis_height's own are recorded twice: ten
+        // breaks against the host groups in tests/test_heightfield.c,
+        // all ten caught, and ten against the planted row in
+        // oracle_effects.rhai, six caught with the four it misses named
+        // there.
+        //
         // AND WHAT THEY DO NOT REACH, which is most of the routine:
         // the early gate's boundary (no call has lane exactly at the
         // bound), the redirect arm ($800 set), the drop-table arm (the
@@ -1925,11 +1936,32 @@ fn routines(AT, LEN) {
         // data, not a missing path.
         //
         // sis_probebias reads ZERO all through attract, so every live
-        // call arrives unbiased in both direction and row and the
+        // call arrives unbiased in both direction and column and the
         // four-way fan-out is reached only through `dir`.
+        //
+        // `lane` AND `row` HERE ARE THE PORT'S `row` AND `col`. This
+        // row's prose predates the port and calls the first argument the
+        // lane and the second the row; $17806 bounds the first against
+        // the level header's row count and $17828 halves the second to
+        // reach a column pair, so the port names them row and column.
+        // The map's sis_probebias cell had the same pair the same way
+        // round and was corrected with the port.
+        // NO LIVE CALL REACHES THIS ENTRY ANY MORE, which is a
+        // consequence of substituting the only caller: sis_sight calls
+        // sis_height directly, so the ROM address is entered by nothing
+        // and ab_cycles reports "not reached" rather than a ratio. The
+        // sixty calls the prose above measures were calls to ATARI'S
+        // $264AA, back when ours was the only port of the two.
+        //
+        // THE SUB ROW STILL WORKS and this flag is only about the cycle
+        // gate: ab_sub plants its own call rather than waiting for one,
+        // so it compares the two bodies on live state regardless. The
+        // cost is measured by cycles_planted.rhai, which exists for
+        // exactly this.
+        "unreachable": true,
         "name": "177F8",
         "control": 0x177F8,
-        "port": "sis_177f8",
+        "port": "sis_height",
         "nargs": 3,
         /* The two cells the answer turns on that are not arguments: the
            level-record pointer it dereferences twice, and the bias that

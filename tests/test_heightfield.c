@@ -130,6 +130,39 @@ static void stage(uint16_t code)
     sis_tile_y = TILE_Y;
 }
 
+/* A second key table, for the group that moves the pointer. */
+#define KEYTAB_AT2 0x200
+
+/* THE CLASS TABLE AND THE TILEMAP BOTH VARYING, for the two groups that
+ * ask WHERE a read landed rather than what it returned. Everywhere else
+ * in this file one code answers for every index, which is what makes a
+ * wrong index invisible.
+ *
+ * CORNER 1'S FLAG AND NOT CORNER 0'S, which is what lets the column
+ * groups below isolate the column at all. The bias moves the DIRECTION
+ * as well, and direction 0 wants corners 0 and 1 where direction 1
+ * wants 1 and 2: bit 13 is the one they share, so a word carrying it
+ * takes the edge arm under either and the answer is then the low seven
+ * bits of whatever index the extract produced. With corner 0's $1000
+ * the biased call falls down the slope arm instead and the comparison
+ * is about the direction, not the column. That cost H12 a failing
+ * assertion before it cost it a thought.
+ *
+ * The tilemap pattern is fixed rather than pseudorandom so these groups
+ * are deterministic; its constant was picked by checking that the pairs
+ * the two groups compare do not collide. */
+static void stage_varied(void)
+{
+    int i;
+
+    stage(0);
+    for (i = 0; i < CLASSES; i++)
+        classes[i] = (uint16_t)(0x2000u | ((unsigned)i & 0x7Fu));
+    for (i = 0; i < (int)(SIS_PLAYFIELD_LEN / 2); i++)
+        sis_playfield[i] = (uint16_t)(((unsigned)i * 0x9E37u) & 0xFFFFu);
+    sis_probebias = 0;
+}
+
 /* True when all four corners of one tile hold v. */
 static int cell_is(int tile, int16_t v)
 {
@@ -562,6 +595,176 @@ int main(void)
     sis_slope = 0;
     check(sis_ground(0) == 0x1EC30000u, "W a steep tile needs the full long");
     check(sis_gdelta_0 == 5000 && sis_gdelta_1 == 4000, "W the steep gradients");
+
+    /* ---- $177F8, sis_height ----------------------------------------
+     *
+     * LETTERED APART because they are a different routine's groups, in
+     * this file because its fixture already stages every cell that
+     * routine reads: the class table, the key table through the image,
+     * sis_refs, sis_rlinks and the tilemap.
+     *
+     * WHAT THEY DO NOT REPEAT: the four arms a classified word can take
+     * are N through Q above, and sis_refill_grid reaches them from the
+     * same tables. These cover what is this routine's own - the row
+     * bound, the direction mask, the corner PAIR where the walker reads
+     * all four, and both halves of the probe bias. */
+
+    /* H1: THE ROW BOUND IS THE HEADER'S +$18. $17806 compares against it
+     * and $1780A branches BELOW it, so the last valid row is one less.
+     * Breaking `>=` to `>` passes the second of these and fails the
+     * first. */
+    stage(0x1043);
+    sis_probebias = 0;
+    check(sis_height(STAGED_ROWS, 16, 0) == 0, "H1 a row at the end has no tile");
+    check(sis_height(STAGED_ROWS - 1, 16, 0) == FLAT_H(0x1043),
+          "H1 the row before it has one");
+
+    /* H2: THE EDGE ARM. Corner 0's flag is bit 12, which is in direction
+     * 0's $3000, so the height is the word's low seven bits less $40
+     * plus the row's reference. */
+    check(sis_height(10, 16, 0) == FLAT_H(0x1043), "H2 direction 0 takes corner 0");
+
+    /* H3: THE MASK IS $7F AND NOT $FF7F, which is the drift
+     * old-ports/phys.c records second: $178E8 is `andi.w #$7f`, and a
+     * port that cleared only bit 7 kept the $F000 nibble the test above
+     * it had just matched on. $30FF and $307F differ by $3000. */
+    stage(0x30FF);
+    sis_probebias = 0;
+    check(sis_height(10, 16, 0) == (int16_t)(0x7F - 0x40 + REF_AT_ROW),
+          "H3 the edge height is seven bits wide");
+
+    /* H4: THE DIRECTION DECIDES WHICH CORNERS COUNT. Corner 2's flag is
+     * bit 14: direction 0 wants corners 0 and 1 and must not see it,
+     * direction 3 wants 2 and 3 and must. A port that ignored
+     * sis_cornermask would take the edge arm for both. */
+    stage(0x4043);
+    sis_probebias = 0;
+    check(sis_height(10, 16, 3) == FLAT_H(0x4043), "H4 direction 3 takes corner 2");
+    check(sis_height(10, 16, 0) != FLAT_H(0x4043),
+          "H4 direction 0 does not");
+
+    /* H5: THE BIAS'S LONG MOVES THE DIRECTION, which is the first of
+     * old-ports' three drifts and the one a green board cannot catch,
+     * since $264AA leaves the cell at zero for most of a frame. With it
+     * at 1, direction 0 becomes direction 1, whose $6000 does want
+     * corner 2. SAME CALL, SAME WORD, DIFFERENT ANSWER. */
+    check(sis_height(10, 16, 0) != FLAT_H(0x4043), "H5 unbiased, corner 2 is not direction 0's");
+    sis_probebias = 1;
+    check(sis_height(10, 16, 0) == FLAT_H(0x4043),
+          "H5 biased, it is direction 1's");
+    sis_probebias = 0;
+
+    /* H6: THE CORNER ARM. A word with no flag and bit $800 clear names a
+     * pair of corner heights in the level's key table, and the routine
+     * keeps the greater of the two less $80. Direction 0's pair is
+     * corners 0 and 1, so these are the two bytes at the word's offset. */
+    stage(0x0043);
+    sis_probebias = 0;
+    image[KEYTAB_AT + 0x43 + 0] = 0x55;
+    image[KEYTAB_AT + 0x43 + 1] = 0x61;
+    check(sis_height(10, 16, 0) == (int16_t)(0x61 - 0x80 + REF_AT_ROW),
+          "H6 the corner arm takes the greater of the pair");
+
+    /* H7: AND COMPARES THEM UNSIGNED. $178BA is `bcc`, not `bge`. With
+     * $90 against $10 a signed compare picks the wrong one, and $90 is
+     * exactly the kind of value a height stream holds. */
+    image[KEYTAB_AT + 0x43 + 0] = 0x90;
+    image[KEYTAB_AT + 0x43 + 1] = 0x10;
+    check(sis_height(10, 16, 0) == (int16_t)(0x90 - 0x80 + REF_AT_ROW),
+          "H7 the corner compare is unsigned");
+
+    /* H8: THE BASE IS THE HEADER'S FIRST LONG DEREFERENCED, $1789C's
+     * `movea.l (A0),A1`, and old-ports' third drift was adding a
+     * terrain base to the header instead. Move the key table and the
+     * answer follows it; a port reading the header itself would answer
+     * the same both times. */
+    image[KEYTAB_AT2 + 0x43 + 0] = 0x22;
+    image[KEYTAB_AT2 + 0x43 + 1] = 0x33;
+    wr_be32(lvl.keytab_ptr, KEYTAB_AT2);
+    check(sis_height(10, 16, 0) == (int16_t)(0x33 - 0x80 + REF_AT_ROW),
+          "H8 the corner base is the header's pointer");
+    wr_be32(lvl.keytab_ptr, KEYTAB_AT);
+
+    /* H9: THE TWO WAYS THE CORNER ARM ANSWERS NOTHING. A word with no
+     * low twelve bits never reaches the key table, and a pair that
+     * reads zero answers 0 rather than $FF80 plus the reference. */
+    stage(0x0000);
+    sis_probebias = 0;
+    check(sis_height(10, 16, 0) == 0, "H9 a word with no class is no height");
+    stage(0x0043);
+    sis_probebias = 0;
+    check(sis_height(10, 16, 0) == 0, "H9 a pair of zeros is no height either");
+
+    /* H10: THE LINK CHASE. $800 set with no flag is an index back into
+     * sis_rlinks, and the routine classifies what it finds there. A port
+     * that did not chase would read the key table at $802 instead. */
+    stage(0x0802);
+    sis_probebias = 0;
+    sis_rlinks[1] = 0xF043;
+    check(sis_height(10, 16, 0) == FLAT_H(0xF043), "H10 a link is followed");
+    sis_rlinks[1] = 0;
+
+    /* H13: THE SLOPE ARM, which a word reaches by having a flag this
+     * direction does NOT want. $4000 is corner 2's and direction 0 wants
+     * 0 and 1, so these fall past $178E4 to the neighbor bias, indexed
+     * by six bits of the word.
+     *
+     * INDEX 31 IS THE SENTINEL and it is the table's LAST entry, which
+     * is a second reason to believe the 32 the map declares: $1ED62 runs
+     * 1, 2, 3 ... 88, 96 and then $1000. A port that subtracted it
+     * instead of answering nothing would return $1000 less a height.
+     *
+     * THE BOARD ROW CANNOT SEE EITHER OF THESE. At frame 4900 no
+     * sampled call reaches a sentinel entry, which is why breaking it
+     * passed the row and had to be covered here. */
+    stage(0x4FC3);
+    sis_probebias = 0;
+    check(sis_cornerbias[31] == (int16_t)SIS_CORNERBIAS_NONE,
+          "H13 the sentinel is the table's last entry");
+    check(sis_height(10, 16, 0) == 0, "H13 the sentinel is no height");
+    stage(0x4F43);
+    sis_probebias = 0;
+    check(sis_height(10, 16, 0)
+              == (int16_t)(0x43 - 0x40 - sis_cornerbias[30] + REF_AT_ROW),
+          "H13 any other entry is subtracted");
+
+    /* H11: THE ODD ROW TAKES THE SECOND HALF of the extract region,
+     * $17836's `addi.w #$16`. Rows 10 and 11 are ONE PAIR, so they
+     * share a tilemap row base and the same reference word: the only
+     * thing that can make them differ is the phase. Dropping the $16
+     * makes these two agree. */
+    stage_varied();
+    check(sis_height(10, 16, 0) != sis_height(11, 16, 0),
+          "H11 the row's parity picks the extract half");
+
+    /* H12: THE BIAS'S LOW WORD MOVES THE COLUMN, the half $17822 adds
+     * and the one old-ports left to a context field wired to zero.
+     * Column 5 biased by 1 pairs with column 6 and not with column 4, so
+     * the two calls read different entries; a port that dropped the add
+     * answers the same twice. The column is ODD on purpose, since
+     * $17828's halving hides the bias on an even one. */
+    {
+        int16_t unbiased;
+        int16_t biased;
+
+        sis_probebias = 0;
+        unbiased = sis_height(10, 5, 0);
+        sis_probebias = 1;
+        biased = sis_height(10, 5, 0);
+        sis_probebias = 0;
+        check(unbiased != biased, "H12 the bias moves an odd column's pair");
+
+        /* AND NOT AN EVEN ONE, which is the same fact from the other
+         * side: 4 and 5 halve alike, so here the bias must change
+         * nothing. This fails if the add lands after the shift. */
+        sis_probebias = 0;
+        unbiased = sis_height(10, 4, 0);
+        sis_probebias = 1;
+        biased = sis_height(10, 4, 0);
+        sis_probebias = 0;
+        check(unbiased == biased, "H12 and leaves an even column's alone");
+    }
+
 
     if (failures != 0) {
         printf("test_heightfield: %d failure(s)\n", failures);

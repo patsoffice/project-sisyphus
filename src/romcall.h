@@ -131,27 +131,16 @@ static inline void sis_rom_12896(struct sis_drive_rec *rec)
 }
 
 
-/* $177F8, THE HEIGHT PROBE, asked twice per column by $264AA's walk and
- * not substituted, so both calls cross into Atari's code.
+/* $177F8 HAS GONE THE SAME WAY, and for the same reason `make audit`
+ * gave for $264AA: it is substituted, so a ROM-call declaration for it
+ * describes a jump out to the entry patch and back into our own image.
+ * It is sis_height in heightfield.c, beside sis_refill_grid, which reads
+ * the same four tables.
  *
- * THREE LONGS, in the order the pushes give them. $26996 pushes
- * `pea ($2).w` first, then the column, then the row, so the row is the
- * argument nearest the frame and the mode is the deepest. Each is a
- * pushed long off a sign-extended word: `ext.l` on both the row and the
- * column at every call site.
- *
- * THE ANSWER IS A WORD. $26938 takes D0 straight into a word slot and
- * $2699C does `movea.w D0,A1`, so the high half is never read.
- *
- * THE MODE IS 0 FOR THE ROW AND 2 FOR THE ROW ABOVE IT, which is the
- * pair the walk compares to decide a slope. $264AA flips sis_probebias
- * between the two calls, and $177F8 reads that cell: the second answer
- * therefore depends on the first call having happened. */
-static inline int16_t sis_rom_177f8(int32_t row, int32_t col, int32_t mode)
-{
-    return SIS_ROM_FN(0x177F8u, int16_t (*)(int32_t, int32_t, int32_t))(
-        row, col, mode);
-}
+ * WHAT IT RECORDED: $26996 pushes `pea ($2).w`, then the column, then
+ * the row, so the row is the first parameter; $26938 stores the answer
+ * with `move.w`, so it is a word. Both facts are in sight.c now, where
+ * the calls are. */
 
 
 #else /* !__m68k__ */
@@ -168,7 +157,6 @@ static inline int16_t sis_rom_177f8(int32_t row, int32_t col, int32_t mode)
 void sis_rom_158ac(int32_t sound);
 void sis_rom_186ac(void);
 void sis_rom_12896(struct sis_drive_rec *rec);
-int16_t sis_rom_177f8(int32_t row, int32_t col, int32_t mode);
 
 #endif /* __m68k__ */
 

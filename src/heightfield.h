@@ -37,6 +37,15 @@ void sis_quantize(void);
  * record out of cells and writes sis_heightgrid. */
 void sis_refill_grid(void);
 
+/* $177F8. Three long arguments of which it reads the low word of each:
+ * the row, the column and the probe direction. The answer is a word,
+ * which is why $26938 stores it with `move.w`.
+ *
+ * ITS ONLY CALLER IS sis_sight, both of whose call sites are in $264AA.
+ * The direction it passes is 0 or 2 and sis_probebias turns each into
+ * two, so all four entries of sis_cornermask are reachable. */
+int16_t sis_height(int32_t row, int32_t col, int32_t dir);
+
 /* $1CC62. One argument, and only its LOW BYTE decides: $1CC66 reads
  * `(0x23,SP)` and $1CC8E tests it with `tst.b`. The answer is a
  * union sis_fixed's worth of height, which is why callers store it

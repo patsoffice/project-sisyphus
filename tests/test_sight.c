@@ -19,6 +19,7 @@
 #include "romcall.h"
 #include "level.h"
 #include "romdata.h"
+#include "heightfield.h"
 #include "sight.h"
 
 /* sis_gate reaches sis_sight directly, so this file stubs only the
@@ -50,7 +51,7 @@ static int32_t probe_mode[PROBES_MAX];
 static uint32_t probe_bias[PROBES_MAX];
 static int n_probe;
 
-int16_t sis_rom_177f8(int32_t row, int32_t col, int32_t mode)
+int16_t sis_height(int32_t row, int32_t col, int32_t mode)
 {
     int16_t a = 0;
 

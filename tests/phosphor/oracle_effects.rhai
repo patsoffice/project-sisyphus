@@ -441,6 +441,43 @@ let rows = [
         "density": "the blocked arm every other frame, 4915 to 4963",
     },
     #{
+        // $177F8, the tile-edge height the row above asks for twice a
+        // column. IT WRITES NOTHING AT ALL, so the whole row rests on
+        // `answer`: the comparison below the stack floor has nothing to
+        // compare and would pass against any port that returned a
+        // number. The answer is a WORD, which is what $26938 stores.
+        //
+        // THE SAME WINDOW AS $264AA'S, which is not a sibling's window
+        // guessed at: this routine has exactly two call sites and both
+        // are inside that one, so wherever the builder runs, this runs
+        // twice a column with it.
+        "name": "177F8",
+        "at": 0x177F8,
+        "port": "sis_height",
+        "nargs": 3,
+        "answer": true,
+        "answer_bits": 16,
+        "movie": "full_playthrough",
+        "from": 4900,
+        "probes": 40,
+        // SIX OF TEN DELIBERATE BREAKS FAIL THIS ROW: both halves of the
+        // bias, the $7F edge mask, the dereferenced corner base, the
+        // unsigned corner compare and the odd row's extract half. The
+        // first four are exactly the drifts old-ports/phys.c records,
+        // so the window reaches the arms that have actually been got
+        // wrong here.
+        //
+        // THE FOUR IT CANNOT SEE, each covered by a host group in
+        // tests/test_heightfield.c instead: no sampled call asks for a
+        // row at the level's end (H1), none carries a flag outside its
+        // direction's mask (H4), none follows a link (H10) and none
+        // reaches the bias table's sentinel (H13). Three of those are
+        // arms this window simply does not enter; listing them is the
+        // difference between a row that passes and a row that is known
+        // to cover what it claims.
+        "density": "40 sampled calls at 4900: the edge and corner arms both entered, the odd-row half and both bias halves live, no link and no sentinel",
+    },
+    #{
         // $18E6C, the spawn queue. THIRTEEN CALL SITES and attract
         // makes ONE call, which is why the ab_sub row above is thin
         // and why this planted row is where the board checks it: the

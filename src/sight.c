@@ -21,6 +21,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "heightfield.h"
 #include "membus.h"
 #include "mobrec.h"
 #include "players.h"
@@ -333,7 +334,7 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
          * below cannot be reordered or hoisted. */
         sis_probebias = (uint32_t)((int32_t)(row ^ c) & 1);
         adj = (int16_t)((int16_t)(row * 4) - sis_h97e);
-        h = (int16_t)(sis_rom_177f8(row, c, 0) - adj);
+        h = (int16_t)(sis_height(row, c, 0) - adj);
 
         if ((int32_t)ybound + 0x10 < (int32_t)h) {
             goto blocked;
@@ -344,7 +345,7 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
 
         sis_probebias ^= 1u;
         adj = (int16_t)(adj + 4);
-        h2 = (int16_t)(sis_rom_177f8(row + 1, c, 2) - adj);
+        h2 = (int16_t)(sis_height(row + 1, c, 2) - adj);
 
         if (ylow >= h2 && ylow >= h) {
             goto next_column;

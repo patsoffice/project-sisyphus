@@ -295,6 +295,27 @@ let rows = [
         "from": 9100, "args": [1],
     },
     #{
+        // $177F8, AND HERE FOR A REASON NONE OF THE OTHERS HAVE: no
+        // level gate hides it and no call is sparse. Its only caller is
+        // $264AA, which is substituted, so sis_sight calls sis_height
+        // directly and the ROM entry is reached by nothing at all.
+        // ab_cycles waits at that entry and waits forever.
+        //
+        // FRAME 4900 IS $264AA'S OWN WINDOW, which is this routine's
+        // window by construction: both call sites are inside that
+        // routine, so wherever the builder runs this runs twice a
+        // column with it. THREE ARGUMENTS, and the row supplies none of
+        // them: the planted call takes what the snapshot left, which is
+        // a real row, column and direction rather than three zeros.
+        //
+        // IT READS 479 AGAINST 583, so 1.21x. The routine is 93
+        // instructions with four ways out and most of the cost is the
+        // tilemap extract, which is the same handful of table reads
+        // whichever arm follows it.
+        "name": "177F8", "at": 0x177F8, "shim": "rom3_177f8",
+        "from": 4900,
+    },
+    #{
         // The level 5 record walk. Level 5 runs frames 9020 to 13310,
         // measured off the level word, and the first call after a 9040
         // warmup is at frame 9332 - sparse, which is its own reason
