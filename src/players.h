@@ -180,7 +180,11 @@ struct sis_player_rec {
     int16_t last_tile_x;     /* +$32 */
     int16_t last_tile_y;     /* +$34 */
     uint8_t support_state;   /* +$36 */
-    uint8_t res_37[31];      /* +$37..$55 */
+    uint8_t res_37;          /* +$37 */
+    /* +$38, FIVE TRIPLES, WHICH IS WHERE MODES 0 AND 1 PUT THEM.
+     * $264D8 points the cursor here. Thirty bytes reaching +$55,
+     * which is the last byte the run this replaced covered. */
+    struct sis_sight_tri sight[5]; /* +$38..$55 */
     uint8_t drag;            /* +$56 */
     uint8_t countdown;       /* +$57 */
     uint8_t cls;             /* +$58 */
@@ -337,6 +341,7 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_phase) == 0xCA);
 SIS_CT_ASSERT(sizeof(((struct sis_player_rec *)0)->rose) == 48);
 SIS_CT_ASSERT(sizeof(((struct sis_player_rec *)0)->rose[0]) == 16);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag_d8) == 0xD8);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, sight) == 0x38);
 SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
 
 /* THE PLAYER SHARES THE MOB PREFIX, which is how $264AA can read a

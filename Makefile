@@ -358,7 +358,7 @@ endef
 # variables rather than an image, and covering what its board oracle row
 # cannot reach rather than repeating what it can.
 TESTS = test_setup test_heightfield test_orient test_proximity \
-        test_region
+        test_region test_sight
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -459,10 +459,6 @@ $(BUILD)/test_phys: tests/test_phys.c src/phys.c src/interp.c \
 	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
-$(BUILD)/test_sight: tests/test_sight.c src/phys.c src/interp.c \
-	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
-	$(call hostlink)
-
 $(BUILD)/test_vblank: tests/test_vblank.c src/vblank.c src/sysctl.c \
 	src/boot.c src/slots.c src/setup.c src/spawn.c src/scriptdata.c src/collide.c src/respawn.c src/romdata.c \
 	src/script.c src/phys.c src/text.c src/interp.c src/olist.c \
@@ -535,6 +531,12 @@ $(BUILD)/test_proximity: tests/test_proximity.c src/proximity.c | $(BUILD)
 # src/scriptdata.c for the two script pointers the walk plants.
 $(BUILD)/test_region: tests/test_region.c src/region.c \
 	src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
+	$(call hostlink)
+
+# src/romdata.c for sis_sightrow, which the prologue picks a step pattern
+# out of. The $264AA half here calls nothing, so nothing else links.
+$(BUILD)/test_sight: tests/test_sight.c src/sight.c \
+	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 # src/romdata.c for sis_sqrttab, which the port indexes and the vectors

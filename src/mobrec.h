@@ -97,6 +97,29 @@ SIS_CT_ASSERT(offsetof(struct sis_frame, ext_y) == 0x07);
  * are asserted rather than trusted. $1B12A reads these with `movea.l`
  * at an even address, which the 68010 is content with. */
 
+/* WHAT $264AA APPENDS, six bytes at a time. The walk writes through the
+ * cursor and stores it back, so the cursor runs word by word and crosses
+ * from one of these into the next; six bytes is the step the clear below
+ * takes, which is what sets the record's width.
+ *
+ * ONLY THE FIRST WORD IS CLEARED. $264F6 is `clr.w (A0)` then
+ * `addq.l #6,A0`, one word per six bytes and not three, so a reader
+ * tells an unused entry by its first word alone and the other two hold
+ * whatever the last level left there. Clearing all three is a port bug
+ * that no host fixture reading back only the first word can see.
+ *
+ * TWO OF THE THREE ARE STILL UNNAMED because the walk that writes them
+ * is not ported. They are not reserved: they are written on every entry,
+ * and naming them is the walk's job. */
+struct sis_sight_tri {
+    uint16_t first SIS_BE;   /* +$0  the only word $264F6 clears */
+    uint16_t unk_02 SIS_BE;  /* +$2 */
+    uint16_t unk_04 SIS_BE;  /* +$4 */
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(struct sis_sight_tri) == 6);
+SIS_CT_ASSERT(offsetof(struct sis_sight_tri, unk_04) == 4);
+
 /* THE PREFIX EVERY MOVING THING SHARES, and a type rather than a note
  * because $264AA is handed records of three different types by its three
  * callers and reads the position out of all of them before it looks at
@@ -233,7 +256,11 @@ struct sis_actor_rec {
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
     uint8_t status;          /* +$18  $17D9E's third sweep skips on zero */
-    uint8_t res_19[0x3F];    /* +$19..$57 */
+    uint8_t res_19[0x13];    /* +$19..$2B */
+    /* +$2C, FIVE OF THEM, WHICH IS WHAT MODE 2 CLEARS. $264E0 points
+     * the cursor here and $264D4 sets the count to 5. */
+    struct sis_sight_tri sight[5]; /* +$2C..$49 */
+    uint8_t res_4A[0x0E];    /* +$4A..$57 */
     sis_ptr anim SIS_BE;     /* +$58  struct sis_frame ** */
     uint8_t res_5C[4];       /* +$5C..$5F */
 } SIS_BE_STRUCT;
@@ -242,6 +269,7 @@ SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x58);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, sight) == 0x2C);
 SIS_MOB_HEAD_AGREES(sis_actor_rec);
 
 /* Type $0E: the seven acid pools, $401482 on a $42 stride. */
@@ -293,12 +321,19 @@ struct sis_f0f_rec {
     union sis_fixed ground;  /* +$14 */
     uint8_t res_18[2];       /* +$18..$19 */
     uint8_t mode;            /* +$1A */
-    uint8_t res_1B[0x1D];    /* +$1B..$37 */
+    uint8_t res_1B[0x0B];    /* +$1B..$25 */
+    /* +$26, AND ONLY THREE. $264E8 points the cursor here for every
+     * mode above 2 and $264EE sets the count to 3, which is 18 bytes
+     * ending at +$37, this record's last. A fourth would not fit, and
+     * that exact fit is a second witness that mode 3's record is this
+     * one: the type $07 group is $28 bytes and could not hold three. */
+    struct sis_sight_tri sight[3]; /* +$26..$37 */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_f0f_rec) == 0x38);
 SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, mode) == 0x1A);
+SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, sight) == 0x26);
 SIS_MOB_HEAD_AGREES(sis_f0f_rec);
 
 /* Type $29: thirty-six records at $401650 on a $10 stride, and THE ONLY

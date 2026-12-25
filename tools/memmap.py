@@ -3210,6 +3210,11 @@ CELL_VARS = {
     "sis_driverec": ("arr", "struct sis_drive_rec", "SIS_DRIVEREC_COUNT"),
     "sis_marbrec": ("arr", "struct sis_marble_rec", "SIS_MARBREC_COUNT"),
     "sis_actorrec": ("arr", "struct sis_actor_rec", "SIS_ACTORREC_COUNT"),
+    # PROMOTED FOR $264AA, which mode 3 hands one of these: $19E42 takes
+    # its record from its caller $19A40, and $19A48 loads $4019F8 as an
+    # immediate. The sight buffer at +$26 is a field of this record, so a
+    # host test wanting the real array needs the real type.
+    "sis_f0frec": ("arr", "struct sis_f0f_rec", "SIS_F0FREC_COUNT"),
     # TAGLESS AND TABLELESS, like sis_driverec: the object list is not a
     # record kind reached through the type dispatch, it is a list of
     # handles TO the kinds. The count macro comes from its RECORDS row,
@@ -3761,6 +3766,11 @@ NO_ROW = {
     "stride is this struct, and dereferencing a carried address would have "
     "left every host fixture reading through sis_host_image. Same reason as "
     "sis_respawn_pt above",
+    "sis_sight_tri": "INNER: an array inside three other records and nowhere "
+    "else, at the player's +$38, the actor record's +$2C and the $0F record's "
+    "+$26, each of which has its own row. $264AA reaches them through "
+    "sis_sightcur, which does have a cell, and that cell is the only address "
+    "involved: the buffers themselves are fields",
     "sis_mob_head": "INNER: the first $18 bytes of eight other records, each "
     "of which has its own row, and no array of them exists anywhere to point "
     "a cell at. IT IS NOT sis_rec_head COMING BACK, and the note at the head "
