@@ -1259,6 +1259,18 @@ let rows = [
         "from": 7240, "args": [0x400018],
     },
     #{
+        /* The impact. The quiet arm is the one the planted call takes
+         * from here, the same arm the effects row's three probes land
+         * on, so this is a cost for the midpoint test and a script
+         * plant rather than for the planter underneath.
+         *
+         * 803 AGAINST 639, 0.79x. The ROM reaches the midpoint through
+         * four sign extensions and a `movem` of five registers; the C
+         * sign-extends two bytes and keeps the pair in registers. */
+        "name": "25C74", "at": 0x25C74, "shim": "rom3_25c74",
+        "from": 7730, "args": [0x400018, 0],
+    },
+    #{
         /* The level-4 hole trigger. Ten type-$0F records, each a status
          * test and then four box compares against the display pair.
          *

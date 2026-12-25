@@ -1920,6 +1920,28 @@ let rows = [
         "density": "12 probes from 7655, all of them landings",
     },
     #{
+        // $25C74, the impact. Two arguments, the record and an amount
+        // whose low word is the only half read. $121B8's call at $124C8
+        // is the one this window catches, at frame 7738 with an amount
+        // of 0: the landing path arrives with the countdown already
+        // staged, so the routine's work is the midpoint test and the
+        // arm it picks rather than the addition.
+        "name": "25C74",
+        "at": 0x25C74,
+        "port": "sis_impact",
+        "nargs": 2,
+        "movie": "all_levels",
+        "from": 7730,
+        "probes": 12,
+        // THE THREE PROBES ARE ALL THE QUIET ARM, which is what the
+        // teeth say: pointing its script at $20FAB instead of $20FAA
+        // fails all three at one byte each. The amounts vary across
+        // them, 0, 32 and 30, so the addition and the midpoint are
+        // being exercised rather than restated. The loud arm is not in
+        // this window and is covered by host groups T and U.
+        "density": "3 probes from 7730, all of them the quiet arm",
+    },
+    #{
         // $1493C, the type-4 walk. No arguments - the record base and
         // the tick context are the board's own - and it ticks all four
         // Munchers, so it writes on most calls. First entered at 179.

@@ -51,6 +51,7 @@
  * and $259E2 DEREFERENCES it, which needs the definition. */
 #include "heightfield.h"
 #include "level.h"
+#include "marble.h" /* sis_marble_despawn, for the impact's dead arm */
 #include "membus.h"  /* rd_be16, for the level header's big-endian fields */
 #include "orient.h"
 #include "players.h"
@@ -533,5 +534,121 @@ void sis_setup(void)
             rec->cls = rec->index == 0 ? 0x17 : 0x18;
             rec->unk_59 = 0xFF;
         }
+    }
+}
+
+/* $25C74, tagged for tools/audit.py (FUN_00025c74).
+ *
+ * THE IMPACT. $121B8 calls it where the inventory's note says the
+ * marble "lands", and $2AB64 from the attract worker with an amount of
+ * zero; what it does is add that amount to the countdown, work out
+ * where the pair at +$56 and +$57 now stands, and start one of two
+ * animations.
+ *
+ * THE RECORD IS A PLAYER SLOT AND THE ROUTINE ASKS. $25C8C and $25C96
+ * compare the pointer against $400018 and $4000FA, which are
+ * sis_slots[0] and sis_slots[1] on their $E2 stride, so the test is
+ * "one of the two slots" rather than "a slot at all". BOTH CALL SITES
+ * PASS A SLOT, so the other arm is dead in the game and reachable from
+ * a host only: $121B8 holds a slot in A2 throughout, which the probes
+ * for $1881C and $1924E show as arg $400018, and $29CCE's A2 is the
+ * slot it has just set the mode of. The arm is ported because it is
+ * there, and group N stages it.
+ *
+ * THE SAVED MODE IS READ BEFORE IT IS OVERWRITTEN. $25C86 takes +$1A
+ * into D3 at the top, and the slot arm then stores 1 there, so every
+ * later test of D3 is of the mode the record arrived with. A port that
+ * read the field again would see 1 on every call and lose both arms
+ * that ask about 5.
+ *
+ * THE CLAMP IS ONE-SIDED. $25CCC compares 127 against the sum and takes
+ * 127 if the sum is larger; nothing checks the other end, so a negative
+ * amount drives the countdown down without a floor. The sum is computed
+ * on words from a sign-extended byte, and only the low byte is stored.
+ *
+ * THE MIDPOINT, WHICH IS WHAT DECIDES THE ARM. $25CDE through $25CFA
+ * compute drag + (countdown - drag) / 2 on longs, with an arithmetic
+ * shift rather than a divide, so it rounds toward minus infinity. The
+ * test at $25CFE is `cmp.l` with `bge`, so a midpoint of exactly 31
+ * takes the quiet arm and 32 is the first loud one.
+ *
+ * THE LOUD ARM, and what the mode gates inside it: a mode of 1 or 5 on
+ * the way in adds $15884's cue pair and sets the drag to 1, where any
+ * other mode goes straight to the animation. Either way the script at
+ * $20FD2 is planted with the rate pair, and then the DISPLAY ROW decides
+ * which sub-op the planter gets: $25D34 reads the low word of trail[0]
+ * and $25D3A and $25D3E bracket it against -$10 and $F0 with signed
+ * branches, which is the 240-row screen with a margin at each end. A
+ * marble still on it gets sub-op 2; one past either edge has its
+ * countdown forced to 100 and gets sub-op 4. $12824 asks the same
+ * question of the same word against -$10 and $100, and is what
+ * players.h cites for the row being the low half of the long.
+ *
+ * THE QUIET ARM IS NOT THE SAME SHAPE. It returns outright for a mode
+ * of 1, and otherwise plants $20FAA with the same rate pair and asks
+ * for cue $39. It does not touch the drag, and it does not reach the
+ * planter at all.
+ *
+ * THE OTHER RECORD'S ARM is the one the game never takes: the mode goes
+ * to $24, the amount is added to the DRAG as a byte rather than to the
+ * countdown, and a drag past $50 or an amount past 31 kills the record
+ * through $15BD0, sets its status to 2 and asks the planter for sub-op
+ * 2. */
+void sis_impact(struct sis_player_rec *rec, int32_t amount)
+{
+    int16_t amt = (int16_t)amount;
+    uint8_t was = rec->mode;
+    int is_slot = rec == &sis_slots[0] || rec == &sis_slots[1];
+    int16_t sum;
+
+    if (is_slot) {
+        if (rec->mode == 6)
+            rec->status = 3;
+        rec->mode = 1;
+    } else {
+        rec->mode = 0x24;
+    }
+
+    sum = (int16_t)((int16_t)(int8_t)rec->countdown + amt);
+    if (sum > 0x7F)
+        sum = 0x7F;
+    rec->countdown = (uint8_t)sum;
+
+    if (!is_slot) {
+        rec->drag = (uint8_t)(rec->drag + (uint8_t)amt);
+        /* BOTH TESTS ARE SIGNED. $25DC6 is `bgt` after a `cmpi.b`, so a
+         * drag of $90 is -112 and does not fire, and $25DCE is `bge`
+         * after a `cmp.w`, which is the amount's whole word. */
+        if ((int8_t)rec->drag > 0x50 || amt > 0x1F) {
+            sis_marble_despawn((struct sis_marble_rec *)(void *)rec, 1, 0);
+            rec->status = 2;
+            sis_rspawn(rec, 2);
+        }
+        return;
+    }
+
+    if ((int32_t)(int8_t)rec->drag
+            + (((int32_t)(int8_t)rec->countdown
+                - (int32_t)(int8_t)rec->drag) >> 1) > 0x1F) {
+        int16_t row = rec->trail[0].w.row;
+
+        if (was == 1 || was == 5) {
+            sis_15884();
+            rec->anim_tick = 0;
+            rec->drag = 1;
+        }
+        rec->anim_rate = 2;
+        rec->script_5A = 0x20FD2u;
+        if (row > -0x10 && row < 0xF0) {
+            sis_rspawn(rec, 2);
+        } else {
+            rec->countdown = 0x64;
+            sis_rspawn(rec, 4);
+        }
+    } else if (was != 1) {
+        rec->anim_tick = 0;
+        rec->anim_rate = 2;
+        rec->script_5A = 0x20FAAu;
+        sis_sound_request(0x39);
     }
 }

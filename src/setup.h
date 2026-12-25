@@ -49,4 +49,10 @@ void sis_rsetup(struct sis_player_rec *rec);
  * routine, so the parameter is wide and the port narrows it. */
 void sis_rspawn(struct sis_player_rec *rec, int32_t subop);
 
+/* $25C74. The impact: an amount added to the countdown, and one of two
+ * animations started by where the pair at +$56 and +$57 then stands.
+ * THE NAME IS OURS, as the ROM's two call sites agree on nothing but
+ * the record; setup.c says what each arm does. */
+void sis_impact(struct sis_player_rec *rec, int32_t amount);
+
 #endif /* SISYPHUS_SETUP_H */

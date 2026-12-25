@@ -37,6 +37,7 @@
  * the declaration -Wmissing-prototypes is what notices. */
 #include "heightfield.h"
 #include "level.h"
+#include "marble.h"    /* for $15BD0's stub: the port is not linked */
 #include "pace.h"      /* the same, for $28DEA's: a spin cannot run here */
 #include "players.h"
 #include "proximity.h" /* for the stub's prototype: the port is not linked */
@@ -298,6 +299,40 @@ void sis_sound_request(int32_t sound)
 {
     n_158ac++;
     s158ac_saw = sound;
+}
+
+/* $15884's stub, counted and not acted. The impact's loud arm is the
+ * only caller in this file, and what groups U and T need from it is
+ * whether the arrival mode reached it: the pair it would ask for goes
+ * through the stub above, which cannot tell them apart from the
+ * planter's own $38. */
+static int n_15884;
+
+void sis_15884(void)
+{
+    n_15884++;
+}
+
+/* $15BD0's stub. The impact's other-record arm is its only caller here,
+ * and group V reads the record and both flags back: the arm is dead in
+ * the game, so the host is the only place that can ask. */
+static int n_15bd0;
+static const void *last_15bd0;
+static int32_t s15bd0_players, s15bd0_kill;
+
+/* The pointer cannot take a const: this stub stands in for the real
+ * sis_marble_despawn, which writes through it, and a signature that
+ * disagrees with marble.h is a different function. */
+/* cppcheck-suppress constParameterPointer */
+void sis_marble_despawn(struct sis_marble_rec *rec, int32_t players,
+                        int32_t kill)
+{
+    n_15bd0++;
+    /* THE CAST IS EXPLICIT because the record types carry a storage
+     * order: GCC rejects the assignment without it. */
+    last_15bd0 = (const void *)rec;
+    s15bd0_players = players;
+    s15bd0_kill = kill;
 }
 
 /* $1B12A'S STUB IS GONE, and with it the two counters group A used to
@@ -2135,6 +2170,291 @@ static void group_q_forward_pass(void)
           "Q6 the earlier of two equidistant points kept the answer");
 }
 
+/* ---- $25C74, the impact ---------------------------------------------
+ * Both call sites pass a slot, so the board oracle can only ever see
+ * the slot arm. Groups R through U stage that arm's branches, and V is
+ * the other one, which exists in the ROM and which nothing reaches. */
+static struct sis_player_rec notaslot;
+
+static void group_r_impact_slot_gate(void)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+
+    /* R1: THE MODE ENDS AT 1 whatever it arrived as, and the status is
+     * left alone. $25CB4 stores it unconditionally on this arm. */
+    reset(1, 1);
+    r->mode = 0;
+    r->status = 1;
+    sis_impact(r, 0);
+    check(r->mode == 1, "R1 the slot arm leaves mode 1");
+    check(r->status == 1, "R1 and leaves status alone");
+
+    /* R2: EXCEPT FOR MODE 6. $25CA6 compares +$1A against 6 and $25CAE
+     * stores 3 into +$18, before the store that makes the mode 1. */
+    reset(1, 1);
+    r->mode = 6;
+    r->status = 1;
+    sis_impact(r, 0);
+    check(r->status == 3, "R2 mode 6 becomes status 3");
+    check(r->mode == 1, "R2 and the mode still ends at 1");
+
+    /* R3: AND ONLY MODE 6, which is what makes R2 a test of the compare
+     * rather than of the store. */
+    reset(1, 1);
+    r->mode = 5;
+    r->status = 1;
+    sis_impact(r, 0);
+    check(r->status == 1, "R3 mode 5 leaves status alone");
+
+    /* R4: THE MODE THE TESTS BELOW READ IS THE ARRIVAL MODE. $25C86
+     * saves +$1A into D3 before this arm overwrites it, and the quiet
+     * arm returns for a saved 1. Both calls here leave the field at 1,
+     * so a port that re-read it would take the return on both and plant
+     * nothing twice. */
+    reset(1, 1);
+    r->mode = 1;
+    r->script_5A = 0x99999999u;
+    n_158ac = 0;
+    sis_impact(r, 0);
+    check(r->script_5A == 0x99999999u, "R4 an arrival mode of 1 plants nothing");
+    check(n_158ac == 0, "R4 and asks for no sound");
+
+    reset(1, 1);
+    r->mode = 0;
+    r->script_5A = 0x99999999u;
+    n_158ac = 0;
+    sis_impact(r, 0);
+    check(r->script_5A == 0x20FAAu, "R4 and an arrival mode of 0 plants $20FAA");
+    check(r->anim_tick == 0 && r->anim_rate == 2, "R4 with the rate pair");
+    check(n_158ac == 1 && s158ac_saw == 0x39, "R4 and asks for cue $39");
+}
+
+static void group_s_impact_clamp(void)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+
+    /* S1: THE AMOUNT LANDS ON THE COUNTDOWN. The mode of 1 is so that
+     * the quiet arm returns before anything else can write. */
+    reset(1, 1);
+    r->mode = 1;
+    r->countdown = 10;
+    sis_impact(r, 7);
+    check(r->countdown == 17, "S1 the amount lands on the countdown");
+
+    /* S2: AND IS CAPPED AT 127. $25CCC takes 127 when the sum is
+     * larger, instead of letting the byte wrap to 176. The midpoint of
+     * 63 this leaves takes the LOUD arm, whose sub-op 2 side does not
+     * touch the countdown: a port that forced the 100 unconditionally
+     * rather than on the row fails here as well. */
+    reset(1, 1);
+    r->mode = 1;
+    r->countdown = 0x70;
+    sis_impact(r, 0x40);
+    check(r->countdown == 0x7F, "S2 the sum is capped at 127");
+
+    /* S3: THE CAP IS ONE-SIDED. Nothing checks the other end, so a
+     * negative amount drives the countdown down and past zero. A port
+     * that clamped both ends reads 0 here. */
+    reset(1, 1);
+    r->mode = 1;
+    r->countdown = 4;
+    sis_impact(r, -20);
+    check(r->countdown == (uint8_t)-16, "S3 and nothing floors it");
+
+    /* S4: THE COUNTDOWN IS READ SIGNED. $25CC6 is an `ext.w` on the
+     * byte, so $FF is -1 and two more is 1. A port reading it unsigned
+     * gets 257 and the cap turns that into 127. */
+    reset(1, 1);
+    r->mode = 1;
+    r->countdown = 0xFF;
+    sis_impact(r, 2);
+    check(r->countdown == 1, "S4 the countdown is a signed byte");
+}
+
+static void group_t_impact_midpoint(void)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+
+    /* T1: 31 IS QUIET AND 32 IS LOUD. $25CFE compares with `bge`, so
+     * the boundary itself is quiet. With the drag at zero the midpoint
+     * is half the countdown, and 63 and 64 bracket it. */
+    reset(1, 1);
+    r->mode = 0;
+    sis_impact(r, 63);
+    check(r->script_5A == 0x20FAAu, "T1 a midpoint of 31 is quiet");
+
+    reset(1, 1);
+    r->mode = 0;
+    sis_impact(r, 64);
+    check(r->mode == 2, "T1 and 32 reaches the planter");
+
+    /* T2: THE HALVING IS AN ARITHMETIC SHIFT, NOT A DIVIDE, which only
+     * shows when the difference is negative and odd. A drag of 64
+     * against a countdown of -1 is a difference of -65: shifted, -33,
+     * for a midpoint of 31 and the quiet arm; divided, -32, for 32 and
+     * the loud one. NAME THE EDIT: write the halving as `/ 2`. */
+    reset(1, 1);
+    r->mode = 0;
+    r->drag = 0x40;
+    r->countdown = 0xFF;
+    sis_impact(r, 0);
+    check(r->script_5A == 0x20FAAu, "T2 the halving floors toward minus infinity");
+    check(r->drag == 0x40, "T2 and the quiet arm leaves the drag alone");
+
+    /* T3: BOTH HALVES OF THE PAIR ARE READ SIGNED. A drag of $80 is
+     * -128, so a countdown of 127 gives a midpoint of -1 and the quiet
+     * arm; read unsigned the pair averages 191 and goes loud. */
+    reset(1, 1);
+    r->mode = 0;
+    r->drag = 0x80;
+    r->countdown = 0x7F;
+    sis_impact(r, 0);
+    check(r->script_5A == 0x20FAAu, "T3 the pair is two signed bytes");
+}
+
+static void group_u_impact_loud_arm(void)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+
+    /* U1: AN ARRIVAL MODE OF 1 OR 5 ADDS THE CUE PAIR, and no other
+     * mode does. $25D10 and $25D16 are the two compares. */
+    reset(1, 1);
+    r->mode = 1;
+    n_15884 = 0;
+    sis_impact(r, 64);
+    check(n_15884 == 1, "U1 an arrival mode of 1 asks $15884 for its pair");
+
+    reset(1, 1);
+    r->mode = 5;
+    n_15884 = 0;
+    sis_impact(r, 64);
+    check(n_15884 == 1, "U1 and so does 5");
+
+    reset(1, 1);
+    r->mode = 0;
+    n_15884 = 0;
+    sis_impact(r, 64);
+    check(n_15884 == 0, "U1 and no other mode does");
+
+    /* U2: THE DISPLAY ROW PICKS THE SUB-OP. On screen it is 2, which
+     * the planter marks with mode 2 and cue $38, and the countdown is
+     * left as the clamp left it. */
+    reset(1, 1);
+    r->mode = 0;
+    r->trail[0].w.row = 0;
+    n_158ac = 0;
+    sis_impact(r, 64);
+    check(r->mode == 2 && s158ac_saw == 0x38, "U2 a row on screen gets sub-op 2");
+    check(r->countdown == 64, "U2 and the countdown stands");
+
+    /* U3: AND PAST EITHER EDGE IT IS 4, with the countdown forced to
+     * 100 on the way. NAME THE EDIT: drop that store and the second
+     * line fails while the first still passes. */
+    reset(1, 1);
+    r->mode = 0;
+    r->trail[0].w.row = 0xF0;
+    sis_impact(r, 64);
+    check(r->mode == 4, "U3 a row at $F0 gets sub-op 4");
+    check(r->countdown == 0x64, "U3 and the countdown is forced to 100");
+
+    reset(1, 1);
+    r->mode = 0;
+    r->trail[0].w.row = -0x10;
+    sis_impact(r, 64);
+    check(r->mode == 4, "U3 and so does a row at -$10");
+
+    /* U4: THE EDGES THEMSELVES ARE OUT AND ONE STEP IN IS IN. $25D3A
+     * and $25D3E both branch away on equality, so -$10 and $F0 are off
+     * the screen and -$F and $EF are on it. */
+    reset(1, 1);
+    r->mode = 0;
+    r->trail[0].w.row = -0x0F;
+    sis_impact(r, 64);
+    check(r->mode == 2, "U4 a row at -$F is still on screen");
+
+    reset(1, 1);
+    r->mode = 0;
+    r->trail[0].w.row = 0xEF;
+    sis_impact(r, 64);
+    check(r->mode == 2, "U4 and so is one at $EF");
+
+    /* U5: THE ROW IS THE LOW WORD OF trail[0] AND NOT THE COLUMN. A
+     * column far off screen with the row at zero still gets sub-op 2,
+     * which is what separates this from a port reading the long. */
+    reset(1, 1);
+    r->mode = 0;
+    r->trail[0].w.col = 0x7FF0;
+    r->trail[0].w.row = 0;
+    sis_impact(r, 64);
+    check(r->mode == 2, "U5 the column does not decide the sub-op");
+}
+
+static void group_v_impact_other_record(void)
+{
+    /* V1: A RECORD THAT IS NOT ONE OF THE TWO SLOTS takes the other
+     * arm: mode $24, and the amount on the DRAG. The clamp above the
+     * split still runs, so the countdown takes it too. */
+    reset(1, 1);
+    memset(&notaslot, 0, sizeof notaslot);
+    notaslot.countdown = 9;
+    n_15bd0 = 0;
+    sis_impact(&notaslot, 0x10);
+    check(notaslot.mode == 0x24, "V1 a record that is no slot gets mode $24");
+    check(notaslot.drag == 0x10, "V1 and the amount lands on the drag");
+    check(notaslot.countdown == 0x19, "V1 and on the countdown as well");
+    check(n_15bd0 == 0, "V1 and $10 is not enough to despawn it");
+
+    /* V2: A DRAG PAST $50 DESPAWNS IT, with both flags as $25DD0 and
+     * $25DD4 push them, and the planter's sub-op 2 behind that. */
+    reset(1, 1);
+    memset(&notaslot, 0, sizeof notaslot);
+    notaslot.drag = 0x50;
+    n_15bd0 = 0;
+    sis_impact(&notaslot, 1);
+    check(n_15bd0 == 1, "V2 a drag past $50 despawns the record");
+    check(last_15bd0 == (const void *)&notaslot,
+          "V2 passing the record it was handed");
+    check(s15bd0_players == 1 && s15bd0_kill == 0,
+          "V2 with players 1 and kill 0");
+    check(notaslot.status == 2, "V2 and sets status 2");
+    check(notaslot.mode == 2, "V2 and reaches the planter");
+
+    /* V3: $50 ITSELF IS NOT PAST IT. One less amount leaves the drag
+     * exactly at the boundary and nothing fires. */
+    reset(1, 1);
+    memset(&notaslot, 0, sizeof notaslot);
+    notaslot.drag = 0x4F;
+    n_15bd0 = 0;
+    sis_impact(&notaslot, 1);
+    check(notaslot.drag == 0x50, "V3 a drag of exactly $50 is not past it");
+    check(n_15bd0 == 0, "V3 and nothing fires");
+
+    /* V4: THAT TEST IS SIGNED. $25DC6 is a `bgt` after a `cmpi.b`, so a
+     * drag of $90 is -112 and stays quiet. A port comparing unsigned
+     * bytes despawns the record here. */
+    reset(1, 1);
+    memset(&notaslot, 0, sizeof notaslot);
+    notaslot.drag = 0x90;
+    n_15bd0 = 0;
+    sis_impact(&notaslot, 0);
+    check(n_15bd0 == 0, "V4 a drag of $90 is negative, not large");
+
+    /* V5: AN AMOUNT PAST 31 FIRES ON ITS OWN, whatever the drag. The
+     * two tests are an `or`, and this is the half a drag of zero
+     * cannot reach. */
+    reset(1, 1);
+    memset(&notaslot, 0, sizeof notaslot);
+    n_15bd0 = 0;
+    sis_impact(&notaslot, 0x20);
+    check(n_15bd0 == 1, "V5 an amount past 31 fires on its own");
+
+    reset(1, 1);
+    memset(&notaslot, 0, sizeof notaslot);
+    n_15bd0 = 0;
+    sis_impact(&notaslot, 0x1F);
+    check(n_15bd0 == 0, "V5 and 31 itself does not");
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -2154,6 +2474,11 @@ int main(void)
     group_o_spawn_planter();
     group_p_spawn_search();
     group_q_forward_pass();
+    group_r_impact_slot_gate();
+    group_s_impact_clamp();
+    group_t_impact_midpoint();
+    group_u_impact_loud_arm();
+    group_v_impact_other_record();
 
     /* ---- $28CA6, sis_mob_reset -------------------------------------
      * Here because this file already links display_mob.c for $1C014's

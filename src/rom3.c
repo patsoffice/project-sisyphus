@@ -526,6 +526,17 @@ rom3_25bae(struct sis_player_rec *rec, int32_t subop)
     sis_rspawn(rec, subop);
 }
 
+/* $25C74: a record pointer at $4(SP) and a long at $8(SP) whose LOW
+ * WORD is the amount. Two call sites, $124C8 and $2AB64, both direct
+ * and both passing a player slot. */
+void rom3_25c74(struct sis_player_rec *rec, int32_t amount);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_25c74(struct sis_player_rec *rec, int32_t amount)
+{
+    sis_impact(rec, amount);
+}
+
 /* $1B9CC: a record pointer at $4(SP) and a long at $8(SP) that the
  * routine reads as a byte. Six call sites, five of them Atari's, plus
  * one `movea.l #$1b9cc,A3` at $253F4 that substitute.py cannot rewrite:
