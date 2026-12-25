@@ -782,7 +782,7 @@ let rows = [
         // is its low half at $400a99, and the span this probe carries is
         // $15 rather than the $1F a watch had seen at frame 2032. Run
         // the break and paste what it says.
-        "name": "15A12", "at": 0x15A12, "port": "sis_steelieplace",
+        "name": "15A12", "at": 0x15A12, "port": "sis_marble_spawn",
         "nargs": 2, "from": 2000, "probes": 1,
         "density": "4 writing calls in 6000 attract frames (2032, 2619, 5127, 5714); the scan reaches one, and 2032 is the $2276E special case",
     },

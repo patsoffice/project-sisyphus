@@ -371,6 +371,37 @@ CELLS = [
         "is the four bytes being compared and nothing more.",
     ),
     (
+        "sis_marbspawn",
+        0x22706,
+        0x18,
+        ROM,
+        "Six longs, one per level, each the address of that level's "
+        "marble-spawn list. $15A1E reads the level word and $15A2C takes "
+        "the long at four times it, so the index is the level zero "
+        "based and the count is however many levels there are.\n"
+        "THE LENGTH IS THE TABLE'S AND IT ABUTS ITS OWN DATA: "
+        "$22706 plus 24 is $2271E, which is level 0's list, and that "
+        "list is a lone $FF terminator. So a seventh long would be read "
+        "out of level 0's own entry, and the table cannot grow without "
+        "the lists moving.",
+    ),
+    (
+        "sis_marbpath_26e",
+        0x2276E,
+        2,
+        ROM,
+        "The leading tile pair of one marble path, singled out by "
+        "address: $15A9A compares the spawned record's +$72 against "
+        "$2276E itself and subtracts $10 from the record's +$78 when "
+        "they match. An identity test on an address, like $13418's, so "
+        "what the cell has to be is the address.\n"
+        "TWO BYTES AND NOT THE WHOLE LIST. $15AAC reads the pair at the "
+        "front of it and nothing else here; the bytes after it are "
+        "walked by whatever advances the record's +$6E, which has not "
+        "been read. Sizing the cell to the pair says what is known "
+        "instead of guessing an extent.",
+    ),
+    (
         "sis_marbrec",
         0x4009A4,
         0xF8,

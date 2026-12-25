@@ -38,6 +38,7 @@
 #include "bobj.h"
 #include "enemy.h"
 #include "f0f.h"
+#include "marble.h"
 #include "display_mob.h"
 #include "orient.h"
 #include "screenpos.h"
@@ -188,6 +189,7 @@ void rom3_18cd2(int32_t count, int32_t kind);
 int32_t rom3_175c8(struct sis_player_rec *rec);
 void rom3_19a40(void);
 void rom3_186ac(void);
+void rom3_15a12(int32_t from, int32_t to);
 
 __attribute__((section(".rom3_shim"))) void
 rom3_264aa(struct sis_mob_head *rec, int32_t mode)
@@ -246,6 +248,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_186ac(void)
 {
     sis_enemy_arm();
+}
+
+/* $15A12: two longs at $4(SP) and $8(SP), each read as a byte. */
+__attribute__((section(".rom3_shim"))) void
+rom3_15a12(int32_t from, int32_t to)
+{
+    sis_marble_spawn(from, to);
 }
 
 /* $13966: one record pointer at $14(SP), nothing returned. TWO call

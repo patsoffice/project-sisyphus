@@ -402,6 +402,41 @@ let rows = [
                 [0x400760, 0x00]],
     },
     #{
+        // $15A12, planted. Two longs read as bytes, the region moved
+        // from and the one moved to.
+        //
+        // THE ARGUMENTS COME FROM THE ROM'S OWN LEVEL 1 LIST. Its first
+        // entry at $22726 is $00 to $1F, so a `to` of $1F arrives at
+        // the high bound and a `from` of $30 is outside the range: the
+        // entry fires and a marble is placed, which is the only way the
+        // number below is of a spawn and not of a walk that matched
+        // nothing.
+        //
+        // THE ARM FREES BOTH RECORDS. There are two, and the allocator
+        // gives up on the whole list the moment neither is free, so a
+        // snapshot with a live marble measures the early exit.
+        //
+        // IT READS 10,179 AGAINST 9,131, so 0.89x. Each of the three
+        // was dropped in turn and the measurement collapses without
+        // it: 1,809 cycles with no arguments, where the stack above the
+        // sentinel is zero and no entry matches; 753 with both records
+        // left live, where the allocator answers -1 at once; and 339
+        // with no level word, where the list is level 0's lone
+        // terminator. Three ways to print a number for a routine that
+        // did nothing.
+        //
+        // THIS ROW AND ab_cycles' ROW MEASURE DIFFERENT WORK, and the
+        // two ratios disagree on purpose: attract's twelve calls read
+        // 1,763 cycles at 1.06x, because none of them spawns anything,
+        // and this plants a call that does at 0.89x. Neither is the
+        // other's check. The live row is the common case and this one
+        // is the path the common case never takes.
+        "name": "15A12", "at": 0x15A12, "shim": "rom3_15a12",
+        "from": 1300, "args": [0x30, 0x1F],
+        "arm": [[0x400394, 0x00], [0x400395, 0x01],
+                [0x4009BC, 0x00], [0x400A38, 0x00]],
+    },
+    #{
         "name": "177F8", "at": 0x177F8, "shim": "rom3_177f8",
         "from": 4900,
     },

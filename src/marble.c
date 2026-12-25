@@ -1,0 +1,162 @@
+/* The two type $02 marble records: $15A12, the spawn on a region move.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "marble.h"
+
+#include "heightfield.h"
+#include "display_mob.h"
+#include "screenpos.h"
+#include "membus.h"
+#include "memmap.h"
+#include "mobrec.h"
+#include "players.h"
+#include "recmap.h"
+#include "romcall.h"
+
+/* A spawn entry, eight bytes, as sis_marbspawn's per-level lists hold
+ * them. $FF in the first byte ends a list. */
+#define SIS_MARBSPAWN_STEP 8
+#define SIS_MARBSPAWN_LO 0
+#define SIS_MARBSPAWN_HI 1
+#define SIS_MARBSPAWN_PATH 2
+#define SIS_MARBSPAWN_REGION 6
+
+/* $15A12, tagged for tools/audit.py (FUN_00015a12).
+ *
+ * A MOVE BETWEEN TWO REGIONS, `from` and `to`, each a byte. Two passes
+ * that share nothing but those: the first spawns marbles the move has
+ * brought into play, the second tells the ones already live that it
+ * happened.
+ *
+ * THE SPAWN LIST IS PER LEVEL AND ITS ENTRIES ARE RANGES. Each entry
+ * names a low and a high region byte, and it fires when `to` is one of
+ * the two AND `from` is outside the range: arriving at an edge of the
+ * range from outside it. $15A66's pair of branches is that test and it
+ * is EXCLUSIVE at both ends, `blt` to accept below and `ble` to reject
+ * at or below the high byte.
+ *
+ * ALLOCATION IS TRIED BEFORE THE ENTRY IS TESTED, which matters because
+ * there are only two records: $15A38 calls the allocator for EVERY
+ * entry and gives up on the whole list the first time it answers -1,
+ * even for entries that would not have fired. A port that tested first
+ * and allocated after would keep walking a list the ROM abandons.
+ *
+ * THE RECORD IS LEFT HOLDING THE SAME POINTER TWICE, at +$6E and +$72,
+ * and one path is singled out by its address: a record whose path is
+ * sis_marbpath_26e has its high bound lowered by $10. Nothing else in
+ * the routine treats any path specially.
+ *
+ * THE TWO PUBLISHED CELLS ARE POISONED FIRST. $15ADA writes -1 to both
+ * before calling $1BAB2, which is what makes that call's answer the
+ * record's own rather than whatever the last caller left: the cells are
+ * global and the call reads them back.
+ *
+ * THE SECOND PASS IS NOT THE FIRST ONE'S INVERSE. It compares the move
+ * against the bounds a LIVE record stored, with `from` equal to a bound
+ * and `to` strictly past it on the far side, and the two arms are not
+ * symmetric: the low bound wants `to` below it, the high bound wants
+ * `to` above. A record whose bounds the move did not cross is left
+ * alone. */
+void sis_marble_spawn(int32_t from, int32_t to)
+{
+    int8_t a = (int8_t)from;
+    int8_t b = (int8_t)to;
+    uint32_t at;
+    int8_t i;
+
+    at = rd_be32(SIS_AT(SIS_MARBSPAWN_ADDR
+                        + (uint32_t)((int16_t)(uint16_t)sis_level * 4)));
+
+    for (; *SIS_AT(at) != 0xFFu; at += SIS_MARBSPAWN_STEP) {
+        const uint8_t *entry = SIS_AT(at);
+        int8_t lo = (int8_t)entry[SIS_MARBSPAWN_LO];
+        int8_t hi = (int8_t)entry[SIS_MARBSPAWN_HI];
+        uint32_t slot = sis_rom_1599a();
+        struct sis_marble_rec *rec;
+        uint32_t path;
+        const uint8_t *pair;
+        int8_t j;
+
+        /* IT ANSWERS AN ADDRESS OR -1, so the wrapper hands back the
+         * long the ROM returns rather than a pointer: $15A42's compare
+         * is against -1, which is not a pointer value a host build can
+         * form by taking the image's base plus an offset. */
+        if (slot == 0xFFFFFFFFu) {
+            return;
+        }
+        rec = SIS_AS(struct sis_marble_rec, slot);
+        if (sis_rom_159d8(entry) != 0) {
+            continue;
+        }
+        if (b != lo && b != hi) {
+            continue;
+        }
+        if (a >= lo && a <= hi) {
+            continue;
+        }
+
+        path = rd_be32(&entry[SIS_MARBSPAWN_PATH]);
+        rec->path = path;
+        rec->path_start = path;
+        rec->region = entry[SIS_MARBSPAWN_REGION];
+        rec->bound_lo = (int16_t)lo;
+        rec->bound_hi = (int16_t)hi;
+        if (rec->path_start == SIS_MARBPATH_26E_ADDR) {
+            rec->bound_hi = (int16_t)(rec->bound_hi - 0x10);
+        }
+
+        pair = SIS_AT(path);
+        rec->pos_x.all = (uint32_t)(((int32_t)(int8_t)pair[0] << 0x13)
+                                    + 0x40000);
+        rec->pos_y.all = (uint32_t)(((int32_t)(int8_t)pair[1] << 0x13)
+                                    + 0x40000);
+
+        sis_tile_y = 0xFFFFu;
+        sis_tile_x = 0xFFFFu;
+        /* THE CAST IS THE ROM'S OWN ARGUMENT. $1BAB2 and $1B9CC reach
+         * only the head, which SIS_MOB_HEAD_AGREES already checks both
+         * records share, and the ROM hands them a marble at $15AE8 and
+         * $15B4E through the same two `jsr`s a player goes through. The
+         * ports declare a player because every other caller passes one;
+         * naming the head in their prototypes instead is a change to
+         * five call sites and their groups, not to this routine. */
+        sis_query_point((const struct sis_player_rec *)(const void *)rec);
+        rec->ground.all = sis_ground(0);
+
+        rec->unk_6c = -1;
+        rec->vel_y.all = 0;
+        rec->vel_x.all = 0;
+        rec->status = 1;
+        rec->res_36 = 0;
+        rec->mode = 0x20;
+        rec->trail[1].all = 0;
+        rec->trail[0].all = 0;
+        rec->res_67 = 0;
+        rec->res_56 = 0;
+        rec->res_58 = 0;
+
+        for (j = 0; j != 5; j++) {
+            rec->sight[j].first = 0;
+        }
+
+        sis_screen_track((struct sis_player_rec *)(void *)rec, 0);
+        sis_mob_add(2, (int32_t)(int16_t)(int8_t)rec->index);
+    }
+
+    for (i = 0; i != 2; i++) {
+        struct sis_marble_rec *rec = &sis_marbrec[i];
+
+        if (rec->status == 0) {
+            continue;
+        }
+        if (!(((int16_t)a == rec->bound_lo && (int16_t)b < rec->bound_lo)
+              || ((int16_t)a == rec->bound_hi
+                  && rec->bound_hi < (int16_t)b))) {
+            continue;
+        }
+
+        sis_rom_15bd0(rec, 0, 1);
+    }
+}

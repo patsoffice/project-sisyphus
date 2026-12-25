@@ -172,10 +172,20 @@ SIS_CT_ASSERT(offsetof(struct sis_mob_head, ground) == 0x14);
                   == offsetof(struct sis_mob_head, ground))
 
 /* Type $02: the two marbles, $4009A4 on a $7C stride. $1B12A reads
- * nothing but the position triple, which is why this type has no fields
- * past it. */
+ * nothing but the position triple; $15A12 spawns one and writes most of
+ * what is named below.
+ *
+ * THE FIELDS THIS SHARES WITH A PLAYER SHARE THEIR OFFSETS, which the
+ * two structs record separately rather than through a common tail: the
+ * head covers +$0C through +$18 and is checked by SIS_MOB_HEAD_AGREES,
+ * and everything past it agrees only as far as a routine has shown it
+ * to. $15A12 clears +$1E, +$22, +$36, +$56, +$58 and +$67 on a marble
+ * at the offsets players.h names on a player, which is six agreements
+ * and not a proof that the rest of the record matches. */
 struct sis_marble_rec {
-    uint8_t res_00[0x0C];    /* +$00..$0B */
+    union sis_fixed vel_x;   /* +$00  $15B06 clears it as a long */
+    union sis_fixed vel_y;   /* +$04  $15B02, with the above */
+    uint8_t res_08[4];       /* +$08..$0B */
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
@@ -183,14 +193,59 @@ struct sis_marble_rec {
      * tests `tst.b` and skips the record on zero, exactly as it does for
      * a player at the same offset, which is what makes this the same
      * field and not a coincidence of layout. */
-    uint8_t status;          /* +$18 */
-    uint8_t res_19[0x63];    /* +$19..$7B */
+    uint8_t status;          /* +$18  $15B08 writes 1 on a spawn */
+    uint8_t index;           /* +$19  $15B54 hands it to $18E6C */
+    uint8_t mode;            /* +$1A  $15B12 writes $20 */
+    uint8_t region;          /* +$1B  from the spawn entry's +$6 */
+    uint8_t res_1C[2];       /* +$1C..$1D */
+    /* +$1E. THE SAME SCREEN TRAIL A PLAYER CARRIES, and the same
+     * routine fills it: $15B4E hands this record to $1B9CC, which is
+     * where a player's trail comes from too.
+     *
+     * $15A12 CLEARS THE FIRST TWO AND NOT THE THIRD. $15B1A and $15B1E
+     * are the only two writes, so a freshly spawned marble starts with
+     * trail[2] holding whatever the record held while it was dead. */
+    union sis_screenpos trail[3]; /* +$1E..$29 */
+    uint8_t res_2A[0x0C];    /* +$2A..$35 */
+    uint8_t res_36;          /* +$36 */
+    uint8_t res_37;          /* +$37 */
+    /* +$38. FIVE TRIPLES AND NOT THREE: $15B36 steps by six and stops
+     * at five, and 5 times 6 ends at $56 where the next named byte is.
+     * The f0f record carries three of these; the count is the array's,
+     * not the triple's. */
+    struct sis_sight_tri sight[5]; /* +$38..$55 */
+    uint8_t res_56;          /* +$56 */
+    uint8_t res_57;          /* +$57 */
+    uint8_t res_58;          /* +$58 */
+    uint8_t res_59[0x0E];    /* +$59..$66 */
+    uint8_t res_67;          /* +$67 */
+    uint8_t res_68[4];       /* +$68..$6B */
+    int16_t unk_6c SIS_BE;   /* +$6C  $15AFA writes -1 */
+    /* +$6E and +$72. THE SAME POINTER STORED TWICE, into the waypoint
+     * list the spawn entry named. $15A78 and $15A7E are both `move.l`,
+     * so each is four bytes and not the flag bytes a player carries
+     * here. Which one of the two the rest of the game advances is not
+     * known from this routine: it writes both and reads +$72 once, to
+     * compare it against one particular list. */
+    sis_ptr path SIS_BE;     /* +$6E */
+    sis_ptr path_start SIS_BE; /* +$72 */
+    int16_t bound_lo SIS_BE;  /* +$76  the entry's first region byte */
+    int16_t bound_hi SIS_BE;  /* +$78  its second */
+    uint8_t res_7A[2];       /* +$7A..$7B */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, ground) == 0x14);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, region) == 0x1B);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, trail) == 0x1E);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, sight) == 0x38);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, res_67) == 0x67);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, path) == 0x6E);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, path_start) == 0x72);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, bound_lo) == 0x76);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, bound_hi) == 0x78);
 SIS_MOB_HEAD_AGREES(sis_marble_rec);
 
 /* Types $03, $05, $06, $0A, $0B, $0C and $0D: the drive records,

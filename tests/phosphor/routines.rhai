@@ -3245,7 +3245,7 @@ fn routines(AT, LEN) {
         // taking $10 off it.
         "name": "15A12",
         "control": 0x15A12,
-        "port": "sis_steelieplace",
+        "port": "sis_marble_spawn",
         "nargs": 2,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],
