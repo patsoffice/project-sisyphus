@@ -87,17 +87,40 @@ static inline void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
  * $262B2 IS THE SEARCH AND $2591A READS ITS ANSWER THROUGH THE MAP, not
  * through a return value: it writes sis_respawn_x, sis_respawn_y and
  * sis_respawn_attr, and the next three statements in sis_rsetup read
- * them back. That is why a void shim is the whole interface here, and
- * why a host test can stand one in: the stub writes the three cells and
- * the port cannot tell the difference. oracle_effects.rhai reserves
- * sis_rfind for it.
+ * them back. IT IS sis_rfind NOW, in setup.c, so the boundary it used
+ * to be is gone; the two below are the ones it brought in, being what
+ * the search itself calls.
  *
  * $13966 IS THE REQUESTER and is called last, after everything this
  * routine sets. It reads sis_level and gates on 4, so it is a
  * level-dependent tail rather than part of the placement. */
-static inline void sis_rom_262b2(struct sis_player_rec *rec)
+/* $2637A, THE NEAREST-POINT SEARCH, and sis_rfind's first call. One
+ * argument, a player record: $26382 is `movea.l (0x8,A6),A2` under a
+ * link. It walks the same sis_respawntab list FORWARDS, keeps the
+ * nearest entry whose attr matches the record's respawn_group, and
+ * answers through the same three map cells, so this is void for the
+ * reason $262B2's shim was. */
+static inline void sis_rom_2637a(struct sis_player_rec *rec)
 {
-    SIS_ROM_FN(0x262B2u, void (*)(struct sis_player_rec *))(rec);
+    SIS_ROM_FN(0x2637Au, void (*)(struct sis_player_rec *))(rec);
+}
+
+/* $17CB8, THE PROXIMITY SCAN. FOUR LONGS, and the call site is what
+ * says so: $2632C pushes `pea (0x180).w`, then the y and the x each
+ * sign-extended to a long, then the record, and $26346 pops sixteen.
+ * The pushes are in reverse, so the record is the first argument.
+ *
+ * IT ANSWERS A LONG and the caller branches on all of it: $26344 is
+ * `tst.l D0`, not a `tst.b`, so a port that narrowed this to a byte
+ * would agree with the ROM only while the high bytes stayed clear. The
+ * memmap's note on sis_prox_idx reads the return as WHICH array was
+ * hit, the index being the only way to learn which entry. */
+static inline int32_t sis_rom_17cb8(struct sis_player_rec *rec, int32_t x,
+                                    int32_t y, int32_t radius)
+{
+    return SIS_ROM_FN(0x17CB8u,
+                      int32_t (*)(struct sis_player_rec *, int32_t, int32_t,
+                                  int32_t))(rec, x, y, radius);
 }
 
 static inline void sis_rom_13966(struct sis_player_rec *rec)
@@ -128,7 +151,9 @@ static inline void sis_rom_158ac(int32_t sound)
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
 void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
-void sis_rom_262b2(struct sis_player_rec *rec);
+void sis_rom_2637a(struct sis_player_rec *rec);
+int32_t sis_rom_17cb8(struct sis_player_rec *rec, int32_t x, int32_t y,
+                      int32_t radius);
 void sis_rom_13966(struct sis_player_rec *rec);
 void sis_rom_158ac(int32_t sound);
 

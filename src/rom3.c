@@ -162,6 +162,18 @@ rom3_1bb28(const struct sis_enemy_rec *enemy)
     sis_publish_enemy(enemy);
 }
 
+/* $262B2: a record pointer at $4(SP), nothing returned. ONE call site,
+ * $25922 in $2591A, and that routine is ours, so in ROM3 the caller
+ * reaches sis_rfind directly and this entry is left for Atari's own
+ * image to resolve against. */
+void rom3_262b2(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_262b2(struct sis_player_rec *rec)
+{
+    sis_rfind(rec);
+}
+
 /* $2591A: a record pointer at $4(SP), nothing returned. ONE call site,
  * $25C34 in $25BAE's sub-op 4 arm, and it is entirely Atari's - nothing
  * we own calls this, so every entry comes through here. */

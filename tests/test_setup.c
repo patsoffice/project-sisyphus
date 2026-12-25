@@ -201,19 +201,62 @@ void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
  * OLD position; the requester runs last, so it must see every field this
  * routine sets. Those two observations pin the first and last of the
  * seven calls, and nothing else in the group can. */
-static int n_262b2, n_13966;
-static uint32_t b262_saw_pos_x;
+static int n_2637a, n_13966;
+static uint32_t b2637_saw_pos_x;
 static uint32_t r13966_saw_ground, r13966_saw_pos_x;
 static uint8_t r13966_saw_cls, r13966_saw_attr;
 
-void sis_rom_262b2(struct sis_player_rec *rec)
+/* THE OBSERVATION MOVED DOWN ONE CALL. This used to stub $262B2, which
+ * group N's order check read through; $262B2 is sis_rfind now, so the
+ * first thing sis_rsetup reaches is $2637A, with the same record and the
+ * same still-old position. Group N asserts exactly what it did.
+ *
+ * It answers like a search that SUCCEEDED, clearing the $FF sentinel, so
+ * sis_rfind returns before its own walk. That keeps group N about
+ * sis_rsetup's seven calls rather than about the walk, which group P
+ * covers on its own. */
+static int n_17cb8;
+static int32_t cb8_answer;
+static int32_t cb8_first_x, cb8_first_y, cb8_last_x, cb8_last_y;
+static int32_t cb8_last_radius;
+
+static int r2637_finds = 1;
+
+void sis_rom_2637a(struct sis_player_rec *rec)
 {
-    n_262b2++;
-    b262_saw_pos_x = rec->pos_x.all;
+    n_2637a++;
+    b2637_saw_pos_x = rec->pos_x.all;
+
+    if (r2637_finds == 0) {
+        return;             /* leaves the $FF sentinel, so the walk runs */
+    }
 
     sis_respawn_x = 300u;
     sis_respawn_y = 164u;
     sis_respawn_attr = 0x5Au;
+}
+
+/* $17CB8's stub. THE FIRST PROBE AND THE LAST ARE BOTH KEPT, because the
+ * two things group P has to show are that the walk STARTS on the
+ * terminator and that it then runs BACKWARDS: the first x pins the
+ * former at 2044 and the last pins which entry matched. cb8_answer lets
+ * a case make the scan reject every point, which is the only way to
+ * reach the no-match path. */
+int32_t sis_rom_17cb8(struct sis_player_rec *rec, int32_t x, int32_t y,
+                      int32_t radius)
+{
+    (void)rec;
+
+    if (n_17cb8 == 0) {
+        cb8_first_x = x;
+        cb8_first_y = y;
+    }
+    cb8_last_x = x;
+    cb8_last_y = y;
+    cb8_last_radius = radius;
+    n_17cb8++;
+
+    return cb8_answer;
 }
 
 void sis_rom_13966(struct sis_player_rec *rec)
@@ -1517,7 +1560,7 @@ static void group_n_respawn_slot(void)
     struct sis_player_rec *r = &sis_slots[0];
 
     reset(1, 1);
-    n_262b2 = 0;
+    n_2637a = 0;
     n_13966 = 0;
     n_1bab2 = 0;
     n_1cc62 = 0;
@@ -1610,7 +1653,7 @@ static void group_n_respawn_slot(void)
     /* N7: THE CALL COUNTS AND THE ORDER. Two queries because
      * sis_screen_track makes one of its own on top of $25954's; one
      * ground; one search; one requester. */
-    check(n_262b2 == 1 && n_13966 == 1,
+    check(n_2637a == 1 && n_13966 == 1,
           "N7 the search and the requester ran once each");
     check(n_1bab2 == 2, "N7 the point was published twice, once by the tracker");
     check(n_1cc62 == 1, "N7 and the ground was queried once");
@@ -1618,7 +1661,7 @@ static void group_n_respawn_slot(void)
     /* THE SEARCH RAN FIRST: it saw the position the record came in with,
      * so $25922 precedes $25932. Reversing those two makes this read
      * $012C0000. */
-    check(b262_saw_pos_x == 0xDEADBEEFu,
+    check(b2637_saw_pos_x == 0xDEADBEEFu,
           "N7 the search saw the old position, so it ran before the store");
 
     /* AND THE REQUESTER RAN LAST, seeing all four of these set. */
@@ -1700,13 +1743,13 @@ static void group_o_spawn_planter(void)
      * stubbed, so the two ROM calls it makes are the evidence it ran;
      * group N above is what says those calls mean what they mean. */
     reset(1, 1);
-    n_262b2 = 0;
+    n_2637a = 0;
     n_13966 = 0;
     n_158ac = 0;
     r->countdown = 0;
     r->losses = 0x1234;
     sis_rspawn(r, 4);
-    check(n_262b2 == 1 && n_13966 == 1, "O6 sub-op 4 ran the slot setup");
+    check(n_2637a == 1 && n_13966 == 1, "O6 sub-op 4 ran the slot setup");
     check(r->script_5A == 0, "O6 and clears the script rather than setting it");
     check(r->mode == 4, "O6 and sets mode 4");
     check(r->losses == 0x1235, "O6 and counts the lost marble");
@@ -1738,10 +1781,143 @@ static void group_o_spawn_planter(void)
           "O8 $102 takes the sub-op 2 arm");
 
     reset(1, 1);
-    n_262b2 = 0;
+    n_2637a = 0;
     sis_rspawn(r, -256 + 4);
-    check(r->mode == 4 && n_262b2 == 1,
+    check(r->mode == 4 && n_2637a == 1,
           "O8 and a negative long with low byte 4 takes the setup arm");
+}
+
+/* GROUP P: $262B2, the spawn-point search.
+ *
+ * THE REAL TABLE, NOT A FIXTURE. sis_respawntab and its six lists are
+ * Atari's, generated into atari-assets/ and linked here, so these cases
+ * walk the same bytes the board does and a wrong stride or a wrong
+ * terminator shows up as a wrong point rather than as agreement with a
+ * fixture this file wrote. The values below were read off the ROM:
+ * level 0 holds 59 points and ends (75,71,4) (76,72,4) (76,69,4), and
+ * level 4 holds 104 and ends with attr 0.
+ *
+ * $2637A IS STUBBED TO FAIL HERE, leaving the $FF sentinel, because the
+ * fallback walk is what this group is about. Group N covers the other
+ * direction, where it succeeds and the walk never runs. */
+static void group_p_spawn_search(void)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+
+    /* P1: THE EARLY RETURN. A search that answers leaves the sentinel
+     * cleared, and then nothing is probed at all. Deleting the `return`
+     * makes this read 2 and overwrites the answer. */
+    memset(r, 0, sizeof(*r));
+    sis_level = 0;
+    n_2637a = 0;
+    n_17cb8 = 0;
+    cb8_answer = 0;
+    r2637_finds = 1;
+    sis_rfind(r);
+    check(n_2637a == 1, "P1 the nearest-point search ran");
+    check(n_17cb8 == 0, "P1 and a found point skips the walk entirely");
+    check(sis_respawn_x == 300u && sis_respawn_attr == 0x5Au,
+          "P1 and its answer is left alone");
+
+    /* P2: THE CLEARS HAPPEN BEFORE THE CALL. $262C2 and $262C8 zero the
+     * two position cells and $262CE puts $FF in the attr, all before
+     * $2637A is entered, so a search that writes nothing leaves exactly
+     * those three values behind. */
+    memset(r, 0, sizeof(*r));
+    sis_respawn_x = 0x1234u;
+    sis_respawn_y = 0x5678u;
+    sis_respawn_attr = 0x11u;
+    sis_level = 0;
+    n_2637a = 0;
+    n_17cb8 = 0;
+    cb8_answer = 1;              /* the scan rejects every point */
+    r2637_finds = 0;             /* and the nearest-point search finds none */
+    r->respawn_group = 100;      /* a group no list holds */
+    sis_rfind(r);
+    check(sis_respawn_x == 0 && sis_respawn_y == 0,
+          "P2 both position cells were cleared first");
+    check(sis_respawn_attr == 0xFFu,
+          "P2 and the attr is left at the sentinel when nothing matches");
+
+    /* P3: THE WALK STARTS ON THE TERMINATOR. $262FC runs forward to the
+     * $FF entry and the loop body runs there first, so the very first
+     * probe is $FF * 8 + 4 on both axes. Starting the walk one entry
+     * back instead makes this 612, which is the last real point. */
+    check(cb8_first_x == 2044 && cb8_first_y == 2044,
+          "P3 the first probe is the terminator's own 2044");
+    check(cb8_last_radius == 0x180,
+          "P3 and the radius is the ROM's $180");
+
+    /* P4: EVERY POINT WAS PROBED, the terminator included. Level 0 holds
+     * 59, so a walk that rejects all of them makes 60 calls and stops at
+     * the entry before the base. One too few means the terminator was
+     * skipped; one too many means it ran past the base. */
+    check(n_17cb8 == 60, "P4 all 59 points plus the terminator were probed");
+
+    /* P5: THE GROUP IS DECREMENTED, and this is the case that shows it.
+     * respawn_group 5 searches for attr 4, so walking BACKWARDS the
+     * first match is (76,69,4), the list's last entry: x = 76*8+4 and
+     * y = 69*8+4. Dropping the `--group` searches attr 5 instead and
+     * lands on a different point; walking forwards finds the FIRST attr
+     * 4 rather than this one. */
+    memset(r, 0, sizeof(*r));
+    sis_level = 0;
+    n_17cb8 = 0;
+    cb8_answer = 0;
+    r2637_finds = 0;
+    r->respawn_group = 5;
+    sis_rfind(r);
+    check(sis_respawn_x == 612u && sis_respawn_y == 556u,
+          "P5 group 5 found the last attr-4 point, so it walked backwards");
+    check(sis_respawn_attr == 4u, "P5 and published that point's attr");
+    check(n_17cb8 == 2,
+          "P5 the terminator was probed, then the match, and no more");
+
+    /* P6: GROUP ZERO IS NOT DECREMENTED. $2630E branches past the subq
+     * when the byte is zero, so group 0 searches attr 0 rather than -1.
+     * Level 4's list ends (130,118,0), which is the match. An
+     * unconditional decrement finds nothing and leaves the sentinel. */
+    memset(r, 0, sizeof(*r));
+    sis_level = 4;
+    n_17cb8 = 0;
+    cb8_answer = 0;
+    r2637_finds = 0;
+    r->respawn_group = 0;
+    sis_rfind(r);
+    check(sis_respawn_x == 1044u && sis_respawn_y == 948u,
+          "P6 group 0 searched attr 0 without decrementing");
+    check(sis_respawn_attr == 0u, "P6 and published it");
+
+    /* P7: THE SCAN'S ANSWER GATES THE MATCH. The same case with the scan
+     * rejecting the point walks past it: $2634A branches on a NONZERO
+     * return, so a port that took zero as "occupied" would match here. */
+    memset(r, 0, sizeof(*r));
+    sis_level = 4;
+    n_17cb8 = 0;
+    cb8_answer = 1;
+    r2637_finds = 0;
+    r->respawn_group = 0;
+    sis_rfind(r);
+    check(sis_respawn_attr == 0xFFu,
+          "P7 a nonzero scan answer rejects the point");
+    check(n_17cb8 == 105, "P7 and the whole list was walked");
+
+    /* P8: THE GROUP BYTE IS SIGNED. $26306 is a `move.b` into a word
+     * that $2630A sign-extends, so $FF is -1 and -1 is not zero: the
+     * decrement runs and the search is for -2, which no list holds.
+     * Reading it unsigned asks for 254 instead - also no match, so the
+     * attr alone cannot tell these apart. The PROBE COUNT can: both
+     * walk the whole list, and what this pins is that a signed read
+     * does not somehow terminate early. */
+    memset(r, 0, sizeof(*r));
+    sis_level = 0;
+    n_17cb8 = 0;
+    cb8_answer = 0;
+    r2637_finds = 0;
+    r->respawn_group = -1;
+    sis_rfind(r);
+    check(sis_respawn_attr == 0xFFu, "P8 group -1 matches nothing");
+    check(n_17cb8 == 60, "P8 and it walked every point looking");
 }
 
 int main(void)
@@ -1761,6 +1937,7 @@ int main(void)
     group_m_mob_box();
     group_n_respawn_slot();
     group_o_spawn_planter();
+    group_p_spawn_search();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

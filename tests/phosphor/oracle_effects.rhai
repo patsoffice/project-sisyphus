@@ -1813,10 +1813,24 @@ let rows = [
         // $400472 all move whether or not a point is found, and all
         // three are far below the floor.
         //
-        // IT IS THE WHOLE SEARCH. The call runs $2637A first and only
-        // walks backwards if that left the $FF sentinel, so one probe
-        // compares both passes - the forward metric, the reverse walk
-        // and the proximity scan under them.
+        // IT IS NOT THE WHOLE SEARCH, WHATEVER THIS ROW USED TO CLAIM.
+        // The text here said one probe compares both passes; three teeth
+        // tests say otherwise. Inverting the walk direction, dropping the
+        // group decrement and dropping one of the three clears ALL PASS
+        // this row. What fails it is removing the $2637A call, 2 bytes.
+        //
+        // THE FALLBACK WALK IS NEVER ENTERED. $262B2 only walks backwards
+        // if $2637A left the $FF sentinel, and a write watch on $400472
+        // across both recordings - 29,000 frames of played game - never
+        // once sees $2636A, the walk's own match write. Every respawn is
+        // answered by the forward pass at $026476. The clears cannot be
+        // seen either: $2637A overwrites all three before the probe ends,
+        // and the oracle compares state.
+        //
+        // SO THIS ROW COVERS ONE THING: that $2637A is called, with this
+        // record. The walk, the off-by-one, the backwards direction and
+        // the terminator probe are group P's in tests/test_setup.c, and
+        // there is no board window for them to have.
         "name": "262B2",
         "at": 0x262B2,
         "port": "sis_rfind",
@@ -1825,12 +1839,15 @@ let rows = [
         "from": 943,
         "probes": 1,
         // ONE PROBE, AND THE RESPAWN IS WHY: the search runs once when
-        // a marble is placed, so frame 943 holds the only call. Thin
-        // but not vacuous - teeth-tested by inverting the group
-        // compare at $263B6, which fails it. A narrower break, `best`
-        // from $300 to $200, did NOT fail it: on this one probe the
-        // matching point is already inside the tighter bound.
-        "density": "1 call in frame 943, writing all three result cells",
+        // a marble is placed, so frame 943 holds the only call.
+        //
+        // THE TEETH NOTE THAT STOOD HERE WAS FOR THE RETIRED PORT. It
+        // cited inverting the group compare at $263B6, which is inside
+        // $2637A: Atari's code now, so that break is not ours to make
+        // and said nothing about this port. Breaking $263B6 today
+        // changes both legs equally.
+        "density": "1 call in frame 943; proves only that $2637A is" +
+                   " called with this record",
     },
     #{
         // $2637A, the forward pass on its own. It writes only when it

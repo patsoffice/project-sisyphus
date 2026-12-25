@@ -28,6 +28,12 @@ void sis_rose_seed(struct sis_player_rec *rec);
  * A2. The five cells it works through - sis_respawn_x, sis_respawn_y,
  * sis_respawn_attr, sis_tile_x and sis_tile_y - are absolutes in the
  * body, so they are variables here and not parameters. */
+/* $262B2, the spawn-point search. It answers through sis_respawn_x,
+ * sis_respawn_y and sis_respawn_attr rather than a return value, which
+ * is the ROM's own interface and the reason sis_rsetup reads those three
+ * cells back on the next three lines. */
+void sis_rfind(struct sis_player_rec *rec);
+
 void sis_rsetup(struct sis_player_rec *rec);
 
 /* $25BAE. The sub-op is a LONG on the ROM's stack and a byte in the

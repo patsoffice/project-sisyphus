@@ -95,7 +95,22 @@ struct sis_player_rec {
      * read and $1283A sets it to 1 for a slot inside, so a slot that
      * fails the window comes back clear whatever it held before. */
     uint8_t shadow;          /* +$1C */
-    uint8_t res_1D;          /* +$1D */
+    /* WHICH SPAWN GROUP THE SEARCH IS LOOKING FOR, matched against a
+     * sis_respawn_pt's `attr`. A displacement scan finds exactly three
+     * $001D operands in the cartridge, and two are the readers of this
+     * byte: $26306 in $262B2 and $2638A in $2637A, which run one after
+     * the other on the same record. NOTHING WRITES IT in that form, so
+     * it arrives either from a wider clear of the record or through a
+     * base this scan does not see.
+     *
+     * The two readers do not agree on the value they match. $2637A
+     * takes it as it stands; $262B2 subtracts one first, unless it is
+     * zero. Both sign-extend with `ext.w`, so it is SIGNED, and a group
+     * of $FF would be -1 rather than 255.
+     *
+     * old-ports/respawn.h called it respawn_group on the same evidence,
+     * which is why the name is kept rather than re-coined. */
+    int8_t respawn_group;    /* +$1D */
     /* THREE PACKED SCREEN POSITIONS, MOST RECENT FIRST, and $1B9CC is
      * what proves they are one array rather than the four separate
      * fields this used to declare. That routine ends in a shift:
@@ -269,6 +284,7 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_60) == 0x60);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, losses) == 0xD2);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, shadow) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, respawn_group) == 0x1D);
 /* $12824's word, now reached through the array. Spelled as the whole
  * path so it pins the entry's internal layout too: `col` and `row`
  * exchanged would move this to +$1E and fail here. */

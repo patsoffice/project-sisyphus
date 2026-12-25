@@ -54,6 +54,7 @@
 #include "players.h"
 #include "recmap.h"   /* the typed cells: sis_slots, sis_nslots, sis_lvlrec */
 #include "romcall.h"
+#include "romdata.h" /* sis_respawntab and sis_respawn_pt, which sis_rfind walks */
 #include "screenpos.h"
 #include "sight.h"
 
@@ -115,6 +116,83 @@ void sis_rose_seed(struct sis_player_rec *rec)
     }
 }
 
+/* $262B2: find a spawn point for one slot (FUN_000262b2).
+ *
+ * TWO SEARCHES, AND THIS IS THE SECOND. It clears the three answer cells,
+ * puts $FF in sis_respawn_attr as the sentinel, and hands the record to
+ * $2637A, which walks sis_respawntab FORWARDS for the nearest point of
+ * the record's own group. If that found one the sentinel is gone and
+ * this returns at once; the walk below is the fallback.
+ *
+ * THE FALLBACK WALKS BACKWARDS, AND IT STARTS ON THE TERMINATOR. $262FC
+ * runs A3 forward to the $FF entry, and the loop at $26312 tests against
+ * the entry BEFORE the base, so the first body it runs is the
+ * terminator's own: x becomes $FF * 8 + 4 and $17CB8 is asked about a
+ * point 2044 across. That probe is Atari's and it is kept, because the
+ * scan is a call with its own effects and dropping it would be one call
+ * short on a routine the cycle gate measures.
+ *
+ * THE GROUP IS OFF BY ONE BETWEEN THE TWO SEARCHES. $2638A matches
+ * respawn_group as it stands; $26306 here subtracts one unless it is
+ * zero, so the fallback looks for the group below the one $2637A wanted.
+ * Both sign-extend the byte.
+ *
+ * $26318 AND $26322 ZERO-EXTEND, which is the other direction and the
+ * instruction says so: `moveq #0,D0` then `move.b`, with no ext. So a
+ * tile index of $FF is 255 here and the terminator's x is 2044, not -4.
+ * The attr at +$2 is zero-extended the same way before the compare,
+ * which is why that compare is against a word and not a byte.
+ *
+ * THE ANSWER CELLS ARE WRITTEN IN THE ROM'S ORDER, y before x at the top
+ * ($262C2 then $262C8) and x before y at the match ($2635A then $26364).
+ * Nothing reads them in between, so the order is not observable through
+ * the cells; it is observable in the write log the effects oracle keeps,
+ * which is the only reason to spell it the ROM's way. */
+void sis_rfind(struct sis_player_rec *rec)
+{
+    const struct sis_respawn_pt *pt;
+    const struct sis_respawn_pt *before;
+    int16_t group;
+
+    sis_respawn_y = 0;
+    sis_respawn_x = 0;
+    sis_respawn_attr = 0xFFu;
+
+    sis_rom_2637a(rec);
+    if (sis_respawn_attr != 0xFFu) {
+        return;
+    }
+
+    pt = sis_respawntab[sis_level];
+    before = pt - 1;
+    while (pt->tile_x != 0xFFu) {
+        ++pt;
+    }
+
+    /* THE CAST IS EXPLICIT TO SAY THE SIGN IS WANTED. clang-tidy's
+     * bugprone-signed-char-misuse asks for an `unsigned char` cast first,
+     * and that is the one edit group P8 exists to reject: $2630A is
+     * `ext.w`, so $FF here is -1 and not 255. sis_rose_seed and
+     * sis_publish_enemy carry the same cast for the same reason. */
+    group = (int16_t)rec->respawn_group;
+    if (group != 0) {
+        --group;
+    }
+
+    for (; pt != before; --pt) {
+        int16_t x = (int16_t)(pt->tile_x * 8 + 4);
+        int16_t y = (int16_t)(pt->tile_y * 8 + 4);
+
+        if (sis_rom_17cb8(rec, x, y, 0x180) == 0
+            && (int16_t)pt->attr == group) {
+            sis_respawn_x = (uint32_t)(int32_t)x;
+            sis_respawn_y = (uint32_t)(int32_t)y;
+            sis_respawn_attr = pt->attr;
+            return;
+        }
+    }
+}
+
 /* $2591A, tagged for tools/audit.py (FUN_0002591a).
  *
  * Put one slot back on the board at its respawn point. $25BAE's sub-op 4
@@ -157,7 +235,7 @@ void sis_rose_seed(struct sis_player_rec *rec)
  * sibling below, which is what established the reading. */
 void sis_rsetup(struct sis_player_rec *rec)
 {
-    sis_rom_262b2(rec);
+    sis_rfind(rec);
 
     rec->pos_x.all = sis_respawn_x << 16;
     rec->pos_y.all = sis_respawn_y << 16;

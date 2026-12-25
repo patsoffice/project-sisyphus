@@ -603,7 +603,17 @@ let rows = [
     #{
         /* The reverse search, which calls the forward one first and
          * only walks when that found nothing - so this times BOTH
-         * passes, and is the honest cost of a respawn point lookup. */
+         * passes, and is the honest cost of a respawn point lookup.
+         *
+         * 1.00x, AND THE ROW ABOVE IS WHY. $2637A is Atari's in both
+         * legs and is almost the whole figure: 118,611 against 118,841
+         * here, where the forward pass alone measures within a few
+         * hundred cycles of the same. OUR CODE IS THE DIFFERENCE, about
+         * 230 cycles of clears and an early return, because the walk
+         * this routine exists for is not entered on this input - see
+         * oracle_effects.rhai's note, which found no recording that
+         * enters it at all. Read a change in this number as a change in
+         * $2637A's input, not in the port. */
         "name": "262B2", "at": 0x262B2, "shim": "rom3_262b2",
         "from": 9040, "args": [0x400018],
     },
