@@ -12,6 +12,7 @@
 #include "recmap.h"
 #include "romcall.h"
 #include "setup.h"
+#include "sndcue.h"
 
 /* Which of the two player slots a record is, or neither. $26112 and
  * $2613A ask the same question twice with the same two `cmpa.l`, once to
@@ -138,7 +139,7 @@ void sis_anim_step(struct sis_player_rec *rec)
     }
 
     if (rec->drag == 1) {
-        sis_rom_15884();
+        sis_15884();
         sis_rspawn(rec, 2);
         return;
     }

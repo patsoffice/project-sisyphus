@@ -585,6 +585,27 @@ let rows = [
         "from": 4900,
     },
     #{
+        // $15884, THE CUE PAIR, and the only board instrument it can
+        // have. Its output is two numbers that reach $FE0000, the sound
+        // processor's latch, so check-effects finds its calls and
+        // reports every one as writing nothing: oracle_effects.rhai
+        // carries that measurement and why no row follows it.
+        //
+        // WHAT THIS ROW STILL SAYS is that the call returns, through the
+        // sentinel, and what it costs. The level word is 1 here, so both
+        // cues go; a warmup on level 3 would measure one.
+        //
+        // 635 AGAINST 669, WHICH IS 1.05x AND OURS IS THE SLOWER. The 34
+        // cycles are the harness: an entry JMP into ROM3, the shim's own
+        // frame, and a call from it into the port, against a ROM body
+        // that is two `pea`s and two `jsr`s. There is nothing in this
+        // routine to win back, which is worth having measured once:
+        // every other row's ratio carries the same overhead, and here it
+        // is the whole of the difference.
+        "name": "15884", "at": 0x15884, "shim": "rom3_15884",
+        "from": 2200,
+    },
+    #{
         // The level 5 record walk. Level 5 runs frames 9020 to 13310,
         // measured off the level word, and the first call after a 9040
         // warmup is at frame 9332 - sparse, which is its own reason

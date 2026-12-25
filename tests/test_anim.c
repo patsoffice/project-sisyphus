@@ -14,6 +14,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "setup.h"
+#include "sndcue.h"
 #include "romcall.h"
 
 /* THE SCRIPTS LIVE IN THE IMAGE at the addresses the map gives them,
@@ -35,7 +36,10 @@ void sis_rom_158ac(int32_t which)
 
 static int n_15884;
 
-void sis_rom_15884(void)
+/* NOW A PORT RATHER THAN A ROM CALL, so this stub stands in for
+ * sndcue.c: linking it here would drag $158AC's shim in to count two
+ * cues the group does not look at. */
+void sis_15884(void)
 {
     n_15884++;
 }

@@ -44,6 +44,7 @@
 #include "display_mob.h"
 #include "orient.h"
 #include "screenpos.h"
+#include "sndcue.h"
 #include "spawnpoint.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
@@ -196,6 +197,7 @@ void rom3_15a12(int32_t from, int32_t to);
 void rom3_25fc2(struct sis_player_rec *rec);
 void rom3_14966(struct sis_actor_rec *rec);
 void rom3_1493c(void);
+void rom3_15884(void);
 void rom3_17934(const struct sis_player_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
@@ -285,6 +287,14 @@ __attribute__((section(".rom3_shim"))) void
 rom3_1493c(void)
 {
     sis_actor_tick_all();
+}
+
+/* $15884: no arguments. Eighteen call sites, so the entry patch is what
+ * carries most of them. */
+__attribute__((section(".rom3_shim"))) void
+rom3_15884(void)
+{
+    sis_15884();
 }
 
 /* $17934: one slot record at $4(SP). One call site, in $251DE. */

@@ -2321,6 +2321,25 @@ let rows = [
     },
 ];
 
+// $15884 CAN NEVER HAVE A ROW HERE, and the row was written and run
+// before that was said. From frame 2200 of all_levels this oracle finds
+// 6 calls and reports every one of them as writing nothing, so the row
+// fails with "no probe ran" rather than passing emptily.
+//
+// NOTHING IS WRONG WITH THE WINDOW. The routine's whole output is two
+// numbers handed to $158AC, which hands them to the BIOS at $23C, and
+// $4C8A puts the word in $FE0000 - the sound processor's latch. That is
+// hardware, outside RAM, cart RAM, the playfield, the motion objects,
+// the alpha layer and the palette, which is everything this oracle
+// compares. A routine whose only effect is a latch write is invisible
+// here however the window is chosen.
+//
+// WHAT COVERS IT INSTEAD: tests/test_sndcue.c counts and orders the
+// cues over the level gate, and cycles_planted.rhai measures the call
+// and proves it returns. A board check of the cues themselves would
+// have to watch $FE0000 on two machines, which is a differential this
+// oracle's shape cannot hold.
+
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was
 // the LINK rather than its declined shell - a census says the decline
 // is free on this path, $121B8 being entered 113 times by frame 662 and
